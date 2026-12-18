@@ -65,6 +65,7 @@ function makeRunner(executor: FakeExecutor, extra: Partial<ConstructorParameters
     drive: w.drive,
     bus: w.bus,
     agents: w.registry,
+    mcpReadTools: { ghl: ['list_reviews'] },
     ...extra,
   });
 }
@@ -158,7 +159,9 @@ describe('Runner: consegna', () => {
     expect(draftCall.prompt).toContain('ghl/location=loc_demo_001');
     expect(draftCall.prompt).toContain('caldo e professionale'); // opzione dell'automazione
     expect(draftCall.model).toBe('sonnet');
-    expect(draftCall.allowedTools).toEqual(expect.arrayContaining(['Read', 'mcp__ghl']));
+    // nella bozza solo strumenti di lettura: mai l'intero server MCP (invii e pubblicazioni senza approvazione)
+    expect(draftCall.allowedTools).toEqual(expect.arrayContaining(['Read', 'mcp__ghl__list_reviews']));
+    expect(draftCall.allowedTools).not.toContain('mcp__ghl');
     expect(executor.calls[1]?.meta.phase).toBe('critique');
     expect(executor.calls[1]?.allowedTools).toEqual([]);
   });

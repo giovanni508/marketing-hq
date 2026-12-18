@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Id } from '../contracts/index.ts';
 import type { HqStore } from '../store/extensions.ts';
-import { type McpServerNames, renderClaudeAgentFile } from './claude-agent-file.ts';
+import { type McpReadTools, type McpServerNames, renderClaudeAgentFile } from './claude-agent-file.ts';
 import { type LoadedAgent, loadManifests, type ManifestProblem } from './manifests.ts';
 
 export const sha256 = (text: string): string => createHash('sha256').update(text, 'utf8').digest('hex');
@@ -15,6 +15,8 @@ export interface RegistryOptions {
   /** Cartella in cui generare i file per Claude Code (`.claude/agents`). Se assente non si scrive nulla. */
   claudeAgentsDir?: string;
   mcpServerNames?: McpServerNames;
+  /** Strumenti MCP di sola lettura per connettore (vedi `allowedToolsFor`). */
+  mcpReadTools?: McpReadTools;
 }
 
 export interface AgentSyncResult {
@@ -103,7 +105,12 @@ export class AgentRegistry {
     if (!dir) return false;
     mkdirSync(dir, { recursive: true });
     const path = join(dir, `${a.manifest.id}.md`);
-    const content = renderClaudeAgentFile(a.manifest, a.prompt, this.options.mcpServerNames);
+    const content = renderClaudeAgentFile(
+      a.manifest,
+      a.prompt,
+      this.options.mcpServerNames,
+      this.options.mcpReadTools,
+    );
     if (existsSync(path) && readFileSync(path, 'utf8') === content) return false;
     writeFileSync(path, content, 'utf8');
     return true;

@@ -135,9 +135,36 @@ describe('file per Claude Code', () => {
     expect(front).toContain('name: clark-kent');
     expect(front).toContain('model: sonnet');
     expect(front).toContain('description: "Clark Kent: Recensioni e reputazione');
-    expect(front).toContain('tools: Read, Grep, Glob, mcp__ghl, mcp__crm, mcp__google-drive');
+    expect(front).toMatch(/^tools: Read, Grep, Glob$/m);
     expect(md).toContain('Sei Clark Kent');
     expect(md).not.toMatch(/Bash|Write|Edit/);
+  });
+
+  it('allowedTools: mai un intero server MCP, solo gli strumenti di sola lettura elencati', () => {
+    const { agents } = loadManifests(FIXTURES);
+    const clark = agents[0]!.manifest;
+    // senza elenco: nessuno strumento MCP (si fallisce chiusi)
+    const closed = allowedToolsFor(clark, { ghl: ['ghl', 'crm'] });
+    expect(closed.filter((t) => t.startsWith('mcp__'))).toEqual([]);
+    // con elenco: solo quegli strumenti, su ogni nome del server; i nomi con caratteri jolly si scartano
+    const open = allowedToolsFor(
+      clark,
+      { ghl: ['ghl', 'crm'] },
+      { ghl: ['list_reviews', 'get_location', '*'] },
+    );
+    expect(open).toEqual(
+      expect.arrayContaining([
+        'mcp__ghl__list_reviews',
+        'mcp__ghl__get_location',
+        'mcp__crm__list_reviews',
+        'mcp__crm__get_location',
+      ]),
+    );
+    expect(open).not.toContain('mcp__ghl');
+    expect(open).not.toContain('mcp__ghl__*');
+    const md = renderClaudeAgentFile(clark, agents[0]!.prompt, { ghl: ['ghl'] }, { ghl: ['list_reviews'] });
+    expect(md).toContain('mcp__ghl__list_reviews');
+    expect(md).not.toMatch(/mcp__ghl[,\n]/);
   });
 
   it('allowedTools: ricerca web solo se serve', () => {

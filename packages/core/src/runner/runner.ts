@@ -23,7 +23,7 @@ import {
   type RunEvent,
 } from '../contracts/index.ts';
 import { ActionGate } from '../gate/gate.ts';
-import { allowedToolsFor, type McpServerNames } from '../registry/claude-agent-file.ts';
+import { allowedToolsFor, type McpReadTools, type McpServerNames } from '../registry/claude-agent-file.ts';
 import type { LoadedAgent } from '../registry/manifests.ts';
 import { assertSocialStage, type SocialStage } from '../social/flow.ts';
 import type { HqStore } from '../store/extensions.ts';
@@ -52,6 +52,11 @@ export interface RunnerDeps {
   playbooks?: PlaybookProvider;
   gate?: ActionGate;
   mcpServerNames?: McpServerNames;
+  /**
+   * Strumenti MCP di sola lettura per connettore. Le run producono solo bozze: nessuno strumento che
+   * scrive, invia, pubblica o spende. Un connettore senza elenco non è disponibile nella run.
+   */
+  mcpReadTools?: McpReadTools;
   /** Cartella di lavoro dei processi Claude Code (default: cwd). */
   cwd?: string;
   /** Cambio USD → EUR per il costo (virtuale) riportato da Claude Code. */
@@ -289,7 +294,7 @@ export class Runner {
         `Contesto composto: ${ctx.memory.length} voci di memoria, ${ctx.lessons.length} lezioni, ${ctx.driveMaterials.length} materiali, ${ctx.playbooks.length} playbook`,
       );
 
-      const tools = allowedToolsFor(manifest, this.d.mcpServerNames);
+      const tools = allowedToolsFor(manifest, this.d.mcpServerNames, this.d.mcpReadTools);
       const system = buildSystemPrompt(ctx);
 
       const runPhase = async (input: {
