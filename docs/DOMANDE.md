@@ -71,7 +71,7 @@ Il primo personaggio è quello della postazione **Annunci e creatività**, l'age
 Autovalutazione con la rubrica: sotto la soglia di 4,5 restano i capelli (tasselli di tono sfaccettati), le deformazioni (orli di felpa e pantaloncini nei salti) e le ombre sul volto. È partito un giro di rifinitura su Opus (escalation): la v2 sostituisce questi render.
 
 **Domande:**
-1. Approvi la **direzione** dello stile (proporzioni chibi a 2,5 teste, cel shading, contorni, palette, Caverna circolare con neon per agente)? Finché non approvi, **non produco gli altri personaggi**.
+1. ✅ Risposta di Giovanni: **"più anime"**. La v2 su Opus segue questa direzione (decisione 27); serve un ok finale sulla v2 prima di produrre gli altri personaggi.
 2. Vuoi i personaggi più "anime" (occhi più grandi, linee più spesse, ombre a due toni nette) o va bene questa via di mezzo più pulita?
 3. 🟡 I colori delle 18 postazioni degli altri agenti li ha scelti l'artista in `assets/3d/shared/stations.json`. Vanno bene?
 4. 🟡 I personaggi 3D devono avere solo nomi originali (es. "Kai") e mostrare il nome dell'agente solo come etichetta della postazione? Default: sì.
