@@ -9,6 +9,7 @@ import bpy
 from mathutils import Vector
 from shared.envgeo import Piece
 from shared.toon import toon_material, flat_material, shade, hex_to_rgb
+from shared.fx import FX, additive_material
 
 ROOT = os.path.dirname(HERE)
 R_ST = 11.5          # raggio dell'arco delle postazioni
@@ -74,6 +75,14 @@ def build():
     c_st = mk("COL_cave_stations", c_root)
     c_anchor = mk("COL_cave_anchors", c_root)
     c_light = mk("COL_cave_lights", c_root)
+    c_fx = mk("COL_cave_fx", c_root)
+    # v2: coni di luce e foschia additivi (leggibili anche nel GLB, vedi shared/fx.py)
+    fx = FX("cave_fx_light", c_fx)
+    FXM = {}
+    def fxm(key, hexc, inten):
+        if key not in FXM:
+            FXM[key] = additive_material(f"fx_{key}", hexc, inten)
+        return FXM[key]
 
     # ------------------------------------------------------------ pavimento
     fl = Piece("cave_floor", c_struct)
@@ -246,6 +255,8 @@ def build():
         # lampada a braccio
         B((0.7, 0.3, 2.3), (0.04, 0.5, 0.04), "steel")
         B((0.7, 0.56, 2.26), (0.14, 0.12, 0.06), "lamp")
+        if s["agent"]:
+            fx.cone(L(0.7, 0.56, 2.22), L(0.45, 1.05, 0.09), 0.06, 0.78, fxm(f"station_{nn}", s["color"], 0.30), seg=14, a_top=0.40, rings=3, a_pool=0.60)
         # pedana
         pc.cyl(L(0, 1.0, 0.04), 0.88, 0.08, "pad", seg=20, rz=rzs)
         pc.annulus((L(0, 1.0, 0)[0], L(0, 1.0, 0)[1]), 0.83, 0.88, 0.082, neon, seg=40)
@@ -298,7 +309,31 @@ def build():
         a = math.radians(-10 + k * 18)
         mp.box((cx + 3.9 * math.cos(a), cy + 3.9 * math.sin(a), 0.5), (0.7, 0.7, 1.0), "steel", rz=math.degrees(a))
         mp.box((cx + 3.9 * math.cos(a), cy + 3.9 * math.sin(a), 1.05), (0.5, 0.5, 0.08), "neon_cyan", rz=math.degrees(a))
+    # v2: ologramma sopra il tavolo (anelli e globo), segnaposto sulla mappa, sgabelli, terminali, binari a terra
+    for k, (z, r) in enumerate(((1.55, 1.15), (1.85, 0.95), (2.15, 0.7))):
+        mp.annulus((cx, cy), r - 0.035, r, z, "neon_cyan", seg=56)
+    mp.cyl((cx, cy, 1.33), 0.08, 0.18, "neon_cyan", seg=10)
+    for (dx, dy, m) in ((-0.6, 0.2, "chair"), (0.4, -0.3, "warm"), (0.7, 0.45, "neon_amber"), (-0.2, -0.5, "chair"), (0.1, 0.6, "neon_cyan")):
+        mp.cyl((cx + dx, cy + dy, 1.36), 0.05, 0.16, m, seg=8, r2=0.0)
+    for k in range(4):
+        a = math.radians(45 + k * 90)
+        sx_, sy_ = cx + 2.25 * math.cos(a), cy + 2.25 * math.sin(a)
+        mp.cyl((sx_, sy_, 0.55), 0.06, 0.5, "steel", seg=8)
+        mp.cyl((sx_, sy_, 0.82), 0.26, 0.08, "pad", seg=14)
+        mp.annulus((sx_, sy_), 0.22, 0.26, 0.865, "neon_cyan", seg=20)
+    for k in range(3):
+        a = math.radians(200 + k * 25)
+        tc_ = Vector((cx + 3.2 * math.cos(a), cy + 3.2 * math.sin(a), 0))
+        mp.box(tc_ + Vector((0, 0, 0.55)), (0.9, 0.5, 1.1), "desk", rz=math.degrees(a) + 90)
+        mp.box(tc_ + Vector((0, 0, 1.2)), (0.85, 0.06, 0.5), "panel", rz=math.degrees(a) + 90, tilt=-12)
+        mp.box(tc_ + Vector((0, 0, 1.2)) - Vector((math.cos(a), math.sin(a), 0)) * 0.04, (0.7, 0.02, 0.36), "neon_cyan", rz=math.degrees(a) + 90, tilt=-12)
+    for r in (2.2, 2.6):
+        mp.annulus((cx, cy), r - 0.03, r, 0.29, "neon_cyan", seg=64, a0=20, a1=160)
+        mp.annulus((cx, cy), r - 0.03, r, 0.29, "neon_cyan", seg=64, a0=200, a1=340)
     mp.finish(M)
+    fx.sphere((cx, cy, 1.85), 0.55, fxm("holo", "#3FE0E8", 1.2), a=0.32, seg=14, rows=7)
+    fx.cone((cx, cy, 9.0), (cx, cy, 1.2), 0.35, 1.7, fxm("maps", "#3FE0E8", 0.25), seg=18, a_top=0.5, a_pool=0.0, pool=False)
+    fx.disc((cx, cy, 0.30), 3.4, fxm("maps_floor", "#3FE0E8", 0.35), a_center=0.5, seg=28)
 
     # ------------------------------------------------------------ archivio (sud-est)
     ar = Piece("archive", c_struct)
@@ -322,7 +357,36 @@ def build():
     tc = Vector((ax - 0.3, ay + 0.4, 1.3))
     ar.box(tc + Vector((0, 0.35, 0.1)), (1.1, 0.06, 0.7), "panel", tilt=-6)
     ar.quad_uv(tc + Vector((0.5, 0.31, -0.22)), tc + Vector((-0.5, 0.31, -0.22)), tc + Vector((-0.5, 0.31, 0.38)), tc + Vector((0.5, 0.31, 0.38)), "screen_archive", flip=False)
+    # v2: due isole di scaffali, scatole e raccoglitori, scala mobile su binario, casse a terra, lampada da tavolo
+    for iy, ang in ((-1.2, 10), (1.3, -12)):
+        ic = Vector((ax + 0.9, ay + iy, 0))
+        ar.box(ic + Vector((0, 0, 1.1)), (2.2, 0.55, 2.2), "panel", rz=ang)
+        u_ = Vector((math.cos(math.radians(ang)), math.sin(math.radians(ang)), 0))
+        v_ = Vector((-u_.y, u_.x, 0))
+        for r_ in range(4):
+            z = 0.35 + r_ * 0.5
+            ar.box(ic + Vector((0, 0, z - 0.2)), (2.25, 0.6, 0.04), "steel", rz=ang)
+            for k in range(5):
+                for sd in (-1, 1):
+                    h = 0.30 + 0.06 * ((k + r_) % 3)
+                    pos = ic + u_ * (-0.85 + k * 0.42) + v_ * (sd * 0.2) + Vector((0, 0, z - 0.18 + h / 2))
+                    ar.box(pos, (0.34, 0.26, h), ("paper", "wood", "warm", "paper")[(k * 3 + r_ + (sd > 0)) % 4], rz=ang)
+        ar.box(ic + Vector((0, 0, 2.24)), (2.1, 0.08, 0.04), "neon_amber", rz=ang)
+    # scala mobile appoggiata agli scaffali perimetrali
+    a = math.radians(69)
+    lc = Vector((ax + 2.5 * math.cos(a), ay + 2.5 * math.sin(a), 0))
+    for sd in (-1, 1):
+        ar.box(lc + Vector((math.cos(a - math.pi / 2), math.sin(a - math.pi / 2), 0)) * 0.22 * sd + Vector((0, 0, 1.3)), (0.05, 0.05, 2.7), "wood", rz=math.degrees(a), tilt=0)
+    for k in range(6):
+        ar.box(lc + Vector((0, 0, 0.3 + k * 0.42)), (0.48, 0.05, 0.04), "wood", rz=math.degrees(a) - 90)
+    for k, (dx, dy) in enumerate(((-1.6, -1.4), (-1.9, -0.9), (-1.7, -1.4))):
+        ar.box((ax + dx, ay + dy, 0.43 + (0.36 if k == 2 else 0)), (0.6, 0.45, 0.36), "wood")
+        ar.box((ax + dx, ay + dy - 0.23, 0.43 + (0.36 if k == 2 else 0)), (0.3, 0.01, 0.06), "neon_amber")
+    ar.cyl((ax - 0.7, ay + 0.55, 1.22), 0.05, 0.3, "steel", seg=8)
+    ar.cyl((ax - 0.7, ay + 0.55, 1.42), 0.14, 0.1, "warm", seg=12, r2=0.06)
     ar.finish(M)
+    fx.cone((ax, ay, 9.0), (ax, ay, 0.3), 0.35, 2.4, fxm("archive", "#FFB84D", 0.20), seg=18, a_top=0.45, a_pool=0.45)
+    fx.cone((ax - 0.7, ay + 0.55, 1.36), (ax - 0.5, ay + 0.45, 1.06), 0.05, 0.45, fxm("archive_lamp", "#FFD08A", 0.6), seg=12, a_top=0.6, a_pool=0.6, rings=2)
 
     # ------------------------------------------------------------ travatura e luci in volta
     tr = Piece("overhead_rig", c_struct)
@@ -347,6 +411,17 @@ def build():
         # puntoni verso il centro
         tr.box((10.0 * math.cos(a), 10.0 * math.sin(a), 12.2), (12.0, 0.08, 0.08), "trim", rz=math.degrees(a))
     tr.finish(M)
+    # coni dalla volta: 12 fari caldi verso il pavimento + fascio ciano sulla consolle del capo
+    for k in range(12):
+        a = math.radians(k * 30 + 15)
+        top = Vector((16.0 * math.cos(a), 16.0 * math.sin(a), 10.85))
+        bot = Vector((12.5 * math.cos(a), 12.5 * math.sin(a), 0.05))
+        fx.cone(top, bot, 0.22, 2.2, fxm("ceiling", "#FFE6B8", 0.07), seg=16, a_top=0.40, a_pool=0.55)
+    fx.cone((0, 0, 13.2), (0, 0, 1.0), 0.5, 2.6, fxm("console", "#58C8FF", 0.16), seg=20, a_top=0.40, a_pool=0.0, pool=False)
+    # foschia a terra (sostituisce la nebbia volumetrica nel realtime) e alone blu davanti alla parete KPI
+    fx.disc((0, 0, 0.06), 15.5, fxm("haze", "#3A4C9E", 0.55), a_center=0.40, seg=40, rings=4)
+    fx.disc((0, 9.2, 0.07), 6.0, fxm("kpi_glow", "#4F7BFF", 0.55), a_center=0.45, seg=28)
+    fx.finish()
 
     # ------------------------------------------------------------ luci (documentate, non esportate nel GLB)
     lights = []

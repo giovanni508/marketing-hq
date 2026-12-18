@@ -34,7 +34,7 @@ def run(cid):
     set_expr(cid, "happy", 0.35)
     rc.render_shot(scn, f"{tmp}/portrait.png", 1024, 1024, (0.62, -4.6, 0.86), (0.0, 0, 0.80), lens=185, line_px=7.5, inner_px=3.0)
     # --- bust per la card
-    rc.render_shot(scn, f"{tmp}/card_bust.png", 900, 900, (0.7, -5.0, 0.72), (0, 0, 0.72), lens=135, line_px=6.5, inner_px=2.6)
+    rc.render_shot(scn, f"{tmp}/card_bust.png", 900, 900, (0.75, -5.2, 0.84), (0, 0, 0.76), lens=175, line_px=6.5, inner_px=2.6)
     # --- striscia animazioni (un fotogramma chiave per clip)
     frames = [("idle", 0.75), ("working", 0.6), ("talking", 0.35), ("waiting", 2.4), ("celebrate", 0.75), ("error", 1.8)]
     paths = []

@@ -35,7 +35,7 @@ def make_export_twins():
             if kind in ("screen", "unlit"):
                 nt.links.new(tn.outputs["Color"], pb.inputs["Emission Color"])
                 pb.inputs["Emission Strength"].default_value = 1.0
-        elif kind in ("unlit", "outline"):
+        elif kind in ("unlit", "outline", "additive"):
             pb.inputs["Emission Color"].default_value = (*rgb, 1)
             pb.inputs["Emission Strength"].default_value = 1.0
         nt.links.new(pb.outputs["BSDF"], out.inputs["Surface"])
@@ -131,6 +131,24 @@ def export(cid):
     st["source"] = f"assets/3d/blender/{cid}.blend"
     st["budget_triangles_max"] = 15000
     st["budget_ok"] = st["triangles_total"] <= 15000
+    st["version"] = "v2"
+    st["loop_clips"] = ["idle", "working", "talking", "waiting", "error"]
+    st["once_clips"] = ["celebrate"]
+    st["toon"] = {m.name: {"kind": m.get("kind"), "base": m.get("base_hex"), "shade": m.get("shade_hex"), "steps": m.get("toon_steps"),
+                           "threshold": m.get("toon_threshold"), "texture": m.get("texture")}
+                  for m in bpy.data.materials if m.get("kind") == "toon"}
+    cc = os.path.join(outdir, "clip_check.json")
+    if os.path.exists(cc):
+        c = json.load(open(cc, encoding="utf-8"))
+        st["clip_check"] = {"ok": c["ok"], "pairs_checked": c["pairs_checked"], "frames": "tutti (passo 1)",
+                            "intersections": {k: v["intersections"] for k, v in c["clips"].items()},
+                            "stylus_grip_max_drift_mm": c.get("stylus_grip_max_drift_mm")}
+    rp = os.path.join(outdir, "report.json")
+    if os.path.exists(rp):  # la valutazione con la rubrica (scritta a mano dopo la revisione) sopravvive ai rebuild
+        old = json.load(open(rp, encoding="utf-8"))
+        for k in ("rubric",):
+            if k in old:
+                st[k] = old[k]
     with open(os.path.join(outdir, "report.json"), "w", encoding="utf-8") as f:
         json.dump(st, f, indent=2, ensure_ascii=False)
     print("[export_glb]", json.dumps({k: v for k, v in st.items() if k not in ("bone_names", "materials")}, ensure_ascii=False))

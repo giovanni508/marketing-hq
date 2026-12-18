@@ -106,14 +106,21 @@ def run():
     fs.crease_angle = _m.radians(120)
     for ls in list(fs.linesets):
         fs.linesets.remove(ls)
-    ls = fs.linesets.new("ink")
-    ls.select_silhouette = True
-    ls.select_border = True
-    ls.select_crease = True
-    ls.select_by_collection = True
-    ls.collection = bpy.data.collections["COL_kai_mesh"]
-    ls.collection_negation = "INCLUSIVE"
-    ls.linestyle.color = (0.011, 0.007, 0.018)
+    # v2: due set di linee solo su Kai (silhouette spessa, linee interne sottili), inchiostro tinto
+    from shared.toon import hex_to_rgb as _h
+    ink = _h(json.load(open(os.path.join(ROOT, "shared", "palette.json"), encoding="utf-8"))["ink"])
+    for name, px, sel in (("kai_outer", 3.4, ("select_silhouette", "select_border")),
+                          ("kai_inner", 1.5, ("select_crease", "select_material_boundary"))):
+        ls = fs.linesets.new(name)
+        for k in ("select_silhouette", "select_border", "select_crease", "select_contour", "select_external_contour",
+                  "select_material_boundary", "select_edge_mark"):
+            setattr(ls, k, k in sel)
+        ls.select_by_collection = True
+        ls.collection = bpy.data.collections["COL_kai_mesh"]
+        ls.collection_negation = "INCLUSIVE"
+        sc._style(ls, ink, px)
+    # luce toon di Kai orientata dalla camera, rim corallo (il neon della sua postazione)
+    rc.TOON_LIGHT.update(rim_color=(1.0, 0.42, 0.48), rim_strength=0.95)
     shots = [
         ("cave_overview.png", 1920, 1080, (0, -15.5, 7.6), (0, 4.0, 2.2), 22),
         ("cave_fallback_desktop.png", 1920, 1080, (0, -14.0, 6.6), (0, 4.5, 2.4), 24),
