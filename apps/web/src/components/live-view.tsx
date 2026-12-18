@@ -1,0 +1,237 @@
+'use client';
+
+import type { RunEvent } from '@hq/core';
+import { AgentAvatar, Badge, Balloon, Button, EmptyState, Meter, PageTitle, Panel, PanelHeader } from '@hq/ui';
+import { Stop } from '@phosphor-icons/react';
+import Link from 'next/link';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Boundary, SkeletonRows } from '@/components/common';
+import { useToast } from '@/components/toast';
+import { WorkOrb } from '@/components/work-orb';
+import { useDataSource, useQuery } from '@/data/provider';
+import type { RunView } from '@/data/types';
+import { useApp } from '@/lib/app-context';
+import { duration, relTime, timeOnly } from '@/lib/fmt';
+import { useNow } from '@/lib/hooks';
+
+const STATUS: Record<string, { label: string; color: string }> = {
+  queued: { label: 'In coda', color: '#a2b0c3' },
+  running: { label: 'In corso', color: '#5fd38d' },
+  awaiting_approval: { label: 'Attende approvazione', color: '#f1b855' },
+  succeeded: { label: 'Completata', color: '#5fd38d' },
+  failed: { label: 'Fallita', color: '#f2706f' },
+  cancelled: { label: 'Fermata', color: '#a2b0c3' },
+};
+const KIND: Record<RunEvent['kind'], string> = {
+  log: 'Log',
+  text: 'Messaggio',
+  tool_use: 'Strumento',
+  tool_result: 'Risultato',
+  phase: 'Fase',
+  score: 'Autovalutazione',
+  error: 'Errore',
+};
+
+export function LiveView({ runId }: { runId: string | null }) {
+  const { workspaceId } = useApp();
+  const q = useQuery(workspaceId, ['runs', 'agents'], (d) => d.listRuns(workspaceId as string), [workspaceId]);
+  return (
+    <>
+      <PageTitle title="Live" subtitle="Gli eventi di una run mentre accadono. Puoi fermarla in qualsiasi momento." color="#5fd38d" />
+      <Boundary q={q} errorTitle="Non riesco a caricare le run" skeleton={<SkeletonRows n={4} h="h-20" />}>
+        {(runs) => {
+          if (runs.length === 0)
+            return (
+              <EmptyState
+                title="Nessuna run ancora"
+                description="Lancia un agente da una postazione o dai un ordine a Nick Fury: la run comparirà qui."
+                action={
+                  <Link href="/agenti" className="text-sm font-semibold text-signal underline underline-offset-4">
+                    Vai agli agenti
+                  </Link>
+                }
+              />
+            );
+          const chosen = runs.find((r) => r.run.id === runId) ?? runs.find((r) => r.run.status === 'running') ?? runs[0];
+          return (
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,300px)_minmax(0,1fr)]">
+              <RunList runs={runs} current={chosen?.run.id ?? null} />
+              {chosen ? <Stream key={chosen.run.id} view={chosen} /> : null}
+            </div>
+          );
+        }}
+      </Boundary>
+    </>
+  );
+}
+
+function RunList({ runs, current }: { runs: RunView[]; current: string | null }) {
+  const now = useNow();
+  return (
+    <nav aria-label="Run recenti" className="min-w-0">
+      <ul className="flex gap-2 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible">
+        {runs.map((r) => {
+          const st = STATUS[r.run.status] ?? { label: r.run.status, color: '#a2b0c3' };
+          return (
+            <li key={r.run.id} className="min-w-64 lg:min-w-0">
+              <Link
+                href={`/live/${r.run.id}`}
+                aria-current={current === r.run.id ? 'page' : undefined}
+                className="ink-panel-flat flex items-center gap-3 p-3 transition-colors hover:bg-surface-2 aria-[current=page]:border-signal aria-[current=page]:bg-surface-2"
+              >
+                <AgentAvatar name={r.agent.name} color={r.agent.color} size={34} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-semibold">{r.agent.name}</span>
+                  <span className="block truncate text-xs text-text-dim">
+                    {r.client?.name ?? 'Workspace'} · {relTime(r.run.createdAt, now)}
+                  </span>
+                </span>
+                <Badge color={st.color}>{st.label}</Badge>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}
+
+function Stream({ view }: { view: RunView }) {
+  const ds = useDataSource();
+  const toast = useToast();
+  const { workspaceId } = useApp();
+  const [events, setEvents] = useState<RunEvent[]>([]);
+  const [confirmStop, setConfirmStop] = useState(false);
+  const [stopping, setStopping] = useState(false);
+  const box = useRef<HTMLOListElement>(null);
+  const stick = useRef(true);
+  const detail = useQuery(workspaceId, ['runs', 'agents'], (d) => d.getRun(workspaceId as string, view.run.id), [workspaceId, view.run.id]);
+  const v = detail.data ?? view;
+  const run = v.run;
+  const live = run.status === 'running';
+
+  useEffect(() => {
+    if (!workspaceId) return;
+    setEvents([]);
+    return ds.subscribeRunEvents(workspaceId, run.id, (e) => setEvents((s) => (s.some((x) => x.id === e.id) ? s : [...s, e])));
+  }, [ds, workspaceId, run.id]);
+
+  useEffect(() => {
+    const el = box.current;
+    if (el && stick.current) el.scrollTop = el.scrollHeight;
+  }, [events.length]);
+
+  const progress = useMemo(() => (live ? Math.min(0.95, 0.15 + events.length * 0.1) : 1), [live, events.length]);
+  const st = STATUS[run.status] ?? { label: run.status, color: '#a2b0c3' };
+
+  async function stop() {
+    if (!workspaceId) return;
+    setStopping(true);
+    try {
+      await ds.stopRun(workspaceId, run.id);
+      toast('Run fermata.', 'ok');
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Non sono riuscito a fermarla.', 'error');
+    } finally {
+      setStopping(false);
+      setConfirmStop(false);
+    }
+  }
+
+  return (
+    <Panel className="min-w-0" tone>
+      <PanelHeader
+        title={
+          <span className="flex items-center gap-2.5">
+            <AgentAvatar name={v.agent.name} color={v.agent.color} size={30} />
+            <span>
+              {v.agent.name}
+              <span className="ml-2 text-xs font-normal text-text-dim">{v.client?.name ?? 'Workspace'}</span>
+            </span>
+          </span>
+        }
+        aside={
+          <span className="flex items-center gap-2">
+            {live ? <WorkOrb color={v.agent.color} /> : null}
+            <Badge color={st.color}>{st.label}</Badge>
+          </span>
+        }
+      />
+      <div className="flex flex-col gap-3 p-4">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-text-dim">
+          <span>Lanciata da {v.launcherName}</span>
+          {v.deviceName ? <span>su {v.deviceName}</span> : null}
+          {run.durationMs ? <span>durata {duration(run.durationMs)}</span> : null}
+          {run.score ? <span>punteggio {run.score.toFixed(1).replace('.', ',')}/5</span> : null}
+          {run.error ? <span className="text-bad">{run.error}</span> : null}
+          <span className="ml-auto flex items-center gap-2">
+            {live ? (
+              confirmStop ? (
+                <>
+                  <span className="text-text">Fermare la run?</span>
+                  <Button size="sm" variant="danger" onClick={stop} disabled={stopping}>
+                    {stopping ? <WorkOrb /> : null}
+                    Sì, ferma
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={() => setConfirmStop(false)}>
+                    No
+                  </Button>
+                </>
+              ) : (
+                <Button size="sm" variant="danger" onClick={() => setConfirmStop(true)}>
+                  <Stop size={14} weight="fill" aria-hidden /> Stop
+                </Button>
+              )
+            ) : run.status === 'awaiting_approval' ? (
+              <Link href="/approvazioni" className="font-semibold text-signal underline underline-offset-4">
+                Vai alle approvazioni
+              </Link>
+            ) : null}
+          </span>
+        </div>
+        <Meter value={progress} max={1} color={v.agent.color} label="Avanzamento stimato della run" />
+        <ol
+          ref={box}
+          aria-label="Eventi della run"
+          aria-live="polite"
+          onScroll={(e) => {
+            const el = e.currentTarget;
+            stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+          }}
+          className="flex h-[min(52dvh,520px)] min-h-72 flex-col gap-2.5 overflow-y-auto rounded-ink border border-line bg-cave-deep p-3"
+        >
+          {events.length === 0 ? <li className="m-auto text-sm text-text-dim">In attesa del primo evento…</li> : null}
+          {events.map((e) => (
+            <li key={e.id} className="flex gap-3 text-sm">
+              <span className="num w-[62px] shrink-0 pt-0.5 text-[11px] text-text-faint">{timeOnly(e.createdAt)}</span>
+              <div className="min-w-0 flex-1">
+                {e.kind === 'text' ? (
+                  <Balloon accent={v.agent.color} className="text-[13px]">
+                    {e.message}
+                  </Balloon>
+                ) : (
+                  <p
+                    className={
+                      e.kind === 'tool_use' || e.kind === 'tool_result'
+                        ? 'font-mono text-xs text-[#86eadb]'
+                        : e.kind === 'error'
+                          ? 'text-bad'
+                          : e.kind === 'score'
+                            ? 'font-medium text-signal'
+                            : e.kind === 'phase'
+                              ? 'font-semibold'
+                              : 'text-text-dim'
+                    }
+                  >
+                    <span className="mr-2 rounded-[2px] bg-surface-2 px-1 py-0.5 text-[10px] font-medium text-text-faint">{KIND[e.kind]}</span>
+                    {e.message}
+                  </p>
+                )}
+              </div>
+            </li>
+          ))}
+        </ol>
+      </div>
+    </Panel>
+  );
+}

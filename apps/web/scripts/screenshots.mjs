@@ -25,7 +25,7 @@ const pages = [
   ['05-caverna-2d', '/caverna?vista=2d', 'giovanni', 2500],
   ['06-clienti', '/clienti', 'giovanni', 1800],
   ['07-cliente', '/clienti/palestra-demo-pilota', 'giovanni', 2200],
-  ['08-agente', '/agenti/tony-stark?cliente=pilota', 'giovanni', 2200],
+  ['08-agente', '/agenti/tony-stark', 'giovanni', 2200],
   ['09-approvazioni', '/approvazioni', 'giovanni', 2200],
   ['10-live', '/live', 'giovanni', 3500],
   ['11-team', '/team', 'giovanni', 2000],
@@ -52,6 +52,7 @@ for (const [w, h, tag] of [[1440, 900, '1440'], [390, 844, '390']]) {
         localStorage.setItem(`hq.onboarded.${uid}`, '1');
       }, [sessions[user], SP, sessions[user].userId]);
     }
+    if (name.includes('agente')) await ctx.addInitScript((id) => localStorage.setItem('hq.client.00000000-0000-4000-8000-000000000002', id), '00000000-0000-4000-8000-0000000000c1');
     const page = await ctx.newPage();
     const errors = [];
     page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
