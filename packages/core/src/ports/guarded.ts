@@ -1,5 +1,5 @@
 import type { GhlPort, Id, MetaAdsPort } from '../contracts/index.ts';
-import { ActionGate, GateError, type GateTarget } from '../gate/gate.ts';
+import { type ActionGate, GateError, type GateTarget } from '../gate/gate.ts';
 
 export interface GuardContext {
   workspaceId: Id;
@@ -75,7 +75,11 @@ export function guardGhl(inner: GhlPort, ctx: GuardContext): GhlPort {
  * Meta Ads protetto. `publishPost` non ha un `draftId` nella firma del contratto: lo si lega qui
  * (`draftId`), e la bozza deve essere una pubblicazione approvata dal Capo.
  */
-export function guardMetaAds(inner: MetaAdsPort, ctx: GuardContext, options: { draftId?: Id } = {}): MetaAdsPort {
+export function guardMetaAds(
+  inner: MetaAdsPort,
+  ctx: GuardContext,
+  options: { draftId?: Id } = {},
+): MetaAdsPort {
   const t = (externalId: string): GateTarget => ({ service: 'meta-ads', externalId });
   return {
     async getInsights(input) {
@@ -92,7 +96,11 @@ export function guardMetaAds(inner: MetaAdsPort, ctx: GuardContext, options: { d
     },
     async publishPost(input) {
       if (!options.draftId)
-        throw new GateError({ allowed: false, code: 'draft_required', reason: 'pubblicazione senza bozza approvata' });
+        throw new GateError({
+          allowed: false,
+          code: 'draft_required',
+          reason: 'pubblicazione senza bozza approvata',
+        });
       await guard(ctx, t(input.pageOrIgId), { draftId: options.draftId, publishes: true });
       return inner.publishPost(input);
     },

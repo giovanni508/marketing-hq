@@ -95,7 +95,10 @@ describe('PgliteDataStore: lettura', () => {
     expect(accounts.map((a) => a.service).sort()).toEqual(['ghl', 'meta-ads']);
     const sectors = await operatore.clientExtras.listSectors(CLIENT);
     expect(sectors[0]).toMatchObject({ slug: 'fitness', isPrimary: true });
-    expect(await operatore.clientExtras.memberAccess(WS, U.socio, CLIENT)).toEqual({ role: 'manager', isAssigned: true });
+    expect(await operatore.clientExtras.memberAccess(WS, U.socio, CLIENT)).toEqual({
+      role: 'manager',
+      isAssigned: true,
+    });
   });
 });
 
@@ -126,11 +129,15 @@ describe('PgliteDataStore: le RLS valgono attraverso il DataStore', () => {
       }),
     );
     expect(msg).toMatch(/row-level security/i);
-    expect(await errorOf(viewer.clients.update(CLIENT, { description: 'x' }))).toMatch(/nessuna riga aggiornata/);
-    expect(await errorOf(viewer.clients.setAgentEnabled(CLIENT, 'tony-stark', true))).toMatch(/row-level security/i);
+    expect(await errorOf(viewer.clients.update(CLIENT, { description: 'x' }))).toMatch(
+      /nessuna riga aggiornata/,
+    );
+    expect(await errorOf(viewer.clients.setAgentEnabled(CLIENT, 'tony-stark', true))).toMatch(
+      /row-level security/i,
+    );
   });
 
-  it("un Operatore non cambia i toggle degli agenti, un Manager assegnato sì (e finisce nel feed)", async () => {
+  it('un Operatore non cambia i toggle degli agenti, un Manager assegnato sì (e finisce nel feed)', async () => {
     expect(await errorOf(operatore.clients.setAgentEnabled(CLIENT, 'wanda-maximoff', true))).toMatch(
       /row-level security/i,
     );
@@ -145,8 +152,12 @@ describe('PgliteDataStore: le RLS valgono attraverso il DataStore', () => {
     const normal = await newDraft({ level: 'action' });
     expect(normal).toMatchObject({ status: 'pending', requiresCapo: false, createdBy: U.operatore });
 
-    expect(await errorOf(operatore.drafts.decide(normal.id, { status: 'approved' }))).toMatch(/permesso negato/);
-    expect(await errorOf(viewer.drafts.decide(normal.id, { status: 'approved' }))).toMatch(/nessuna riga aggiornata/);
+    expect(await errorOf(operatore.drafts.decide(normal.id, { status: 'approved' }))).toMatch(
+      /permesso negato/,
+    );
+    expect(await errorOf(viewer.drafts.decide(normal.id, { status: 'approved' }))).toMatch(
+      /nessuna riga aggiornata/,
+    );
     const ok = await manager.drafts.decide(normal.id, { status: 'approved' });
     expect(ok).toMatchObject({ status: 'approved', decidedBy: U.socio });
 
@@ -168,7 +179,11 @@ describe('PgliteDataStore: le RLS valgono attraverso il DataStore', () => {
       payload: { testo: 'Grazie di cuore!' },
       diff: '-Grazie!\n+Grazie di cuore!',
     });
-    expect(edited).toMatchObject({ status: 'edited', payload: { testo: 'Grazie di cuore!' }, originalPayload: { testo: 'Grazie!' } });
+    expect(edited).toMatchObject({
+      status: 'edited',
+      payload: { testo: 'Grazie di cuore!' },
+      originalPayload: { testo: 'Grazie!' },
+    });
     expect(edited.diff).toContain('+Grazie di cuore!');
 
     const executed = await capo.drafts.markExecuted(d.id, { ok: true, executionResult: { esito: 'ok' } });
@@ -176,9 +191,9 @@ describe('PgliteDataStore: le RLS valgono attraverso il DataStore', () => {
 
     const r = await newDraft();
     expect(await errorOf(capo.drafts.decide(r.id, { status: 'rejected' }))).toMatch(/motivo/);
-    expect((await capo.drafts.decide(r.id, { status: 'rejected', reason: 'tono sbagliato' })).decisionReason).toBe(
-      'tono sbagliato',
-    );
+    expect(
+      (await capo.drafts.decide(r.id, { status: 'rejected', reason: 'tono sbagliato' })).decisionReason,
+    ).toBe('tono sbagliato');
   });
 
   it('lock morbido sulle bozze: il secondo utente è bloccato finché dura il lock', async () => {
@@ -206,7 +221,12 @@ describe('PgliteDataStore: coda job', () => {
     expect(j1).toMatchObject({ status: 'queued', createdBy: U.operatore });
     expect(await operatore.jobs.enqueue(input)).toBeNull();
 
-    const claimed = await operatore.jobs.claim(PORTATILE_SOCIO.replace(/./, (c) => c), ['claude']).catch((e: Error) => e);
+    const claimed = await operatore.jobs
+      .claim(
+        PORTATILE_SOCIO.replace(/./, (c) => c),
+        ['claude'],
+      )
+      .catch((e: Error) => e);
     expect(claimed).toBeInstanceOf(Error); // il computer del socio non è dell'operatore
 
     const mine = devices.find((d) => d.userId === U.operatore)!.id;
@@ -223,9 +243,16 @@ describe('PgliteDataStore: coda job', () => {
 
   it('il Viewer non accoda job; fail con retry rimette in coda', async () => {
     expect(
-      await errorOf(viewer.jobs.enqueue({ workspaceId: WS, kind: 'heartbeat', source: 'system', clientId: CLIENT })),
+      await errorOf(
+        viewer.jobs.enqueue({ workspaceId: WS, kind: 'heartbeat', source: 'system', clientId: CLIENT }),
+      ),
     ).toMatch(/row-level security/i);
-    const j = await capo.jobs.enqueue({ workspaceId: WS, kind: 'heartbeat', source: 'manual', clientId: null });
+    const j = await capo.jobs.enqueue({
+      workspaceId: WS,
+      kind: 'heartbeat',
+      source: 'manual',
+      clientId: null,
+    });
     const dev = PC_UFFICIO;
     const c = await capo.jobs.claim(dev, ['claude']);
     expect(c?.id).toBe(j?.id);
@@ -253,7 +280,11 @@ describe('PgliteDataStore: memoria, lezioni, collaborazione, costi, social', () 
       expiresAt: null,
       tags: ['orari'],
     });
-    expect(e).toMatchObject({ status: 'active', author: { type: 'person', userId: U.operatore }, confidence: 0.9 });
+    expect(e).toMatchObject({
+      status: 'active',
+      author: { type: 'person', userId: U.operatore },
+      confidence: 0.9,
+    });
     const found = await operatore.memory.search({
       workspaceId: WS,
       text: 'palestra chiude',
@@ -300,9 +331,9 @@ describe('PgliteDataStore: memoria, lezioni, collaborazione, costi, social', () 
     expect(l.status).toBe('proposed');
     expect(await errorOf(manager.learning.decideLesson(l.id, 'active'))).toMatch(/nessuna riga aggiornata/);
     expect((await capo.learning.decideLesson(l.id, 'active')).decidedBy).toBe(U.giovanni);
-    expect((await capo.learning.listLessons(WS, { status: 'active', agentSlug: 'clark-kent' })).map((x) => x.id)).toContain(
-      l.id,
-    );
+    expect(
+      (await capo.learning.listLessons(WS, { status: 'active', agentSlug: 'clark-kent' })).map((x) => x.id),
+    ).toContain(l.id);
   });
 
   it('presenza, feed attività, computer e stato dei connettori', async () => {
@@ -364,7 +395,9 @@ describe('PgliteDataStore: memoria, lezioni, collaborazione, costi, social', () 
       detail: null,
     });
     expect(cs.light).toBe('green');
-    expect((await operatore.collaboration.listConnectorStatus(WS, { userId: U.operatore })).length).toBeGreaterThan(0);
+    expect(
+      (await operatore.collaboration.listConnectorStatus(WS, { userId: U.operatore })).length,
+    ).toBeGreaterThan(0);
   });
 
   it('costi: registrazione e somma mensile', async () => {
@@ -388,7 +421,9 @@ describe('PgliteDataStore: memoria, lezioni, collaborazione, costi, social', () 
     });
     const after = await capo.costs.monthTotalEur(WS, month);
     expect(after - before).toBeCloseTo(0.4, 5);
-    expect(await capo.costs.monthTotalEur(WS, month, { clientId: CLIENT, service: 'muapi' })).toBeGreaterThanOrEqual(0.4);
+    expect(
+      await capo.costs.monthTotalEur(WS, month, { clientId: CLIENT, service: 'muapi' }),
+    ).toBeGreaterThanOrEqual(0.4);
   });
 
   it('social: piano, versioni, transizioni senza saltare passaggi', async () => {
@@ -403,7 +438,9 @@ describe('PgliteDataStore: memoria, lezioni, collaborazione, costi, social', () 
       createdBy: U.socio,
     });
     expect(v1.version).toBe(1);
-    expect(await errorOf(manager.social.transition(plan.id, 'production'))).toMatch(/non si salta nessuna approvazione/);
+    expect(await errorOf(manager.social.transition(plan.id, 'production'))).toMatch(
+      /non si salta nessuna approvazione/,
+    );
     await manager.social.transition(plan.id, 'internal_review');
     expect((await manager.social.transition(plan.id, 'internal_approved')).internalApprovedBy).toBe(U.socio);
     expect((await manager.socialReader.getPlan(plan.id))?.status).toBe('internal_approved');
@@ -414,7 +451,9 @@ describe('PgliteDataStore: memoria, lezioni, collaborazione, costi, social', () 
 describe('agenti e prompt (estensione)', () => {
   it('upsert dal manifest, versioni del prompt e versione attiva', async () => {
     const { loadManifests } = await import('@hq/core');
-    const { agents } = loadManifests(new URL('../../core/test/fixtures/agents', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
+    const { agents } = loadManifests(
+      new URL('../../core/test/fixtures/agents', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'),
+    );
     const clark = agents.find((a) => a.manifest.id === 'clark-kent')!;
     const installed = await capo.agents.upsertFromManifest(WS, clark.manifest);
     expect(installed).toMatchObject({ slug: 'clark-kent', version: '1.0.0', phase1: 'active' });
@@ -426,6 +465,8 @@ describe('agenti e prompt (estensione)', () => {
     });
     expect(v.version).toBeGreaterThanOrEqual(1);
     expect((await capo.agents.getActivePrompt(WS, 'clark-kent'))?.id).toBe(v.id);
-    expect(await errorOf(operatore.agents.upsertFromManifest(WS, clark.manifest))).toMatch(/row-level security|nessuna riga/i);
+    expect(await errorOf(operatore.agents.upsertFromManifest(WS, clark.manifest))).toMatch(
+      /row-level security|nessuna riga/i,
+    );
   });
 });

@@ -7,7 +7,13 @@
   "color": "#2E86DE",
   "station": "redazione",
   "phase1": "active",
-  "models": { "default": "sonnet", "draft": "sonnet", "critique": "sonnet", "escalation": "opus", "light": "haiku" },
+  "models": {
+    "default": "sonnet",
+    "draft": "sonnet",
+    "critique": "sonnet",
+    "escalation": "opus",
+    "light": "haiku"
+  },
   "options": { "type": "object", "properties": { "tono": { "type": "string" } } },
   "requires": { "mcp": ["ghl"], "optionalMcp": ["google-drive"] },
   "memory": { "scopes": ["client", "sector", "team", "agent"] },

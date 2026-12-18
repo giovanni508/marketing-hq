@@ -49,7 +49,7 @@ export async function assertSocialStage(store: HqStore, planId: Id, stage: Socia
   if (!SOCIAL_STAGE_STATUSES[stage].includes(plan.status)) {
     const needs = {
       plan: 'in bozza o con modifiche richieste dal cliente',
-      production: "approvato dal cliente (stato client_approved)",
+      production: 'approvato dal cliente (stato client_approved)',
       publish: 'con i contenuti approvati dal Capo (stato content_approved)',
     }[stage];
     throw new SocialFlowError(

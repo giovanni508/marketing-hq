@@ -15,29 +15,48 @@ const sched = (iso: string, extra: Record<string, unknown> = {}) =>
   new Scheduler({ store: w.capo, manifests, now: () => new Date(iso), ...extra });
 
 const jobsOf = async () =>
-  (await w.root.db.pg.query<{ automation_id: string; client_id: string | null; status: string; required_capabilities: string[]; source: string; dedupe_key: string }>(
-    `select automation_id, client_id, status, required_capabilities, source, dedupe_key from job_queue where kind = 'automation' order by created_at`,
-  )).rows;
+  (
+    await w.root.db.pg.query<{
+      automation_id: string;
+      client_id: string | null;
+      status: string;
+      required_capabilities: string[];
+      source: string;
+      dedupe_key: string;
+    }>(
+      `select automation_id, client_id, status, required_capabilities, source, dedupe_key from job_queue where kind = 'automation' order by created_at`,
+    )
+  ).rows;
 
 // 09:00 di Europe/Rome il 21 dicembre 2026 (inverno, UTC+1) = 08:00 UTC; in estate UTC+2.
 const NINE_ROME = '2026-12-21T08:00:30.000Z';
 
 describe('scheduler: orari', () => {
-  it('con l\'agente spento per il cliente non parte nulla', async () => {
+  it("con l'agente spento per il cliente non parte nulla", async () => {
     const report = await sched(NINE_ROME).tick(WS);
     expect(report.enqueued).toEqual([]);
-    expect(report.skipped).toContainEqual({ automationId: 'clark-kent.risposta-recensioni', clientId: CLIENT, reason: 'agent_off' });
+    expect(report.skipped).toContainEqual({
+      automationId: 'clark-kent.risposta-recensioni',
+      clientId: CLIENT,
+      reason: 'agent_off',
+    });
     expect(await jobsOf()).toEqual([]);
   });
 
-  it('con l\'agente acceso mette in coda una volta sola per finestra, con i connettori richiesti', async () => {
+  it("con l'agente acceso mette in coda una volta sola per finestra, con i connettori richiesti", async () => {
     await w.capo.clients.setAgentEnabled(CLIENT, 'clark-kent', true);
     const s = sched(NINE_ROME);
     const r1 = await s.tick(WS);
-    expect(r1.enqueued.map((e) => [e.automationId, e.clientId])).toEqual([['clark-kent.risposta-recensioni', CLIENT]]);
+    expect(r1.enqueued.map((e) => [e.automationId, e.clientId])).toEqual([
+      ['clark-kent.risposta-recensioni', CLIENT],
+    ]);
     const jobs = await jobsOf();
     expect(jobs).toHaveLength(1);
-    expect(jobs[0]).toMatchObject({ source: 'schedule', status: 'queued', required_capabilities: ['claude', 'ghl'] });
+    expect(jobs[0]).toMatchObject({
+      source: 'schedule',
+      status: 'queued',
+      required_capabilities: ['claude', 'ghl'],
+    });
 
     // stessa finestra: nessun doppione, nemmeno da un secondo scheduler (un altro computer)
     expect((await s.tick(WS)).enqueued).toEqual([]);
@@ -61,9 +80,20 @@ describe('scheduler: orari', () => {
     });
     const r = await sched('2026-12-23T08:00:10.000Z').tick(WS);
     expect(r.enqueued).toEqual([]);
-    expect(r.skipped).toContainEqual({ automationId: 'clark-kent.risposta-recensioni', clientId: CLIENT, reason: 'automation_off' });
+    expect(r.skipped).toContainEqual({
+      automationId: 'clark-kent.risposta-recensioni',
+      clientId: CLIENT,
+      reason: 'automation_off',
+    });
     // riaccesa: riparte
-    await w.capo.clients.setAutomationOverride({ workspaceId: WS, clientId: CLIENT, agentSlug: 'clark-kent', automationId: 'clark-kent.risposta-recensioni', enabled: true, options: { tono: 'più informale' } });
+    await w.capo.clients.setAutomationOverride({
+      workspaceId: WS,
+      clientId: CLIENT,
+      agentSlug: 'clark-kent',
+      automationId: 'clark-kent.risposta-recensioni',
+      enabled: true,
+      options: { tono: 'più informale' },
+    });
     const again = await sched('2026-12-23T08:00:10.000Z').tick(WS);
     expect(again.enqueued).toHaveLength(1);
   });
@@ -78,7 +108,9 @@ describe('scheduler: orari', () => {
 
   it('fuso Europe/Rome: in estate 09:00 locale sono le 07:00 UTC; fuori finestra non parte', async () => {
     const summer = sched('2027-07-15T07:02:00.000Z');
-    expect((await summer.tick(WS)).enqueued.map((e) => e.automationId)).toContain('clark-kent.risposta-recensioni');
+    expect((await summer.tick(WS)).enqueued.map((e) => e.automationId)).toContain(
+      'clark-kent.risposta-recensioni',
+    );
     const wrongHour = sched('2027-07-16T08:02:00.000Z'); // 10:02 a Roma
     expect((await wrongHour.tick(WS)).enqueued).toEqual([]);
   });
@@ -106,15 +138,51 @@ describe('scheduler: eventi e dopo approvazione', () => {
             ...m,
             automations: [
               ...m.automations,
-              { id: 'clark-kent.nuovo-cliente', name: 'Controllo iniziale', trigger: { type: 'event' as const, event: 'client.created' }, tools: ['ghl'], level: 'read' as const, options: {}, phase1: 'active' as const, defaultEnabled: false },
-              { id: 'clark-kent.dopo-run', name: 'Dopo ogni run', trigger: { type: 'event' as const, event: 'run.finished' }, tools: [], level: 'read' as const, options: {}, phase1: 'active' as const, defaultEnabled: false },
-              { id: 'clark-kent.filtrata', name: 'Solo questo evento', trigger: { type: 'event' as const, event: 'ghl.appointment_completed', filter: { tipo: 'prova' } }, tools: ['ghl'], level: 'draft' as const, options: {}, phase1: 'active' as const, defaultEnabled: false },
+              {
+                id: 'clark-kent.nuovo-cliente',
+                name: 'Controllo iniziale',
+                trigger: { type: 'event' as const, event: 'client.created' },
+                tools: ['ghl'],
+                level: 'read' as const,
+                options: {},
+                phase1: 'active' as const,
+                defaultEnabled: false,
+              },
+              {
+                id: 'clark-kent.dopo-run',
+                name: 'Dopo ogni run',
+                trigger: { type: 'event' as const, event: 'run.finished' },
+                tools: [],
+                level: 'read' as const,
+                options: {},
+                phase1: 'active' as const,
+                defaultEnabled: false,
+              },
+              {
+                id: 'clark-kent.filtrata',
+                name: 'Solo questo evento',
+                trigger: {
+                  type: 'event' as const,
+                  event: 'ghl.appointment_completed',
+                  filter: { tipo: 'prova' },
+                },
+                tools: ['ghl'],
+                level: 'draft' as const,
+                options: {},
+                phase1: 'active' as const,
+                defaultEnabled: false,
+              },
             ],
           }
         : m,
     );
 
-  const evt = (id: string, name: string, payload: Record<string, never | string>, clientId: string | null = CLIENT) => ({
+  const evt = (
+    id: string,
+    name: string,
+    payload: Record<string, never | string>,
+    clientId: string | null = CLIENT,
+  ) => ({
     id,
     name,
     workspaceId: WS,
@@ -122,16 +190,20 @@ describe('scheduler: eventi e dopo approvazione', () => {
     payload: payload as never,
   });
 
-  it('un evento fa partire le automazioni con quel trigger, per i clienti con l\'agente acceso, senza doppioni', async () => {
+  it("un evento fa partire le automazioni con quel trigger, per i clienti con l'agente acceso, senza doppioni", async () => {
     const s = new Scheduler({ store: w.capo, manifests: withEventAutomation });
     const r1 = await s.handleEvent(evt('evt-1', 'client.created', { clientId: CLIENT, name: 'Nuovo' }));
     expect(r1.enqueued.map((e) => e.automationId)).toEqual(['clark-kent.nuovo-cliente']);
     expect((await s.handleEvent(evt('evt-1', 'client.created', { clientId: CLIENT }))).enqueued).toEqual([]);
     const row = (await jobsOf()).find((j) => j.automation_id === 'clark-kent.nuovo-cliente');
-    expect(row).toMatchObject({ source: 'event', client_id: CLIENT, required_capabilities: ['claude', 'ghl'] });
+    expect(row).toMatchObject({
+      source: 'event',
+      client_id: CLIENT,
+      required_capabilities: ['claude', 'ghl'],
+    });
   });
 
-  it('l\'agente spento sul cliente non viene innescato dagli eventi', async () => {
+  it("l'agente spento sul cliente non viene innescato dagli eventi", async () => {
     await w.capo.clients.setAgentEnabled(CLIENT, 'clark-kent', false);
     const s = new Scheduler({ store: w.capo, manifests: withEventAutomation });
     const r = await s.handleEvent(evt('evt-off', 'client.created', { clientId: CLIENT }));
@@ -142,12 +214,20 @@ describe('scheduler: eventi e dopo approvazione', () => {
 
   it('filtro sul payload e nessun auto-innesco sugli eventi dello stesso agente', async () => {
     const s = new Scheduler({ store: w.capo, manifests: withEventAutomation });
-    expect((await s.handleEvent(evt('evt-f1', 'ghl.appointment_completed', { tipo: 'altro' }))).enqueued).toEqual([]);
-    expect((await s.handleEvent(evt('evt-f2', 'ghl.appointment_completed', { tipo: 'prova' }))).enqueued).toHaveLength(1);
-    const self = await s.handleEvent(evt('evt-s', 'run.finished', { agentSlug: 'clark-kent', clientId: CLIENT }));
+    expect(
+      (await s.handleEvent(evt('evt-f1', 'ghl.appointment_completed', { tipo: 'altro' }))).enqueued,
+    ).toEqual([]);
+    expect(
+      (await s.handleEvent(evt('evt-f2', 'ghl.appointment_completed', { tipo: 'prova' }))).enqueued,
+    ).toHaveLength(1);
+    const self = await s.handleEvent(
+      evt('evt-s', 'run.finished', { agentSlug: 'clark-kent', clientId: CLIENT }),
+    );
     expect(self.enqueued).toEqual([]);
     expect(self.skipped.some((x) => x.reason === 'self_event')).toBe(true);
-    const other = await s.handleEvent(evt('evt-o', 'run.finished', { agentSlug: 'tony-stark', clientId: CLIENT }));
+    const other = await s.handleEvent(
+      evt('evt-o', 'run.finished', { agentSlug: 'tony-stark', clientId: CLIENT }),
+    );
     expect(other.enqueued).toHaveLength(1);
   });
 
@@ -155,7 +235,14 @@ describe('scheduler: eventi e dopo approvazione', () => {
     const s = new Scheduler({ store: w.capo, manifests: withEventAutomation });
     const off = s.attachBus(w.bus);
     const before = (await jobsOf()).length;
-    await w.bus.publish(makeEvent('client.created', WS, { type: 'person', userId: U.giovanni }, { clientId: CLIENT, name: 'Palestra' }));
+    await w.bus.publish(
+      makeEvent(
+        'client.created',
+        WS,
+        { type: 'person', userId: U.giovanni },
+        { clientId: CLIENT, name: 'Palestra' },
+      ),
+    );
     off();
     expect((await jobsOf()).length).toBe(before + 1);
   });
@@ -165,18 +252,58 @@ describe('scheduler: eventi e dopo approvazione', () => {
     const withActive = (): AgentManifest[] =>
       manifests().map((m) =>
         m.id === 'tony-stark'
-          ? { ...m, automations: m.automations.map((a) => (a.id === 'tony-stark.crea-campagna' ? { ...a, phase1: 'active' as const } : a)) }
+          ? {
+              ...m,
+              automations: m.automations.map((a) =>
+                a.id === 'tony-stark.crea-campagna' ? { ...a, phase1: 'active' as const } : a,
+              ),
+            }
           : m,
       );
     const draft = await w.operatore.drafts.create({
-      workspaceId: WS, runId: null, clientId: CLIENT, agentSlug: 'tony-stark', actionId: 'pacchetto-annunci', level: 'draft', isPublication: false,
-      title: 'Pacchetto', rationale: '', estimatedImpact: null, estimatedCostEur: null, payload: {}, originalPayload: null, diff: null, status: 'pending',
-      decisionReason: null, createdBy: U.operatore, executedAt: null, executionResult: null, driveLinks: [], lockedBy: null, lockedUntil: null,
+      workspaceId: WS,
+      runId: null,
+      clientId: CLIENT,
+      agentSlug: 'tony-stark',
+      actionId: 'pacchetto-annunci',
+      level: 'draft',
+      isPublication: false,
+      title: 'Pacchetto',
+      rationale: '',
+      estimatedImpact: null,
+      estimatedCostEur: null,
+      payload: {},
+      originalPayload: null,
+      diff: null,
+      status: 'pending',
+      decisionReason: null,
+      createdBy: U.operatore,
+      executedAt: null,
+      executionResult: null,
+      driveLinks: [],
+      lockedBy: null,
+      lockedUntil: null,
     });
     const s = new Scheduler({ store: w.capo, manifests: withActive });
-    const r = await s.handleDraftApproved({ workspaceId: WS, draftId: draft.id, agentSlug: 'tony-stark', actionId: 'pacchetto-annunci', clientId: CLIENT });
+    const r = await s.handleDraftApproved({
+      workspaceId: WS,
+      draftId: draft.id,
+      agentSlug: 'tony-stark',
+      actionId: 'pacchetto-annunci',
+      clientId: CLIENT,
+    });
     expect(r.enqueued.map((e) => e.automationId)).toEqual(['tony-stark.crea-campagna']);
-    expect((await s.handleDraftApproved({ workspaceId: WS, draftId: draft.id, agentSlug: 'tony-stark', actionId: 'pacchetto-annunci', clientId: CLIENT })).enqueued).toEqual([]);
+    expect(
+      (
+        await s.handleDraftApproved({
+          workspaceId: WS,
+          draftId: draft.id,
+          agentSlug: 'tony-stark',
+          actionId: 'pacchetto-annunci',
+          clientId: CLIENT,
+        })
+      ).enqueued,
+    ).toEqual([]);
   });
 });
 

@@ -12,7 +12,9 @@ function jwtRole(token: string): string | null {
   const part = token.split('.')[1];
   if (!part) return null;
   try {
-    const json = JSON.parse(Buffer.from(part.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8'));
+    const json = JSON.parse(
+      Buffer.from(part.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8'),
+    );
     return typeof json.role === 'string' ? json.role : null;
   } catch {
     return null;
@@ -33,7 +35,9 @@ export function assertNotServiceRoleKey(key: string): void {
 }
 
 /** Configurazione da variabili d'ambiente (`.env.local`): SUPABASE_URL e SUPABASE_ANON_KEY (o NEXT_PUBLIC_*). */
-export function supabaseConfigFromEnv(env: Record<string, string | undefined> = process.env): SupabaseConfig | null {
+export function supabaseConfigFromEnv(
+  env: Record<string, string | undefined> = process.env,
+): SupabaseConfig | null {
   const url = env.SUPABASE_URL ?? env.NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = env.SUPABASE_ANON_KEY ?? env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   if (!url || !anonKey) return null;

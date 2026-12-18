@@ -43,7 +43,11 @@ export class FsPlaybookProvider implements PlaybookProvider {
   }
 }
 
-export const NO_PLAYBOOKS: PlaybookProvider = { async load() { return []; } };
+export const NO_PLAYBOOKS: PlaybookProvider = {
+  async load() {
+    return [];
+  },
+};
 
 export interface ComposeParams {
   runId: Id;
@@ -82,23 +86,15 @@ export function schemaDefaults(manifest: AgentManifest): JsonObject {
 
 function memoryQueryText(params: ComposeParams, clientName: string | null, services: string[]): string {
   if (params.memoryQuery) return params.memoryQuery;
-  const raw = [
-    params.automation?.name ?? '',
-    params.agent.manifest.role,
-    clientName ?? '',
-    ...services,
-  ].join(' ');
+  const raw = [params.automation?.name ?? '', params.agent.manifest.role, clientName ?? '', ...services].join(
+    ' ',
+  );
   const words = [...new Set(raw.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? [])].slice(0, 12);
   // websearch_to_tsquery: le parole in OR, altrimenti la ricerca richiede tutte le parole insieme.
   return words.length > 0 ? words.join(' or ') : params.agent.manifest.id;
 }
 
-function lessonApplies(
-  l: Lesson,
-  agentSlug: string,
-  clientId: Id | null,
-  sectorIds: string[],
-): boolean {
+function lessonApplies(l: Lesson, agentSlug: string, clientId: Id | null, sectorIds: string[]): boolean {
   switch (l.scope) {
     case 'team':
       return true;
@@ -143,7 +139,9 @@ export async function composeRunContext(deps: ComposeDeps, params: ComposeParams
     };
     clientCap = clientRow.monthlySpendCapEur;
     const lists = await Promise.all(
-      MATERIAL_FOLDERS.map((p) => store.clients.listDriveFiles(params.clientId as Id, { logicalPathPrefix: p })),
+      MATERIAL_FOLDERS.map((p) =>
+        store.clients.listDriveFiles(params.clientId as Id, { logicalPathPrefix: p }),
+      ),
     );
     materials = lists
       .flat()
@@ -168,10 +166,7 @@ export async function composeRunContext(deps: ComposeDeps, params: ComposeParams
   for (const scope of order) {
     if (!manifest.memory.scopes.includes(scope)) continue;
     if (scope === 'client' && !params.clientId) continue;
-    const searches =
-      scope === 'sector'
-        ? sectorIds.map((sectorId) => ({ sectorId }))
-        : [{}];
+    const searches = scope === 'sector' ? sectorIds.map((sectorId) => ({ sectorId })) : [{}];
     for (const extra of searches) {
       const found = await store.memory.search({
         workspaceId: params.workspaceId,

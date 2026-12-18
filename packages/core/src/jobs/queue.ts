@@ -74,7 +74,13 @@ export class JobQueue {
   async complete(jobId: Id, deviceId: Id, result?: JsonValue): Promise<Job> {
     const job = await this.jobs.complete(jobId, deviceId, result);
     await this.bus?.publish(
-      makeEvent('job.completed', job.workspaceId, { type: 'system' }, { jobId, kind: job.kind, deviceId }, this.now()),
+      makeEvent(
+        'job.completed',
+        job.workspaceId,
+        { type: 'system' },
+        { jobId, kind: job.kind, deviceId },
+        this.now(),
+      ),
     );
     return job;
   }

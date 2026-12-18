@@ -1,9 +1,9 @@
 import {
+  type ActivityEvent,
   type Draft,
   type Id,
-  type Presence,
   PRESENCE_ONLINE_SECONDS,
-  type ActivityEvent,
+  type Presence,
 } from '../contracts/index.ts';
 import type { HqStore } from '../store/extensions.ts';
 
@@ -52,12 +52,20 @@ export class Collaboration {
 
   /** Chi è online adesso (escluso chi chiama), opzionalmente su un cliente. */
   async othersOnline(options: { clientId?: Id; now?: Date } = {}): Promise<WhoIsHere[]> {
-    const list = await this.store.collaboration.listPresence(this.workspaceId, options.clientId ? { clientId: options.clientId } : {});
+    const list = await this.store.collaboration.listPresence(
+      this.workspaceId,
+      options.clientId ? { clientId: options.clientId } : {},
+    );
     const seen = new Map<Id, WhoIsHere>();
     for (const p of list) {
       if (p.userId === this.userId || !isOnline(p, options.now)) continue;
       if (!seen.has(p.userId))
-        seen.set(p.userId, { userId: p.userId, clientId: p.clientId, view: p.view, editingDraftId: p.editingDraftId });
+        seen.set(p.userId, {
+          userId: p.userId,
+          clientId: p.clientId,
+          view: p.view,
+          editingDraftId: p.editingDraftId,
+        });
     }
     return [...seen.values()];
   }
@@ -98,11 +106,17 @@ export class Collaboration {
   }
 
   /** Chi sta modificando una bozza adesso (da `drafts.locked_by`), con il nome da mostrare ("Michele sta modificando"). */
-  async whoIsEditing(draftId: Id, now: Date = new Date()): Promise<{ userId: Id; displayName: string } | null> {
+  async whoIsEditing(
+    draftId: Id,
+    now: Date = new Date(),
+  ): Promise<{ userId: Id; displayName: string } | null> {
     const draft = await this.store.drafts.get(draftId);
     if (!draft?.lockedBy || !draft.lockedUntil || new Date(draft.lockedUntil) <= now) return null;
     const members = await this.store.workspaces.listMembers(this.workspaceId);
-    return { userId: draft.lockedBy, displayName: members.find((m) => m.userId === draft.lockedBy)?.displayName ?? 'Qualcuno' };
+    return {
+      userId: draft.lockedBy,
+      displayName: members.find((m) => m.userId === draft.lockedBy)?.displayName ?? 'Qualcuno',
+    };
   }
 
   /** Feed attività del workspace (più recenti prima). */

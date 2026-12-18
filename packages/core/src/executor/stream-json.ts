@@ -1,5 +1,5 @@
-import type { ClaudeStreamEvent } from '../contracts/ports.ts';
 import type { JsonValue } from '../contracts/common.ts';
+import type { ClaudeStreamEvent } from '../contracts/ports.ts';
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -58,8 +58,17 @@ export function parseStreamLine(line: string, state: StreamParseState): ClaudeSt
         if (block.type === 'text' && typeof block.text === 'string') {
           state.text.push(block.text);
           out.push({ type: 'text', text: block.text });
-        } else if (block.type === 'tool_use' && typeof block.id === 'string' && typeof block.name === 'string') {
-          out.push({ type: 'tool_use', id: block.id, name: block.name, input: (block.input ?? null) as JsonValue });
+        } else if (
+          block.type === 'tool_use' &&
+          typeof block.id === 'string' &&
+          typeof block.name === 'string'
+        ) {
+          out.push({
+            type: 'tool_use',
+            id: block.id,
+            name: block.name,
+            input: (block.input ?? null) as JsonValue,
+          });
         }
       }
     }
@@ -109,7 +118,8 @@ export function parseStreamLine(line: string, state: StreamParseState): ClaudeSt
     out.push({
       type: 'result',
       text: resultText,
-      isError: json.is_error === true || (typeof json.subtype === 'string' && json.subtype.startsWith('error')),
+      isError:
+        json.is_error === true || (typeof json.subtype === 'string' && json.subtype.startsWith('error')),
       durationMs: num(json.duration_ms) || num(json.duration_api_ms),
       costUsd: typeof json.total_cost_usd === 'number' ? json.total_cost_usd : null,
     });

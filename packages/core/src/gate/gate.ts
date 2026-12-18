@@ -55,7 +55,10 @@ export function evaluateTarget(
   accounts: readonly ClientAccount[],
 ): GateDecision {
   if (!clientId)
-    return deny('client_required', `chiamata a ${target.service} senza un cliente attivo: nessun account agganciato`);
+    return deny(
+      'client_required',
+      `chiamata a ${target.service} senza un cliente attivo: nessun account agganciato`,
+    );
   const linked = accounts.some(
     (a) => a.clientId === clientId && a.service === target.service && a.externalId === target.externalId,
   );
@@ -91,7 +94,8 @@ export function evaluateAction(input: ActionGateInput): GateDecision {
     if (!t.allowed) return t;
   }
   const { action, draft } = input;
-  if (!levelRequiresApproval(action.level)) return { allowed: true, note: `livello ${action.level}: nessuna approvazione richiesta` };
+  if (!levelRequiresApproval(action.level))
+    return { allowed: true, note: `livello ${action.level}: nessuna approvazione richiesta` };
 
   if (!draft)
     return deny('draft_required', `l'azione "${action.id}" (${action.level}) richiede una bozza approvata`);
@@ -101,9 +105,15 @@ export function evaluateAction(input: ActionGateInput): GateDecision {
     draft.clientId !== input.clientId ||
     draft.level !== action.level
   )
-    return deny('draft_mismatch', 'la bozza non corrisponde ad agente, azione, cliente o livello della richiesta');
+    return deny(
+      'draft_mismatch',
+      'la bozza non corrisponde ad agente, azione, cliente o livello della richiesta',
+    );
   if (action.publishes && !draft.isPublication)
-    return deny('draft_mismatch', 'azione che pubblica: la bozza deve essere marcata come pubblicazione (approva solo il Capo)');
+    return deny(
+      'draft_mismatch',
+      'azione che pubblica: la bozza deve essere marcata come pubblicazione (approva solo il Capo)',
+    );
   if (draft.status === 'executed' || draft.status === 'failed')
     return deny('draft_already_executed', `la bozza è già stata eseguita (${draft.status}): non si ripete`);
   if (draft.status !== 'approved' && draft.status !== 'edited')
@@ -199,7 +209,11 @@ export class ActionGate {
     const accounts = params.clientId ? await this.store.clientExtras.listAccounts(params.clientId) : [];
     let approver: ActionGateInput['approver'] = null;
     if (draft?.decidedBy) {
-      approver = await this.store.clientExtras.memberAccess(params.workspaceId, draft.decidedBy, draft.clientId);
+      approver = await this.store.clientExtras.memberAccess(
+        params.workspaceId,
+        draft.decidedBy,
+        draft.clientId,
+      );
     }
     return evaluateAction({
       action: params.action,

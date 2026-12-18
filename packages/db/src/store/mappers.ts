@@ -1,6 +1,7 @@
+import type { InstalledAgent, PromptVersionRow } from '@hq/core';
 import {
-  type Actor,
   ActivityEvent,
+  type Actor,
   Client,
   ClientAccount,
   ClientAgentToggle,
@@ -14,9 +15,9 @@ import {
   Feedback,
   Job,
   Lesson,
+  Member,
   MemoryEntry,
   MemoryLink,
-  Member,
   Presence,
   Run,
   RunEvent,
@@ -26,7 +27,6 @@ import {
   Workspace,
   WorkspaceSettings,
 } from '@hq/core';
-import type { InstalledAgent, PromptVersionRow } from '@hq/core';
 import type { z } from 'zod';
 import type { Row } from './gateway.ts';
 
@@ -60,7 +60,12 @@ function numerics(r: Row, keys: string[]): Row {
   return r;
 }
 
-function parse<S extends z.ZodType>(schema: S, row: Row, numericKeys: string[] = [], fix?: (r: Row) => void): z.output<S> {
+function parse<S extends z.ZodType>(
+  schema: S,
+  row: Row,
+  numericKeys: string[] = [],
+  fix?: (r: Row) => void,
+): z.output<S> {
   const r = numerics(camelize(row), numericKeys);
   fix?.(r);
   return schema.parse(r);

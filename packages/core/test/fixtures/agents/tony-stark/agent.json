@@ -7,7 +7,13 @@
   "color": "#E63946",
   "station": "officina",
   "phase1": "active",
-  "models": { "default": "opus", "draft": "opus", "critique": "opus", "escalation": "opus", "light": "haiku" },
+  "models": {
+    "default": "opus",
+    "draft": "opus",
+    "critique": "opus",
+    "escalation": "opus",
+    "light": "haiku"
+  },
   "requires": { "mcp": ["meta-ads"], "optionalMcp": ["muapi"] },
   "memory": { "scopes": ["client", "sector", "team", "agent"] },
   "output": { "folder": "03_Marketing/Ads Meta" },

@@ -63,7 +63,11 @@ export function parseCritique(text: string, rubric: RubricCriterion[]): Critique
 }
 
 /** Criteri sotto soglia. */
-export function failedCriteria(scores: Record<string, number>, rubric: RubricCriterion[], minScore: number): string[] {
+export function failedCriteria(
+  scores: Record<string, number>,
+  rubric: RubricCriterion[],
+  minScore: number,
+): string[] {
   return rubric.filter((c) => (scores[c.id] ?? 0) < minScore).map((c) => c.id);
 }
 
@@ -132,7 +136,16 @@ export async function runQualityCycle(p: QualityCycleParams): Promise<QualityRes
     last = text;
 
     if (p.models.critique === null) {
-      const rec: AttemptRecord = { attempt, phase, model, text, scores: null, issues: [], failed: [], passed: true };
+      const rec: AttemptRecord = {
+        attempt,
+        phase,
+        model,
+        text,
+        scores: null,
+        issues: [],
+        failed: [],
+        passed: true,
+      };
       attempts.push(rec);
       await p.onAttempt?.(rec);
       return { passed: true, text, scores: null, attempts, failedCriteria: [] };

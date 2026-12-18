@@ -1,12 +1,12 @@
 import { Cron } from 'croner';
-import {
-  type AgentManifest,
-  type AutomationSpec,
-  type EventBus,
-  type HqEvent,
-  type Id,
-  type JsonObject,
-  type Unsubscribe,
+import type {
+  AgentManifest,
+  AutomationSpec,
+  EventBus,
+  HqEvent,
+  Id,
+  JsonObject,
+  Unsubscribe,
 } from '../contracts/index.ts';
 import type { HqStore } from '../store/extensions.ts';
 
@@ -102,7 +102,9 @@ export class Scheduler {
     return this.d
       .manifests()
       .filter((m) => m.phase1 === 'active')
-      .flatMap((m) => m.automations.filter((a) => a.phase1 === 'active').map((a) => ({ manifest: m, automation: a })));
+      .flatMap((m) =>
+        m.automations.filter((a) => a.phase1 === 'active').map((a) => ({ manifest: m, automation: a })),
+      );
   }
 
   /** Clienti su cui un agente è acceso e, per ciascuno, se l'automazione è accesa. */
@@ -243,7 +245,13 @@ export class Scheduler {
           automation,
           targets,
           `event:${event.id}`,
-          { options: automation.options, event: event.name, eventId: event.id, eventPayload: event.payload, trigger: 'event' },
+          {
+            options: automation.options,
+            event: event.name,
+            eventId: event.id,
+            eventPayload: event.payload,
+            trigger: 'event',
+          },
           'event',
           5,
         ),

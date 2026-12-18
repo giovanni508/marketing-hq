@@ -1,5 +1,5 @@
 import type { HqStore } from '@hq/core';
-import { createTestDb, type CreateTestDbOptions, type TestDb } from '../testing/index.ts';
+import { type CreateTestDbOptions, createTestDb, type TestDb } from '../testing/index.ts';
 import { PgGateway } from './pg-gateway.ts';
 import { createStore } from './repositories.ts';
 

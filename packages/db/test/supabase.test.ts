@@ -1,4 +1,4 @@
-import { HqEvent, makeEvent } from '@hq/core';
+import { type HqEvent, makeEvent } from '@hq/core';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import {
   assertNotServiceRoleKey,
@@ -7,8 +7,8 @@ import {
   HqStoreError,
   type PostgrestBuilderLike,
   type RealtimeChannelLike,
-  SupabaseDataStore,
   type SupabaseClientLike,
+  SupabaseDataStore,
   supabaseConfigFromEnv,
 } from '../src/index.ts';
 
@@ -24,20 +24,40 @@ interface Call {
 }
 
 /** Client supabase-js simulato: registra le catene di chiamate e risponde con i dati preparati. */
-function mockClient(responder: (call: Call) => { data: unknown; error?: { message: string; code?: string } | null }) {
+function mockClient(
+  responder: (call: Call) => { data: unknown; error?: { message: string; code?: string } | null },
+) {
   const calls: Call[] = [];
   const builder = (call: Call): PostgrestBuilderLike => {
     const b: Record<string, unknown> = {};
-    for (const m of ['select', 'insert', 'upsert', 'update', 'delete', 'eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'in', 'is', 'not', 'like', 'order', 'limit']) {
+    for (const m of [
+      'select',
+      'insert',
+      'upsert',
+      'update',
+      'delete',
+      'eq',
+      'neq',
+      'gt',
+      'gte',
+      'lt',
+      'lte',
+      'in',
+      'is',
+      'not',
+      'like',
+      'order',
+      'limit',
+    ]) {
       b[m] = (...args: unknown[]) => {
         call.ops.push([m, ...args]);
         return b;
       };
     }
-    b.then = (resolve: (v: unknown) => unknown, reject?: (e: unknown) => unknown) => {
+    Reflect.set(b, 'then', (resolve: (v: unknown) => unknown, reject?: (e: unknown) => unknown) => {
       const r = responder(call);
       return Promise.resolve({ data: r.data, error: r.error ?? null }).then(resolve, reject);
-    };
+    });
     return b as unknown as PostgrestBuilderLike;
   };
   const client: SupabaseClientLike = {
@@ -59,9 +79,21 @@ function mockClient(responder: (call: Call) => { data: unknown; error?: { messag
 const opsOf = (c: Call, name: string) => c.ops.filter((o) => o[0] === name);
 
 const clientRow = {
-  id: CLIENT, workspace_id: WS, slug: 'palestra', name: 'Palestra', status: 'active', logo_url: null, website: 'https://example.com',
-  description: null, brand_voice: null, services: ['pt'], price_list: null, competitors: [], monthly_spend_cap_eur: 0,
-  created_at: '2026-12-18T10:00:00.123456+00:00', updated_at: '2026-12-18T10:00:00+00:00',
+  id: CLIENT,
+  workspace_id: WS,
+  slug: 'palestra',
+  name: 'Palestra',
+  status: 'active',
+  logo_url: null,
+  website: 'https://example.com',
+  description: null,
+  brand_voice: null,
+  services: ['pt'],
+  price_list: null,
+  competitors: [],
+  monthly_spend_cap_eur: 0,
+  created_at: '2026-12-18T10:00:00.123456+00:00',
+  updated_at: '2026-12-18T10:00:00+00:00',
 };
 
 describe('SupabaseDataStore con client simulato', () => {
@@ -69,7 +101,12 @@ describe('SupabaseDataStore con client simulato', () => {
     const { client, calls } = mockClient(() => ({ data: [clientRow] }));
     const store = new SupabaseDataStore(client);
     const c = await store.clients.get(CLIENT);
-    expect(c).toMatchObject({ id: CLIENT, name: 'Palestra', monthlySpendCapEur: 0, createdAt: '2026-12-18T10:00:00.123Z' });
+    expect(c).toMatchObject({
+      id: CLIENT,
+      name: 'Palestra',
+      monthlySpendCapEur: 0,
+      createdAt: '2026-12-18T10:00:00.123Z',
+    });
     expect(calls[0]?.table).toBe('clients');
     expect(opsOf(calls[0]!, 'eq')[0]).toEqual(['eq', 'id', CLIENT]);
     expect(opsOf(calls[0]!, 'limit')[0]).toEqual(['limit', 1]);
@@ -78,19 +115,51 @@ describe('SupabaseDataStore con client simulato', () => {
   it('enqueue con dedupeKey usa upsert con ignoreDuplicates e restituisce null se è un doppione', async () => {
     const { client, calls } = mockClient(() => ({ data: [] }));
     const store = new SupabaseDataStore(client);
-    const job = await store.jobs.enqueue({ workspaceId: WS, kind: 'heartbeat', source: 'system', dedupeKey: 'hb:1' });
+    const job = await store.jobs.enqueue({
+      workspaceId: WS,
+      kind: 'heartbeat',
+      source: 'system',
+      dedupeKey: 'hb:1',
+    });
     expect(job).toBeNull();
     const up = opsOf(calls[0]!, 'upsert')[0]!;
     expect(up[2]).toEqual({ onConflict: 'workspace_id,dedupe_key', ignoreDuplicates: true });
-    expect((up[1] as Array<Record<string, unknown>>)[0]).toMatchObject({ workspace_id: WS, kind: 'heartbeat', dedupe_key: 'hb:1', payload: {} });
+    expect((up[1] as Array<Record<string, unknown>>)[0]).toMatchObject({
+      workspace_id: WS,
+      kind: 'heartbeat',
+      dedupe_key: 'hb:1',
+      payload: {},
+    });
   });
 
   it('claim, heartbeat, complete passano dalle RPC del database', async () => {
     const jobRow = {
-      id: '00000000-0000-4000-8000-0000000000f1', workspace_id: WS, client_id: null, kind: 'heartbeat', agent_slug: null, automation_id: null, payload: {},
-      status: 'claimed', priority: 0, run_at: '2026-12-18T10:00:00+00:00', attempts: 1, max_attempts: 3, required_capabilities: [], target_device_id: null,
-      source: 'system', dedupe_key: null, claimed_by: DEVICE, claimed_at: '2026-12-18T10:00:00+00:00', lease_until: '2026-12-18T10:05:00+00:00',
-      last_error: null, result: null, run_id: null, created_by: null, created_at: '2026-12-18T10:00:00+00:00', updated_at: '2026-12-18T10:00:00+00:00', completed_at: null,
+      id: '00000000-0000-4000-8000-0000000000f1',
+      workspace_id: WS,
+      client_id: null,
+      kind: 'heartbeat',
+      agent_slug: null,
+      automation_id: null,
+      payload: {},
+      status: 'claimed',
+      priority: 0,
+      run_at: '2026-12-18T10:00:00+00:00',
+      attempts: 1,
+      max_attempts: 3,
+      required_capabilities: [],
+      target_device_id: null,
+      source: 'system',
+      dedupe_key: null,
+      claimed_by: DEVICE,
+      claimed_at: '2026-12-18T10:00:00+00:00',
+      lease_until: '2026-12-18T10:05:00+00:00',
+      last_error: null,
+      result: null,
+      run_id: null,
+      created_by: null,
+      created_at: '2026-12-18T10:00:00+00:00',
+      updated_at: '2026-12-18T10:00:00+00:00',
+      completed_at: null,
     };
     const { client, calls } = mockClient((c) => {
       if (c.fn === 'claim_job') return { data: [jobRow] };
@@ -101,7 +170,10 @@ describe('SupabaseDataStore con client simulato', () => {
     const store = new SupabaseDataStore(client);
     const job = await store.jobs.claim(DEVICE, ['claude'], 120);
     expect(job).toMatchObject({ status: 'claimed', attempts: 1, claimedBy: DEVICE });
-    expect(calls[0]).toMatchObject({ fn: 'claim_job', ops: [['args', { p_device_id: DEVICE, p_capabilities: ['claude'], p_lease_seconds: 120 }]] });
+    expect(calls[0]).toMatchObject({
+      fn: 'claim_job',
+      ops: [['args', { p_device_id: DEVICE, p_capabilities: ['claude'], p_lease_seconds: 120 }]],
+    });
     expect(await store.jobs.heartbeat(DEVICE)).toBe(2);
     const done = await store.jobs.complete(job!.id, DEVICE, { ok: true });
     expect(done).toMatchObject({ status: 'succeeded', result: { ok: true } });
@@ -110,36 +182,71 @@ describe('SupabaseDataStore con client simulato', () => {
 
   it('search_memory: appiattisce {entry, rank}', async () => {
     const entry = {
-      id: '00000000-0000-4000-8000-0000000000e1', workspace_id: WS, scope: 'team', client_id: null, sector_id: null, agent_slug: null, title: 'T', body: 'B',
-      author_type: 'person', author_user_id: USER, author_agent_slug: null, run_id: null, confidence: null, expires_at: null, status: 'active', tags: [],
-      created_at: '2026-12-18T10:00:00+00:00', updated_at: '2026-12-18T10:00:00+00:00',
+      id: '00000000-0000-4000-8000-0000000000e1',
+      workspace_id: WS,
+      scope: 'team',
+      client_id: null,
+      sector_id: null,
+      agent_slug: null,
+      title: 'T',
+      body: 'B',
+      author_type: 'person',
+      author_user_id: USER,
+      author_agent_slug: null,
+      run_id: null,
+      confidence: null,
+      expires_at: null,
+      status: 'active',
+      tags: [],
+      created_at: '2026-12-18T10:00:00+00:00',
+      updated_at: '2026-12-18T10:00:00+00:00',
     };
     const { client, calls } = mockClient(() => ({ data: [{ entry, rank: 0.4 }] }));
     const store = new SupabaseDataStore(client);
-    const found = await store.memory.search({ workspaceId: WS, text: 'tono', scopes: ['team'], includeArchived: false, limit: 5 });
+    const found = await store.memory.search({
+      workspaceId: WS,
+      text: 'tono',
+      scopes: ['team'],
+      includeArchived: false,
+      limit: 5,
+    });
     expect(found[0]).toMatchObject({ title: 'T', author: { type: 'person', userId: USER }, rank: 0.4 });
-    expect((calls[0]?.ops[0]?.[1] as Record<string, unknown>).p_scopes).toEqual(['team']);
+    const args = calls[0]?.ops[0]?.[1] as Record<string, unknown> | undefined;
+    expect(args?.p_scopes).toEqual(['team']);
   });
 
   it('il toggle di un agente è un upsert con la persona della sessione; un errore PostgREST diventa HqStoreError con il codice', async () => {
     const { client, calls } = mockClient((c) =>
       c.table === 'clients'
         ? { data: [clientRow] }
-        : { data: null, error: { message: 'new row violates row-level security policy for table "client_agents"', code: '42501' } },
+        : {
+            data: null,
+            error: {
+              message: 'new row violates row-level security policy for table "client_agents"',
+              code: '42501',
+            },
+          },
     );
     const store = new SupabaseDataStore(client);
     const err = await store.clients.setAgentEnabled(CLIENT, 'clark-kent', true).catch((e) => e);
     expect(err).toBeInstanceOf(HqStoreError);
     expect(err.code).toBe('42501');
     const up = opsOf(calls[1]!, 'upsert')[0]!;
-    expect((up[1] as Array<Record<string, unknown>>)[0]).toMatchObject({ client_id: CLIENT, agent_slug: 'clark-kent', enabled: true, updated_by: USER });
+    expect((up[1] as Array<Record<string, unknown>>)[0]).toMatchObject({
+      client_id: CLIENT,
+      agent_slug: 'clark-kent',
+      enabled: true,
+      updated_by: USER,
+    });
     expect(up[2]).toMatchObject({ onConflict: 'client_id,agent_slug' });
   });
 
   it('aggiornamenti senza righe (RLS) diventano un errore chiaro', async () => {
     const { client } = mockClient(() => ({ data: [] }));
     const store = new SupabaseDataStore(client);
-    await expect(store.clients.update(CLIENT, { description: 'x' })).rejects.toThrow(/nessuna riga aggiornata/);
+    await expect(store.clients.update(CLIENT, { description: 'x' })).rejects.toThrow(
+      /nessuna riga aggiornata/,
+    );
   });
 
   it('dbSizeBytes legge il numero dalla RPC', async () => {
@@ -154,7 +261,9 @@ describe('chiavi: mai la service role nel client', () => {
   it('rifiuta il JWT service_role e le chiavi segrete sb_secret_', () => {
     expect(() => assertNotServiceRoleKey(jwt('service_role'))).toThrow(/service role/);
     expect(() => assertNotServiceRoleKey('sb_secret_abc')).toThrow(/service role/);
-    expect(() => createSupabaseClient({ url: 'http://localhost:54321', anonKey: jwt('service_role') })).toThrow(/service role/);
+    expect(() =>
+      createSupabaseClient({ url: 'http://localhost:54321', anonKey: jwt('service_role') }),
+    ).toThrow(/service role/);
   });
 
   it('accetta la chiave anon e quella publishable', () => {
@@ -163,7 +272,13 @@ describe('chiavi: mai la service role nel client', () => {
   });
 
   it('configurazione da .env.local: solo URL e chiave anon', () => {
-    expect(supabaseConfigFromEnv({ SUPABASE_URL: 'http://x', SUPABASE_ANON_KEY: 'k', SUPABASE_SERVICE_ROLE_KEY: 'segreta' })).toEqual({ url: 'http://x', anonKey: 'k' });
+    expect(
+      supabaseConfigFromEnv({
+        SUPABASE_URL: 'http://x',
+        SUPABASE_ANON_KEY: 'k',
+        SUPABASE_SERVICE_ROLE_KEY: 'segreta',
+      }),
+    ).toEqual({ url: 'http://x', anonKey: 'k' });
     expect(supabaseConfigFromEnv({})).toBeNull();
   });
 });
@@ -175,9 +290,21 @@ describe('tipi', () => {
     expectTypeOf(store).toHaveProperty('jobs');
     expectTypeOf(store.jobs.claim).parameter(0).toBeString();
     expectTypeOf(store.drafts.decide).returns.resolves.toHaveProperty('status');
-    expect(Object.keys(store).sort()).toEqual(
-      ['agents', 'clientExtras', 'clients', 'collaboration', 'costs', 'drafts', 'jobs', 'learning', 'memory', 'runs', 'social', 'socialReader', 'workspaces'],
-    );
+    expect(Object.keys(store).sort()).toEqual([
+      'agents',
+      'clientExtras',
+      'clients',
+      'collaboration',
+      'costs',
+      'drafts',
+      'jobs',
+      'learning',
+      'memory',
+      'runs',
+      'social',
+      'socialReader',
+      'workspaces',
+    ]);
   });
 });
 
@@ -194,7 +321,12 @@ describe('ponte Realtime', () => {
       subscribe: () => channel,
       send: async (m) => void sent.push(m),
     };
-    return { client: { channel: () => channel, removeChannel: () => void removed++ }, sent, deliver: (p: unknown) => listener?.({ payload: p }), removed: () => removed };
+    return {
+      client: { channel: () => channel, removeChannel: () => void removed++ },
+      sent,
+      deliver: (p: unknown) => listener?.({ payload: p }),
+      removed: () => removed,
+    };
   }
 
   it('invia gli eventi locali e consegna solo quelli remoti validi del proprio workspace', async () => {

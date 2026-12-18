@@ -6,9 +6,20 @@ const rubric: RubricCriterion[] = [
   { id: 'tono', label: 'Tono', description: '', weight: 1 },
   { id: 'cta', label: 'CTA', description: '', weight: 1 },
 ];
-const models: ModelsSpec = { default: 'sonnet', draft: 'sonnet', critique: 'opus', escalation: 'opus', light: 'haiku' };
+const models: ModelsSpec = {
+  default: 'sonnet',
+  draft: 'sonnet',
+  critique: 'opus',
+  escalation: 'opus',
+  light: 'haiku',
+};
 
-const verdict = (tono: number, cta: number) => JSON.stringify({ scores: { tono, cta }, issues: tono < 4.5 ? ['rendi il tono più caldo'] : [], summary: 's' });
+const verdict = (tono: number, cta: number) =>
+  JSON.stringify({
+    scores: { tono, cta },
+    issues: tono < 4.5 ? ['rendi il tono più caldo'] : [],
+    summary: 's',
+  });
 
 function harness(verdicts: string[], overrides: Partial<ModelsSpec> = {}) {
   const drafts: Array<{ attempt: number; phase: string; model: string; revision: boolean }> = [];
@@ -78,7 +89,7 @@ describe('ciclo di qualità', () => {
     expect(r.passed).toBe(true);
   });
 
-  it('senza modello di critica (health-check meccanici) non c\'è autocritica', async () => {
+  it("senza modello di critica (health-check meccanici) non c'è autocritica", async () => {
     const h = harness([], { critique: null } as never);
     const r = await runQualityCycle({ ...h.params, models: { ...models, critique: null } } as never);
     expect(r).toMatchObject({ passed: true, scores: null });
@@ -88,7 +99,9 @@ describe('ciclo di qualità', () => {
 
 describe('parseCritique e modelForAttempt', () => {
   it('legge JSON anche dentro un blocco di codice e rifiuta punteggi fuori scala o mancanti', () => {
-    expect(parseCritique('```json\n{"scores":{"tono":5,"cta":4.5},"issues":[]}\n```', rubric)?.scores).toEqual({ tono: 5, cta: 4.5 });
+    expect(
+      parseCritique('```json\n{"scores":{"tono":5,"cta":4.5},"issues":[]}\n```', rubric)?.scores,
+    ).toEqual({ tono: 5, cta: 4.5 });
     expect(parseCritique('{"scores":{"tono":5}}', rubric)).toBeNull();
     expect(parseCritique('{"scores":{"tono":7,"cta":5}}', rubric)).toBeNull();
     expect(parseCritique('niente json', rubric)).toBeNull();

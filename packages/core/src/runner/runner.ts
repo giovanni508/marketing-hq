@@ -1,3 +1,4 @@
+import { makeEvent } from '../bus/event-bus.ts';
 import {
   type ActionLevel,
   type ActionSpec,
@@ -8,20 +9,19 @@ import {
   type DriveClient,
   type DriveLink,
   type EventBus,
+  type HqEventOf,
+  type HqEventType,
   type Id,
   type JsonObject,
   type JsonValue,
   type ModelPhase,
+  type ModelTier,
   type ModelUsage,
   outputFileName,
   type Run,
   type RunContext,
   type RunEvent,
-  type HqEventOf,
-  type HqEventType,
-  type ModelTier,
 } from '../contracts/index.ts';
-import { makeEvent } from '../bus/event-bus.ts';
 import { ActionGate } from '../gate/gate.ts';
 import { allowedToolsFor, type McpServerNames } from '../registry/claude-agent-file.ts';
 import type { LoadedAgent } from '../registry/manifests.ts';
@@ -34,8 +34,8 @@ import {
   buildMaterialsPrompt,
   buildSystemPrompt,
   CRITIQUE_SYSTEM,
-  type MaterialText,
   MATERIALS_SUMMARY_SYSTEM,
+  type MaterialText,
   renderContext,
   type TaskSpec,
 } from './prompt.ts';
@@ -91,7 +91,12 @@ export interface LaunchResult {
 }
 
 export class RunnerRefusal extends Error {
-  readonly code: 'agent_unknown' | 'agent_not_active' | 'agent_off_for_client' | 'automation_unknown' | 'no_client';
+  readonly code:
+    | 'agent_unknown'
+    | 'agent_not_active'
+    | 'agent_off_for_client'
+    | 'automation_unknown'
+    | 'no_client';
   constructor(code: RunnerRefusal['code'], message: string) {
     super(message);
     this.name = 'RunnerRefusal';
@@ -165,7 +170,10 @@ export class Runner {
     if (!loaded) throw new RunnerRefusal('agent_unknown', `agente "${req.agentSlug}" non installato`);
     const manifest = loaded.manifest;
     if (manifest.phase1 !== 'active')
-      throw new RunnerRefusal('agent_not_active', `${manifest.name} è "in arrivo": non si può ancora lanciare`);
+      throw new RunnerRefusal(
+        'agent_not_active',
+        `${manifest.name} è "in arrivo": non si può ancora lanciare`,
+      );
 
     if (req.clientId) {
       const toggles = await store.clients.listAgentToggles(req.clientId);
@@ -181,10 +189,15 @@ export class Runner {
     if (req.automationId) {
       automation = manifest.automations.find((a) => a.id === req.automationId) ?? null;
       if (!automation)
-        throw new RunnerRefusal('automation_unknown', `automazione "${req.automationId}" non nel manifest di ${manifest.name}`);
+        throw new RunnerRefusal(
+          'automation_unknown',
+          `automazione "${req.automationId}" non nel manifest di ${manifest.name}`,
+        );
     }
     const actionId = req.actionId ?? automation?.actionId ?? null;
-    const action: ActionSpec | null = actionId ? (manifest.actions.find((a) => a.id === actionId) ?? null) : null;
+    const action: ActionSpec | null = actionId
+      ? (manifest.actions.find((a) => a.id === actionId) ?? null)
+      : null;
     const level: ActionLevel = automation?.level ?? action?.level ?? 'draft';
 
     // Social: nessun passaggio saltato (piano → cliente → produzione → pubblicazione).
@@ -271,7 +284,10 @@ export class Runner {
           now: startedAt,
         },
       );
-      await emit('log', `Contesto composto: ${ctx.memory.length} voci di memoria, ${ctx.lessons.length} lezioni, ${ctx.driveMaterials.length} materiali, ${ctx.playbooks.length} playbook`);
+      await emit(
+        'log',
+        `Contesto composto: ${ctx.memory.length} voci di memoria, ${ctx.lessons.length} lezioni, ${ctx.driveMaterials.length} materiali, ${ctx.playbooks.length} playbook`,
+      );
 
       const tools = allowedToolsFor(manifest, this.d.mcpServerNames);
       const system = buildSystemPrompt(ctx);
@@ -315,7 +331,9 @@ export class Runner {
               await emit('tool_use', `${ev.name}`, ev.input);
               break;
             case 'tool_result':
-              await emit('tool_result', ev.isError ? `errore: ${ev.content}` : ev.content, { toolUseId: ev.toolUseId });
+              await emit('tool_result', ev.isError ? `errore: ${ev.content}` : ev.content, {
+                toolUseId: ev.toolUseId,
+              });
               break;
             case 'usage':
               phaseUsage.push({
@@ -393,7 +411,13 @@ export class Runner {
             rec.scores
               ? `Tentativo ${rec.attempt}: ${rec.passed ? 'superato' : `bocciato (${rec.failed.join(', ')})`}`
               : `Tentativo ${rec.attempt}: nessuna autocritica prevista dal manifest`,
-            { attempt: rec.attempt, scores: rec.scores, issues: rec.issues, model: rec.model, passed: rec.passed },
+            {
+              attempt: rec.attempt,
+              scores: rec.scores,
+              issues: rec.issues,
+              model: rec.model,
+              passed: rec.passed,
+            },
           );
         },
       });
@@ -404,7 +428,9 @@ export class Runner {
 
       if (!quality.passed) {
         const msg = `Qualità insufficiente dopo ${attempts} tentativi (criteri sotto ${manifest.eval.minScore}: ${quality.failedCriteria.join(', ')}). Nessuna consegna al Capo: serve un intervento sul prompt o sui materiali.`;
-        await emit('error', msg, { attempts: quality.attempts.map((a) => ({ attempt: a.attempt, scores: a.scores, issues: a.issues })) });
+        await emit('error', msg, {
+          attempts: quality.attempts.map((a) => ({ attempt: a.attempt, scores: a.scores, issues: a.issues })),
+        });
         const failedRun = await this.finish(run, startedAt, {
           status: 'failed',
           error: msg,
@@ -413,7 +439,13 @@ export class Runner {
           costEur,
         });
         await this.publish('run.failed', req.workspaceId, actor, { ...baseRef, error: msg });
-        await this.activity(req, run.id, 'run.quality_failed', `${manifest.name} non ha superato il controllo qualità: ${quality.failedCriteria.join(', ')}`, actor);
+        await this.activity(
+          req,
+          run.id,
+          'run.quality_failed',
+          `${manifest.name} non ha superato il controllo qualità: ${quality.failedCriteria.join(', ')}`,
+          actor,
+        );
         return { outcome: 'quality_failed', run: failedRun, draft: null, quality, files: [] };
       }
 
@@ -423,7 +455,14 @@ export class Runner {
       const folder = automation?.outputFolder ?? manifest.output.folder;
       if (req.clientId && folder) {
         try {
-          const link = await this.saveToDrive(req, ctx, folder, manifest.id, deliverable.title, deliverable.markdown);
+          const link = await this.saveToDrive(
+            req,
+            ctx,
+            folder,
+            manifest.id,
+            deliverable.title,
+            deliverable.markdown,
+          );
           if (link) files.push(link);
         } catch (e) {
           await emit('error', `Salvataggio su Drive non riuscito: ${(e as Error).message}`);
@@ -464,7 +503,14 @@ export class Runner {
           title: draft.title,
           requiresCapo: draft.requiresCapo,
         });
-        await this.activity(req, draft.id, 'draft.created', `${manifest.name} ha preparato una bozza: ${draft.title}`, actor, 'draft');
+        await this.activity(
+          req,
+          draft.id,
+          'draft.created',
+          `${manifest.name} ha preparato una bozza: ${draft.title}`,
+          actor,
+          'draft',
+        );
       }
 
       const finalRun = await this.finish(run, startedAt, {
@@ -495,7 +541,10 @@ export class Runner {
         costEur: Math.round(costUsd * (this.d.usdToEur ?? 0.92) * 10000) / 10000,
       });
       if (cancelled)
-        await this.publish('run.cancelled', req.workspaceId, actor, { ...baseRef, cancelledBy: req.launchedBy });
+        await this.publish('run.cancelled', req.workspaceId, actor, {
+          ...baseRef,
+          cancelledBy: req.launchedBy,
+        });
       else await this.publish('run.failed', req.workspaceId, actor, { ...baseRef, error: message });
       return { outcome: cancelled ? 'cancelled' : 'failed', run: failedRun, draft: null, quality, files: [] };
     } finally {
@@ -530,7 +579,13 @@ export class Runner {
   private async finish(
     run: Run,
     startedAt: Date,
-    f: { status: Run['status']; error: string | null; attempts: number; usage: ModelUsage[]; costEur: number },
+    f: {
+      status: Run['status'];
+      error: string | null;
+      attempts: number;
+      usage: ModelUsage[];
+      costEur: number;
+    },
   ): Promise<Run> {
     const finishedAt = this.now();
     return this.d.store.runs.update(run.id, {

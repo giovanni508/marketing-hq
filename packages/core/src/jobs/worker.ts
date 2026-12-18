@@ -125,7 +125,10 @@ export class Worker {
 
     try {
       const handler = this.o.handlers[job.kind];
-      if (!handler) throw new Error(`nessun esecutore per i job "${job.kind}" su questo computer: resta in coda per altri computer`);
+      if (!handler)
+        throw new Error(
+          `nessun esecutore per i job "${job.kind}" su questo computer: resta in coda per altri computer`,
+        );
       await queue.start(job.id, deviceId);
       const result = await handler(job, {
         workspaceId: this.o.workspaceId,

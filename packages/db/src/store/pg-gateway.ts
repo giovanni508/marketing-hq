@@ -171,7 +171,8 @@ export class PgGateway implements Gateway {
     });
     // search_memory restituisce una colonna composita: la si "apre" per avere righe piatte.
     const call = `public.${ident(fn)}(${named.join(', ')})`;
-    const sql = fn === 'search_memory' ? `select (t.entry).*, t.rank from ${call} t` : `select * from ${call}`;
+    const sql =
+      fn === 'search_memory' ? `select (t.entry).*, t.rank from ${call} t` : `select * from ${call}`;
     const rows = await this.run(async (tx) => (await tx.query<Row>(sql, params)).rows);
     if (shape === 'rows') return rows;
     if (shape === 'row') return rows[0] ?? null;

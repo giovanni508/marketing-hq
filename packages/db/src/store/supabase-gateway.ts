@@ -17,7 +17,10 @@ interface PostgrestResult {
 export interface PostgrestBuilderLike extends PromiseLike<PostgrestResult> {
   select(columns?: string): PostgrestBuilderLike;
   insert(values: unknown): PostgrestBuilderLike;
-  upsert(values: unknown, options?: { onConflict?: string; ignoreDuplicates?: boolean }): PostgrestBuilderLike;
+  upsert(
+    values: unknown,
+    options?: { onConflict?: string; ignoreDuplicates?: boolean },
+  ): PostgrestBuilderLike;
   update(values: unknown): PostgrestBuilderLike;
   delete(): PostgrestBuilderLike;
   eq(column: string, value: unknown): PostgrestBuilderLike;
@@ -122,7 +125,10 @@ export class SupabaseGateway implements Gateway {
     if (list.length === 0) return [];
     const builder = this.client.from(table);
     const q = options.onConflict
-      ? builder.upsert(list, { onConflict: options.onConflict.join(','), ignoreDuplicates: options.ignoreDuplicates })
+      ? builder.upsert(list, {
+          onConflict: options.onConflict.join(','),
+          ignoreDuplicates: options.ignoreDuplicates,
+        })
       : builder.insert(list);
     return rowsOf(await unwrap(q.select()));
   }

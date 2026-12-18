@@ -19,7 +19,9 @@ export async function deviceCapabilities(input: {
   } else {
     caps.add('claude');
   }
-  const statuses = await input.store.collaboration.listConnectorStatus(input.workspaceId, { userId: input.userId });
+  const statuses = await input.store.collaboration.listConnectorStatus(input.workspaceId, {
+    userId: input.userId,
+  });
   for (const s of statuses) {
     if (s.deviceId !== null && s.deviceId !== input.deviceId) continue;
     if (s.light === 'green' || s.light === 'yellow') caps.add(s.connectorId);

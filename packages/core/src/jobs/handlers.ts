@@ -1,6 +1,6 @@
 import type { ActivityEvent, Id, JobKind } from '../contracts/index.ts';
 import { dbSizeLevel, SUPABASE_FREE_DB_LIMIT_BYTES } from '../defaults/index.ts';
-import { RunnerRefusal, type Runner } from '../runner/runner.ts';
+import { type Runner, RunnerRefusal } from '../runner/runner.ts';
 import type { HqStore } from '../store/extensions.ts';
 import { type JobHandler, JobSkipped } from './worker.ts';
 
@@ -59,7 +59,9 @@ export async function checkDbSize(store: HqStore, workspaceId: Id, now: Date): P
   if (level !== 'ok') {
     const recent: ActivityEvent[] = await store.collaboration.listActivity(workspaceId, { limit: 50 });
     const dayAgo = now.getTime() - 24 * 3600_000;
-    const already = recent.some((a) => a.type === 'system.db_size_warning' && new Date(a.createdAt).getTime() > dayAgo);
+    const already = recent.some(
+      (a) => a.type === 'system.db_size_warning' && new Date(a.createdAt).getTime() > dayAgo,
+    );
     if (!already) {
       const mb = (bytes / 1024 / 1024).toFixed(0);
       await store.collaboration.logActivity({

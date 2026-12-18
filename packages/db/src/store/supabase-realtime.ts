@@ -22,7 +22,10 @@ const EVENT_NAME = 'hq-event';
  * Ponte tra l'event bus locale e Supabase Realtime (broadcast su un canale per workspace):
  * gli eventi di un computer arrivano agli altri. Gli eventi remoti si rivalidano con Zod.
  */
-export function createSupabaseRealtimeBridge(client: RealtimeClientLike, workspaceId: string): RealtimeBridge {
+export function createSupabaseRealtimeBridge(
+  client: RealtimeClientLike,
+  workspaceId: string,
+): RealtimeBridge {
   let channel: RealtimeChannelLike | null = null;
   const handlers = new Set<(event: HqEvent) => void | Promise<void>>();
 

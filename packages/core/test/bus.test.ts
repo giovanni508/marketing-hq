@@ -21,8 +21,12 @@ describe('event bus', () => {
     const errors: unknown[] = [];
     const bus = new InMemoryEventBus({ onHandlerError: (e) => errors.push(e) });
     let ok = false;
-    bus.subscribe('client.created', () => { throw new Error('boom'); });
-    bus.subscribe('client.created', () => { ok = true; });
+    bus.subscribe('client.created', () => {
+      throw new Error('boom');
+    });
+    bus.subscribe('client.created', () => {
+      ok = true;
+    });
     await bus.publish(ev());
     expect(ok).toBe(true);
     expect(errors).toHaveLength(1);
@@ -32,7 +36,9 @@ describe('event bus', () => {
     const bus = new InMemoryEventBus();
     let n = 0;
     bus.subscribeAll(() => void n++);
-    await expect(bus.publish({ ...ev(), type: 'client.created', payload: { clientId: 'x' } } as unknown as HqEvent)).rejects.toThrow();
+    await expect(
+      bus.publish({ ...ev(), type: 'client.created', payload: { clientId: 'x' } } as unknown as HqEvent),
+    ).rejects.toThrow();
     const e = ev();
     await bus.publish(e);
     await bus.publish(e);
@@ -53,8 +59,15 @@ describe('event bus', () => {
     const sent: HqEvent[] = [];
     let remote: ((e: HqEvent) => void | Promise<void>) | null = null;
     const bridge: RealtimeBridge = {
-      async send(e) { sent.push(e); },
-      onReceive(h) { remote = h; return () => { remote = null; }; },
+      async send(e) {
+        sent.push(e);
+      },
+      onReceive(h) {
+        remote = h;
+        return () => {
+          remote = null;
+        };
+      },
     };
     const bus = new InMemoryEventBus({ bridge });
     const got: string[] = [];

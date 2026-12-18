@@ -4,7 +4,13 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { AgentRepository, HqStore, PromptVersionRow } from '../src/index.ts';
-import { AgentRegistry, allowedToolsFor, loadManifests, renderClaudeAgentFile, sha256 } from '../src/index.ts';
+import {
+  AgentRegistry,
+  allowedToolsFor,
+  loadManifests,
+  renderClaudeAgentFile,
+  sha256,
+} from '../src/index.ts';
 
 const FIXTURES = fileURLToPath(new URL('./fixtures/agents', import.meta.url));
 const WS = '00000000-0000-4000-8000-000000000002';
@@ -20,17 +26,39 @@ function memoryAgents(): AgentRepository & { versions: PromptVersionRow[]; activ
     activeId,
     async upsertFromManifest(workspaceId, m) {
       installed.add(m.id);
-      return { workspaceId, slug: m.id, version: m.version, phase1: m.phase1, enabled: true, activePromptVersionId: activeId.get(m.id) ?? null };
+      return {
+        workspaceId,
+        slug: m.id,
+        version: m.version,
+        phase1: m.phase1,
+        enabled: true,
+        activePromptVersionId: activeId.get(m.id) ?? null,
+      };
     },
-    async list() { return []; },
+    async list() {
+      return [];
+    },
     async get(workspaceId, slug) {
       return installed.has(slug)
-        ? { workspaceId, slug, version: '1', phase1: 'active', enabled: true, activePromptVersionId: activeId.get(slug) ?? null }
+        ? {
+            workspaceId,
+            slug,
+            version: '1',
+            phase1: 'active',
+            enabled: true,
+            activePromptVersionId: activeId.get(slug) ?? null,
+          }
         : null;
     },
-    async getActivePrompt(_w, slug) { return versions.find((v) => v.id === activeId.get(slug)) ?? null; },
-    async listPromptVersions(_w, slug) { return versions.filter((v) => v.agentSlug === slug); },
-    async activatePromptVersion(_w, slug, id) { activeId.set(slug, id); },
+    async getActivePrompt(_w, slug) {
+      return versions.find((v) => v.id === activeId.get(slug)) ?? null;
+    },
+    async listPromptVersions(_w, slug) {
+      return versions.filter((v) => v.agentSlug === slug);
+    },
+    async activatePromptVersion(_w, slug, id) {
+      activeId.set(slug, id);
+    },
     async addPromptVersion(i) {
       const row: PromptVersionRow = {
         id: `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`,
@@ -80,7 +108,10 @@ describe('manifest', () => {
     cpSync(join(agentsDir, 'clark-kent'), join(agentsDir, 'altro-nome'), { recursive: true });
     mkdirSync(join(agentsDir, 'senza-prompt'));
     const m = JSON.parse(readFileSync(join(agentsDir, 'clark-kent', 'agent.json'), 'utf8'));
-    writeFileSync(join(agentsDir, 'senza-prompt', 'agent.json'), JSON.stringify({ ...m, id: 'senza-prompt', automations: [] }));
+    writeFileSync(
+      join(agentsDir, 'senza-prompt', 'agent.json'),
+      JSON.stringify({ ...m, id: 'senza-prompt', automations: [] }),
+    );
     const { agents, problems } = loadManifests(agentsDir);
     expect(agents.map((a) => a.manifest.id)).toEqual(['clark-kent', 'tony-stark']);
     const msgs = problems.map((p) => p.message).join('\n');
@@ -122,7 +153,9 @@ describe('registry: sincronizzazione e versioni del prompt', () => {
     const { registry, claudeDir, agents } = setup();
     const report = await registry.sync(WS);
     expect(report.problems).toEqual([]);
-    expect(report.agents.map((a) => [a.slug, a.promptVersion, a.newPromptVersion, a.claudeFileWritten])).toEqual([
+    expect(
+      report.agents.map((a) => [a.slug, a.promptVersion, a.newPromptVersion, a.claudeFileWritten]),
+    ).toEqual([
       ['clark-kent', 1, true, true],
       ['tony-stark', 1, true, true],
     ]);
@@ -144,7 +177,10 @@ describe('registry: sincronizzazione e versioni del prompt', () => {
     expect(agents.versions.filter((v) => v.agentSlug === 'clark-kent')).toHaveLength(2);
 
     // Solo spazi finali: stesso testo, nessuna nuova versione.
-    writeFileSync(join(agentsDir, 'clark-kent', 'prompt.md'), '# Clark Kent\n\nNuova versione del prompt.\n\n\n');
+    writeFileSync(
+      join(agentsDir, 'clark-kent', 'prompt.md'),
+      '# Clark Kent\n\nNuova versione del prompt.\n\n\n',
+    );
     const same = await registry.sync(WS);
     expect(same.agents.find((a) => a.slug === 'clark-kent')?.newPromptVersion).toBe(false);
   });
@@ -152,7 +188,12 @@ describe('registry: sincronizzazione e versioni del prompt', () => {
   it('non sovrascrive una versione attiva promossa da Alfred se il file non è cambiato', async () => {
     const { registry, agents } = setup();
     await registry.sync(WS);
-    const alfred = await agents.addPromptVersion({ workspaceId: WS, agentSlug: 'clark-kent', body: 'Prompt migliorato da Alfred', origin: 'proposed' });
+    const alfred = await agents.addPromptVersion({
+      workspaceId: WS,
+      agentSlug: 'clark-kent',
+      body: 'Prompt migliorato da Alfred',
+      origin: 'proposed',
+    });
     await registry.sync(WS);
     expect(agents.activeId.get('clark-kent')).toBe(alfred.id);
   });

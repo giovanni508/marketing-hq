@@ -1,6 +1,6 @@
 import type { HqStore } from '@hq/core';
-import { SupabaseGateway, type SupabaseClientLike } from './supabase-gateway.ts';
 import { createStore } from './repositories.ts';
+import { type SupabaseClientLike, SupabaseGateway } from './supabase-gateway.ts';
 
 /**
  * DataStore su Supabase (supabase-js, chiave anon + sessione della persona): valgono le RLS.

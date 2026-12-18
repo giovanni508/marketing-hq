@@ -104,7 +104,8 @@ export class LocalCliExecutor implements ClaudeExecutor {
     const auth = await this.capture(['auth', 'status']);
     try {
       const parsed: unknown = JSON.parse(auth.stdout);
-      loggedIn = typeof parsed === 'object' && parsed !== null && (parsed as { loggedIn?: unknown }).loggedIn === true;
+      loggedIn =
+        typeof parsed === 'object' && parsed !== null && (parsed as { loggedIn?: unknown }).loggedIn === true;
     } catch {
       loggedIn = false;
     }
@@ -177,7 +178,8 @@ export class LocalCliExecutor implements ClaudeExecutor {
     child.on('close', (code) => {
       rl.close();
       if (!failure && killedBy === 'abort') failure = new Error('run interrotta (Stop)');
-      else if (!failure && killedBy === 'timeout') failure = new Error('run interrotta: tempo massimo superato');
+      else if (!failure && killedBy === 'timeout')
+        failure = new Error('run interrotta: tempo massimo superato');
       else if (!failure && !sawResult)
         failure = new Error(
           `claude è terminato (codice ${code}) senza risultato${stderrTail ? `: ${stderrTail.trim()}` : ''}`,

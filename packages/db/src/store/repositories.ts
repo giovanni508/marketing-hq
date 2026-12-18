@@ -32,9 +32,9 @@ import {
   mapInstalledAgent,
   mapJob,
   mapLesson,
+  mapMember,
   mapMemory,
   mapMemoryLink,
-  mapMember,
   mapOverride,
   mapPlan,
   mapPlanVersion,
@@ -190,7 +190,9 @@ function clients(g: Gateway): ClientRepository {
       return mapToggle(first(rows, 'toggle'));
     },
     async listAutomationOverrides(clientId) {
-      return (await g.select('client_automations', { where: [f.eq('client_id', clientId)] })).map(mapOverride);
+      return (await g.select('client_automations', { where: [f.eq('client_id', clientId)] })).map(
+        mapOverride,
+      );
     },
     async setAutomationOverride(input) {
       const userId = await g.currentUserId();
@@ -330,7 +332,13 @@ function drafts(g: Gateway): DraftRepository {
         throw new HqStoreError("bozza già in modifica da un'altra persona", 'HQ_LOCKED');
       const until = new Date(Date.now() + Math.max(1, seconds) * 1000).toISOString();
       return mapDraft(
-        await updateOne(g, 'drafts', [f.eq('id', draftId)], { locked_by: userId, locked_until: until }, 'bozza'),
+        await updateOne(
+          g,
+          'drafts',
+          [f.eq('id', draftId)],
+          { locked_by: userId, locked_until: until },
+          'bozza',
+        ),
       );
     },
     async unlock(draftId) {
@@ -380,10 +388,16 @@ function jobs(g: Gateway): JobQueueRepository {
       return rows[0] ? mapJob(rows[0]) : null;
     },
     async heartbeat(deviceId, leaseSeconds = 300) {
-      return Number(await g.rpc('heartbeat', { p_device_id: deviceId, p_lease_seconds: leaseSeconds }, 'scalar'));
+      return Number(
+        await g.rpc('heartbeat', { p_device_id: deviceId, p_lease_seconds: leaseSeconds }, 'scalar'),
+      );
     },
     async start(jobId, deviceId, runId = null) {
-      const row = await g.rpc('start_job', { p_job_id: jobId, p_device_id: deviceId, p_run_id: runId }, 'row');
+      const row = await g.rpc(
+        'start_job',
+        { p_job_id: jobId, p_device_id: deviceId, p_run_id: runId },
+        'row',
+      );
       return mapJob(row as Row);
     },
     async complete(jobId, deviceId, result = null) {
@@ -479,7 +493,13 @@ function memory(g: Gateway): MemoryRepository {
       return mapMemoryLink(first(rows, 'collegamento'));
     },
     async archive(entryId) {
-      const row = await updateOne(g, 'memory_entries', [f.eq('id', entryId)], { status: 'archived' }, 'memoria');
+      const row = await updateOne(
+        g,
+        'memory_entries',
+        [f.eq('id', entryId)],
+        { status: 'archived' },
+        'memoria',
+      );
       return mapMemory(row);
     },
   };
@@ -590,7 +610,11 @@ function costs(g: Gateway): CostRepository {
       const [y, m] = month.split('-').map(Number) as [number, number];
       const from = new Date(Date.UTC(y, m - 1, 1)).toISOString();
       const to = new Date(Date.UTC(y, m, 1)).toISOString();
-      const where: Filter[] = [f.eq('workspace_id', workspaceId), f.gte('created_at', from), f.lt('created_at', to)];
+      const where: Filter[] = [
+        f.eq('workspace_id', workspaceId),
+        f.gte('created_at', from),
+        f.lt('created_at', to),
+      ];
       if (options.clientId) where.push(f.eq('client_id', options.clientId));
       if (options.service) where.push(f.eq('service', options.service));
       const rows = await g.select('cost_ledger', { where });
@@ -675,7 +699,10 @@ function agents(g: Gateway): HqStore['agents'] {
       return mapInstalledAgent(first(rows, 'agente'));
     },
     async list(workspaceId) {
-      const rows = await g.select('agents', { where: [f.eq('workspace_id', workspaceId)], order: [{ column: 'slug' }] });
+      const rows = await g.select('agents', {
+        where: [f.eq('workspace_id', workspaceId)],
+        order: [{ column: 'slug' }],
+      });
       return rows.map(mapInstalledAgent);
     },
     async get(workspaceId, slug) {
@@ -749,7 +776,8 @@ function clientExtras(g: Gateway): HqStore['clientExtras'] {
       let isAssigned = false;
       if (clientId) {
         isAssigned =
-          (await getOne(g, 'client_assignments', [f.eq('client_id', clientId), f.eq('user_id', userId)])) !== null;
+          (await getOne(g, 'client_assignments', [f.eq('client_id', clientId), f.eq('user_id', userId)])) !==
+          null;
       }
       return { role: member.role as MemberRole, isAssigned };
     },

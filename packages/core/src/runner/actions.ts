@@ -1,12 +1,5 @@
-import {
-  type ActionSpec,
-  type Draft,
-  type DriveLink,
-  type EventBus,
-  type Id,
-  type JsonValue,
-} from '../contracts/index.ts';
 import { makeEvent } from '../bus/event-bus.ts';
+import type { ActionSpec, Draft, DriveLink, EventBus, Id, JsonValue } from '../contracts/index.ts';
 import { ActionGate, GateError } from '../gate/gate.ts';
 import type { LoadedAgent } from '../registry/manifests.ts';
 import type { HqStore } from '../store/extensions.ts';
@@ -48,7 +41,8 @@ export class ApprovedActionExecutor {
     if (!draft) throw new Error(`bozza ${draftId} non trovata`);
     const agent = this.d.agents.get(draft.agentSlug);
     const action = agent?.manifest.actions.find((a) => a.id === draft.actionId);
-    if (!agent || !action) throw new Error(`azione "${draft.actionId}" non nel manifest di ${draft.agentSlug}`);
+    if (!agent || !action)
+      throw new Error(`azione "${draft.actionId}" non nel manifest di ${draft.agentSlug}`);
 
     await this.gate.assertAllowed({
       workspaceId: draft.workspaceId,
@@ -75,6 +69,19 @@ export class ApprovedActionExecutor {
       executionResult: outcome.result,
       driveLinks: outcome.driveLinks,
     });
+    try {
+      await store.collaboration.logActivity({
+        workspaceId: draft.workspaceId,
+        clientId: draft.clientId,
+        actor: executedBy ? { type: 'person', userId: executedBy } : { type: 'system' },
+        type: 'draft.executed',
+        summary: ok ? `Azione eseguita: ${draft.title}` : `Azione non riuscita: ${draft.title}`,
+        subject: { type: 'draft', id: draft.id },
+        payload: {},
+      });
+    } catch {
+      /* il feed è best effort */
+    }
     await this.d.bus.publish(
       makeEvent(
         'draft.executed',

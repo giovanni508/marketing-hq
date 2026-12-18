@@ -3,7 +3,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { ClaudeRunRequest, ClaudeStreamEvent } from '../src/index.ts';
-import { buildClaudeArgs, FakeExecutor, LocalCliExecutor, newParseState, parseStreamLine } from '../src/index.ts';
+import {
+  buildClaudeArgs,
+  FakeExecutor,
+  LocalCliExecutor,
+  newParseState,
+  parseStreamLine,
+} from '../src/index.ts';
 
 const request: ClaudeRunRequest = {
   prompt: 'ciao',
@@ -53,10 +59,13 @@ describe('parseStreamLine', () => {
     expect(parseStreamLine('{rotto', st)).toEqual([]);
   });
 
-  it('senza riepilogo per modello usa l\'uso dei messaggi', () => {
+  it("senza riepilogo per modello usa l'uso dei messaggi", () => {
     const st = newParseState();
     parseStreamLine(
-      JSON.stringify({ type: 'assistant', message: { model: 'm', content: [], usage: { input_tokens: 3, output_tokens: 4 } } }),
+      JSON.stringify({
+        type: 'assistant',
+        message: { model: 'm', content: [], usage: { input_tokens: 3, output_tokens: 4 } },
+      }),
       st,
     );
     const ev = parseStreamLine(JSON.stringify({ type: 'result', result: 'x', is_error: true }), st);
@@ -68,7 +77,14 @@ describe('parseStreamLine', () => {
 describe('buildClaudeArgs', () => {
   it('usa i flag del CLI corrente e nega gli strumenti che scrivono', () => {
     const args = buildClaudeArgs(request);
-    expect(args.slice(0, 6)).toEqual(['-p', '--output-format', 'stream-json', '--verbose', '--model', 'haiku']);
+    expect(args.slice(0, 6)).toEqual([
+      '-p',
+      '--output-format',
+      'stream-json',
+      '--verbose',
+      '--model',
+      'haiku',
+    ]);
     expect(args).toContain('--allowedTools');
     expect(args[args.indexOf('--allowedTools') + 1]).toBe('Read,mcp__ghl');
     expect(args[args.indexOf('--disallowedTools') + 1]).toBe('Bash,Write,Edit,NotebookEdit');
@@ -84,7 +100,13 @@ describe('LocalCliExecutor (finto eseguibile)', () => {
     const types = events.map((e) => e.type);
     expect(types).toEqual(['text', 'tool_use', 'tool_result', 'text', 'usage', 'result']);
     const result = events.at(-1);
-    expect(result).toMatchObject({ type: 'result', text: 'FINE ciao', isError: false, durationMs: 1234, costUsd: 0.0123 });
+    expect(result).toMatchObject({
+      type: 'result',
+      text: 'FINE ciao',
+      isError: false,
+      durationMs: 1234,
+      costUsd: 0.0123,
+    });
     const usage = events.find((e) => e.type === 'usage');
     expect(usage).toMatchObject({ model: 'claude-haiku-x', inputTokens: 130, outputTokens: 12 });
     const args = events.find((e) => e.type === 'text' && e.text.startsWith('args='));
@@ -105,7 +127,8 @@ describe('LocalCliExecutor (finto eseguibile)', () => {
     expect(await ex.status()).toMatchObject({ installed: false, loggedIn: false });
   });
 
-  it('non passa ANTHROPIC_API_KEY al processo (usa l\'abbonamento della persona)', async () => {
+  it("non passa ANTHROPIC_API_KEY al processo (usa l'abbonamento della persona)", async () => {
+    const previous = process.env.ANTHROPIC_API_KEY;
     process.env.ANTHROPIC_API_KEY = 'sk-finta';
     try {
       const ex = new LocalCliExecutor(
@@ -116,7 +139,8 @@ describe('LocalCliExecutor (finto eseguibile)', () => {
       const events = await collect(ex.run(request));
       expect(events.at(-1)).toMatchObject({ type: 'result', text: 'undefined' });
     } finally {
-      process.env.ANTHROPIC_API_KEY = undefined;
+      if (previous === undefined) Reflect.deleteProperty(process.env, 'ANTHROPIC_API_KEY');
+      else process.env.ANTHROPIC_API_KEY = previous;
     }
   });
 

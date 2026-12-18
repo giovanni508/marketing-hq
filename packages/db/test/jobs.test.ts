@@ -1,4 +1,12 @@
-import { JobQueue, type Job, Worker, JobSkipped, deviceCapabilities, FakeExecutor, checkDbSize } from '@hq/core';
+import {
+  checkDbSize,
+  deviceCapabilities,
+  FakeExecutor,
+  type Job,
+  JobQueue,
+  JobSkipped,
+  Worker,
+} from '@hq/core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { CLIENT, createWorld, DEVICE, errorOf, sleep, U, type World, WS } from './world.ts';
 
@@ -24,7 +32,9 @@ const enqueue = (extra: Record<string, unknown> = {}) =>
 
 async function drain(): Promise<void> {
   // svuota la coda tra un test e l'altro
-  await w.root.db.pg.query(`update job_queue set status = 'cancelled' where status in ('queued','claimed','running')`);
+  await w.root.db.pg.query(
+    `update job_queue set status = 'cancelled' where status in ('queued','claimed','running')`,
+  );
 }
 
 describe('coda: claim atomico e lease', () => {
@@ -57,7 +67,9 @@ describe('coda: claim atomico e lease', () => {
     expect(second?.lastError).toContain('lease scaduto');
 
     // il computer che aveva perso il lease non può completare né rinnovare
-    expect(await errorOf(queueFor(w.operatore).complete(job.id, DEVICE.operatore, { x: 1 }))).toContain('non è in carico a questo computer');
+    expect(await errorOf(queueFor(w.operatore).complete(job.id, DEVICE.operatore, { x: 1 }))).toContain(
+      'non è in carico a questo computer',
+    );
     expect(await queueFor(w.operatore).heartbeat(DEVICE.operatore)).toBe(0);
     const done = await queueFor(w.manager).complete(job.id, DEVICE.socio, { ok: true });
     expect(done.status).toBe('succeeded');
@@ -82,11 +94,15 @@ describe('coda: claim atomico e lease', () => {
     await q.claimNext(DEVICE.operatore, ['claude']);
     const f1 = await q.fail(job.id, DEVICE.operatore, 'errore 1', 0);
     expect(f1.status).toBe('queued');
-    expect(w.events.filter((e) => e.type === 'job.failed').at(-1)).toMatchObject({ payload: { willRetry: true } });
+    expect(w.events.filter((e) => e.type === 'job.failed').at(-1)).toMatchObject({
+      payload: { willRetry: true },
+    });
     await q.claimNext(DEVICE.operatore, ['claude']);
     const f2 = await q.fail(job.id, DEVICE.operatore, 'errore 2', 0);
     expect(f2).toMatchObject({ status: 'failed', lastError: 'errore 2' });
-    expect(w.events.filter((e) => e.type === 'job.failed').at(-1)).toMatchObject({ payload: { willRetry: false } });
+    expect(w.events.filter((e) => e.type === 'job.failed').at(-1)).toMatchObject({
+      payload: { willRetry: false },
+    });
   });
 
   it('annullamento: il Capo o chi ha creato il job', async () => {
@@ -125,7 +141,14 @@ describe('coda: claim atomico e lease', () => {
 });
 
 describe('worker', () => {
-  const worker = (store: typeof w.operatore, deviceId: string, userId: string, handlers: ConstructorParameters<typeof Worker>[0]['handlers'], caps = ['claude', 'ghl'], extra = {}) =>
+  const worker = (
+    store: typeof w.operatore,
+    deviceId: string,
+    userId: string,
+    handlers: ConstructorParameters<typeof Worker>[0]['handlers'],
+    caps = ['claude', 'ghl'],
+    extra = {},
+  ) =>
     new Worker({
       queue: queueFor(store),
       workspaceId: WS,
@@ -137,7 +160,7 @@ describe('worker', () => {
       ...extra,
     });
 
-  it('esegue il job con l\'handler e lo completa con il risultato', async () => {
+  it("esegue il job con l'handler e lo completa con il risultato", async () => {
     await drain();
     const job = (await enqueue())!;
     const seen: string[] = [];
@@ -158,18 +181,28 @@ describe('worker', () => {
     await drain();
     await enqueue({ requiredCapabilities: ['meta-ads'] });
     let ran = 0;
-    const noMeta = worker(w.operatore, DEVICE.operatore, U.operatore, { agent_run: async () => void ran++ }, ['claude', 'ghl']);
+    const noMeta = worker(w.operatore, DEVICE.operatore, U.operatore, { agent_run: async () => void ran++ }, [
+      'claude',
+      'ghl',
+    ]);
     expect(await noMeta.tick()).toEqual([]);
     expect(ran).toBe(0);
-    const withMeta = worker(w.capo, DEVICE.pcUfficio, U.giovanni, { agent_run: async () => void ran++ }, ['claude', 'meta-ads']);
+    const withMeta = worker(w.capo, DEVICE.pcUfficio, U.giovanni, { agent_run: async () => void ran++ }, [
+      'claude',
+      'meta-ads',
+    ]);
     expect((await withMeta.tick()).length).toBe(1);
     expect(ran).toBe(1);
   });
 
-  it('errore dell\'handler: il job torna in coda e un altro computer lo prende; handler mancante idem', async () => {
+  it("errore dell'handler: il job torna in coda e un altro computer lo prende; handler mancante idem", async () => {
     await drain();
     const job = (await enqueue())!;
-    const bad = worker(w.operatore, DEVICE.operatore, U.operatore, { agent_run: async () => { throw new Error('esploso'); } });
+    const bad = worker(w.operatore, DEVICE.operatore, U.operatore, {
+      agent_run: async () => {
+        throw new Error('esploso');
+      },
+    });
     const failed = await bad.tick();
     expect(failed[0]).toMatchObject({ id: job.id, status: 'queued', lastError: 'esploso' });
     const noHandler = worker(w.manager, DEVICE.socio, U.socio, {});
@@ -183,9 +216,14 @@ describe('worker', () => {
     await drain();
     await enqueue();
     const wk = worker(w.operatore, DEVICE.operatore, U.operatore, {
-      agent_run: async () => { throw new JobSkipped('agente spento nel frattempo'); },
+      agent_run: async () => {
+        throw new JobSkipped('agente spento nel frattempo');
+      },
     });
-    expect((await wk.tick())[0]).toMatchObject({ status: 'succeeded', result: { skipped: 'agente spento nel frattempo' } });
+    expect((await wk.tick())[0]).toMatchObject({
+      status: 'succeeded',
+      result: { skipped: 'agente spento nel frattempo' },
+    });
   });
 
   it('il heartbeat tiene il lease durante un lavoro lungo', async () => {
@@ -195,7 +233,12 @@ describe('worker', () => {
       w.operatore,
       DEVICE.operatore,
       U.operatore,
-      { agent_run: async () => { await sleep(2600); return { lungo: true }; } },
+      {
+        agent_run: async () => {
+          await sleep(2600);
+          return { lungo: true };
+        },
+      },
       ['claude'],
       { leaseSeconds: 2, heartbeatEveryMs: 500 },
     );
@@ -216,7 +259,10 @@ describe('worker', () => {
       {
         agent_run: async (_j, ctx) => {
           await new Promise<void>((resolve) => {
-            ctx.signal.addEventListener('abort', () => { aborted = true; resolve(); });
+            ctx.signal.addEventListener('abort', () => {
+              aborted = true;
+              resolve();
+            });
             setTimeout(resolve, 4000);
           });
           return { risultato: 'ignorato' };
@@ -232,29 +278,73 @@ describe('worker', () => {
     expect(aborted).toBe(true);
     expect(res).toEqual([]);
     expect((await w.operatore.jobs.releaseExpiredLeases()) >= 0).toBe(true);
-    const row = await w.root.db.pg.query<{ status: string }>('select status from job_queue where id = $1', [job.id]);
+    const row = await w.root.db.pg.query<{ status: string }>('select status from job_queue where id = $1', [
+      job.id,
+    ]);
     expect(row.rows[0]?.status).toBe('cancelled');
   });
 
   it('capacità del computer da Claude Code e dalle spie dei connettori', async () => {
-    await w.operatore.collaboration.upsertConnectorStatus({ workspaceId: WS, userId: U.operatore, deviceId: DEVICE.operatore, connectorId: 'ghl', light: 'green', accountLabel: null, latencyMs: 10, detail: null });
-    await w.operatore.collaboration.upsertConnectorStatus({ workspaceId: WS, userId: U.operatore, deviceId: DEVICE.operatore, connectorId: 'meta-ads', light: 'red', accountLabel: null, latencyMs: null, detail: 'token scaduto' });
-    await w.operatore.collaboration.upsertConnectorStatus({ workspaceId: WS, userId: U.operatore, deviceId: DEVICE.operatore, connectorId: 'google-drive', light: 'yellow', accountLabel: 'altro@x.it', latencyMs: 400, detail: null });
-    const caps = await deviceCapabilities({ store: w.operatore, workspaceId: WS, userId: U.operatore, deviceId: DEVICE.operatore, executor: new FakeExecutor() });
+    await w.operatore.collaboration.upsertConnectorStatus({
+      workspaceId: WS,
+      userId: U.operatore,
+      deviceId: DEVICE.operatore,
+      connectorId: 'ghl',
+      light: 'green',
+      accountLabel: null,
+      latencyMs: 10,
+      detail: null,
+    });
+    await w.operatore.collaboration.upsertConnectorStatus({
+      workspaceId: WS,
+      userId: U.operatore,
+      deviceId: DEVICE.operatore,
+      connectorId: 'meta-ads',
+      light: 'red',
+      accountLabel: null,
+      latencyMs: null,
+      detail: 'token scaduto',
+    });
+    await w.operatore.collaboration.upsertConnectorStatus({
+      workspaceId: WS,
+      userId: U.operatore,
+      deviceId: DEVICE.operatore,
+      connectorId: 'google-drive',
+      light: 'yellow',
+      accountLabel: 'altro@x.it',
+      latencyMs: 400,
+      detail: null,
+    });
+    const caps = await deviceCapabilities({
+      store: w.operatore,
+      workspaceId: WS,
+      userId: U.operatore,
+      deviceId: DEVICE.operatore,
+      executor: new FakeExecutor(),
+    });
     expect(caps.sort()).toEqual(['claude', 'ghl', 'google-drive']);
-    const noLogin = await deviceCapabilities({ store: w.operatore, workspaceId: WS, userId: U.operatore, deviceId: DEVICE.operatore, executor: new FakeExecutor({ status: { loggedIn: false } }) });
+    const noLogin = await deviceCapabilities({
+      store: w.operatore,
+      workspaceId: WS,
+      userId: U.operatore,
+      deviceId: DEVICE.operatore,
+      executor: new FakeExecutor({ status: { loggedIn: false } }),
+    });
     expect(noLogin).not.toContain('claude');
   });
 });
 
 describe('heartbeat e dimensione del database', () => {
-  it('sotto l\'80% di 0,5 GB nessun avviso; sopra, un avviso nel feed (uno al giorno)', async () => {
+  it("sotto l'80% di 0,5 GB nessun avviso; sopra, un avviso nel feed (uno al giorno)", async () => {
     const ok = await checkDbSize(w.capo, WS, new Date());
     expect(ok).toMatchObject({ level: 'ok', warned: false });
     expect(ok.ratio).toBeLessThan(0.8);
 
     // simula un DB pieno al 85%
-    const big = { ...w.capo, workspaces: { ...w.capo.workspaces, dbSizeBytes: async () => Math.round(0.85 * 500 * 1024 * 1024) } } as typeof w.capo;
+    const big = {
+      ...w.capo,
+      workspaces: { ...w.capo.workspaces, dbSizeBytes: async () => Math.round(0.85 * 500 * 1024 * 1024) },
+    } as typeof w.capo;
     const warn = await checkDbSize(big, WS, new Date());
     expect(warn).toMatchObject({ level: 'warning', warned: true });
     const again = await checkDbSize(big, WS, new Date());
@@ -262,7 +352,10 @@ describe('heartbeat e dimensione del database', () => {
     const feed = await w.capo.collaboration.listActivity(WS, { limit: 10 });
     const item = feed.find((a) => a.type === 'system.db_size_warning');
     expect(item?.summary).toContain('85%');
-    const critical = { ...big, workspaces: { ...big.workspaces, dbSizeBytes: async () => 490 * 1024 * 1024 } } as typeof w.capo;
+    const critical = {
+      ...big,
+      workspaces: { ...big.workspaces, dbSizeBytes: async () => 490 * 1024 * 1024 },
+    } as typeof w.capo;
     expect((await checkDbSize(critical, WS, new Date(Date.now() + 25 * 3600_000))).level).toBe('critical');
   });
 });
