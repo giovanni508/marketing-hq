@@ -5,9 +5,26 @@
 
 const OPEN = 'dati_esterni';
 
-/** Rende innocuo il testo: nessuna sequenza del testo può imitare il tag di chiusura. */
+/** Spazi e caratteri invisibili (zero-width, controlli di formato) con cui si può spezzare il nome del tag. */
+const GAP = '[\\s\\u00AD\\u180E\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u2064\\uFEFF]*';
+/** Apertura di un tag: `<`, le sue varianti tipografiche e le entità HTML. */
+const TAG_OPEN = '(?:<|\\uFF1C|\\uFE64|&lt;?|&#0*60;?|&#x0*3c;?)';
+const spaced = (word: string): string => [...word].join(GAP);
+/**
+ * Qualsiasi sequenza che somigli a `<dati_esterni` o `</dati_esterni`, anche senza `>` finale, con
+ * maiuscole, trattini o spazi al posto del trattino basso, caratteri invisibili in mezzo o `<` tipografici.
+ */
+const TAG_LIKE = new RegExp(
+  `${TAG_OPEN}${GAP}[/\\uFF0F]?${GAP}${spaced('dati')}${GAP}[_\\-\\u2010]?${GAP}${spaced('esterni')}`,
+  'giu',
+);
+
+/**
+ * Rende innocuo il testo: nessuna sequenza del testo può aprire, chiudere o imitare il blocco dati.
+ * Il `<` (o la sua variante) di ogni sequenza sospetta diventa `‹`; il resto del testo resta intatto.
+ */
 export function neutralizeDelimiters(text: string): string {
-  return text.replace(/<\s*\/?\s*dati_esterni[^>]*>/gi, (m) => m.replace(/</g, '‹').replace(/>/g, '›'));
+  return text.replace(TAG_LIKE, (m) => m.replace(new RegExp(`^${TAG_OPEN}`, 'iu'), '‹'));
 }
 
 export function escapeAttr(value: string): string {
