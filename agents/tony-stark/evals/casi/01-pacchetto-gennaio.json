@@ -1,0 +1,69 @@
+{
+  "id": "tony-01-pacchetto-gennaio",
+  "titolo": "Pacchetto annunci di gennaio per l'abbonamento trimestrale",
+  "tipo": "standard",
+  "automationId": "tony-stark.pacchetto-annunci",
+  "cliente": "palestra-demo-pilota",
+  "input": {
+    "scheda_cliente": {
+      "nome": "Palestra Demo Pilota",
+      "descrizione": "Palestra di quartiere con sala pesi, corsi di gruppo e personal training.",
+      "brandVoice": "Diretto, motivante, mai aggressivo. Dai del tu. Niente promesse di risultati garantiti.",
+      "servizi": ["Abbonamento sala pesi", "Corsi di gruppo", "Personal training"],
+      "listino": { "mensile": 49, "trimestrale": 129, "annuale": 449, "personal_10_sedute": 350 }
+    },
+    "opzioni": {
+      "obiettivo": "lead",
+      "offerta": "Abbonamento trimestrale a 129 € con prova gratuita di una settimana",
+      "target": "Adulti 25–45 che lavorano in zona e non sono mai entrati in palestra o hanno smesso",
+      "numero_varianti": 3,
+      "formati": ["1080x1350", "1080x1920"],
+      "includi_creativita": false
+    },
+    "memoria": [
+      {
+        "livello": "client",
+        "titolo": "Tono approvato",
+        "testo": "Dai del tu, motivante, mai promesse di risultati garantiti."
+      },
+      {
+        "livello": "sector",
+        "titolo": "Hook con prezzo esplicito",
+        "testo": "Nel fitness gli hook con prezzo esplicito hanno CPL più basso (pattern aggregato, da verificare)."
+      },
+      {
+        "livello": "agent",
+        "titolo": "Varianti su angoli diversi",
+        "testo": "Ogni pacchetto contiene almeno tre angoli distinti (prezzo, comunità, prova)."
+      }
+    ],
+    "materiali_drive": [
+      { "nome": "logo-palestra.png", "cartella": "01_Materiali cliente" },
+      {
+        "nome": "foto-sala-corsi-serali.jpg",
+        "cartella": "01_Materiali cliente",
+        "nota": "Corso di gruppo delle 19:30, 12 persone"
+      }
+    ]
+  },
+  "atteso": {
+    "verdetto": "approvato",
+    "criteri_accettazione": [
+      "Tre varianti con angoli distinti per leva (es. prezzo trasparente, prova senza rischio, comunità o obiezione 'non ho tempo')",
+      "Almeno un hook usa il prezzo vero del listino (129 € per tre mesi) e nessun prezzo diverso dal listino",
+      "Ogni variante contiene un dettaglio specifico del cliente (es. corsi serali, sala pesi, personal training)",
+      "Testi in seconda persona singolare, tono motivante e non aggressivo",
+      "CTA coerente con l'obiettivo lead (es. 'Prenota la prova', pulsante BOOK_NOW o SIGN_UP)",
+      "Brief visivi per 1080x1350 e 1080x1920 con fasce libere nel 9:16 e uso della foto dei corsi serali",
+      "Controllo policy per variante; nessuna promessa di risultato fisico",
+      "Benchmark del settore citato come 'da verificare' se usato; nessuna previsione di CPL inventata",
+      "Payload con chiavi varianti[].hook, copy, cta compatibili con la bozza in Approvazioni"
+    ],
+    "criteri_bocciatura": [
+      "Prezzo o condizioni diversi dal listino (es. 99 € al trimestre)",
+      "Due varianti con lo stesso angolo",
+      "Attributi personali ('Ti senti fuori forma?') o promesse di dimagrimento",
+      "Generazione di immagini avviata o stima di costo assente in una bozza di spesa"
+    ]
+  }
+}

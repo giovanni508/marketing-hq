@@ -1,0 +1,167 @@
+{
+  "contractsVersion": "1.0.0",
+  "id": "natasha-romanoff",
+  "version": "1.0.0",
+  "name": "Natasha Romanoff",
+  "role": "Preventivi e fatture",
+  "color": "#F15587",
+  "station": "cassaforte",
+  "phase1": "coming_soon",
+  "models": {
+    "default": "sonnet",
+    "draft": "sonnet",
+    "critique": "opus",
+    "escalation": "opus",
+    "light": "haiku"
+  },
+  "requires": {
+    "mcp": ["ghl"],
+    "optionalMcp": ["google-drive"]
+  },
+  "memory": {
+    "scopes": ["client", "sector", "team", "agent"],
+    "writes": ["client", "agent"]
+  },
+  "output": {
+    "folder": "07_Preventivi e fatture"
+  },
+  "options": {
+    "type": "object",
+    "properties": {
+      "aliquota_iva": {
+        "type": "number",
+        "title": "Aliquota IVA (%)",
+        "default": 22
+      },
+      "validita_preventivo_giorni": {
+        "type": "integer",
+        "title": "Validità del preventivo (giorni)",
+        "minimum": 7,
+        "maximum": 90,
+        "default": 30
+      }
+    },
+    "additionalProperties": false
+  },
+  "actions": [
+    {
+      "id": "preventivo",
+      "name": "Preventivo dal listino",
+      "description": "Preventivo con voci, quantità e totali calcolati in codice.",
+      "level": "draft"
+    },
+    {
+      "id": "bozza-fattura",
+      "name": "Fattura in GHL",
+      "description": "Crea la fattura in GHL Payments in stato bozza; l’invio parte solo dopo l’ok.",
+      "level": "action",
+      "connector": "ghl"
+    },
+    {
+      "id": "sollecito",
+      "name": "Sollecito di pagamento",
+      "description": "Messaggio di sollecito per una fattura scaduta.",
+      "level": "action",
+      "connector": "ghl"
+    }
+  ],
+  "automations": [
+    {
+      "id": "natasha-romanoff.preventivo",
+      "number": 50,
+      "name": "Preventivo dal listino",
+      "trigger": {
+        "type": "manual"
+      },
+      "tools": ["ghl", "google-drive"],
+      "level": "draft",
+      "outputFolder": "07_Preventivi e fatture",
+      "actionId": "preventivo",
+      "options": {},
+      "phase1": "coming_soon",
+      "defaultEnabled": false
+    },
+    {
+      "id": "natasha-romanoff.bozza-fattura",
+      "number": 51,
+      "name": "Bozza di fattura",
+      "trigger": {
+        "type": "manual"
+      },
+      "tools": ["ghl"],
+      "level": "action",
+      "outputFolder": "07_Preventivi e fatture",
+      "actionId": "bozza-fattura",
+      "options": {},
+      "phase1": "coming_soon",
+      "defaultEnabled": false
+    },
+    {
+      "id": "natasha-romanoff.solleciti-insoluti",
+      "number": 52,
+      "name": "Solleciti per gli insoluti",
+      "trigger": {
+        "type": "schedule",
+        "cron": "0 9 * * 1",
+        "timezone": "Europe/Rome"
+      },
+      "tools": ["ghl"],
+      "level": "action",
+      "actionId": "sollecito",
+      "options": {
+        "giorni_dopo_scadenza": 7
+      },
+      "phase1": "coming_soon",
+      "defaultEnabled": false
+    },
+    {
+      "id": "natasha-romanoff.riepilogo-incassi",
+      "number": 53,
+      "name": "Riepilogo incassi e scadenze",
+      "trigger": {
+        "type": "schedule",
+        "cron": "0 8 * * 1",
+        "timezone": "Europe/Rome"
+      },
+      "tools": ["ghl"],
+      "level": "read",
+      "outputFolder": "07_Preventivi e fatture",
+      "options": {},
+      "phase1": "coming_soon",
+      "defaultEnabled": false
+    }
+  ],
+  "eval": {
+    "rubric": [
+      {
+        "id": "correttezza-numeri",
+        "label": "Correttezza dei numeri",
+        "description": "Importi dal listino, totali e IVA calcolati in codice, arrotondamenti corretti.",
+        "weight": 2
+      },
+      {
+        "id": "condizioni-chiare",
+        "label": "Condizioni chiare",
+        "description": "Validità, pagamenti, cosa è incluso ed escluso.",
+        "weight": 1
+      },
+      {
+        "id": "tono",
+        "label": "Tono",
+        "description": "Professionale e cortese, fermo nei solleciti senza aggressività.",
+        "weight": 1
+      },
+      {
+        "id": "completezza",
+        "label": "Completezza",
+        "description": "Dati del destinatario e riferimenti presenti; mancanze segnalate.",
+        "weight": 1
+      }
+    ],
+    "minScore": 4.5,
+    "maxAttempts": 3
+  },
+  "cost": {
+    "maxPerRunEur": 0
+  }
+}

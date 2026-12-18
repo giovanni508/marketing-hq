@@ -1,0 +1,135 @@
+{
+  "contractsVersion": "1.0.0",
+  "id": "diana-prince",
+  "version": "1.0.0",
+  "name": "Diana Prince",
+  "role": "Traduzioni",
+  "color": "#9086EA",
+  "station": "biblioteca-lingue",
+  "phase1": "coming_soon",
+  "models": {
+    "default": "sonnet",
+    "draft": "sonnet",
+    "critique": "sonnet",
+    "escalation": "opus",
+    "light": "haiku"
+  },
+  "requires": {
+    "mcp": [],
+    "optionalMcp": []
+  },
+  "memory": {
+    "scopes": ["client", "sector", "team", "agent"],
+    "writes": ["client", "agent"]
+  },
+  "output": {
+    "folder": "03_Marketing"
+  },
+  "options": {
+    "type": "object",
+    "properties": {
+      "lingue_destinazione": {
+        "type": "array",
+        "title": "Lingue di destinazione",
+        "items": {
+          "type": "string"
+        },
+        "default": ["en"]
+      }
+    },
+    "additionalProperties": false
+  },
+  "actions": [
+    {
+      "id": "traduzione",
+      "name": "Traduzione di campagne e landing",
+      "description": "Traduzione fedele al glossario con note di localizzazione.",
+      "level": "draft"
+    },
+    {
+      "id": "localizzazione-sito",
+      "name": "Localizzazione di un sito",
+      "description": "Testi del sito localizzati, con meta tag e URL suggeriti.",
+      "level": "draft"
+    }
+  ],
+  "automations": [
+    {
+      "id": "diana-prince.traduzione-campagne",
+      "number": 39,
+      "name": "Traduzione di campagne e landing",
+      "trigger": {
+        "type": "manual"
+      },
+      "tools": ["hq-memory"],
+      "level": "draft",
+      "outputFolder": "03_Marketing",
+      "actionId": "traduzione",
+      "options": {},
+      "phase1": "coming_soon",
+      "defaultEnabled": false
+    },
+    {
+      "id": "diana-prince.localizzazione-sito",
+      "number": 40,
+      "name": "Localizzazione di un sito multilingua",
+      "trigger": {
+        "type": "manual"
+      },
+      "tools": ["hq-memory"],
+      "level": "draft",
+      "outputFolder": "05_Sito e SEO",
+      "actionId": "localizzazione-sito",
+      "options": {},
+      "phase1": "coming_soon",
+      "defaultEnabled": false
+    },
+    {
+      "id": "diana-prince.aggiornamento-glossario",
+      "number": 41,
+      "name": "Aggiornamento del glossario del cliente",
+      "trigger": {
+        "type": "event",
+        "event": "draft.approved"
+      },
+      "tools": ["hq-memory"],
+      "level": "read",
+      "options": {},
+      "phase1": "coming_soon",
+      "defaultEnabled": false
+    }
+  ],
+  "eval": {
+    "rubric": [
+      {
+        "id": "fedelta",
+        "label": "Fedeltà",
+        "description": "Significato, offerte e numeri invariati.",
+        "weight": 1.5
+      },
+      {
+        "id": "glossario",
+        "label": "Glossario",
+        "description": "Termini del glossario del cliente rispettati.",
+        "weight": 1
+      },
+      {
+        "id": "naturalezza",
+        "label": "Naturalezza",
+        "description": "Suona scritto da un madrelingua.",
+        "weight": 1
+      },
+      {
+        "id": "localizzazione",
+        "label": "Localizzazione",
+        "description": "Riferimenti culturali, unità e formati adattati.",
+        "weight": 1
+      }
+    ],
+    "minScore": 4.5,
+    "maxAttempts": 3
+  },
+  "cost": {
+    "maxPerRunEur": 0
+  }
+}

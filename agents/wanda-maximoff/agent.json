@@ -1,0 +1,211 @@
+{
+  "contractsVersion": "1.0.0",
+  "id": "wanda-maximoff",
+  "version": "1.0.0",
+  "name": "Wanda Maximoff",
+  "role": "Social e piano editoriale",
+  "color": "#F155E9",
+  "station": "studio-social",
+  "phase1": "coming_soon",
+  "models": {
+    "default": "sonnet",
+    "draft": "sonnet",
+    "critique": "opus",
+    "escalation": "opus",
+    "light": "haiku"
+  },
+  "requires": {
+    "mcp": ["meta-ads"],
+    "optionalMcp": ["muapi", "higgsfield"]
+  },
+  "memory": {
+    "scopes": ["client", "sector", "team", "agent"],
+    "writes": ["client", "agent"]
+  },
+  "output": {
+    "folder": "04_Social/Piani editoriali"
+  },
+  "options": {
+    "type": "object",
+    "properties": {
+      "canali": {
+        "type": "array",
+        "title": "Canali",
+        "items": {
+          "type": "string",
+          "enum": ["facebook", "instagram"]
+        },
+        "default": ["facebook", "instagram"]
+      },
+      "post_a_settimana": {
+        "type": "integer",
+        "title": "Post a settimana",
+        "minimum": 1,
+        "maximum": 14,
+        "default": 3
+      },
+      "reel_al_mese": {
+        "type": "integer",
+        "title": "Reel al mese",
+        "minimum": 0,
+        "maximum": 30,
+        "default": 4
+      },
+      "temi_fissi": {
+        "type": "array",
+        "title": "Rubriche fisse",
+        "items": {
+          "type": "string"
+        },
+        "default": []
+      }
+    },
+    "additionalProperties": false
+  },
+  "actions": [
+    {
+      "id": "piano-editoriale",
+      "name": "Piano editoriale testuale",
+      "description": "Date, canali, formati, temi, testi, descrizione dei visual e concept dei reel. Nessuna generazione.",
+      "level": "draft"
+    },
+    {
+      "id": "visual-e-caption",
+      "name": "Visual e caption definitivi",
+      "description": "Produzione dei contenuti del piano approvato dal cliente, con costo mostrato.",
+      "level": "spend",
+      "connector": "muapi",
+      "cost": {
+        "service": "muapi",
+        "unit": "image",
+        "maxEur": 5
+      }
+    },
+    {
+      "id": "pubblica-post",
+      "name": "Pubblicazione su Facebook e Instagram",
+      "description": "Pubblica i contenuti approvati alle date del piano; registra link e approvatore; mai duplicati.",
+      "level": "action",
+      "connector": "meta-ads",
+      "publishes": true
+    },
+    {
+      "id": "report-social",
+      "name": "Report social",
+      "description": "Risultati della settimana per post e formato, con indicazioni per il piano.",
+      "level": "draft"
+    }
+  ],
+  "automations": [
+    {
+      "id": "wanda-maximoff.piano-editoriale",
+      "number": 26,
+      "name": "Piano editoriale testuale: date, formati, temi, testi",
+      "trigger": {
+        "type": "schedule",
+        "cron": "0 9 24 * *",
+        "timezone": "Europe/Rome"
+      },
+      "tools": ["hq-memory", "playbook"],
+      "level": "draft",
+      "outputFolder": "04_Social/Piani editoriali",
+      "actionId": "piano-editoriale",
+      "options": {
+        "periodo": "mese successivo"
+      },
+      "phase1": "coming_soon",
+      "defaultEnabled": false
+    },
+    {
+      "id": "wanda-maximoff.visual-e-caption",
+      "number": 27,
+      "name": "Visual e caption definitivi, solo a piano approvato",
+      "trigger": {
+        "type": "after_approval",
+        "of": "wanda-maximoff.piano-editoriale"
+      },
+      "tools": ["higgsfield", "muapi"],
+      "level": "spend",
+      "outputFolder": "04_Social",
+      "actionId": "visual-e-caption",
+      "options": {},
+      "phase1": "coming_soon",
+      "defaultEnabled": false
+    },
+    {
+      "id": "wanda-maximoff.pubblicazione-fb-ig",
+      "number": 28,
+      "name": "Pubblicazione diretta su Facebook e Instagram",
+      "trigger": {
+        "type": "after_approval",
+        "of": "wanda-maximoff.visual-e-caption"
+      },
+      "tools": ["meta-ads"],
+      "level": "action",
+      "outputFolder": "04_Social",
+      "actionId": "pubblica-post",
+      "options": {
+        "tentativi_max": 3,
+        "controllo_duplicati": true
+      },
+      "phase1": "coming_soon",
+      "defaultEnabled": false
+    },
+    {
+      "id": "wanda-maximoff.report-social",
+      "number": 29,
+      "name": "Report social",
+      "trigger": {
+        "type": "schedule",
+        "cron": "0 9 * * 1",
+        "timezone": "Europe/Rome"
+      },
+      "tools": ["meta-ads"],
+      "level": "draft",
+      "outputFolder": "06_Report",
+      "actionId": "report-social",
+      "options": {},
+      "phase1": "coming_soon",
+      "defaultEnabled": false
+    }
+  ],
+  "eval": {
+    "rubric": [
+      {
+        "id": "coerenza-strategica",
+        "label": "Coerenza strategica",
+        "description": "Piano legato a obiettivi, stagionalità e offerte del cliente.",
+        "weight": 1
+      },
+      {
+        "id": "varieta-formati",
+        "label": "Varietà e ritmo",
+        "description": "Mix equilibrato di formati e rubriche, date realistiche.",
+        "weight": 1
+      },
+      {
+        "id": "qualita-testi",
+        "label": "Qualità dei testi",
+        "description": "Caption specifiche, hook nella prima riga, italiano impeccabile.",
+        "weight": 1
+      },
+      {
+        "id": "fattibilita",
+        "label": "Fattibilità della produzione",
+        "description": "Visual descritti in modo producibile, con materiali disponibili su Drive.",
+        "weight": 1
+      },
+      {
+        "id": "aderenza-brand",
+        "label": "Aderenza al brand",
+        "description": "Tono e regole del cliente rispettati.",
+        "weight": 1
+      }
+    ],
+    "minScore": 4.5,
+    "maxAttempts": 3
+  },
+  "cost": {
+    "maxPerRunEur": 5
+  }
+}

@@ -1,0 +1,119 @@
+{
+  "contractsVersion": "1.0.0",
+  "id": "nick-fury",
+  "version": "1.0.0",
+  "name": "Nick Fury",
+  "role": "Orchestratore",
+  "color": "#DDE3EA",
+  "station": "ponte-di-comando",
+  "phase1": "coming_soon",
+  "models": {
+    "default": "sonnet",
+    "draft": "sonnet",
+    "critique": "opus",
+    "escalation": "opus",
+    "light": "haiku"
+  },
+  "requires": {
+    "mcp": [],
+    "optionalMcp": ["google-drive"]
+  },
+  "memory": {
+    "scopes": ["client", "sector", "team", "agent"],
+    "writes": ["client", "agent"]
+  },
+  "output": {
+    "folder": null
+  },
+  "options": {
+    "type": "object",
+    "properties": {
+      "max_passi": {
+        "type": "integer",
+        "title": "Passi massimi di una catena",
+        "minimum": 2,
+        "maximum": 12,
+        "default": 6
+      }
+    },
+    "additionalProperties": false
+  },
+  "actions": [
+    {
+      "id": "catena",
+      "name": "Catena di agenti",
+      "description": "Piano a passi con agenti, input, output, approvazioni e costi.",
+      "level": "draft"
+    },
+    {
+      "id": "onboarding-cliente",
+      "name": "Onboarding nuovo cliente",
+      "description": "Struttura Drive, settore, agenti da accendere e prime analisi.",
+      "level": "draft"
+    }
+  ],
+  "automations": [
+    {
+      "id": "nick-fury.catena-da-obiettivo",
+      "number": 69,
+      "name": "Catena di agenti da un obiettivo",
+      "trigger": {
+        "type": "manual"
+      },
+      "tools": ["agents"],
+      "level": "draft",
+      "actionId": "catena",
+      "options": {},
+      "phase1": "coming_soon",
+      "defaultEnabled": false
+    },
+    {
+      "id": "nick-fury.onboarding-cliente",
+      "number": 70,
+      "name": "Onboarding nuovo cliente: Drive, settore, prime analisi",
+      "trigger": {
+        "type": "event",
+        "event": "client.created"
+      },
+      "tools": ["google-drive", "agents"],
+      "level": "draft",
+      "actionId": "onboarding-cliente",
+      "options": {},
+      "phase1": "coming_soon",
+      "defaultEnabled": false
+    }
+  ],
+  "eval": {
+    "rubric": [
+      {
+        "id": "piano-logico",
+        "label": "Piano logico",
+        "description": "Passi nell’ordine giusto, con input e output collegati.",
+        "weight": 1.5
+      },
+      {
+        "id": "agenti-giusti",
+        "label": "Agenti giusti",
+        "description": "Solo agenti accesi per il cliente e con i connettori pronti.",
+        "weight": 1
+      },
+      {
+        "id": "gate-costi",
+        "label": "Approvazioni e costi",
+        "description": "Ogni azione reale o spesa ha la sua approvazione e la stima del costo.",
+        "weight": 1.5
+      },
+      {
+        "id": "chiarezza",
+        "label": "Chiarezza",
+        "description": "Il Capo capisce la catena in un colpo d’occhio.",
+        "weight": 1
+      }
+    ],
+    "minScore": 4.5,
+    "maxAttempts": 3
+  },
+  "cost": {
+    "maxPerRunEur": 0
+  }
+}

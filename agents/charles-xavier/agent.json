@@ -1,0 +1,171 @@
+{
+  "contractsVersion": "1.0.0",
+  "id": "charles-xavier",
+  "version": "1.0.0",
+  "name": "Charles Xavier",
+  "role": "Briefing",
+  "color": "#EAE586",
+  "station": "sala-briefing",
+  "phase1": "active",
+  "models": {
+    "default": "sonnet",
+    "draft": "sonnet",
+    "critique": "sonnet",
+    "escalation": "opus",
+    "light": "haiku"
+  },
+  "requires": {
+    "mcp": ["google-drive"],
+    "optionalMcp": ["ghl", "meta-ads", "google-calendar", "gmail"]
+  },
+  "memory": {
+    "scopes": ["client", "sector", "team", "agent"],
+    "writes": ["client", "agent"]
+  },
+  "output": {
+    "folder": "06_Report/Briefing"
+  },
+  "options": {
+    "type": "object",
+    "properties": {
+      "ora_invio": {
+        "type": "string",
+        "title": "Ora del briefing",
+        "default": "08:00"
+      },
+      "max_priorita": {
+        "type": "integer",
+        "title": "Numero massimo di priorità",
+        "minimum": 3,
+        "maximum": 7,
+        "default": 5
+      },
+      "sezioni": {
+        "type": "array",
+        "title": "Sezioni del briefing",
+        "items": {
+          "type": "string",
+          "enum": ["agenda", "approvazioni", "lead", "kpi-meta", "recensioni", "materiali-drive", "priorita"]
+        },
+        "default": ["agenda", "approvazioni", "lead", "kpi-meta", "recensioni", "materiali-drive", "priorita"]
+      }
+    },
+    "additionalProperties": false
+  },
+  "actions": [
+    {
+      "id": "briefing-mattino",
+      "name": "Briefing del mattino",
+      "description": "Report personale salvato in Caverna e su Drive; nessuna azione esterna.",
+      "level": "read"
+    },
+    {
+      "id": "riepilogo-settimanale",
+      "name": "Riepilogo settimanale per il Capo",
+      "description": "Sintesi della settimana di tutti i clienti con decisioni richieste.",
+      "level": "draft"
+    },
+    {
+      "id": "avviso-nuovi-materiali",
+      "name": "Avviso nuovi materiali",
+      "description": "Notifica in Caverna dei nuovi file su Drive, con chi li ha caricati.",
+      "level": "read"
+    }
+  ],
+  "automations": [
+    {
+      "id": "charles-xavier.briefing-mattino",
+      "number": 54,
+      "name": "Briefing del mattino per ogni persona",
+      "trigger": {
+        "type": "schedule",
+        "cron": "0 8 * * 1-5",
+        "timezone": "Europe/Rome"
+      },
+      "tools": ["ghl", "meta-ads", "google-calendar", "google-drive"],
+      "level": "read",
+      "outputFolder": "06_Report/Briefing",
+      "actionId": "briefing-mattino",
+      "options": {
+        "max_priorita": 5,
+        "una_pagina": true
+      },
+      "phase1": "active",
+      "defaultEnabled": true
+    },
+    {
+      "id": "charles-xavier.riepilogo-settimanale",
+      "number": 55,
+      "name": "Riepilogo settimanale per il capo",
+      "trigger": {
+        "type": "schedule",
+        "cron": "0 17 * * 5",
+        "timezone": "Europe/Rome"
+      },
+      "tools": ["*"],
+      "level": "draft",
+      "outputFolder": "06_Report",
+      "actionId": "riepilogo-settimanale",
+      "options": {},
+      "phase1": "active",
+      "defaultEnabled": true
+    },
+    {
+      "id": "charles-xavier.avviso-nuovi-materiali",
+      "number": 56,
+      "name": "Avviso nuovi materiali su Drive",
+      "trigger": {
+        "type": "schedule",
+        "cron": "0 * * * *",
+        "timezone": "Europe/Rome"
+      },
+      "tools": ["google-drive"],
+      "level": "read",
+      "actionId": "avviso-nuovi-materiali",
+      "options": {
+        "cartelle": ["01_Materiali cliente", "02_Brand"]
+      },
+      "phase1": "active",
+      "defaultEnabled": true
+    }
+  ],
+  "eval": {
+    "rubric": [
+      {
+        "id": "pertinenza-priorita",
+        "label": "Pertinenza e priorità",
+        "description": "Le priorità sono quelle della persona destinataria, ordinate per urgenza e impatto.",
+        "weight": 1.5
+      },
+      {
+        "id": "accuratezza-dati",
+        "label": "Accuratezza dei dati",
+        "description": "Ogni numero e appuntamento viene da un MCP o da HQ, con fonte; niente inventato.",
+        "weight": 1.5
+      },
+      {
+        "id": "completezza-fonti",
+        "label": "Completezza e fonti mancanti",
+        "description": "Copre tutte le sezioni; dichiara le fonti non raggiungibili invece di tacerle.",
+        "weight": 1
+      },
+      {
+        "id": "sintesi",
+        "label": "Sintesi",
+        "description": "Si legge in 2 minuti; niente ripetizioni né frasi generiche.",
+        "weight": 1
+      },
+      {
+        "id": "azionabilita",
+        "label": "Azionabilità",
+        "description": "Ogni priorità ha un prossimo passo e un link.",
+        "weight": 1
+      }
+    ],
+    "minScore": 4.5,
+    "maxAttempts": 3
+  },
+  "cost": {
+    "maxPerRunEur": 0
+  }
+}

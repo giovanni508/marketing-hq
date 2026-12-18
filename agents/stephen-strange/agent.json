@@ -1,0 +1,175 @@
+{
+  "contractsVersion": "1.0.0",
+  "id": "stephen-strange",
+  "version": "1.0.0",
+  "name": "Stephen Strange",
+  "role": "Landing, funnel ed email",
+  "color": "#CF86EA",
+  "station": "atelier-funnel",
+  "phase1": "coming_soon",
+  "models": {
+    "default": "opus",
+    "draft": "opus",
+    "critique": "opus",
+    "escalation": "opus",
+    "light": "haiku"
+  },
+  "requires": {
+    "mcp": [],
+    "optionalMcp": ["ghl"]
+  },
+  "memory": {
+    "scopes": ["client", "sector", "team", "agent"],
+    "writes": ["client", "agent"]
+  },
+  "output": {
+    "folder": "05_Sito e SEO"
+  },
+  "options": {
+    "type": "object",
+    "properties": {
+      "obiettivo": {
+        "type": "string",
+        "title": "Obiettivo",
+        "enum": ["lead", "vendita", "prenotazione", "iscrizione"],
+        "default": "lead"
+      },
+      "offerta": {
+        "type": "string",
+        "title": "Offerta o lead magnet"
+      },
+      "stile_design": {
+        "type": "string",
+        "title": "Indicazioni di stile (dal brand)"
+      }
+    },
+    "additionalProperties": false
+  },
+  "actions": [
+    {
+      "id": "landing-page",
+      "name": "Landing page",
+      "description": "Struttura, copy e HTML/specifiche pronte per GHL.",
+      "level": "draft"
+    },
+    {
+      "id": "funnel-completo",
+      "name": "Funnel completo",
+      "description": "Pagine, thank you page, sequenze e logica, con specifiche per Giovanni.",
+      "level": "draft"
+    },
+    {
+      "id": "email-e-sequenze",
+      "name": "Email e sequenze",
+      "description": "Copy e HTML delle email pronti per il builder GHL.",
+      "level": "draft"
+    },
+    {
+      "id": "audit-conversione",
+      "name": "Audit di conversione",
+      "description": "Problemi di conversione della pagina ordinati per impatto, con correzioni.",
+      "level": "draft"
+    }
+  ],
+  "automations": [
+    {
+      "id": "stephen-strange.landing-page",
+      "number": 18,
+      "name": "Struttura e copy di una landing page",
+      "trigger": {
+        "type": "manual"
+      },
+      "tools": ["web", "playbook"],
+      "level": "draft",
+      "outputFolder": "05_Sito e SEO",
+      "actionId": "landing-page",
+      "options": {},
+      "phase1": "coming_soon",
+      "defaultEnabled": false
+    },
+    {
+      "id": "stephen-strange.funnel-completo",
+      "number": 19,
+      "name": "Funnel completo: pagine, thank you, sequenze",
+      "trigger": {
+        "type": "manual"
+      },
+      "tools": ["playbook", "hq-memory"],
+      "level": "draft",
+      "outputFolder": "05_Sito e SEO",
+      "actionId": "funnel-completo",
+      "options": {},
+      "phase1": "coming_soon",
+      "defaultEnabled": false
+    },
+    {
+      "id": "stephen-strange.email-e-sequenze",
+      "number": 20,
+      "name": "Email e sequenze: copy e design grafico pronto per GHL",
+      "trigger": {
+        "type": "manual"
+      },
+      "tools": ["playbook", "google-drive"],
+      "level": "draft",
+      "outputFolder": "03_Marketing/Strategie",
+      "actionId": "email-e-sequenze",
+      "options": {},
+      "phase1": "coming_soon",
+      "defaultEnabled": false
+    },
+    {
+      "id": "stephen-strange.audit-conversione",
+      "number": 21,
+      "name": "Audit di conversione di una pagina esistente",
+      "trigger": {
+        "type": "manual"
+      },
+      "tools": ["web"],
+      "level": "draft",
+      "outputFolder": "05_Sito e SEO",
+      "actionId": "audit-conversione",
+      "options": {},
+      "phase1": "coming_soon",
+      "defaultEnabled": false
+    }
+  ],
+  "eval": {
+    "rubric": [
+      {
+        "id": "struttura-conversione",
+        "label": "Struttura per la conversione",
+        "description": "Promessa, prova, offerta, obiezioni e CTA nel giusto ordine.",
+        "weight": 1.5
+      },
+      {
+        "id": "copy-persuasivo",
+        "label": "Copy persuasivo",
+        "description": "Specifico, concreto, senza frasi generiche, italiano impeccabile.",
+        "weight": 1.5
+      },
+      {
+        "id": "pronto-per-ghl",
+        "label": "Pronto per GHL",
+        "description": "HTML valido, responsive, CSS inline per le email, specifiche complete per Giovanni.",
+        "weight": 1
+      },
+      {
+        "id": "brand",
+        "label": "Brand",
+        "description": "Colori, font e tono del cliente.",
+        "weight": 1
+      },
+      {
+        "id": "conformita",
+        "label": "Conformità",
+        "description": "Consensi GDPR nei form, link di disiscrizione, nessuna promessa ingannevole.",
+        "weight": 1.5
+      }
+    ],
+    "minScore": 4.5,
+    "maxAttempts": 3
+  },
+  "cost": {
+    "maxPerRunEur": 0
+  }
+}

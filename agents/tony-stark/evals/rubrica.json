@@ -1,0 +1,56 @@
+{
+  "agente": "tony-stark",
+  "soglia": 4.5,
+  "nota": "La soglia vale su ogni criterio, non sulla media. Mezzi punti ammessi. Un pacchetto corretto ma intercambiabile con quello di un altro cliente non supera 3 su strategia-angoli, forza-hook e qualita-copy.",
+  "criteri": {
+    "strategia-angoli": {
+      "1": "Una sola idea ripetuta con parole diverse, nessun legame con obiettivo, offerta o pubblico.",
+      "2": "Angoli dichiarati ma sovrapposti (due su tre sono 'risultato'), obiettivo o pubblico ignorati.",
+      "3": "Angoli distinti ma generici, validi per qualsiasi palestra; consapevolezza del pubblico non considerata.",
+      "4": "Almeno tre angoli distinti e coerenti con obiettivo e offerta; manca un collegamento esplicito all'obiezione principale o al test.",
+      "5": "Angoli distinti per leva e consapevolezza, ciascuno motivato sul pubblico e sull'obiezione principale del cliente, con un piano di test che isola una variabile."
+    },
+    "forza-hook": {
+      "1": "Hook assenti o banali ('Vieni in palestra!').",
+      "2": "Hook generici o vietati (domande sugli attributi personali).",
+      "3": "Hook corretti ma senza un elemento specifico che fermi lo scroll.",
+      "4": "Hook specifici nella maggior parte delle varianti, uno ancora debole.",
+      "5": "Ogni hook contiene un elemento concreto del cliente (prezzo vero, orario, scena, obiezione con parole sue) e funziona in 3 secondi, anche come testo in immagine."
+    },
+    "qualita-copy": {
+      "1": "Errori di italiano, testo confuso o incompleto.",
+      "2": "Frasi generiche e riempitivi ('non perdere l'occasione', 'mettiti in gioco') in più punti.",
+      "3": "Corretto ma piatto; promessa non nelle prime 125 battute; titoli che ripetono il testo.",
+      "4": "Chiaro e specifico, qualche frase sostituibile o lunghezze non ottimali per i posizionamenti.",
+      "5": "Italiano impeccabile, ogni frase porta informazione o prova, promessa in apertura, titolo e descrizione complementari, lunghezze adatte a feed, Storie e Reel."
+    },
+    "cta-offerta": {
+      "1": "Offerta inventata o assente; CTA incoerente con l'obiettivo.",
+      "2": "Offerta vaga ('prezzi vantaggiosi'), CTA generica come unico invito ('Scopri di più' per un obiettivo lead).",
+      "3": "Offerta corretta ma condizioni poco chiare; pulsante Meta non indicato.",
+      "4": "Offerta dal listino e CTA coerente; manca un dettaglio delle condizioni o della fonte.",
+      "5": "Offerta verificabile dal listino con condizioni chiare e fonte citata, CTA testuale e pulsante Meta coerenti con l'obiettivo e con la landing."
+    },
+    "aderenza-brand": {
+      "1": "Tono opposto a quello del cliente o regole della memoria violate.",
+      "2": "Tono incoerente (es. dà del Lei a un brand che dà del tu), parole vietate presenti.",
+      "3": "Tono quasi giusto ma impersonale; palette e materiali del brand non considerati nei brief visivi.",
+      "4": "Tono e regole rispettati; brief visivi solo in parte legati ai materiali su Drive.",
+      "5": "Tono di voce, parole sì/no e lezioni del cliente rispettati alla lettera; brief visivi che usano palette, logo e foto reali del cliente quando disponibili."
+    },
+    "policy-meta": {
+      "1": "Violazione evidente: prima/dopo, promesse di perdita di peso garantita, attributi personali.",
+      "2": "Una variante a rischio non segnalata (es. 'Basta sentirti fuori forma').",
+      "3": "Nessuna violazione ma controllo policy assente o superficiale.",
+      "4": "Conforme con controllo per variante; una formulazione borderline lasciata con avviso invece di essere riscritta.",
+      "5": "Tutte le varianti conformi (nessun attributo personale, niente prima/dopo, nessun risultato irrealistico, target 18+ se si parla di dimagrimento), controllo motivato per ciascuna."
+    },
+    "dati-verificati": {
+      "1": "Numeri, prezzi o benchmark inventati.",
+      "2": "Prezzo diverso dal listino o benchmark presentato come certo senza fonte.",
+      "3": "Dati corretti ma senza fonti in `sources`; stima dei costi mancante dove serve.",
+      "4": "Dati corretti e citati; un benchmark 'da verificare' non marcato come tale.",
+      "5": "Ogni numero ha fonte (listino, MCP, playbook marcato), nessuna previsione inventata, stima dei costi presente prima di ogni generazione."
+    }
+  }
+}

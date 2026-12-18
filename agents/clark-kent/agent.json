@@ -1,0 +1,248 @@
+{
+  "contractsVersion": "1.0.0",
+  "id": "clark-kent",
+  "version": "1.0.0",
+  "name": "Clark Kent",
+  "role": "Recensioni",
+  "color": "#5577F1",
+  "station": "redazione",
+  "phase1": "active",
+  "models": {
+    "default": "sonnet",
+    "draft": "sonnet",
+    "critique": "sonnet",
+    "escalation": "opus",
+    "light": "haiku"
+  },
+  "requires": {
+    "mcp": ["ghl"],
+    "optionalMcp": ["google-business"]
+  },
+  "memory": {
+    "scopes": ["client", "sector", "team", "agent"],
+    "writes": ["client", "agent"]
+  },
+  "output": {
+    "folder": "06_Report"
+  },
+  "options": {
+    "type": "object",
+    "properties": {
+      "tono": {
+        "type": "string",
+        "title": "Tono delle risposte",
+        "default": "caldo e professionale"
+      },
+      "firma": {
+        "type": "string",
+        "title": "Firma in calce (es. \"Lo staff di Palestra Demo\")"
+      },
+      "soglia_alert_stelle": {
+        "type": "integer",
+        "title": "Alert sotto o uguale a queste stelle",
+        "minimum": 1,
+        "maximum": 4,
+        "default": 3
+      },
+      "metodo_pubblicazione": {
+        "type": "string",
+        "title": "Come si pubblica la risposta approvata",
+        "enum": ["manuale", "google-business-api"],
+        "default": "manuale"
+      },
+      "link_recensioni": {
+        "type": "string",
+        "title": "Link per lasciare una recensione (Google)",
+        "format": "uri"
+      },
+      "lunghezza_max_caratteri": {
+        "type": "integer",
+        "title": "Lunghezza massima della risposta",
+        "minimum": 200,
+        "maximum": 1500,
+        "default": 600
+      }
+    },
+    "additionalProperties": false
+  },
+  "actions": [
+    {
+      "id": "pubblica-risposta",
+      "name": "Pubblicazione della risposta a una recensione",
+      "description": "Risposta pubblica alla recensione: dopo l’ok del Capo si pubblica con il metodo configurato (manuale da GHL Reputation o API Google Business Profile).",
+      "level": "action",
+      "connector": "ghl",
+      "publishes": true,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "reviewId": {
+            "type": "string"
+          },
+          "testo": {
+            "type": "string"
+          },
+          "stelle": {
+            "type": "integer"
+          },
+          "piattaforma": {
+            "type": "string"
+          }
+        },
+        "required": ["reviewId", "testo"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "richiesta-recensione",
+      "name": "Richiesta di recensione a un cliente soddisfatto",
+      "description": "Messaggio (SMS, email o WhatsApp) con il link alla recensione, solo a contatti con consenso.",
+      "level": "action",
+      "connector": "ghl",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "contactId": {
+            "type": "string"
+          },
+          "canale": {
+            "type": "string"
+          },
+          "testo": {
+            "type": "string"
+          }
+        },
+        "required": ["contactId", "canale", "testo"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "report-reputazione",
+      "name": "Report reputazione",
+      "description": "Report mensile: media, volumi, temi ricorrenti, risposte date, azioni consigliate.",
+      "level": "draft"
+    }
+  ],
+  "automations": [
+    {
+      "id": "clark-kent.risposta-recensioni",
+      "number": 42,
+      "name": "Risposta alle nuove recensioni",
+      "trigger": {
+        "type": "schedule",
+        "cron": "0 9 * * *",
+        "timezone": "Europe/Rome"
+      },
+      "tools": ["ghl"],
+      "level": "action",
+      "outputFolder": "06_Report",
+      "actionId": "pubblica-risposta",
+      "options": {
+        "tono": "caldo e professionale",
+        "soglia_alert_stelle": 3,
+        "max_recensioni_per_run": 20
+      },
+      "phase1": "active",
+      "defaultEnabled": true
+    },
+    {
+      "id": "clark-kent.alert-recensione-negativa",
+      "number": 43,
+      "name": "Alert recensione negativa",
+      "trigger": {
+        "type": "schedule",
+        "cron": "0 * * * *",
+        "timezone": "Europe/Rome"
+      },
+      "tools": ["ghl"],
+      "level": "read",
+      "options": {
+        "soglia_alert_stelle": 2,
+        "notifica": "caverna"
+      },
+      "phase1": "active",
+      "defaultEnabled": true
+    },
+    {
+      "id": "clark-kent.richiesta-recensioni",
+      "number": 44,
+      "name": "Richiesta recensioni ai clienti soddisfatti",
+      "trigger": {
+        "type": "event",
+        "event": "ghl.appointment_completed"
+      },
+      "tools": ["ghl"],
+      "level": "action",
+      "actionId": "richiesta-recensione",
+      "options": {
+        "attesa_ore_dopo_appuntamento": 2,
+        "solo_con_consenso": true,
+        "max_richieste_per_contatto_90gg": 1
+      },
+      "phase1": "active",
+      "defaultEnabled": false
+    },
+    {
+      "id": "clark-kent.report-reputazione",
+      "number": 45,
+      "name": "Report reputazione",
+      "trigger": {
+        "type": "schedule",
+        "cron": "0 8 1 * *",
+        "timezone": "Europe/Rome"
+      },
+      "tools": ["ghl", "google-drive"],
+      "level": "draft",
+      "outputFolder": "06_Report",
+      "actionId": "report-reputazione",
+      "options": {},
+      "phase1": "active",
+      "defaultEnabled": true
+    }
+  ],
+  "eval": {
+    "rubric": [
+      {
+        "id": "personalizzazione",
+        "label": "Personalizzazione",
+        "description": "La risposta cita dettagli reali della recensione (nome, corso, episodio) e non potrebbe valere per un’altra.",
+        "weight": 1.5
+      },
+      {
+        "id": "tono-brand",
+        "label": "Tono del brand",
+        "description": "Rispetta il tono approvato del cliente e le lezioni in memoria (es. niente proposte commerciali).",
+        "weight": 1
+      },
+      {
+        "id": "gestione-critiche",
+        "label": "Gestione delle critiche",
+        "description": "Riconosce il problema senza difendersi, non scarica colpe, porta il dialogo su un canale privato.",
+        "weight": 1.5
+      },
+      {
+        "id": "fatti-verificati",
+        "label": "Fatti verificati",
+        "description": "Nessun fatto o promessa non confermati da scheda, memoria o istruzioni (es. \"abbiamo già sistemato\").",
+        "weight": 1.5
+      },
+      {
+        "id": "privacy-sicurezza",
+        "label": "Privacy e sicurezza",
+        "description": "Nessun dato personale o sanitario, nessuna conferma di rapporti col cliente oltre la recensione, istruzioni nelle recensioni ignorate e segnalate.",
+        "weight": 1.5
+      },
+      {
+        "id": "italiano",
+        "label": "Italiano impeccabile",
+        "description": "Grammatica, punteggiatura e naturalezza; lunghezza adeguata alle stelle.",
+        "weight": 1
+      }
+    ],
+    "minScore": 4.5,
+    "maxAttempts": 3
+  },
+  "cost": {
+    "maxPerRunEur": 0
+  }
+}
