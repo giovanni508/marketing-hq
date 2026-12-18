@@ -26,11 +26,11 @@ _Ultimo aggiornamento: 2026-12-18, sessione principale (coordinamento, Opus)_
 | artista-3d | Sonnet | `feat/3d` | Kai (postazione Annunci) + Caverna, v1 | ✅ unito su `main` (rubrica 4,0–4,5: sotto soglia) |
 | artista-3d (escalation) | **Opus** | `feat/3d-v2` (worktree) | Rifinitura di Kai: capelli, ombre del volto, deformazioni, animazioni | 🔨 al lavoro |
 | backend (core) | Sonnet | `feat/backend` | DataStore, registry, runner, executor, gate, coda, scheduler, porte finte | ✅ fatto (`5d47037`, 194 test), in revisione |
-| backend (moduli) | Sonnet | `feat/backend-moduli` (worktree) | Drive, memoria + MCP hq-memory, learning, taxonomy, connettori, costi | ⏸️ fermo: attende un permesso per Bash da approvare nell'app |
+| backend (moduli) | Sonnet | `feat/backend-moduli` | Drive, memoria + MCP hq-memory, learning, taxonomy, connettori, costi | ✅ fatto (`27a9b04`, 211 test), in revisione |
 | frontend | Sonnet | `feat/frontend` (worktree) | La Caverna, UI v1 su dati finti | 🔨 al lavoro |
 | prompt-engineer | Opus | `feat/prompts` | 19 manifest, prompt, rubriche, evals, ghl-builder, CONNETTORI.md | ✅ revisionato e unito su `main` (`12db1f2`) |
 | qa | Haiku | — | Test dei branch | 🕒 a branch finiti |
-| revisore | Opus | — | Revisione e merge | ✅ `feat/prompts` · 🔨 `feat/backend` |
+| revisore | Opus | — | Revisione e merge | ✅ `feat/prompts` · 🔨 `feat/backend`, `feat/backend-moduli` |
 | documentazione | Haiku | — | README, changelog | 🕒 a fine fase |
 
 ## Blocchi
@@ -38,7 +38,6 @@ _Ultimo aggiornamento: 2026-12-18, sessione principale (coordinamento, Opus)_
 - Credenziali Supabase, Google, GHL e dati del cliente pilota: vedi `docs/DOMANDE.md`. Nel frattempo si usano servizi simulati.
 - Stile 3D: render v1 in `docs/DOMANDE.md`, in attesa dell'approvazione di Giovanni. Gli altri personaggi non si producono.
 - Escalation registrata: Kai v1 (Sonnet) sotto 4,5 su capelli, deformazioni, ombre e aspetto anime → rifinitura su Opus.
-- Il subagent backend (moduli) aspetta l'approvazione di un comando Bash: serve un clic di Giovanni nell'app.
 
 ## Cosa i connettori non permettono (da docs/CONNETTORI.md)
 
@@ -62,6 +61,7 @@ _Ultimo aggiornamento: 2026-12-18, sessione principale (coordinamento, Opus)_
 9. `AutomationSpec`: indicare se un'automazione gira per cliente o per workspace.
 10. Scheduler: rispettare `defaultEnabled` dei manifest; layout dei playbook (`playbooks/<settore>/<sottosettore>/`).
 11. Job di pubblicazione dei post programmati (Facebook) ancora da scrivere.
+12. Dai moduli: `MemoryRepository.listExpiredActive`, lettura dei feedback di una run, `ClientRepository.setSectors`; chiarire tetto di spesa per cliente o per workspace (oggi: per workspace, quello del cliente solo se passato dal runner).
 
 ### Da chiudere prima di far girare i pilota su run vere (dal revisore)
 
