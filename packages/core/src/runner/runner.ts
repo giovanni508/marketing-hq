@@ -208,7 +208,10 @@ export class Runner {
     // Social: nessun passaggio saltato (piano → cliente → produzione → pubblicazione).
     const opts: JsonObject = req.options ?? {};
     if (typeof opts.socialPlanId === 'string' && typeof opts.socialStage === 'string') {
-      await assertSocialStage(store, opts.socialPlanId, opts.socialStage as SocialStage);
+      await assertSocialStage(store, opts.socialPlanId, opts.socialStage as SocialStage, {
+        workspaceId: req.workspaceId,
+        clientId: req.clientId,
+      });
     }
 
     // Prompt attivo (può essere una versione promossa da Alfred) o prompt di base del file.

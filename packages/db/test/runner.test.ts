@@ -377,6 +377,20 @@ describe('Runner: social in tre approvazioni', () => {
   });
 });
 
+describe('Runner: il piano social vale solo per il suo cliente', () => {
+  it('un piano approvato non autorizza la run di un altro cliente o di workspace', async () => {
+    const plan = await w.manager.social.createPlan({ workspaceId: WS, clientId: CLIENT, period: '2027-04' });
+    const executor = new FakeExecutor(responder([GOOD]));
+    const err = await launch(makeRunner(executor), {
+      clientId: null,
+      options: { socialPlanId: plan.id, socialStage: 'plan' },
+    }).catch((e) => e);
+    expect(err).toBeInstanceOf(SocialFlowError);
+    expect(err.code).toBe('plan_mismatch');
+    expect(executor.calls).toHaveLength(0);
+  });
+});
+
 describe('Playbook di settore', () => {
   it('i file del playbook entrano nel contesto', async () => {
     const { mkdtempSync, mkdirSync, writeFileSync } = await import('node:fs');

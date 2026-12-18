@@ -14,7 +14,7 @@ import type { HqStore } from '../store/extensions.ts';
 export type SocialStage = 'plan' | 'production' | 'publish';
 
 export class SocialFlowError extends Error {
-  readonly code: 'transition_not_allowed' | 'stage_not_ready' | 'plan_not_found';
+  readonly code: 'transition_not_allowed' | 'stage_not_ready' | 'plan_not_found' | 'plan_mismatch';
   constructor(code: SocialFlowError['code'], message: string) {
     super(message);
     this.name = 'SocialFlowError';
@@ -42,10 +42,24 @@ export function assertSocialTransition(from: SocialPlanStatus, to: SocialPlanSta
   }
 }
 
-/** Verifica che il piano sia nello stato giusto per la fase richiesta. */
-export async function assertSocialStage(store: HqStore, planId: Id, stage: SocialStage): Promise<SocialPlan> {
+/**
+ * Verifica che il piano sia nello stato giusto per la fase richiesta e, se indicato, che appartenga
+ * al workspace e al cliente della run: il piano approvato di un cliente non autorizza la produzione
+ * o la pubblicazione per un altro.
+ */
+export async function assertSocialStage(
+  store: HqStore,
+  planId: Id,
+  stage: SocialStage,
+  expected?: { workspaceId: Id; clientId: Id | null },
+): Promise<SocialPlan> {
   const plan = await store.socialReader.getPlan(planId);
   if (!plan) throw new SocialFlowError('plan_not_found', `piano social ${planId} non trovato`);
+  if (expected && (plan.workspaceId !== expected.workspaceId || plan.clientId !== expected.clientId))
+    throw new SocialFlowError(
+      'plan_mismatch',
+      `il piano social ${planId} è di un altro cliente o workspace: non vale per questa run`,
+    );
   if (!SOCIAL_STAGE_STATUSES[stage].includes(plan.status)) {
     const needs = {
       plan: 'in bozza o con modifiche richieste dal cliente',
