@@ -1,0 +1,233 @@
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import type { ClaudeRunRequest, ClaudeStreamEvent } from '../src/index.ts';
+import {
+  buildClaudeArgs,
+  FakeExecutor,
+  LocalCliExecutor,
+  newParseState,
+  parseStreamLine,
+} from '../src/index.ts';
+
+const request: ClaudeRunRequest = {
+  prompt: 'ciao',
+  systemPrompt: 'Sei un test.',
+  model: 'haiku',
+  allowedTools: ['Read', 'mcp__ghl'],
+  cwd: tmpdir(),
+  meta: { runId: '00000000-0000-4000-8000-000000000001', agentSlug: 'clark-kent', phase: 'draft' },
+};
+
+async function collect(it: AsyncIterable<ClaudeStreamEvent>): Promise<ClaudeStreamEvent[]> {
+  const out: ClaudeStreamEvent[] = [];
+  for await (const e of it) out.push(e);
+  return out;
+}
+
+/** Finto eseguibile: stampa stream-json come il CLI vero e fa l'eco degli argomenti e dello stdin. */
+function fakeCli(script: string): { command: string; commandArgs: string[] } {
+  const dir = mkdtempSync(join(tmpdir(), 'hq-fakecli-'));
+  const file = join(dir, 'fake-claude.mjs');
+  writeFileSync(file, script);
+  return { command: process.execPath, commandArgs: [file] };
+}
+
+const STREAM_SCRIPT = `
+import { readFileSync } from 'node:fs';
+const args = process.argv.slice(2);
+if (args[0] === '--version') { console.log('9.9.9 (Claude Code)'); process.exit(0); }
+if (args[0] === 'auth') { console.log(JSON.stringify({ loggedIn: true })); process.exit(0); }
+if (args[0] === 'mcp') { console.log('ghl: https://x - ✓ Connected'); process.exit(0); }
+const stdin = readFileSync(0, 'utf8');
+const out = (o) => console.log(JSON.stringify(o));
+console.error('[mcp-sdk] rumore su stderr');
+console.log('riga non JSON');
+out({ type: 'system', subtype: 'init', model: 'claude-haiku-x' });
+out({ type: 'assistant', message: { model: 'claude-haiku-x', content: [{ type: 'text', text: 'Ricevuto: ' + stdin }, { type: 'tool_use', id: 't1', name: 'Read', input: { path: 'a' } }], usage: { input_tokens: 10, output_tokens: 5 } } });
+out({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't1', content: [{ type: 'text', text: 'contenuto' }] }] } });
+out({ type: 'assistant', message: { model: 'claude-haiku-x', content: [{ type: 'text', text: 'args=' + args.join('|') }], usage: { input_tokens: 20, output_tokens: 7 } } });
+out({ type: 'result', subtype: 'success', is_error: false, duration_ms: 1234, total_cost_usd: 0.0123, result: 'FINE ' + stdin, modelUsage: { 'claude-haiku-x': { inputTokens: 30, outputTokens: 12, cacheReadInputTokens: 100, cacheCreationInputTokens: 0 } } });
+`;
+
+describe('parseStreamLine', () => {
+  it('ignora righe non JSON e tipi sconosciuti', () => {
+    const st = newParseState();
+    expect(parseStreamLine('rumore', st)).toEqual([]);
+    expect(parseStreamLine('{"type":"rate_limit_event"}', st)).toEqual([]);
+    expect(parseStreamLine('{rotto', st)).toEqual([]);
+  });
+
+  it("senza riepilogo per modello usa l'uso dei messaggi", () => {
+    const st = newParseState();
+    parseStreamLine(
+      JSON.stringify({
+        type: 'assistant',
+        message: { model: 'm', content: [], usage: { input_tokens: 3, output_tokens: 4 } },
+      }),
+      st,
+    );
+    const ev = parseStreamLine(JSON.stringify({ type: 'result', result: 'x', is_error: true }), st);
+    expect(ev[0]).toEqual({ type: 'usage', model: 'm', inputTokens: 3, outputTokens: 4 });
+    expect(ev[1]).toMatchObject({ type: 'result', isError: true, text: 'x' });
+  });
+});
+
+describe('buildClaudeArgs', () => {
+  it('usa i flag del CLI corrente e nega gli strumenti che scrivono', () => {
+    const args = buildClaudeArgs(request);
+    expect(args.slice(0, 6)).toEqual([
+      '-p',
+      '--output-format',
+      'stream-json',
+      '--verbose',
+      '--model',
+      'haiku',
+    ]);
+    expect(args).toContain('--allowedTools');
+    expect(args[args.indexOf('--allowedTools') + 1]).toBe('Read,mcp__ghl');
+    const denied = args[args.indexOf('--disallowedTools') + 1]?.split(',') ?? [];
+    expect(denied).toEqual(expect.arrayContaining(['Bash', 'PowerShell', 'Write', 'Edit', 'NotebookEdit']));
+    expect(args).toContain('--append-system-prompt');
+    expect(args).not.toContain('--dangerously-skip-permissions');
+  });
+
+  it('non eredita una modalità permissiva dalle impostazioni personali e nega la lettura di credenziali', () => {
+    const args = buildClaudeArgs(request);
+    expect(args[args.indexOf('--permission-mode') + 1]).toBe('default');
+    const denied = args[args.indexOf('--disallowedTools') + 1]?.split(',') ?? [];
+    expect(denied).toEqual(
+      expect.arrayContaining([
+        'Read(~/.claude/**)',
+        'Read(~/.claude.json)',
+        'Read(**/.env)',
+        'Read(**/.env.*)',
+      ]),
+    );
+  });
+});
+
+describe('LocalCliExecutor (finto eseguibile)', () => {
+  it('legge lo stream riga per riga, passa il prompt da stdin e raccoglie token, costo e durata', async () => {
+    const ex = new LocalCliExecutor(fakeCli(STREAM_SCRIPT));
+    const events = await collect(ex.run(request));
+    const types = events.map((e) => e.type);
+    expect(types).toEqual(['text', 'tool_use', 'tool_result', 'text', 'usage', 'result']);
+    const result = events.at(-1);
+    expect(result).toMatchObject({
+      type: 'result',
+      text: 'FINE ciao',
+      isError: false,
+      durationMs: 1234,
+      costUsd: 0.0123,
+    });
+    const usage = events.find((e) => e.type === 'usage');
+    expect(usage).toMatchObject({ model: 'claude-haiku-x', inputTokens: 130, outputTokens: 12 });
+    const args = events.find((e) => e.type === 'text' && e.text.startsWith('args='));
+    expect(args && 'text' in args ? args.text : '').toContain('--model|haiku');
+    const tr = events.find((e) => e.type === 'tool_result');
+    expect(tr).toMatchObject({ toolUseId: 't1', content: 'contenuto', isError: false });
+  });
+
+  it('status: installato, loggato, versione e server MCP', async () => {
+    const ex = new LocalCliExecutor(fakeCli(STREAM_SCRIPT));
+    const s = await ex.status();
+    expect(s).toMatchObject({ installed: true, loggedIn: true, version: '9.9.9' });
+    expect(s.mcpServers).toEqual([{ name: 'ghl', status: '✓ Connected' }]);
+  });
+
+  it('status: CLI assente', async () => {
+    const ex = new LocalCliExecutor({ command: 'questo-comando-non-esiste-hq' });
+    expect(await ex.status()).toMatchObject({ installed: false, loggedIn: false });
+  });
+
+  it("non passa ANTHROPIC_API_KEY al processo (usa l'abbonamento della persona)", async () => {
+    const previous = process.env.ANTHROPIC_API_KEY;
+    process.env.ANTHROPIC_API_KEY = 'sk-finta';
+    try {
+      const ex = new LocalCliExecutor(
+        fakeCli(`
+          console.log(JSON.stringify({ type: 'result', result: String(process.env.ANTHROPIC_API_KEY), is_error: false }));
+        `),
+      );
+      const events = await collect(ex.run(request));
+      expect(events.at(-1)).toMatchObject({ type: 'result', text: 'undefined' });
+    } finally {
+      if (previous === undefined) Reflect.deleteProperty(process.env, 'ANTHROPIC_API_KEY');
+      else process.env.ANTHROPIC_API_KEY = previous;
+    }
+  });
+
+  it('Stop: AbortSignal termina il processo', async () => {
+    const ex = new LocalCliExecutor(fakeCli('setInterval(() => {}, 1000);'));
+    const ctrl = new AbortController();
+    const p = collect(ex.run(request, ctrl.signal));
+    setTimeout(() => ctrl.abort(), 300);
+    await expect(p).rejects.toThrow(/Stop/);
+  });
+
+  it('Stop: termina anche i processi figli del CLI (server MCP, strumenti), Windows compreso', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'hq-tree-'));
+    const pidFile = join(dir, 'figlio.pid').replace(/\\/g, '/');
+    const ex = new LocalCliExecutor(
+      fakeCli(`
+        import { spawn } from 'node:child_process';
+        import { writeFileSync } from 'node:fs';
+        // Su Windows libuv lega i figli di un processo Node al suo job object; claude.exe non lo fa.
+        // detached simula un figlio fuori dal job (resta figlio per PID, come i server MCP del CLI).
+        const figlio = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
+          stdio: 'ignore',
+          detached: process.platform === 'win32',
+        });
+        writeFileSync('${pidFile}', String(figlio.pid));
+        setInterval(() => {}, 1000);
+      `),
+    );
+    const ctrl = new AbortController();
+    const p = collect(ex.run(request, ctrl.signal));
+    const started = Date.now();
+    while (!existsSync(pidFile) && Date.now() - started < 10_000) await new Promise((r) => setTimeout(r, 50));
+    const pid = Number(readFileSync(pidFile, 'utf8'));
+    expect(pid).toBeGreaterThan(0);
+    ctrl.abort();
+    await expect(p).rejects.toThrow(/Stop/);
+    const alive = () => {
+      try {
+        process.kill(pid, 0);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    const until = Date.now() + 5000;
+    while (alive() && Date.now() < until) await new Promise((r) => setTimeout(r, 100));
+    const stillAlive = alive();
+    if (stillAlive) process.kill(pid);
+    expect(stillAlive).toBe(false);
+  }, 20_000);
+
+  it('segnala il processo che termina senza risultato, con la coda di stderr', async () => {
+    const ex = new LocalCliExecutor(fakeCli(`console.error('login scaduto'); process.exit(1);`));
+    await expect(collect(ex.run(request))).rejects.toThrow(/login scaduto/);
+  });
+});
+
+describe('FakeExecutor', () => {
+  it('è deterministico e registra le chiamate', async () => {
+    const ex = new FakeExecutor((req, i) => `risposta ${i} a ${req.model}`);
+    const a = await collect(ex.run(request));
+    const b = await collect(ex.run({ ...request, model: 'opus' }));
+    expect(a.at(-1)).toMatchObject({ text: 'risposta 0 a haiku' });
+    expect(b.at(-1)).toMatchObject({ text: 'risposta 1 a opus' });
+    expect(ex.calls).toHaveLength(2);
+  });
+
+  it('si ferma con lo Stop durante il ritardo', async () => {
+    const ex = new FakeExecutor({ delayMs: 5000 });
+    const ctrl = new AbortController();
+    const p = collect(ex.run(request, ctrl.signal));
+    setTimeout(() => ctrl.abort(), 20);
+    await expect(p).rejects.toThrow(/Stop/);
+  });
+});

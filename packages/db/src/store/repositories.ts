@@ -1,0 +1,828 @@
+import type {
+  AgentManifest,
+  ClientAccount,
+  ClientRepository,
+  CollaborationRepository,
+  CostRepository,
+  DraftRepository,
+  HqStore,
+  Id,
+  JobQueueRepository,
+  LearningRepository,
+  MemberRole,
+  MemoryRepository,
+  RunRepository,
+  SocialRepository,
+  WorkspaceRepository,
+} from '@hq/core';
+import { type Filter, f, type Gateway, HqStoreError, type Row } from './gateway.ts';
+import {
+  actorToColumns,
+  authorToColumns,
+  mapAccount,
+  mapActivity,
+  mapClient,
+  mapConnectorStatus,
+  mapCost,
+  mapDevice,
+  mapDraft,
+  mapDriveFile,
+  mapDriveFolder,
+  mapFeedback,
+  mapInstalledAgent,
+  mapJob,
+  mapLesson,
+  mapMember,
+  mapMemory,
+  mapMemoryLink,
+  mapOverride,
+  mapPlan,
+  mapPlanVersion,
+  mapPost,
+  mapPresence,
+  mapPromptVersion,
+  mapRun,
+  mapRunEvent,
+  mapSettings,
+  mapToggle,
+  mapWorkspace,
+  toRow,
+} from './mappers.ts';
+
+const nowIso = (): string => new Date().toISOString();
+
+/** Aggiorna una riga e restituisce il risultato; 0 righe = permessi insufficienti (RLS) o riga inesistente. */
+async function updateOne(g: Gateway, table: string, where: Filter[], patch: Row, what: string): Promise<Row> {
+  const rows = await g.update(table, where, patch);
+  const row = rows[0];
+  if (!row)
+    throw new HqStoreError(`${what}: nessuna riga aggiornata (permesso negato o riga inesistente)`, '42501');
+  return row;
+}
+
+async function getOne(g: Gateway, table: string, where: Filter[]): Promise<Row | null> {
+  return (await g.select(table, { where, limit: 1 }))[0] ?? null;
+}
+
+async function requireOne(g: Gateway, table: string, where: Filter[], what: string): Promise<Row> {
+  const row = await getOne(g, table, where);
+  if (!row) throw new HqStoreError(`${what} non trovato`, 'P0002');
+  return row;
+}
+
+async function requireUser(g: Gateway, what: string): Promise<string> {
+  const id = await g.currentUserId();
+  if (!id) throw new HqStoreError(`${what}: serve una persona con sessione (non il service role)`, '42501');
+  return id;
+}
+
+const first = (rows: Row[], what: string): Row => {
+  const row = rows[0];
+  if (!row) throw new HqStoreError(`${what}: nessuna riga restituita`, 'P0002');
+  return row;
+};
+
+// -----------------------------------------------------------------------------
+
+function workspaces(g: Gateway): WorkspaceRepository {
+  return {
+    async listMine() {
+      const userId = await requireUser(g, 'listMine');
+      const memberships = await g.select('members', { where: [f.eq('user_id', userId)] });
+      if (memberships.length === 0) return [];
+      const rows = await g.select('workspaces', {
+        where: [
+          f.in(
+            'id',
+            memberships.map((m) => m.workspace_id),
+          ),
+        ],
+        order: [{ column: 'name' }],
+      });
+      return rows.map((w) => ({
+        ...mapWorkspace(w),
+        role: memberships.find((m) => m.workspace_id === w.id)?.role as MemberRole,
+      }));
+    },
+    async getSettings(workspaceId) {
+      return mapSettings(
+        await requireOne(g, 'workspace_settings', [f.eq('workspace_id', workspaceId)], 'impostazioni'),
+      );
+    },
+    async updateSettings(workspaceId, patch) {
+      const row = await updateOne(
+        g,
+        'workspace_settings',
+        [f.eq('workspace_id', workspaceId)],
+        toRow(patch),
+        'impostazioni',
+      );
+      return mapSettings(row);
+    },
+    async listMembers(workspaceId) {
+      const rows = await g.select('members', {
+        where: [f.eq('workspace_id', workspaceId)],
+        order: [{ column: 'display_name' }],
+      });
+      return rows.map(mapMember);
+    },
+    async dbSizeBytes() {
+      return Number(await g.rpc('db_size_bytes', {}, 'scalar'));
+    },
+  };
+}
+
+function clients(g: Gateway): ClientRepository {
+  const clientWorkspace = async (clientId: Id): Promise<string> =>
+    (await requireOne(g, 'clients', [f.eq('id', clientId)], 'cliente')).workspace_id as string;
+
+  return {
+    async list(workspaceId, filter = {}) {
+      const where: Filter[] = [f.eq('workspace_id', workspaceId)];
+      let ids: string[] | null = null;
+      if (filter.sectorId) {
+        const rows = await g.select('client_sectors', { where: [f.eq('sector_id', filter.sectorId)] });
+        ids = rows.map((r) => r.client_id as string);
+      }
+      if (filter.assignedTo) {
+        const rows = await g.select('client_assignments', { where: [f.eq('user_id', filter.assignedTo)] });
+        const mine = rows.map((r) => r.client_id as string);
+        ids = ids ? ids.filter((x) => mine.includes(x)) : mine;
+      }
+      if (ids) {
+        if (ids.length === 0) return [];
+        where.push(f.in('id', ids));
+      }
+      return (await g.select('clients', { where, order: [{ column: 'name' }] })).map(mapClient);
+    },
+    async get(clientId) {
+      const row = await getOne(g, 'clients', [f.eq('id', clientId)]);
+      return row ? mapClient(row) : null;
+    },
+    async create(input) {
+      return mapClient(first(await g.insert('clients', toRow(input)), 'cliente'));
+    },
+    async update(clientId, patch) {
+      return mapClient(await updateOne(g, 'clients', [f.eq('id', clientId)], toRow(patch), 'cliente'));
+    },
+    async listAgentToggles(clientId) {
+      const rows = await g.select('client_agents', {
+        where: [f.eq('client_id', clientId)],
+        order: [{ column: 'agent_slug' }],
+      });
+      return rows.map(mapToggle);
+    },
+    async setAgentEnabled(clientId, agentSlug, enabled) {
+      const workspaceId = await clientWorkspace(clientId);
+      const userId = await g.currentUserId();
+      const rows = await g.insert(
+        'client_agents',
+        {
+          workspace_id: workspaceId,
+          client_id: clientId,
+          agent_slug: agentSlug,
+          enabled,
+          updated_by: userId,
+          updated_at: nowIso(),
+        },
+        { onConflict: ['client_id', 'agent_slug'] },
+      );
+      return mapToggle(first(rows, 'toggle'));
+    },
+    async listAutomationOverrides(clientId) {
+      return (await g.select('client_automations', { where: [f.eq('client_id', clientId)] })).map(
+        mapOverride,
+      );
+    },
+    async setAutomationOverride(input) {
+      const userId = await g.currentUserId();
+      const rows = await g.insert(
+        'client_automations',
+        { ...toRow(input), updated_by: userId, updated_at: nowIso() },
+        { onConflict: ['client_id', 'automation_id'] },
+      );
+      return mapOverride(first(rows, 'automazione'));
+    },
+    async listDriveFolders(clientId) {
+      const rows = await g.select('drive_folders', {
+        where: [f.eq('client_id', clientId)],
+        order: [{ column: 'logical_path' }],
+      });
+      return rows.map(mapDriveFolder);
+    },
+    async upsertDriveFolders(folders) {
+      if (folders.length === 0) return [];
+      const rows = await g.insert('drive_folders', folders.map(toRow), {
+        onConflict: ['client_id', 'logical_path'],
+      });
+      return rows.map(mapDriveFolder);
+    },
+    async listDriveFiles(clientId, options = {}) {
+      const where: Filter[] = [f.eq('client_id', clientId)];
+      if (options.logicalPathPrefix) where.push(f.prefix('logical_path', options.logicalPathPrefix));
+      if (options.since) where.push(f.gte('modified_at', options.since));
+      const rows = await g.select('drive_files', { where, order: [{ column: 'modified_at', desc: true }] });
+      return rows.map(mapDriveFile);
+    },
+    async upsertDriveFiles(files) {
+      if (files.length === 0) return 0;
+      const rows = await g.insert('drive_files', files.map(toRow), {
+        onConflict: ['client_id', 'drive_file_id'],
+      });
+      return rows.length;
+    },
+  };
+}
+
+function runs(g: Gateway): RunRepository {
+  return {
+    async create(input) {
+      return mapRun(first(await g.insert('runs', toRow(input)), 'run'));
+    },
+    async update(runId, patch) {
+      return mapRun(await updateOne(g, 'runs', [f.eq('id', runId)], toRow(patch), 'run'));
+    },
+    async get(runId) {
+      const row = await getOne(g, 'runs', [f.eq('id', runId)]);
+      return row ? mapRun(row) : null;
+    },
+    async list(workspaceId, filter = {}) {
+      const where: Filter[] = [f.eq('workspace_id', workspaceId)];
+      if (filter.clientId) where.push(f.eq('client_id', filter.clientId));
+      if (filter.agentSlug) where.push(f.eq('agent_slug', filter.agentSlug));
+      const rows = await g.select('runs', {
+        where,
+        order: [{ column: 'created_at', desc: true }],
+        limit: filter.limit ?? 100,
+      });
+      return rows.map(mapRun);
+    },
+    async appendEvent(input) {
+      return mapRunEvent(first(await g.insert('run_events', toRow(input)), 'evento'));
+    },
+  };
+}
+
+function drafts(g: Gateway): DraftRepository {
+  const get = async (draftId: Id) => {
+    const row = await getOne(g, 'drafts', [f.eq('id', draftId)]);
+    return row ? mapDraft(row) : null;
+  };
+  const lockedByOther = (d: NonNullable<Awaited<ReturnType<typeof get>>>, userId: string): boolean =>
+    d.lockedBy !== null &&
+    d.lockedBy !== userId &&
+    d.lockedUntil !== null &&
+    new Date(d.lockedUntil).getTime() > Date.now();
+
+  return {
+    async create(input) {
+      const row = toRow({
+        workspaceId: input.workspaceId,
+        runId: input.runId,
+        clientId: input.clientId,
+        agentSlug: input.agentSlug,
+        actionId: input.actionId,
+        level: input.level,
+        isPublication: input.isPublication,
+        title: input.title,
+        rationale: input.rationale,
+        estimatedImpact: input.estimatedImpact,
+        estimatedCostEur: input.estimatedCostEur,
+        payload: input.payload,
+        originalPayload: input.originalPayload,
+        diff: input.diff,
+        createdBy: input.createdBy,
+        driveLinks: input.driveLinks,
+      });
+      return mapDraft(first(await g.insert('drafts', row), 'bozza'));
+    },
+    get,
+    async list(workspaceId, filter = {}) {
+      const where: Filter[] = [f.eq('workspace_id', workspaceId)];
+      if (filter.status?.length) where.push(f.in('status', filter.status));
+      if (filter.clientId) where.push(f.eq('client_id', filter.clientId));
+      const rows = await g.select('drafts', { where, order: [{ column: 'created_at', desc: true }] });
+      return rows.map(mapDraft);
+    },
+    async decide(draftId, decision) {
+      const current = await get(draftId);
+      if (!current) throw new HqStoreError('bozza non trovata', 'P0002');
+      const patch: Row = { status: decision.status, decision_reason: decision.reason ?? null };
+      if (decision.diff !== undefined) patch.diff = decision.diff;
+      if (decision.status === 'edited') {
+        patch.original_payload = current.originalPayload ?? current.payload;
+        patch.payload = decision.payload ?? current.payload;
+      }
+      return mapDraft(await updateOne(g, 'drafts', [f.eq('id', draftId)], patch, 'bozza'));
+    },
+    async markExecuted(draftId, result) {
+      const patch: Row = {
+        status: result.ok ? 'executed' : 'failed',
+        execution_result: result.executionResult,
+        executed_at: nowIso(),
+      };
+      if (result.driveLinks) patch.drive_links = result.driveLinks;
+      return mapDraft(await updateOne(g, 'drafts', [f.eq('id', draftId)], patch, 'bozza'));
+    },
+    async lock(draftId, seconds) {
+      const userId = await requireUser(g, 'lock');
+      const current = await get(draftId);
+      if (!current) throw new HqStoreError('bozza non trovata', 'P0002');
+      if (lockedByOther(current, userId))
+        throw new HqStoreError("bozza già in modifica da un'altra persona", 'HQ_LOCKED');
+      const until = new Date(Date.now() + Math.max(1, seconds) * 1000).toISOString();
+      return mapDraft(
+        await updateOne(
+          g,
+          'drafts',
+          [f.eq('id', draftId)],
+          { locked_by: userId, locked_until: until },
+          'bozza',
+        ),
+      );
+    },
+    async unlock(draftId) {
+      const userId = await requireUser(g, 'unlock');
+      const current = await get(draftId);
+      if (!current) throw new HqStoreError('bozza non trovata', 'P0002');
+      if (lockedByOther(current, userId))
+        throw new HqStoreError("il lock appartiene a un'altra persona", 'HQ_LOCKED');
+      return mapDraft(
+        await updateOne(g, 'drafts', [f.eq('id', draftId)], { locked_by: null, locked_until: null }, 'bozza'),
+      );
+    },
+  };
+}
+
+function jobs(g: Gateway): JobQueueRepository {
+  return {
+    async enqueue(input) {
+      const row = toRow({
+        workspaceId: input.workspaceId,
+        clientId: input.clientId ?? null,
+        kind: input.kind,
+        agentSlug: input.agentSlug ?? null,
+        automationId: input.automationId ?? null,
+        payload: input.payload ?? {},
+        priority: input.priority,
+        runAt: input.runAt,
+        maxAttempts: input.maxAttempts,
+        requiredCapabilities: input.requiredCapabilities,
+        targetDeviceId: input.targetDeviceId ?? null,
+        source: input.source,
+        dedupeKey: input.dedupeKey ?? null,
+      });
+      const rows = await g.insert(
+        'job_queue',
+        row,
+        input.dedupeKey ? { onConflict: ['workspace_id', 'dedupe_key'], ignoreDuplicates: true } : {},
+      );
+      return rows[0] ? mapJob(rows[0]) : null;
+    },
+    async claim(deviceId, capabilities, leaseSeconds = 300) {
+      const rows = (await g.rpc(
+        'claim_job',
+        { p_device_id: deviceId, p_capabilities: capabilities, p_lease_seconds: leaseSeconds },
+        'rows',
+      )) as Row[];
+      return rows[0] ? mapJob(rows[0]) : null;
+    },
+    async heartbeat(deviceId, leaseSeconds = 300) {
+      return Number(
+        await g.rpc('heartbeat', { p_device_id: deviceId, p_lease_seconds: leaseSeconds }, 'scalar'),
+      );
+    },
+    async start(jobId, deviceId, runId = null) {
+      const row = await g.rpc(
+        'start_job',
+        { p_job_id: jobId, p_device_id: deviceId, p_run_id: runId },
+        'row',
+      );
+      return mapJob(row as Row);
+    },
+    async complete(jobId, deviceId, result = null) {
+      const row = await g.rpc(
+        'complete_job',
+        {
+          p_job_id: jobId,
+          p_device_id: deviceId,
+          p_result: result,
+        },
+        'row',
+        { json: ['p_result'] },
+      );
+      return mapJob(row as Row);
+    },
+    async fail(jobId, deviceId, error, retryInSeconds = 60) {
+      const row = await g.rpc(
+        'fail_job',
+        { p_job_id: jobId, p_device_id: deviceId, p_error: error, p_retry_in_seconds: retryInSeconds },
+        'row',
+      );
+      return mapJob(row as Row);
+    },
+    async cancel(jobId) {
+      return mapJob((await g.rpc('cancel_job', { p_job_id: jobId }, 'row')) as Row);
+    },
+    async releaseExpiredLeases() {
+      return Number(await g.rpc('release_expired_leases', {}, 'scalar'));
+    },
+  };
+}
+
+function memory(g: Gateway): MemoryRepository {
+  const read = async (entryId: Id) => {
+    const row = await getOne(g, 'memory_entries', [f.eq('id', entryId)]);
+    return row ? mapMemory(row) : null;
+  };
+  return {
+    async search(query) {
+      const rows = (await g.rpc(
+        'search_memory',
+        {
+          p_workspace_id: query.workspaceId,
+          p_query: query.text,
+          p_scopes: query.scopes ?? null,
+          p_client_id: query.clientId ?? null,
+          p_sector_id: query.sectorId ?? null,
+          p_agent_slug: query.agentSlug ?? null,
+          p_include_archived: query.includeArchived ?? false,
+          p_limit: query.limit ?? 20,
+        },
+        'rows',
+        { casts: { p_scopes: 'text[]::public.memory_scope[]' } },
+      )) as Row[];
+      return rows.map((r) => ({ ...mapMemory(r), rank: Number(r.rank) }));
+    },
+    read,
+    async write(input) {
+      const row: Row = {
+        ...toRow({
+          workspaceId: input.workspaceId,
+          scope: input.scope,
+          clientId: input.clientId,
+          sectorId: input.sectorId,
+          agentSlug: input.agentSlug,
+          title: input.title,
+          body: input.body,
+          runId: input.runId,
+          confidence: input.confidence,
+          expiresAt: input.expiresAt,
+          tags: input.tags,
+        }),
+        ...authorToColumns(input.author),
+      };
+      return mapMemory(first(await g.insert('memory_entries', row), 'memoria'));
+    },
+    async append(entryId, markdown) {
+      const current = await read(entryId);
+      if (!current) throw new HqStoreError('voce di memoria non trovata', 'P0002');
+      const row = await updateOne(
+        g,
+        'memory_entries',
+        [f.eq('id', entryId)],
+        { body: `${current.body}\n\n${markdown}` },
+        'memoria',
+      );
+      return mapMemory(row);
+    },
+    async link(input) {
+      const rows = await g.insert('memory_links', toRow(input), {
+        onConflict: ['from_id', 'to_id', 'relation'],
+      });
+      return mapMemoryLink(first(rows, 'collegamento'));
+    },
+    async archive(entryId) {
+      const row = await updateOne(
+        g,
+        'memory_entries',
+        [f.eq('id', entryId)],
+        { status: 'archived' },
+        'memoria',
+      );
+      return mapMemory(row);
+    },
+  };
+}
+
+function learning(g: Gateway): LearningRepository {
+  return {
+    async addFeedback(input) {
+      return mapFeedback(first(await g.insert('feedback', toRow(input)), 'feedback'));
+    },
+    async proposeLesson(input) {
+      const row = toRow({
+        workspaceId: input.workspaceId,
+        scope: input.scope,
+        clientId: input.clientId,
+        sectorId: input.sectorId,
+        agentSlug: input.agentSlug,
+        text: input.text,
+        evidence: input.evidence,
+        proposedBy: input.proposedBy,
+        status: 'proposed',
+      });
+      return mapLesson(first(await g.insert('lessons', row), 'lezione'));
+    },
+    async decideLesson(lessonId, status) {
+      return mapLesson(await updateOne(g, 'lessons', [f.eq('id', lessonId)], { status }, 'lezione'));
+    },
+    async listLessons(workspaceId, filter = {}) {
+      const where: Filter[] = [f.eq('workspace_id', workspaceId)];
+      if (filter.status) where.push(f.eq('status', filter.status));
+      if (filter.agentSlug) where.push(f.eq('agent_slug', filter.agentSlug));
+      if (filter.clientId) where.push(f.eq('client_id', filter.clientId));
+      const rows = await g.select('lessons', { where, order: [{ column: 'created_at', desc: true }] });
+      return rows.map(mapLesson);
+    },
+  };
+}
+
+function collaboration(g: Gateway): CollaborationRepository {
+  return {
+    async upsertPresence(input) {
+      const rows = await g.insert(
+        'presence',
+        { ...toRow(input), last_seen_at: nowIso() },
+        { onConflict: ['workspace_id', 'user_id', 'device_id'] },
+      );
+      return mapPresence(first(rows, 'presenza'));
+    },
+    async listPresence(workspaceId, options = {}) {
+      const where: Filter[] = [f.eq('workspace_id', workspaceId)];
+      if (options.clientId) where.push(f.eq('client_id', options.clientId));
+      const rows = await g.select('presence', { where, order: [{ column: 'last_seen_at', desc: true }] });
+      return rows.map(mapPresence);
+    },
+    async logActivity(input) {
+      const row: Row = {
+        workspace_id: input.workspaceId,
+        client_id: input.clientId,
+        type: input.type,
+        summary: input.summary,
+        subject_type: input.subject?.type ?? null,
+        subject_id: input.subject?.id ?? null,
+        payload: input.payload ?? {},
+        ...actorToColumns(input.actor),
+      };
+      return mapActivity(first(await g.insert('activity_feed', row), 'attività'));
+    },
+    async listActivity(workspaceId, options = {}) {
+      const where: Filter[] = [f.eq('workspace_id', workspaceId)];
+      if (options.clientId) where.push(f.eq('client_id', options.clientId));
+      const rows = await g.select('activity_feed', {
+        where,
+        order: [{ column: 'created_at', desc: true }],
+        limit: options.limit ?? 50,
+      });
+      return rows.map(mapActivity);
+    },
+    async registerDevice(input) {
+      const rows = await g.insert(
+        'devices',
+        { ...toRow(input), last_seen_at: nowIso() },
+        { onConflict: ['workspace_id', 'user_id', 'machine_id'] },
+      );
+      return mapDevice(first(rows, 'computer'));
+    },
+    async upsertConnectorStatus(input) {
+      const rows = await g.insert(
+        'connector_status',
+        { ...toRow(input), last_checked_at: nowIso() },
+        { onConflict: ['workspace_id', 'user_id', 'device_id', 'connector_id'] },
+      );
+      return mapConnectorStatus(first(rows, 'connettore'));
+    },
+    async listConnectorStatus(workspaceId, options = {}) {
+      const where: Filter[] = [f.eq('workspace_id', workspaceId)];
+      if (options.userId) where.push(f.eq('user_id', options.userId));
+      return (await g.select('connector_status', { where })).map(mapConnectorStatus);
+    },
+  };
+}
+
+function costs(g: Gateway): CostRepository {
+  return {
+    async record(input) {
+      return mapCost(first(await g.insert('cost_ledger', toRow(input)), 'costo'));
+    },
+    async monthTotalEur(workspaceId, month, options = {}) {
+      const [y, m] = month.split('-').map(Number) as [number, number];
+      const from = new Date(Date.UTC(y, m - 1, 1)).toISOString();
+      const to = new Date(Date.UTC(y, m, 1)).toISOString();
+      const where: Filter[] = [
+        f.eq('workspace_id', workspaceId),
+        f.gte('created_at', from),
+        f.lt('created_at', to),
+      ];
+      if (options.clientId) where.push(f.eq('client_id', options.clientId));
+      if (options.service) where.push(f.eq('service', options.service));
+      const rows = await g.select('cost_ledger', { where });
+      return rows.reduce((sum, r) => sum + Number(r.cost_actual_eur ?? r.cost_estimated_eur ?? 0), 0);
+    },
+  };
+}
+
+function social(g: Gateway): SocialRepository {
+  return {
+    async createPlan(input) {
+      const rows = await g.insert('social_plans', {
+        workspace_id: input.workspaceId,
+        client_id: input.clientId,
+        period: input.period,
+      });
+      return mapPlan(first(rows, 'piano'));
+    },
+    async addVersion(input) {
+      const existing = await g.select('social_plan_versions', {
+        where: [f.eq('plan_id', input.planId)],
+        order: [{ column: 'version', desc: true }],
+        limit: 1,
+      });
+      const version = existing[0] ? Number(existing[0].version) + 1 : 1;
+      const rows = await g.insert('social_plan_versions', toRow({ ...input, version }));
+      await g.update('social_plans', [f.eq('id', input.planId)], { current_version: version });
+      return mapPlanVersion(first(rows, 'versione'));
+    },
+    async transition(planId, to, notes) {
+      const patch: Row = { status: to };
+      if (notes !== undefined) patch.client_notes = notes;
+      return mapPlan(await updateOne(g, 'social_plans', [f.eq('id', planId)], patch, 'piano social'));
+    },
+    async listPosts(planId) {
+      const rows = await g.select('social_posts', {
+        where: [f.eq('plan_id', planId)],
+        order: [{ column: 'scheduled_at' }],
+      });
+      return rows.map(mapPost);
+    },
+    async upsertPost(input) {
+      const rows = await g.insert('social_posts', toRow(input), {
+        onConflict: ['plan_id', 'item_ref', 'channel'],
+      });
+      return mapPost(first(rows, 'post'));
+    },
+  };
+}
+
+// -----------------------------------------------------------------------------
+// Estensioni locali (agenti, account e settori dei clienti, lettura dei piani social)
+// -----------------------------------------------------------------------------
+
+function agents(g: Gateway): HqStore['agents'] {
+  const activate = async (workspaceId: Id, slug: string, versionId: Id) => {
+    await updateOne(
+      g,
+      'agents',
+      [f.eq('workspace_id', workspaceId), f.eq('slug', slug)],
+      { active_prompt_version_id: versionId },
+      'agente',
+    );
+  };
+  return {
+    async upsertFromManifest(workspaceId: Id, m: AgentManifest) {
+      const rows = await g.insert(
+        'agents',
+        {
+          workspace_id: workspaceId,
+          slug: m.id,
+          name: m.name,
+          role: m.role,
+          color: m.color,
+          station: m.station,
+          version: m.version,
+          phase1: m.phase1,
+          manifest: m,
+        },
+        { onConflict: ['workspace_id', 'slug'] },
+      );
+      return mapInstalledAgent(first(rows, 'agente'));
+    },
+    async list(workspaceId) {
+      const rows = await g.select('agents', {
+        where: [f.eq('workspace_id', workspaceId)],
+        order: [{ column: 'slug' }],
+      });
+      return rows.map(mapInstalledAgent);
+    },
+    async get(workspaceId, slug) {
+      const row = await getOne(g, 'agents', [f.eq('workspace_id', workspaceId), f.eq('slug', slug)]);
+      return row ? mapInstalledAgent(row) : null;
+    },
+    async getActivePrompt(workspaceId, slug) {
+      const agent = await getOne(g, 'agents', [f.eq('workspace_id', workspaceId), f.eq('slug', slug)]);
+      const id = agent?.active_prompt_version_id;
+      if (!id) return null;
+      const row = await getOne(g, 'prompt_versions', [f.eq('id', id)]);
+      return row ? mapPromptVersion(row) : null;
+    },
+    async listPromptVersions(workspaceId, slug) {
+      const rows = await g.select('prompt_versions', {
+        where: [f.eq('workspace_id', workspaceId), f.eq('agent_slug', slug)],
+        order: [{ column: 'version' }],
+      });
+      return rows.map(mapPromptVersion);
+    },
+    activatePromptVersion: activate,
+    async addPromptVersion(input) {
+      const last = await g.select('prompt_versions', {
+        where: [f.eq('workspace_id', input.workspaceId), f.eq('agent_slug', input.agentSlug)],
+        order: [{ column: 'version', desc: true }],
+        limit: 1,
+      });
+      const version = last[0] ? Number(last[0].version) + 1 : 1;
+      const rows = await g.insert('prompt_versions', {
+        workspace_id: input.workspaceId,
+        agent_slug: input.agentSlug,
+        version,
+        body: input.body,
+        origin: input.origin,
+        created_by: await g.currentUserId(),
+      });
+      const row = mapPromptVersion(first(rows, 'versione del prompt'));
+      await activate(input.workspaceId, input.agentSlug, row.id);
+      return row;
+    },
+  };
+}
+
+function clientExtras(g: Gateway): HqStore['clientExtras'] {
+  return {
+    async listAccounts(clientId): Promise<ClientAccount[]> {
+      return (await g.select('client_accounts', { where: [f.eq('client_id', clientId)] })).map(mapAccount);
+    },
+    async listSectors(clientId) {
+      const links = await g.select('client_sectors', { where: [f.eq('client_id', clientId)] });
+      if (links.length === 0) return [];
+      const sectors = await g.select('sectors', {
+        where: [
+          f.in(
+            'id',
+            links.map((l) => l.sector_id),
+          ),
+        ],
+      });
+      return links.map((l) => ({
+        sectorId: l.sector_id as string,
+        slug: (sectors.find((s) => s.id === l.sector_id)?.slug as string | undefined) ?? '',
+        confidence: Number(l.confidence),
+        isPrimary: l.is_primary === true,
+        confirmed: l.confirmed === true,
+      }));
+    },
+    async memberAccess(workspaceId, userId, clientId) {
+      const member = await getOne(g, 'members', [f.eq('workspace_id', workspaceId), f.eq('user_id', userId)]);
+      if (!member) return null;
+      let isAssigned = false;
+      if (clientId) {
+        isAssigned =
+          (await getOne(g, 'client_assignments', [f.eq('client_id', clientId), f.eq('user_id', userId)])) !==
+          null;
+      }
+      return { role: member.role as MemberRole, isAssigned };
+    },
+  };
+}
+
+function socialReader(g: Gateway): HqStore['socialReader'] {
+  return {
+    async getPlan(planId) {
+      const row = await getOne(g, 'social_plans', [f.eq('id', planId)]);
+      return row ? mapPlan(row) : null;
+    },
+    async listPlans(clientId) {
+      const rows = await g.select('social_plans', {
+        where: [f.eq('client_id', clientId)],
+        order: [{ column: 'period', desc: true }],
+      });
+      return rows.map(mapPlan);
+    },
+    async latestVersion(planId) {
+      const rows = await g.select('social_plan_versions', {
+        where: [f.eq('plan_id', planId)],
+        order: [{ column: 'version', desc: true }],
+        limit: 1,
+      });
+      return rows[0] ? mapPlanVersion(rows[0]) : null;
+    },
+  };
+}
+
+/** Costruisce il DataStore completo sopra un gateway (SQL o PostgREST). */
+export function createStore(g: Gateway): HqStore {
+  return {
+    workspaces: workspaces(g),
+    clients: clients(g),
+    runs: runs(g),
+    drafts: drafts(g),
+    jobs: jobs(g),
+    memory: memory(g),
+    learning: learning(g),
+    collaboration: collaboration(g),
+    costs: costs(g),
+    social: social(g),
+    agents: agents(g),
+    clientExtras: clientExtras(g),
+    socialReader: socialReader(g),
+  };
+}

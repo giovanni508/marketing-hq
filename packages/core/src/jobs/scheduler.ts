@@ -1,0 +1,350 @@
+import { Cron } from 'croner';
+import type {
+  AgentManifest,
+  AutomationSpec,
+  EventBus,
+  HqEvent,
+  Id,
+  JsonObject,
+  Unsubscribe,
+} from '../contracts/index.ts';
+import type { HqStore } from '../store/extensions.ts';
+
+/** Connettori che un computer deve avere funzionanti per eseguire l'automazione (gli altri "strumenti" sono pseudo-strumenti). */
+const DEVICE_CONNECTORS = new Set([
+  'google-drive',
+  'ghl',
+  'meta-ads',
+  'gmail',
+  'google-calendar',
+  'google-business',
+  'asana',
+  'dropbox',
+  'elevenlabs',
+  'muapi',
+  'higgsfield',
+  'hq-memory',
+]);
+
+/** Capacità richieste dal computer per un'automazione: `claude` più i connettori usati. */
+export function requiredCapabilitiesFor(tools: readonly string[]): string[] {
+  return ['claude', ...new Set(tools.filter((t) => DEVICE_CONNECTORS.has(t)))];
+}
+
+/** Automazioni che girano una volta per workspace (non per cliente). */
+export const DEFAULT_WORKSPACE_SCOPED = (automationId: string): boolean =>
+  automationId.startsWith('victor-stone.') ||
+  automationId === 'alfred.lezioni-notturne' ||
+  automationId === 'alfred.versioni-prompt-ab';
+
+/** Evento (interno o esterno, es. `ghl.appointment_completed`) che può far partire automazioni. */
+export interface TriggerEvent {
+  /** Id univoco dell'evento: evita doppioni se arriva due volte. */
+  id: string;
+  name: string;
+  workspaceId: Id;
+  clientId: Id | null;
+  payload: JsonObject;
+}
+
+export interface SkippedAutomation {
+  automationId: string;
+  clientId: Id | null;
+  reason: 'agent_off' | 'automation_off' | 'duplicate' | 'no_clients' | 'self_event' | 'filter';
+}
+
+export interface ScheduleReport {
+  enqueued: Array<{ automationId: string; clientId: Id | null; jobId: Id; dedupeKey: string }>;
+  skipped: SkippedAutomation[];
+}
+
+export interface SchedulerDeps {
+  store: Pick<HqStore, 'clients' | 'jobs' | 'drafts'>;
+  /** Manifest degli agenti installati (di solito `registry.list().map(a => a.manifest)`). */
+  manifests: () => AgentManifest[];
+  now?: () => Date;
+  /** Finestra di recupero: un orario mancato da meno di così parte comunque (default 15 minuti). */
+  catchUpMs?: number;
+  workspaceScoped?: (automationId: string) => boolean;
+  /**
+   * Senza override in `client_automations` vale `defaultEnabled` dell'automazione (default true): un'automazione
+   * nata spenta (es. `clark-kent.richiesta-recensioni`, che invia richieste ai clienti) parte solo se qualcuno
+   * la accende per quel cliente. Con false, ogni automazione è accesa salvo override di spegnimento.
+   */
+  respectDefaultEnabled?: boolean;
+}
+
+const empty = (): ScheduleReport => ({ enqueued: [], skipped: [] });
+const merge = (a: ScheduleReport, b: ScheduleReport): ScheduleReport => ({
+  enqueued: [...a.enqueued, ...b.enqueued],
+  skipped: [...a.skipped, ...b.skipped],
+});
+
+function matchesFilter(filter: JsonObject | undefined, payload: JsonObject): boolean {
+  if (!filter) return true;
+  return Object.entries(filter).every(([k, v]) => JSON.stringify(payload[k]) === JSON.stringify(v));
+}
+
+/**
+ * Scheduler: trasforma le automazioni dei manifest in job della coda.
+ * Mette in coda solo per i clienti con l'agente acceso (`client_agents`), con l'automazione non
+ * disattivata (`client_automations`), e solo per le automazioni con `phase1: active`.
+ * Nessun doppione per la stessa finestra temporale (chiave di dedupe) né per lo stesso evento.
+ */
+export class Scheduler {
+  private readonly d: SchedulerDeps;
+
+  constructor(deps: SchedulerDeps) {
+    this.d = deps;
+  }
+
+  private now(): Date {
+    return this.d.now?.() ?? new Date();
+  }
+
+  private activeAutomations(): Array<{ manifest: AgentManifest; automation: AutomationSpec }> {
+    return this.d
+      .manifests()
+      .filter((m) => m.phase1 === 'active')
+      .flatMap((m) =>
+        m.automations.filter((a) => a.phase1 === 'active').map((a) => ({ manifest: m, automation: a })),
+      );
+  }
+
+  /** Clienti su cui un agente è acceso e, per ciascuno, se l'automazione è accesa. */
+  private async eligibleClients(
+    workspaceId: Id,
+    manifest: AgentManifest,
+    automation: AutomationSpec,
+    cache: Map<Id, { toggles: Map<string, boolean>; overrides: Map<string, boolean> }>,
+  ): Promise<{ on: Id[]; skipped: SkippedAutomation[] }> {
+    const clients = (await this.d.store.clients.list(workspaceId)).filter(
+      (c) => c.status === 'active' || c.status === 'onboarding',
+    );
+    const on: Id[] = [];
+    const skipped: SkippedAutomation[] = [];
+    for (const c of clients) {
+      let entry = cache.get(c.id);
+      if (!entry) {
+        const [toggles, overrides] = await Promise.all([
+          this.d.store.clients.listAgentToggles(c.id),
+          this.d.store.clients.listAutomationOverrides(c.id),
+        ]);
+        entry = {
+          toggles: new Map(toggles.map((t) => [t.agentSlug, t.enabled])),
+          overrides: new Map(overrides.map((o) => [o.automationId, o.enabled])),
+        };
+        cache.set(c.id, entry);
+      }
+      if (entry.toggles.get(manifest.id) !== true) {
+        skipped.push({ automationId: automation.id, clientId: c.id, reason: 'agent_off' });
+        continue;
+      }
+      const override = entry.overrides.get(automation.id);
+      const enabled = override ?? (this.d.respectDefaultEnabled === false ? true : automation.defaultEnabled);
+      if (!enabled) {
+        skipped.push({ automationId: automation.id, clientId: c.id, reason: 'automation_off' });
+        continue;
+      }
+      on.push(c.id);
+    }
+    return { on, skipped };
+  }
+
+  private async enqueueFor(
+    workspaceId: Id,
+    manifest: AgentManifest,
+    automation: AutomationSpec,
+    clientIds: Array<Id | null>,
+    keyPrefix: string,
+    payload: JsonObject,
+    source: 'schedule' | 'event' | 'after_approval',
+    priority: number,
+  ): Promise<ScheduleReport> {
+    const report = empty();
+    for (const clientId of clientIds) {
+      const dedupeKey = `${keyPrefix}:${automation.id}:${clientId ?? 'workspace'}`;
+      const job = await this.d.store.jobs.enqueue({
+        workspaceId,
+        kind: 'automation',
+        source,
+        clientId,
+        agentSlug: manifest.id,
+        automationId: automation.id,
+        payload,
+        priority,
+        requiredCapabilities: requiredCapabilitiesFor(automation.tools),
+        dedupeKey,
+      });
+      if (job) report.enqueued.push({ automationId: automation.id, clientId, jobId: job.id, dedupeKey });
+      else report.skipped.push({ automationId: automation.id, clientId, reason: 'duplicate' });
+    }
+    return report;
+  }
+
+  /**
+   * Mette in coda le automazioni a orario la cui finestra è scattata (con fuso del trigger, di solito Europe/Rome).
+   * Si può chiamare spesso (es. ogni minuto): la chiave di dedupe impedisce i doppioni della stessa finestra.
+   */
+  async tick(workspaceId: Id): Promise<ScheduleReport> {
+    const now = this.now();
+    const catchUp = this.d.catchUpMs ?? 15 * 60_000;
+    const scoped = this.d.workspaceScoped ?? DEFAULT_WORKSPACE_SCOPED;
+    let report = empty();
+    const cache = new Map<Id, { toggles: Map<string, boolean>; overrides: Map<string, boolean> }>();
+
+    for (const { manifest, automation } of this.activeAutomations()) {
+      const trigger = automation.trigger;
+      if (trigger.type !== 'schedule') continue;
+      const cron = new Cron(trigger.cron, { timezone: trigger.timezone, paused: true });
+      const fire = cron.previousRuns(1, now)[0];
+      if (!fire || now.getTime() - fire.getTime() > catchUp) continue;
+
+      const { on, skipped } = await this.eligibleClients(workspaceId, manifest, automation, cache);
+      report.skipped.push(...skipped);
+      const targets: Array<Id | null> = scoped(automation.id) ? (on.length > 0 ? [null] : []) : on;
+      if (targets.length === 0 && on.length === 0 && skipped.length === 0)
+        report.skipped.push({ automationId: automation.id, clientId: null, reason: 'no_clients' });
+      report = merge(
+        report,
+        await this.enqueueFor(
+          workspaceId,
+          manifest,
+          automation,
+          targets,
+          `schedule:${fire.toISOString()}`,
+          { options: automation.options, fireTime: fire.toISOString(), trigger: 'schedule' },
+          'schedule',
+          0,
+        ),
+      );
+    }
+    return report;
+  }
+
+  /** Un evento (interno o esterno) fa partire le automazioni con quel trigger, per i clienti con l'agente acceso. */
+  async handleEvent(event: TriggerEvent): Promise<ScheduleReport> {
+    let report = empty();
+    const cache = new Map<Id, { toggles: Map<string, boolean>; overrides: Map<string, boolean> }>();
+    for (const { manifest, automation } of this.activeAutomations()) {
+      const trigger = automation.trigger;
+      if (trigger.type !== 'event' || trigger.event !== event.name) continue;
+      if (event.payload.agentSlug === manifest.id) {
+        // Un agente non si innesca con i propri eventi (es. la valutazione di Alfred non rivaluta sé stessa).
+        report.skipped.push({ automationId: automation.id, clientId: event.clientId, reason: 'self_event' });
+        continue;
+      }
+      if (!matchesFilter(trigger.filter, event.payload)) {
+        report.skipped.push({ automationId: automation.id, clientId: event.clientId, reason: 'filter' });
+        continue;
+      }
+      const { on, skipped } = await this.eligibleClients(event.workspaceId, manifest, automation, cache);
+      // Evento di un cliente: solo quel cliente. Evento senza cliente (es. run di workspace, health-check):
+      // un solo job di workspace, mai uno per ogni cliente con l'agente acceso.
+      const targets: Array<Id | null> = event.clientId
+        ? on.filter((c) => c === event.clientId)
+        : on.length > 0
+          ? [null]
+          : [];
+      report.skipped.push(...skipped.filter((s) => !event.clientId || s.clientId === event.clientId));
+      report = merge(
+        report,
+        await this.enqueueFor(
+          event.workspaceId,
+          manifest,
+          automation,
+          targets,
+          `event:${event.id}`,
+          {
+            options: automation.options,
+            event: event.name,
+            eventId: event.id,
+            eventPayload: event.payload,
+            trigger: 'event',
+          },
+          'event',
+          5,
+        ),
+      );
+    }
+    return report;
+  }
+
+  /** Dopo l'approvazione di una bozza partono le automazioni `after_approval` che la citano. */
+  async handleDraftApproved(input: {
+    workspaceId: Id;
+    draftId: Id;
+    agentSlug: string;
+    actionId: string;
+    clientId: Id | null;
+  }): Promise<ScheduleReport> {
+    let report = empty();
+    const cache = new Map<Id, { toggles: Map<string, boolean>; overrides: Map<string, boolean> }>();
+    for (const { manifest, automation } of this.activeAutomations()) {
+      const trigger = automation.trigger;
+      if (trigger.type !== 'after_approval') continue;
+      if (trigger.of !== input.actionId && trigger.of !== `${input.agentSlug}.${input.actionId}`) continue;
+      const { on } = await this.eligibleClients(input.workspaceId, manifest, automation, cache);
+      const targets = input.clientId ? on.filter((c) => c === input.clientId) : [];
+      report = merge(
+        report,
+        await this.enqueueFor(
+          input.workspaceId,
+          manifest,
+          automation,
+          targets,
+          `after_approval:${input.draftId}`,
+          { options: automation.options, draftId: input.draftId, trigger: 'after_approval' },
+          'after_approval',
+          5,
+        ),
+      );
+    }
+    return report;
+  }
+
+  /** Collega lo scheduler al bus: `client.created`, `drive.new_file`, `draft.approved` ecc. fanno partire le automazioni. */
+  attachBus(bus: EventBus, onError?: (e: unknown) => void): Unsubscribe {
+    return bus.subscribeAll(async (e: HqEvent) => {
+      try {
+        const payload = e.payload as Record<string, unknown>;
+        const clientId = typeof payload.clientId === 'string' ? payload.clientId : null;
+        await this.handleEvent({
+          id: e.id,
+          name: e.type,
+          workspaceId: e.workspaceId,
+          clientId,
+          payload: payload as JsonObject,
+        });
+        if (e.type === 'draft.approved') {
+          const draft = await this.d.store.drafts.get(e.payload.draftId);
+          if (draft)
+            await this.handleDraftApproved({
+              workspaceId: e.workspaceId,
+              draftId: draft.id,
+              agentSlug: draft.agentSlug,
+              actionId: draft.actionId,
+              clientId: draft.clientId,
+            });
+        }
+      } catch (err) {
+        onError?.(err);
+      }
+    });
+  }
+
+  /** Job "heartbeat" leggero: tiene vivo il progetto gratuito e controlla la dimensione del DB. Uno ogni 5 minuti. */
+  async ensureHeartbeat(workspaceId: Id): Promise<boolean> {
+    const bucket = Math.floor(this.now().getTime() / (5 * 60_000));
+    const job = await this.d.store.jobs.enqueue({
+      workspaceId,
+      kind: 'heartbeat',
+      source: 'system',
+      clientId: null,
+      requiredCapabilities: [],
+      dedupeKey: `heartbeat:${bucket}`,
+      priority: -10,
+    });
+    return job !== null;
+  }
+}

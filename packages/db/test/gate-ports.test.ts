@@ -1,0 +1,239 @@
+import {
+  ActionGate,
+  Collaboration,
+  FakeGhlPort,
+  FakeMetaAdsPort,
+  GateError,
+  guardGhl,
+  guardMetaAds,
+  SocialFlow,
+  SocialFlowError,
+} from '@hq/core';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { CLIENT, createWorld, errorOf, sleep, U, type World, WS } from './world.ts';
+
+let w: World;
+beforeAll(async () => {
+  w = await createWorld();
+});
+afterAll(async () => {
+  await w.close();
+});
+
+const newDraft = (store = w.operatore, over: Record<string, unknown> = {}) =>
+  store.drafts.create({
+    workspaceId: WS,
+    runId: null,
+    clientId: CLIENT,
+    agentSlug: 'clark-kent',
+    actionId: 'rispondi-recensione',
+    level: 'action',
+    isPublication: true,
+    title: 'Risposta',
+    rationale: '',
+    estimatedImpact: null,
+    estimatedCostEur: null,
+    payload: { testo: 'Grazie' },
+    originalPayload: null,
+    diff: null,
+    status: 'pending',
+    decisionReason: null,
+    createdBy: U.operatore,
+    executedAt: null,
+    executionResult: null,
+    driveLinks: [],
+    lockedBy: null,
+    lockedUntil: null,
+    ...over,
+  } as never);
+
+describe('porte protette dal gate', () => {
+  const ctx = () => ({
+    workspaceId: WS,
+    clientId: CLIENT,
+    agentSlug: 'clark-kent',
+    gate: new ActionGate(w.operatore),
+  });
+
+  it('lettura su un account agganciato: ok; su un account di un altro cliente: bloccata', async () => {
+    const inner = new FakeGhlPort();
+    const ghl = guardGhl(inner, ctx());
+    const reviews = await ghl.listReviews({ locationId: 'loc_demo_001' });
+    expect(reviews.map((r) => r.rating).sort()).toEqual([1, 2, 3, 4, 5, 5]);
+    const err = await ghl.listReviews({ locationId: 'loc_altro_cliente' }).catch((e) => e);
+    expect(err).toBeInstanceOf(GateError);
+    expect(err.code).toBe('account_not_linked');
+
+    const meta = guardMetaAds(new FakeMetaAdsPort(), ctx());
+    const rows = await meta.getInsights({
+      adAccountId: 'act_demo_001',
+      since: '2026-12-10',
+      until: '2026-12-16',
+      level: 'campaign',
+    });
+    expect(rows.at(-1)!.ctr).toBeLessThan(rows[0]!.ctr); // il calo di CTR d'esempio
+    expect(
+      await meta
+        .getInsights({
+          adAccountId: 'act_di_altri',
+          since: '2026-12-10',
+          until: '2026-12-16',
+          level: 'account',
+        })
+        .catch((e: GateError) => e.code),
+    ).toBe('account_not_linked');
+  });
+
+  it('rispondere a una recensione: serve una bozza approvata dal Capo; vale una sola volta', async () => {
+    const inner = new FakeGhlPort();
+    const ghl = guardGhl(inner, ctx());
+    const draft = await newDraft();
+    const call = () =>
+      ghl.replyToReview({
+        locationId: 'loc_demo_001',
+        reviewId: 'rev_002',
+        text: 'Grazie!',
+        draftId: draft.id,
+      });
+
+    expect((await call().catch((e) => e)).code).toBe('draft_not_approved');
+    expect(await errorOf(w.manager.drafts.decide(draft.id, { status: 'approved' }))).toMatch(/solo il Capo/);
+    await w.capo.drafts.decide(draft.id, { status: 'approved' });
+    await call();
+    expect(inner.calls).toHaveLength(1);
+
+    await w.capo.drafts.markExecuted(draft.id, { ok: true, executionResult: {} });
+    expect((await call().catch((e) => e)).code).toBe('draft_already_executed');
+    expect(inner.calls).toHaveLength(1);
+  });
+
+  it("la bozza di un altro cliente non autorizza l'azione su questo", async () => {
+    const draft = await newDraft(w.capo, { clientId: null });
+    await w.capo.drafts.decide(draft.id, { status: 'approved' });
+    const ghl = guardGhl(new FakeGhlPort(), ctx());
+    expect(
+      (
+        await ghl
+          .replyToReview({ locationId: 'loc_demo_001', reviewId: 'r', text: 't', draftId: draft.id })
+          .catch((e) => e)
+      ).code,
+    ).toBe('draft_mismatch');
+  });
+
+  it('pubblicare un post: bozza di pubblicazione approvata dal Capo, idempotente, mai duplicati', async () => {
+    const inner = new FakeMetaAdsPort();
+    const draft = await newDraft(w.operatore, {
+      agentSlug: 'tony-stark',
+      actionId: 'pubblica-post',
+      level: 'action',
+    });
+    const metaNoDraft = guardMetaAds(inner, ctx());
+    const input = {
+      channel: 'instagram' as const,
+      pageOrIgId: 'act_demo_001',
+      caption: 'Ciao',
+      mediaUrls: [],
+      idempotencyKey: 'post:1',
+    };
+    expect((await metaNoDraft.publishPost(input).catch((e) => e)).code).toBe('draft_required');
+
+    const meta = guardMetaAds(inner, { ...ctx(), agentSlug: 'tony-stark' }, { draftId: draft.id });
+    expect((await meta.publishPost(input).catch((e) => e)).code).toBe('draft_not_approved');
+    await w.capo.drafts.decide(draft.id, { status: 'approved' });
+    // l'account della pagina non è agganciato al cliente (nel seed c'è solo l'ad account)
+    expect((await meta.publishPost({ ...input, pageOrIgId: 'page_demo_001' }).catch((e) => e)).code).toBe(
+      'account_not_linked',
+    );
+    const posted = await meta.publishPost(input);
+    const twice = await meta.publishPost(input);
+    expect(twice).toEqual(posted);
+    expect(inner.calls.filter((c) => c.method === 'publishPost')).toHaveLength(1);
+  });
+
+  it('spese a consumo: con tetto 0 € serve sempre conferma, i video sempre', async () => {
+    const gate = new ActionGate(w.capo);
+    const base = { workspaceId: WS, clientId: CLIENT, kind: 'image' as const, estimatedEur: 0.4 };
+    expect(await gate.authorizeSpend(base)).toMatchObject({ allowed: false, needsConfirmation: true });
+    expect((await gate.authorizeSpend({ ...base, confirmedBy: U.giovanni })).allowed).toBe(true);
+    await w.capo.workspaces.updateSettings(WS, { monthlySpendCapEur: 50 });
+    await w.capo.clients.update(CLIENT, { monthlySpendCapEur: 20 });
+    expect((await gate.authorizeSpend(base)).allowed).toBe(true);
+    expect(await gate.authorizeSpend({ ...base, kind: 'video', estimatedEur: 3 })).toMatchObject({
+      allowed: false,
+      needsConfirmation: true,
+    });
+    expect(await gate.authorizeSpend({ ...base, estimatedEur: 25 })).toMatchObject({ allowed: false });
+    await w.capo.workspaces.updateSettings(WS, { monthlySpendCapEur: 0 });
+    await w.capo.clients.update(CLIENT, { monthlySpendCapEur: 0 });
+  });
+});
+
+describe('flusso social', () => {
+  it('non si salta nessuna approvazione, né dal flusso né dal DB', async () => {
+    const plan = await w.manager.social.createPlan({ workspaceId: WS, clientId: CLIENT, period: '2027-05' });
+    const flow = new SocialFlow(w.manager);
+    const e1 = await flow.advance(plan.id, 'production').catch((e) => e);
+    expect(e1).toBeInstanceOf(SocialFlowError);
+    expect(e1.message).toContain('non si salta nessuna approvazione');
+    await flow.advance(plan.id, 'internal_review');
+    await flow.advance(plan.id, 'internal_approved');
+    await flow.advance(plan.id, 'client_review');
+    expect(
+      await flow
+        .advance(plan.id, 'client_changes_requested', 'Cambiare le date del 12 e 19')
+        .then((p) => [p.status, p.clientNotes]),
+    ).toEqual(['client_changes_requested', 'Cambiare le date del 12 e 19']);
+    // il DB è la difesa finale anche per chi lo aggira
+    expect(await errorOf(w.manager.social.transition(plan.id, 'production'))).toMatch(
+      /non si salta nessuna approvazione/,
+    );
+    // l'ultima approvazione (contenuti) la dà solo il Capo
+    await flow.advance(plan.id, 'internal_review');
+    await flow.advance(plan.id, 'internal_approved');
+    await flow.advance(plan.id, 'client_review');
+    await flow.advance(plan.id, 'client_approved');
+    await flow.advance(plan.id, 'production');
+    await flow.advance(plan.id, 'content_review');
+    expect(await errorOf(flow.advance(plan.id, 'content_approved'))).toMatch(/solo il Capo/);
+    expect((await new SocialFlow(w.capo).advance(plan.id, 'content_approved')).contentApprovedBy).toBe(
+      U.giovanni,
+    );
+  });
+});
+
+describe('presenza e lock morbido', () => {
+  it('chi è online, lock sulle bozze con nome di chi modifica, scadenza automatica, feed attività', async () => {
+    const dev = (
+      await w.root.db.pg.query<{ id: string }>(`select id from devices where user_id = $1`, [U.operatore])
+    ).rows[0]!.id;
+    const op = new Collaboration(w.operatore, { workspaceId: WS, userId: U.operatore, deviceId: dev });
+    const mgr = new Collaboration(w.manager, { workspaceId: WS, userId: U.socio, deviceId: null });
+
+    await op.setViewing(CLIENT, 'cliente');
+    const seenByManager = await mgr.othersOnline({ clientId: CLIENT });
+    expect(seenByManager.map((p) => [p.userId, p.view])).toContainEqual([U.operatore, 'cliente']);
+    expect((await op.othersOnline()).some((p) => p.userId === U.operatore)).toBe(false);
+    // chi non dà segni di vita da più di un minuto non risulta online
+    expect(await mgr.othersOnline({ now: new Date(Date.now() + 120_000) })).toEqual([]);
+
+    const draft = await newDraft(w.operatore, { isPublication: false });
+    await op.beginEditing(draft.id);
+    expect(await mgr.whoIsEditing(draft.id)).toEqual({ userId: U.operatore, displayName: 'Operatore Demo' });
+    expect(await errorOf(mgr.beginEditing(draft.id))).toMatch(/già in modifica/);
+    await op.renewEditing(draft.id);
+    await op.endEditing(draft.id);
+    expect(await mgr.whoIsEditing(draft.id)).toBeNull();
+    await mgr.beginEditing(draft.id);
+
+    // il lock scade da solo: un computer che si spegne non blocca nessuno
+    await w.root.db.pg.query(`update drafts set locked_until = now() - interval '1 second' where id = $1`, [
+      draft.id,
+    ]);
+    expect(await mgr.whoIsEditing(draft.id)).toBeNull();
+    await op.beginEditing(draft.id);
+    await sleep(10);
+
+    const feed = await mgr.feed({ limit: 5 });
+    expect(Array.isArray(feed)).toBe(true);
+  });
+});

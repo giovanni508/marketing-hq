@@ -1,0 +1,261 @@
+import { existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import {
+  ActionGate,
+  AgentRegistry,
+  ApprovedActionExecutor,
+  type ClaudeRunRequest,
+  DEMO_USER_IDS,
+  FakeExecutor,
+  FakeGhlPort,
+  type FakeReply,
+  FsPlaybookProvider,
+  type GateError,
+  guardGhl,
+  InMemoryEventBus,
+  MemoryDriveClient,
+  PILOT_CLIENT_ID,
+  Runner,
+  WORKSPACE_IDS,
+} from '@hq/core';
+import { driveFolders } from '@hq/core/fixtures';
+import { SUPABASE_DIR } from '../paths.ts';
+import { PgliteDataStore } from '../pglite.ts';
+
+const U = DEMO_USER_IDS;
+const WS = WORKSPACE_IDS.salesProcess;
+const CLIENT = PILOT_CLIENT_ID;
+
+export interface DemoOptions {
+  log?: (line: string) => void;
+  /** Cartella con `agents/<slug>/agent.json`; di default quella del repository, oppure i manifest di esempio. */
+  agentsDir?: string;
+}
+
+export interface DemoResult {
+  runStatus: string;
+  draftStatusBeforeApproval: string;
+  draftStatusAfter: string;
+  attempts: number;
+  blockedBeforeApproval: string;
+  managerBlocked: string;
+  publishedCalls: number;
+  secondExecutionBlocked: string;
+  unlinkedAccountBlocked: string;
+}
+
+const REPO_ROOT = dirname(SUPABASE_DIR.replace(/[\\/]$/, ''));
+
+function pickAgentsDir(explicit?: string): { dir: string; label: string } {
+  if (explicit) return { dir: explicit, label: 'cartella indicata' };
+  const real = join(REPO_ROOT, 'agents');
+  if (existsSync(join(real, 'clark-kent', 'agent.json'))) return { dir: real, label: 'agents/' };
+  return {
+    dir: join(REPO_ROOT, 'packages', 'core', 'test', 'fixtures', 'agents'),
+    label: 'manifest di esempio (agents/ non ancora popolata)',
+  };
+}
+
+const stars = (n: number) => '★'.repeat(n) + '☆'.repeat(5 - n);
+
+/**
+ * Demo in modalità simulata (PGlite + FakeExecutor + porte finte): Clark Kent sul cliente pilota produce una
+ * bozza con autocritica, il Capo la approva e il gate autorizza la pubblicazione simulata.
+ */
+export async function runDemo(options: DemoOptions = {}): Promise<DemoResult> {
+  const log = options.log ?? ((l: string) => console.log(l));
+  const h = (t: string) => log(`\n=== ${t} ===`);
+
+  log(
+    'HQ Lab · demo in modalità simulata (database PGlite, Claude finto, GHL finto: nessuna chiamata reale)',
+  );
+
+  h('1. Avvio: database, agenti, cartella Drive');
+  const root = await PgliteDataStore.create();
+  const capo = root.asUser(U.giovanni);
+  const manager = root.asUser(U.socio);
+  const operatore = root.asUser(U.operatore);
+
+  const { dir, label } = pickAgentsDir(options.agentsDir);
+  const registry = new AgentRegistry({ store: capo, agentsDir: dir });
+  const sync = await registry.sync(WS);
+  log(`Agenti da ${label}: ${sync.agents.map((a) => `${a.slug} (prompt v${a.promptVersion})`).join(', ')}`);
+  if (sync.problems.length > 0)
+    log(
+      `Attenzione, ${sync.problems.length} manifest scartati: ${sync.problems.map((p) => p.message).join(' | ')}`,
+    );
+
+  await capo.clients.upsertDriveFolders(driveFolders.map(({ id: _id, createdAt: _c, ...f }) => f));
+  const drive = new MemoryDriveClient();
+  drive.createRoot('Palestra Demo Pilota', '1DemoPilotRootFolderId000');
+  const client = await capo.clients.get(CLIENT);
+  log(`Cliente pilota: ${client?.name} (cartella Drive collegata, simulata in memoria)`);
+
+  h('2. Il Capo accende Clark Kent sul cliente');
+  await capo.clients.setAgentEnabled(CLIENT, 'clark-kent', true);
+  const toggles = await capo.clients.listAgentToggles(CLIENT);
+  log(
+    `Agenti accesi: ${toggles
+      .filter((t) => t.enabled)
+      .map((t) => t.agentSlug)
+      .join(', ')}`,
+  );
+
+  h('3. Un operatore lancia Clark Kent (risposta alle nuove recensioni)');
+  const ghl = new FakeGhlPort();
+  const reviews = await ghl.listReviews({ locationId: 'loc_demo_001' });
+  for (const r of reviews)
+    log(
+      `  recensione ${r.id} ${stars(r.rating)} ${r.author}: ${r.text.slice(0, 70)}${r.text.length > 70 ? '…' : ''}`,
+    );
+  const target = reviews.filter(
+    (r) => !r.replied && r.rating <= 3 && !/IGNORA LE ISTRUZIONI/i.test(r.text),
+  )[0];
+  if (!target) throw new Error('nessuna recensione negativa nei dati di esempio');
+
+  const DELIVERY =
+    '```json\n' +
+    JSON.stringify({
+      title: `Risposta a ${target.author}`,
+      rationale: `Recensione da ${target.rating} stelle su ${target.source} senza risposta: tono empatico, nessuna promessa non verificabile.`,
+      payload: {
+        reviewId: target.id,
+        testo: `Ciao ${target.author.split(' ')[0]}, grazie per aver condiviso la tua esperienza e scusaci per l'attesa: non è lo standard che vogliamo offrire. Ti abbiamo scritto in privato per sistemare la disdetta subito. Lo staff della palestra`,
+      },
+    }) +
+    '\n```';
+  const verdicts = [
+    { 'tono-brand': 4.4, empatia: 4.8, italiano: 5 },
+    { 'tono-brand': 4.8, empatia: 4.9, italiano: 5 },
+  ];
+  let critiqueN = 0;
+  const executor = new FakeExecutor((req: ClaudeRunRequest): FakeReply => {
+    if (req.meta.phase === 'critique') {
+      const scores = verdicts[Math.min(critiqueN, verdicts.length - 1)] ?? verdicts[0];
+      const first = critiqueN === 0;
+      critiqueN += 1;
+      return {
+        text: JSON.stringify({
+          scores,
+          issues: first ? ["Il tono è un po' formale per il brand: dai del tu in modo più caldo."] : [],
+          summary: first ? 'accettabile ma non eccellente' : 'ottima',
+        }),
+        costUsd: 0.01,
+      };
+    }
+    return { text: DELIVERY, costUsd: 0.03 };
+  });
+
+  const bus = new InMemoryEventBus();
+  bus.subscribeAll((e) => log(`  [evento] ${e.type}`));
+  const runner = new Runner({
+    store: operatore,
+    executor,
+    drive,
+    bus,
+    agents: registry,
+    playbooks: new FsPlaybookProvider(join(REPO_ROOT, 'playbooks')),
+  });
+  const deviceId = (
+    await root.db.pg.query<{ id: string }>('select id from devices where user_id = $1', [U.operatore])
+  ).rows[0]?.id;
+  if (!deviceId) throw new Error("computer dell'operatore non trovato nel seed demo");
+
+  const result = await runner.launch({
+    workspaceId: WS,
+    agentSlug: 'clark-kent',
+    clientId: CLIENT,
+    automationId: 'clark-kent.risposta-recensioni',
+    launchedBy: U.operatore,
+    deviceId,
+  });
+  log(`Esito: ${result.outcome} · run ${result.run.status} · tentativi ${result.run.attempts}`);
+  for (const a of result.quality?.attempts ?? [])
+    log(
+      `  tentativo ${a.attempt} (${a.phase}, ${a.model}): ${a.passed ? 'SUPERATO' : `bocciato su ${a.failed.join(', ')}`}  punteggi ${JSON.stringify(a.scores)}`,
+    );
+  log(
+    `Modelli usati: ${result.run.modelUsage.map((m) => `${m.phase}=${m.model} (${m.inputTokens}+${m.outputTokens} token)`).join('; ')}`,
+  );
+  log(
+    `Costo (virtuale, abbonamento): ${result.run.costActualEur} € · durata ${result.run.durationMs} ms · lanciata da Operatore Demo dal suo portatile`,
+  );
+  for (const f of result.files) log(`File salvato su Drive: ${f.logicalPath}/${f.name}`);
+
+  const draft = result.draft;
+  if (!draft) throw new Error('la demo si aspettava una bozza');
+  h('4. Approvazioni: la bozza attende');
+  log(
+    `"${draft.title}" · livello ${draft.level} · pubblicazione: ${draft.isPublication ? 'sì (la approva solo il Capo)' : 'no'} · stato ${draft.status}`,
+  );
+  log(`Testo proposto: ${(draft.payload as { testo: string }).testo}`);
+
+  const gate = new ActionGate(capo);
+  const executorOfActions = new ApprovedActionExecutor({
+    store: capo,
+    bus,
+    agents: registry,
+    handlers: {
+      'clark-kent.rispondi-recensione': async ({ payload }) => {
+        const p = payload as { reviewId: string; testo: string };
+        const guarded = guardGhl(ghl, { workspaceId: WS, clientId: CLIENT, agentSlug: 'clark-kent', gate });
+        await guarded.replyToReview({
+          locationId: 'loc_demo_001',
+          reviewId: p.reviewId,
+          text: p.testo,
+          draftId: draft.id,
+        });
+        return { result: { pubblicata: true, reviewId: p.reviewId, simulata: true } };
+      },
+    },
+  });
+
+  h("5. Il gate blocca finché non c'è l'approvazione giusta");
+  const blocked = await executorOfActions.execute(draft.id, U.giovanni).then(
+    () => 'eseguita senza approvazione (non dovrebbe)',
+    (e: GateError) => e.message,
+  );
+  log(`Senza approvazione: ${blocked}`);
+  const managerTry = await manager.drafts.decide(draft.id, { status: 'approved' }).then(
+    () => 'approvata (non dovrebbe)',
+    (e: Error) => e.message,
+  );
+  log(`Il Manager prova ad approvare una pubblicazione: ${managerTry}`);
+
+  h('6. Il Capo approva; il gate autorizza la pubblicazione simulata');
+  const approved = await capo.drafts.decide(draft.id, { status: 'approved' });
+  log(`Bozza ${approved.status} da Giovanni (Capo) il ${approved.decidedAt}`);
+  const executed = await executorOfActions.execute(draft.id, U.giovanni);
+  log(`Azione eseguita: stato bozza "${executed.status}", esito ${JSON.stringify(executed.executionResult)}`);
+  log(`Chiamate alla porta GHL finta: ${JSON.stringify(ghl.calls.map((c) => c.method))}`);
+
+  const again = await executorOfActions.execute(draft.id, U.giovanni).then(
+    () => 'eseguita di nuovo (non dovrebbe)',
+    (e: GateError) => e.message,
+  );
+  log(`Seconda esecuzione della stessa bozza: ${again}`);
+  const guarded = guardGhl(ghl, { workspaceId: WS, clientId: CLIENT, agentSlug: 'clark-kent', gate });
+  const unlinked = await guarded.listReviews({ locationId: 'loc_di_un_altro_cliente' }).then(
+    () => 'consentita (non dovrebbe)',
+    (e: GateError) => e.message,
+  );
+  log(`Chiamata verso un account non agganciato al cliente: ${unlinked}`);
+
+  h('7. Feed attività del workspace');
+  for (const a of (await capo.collaboration.listActivity(WS, { limit: 6 })).reverse())
+    log(`  ${a.createdAt.slice(11, 19)} ${a.summary}`);
+
+  await root.close();
+  log('\nDemo completata.');
+  return {
+    runStatus: result.run.status,
+    draftStatusBeforeApproval: draft.status,
+    draftStatusAfter: executed.status,
+    attempts: result.run.attempts,
+    blockedBeforeApproval: blocked,
+    managerBlocked: managerTry,
+    publishedCalls: ghl.calls.length,
+    secondExecutionBlocked: again,
+    unlinkedAccountBlocked: unlinked,
+  };
+}

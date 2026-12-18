@@ -1,0 +1,94 @@
+import type { ActivityEvent, Id, JobKind } from '../contracts/index.ts';
+import { dbSizeLevel, SUPABASE_FREE_DB_LIMIT_BYTES } from '../defaults/index.ts';
+import { type Runner, RunnerRefusal } from '../runner/runner.ts';
+import type { HqStore } from '../store/extensions.ts';
+import { type JobHandler, JobSkipped } from './worker.ts';
+
+/** `agent_run` e `automation`: lanciano il runner sul computer che ha preso il job. */
+export function createRunnerHandler(runner: Runner): JobHandler {
+  return async (job, ctx) => {
+    if (!job.agentSlug) throw new Error('job senza agente');
+    const payload = job.payload as { options?: Record<string, never>; instructions?: string };
+    try {
+      const result = await runner.launch({
+        workspaceId: job.workspaceId,
+        agentSlug: job.agentSlug,
+        clientId: job.clientId,
+        automationId: job.automationId,
+        options: (payload.options ?? {}) as never,
+        instructions: typeof payload.instructions === 'string' ? payload.instructions : undefined,
+        launchedBy: job.source === 'manual' ? (job.createdBy ?? ctx.userId) : null,
+        deviceId: ctx.deviceId,
+        jobId: job.id,
+        signal: ctx.signal,
+      });
+      // Una run bocciata dal controllo qualità si segnala, ma non si ritenta (brucerebbe quota inutilmente).
+      if (result.outcome === 'failed') throw new Error(result.run.error ?? 'run fallita');
+      return { runId: result.run.id, outcome: result.outcome, draftId: result.draft?.id ?? null };
+    } catch (e) {
+      // Agente spento o non attivo nel frattempo: il job si chiude senza errore.
+      if (e instanceof RunnerRefusal) throw new JobSkipped(e.message);
+      throw e;
+    }
+  };
+}
+
+export type DbSizeReport = {
+  dbSizeBytes: number;
+  ratio: number;
+  level: 'ok' | 'warning' | 'critical';
+  warned: boolean;
+};
+
+/**
+ * Job "heartbeat": una query leggera che tiene vivo il progetto gratuito (si ferma dopo 7 giorni senza attività)
+ * e controlla `db_size_bytes()`: sopra l'80% di 0,5 GB scrive un avviso nel feed attività (al massimo uno al giorno).
+ */
+export function createHeartbeatHandler(deps: { store: HqStore; now?: () => Date }): JobHandler {
+  return async (job): Promise<DbSizeReport> => {
+    const report = await checkDbSize(deps.store, job.workspaceId, deps.now?.() ?? new Date());
+    return report;
+  };
+}
+
+export async function checkDbSize(store: HqStore, workspaceId: Id, now: Date): Promise<DbSizeReport> {
+  const bytes = await store.workspaces.dbSizeBytes();
+  const level = dbSizeLevel(bytes);
+  const ratio = bytes / SUPABASE_FREE_DB_LIMIT_BYTES;
+  let warned = false;
+  if (level !== 'ok') {
+    const recent: ActivityEvent[] = await store.collaboration.listActivity(workspaceId, { limit: 50 });
+    const dayAgo = now.getTime() - 24 * 3600_000;
+    const already = recent.some(
+      (a) => a.type === 'system.db_size_warning' && new Date(a.createdAt).getTime() > dayAgo,
+    );
+    if (!already) {
+      const mb = (bytes / 1024 / 1024).toFixed(0);
+      await store.collaboration.logActivity({
+        workspaceId,
+        clientId: null,
+        actor: { type: 'system' },
+        type: 'system.db_size_warning',
+        summary: `Il database usa ${mb} MB su 500 MB del piano gratuito (${Math.round(ratio * 100)}%): ripulisci gli eventi vecchi o passa i dati su Drive.`,
+        subject: { type: 'database', id: 'supabase' },
+        payload: { bytes, level },
+      });
+      warned = true;
+    }
+  }
+  return { dbSizeBytes: bytes, ratio, level, warned };
+}
+
+/** Handler pronti per i tipi di job che il core sa eseguire da solo. */
+export function createDefaultHandlers(deps: {
+  runner: Runner;
+  store: HqStore;
+  now?: () => Date;
+}): Partial<Record<JobKind, JobHandler>> {
+  const run = createRunnerHandler(deps.runner);
+  return {
+    agent_run: run,
+    automation: run,
+    heartbeat: createHeartbeatHandler({ store: deps.store, now: deps.now }),
+  };
+}

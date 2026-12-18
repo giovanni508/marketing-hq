@@ -1,0 +1,472 @@
+import { DEMO_USER_IDS, PILOT_CLIENT_ID, WORKSPACE_IDS } from '@hq/core';
+import { devices } from '@hq/core/fixtures';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { PgliteDataStore } from '../src/pglite.ts';
+
+const U = DEMO_USER_IDS;
+const WS = WORKSPACE_IDS.salesProcess;
+const CLIENT = PILOT_CLIENT_ID;
+const [PC_UFFICIO, PORTATILE_SOCIO] = devices.map((d) => d.id) as [string, string];
+
+let root: PgliteDataStore;
+let capo: PgliteDataStore;
+let manager: PgliteDataStore;
+let operatore: PgliteDataStore;
+let viewer: PgliteDataStore;
+
+beforeAll(async () => {
+  root = await PgliteDataStore.create();
+  capo = root.asUser(U.giovanni);
+  manager = root.asUser(U.socio);
+  operatore = root.asUser(U.operatore);
+  viewer = root.asUser(U.ospite);
+});
+afterAll(async () => {
+  await root.close();
+});
+
+const errorOf = async (p: Promise<unknown>): Promise<string> => {
+  try {
+    await p;
+  } catch (e) {
+    return (e as Error).message;
+  }
+  throw new Error("attesa un'eccezione");
+};
+
+const newDraft = (extra: Partial<{ level: 'draft' | 'action' | 'spend'; isPublication: boolean }> = {}) =>
+  operatore.drafts.create({
+    workspaceId: WS,
+    runId: null,
+    clientId: CLIENT,
+    agentSlug: 'clark-kent',
+    actionId: 'rispondi-recensione',
+    level: extra.level ?? 'action',
+    isPublication: extra.isPublication ?? false,
+    title: 'Risposta a una recensione',
+    rationale: 'Test',
+    estimatedImpact: null,
+    estimatedCostEur: null,
+    payload: { testo: 'Grazie!' },
+    originalPayload: null,
+    diff: null,
+    status: 'pending',
+    decisionReason: null,
+    createdBy: U.operatore,
+    executedAt: null,
+    executionResult: null,
+    driveLinks: [],
+    lockedBy: null,
+    lockedUntil: null,
+  });
+
+describe('PgliteDataStore: lettura', () => {
+  it('listMine restituisce i workspace con il ruolo della persona', async () => {
+    const mine = await capo.workspaces.listMine();
+    expect(mine.map((w) => [w.slug, w.role]).sort()).toEqual([
+      ['giovanni', 'capo'],
+      ['sales-process', 'capo'],
+    ]);
+    expect((await viewer.workspaces.listMine()).map((w) => w.role)).toEqual(['viewer']);
+  });
+
+  it('impostazioni, membri, clienti e toggle degli agenti', async () => {
+    const settings = await capo.workspaces.getSettings(WS);
+    expect(settings.monthlySpendCapEur).toBe(0);
+    expect(settings.briefingTime).toMatch(/^\d\d:\d\d$/);
+    expect((await capo.workspaces.listMembers(WS)).length).toBeGreaterThanOrEqual(4);
+
+    const clients = await operatore.clients.list(WS);
+    expect(clients.map((c) => c.id)).toContain(CLIENT);
+    const mine = await operatore.clients.list(WS, { assignedTo: U.operatore });
+    expect(mine.map((c) => c.id)).toEqual([CLIENT]);
+
+    const toggles = await operatore.clients.listAgentToggles(CLIENT);
+    expect(toggles).toHaveLength(19);
+    expect(toggles.filter((t) => t.enabled).map((t) => t.agentSlug)).toContain('alfred');
+  });
+
+  it('dbSizeBytes passa dalla funzione db_size_bytes', async () => {
+    expect(await capo.workspaces.dbSizeBytes()).toBeGreaterThan(1_000_000);
+  });
+
+  it('account e settori del cliente (estensioni)', async () => {
+    const accounts = await operatore.clientExtras.listAccounts(CLIENT);
+    expect(accounts.map((a) => a.service).sort()).toEqual(['ghl', 'meta-ads']);
+    const sectors = await operatore.clientExtras.listSectors(CLIENT);
+    expect(sectors[0]).toMatchObject({ slug: 'fitness', isPrimary: true });
+    expect(await operatore.clientExtras.memberAccess(WS, U.socio, CLIENT)).toEqual({
+      role: 'manager',
+      isAssigned: true,
+    });
+  });
+});
+
+describe('PgliteDataStore: le RLS valgono attraverso il DataStore', () => {
+  it('un Viewer non scrive (insert rifiutato dalle RLS, update a zero righe)', async () => {
+    const msg = await errorOf(
+      viewer.runs.create({
+        workspaceId: WS,
+        agentSlug: 'clark-kent',
+        clientId: CLIENT,
+        automationId: null,
+        chainRunId: null,
+        jobId: null,
+        status: 'queued',
+        input: {},
+        launchedBy: null,
+        deviceId: null,
+        promptVersionId: null,
+        modelUsage: [],
+        costEstimatedEur: 0,
+        costActualEur: null,
+        score: null,
+        attempts: 1,
+        error: null,
+        startedAt: null,
+        finishedAt: null,
+        durationMs: null,
+      }),
+    );
+    expect(msg).toMatch(/row-level security/i);
+    expect(await errorOf(viewer.clients.update(CLIENT, { description: 'x' }))).toMatch(
+      /nessuna riga aggiornata/,
+    );
+    expect(await errorOf(viewer.clients.setAgentEnabled(CLIENT, 'tony-stark', true))).toMatch(
+      /row-level security/i,
+    );
+  });
+
+  it('un Operatore non cambia i toggle degli agenti, un Manager assegnato sì (e finisce nel feed)', async () => {
+    expect(await errorOf(operatore.clients.setAgentEnabled(CLIENT, 'wanda-maximoff', true))).toMatch(
+      /row-level security/i,
+    );
+    const t = await manager.clients.setAgentEnabled(CLIENT, 'wanda-maximoff', true);
+    expect(t).toMatchObject({ agentSlug: 'wanda-maximoff', enabled: true, updatedBy: U.socio });
+    const feed = await manager.collaboration.listActivity(WS, { clientId: CLIENT, limit: 5 });
+    expect(feed.some((a) => a.type === 'client_agent.toggled')).toBe(true);
+    await manager.clients.setAgentEnabled(CLIENT, 'wanda-maximoff', false);
+  });
+
+  it('bozze: il Manager approva le non-pubblicazioni, solo il Capo spese e pubblicazioni, il Viewer niente', async () => {
+    const normal = await newDraft({ level: 'action' });
+    expect(normal).toMatchObject({ status: 'pending', requiresCapo: false, createdBy: U.operatore });
+
+    expect(await errorOf(operatore.drafts.decide(normal.id, { status: 'approved' }))).toMatch(
+      /permesso negato/,
+    );
+    expect(await errorOf(viewer.drafts.decide(normal.id, { status: 'approved' }))).toMatch(
+      /nessuna riga aggiornata/,
+    );
+    const ok = await manager.drafts.decide(normal.id, { status: 'approved' });
+    expect(ok).toMatchObject({ status: 'approved', decidedBy: U.socio });
+
+    const pub = await newDraft({ level: 'action', isPublication: true });
+    expect(pub.requiresCapo).toBe(true);
+    expect(await errorOf(manager.drafts.decide(pub.id, { status: 'approved' }))).toMatch(/solo il Capo/);
+    expect((await capo.drafts.decide(pub.id, { status: 'approved' })).decidedBy).toBe(U.giovanni);
+
+    const spend = await newDraft({ level: 'spend' });
+    expect(await errorOf(manager.drafts.decide(spend.id, { status: 'rejected', reason: 'no' }))).toMatch(
+      /solo il Capo/,
+    );
+  });
+
+  it('bozza modificata: conserva il payload originale e il diff; il rifiuto richiede un motivo', async () => {
+    const d = await newDraft();
+    const edited = await capo.drafts.decide(d.id, {
+      status: 'edited',
+      payload: { testo: 'Grazie di cuore!' },
+      diff: '-Grazie!\n+Grazie di cuore!',
+    });
+    expect(edited).toMatchObject({
+      status: 'edited',
+      payload: { testo: 'Grazie di cuore!' },
+      originalPayload: { testo: 'Grazie!' },
+    });
+    expect(edited.diff).toContain('+Grazie di cuore!');
+
+    const executed = await capo.drafts.markExecuted(d.id, { ok: true, executionResult: { esito: 'ok' } });
+    expect(executed).toMatchObject({ status: 'executed', executionResult: { esito: 'ok' } });
+
+    const r = await newDraft();
+    expect(await errorOf(capo.drafts.decide(r.id, { status: 'rejected' }))).toMatch(/motivo/);
+    expect(
+      (await capo.drafts.decide(r.id, { status: 'rejected', reason: 'tono sbagliato' })).decisionReason,
+    ).toBe('tono sbagliato');
+  });
+
+  it('lock morbido sulle bozze: il secondo utente è bloccato finché dura il lock', async () => {
+    const d = await newDraft();
+    const locked = await operatore.drafts.lock(d.id, 60);
+    expect(locked.lockedBy).toBe(U.operatore);
+    expect(await errorOf(manager.drafts.lock(d.id, 60))).toMatch(/già in modifica/);
+    await operatore.drafts.unlock(d.id);
+    expect((await manager.drafts.lock(d.id, 60)).lockedBy).toBe(U.socio);
+  });
+});
+
+describe('PgliteDataStore: coda job', () => {
+  it('enqueue con dedupeKey non crea doppioni; claim, heartbeat e completamento', async () => {
+    const input = {
+      workspaceId: WS,
+      kind: 'agent_run' as const,
+      source: 'manual' as const,
+      clientId: CLIENT,
+      agentSlug: 'clark-kent',
+      payload: { a: 1 },
+      dedupeKey: 'test:uno',
+    };
+    const j1 = await operatore.jobs.enqueue(input);
+    expect(j1).toMatchObject({ status: 'queued', createdBy: U.operatore });
+    expect(await operatore.jobs.enqueue(input)).toBeNull();
+
+    const claimed = await operatore.jobs
+      .claim(
+        PORTATILE_SOCIO.replace(/./, (c) => c),
+        ['claude'],
+      )
+      .catch((e: Error) => e);
+    expect(claimed).toBeInstanceOf(Error); // il computer del socio non è dell'operatore
+
+    const mine = devices.find((d) => d.userId === U.operatore)!.id;
+    const job = await operatore.jobs.claim(mine, ['claude', 'google-drive']);
+    expect(job?.id).toBe(j1?.id);
+    expect(job).toMatchObject({ status: 'claimed', claimedBy: mine, attempts: 1 });
+    expect(await operatore.jobs.heartbeat(mine, 120)).toBe(1);
+    const started = await operatore.jobs.start(job!.id, mine);
+    expect(started.status).toBe('running');
+    const done = await operatore.jobs.complete(job!.id, mine, { fatto: true });
+    expect(done).toMatchObject({ status: 'succeeded', result: { fatto: true } });
+    expect(await operatore.jobs.claim(mine, ['claude'])).toBeNull();
+  });
+
+  it('il Viewer non accoda job; fail con retry rimette in coda', async () => {
+    expect(
+      await errorOf(
+        viewer.jobs.enqueue({ workspaceId: WS, kind: 'heartbeat', source: 'system', clientId: CLIENT }),
+      ),
+    ).toMatch(/row-level security/i);
+    const j = await capo.jobs.enqueue({
+      workspaceId: WS,
+      kind: 'heartbeat',
+      source: 'manual',
+      clientId: null,
+    });
+    const dev = PC_UFFICIO;
+    const c = await capo.jobs.claim(dev, ['claude']);
+    expect(c?.id).toBe(j?.id);
+    const failed = await capo.jobs.fail(c!.id, dev, 'errore di prova', 0);
+    expect(failed).toMatchObject({ status: 'queued', lastError: 'errore di prova' });
+    const again = await capo.jobs.claim(dev, ['claude']);
+    expect(again?.attempts).toBe(2);
+    expect((await capo.jobs.cancel(again!.id)).status).toBe('cancelled');
+  });
+});
+
+describe('PgliteDataStore: memoria, lezioni, collaborazione, costi, social', () => {
+  it('memoria: scrittura, ricerca full-text in italiano, append, archivio', async () => {
+    const e = await operatore.memory.write({
+      workspaceId: WS,
+      scope: 'client',
+      clientId: CLIENT,
+      sectorId: null,
+      agentSlug: null,
+      title: 'Orari della palestra',
+      body: 'La palestra apre alle 7 e chiude alle 22. Il lunedì è chiusa la sala corsi.',
+      author: { type: 'person', userId: U.operatore },
+      runId: null,
+      confidence: 0.9,
+      expiresAt: null,
+      tags: ['orari'],
+    });
+    expect(e).toMatchObject({
+      status: 'active',
+      author: { type: 'person', userId: U.operatore },
+      confidence: 0.9,
+    });
+    const found = await operatore.memory.search({
+      workspaceId: WS,
+      text: 'palestra chiude',
+      clientId: CLIENT,
+      includeArchived: false,
+      limit: 10,
+    });
+    expect(found.map((x) => x.id)).toContain(e.id);
+    expect(found[0]?.rank).toBeGreaterThan(0);
+    const appended = await operatore.memory.append(e.id, 'Aggiornamento: apre anche la domenica mattina.');
+    expect(appended.body).toContain('domenica');
+    expect((await capo.memory.archive(e.id)).status).toBe('archived');
+    expect(
+      await errorOf(
+        viewer.memory.write({
+          workspaceId: WS,
+          scope: 'team',
+          clientId: null,
+          sectorId: null,
+          agentSlug: null,
+          title: 'x',
+          body: 'y',
+          author: { type: 'person', userId: U.ospite },
+          runId: null,
+          confidence: null,
+          expiresAt: null,
+          tags: [],
+        }),
+      ),
+    ).toMatch(/row-level security/i);
+  });
+
+  it('lezioni: la propone chi opera, la decide solo il Capo', async () => {
+    const l = await operatore.learning.proposeLesson({
+      workspaceId: WS,
+      scope: 'agent',
+      clientId: null,
+      sectorId: null,
+      agentSlug: 'clark-kent',
+      text: 'Nelle risposte negative ringrazia sempre per prima cosa.',
+      evidence: [{ kind: 'note', summary: 'prova' }],
+      proposedBy: { type: 'agent', agentSlug: 'clark-kent' },
+    });
+    expect(l.status).toBe('proposed');
+    expect(await errorOf(manager.learning.decideLesson(l.id, 'active'))).toMatch(/nessuna riga aggiornata/);
+    expect((await capo.learning.decideLesson(l.id, 'active')).decidedBy).toBe(U.giovanni);
+    expect(
+      (await capo.learning.listLessons(WS, { status: 'active', agentSlug: 'clark-kent' })).map((x) => x.id),
+    ).toContain(l.id);
+  });
+
+  it('presenza, feed attività, computer e stato dei connettori', async () => {
+    const p = await operatore.collaboration.upsertPresence({
+      workspaceId: WS,
+      userId: U.operatore,
+      deviceId: null,
+      clientId: CLIENT,
+      view: 'cliente',
+      editingDraftId: null,
+    });
+    const p2 = await operatore.collaboration.upsertPresence({ ...p, view: 'approvazioni' });
+    expect(p2.view).toBe('approvazioni');
+    const all = await capo.collaboration.listPresence(WS, { clientId: CLIENT });
+    expect(all.filter((x) => x.userId === U.operatore && x.deviceId === null)).toHaveLength(1);
+
+    const act = await operatore.collaboration.logActivity({
+      workspaceId: WS,
+      clientId: CLIENT,
+      actor: { type: 'person', userId: U.operatore },
+      type: 'run.started',
+      summary: 'Operatore ha lanciato Clark Kent',
+      subject: { type: 'run', id: 'abc' },
+      payload: {},
+    });
+    expect(act.actor).toEqual({ type: 'person', userId: U.operatore });
+    expect(
+      await errorOf(
+        operatore.collaboration.logActivity({
+          workspaceId: WS,
+          clientId: CLIENT,
+          actor: { type: 'person', userId: U.giovanni },
+          type: 'run.started',
+          summary: 'finto',
+          subject: null,
+          payload: {},
+        }),
+      ),
+    ).toMatch(/row-level security/i);
+
+    const dev = await operatore.collaboration.registerDevice({
+      workspaceId: WS,
+      userId: U.operatore,
+      machineId: 'machine-nuova',
+      name: 'Nuovo PC',
+      platform: 'linux',
+      appVersion: '0.1.0',
+      capabilities: ['claude'],
+    });
+    expect(dev.capabilities).toEqual(['claude']);
+    const cs = await operatore.collaboration.upsertConnectorStatus({
+      workspaceId: WS,
+      userId: U.operatore,
+      deviceId: dev.id,
+      connectorId: 'ghl',
+      light: 'green',
+      accountLabel: 'Operatore',
+      latencyMs: 120,
+      detail: null,
+    });
+    expect(cs.light).toBe('green');
+    expect(
+      (await operatore.collaboration.listConnectorStatus(WS, { userId: U.operatore })).length,
+    ).toBeGreaterThan(0);
+  });
+
+  it('costi: registrazione e somma mensile', async () => {
+    const now = new Date();
+    const month = now.toISOString().slice(0, 7);
+    const before = await capo.costs.monthTotalEur(WS, month);
+    await operatore.costs.record({
+      workspaceId: WS,
+      runId: null,
+      draftId: null,
+      clientId: CLIENT,
+      service: 'muapi',
+      model: 'img',
+      units: 2,
+      unit: 'image',
+      costEstimatedEur: 0.5,
+      costActualEur: 0.4,
+      userId: U.operatore,
+      accountLabel: 'agenzia',
+      confirmedBy: U.operatore,
+    });
+    const after = await capo.costs.monthTotalEur(WS, month);
+    expect(after - before).toBeCloseTo(0.4, 5);
+    expect(
+      await capo.costs.monthTotalEur(WS, month, { clientId: CLIENT, service: 'muapi' }),
+    ).toBeGreaterThanOrEqual(0.4);
+  });
+
+  it('social: piano, versioni, transizioni senza saltare passaggi', async () => {
+    const plan = await manager.social.createPlan({ workspaceId: WS, clientId: CLIENT, period: '2027-02' });
+    expect(plan.status).toBe('draft');
+    const v1 = await manager.social.addVersion({
+      workspaceId: WS,
+      planId: plan.id,
+      items: [],
+      clientFeedback: null,
+      createdByAgent: 'wanda-maximoff',
+      createdBy: U.socio,
+    });
+    expect(v1.version).toBe(1);
+    expect(await errorOf(manager.social.transition(plan.id, 'production'))).toMatch(
+      /non si salta nessuna approvazione/,
+    );
+    await manager.social.transition(plan.id, 'internal_review');
+    expect((await manager.social.transition(plan.id, 'internal_approved')).internalApprovedBy).toBe(U.socio);
+    expect((await manager.socialReader.getPlan(plan.id))?.status).toBe('internal_approved');
+    expect((await manager.socialReader.latestVersion(plan.id))?.version).toBe(1);
+  });
+});
+
+describe('agenti e prompt (estensione)', () => {
+  it('upsert dal manifest, versioni del prompt e versione attiva', async () => {
+    const { loadManifests } = await import('@hq/core');
+    const { agents } = loadManifests(
+      new URL('../../core/test/fixtures/agents', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'),
+    );
+    const clark = agents.find((a) => a.manifest.id === 'clark-kent')!;
+    const installed = await capo.agents.upsertFromManifest(WS, clark.manifest);
+    expect(installed).toMatchObject({ slug: 'clark-kent', version: '1.0.0', phase1: 'active' });
+    const v = await capo.agents.addPromptVersion({
+      workspaceId: WS,
+      agentSlug: 'clark-kent',
+      body: clark.prompt,
+      origin: 'manual',
+    });
+    expect(v.version).toBeGreaterThanOrEqual(1);
+    expect((await capo.agents.getActivePrompt(WS, 'clark-kent'))?.id).toBe(v.id);
+    expect(await errorOf(operatore.agents.upsertFromManifest(WS, clark.manifest))).toMatch(
+      /row-level security|nessuna riga/i,
+    );
+  });
+});

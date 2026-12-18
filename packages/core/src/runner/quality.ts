@@ -1,0 +1,207 @@
+import {
+  MAX_QUALITY_ATTEMPTS,
+  MIN_RUBRIC_SCORE,
+  type ModelPhase,
+  type ModelsSpec,
+  type ModelTier,
+  type RubricCriterion,
+} from '../contracts/index.ts';
+
+/**
+ * Regole di qualità effettive: la soglia non scende mai sotto 4,5 e i tentativi non superano 3, qualunque
+ * cosa dica il manifest (il contratto accetta `minScore` da 1 e `maxAttempts` fino a 5).
+ */
+export function effectiveQualityRules(e: { minScore: number; maxAttempts: number }): {
+  minScore: number;
+  maxAttempts: number;
+} {
+  return {
+    minScore: Math.max(e.minScore, MIN_RUBRIC_SCORE),
+    maxAttempts: Math.max(1, Math.min(e.maxAttempts, MAX_QUALITY_ATTEMPTS)),
+  };
+}
+
+export interface Critique {
+  scores: Record<string, number>;
+  issues: string[];
+  summary: string;
+}
+
+/** Estrae il primo oggetto JSON da un testo (anche dentro un blocco ```json). */
+export function extractJsonObject(text: string): unknown | null {
+  const fenced = /```(?:json)?\s*([\s\S]*?)```/i.exec(text);
+  const candidates = [fenced?.[1], text];
+  for (const c of candidates) {
+    if (!c) continue;
+    const start = c.indexOf('{');
+    if (start < 0) continue;
+    // Cerca la chiusura bilanciata.
+    let depth = 0;
+    let inString = false;
+    let escaped = false;
+    for (let i = start; i < c.length; i++) {
+      const ch = c[i];
+      if (inString) {
+        if (escaped) escaped = false;
+        else if (ch === '\\') escaped = true;
+        else if (ch === '"') inString = false;
+        continue;
+      }
+      if (ch === '"') inString = true;
+      else if (ch === '{') depth++;
+      else if (ch === '}') {
+        depth--;
+        if (depth === 0) {
+          try {
+            return JSON.parse(c.slice(start, i + 1));
+          } catch {
+            break;
+          }
+        }
+      }
+    }
+  }
+  return null;
+}
+
+/** Legge la risposta del revisore. Restituisce null se manca un criterio o il formato è sbagliato. */
+export function parseCritique(text: string, rubric: RubricCriterion[]): Critique | null {
+  const json = extractJsonObject(text);
+  if (!json || typeof json !== 'object') return null;
+  const obj = json as { scores?: unknown; issues?: unknown; summary?: unknown };
+  if (!obj.scores || typeof obj.scores !== 'object') return null;
+  const scores: Record<string, number> = {};
+  for (const c of rubric) {
+    const v = (obj.scores as Record<string, unknown>)[c.id];
+    if (typeof v !== 'number' || !Number.isFinite(v) || v < 1 || v > 5) return null;
+    scores[c.id] = v;
+  }
+  return {
+    scores,
+    issues: Array.isArray(obj.issues) ? obj.issues.filter((i): i is string => typeof i === 'string') : [],
+    summary: typeof obj.summary === 'string' ? obj.summary : '',
+  };
+}
+
+/** Criteri sotto soglia. */
+export function failedCriteria(
+  scores: Record<string, number>,
+  rubric: RubricCriterion[],
+  minScore: number,
+): string[] {
+  return rubric.filter((c) => (scores[c.id] ?? 0) < minScore).map((c) => c.id);
+}
+
+/** Modello e fase del tentativo: dopo 2 bocciature si passa al modello di escalation. */
+export function modelForAttempt(
+  attempt: number,
+  models: ModelsSpec,
+): { phase: Extract<ModelPhase, 'draft' | 'escalation'>; model: ModelTier } {
+  return attempt > 2
+    ? { phase: 'escalation', model: models.escalation }
+    : { phase: 'draft', model: models.draft };
+}
+
+export interface AttemptRecord {
+  attempt: number;
+  phase: 'draft' | 'escalation';
+  model: ModelTier;
+  text: string;
+  /** Null se il manifest non prevede autocritica (`critique: null`). */
+  scores: Record<string, number> | null;
+  issues: string[];
+  failed: string[];
+  passed: boolean;
+}
+
+export interface QualityResult {
+  passed: boolean;
+  /** Ultima consegna (anche se non ha superato la soglia). */
+  text: string;
+  scores: Record<string, number> | null;
+  attempts: AttemptRecord[];
+  /** Criteri ancora sotto soglia nell'ultimo tentativo. */
+  failedCriteria: string[];
+}
+
+export interface QualityCycleParams {
+  rubric: RubricCriterion[];
+  minScore: number;
+  maxAttempts: number;
+  models: ModelsSpec;
+  /** Produce (o rivede) la consegna con il modello indicato. */
+  draft(input: {
+    attempt: number;
+    phase: 'draft' | 'escalation';
+    model: ModelTier;
+    revision?: { previous: string; scores: Record<string, number>; issues: string[]; attempt: number };
+  }): Promise<string>;
+  /** Fa valutare la consegna al revisore. Restituisce il testo della risposta. */
+  critique(input: { attempt: number; model: ModelTier; deliverable: string }): Promise<string>;
+  onAttempt?(record: AttemptRecord): void | Promise<void>;
+}
+
+/**
+ * Ciclo di qualità: bozza → autocritica con la rubrica → revisione.
+ * La consegna passa solo con almeno `minScore` su OGNI criterio; massimo `maxAttempts` tentativi;
+ * dopo 2 bocciature il tentativo successivo usa il modello di escalation; poi si segnala il problema.
+ */
+export async function runQualityCycle(p: QualityCycleParams): Promise<QualityResult> {
+  const attempts: AttemptRecord[] = [];
+  let revision: Parameters<QualityCycleParams['draft']>[0]['revision'];
+  let last = '';
+  const { minScore, maxAttempts } = effectiveQualityRules(p);
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const { phase, model } = modelForAttempt(attempt, p.models);
+    const text = await p.draft({ attempt, phase, model, revision });
+    last = text;
+
+    if (p.models.critique === null) {
+      const rec: AttemptRecord = {
+        attempt,
+        phase,
+        model,
+        text,
+        scores: null,
+        issues: [],
+        failed: [],
+        passed: true,
+      };
+      attempts.push(rec);
+      await p.onAttempt?.(rec);
+      return { passed: true, text, scores: null, attempts, failedCriteria: [] };
+    }
+
+    const raw = await p.critique({ attempt, model: p.models.critique, deliverable: text });
+    const critique = parseCritique(raw, p.rubric);
+    const scores = critique?.scores ?? Object.fromEntries(p.rubric.map((c) => [c.id, 1]));
+    const issues = critique
+      ? critique.issues
+      : ['La risposta del revisore non era valida: la consegna non è stata verificata e non può passare.'];
+    const failed = critique ? failedCriteria(scores, p.rubric, minScore) : p.rubric.map((c) => c.id);
+    const rec: AttemptRecord = {
+      attempt,
+      phase,
+      model,
+      text,
+      scores: critique ? scores : null,
+      issues,
+      failed,
+      passed: failed.length === 0,
+    };
+    attempts.push(rec);
+    await p.onAttempt?.(rec);
+    if (rec.passed) return { passed: true, text, scores, attempts, failedCriteria: [] };
+    revision = { previous: text, scores, issues, attempt: attempt + 1 };
+  }
+
+  const lastRec = attempts[attempts.length - 1];
+  return {
+    passed: false,
+    text: last,
+    scores: lastRec?.scores ?? null,
+    attempts,
+    failedCriteria: lastRec?.failed ?? [],
+  };
+}
