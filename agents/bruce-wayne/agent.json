@@ -1,0 +1,190 @@
+{
+  "contractsVersion": "1.0.0",
+  "id": "bruce-wayne",
+  "version": "1.0.0",
+  "name": "Bruce Wayne",
+  "role": "Analisi concorrenza",
+  "color": "#A8B3C2",
+  "station": "osservatorio",
+  "phase1": "coming_soon",
+  "models": {
+    "default": "sonnet",
+    "draft": "sonnet",
+    "critique": "opus",
+    "escalation": "opus",
+    "light": "haiku"
+  },
+  "requires": {
+    "mcp": [
+      "meta-ads"
+    ],
+    "optionalMcp": []
+  },
+  "memory": {
+    "scopes": [
+      "client",
+      "sector",
+      "team",
+      "agent"
+    ],
+    "writes": [
+      "client",
+      "agent"
+    ]
+  },
+  "output": {
+    "folder": "03_Marketing/Analisi concorrenza"
+  },
+  "options": {
+    "type": "object",
+    "properties": {
+      "competitor_extra": {
+        "type": "array",
+        "title": "Competitor aggiuntivi da monitorare",
+        "items": {
+          "type": "string"
+        },
+        "default": []
+      },
+      "paese_ad_library": {
+        "type": "string",
+        "title": "Paese per la Meta Ad Library",
+        "default": "IT"
+      }
+    },
+    "additionalProperties": false
+  },
+  "actions": [
+    {
+      "id": "report-concorrenti",
+      "name": "Report concorrenti",
+      "description": "Report settimanale su annunci, offerte e posizionamento dei competitor.",
+      "level": "draft"
+    },
+    {
+      "id": "radar-offerte",
+      "name": "Radar offerte e prezzi",
+      "description": "Tabella di offerte e prezzi pubblici dei competitor con link alle fonti.",
+      "level": "draft"
+    },
+    {
+      "id": "analisi-gap",
+      "name": "Analisi gap e opportunità",
+      "description": "Spazi lasciati liberi dai competitor e angoli consigliati per il cliente.",
+      "level": "draft"
+    }
+  ],
+  "automations": [
+    {
+      "id": "bruce-wayne.report-concorrenti",
+      "number": 1,
+      "name": "Report concorrenti",
+      "trigger": {
+        "type": "schedule",
+        "cron": "0 8 * * 1",
+        "timezone": "Europe/Rome"
+      },
+      "tools": [
+        "web",
+        "meta-ads"
+      ],
+      "level": "draft",
+      "outputFolder": "03_Marketing/Analisi concorrenza",
+      "actionId": "report-concorrenti",
+      "options": {
+        "max_competitor": 5
+      },
+      "phase1": "coming_soon",
+      "defaultEnabled": false
+    },
+    {
+      "id": "bruce-wayne.monitor-annunci-competitor",
+      "number": 2,
+      "name": "Monitor nuovi annunci dei competitor",
+      "trigger": {
+        "type": "schedule",
+        "cron": "0 7 * * *",
+        "timezone": "Europe/Rome"
+      },
+      "tools": [
+        "meta-ads"
+      ],
+      "level": "read",
+      "options": {
+        "soglia_nuovi_annunci_alert": 3
+      },
+      "phase1": "coming_soon",
+      "defaultEnabled": false
+    },
+    {
+      "id": "bruce-wayne.radar-offerte-prezzi",
+      "number": 3,
+      "name": "Radar offerte e prezzi",
+      "trigger": {
+        "type": "schedule",
+        "cron": "0 9 * * 2",
+        "timezone": "Europe/Rome"
+      },
+      "tools": [
+        "web"
+      ],
+      "level": "draft",
+      "outputFolder": "03_Marketing/Analisi concorrenza",
+      "actionId": "radar-offerte",
+      "options": {},
+      "phase1": "coming_soon",
+      "defaultEnabled": false
+    },
+    {
+      "id": "bruce-wayne.analisi-gap-opportunita",
+      "number": 4,
+      "name": "Analisi gap e opportunità per un cliente",
+      "trigger": {
+        "type": "manual"
+      },
+      "tools": [
+        "web",
+        "meta-ads"
+      ],
+      "level": "draft",
+      "outputFolder": "03_Marketing/Analisi concorrenza",
+      "actionId": "analisi-gap",
+      "options": {},
+      "phase1": "coming_soon",
+      "defaultEnabled": false
+    }
+  ],
+  "eval": {
+    "rubric": [
+      {
+        "id": "fonti-verificabili",
+        "label": "Fonti verificabili",
+        "description": "Ogni affermazione sui competitor ha un link (Ad Library, sito, pagina) e una data.",
+        "weight": 1
+      },
+      {
+        "id": "insight-azionabili",
+        "label": "Insight azionabili",
+        "description": "Le osservazioni si traducono in mosse concrete per il cliente, non in descrizioni.",
+        "weight": 1
+      },
+      {
+        "id": "completezza",
+        "label": "Completezza",
+        "description": "Copre tutti i competitor indicati e segnala quelli senza dati.",
+        "weight": 1
+      },
+      {
+        "id": "sintesi",
+        "label": "Sintesi e italiano",
+        "description": "Testo breve, ordinato per importanza, italiano impeccabile.",
+        "weight": 1
+      }
+    ],
+    "minScore": 4.5,
+    "maxAttempts": 3
+  },
+  "cost": {
+    "maxPerRunEur": 0
+  }
+}

@@ -1,0 +1,196 @@
+{
+  "contractsVersion": "1.0.0",
+  "id": "peter-parker",
+  "version": "1.0.0",
+  "name": "Peter Parker",
+  "role": "Sito e SEO",
+  "color": "#86EADB",
+  "station": "laboratorio-web",
+  "phase1": "coming_soon",
+  "models": {
+    "default": "sonnet",
+    "draft": "sonnet",
+    "critique": "sonnet",
+    "escalation": "opus",
+    "light": "haiku"
+  },
+  "requires": {
+    "mcp": [],
+    "optionalMcp": [
+      "google-business"
+    ]
+  },
+  "memory": {
+    "scopes": [
+      "client",
+      "sector",
+      "team",
+      "agent"
+    ],
+    "writes": [
+      "client",
+      "agent"
+    ]
+  },
+  "output": {
+    "folder": "05_Sito e SEO"
+  },
+  "options": {
+    "type": "object",
+    "properties": {
+      "dominio": {
+        "type": "string",
+        "title": "Dominio del sito",
+        "format": "uri"
+      },
+      "keyword_principali": {
+        "type": "array",
+        "title": "Keyword principali",
+        "items": {
+          "type": "string"
+        },
+        "default": []
+      },
+      "area_geografica": {
+        "type": "string",
+        "title": "Area geografica (SEO locale)"
+      }
+    },
+    "additionalProperties": false
+  },
+  "actions": [
+    {
+      "id": "audit-seo",
+      "name": "Audit SEO tecnico",
+      "description": "Problemi tecnici ordinati per impatto, con prova e correzione.",
+      "level": "draft"
+    },
+    {
+      "id": "piano-articoli",
+      "name": "Piano articoli",
+      "description": "Calendario articoli da ricerca keyword con intento, titolo e scaletta.",
+      "level": "draft"
+    },
+    {
+      "id": "pubblica-post-google",
+      "name": "Post su Google Business Profile",
+      "description": "Pubblicazione di un post sulla scheda Google del cliente.",
+      "level": "action",
+      "connector": "google-business",
+      "publishes": true
+    }
+  ],
+  "automations": [
+    {
+      "id": "peter-parker.audit-seo-tecnico",
+      "number": 22,
+      "name": "Audit SEO tecnico",
+      "trigger": {
+        "type": "schedule",
+        "cron": "0 9 1 * *",
+        "timezone": "Europe/Rome"
+      },
+      "tools": [
+        "web"
+      ],
+      "level": "draft",
+      "outputFolder": "05_Sito e SEO",
+      "actionId": "audit-seo",
+      "options": {},
+      "phase1": "coming_soon",
+      "defaultEnabled": false
+    },
+    {
+      "id": "peter-parker.piano-articoli",
+      "number": 23,
+      "name": "Piano articoli da ricerca keyword",
+      "trigger": {
+        "type": "schedule",
+        "cron": "0 10 1 * *",
+        "timezone": "Europe/Rome"
+      },
+      "tools": [
+        "web"
+      ],
+      "level": "draft",
+      "outputFolder": "05_Sito e SEO",
+      "actionId": "piano-articoli",
+      "options": {
+        "articoli_al_mese": 4
+      },
+      "phase1": "coming_soon",
+      "defaultEnabled": false
+    },
+    {
+      "id": "peter-parker.post-google-business",
+      "number": 24,
+      "name": "Post per Google Business Profile",
+      "trigger": {
+        "type": "schedule",
+        "cron": "0 10 * * 3",
+        "timezone": "Europe/Rome"
+      },
+      "tools": [
+        "google-business"
+      ],
+      "level": "action",
+      "outputFolder": "05_Sito e SEO",
+      "actionId": "pubblica-post-google",
+      "options": {},
+      "phase1": "coming_soon",
+      "defaultEnabled": false
+    },
+    {
+      "id": "peter-parker.monitor-keyword",
+      "number": 25,
+      "name": "Monitor posizionamento keyword",
+      "trigger": {
+        "type": "schedule",
+        "cron": "0 7 * * 1",
+        "timezone": "Europe/Rome"
+      },
+      "tools": [
+        "web"
+      ],
+      "level": "read",
+      "options": {
+        "soglia_calo_posizioni": 5
+      },
+      "phase1": "coming_soon",
+      "defaultEnabled": false
+    }
+  ],
+  "eval": {
+    "rubric": [
+      {
+        "id": "rigore-tecnico",
+        "label": "Rigore tecnico",
+        "description": "Ogni problema ha URL, prova e correzione; niente falsi positivi.",
+        "weight": 1
+      },
+      {
+        "id": "priorita-impatto",
+        "label": "Priorità per impatto",
+        "description": "Ordine per impatto su traffico e conversioni, con stima dello sforzo.",
+        "weight": 1
+      },
+      {
+        "id": "intento-keyword",
+        "label": "Intento delle keyword",
+        "description": "Keyword scelte per intento e fattibilità, con fonte dei volumi.",
+        "weight": 1
+      },
+      {
+        "id": "italiano",
+        "label": "Italiano e chiarezza",
+        "description": "Testi chiari anche per chi non è tecnico.",
+        "weight": 1
+      }
+    ],
+    "minScore": 4.5,
+    "maxAttempts": 3
+  },
+  "cost": {
+    "maxPerRunEur": 0
+  }
+}

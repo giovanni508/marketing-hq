@@ -1,0 +1,329 @@
+{
+  "contractsVersion": "1.0.0",
+  "id": "tony-stark",
+  "version": "1.0.0",
+  "name": "Tony Stark",
+  "role": "Annunci e creatività",
+  "color": "#F15555",
+  "station": "officina",
+  "phase1": "active",
+  "models": {
+    "default": "opus",
+    "draft": "opus",
+    "critique": "opus",
+    "escalation": "opus",
+    "light": "haiku"
+  },
+  "requires": {
+    "mcp": [
+      "meta-ads"
+    ],
+    "optionalMcp": [
+      "muapi",
+      "higgsfield"
+    ]
+  },
+  "memory": {
+    "scopes": [
+      "client",
+      "sector",
+      "team",
+      "agent"
+    ],
+    "writes": [
+      "client",
+      "agent"
+    ]
+  },
+  "output": {
+    "folder": "03_Marketing/Ads Meta"
+  },
+  "options": {
+    "type": "object",
+    "properties": {
+      "obiettivo": {
+        "type": "string",
+        "title": "Obiettivo della campagna",
+        "enum": [
+          "lead",
+          "vendite",
+          "traffico",
+          "notorieta",
+          "messaggi"
+        ],
+        "default": "lead"
+      },
+      "offerta": {
+        "type": "string",
+        "title": "Offerta da promuovere (dal listino o dal brief)"
+      },
+      "target": {
+        "type": "string",
+        "title": "Pubblico di riferimento"
+      },
+      "numero_varianti": {
+        "type": "integer",
+        "title": "Numero di varianti",
+        "minimum": 3,
+        "maximum": 6,
+        "default": 3
+      },
+      "formati": {
+        "type": "array",
+        "title": "Formati Meta",
+        "items": {
+          "type": "string",
+          "enum": [
+            "1080x1080",
+            "1080x1350",
+            "1080x1920"
+          ]
+        },
+        "default": [
+          "1080x1350",
+          "1080x1920"
+        ]
+      },
+      "includi_creativita": {
+        "type": "boolean",
+        "title": "Prepara anche la bozza di spesa per le creatività",
+        "default": false
+      },
+      "modello_immagini": {
+        "type": "string",
+        "title": "Modello di immagine",
+        "default": "migliore disponibile"
+      }
+    },
+    "additionalProperties": false
+  },
+  "actions": [
+    {
+      "id": "pacchetto-annunci",
+      "name": "Pacchetto annunci",
+      "description": "Angoli, hook, testi, titoli, CTA e brief visivi per ogni variante.",
+      "level": "draft",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "varianti": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "obiettivo": {
+            "type": "string"
+          },
+          "offerta": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "varianti"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "creativita-statiche",
+      "name": "Creatività statiche nei formati Meta",
+      "description": "Generazione delle immagini delle varianti approvate, con costo stimato.",
+      "level": "spend",
+      "connector": "muapi",
+      "cost": {
+        "service": "muapi",
+        "unit": "image",
+        "maxEur": 2
+      }
+    },
+    {
+      "id": "script-video-ads",
+      "name": "Script e video ads",
+      "description": "Script, storyboard e generazione dei video ads. I video chiedono sempre conferma.",
+      "level": "spend",
+      "connector": "muapi",
+      "cost": {
+        "service": "muapi",
+        "unit": "video_second",
+        "maxEur": 10
+      }
+    },
+    {
+      "id": "refresh-creativita",
+      "name": "Refresh delle creatività in calo",
+      "description": "Nuove varianti per gli annunci con CTR in calo o frequenza alta.",
+      "level": "draft",
+      "connector": "meta-ads"
+    },
+    {
+      "id": "caricamento-campagna-pausa",
+      "name": "Caricamento campagna in pausa",
+      "description": "Crea campagna, gruppi e annunci in stato PAUSED sull’ad account del cliente.",
+      "level": "action",
+      "connector": "meta-ads"
+    }
+  ],
+  "automations": [
+    {
+      "id": "tony-stark.pacchetto-annunci",
+      "number": 5,
+      "name": "Pacchetto annunci: angoli, hook, copy, CTA",
+      "trigger": {
+        "type": "manual"
+      },
+      "tools": [
+        "hq-memory",
+        "playbook"
+      ],
+      "level": "draft",
+      "outputFolder": "03_Marketing/Ads Meta",
+      "actionId": "pacchetto-annunci",
+      "options": {
+        "numero_varianti": 3,
+        "angoli_minimi_distinti": 3
+      },
+      "phase1": "active",
+      "defaultEnabled": true
+    },
+    {
+      "id": "tony-stark.creativita-statiche",
+      "number": 6,
+      "name": "Creatività statiche nei formati Meta",
+      "trigger": {
+        "type": "manual"
+      },
+      "tools": [
+        "higgsfield",
+        "muapi"
+      ],
+      "level": "spend",
+      "outputFolder": "03_Marketing/Ads Meta",
+      "actionId": "creativita-statiche",
+      "options": {
+        "formati": [
+          "1080x1350",
+          "1080x1920"
+        ],
+        "controllo_visivo": true
+      },
+      "phase1": "active",
+      "defaultEnabled": true
+    },
+    {
+      "id": "tony-stark.script-video-ads",
+      "number": 7,
+      "name": "Script e video ads",
+      "trigger": {
+        "type": "manual"
+      },
+      "tools": [
+        "higgsfield",
+        "muapi"
+      ],
+      "level": "spend",
+      "outputFolder": "03_Marketing/Ads Meta",
+      "actionId": "script-video-ads",
+      "options": {
+        "durata_secondi": 15,
+        "conferma_sempre": true
+      },
+      "phase1": "active",
+      "defaultEnabled": true
+    },
+    {
+      "id": "tony-stark.refresh-creativita",
+      "number": 8,
+      "name": "Refresh delle creatività in calo",
+      "trigger": {
+        "type": "event",
+        "event": "meta.ctr_drop"
+      },
+      "tools": [
+        "meta-ads"
+      ],
+      "level": "draft",
+      "outputFolder": "03_Marketing/Ads Meta",
+      "actionId": "refresh-creativita",
+      "options": {
+        "calo_ctr_percentuale": 25,
+        "frequenza_max": 3.5,
+        "finestra_giorni": 7
+      },
+      "phase1": "active",
+      "defaultEnabled": true
+    },
+    {
+      "id": "tony-stark.caricamento-campagna-pausa",
+      "number": 9,
+      "name": "Caricamento campagna in pausa",
+      "trigger": {
+        "type": "after_approval",
+        "of": "tony-stark.pacchetto-annunci"
+      },
+      "tools": [
+        "meta-ads"
+      ],
+      "level": "action",
+      "outputFolder": "03_Marketing/Ads Meta",
+      "actionId": "caricamento-campagna-pausa",
+      "options": {
+        "stato_iniziale": "PAUSED",
+        "prefisso_nome": "[HQ]"
+      },
+      "phase1": "active",
+      "defaultEnabled": true
+    }
+  ],
+  "eval": {
+    "rubric": [
+      {
+        "id": "strategia-angoli",
+        "label": "Strategia e angoli",
+        "description": "Angoli davvero distinti, coerenti con obiettivo, offerta, target e fase di consapevolezza.",
+        "weight": 1.5
+      },
+      {
+        "id": "forza-hook",
+        "label": "Forza degli hook",
+        "description": "Gli hook fermano lo scroll nei primi 3 secondi con un elemento specifico (numero, scena, obiezione).",
+        "weight": 1.5
+      },
+      {
+        "id": "qualita-copy",
+        "label": "Copy e italiano",
+        "description": "Testi specifici, concreti, senza frasi generiche; italiano impeccabile; lunghezze adatte ai posizionamenti.",
+        "weight": 1
+      },
+      {
+        "id": "cta-offerta",
+        "label": "CTA e offerta",
+        "description": "Offerta chiara e verificabile dal listino, CTA coerente con l’obiettivo e con il pulsante Meta.",
+        "weight": 1
+      },
+      {
+        "id": "aderenza-brand",
+        "label": "Aderenza al brand",
+        "description": "Tono di voce, parole sì/no e regole del cliente rispettate.",
+        "weight": 1
+      },
+      {
+        "id": "policy-meta",
+        "label": "Policy pubblicitarie Meta",
+        "description": "Nessun attributo personale, nessun prima/dopo, nessuna promessa irrealistica, nessuna immagine che crei autopercezione negativa.",
+        "weight": 1.5
+      },
+      {
+        "id": "dati-verificati",
+        "label": "Dati verificati",
+        "description": "Prezzi, numeri e benchmark solo da listino, MCP o fonti linkate; stime di costo presenti prima di ogni generazione.",
+        "weight": 1
+      }
+    ],
+    "minScore": 4.5,
+    "maxAttempts": 3
+  },
+  "cost": {
+    "maxPerRunEur": 2
+  }
+}

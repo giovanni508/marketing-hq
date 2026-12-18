@@ -1,0 +1,223 @@
+{
+  "contractsVersion": "1.0.0",
+  "id": "alfred",
+  "version": "1.0.0",
+  "name": "Alfred",
+  "role": "Apprendimento e classificazione",
+  "color": "#55F1A8",
+  "station": "archivio",
+  "phase1": "active",
+  "models": {
+    "default": "opus",
+    "draft": "opus",
+    "critique": "opus",
+    "escalation": "opus",
+    "light": "haiku"
+  },
+  "requires": {
+    "mcp": [],
+    "optionalMcp": [
+      "google-drive"
+    ]
+  },
+  "memory": {
+    "scopes": [
+      "client",
+      "sector",
+      "team",
+      "agent"
+    ],
+    "writes": [
+      "client",
+      "sector",
+      "team",
+      "agent"
+    ]
+  },
+  "output": {
+    "folder": null
+  },
+  "options": {
+    "type": "object",
+    "properties": {
+      "soglia_auto_classificazione": {
+        "type": "number",
+        "title": "Confidenza minima per applicare la classificazione",
+        "minimum": 0.5,
+        "maximum": 1,
+        "default": 0.8
+      },
+      "run_minime_per_lezione": {
+        "type": "integer",
+        "title": "Run minime a sostegno di una lezione",
+        "minimum": 2,
+        "maximum": 50,
+        "default": 5
+      }
+    },
+    "additionalProperties": false
+  },
+  "actions": [
+    {
+      "id": "valutazione-run",
+      "name": "Valutazione della run",
+      "description": "Punteggio 1–5 della run combinando autovalutazione, feedback e KPI.",
+      "level": "read"
+    },
+    {
+      "id": "proposta-lezioni",
+      "name": "Proposta di lezioni",
+      "description": "Lezioni con evidenze e livello di destinazione, nel Laboratorio apprendimento.",
+      "level": "draft"
+    },
+    {
+      "id": "classificazione-settore",
+      "name": "Classificazione per settore",
+      "description": "Settore principale e secondari con confidenza; sotto l’80% va in Approvazioni.",
+      "level": "draft",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "settori": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        },
+        "required": [
+          "settori"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "id": "nuova-versione-prompt",
+      "name": "Nuova versione del prompt",
+      "description": "Proposta di prompt con diff, motivazione e piano di test A/B.",
+      "level": "draft"
+    }
+  ],
+  "automations": [
+    {
+      "id": "alfred.valutazione-run",
+      "number": 73,
+      "name": "Valutazione e punteggio di ogni run",
+      "trigger": {
+        "type": "event",
+        "event": "run.finished"
+      },
+      "tools": [
+        "hq-memory"
+      ],
+      "level": "read",
+      "actionId": "valutazione-run",
+      "options": {
+        "pesi": {
+          "autovalutazione": 0.3,
+          "feedback_umano": 0.5,
+          "kpi": 0.2
+        }
+      },
+      "phase1": "active",
+      "defaultEnabled": true
+    },
+    {
+      "id": "alfred.lezioni-notturne",
+      "number": 74,
+      "name": "Lezioni da approvazioni, modifiche e KPI",
+      "trigger": {
+        "type": "schedule",
+        "cron": "0 2 * * *",
+        "timezone": "Europe/Rome"
+      },
+      "tools": [
+        "hq-memory"
+      ],
+      "level": "draft",
+      "actionId": "proposta-lezioni",
+      "options": {},
+      "phase1": "coming_soon",
+      "defaultEnabled": false
+    },
+    {
+      "id": "alfred.classificazione-settore",
+      "number": 75,
+      "name": "Classificazione del cliente per settore",
+      "trigger": {
+        "type": "event",
+        "event": "client.created"
+      },
+      "tools": [
+        "web",
+        "google-drive"
+      ],
+      "level": "draft",
+      "actionId": "classificazione-settore",
+      "options": {
+        "soglia_auto": 0.8
+      },
+      "phase1": "active",
+      "defaultEnabled": true
+    },
+    {
+      "id": "alfred.versioni-prompt-ab",
+      "number": 76,
+      "name": "Nuove versioni dei prompt e test A/B",
+      "trigger": {
+        "type": "schedule",
+        "cron": "0 3 * * 0",
+        "timezone": "Europe/Rome"
+      },
+      "tools": [
+        "evals"
+      ],
+      "level": "draft",
+      "actionId": "nuova-versione-prompt",
+      "options": {
+        "quota_test_ab": 0.5
+      },
+      "phase1": "coming_soon",
+      "defaultEnabled": false
+    }
+  ],
+  "eval": {
+    "rubric": [
+      {
+        "id": "fondatezza",
+        "label": "Fondatezza",
+        "description": "Ogni punteggio, lezione o classificazione cita le evidenze (run, feedback, KPI, fonti).",
+        "weight": 1.5
+      },
+      {
+        "id": "calibrazione",
+        "label": "Calibrazione",
+        "description": "Punteggi e confidenze proporzionati alle prove; incertezza dichiarata.",
+        "weight": 1.5
+      },
+      {
+        "id": "utilita",
+        "label": "Utilità",
+        "description": "Lezioni specifiche e applicabili, non ovvietà.",
+        "weight": 1
+      },
+      {
+        "id": "privacy-tra-clienti",
+        "label": "Privacy tra clienti",
+        "description": "Al livello settore salgono solo pattern aggregati, mai nomi o testi di un cliente.",
+        "weight": 1.5
+      },
+      {
+        "id": "chiarezza",
+        "label": "Chiarezza",
+        "description": "Il Capo capisce cosa approva e perché.",
+        "weight": 1
+      }
+    ],
+    "minScore": 4.5,
+    "maxAttempts": 3
+  },
+  "cost": {
+    "maxPerRunEur": 0
+  }
+}

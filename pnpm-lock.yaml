@@ -182,6 +182,12 @@ importers:
         specifier: 5.1.2
         version: 5.1.2(@types/node@24.19.5)(vite@8.4.4(@types/node@24.19.5))
 
+  agents:
+    dependencies:
+      '@hq/core':
+        specifier: workspace:*
+        version: link:../packages/core
+
   apps/web: {}
 
   packages/connectors:

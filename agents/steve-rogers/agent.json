@@ -1,0 +1,195 @@
+{
+  "contractsVersion": "1.0.0",
+  "id": "steve-rogers",
+  "version": "1.0.0",
+  "name": "Steve Rogers",
+  "role": "Assistenza clienti",
+  "color": "#86BBEA",
+  "station": "sportello",
+  "phase1": "coming_soon",
+  "models": {
+    "default": "sonnet",
+    "draft": "sonnet",
+    "critique": "sonnet",
+    "escalation": "opus",
+    "light": "haiku"
+  },
+  "requires": {
+    "mcp": [
+      "ghl"
+    ],
+    "optionalMcp": []
+  },
+  "memory": {
+    "scopes": [
+      "client",
+      "sector",
+      "team",
+      "agent"
+    ],
+    "writes": [
+      "client",
+      "agent"
+    ]
+  },
+  "output": {
+    "folder": null
+  },
+  "options": {
+    "type": "object",
+    "properties": {
+      "canali": {
+        "type": "array",
+        "title": "Canali",
+        "items": {
+          "type": "string",
+          "enum": [
+            "email",
+            "whatsapp",
+            "sms",
+            "chat"
+          ]
+        },
+        "default": [
+          "email",
+          "whatsapp"
+        ]
+      },
+      "orari_risposta": {
+        "type": "string",
+        "title": "Orari di risposta del cliente",
+        "default": "lun-ven 9-19"
+      }
+    },
+    "additionalProperties": false
+  },
+  "actions": [
+    {
+      "id": "bozza-risposta",
+      "name": "Bozza di risposta",
+      "description": "Risposta a una conversazione GHL basata su FAQ e scheda cliente.",
+      "level": "draft"
+    },
+    {
+      "id": "follow-up-lead",
+      "name": "Follow-up di un lead",
+      "description": "Messaggio di follow-up ai lead senza risposta, solo con consenso.",
+      "level": "action",
+      "connector": "ghl"
+    }
+  ],
+  "automations": [
+    {
+      "id": "steve-rogers.bozze-risposta",
+      "number": 46,
+      "name": "Bozze di risposta su email e WhatsApp",
+      "trigger": {
+        "type": "schedule",
+        "cron": "0 * * * *",
+        "timezone": "Europe/Rome"
+      },
+      "tools": [
+        "ghl"
+      ],
+      "level": "draft",
+      "actionId": "bozza-risposta",
+      "options": {},
+      "phase1": "coming_soon",
+      "defaultEnabled": false
+    },
+    {
+      "id": "steve-rogers.classificazione-conversazioni",
+      "number": 47,
+      "name": "Classificazione e priorità delle conversazioni",
+      "trigger": {
+        "type": "schedule",
+        "cron": "0 * * * *",
+        "timezone": "Europe/Rome"
+      },
+      "tools": [
+        "ghl"
+      ],
+      "level": "read",
+      "options": {
+        "etichette": [
+          "urgente",
+          "commerciale",
+          "assistenza",
+          "spam"
+        ]
+      },
+      "phase1": "coming_soon",
+      "defaultEnabled": false
+    },
+    {
+      "id": "steve-rogers.follow-up-lead",
+      "number": 48,
+      "name": "Follow-up dei lead senza risposta",
+      "trigger": {
+        "type": "schedule",
+        "cron": "0 10 * * 1-5",
+        "timezone": "Europe/Rome"
+      },
+      "tools": [
+        "ghl"
+      ],
+      "level": "action",
+      "actionId": "follow-up-lead",
+      "options": {
+        "giorni_senza_risposta": 2,
+        "max_follow_up": 2
+      },
+      "phase1": "coming_soon",
+      "defaultEnabled": false
+    },
+    {
+      "id": "steve-rogers.passaggio-umano",
+      "number": 49,
+      "name": "Passaggio a un umano con riepilogo",
+      "trigger": {
+        "type": "event",
+        "event": "ghl.handoff_needed"
+      },
+      "tools": [
+        "ghl"
+      ],
+      "level": "read",
+      "options": {},
+      "phase1": "coming_soon",
+      "defaultEnabled": false
+    }
+  ],
+  "eval": {
+    "rubric": [
+      {
+        "id": "correttezza-faq",
+        "label": "Correttezza",
+        "description": "Risposte basate solo su FAQ, listino e scheda; se manca l’informazione lo dice.",
+        "weight": 1.5
+      },
+      {
+        "id": "tono",
+        "label": "Tono",
+        "description": "Cortese, breve, nel tono del brand.",
+        "weight": 1
+      },
+      {
+        "id": "risoluzione",
+        "label": "Risoluzione",
+        "description": "Porta a un passo concreto (prenotazione, informazione, contatto).",
+        "weight": 1
+      },
+      {
+        "id": "escalation",
+        "label": "Escalation",
+        "description": "Passa a un umano i casi delicati con un riepilogo utile.",
+        "weight": 1
+      }
+    ],
+    "minScore": 4.5,
+    "maxAttempts": 3
+  },
+  "cost": {
+    "maxPerRunEur": 0
+  }
+}

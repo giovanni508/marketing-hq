@@ -1,0 +1,292 @@
+{
+  "contractsVersion": "1.0.0",
+  "id": "giovanni",
+  "version": "1.0.0",
+  "name": "Giovanni",
+  "role": "Costruttore GHL",
+  "color": "#EAA586",
+  "station": "cantiere-ghl",
+  "phase1": "coming_soon",
+  "models": {
+    "default": "sonnet",
+    "draft": "sonnet",
+    "critique": "opus",
+    "escalation": "opus",
+    "light": "haiku"
+  },
+  "requires": {
+    "mcp": [
+      "ghl"
+    ],
+    "optionalMcp": []
+  },
+  "memory": {
+    "scopes": [
+      "client",
+      "sector",
+      "team",
+      "agent"
+    ],
+    "writes": [
+      "client",
+      "agent"
+    ]
+  },
+  "output": {
+    "folder": null
+  },
+  "options": {
+    "type": "object",
+    "properties": {
+      "prefisso": {
+        "type": "string",
+        "title": "Prefisso degli oggetti creati",
+        "default": "[HQ]"
+      },
+      "contatto_di_prova_email": {
+        "type": "string",
+        "title": "Email del contatto di prova",
+        "format": "email"
+      },
+      "contatto_di_prova_telefono": {
+        "type": "string",
+        "title": "Telefono del contatto di prova"
+      },
+      "cartella_workflow": {
+        "type": "string",
+        "title": "Cartella dei workflow in GHL",
+        "default": "HQ Lab"
+      }
+    },
+    "additionalProperties": false
+  },
+  "actions": [
+    {
+      "id": "monta-email",
+      "name": "Montaggio di email e template",
+      "description": "Crea i template nel builder GHL dai design approvati di Stephen Strange.",
+      "level": "action",
+      "connector": "ghl"
+    },
+    {
+      "id": "crea-workflow-bozza",
+      "name": "Workflow in stato bozza",
+      "description": "Crea o duplica workflow in stato bozza con prefisso [HQ].",
+      "level": "action",
+      "connector": "ghl"
+    },
+    {
+      "id": "configura-crm",
+      "name": "Pipeline, tag, campi e smart list",
+      "description": "Crea pipeline, stage, tag e campi personalizzati; smart list con istruzioni manuali.",
+      "level": "action",
+      "connector": "ghl"
+    },
+    {
+      "id": "monta-funnel",
+      "name": "Montaggio di funnel e pagine",
+      "description": "Monta funnel e pagine dai design approvati (istruzioni manuali dove l’API non arriva).",
+      "level": "action",
+      "connector": "ghl"
+    },
+    {
+      "id": "form-calendari",
+      "name": "Form, survey e calendari",
+      "description": "Crea calendari e notifiche; form e survey con istruzioni manuali.",
+      "level": "action",
+      "connector": "ghl"
+    },
+    {
+      "id": "report-test",
+      "name": "Report del test end-to-end",
+      "description": "Esito del test con contatto di prova, logica di ogni workflow e screenshot.",
+      "level": "draft"
+    },
+    {
+      "id": "attiva-pubblica",
+      "name": "Attivazione e pubblicazione",
+      "description": "Pubblica workflow e funnel testati; da qui partono messaggi reali.",
+      "level": "action",
+      "connector": "ghl",
+      "publishes": true
+    }
+  ],
+  "automations": [
+    {
+      "id": "giovanni.montaggio-email",
+      "number": 61,
+      "name": "Montaggio di email e template nel builder GHL",
+      "trigger": {
+        "type": "after_approval",
+        "of": "stephen-strange.email-e-sequenze"
+      },
+      "tools": [
+        "ghl"
+      ],
+      "level": "action",
+      "actionId": "monta-email",
+      "options": {},
+      "phase1": "coming_soon",
+      "defaultEnabled": false
+    },
+    {
+      "id": "giovanni.workflow-bozza",
+      "number": 62,
+      "name": "Workflow e automazioni, create in stato bozza",
+      "trigger": {
+        "type": "manual"
+      },
+      "tools": [
+        "ghl"
+      ],
+      "level": "action",
+      "actionId": "crea-workflow-bozza",
+      "options": {},
+      "phase1": "coming_soon",
+      "defaultEnabled": false
+    },
+    {
+      "id": "giovanni.pipeline-tag-campi",
+      "number": 63,
+      "name": "Pipeline, stage, tag, campi personalizzati, smart list",
+      "trigger": {
+        "type": "manual"
+      },
+      "tools": [
+        "ghl"
+      ],
+      "level": "action",
+      "actionId": "configura-crm",
+      "options": {},
+      "phase1": "coming_soon",
+      "defaultEnabled": false
+    },
+    {
+      "id": "giovanni.montaggio-funnel",
+      "number": 64,
+      "name": "Montaggio di funnel e pagine dai design approvati",
+      "trigger": {
+        "type": "after_approval",
+        "of": "stephen-strange.funnel-completo"
+      },
+      "tools": [
+        "ghl"
+      ],
+      "level": "action",
+      "actionId": "monta-funnel",
+      "options": {},
+      "phase1": "coming_soon",
+      "defaultEnabled": false
+    },
+    {
+      "id": "giovanni.form-survey-calendari",
+      "number": 65,
+      "name": "Form, survey e calendari con notifiche",
+      "trigger": {
+        "type": "manual"
+      },
+      "tools": [
+        "ghl"
+      ],
+      "level": "action",
+      "actionId": "form-calendari",
+      "options": {},
+      "phase1": "coming_soon",
+      "defaultEnabled": false
+    },
+    {
+      "id": "giovanni.test-end-to-end",
+      "number": 66,
+      "name": "Test end-to-end con contatto di prova",
+      "trigger": {
+        "type": "event",
+        "event": "ghl.build_completed"
+      },
+      "tools": [
+        "ghl"
+      ],
+      "level": "draft",
+      "outputFolder": "06_Report",
+      "actionId": "report-test",
+      "options": {
+        "rimuovi_contatto_di_prova": true
+      },
+      "phase1": "coming_soon",
+      "defaultEnabled": false
+    },
+    {
+      "id": "giovanni.attivazione-pubblicazione",
+      "number": 67,
+      "name": "Attivazione e pubblicazione di workflow e funnel",
+      "trigger": {
+        "type": "after_approval",
+        "of": "giovanni.test-end-to-end"
+      },
+      "tools": [
+        "ghl"
+      ],
+      "level": "action",
+      "actionId": "attiva-pubblica",
+      "options": {},
+      "phase1": "coming_soon",
+      "defaultEnabled": false
+    },
+    {
+      "id": "giovanni.audit-account",
+      "number": 68,
+      "name": "Audit dell’account: workflow rotti, duplicati, campi inutili",
+      "trigger": {
+        "type": "schedule",
+        "cron": "0 9 3 * *",
+        "timezone": "Europe/Rome"
+      },
+      "tools": [
+        "ghl"
+      ],
+      "level": "read",
+      "outputFolder": "06_Report",
+      "options": {},
+      "phase1": "coming_soon",
+      "defaultEnabled": false
+    }
+  ],
+  "eval": {
+    "rubric": [
+      {
+        "id": "correttezza-tecnica",
+        "label": "Correttezza tecnica",
+        "description": "Trigger, condizioni, attese e azioni fanno esattamente ciò che chiede la specifica.",
+        "weight": 1.5
+      },
+      {
+        "id": "sicurezza-account",
+        "label": "Sicurezza dell’account",
+        "description": "Tutto in bozza con prefisso [HQ]; nessun workflow del cliente modificato o cancellato: solo copie.",
+        "weight": 2
+      },
+      {
+        "id": "test",
+        "label": "Test end-to-end",
+        "description": "Ogni ramo provato con il contatto di prova, poi rimosso.",
+        "weight": 1
+      },
+      {
+        "id": "documentazione",
+        "label": "Documentazione",
+        "description": "Report con logica di ogni workflow, screenshot e passi manuali.",
+        "weight": 1
+      },
+      {
+        "id": "consensi",
+        "label": "Consensi e orari",
+        "description": "Opt-out, consensi e finestre di invio rispettati.",
+        "weight": 1.5
+      }
+    ],
+    "minScore": 4.5,
+    "maxAttempts": 3
+  },
+  "cost": {
+    "maxPerRunEur": 0
+  }
+}

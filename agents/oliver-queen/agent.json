@@ -1,0 +1,180 @@
+{
+  "contractsVersion": "1.0.0",
+  "id": "oliver-queen",
+  "version": "1.0.0",
+  "name": "Oliver Queen",
+  "role": "Budget annunci",
+  "color": "#C8F155",
+  "station": "plancia-budget",
+  "phase1": "coming_soon",
+  "models": {
+    "default": "sonnet",
+    "draft": "sonnet",
+    "critique": "opus",
+    "escalation": "opus",
+    "light": "haiku"
+  },
+  "requires": {
+    "mcp": [
+      "meta-ads"
+    ],
+    "optionalMcp": []
+  },
+  "memory": {
+    "scopes": [
+      "client",
+      "sector",
+      "team",
+      "agent"
+    ],
+    "writes": [
+      "client",
+      "agent"
+    ]
+  },
+  "output": {
+    "folder": "03_Marketing/Ads Meta"
+  },
+  "options": {
+    "type": "object",
+    "properties": {
+      "cpa_obiettivo_eur": {
+        "type": "number",
+        "title": "CPA obiettivo (€)"
+      },
+      "variazione_budget_max_percentuale": {
+        "type": "integer",
+        "title": "Variazione massima di budget al giorno (%)",
+        "minimum": 5,
+        "maximum": 50,
+        "default": 20
+      }
+    },
+    "additionalProperties": false
+  },
+  "actions": [
+    {
+      "id": "ribilanciamento-budget",
+      "name": "Ribilanciamento del budget",
+      "description": "Spostamento di budget tra campagne e gruppi con importi esatti.",
+      "level": "spend",
+      "connector": "meta-ads"
+    },
+    {
+      "id": "pausa-annunci",
+      "name": "Pausa degli annunci sotto soglia",
+      "description": "Mette in pausa gli annunci che superano la soglia di CPA con dati sufficienti.",
+      "level": "action",
+      "connector": "meta-ads"
+    }
+  ],
+  "automations": [
+    {
+      "id": "oliver-queen.controllo-performance",
+      "number": 10,
+      "name": "Controllo performance campagne",
+      "trigger": {
+        "type": "schedule",
+        "cron": "0 9 * * *",
+        "timezone": "Europe/Rome"
+      },
+      "tools": [
+        "meta-ads"
+      ],
+      "level": "read",
+      "outputFolder": "03_Marketing/Ads Meta",
+      "options": {},
+      "phase1": "coming_soon",
+      "defaultEnabled": false
+    },
+    {
+      "id": "oliver-queen.ribilanciamento-budget",
+      "number": 11,
+      "name": "Proposta di ribilanciamento budget",
+      "trigger": {
+        "type": "schedule",
+        "cron": "30 9 * * *",
+        "timezone": "Europe/Rome"
+      },
+      "tools": [
+        "meta-ads"
+      ],
+      "level": "spend",
+      "outputFolder": "03_Marketing/Ads Meta",
+      "actionId": "ribilanciamento-budget",
+      "options": {},
+      "phase1": "coming_soon",
+      "defaultEnabled": false
+    },
+    {
+      "id": "oliver-queen.alert-anomalie",
+      "number": 12,
+      "name": "Alert anomalie (CPA fuori soglia, spesa ferma)",
+      "trigger": {
+        "type": "schedule",
+        "cron": "0 * * * *",
+        "timezone": "Europe/Rome"
+      },
+      "tools": [
+        "meta-ads"
+      ],
+      "level": "read",
+      "options": {
+        "spesa_ferma_ore": 6,
+        "cpa_fuori_soglia_percentuale": 40
+      },
+      "phase1": "coming_soon",
+      "defaultEnabled": false
+    },
+    {
+      "id": "oliver-queen.pausa-annunci-sotto-soglia",
+      "number": 13,
+      "name": "Pausa degli annunci sotto soglia",
+      "trigger": {
+        "type": "after_approval",
+        "of": "oliver-queen.ribilanciamento-budget"
+      },
+      "tools": [
+        "meta-ads"
+      ],
+      "level": "action",
+      "actionId": "pausa-annunci",
+      "options": {},
+      "phase1": "coming_soon",
+      "defaultEnabled": false
+    }
+  ],
+  "eval": {
+    "rubric": [
+      {
+        "id": "dati-verificati",
+        "label": "Dati verificati",
+        "description": "Metriche da Meta via MCP con periodo; calcoli in codice.",
+        "weight": 1.5
+      },
+      {
+        "id": "logica-decisione",
+        "label": "Logica della decisione",
+        "description": "Soglie, volumi minimi e periodo di apprendimento rispettati.",
+        "weight": 1.5
+      },
+      {
+        "id": "rischio-spesa",
+        "label": "Rischio di spesa",
+        "description": "Importi esatti, variazioni entro i limiti, effetto stimato.",
+        "weight": 1
+      },
+      {
+        "id": "chiarezza",
+        "label": "Chiarezza",
+        "description": "Il Capo capisce cosa approva in 30 secondi.",
+        "weight": 1
+      }
+    ],
+    "minScore": 4.5,
+    "maxAttempts": 3
+  },
+  "cost": {
+    "maxPerRunEur": 0
+  }
+}

@@ -1,0 +1,134 @@
+{
+  "contractsVersion": "1.0.0",
+  "id": "victor-stone",
+  "version": "1.0.0",
+  "name": "Victor Stone",
+  "role": "Connessioni",
+  "color": "#55DAF1",
+  "station": "sala-macchine",
+  "phase1": "active",
+  "models": {
+    "default": "haiku",
+    "draft": "haiku",
+    "critique": null,
+    "escalation": "opus",
+    "light": "haiku"
+  },
+  "requires": {
+    "mcp": [],
+    "optionalMcp": []
+  },
+  "memory": {
+    "scopes": [
+      "team",
+      "agent"
+    ],
+    "writes": [
+      "agent"
+    ]
+  },
+  "output": {
+    "folder": "06_Report"
+  },
+  "options": {
+    "type": "object",
+    "properties": {
+      "intervallo_minuti": {
+        "type": "integer",
+        "title": "Intervallo dell’health-check (minuti)",
+        "minimum": 5,
+        "maximum": 60,
+        "default": 15
+      },
+      "soglia_latenza_ms": {
+        "type": "integer",
+        "title": "Latenza oltre cui la spia diventa gialla (ms)",
+        "minimum": 500,
+        "maximum": 30000,
+        "default": 5000
+      }
+    },
+    "additionalProperties": false
+  },
+  "actions": [
+    {
+      "id": "report-connessioni",
+      "name": "Report connessioni e limiti gratuiti",
+      "description": "Stato settimanale di connettori, account e limiti del piano gratuito.",
+      "level": "read"
+    }
+  ],
+  "automations": [
+    {
+      "id": "victor-stone.health-check",
+      "number": 71,
+      "name": "Health-check dei connettori",
+      "trigger": {
+        "type": "schedule",
+        "cron": "*/15 * * * *",
+        "timezone": "Europe/Rome"
+      },
+      "tools": [
+        "*"
+      ],
+      "level": "read",
+      "options": {
+        "anche_all_avvio": true,
+        "anche_prima_di_ogni_run": true,
+        "intervallo_minuti": 15,
+        "soglia_latenza_ms": 5000
+      },
+      "phase1": "active",
+      "defaultEnabled": true
+    },
+    {
+      "id": "victor-stone.report-connessioni",
+      "number": 72,
+      "name": "Report connessioni e limiti gratuiti",
+      "trigger": {
+        "type": "schedule",
+        "cron": "0 9 * * 1",
+        "timezone": "Europe/Rome"
+      },
+      "tools": [
+        "supabase",
+        "*"
+      ],
+      "level": "read",
+      "outputFolder": "06_Report",
+      "actionId": "report-connessioni",
+      "options": {
+        "soglia_db_percentuale": 80
+      },
+      "phase1": "coming_soon",
+      "defaultEnabled": false
+    }
+  ],
+  "eval": {
+    "rubric": [
+      {
+        "id": "accuratezza-stato",
+        "label": "Accuratezza dello stato",
+        "description": "La spia riflette il risultato reale della chiamata di prova.",
+        "weight": 2
+      },
+      {
+        "id": "diagnosi",
+        "label": "Diagnosi azionabile",
+        "description": "Per ogni spia non verde: causa probabile e passo per risolvere.",
+        "weight": 1
+      },
+      {
+        "id": "sicurezza",
+        "label": "Sicurezza",
+        "description": "Nessun token o credenziale letto, mostrato o salvato; solo chiamate innocue.",
+        "weight": 2
+      }
+    ],
+    "minScore": 4.5,
+    "maxAttempts": 3
+  },
+  "cost": {
+    "maxPerRunEur": 0
+  }
+}

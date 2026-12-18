@@ -1,0 +1,174 @@
+{
+  "contractsVersion": "1.0.0",
+  "id": "dinah-lance",
+  "version": "1.0.0",
+  "name": "Dinah Lance",
+  "role": "Voce",
+  "color": "#A66FF4",
+  "station": "studio-voce",
+  "phase1": "coming_soon",
+  "models": {
+    "default": "sonnet",
+    "draft": "sonnet",
+    "critique": "sonnet",
+    "escalation": "opus",
+    "light": "haiku"
+  },
+  "requires": {
+    "mcp": [
+      "elevenlabs"
+    ],
+    "optionalMcp": [
+      "ghl"
+    ]
+  },
+  "memory": {
+    "scopes": [
+      "client",
+      "sector",
+      "team",
+      "agent"
+    ],
+    "writes": [
+      "client",
+      "agent"
+    ]
+  },
+  "output": {
+    "folder": "08_Audio e voce"
+  },
+  "options": {
+    "type": "object",
+    "properties": {
+      "voice_id": {
+        "type": "string",
+        "title": "Voce preferita del cliente (ElevenLabs)"
+      },
+      "lingua": {
+        "type": "string",
+        "title": "Lingua",
+        "default": "it"
+      }
+    },
+    "additionalProperties": false
+  },
+  "actions": [
+    {
+      "id": "voiceover",
+      "name": "Voiceover",
+      "description": "Script parlato e generazione audio con la voce del cliente.",
+      "level": "spend",
+      "connector": "elevenlabs",
+      "cost": {
+        "service": "elevenlabs",
+        "unit": "character",
+        "maxEur": 1
+      }
+    },
+    {
+      "id": "vocali-lead",
+      "name": "Messaggi vocali personalizzati",
+      "description": "Vocali per i lead con consenso; l’invio via GHL è una seconda approvazione.",
+      "level": "spend",
+      "connector": "elevenlabs",
+      "cost": {
+        "service": "elevenlabs",
+        "unit": "character",
+        "maxEur": 1
+      }
+    },
+    {
+      "id": "agente-vocale",
+      "name": "Configurazione di un agente vocale",
+      "description": "Prompt, voce, flussi e casi limite di un agente vocale.",
+      "level": "draft"
+    }
+  ],
+  "automations": [
+    {
+      "id": "dinah-lance.voiceover",
+      "number": 36,
+      "name": "Voiceover per ads e video",
+      "trigger": {
+        "type": "manual"
+      },
+      "tools": [
+        "elevenlabs"
+      ],
+      "level": "spend",
+      "outputFolder": "08_Audio e voce",
+      "actionId": "voiceover",
+      "options": {},
+      "phase1": "coming_soon",
+      "defaultEnabled": false
+    },
+    {
+      "id": "dinah-lance.vocali-lead",
+      "number": 37,
+      "name": "Messaggi vocali personalizzati per i lead",
+      "trigger": {
+        "type": "manual"
+      },
+      "tools": [
+        "elevenlabs",
+        "ghl"
+      ],
+      "level": "spend",
+      "outputFolder": "08_Audio e voce",
+      "actionId": "vocali-lead",
+      "options": {},
+      "phase1": "coming_soon",
+      "defaultEnabled": false
+    },
+    {
+      "id": "dinah-lance.agente-vocale",
+      "number": 38,
+      "name": "Configurazione di un agente vocale",
+      "trigger": {
+        "type": "manual"
+      },
+      "tools": [
+        "elevenlabs"
+      ],
+      "level": "draft",
+      "outputFolder": "08_Audio e voce",
+      "actionId": "agente-vocale",
+      "options": {},
+      "phase1": "coming_soon",
+      "defaultEnabled": false
+    }
+  ],
+  "eval": {
+    "rubric": [
+      {
+        "id": "scrittura-parlata",
+        "label": "Scrittura per il parlato",
+        "description": "Frasi brevi, ritmo, pronuncia di numeri e nomi indicata.",
+        "weight": 1
+      },
+      {
+        "id": "brand-voce",
+        "label": "Voce del brand",
+        "description": "Voce e tono coerenti con il cliente.",
+        "weight": 1
+      },
+      {
+        "id": "durata-formati",
+        "label": "Durata e formati",
+        "description": "Durata adatta al formato richiesto.",
+        "weight": 1
+      },
+      {
+        "id": "consenso-costi",
+        "label": "Consenso e costi",
+        "description": "Vocali solo a lead con consenso; costo stimato prima di generare.",
+        "weight": 1.5
+      }
+    ],
+    "minScore": 4.5,
+    "maxAttempts": 3
+  },
+  "cost": {
+    "maxPerRunEur": 1
+  }
+}
