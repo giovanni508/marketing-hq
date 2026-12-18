@@ -1,4 +1,32 @@
-/** Tassonomia dei settori e playbook. Per ora: albero di partenza e utilità dai contratti. */
+/** Classificazione dei clienti per settore: euristica locale, interfaccia LLM, proposta in Approvazioni. */
 
-export type { SectorTree } from '@hq/core';
-export { buildSectorTree, CLASSIFICATION_AUTO_APPLY_THRESHOLD, DEFAULT_TAXONOMY, SectorNode } from '@hq/core';
+export {
+  AGREEMENT_BONUS,
+  buildClassificationDraft,
+  CLASSIFICATION_ACTION_ID,
+  type ClassifyDeps,
+  type ClassifyInput,
+  type ClassifyOutcome,
+  classifyClient,
+  combineClassifications,
+  DISAGREEMENT_CAP,
+  HEURISTIC_OPINION_MIN,
+  type SectorAssignment,
+  type SectorAssignmentWriter,
+} from './classify.ts';
+export { HEURISTIC, HeuristicClassifier, type HeuristicOptions } from './heuristic.ts';
+export { DEFAULT_KEYWORDS, FIELD_WEIGHTS } from './keywords.ts';
+export {
+  buildClassificationPrompt,
+  ClassificationParseError,
+  type LlmRun,
+  LlmSectorClassifier,
+  parseClassificationResponse,
+} from './llm.ts';
+export {
+  CLASSIFICATION_AUTO_APPLY_THRESHOLD,
+  type ClientProfile,
+  type SectorClassification,
+  type SectorClassifier,
+  type SectorScore,
+} from './types.ts';
