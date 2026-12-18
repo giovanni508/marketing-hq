@@ -51,6 +51,8 @@ export interface CostEstimate {
   /** La stima poggia su prezzi non confermati. */
   needsVerification: boolean;
   source: string | null;
+  /** Tipo della voce di listino usata (es. "video"): vale anche se la richiesta dichiara un altro tipo. */
+  listedKind: PriceEntry['kind'] | null;
   reason?: string;
 }
 
@@ -78,14 +80,20 @@ function unknown(reason: string): CostEstimate {
     breakdown: reason,
     needsVerification: true,
     source: null,
+    listedKind: null,
     reason,
   };
 }
+
+/** Quantità facoltativa valida: assente, oppure un numero finito e non negativo. */
+const validQty = (v: number | undefined) => v === undefined || (Number.isFinite(v) && v >= 0);
 
 /** Stima il costo di una generazione prima di lanciarla. Senza prezzo noto restituisce `costEur: null`. */
 export function estimateCost(req: GenerationRequest, list: PriceList = PRICE_LIST): CostEstimate {
   const entry = findPrice(req.service, req.model, list);
   if (!entry) return unknown(`modello ${req.service}/${req.model} non presente nel listino`);
+  if (![req.count, req.durationSeconds, req.characters, req.credits].every(validQty))
+    return { ...unknown('quantità della richiesta non valide'), listedKind: entry.kind };
   const count = Math.max(1, req.count ?? 1);
   let units: number;
   let unit: PriceUnit = entry.unit;
@@ -122,5 +130,6 @@ export function estimateCost(req: GenerationRequest, list: PriceList = PRICE_LIS
     breakdown: `${fmt(round4(units))} ${unit} × ${fmt(entry.priceUsd)} USD × ${fmt(list.usdToEur.value)} (cambio)`,
     needsVerification: !entry.verified || !list.usdToEur.verified,
     source: entry.source,
+    listedKind: entry.kind,
   };
 }

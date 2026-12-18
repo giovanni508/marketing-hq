@@ -45,23 +45,28 @@ export interface SpendDecision {
 export function decideSpend(input: SpendPolicyInput): SpendDecision {
   const reasons: string[] = [];
   const est = input.estimate;
+  // un importo non numerico o negativo vale come "non stimabile" (meglio chiedere che spendere)
   const compared =
-    est.costEur == null
+    est.costEur == null || !Number.isFinite(est.costEur) || est.costEur < 0
       ? null
       : Math.round(est.costEur * (est.needsVerification ? UNVERIFIED_MARGIN : 1) * 10_000) / 10_000;
+  // un tetto mancante o non valido vale come 0 €
+  const workspaceCapEur = Number.isFinite(input.workspaceCapEur) ? input.workspaceCapEur : 0;
+  const spentThisMonthEur = Number.isFinite(input.spentThisMonthEur) ? input.spentThisMonthEur : Infinity;
 
-  if (input.kind === 'video') reasons.push('i video chiedono sempre conferma');
-  if (input.workspaceCapEur <= 0) reasons.push('tetto mensile a 0 €: ogni generazione chiede conferma');
+  // video se lo dice la richiesta o il listino (una richiesta "image" su un modello video resta un video)
+  if (input.kind === 'video' || est.listedKind === 'video') reasons.push('i video chiedono sempre conferma');
+  if (workspaceCapEur <= 0) reasons.push('tetto mensile a 0 €: ogni generazione chiede conferma');
   if (compared == null) reasons.push(`costo non stimabile${est.reason ? ` (${est.reason})` : ''}`);
   if (input.clientCapEur != null && input.clientCapEur <= 0)
     reasons.push('tetto del cliente a 0 €: serve conferma');
 
   let exceedsCap = false;
-  if (compared != null && input.workspaceCapEur > 0) {
-    const after = input.spentThisMonthEur + compared;
-    if (after > input.workspaceCapEur) {
+  if (compared != null && workspaceCapEur > 0) {
+    const after = spentThisMonthEur + compared;
+    if (after > workspaceCapEur) {
       exceedsCap = true;
-      reasons.push(`supererebbe il tetto mensile (${fmt(after)} € su ${fmt(input.workspaceCapEur)} €)`);
+      reasons.push(`supererebbe il tetto mensile (${fmt(after)} € su ${fmt(workspaceCapEur)} €)`);
     }
   }
   if (compared != null && input.clientCapEur != null && input.clientCapEur > 0) {

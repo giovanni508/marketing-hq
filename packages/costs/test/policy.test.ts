@@ -67,3 +67,35 @@ describe('regole di spesa', () => {
     expect(d.reasons).toHaveLength(2);
   });
 });
+
+describe('regole di spesa: casi limite', () => {
+  it('un modello video dichiarato come immagine chiede comunque conferma', () => {
+    const asImage = estimateCost({
+      service: 'muapi',
+      model: 'wan2.2-5b-fast-t2v',
+      kind: 'image',
+      durationSeconds: 5,
+    });
+    expect(asImage.listedKind).toBe('video');
+    const d = decideSpend({ kind: 'image', estimate: asImage, workspaceCapEur: 1000, spentThisMonthEur: 0 });
+    expect(d.mode).toBe('confirm');
+    expect(d.reasons.join(' ')).toContain('video');
+  });
+
+  it('quantità non valide (NaN, negative): costo non stimabile, quindi conferma', () => {
+    for (const req of [{ count: Number.NaN }, { count: -3 }, { count: Number.POSITIVE_INFINITY }]) {
+      const est = estimateCost({ service: 'muapi', model: 'flux-kontext-pro-t2i', kind: 'image', ...req });
+      expect(est.costEur).toBeNull();
+      expect(decideSpend({ ...base, estimate: est }).mode).toBe('confirm');
+    }
+  });
+
+  it('stima o tetto non numerici: mai in autonomia', () => {
+    const nan = { ...img, costEur: Number.NaN };
+    expect(decideSpend({ ...base, estimate: nan }).mode).toBe('confirm');
+    expect(decideSpend({ ...base, estimate: { ...img, costEur: -1 } }).mode).toBe('confirm');
+    expect(decideSpend({ ...base, workspaceCapEur: Number.NaN }).mode).toBe('confirm');
+    expect(decideSpend({ ...base, workspaceCapEur: undefined as unknown as number }).mode).toBe('confirm');
+    expect(decideSpend({ ...base, spentThisMonthEur: Number.NaN }).mode).toBe('confirm');
+  });
+});
