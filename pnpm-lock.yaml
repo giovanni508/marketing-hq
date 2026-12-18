@@ -193,6 +193,9 @@ importers:
       '@fontsource/dela-gothic-one':
         specifier: ^5.3.1
         version: 5.3.1
+      '@hq/connectors':
+        specifier: workspace:*
+        version: link:../../packages/connectors
       '@hq/core':
         specifier: workspace:*
         version: link:../../packages/core

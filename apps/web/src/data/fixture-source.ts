@@ -37,7 +37,7 @@ import {
   type WorkspaceSettings,
 } from '@hq/core/browser';
 import * as F from '@hq/core/fixtures';
-import { CONNECTOR_META, connectorName } from './connectors-meta.ts';
+import { CONNECTOR_META, connectorName, DEMO_REACH } from './connectors-meta.ts';
 import { nextCronRun } from './cron.ts';
 import { optionsFor } from './option-schemas.ts';
 import type { DataSource, Topic, Unsubscribe } from './source.ts';
@@ -1627,7 +1627,7 @@ export class FixtureDataSource implements DataSource {
               light: m.userId === me ? light : m.role === 'viewer' ? 'grey' : ('green' as Light),
               accountLabel: m.userId === me ? accountLabel : m.role === 'viewer' ? null : m.displayName,
             })),
-      reach: meta.reach ?? [],
+      reach: DEMO_REACH[id] ?? [],
     };
   }
 

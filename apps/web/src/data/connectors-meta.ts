@@ -1,98 +1,18 @@
-/**
- * Elenco di visualizzazione dei connettori (specchio di `packages/connectors/registry.json`).
- * Il backend potrà sostituirlo leggendo il registro vero; qui servono solo nome, proprietà e barra di stato.
- */
-export interface ConnectorMeta {
-  id: string;
-  name: string;
-  service: string;
-  ownership: 'personal' | 'agency' | 'app';
-  statusBar: boolean;
-  /** Etichetta breve per la barra di stato. */
-  short: string;
-  /** Account atteso dal workspace (servizi dell'agenzia). */
-  reach?: string[];
-}
+import { CONNECTOR_REGISTRY } from '@hq/connectors';
 
-export const CONNECTOR_META: readonly ConnectorMeta[] = [
-  {
-    id: 'claude',
-    name: 'Claude Code',
-    service: 'Anthropic',
-    ownership: 'personal',
-    statusBar: true,
-    short: 'Claude',
-  },
-  {
-    id: 'google-drive',
-    name: 'Google Drive',
-    service: 'Google',
-    ownership: 'personal',
-    statusBar: true,
-    short: 'Drive',
-    reach: ['Cartelle condivise del workspace'],
-  },
-  {
-    id: 'supabase',
-    name: 'Supabase',
-    service: 'Supabase',
-    ownership: 'app',
-    statusBar: true,
-    short: 'Supabase',
-  },
-  {
-    id: 'ghl',
-    name: 'GoHighLevel',
-    service: 'GoHighLevel',
-    ownership: 'personal',
-    statusBar: true,
-    short: 'GHL',
-    reach: ['Location demo'],
-  },
-  {
-    id: 'meta-ads',
-    name: 'Meta Ads',
-    service: 'Meta',
-    ownership: 'personal',
-    statusBar: true,
-    short: 'Meta Ads',
-    reach: ['Ad account demo (act_demo_001)'],
-  },
-  {
-    id: 'elevenlabs',
-    name: 'ElevenLabs',
-    service: 'ElevenLabs',
-    ownership: 'agency',
-    statusBar: true,
-    short: 'ElevenLabs',
-  },
-  { id: 'muapi', name: 'MuAPI', service: 'MuAPI', ownership: 'agency', statusBar: true, short: 'MuAPI' },
-  {
-    id: 'higgsfield',
-    name: 'Higgsfield',
-    service: 'Higgsfield',
-    ownership: 'agency',
-    statusBar: true,
-    short: 'Higgsfield',
-  },
-  {
-    id: 'hq-memory',
-    name: 'Memoria HQ',
-    service: 'HQ Lab',
-    ownership: 'app',
-    statusBar: true,
-    short: 'hq-memory',
-  },
-  { id: 'gmail', name: 'Gmail', service: 'Google', ownership: 'personal', statusBar: false, short: 'Gmail' },
-  {
-    id: 'google-calendar',
-    name: 'Google Calendar',
-    service: 'Google',
-    ownership: 'personal',
-    statusBar: false,
-    short: 'Calendar',
-  },
-];
+/**
+ * Connettori mostrati dall'interfaccia: vengono dal registro vero (`packages/connectors/registry.json`),
+ * così un connettore nuovo compare senza toccare il frontend. Qui restano solo i dati di presentazione.
+ */
+export const CONNECTOR_META = CONNECTOR_REGISTRY;
+export type ConnectorMeta = (typeof CONNECTOR_REGISTRY)[number];
+
+/** Solo per le fixture: ad account e location raggiungibili dall'account demo. */
+export const DEMO_REACH: Readonly<Record<string, string[]>> = {
+  'google-drive': ['Cartelle condivise del workspace'],
+  ghl: ['Location demo'],
+  'meta-ads': ['Ad account demo (act_demo_001)'],
+};
 
 export const connectorName = (id: string): string => CONNECTOR_META.find((c) => c.id === id)?.name ?? id;
 
