@@ -56,11 +56,14 @@ export {
 } from './structure.ts';
 export { ensureTemplateWith } from './template.ts';
 export {
+  assertZipWithinLimit,
+  DEFAULT_TEXT_LIMITS,
   defaultExtractors,
   detectTextKind,
   extractText,
   type TextExtractors,
   type TextKind,
+  type TextLimits,
 } from './text.ts';
 export {
   KEYRING_SERVICE,

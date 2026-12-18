@@ -5,7 +5,15 @@ import type { DriveFileRef, DriveFolderRef, DriveLink, EnsureTemplateResult, Fol
 import { DriveError } from './errors.ts';
 import { sameFolderName } from './names.ts';
 import { ensureTemplateWith } from './template.ts';
-import { defaultExtractors, extractText, type TextExtractors } from './text.ts';
+import {
+  assertSourceSize,
+  DEFAULT_TEXT_LIMITS,
+  defaultExtractors,
+  detectTextKind,
+  extractText,
+  type TextExtractors,
+  type TextLimits,
+} from './text.ts';
 import { FOLDER_MIME, type ShareableDriveClient } from './types.ts';
 
 const ID_PREFIX = 'simdrive_';
@@ -48,6 +56,7 @@ export interface LocalFsDriveOptions {
   userEmail?: string;
   now?: () => Date;
   extractors?: TextExtractors;
+  limits?: TextLimits;
 }
 
 /**
@@ -60,6 +69,7 @@ export class LocalFsDrive implements ShareableDriveClient {
   private readonly userEmail: string | null;
   private readonly now: () => Date;
   private readonly extractors: TextExtractors;
+  private readonly limits: TextLimits;
 
   constructor(options: LocalFsDriveOptions) {
     this.rootDir = resolve(options.rootDir);
@@ -67,6 +77,7 @@ export class LocalFsDrive implements ShareableDriveClient {
     this.userEmail = options.userEmail?.toLowerCase() ?? null;
     this.now = options.now ?? (() => new Date());
     this.extractors = options.extractors ?? defaultExtractors;
+    this.limits = options.limits ?? DEFAULT_TEXT_LIMITS;
     mkdirSync(this.rootDir, { recursive: true });
   }
 
@@ -184,14 +195,17 @@ export class LocalFsDrive implements ShareableDriveClient {
   async readText(fileId: string): Promise<string | null> {
     const rel = this.relForId(fileId);
     if (rel === null) throw new DriveError('not_found', `file ${fileId} non trovato`);
+    const name = rel.split('/').pop() ?? rel;
+    if (detectTextKind(name, guessMimeType(name)) === 'unsupported') return null;
     let bytes: Buffer;
     try {
+      assertSourceSize(name, (await stat(this.abs(rel))).size, this.limits);
       bytes = await readFile(this.abs(rel));
     } catch (cause) {
+      if (cause instanceof DriveError) throw cause;
       throw new DriveError('not_found', `file ${fileId} non trovato`, { cause });
     }
-    const name = rel.split('/').pop() ?? rel;
-    return extractText({ name, mimeType: guessMimeType(name), bytes }, this.extractors);
+    return extractText({ name, mimeType: guessMimeType(name), bytes }, this.extractors, this.limits);
   }
 
   async upload(input: {

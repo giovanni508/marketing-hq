@@ -4,7 +4,15 @@ import type { DriveFileRef, DriveFolderRef, DriveLink, EnsureTemplateResult, Fol
 import { DriveError } from './errors.ts';
 import { sameFolderName } from './names.ts';
 import { ensureTemplateWith } from './template.ts';
-import { defaultExtractors, extractText, type TextExtractors } from './text.ts';
+import {
+  assertSourceSize,
+  DEFAULT_TEXT_LIMITS,
+  defaultExtractors,
+  detectTextKind,
+  extractText,
+  type TextExtractors,
+  type TextLimits,
+} from './text.ts';
 import { FOLDER_MIME, type ShareableDriveClient } from './types.ts';
 
 const FILE_FIELDS =
@@ -39,6 +47,7 @@ export interface GoogleDriveClientOptions {
   /** Istanza di `drive_v3.Drive` già autenticata con l'account della persona (vedi `oauth.ts`). */
   drive: drive_v3.Drive;
   extractors?: TextExtractors;
+  limits?: TextLimits;
 }
 
 /**
@@ -48,10 +57,12 @@ export interface GoogleDriveClientOptions {
 export class GoogleDriveClient implements ShareableDriveClient {
   private readonly api: drive_v3.Drive;
   private readonly extractors: TextExtractors;
+  private readonly limits: TextLimits;
 
   constructor(options: GoogleDriveClientOptions) {
     this.api = options.drive;
     this.extractors = options.extractors ?? defaultExtractors;
+    this.limits = options.limits ?? DEFAULT_TEXT_LIMITS;
   }
 
   private folderRef(f: drive_v3.Schema$File): DriveFolderRef {
@@ -154,7 +165,7 @@ export class GoogleDriveClient implements ShareableDriveClient {
   async readText(fileId: string): Promise<string | null> {
     let meta: drive_v3.Schema$File;
     try {
-      meta = (await this.api.files.get({ fileId, fields: 'id, name, mimeType', ...SHARED })).data;
+      meta = (await this.api.files.get({ fileId, fields: 'id, name, mimeType, size', ...SHARED })).data;
     } catch (err) {
       throw wrap(err, 'lettura del file');
     }
@@ -173,6 +184,7 @@ export class GoogleDriveClient implements ShareableDriveClient {
         return await extractText(
           { name: `${name}.txt`, mimeType: 'text/plain', bytes: new Uint8Array(res.data as ArrayBuffer) },
           this.extractors,
+          this.limits,
         );
       }
       if (mime === 'application/vnd.google-apps.spreadsheet') {
@@ -183,9 +195,13 @@ export class GoogleDriveClient implements ShareableDriveClient {
         return await extractText(
           { name: `${name}.csv`, mimeType: 'text/csv', bytes: new Uint8Array(res.data as ArrayBuffer) },
           this.extractors,
+          this.limits,
         );
       }
       if (mime.startsWith('application/vnd.google-apps.')) return null;
+      if (detectTextKind(name, mime) === 'unsupported') return null;
+      // prima di scaricare: un file enorme non si legge (il limite vale di nuovo sui byte ricevuti)
+      assertSourceSize(name, meta.size != null ? Number(meta.size) : null, this.limits);
       const res = await this.api.files.get(
         { fileId, alt: 'media', ...SHARED },
         { responseType: 'arraybuffer' },

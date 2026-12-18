@@ -1,6 +1,14 @@
-import { crc32 } from 'node:zlib';
+import { crc32, deflateRawSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import { detectTextKind, extractText, type LocalFsDrive } from '../src/index.ts';
+import {
+  DEFAULT_TEXT_LIMITS,
+  detectTextKind,
+  extractText,
+  GoogleDriveClient,
+  type LocalFsDrive,
+  type TextLimits,
+} from '../src/index.ts';
+import { FakeGoogleApi } from './fake-google-api.ts';
 import { makeDrive } from './helpers.ts';
 
 /** Zip "stored" (senza compressione) minimale: basta a costruire un .docx valido per mammoth. */
@@ -123,5 +131,99 @@ describe('estrazione del testo', () => {
     });
     expect(await d.readText(docx.id)).toBe('Tono di voce diretto');
     expect(await d.readText(pdf.id)).toContain('Palette blu');
+  });
+});
+
+/** Zip con una sola voce compressa (deflate) e dimensione decompressa dichiarata a piacere (anche falsa). */
+function deflatedZip(name: string, data: Buffer, declaredSize: number): Buffer {
+  const nameBuf = Buffer.from(name);
+  const comp = deflateRawSync(data);
+  const local = Buffer.alloc(30);
+  local.writeUInt32LE(0x04034b50, 0);
+  local.writeUInt16LE(20, 4);
+  local.writeUInt16LE(8, 8);
+  local.writeUInt32LE(comp.length, 18);
+  local.writeUInt32LE(declaredSize, 22);
+  local.writeUInt16LE(nameBuf.length, 26);
+  const central = Buffer.alloc(46);
+  central.writeUInt32LE(0x02014b50, 0);
+  central.writeUInt16LE(20, 4);
+  central.writeUInt16LE(20, 6);
+  central.writeUInt16LE(8, 10);
+  central.writeUInt32LE(comp.length, 20);
+  central.writeUInt32LE(declaredSize, 24);
+  central.writeUInt16LE(nameBuf.length, 28);
+  central.writeUInt32LE(0, 42);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(1, 8);
+  end.writeUInt16LE(1, 10);
+  end.writeUInt32LE(46 + nameBuf.length, 12);
+  end.writeUInt32LE(30 + nameBuf.length + comp.length, 16);
+  return Buffer.concat([local, nameBuf, comp, central, nameBuf, end]);
+}
+
+describe('estrazione del testo: limiti sui file non fidati', () => {
+  const small: TextLimits = { ...DEFAULT_TEXT_LIMITS, maxUnzippedBytes: 1024 * 1024, maxChars: 50 };
+
+  it('zip bomb in un .docx: si ferma decomprimendo, anche se le dimensioni dichiarate mentono', async () => {
+    const bomb = deflatedZip('word/document.xml', Buffer.alloc(8 * 1024 * 1024, 0x61), 100);
+    expect(bomb.length).toBeLessThan(64 * 1024);
+    const docx = { name: 'bomba.docx', mimeType: '', bytes: bomb };
+    let called = false;
+    const extractors = {
+      pdf: async () => '',
+      docx: async () => {
+        called = true;
+        return '';
+      },
+    };
+    await expect(extractText(docx, extractors, small)).rejects.toMatchObject({
+      code: 'unsupported',
+      message: expect.stringMatching(/decompresso/),
+    });
+    expect(called).toBe(false);
+  });
+
+  it('un .docx normale passa il controllo', async () => {
+    const text = await extractText(
+      { name: 'ok.docx', mimeType: '', bytes: makeDocx('Tono di voce') },
+      undefined,
+      small,
+    );
+    expect(text).toBe('Tono di voce');
+  });
+
+  it('file oltre la dimensione massima: errore chiaro, senza analizzarlo', async () => {
+    const limits = { ...DEFAULT_TEXT_LIMITS, maxSourceBytes: 10 };
+    await expect(
+      extractText(
+        { name: 'grande.txt', mimeType: 'text/plain', bytes: Buffer.alloc(11, 0x61) },
+        undefined,
+        limits,
+      ),
+    ).rejects.toMatchObject({ code: 'unsupported', message: expect.stringMatching(/troppo grande/) });
+  });
+
+  it('testo lunghissimo: troncato con avviso', async () => {
+    const text = await extractText(
+      { name: 'lungo.md', mimeType: 'text/markdown', bytes: Buffer.alloc(500, 0x61) },
+      undefined,
+      small,
+    );
+    expect(text?.startsWith('a'.repeat(50))).toBe(true);
+    expect(text).toMatch(/testo troncato/);
+    expect(text?.length).toBeLessThan(200);
+  });
+
+  it('Google Drive: un file troppo grande non si scarica nemmeno', async () => {
+    const fake = new FakeGoogleApi();
+    const root = fake.addFolder('Cliente', null);
+    const big = fake.addFile('enorme.pdf', root.id as string, 'application/pdf', 'x', {
+      size: String(500 * 1024 * 1024),
+    });
+    const client = new GoogleDriveClient({ drive: fake.api });
+    await expect(client.readText(big.id as string)).rejects.toMatchObject({ code: 'unsupported' });
+    expect(fake.calls.some((c) => c.method === 'files.get' && c.params.alt === 'media')).toBe(false);
   });
 });
