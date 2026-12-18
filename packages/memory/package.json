@@ -12,6 +12,12 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
-    "@hq/core": "workspace:*"
+    "@hq/core": "workspace:*",
+    "zod": "4.6.7",
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "@supabase/supabase-js": "2.120.1"
+  },
+  "devDependencies": {
+    "@hq/db": "workspace:*"
   }
 }
