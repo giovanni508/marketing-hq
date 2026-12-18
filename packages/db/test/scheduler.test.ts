@@ -264,6 +264,7 @@ describe('scheduler: eventi e dopo approvazione', () => {
   });
 
   it('un evento senza cliente crea un solo job di workspace, non uno per ogni cliente', async () => {
+    await w.capo.clients.setAgentEnabled(CLIENT, 'clark-kent', true);
     const s = new Scheduler({ store: w.capo, manifests: withEventAutomation });
     const r = await s.handleEvent(
       evt('evt-ws-1', 'run.finished', { agentSlug: 'victor-stone', clientId: null as never }, null),
