@@ -202,6 +202,7 @@ describe('scheduler: eventi e dopo approvazione', () => {
             }
           : m,
       );
+    await w.capo.clients.setAgentEnabled(CLIENT, 'clark-kent', true);
     const s = new Scheduler({ store: w.capo, manifests: spenta });
     const r1 = await s.handleEvent(evt('evt-spenta-1', 'client.created', { clientId: CLIENT }));
     expect(r1.enqueued).toEqual([]);
