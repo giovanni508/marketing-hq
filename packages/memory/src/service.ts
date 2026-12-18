@@ -127,6 +127,7 @@ export class MemoryService {
       if (scopes.length === 0)
         throw new MemoryError('forbidden', 'questo agente non può leggere i livelli richiesti');
     }
+    this.assertRunClient(ctx, input.clientId);
     const agentSlug = input.agentSlug ?? actorAgent(ctx);
     const sectorId = input.sectorId ?? (ctx.sectorIds?.length === 1 ? ctx.sectorIds[0] : undefined);
     const results = await this.deps.memory.search({
@@ -162,7 +163,10 @@ export class MemoryService {
     if (input.expiresAt && Date.parse(input.expiresAt) <= this.now().getTime())
       throw new MemoryError('invalid_input', 'la scadenza è già passata');
     if (input.scope === 'sector')
-      await this.assertSectorSafe(ctx.workspaceId, `${input.title}\n${input.body}`);
+      await this.assertSectorSafe(
+        ctx.workspaceId,
+        [input.title, input.body, ...(input.tags ?? [])].join('\n'),
+      );
     return this.deps.memory.write({
       workspaceId: ctx.workspaceId,
       scope: input.scope,
@@ -242,7 +246,11 @@ export class MemoryService {
     if (!this.deps.learning) throw new MemoryError('storage', 'proposta di lezioni non configurata');
     const input = parse(LessonProposeInput, rawInput);
     const refs = this.resolveRefs(ctx, input);
-    if (input.scope === 'sector') await this.assertSectorSafe(ctx.workspaceId, input.text);
+    if (input.scope === 'sector')
+      await this.assertSectorSafe(
+        ctx.workspaceId,
+        [input.text, ...(input.evidence ?? []).flatMap((e) => [e.summary, e.ref ?? ''])].join('\n'),
+      );
     const lesson = await this.deps.learning.proposeLesson({
       workspaceId: ctx.workspaceId,
       scope: input.scope,
@@ -274,9 +282,23 @@ export class MemoryService {
     parse(Uuid, id);
     const entry = await this.deps.memory.read(id);
     // una voce di un altro workspace è come se non esistesse
-    if (!entry || entry.workspaceId !== ctx.workspaceId)
+    // e, se la run ha un cliente, lo è anche la memoria di un altro cliente
+    if (
+      !entry ||
+      entry.workspaceId !== ctx.workspaceId ||
+      (entry.scope === 'client' && ctx.clientId && entry.clientId !== ctx.clientId)
+    )
       throw new MemoryError('not_found', `voce ${id} non trovata`);
     return entry;
+  }
+
+  /** Una run legata a un cliente non legge né scrive la memoria di un altro cliente. */
+  private assertRunClient(ctx: MemoryContext, clientId: string | null | undefined): void {
+    if (ctx.clientId && clientId && clientId !== ctx.clientId)
+      throw new MemoryError(
+        'forbidden',
+        'questa run lavora per un altro cliente: la sua memoria non è accessibile',
+      );
   }
 
   private assertCanRead(ctx: MemoryContext, scope: MemoryScope): void {
@@ -308,6 +330,7 @@ export class MemoryService {
       case 'team':
         return { clientId: null, sectorId: null, agentSlug: null };
       case 'client': {
+        this.assertRunClient(ctx, input.clientId);
         const clientId = input.clientId ?? ctx.clientId ?? null;
         if (!clientId)
           throw new MemoryError('invalid_input', 'serve il cliente (clientId) per il livello cliente');

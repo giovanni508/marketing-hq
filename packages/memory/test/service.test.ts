@@ -135,7 +135,10 @@ describe('MemoryService: ricerca e priorità', () => {
       (await service.search(c, input)).map((r) => r.title).sort();
     expect(await titles({ text: 'promozione' })).toEqual(['Bar', 'Fitness', 'Mia', 'Mio']);
     expect(await titles({ text: 'promozione', scopes: ['client'] })).toEqual(['Mio']);
-    expect(await titles({ text: 'promozione', clientId: other, scopes: ['client'] })).toEqual(['Altrui']);
+    // il filtro per cliente vale per le run senza cliente (es. Alfred); con un cliente attivo vedi il test sul vincolo
+    expect(
+      await titles({ text: 'promozione', clientId: other, scopes: ['client'] }, agentCtx({ clientId: null })),
+    ).toEqual(['Altrui']);
     expect(await titles({ text: 'promozione', sectorId: FITNESS, scopes: ['sector'] })).toEqual(['Fitness']);
     expect(await titles({ text: 'promozione', agentSlug: 'oliver-queen', scopes: ['agent'] })).toEqual([
       'Sua',
@@ -358,5 +361,66 @@ describe('MemoryService: lezioni', () => {
     });
     expect(learning.lessons).toHaveLength(1);
     expect(LessonProposedEvent.safeParse(events[0]).success).toBe(true);
+  });
+});
+
+describe('MemoryService: una run vede solo la memoria del proprio cliente', () => {
+  const OTHER = '00000000-0000-4000-8000-0000000000c2';
+
+  it('non cerca, legge, scrive né modifica la memoria di un altro cliente', async () => {
+    const { service } = makeService();
+    const mine = agentCtx();
+    const theirs = await service.write(agentCtx({ clientId: OTHER }), {
+      scope: 'client',
+      title: 'Offerta riservata',
+      body: 'sconto segreto del 40%',
+    });
+    await expect(
+      service.search(mine, { text: 'sconto', clientId: OTHER, scopes: ['client'] }),
+    ).rejects.toMatchObject({ code: 'forbidden' });
+    expect(await service.search(mine, { text: 'sconto' })).toEqual([]);
+    await expect(service.read(mine, theirs.id)).rejects.toMatchObject({ code: 'not_found' });
+    await expect(service.append(mine, theirs.id, 'x')).rejects.toMatchObject({ code: 'not_found' });
+    await expect(service.archive(mine, theirs.id)).rejects.toMatchObject({ code: 'not_found' });
+    const own = await service.write(mine, { scope: 'client', title: 'Mia', body: 'nota' });
+    await expect(
+      service.link(mine, { fromId: own.id, toId: theirs.id, relation: 'supersedes' }),
+    ).rejects.toMatchObject({ code: 'not_found' });
+    await expect(
+      service.write(mine, { scope: 'client', clientId: OTHER, title: 't', body: 'b' }),
+    ).rejects.toMatchObject({ code: 'forbidden' });
+    await expect(
+      service.proposeLesson(mine, { scope: 'client', clientId: OTHER, text: 'lezione' }),
+    ).rejects.toMatchObject({ code: 'forbidden' });
+    // senza cliente attivo (es. Alfred) la memoria dei clienti resta leggibile
+    expect((await service.read(agentCtx({ clientId: null }), theirs.id)).id).toBe(theirs.id);
+  });
+});
+
+describe('MemoryService: privacy del livello settore, tag ed evidenze', () => {
+  it('blocca il cliente nascosto nei tag di una voce di settore', async () => {
+    const { service } = makeService();
+    await expect(
+      service.write(agentCtx(), {
+        scope: 'sector',
+        sectorId: FITNESS,
+        title: 'Pattern',
+        body: 'Gli hook con prezzo esplicito convertono meglio.',
+        tags: ['palestra-demo-pilota'],
+      }),
+    ).rejects.toMatchObject({ code: 'privacy' });
+  });
+
+  it('blocca il cliente nelle evidenze di una lezione di settore', async () => {
+    const { service, learning } = makeService();
+    await expect(
+      service.proposeLesson(agentCtx(), {
+        scope: 'sector',
+        sectorId: FITNESS,
+        text: 'Gli hook con prezzo esplicito convertono meglio.',
+        evidence: [{ kind: 'kpi', summary: 'CPL di Palestra Demo Pilota sceso a 4 euro' }],
+      }),
+    ).rejects.toMatchObject({ code: 'privacy' });
+    expect(learning.lessons).toHaveLength(0);
   });
 });

@@ -175,6 +175,26 @@ describe('contextFromEnv', () => {
   });
 });
 
+describe('contextFromEnv: livelli di scrittura di default', () => {
+  it('un agente senza HQ_MEMORY_WRITE_SCOPES scrive solo cliente e propria memoria', async () => {
+    const ctx = contextFromEnv({ HQ_WORKSPACE_ID: WS, HQ_AGENT_SLUG: 'tony-stark', HQ_CLIENT_ID: CLIENT });
+    expect(ctx.allowedWriteScopes).toEqual(['client', 'agent']);
+    const { service } = makeService();
+    await expect(service.write(ctx, { scope: 'team', title: 'Regola', body: 'b' })).rejects.toMatchObject({
+      code: 'forbidden',
+    });
+    await expect(service.write(ctx, { scope: 'client', title: 'Nota', body: 'b' })).resolves.toBeDefined();
+  });
+
+  it('i livelli dichiarati dal manifest valgono; una persona non ha limiti di default', () => {
+    expect(
+      contextFromEnv({ HQ_WORKSPACE_ID: WS, HQ_AGENT_SLUG: 'alfred', HQ_MEMORY_WRITE_SCOPES: 'team,sector' })
+        .allowedWriteScopes,
+    ).toEqual(['team', 'sector']);
+    expect(contextFromEnv({ HQ_WORKSPACE_ID: WS, HQ_USER_ID: 'u' }).allowedWriteScopes).toBeUndefined();
+  });
+});
+
 describe('processo reale: node src/mcp.ts via stdio (modalità simulata)', () => {
   it('si avvia, elenca i tool e scrive/cerca su file', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'hq-mem-'));

@@ -1,7 +1,7 @@
 /** Memoria condivisa (team, settore, cliente, agente) e server MCP `hq-memory`. */
 
 export { createServiceFromEnv } from './backend.ts';
-export { contextFromEnv, type McpEnv } from './config.ts';
+export { contextFromEnv, DEFAULT_AGENT_WRITE_SCOPES, type McpEnv } from './config.ts';
 export { MemoryError, type MemoryErrorCode } from './errors.ts';
 export {
   InMemoryMemoryRepository,

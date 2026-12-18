@@ -35,7 +35,7 @@ Le imposta il runner all'avvio di ogni run (l'agente non può cambiarle).
 | `HQ_WORKSPACE_ID` | workspace (obbligatorio fuori dalla modalità simulata) |
 | `HQ_AGENT_SLUG` o `HQ_USER_ID` | autore delle voci (agente o persona) |
 | `HQ_RUN_ID`, `HQ_CLIENT_ID`, `HQ_SECTOR_IDS` | contesto della run (valori predefiniti di ricerche e scritture) |
-| `HQ_MEMORY_READ_SCOPES`, `HQ_MEMORY_WRITE_SCOPES` | livelli consentiti (dal manifest dell'agente), es. `client,team` |
+| `HQ_MEMORY_READ_SCOPES`, `HQ_MEMORY_WRITE_SCOPES` | livelli consentiti (dal manifest dell'agente), es. `client,team`. Se `HQ_MEMORY_WRITE_SCOPES` manca, un agente scrive solo `client,agent` |
 | `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `HQ_SUPABASE_ACCESS_TOKEN` | Supabase con la sessione della persona (valgono le RLS). Mai la chiave service-role |
 
 ## Regole implementate
@@ -46,3 +46,4 @@ Le imposta il runner all'avvio di ogni run (l'agente non può cambiarle).
 - Al livello settore salgono solo pattern aggregati: scrittura, aggiunta e lezioni di settore passano da un controllo che
   blocca nome, slug e sito dei clienti, e-mail e telefoni. Senza l'elenco clienti il livello settore è bloccato.
 - Un agente scrive solo nella propria memoria personale.
+- Una run legata a un cliente (`HQ_CLIENT_ID`) non legge né scrive la memoria di un altro cliente.

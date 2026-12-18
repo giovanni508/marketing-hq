@@ -2,6 +2,9 @@ import { type Actor, MemoryScope, WORKSPACE_IDS } from '@hq/core';
 import { MemoryError } from './errors.ts';
 import type { MemoryContext } from './service.ts';
 
+/** Livelli scrivibili da un agente quando il runner non li indica. */
+export const DEFAULT_AGENT_WRITE_SCOPES: MemoryScope[] = ['client', 'agent'];
+
 export interface McpEnv {
   [key: string]: string | undefined;
 }
@@ -35,7 +38,11 @@ export function contextFromEnv(env: McpEnv): MemoryContext {
   else if (simulated) actor = { type: 'system' };
   else throw new MemoryError('invalid_input', 'manca HQ_AGENT_SLUG o HQ_USER_ID (chi scrive?)');
   const read = parseScopes(env.HQ_MEMORY_READ_SCOPES, 'HQ_MEMORY_READ_SCOPES');
-  const write = parseScopes(env.HQ_MEMORY_WRITE_SCOPES, 'HQ_MEMORY_WRITE_SCOPES');
+  // senza livelli dichiarati un agente scrive solo dove scrivono "tutti gli agenti": cliente e propria memoria
+  // (team e settore restano a Capo e Alfred, che li ricevono dal manifest tramite HQ_MEMORY_WRITE_SCOPES)
+  const write =
+    parseScopes(env.HQ_MEMORY_WRITE_SCOPES, 'HQ_MEMORY_WRITE_SCOPES') ??
+    (actor.type === 'agent' ? DEFAULT_AGENT_WRITE_SCOPES : undefined);
   return {
     workspaceId,
     actor,
