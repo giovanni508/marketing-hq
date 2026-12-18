@@ -1,8 +1,8 @@
 {
-  "triangles_total": 14227,
-  "triangles_outline": 5059,
-  "triangles_without_outline": 9168,
-  "file_bytes": 834920,
+  "triangles_total": 14411,
+  "triangles_outline": 3539,
+  "triangles_without_outline": 10872,
+  "file_bytes": 969848,
   "clips": [
     "idle",
     "working",
@@ -22,7 +22,10 @@
         "blink",
         "viseme_A",
         "viseme_O",
-        "viseme_closed"
+        "viseme_closed",
+        "look_L",
+        "look_R",
+        "look_up"
       ]
     }
   ],
@@ -34,7 +37,6 @@
     "kai_apron_strap",
     "kai_hair",
     "kai_hair_accent",
-    "kai_hair_hl",
     "kai_skin",
     "kai_hoodie",
     "kai_hoodie_trim",
@@ -42,14 +44,18 @@
     "kai_string_tip",
     "kai_face_sclera",
     "kai_face_iris",
+    "kai_face_iris_top",
     "kai_face_iris_glow",
     "kai_face_pupil",
     "kai_face_hl",
     "kai_face_lash",
     "kai_face_brow",
     "kai_face_blush",
+    "kai_face_blush_line",
+    "kai_face_nose",
     "kai_face_mouth",
     "kai_face_tongue",
+    "kai_face_hair_shadow",
     "mat_outline_ink",
     "kai_shoe_upper",
     "kai_shoe_sole",
@@ -71,12 +77,12 @@
     "idle": 3,
     "working": 2.4,
     "talking": 2,
-    "waiting": 3.2,
+    "waiting": 4,
     "celebrate": 2.2,
-    "error": 1.8
+    "error": 2.6
   },
-  "height_m_rest_pose": 1.162,
-  "min_z": -0.0036,
+  "height_m_rest_pose": 1.134,
+  "min_z": -0.0039,
   "bones": 28,
   "bone_names": [
     "root",
@@ -100,15 +106,261 @@
     "R_arm_upper",
     "R_arm_lower",
     "R_hand",
+    "stylus",
     "L_leg_upper",
     "L_leg_lower",
     "L_foot",
     "R_leg_upper",
     "R_leg_lower",
-    "R_foot",
-    "stylus"
+    "R_foot"
   ],
   "source": "assets/3d/blender/kai.blend",
   "budget_triangles_max": 15000,
-  "budget_ok": true
+  "budget_ok": true,
+  "version": "v2",
+  "loop_clips": [
+    "idle",
+    "working",
+    "talking",
+    "waiting",
+    "error"
+  ],
+  "once_clips": [
+    "celebrate"
+  ],
+  "toon": {
+    "kai_apron": {
+      "kind": "toon",
+      "base": "#EFE3C8",
+      "shade": "#D9C4B5",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "kai_apron_pocket": {
+      "kind": "toon",
+      "base": "#D7CCB4",
+      "shade": "#C3B0A3",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "kai_apron_strap": {
+      "kind": "toon",
+      "base": "#BFB5A0",
+      "shade": "#AD9C91",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "kai_hair": {
+      "kind": "toon",
+      "base": "#4B2C1F",
+      "shade": "#351C1A",
+      "steps": 2,
+      "threshold": 0.1,
+      "texture": "kai_hair_ring"
+    },
+    "kai_hair_accent": {
+      "kind": "toon",
+      "base": "#E63946",
+      "shade": "#BF2339",
+      "steps": 2,
+      "threshold": 0.1,
+      "texture": null
+    },
+    "kai_hoodie": {
+      "kind": "toon",
+      "base": "#2F323A",
+      "shade": "#222439",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "kai_hoodie_trim": {
+      "kind": "toon",
+      "base": "#24272D",
+      "shade": "#1A1C2D",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "kai_marker_0": {
+      "kind": "toon",
+      "base": "#E63946",
+      "shade": "#C22A3C",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "kai_marker_1": {
+      "kind": "toon",
+      "base": "#2A9D8F",
+      "shade": "#22787C",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "kai_marker_2": {
+      "kind": "toon",
+      "base": "#F4B400",
+      "shade": "#CE8A00",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "kai_marker_cap": {
+      "kind": "toon",
+      "base": "#2A2530",
+      "shade": "#221D2C",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "kai_shoe_accent": {
+      "kind": "toon",
+      "base": "#E63946",
+      "shade": "#C22539",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "kai_shoe_sole": {
+      "kind": "toon",
+      "base": "#2B2D34",
+      "shade": "#232430",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "kai_shoe_upper": {
+      "kind": "toon",
+      "base": "#EDE6D7",
+      "shade": "#D4C9CD",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "kai_shorts": {
+      "kind": "toon",
+      "base": "#B79D74",
+      "shade": "#9E7E67",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "kai_shorts_trim": {
+      "kind": "toon",
+      "base": "#9D8763",
+      "shade": "#876C58",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "kai_skin": {
+      "kind": "toon",
+      "base": "#F3C9A5",
+      "shade": "#DCA285",
+      "steps": 2,
+      "threshold": -0.05,
+      "texture": null
+    },
+    "kai_sock": {
+      "kind": "toon",
+      "base": "#F4F1EA",
+      "shade": "#DBD3DF",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "kai_string_tip": {
+      "kind": "toon",
+      "base": "#EDE3CF",
+      "shade": "#D7C4C0",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "kai_strings": {
+      "kind": "toon",
+      "base": "#E63946",
+      "shade": "#C22539",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "kai_stylus": {
+      "kind": "toon",
+      "base": "#3C3F4A",
+      "shade": "#2E3042",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "kai_stylus_tip": {
+      "kind": "toon",
+      "base": "#E63946",
+      "shade": "#C4293A",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "kai_tablet_frame": {
+      "kind": "toon",
+      "base": "#3A3D47",
+      "shade": "#2C2F3F",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    }
+  },
+  "clip_check": {
+    "ok": true,
+    "pairs_checked": 38,
+    "frames": "tutti (passo 1)",
+    "intersections": {
+      "celebrate": {},
+      "error": {},
+      "idle": {},
+      "talking": {},
+      "waiting": {},
+      "working": {}
+    },
+    "stylus_grip_max_drift_mm": 0.0
+  },
+  "rubric": {
+    "scala": "1-5, soglia 4,5 su ogni voce (autovalutazione su model_sheet, avatar, card, animazioni, cave_station_kai)",
+    "giri_di_autovalutazione": 3,
+    "v1": {
+      "silhouette": 4.5,
+      "occhi": 4.8,
+      "capelli": 4.0,
+      "deformazioni": 4.0,
+      "contorni": 4.5,
+      "ombre_a_gradino": 4.0,
+      "anime_cel_shading": 4.0,
+      "originalita": 5.0
+    },
+    "v2": {
+      "silhouette": 4.6,
+      "occhi": 4.8,
+      "capelli": 4.5,
+      "deformazioni": 4.6,
+      "contorni": 4.6,
+      "ombre_a_gradino": 4.7,
+      "anime_cel_shading": 4.6,
+      "originalita": 5.0
+    },
+    "note": {
+      "capelli": "ciocche lenticolari grandi con punte grafiche, normali dal guscio + 30% sezione: 2 bande nette che seguono le ciocche; angel ring a zig-zag in texture (uguale nel GLB)",
+      "deformazioni": "check_clips.py: 0 compenetrazioni su 38 coppie di parti in tutti i fotogrammi delle 6 clip; stilo fisso nella mano (deriva 0 mm)",
+      "ombre_a_gradino": "N.L su normali personalizzate (volto da sfera arretrata, collo sempre in ombra), 2 toni con ombra tinta per materiale, nessuna ombra proiettata sporca",
+      "contorni": "Freestyle a due set: esterno ~1,75x v1, interne ~40%; inchiostro #261B30"
+    },
+    "difetti_residui": [
+      "due puntini chiari minuscoli sulla tempia destra nel primo piano frontale (bordo tra ombra della frangia e palpebra)",
+      "nel profilo le ciocche laterali coprono tempia e orecchio (voluto, ma il volto di lato si legge meno)",
+      "contorno inverted hull del GLB decimato al 30% per il budget: a distanza ravvicinata nel realtime e' meno regolare del Freestyle dei render"
+    ]
+  }
 }

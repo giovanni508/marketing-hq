@@ -9,7 +9,7 @@ ARM_DIR = Vector((math.sin(A), 0, -math.cos(A)))
 # landmark (metri, Z su, fronte = -Y, sinistra del personaggio = +X)
 LM = dict(
     hip_z=0.38, knee_z=0.215, ankle_z=0.075, leg_x=0.088,
-    shoulder=Vector((0.165, 0, 0.575)), upper_len=0.135, lower_len=0.115, hand_len=0.075,
+    shoulder=Vector((0.165, 0, 0.575)), upper_len=0.150, lower_len=0.134, hand_len=0.075,
     neck_z=0.60, head_base=0.645, head_center=Vector((0, 0, 0.85)), head_r=(0.235, 0.21, 0.215),
 )
 

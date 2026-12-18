@@ -20,48 +20,62 @@ def load_cfg(cid):
 
 
 def make_materials(cfg):
+    """Materiali v2: due toni netti (luce + ombra tinta per materiale) + rim light; capelli con texture angel ring."""
     pal = json.load(open(os.path.join(ROOT, "shared", "palette.json"), encoding="utf-8"))
     st = pal["default_shadow_tint"]
     sk = tuple(pal["skin_shadow_tint"])
     o = cfg["outfit"]
+    cid = cfg["id"]
+    T = lambda n, c, tint=st, **k: toon_material(f"{cid}_{n}", c, shadow_tint=tint, steps=2, **k)
     M = {}
-    M["skin"] = toon_material(f"{cfg['id']}_skin", cfg["skin"], shadow_tint=sk, steps=2)
+    M["skin"] = T("skin", cfg["skin"], sk, threshold=-0.05, rim=0.8)
     h = cfg["hair"]
-    M["hair"] = toon_material(f"{cfg['id']}_hair", h["color"], shadow_tint=(0.64, 0.58, 0.82), steps=3, lit=1.15)
-    M["hair_accent"] = toon_material(f"{cfg['id']}_hair_accent", h["accent"], shadow_tint=(0.7, 0.55, 0.75), steps=2)
-    M["hair_hl"] = flat_material(f"{cfg['id']}_hair_hl", h["highlight"])
+    import colorsys
+    hr, hg, hb = (int(h["color"].lstrip("#")[i:i + 2], 16) / 255 for i in (0, 2, 4))
+    hh, hs, hv = colorsys.rgb_to_hsv(hr, hg, hb)
+    rr = colorsys.hsv_to_rgb(hh, hs * 0.92, min(1.0, hv * 1.95))  # anello: stessa tinta, piu' chiaro (non grigio)
+    ring_hex = h.get("ring", "#%02X%02X%02X" % tuple(int(c * 255) for c in rr))
+    ring = styles.ring_image(f"{cid}_hair_ring", h["color"], ring_hex)
+    M["hair"] = T("hair", h["color"], (0.50, 0.46, 0.76), threshold=0.10, lit=1.0, image=ring)
+    M["hair_accent"] = T("hair_accent", h["accent"], (0.66, 0.42, 0.66), threshold=0.10)
     t = o["top"]
-    M["hoodie"] = toon_material(f"{cfg['id']}_hoodie", t["color"], shadow_tint=(0.58, 0.58, 0.80), steps=2, lit=1.55)
-    M["hoodie_trim"] = toon_material(f"{cfg['id']}_hoodie_trim", shade(t["color"], 0.78), shadow_tint=(0.60, 0.60, 0.80), lit=1.5)
-    M["strings"] = toon_material(f"{cfg['id']}_strings", t["strings"], shadow_tint=(0.7, 0.55, 0.7))
-    M["string_tip"] = toon_material(f"{cfg['id']}_string_tip", "#EDE3CF", shadow_tint=st)
+    M["hoodie"] = T("hoodie", t["color"], (0.56, 0.56, 0.98), lit=1.55)
+    M["hoodie_trim"] = T("hoodie_trim", shade(t["color"], 0.78), (0.58, 0.58, 0.98), lit=1.5)
+    M["strings"] = T("strings", t["strings"], (0.68, 0.46, 0.66))
+    M["string_tip"] = T("string_tip", "#EDE3CF", (0.80, 0.72, 0.84))
     a = o["apron"]
-    M["apron"] = toon_material(f"{cfg['id']}_apron", a["color"], shadow_tint=(0.78, 0.70, 0.78))
-    M["apron_pocket"] = toon_material(f"{cfg['id']}_apron_pocket", shade(a["color"], 0.9), shadow_tint=(0.78, 0.70, 0.78))
-    M["apron_strap"] = toon_material(f"{cfg['id']}_apron_strap", shade(a["color"], 0.8), shadow_tint=(0.78, 0.70, 0.78))
-    M["marker_cap"] = toon_material(f"{cfg['id']}_marker_cap", "#2A2530", shadow_tint=st)
+    ap_t = (0.80, 0.72, 0.80)
+    M["apron"] = T("apron", a["color"], ap_t)
+    M["apron_pocket"] = T("apron_pocket", shade(a["color"], 0.9), ap_t)
+    M["apron_strap"] = T("apron_strap", shade(a["color"], 0.8), ap_t)
+    M["marker_cap"] = T("marker_cap", "#2A2530", st, lit=1.4)
     for i, c in enumerate(a.get("markers", [])):
-        M[f"marker_{i}"] = toon_material(f"{cfg['id']}_marker_{i}", c, shadow_tint=st)
-    M["shorts"] = toon_material(f"{cfg['id']}_shorts", o["bottom"]["color"], shadow_tint=(0.72, 0.66, 0.8))
-    M["shorts_trim"] = toon_material(f"{cfg['id']}_shorts_trim", shade(o["bottom"]["color"], 0.86), shadow_tint=(0.72, 0.66, 0.8))
-    M["sock"] = toon_material(f"{cfg['id']}_sock", o["socks"], shadow_tint=st)
+        M[f"marker_{i}"] = T(f"marker_{i}", c, (0.68, 0.56, 0.74))
+    M["shorts"] = T("shorts", o["bottom"]["color"], (0.72, 0.62, 0.78))
+    M["shorts_trim"] = T("shorts_trim", shade(o["bottom"]["color"], 0.86), (0.72, 0.62, 0.78))
+    M["sock"] = T("sock", o["socks"], (0.78, 0.74, 0.90))
     s = o["shoes"]
-    M["shoe_upper"] = toon_material(f"{cfg['id']}_shoe_upper", s["upper"], shadow_tint=st)
-    M["shoe_sole"] = toon_material(f"{cfg['id']}_shoe_sole", s["sole"], shadow_tint=st, lit=1.4)
-    M["shoe_accent"] = toon_material(f"{cfg['id']}_shoe_accent", s["accent"], shadow_tint=(0.7, 0.55, 0.7))
+    M["shoe_upper"] = T("shoe_upper", s["upper"], (0.78, 0.74, 0.90))
+    M["shoe_sole"] = T("shoe_sole", s["sole"], st, lit=1.4)
+    M["shoe_accent"] = T("shoe_accent", s["accent"], (0.68, 0.46, 0.66))
     e = cfg["eyes"]
-    ink = pal["ink"]
-    M["face_sclera"] = flat_material(f"{cfg['id']}_face_sclera", e["sclera"])
-    M["face_iris"] = flat_material(f"{cfg['id']}_face_iris", e["iris"])
-    M["face_iris_glow"] = flat_material(f"{cfg['id']}_face_iris_glow", e["iris_glow"])
-    M["face_pupil"] = flat_material(f"{cfg['id']}_face_pupil", e["pupil"])
-    M["face_hl"] = flat_material(f"{cfg['id']}_face_hl", "#FFFFFF")
-    M["face_lash"] = flat_material(f"{cfg['id']}_face_lash", "#2A1712")
-    M["face_brow"] = flat_material(f"{cfg['id']}_face_brow", shade(h["color"], 0.8))
-    M["face_mouth"] = flat_material(f"{cfg['id']}_face_mouth", "#4A1B22")
-    M["face_tongue"] = flat_material(f"{cfg['id']}_face_tongue", "#E9707B")
-    M["face_blush"] = flat_material(f"{cfg['id']}_face_blush", "#F2A0A0")
-    M["ink"] = ink_material(ink)
+    F = lambda n, c: flat_material(f"{cid}_face_{n}", c)
+    M["face_sclera"] = F("sclera", e["sclera"])
+    M["face_iris"] = F("iris", e["iris"])
+    M["face_iris_top"] = F("iris_top", e.get("iris_top", shade(e["iris"], 0.55)))
+    M["face_iris_glow"] = F("iris_glow", e["iris_glow"])
+    M["face_pupil"] = F("pupil", e["pupil"])
+    M["face_hl"] = F("hl", "#FFFFFF")
+    M["face_lash"] = F("lash", "#2A1520")
+    M["face_brow"] = F("brow", shade(h["color"], 0.8))
+    M["face_mouth"] = F("mouth", "#5A1E28")
+    M["face_tongue"] = F("tongue", "#E9707B")
+    M["face_blush"] = F("blush", "#F6B2A8")
+    M["face_blush_line"] = F("blush_line", "#E27C85")
+    M["face_nose"] = F("nose", "#D98A74")
+    # l'ombra dei capelli sulla fronte usa lo stesso colore d'ombra della pelle (si fonde col gradino del volto)
+    M["face_hair_shadow"] = F("hair_shadow", M["skin"]["shade_hex"])
+    M["ink"] = ink_material(pal["ink"])
     return M, pal
 
 
@@ -105,7 +119,8 @@ def build(cid):
 
     # volto
     from shared.face import Face
-    face = Face(head, c_face, base.HEAD_C, base.HEAD_R, M, hair_hex=cfg["hair"]["color"], deform=base.head_deform)
+    face = Face(head, c_face, base.HEAD_C, base.HEAD_R, M, hair_hex=cfg["hair"]["color"], deform=base.head_deform,
+                normal_fn=base.skin_normal, bang_tips=ctx.get("bang_tips"))
     face_ob = face.build(f"{cid}_face")
     rig.assign_all(face_ob, "head")
     # materiale "skin" per le patch della pelle
@@ -122,12 +137,15 @@ def build(cid):
     # contorni
     outs = []
     th_default = pal["outline_thickness_world"]
-    special = {"stylus": 0.0016, "tablet": 0.0030, "markers": 0.0022, "hoodie_strings": 0.0030, "head": 0.0060, "hair": 0.0052}
+    # inverted hull per il realtime (nei render si usa Freestyle). v2: decimato al 30% e saltato sui pezzi minuti
+    # (pennarelli, lacci, stilo: a distanza di gioco il contorno esterno basta) per restare nel budget di 15k.
+    special = {"tablet": 0.0030, "head": 0.0060, "hair": 0.0055}
+    skip = {"markers", "hoodie_strings", "stylus", "neck", "torso", "L_arm_skin", "R_arm_skin"}
     for ob in meshes:
-        if ob.name.endswith("_outline"):
+        if ob.name.endswith("_outline") or ob.name in skip:
             continue
         t = special.get(ob.name, th_default)
-        outs.append(outline.make_outline(ob, t, M["ink"], c_out, decimate=0.5))
+        outs.append(outline.make_outline(ob, t, M["ink"], c_out, decimate=0.30))
     # un solo mesh di contorno per personaggio (una draw call): `<id>_outline`
     bpy.ops.object.select_all(action="DESELECT")
     for o in outs:

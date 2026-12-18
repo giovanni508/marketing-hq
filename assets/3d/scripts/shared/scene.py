@@ -75,33 +75,64 @@ def add_camera(name, loc, target, lens=70, ortho=None, coll=None):
     return ob
 
 
-def enable_freestyle(scene, thickness_px, color=(0.0109, 0.0073, 0.0176), exclude_collection=None, crease=125):
+def _style(ls, color, thickness, smooth=True, min_len=5.0):
+    st = ls.linestyle
+    st.color = color
+    st.thickness = thickness
+    st.thickness_position = "CENTER"
+    st.caps = "ROUND"
+    st.use_chaining = True
+    st.use_length_min = True
+    st.length_min = min_len
+    if smooth and not any(m.type == "BEZIER_CURVE" for m in st.geometry_modifiers):
+        bz = st.geometry_modifiers.new(name="smooth", type="BEZIER_CURVE")
+        bz.error = 1.2
+    return st
+
+
+def enable_freestyle(scene, thickness_px, color=(0.0185, 0.0103, 0.0295), exclude_collection=None, crease=118,
+                     inner_px=None, material_boundary=True):
+    """Contorni a spessore costante in pixel (v2): due set di linee.
+    - `outer`: contorno esterno della silhouette (thickness_px, il piu' spesso)
+    - `inner`: silhouette interne, bordi, pieghe nette e confini di materiale (inner_px, ~40% dell'esterno)
+    Colore: inchiostro scuro tinto (palette `ink`), non nero puro."""
     scene.render.use_freestyle = True
     scene.render.line_thickness_mode = "ABSOLUTE"
-    scene.render.line_thickness = thickness_px
+    scene.render.line_thickness = 1.0
+    if inner_px is None:
+        inner_px = thickness_px * 0.42
     vl = scene.view_layers[0]
     fs = vl.freestyle_settings
     fs.crease_angle = math.radians(crease)
+    try:
+        fs.use_smoothness = False
+    except Exception:
+        pass
     for ls in list(fs.linesets):
         fs.linesets.remove(ls)
-    ls = fs.linesets.new("ink")
-    ls.select_silhouette = True
-    ls.select_border = True
-    ls.select_crease = True
-    ls.select_contour = True
-    ls.select_external_contour = True
-    ls.select_material_boundary = False
-    ls.select_edge_mark = False
-    ls.visibility = "VISIBLE"
-    if exclude_collection is not None:
-        ls.select_by_collection = True
-        ls.collection = exclude_collection
-        ls.collection_negation = "EXCLUSIVE"
-    st = ls.linestyle
-    st.color = color
-    st.thickness = 1.0
-    st.thickness_position = "CENTER"
-    return ls
+    def base(name):
+        ls = fs.linesets.new(name)
+        for k in ("select_silhouette", "select_border", "select_crease", "select_contour", "select_external_contour",
+                  "select_material_boundary", "select_edge_mark", "select_suggestive_contour", "select_ridge_valley"):
+            setattr(ls, k, False)
+        ls.visibility = "VISIBLE"
+        if exclude_collection is not None:
+            ls.select_by_collection = True
+            ls.collection = exclude_collection
+            ls.collection_negation = "EXCLUSIVE"
+        return ls
+    inner = base("inner")
+    inner.select_silhouette = True
+    inner.select_border = True
+    inner.select_crease = True
+    inner.select_contour = True
+    inner.select_material_boundary = material_boundary
+    inner.select_edge_mark = True
+    _style(inner, color, inner_px)
+    outer = base("outer")
+    outer.select_external_contour = True
+    _style(outer, color, thickness_px, min_len=2.0)
+    return outer
 
 
 def render_to(scene, path):

@@ -32,18 +32,18 @@ def run(cid):
     # --- ritratto (busto, 3/4 leggero, leggero sorriso)
     rc.play_clip(cid, "idle", 0.0)
     set_expr(cid, "happy", 0.35)
-    rc.render_shot(scn, f"{tmp}/portrait.png", 1024, 1024, (0.55, -4.0, 0.80), (0.0, 0, 0.775), lens=135, line_px=4.5)
+    rc.render_shot(scn, f"{tmp}/portrait.png", 1024, 1024, (0.62, -4.6, 0.86), (0.0, 0, 0.80), lens=185, line_px=7.5, inner_px=3.0)
     # --- bust per la card
-    rc.render_shot(scn, f"{tmp}/card_bust.png", 900, 900, (0.7, -5.0, 0.72), (0, 0, 0.72), lens=135, line_px=4.0)
+    rc.render_shot(scn, f"{tmp}/card_bust.png", 900, 900, (0.75, -5.2, 0.84), (0, 0, 0.76), lens=175, line_px=6.5, inner_px=2.6)
     # --- striscia animazioni (un fotogramma chiave per clip)
-    frames = [("idle", 0.75), ("working", 0.6), ("talking", 0.35), ("waiting", 1.0), ("celebrate", 0.75), ("error", 0.5)]
+    frames = [("idle", 0.75), ("working", 0.6), ("talking", 0.35), ("waiting", 2.4), ("celebrate", 0.75), ("error", 1.8)]
     paths = []
     for c, t in frames:
         rc.play_clip(cid, c, t)
         set_expr(cid, None)
         rc.play_clip(cid, c, t)  # riapplica anche i morph della clip
         p = f"{tmp}/anim_{c}.png"
-        rc.render_shot(scn, p, 640, 840, (1.2, -5.7, 0.66), (0.0, 0, 0.62), lens=135, line_px=3.2)
+        rc.render_shot(scn, p, 640, 840, (1.2, -5.7, 0.66), (0.0, 0, 0.62), lens=135, line_px=5.2, inner_px=2.0)
         paths.append((c, p))
 
     col = cfg["color"]
