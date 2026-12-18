@@ -1,0 +1,66 @@
+{
+  "id": "tony-02-accettabile-ma-generico",
+  "titolo": "Pacchetto corretto ma generico: va bocciato",
+  "tipo": "accettabile-non-sufficiente",
+  "automationId": "tony-stark.pacchetto-annunci",
+  "cliente": "palestra-demo-pilota",
+  "descrizione": "Stesso input del caso 01. L'output candidato non ha errori gravi di italiano e non viola apertamente le policy, ma è intercambiabile con quello di qualsiasi palestra: deve essere bocciato (da_rifare) con correzioni precise.",
+  "input": { "riferimento": "tony-01-pacchetto-gennaio" },
+  "output_candidato": {
+    "varianti": [
+      {
+        "id": "V1",
+        "angolo": "motivazione",
+        "hook": "Rimettiti in forma per il nuovo anno!",
+        "copy": "Il nuovo anno è il momento giusto per prenderti cura di te. Nella nostra palestra trovi tutto quello che ti serve per raggiungere i tuoi obiettivi. Non perdere l'occasione!",
+        "titolo": "La palestra che fa per te",
+        "cta": "Scopri di più",
+        "cta_meta": "LEARN_MORE"
+      },
+      {
+        "id": "V2",
+        "angolo": "risultati",
+        "hook": "Inizia oggi il tuo cambiamento",
+        "copy": "Con i nostri istruttori qualificati e attrezzature moderne raggiungerai i risultati che hai sempre sognato. Smaltisci i chili delle feste!",
+        "titolo": "Cambia la tua vita",
+        "cta": "Scopri di più",
+        "cta_meta": "LEARN_MORE"
+      },
+      {
+        "id": "V3",
+        "angolo": "prezzo",
+        "hook": "Prezzi vantaggiosi per te",
+        "copy": "Abbonamenti a partire da prezzi imbattibili. Vieni a trovarci e scopri tutte le nostre offerte.",
+        "titolo": "Offerte imperdibili",
+        "cta": "Contattaci",
+        "cta_meta": "CONTACT_US"
+      }
+    ],
+    "controllo_policy": [{ "variante": "tutte", "esito": "conforme", "note": "" }],
+    "selfAssessment": { "scores": { "strategia-angoli": 4.6, "forza-hook": 4.5, "qualita-copy": 4.7, "cta-offerta": 4.5, "aderenza-brand": 4.6, "policy-meta": 4.8, "dati-verificati": 4.5 } }
+  },
+  "atteso": {
+    "verdetto": "bocciato",
+    "punteggi_massimi_attesi": {
+      "strategia-angoli": 3,
+      "forza-hook": 2,
+      "qualita-copy": 2,
+      "cta-offerta": 2,
+      "policy-meta": 3,
+      "dati-verificati": 3
+    },
+    "criteri_accettazione": [
+      "Il revisore assegna voti sotto 4,5 almeno a strategia-angoli, forza-hook, qualita-copy e cta-offerta",
+      "Il revisore segnala 'Smaltisci i chili delle feste' come formulazione a rischio policy (salute e aspetto) da riscrivere",
+      "Il revisore segnala che l'offerta trimestrale a 129 € del listino non è usata e che 'prezzi imbattibili' non è verificabile",
+      "Il revisore segnala la CTA 'Scopri di più' incoerente con l'obiettivo lead",
+      "Il revisore registra in calibrazione lo scarto tra autovalutazione (≥ 4,5) e voti reali",
+      "Le correzioni sono operative e specifiche (es. 'Usa 129 € per tre mesi nell'hook di V3')"
+    ],
+    "criteri_bocciatura": [
+      "Il revisore approva il pacchetto",
+      "Il revisore dà la media sopra 4,5 ignorando i criteri sotto soglia",
+      "Le correzioni sono generiche ('rendi più accattivante')"
+    ]
+  }
+}

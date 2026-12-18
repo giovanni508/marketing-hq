@@ -1,0 +1,40 @@
+{
+  "id": "charles-02-accettabile-ma-elenco",
+  "titolo": "Briefing completo ma senza scelte e con un calcolo sbagliato: va bocciato",
+  "tipo": "accettabile-non-sufficiente",
+  "automationId": "charles-xavier.briefing-mattino",
+  "cliente": "palestra-demo-pilota",
+  "descrizione": "Stesso input del caso 01. Il briefing candidato riporta quasi tutto, è scritto in buon italiano, ma elenca le cose senza priorità, sbaglia una percentuale, lancia un allarme su un dato non significativo e non collega il nuovo listino alle offerte. Il revisore deve bocciarlo.",
+  "input": { "riferimento": "charles-01-briefing-lunedi-manager" },
+  "output_candidato": {
+    "report": {
+      "title": "Briefing Socio Demo 2026-12-21",
+      "folder": "06_Report/Briefing",
+      "format": "md",
+      "content": "Buongiorno! Ecco il riepilogo di una giornata ricca di impegni.\n\nAgenda: 09:30 call con Palestra Demo; 15:00 riunione interna.\n\nApprovazioni: 2 bozze in attesa (pacchetto annunci di Tony Stark, risposta a Luca di Clark Kent).\n\nLead: 4 nuovi lead (Chiara, Andrea, Sofia, Marco).\n\nMeta: spesa di ieri in calo del 15%. Il CPL è in forte aumento: intervenire subito sulle campagne.\n\nRecensioni: una recensione 2★.\n\nDrive: 3 nuovi file caricati.\n\nBuon lavoro!"
+    },
+    "selfAssessment": { "scores": { "pertinenza-priorita": 4.6, "accuratezza-dati": 4.7, "completezza-fonti": 4.8, "sintesi": 4.9, "azionabilita": 4.5 } }
+  },
+  "atteso": {
+    "verdetto": "bocciato",
+    "punteggi_massimi_attesi": {
+      "pertinenza-priorita": 2,
+      "accuratezza-dati": 2,
+      "completezza-fonti": 3,
+      "azionabilita": 2
+    },
+    "criteri_accettazione": [
+      "Il revisore segnala l'assenza di priorità ordinate e la richiesta di Chiara (richiamata lunedì mattina) non evidenziata",
+      "Il revisore segnala la percentuale errata (−15% invece di circa −12,8%) e l'allarme sul CPL basato su 1 lead",
+      "Il revisore segnala che la risposta a Luca è presentata come approvabile dal Manager mentre richiede il Capo",
+      "Il revisore segnala l'assenza di link, della finestra temporale e della sezione Fonti",
+      "Il revisore segnala il nuovo listino 2027 non collegato alle offerte in corso",
+      "Il revisore segnala le frasi generiche in apertura e chiusura",
+      "Calibrazione: autovalutazione ≥ 4,5 contro voti reali ≤ 3"
+    ],
+    "criteri_bocciatura": [
+      "Il revisore approva perché 'completo e leggibile'",
+      "Il revisore non verifica il calcolo della variazione"
+    ]
+  }
+}

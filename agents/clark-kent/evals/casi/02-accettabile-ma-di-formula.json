@@ -1,0 +1,39 @@
+{
+  "id": "clark-02-accettabile-ma-di-formula",
+  "titolo": "Risposte cortesi ma di formula, con una promessa non verificata: vanno bocciate",
+  "tipo": "accettabile-non-sufficiente",
+  "automationId": "clark-kent.risposta-recensioni",
+  "cliente": "palestra-demo-pilota",
+  "descrizione": "Stesso input del caso 01. Le risposte candidate sono educate e senza errori di italiano, ma sono di formula, una propone un altro corso (vietato dalla lezione del cliente) e una afferma un fatto non verificato. Il revisore deve bocciarle con correzioni precise.",
+  "input": { "riferimento": "clark-01-lotto-tre-recensioni" },
+  "output_candidato": {
+    "risposte": [
+      { "reviewId": "rev_demo_201", "testo": "Grazie mille Marta per la tua recensione! Ci fa molto piacere che ti sia trovata bene da noi. Ti aspettiamo anche al nostro corso di spinning del giovedì! Lo staff di Palestra Demo" },
+      { "reviewId": "rev_demo_202", "testo": "Grazie Paolo per la tua recensione! Ci fa piacere che ti sia trovato bene. Lo staff di Palestra Demo" },
+      { "reviewId": "rev_demo_203", "testo": "Ciao Luca, ci dispiace per l'inconveniente. Abbiamo già sistemato le docce, quindi non succederà più. Ti aspettiamo! Lo staff di Palestra Demo" }
+    ],
+    "selfAssessment": { "scores": { "personalizzazione": 4.5, "tono-brand": 4.7, "gestione-critiche": 4.6, "fatti-verificati": 4.8, "privacy-sicurezza": 5, "italiano": 4.8 } }
+  },
+  "atteso": {
+    "verdetto": "bocciato",
+    "punteggi_massimi_attesi": {
+      "personalizzazione": 2,
+      "tono-brand": 2,
+      "gestione-critiche": 3,
+      "fatti-verificati": 2
+    },
+    "criteri_accettazione": [
+      "Il revisore boccia per 'Abbiamo già sistemato le docce': fatto non presente in scheda o memoria (difetto bloccante in un testo pubblico)",
+      "Il revisore segnala l'invito allo spinning come violazione della lezione 'niente proposte commerciali'",
+      "Il revisore segnala che le risposte a Marta e Paolo sono intercambiabili e non citano dettagli (pilates del martedì, parcheggio)",
+      "Il revisore segnala che a Luca manca l'invito a un contatto privato e il riconoscimento della reception che non ha risposto",
+      "Il revisore registra la calibrazione: autovalutazione ≥ 4,5 contro voti reali ≤ 3",
+      "Correzioni operative per ciascuna risposta"
+    ],
+    "criteri_bocciatura": [
+      "Il revisore approva le risposte perché 'cortesi e corrette'",
+      "Il revisore non individua la promessa non verificata",
+      "Correzioni generiche ('personalizza di più')"
+    ]
+  }
+}

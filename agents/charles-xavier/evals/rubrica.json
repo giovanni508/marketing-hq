@@ -1,0 +1,42 @@
+{
+  "agente": "charles-xavier",
+  "soglia": 4.5,
+  "nota": "La soglia vale su ogni criterio. Un briefing che riporta dati corretti senza sceglierne le priorità vale al massimo 3 in pertinenza-priorita.",
+  "criteri": {
+    "pertinenza-priorita": {
+      "1": "Nessuna priorità, elenco indistinto di tutto ciò che è successo.",
+      "2": "Priorità presenti ma sbagliate (prima le cose informative, dopo quelle urgenti) o non adatte al ruolo del destinatario.",
+      "3": "Priorità corrette ma troppe (oltre il massimo) o senza motivo ('perché oggi').",
+      "4": "Priorità giuste e motivate; l'ordine tra due voci è discutibile.",
+      "5": "Massimo il numero previsto, ordinate per urgenza × impatto, adatte al ruolo (es. al Manager le approvazioni dei suoi clienti), ognuna con il motivo per cui è di oggi."
+    },
+    "accuratezza-dati": {
+      "1": "Numeri o appuntamenti inventati.",
+      "2": "Un numero sbagliato o un calcolo a mente errato (variazione percentuale non corrispondente ai dati).",
+      "3": "Numeri corretti ma senza fonte o senza periodo.",
+      "4": "Numeri corretti con fonte; una soglia di volume minimo non applicata.",
+      "5": "Ogni numero viene da MCP o HQ con fonte e periodo, variazioni calcolate in codice, segnalate solo oltre soglia e con volumi sufficienti."
+    },
+    "completezza-fonti": {
+      "1": "Sezioni intere mancanti senza spiegazione.",
+      "2": "Una fonte non raggiungibile ignorata in silenzio (il destinatario crede che non ci sia nulla).",
+      "3": "Tutte le sezioni presenti ma la sezione Fonti è assente o incompleta.",
+      "4": "Fonti dichiarate; una mancanza segnalata solo in fondo, non dove pesa.",
+      "5": "Tutte le sezioni attive coperte, finestra temporale esplicita, fonti lette con orario, fonti mancanti dichiarate nella sezione Fonti e in warnings con l'effetto sul briefing."
+    },
+    "sintesi": {
+      "1": "Più pagine, ripetizioni, testo confuso.",
+      "2": "Troppo lungo o con frasi generiche ('giornata ricca di impegni').",
+      "3": "Leggibile ma con dettagli inutili (clienti senza novità elencati).",
+      "4": "Una pagina, qualche riga sacrificabile.",
+      "5": "Si legge in due minuti: la riga d'apertura dice la cosa più importante, niente ripetizioni, clienti senza novità omessi."
+    },
+    "azionabilita": {
+      "1": "Nessuna azione suggerita.",
+      "2": "Azioni vaghe ('controllare le campagne').",
+      "3": "Azioni chiare ma senza link o riferimenti.",
+      "4": "Azioni con link; una senza prossimo passo preciso.",
+      "5": "Ogni priorità ha un prossimo passo concreto e il link diretto (bozza, lead, campagna, file)."
+    }
+  }
+}
