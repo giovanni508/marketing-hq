@@ -1,0 +1,24 @@
+{
+  "_nota": "Colori delle postazioni: Tony Stark e' #E63946 (da docs/ARCHITETTURA.md). Gli altri 18 sono scelti qui, distinti tra loro e modificabili: l'app puo' sovrascriverli dal manifest dell'agente. station_20..24 sono libere.",
+  "stations": [
+    {"n": 1,  "agent": "tony-stark",       "label": "Annunci e creatività",     "color": "#E63946"},
+    {"n": 2,  "agent": "clark-kent",       "label": "Recensioni",               "color": "#3A86FF"},
+    {"n": 3,  "agent": "charles-xavier",   "label": "Briefing",                 "color": "#8338EC"},
+    {"n": 4,  "agent": "alfred",           "label": "Apprendimento",            "color": "#FFBE0B"},
+    {"n": 5,  "agent": "bruce-wayne",      "label": "Concorrenza",              "color": "#5C677D"},
+    {"n": 6,  "agent": "peter-parker",     "label": "Sito e SEO",               "color": "#FB5607"},
+    {"n": 7,  "agent": "wanda-maximoff",   "label": "Social e piano editoriale","color": "#FF006E"},
+    {"n": 8,  "agent": "kara-danvers",     "label": "Community e reel",         "color": "#00B4D8"},
+    {"n": 9,  "agent": "bruce-banner",     "label": "KPI e redditività",        "color": "#38B000"},
+    {"n": 10, "agent": "steve-rogers",     "label": "Assistenza",               "color": "#4361EE"},
+    {"n": 11, "agent": "natasha-romanoff", "label": "Preventivi e fatture",     "color": "#C9184A"},
+    {"n": 12, "agent": "dinah-lance",      "label": "Voce",                     "color": "#B5179E"},
+    {"n": 13, "agent": "oliver-queen",     "label": "Budget ads",               "color": "#2D9C5A"},
+    {"n": 14, "agent": "barry-allen",      "label": "Ufficio",                  "color": "#FFD60A"},
+    {"n": 15, "agent": "diana-prince",     "label": "Traduzioni",               "color": "#E85D04"},
+    {"n": 16, "agent": "victor-stone",     "label": "Connessioni",              "color": "#2EC4B6"},
+    {"n": 17, "agent": "stephen-strange",  "label": "Landing, funnel ed email", "color": "#7209B7"},
+    {"n": 18, "agent": "giovanni",         "label": "Costruttore GHL",          "color": "#F48C06"},
+    {"n": 19, "agent": "nick-fury",        "label": "Orchestratore",            "color": "#9AA5B1"}
+  ]
+}

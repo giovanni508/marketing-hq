@@ -11,8 +11,10 @@ coverage/
 .env.*.local
 workspace/
 !workspace/.gitkeep
-assets/3d/blender/*.blend1
 assets/3d/tmp/
+assets/3d/out/*/_tmp/
+*.blend1
+__pycache__/
 .DS_Store
 Thumbs.db
 .claude/worktrees/

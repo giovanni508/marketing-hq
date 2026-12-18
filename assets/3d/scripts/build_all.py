@@ -1,0 +1,34 @@
+"""Ricostruisce tutto:  blender -b -P assets/3d/scripts/build_all.py   (opzionale: -- kai  per scegliere i personaggi)
+Ogni fase gira in un processo Blender separato (stato pulito, errori isolati)."""
+import os, sys, subprocess, shutil, json, time
+import bpy
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+BLENDER = bpy.app.binary_path
+chars = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sorted(
+    os.path.splitext(f)[0] for f in os.listdir(os.path.join(ROOT, "characters")) if f.endswith(".json"))
+
+
+def run(script, *args):
+    t = time.time()
+    cmd = [BLENDER, "-b", "--factory-startup", "-P", os.path.join(HERE, script), "--", *args]
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    tail = [l for l in r.stdout.splitlines() if l.startswith("[")]
+    print(f"[build_all] {script} {' '.join(args)}  ({time.time() - t:.1f}s)", *tail[-1:])
+    if r.returncode != 0 or "Traceback" in r.stdout + r.stderr:
+        print(r.stdout[-3000:], r.stderr[-3000:])
+        raise SystemExit(f"errore in {script}")
+
+
+for cid in chars:
+    run("build_character.py", cid)
+    run("build_animations.py", cid)
+    run("export_glb.py", cid)
+    run("render_sheet.py", cid)
+    run("render_avatar.py", cid)
+    shutil.rmtree(os.path.join(ROOT, "out", cid, "_tmp"), ignore_errors=True)
+run("build_cave.py")
+run("render_cave.py")
+run("export_cave.py")
+print("[build_all] completato")
