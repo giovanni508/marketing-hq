@@ -1,4 +1,4 @@
-import { type ChildProcessWithoutNullStreams, spawn } from 'node:child_process';
+import { type ChildProcess, type ChildProcessWithoutNullStreams, spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import type {
   ClaudeExecutor,
@@ -15,7 +15,10 @@ export interface LocalCliExecutorOptions {
   commandArgs?: string[];
   /** Disattiva skill e slash command: riduce il contesto di ogni run (default true). */
   disableSlashCommands?: boolean;
-  /** Tool sempre negati (default: Bash, Write, Edit, NotebookEdit). I file escono dal runner, non dall'agente. */
+  /**
+   * Tool sempre negati (default: `DEFAULT_DISALLOWED_TOOLS`): niente shell (Bash, PowerShell), niente scrittura
+   * di file e niente lettura di credenziali o file `.env`. I file escono dal runner, non dall'agente.
+   */
   disallowedTools?: string[];
   /**
    * Per default `ANTHROPIC_API_KEY` e `ANTHROPIC_AUTH_TOKEN` NON passano al processo: la run usa il login
@@ -28,18 +31,57 @@ export interface LocalCliExecutorOptions {
   timeoutMs?: number;
 }
 
-const DEFAULT_DISALLOWED = ['Bash', 'Write', 'Edit', 'NotebookEdit'];
+/**
+ * Strumenti negati a ogni run. Le regole di negazione valgono anche se le impostazioni personali della
+ * persona (`~/.claude/settings.json`) consentono di più. La lettura di credenziali e chiavi è vietata
+ * anche quando `Read` è concesso: un contenuto esterno non deve poter far leggere un token.
+ */
+export const DEFAULT_DISALLOWED_TOOLS: readonly string[] = [
+  'Bash',
+  'PowerShell',
+  'Write',
+  'Edit',
+  'NotebookEdit',
+  'Read(~/.claude/**)',
+  'Read(~/.claude.json)',
+  'Read(~/.config/claude/**)',
+  'Read(**/.env)',
+  'Read(**/.env.*)',
+];
 
 /** Costruisce gli argomenti del CLI. Esportata per i test. */
 export function buildClaudeArgs(request: ClaudeRunRequest, options: LocalCliExecutorOptions = {}): string[] {
   const args = ['-p', '--output-format', 'stream-json', '--verbose', '--model', request.model];
+  // Modalità esplicita: una `defaultMode` permissiva nelle impostazioni personali (es. bypassPermissions)
+  // non deve valere per le run degli agenti. Con `-p` ciò che non è consentito viene negato.
+  args.push('--permission-mode', 'default');
   if (options.disableSlashCommands !== false) args.push('--disable-slash-commands');
   if (request.systemPrompt.trim()) args.push('--append-system-prompt', request.systemPrompt);
   if (request.allowedTools.length > 0) args.push('--allowedTools', request.allowedTools.join(','));
-  const denied = options.disallowedTools ?? DEFAULT_DISALLOWED;
+  const denied = options.disallowedTools ?? DEFAULT_DISALLOWED_TOOLS;
   if (denied.length > 0) args.push('--disallowedTools', denied.join(','));
   args.push('--no-session-persistence');
   return args;
+}
+
+/**
+ * Termina il processo e i suoi figli (server MCP, strumenti). Su Windows `child.kill()` chiude solo
+ * `claude.exe` e lascia orfani i figli: serve `taskkill /T /F`. Altrove il processo è capo del suo
+ * gruppo (`detached`) e il segnale va a tutto il gruppo.
+ */
+export function killProcessTree(child: ChildProcess, force = false): void {
+  const pid = child.pid;
+  if (pid === undefined || child.exitCode !== null || child.signalCode !== null) return;
+  if (process.platform === 'win32') {
+    const tk = spawn('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+    tk.on('error', () => child.kill());
+    return;
+  }
+  try {
+    process.kill(-pid, force ? 'SIGKILL' : 'SIGTERM');
+  } catch {
+    child.kill(force ? 'SIGKILL' : 'SIGTERM');
+  }
 }
 
 /**
@@ -125,6 +167,8 @@ export class LocalCliExecutor implements ClaudeExecutor {
       cwd: request.cwd,
       env: this.env(),
       windowsHide: true,
+      // Gruppo di processi proprio (non su Windows), così lo Stop raggiunge anche i figli.
+      detached: process.platform !== 'win32',
     });
 
     const queue: ClaudeStreamEvent[] = [];
@@ -143,11 +187,9 @@ export class LocalCliExecutor implements ClaudeExecutor {
 
     const kill = (why: 'abort' | 'timeout') => {
       killedBy = why;
-      child.kill();
-      // Su Windows `kill` non sempre basta con i processi figli: seconda botta dopo un attimo.
-      setTimeout(() => {
-        if (child.exitCode === null) child.kill('SIGKILL');
-      }, 2000).unref();
+      killProcessTree(child);
+      // Se il processo non si chiude con il primo segnale, seconda botta forzata.
+      setTimeout(() => killProcessTree(child, true), 2000).unref();
     };
     const onAbort = () => kill('abort');
     if (signal?.aborted) onAbort();
@@ -204,7 +246,7 @@ export class LocalCliExecutor implements ClaudeExecutor {
     } finally {
       clearTimeout(timeout);
       signal?.removeEventListener('abort', onAbort);
-      if (child.exitCode === null) child.kill();
+      killProcessTree(child);
     }
   }
 }

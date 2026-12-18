@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -87,9 +87,24 @@ describe('buildClaudeArgs', () => {
     ]);
     expect(args).toContain('--allowedTools');
     expect(args[args.indexOf('--allowedTools') + 1]).toBe('Read,mcp__ghl');
-    expect(args[args.indexOf('--disallowedTools') + 1]).toBe('Bash,Write,Edit,NotebookEdit');
+    const denied = args[args.indexOf('--disallowedTools') + 1]?.split(',') ?? [];
+    expect(denied).toEqual(expect.arrayContaining(['Bash', 'PowerShell', 'Write', 'Edit', 'NotebookEdit']));
     expect(args).toContain('--append-system-prompt');
     expect(args).not.toContain('--dangerously-skip-permissions');
+  });
+
+  it('non eredita una modalità permissiva dalle impostazioni personali e nega la lettura di credenziali', () => {
+    const args = buildClaudeArgs(request);
+    expect(args[args.indexOf('--permission-mode') + 1]).toBe('default');
+    const denied = args[args.indexOf('--disallowedTools') + 1]?.split(',') ?? [];
+    expect(denied).toEqual(
+      expect.arrayContaining([
+        'Read(~/.claude/**)',
+        'Read(~/.claude.json)',
+        'Read(**/.env)',
+        'Read(**/.env.*)',
+      ]),
+    );
   });
 });
 
@@ -151,6 +166,46 @@ describe('LocalCliExecutor (finto eseguibile)', () => {
     setTimeout(() => ctrl.abort(), 300);
     await expect(p).rejects.toThrow(/Stop/);
   });
+
+  it('Stop: termina anche i processi figli del CLI (server MCP, strumenti), Windows compreso', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'hq-tree-'));
+    const pidFile = join(dir, 'figlio.pid').replace(/\\/g, '/');
+    const ex = new LocalCliExecutor(
+      fakeCli(`
+        import { spawn } from 'node:child_process';
+        import { writeFileSync } from 'node:fs';
+        // Su Windows libuv lega i figli di un processo Node al suo job object; claude.exe non lo fa.
+        // detached simula un figlio fuori dal job (resta figlio per PID, come i server MCP del CLI).
+        const figlio = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
+          stdio: 'ignore',
+          detached: process.platform === 'win32',
+        });
+        writeFileSync('${pidFile}', String(figlio.pid));
+        setInterval(() => {}, 1000);
+      `),
+    );
+    const ctrl = new AbortController();
+    const p = collect(ex.run(request, ctrl.signal));
+    const started = Date.now();
+    while (!existsSync(pidFile) && Date.now() - started < 10_000) await new Promise((r) => setTimeout(r, 50));
+    const pid = Number(readFileSync(pidFile, 'utf8'));
+    expect(pid).toBeGreaterThan(0);
+    ctrl.abort();
+    await expect(p).rejects.toThrow(/Stop/);
+    const alive = () => {
+      try {
+        process.kill(pid, 0);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    const until = Date.now() + 5000;
+    while (alive() && Date.now() < until) await new Promise((r) => setTimeout(r, 100));
+    const stillAlive = alive();
+    if (stillAlive) process.kill(pid);
+    expect(stillAlive).toBe(false);
+  }, 20_000);
 
   it('segnala il processo che termina senza risultato, con la coda di stderr', async () => {
     const ex = new LocalCliExecutor(fakeCli(`console.error('login scaduto'); process.exit(1);`));
