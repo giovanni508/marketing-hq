@@ -1,0 +1,17 @@
+{
+  "name": "@hq/learning",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Valutazioni, lezioni, versioni dei prompt, esperimenti",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@hq/core": "workspace:*"
+  }
+}

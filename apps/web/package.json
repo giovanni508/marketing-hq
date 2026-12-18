@@ -1,0 +1,7 @@
+{
+  "name": "@hq/web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "La Caverna (Next.js). Segnaposto: la scaffolding la fa il frontend."
+}

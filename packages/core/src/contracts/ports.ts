@@ -1,0 +1,361 @@
+/**
+ * Porte (solo tipi) verso il mondo esterno. Ogni porta ha un'implementazione reale e una simulata
+ * (HQ_MODE=simulated): il core dipende solo da queste interfacce.
+ */
+
+import type { ActivityEvent, CostEntry } from './activity.ts';
+import type { Client, ClientAgentToggle, ClientAutomationOverride } from './client.ts';
+import type { ConnectorLight, Id, JsonObject, JsonValue, MemberRole, ModelTier } from './common.ts';
+import type { ConnectorStatus } from './connector.ts';
+import type { Draft, DraftStatus, Feedback } from './draft.ts';
+import type { DriveFileEntry, DriveFolder, DriveLink, FolderTemplate } from './drive.ts';
+import type { HqEvent, HqEventOf, HqEventType } from './events.ts';
+import type { Job, JobKind, JobSource } from './job.ts';
+import type { Lesson, MemoryEntry, MemoryLink, MemorySearchQuery } from './memory.ts';
+import type { Run, RunEvent } from './run.ts';
+import type { SocialPlan, SocialPlanStatus, SocialPlanVersion, SocialPost } from './social.ts';
+import type { Device, Member, Presence, Workspace, WorkspaceSettings } from './workspace.ts';
+
+// ---------------------------------------------------------------------------
+// Claude Code
+// ---------------------------------------------------------------------------
+
+export interface ClaudeStatus {
+  installed: boolean;
+  loggedIn: boolean;
+  version: string | null;
+  /** Server MCP visti da `claude mcp list` (nome → stato grezzo). */
+  mcpServers: Array<{ name: string; status: string }>;
+}
+
+export interface ClaudeRunRequest {
+  /** Prompt utente (contesto composto dal runner). */
+  prompt: string;
+  systemPrompt: string;
+  model: ModelTier | (string & {});
+  /** Tool consentiti dal manifest (nomi Claude Code / MCP). */
+  allowedTools: string[];
+  cwd: string;
+  maxTurns?: number;
+  /** Etichette per log e costi. */
+  meta: { runId: Id; agentSlug: string; phase: 'draft' | 'critique' | 'escalation' | 'light' };
+}
+
+/** Eventi normalizzati da `claude -p --output-format stream-json`. */
+export type ClaudeStreamEvent =
+  | { type: 'text'; text: string }
+  | { type: 'tool_use'; id: string; name: string; input: JsonValue }
+  | { type: 'tool_result'; toolUseId: string; isError: boolean; content: string }
+  | { type: 'usage'; model: string; inputTokens: number; outputTokens: number }
+  | { type: 'result'; text: string; isError: boolean; durationMs: number; costUsd: number | null };
+
+/** Esegue Claude Code. Implementazioni: `LocalCliExecutor` (CLI locale), `FakeExecutor` (test). */
+export interface ClaudeExecutor {
+  readonly kind: 'local-cli' | 'fake' | (string & {});
+  status(): Promise<ClaudeStatus>;
+  run(request: ClaudeRunRequest, signal?: AbortSignal): AsyncIterable<ClaudeStreamEvent>;
+}
+
+// ---------------------------------------------------------------------------
+// Google Drive
+// ---------------------------------------------------------------------------
+
+export interface DriveFolderRef {
+  id: string;
+  name: string;
+  url: string;
+  /** Drive condiviso (preferito) o cartella condivisa del Drive personale. */
+  sharedDriveId: string | null;
+}
+
+export interface DriveFileRef {
+  id: string;
+  name: string;
+  mimeType: string;
+  url: string;
+  sizeBytes: number | null;
+  modifiedAt: string;
+  lastModifiedByName: string | null;
+  isFolder: boolean;
+}
+
+export interface EnsureTemplateResult {
+  created: Array<{ logicalPath: string; folder: DriveFolderRef }>;
+  existing: Array<{ logicalPath: string; folder: DriveFolderRef }>;
+}
+
+/** Accesso a Drive con l'account della persona. Implementazioni: `GoogleDriveClient`, `LocalFsDrive`. */
+export interface DriveClient {
+  getFolder(folderId: string): Promise<DriveFolderRef | null>;
+  listChildren(
+    folderId: string,
+    options?: { foldersOnly?: boolean; modifiedAfter?: string },
+  ): Promise<DriveFileRef[]>;
+  /** Idempotente: restituisce la cartella esistente con lo stesso nome invece di duplicarla. */
+  ensureFolder(parentId: string, name: string): Promise<{ folder: DriveFolderRef; created: boolean }>;
+  /** Crea le sottocartelle mancanti del template senza toccare quelle esistenti. */
+  ensureTemplate(rootFolderId: string, template: FolderTemplate): Promise<EnsureTemplateResult>;
+  /** Testo estratto (documenti, PDF); null se il tipo non è leggibile. */
+  readText(fileId: string): Promise<string | null>;
+  upload(input: {
+    parentId: string;
+    name: string;
+    mimeType: string;
+    content: Uint8Array | string;
+    logicalPath: string;
+  }): Promise<DriveLink>;
+  /** Verifica chi del team ha accesso alla cartella. */
+  checkAccess(folderId: string, emails: string[]): Promise<Array<{ email: string; hasAccess: boolean }>>;
+}
+
+// ---------------------------------------------------------------------------
+// Meta Ads e GoHighLevel (via MCP del Claude Code della persona, mai chiamati direttamente dall'app)
+// ---------------------------------------------------------------------------
+
+export interface InsightRow {
+  date: string;
+  campaignId: string | null;
+  adId: string | null;
+  spendEur: number;
+  impressions: number;
+  clicks: number;
+  ctr: number;
+  cpl: number | null;
+  roas: number | null;
+  frequency: number | null;
+}
+
+export interface MetaAdsPort {
+  getInsights(input: {
+    adAccountId: string;
+    since: string;
+    until: string;
+    level: 'account' | 'campaign' | 'ad';
+  }): Promise<InsightRow[]>;
+  listCampaigns(
+    adAccountId: string,
+  ): Promise<Array<{ id: string; name: string; status: string; dailyBudgetEur: number | null }>>;
+  /** Azione reale: crea la campagna sempre in PAUSA. Richiede un Draft approvato. */
+  createPausedCampaign(input: {
+    adAccountId: string;
+    draftId: Id;
+    spec: JsonObject;
+  }): Promise<{ campaignId: string }>;
+  /** Azione reale: pubblica su pagina Facebook o profilo Instagram. Richiede un Draft approvato dal Capo. */
+  publishPost(input: {
+    channel: 'facebook' | 'instagram';
+    pageOrIgId: string;
+    caption: string;
+    mediaUrls: string[];
+    idempotencyKey: string;
+  }): Promise<{ externalId: string; url: string }>;
+  listComments(input: {
+    pageOrIgId: string;
+    since: string;
+  }): Promise<Array<{ id: string; text: string; author: string; createdAt: string }>>;
+}
+
+export interface GhlReview {
+  id: string;
+  rating: number;
+  text: string;
+  author: string;
+  createdAt: string;
+  replied: boolean;
+  source: string;
+}
+
+export interface GhlPort {
+  listReviews(input: { locationId: string; since?: string }): Promise<GhlReview[]>;
+  /** Azione reale (pubblicazione): richiede un Draft approvato dal Capo. */
+  replyToReview(input: { locationId: string; reviewId: string; text: string; draftId: Id }): Promise<void>;
+  listAppointments(input: {
+    locationId: string;
+    from: string;
+    to: string;
+  }): Promise<Array<{ id: string; title: string; startsAt: string; contactName: string | null }>>;
+  listNewLeads(input: {
+    locationId: string;
+    since: string;
+  }): Promise<Array<{ id: string; name: string; source: string | null; createdAt: string }>>;
+  /** Azione reale: richiesta di recensione a un contatto. */
+  sendReviewRequest(input: { locationId: string; contactId: string; draftId: Id }): Promise<void>;
+}
+
+// ---------------------------------------------------------------------------
+// Event bus
+// ---------------------------------------------------------------------------
+
+export type Unsubscribe = () => void;
+
+export interface EventBus {
+  publish(event: HqEvent): Promise<void>;
+  subscribe<T extends HqEventType>(
+    type: T,
+    handler: (event: HqEventOf<T>) => void | Promise<void>,
+  ): Unsubscribe;
+  subscribeAll(handler: (event: HqEvent) => void | Promise<void>): Unsubscribe;
+}
+
+// ---------------------------------------------------------------------------
+// DataStore: repository su Supabase (o PGlite nei test). Sempre con la sessione della persona (RLS).
+// ---------------------------------------------------------------------------
+
+export interface WorkspaceRepository {
+  listMine(): Promise<Array<Workspace & { role: MemberRole }>>;
+  getSettings(workspaceId: Id): Promise<WorkspaceSettings>;
+  updateSettings(
+    workspaceId: Id,
+    patch: Partial<Omit<WorkspaceSettings, 'workspaceId' | 'updatedAt'>>,
+  ): Promise<WorkspaceSettings>;
+  listMembers(workspaceId: Id): Promise<Member[]>;
+  dbSizeBytes(): Promise<number>;
+}
+
+export interface ClientRepository {
+  list(workspaceId: Id, filter?: { sectorId?: Id; assignedTo?: Id }): Promise<Client[]>;
+  get(clientId: Id): Promise<Client | null>;
+  create(input: Omit<Client, 'id' | 'createdAt' | 'updatedAt'>): Promise<Client>;
+  update(
+    clientId: Id,
+    patch: Partial<Omit<Client, 'id' | 'workspaceId' | 'createdAt' | 'updatedAt'>>,
+  ): Promise<Client>;
+  listAgentToggles(clientId: Id): Promise<ClientAgentToggle[]>;
+  setAgentEnabled(clientId: Id, agentSlug: string, enabled: boolean): Promise<ClientAgentToggle>;
+  listAutomationOverrides(clientId: Id): Promise<ClientAutomationOverride[]>;
+  setAutomationOverride(
+    input: Omit<ClientAutomationOverride, 'updatedBy' | 'updatedAt'>,
+  ): Promise<ClientAutomationOverride>;
+  listDriveFolders(clientId: Id): Promise<DriveFolder[]>;
+  upsertDriveFolders(folders: Array<Omit<DriveFolder, 'id' | 'createdAt'>>): Promise<DriveFolder[]>;
+  listDriveFiles(
+    clientId: Id,
+    options?: { logicalPathPrefix?: string; since?: string },
+  ): Promise<DriveFileEntry[]>;
+  upsertDriveFiles(files: Array<Omit<DriveFileEntry, 'id' | 'indexedAt'>>): Promise<number>;
+}
+
+export interface RunRepository {
+  create(input: Omit<Run, 'id' | 'createdAt'>): Promise<Run>;
+  update(runId: Id, patch: Partial<Omit<Run, 'id' | 'workspaceId' | 'createdAt'>>): Promise<Run>;
+  get(runId: Id): Promise<Run | null>;
+  list(workspaceId: Id, filter?: { clientId?: Id; agentSlug?: string; limit?: number }): Promise<Run[]>;
+  appendEvent(input: Omit<RunEvent, 'id' | 'createdAt'>): Promise<RunEvent>;
+}
+
+export interface DraftRepository {
+  create(
+    input: Omit<Draft, 'id' | 'requiresCapo' | 'createdAt' | 'updatedAt' | 'decidedBy' | 'decidedAt'>,
+  ): Promise<Draft>;
+  get(draftId: Id): Promise<Draft | null>;
+  list(workspaceId: Id, filter?: { status?: DraftStatus[]; clientId?: Id }): Promise<Draft[]>;
+  /** Decisione (approved | edited | rejected): il DB verifica ruolo e assegnazione. */
+  decide(
+    draftId: Id,
+    decision: {
+      status: 'approved' | 'edited' | 'rejected';
+      payload?: JsonValue;
+      diff?: string;
+      reason?: string;
+    },
+  ): Promise<Draft>;
+  markExecuted(
+    draftId: Id,
+    result: { ok: boolean; executionResult: JsonValue; driveLinks?: DriveLink[] },
+  ): Promise<Draft>;
+  lock(draftId: Id, seconds: number): Promise<Draft>;
+  unlock(draftId: Id): Promise<Draft>;
+}
+
+export interface JobQueueRepository {
+  enqueue(input: {
+    workspaceId: Id;
+    kind: JobKind;
+    source: JobSource;
+    clientId?: Id | null;
+    agentSlug?: string | null;
+    automationId?: string | null;
+    payload?: JsonObject;
+    priority?: number;
+    runAt?: string;
+    maxAttempts?: number;
+    requiredCapabilities?: string[];
+    targetDeviceId?: Id | null;
+    dedupeKey?: string | null;
+  }): Promise<Job | null>;
+  /** `claim_job`: atomico, mai lo stesso job a due computer. */
+  claim(deviceId: Id, capabilities: string[], leaseSeconds?: number): Promise<Job | null>;
+  /** `heartbeat`: rinnova i lease del computer; restituisce quanti job ha esteso. */
+  heartbeat(deviceId: Id, leaseSeconds?: number): Promise<number>;
+  start(jobId: Id, deviceId: Id, runId?: Id | null): Promise<Job>;
+  complete(jobId: Id, deviceId: Id, result?: JsonValue): Promise<Job>;
+  fail(jobId: Id, deviceId: Id, error: string, retryInSeconds?: number): Promise<Job>;
+  cancel(jobId: Id): Promise<Job>;
+  releaseExpiredLeases(): Promise<number>;
+}
+
+export interface MemoryRepository {
+  search(query: MemorySearchQuery): Promise<Array<MemoryEntry & { rank: number }>>;
+  read(entryId: Id): Promise<MemoryEntry | null>;
+  write(input: Omit<MemoryEntry, 'id' | 'createdAt' | 'updatedAt' | 'status'>): Promise<MemoryEntry>;
+  append(entryId: Id, markdown: string): Promise<MemoryEntry>;
+  link(input: Omit<MemoryLink, 'createdAt'>): Promise<MemoryLink>;
+  archive(entryId: Id): Promise<MemoryEntry>;
+}
+
+export interface LearningRepository {
+  addFeedback(input: Omit<Feedback, 'id' | 'createdAt'>): Promise<Feedback>;
+  proposeLesson(
+    input: Omit<Lesson, 'id' | 'createdAt' | 'status' | 'decidedBy' | 'decidedAt'>,
+  ): Promise<Lesson>;
+  decideLesson(lessonId: Id, status: 'active' | 'retired'): Promise<Lesson>;
+  listLessons(
+    workspaceId: Id,
+    filter?: { status?: Lesson['status']; agentSlug?: string; clientId?: Id },
+  ): Promise<Lesson[]>;
+}
+
+export interface CollaborationRepository {
+  upsertPresence(input: Omit<Presence, 'lastSeenAt'>): Promise<Presence>;
+  listPresence(workspaceId: Id, options?: { clientId?: Id }): Promise<Presence[]>;
+  logActivity(input: Omit<ActivityEvent, 'id' | 'createdAt'>): Promise<ActivityEvent>;
+  listActivity(workspaceId: Id, options?: { clientId?: Id; limit?: number }): Promise<ActivityEvent[]>;
+  registerDevice(input: Omit<Device, 'id' | 'createdAt' | 'lastSeenAt'>): Promise<Device>;
+  upsertConnectorStatus(
+    input: Omit<ConnectorStatus, 'lastCheckedAt'> & { light: ConnectorLight },
+  ): Promise<ConnectorStatus>;
+  listConnectorStatus(workspaceId: Id, options?: { userId?: Id }): Promise<ConnectorStatus[]>;
+}
+
+export interface CostRepository {
+  record(input: Omit<CostEntry, 'id' | 'createdAt'>): Promise<CostEntry>;
+  /** Somma del mese (tutte le persone, account dell'agenzia inclusi). */
+  monthTotalEur(
+    workspaceId: Id,
+    month: string,
+    options?: { clientId?: Id; service?: string },
+  ): Promise<number>;
+}
+
+export interface SocialRepository {
+  createPlan(input: { workspaceId: Id; clientId: Id; period: string }): Promise<SocialPlan>;
+  addVersion(input: Omit<SocialPlanVersion, 'id' | 'createdAt' | 'version'>): Promise<SocialPlanVersion>;
+  /** Il DB rifiuta i passaggi saltati e i ruoli non abilitati. */
+  transition(planId: Id, to: SocialPlanStatus, notes?: string): Promise<SocialPlan>;
+  listPosts(planId: Id): Promise<SocialPost[]>;
+  upsertPost(input: Omit<SocialPost, 'id' | 'createdAt' | 'updatedAt'>): Promise<SocialPost>;
+}
+
+/** Punto d'accesso unico ai dati condivisi. */
+export interface DataStore {
+  workspaces: WorkspaceRepository;
+  clients: ClientRepository;
+  runs: RunRepository;
+  drafts: DraftRepository;
+  jobs: JobQueueRepository;
+  memory: MemoryRepository;
+  learning: LearningRepository;
+  collaboration: CollaborationRepository;
+  costs: CostRepository;
+  social: SocialRepository;
+}

@@ -1,0 +1,17 @@
+{
+  "name": "@hq/memory",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Memoria condivisa e MCP server hq-memory",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@hq/core": "workspace:*"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "name": "@hq/drive",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Google Drive: cartelle cliente, template, indice materiali",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@hq/core": "workspace:*"
+  }
+}

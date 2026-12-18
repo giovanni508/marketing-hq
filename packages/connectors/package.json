@@ -1,0 +1,18 @@
+{
+  "name": "@hq/connectors",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Registro connettori, stato MCP, test connessioni",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@hq/core": "workspace:*",
+    "zod": "4.6.7"
+  }
+}

@@ -1,0 +1,54 @@
+import { z } from 'zod';
+import { ConnectorLight, Id, IsoDateTime, Slug } from './common.ts';
+
+/**
+ * Chi collega il servizio:
+ * - personal: ognuno il proprio account (Claude, Meta Ads, GHL, Google Drive);
+ * - agency: un unico account dell'agenzia per workspace (Higgsfield, MuAPI, ElevenLabs);
+ * - app: infrastruttura dell'app (Supabase, hq-memory).
+ */
+export const ConnectorOwnership = z.enum(['personal', 'agency', 'app']);
+export type ConnectorOwnership = z.infer<typeof ConnectorOwnership>;
+
+/** Voce di `packages/connectors/registry.json`. */
+export const ConnectorSpec = z.object({
+  id: Slug,
+  name: z.string().min(1),
+  /** Servizio esterno, es. "Meta", "GoHighLevel", "Google". */
+  service: z.string().min(1),
+  ownership: ConnectorOwnership,
+  /** Server MCP in Claude Code (null per connettori dell'app). */
+  mcp: z
+    .object({
+      /** Nomi con cui il server può comparire in `claude mcp list`. */
+      serverNames: z.array(z.string().min(1)).min(1),
+      /** Comando suggerito per `claude mcp add` (senza credenziali). */
+      addCommand: z.string().optional(),
+    })
+    .nullable(),
+  /** Chiamata innocua usata per il test (Victor Stone). */
+  test: z.object({ tool: z.string().min(1), args: z.record(z.string(), z.unknown()).default({}) }).nullable(),
+  /** Mostrato nella barra di stato sempre visibile. */
+  statusBar: z.boolean().default(false),
+  icon: z.string().optional(),
+  docsUrl: z.url().optional(),
+});
+export type ConnectorSpec = z.infer<typeof ConnectorSpec>;
+
+/** Stato di un connettore per persona e computer (tabella `connector_status`, in Realtime). */
+export const ConnectorStatus = z.object({
+  workspaceId: Id,
+  userId: Id,
+  deviceId: Id.nullable(),
+  connectorId: Slug,
+  light: ConnectorLight,
+  /** Account collegato (nome o email), se noto. */
+  accountLabel: z.string().nullable(),
+  latencyMs: z.number().int().nonnegative().nullable(),
+  detail: z.string().nullable(),
+  lastCheckedAt: IsoDateTime,
+});
+export type ConnectorStatus = z.infer<typeof ConnectorStatus>;
+
+/** Intervallo dell'health-check di Victor Stone. */
+export const HEALTH_CHECK_INTERVAL_MINUTES = 15;

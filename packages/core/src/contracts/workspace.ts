@@ -1,0 +1,90 @@
+import { z } from 'zod';
+import { Eur, HexColor, Id, IsoDateTime, MemberRole, Slug, TimeOfDay } from './common.ts';
+import { FolderTemplate } from './drive.ts';
+
+/** Spazio separato: "Giovanni" (progetti personali) o "Sales Process" (agenzia). */
+export const Workspace = z.object({
+  id: Id,
+  slug: Slug,
+  name: z.string().min(1),
+  createdAt: IsoDateTime,
+});
+export type Workspace = z.infer<typeof Workspace>;
+
+/** Persona in un workspace. Una persona (userId) può stare in più workspace con ruoli diversi. */
+export const Member = z.object({
+  id: Id,
+  workspaceId: Id,
+  userId: Id,
+  role: MemberRole,
+  displayName: z.string().min(1),
+  email: z.email(),
+  avatarColor: HexColor.nullable(),
+  createdAt: IsoDateTime,
+});
+export type Member = z.infer<typeof Member>;
+
+/** Chi segue quale cliente (per Manager e Operatore limita le scritture). */
+export const ClientAssignment = z.object({
+  workspaceId: Id,
+  clientId: Id,
+  userId: Id,
+  createdAt: IsoDateTime,
+});
+export type ClientAssignment = z.infer<typeof ClientAssignment>;
+
+/** Account "dell'agenzia" atteso per un servizio (spia gialla se la persona ne collega un altro). */
+export const ExpectedAgencyAccount = z.object({
+  label: z.string().min(1),
+  email: z.email().optional(),
+});
+
+/** Impostazioni del workspace (tabella `workspace_settings`). */
+export const WorkspaceSettings = z.object({
+  workspaceId: Id,
+  /** Tetto mensile delle generazioni a consumo. 0 = ogni generazione chiede conferma. */
+  monthlySpendCapEur: Eur.default(0),
+  /** Computer che esegue di preferenza i job programmati (se online). */
+  preferredDeviceId: Id.nullable().default(null),
+  folderTemplate: FolderTemplate,
+  /** Chiave = id del connettore (es. "muapi", "higgsfield", "elevenlabs"). */
+  expectedAgencyAccounts: z.record(z.string(), ExpectedAgencyAccount).default({}),
+  timezone: z.string().default('Europe/Rome'),
+  briefingTime: TimeOfDay.default('08:00'),
+  updatedAt: IsoDateTime,
+});
+export type WorkspaceSettings = z.infer<typeof WorkspaceSettings>;
+
+/** Computer del team su cui gira l'app (una riga per persona e workspace). */
+export const Device = z.object({
+  id: Id,
+  workspaceId: Id,
+  userId: Id,
+  /** Identificativo stabile della macchina, uguale tra workspace e profili. */
+  machineId: z.string().min(1),
+  name: z.string().min(1),
+  platform: z.enum(['windows', 'macos', 'linux']),
+  appVersion: z.string(),
+  /** Connettori funzionanti su questo computer (servono al claim dei job). */
+  capabilities: z.array(z.string()),
+  lastSeenAt: IsoDateTime,
+  createdAt: IsoDateTime,
+});
+export type Device = z.infer<typeof Device>;
+
+/** Presenza in tempo reale ("Filippo sta guardando", "Michele sta modificando"). */
+export const Presence = z.object({
+  workspaceId: Id,
+  userId: Id,
+  deviceId: Id.nullable(),
+  clientId: Id.nullable(),
+  /** Schermata aperta, es. "caverna", "cliente", "approvazioni". */
+  view: z.string().nullable(),
+  /** Bozza in modifica: lock morbido. */
+  editingDraftId: Id.nullable(),
+  lastSeenAt: IsoDateTime,
+});
+export type Presence = z.infer<typeof Presence>;
+
+/** Una presenza è considerata online se aggiornata negli ultimi N secondi. */
+export const PRESENCE_ONLINE_SECONDS = 60;

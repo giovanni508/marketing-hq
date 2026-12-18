@@ -1,0 +1,20 @@
+{
+  "name": "@hq/db",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Migrazioni Supabase, generatore del seed, harness PGlite per i test",
+  "exports": {
+    ".": "./src/index.ts",
+    "./testing": "./src/testing/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run --passWithNoTests",
+    "seed:gen": "node src/seed/cli.ts"
+  },
+  "dependencies": {
+    "@hq/core": "workspace:*",
+    "@electric-sql/pglite": "0.6.3"
+  }
+}

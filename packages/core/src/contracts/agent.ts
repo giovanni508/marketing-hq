@@ -1,0 +1,193 @@
+import { z } from 'zod';
+import {
+  ActionLevel,
+  CronExpression,
+  Eur,
+  HexColor,
+  JsonObject,
+  JsonSchemaObject,
+  MemoryScope,
+  ModelTier,
+  Phase1Status,
+  Slug,
+} from './common.ts';
+import { LogicalPath } from './drive.ts';
+
+/** Nome di evento dell'event bus o di una sorgente esterna, es. "client.created", "meta.ctr_drop", "drive.new_file". */
+export const EventName = z.string().regex(/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/, 'evento "dominio.nome"');
+
+/** Quando parte un'automazione. */
+export const TriggerSpec = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('schedule'),
+    cron: CronExpression,
+    timezone: z.string().default('Europe/Rome'),
+  }),
+  z.object({
+    type: z.literal('event'),
+    event: EventName,
+    /** Filtro facoltativo sul payload dell'evento (uguaglianza campo per campo). */
+    filter: JsonObject.optional(),
+  }),
+  z.object({ type: z.literal('manual') }),
+  z.object({
+    type: z.literal('after_approval'),
+    /** Id dell'azione o dell'automazione la cui bozza approvata fa partire questa. */
+    of: z.string().min(1),
+  }),
+]);
+export type TriggerSpec = z.infer<typeof TriggerSpec>;
+export type TriggerType = TriggerSpec['type'];
+
+/** Modelli per fase della run. `critique` null = nessuna autocritica (es. health-check meccanici). */
+export const ModelsSpec = z.object({
+  default: ModelTier,
+  draft: ModelTier,
+  critique: ModelTier.nullable(),
+  escalation: ModelTier,
+  light: ModelTier,
+});
+export type ModelsSpec = z.infer<typeof ModelsSpec>;
+
+/** Stima di costo di un'azione a consumo. */
+export const CostEstimateSpec = z.object({
+  /** Id del connettore che addebita, es. "muapi", "higgsfield", "elevenlabs". */
+  service: z.string().min(1),
+  unit: z.enum(['image', 'video_second', 'character', 'minute', 'request']),
+  maxEur: Eur,
+});
+
+/** Azione dichiarata da un agente (lettura, bozza, azione reale, spesa). */
+export const ActionSpec = z.object({
+  id: Slug,
+  name: z.string().min(1),
+  description: z.string().default(''),
+  level: ActionLevel,
+  /** Connettore usato, se c'è. Il runner blocca le chiamate verso account non agganciati al cliente. */
+  connector: z.string().optional(),
+  /** Pubblica contenuti all'esterno (post, risposte pubbliche): la approva solo il Capo. */
+  publishes: z.boolean().default(false),
+  cost: CostEstimateSpec.optional(),
+  /** Schema del payload della bozza. */
+  inputSchema: JsonSchemaObject.optional(),
+});
+export type ActionSpec = z.infer<typeof ActionSpec>;
+
+/** True se l'approvazione spetta solo al Capo (spese e pubblicazioni). */
+export function actionRequiresCapo(action: Pick<ActionSpec, 'level' | 'publishes'>): boolean {
+  return action.level === 'spend' || action.publishes;
+}
+
+/** Automazione di un agente (dal catalogo `docs/AUTOMAZIONI.md`). */
+export const AutomationSpec = z.object({
+  /** "<slug-agente>.<nome-kebab>", es. "clark-kent.risposta-recensioni". */
+  id: z.string().regex(/^[a-z0-9-]+\.[a-z0-9-]+$/, 'id "<agente>.<automazione>"'),
+  /** Numero nel catalogo (1..76), se proviene da AUTOMAZIONI.md. */
+  number: z.number().int().positive().optional(),
+  name: z.string().min(1),
+  trigger: TriggerSpec,
+  /** Strumenti/connettori usati, es. ["ghl"], ["meta-ads", "muapi"]. */
+  tools: z.array(z.string()).default([]),
+  level: ActionLevel,
+  /** Cartella Drive di destinazione (sovrascrive `output.folder` dell'agente). */
+  outputFolder: LogicalPath.optional(),
+  /** Azione che esegue, se di livello action/spend. */
+  actionId: Slug.optional(),
+  options: JsonObject.default({}),
+  phase1: Phase1Status.default('coming_soon'),
+  /** Interruttore di default quando l'agente è acceso per un cliente. */
+  defaultEnabled: z.boolean().default(false),
+});
+export type AutomationSpec = z.infer<typeof AutomationSpec>;
+
+/** Criterio della rubrica di autovalutazione (punteggio 1..5). */
+export const RubricCriterion = z.object({
+  id: Slug,
+  label: z.string().min(1),
+  description: z.string().default(''),
+  weight: z.number().positive().default(1),
+});
+export type RubricCriterion = z.infer<typeof RubricCriterion>;
+
+/** Soglia minima su ogni criterio perché una consegna arrivi al Capo. */
+export const MIN_RUBRIC_SCORE = 4.5;
+/** Tentativi massimi del ciclo bozza → autocritica → revisione. */
+export const MAX_QUALITY_ATTEMPTS = 3;
+
+/** Manifest `agents/<slug>/agent.json`. */
+export const AgentManifest = z
+  .object({
+    /** Versione dei contratti supportata dal manifest. */
+    contractsVersion: z.string().regex(/^\d+\.\d+\.\d+$/),
+    id: Slug,
+    version: z.string().regex(/^\d+\.\d+\.\d+$/),
+    name: z.string().min(1),
+    role: z.string().min(1),
+    color: HexColor,
+    station: Slug,
+    phase1: Phase1Status,
+    models: ModelsSpec,
+    /** JSON Schema delle opzioni: la UI genera il form. */
+    options: JsonSchemaObject.default({ type: 'object', properties: {} }),
+    requires: z
+      .object({
+        mcp: z.array(z.string()).default([]),
+        optionalMcp: z.array(z.string()).default([]),
+      })
+      .default({ mcp: [], optionalMcp: [] }),
+    memory: z.object({
+      /** Livelli letti (in ordine di priorità: cliente → settore → team → agente). */
+      scopes: z.array(MemoryScope).min(1),
+      /** Livelli su cui scrive; di default gli stessi. */
+      writes: z.array(MemoryScope).optional(),
+    }),
+    output: z.object({ folder: LogicalPath.nullable() }),
+    actions: z.array(ActionSpec).default([]),
+    automations: z.array(AutomationSpec).default([]),
+    /** Cron di default per l'esecuzione pianificata dell'agente (facoltativo). */
+    schedule: CronExpression.optional(),
+    eval: z.object({
+      rubric: z.array(RubricCriterion).min(1),
+      minScore: z.number().min(1).max(5).default(MIN_RUBRIC_SCORE),
+      maxAttempts: z.number().int().min(1).max(5).default(MAX_QUALITY_ATTEMPTS),
+    }),
+    cost: z.object({ maxPerRunEur: Eur }),
+  })
+  .superRefine((m, ctx) => {
+    const actionIds = new Set<string>();
+    for (const [i, a] of m.actions.entries()) {
+      if (actionIds.has(a.id))
+        ctx.addIssue({ code: 'custom', path: ['actions', i, 'id'], message: `azione duplicata: ${a.id}` });
+      actionIds.add(a.id);
+    }
+    const autoIds = new Set<string>();
+    for (const [i, a] of m.automations.entries()) {
+      if (!a.id.startsWith(`${m.id}.`))
+        ctx.addIssue({
+          code: 'custom',
+          path: ['automations', i, 'id'],
+          message: `l'id deve iniziare con "${m.id}."`,
+        });
+      if (autoIds.has(a.id))
+        ctx.addIssue({
+          code: 'custom',
+          path: ['automations', i, 'id'],
+          message: `automazione duplicata: ${a.id}`,
+        });
+      autoIds.add(a.id);
+      if (a.actionId && !actionIds.has(a.actionId))
+        ctx.addIssue({
+          code: 'custom',
+          path: ['automations', i, 'actionId'],
+          message: `azione inesistente: ${a.actionId}`,
+        });
+      if (a.phase1 === 'active' && m.phase1 !== 'active')
+        ctx.addIssue({
+          code: 'custom',
+          path: ['automations', i, 'phase1'],
+          message: 'automazione attiva su un agente "coming_soon"',
+        });
+    }
+  });
+export type AgentManifest = z.infer<typeof AgentManifest>;
+export type AgentManifestInput = z.input<typeof AgentManifest>;
