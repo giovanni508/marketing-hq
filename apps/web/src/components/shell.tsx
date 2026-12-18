@@ -26,12 +26,19 @@ export function Shell({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex min-h-dvh flex-col">
+      <a href="#contenuto" className="skip-link">
+        Vai al contenuto
+      </a>
       <StatusBar />
       <div className="flex flex-1">
         <SideNav />
         <div className="flex min-w-0 flex-1 flex-col">
           <TopBar />
-          <main id="contenuto" className="mx-auto w-full max-w-[1500px] flex-1 px-4 pb-28 pt-5 sm:px-6 md:pb-16 lg:px-8">
+          <main
+            id="contenuto"
+            tabIndex={-1}
+            className="mx-auto w-full max-w-[1500px] flex-1 px-4 pb-28 pt-5 sm:px-6 md:pb-16 lg:px-8"
+          >
             {children}
           </main>
         </div>
@@ -44,15 +51,25 @@ export function Shell({ children }: { children: ReactNode }) {
 function usePendingCount() {
   const { workspaceId } = useApp();
   const q = useQuery(workspaceId, ['drafts'], (d) => d.listDrafts(workspaceId as string), [workspaceId]);
-  return useMemo(() => (q.data ?? []).filter((d) => d.draft.status === 'pending' && d.canDecide).length, [q.data]);
+  return useMemo(
+    () => (q.data ?? []).filter((d) => d.draft.status === 'pending' && d.canDecide).length,
+    [q.data],
+  );
 }
 
 function SideNav() {
   const pathname = usePathname();
   const pending = usePendingCount();
   return (
-    <nav aria-label="Principale" className="sticky top-0 hidden h-dvh w-[68px] shrink-0 flex-col items-center gap-1 border-r-2 border-ink bg-cave-deep py-4 md:flex lg:w-52 lg:items-stretch lg:px-3">
-      <Link href="/caverna" className="mb-4 flex justify-center lg:justify-start lg:px-2" aria-label="HQ Lab, vai alla Caverna">
+    <nav
+      aria-label="Principale"
+      className="sticky top-0 hidden h-dvh w-[68px] shrink-0 flex-col items-center gap-1 border-r-2 border-ink bg-cave-deep py-4 md:flex lg:w-52 lg:items-stretch lg:px-3"
+    >
+      <Link
+        href="/caverna"
+        className="mb-4 flex justify-center lg:justify-start lg:px-2"
+        aria-label="HQ Lab, vai alla Caverna"
+      >
         <Logo />
       </Link>
       {NAV.map((n) => {
@@ -89,21 +106,35 @@ function MobileNav() {
   const rest = NAV.filter((n) => !n.primary);
   return (
     <>
-      <nav aria-label="Principale" className="glass fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t-2 border-ink pb-[env(safe-area-inset-bottom)] md:hidden">
+      <nav
+        aria-label="Principale"
+        className="glass fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t-2 border-ink pb-[env(safe-area-inset-bottom)] md:hidden"
+      >
         {primary.map((n) => {
           const on = pathname.startsWith(n.href);
           const Icon = n.icon;
           return (
-            <Link key={n.href} href={n.href} aria-current={on ? 'page' : undefined} className="relative flex h-14 flex-col items-center justify-center gap-0.5 text-[10.5px] font-medium text-text-dim aria-[current=page]:text-signal">
+            <Link
+              key={n.href}
+              href={n.href}
+              aria-current={on ? 'page' : undefined}
+              className="relative flex h-14 flex-col items-center justify-center gap-0.5 text-[10.5px] font-medium text-text-dim aria-[current=page]:text-signal"
+            >
               <Icon size={22} weight={on ? 'fill' : 'regular'} aria-hidden />
               {n.label}
               {n.href === '/approvazioni' && pending > 0 ? (
-                <span className="num absolute right-[22%] top-1.5 grid h-4 min-w-4 place-items-center rounded-full border-2 border-ink bg-signal px-1 text-[10px] font-bold text-signal-ink">{pending}</span>
+                <span className="num absolute right-[22%] top-1.5 grid h-4 min-w-4 place-items-center rounded-full border-2 border-ink bg-signal px-1 text-[10px] font-bold text-signal-ink">
+                  {pending}
+                </span>
               ) : null}
             </Link>
           );
         })}
-        <button type="button" onClick={() => setMore(true)} className="flex h-14 flex-col items-center justify-center gap-0.5 text-[10.5px] font-medium text-text-dim">
+        <button
+          type="button"
+          onClick={() => setMore(true)}
+          className="flex h-14 flex-col items-center justify-center gap-0.5 text-[10.5px] font-medium text-text-dim"
+        >
           <DotsThreeOutline size={22} aria-hidden />
           Altro
         </button>
@@ -114,7 +145,11 @@ function MobileNav() {
             const Icon = n.icon;
             return (
               <li key={n.href}>
-                <Link href={n.href} onClick={() => setMore(false)} className="flex h-12 items-center gap-2.5 rounded-ink border-2 border-ink bg-surface-2 px-3 text-sm font-medium">
+                <Link
+                  href={n.href}
+                  onClick={() => setMore(false)}
+                  className="flex h-12 items-center gap-2.5 rounded-ink border-2 border-ink bg-surface-2 px-3 text-sm font-medium"
+                >
                   <Icon size={20} aria-hidden />
                   {n.label}
                 </Link>
@@ -128,9 +163,21 @@ function MobileNav() {
 }
 
 function TopBar() {
-  const { workspace, role, session, memberships, clientId, setClientId, workspaceId, signOut, selectWorkspace } = useApp();
+  const {
+    workspace,
+    role,
+    session,
+    memberships,
+    clientId,
+    setClientId,
+    workspaceId,
+    signOut,
+    selectWorkspace,
+  } = useApp();
   const router = useRouter();
-  const clients = useQuery(workspaceId, ['clients'], (d) => d.listClients(workspaceId as string), [workspaceId]);
+  const clients = useQuery(workspaceId, ['clients'], (d) => d.listClients(workspaceId as string), [
+    workspaceId,
+  ]);
   return (
     <header className="sticky top-10 z-20 flex h-14 items-center gap-2 border-b-2 border-ink bg-cave/90 px-4 backdrop-blur-sm sm:gap-3 sm:px-6 md:top-0 lg:px-8">
       <Link href="/caverna" className="md:hidden" aria-label="Caverna">
@@ -140,7 +187,10 @@ function TopBar() {
         align="start"
         label="Cambia workspace"
         trigger={
-          <button type="button" className="flex h-9 items-center gap-2 rounded-ink border-2 border-ink bg-surface-2 px-3 text-sm font-semibold hover:bg-surface-3">
+          <button
+            type="button"
+            className="flex h-9 items-center gap-2 rounded-ink border-2 border-ink bg-surface-2 px-3 text-sm font-semibold hover:bg-surface-3"
+          >
             <span className="max-w-32 truncate">{workspace?.name}</span>
             <CaretDown size={12} aria-hidden />
           </button>
@@ -170,7 +220,12 @@ function TopBar() {
         <label className="sr-only" htmlFor="cliente-attivo">
           Cliente attivo
         </label>
-        <Select id="cliente-attivo" className="h-9 text-xs" value={clientId ?? ''} onChange={(e) => setClientId(e.target.value || null)}>
+        <Select
+          id="cliente-attivo"
+          className="h-9 text-xs"
+          value={clientId ?? ''}
+          onChange={(e) => setClientId(e.target.value || null)}
+        >
           <option value="">Tutti i clienti</option>
           {(clients.data ?? []).map((c) => (
             <option key={c.client.id} value={c.client.id}>
@@ -185,7 +240,12 @@ function TopBar() {
           label="Menu persona"
           trigger={
             <button type="button" className="flex items-center gap-2 rounded-full">
-              <PersonAvatar name={session?.displayName ?? '?'} color={session?.avatarColor} size={34} online />
+              <PersonAvatar
+                name={session?.displayName ?? '?'}
+                color={session?.avatarColor}
+                size={34}
+                online
+              />
             </button>
           }
         >

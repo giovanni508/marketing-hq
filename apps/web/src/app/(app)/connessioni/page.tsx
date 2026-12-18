@@ -1,6 +1,6 @@
 'use client';
 
-import { Badge, Button, LIGHT_LABEL, PageTitle, Panel, PanelHeader, StatusLight } from '@hq/ui';
+import { Badge, Button, LIGHT_LABEL, PageTitle, Panel, StatusLight } from '@hq/ui';
 import { CaretDown, Warning } from '@phosphor-icons/react';
 import { useState } from 'react';
 import { Boundary, SkeletonRows } from '@/components/common';
@@ -13,18 +13,36 @@ import { relTime } from '@/lib/fmt';
 import { useNow } from '@/lib/hooks';
 
 const GROUPS: { key: ConnectorView['ownership']; title: string; text: string }[] = [
-  { key: 'personal', title: 'Personali', text: 'Ognuno entra con il proprio login: valgono i permessi che hai già in Claude, Drive, Meta Business Manager e GHL.' },
-  { key: 'agency', title: 'Dell\u2019agenzia', text: 'Un unico account per workspace: crediti in un solo posto, tetto di spesa deciso dal Capo.' },
+  {
+    key: 'personal',
+    title: 'Personali',
+    text: 'Ognuno entra con il proprio login: valgono i permessi che hai già in Claude, Drive, Meta Business Manager e GHL.',
+  },
+  {
+    key: 'agency',
+    title: 'Dell\u2019agenzia',
+    text: 'Un unico account per workspace: crediti in un solo posto, tetto di spesa deciso dal Capo.',
+  },
   { key: 'app', title: 'Dell\u2019app', text: 'Infrastruttura di HQ Lab: database condiviso e memoria.' },
 ];
 
 export default function ConnessioniPage() {
   const { workspaceId } = useApp();
-  const q = useQuery(workspaceId, ['connectors'], (d) => d.listConnectors(workspaceId as string), [workspaceId]);
+  const q = useQuery(workspaceId, ['connectors'], (d) => d.listConnectors(workspaceId as string), [
+    workspaceId,
+  ]);
   return (
     <>
-      <PageTitle title="Connessioni" subtitle="Lo stato di ogni servizio, controllato all'avvio, ogni 15 minuti e prima di ogni run." color="#86eadb" />
-      <Boundary q={q} errorTitle="Non riesco a controllare le connessioni" skeleton={<SkeletonRows n={6} h="h-16" />}>
+      <PageTitle
+        title="Connessioni"
+        subtitle="Lo stato di ogni servizio, controllato all'avvio, ogni 15 minuti e prima di ogni run."
+        color="#86eadb"
+      />
+      <Boundary
+        q={q}
+        errorTitle="Non riesco a controllare le connessioni"
+        skeleton={<SkeletonRows n={6} h="h-16" />}
+      >
         {(list) => (
           <div className="flex flex-col gap-6">
             {GROUPS.map((g) => (
@@ -87,7 +105,12 @@ function Row({ c, onDone }: { c: ConnectorView; onDone: () => void }) {
             {c.latencyMs != null ? ` · ${c.latencyMs} ms` : ''}
             {c.lastCheckedAt ? ` · testato ${relTime(c.lastCheckedAt, now)}` : ''}
           </p>
-          {c.detail ? <p className={`mt-0.5 text-xs ${c.accountMismatch ? 'text-warn' : 'text-text-faint'}`}>{c.accountMismatch ? <Warning size={12} className="mr-1 inline" aria-hidden /> : null}{c.detail}</p> : null}
+          {c.detail ? (
+            <p className={`mt-0.5 text-xs ${c.accountMismatch ? 'text-warn' : 'text-text-faint'}`}>
+              {c.accountMismatch ? <Warning size={12} className="mr-1 inline" aria-hidden /> : null}
+              {c.detail}
+            </p>
+          ) : null}
         </div>
         {c.expectedAccount ? <Badge>Atteso: {c.expectedAccount}</Badge> : null}
         <Button size="sm" onClick={test} disabled={busy}>
@@ -95,7 +118,13 @@ function Row({ c, onDone }: { c: ConnectorView; onDone: () => void }) {
           {busy ? 'Controllo…' : 'Testa'}
         </Button>
         {expandable ? (
-          <button type="button" aria-expanded={open} aria-label={`Dettagli di ${c.name}`} onClick={() => setOpen((o) => !o)} className="grid h-8 w-8 place-items-center rounded-ink text-text-dim hover:bg-surface-2 hover:text-text">
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-label={`Dettagli di ${c.name}`}
+            onClick={() => setOpen((o) => !o)}
+            className="grid h-8 w-8 place-items-center rounded-ink text-text-dim hover:bg-surface-2 hover:text-text"
+          >
             <CaretDown size={14} className={`transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden />
           </button>
         ) : null}

@@ -8,9 +8,7 @@ export function Panel({
   flat,
   ...props
 }: ComponentProps<'div'> & { tone?: boolean; flat?: boolean }) {
-  return (
-    <div className={cn(flat ? 'ink-panel-flat' : 'ink-panel', tone && 'tone', className)} {...props} />
-  );
+  return <div className={cn(flat ? 'ink-panel-flat' : 'ink-panel', tone && 'tone', className)} {...props} />;
 }
 
 export function PanelHeader({
@@ -25,7 +23,9 @@ export function PanelHeader({
   id?: string;
 }) {
   return (
-    <div className={cn('flex items-center justify-between gap-3 border-b-2 border-ink px-4 py-2.5', className)}>
+    <div
+      className={cn('flex items-center justify-between gap-3 border-b-2 border-ink px-4 py-2.5', className)}
+    >
       <h2 id={id} className="text-sm font-semibold tracking-tight text-text">
         {title}
       </h2>
@@ -51,7 +51,11 @@ export function PageTitle({
       <div className="min-w-0">
         <h1
           className="font-display text-[1.75rem] leading-[1.1] tracking-tight text-text sm:text-4xl"
-          style={color ? ({ textShadow: `3px 3px 0 color-mix(in oklab, ${color} 55%, black)` } as CSSProperties) : undefined}
+          style={
+            color
+              ? ({ textShadow: `3px 3px 0 color-mix(in oklab, ${color} 55%, black)` } as CSSProperties)
+              : undefined
+          }
         >
           {title}
         </h1>
@@ -62,12 +66,7 @@ export function PageTitle({
   );
 }
 
-export function Badge({
-  className,
-  color,
-  children,
-  ...props
-}: ComponentProps<'span'> & { color?: string }) {
+export function Badge({ className, color, children, ...props }: ComponentProps<'span'> & { color?: string }) {
   return (
     <span
       className={cn(
@@ -121,7 +120,12 @@ export function StatusLight({
     <span
       role="img"
       aria-label={LIGHT_LABEL[light]}
-      className={cn('inline-block shrink-0 border-2 border-ink', shape, pulse && 'animate-pulse-ring', className)}
+      className={cn(
+        'inline-block shrink-0 border-2 border-ink',
+        shape,
+        pulse && 'animate-pulse-ring',
+        className,
+      )}
       style={{
         width: size,
         height: size,
@@ -156,7 +160,10 @@ export function Meter({
       aria-valuemax={100}
       className={cn('h-2 w-full overflow-hidden rounded-[2px] border border-ink bg-cave-deep', className)}
     >
-      <div className="h-full transition-[width] duration-700 ease-out-quart" style={{ width: `${pct}%`, background: color }} />
+      <div
+        className="h-full transition-[width] duration-700 ease-out-quart"
+        style={{ width: `${pct}%`, background: color }}
+      />
     </div>
   );
 }

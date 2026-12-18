@@ -1,10 +1,10 @@
 'use client';
 
+import type { ActivityEvent } from '@hq/core';
 import { AgentAvatar, Badge, Balloon, Button, Meter, PersonAvatar, SpeedLines, StatusLight } from '@hq/ui';
 import { ArrowRight, PaperPlaneTilt, Star } from '@phosphor-icons/react';
 import Link from 'next/link';
 import { useState } from 'react';
-import type { ActivityEvent } from '@hq/core';
 import { useDataSource } from '@/data/provider';
 import type { AgentAnimState, AgentStation, CaveSnapshot, OnlineMember, WallMetrics } from '@/data/types';
 import { useApp } from '@/lib/app-context';
@@ -25,17 +25,42 @@ export const STATE_LABEL: Record<AgentAnimState, string> = {
 export function WallTiles({ wall }: { wall: WallMetrics }) {
   const c = wall.connectors;
   const tiles = [
-    { label: 'Spesa ads oggi', value: eur(wall.adsSpendTodayEur), sub: `${wall.adsSpendDeltaPct >= 0 ? '+' : ''}${wall.adsSpendDeltaPct}% su ieri`, color: '#f15555' },
-    { label: 'Lead nuovi', value: num(wall.newLeads), sub: `${wall.leadsDelta >= 0 ? '+' : ''}${wall.leadsDelta} su ieri`, color: '#5fd38d' },
-    { label: 'Recensioni', value: `${wall.reviews.newCount} nuove`, sub: wall.reviews.newCount ? `media ${num(wall.reviews.average, 1)} · ${wall.reviews.negative} da seguire` : 'nessuna nuova', color: '#5577f1' },
+    {
+      label: 'Spesa ads oggi',
+      value: eur(wall.adsSpendTodayEur),
+      sub: `${wall.adsSpendDeltaPct >= 0 ? '+' : ''}${wall.adsSpendDeltaPct}% su ieri`,
+      color: '#f15555',
+    },
+    {
+      label: 'Lead nuovi',
+      value: num(wall.newLeads),
+      sub: `${wall.leadsDelta >= 0 ? '+' : ''}${wall.leadsDelta} su ieri`,
+      color: '#5fd38d',
+    },
+    {
+      label: 'Recensioni',
+      value: `${wall.reviews.newCount} nuove`,
+      sub: wall.reviews.newCount
+        ? `media ${num(wall.reviews.average, 1)} · ${wall.reviews.negative} da seguire`
+        : 'nessuna nuova',
+      color: '#5577f1',
+    },
     { label: 'Costi AI oggi', value: eur(wall.aiCostTodayEur), sub: 'equivalente API', color: '#c855f1' },
   ];
   return (
     <section aria-label="Parete schermi" className="grid grid-cols-2 gap-2.5 lg:grid-cols-5">
       {tiles.map((t) => (
-        <div key={t.label} className="relative overflow-hidden rounded-ink border-2 border-ink bg-cave-deep px-3.5 py-2.5 shadow-[inset_0_0_0_1px_var(--color-line)]" style={{ ['--c' as string]: t.color }}>
+        <div
+          key={t.label}
+          className="relative overflow-hidden rounded-ink border-2 border-ink bg-cave-deep px-3.5 py-2.5 shadow-[inset_0_0_0_1px_var(--color-line)]"
+          style={{ ['--c' as string]: t.color }}
+        >
           <span aria-hidden className="absolute inset-x-0 top-0 h-[3px]" style={{ background: t.color }} />
-          <span aria-hidden className="pointer-events-none absolute inset-0 opacity-[0.07]" style={{ backgroundImage: 'repeating-linear-gradient(0deg, #fff 0 1px, transparent 1px 3px)' }} />
+          <span
+            aria-hidden
+            className="pointer-events-none absolute inset-0 opacity-[0.07]"
+            style={{ backgroundImage: 'repeating-linear-gradient(0deg, #fff 0 1px, transparent 1px 3px)' }}
+          />
           <p className="text-[11px] font-medium text-text-dim">{t.label}</p>
           <p className="num mt-0.5 text-xl font-semibold leading-tight text-text">{t.value}</p>
           <p className="truncate text-[11px] text-text-faint">{t.sub}</p>
@@ -52,7 +77,9 @@ export function WallTiles({ wall }: { wall: WallMetrics }) {
             </li>
           ))}
         </ul>
-        <p className="mt-1 text-[11px] text-text-faint">{c.red + c.yellow > 0 ? `${c.red + c.yellow} da controllare` : 'tutto in ordine'}</p>
+        <p className="mt-1 text-[11px] text-text-faint">
+          {c.red + c.yellow > 0 ? `${c.red + c.yellow} da controllare` : 'tutto in ordine'}
+        </p>
       </div>
     </section>
   );
@@ -78,14 +105,20 @@ export function Console({ snap }: { snap: CaveSnapshot }) {
       setReply({ text: r.reply, runId: r.runId });
       setText('');
     } catch (e) {
-      setReply({ text: e instanceof Error ? e.message : 'Non sono riuscito a passare l\u2019ordine.', runId: null });
+      setReply({
+        text: e instanceof Error ? e.message : 'Non sono riuscito a passare l\u2019ordine.',
+        runId: null,
+      });
     } finally {
       setState('idle');
     }
   }
 
   return (
-    <section aria-label="Consolle del Capo" className="glass relative overflow-hidden rounded-ink border-2 border-ink p-3 shadow-ink sm:p-4">
+    <section
+      aria-label="Consolle del Capo"
+      className="glass relative overflow-hidden rounded-ink border-2 border-ink p-3 shadow-ink sm:p-4"
+    >
       <SpeedLines color="#f1b855" x="12%" y="50%" />
       <div className="relative grid gap-3 md:grid-cols-[auto_minmax(0,1fr)] md:items-stretch md:gap-4">
         <Link
@@ -93,20 +126,31 @@ export function Console({ snap }: { snap: CaveSnapshot }) {
           className="group flex items-center gap-3 rounded-ink border-2 border-ink bg-surface-2 px-4 py-2.5 transition-colors hover:bg-surface-3 md:flex-col md:items-start md:justify-center md:gap-0.5"
           aria-label={`Approvazioni in attesa per te: ${n}. Apri`}
         >
-          <span className="relative grid h-14 min-w-14 place-items-center rounded-ink border-2 border-ink bg-signal px-2 font-display text-3xl text-signal-ink" style={{ ['--pulse' as string]: '#f1b855' }}>
+          <span
+            className="relative grid h-14 min-w-14 place-items-center rounded-ink border-2 border-ink bg-signal px-2 font-display text-3xl text-signal-ink"
+            style={{ ['--pulse' as string]: '#f1b855' }}
+          >
             {n > 0 ? <span aria-hidden className="absolute inset-0 animate-pulse-ring rounded-ink" /> : null}
             <span className="num relative">{n}</span>
           </span>
           <span className="text-sm font-semibold leading-tight md:mt-2">
             Approvazioni per te
-            <span className="block text-xs font-normal text-text-dim">{snap.approvalsTotal} in attesa nel workspace</span>
+            <span className="block text-xs font-normal text-text-dim">
+              {snap.approvalsTotal} in attesa nel workspace
+            </span>
           </span>
-          <ArrowRight size={16} className="ml-auto transition-transform group-hover:translate-x-1 md:hidden" aria-hidden />
+          <ArrowRight
+            size={16}
+            className="ml-auto transition-transform group-hover:translate-x-1 md:hidden"
+            aria-hidden
+          />
         </Link>
 
         <div className="flex min-w-0 flex-col gap-2.5">
           <p className="text-sm">
-            <span className="mr-2 rounded-ink bg-signal px-1.5 py-0.5 text-[11px] font-bold text-signal-ink">Obiettivo del giorno</span>
+            <span className="mr-2 rounded-ink bg-signal px-1.5 py-0.5 text-[11px] font-bold text-signal-ink">
+              Obiettivo del giorno
+            </span>
             <span className="text-text">{snap.dailyGoal}</span>
           </p>
           <form
@@ -124,10 +168,19 @@ export function Console({ snap }: { snap: CaveSnapshot }) {
               value={text}
               onChange={(e) => setText(e.target.value)}
               disabled={!canOrder || state === 'busy'}
-              placeholder={canOrder ? 'Ordina a Nick Fury: es. "rispondi alle recensioni di oggi"' : 'Il ruolo Viewer non può dare ordini'}
+              placeholder={
+                canOrder
+                  ? 'Ordina a Nick Fury: es. "rispondi alle recensioni di oggi"'
+                  : 'Il ruolo Viewer non può dare ordini'
+              }
               className="h-10 min-w-0 flex-1 rounded-ink border-2 border-ink bg-cave-deep px-3 text-sm text-text shadow-[inset_0_0_0_1px_var(--color-line)] placeholder:text-text-faint disabled:opacity-60"
             />
-            <Button type="submit" variant="primary" disabled={!canOrder || state === 'busy' || !text.trim()} aria-label="Invia l'ordine a Nick Fury">
+            <Button
+              type="submit"
+              variant="primary"
+              disabled={!canOrder || state === 'busy' || !text.trim()}
+              aria-label="Invia l'ordine a Nick Fury"
+            >
               {state === 'busy' ? <WorkOrb /> : <PaperPlaneTilt size={18} weight="fill" aria-hidden />}
               <span className="hidden sm:inline">{state === 'busy' ? 'Ordine in corso' : 'Ordina'}</span>
             </Button>
@@ -157,7 +210,11 @@ export function StationCard({ s, off, onClose }: { s: AgentStation; off: boolean
   const now = useNow();
   const e = s.entry;
   return (
-    <aside aria-label={`Postazione di ${e.name}`} className="glass animate-rise w-full max-w-sm rounded-ink border-2 border-ink p-3.5 shadow-ink" style={{ boxShadow: `4px 4px 0 var(--color-ink), 0 0 0 1px ${e.color}55` }}>
+    <aside
+      aria-label={`Postazione di ${e.name}`}
+      className="glass animate-rise w-full max-w-sm rounded-ink border-2 border-ink p-3.5 shadow-ink"
+      style={{ boxShadow: `4px 4px 0 var(--color-ink), 0 0 0 1px ${e.color}55` }}
+    >
       <div className="flex items-start gap-3">
         <AgentAvatar name={e.name} color={e.color} size={48} dim={!s.available || off} />
         <div className="min-w-0 flex-1">
@@ -168,7 +225,11 @@ export function StationCard({ s, off, onClose }: { s: AgentStation; off: boolean
             {e.role} · {e.station.label}
           </p>
         </div>
-        <button type="button" onClick={onClose} className="rounded-ink border border-line px-2 py-1 text-xs text-text-dim hover:text-text">
+        <button
+          type="button"
+          onClick={onClose}
+          className="rounded-ink border border-line px-2 py-1 text-xs text-text-dim hover:text-text"
+        >
           Vista d&rsquo;insieme
         </button>
       </div>
@@ -178,7 +239,13 @@ export function StationCard({ s, off, onClose }: { s: AgentStation; off: boolean
         </Balloon>
       ) : null}
       <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
-        {!s.available ? <Badge>In arrivo</Badge> : off ? <Badge color="#8496ad">Spento per questo cliente</Badge> : <Badge color={e.color}>{STATE_LABEL[s.state]}</Badge>}
+        {!s.available ? (
+          <Badge>In arrivo</Badge>
+        ) : off ? (
+          <Badge color="#8496ad">Spento per questo cliente</Badge>
+        ) : (
+          <Badge color={e.color}>{STATE_LABEL[s.state]}</Badge>
+        )}
         {s.pendingApprovals > 0 ? <Badge color="#f1b855">{s.pendingApprovals} da approvare</Badge> : null}
       </div>
       {s.state === 'working' && s.progress != null ? (
@@ -190,11 +257,16 @@ export function StationCard({ s, off, onClose }: { s: AgentStation; off: boolean
       ) : null}
       {s.lastDelivery ? (
         <p className="mt-2.5 text-xs text-text-dim">
-          Ultima consegna: <span className="text-text">{s.lastDelivery.title}</span>, {relTime(s.lastDelivery.at, now)}
+          Ultima consegna: <span className="text-text">{s.lastDelivery.title}</span>,{' '}
+          {relTime(s.lastDelivery.at, now)}
         </p>
       ) : null}
       <div className="mt-3.5 flex gap-2">
-        <Link href={`/agenti/${e.slug}`} className="inline-flex h-9 flex-1 items-center justify-center gap-2 rounded-ink border-2 border-ink px-3 text-sm font-semibold text-cave shadow-ink-sm hover:brightness-110" style={{ background: e.color }}>
+        <Link
+          href={`/agenti/${e.slug}`}
+          className="inline-flex h-9 flex-1 items-center justify-center gap-2 rounded-ink border-2 border-ink px-3 text-sm font-semibold text-cave shadow-ink-sm hover:brightness-110"
+          style={{ background: e.color }}
+        >
           Apri la postazione <ArrowRight size={15} aria-hidden />
         </Link>
       </div>
@@ -216,11 +288,26 @@ export function TeamOnline({ team }: { team: OnlineMember[] }) {
       <ul className="flex flex-col gap-2">
         {team.map((t) => (
           <li key={t.member.id} className="flex items-center gap-2.5">
-            <PersonAvatar name={t.member.displayName} color={t.member.avatarColor} size={30} online={t.online} />
+            <PersonAvatar
+              name={t.member.displayName}
+              color={t.member.avatarColor}
+              size={30}
+              online={t.online}
+            />
             <div className="min-w-0 flex-1 leading-tight">
-              <p className={`truncate text-sm ${t.online ? 'text-text' : 'text-text-faint'}`}>{t.member.displayName}</p>
+              <p className={`truncate text-sm ${t.online ? 'text-text' : 'text-text-faint'}`}>
+                {t.member.displayName}
+              </p>
               <p className="truncate text-[11px] text-text-faint">
-                {!t.online ? 'Offline' : t.editingDraftTitle ? `sta modificando «${t.editingDraftTitle}»` : t.clientName ? `sta guardando ${t.clientName}` : t.view ? `in ${t.view}` : 'online'}
+                {!t.online
+                  ? 'Offline'
+                  : t.editingDraftTitle
+                    ? `sta modificando «${t.editingDraftTitle}»`
+                    : t.clientName
+                      ? `sta guardando ${t.clientName}`
+                      : t.view
+                        ? `in ${t.view}`
+                        : 'online'}
               </p>
             </div>
           </li>
@@ -230,7 +317,15 @@ export function TeamOnline({ team }: { team: OnlineMember[] }) {
   );
 }
 
-const FEED_ICON: Record<string, string> = { run: '▶', draft: '✓', client_agent: '⏻', drive: '▤', lesson: '✦', member: '+', settings: '⚙' };
+const FEED_ICON: Record<string, string> = {
+  run: '▶',
+  draft: '✓',
+  client_agent: '⏻',
+  drive: '▤',
+  lesson: '✦',
+  member: '+',
+  settings: '⚙',
+};
 
 export function Feed({ feed }: { feed: ActivityEvent[] }) {
   const now = useNow();
@@ -238,12 +333,17 @@ export function Feed({ feed }: { feed: ActivityEvent[] }) {
     <section aria-label="Feed attività" className="ink-panel flex min-h-0 flex-col p-3.5">
       <h2 className="mb-2.5 text-sm font-semibold">Attività</h2>
       {feed.length === 0 ? (
-        <p className="py-4 text-sm text-text-dim">Ancora nessuna attività. Lancia un agente o dai un ordine a Nick Fury.</p>
+        <p className="py-4 text-sm text-text-dim">
+          Ancora nessuna attività. Lancia un agente o dai un ordine a Nick Fury.
+        </p>
       ) : (
         <ol className="flex min-h-0 flex-col gap-2.5 overflow-y-auto pr-1">
           {feed.map((a) => (
             <li key={a.id} className="flex gap-2.5 text-sm leading-snug">
-              <span aria-hidden className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-[3px] border border-line bg-surface-2 text-[10px] text-text-dim">
+              <span
+                aria-hidden
+                className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-[3px] border border-line bg-surface-2 text-[10px] text-text-dim"
+              >
                 {FEED_ICON[a.type.split('.')[0] ?? ''] ?? '•'}
               </span>
               <p className="min-w-0">

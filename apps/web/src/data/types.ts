@@ -32,7 +32,14 @@ export type Light = 'green' | 'yellow' | 'red' | 'grey';
 
 /** Stati d'animazione dell'agente: gli stessi nomi delle clip nei GLB. */
 export type AgentAnimState = 'idle' | 'working' | 'talking' | 'waiting' | 'celebrate' | 'error';
-export const ANIM_STATES: readonly AgentAnimState[] = ['idle', 'working', 'talking', 'waiting', 'celebrate', 'error'];
+export const ANIM_STATES: readonly AgentAnimState[] = [
+  'idle',
+  'working',
+  'talking',
+  'waiting',
+  'celebrate',
+  'error',
+];
 
 export type DataErrorCode = 'forbidden' | 'not_found' | 'blocked' | 'invalid' | 'offline' | 'conflict';
 export class DataError extends Error {
@@ -216,9 +223,7 @@ export interface DraftView {
 }
 
 export type DraftDecision =
-  | { action: 'approve' }
-  | { action: 'reject'; reason: string }
-  | { action: 'edit'; payload: unknown };
+  { action: 'approve' } | { action: 'reject'; reason: string } | { action: 'edit'; payload: unknown };
 
 export interface RunView {
   run: Run;
@@ -269,8 +274,20 @@ export interface CostsSnapshot {
 
 export interface LearningSnapshot {
   lessons: Lesson[];
-  feedback: { total: number; approvedFirstTry: number; edited: number; rejected: number; averageVote: number | null };
-  experiments: { id: string; agentName: string; label: string; status: 'in corso' | 'proposto'; detail: string }[];
+  feedback: {
+    total: number;
+    approvedFirstTry: number;
+    edited: number;
+    rejected: number;
+    averageVote: number | null;
+  };
+  experiments: {
+    id: string;
+    agentName: string;
+    label: string;
+    status: 'in corso' | 'proposto';
+    detail: string;
+  }[];
 }
 
 // ---- Team ----

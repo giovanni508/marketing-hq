@@ -17,7 +17,12 @@ export function Balloon({
 }) {
   return (
     <div
-      className={cn('balloon px-3.5 py-2.5 text-sm leading-snug', tail && !think && 'balloon-tail', think && 'balloon-think', className)}
+      className={cn(
+        'balloon px-3.5 py-2.5 text-sm leading-snug',
+        tail && !think && 'balloon-tail',
+        think && 'balloon-think',
+        className,
+      )}
       style={accent ? ({ boxShadow: `3px 3px 0 ${accent}` } as CSSProperties) : undefined}
     >
       {children}
@@ -43,14 +48,31 @@ export function SpeedLines({
   return (
     <span
       aria-hidden
-      className={cn('speed-lines pointer-events-none absolute inset-0', burst && 'animate-kinetic', className)}
-      style={{ ['--sl-color' as string]: color, ['--sl-x' as string]: x, ['--sl-y' as string]: y, opacity: burst ? undefined : 0.12 }}
+      className={cn(
+        'speed-lines pointer-events-none absolute inset-0',
+        burst && 'animate-kinetic',
+        className,
+      )}
+      style={{
+        ['--sl-color' as string]: color,
+        ['--sl-x' as string]: x,
+        ['--sl-y' as string]: y,
+        opacity: burst ? undefined : 0.12,
+      }}
     />
   );
 }
 
 /** Onomatopea in stile manga ("ZUUM", "PING"): testo display inclinato con contorno. */
-export function Onomatopoeia({ children, color = 'var(--color-signal)', className }: { children: ReactNode; color?: string; className?: string }) {
+export function Onomatopoeia({
+  children,
+  color = 'var(--color-signal)',
+  className,
+}: {
+  children: ReactNode;
+  color?: string;
+  className?: string;
+}) {
   return (
     <span
       aria-hidden

@@ -12,8 +12,18 @@ mkdirSync(out, { recursive: true });
 
 const SP = '00000000-0000-4000-8000-000000000002';
 const sessions = {
-  giovanni: { userId: '00000000-0000-4000-8000-0000000000a1', displayName: 'Giovanni', email: 'giovanni@example.com', avatarColor: '#F1B855' },
-  operatore: { userId: '00000000-0000-4000-8000-0000000000a3', displayName: 'Operatore Demo', email: 'operatore.demo@example.com', avatarColor: '#86EADB' },
+  giovanni: {
+    userId: '00000000-0000-4000-8000-0000000000a1',
+    displayName: 'Giovanni',
+    email: 'giovanni@example.com',
+    avatarColor: '#F1B855',
+  },
+  operatore: {
+    userId: '00000000-0000-4000-8000-0000000000a3',
+    displayName: 'Operatore Demo',
+    email: 'operatore.demo@example.com',
+    avatarColor: '#86EADB',
+  },
 };
 
 /** nome, percorso, utente, attesa dopo il caricamento (ms), azioni facoltative */
@@ -35,31 +45,61 @@ const pages = [
   ['15-apprendimento', '/apprendimento', 'giovanni', 2000],
   ['16-agenti', '/agenti', 'giovanni', 1800],
   ['17-approvazioni-operatore', '/approvazioni', 'operatore', 2200],
+  ['18-errore-connessioni', '/connessioni?simulaErrore=connectors', 'giovanni', 2200],
+  ['19-vuoto-clienti-giovanni', '/clienti', 'giovanni', 1800, 'giovanni-ws'],
+  ['20-caricamento-caverna', '/caverna?vista=2d', 'giovanni', 60],
 ];
 
 const browser = await chromium.launch({
   channel: process.env.PW_CHANNEL ?? 'msedge',
-  args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-webgl'],
+  args: [
+    '--use-angle=swiftshader',
+    '--enable-unsafe-swiftshader',
+    '--ignore-gpu-blocklist',
+    '--enable-webgl',
+  ],
 });
-for (const [w, h, tag] of [[1440, 900, '1440'], [390, 844, '390']]) {
-  for (const [name, path, user, wait] of pages) {
+for (const [w, h, tag] of [
+  [1440, 900, '1440'],
+  [390, 844, '390'],
+]) {
+  for (const [name, path, user, wait, opt] of pages) {
     if (only && !name.includes(only)) continue;
-    const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: tag === '390' ? 2 : 1, hasTouch: tag === '390', locale: 'it-IT' });
+    const ctx = await browser.newContext({
+      viewport: { width: w, height: h },
+      deviceScaleFactor: tag === '390' ? 2 : 1,
+      hasTouch: tag === '390',
+      locale: 'it-IT',
+    });
     if (user) {
-      await ctx.addInitScript(([s, ws, uid]) => {
-        localStorage.setItem('hq.session', JSON.stringify(s));
-        localStorage.setItem('hq.ws', ws);
-        localStorage.setItem(`hq.onboarded.${uid}`, '1');
-      }, [sessions[user], SP, sessions[user].userId]);
+      await ctx.addInitScript(
+        ([s, ws, uid]) => {
+          localStorage.setItem('hq.session', JSON.stringify(s));
+          localStorage.setItem('hq.ws', ws);
+          localStorage.setItem(`hq.onboarded.${uid}`, '1');
+        },
+        [
+          sessions[user],
+          opt === 'giovanni-ws' ? '00000000-0000-4000-8000-000000000001' : SP,
+          sessions[user].userId,
+        ],
+      );
     }
-    if (name.includes('agente')) await ctx.addInitScript((id) => localStorage.setItem('hq.client.00000000-0000-4000-8000-000000000002', id), '00000000-0000-4000-8000-0000000000c1');
+    if (name.includes('agente'))
+      await ctx.addInitScript(
+        (id) => localStorage.setItem('hq.client.00000000-0000-4000-8000-000000000002', id),
+        '00000000-0000-4000-8000-0000000000c1',
+      );
     const page = await ctx.newPage();
     const errors = [];
     page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
     page.on('pageerror', (e) => errors.push(String(e)));
     await page.goto(base + path, { waitUntil: 'networkidle' }).catch(() => {});
     await page.waitForTimeout(wait);
-    await page.screenshot({ path: join(out, `${name}-${tag}.png`), fullPage: tag === '390' || name === '17-approvazioni-operatore' ? true : false });
+    await page.screenshot({
+      path: join(out, `${name}-${tag}.png`),
+      fullPage: !!(tag === '390' || name === '17-approvazioni-operatore'),
+    });
     console.log(`${name}-${tag}`, errors.length ? `ERRORI: ${errors.slice(0, 3).join(' | ')}` : 'ok');
     await ctx.close();
   }

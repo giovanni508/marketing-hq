@@ -15,7 +15,16 @@ export function WorkOrb({
   className,
 }: {
   size?: 20 | 64;
-  state?: 'working' | 'composing' | 'breathing' | 'shaping' | 'searching' | 'weaving' | 'solving' | 'connecting' | 'listening';
+  state?:
+    | 'working'
+    | 'composing'
+    | 'breathing'
+    | 'shaping'
+    | 'searching'
+    | 'weaving'
+    | 'solving'
+    | 'connecting'
+    | 'listening';
   color?: string;
   /** Se assente l'orb è decorativo (il testo accanto dice già cosa succede). */
   label?: string;
@@ -23,7 +32,14 @@ export function WorkOrb({
 }) {
   return (
     <span className={className} style={{ display: 'inline-flex', width: size, height: size }}>
-      <ThinkingOrb state={state} size={size} theme="dark" color={color} aria-label={label} aria-hidden={label ? undefined : true} />
+      <ThinkingOrb
+        state={state}
+        size={size}
+        theme="dark"
+        color={color}
+        aria-label={label}
+        aria-hidden={label ? undefined : true}
+      />
     </span>
   );
 }

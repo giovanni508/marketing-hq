@@ -1,7 +1,18 @@
 'use client';
 
 import type { Draft } from '@hq/core';
-import { AgentAvatar, Badge, Balloon, Button, EmptyState, PageTitle, Panel, SpeedLines, Tabs, Textarea } from '@hq/ui';
+import {
+  AgentAvatar,
+  Badge,
+  Balloon,
+  Button,
+  EmptyState,
+  PageTitle,
+  Panel,
+  SpeedLines,
+  Tabs,
+  Textarea,
+} from '@hq/ui';
 import { ArrowLeft, Lock, Pencil, Star, ThumbsDown, ThumbsUp } from '@phosphor-icons/react';
 import { diffWords } from 'diff';
 import { useEffect, useMemo, useState } from 'react';
@@ -25,7 +36,9 @@ const STATUS: Record<Draft['status'], { label: string; color: string }> = {
 
 export default function ApprovazioniPage() {
   const { workspaceId } = useApp();
-  const q = useQuery(workspaceId, ['drafts', 'presence'], (d) => d.listDrafts(workspaceId as string), [workspaceId]);
+  const q = useQuery(workspaceId, ['drafts', 'presence'], (d) => d.listDrafts(workspaceId as string), [
+    workspaceId,
+  ]);
   const [filter, setFilter] = useState('attesa');
   const [sel, setSel] = useState<string | null>(null);
   const wide = useMediaQuery('(min-width: 1024px)');
@@ -48,7 +61,11 @@ export default function ApprovazioniPage() {
         subtitle="Niente di reale parte senza il tuo ok. Ogni decisione resta nello storico e insegna qualcosa agli agenti."
         color="#f1b855"
       />
-      <Boundary q={q} errorTitle="Non riesco a caricare le approvazioni" skeleton={<SkeletonRows n={4} h="h-24" />}>
+      <Boundary
+        q={q}
+        errorTitle="Non riesco a caricare le approvazioni"
+        skeleton={<SkeletonRows n={4} h="h-24" />}
+      >
         {() => (
           <Tabs
             label="Filtro approvazioni"
@@ -74,7 +91,10 @@ export default function ApprovazioniPage() {
               />
             ) : (
               <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)]">
-                <ul className={`flex flex-col gap-2 ${current && !wide ? 'hidden' : ''}`} aria-label="Elenco delle bozze">
+                <ul
+                  className={`flex flex-col gap-2 ${current && !wide ? 'hidden' : ''}`}
+                  aria-label="Elenco delle bozze"
+                >
                   {list.map((v) => (
                     <li key={v.draft.id}>
                       <button
@@ -85,7 +105,9 @@ export default function ApprovazioniPage() {
                       >
                         <AgentAvatar name={v.agent.name} color={v.agent.color} size={36} />
                         <span className="min-w-0 flex-1">
-                          <span className="line-clamp-2 text-sm font-semibold leading-snug">{v.draft.title}</span>
+                          <span className="line-clamp-2 text-sm font-semibold leading-snug">
+                            {v.draft.title}
+                          </span>
                           <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-text-dim">
                             {v.agent.name}
                             {v.client ? ` · ${v.client.name}` : ''}
@@ -93,7 +115,9 @@ export default function ApprovazioniPage() {
                           <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
                             <Badge color={STATUS[v.draft.status].color}>{STATUS[v.draft.status].label}</Badge>
                             {v.draft.requiresCapo ? <Badge color="#f1b855">Solo Capo</Badge> : null}
-                            {v.draft.estimatedCostEur ? <Badge color="#f2706f">{eur(v.draft.estimatedCostEur)}</Badge> : null}
+                            {v.draft.estimatedCostEur ? (
+                              <Badge color="#f2706f">{eur(v.draft.estimatedCostEur)}</Badge>
+                            ) : null}
                             {v.lockedByName ? <Badge color="#86bbea">{v.lockedByName} modifica</Badge> : null}
                           </span>
                         </span>
@@ -101,7 +125,9 @@ export default function ApprovazioniPage() {
                     </li>
                   ))}
                 </ul>
-                {current ? <Detail key={current.draft.id} v={current} onBack={wide ? undefined : () => setSel(null)} /> : null}
+                {current ? (
+                  <Detail key={current.draft.id} v={current} onBack={wide ? undefined : () => setSel(null)} />
+                ) : null}
               </div>
             )}
           </Tabs>
@@ -118,7 +144,12 @@ const editableOf = (p: unknown): string => {
   return JSON.stringify(p, null, 2);
 };
 const payloadFrom = (orig: unknown, text: string): unknown => {
-  if (orig && typeof orig === 'object' && 'testo' in orig && typeof (orig as { testo: unknown }).testo === 'string')
+  if (
+    orig &&
+    typeof orig === 'object' &&
+    'testo' in orig &&
+    typeof (orig as { testo: unknown }).testo === 'string'
+  )
     return { ...(orig as object), testo: text };
   return JSON.parse(text);
 };
@@ -161,7 +192,9 @@ function Preview({ draft, color }: { draft: Draft; color: string }) {
         ? Object.entries(p).map(([k, v]) => (
             <div key={k} className="contents">
               <dt className="text-text-faint">{k}</dt>
-              <dd className="num break-words text-text">{typeof v === 'object' ? JSON.stringify(v) : String(v)}</dd>
+              <dd className="num break-words text-text">
+                {typeof v === 'object' ? JSON.stringify(v) : String(v)}
+              </dd>
             </div>
           ))
         : null}
@@ -251,7 +284,11 @@ function Detail({ v, onBack }: { v: DraftView; onBack?: () => void }) {
       <div className="relative border-b-2 border-ink p-4 sm:p-5">
         {d.requiresCapo ? <SpeedLines color="#f1b855" x="96%" y="0%" /> : null}
         {onBack ? (
-          <button type="button" onClick={onBack} className="relative mb-3 inline-flex items-center gap-1.5 text-sm text-text-dim hover:text-text">
+          <button
+            type="button"
+            onClick={onBack}
+            className="relative mb-3 inline-flex items-center gap-1.5 text-sm text-text-dim hover:text-text"
+          >
             <ArrowLeft size={15} aria-hidden /> Tutte le bozze
           </button>
         ) : null}
@@ -281,8 +318,12 @@ function Detail({ v, onBack }: { v: DraftView; onBack?: () => void }) {
 
       <div className="flex flex-col gap-5 p-4 sm:p-5">
         {locked ? (
-          <p role="status" className="flex items-center gap-2 rounded-ink border border-[#86bbea]/60 bg-[#10202e] px-3 py-2 text-sm text-[#bcdcf5]">
-            <Lock size={16} aria-hidden /> {v.lockedByName} sta modificando questa bozza: decidi quando ha finito.
+          <p
+            role="status"
+            className="flex items-center gap-2 rounded-ink border border-[#86bbea]/60 bg-[#10202e] px-3 py-2 text-sm text-[#bcdcf5]"
+          >
+            <Lock size={16} aria-hidden /> {v.lockedByName} sta modificando questa bozza: decidi quando ha
+            finito.
           </p>
         ) : null}
 
@@ -293,15 +334,32 @@ function Detail({ v, onBack }: { v: DraftView; onBack?: () => void }) {
               <label htmlFor="editor" className="text-xs font-medium text-text-dim">
                 Modifica il contenuto
               </label>
-              <Textarea id="editor" value={text} onChange={(e) => setText(e.target.value)} className="min-h-36 font-mono text-[13px]" />
+              <Textarea
+                id="editor"
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                className="min-h-36 font-mono text-[13px]"
+              />
               <div>
-                <p className="mb-1.5 text-xs font-medium text-text-dim">Differenze rispetto all&rsquo;originale</p>
-                <p className="max-h-52 overflow-auto whitespace-pre-wrap rounded-ink border border-line bg-cave-deep p-3 font-mono text-[13px] leading-relaxed" aria-live="polite">
+                <p className="mb-1.5 text-xs font-medium text-text-dim">
+                  Differenze rispetto all&rsquo;originale
+                </p>
+                <p
+                  className="max-h-52 overflow-auto whitespace-pre-wrap rounded-ink border border-line bg-cave-deep p-3 font-mono text-[13px] leading-relaxed"
+                  aria-live="polite"
+                >
                   {changed ? (
                     parts.map((p, i) => (
                       <span
+                        // biome-ignore lint/suspicious/noArrayIndexKey: i frammenti del diff non hanno un id e l'ordine è stabile
                         key={`${i}-${p.value.slice(0, 6)}`}
-                        className={p.added ? 'rounded-[2px] bg-[#15301f] text-[#a8f0c4]' : p.removed ? 'rounded-[2px] bg-[#3a1a1d] text-[#ffb4b3] line-through' : 'text-text-dim'}
+                        className={
+                          p.added
+                            ? 'rounded-[2px] bg-[#15301f] text-[#a8f0c4]'
+                            : p.removed
+                              ? 'rounded-[2px] bg-[#3a1a1d] text-[#ffb4b3] line-through'
+                              : 'text-text-dim'
+                        }
                       >
                         {p.value}
                       </span>
@@ -312,7 +370,11 @@ function Detail({ v, onBack }: { v: DraftView; onBack?: () => void }) {
                 </p>
               </div>
               <div className="flex flex-wrap gap-2">
-                <Button variant="primary" disabled={!changed || busy != null} onClick={() => void run('edit')}>
+                <Button
+                  variant="primary"
+                  disabled={!changed || busy != null}
+                  onClick={() => void run('edit')}
+                >
                   {busy === 'edit' ? <WorkOrb /> : null}
                   {busy === 'edit' ? 'Salvo…' : 'Salva e approva'}
                 </Button>
@@ -332,7 +394,8 @@ function Detail({ v, onBack }: { v: DraftView; onBack?: () => void }) {
           )}
           {d.diff && d.status === 'edited' ? (
             <p className="mt-3 rounded-ink border border-line bg-cave-deep p-3 text-xs text-text-dim">
-              Questa versione è stata modificata dopo la proposta dell&rsquo;agente: la differenza è salvata come segnale di apprendimento.
+              Questa versione è stata modificata dopo la proposta dell&rsquo;agente: la differenza è salvata
+              come segnale di apprendimento.
             </p>
           ) : null}
         </section>
@@ -340,7 +403,9 @@ function Detail({ v, onBack }: { v: DraftView; onBack?: () => void }) {
         <section className="grid gap-4 md:grid-cols-2" aria-label="Contesto">
           <div>
             <h3 className="mb-1.5 text-sm font-semibold text-text-dim">Perché l&rsquo;agente lo propone</h3>
-            <p className="max-w-[60ch] text-sm leading-relaxed">{d.rationale || 'Nessuna motivazione indicata.'}</p>
+            <p className="max-w-[60ch] text-sm leading-relaxed">
+              {d.rationale || 'Nessuna motivazione indicata.'}
+            </p>
             {d.estimatedImpact ? (
               <p className="mt-2 text-sm text-text-dim">
                 Impatto stimato: <span className="text-text">{d.estimatedImpact}</span>
@@ -356,13 +421,18 @@ function Detail({ v, onBack }: { v: DraftView; onBack?: () => void }) {
               <li>
                 {v.decidedByName && d.decidedAt ? (
                   <>
-                    {d.status === 'rejected' ? 'Rifiutata' : 'Approvata'} da <strong>{v.decidedByName}</strong>, {dateTime(d.decidedAt)}
+                    {d.status === 'rejected' ? 'Rifiutata' : 'Approvata'} da{' '}
+                    <strong>{v.decidedByName}</strong>, {dateTime(d.decidedAt)}
                   </>
                 ) : (
-                  <span className="text-text-dim">Ancora da decidere{d.requiresCapo ? ': la approva solo il Capo' : ''}.</span>
+                  <span className="text-text-dim">
+                    Ancora da decidere{d.requiresCapo ? ': la approva solo il Capo' : ''}.
+                  </span>
                 )}
               </li>
-              {d.decisionReason ? <li className="text-[#ffb4b3]">Motivo del rifiuto: {d.decisionReason}</li> : null}
+              {d.decisionReason ? (
+                <li className="text-[#ffb4b3]">Motivo del rifiuto: {d.decisionReason}</li>
+              ) : null}
             </ol>
           </div>
         </section>
@@ -374,9 +444,18 @@ function Detail({ v, onBack }: { v: DraftView; onBack?: () => void }) {
                 <label htmlFor="motivo" className="text-sm font-medium">
                   Perché la rifiuti? <span className="text-text-dim">Alfred lo userà per imparare.</span>
                 </label>
-                <Textarea id="motivo" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Es.: troppo commerciale per una risposta pubblica" />
+                <Textarea
+                  id="motivo"
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                  placeholder="Es.: troppo commerciale per una risposta pubblica"
+                />
                 <div className="flex flex-wrap gap-2">
-                  <Button variant="danger" disabled={!reason.trim() || disabledAll} onClick={() => void run('reject')}>
+                  <Button
+                    variant="danger"
+                    disabled={!reason.trim() || disabledAll}
+                    onClick={() => void run('reject')}
+                  >
                     {busy === 'reject' ? <WorkOrb /> : null}
                     Conferma il rifiuto
                   </Button>
@@ -387,9 +466,19 @@ function Detail({ v, onBack }: { v: DraftView; onBack?: () => void }) {
               </div>
             ) : (
               <div className="flex flex-wrap items-center gap-2">
-                <Button variant="primary" size="lg" disabled={disabledAll} aria-describedby={!v.canDecide ? 'perche-no' : undefined} onClick={() => void run('approve')}>
+                <Button
+                  variant="primary"
+                  size="lg"
+                  disabled={disabledAll}
+                  aria-describedby={!v.canDecide ? 'perche-no' : undefined}
+                  onClick={() => void run('approve')}
+                >
                   {busy === 'approve' ? <WorkOrb /> : <ThumbsUp size={18} weight="fill" aria-hidden />}
-                  {busy === 'approve' ? 'Approvo…' : d.estimatedCostEur ? `Approva la spesa di ${eur(d.estimatedCostEur)}` : 'Approva'}
+                  {busy === 'approve'
+                    ? 'Approvo…'
+                    : d.estimatedCostEur
+                      ? `Approva la spesa di ${eur(d.estimatedCostEur)}`
+                      : 'Approva'}
                 </Button>
                 <Button size="lg" disabled={disabledAll} onClick={() => void startEdit()}>
                   <Pencil size={18} aria-hidden /> Modifica

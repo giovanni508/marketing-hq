@@ -84,8 +84,15 @@ export function Textarea({ className, ...props }: ComponentProps<'textarea'>) {
 }
 export function Select({ className, children, ...props }: ComponentProps<'select'>) {
   return (
-    <select className={cn(fieldBase, 'h-10 appearance-none bg-no-repeat pr-8', className)} {...props}
-      style={{ backgroundImage: "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none'%3E%3Cpath d='M1 1.500 6 6.500l5-5' stroke='%23a2b0c3' stroke-width='2'/%3E%3C/svg%3E\")", backgroundPosition: 'right 12px center' }}>
+    <select
+      className={cn(fieldBase, 'h-10 appearance-none bg-no-repeat pr-8', className)}
+      {...props}
+      style={{
+        backgroundImage:
+          "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none'%3E%3Cpath d='M1 1.500 6 6.500l5-5' stroke='%23a2b0c3' stroke-width='2'/%3E%3C/svg%3E\")",
+        backgroundPosition: 'right 12px center',
+      }}
+    >
       {children}
     </select>
   );
@@ -107,7 +114,10 @@ export function Tabs({
 }) {
   return (
     <RxTabs.Root value={value} onValueChange={onValueChange}>
-      <RxTabs.List aria-label={label} className="mb-4 flex gap-1 overflow-x-auto border-b-2 border-ink pb-0 [scrollbar-width:none]">
+      <RxTabs.List
+        aria-label={label}
+        className="mb-4 flex gap-1 overflow-x-auto border-b-2 border-ink pb-0 [scrollbar-width:none]"
+      >
         {tabs.map((t) => (
           <RxTabs.Trigger
             key={t.value}
@@ -115,7 +125,9 @@ export function Tabs({
             className="-mb-[2px] shrink-0 rounded-t-ink border-2 border-b-0 border-transparent px-3.5 py-2 text-sm font-medium text-text-dim transition-colors hover:text-text data-[state=active]:border-ink data-[state=active]:bg-surface-2 data-[state=active]:text-text"
           >
             {t.label}
-            {t.count != null ? <span className="ml-1.5 font-mono text-[11px] text-text-faint">{t.count}</span> : null}
+            {t.count != null ? (
+              <span className="ml-1.5 font-mono text-[11px] text-text-faint">{t.count}</span>
+            ) : null}
           </RxTabs.Trigger>
         ))}
       </RxTabs.List>
@@ -162,7 +174,10 @@ export function Sheet({
                 <Dialog.Description className="sr-only">{title}</Dialog.Description>
               )}
             </div>
-            <Dialog.Close className="rounded-ink border-2 border-ink bg-surface-3 px-2.5 py-1 text-xs font-semibold text-text-dim hover:text-text" aria-label="Chiudi">
+            <Dialog.Close
+              className="rounded-ink border-2 border-ink bg-surface-3 px-2.5 py-1 text-xs font-semibold text-text-dim hover:text-text"
+              aria-label="Chiudi"
+            >
               Chiudi
             </Dialog.Close>
           </div>
@@ -192,7 +207,17 @@ export function Tip({ content, children }: { content: ReactNode; children: React
 }
 
 /** Dettaglio al tocco (barra di stato, spie): Popover, funziona con tap e tastiera. */
-export function Details({ trigger, children, align = 'center', label }: { trigger: ReactNode; children: ReactNode; align?: 'start' | 'center' | 'end'; label: string }) {
+export function Details({
+  trigger,
+  children,
+  align = 'center',
+  label,
+}: {
+  trigger: ReactNode;
+  children: ReactNode;
+  align?: 'start' | 'center' | 'end';
+  label: string;
+}) {
   return (
     <Popover.Root>
       <Popover.Trigger asChild aria-label={label}>

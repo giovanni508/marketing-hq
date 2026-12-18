@@ -20,7 +20,9 @@ export default function ApprendimentoPage() {
   const toast = useToast();
   const { workspaceId, role } = useApp();
   const [busy, setBusy] = useState<string | null>(null);
-  const q = useQuery(workspaceId, ['memory', 'drafts'], (d) => d.getLearning(workspaceId as string), [workspaceId]);
+  const q = useQuery(workspaceId, ['memory', 'drafts'], (d) => d.getLearning(workspaceId as string), [
+    workspaceId,
+  ]);
   const can = role === 'capo' || role === 'manager';
 
   async function decide(id: string, status: Lesson['status']) {
@@ -38,8 +40,16 @@ export default function ApprendimentoPage() {
 
   return (
     <>
-      <PageTitle title="Laboratorio apprendimento" subtitle="Alfred legge approvazioni, modifiche, rifiuti e voti e propone lezioni. Nessuna entra in uso senza la tua decisione." color="#cf86ea" />
-      <Boundary q={q} errorTitle="Non riesco a caricare il laboratorio" skeleton={<SkeletonRows n={4} h="h-24" />}>
+      <PageTitle
+        title="Laboratorio apprendimento"
+        subtitle="Alfred legge approvazioni, modifiche, rifiuti e voti e propone lezioni. Nessuna entra in uso senza la tua decisione."
+        color="#cf86ea"
+      />
+      <Boundary
+        q={q}
+        errorTitle="Non riesco a caricare il laboratorio"
+        skeleton={<SkeletonRows n={4} h="h-24" />}
+      >
         {(l) => (
           <div className="flex flex-col gap-4">
             <section aria-label="Segnali di qualità" className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
@@ -55,13 +65,21 @@ export default function ApprendimentoPage() {
                 </div>
               ))}
             </section>
-            {l.feedback.averageVote != null ? <p className="text-sm text-text-dim">Voto medio dato alle consegne: <span className="num font-semibold text-text">{num(l.feedback.averageVote, 1)}</span> su 5.</p> : null}
+            {l.feedback.averageVote != null ? (
+              <p className="text-sm text-text-dim">
+                Voto medio dato alle consegne:{' '}
+                <span className="num font-semibold text-text">{num(l.feedback.averageVote, 1)}</span> su 5.
+              </p>
+            ) : null}
 
             <Panel>
               <PanelHeader title="Lezioni" aside={<span className="num">{l.lessons.length}</span>} />
               {l.lessons.length === 0 ? (
                 <div className="p-4">
-                  <EmptyState title="Nessuna lezione ancora" description="Quando rifiuti o modifichi una bozza, Alfred cerca il motivo e propone qui una regola da ricordare." />
+                  <EmptyState
+                    title="Nessuna lezione ancora"
+                    description="Quando rifiuti o modifichi una bozza, Alfred cerca il motivo e propone qui una regola da ricordare."
+                  />
                 </div>
               ) : (
                 <ul className="flex flex-col divide-y divide-line px-4">
@@ -81,17 +99,33 @@ export default function ApprendimentoPage() {
                       ) : null}
                       {x.status === 'proposed' ? (
                         <div className="flex flex-wrap items-center gap-2">
-                          <Button size="sm" variant="primary" disabled={!can || busy === x.id} onClick={() => void decide(x.id, 'active')}>
+                          <Button
+                            size="sm"
+                            variant="primary"
+                            disabled={!can || busy === x.id}
+                            onClick={() => void decide(x.id, 'active')}
+                          >
                             Attiva
                           </Button>
-                          <Button size="sm" disabled={!can || busy === x.id} onClick={() => void decide(x.id, 'retired')}>
+                          <Button
+                            size="sm"
+                            disabled={!can || busy === x.id}
+                            onClick={() => void decide(x.id, 'retired')}
+                          >
                             Scarta
                           </Button>
-                          {!can ? <span className="text-xs text-text-faint">Decidono Capo e Manager.</span> : null}
+                          {!can ? (
+                            <span className="text-xs text-text-faint">Decidono Capo e Manager.</span>
+                          ) : null}
                         </div>
                       ) : x.status === 'active' ? (
                         <div>
-                          <Button size="sm" variant="ghost" disabled={!can} onClick={() => void decide(x.id, 'retired')}>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            disabled={!can}
+                            onClick={() => void decide(x.id, 'retired')}
+                          >
                             Ritira
                           </Button>
                         </div>
@@ -111,7 +145,8 @@ export default function ApprendimentoPage() {
                   {l.experiments.map((e) => (
                     <li key={e.id} className="py-3.5">
                       <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
-                        {e.agentName} <Badge color={e.status === 'in corso' ? '#86bbea' : '#f1b855'}>{e.status}</Badge>
+                        {e.agentName}{' '}
+                        <Badge color={e.status === 'in corso' ? '#86bbea' : '#f1b855'}>{e.status}</Badge>
                       </p>
                       <p className="mt-1 text-sm">{e.label}</p>
                       <p className="mt-0.5 max-w-[70ch] text-xs text-text-dim">{e.detail}</p>

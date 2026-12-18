@@ -22,7 +22,9 @@ function webglOk(): boolean {
  * (tranne senza WebGL).
  */
 export function useCaveMode() {
-  const [state, setState] = useState<{ mode: CaveMode; reason: CaveReason | null; forced: boolean } | null>(null);
+  const [state, setState] = useState<{ mode: CaveMode; reason: CaveReason | null; forced: boolean } | null>(
+    null,
+  );
 
   useEffect(() => {
     const q = new URLSearchParams(window.location.search).get('vista');
@@ -36,9 +38,14 @@ export function useCaveMode() {
     if (!webglOk()) return setState({ mode: '2d', reason: 'webgl', forced: false });
     if (pref) return setState({ mode: pref, reason: pref === '2d' ? 'scelta' : null, forced: true });
     const nav = navigator as Navigator & { deviceMemory?: number };
-    if (window.matchMedia('(max-width: 767px)').matches) return setState({ mode: '2d', reason: 'telefono', forced: false });
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return setState({ mode: '2d', reason: 'movimento', forced: false });
-    if ((nav.deviceMemory != null && nav.deviceMemory < 4) || (nav.hardwareConcurrency != null && nav.hardwareConcurrency < 4))
+    if (window.matchMedia('(max-width: 767px)').matches)
+      return setState({ mode: '2d', reason: 'telefono', forced: false });
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+      return setState({ mode: '2d', reason: 'movimento', forced: false });
+    if (
+      (nav.deviceMemory != null && nav.deviceMemory < 4) ||
+      (nav.hardwareConcurrency != null && nav.hardwareConcurrency < 4)
+    )
       return setState({ mode: '2d', reason: 'dispositivo', forced: false });
     setState({ mode: '3d', reason: null, forced: false });
   }, []);
@@ -51,7 +58,10 @@ export function useCaveMode() {
     }
     setState({ mode, reason: mode === '2d' ? 'scelta' : null, forced: true });
   }, []);
-  const fallback = useCallback((reason: CaveReason) => setState((s) => (s?.forced ? s : { mode: '2d', reason, forced: false })), []);
+  const fallback = useCallback(
+    (reason: CaveReason) => setState((s) => (s?.forced ? s : { mode: '2d', reason, forced: false })),
+    [],
+  );
   return { state, choose, fallback };
 }
 

@@ -31,7 +31,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             role={t.tone === 'error' ? 'alert' : 'status'}
             className="pointer-events-auto max-w-md animate-rise rounded-ink border-2 border-ink px-4 py-2.5 text-sm font-medium shadow-ink"
             style={{
-              background: t.tone === 'error' ? '#3a1a1d' : t.tone === 'ok' ? '#15301f' : 'var(--color-surface-3)',
+              background:
+                t.tone === 'error' ? '#3a1a1d' : t.tone === 'ok' ? '#15301f' : 'var(--color-surface-3)',
               color: t.tone === 'error' ? '#ffb4b3' : t.tone === 'ok' ? '#a8f0c4' : 'var(--color-text)',
             }}
           >

@@ -27,8 +27,18 @@ export function AgentAvatar({
     <span
       role="img"
       aria-label={`Avatar di ${name}`}
-      className={cn('relative inline-flex shrink-0 overflow-hidden rounded-ink border-2 border-ink', className)}
-      style={{ width: size, height: size, background: `color-mix(in oklab, ${color} 28%, #0b0f14)`, filter: dim ? 'grayscale(1) brightness(0.6)' : undefined } as CSSProperties}
+      className={cn(
+        'relative inline-flex shrink-0 overflow-hidden rounded-ink border-2 border-ink',
+        className,
+      )}
+      style={
+        {
+          width: size,
+          height: size,
+          background: `color-mix(in oklab, ${color} 28%, #0b0f14)`,
+          filter: dim ? 'grayscale(1) brightness(0.6)' : undefined,
+        } as CSSProperties
+      }
     >
       <svg viewBox="0 0 40 40" width={size} height={size} aria-hidden="true">
         <defs>
@@ -36,12 +46,30 @@ export function AgentAvatar({
             <circle cx="1.5" cy="1.5" r="0.6" fill="#000" opacity="0.35" />
           </pattern>
         </defs>
-        <path d="M4 40c1-9 7-13 16-13s15 4 16 13z" fill={color} stroke="#04060a" strokeWidth="2" strokeLinejoin="round" />
+        <path
+          d="M4 40c1-9 7-13 16-13s15 4 16 13z"
+          fill={color}
+          stroke="#04060a"
+          strokeWidth="2"
+          strokeLinejoin="round"
+        />
         <circle cx="20" cy="17" r="10" fill="#f3e3d0" stroke="#04060a" strokeWidth="2" />
-        <path d="M9.5 16c0-8 6-11 11-11s10.500 3 10.500 11c-3-3.500-6-5-10.500-5S12.500 12.500 9.500 16z" fill={color} stroke="#04060a" strokeWidth="2" strokeLinejoin="round" />
+        <path
+          d="M9.5 16c0-8 6-11 11-11s10.500 3 10.500 11c-3-3.500-6-5-10.500-5S12.500 12.500 9.500 16z"
+          fill={color}
+          stroke="#04060a"
+          strokeWidth="2"
+          strokeLinejoin="round"
+        />
         <circle cx="16" cy="18" r="1.600" fill="#04060a" />
         <circle cx="24" cy="18" r="1.600" fill="#04060a" />
-        <path d="M17 22.500c1.500 1.200 4.500 1.200 6 0" stroke="#04060a" strokeWidth="1.500" fill="none" strokeLinecap="round" />
+        <path
+          d="M17 22.500c1.500 1.200 4.500 1.200 6 0"
+          stroke="#04060a"
+          strokeWidth="1.500"
+          fill="none"
+          strokeLinecap="round"
+        />
         <rect width="40" height="40" fill={`url(#t-${color.slice(1)})`} />
       </svg>
       <span className="sr-only">{initials}</span>

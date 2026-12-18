@@ -64,7 +64,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const ms = await ds.listMemberships();
       setMemberships(ms);
       const saved = read(WS_KEY);
-      const ws = ms.find((m) => m.workspace.id === saved)?.workspace.id ?? (ms.length === 1 ? (ms[0]?.workspace.id ?? null) : null);
+      const ws =
+        ms.find((m) => m.workspace.id === saved)?.workspace.id ??
+        (ms.length === 1 ? (ms[0]?.workspace.id ?? null) : null);
       setWorkspaceId(ws);
       setClientIdState(ws ? read(clientKey(ws)) : null);
     },

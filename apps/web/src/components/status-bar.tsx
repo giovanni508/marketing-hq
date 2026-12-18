@@ -20,7 +20,9 @@ function combine(list: ConnectorView[]): Light {
 /** Barra di stato sempre visibile: una spia per servizio, dettagli al tocco. */
 export function StatusBar() {
   const { workspaceId } = useApp();
-  const q = useQuery(workspaceId, ['connectors'], (d) => d.listConnectors(workspaceId as string), [workspaceId]);
+  const q = useQuery(workspaceId, ['connectors'], (d) => d.listConnectors(workspaceId as string), [
+    workspaceId,
+  ]);
   return (
     <nav
       aria-label="Stato dei servizi"
@@ -42,7 +44,19 @@ export function StatusBar() {
   );
 }
 
-function Lamp({ label, light, items, loading, onTested }: { label: string; light: Light; items: ConnectorView[]; loading: boolean; onTested: () => void }) {
+function Lamp({
+  label,
+  light,
+  items,
+  loading,
+  onTested,
+}: {
+  label: string;
+  light: Light;
+  items: ConnectorView[];
+  loading: boolean;
+  onTested: () => void;
+}) {
   const ds = useDataSource();
   const { workspaceId } = useApp();
   const now = useNow();
@@ -54,7 +68,8 @@ function Lamp({ label, light, items, loading, onTested }: { label: string; light
       trigger={
         <button
           type="button"
-          className="flex h-8 min-w-8 items-center justify-center gap-1.5 rounded-ink px-1.5 text-[11px] font-medium text-text-dim transition-colors hover:bg-surface-2 hover:text-text"
+          data-compact
+          className="flex h-9 min-w-9 items-center justify-center gap-1.5 rounded-ink px-1.5 text-[11px] font-medium text-text-dim transition-colors hover:bg-surface-2 hover:text-text"
         >
           <StatusLight light={loading ? 'grey' : light} size={9} />
           <span className="hidden sm:inline">{label}</span>

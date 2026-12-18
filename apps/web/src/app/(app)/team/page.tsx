@@ -1,7 +1,24 @@
 'use client';
 
-import { type FolderTemplate, type FolderTemplateNode, type MemberRole, MemberRole as MemberRoleSchema } from '@hq/core';
-import { Badge, Button, EmptyState, Field, Input, PageTitle, Panel, PanelHeader, PersonAvatar, Select, Sheet } from '@hq/ui';
+import {
+  type FolderTemplate,
+  type FolderTemplateNode,
+  type MemberRole,
+  MemberRole as MemberRoleSchema,
+} from '@hq/core';
+import {
+  Badge,
+  Button,
+  EmptyState,
+  Field,
+  Input,
+  PageTitle,
+  Panel,
+  PanelHeader,
+  PersonAvatar,
+  Select,
+  Sheet,
+} from '@hq/ui';
 import { Plus, Trash } from '@phosphor-icons/react';
 import { useEffect, useState } from 'react';
 import { Boundary, SkeletonRows } from '@/components/common';
@@ -14,15 +31,27 @@ import { eur, ROLE_HELP, ROLE_LABEL } from '@/lib/fmt';
 
 export default function TeamPage() {
   const { workspaceId, workspace } = useApp();
-  const q = useQuery(workspaceId, ['settings', 'presence', 'clients'], (d) => d.getTeam(workspaceId as string), [workspaceId]);
+  const q = useQuery(
+    workspaceId,
+    ['settings', 'presence', 'clients'],
+    (d) => d.getTeam(workspaceId as string),
+    [workspaceId],
+  );
   return (
     <>
-      <PageTitle title="Team e workspace" subtitle={`Persone, ruoli e regole di ${workspace?.name ?? 'questo workspace'}.`} color="#86eadb" />
+      <PageTitle
+        title="Team e workspace"
+        subtitle={`Persone, ruoli e regole di ${workspace?.name ?? 'questo workspace'}.`}
+        color="#86eadb"
+      />
       <Boundary q={q} errorTitle="Non riesco a caricare il team" skeleton={<SkeletonRows n={4} h="h-24" />}>
         {(t) => (
           <div className="flex flex-col gap-4">
             {!t.canManage ? (
-              <p role="status" className="rounded-ink border border-line bg-surface-2 px-3 py-2 text-sm text-text-dim">
+              <p
+                role="status"
+                className="rounded-ink border border-line bg-surface-2 px-3 py-2 text-sm text-text-dim"
+              >
                 Solo il Capo può modificare team e impostazioni. Tu puoi consultarli.
               </p>
             ) : null}
@@ -77,7 +106,12 @@ function Members({ t }: { t: TeamSnapshot }) {
       <ul className="flex flex-col divide-y divide-line px-4">
         {t.members.map((m) => (
           <li key={m.member.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
-            <PersonAvatar name={m.member.displayName} color={m.member.avatarColor} size={36} online={m.online} />
+            <PersonAvatar
+              name={m.member.displayName}
+              color={m.member.avatarColor}
+              size={36}
+              online={m.online}
+            />
             <div className="min-w-0 flex-1 basis-40">
               <p className="truncate text-sm font-semibold">{m.member.displayName}</p>
               <p className="truncate text-xs text-text-dim">{m.member.email}</p>
@@ -86,7 +120,13 @@ function Members({ t }: { t: TeamSnapshot }) {
               <label className="sr-only" htmlFor={`ruolo-${m.member.id}`}>
                 Ruolo di {m.member.displayName}
               </label>
-              <Select id={`ruolo-${m.member.id}`} value={m.member.role} disabled={!t.canManage} onChange={(e) => void changeRole(m.member.userId, e.target.value as MemberRole)} className="h-9 text-xs">
+              <Select
+                id={`ruolo-${m.member.id}`}
+                value={m.member.role}
+                disabled={!t.canManage}
+                onChange={(e) => void changeRole(m.member.userId, e.target.value as MemberRole)}
+                className="h-9 text-xs"
+              >
                 {MemberRoleSchema.options.map((r) => (
                   <option key={r} value={r}>
                     {ROLE_LABEL[r]}
@@ -121,11 +161,27 @@ function Members({ t }: { t: TeamSnapshot }) {
         }}
       >
         <Field label="Invita una persona" error={err} hint={ROLE_HELP[role]}>
-          {({ id, describedBy, invalid }) => <Input id={id} type="email" placeholder="nome@agenzia.it" value={email} onChange={(e) => setEmail(e.target.value)} disabled={!t.canManage} aria-describedby={describedBy} aria-invalid={invalid} />}
+          {({ id, describedBy, invalid }) => (
+            <Input
+              id={id}
+              type="email"
+              placeholder="nome@agenzia.it"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              disabled={!t.canManage}
+              aria-describedby={describedBy}
+              aria-invalid={invalid}
+            />
+          )}
         </Field>
         <Field label="Ruolo">
           {({ id }) => (
-            <Select id={id} value={role} onChange={(e) => setRole(e.target.value as MemberRole)} disabled={!t.canManage}>
+            <Select
+              id={id}
+              value={role}
+              onChange={(e) => setRole(e.target.value as MemberRole)}
+              disabled={!t.canManage}
+            >
               {MemberRoleSchema.options.map((r) => (
                 <option key={r} value={r}>
                   {ROLE_LABEL[r]}
@@ -166,7 +222,12 @@ function AssignSheet({ m, t, onClose }: { m: TeamMember; t: TeamSnapshot; onClos
     }
   }
   return (
-    <Sheet open onOpenChange={(o) => !o && onClose()} title={`Clienti di ${m.member.displayName}`} description="Manager e Operatori scrivono solo sui clienti assegnati. Il Capo vede e fa tutto.">
+    <Sheet
+      open
+      onOpenChange={(o) => !o && onClose()}
+      title={`Clienti di ${m.member.displayName}`}
+      description="Manager e Operatori scrivono solo sui clienti assegnati. Il Capo vede e fa tutto."
+    >
       {t.clients.length === 0 ? (
         <EmptyState title="Nessun cliente" description="Aggiungi prima un cliente al workspace." />
       ) : (
@@ -174,7 +235,14 @@ function AssignSheet({ m, t, onClose }: { m: TeamMember; t: TeamSnapshot; onClos
           {t.clients.map((c) => (
             <li key={c.id}>
               <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-ink border-2 border-ink bg-surface-2 px-3 text-sm">
-                <input type="checkbox" className="h-4 w-4 accent-[var(--color-signal)]" checked={sel.includes(c.id)} onChange={() => setSel((s) => (s.includes(c.id) ? s.filter((x) => x !== c.id) : [...s, c.id]))} />
+                <input
+                  type="checkbox"
+                  className="h-4 w-4 accent-[var(--color-signal)]"
+                  checked={sel.includes(c.id)}
+                  onChange={() =>
+                    setSel((s) => (s.includes(c.id) ? s.filter((x) => x !== c.id) : [...s, c.id]))
+                  }
+                />
                 {c.name}
               </label>
             </li>
@@ -197,7 +265,11 @@ function Settings({ t }: { t: TeamSnapshot }) {
   const [cap, setCap] = useState(String(s.monthlySpendCapEur));
   const [device, setDevice] = useState(s.preferredDeviceId ?? '');
   const [briefing, setBriefing] = useState(s.briefingTime);
-  const [accounts, setAccounts] = useState<Record<string, string>>(() => Object.fromEntries(['muapi', 'higgsfield', 'elevenlabs'].map((k) => [k, s.expectedAgencyAccounts[k]?.label ?? ''])));
+  const [accounts, setAccounts] = useState<Record<string, string>>(() =>
+    Object.fromEntries(
+      ['muapi', 'higgsfield', 'elevenlabs'].map((k) => [k, s.expectedAgencyAccounts[k]?.label ?? '']),
+    ),
+  );
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   useEffect(() => setCap(String(s.monthlySpendCapEur)), [s.monthlySpendCapEur]);
@@ -215,7 +287,11 @@ function Settings({ t }: { t: TeamSnapshot }) {
         monthlySpendCapEur: n,
         preferredDeviceId: device || null,
         briefingTime: briefing,
-        expectedAgencyAccounts: Object.fromEntries(Object.entries(accounts).filter(([, v]) => v.trim()).map(([k, v]) => [k, { label: v.trim() }])),
+        expectedAgencyAccounts: Object.fromEntries(
+          Object.entries(accounts)
+            .filter(([, v]) => v.trim())
+            .map(([k, v]) => [k, { label: v.trim() }]),
+        ),
       });
       toast('Impostazioni salvate.', 'ok');
     } catch (err) {
@@ -224,7 +300,11 @@ function Settings({ t }: { t: TeamSnapshot }) {
       setBusy(false);
     }
   }
-  const names: Record<string, string> = { muapi: 'MuAPI', higgsfield: 'Higgsfield', elevenlabs: 'ElevenLabs' };
+  const names: Record<string, string> = {
+    muapi: 'MuAPI',
+    higgsfield: 'Higgsfield',
+    elevenlabs: 'ElevenLabs',
+  };
   return (
     <Panel>
       <PanelHeader title="Spesa, account e computer" />
@@ -236,21 +316,61 @@ function Settings({ t }: { t: TeamSnapshot }) {
           void save();
         }}
       >
-        <Field label="Tetto di spesa mensile (€)" error={errors.cap} hint={Number(cap) === 0 ? 'Con 0 € ogni generazione a pagamento chiede conferma e mostra il costo.' : `Le immagini partono da sole entro ${eur(Number(cap) || 0)} al mese; i video chiedono sempre conferma.`}>
-          {({ id, describedBy, invalid }) => <Input id={id} inputMode="decimal" value={cap} onChange={(e) => setCap(e.target.value)} disabled={!t.canManage} aria-describedby={describedBy} aria-invalid={invalid} className="max-w-40" />}
+        <Field
+          label="Tetto di spesa mensile (€)"
+          error={errors.cap}
+          hint={
+            Number(cap) === 0
+              ? 'Con 0 € ogni generazione a pagamento chiede conferma e mostra il costo.'
+              : `Le immagini partono da sole entro ${eur(Number(cap) || 0)} al mese; i video chiedono sempre conferma.`
+          }
+        >
+          {({ id, describedBy, invalid }) => (
+            <Input
+              id={id}
+              inputMode="decimal"
+              value={cap}
+              onChange={(e) => setCap(e.target.value)}
+              disabled={!t.canManage}
+              aria-describedby={describedBy}
+              aria-invalid={invalid}
+              className="max-w-40"
+            />
+          )}
         </Field>
         <fieldset className="flex flex-col gap-3">
-          <legend className="mb-1 text-xs font-medium text-text-dim">Account d&rsquo;agenzia attesi (nome o email)</legend>
+          <legend className="mb-1 text-xs font-medium text-text-dim">
+            Account d&rsquo;agenzia attesi (nome o email)
+          </legend>
           {Object.keys(accounts).map((k) => (
             <Field key={k} label={names[k] ?? k}>
-              {({ id }) => <Input id={id} value={accounts[k] ?? ''} placeholder="Non impostato" disabled={!t.canManage} onChange={(e) => setAccounts((a) => ({ ...a, [k]: e.target.value }))} />}
+              {({ id }) => (
+                <Input
+                  id={id}
+                  value={accounts[k] ?? ''}
+                  placeholder="Non impostato"
+                  disabled={!t.canManage}
+                  onChange={(e) => setAccounts((a) => ({ ...a, [k]: e.target.value }))}
+                />
+              )}
             </Field>
           ))}
-          <p className="text-xs text-text-faint">Se una persona collega un account diverso, la spia in Connessioni diventa gialla.</p>
+          <p className="text-xs text-text-faint">
+            Se una persona collega un account diverso, la spia in Connessioni diventa gialla.
+          </p>
         </fieldset>
-        <Field label="Computer preferito per i job programmati" hint="Se è spento, li prende il primo computer del team con l'app aperta.">
+        <Field
+          label="Computer preferito per i job programmati"
+          hint="Se è spento, li prende il primo computer del team con l'app aperta."
+        >
           {({ id, describedBy }) => (
-            <Select id={id} value={device} disabled={!t.canManage} onChange={(e) => setDevice(e.target.value)} aria-describedby={describedBy}>
+            <Select
+              id={id}
+              value={device}
+              disabled={!t.canManage}
+              onChange={(e) => setDevice(e.target.value)}
+              aria-describedby={describedBy}
+            >
               <option value="">Il primo computer online</option>
               {t.devices.map((d) => (
                 <option key={d.id} value={d.id}>
@@ -261,7 +381,17 @@ function Settings({ t }: { t: TeamSnapshot }) {
           )}
         </Field>
         <Field label="Orario del briefing" error={errors.briefing}>
-          {({ id, describedBy, invalid }) => <Input id={id} value={briefing} onChange={(e) => setBriefing(e.target.value)} disabled={!t.canManage} aria-describedby={describedBy} aria-invalid={invalid} className="max-w-32" />}
+          {({ id, describedBy, invalid }) => (
+            <Input
+              id={id}
+              value={briefing}
+              onChange={(e) => setBriefing(e.target.value)}
+              disabled={!t.canManage}
+              aria-describedby={describedBy}
+              aria-invalid={invalid}
+              className="max-w-32"
+            />
+          )}
         </Field>
         <div>
           <Button type="submit" variant="primary" disabled={!t.canManage || busy}>
@@ -308,11 +438,36 @@ function FolderTemplatePanel({ t }: { t: TeamSnapshot }) {
               <label className="sr-only" htmlFor={`cartella-${key}`}>
                 Nome della cartella
               </label>
-              <Input id={`cartella-${key}`} value={n.name} disabled={!t.canManage} onChange={(e) => setNodes((s) => update(s, p, (x) => ({ ...x, name: e.target.value })))} className="h-8 flex-1 text-xs" />
-              <button type="button" disabled={!t.canManage || path.length >= 2} aria-label={`Aggiungi una sottocartella a ${n.name}`} onClick={() => setNodes((s) => update(s, p, (x) => ({ ...x, children: [...(x.children ?? []), { name: 'Nuova cartella' }] })))} className="grid h-8 w-8 place-items-center rounded-ink text-text-dim hover:bg-surface-2 hover:text-text disabled:opacity-30">
+              <Input
+                id={`cartella-${key}`}
+                value={n.name}
+                disabled={!t.canManage}
+                onChange={(e) => setNodes((s) => update(s, p, (x) => ({ ...x, name: e.target.value })))}
+                className="h-8 flex-1 text-xs"
+              />
+              <button
+                type="button"
+                disabled={!t.canManage || path.length >= 2}
+                aria-label={`Aggiungi una sottocartella a ${n.name}`}
+                onClick={() =>
+                  setNodes((s) =>
+                    update(s, p, (x) => ({
+                      ...x,
+                      children: [...(x.children ?? []), { name: 'Nuova cartella' }],
+                    })),
+                  )
+                }
+                className="grid h-8 w-8 place-items-center rounded-ink text-text-dim hover:bg-surface-2 hover:text-text disabled:opacity-30"
+              >
                 <Plus size={14} aria-hidden />
               </button>
-              <button type="button" disabled={!t.canManage} aria-label={`Elimina ${n.name} dal template`} onClick={() => setNodes((s) => update(s, p, () => null))} className="grid h-8 w-8 place-items-center rounded-ink text-text-dim hover:bg-surface-2 hover:text-bad disabled:opacity-30">
+              <button
+                type="button"
+                disabled={!t.canManage}
+                aria-label={`Elimina ${n.name} dal template`}
+                onClick={() => setNodes((s) => update(s, p, () => null))}
+                className="grid h-8 w-8 place-items-center rounded-ink text-text-dim hover:bg-surface-2 hover:text-bad disabled:opacity-30"
+              >
                 <Trash size={14} aria-hidden />
               </button>
             </div>
@@ -331,7 +486,10 @@ function FolderTemplatePanel({ t }: { t: TeamSnapshot }) {
     }
     setBusy(true);
     try {
-      const folderTemplate: FolderTemplate = { version: t.settings.folderTemplate.version + 1, folders: nodes };
+      const folderTemplate: FolderTemplate = {
+        version: t.settings.folderTemplate.version + 1,
+        folders: nodes,
+      };
       await ds.updateSettings(workspaceId, { folderTemplate });
       toast('Template salvato. Si applica ai clienti nuovi e al comando «Crea le cartelle mancanti».', 'ok');
     } catch (e) {
@@ -343,19 +501,37 @@ function FolderTemplatePanel({ t }: { t: TeamSnapshot }) {
 
   return (
     <Panel>
-      <PanelHeader title="Template cartelle Drive" aside={<span>versione {t.settings.folderTemplate.version}</span>} />
+      <PanelHeader
+        title="Template cartelle Drive"
+        aside={<span>versione {t.settings.folderTemplate.version}</span>}
+      />
       <div className="flex flex-col gap-3 p-4">
-        <p className="text-xs text-text-dim">Le cartelle esistenti non vengono mai toccate né duplicate: il template aggiunge solo quelle che mancano.</p>
+        <p className="text-xs text-text-dim">
+          Le cartelle esistenti non vengono mai toccate né duplicate: il template aggiunge solo quelle che
+          mancano.
+        </p>
         {render(nodes, [])}
         <div className="flex flex-wrap items-center gap-2">
-          <Button size="sm" disabled={!t.canManage} onClick={() => setNodes((s) => [...s, { name: 'Nuova cartella' }])}>
+          <Button
+            size="sm"
+            disabled={!t.canManage}
+            onClick={() => setNodes((s) => [...s, { name: 'Nuova cartella' }])}
+          >
             <Plus size={14} aria-hidden /> Aggiungi una cartella
           </Button>
           <Button variant="primary" size="sm" disabled={!t.canManage || !dirty || busy} onClick={save}>
             {busy ? <WorkOrb /> : null}
             Salva il template
           </Button>
-          {dirty ? <button type="button" onClick={() => setNodes(t.settings.folderTemplate.folders)} className="text-xs text-text-dim underline underline-offset-4">Annulla le modifiche</button> : null}
+          {dirty ? (
+            <button
+              type="button"
+              onClick={() => setNodes(t.settings.folderTemplate.folders)}
+              className="text-xs text-text-dim underline underline-offset-4"
+            >
+              Annulla le modifiche
+            </button>
+          ) : null}
         </div>
       </div>
     </Panel>

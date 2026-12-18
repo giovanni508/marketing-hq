@@ -108,7 +108,15 @@ function Content({ stations, offForClient, approvals, selected, onSelect, wall }
           />
         );
       })}
-      <Sparkles count={70} scale={[20, 7, 20]} size={2.2} speed={0.25} opacity={0.5} color="#f1b855" position={[0, 3, 0]} />
+      <Sparkles
+        count={70}
+        scale={[20, 7, 20]}
+        size={2.2}
+        speed={0.25}
+        opacity={0.5}
+        color="#f1b855"
+        position={[0, 3, 0]}
+      />
     </>
   );
 }
@@ -179,7 +187,13 @@ function ProceduralCave({ grad }: { grad: THREE.Texture }) {
   );
 }
 
-function CaveGlb({ grad, onAnchors }: { grad: THREE.Texture; onAnchors: (a: Record<string, { x: number; z: number; rotY: number }>) => void }) {
+function CaveGlb({
+  grad,
+  onAnchors,
+}: {
+  grad: THREE.Texture;
+  onAnchors: (a: Record<string, { x: number; z: number; rotY: number }>) => void;
+}) {
   const gltf = useGLTF('/models/cave.glb');
   const scene = useMemo(() => toonify(cloneSkinned(gltf.scene), grad, false), [gltf.scene, grad]);
   useEffect(() => {
@@ -190,7 +204,11 @@ function CaveGlb({ grad, onAnchors }: { grad: THREE.Texture; onAnchors: (a: Reco
         o.getWorldPosition(p);
         const q = new THREE.Quaternion();
         o.getWorldQuaternion(q);
-        out[o.name.slice('station_'.length)] = { x: p.x, z: p.z, rotY: new THREE.Euler().setFromQuaternion(q, 'YXZ').y };
+        out[o.name.slice('station_'.length)] = {
+          x: p.x,
+          z: p.z,
+          rotY: new THREE.Euler().setFromQuaternion(q, 'YXZ').y,
+        };
       }
     });
     onAnchors(out);
@@ -203,9 +221,18 @@ function toonify(root: THREE.Object3D, grad: THREE.Texture, outline: boolean) {
     const m = o as THREE.Mesh;
     if (!m.isMesh) return;
     const old = m.material as THREE.MeshStandardMaterial;
-    m.material = new THREE.MeshToonMaterial({ color: old.color ?? '#888', map: old.map ?? null, gradientMap: grad, emissive: old.emissive ?? '#000', emissiveMap: old.emissiveMap ?? null });
+    m.material = new THREE.MeshToonMaterial({
+      color: old.color ?? '#888',
+      map: old.map ?? null,
+      gradientMap: grad,
+      emissive: old.emissive ?? '#000',
+      emissiveMap: old.emissiveMap ?? null,
+    });
     if (outline && !(m as THREE.SkinnedMesh).isSkinnedMesh) {
-      const hull = new THREE.Mesh(m.geometry, new THREE.MeshBasicMaterial({ color: INK, side: THREE.BackSide }));
+      const hull = new THREE.Mesh(
+        m.geometry,
+        new THREE.MeshBasicMaterial({ color: INK, side: THREE.BackSide }),
+      );
       hull.scale.setScalar(1.035);
       m.add(hull);
     }
@@ -247,16 +274,36 @@ function makeScreen(label: string, value: string, sub: string, color: string) {
 function Wall({ wall }: { wall: WallMetrics }) {
   const items = useMemo(
     () => [
-      { l: 'Spesa ads oggi', v: `${Math.round(wall.adsSpendTodayEur)} €`, s: `${wall.adsSpendDeltaPct}% su ieri`, c: '#f15555' },
+      {
+        l: 'Spesa ads oggi',
+        v: `${Math.round(wall.adsSpendTodayEur)} €`,
+        s: `${wall.adsSpendDeltaPct}% su ieri`,
+        c: '#f15555',
+      },
       { l: 'Lead nuovi', v: String(wall.newLeads), s: `+${wall.leadsDelta} su ieri`, c: '#5fd38d' },
-      { l: 'Recensioni', v: `${wall.reviews.newCount} nuove`, s: `media ${wall.reviews.average.toFixed(1)}`, c: '#5577f1' },
+      {
+        l: 'Recensioni',
+        v: `${wall.reviews.newCount} nuove`,
+        s: `media ${wall.reviews.average.toFixed(1)}`,
+        c: '#5577f1',
+      },
       { l: 'Costi AI oggi', v: `${wall.aiCostTodayEur.toFixed(1)} €`, s: 'equivalente API', c: '#c855f1' },
-      { l: 'Connettori', v: `${wall.connectors.green} ok`, s: `${wall.connectors.yellow + wall.connectors.red} da vedere`, c: '#f1b855' },
+      {
+        l: 'Connettori',
+        v: `${wall.connectors.green} ok`,
+        s: `${wall.connectors.yellow + wall.connectors.red} da vedere`,
+        c: '#f1b855',
+      },
     ],
     [wall],
   );
   const textures = useMemo(() => items.map((i) => makeScreen(i.l, i.v, i.s, i.c)), [items]);
-  useEffect(() => () => { for (const t of textures) t.dispose(); }, [textures]);
+  useEffect(
+    () => () => {
+      for (const t of textures) t.dispose();
+    },
+    [textures],
+  );
   return (
     <group position={[0, 5.2, -13.6]}>
       {items.map((it, i) => (
@@ -315,11 +362,39 @@ function ConsoleCore({ grad, approvals }: { grad: THREE.Texture; approvals: numb
 // ------------------------------------------------------------ postazione
 const SKIN = '#f3e3d0';
 
-function Station({ slot, station, grad, x, z, rotY, off, offClient, selected, onSelect }: { slot: Slot; station: AgentStation; grad: THREE.Texture; x: number; z: number; rotY: number; off: boolean; offClient: boolean; selected: boolean; onSelect: (slug: string | null) => void }) {
+function Station({
+  slot,
+  station,
+  grad,
+  x,
+  z,
+  rotY,
+  off,
+  offClient,
+  selected,
+  onSelect,
+}: {
+  slot: Slot;
+  station: AgentStation;
+  grad: THREE.Texture;
+  x: number;
+  z: number;
+  rotY: number;
+  off: boolean;
+  offClient: boolean;
+  selected: boolean;
+  onSelect: (slug: string | null) => void;
+}) {
   const e = station.entry;
   const glbUrl = `/models/agents/${e.slug}.glb`;
   const hasGlb = useAssetExists(glbUrl);
   const [hover, setHover] = useState(false);
+  // le etichette HTML (drei Html) si montano dopo il primo render: evita la gara di montaggio dei root React interni
+  const [labelReady, setLabelReady] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setLabelReady(true), 120);
+    return () => clearTimeout(t);
+  }, []);
   const screenMat = useRef<THREE.MeshBasicMaterial>(null);
   const lit = !off;
   const pilot = slot.tier === 'pilot';
@@ -348,7 +423,12 @@ function Station({ slot, station, grad, x, z, rotY, off, offClient, selected, on
       </mesh>
       <mesh position={[0, 0.86, 0.98]}>
         <boxGeometry args={[1.94, 0.05, 0.74]} />
-        <meshToonMaterial color={lit ? e.color : '#2b3b4e'} gradientMap={grad} emissive={e.color} emissiveIntensity={lit ? 0.25 : 0} />
+        <meshToonMaterial
+          color={lit ? e.color : '#2b3b4e'}
+          gradientMap={grad}
+          emissive={e.color}
+          emissiveIntensity={lit ? 0.25 : 0}
+        />
       </mesh>
       {/* schermo */}
       <group position={[0, 1.2, 1.12]} rotation-x={-0.22}>
@@ -362,7 +442,14 @@ function Station({ slot, station, grad, x, z, rotY, off, offClient, selected, on
           <meshBasicMaterial ref={screenMat} color={e.color} transparent opacity={0.6} toneMapped={false} />
         </mesh>
       </group>
-      {lit ? <pointLight position={[0, 1.6, 1.6]} intensity={station.state === 'idle' ? 3 : 7} distance={5} color={e.color} /> : null}
+      {lit ? (
+        <pointLight
+          position={[0, 1.6, 1.6]}
+          intensity={station.state === 'idle' ? 3 : 7}
+          distance={5}
+          color={e.color}
+        />
+      ) : null}
 
       {/* personaggio */}
       <group position={[0, 0, 0]}>
@@ -375,7 +462,8 @@ function Station({ slot, station, grad, x, z, rotY, off, offClient, selected, on
         )}
       </group>
 
-      {/* area cliccabile */}
+      {/* area cliccabile (mesh di R3F, non un elemento DOM: l'alternativa da tastiera sono i pulsanti nascosti in CaveView) */}
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: mesh Three.js */}
       <mesh
         position={[0, 1.2, 0.5]}
         onClick={(ev) => {
@@ -396,14 +484,34 @@ function Station({ slot, station, grad, x, z, rotY, off, offClient, selected, on
         <meshBasicMaterial transparent opacity={0} depthWrite={false} />
       </mesh>
 
-      <Html position={[0, 2.75, 0.4]} center zIndexRange={[20, 0]} style={{ pointerEvents: 'none' }}>
-        <Label name={lit || pilot || hover || selected ? e.name : e.name.split(' ')[0] ?? e.name} color={e.color} lit={lit} hover={hover || selected} sub={!station.available ? 'in arrivo' : offClient ? 'spento per il cliente' : pilot ? e.role : ''} />
-      </Html>
+      {labelReady ? (
+        <Html position={[0, 2.75, 0.4]} center zIndexRange={[20, 0]} style={{ pointerEvents: 'none' }}>
+          <Label
+            name={lit || pilot || hover || selected ? e.name : (e.name.split(' ')[0] ?? e.name)}
+            color={e.color}
+            lit={lit}
+            hover={hover || selected}
+            sub={!station.available ? 'in arrivo' : offClient ? 'spento per il cliente' : pilot ? e.role : ''}
+          />
+        </Html>
+      ) : null}
     </group>
   );
 }
 
-function Label({ name, color, lit, hover, sub }: { name: string; color: string; lit: boolean; hover: boolean; sub: string }): ReactNode {
+function Label({
+  name,
+  color,
+  lit,
+  hover,
+  sub,
+}: {
+  name: string;
+  color: string;
+  lit: boolean;
+  hover: boolean;
+  sub: string;
+}): ReactNode {
   return (
     <div
       style={{
@@ -422,13 +530,25 @@ function Label({ name, color, lit, hover, sub }: { name: string; color: string; 
       }}
     >
       {name}
-      {sub && (lit || hover) ? <span style={{ display: 'block', font: '500 10px system-ui', color: '#a2b0c3' }}>{sub}</span> : null}
+      {sub && (lit || hover) ? (
+        <span style={{ display: 'block', font: '500 10px system-ui', color: '#a2b0c3' }}>{sub}</span>
+      ) : null}
     </div>
   );
 }
 
 /** Segnaposto chibi: capsula + sfera, toon + contorno. Sostituito dal GLB `agents/<slug>.glb` se presente. */
-function PlaceholderAgent({ color, state, grad, lit }: { color: string; state: AgentAnimState; grad: THREE.Texture; lit: boolean }) {
+function PlaceholderAgent({
+  color,
+  state,
+  grad,
+  lit,
+}: {
+  color: string;
+  state: AgentAnimState;
+  grad: THREE.Texture;
+  lit: boolean;
+}) {
   const root = useRef<THREE.Group>(null);
   const head = useRef<THREE.Group>(null);
   const armL = useRef<THREE.Group>(null);
@@ -486,7 +606,14 @@ function PlaceholderAgent({ color, state, grad, lit }: { color: string; state: A
     }
   });
 
-  const mat = (c: string, emissive?: string) => <meshToonMaterial color={c} gradientMap={grad} emissive={emissive ?? '#000'} emissiveIntensity={emissive ? 0.45 : 0} />;
+  const mat = (c: string, emissive?: string) => (
+    <meshToonMaterial
+      color={c}
+      gradientMap={grad}
+      emissive={emissive ?? '#000'}
+      emissiveIntensity={emissive ? 0.45 : 0}
+    />
+  );
   const err = state === 'error' && lit ? '#7a1010' : undefined;
   return (
     <group ref={root} position={[0, 0, 0.05]}>
@@ -545,7 +672,8 @@ function GlbAgent({ url, state, grad }: { url: string; state: AgentAnimState; gr
   const scene = useMemo(() => toonify(cloneSkinned(gltf.scene), grad, true), [gltf.scene, grad]);
   const { actions, names } = useAnimations(gltf.animations, root);
   useEffect(() => {
-    const pick = (s: AgentAnimState) => names.find((n) => n.toLowerCase().endsWith(s)) ?? names.find((n) => n.toLowerCase().endsWith('idle'));
+    const pick = (s: AgentAnimState) =>
+      names.find((n) => n.toLowerCase().endsWith(s)) ?? names.find((n) => n.toLowerCase().endsWith('idle'));
     const name = pick(state);
     const next = name ? actions[name] : undefined;
     if (!next) return;

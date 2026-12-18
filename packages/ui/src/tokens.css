@@ -54,22 +54,47 @@
 }
 
 @keyframes kinetic {
-  from { opacity: 0.9; transform: scale(0.4); }
-  to { opacity: 0; transform: scale(1.5); }
+  from {
+    opacity: 0.9;
+    transform: scale(0.4);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.5);
+  }
 }
 @keyframes pulse-ring {
-  0% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--pulse, var(--color-signal)) 70%, transparent); }
-  80%, 100% { box-shadow: 0 0 0 10px transparent; }
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in oklab, var(--pulse, var(--color-signal)) 70%, transparent);
+  }
+  80%,
+  100% {
+    box-shadow: 0 0 0 10px transparent;
+  }
 }
 @keyframes rise {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: none; }
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 @keyframes shimmer {
-  from { background-position: 200% 0; }
-  to { background-position: -200% 0; }
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
 }
-@keyframes spin-slow { to { transform: rotate(360deg); } }
+@keyframes spin-slow {
+  to {
+    transform: rotate(360deg);
+  }
+}
 
 /* ---- primitive manga ---- */
 
@@ -77,7 +102,9 @@
 .ink-panel {
   background: var(--color-surface-1);
   border: 2px solid var(--color-ink);
-  box-shadow: var(--shadow-ink), inset 0 0 0 1px var(--color-line);
+  box-shadow:
+    var(--shadow-ink),
+    inset 0 0 0 1px var(--color-line);
   border-radius: var(--radius-ink);
   position: relative;
 }
@@ -99,12 +126,18 @@
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  background-image: radial-gradient(circle at center, var(--tone-color, rgb(255 255 255 / 0.09)) 0.9px, transparent 1.3px);
+  background-image: radial-gradient(
+    circle at center,
+    var(--tone-color, rgb(255 255 255 / 0.09)) 0.9px,
+    transparent 1.3px
+  );
   background-size: 6px 6px;
   -webkit-mask-image: var(--tone-mask, linear-gradient(135deg, #000 0%, transparent 62%));
   mask-image: var(--tone-mask, linear-gradient(135deg, #000 0%, transparent 62%));
 }
-.tone-dense::before { background-size: 4px 4px; }
+.tone-dense::before {
+  background-size: 4px 4px;
+}
 
 /* Retino a griglia diagonale (tratteggio) */
 .hatch {
@@ -113,7 +146,11 @@
 
 /* Linee cinetiche: raggi dal centro; usare con SpeedLines per l'animazione */
 .speed-lines {
-  background: repeating-conic-gradient(from 0deg at var(--sl-x, 50%) var(--sl-y, 50%), var(--sl-color, currentColor) 0deg 1.2deg, transparent 1.2deg 7deg);
+  background: repeating-conic-gradient(
+    from 0deg at var(--sl-x, 50%) var(--sl-y, 50%),
+    var(--sl-color, currentColor) 0deg 1.2deg,
+    transparent 1.2deg 7deg
+  );
   -webkit-mask-image: radial-gradient(circle at var(--sl-x, 50%) var(--sl-y, 50%), transparent 18%, #000 70%);
   mask-image: radial-gradient(circle at var(--sl-x, 50%) var(--sl-y, 50%), transparent 18%, #000 70%);
 }
@@ -139,7 +176,11 @@
   backdrop-filter: blur(14px) saturate(140%);
 }
 @media (prefers-reduced-transparency: reduce) {
-  .glass { background: var(--color-surface-1); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .glass {
+    background: var(--color-surface-1);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }
 
 /* Balloon di carta: messaggi degli agenti */
@@ -164,7 +205,9 @@
   transform: skewX(-24deg) rotate(45deg) translate(-2px, -3px);
   clip-path: polygon(100% 0, 100% 100%, 0 100%);
 }
-.balloon-think { border-radius: 22px; }
+.balloon-think {
+  border-radius: 22px;
+}
 
 /* Focus sempre visibile */
 :where(a, button, input, textarea, select, summary, [role="switch"], [role="tab"], [tabindex]):focus-visible {
@@ -173,17 +216,23 @@
 }
 
 .skeleton {
-  background: linear-gradient(90deg, var(--color-surface-2) 30%, var(--color-surface-3) 50%, var(--color-surface-2) 70%) 0 0 / 300% 100%;
+  background:
+    linear-gradient(90deg, var(--color-surface-2) 30%, var(--color-surface-3) 50%, var(--color-surface-2) 70%)
+    0 0 / 300% 100%;
   animation: shimmer 1.8s linear infinite;
   border-radius: var(--radius-ink);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
+  *,
+  *::before,
+  *::after {
     animation-duration: 0.001ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
     scroll-behavior: auto !important;
   }
-  .skeleton { animation: none; }
+  .skeleton {
+    animation: none;
+  }
 }

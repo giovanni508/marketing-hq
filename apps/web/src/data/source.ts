@@ -89,8 +89,17 @@ export interface DataSource {
   // Agenti
   getAgentDetail(workspaceId: Id, agentSlug: string, clientId: Id | null): Promise<AgentDetail>;
   saveAgentOptions(workspaceId: Id, agentSlug: string, values: JsonObject): Promise<void>;
-  setAutomationEnabled(workspaceId: Id, clientId: Id, agentSlug: string, automationId: string, enabled: boolean): Promise<void>;
-  launchAgent(workspaceId: Id, input: { agentSlug: string; clientId: Id | null; automationId?: string }): Promise<Run>;
+  setAutomationEnabled(
+    workspaceId: Id,
+    clientId: Id,
+    agentSlug: string,
+    automationId: string,
+    enabled: boolean,
+  ): Promise<void>;
+  launchAgent(
+    workspaceId: Id,
+    input: { agentSlug: string; clientId: Id | null; automationId?: string },
+  ): Promise<Run>;
 
   // Approvazioni
   listDrafts(workspaceId: Id): Promise<DraftView[]>;
@@ -112,7 +121,10 @@ export interface DataSource {
   getCosts(workspaceId: Id): Promise<CostsSnapshot>;
 
   // Memoria e apprendimento
-  listMemory(workspaceId: Id, query?: { text?: string; scope?: MemoryEntry['scope'] }): Promise<MemoryEntry[]>;
+  listMemory(
+    workspaceId: Id,
+    query?: { text?: string; scope?: MemoryEntry['scope'] },
+  ): Promise<MemoryEntry[]>;
   getLearning(workspaceId: Id): Promise<LearningSnapshot>;
   decideLesson(workspaceId: Id, lessonId: Id, status: Lesson['status']): Promise<void>;
 
@@ -121,7 +133,10 @@ export interface DataSource {
   inviteMember(workspaceId: Id, email: string, role: MemberRole): Promise<void>;
   setMemberRole(workspaceId: Id, userId: Id, role: MemberRole): Promise<void>;
   setAssignments(workspaceId: Id, userId: Id, clientIds: Id[]): Promise<void>;
-  updateSettings(workspaceId: Id, patch: Partial<Omit<WorkspaceSettings, 'workspaceId' | 'updatedAt'>>): Promise<WorkspaceSettings>;
+  updateSettings(
+    workspaceId: Id,
+    patch: Partial<Omit<WorkspaceSettings, 'workspaceId' | 'updatedAt'>>,
+  ): Promise<WorkspaceSettings>;
 
   /** Solo per la demo: simula un guasto del backend su una schermata (stati di errore). */
   setFault(topic: string | null): void;

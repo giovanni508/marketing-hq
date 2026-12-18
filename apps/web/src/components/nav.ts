@@ -1,15 +1,15 @@
 import {
   Archive,
+  Broadcast,
   Buildings,
   Coins,
   Flask,
   type Icon,
   Mountains,
   PlugsConnected,
-  Broadcast,
+  Robot,
   SealCheck,
   UsersThree,
-  Robot,
 } from '@phosphor-icons/react';
 
 export interface NavItem {

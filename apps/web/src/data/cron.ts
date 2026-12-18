@@ -33,7 +33,8 @@ export function nextCronRun(cron: string, from: Date): Date | null {
   for (let i = 0; i < 60 * 24 * 40; i++) {
     const t = new Date(start.getTime() + i * 60_000);
     const l = new Date(t.getTime() + OFFSET_MS);
-    if (!mins.has(l.getUTCMinutes()) || !hours.has(l.getUTCHours()) || !months.has(l.getUTCMonth() + 1)) continue;
+    if (!mins.has(l.getUTCMinutes()) || !hours.has(l.getUTCHours()) || !months.has(l.getUTCMonth() + 1))
+      continue;
     const domOk = doms.has(l.getUTCDate());
     const dowOk = dows.has(l.getUTCDay());
     const dayOk = domStar && dowStar ? true : domStar ? dowOk : dowStar ? domOk : domOk || dowOk;

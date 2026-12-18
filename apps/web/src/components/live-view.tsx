@@ -1,7 +1,17 @@
 'use client';
 
 import type { RunEvent } from '@hq/core';
-import { AgentAvatar, Badge, Balloon, Button, EmptyState, Meter, PageTitle, Panel, PanelHeader } from '@hq/ui';
+import {
+  AgentAvatar,
+  Badge,
+  Balloon,
+  Button,
+  EmptyState,
+  Meter,
+  PageTitle,
+  Panel,
+  PanelHeader,
+} from '@hq/ui';
 import { Stop } from '@phosphor-icons/react';
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -34,10 +44,16 @@ const KIND: Record<RunEvent['kind'], string> = {
 
 export function LiveView({ runId }: { runId: string | null }) {
   const { workspaceId } = useApp();
-  const q = useQuery(workspaceId, ['runs', 'agents'], (d) => d.listRuns(workspaceId as string), [workspaceId]);
+  const q = useQuery(workspaceId, ['runs', 'agents'], (d) => d.listRuns(workspaceId as string), [
+    workspaceId,
+  ]);
   return (
     <>
-      <PageTitle title="Live" subtitle="Gli eventi di una run mentre accadono. Puoi fermarla in qualsiasi momento." color="#5fd38d" />
+      <PageTitle
+        title="Live"
+        subtitle="Gli eventi di una run mentre accadono. Puoi fermarla in qualsiasi momento."
+        color="#5fd38d"
+      />
       <Boundary q={q} errorTitle="Non riesco a caricare le run" skeleton={<SkeletonRows n={4} h="h-20" />}>
         {(runs) => {
           if (runs.length === 0)
@@ -46,13 +62,17 @@ export function LiveView({ runId }: { runId: string | null }) {
                 title="Nessuna run ancora"
                 description="Lancia un agente da una postazione o dai un ordine a Nick Fury: la run comparirà qui."
                 action={
-                  <Link href="/agenti" className="text-sm font-semibold text-signal underline underline-offset-4">
+                  <Link
+                    href="/agenti"
+                    className="text-sm font-semibold text-signal underline underline-offset-4"
+                  >
                     Vai agli agenti
                   </Link>
                 }
               />
             );
-          const chosen = runs.find((r) => r.run.id === runId) ?? runs.find((r) => r.run.status === 'running') ?? runs[0];
+          const chosen =
+            runs.find((r) => r.run.id === runId) ?? runs.find((r) => r.run.status === 'running') ?? runs[0];
           return (
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,300px)_minmax(0,1fr)]">
               <RunList runs={runs} current={chosen?.run.id ?? null} />
@@ -105,7 +125,12 @@ function Stream({ view }: { view: RunView }) {
   const [stopping, setStopping] = useState(false);
   const box = useRef<HTMLOListElement>(null);
   const stick = useRef(true);
-  const detail = useQuery(workspaceId, ['runs', 'agents'], (d) => d.getRun(workspaceId as string, view.run.id), [workspaceId, view.run.id]);
+  const detail = useQuery(
+    workspaceId,
+    ['runs', 'agents'],
+    (d) => d.getRun(workspaceId as string, view.run.id),
+    [workspaceId, view.run.id],
+  );
   const v = detail.data ?? view;
   const run = v.run;
   const live = run.status === 'running';
@@ -113,15 +138,20 @@ function Stream({ view }: { view: RunView }) {
   useEffect(() => {
     if (!workspaceId) return;
     setEvents([]);
-    return ds.subscribeRunEvents(workspaceId, run.id, (e) => setEvents((s) => (s.some((x) => x.id === e.id) ? s : [...s, e])));
+    return ds.subscribeRunEvents(workspaceId, run.id, (e) =>
+      setEvents((s) => (s.some((x) => x.id === e.id) ? s : [...s, e])),
+    );
   }, [ds, workspaceId, run.id]);
 
   useEffect(() => {
     const el = box.current;
     if (el && stick.current) el.scrollTop = el.scrollHeight;
-  }, [events.length]);
+  }, []);
 
-  const progress = useMemo(() => (live ? Math.min(0.95, 0.15 + events.length * 0.1) : 1), [live, events.length]);
+  const progress = useMemo(
+    () => (live ? Math.min(0.95, 0.15 + events.length * 0.1) : 1),
+    [live, events.length],
+  );
   const st = STATUS[run.status] ?? { label: run.status, color: '#a2b0c3' };
 
   async function stop() {
@@ -200,10 +230,14 @@ function Stream({ view }: { view: RunView }) {
           }}
           className="flex h-[min(52dvh,520px)] min-h-72 flex-col gap-2.5 overflow-y-auto rounded-ink border border-line bg-cave-deep p-3"
         >
-          {events.length === 0 ? <li className="m-auto text-sm text-text-dim">In attesa del primo evento…</li> : null}
+          {events.length === 0 ? (
+            <li className="m-auto text-sm text-text-dim">In attesa del primo evento…</li>
+          ) : null}
           {events.map((e) => (
             <li key={e.id} className="flex gap-3 text-sm">
-              <span className="num w-[62px] shrink-0 pt-0.5 text-[11px] text-text-faint">{timeOnly(e.createdAt)}</span>
+              <span className="num w-[62px] shrink-0 pt-0.5 text-[11px] text-text-faint">
+                {timeOnly(e.createdAt)}
+              </span>
               <div className="min-w-0 flex-1">
                 {e.kind === 'text' ? (
                   <Balloon accent={v.agent.color} className="text-[13px]">
@@ -223,7 +257,9 @@ function Stream({ view }: { view: RunView }) {
                               : 'text-text-dim'
                     }
                   >
-                    <span className="mr-2 rounded-[2px] bg-surface-2 px-1 py-0.5 text-[10px] font-medium text-text-faint">{KIND[e.kind]}</span>
+                    <span className="mr-2 rounded-[2px] bg-surface-2 px-1 py-0.5 text-[10px] font-medium text-text-faint">
+                      {KIND[e.kind]}
+                    </span>
                     {e.message}
                   </p>
                 )}

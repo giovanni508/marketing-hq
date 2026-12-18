@@ -1,8 +1,32 @@
 'use client';
 
 import { CLASSIFICATION_AUTO_APPLY_THRESHOLD } from '@hq/core';
-import { AgentAvatar, Badge, Button, EmptyState, Field, Input, PageTitle, Panel, PanelHeader, PersonAvatar, StatusLight, TabPanel, Tabs, Tip, Toggle } from '@hq/ui';
-import { ArrowSquareOut, CaretDown, FileDoc, FileImage, FilePdf, File as FileGeneric, Warning } from '@phosphor-icons/react';
+import {
+  AgentAvatar,
+  Badge,
+  Button,
+  EmptyState,
+  Field,
+  Input,
+  PageTitle,
+  Panel,
+  PanelHeader,
+  PersonAvatar,
+  StatusLight,
+  TabPanel,
+  Tabs,
+  Tip,
+  Toggle,
+} from '@hq/ui';
+import {
+  ArrowSquareOut,
+  CaretDown,
+  FileDoc,
+  File as FileGeneric,
+  FileImage,
+  FilePdf,
+  Warning,
+} from '@phosphor-icons/react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
@@ -20,9 +44,18 @@ export default function ClienteDetail() {
   const { slug } = useParams<{ slug: string }>();
   const { workspaceId } = useApp();
   const [tab, setTab] = useState('panoramica');
-  const q = useQuery(workspaceId, ['clients', 'agents', 'connectors', 'presence'], (d) => d.getClientDetail(workspaceId as string, slug), [workspaceId, slug]);
+  const q = useQuery(
+    workspaceId,
+    ['clients', 'agents', 'connectors', 'presence'],
+    (d) => d.getClientDetail(workspaceId as string, slug),
+    [workspaceId, slug],
+  );
   return (
-    <Boundary q={q} errorTitle="Non riesco ad aprire la scheda cliente" skeleton={<SkeletonRows n={4} h="h-28" />}>
+    <Boundary
+      q={q}
+      errorTitle="Non riesco ad aprire la scheda cliente"
+      skeleton={<SkeletonRows n={4} h="h-28" />}
+    >
       {(d) => (
         <>
           <PageTitle
@@ -31,14 +64,23 @@ export default function ClienteDetail() {
             color="#86bbea"
             actions={
               d.client.website ? (
-                <a href={d.client.website} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 text-sm text-text-dim underline-offset-4 hover:text-text hover:underline">
+                <a
+                  href={d.client.website}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1.5 text-sm text-text-dim underline-offset-4 hover:text-text hover:underline"
+                >
                   Sito del cliente <ArrowSquareOut size={14} aria-hidden />
                 </a>
               ) : undefined
             }
           />
           <p className="-mt-3 mb-5 flex flex-wrap items-center gap-2 text-xs">
-            {d.client.status === 'onboarding' ? <Badge color="#f1b855">In onboarding</Badge> : <Badge color="#5fd38d">Attivo</Badge>}
+            {d.client.status === 'onboarding' ? (
+              <Badge color="#f1b855">In onboarding</Badge>
+            ) : (
+              <Badge color="#5fd38d">Attivo</Badge>
+            )}
             {d.sectors.map((s) => (
               <Badge key={s.sector.id} color={s.isPrimary ? '#86eadb' : undefined}>
                 {s.sector.name} · {Math.round(s.confidence * 100)}%
@@ -69,7 +111,10 @@ export default function ClienteDetail() {
               <AgentsSection d={d} />
             </TabPanel>
             <TabPanel value="memoria" className="outline-none">
-              <MemoryList entries={d.memory} empty="Ancora nessuna voce per questo cliente. Compariranno dopo le prime run." />
+              <MemoryList
+                entries={d.memory}
+                empty="Ancora nessuna voce per questo cliente. Compariranno dopo le prime run."
+              />
             </TabPanel>
           </Tabs>
         </>
@@ -129,15 +174,29 @@ function DrivePanel({ d, onChange }: { d: ClientDetail; onChange: () => void }) 
 
   return (
     <Panel>
-      <PanelHeader title="Cartella Drive" aside={<span className="flex items-center gap-1.5"><StatusLight light={root ? 'green' : 'grey'} size={9} />{root ? 'Collegata' : 'Non collegata'}</span>} />
+      <PanelHeader
+        title="Cartella Drive"
+        aside={
+          <span className="flex items-center gap-1.5">
+            <StatusLight light={root ? 'green' : 'grey'} size={9} />
+            {root ? 'Collegata' : 'Non collegata'}
+          </span>
+        }
+      />
       <div className="flex flex-col gap-4 p-4">
         {root ? (
           <>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <p className="text-sm text-text-dim">
-                Struttura: <span className="num font-semibold text-text">{d.drive.presentFolders}</span> di <span className="num">{d.drive.expectedFolders}</span> cartelle del template
+                Struttura: <span className="num font-semibold text-text">{d.drive.presentFolders}</span> di{' '}
+                <span className="num">{d.drive.expectedFolders}</span> cartelle del template
               </p>
-              <a href={root.url} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center gap-2 rounded-ink border-2 border-ink bg-signal px-3 text-sm font-semibold text-signal-ink shadow-ink-sm hover:bg-[#f6c973]">
+              <a
+                href={root.url}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex h-9 items-center gap-2 rounded-ink border-2 border-ink bg-signal px-3 text-sm font-semibold text-signal-ink shadow-ink-sm hover:bg-[#f6c973]"
+              >
                 Apri in Drive <ArrowSquareOut size={15} aria-hidden />
               </a>
             </div>
@@ -146,7 +205,9 @@ function DrivePanel({ d, onChange }: { d: ClientDetail; onChange: () => void }) 
                 <p className="flex items-center gap-2 font-medium text-warn">
                   <Warning size={16} aria-hidden /> Mancano {d.drive.missingFolders.length} cartelle
                 </p>
-                <p className="mt-1 max-w-[62ch] text-xs text-text-dim">{d.drive.missingFolders.join(' · ')}</p>
+                <p className="mt-1 max-w-[62ch] text-xs text-text-dim">
+                  {d.drive.missingFolders.join(' · ')}
+                </p>
                 {can ? (
                   <Button size="sm" className="mt-2.5" onClick={tree} disabled={busy != null}>
                     {busy === 'tree' ? <WorkOrb /> : null}
@@ -166,7 +227,10 @@ function DrivePanel({ d, onChange }: { d: ClientDetail; onChange: () => void }) 
                     </li>
                   ))}
                 </ul>
-                <p className="mt-2 text-xs text-text-faint">Condividi la cartella da Drive con queste persone: qui lo stato si aggiorna all&rsquo;indice orario.</p>
+                <p className="mt-2 text-xs text-text-faint">
+                  Condividi la cartella da Drive con queste persone: qui lo stato si aggiorna all&rsquo;indice
+                  orario.
+                </p>
               </div>
             ) : (
               <p className="text-xs text-text-faint">Tutto il team assegnato ha accesso alla cartella.</p>
@@ -174,17 +238,27 @@ function DrivePanel({ d, onChange }: { d: ClientDetail; onChange: () => void }) 
             <div>
               <h3 className="mb-2 text-sm font-semibold">Ultimi materiali</h3>
               {d.drive.recentFiles.length === 0 ? (
-                <p className="rounded-ink border border-dashed border-line p-4 text-sm text-text-dim">Ancora nessun file indicizzato. Carica logo, foto e documenti in «01_Materiali cliente»: gli agenti li leggeranno dall&rsquo;indice orario.</p>
+                <p className="rounded-ink border border-dashed border-line p-4 text-sm text-text-dim">
+                  Ancora nessun file indicizzato. Carica logo, foto e documenti in «01_Materiali cliente»: gli
+                  agenti li leggeranno dall&rsquo;indice orario.
+                </p>
               ) : (
                 <ul className="flex flex-col divide-y divide-line">
                   {d.drive.recentFiles.map((f) => (
                     <li key={f.id}>
-                      <a href={f.url} target="_blank" rel="noreferrer" className="flex items-center gap-3 py-2.5 text-sm hover:text-signal">
+                      <a
+                        href={f.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="flex items-center gap-3 py-2.5 text-sm hover:text-signal"
+                      >
                         <span className="text-text-dim">{fileIcon(f.mimeType)}</span>
                         <span className="min-w-0 flex-1">
                           <span className="block truncate font-medium">{f.name}</span>
                           <span className="block truncate text-xs text-text-faint">
-                            {f.logicalPath} · {f.uploadedByName ? `caricato da ${f.uploadedByName}` : 'prodotto da un agente'} · {relTime(f.modifiedAt, now)}
+                            {f.logicalPath} ·{' '}
+                            {f.uploadedByName ? `caricato da ${f.uploadedByName}` : 'prodotto da un agente'} ·{' '}
+                            {relTime(f.modifiedAt, now)}
                           </span>
                         </span>
                         <ArrowSquareOut size={14} className="shrink-0 text-text-faint" aria-hidden />
@@ -204,9 +278,26 @@ function DrivePanel({ d, onChange }: { d: ClientDetail; onChange: () => void }) 
               void link();
             }}
           >
-            <p className="max-w-[60ch] text-sm text-text-dim">Incolla il link della cartella condivisa del cliente. Verifico l&rsquo;accesso del team e creo le sottocartelle dal template, senza toccare quelle già esistenti.</p>
-            <Field label="Link della cartella Drive" error={error} hint="Esempio: https://drive.google.com/drive/folders/1AbC…">
-              {({ id, describedBy, invalid }) => <Input id={id} value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://drive.google.com/drive/folders/…" aria-describedby={describedBy} aria-invalid={invalid} disabled={!can} />}
+            <p className="max-w-[60ch] text-sm text-text-dim">
+              Incolla il link della cartella condivisa del cliente. Verifico l&rsquo;accesso del team e creo
+              le sottocartelle dal template, senza toccare quelle già esistenti.
+            </p>
+            <Field
+              label="Link della cartella Drive"
+              error={error}
+              hint="Esempio: https://drive.google.com/drive/folders/1AbC…"
+            >
+              {({ id, describedBy, invalid }) => (
+                <Input
+                  id={id}
+                  value={url}
+                  onChange={(e) => setUrl(e.target.value)}
+                  placeholder="https://drive.google.com/drive/folders/…"
+                  aria-describedby={describedBy}
+                  aria-invalid={invalid}
+                  disabled={!can}
+                />
+              )}
             </Field>
             <div>
               <Button type="submit" variant="primary" disabled={!can || busy != null || !url.trim()}>
@@ -229,7 +320,18 @@ function AccountsPanel({ d }: { d: ClientDetail }) {
       <PanelHeader title="Account agganciati" />
       <div className="p-4">
         {d.accounts.length === 0 ? (
-          <EmptyState title="Nessun account agganciato" description="Senza account Meta o GHL gli agenti che li usano restano con la spia gialla." action={<Link href="/connessioni" className="text-sm font-semibold text-signal underline underline-offset-4">Vai a Connessioni</Link>} />
+          <EmptyState
+            title="Nessun account agganciato"
+            description="Senza account Meta o GHL gli agenti che li usano restano con la spia gialla."
+            action={
+              <Link
+                href="/connessioni"
+                className="text-sm font-semibold text-signal underline underline-offset-4"
+              >
+                Vai a Connessioni
+              </Link>
+            }
+          />
         ) : (
           <ul className="flex flex-col gap-2.5">
             {d.accounts.map((a) => (
@@ -254,10 +356,19 @@ function AccountsPanel({ d }: { d: ClientDetail }) {
 function PeoplePanel({ d }: { d: ClientDetail }) {
   return (
     <Panel>
-      <PanelHeader title="Persone assegnate" aside={<Link href="/team" className="underline underline-offset-4 hover:text-text">Gestisci</Link>} />
+      <PanelHeader
+        title="Persone assegnate"
+        aside={
+          <Link href="/team" className="underline underline-offset-4 hover:text-text">
+            Gestisci
+          </Link>
+        }
+      />
       <div className="p-4">
         {d.assignees.length === 0 ? (
-          <p className="text-sm text-text-dim">Nessuno segue questo cliente. Solo il Capo può operare finché non lo assegni.</p>
+          <p className="text-sm text-text-dim">
+            Nessuno segue questo cliente. Solo il Capo può operare finché non lo assegni.
+          </p>
         ) : (
           <ul className="flex flex-col gap-2.5">
             {d.assignees.map((p) => (
@@ -306,7 +417,9 @@ function AgentsSection({ d }: { d: ClientDetail }) {
     <div className="flex flex-col gap-3">
       <p className="max-w-[70ch] text-sm text-text-dim">
         Un agente spento non lancia nessuna automazione su questo cliente e Nick Fury non lo usa nelle catene.{' '}
-        {d.canToggle ? 'Puoi accendere e spegnere con un clic.' : 'Solo il Capo e i Manager assegnati al cliente possono cambiare gli interruttori.'}
+        {d.canToggle
+          ? 'Puoi accendere e spegnere con un clic.'
+          : 'Solo il Capo e i Manager assegnati al cliente possono cambiare gli interruttori.'}
       </p>
       <ul className="flex flex-col gap-2">
         {d.agents.map((row) => {
@@ -318,12 +431,19 @@ function AgentsSection({ d }: { d: ClientDetail }) {
               <div className="flex items-center gap-3 p-3">
                 <AgentAvatar name={e.name} color={e.color} size={38} dim={!row.enabled} />
                 <div className="min-w-0 flex-1">
-                  <p className="flex flex-wrap items-center gap-2 text-sm font-semibold" style={row.enabled ? { color: e.color } : undefined}>
+                  <p
+                    className="flex flex-wrap items-center gap-2 text-sm font-semibold"
+                    style={row.enabled ? { color: e.color } : undefined}
+                  >
                     {e.name}
                     {soon ? <Badge>In arrivo</Badge> : null}
                     {row.enabled && row.warnings.length > 0 ? (
                       <Tip content={`${row.warnings.join(' ')} Colleghi da Connessioni.`}>
-                        <Link href="/connessioni" aria-label={`Attenzione per ${e.name}: ${row.warnings.join(' ')}`} className="inline-flex items-center gap-1 rounded-ink border border-warn/60 bg-[#2a2210] px-1.5 py-0.5 text-[11px] font-medium text-warn">
+                        <Link
+                          href="/connessioni"
+                          aria-label={`Attenzione per ${e.name}: ${row.warnings.join(' ')}`}
+                          className="inline-flex items-center gap-1 rounded-ink border border-warn/60 bg-[#2a2210] px-1.5 py-0.5 text-[11px] font-medium text-warn"
+                        >
                           <StatusLight light="yellow" size={8} /> Manca un collegamento
                         </Link>
                       </Tip>
@@ -335,17 +455,45 @@ function AgentsSection({ d }: { d: ClientDetail }) {
                   </p>
                 </div>
                 {pending === e.slug ? <WorkOrb /> : null}
-                <Tip content={d.canToggle ? (row.enabled ? 'Spegni per questo cliente' : 'Accendi per questo cliente') : 'Solo Capo e Manager assegnati possono cambiarlo'}>
+                <Tip
+                  content={
+                    d.canToggle
+                      ? row.enabled
+                        ? 'Spegni per questo cliente'
+                        : 'Accendi per questo cliente'
+                      : 'Solo Capo e Manager assegnati possono cambiarlo'
+                  }
+                >
                   <span>
-                    <Toggle label={`${e.name}: ${row.enabled ? 'acceso' : 'spento'} per ${d.client.name}`} checked={row.enabled} disabled={!d.canToggle || pending === e.slug} color={e.color} onCheckedChange={(v) => void toggleAgent(row, v)} />
+                    <Toggle
+                      label={`${e.name}: ${row.enabled ? 'acceso' : 'spento'} per ${d.client.name}`}
+                      checked={row.enabled}
+                      disabled={!d.canToggle || pending === e.slug}
+                      color={e.color}
+                      onCheckedChange={(v) => void toggleAgent(row, v)}
+                    />
                   </span>
                 </Tip>
-                <button type="button" aria-expanded={expanded} aria-controls={`auto-${e.slug}`} aria-label={`Automazioni di ${e.name}`} onClick={() => setOpen(expanded ? null : e.slug)} className="grid h-9 w-9 place-items-center rounded-ink border-2 border-ink bg-surface-2 text-text-dim hover:text-text">
-                  <CaretDown size={16} className={`transition-transform duration-200 ${expanded ? 'rotate-180' : ''}`} aria-hidden />
+                <button
+                  type="button"
+                  aria-expanded={expanded}
+                  aria-controls={`auto-${e.slug}`}
+                  aria-label={`Automazioni di ${e.name}`}
+                  onClick={() => setOpen(expanded ? null : e.slug)}
+                  className="grid h-9 w-9 place-items-center rounded-ink border-2 border-ink bg-surface-2 text-text-dim hover:text-text"
+                >
+                  <CaretDown
+                    size={16}
+                    className={`transition-transform duration-200 ${expanded ? 'rotate-180' : ''}`}
+                    aria-hidden
+                  />
                 </button>
               </div>
               {expanded ? (
-                <div id={`auto-${e.slug}`} className="border-t-2 border-ink bg-cave-deep/60 p-3 pl-3 sm:pl-[62px]">
+                <div
+                  id={`auto-${e.slug}`}
+                  className="border-t-2 border-ink bg-cave-deep/60 p-3 pl-3 sm:pl-[62px]"
+                >
                   <ul className="flex flex-col divide-y divide-line">
                     {row.automations.map((a) => (
                       <li key={a.automation.id} className="flex items-center gap-3 py-2">
@@ -369,7 +517,10 @@ function AgentsSection({ d }: { d: ClientDetail }) {
                   </ul>
                   <p className="mt-2 text-xs text-text-faint">
                     {!row.enabled ? 'Accendi l\u2019agente per attivare le sue automazioni.' : null}{' '}
-                    <Link href={`/agenti/${e.slug}`} className="font-semibold text-text underline underline-offset-4">
+                    <Link
+                      href={`/agenti/${e.slug}`}
+                      className="font-semibold text-text underline underline-offset-4"
+                    >
                       Apri la postazione
                     </Link>
                   </p>
@@ -379,7 +530,9 @@ function AgentsSection({ d }: { d: ClientDetail }) {
           );
         })}
       </ul>
-      <p className="text-xs text-text-faint">Aggiornato {dateShort(d.client.updatedAt)}. Ogni cambio finisce nel feed attività.</p>
+      <p className="text-xs text-text-faint">
+        Aggiornato {dateShort(d.client.updatedAt)}. Ogni cambio finisce nel feed attività.
+      </p>
     </div>
   );
 }

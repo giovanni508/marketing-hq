@@ -1,13 +1,25 @@
 'use client';
 
 import type { JsonObject } from '@hq/core';
-import { AgentAvatar, Badge, Balloon, Button, Meter, PageTitle, Panel, PanelHeader, SpeedLines, StatusLight, Toggle } from '@hq/ui';
+import {
+  AgentAvatar,
+  Badge,
+  Balloon,
+  Button,
+  Meter,
+  PageTitle,
+  Panel,
+  PanelHeader,
+  SpeedLines,
+  StatusLight,
+  Toggle,
+} from '@hq/ui';
 import { Lock, Play } from '@phosphor-icons/react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { Boundary, LevelBadge, SkeletonRows } from '@/components/common';
 import { STATE_LABEL } from '@/components/cave/hud';
+import { Boundary, LevelBadge, SkeletonRows } from '@/components/common';
 import { SchemaForm, validateOptions } from '@/components/schema-form';
 import { useToast } from '@/components/toast';
 import { WorkOrb } from '@/components/work-orb';
@@ -29,9 +41,18 @@ const RUN_STATUS: Record<string, { label: string; color: string }> = {
 export default function PostazionePage() {
   const { slug } = useParams<{ slug: string }>();
   const { workspaceId, clientId } = useApp();
-  const q = useQuery(workspaceId, ['agents', 'runs', 'clients', 'connectors', 'drafts'], (d) => d.getAgentDetail(workspaceId as string, slug, clientId), [workspaceId, slug, clientId]);
+  const q = useQuery(
+    workspaceId,
+    ['agents', 'runs', 'clients', 'connectors', 'drafts'],
+    (d) => d.getAgentDetail(workspaceId as string, slug, clientId),
+    [workspaceId, slug, clientId],
+  );
   return (
-    <Boundary q={q} errorTitle="Non riesco ad aprire la postazione" skeleton={<SkeletonRows n={3} h="h-40" />}>
+    <Boundary
+      q={q}
+      errorTitle="Non riesco ad aprire la postazione"
+      skeleton={<SkeletonRows n={3} h="h-40" />}
+    >
       {(d) => <Postazione d={d} />}
     </Boundary>
   );
@@ -63,7 +84,10 @@ function Postazione({ d }: { d: AgentDetail }) {
 
   return (
     <>
-      <div className="relative mb-6 overflow-hidden rounded-ink border-2 border-ink bg-cave-deep p-4 shadow-ink sm:p-5" style={{ ['--tone-color' as string]: `${e.color}30` }}>
+      <div
+        className="relative mb-6 overflow-hidden rounded-ink border-2 border-ink bg-cave-deep p-4 shadow-ink sm:p-5"
+        style={{ ['--tone-color' as string]: `${e.color}30` }}
+      >
         <SpeedLines color={e.color} x="9%" y="50%" />
         <div className="tone relative flex flex-wrap items-center gap-4">
           <AgentAvatar name={e.name} color={e.color} size={84} dim={!s.available} />
@@ -71,9 +95,28 @@ function Postazione({ d }: { d: AgentDetail }) {
             <PageTitle title={e.name} color={e.color} subtitle={`${e.role} · ${e.station.label}`} />
           </div>
           <div className="flex flex-col items-stretch gap-2 sm:items-end">
-            <Button variant="agent" size="lg" style={{ background: blocked ? undefined : e.color }} disabled={blocked || launching} aria-describedby={blocked ? 'blocchi' : undefined} onClick={launch}>
-              {launching ? <WorkOrb color="#0b0f14" /> : blocked ? <Lock size={18} weight="bold" aria-hidden /> : <Play size={18} weight="fill" aria-hidden />}
-              {launching ? 'Lancio…' : blocked ? 'Lancia bloccato' : clientId ? 'Lancia sul cliente' : 'Lancia'}
+            <Button
+              variant="agent"
+              size="lg"
+              style={{ background: blocked ? undefined : e.color }}
+              disabled={blocked || launching}
+              aria-describedby={blocked ? 'blocchi' : undefined}
+              onClick={launch}
+            >
+              {launching ? (
+                <WorkOrb color="#0b0f14" />
+              ) : blocked ? (
+                <Lock size={18} weight="bold" aria-hidden />
+              ) : (
+                <Play size={18} weight="fill" aria-hidden />
+              )}
+              {launching
+                ? 'Lancio…'
+                : blocked
+                  ? 'Lancia bloccato'
+                  : clientId
+                    ? 'Lancia sul cliente'
+                    : 'Lancia'}
             </Button>
             <p className="text-xs text-text-dim">
               {s.available ? STATE_LABEL[s.state] : 'In arrivo'}
@@ -87,7 +130,11 @@ function Postazione({ d }: { d: AgentDetail }) {
           </Balloon>
         ) : null}
         {blocked ? (
-          <ul id="blocchi" className="relative mt-4 flex flex-col gap-1.5 rounded-ink border border-bad/50 bg-[#2a1517] p-3 text-sm text-[#ffc9c8]" aria-label="Perché il lancio è bloccato">
+          <ul
+            id="blocchi"
+            className="relative mt-4 flex flex-col gap-1.5 rounded-ink border border-bad/50 bg-[#2a1517] p-3 text-sm text-[#ffc9c8]"
+            aria-label="Perché il lancio è bloccato"
+          >
             {d.launchBlockers.map((b) => (
               <li key={b} className="flex gap-2">
                 <Lock size={15} className="mt-0.5 shrink-0" aria-hidden />
@@ -110,12 +157,17 @@ function Postazione({ d }: { d: AgentDetail }) {
           <Panel>
             <PanelHeader title="Connettori richiesti" />
             <ul className="flex flex-col divide-y divide-line px-4">
-              {d.connectors.length === 0 ? <li className="py-3 text-sm text-text-dim">Questo agente non usa connettori esterni.</li> : null}
+              {d.connectors.length === 0 ? (
+                <li className="py-3 text-sm text-text-dim">Questo agente non usa connettori esterni.</li>
+              ) : null}
               {d.connectors.map((c) => (
                 <li key={c.id} className="flex items-center gap-3 py-2.5 text-sm">
                   <StatusLight light={c.light} />
                   <span className="min-w-0 flex-1">
-                    <span className="font-medium">{c.name}</span> <span className="text-xs text-text-faint">{c.required ? 'obbligatorio' : 'facoltativo'}</span>
+                    <span className="font-medium">{c.name}</span>{' '}
+                    <span className="text-xs text-text-faint">
+                      {c.required ? 'obbligatorio' : 'facoltativo'}
+                    </span>
                     {c.reason ? <span className="block text-xs text-text-dim">{c.reason}</span> : null}
                   </span>
                 </li>
@@ -126,8 +178,12 @@ function Postazione({ d }: { d: AgentDetail }) {
           <Panel>
             <PanelHeader title="Prompt attivo" aside={<span>v{d.prompt.version}</span>} />
             <details className="group p-4">
-              <summary className="cursor-pointer text-sm font-medium text-text-dim hover:text-text">Mostra il testo</summary>
-              <pre className="mt-3 max-h-80 overflow-auto whitespace-pre-wrap rounded-ink border border-line bg-cave-deep p-3 font-mono text-xs leading-relaxed text-text-dim">{d.prompt.text}</pre>
+              <summary className="cursor-pointer text-sm font-medium text-text-dim hover:text-text">
+                Mostra il testo
+              </summary>
+              <pre className="mt-3 max-h-80 overflow-auto whitespace-pre-wrap rounded-ink border border-line bg-cave-deep p-3 font-mono text-xs leading-relaxed text-text-dim">
+                {d.prompt.text}
+              </pre>
             </details>
           </Panel>
         </div>
@@ -141,23 +197,36 @@ function Postazione({ d }: { d: AgentDetail }) {
                 <span className="num font-display text-4xl" style={{ color: e.color }}>
                   {d.score.average != null ? num(d.score.average, 1) : 'n.d.'}
                 </span>
-                <span className="text-sm text-text-dim">{d.score.average != null ? `su 5, media di ${d.score.count} run valutate da Alfred` : 'nessuna run valutata'}</span>
+                <span className="text-sm text-text-dim">
+                  {d.score.average != null
+                    ? `su 5, media di ${d.score.count} run valutate da Alfred`
+                    : 'nessuna run valutata'}
+                </span>
               </p>
               <UsageTable d={d} />
-              <p className="text-xs text-text-faint">Modelli configurati: bozza {TIER_LABEL[e.models.draft]}, autocritica {e.models.critique ? TIER_LABEL[e.models.critique] : 'nessuna'}, escalation {TIER_LABEL[e.models.escalation]}, compiti leggeri {TIER_LABEL[e.models.light]}.</p>
+              <p className="text-xs text-text-faint">
+                Modelli configurati: bozza {TIER_LABEL[e.models.draft]}, autocritica{' '}
+                {e.models.critique ? TIER_LABEL[e.models.critique] : 'nessuna'}, escalation{' '}
+                {TIER_LABEL[e.models.escalation]}, compiti leggeri {TIER_LABEL[e.models.light]}.
+              </p>
             </div>
           </Panel>
           <Panel>
             <PanelHeader title="Storico run" />
             {d.runs.length === 0 ? (
-              <p className="p-4 text-sm text-text-dim">Nessuna run ancora. Lancia l&rsquo;agente per vedere qui il primo risultato.</p>
+              <p className="p-4 text-sm text-text-dim">
+                Nessuna run ancora. Lancia l&rsquo;agente per vedere qui il primo risultato.
+              </p>
             ) : (
               <ul className="flex flex-col divide-y divide-line px-4">
                 {d.runs.map((r) => {
                   const st = RUN_STATUS[r.run.status] ?? { label: r.run.status, color: '#a2b0c3' };
                   return (
                     <li key={r.run.id}>
-                      <Link href={`/live/${r.run.id}`} className="flex items-center gap-3 py-2.5 text-sm hover:text-signal">
+                      <Link
+                        href={`/live/${r.run.id}`}
+                        className="flex items-center gap-3 py-2.5 text-sm hover:text-signal"
+                      >
                         <span className="min-w-0 flex-1">
                           <span className="block truncate">{r.client?.name ?? 'Workspace'}</span>
                           <span className="block text-xs text-text-faint">
@@ -165,7 +234,9 @@ function Postazione({ d }: { d: AgentDetail }) {
                             {r.run.durationMs ? ` · ${duration(r.run.durationMs)}` : ''}
                           </span>
                         </span>
-                        {r.run.score ? <span className="num text-xs text-text-dim">{num(r.run.score, 1)}★</span> : null}
+                        {r.run.score ? (
+                          <span className="num text-xs text-text-dim">{num(r.run.score, 1)}★</span>
+                        ) : null}
                         <Badge color={st.color}>{st.label}</Badge>
                       </Link>
                     </li>
@@ -215,14 +286,29 @@ function OptionsPanel({ d }: { d: AgentDetail }) {
           void save();
         }}
       >
-        <SchemaForm schema={d.optionsSchema} values={values} onChange={setValues} errors={errors} disabled={!d.canEditOptions} color={d.station.entry.color} />
-        {Object.keys(errors).length ? <p role="alert" className="text-sm text-bad">Correggi i campi segnalati e riprova.</p> : null}
+        <SchemaForm
+          schema={d.optionsSchema}
+          values={values}
+          onChange={setValues}
+          errors={errors}
+          disabled={!d.canEditOptions}
+          color={d.station.entry.color}
+        />
+        {Object.keys(errors).length ? (
+          <p role="alert" className="text-sm text-bad">
+            Correggi i campi segnalati e riprova.
+          </p>
+        ) : null}
         <div className="flex items-center gap-3">
           <Button type="submit" variant="primary" disabled={!d.canEditOptions || saving || !dirty}>
             {saving ? <WorkOrb /> : null}
             {saving ? 'Salvo…' : 'Salva le opzioni'}
           </Button>
-          {!d.canEditOptions ? <span className="text-xs text-text-faint">Il ruolo Viewer è di sola lettura.</span> : dirty ? <span className="text-xs text-warn">Modifiche non salvate</span> : null}
+          {!d.canEditOptions ? (
+            <span className="text-xs text-text-faint">Il ruolo Viewer è di sola lettura.</span>
+          ) : dirty ? (
+            <span className="text-xs text-warn">Modifiche non salvate</span>
+          ) : null}
         </div>
       </form>
     </Panel>
@@ -238,7 +324,16 @@ function AutomationsPanel({ d }: { d: AgentDetail }) {
   const can = role === 'capo' || role === 'manager';
   return (
     <Panel>
-      <PanelHeader title="Automazioni" aside={clientId ? <span>interruttori per il cliente selezionato</span> : <span>scegli un cliente in alto per gli interruttori</span>} />
+      <PanelHeader
+        title="Automazioni"
+        aside={
+          clientId ? (
+            <span>interruttori per il cliente selezionato</span>
+          ) : (
+            <span>scegli un cliente in alto per gli interruttori</span>
+          )
+        }
+      />
       <ul className="flex flex-col divide-y divide-line px-4">
         {d.automations.map((a) => (
           <li key={a.automation.id} className="flex items-start gap-3 py-3">
@@ -250,8 +345,18 @@ function AutomationsPanel({ d }: { d: AgentDetail }) {
                 {a.automation.phase1 !== 'active' ? <Badge>In arrivo</Badge> : null}
               </p>
               <p className="mt-1 text-xs text-text-dim">
-                Ultima: {a.lastRun ? `${relTime(a.lastRun.createdAt, now)} (${RUN_STATUS[a.lastRun.status]?.label.toLowerCase() ?? a.lastRun.status})` : 'mai'} · Prossima:{' '}
-                {a.nextRunAt ? dateTime(a.nextRunAt) : a.automation.trigger.type === 'schedule' ? 'non pianificata' : a.automation.trigger.type === 'event' ? 'su evento' : 'a richiesta'}
+                Ultima:{' '}
+                {a.lastRun
+                  ? `${relTime(a.lastRun.createdAt, now)} (${RUN_STATUS[a.lastRun.status]?.label.toLowerCase() ?? a.lastRun.status})`
+                  : 'mai'}{' '}
+                · Prossima:{' '}
+                {a.nextRunAt
+                  ? dateTime(a.nextRunAt)
+                  : a.automation.trigger.type === 'schedule'
+                    ? 'non pianificata'
+                    : a.automation.trigger.type === 'event'
+                      ? 'su evento'
+                      : 'a richiesta'}
               </p>
             </div>
             <Toggle
@@ -285,17 +390,28 @@ function UsageTable({ d }: { d: AgentDetail }) {
           <li key={u.tier}>
             <div className="mb-1 flex items-baseline justify-between text-sm">
               <span className="font-medium">
-                {TIER_LABEL[u.tier]} <span className="text-xs font-normal text-text-faint">{u.phases.map((p) => PHASE_LABEL[p as keyof typeof PHASE_LABEL] ?? p).join(', ')}</span>
+                {TIER_LABEL[u.tier]}{' '}
+                <span className="text-xs font-normal text-text-faint">
+                  {u.phases.map((p) => PHASE_LABEL[p as keyof typeof PHASE_LABEL] ?? p).join(', ')}
+                </span>
               </span>
               <span className="num text-xs text-text-dim">
                 {num(u.inputTokens / 1000, 1)}k in · {num(u.outputTokens / 1000, 1)}k out · ≈ {eur(u.costEur)}
               </span>
             </div>
-            <Meter value={u.inputTokens + u.outputTokens} max={total} label={`Quota di token ${TIER_LABEL[u.tier]}`} color={u.tier === 'opus' ? '#cf86ea' : u.tier === 'sonnet' ? '#86bbea' : '#86eadb'} />
+            <Meter
+              value={u.inputTokens + u.outputTokens}
+              max={total}
+              label={`Quota di token ${TIER_LABEL[u.tier]}`}
+              color={u.tier === 'opus' ? '#cf86ea' : u.tier === 'sonnet' ? '#86bbea' : '#86eadb'}
+            />
           </li>
         ))}
       </ul>
-      <p className="mt-2 text-xs text-text-faint">Il costo è l&rsquo;equivalente a consumo API: gli agenti usano l&rsquo;abbonamento Claude di chi li lancia.</p>
+      <p className="mt-2 text-xs text-text-faint">
+        Il costo è l&rsquo;equivalente a consumo API: gli agenti usano l&rsquo;abbonamento Claude di chi li
+        lancia.
+      </p>
     </div>
   );
 }

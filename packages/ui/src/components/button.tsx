@@ -9,7 +9,8 @@ const base =
 const variants: Record<Variant, string> = {
   primary: 'bg-signal text-signal-ink shadow-ink-sm hover:bg-[#f6c973]',
   secondary: 'bg-surface-3 text-text shadow-ink-sm hover:bg-[#2a3a4d]',
-  ghost: 'border-transparent bg-transparent text-text-dim shadow-none hover:bg-surface-2 hover:text-text active:translate-x-0 active:translate-y-0',
+  ghost:
+    'border-transparent bg-transparent text-text-dim shadow-none hover:bg-surface-2 hover:text-text active:translate-x-0 active:translate-y-0',
   danger: 'bg-[#3a1a1d] text-[#ffb4b3] shadow-ink-sm hover:bg-[#4a2024]',
   agent: 'text-cave shadow-ink-sm hover:brightness-110',
 };

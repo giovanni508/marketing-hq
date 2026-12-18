@@ -2,7 +2,18 @@ export { cn } from './cn.ts';
 export { AgentAvatar, PersonAvatar } from './components/avatar.tsx';
 export { Balloon, Onomatopoeia, SpeedLines } from './components/balloon.tsx';
 export { Button, buttonClass } from './components/button.tsx';
-export { Details, Field, Input, Select, Sheet, TabPanel, Tabs, Textarea, Tip, Toggle } from './components/controls.tsx';
+export {
+  Details,
+  Field,
+  Input,
+  Select,
+  Sheet,
+  TabPanel,
+  Tabs,
+  Textarea,
+  Tip,
+  Toggle,
+} from './components/controls.tsx';
 export {
   Badge,
   Divider,

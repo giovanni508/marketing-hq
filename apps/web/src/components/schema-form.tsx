@@ -27,11 +27,20 @@ export function validateOptions(schema: JsonSchemaObject, values: JsonObject): R
     else if ((p.type === 'integer' || p.type === 'number') && v != null && v !== '') {
       const n = Number(v);
       if (Number.isNaN(n)) errors[key] = `${label} deve essere un numero.`;
-      else if (p.minimum != null && n < p.minimum) errors[key] = `${label} non può essere sotto ${p.minimum}.`;
+      else if (p.minimum != null && n < p.minimum)
+        errors[key] = `${label} non può essere sotto ${p.minimum}.`;
       else if (p.maximum != null && n > p.maximum) errors[key] = `${label} non può superare ${p.maximum}.`;
-      else if (p.type === 'integer' && !Number.isInteger(n)) errors[key] = `${label} deve essere un numero intero.`;
-    } else if (p.type === 'string' && typeof v === 'string' && v && p.pattern && !new RegExp(p.pattern).test(v)) {
-      errors[key] = key === 'orario' ? 'Usa il formato HH:MM, ad esempio 08:00.' : `${label} non ha il formato corretto.`;
+      else if (p.type === 'integer' && !Number.isInteger(n))
+        errors[key] = `${label} deve essere un numero intero.`;
+    } else if (
+      p.type === 'string' &&
+      typeof v === 'string' &&
+      v &&
+      p.pattern &&
+      !new RegExp(p.pattern).test(v)
+    ) {
+      errors[key] =
+        key === 'orario' ? 'Usa il formato HH:MM, ad esempio 08:00.' : `${label} non ha il formato corretto.`;
     }
   }
   return errors;
@@ -69,9 +78,17 @@ export function SchemaForm({
                 <p id={`${gid}-${key}`} className="text-sm font-medium">
                   {p.title ?? key}
                 </p>
-                {p.description ? <p className="mt-0.5 max-w-[56ch] text-xs text-text-faint">{p.description}</p> : null}
+                {p.description ? (
+                  <p className="mt-0.5 max-w-[56ch] text-xs text-text-faint">{p.description}</p>
+                ) : null}
               </div>
-              <Toggle label={p.title ?? key} checked={v === true} disabled={disabled} color={color} onCheckedChange={(c) => set(key, c)} />
+              <Toggle
+                label={p.title ?? key}
+                checked={v === true}
+                disabled={disabled}
+                color={color}
+                onCheckedChange={(c) => set(key, c)}
+              />
             </div>
           );
         if (p.type === 'array' && p.items?.enum) {
@@ -83,8 +100,17 @@ export function SchemaForm({
                 {p.items.enum.map((o) => {
                   const on = sel.includes(o);
                   return (
-                    <label key={o} className={`flex min-h-9 cursor-pointer items-center gap-2 rounded-ink border-2 border-ink px-2.5 text-sm transition-colors ${on ? 'bg-surface-3 text-text' : 'bg-surface-2 text-text-dim'} ${disabled ? 'opacity-50' : ''}`}>
-                      <input type="checkbox" className="h-4 w-4 accent-[var(--color-signal)]" checked={on} disabled={disabled} onChange={() => set(key, on ? sel.filter((x) => x !== o) : [...sel, o])} />
+                    <label
+                      key={o}
+                      className={`flex min-h-9 cursor-pointer items-center gap-2 rounded-ink border-2 border-ink px-2.5 text-sm transition-colors ${on ? 'bg-surface-3 text-text' : 'bg-surface-2 text-text-dim'} ${disabled ? 'opacity-50' : ''}`}
+                    >
+                      <input
+                        type="checkbox"
+                        className="h-4 w-4 accent-[var(--color-signal)]"
+                        checked={on}
+                        disabled={disabled}
+                        onChange={() => set(key, on ? sel.filter((x) => x !== o) : [...sel, o])}
+                      />
                       {o}
                     </label>
                   );
@@ -98,7 +124,13 @@ export function SchemaForm({
           <Field key={key} label={label} hint={p.description} error={err}>
             {({ id, describedBy, invalid }) =>
               p.enum ? (
-                <Select id={id} value={String(v ?? '')} disabled={disabled} onChange={(e) => set(key, e.target.value)} aria-describedby={describedBy}>
+                <Select
+                  id={id}
+                  value={String(v ?? '')}
+                  disabled={disabled}
+                  onChange={(e) => set(key, e.target.value)}
+                  aria-describedby={describedBy}
+                >
                   {p.enum.map((o) => (
                     <option key={o} value={o}>
                       {o}
@@ -106,11 +138,37 @@ export function SchemaForm({
                   ))}
                 </Select>
               ) : p.format === 'textarea' ? (
-                <Textarea id={id} value={String(v ?? '')} disabled={disabled} onChange={(e) => set(key, e.target.value)} aria-describedby={describedBy} aria-invalid={invalid} />
+                <Textarea
+                  id={id}
+                  value={String(v ?? '')}
+                  disabled={disabled}
+                  onChange={(e) => set(key, e.target.value)}
+                  aria-describedby={describedBy}
+                  aria-invalid={invalid}
+                />
               ) : p.type === 'integer' || p.type === 'number' ? (
-                <Input id={id} type="number" inputMode="numeric" min={p.minimum} max={p.maximum} value={v == null ? '' : String(v)} disabled={disabled} onChange={(e) => set(key, e.target.value === '' ? null : Number(e.target.value))} aria-describedby={describedBy} aria-invalid={invalid} className="max-w-32" />
+                <Input
+                  id={id}
+                  type="number"
+                  inputMode="numeric"
+                  min={p.minimum}
+                  max={p.maximum}
+                  value={v == null ? '' : String(v)}
+                  disabled={disabled}
+                  onChange={(e) => set(key, e.target.value === '' ? null : Number(e.target.value))}
+                  aria-describedby={describedBy}
+                  aria-invalid={invalid}
+                  className="max-w-32"
+                />
               ) : (
-                <Input id={id} value={String(v ?? '')} disabled={disabled} onChange={(e) => set(key, e.target.value)} aria-describedby={describedBy} aria-invalid={invalid} />
+                <Input
+                  id={id}
+                  value={String(v ?? '')}
+                  disabled={disabled}
+                  onChange={(e) => set(key, e.target.value)}
+                  aria-describedby={describedBy}
+                  aria-invalid={invalid}
+                />
               )
             }
           </Field>

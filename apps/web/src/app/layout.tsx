@@ -3,9 +3,9 @@ import '@fontsource-variable/geist-mono';
 import '@fontsource/dela-gothic-one';
 import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
-import { AppProvider } from '@/lib/app-context';
-import { DataProvider } from '@/data/provider';
 import { ToastProvider } from '@/components/toast';
+import { DataProvider } from '@/data/provider';
+import { AppProvider } from '@/lib/app-context';
 import './globals.css';
 
 export const metadata: Metadata = {
