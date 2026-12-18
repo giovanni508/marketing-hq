@@ -28,7 +28,7 @@ def make_materials(cfg):
     cid = cfg["id"]
     T = lambda n, c, tint=st, **k: toon_material(f"{cid}_{n}", c, shadow_tint=tint, steps=2, **k)
     M = {}
-    M["skin"] = T("skin", cfg["skin"], sk, threshold=0.06, rim=0.8)
+    M["skin"] = T("skin", cfg["skin"], sk, threshold=-0.05, rim=0.8)
     h = cfg["hair"]
     import colorsys
     hr, hg, hb = (int(h["color"].lstrip("#")[i:i + 2], 16) / 255 for i in (0, 2, 4))

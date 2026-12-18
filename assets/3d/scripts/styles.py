@@ -299,9 +299,10 @@ def hair_short_wavy_ahoge(ctx, cfg):
         bm = bmesh.new()
         ns = {}
         s_ = side
-        lock(bm, [(0, (s_ * 76, 64, 1.04)), (0.45, (s_ * 84, 30, 1.19)), (1, (s_ * 80, -16, 1.10))], 0.060, 0.022, nrm_store=ns, tip_curl=-s_ * 0.012, rings=6)
-        lock(bm, [(0, (s_ * 98, 60, 1.04)), (0.45, (s_ * 104, 24, 1.20)), (1, (s_ * 104, -22, 1.20))], 0.064, 0.022, nrm_store=ns, tip_curl=s_ * 0.016, rings=6)
-        lock(bm, [(0, (s_ * 120, 58, 1.04)), (0.45, (s_ * 126, 20, 1.21)), (1, (s_ * 132, -24, 1.26))], 0.062, 0.022, nrm_store=ns, tip_curl=s_ * 0.020, rings=6)
+        # dietro l'occhio (il profilo resta libero), ciocche larghe con punte grafiche verso l'esterno
+        lock(bm, [(0, (s_ * 90, 64, 1.04)), (0.45, (s_ * 96, 30, 1.19)), (1, (s_ * 94, -12, 1.12))], 0.078, 0.026, nrm_store=ns, tip_curl=-s_ * 0.010, rings=6, belly=0.45)
+        lock(bm, [(0, (s_ * 108, 60, 1.04)), (0.45, (s_ * 114, 24, 1.20)), (1, (s_ * 116, -20, 1.21))], 0.082, 0.026, nrm_store=ns, tip_curl=s_ * 0.016, rings=6, belly=0.45)
+        lock(bm, [(0, (s_ * 126, 58, 1.04)), (0.45, (s_ * 132, 20, 1.21)), (1, (s_ * 138, -24, 1.26))], 0.078, 0.026, nrm_store=ns, tip_curl=s_ * 0.020, rings=6, belly=0.45)
         remember(ns)
         ob = geo.make_object(f"hair_side_{'L' if side == 1 else 'R'}", bm, coll, mats)
         rig.chain_weights(ob, [Vector((side * 0.17, 0.02, 1.02)), Vector((side * 0.21, 0.0, 0.92)), Vector((side * 0.25, -0.01, 0.72))],
