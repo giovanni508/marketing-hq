@@ -53,6 +53,15 @@ describe('ciclo di qualità', () => {
     expect(h.critiques[0]?.model).toBe('opus');
   });
 
+  it('un manifest con soglia più bassa o più tentativi non abbassa lo standard: 4,5 e massimo 3', async () => {
+    const h = harness([verdict(4, 5), verdict(4, 5), verdict(4, 5), verdict(5, 5), verdict(5, 5)]);
+    const r = await runQualityCycle({ ...h.params, minScore: 3, maxAttempts: 5 } as never);
+    expect(r.passed).toBe(false);
+    expect(r.attempts).toHaveLength(3);
+    expect(r.failedCriteria).toEqual(['tono']);
+    expect(h.drafts.map((d) => d.phase)).toEqual(['draft', 'draft', 'escalation']);
+  });
+
   it('una consegna "accettabile ma non abbastanza buona" (4,4) viene bocciata e rivista', async () => {
     const h = harness([verdict(4.4, 5), verdict(4.6, 4.8)]);
     const r = await runQualityCycle(h.params as never);

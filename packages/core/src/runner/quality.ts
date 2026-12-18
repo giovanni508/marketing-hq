@@ -1,4 +1,25 @@
-import type { ModelPhase, ModelsSpec, ModelTier, RubricCriterion } from '../contracts/index.ts';
+import {
+  MAX_QUALITY_ATTEMPTS,
+  MIN_RUBRIC_SCORE,
+  type ModelPhase,
+  type ModelsSpec,
+  type ModelTier,
+  type RubricCriterion,
+} from '../contracts/index.ts';
+
+/**
+ * Regole di qualità effettive: la soglia non scende mai sotto 4,5 e i tentativi non superano 3, qualunque
+ * cosa dica il manifest (il contratto accetta `minScore` da 1 e `maxAttempts` fino a 5).
+ */
+export function effectiveQualityRules(e: { minScore: number; maxAttempts: number }): {
+  minScore: number;
+  maxAttempts: number;
+} {
+  return {
+    minScore: Math.max(e.minScore, MIN_RUBRIC_SCORE),
+    maxAttempts: Math.max(1, Math.min(e.maxAttempts, MAX_QUALITY_ATTEMPTS)),
+  };
+}
 
 export interface Critique {
   scores: Record<string, number>;
@@ -129,8 +150,9 @@ export async function runQualityCycle(p: QualityCycleParams): Promise<QualityRes
   const attempts: AttemptRecord[] = [];
   let revision: Parameters<QualityCycleParams['draft']>[0]['revision'];
   let last = '';
+  const { minScore, maxAttempts } = effectiveQualityRules(p);
 
-  for (let attempt = 1; attempt <= p.maxAttempts; attempt++) {
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     const { phase, model } = modelForAttempt(attempt, p.models);
     const text = await p.draft({ attempt, phase, model, revision });
     last = text;
@@ -157,7 +179,7 @@ export async function runQualityCycle(p: QualityCycleParams): Promise<QualityRes
     const issues = critique
       ? critique.issues
       : ['La risposta del revisore non era valida: la consegna non è stata verificata e non può passare.'];
-    const failed = critique ? failedCriteria(scores, p.rubric, p.minScore) : p.rubric.map((c) => c.id);
+    const failed = critique ? failedCriteria(scores, p.rubric, minScore) : p.rubric.map((c) => c.id);
     const rec: AttemptRecord = {
       attempt,
       phase,

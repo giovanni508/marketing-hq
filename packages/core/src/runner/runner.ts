@@ -39,7 +39,7 @@ import {
   renderContext,
   type TaskSpec,
 } from './prompt.ts';
-import { extractJsonObject, type QualityResult, runQualityCycle } from './quality.ts';
+import { effectiveQualityRules, extractJsonObject, type QualityResult, runQualityCycle } from './quality.ts';
 
 export interface RunnerDeps {
   store: HqStore;
@@ -381,19 +381,20 @@ export class Runner {
       const { materials, summary } = await this.prepareMaterials(ctx, runPhase);
 
       const contextMarkdown = renderContext(ctx, materials, summary);
+      const rules = effectiveQualityRules(manifest.eval);
       const task: TaskSpec = {
         title: automation?.name ?? action?.name ?? `Lancio manuale di ${manifest.name}`,
         instructions: req.instructions,
         level,
         payloadSchema: action?.inputSchema,
         rubric: manifest.eval.rubric,
-        minScore: manifest.eval.minScore,
+        minScore: rules.minScore,
       };
 
       quality = await runQualityCycle({
         rubric: manifest.eval.rubric,
-        minScore: manifest.eval.minScore,
-        maxAttempts: manifest.eval.maxAttempts,
+        minScore: rules.minScore,
+        maxAttempts: rules.maxAttempts,
         models: manifest.models,
         draft: ({ attempt, phase, model, revision }) =>
           runPhase({
@@ -435,7 +436,7 @@ export class Runner {
       const costEur = Math.round(costUsd * (this.d.usdToEur ?? 0.92) * 10000) / 10000;
 
       if (!quality.passed) {
-        const msg = `Qualità insufficiente dopo ${attempts} tentativi (criteri sotto ${manifest.eval.minScore}: ${quality.failedCriteria.join(', ')}). Nessuna consegna al Capo: serve un intervento sul prompt o sui materiali.`;
+        const msg = `Qualità insufficiente dopo ${attempts} tentativi (criteri sotto ${rules.minScore}: ${quality.failedCriteria.join(', ')}). Nessuna consegna al Capo: serve un intervento sul prompt o sui materiali.`;
         await emit('error', msg, {
           attempts: quality.attempts.map((a) => ({ attempt: a.attempt, scores: a.scores, issues: a.issues })),
         });
