@@ -51,7 +51,7 @@ export const pilotClient = fx(Client, {
   services: ['Abbonamento sala pesi', 'Corsi di gruppo', 'Personal training'],
   priceList: { mensile: 49, trimestrale: 129, annuale: 449, personal_10_sedute: 350 },
   competitors: [{ name: 'Palestra Concorrente Demo', website: 'https://example.org' }],
-  monthlySpendCapEur: 0,
+  monthlySpendCapEur: null,
   createdAt: T.yesterday,
   updatedAt: T.yesterday,
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { ClientAccount, Draft } from '../src/index.ts';
-import { evaluateAction, evaluateSpend, evaluateTarget } from '../src/index.ts';
+import type { ClientAccount, Draft, HqStore, SpendPolicy, SpendPolicyInput } from '../src/index.ts';
+import { ActionGate, evaluateAction, evaluateTarget, romeMonth } from '../src/index.ts';
 
 const CLIENT = '00000000-0000-4000-8000-0000000000c1';
 const OTHER = '00000000-0000-4000-8000-0000000000c2';
@@ -174,49 +174,76 @@ describe('gate: account non agganciati', () => {
   });
 });
 
-describe('gate: spese a consumo', () => {
-  const spend = {
+describe('gate: spese a consumo (regola unica iniettata)', () => {
+  const settings = { monthlySpendCapEur: 50 };
+  const calls: Array<{ month: string; options: unknown }> = [];
+  const store = (clientCap: number | null) =>
+    ({
+      workspaces: { getSettings: async () => settings },
+      clients: { get: async () => ({ id: CLIENT, monthlySpendCapEur: clientCap }) },
+      costs: {
+        monthTotalEur: async (_ws: string, month: string, options: unknown) => {
+          calls.push({ month, options });
+          return 1;
+        },
+      },
+    }) as unknown as HqStore;
+  const seen: SpendPolicyInput[] = [];
+  const policy: SpendPolicy = {
+    decide(input) {
+      seen.push(input);
+      return input.kind === 'video'
+        ? {
+            mode: 'confirm',
+            reasons: ['i video chiedono sempre conferma'],
+            exceedsCap: false,
+            comparedEur: 1,
+          }
+        : { mode: 'autonomous', reasons: [], exceedsCap: false, comparedEur: input.estimatedEur };
+    },
+  };
+  const base = {
+    workspaceId: '00000000-0000-4000-8000-000000000002',
+    clientId: CLIENT,
     kind: 'image' as const,
-    estimatedEur: 0.5,
-    workspaceCapEur: 50,
-    clientCapEur: 20,
-    spentThisMonthEur: 1,
   };
 
-  it('con tetto a 0 € ogni spesa richiede conferma', () => {
-    expect(evaluateSpend({ ...spend, workspaceCapEur: 0 })).toMatchObject({
-      allowed: false,
-      code: 'needs_confirmation',
-      needsConfirmation: true,
-    });
-    expect(evaluateSpend({ ...spend, clientCapEur: 0 })).toMatchObject({
-      allowed: false,
-      needsConfirmation: true,
-    });
-    expect(evaluateSpend({ ...spend, workspaceCapEur: 0, confirmedBy: USER }).allowed).toBe(true);
-  });
-
-  it('i video chiedono sempre conferma, anche sotto il tetto', () => {
-    expect(evaluateSpend({ ...spend, kind: 'video' })).toMatchObject({
-      allowed: false,
-      needsConfirmation: true,
-    });
-    expect(evaluateSpend({ ...spend, kind: 'video', confirmedBy: USER }).allowed).toBe(true);
-  });
-
-  it('le immagini partono in autonomia entro il tetto e chiedono conferma oltre', () => {
-    expect(evaluateSpend(spend).allowed).toBe(true);
-    expect(evaluateSpend({ ...spend, spentThisMonthEur: 19.8 })).toMatchObject({
+  it('senza regola di spesa configurata ogni spesa chiede conferma (si fallisce chiusi)', async () => {
+    const gate = new ActionGate(store(null));
+    expect(await gate.authorizeSpend({ ...base, estimatedEur: 0.1 })).toMatchObject({
       allowed: false,
       needsConfirmation: true,
     });
   });
 
-  it('una spesa a costo zero non chiede conferma', () => {
-    expect(evaluateSpend({ ...spend, workspaceCapEur: 0, estimatedEur: 0 }).allowed).toBe(true);
+  it('decide la porta SpendPolicy: autonomia o conferma, con i motivi', async () => {
+    const gate = new ActionGate(store(null), { spendPolicy: policy });
+    expect((await gate.authorizeSpend({ ...base, estimatedEur: 0.1 })).allowed).toBe(true);
+    const video = await gate.authorizeSpend({ ...base, kind: 'video', estimatedEur: 1 });
+    expect(video).toMatchObject({ allowed: false, needsConfirmation: true });
+    expect(video.allowed ? '' : video.reason).toContain('video');
+    expect(
+      (await gate.authorizeSpend({ ...base, kind: 'video', estimatedEur: 1, confirmedBy: USER })).allowed,
+    ).toBe(true);
   });
 
-  it("oltre il tetto per run dell'agente serve conferma", () => {
-    expect(evaluateSpend({ ...spend, maxPerRunEur: 0.2 })).toMatchObject({ allowed: false });
+  it('il tetto è quello del workspace; quello del cliente è un sotto-tetto facoltativo', async () => {
+    seen.length = 0;
+    calls.length = 0;
+    const gate = new ActionGate(store(null), { spendPolicy: policy });
+    await gate.authorizeSpend({ ...base, estimatedEur: 0.1, now: new Date('2026-12-31T23:30:00Z') });
+    expect(seen[0]).toMatchObject({ workspaceCapEur: 50, clientCapEur: null, spentThisMonthEur: 1 });
+    // mese nel fuso di Roma: le 23:30 UTC del 31 dicembre sono già gennaio
+    expect(calls[0]?.month).toBe('2027-01');
+    const withSub = new ActionGate(store(5), { spendPolicy: policy });
+    await withSub.authorizeSpend({ ...base, estimatedEur: 0.1 });
+    expect(seen[1]).toMatchObject({ clientCapEur: 5, spentThisMonthClientEur: 1 });
+  });
+});
+
+describe('mese nel fuso di Roma', () => {
+  it('romeMonth usa Europe/Rome, non UTC', () => {
+    expect(romeMonth(new Date('2026-12-31T23:30:00Z'))).toBe('2027-01');
+    expect(romeMonth(new Date('2026-12-31T22:30:00Z'))).toBe('2026-12');
   });
 });

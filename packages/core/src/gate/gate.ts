@@ -6,7 +6,10 @@ import {
   type Id,
   levelRequiresApproval,
   type MemberRole,
+  type SpendKind,
+  type SpendPolicy,
 } from '../contracts/index.ts';
+import { DEFAULT_TIME_ZONE, romeMonth } from '../defaults/time.ts';
 import type { HqStore } from '../store/extensions.ts';
 
 export type GateCode =
@@ -129,47 +132,6 @@ export function evaluateAction(input: ActionGateInput): GateDecision {
 }
 
 // -----------------------------------------------------------------------------
-// Spese a consumo
-// -----------------------------------------------------------------------------
-
-export type SpendKind = 'image' | 'video' | 'audio' | 'other';
-
-export interface SpendGateInput {
-  kind: SpendKind;
-  estimatedEur: number;
-  /** Tetto mensile del workspace e del cliente (0 = ogni generazione chiede conferma). */
-  workspaceCapEur: number;
-  clientCapEur: number;
-  spentThisMonthEur: number;
-  /** Tetto per singola run dal manifest. */
-  maxPerRunEur?: number;
-  /** Persona che ha confermato esplicitamente la spesa. */
-  confirmedBy?: Id | null;
-}
-
-/**
- * Regole di spesa: i video chiedono sempre conferma; con tetto a 0 € ogni spesa chiede conferma;
- * le immagini partono in autonomia solo entro il tetto mensile. Una spesa gratuita non serve confermarla.
- */
-export function evaluateSpend(input: SpendGateInput): GateDecision {
-  if (input.estimatedEur <= 0) return { allowed: true, note: 'nessun costo' };
-  const confirmed = Boolean(input.confirmedBy);
-  let needs: string | null = null;
-  if (input.kind === 'video') needs = 'i video richiedono sempre conferma';
-  else if (input.workspaceCapEur <= 0 || input.clientCapEur <= 0)
-    needs = 'tetto di spesa a 0 €: ogni spesa richiede conferma';
-  else if (input.spentThisMonthEur + input.estimatedEur > Math.min(input.workspaceCapEur, input.clientCapEur))
-    needs = `la spesa supera il tetto mensile (${Math.min(input.workspaceCapEur, input.clientCapEur)} €)`;
-  else if (input.maxPerRunEur !== undefined && input.estimatedEur > input.maxPerRunEur)
-    needs = `la spesa supera il tetto per run dell'agente (${input.maxPerRunEur} €)`;
-
-  if (needs && !confirmed)
-    return deny('needs_confirmation', `${needs}: stima ${input.estimatedEur.toFixed(2)} €`, true);
-  if (needs) return { allowed: true, note: `confermata da ${input.confirmedBy}` };
-  return { allowed: true, note: 'entro il tetto mensile' };
-}
-
-// -----------------------------------------------------------------------------
 // Gate con accesso ai dati
 // -----------------------------------------------------------------------------
 
@@ -186,18 +148,31 @@ export interface AuthorizeSpendParams {
   workspaceId: Id;
   clientId: Id | null;
   kind: SpendKind;
-  estimatedEur: number;
-  maxPerRunEur?: number;
+  /** Stima in euro; null = non stimabile. */
+  estimatedEur: number | null;
+  unverified?: boolean;
+  maxPerRunEur?: number | null;
+  spentInRunEur?: number;
+  /** Persona che ha confermato esplicitamente la spesa. */
   confirmedBy?: Id | null;
   now?: Date;
+}
+
+export interface ActionGateOptions {
+  /** Regola di spesa (di solito `costsSpendPolicy` di @hq/costs). Senza, ogni spesa chiede conferma. */
+  spendPolicy?: SpendPolicy;
+  /** Fuso del mese di spesa (default Europe/Rome). */
+  timeZone?: string;
 }
 
 /** Gate collegato al DataStore: carica bozza, approvatore, account e tetti, poi decide. */
 export class ActionGate {
   private readonly store: HqStore;
+  private readonly options: ActionGateOptions;
 
-  constructor(store: HqStore) {
+  constructor(store: HqStore, options: ActionGateOptions = {}) {
     this.store = store;
+    this.options = options;
   }
 
   loadDraft(draftId: Id): Promise<Draft | null> {
@@ -231,23 +206,46 @@ export class ActionGate {
     if (!d.allowed) throw new GateError(d);
   }
 
+  /**
+   * Spese a consumo: decide la regola iniettata (`SpendPolicy`, una sola in tutto il progetto). Il tetto è
+   * quello del workspace; quello del cliente, se impostato, è un sotto-tetto. Mese nel fuso di Roma.
+   * Senza regola configurata si fallisce chiusi: ogni spesa chiede conferma.
+   */
   async authorizeSpend(params: AuthorizeSpendParams): Promise<GateDecision> {
+    const confirmed = Boolean(params.confirmedBy);
+    const policy = this.options.spendPolicy;
+    if (!policy) {
+      return confirmed
+        ? { allowed: true, note: `confermata da ${params.confirmedBy} (nessuna regola di spesa configurata)` }
+        : deny('needs_confirmation', 'nessuna regola di spesa configurata: ogni spesa chiede conferma', true);
+    }
     const settings = await this.store.workspaces.getSettings(params.workspaceId);
     const client = params.clientId ? await this.store.clients.get(params.clientId) : null;
-    const month = (params.now ?? new Date()).toISOString().slice(0, 7);
-    const spent = await this.store.costs.monthTotalEur(
-      params.workspaceId,
-      month,
-      params.clientId ? { clientId: params.clientId } : {},
-    );
-    return evaluateSpend({
+    const month = romeMonth(params.now ?? new Date(), this.options.timeZone ?? DEFAULT_TIME_ZONE);
+    const spent = await this.store.costs.monthTotalEur(params.workspaceId, month);
+    const clientCapEur = client?.monthlySpendCapEur ?? null;
+    const spentClient =
+      clientCapEur != null && params.clientId
+        ? await this.store.costs.monthTotalEur(params.workspaceId, month, { clientId: params.clientId })
+        : 0;
+    const decision = policy.decide({
       kind: params.kind,
       estimatedEur: params.estimatedEur,
+      unverified: params.unverified ?? false,
       workspaceCapEur: settings.monthlySpendCapEur,
-      clientCapEur: client ? client.monthlySpendCapEur : settings.monthlySpendCapEur,
       spentThisMonthEur: spent,
-      maxPerRunEur: params.maxPerRunEur,
-      confirmedBy: params.confirmedBy,
+      clientCapEur,
+      spentThisMonthClientEur: spentClient,
+      maxPerRunEur: params.maxPerRunEur ?? null,
+      spentInRunEur: params.spentInRunEur ?? 0,
     });
+    if (decision.mode === 'autonomous') return { allowed: true, note: 'entro il tetto mensile' };
+    const amount =
+      params.estimatedEur == null ? 'costo non stimabile' : `stima ${params.estimatedEur.toFixed(2)} €`;
+    if (!confirmed) return deny('needs_confirmation', `${decision.reasons.join('; ')}: ${amount}`, true);
+    return {
+      allowed: true,
+      note: `confermata da ${params.confirmedBy}${decision.exceedsCap ? ' (oltre il tetto: lo segnala il registro)' : ''}`,
+    };
   }
 }

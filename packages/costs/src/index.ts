@@ -14,6 +14,7 @@ export {
 } from './ledger.ts';
 export {
   ALERT_WARNING_RATIO,
+  costsSpendPolicy,
   decideSpend,
   type SpendDecision,
   type SpendMode,

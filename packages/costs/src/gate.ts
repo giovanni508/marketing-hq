@@ -77,7 +77,7 @@ export class SpendGate {
       model: request.model,
       units: check.estimate.units,
       unit: check.estimate.unit ?? 'generation',
-      estimatedEur: check.estimate.costEur ?? 0,
+      estimatedEur: check.estimate.costEur,
       mode: check.decision.mode,
     });
   }

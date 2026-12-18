@@ -262,3 +262,28 @@ describe('avvisi per la parete schermi', () => {
     expect(logged[1]?.clientId).toBe(PILOT_CLIENT_ID);
   });
 });
+
+describe('registro: spesa confermata a costo ignoto', () => {
+  it('non entra a 0 € in silenzio: la voce è marcata costUnknown', async () => {
+    const { gate, repo } = setup();
+    const request = { service: 'muapi', model: 'modello-non-a-listino', kind: 'image' as const };
+    const check = await gate.check({ workspaceId: WS, request, workspaceCapEur: 0, now: NOW });
+    expect(check.estimate.costEur).toBeNull();
+    const entry = await gate.record(check, { workspaceId: WS, request, confirmedBy: U.giovanni });
+    expect(entry.costUnknown).toBe(true);
+    expect(repo.entries[0]?.costUnknown).toBe(true);
+  });
+
+  it('con il costo reale noto la voce non è marcata', async () => {
+    const { gate } = setup();
+    const request = { service: 'muapi', model: 'modello-non-a-listino', kind: 'image' as const };
+    const check = await gate.check({ workspaceId: WS, request, workspaceCapEur: 0, now: NOW });
+    const entry = await gate.record(check, {
+      workspaceId: WS,
+      request,
+      confirmedBy: U.giovanni,
+      actualEur: 0.2,
+    });
+    expect(entry.costUnknown).toBeFalsy();
+  });
+});

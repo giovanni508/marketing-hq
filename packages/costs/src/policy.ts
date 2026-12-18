@@ -1,3 +1,4 @@
+import type { SpendPolicyInput as CoreSpendInput, SpendPolicy, SpendPolicyDecision } from '@hq/core';
 import type { CostEstimate, GenerationKind } from './pricing.ts';
 
 /** Margine sulle stime non confermate quando si confrontano con il tetto (meglio sovrastimare). */
@@ -39,7 +40,7 @@ export interface SpendDecision {
  * - le immagini (e l'audio) partono in autonomia solo se la stima è nota e sta entro il tetto mensile
  *   rimasto, entro il tetto della run e, se impostato, entro quello del cliente;
  * - i video chiedono sempre conferma;
- * - senza stima nota si chiede conferma.
+ * - senza stima nota, o con stima a 0 €, si chiede conferma.
  * Una conferma non cancella il tetto: se lo si supera, `exceedsCap` lo segnala (la bozza di spesa la approva il Capo).
  */
 export function decideSpend(input: SpendPolicyInput): SpendDecision {
@@ -58,6 +59,7 @@ export function decideSpend(input: SpendPolicyInput): SpendDecision {
   if (input.kind === 'video' || est.listedKind === 'video') reasons.push('i video chiedono sempre conferma');
   if (workspaceCapEur <= 0) reasons.push('tetto mensile a 0 €: ogni generazione chiede conferma');
   if (compared == null) reasons.push(`costo non stimabile${est.reason ? ` (${est.reason})` : ''}`);
+  else if (compared <= 0) reasons.push('stima a 0 €: un costo nullo va confermato a mano');
   if (input.clientCapEur != null && input.clientCapEur <= 0)
     reasons.push('tetto del cliente a 0 €: serve conferma');
 
@@ -88,6 +90,38 @@ export function decideSpend(input: SpendPolicyInput): SpendDecision {
     comparedEur: compared,
   };
 }
+
+/**
+ * La regola di spesa del progetto nella forma della porta `SpendPolicy` del core: l'`ActionGate` la riceve
+ * come dipendenza, così gate e registro costi decidono con la stessa funzione.
+ */
+export const costsSpendPolicy: SpendPolicy = {
+  decide(input: CoreSpendInput): SpendPolicyDecision {
+    const kind: GenerationKind =
+      input.kind === 'video' || input.kind === 'audio' || input.kind === 'speech' ? input.kind : 'image';
+    const est = input.estimatedEur;
+    const estimate: CostEstimate = {
+      costEur: est,
+      units: 1,
+      unit: null,
+      breakdown: est == null ? 'stima non disponibile' : `${est} €`,
+      needsVerification: input.unverified ?? false,
+      source: null,
+      listedKind: input.kind === 'video' ? 'video' : null,
+      ...(est == null ? { reason: 'stima non disponibile' } : {}),
+    };
+    return decideSpend({
+      kind,
+      estimate,
+      workspaceCapEur: input.workspaceCapEur,
+      spentThisMonthEur: input.spentThisMonthEur,
+      maxPerRunEur: input.maxPerRunEur ?? null,
+      spentInRunEur: input.spentInRunEur ?? 0,
+      clientCapEur: input.clientCapEur ?? null,
+      spentThisMonthClientEur: input.spentThisMonthClientEur ?? 0,
+    });
+  },
+};
 
 function fmt(n: number): string {
   return (Math.round(n * 100) / 100).toFixed(2).replace('.', ',');

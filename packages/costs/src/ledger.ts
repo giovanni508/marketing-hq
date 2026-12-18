@@ -1,4 +1,10 @@
-import type { Actor, CollaborationRepository, CostEntry, CostRepository } from '@hq/core';
+import {
+  type Actor,
+  type CollaborationRepository,
+  type CostEntry,
+  type CostRepository,
+  romeMonth,
+} from '@hq/core';
 import { ALERT_WARNING_RATIO } from './policy.ts';
 
 export class CostError extends Error {
@@ -8,11 +14,9 @@ export class CostError extends Error {
   }
 }
 
-/** Mese `AAAA-MM` nel fuso indicato. */
+/** Mese `AAAA-MM` nel fuso indicato (default Roma): la stessa funzione del core. */
 export function monthOf(date: Date, timeZone = 'Europe/Rome'): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit' })
-    .format(date)
-    .slice(0, 7);
+  return romeMonth(date, timeZone);
 }
 
 export interface SpendRecord {
@@ -21,7 +25,8 @@ export interface SpendRecord {
   model: string | null;
   units: number;
   unit: string;
-  estimatedEur: number;
+  /** Stima in euro; null = costo non stimabile (la voce si registra a 0 € con `costUnknown`). */
+  estimatedEur: number | null;
   actualEur?: number | null;
   runId?: string | null;
   draftId?: string | null;
@@ -46,7 +51,8 @@ export class CostLedger {
   async record(r: SpendRecord): Promise<CostEntry> {
     if (r.mode === 'confirm' && !r.confirmedBy)
       throw new CostError("una spesa che richiedeva conferma non ha chi l'ha confermata");
-    if (r.estimatedEur < 0 || (r.actualEur ?? 0) < 0) throw new CostError('importo negativo');
+    if ((r.estimatedEur ?? 0) < 0 || (r.actualEur ?? 0) < 0) throw new CostError('importo negativo');
+    const costUnknown = r.estimatedEur == null && r.actualEur == null;
     return this.repo.record({
       workspaceId: r.workspaceId,
       runId: r.runId ?? null,
@@ -56,11 +62,12 @@ export class CostLedger {
       model: r.model,
       units: r.units,
       unit: r.unit,
-      costEstimatedEur: r.estimatedEur,
+      costEstimatedEur: r.estimatedEur ?? 0,
       costActualEur: r.actualEur ?? null,
       userId: r.userId ?? null,
       accountLabel: r.accountLabel ?? null,
       confirmedBy: r.mode === 'confirm' ? (r.confirmedBy ?? null) : null,
+      ...(costUnknown ? { costUnknown: true } : {}),
     });
   }
 

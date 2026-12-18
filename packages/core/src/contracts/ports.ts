@@ -183,6 +183,43 @@ export interface GhlPort {
 }
 
 // ---------------------------------------------------------------------------
+// Regola di spesa (una sola: `decideSpend` di @hq/costs, iniettata nel gate come `costsSpendPolicy`)
+// ---------------------------------------------------------------------------
+
+export type SpendKind = 'image' | 'video' | 'audio' | 'speech' | 'other';
+
+export interface SpendPolicyInput {
+  kind: SpendKind;
+  /** Stima in euro; null = non stimabile (serve sempre conferma). */
+  estimatedEur: number | null;
+  /** La stima poggia su prezzi non confermati: si confronta con il tetto con un margine. */
+  unverified?: boolean;
+  /** Tetto mensile del workspace: è il vincolo (default 0 € = ogni spesa chiede conferma). */
+  workspaceCapEur: number;
+  /** Speso nel mese (fuso di Roma) da tutte le persone sull'account dell'agenzia. */
+  spentThisMonthEur: number;
+  /** Sotto-tetto facoltativo del cliente: null = vale solo quello del workspace. */
+  clientCapEur?: number | null;
+  spentThisMonthClientEur?: number;
+  /** Tetto per run dal manifest dell'agente. */
+  maxPerRunEur?: number | null;
+  spentInRunEur?: number;
+}
+
+export interface SpendPolicyDecision {
+  mode: 'autonomous' | 'confirm';
+  /** Motivi in italiano, mostrati accanto all'importo nella richiesta di conferma. */
+  reasons: string[];
+  exceedsCap: boolean;
+  comparedEur: number | null;
+}
+
+/** Regola di spesa. Il core non ne ha una sua: la riceve (fallisce chiusa se manca). */
+export interface SpendPolicy {
+  decide(input: SpendPolicyInput): SpendPolicyDecision;
+}
+
+// ---------------------------------------------------------------------------
 // Event bus
 // ---------------------------------------------------------------------------
 

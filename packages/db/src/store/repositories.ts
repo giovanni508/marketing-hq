@@ -15,6 +15,7 @@ import type {
   SocialRepository,
   WorkspaceRepository,
 } from '@hq/core';
+import { monthBoundsUtc } from '@hq/core';
 import { type Filter, f, type Gateway, HqStoreError, type Row } from './gateway.ts';
 import {
   actorToColumns,
@@ -607,13 +608,12 @@ function costs(g: Gateway): CostRepository {
       return mapCost(first(await g.insert('cost_ledger', toRow(input)), 'costo'));
     },
     async monthTotalEur(workspaceId, month, options = {}) {
-      const [y, m] = month.split('-').map(Number) as [number, number];
-      const from = new Date(Date.UTC(y, m - 1, 1)).toISOString();
-      const to = new Date(Date.UTC(y, m, 1)).toISOString();
+      // Il mese è quello del calendario di Roma (stesso fuso del gate e del registro costi).
+      const { from, to } = monthBoundsUtc(month);
       const where: Filter[] = [
         f.eq('workspace_id', workspaceId),
-        f.gte('created_at', from),
-        f.lt('created_at', to),
+        f.gte('created_at', from.toISOString()),
+        f.lt('created_at', to.toISOString()),
       ];
       if (options.clientId) where.push(f.eq('client_id', options.clientId));
       if (options.service) where.push(f.eq('service', options.service));

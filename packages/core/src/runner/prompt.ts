@@ -95,7 +95,7 @@ export function renderContext(
 
   parts.push(
     '## Budget',
-    `Tetto per run: ${ctx.budget.maxPerRunEur} €. Tetto mensile del cliente: ${ctx.budget.clientMonthlyCapEur} € (0 = ogni spesa a consumo chiede conferma). Speso nel mese: ${ctx.budget.spentThisMonthEur.toFixed(2)} €.`,
+    `Tetto per run: ${ctx.budget.maxPerRunEur} €. Tetto mensile del workspace: ${ctx.budget.workspaceMonthlyCapEur} € (0 = ogni spesa a consumo chiede conferma)${ctx.budget.clientMonthlyCapEur != null ? `; sotto-tetto del cliente: ${ctx.budget.clientMonthlyCapEur} €` : ''}. Speso nel mese dal workspace: ${ctx.budget.spentThisMonthEur.toFixed(2)} €.`,
   );
   return parts.join('\n\n');
 }

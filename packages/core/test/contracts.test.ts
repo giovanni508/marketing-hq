@@ -206,3 +206,13 @@ describe('Regole di dominio', () => {
     );
   });
 });
+
+describe('Client: sotto-tetto di spesa facoltativo', () => {
+  it('senza indicazione il tetto del cliente è null (vale quello del workspace)', async () => {
+    const { Client } = await import('../src/index.ts');
+    const { pilotClient } = await import('../src/fixtures/index.ts');
+    const { monthlySpendCapEur: _drop, ...rest } = pilotClient;
+    expect(Client.parse(rest).monthlySpendCapEur).toBeNull();
+    expect(Client.parse({ ...rest, monthlySpendCapEur: 5 }).monthlySpendCapEur).toBe(5);
+  });
+});

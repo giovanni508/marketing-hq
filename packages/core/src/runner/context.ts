@@ -12,6 +12,7 @@ import {
   type MemoryScope,
   RunContext,
 } from '../contracts/index.ts';
+import { DEFAULT_TIME_ZONE, romeMonth } from '../defaults/time.ts';
 import type { HqStore } from '../store/extensions.ts';
 
 /** Fornisce i file del playbook di un settore (`playbooks/<settore>/*.md`). */
@@ -119,7 +120,7 @@ export async function composeRunContext(deps: ComposeDeps, params: ComposeParams
   let client: RunContext['client'] = null;
   let sectorIds: string[] = [];
   let materials: DriveFileEntry[] = [];
-  let clientCap = 0;
+  let clientCap: number | null = null;
   let clientRow: Awaited<ReturnType<HqStore['clients']['get']>> = null;
 
   if (params.clientId) {
@@ -191,8 +192,7 @@ export async function composeRunContext(deps: ComposeDeps, params: ComposeParams
   const settings = await store.workspaces.getSettings(params.workspaceId);
   const spent = await store.costs.monthTotalEur(
     params.workspaceId,
-    now.toISOString().slice(0, 7),
-    params.clientId ? { clientId: params.clientId } : {},
+    romeMonth(now, settings.timezone ?? DEFAULT_TIME_ZONE),
   );
 
   const clientOverrides = params.clientId

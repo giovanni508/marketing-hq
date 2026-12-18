@@ -101,7 +101,7 @@ on conflict do nothing;
 
 -- Cliente pilota finto (docs/DOMANDE.md, punto 4)
 insert into public.clients (id, workspace_id, slug, name, status, website, description, brand_voice, services, price_list, competitors, monthly_spend_cap_eur) values
-  ('00000000-0000-4000-8000-0000000000c1', '00000000-0000-4000-8000-000000000002', 'palestra-demo-pilota', 'Palestra Demo Pilota', 'active', 'https://example.com', 'Palestra di quartiere con sala pesi, corsi di gruppo e personal training.', 'Diretto, motivante, mai aggressivo. Dai del tu. Niente promesse di risultati garantiti.', array['Abbonamento sala pesi', 'Corsi di gruppo', 'Personal training']::text[], '{"mensile":49,"trimestrale":129,"annuale":449,"personal_10_sedute":350}'::jsonb, '[{"name":"Palestra Concorrente Demo","website":"https://example.org"}]'::jsonb, 0)
+  ('00000000-0000-4000-8000-0000000000c1', '00000000-0000-4000-8000-000000000002', 'palestra-demo-pilota', 'Palestra Demo Pilota', 'active', 'https://example.com', 'Palestra di quartiere con sala pesi, corsi di gruppo e personal training.', 'Diretto, motivante, mai aggressivo. Dai del tu. Niente promesse di risultati garantiti.', array['Abbonamento sala pesi', 'Corsi di gruppo', 'Personal training']::text[], '{"mensile":49,"trimestrale":129,"annuale":449,"personal_10_sedute":350}'::jsonb, '[{"name":"Palestra Concorrente Demo","website":"https://example.org"}]'::jsonb, null)
 on conflict do nothing;
 insert into public.client_accounts (id, workspace_id, client_id, service, kind, external_id, label) values
   ('5c1af39e-e23a-4f63-bd8e-193e67680749', '00000000-0000-4000-8000-000000000002', '00000000-0000-4000-8000-0000000000c1', 'ghl', 'location', 'loc_demo_001', 'Location demo'),

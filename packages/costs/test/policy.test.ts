@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decideSpend, estimateCost, UNVERIFIED_MARGIN } from '../src/index.ts';
+import { costsSpendPolicy, decideSpend, estimateCost, UNVERIFIED_MARGIN } from '../src/index.ts';
 
 const img = estimateCost({ service: 'muapi', model: 'flux-kontext-pro-t2i', kind: 'image', count: 1 }); // ~0,0285 €
 const base = { kind: 'image' as const, estimate: img, workspaceCapEur: 10, spentThisMonthEur: 0 };
@@ -97,5 +97,59 @@ describe('regole di spesa: casi limite', () => {
     expect(decideSpend({ ...base, workspaceCapEur: Number.NaN }).mode).toBe('confirm');
     expect(decideSpend({ ...base, workspaceCapEur: undefined as unknown as number }).mode).toBe('confirm');
     expect(decideSpend({ ...base, spentThisMonthEur: Number.NaN }).mode).toBe('confirm');
+  });
+});
+
+describe('regola unica di spesa (porta SpendPolicy del core)', () => {
+  it('stima a 0 €: chiede conferma anche con un tetto alto (un costo nullo non è credibile)', () => {
+    const d = decideSpend({ ...base, estimate: { ...img, costEur: 0 }, workspaceCapEur: 100 });
+    expect(d.mode).toBe('confirm');
+    expect(d.reasons.join(' ')).toContain('0 €');
+  });
+
+  it('costsSpendPolicy applica decideSpend alla forma del core', () => {
+    expect(
+      costsSpendPolicy.decide({
+        kind: 'image',
+        estimatedEur: 0.03,
+        workspaceCapEur: 10,
+        spentThisMonthEur: 0,
+      }).mode,
+    ).toBe('autonomous');
+    expect(
+      costsSpendPolicy.decide({
+        kind: 'image',
+        estimatedEur: null,
+        workspaceCapEur: 10,
+        spentThisMonthEur: 0,
+      }).mode,
+    ).toBe('confirm');
+    expect(
+      costsSpendPolicy.decide({
+        kind: 'video',
+        estimatedEur: 0.5,
+        workspaceCapEur: 1000,
+        spentThisMonthEur: 0,
+      }).mode,
+    ).toBe('confirm');
+    // stima non verificata: il margine si applica prima del confronto con il tetto
+    const d = costsSpendPolicy.decide({
+      kind: 'image',
+      estimatedEur: 1,
+      unverified: true,
+      workspaceCapEur: 1.1,
+      spentThisMonthEur: 0,
+    });
+    expect(d).toMatchObject({ mode: 'confirm', exceedsCap: true, comparedEur: UNVERIFIED_MARGIN });
+    // il sotto-tetto del cliente è facoltativo: null = vale solo quello del workspace
+    expect(
+      costsSpendPolicy.decide({
+        kind: 'image',
+        estimatedEur: 0.03,
+        workspaceCapEur: 10,
+        spentThisMonthEur: 0,
+        clientCapEur: null,
+      }).mode,
+    ).toBe('autonomous');
   });
 });

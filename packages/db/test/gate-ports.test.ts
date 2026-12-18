@@ -9,6 +9,7 @@ import {
   SocialFlow,
   SocialFlowError,
 } from '@hq/core';
+import { costsSpendPolicy } from '@hq/costs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { CLIENT, createWorld, errorOf, sleep, U, type World, WS } from './world.ts';
 
@@ -150,21 +151,40 @@ describe('porte protette dal gate', () => {
     expect(inner.calls.filter((c) => c.method === 'publishPost')).toHaveLength(1);
   });
 
-  it('spese a consumo: con tetto 0 € serve sempre conferma, i video sempre', async () => {
-    const gate = new ActionGate(w.capo);
+  it('spese a consumo: una sola regola (decideSpend di @hq/costs) attraverso il gate', async () => {
+    const gate = new ActionGate(w.capo, { spendPolicy: costsSpendPolicy });
     const base = { workspaceId: WS, clientId: CLIENT, kind: 'image' as const, estimatedEur: 0.4 };
+    // tetto del workspace a 0 € (default): sempre conferma
     expect(await gate.authorizeSpend(base)).toMatchObject({ allowed: false, needsConfirmation: true });
     expect((await gate.authorizeSpend({ ...base, confirmedBy: U.giovanni })).allowed).toBe(true);
+    // il cliente non ha un sotto-tetto (null): vale solo il tetto del workspace
+    expect((await w.capo.clients.get(CLIENT))?.monthlySpendCapEur).toBeNull();
     await w.capo.workspaces.updateSettings(WS, { monthlySpendCapEur: 50 });
-    await w.capo.clients.update(CLIENT, { monthlySpendCapEur: 20 });
     expect((await gate.authorizeSpend(base)).allowed).toBe(true);
+    // stima ignota o a 0 €: conferma
+    expect(await gate.authorizeSpend({ ...base, estimatedEur: null })).toMatchObject({ allowed: false });
+    expect(await gate.authorizeSpend({ ...base, estimatedEur: 0 })).toMatchObject({ allowed: false });
     expect(await gate.authorizeSpend({ ...base, kind: 'video', estimatedEur: 3 })).toMatchObject({
       allowed: false,
       needsConfirmation: true,
     });
-    expect(await gate.authorizeSpend({ ...base, estimatedEur: 25 })).toMatchObject({ allowed: false });
+    // sotto-tetto del cliente: vincola sotto quello del workspace
+    await w.capo.clients.update(CLIENT, { monthlySpendCapEur: 0.3 });
+    expect(await gate.authorizeSpend(base)).toMatchObject({ allowed: false });
+    await w.capo.clients.update(CLIENT, { monthlySpendCapEur: null });
+    expect(await gate.authorizeSpend({ ...base, estimatedEur: 60 })).toMatchObject({ allowed: false });
     await w.capo.workspaces.updateSettings(WS, { monthlySpendCapEur: 0 });
-    await w.capo.clients.update(CLIENT, { monthlySpendCapEur: 0 });
+  });
+
+  it('spesa del mese contata nel fuso di Roma', async () => {
+    const decBefore = await w.capo.costs.monthTotalEur(WS, '2026-12');
+    await w.root.db.pg.query(
+      `insert into public.cost_ledger (workspace_id, service, units, unit, cost_estimated_eur, created_at)
+       values ($1, 'muapi', 1, 'generation', 7, '2026-12-31T23:30:00Z')`,
+      [WS],
+    );
+    expect(await w.capo.costs.monthTotalEur(WS, '2027-01')).toBe(7);
+    expect(await w.capo.costs.monthTotalEur(WS, '2026-12')).toBe(decBefore);
   });
 });
 

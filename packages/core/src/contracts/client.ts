@@ -19,8 +19,11 @@ export const Client = z.object({
   /** Listino: struttura libera (voci, prezzi, condizioni). */
   priceList: JsonObject.nullable(),
   competitors: z.array(z.object({ name: z.string(), website: z.url().optional() })).default([]),
-  /** Tetto mensile di spesa a consumo per questo cliente (0 = sempre conferma). */
-  monthlySpendCapEur: Eur.default(0),
+  /**
+   * Sotto-tetto mensile facoltativo per questo cliente (null = nessuno: vale solo il tetto del workspace,
+   * che resta il vincolo). 0 = ogni spesa per questo cliente chiede conferma.
+   */
+  monthlySpendCapEur: Eur.nullable().default(null),
   createdAt: IsoDateTime,
   updatedAt: IsoDateTime,
 });
