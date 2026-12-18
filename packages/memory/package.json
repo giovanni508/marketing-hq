@@ -9,7 +9,8 @@
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run --passWithNoTests",
+    "build": "tsc -p tsconfig.build.json"
   },
   "dependencies": {
     "@hq/core": "workspace:*",
@@ -19,5 +20,8 @@
   },
   "devDependencies": {
     "@hq/db": "workspace:*"
+  },
+  "bin": {
+    "hq-memory": "./dist/mcp.js"
   }
 }
