@@ -28,9 +28,9 @@ _Ultimo aggiornamento: 2026-12-18, sessione principale (coordinamento, Opus)_
 | backend (core) | Sonnet | `feat/backend` | DataStore, registry, runner, executor, gate, coda, scheduler, porte finte | ✅ fatto (`5d47037`, 194 test), in revisione |
 | backend (moduli) | Sonnet | `feat/backend-moduli` (worktree) | Drive, memoria + MCP hq-memory, learning, taxonomy, connettori, costi | ⏸️ fermo: attende un permesso per Bash da approvare nell'app |
 | frontend | Sonnet | `feat/frontend` (worktree) | La Caverna, UI v1 su dati finti | 🔨 al lavoro |
-| prompt-engineer | Opus | `feat/prompts` | 19 manifest, prompt, rubriche, evals, ghl-builder, CONNETTORI.md | ✅ fatto (`52fc118`), in revisione |
+| prompt-engineer | Opus | `feat/prompts` | 19 manifest, prompt, rubriche, evals, ghl-builder, CONNETTORI.md | ✅ revisionato e unito su `main` (`12db1f2`) |
 | qa | Haiku | — | Test dei branch | 🕒 a branch finiti |
-| revisore | Opus | — | Revisione e merge | 🔨 revisione di `feat/prompts` e `feat/backend` |
+| revisore | Opus | — | Revisione e merge | ✅ `feat/prompts` · 🔨 `feat/backend` |
 | documentazione | Haiku | — | README, changelog | 🕒 a fine fase |
 
 ## Blocchi
@@ -62,6 +62,15 @@ _Ultimo aggiornamento: 2026-12-18, sessione principale (coordinamento, Opus)_
 9. `AutomationSpec`: indicare se un'automazione gira per cliente o per workspace.
 10. Scheduler: rispettare `defaultEnabled` dei manifest; layout dei playbook (`playbooks/<settore>/<sottosettore>/`).
 11. Job di pubblicazione dei post programmati (Facebook) ancora da scrivere.
+
+### Da chiudere prima di far girare i pilota su run vere (dal revisore)
+
+- **Un solo formato di consegna**: i prompt usano `hq-output/1` con più bozze per run (es. una per recensione), il runner chiede un unico blocco e crea una sola bozza. Si allinea il runner a `hq-output/1` con il nuovo contratto `AgentRunOutput`.
+- **Solo strumenti di lettura** nelle run senza `approvedDraft` (oggi il registry concede interi server MCP).
+- **Alfred non valuta gli health-check** di Victor Stone (altrimenti ~96 run Opus al giorno).
+- Kara Danvers: delimitare le risposte automatiche; tetto per run di Tony coerente con la stima video; rubriche ed evals anche per Alfred e Victor Stone.
+- Verificare l'area `ad-publishing` del connettore GHL come alternativa per un account Meta per cliente.
+- Sette affermazioni sui connettori senza fonte citata in `docs/CONNETTORI.md` e nella skill `ghl-builder`: da verificare.
 
 ## Skill usate per step
 
