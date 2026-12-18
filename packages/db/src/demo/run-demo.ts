@@ -124,9 +124,14 @@ export async function runDemo(options: DemoOptions = {}): Promise<DemoResult> {
       },
     }) +
     '\n```';
+  // I criteri vengono dalla rubrica del manifest caricato (reale o di esempio), così la demo resta valida
+  // anche quando cambia la rubrica di Clark Kent. Primo giro: un criterio sotto soglia; secondo: tutti sopra.
+  const criteria = (registry.get('clark-kent')?.manifest.eval.rubric ?? []).map((c) => c.id);
+  if (criteria.length === 0) throw new Error('rubrica di Clark Kent non trovata');
+  const tonoCriterion = criteria.includes('tono-brand') ? 'tono-brand' : criteria[0];
   const verdicts = [
-    { 'tono-brand': 4.4, empatia: 4.8, italiano: 5 },
-    { 'tono-brand': 4.8, empatia: 4.9, italiano: 5 },
+    Object.fromEntries(criteria.map((c) => [c, c === tonoCriterion ? 4.4 : 4.8])),
+    Object.fromEntries(criteria.map((c) => [c, 4.8])),
   ];
   let critiqueN = 0;
   const executor = new FakeExecutor((req: ClaudeRunRequest): FakeReply => {
@@ -191,22 +196,25 @@ export async function runDemo(options: DemoOptions = {}): Promise<DemoResult> {
   log(`Testo proposto: ${(draft.payload as { testo: string }).testo}`);
 
   const gate = new ActionGate(capo);
+  const publishReply = async ({ payload }: { payload: unknown }) => {
+    const p = payload as { reviewId: string; testo: string };
+    const guarded = guardGhl(ghl, { workspaceId: WS, clientId: CLIENT, agentSlug: 'clark-kent', gate });
+    await guarded.replyToReview({
+      locationId: 'loc_demo_001',
+      reviewId: p.reviewId,
+      text: p.testo,
+      draftId: draft.id,
+    });
+    return { result: { pubblicata: true, reviewId: p.reviewId, simulata: true } };
+  };
   const executorOfActions = new ApprovedActionExecutor({
     store: capo,
     bus,
     agents: registry,
+    // Il manifest reale chiama l'azione `pubblica-risposta`, quello di esempio `rispondi-recensione`.
     handlers: {
-      'clark-kent.rispondi-recensione': async ({ payload }) => {
-        const p = payload as { reviewId: string; testo: string };
-        const guarded = guardGhl(ghl, { workspaceId: WS, clientId: CLIENT, agentSlug: 'clark-kent', gate });
-        await guarded.replyToReview({
-          locationId: 'loc_demo_001',
-          reviewId: p.reviewId,
-          text: p.testo,
-          draftId: draft.id,
-        });
-        return { result: { pubblicata: true, reviewId: p.reviewId, simulata: true } };
-      },
+      'clark-kent.pubblica-risposta': publishReply,
+      'clark-kent.rispondi-recensione': publishReply,
     },
   });
 
