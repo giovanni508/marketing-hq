@@ -28,7 +28,16 @@ export function useMediaQuery(q: string): boolean {
 
 export const useReducedMotion = () => useMediaQuery('(prefers-reduced-motion: reduce)');
 
-/** True se il file esiste (controllo HEAD). Serve per i GLB e le immagini che arrivano dal 3D. */
+let assetList: Promise<string[]> | null = null;
+const loadAssets = () => {
+  assetList ??= fetch('/api/assets')
+    .then((r) => r.json() as Promise<{ files: string[] }>)
+    .then((j) => j.files)
+    .catch(() => []);
+  return assetList;
+};
+
+/** True se il file esiste in `public/models` o `public/images` (elenco dal server, niente richieste 404). */
 export function useAssetExists(url: string | null): boolean | null {
   const [ok, setOk] = useState<boolean | null>(null);
   useEffect(() => {
@@ -37,9 +46,7 @@ export function useAssetExists(url: string | null): boolean | null {
       return;
     }
     let off = false;
-    fetch(url, { method: 'HEAD' })
-      .then((r) => !off && setOk(r.ok && !(r.headers.get('content-type') ?? '').includes('text/html')))
-      .catch(() => !off && setOk(false));
+    loadAssets().then((files) => !off && setOk(files.includes(url)));
     return () => {
       off = true;
     };
