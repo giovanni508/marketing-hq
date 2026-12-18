@@ -64,7 +64,8 @@ function buildWhere(where: Filter[] | undefined, params: unknown[]): string {
         return `${col} is not null`;
       case 'in': {
         params.push(flt.value);
-        return `${col} = any($${params.length})`;
+        // Confronto come testo: gli array di enum non si serializzano come parametri.
+        return `${col}::text = any($${params.length}::text[])`;
       }
       case 'prefix': {
         params.push(`${String(flt.value).replace(/[\\%_]/g, '\\$&')}%`);
