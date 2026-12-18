@@ -263,6 +263,15 @@ describe('scheduler: eventi e dopo approvazione', () => {
     expect(other.enqueued).toHaveLength(1);
   });
 
+  it('un evento senza cliente crea un solo job di workspace, non uno per ogni cliente', async () => {
+    const s = new Scheduler({ store: w.capo, manifests: withEventAutomation });
+    const r = await s.handleEvent(
+      evt('evt-ws-1', 'run.finished', { agentSlug: 'victor-stone', clientId: null as never }, null),
+    );
+    expect(r.enqueued).toHaveLength(1);
+    expect(r.enqueued[0]).toMatchObject({ automationId: 'clark-kent.dopo-run', clientId: null });
+  });
+
   it('collegato al bus: client.created fa partire le automazioni', async () => {
     const s = new Scheduler({ store: w.capo, manifests: withEventAutomation });
     const off = s.attachBus(w.bus);

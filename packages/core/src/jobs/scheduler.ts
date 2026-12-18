@@ -239,7 +239,13 @@ export class Scheduler {
         continue;
       }
       const { on, skipped } = await this.eligibleClients(event.workspaceId, manifest, automation, cache);
-      const targets = event.clientId ? on.filter((c) => c === event.clientId) : on;
+      // Evento di un cliente: solo quel cliente. Evento senza cliente (es. run di workspace, health-check):
+      // un solo job di workspace, mai uno per ogni cliente con l'agente acceso.
+      const targets: Array<Id | null> = event.clientId
+        ? on.filter((c) => c === event.clientId)
+        : on.length > 0
+          ? [null]
+          : [];
       report.skipped.push(...skipped.filter((s) => !event.clientId || s.clientId === event.clientId));
       report = merge(
         report,
