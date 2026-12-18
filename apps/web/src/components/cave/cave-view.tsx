@@ -74,7 +74,7 @@ export function CaveView() {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="min-w-0">
           {mode === '3d' ? (
-            <div className="relative h-[clamp(580px,76dvh,800px)] overflow-hidden rounded-ink border-2 border-ink bg-cave-deep shadow-ink">
+            <div className="relative isolate h-[clamp(580px,76dvh,800px)] overflow-hidden rounded-ink border-2 border-ink bg-cave-deep shadow-ink">
               <CaveScene
                 stations={snap.stations}
                 offForClient={off}
@@ -104,13 +104,13 @@ export function CaveView() {
                   );
                 })}
               </ul>
-              <div className="pointer-events-none absolute inset-x-3 bottom-3 flex flex-col items-center gap-2 sm:inset-x-4 sm:bottom-4">
+              <div className="pointer-events-none absolute inset-x-3 bottom-3 z-10 flex flex-col items-center gap-2 sm:inset-x-4 sm:bottom-4">
                 <div className="pointer-events-auto w-full max-w-3xl">
                   <Console snap={snap} />
                 </div>
               </div>
               {card ? (
-                <div className="absolute right-3 top-3 w-[min(24rem,calc(100%-1.5rem))] sm:right-4 sm:top-4">
+                <div className="absolute right-3 top-3 z-10 w-[min(24rem,calc(100%-1.5rem))] sm:right-4 sm:top-4">
                   {card}
                 </div>
               ) : null}
@@ -138,13 +138,13 @@ export function CaveView() {
                 selected={selected}
                 onSelect={setSelected}
               >
-                <div className="absolute inset-x-3 bottom-3 flex justify-center sm:inset-x-4 sm:bottom-4">
+                <div className="absolute inset-x-3 bottom-3 z-10 flex justify-center sm:inset-x-4 sm:bottom-4">
                   <div className="w-full max-w-3xl">
                     <Console snap={snap} />
                   </div>
                 </div>
                 {card ? (
-                  <div className="absolute right-3 top-3 w-[min(24rem,calc(100%-1.5rem))] sm:right-4 sm:top-4">
+                  <div className="absolute right-3 top-3 z-10 w-[min(24rem,calc(100%-1.5rem))] sm:right-4 sm:top-4">
                     {card}
                   </div>
                 ) : null}

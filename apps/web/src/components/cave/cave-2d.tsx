@@ -83,7 +83,7 @@ export function Cave2D({ stations, offForClient, approvals, selected, onSelect, 
     );
 
   return (
-    <div className="relative h-full min-h-[480px] w-full overflow-hidden rounded-ink border-2 border-ink bg-cave-deep shadow-ink">
+    <div className="relative isolate h-full min-h-[480px] w-full overflow-hidden rounded-ink border-2 border-ink bg-cave-deep shadow-ink">
       {img ? (
         // biome-ignore lint/performance/noImgElement: immagine statica del fallback, caricata solo se presente
         <img
@@ -94,7 +94,8 @@ export function Cave2D({ stations, offForClient, approvals, selected, onSelect, 
       ) : (
         <CaveBackdrop approvals={approvals} />
       )}
-      <ul className="absolute inset-0" aria-label="Postazioni">
+      {/* `isolate`: i chip (z-index 10..30) restano sotto la consolle e la scheda passate come children */}
+      <ul className="absolute inset-0 isolate" aria-label="Postazioni">
         {slots.map((slot) => {
           const s = by(slot.slug);
           const p = project2d(slot.angle);

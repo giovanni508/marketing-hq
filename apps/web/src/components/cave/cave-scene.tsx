@@ -22,13 +22,15 @@ import { buildSlots, RING_RADIUS, type Slot } from './layout';
 const INK = '#04060a';
 
 function useToonGradient() {
-  return useMemo(() => {
+  const tex = useMemo(() => {
     const t = new THREE.DataTexture(new Uint8Array([70, 160, 255]), 3, 1, THREE.RedFormat);
     t.minFilter = THREE.NearestFilter;
     t.magFilter = THREE.NearestFilter;
     t.needsUpdate = true;
     return t;
   }, []);
+  useEffect(() => () => tex.dispose(), [tex]);
+  return tex;
 }
 
 interface SceneProps {
@@ -45,8 +47,10 @@ interface SceneProps {
 
 export default function CaveScene(props: SceneProps) {
   return (
+    // `isolate`: le etichette HTML (drei Html, z-index fino a 20) restano in questo contesto di
+    // impilamento, sotto la consolle, la scheda della postazione e l'intestazione fissa.
     <Canvas
-      className="!absolute inset-0"
+      className="!absolute inset-0 isolate"
       dpr={[1, 1.6]}
       camera={{ fov: 42, position: [0, 9, 17], near: 0.1, far: 80 }}
       gl={{ antialias: true, powerPreference: 'high-performance' }}
@@ -196,6 +200,7 @@ function CaveGlb({
 }) {
   const gltf = useGLTF('/models/cave.glb');
   const scene = useMemo(() => toonify(cloneSkinned(gltf.scene), grad, false), [gltf.scene, grad]);
+  useEffect(() => () => disposeToon(scene), [scene]);
   useEffect(() => {
     const out: Record<string, { x: number; z: number; rotY: number }> = {};
     scene.traverse((o) => {
@@ -216,28 +221,43 @@ function CaveGlb({
   return <primitive object={scene} />;
 }
 
+/**
+ * Sostituisce i materiali del GLB con toon a 3 toni (+ contorno a scafo inverso sulle mesh rigide).
+ * Le mesh si raccolgono prima di modificarle: aggiungere lo scafo durante `traverse` lo farebbe visitare
+ * a sua volta, con uno scafo dello scafo all'infinito. I materiali creati qui si rilasciano con `disposeToon`
+ * (geometrie e texture restano alla cache di `useGLTF`).
+ */
 function toonify(root: THREE.Object3D, grad: THREE.Texture, outline: boolean) {
+  const meshes: THREE.Mesh[] = [];
   root.traverse((o) => {
-    const m = o as THREE.Mesh;
-    if (!m.isMesh) return;
-    const old = m.material as THREE.MeshStandardMaterial;
-    m.material = new THREE.MeshToonMaterial({
-      color: old.color ?? '#888',
-      map: old.map ?? null,
+    if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh);
+  });
+  const created: THREE.Material[] = [];
+  for (const m of meshes) {
+    const old = (Array.isArray(m.material) ? m.material[0] : m.material) as THREE.MeshStandardMaterial;
+    const toon = new THREE.MeshToonMaterial({
+      color: old?.color ?? '#888',
+      map: old?.map ?? null,
       gradientMap: grad,
-      emissive: old.emissive ?? '#000',
-      emissiveMap: old.emissiveMap ?? null,
+      emissive: old?.emissive ?? '#000',
+      emissiveMap: old?.emissiveMap ?? null,
     });
+    m.material = toon;
+    created.push(toon);
     if (outline && !(m as THREE.SkinnedMesh).isSkinnedMesh) {
-      const hull = new THREE.Mesh(
-        m.geometry,
-        new THREE.MeshBasicMaterial({ color: INK, side: THREE.BackSide }),
-      );
+      const ink = new THREE.MeshBasicMaterial({ color: INK, side: THREE.BackSide });
+      created.push(ink);
+      const hull = new THREE.Mesh(m.geometry, ink);
       hull.scale.setScalar(1.035);
       m.add(hull);
     }
-  });
+  }
+  root.userData.toonMaterials = created;
   return root;
+}
+
+function disposeToon(root: THREE.Object3D) {
+  for (const m of (root.userData.toonMaterials ?? []) as THREE.Material[]) m.dispose();
 }
 
 // ------------------------------------------------------------ parete schermi
@@ -670,6 +690,7 @@ function GlbAgent({ url, state, grad }: { url: string; state: AgentAnimState; gr
   const gltf = useGLTF(url);
   const root = useRef<THREE.Group>(null);
   const scene = useMemo(() => toonify(cloneSkinned(gltf.scene), grad, true), [gltf.scene, grad]);
+  useEffect(() => () => disposeToon(scene), [scene]);
   const { actions, names } = useAnimations(gltf.animations, root);
   useEffect(() => {
     const pick = (s: AgentAnimState) =>
