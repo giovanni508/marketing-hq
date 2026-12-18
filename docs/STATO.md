@@ -25,12 +25,12 @@ _Ultimo aggiornamento: 2026-12-18, sessione principale (coordinamento, Opus)_
 | architetto | Opus | `main` | Monorepo, contratti, schema, RLS, seed | ✅ fatto (`8dcc91e`, 67 test verdi) |
 | artista-3d | Sonnet | `feat/3d` | Kai (postazione Annunci) + Caverna, v1 | ✅ unito su `main` (rubrica 4,0–4,5: sotto soglia) |
 | artista-3d (escalation) | **Opus** | `feat/3d-v2` (worktree) | Rifinitura di Kai: capelli, ombre del volto, deformazioni, animazioni | 🔨 al lavoro |
-| backend (core) | Sonnet | `feat/backend` (worktree) | DataStore, registry, runner, executor, gate, coda, scheduler, porte finte | 🔨 al lavoro |
+| backend (core) | Sonnet | `feat/backend` | DataStore, registry, runner, executor, gate, coda, scheduler, porte finte | ✅ fatto (`5d47037`, 194 test), in revisione |
 | backend (moduli) | Sonnet | `feat/backend-moduli` (worktree) | Drive, memoria + MCP hq-memory, learning, taxonomy, connettori, costi | ⏸️ fermo: attende un permesso per Bash da approvare nell'app |
 | frontend | Sonnet | `feat/frontend` (worktree) | La Caverna, UI v1 su dati finti | 🔨 al lavoro |
 | prompt-engineer | Opus | `feat/prompts` | 19 manifest, prompt, rubriche, evals, ghl-builder, CONNETTORI.md | ✅ fatto (`52fc118`), in revisione |
 | qa | Haiku | — | Test dei branch | 🕒 a branch finiti |
-| revisore | Opus | — | Revisione e merge | 🔨 revisione di `feat/prompts` |
+| revisore | Opus | — | Revisione e merge | 🔨 revisione di `feat/prompts` e `feat/backend` |
 | documentazione | Haiku | — | README, changelog | 🕒 a fine fase |
 
 ## Blocchi
@@ -57,6 +57,11 @@ _Ultimo aggiornamento: 2026-12-18, sessione principale (coordinamento, Opus)_
 4. Cartella Drive di workspace per i briefing che riguardano più clienti.
 5. Controllo dell'account Meta collegato prima di ogni run.
 6. Allineare lo slug del settore (`salute-e-benessere`) con il percorso del playbook.
+7. Promuovere nei contratti i repository locali del backend (`agents`/`prompt_versions`, `client_accounts`, settori del cliente, lettura dei piani social).
+8. `costUsd` per fase in `ModelUsage`; `disallowedTools` in `ClaudeRunRequest` (blocco degli strumenti che scrivono, per connettore).
+9. `AutomationSpec`: indicare se un'automazione gira per cliente o per workspace.
+10. Scheduler: rispettare `defaultEnabled` dei manifest; layout dei playbook (`playbooks/<settore>/<sottosettore>/`).
+11. Job di pubblicazione dei post programmati (Facebook) ancora da scrivere.
 
 ## Skill usate per step
 
