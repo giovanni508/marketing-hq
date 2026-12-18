@@ -39,7 +39,8 @@
       "tools": ["meta-ads"],
       "level": "draft",
       "actionId": "pacchetto-annunci",
-      "phase1": "active"
+      "phase1": "active",
+      "defaultEnabled": true
     },
     {
       "id": "tony-stark.crea-campagna",

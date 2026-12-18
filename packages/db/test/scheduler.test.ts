@@ -146,7 +146,7 @@ describe('scheduler: eventi e dopo approvazione', () => {
                 level: 'read' as const,
                 options: {},
                 phase1: 'active' as const,
-                defaultEnabled: false,
+                defaultEnabled: true,
               },
               {
                 id: 'clark-kent.dopo-run',
@@ -156,7 +156,7 @@ describe('scheduler: eventi e dopo approvazione', () => {
                 level: 'read' as const,
                 options: {},
                 phase1: 'active' as const,
-                defaultEnabled: false,
+                defaultEnabled: true,
               },
               {
                 id: 'clark-kent.filtrata',
@@ -170,7 +170,7 @@ describe('scheduler: eventi e dopo approvazione', () => {
                 level: 'draft' as const,
                 options: {},
                 phase1: 'active' as const,
-                defaultEnabled: false,
+                defaultEnabled: true,
               },
             ],
           }
@@ -188,6 +188,38 @@ describe('scheduler: eventi e dopo approvazione', () => {
     workspaceId: WS,
     clientId,
     payload: payload as never,
+  });
+
+  it("un'automazione nata spenta (defaultEnabled false) parte solo se accesa per il cliente", async () => {
+    const spenta = (): AgentManifest[] =>
+      withEventAutomation().map((m) =>
+        m.id === 'clark-kent'
+          ? {
+              ...m,
+              automations: m.automations.map((a) =>
+                a.id === 'clark-kent.nuovo-cliente' ? { ...a, defaultEnabled: false } : a,
+              ),
+            }
+          : m,
+      );
+    const s = new Scheduler({ store: w.capo, manifests: spenta });
+    const r1 = await s.handleEvent(evt('evt-spenta-1', 'client.created', { clientId: CLIENT }));
+    expect(r1.enqueued).toEqual([]);
+    expect(r1.skipped).toContainEqual({
+      automationId: 'clark-kent.nuovo-cliente',
+      clientId: CLIENT,
+      reason: 'automation_off',
+    });
+    await w.capo.clients.setAutomationOverride({
+      workspaceId: WS,
+      clientId: CLIENT,
+      agentSlug: 'clark-kent',
+      automationId: 'clark-kent.nuovo-cliente',
+      enabled: true,
+      options: {},
+    });
+    const r2 = await s.handleEvent(evt('evt-spenta-2', 'client.created', { clientId: CLIENT }));
+    expect(r2.enqueued.map((e) => e.automationId)).toEqual(['clark-kent.nuovo-cliente']);
   });
 
   it("un evento fa partire le automazioni con quel trigger, per i clienti con l'agente acceso, senza doppioni", async () => {
@@ -255,7 +287,9 @@ describe('scheduler: eventi e dopo approvazione', () => {
           ? {
               ...m,
               automations: m.automations.map((a) =>
-                a.id === 'tony-stark.crea-campagna' ? { ...a, phase1: 'active' as const } : a,
+                a.id === 'tony-stark.crea-campagna'
+                  ? { ...a, phase1: 'active' as const, defaultEnabled: true }
+                  : a,
               ),
             }
           : m,

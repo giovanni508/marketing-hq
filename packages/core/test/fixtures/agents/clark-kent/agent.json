@@ -37,7 +37,8 @@
       "actionId": "rispondi-recensione",
       "outputFolder": "06_Report",
       "options": { "tono": "caldo e professionale", "soglia_alert_stelle": 3 },
-      "phase1": "active"
+      "phase1": "active",
+      "defaultEnabled": true
     },
     {
       "id": "clark-kent.richieste-recensione",

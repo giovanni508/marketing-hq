@@ -66,7 +66,11 @@ export interface SchedulerDeps {
   /** Finestra di recupero: un orario mancato da meno di così parte comunque (default 15 minuti). */
   catchUpMs?: number;
   workspaceScoped?: (automationId: string) => boolean;
-  /** Se true, senza override vale `defaultEnabled` dell'automazione. Default false: acceso salvo override di spegnimento. */
+  /**
+   * Senza override in `client_automations` vale `defaultEnabled` dell'automazione (default true): un'automazione
+   * nata spenta (es. `clark-kent.richiesta-recensioni`, che invia richieste ai clienti) parte solo se qualcuno
+   * la accende per quel cliente. Con false, ogni automazione è accesa salvo override di spegnimento.
+   */
   respectDefaultEnabled?: boolean;
 }
 
@@ -137,7 +141,7 @@ export class Scheduler {
         continue;
       }
       const override = entry.overrides.get(automation.id);
-      const enabled = override ?? (this.d.respectDefaultEnabled ? automation.defaultEnabled : true);
+      const enabled = override ?? (this.d.respectDefaultEnabled === false ? true : automation.defaultEnabled);
       if (!enabled) {
         skipped.push({ automationId: automation.id, clientId: c.id, reason: 'automation_off' });
         continue;
