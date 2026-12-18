@@ -1,0 +1,68 @@
+import { describe, expect, it } from 'vitest';
+import { estimateCost, findPrice, PRICE_LIST } from '../src/index.ts';
+
+describe('listino', () => {
+  it('ogni voce ha fonte, e nulla è marcato confermato senza prova', () => {
+    expect(PRICE_LIST.retrievedAt).toBe('2026-12-19');
+    for (const e of PRICE_LIST.entries) {
+      expect(e.source).toMatch(/^https:\/\//);
+      expect(e.priceUsd).toBeGreaterThan(0);
+      expect(e.verified).toBe(false);
+    }
+    expect(PRICE_LIST.usdToEur.verified).toBe(false);
+    expect(new Set(PRICE_LIST.entries.map((e) => e.service))).toEqual(
+      new Set(['muapi', 'elevenlabs', 'higgsfield']),
+    );
+  });
+
+  it('findPrice: per modello (senza badare alle maiuscole) o jolly del servizio', () => {
+    expect(findPrice('muapi', 'FLUX-Kontext-Pro-T2I')?.priceUsd).toBe(0.03);
+    expect(findPrice('higgsfield', 'qualunque-modello')?.unit).toBe('credit');
+    expect(findPrice('muapi', 'inesistente')).toBeUndefined();
+  });
+});
+
+describe('stima', () => {
+  it('immagini: prezzo × numero × cambio, marcata da verificare', () => {
+    const e = estimateCost({ service: 'muapi', model: 'flux-kontext-pro-t2i', kind: 'image', count: 4 });
+    expect(e.costEur).toBeCloseTo(4 * 0.03 * 0.95, 4);
+    expect(e.needsVerification).toBe(true);
+    expect(e.source).toBe('https://muapi.ai/pricing');
+    expect(e.breakdown).toContain('4 generation');
+  });
+
+  it('parlato a 1000 caratteri; video a minuti con minimo', () => {
+    expect(
+      estimateCost({
+        service: 'elevenlabs',
+        model: 'eleven_multilingual_v2',
+        kind: 'speech',
+        characters: 2500,
+      }).costEur,
+    ).toBeCloseTo(2.5 * 0.08 * 0.95, 4);
+    expect(
+      estimateCost({ service: 'muapi', model: 'veed-lipsync', kind: 'video', durationSeconds: 20 }).costEur,
+    ).toBeCloseTo(0.52 * 0.95, 4);
+    expect(
+      estimateCost({ service: 'muapi', model: 'veed-lipsync', kind: 'video', durationSeconds: 120 }).costEur,
+    ).toBeCloseTo(2 * 0.52 * 0.95, 4);
+  });
+
+  it('non stimabile: modello sconosciuto, dati mancanti, crediti non indicati', () => {
+    for (const r of [
+      { service: 'muapi', model: 'boh', kind: 'image' as const },
+      { service: 'elevenlabs', model: 'eleven_v3', kind: 'speech' as const },
+      { service: 'muapi', model: 'veed-lipsync', kind: 'video' as const },
+      { service: 'higgsfield', model: 'x', kind: 'video' as const },
+    ]) {
+      const e = estimateCost(r);
+      expect(e.costEur).toBeNull();
+      expect(e.reason).toBeTruthy();
+    }
+  });
+
+  it('Higgsfield con i crediti stimati dal connettore', () => {
+    const e = estimateCost({ service: 'higgsfield', model: 'qualsiasi', kind: 'image', credits: 10 });
+    expect(e.costEur).toBeCloseTo(10 * 0.0704 * 0.95, 4);
+  });
+});

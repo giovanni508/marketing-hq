@@ -1,0 +1,69 @@
+import { describe, expect, it } from 'vitest';
+import { decideSpend, estimateCost, UNVERIFIED_MARGIN } from '../src/index.ts';
+
+const img = estimateCost({ service: 'muapi', model: 'flux-kontext-pro-t2i', kind: 'image', count: 1 }); // ~0,0285 €
+const base = { kind: 'image' as const, estimate: img, workspaceCapEur: 10, spentThisMonthEur: 0 };
+
+describe('regole di spesa', () => {
+  it("tetto 0 €: serve sempre conferma, anche per un'immagine da pochi centesimi", () => {
+    const d = decideSpend({ ...base, workspaceCapEur: 0 });
+    expect(d.mode).toBe('confirm');
+    expect(d.reasons.join(' ')).toContain('tetto mensile a 0');
+  });
+
+  it('immagine entro il tetto: in autonomia', () => {
+    expect(decideSpend(base)).toMatchObject({ mode: 'autonomous', reasons: [], exceedsCap: false });
+  });
+
+  it('video: sempre conferma, anche con tetto alto e stima nota', () => {
+    const video = estimateCost({ service: 'muapi', model: 'wan2.2-5b-fast-t2v', kind: 'video' });
+    const d = decideSpend({ kind: 'video', estimate: video, workspaceCapEur: 1000, spentThisMonthEur: 0 });
+    expect(d.mode).toBe('confirm');
+    expect(d.reasons[0]).toContain('video');
+  });
+
+  it('immagine che supera il tetto rimasto: conferma e segnalazione', () => {
+    const d = decideSpend({ ...base, workspaceCapEur: 1, spentThisMonthEur: 0.99 });
+    expect(d.mode).toBe('confirm');
+    expect(d.exceedsCap).toBe(true);
+    expect(d.reasons.join(' ')).toContain('supererebbe il tetto mensile');
+  });
+
+  it('il margine sulle stime non confermate conta nel confronto', () => {
+    const cost = img.costEur as number;
+    const cap = cost * 1.1; // la stima nuda ci starebbe, con il margine del 25% no
+    expect(decideSpend({ ...base, workspaceCapEur: cap }).mode).toBe('confirm');
+    expect(decideSpend({ ...base, workspaceCapEur: cost * UNVERIFIED_MARGIN + 0.001 }).mode).toBe(
+      'autonomous',
+    );
+  });
+
+  it('costo non stimabile: conferma', () => {
+    const d = decideSpend({
+      kind: 'image',
+      estimate: estimateCost({ service: 'muapi', model: 'boh', kind: 'image' }),
+      workspaceCapEur: 100,
+      spentThisMonthEur: 0,
+    });
+    expect(d.mode).toBe('confirm');
+    expect(d.comparedEur).toBeNull();
+  });
+
+  it('tetto della run e tetto del cliente', () => {
+    expect(decideSpend({ ...base, maxPerRunEur: 0.05, spentInRunEur: 0.04 }).reasons.join(' ')).toContain(
+      'tetto della run',
+    );
+    expect(decideSpend({ ...base, clientCapEur: 0 }).mode).toBe('confirm');
+    expect(decideSpend({ ...base, clientCapEur: 5, spentThisMonthClientEur: 4.99 })).toMatchObject({
+      mode: 'confirm',
+      exceedsCap: true,
+    });
+    expect(decideSpend({ ...base, clientCapEur: 5, spentThisMonthClientEur: 1 }).mode).toBe('autonomous');
+    expect(decideSpend({ ...base, clientCapEur: null }).mode).toBe('autonomous');
+  });
+
+  it('più motivi si sommano', () => {
+    const d = decideSpend({ kind: 'video', estimate: img, workspaceCapEur: 0, spentThisMonthEur: 0 });
+    expect(d.reasons).toHaveLength(2);
+  });
+});

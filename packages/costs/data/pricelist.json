@@ -1,0 +1,186 @@
+{
+  "version": 1,
+  "retrievedAt": "2026-12-19",
+  "note": "Listini pubblici copiati dalle pagine ufficiali il 2026-12-19. Nessun importo e' stato confermato su una fattura o su un account reale: tutte le voci sono 'da verificare' (verified: false). Le pagine non riportano la data di validita'.",
+  "usdToEur": {
+    "value": 0.95,
+    "verified": false,
+    "note": "Tasso prudenziale scelto a mano (sopra quello di mercato) per non sottostimare: da sostituire con un tasso aggiornato."
+  },
+  "entries": [
+    {
+      "service": "muapi",
+      "model": "flux-kontext-dev-t2i",
+      "kind": "image",
+      "unit": "generation",
+      "priceUsd": 0.02,
+      "source": "https://muapi.ai/pricing",
+      "verified": false
+    },
+    {
+      "service": "muapi",
+      "model": "flux-kontext-pro-t2i",
+      "kind": "image",
+      "unit": "generation",
+      "priceUsd": 0.03,
+      "source": "https://muapi.ai/pricing",
+      "verified": false
+    },
+    {
+      "service": "muapi",
+      "model": "flux-kontext-pro-i2i",
+      "kind": "image",
+      "unit": "generation",
+      "priceUsd": 0.03,
+      "source": "https://muapi.ai/pricing",
+      "verified": false
+    },
+    {
+      "service": "muapi",
+      "model": "flux-kontext-max-t2i",
+      "kind": "image",
+      "unit": "generation",
+      "priceUsd": 0.06,
+      "source": "https://muapi.ai/pricing",
+      "verified": false
+    },
+    {
+      "service": "muapi",
+      "model": "bytedance-seedream-v4",
+      "kind": "image",
+      "unit": "generation",
+      "priceUsd": 0.04,
+      "source": "https://muapi.ai/pricing",
+      "verified": false
+    },
+    {
+      "service": "muapi",
+      "model": "bytedance-seedream-v5.0",
+      "kind": "image",
+      "unit": "generation",
+      "priceUsd": 0.0325,
+      "source": "https://muapi.ai/pricing",
+      "verified": false
+    },
+    {
+      "service": "muapi",
+      "model": "hunyuan-image-3.0",
+      "kind": "image",
+      "unit": "generation",
+      "priceUsd": 0.065,
+      "source": "https://muapi.ai/pricing",
+      "verified": false
+    },
+    {
+      "service": "muapi",
+      "model": "ai-image-upscaler",
+      "kind": "image",
+      "unit": "generation",
+      "priceUsd": 0.02,
+      "source": "https://muapi.ai/pricing",
+      "verified": false
+    },
+    {
+      "service": "muapi",
+      "model": "wan2.2-5b-fast-t2v",
+      "kind": "video",
+      "unit": "generation",
+      "priceUsd": 0.016,
+      "source": "https://muapi.ai/pricing",
+      "verified": false
+    },
+    {
+      "service": "muapi",
+      "model": "hunyuan-text-to-video",
+      "kind": "video",
+      "unit": "generation",
+      "priceUsd": 0.15,
+      "source": "https://muapi.ai/pricing",
+      "verified": false
+    },
+    {
+      "service": "muapi",
+      "model": "wan2.2-text-to-video",
+      "kind": "video",
+      "unit": "generation",
+      "priceUsd": 0.3,
+      "source": "https://muapi.ai/pricing",
+      "verified": false
+    },
+    {
+      "service": "muapi",
+      "model": "kling-v2.1-standard-i2v",
+      "kind": "video",
+      "unit": "generation",
+      "priceUsd": 0.225,
+      "source": "https://muapi.ai/pricing",
+      "verified": false
+    },
+    {
+      "service": "muapi",
+      "model": "kling-v2.1-pro-i2v",
+      "kind": "video",
+      "unit": "generation",
+      "priceUsd": 0.4,
+      "source": "https://muapi.ai/pricing",
+      "verified": false
+    },
+    {
+      "service": "muapi",
+      "model": "kling-v2.1-master-t2v",
+      "kind": "video",
+      "unit": "generation",
+      "priceUsd": 1.2,
+      "source": "https://muapi.ai/pricing",
+      "verified": false
+    },
+    {
+      "service": "muapi",
+      "model": "veed-lipsync",
+      "kind": "video",
+      "unit": "minute",
+      "priceUsd": 0.52,
+      "minimumUnits": 1,
+      "source": "https://muapi.ai/pricing",
+      "verified": false
+    },
+    {
+      "service": "elevenlabs",
+      "model": "eleven_flash_v2_5",
+      "kind": "speech",
+      "unit": "1k_chars",
+      "priceUsd": 0.04,
+      "source": "https://elevenlabs.io/pricing/api",
+      "verified": false,
+      "notes": "Flash / Turbo"
+    },
+    {
+      "service": "elevenlabs",
+      "model": "eleven_multilingual_v2",
+      "kind": "speech",
+      "unit": "1k_chars",
+      "priceUsd": 0.08,
+      "source": "https://elevenlabs.io/pricing/api",
+      "verified": false
+    },
+    {
+      "service": "elevenlabs",
+      "model": "eleven_v3",
+      "kind": "speech",
+      "unit": "1k_chars",
+      "priceUsd": 0.08,
+      "source": "https://elevenlabs.io/pricing/api",
+      "verified": false
+    },
+    {
+      "service": "higgsfield",
+      "model": "*",
+      "kind": "credit",
+      "unit": "credit",
+      "priceUsd": 0.0704,
+      "source": "https://higgsfield.ai/pricing.md",
+      "verified": false,
+      "notes": "Piano Starter: 19 USD per 270 crediti. I crediti per generazione dipendono da modello, durata e risoluzione e non sono nel listino pubblico: si leggono con gli strumenti di stima del connettore (estimate_image_cost, estimate_video_cost) e si passano come 'credits'."
+    }
+  ]
+}
