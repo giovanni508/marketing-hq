@@ -1,0 +1,130 @@
+import type {
+  ActivityEvent,
+  Client,
+  JsonObject,
+  Lesson,
+  MemberRole,
+  MemoryEntry,
+  Run,
+  WorkspaceSettings,
+} from '@hq/core';
+import type {
+  AgentDetail,
+  CaveSnapshot,
+  ClientDetail,
+  ClientSummary,
+  ConnectorView,
+  CostsSnapshot,
+  DraftDecision,
+  DraftView,
+  Id,
+  LearningSnapshot,
+  Order,
+  OrderReply,
+  RunEvent,
+  RunView,
+  Session,
+  TeamSnapshot,
+  WorkspaceMembership,
+} from './types.ts';
+
+export type Unsubscribe = () => void;
+
+/** Argomenti in tempo reale (Supabase Realtime sulle tabelle corrispondenti). */
+export type Topic =
+  | 'presence'
+  | 'activity'
+  | 'agents'
+  | 'drafts'
+  | 'connectors'
+  | 'wall'
+  | 'runs'
+  | 'clients'
+  | 'settings'
+  | 'memory';
+
+/**
+ * Unico punto di accesso ai dati per la UI.
+ * `FixtureDataSource` lavora su dati finti; il backend implementerà la stessa interfaccia
+ * (Supabase con RLS + runner locale) senza che nessuna schermata cambi.
+ * Regola: nessun import di dati fuori da questo livello.
+ */
+export interface DataSource {
+  /** Orologio dell'applicazione (nelle fixture è simulato, con l'ora delle fixture come punto di partenza). */
+  now(): Date;
+
+  // Sessione
+  getSession(): Promise<Session | null>;
+  /** Simulato: magic link o Google. Il backend usa Supabase Auth. */
+  signIn(input: { method: 'magic-link' | 'google'; email: string }): Promise<Session>;
+  signOut(): Promise<void>;
+  listMemberships(): Promise<WorkspaceMembership[]>;
+
+  // Tempo reale
+  subscribe(workspaceId: Id, topic: Topic, listener: () => void): Unsubscribe;
+  /** Dove sto guardando (presenza: "Filippo sta guardando questo cliente"). */
+  setPresence(workspaceId: Id, state: { clientId: Id | null; view: string }): void;
+
+  // Caverna
+  getCave(workspaceId: Id, clientId: Id | null): Promise<CaveSnapshot>;
+  orderToFury(workspaceId: Id, order: Order): Promise<OrderReply>;
+  getMyRole(workspaceId: Id): Promise<MemberRole>;
+
+  // Clienti
+  listClients(workspaceId: Id): Promise<ClientSummary[]>;
+  listSectors(workspaceId: Id): Promise<import('@hq/core').SectorNode[]>;
+  getClientDetail(workspaceId: Id, clientSlug: string): Promise<ClientDetail>;
+  setClientAgent(workspaceId: Id, clientId: Id, agentSlug: string, enabled: boolean): Promise<void>;
+  setClientAutomation(
+    workspaceId: Id,
+    clientId: Id,
+    agentSlug: string,
+    automationId: string,
+    enabled: boolean,
+  ): Promise<void>;
+  linkDriveFolder(workspaceId: Id, clientId: Id, url: string): Promise<void>;
+  /** Crea le sottocartelle mancanti dal template. */
+  createDriveStructure(workspaceId: Id, clientId: Id): Promise<void>;
+
+  // Agenti
+  getAgentDetail(workspaceId: Id, agentSlug: string, clientId: Id | null): Promise<AgentDetail>;
+  saveAgentOptions(workspaceId: Id, agentSlug: string, values: JsonObject): Promise<void>;
+  setAutomationEnabled(workspaceId: Id, clientId: Id, agentSlug: string, automationId: string, enabled: boolean): Promise<void>;
+  launchAgent(workspaceId: Id, input: { agentSlug: string; clientId: Id | null; automationId?: string }): Promise<Run>;
+
+  // Approvazioni
+  listDrafts(workspaceId: Id): Promise<DraftView[]>;
+  decideDraft(workspaceId: Id, draftId: Id, decision: DraftDecision): Promise<DraftView>;
+  voteDraft(workspaceId: Id, draftId: Id, vote: number): Promise<void>;
+  /** Lock morbido "Michele sta modificando". */
+  lockDraft(workspaceId: Id, draftId: Id, locked: boolean): Promise<void>;
+
+  // Live
+  listRuns(workspaceId: Id): Promise<RunView[]>;
+  getRun(workspaceId: Id, runId: Id): Promise<RunView>;
+  /** Restituisce gli eventi già avvenuti e poi quelli nuovi, man mano. */
+  subscribeRunEvents(workspaceId: Id, runId: Id, onEvent: (e: RunEvent) => void): Unsubscribe;
+  stopRun(workspaceId: Id, runId: Id): Promise<void>;
+
+  // Connessioni e costi
+  listConnectors(workspaceId: Id): Promise<ConnectorView[]>;
+  testConnector(workspaceId: Id, connectorId: Id): Promise<ConnectorView>;
+  getCosts(workspaceId: Id): Promise<CostsSnapshot>;
+
+  // Memoria e apprendimento
+  listMemory(workspaceId: Id, query?: { text?: string; scope?: MemoryEntry['scope'] }): Promise<MemoryEntry[]>;
+  getLearning(workspaceId: Id): Promise<LearningSnapshot>;
+  decideLesson(workspaceId: Id, lessonId: Id, status: Lesson['status']): Promise<void>;
+
+  // Team e workspace
+  getTeam(workspaceId: Id): Promise<TeamSnapshot>;
+  inviteMember(workspaceId: Id, email: string, role: MemberRole): Promise<void>;
+  setMemberRole(workspaceId: Id, userId: Id, role: MemberRole): Promise<void>;
+  setAssignments(workspaceId: Id, userId: Id, clientIds: Id[]): Promise<void>;
+  updateSettings(workspaceId: Id, patch: Partial<Omit<WorkspaceSettings, 'workspaceId' | 'updatedAt'>>): Promise<WorkspaceSettings>;
+
+  /** Solo per la demo: simula un guasto del backend su una schermata (stati di errore). */
+  setFault(topic: string | null): void;
+}
+
+export type { ActivityEvent, Client };

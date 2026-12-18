@@ -1,7 +1,42 @@
 {
   "name": "@hq/web",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "La Caverna (Next.js). Segnaposto: la scaffolding la fa il frontend."
+  "description": "La Caverna (Next.js App Router): UI di HQ Lab su dati finti tipizzati dai contratti",
+  "scripts": {
+    "dev": "next dev -p 3100",
+    "build": "next build",
+    "start": "next start -p 3100",
+    "typecheck": "tsc -p tsconfig.json",
+    "lint": "biome check .",
+    "screenshots": "node scripts/screenshots.mjs"
+  },
+  "dependencies": {
+    "@hq/core": "workspace:*",
+    "@hq/ui": "workspace:*",
+    "@react-three/drei": "10.7.9",
+    "@react-three/fiber": "9.8.2",
+    "diff": "^9.0.0",
+    "@fontsource-variable/geist": "^5.3.1",
+    "@fontsource-variable/geist-mono": "^5.3.1",
+    "@fontsource/dela-gothic-one": "^5.3.1",
+    "@phosphor-icons/react": "^2.1.10",
+    "motion": "15.0.3",
+    "next": "16.5.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "three": "0.187.0",
+    "thinking-orbs": "0.3.2"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "4.3.5",
+    "@types/node": "24.19.5",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "@types/three": "^0.187.0",
+    "playwright": "1.66.1",
+    "tailwindcss": "4.3.5",
+    "typescript": "6.0.3"
+  }
 }
