@@ -77,6 +77,7 @@ def hair_short_wavy_ahoge(ctx, cfg):
             cut = 0.26 - (0.26 + 0.70) * min(1, dy) ** 1.2
         return cut + 0.05 * math.sin(5 * ang + 1.0)
 
+    bm.verts.index_update()
     below = set()
     for v in bm.verts:
         c = v.co - cc
@@ -130,6 +131,16 @@ def hair_short_wavy_ahoge(ctx, cfg):
         root = cap_point(phi, el, out=-0.012)
         tip = cap_point(phi, el - 28, out=0.03) + Vector((dx, dy, 0.0))
         clump(bm, root, tip, Vector((0, -0.0, 0.03)), w, 0.014, mat=0, up=Vector((1, 0, 0)))
+    # riflesso a "anello d'angelo": striscia pulita che segue la calotta (gloss anime)
+    n = 12
+    lo, hi = [], []
+    for i in range(n + 1):
+        ph = -58 + 112 * i / n
+        el = 60 - 14 * (ph / 58) ** 2 + 4
+        w = 4.2 * math.sin(math.pi * i / n) ** 0.7 + 0.4
+        lo.append(cap_point(ph, el - w, out=0.004))
+        hi.append(cap_point(ph, el + w, out=0.004))
+    geo.grid_patch(bm, [lo, hi], mat=2, flip=True)
     bangs = geo.make_object("hair_bangs", bm, coll, mats)
     rig.assign_all(bangs, "head")
     objs.append(bangs)

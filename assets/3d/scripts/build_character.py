@@ -105,7 +105,7 @@ def build(cid):
 
     # volto
     from shared.face import Face
-    face = Face(head, c_face, base.HEAD_C, base.HEAD_R, M, hair_hex=cfg["hair"]["color"])
+    face = Face(head, c_face, base.HEAD_C, base.HEAD_R, M, hair_hex=cfg["hair"]["color"], deform=base.head_deform)
     face_ob = face.build(f"{cid}_face")
     rig.assign_all(face_ob, "head")
     # materiale "skin" per le patch della pelle

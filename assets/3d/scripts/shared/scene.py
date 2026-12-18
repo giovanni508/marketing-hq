@@ -49,11 +49,12 @@ def set_world(scene, color=(0.55, 0.56, 0.62), strength=1.0, ambient=(0.20, 0.20
     nt.links.new(mix.outputs["Shader"], out.inputs["Surface"])
 
 
-def add_sun(name, rot_deg, strength, color=(1, 0.97, 0.92), angle_deg=1.5, coll=None):
+def add_sun(name, rot_deg, strength, color=(1, 0.97, 0.92), angle_deg=1.5, coll=None, shadow=False):
     ld = bpy.data.lights.new(name, "SUN")
     ld.energy = strength
     ld.color = color
     ld.angle = math.radians(angle_deg)
+    ld.use_shadow = shadow
     ob = bpy.data.objects.new(name, ld)
     (coll or bpy.context.scene.collection).objects.link(ob)
     ob.rotation_euler = [math.radians(a) for a in rot_deg]

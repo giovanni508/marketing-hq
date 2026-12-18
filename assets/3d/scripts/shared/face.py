@@ -71,25 +71,39 @@ def top_ell(dx, a, b):
 
 class Face:
     def __init__(self, head_ob, collection, center, radii, mats, eye_x=0.092, eye_z=0.835, mouth_z=0.745,
-                 a=0.0525, b=0.068, hair_hex="#3A2418"):
+                 a=0.0525, b=0.068, hair_hex="#3A2418", deform=None):
         self.head = head_ob
         self.coll = collection
         self.C = Vector(center)
         self.R = radii
         self.mats = mats  # dict nome -> materiale
         self.ex, self.ez, self.mz, self.a, self.b = eye_x, eye_z, mouth_z, a, b
-        self.bvh = bvh_from_object(head_ob)
+        self.deform = deform
         self.parts = []  # (nome, matname, layer, faces)
         self.topo_built = False
 
-    # --- proiezione sul volto
+    # --- proiezione analitica sul volto (superficie liscia = stessa funzione di deformazione della testa)
+    def surf(self, d):
+        pos = Vector((d.x * self.R[0], d.y * self.R[1], d.z * self.R[2]))
+        if self.deform:
+            pos = self.deform(d, pos)
+        return pos + self.C
+
     def project(self, x, z, layer, push=0.0):
-        hit = self.bvh.ray_cast(Vector((x, -1.0, z)), Vector((0, 1, 0)))
-        if hit[0] is None:
-            raise RuntimeError(f"raycast fallito a {x},{z}")
-        p = hit[0]
-        d = p - self.C
-        n = Vector((d.x / self.R[0] ** 2, d.y / self.R[1] ** 2, d.z / self.R[2] ** 2)).normalized()
+        rx, ry, rz = self.R
+        dx = (x - self.C.x) / rx
+        dz = (z - self.C.z) / rz
+        for _ in range(8):
+            d = Vector((dx, -math.sqrt(max(1e-6, 1 - dx * dx - dz * dz)), dz))
+            p = self.surf(d)
+            # correggi dx,dz in modo che p.x,p.z coincidano con il punto richiesto
+            dx += (x - p.x) / rx
+            dz += (z - p.z) / rz
+            dx = max(-0.98, min(0.98, dx))
+            dz = max(-0.98, min(0.98, dz))
+        d = Vector((dx, -math.sqrt(max(1e-6, 1 - dx * dx - dz * dz)), dz))
+        p = self.surf(d)
+        n = Vector((d.x / rx, d.y / ry, d.z / rz)).normalized()
         return p + n * (layer * LAYER + push), n
 
     # --- parti del volto per parametri P
@@ -102,32 +116,31 @@ class Face:
             sx, sz = P["eye_sx"], P["eye_sz"]
             A, B = a * sx, b * sz
             # sclera
-            pts, f = ellipse_patch(ex, ez, A, B, 16, 3)
+            pts, f = ellipse_patch(ex, ez, A, B, 16, 4)
             out.append((f"sclera_{sn}", "face_sclera", 1, pts, f, 0))
             # iride
             ir = P["iris_s"]
             icx, icz = ex, ez - 0.003 * sz
-            pts, f = ellipse_patch(icx, icz, A * 0.80 * ir, B * 0.97 * ir, 16, 3)
+            pts, f = ellipse_patch(icx, icz, A * 0.80 * ir, B * 0.97 * ir, 16, 4)
             out.append((f"iris_{sn}", "face_iris", 2, pts, f, 0))
-            # riflesso caldo in basso (mezzaluna)
-            pts = []
-            n = 9
-            for i in range(n + 1):
-                th = math.radians(205 + 130 * i / n)
-                pts.append((icx + A * 0.80 * ir * 0.97 * math.cos(th), icz + B * 0.97 * ir * 0.97 * math.sin(th)))
-            for i in range(n + 1):
-                th = math.radians(205 + 130 * i / n)
-                pts.append((icx + A * 0.80 * ir * 0.62 * math.cos(th), icz + 0.012 * sz + B * 0.97 * ir * 0.50 * math.sin(th)))
-            # righe: bordo esterno (0..n) e interno (n+1..2n+1): quad tra coppie
-            f = [(i, i + 1, n + 1 + i + 1, n + 1 + i) for i in range(n)]
-            # winding: x crescente lungo la riga; interno e' sopra -> CCW ok
+            # riflesso caldo in basso (mezzaluna), 3 righe radiali per restare aderente all'iride
+            n = 12
+            rows = []
+            for rr, (sc_, shz) in enumerate(((1.0, 0.0), (0.94, 0.002), (0.88, 0.004), (0.82, 0.006))):
+                row = []
+                for i in range(n + 1):
+                    th = math.radians(212 + 116 * i / n)
+                    row.append((icx + A * 0.80 * ir * 0.985 * sc_ * math.cos(th), icz + shz * sz + B * 0.97 * ir * 0.985 * (sc_ if rr == 0 else sc_ * 0.80) * math.sin(th) * (1.0 if rr == 0 else 1.0)))
+                rows.append(row)
+            pts = [p for row in rows for p in row]
+            f = grid_faces(4, n + 1)
             out.append((f"glow_{sn}", "face_iris_glow", 3, pts, f, 0))
             # pupilla
             ps = P["pupil_s"]
-            pts, f = ellipse_patch(icx, icz + 0.002 * sz, A * 0.30 * ps, B * 0.44 * ps, 12, 1)
+            pts, f = ellipse_patch(icx, icz + 0.002 * sz, A * 0.30 * ps, B * 0.44 * ps, 12, 2)
             out.append((f"pupil_{sn}", "face_pupil", 4, pts, f, 0))
             # riflessi (nel sistema schermo: alto-sinistra e basso-destra, non specchiati)
-            pts, f = ellipse_patch(ex - 0.018 * sx, ez + 0.026 * sz, 0.0135 * sx, 0.0155 * sz, 10, 1)
+            pts, f = ellipse_patch(ex - 0.018 * sx, ez + 0.026 * sz, 0.0135 * sx, 0.0155 * sz, 10, 2)
             out.append((f"hl_big_{sn}", "face_hl", 5, pts, f, 0))
             pts, f = ellipse_patch(ex + 0.019 * sx, ez - 0.027 * sz, 0.0062, 0.0062, 8, 1)
             out.append((f"hl_small_{sn}", "face_hl", 5, pts, f, 0))

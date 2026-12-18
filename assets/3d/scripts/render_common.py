@@ -77,3 +77,24 @@ def montage(paths, cols, out_path, pad=0):
     im.file_format = "PNG"
     im.save()
     bpy.data.images.remove(im)
+
+
+def play_clip(cid, clip, t):
+    """Imposta la posa della clip `clip` al tempo t (s) usando l'azione diretta (NLA silenziato)."""
+    arm = bpy.data.objects[f"ARM_{cid}"]
+    face = bpy.data.objects[f"{cid}_face"]
+    sk = face.data.shape_keys
+    for ad in (arm.animation_data, sk.animation_data):
+        for tr in ad.nla_tracks:
+            tr.mute = True
+    for k in sk.key_blocks:
+        k.value = 0.0
+    arm.animation_data.action = bpy.data.actions[clip]
+    sk.animation_data.action = bpy.data.actions[clip + "_face"]
+    for ad, nm in ((arm.animation_data, clip), (sk.animation_data, clip + "_face")):
+        try:
+            ad.action_slot = ad.action_suitable_slots[0]
+        except Exception:
+            pass
+    bpy.context.scene.frame_set(int(round(t * 30)))
+    bpy.context.view_layer.update()

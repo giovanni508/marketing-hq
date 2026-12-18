@@ -146,6 +146,10 @@ def build_prop(ctx, cfg):
     rig.assign_all(tab, "tablet")
     out["meshes"].append(tab)
     out["tablet_local_to_rest"] = to_rest
+    arm["tablet_to_rest"] = [c for row in to_rest for c in row]
+    arm["tab_dims"] = [TAB_W, TAB_H, TAB_T]
+    if p.get("stylus"):
+        arm["stylus_rest"] = [*STYLUS_REST[0], *STYLUS_REST[1]]
 
     if p.get("stylus"):
         a, b = STYLUS_REST
