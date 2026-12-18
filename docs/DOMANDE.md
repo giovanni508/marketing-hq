@@ -7,20 +7,21 @@
 
 ## Intervista dello Step 1 (saltata, default scelti)
 
-| # | Domanda | Default scelto | Stato |
-|---|---|---|---|
-| 1 | Utenti iniziali e ruoli del workspace **"Giovanni"** | Solo tu, ruolo **Capo** | 🟡 |
-| 2 | Utenti iniziali e ruoli del workspace **"Sales Process"** | Tu **Capo**; tre profili finti di prova: "Socio Demo" (**Manager**), "Operatore Demo" (**Operatore**), "Ospite Demo" (**Viewer**). Servono a provare i permessi e il test multi-utente; li sostituisco con le persone vere quando mi dai nomi ed email | 🟡 |
-| 3 | Sales Process usa **Google Workspace**? (cambia la configurazione OAuth) | Ipotizzo **sì**, quindi un'app OAuth di tipo **"Interna"**. Il modulo Drive supporta anche la modalità "Esterna" in test (vedi sotto) | 🟡 |
-| 4 | **Cliente pilota**: nome, sito, cartella Drive, Location GHL, ad account Meta | Cliente **finto**: "Palestra Demo Pilota" (settore Salute e benessere → Fitness), sito `https://example.com`, nessuna cartella Drive vera (uso un Drive simulato su disco in `workspace/drive-sim/`), Location GHL e ad account Meta finti (`loc_demo_001`, `act_demo_001`) | 🔴 |
-| 5 | Orario del **briefing** di Charles Xavier | **08:00 nei giorni feriali**, fuso Europe/Rome | 🟡 |
-| 6 | **Tetto di spesa** mensile per workspace | **0 €** per entrambi: ogni generazione chiede conferma e mostra il costo | 🟡 |
+| #   | Domanda                                                                       | Default scelto                                                                                                                                                                                                                                                              | Stato |
+| --- | ----------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
+| 1   | Utenti iniziali e ruoli del workspace **"Giovanni"**                          | Solo tu, ruolo **Capo**                                                                                                                                                                                                                                                     | 🟡    |
+| 2   | Utenti iniziali e ruoli del workspace **"Sales Process"**                     | Tu **Capo**; tre profili finti di prova: "Socio Demo" (**Manager**), "Operatore Demo" (**Operatore**), "Ospite Demo" (**Viewer**). Servono a provare i permessi e il test multi-utente; li sostituisco con le persone vere quando mi dai nomi ed email                      | 🟡    |
+| 3   | Sales Process usa **Google Workspace**? (cambia la configurazione OAuth)      | Ipotizzo **sì**, quindi un'app OAuth di tipo **"Interna"**. Il modulo Drive supporta anche la modalità "Esterna" in test (vedi sotto)                                                                                                                                       | 🟡    |
+| 4   | **Cliente pilota**: nome, sito, cartella Drive, Location GHL, ad account Meta | Cliente **finto**: "Palestra Demo Pilota" (settore Salute e benessere → Fitness), sito `https://example.com`, nessuna cartella Drive vera (uso un Drive simulato su disco in `workspace/drive-sim/`), Location GHL e ad account Meta finti (`loc_demo_001`, `act_demo_001`) | 🔴    |
+| 5   | Orario del **briefing** di Charles Xavier                                     | **08:00 nei giorni feriali**, fuso Europe/Rome                                                                                                                                                                                                                              | 🟡    |
+| 6   | **Tetto di spesa** mensile per workspace                                      | **0 €** per entrambi: ogni generazione chiede conferma e mostra il costo                                                                                                                                                                                                    | 🟡    |
 
 ## Credenziali e account (servi tu) 🔴
 
 Finché non ci sono, l'app usa adattatori **simulati**: Postgres locale in memoria (PGlite) al posto di Supabase, Drive su disco, Meta e GHL con dati di esempio, Claude con un esecutore finto nei test. Nessuna chiamata a servizi reali.
 
 ### A. Progetto Supabase gratuito
+
 1. Vai su https://supabase.com e accedi (con GitHub o email).
 2. **New project** → organizzazione personale → nome `hq-lab` → regione **Central EU (Frankfurt)** → genera una password del database e salvala nel tuo gestore di password → piano **Free**.
 3. A progetto pronto: **Project Settings → API**. Copia **Project URL**, la chiave **anon/public** e la chiave **service_role**.
@@ -30,6 +31,7 @@ Finché non ci sono, l'app usa adattatori **simulati**: Postgres locale in memor
 7. Dimmi "Supabase pronto": applico le migrazioni (`pnpm db:push`) e il seed.
 
 ### B. Google Drive (OAuth)
+
 1. https://console.cloud.google.com → **Nuovo progetto** `hq-lab` (gratuito).
 2. **API e servizi → Libreria** → abilita **Google Drive API**.
 3. **Schermata consenso OAuth**:
@@ -39,21 +41,27 @@ Finché non ci sono, l'app usa adattatori **simulati**: Postgres locale in memor
 5. **Credenziali → Crea credenziali → ID client OAuth → Applicazione desktop**. Scarica il JSON e mettilo in `.env.local` come `GOOGLE_OAUTH_CLIENT_ID` e `GOOGLE_OAUTH_CLIENT_SECRET`.
 6. I token di ogni persona finiscono nel portachiavi di sistema del suo computer, mai su Supabase.
 
-### C. GoHighLevel
-Nel Claude Code il connettore **CRM (GHL)** risulta *"Needs authentication"*. Aprilo da Claude Code (`/mcp` → CRM → Autentica) con il tuo login GHL. Poi dimmi la **Location** del cliente pilota.
+### C. GoHighLevel (non serve adesso)
+
+Per lo sviluppo non serve: Clark Kent e Charles Xavier lavorano su dati GHL di esempio.
+Servirà solo **prima del test end-to-end finale**. L'app non chiama GHL da sola: passa dal connettore CRM collegato nel Claude Code di chi lancia l'agente (è la regola "Chi collega cosa" del prompt). Il pannello **Connessioni** dell'app mostrerà la spia del connettore e il pulsante per autenticarlo. Oggi in Claude Code il connettore risulta _"Needs authentication"_. Al momento del test servirà anche la **Location** del cliente pilota.
 
 ### D. Meta Ads
+
 Il connettore Meta Ads è già **collegato**. Mi serve solo l'**ad account** del cliente pilota e la **pagina Facebook/Instagram**. Finché non me li dai, Tony Stark lavora su dati di esempio e non tocca nessun account.
 
 ### E. MuAPI / Higgsfield / ElevenLabs
+
 Higgsfield risulta collegato e `muapi-cli` è installato. Con il tetto a 0 € **non genero nulla**: ogni generazione resta una stima in attesa di conferma.
 
 ### F. Repository GitHub privato
+
 Il connettore GitHub non si è avviato in questa sessione (errore di autorizzazione). Il repository per ora è solo locale. Quando vuoi condividerlo col team, crea un repository **privato** `hq-lab` e dimmi l'indirizzo.
 
 ## Stile 3D (approvazione richiesta) 🎨
 
 Il primo personaggio è quello della postazione **Annunci e creatività**, l'agente che nell'app si chiama Tony Stark. Il personaggio 3D è un **design originale** di nome provvisorio **"Kai"**: nessun costume, simbolo o tratto di personaggi Marvel/DC.
+
 - Render del model sheet: _in produzione, li aggiungo qui appena pronti_
 - Render della Caverna: _in produzione_
 
@@ -63,8 +71,15 @@ Il primo personaggio è quello della postazione **Annunci e creatività**, l'age
 
 ## Altre domande 🟡
 
+| #   | Domanda                                                                                                                  | Default scelto                                             |
+| --- | ------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------- |
+| 7   | Nome e email attesi per l'account **dell'agenzia** su Higgsfield/MuAPI/ElevenLabs (per la spia gialla "account diverso") | Campo vuoto, da compilare nelle impostazioni del workspace |
+| 8   | **Computer preferito** per i job programmati                                                                             | Nessuno: li esegue il primo computer online                |
+| 9   | Auto-risposte di Kara Danvers e Clark Kent                                                                               | Tutte **spente**: ogni risposta passa da Approvazioni      |
+
+## Domande dall'architettura 🟡
+
 | # | Domanda | Default scelto |
 |---|---|---|
-| 7 | Nome e email attesi per l'account **dell'agenzia** su Higgsfield/MuAPI/ElevenLabs (per la spia gialla "account diverso") | Campo vuoto, da compilare nelle impostazioni del workspace |
-| 8 | **Computer preferito** per i job programmati | Nessuno: li esegue il primo computer online |
-| 9 | Auto-risposte di Kara Danvers e Clark Kent | Tutte **spente**: ogni risposta passa da Approvazioni |
+| 10 | Manager e Operatore possono lavorare su **tutti** i clienti del workspace o solo su quelli **assegnati**? | Tutti leggono tutto il workspace; Manager e Operatore scrivono, lanciano e approvano solo sui clienti assegnati (si cambia in `private.can_operate`) |
+| 11 | Orari delle automazioni "ogni giorno" e "settimanale" senza orario nel catalogo | Default scelti dall'architetto nel catalogo delle automazioni, modificabili dalla UI |
