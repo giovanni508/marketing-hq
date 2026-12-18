@@ -1,8 +1,8 @@
 {
-  "triangles_total": 14180,
-  "triangles_outline": 5044,
-  "triangles_without_outline": 9136,
-  "file_bytes": 834632,
+  "triangles_total": 14227,
+  "triangles_outline": 5059,
+  "triangles_without_outline": 9168,
+  "file_bytes": 834920,
   "clips": [
     "idle",
     "working",

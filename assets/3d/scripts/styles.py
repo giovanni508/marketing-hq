@@ -138,12 +138,12 @@ def hair_short_wavy_ahoge(ctx, cfg):
         tip = cap_point(phi, el - 28, out=0.03) + Vector((dx, dy, 0.0))
         clump(bm, root, tip, Vector((0, -0.0, 0.03)), w, 0.014, mat=0, up=Vector((1, 0, 0)))
     # riflesso a "anello d'angelo": striscia pulita che segue la calotta (gloss anime)
-    n = 12
+    n = 28
     lo, hi = [], []
     for i in range(n + 1):
         ph = -58 + 112 * i / n
         el = 60 - 14 * (ph / 58) ** 2 + 4
-        w = 4.2 * math.sin(math.pi * i / n) ** 0.7 + 0.4
+        w = 4.4 * math.sin(math.pi * i / n) ** 0.9 + 0.15
         lo.append(cap_point(ph, el - w, out=0.013))
         hi.append(cap_point(ph, el + w, out=0.013))
     geo.grid_patch(bm, [lo, hi], mat=2, flip=True)

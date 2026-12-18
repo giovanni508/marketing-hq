@@ -29,7 +29,7 @@ def make_materials(cfg):
     h = cfg["hair"]
     M["hair"] = toon_material(f"{cfg['id']}_hair", h["color"], shadow_tint=(0.64, 0.58, 0.82), steps=3, lit=1.15)
     M["hair_accent"] = toon_material(f"{cfg['id']}_hair_accent", h["accent"], shadow_tint=(0.7, 0.55, 0.75), steps=2)
-    M["hair_hl"] = toon_material(f"{cfg['id']}_hair_hl", h["highlight"], shadow_tint=(0.7, 0.62, 0.82), steps=2)
+    M["hair_hl"] = flat_material(f"{cfg['id']}_hair_hl", h["highlight"])
     t = o["top"]
     M["hoodie"] = toon_material(f"{cfg['id']}_hoodie", t["color"], shadow_tint=(0.58, 0.58, 0.80), steps=2, lit=1.55)
     M["hoodie_trim"] = toon_material(f"{cfg['id']}_hoodie_trim", shade(t["color"], 0.78), shadow_tint=(0.60, 0.60, 0.80), lit=1.5)

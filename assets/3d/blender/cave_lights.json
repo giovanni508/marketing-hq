@@ -1,0 +1,58 @@
+[
+  {
+    "name": "LGT_Key_Sun",
+    "type": "SUN",
+    "location": [
+      0.0,
+      -6.24,
+      10.92
+    ],
+    "energy": 2.2,
+    "color": [
+      1.0,
+      0.95,
+      0.9
+    ],
+    "rotation_deg": [
+      52,
+      0,
+      -20
+    ]
+  },
+  {
+    "name": "LGT_Kpi_Wash",
+    "type": "AREA",
+    "location": [
+      0.0,
+      9.36,
+      7.800000000000001
+    ],
+    "energy": 3000,
+    "color": [
+      0.45,
+      0.6,
+      1.0
+    ],
+    "rotation_deg": [
+      -70,
+      0,
+      0
+    ]
+  },
+  {
+    "name": "LGT_Console",
+    "type": "POINT",
+    "location": [
+      0.0,
+      0.0,
+      3.12
+    ],
+    "energy": 800,
+    "color": [
+      0.4,
+      0.9,
+      1.0
+    ],
+    "rotation_deg": null
+  }
+]
