@@ -5,7 +5,7 @@ import {
   type FolderTemplateNode,
   type MemberRole,
   MemberRole as MemberRoleSchema,
-} from '@hq/core';
+} from '@hq/core/browser';
 import {
   Badge,
   Button,

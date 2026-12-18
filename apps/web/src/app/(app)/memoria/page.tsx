@@ -1,6 +1,6 @@
 'use client';
 
-import type { MemoryScope } from '@hq/core';
+import type { MemoryScope } from '@hq/core/browser';
 import { PageTitle } from '@hq/ui';
 import { useDeferredValue, useState } from 'react';
 import { Boundary, SkeletonRows } from '@/components/common';

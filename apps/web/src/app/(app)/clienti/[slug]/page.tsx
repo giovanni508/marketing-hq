@@ -1,6 +1,6 @@
 'use client';
 
-import { CLASSIFICATION_AUTO_APPLY_THRESHOLD } from '@hq/core';
+import { CLASSIFICATION_AUTO_APPLY_THRESHOLD } from '@hq/core/browser';
 import {
   AgentAvatar,
   Badge,

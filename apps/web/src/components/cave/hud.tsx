@@ -1,6 +1,6 @@
 'use client';
 
-import type { ActivityEvent } from '@hq/core';
+import type { ActivityEvent } from '@hq/core/browser';
 import { AgentAvatar, Badge, Balloon, Button, Meter, PersonAvatar, SpeedLines, StatusLight } from '@hq/ui';
 import { ArrowRight, PaperPlaneTilt, Star } from '@phosphor-icons/react';
 import Link from 'next/link';

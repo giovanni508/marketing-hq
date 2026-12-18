@@ -1,6 +1,6 @@
 'use client';
 
-import type { JsonObject, JsonSchemaObject } from '@hq/core';
+import type { JsonObject, JsonSchemaObject } from '@hq/core/browser';
 import { Field, Input, Select, Textarea, Toggle } from '@hq/ui';
 import { useId } from 'react';
 

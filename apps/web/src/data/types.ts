@@ -25,7 +25,7 @@ import type {
   SectorNode,
   Workspace,
   WorkspaceSettings,
-} from '@hq/core';
+} from '@hq/core/browser';
 
 export type Id = string;
 export type Light = 'green' | 'yellow' | 'red' | 'grey';

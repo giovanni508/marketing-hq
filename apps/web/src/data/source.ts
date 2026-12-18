@@ -7,7 +7,7 @@ import type {
   MemoryEntry,
   Run,
   WorkspaceSettings,
-} from '@hq/core';
+} from '@hq/core/browser';
 import type {
   AgentDetail,
   CaveSnapshot,
@@ -72,7 +72,7 @@ export interface DataSource {
 
   // Clienti
   listClients(workspaceId: Id): Promise<ClientSummary[]>;
-  listSectors(workspaceId: Id): Promise<import('@hq/core').SectorNode[]>;
+  listSectors(workspaceId: Id): Promise<import('@hq/core/browser').SectorNode[]>;
   getClientDetail(workspaceId: Id, clientSlug: string): Promise<ClientDetail>;
   setClientAgent(workspaceId: Id, clientId: Id, agentSlug: string, enabled: boolean): Promise<void>;
   setClientAutomation(

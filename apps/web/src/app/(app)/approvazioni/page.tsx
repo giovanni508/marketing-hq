@@ -1,6 +1,6 @@
 'use client';
 
-import type { Draft } from '@hq/core';
+import type { Draft } from '@hq/core/browser';
 import {
   AgentAvatar,
   Badge,

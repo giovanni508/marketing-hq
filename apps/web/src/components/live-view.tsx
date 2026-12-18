@@ -1,6 +1,6 @@
 'use client';
 
-import type { RunEvent } from '@hq/core';
+import type { RunEvent } from '@hq/core/browser';
 import {
   AgentAvatar,
   Badge,

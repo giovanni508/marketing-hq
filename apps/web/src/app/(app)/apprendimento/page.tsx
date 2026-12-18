@@ -1,6 +1,6 @@
 'use client';
 
-import type { Lesson } from '@hq/core';
+import type { Lesson } from '@hq/core/browser';
 import { Badge, Button, EmptyState, PageTitle, Panel, PanelHeader } from '@hq/ui';
 import { useState } from 'react';
 import { Boundary, SkeletonRows } from '@/components/common';

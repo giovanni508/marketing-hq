@@ -35,7 +35,7 @@ import {
   sectorId,
   WORKSPACE_IDS,
   type WorkspaceSettings,
-} from '@hq/core';
+} from '@hq/core/browser';
 import * as F from '@hq/core/fixtures';
 import { CONNECTOR_META, connectorName } from './connectors-meta.ts';
 import { nextCronRun } from './cron.ts';

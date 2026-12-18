@@ -1,6 +1,6 @@
 'use client';
 
-import type { MemoryEntry } from '@hq/core';
+import type { MemoryEntry } from '@hq/core/browser';
 import { Badge, EmptyState } from '@hq/ui';
 import { dateShort, SCOPE_LABEL } from '@/lib/fmt';
 

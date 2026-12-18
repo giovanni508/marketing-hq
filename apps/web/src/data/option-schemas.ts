@@ -1,4 +1,4 @@
-import type { JsonObject, JsonSchemaObject } from '@hq/core';
+import type { JsonObject, JsonSchemaObject } from '@hq/core/browser';
 
 /**
  * Schemi delle opzioni degli agenti (JSON Schema). Segnaposto finché i manifest `agents/<slug>/agent.json`

@@ -1,6 +1,6 @@
 'use client';
 
-import { buildSectorTree } from '@hq/core';
+import { buildSectorTree } from '@hq/core/browser';
 import { Badge, Button, EmptyState, PageTitle, PersonAvatar, Select, StatusLight } from '@hq/ui';
 import { CaretRight } from '@phosphor-icons/react';
 import Link from 'next/link';

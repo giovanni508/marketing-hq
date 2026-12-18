@@ -1,6 +1,6 @@
 'use client';
 
-import type { MemberRole, Workspace } from '@hq/core';
+import type { MemberRole, Workspace } from '@hq/core/browser';
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useDataSource } from '@/data/provider';
 import type { Id, Session, WorkspaceMembership } from '@/data/types';

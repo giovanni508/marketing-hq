@@ -1,6 +1,6 @@
 'use client';
 
-import type { JsonObject } from '@hq/core';
+import type { JsonObject } from '@hq/core/browser';
 import {
   AgentAvatar,
   Badge,

@@ -1,6 +1,6 @@
 'use client';
 
-import { AGENT_CATALOG } from '@hq/core';
+import { AGENT_CATALOG } from '@hq/core/browser';
 import { AgentAvatar, Badge, PageTitle } from '@hq/ui';
 import Link from 'next/link';
 import { TIER_LABEL } from '@/lib/fmt';
