@@ -20,16 +20,17 @@ _Ultimo aggiornamento: 2026-12-18, sessione principale (coordinamento, Opus)_
 
 ## Team di sviluppo
 
-| Subagent        | Modello | Branch               | Compito                                | Stato                     |
-| --------------- | ------- | -------------------- | -------------------------------------- | ------------------------- |
-| architetto      | Opus    | `main`               | Monorepo, contratti, schema, RLS, seed | 🔨 al lavoro (background) |
-| artista-3d      | Sonnet  | `feat/3d` (worktree) | Kai (postazione Annunci) + Caverna     | 🔨 al lavoro (background) |
-| backend         | Sonnet  | `feat/backend`       | Core, runner, coda, Drive, memoria     | 🕒 attende i contratti    |
-| frontend        | Sonnet  | `feat/frontend`      | La Caverna (UI v1)                     | 🕒 attende i contratti    |
-| prompt-engineer | Opus    | `feat/prompts`       | 19 manifest, prompt, rubriche, evals   | 🕒 attende i contratti    |
-| qa              | Haiku   | —                    | Test dei branch                        | 🕒                        |
-| revisore        | Opus    | —                    | Revisione e merge                      | 🕒                        |
-| documentazione  | Haiku   | —                    | README, changelog                      | 🕒                        |
+| Subagent | Modello | Branch | Compito | Stato |
+|---|---|---|---|---|
+| architetto | Opus | `main` | Monorepo, contratti, schema, RLS, seed | ✅ fatto (`8dcc91e`, 67 test verdi) |
+| artista-3d | Sonnet | `feat/3d` (worktree) | Kai (postazione Annunci) + Caverna | 🔨 al lavoro |
+| backend (core) | Sonnet | `feat/backend` (worktree) | DataStore, registry, runner, executor, gate, coda, scheduler, porte finte | 🔨 al lavoro |
+| backend (moduli) | Sonnet | `feat/backend-moduli` (worktree) | Drive, memoria + MCP hq-memory, learning, taxonomy, connettori, costi | 🔨 al lavoro |
+| frontend | Sonnet | `feat/frontend` (worktree) | La Caverna, UI v1 su dati finti | 🔨 al lavoro |
+| prompt-engineer | Opus | `feat/prompts` (worktree) | 19 manifest, prompt, rubriche, evals, ghl-builder, CONNETTORI.md | 🔨 al lavoro |
+| qa | Haiku | — | Test dei branch | 🕒 a branch finiti |
+| revisore | Opus | — | Revisione e merge | 🕒 a branch finiti |
+| documentazione | Haiku | — | README, changelog | 🕒 a fine fase |
 
 ## Blocchi
 
@@ -39,7 +40,8 @@ _Ultimo aggiornamento: 2026-12-18, sessione principale (coordinamento, Opus)_
 ## Skill usate per step
 
 - Step 1: superpowers:using-superpowers, dispatching-parallel-agents.
+- Step 2 (architetto): superpowers:writing-plans; pratiche Supabase (le skill `supabase` non risultavano caricabili dal subagent).
 
 ## Prossimo passo esatto
 
-Al commit dell'architetto: lanciare backend (`feat/backend`), frontend (`feat/frontend`) e prompt-engineer (`feat/prompts`) in parallelo, ognuno nel suo worktree, con il riepilogo dei contratti.
+A ogni branch completato: QA (test + typecheck + lint) → revisore → merge su `main` nell'ordine backend → backend-moduli → prompts → frontend → 3d. Poi collegare il frontend al backend (DataSource reale) e i GLB alla Caverna.
