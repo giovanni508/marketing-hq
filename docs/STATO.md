@@ -24,7 +24,7 @@ _Ultimo aggiornamento: 2026-12-18, sessione principale (coordinamento, Opus)_
 |---|---|---|---|---|
 | architetto | Opus | `main` | Monorepo, contratti, schema, RLS, seed | ✅ fatto (`8dcc91e`, 67 test verdi) |
 | artista-3d | Sonnet | `feat/3d` | Kai (postazione Annunci) + Caverna, v1 | ✅ unito su `main` (rubrica 4,0–4,5: sotto soglia) |
-| artista-3d (escalation) | **Opus** | `feat/3d-v2` (worktree) | Rifinitura di Kai: capelli, ombre del volto, deformazioni, animazioni | 🔨 al lavoro |
+| artista-3d (escalation) | **Opus** | `feat/3d-v2` | Kai v2 "più anime" (rubrica ≥ 4,5) + Caverna arricchita | ✅ unito su `main`; attende l'ok di Giovanni |
 | backend (core) | Sonnet | `feat/backend` | DataStore, registry, runner, executor, gate, coda, scheduler, porte finte | ✅ revisionato (8 correzioni del revisore) e unito su `main` (`63a6fbf`) |
 | backend (moduli) | Sonnet | `feat/backend-moduli` | Drive, memoria + MCP hq-memory, learning, taxonomy, connettori, costi | ✅ revisionato (3 correzioni); entra su `main` tramite `feat/integrazione` |
 | architetto (integrazione) | Opus | `feat/integrazione` (worktree) | Merge dei moduli, regola di spesa unica, tetto per workspace, `hq-output/1`, esecuzione idempotente, contratti in coda | 🔨 al lavoro |
@@ -82,6 +82,7 @@ _Ultimo aggiornamento: 2026-12-18, sessione principale (coordinamento, Opus)_
 ## Skill usate per step
 
 - Step 1: superpowers:using-superpowers, dispatching-parallel-agents.
+- Step 8 (3D): blender-director, chibi-style, anime-style, manga-style, character-artist, blender-3d-modeling, rigging, animation, animation-principles, lookdev, lighting, rendering, camera-cinematography, environment-artist, scene-assembly, set-dressing, asset-optimization, export-pipeline, hair-groom (v2).
 - Step 2 (architetto): superpowers:writing-plans; pratiche Supabase (le skill `supabase` non risultavano caricabili dal subagent).
 
 ## Prossimo passo esatto (aggiornato)

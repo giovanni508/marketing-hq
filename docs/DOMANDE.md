@@ -70,8 +70,13 @@ Il primo personaggio è quello della postazione **Annunci e creatività**, l'age
 
 Autovalutazione con la rubrica: sotto la soglia di 4,5 restano i capelli (tasselli di tono sfaccettati), le deformazioni (orli di felpa e pantaloncini nei salti) e le ombre sul volto. È partito un giro di rifinitura su Opus (escalation): la v2 sostituisce questi render.
 
+**Seconda versione (v2, "più anime")**, rifinita su Opus: stessi percorsi dei file qui sopra, rigenerati. Rubrica ≥ 4,5 su ogni voce (capelli 4,5, deformazioni 4,6, ombre 4,7, aspetto anime 4,6), autovalutazione su 3 giri. Kai 14,4k triangoli e 970 KB con 6 animazioni e 11 espressioni; Caverna 28,7k triangoli e 525 KB, con coni di luce, foschia, sala mappe e archivio più ricchi. In `waiting` Kai ti guarda; `error` ora si ripete in loop.
+
+Tre piccoli cambi di design fatti per eliminare le compenetrazioni del tablet: braccia più lunghe di 3,5 cm, pennarelli spostati nella tasca in vita, tablet tenuto per il bordo laterale.
+
 **Domande:**
-1. ✅ Risposta di Giovanni: **"più anime"**. La v2 su Opus segue questa direzione (decisione 27); serve un ok finale sulla v2 prima di produrre gli altri personaggi.
+1. ✅ Risposta di Giovanni: **"più anime"**. La v2 su Opus segue questa direzione (decisione 27).
+   **🎨 Approvi la v2?** Con il tuo ok produco gli altri personaggi della Fase 1 (Clark Kent, Charles Xavier, Alfred completi; ritratti per gli altri 15), sempre originali.
 2. Vuoi i personaggi più "anime" (occhi più grandi, linee più spesse, ombre a due toni nette) o va bene questa via di mezzo più pulita?
 3. 🟡 I colori delle 18 postazioni degli altri agenti li ha scelti l'artista in `assets/3d/shared/stations.json`. Vanno bene?
 4. 🟡 I personaggi 3D devono avere solo nomi originali (es. "Kai") e mostrare il nome dell'agente solo come etichetta della postazione? Default: sì.
