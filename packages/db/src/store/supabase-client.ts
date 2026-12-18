@@ -7,14 +7,17 @@ export interface SupabaseConfig {
   anonKey: string;
 }
 
-/** Legge il ruolo dal payload di un JWT, senza verificarlo (serve solo a rifiutare la service role). */
+/**
+ * Legge il ruolo dal payload di un JWT, senza verificarlo (serve solo a rifiutare la service role).
+ * Usa `atob`, presente sia in Node sia nel browser: con `Buffer` il controllo nel browser falliva in
+ * silenzio (ReferenceError catturato → nessun ruolo → chiave accettata).
+ */
 function jwtRole(token: string): string | null {
   const part = token.split('.')[1];
   if (!part) return null;
   try {
-    const json = JSON.parse(
-      Buffer.from(part.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8'),
-    );
+    const b64 = part.replace(/-/g, '+').replace(/_/g, '/');
+    const json = JSON.parse(atob(b64.padEnd(b64.length + ((4 - (b64.length % 4)) % 4), '=')));
     return typeof json.role === 'string' ? json.role : null;
   } catch {
     return null;
@@ -32,6 +35,18 @@ export function assertNotServiceRoleKey(key: string): void {
       'HQ_SERVICE_ROLE',
     );
   }
+}
+
+/**
+ * Controlla la chiave di un client supabase-js già creato (campo `supabaseKey`), così un client costruito
+ * altrove con la service role non entra nel DataStore. I client simulati dei test non hanno la chiave.
+ */
+export function assertClientNotServiceRole(client: unknown): void {
+  const key =
+    typeof client === 'object' && client !== null
+      ? (client as { supabaseKey?: unknown }).supabaseKey
+      : undefined;
+  if (typeof key === 'string') assertNotServiceRoleKey(key);
 }
 
 /** Configurazione da variabili d'ambiente (`.env.local`): SUPABASE_URL e SUPABASE_ANON_KEY (o NEXT_PUBLIC_*). */

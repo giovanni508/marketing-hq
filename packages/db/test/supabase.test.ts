@@ -266,6 +266,27 @@ describe('chiavi: mai la service role nel client', () => {
     ).toThrow(/service role/);
   });
 
+  it('SupabaseDataStore rifiuta un client supabase-js creato altrove con la service role', async () => {
+    const { createClient } = await import('@supabase/supabase-js');
+    for (const key of [jwt('service_role'), 'sb_secret_abc']) {
+      const raw = createClient('http://localhost:54321', key, { auth: { persistSession: false } });
+      expect(() => new SupabaseDataStore(raw)).toThrow(/service role/);
+    }
+    const anon = createClient('http://localhost:54321', jwt('anon'), { auth: { persistSession: false } });
+    expect(() => new SupabaseDataStore(anon)).not.toThrow();
+  });
+
+  it('il controllo della chiave funziona anche senza Buffer (browser)', () => {
+    const key = jwt('service_role');
+    const saved = globalThis.Buffer;
+    try {
+      Reflect.deleteProperty(globalThis, 'Buffer');
+      expect(() => assertNotServiceRoleKey(key)).toThrow(/service role/);
+    } finally {
+      globalThis.Buffer = saved;
+    }
+  });
+
   it('accetta la chiave anon e quella publishable', () => {
     expect(() => assertNotServiceRoleKey(jwt('anon'))).not.toThrow();
     expect(() => assertNotServiceRoleKey('sb_publishable_abc')).not.toThrow();

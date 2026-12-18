@@ -1,5 +1,6 @@
 import type { HqStore } from '@hq/core';
 import { createStore } from './repositories.ts';
+import { assertClientNotServiceRole } from './supabase-client.ts';
 import { type SupabaseClientLike, SupabaseGateway } from './supabase-gateway.ts';
 
 /**
@@ -22,10 +23,12 @@ export class SupabaseDataStore implements HqStore {
   declare socialReader: HqStore['socialReader'];
 
   /**
-   * @param client client creato con `createSupabaseClient` (chiave anon).
+   * @param client client creato con `createSupabaseClient` (chiave anon). Un client con la service role è rifiutato.
    * @param userId se omesso, si legge dalla sessione corrente a ogni operazione.
    */
   constructor(client: unknown, userId?: string) {
+    // La service role bypassa le RLS: mai in un DataStore lato client, comunque sia stato creato il client.
+    assertClientNotServiceRole(client);
     Object.assign(this, createStore(new SupabaseGateway(client as SupabaseClientLike, userId)));
   }
 }
