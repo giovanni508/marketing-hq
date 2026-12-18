@@ -118,9 +118,9 @@ function harness() {
         void written.push({ clientId, assignments }),
     },
     drafts: {
-      create: async (d: unknown) => (
-        drafts.push(d),
-        {
+      create: async (d: unknown) => {
+        drafts.push(d);
+        return {
           ...(d as object),
           id: crypto.randomUUID(),
           requiresCapo: false,
@@ -128,8 +128,8 @@ function harness() {
           updatedAt: new Date().toISOString(),
           decidedBy: null,
           decidedAt: null,
-        } as never
-      ),
+        } as never;
+      },
     },
     bus: { publish: async (e: unknown) => void events.push(e) },
   };
