@@ -25,12 +25,12 @@ _Ultimo aggiornamento: 2026-12-18, sessione principale (coordinamento, Opus)_
 | architetto | Opus | `main` | Monorepo, contratti, schema, RLS, seed | ✅ fatto (`8dcc91e`, 67 test verdi) |
 | artista-3d | Sonnet | `feat/3d` | Kai (postazione Annunci) + Caverna, v1 | ✅ unito su `main` (rubrica 4,0–4,5: sotto soglia) |
 | artista-3d (escalation) | **Opus** | `feat/3d-v2` (worktree) | Rifinitura di Kai: capelli, ombre del volto, deformazioni, animazioni | 🔨 al lavoro |
-| backend (core) | Sonnet | `feat/backend` | DataStore, registry, runner, executor, gate, coda, scheduler, porte finte | ✅ fatto (`5d47037`, 194 test), in revisione |
+| backend (core) | Sonnet | `feat/backend` | DataStore, registry, runner, executor, gate, coda, scheduler, porte finte | ✅ revisionato (8 correzioni del revisore) e unito su `main` (`63a6fbf`) |
 | backend (moduli) | Sonnet | `feat/backend-moduli` | Drive, memoria + MCP hq-memory, learning, taxonomy, connettori, costi | ✅ fatto (`27a9b04`, 211 test), in revisione |
 | frontend | Sonnet | `feat/frontend` (worktree) | La Caverna, UI v1 su dati finti | 🔨 al lavoro |
 | prompt-engineer | Opus | `feat/prompts` | 19 manifest, prompt, rubriche, evals, ghl-builder, CONNETTORI.md | ✅ revisionato e unito su `main` (`12db1f2`) |
 | qa | Haiku | — | Test dei branch | 🕒 a branch finiti |
-| revisore | Opus | — | Revisione e merge | ✅ `feat/prompts` · 🔨 `feat/backend`, `feat/backend-moduli` |
+| revisore | Opus | — | Revisione e merge | ✅ `feat/prompts`, `feat/backend` · 🔨 `feat/backend-moduli` |
 | documentazione | Haiku | — | README, changelog | 🕒 a fine fase |
 
 ## Blocchi
@@ -65,9 +65,15 @@ _Ultimo aggiornamento: 2026-12-18, sessione principale (coordinamento, Opus)_
 
 ### Da chiudere prima di far girare i pilota su run vere (dal revisore)
 
+- **Doppia esecuzione di una bozza approvata**: serve uno stato `executing` (o una RPC di presa in carico) e chiavi di idempotenza uguali all'id della bozza; un'esecuzione fallita deve poter ritentare senza duplicati.
+- **Le porte protette devono legare contenuto e destinatario al payload approvato**, non solo all'id della bozza.
+- **La fase social va dichiarata nel manifest** (`socialStage`), non nelle opzioni di chi lancia.
+- **Elenco dei tool MCP di sola lettura per connettore** (`mcpReadTools`, in `registry.json`): finché manca, nessun connettore MCP è disponibile nelle run (scelta prudente del revisore).
+- Minori: annullamento con più job in parallelo, workspace della bozza nel gate, mese di spesa nel fuso di Roma, lock morbido non atomico, nomi dei file Drive fuori dal blocco dati, consegne senza autocritica.
+
 - **Un solo formato di consegna**: i prompt usano `hq-output/1` con più bozze per run (es. una per recensione), il runner chiede un unico blocco e crea una sola bozza. Si allinea il runner a `hq-output/1` con il nuovo contratto `AgentRunOutput`.
-- **Solo strumenti di lettura** nelle run senza `approvedDraft` (oggi il registry concede interi server MCP).
-- **Alfred non valuta gli health-check** di Victor Stone (altrimenti ~96 run Opus al giorno).
+- ✅ Solo strumenti di lettura nelle run senza `approvedDraft` (corretto dal revisore).
+- ✅ Alfred non valuta più per ogni cliente gli health-check di Victor Stone (un solo job di workspace).
 - Kara Danvers: delimitare le risposte automatiche; tetto per run di Tony coerente con la stima video; rubriche ed evals anche per Alfred e Victor Stone.
 - Verificare l'area `ad-publishing` del connettore GHL come alternativa per un account Meta per cliente.
 - Sette affermazioni sui connettori senza fonte citata in `docs/CONNETTORI.md` e nella skill `ghl-builder`: da verificare.
