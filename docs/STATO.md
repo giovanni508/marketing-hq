@@ -28,9 +28,9 @@ _Ultimo aggiornamento: 2026-12-18, sessione principale (coordinamento, Opus)_
 | backend (core) | Sonnet | `feat/backend` (worktree) | DataStore, registry, runner, executor, gate, coda, scheduler, porte finte | 🔨 al lavoro |
 | backend (moduli) | Sonnet | `feat/backend-moduli` (worktree) | Drive, memoria + MCP hq-memory, learning, taxonomy, connettori, costi | ⏸️ fermo: attende un permesso per Bash da approvare nell'app |
 | frontend | Sonnet | `feat/frontend` (worktree) | La Caverna, UI v1 su dati finti | 🔨 al lavoro |
-| prompt-engineer | Opus | `feat/prompts` (worktree) | 19 manifest, prompt, rubriche, evals, ghl-builder, CONNETTORI.md | 🔨 al lavoro |
+| prompt-engineer | Opus | `feat/prompts` | 19 manifest, prompt, rubriche, evals, ghl-builder, CONNETTORI.md | ✅ fatto (`52fc118`), in revisione |
 | qa | Haiku | — | Test dei branch | 🕒 a branch finiti |
-| revisore | Opus | — | Revisione e merge | 🕒 a branch finiti |
+| revisore | Opus | — | Revisione e merge | 🔨 revisione di `feat/prompts` |
 | documentazione | Haiku | — | README, changelog | 🕒 a fine fase |
 
 ## Blocchi
@@ -39,6 +39,24 @@ _Ultimo aggiornamento: 2026-12-18, sessione principale (coordinamento, Opus)_
 - Stile 3D: render v1 in `docs/DOMANDE.md`, in attesa dell'approvazione di Giovanni. Gli altri personaggi non si producono.
 - Escalation registrata: Kai v1 (Sonnet) sotto 4,5 su capelli, deformazioni, ombre e aspetto anime → rifinitura su Opus.
 - Il subagent backend (moduli) aspetta l'approvazione di un comando Bash: serve un clic di Giovanni nell'app.
+
+## Cosa i connettori non permettono (da docs/CONNETTORI.md)
+
+| Connettore | Manca | Alternativa |
+|---|---|---|
+| Meta Ads | Pubblicazione su Instagram, commenti, messaggi diretti | Social Planner e Conversazioni di GHL, oppure flusso manuale guidato |
+| Meta Ads | Lavora su **un solo ad account e una sola Pagina per volta** | Controllo nel runner prima di ogni run che il collegamento corrisponda all'account del cliente; in futuro un connettore che accetti l'ad account a ogni chiamata |
+| GHL | Creazione di funnel e pagine, form, survey, smart list | Istruzioni manuali passo passo nella skill `ghl-builder`, oppure API GHL v2 |
+| GHL | Recensioni Google/Facebook: né lettura né risposta | Pubblicazione manuale guidata (default di Clark Kent); in alternativa l'API Google Business Profile (richiede l'accesso di Google) |
+
+## Modifiche ai contratti in coda (passano dall'architetto dopo il rientro dei branch backend)
+
+1. Contratto `AgentRunOutput` per il formato `hq-output/1`.
+2. Il registry salta le cartelle che iniziano con `_` (es. `agents/_shared`).
+3. `google-business` tra i connettori facoltativi di Clark Kent.
+4. Cartella Drive di workspace per i briefing che riguardano più clienti.
+5. Controllo dell'account Meta collegato prima di ogni run.
+6. Allineare lo slug del settore (`salute-e-benessere`) con il percorso del playbook.
 
 ## Skill usate per step
 
