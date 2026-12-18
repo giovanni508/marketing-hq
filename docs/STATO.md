@@ -23,9 +23,10 @@ _Ultimo aggiornamento: 2026-12-18, sessione principale (coordinamento, Opus)_
 | Subagent | Modello | Branch | Compito | Stato |
 |---|---|---|---|---|
 | architetto | Opus | `main` | Monorepo, contratti, schema, RLS, seed | ✅ fatto (`8dcc91e`, 67 test verdi) |
-| artista-3d | Sonnet | `feat/3d` (worktree) | Kai (postazione Annunci) + Caverna | 🔨 al lavoro |
+| artista-3d | Sonnet | `feat/3d` | Kai (postazione Annunci) + Caverna, v1 | ✅ unito su `main` (rubrica 4,0–4,5: sotto soglia) |
+| artista-3d (escalation) | **Opus** | `feat/3d-v2` (worktree) | Rifinitura di Kai: capelli, ombre del volto, deformazioni, animazioni | 🔨 al lavoro |
 | backend (core) | Sonnet | `feat/backend` (worktree) | DataStore, registry, runner, executor, gate, coda, scheduler, porte finte | 🔨 al lavoro |
-| backend (moduli) | Sonnet | `feat/backend-moduli` (worktree) | Drive, memoria + MCP hq-memory, learning, taxonomy, connettori, costi | 🔨 al lavoro |
+| backend (moduli) | Sonnet | `feat/backend-moduli` (worktree) | Drive, memoria + MCP hq-memory, learning, taxonomy, connettori, costi | ⏸️ fermo: attende un permesso per Bash da approvare nell'app |
 | frontend | Sonnet | `feat/frontend` (worktree) | La Caverna, UI v1 su dati finti | 🔨 al lavoro |
 | prompt-engineer | Opus | `feat/prompts` (worktree) | 19 manifest, prompt, rubriche, evals, ghl-builder, CONNETTORI.md | 🔨 al lavoro |
 | qa | Haiku | — | Test dei branch | 🕒 a branch finiti |
@@ -35,7 +36,9 @@ _Ultimo aggiornamento: 2026-12-18, sessione principale (coordinamento, Opus)_
 ## Blocchi
 
 - Credenziali Supabase, Google, GHL e dati del cliente pilota: vedi `docs/DOMANDE.md`. Nel frattempo si usano servizi simulati.
-- Stile 3D: in attesa del model sheet di Kai e del render della Caverna.
+- Stile 3D: render v1 in `docs/DOMANDE.md`, in attesa dell'approvazione di Giovanni. Gli altri personaggi non si producono.
+- Escalation registrata: Kai v1 (Sonnet) sotto 4,5 su capelli, deformazioni, ombre e aspetto anime → rifinitura su Opus.
+- Il subagent backend (moduli) aspetta l'approvazione di un comando Bash: serve un clic di Giovanni nell'app.
 
 ## Skill usate per step
 
