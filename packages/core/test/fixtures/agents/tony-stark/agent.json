@@ -1,0 +1,55 @@
+{
+  "contractsVersion": "1.0.0",
+  "id": "tony-stark",
+  "version": "1.0.0",
+  "name": "Tony Stark",
+  "role": "Annunci e creatività",
+  "color": "#E63946",
+  "station": "officina",
+  "phase1": "active",
+  "models": { "default": "opus", "draft": "opus", "critique": "opus", "escalation": "opus", "light": "haiku" },
+  "requires": { "mcp": ["meta-ads"], "optionalMcp": ["muapi"] },
+  "memory": { "scopes": ["client", "sector", "team", "agent"] },
+  "output": { "folder": "03_Marketing/Ads Meta" },
+  "actions": [
+    {
+      "id": "pacchetto-annunci",
+      "name": "Pacchetto annunci",
+      "level": "draft"
+    },
+    {
+      "id": "crea-campagna",
+      "name": "Crea campagna in pausa",
+      "level": "spend",
+      "connector": "meta-ads",
+      "cost": { "service": "muapi", "unit": "image", "maxEur": 2 }
+    }
+  ],
+  "automations": [
+    {
+      "id": "tony-stark.pacchetto-annunci",
+      "name": "Pacchetto annunci della settimana",
+      "trigger": { "type": "schedule", "cron": "0 8 * * 1" },
+      "tools": ["meta-ads"],
+      "level": "draft",
+      "actionId": "pacchetto-annunci",
+      "phase1": "active"
+    },
+    {
+      "id": "tony-stark.crea-campagna",
+      "name": "Crea campagna",
+      "trigger": { "type": "after_approval", "of": "pacchetto-annunci" },
+      "tools": ["meta-ads"],
+      "level": "spend",
+      "actionId": "crea-campagna",
+      "phase1": "coming_soon"
+    }
+  ],
+  "eval": {
+    "rubric": [
+      { "id": "gancio", "label": "Forza del gancio" },
+      { "id": "cta", "label": "Chiarezza della CTA" }
+    ]
+  },
+  "cost": { "maxPerRunEur": 2 }
+}
