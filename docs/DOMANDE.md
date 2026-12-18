@@ -62,12 +62,19 @@ Il connettore GitHub non si è avviato in questa sessione (errore di autorizzazi
 
 Il primo personaggio è quello della postazione **Annunci e creatività**, l'agente che nell'app si chiama Tony Stark. Il personaggio 3D è un **design originale** di nome provvisorio **"Kai"**: nessun costume, simbolo o tratto di personaggi Marvel/DC.
 
-- Render del model sheet: _in produzione, li aggiungo qui appena pronti_
-- Render della Caverna: _in produzione_
+**Prima versione (v1)**, fatta interamente in Blender e ricostruibile da script in circa 25 secondi:
+- [Model sheet di Kai](../assets/3d/out/kai/model_sheet.png): fronte, profilo, retro, 3 espressioni, palette, leggibilità a 64 px
+- [Avatar 1024×1024](../assets/3d/out/kai/avatar_1024.png) · [Card della postazione](../assets/3d/out/kai/card.png) · [Le 6 animazioni](../assets/3d/out/kai/animazioni.png)
+- [Caverna, vista d'insieme](../assets/3d/out/cave/cave_overview.png) · [Kai alla sua postazione](../assets/3d/out/cave/cave_station_kai.png) · [Fallback per telefono](../assets/3d/out/cave/cave_fallback_mobile.png)
+- GLB: Kai 835 KB (14k triangoli, 6 animazioni, 8 espressioni), Caverna 419 KB (20k triangoli, 24 postazioni)
 
-**Domanda:** approvi lo stile (proporzioni chibi, cel shading, contorni, palette)? Finché non approvi, **non produco gli altri personaggi**.
+Autovalutazione con la rubrica: sotto la soglia di 4,5 restano i capelli (tasselli di tono sfaccettati), le deformazioni (orli di felpa e pantaloncini nei salti) e le ombre sul volto. È partito un giro di rifinitura su Opus (escalation): la v2 sostituisce questi render.
 
-**Domanda collegata 🟡:** i personaggi 3D devono avere solo nomi originali (es. "Kai") e mostrare il nome dell'agente solo come etichetta della postazione? Default: sì.
+**Domande:**
+1. Approvi la **direzione** dello stile (proporzioni chibi a 2,5 teste, cel shading, contorni, palette, Caverna circolare con neon per agente)? Finché non approvi, **non produco gli altri personaggi**.
+2. Vuoi i personaggi più "anime" (occhi più grandi, linee più spesse, ombre a due toni nette) o va bene questa via di mezzo più pulita?
+3. 🟡 I colori delle 18 postazioni degli altri agenti li ha scelti l'artista in `assets/3d/shared/stations.json`. Vanno bene?
+4. 🟡 I personaggi 3D devono avere solo nomi originali (es. "Kai") e mostrare il nome dell'agente solo come etichetta della postazione? Default: sì.
 
 ## Altre domande 🟡
 
