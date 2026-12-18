@@ -32,8 +32,9 @@ def make_export_twins():
             tn = nt.nodes.new("ShaderNodeTexImage")
             tn.image = tex
             nt.links.new(tn.outputs["Color"], pb.inputs["Base Color"])
-            nt.links.new(tn.outputs["Color"], pb.inputs["Emission Color"])
-            pb.inputs["Emission Strength"].default_value = 1.0
+            if kind in ("screen", "unlit"):
+                nt.links.new(tn.outputs["Color"], pb.inputs["Emission Color"])
+                pb.inputs["Emission Strength"].default_value = 1.0
         elif kind in ("unlit", "outline"):
             pb.inputs["Emission Color"].default_value = (*rgb, 1)
             pb.inputs["Emission Strength"].default_value = 1.0

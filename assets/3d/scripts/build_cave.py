@@ -25,7 +25,7 @@ def station_angle(n):
 
 def make_materials(stations):
     M = {}
-    T = lambda n, c, **k: M.__setitem__(n, toon_material("cave_" + n, c, shadow_tint=k.pop("tint", (0.62, 0.60, 0.84)), **k))
+    T = lambda n, c, **k: M.__setitem__(n, toon_material("cave_" + n, c, shadow_tint=k.pop("tint", (0.62, 0.60, 0.84)), mode="lights", **k))
     T("floor", "#232842", steps=2, lit=1.5)
     T("floor_dark", "#181B30", steps=2, lit=1.5)
     T("rock_a", "#2A2F52", steps=2, lit=1.5)
