@@ -1,0 +1,17 @@
+node_modules/
+.pnpm-store/
+.next/
+dist/
+build/
+.turbo/
+coverage/
+*.log
+.env
+.env.local
+.env.*.local
+workspace/
+!workspace/.gitkeep
+assets/3d/blender/*.blend1
+assets/3d/tmp/
+.DS_Store
+Thumbs.db
