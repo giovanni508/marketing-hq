@@ -15,25 +15,12 @@
     "light": "haiku"
   },
   "requires": {
-    "mcp": [
-      "meta-ads"
-    ],
-    "optionalMcp": [
-      "muapi",
-      "higgsfield"
-    ]
+    "mcp": ["meta-ads"],
+    "optionalMcp": ["muapi", "higgsfield"]
   },
   "memory": {
-    "scopes": [
-      "client",
-      "sector",
-      "team",
-      "agent"
-    ],
-    "writes": [
-      "client",
-      "agent"
-    ]
+    "scopes": ["client", "sector", "team", "agent"],
+    "writes": ["client", "agent"]
   },
   "output": {
     "folder": "03_Marketing/Ads Meta"
@@ -44,13 +31,7 @@
       "obiettivo": {
         "type": "string",
         "title": "Obiettivo della campagna",
-        "enum": [
-          "lead",
-          "vendite",
-          "traffico",
-          "notorieta",
-          "messaggi"
-        ],
+        "enum": ["lead", "vendite", "traffico", "notorieta", "messaggi"],
         "default": "lead"
       },
       "offerta": {
@@ -73,16 +54,9 @@
         "title": "Formati Meta",
         "items": {
           "type": "string",
-          "enum": [
-            "1080x1080",
-            "1080x1350",
-            "1080x1920"
-          ]
+          "enum": ["1080x1080", "1080x1350", "1080x1920"]
         },
-        "default": [
-          "1080x1350",
-          "1080x1920"
-        ]
+        "default": ["1080x1350", "1080x1920"]
       },
       "includi_creativita": {
         "type": "boolean",
@@ -119,9 +93,7 @@
             "type": "string"
           }
         },
-        "required": [
-          "varianti"
-        ],
+        "required": ["varianti"],
         "additionalProperties": false
       }
     },
@@ -172,10 +144,7 @@
       "trigger": {
         "type": "manual"
       },
-      "tools": [
-        "hq-memory",
-        "playbook"
-      ],
+      "tools": ["hq-memory", "playbook"],
       "level": "draft",
       "outputFolder": "03_Marketing/Ads Meta",
       "actionId": "pacchetto-annunci",
@@ -193,18 +162,12 @@
       "trigger": {
         "type": "manual"
       },
-      "tools": [
-        "higgsfield",
-        "muapi"
-      ],
+      "tools": ["higgsfield", "muapi"],
       "level": "spend",
       "outputFolder": "03_Marketing/Ads Meta",
       "actionId": "creativita-statiche",
       "options": {
-        "formati": [
-          "1080x1350",
-          "1080x1920"
-        ],
+        "formati": ["1080x1350", "1080x1920"],
         "controllo_visivo": true
       },
       "phase1": "active",
@@ -217,10 +180,7 @@
       "trigger": {
         "type": "manual"
       },
-      "tools": [
-        "higgsfield",
-        "muapi"
-      ],
+      "tools": ["higgsfield", "muapi"],
       "level": "spend",
       "outputFolder": "03_Marketing/Ads Meta",
       "actionId": "script-video-ads",
@@ -239,9 +199,7 @@
         "type": "event",
         "event": "meta.ctr_drop"
       },
-      "tools": [
-        "meta-ads"
-      ],
+      "tools": ["meta-ads"],
       "level": "draft",
       "outputFolder": "03_Marketing/Ads Meta",
       "actionId": "refresh-creativita",
@@ -261,9 +219,7 @@
         "type": "after_approval",
         "of": "tony-stark.pacchetto-annunci"
       },
-      "tools": [
-        "meta-ads"
-      ],
+      "tools": ["meta-ads"],
       "level": "action",
       "outputFolder": "03_Marketing/Ads Meta",
       "actionId": "caricamento-campagna-pausa",

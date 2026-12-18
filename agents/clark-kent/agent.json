@@ -15,24 +15,12 @@
     "light": "haiku"
   },
   "requires": {
-    "mcp": [
-      "ghl"
-    ],
-    "optionalMcp": [
-      "google-business"
-    ]
+    "mcp": ["ghl"],
+    "optionalMcp": ["google-business"]
   },
   "memory": {
-    "scopes": [
-      "client",
-      "sector",
-      "team",
-      "agent"
-    ],
-    "writes": [
-      "client",
-      "agent"
-    ]
+    "scopes": ["client", "sector", "team", "agent"],
+    "writes": ["client", "agent"]
   },
   "output": {
     "folder": "06_Report"
@@ -59,10 +47,7 @@
       "metodo_pubblicazione": {
         "type": "string",
         "title": "Come si pubblica la risposta approvata",
-        "enum": [
-          "manuale",
-          "google-business-api"
-        ],
+        "enum": ["manuale", "google-business-api"],
         "default": "manuale"
       },
       "link_recensioni": {
@@ -104,10 +89,7 @@
             "type": "string"
           }
         },
-        "required": [
-          "reviewId",
-          "testo"
-        ],
+        "required": ["reviewId", "testo"],
         "additionalProperties": false
       }
     },
@@ -130,11 +112,7 @@
             "type": "string"
           }
         },
-        "required": [
-          "contactId",
-          "canale",
-          "testo"
-        ],
+        "required": ["contactId", "canale", "testo"],
         "additionalProperties": false
       }
     },
@@ -155,9 +133,7 @@
         "cron": "0 9 * * *",
         "timezone": "Europe/Rome"
       },
-      "tools": [
-        "ghl"
-      ],
+      "tools": ["ghl"],
       "level": "action",
       "outputFolder": "06_Report",
       "actionId": "pubblica-risposta",
@@ -178,9 +154,7 @@
         "cron": "0 * * * *",
         "timezone": "Europe/Rome"
       },
-      "tools": [
-        "ghl"
-      ],
+      "tools": ["ghl"],
       "level": "read",
       "options": {
         "soglia_alert_stelle": 2,
@@ -197,9 +171,7 @@
         "type": "event",
         "event": "ghl.appointment_completed"
       },
-      "tools": [
-        "ghl"
-      ],
+      "tools": ["ghl"],
       "level": "action",
       "actionId": "richiesta-recensione",
       "options": {
@@ -219,10 +191,7 @@
         "cron": "0 8 1 * *",
         "timezone": "Europe/Rome"
       },
-      "tools": [
-        "ghl",
-        "google-drive"
-      ],
+      "tools": ["ghl", "google-drive"],
       "level": "draft",
       "outputFolder": "06_Report",
       "actionId": "report-reputazione",

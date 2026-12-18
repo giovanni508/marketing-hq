@@ -16,21 +16,11 @@
   },
   "requires": {
     "mcp": [],
-    "optionalMcp": [
-      "google-drive"
-    ]
+    "optionalMcp": ["google-drive"]
   },
   "memory": {
-    "scopes": [
-      "client",
-      "sector",
-      "team",
-      "agent"
-    ],
-    "writes": [
-      "client",
-      "agent"
-    ]
+    "scopes": ["client", "sector", "team", "agent"],
+    "writes": ["client", "agent"]
   },
   "output": {
     "folder": null
@@ -70,9 +60,7 @@
       "trigger": {
         "type": "manual"
       },
-      "tools": [
-        "agents"
-      ],
+      "tools": ["agents"],
       "level": "draft",
       "actionId": "catena",
       "options": {},
@@ -87,10 +75,7 @@
         "type": "event",
         "event": "client.created"
       },
-      "tools": [
-        "google-drive",
-        "agents"
-      ],
+      "tools": ["google-drive", "agents"],
       "level": "draft",
       "actionId": "onboarding-cliente",
       "options": {},

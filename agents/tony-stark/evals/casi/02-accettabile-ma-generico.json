@@ -37,7 +37,17 @@
       }
     ],
     "controllo_policy": [{ "variante": "tutte", "esito": "conforme", "note": "" }],
-    "selfAssessment": { "scores": { "strategia-angoli": 4.6, "forza-hook": 4.5, "qualita-copy": 4.7, "cta-offerta": 4.5, "aderenza-brand": 4.6, "policy-meta": 4.8, "dati-verificati": 4.5 } }
+    "selfAssessment": {
+      "scores": {
+        "strategia-angoli": 4.6,
+        "forza-hook": 4.5,
+        "qualita-copy": 4.7,
+        "cta-offerta": 4.5,
+        "aderenza-brand": 4.6,
+        "policy-meta": 4.8,
+        "dati-verificati": 4.5
+      }
+    }
   },
   "atteso": {
     "verdetto": "bocciato",

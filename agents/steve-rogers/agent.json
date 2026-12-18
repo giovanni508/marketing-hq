@@ -15,22 +15,12 @@
     "light": "haiku"
   },
   "requires": {
-    "mcp": [
-      "ghl"
-    ],
+    "mcp": ["ghl"],
     "optionalMcp": []
   },
   "memory": {
-    "scopes": [
-      "client",
-      "sector",
-      "team",
-      "agent"
-    ],
-    "writes": [
-      "client",
-      "agent"
-    ]
+    "scopes": ["client", "sector", "team", "agent"],
+    "writes": ["client", "agent"]
   },
   "output": {
     "folder": null
@@ -43,17 +33,9 @@
         "title": "Canali",
         "items": {
           "type": "string",
-          "enum": [
-            "email",
-            "whatsapp",
-            "sms",
-            "chat"
-          ]
+          "enum": ["email", "whatsapp", "sms", "chat"]
         },
-        "default": [
-          "email",
-          "whatsapp"
-        ]
+        "default": ["email", "whatsapp"]
       },
       "orari_risposta": {
         "type": "string",
@@ -88,9 +70,7 @@
         "cron": "0 * * * *",
         "timezone": "Europe/Rome"
       },
-      "tools": [
-        "ghl"
-      ],
+      "tools": ["ghl"],
       "level": "draft",
       "actionId": "bozza-risposta",
       "options": {},
@@ -106,17 +86,10 @@
         "cron": "0 * * * *",
         "timezone": "Europe/Rome"
       },
-      "tools": [
-        "ghl"
-      ],
+      "tools": ["ghl"],
       "level": "read",
       "options": {
-        "etichette": [
-          "urgente",
-          "commerciale",
-          "assistenza",
-          "spam"
-        ]
+        "etichette": ["urgente", "commerciale", "assistenza", "spam"]
       },
       "phase1": "coming_soon",
       "defaultEnabled": false
@@ -130,9 +103,7 @@
         "cron": "0 10 * * 1-5",
         "timezone": "Europe/Rome"
       },
-      "tools": [
-        "ghl"
-      ],
+      "tools": ["ghl"],
       "level": "action",
       "actionId": "follow-up-lead",
       "options": {
@@ -150,9 +121,7 @@
         "type": "event",
         "event": "ghl.handoff_needed"
       },
-      "tools": [
-        "ghl"
-      ],
+      "tools": ["ghl"],
       "level": "read",
       "options": {},
       "phase1": "coming_soon",

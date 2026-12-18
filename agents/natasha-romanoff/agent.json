@@ -15,24 +15,12 @@
     "light": "haiku"
   },
   "requires": {
-    "mcp": [
-      "ghl"
-    ],
-    "optionalMcp": [
-      "google-drive"
-    ]
+    "mcp": ["ghl"],
+    "optionalMcp": ["google-drive"]
   },
   "memory": {
-    "scopes": [
-      "client",
-      "sector",
-      "team",
-      "agent"
-    ],
-    "writes": [
-      "client",
-      "agent"
-    ]
+    "scopes": ["client", "sector", "team", "agent"],
+    "writes": ["client", "agent"]
   },
   "output": {
     "folder": "07_Preventivi e fatture"
@@ -85,10 +73,7 @@
       "trigger": {
         "type": "manual"
       },
-      "tools": [
-        "ghl",
-        "google-drive"
-      ],
+      "tools": ["ghl", "google-drive"],
       "level": "draft",
       "outputFolder": "07_Preventivi e fatture",
       "actionId": "preventivo",
@@ -103,9 +88,7 @@
       "trigger": {
         "type": "manual"
       },
-      "tools": [
-        "ghl"
-      ],
+      "tools": ["ghl"],
       "level": "action",
       "outputFolder": "07_Preventivi e fatture",
       "actionId": "bozza-fattura",
@@ -122,9 +105,7 @@
         "cron": "0 9 * * 1",
         "timezone": "Europe/Rome"
       },
-      "tools": [
-        "ghl"
-      ],
+      "tools": ["ghl"],
       "level": "action",
       "actionId": "sollecito",
       "options": {
@@ -142,9 +123,7 @@
         "cron": "0 8 * * 1",
         "timezone": "Europe/Rome"
       },
-      "tools": [
-        "ghl"
-      ],
+      "tools": ["ghl"],
       "level": "read",
       "outputFolder": "07_Preventivi e fatture",
       "options": {},

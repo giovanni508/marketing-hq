@@ -15,24 +15,12 @@
     "light": "haiku"
   },
   "requires": {
-    "mcp": [
-      "elevenlabs"
-    ],
-    "optionalMcp": [
-      "ghl"
-    ]
+    "mcp": ["elevenlabs"],
+    "optionalMcp": ["ghl"]
   },
   "memory": {
-    "scopes": [
-      "client",
-      "sector",
-      "team",
-      "agent"
-    ],
-    "writes": [
-      "client",
-      "agent"
-    ]
+    "scopes": ["client", "sector", "team", "agent"],
+    "writes": ["client", "agent"]
   },
   "output": {
     "folder": "08_Audio e voce"
@@ -92,9 +80,7 @@
       "trigger": {
         "type": "manual"
       },
-      "tools": [
-        "elevenlabs"
-      ],
+      "tools": ["elevenlabs"],
       "level": "spend",
       "outputFolder": "08_Audio e voce",
       "actionId": "voiceover",
@@ -109,10 +95,7 @@
       "trigger": {
         "type": "manual"
       },
-      "tools": [
-        "elevenlabs",
-        "ghl"
-      ],
+      "tools": ["elevenlabs", "ghl"],
       "level": "spend",
       "outputFolder": "08_Audio e voce",
       "actionId": "vocali-lead",
@@ -127,9 +110,7 @@
       "trigger": {
         "type": "manual"
       },
-      "tools": [
-        "elevenlabs"
-      ],
+      "tools": ["elevenlabs"],
       "level": "draft",
       "outputFolder": "08_Audio e voce",
       "actionId": "agente-vocale",

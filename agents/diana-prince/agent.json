@@ -19,16 +19,8 @@
     "optionalMcp": []
   },
   "memory": {
-    "scopes": [
-      "client",
-      "sector",
-      "team",
-      "agent"
-    ],
-    "writes": [
-      "client",
-      "agent"
-    ]
+    "scopes": ["client", "sector", "team", "agent"],
+    "writes": ["client", "agent"]
   },
   "output": {
     "folder": "03_Marketing"
@@ -42,9 +34,7 @@
         "items": {
           "type": "string"
         },
-        "default": [
-          "en"
-        ]
+        "default": ["en"]
       }
     },
     "additionalProperties": false
@@ -71,9 +61,7 @@
       "trigger": {
         "type": "manual"
       },
-      "tools": [
-        "hq-memory"
-      ],
+      "tools": ["hq-memory"],
       "level": "draft",
       "outputFolder": "03_Marketing",
       "actionId": "traduzione",
@@ -88,9 +76,7 @@
       "trigger": {
         "type": "manual"
       },
-      "tools": [
-        "hq-memory"
-      ],
+      "tools": ["hq-memory"],
       "level": "draft",
       "outputFolder": "05_Sito e SEO",
       "actionId": "localizzazione-sito",
@@ -106,9 +92,7 @@
         "type": "event",
         "event": "draft.approved"
       },
-      "tools": [
-        "hq-memory"
-      ],
+      "tools": ["hq-memory"],
       "level": "read",
       "options": {},
       "phase1": "coming_soon",

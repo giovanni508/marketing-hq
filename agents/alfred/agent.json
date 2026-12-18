@@ -16,23 +16,11 @@
   },
   "requires": {
     "mcp": [],
-    "optionalMcp": [
-      "google-drive"
-    ]
+    "optionalMcp": ["google-drive"]
   },
   "memory": {
-    "scopes": [
-      "client",
-      "sector",
-      "team",
-      "agent"
-    ],
-    "writes": [
-      "client",
-      "sector",
-      "team",
-      "agent"
-    ]
+    "scopes": ["client", "sector", "team", "agent"],
+    "writes": ["client", "sector", "team", "agent"]
   },
   "output": {
     "folder": null
@@ -85,9 +73,7 @@
             }
           }
         },
-        "required": [
-          "settori"
-        ],
+        "required": ["settori"],
         "additionalProperties": false
       }
     },
@@ -107,9 +93,7 @@
         "type": "event",
         "event": "run.finished"
       },
-      "tools": [
-        "hq-memory"
-      ],
+      "tools": ["hq-memory"],
       "level": "read",
       "actionId": "valutazione-run",
       "options": {
@@ -131,9 +115,7 @@
         "cron": "0 2 * * *",
         "timezone": "Europe/Rome"
       },
-      "tools": [
-        "hq-memory"
-      ],
+      "tools": ["hq-memory"],
       "level": "draft",
       "actionId": "proposta-lezioni",
       "options": {},
@@ -148,10 +130,7 @@
         "type": "event",
         "event": "client.created"
       },
-      "tools": [
-        "web",
-        "google-drive"
-      ],
+      "tools": ["web", "google-drive"],
       "level": "draft",
       "actionId": "classificazione-settore",
       "options": {
@@ -169,9 +148,7 @@
         "cron": "0 3 * * 0",
         "timezone": "Europe/Rome"
       },
-      "tools": [
-        "evals"
-      ],
+      "tools": ["evals"],
       "level": "draft",
       "actionId": "nuova-versione-prompt",
       "options": {

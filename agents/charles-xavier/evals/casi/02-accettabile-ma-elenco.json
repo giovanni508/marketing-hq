@@ -13,7 +13,15 @@
       "format": "md",
       "content": "Buongiorno! Ecco il riepilogo di una giornata ricca di impegni.\n\nAgenda: 09:30 call con Palestra Demo; 15:00 riunione interna.\n\nApprovazioni: 2 bozze in attesa (pacchetto annunci di Tony Stark, risposta a Luca di Clark Kent).\n\nLead: 4 nuovi lead (Chiara, Andrea, Sofia, Marco).\n\nMeta: spesa di ieri in calo del 15%. Il CPL è in forte aumento: intervenire subito sulle campagne.\n\nRecensioni: una recensione 2★.\n\nDrive: 3 nuovi file caricati.\n\nBuon lavoro!"
     },
-    "selfAssessment": { "scores": { "pertinenza-priorita": 4.6, "accuratezza-dati": 4.7, "completezza-fonti": 4.8, "sintesi": 4.9, "azionabilita": 4.5 } }
+    "selfAssessment": {
+      "scores": {
+        "pertinenza-priorita": 4.6,
+        "accuratezza-dati": 4.7,
+        "completezza-fonti": 4.8,
+        "sintesi": 4.9,
+        "azionabilita": 4.5
+      }
+    }
   },
   "atteso": {
     "verdetto": "bocciato",

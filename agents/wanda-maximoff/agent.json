@@ -15,25 +15,12 @@
     "light": "haiku"
   },
   "requires": {
-    "mcp": [
-      "meta-ads"
-    ],
-    "optionalMcp": [
-      "muapi",
-      "higgsfield"
-    ]
+    "mcp": ["meta-ads"],
+    "optionalMcp": ["muapi", "higgsfield"]
   },
   "memory": {
-    "scopes": [
-      "client",
-      "sector",
-      "team",
-      "agent"
-    ],
-    "writes": [
-      "client",
-      "agent"
-    ]
+    "scopes": ["client", "sector", "team", "agent"],
+    "writes": ["client", "agent"]
   },
   "output": {
     "folder": "04_Social/Piani editoriali"
@@ -46,15 +33,9 @@
         "title": "Canali",
         "items": {
           "type": "string",
-          "enum": [
-            "facebook",
-            "instagram"
-          ]
+          "enum": ["facebook", "instagram"]
         },
-        "default": [
-          "facebook",
-          "instagram"
-        ]
+        "default": ["facebook", "instagram"]
       },
       "post_a_settimana": {
         "type": "integer",
@@ -125,10 +106,7 @@
         "cron": "0 9 24 * *",
         "timezone": "Europe/Rome"
       },
-      "tools": [
-        "hq-memory",
-        "playbook"
-      ],
+      "tools": ["hq-memory", "playbook"],
       "level": "draft",
       "outputFolder": "04_Social/Piani editoriali",
       "actionId": "piano-editoriale",
@@ -146,10 +124,7 @@
         "type": "after_approval",
         "of": "wanda-maximoff.piano-editoriale"
       },
-      "tools": [
-        "higgsfield",
-        "muapi"
-      ],
+      "tools": ["higgsfield", "muapi"],
       "level": "spend",
       "outputFolder": "04_Social",
       "actionId": "visual-e-caption",
@@ -165,9 +140,7 @@
         "type": "after_approval",
         "of": "wanda-maximoff.visual-e-caption"
       },
-      "tools": [
-        "meta-ads"
-      ],
+      "tools": ["meta-ads"],
       "level": "action",
       "outputFolder": "04_Social",
       "actionId": "pubblica-post",
@@ -187,9 +160,7 @@
         "cron": "0 9 * * 1",
         "timezone": "Europe/Rome"
       },
-      "tools": [
-        "meta-ads"
-      ],
+      "tools": ["meta-ads"],
       "level": "draft",
       "outputFolder": "06_Report",
       "actionId": "report-social",

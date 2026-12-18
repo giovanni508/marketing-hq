@@ -16,21 +16,11 @@
   },
   "requires": {
     "mcp": [],
-    "optionalMcp": [
-      "ghl"
-    ]
+    "optionalMcp": ["ghl"]
   },
   "memory": {
-    "scopes": [
-      "client",
-      "sector",
-      "team",
-      "agent"
-    ],
-    "writes": [
-      "client",
-      "agent"
-    ]
+    "scopes": ["client", "sector", "team", "agent"],
+    "writes": ["client", "agent"]
   },
   "output": {
     "folder": "05_Sito e SEO"
@@ -41,12 +31,7 @@
       "obiettivo": {
         "type": "string",
         "title": "Obiettivo",
-        "enum": [
-          "lead",
-          "vendita",
-          "prenotazione",
-          "iscrizione"
-        ],
+        "enum": ["lead", "vendita", "prenotazione", "iscrizione"],
         "default": "lead"
       },
       "offerta": {
@@ -94,10 +79,7 @@
       "trigger": {
         "type": "manual"
       },
-      "tools": [
-        "web",
-        "playbook"
-      ],
+      "tools": ["web", "playbook"],
       "level": "draft",
       "outputFolder": "05_Sito e SEO",
       "actionId": "landing-page",
@@ -112,10 +94,7 @@
       "trigger": {
         "type": "manual"
       },
-      "tools": [
-        "playbook",
-        "hq-memory"
-      ],
+      "tools": ["playbook", "hq-memory"],
       "level": "draft",
       "outputFolder": "05_Sito e SEO",
       "actionId": "funnel-completo",
@@ -130,10 +109,7 @@
       "trigger": {
         "type": "manual"
       },
-      "tools": [
-        "playbook",
-        "google-drive"
-      ],
+      "tools": ["playbook", "google-drive"],
       "level": "draft",
       "outputFolder": "03_Marketing/Strategie",
       "actionId": "email-e-sequenze",
@@ -148,9 +124,7 @@
       "trigger": {
         "type": "manual"
       },
-      "tools": [
-        "web"
-      ],
+      "tools": ["web"],
       "level": "draft",
       "outputFolder": "05_Sito e SEO",
       "actionId": "audit-conversione",

@@ -21,13 +21,29 @@
       "includi_creativita": false
     },
     "memoria": [
-      { "livello": "client", "titolo": "Tono approvato", "testo": "Dai del tu, motivante, mai promesse di risultati garantiti." },
-      { "livello": "sector", "titolo": "Hook con prezzo esplicito", "testo": "Nel fitness gli hook con prezzo esplicito hanno CPL più basso (pattern aggregato, da verificare)." },
-      { "livello": "agent", "titolo": "Varianti su angoli diversi", "testo": "Ogni pacchetto contiene almeno tre angoli distinti (prezzo, comunità, prova)." }
+      {
+        "livello": "client",
+        "titolo": "Tono approvato",
+        "testo": "Dai del tu, motivante, mai promesse di risultati garantiti."
+      },
+      {
+        "livello": "sector",
+        "titolo": "Hook con prezzo esplicito",
+        "testo": "Nel fitness gli hook con prezzo esplicito hanno CPL più basso (pattern aggregato, da verificare)."
+      },
+      {
+        "livello": "agent",
+        "titolo": "Varianti su angoli diversi",
+        "testo": "Ogni pacchetto contiene almeno tre angoli distinti (prezzo, comunità, prova)."
+      }
     ],
     "materiali_drive": [
       { "nome": "logo-palestra.png", "cartella": "01_Materiali cliente" },
-      { "nome": "foto-sala-corsi-serali.jpg", "cartella": "01_Materiali cliente", "nota": "Corso di gruppo delle 19:30, 12 persone" }
+      {
+        "nome": "foto-sala-corsi-serali.jpg",
+        "cartella": "01_Materiali cliente",
+        "nota": "Corso di gruppo delle 19:30, 12 persone"
+      }
     ]
   },
   "atteso": {

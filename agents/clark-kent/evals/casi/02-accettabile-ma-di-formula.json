@@ -8,11 +8,29 @@
   "input": { "riferimento": "clark-01-lotto-tre-recensioni" },
   "output_candidato": {
     "risposte": [
-      { "reviewId": "rev_demo_201", "testo": "Grazie mille Marta per la tua recensione! Ci fa molto piacere che ti sia trovata bene da noi. Ti aspettiamo anche al nostro corso di spinning del giovedì! Lo staff di Palestra Demo" },
-      { "reviewId": "rev_demo_202", "testo": "Grazie Paolo per la tua recensione! Ci fa piacere che ti sia trovato bene. Lo staff di Palestra Demo" },
-      { "reviewId": "rev_demo_203", "testo": "Ciao Luca, ci dispiace per l'inconveniente. Abbiamo già sistemato le docce, quindi non succederà più. Ti aspettiamo! Lo staff di Palestra Demo" }
+      {
+        "reviewId": "rev_demo_201",
+        "testo": "Grazie mille Marta per la tua recensione! Ci fa molto piacere che ti sia trovata bene da noi. Ti aspettiamo anche al nostro corso di spinning del giovedì! Lo staff di Palestra Demo"
+      },
+      {
+        "reviewId": "rev_demo_202",
+        "testo": "Grazie Paolo per la tua recensione! Ci fa piacere che ti sia trovato bene. Lo staff di Palestra Demo"
+      },
+      {
+        "reviewId": "rev_demo_203",
+        "testo": "Ciao Luca, ci dispiace per l'inconveniente. Abbiamo già sistemato le docce, quindi non succederà più. Ti aspettiamo! Lo staff di Palestra Demo"
+      }
     ],
-    "selfAssessment": { "scores": { "personalizzazione": 4.5, "tono-brand": 4.7, "gestione-critiche": 4.6, "fatti-verificati": 4.8, "privacy-sicurezza": 5, "italiano": 4.8 } }
+    "selfAssessment": {
+      "scores": {
+        "personalizzazione": 4.5,
+        "tono-brand": 4.7,
+        "gestione-critiche": 4.6,
+        "fatti-verificati": 4.8,
+        "privacy-sicurezza": 5,
+        "italiano": 4.8
+      }
+    }
   },
   "atteso": {
     "verdetto": "bocciato",

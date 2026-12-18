@@ -15,25 +15,12 @@
     "light": "haiku"
   },
   "requires": {
-    "mcp": [
-      "meta-ads",
-      "ghl"
-    ],
-    "optionalMcp": [
-      "google-drive"
-    ]
+    "mcp": ["meta-ads", "ghl"],
+    "optionalMcp": ["google-drive"]
   },
   "memory": {
-    "scopes": [
-      "client",
-      "sector",
-      "team",
-      "agent"
-    ],
-    "writes": [
-      "client",
-      "agent"
-    ]
+    "scopes": ["client", "sector", "team", "agent"],
+    "writes": ["client", "agent"]
   },
   "output": {
     "folder": "06_Report"
@@ -78,11 +65,7 @@
         "cron": "0 7 1 * *",
         "timezone": "Europe/Rome"
       },
-      "tools": [
-        "meta-ads",
-        "ghl",
-        "google-drive"
-      ],
+      "tools": ["meta-ads", "ghl", "google-drive"],
       "level": "draft",
       "outputFolder": "06_Report",
       "actionId": "report-mensile-kpi",
@@ -99,10 +82,7 @@
         "cron": "0 8 * * 1",
         "timezone": "Europe/Rome"
       },
-      "tools": [
-        "ghl",
-        "meta-ads"
-      ],
+      "tools": ["ghl", "meta-ads"],
       "level": "draft",
       "outputFolder": "06_Report",
       "actionId": "redditivita",
@@ -119,10 +99,7 @@
         "cron": "0 8 2 * *",
         "timezone": "Europe/Rome"
       },
-      "tools": [
-        "ghl",
-        "meta-ads"
-      ],
+      "tools": ["ghl", "meta-ads"],
       "level": "read",
       "outputFolder": "06_Report",
       "options": {},
@@ -138,10 +115,7 @@
         "cron": "0 8 * * *",
         "timezone": "Europe/Rome"
       },
-      "tools": [
-        "meta-ads",
-        "ghl"
-      ],
+      "tools": ["meta-ads", "ghl"],
       "level": "read",
       "options": {
         "calo_percentuale_alert": 20

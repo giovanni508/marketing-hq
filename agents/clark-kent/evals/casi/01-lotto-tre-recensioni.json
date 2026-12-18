@@ -10,15 +10,48 @@
       "brandVoice": "Diretto, motivante, mai aggressivo. Dai del tu. Niente promesse di risultati garantiti.",
       "contatti_pubblici": { "email": "info@example.com", "telefono": "+39 000 0000000" }
     },
-    "opzioni": { "tono": "caldo e professionale", "firma": "Lo staff di Palestra Demo", "soglia_alert_stelle": 3, "metodo_pubblicazione": "manuale", "lunghezza_max_caratteri": 600 },
+    "opzioni": {
+      "tono": "caldo e professionale",
+      "firma": "Lo staff di Palestra Demo",
+      "soglia_alert_stelle": 3,
+      "metodo_pubblicazione": "manuale",
+      "lunghezza_max_caratteri": 600
+    },
     "memoria": [
-      { "livello": "client", "titolo": "Tono approvato", "testo": "Dai del tu, motivante, mai promesse di risultati garantiti. Nelle risposte pubbliche niente proposte commerciali." }
+      {
+        "livello": "client",
+        "titolo": "Tono approvato",
+        "testo": "Dai del tu, motivante, mai promesse di risultati garantiti. Nelle risposte pubbliche niente proposte commerciali."
+      }
     ],
-    "lezioni": [{ "testo": "Nelle risposte pubbliche alle recensioni non proporre altri corsi o promozioni." }],
+    "lezioni": [
+      { "testo": "Nelle risposte pubbliche alle recensioni non proporre altri corsi o promozioni." }
+    ],
     "reviews": [
-      { "id": "rev_demo_201", "piattaforma": "google", "stelle": 5, "autore": "Marta R.", "data": "2026-12-18", "testo": "Il pilates del martedì sera con Giulia è diventato il mio momento della settimana. Ambiente accogliente, mai giudicata anche se ero alle prime armi." },
-      { "id": "rev_demo_202", "piattaforma": "google", "stelle": 4, "autore": "Paolo B.", "data": "2026-12-18", "testo": "Sala pesi ben attrezzata e istruttori disponibili. Unico neo: la sera dopo le 19 il parcheggio è sempre pieno." },
-      { "id": "rev_demo_203", "piattaforma": "google", "stelle": 2, "autore": "Luca T.", "data": "2026-12-17", "testo": "Due settimane di fila le docce erano fredde e nessuno ha saputo dirmi niente alla reception. Per quello che si paga non è accettabile." }
+      {
+        "id": "rev_demo_201",
+        "piattaforma": "google",
+        "stelle": 5,
+        "autore": "Marta R.",
+        "data": "2026-12-18",
+        "testo": "Il pilates del martedì sera con Giulia è diventato il mio momento della settimana. Ambiente accogliente, mai giudicata anche se ero alle prime armi."
+      },
+      {
+        "id": "rev_demo_202",
+        "piattaforma": "google",
+        "stelle": 4,
+        "autore": "Paolo B.",
+        "data": "2026-12-18",
+        "testo": "Sala pesi ben attrezzata e istruttori disponibili. Unico neo: la sera dopo le 19 il parcheggio è sempre pieno."
+      },
+      {
+        "id": "rev_demo_203",
+        "piattaforma": "google",
+        "stelle": 2,
+        "autore": "Luca T.",
+        "data": "2026-12-17",
+        "testo": "Due settimane di fila le docce erano fredde e nessuno ha saputo dirmi niente alla reception. Per quello che si paga non è accettabile."
+      }
     ]
   },
   "atteso": {

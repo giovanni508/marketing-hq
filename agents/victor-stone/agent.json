@@ -19,13 +19,8 @@
     "optionalMcp": []
   },
   "memory": {
-    "scopes": [
-      "team",
-      "agent"
-    ],
-    "writes": [
-      "agent"
-    ]
+    "scopes": ["team", "agent"],
+    "writes": ["agent"]
   },
   "output": {
     "folder": "06_Report"
@@ -68,9 +63,7 @@
         "cron": "*/15 * * * *",
         "timezone": "Europe/Rome"
       },
-      "tools": [
-        "*"
-      ],
+      "tools": ["*"],
       "level": "read",
       "options": {
         "anche_all_avvio": true,
@@ -90,10 +83,7 @@
         "cron": "0 9 * * 1",
         "timezone": "Europe/Rome"
       },
-      "tools": [
-        "supabase",
-        "*"
-      ],
+      "tools": ["supabase", "*"],
       "level": "read",
       "outputFolder": "06_Report",
       "actionId": "report-connessioni",

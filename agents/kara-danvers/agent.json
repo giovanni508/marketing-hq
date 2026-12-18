@@ -15,25 +15,12 @@
     "light": "haiku"
   },
   "requires": {
-    "mcp": [
-      "meta-ads"
-    ],
-    "optionalMcp": [
-      "muapi",
-      "higgsfield"
-    ]
+    "mcp": ["meta-ads"],
+    "optionalMcp": ["muapi", "higgsfield"]
   },
   "memory": {
-    "scopes": [
-      "client",
-      "sector",
-      "team",
-      "agent"
-    ],
-    "writes": [
-      "client",
-      "agent"
-    ]
+    "scopes": ["client", "sector", "team", "agent"],
+    "writes": ["client", "agent"]
   },
   "output": {
     "folder": "04_Social"
@@ -46,9 +33,7 @@
         "title": "Casi con risposta automatica abilitata dal Capo",
         "items": {
           "type": "string",
-          "enum": [
-            "ringraziamento-commento-positivo"
-          ]
+          "enum": ["ringraziamento-commento-positivo"]
         },
         "default": []
       },
@@ -120,9 +105,7 @@
         "cron": "15 * * * *",
         "timezone": "Europe/Rome"
       },
-      "tools": [
-        "meta-ads"
-      ],
+      "tools": ["meta-ads"],
       "level": "action",
       "actionId": "rispondi-commento",
       "options": {
@@ -140,9 +123,7 @@
         "cron": "15 * * * *",
         "timezone": "Europe/Rome"
       },
-      "tools": [
-        "meta-ads"
-      ],
+      "tools": ["meta-ads"],
       "level": "draft",
       "actionId": "bozza-risposta-dm",
       "options": {
@@ -160,9 +141,7 @@
         "cron": "15 * * * *",
         "timezone": "Europe/Rome"
       },
-      "tools": [
-        "meta-ads"
-      ],
+      "tools": ["meta-ads"],
       "level": "action",
       "actionId": "modera-commento",
       "options": {
@@ -180,10 +159,7 @@
         "cron": "0 10 * * 4",
         "timezone": "Europe/Rome"
       },
-      "tools": [
-        "web",
-        "meta-ads"
-      ],
+      "tools": ["web", "meta-ads"],
       "level": "draft",
       "outputFolder": "04_Social",
       "actionId": "concept-reel",
@@ -199,10 +175,7 @@
         "type": "after_approval",
         "of": "wanda-maximoff.piano-editoriale"
       },
-      "tools": [
-        "higgsfield",
-        "muapi"
-      ],
+      "tools": ["higgsfield", "muapi"],
       "level": "spend",
       "outputFolder": "04_Social",
       "actionId": "produzione-reel",
@@ -219,10 +192,7 @@
         "cron": "0 16 * * 5",
         "timezone": "Europe/Rome"
       },
-      "tools": [
-        "meta-ads",
-        "hq-memory"
-      ],
+      "tools": ["meta-ads", "hq-memory"],
       "level": "draft",
       "outputFolder": "06_Report",
       "actionId": "report-community",

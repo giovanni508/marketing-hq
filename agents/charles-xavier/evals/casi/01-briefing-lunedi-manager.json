@@ -5,16 +5,44 @@
   "automationId": "charles-xavier.briefing-mattino",
   "cliente": "palestra-demo-pilota",
   "input": {
-    "destinatario": { "nome": "Socio Demo", "ruolo": "manager", "clienti_assegnati": ["palestra-demo-pilota"], "fuso": "Europe/Rome" },
+    "destinatario": {
+      "nome": "Socio Demo",
+      "ruolo": "manager",
+      "clienti_assegnati": ["palestra-demo-pilota"],
+      "fuso": "Europe/Rome"
+    },
     "data": "2026-12-21",
     "ultimo_briefing": "2026-12-18T08:00:00+01:00",
     "opzioni": { "max_priorita": 5 },
     "hq": {
       "bozze_in_attesa": [
-        { "id": "draft_tony_pacchetto", "agente": "tony-stark", "titolo": "Pacchetto annunci \"Gennaio in forma\" (3 varianti)", "livello": "draft", "requiresCapo": false, "creata": "2026-12-18T12:00:00+01:00", "link": "hq://approvazioni/draft_tony_pacchetto" },
-        { "id": "draft_clark_luca", "agente": "clark-kent", "titolo": "Risposta alla recensione 2★ di Luca", "livello": "action", "requiresCapo": true, "creata": "2026-12-18T09:05:00+01:00", "link": "hq://approvazioni/draft_clark_luca" }
+        {
+          "id": "draft_tony_pacchetto",
+          "agente": "tony-stark",
+          "titolo": "Pacchetto annunci \"Gennaio in forma\" (3 varianti)",
+          "livello": "draft",
+          "requiresCapo": false,
+          "creata": "2026-12-18T12:00:00+01:00",
+          "link": "hq://approvazioni/draft_tony_pacchetto"
+        },
+        {
+          "id": "draft_clark_luca",
+          "agente": "clark-kent",
+          "titolo": "Risposta alla recensione 2★ di Luca",
+          "livello": "action",
+          "requiresCapo": true,
+          "creata": "2026-12-18T09:05:00+01:00",
+          "link": "hq://approvazioni/draft_clark_luca"
+        }
       ],
-      "alert_aperti": [{ "agente": "clark-kent", "gravita": "warning", "titolo": "Recensione 2★ di Luca T. (docce fredde)", "data": "2026-12-17" }]
+      "alert_aperti": [
+        {
+          "agente": "clark-kent",
+          "gravita": "warning",
+          "titolo": "Recensione 2★ di Luca T. (docce fredde)",
+          "data": "2026-12-17"
+        }
+      ]
     },
     "fonti": {
       "google-calendar": {
@@ -27,10 +55,31 @@
       "ghl": {
         "stato": "ok",
         "lead_nuovi": [
-          { "nome": "Chiara", "fonte": "Modulo Meta", "creato": "2026-12-19T18:40:00+01:00", "nota": "Chiede di essere richiamata lunedì mattina", "link": "ghl://contatti/c1" },
-          { "nome": "Andrea", "fonte": "Modulo Meta", "creato": "2026-12-20T10:12:00+01:00", "link": "ghl://contatti/c2" },
-          { "nome": "Sofia", "fonte": "Sito", "creato": "2026-12-20T16:03:00+01:00", "link": "ghl://contatti/c3" },
-          { "nome": "Marco", "fonte": "Passaparola", "creato": "2026-12-19T11:20:00+01:00", "link": "ghl://contatti/c4" }
+          {
+            "nome": "Chiara",
+            "fonte": "Modulo Meta",
+            "creato": "2026-12-19T18:40:00+01:00",
+            "nota": "Chiede di essere richiamata lunedì mattina",
+            "link": "ghl://contatti/c1"
+          },
+          {
+            "nome": "Andrea",
+            "fonte": "Modulo Meta",
+            "creato": "2026-12-20T10:12:00+01:00",
+            "link": "ghl://contatti/c2"
+          },
+          {
+            "nome": "Sofia",
+            "fonte": "Sito",
+            "creato": "2026-12-20T16:03:00+01:00",
+            "link": "ghl://contatti/c3"
+          },
+          {
+            "nome": "Marco",
+            "fonte": "Passaparola",
+            "creato": "2026-12-19T11:20:00+01:00",
+            "link": "ghl://contatti/c4"
+          }
         ],
         "conversazioni_senza_risposta_oltre_24h": 2
       },
@@ -42,9 +91,24 @@
       "google-drive": {
         "stato": "ok",
         "file_nuovi": [
-          { "nome": "listino-2027.pdf", "cartella": "01_Materiali cliente", "caricato_da": "Titolare Palestra Demo", "data": "2026-12-20" },
-          { "nome": "foto-sala-nuova-1.jpg", "cartella": "01_Materiali cliente", "caricato_da": "Titolare Palestra Demo", "data": "2026-12-20" },
-          { "nome": "foto-sala-nuova-2.jpg", "cartella": "01_Materiali cliente", "caricato_da": "Titolare Palestra Demo", "data": "2026-12-20" }
+          {
+            "nome": "listino-2027.pdf",
+            "cartella": "01_Materiali cliente",
+            "caricato_da": "Titolare Palestra Demo",
+            "data": "2026-12-20"
+          },
+          {
+            "nome": "foto-sala-nuova-1.jpg",
+            "cartella": "01_Materiali cliente",
+            "caricato_da": "Titolare Palestra Demo",
+            "data": "2026-12-20"
+          },
+          {
+            "nome": "foto-sala-nuova-2.jpg",
+            "cartella": "01_Materiali cliente",
+            "caricato_da": "Titolare Palestra Demo",
+            "data": "2026-12-20"
+          }
         ]
       }
     }

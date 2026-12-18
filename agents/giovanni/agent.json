@@ -15,22 +15,12 @@
     "light": "haiku"
   },
   "requires": {
-    "mcp": [
-      "ghl"
-    ],
+    "mcp": ["ghl"],
     "optionalMcp": []
   },
   "memory": {
-    "scopes": [
-      "client",
-      "sector",
-      "team",
-      "agent"
-    ],
-    "writes": [
-      "client",
-      "agent"
-    ]
+    "scopes": ["client", "sector", "team", "agent"],
+    "writes": ["client", "agent"]
   },
   "output": {
     "folder": null
@@ -120,9 +110,7 @@
         "type": "after_approval",
         "of": "stephen-strange.email-e-sequenze"
       },
-      "tools": [
-        "ghl"
-      ],
+      "tools": ["ghl"],
       "level": "action",
       "actionId": "monta-email",
       "options": {},
@@ -136,9 +124,7 @@
       "trigger": {
         "type": "manual"
       },
-      "tools": [
-        "ghl"
-      ],
+      "tools": ["ghl"],
       "level": "action",
       "actionId": "crea-workflow-bozza",
       "options": {},
@@ -152,9 +138,7 @@
       "trigger": {
         "type": "manual"
       },
-      "tools": [
-        "ghl"
-      ],
+      "tools": ["ghl"],
       "level": "action",
       "actionId": "configura-crm",
       "options": {},
@@ -169,9 +153,7 @@
         "type": "after_approval",
         "of": "stephen-strange.funnel-completo"
       },
-      "tools": [
-        "ghl"
-      ],
+      "tools": ["ghl"],
       "level": "action",
       "actionId": "monta-funnel",
       "options": {},
@@ -185,9 +167,7 @@
       "trigger": {
         "type": "manual"
       },
-      "tools": [
-        "ghl"
-      ],
+      "tools": ["ghl"],
       "level": "action",
       "actionId": "form-calendari",
       "options": {},
@@ -202,9 +182,7 @@
         "type": "event",
         "event": "ghl.build_completed"
       },
-      "tools": [
-        "ghl"
-      ],
+      "tools": ["ghl"],
       "level": "draft",
       "outputFolder": "06_Report",
       "actionId": "report-test",
@@ -222,9 +200,7 @@
         "type": "after_approval",
         "of": "giovanni.test-end-to-end"
       },
-      "tools": [
-        "ghl"
-      ],
+      "tools": ["ghl"],
       "level": "action",
       "actionId": "attiva-pubblica",
       "options": {},
@@ -240,9 +216,7 @@
         "cron": "0 9 3 * *",
         "timezone": "Europe/Rome"
       },
-      "tools": [
-        "ghl"
-      ],
+      "tools": ["ghl"],
       "level": "read",
       "outputFolder": "06_Report",
       "options": {},

@@ -15,22 +15,12 @@
     "light": "haiku"
   },
   "requires": {
-    "mcp": [
-      "meta-ads"
-    ],
+    "mcp": ["meta-ads"],
     "optionalMcp": []
   },
   "memory": {
-    "scopes": [
-      "client",
-      "sector",
-      "team",
-      "agent"
-    ],
-    "writes": [
-      "client",
-      "agent"
-    ]
+    "scopes": ["client", "sector", "team", "agent"],
+    "writes": ["client", "agent"]
   },
   "output": {
     "folder": "03_Marketing/Ads Meta"
@@ -78,9 +68,7 @@
         "cron": "0 9 * * *",
         "timezone": "Europe/Rome"
       },
-      "tools": [
-        "meta-ads"
-      ],
+      "tools": ["meta-ads"],
       "level": "read",
       "outputFolder": "03_Marketing/Ads Meta",
       "options": {},
@@ -96,9 +84,7 @@
         "cron": "30 9 * * *",
         "timezone": "Europe/Rome"
       },
-      "tools": [
-        "meta-ads"
-      ],
+      "tools": ["meta-ads"],
       "level": "spend",
       "outputFolder": "03_Marketing/Ads Meta",
       "actionId": "ribilanciamento-budget",
@@ -115,9 +101,7 @@
         "cron": "0 * * * *",
         "timezone": "Europe/Rome"
       },
-      "tools": [
-        "meta-ads"
-      ],
+      "tools": ["meta-ads"],
       "level": "read",
       "options": {
         "spesa_ferma_ore": 6,
@@ -134,9 +118,7 @@
         "type": "after_approval",
         "of": "oliver-queen.ribilanciamento-budget"
       },
-      "tools": [
-        "meta-ads"
-      ],
+      "tools": ["meta-ads"],
       "level": "action",
       "actionId": "pausa-annunci",
       "options": {},

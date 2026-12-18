@@ -16,21 +16,11 @@
   },
   "requires": {
     "mcp": [],
-    "optionalMcp": [
-      "google-business"
-    ]
+    "optionalMcp": ["google-business"]
   },
   "memory": {
-    "scopes": [
-      "client",
-      "sector",
-      "team",
-      "agent"
-    ],
-    "writes": [
-      "client",
-      "agent"
-    ]
+    "scopes": ["client", "sector", "team", "agent"],
+    "writes": ["client", "agent"]
   },
   "output": {
     "folder": "05_Sito e SEO"
@@ -90,9 +80,7 @@
         "cron": "0 9 1 * *",
         "timezone": "Europe/Rome"
       },
-      "tools": [
-        "web"
-      ],
+      "tools": ["web"],
       "level": "draft",
       "outputFolder": "05_Sito e SEO",
       "actionId": "audit-seo",
@@ -109,9 +97,7 @@
         "cron": "0 10 1 * *",
         "timezone": "Europe/Rome"
       },
-      "tools": [
-        "web"
-      ],
+      "tools": ["web"],
       "level": "draft",
       "outputFolder": "05_Sito e SEO",
       "actionId": "piano-articoli",
@@ -130,9 +116,7 @@
         "cron": "0 10 * * 3",
         "timezone": "Europe/Rome"
       },
-      "tools": [
-        "google-business"
-      ],
+      "tools": ["google-business"],
       "level": "action",
       "outputFolder": "05_Sito e SEO",
       "actionId": "pubblica-post-google",
@@ -149,9 +133,7 @@
         "cron": "0 7 * * 1",
         "timezone": "Europe/Rome"
       },
-      "tools": [
-        "web"
-      ],
+      "tools": ["web"],
       "level": "read",
       "options": {
         "soglia_calo_posizioni": 5

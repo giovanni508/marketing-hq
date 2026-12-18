@@ -15,27 +15,12 @@
     "light": "haiku"
   },
   "requires": {
-    "mcp": [
-      "google-drive"
-    ],
-    "optionalMcp": [
-      "ghl",
-      "meta-ads",
-      "google-calendar",
-      "gmail"
-    ]
+    "mcp": ["google-drive"],
+    "optionalMcp": ["ghl", "meta-ads", "google-calendar", "gmail"]
   },
   "memory": {
-    "scopes": [
-      "client",
-      "sector",
-      "team",
-      "agent"
-    ],
-    "writes": [
-      "client",
-      "agent"
-    ]
+    "scopes": ["client", "sector", "team", "agent"],
+    "writes": ["client", "agent"]
   },
   "output": {
     "folder": "06_Report/Briefing"
@@ -60,25 +45,9 @@
         "title": "Sezioni del briefing",
         "items": {
           "type": "string",
-          "enum": [
-            "agenda",
-            "approvazioni",
-            "lead",
-            "kpi-meta",
-            "recensioni",
-            "materiali-drive",
-            "priorita"
-          ]
+          "enum": ["agenda", "approvazioni", "lead", "kpi-meta", "recensioni", "materiali-drive", "priorita"]
         },
-        "default": [
-          "agenda",
-          "approvazioni",
-          "lead",
-          "kpi-meta",
-          "recensioni",
-          "materiali-drive",
-          "priorita"
-        ]
+        "default": ["agenda", "approvazioni", "lead", "kpi-meta", "recensioni", "materiali-drive", "priorita"]
       }
     },
     "additionalProperties": false
@@ -113,12 +82,7 @@
         "cron": "0 8 * * 1-5",
         "timezone": "Europe/Rome"
       },
-      "tools": [
-        "ghl",
-        "meta-ads",
-        "google-calendar",
-        "google-drive"
-      ],
+      "tools": ["ghl", "meta-ads", "google-calendar", "google-drive"],
       "level": "read",
       "outputFolder": "06_Report/Briefing",
       "actionId": "briefing-mattino",
@@ -138,9 +102,7 @@
         "cron": "0 17 * * 5",
         "timezone": "Europe/Rome"
       },
-      "tools": [
-        "*"
-      ],
+      "tools": ["*"],
       "level": "draft",
       "outputFolder": "06_Report",
       "actionId": "riepilogo-settimanale",
@@ -157,16 +119,11 @@
         "cron": "0 * * * *",
         "timezone": "Europe/Rome"
       },
-      "tools": [
-        "google-drive"
-      ],
+      "tools": ["google-drive"],
       "level": "read",
       "actionId": "avviso-nuovi-materiali",
       "options": {
-        "cartelle": [
-          "01_Materiali cliente",
-          "02_Brand"
-        ]
+        "cartelle": ["01_Materiali cliente", "02_Brand"]
       },
       "phase1": "active",
       "defaultEnabled": true

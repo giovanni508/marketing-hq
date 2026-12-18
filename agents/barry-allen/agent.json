@@ -15,23 +15,12 @@
     "light": "haiku"
   },
   "requires": {
-    "mcp": [
-      "gmail"
-    ],
-    "optionalMcp": [
-      "google-drive",
-      "ghl"
-    ]
+    "mcp": ["gmail"],
+    "optionalMcp": ["google-drive", "ghl"]
   },
   "memory": {
-    "scopes": [
-      "client",
-      "team",
-      "agent"
-    ],
-    "writes": [
-      "agent"
-    ]
+    "scopes": ["client", "team", "agent"],
+    "writes": ["agent"]
   },
   "output": {
     "folder": null
@@ -45,12 +34,7 @@
         "items": {
           "type": "string"
         },
-        "default": [
-          "da rispondere",
-          "da leggere",
-          "fatture",
-          "newsletter"
-        ]
+        "default": ["da rispondere", "da leggere", "fatture", "newsletter"]
       }
     },
     "additionalProperties": false
@@ -93,9 +77,7 @@
         "cron": "30 7 * * 1-5",
         "timezone": "Europe/Rome"
       },
-      "tools": [
-        "gmail"
-      ],
+      "tools": ["gmail"],
       "level": "draft",
       "actionId": "triage-inbox",
       "options": {},
@@ -111,9 +93,7 @@
         "cron": "0 19 * * *",
         "timezone": "Europe/Rome"
       },
-      "tools": [
-        "google-drive"
-      ],
+      "tools": ["google-drive"],
       "level": "action",
       "actionId": "ordina-file-drive",
       "options": {},
@@ -129,10 +109,7 @@
         "cron": "0 18 * * 1-5",
         "timezone": "Europe/Rome"
       },
-      "tools": [
-        "ghl",
-        "gmail"
-      ],
+      "tools": ["ghl", "gmail"],
       "level": "action",
       "actionId": "aggiorna-pipeline",
       "options": {},
@@ -146,9 +123,7 @@
       "trigger": {
         "type": "manual"
       },
-      "tools": [
-        "google-drive"
-      ],
+      "tools": ["google-drive"],
       "level": "draft",
       "outputFolder": "06_Report",
       "actionId": "verbale-riunione",

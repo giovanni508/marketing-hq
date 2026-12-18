@@ -103,10 +103,7 @@ describe('Manifest degli agenti', () => {
     const order = ['client', 'sector', 'team', 'agent'];
     for (const [slug, m] of manifests) {
       const idx = m.memory.scopes.map((s) => order.indexOf(s));
-      expect(
-        idx,
-        slug,
-      ).toEqual([...idx].sort((a, b) => a - b));
+      expect(idx, slug).toEqual([...idx].sort((a, b) => a - b));
     }
   });
 
@@ -141,9 +138,11 @@ describe('Automazioni nei manifest', () => {
 
   it('le cartelle di output esistono nel template Drive', () => {
     for (const [slug, m] of manifests) {
-      if (m.output.folder) expect(TEMPLATE_PATHS.has(m.output.folder), `${slug}: ${m.output.folder}`).toBe(true);
+      if (m.output.folder)
+        expect(TEMPLATE_PATHS.has(m.output.folder), `${slug}: ${m.output.folder}`).toBe(true);
       for (const a of m.automations)
-        if (a.outputFolder) expect(TEMPLATE_PATHS.has(a.outputFolder), `${a.id}: ${a.outputFolder}`).toBe(true);
+        if (a.outputFolder)
+          expect(TEMPLATE_PATHS.has(a.outputFolder), `${a.id}: ${a.outputFolder}`).toBe(true);
     }
   });
 
@@ -164,7 +163,9 @@ describe('Automazioni nei manifest', () => {
         }
         if (a.level === 'draft') expect(a.actionId, `${a.id}: la bozza deve avere un'azione`).toBeDefined();
       }
-      for (const x of m.actions) if (x.level === 'spend' && x.connector !== 'meta-ads') expect(x.cost, `${m.id}.${x.id}`).toBeDefined();
+      for (const x of m.actions)
+        if (x.level === 'spend' && x.connector !== 'meta-ads')
+          expect(x.cost, `${m.id}.${x.id}`).toBeDefined();
     }
   });
 
@@ -213,7 +214,11 @@ describe('Rubriche ed evals dei pilota', () => {
         criteri: Record<string, Record<string, string>>;
       };
       expect(rub.soglia, slug).toBe(MIN_RUBRIC_SCORE);
-      expect(Object.keys(rub.criteri).sort(), slug).toEqual(get(slug).eval.rubric.map((r) => r.id).sort());
+      expect(Object.keys(rub.criteri).sort(), slug).toEqual(
+        get(slug)
+          .eval.rubric.map((r) => r.id)
+          .sort(),
+      );
       for (const [id, livelli] of Object.entries(rub.criteri))
         for (const l of ['1', '2', '3', '4', '5'])
           expect(livelli[l]?.length ?? 0, `${slug}.${id}.${l}`).toBeGreaterThan(20);
@@ -274,7 +279,9 @@ describe('Playbook fitness', () => {
   });
 
   it('ogni benchmark è marcato "da verificare" e ha una fonte', () => {
-    const b = readJson(join(base, 'benchmark.json')) as { metriche: Record<string, { stato: string; fonte: string }> };
+    const b = readJson(join(base, 'benchmark.json')) as {
+      metriche: Record<string, { stato: string; fonte: string }>;
+    };
     expect(Object.keys(b.metriche).length).toBeGreaterThan(3);
     for (const [k, v] of Object.entries(b.metriche)) {
       expect(v.stato, k).toBe('da verificare');
