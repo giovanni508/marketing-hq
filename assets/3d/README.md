@@ -44,7 +44,7 @@ Le animazioni sono scritte sulle ossa della base: valgono per ogni agente; per l
 - Schermi: materiali `screen_station_01`…`screen_station_24`, `screen_kpi_wall`, `screen_console` (+`_left`, `_right`), `screen_maps`, `screen_maps_wall`, `screen_archive`. UV piene 0-1 (u da sinistra a destra visti dal centro, v verso l'alto). Emissivi neutri: l'app assegna la sua `CanvasTexture`/`VideoTexture`.
 - Postazioni: oggetti `station_01`…`station_24`; ancore `anchor_station_01`…`24` (empty). Il personaggio va messo come figlio dell'ancora a trasformazione identità: guarda già verso il centro. Le postazioni 20-24 sono libere (neon spento).
 - Neon: materiali `neon_station_XX` (colore dell'agente da `shared/stations.json`), `cave_neon_*`.
-- Orientamento: nel .blend il fondo con la parete KPI è a +Y; in glTF diventa -Z. Camera di default consigliata (R3F): posizione (0, 6.6, 15.5), target (0, 2.2, -4), fov ~ 44° (equivale al render `cave_overview.png`).
+- Orientamento: nel .blend il fondo con la parete KPI è a +Y; in glTF diventa -Z. Camera di default consigliata (R3F): posizione (0, 7.6, 15.5), target (0, 2.2, -4), fov verticale ~ 49° (equivale al render `cave_overview.png`).
 - Nebbia, luci consigliate e colori sono in `out/cave/report.json`.
 
 ## Bake dell'illuminazione
