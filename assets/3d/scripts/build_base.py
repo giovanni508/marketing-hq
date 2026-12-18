@@ -84,7 +84,7 @@ def build_hands(ctx, scale=1.0):
         S, E, W, T, d = arm_points(side)
         bm = bmesh.new()
         c = W + d * 0.043
-        palm = geo.cubesphere(bm, (0, 0, 0), (0.031 * scale, 0.024 * scale, 0.046 * scale), res=4)
+        palm = geo.cubesphere(bm, (0, 0, 0), (0.031 * scale, 0.024 * scale, 0.046 * scale), res=3)
         th = geo.cubesphere(bm, (-s * 0.026 * scale, -0.018, 0.012), (0.013, 0.013, 0.025), res=2)
         ang = math.atan2(d.x, -d.z)
         bmesh.ops.rotate(bm, verts=bm.verts[:], cent=(0, 0, 0), matrix=Matrix.Rotation(-ang * 1.0 * (1), 3, "Y") if False else Matrix.Rotation(ang * -1, 3, "Y"))
@@ -117,27 +117,27 @@ def build_shoes(ctx, cfg):
         s = 1 if side == "L" else -1
         x = LM["leg_x"] * s
         bm = bmesh.new()
-        cen = Vector((x * 1.04, -0.040, 0.054))
+        cen = Vector((x * 1.04, -0.040, 0.034))
         def deform(d, pos):
             # base piatta, punta arrotondata e un po' piu' larga, tallone stretto
-            if pos.z < -0.026:
-                pos.z = -0.026 - (-0.026 - pos.z) * 0.15
+            if pos.z < -0.034:
+                pos.z = -0.034 - (-0.034 - pos.z) * 0.15
             front = max(0.0, -d.y)
             pos.x *= 1 + 0.10 * front
             if d.y > 0:
                 pos.x *= 1 - 0.12 * d.y
             return pos
-        geo.cubesphere(bm, cen, (0.064, 0.118, 0.056), res=5, deform=deform)
+        geo.cubesphere(bm, cen, (0.064, 0.118, 0.060), res=4, deform=deform)
         bm.faces.ensure_lookup_table()
         for f in bm.faces:
             c = f.calc_center_median()
-            if c.z < 0.034:
+            if c.z < 0.014:
                 f.material_index = 1  # suola
-            elif c.y < -0.138 and c.z < 0.066 and c.z > 0.027:
+            elif c.y < -0.138 and c.z < 0.052 and c.z > 0.014:
                 f.material_index = 2  # paracolpi / accento
         # suola leggermente piu' ampia
         for v in bm.verts:
-            if v.co.z < 0.022:
+            if v.co.z < 0.010:
                 v.co.x = x * 1.04 + (v.co.x - x * 1.04) * 1.05
                 v.co.y = cen.y + (v.co.y - cen.y) * 1.03
         M = ctx["mats"]
@@ -146,7 +146,7 @@ def build_shoes(ctx, cfg):
         out.append(ob)
         # calza
         bm = bmesh.new()
-        zs = [0.07, 0.095, 0.12, 0.138]
+        zs = [0.06, 0.09, 0.118, 0.138]
         geo.tube(bm, [Vector((x, 0.0, z)) for z in zs], [0.046, 0.045, 0.046, 0.050], seg=10, caps=("none", "flat"))
         ob2 = geo.make_object(f"{side}_sock", bm, ctx["coll"], [M["sock"]])
         rig.chain_weights(ob2, [(x, 0, 0.14), (x, 0, 0.075), (x, -0.1, 0.03)], [f"{side}_leg_lower", f"{side}_foot"], h=0.35)

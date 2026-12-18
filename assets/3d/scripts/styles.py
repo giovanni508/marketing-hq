@@ -31,7 +31,7 @@ def cap_point(phi_deg, elev_deg, k=(1.07, 1.075, 1.08), out=0.0):
     return p + n * out
 
 
-def clump(bm, root, tip, bend, width, thick, mat=0, seg=5, up=None, tipr=0.0012, belly=0.25):
+def clump(bm, root, tip, bend, width, thick, mat=0, seg=4, up=None, tipr=0.0012, belly=0.25):
     root, tip, bend = Vector(root), Vector(tip), Vector(bend)
     mid = (root + tip) / 2 + bend
     pts, rad = [], []
@@ -105,6 +105,12 @@ def hair_short_wavy_ahoge(ctx, cfg):
     for v in [v for v in bm.verts if not v.link_faces]:
         bm.verts.remove(v)
     cap = geo.make_object("hair_cap", bm, coll, mats)
+    # normali analitiche (ellissoide) -> terminatore toon pulito, senza gradini da tessellazione
+    nrm = []
+    for v in cap.data.vertices:
+        d = v.co - cc
+        nrm.append(Vector((d.x / kx ** 2, d.y / ky ** 2, d.z / kz ** 2)).normalized())
+    ncap = len(nrm)
     rig.assign_all(cap, "head")
     objs.append(cap)
 
@@ -138,8 +144,8 @@ def hair_short_wavy_ahoge(ctx, cfg):
         ph = -58 + 112 * i / n
         el = 60 - 14 * (ph / 58) ** 2 + 4
         w = 4.2 * math.sin(math.pi * i / n) ** 0.7 + 0.4
-        lo.append(cap_point(ph, el - w, out=0.004))
-        hi.append(cap_point(ph, el + w, out=0.004))
+        lo.append(cap_point(ph, el - w, out=0.013))
+        hi.append(cap_point(ph, el + w, out=0.013))
     geo.grid_patch(bm, [lo, hi], mat=2, flip=True)
     bangs = geo.make_object("hair_bangs", bm, coll, mats)
     rig.assign_all(bangs, "head")
@@ -176,7 +182,18 @@ def hair_short_wavy_ahoge(ctx, cfg):
     rig.chain_weights(ah, [Vector((0, 0, 1.0)), Vector((0.0, -0.01, 1.06)), Vector((0.02, -0.02, 1.10)), Vector((0.09, -0.02, 1.15))],
                       ["head", "hair_ahoge_01", "hair_ahoge_02"], h=[0.3, 0.4])
     objs.append(ah)
-    return join(objs, "hair")
+    hair = join(objs, "hair")
+    me = hair.data
+    me.update()
+    allv = []
+    for v in me.vertices:
+        if v.index < ncap:
+            d = v.co - cc
+            allv.append(Vector((d.x / kx ** 2, d.y / ky ** 2, d.z / kz ** 2)).normalized())
+        else:
+            allv.append(v.normal.copy())
+    me.normals_split_custom_set_from_vertices(allv)
+    return hair
 
 
 HAIR = {"short_wavy_ahoge": hair_short_wavy_ahoge}

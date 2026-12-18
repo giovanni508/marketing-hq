@@ -43,12 +43,14 @@ def make_outline(ob, thickness, ink_mat, collection=None, suffix="_outline", dec
         ev = new.evaluated_get(dg)
         me2 = bpy.data.meshes.new_from_object(ev)
         old = new.data
+        oname = old.name
         new.data = me2
         new.modifiers.remove(m)
         for mod in list(new.modifiers):
             if mod.type == "ARMATURE":
                 mod.show_viewport = True
         bpy.data.meshes.remove(old)
+        me2.name = oname
         for p in new.data.polygons:
             p.use_smooth = True
     new["is_outline"] = True

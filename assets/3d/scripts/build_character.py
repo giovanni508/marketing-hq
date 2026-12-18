@@ -120,14 +120,24 @@ def build(cid):
         rig.clean_weights(ob)
         rig.bind(ob, arm)
     # contorni
+    outs = []
     th_default = pal["outline_thickness_world"]
     special = {"stylus": 0.0016, "tablet": 0.0030, "markers": 0.0022, "hoodie_strings": 0.0030, "head": 0.0060, "hair": 0.0052}
     for ob in meshes:
         if ob.name.endswith("_outline"):
             continue
         t = special.get(ob.name, th_default)
-        o = outline.make_outline(ob, t, M["ink"], c_out, decimate=0.5)
-        o.name = ob.name + "_outline"
+        outs.append(outline.make_outline(ob, t, M["ink"], c_out, decimate=0.5))
+    # un solo mesh di contorno per personaggio (una draw call): `<id>_outline`
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in outs:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = outs[0]
+    bpy.ops.object.join()
+    jo = bpy.context.view_layer.objects.active
+    jo.name = f"{cid}_outline"
+    jo.data.name = f"{cid}_outline"
+    jo["is_outline"] = True
     # salva
     out = os.path.join(ROOT, "blender", f"{cid}.blend")
     bpy.ops.wm.save_as_mainfile(filepath=out)

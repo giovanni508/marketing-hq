@@ -98,3 +98,11 @@ def play_clip(cid, clip, t):
             pass
     bpy.context.scene.frame_set(int(round(t * 30)))
     bpy.context.view_layer.update()
+
+
+def render_shot(scn, path, w, h, loc, target, ortho=None, lens=85, line_px=3.0, transparent=True, cid="kai"):
+    scn.render.resolution_x, scn.render.resolution_y = w, h
+    scn.render.film_transparent = transparent
+    scn.render.line_thickness = line_px
+    shot(scn, path, loc, target, lens=lens, ortho=ortho)
+    return path
