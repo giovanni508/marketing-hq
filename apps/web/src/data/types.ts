@@ -168,7 +168,10 @@ export interface ClientDetail {
   };
   memory: MemoryEntry[];
   agents: ClientAgentRow[];
+  /** Toggle di agenti e automazioni: Capo, oppure Manager assegnato al cliente. */
   canToggle: boolean;
+  /** Scritture sul cliente (es. cartella Drive): Capo, oppure Manager e Operatore assegnati. */
+  canEdit: boolean;
 }
 
 // ---- Postazione agente ----
@@ -204,6 +207,8 @@ export interface AgentDetail {
   /** Motivi per cui "Lancia" è bloccato (vuoto = si può lanciare). */
   launchBlockers: string[];
   canEditOptions: boolean;
+  /** Interruttori delle automazioni per il cliente selezionato (false senza cliente). */
+  canToggle: boolean;
 }
 
 // ---- Approvazioni e Live ----

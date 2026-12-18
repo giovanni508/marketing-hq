@@ -319,9 +319,9 @@ function AutomationsPanel({ d }: { d: AgentDetail }) {
   const ds = useDataSource();
   const toast = useToast();
   const now = useNow();
-  const { workspaceId, clientId, role } = useApp();
+  const { workspaceId, clientId } = useApp();
   const e = d.station.entry;
-  const can = role === 'capo' || role === 'manager';
+  const can = d.canToggle;
   return (
     <Panel>
       <PanelHeader

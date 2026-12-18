@@ -207,7 +207,8 @@ function Detail({ v, onBack }: { v: DraftView; onBack?: () => void }) {
   const ds = useDataSource();
   const toast = useToast();
   const now = useNow();
-  const { workspaceId } = useApp();
+  const { workspaceId, role } = useApp();
+  const canVote = role != null && role !== 'viewer';
   const d = v.draft;
   const [mode, setMode] = useState<'view' | 'edit' | 'reject'>('view');
   const [text, setText] = useState(() => editableOf(d.payload));
@@ -511,8 +512,9 @@ function Detail({ v, onBack }: { v: DraftView; onBack?: () => void }) {
                 role="radio"
                 aria-checked={v.vote === n}
                 aria-label={`${n} su 5`}
+                disabled={!canVote}
                 onClick={() => void vote(n)}
-                className="grid h-10 w-10 place-items-center rounded-ink text-text-faint transition-colors hover:text-signal aria-checked:text-signal"
+                className="grid h-10 w-10 place-items-center rounded-ink text-text-faint transition-colors hover:text-signal disabled:cursor-not-allowed disabled:hover:text-text-faint aria-checked:text-signal"
               >
                 <Star size={22} weight={v.vote != null && n <= v.vote ? 'fill' : 'regular'} aria-hidden />
               </button>

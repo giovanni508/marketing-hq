@@ -133,13 +133,13 @@ function fileIcon(mime: string) {
 
 function DrivePanel({ d, onChange }: { d: ClientDetail; onChange: () => void }) {
   const ds = useDataSource();
-  const { workspaceId, role } = useApp();
+  const { workspaceId } = useApp();
   const toast = useToast();
   const now = useNow();
   const [url, setUrl] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<null | 'link' | 'tree'>(null);
-  const can = role !== 'viewer';
+  const can = d.canEdit;
   const { root, access } = d.drive;
   const noAccess = access.filter((a) => !a.hasAccess);
 

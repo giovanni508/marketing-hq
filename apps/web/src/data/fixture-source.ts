@@ -1032,6 +1032,7 @@ export class FixtureDataSource implements DataSource {
       .filter((m): m is Member => !!m);
     const lights = this.connectorLights();
     const canToggle = role === 'capo' || (role === 'manager' && this.assigned(ws, client.id));
+    const canEdit = role === 'capo' || (role !== 'viewer' && this.assigned(ws, client.id));
     const agents: ClientAgentRow[] = AGENT_CATALOG.map((entry) => {
       const t = ws.toggles.find((x) => x.clientId === client.id && x.agentSlug === entry.slug);
       const warn = this.needs(ws, entry, client.id).filter((n) => n.required && n.reason);
@@ -1082,7 +1083,18 @@ export class FixtureDataSource implements DataSource {
       ),
       agents,
       canToggle,
+      canEdit,
     };
+  }
+
+  /** Capo, oppure Manager e Operatore assegnati al cliente (stessa regola di `private.can_operate`). */
+  private requireOperate(ws: WsState, clientId: Id) {
+    const role = this.roleIn(ws);
+    if (!(role === 'capo' || (role !== 'viewer' && this.assigned(ws, clientId))))
+      throw new DataError(
+        'forbidden',
+        role === 'viewer' ? 'Il ruolo Viewer è di sola lettura.' : 'Questo cliente non è assegnato a te.',
+      );
   }
 
   private requireToggle(ws: WsState, clientId: Id) {
@@ -1157,6 +1169,7 @@ export class FixtureDataSource implements DataSource {
   async linkDriveFolder(wsId: Id, clientId: Id, url: string): Promise<void> {
     await sleep(500);
     const ws = this.ws(wsId);
+    this.requireOperate(ws, clientId);
     const id = parseDriveFolderUrl(url.trim());
     if (!id)
       throw new DataError(
@@ -1188,6 +1201,7 @@ export class FixtureDataSource implements DataSource {
   async createDriveStructure(wsId: Id, clientId: Id): Promise<void> {
     await sleep(900);
     const ws = this.ws(wsId);
+    this.requireOperate(ws, clientId);
     const root = ws.driveFolders.find((f) => f.clientId === clientId && f.isRoot);
     if (!root) throw new DataError('invalid', 'Collega prima la cartella Drive del cliente.');
     const have = new Set(ws.driveFolders.filter((f) => f.clientId === clientId).map((f) => f.logicalPath));
@@ -1291,6 +1305,9 @@ export class FixtureDataSource implements DataSource {
       connectors: this.needs(ws, entry, clientId),
       launchBlockers: this.launchBlockers(ws, entry, clientId),
       canEditOptions: this.roleIn(ws) !== 'viewer',
+      canToggle:
+        !!clientId &&
+        (this.roleIn(ws) === 'capo' || (this.roleIn(ws) === 'manager' && this.assigned(ws, clientId))),
     };
   }
 
@@ -1489,6 +1506,7 @@ export class FixtureDataSource implements DataSource {
   async voteDraft(wsId: Id, draftId: Id, vote: number): Promise<void> {
     await sleep(150);
     const ws = this.ws(wsId);
+    if (this.roleIn(ws) === 'viewer') throw new DataError('forbidden', 'Il ruolo Viewer è di sola lettura.');
     if (!Number.isInteger(vote) || vote < 1 || vote > 5)
       throw new DataError('invalid', 'Il voto va da 1 a 5.');
     const me = this.me().userId;
