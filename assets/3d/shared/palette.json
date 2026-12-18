@@ -1,0 +1,12 @@
+{
+  "ink": "#1B1424",
+  "skin_shadow_tint": [0.80, 0.62, 0.62],
+  "default_shadow_tint": [0.70, 0.66, 0.86],
+  "outline_thickness_world": 0.0055,
+  "render_line_px_1080": 3.0,
+  "model_sheet_bg": "#ECEAF0",
+  "cave": {
+    "floor": "#1A1D2B", "wall": "#232740", "wall_light": "#2E3354", "steel": "#3B4163", "panel": "#171A2A",
+    "neon_default": "#7C9CFF", "fog": "#161A33"
+  }
+}

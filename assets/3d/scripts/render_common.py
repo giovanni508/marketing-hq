@@ -1,0 +1,79 @@
+"""Helper di render per personaggi: apre il .blend, imposta luci toon, Freestyle, camera."""
+import os, sys, math, json
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import bpy
+from mathutils import Vector
+from shared import scene as sc
+
+ROOT = os.path.dirname(HERE)
+
+
+def open_character(cid):
+    bpy.ops.wm.open_mainfile(filepath=os.path.join(ROOT, "blender", f"{cid}.blend"))
+    return bpy.context.scene
+
+
+def stage(scn, w, h, bg_hex="#ECEAF0", line_px=3.0, use_freestyle=True, cid="kai", samples=24):
+    sc.setup_engine(scn, w, h, samples)
+    from shared.toon import hex_to_rgb
+    rgb = hex_to_rgb(bg_hex)
+    sc.set_world(scn, color=rgb, strength=1.0)
+    # luci: chiave in alto a sinistra-davanti, riempimento tenue, contro luce
+    for o in bpy.data.objects:
+        if o.name.startswith("hair") or o.name.endswith("_face") or o.name.endswith("_outline"):
+            o.visible_shadow = False
+    for o in [o for o in bpy.data.objects if o.type == "LIGHT"]:
+        bpy.data.objects.remove(o)
+    sc.add_sun("key", (58, 6, -26), 3.4, coll=scn.collection)
+    sc.add_sun("fill", (70, -10, 140), 0.5, color=(0.8, 0.85, 1.0), coll=scn.collection)
+    # contorni: Freestyle (spessore costante in px) oppure inverted hull
+    for o in bpy.data.objects:
+        if o.name.endswith("_outline"):
+            o.hide_render = use_freestyle
+            o.hide_viewport = False
+    if use_freestyle:
+        cface = bpy.data.collections.get(f"COL_{cid}_face")
+        sc.enable_freestyle(scn, line_px, exclude_collection=cface)
+    else:
+        scn.render.use_freestyle = False
+
+
+def shot(scn, path, loc, target, lens=85, ortho=None):
+    cam = scn.camera
+    if cam is None or cam.name != "CAM":
+        cd = bpy.data.cameras.new("CAM")
+        cam = bpy.data.objects.new("CAM", cd)
+        scn.collection.objects.link(cam)
+        scn.camera = cam
+    cam.data.lens = lens
+    cam.data.type = "ORTHO" if ortho else "PERSP"
+    if ortho:
+        cam.data.ortho_scale = ortho
+    cam.location = loc
+    sc.look_at(cam, target)
+    sc.render_to(scn, path)
+
+
+def montage(paths, cols, out_path, pad=0):
+    """Unisce PNG della stessa dimensione in una griglia (numpy)."""
+    import numpy as np
+    imgs = []
+    for p in paths:
+        im = bpy.data.images.load(p)
+        w, h = im.size
+        a = np.array(im.pixels[:], dtype=np.float32).reshape(h, w, 4)
+        imgs.append(a)
+        bpy.data.images.remove(im)
+    h, w = imgs[0].shape[:2]
+    rows = (len(imgs) + cols - 1) // cols
+    out = np.ones((rows * h, cols * w, 4), dtype=np.float32)
+    for i, a in enumerate(imgs):
+        r, c = divmod(i, cols)
+        out[(rows - 1 - r) * h:(rows - r) * h, c * w:(c + 1) * w] = a
+    im = bpy.data.images.new("montage", cols * w, rows * h, alpha=True)
+    im.pixels = out.flatten().tolist()
+    im.filepath_raw = out_path
+    im.file_format = "PNG"
+    im.save()
+    bpy.data.images.remove(im)
