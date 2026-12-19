@@ -175,6 +175,10 @@ describe('Automazioni nei manifest', () => {
       expect(scope('victor-stone', id), id).toBe('workspace');
     for (const id of ['alfred.lezioni-notturne', 'alfred.versioni-prompt-ab'])
       expect(scope('alfred', id), id).toBe('workspace');
+    // briefing e riepilogo coprono tutti i clienti del workspace: un job per workspace, non uno per cliente
+    for (const id of ['charles-xavier.briefing-mattino', 'charles-xavier.riepilogo-settimanale'])
+      expect(scope('charles-xavier', id), id).toBe('workspace');
+    expect(scope('charles-xavier', 'charles-xavier.avviso-nuovi-materiali') ?? 'client').toBe('client');
     expect(scope('clark-kent', 'clark-kent.risposta-recensioni') ?? 'client').toBe('client');
   });
 
