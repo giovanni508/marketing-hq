@@ -53,6 +53,7 @@ import { automationDefault, automationsOf, optionsFor, pruneOptions } from './ag
 import { CONNECTOR_META, connectorName, DEMO_REACH } from './connectors-meta.ts';
 import { nextCronRun } from './cron.ts';
 import { agentEntry, chatChannelsOf, FixtureChat } from './fixture-chat.ts';
+import { FixtureTelegram } from './fixture-telegram.ts';
 import type { DataSource, Topic, Unsubscribe } from './source.ts';
 import {
   type AgentAnimState,
@@ -1845,6 +1846,7 @@ export class FixtureDataSource implements DataSource {
       summary: `${me.displayName} ha ${verb} la bozza di ${agent?.name}: ${d.title}`,
       subject: { type: 'draft', id: d.id },
     });
+    this.telegrams.get(wsId)?.onDraftDecided(d.id, d.status, me.displayName);
     const hero = agent?.hero.name ?? d.agentSlug;
     const said = this.chat(ws).system(
       wsId,
@@ -2365,58 +2367,150 @@ export class FixtureDataSource implements DataSource {
     return ws.settings;
   }
 
-  // ------------------------------------------------------------ Bot Telegram (contratti 1.6): da implementare
-  // Firme decise dall'architetto (`feat/telegram`, docs/TELEGRAM.md); le implementa il frontend (dati finti per le schermate).
-  private telegramNotYet(): never {
-    throw new DataError('blocked', 'Telegram: non ancora implementato.');
+  // ------------------------------------------------------------ Bot Telegram (contratti 1.6, docs/TELEGRAM.md)
+  // Un bot finto per workspace (`FixtureTelegram`): stesse regole del servizio vero, tutto in memoria.
+  private readonly telegrams = new Map<Id, FixtureTelegram>();
+  private telegram(wsId: Id): FixtureTelegram {
+    let t = this.telegrams.get(wsId);
+    if (!t) {
+      const ws = this.ws(wsId);
+      t = new FixtureTelegram({
+        now: () => this.now(),
+        me: () => {
+          const me = this.me();
+          return { userId: me.userId, displayName: me.displayName, role: this.roleIn(ws) };
+        },
+        members: () =>
+          ws.members.map((m) => ({ userId: m.userId, displayName: m.displayName, role: m.role })),
+        client: (id) => {
+          const c = ws.clients.find((x) => x.id === id);
+          return c ? { id: c.id, name: c.name } : undefined;
+        },
+        isAssigned: (userId, clientId) => this.assigned(ws, clientId, userId),
+        createDraft: ({ clientId, title, agentSlug, spend }) => {
+          const n = this.now().toISOString();
+          const base = structuredClone(ws.drafts[0] ?? F.drafts[0]) as Draft;
+          const d: Draft = {
+            ...base,
+            id: uuid(),
+            workspaceId: ws.id,
+            clientId,
+            runId: null,
+            agentSlug,
+            actionId: spend ? 'creativita-statiche' : 'bozza-da-telegram',
+            level: spend ? 'spend' : 'draft',
+            isPublication: false,
+            requiresCapo: spend,
+            title,
+            rationale: 'Preparata dalla squadra dopo un ordine arrivato da Telegram.',
+            estimatedCostEur: spend ? 2.5 : null,
+            status: 'pending',
+            decisionReason: null,
+            decidedBy: null,
+            decidedAt: null,
+            executedAt: null,
+            executionResult: null,
+            originalPayload: null,
+            diff: null,
+            lockedBy: null,
+            lockedUntil: null,
+            createdAt: n,
+            updatedAt: n,
+          };
+          ws.drafts.unshift(d);
+          this.emit(ws.id, 'drafts', 'wall');
+          return { id: d.id, title: d.title, requiresCapo: d.requiresCapo };
+        },
+        draftStatus: (id) => ws.drafts.find((x) => x.id === id)?.status ?? null,
+        decideDraft: (userId, draftId, decision) => {
+          const d = ws.drafts.find((x) => x.id === draftId);
+          if (d?.status !== 'pending') return;
+          const n = this.now().toISOString();
+          d.status = decision.action === 'approve' ? 'approved' : 'rejected';
+          d.decisionReason = decision.action === 'reject' ? decision.reason : null;
+          d.decidedBy = userId;
+          d.decidedAt = n;
+          d.updatedAt = n;
+          this.pushActivity(ws, {
+            clientId: d.clientId,
+            actor: { type: 'person', userId },
+            type: `draft.${d.status}`,
+            summary: `${this.nameOf(ws, userId)} ha ${decision.action === 'approve' ? 'approvato' : 'rifiutato'} da Telegram la bozza: ${d.title}`,
+            subject: { type: 'draft', id: d.id },
+          });
+          this.emit(ws.id, 'drafts', 'wall');
+        },
+        emit: () => this.emit(wsId, 'telegram'),
+      });
+      this.telegrams.set(wsId, t);
+    }
+    return t;
   }
-  async getMyTelegramLink(_ws: Id): Promise<TelegramLinkView> {
-    return this.telegramNotYet();
+  async getMyTelegramLink(ws: Id): Promise<TelegramLinkView> {
+    await this.io('telegram');
+    return this.telegram(ws).getMyLink();
   }
-  async createTelegramUserCode(_ws: Id): Promise<TelegramCodeView> {
-    return this.telegramNotYet();
+  async createTelegramUserCode(ws: Id): Promise<TelegramCodeView> {
+    await sleep(200);
+    return this.telegram(ws).createUserCode();
   }
-  async unlinkMyTelegram(_ws: Id): Promise<void> {
-    return this.telegramNotYet();
+  async unlinkMyTelegram(ws: Id): Promise<void> {
+    await sleep(150);
+    this.telegram(ws).unlinkMy();
+    this.emit(ws, 'telegram');
   }
-  async listTelegramLinks(_ws: Id): Promise<TelegramMemberLinkView[]> {
-    return this.telegramNotYet();
+  async listTelegramLinks(ws: Id): Promise<TelegramMemberLinkView[]> {
+    await this.io('telegram');
+    return this.telegram(ws).listLinks();
   }
-  async unlinkTelegramMember(_ws: Id, _userId: Id): Promise<void> {
-    return this.telegramNotYet();
+  async unlinkTelegramMember(ws: Id, userId: Id): Promise<void> {
+    await sleep(150);
+    this.telegram(ws).unlinkMember(userId);
+    this.emit(ws, 'telegram');
   }
-  async createTelegramGroupCode(_ws: Id, _clientId: Id): Promise<TelegramCodeView> {
-    return this.telegramNotYet();
+  async createTelegramGroupCode(ws: Id, clientId: Id): Promise<TelegramCodeView> {
+    await sleep(200);
+    return this.telegram(ws).createGroupCode(clientId);
   }
-  async listTelegramGroups(_ws: Id, _clientId?: Id | null): Promise<TelegramGroupView[]> {
-    return this.telegramNotYet();
+  async listTelegramGroups(ws: Id, clientId?: Id | null): Promise<TelegramGroupView[]> {
+    await this.io('telegram');
+    return this.telegram(ws).listGroups(clientId);
   }
-  async unlinkTelegramGroup(_ws: Id, _groupId: Id): Promise<void> {
-    return this.telegramNotYet();
+  async unlinkTelegramGroup(ws: Id, groupId: Id): Promise<void> {
+    await sleep(150);
+    this.telegram(ws).unlinkGroup(groupId);
+    this.emit(ws, 'telegram');
   }
   async updateTelegramGroup(
-    _ws: Id,
-    _groupId: Id,
-    _patch: { notify?: TelegramGroupView['notify']; ordersPerHour?: number },
+    ws: Id,
+    groupId: Id,
+    patch: { notify?: TelegramGroupView['notify']; ordersPerHour?: number },
   ): Promise<TelegramGroupView> {
-    return this.telegramNotYet();
+    await sleep(150);
+    const g = this.telegram(ws).updateGroup(groupId, patch);
+    this.emit(ws, 'telegram');
+    return g;
   }
-  async getTelegramPhone(_ws: Id): Promise<TelegramPhoneSnapshot> {
-    return this.telegramNotYet();
+  async getTelegramPhone(ws: Id): Promise<TelegramPhoneSnapshot> {
+    await sleep(80);
+    return this.telegram(ws).getPhone();
   }
   async simulateTelegramNewGroup(
-    _ws: Id,
-    _input: { title: string; forum?: boolean },
+    ws: Id,
+    input: { title: string; forum?: boolean },
   ): Promise<TelegramSimChat> {
-    return this.telegramNotYet();
+    await sleep(120);
+    return this.telegram(ws).newGroup(input);
   }
-  async simulateTelegramSend(_ws: Id, _input: TelegramSimInput): Promise<TelegramPhoneSnapshot> {
-    return this.telegramNotYet();
+  async simulateTelegramSend(ws: Id, input: TelegramSimInput): Promise<TelegramPhoneSnapshot> {
+    await sleep(80);
+    return this.telegram(ws).send(input);
   }
   async simulateTelegramPress(
-    _ws: Id,
-    _input: { chatId: number; messageId: number; callbackData: string },
+    ws: Id,
+    input: { chatId: number; messageId: number; callbackData: string },
   ): Promise<TelegramPhoneSnapshot> {
-    return this.telegramNotYet();
+    await sleep(80);
+    return this.telegram(ws).press(input);
   }
 }

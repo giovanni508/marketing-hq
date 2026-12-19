@@ -4,6 +4,7 @@ import {
   Buildings,
   ChatsCircle,
   Coins,
+  DeviceMobile,
   Flask,
   type Icon,
   Mountains,
@@ -33,4 +34,5 @@ export const NAV: NavItem[] = [
   { href: '/costi', label: 'Costi', icon: Coins },
   { href: '/memoria', label: 'Memoria', icon: Archive },
   { href: '/apprendimento', label: 'Apprendimento', icon: Flask },
+  { href: '/telefono', label: 'Telefono', icon: DeviceMobile },
 ];
