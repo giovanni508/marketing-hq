@@ -172,6 +172,13 @@ _Chiuse nel blocco di integrazione (`feat/integrazione`, decisioni 36–55)._
 6. Per il subagent dei prompt (`agents/`): regole su calcolo per esteso e fonti mancanti dichiarate anche in `agents/_shared/evaluatore.md`; nel prompt di Tony Stark chiavi inglesi di `costEstimate` distinte dai campi italiani del payload. Poi un terzo giro di evals reali (serve l'ok di Giovanni).
 7. ✅ su `fix/revisore-interno` (decisioni 119 e 120): automazioni e azioni "in arrivo" rifiutate anche nei lanci manuali, nelle esecuzioni e nelle consegne; stato di Fase 1 del catalogo generato dai manifest. Dopo il merge di `feat/ondata-2`: `pnpm --filter @hq/core catalog:phase1`, commit di `phase1.ts`, poi togliere `catalogoDaAllineare` dal test degli agenti.
 
+## Terza ondata di agenti
+
+| Blocco | Branch | Stato |
+|---|---|---|
+| Prompt, rubriche ed evals degli ultimi 6 agenti (solo lettura e bozza) | `feat/ondata-3` | 🔨 al lavoro |
+| Eroi completi e animati: Pia, Eco, Dario, Nina, Bruno, Zeno; tavola con tutti i 19 | `feat/3d-ondata-3` | 🔨 al lavoro |
+
 ## Chat della squadra (richiesta di Giovanni, 2026-12-19)
 
 | Blocco | Branch | Stato |
