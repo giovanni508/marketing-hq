@@ -1,0 +1,9 @@
+/**
+ * Punto di ingresso per il browser: solo moduli senza dipendenze da Node (`node:*`).
+ * L'interfaccia (`apps/web`) importa da qui e mai da `@hq/core`: la radice del pacchetto esporta anche
+ * executor, registry e runner (child_process, fs, crypto), che nel bundle client di Next.js non si risolvono.
+ * Si possono aggiungere altri moduli puri (es. gate e collab del backend); il test `browser.test.ts` lo verifica.
+ */
+export * from './catalog/index.ts';
+export * from './contracts/index.ts';
+export * from './defaults/index.ts';

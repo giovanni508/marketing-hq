@@ -1,2 +1,29 @@
-// Segnaposto: il codice arriva nei prossimi step (vedi docs/PROMPT-FASE1.md).
-export {};
+export { cn } from './cn.ts';
+export { AgentAvatar, PersonAvatar } from './components/avatar.tsx';
+export { Balloon, Onomatopoeia, SpeedLines } from './components/balloon.tsx';
+export { Button, buttonClass } from './components/button.tsx';
+export {
+  Details,
+  Field,
+  Input,
+  Select,
+  Sheet,
+  TabPanel,
+  Tabs,
+  Textarea,
+  Tip,
+  Toggle,
+} from './components/controls.tsx';
+export {
+  Badge,
+  Divider,
+  Kbd,
+  LIGHT_LABEL,
+  type Light,
+  Meter,
+  PageTitle,
+  Panel,
+  PanelHeader,
+  StatusLight,
+} from './components/primitives.tsx';
+export { EmptyState, ErrorState, Skeleton } from './components/states.tsx';

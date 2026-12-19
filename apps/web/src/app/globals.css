@@ -1,0 +1,89 @@
+@import "tailwindcss";
+@import "@hq/ui/tokens.css";
+@source "../../../../packages/ui/src";
+
+@layer base {
+  html {
+    color-scheme: dark;
+    background: var(--color-cave);
+    -webkit-tap-highlight-color: transparent;
+    text-size-adjust: 100%;
+  }
+  body {
+    min-height: 100dvh;
+    background: var(--color-cave);
+    color: var(--color-text);
+    font-family: var(--font-sans);
+    font-size: 15px;
+    line-height: 1.5;
+    font-feature-settings: "ss01", "cv11";
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+  /* Retino fisso sullo sfondo dell'app: leggero, solo sul fondo (mai su contenitori che scorrono) */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background-image:
+      radial-gradient(ellipse 80% 50% at 50% -10%, rgb(241 184 85 / 0.07), transparent 60%),
+      radial-gradient(circle at center, rgb(255 255 255 / 0.045) 0.8px, transparent 1.2px);
+    background-size:
+      auto,
+      7px 7px;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+  ::selection {
+    background: var(--color-signal);
+    color: var(--color-signal-ink);
+  }
+  [hidden] {
+    display: none !important;
+  }
+  .num {
+    font-variant-numeric: tabular-nums;
+    font-family: var(--font-mono);
+    letter-spacing: -0.01em;
+  }
+}
+
+/* Touch: bersagli da almeno 44 px (WCAG 2.5.8 / HIG); gli interruttori estendono l'area sensibile senza cambiare l'aspetto */
+@media (pointer: coarse) {
+  button:not([data-compact]):not([role="switch"]):not([role="radio"]),
+  select,
+  input:not([type="checkbox"]):not([type="radio"]) {
+    min-height: 44px;
+  }
+}
+[role="switch"] {
+  position: relative;
+}
+[role="switch"]::after {
+  content: "";
+  position: absolute;
+  inset: -10px -4px;
+}
+.skip-link {
+  position: fixed;
+  left: 12px;
+  top: -60px;
+  z-index: 100;
+  padding: 10px 14px;
+  border-radius: 3px;
+  background: var(--color-signal);
+  color: var(--color-signal-ink);
+  font-weight: 600;
+  border: 2px solid var(--color-ink);
+}
+.skip-link:focus {
+  top: 12px;
+}

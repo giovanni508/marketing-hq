@@ -6,7 +6,8 @@
   "description": "Contratti Zod, catalogo agenti, default, fixture; registry, runner, gate, coda job, scheduler, event bus",
   "exports": {
     ".": "./src/index.ts",
-    "./fixtures": "./src/fixtures/index.ts"
+    "./fixtures": "./src/fixtures/index.ts",
+    "./browser": "./src/browser.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",

@@ -1,4 +1,4 @@
-import { ConnectorSpec } from '@hq/core';
+import { ConnectorSpec } from '@hq/core/browser';
 import { z } from 'zod';
 import raw from '../registry.json' with { type: 'json' };
 

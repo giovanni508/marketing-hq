@@ -1,0 +1,113 @@
+import type { CSSProperties } from 'react';
+import { cn } from '../cn.ts';
+
+/**
+ * Avatar segnaposto di un agente: busto chibi in SVG nel colore dell'agente.
+ * I ritratti definitivi (render Eevee 1024x1024) arriveranno dal 3D in `public/images/agents/<slug>.png`.
+ */
+export function AgentAvatar({
+  name,
+  color,
+  size = 40,
+  dim,
+  className,
+}: {
+  name: string;
+  color: string;
+  size?: number;
+  dim?: boolean;
+  className?: string;
+}) {
+  const initials = name
+    .split(' ')
+    .map((p) => p[0])
+    .join('')
+    .slice(0, 2);
+  return (
+    <span
+      role="img"
+      aria-label={`Avatar di ${name}`}
+      className={cn(
+        'relative inline-flex shrink-0 overflow-hidden rounded-ink border-2 border-ink',
+        className,
+      )}
+      style={
+        {
+          width: size,
+          height: size,
+          background: `color-mix(in oklab, ${color} 28%, #0b0f14)`,
+          filter: dim ? 'grayscale(1) brightness(0.6)' : undefined,
+        } as CSSProperties
+      }
+    >
+      <svg viewBox="0 0 40 40" width={size} height={size} aria-hidden="true">
+        <defs>
+          <pattern id={`t-${color.slice(1)}`} width="3" height="3" patternUnits="userSpaceOnUse">
+            <circle cx="1.5" cy="1.5" r="0.6" fill="#000" opacity="0.35" />
+          </pattern>
+        </defs>
+        <path
+          d="M4 40c1-9 7-13 16-13s15 4 16 13z"
+          fill={color}
+          stroke="#04060a"
+          strokeWidth="2"
+          strokeLinejoin="round"
+        />
+        <circle cx="20" cy="17" r="10" fill="#f3e3d0" stroke="#04060a" strokeWidth="2" />
+        <path
+          d="M9.5 16c0-8 6-11 11-11s10.500 3 10.500 11c-3-3.500-6-5-10.500-5S12.500 12.500 9.500 16z"
+          fill={color}
+          stroke="#04060a"
+          strokeWidth="2"
+          strokeLinejoin="round"
+        />
+        <circle cx="16" cy="18" r="1.600" fill="#04060a" />
+        <circle cx="24" cy="18" r="1.600" fill="#04060a" />
+        <path
+          d="M17 22.500c1.500 1.200 4.500 1.200 6 0"
+          stroke="#04060a"
+          strokeWidth="1.500"
+          fill="none"
+          strokeLinecap="round"
+        />
+        <rect width="40" height="40" fill={`url(#t-${color.slice(1)})`} />
+      </svg>
+      <span className="sr-only">{initials}</span>
+    </span>
+  );
+}
+
+export function PersonAvatar({
+  name,
+  color = '#86bbea',
+  size = 32,
+  online,
+  className,
+}: {
+  name: string;
+  color?: string | null;
+  size?: number;
+  online?: boolean;
+  className?: string;
+}) {
+  const c = color ?? '#86bbea';
+  return (
+    <span className={cn('relative inline-flex shrink-0', className)} style={{ width: size, height: size }}>
+      <span
+        role="img"
+        aria-label={name}
+        className="inline-flex h-full w-full items-center justify-center rounded-full border-2 border-ink font-display text-cave"
+        style={{ background: c, fontSize: size * 0.42 }}
+      >
+        {name.trim()[0]?.toUpperCase()}
+      </span>
+      {online != null ? (
+        <span
+          aria-hidden
+          className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-ink"
+          style={{ background: online ? 'var(--color-ok)' : 'var(--color-off)' }}
+        />
+      ) : null}
+    </span>
+  );
+}
