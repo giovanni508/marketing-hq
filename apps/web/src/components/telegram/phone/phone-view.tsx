@@ -1,6 +1,6 @@
 'use client';
 
-import { EmptyState, PageTitle, Panel, PanelHeader } from '@hq/ui';
+import { EmptyState, PageTitle, Panel, PanelHeader, Select } from '@hq/ui';
 import { CaretLeft, Robot, UsersThree } from '@phosphor-icons/react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Boundary, SkeletonRows } from '@/components/common';
@@ -25,28 +25,39 @@ import { DemoPath } from './demo-path';
 
 type Loaded =
   | { blocked: true }
-  | { blocked: false; phone: TelegramPhoneSnapshot; groups: TelegramGroupView[]; link: TelegramLinkView };
+  | {
+      blocked: false;
+      phone: TelegramPhoneSnapshot;
+      groups: TelegramGroupView[];
+      link: TelegramLinkView;
+      people: { userId: Id; name: string }[];
+    };
 
 export function PhoneView() {
-  const { workspaceId } = useApp();
+  const { workspaceId, session } = useApp();
+  // «Scrivi come»: l'account Telegram finto di un altro membro (vuoto = la persona collegata all'app)
+  const [asUser, setAsUser] = useState<Id | ''>('');
   const q = useQuery<Loaded>(
     workspaceId,
     ['telegram'],
     async (d) => {
       const ws = workspaceId as string;
       try {
-        const [phone, groups, link] = await Promise.all([
-          d.getTelegramPhone(ws),
+        const as = asUser || undefined;
+        const [phone, groups, link, team] = await Promise.all([
+          d.getTelegramPhone(ws, as),
           d.listTelegramGroups(ws),
           d.getMyTelegramLink(ws),
+          d.getTeam(ws),
         ]);
-        return { blocked: false, phone, groups, link };
+        const people = team.members.map((m) => ({ userId: m.member.userId, name: m.member.displayName }));
+        return { blocked: false, phone, groups, link, people };
       } catch (e) {
         if (e instanceof DataError && e.code === 'blocked') return { blocked: true };
         throw e;
       }
     },
-    [workspaceId],
+    [workspaceId, asUser],
   );
   return (
     <>
@@ -67,7 +78,15 @@ export function PhoneView() {
               description="Con il bot vero si scrive da Telegram. Qui, in simulazione, si prova tutto senza un telefono vero e senza token."
             />
           ) : (
-            <Phone phone={d.phone} groups={d.groups} link={d.link} />
+            <Phone
+              phone={d.phone}
+              groups={d.groups}
+              link={d.link}
+              people={d.people}
+              asUser={asUser}
+              meId={session?.userId ?? null}
+              onAsUser={setAsUser}
+            />
           )
         }
       </Boundary>
@@ -79,21 +98,42 @@ function Phone({
   phone,
   groups,
   link,
+  people,
+  asUser,
+  meId,
+  onAsUser,
 }: {
   phone: TelegramPhoneSnapshot;
   groups: TelegramGroupView[];
   link: TelegramLinkView;
+  people: { userId: Id; name: string }[];
+  asUser: Id | '';
+  meId: Id | null;
+  onAsUser: (u: Id | '') => void;
 }) {
   const ds = useDataSource();
   const toast = useToast();
   const reduced = useReducedMotion();
-  const { workspaceId } = useApp();
+  const { workspaceId, session } = useApp();
   // l'ultima fotografia arrivata vince: o quella dell'azione appena fatta, o quella del tempo reale
   const [snap, setSnap] = useState(phone);
   useEffect(() => setSnap(phone), [phone]);
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [replyId, setReplyId] = useState<number | null>(null);
   const [pressing, setPressing] = useState(false);
+  const [tgToast, setTgToast] = useState<string | null>(null);
+  const as = asUser || undefined;
+  // il nome del chi scrive nelle chat cambia con «Scrivi come»: si riparte dall'elenco chat
+  // biome-ignore lint/correctness/useExhaustiveDependencies: si azzera solo al cambio di persona
+  useEffect(() => {
+    setOpenKey(null);
+    setReplyId(null);
+  }, [asUser]);
+  useEffect(() => {
+    if (!tgToast) return;
+    const t = setTimeout(() => setTgToast(null), 3500);
+    return () => clearTimeout(t);
+  }, [tgToast]);
   const scroller = useRef<HTMLDivElement>(null);
 
   const clientNames = useMemo(
@@ -101,7 +141,11 @@ function Phone({
     [groups],
   );
   const chat: TelegramSimChat | null = snap.chats.find((c) => chatKey(c) === openKey) ?? null;
-  const steps = demoSteps(snap, link.linked);
+  const personaLinked =
+    asUser && asUser !== meId
+      ? (snap.chats[0]?.messages.some((m) => m.from.kind === 'bot' && /^Fatto, /.test(m.text ?? '')) ?? false)
+      : link.linked;
+  const steps = demoSteps(snap, personaLinked);
   const lastId = chat?.messages.at(-1)?.messageId ?? 0;
   const count = chat?.messages.length ?? 0;
   const lastEdit = chat?.messages.at(-1)?.editedAt ?? null;
@@ -116,19 +160,24 @@ function Phone({
     if (!workspaceId) return;
     try {
       const r = await fn(workspaceId);
-      if (r) setSnap(r);
+      if (r) {
+        setSnap(r);
+        if ('toast' in r && r.toast) setTgToast(r.toast);
+      }
     } catch (e) {
       toast(e instanceof Error ? e.message : 'Qualcosa non ha funzionato.', 'error');
       throw e;
     }
   }
-  const send = (input: TelegramSimInput) => run((ws) => ds.simulateTelegramSend(ws, input)).catch(() => {});
+  const send = (input: TelegramSimInput) =>
+    run((ws) => ds.simulateTelegramSend(ws, input, as)).catch(() => {});
 
   async function press(messageId: number, callbackData: string) {
     if (!chat) return;
     setPressing(true);
     try {
-      await run((ws) => ds.simulateTelegramPress(ws, { chatId: chat.chatId, messageId, callbackData }));
+      await run((ws) => ds.simulateTelegramPress(ws, { chatId: chat.chatId, messageId, callbackData }, as));
+      // (il toast arriva con lo snapshot, vedi sotto)
     } catch {
       /* già mostrato nell'avviso */
     } finally {
@@ -138,7 +187,7 @@ function Phone({
   async function createGroup(input: { title: string; forum: boolean }) {
     if (!workspaceId) return;
     const c = await ds.simulateTelegramNewGroup(workspaceId, input);
-    const next = await ds.getTelegramPhone(workspaceId);
+    const next = await ds.getTelegramPhone(workspaceId, as);
     setSnap(next);
     setOpenKey(chatKey(c));
   }
@@ -155,7 +204,7 @@ function Phone({
         className="mx-auto w-full max-w-[26rem] lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:mx-0"
       >
         <div className="ink-panel overflow-hidden rounded-[1.4rem]">
-          <div className="flex h-[max(38rem,calc(100dvh-9rem))] lg:h-[max(36rem,min(46rem,calc(100dvh-17rem)))] flex-col bg-cave-deep">
+          <div className="relative flex h-[max(38rem,calc(100dvh-9rem))] lg:h-[max(36rem,min(46rem,calc(100dvh-17rem)))] flex-col bg-cave-deep">
             <header className="flex min-h-14 items-center gap-2 border-b-2 border-ink bg-surface-2 px-2.5">
               {chat ? (
                 <>
@@ -195,6 +244,14 @@ function Phone({
                 </div>
               )}
             </header>
+            {tgToast ? (
+              <p
+                role="status"
+                className="absolute inset-x-3 top-[3.9rem] z-10 animate-rise rounded-ink border-2 border-ink bg-paper px-3 py-2 text-center text-sm font-semibold text-paper-ink shadow-ink-sm"
+              >
+                {tgToast}
+              </p>
+            ) : null}
 
             {chat ? (
               <>
@@ -245,18 +302,33 @@ function Phone({
         <Panel flat>
           <PanelHeader title="Chi sei in questo telefono" />
           <div className="flex flex-col gap-2 p-4 text-sm">
+            <div className="max-w-xs">
+              <label htmlFor="tg-as" className="mb-1 block text-xs font-medium text-text-dim">
+                Scrivi come
+              </label>
+              <Select id="tg-as" value={asUser} onChange={(e) => onAsUser(e.target.value as Id | '')}>
+                <option value="">Me stesso ({session?.displayName ?? 'la persona collegata'})</option>
+                {people
+                  .filter((p) => p.userId !== meId)
+                  .map((p) => (
+                    <option key={p.userId} value={p.userId}>
+                      {p.name}
+                    </option>
+                  ))}
+              </Select>
+            </div>
             <p>
               Account Telegram finto di <strong className="font-semibold">{snap.me.firstName}</strong>{' '}
               <span className="num text-xs text-text-faint">(id {snap.me.telegramUserId})</span>.
             </p>
             <p className="text-text-dim">
-              {link.linked
-                ? `Collegato all’app${link.telegramUsername ? ` come @${link.telegramUsername}` : ''}: gli ordini partono a tuo nome.`
+              {personaLinked
+                ? `Collegato all’app${!asUser && link.telegramUsername ? ` come @${link.telegramUsername}` : ''}: gli ordini partono a tuo nome.`
                 : 'Non ancora collegato all’app: il bot non ti riconosce finché non scrivi /start con il codice.'}
             </p>
             <p className="text-xs text-text-faint">
-              Ogni persona del team ha il suo telefono finto. Per provare come un’altra persona (un Operatore,
-              che non può collegare i gruppi), esci e rientra con lei.
+              Ogni persona del team ha il suo telefono finto: con «Scrivi come» provi il bot come un Manager,
+              un Operatore o un Viewer, senza uscire.
             </p>
             <p className="text-xs text-text-faint">
               Trascrittore dei vocali:{' '}

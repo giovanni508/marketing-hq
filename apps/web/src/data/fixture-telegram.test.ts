@@ -215,7 +215,7 @@ describe('dal vocale alla bozza', () => {
     const c = group(e.tg.getPhone());
     press(e, c, 'Annulla');
     expect(botTexts(group(e.tg.getPhone())).at(-1)).toBe('Annullato da Giovanni Rossi.');
-    expect(() => press(e, c, 'Vai')).toThrow(/Già usato|non trovato/);
+    expect(press(e, c, 'Vai').toast).toBe('Già usato.');
   });
 
   it('un messaggio inoltrato, le chiacchiere e i bot non diventano ordini', () => {
@@ -304,7 +304,7 @@ describe('bozze dal gruppo', () => {
     const m = group(e.tg.getPhone()).messages.find((x) => x.text?.startsWith('Bozza pronta: Da Telegram'));
     expect(m?.text).toMatch(/Già decisa nell’app/);
     expect(m?.buttons.flat().map((b) => b.text)).toEqual(['Apri nell’app']);
-    expect(() => press(e, c, 'Approva')).toThrow();
+    expect(press(e, c, 'Approva').toast).toBeTruthy();
   });
 
   it('chi non ha il ruolo non decide, e scollegare la persona spegne i suoi pulsanti', () => {
@@ -313,9 +313,39 @@ describe('bozze dal gruppo', () => {
     e.as(OP);
     const code = e.tg.createUserCode();
     e.tg.send({ chatId: (e.tg.getPhone().chats[0] as TelegramSimChat).chatId, text: code.command });
-    expect(() => press(e, c, 'Approva')).toThrow(/ruolo/);
+    expect(press(e, c, 'Approva').toast).toMatch(/ruolo/);
     e.as(CAPO);
     e.tg.unlinkMy();
-    expect(() => press(e, c, 'Approva')).toThrow(/Collega prima/);
+    expect(press(e, c, 'Approva').toast).toMatch(/Collega prima/);
+  });
+});
+
+describe('telefono di un altro membro e avvisi', () => {
+  it('«scrivi come» usa l’account finto della persona scelta', () => {
+    const e = setup();
+    const phone = e.tg.as(OP, () => e.tg.getPhone());
+    expect(phone.me.firstName).toBe('Olga');
+    expect(e.tg.getPhone().me.firstName).toBe('Giovanni');
+    expect(() => e.tg.as('nessuno', () => e.tg.getPhone())).toThrow(/non trovata/i);
+  });
+
+  it('un vocale inoltrato non diventa mai un ordine', () => {
+    const e = setup();
+    const g = linkAndGroup(e);
+    const n = group(e.tg.getPhone()).messages.length;
+    e.tg.send({ chatId: g.chatId, voice: { seconds: 9, transcript: 'fai una cosa' }, forwarded: true });
+    vi.advanceTimersByTime(3000);
+    const c = group(e.tg.getPhone());
+    expect(c.messages).toHaveLength(n + 1);
+    expect(c.messages.at(-1)?.forwarded).toBe(true);
+  });
+
+  it('un tocco che non vale restituisce l’avviso e lascia tutto com’era', () => {
+    const e = setup();
+    const g = linkAndGroup(e);
+    e.tg.send({ chatId: g.chatId, text: '/ordine uno' });
+    const c = group(e.tg.getPhone());
+    expect(press(e, c, 'Vai').toast).toBeNull();
+    expect(press(e, c, 'Annulla').toast).toBe('Già usato.');
   });
 });

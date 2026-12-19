@@ -70,7 +70,8 @@ export function Composer({
     if (busy) return;
     setBusy(true);
     try {
-      await onSend({ ...target, voice: { seconds: Math.round(n), transcript: say } });
+      await onSend({ ...target, voice: { seconds: Math.round(n), transcript: say }, forwarded });
+      setForwarded(false);
       onClearReply();
     } finally {
       setBusy(false);
@@ -210,6 +211,15 @@ export function Composer({
               </Button>
             </div>
           </div>
+          <label className="flex min-h-9 cursor-pointer items-center gap-2.5 text-xs text-text-dim">
+            <input
+              type="checkbox"
+              className="h-4 w-4 accent-[var(--color-signal)]"
+              checked={forwarded}
+              onChange={(e) => setForwarded(e.target.checked)}
+            />
+            Vocale inoltrato (non diventa mai un ordine)
+          </label>
         </form>
       )}
     </div>
