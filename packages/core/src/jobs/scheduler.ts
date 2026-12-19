@@ -374,7 +374,9 @@ export class Scheduler {
           manifest,
           automation,
           targets,
-          `event:${event.id}`,
+          // una bozza si approva una volta: la chiave è la bozza, non l'id dell'evento (un evento ripetuto con un
+          // id nuovo, anche dal ponte Realtime, non rifà il lavoro)
+          event.name === 'draft.approved' ? `draft.approved:${event.payload.draftId}` : `event:${event.id}`,
           {
             options: automation.options,
             event: event.name,

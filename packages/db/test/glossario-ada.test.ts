@@ -90,6 +90,22 @@ describe('glossario di Ada dopo le sue traduzioni', () => {
     expect(glossaryJobs(r).map((x) => x.clientId)).toEqual([CLIENT]);
   });
 
+  it('lo stesso draft.approved ripetuto con un id nuovo non rifà il glossario (dedupe sulla bozza)', async () => {
+    const d = await approvedDraft('diana-prince', 'traduzione');
+    const once = async () => {
+      const e = approvedEvent(d.id, 'diana-prince');
+      return scheduler().handleEvent({
+        id: e.id,
+        name: e.type,
+        workspaceId: WS,
+        clientId: CLIENT,
+        payload: e.payload as never,
+      });
+    };
+    expect(glossaryJobs(await once())).toHaveLength(1);
+    expect(glossaryJobs(await once())).toEqual([]);
+  });
+
   it('la bozza approvata di un altro agente non lo fa partire', async () => {
     const d = await approvedDraft('clark-kent', 'rispondi-recensione', 'action');
     const e = approvedEvent(d.id, 'clark-kent');
