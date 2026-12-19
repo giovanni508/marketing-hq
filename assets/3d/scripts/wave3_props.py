@@ -242,10 +242,10 @@ def build_bruno(ctx, cfg):
 
 # ===================================================================================================== ZENO
 # rete di nodi davanti a lui, alla sua destra (spazio di riposo dell'armatura, figlia di root)
-ZENO_NET = [(-0.300, -0.355, 0.735), (-0.160, -0.420, 0.640), (-0.315, -0.395, 0.505), (-0.085, -0.410, 0.470),
-            (-0.020, -0.385, 0.600)]
-ZENO_LINKS = [(0, 1), (1, 2), (1, 3), (3, 4), (2, 3), (1, 4)]
-ZENO_NET_C = Vector((-0.180, -0.395, 0.590))
+ZENO_NET = [(-0.395, -0.370, 0.720), (-0.240, -0.420, 0.620), (-0.390, -0.380, 0.480), (-0.150, -0.420, 0.455),
+            (-0.285, -0.400, 0.820)]
+ZENO_LINKS = [(0, 1), (1, 2), (1, 3), (2, 3), (1, 4), (0, 4)]
+ZENO_NET_C = Vector((-0.270, -0.400, 0.620))
 
 
 def build_zeno(ctx, cfg):
@@ -261,7 +261,7 @@ def build_zeno(ctx, cfg):
     for a, b in ZENO_LINKS:
         pa, pb = Vector(ZENO_NET[a]), Vector(ZENO_NET[b])
         d = (pb - pa).normalized()
-        wire(bm, [pa + d * 0.019, pb - d * 0.019], 0.0021, 0)
+        wire(bm, [pa + d * 0.042, pb - d * 0.042], 0.0021, 0)
     out.append(finish(ctx, bm, "zeno_net_links", [holo_line_mat(ctx, glow)], "net", I, holo=True))
     for i, p in enumerate(ZENO_NET):
         bm = bmesh.new()

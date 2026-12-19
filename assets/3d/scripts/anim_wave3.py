@@ -20,6 +20,7 @@ from animations import S, blink_curve, secondary, plant_feet, item_world, reach_
     aim_arm, tri_vec, tri3
 from anim_hero import stance
 from anim_cast import fist_on_hip, talk_mouth, P, win, hand_pose
+from anim_sets import ease
 import anim_wave2 as W
 from anim_wave2 import Hero, begin, hold, work_hold, work_wrist, touch, touch_surface, relaxed, blend_arm, protract, \
     work_body, frame_of, fingertip, sgn, mirror_rot, TALK_UP, TALK_LO
@@ -490,8 +491,83 @@ def bruno_working(rg, t, T=BRUNO_T):
 
 BRUNO = Hero3("R", show=((-0.07, 0.0, 0.18), (10, 0, 16)), working=bruno_working, T_work=BRUNO_T, piv=(0.0, -0.02, 0.08),
               extras=bruno_extras, scaled=("wlink",))
-ZENO = Hero3("R", show=((0.0, 0.0, 0.05), (0, 0, 0)), working=None, T_work=3.2)
-ZENO.working = _placeholder(ZENO)
+# ===================================================================================================== ZENO
+ZENO_T = 3.6
+BATON_AX = Vector((-0.45, -0.20, 1.0)).normalized()     # asse della bacchetta (portrait_props.build_baton)
+BATON_TIP = -BATON_AX * 0.040 + BATON_AX * 0.250
+ZENO_BEATS = (0.55, 0.95, 1.35, 1.75, 2.15)              # la punta tocca i nodi 1..5 (un battito ciascuno)
+
+
+def baton_tip(rg):
+    return item_world(rg, "prop_R", BATON_TIP)
+
+
+def zeno_net_scale(t):
+    return min(pop(t, 0.10, 0.34), 1.0 - win(t, 2.95, 3.30)) if t < 2.95 else 1.0 - win(t, 2.95, 3.30)
+
+
+def zeno_extras(rg, clip, t):
+    if clip == "working":
+        set_scale(rg, "net", zeno_net_scale(t))
+        chord = math.exp(-((t - 2.55) / 0.14) ** 2)
+        for i, tb in enumerate(ZENO_BEATS):
+            set_scale(rg, f"node_{i + 1}", 1.0 + 0.55 * math.exp(-((t - tb) / 0.09) ** 2) + 0.35 * chord)
+    else:
+        set_scale(rg, "net", 0.0)
+        for i in range(5):
+            set_scale(rg, f"node_{i + 1}", 1.0)
+
+
+def zeno_target(rg, t):
+    """Punta della bacchetta: da un nodo all'altro con un arco morbido (gesto da direttore), 3 cm davanti al nodo."""
+    nodes = [Vector(p) for p in rg.arm["zeno_net"]]
+    off = Vector((0.0, 0.030, 0.012))                      # verso di lui, appena sopra: non entra nel nodo
+    pts = [nodes[i] + off for i in range(5)]
+    if t <= ZENO_BEATS[0]:
+        return pts[0], 0.0
+    for i in range(4):
+        a, b = ZENO_BEATS[i], ZENO_BEATS[i + 1]
+        if t <= b:
+            k = ease((t - a) / (b - a))
+            return pts[i] + (pts[i + 1] - pts[i]) * k + Vector((0, 0.02, 0.05)) * math.sin(math.pi * k), 0.0
+    # dopo l'ultimo nodo: la bacchetta sale per l'accordo finale
+    k = win(t, 2.15, 2.50)
+    return pts[4] + Vector((-0.04, 0.02, 0.07)) * k, k
+
+
+def zeno_working(rg, t, T=ZENO_T):
+    """Dirige l'orchestra dei nodi: davanti a lui si accende una rete di cinque nodi di luce, la punta della bacchetta
+    li tocca uno dopo l'altro a tempo (ognuno pulsa), poi alza la bacchetta per l'accordo finale e la mano sinistra
+    sale aperta a chiedere il crescendo: tutta la rete pulsa insieme e si spegne. Gesti morbidi da maestro: niente
+    dita puntate o braccia conserte."""
+    begin(rg)
+    cond = P(t, [(0.0, 0.0), (0.40, 1.0), (2.95, 1.0), (3.35, 0.0), (T, 0.0)], T)
+    beat = sum(math.exp(-((t - tb) / 0.08) ** 2) for tb in ZENO_BEATS)
+    cresc = P(t, [(0.0, 0.0), (2.10, 0.0), (2.45, 1.0), (2.80, 1.0), (3.15, 0.0), (T, 0.0)], T)
+    work_body(rg, t, T, lean=2 * cond - 3 * cresc + 1.5 * beat, twist=-8 * cond,
+              hd_fn=lambda tt: (2.0 * P(tt, [(0.0, 0.0), (0.40, 1.0), (2.95, 1.0), (3.35, 0.0), (T, 0.0)], T)
+                                - 5.0 * P(tt, [(0.0, 0.0), (2.10, 0.0), (2.45, 1.0), (2.80, 1.0), (3.15, 0.0), (T, 0.0)], T)
+                                + 2.0 * sum(math.exp(-((tt - tb) / 0.08) ** 2) for tb in ZENO_BEATS),
+                                0.0, -10.0 * P(tt, [(0.0, 0.0), (0.40, 1.0), (2.95, 1.0), (3.35, 0.0), (T, 0.0)], T)))
+    rg.rot("R_clavicle", 0, 0, 6 * cond)
+    rg.update()
+    tgt, up = zeno_target(rg, t)
+
+    def conduct():
+        reach_tool(rg, "R", baton_tip, tgt, W.POLE_DRAW_R, Vector((-0.55, 0.65, -0.35 + 0.3 * up)))
+    blend_arm(rg, "R", lambda: ZENO.hold(rg), conduct, cond)
+
+    def crescendo():
+        hips = frame_of(rg, "hips")
+        hand_pose(rg, "L", hips @ Vector((0.250, -0.175, 0.585)), hips.to_3x3() @ Vector((0.35, -0.45, 0.82)), roll=-75,
+                  pole=(0.9, 0.2, -0.5))
+    blend_arm(rg, "L", lambda: relaxed(rg, "L", S(t, T, -0.2, 1.5)), crescendo, cresc)
+    return dict(focused=0.8 * cond * (1 - cresc), happy=0.2 + 0.7 * cresc, look_R=0.35 * cond * (1 - cresc),
+                blink=blink_curve(t, [1.15], T))
+
+
+ZENO = Hero3("R", show=((-0.02, 0.0, 0.08), (0, 0, 0)), working=zeno_working, T_work=ZENO_T, piv=(0.0, 0.0, 0.10),
+             extras=zeno_extras, scaled=("net", "node_1", "node_2", "node_3", "node_4", "node_5"))
 
 
 SETS = {f"hero_{n}": make_set(h) for n, h in (("pia", PIA), ("eco", ECO), ("dario", DARIO), ("nina", NINA),
