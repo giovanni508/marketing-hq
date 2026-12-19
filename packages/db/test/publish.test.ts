@@ -507,4 +507,107 @@ describe('modifica del piano approvato dopo la programmazione', () => {
       true,
     );
   });
+
+  /** Bozze di pubblicazione di un post (qualunque stato). */
+  const draftsOf = async (postId: string) =>
+    (await w.capo.drafts.list(WS, { clientId: CLIENT })).filter(
+      (d) => (d.payload as { postId?: string } | null)?.postId === postId,
+    );
+
+  it('presa in carico interrotta a metà (Meta forse ha pubblicato): la modifica non crea una seconda bozza', async () => {
+    const planId = await approvedPlan([
+      { ref: 'x1', date: '2028-02-10', time: '10:00', channels: ['facebook'] },
+    ]);
+    const [a] = await schedule(planId);
+    // il job ha preso in carico la bozza e il computer si è spento durante la pubblicazione
+    expect(await w.operatore.drafts.claimExecution(a!.draft.id, 300, { idempotent: false })).toBeTruthy();
+    await w.root.db.pg.query(
+      `update drafts set execution_lease_until = now() - interval '1 minute' where id = $1`,
+      [a!.draft.id],
+    );
+    await newVersion(planId, [{ ref: 'x1', date: '2028-02-10', time: '10:00', copy: 'Testo nuovo x1' }]);
+    const [b] = await schedule(planId);
+    expect(b!.draft.id).toBe(a!.draft.id);
+    expect(b!.job).toBeNull();
+    expect(await draftsOf(a!.post.id)).toHaveLength(1);
+    expect((await w.capo.social.listPosts(planId))[0]?.caption).toBe('Testo del post x1');
+    expect((await feed('social.publish_change_blocked')).some((e) => e.subject?.id === a!.post.id)).toBe(
+      true,
+    );
+    // la ripresa rimette in coda la bozza attuale, ma il job la trova interrotta: da verificare, nessuna chiamata
+    const meta = new FakeMetaAdsPort();
+    const resumed = await resumePostPublication(resumeDeps(meta), planId, a!.post.id);
+    await expect(run(deps(meta, ON), resumed.job)).rejects.toBeInstanceOf(JobSkipped);
+    expect(publishCalls(meta)).toHaveLength(0);
+    expect((await w.capo.drafts.get(a!.draft.id))?.executionUnverifiedAt).toBeTruthy();
+  });
+
+  it('un job prende la bozza mentre la modifica la sta superando: niente seconda bozza, niente doppione', async () => {
+    const planId = await approvedPlan([
+      { ref: 'r1', date: '2028-02-10', time: '10:00', channels: ['facebook'] },
+    ]);
+    const [a] = await schedule(planId);
+    await newVersion(planId, [{ ref: 'r1', date: '2028-02-10', time: '10:00', copy: 'Testo nuovo r1' }]);
+    // il job vecchio prende in carico la bozza subito prima che la modifica provi a superarla
+    let raced = false;
+    const racing = new Proxy(w.capo, {
+      get(target, prop, recv) {
+        const v = Reflect.get(target, prop, recv);
+        if (prop !== 'drafts') return v;
+        return new Proxy(v as typeof w.capo.drafts, {
+          get(dt, dp, dr) {
+            const fn = Reflect.get(dt, dp, dr);
+            if (dp !== 'claimExecution' || typeof fn !== 'function') return fn;
+            return async (...args: Parameters<typeof w.capo.drafts.claimExecution>) => {
+              if (!raced) {
+                raced = true;
+                await w.operatore.drafts.claimExecution(args[0], 300, { idempotent: false });
+              }
+              return fn.apply(dt, args);
+            };
+          },
+        });
+      },
+    });
+    const [b] = await schedulePlanPublications(
+      { ...deps(new FakeMetaAdsPort(), new Date(), racing), enqueue: enqueueVia() },
+      planId,
+    );
+    expect(raced).toBe(true);
+    expect(b!.job).toBeNull();
+    expect(await draftsOf(a!.post.id)).toHaveLength(1);
+    // il post non cambia: il job vecchio, che ha la bozza, è l'unico che può pubblicare
+    expect((await w.capo.social.listPosts(planId))[0]?.caption).toBe('Testo del post r1');
+  });
+
+  it('conferma del Capo: si chiude la bozza da verificare, non una bozza vecchia esaurita dello stesso post', async () => {
+    const planId = await approvedPlan([
+      { ref: 'e1', date: '2028-02-10', time: '10:00', channels: ['facebook'] },
+    ]);
+    const [a] = await schedule(planId);
+    // tre errori certi: la prima bozza è esaurita (non superata)
+    for (let i = 0; i < 3; i++) {
+      const c = await w.operatore.drafts.claimExecution(a!.draft.id, 300, { idempotent: false });
+      await w.operatore.drafts.markExecuted(a!.draft.id, {
+        ok: false,
+        executionResult: { errore: 'rifiutata da Meta' },
+        attempt: c!.executionAttempts ?? 0,
+      });
+    }
+    await newVersion(planId, [{ ref: 'e1', date: '2028-02-10', time: '10:00', copy: 'Testo nuovo e1' }]);
+    const [b] = await schedule(planId);
+    expect(b!.draft.id).not.toBe(a!.draft.id);
+    const inner = new FakeMetaAdsPort();
+    await expect(run(deps(timeout(inner), ON), b!.job)).rejects.toBeInstanceOf(JobSkipped);
+    const r = await confirmPublicationOutcome(
+      resumeDeps(inner),
+      planId,
+      a!.post.id,
+      'executed',
+      'visto sulla Pagina',
+    );
+    expect(r).toMatchObject({ outcome: 'published', draftId: b!.draft.id });
+    expect((await w.capo.drafts.get(b!.draft.id))?.status).toBe('executed');
+    expect(publishCalls(inner)).toHaveLength(0);
+  });
 });
