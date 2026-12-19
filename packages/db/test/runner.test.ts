@@ -1763,6 +1763,27 @@ describe('controlli di contenuto sulle bozze: tetto di spesa, conteggi, ribilanc
     ).toBe('approved');
   });
 
+  it('decideDraft: una modifica che rende sconosciuta una stima nota (modello fuori listino) non si approva', async () => {
+    const d = await mk('creativita-statiche', 'spend', statiche(), 0.12);
+    const err = await decideDraft({ store: w.capo, agents, spendPricer }, d.id, {
+      status: 'edited',
+      payload: statiche({ modello: 'modello-nuovo' }) as never,
+    }).catch((e) => e);
+    expect(err).toBeInstanceOf(DraftPayloadError);
+    expect(err.message).toMatch(/non è più verificabile/);
+    expect((await w.capo.drafts.get(d.id))?.status).toBe('pending');
+    // una bozza nata sconosciuta resta approvabile (conferma del Capo), anche modificata
+    const unknown = await mk('creativita-statiche', 'spend', statiche({ modello: 'modello-nuovo' }), 0.5);
+    expect(
+      (
+        await decideDraft({ store: w.capo, agents, spendPricer }, unknown.id, {
+          status: 'edited',
+          payload: statiche({ modello: 'altro-modello' }) as never,
+        })
+      ).status,
+    ).toBe('edited');
+  });
+
   it('decideDraft: una modifica che alza il costo oltre la stima salvata non si approva', async () => {
     const d = await mk('creativita-statiche', 'spend', statiche(), 0.12);
     const err = await decideDraft({ store: w.capo, agents, spendPricer }, d.id, {

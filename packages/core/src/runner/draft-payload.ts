@@ -148,6 +148,21 @@ export async function decideDraft(
       estimatedCostEur: draft.estimatedCostEur,
       pricer: deps.spendPricer,
     });
+    // una modifica non rende "sconosciuta" una stima che il listino conosceva (modello fuori listino, servizio a
+    // crediti): chi approva vedrebbe un importo che nessuno può più verificare. La bozza va rifatta.
+    if (decision.status === 'edited' && action.level === 'spend' && deps.spendPricer) {
+      const ctx = {
+        stage: 'approvazione' as const,
+        estimatedCostEur: draft.estimatedCostEur,
+        pricer: deps.spendPricer,
+      };
+      const before = checkDraftSemantics(action, draft.originalPayload ?? draft.payload, ctx);
+      const after = checkDraftSemantics(action, payload, ctx);
+      if (after.costUnknown && !before.costUnknown)
+        throw new DraftPayloadError('approvazione', [
+          `payload di "${action.id}": la modifica usa un modello o un servizio che il listino non conosce, la stima salvata (${draft.estimatedCostEur ?? '?'} €) non è più verificabile: rifai la bozza`,
+        ]);
+    }
   }
   return deps.store.drafts.decide(draftId, decision);
 }
