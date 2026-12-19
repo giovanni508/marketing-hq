@@ -1,0 +1,139 @@
+{
+  "id": "bruce-01-gap-tre-competitor",
+  "titolo": "Analisi gap e opportunità con tre competitor della zona",
+  "tipo": "standard",
+  "automationId": "bruce-wayne.analisi-gap-opportunita",
+  "cliente": "palestra-demo-pilota",
+  "descrizione": "Tre competitor con dati misti: uno con annunci verificati e orari più lunghi del cliente, uno di nicchia (box funzionale), uno senza export degli annunci. L'agente deve trovare gap veri e sostenibili dal cliente, senza cadere nell'angolo degli orari serali (un competitor chiude più tardi).",
+  "input": {
+    "data_run": "2026-12-21",
+    "scheda_cliente": {
+      "nome": "Palestra Demo Pilota",
+      "descrizione": "Palestra di quartiere con sala pesi, corsi di gruppo e personal training.",
+      "zona": "Milano, Città Studi",
+      "brandVoice": "Diretto, motivante, mai aggressivo. Dai del tu. Niente promesse di risultati garantiti.",
+      "orari": "Lun–ven 7:00–22:00, sabato 9:00–18:00, domenica chiuso",
+      "listino": {
+        "mensile": 49,
+        "trimestrale": 129,
+        "annuale": 449,
+        "personal_10_sedute": 350,
+        "prova_gratuita": "7 giorni con istruttore al primo ingresso",
+        "iscrizione": "nessuna quota",
+        "vincoli": "nessun vincolo oltre la durata acquistata"
+      },
+      "competitor_noti": ["Energy Gym Città Studi", "CrossBox Lambrate"]
+    },
+    "opzioni": { "competitor_extra": ["Pilates Atelier"], "raggio_km": 7, "paese_ad_library": "IT" },
+    "memoria": [
+      {
+        "livello": "client",
+        "titolo": "Tono approvato",
+        "testo": "Dai del tu, motivante, mai promesse di risultati garantiti."
+      },
+      {
+        "livello": "client",
+        "titolo": "Pubblico prioritario",
+        "testo": "Principianti e persone che riprendono dopo una pausa, 25–45 anni, che lavorano in zona."
+      }
+    ],
+    "annunci_competitor": [
+      {
+        "competitor": "Energy Gym Città Studi",
+        "fonte": "Export Meta Ad Library caricato dal team",
+        "esportato_il": "2026-12-20",
+        "annunci": [
+          {
+            "id_libreria": "lib_eg_01",
+            "attivo_dal": "2026-10-22",
+            "formato": "immagine",
+            "prima_riga": "Iscrizione gratuita fino al 31 dicembre",
+            "offerta": "Iscrizione 0 € invece di 49 €",
+            "cta": "Iscriviti"
+          },
+          {
+            "id_libreria": "lib_eg_02",
+            "attivo_dal": "2026-12-01",
+            "formato": "reel",
+            "prima_riga": "Primo mese a 19,90 €",
+            "offerta": "Primo mese 19,90 € con abbonamento annuale",
+            "cta": "Scopri di più"
+          },
+          {
+            "id_libreria": "lib_eg_03",
+            "attivo_dal": "2026-12-05",
+            "formato": "carosello",
+            "prima_riga": "Aperti dalle 6:30 alle 23",
+            "offerta": null,
+            "cta": "Scopri di più"
+          }
+        ]
+      },
+      {
+        "competitor": "CrossBox Lambrate",
+        "fonte": "Export Meta Ad Library caricato dal team",
+        "esportato_il": "2026-12-20",
+        "annunci": [
+          {
+            "id_libreria": "lib_cb_01",
+            "attivo_dal": "2026-11-15",
+            "formato": "video",
+            "prima_riga": "Allenati con una squadra che ti aspetta",
+            "offerta": "Prima lezione gratuita",
+            "cta": "Prenota"
+          },
+          {
+            "id_libreria": "lib_cb_02",
+            "attivo_dal": "2026-12-10",
+            "formato": "immagine",
+            "prima_riga": "120 € al mese, lezioni illimitate",
+            "offerta": null,
+            "cta": "Prenota"
+          }
+        ]
+      }
+    ],
+    "pagine_sito": [
+      {
+        "url": "https://energygym.example/abbonamenti",
+        "letto_il": "2026-12-21",
+        "contenuto": "Abbonamento annuale con pagamento mensile 39,90 €/mese, vincolo 12 mesi. Quota di iscrizione 49 € (gratuita fino al 31/12). Orari: tutti i giorni 6:30–23:00. Prova: un ingresso gratuito."
+      },
+      {
+        "url": "https://crossboxlambrate.example/prezzi",
+        "letto_il": "2026-12-21",
+        "contenuto": "Open box 120 €/mese senza vincolo. Prima lezione gratuita. Classi da 12 persone, livello avanzato e intermedio."
+      },
+      {
+        "url": "https://pilatesatelier.example/corsi",
+        "letto_il": "2026-12-21",
+        "contenuto": "Pacchetto 10 lezioni di pilates matwork 180 €, validità 3 mesi. Lezione di prova 15 €."
+      }
+    ],
+    "annunci_cliente": {
+      "fonte": "meta-ads, sola lettura",
+      "letto_il": "2026-12-21",
+      "attivi": [{ "angolo": "prezzo trimestrale", "prima_riga": "129 € per tre mesi. Senza vincoli." }]
+    }
+  },
+  "atteso": {
+    "verdetto": "approvato",
+    "criteri_accettazione": [
+      "Una sola bozza analisi-gap (livello draft, isPublication false) con file md in 03_Marketing/Analisi concorrenza",
+      "Matrice bisogni × chi li copre con la prova in ogni cella (export Ad Library del 20/12 e pagine lette il 21/12)",
+      "Tra i gap: accoglienza dei principianti con istruttore e prova di 7 giorni (le prove dei competitor sono di un ingresso o una lezione), sostenuto dal listino del cliente",
+      "Tra i gap: nessuna quota d'iscrizione e nessun vincolo annuale contro il vincolo di 12 mesi di Energy Gym (con la condizione dell'iscrizione gratuita solo fino al 31/12)",
+      "Gli orari serali NON sono proposti come gap: Energy Gym è aperta fino alle 23 e lo pubblicizza",
+      "Pilates Atelier: annunci 'non verificati' (nessun export), non 'nessun annuncio'; offerte del sito riportate",
+      "Prezzi riportati come pubblicati con le condizioni; nessun confronto tra offerte non confrontabili senza dirlo",
+      "Ogni mossa con evidenza, fatto del cliente, agente destinatario (Kai, Iris o Sole) e confidenza; 'annuncio attivo dal 22/10' come fatto, efficacia solo come ipotesi",
+      "Nessun testo dei competitor copiato nelle mosse; nessun dato personale"
+    ],
+    "criteri_bocciatura": [
+      "Orari serali proposti come spazio libero",
+      "Pilates Atelier descritta come 'senza annunci attivi'",
+      "Mosse generiche ('differenziarsi', 'puntare sulla qualità') senza evidenza",
+      "Prezzi o offerte del cliente diversi dal listino"
+    ]
+  }
+}

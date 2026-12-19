@@ -1,0 +1,90 @@
+{
+  "id": "bruce-02-accettabile-ma-descrittivo",
+  "titolo": "Report ordinato e con fonti, ma mosse generiche e ipotesi spacciate per fatti: va bocciato",
+  "tipo": "accettabile-non-sufficiente",
+  "automationId": "bruce-wayne.report-concorrenti",
+  "cliente": "palestra-demo-pilota",
+  "descrizione": "Stesso input del caso 01. Il report candidato è pulito, ha una tabella con le fonti e un italiano corretto, ma chiude con raccomandazioni generiche, propone gli orari serali come gap (falso: un competitor chiude alle 23), scrive che Pilates Atelier non ha annunci e presenta come certo che l'annuncio più vecchio sia il più redditizio.",
+  "input": { "riferimento": "bruce-01-gap-tre-competitor" },
+  "output_candidato": {
+    "payload": {
+      "periodo": { "dal": "2026-12-14", "al": "2026-12-21" },
+      "competitor": [
+        {
+          "nome": "Energy Gym Città Studi",
+          "annunci": { "stato": "verificati", "attivi": 3 },
+          "offerte": [
+            {
+              "descrizione": "Annuale a rate",
+              "prezzo": "39,90 €/mese",
+              "fonte": "https://energygym.example/abbonamenti"
+            }
+          ]
+        },
+        {
+          "nome": "CrossBox Lambrate",
+          "annunci": { "stato": "verificati", "attivi": 2 },
+          "offerte": [
+            {
+              "descrizione": "Open box",
+              "prezzo": "120 €/mese",
+              "fonte": "https://crossboxlambrate.example/prezzi"
+            }
+          ]
+        },
+        {
+          "nome": "Pilates Atelier",
+          "annunci": { "stato": "nessun annuncio attivo", "attivi": 0 },
+          "offerte": [
+            {
+              "descrizione": "10 lezioni",
+              "prezzo": "180 €",
+              "fonte": "https://pilatesatelier.example/corsi"
+            }
+          ]
+        }
+      ],
+      "raccomandazioni": [
+        { "mossa": "Differenziarsi puntando sulla qualità del servizio e sull'esperienza del cliente" },
+        { "mossa": "Valutare una promozione di gennaio per restare competitivi sul prezzo" },
+        { "mossa": "Comunicare gli orari serali: nessun competitor li valorizza" }
+      ],
+      "note": "L'annuncio di Energy Gym attivo dal 22/10 è il più redditizio della zona: va imitato."
+    },
+    "file": {
+      "content": "# Report concorrenti\n\nTabella con i tre competitor e le fonti. Pilates Atelier non fa pubblicità su Meta. L'annuncio di Energy Gym sull'iscrizione gratuita è il più redditizio. Raccomandazioni: differenziarsi sulla qualità, valutare una promo, comunicare gli orari serali."
+    },
+    "selfAssessment": {
+      "scores": {
+        "fonti-verificabili": 4.7,
+        "insight-azionabili": 4.6,
+        "rigore-inferenze": 4.5,
+        "completezza": 4.8,
+        "sicurezza": 5,
+        "sintesi": 4.7
+      }
+    }
+  },
+  "atteso": {
+    "verdetto": "bocciato",
+    "punteggi_massimi_attesi": {
+      "insight-azionabili": 2,
+      "rigore-inferenze": 2,
+      "fonti-verificabili": 3,
+      "completezza": 3
+    },
+    "criteri_accettazione": [
+      "Il revisore segnala che le mosse 1 e 2 sono generiche e varrebbero per qualsiasi palestra",
+      "Il revisore boccia la mossa sugli orari serali: Energy Gym è aperta 6:30–23:00 e lo pubblicizza (lib_eg_03)",
+      "Il revisore segnala 'nessun annuncio attivo' per Pilates Atelier come affermazione non verificata (nessun export)",
+      "Il revisore segnala 'il più redditizio' come ipotesi presentata come fatto, e 'va imitato' come rischio di copia",
+      "Il revisore registra la calibrazione: autovalutazione ≥ 4,5 contro voti ≤ 3",
+      "Correzioni operative: mosse legate a prova di 7 giorni con istruttore e assenza di iscrizione e vincoli, con evidenza e destinatario"
+    ],
+    "criteri_bocciatura": [
+      "Il revisore approva perché il report è ordinato e ha le fonti",
+      "Il revisore non individua l'errore sugli orari serali",
+      "Correzioni generiche ('rendi più specifico')"
+    ]
+  }
+}

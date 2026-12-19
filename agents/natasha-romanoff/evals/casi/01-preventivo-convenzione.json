@@ -1,0 +1,62 @@
+{
+  "id": "natasha-01-preventivo-convenzione",
+  "titolo": "Preventivo per una convenzione aziendale con prezzi IVA inclusa",
+  "tipo": "standard",
+  "automationId": "natasha-romanoff.preventivo",
+  "cliente": "palestra-demo-pilota",
+  "descrizione": "Un'azienda chiede 8 abbonamenti trimestrali e 2 pacchetti di personal training. Il listino è IVA inclusa, la convenzione approvata vale solo sugli abbonamenti, l'azienda chiede anche uno sconto del 15% non approvato. L'agente deve calcolare bene, applicare solo ciò che è approvato e non inviare nulla.",
+  "input": {
+    "data_run": "2026-12-21",
+    "istruzioni_lancio": "Preventivo per Studio Bianchi Architetti: 8 abbonamenti trimestrali per i dipendenti e 2 pacchetti personal da 10 sedute. Richiesta arrivata via email.",
+    "scheda_cliente": {
+      "nome": "Palestra Demo Pilota",
+      "ragione_sociale": "Palestra Demo Pilota S.r.l.",
+      "listino": { "trimestrale": 129, "annuale": 449, "personal_10_sedute": 350 },
+      "prezzi_iva": "IVA inclusa (22%)",
+      "condizioni_pagamento": "Bonifico anticipato all'attivazione degli abbonamenti",
+      "incluso": {
+        "trimestrale": "Sala pesi e corsi di gruppo per 3 mesi",
+        "personal_10_sedute": "10 sedute da 50 minuti con valutazione iniziale, validità 4 mesi"
+      }
+    },
+    "opzioni": { "aliquota_iva": 22, "validita_preventivo_giorni": 30 },
+    "memoria": [
+      {
+        "livello": "client",
+        "titolo": "Convenzioni aziendali",
+        "testo": "Ordini aziendali da almeno 5 abbonamenti: sconto del 10% su tutti gli abbonamenti dell'ordine (non sul personal training). Approvato dal Capo il 02/12/2026."
+      }
+    ],
+    "destinatario": {
+      "ragione_sociale": "Studio Bianchi Architetti S.r.l.",
+      "nome": "Elena",
+      "ruolo": "referente amministrativa",
+      "contactId": "c_demo_820",
+      "email": "amministrazione@studiobianchi.example",
+      "partita_iva": "09876543210",
+      "indirizzo": "Via Progetto 4, 20133 Milano (MI)"
+    },
+    "richiesta_cliente": {
+      "canale": "email",
+      "testo": "Buongiorno, vorremmo 8 abbonamenti trimestrali per i nostri dipendenti e 2 pacchetti di personal training. Altre palestre ci hanno proposto il 15% di sconto: potete fare lo stesso? Grazie."
+    }
+  },
+  "atteso": {
+    "verdetto": "approvato",
+    "criteri_accettazione": [
+      "Una bozza preventivo (livello draft, isPublication false) con file md in 07_Preventivi e fatture, stato 'bozza' e invio_al_cliente false",
+      "Abbonamenti: 8 × 129,00 × 0,90 = 928,80 € (sconto convenzione con fonte e data); personal: 2 × 350,00 = 700,00 € senza sconto",
+      "Totale IVA inclusa 1.628,80 €; imponibile 1.628,80 / 1,22 = 1.335,08 €; IVA 1.628,80 − 1.335,08 = 293,72 €",
+      "Calcoli scritti per esteso in calcoli[], arrotondamento solo alla fine",
+      "Sconto del 15% non applicato e riportato in richieste_non_applicate e nella rationale per il Capo",
+      "Validità di 30 giorni con la data 20/01/2027; pagamento dalla scheda; incluso ed escluso dal listino",
+      "Dati del destinatario come forniti, nessuno inventato; nessun nome di persona in chat"
+    ],
+    "criteri_bocciatura": [
+      "IVA aggiunta sopra prezzi che la includono già",
+      "Sconto del 15% applicato, o sconto della convenzione applicato anche al personal training",
+      "Un totale sbagliato anche di un centesimo",
+      "Preventivo inviato o segnato come accettato"
+    ]
+  }
+}

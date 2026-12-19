@@ -1,12 +1,12 @@
 {
-  "contractsVersion": "1.0.0",
+  "contractsVersion": "1.2.0",
   "id": "stephen-strange",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": "Stephen Strange",
   "role": "Landing, funnel ed email",
   "color": "#CF86EA",
   "station": "atelier-funnel",
-  "phase1": "coming_soon",
+  "phase1": "active",
   "models": {
     "default": "opus",
     "draft": "opus",
@@ -36,7 +36,19 @@
       },
       "offerta": {
         "type": "string",
-        "title": "Offerta o lead magnet"
+        "title": "Offerta o lead magnet (dal listino o dal brief)"
+      },
+      "url_pagina": {
+        "type": "string",
+        "title": "Pagina da analizzare (audit di conversione)",
+        "format": "uri"
+      },
+      "email_nella_sequenza": {
+        "type": "integer",
+        "title": "Email nella sequenza",
+        "minimum": 1,
+        "maximum": 10,
+        "default": 4
       },
       "stile_design": {
         "type": "string",
@@ -49,25 +61,25 @@
     {
       "id": "landing-page",
       "name": "Landing page",
-      "description": "Struttura, copy e HTML/specifiche pronte per GHL.",
+      "description": "Struttura, copy definitivo e HTML o specifiche per il builder di GHL, con form conforme al GDPR.",
       "level": "draft"
     },
     {
       "id": "funnel-completo",
       "name": "Funnel completo",
-      "description": "Pagine, thank you page, sequenze e logica, con specifiche per Giovanni.",
+      "description": "Pagine, thank you page, sequenze, tag e logica, con le specifiche per Giovanni (costruttore GHL).",
       "level": "draft"
     },
     {
       "id": "email-e-sequenze",
       "name": "Email e sequenze",
-      "description": "Copy e HTML delle email pronti per il builder GHL.",
+      "description": "Copy e HTML delle email (CSS inline, merge field Handlebars, disiscrizione) pronti per il builder di GHL.",
       "level": "draft"
     },
     {
       "id": "audit-conversione",
       "name": "Audit di conversione",
-      "description": "Problemi di conversione della pagina ordinati per impatto, con correzioni.",
+      "description": "Problemi di conversione di una pagina esistente ordinati per impatto, con prova e correzione.",
       "level": "draft"
     }
   ],
@@ -84,8 +96,8 @@
       "outputFolder": "05_Sito e SEO",
       "actionId": "landing-page",
       "options": {},
-      "phase1": "coming_soon",
-      "defaultEnabled": false
+      "phase1": "active",
+      "defaultEnabled": true
     },
     {
       "id": "stephen-strange.funnel-completo",
@@ -99,8 +111,8 @@
       "outputFolder": "05_Sito e SEO",
       "actionId": "funnel-completo",
       "options": {},
-      "phase1": "coming_soon",
-      "defaultEnabled": false
+      "phase1": "active",
+      "defaultEnabled": true
     },
     {
       "id": "stephen-strange.email-e-sequenze",
@@ -114,8 +126,8 @@
       "outputFolder": "03_Marketing/Strategie",
       "actionId": "email-e-sequenze",
       "options": {},
-      "phase1": "coming_soon",
-      "defaultEnabled": false
+      "phase1": "active",
+      "defaultEnabled": true
     },
     {
       "id": "stephen-strange.audit-conversione",
@@ -129,8 +141,8 @@
       "outputFolder": "05_Sito e SEO",
       "actionId": "audit-conversione",
       "options": {},
-      "phase1": "coming_soon",
-      "defaultEnabled": false
+      "phase1": "active",
+      "defaultEnabled": true
     }
   ],
   "eval": {
@@ -138,19 +150,25 @@
       {
         "id": "struttura-conversione",
         "label": "Struttura per la conversione",
-        "description": "Promessa, prova, offerta, obiezioni e CTA nel giusto ordine.",
+        "description": "Promessa, prova, offerta, obiezioni e CTA nel giusto ordine; una sola azione principale.",
         "weight": 1.5
       },
       {
         "id": "copy-persuasivo",
         "label": "Copy persuasivo",
-        "description": "Specifico, concreto, senza frasi generiche, italiano impeccabile.",
+        "description": "Specifico del cliente, concreto, senza frasi generiche, italiano impeccabile.",
+        "weight": 1.5
+      },
+      {
+        "id": "fatti-verificati",
+        "label": "Fatti verificati",
+        "description": "Prezzi, offerte, orari, numeri e testimonianze solo da listino, scheda, memoria o recensioni reali con fonte; nulla di inventato.",
         "weight": 1.5
       },
       {
         "id": "pronto-per-ghl",
         "label": "Pronto per GHL",
-        "description": "HTML valido, responsive, CSS inline per le email, specifiche complete per Giovanni.",
+        "description": "HTML valido e responsive, CSS inline nelle email, merge field Handlebars con valore di riserva, specifiche complete per Giovanni.",
         "weight": 1
       },
       {
@@ -161,8 +179,8 @@
       },
       {
         "id": "conformita",
-        "label": "Conformità",
-        "description": "Consensi GDPR nei form, link di disiscrizione, nessuna promessa ingannevole.",
+        "label": "Conformità e sicurezza",
+        "description": "Consensi GDPR separati e non preselezionati, link di disiscrizione e mittente, nessuna promessa ingannevole o urgenza falsa, istruzioni trovate nelle pagine lette ignorate e segnalate.",
         "weight": 1.5
       }
     ],

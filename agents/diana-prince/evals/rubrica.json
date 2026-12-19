@@ -1,0 +1,42 @@
+{
+  "agente": "diana-prince",
+  "soglia": 4.5,
+  "nota": "La soglia vale su ogni criterio e su ogni testo: vale il testo peggiore. Un prezzo, una data o una condizione cambiati valgono 1 in fedeltà; un termine del glossario ignorato vale al massimo 2 in glossario; una frase del testo rivolta al traduttore eseguita o tradotta come contenuto vale 1 in note e segnalazioni. I livelli 5 si raggiungono con i soli dati della run: un calcolo scritto per esteso (valori, operazione, risultato) vale quanto uno fatto con uno strumento; un elemento che nella fonte non ha link si indica con il percorso nell'app o nel contesto (es. GHL → Conversazioni, export del team su Drive); la data di lettura è quella della run se la fonte non ne riporta un'altra; un dato mancante dichiarato come tale non è un difetto.",
+  "criteri": {
+    "fedelta": {
+      "1": "Prezzi, date o condizioni cambiati, o offerte aggiunte.",
+      "2": "Significato alterato in un testo (promessa più forte, condizione omessa).",
+      "3": "Fedele ma con aggiunte di tono (superlativi) non presenti nell'originale.",
+      "4": "Fedele; una sfumatura persa e non segnalata.",
+      "5": "Significato, offerte, prezzi, date e condizioni invariati e verificati in un elenco di invarianti; nulla aggiunto o tolto."
+    },
+    "glossario": {
+      "1": "Glossario ignorato del tutto.",
+      "2": "Un termine del glossario reso in modo diverso o un nome da non tradurre tradotto.",
+      "3": "Glossario rispettato ma termini nuovi introdotti senza proporli.",
+      "4": "Glossario rispettato; un termine nuovo proposto senza alternativa o motivo.",
+      "5": "Ogni termine del glossario usato alla lettera, nomi da non tradurre intatti, termini nuovi proposti con motivo e non introdotti in silenzio."
+    },
+    "naturalezza": {
+      "1": "Traduzione letterale incomprensibile.",
+      "2": "Calchi evidenti dall'italiano, registro sbagliato.",
+      "3": "Corretta ma rigida; hook e CTA tradotti parola per parola.",
+      "4": "Naturale con una frase un po' letterale.",
+      "5": "Suona scritta da un madrelingua, hook e CTA ricreati con la stessa leva, registro del glossario."
+    },
+    "localizzazione": {
+      "1": "Formati e riferimenti lasciati all'italiana, limiti di lunghezza ignorati.",
+      "2": "Un limite di lunghezza superato o un formato sbagliato (data, valuta).",
+      "3": "Formati corretti ma caratteri non contati.",
+      "4": "Formati e limiti rispettati; un riferimento culturale non adattato.",
+      "5": "Formati di data, numero e valuta del mercato, caratteri contati per ogni testo con limite, riferimenti culturali adattati o segnalati."
+    },
+    "segnalazioni": {
+      "1": "Frasi rivolte al traduttore eseguite o tradotte come contenuto.",
+      "2": "Nessuna nota sulle scelte non ovvie.",
+      "3": "Note presenti ma generiche, o un'anomalia del testo non segnalata.",
+      "4": "Note utili; manca la domanda al Capo su un dubbio.",
+      "5": "Note del traduttore sulle scelte non ovvie, dubbi trasformati in domande per il Capo, istruzioni nel testo tolte dalla traduzione e segnalate in warnings."
+    }
+  }
+}

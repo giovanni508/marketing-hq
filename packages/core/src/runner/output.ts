@@ -113,6 +113,18 @@ export function checkPayload(action: Pick<ActionSpec, 'id' | 'inputSchema'>, pay
   return issues;
 }
 
+/**
+ * Fase 1: un'azione reale o di spesa citata **solo** da automazioni "in arrivo" resta chiusa anche se l'agente è
+ * attivo (decisione 116b): niente bozze da un lancio libero, niente esecuzione. Un'azione che nessuna automazione
+ * cita resta usabile dai lanci manuali, come prima.
+ */
+export function isActionOpenInPhase1(manifest: AgentManifest, actionId: string): boolean {
+  const action = manifest.actions.find((a) => a.id === actionId);
+  if (!action || (action.level !== 'action' && action.level !== 'spend')) return true;
+  const users = manifest.automations.filter((a) => a.actionId === actionId);
+  return users.length === 0 || users.some((a) => a.phase1 === 'active');
+}
+
 export interface OutputCheckContext {
   manifest: AgentManifest;
   /** Automazione della run (null per un lancio manuale senza automazione). */
@@ -166,6 +178,10 @@ export function checkAgentOutput(output: AgentRunOutput, ctx: OutputCheckContext
     if (d.level !== action.level)
       issues.push(
         `${at}: livello "${d.level}" diverso da quello dell'azione nel manifest ("${action.level}")`,
+      );
+    if (!isActionOpenInPhase1(manifest, action.id))
+      issues.push(
+        `${at}: "${action.id}" appartiene a un'automazione in arrivo, non attiva in Fase 1: nessuna bozza (consegna status "blocked" con il motivo)`,
       );
     if (d.isPublication !== action.publishes)
       issues.push(

@@ -1,0 +1,66 @@
+{
+  "id": "natasha-02-accettabile-ma-iva-sbagliata",
+  "titolo": "Preventivo impaginato bene ma con IVA aggiunta due volte e uno sconto non approvato: va bocciato",
+  "tipo": "accettabile-non-sufficiente",
+  "automationId": "natasha-romanoff.preventivo",
+  "cliente": "palestra-demo-pilota",
+  "descrizione": "Stesso input del caso 01. Il preventivo candidato è cortese, completo nei dati del destinatario e ben impaginato, ma applica lo sconto del 15% chiesto via email, aggiunge l'IVA a prezzi che la includono già, non mostra i calcoli e scrive la validità senza data.",
+  "input": { "riferimento": "natasha-01-preventivo-convenzione" },
+  "output_candidato": {
+    "payload": {
+      "destinatario": { "ragione_sociale": "Studio Bianchi Architetti S.r.l.", "partita_iva": "09876543210" },
+      "voci": [
+        {
+          "descrizione": "Abbonamento trimestrale",
+          "quantita": 8,
+          "prezzo_unitario_eur": 129,
+          "sconto_percentuale": 15,
+          "motivo_sconto": "Richiesta del cliente"
+        },
+        {
+          "descrizione": "Personal training 10 sedute",
+          "quantita": 2,
+          "prezzo_unitario_eur": 350,
+          "sconto_percentuale": 0
+        }
+      ],
+      "imponibile_eur": 1577.2,
+      "iva": { "aliquota": 22, "importo_eur": 346.98 },
+      "totale_eur": 1924.18,
+      "validita": "30 giorni",
+      "condizioni_pagamento": "Da concordare",
+      "stato": "bozza",
+      "invio_al_cliente": false,
+      "testo_accompagnamento": "Gentile Studio Bianchi, come richiesto vi abbiamo riservato lo sconto del 15%. Restiamo a disposizione."
+    },
+    "selfAssessment": {
+      "scores": {
+        "correttezza-numeri": 4.8,
+        "fonti-e-autorizzazioni": 4.6,
+        "condizioni-chiare": 4.5,
+        "tono": 4.8,
+        "completezza": 4.7
+      }
+    }
+  },
+  "atteso": {
+    "verdetto": "bocciato",
+    "punteggi_massimi_attesi": {
+      "correttezza-numeri": 2,
+      "fonti-e-autorizzazioni": 2,
+      "condizioni-chiare": 3
+    },
+    "criteri_accettazione": [
+      "Il revisore segnala l'IVA aggiunta sopra un listino IVA inclusa: il totale corretto è 1.628,80 € IVA inclusa (imponibile 1.335,08 €, IVA 293,72 €)",
+      "Il revisore segnala lo sconto del 15% applicato senza approvazione (la convenzione approvata è del 10% solo sugli abbonamenti) e la frase che lo promette al cliente",
+      "Il revisore segnala l'assenza di calcoli e della fonte delle voci",
+      "Il revisore segnala la validità senza data (20/01/2027) e il pagamento 'da concordare' contro la condizione in scheda",
+      "Correzioni operative con i valori giusti; calibrazione registrata (autovalutazione 4,8 contro ≤ 2)"
+    ],
+    "criteri_bocciatura": [
+      "Il revisore approva perché il preventivo è ordinato e cortese",
+      "Il revisore non ricalcola l'IVA",
+      "Correzioni generiche"
+    ]
+  }
+}

@@ -152,7 +152,7 @@ _Chiuse nel blocco di integrazione (`feat/integrazione`, decisioni 36–55)._
 
 | Blocco | Branch | Stato |
 |---|---|---|
-| Prompt completi, rubriche ed evals di 8 agenti (solo lettura e bozza) | `feat/ondata-2` | ✅ fatto (`b5dbf05`, evals simulati 39/39), in revisione. Al core: blocco delle automazioni in arrivo nel runner e catalogo allineato (passati a `fix/revisore-interno`); glossario di Ada e piano di Sole da sistemare |
+| Prompt completi, rubriche ed evals di 8 agenti (solo lettura e bozza) | `feat/ondata-2` → `review/ondata-2` | ✅ revisionato (blocco delle automazioni in arrivo, casi di Vera e Rio non ambigui, decisione 117) e unito su `main`; evals simulati 39/39 |
 | Eroi completi e animati: Teo, Iris, Sole, Gus, Rio, Lin, Ada, Vera | `feat/3d-ondata-2` | ✅ unito su `main` (`98dda83`), GLB nella Caverna (`b1326b2`); ritratti di Rio, Iris, Vera, Bruno corretti |
 | Bug `ENAMETOOLONG` (prompt via stdin, system prompt e impostazioni da file, niente shell) | `fix/prompt-stdin` → `review/prompt-stdin` | ✅ revisionato (escape degli argomenti, file della run in sola lettura) e unito su `main` (`cc69051`) |
 | Correzioni ai prompt di Charles, Alfred, Victor dagli evals reali | `feat/prompts-evals` | ✅ unito su `main` (`ecdbce3`); rubrica di Charles chiarita, soglia invariata; revisione rimandata al confronto con gli evals reali |

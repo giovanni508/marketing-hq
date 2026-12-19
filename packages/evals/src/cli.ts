@@ -14,7 +14,8 @@ const USAGE = `Uso: pnpm evals [opzioni]
   --dry-run               con --modo reale: stampa i comandi \`claude\` senza lanciarli.
   --confermo-consumo      con --modo reale (senza --dry-run): conferma esplicita del consumo dell'abbonamento
                           (oppure HQ_EVALS_CONFERMA=si).
-  --agente a,b            solo questi agenti (default: i 5 attivi)
+  --agente a,b            solo questi agenti (default: i 13 attivi; nel modo reale
+                          conviene sceglierli: 39 casi sono almeno 78 chiamate)
   --caso <id>             solo questo caso
   --out <cartella>        dove scrivere i report (default docs/evals)
   --agents-dir <cartella> cartella agents/ (default quella del repository)
