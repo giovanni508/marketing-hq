@@ -164,7 +164,7 @@ _Chiuse nel blocco di integrazione (`feat/integrazione`, decisioni 36–55)._
 |---|---|---|
 | Backend (contratti 1.2.0, `chat_messages`, narratore, filtri) | `feat/chat-backend` → `review/chat-backend` | ✅ revisionato (12 correzioni, decisione 110) e unito su `main` (`7e9a988`) |
 | Voce degli agenti (sezione "Chat della squadra" nei 19 prompt) | `feat/chat-prompts` | ✅ unito su `main` (`9118fd4`) |
-| Interfaccia (pagina Chat, pannello e fumetti nella Caverna, correzioni a 390 px) | `feat/chat-frontend` | ✅ fatto (`c8d4e91`), in revisione. Richiesta per i pacchetti: `DraftRepository.updatePayload` per rendere definitivo il "Salva" dell'editor |
+| Interfaccia (pagina Chat, pannello e fumetti nella Caverna, correzioni a 390 px) | `feat/chat-frontend` → `review/chat-frontend` | ✅ revisionato (4 correzioni) e unito su `main` (`7d12b1b`). Da fare: `DraftRepository.updatePayload` per un "Salva" definitivo; avvisi di "letto" meno rumorosi; chiave del salvataggio nel browser per persona |
 
 Aperti: canale Realtime `hq:<workspace>` da rendere privato (policy su `realtime.messages`); chi opera su un cliente può ancora pubblicare via RPC un messaggio "di agente" con testo suo (tracciato in `posted_by`); il filtro delle copie non ferma parafrasi o copie spezzate.
 
