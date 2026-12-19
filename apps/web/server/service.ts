@@ -64,6 +64,7 @@ import {
   type WorkspaceMembership,
 } from '../src/data/types.ts';
 import { validateOptions } from '../src/lib/options.ts';
+import { isRpcMethod, parseRpcArgs, type RpcMethod } from './rpc-args.ts';
 import type { Runtime } from './runtime.ts';
 import { camelRow, numerics, parseRows, toDataError } from './util.ts';
 
@@ -77,48 +78,8 @@ const tierOf = (model: string): 'opus' | 'sonnet' | 'haiku' =>
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 const catalogOf = (slug: string): AgentCatalogEntry | undefined => AGENT_CATALOG.find((a) => a.slug === slug);
 
-/** Metodi che il browser può chiamare (`BackendDataSource` → `/api/hq/rpc`). */
-export const RPC_METHODS = [
-  'getSession',
-  'signIn',
-  'listMemberships',
-  'setPresence',
-  'getCave',
-  'orderToFury',
-  'getMyRole',
-  'listClients',
-  'listSectors',
-  'getClientDetail',
-  'setClientAgent',
-  'setClientAutomation',
-  'linkDriveFolder',
-  'createDriveStructure',
-  'getAgentDetail',
-  'saveAgentOptions',
-  'setAutomationEnabled',
-  'launchAgent',
-  'listDrafts',
-  'decideDraft',
-  'markDraftDone',
-  'voteDraft',
-  'lockDraft',
-  'listRuns',
-  'getRun',
-  'listRunEvents',
-  'stopRun',
-  'listConnectors',
-  'testConnector',
-  'getCosts',
-  'listMemory',
-  'getLearning',
-  'decideLesson',
-  'getTeam',
-  'inviteMember',
-  'setMemberRole',
-  'setAssignments',
-  'updateSettings',
-] as const;
-export type RpcMethod = (typeof RPC_METHODS)[number];
+/** Metodi che il browser può chiamare e i loro argomenti: `./rpc-args.ts`. */
+export { RPC_METHODS, type RpcMethod } from './rpc-args.ts';
 
 interface Ctx {
   role: MemberRole;
@@ -137,22 +98,29 @@ export class BackendService {
   private readonly rt: Runtime;
   private readonly userId: string | null;
   private readonly store: HqStore;
-  private readonly gw: PgGateway;
+  private readonly userGw: PgGateway | null;
 
   constructor(rt: Runtime, userId: string | null) {
     this.rt = rt;
     this.userId = userId;
     this.store = userId ? rt.userStore(userId) : (null as unknown as HqStore);
-    this.gw = rt.gateway(userId);
+    // `rt.gateway(null)` è il ruolo service: senza una persona non si legge né si scrive nulla
+    this.userGw = userId ? rt.gateway(userId) : null;
   }
 
-  /** Chiama un metodo per nome, traducendo gli errori in `DataError`. */
-  async call(method: string, args: unknown[]): Promise<unknown> {
-    if (!(RPC_METHODS as readonly string[]).includes(method))
-      throw new DataError('invalid', `metodo sconosciuto: ${method}`);
+  /** Gateway SQL **come la persona** (RLS): senza sessione rifiuta, non ripiega mai sul ruolo service. */
+  private get gw(): PgGateway {
+    if (!this.userGw) throw new DataError('forbidden', 'Accedi per continuare.');
+    return this.userGw;
+  }
+
+  /** Chiama un metodo per nome (lista bianca + argomenti validati con Zod), traducendo gli errori in `DataError`. */
+  async call(method: string, args: unknown): Promise<unknown> {
+    if (!isRpcMethod(method)) throw new DataError('invalid', `metodo sconosciuto: ${method}`);
+    const parsed = parseRpcArgs(method, args);
     try {
-      const fn = (this as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>)[method];
-      return await fn?.call(this, ...args);
+      const fn = (this as unknown as Record<RpcMethod, (...a: unknown[]) => Promise<unknown>>)[method];
+      return await fn.call(this, ...parsed);
     } catch (e) {
       throw toDataError(e);
     }

@@ -59,6 +59,48 @@ describe('BackendDataSource (livello server, modalità simulata)', () => {
     expect(inv.code).toBe('not_found');
   });
 
+  it('RPC: solo metodi in lista bianca, argomenti validati con Zod, nessun ripiego sul ruolo service', async () => {
+    // metodi interni, del prototipo o dello store: mai raggiungibili per nome
+    for (const m of [
+      'call',
+      'gw',
+      'me',
+      'ctx',
+      'constructor',
+      '__proto__',
+      'toString',
+      'asService',
+      'signOut',
+    ])
+      expect((await rejects(capo.call(m, []))).code, m).toBe('invalid');
+    // argomenti malformati: `invalid`, non un errore interno, e lo store non viene toccato
+    expect((await rejects(capo.call('listDrafts', ['non-un-uuid']))).code).toBe('invalid');
+    expect((await rejects(capo.call('listDrafts', {}))).code).toBe('invalid');
+    expect((await rejects(capo.call('listDrafts', [WS, 'in più']))).code).toBe('invalid');
+    expect((await rejects(capo.call('voteDraft', [WS, WS, 9]))).code).toBe('invalid');
+    expect((await rejects(capo.call('getClientDetail', [WS, '../../workspace/web-state.json']))).code).toBe(
+      'invalid',
+    );
+    expect((await rejects(capo.call('decideDraft', [WS, WS, { action: 'execute', payload: {} }]))).code).toBe(
+      'invalid',
+    );
+    // i campi sconosciuti della patch non arrivano allo store
+    const s = await call<Record<string, unknown>>(capo, 'updateSettings', WS, {
+      timezone: 'Europe/Rome',
+      workspaceId: '00000000-0000-4000-8000-000000000001',
+      role: 'service_role',
+    });
+    expect(s.workspaceId).toBe(WS);
+    // senza sessione: nessuna lettura, nemmeno quelle che passano dal gateway SQL
+    const anon = new BackendService(rt, null);
+    for (const [m, a] of [
+      ['listSectors', [WS]],
+      ['listMemory', [WS, null]],
+      ['getCosts', [WS]],
+    ] as const)
+      expect((await rejects(anon.call(m, a))).code, m).toBe('forbidden');
+  });
+
   it('lancio come job in coda, poi run, bozze una per recensione, nessun doppione di esecuzione', async () => {
     // Il Manager non ha GHL sul suo computer: il lancio è bloccato dalle spie, come nella UI
     const blocked = await rejects(
