@@ -9,6 +9,9 @@ from shared import scene as sc
 ROOT = os.path.dirname(HERE)
 
 
+TOON_LIGHT = {}
+
+
 def open_character(cid):
     bpy.ops.wm.open_mainfile(filepath=os.path.join(ROOT, "blender", f"{cid}.blend"))
     return bpy.context.scene
@@ -34,7 +37,9 @@ def stage(scn, w, h, bg_hex="#ECEAF0", line_px=3.0, use_freestyle=True, cid="kai
             o.hide_viewport = False
     if use_freestyle:
         cface = bpy.data.collections.get(f"COL_{cid}_face")
-        sc.enable_freestyle(scn, line_px, exclude_collection=cface)
+        pal = json.load(open(os.path.join(ROOT, "shared", "palette.json"), encoding="utf-8"))
+        from shared.toon import hex_to_rgb
+        sc.enable_freestyle(scn, line_px, color=hex_to_rgb(pal["ink"]), exclude_collection=cface)
     else:
         scn.render.use_freestyle = False
 
@@ -52,6 +57,10 @@ def shot(scn, path, loc, target, lens=85, ortho=None):
         cam.data.ortho_scale = ortho
     cam.location = loc
     sc.look_at(cam, target)
+    bpy.context.view_layer.update()
+    # luce toon e rim orientati rispetto alla camera: ogni vista ha la stessa illuminazione "disegnata"
+    from shared.toon import set_toon_light_from_camera
+    set_toon_light_from_camera(cam, **(TOON_LIGHT or {}))
     sc.render_to(scn, path)
 
 
@@ -100,9 +109,18 @@ def play_clip(cid, clip, t):
     bpy.context.view_layer.update()
 
 
-def render_shot(scn, path, w, h, loc, target, ortho=None, lens=85, line_px=3.0, transparent=True, cid="kai"):
+def set_lines(scn, outer_px, inner_px=None):
+    fs = scn.view_layers[0].freestyle_settings
+    for ls in fs.linesets:
+        if ls.name == "outer":
+            ls.linestyle.thickness = outer_px
+        elif ls.name == "inner":
+            ls.linestyle.thickness = inner_px if inner_px is not None else outer_px * 0.42
+
+
+def render_shot(scn, path, w, h, loc, target, ortho=None, lens=85, line_px=3.0, transparent=True, cid="kai", inner_px=None):
     scn.render.resolution_x, scn.render.resolution_y = w, h
     scn.render.film_transparent = transparent
-    scn.render.line_thickness = line_px
+    set_lines(scn, line_px, inner_px)
     shot(scn, path, loc, target, lens=lens, ortho=ortho)
     return path

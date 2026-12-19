@@ -131,32 +131,12 @@ def tablet_world(rg, p_local):
     return pbm @ (to_rest @ Vector(p_local))
 
 
-def bake_stylus(rg, mode, hand="R"):
-    arm = rg.arm
-    sr = arm["stylus_rest"]
-    a, b = Vector(sr[:3]), Vector(sr[3:])
-    pb = rg.bones["stylus"]
-    Mrest = rg.rest4["stylus"]
-    if mode == "ear":
-        Mh = rg.bones["head"].matrix @ rg.rest4["head"].inverted()
-        pb.matrix = Mh @ Mrest
-    else:
-        S, E, W, T, d = arm_points(hand)
-        length = (b - a).length
-        c = W + d * 0.045
-        head = c - d * (length * 0.62)
-        q = d.to_track_quat("Y", "Z")
-        Mgrip = Matrix.Translation(head) @ q.to_matrix().to_4x4()
-        Mh = rg.bones[f"{hand}_hand"].matrix @ rg.rest4[f"{hand}_hand"].inverted()
-        pb.matrix = Mh @ Mgrip
-    rg.update()
-
-
 # ------------------------------------------------------------------ posa base
 CARRY = {"L_arm_upper": (-32, 0, 30), "L_arm_lower": (-78, 0, 14), "L_hand": (-10, 0, 0)}
 LEG_L, LEG_R = 0.165, 0.14
-POLE_L = (0.5, 0.6, -0.5)
-POLE_R = (-0.5, 0.6, -0.5)
+POLE_L = (0.85, 0.15, -0.55)   # gomiti in fuori: gli avambracci passano davanti al grembiule
+POLE_R = (-0.85, 0.15, -0.55)
+POLE_DRAW = (-1.0, 0.45, -0.10)  # disegno sul tablet: gomito ben aperto di lato
 
 
 def place_tablet(rg, center, tilt=-15.0, yaw=0.0, roll=0.0, hand="L"):
@@ -179,12 +159,36 @@ def place_tablet(rg, center, tilt=-15.0, yaw=0.0, roll=0.0, hand="L"):
     rg.update()
 
 
-def reach_right(rg, tip, pole=POLE_R, extra=0.12):
+def reach_right(rg, tip, pole=POLE_R, extra=None, iters=6, approach=(-0.85, -0.12, 0.30)):
+    """Porta la punta REALE dello stilo (coda dell'osso `stylus`, figlio di R_hand) su `tip`:
+    IK del braccio sul polso + mira della mano, poi correzione iterativa dell'errore sulla punta."""
     S_, E_, W_, T_, d = arm_points("R")
     l1 = (E_ - S_).length
-    l2 = (W_ - E_).length + extra
-    rg.ik2("R_arm_upper", "R_arm_lower", tip, pole, l1, l2)
-    rg.aim("R_hand", (Vector(tip) - rg.head_pos("R_hand")))
+    l2 = (W_ - E_).length
+    tip = Vector(tip)
+    # il polso arriva da destra-davanti (mai lungo la retta spalla->punta, che attraversa il busto)
+    app = Vector(approach).normalized()
+    goal = tip + app * 0.14
+    for _ in range(iters):
+        rg.ik2("R_arm_upper", "R_arm_lower", goal, pole, l1, l2)
+        rg.aim("R_hand", tip - rg.head_pos("R_hand"))
+        rg.update()
+        if "stylus" not in rg.bones:
+            break
+        err = tip - rg.bones["stylus"].tail
+        if err.length < 0.0015:
+            break
+        goal = goal + err
+    rg.update()
+
+
+def arm_quats(rg, side):
+    return {b: rg.bones[b].rotation_quaternion.copy() for b in (f"{side}_arm_upper", f"{side}_arm_lower", f"{side}_hand")}
+
+
+def set_arm_quats(rg, qa, qb=None, w=0.0):
+    for b, q in qa.items():
+        rg.bones[b].rotation_quaternion = q if qb is None else q.slerp(qb[b], max(0.0, min(1.0, w)))
     rg.update()
 
 
@@ -205,8 +209,8 @@ def tri_vec(t, keys, period=None):
 
 
 def base_pose(rg, hips_dz=0.0, hips_dxy=(0.0, 0.0)):
-    rg.rot("R_arm_upper", -6, -30, 0)
-    rg.rot("R_arm_lower", -14, 0, 0)
+    rg.rot("R_arm_upper", -8, -15, 0)
+    rg.rot("R_arm_lower", -16, 0, 0)
     rg.rot("R_hand", -4, 0, 0)
     rg.loc("hips", (hips_dxy[0], hips_dxy[1], hips_dz))
 
@@ -266,35 +270,35 @@ def clip_idle(rg, t, T=3.0):
     rg.rot("head", *head_idle(t, T))
     rg.rot("L_clavicle", 0, 0, S(t, T, 0.0, 1.0))
     rg.rot("R_clavicle", 0, 0, -S(t, T, 0.0, 1.0))
-    rg.rot("R_arm_upper", -6 + S(t, T, -0.2, 1.5), -30 + S(t, T, 0.0, 1.0), 0)
-    rg.rot("R_arm_lower", -14 + S(t, T, -0.3, 2.0), 0, 0)
+    rg.rot("R_arm_upper", -8 + S(t, T, -0.2, 1.5), -15 + S(t, T, 0.0, 1.0), 0)
+    rg.rot("R_arm_lower", -16 + S(t, T, -0.3, 2.0), 0, 0)
     secondary(rg, t, lambda tt: head_idle(tt, T), T)
     plant_feet(rg)
-    place_tablet(rg, (0.185 , -0.20 + S(t, T, 0.0, 0.004), 0.50 + S(t, T, -0.2, 0.005)), tilt=-18 + S(t, T, 0.1, 1.5), yaw=-8)
+    place_tablet(rg, (0.19, -0.225 + S(t, T, 0.0, 0.004), 0.50 + S(t, T, -0.2, 0.005)), tilt=-16 + S(t, T, 0.1, 1.5), yaw=-10)
     return dict(blink=blink_curve(t, [0.9], T))
 
 
 def clip_working(rg, t, T=2.4):
-    lean = 6 + S(t, T, 0.0, 0.8)
+    lean = 4 + S(t, T, 0.0, 0.8)
     rg.loc("hips", (0, 0.0, -0.004 + S(t, T, 0.0, 0.002)))
     rg.rot("hips", 0, 0, S(t, T, 0.1, 1.0))
     rg.rot("spine_01", lean * 0.5, 0, -S(t, T, 0.0, 1.0))
     rg.rot("spine_02", lean * 0.7, 0, S(t, T, 0.2, 1.5))
-    rg.rot("neck", 6, 0, 0)
-    hd = lambda tt: (14 + S(tt, T, 0.1, 2.0), S(tt, T, 0.0, 1.5), S(tt, T, 0.0, 6.0) - 2)
+    rg.rot("neck", 3, 0, 0)
+    hd = lambda tt: (6 + S(tt, T, 0.1, 1.5), S(tt, T, 0.0, 1.5), S(tt, T, 0.0, 5.0) + 4)
     rg.rot("head", *hd(t))
     rg.rot("L_clavicle", 0, 0, 3)
     rg.rot("R_clavicle", 0, 0, -3 + S(t, T, 0.0, 2.0))
     secondary(rg, t, hd, T)
     rg.update()
     plant_feet(rg)
-    place_tablet(rg, (0.06 + S(t, T, 0.0, 0.003), -0.21, 0.53 + S(t, T, 0.5, 0.003)), tilt=-32 + S(t, T, 0.3, 1.5), yaw=-14)
+    place_tablet(rg, (0.10 + S(t, T, 0.0, 0.003), -0.285, 0.50 + S(t, T, 0.5, 0.003)), tilt=-30 + S(t, T, 0.3, 1.5), yaw=-10)
     ph = t / T
-    u = 0.050 * math.sin(2 * math.pi * ph) + 0.012 * math.sin(2 * math.pi * 3 * ph)
-    v = 0.058 * math.sin(2 * math.pi * 2 * ph + 0.9) + 0.005
+    u = -0.056 + 0.022 * math.sin(2 * math.pi * ph) + 0.006 * math.sin(2 * math.pi * 3 * ph)
+    v = 0.040 * math.sin(2 * math.pi * 2 * ph + 0.9) + 0.040
     lift = 0.012 * max(0.0, math.sin(2 * math.pi * 3 * ph + 1.3)) ** 2
     tip = tablet_world(rg, (u, -0.0065 - 0.0025 - lift, v))
-    reach_right(rg, tip, extra=0.098)
+    reach_right(rg, tip, pole=POLE_DRAW)
     return dict(focused=1.0, blink=blink_curve(t, [1.55], T))
 
 
@@ -309,34 +313,48 @@ def clip_talking(rg, t, T=2.0):
     rg.rot("head", *hd(t))
     rg.rot("neck", S(t, T / 2, -0.2, 1.5), 0, 0)
     g = lambda keys: cr(t, keys, T)
-    up = tri3(t, [(0.0, (-8, -30, 0)), (0.5, (-52, -14, -20)), (1.0, (-66, -6, -30)), (1.5, (-44, -20, -14)), (2.0, (-8, -30, 0))], T)
-    lo = tri3(t, [(0.0, (-14, 0, 0)), (0.5, (-70, 0, 0)), (1.0, (-58, 0, 6)), (1.5, (-64, 0, 0)), (2.0, (-14, 0, 0))], T)
+    up = tri3(t, [(0.0, (-8, -15, 0)), (0.5, (-52, -8, -24)), (1.0, (-66, -2, -34)), (1.5, (-44, -10, -18)), (2.0, (-8, -15, 0))], T)
+    lo = tri3(t, [(0.0, (-16, 0, 0)), (0.5, (-70, 0, 0)), (1.0, (-58, 0, 6)), (1.5, (-64, 0, 0)), (2.0, (-16, 0, 0))], T)
     rg.rot3("R_arm_upper", up)
     rg.rot3("R_arm_lower", lo)
     rg.rot("R_hand", g([(0, -4), (1.0, -26), (2.0, -4)]), 0, S(t, T, 0.0, 10.0, 2))
     secondary(rg, t, hd, T)
     plant_feet(rg)
-    place_tablet(rg, (0.185, -0.20 + S(t, T / 2, 0.0, 0.004), 0.50 + S(t, T, 0.0, 0.006)), tilt=-18 + S(t, T, 0.0, 3), yaw=-8)
+    place_tablet(rg, (0.19, -0.225 + S(t, T / 2, 0.0, 0.004), 0.50 + S(t, T, 0.0, 0.006)), tilt=-16 + S(t, T, 0.0, 3), yaw=-10)
     A_ = max(0.0, math.sin(2 * math.pi * 7 * t / T)) ** 1.2
     O_ = max(0.0, math.sin(2 * math.pi * 5 * t / T + 1.9)) ** 1.5 * (1 - A_)
     return dict(viseme_A=A_ * 0.9, viseme_O=O_ * 0.85, viseme_closed=max(0.0, 1 - A_ - O_) * 0.6, happy=0.2, blink=blink_curve(t, [1.2], T))
 
 
-def clip_waiting(rg, t, T=3.2):
+def clip_waiting(rg, t, T=4.0):
+    """Aspetta te: guarda il tablet picchiettando, poi gli OCCHI vanno verso la camera (anticipo), la testa segue
+    e resta rivolta allo spettatore con un mezzo sorriso, quindi torna al tablet. Loop pulito."""
+    P = lambda keys: cr(t, keys, T)
+    look = P([(0.0, 0.0), (1.45, 0.0), (1.95, 1.0), (3.25, 1.0), (3.75, 0.0), (T, 0.0)])          # testa verso la camera
+    eyes = P([(0.0, 0.0), (1.40, 0.0), (1.62, 1.0), (3.20, 1.0), (3.55, 0.0), (T, 0.0)])          # occhi in anticipo
     base_pose(rg)
     rg.loc("hips", (0, 0, 0.0025 * S(t, T, 0.0, 1.0)))
-    rg.rot("hips", 0, 0, -9 + S(t, T, 0.0, 1.0))
-    rg.rot("spine_02", S(t, T, 0.0, 1.0), 0, 5)
-    hd = lambda tt: (-3 + S(tt, T, 0.0, 1.2), 7 + S(tt, T / 2, 0.0, 1.5), 12 + S(tt, T, 0.25, 2.0))
+    rg.rot("hips", 0, 0, -9 + 6 * look + S(t, T, 0.0, 1.0))
+    rg.rot("spine_01", 2 * (1 - look), 0, 2 * look)
+    rg.rot("spine_02", S(t, T, 0.0, 1.0) + 3 * (1 - look), 0, 5 - 4 * look)
+    def hd(tt):
+        lk = cr(tt, [(0.0, 0.0), (1.45, 0.0), (1.95, 1.0), (3.25, 1.0), (3.75, 0.0), (T, 0.0)], T)
+        bob = S(tt, T / 2, 0.0, 1.0)
+        return (7 * (1 - lk) - 4 * lk + bob, 3 * (1 - lk) - 9 * lk + S(tt, T, 0.3, 1.5) * lk, 15 * (1 - lk) + 2 * lk)
+    rg.rot("neck", 3 * (1 - look), 0, 0)
     rg.rot("head", *hd(t))
     secondary(rg, t, hd, T)
-    ft = max(0.0, math.sin(2 * math.pi * 4 * t / T)) ** 1.5
+    busy = 1.0 - look
+    ft = max(0.0, math.sin(2 * math.pi * 4 * t / T)) ** 1.5 * busy
     plant_feet(rg, lift=(0.0, 0.012 * ft), toe=(0.0, 18 * ft))
-    place_tablet(rg, (0.17, -0.19, 0.46 + S(t, T, 0.0, 0.003)), tilt=-20, yaw=-6)
-    tap = max(0.0, math.sin(2 * math.pi * 8 * t / T)) ** 2
-    tip = tablet_world(rg, (0.045, -0.0065 - 0.012 * (1 - tap) , -0.115))
-    reach_right(rg, tip, extra=0.075)
-    return dict(worried=0.35 + 0.1 * S(t, T, 0.0, 1.0), blink=blink_curve(t, [0.8, 2.3], T), viseme_closed=0.5)
+    place_tablet(rg, (0.12, -0.285, 0.50 + S(t, T, 0.0, 0.003) - 0.015 * look), tilt=-20 - 4 * look, yaw=-10)
+    tap = max(0.0, math.sin(2 * math.pi * 8 * t / T)) ** 2 * busy
+    tip = tablet_world(rg, (-0.064, -0.0065 - 0.012 * (1 - tap) - 0.030 * look, 0.030))
+    reach_right(rg, tip, pole=POLE_DRAW)
+    blink = blink_curve(t, [0.8, 2.75], T)
+    return dict(focused=0.30 * busy, happy=0.38 * look, surprised=0.25 * max(0.0, eyes - look) * 2.0,
+                look_R=0.95 * eyes * (1 - look * 0.85), look_up=0.85 * eyes * (1 - look * 0.9),
+                blink=blink, viseme_closed=0.5 * busy)
 
 
 def clip_celebrate(rg, t, T=2.2):
@@ -345,13 +363,13 @@ def clip_celebrate(rg, t, T=2.2):
     lean = cr(t, [(0.0, 0), (0.30, 12), (0.5, -8), (0.8, -6), (1.06, 10), (1.3, -2), (T, 0)])
     rg.rot("spine_01", lean * 0.6, 0, cr(t, [(0.3, 0), (0.7, -10), (1.2, 6), (T, 0)]))
     rg.rot("spine_02", lean * 0.7, 0, cr(t, [(0.3, 0), (0.7, -8), (1.2, 5), (T, 0)]))
-    hd = lambda tt: (cr(tt, [(0, 0), (0.30, 14), (0.55, -20), (0.9, -14), (1.06, 10), (1.4, -6), (T, 0)]), cr(tt, [(0, 0), (0.8, 8), (1.4, -6), (T, 0)]), cr(tt, [(0, 0), (0.7, -12), (1.2, 10), (T, 0)]))
+    hd = lambda tt: (cr(tt, [(0, 0), (0.30, 9), (0.55, -9), (0.9, -7), (1.06, 6), (1.4, -3), (T, 0)]), cr(tt, [(0, 0), (0.8, 8), (1.4, -6), (T, 0)]), cr(tt, [(0, 0), (0.7, -12), (1.2, 10), (T, 0)]))
     rg.rot("head", *hd(t))
     # braccio destro: carica dietro, poi V verso l'alto (le direzioni sono keyate nello spazio armatura)
-    ARM_KEYS = [(0.0, (-0.33, 0.02, -0.94)), (0.30, (-0.36, 0.46, -0.81)), (0.52, (-0.40, -0.30, 0.86)), (0.8, (-0.52, -0.18, 0.83)),
-                (1.06, (-0.62, -0.26, -0.74)), (1.4, (-0.50, -0.22, 0.84)), (1.8, (-0.40, -0.12, 0.45)), (T, (-0.33, 0.02, -0.94))]
-    FORE_KEYS = [(0.0, (-0.33, -0.10, -0.94)), (0.30, (-0.30, 0.40, -0.80)), (0.52, (-0.46, -0.20, 0.86)), (0.8, (-0.56, -0.16, 0.82)),
-                 (1.06, (-0.58, -0.40, -0.70)), (1.4, (-0.54, -0.20, 0.82)), (1.8, (-0.36, -0.30, 0.20)), (T, (-0.33, -0.10, -0.94))]
+    ARM_KEYS = [(0.0, (-0.33, 0.02, -0.94)), (0.30, (-0.36, 0.46, -0.81)), (0.52, (-0.62, -0.30, 0.72)), (0.8, (-0.70, -0.18, 0.69)),
+                (1.06, (-0.62, -0.26, -0.74)), (1.4, (-0.68, -0.22, 0.70)), (1.8, (-0.40, -0.12, 0.45)), (T, (-0.33, 0.02, -0.94))]
+    FORE_KEYS = [(0.0, (-0.33, -0.10, -0.94)), (0.30, (-0.30, 0.40, -0.80)), (0.52, (-0.64, -0.20, 0.74)), (0.8, (-0.72, -0.16, 0.67)),
+                 (1.06, (-0.58, -0.40, -0.70)), (1.4, (-0.70, -0.20, 0.68)), (1.8, (-0.36, -0.30, 0.20)), (T, (-0.33, -0.10, -0.94))]
     rg.rot("L_clavicle", 0, 0, cr(t, [(0.0, 0), (0.55, 14), (1.06, -4), (T, 0)]))
     rg.rot("R_clavicle", 0, 0, cr(t, [(0.0, 0), (0.55, -14), (1.06, 4), (T, 0)]))
     secondary(rg, t, hd, None)
@@ -360,47 +378,62 @@ def clip_celebrate(rg, t, T=2.2):
     lift = max(0.0, air) * 0.55
     plant_feet(rg, lift=(lift, lift * 1.15), toe=(lift * 120, lift * 90))
     # tablet: dal fianco al cielo, poi sventolato
-    cx = cr(t, [(0.0, 0.185), (0.30, 0.20), (0.55, 0.28), (0.8, 0.30), (1.06, 0.24), (1.5, 0.29), (T, 0.185)])
-    cy = cr(t, [(0.0, -0.20), (0.30, -0.10), (0.55, -0.08), (0.8, -0.08), (1.06, -0.15), (1.5, -0.10), (T, -0.20)])
-    cz = cr(t, [(0.0, 0.50), (0.30, 0.40), (0.55, 1.15), (0.8, 1.22), (1.06, 0.78), (1.5, 1.05), (1.9, 0.75), (T, 0.50)])
-    tl = cr(t, [(0.0, -18), (0.55, 10), (0.8, 8), (1.5, 6), (T, -18)])
-    place_tablet(rg, (cx, cy, cz), tilt=tl, yaw=-4 + S(t, 0.4, 0.0, 4.0) * (1 if 0.8 < t < 1.9 else 0))
+    cx = cr(t, [(0.0, 0.19), (0.30, 0.20), (0.55, 0.25), (0.8, 0.26), (1.06, 0.22), (1.5, 0.25), (T, 0.19)])
+    cy = cr(t, [(0.0, -0.225), (0.30, -0.215), (0.55, -0.225), (0.8, -0.225), (1.06, -0.22), (1.5, -0.225), (T, -0.225)])
+    cz = cr(t, [(0.0, 0.50), (0.30, 0.47), (0.55, 0.56), (0.8, 0.57), (1.06, 0.52), (1.5, 0.56), (1.9, 0.53), (T, 0.50)])
+    tl = cr(t, [(0.0, -16), (0.55, 6), (0.8, 4), (1.5, 4), (T, -16)])
+    place_tablet(rg, (cx, cy, cz), tilt=tl, yaw=-14 + S(t, 0.4, 0.0, 4.0) * (1 if 0.8 < t < 1.9 else 0), roll=cr(t, [(0.0, 0), (0.55, -8), (1.5, -6), (T, 0)]))
     return dict(happy=cr(t, [(0, 0), (0.25, 0.2), (0.5, 1.0), (T - 0.3, 1.0), (T, 0.8)]), viseme_A=cr(t, [(0.45, 0), (0.6, 0.8), (0.9, 0.8), (1.1, 0)]))
 
 
-def clip_error(rg, t, T=1.8):
+def clip_error(rg, t, T=2.6):
+    """Errore (loop leggibile): sussulto, guarda il tablet scuotendo la testa, si gratta la testa imbarazzato,
+    torna alla postura abbattuta iniziale. Tutte le curve sono periodiche: il loop non ha scatti."""
+    P = lambda keys: cr(t, keys, T)
+    jolt = P([(0.0, 0.0), (0.10, -0.3), (0.26, 1.0), (0.55, 0.35), (0.9, 0.0), (T, 0.0)])
+    scratch = P([(0.0, 0.0), (1.20, 0.0), (1.50, 1.0), (2.15, 1.0), (2.45, 0.0), (T, 0.0)])
     base_pose(rg)
-    rg.loc("hips", (0, cr(t, [(0, 0), (0.12, -0.004), (0.28, 0.026), (0.7, 0.012), (T, 0.01)]), cr(t, [(0, 0), (0.12, 0.006), (0.3, -0.004), (0.9, -0.012), (T, -0.014)])))
-    rg.rot("hips", cr(t, [(0, 0), (0.28, -6), (T, 2)]), 0, 0)
-    rg.rot("spine_01", cr(t, [(0, 0), (0.12, 3), (0.28, -12), (0.7, -2), (1.2, 10), (T, 12)]), 0, cr(t, [(0.3, 0), (0.45, 6), (0.6, -5), (0.8, 3), (1.0, 0)]))
-    rg.rot("spine_02", cr(t, [(0, 0), (0.12, 3), (0.28, -10), (0.7, -1), (1.2, 12), (T, 14)]), 0, 0)
-    shake = lambda tt: (math.exp(-(tt - 0.3) * 2.6) * math.sin(2 * math.pi * 3.2 * (tt - 0.3)) * 20) if tt > 0.3 else 0.0
-    hd = lambda tt: (cr(tt, [(0, 0), (0.12, 6), (0.28, -16), (0.7, -4), (1.2, 12), (T, 14)]), 0, shake(tt))
+    rg.loc("hips", (0, 0.004 * jolt, -0.006 + 0.010 * jolt))
+    rg.rot("hips", -2 * jolt, 0, 0)
+    slump = 1.0 - max(0.0, jolt)
+    rg.rot("spine_01", 6 * slump - 8 * jolt, 0, 3 * scratch)
+    rg.rot("spine_02", 7 * slump - 8 * jolt, 0, 4 * scratch)
+    shake = lambda tt: 15 * math.sin(2 * math.pi * 3.0 * (tt - 0.45)) * math.exp(-(tt - 0.45) * 2.2) if 0.45 < tt < 1.4 else 0.0
+    def hd(tt):
+        j = cr(tt, [(0.0, 0.0), (0.10, -0.3), (0.26, 1.0), (0.55, 0.35), (0.9, 0.0), (T, 0.0)], T)
+        sc = cr(tt, [(0.0, 0.0), (1.20, 0.0), (1.50, 1.0), (2.15, 1.0), (2.45, 0.0), (T, 0.0)], T)
+        return (5 * (1 - max(0.0, j)) - 8 * j - 3 * sc, -10 * sc, shake(tt) + 6 * sc)
+    rg.rot("neck", 4 * slump - 4 * jolt, 0, 0)
     rg.rot("head", *hd(t))
-    rg.rot("neck", cr(t, [(0, 0), (0.28, -6), (T, 4)]), 0, 0)
-    ru = tri3(t, [(0, (-6, -30, 0)), (0.12, (6, -34, 0)), (0.28, (-30, 40, 10)), (0.8, (-24, 30, 6)), (T, (-10, -24, 0))])
-    rg.rot3("R_arm_upper", ru)
-    rg.rot3("R_arm_lower", tri3(t, [(0, (-14, 0, 0)), (0.28, (-40, 0, 0)), (T, (-20, 0, 0))]))
-    rg.rot("L_clavicle", 0, 0, cr(t, [(0, 0), (0.28, 12), (T, -3)]))
-    rg.rot("R_clavicle", 0, 0, cr(t, [(0, 0), (0.28, -12), (T, 3)]))
-    secondary(rg, t, hd, None)
-    sp = cr(t, [(0, 0), (0.28, 0.02), (T, 0.0)])
-    plant_feet(rg, spread=(sp, sp))
-    tr = (math.exp(-(t - 0.28) * 2.0) * math.sin(2 * math.pi * 11 * t) * 0.006) if t > 0.28 else 0.0
-    cz = cr(t, [(0, 0.50), (0.12, 0.47), (0.28, 0.60), (0.9, 0.52), (T, 0.44)])
-    cy = cr(t, [(0, -0.20), (0.28, -0.14), (T, -0.19)])
-    place_tablet(rg, (0.185 + tr, cy, cz + tr), tilt=cr(t, [(0, -18), (0.28, 6), (T, -26)]), yaw=-8 + tr * 400)
-    return dict(surprised=cr(t, [(0, 0), (0.14, 1.0), (0.55, 0.9), (0.95, 0.3), (T, 0.0)]), worried=cr(t, [(0, 0), (0.6, 0.0), (1.1, 0.9), (T, 1.0)]))
+    rg.rot("L_clavicle", 0, 0, 12 * jolt - 4 * slump)
+    rg.rot("R_clavicle", 0, 0, -12 * jolt + 4 * slump - 10 * scratch)
+    secondary(rg, t, hd, T)
+    plant_feet(rg, spread=(0.01 * jolt, 0.01 * jolt))
+    tr = 0.005 * math.sin(2 * math.pi * 11 * t) * max(0.0, jolt)
+    place_tablet(rg, (0.19 + tr, -0.25 + 0.01 * jolt, 0.50 + 0.06 * jolt + tr), tilt=-18 + 14 * jolt, yaw=-10 + tr * 300)
+    # braccio destro: posa bassa (base_pose) <-> grattata della testa (IK sul lato destro della testa)
+    qa = arm_quats(rg, "R")
+    rg.update()
+    hc = rg.bones["head"].matrix @ rg.rest4["head"].inverted()
+    wob = Vector((0.0, 0.010 * math.sin(2 * math.pi * 6 * t / T * 2), 0.012 * math.cos(2 * math.pi * 6 * t / T * 2)))
+    tgt = hc @ (Vector((-0.300, 0.070, 0.775)) + wob)
+    S_, E_, W_, T_, d = arm_points("R")
+    rg.ik2("R_arm_upper", "R_arm_lower", tgt, (-0.4, 0.6, -0.4), (E_ - S_).length, (W_ - E_).length)
+    rg.aim("R_hand", Vector((-0.25, 0.80, 0.55)))  # stilo verso fuori/dietro, lontano dai capelli
+    qb = arm_quats(rg, "R")
+    set_arm_quats(rg, qa, qb, scratch)
+    return dict(surprised=max(0.0, jolt) * 0.95, worried=min(1.0, 0.75 + 0.25 * scratch) * (1 - max(0.0, jolt) * 0.7),
+                viseme_closed=0.5 * scratch, blink=blink_curve(t, [1.05], T))
 
 
 CLIPS = {
     # nome: (durata s, funzione, loop, stilo: 'ear' | 'hand')
-    "idle": (3.0, clip_idle, True, "ear"),
+    "idle": (3.0, clip_idle, True, "hand"),
     "working": (2.4, clip_working, True, "hand"),
-    "talking": (2.0, clip_talking, True, "ear"),
-    "waiting": (3.2, clip_waiting, True, "ear"),
-    "celebrate": (2.2, clip_celebrate, False, "ear"),
-    "error": (1.8, clip_error, False, "ear"),
+    "talking": (2.0, clip_talking, True, "hand"),
+    "waiting": (4.0, clip_waiting, True, "hand"),
+    "celebrate": (2.2, clip_celebrate, False, "hand"),
+    "error": (2.6, clip_error, True, "hand"),
 }
 
 
@@ -444,8 +477,6 @@ def bake_all(arm, face, fps=FPS):
             face_w = fn(rg, t)
             if cname == "working":
                 pass
-            if "stylus" in rg.bones:
-                bake_stylus(rg, styl)
             rg.update()
             samples[fr] = {pb.name: (pb.rotation_quaternion.copy(), pb.location.copy()) for pb in rg.bones}
             facesamples[fr] = face_w

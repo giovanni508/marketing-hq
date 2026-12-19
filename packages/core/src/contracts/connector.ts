@@ -59,3 +59,13 @@ export type ConnectorStatus = z.infer<typeof ConnectorStatus>;
 
 /** Intervallo dell'health-check di Victor Stone. */
 export const HEALTH_CHECK_INTERVAL_MINUTES = 15;
+
+/** Strumenti MCP di un connettore (da `packages/connectors/registry.json`, vedi `mcpToolPolicies`). */
+export interface McpToolPolicy {
+  serverNames: readonly string[];
+  /** Strumenti di sola lettura concessi nelle run. */
+  readTools: readonly string[];
+  /** Strumenti che scrivono: negati, salvo quello della bozza approvata in esecuzione. */
+  writeTools: readonly string[];
+}
+export type McpToolPolicies = Readonly<Record<string, McpToolPolicy>>;

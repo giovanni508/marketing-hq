@@ -1,4 +1,4 @@
-import type { ActionSpec, AgentManifest } from '../contracts/index.ts';
+import type { ActionSpec, AgentManifest, McpToolPolicies, McpToolPolicy } from '../contracts/index.ts';
 
 /** Nomi dei server MCP in Claude Code per ogni id di connettore (da `packages/connectors/registry.json`). */
 export type McpServerNames = Readonly<Record<string, readonly string[]>>;
@@ -11,15 +11,7 @@ export type McpReadTools = Readonly<Record<string, readonly string[]>>;
 
 const WEB_TOOLS = ['WebSearch', 'WebFetch'];
 
-/** Strumenti MCP di un connettore (da `packages/connectors/registry.json`, vedi `mcpToolPolicies`). */
-export interface McpToolPolicy {
-  serverNames: readonly string[];
-  /** Strumenti di sola lettura concessi nelle run. */
-  readTools: readonly string[];
-  /** Strumenti che scrivono: negati, salvo quello della bozza approvata in esecuzione. */
-  writeTools: readonly string[];
-}
-export type McpToolPolicies = Readonly<Record<string, McpToolPolicy>>;
+export type { McpToolPolicies, McpToolPolicy } from '../contracts/connector.ts';
 
 /**
  * Nome dello strumento in Claude Code: `mcp__<server>__<tool>`, con i caratteri del nome del server che non

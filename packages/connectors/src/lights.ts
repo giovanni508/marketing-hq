@@ -1,4 +1,4 @@
-import type { ConnectorLight, ConnectorSpec } from '@hq/core';
+import type { ConnectorLight, ConnectorSpec } from '@hq/core/browser';
 import type { McpServerEntry } from './mcp-list.ts';
 
 /** Latenza oltre la quale un connettore funzionante diventa giallo ("lento"). */

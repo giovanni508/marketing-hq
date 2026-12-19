@@ -16,7 +16,7 @@ import {
   HealthChecker,
   HealthScheduler,
   runClaudeMcpList,
-} from '../src/index.ts';
+} from '../src/node.ts';
 
 const ctx = { workspaceId: WORKSPACE_IDS.salesProcess, userId: U.giovanni, deviceId: null };
 

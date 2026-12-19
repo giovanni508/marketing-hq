@@ -1,0 +1,168 @@
+{
+  "fps": 12.828609773427486,
+  "info": {
+    "calls": 302,
+    "triangles": 64779,
+    "geometries": 283,
+    "textures": 101,
+    "programs": 15
+  },
+  "nav": {
+    "dcl": 43.5,
+    "ready": 2031.5
+  },
+  "glbKb": 623,
+  "jsKb": 612,
+  "res": [
+    {
+      "name": "chunks/2shqnjk0gqkdc.js",
+      "kb": 8,
+      "type": "link"
+    },
+    {
+      "name": "chunks/3yjchszy-xndd.js",
+      "kb": 10,
+      "type": "script"
+    },
+    {
+      "name": "chunks/15wkgrjry6orq.js",
+      "kb": 45,
+      "type": "script"
+    },
+    {
+      "name": "chunks/1ym-qdrghbfbw.js",
+      "kb": 65,
+      "type": "script"
+    },
+    {
+      "name": "chunks/1fcu3tug2dleu.js",
+      "kb": 5,
+      "type": "script"
+    },
+    {
+      "name": "chunks/turbopack-2lihmh2pdnr2x.js",
+      "kb": 4,
+      "type": "script"
+    },
+    {
+      "name": "chunks/10x_96cv6r-k2.js",
+      "kb": 6,
+      "type": "script"
+    },
+    {
+      "name": "chunks/22mnc63bdcty7.js",
+      "kb": 11,
+      "type": "script"
+    },
+    {
+      "name": "chunks/3kqxej8lqxr1_.js",
+      "kb": 42,
+      "type": "script"
+    },
+    {
+      "name": "chunks/0a1rl78_amw6l.js",
+      "kb": 28,
+      "type": "script"
+    },
+    {
+      "name": "chunks/1j1_ksitep3e9.js",
+      "kb": 1,
+      "type": "script"
+    },
+    {
+      "name": "chunks/2ig3g4kq86su6.js",
+      "kb": 18,
+      "type": "script"
+    },
+    {
+      "name": "chunks/2a4dthki7seqb.js",
+      "kb": 48,
+      "type": "script"
+    },
+    {
+      "name": "chunks/1p0rnf8diu_cu.js",
+      "kb": 11,
+      "type": "script"
+    },
+    {
+      "name": "chunks/0lz87wfueel9s.js",
+      "kb": 3,
+      "type": "script"
+    },
+    {
+      "name": "chunks/2ks2h6--8iarr.js",
+      "kb": 2,
+      "type": "script"
+    },
+    {
+      "name": "chunks/44snhpb53aga9.js",
+      "kb": 11,
+      "type": "script"
+    },
+    {
+      "name": "chunks/1jw7wqw_7j3vy.js",
+      "kb": 4,
+      "type": "script"
+    },
+    {
+      "name": "chunks/3mso1285q12ok.js",
+      "kb": 1,
+      "type": "script"
+    },
+    {
+      "name": "chunks/29qjsl4tiqzru.js",
+      "kb": 6,
+      "type": "script"
+    },
+    {
+      "name": "chunks/3v5u3gxcirf79.js",
+      "kb": 3,
+      "type": "script"
+    },
+    {
+      "name": "chunks/20mqjzl-3i0sy.js",
+      "kb": 3,
+      "type": "script"
+    },
+    {
+      "name": "chunks/0oy_i-v6pf6x8.js",
+      "kb": 2,
+      "type": "script"
+    },
+    {
+      "name": "chunks/0866_ijvsi_mi.js",
+      "kb": 2,
+      "type": "script"
+    },
+    {
+      "name": "chunks/20yf6n36c8lkr.js",
+      "kb": 271,
+      "type": "script"
+    },
+    {
+      "name": "chunks/3_i_0vhh10p9a.js",
+      "kb": 2,
+      "type": "script"
+    },
+    {
+      "name": "models/cave.glb",
+      "kb": 202,
+      "type": "fetch"
+    },
+    {
+      "name": "draco/draco_wasm_wrapper.js",
+      "kb": 12,
+      "type": "fetch"
+    },
+    {
+      "name": "draco/draco_decoder.wasm",
+      "kb": 62,
+      "type": "fetch"
+    },
+    {
+      "name": "agents/tony-stark.glb",
+      "kb": 421,
+      "type": "fetch"
+    }
+  ]
+}

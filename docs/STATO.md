@@ -24,13 +24,15 @@ _Ultimo aggiornamento: 2026-12-18, sessione principale (coordinamento, Opus)_
 |---|---|---|---|---|
 | architetto | Opus | `main` | Monorepo, contratti, schema, RLS, seed | ✅ fatto (`8dcc91e`, 67 test verdi) |
 | artista-3d | Sonnet | `feat/3d` | Kai (postazione Annunci) + Caverna, v1 | ✅ unito su `main` (rubrica 4,0–4,5: sotto soglia) |
-| artista-3d (escalation) | **Opus** | `feat/3d-v2` (worktree) | Rifinitura di Kai: capelli, ombre del volto, deformazioni, animazioni | 🔨 al lavoro |
+| artista-3d (escalation) | **Opus** | `feat/3d-v2` | Kai v2 "più anime" (rubrica ≥ 4,5) + Caverna arricchita | ✅ unito su `main`; attende l'ok di Giovanni |
 | backend (core) | Sonnet | `feat/backend` | DataStore, registry, runner, executor, gate, coda, scheduler, porte finte | ✅ revisionato (8 correzioni del revisore) e unito su `main` (`63a6fbf`) |
-| backend (moduli) | Sonnet | `feat/backend-moduli` | Drive, memoria + MCP hq-memory, learning, taxonomy, connettori, costi | ✅ fatto (`27a9b04`, 211 test), in revisione |
-| frontend | Sonnet | `feat/frontend` (worktree) | La Caverna, UI v1 su dati finti | 🔨 al lavoro |
+| backend (moduli) | Sonnet | `feat/backend-moduli` | Drive, memoria + MCP hq-memory, learning, taxonomy, connettori, costi | ✅ revisionato (3 correzioni); entra su `main` tramite `feat/integrazione` |
+| architetto (integrazione) | Opus | `feat/integrazione` (worktree) | Merge dei moduli, regola di spesa unica, tetto per workspace, `hq-output/1`, esecuzione idempotente, contratti in coda | 🔨 al lavoro |
+| frontend | Sonnet | `feat/frontend` | La Caverna, UI v1 su dati finti (tutte le schermate dello Step 7, screenshot 1440/390) | ✅ revisionato (4 correzioni) e unito su `main` (`3378e57`) |
+| frontend (3D) | Sonnet | `feat/frontend-3d` (worktree) | GLB di Kai e Caverna nella scena, animazioni dallo stato, fallback 2D dai render, opzioni dai manifest veri | 🔨 al lavoro |
 | prompt-engineer | Opus | `feat/prompts` | 19 manifest, prompt, rubriche, evals, ghl-builder, CONNETTORI.md | ✅ revisionato e unito su `main` (`12db1f2`) |
-| qa | Haiku | — | Test dei branch | 🕒 a branch finiti |
-| revisore | Opus | — | Revisione e merge | ✅ `feat/prompts`, `feat/backend` · 🔨 `feat/backend-moduli` |
+| qa | Sonnet (escalation da Haiku: bug da ragionare) | — | Test nel browser del frontend | ✅ fatto: nessun bug bloccante, 3 minori girati a `feat/frontend-3d` |
+| revisore | Opus | — | Revisione e merge | ✅ `feat/prompts`, `feat/backend`, `feat/backend-moduli`, `feat/frontend` |
 | documentazione | Haiku | — | README, changelog | 🕒 a fine fase |
 
 ## Blocchi
@@ -81,8 +83,12 @@ _Ultimo aggiornamento: 2026-12-18, sessione principale (coordinamento, Opus)_
 ## Skill usate per step
 
 - Step 1: superpowers:using-superpowers, dispatching-parallel-agents.
+- Step 8 (3D): blender-director, chibi-style, anime-style, manga-style, character-artist, blender-3d-modeling, rigging, animation, animation-principles, lookdev, lighting, rendering, camera-cinematography, environment-artist, scene-assembly, set-dressing, asset-optimization, export-pipeline, hair-groom (v2).
 - Step 2 (architetto): superpowers:writing-plans; pratiche Supabase (le skill `supabase` non risultavano caricabili dal subagent).
 
-## Prossimo passo esatto
+## Prossimo passo esatto (aggiornato)
 
-A ogni branch completato: QA (test + typecheck + lint) → revisore → merge su `main` nell'ordine backend → backend-moduli → prompts → frontend → 3d. Poi collegare il frontend al backend (DataSource reale) e i GLB alla Caverna.
+1. Rientro di `feat/integrazione` → revisione → merge su `main`.
+2. Rientro di `feat/frontend` → QA nel browser (desktop e telefono) → revisione → merge.
+3. Collegare il frontend al backend (DataSource su PgliteDataStore in modalità simulata) e i GLB di Kai e della Caverna alla scena 3D.
+4. Rientro della v2 "più anime" di Kai → render a Giovanni per l'ok finale sullo stile.

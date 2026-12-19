@@ -1,0 +1,133 @@
+'use client';
+
+import type { MemberRole, Workspace } from '@hq/core/browser';
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { useDataSource } from '@/data/provider';
+import type { Id, Session, WorkspaceMembership } from '@/data/types';
+
+interface AppState {
+  ready: boolean;
+  /** Messaggio se sessione o iscrizioni non si caricano (non è un logout). */
+  loadError: string | null;
+  retry: () => void;
+  session: Session | null;
+  memberships: WorkspaceMembership[];
+  workspaceId: Id | null;
+  workspace: Workspace | null;
+  role: MemberRole | null;
+  /** Cliente selezionato in Caverna (filtra e oscura gli agenti spenti). */
+  clientId: Id | null;
+  setClientId: (id: Id | null) => void;
+  selectWorkspace: (id: Id) => void;
+  signIn: (input: { method: 'magic-link' | 'google'; email: string }) => Promise<Session>;
+  signOut: () => Promise<void>;
+}
+
+const Ctx = createContext<AppState | null>(null);
+export const useApp = () => {
+  const v = useContext(Ctx);
+  if (!v) throw new Error('useApp fuori da AppProvider');
+  return v;
+};
+
+const WS_KEY = 'hq.ws';
+const clientKey = (ws: Id) => `hq.client.${ws}`;
+const read = (k: string) => {
+  try {
+    return window.localStorage.getItem(k);
+  } catch {
+    return null;
+  }
+};
+const write = (k: string, v: string | null) => {
+  try {
+    if (v == null) window.localStorage.removeItem(k);
+    else window.localStorage.setItem(k, v);
+  } catch {
+    /* niente */
+  }
+};
+
+export function AppProvider({ children }: { children: ReactNode }) {
+  const ds = useDataSource();
+  const [ready, setReady] = useState(false);
+  const [session, setSession] = useState<Session | null>(null);
+  const [memberships, setMemberships] = useState<WorkspaceMembership[]>([]);
+  const [workspaceId, setWorkspaceId] = useState<Id | null>(null);
+  const [clientId, setClientIdState] = useState<Id | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+
+  const load = useCallback(
+    async (s: Session | null) => {
+      setSession(s);
+      if (!s) {
+        setMemberships([]);
+        setWorkspaceId(null);
+        return;
+      }
+      const ms = await ds.listMemberships();
+      setMemberships(ms);
+      const saved = read(WS_KEY);
+      const ws =
+        ms.find((m) => m.workspace.id === saved)?.workspace.id ??
+        (ms.length === 1 ? (ms[0]?.workspace.id ?? null) : null);
+      setWorkspaceId(ws);
+      setClientIdState(ws ? read(clientKey(ws)) : null);
+    },
+    [ds],
+  );
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `attempt` rilancia il caricamento dopo "Riprova"
+  useEffect(() => {
+    let off = false;
+    setLoadError(null);
+    ds.getSession()
+      .then((s) => load(s))
+      .catch((e) => {
+        if (!off) setLoadError(e instanceof Error ? e.message : 'Non riesco a caricare i dati dell’account.');
+      })
+      .finally(() => {
+        if (!off) setReady(true);
+      });
+    return () => {
+      off = true;
+    };
+  }, [ds, load, attempt]);
+
+  const value = useMemo<AppState>(() => {
+    const m = memberships.find((x) => x.workspace.id === workspaceId);
+    return {
+      ready,
+      loadError,
+      retry: () => setAttempt((n) => n + 1),
+      session,
+      memberships,
+      workspaceId,
+      workspace: m?.workspace ?? null,
+      role: m?.role ?? null,
+      clientId,
+      setClientId: (id) => {
+        setClientIdState(id);
+        if (workspaceId) write(clientKey(workspaceId), id);
+      },
+      selectWorkspace: (id) => {
+        setWorkspaceId(id);
+        write(WS_KEY, id);
+        setClientIdState(read(clientKey(id)));
+      },
+      signIn: async (input) => {
+        const s = await ds.signIn(input);
+        await load(s);
+        return s;
+      },
+      signOut: async () => {
+        await ds.signOut();
+        write(WS_KEY, null);
+        await load(null);
+      },
+    };
+  }, [ready, loadError, session, memberships, workspaceId, clientId, ds, load]);
+
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}

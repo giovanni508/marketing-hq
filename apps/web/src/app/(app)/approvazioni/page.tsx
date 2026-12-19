@@ -1,0 +1,528 @@
+'use client';
+
+import type { Draft } from '@hq/core/browser';
+import {
+  AgentAvatar,
+  Badge,
+  Balloon,
+  Button,
+  EmptyState,
+  PageTitle,
+  Panel,
+  SpeedLines,
+  Tabs,
+  Textarea,
+} from '@hq/ui';
+import { ArrowLeft, Lock, Pencil, Star, ThumbsDown, ThumbsUp } from '@phosphor-icons/react';
+import { diffWords } from 'diff';
+import { useEffect, useMemo, useState } from 'react';
+import { Boundary, LevelBadge, SkeletonRows } from '@/components/common';
+import { useToast } from '@/components/toast';
+import { WorkOrb } from '@/components/work-orb';
+import { useDataSource, useQuery } from '@/data/provider';
+import type { DraftView } from '@/data/types';
+import { useApp } from '@/lib/app-context';
+import { dateTime, eur, relTime } from '@/lib/fmt';
+import { useMediaQuery, useNow } from '@/lib/hooks';
+
+const STATUS: Record<Draft['status'], { label: string; color: string }> = {
+  pending: { label: 'In attesa', color: '#f1b855' },
+  approved: { label: 'Approvata', color: '#5fd38d' },
+  edited: { label: 'Modificata e approvata', color: '#86bbea' },
+  rejected: { label: 'Rifiutata', color: '#f2706f' },
+  executed: { label: 'Eseguita', color: '#5fd38d' },
+  failed: { label: 'Esecuzione fallita', color: '#f2706f' },
+};
+
+export default function ApprovazioniPage() {
+  const { workspaceId } = useApp();
+  const q = useQuery(workspaceId, ['drafts', 'presence'], (d) => d.listDrafts(workspaceId as string), [
+    workspaceId,
+  ]);
+  const [filter, setFilter] = useState('attesa');
+  const [sel, setSel] = useState<string | null>(null);
+  const wide = useMediaQuery('(min-width: 1024px)');
+
+  const list = useMemo(() => {
+    const all = q.data ?? [];
+    return filter === 'attesa'
+      ? all.filter((d) => d.draft.status === 'pending')
+      : filter === 'decise'
+        ? all.filter((d) => d.draft.status !== 'pending')
+        : all;
+  }, [q.data, filter]);
+  const current = list.find((d) => d.draft.id === sel) ?? (wide ? list[0] : undefined) ?? null;
+  const pendingCount = (q.data ?? []).filter((d) => d.draft.status === 'pending').length;
+
+  return (
+    <>
+      <PageTitle
+        title="Approvazioni"
+        subtitle="Niente di reale parte senza il tuo ok. Ogni decisione resta nello storico e insegna qualcosa agli agenti."
+        color="#f1b855"
+      />
+      <Boundary
+        q={q}
+        errorTitle="Non riesco a caricare le approvazioni"
+        skeleton={<SkeletonRows n={4} h="h-24" />}
+      >
+        {() => (
+          <Tabs
+            label="Filtro approvazioni"
+            value={filter}
+            onValueChange={(v) => {
+              setFilter(v);
+              setSel(null);
+            }}
+            tabs={[
+              { value: 'attesa', label: 'In attesa', count: pendingCount },
+              { value: 'decise', label: 'Decise' },
+              { value: 'tutte', label: 'Tutte' },
+            ]}
+          >
+            {list.length === 0 ? (
+              <EmptyState
+                title={filter === 'attesa' ? 'Niente in attesa' : 'Niente da mostrare'}
+                description={
+                  filter === 'attesa'
+                    ? 'Gli agenti non hanno consegne che aspettano te. Quando ne arriverà una, la vedrai qui e nella consolle della Caverna.'
+                    : 'Non ci sono ancora decisioni in questa vista.'
+                }
+              />
+            ) : (
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)]">
+                <ul
+                  className={`flex flex-col gap-2 ${current && !wide ? 'hidden' : ''}`}
+                  aria-label="Elenco delle bozze"
+                >
+                  {list.map((v) => (
+                    <li key={v.draft.id}>
+                      <button
+                        type="button"
+                        onClick={() => setSel(v.draft.id)}
+                        aria-current={current?.draft.id === v.draft.id}
+                        className="ink-panel-flat flex w-full items-start gap-3 p-3 text-left transition-colors hover:bg-surface-2 aria-[current=true]:border-signal aria-[current=true]:bg-surface-2"
+                      >
+                        <AgentAvatar name={v.agent.name} color={v.agent.color} size={36} />
+                        <span className="min-w-0 flex-1">
+                          <span className="line-clamp-2 text-sm font-semibold leading-snug">
+                            {v.draft.title}
+                          </span>
+                          <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-text-dim">
+                            {v.agent.name}
+                            {v.client ? ` · ${v.client.name}` : ''}
+                          </span>
+                          <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                            <Badge color={STATUS[v.draft.status].color}>{STATUS[v.draft.status].label}</Badge>
+                            {v.draft.requiresCapo ? <Badge color="#f1b855">Solo Capo</Badge> : null}
+                            {v.draft.estimatedCostEur ? (
+                              <Badge color="#f2706f">{eur(v.draft.estimatedCostEur)}</Badge>
+                            ) : null}
+                            {v.lockedByName ? <Badge color="#86bbea">{v.lockedByName} modifica</Badge> : null}
+                          </span>
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                {current ? (
+                  <Detail key={current.draft.id} v={current} onBack={wide ? undefined : () => setSel(null)} />
+                ) : null}
+              </div>
+            )}
+          </Tabs>
+        )}
+      </Boundary>
+    </>
+  );
+}
+
+// ------------------------------------------------------------ anteprima
+const editableOf = (p: unknown): string => {
+  if (p && typeof p === 'object' && 'testo' in p && typeof (p as { testo: unknown }).testo === 'string')
+    return (p as { testo: string }).testo;
+  return JSON.stringify(p, null, 2);
+};
+const payloadFrom = (orig: unknown, text: string): unknown => {
+  if (
+    orig &&
+    typeof orig === 'object' &&
+    'testo' in orig &&
+    typeof (orig as { testo: unknown }).testo === 'string'
+  )
+    return { ...(orig as object), testo: text };
+  return JSON.parse(text);
+};
+
+function Preview({ draft, color }: { draft: Draft; color: string }) {
+  const p = draft.payload as Record<string, unknown> | null;
+  if (p && Array.isArray(p.varianti))
+    return (
+      <ol className="grid gap-3 md:grid-cols-3" aria-label="Varianti">
+        {(p.varianti as { hook: string; copy: string; cta: string }[]).map((v, i) => (
+          <li key={v.hook} className="rounded-ink border-2 border-ink bg-surface-2 p-3.5">
+            <p className="text-xs font-semibold text-text-faint">Variante {i + 1}</p>
+            <p className="mt-1.5 font-display text-lg leading-snug" style={{ color }}>
+              {v.hook}
+            </p>
+            <p className="mt-1.5 text-sm text-text-dim">{v.copy}</p>
+            <span className="mt-3 inline-block rounded-ink border-2 border-ink bg-signal px-2.5 py-1 text-xs font-bold text-signal-ink">
+              {v.cta}
+            </span>
+          </li>
+        ))}
+      </ol>
+    );
+  if (p && typeof p.testo === 'string')
+    return (
+      <div>
+        <Balloon accent={color} className="max-w-xl text-[15px]">
+          {p.testo}
+        </Balloon>
+        {typeof p.reviewId === 'string' ? (
+          <p className="mt-3 text-xs text-text-faint">
+            Risposta alla recensione {p.reviewId}. Verrà pubblicata solo dopo l&rsquo;approvazione.
+          </p>
+        ) : null}
+      </div>
+    );
+  return (
+    <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 rounded-ink border border-line bg-cave-deep p-3 text-sm">
+      {p && typeof p === 'object'
+        ? Object.entries(p).map(([k, v]) => (
+            <div key={k} className="contents">
+              <dt className="text-text-faint">{k}</dt>
+              <dd className="num break-words text-text">
+                {typeof v === 'object' ? JSON.stringify(v) : String(v)}
+              </dd>
+            </div>
+          ))
+        : null}
+    </dl>
+  );
+}
+
+// ------------------------------------------------------------ dettaglio e decisioni
+function Detail({ v, onBack }: { v: DraftView; onBack?: () => void }) {
+  const ds = useDataSource();
+  const toast = useToast();
+  const now = useNow();
+  const { workspaceId, role } = useApp();
+  const canVote = role != null && role !== 'viewer';
+  const d = v.draft;
+  const [mode, setMode] = useState<'view' | 'edit' | 'reject'>('view');
+  const [text, setText] = useState(() => editableOf(d.payload));
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState<null | 'approve' | 'edit' | 'reject'>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const pending = d.status === 'pending';
+  const original = editableOf(d.payload);
+  const parts = useMemo(() => diffWords(original, text), [original, text]);
+  const changed = text !== original;
+
+  useEffect(() => {
+    return () => {
+      if (workspaceId && mode === 'edit') void ds.lockDraft(workspaceId, d.id, false).catch(() => {});
+    };
+  }, [mode, workspaceId, ds, d.id]);
+
+  async function run(kind: 'approve' | 'edit' | 'reject') {
+    if (!workspaceId) return;
+    setBusy(kind);
+    setErr(null);
+    try {
+      if (kind === 'approve') await ds.decideDraft(workspaceId, d.id, { action: 'approve' });
+      else if (kind === 'reject') await ds.decideDraft(workspaceId, d.id, { action: 'reject', reason });
+      else {
+        let payload: unknown;
+        try {
+          payload = payloadFrom(d.payload, text);
+        } catch {
+          throw new Error('Il testo non è un JSON valido: controlla virgole e virgolette.');
+        }
+        await ds.decideDraft(workspaceId, d.id, { action: 'edit', payload });
+      }
+      toast(
+        kind === 'approve'
+          ? 'Approvata. Alfred ne prende nota.'
+          : kind === 'edit'
+            ? 'Modifica salvata e approvata.'
+            : 'Rifiutata, con il tuo motivo.',
+        'ok',
+      );
+      setMode('view');
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'Decisione non riuscita.');
+    } finally {
+      setBusy(null);
+    }
+  }
+  async function startEdit() {
+    if (!workspaceId) return;
+    try {
+      await ds.lockDraft(workspaceId, d.id, true);
+      setMode('edit');
+      setErr(null);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'Non posso modificarla ora.');
+    }
+  }
+  async function vote(n: number) {
+    if (!workspaceId) return;
+    try {
+      await ds.voteDraft(workspaceId, d.id, n);
+      toast(`Voto ${n} su 5 registrato.`, 'ok');
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Voto non registrato.', 'error');
+    }
+  }
+
+  const locked = v.lockedByOther;
+  const disabledAll = !v.canDecide || locked || busy != null;
+
+  return (
+    <Panel className="min-w-0 overflow-hidden" tone>
+      <div className="relative border-b-2 border-ink p-4 sm:p-5">
+        {d.requiresCapo ? <SpeedLines color="#f1b855" x="96%" y="0%" /> : null}
+        {onBack ? (
+          <button
+            type="button"
+            onClick={onBack}
+            className="relative mb-3 inline-flex items-center gap-1.5 text-sm text-text-dim hover:text-text"
+          >
+            <ArrowLeft size={15} aria-hidden /> Tutte le bozze
+          </button>
+        ) : null}
+        <div className="relative flex items-start gap-3">
+          <AgentAvatar name={v.agent.name} color={v.agent.color} size={48} />
+          <div className="min-w-0 flex-1">
+            <h2 className="font-display text-xl leading-snug sm:text-2xl">{d.title}</h2>
+            <p className="mt-1 text-sm text-text-dim">
+              {v.agent.name}
+              {v.client ? ` · ${v.client.name}` : ''} · {relTime(d.createdAt, now)}
+            </p>
+            <p className="mt-2 flex flex-wrap items-center gap-1.5">
+              <Badge color={STATUS[d.status].color}>{STATUS[d.status].label}</Badge>
+              <LevelBadge level={d.level} />
+              {d.isPublication ? <Badge color="#f1b855">Pubblica all&rsquo;esterno</Badge> : null}
+              {d.requiresCapo ? <Badge color="#f1b855">Solo il Capo</Badge> : null}
+            </p>
+          </div>
+          {d.estimatedCostEur ? (
+            <div className="relative shrink-0 rounded-ink border-2 border-ink bg-[#2a1517] px-3 py-2 text-right">
+              <p className="text-[11px] text-[#ffb4b3]">Spesa stimata</p>
+              <p className="num text-2xl font-semibold text-[#ffd0cf]">{eur(d.estimatedCostEur)}</p>
+            </div>
+          ) : null}
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-5 p-4 sm:p-5">
+        {locked ? (
+          <p
+            role="status"
+            className="flex items-center gap-2 rounded-ink border border-[#86bbea]/60 bg-[#10202e] px-3 py-2 text-sm text-[#bcdcf5]"
+          >
+            <Lock size={16} aria-hidden /> {v.lockedByName} sta modificando questa bozza: decidi quando ha
+            finito.
+          </p>
+        ) : null}
+
+        <section aria-label="Anteprima">
+          <h3 className="mb-2 text-sm font-semibold text-text-dim">Anteprima</h3>
+          {mode === 'edit' ? (
+            <div className="flex flex-col gap-3">
+              <label htmlFor="editor" className="text-xs font-medium text-text-dim">
+                Modifica il contenuto
+              </label>
+              <Textarea
+                id="editor"
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                className="min-h-36 font-mono text-[13px]"
+              />
+              <div>
+                <p className="mb-1.5 text-xs font-medium text-text-dim">
+                  Differenze rispetto all&rsquo;originale
+                </p>
+                <p
+                  className="max-h-52 overflow-auto whitespace-pre-wrap rounded-ink border border-line bg-cave-deep p-3 font-mono text-[13px] leading-relaxed"
+                  aria-live="polite"
+                >
+                  {changed ? (
+                    parts.map((p, i) => (
+                      <span
+                        // biome-ignore lint/suspicious/noArrayIndexKey: i frammenti del diff non hanno un id e l'ordine è stabile
+                        key={`${i}-${p.value.slice(0, 6)}`}
+                        className={
+                          p.added
+                            ? 'rounded-[2px] bg-[#15301f] text-[#a8f0c4]'
+                            : p.removed
+                              ? 'rounded-[2px] bg-[#3a1a1d] text-[#ffb4b3] line-through'
+                              : 'text-text-dim'
+                        }
+                      >
+                        {p.value}
+                      </span>
+                    ))
+                  ) : (
+                    <span className="text-text-faint">Nessuna modifica ancora.</span>
+                  )}
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant="primary"
+                  disabled={!changed || busy != null}
+                  onClick={() => void run('edit')}
+                >
+                  {busy === 'edit' ? <WorkOrb /> : null}
+                  {busy === 'edit' ? 'Salvo…' : 'Salva e approva'}
+                </Button>
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    setMode('view');
+                    setText(original);
+                  }}
+                >
+                  Annulla
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <Preview draft={d} color={v.agent.color} />
+          )}
+          {d.diff && d.status === 'edited' ? (
+            <p className="mt-3 rounded-ink border border-line bg-cave-deep p-3 text-xs text-text-dim">
+              Questa versione è stata modificata dopo la proposta dell&rsquo;agente: la differenza è salvata
+              come segnale di apprendimento.
+            </p>
+          ) : null}
+        </section>
+
+        <section className="grid gap-4 md:grid-cols-2" aria-label="Contesto">
+          <div>
+            <h3 className="mb-1.5 text-sm font-semibold text-text-dim">Perché l&rsquo;agente lo propone</h3>
+            <p className="max-w-[60ch] text-sm leading-relaxed">
+              {d.rationale || 'Nessuna motivazione indicata.'}
+            </p>
+            {d.estimatedImpact ? (
+              <p className="mt-2 text-sm text-text-dim">
+                Impatto stimato: <span className="text-text">{d.estimatedImpact}</span>
+              </p>
+            ) : null}
+          </div>
+          <div>
+            <h3 className="mb-1.5 text-sm font-semibold text-text-dim">Chi ha fatto cosa</h3>
+            <ol className="flex flex-col gap-1.5 text-sm">
+              <li>
+                Prodotta da <strong>{v.producedBy}</strong> con {v.agent.name}, {dateTime(d.createdAt)}
+              </li>
+              <li>
+                {v.decidedByName && d.decidedAt ? (
+                  <>
+                    {d.status === 'rejected' ? 'Rifiutata' : 'Approvata'} da{' '}
+                    <strong>{v.decidedByName}</strong>, {dateTime(d.decidedAt)}
+                  </>
+                ) : (
+                  <span className="text-text-dim">
+                    Ancora da decidere{d.requiresCapo ? ': la approva solo il Capo' : ''}.
+                  </span>
+                )}
+              </li>
+              {d.decisionReason ? (
+                <li className="text-[#ffb4b3]">Motivo del rifiuto: {d.decisionReason}</li>
+              ) : null}
+            </ol>
+          </div>
+        </section>
+
+        {pending && mode !== 'edit' ? (
+          <section aria-label="Decisione" className="flex flex-col gap-3 border-t-2 border-ink pt-4">
+            {mode === 'reject' ? (
+              <div className="flex flex-col gap-2.5">
+                <label htmlFor="motivo" className="text-sm font-medium">
+                  Perché la rifiuti? <span className="text-text-dim">Alfred lo userà per imparare.</span>
+                </label>
+                <Textarea
+                  id="motivo"
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                  placeholder="Es.: troppo commerciale per una risposta pubblica"
+                />
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    variant="danger"
+                    disabled={!reason.trim() || disabledAll}
+                    onClick={() => void run('reject')}
+                  >
+                    {busy === 'reject' ? <WorkOrb /> : null}
+                    Conferma il rifiuto
+                  </Button>
+                  <Button variant="ghost" onClick={() => setMode('view')}>
+                    Annulla
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  variant="primary"
+                  size="lg"
+                  disabled={disabledAll}
+                  aria-describedby={!v.canDecide ? 'perche-no' : undefined}
+                  onClick={() => void run('approve')}
+                >
+                  {busy === 'approve' ? <WorkOrb /> : <ThumbsUp size={18} weight="fill" aria-hidden />}
+                  {busy === 'approve'
+                    ? 'Approvo…'
+                    : d.estimatedCostEur
+                      ? `Approva la spesa di ${eur(d.estimatedCostEur)}`
+                      : 'Approva'}
+                </Button>
+                <Button size="lg" disabled={disabledAll} onClick={() => void startEdit()}>
+                  <Pencil size={18} aria-hidden /> Modifica
+                </Button>
+                <Button variant="danger" size="lg" disabled={disabledAll} onClick={() => setMode('reject')}>
+                  <ThumbsDown size={18} aria-hidden /> Rifiuta
+                </Button>
+              </div>
+            )}
+            {!v.canDecide ? (
+              <p id="perche-no" className="flex items-center gap-2 text-sm text-text-dim">
+                <Lock size={15} aria-hidden /> {v.cannotDecideReason}
+              </p>
+            ) : null}
+            {err ? (
+              <p role="alert" className="text-sm text-bad">
+                {err}
+              </p>
+            ) : null}
+          </section>
+        ) : null}
+
+        <section aria-label="Voto" className="flex flex-wrap items-center gap-3 border-t border-line pt-4">
+          <p className="text-sm text-text-dim">Quanto è buona questa consegna?</p>
+          <div role="radiogroup" aria-label="Voto da 1 a 5" className="flex gap-1">
+            {[1, 2, 3, 4, 5].map((n) => (
+              <button
+                key={n}
+                type="button"
+                role="radio"
+                aria-checked={v.vote === n}
+                aria-label={`${n} su 5`}
+                disabled={!canVote}
+                onClick={() => void vote(n)}
+                className="grid h-10 w-10 place-items-center rounded-ink text-text-faint transition-colors hover:text-signal disabled:cursor-not-allowed disabled:hover:text-text-faint aria-checked:text-signal"
+              >
+                <Star size={22} weight={v.vote != null && n <= v.vote ? 'fill' : 'regular'} aria-hidden />
+              </button>
+            ))}
+          </div>
+          {v.vote ? <span className="text-xs text-text-faint">Il tuo voto: {v.vote}/5</span> : null}
+        </section>
+      </div>
+    </Panel>
+  );
+}

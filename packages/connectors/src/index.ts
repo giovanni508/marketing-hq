@@ -1,18 +1,9 @@
-/** Registro dei connettori, stato dei server MCP di Claude Code, spie e health-check. */
+/**
+ * Registro dei connettori, mappatura dei server MCP, spie, strumenti MCP per connettore.
+ * Questo punto d'ingresso è sicuro per il browser (lo usa `apps/web`): niente moduli di Node.
+ * CLI di Claude Code e health-check stanno in `@hq/connectors/node`.
+ */
 
-export { ClaudeCliError, claudeVersion, defaultExec, type ExecFn, runClaudeMcpList } from './claude-cli.ts';
-export {
-  type Clock,
-  type ConnectorHealth,
-  checkBeforeRun,
-  HealthChecker,
-  type HealthContext,
-  type HealthDeps,
-  type HealthReport,
-  HealthScheduler,
-  type HealthSchedulerOptions,
-  type PreRunVerdict,
-} from './health.ts';
 export {
   accountMatches,
   type ConnectorObservation,

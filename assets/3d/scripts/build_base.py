@@ -23,6 +23,20 @@ def head_deform(d, pos):
     return pos
 
 
+SKIN_NC = HEAD_C + Vector((0.0, 0.085, 0.025))  # centro della "sfera di normali" del volto (dietro il centro della testa)
+
+
+def skin_normal(p):
+    """Normale personalizzata della pelle di testa e volto: miscela tra l'ellissoide della testa e una sfera
+    centrata piu' indietro (SKIN_NC). Sul davanti le normali guardano in avanti -> il volto resta chiaro e
+    l'ombra a gradino compare solo come falce sul lato lontano e sotto il mento; dietro e sopra vale l'ellissoide."""
+    d = p - HEAD_C
+    g = Vector((d.x / HEAD_R[0] ** 2, d.y / HEAD_R[1] ** 2, d.z / HEAD_R[2] ** 2)).normalized()
+    s = (p - SKIN_NC).normalized()
+    f = max(0.0, min(1.0, -g.y * 1.4))
+    return (g * (1 - f) + s * f).normalized()
+
+
 def build_head(ctx):
     bm = bmesh.new()
     geo.cubesphere(bm, HEAD_C, HEAD_R, res=10, deform=head_deform)
@@ -30,13 +44,13 @@ def build_head(ctx):
         geo.cubesphere(bm, (s * 0.229, 0.01, 0.845), (0.013, 0.010, 0.024), res=3)
     ob = geo.make_object("head", bm, ctx["coll"], [ctx["mats"]["skin"]])
     rig.assign_all(ob, "head")
-    # normali lisce analitiche (terminatore toon pulito, identiche a quelle delle patch del volto)
+    # normali personalizzate lisce (terminatore toon pulito, identiche a quelle delle patch del volto)
     nrm = []
     for v in ob.data.vertices:
         d = v.co - HEAD_C
         q = (d.x / HEAD_R[0]) ** 2 + (d.y / HEAD_R[1]) ** 2 + (d.z / HEAD_R[2]) ** 2
-        if abs(q - 1) < 0.15:
-            nrm.append(Vector((d.x / HEAD_R[0] ** 2, d.y / HEAD_R[1] ** 2, d.z / HEAD_R[2] ** 2)).normalized())
+        if abs(q - 1) < 0.15 or (abs(d.x) < 0.2 and d.z < 0):
+            nrm.append(skin_normal(v.co))
         else:
             nrm.append(v.normal.copy())
     ob.data.normals_split_custom_set_from_vertices(nrm)
@@ -49,6 +63,8 @@ def build_neck(ctx):
     geo.tube(bm, pts, [(0.040, 0.038)] * 4, seg=10, caps=("none", "none"))
     ob = geo.make_object("neck", bm, ctx["coll"], [ctx["mats"]["skin"]])
     rig.chain_weights(ob, [(0, 0, 0.585), (0, 0, 0.62), (0, 0, 0.68)], ["neck", "head"], h=0.5)
+    # convenzione anime: il collo sotto la testa e' sempre in ombra -> normali verso il basso
+    ob.data.normals_split_custom_set_from_vertices([Vector((0, -0.25, -1)).normalized()] * len(ob.data.vertices))
     return ob
 
 

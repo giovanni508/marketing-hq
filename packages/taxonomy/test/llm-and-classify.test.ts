@@ -184,7 +184,12 @@ describe('classifyClient', () => {
 
   it('sectorWriterFrom scrive con ClientExtrasRepository.setSectors del contratto', async () => {
     const seen: unknown[] = [];
-    const writer = sectorWriterFrom({ setSectors: async (clientId, s) => (seen.push([clientId, s]), []) });
+    const writer = sectorWriterFrom({
+      setSectors: async (clientId, s) => {
+        seen.push([clientId, s]);
+        return [];
+      },
+    });
     await writer.setClientSectors(PILOT_CLIENT_ID, [
       {
         clientId: PILOT_CLIENT_ID,

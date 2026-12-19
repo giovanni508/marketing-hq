@@ -17,9 +17,9 @@ def shots(cid, tmp):
     out = {}
     z = 0.56
     for name, loc in (("front", (0, -8, z)), ("side", (-8, 0, z)), ("back", (0, 8, z))):
-        out[name] = rc.render_shot(scn, f"{tmp}/{name}.png", 720, 960, loc, (0, 0, z), ortho=1.42, line_px=3.2)
+        out[name] = rc.render_shot(scn, f"{tmp}/{name}.png", 720, 960, loc, (0, 0, z), ortho=1.42, line_px=5.6, inner_px=2.2)
     # silhouette test a 64 px
-    out["thumb"] = rc.render_shot(scn, f"{tmp}/thumb.png", 64, 85, (0, -8, z), (0, 0, z), ortho=1.42, line_px=1.0)
+    out["thumb"] = rc.render_shot(scn, f"{tmp}/thumb.png", 64, 85, (0, -8, z), (0, 0, z), ortho=1.42, line_px=1.2, inner_px=0.5)
     # espressioni
     face = bpy.data.objects[f"{cid}_face"]
     for name in ("happy", "focused", "surprised"):
@@ -30,7 +30,7 @@ def shots(cid, tmp):
         for k in face.data.shape_keys.key_blocks:
             if k.name == name:
                 k.value = 1.0
-        out[name] = rc.render_shot(scn, f"{tmp}/{name}.png", 560, 560, (0, -8, 0.87), (0, 0, 0.87), ortho=0.60, line_px=3.2)
+        out[name] = rc.render_shot(scn, f"{tmp}/{name}.png", 560, 560, (0, -8, 0.87), (0, 0, 0.87), ortho=0.60, line_px=5.4, inner_px=2.2)
     return out
 
 

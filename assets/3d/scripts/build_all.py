@@ -24,6 +24,7 @@ def run(script, *args):
 for cid in chars:
     run("build_character.py", cid)
     run("build_animations.py", cid)
+    run("check_clips.py", cid)
     run("export_glb.py", cid)
     run("render_sheet.py", cid)
     run("render_avatar.py", cid)

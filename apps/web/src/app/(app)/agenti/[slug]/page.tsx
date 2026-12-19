@@ -1,0 +1,417 @@
+'use client';
+
+import type { JsonObject } from '@hq/core/browser';
+import {
+  AgentAvatar,
+  Badge,
+  Balloon,
+  Button,
+  Meter,
+  PageTitle,
+  Panel,
+  PanelHeader,
+  SpeedLines,
+  StatusLight,
+  Toggle,
+} from '@hq/ui';
+import { Lock, Play } from '@phosphor-icons/react';
+import Link from 'next/link';
+import { useParams, useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
+import { STATE_LABEL } from '@/components/cave/hud';
+import { Boundary, LevelBadge, SkeletonRows } from '@/components/common';
+import { SchemaForm, validateOptions } from '@/components/schema-form';
+import { useToast } from '@/components/toast';
+import { WorkOrb } from '@/components/work-orb';
+import { useDataSource, useQuery } from '@/data/provider';
+import type { AgentDetail } from '@/data/types';
+import { useApp } from '@/lib/app-context';
+import { dateTime, duration, eur, num, PHASE_LABEL, relTime, TIER_LABEL } from '@/lib/fmt';
+import { useNow } from '@/lib/hooks';
+
+const RUN_STATUS: Record<string, { label: string; color: string }> = {
+  queued: { label: 'In coda', color: '#a2b0c3' },
+  running: { label: 'In corso', color: '#5fd38d' },
+  awaiting_approval: { label: 'Attende approvazione', color: '#f1b855' },
+  succeeded: { label: 'Completata', color: '#5fd38d' },
+  failed: { label: 'Fallita', color: '#f2706f' },
+  cancelled: { label: 'Fermata', color: '#a2b0c3' },
+};
+
+export default function PostazionePage() {
+  const { slug } = useParams<{ slug: string }>();
+  const { workspaceId, clientId } = useApp();
+  const q = useQuery(
+    workspaceId,
+    ['agents', 'runs', 'clients', 'connectors', 'drafts'],
+    (d) => d.getAgentDetail(workspaceId as string, slug, clientId),
+    [workspaceId, slug, clientId],
+  );
+  return (
+    <Boundary
+      q={q}
+      errorTitle="Non riesco ad aprire la postazione"
+      skeleton={<SkeletonRows n={3} h="h-40" />}
+    >
+      {(d) => <Postazione d={d} />}
+    </Boundary>
+  );
+}
+
+function Postazione({ d }: { d: AgentDetail }) {
+  const e = d.station.entry;
+  const ds = useDataSource();
+  const router = useRouter();
+  const toast = useToast();
+  const now = useNow();
+  const { workspaceId, clientId } = useApp();
+  const [launching, setLaunching] = useState(false);
+  const blocked = d.launchBlockers.length > 0;
+  const s = d.station;
+
+  async function launch() {
+    if (!workspaceId) return;
+    setLaunching(true);
+    try {
+      const run = await ds.launchAgent(workspaceId, { agentSlug: e.slug, clientId });
+      toast(`${e.name} è partito.`, 'ok');
+      router.push(`/live/${run.id}`);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : 'Non riesco a lanciare l\u2019agente.', 'error');
+      setLaunching(false);
+    }
+  }
+
+  return (
+    <>
+      <div
+        className="relative mb-6 overflow-hidden rounded-ink border-2 border-ink bg-cave-deep p-4 shadow-ink sm:p-5"
+        style={{ ['--tone-color' as string]: `${e.color}30` }}
+      >
+        <SpeedLines color={e.color} x="9%" y="50%" />
+        <div className="tone relative grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-3 sm:flex sm:flex-wrap">
+          <AgentAvatar name={e.name} color={e.color} size={84} dim={!s.available} />
+          <div className="min-w-0 flex-1">
+            <PageTitle title={e.name} color={e.color} subtitle={`${e.role} · ${e.station.label}`} />
+          </div>
+          <div className="col-span-2 flex flex-col items-stretch gap-2 sm:col-span-1 sm:items-end">
+            <Button
+              variant="agent"
+              size="lg"
+              style={{ background: blocked ? undefined : e.color }}
+              disabled={blocked || launching}
+              aria-describedby={blocked ? 'blocchi' : undefined}
+              onClick={launch}
+            >
+              {launching ? (
+                <WorkOrb color="#0b0f14" />
+              ) : blocked ? (
+                <Lock size={18} weight="bold" aria-hidden />
+              ) : (
+                <Play size={18} weight="fill" aria-hidden />
+              )}
+              {launching
+                ? 'Lancio…'
+                : blocked
+                  ? 'Lancia bloccato'
+                  : clientId
+                    ? 'Lancia sul cliente'
+                    : 'Lancia'}
+            </Button>
+            <p className="text-xs text-text-dim">
+              {s.available ? STATE_LABEL[s.state] : 'In arrivo'}
+              {s.state === 'working' && s.progress != null ? ` · ${Math.round(s.progress * 100)}%` : ''}
+            </p>
+          </div>
+        </div>
+        {s.message && s.available ? (
+          <Balloon className="relative mt-4 max-w-xl text-sm" accent={e.color}>
+            {s.message}
+          </Balloon>
+        ) : null}
+        {blocked ? (
+          <ul
+            id="blocchi"
+            className="relative mt-4 flex flex-col gap-1.5 rounded-ink border border-bad/50 bg-[#2a1517] p-3 text-sm text-[#ffc9c8]"
+            aria-label="Perché il lancio è bloccato"
+          >
+            {d.launchBlockers.map((b) => (
+              <li key={b} className="flex gap-2">
+                <Lock size={15} className="mt-0.5 shrink-0" aria-hidden />
+                {b}
+              </li>
+            ))}
+            {d.connectors.some((c) => c.required && c.light === 'grey') ? (
+              <li>
+                <Link href="/connessioni" className="font-semibold underline underline-offset-4">
+                  Collega il connettore da Connessioni
+                </Link>
+              </li>
+            ) : null}
+          </ul>
+        ) : null}
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+        <div className="flex min-w-0 flex-col gap-4">
+          <Panel>
+            <PanelHeader title="Connettori richiesti" />
+            <ul className="flex flex-col divide-y divide-line px-4">
+              {d.connectors.length === 0 ? (
+                <li className="py-3 text-sm text-text-dim">Questo agente non usa connettori esterni.</li>
+              ) : null}
+              {d.connectors.map((c) => (
+                <li key={c.id} className="flex items-center gap-3 py-2.5 text-sm">
+                  <StatusLight light={c.light} />
+                  <span className="min-w-0 flex-1">
+                    <span className="font-medium">{c.name}</span>{' '}
+                    <span className="text-xs text-text-faint">
+                      {c.required ? 'obbligatorio' : 'facoltativo'}
+                    </span>
+                    {c.reason ? <span className="block text-xs text-text-dim">{c.reason}</span> : null}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </Panel>
+          <OptionsPanel d={d} />
+          <Panel>
+            <PanelHeader title="Prompt attivo" aside={<span>v{d.prompt.version}</span>} />
+            <details className="group p-4">
+              <summary className="cursor-pointer text-sm font-medium text-text-dim hover:text-text">
+                Mostra il testo
+              </summary>
+              <pre className="mt-3 max-h-80 overflow-auto whitespace-pre-wrap rounded-ink border border-line bg-cave-deep p-3 font-mono text-xs leading-relaxed text-text-dim">
+                {d.prompt.text}
+              </pre>
+            </details>
+          </Panel>
+        </div>
+
+        <div className="flex min-w-0 flex-col gap-4">
+          <AutomationsPanel d={d} />
+          <Panel>
+            <PanelHeader title="Punteggio e consumo per modello" />
+            <div className="flex flex-col gap-4 p-4">
+              <p className="flex items-baseline gap-2">
+                <span className="num font-display text-4xl" style={{ color: e.color }}>
+                  {d.score.average != null ? num(d.score.average, 1) : 'n.d.'}
+                </span>
+                <span className="text-sm text-text-dim">
+                  {d.score.average != null
+                    ? `su 5, media di ${d.score.count} ${d.score.count === 1 ? 'run valutata' : 'run valutate'} da Alfred`
+                    : 'nessuna run valutata'}
+                </span>
+              </p>
+              <UsageTable d={d} />
+              <p className="text-xs text-text-faint">
+                Modelli configurati: bozza {TIER_LABEL[e.models.draft]}, autocritica{' '}
+                {e.models.critique ? TIER_LABEL[e.models.critique] : 'nessuna'}, escalation{' '}
+                {TIER_LABEL[e.models.escalation]}, compiti leggeri {TIER_LABEL[e.models.light]}.
+              </p>
+            </div>
+          </Panel>
+          <Panel>
+            <PanelHeader title="Storico run" />
+            {d.runs.length === 0 ? (
+              <p className="p-4 text-sm text-text-dim">
+                Nessuna run ancora. Lancia l&rsquo;agente per vedere qui il primo risultato.
+              </p>
+            ) : (
+              <ul className="flex flex-col divide-y divide-line px-4">
+                {d.runs.map((r) => {
+                  const st = RUN_STATUS[r.run.status] ?? { label: r.run.status, color: '#a2b0c3' };
+                  return (
+                    <li key={r.run.id}>
+                      <Link
+                        href={`/live/${r.run.id}`}
+                        className="flex items-center gap-3 py-2.5 text-sm hover:text-signal"
+                      >
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate">{r.client?.name ?? 'Workspace'}</span>
+                          <span className="block text-xs text-text-faint">
+                            {relTime(r.run.createdAt, now)} · {r.launcherName}
+                            {r.run.durationMs ? ` · ${duration(r.run.durationMs)}` : ''}
+                          </span>
+                        </span>
+                        {r.run.score ? (
+                          <span className="num text-xs text-text-dim">{num(r.run.score, 1)}★</span>
+                        ) : null}
+                        <Badge color={st.color}>{st.label}</Badge>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </Panel>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function OptionsPanel({ d }: { d: AgentDetail }) {
+  const ds = useDataSource();
+  const toast = useToast();
+  const { workspaceId } = useApp();
+  const [values, setValues] = useState<JsonObject>(d.optionValues);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState(false);
+  const dirty = JSON.stringify(values) !== JSON.stringify(d.optionValues);
+  useEffect(() => setValues(d.optionValues), [d.optionValues]);
+
+  async function save() {
+    const errs = validateOptions(d.optionsSchema, values);
+    setErrors(errs);
+    if (Object.keys(errs).length || !workspaceId) return;
+    setSaving(true);
+    try {
+      await ds.saveAgentOptions(workspaceId, d.station.entry.slug, values);
+      toast('Opzioni salvate.', 'ok');
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Salvataggio non riuscito.', 'error');
+    } finally {
+      setSaving(false);
+    }
+  }
+  return (
+    <Panel>
+      <PanelHeader title="Opzioni" aside={<span>valgono per ogni esecuzione</span>} />
+      <form
+        noValidate
+        className="flex flex-col gap-4 p-4"
+        onSubmit={(ev) => {
+          ev.preventDefault();
+          void save();
+        }}
+      >
+        <SchemaForm
+          schema={d.optionsSchema}
+          values={values}
+          onChange={setValues}
+          errors={errors}
+          disabled={!d.canEditOptions}
+          color={d.station.entry.color}
+        />
+        {Object.keys(errors).length ? (
+          <p role="alert" className="text-sm text-bad">
+            Correggi i campi segnalati e riprova.
+          </p>
+        ) : null}
+        <div className="flex items-center gap-3">
+          <Button type="submit" variant="primary" disabled={!d.canEditOptions || saving || !dirty}>
+            {saving ? <WorkOrb /> : null}
+            {saving ? 'Salvo…' : 'Salva le opzioni'}
+          </Button>
+          {!d.canEditOptions ? (
+            <span className="text-xs text-text-faint">Il ruolo Viewer è di sola lettura.</span>
+          ) : dirty ? (
+            <span className="text-xs text-warn">Modifiche non salvate</span>
+          ) : null}
+        </div>
+      </form>
+    </Panel>
+  );
+}
+
+function AutomationsPanel({ d }: { d: AgentDetail }) {
+  const ds = useDataSource();
+  const toast = useToast();
+  const now = useNow();
+  const { workspaceId, clientId } = useApp();
+  const e = d.station.entry;
+  const can = d.canToggle;
+  return (
+    <Panel>
+      <PanelHeader
+        title="Automazioni"
+        aside={
+          clientId ? (
+            <span>interruttori per il cliente selezionato</span>
+          ) : (
+            <span>scegli un cliente in alto per gli interruttori</span>
+          )
+        }
+      />
+      <ul className="flex flex-col divide-y divide-line px-4">
+        {d.automations.map((a) => (
+          <li key={a.automation.id} className="flex items-start gap-3 py-3">
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-medium">{a.automation.name}</p>
+              <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-text-faint">
+                {a.automation.when}
+                <LevelBadge level={a.automation.level} />
+                {a.automation.phase1 !== 'active' ? <Badge>In arrivo</Badge> : null}
+              </p>
+              <p className="mt-1 text-xs text-text-dim">
+                Ultima:{' '}
+                {a.lastRun
+                  ? `${relTime(a.lastRun.createdAt, now)} (${RUN_STATUS[a.lastRun.status]?.label.toLowerCase() ?? a.lastRun.status})`
+                  : 'mai'}{' '}
+                · Prossima:{' '}
+                {a.nextRunAt
+                  ? dateTime(a.nextRunAt)
+                  : a.automation.trigger.type === 'schedule'
+                    ? 'non pianificata'
+                    : a.automation.trigger.type === 'event'
+                      ? 'su evento'
+                      : 'a richiesta'}
+              </p>
+            </div>
+            <Toggle
+              label={`${a.automation.name}: ${a.enabledForClient ? 'accesa' : 'spenta'}${clientId ? '' : ' (seleziona un cliente)'}`}
+              checked={!!a.enabledForClient}
+              color={e.color}
+              disabled={!clientId || !can || a.automation.phase1 !== 'active' || !d.automations.length}
+              onCheckedChange={async (v) => {
+                if (!workspaceId || !clientId) return;
+                try {
+                  await ds.setAutomationEnabled(workspaceId, clientId, e.slug, a.automation.id, v);
+                } catch (err) {
+                  toast(err instanceof Error ? err.message : 'Cambio non riuscito.', 'error');
+                }
+              }}
+            />
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  );
+}
+
+function UsageTable({ d }: { d: AgentDetail }) {
+  if (d.usage.length === 0) return <p className="text-sm text-text-dim">Nessun consumo registrato.</p>;
+  const total = d.usage.reduce((s, u) => s + u.inputTokens + u.outputTokens, 0) || 1;
+  return (
+    <div>
+      <ul className="flex flex-col gap-3">
+        {d.usage.map((u) => (
+          <li key={u.tier}>
+            <div className="mb-1 flex items-baseline justify-between text-sm">
+              <span className="font-medium">
+                {TIER_LABEL[u.tier]}{' '}
+                <span className="text-xs font-normal text-text-faint">
+                  {u.phases.map((p) => PHASE_LABEL[p as keyof typeof PHASE_LABEL] ?? p).join(', ')}
+                </span>
+              </span>
+              <span className="num text-xs text-text-dim">
+                {num(u.inputTokens / 1000, 1)}k in · {num(u.outputTokens / 1000, 1)}k out · ≈ {eur(u.costEur)}
+              </span>
+            </div>
+            <Meter
+              value={u.inputTokens + u.outputTokens}
+              max={total}
+              label={`Quota di token ${TIER_LABEL[u.tier]}`}
+              color={u.tier === 'opus' ? '#cf86ea' : u.tier === 'sonnet' ? '#86bbea' : '#86eadb'}
+            />
+          </li>
+        ))}
+      </ul>
+      <p className="mt-2 text-xs text-text-faint">
+        Il costo è l&rsquo;equivalente a consumo API: gli agenti usano l&rsquo;abbonamento Claude di chi li
+        lancia.
+      </p>
+    </div>
+  );
+}

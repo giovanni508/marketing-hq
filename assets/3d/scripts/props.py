@@ -13,7 +13,18 @@ TAB_W, TAB_H, TAB_T = 0.17, 0.235, 0.013
 # posa "portata" del braccio sinistro usata per posizionare il tablet a riposo (poi il rig lo segue via osso)
 CARRY = {"L_arm_upper": (-32, 0, 22), "L_arm_lower": (-78, 0, 12), "L_hand": (-10, 0, 0)}
 
-STYLUS_REST = (Vector((-0.236, 0.060, 0.930)), Vector((-0.226, -0.070, 0.900)))  # (coda, punta) dietro l'orecchio destro
+
+
+def stylus_rest():
+    """Stilo stretto nel pugno destro (v2): osso `stylus` figlio di `R_hand`, stessa presa in tutte le clip
+    (niente salti tra le clip). Asse lungo la mano, allineato alla mano; (coda, punta) a riposo."""
+    S, E, W, T, d = arm_points("R")
+    c = W + d * 0.045
+    axis = d.normalized()
+    return (c - axis * 0.010, c + axis * 0.124)
+
+
+STYLUS_REST = stylus_rest()
 
 
 def extra_bones(cfg):
@@ -24,7 +35,7 @@ def extra_bones(cfg):
         c = W + d * 0.05
         out.append(("tablet", f"{p.get('hand', 'L')}_hand", tuple(c), tuple(c + Vector((0, -0.01, 0.06)))))
         if p.get("stylus"):
-            out.append(("stylus", "root", tuple(STYLUS_REST[0]), tuple(STYLUS_REST[1])))
+            out.append(("stylus", "R_hand", tuple(STYLUS_REST[0]), tuple(STYLUS_REST[1])))
     return out
 
 
@@ -107,7 +118,7 @@ def build_prop(ctx, cfg):
     hpos = Hpose.translation
     # tablet nel mondo: schermo verso -Y, inclinato all'indietro di 14 gradi, tenuto dal bordo basso
     tilt = Matrix.Rotation(math.radians(-14), 4, "X")
-    center = hpos + Vector((-s * 0.065, -0.02, 0.105))
+    center = hpos + Vector((-s * 0.092, -0.034, 0.060))  # v2: presa sul bordo laterale (piu' portata in avanti)
     Tworld = Matrix.Translation(center) @ tilt
     # pose bone -> rest: vertice_rest = Hrest * Hpose^-1 * Tworld * local
     to_rest = Hrest @ Hpose.inverted() @ Tworld

@@ -1,0 +1,43 @@
+{
+  "pairs_checked": 38,
+  "clips": {
+    "celebrate": {
+      "frames": 67,
+      "sampled_every": 1,
+      "intersections": {},
+      "frames_with_intersections": []
+    },
+    "error": {
+      "frames": 79,
+      "sampled_every": 1,
+      "intersections": {},
+      "frames_with_intersections": []
+    },
+    "idle": {
+      "frames": 91,
+      "sampled_every": 1,
+      "intersections": {},
+      "frames_with_intersections": []
+    },
+    "talking": {
+      "frames": 61,
+      "sampled_every": 1,
+      "intersections": {},
+      "frames_with_intersections": []
+    },
+    "waiting": {
+      "frames": 121,
+      "sampled_every": 1,
+      "intersections": {},
+      "frames_with_intersections": []
+    },
+    "working": {
+      "frames": 73,
+      "sampled_every": 1,
+      "intersections": {},
+      "frames_with_intersections": []
+    }
+  },
+  "stylus_grip_max_drift_mm": 0.0,
+  "ok": true
+}

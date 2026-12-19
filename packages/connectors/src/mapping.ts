@@ -1,4 +1,4 @@
-import type { ConnectorSpec } from '@hq/core';
+import type { ConnectorSpec } from '@hq/core/browser';
 import type { McpServerEntry } from './mcp-list.ts';
 import { CONNECTOR_REGISTRY } from './registry.ts';
 

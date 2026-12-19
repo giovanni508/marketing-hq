@@ -575,7 +575,11 @@ function learning(g: Gateway): LearningRepository {
           : [];
       const seen = new Set<unknown>();
       return [...direct, ...onDrafts]
-        .filter((r) => (seen.has(r.id) ? false : (seen.add(r.id), true)))
+        .filter((r) => {
+          if (seen.has(r.id)) return false;
+          seen.add(r.id);
+          return true;
+        })
         .sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)))
         .map(mapFeedback);
     },
