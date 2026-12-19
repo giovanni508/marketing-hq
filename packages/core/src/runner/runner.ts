@@ -371,9 +371,7 @@ export class Runner {
       if (req.spendConfirmedBy) {
         // lancio diretto: conferma solo di chi lancia (non basta indicare l'id del Capo); nei job la conferma è
         // già legata a chi li ha messi in coda (`createRunnerHandler`)
-        const sameAsLauncher = req.launchedBy
-          ? req.spendConfirmedBy === req.launchedBy
-          : req.jobId != null;
+        const sameAsLauncher = req.launchedBy ? req.spendConfirmedBy === req.launchedBy : req.jobId != null;
         if (!sameAsLauncher)
           throw new RunnerRefusal(
             'spend_confirmation_required',

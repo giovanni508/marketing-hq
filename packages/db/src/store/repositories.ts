@@ -21,7 +21,6 @@ import {
   diffPayloads,
   type LessonStatus,
   monthBoundsUtc,
-  payloadCoherenceIssue,
   reconcileEditedPayload,
 } from '@hq/core';
 import { type Filter, f, type Gateway, HqStoreError, type Row } from './gateway.ts';

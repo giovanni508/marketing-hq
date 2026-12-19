@@ -3,8 +3,8 @@ import {
   type ActionSpec,
   buildExpectedWriteCall,
   checkPayload,
-  draftPayloadIssues,
   type Draft,
+  draftPayloadIssues,
   type JsonValue,
 } from '../src/index.ts';
 

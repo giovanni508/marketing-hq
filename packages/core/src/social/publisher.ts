@@ -76,7 +76,8 @@ export function zonedTimeToUtc(date: string, time: string, timeZone: string = DE
   });
   const offsetAt = (ms: number): number => {
     const p = Object.fromEntries(fmt.formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
-    const asUtc = Date.UTC(+p.year!, +p.month! - 1, +p.day!, +p.hour!, +p.minute!);
+    const n = (k: string): number => Number(p[k] ?? 0);
+    const asUtc = Date.UTC(n('year'), n('month') - 1, n('day'), n('hour'), n('minute'));
     return asUtc - ms;
   };
   let ms = guess - offsetAt(guess);

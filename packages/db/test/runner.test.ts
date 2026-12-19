@@ -1396,7 +1396,7 @@ describe('Esecuzione di una scrittura Meta (senza idempotenza): esito da verific
     expect(await w.capo.drafts.get(id)).toMatchObject({ executionAttempts: 0, status: 'approved' });
   });
 
-  it('decideDraft: un\'azione di spesa senza schema non si approva (fallisce chiuso); il rifiuto passa', async () => {
+  it("decideDraft: un'azione di spesa senza schema non si approva (fallisce chiuso); il rifiuto passa", async () => {
     const mk = () =>
       w.operatore.drafts.create({
         workspaceId: WS,

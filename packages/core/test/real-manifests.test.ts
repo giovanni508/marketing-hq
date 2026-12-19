@@ -220,9 +220,9 @@ describe('crea-workflow-bozza: source e settings sono oggetti chiusi', () => {
     );
   });
   it('un campo in più in settings (senderAddress) è rifiutato', () => {
-    expect(
-      issues(KEY, mutate('mcp.params.body.settings', { senderAddress: 'a@b.it' })).join('\n'),
-    ).toMatch(/senderAddress/);
+    expect(issues(KEY, mutate('mcp.params.body.settings', { senderAddress: 'a@b.it' })).join('\n')).toMatch(
+      /senderAddress/,
+    );
   });
   it('settings con tipo sbagliato è rifiutato', () => {
     expect(issues(KEY, mutate('mcp.params.body.settings', { allowReEntry: 'si' })).length).toBeGreaterThan(0);
