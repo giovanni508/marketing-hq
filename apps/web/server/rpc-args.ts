@@ -10,6 +10,8 @@ import {
   LessonStatus,
   MemberRole,
   MemoryScope,
+  TelegramGroupNotify,
+  TelegramId,
   TimeOfDay,
 } from '@hq/core';
 import { z } from 'zod';
@@ -111,6 +113,49 @@ export const RPC_ARGS = {
   setMemberRole: z.tuple([Id, Id, MemberRole]),
   setAssignments: z.tuple([Id, Id, z.array(Id).max(1000)]),
   updateSettings: z.tuple([Id, SettingsPatch]),
+  // Bot Telegram (docs/TELEGRAM.md): collegamenti, gruppi e telefono simulato
+  getMyTelegramLink: z.tuple([Id]),
+  createTelegramUserCode: z.tuple([Id]),
+  unlinkMyTelegram: z.tuple([Id]),
+  listTelegramLinks: z.tuple([Id]),
+  unlinkTelegramMember: z.tuple([Id, Id]),
+  createTelegramGroupCode: z.tuple([Id, Id]),
+  listTelegramGroups: z.tuple([Id, Id.nullish()]),
+  unlinkTelegramGroup: z.tuple([Id, Id]),
+  updateTelegramGroup: z.tuple([
+    Id,
+    Id,
+    z.object({
+      notify: TelegramGroupNotify.optional(),
+      ordersPerHour: z.number().int().min(1).max(60).optional(),
+    }),
+  ]),
+  getTelegramPhone: z.tuple([Id, Id.nullish()]),
+  simulateTelegramNewGroup: z.tuple([Id, z.object({ title: Name, forum: z.boolean().optional() })]),
+  simulateTelegramSend: z.tuple([
+    Id,
+    z.union([
+      z.object({
+        chatId: TelegramId,
+        threadId: z.number().int().positive().nullish(),
+        text: Text(4096).min(1),
+        replyToMessageId: z.number().int().positive().nullish(),
+        forwarded: z.boolean().optional(),
+      }),
+      z.object({
+        chatId: TelegramId,
+        threadId: z.number().int().positive().nullish(),
+        voice: z.object({ seconds: z.number().int().min(1).max(3600), transcript: Text(4000) }),
+        forwarded: z.boolean().optional(),
+      }),
+    ]),
+    Id.nullish(),
+  ]),
+  simulateTelegramPress: z.tuple([
+    Id,
+    z.object({ chatId: TelegramId, messageId: z.number().int().positive(), callbackData: Text(64).min(1) }),
+    Id.nullish(),
+  ]),
 } as const satisfies Record<string, z.ZodTuple>;
 
 export type RpcMethod = keyof typeof RPC_ARGS;

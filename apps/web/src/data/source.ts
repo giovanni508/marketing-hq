@@ -217,18 +217,24 @@ export interface DataSource {
 
   // Telefono simulato (solo HQ_MODE=simulated: altrimenti `DataError` "blocked"). Un account Telegram finto per
   // ogni persona del seed; il bot risponde come quello vero (stesso servizio, trasporto in memoria).
-  getTelegramPhone(workspaceId: Id): Promise<TelegramPhoneSnapshot>;
+  /** `asUserId`: l'account finto di un altro membro del workspace (solo in simulazione); default, la persona collegata all'app. */
+  getTelegramPhone(workspaceId: Id, asUserId?: Id): Promise<TelegramPhoneSnapshot>;
   /** Crea un gruppo finto (o un supergruppo con i Topic) in cui c'è il bot. */
   simulateTelegramNewGroup(
     workspaceId: Id,
     input: { title: string; forum?: boolean },
   ): Promise<TelegramSimChat>;
   /** Manda un testo o un vocale finto come l'account Telegram finto della persona collegata. */
-  simulateTelegramSend(workspaceId: Id, input: TelegramSimInput): Promise<TelegramPhoneSnapshot>;
+  simulateTelegramSend(
+    workspaceId: Id,
+    input: TelegramSimInput,
+    asUserId?: Id,
+  ): Promise<TelegramPhoneSnapshot>;
   /** Preme un pulsante di un messaggio del bot. */
   simulateTelegramPress(
     workspaceId: Id,
     input: { chatId: number; messageId: number; callbackData: string },
+    asUserId?: Id,
   ): Promise<TelegramPhoneSnapshot>;
 
   /** Solo per la demo: simula un guasto del backend su una schermata (stati di errore). */

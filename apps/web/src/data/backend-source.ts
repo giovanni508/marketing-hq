@@ -391,58 +391,54 @@ export class BackendDataSource implements DataSource {
     return this.rpc('updateSettings', ws, patch);
   }
 
-  // ------------------------------------------------------------ Bot Telegram (contratti 1.6): da implementare
-  // Firme decise dall'architetto (`feat/telegram`, docs/TELEGRAM.md); le implementa il backend (RPC verso `apps/web/server`).
-  private telegramNotYet(): never {
-    throw new DataError('blocked', 'Telegram: non ancora implementato.');
+  // ------------------------------------------------------------ Bot Telegram (contratti 1.6, docs/TELEGRAM.md)
+  // Collegamenti e gruppi passano dalla sessione della persona (RLS); il telefono simulato manda Update finti al bot
+  // del livello server (nessun Telegram vero). Tempo reale: argomento `telegram`.
+  getMyTelegramLink(ws: Id): Promise<TelegramLinkView> {
+    return this.rpc('getMyTelegramLink', ws);
   }
-  async getMyTelegramLink(_ws: Id): Promise<TelegramLinkView> {
-    return this.telegramNotYet();
+  createTelegramUserCode(ws: Id): Promise<TelegramCodeView> {
+    return this.rpc('createTelegramUserCode', ws);
   }
-  async createTelegramUserCode(_ws: Id): Promise<TelegramCodeView> {
-    return this.telegramNotYet();
+  async unlinkMyTelegram(ws: Id): Promise<void> {
+    await this.rpc('unlinkMyTelegram', ws);
   }
-  async unlinkMyTelegram(_ws: Id): Promise<void> {
-    return this.telegramNotYet();
+  listTelegramLinks(ws: Id): Promise<TelegramMemberLinkView[]> {
+    return this.rpc('listTelegramLinks', ws);
   }
-  async listTelegramLinks(_ws: Id): Promise<TelegramMemberLinkView[]> {
-    return this.telegramNotYet();
+  async unlinkTelegramMember(ws: Id, userId: Id): Promise<void> {
+    await this.rpc('unlinkTelegramMember', ws, userId);
   }
-  async unlinkTelegramMember(_ws: Id, _userId: Id): Promise<void> {
-    return this.telegramNotYet();
+  createTelegramGroupCode(ws: Id, clientId: Id): Promise<TelegramCodeView> {
+    return this.rpc('createTelegramGroupCode', ws, clientId);
   }
-  async createTelegramGroupCode(_ws: Id, _clientId: Id): Promise<TelegramCodeView> {
-    return this.telegramNotYet();
+  listTelegramGroups(ws: Id, clientId?: Id | null): Promise<TelegramGroupView[]> {
+    return this.rpc('listTelegramGroups', ws, clientId ?? null);
   }
-  async listTelegramGroups(_ws: Id, _clientId?: Id | null): Promise<TelegramGroupView[]> {
-    return this.telegramNotYet();
+  async unlinkTelegramGroup(ws: Id, groupId: Id): Promise<void> {
+    await this.rpc('unlinkTelegramGroup', ws, groupId);
   }
-  async unlinkTelegramGroup(_ws: Id, _groupId: Id): Promise<void> {
-    return this.telegramNotYet();
-  }
-  async updateTelegramGroup(
-    _ws: Id,
-    _groupId: Id,
-    _patch: { notify?: TelegramGroupView['notify']; ordersPerHour?: number },
+  updateTelegramGroup(
+    ws: Id,
+    groupId: Id,
+    patch: { notify?: TelegramGroupView['notify']; ordersPerHour?: number },
   ): Promise<TelegramGroupView> {
-    return this.telegramNotYet();
+    return this.rpc('updateTelegramGroup', ws, groupId, patch);
   }
-  async getTelegramPhone(_ws: Id): Promise<TelegramPhoneSnapshot> {
-    return this.telegramNotYet();
+  getTelegramPhone(ws: Id, asUserId?: Id): Promise<TelegramPhoneSnapshot> {
+    return this.rpc('getTelegramPhone', ws, asUserId ?? null);
   }
-  async simulateTelegramNewGroup(
-    _ws: Id,
-    _input: { title: string; forum?: boolean },
-  ): Promise<TelegramSimChat> {
-    return this.telegramNotYet();
+  simulateTelegramNewGroup(ws: Id, input: { title: string; forum?: boolean }): Promise<TelegramSimChat> {
+    return this.rpc('simulateTelegramNewGroup', ws, input);
   }
-  async simulateTelegramSend(_ws: Id, _input: TelegramSimInput): Promise<TelegramPhoneSnapshot> {
-    return this.telegramNotYet();
+  simulateTelegramSend(ws: Id, input: TelegramSimInput, asUserId?: Id): Promise<TelegramPhoneSnapshot> {
+    return this.rpc('simulateTelegramSend', ws, input, asUserId ?? null);
   }
-  async simulateTelegramPress(
-    _ws: Id,
-    _input: { chatId: number; messageId: number; callbackData: string },
+  simulateTelegramPress(
+    ws: Id,
+    input: { chatId: number; messageId: number; callbackData: string },
+    asUserId?: Id,
   ): Promise<TelegramPhoneSnapshot> {
-    return this.telegramNotYet();
+    return this.rpc('simulateTelegramPress', ws, input, asUserId ?? null);
   }
 }

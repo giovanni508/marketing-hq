@@ -470,6 +470,11 @@ export interface TelegramPhoneSnapshot {
   chats: TelegramSimChat[];
   /** Un computer del workspace ha il trascrittore (finto) acceso: i vocali diventano proposte. */
   transcriberOnline: boolean;
+  /**
+   * Solo dopo `simulateTelegramPress`: il testo che Telegram mostrerebbe come avviso al tocco ("Scaduto.", "Già usato.",
+   * "Non è tuo.", …); null se il bot risponde in silenzio.
+   */
+  toast?: string | null;
 }
 
 /** Cosa manda il telefono simulato: un testo (anche inoltrato o in risposta) o un vocale finto. */
@@ -486,4 +491,6 @@ export type TelegramSimInput =
       chatId: number;
       threadId?: number | null;
       voice: { seconds: number; transcript: string };
+      /** Simula un vocale inoltrato (`forward_origin`): non diventa mai un ordine. */
+      forwarded?: boolean;
     };

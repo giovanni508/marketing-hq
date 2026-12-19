@@ -12,12 +12,14 @@ import {
   ChatReplier,
   ChatService,
   createDefaultHandlers,
+  createTranscriptionHandler,
   DEMO_USER_IDS,
   type Draft,
   type EventBus,
   FakeExecutor,
   FakeGhlPort,
   FakeMetaAdsPort,
+  FakeVoiceTranscriber,
   FsPlaybookProvider,
   GateError,
   type HqEvent,
@@ -28,6 +30,7 @@ import {
   type JsonObject,
   PILOT_CLIENT_ID,
   Runner,
+  TRANSCRIBER_CAPABILITY,
   WORKSPACE_IDS,
   Worker,
 } from '@hq/core';
@@ -39,6 +42,8 @@ import type { Topic } from '../src/data/source.ts';
 import { createFakeResponder, imageEstimate, videoEstimate } from './fake-claude.ts';
 import { Hub } from './hub.ts';
 import { openSimDb, repoRoot } from './sim-db.ts';
+import { createPersonActions } from './telegram/person-actions.ts';
+import { createTelegramServer, type TelegramServer } from './telegram/server.ts';
 
 export interface RuntimeOptions {
   /** Cartella PGlite su disco (default `workspace/pglite`); null = in memoria. */
@@ -54,6 +59,16 @@ export interface RuntimeOptions {
   pollMs?: number;
   /** Avvia i worker in-process (default sì). */
   workers?: boolean;
+  /**
+   * Bot Telegram simulato: ogni quanto svuotare la coda (default 1 s) e lanciare `telegram_sweep` (default 60 s);
+   * `false` = a mano (test). `appUrl` è `HQ_APP_URL` (default `http://localhost:3100`).
+   */
+  telegram?: { drainMs?: number | false; sweepMs?: number | false; appUrl?: string | null };
+  /**
+   * Trascrittore dei vocali di Telegram sui computer simulati: `fake` (default in simulazione, o `HQ_TRANSCRIBER`) lo
+   * dichiara con la capacità `transcriber`; `off` no (i vocali ricevono "scrivilo con /ordine"). Mai servizi a pagamento.
+   */
+  transcriber?: 'fake' | 'off';
 }
 
 /** Il Capo, per le operazioni di preparazione. */
@@ -140,6 +155,8 @@ export interface Runtime {
   readonly ghl: FakeGhlPort;
   readonly meta: FakeMetaAdsPort;
   readonly executor: FakeExecutor;
+  /** Server fidato del bot Telegram simulato (ruolo di servizio, trasporto in memoria). */
+  readonly telegram: TelegramServer;
   readonly dataDir: string | null;
   userStore(userId: string): HqStore;
   launcher(userId: string): AgentLauncher;
@@ -495,6 +512,19 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
     }
     return r;
   };
+  const transcriberMode = options.transcriber ?? (process.env.HQ_TRANSCRIBER === 'off' ? 'off' : 'fake');
+  const transcriber = transcriberMode === 'fake' ? new FakeVoiceTranscriber() : null;
+  // il bot è creato dopo `rt` (agisce come le persone passando dal servizio): i worker lo raggiungono quando serve
+  let telegram: TelegramServer | null = null;
+  const tg = (): TelegramServer => {
+    if (!telegram) throw new Error('bot Telegram non ancora pronto');
+    return telegram;
+  };
+  const roles = new Map(
+    (
+      await sim.db.pg.query<{ user_id: string; role: string }>('select user_id, role from public.members')
+    ).rows.map((r) => [r.user_id, r.role]),
+  );
   const deviceRows = (
     await sim.db.pg.query<{ id: string; user_id: string; workspace_id: string }>(
       'select id, user_id, workspace_id from public.devices order by created_at',
@@ -515,8 +545,36 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
         workspaceId: d.workspace_id,
         deviceId: d.id,
         userId: d.user_id,
-        capabilities: async () => [...new Set(['claude', ...(await caps(d.id))])],
-        handlers: createDefaultHandlers({ runner: runnerFor(d.user_id), store: s }),
+        capabilities: async () => [
+          ...new Set([
+            // un Viewer non lancia agenti: il suo computer non prende i job di run (le RLS sulle run lo rifiuterebbero)
+            ...(roles.get(d.user_id) === 'viewer' ? [] : ['claude']),
+            ...(await caps(d.id)).filter(
+              (c) => c !== TRANSCRIBER_CAPABILITY && !(c === 'claude' && roles.get(d.user_id) === 'viewer'),
+            ),
+            // un Viewer non dichiara il trascrittore: dal bot non potrebbe nemmeno mandare ordini
+            ...(transcriber && roles.get(d.user_id) !== 'viewer' && (await transcriber.available())
+              ? [TRANSCRIBER_CAPABILITY]
+              : []),
+          ]),
+        ],
+        handlers: {
+          ...createDefaultHandlers({ runner: runnerFor(d.user_id), store: s }),
+          ...(transcriber
+            ? {
+                transcription: createTranscriptionHandler({
+                  transcriber,
+                  audio: { get: (path) => tg().audio.get(path) },
+                  repo: {
+                    submitTranscript: (...a) =>
+                      tg()
+                        .repoFor(d.user_id)
+                        .submitTranscript(...a),
+                  },
+                }),
+              }
+            : {}),
+        },
         pollEveryMs: pollMs,
         heartbeatEveryMs: 20_000,
         retryInSeconds: 30,
@@ -555,6 +613,9 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
     ghl,
     meta,
     executor,
+    get telegram() {
+      return tg();
+    },
     dataDir,
     userStore,
     launcher(userId) {
@@ -591,11 +652,24 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
     },
     async close() {
       for (const w of workers) w.stop();
+      telegram?.close();
       await Promise.all(repliers.map((r) => r.idle()));
       bus.close();
       await sim.db.close();
     },
   };
+  telegram = createTelegramServer({
+    db: sim.db,
+    hub,
+    actions: createPersonActions(rt),
+    appUrl:
+      options.telegram?.appUrl === undefined
+        ? (process.env.HQ_APP_URL ?? 'http://localhost:3100')
+        : options.telegram.appUrl,
+    ...(options.telegram?.drainMs !== undefined ? { drainMs: options.telegram.drainMs } : {}),
+    ...(options.telegram?.sweepMs !== undefined ? { sweepMs: options.telegram.sweepMs } : {}),
+    onLog: (line) => console.warn('[hq]', line),
+  });
   return rt;
 }
 
