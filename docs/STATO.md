@@ -27,7 +27,7 @@ _Ultimo aggiornamento: 2026-12-18, sessione principale (coordinamento, Opus)_
 | artista-3d (escalation) | **Opus** | `feat/3d-v2` | Kai v2 "più anime" (rubrica ≥ 4,5) + Caverna arricchita | ✅ unito su `main`; attende l'ok di Giovanni |
 | backend (core) | Sonnet | `feat/backend` | DataStore, registry, runner, executor, gate, coda, scheduler, porte finte | ✅ revisionato (8 correzioni del revisore) e unito su `main` (`63a6fbf`) |
 | backend (moduli) | Sonnet | `feat/backend-moduli` | Drive, memoria + MCP hq-memory, learning, taxonomy, connettori, costi | ✅ revisionato (3 correzioni); entra su `main` tramite `feat/integrazione` |
-| architetto (integrazione) | Opus | `feat/integrazione` | Merge dei moduli, regola di spesa unica, tetto per workspace, `hq-output/1`, esecuzione idempotente, contratti 1.1.0, `AgentLauncher` | ✅ fatto (`32ce7b3`, 521 test), in revisione |
+| architetto (integrazione) | Opus | `feat/integrazione` → `review/integrazione` | Merge dei moduli, regola di spesa unica, tetto per workspace, `hq-output/1`, esecuzione idempotente, contratti 1.1.0, `AgentLauncher` | 🔨 secondo giro: hook `PreToolUse` che lega la chiamata MCP alla bozza approvata (merge bloccato dal revisore) |
 | frontend | Sonnet | `feat/frontend` | La Caverna, UI v1 su dati finti (tutte le schermate dello Step 7, screenshot 1440/390) | ✅ revisionato (4 correzioni) e unito su `main` (`3378e57`) |
 | frontend (3D) | Sonnet | `feat/frontend-3d` | GLB di Kai e Caverna nella scena, animazioni dallo stato, fallback 2D dai render, opzioni dai manifest veri, bug del QA | ✅ unito su `main` (`e1f0f5a`): 231 test, build ok |
 | prompt-engineer | Opus | `feat/prompts` | 19 manifest, prompt, rubriche, evals, ghl-builder, CONNETTORI.md | ✅ revisionato e unito su `main` (`12db1f2`) |
