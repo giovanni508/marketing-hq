@@ -540,7 +540,9 @@ describe('Schemi del payload delle azioni reali e di spesa (decisione 86)', () =
       if (!perItem) continue;
       const text = readFileSync(join(AGENTS_DIR, m.id, 'prompt.md'), 'utf8');
       const section = text.slice(text.indexOf(`### Payload di \`${a.id}\``));
-      expect(section, key).toMatch(new RegExp(`${String(a.cost.maxEur).replace('.', ',')} € per bozza, non per`));
+      expect(section, key).toMatch(
+        new RegExp(`${String(a.cost.maxEur).replace('.', ',')} € per bozza, non per`),
+      );
       expect(section, key).not.toMatch(/al massimo [0-9,]+ € l.una|ognuna al massimo [0-9,]+ €/);
     }
   });
