@@ -28,15 +28,18 @@ async function deliver(
     agents,
     now: () => new Date('2026-12-19T10:00:00Z'),
   });
-  const reply = await responder({
-    prompt: '',
-    systemPrompt: '',
-    model: 'sonnet',
-    allowedTools: [],
-    cwd: '.',
-    meta: { runId: 'run_test', agentSlug, phase: 'draft' },
-  });
-  const parsed = parseHqOutput(reply.text);
+  const reply = await responder(
+    {
+      prompt: '',
+      systemPrompt: '',
+      model: 'sonnet',
+      allowedTools: [],
+      cwd: '.',
+      meta: { runId: 'run_test', agentSlug, phase: 'draft' },
+    },
+    0,
+  );
+  const parsed = parseHqOutput(typeof reply === 'string' ? reply : reply.text);
   if (!('output' in parsed)) throw new Error(parsed.issues.join('; '));
   return { output: parsed.output, manifest: agents.get(agentSlug)?.manifest as AgentManifest };
 }

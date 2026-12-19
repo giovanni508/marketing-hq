@@ -1,7 +1,7 @@
 import { existsSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DEMO_USER_IDS, PILOT_CLIENT_ID, WORKSPACE_IDS } from '@hq/core';
+import { DEMO_USER_IDS, type Draft, PILOT_CLIENT_ID, WORKSPACE_IDS } from '@hq/core';
 import { f } from '@hq/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DataError, type DraftView } from '../src/data/types.ts';
@@ -406,7 +406,7 @@ describe('BackendDataSource (livello server, modalità simulata)', () => {
         rationale: '',
         estimatedImpact: null,
         estimatedCostEur,
-        payload,
+        payload: payload as Draft['payload'],
         originalPayload: null,
         diff: null,
         status: 'pending',
@@ -488,7 +488,7 @@ describe('BackendDataSource (livello server, modalità simulata)', () => {
         rationale: '',
         estimatedImpact: null,
         estimatedCostEur,
-        payload,
+        payload: payload as Draft['payload'],
         originalPayload: null,
         diff: null,
         status: 'pending',
