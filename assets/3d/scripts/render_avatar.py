@@ -32,11 +32,14 @@ def run(cid):
     # --- ritratto (busto, 3/4 leggero, leggero sorriso)
     rc.play_clip(cid, "idle", 0.0)
     set_expr(cid, "happy", 0.35)
+    qa = {}
     rc.render_shot(scn, f"{tmp}/portrait.png", 1024, 1024, (0.62, -4.6, 0.86), (0.0, 0, 0.80), lens=185, line_px=7.5, inner_px=3.0)
+    qa["portrait"] = rc.CLEAN_LOG.get("portrait.png", 0)
     # --- bust per la card
     rc.render_shot(scn, f"{tmp}/card_bust.png", 900, 900, (0.75, -5.2, 0.84), (0, 0, 0.76), lens=175, line_px=6.5, inner_px=2.6)
     # --- striscia animazioni (un fotogramma chiave per clip)
     frames = [("idle", 0.75), ("working", 0.6), ("talking", 0.35), ("waiting", 2.4), ("celebrate", 0.75), ("error", 1.8)]
+    frames = [(c, cfg.get("strip_times", {}).get(c, t_)) for c, t_ in frames]
     paths = []
     for c, t in frames:
         rc.play_clip(cid, c, t)
@@ -44,7 +47,10 @@ def run(cid):
         rc.play_clip(cid, c, t)  # riapplica anche i morph della clip
         p = f"{tmp}/anim_{c}.png"
         rc.render_shot(scn, p, 640, 840, (1.2, -5.7, 0.66), (0.0, 0, 0.62), lens=135, line_px=5.2, inner_px=2.0)
+        qa[c] = rc.CLEAN_LOG.get(f"anim_{c}.png", 0)
         paths.append((c, p))
+    rc.write_qa(cid, "avatar_e_animazioni", qa)
+    print("[render_avatar] linee spurie tolte (pixel fuori sagoma):", qa)
 
     col = cfg["color"]
     ink = "#1B1424"
@@ -64,7 +70,7 @@ def run(cid):
     sh.circle(300, 380, 270, shade(col, 0.55))
     sh.circle(300, 380, 230, col)
     sh.image(f"{tmp}/card_bust.png", 0, 40, 640, 640)
-    sh.text("STAZIONE 01", 640, 70, 34, shade(col, 1.4))
+    sh.text(f"STAZIONE {cfg['station'].split('_')[-1]}", 640, 70, 34, shade(col, 1.4))
     sh.text(cfg["name"].upper(), 636, 112, 150, "#FFFFFF", bold=True)
     sh.text(cfg["title"].split("—")[1].strip(), 640, 290, 52, "#E8E6F2")
     sh.text(f"{cfg['agent']}  ·  {cfg['station']}", 640, 360, 32, "#8F94B8")

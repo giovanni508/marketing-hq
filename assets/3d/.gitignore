@@ -1,0 +1,5 @@
+__pycache__/
+*.pyc
+out/*/_tmp/
+# texture PBR generate da scripts/shared/pbr.py a ogni build (deterministiche)
+blender/tex/

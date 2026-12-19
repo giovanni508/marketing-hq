@@ -32,12 +32,18 @@ def make_export_twins():
             tn = nt.nodes.new("ShaderNodeTexImage")
             tn.image = tex
             nt.links.new(tn.outputs["Color"], pb.inputs["Base Color"])
-            if kind in ("screen", "unlit"):
+            if kind in ("screen", "unlit", "hologram"):
                 nt.links.new(tn.outputs["Color"], pb.inputs["Emission Color"])
                 pb.inputs["Emission Strength"].default_value = 1.0
-        elif kind in ("unlit", "outline", "additive"):
+        elif kind in ("unlit", "outline", "additive", "glass"):
             pb.inputs["Emission Color"].default_value = (*rgb, 1)
             pb.inputs["Emission Strength"].default_value = 1.0
+        if kind == "glass":
+            pb.inputs["Alpha"].default_value = float(mat.get("opacity", 0.45))
+            try:
+                mat.surface_render_method = "BLENDED"
+            except Exception:
+                pass
         nt.links.new(pb.outputs["BSDF"], out.inputs["Surface"])
         mat.use_backface_culling = (kind == "outline")
 
@@ -112,6 +118,9 @@ def export(cid):
         export_draco_mesh_compression_enable=True, export_draco_mesh_compression_level=6,
         export_draco_position_quantization=14, export_draco_normal_quantization=10, export_draco_texcoord_quantization=12,
         export_draco_color_quantization=10, export_draco_generic_quantization=12,
+        # v3: il fascio dell'ologramma porta l'alpha nel colore di vertice `fx_alpha` (COLOR_0)
+        export_vertex_color="NAME", export_vertex_color_name="fx_alpha", export_all_vertex_colors=False,
+        export_active_vertex_color_when_no_material=False,
     )
     avail = set(bpy.ops.export_scene.gltf.get_rna_type().properties.keys())
     kw = {k: v for k, v in kw.items() if k in avail}
@@ -131,9 +140,13 @@ def export(cid):
     st["source"] = f"assets/3d/blender/{cid}.blend"
     st["budget_triangles_max"] = 15000
     st["budget_ok"] = st["triangles_total"] <= 15000
-    st["version"] = "v2"
+    cfgp = os.path.join(ROOT, "characters", f"{cid}.json")
+    cfg = json.load(open(cfgp, encoding="utf-8")) if os.path.exists(cfgp) else {}
+    st["version"] = "v3-eroe" if cfg.get("hero") else "v2"
     st["loop_clips"] = ["idle", "working", "talking", "waiting", "error"]
+    st["material_kinds"] = {m.name: m.get("kind") for m in bpy.data.materials if m.get("kind")}
     st["once_clips"] = ["celebrate"]
+    st["glow_materials"] = sorted(m.name for m in bpy.data.materials if m.get("glow"))
     st["toon"] = {m.name: {"kind": m.get("kind"), "base": m.get("base_hex"), "shade": m.get("shade_hex"), "steps": m.get("toon_steps"),
                            "threshold": m.get("toon_threshold"), "texture": m.get("texture")}
                   for m in bpy.data.materials if m.get("kind") == "toon"}
