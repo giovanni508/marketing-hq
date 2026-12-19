@@ -30,6 +30,9 @@ afterAll(async () => {
   await w.close();
 });
 
+/** Schema minimo del payload per le azioni dei test: senza `inputSchema` la guardia non esegue nulla da una run. */
+const ANY_PAYLOAD = { type: 'object' as const, properties: {} };
+
 const GOOD = JSON.stringify({
   scores: { 'tono-brand': 5, empatia: 4.8, italiano: 4.9 },
   issues: [],
@@ -854,7 +857,9 @@ describe('Runner: strumenti MCP dal registro dei connettori', () => {
       const a = w.registry.get(slug);
       if (!a || slug !== 'clark-kent') return a;
       const actions = a.manifest.actions.map((x) =>
-        x.id === 'rispondi-recensione' ? { ...x, mcpOperations: ['reviews.reply'] } : x,
+        x.id === 'rispondi-recensione'
+          ? { ...x, mcpOperations: ['reviews.reply'], inputSchema: x.inputSchema ?? ANY_PAYLOAD }
+          : x,
       );
       return { ...a, manifest: { ...a.manifest, actions } };
     },
@@ -1469,7 +1474,9 @@ describe('Esecuzione di SMS (a pagamento): gate di spesa con conferma del Capo',
       const a = w.registry.get(slug);
       if (!a || slug !== 'clark-kent') return a;
       const actions = a.manifest.actions.map((x) =>
-        x.id === 'richiesta-recensione' ? { ...x, mcpOperations: ['send-a-new-message'] } : x,
+        x.id === 'richiesta-recensione'
+          ? { ...x, mcpOperations: ['send-a-new-message'], inputSchema: x.inputSchema ?? ANY_PAYLOAD }
+          : x,
       );
       return { ...a, manifest: { ...a.manifest, actions } };
     },

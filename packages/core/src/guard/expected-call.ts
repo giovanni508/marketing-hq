@@ -249,12 +249,20 @@ export function buildExpectedWriteCall(p: {
   if (p.toolNames.length === 0) return no('nessun nome noto per lo strumento di scrittura');
   const payload = p.draft.payload;
   if (!isObj(payload)) return no('payload della bozza non verificabile');
-  // schema completo dell'azione (anche dentro `mcp`): un payload non conforme non genera nessuna chiamata attesa
-  if (p.action?.inputSchema) {
-    const issues = checkPayload(p.action, p.draft.payload);
-    if (issues.length > 0)
-      return no(`il payload non rispetta lo schema dell'azione (${issues.slice(0, 3).join('; ')})`);
-  }
+  // un'azione senza operazioni MCP dichiarate non si esegue da una run (messaggio specifico, prima dello schema)
+  if ((p.action?.mcpOperations ?? []).length === 0)
+    return no(
+      `l'azione "${p.action?.id ?? '?'}" non dichiara operazioni MCP (mcpOperations): non si esegue da una run`,
+    );
+  // schema completo dell'azione (anche dentro `mcp`): un payload non conforme non genera nessuna chiamata attesa.
+  // Senza schema non c'è nulla che vincoli la chiamata annidata (stato, budget, campi in più): si fallisce chiusi.
+  if (!p.action?.inputSchema)
+    return no(
+      `l'azione "${p.action?.id ?? '?'}" non ha lo schema del payload (inputSchema): la chiamata annidata non è verificabile, non si esegue da una run`,
+    );
+  const issues = checkPayload(p.action, p.draft.payload);
+  if (issues.length > 0)
+    return no(`il payload non rispetta lo schema dell'azione (${issues.slice(0, 3).join('; ')})`);
   const mcp = payload.mcp;
   if (!isObj(mcp))
     return no(
