@@ -815,6 +815,193 @@ def extra_rain_capelet(ctx, cfg, ex):
     return [ob]
 
 
+# ===================================================================================================== BERRETTO + OCCHIALI (Orso)
+BEANIE_K = 1.22
+BEANIE_CUFF = 0.012     # il risvolto sporge appena dal berretto (aderente, non una tesa)
+
+
+def beanie_cut(dx, dy):
+    """Quota normalizzata (sul guscio) del bordo del berretto: alta sulla fronte, piu' bassa dietro."""
+    if dy < 0:
+        return 0.40 + 0.10 * min(1, -dy)
+    return 0.40 - 0.34 * min(1, dy) ** 1.2
+
+
+def beanie_edge(ang, k, lift=0.0):
+    """Punto sul bordo del berretto all'azimut `ang` (radianti, 0 = davanti, + verso la sinistra del personaggio)."""
+    from build_base import HEAD_R as R_
+    cc = shell_center()
+    dx, dy = math.sin(ang), -math.cos(ang)
+    c = beanie_cut(dx, dy) + lift
+    sc = math.sqrt(max(1e-6, 1 - c * c))
+    return cc + Vector((dx * sc * R_[0] * k, dy * sc * R_[1] * k, c * R_[2] * k))
+
+
+def headwear_beanie_lamp(ctx, cfg, hw):
+    """Berretto di lana con risvolto a coste, pompon e una piccola luce sul davanti (lampadina calda)."""
+    from build_base import HEAD_R as R_
+    mat = ctx["mat"]
+    m_knit = mat("beanie", hw.get("color", "#D99A3D"), TINT["light"], lit=1.05)
+    m_cuff = mat("beanie_cuff", hw.get("cuff", shade(hw.get("color", "#D99A3D"), 0.80)), TINT["light"], lit=1.05)
+    m_lamp = M_(ctx, "suit_dark")
+    m_light = ctx["flat"]("lamp_light", hw.get("light", "#FFE6A6"))
+    m_light["glow"] = True
+    # cupola: superficie di rivoluzione dal pompon al bordo (il bordo segue esattamente la linea del taglio: niente
+    # denti scoperti come succederebbe ritagliando una sfera)
+    bm = bmesh.new()
+    cc = shell_center()
+    na, nr = 28, 8
+    kx, ky, kz = R_[0] * BEANIE_K, R_[1] * BEANIE_K, R_[2] * BEANIE_K
+    top_v = bm.verts.new(cc + Vector((0, 0, kz)))
+    rows = []
+    for j in range(1, nr + 1):
+        row = []
+        for i in range(na):
+            a = 2 * math.pi * i / na
+            dx, dy = math.sin(a), -math.cos(a)
+            zc = beanie_cut(dx, dy)
+            z = 1.0 - (1.0 - zc) * (j / nr) ** 0.85
+            hr = math.sqrt(max(0.0, 1 - z * z))
+            row.append(bm.verts.new(cc + Vector((dx * hr * kx, dy * hr * ky, z * kz))))
+        rows.append(row)
+    for i in range(na):
+        bm.faces.new([top_v, rows[0][(i + 1) % na], rows[0][i]])
+    for j in range(nr - 1):
+        for i in range(na):
+            i2 = (i + 1) % na
+            bm.faces.new([rows[j][i], rows[j][i2], rows[j + 1][i2], rows[j + 1][i]])
+    bm.normal_update()
+    for f in bm.faces:
+        if f.normal.dot(f.calc_center_median() - cc) < 0:
+            f.normal_flip()
+    n_dome = len(bm.verts)
+    # cupola un po' piu' alta (lana morbida), il bordo resta dov'e'
+    for v in bm.verts:
+        dz = v.co.z - cc.z
+        if dz > 0:
+            v.co.z = cc.z + dz * (1.0 + 0.10 * (dz / (R_[2] * BEANIE_K)) ** 2)
+    n = 24
+    ring = [beanie_edge(2 * math.pi * i / n, BEANIE_K + BEANIE_CUFF, lift=0.012) for i in range(n)]
+    geo.tube(bm, ring, [(0.022, 0.014)] * n, seg=5, caps=("none", "none"), closed=True, up=Vector((0, 0, 1)), mat=1, twist=0.3)
+    top = cc + Vector((0, 0.010, R_[2] * BEANIE_K * 1.10 + 0.016))
+    geo.cubesphere(bm, top, (0.044, 0.042, 0.040), res=3, mat=1)
+    # lampadina: guscio scuro e lente luminosa sul davanti, sopra il risvolto
+    lp = styles.sp(0, 60, BEANIE_K + 0.012)
+    nn = styles.shell_normal(lp)
+    geo.tube(bm, [lp - nn * 0.008, lp + nn * 0.012], [0.019, 0.017], seg=12, caps=("none", "flat"), mat=2, twist=0.13)
+    geo.tube(bm, [lp + nn * 0.012, lp + nn * 0.016], [0.0135, 0.0120], seg=12, caps=("none", "flat"), mat=3, twist=0.13)
+    cap = geo.make_object("beanie", bm, ctx["coll"], [m_knit, m_cuff, m_lamp, m_light])
+    for poly in cap.data.polygons:
+        poly.use_smooth = True
+    # normali della cupola dall'ellissoide (come i capelli): il terminatore del toon resta una curva pulita anche
+    # sulle facce schiacciate lungo il bordo; il resto (risvolto, pompon, lampadina) tiene le sue normali lisce
+    me = cap.data
+    me.update()
+    nrm = [styles.shell_normal(v.co) if v.index < n_dome else v.normal.copy() for v in me.vertices]
+    me.normals_split_custom_set_from_vertices(nrm)
+    rig.assign_all(cap, "head")
+    ctx["outline_special"]["beanie"] = 0.0055
+    return [cap]
+
+
+def headwear_goggles_up(ctx, cfg, hw):
+    """Occhiali tondi da laboratorio RIALZATI sul risvolto del berretto (gli occhi restano liberi): due montature
+    tonde scure con lenti di vetro, ponte e cinghia che gira attorno al berretto."""
+    h = H(cfg)
+    m_rim = M_(ctx, "suit_dark")
+    m_strap = ctx["mat"]("goggle_strap", hw.get("strap", h.get("emblem_accent", h["main"])), TINT["main"], lit=1.1)
+    bm = bmesh.new()
+    lens_bm = bmesh.new()
+    centers = []
+    for sgn in (1, -1):
+        ang = math.radians(sgn * hw.get("phi", 24.0))
+        c = beanie_edge(ang, BEANIE_K + BEANIE_CUFF, lift=0.012)
+        # normale: radiale sul guscio, inclinata verso l'alto (occhiali alzati sulla fronte)
+        nrm = styles.shell_normal(c)
+        nrm = (nrm + Vector((0, 0, hw.get("tilt_up", 0.55)))).normalized()
+        c = c + nrm * 0.020
+        centers.append((c, nrm))
+        side = Vector((0, 0, 1)).cross(nrm).normalized()
+        up = nrm.cross(side).normalized()
+        r = hw.get("r", 0.031)
+        ring = [c + (side * math.cos(2 * math.pi * k / 14) + up * math.sin(2 * math.pi * k / 14)) * r for k in range(14)]
+        geo.tube(bm, ring, [(0.0068, 0.0090)] * 14, seg=5, caps=("none", "none"), closed=True, up=nrm, mat=0)
+        vs = [lens_bm.verts.new(c + nrm * 0.002 + (side * math.cos(2 * math.pi * k / 14) + up * math.sin(2 * math.pi * k / 14)) * r * 0.96)
+              for k in range(14)]
+        f = lens_bm.faces.new(vs)
+        if f.normal.dot(nrm) < 0:
+            f.normal_flip()
+    (cl, nl), (cr, nr) = centers
+    geo.tube(bm, [cl - (cl - cr).normalized() * 0.031, cr + (cl - cr).normalized() * 0.031], [0.0055, 0.0055], seg=6,
+             caps=("flat", "flat"), mat=0)
+    # cinghia: segue il risvolto dietro le montature
+    n = 15
+    pts = []
+    a0 = math.radians(hw.get("phi", 24.0) + 16)
+    for i in range(n + 1):
+        a = a0 + (2 * math.pi - 2 * a0) * i / n
+        pts.append(beanie_edge(a, BEANIE_K + BEANIE_CUFF + 0.075, lift=0.012))
+    geo.tube(bm, pts, [(0.0040, 0.0090)] * len(pts), seg=4, caps=("flat", "flat"), up=Vector((0, 0, 1)), mat=1)
+    fr = geo.make_object("goggles", bm, ctx["coll"], [m_rim, m_strap])
+    rig.assign_all(fr, "head")
+    ctx["outline_special"]["goggles"] = 0.0030
+    _tri_lens = [f for f in lens_bm.faces]
+    bmesh.ops.triangulate(lens_bm, faces=_tri_lens)
+    lens_ob = geo.make_object("goggles_lens", lens_bm, ctx["face_coll"], [lens_material(ctx, h)], smooth=False)
+    rig.assign_all(lens_ob, "head")
+    ctx["outline_skip"].add("goggles_lens")
+    return [fr, lens_ob]
+
+
+# ===================================================================================================== CINTURA A TASCHE (Orso)
+def extra_pocket_belt(ctx, cfg, ex):
+    """Cintura marrone piena di tasche con la pattina e cartellini d'archivio che spuntano (ambra e avorio); fibbia
+    tonda con il cassetto. Tutto rigido sul bacino."""
+    h = H(cfg)
+    mat = ctx["mat"]
+    m_belt = mat("belt_leather", ex.get("color", "#5B3F2C"), TINT["dark"], lit=1.35)
+    m_pock = mat("belt_pocket", ex.get("pocket", "#7A5538"), TINT["main"], lit=1.15)
+    m_tag = mat("belt_tag", ex.get("tag", h.get("emblem_accent", "#E8A33A")), TINT["main"], lit=1.05)
+    m_tag2 = M_(ctx, "cream")
+    bulk = h.get("bulk", 1.0)
+    rx, ry = 0.157 * bulk * 1.03, 0.130 * bulk * 1.03
+    bm = bmesh.new()
+    collar_ring(bm, 0.374, rx, ry, (0.019, 0.0090), 0, n=22, front_drop=0.0, seg=4)
+    # fibbia tonda (ambra) con una tacca scura a forma di maniglia
+    c = Vector((0, -ry - 0.006, 0.374))
+    geo.tube(bm, [c + Vector((0, 0.004, 0)), c - Vector((0, 0.006, 0))], [0.021, 0.019], seg=14, caps=("none", "flat"),
+             up=Vector((1, 0, 0)), mat=2, twist=0.11)
+    geo.tube(bm, [c - Vector((0.008, 0.0072, 0)), c - Vector((-0.008, 0.0072, 0))], [(0.0035, 0.0028)] * 2, seg=6,
+             caps=("round", "round"), up=Vector((0, -1, 0)), mat=0)
+    tags = {-58: 2, -30: 3, 32: 2, 60: 3, 118: 2, -118: 3}
+    for ang, tag_mat in tags.items():
+        a = math.radians(-90 + ang)
+        cpos = Vector((rx * math.cos(a), ry * math.sin(a), 0.372))
+        nrm2 = Vector((math.cos(a) / rx, math.sin(a) / ry, 0)).normalized()
+        tang = Vector((-nrm2.y, nrm2.x, 0))
+        b3 = bmesh.new()
+        geo.cubesphere(b3, (0, 0, 0), (0.018, 0.011, 0.021), res=2, mat=1)
+        # pattina
+        geo.cubesphere(b3, (0, 0.0035, 0.016), (0.0195, 0.0060, 0.0075), res=2, mat=0)
+        # cartellino che spunta dalla tasca (piatto, sotto la pattina)
+        tg = [(-0.008, 0.012), (0.008, 0.012), (0.008, 0.034), (-0.008, 0.034)]
+        props.outline_poly_prism(b3, [(x + (0.003 if ang > 0 else -0.003), z) for x, z in tg], -0.0016, 0.0016,
+                                 mat_front=tag_mat, mat_back=tag_mat, mat_side=tag_mat)
+        for v in b3.verts:
+            v.co = cpos + nrm2 * (0.016 + v.co.y) + tang * v.co.x + Vector((0, 0, v.co.z - 0.006))
+        tmp = bpy.data.meshes.new("t")
+        b3.to_mesh(tmp)
+        b3.free()
+        bm.from_mesh(tmp)
+        bpy.data.meshes.remove(tmp)
+    ob = geo.make_object("belt", bm, ctx["coll"], [m_belt, m_pock, m_tag, m_tag2])
+    ctx["outline_special"]["belt"] = 0.0035
+    for g in ("hips", "spine_01"):
+        ob.vertex_groups.new(name=g)
+    rig.assign_all(ob, "hips")
+    return [ob]
+
+
 # ===================================================================================================== VISORE
 def headwear_visor(ctx, cfg, hw):
     """Visore a fascia trasparente RIALZATO sulla frangia (sopra le sopracciglia: gli occhi manga restano liberi).
@@ -1173,5 +1360,8 @@ styles.EXTRAS["scarf_long"] = extra_scarf_long
 styles.EXTRAS_BONES["scarf_long"] = scarf_bones
 styles.EXTRAS["rain_capelet"] = extra_rain_capelet
 styles.EXTRAS_BONES["rain_capelet"] = capelet_bones
+styles.HEADWEAR["beanie_lamp"] = headwear_beanie_lamp
+styles.HEADWEAR["goggles_up"] = headwear_goggles_up
+styles.EXTRAS["pocket_belt"] = extra_pocket_belt
 styles.HEADWEAR["visor_band"] = headwear_visor
 props.PROPS["holo_wrist"] = (bones_holo_wrist, build_holo_wrist)

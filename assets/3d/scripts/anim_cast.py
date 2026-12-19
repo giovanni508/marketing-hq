@@ -748,4 +748,405 @@ HERO_MIRA = A.ClipSet({
     "error": (2.8, with_braids(mira_error), True, "hand"),
 }, scaled_bones=("news_page", "steam", "braid_L_01", "braid_L_02", "braid_R_01", "braid_R_02"))
 
-SETS = {"hero_nilo": HERO_NILO, "hero_mira": HERO_MIRA}
+
+
+# ===================================================================================================== ORSO
+from animations import POLE_L, POLE_R
+
+APP_LENS = (0.70, -0.45, -0.35)   # il polso sinistro arriva da sinistra, davanti e dal basso
+HOVER = Vector((-0.43, -0.02, 0.53))
+
+
+def drawer_matrix(pos, yaw=0.0, tilt=0.0, roll=0.0):
+    """Posa dello schedario (mappa riposo -> posa): centro in `pos`, rotazioni in gradi."""
+    R = (Matrix.Rotation(math.radians(yaw), 4, "Z") @ Matrix.Rotation(math.radians(tilt), 4, "X") @
+         Matrix.Rotation(math.radians(roll), 4, "Y"))
+    return Matrix.Translation(Vector(pos)) @ R @ Matrix.Translation(-HOVER)
+
+
+def set_drawer_m(rg, D):
+    rg.bones["drawer"].matrix = D @ rg.rest4["drawer"]
+    rg.update()
+
+
+def set_drawer(rg, pos, yaw=0.0, tilt=0.0, roll=0.0):
+    set_drawer_m(rg, drawer_matrix(pos, yaw, tilt, roll))
+
+
+def blend_m(A_, B_, k):
+    """Interpola due trasformazioni rigide (posizione lineare, rotazione slerp)."""
+    k = max(0.0, min(1.0, k))
+    la, ra, _ = A_.decompose()
+    lb, rb, _ = B_.decompose()
+    return Matrix.Translation(la.lerp(lb, k)) @ ra.slerp(rb, k).to_matrix().to_4x4()
+
+
+def drawer_glow(rg, s):
+    s = max(0.001, s)
+    rg.bones["drawer_glow"].scale = (s, s, s)
+
+
+def card_scale(rg, s):
+    s = max(0.001, s)
+    rg.bones["card"].scale = (s, s, s)
+
+
+def card_in_hand(rg):
+    attach(rg, "card", "R_hand", rg.rest4["card"])
+
+
+def card_frame_world(rg):
+    """Sistema della scheda (origine nella presa, Z verso la punta) nello spazio dell'armatura."""
+    return rg.bones["card"].matrix @ rg.rest4["card"].inverted() @ M4(rg.arm["card_to_rest"])
+
+
+def card_in_drawer(rg, depth):
+    X = M4(rg.arm["card_slot"]) @ Matrix.Translation(Vector((0, 0, depth))) @ M4(rg.arm["card_to_rest"]).inverted() @ rg.rest4["card"]
+    attach(rg, "card", "drawer", X)
+
+
+def drawer_to_card(rg, depth):
+    """Posa dello schedario che 'accoglie' la scheda in mano a profondita' `depth` (la scheda resta in mano)."""
+    return card_frame_world(rg) @ Matrix.Translation(Vector((0, 0, -depth))) @ M4(rg.arm["card_slot"]).inverted()
+
+
+def hand_pose(rg, side, wrist, direction, roll=0.0, pole=None):
+    """Mano su `wrist` (IK), puntata lungo `direction`, ruotata di `roll` gradi attorno al proprio asse."""
+    S_, E_, W_, T_, d = arm_points(side)
+    rg.ik2(f"{side}_arm_upper", f"{side}_arm_lower", Vector(wrist), pole or (POLE_L if side == "L" else POLE_R),
+           (E_ - S_).length, (W_ - E_).length)
+    hb = f"{side}_hand"
+    rg.aim(hb, Vector(direction))
+    rg.update()
+    if roll:
+        dv = Vector(direction).normalized()
+        rg.orient(hb, Matrix.Rotation(math.radians(roll), 3, dv) @ rg.bones[hb].matrix.to_3x3().normalized())
+        rg.update()
+
+
+def lens_center(rg):
+    return rg.bones["lens"].tail.copy()
+
+
+def hold_lens(rg, target, approach=APP_LENS, pole=POLE_L):
+    reach_tool(rg, "L", lens_center, Vector(target), pole, approach)
+
+
+def lens_low(rg, sw=0.0):
+    rg.rot("L_arm_upper", -12 + sw, 12, 6)
+    rg.rot("L_arm_lower", -34 + sw * 0.6, 0, 0)
+    rg.rot("L_hand", -8, 0, 0)
+
+
+def card_low(rg, sw=0.0):
+    """Scheda tenuta bassa sul fianco destro, lontana dalla cintura."""
+    rg.rot("R_arm_upper", -14 + sw, -14, -10)
+    rg.rot("R_arm_lower", -36 + sw * 0.6, 0, 0)
+    rg.rot("R_hand", -12, 0, 0)
+
+
+def hover(t, T, amp=0.012, base=HOVER):
+    return Vector(base) + Vector((0.004 * S(t, T, 0.3, 1.0), 0.0, amp * S(t, T, 0.0, 1.0)))
+
+
+READ_WRIST = Vector((-0.120, -0.235, 0.475))
+READ_DIR = Vector((0.25, -0.35, 0.90))
+
+
+def orso_idle(rg, t, T=3.2):
+    """Respiro fiero, scheda nella mano destra, lente nella sinistra; lo schedario fluttua accanto e ogni tanto
+    Orso gli lancia un'occhiata soddisfatta."""
+    look = P(t, [(0, 0), (1.4, 0), (1.8, 1), (2.4, 1), (2.8, 0), (T, 0)], T)
+    sp = stance(rg, dz=S(t, T, 0.0, 0.0035), spread=0.020)
+    rg.rot("hips", 0, S(t, T, 0.25, 1.0), S(t, T, 0.0, 1.4) - 2 * look)
+    rg.rot("spine_01", -2.5 + S(t, T, -0.1, 1.0), 0, -S(t, T, 0.0, 1.0) - 2 * look)
+    rg.rot("spine_02", -3.0 + S(t, T, -0.2, 1.4), 0, -S(t, T, 0.0, 0.8) - 3 * look)
+    hd = lambda tt: (-3.0 + S(tt, T, -0.3, 1.8) + 4 * P(tt, [(0, 0), (1.4, 0), (1.8, 1), (2.4, 1), (2.8, 0), (T, 0)], T),
+                     S(tt, T, 0.1, 2.0), 4.0 + S(tt, T, 0.0, 3.0) - 16 * P(tt, [(0, 0), (1.4, 0), (1.8, 1), (2.4, 1), (2.8, 0), (T, 0)], T))
+    rg.rot("neck", S(t, T, -0.3, 0.8), 0, 0)
+    rg.rot("head", *hd(t))
+    rg.rot("L_clavicle", 0, 0, S(t, T, 0.0, 1.0))
+    rg.rot("R_clavicle", 0, 0, -S(t, T, 0.0, 1.0) - 2)
+    secondary(rg, t, hd, T)
+    plant_feet(rg, spread=(sp, sp))
+    lens_low(rg, S(t, T, -0.2, 1.5))
+    card_low(rg, S(t, T, -0.2, 1.5))
+    rg.update()
+    card_in_hand(rg)
+    card_scale(rg, 1.0)
+    set_drawer(rg, hover(t, T), yaw=6 * S(t, T, 0.1, 1.0) + 8 * look, roll=3 * S(t, T, 0.4, 1.0))
+    drawer_glow(rg, 1.0 + 0.06 * S(t, T, 0.0, 1.0, 2))
+    return dict(blink=blink_curve(t, [0.9], T), happy=0.22 + 0.3 * look, look_R=0.55 * look)
+
+
+POLE_UP_R = (-0.80, 0.25, 0.55)  # gomito destro alto e in fuori (sopra lo schedario)
+SLOT_UP = 0.049 + 0.050          # origine della scheda sopra il centro dello schedario quando entra (profondita' 0)
+INS_W = Vector((-0.235, -0.205, 0.500))
+INS_D = Vector((0.0, -0.06, -1.0))
+POCKET_W, POCKET_D = Vector((-0.175, -0.205, 0.455)), Vector((0.10, -0.25, -0.96))
+
+
+def orso_working(rg, t, T=3.6):
+    """Archivia una scheda: la legge con la lente, lo schedario volante arriva sotto la mano e la accoglie, torna al
+    suo posto e si illumina; Orso prende una scheda nuova dalla tasca della cintura e ricomincia."""
+    read = 1.0 - win(t, 0.95, 1.20) + win(t, 3.05, 3.40)       # 1 = legge con la lente
+    flash = math.exp(-((t - 2.05) / 0.10) ** 2)
+    sp = stance(rg, dz=-0.004, spread=0.016)
+    rg.rot("hips", 0, 0, -4 * (1 - read))
+    rg.rot("spine_01", 3 * read + 2, 0, -3 * (1 - read))
+    rg.rot("spine_02", 4 * read + 2, 0, -5 * (1 - read))
+    rg.rot("neck", 3, 0, 0)
+    hd = lambda tt: (6 * (1 - win(tt, 0.95, 1.20) + win(tt, 3.05, 3.40)) + 4 + S(tt, T, 0.1, 1.0),
+                     S(tt, T, 0.0, 1.2),
+                     -4 - 14 * (win(tt, 0.95, 1.20) - win(tt, 3.05, 3.40)) + 3 * math.exp(-((tt - 2.05) / 0.12) ** 2))
+    rg.rot("head", *hd(t))
+    rg.rot("L_clavicle", 0, 0, -6 * read)
+    rg.rot("R_clavicle", 0, 0, 6 * read)
+    secondary(rg, t, hd, T)
+    plant_feet(rg, spread=(sp, sp))
+    # --- mano destra: legge -> scheda a punta in giu' sopra la fessura -> lascia -> tasca -> legge
+    k1 = win(t, 0.95, 1.40)
+    k3 = win(t, 1.95, 2.45)
+    k4 = win(t, 2.80, 3.40)
+    if t < 1.60:
+        w = READ_WRIST.lerp(INS_W, k1) + Vector((0, 0, 0.030 * math.sin(math.pi * k1)))
+        dv = READ_DIR.lerp(INS_D, k1)
+        rl = -60 * (1 - k1)
+    elif t < 2.80:
+        up = Vector((-0.01, -0.02, 0.06)) * win(t, 1.60, 1.85)
+        w = (INS_W + up).lerp(POCKET_W, k3)
+        dv = INS_D.lerp(POCKET_D, k3)
+        rl = 0.0
+    else:
+        w = POCKET_W.lerp(READ_WRIST, k4) + Vector((0, 0, 0.040 * math.sin(math.pi * k4)))
+        dv = POCKET_D.lerp(READ_DIR, k4)
+        rl = -60 * k4
+    hand_pose(rg, "R", w, dv, roll=rl, pole=POLE_UP_R)
+    # --- schedario: vola sotto la scheda (0.95-1.40), la accoglie (1.40-1.60), torna a casa con la scheda (1.60-2.00)
+    yaw_h = 4 * S(t, T, 0.2, 1.0)
+    home_pos = hover(t, T)
+    if t < 1.60:
+        card_in_hand(rg)
+        card_scale(rg, 1.0)
+        org = card_frame_world(rg).translation
+        catch = org - Vector((0, 0.004, SLOT_UP - 0.022 * win(t, 1.40, 1.60)))
+        # percorso: prima scende sotto la mano, poi entra di lato, poi sale ad accogliere la scheda
+        low = Vector((home_pos.x, home_pos.y, min(home_pos.z, catch.z) - 0.060))
+        ka, kb, kc = win(t, 0.90, 1.12), win(t, 1.05, 1.32), win(t, 1.26, 1.42)
+        p1 = home_pos.lerp(low, ka)
+        p2 = Vector((p1.x + (catch.x - p1.x) * kb, p1.y + (catch.y - p1.y) * kb, p1.z))
+        set_drawer(rg, Vector((p2.x, p2.y, p2.z + (catch.z - p2.z) * kc)), yaw=yaw_h)
+    else:
+        Drel, Crel = release_pose(rg)
+        D = drawer_matrix(Drel.lerp(home_pos, win(t, 1.72, 2.05)), yaw=yaw_h * win(t, 1.72, 2.05), tilt=-8 * flash)
+        set_drawer_m(rg, D)
+        if t < 2.25:
+            # la scheda resta solidale allo schedario e scivola dentro
+            Dm = rg.bones["drawer"].matrix @ rg.rest4["drawer"].inverted()
+            rg.bones["card"].matrix = Dm @ Matrix.Translation(Vector((0, 0, -0.030 * win(t, 1.62, 1.95)))) @ Crel
+            rg.update()
+            card_scale(rg, 1.0 - win(t, 1.95, 2.15))
+        else:
+            card_in_hand(rg)
+            card_scale(rg, win(t, 2.85, 3.10))
+    drawer_glow(rg, 1.0 + 0.22 * flash)
+    # --- lente: davanti alla scheda mentre legge, poi giu' di lato
+    rg.update()
+    cf = card_frame_world(rg)
+    tgt = cf @ Vector((0.030, -0.080, 0.035))
+    qa = arm_quats(rg, "L")
+    lens_low(rg)
+    rg.update()
+    ql = arm_quats(rg, "L")
+    set_arm_quats(rg, qa, None)
+    hold_lens(rg, tgt)
+    qh = arm_quats(rg, "L")
+    set_arm_quats(rg, ql, qh, read)
+    return dict(focused=0.9 * read + 0.2, happy=0.6 * flash + 0.25 * win(t, 2.0, 2.3) * (1 - win(t, 2.9, 3.2)),
+                surprised=0.15 * flash, blink=blink_curve(t, [0.6, 2.5], T))
+
+
+_CACHE = {}
+
+
+def release_pose(rg):
+    """Al rilascio (t = 1.60): posizione dello schedario e matrice della scheda nel suo sistema di riposo.
+    Calcolati una volta con la mano nella posa di rilascio (stessa catena della clip)."""
+    if "rel" not in _CACHE:
+        save = {b: rg.bones[b].rotation_quaternion.copy() for b in ("R_arm_upper", "R_arm_lower", "R_hand")}
+        hand_pose(rg, "R", INS_W, INS_D, roll=0.0, pole=POLE_UP_R)
+        card_in_hand(rg)
+        org = card_frame_world(rg).translation
+        pos = org - Vector((0, 0.004, SLOT_UP - 0.022))
+        Dm = drawer_matrix(pos)
+        Crel = Dm.inverted() @ rg.bones["card"].matrix
+        _CACHE["rel"] = (pos, Crel)
+        for b, q in save.items():
+            rg.bones[b].rotation_quaternion = q
+        rg.update()
+    return _CACHE["rel"]
+
+
+def orso_talking(rg, t, T=2.4):
+    """Spiega cosa ha imparato: la lente fa da puntatore, la scheda mostrata allo spettatore, lo schedario annuisce."""
+    sp = stance(rg, spread=0.020)
+    bounce = abs(S(t, T / 4, 0.0, 1.0))
+    rg.loc("hips", (0, 0, -0.010 + 0.003 * bounce))
+    rg.rot("hips", 0, 0, S(t, T, 0.0, 2.0))
+    rg.rot("spine_01", -1.5 + S(t, T / 2, 0.0, 1.2), 0, S(t, T, 0.0, 2.0))
+    rg.rot("spine_02", -2.0 + S(t, T / 2, 0.1, 1.5), 0, S(t, T, 0.0, 2.0))
+    hd = lambda tt: (S(tt, T / 2, -0.15, 3.5) - 1, S(tt, T, 0.0, 3.0), S(tt, T, 0.1, 5.0) + 2)
+    rg.rot("head", *hd(t))
+    rg.rot("neck", S(t, T / 2, -0.2, 1.5), 0, 0)
+    secondary(rg, t, hd, T)
+    plant_feet(rg, spread=(sp, sp))
+    up = tri3(t, [(0.0, (-34, 12, 14)), (0.6, (-58, 8, 28)), (1.2, (-70, 2, 36)), (1.8, (-50, 10, 22)), (T, (-34, 12, 14))], T)
+    lo = tri3(t, [(0.0, (-50, 0, 0)), (0.6, (-74, 0, -4)), (1.2, (-60, 0, -10)), (1.8, (-70, 0, 0)), (T, (-50, 0, 0))], T)
+    rg.rot3("L_arm_upper", up)
+    rg.rot3("L_arm_lower", lo)
+    rg.rot("L_hand", P(t, [(0, -10), (1.2, -28), (T, -10)], T), 0, S(t, T, 0.0, 10.0, 2))
+    hand_pose(rg, "R", Vector((-0.170, -0.230, 0.430 + 0.010 * S(t, T, 0.0, 1.0))), Vector((-0.30, -0.45, 0.84)), roll=-40)
+    card_in_hand(rg)
+    card_scale(rg, 1.0)
+    nod = max(0.0, math.sin(2 * math.pi * 2 * t / T)) ** 2
+    set_drawer(rg, hover(t, T), yaw=8 + 4 * S(t, T, 0.0, 1.0), tilt=-8 * nod)
+    drawer_glow(rg, 1.0 + 0.10 * nod)
+    return dict(**talk_mouth(t, T), happy=0.32, blink=blink_curve(t, [1.2], T))
+
+
+def orso_waiting(rg, t, T=4.0):
+    """Aspetta te: batte piano la scheda sul palmo, poi gli occhi vanno alla camera e la testa segue; lo schedario
+    si gira anche lui verso lo spettatore."""
+    look = P(t, [(0.0, 0.0), (1.45, 0.0), (1.95, 1.0), (3.25, 1.0), (3.75, 0.0), (T, 0.0)], T)
+    eyes = P(t, [(0.0, 0.0), (1.40, 0.0), (1.62, 1.0), (3.20, 1.0), (3.55, 0.0), (T, 0.0)], T)
+    sp = stance(rg, dz=0.0025 * S(t, T, 0.0, 1.0), spread=0.020)
+    rg.rot("hips", 0, 0, 6 - 6 * look + S(t, T, 0.0, 1.0))
+    rg.rot("spine_01", 2 * (1 - look) - 1.5 * look, 0, -2 * look)
+    rg.rot("spine_02", S(t, T, 0.0, 1.0) + 3 * (1 - look) - 2 * look, 0, -4 + 4 * look)
+
+    def hd(tt):
+        lk = P(tt, [(0.0, 0.0), (1.45, 0.0), (1.95, 1.0), (3.25, 1.0), (3.75, 0.0), (T, 0.0)], T)
+        return (8 * (1 - lk) - 4 * lk + S(tt, T / 2, 0.0, 1.0), -2 * (1 - lk) + 8 * lk, -10 * (1 - lk) - 2 * lk)
+    rg.rot("neck", 3 * (1 - look), 0, 0)
+    rg.rot("head", *hd(t))
+    secondary(rg, t, hd, T)
+    busy = 1.0 - look
+    ft = max(0.0, math.sin(2 * math.pi * 4 * t / T)) ** 1.5 * busy
+    plant_feet(rg, lift=(0.012 * ft, 0.0), toe=(18 * ft, 0.0), spread=(sp, sp))
+    tap = max(0.0, math.sin(2 * math.pi * 6 * t / T)) ** 2 * busy
+    hand_pose(rg, "R", Vector((-0.150, -0.230, 0.455 + 0.014 * tap)), Vector((0.35, -0.45, 0.82)), roll=-50)
+    card_in_hand(rg)
+    card_scale(rg, 1.0)
+    lens_low(rg, -6 * look)
+    set_drawer(rg, hover(t, T), yaw=-20 * look + 6 * S(t, T, 0.1, 1.0), roll=3 * S(t, T, 0.4, 1.0))
+    drawer_glow(rg, 1.0)
+    return dict(focused=0.30 * busy, happy=0.45 * look, surprised=0.25 * max(0.0, eyes - look) * 2.0,
+                look_L=0.95 * eyes * (1 - look * 0.85), look_up=0.85 * eyes * (1 - look * 0.9),
+                blink=blink_curve(t, [0.8, 2.75], T), viseme_closed=0.5 * busy)
+
+
+def orso_celebrate(rg, t, T=2.4):
+    """Posa da eroe: mette via la scheda, salta col pugno al cielo mentre lo schedario fa una giravolta e si accende,
+    atterra a gambe larghe col pugno destro sul fianco e guarda lo spettatore attraverso la lente (trovato!)."""
+    dz = jump_curve(t, 0.85)
+    rg.loc("hips", (0, 0, dz - 0.010))
+    lean = P(t, [(0.0, 0), (0.28, 12), (0.5, -8), (0.8, -6), (1.06, 9), (1.32, -5), (1.8, -4), (T, -4)])
+    rg.rot("hips", 0, 0, P(t, [(0, 0), (1.2, 0), (1.6, 6), (T, 6)]))
+    rg.rot("spine_01", lean * 0.6, 0, P(t, [(0, 0), (1.4, 3), (T, 3)]))
+    rg.rot("spine_02", lean * 0.7, 0, P(t, [(0, 0), (1.4, 4), (T, 4)]))
+    hd = lambda tt: (P(tt, [(0, 0), (0.28, 9), (0.55, -9), (0.9, -7), (1.06, 6), (1.4, -2), (T, -2)]),
+                     P(tt, [(0, 0), (0.8, 5), (1.4, -4), (T, -4)]),
+                     P(tt, [(0, 0), (0.7, -8), (1.2, 4), (1.6, 8), (T, 8)]))
+    rg.rot("head", *hd(t))
+    rg.rot("L_clavicle", 0, 0, P(t, [(0.0, 0), (0.55, 10), (1.06, 2), (1.4, 6), (T, 6)]))
+    rg.rot("R_clavicle", 0, 0, P(t, [(0.0, 0), (0.55, -12), (1.06, -2), (1.4, -4), (T, -4)]))
+    secondary(rg, t, hd, None)
+    jump_feet(rg, t)
+    ARM = [(0.0, (-0.38, 0.04, -0.92)), (0.30, (-0.40, 0.42, -0.81)), (0.52, (-0.62, -0.12, 0.78)), (0.8, (-0.60, -0.08, 0.80)),
+           (1.06, (-0.64, -0.26, -0.72)), (T, (-0.64, -0.26, -0.72))]
+    FORE = [(0.0, (-0.34, -0.22, -0.91)), (0.30, (-0.30, 0.36, -0.82)), (0.52, (-0.60, -0.18, 0.78)), (0.8, (-0.58, -0.12, 0.81)),
+            (1.06, (-0.58, -0.40, -0.70)), (T, (-0.58, -0.40, -0.70))]
+    aim_arm(rg, "R", tri_vec(t, ARM), tri_vec(t, FORE))
+    fist_on_hip(rg, "R", win(t, 0.95, 1.30))
+    card_in_hand(rg)
+    card_scale(rg, 1.0 - win(t, 0.05, 0.25))
+    hips = rg.bones["hips"].matrix @ rg.rest4["hips"].inverted()
+    lift = win(t, 0.9, 1.4)
+    qa = arm_quats(rg, "L")
+    lens_low(rg, P(t, [(0, 0), (0.3, -10), (0.6, -30), (0.9, -20), (T, -20)]))
+    rg.update()
+    ql = arm_quats(rg, "L")
+    set_arm_quats(rg, qa, None)
+    hold_lens(rg, hips @ Vector((0.085, -0.320, 0.860)), approach=(0.75, -0.10, -0.65))
+    qh = arm_quats(rg, "L")
+    set_arm_quats(rg, ql, qh, lift)
+    # schedario: si allontana di lato mentre il pugno sale, fa una giravolta e si posa alto alla destra, acceso
+    out = Vector((-0.68, 0.16, 0.58))
+    end = Vector((-0.46, -0.04, 0.80))
+    k_out = win(t, 0.20, 0.55)
+    k_end = win(t, 1.00, 1.50)
+    pos = HOVER.lerp(out, k_out).lerp(end, k_end) + Vector((0, 0, 0.12 * math.sin(math.pi * win(t, 0.4, 1.2)) + 0.010 * S(t, 1.2, 0.0, 1.0) * k_end))
+    set_drawer(rg, pos, yaw=P(t, [(0.0, 0), (0.45, 0), (1.15, 360), (T, 370)]), roll=P(t, [(0, 0), (0.6, 12), (1.1, 0), (T, 0)]))
+    drawer_glow(rg, 1.0 + 0.22 * win(t, 1.1, 1.4))
+    return dict(happy=P(t, [(0, 0), (0.25, 0.2), (0.5, 1.0), (1.2, 1.0), (1.5, 0.75), (T, 0.75)]),
+                viseme_A=P(t, [(0.45, 0), (0.6, 0.8), (0.9, 0.8), (1.1, 0), (T, 0.0)]),
+                look_L=P(t, [(0, 0), (1.3, 0), (1.6, 0.25), (T, 0.25)]))
+
+
+def orso_error(rg, t, T=2.6):
+    """Errore: lo schedario va in tilt (sobbalza, si inclina, la luce sfarfalla), Orso sussulta, lo guarda
+    preoccupato e lo calma con la mano aperta senza toccarlo: torna a posto."""
+    jolt = P(t, [(0.0, 0.0), (0.10, -0.3), (0.26, 1.0), (0.55, 0.35), (0.9, 0.0), (T, 0.0)], T)
+    tap = P(t, [(0.0, 0.0), (1.10, 0.0), (1.45, 1.0), (1.75, 1.0), (2.10, 0.0), (T, 0.0)], T)
+    sp = stance(rg, spread=0.020)
+    rg.loc("hips", (0, 0.004 * jolt, -0.016 + 0.010 * jolt))
+    rg.rot("hips", -2 * jolt, 0, -6 * tap)
+    slump = 1.0 - max(0.0, jolt)
+    rg.rot("spine_01", 5 * slump - 7 * jolt, 0, -3 * tap)
+    rg.rot("spine_02", 6 * slump - 7 * jolt, 0, -4 * tap)
+    shake = lambda tt: 12 * math.sin(2 * math.pi * 3.0 * (tt - 2.1)) * math.exp(-(tt - 2.1) * 3.0) if 2.1 < tt < T else 0.0
+
+    def hd(tt):
+        j = P(tt, [(0.0, 0.0), (0.10, -0.3), (0.26, 1.0), (0.55, 0.35), (0.9, 0.0), (T, 0.0)], T)
+        tp = P(tt, [(0.0, 0.0), (1.10, 0.0), (1.45, 1.0), (1.75, 1.0), (2.10, 0.0), (T, 0.0)], T)
+        return (5 * (1 - max(0.0, j)) - 8 * j, 0, -14 * min(1.0, max(0.0, j) + tp) + shake(tt))
+    rg.rot("neck", 4 * slump - 4 * jolt, 0, 0)
+    rg.rot("head", *hd(t))
+    rg.rot("L_clavicle", 0, 0, 12 * jolt - 4 * slump)
+    rg.rot("R_clavicle", 0, 0, -12 * jolt + 4 * slump)
+    secondary(rg, t, hd, T)
+    plant_feet(rg, spread=(sp + 0.01 * jolt, sp + 0.01 * jolt))
+    lens_low(rg, -8 * jolt)
+    gl = max(0.0, jolt) + 0.6 * (1 - tap) * (1.0 if 0.2 < t < 1.6 else 0.0) * win(t, 0.2, 0.4)
+    wob = math.sin(2 * math.pi * 9 * t / T * 1.4)
+    dpos = HOVER + Vector((-0.02 * gl + 0.01 * wob * gl, 0, 0.04 * gl + 0.006 * math.sin(2 * math.pi * 13 * t / T) * gl))
+    set_drawer(rg, dpos, yaw=10 * wob * gl, tilt=-16 * gl, roll=12 * gl * math.sin(2 * math.pi * 5 * t / T))
+    fl = 0.5 + 0.5 * math.sin(2 * math.pi * 17 * t / T)
+    drawer_glow(rg, max(0.86, 1.0 - 0.15 * gl * fl) + 0.22 * math.exp(-((t - 1.6) / 0.1) ** 2))
+    # mano destra: scheda bassa <-> colpetto col pugno sul davanti dello schedario
+    card_low(rg)
+    rg.update()
+    qa = arm_quats(rg, "R")
+    Dm = rg.bones["drawer"].matrix @ rg.rest4["drawer"].inverted()
+    # mano aperta verso il lato interno dello schedario, ferma a qualche centimetro ("calma, calma")
+    inner = Dm @ (HOVER + Vector((0.075 + 0.078 + 0.010 * math.sin(2 * math.pi * 4 * t / T), -0.030, 0.000)))
+    dv = Vector((-0.85, -0.15, 0.10)).normalized()
+    hand_pose(rg, "R", inner - dv * 0.095, dv, roll=70, pole=(-0.5, 0.6, -0.6))
+    qb = arm_quats(rg, "R")
+    set_arm_quats(rg, qa, qb, tap)
+    card_in_hand(rg)
+    card_scale(rg, 1.0)
+    return dict(surprised=max(0.0, jolt) * 0.95, worried=0.8 * (1 - max(0.0, jolt) * 0.7) * (1 - 0.5 * win(t, 1.7, 2.1)),
+                happy=0.4 * win(t, 1.7, 2.1) * (1 - win(t, 2.4, T)), blink=blink_curve(t, [1.0], T))
+
+
+HERO_ORSO = A.ClipSet({
+    "idle": (3.2, orso_idle, True, "hand"),
+    "working": (3.6, orso_working, True, "hand"),
+    "talking": (2.4, orso_talking, True, "hand"),
+    "waiting": (4.0, orso_waiting, True, "hand"),
+    "celebrate": (2.4, orso_celebrate, False, "hand"),
+    "error": (2.6, orso_error, True, "hand"),
+}, scaled_bones=("card", "drawer_glow"))
+
+SETS = {"hero_nilo": HERO_NILO, "hero_mira": HERO_MIRA, "hero_orso": HERO_ORSO}

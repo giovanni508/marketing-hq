@@ -1,0 +1,337 @@
+{
+  "triangles_total": 14851,
+  "triangles_outline": 2893,
+  "triangles_without_outline": 11958,
+  "file_bytes": 1101648,
+  "clips": [
+    "idle",
+    "working",
+    "talking",
+    "waiting",
+    "celebrate",
+    "error"
+  ],
+  "morph_targets": [
+    {
+      "mesh": "orso_face",
+      "targets": [
+        "happy",
+        "focused",
+        "surprised",
+        "worried",
+        "blink",
+        "viseme_A",
+        "viseme_O",
+        "viseme_closed",
+        "look_L",
+        "look_R",
+        "look_up"
+      ]
+    }
+  ],
+  "nodes": 62,
+  "meshes": 31,
+  "materials": [
+    "orso_beanie",
+    "orso_beanie_cuff",
+    "orso_suit_dark",
+    "orso_lamp_light",
+    "orso_belt_leather",
+    "orso_belt_pocket",
+    "orso_belt_tag",
+    "orso_cream",
+    "orso_card",
+    "orso_suit",
+    "orso_drawer_handle",
+    "orso_card_tab_light",
+    "orso_glow",
+    "orso_drawer_light",
+    "orso_emblem_accent",
+    "orso_goggle_strap",
+    "orso_visor_lens",
+    "orso_hair",
+    "orso_skin",
+    "orso_suit_trim",
+    "orso_glove",
+    "orso_lens_handle",
+    "orso_face_sclera",
+    "orso_face_iris",
+    "orso_face_iris_top",
+    "orso_face_iris_glow",
+    "orso_face_pupil",
+    "orso_face_hl",
+    "orso_face_lash",
+    "orso_face_brow",
+    "orso_face_blush",
+    "orso_face_blush_line",
+    "orso_face_nose",
+    "orso_face_mouth",
+    "orso_face_tongue",
+    "orso_face_hair_shadow",
+    "mat_outline_ink"
+  ],
+  "draco": true,
+  "clip_durations": {
+    "idle": 3.2,
+    "working": 3.6,
+    "talking": 2.4,
+    "waiting": 4,
+    "celebrate": 2.4,
+    "error": 2.6
+  },
+  "height_m_rest_pose": 1.168,
+  "min_z": -0.004,
+  "bones": 30,
+  "bone_names": [
+    "root",
+    "hips",
+    "spine_01",
+    "spine_02",
+    "neck",
+    "head",
+    "hair_ahoge_01",
+    "hair_ahoge_02",
+    "hair_side_L",
+    "hair_side_R",
+    "hair_back",
+    "prop_head_R",
+    "L_clavicle",
+    "L_arm_upper",
+    "L_arm_lower",
+    "L_hand",
+    "lens",
+    "R_clavicle",
+    "R_arm_upper",
+    "R_arm_lower",
+    "R_hand",
+    "L_leg_upper",
+    "L_leg_lower",
+    "L_foot",
+    "R_leg_upper",
+    "R_leg_lower",
+    "R_foot",
+    "drawer",
+    "drawer_glow",
+    "card"
+  ],
+  "source": "assets/3d/blender/orso.blend",
+  "budget_triangles_max": 15000,
+  "budget_ok": true,
+  "version": "v3-eroe",
+  "loop_clips": [
+    "idle",
+    "working",
+    "talking",
+    "waiting",
+    "error"
+  ],
+  "material_kinds": {
+    "mat_outline_ink": "outline",
+    "orso_beanie": "toon",
+    "orso_beanie_cuff": "toon",
+    "orso_belt_leather": "toon",
+    "orso_belt_pocket": "toon",
+    "orso_belt_tag": "toon",
+    "orso_card": "toon",
+    "orso_card_tab_light": "unlit",
+    "orso_cream": "toon",
+    "orso_drawer_handle": "toon",
+    "orso_drawer_light": "unlit",
+    "orso_emblem_accent": "toon",
+    "orso_face_blush": "unlit",
+    "orso_face_blush_line": "unlit",
+    "orso_face_brow": "unlit",
+    "orso_face_hair_shadow": "unlit",
+    "orso_face_hl": "unlit",
+    "orso_face_iris": "unlit",
+    "orso_face_iris_glow": "unlit",
+    "orso_face_iris_top": "unlit",
+    "orso_face_lash": "unlit",
+    "orso_face_mouth": "unlit",
+    "orso_face_nose": "unlit",
+    "orso_face_pupil": "unlit",
+    "orso_face_sclera": "unlit",
+    "orso_face_tongue": "unlit",
+    "orso_glove": "toon",
+    "orso_glow": "unlit",
+    "orso_goggle_strap": "toon",
+    "orso_hair": "toon",
+    "orso_hair_accent": "toon",
+    "orso_lamp_light": "unlit",
+    "orso_lens_handle": "toon",
+    "orso_skin": "toon",
+    "orso_suit": "toon",
+    "orso_suit_dark": "toon",
+    "orso_suit_trim": "toon",
+    "orso_visor_lens": "glass"
+  },
+  "once_clips": [
+    "celebrate"
+  ],
+  "glow_materials": [
+    "orso_card_tab_light",
+    "orso_drawer_light",
+    "orso_glow",
+    "orso_lamp_light"
+  ],
+  "toon": {
+    "orso_beanie": {
+      "kind": "toon",
+      "base": "#D98E3A",
+      "shade": "#C47A35",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "orso_beanie_cuff": {
+      "kind": "toon",
+      "base": "#AD712E",
+      "shade": "#9C612A",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "orso_belt_leather": {
+      "kind": "toon",
+      "base": "#5B3F2C",
+      "shade": "#442E2C",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "orso_belt_pocket": {
+      "kind": "toon",
+      "base": "#7A5538",
+      "shade": "#673A2D",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "orso_belt_tag": {
+      "kind": "toon",
+      "base": "#E8A33A",
+      "shade": "#C6722F",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "orso_card": {
+      "kind": "toon",
+      "base": "#F2EEE4",
+      "shade": "#DBD3DA",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": "orso_card"
+    },
+    "orso_cream": {
+      "kind": "toon",
+      "base": "#F3ECD9",
+      "shade": "#DCCCC9",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "orso_drawer_handle": {
+      "kind": "toon",
+      "base": "#E8A33A",
+      "shade": "#D2832D",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "orso_emblem_accent": {
+      "kind": "toon",
+      "base": "#E8A33A",
+      "shade": "#C6722F",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "orso_glove": {
+      "kind": "toon",
+      "base": "#1F5B4C",
+      "shade": "#15444B",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "orso_goggle_strap": {
+      "kind": "toon",
+      "base": "#E8A33A",
+      "shade": "#C6722F",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "orso_hair": {
+      "kind": "toon",
+      "base": "#6B4A2F",
+      "shade": "#543427",
+      "steps": 2,
+      "threshold": 0.1,
+      "texture": "orso_hair_ring"
+    },
+    "orso_hair_accent": {
+      "kind": "toon",
+      "base": "#8A6443",
+      "shade": "#724136",
+      "steps": 2,
+      "threshold": 0.1,
+      "texture": null
+    },
+    "orso_lens_handle": {
+      "kind": "toon",
+      "base": "#5B3F2C",
+      "shade": "#462F2B",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "orso_skin": {
+      "kind": "toon",
+      "base": "#E2AE86",
+      "shade": "#CD8C6B",
+      "steps": 2,
+      "threshold": -0.05,
+      "texture": null
+    },
+    "orso_suit": {
+      "kind": "toon",
+      "base": "#55F1A8",
+      "shade": "#47AB8B",
+      "steps": 2,
+      "threshold": 0.05,
+      "texture": null
+    },
+    "orso_suit_dark": {
+      "kind": "toon",
+      "base": "#1F5B4C",
+      "shade": "#15444B",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "orso_suit_trim": {
+      "kind": "toon",
+      "base": "#507F73",
+      "shade": "#3C6172",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    }
+  },
+  "clip_check": {
+    "ok": true,
+    "pairs_checked": 332,
+    "frames": "tutti (passo 1)",
+    "intersections": {
+      "celebrate": {},
+      "error": {},
+      "idle": {},
+      "talking": {},
+      "waiting": {},
+      "working": {}
+    },
+    "stylus_grip_max_drift_mm": 0.0
+  }
+}

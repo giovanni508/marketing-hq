@@ -1298,3 +1298,53 @@ def hw_sun_clip(ctx, cfg, hw):
 
 
 HEADWEAR["sun_clip"] = hw_sun_clip
+
+
+# ---------------------------------------------------------------- CAPELLI: arruffati sotto il berretto (Orso)
+def hair_messy_beanie(ctx, cfg):
+    """Capelli castani arruffati che escono da sotto il berretto di lana: calotta bassa (coperta dal berretto),
+    ciuffi di frangia irregolari sulla fronte, ciocche sopra le orecchie che si aprono all'esterno e nuca arruffata.
+    Niente sopra la linea del berretto (vedi hero.headwear_beanie_lamp)."""
+    coll, M = ctx["coll"], ctx["mats"]
+    mats = [M["hair"], M["hair_accent"]]
+    objs, pn = [], {}
+
+    def cutf(dx, dy):
+        if dy < 0:
+            return 0.42 + 0.16 * min(1, -dy) ** 0.9
+        return 0.40 - 1.20 * min(1, dy) ** 1.1
+    objs.append(hair_cap(coll, mats, cutf, k=1.05))
+    bm = bmesh.new()
+    tips = []
+    fringe = [  # radice sotto il bordo del berretto, punte irregolari (arruffate) verso il basso e di lato
+        ((-62, 40, 1.00), (-70, 24, 1.07), (-80, 8, 1.12), 0.058, 0.020, -0.016),
+        ((-38, 42, 1.00), (-42, 26, 1.07), (-50, 12, 1.09), 0.062, 0.021, -0.010),
+        ((-14, 43, 1.00), (-12, 27, 1.07), (-20, 17, 1.08), 0.058, 0.020, 0.012),
+        ((10, 43, 1.00), (14, 27, 1.07), (8, 10, 1.07), 0.064, 0.021, -0.012),
+        ((34, 42, 1.00), (40, 26, 1.07), (46, 15, 1.08), 0.060, 0.021, 0.014),
+        ((58, 40, 1.00), (66, 24, 1.07), (78, 6, 1.12), 0.058, 0.020, 0.016),
+    ]
+    for r0, r1, r2, w, t, curl in fringe:
+        tips.append(lock(bm, [(0, r0), (0.5, r1), (1, r2)], w, t, tip_curl=curl, nrm_store=pn, rings=5, belly=0.40))
+    front = geo.make_object("hair_bangs", bm, coll, mats)
+    rig.assign_all(front, "head")
+    objs.append(front)
+    for side, bone in ((1, "hair_side_L"), (-1, "hair_side_R")):
+        bm = bmesh.new()
+        for ph, el1, el2, w, curl in ((88, 18, -16, 0.066, 0.020), (106, 14, -20, 0.070, -0.018), (124, 10, -18, 0.066, 0.022)):
+            lock(bm, [(0, (side * ph, 30, 1.00)), (0.5, (side * (ph + 6), el1 - 4, 1.08)), (1, (side * (ph + 12), el2, 1.22))], w, 0.022,
+                 nrm_store=pn, tip_curl=side * curl, rings=5, belly=0.45)
+        ob = geo.make_object(f"hair_side_{'L' if side == 1 else 'R'}", bm, coll, mats)
+        _side_weights(ob, side, bone)
+        objs.append(ob)
+    bm = bmesh.new()
+    for ph, curl in ((142, 0.018), (164, -0.014), (-174, 0.012), (-152, -0.018), (-132, 0.016)):
+        lock(bm, [(0, (ph, 12, 1.00)), (0.5, (ph, -10, 1.08)), (1, (ph + (12 if ph > 0 else -12), -38, 1.22))], 0.072, 0.024,
+             nrm_store=pn, tip_curl=curl, rings=5)
+    back = geo.make_object("hair_back", bm, coll, mats)
+    _back_weights(back)
+    objs.append(back)
+    return finish_hair(objs, pn, ctx, tips)
+
+
+HAIR["messy_beanie"] = hair_messy_beanie

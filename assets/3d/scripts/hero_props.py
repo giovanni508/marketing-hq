@@ -383,3 +383,170 @@ def build_holo_news_mug(ctx, cfg):
 
 
 props.PROPS["holo_news_mug"] = (bones_holo_news_mug, build_holo_news_mug)
+
+
+# ===================================================================================================== ORSO
+# Schedario volante (`drawer`, figlio di `root`): cassetto che fluttua alla destra di Orso, pieno di schede con le
+#   linguette di luce; `drawer_glow` (figlio di `drawer`) scala l'alone luminoso quando una scheda viene archiviata.
+# Scheda (`card`, figlia di `root`): nella mano destra; in `working` viene infilata nel cassetto (fotogramma per
+#   fotogramma nello spazio dell'armatura, come la tazza di Mira).
+# Lente d'ingrandimento (`lens`, figlia di `L_hand`, presa fissa nel pugno sinistro): la coda dell'osso e' il centro
+#   della lente.
+DRAWER_W, DRAWER_H, DRAWER_D = 0.150, 0.098, 0.150
+DRAWER_REST = Vector((-0.43, -0.02, 0.53))
+CARD_W, CARD_B, CARD_T = 0.080, 0.006, 0.060        # larghezza, parte nel pugno, parte che esce dalla presa
+LENS_R, LENS_HANDLE = 0.034, 0.050
+
+
+def card_image(name, ink_hex, tab_hex):
+    W, H = 256, 168
+    a = np.ones((H, W, 3), dtype=np.float32)
+    a[:] = props.c3("#F7F1E1")
+    ink, tab = np.array(props.c3(ink_hex)), np.array(props.c3(tab_hex))
+    a[18:44, W - 84:W - 14] = tab                 # linguetta colorata
+    a[56:60, 14:W - 14] = props.c3("#D9806E")     # riga rossa delle schede
+    for y in range(78, 160, 20):
+        a[y:y + 3, 14:W - 14] = props.c3("#9FC3CF")
+    a[66:76, 20:120] = ink
+    a[86:94, 20:170] = ink * 0.8 + 0.2
+    return np_image(name, a)
+
+
+def card_frame():
+    """Scheda nel pugno destro a riposo: origine nella presa, Z lungo la mano, faccia stampata verso -Y."""
+    S, E, W, T, d = arm_points("R")
+    Z = d.normalized()
+    Y = Vector((0, 1, 0))
+    X = Y.cross(Z).normalized()
+    c = W + d * 0.080
+    M = Matrix((X, Y, Z)).transposed().to_4x4()
+    M.translation = c
+    return M
+
+
+def drawer_to_rest():
+    return Matrix.Translation(DRAWER_REST)
+
+
+def bones_drawer_lens(cfg):
+    c, ax = grip_axis("L", off=0.045, tilt=0.0)
+    return [("lens", "L_hand", tuple(c), tuple(c + ax * (LENS_HANDLE + 0.006 + LENS_R)))]
+
+
+def build_drawer_lens(ctx, cfg):
+    p = cfg["prop"]
+    h = cfg["hero"]
+    arm = ctx["arm"]
+    cid = cfg["id"]
+    mat = ctx["mat"]
+    coll = ctx["coll"]
+    out = {"meshes": []}
+    m_body = hero.M_(ctx, "suit_dark")
+    m_front = hero.M_(ctx, "suit")
+    m_cream = hero.M_(ctx, "cream")
+    m_handle = mat("drawer_handle", h.get("emblem_accent", "#E8A33A"), (0.80, 0.62, 0.62), lit=1.1)
+    m_glow = hero.M_(ctx, "glow")
+    m_tab = glow_mat(ctx, "card_tab_light", p.get("tab", "#FFD27A"))
+    # ------------------------------------------------ cassetto (coordinate locali: origine al centro, fronte -Y)
+    bm = bmesh.new()
+    W2, H2, D2 = DRAWER_W / 2, DRAWER_H / 2, DRAWER_D / 2
+    box = bmesh.new()
+    bmesh.ops.create_cube(box, size=1.0)
+    for v in box.verts:
+        v.co = Vector((v.co.x * DRAWER_W, v.co.y * DRAWER_D, v.co.z * (DRAWER_H - 0.006) - 0.003))
+    bmesh.ops.bevel(box, geom=box.edges[:], offset=0.006, segments=1, affect="EDGES")
+    tmp = bpy.data.meshes.new("t")
+    box.to_mesh(tmp)
+    box.free()
+    bm.from_mesh(tmp)
+    bpy.data.meshes.remove(tmp)
+    # bordo superiore (cornice) e pila di schede avorio dentro
+    ring = [Vector((W2 * x, D2 * y, H2 - 0.002)) for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    geo.tube(bm, ring, [(0.0060, 0.0060)] * 4, seg=4, caps=("none", "none"), closed=True, up=Vector((0, 0, 1)), mat=0)
+    vs = [bm.verts.new(Vector((x, y, H2 - 0.001))) for x, y in ((-W2 + 0.010, -D2 + 0.012), (W2 - 0.010, -D2 + 0.012),
+                                                               (W2 - 0.010, D2 - 0.012), (-W2 + 0.010, D2 - 0.012))]
+    ft = bm.faces.new(vs)
+    if ft.normal.z < 0:
+        ft.normal_flip()
+    ft.material_index = 2
+    # linguette di luce che spuntano dalle schede (tre file)
+    for i, (x0, y0) in enumerate(((-0.040, -0.040), (0.016, -0.004), (-0.020, 0.032), (0.044, 0.050))):
+        tab = [(x0 - 0.012, H2 - 0.012), (x0 + 0.012, H2 - 0.012), (x0 + 0.010, H2 + 0.012), (x0 - 0.010, H2 + 0.012)]
+        outline_poly_prism(bm, tab, y0 - 0.0015, y0 + 0.0015, mat_front=4, mat_back=4, mat_side=4)
+    # frontale: pannello nel colore agente, maniglia ad arco ambra e porta-etichetta avorio
+    outline_poly_prism(bm, rounded_rect(DRAWER_W + 0.006, DRAWER_H + 0.004, 0.010, n=2), -D2 - 0.010, -D2 + 0.004,
+                       mat_front=1, mat_back=1, mat_side=0)
+    outline_poly_prism(bm, rounded_rect(0.050, 0.022, 0.004, n=1, cz=0.020), -D2 - 0.0135, -D2 - 0.009, mat_front=2, mat_back=2, mat_side=0)
+    hp = [Vector((-0.030, -D2 - 0.010, -0.016)), Vector((-0.024, -D2 - 0.024, -0.016)), Vector((0.024, -D2 - 0.024, -0.016)),
+          Vector((0.030, -D2 - 0.010, -0.016))]
+    geo.tube(bm, hp, [(0.0050, 0.0050)] * 4, seg=6, caps=("round", "round"), up=Vector((0, 0, 1)), mat=3)
+    # propulsore sotto: disco di luce
+    geo.tube(bm, [Vector((0, 0, -H2 - 0.002)), Vector((0, 0, -H2 - 0.010))], [0.030, 0.026], seg=12, caps=("none", "flat"), mat=0, twist=0.13)
+    geo.tube(bm, [Vector((0, 0, -H2 - 0.010)), Vector((0, 0, -H2 - 0.013))], [0.020, 0.018], seg=12, caps=("none", "flat"), mat=5, twist=0.13)
+    transform_bm(bm, drawer_to_rest())
+    drawer = geo.make_object("drawer", bm, coll, [m_body, m_front, m_cream, m_handle, m_tab, m_glow])
+    rig.assign_all(drawer, "drawer")
+    out["meshes"].append(drawer)
+    ctx["outline_special"]["drawer"] = 0.0035
+    # alone di luce (scala animata): cornice luminosa appena sopra il bordo
+    bm = bmesh.new()
+    ring = [Vector((W2 * x * 0.80, D2 * y * 0.78, H2 + 0.024)) for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+    geo.tube(bm, ring, [(0.0030, 0.0040)] * 4, seg=4, caps=("none", "none"), closed=True, up=Vector((0, 0, 1)), mat=0)
+    transform_bm(bm, drawer_to_rest())
+    halo = geo.make_object("drawer_glow", bm, ctx["face_coll"], [glow_mat(ctx, "drawer_light", p.get("light", h["glow"]))], smooth=False)
+    rig.assign_all(halo, "drawer_glow")
+    halo.visible_shadow = False
+    out["meshes"].append(halo)
+    # ------------------------------------------------ scheda (costruita nel pugno destro)
+    Mc = card_frame()
+    store_matrix(arm, "card_to_rest", Mc)
+    m_card = props.tex_material(ctx, "card", card_image(f"{cid}_card", "#2F3A3A", p.get("tab", "#E8A33A")))
+    bm = bmesh.new()
+    rect = [(-CARD_W / 2, -CARD_B), (CARD_W / 2, -CARD_B), (CARD_W / 2, CARD_T), (-CARD_W / 2, CARD_T)]
+    outline_poly_prism(bm, rect, -0.0016, 0.0016, mat_front=0, mat_back=1, mat_side=1,
+                       uv=lambda x, z: (0.5 + x / CARD_W, (z + CARD_B) / (CARD_B + CARD_T)))
+    transform_bm(bm, Mc)
+    card = geo.make_object("card", bm, coll, [m_card, m_cream], smooth=False)
+    rig.assign_all(card, "card")
+    out["meshes"].append(card)
+    ctx["outline_special"]["card"] = 0.0020
+    # ------------------------------------------------ lente d'ingrandimento nel pugno sinistro
+    c, ax = grip_axis("L", off=0.045, tilt=0.0)
+    n0 = Vector((0, -1, 0))
+    n0 = (n0 - ax * n0.dot(ax)).normalized()
+    side = ax.cross(n0).normalized()
+    lc = c + ax * (LENS_HANDLE + 0.006 + LENS_R)
+    m_lh = mat("lens_handle", h.get("lens_handle", "#5B3F2C"), TINT_DARK, lit=1.3)
+    bm = bmesh.new()
+    geo.tube(bm, [c - ax * 0.004, c + ax * LENS_HANDLE], [0.0080, 0.0072], seg=8, caps=("round", "flat"), mat=0, twist=0.2)
+    geo.tube(bm, [c + ax * LENS_HANDLE, c + ax * (LENS_HANDLE + 0.008)], [0.0060, 0.0060], seg=8, caps=("none", "none"), mat=1, twist=0.2)
+    ring = [lc + (ax * math.cos(2 * math.pi * k / 18) + side * math.sin(2 * math.pi * k / 18)) * LENS_R for k in range(18)]
+    geo.tube(bm, ring, [(0.0050, 0.0062)] * 18, seg=5, caps=("none", "none"), closed=True, up=n0, mat=1)
+    lens = geo.make_object("lens", bm, coll, [m_lh, hero.M_(ctx, "suit_dark")])
+    rig.assign_all(lens, "lens")
+    out["meshes"].append(lens)
+    ctx["outline_special"]["lens"] = 0.0025
+    bm = bmesh.new()
+    vs = [bm.verts.new(lc + (ax * math.cos(2 * math.pi * k / 18) + side * math.sin(2 * math.pi * k / 18)) * (LENS_R * 0.95)) for k in range(18)]
+    f = bm.faces.new(vs)
+    bmesh.ops.triangulate(bm, faces=[f])
+    glass = geo.make_object("lens_glass", bm, ctx["face_coll"], [hero.lens_material(ctx, h)], smooth=False)
+    rig.assign_all(glass, "lens")
+    out["meshes"].append(glass)
+    # ------------------------------------------------ ossa (dopo: servono le posizioni calcolate qui sopra)
+    add_bones(arm, [
+        ("drawer", "root", tuple(DRAWER_REST), tuple(DRAWER_REST + Vector((0, 0, 0.06)))),
+        ("drawer_glow", "drawer", tuple(DRAWER_REST + Vector((0, 0, H2))), tuple(DRAWER_REST + Vector((0, 0, H2 + 0.04)))),
+        ("card", "root", tuple(Mc.translation), tuple(Mc.translation + Mc.to_3x3() @ Vector((0, 0, 0.05)))),
+    ])
+    # fessura: la scheda entra a testa in giu' (Z della scheda verso il basso, faccia stampata verso lo spettatore)
+    slot = drawer_to_rest() @ Matrix.Translation(Vector((0.0, 0.004, H2 + 0.050))) @ Matrix.Rotation(math.pi, 4, "Y")
+    store_matrix(arm, "card_slot", slot)
+    store_matrix(arm, "drawer_to_rest", drawer_to_rest())
+    arm["drawer_dims"] = [DRAWER_W, DRAWER_H, DRAWER_D]
+    arm["grip_bones"] = ["lens"]
+    ctx["outline_skip"].update({"lens_glass", "drawer_glow"})
+    return out
+
+
+props.PROPS["drawer_lens"] = (bones_drawer_lens, build_drawer_lens)
