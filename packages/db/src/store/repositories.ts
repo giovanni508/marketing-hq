@@ -315,15 +315,37 @@ function drafts(g: Gateway): DraftRepository {
       }
       return mapDraft(await updateOne(g, 'drafts', [f.eq('id', draftId)], patch, 'bozza'));
     },
-    async claimExecution(draftId, leaseSeconds = 300) {
+    async claimExecution(draftId, leaseSeconds = 300, options = {}) {
       const rows = (await g.rpc(
         'claim_draft_execution',
-        { p_draft_id: draftId, p_lease_seconds: leaseSeconds },
+        { p_draft_id: draftId, p_lease_seconds: leaseSeconds, p_idempotent: options.idempotent !== false },
         'rows',
       )) as Row[];
       return rows[0] ? mapDraft(rows[0]) : null;
     },
+    async confirmExecutionOutcome(draftId, outcome, note) {
+      const row = await g.rpc(
+        'confirm_draft_execution_outcome',
+        { p_draft_id: draftId, p_outcome: outcome, p_note: note ?? null },
+        'row',
+      );
+      return mapDraft(row as Row);
+    },
     async markExecuted(draftId, result) {
+      if (result.unverified) {
+        const row = await g.rpc(
+          'complete_draft_execution_unverified',
+          {
+            p_draft_id: draftId,
+            p_attempt: result.attempt,
+            p_result: result.executionResult ?? null,
+            p_note: result.unverified.note,
+          },
+          'row',
+          { json: ['p_result'] },
+        );
+        return mapDraft(row as Row);
+      }
       const row = await g.rpc(
         'complete_draft_execution',
         {
@@ -337,6 +359,14 @@ function drafts(g: Gateway): DraftRepository {
         { json: ['p_result', 'p_drive_links'] },
       );
       return mapDraft(row as Row);
+    },
+    async beginExecution(draftId, attempt) {
+      const rows = (await g.rpc(
+        'begin_draft_execution',
+        { p_draft_id: draftId, p_attempt: attempt },
+        'rows',
+      )) as Row[];
+      return rows.length > 0;
     },
     async releaseExecution(draftId, attempt) {
       const rows = (await g.rpc(

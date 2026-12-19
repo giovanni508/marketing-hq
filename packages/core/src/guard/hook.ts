@@ -1,6 +1,12 @@
 import { appendFileSync, closeSync, openSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { decideToolUse, type GuardDecision, type GuardLogEntry, parsePolicy } from './policy.ts';
+import {
+  decideToolUse,
+  type GuardDecision,
+  type GuardLogEntry,
+  parsePolicy,
+  writeMismatch,
+} from './policy.ts';
 
 /** File della cartella della guardia (accanto a `policy.json`). */
 export const GUARD_FILES = {
@@ -10,7 +16,7 @@ export const GUARD_FILES = {
   writeLock: 'write.lock',
 } as const;
 
-export type GuardHookMode = 'pre' | 'start';
+export type GuardHookMode = 'pre' | 'post' | 'start';
 
 /** Uscita JSON di un hook `PreToolUse` (formato di Claude Code). */
 export interface PreToolUseOutput {
@@ -57,6 +63,22 @@ export function handleGuardEvent(
     return null;
   }
   const toolUseId = typeof event.tool_use_id === 'string' ? event.tool_use_id : '';
+  if (mode === 'post') {
+    // PostToolUse: l'input ESEGUITO (dopo tutti gli hook, anche di altre fonti) deve essere la chiamata approvata.
+    const tool = typeof event.tool_name === 'string' ? event.tool_name : '';
+    const isWrite = Boolean(policy.write?.tools.includes(tool));
+    const why = isWrite && policy.write ? writeMismatch(policy.write, event.tool_input) : null;
+    log(dir, {
+      at: now.toISOString(),
+      event: 'post_tool_use',
+      toolUseId,
+      tool,
+      kind: isWrite ? 'write' : 'other',
+      matches: why === null,
+      ...(why ? { reason: `input eseguito diverso da quello autorizzato: ${why}` } : {}),
+    });
+    return null;
+  }
   let d: GuardDecision = decideToolUse(policy, event);
   if (d.decision === 'allow' && d.kind === 'write' && !takeWriteLock(dir, toolUseId))
     d = {

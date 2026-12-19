@@ -352,9 +352,15 @@ export interface DraftRepository {
   /**
    * Presa in carico atomica dell'esecuzione (RPC `claim_draft_execution`): restituisce la bozza solo se è
    * approvata (o fallita, per un nuovo tentativo), nessun'altra esecuzione è in corso e restano tentativi.
-   * Altrimenti null. Due computer insieme: uno solo la prende.
+   * Altrimenti null. Due computer insieme: uno solo la prende. Una bozza con l'esito da verificare
+   * (`executionUnverifiedAt`) non si prende mai. `idempotent: false` (servizio senza chiave di idempotenza,
+   * es. Meta): una presa in carico scaduta senza esito rende la bozza "da verificare" invece di riprenderla.
    */
-  claimExecution(draftId: Id, leaseSeconds?: number): Promise<Draft | null>;
+  claimExecution(
+    draftId: Id,
+    leaseSeconds?: number,
+    options?: { idempotent?: boolean },
+  ): Promise<Draft | null>;
   /**
    * Esito dell'esecuzione presa in carico (RPC `complete_draft_execution`). `attempt` è `executionAttempts`
    * della bozza restituita da `claimExecution`: si chiude solo la propria presa in carico (un tentativo in
@@ -362,11 +368,33 @@ export interface DraftRepository {
    */
   markExecuted(
     draftId: Id,
-    result: { ok: boolean; executionResult: JsonValue; driveLinks?: DriveLink[]; attempt: number },
+    result: {
+      ok: boolean;
+      executionResult: JsonValue;
+      driveLinks?: DriveLink[];
+      attempt: number;
+      /**
+       * Esito ignoto (RPC `complete_draft_execution_unverified`): la bozza resta `failed` ma "da verificare",
+       * senza nuovi tentativi. `ok` è ignorato. `note` dice a chi conferma perché.
+       */
+      unverified?: { note: string };
+    },
   ): Promise<Draft>;
   /**
+   * Il Capo conferma com'è andata un'azione "da verificare" (RPC `confirm_draft_execution_outcome`, ruolo Capo
+   * verificato dal DB): `executed` = è avvenuta (la bozza diventa `executed`), `not_executed` = non è avvenuta
+   * (cade il blocco, si può ritentare). Registra chi, quando e la nota in `executionResult`.
+   */
+  confirmExecutionOutcome(draftId: Id, outcome: 'executed' | 'not_executed', note?: string): Promise<Draft>;
+  /**
+   * Segna che la run del tentativo `attempt` sta per partire (RPC `begin_draft_execution`): da qui la guardia
+   * può autorizzare la scrittura e la presa in carico non si rilascia più (`releaseExecution` risponde false).
+   */
+  beginExecution(draftId: Id, attempt: number): Promise<boolean>;
+  /**
    * Rilascia la presa in carico del tentativo `attempt` senza consumarlo (RPC `release_draft_execution`):
-   * solo quando l'esecuzione non è partita. False se la presa in carico non è più quella.
+   * solo quando l'esecuzione non è partita (mai dopo `beginExecution`). False se la presa in carico non è più
+   * quella o l'esecuzione è iniziata.
    */
   releaseExecution(draftId: Id, attempt: number): Promise<boolean>;
   lock(draftId: Id, seconds: number): Promise<Draft>;

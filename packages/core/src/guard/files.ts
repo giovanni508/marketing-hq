@@ -52,7 +52,8 @@ export function readGuardLog(logFile: string): GuardLogEntry[] {
     if (!line.trim()) continue;
     try {
       const e = JSON.parse(line) as GuardLogEntry;
-      if (e && (e.event === 'session_start' || e.event === 'pre_tool_use')) out.push(e);
+      if (e && (e.event === 'session_start' || e.event === 'pre_tool_use' || e.event === 'post_tool_use'))
+        out.push(e);
     } catch {
       /* riga troncata: non è una prova di nulla */
     }

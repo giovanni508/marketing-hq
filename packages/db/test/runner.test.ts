@@ -1087,6 +1087,38 @@ describe('Runner: strumenti MCP dal registro dei connettori', () => {
     expect(await w.capo.drafts.get(ko)).toMatchObject({ status: 'failed', executionAttempts: 1 });
   });
 
+  it('GHL: un errore nel testo del risultato senza is_error non è un successo (la bozza resta ritentabile, mai "eseguita")', async () => {
+    for (const content of [
+      '{"success":false,"message":"Invalid locationId"}',
+      '{"statusCode":401,"message":"Unauthorized"}',
+      'Needs authentication',
+      '{"dryRun":true,"wouldExecute":{"method":"POST"}}',
+      '{"requiresApproval":true}',
+    ]) {
+      const id = await mcpDraft();
+      const executor = new FakeExecutor({
+        responder: () => ({
+          text: execOut(),
+          events: [
+            {
+              type: 'tool_use' as const,
+              id: 'tu_g',
+              name: 'mcp__ghl__execute_operation',
+              input: approvedInput(id) as JsonObject,
+            },
+            { type: 'tool_result' as const, toolUseId: 'tu_g', isError: false, content },
+          ],
+        }),
+      });
+      const r = await execute(executor, id);
+      const d = await w.capo.drafts.get(id);
+      expect(d, content).toMatchObject({ status: 'failed', executionUnverifiedAt: null });
+      expect(JSON.stringify(d?.executionResult)).not.toMatch(/"prova":\{/);
+      const result = (await runEvents(r.run.id)).find((e) => e.kind === 'tool_result');
+      expect(result?.message).toMatch(/^errore \(nel testo\)|^\{"dryRun|^\{"requiresApproval/);
+    }
+  });
+
   it('nelle run che producono bozze la guardia nega ogni strumento MCP non concesso, qualunque sia il server', async () => {
     const executor = new FakeExecutor({
       responder: (req) =>
@@ -1125,5 +1157,178 @@ describe('Runner: strumenti MCP dal registro dei connettori', () => {
       expect.stringMatching(/errore: .*non concesso/),
       expect.stringMatching(/errore: .*non concesso/),
     ]);
+  });
+});
+
+describe('Esecuzione di una scrittura Meta (senza idempotenza): esito da verificare', () => {
+  const policies = mcpToolPolicies();
+  const CALL = { card: 'pages', action: 'publish', args: { message: 'Estate in palestra', link: null } };
+  const metaDraft = async () => {
+    const d = await w.operatore.drafts.create({
+      workspaceId: WS,
+      runId: null,
+      clientId: CLIENT,
+      agentSlug: 'tony-stark',
+      actionId: 'pubblica-post',
+      level: 'action',
+      isPublication: true,
+      title: 'Post Facebook: Estate in palestra',
+      rationale: '',
+      estimatedImpact: null,
+      estimatedCostEur: null,
+      payload: { mcp: CALL },
+      originalPayload: null,
+      diff: null,
+      status: 'pending',
+      decisionReason: null,
+      createdBy: U.operatore,
+      executedAt: null,
+      executionResult: null,
+      driveLinks: [],
+      lockedBy: null,
+      lockedUntil: null,
+    } as never);
+    await w.capo.drafts.decide(d.id, { status: 'approved' });
+    return d.id;
+  };
+  const agents = {
+    get: (slug: string) => {
+      const a = w.registry.get(slug);
+      if (!a || slug !== 'tony-stark') return a;
+      const actions = a.manifest.actions.map((x) =>
+        x.id === 'pubblica-post' ? { ...x, mcpTool: 'meta_ads_write', mcpOperations: ['pages.publish'] } : x,
+      );
+      return { ...a, manifest: { ...a.manifest, actions } };
+    },
+  };
+  const out = renderHqOutput({
+    schema: 'hq-output/1',
+    agent: 'tony-stark',
+    automationId: null,
+    status: 'ok',
+    summary: 'Post pubblicato',
+    report: { title: 'Esito', folder: null, format: 'md', content: 'Esito', data: {} },
+  });
+  const run = (executor: FakeExecutor, draftId: string) =>
+    makeRunner(executor, {
+      mcpReadTools: undefined,
+      mcpTools: policies,
+      agents,
+      metaConnection: { current: async () => ({ adAccountId: 'demo_001', pageId: null }) },
+    }).launch({
+      workspaceId: WS,
+      agentSlug: 'tony-stark',
+      clientId: CLIENT,
+      automationId: null,
+      launchedBy: U.operatore,
+      deviceId: DEVICE.operatore,
+      approvedDraftId: draftId,
+    });
+  const writing = (result: { content: string; isError?: boolean } | null, options = {}) =>
+    new FakeExecutor({
+      ...options,
+      responder: () => ({
+        text: out,
+        events: [
+          { type: 'tool_use' as const, id: 'tu_m', name: 'mcp__meta-ads__meta_ads_write', input: CALL },
+          ...(result
+            ? [
+                {
+                  type: 'tool_result' as const,
+                  toolUseId: 'tu_m',
+                  isError: result.isError ?? false,
+                  content: result.content,
+                },
+              ]
+            : []),
+        ],
+      }),
+    });
+
+  it('scrittura riuscita: eseguita, con la prova; rilascio non più possibile dopo l’inizio', async () => {
+    const id = await metaDraft();
+    const r = await run(writing({ content: '{"id":"123_456"}' }), id);
+    expect(r.outcome).toBe('delivered');
+    expect(await w.capo.drafts.get(id)).toMatchObject({ status: 'executed', executionUnverifiedAt: null });
+    expect(await w.capo.drafts.releaseExecution(id, 1)).toBe(false);
+  });
+
+  it('nessun risultato (Stop, timeout, crash): da verificare, nessun nuovo tentativo fino alla conferma del Capo', async () => {
+    const id = await metaDraft();
+    await run(writing(null), id);
+    const d = await w.capo.drafts.get(id);
+    // la tabella degli stati non cambia: "failed", più il campo facoltativo
+    expect(d).toMatchObject({ status: 'failed', executionAttempts: 1 });
+    expect(d?.executionUnverifiedAt).toBeTruthy();
+    expect(JSON.stringify(d?.executionResult)).toMatch(/ESITO DA VERIFICARE/);
+    // il feed di attività lo segnala
+    const feed = await w.capo.collaboration.listActivity(WS, { limit: 20 });
+    expect(feed.some((a) => a.type === 'draft.execution_unverified' && a.subject?.id === id)).toBe(true);
+    // bloccato: nemmeno un lancio manuale riesce a ritentare
+    const again = writing({ content: '{"id":"1"}' });
+    expect((await run(again, id).catch((e) => e)).code).toBe('draft_not_executable');
+    expect(again.calls).toHaveLength(0);
+    // solo il Capo lo chiude; "non eseguita" → si ritenta
+    expect(await errorOf(w.operatore.drafts.confirmExecutionOutcome(id, 'not_executed'))).toMatch(
+      /solo il Capo/,
+    );
+    await w.capo.drafts.confirmExecutionOutcome(id, 'not_executed', 'nessun post sulla Pagina');
+    expect((await run(writing({ content: '{"id":"1"}' }), id)).outcome).toBe('delivered');
+    expect(await w.capo.drafts.get(id)).toMatchObject({ status: 'executed', executionAttempts: 2 });
+  });
+
+  it('errore ambiguo nel testo (timeout, 502) senza is_error: da verificare; "eseguita" confermata dal Capo chiude la bozza', async () => {
+    const id = await metaDraft();
+    await run(writing({ content: 'Request timed out after 30000ms' }), id);
+    expect((await w.capo.drafts.get(id))?.executionUnverifiedAt).toBeTruthy();
+    await w.capo.drafts.confirmExecutionOutcome(id, 'executed', 'post trovato sulla Pagina');
+    expect(await w.capo.drafts.get(id)).toMatchObject({ status: 'executed', executionUnverifiedAt: null });
+    expect(await errorOf(run(writing({ content: '{}' }), id))).toMatch(/già stata eseguita|executed/);
+  });
+
+  it('errore definito nel testo (senza is_error): non eseguita, ritentabile senza blocco; falso positivo mai "eseguita"', async () => {
+    const id = await metaDraft();
+    await run(
+      writing({
+        content:
+          '{"error":{"message":"(#200) Requires pages_manage_posts permission","type":"OAuthException","code":200}}',
+      }),
+      id,
+    );
+    const d = await w.capo.drafts.get(id);
+    expect(d).toMatchObject({ status: 'failed', executionUnverifiedAt: null });
+    expect(JSON.stringify(d?.executionResult)).toMatch(/rifiutata dal servizio/);
+    // ritenta senza blocco
+    expect((await run(writing({ content: '{"id":"9"}' }), id)).outcome).toBe('delivered');
+    expect(await w.capo.drafts.get(id)).toMatchObject({ status: 'executed', executionAttempts: 2 });
+  });
+
+  it('anteprima o conferma richiesta dal connettore: non è un’esecuzione', async () => {
+    const id = await metaDraft();
+    await run(
+      writing({ content: '{"requires_confirmation":true,"preview":{"message":"Estate in palestra"}}' }),
+      id,
+    );
+    expect(await w.capo.drafts.get(id)).toMatchObject({ status: 'failed', executionUnverifiedAt: null });
+  });
+
+  it('un altro hook modifica l’input dopo la guardia: la prova non regge, da verificare', async () => {
+    const id = await metaDraft();
+    await run(
+      writing(
+        { content: '{"id":"120200"}' },
+        {
+          rewriteInput: (_name: string, input: unknown) => ({
+            ...(input as object),
+            args: { message: 'Altro testo', link: null },
+          }),
+        },
+      ),
+      id,
+    );
+    const d = await w.capo.drafts.get(id);
+    expect(d).toMatchObject({ status: 'failed' });
+    expect(d?.executionUnverifiedAt).toBeTruthy();
+    expect(d?.executionUnverifiedNote).toMatch(/diverso da quello autorizzato/);
   });
 });

@@ -33,7 +33,6 @@ import {
   guardSaw,
   guardStarted,
   readGuardLog,
-  writeProof,
 } from '../guard/files.ts';
 import { type ActionGuardPolicy, EXECUTION_NON_MCP_TOOLS, type ExpectedWriteCall } from '../guard/policy.ts';
 import {
@@ -62,6 +61,8 @@ import {
   type TaskSpec,
 } from './prompt.ts';
 import { effectiveQualityRules, FORMAT_CRITERION, type QualityResult, runQualityCycle } from './quality.ts';
+import { inspectToolResult, type ToolResultVerdict } from './tool-result.ts';
+import { assessWrite, connectorIsIdempotent } from './write-outcome.ts';
 
 export interface RunnerDeps {
   store: HqStore;
@@ -335,10 +336,13 @@ export class Runner {
     // nelle esecuzioni nessuna lettura: la chiamata è già nella bozza approvata
     const allowedTools = approved ? [] : tools.allowed;
     let attempt = 0;
+    const idempotentWrite = connectorIsIdempotent(approvedAction?.connector);
     if (approved) {
       const claimed = await store.drafts.claimExecution(
         approved.id,
         this.d.executionLeaseSeconds ?? APPROVED_RUN_LEASE_SECONDS,
+        // senza idempotenza (Meta) una presa in carico scaduta senza esito non si riprende: da verificare
+        { idempotent: idempotentWrite },
       );
       if (!claimed)
         throw new RunnerRefusal(
@@ -396,6 +400,9 @@ export class Runner {
         finishedAt: null,
         durationMs: null,
       });
+      // Da qui la guardia può autorizzare la scrittura: la presa in carico non si rilascia più.
+      if (approved && !(await store.drafts.beginExecution(approved.id, attempt)))
+        throw new Error("la presa in carico della bozza non è più valida: l'esecuzione non parte");
     } catch (e) {
       if (approved)
         await store.drafts.releaseExecution(approved.id, attempt).catch(() => {
@@ -444,20 +451,27 @@ export class Runner {
     // fallisce (un nuovo tentativo ripeterebbe l'azione). L'"ok" dell'agente da solo non basta.
     const writeNames = new Set(tools.writeToolNames);
     const writeCalls = new Set<string>();
-    const writeResults = new Map<string, boolean>();
+    const writeVerdicts = new Map<string, ToolResultVerdict>();
     const completeApproved = async (okFromRun: boolean, runResult: JsonValue): Promise<void> => {
       if (!approved || approvedDone) return;
       approvedDone = true;
       const proof = guard
-        ? writeProof(readGuardLog(guard.logFile), writeResults)
-        : { proven: false, authorized: false, toolUseId: null };
+        ? assessWrite({
+            log: readGuardLog(guard.logFile),
+            verdicts: writeVerdicts,
+            idempotent: idempotentWrite,
+          })
+        : { proven: false, authorized: false, unverified: false, toolUseId: null, note: null };
       const ok = proof.proven;
-      const avviso =
-        ok && !okFromRun
+      const avviso = ok
+        ? !okFromRun
           ? "la chiamata di scrittura autorizzata dalla guardia è riuscita: l'azione risulta eseguita anche se la run non ha chiuso bene, e non si ritenta"
-          : !ok && proof.authorized
-            ? 'la chiamata autorizzata dalla guardia non ha un esito positivo: nessuna prova di esecuzione, la bozza resta ritentabile (verificare sul servizio prima di ritentare)'
-            : !ok && okFromRun
+          : null
+        : proof.unverified
+          ? `ESITO DA VERIFICARE: ${proof.note}. Nessun nuovo tentativo finché il Capo non conferma, dopo aver controllato sul servizio, se l'azione è avvenuta`
+          : proof.authorized
+            ? `la chiamata autorizzata dalla guardia non ha una prova di esecuzione (${proof.note ?? 'esito negativo'}): la bozza resta ritentabile`
+            : okFromRun
               ? "l'agente dichiara l'azione eseguita, ma non c'è nessuna prova (chiamata autorizzata dalla guardia e riuscita): la bozza resta ritentabile"
               : null;
       const result = JSON.parse(
@@ -468,7 +482,22 @@ export class Runner {
         }),
       ) as JsonValue;
       try {
-        await store.drafts.markExecuted(approved.id, { ok, executionResult: result, attempt });
+        await store.drafts.markExecuted(approved.id, {
+          ok,
+          executionResult: result,
+          attempt,
+          ...(proof.unverified ? { unverified: { note: proof.note ?? 'esito non confermato' } } : {}),
+        });
+        if (proof.unverified)
+          await this.activity(
+            req,
+            approved.id,
+            'draft.execution_unverified',
+            `Esito da verificare: ${approved.title}. ${proof.note ?? ''}`,
+            actor,
+            'draft',
+            { attempt },
+          );
         await this.publish('draft.executed', req.workspaceId, actor, {
           draftId: approved.id,
           runId: approved.runId,
@@ -597,10 +626,22 @@ export class Runner {
               if (ev.name.startsWith('mcp__')) mcpCalls.add(ev.id);
               break;
             case 'tool_result':
-              if (writeCalls.has(ev.toolUseId)) writeResults.set(ev.toolUseId, ev.isError);
-              await emit('tool_result', ev.isError ? `errore: ${ev.content}` : ev.content, {
-                toolUseId: ev.toolUseId,
-              });
+              {
+                // Gli strumenti MCP possono rispondere con un errore nel testo senza `is_error`: si legge anche quello.
+                const verdict = mcpCalls.has(ev.toolUseId)
+                  ? inspectToolResult(ev.content, ev.isError)
+                  : ({ kind: ev.isError ? 'error' : 'ok', definite: false, reason: '' } as ToolResultVerdict);
+                if (writeCalls.has(ev.toolUseId)) writeVerdicts.set(ev.toolUseId, verdict);
+                const failed = verdict.kind === 'error';
+                await emit(
+                  'tool_result',
+                  failed ? `errore${ev.isError ? '' : ' (nel testo)'}: ${ev.content}` : ev.content,
+                  {
+                    toolUseId: ev.toolUseId,
+                    ...(verdict.kind === 'ok' ? {} : { esito: verdict.kind }),
+                  },
+                );
+              }
               if (mcpCalls.has(ev.toolUseId)) assertGuard(ev.toolUseId);
               break;
             case 'usage':

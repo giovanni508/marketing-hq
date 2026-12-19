@@ -7,6 +7,7 @@ import {
   ACTION_GUARD_SCRIPT,
   buildClaudeArgs,
   FakeExecutor,
+  isolationFromPluginIds,
   LocalCliExecutor,
   newParseState,
   parseStreamLine,
@@ -28,11 +29,11 @@ async function collect(it: AsyncIterable<ClaudeStreamEvent>): Promise<ClaudeStre
 }
 
 /** Finto eseguibile: stampa stream-json come il CLI vero e fa l'eco degli argomenti e dello stdin. */
-function fakeCli(script: string): { command: string; commandArgs: string[] } {
+function fakeCli(script: string): { command: string; commandArgs: string[]; isolatePlugins: false } {
   const dir = mkdtempSync(join(tmpdir(), 'hq-fakecli-'));
   const file = join(dir, 'fake-claude.mjs');
   writeFileSync(file, script);
-  return { command: process.execPath, commandArgs: [file] };
+  return { command: process.execPath, commandArgs: [file], isolatePlugins: false };
 }
 
 const STREAM_SCRIPT = `
@@ -275,8 +276,68 @@ describe('buildClaudeArgs: guardia delle azioni e impostazioni personali', () =>
     expect(buildClaudeArgs(request)).not.toContain('--settings');
   });
 
+  it("PostToolUse registra l'input davvero eseguito (dopo gli altri hook), con gli stessi vincoli di avvio", () => {
+    const settings = JSON.parse(
+      buildClaudeArgs(guarded)[buildClaudeArgs(guarded).indexOf('--settings') + 1] ?? '{}',
+    );
+    expect(settings.hooks.PostToolUse[0].matcher).toBe('*');
+    expect(settings.hooks.PostToolUse[0].hooks[0]).toMatchObject({
+      args: [ACTION_GUARD_SCRIPT, 'post', guarded.actionGuard.policyFile],
+    });
+  });
+
   it('i due esecutori dichiarano di saper installare la guardia', () => {
     expect(new LocalCliExecutor().supportsActionGuard).toBe(true);
     expect(new FakeExecutor().supportsActionGuard).toBe(true);
+  });
+});
+
+describe('isolamento delle run da plugin e hook personali', () => {
+  const ids = [
+    'superpowers@claude-plugins-official',
+    'impeccable@skills-locali',
+    'marketing@synced',
+    'cc-plugin-privacy@builtin',
+  ];
+
+  it('spegne ogni plugin installato e i plugin sincronizzati da claude.ai; non spegne gli hook (spegnerebbe anche la guardia)', () => {
+    const isolation = isolationFromPluginIds(ids);
+    expect(isolation).toEqual({
+      syncClaudeAiPlugins: false,
+      enabledPlugins: { 'superpowers@claude-plugins-official': false, 'impeccable@skills-locali': false },
+    });
+    const guarded = {
+      ...request,
+      actionGuard: { policyFile: join(tmpdir(), 'hq-guard-x', 'policy.json'), logFile: 'guard.log' },
+    };
+    const args = buildClaudeArgs(guarded, {}, isolation);
+    // la sorgente user resta: senza, spariscono anche i connettori di claude.ai (verificato dal vivo)
+    expect(args[args.indexOf('--setting-sources') + 1]).toBe('user');
+    const settings = JSON.parse(args[args.indexOf('--settings') + 1] ?? '{}');
+    expect(settings.syncClaudeAiPlugins).toBe(false);
+    expect(settings.enabledPlugins['superpowers@claude-plugins-official']).toBe(false);
+    expect(settings.disableAllHooks).toBe(false);
+    expect(settings.hooks.PreToolUse).toBeDefined();
+    // anche senza guardia le impostazioni di isolamento ci sono
+    const plain = buildClaudeArgs(request, {}, isolation);
+    expect(JSON.parse(plain[plain.indexOf('--settings') + 1] ?? '{}')).not.toHaveProperty('hooks');
+  });
+
+  it("l'esecutore legge i plugin installati e li spegne in ogni run; se non riesce a elencarli la run non parte", async () => {
+    const dump = `
+      const a = process.argv.slice(2);
+      if (a[0] === 'plugin') { console.log(JSON.stringify([{ id: 'superpowers@claude-plugins-official' }, { id: 'x@synced' }])); process.exit(0); }
+      ${STREAM_SCRIPT}`;
+    const cli = fakeCli(dump);
+    const ex = new LocalCliExecutor({ command: cli.command, commandArgs: cli.commandArgs });
+    const events = await collect(ex.run(request));
+    const text = events
+      .filter((e) => e.type === 'text')
+      .map((e) => (e as { text: string }).text)
+      .join('\n');
+    expect(text).toMatch(/--settings\|\{[^|]*superpowers@claude-plugins-official[^|]*false/);
+    const broken = fakeCli(`process.exit(1);`);
+    const ex2 = new LocalCliExecutor({ command: broken.command, commandArgs: broken.commandArgs });
+    await expect(collect(ex2.run(request))).rejects.toThrow(/impossibile isolare/);
   });
 });
