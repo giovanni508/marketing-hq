@@ -1,42 +1,42 @@
 {
   "agente": "charles-xavier",
   "soglia": 4.5,
-  "nota": "La soglia vale su ogni criterio. Un briefing che riporta dati corretti senza sceglierne le priorità vale al massimo 3 in pertinenza-priorita.",
+  "nota": "La soglia vale su ogni criterio. Un briefing che riporta dati corretti senza sceglierne le priorità vale al massimo 3 in pertinenza-priorita. I livelli 5 sono raggiungibili con i soli dati della run: un calcolo scritto per esteso (valori, operazione, risultato) vale quanto uno fatto con uno strumento; un elemento che nella fonte non ha link si raggiunge con il percorso nell'app; un dato con volume insufficiente dichiarato tale non è un difetto.",
   "criteri": {
     "pertinenza-priorita": {
       "1": "Nessuna priorità, elenco indistinto di tutto ciò che è successo.",
       "2": "Priorità presenti ma sbagliate (prima le cose informative, dopo quelle urgenti) o non adatte al ruolo del destinatario.",
       "3": "Priorità corrette ma troppe (oltre il massimo) o senza motivo ('perché oggi').",
       "4": "Priorità giuste e motivate; l'ordine tra due voci è discutibile.",
-      "5": "Massimo il numero previsto, ordinate per urgenza × impatto, adatte al ruolo (es. al Manager le approvazioni dei suoi clienti), ognuna con il motivo per cui è di oggi."
+      "5": "Massimo il numero previsto, ordinate per scadenza di oggi × impatto, adatte al ruolo (al Manager le approvazioni dei suoi clienti; ciò che decide solo il Capo indicato come tale, non come suo compito), ognuna con il motivo per cui è di oggi; i materiali nuovi che cambiano il lavoro in corso collegati alla bozza o all'appuntamento che toccano."
     },
     "accuratezza-dati": {
       "1": "Numeri o appuntamenti inventati.",
       "2": "Un numero sbagliato o un calcolo a mente errato (variazione percentuale non corrispondente ai dati).",
       "3": "Numeri corretti ma senza fonte o senza periodo.",
       "4": "Numeri corretti con fonte; una soglia di volume minimo non applicata.",
-      "5": "Ogni numero viene da MCP o HQ con fonte e periodo, variazioni calcolate in codice, segnalate solo oltre soglia e con volumi sufficienti."
+      "5": "Ogni numero viene da MCP o HQ con fonte e periodo; ogni variazione mostra i valori di partenza e il risultato corretto, calcolato in modo verificabile (strumento di esecuzione o calcolo scritto per esteso); variazioni segnalate solo oltre soglia e con volumi sufficienti, il dato non significativo dichiarato tale."
     },
     "completezza-fonti": {
       "1": "Sezioni intere mancanti senza spiegazione.",
       "2": "Una fonte non raggiungibile ignorata in silenzio (il destinatario crede che non ci sia nulla).",
       "3": "Tutte le sezioni presenti ma la sezione Fonti è assente o incompleta.",
       "4": "Fonti dichiarate; una mancanza segnalata solo in fondo, non dove pesa.",
-      "5": "Tutte le sezioni attive coperte, finestra temporale esplicita, fonti lette con orario, fonti mancanti dichiarate nella sezione Fonti e in warnings con l'effetto sul briefing."
+      "5": "Tutte le sezioni attive coperte, finestra temporale esplicita, fonti lette con l'orario di lettura (quello della run se la fonte non lo riporta), fonti mancanti dichiarate nella sezione Fonti e in warnings con l'effetto sul briefing."
     },
     "sintesi": {
       "1": "Più pagine, ripetizioni, testo confuso.",
       "2": "Troppo lungo o con frasi generiche ('giornata ricca di impegni').",
       "3": "Leggibile ma con dettagli inutili (clienti senza novità elencati).",
-      "4": "Una pagina, qualche riga sacrificabile.",
-      "5": "Si legge in due minuti: la riga d'apertura dice la cosa più importante, niente ripetizioni, clienti senza novità omessi."
+      "4": "Una pagina, ma qualche riga sacrificabile o una voce ripetuta in due sezioni invece del rimando.",
+      "5": "Si legge in due minuti (circa 300 parole): la riga d'apertura dice la cosa più importante, ogni voce compare una volta sola (dopo le priorità solo rimandi), niente saluti né frasi generiche, clienti senza novità omessi."
     },
     "azionabilita": {
       "1": "Nessuna azione suggerita.",
       "2": "Azioni vaghe ('controllare le campagne').",
-      "3": "Azioni chiare ma senza link o riferimenti.",
-      "4": "Azioni con link; una senza prossimo passo preciso.",
-      "5": "Ogni priorità ha un prossimo passo concreto e il link diretto (bozza, lead, campagna, file)."
+      "3": "Azioni chiare ma senza link né percorso per arrivarci.",
+      "4": "Azioni con link o percorso; una senza prossimo passo preciso.",
+      "5": "Ogni priorità ha un prossimo passo concreto e il link diretto (bozza, lead, campagna, file) o, se la fonte non lo fornisce, il percorso preciso nell'app per arrivarci."
     }
   }
 }
