@@ -58,11 +58,15 @@ export function textHashOf(text: string): string {
 
 /** Toglie i token del bot (`bot123:ABC…`) e gli URL della Bot API da un messaggio d'errore. */
 export function redactSecrets(message: string): string {
-  return message
-    .replace(/https?:\/\/api\.telegram\.org\/\S*/gi, '[url della Bot API]')
-    .replace(/bot\d{3,}:[A-Za-z0-9_-]{20,}/g, 'bot[token]')
-    .replace(/\b\d{6,}:[A-Za-z0-9_-]{30,}\b/g, '[token]')
-    .slice(0, 300);
+  return (
+    message
+      .replace(/https?:\/\/api\.telegram\.org\/\S*/gi, '[url della Bot API]')
+      .replace(/bot\d{3,}:[A-Za-z0-9_-]{20,}/g, 'bot[token]')
+      .replace(/\b\d{6,}:[A-Za-z0-9_-]{30,}\b/g, '[token]')
+      // la sola parte segreta di un token (35 caratteri che iniziano per AA), anche senza l'id davanti
+      .replace(/\bAA[A-Za-z0-9_-]{30,}\b/g, '[token]')
+      .slice(0, 300)
+  );
 }
 
 /**

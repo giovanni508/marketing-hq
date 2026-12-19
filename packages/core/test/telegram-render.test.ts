@@ -437,6 +437,8 @@ describe('utilità', () => {
     const clean = redactSecrets(e);
     expect(clean).not.toMatch(/AAEhBP0av18|api\.telegram\.org/);
     expect(redactSecrets('chiave 123456789:AAEhBP0av18_N6MZSa5LQJEbvZOv7Fyk3Q8')).not.toMatch(/AAEhBP/);
+    // anche la sola parte segreta, senza l'id
+    expect(redactSecrets('rifiutato AAEhBP0av18_N6MZSa5LQJEbvZOv7Fyk3Q8 da Telegram')).not.toMatch(/AAEhBP/);
   });
 
   it('hash stabile e diverso per testi diversi; cleanLine scarta ciò che non va nel gruppo', () => {

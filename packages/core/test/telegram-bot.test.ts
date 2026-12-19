@@ -103,6 +103,95 @@ describe('cosa il bot ignora senza toccare il DB oltre all’idempotenza', () =>
     expect(store.updates.record).toHaveBeenLastCalledWith(77, 'other');
   });
 
+  describe('codici di collegamento (revisione di feat/telegram-vero)', () => {
+    const PRIVATE = { id: 7001, type: 'private' as const };
+    const GOOD = 'a1b2c3d4e5f60718293a';
+
+    it.each([
+      ['/start abc\u0000def', PRIVATE, ADA],
+      ['/collega abc\u0000', GROUP, ADA],
+      ['/ordine fai\u0000 X', GROUP, ADA],
+    ])(
+      'un U+0000 nel testo (%j) rende l’update invalido: il DB non viene toccato',
+      async (text, chat, from) => {
+        const { bot, store, up } = setup();
+        const out = await bot.handleUpdate(up.message({ chat, from, text }));
+        expect(out.status).toBe('invalid');
+        expect(store.links.consumeUserCode).not.toHaveBeenCalled();
+        expect(store.groups.consumeGroupCode).not.toHaveBeenCalled();
+        expect(store.proposals.create).not.toHaveBeenCalled();
+      },
+    );
+
+    it('U+0000 nel nome o nel titolo del gruppo: invalido', async () => {
+      const { bot, store, up } = setup();
+      expect(
+        (
+          await bot.handleUpdate(
+            up.message({ chat: PRIVATE, from: { id: 7001, firstName: 'Ad\u0000a' }, text: `/start ${GOOD}` }),
+          )
+        ).status,
+      ).toBe('invalid');
+      expect(
+        (
+          await bot.handleUpdate(
+            up.message({ chat: { ...GROUP, title: 'G\u0000' }, from: ADA, text: `/collega ${GOOD}` }),
+          )
+        ).status,
+      ).toBe('invalid');
+      expect(store.links.consumeUserCode).not.toHaveBeenCalled();
+      expect(store.groups.consumeGroupCode).not.toHaveBeenCalled();
+    });
+
+    it('un codice che non ha la forma giusta non arriva al DB e l’avviso è uno solo al minuto', async () => {
+      const { bot, store, up } = setup();
+      for (const code of ['abc', 'zzzzzzzzzzzzzzzzzzzz', `${GOOD}0`])
+        await bot.handleUpdate(up.message({ chat: PRIVATE, from: ADA, text: `/start ${code}` }));
+      await bot.handleUpdate(up.message({ chat: GROUP, from: ADA, text: '/collega tanto' }));
+      expect(store.links.consumeUserCode).not.toHaveBeenCalled();
+      expect(store.groups.consumeGroupCode).not.toHaveBeenCalled();
+      const keys = (store.outbox.enqueueNotice.mock.calls as unknown as Array<[unknown]>).map(
+        (c) => (c[0] as { dedupeKey?: string }).dedupeKey,
+      );
+      expect(keys).toHaveLength(4);
+      expect(new Set(keys).size).toBe(1);
+      expect(keys[0]).toMatch(/^code_format:7001:/);
+    });
+
+    it('un codice giusto arriva al DB', async () => {
+      const { bot, store, up } = setup();
+      await bot.handleUpdate(up.message({ chat: PRIVATE, from: ADA, text: `/start ${GOOD}` }));
+      expect(store.links.consumeUserCode).toHaveBeenCalledTimes(1);
+    });
+
+    it('oltre il limite di tentativi l’avviso "troppi tentativi" ha una chiave all’ora: 40 /start sbagliati = una riga', async () => {
+      const { bot, store, up } = setup();
+      store.links.consumeUserCode.mockResolvedValue({
+        status: 'rate_limited',
+        workspaceId: null,
+        userId: null,
+      } as never);
+      store.groups.consumeGroupCode.mockResolvedValue({
+        status: 'rate_limited',
+        groupId: null,
+        clientId: null,
+        workspaceId: null,
+      } as never);
+      for (let i = 0; i < 20; i++)
+        await bot.handleUpdate(up.message({ chat: PRIVATE, from: ADA, text: `/start ${GOOD}` }));
+      for (let i = 0; i < 20; i++)
+        await bot.handleUpdate(up.message({ chat: GROUP, from: ADA, text: `/collega ${GOOD}` }));
+      const calls = (store.outbox.enqueueNotice.mock.calls as unknown as Array<[unknown]>).map(
+        (c) => c[0] as { notice: string; dedupeKey?: string },
+      );
+      expect(calls).toHaveLength(40);
+      expect(calls.every((c) => c.notice === 'code_rate_limited')).toBe(true);
+      expect(new Set(calls.map((c) => c.dedupeKey))).toEqual(
+        new Set([expect.stringMatching(/^code_rate_limited:7001:\d{4}-/)]),
+      );
+    });
+  });
+
   it('un errore interno non esce dal bot e non porta segreti', async () => {
     const lines: string[] = [];
     const store = stubStore();

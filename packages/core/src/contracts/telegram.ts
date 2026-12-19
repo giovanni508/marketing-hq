@@ -190,17 +190,29 @@ export const TelegramChatMemberUpdated = z.object({
 });
 export type TelegramChatMemberUpdated = z.infer<typeof TelegramChatMemberUpdated>;
 
+/** True se una stringa, a qualunque profondità, contiene U+0000. */
+function hasNulChar(v: unknown): boolean {
+  if (typeof v === 'string') return v.includes('\u0000');
+  if (Array.isArray(v)) return v.some(hasNulChar);
+  if (v && typeof v === 'object') return Object.values(v).some(hasNulChar);
+  return false;
+}
+
 /**
  * Update della Bot API (webhook in produzione, telefono simulato in Fase 1). Si chiede a Telegram solo
  * `allowed_updates = ["message", "callback_query", "my_chat_member"]`; un update che non passa lo schema si ignora
  * (registrato solo con `update_id` e tipo, mai il contenuto).
  */
-export const TelegramUpdate = z.object({
-  update_id: z.number().int().nonnegative(),
-  message: TelegramMessage.optional(),
-  callback_query: TelegramCallbackQuery.optional(),
-  my_chat_member: TelegramChatMemberUpdated.optional(),
-});
+export const TelegramUpdate = z
+  .object({
+    update_id: z.number().int().nonnegative(),
+    message: TelegramMessage.optional(),
+    callback_query: TelegramCallbackQuery.optional(),
+    my_chat_member: TelegramChatMemberUpdated.optional(),
+  })
+  // Postgres non ammette U+0000 in un testo: una stringa così (testo, nome, titolo del gruppo, codice) farebbe fallire
+  // l'update a metà. Telegram non ne manda: è un update non valido e si ignora (esito `invalid`, nessun 5xx da rimandare).
+  .refine((u) => !hasNulChar(u), { message: 'carattere U+0000 in una stringa' });
 export type TelegramUpdate = z.infer<typeof TelegramUpdate>;
 
 /** Aggiornamenti richiesti a Telegram (`setWebhook.allowed_updates`). */

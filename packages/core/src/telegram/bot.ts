@@ -103,6 +103,10 @@ const ACTION_NOTICE: Partial<Record<TelegramActionClaim['status'], TelegramNotic
 };
 
 const hourBucket = (d: Date): string => d.toISOString().slice(0, 13);
+const minuteBucket = (d: Date): string => d.toISOString().slice(0, 16);
+
+/** Un codice di collegamento è di 20 caratteri esadecimali: altro non può essere valido e non serve chiedere al DB. */
+const CODE_FORMAT = /^[0-9a-f]{20}$/i;
 
 type Command = ReturnType<typeof parseTelegramCommand>;
 
@@ -213,6 +217,16 @@ export class TelegramBot {
   ): Promise<UpdateOutcome> {
     const code = cmd?.command === 'start' ? (cmd.args.split(/\s+/)[0] ?? '') : '';
     if (cmd?.command === 'start' && code) {
+      if (!CODE_FORMAT.test(code)) {
+        await this.notice({
+          workspaceId: null,
+          place,
+          notice: 'code_invalid',
+          replyTo: m.message_id,
+          dedupeKey: `code_format:${actor.telegramUserId}:${minuteBucket(this.now())}`,
+        });
+        return handled('user_code_bad_format');
+      }
       const r = await this.d.store.links.consumeUserCode(code, actor);
       if (r.status === 'ok') {
         await this.notice({
@@ -229,6 +243,11 @@ export class TelegramBot {
         place,
         notice: CODE_NOTICE[r.status] ?? 'code_invalid',
         replyTo: m.message_id,
+        // oltre il limite di tentativi l'avviso è uno solo all'ora: 40 codici sbagliati non fanno 40 righe in coda
+        dedupeKey:
+          r.status === 'rate_limited'
+            ? `code_rate_limited:${actor.telegramUserId}:${hourBucket(this.now())}`
+            : null,
       });
       return handled(`user_code_${r.status}`);
     }
@@ -278,6 +297,16 @@ export class TelegramBot {
             await this.notice({ workspaceId: null, place, notice: 'code_invalid', replyTo: m.message_id });
             return handled('collega_without_code');
           }
+          if (!CODE_FORMAT.test(code)) {
+            await this.notice({
+              workspaceId: null,
+              place,
+              notice: 'code_invalid',
+              replyTo: m.message_id,
+              dedupeKey: `code_format:${actor.telegramUserId}:${minuteBucket(this.now())}`,
+            });
+            return handled('group_code_bad_format');
+          }
           const r = await store.groups.consumeGroupCode(code, actor, {
             ...place,
             chatType: m.chat.type === 'supergroup' ? 'supergroup' : 'group',
@@ -302,7 +331,9 @@ export class TelegramBot {
             dedupeKey:
               r.status === 'not_linked'
                 ? `code_not_linked:${actor.telegramUserId}:${hourBucket(this.now())}`
-                : null,
+                : r.status === 'rate_limited'
+                  ? `code_rate_limited:${actor.telegramUserId}:${hourBucket(this.now())}`
+                  : null,
           });
           return handled(`group_code_${r.status}`);
         }

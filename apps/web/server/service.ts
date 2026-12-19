@@ -86,6 +86,8 @@ import {
 import { validateOptions } from '../src/lib/options.ts';
 import { isRpcMethod, parseRpcArgs, type RpcMethod } from './rpc-args.ts';
 import type { Runtime } from './runtime.ts';
+import type { SimPhone } from './telegram/sim-phone.ts';
+import { transcriberIsOnline } from './telegram/sim-phone.ts';
 import { camelRow, numerics, parseRows, toDataError } from './util.ts';
 
 const PRICE_EUR_PER_MTOK: Record<'opus' | 'sonnet' | 'haiku', [number, number]> = {
@@ -1825,8 +1827,22 @@ export class BackendService {
   private tgRepo() {
     return this.tg().repoFor(this.me());
   }
+  /** Con il bot vero non attivo non si crea un codice (consumerebbe uno dei 10 all'ora e non servirebbe a nulla). */
+  private assertBotReady(): void {
+    const tg = this.tg();
+    if (!tg.botUsername)
+      throw new DataError(
+        'offline',
+        tg.real?.status().problem ?? 'Il bot Telegram non è ancora collegato: riprova tra un momento.',
+      );
+  }
   private codeView(c: TelegramIssuedCode): TelegramCodeView {
     const bot = this.tg().botUsername;
+    if (!bot)
+      throw new DataError(
+        'offline',
+        this.tg().real?.status().problem ?? 'Il bot Telegram non è ancora collegato: riprova tra un momento.',
+      );
     return {
       kind: c.kind,
       code: c.code,
@@ -1870,6 +1886,7 @@ export class BackendService {
         'forbidden',
         'Il ruolo Viewer non collega Telegram: dal bot non potrebbe fare nulla.',
       );
+    this.assertBotReady();
     const code = await this.tgRepo().createUserCode(ws);
     this.tg().changed();
     return this.codeView(code);
@@ -1904,6 +1921,7 @@ export class BackendService {
     await this.ctx(ws);
     const client = await this.store.clients.get(clientId);
     if (!client || client.workspaceId !== ws) throw new DataError('not_found', 'Cliente non trovato.');
+    this.assertBotReady();
     const code = await this.tgRepo().createGroupCode(clientId);
     return this.codeView(code);
   }
@@ -1984,9 +2002,29 @@ export class BackendService {
     return asUserId;
   }
 
+  /** Il telefono simulato; con il bot vero non c'è (si scrive da Telegram). */
+  private phone(): SimPhone {
+    const phone = this.tg().phone;
+    if (!phone)
+      throw new DataError(
+        'blocked',
+        'Il bot vero è attivo: usa Telegram sul telefono, non il telefono simulato.',
+      );
+    return phone;
+  }
+
   async getTelegramPhone(ws: Id, asUserId?: Id): Promise<TelegramPhoneSnapshot> {
     const uid = await this.phoneUser(ws, asUserId);
-    return this.tg().phone.snapshot(ws, uid);
+    const real = this.tg().real?.status();
+    if (real)
+      return {
+        botUsername: real.botUsername ?? '',
+        me: { telegramUserId: 0, firstName: '' },
+        chats: [],
+        transcriberOnline: await transcriberIsOnline(this.rt.gateway(null), ws, new Date()),
+        realBot: real,
+      };
+    return this.phone().snapshot(ws, uid);
   }
 
   async simulateTelegramNewGroup(
@@ -1994,7 +2032,7 @@ export class BackendService {
     input: { title: string; forum?: boolean },
   ): Promise<TelegramSimChat> {
     await this.phoneUser(ws);
-    const chat = this.tg().phone.newGroup(ws, input);
+    const chat = this.phone().newGroup(ws, input);
     this.tg().changed();
     return chat;
   }
@@ -2002,10 +2040,11 @@ export class BackendService {
   async simulateTelegramSend(ws: Id, input: TelegramSimInput, asUserId?: Id): Promise<TelegramPhoneSnapshot> {
     const uid = await this.phoneUser(ws, asUserId);
     const tg = this.tg();
-    await tg.phone.send(ws, uid, input);
+    const phone = this.phone();
+    await phone.send(ws, uid, input);
     await tg.drain();
     tg.changed();
-    return tg.phone.snapshot(ws, uid);
+    return phone.snapshot(ws, uid);
   }
 
   async simulateTelegramPress(
@@ -2015,10 +2054,11 @@ export class BackendService {
   ): Promise<TelegramPhoneSnapshot> {
     const uid = await this.phoneUser(ws, asUserId);
     const tg = this.tg();
-    const queryId = await tg.phone.press(ws, uid, input);
+    const phone = this.phone();
+    const queryId = await phone.press(ws, uid, input);
     // la risposta al tocco parte per prima: il testo (Scaduto, Già usato, Non è tuo…) torna a chi ha premuto
     await tg.drain();
     tg.changed();
-    return { ...(await tg.phone.snapshot(ws, uid)), toast: tg.phone.toastOf(queryId) };
+    return { ...(await phone.snapshot(ws, uid)), toast: phone.toastOf(queryId) };
   }
 }

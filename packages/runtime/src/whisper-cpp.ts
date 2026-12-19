@@ -10,7 +10,7 @@ import { FakeVoiceTranscriber, type VoiceTranscriber } from '@hq/core';
  * Trascrittore locale dei vocali di Telegram (decisione 150): whisper.cpp sul computer della squadra. Gratis e senza
  * rete: nessun servizio a pagamento, nessun audio fuori dal computer. Si configura con variabili d'ambiente:
  *
- * - `HQ_TRANSCRIBER`: `whisper-cpp` | `fake` (prove e simulazione) | assente o `off` (il computer NON dichiara `transcriber`)
+ * - `HQ_TRANSCRIBER`: `whisper` (o `whisper-cpp`) | `fake` (prove e simulazione) | assente o `off` (il computer NON dichiara `transcriber`)
  * - `HQ_WHISPER_BIN`: eseguibile (`whisper-cli`, o `main` nelle versioni vecchie)
  * - `HQ_WHISPER_MODEL`: file del modello, es. `ggml-small.bin`
  * - `HQ_FFMPEG_BIN`: ffmpeg per convertire OGG/Opus in WAV 16 kHz mono (default `ffmpeg` nel PATH)
@@ -148,7 +148,7 @@ export function transcriberFromEnv(
 ): VoiceTranscriber | null {
   const mode = (env.HQ_TRANSCRIBER ?? '').trim().toLowerCase();
   if (mode === 'fake') return new FakeVoiceTranscriber();
-  if (mode !== 'whisper-cpp') return null;
+  if (mode !== 'whisper-cpp' && mode !== 'whisper') return null;
   const bin = env.HQ_WHISPER_BIN?.trim();
   const model = env.HQ_WHISPER_MODEL?.trim();
   if (!bin || !model) return null;

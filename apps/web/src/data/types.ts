@@ -471,6 +471,15 @@ export interface TelegramPhoneSnapshot {
   /** Un computer del workspace ha il trascrittore (finto) acceso: i vocali diventano proposte. */
   transcriberOnline: boolean;
   /**
+   * Presente solo con il bot VERO acceso (`HQ_TELEGRAM=real`): il telefono simulato non c'è, `chats` è vuoto e la
+   * pagina dice di usare Telegram. `problem` spiega perché non funziona (mai il token).
+   */
+  realBot?: {
+    state: 'connecting' | 'active' | 'problem';
+    botUsername: string | null;
+    problem: string | null;
+  };
+  /**
    * Solo dopo `simulateTelegramPress`: il testo che Telegram mostrerebbe come avviso al tocco ("Scaduto.", "Già usato.",
    * "Non è tuo.", …); null se il bot risponde in silenzio.
    */
