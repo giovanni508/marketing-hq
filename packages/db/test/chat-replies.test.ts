@@ -481,4 +481,43 @@ describe('risposte tra agenti: sicurezza', () => {
     expect(ok?.replyTo).toBe(m.id);
     expect(await post()).toBeNull(); // stessa chiave: doppione
   });
+
+  it('la risposta prenotata da un computer non si anticipa da un altro membro con un testo suo', async () => {
+    const m = await nilo();
+    const forged = (store: PgliteDataStore) =>
+      store.chat.postAuthored({
+        workspaceId: WS,
+        clientId: CLIENT,
+        author: { type: 'agent', agentSlug: 'tony-stark' },
+        authorName: 'Kai',
+        kind: 'status',
+        text: 'testo di un altro membro',
+        mentions: [],
+        runId: null,
+        draftId: null,
+        replyTo: m.id,
+        dedupeKey: chatReplyKey(m.id, 'tony-stark'),
+      });
+    expect(await w.operatore.chat.claimReply(m.id, 'tony-stark')).toBe('ok');
+    // il Capo (che opera sul cliente) non pubblica sulla prenotazione dell'Operatore
+    expect(await errorOf(forged(w.capo))).toMatch(/non prenotata/);
+    expect(await replies(m.id)).toEqual([]);
+    // chi ha prenotato sì
+    expect((await forged(w.operatore))?.replyTo).toBe(m.id);
+  });
+
+  it('le prenotazioni più vecchie di 7 giorni si cancellano alla prenotazione successiva del workspace', async () => {
+    const old = await nilo();
+    expect(await w.operatore.chat.claimReply(old.id, 'tony-stark')).toBe('ok');
+    await w.root.db.pg.query(
+      `update public.chat_reply_claims set created_at = now() - interval '8 days' where message_id = $1`,
+      [old.id],
+    );
+    const recent = await nilo();
+    expect(await w.operatore.chat.claimReply(recent.id, 'tony-stark')).toBe('ok');
+    const left = await w.root.db.pg.query<{ message_id: string }>(
+      'select message_id from public.chat_reply_claims order by created_at',
+    );
+    expect(left.rows.map((r) => r.message_id)).toEqual([recent.id]);
+  });
 });

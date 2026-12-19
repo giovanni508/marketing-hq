@@ -10,7 +10,8 @@
 --    `(messaggio, agente)`, anche tra più computer. Nessuno la legge o la scrive direttamente.
 -- 3. Una risposta ha il marcatore `dedupe_key = 'reply:<messaggio>:<agente>'` (profondità 1: non è mai un trigger) e
 --    il DB ne controlla la forma (trigger `chat_messages_reply_guard`): agente, tipo `status|result|question`,
---    risposta al messaggio prenotato, nessuna menzione, nessuna run o bozza.
+--    risposta al messaggio prenotato (dalla stessa persona), nessuna menzione, nessuna run o bozza.
+--    Le prenotazioni più vecchie di 7 giorni si cancellano a ogni prenotazione del workspace.
 -- 4. Registro costi: token e costo virtuale delle chiamate a Claude registrate lì (risposte in chat, 0 €).
 -- =============================================================================
 
@@ -108,6 +109,10 @@ begin
 
   -- conteggi e prenotazione in serie per workspace (due computer non superano il tetto insieme)
   perform pg_advisory_xact_lock(hashtextextended('hq:chat_reply:' || v_msg.workspace_id::text, 0));
+  -- pulizia: oltre 7 giorni una prenotazione non serve più (tetti: ultima ora e run; trigger: messaggi di un giorno;
+  -- la risposta si pubblica entro minuti dalla prenotazione)
+  delete from public.chat_reply_claims c
+  where c.workspace_id = v_msg.workspace_id and c.created_at < clock_timestamp() - interval '7 days';
   if exists (
     select 1 from public.chat_reply_claims c where c.message_id = v_msg.id and c.agent_slug = p_agent_slug
   ) then
@@ -156,10 +161,12 @@ begin
     raise exception 'risposta in chat non valida: agente, tipo status|result|question, nessuna menzione, chiave reply:<messaggio>:<agente>'
       using errcode = '22023';
   end if;
-  -- con una sessione: solo la risposta prenotata (service role e migrazioni: nessun altro vincolo, come per la chat)
+  -- con una sessione: solo la risposta prenotata, e prenotata da chi la pubblica (un altro membro non anticipa con un
+  -- testo suo la risposta prenotata dal computer di un collega); service role e migrazioni: nessun altro vincolo
   if auth.uid() is not null and not exists (
     select 1 from public.chat_reply_claims c
     where c.workspace_id = new.workspace_id and c.message_id = new.reply_to and c.agent_slug = new.author_agent_slug
+      and c.claimed_by = auth.uid()
   ) then
     raise exception 'risposta in chat non prenotata (claim_chat_reply)' using errcode = '42501';
   end if;
