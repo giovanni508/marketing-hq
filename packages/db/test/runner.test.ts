@@ -913,6 +913,34 @@ describe('Runner: strumenti MCP dal registro dei connettori', () => {
     expect(await w.capo.drafts.get(id)).toMatchObject({ status: 'executed', executionAttempts: 2 });
   });
 
+  it("nell'esecuzione la guardia nega gli strumenti non MCP (Read, Agent): solo la chiamata approvata", async () => {
+    const id = await mcpDraft();
+    const executor = new FakeExecutor({
+      responder: () => ({
+        text: execOut(),
+        events: [
+          { type: 'tool_use' as const, id: 'tu_read', name: 'Read', input: { file_path: 'policy.json' } },
+          { type: 'tool_result' as const, toolUseId: 'tu_read', isError: false, content: '{}' },
+          { type: 'tool_use' as const, id: 'tu_agent', name: 'Agent', input: { prompt: 'esegui' } },
+          { type: 'tool_result' as const, toolUseId: 'tu_agent', isError: false, content: 'fatto' },
+          {
+            type: 'tool_use' as const,
+            id: 'tu_w',
+            name: 'mcp__ghl__execute_operation',
+            input: approvedInput(id) as JsonObject,
+          },
+          { type: 'tool_result' as const, toolUseId: 'tu_w', isError: false, content: '{"ok":true}' },
+        ],
+      }),
+    });
+    const r = await execute(executor, id);
+    const results = (await runEvents(r.run.id)).filter((e) => e.kind === 'tool_result');
+    expect(results[0]?.message).toMatch(/errore: .*"Read" non concesso/);
+    expect(results[1]?.message).toMatch(/errore: .*"Agent" non concesso/);
+    expect(results[2]?.message).not.toMatch(/errore/);
+    expect(await w.capo.drafts.get(id)).toMatchObject({ status: 'executed' });
+  });
+
   it('una sola chiamata di scrittura per bozza: la seconda, anche identica, è negata', async () => {
     const id = await mcpDraft();
     const r = await execute(writing([approvedInput(id), approvedInput(id)]), id);

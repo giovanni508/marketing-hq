@@ -29,7 +29,18 @@ export interface ActionGuardPolicy {
   mcpReadTools: string[];
   /** La chiamata di scrittura approvata, o null: nessuna scrittura. */
   write: ExpectedWriteCall | null;
+  /**
+   * Strumenti non MCP ammessi. Assente o null: passano al sistema dei permessi (run che producono bozze). Un
+   * elenco: ogni altro strumento non MCP è negato (run di esecuzione: niente Read, Agent, WebFetch, Workflow…).
+   */
+  nonMcpTools?: string[] | null;
 }
+
+/**
+ * Strumenti non MCP delle run di esecuzione: solo `ToolSearch`, che carica la definizione di uno strumento MCP
+ * differito (senza, lo strumento di scrittura potrebbe non essere chiamabile). Non legge né scrive nulla.
+ */
+export const EXECUTION_NON_MCP_TOOLS: readonly string[] = ['ToolSearch'];
 
 export type GuardDecisionKind = 'allow' | 'deny' | 'pass';
 
@@ -107,7 +118,15 @@ export function decideToolUse(
 ): GuardDecision {
   const tool = typeof event.tool_name === 'string' ? event.tool_name : '';
   if (!tool) return { decision: 'deny', kind: 'other', reason: 'chiamata senza nome dello strumento' };
-  if (!tool.startsWith('mcp__')) return { decision: 'pass', kind: 'other', reason: 'strumento non MCP' };
+  if (!tool.startsWith('mcp__')) {
+    if (policy.nonMcpTools && !policy.nonMcpTools.includes(tool))
+      return {
+        decision: 'deny',
+        kind: 'other',
+        reason: `strumento "${tool}" non concesso nell'esecuzione di una bozza approvata (solo la chiamata approvata)`,
+      };
+    return { decision: 'pass', kind: 'other', reason: 'strumento non MCP' };
+  }
   if (policy.mcpReadTools.includes(tool))
     return { decision: 'pass', kind: 'read', reason: 'lettura concessa alla run' };
   const write = policy.write;
@@ -138,6 +157,12 @@ export function parsePolicy(raw: string): ActionGuardPolicy {
   if (!isObj(p) || p.version !== 1 || !Array.isArray(p.mcpReadTools))
     throw new Error('regole della guardia non valide');
   if (!p.mcpReadTools.every((t) => typeof t === 'string')) throw new Error('letture non valide');
+  if (
+    p.nonMcpTools !== undefined &&
+    p.nonMcpTools !== null &&
+    (!Array.isArray(p.nonMcpTools) || !p.nonMcpTools.every((t) => typeof t === 'string'))
+  )
+    throw new Error('strumenti non MCP non validi');
   if (p.write !== null) {
     const w = p.write;
     if (

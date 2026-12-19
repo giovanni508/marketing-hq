@@ -35,7 +35,7 @@ import {
   readGuardLog,
   writeProof,
 } from '../guard/files.ts';
-import type { ActionGuardPolicy, ExpectedWriteCall } from '../guard/policy.ts';
+import { type ActionGuardPolicy, EXECUTION_NON_MCP_TOOLS, type ExpectedWriteCall } from '../guard/policy.ts';
 import {
   type McpReadTools,
   type McpServerNames,
@@ -361,6 +361,8 @@ export class Runner {
           draftId: approved?.id ?? null,
           mcpReadTools: allowedTools.filter((t) => t.startsWith('mcp__')),
           write: expected,
+          // esecuzione: nessuno strumento non MCP (Read, Agent, WebFetch, Workflow… non servono a eseguire)
+          nonMcpTools: approved ? [...EXECUTION_NON_MCP_TOOLS] : null,
         };
         guard = await createActionGuard(policy);
       }

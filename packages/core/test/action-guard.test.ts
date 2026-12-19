@@ -74,6 +74,26 @@ describe('guardia delle azioni: decisione', () => {
     expect(w(expectedInput, 'mcp__ghl__execute_operation').decision).toBe('allow');
   });
 
+  it("esecuzione: con l'elenco dei non MCP ogni altro strumento non MCP è negato (Read, Agent, WebFetch, Workflow)", () => {
+    const p = policy({ mcpReadTools: [], nonMcpTools: ['ToolSearch'] });
+    for (const t of [
+      'Read',
+      'Glob',
+      'Agent',
+      'Task',
+      'WebFetch',
+      'Workflow',
+      'Monitor',
+      'ReadMcpResourceTool',
+    ])
+      expect(decideToolUse(p, pre(t, {}))).toMatchObject({ decision: 'deny', kind: 'other' });
+    expect(decideToolUse(p, pre('ToolSearch', { query: 'select:x' })).decision).toBe('pass');
+    // la scrittura approvata passa comunque
+    expect(decideToolUse(p, pre('mcp__ghl__execute_operation', expectedInput)).decision).toBe('allow');
+    // senza elenco (run che producono bozze) i non MCP restano al sistema dei permessi
+    expect(decideToolUse(policy({ nonMcpTools: null }), pre('Read', {})).decision).toBe('pass');
+  });
+
   it('senza bozza approvata nessuna scrittura, nemmeno quella "giusta"', () => {
     expect(decideToolUse(policy({ write: null }), pre(GHL_WRITE[0] as string, expectedInput)).decision).toBe(
       'deny',
@@ -192,6 +212,36 @@ describe('chiamata attesa dalla bozza approvata', () => {
     expect(build({ ...ghlPayload, reviewId: 'rev_005' })).toMatchObject({ ok: false });
     // due nomi dello stesso campo con valori diversi: non si sa cosa è stato approvato
     expect(build({ ...ghlPayload, text: 'Visita il sito' })).toMatchObject({ ok: false });
+  });
+
+  it('un destinatario annidato nei parametri deve essere un account agganciato al cliente', () => {
+    // Location in cima agganciata, ma un'altra Location (di un altro cliente) annidata nei parametri
+    const nested = {
+      ...ghlPayload.mcp,
+      locationId: 'loc_demo_001',
+      params: { path: { locationId: 'loc_altro' } },
+    };
+    expect(build({ ...ghlPayload, mcp: nested })).toMatchObject({ ok: false, reason: /Location diversa/ });
+    const snake = { ...ghlPayload.mcp, params: { ...ghlPayload.mcp.params, location_id: 'loc_altro' } };
+    expect(build({ ...ghlPayload, mcp: snake })).toMatchObject({ ok: false });
+    const alt = {
+      ...ghlPayload.mcp,
+      params: { ...ghlPayload.mcp.params, altId: 'loc_altro', altType: 'location' },
+    };
+    expect(build({ ...ghlPayload, mcp: alt })).toMatchObject({ ok: false });
+    // la stessa Location annidata va bene
+    const same = { ...ghlPayload.mcp, params: { ...ghlPayload.mcp.params, locationId: 'loc_demo_001' } };
+    expect(build({ ...ghlPayload, mcp: same })).toMatchObject({ ok: true });
+    // Meta: ad account e pagina negli argomenti devono essere del cliente (act_ indifferente)
+    const meta = (args: Record<string, unknown>) =>
+      build({ mcp: { card: 'meta_campaigns', action: 'create', args } }, 'meta_ads_write', [
+        ...accounts,
+        { service: 'meta-ads', kind: 'page', externalId: 'page_demo_001' },
+      ]);
+    expect(meta({ ad_account_id: 'act_999' })).toMatchObject({ ok: false, reason: /non è agganciato/ });
+    expect(meta({ campaign: { adAccountId: 999 } })).toMatchObject({ ok: false });
+    expect(meta({ page_id: 'page_altro' })).toMatchObject({ ok: false, reason: /pagina/ });
+    expect(meta({ ad_account_id: 'demo_001', page_id: 'page_demo_001' })).toMatchObject({ ok: true });
   });
 
   it('Meta (meta_ads_write): scheda, azione e argomenti approvati', () => {
