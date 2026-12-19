@@ -377,6 +377,25 @@ importers:
         specifier: workspace:*
         version: link:../db
 
+  packages/runtime:
+    dependencies:
+      '@hq/connectors':
+        specifier: workspace:*
+        version: link:../connectors
+      '@hq/core':
+        specifier: workspace:*
+        version: link:../core
+      '@hq/costs':
+        specifier: workspace:*
+        version: link:../costs
+      '@hq/drive':
+        specifier: workspace:*
+        version: link:../drive
+    devDependencies:
+      '@hq/db':
+        specifier: workspace:*
+        version: link:../db
+
   packages/taxonomy:
     dependencies:
       '@hq/core':
