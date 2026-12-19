@@ -1,11 +1,12 @@
 'use client';
 
 import { useAnimations, useGLTF } from '@react-three/drei';
-import { useFrame } from '@react-three/fiber';
-import { useEffect, useMemo, useRef } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import type { AgentAnimState } from '@/data/types';
+import { animRate, type CharacterLod, partVisible, pxPerMeter } from './character-lod';
 import { convertMaterials, disposeAll } from './toon';
 
 useGLTF.setDecoderPath('/draco/');
@@ -29,16 +30,30 @@ interface Props {
   state: AgentAnimState;
   /** Se true l'agente guarda la camera (look_*) quando attende. */
   lookAtCamera?: boolean;
+  /** Quanto lavoro fare per i personaggi piccoli o fuori campo (vedi `character-lod.ts`); senza, tutto sempre. */
+  lod?: CharacterLod;
 }
+
+/** Parti che si possono nascondere quando sono sotto il pixel: non il viso (morph), non i materiali speciali. */
+const CULLABLE_SKIP = new Set(['outline', 'additive', 'hologram', 'hologram_solid', 'glass']);
+interface Part {
+  mesh: THREE.Mesh;
+  radius: number;
+  shown: boolean;
+}
+const FULL_LOD: CharacterLod = { animHz: 0, cullPx: 0 };
 
 /**
  * Personaggio dal GLB (contratto assets/3d/README.md): materiali convertiti, clip con crossfade,
  * espressioni coerenti con lo stato, sbattere di palpebre periodico, sguardo verso la camera in attesa.
  */
-export function GlbAgent({ url, state, lookAtCamera = true }: Props) {
+export function GlbAgent({ url, state: dataState, lookAtCamera = true, lod = FULL_LOD }: Props) {
   const gltf = useGLTF(url);
+  // appiglio per i test (scripts/eroi-verifica.mjs): `__hqAgents.get(slug).force('working')` simula lo stato senza toccare i dati
+  const [forced, setForced] = useState<AgentAnimState | null>(null);
+  const state = forced ?? dataState;
   const root = useRef<THREE.Group>(null);
-  const { scene, created, faces, holos } = useMemo(() => {
+  const { scene, created, faces, holos, parts } = useMemo(() => {
     const sc = cloneSkinned(gltf.scene);
     const conv = convertMaterials(sc, { space: 'camera', faceOffsets: true });
     const fs: THREE.Mesh[] = [];
@@ -51,12 +66,100 @@ export function GlbAgent({ url, state, lookAtCamera = true }: Props) {
       (m): m is THREE.MeshBasicMaterial => (m.userData as { kind?: string }).kind === 'hologram',
     );
     for (const h of hs) h.userData.baseColor = h.color.clone();
-    return { scene: sc, created: conv.created, faces: fs, holos: hs };
+    // parti che da lontano si possono togliere: raggio in metri (posa di riposo, scala relativa al personaggio)
+    sc.updateMatrixWorld(true);
+    const ps: Part[] = [];
+    sc.traverse((o) => {
+      const m = o as THREE.SkinnedMesh;
+      if (!m.isSkinnedMesh || m.morphTargetDictionary) return;
+      const mats = Array.isArray(m.material) ? m.material : [m.material];
+      if (mats.some((x) => CULLABLE_SKIP.has((x.userData as { kind?: string }).kind ?? ''))) return;
+      if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
+      const r = (m.geometry.boundingSphere?.radius ?? 0) * m.matrixWorld.getMaxScaleOnAxis();
+      ps.push({ mesh: m, radius: r, shown: true });
+    });
+    return { scene: sc, created: conv.created, faces: fs, holos: hs, parts: ps };
   }, [gltf.scene]);
   useEffect(() => () => disposeAll(created), [created]);
 
   const { actions, mixer } = useAnimations(gltf.animations, root);
   const current = useRef<THREE.AnimationAction | null>(null);
+
+  // LOD: fuori campo non si disegna né si anima; da lontano il mixer gira a frequenza ridotta e le parti minuscole si tolgono
+  const { camera, size } = useThree();
+  const lodState = useRef({ inView: true, rate: 0, acc: 0, hidden: 0, pxPerM: 0, next: 0 });
+  const frustum = useMemo(() => new THREE.Frustum(), []);
+  const vp = useMemo(() => new THREE.Matrix4(), []);
+  const sphere = useMemo(() => new THREE.Sphere(), []);
+  const wpos = useMemo(() => new THREE.Vector3(), []);
+  useEffect(() => {
+    const orig = mixer.update.bind(mixer);
+    const st = lodState.current;
+    mixer.update = (dt: number) => {
+      if (!st.inView) return mixer;
+      st.acc += dt;
+      if (st.rate > 0 && st.acc < 1 / st.rate) return mixer;
+      const step = st.acc;
+      st.acc = 0;
+      return orig(step);
+    };
+    return () => {
+      mixer.update = orig as typeof mixer.update;
+    };
+  }, [mixer]);
+  useFrame(({ clock }) => {
+    const g = root.current;
+    if (!g) return;
+    const st = lodState.current;
+    g.getWorldPosition(wpos);
+    vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    frustum.setFromProjectionMatrix(vp);
+    sphere.center.set(wpos.x, wpos.y + 0.8, wpos.z);
+    sphere.radius = 1.7;
+    const inView = frustum.intersectsSphere(sphere);
+    if (inView !== st.inView) {
+      st.inView = inView;
+      g.visible = inView;
+    }
+    if (!inView) return;
+    const fov = (camera as THREE.PerspectiveCamera).fov;
+    st.pxPerM = pxPerMeter(camera.position.distanceTo(wpos), fov, size.height);
+    st.rate = animRate(st.pxPerM, lod);
+    // le parti si rivalutano qualche volta al secondo (la camera si muove piano)
+    if (clock.elapsedTime >= st.next) {
+      st.next = clock.elapsedTime + 0.3;
+      let hidden = 0;
+      for (const p of parts) {
+        const show = partVisible(p.radius, st.pxPerM, lod, p.shown);
+        if (show !== p.shown) {
+          p.shown = show;
+          p.mesh.visible = show;
+        }
+        if (!show) hidden++;
+      }
+      st.hidden = hidden;
+    }
+  });
+
+  useEffect(() => {
+    const w = window as unknown as { __hqAgents?: Map<string, unknown> };
+    const slug =
+      url
+        .split('/')
+        .pop()
+        ?.replace(/\.glb$/, '') ?? url;
+    w.__hqAgents ??= new Map();
+    w.__hqAgents.set(slug, {
+      scene,
+      actions,
+      mixer,
+      current,
+      force: setForced,
+      clips: gltf.animations,
+      lod: lodState.current,
+    });
+    return () => void w.__hqAgents?.delete(slug);
+  }, [url, scene, actions, mixer, gltf.animations]);
 
   useEffect(() => {
     const next = actions[state] ?? actions.idle;
@@ -110,7 +213,7 @@ export function GlbAgent({ url, state, lookAtCamera = true }: Props) {
 
   // dopo il mixer: sovrappone le espressioni (massimo tra clip e stato)
   useFrame(({ camera, clock }, dt) => {
-    if (!faces.length) return;
+    if (!faces.length || !lodState.current.inView) return;
     const k = 1 - Math.exp(-8 * dt);
     const target: Record<string, number> = { ...EXPRESSION[state] };
     if (state === 'talking') {

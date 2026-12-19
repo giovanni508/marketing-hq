@@ -269,6 +269,7 @@ function Settings({ t }: { t: TeamSnapshot }) {
   const [device, setDevice] = useState(s.preferredDeviceId ?? '');
   const [briefing, setBriefing] = useState(s.briefingTime);
   const [replies, setReplies] = useState(s.chatAgentReplies);
+  const [mailbox, setMailbox] = useState(s.mailboxOwnerUserId ?? '');
   const [accounts, setAccounts] = useState<Record<string, string>>(() =>
     Object.fromEntries(
       ['muapi', 'higgsfield', 'elevenlabs'].map((k) => [k, s.expectedAgencyAccounts[k]?.label ?? '']),
@@ -292,6 +293,7 @@ function Settings({ t }: { t: TeamSnapshot }) {
         preferredDeviceId: device || null,
         briefingTime: briefing,
         chatAgentReplies: replies,
+        mailboxOwnerUserId: mailbox || null,
         expectedAgencyAccounts: Object.fromEntries(
           Object.entries(accounts)
             .filter(([, v]) => v.trim())
@@ -382,6 +384,34 @@ function Settings({ t }: { t: TeamSnapshot }) {
                   {d.name}
                 </option>
               ))}
+            </Select>
+          )}
+        </Field>
+        <Field
+          label="Proprietaria della casella Gmail"
+          hint={
+            mailbox
+              ? 'Gli agenti di posta lavorano sul computer di questa persona.'
+              : 'Finché non la indichi, Nina non si può lanciare: legge la casella di una persona precisa.'
+          }
+        >
+          {({ id, describedBy }) => (
+            <Select
+              id={id}
+              value={mailbox}
+              disabled={!t.canManage}
+              onChange={(e) => setMailbox(e.target.value)}
+              aria-describedby={describedBy}
+            >
+              <option value="">Non indicata</option>
+              {/* il database accetta solo chi opera nel workspace (non Viewer) */}
+              {t.members
+                .filter((m) => m.member.role !== 'viewer' || m.member.userId === mailbox)
+                .map((m) => (
+                  <option key={m.member.userId} value={m.member.userId}>
+                    {m.member.displayName}
+                  </option>
+                ))}
             </Select>
           )}
         </Field>

@@ -202,9 +202,6 @@ function TopBar() {
   ]);
   return (
     <header className="sticky top-10 z-20 flex h-14 items-center gap-2 border-b-2 border-ink bg-cave/90 px-4 backdrop-blur-sm sm:gap-3 sm:px-6 md:top-0 lg:px-8">
-      <Link href="/caverna" className="hidden" aria-label="Caverna">
-        <Logo compact />
-      </Link>
       <Details
         align="start"
         label="Cambia workspace"

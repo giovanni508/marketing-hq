@@ -1,5 +1,5 @@
 /** Logotipo di HQ Lab: originale, tre linee cinetiche che convergono in un punto (la consolle). */
-export function Logo({ compact }: { compact?: boolean }) {
+export function Logo() {
   return (
     <span className="inline-flex items-center gap-2.5">
       <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">
@@ -22,9 +22,7 @@ export function Logo({ compact }: { compact?: boolean }) {
         <circle cx="19.500" cy="15" r="4.200" fill="#04060a" />
         <circle cx="19.500" cy="15" r="1.500" fill="#f1b855" />
       </svg>
-      {compact ? null : (
-        <span className="font-display text-lg leading-none tracking-tight text-text">HQ Lab</span>
-      )}
+      <span className="font-display text-lg leading-none tracking-tight text-text">HQ Lab</span>
     </span>
   );
 }

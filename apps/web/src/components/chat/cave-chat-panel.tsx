@@ -7,7 +7,7 @@ import { useMemo } from 'react';
 import { useQuery } from '@/data/provider';
 import type { Id } from '@/data/types';
 import { agentOf, channelOfClient, clockTime, speakerOf } from '@/lib/chat';
-import { RichText } from './message';
+import { ReplyHint, RichText } from './message';
 import { Typing } from './typing';
 import { useConversation, useTypingAgents } from './use-chat';
 
@@ -122,6 +122,7 @@ export function CaveChatPanel({
                       {clockTime(m.createdAt)}
                     </time>
                   </p>
+                  <ReplyHint m={m} target={m.replyTo ? last.find((x) => x.id === m.replyTo) : null} />
                   <p className="line-clamp-3 break-words [overflow-wrap:anywhere]">
                     <RichText text={m.text} mentions={m.mentions} me={me} onLight={m.kind === 'result'} />
                   </p>

@@ -2,7 +2,7 @@ import type { ChatMessage } from '@hq/core/browser';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { announceNew, segmentsOf } from '@/lib/chat';
-import { MessageRow } from './message';
+import { MessageRow, ReplyHint } from './message';
 
 const ME = '00000000-0000-4000-8000-0000000000a1';
 const NILO_RUN = '00000000-0000-4000-8000-0000000000b1';
@@ -37,6 +37,28 @@ const render = (m: Partial<ChatMessage>, props: { grouped?: boolean; compact?: b
       />
     </ol>,
   );
+
+describe('chat: risposte', () => {
+  it('una risposta dice a chi risponde, anche se l’originale non è caricato', () => {
+    const orig = {
+      ...base,
+      id: '00000000-0000-4000-8000-0000000000d2',
+      text: 'Mi serve una mano sul report',
+    };
+    const reply = {
+      ...base,
+      replyTo: orig.id,
+      dedupeKey: `reply:${orig.id}:tony-stark`,
+      text: 'Ci penso io',
+    };
+    const withTarget = renderToStaticMarkup(<ReplyHint m={reply} target={orig} />);
+    expect(withTarget).toContain('in risposta a');
+    expect(withTarget).toContain('Nilo');
+    expect(withTarget).toContain('Mi serve una mano');
+    expect(renderToStaticMarkup(<ReplyHint m={reply} />)).toContain('un messaggio precedente');
+    expect(renderToStaticMarkup(<ReplyHint m={base} />)).toBe('');
+  });
+});
 
 describe('chat: messaggi come vignette', () => {
   it('mostra il nome dell’eroe, piccolo l’agente e il ruolo', () => {

@@ -68,10 +68,34 @@ export interface MessageProps {
   onLaunch: (m: ChatMessage, p: ChatWorkProposal) => void;
   /** `compact`: pannello della Caverna (niente proposte, link ridotti). */
   compact?: boolean;
+  /** Il messaggio a cui questo risponde, se è tra quelli caricati (le risposte tra agenti portano `replyTo`). */
+  replyTarget?: ChatMessage | null;
+}
+
+/**
+ * "In risposta a Nilo: «…»": le risposte (chiave `reply:`) e ogni messaggio con `replyTo` dicono a chi parlano. Se il
+ * messaggio originale non è tra quelli caricati resta la dicitura generica.
+ */
+export function ReplyHint({ m, target }: { m: ChatMessage; target?: ChatMessage | null | undefined }) {
+  if (!m.replyTo && !m.dedupeKey?.startsWith('reply:')) return null;
+  const who = target ? speakerOf(target).name : null;
+  const snippet = target ? target.text.replace(/\s+/g, ' ').slice(0, 70) : null;
+  return (
+    <p className="mb-1 max-w-full truncate text-[11px] text-text-faint" data-reply>
+      {who ? (
+        <>
+          in risposta a <strong className="font-semibold text-text-dim">{who}</strong>
+          {snippet ? `: «${snippet}${target && target.text.length > 70 ? '…' : ''}»` : ''}
+        </>
+      ) : (
+        'in risposta a un messaggio precedente'
+      )}
+    </p>
+  );
 }
 
 /** Un messaggio come una vignetta: avatar, nome dell'eroe, balloon col contorno a inchiostro. */
-export function MessageRow({ m, me, grouped, launched, onLaunch, compact }: MessageProps) {
+export function MessageRow({ m, me, grouped, launched, onLaunch, compact, replyTarget }: MessageProps) {
   const sp = speakerOf(m);
   if (sp.type === 'system') return <SystemLine m={m} me={me} />;
   const human = m.kind === 'human';
@@ -207,6 +231,7 @@ export function MessageRow({ m, me, grouped, launched, onLaunch, compact }: Mess
         grouped ? 'mt-1' : 'mt-4',
       )}
       data-kind={m.kind}
+      data-message-id={m.id}
     >
       {avatar}
       <div className={cn('min-w-0 max-w-[min(34rem,100%)] flex-1', human && 'flex flex-col items-end')}>
@@ -214,6 +239,7 @@ export function MessageRow({ m, me, grouped, launched, onLaunch, compact }: Mess
           {sp.name}, {KIND_LABEL[m.kind].toLowerCase()}, {clockTime(m.createdAt)}:{' '}
         </span>
         {header}
+        <ReplyHint m={m} target={replyTarget} />
         <div
           className={cn(
             'relative w-fit max-w-full',
@@ -253,7 +279,11 @@ export function MessageRow({ m, me, grouped, launched, onLaunch, compact }: Mess
 /** Messaggio del sistema ("HQ"): una riga centrata, sobria. */
 function SystemLine({ m, me }: { m: ChatMessage; me: Id | null }) {
   return (
-    <li className="mt-3 flex items-center gap-3 text-xs text-text-dim" data-kind={m.kind}>
+    <li
+      className="mt-3 flex items-center gap-3 text-xs text-text-dim"
+      data-kind={m.kind}
+      data-message-id={m.id}
+    >
       <span aria-hidden className="hatch h-px flex-1 bg-line" />
       <p className="max-w-[34rem] text-center [overflow-wrap:anywhere]">
         <span className="sr-only">HQ, {clockTime(m.createdAt)}: </span>

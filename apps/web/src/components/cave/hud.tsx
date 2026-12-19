@@ -176,7 +176,7 @@ export function Console({ snap }: { snap: CaveSnapshot }) {
               }}
             >
               <label htmlFor="ordine" className="sr-only">
-                Ordina a Nick Fury
+                Ordina a Zeno (Nick Fury)
               </label>
               <input
                 id="ordine"
@@ -184,9 +184,11 @@ export function Console({ snap }: { snap: CaveSnapshot }) {
                 onChange={(e) => setText(e.target.value)}
                 disabled={!canOrder || state === 'busy'}
                 placeholder={
-                  canOrder
-                    ? 'Ordina a Nick Fury: es. "rispondi alle recensioni di oggi"'
-                    : 'Il ruolo Viewer non può dare ordini'
+                  !canOrder
+                    ? 'Il ruolo Viewer non può dare ordini'
+                    : clientId
+                      ? 'Ordina a Zeno: es. "prepara il piano per gennaio"'
+                      : 'Scegli un cliente in alto per ordinare a Zeno'
                 }
                 className="h-10 min-w-0 flex-1 rounded-ink border-2 border-ink bg-cave-deep px-3 text-sm text-text shadow-[inset_0_0_0_1px_var(--color-line)] placeholder:text-text-faint disabled:opacity-60"
               />
@@ -194,7 +196,7 @@ export function Console({ snap }: { snap: CaveSnapshot }) {
                 type="submit"
                 variant="primary"
                 disabled={!canOrder || state === 'busy' || !text.trim()}
-                aria-label="Invia l'ordine a Nick Fury"
+                aria-label="Invia l'ordine a Zeno"
               >
                 {state === 'busy' ? <WorkOrb /> : <PaperPlaneTilt size={18} weight="fill" aria-hidden />}
                 <span className="hidden @md:inline">{state === 'busy' ? 'Ordine in corso' : 'Ordina'}</span>
@@ -202,7 +204,7 @@ export function Console({ snap }: { snap: CaveSnapshot }) {
             </form>
             {state === 'busy' ? (
               <Balloon think tail={false} className="self-start text-xs">
-                Nick Fury sta pensando…
+                Zeno sta pensando…
               </Balloon>
             ) : reply ? (
               <Balloon className="mb-1 self-start text-xs" accent="#a8b3c2">

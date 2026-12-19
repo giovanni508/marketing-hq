@@ -166,6 +166,23 @@ describe('menzioni', () => {
     expect(parseMentions('@Kai @Nilo @Mira @Orso @Teo @Lin @Sole', dir)).toHaveLength(5);
   });
 
+  it("nomi con l'apostrofo (dritto o tipografico); un apostrofo dopo un nome noto non lo nasconde", () => {
+    const people = mentionDirectoryOf([
+      { userId: '00000000-0000-4000-8000-0000000000b1', displayName: "Luca D'Angelo" },
+      { userId: '00000000-0000-4000-8000-0000000000b2', displayName: 'Luca Rossi' },
+      { userId: '00000000-0000-4000-8000-0000000000b3', displayName: 'D’Amico Marta' },
+    ]);
+    expect(parseMentions("ciao @LucaD'Angelo e @D’Amico, guardate", people)).toEqual([
+      { type: 'person', userId: '00000000-0000-4000-8000-0000000000b1', label: "@LucaD'Angelo" },
+      { type: 'person', userId: '00000000-0000-4000-8000-0000000000b3', label: '@D’Amico' },
+    ]);
+    // apostrofo in fondo o possessivo: resta la menzione del nome prima dell'apostrofo
+    expect(parseMentions("il lavoro di @Kai's team e di @Nilo'", dir)).toEqual([
+      { type: 'agent', agentSlug: 'tony-stark', label: '@Kai' },
+      { type: 'agent', agentSlug: 'clark-kent', label: '@Nilo' },
+    ]);
+  });
+
   it('una persona che menziona un agente crea una proposta di lavoro, senza lanciare nulla', () => {
     const text = '@Kai prepara 3 varianti per i corsi serali';
     const mentions = parseMentions(text, dir);

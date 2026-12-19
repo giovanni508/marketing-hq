@@ -4,6 +4,7 @@ import {
   ExpectedAgencyAccount,
   FolderTemplate,
   Id,
+  IsoDateTime,
   JsonObject,
   JsonValue,
   LessonStatus,
@@ -36,6 +37,8 @@ const SettingsPatch = z
     briefingTime: TimeOfDay,
     /** Risposte tra agenti in chat (contratti 1.5): lo cambia solo il Capo, come le altre impostazioni. */
     chatAgentReplies: z.boolean(),
+    /** Di chi è la casella Gmail che leggono gli agenti di posta (Nina): lo indica solo il Capo. */
+    mailboxOwnerUserId: Id.nullable(),
   })
   // niente default: una patch contiene solo i campi che cambia
   .partial();
@@ -45,6 +48,9 @@ const DraftDecision = z.discriminatedUnion('action', [
   z.object({ action: z.literal('reject'), reason: Text(4000) }),
   z.object({ action: z.literal('edit'), payload: JsonValue }),
 ]);
+
+/** Contenuto di una bozza salvata a mano: un valore JSON, con un tetto alla dimensione. */
+const DraftPayload = JsonValue.refine((v) => JSON.stringify(v).length <= 200_000, 'contenuto troppo grande');
 
 export const RPC_ARGS = {
   getSession: z.tuple([]),
@@ -80,6 +86,8 @@ export const RPC_ARGS = {
   markDraftDone: z.tuple([Id, Id]),
   voteDraft: z.tuple([Id, Id, z.number().int().min(1).max(5)]),
   lockDraft: z.tuple([Id, Id, z.boolean()]),
+  // `expectedUpdatedAt`: una data ISO (quella della bozza aperta), non testo libero passato al database
+  updateDraftPayload: z.tuple([Id, Id, DraftPayload, IsoDateTime.nullish()]),
   listChatChannels: z.tuple([Id]),
   listChatMessages: z.tuple([
     Id,

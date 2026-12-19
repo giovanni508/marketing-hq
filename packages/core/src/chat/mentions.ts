@@ -57,8 +57,12 @@ export function mentionDirectoryOf(
   return { byHero, byPerson, byAgent };
 }
 
-/** Token `@nome` nel testo (non dentro un'email). */
-const TOKEN_RE = /(?<![\p{L}\p{N}_.@])@([\p{L}\p{N}](?:[\p{L}\p{N}_.-]*[\p{L}\p{N}])?)/gu;
+/**
+ * Token `@nome` nel testo (non dentro un'email). Gli apostrofi (`'` e `’`) stanno dentro il nome (`@D'Angelo`), mai in
+ * fondo; se il token intero non corrisponde a nessuno vale il pezzo prima del primo apostrofo (`@Kai's` è `@Kai`).
+ */
+const TOKEN_RE = /(?<![\p{L}\p{N}_.@])@([\p{L}\p{N}](?:[\p{L}\p{N}_.'\u2019-]*[\p{L}\p{N}])?)/gu;
+const APOSTROPHE_RE = /['\u2019]/;
 
 function resolve(token: string, dir: MentionDirectory): ChatMention | null {
   const key = norm(token.replace(/^@/, ''));
@@ -93,7 +97,11 @@ export function parseMentions(
     seen.add(k);
     out.push({ ...m, label: m.label.slice(0, 80) });
   };
-  for (const match of text.matchAll(TOKEN_RE)) push(resolve(match[0], dir));
+  for (const match of text.matchAll(TOKEN_RE)) {
+    const token = match[0];
+    const cut = token.search(APOSTROPHE_RE);
+    push(resolve(token, dir) ?? (cut > 1 ? resolve(token.slice(0, cut), dir) : null));
+  }
   for (const e of explicit) push(resolve(e.trim(), dir));
   return out;
 }

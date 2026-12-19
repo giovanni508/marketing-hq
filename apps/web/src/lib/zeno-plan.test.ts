@@ -1,0 +1,80 @@
+import { describe, expect, it } from 'vitest';
+import { isZenoPlan, launchGate, planSteps, stepInstructions } from './zeno-plan';
+
+const step = (n: number, agente: string, automationId: string, extra: Record<string, unknown> = {}) => ({
+  n,
+  agente,
+  eroe: 'Eroe',
+  automationId,
+  livello: 'draft',
+  avvio: 'manuale: Lancia in Caverna',
+  approvazione: 'bozza da approvare',
+  costo: { eur_max: 0 },
+  ...extra,
+});
+
+describe('piano di Zeno: passi', () => {
+  it('solo le automazioni attive in Fase 1 si lanciano; le altre restano senza pulsante, con il motivo', () => {
+    const steps = planSteps({
+      passi: [
+        step(1, 'bruce-wayne', 'bruce-wayne.analisi-gap-opportunita'),
+        step(2, 'giovanni', 'giovanni.montaggio-funnel'),
+        step(3, 'bruce-wayne', 'inventata.automazione'),
+        step(4, 'tony-stark', 'bruce-wayne.analisi-gap-opportunita'),
+      ],
+    });
+    expect(steps.map((s) => s.launchable)).toEqual([true, false, false, false]);
+    expect(steps[1]?.notLaunchableWhy).toMatch(/in arrivo/);
+    expect(steps[2]?.notLaunchableWhy).toMatch(/non riconosciuta/);
+    expect(steps[3]?.notLaunchableWhy).toMatch(/non appartiene/);
+  });
+
+  it('riconosce l’avvio automatico e legge il costo massimo', () => {
+    const [s] = planSteps({
+      passi: [
+        step(5, 'tony-stark', 'tony-stark.caricamento-campagna-pausa', {
+          avvio: "automatico dopo l'approvazione del pacchetto",
+          costo: { eur_max: 2.5 },
+        }),
+      ],
+    });
+    expect(s?.automaticStart).toBe(true);
+    expect(s?.costMaxEur).toBe(2.5);
+  });
+
+  it('un onboarding usa prime_analisi; payload malformati non rompono nulla', () => {
+    expect(
+      planSteps({ prime_analisi: [step(1, 'bruce-wayne', 'bruce-wayne.analisi-gap-opportunita')] }),
+    ).toHaveLength(1);
+    for (const bad of [null, 'x', 4, [], {}, { passi: 'no' }, { passi: [null, 3, {}] }])
+      expect(planSteps(bad)).toEqual([]);
+  });
+
+  it('è un piano solo se è di Zeno e ha dei passi', () => {
+    const payload = { passi: [step(1, 'bruce-wayne', 'bruce-wayne.analisi-gap-opportunita')] };
+    expect(isZenoPlan({ agentSlug: 'nick-fury', payload })).toBe(true);
+    expect(isZenoPlan({ agentSlug: 'tony-stark', payload })).toBe(false);
+    expect(isZenoPlan({ agentSlug: 'nick-fury', payload: {} })).toBe(false);
+  });
+
+  it('le istruzioni di un passo restano sotto il tetto dell’RPC', () => {
+    const [s] = planSteps({
+      passi: [
+        step(2, 'bruce-wayne', 'bruce-wayne.analisi-gap-opportunita', { output_atteso: 'x'.repeat(3000) }),
+      ],
+    });
+    const text = stepInstructions('Campagna di febbraio', s as NonNullable<typeof s>);
+    expect(text.startsWith('Passo 2 del piano "Campagna di febbraio".')).toBe(true);
+    expect(text.length).toBeLessThanOrEqual(1000);
+  });
+});
+
+describe('piano di Zeno: quando si lancia', () => {
+  it('mai prima dell’approvazione del piano, mai a un Viewer', () => {
+    expect(launchGate('pending', 'capo').ok).toBe(false);
+    expect(launchGate('rejected', 'capo').ok).toBe(false);
+    expect(launchGate('approved', 'viewer').ok).toBe(false);
+    for (const st of ['approved', 'edited', 'executed'] as const)
+      expect(launchGate(st, 'operatore').ok).toBe(true);
+  });
+});

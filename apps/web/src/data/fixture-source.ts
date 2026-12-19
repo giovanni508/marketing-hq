@@ -30,6 +30,7 @@ import {
   folderTemplatePaths,
   type Job,
   type JsonObject,
+  type JsonValue,
   type Lesson,
   type Member,
   type MemberRole,
@@ -85,6 +86,118 @@ import {
 
 const U = DEMO_USER_IDS;
 const SP = WORKSPACE_IDS.salesProcess;
+
+/**
+ * Il piano di Zeno (Nick Fury) in bozza per il cliente pilota, come lo consegna `nick-fury.catena-da-obiettivo`
+ * (forma del payload: agents/nick-fury/prompt.md). Dimostra "Lancia il passo N" in Approvazioni.
+ */
+function zenoPlanDraft(): Draft {
+  const base = structuredClone(F.drafts[0]) as Draft;
+  const step = (
+    n: number,
+    agente: string,
+    eroe: string,
+    automationId: string,
+    extra: Record<string, unknown>,
+  ) => ({
+    n,
+    agente,
+    eroe,
+    automationId,
+    avvio: 'manuale: Lancia in Caverna',
+    approvazione: 'bozza da approvare',
+    costo: { eur_max: 0 },
+    ...extra,
+  });
+  return {
+    ...base,
+    id: F.fid('draft:zeno:catena'),
+    runId: null,
+    agentSlug: 'nick-fury',
+    actionId: 'catena',
+    level: 'draft',
+    isPublication: false,
+    requiresCapo: false,
+    title: 'Piano: campagna di febbraio per il trimestrale (6 passi)',
+    rationale:
+      'Parto dall’analisi dei competitor, poi pacchetto annunci, landing e creatività; il caricamento in pausa lo prepara il flusso normale.',
+    estimatedImpact: null,
+    estimatedCostEur: null,
+    payload: {
+      obiettivo: { testo: 'Riempire i corsi di febbraio con il trimestrale', scadenza: '2027-02-01' },
+      cliente: 'palestra-demo-pilota',
+      passi: [
+        step(1, 'bruce-wayne', 'Teo', 'bruce-wayne.analisi-gap-opportunita', {
+          livello: 'draft',
+          input: 'Obiettivo e listino del cliente',
+          output_atteso: 'Gap e angoli non usati dai competitor',
+          condizione_di_avvio: 'Piano approvato',
+        }),
+        step(2, 'tony-stark', 'Kai', 'tony-stark.pacchetto-annunci', {
+          livello: 'draft',
+          input: 'Angoli approvati al passo 1',
+          output_atteso: 'Pacchetto di annunci con 3 angoli, hook, copy e CTA',
+          condizione_di_avvio: 'Passo 1 approvato',
+        }),
+        step(3, 'stephen-strange', 'Iris', 'stephen-strange.landing-page', {
+          livello: 'draft',
+          input: 'Angolo principale del passo 2',
+          output_atteso: 'Landing della prova in bozza (testi e struttura)',
+          condizione_di_avvio: 'Passo 2 approvato',
+        }),
+        step(4, 'tony-stark', 'Kai', 'tony-stark.creativita-statiche', {
+          livello: 'spend',
+          input: 'Pacchetto approvato al passo 2',
+          output_atteso: 'Creatività statiche nei formati Meta',
+          condizione_di_avvio: 'Passo 2 approvato',
+          approvazione: 'solo il Capo, con il costo della bozza',
+          costo: { eur_max: 2.5, calcolo: '1 bozza × 2,50 € (tetto dell’azione) = 2,50 €' },
+        }),
+        step(5, 'tony-stark', 'Kai', 'tony-stark.caricamento-campagna-pausa', {
+          livello: 'action',
+          input: 'Pacchetto del passo 2 e creatività del passo 4',
+          output_atteso: 'Campagna caricata su Meta in pausa',
+          avvio: 'automatico dopo l’approvazione del pacchetto (passo 2): il flusso normale prepara la bozza',
+          condizione_di_avvio:
+            'Approvare la bozza di caricamento solo dopo che le creatività del passo 4 sono pronte',
+          approvazione: 'ruolo abilitato',
+        }),
+        step(6, 'giovanni', 'Bruno', 'giovanni.montaggio-funnel', {
+          livello: 'action',
+          input: 'Design approvato al passo 3',
+          output_atteso: 'Landing montata in GHL',
+          condizione_di_avvio: 'Passo 3 approvato',
+        }),
+      ],
+      esclusi: [
+        {
+          cosa: 'Montaggio della landing in GHL',
+          automationId: 'giovanni.montaggio-funnel',
+          motivo: 'automazione in arrivo, non attiva in Fase 1',
+          alternativa: 'Una persona la monta a mano dal design approvato al passo 3',
+        },
+      ],
+      prerequisiti: ['Iris accesa per il cliente', 'Meta collegato all’ad account del cliente (spia di Bit)'],
+      rischi: ['Se il CPA supera 10 € dopo 7 giorni serve un nuovo giro di creatività'],
+      costo_massimo: { eur: 2.5, calcolo: 'Passo 4: 1 × 2,50 = 2,50 €; gli altri passi 0 €; totale 2,50 €' },
+      lancio:
+        'Nessun passo parte da questa bozza: dopo l’ok ogni passo lo avvia una persona o il flusso normale dopo un’approvazione',
+      sintesi_per_il_capo:
+        'Sei passi, cinque approvazioni, al massimo 2,50 € per le creatività. Nessun passo parte da solo: li lanci tu uno alla volta.',
+    },
+    originalPayload: null,
+    diff: null,
+    status: 'pending',
+    decisionReason: null,
+    decidedBy: null,
+    decidedAt: null,
+    executedAt: null,
+    executionResult: null,
+    driveLinks: [],
+    lockedBy: null,
+    lockedUntil: null,
+  };
+}
 const GV = WORKSPACE_IDS.giovanni;
 const NOW0 = new Date(F.T.now).getTime();
 const SESSION_KEY = 'hq.session';
@@ -395,7 +508,7 @@ function buildSalesProcess(): WsState {
     overrides: [],
     driveFolders,
     driveFiles,
-    drafts: structuredClone(F.drafts),
+    drafts: [...structuredClone(F.drafts), zenoPlanDraft()],
     feedback: [...F.feedback],
     runs: structuredClone(F.runs),
     runEvents: structuredClone(F.runEvents.filter((e) => e.runId === F.RUN_IDS.clarkRecensioni)),
@@ -1094,6 +1207,22 @@ export class FixtureDataSource implements DataSource {
   async orderToFury(wsId: Id, order: Order): Promise<OrderReply> {
     await sleep(500);
     const ws = this.ws(wsId);
+    const zeno = AGENT_CATALOG.find((x) => x.slug === 'nick-fury')?.hero.name ?? 'Zeno';
+    // come il server: Zeno lavora su un cliente alla volta e deve essere acceso per quel cliente
+    if (!order.clientId)
+      return {
+        reply: `${zeno} lavora su un cliente alla volta: scegli un cliente dal selettore in alto e riscrivi l'ordine.`,
+        launch: null,
+      };
+    const target = ws.clients.find((x) => x.id === order.clientId);
+    if (!target)
+      return { reply: 'Non trovo questo cliente: scegline uno dal selettore in alto.', launch: null };
+    const off = ws.toggles.find((x) => x.clientId === target.id && x.agentSlug === 'nick-fury');
+    if (off && !off.enabled)
+      return {
+        reply: `${zeno} è spento per ${target.name}: accendilo dalla scheda del cliente (sezione Agenti) e riscrivi l'ordine.`,
+        launch: null,
+      };
     const text = order.text.toLowerCase();
     const route: [RegExp, string][] = [
       [/recension|review/, 'clark-kent'],
@@ -1110,7 +1239,7 @@ export class FixtureDataSource implements DataSource {
       };
     const slug = hit[1];
     const agent = AGENT_CATALOG.find((a) => a.slug === slug);
-    const clientId = order.clientId ?? (ws.id === SP ? PILOT_CLIENT_ID : null);
+    const clientId = target.id;
     try {
       const launch = await this.launchAgent(wsId, { agentSlug: slug, clientId });
       return {
@@ -1671,8 +1800,11 @@ export class FixtureDataSource implements DataSource {
     d.updatedAt = n;
     d.lockedBy = null;
     d.lockedUntil = null;
-    if (decision.action === 'approve') d.status = 'approved';
-    else if (decision.action === 'reject') {
+    if (decision.action === 'approve') {
+      d.status = 'approved';
+      // una modifica salvata prima resta un segnale di apprendimento
+      if (d.originalPayload != null && d.diff) fbType = 'edited';
+    } else if (decision.action === 'reject') {
       d.status = 'rejected';
       d.decisionReason = decision.reason.trim();
       verb = 'rifiutato';
@@ -1780,6 +1912,39 @@ export class FixtureDataSource implements DataSource {
       createdAt: this.now().toISOString(),
     });
     this.emit(wsId, 'drafts', 'memory');
+  }
+
+  async updateDraftPayload(
+    wsId: Id,
+    draftId: Id,
+    payload: JsonValue,
+    expectedUpdatedAt?: string | null,
+  ): Promise<DraftView> {
+    await sleep(200);
+    const ws = this.ws(wsId);
+    const d = ws.drafts.find((x) => x.id === draftId);
+    if (!d) throw new DataError('not_found', 'Bozza non trovata.');
+    const v = this.draftView(ws, d);
+    if (!v.canDecide)
+      throw new DataError('forbidden', v.cannotDecideReason ?? 'Non puoi modificare questa bozza.');
+    if (d.status !== 'pending')
+      throw new DataError('conflict', 'Questa bozza è già stata decisa: il contenuto non si modifica.');
+    if (v.lockedByOther) throw new DataError('conflict', `${v.lockedByName} sta modificando questa bozza.`);
+    if (expectedUpdatedAt && d.updatedAt !== expectedUpdatedAt)
+      throw new DataError(
+        'conflict',
+        "La bozza è cambiata nel frattempo (un'altra modifica o decisione): ricaricala prima di salvare.",
+      );
+    const me = this.me().userId;
+    d.originalPayload = d.originalPayload ?? d.payload;
+    d.payload = payload;
+    d.diff = diffPayloads(d.originalPayload, d.payload).unified || null;
+    d.updatedAt = this.now().toISOString();
+    // chi salva sta modificando: il lock si tiene (e si rinnova)
+    d.lockedBy = me;
+    d.lockedUntil = ts(this.now().getTime() + DRAFT_LOCK_SECONDS * 1000);
+    this.emit(wsId, 'drafts');
+    return this.draftView(ws, d);
   }
 
   async lockDraft(wsId: Id, draftId: Id, locked: boolean): Promise<void> {
@@ -1920,7 +2085,8 @@ export class FixtureDataSource implements DataSource {
     const ws = this.ws(wsId);
     this.roleIn(ws);
     this.chat(ws).markRead(this.me().userId, channel, upToMessageId ?? null, this.now().getTime());
-    this.emit(wsId, 'chat');
+    // un "letto" cambia solo i contatori di chi legge: niente avviso alle conversazioni e ai fumetti
+    this.emit(wsId, 'chatRead');
   }
 
   // ------------------------------------------------------------ Connessioni e costi
