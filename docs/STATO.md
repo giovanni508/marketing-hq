@@ -26,7 +26,10 @@ _Ultimo aggiornamento: 2026-12-19, architetto (revisione dell'integrazione, `rev
 | artista-3d | Sonnet | `feat/3d` | Kai (postazione Annunci) + Caverna, v1 | ✅ unito su `main` (rubrica 4,0–4,5: sotto soglia) |
 | artista-3d (escalation) | **Opus** | `feat/3d-v2` | Kai v2 "più anime" (rubrica ≥ 4,5) + Caverna arricchita | ✅ unito su `main`, stile approvato |
 | artista-3d (personaggi) | **Opus** | `feat/3d-personaggi` | Colori delle postazioni dal catalogo, pipeline generalizzata, Nilo e Mira (vecchio stile, Mira WIP `a59e4ae`) | ⏸️ fermato per il cambio di stile (decisione 80); con gli script di `a59e4ae` Nilo supera il budget (15.051 triangoli) |
-| artista-3d (eroi) | **Opus** | `feat/3d-eroi` | Kai supereroe originale (rubrica ≥ 4,5, aspetto da supereroe 4,5) + Caverna sci-fi realistica (PBR, luce cotta con Cycles) | ✅ unito su `main`; attende l'ok di Giovanni; l'app va adeguata ai materiali realistici (README 3D) |
+| artista-3d (eroi) | **Opus** | `feat/3d-eroi` | Kai supereroe originale (rubrica ≥ 4,5, aspetto da supereroe 4,5) + Caverna sci-fi realistica (PBR, luce cotta con Cycles) | ✅ unito su `main`; **approvato da Giovanni** |
+| artista-3d (eroi completi) | Opus | `feat/3d-eroi-completi` (worktree) | Nilo, Mira, Orso da eroi originali, completi e animati | 🔨 al lavoro |
+| artista-3d (ritratti) | Opus | `feat/3d-eroi-ritratti` (worktree) | 15 ritratti da eroi originali (file separati `portrait_*.py`) | 🔨 al lavoro |
+| frontend (eroi) | Sonnet | `feat/frontend-eroi` (worktree) | Caverna realistica nell'app (PBR, lightmap, bloom, nebbia), Kai eroe, impaginazione 1000–1200 px | 🔨 al lavoro |
 | backend (core) | Sonnet | `feat/backend` | DataStore, registry, runner, executor, gate, coda, scheduler, porte finte | ✅ revisionato (8 correzioni del revisore) e unito su `main` (`63a6fbf`) |
 | backend (moduli) | Sonnet | `feat/backend-moduli` | Drive, memoria + MCP hq-memory, learning, taxonomy, connettori, costi | ✅ revisionato (3 correzioni); entra su `main` tramite `feat/integrazione` |
 | architetto (integrazione) | Opus | `feat/integrazione` → `review/integrazione-2` | Merge dei moduli, regola di spesa unica, tetto per workspace, `hq-output/1`, esecuzione idempotente, contratti 1.1, `AgentLauncher`, guardia `hq-action-guard` | ✅ due giri di revisione (3+3 correzioni del revisore) e unito su `main` |
