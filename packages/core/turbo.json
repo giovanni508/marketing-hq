@@ -1,0 +1,19 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "test": {
+      "inputs": [
+        "src/**",
+        "test/**",
+        "scripts/**",
+        "../../supabase/**",
+        "../../agents/*/agent.json",
+        "../../agents/*/prompt.md",
+        "../../agents/*/evals/**",
+        "package.json",
+        "tsconfig.json"
+      ]
+    }
+  }
+}
