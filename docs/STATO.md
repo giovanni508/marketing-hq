@@ -1,6 +1,6 @@
 # Cruscotto HQ Lab · Fase 1
 
-_Ultimo aggiornamento: 2026-12-18, sessione principale (coordinamento, Opus)_
+_Ultimo aggiornamento: 2026-12-19, architetto (revisione dell'integrazione, `review/integrazione`)_
 
 ## Ambiente (Step 1)
 
@@ -28,7 +28,7 @@ _Ultimo aggiornamento: 2026-12-18, sessione principale (coordinamento, Opus)_
 | artista-3d (personaggi) | **Opus** | `feat/3d-personaggi` (worktree) | Nilo, Mira, Orso completi; 15 ritratti; colori delle postazioni dal catalogo; tavole del team | 🔨 al lavoro |
 | backend (core) | Sonnet | `feat/backend` | DataStore, registry, runner, executor, gate, coda, scheduler, porte finte | ✅ revisionato (8 correzioni del revisore) e unito su `main` (`63a6fbf`) |
 | backend (moduli) | Sonnet | `feat/backend-moduli` | Drive, memoria + MCP hq-memory, learning, taxonomy, connettori, costi | ✅ revisionato (3 correzioni); entra su `main` tramite `feat/integrazione` |
-| architetto (integrazione) | Opus | `feat/integrazione` → `review/integrazione` | Merge dei moduli, regola di spesa unica, tetto per workspace, `hq-output/1`, esecuzione idempotente, contratti 1.1.0, `AgentLauncher` | 🔨 secondo giro: hook `PreToolUse` che lega la chiamata MCP alla bozza approvata (merge bloccato dal revisore) |
+| architetto (integrazione) | Opus | `feat/integrazione` → `review/integrazione` | Merge dei moduli, regola di spesa unica, tetto per workspace, `hq-output/1`, esecuzione idempotente, contratti 1.1.0, `AgentLauncher` | ✅ secondo giro fatto (decisioni 57–67): guardia `hq-action-guard` (hook `PreToolUse`), esecuzione solo con prova, divieti indipendenti dai nomi, punti medi e minori · in attesa di revisione, non unito su `main` |
 | frontend | Sonnet | `feat/frontend` | La Caverna, UI v1 su dati finti (tutte le schermate dello Step 7, screenshot 1440/390) | ✅ revisionato (4 correzioni) e unito su `main` (`3378e57`) |
 | frontend (3D) | Sonnet | `feat/frontend-3d` | GLB di Kai e Caverna nella scena, animazioni dallo stato, fallback 2D dai render, opzioni dai manifest veri, bug del QA | ✅ unito su `main` (`e1f0f5a`): 231 test, build ok |
 | prompt-engineer | Opus | `feat/prompts` | 19 manifest, prompt, rubriche, evals, ghl-builder, CONNETTORI.md | ✅ revisionato e unito su `main` (`12db1f2`) |
@@ -81,6 +81,11 @@ _Chiuse nel blocco di integrazione (`feat/integrazione`, decisioni 36–55)._
 - Kara Danvers: delimitare le risposte automatiche; tetto per run di Tony coerente con la stima video; rubriche ed evals anche per Alfred e Victor Stone.
 - Verificare l'area `ad-publishing` del connettore GHL come alternativa per un account Meta per cliente.
 - Sette affermazioni sui connettori senza fonte citata in `docs/CONNETTORI.md` e nella skill `ghl-builder`: da verificare.
+- ✅ **Legame bozza approvata ↔ chiamata MCP reale** (revisione dell'integrazione): hook `PreToolUse` `hq-action-guard` con la chiamata approvata, una sola scrittura per bozza, log letto dal runner; contesto minimo nelle esecuzioni; si fallisce chiusi (decisioni 57–60).
+- ✅ **Bozza "eseguita" solo con prova** (log della guardia + `tool_result` positivo), altrimenti ritentabile con avviso (decisione 61).
+- ✅ **Divieto di scritture e spese indipendente dai nomi dei server**: la guardia nega ogni MCP non elencato; nomi reali da `claude mcp list`; `spendTools` per ElevenLabs e Higgsfield; `--setting-sources user` (decisioni 62–63).
+- ✅ Esito legato al tentativo e rilascio della presa in carico; scope di workspace per briefing e riepilogo; richiesta di recensione con testo e canale; alias in conflitto rifiutati; somma del mese nel fuso del gate; nota sulla migrazione `tetti_spesa` (decisioni 64–67).
+- **Da fare dopo la revisione**: manifest e prompt delle azioni eseguibili da una run devono produrre il campo `mcp` del payload (oggi nessuna lo fa: le azioni si eseguono dalle porte protette o a mano); collegare `mcpServerNamesFromCli` dove si costruisce il `Runner` reale; gli strumenti `meta_ads_*` serviti da "claude.ai Higgsfield" non sono concessi in lettura a Meta Ads (il registro di `meta-ads` non elenca quel server: aggiungerlo cambia le spie, da decidere con Victor Stone).
 - Nuovi, emersi nell'integrazione: sonda reale del collegamento Meta; le letture GHL nelle run richiedono `execute_operation` (che scrive anche), quindi oggi i dati GHL arrivano solo dal contesto del runner; `assets/3d/shared/stations.json` da rigenerare dai colori del catalogo (decisione 54).
 
 ### Da adeguare nel frontend (dal blocco di integrazione)
@@ -96,10 +101,11 @@ _Chiuse nel blocco di integrazione (`feat/integrazione`, decisioni 36–55)._
 - Step 8 (3D): blender-director, chibi-style, anime-style, manga-style, character-artist, blender-3d-modeling, rigging, animation, animation-principles, lookdev, lighting, rendering, camera-cinematography, environment-artist, scene-assembly, set-dressing, asset-optimization, export-pipeline, hair-groom (v2).
 - Step 2 (architetto): superpowers:writing-plans; pratiche Supabase (le skill `supabase` non risultavano caricabili dal subagent).
 - Integrazione (architetto): superpowers:test-driven-development, superpowers:verification-before-completion.
+- Revisione dell'integrazione (architetto): superpowers:test-driven-development; documentazione ufficiale di Claude Code (hook, impostazioni, CLI, MCP) e prove dal vivo con il CLI 2.1.332.
 
 ## Prossimo passo esatto (aggiornato)
 
-1. Rientro di `feat/integrazione` → revisione → merge su `main`.
+1. Revisione di `review/integrazione` (secondo giro: guardia delle azioni) → merge su `main`.
 2. ✅ Frontend unito, con QA e revisione; ✅ GLB di Kai e della Caverna nella scena 3D.
 3. Collegare il frontend al backend: `BackendDataSource` su PgliteDataStore in modalità simulata, con il nuovo contratto di lancio (job in coda).
 4. Rientro della v2 "più anime" di Kai → render a Giovanni per l'ok finale sullo stile.
