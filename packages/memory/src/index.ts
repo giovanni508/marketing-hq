@@ -8,7 +8,7 @@ export {
   type InMemoryMemoryRepositoryOptions,
   stemIt,
 } from './in-memory-repository.ts';
-export { createMemoryMcpServer, MCP_SERVER_NAME, MCP_SERVER_VERSION } from './mcp-server.ts';
+export { createMemoryMcpServer, MCP_LIMITS, MCP_SERVER_NAME, MCP_SERVER_VERSION } from './mcp-server.ts';
 export { assertSectorSafe, type ClientIdentity, findClientLeaks } from './privacy.ts';
 export { SCOPE_PRIORITY } from './rows.ts';
 export {

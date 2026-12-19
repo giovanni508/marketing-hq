@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { join, posix, resolve, sep } from 'node:path';
 import type { DriveFileRef, DriveFolderRef, DriveLink, EnsureTemplateResult, FolderTemplate } from '@hq/core';
@@ -263,6 +263,14 @@ export class LocalFsDrive implements ShareableDriveClient {
     const rel = this.relForId(link.fileId);
     if (rel === null) throw new DriveError('not_found', 'file appena scritto non trovato');
     return this.fileRef(rel);
+  }
+
+  /** Simula la cancellazione di un file fatta da qualcuno su Drive (per i test dell'indice). */
+  async simulateDelete(fileId: string): Promise<void> {
+    const rel = this.relForId(fileId);
+    if (rel === null || !existsSync(this.abs(rel)))
+      throw new DriveError('not_found', `file ${fileId} non trovato`);
+    rmSync(this.abs(rel), { force: true });
   }
 
   // --- interni -----------------------------------------------------------------

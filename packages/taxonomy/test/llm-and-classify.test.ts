@@ -13,6 +13,7 @@ import {
   parseClassificationResponse,
   type SectorAssignment,
   type SectorClassification,
+  sectorWriterFrom,
 } from '../src/index.ts';
 
 const WS = WORKSPACE_IDS.salesProcess;
@@ -152,14 +153,54 @@ describe('classifyClient', () => {
     expect(out.autoApplied).toBe(true);
     expect(out.draft).toBeNull();
     expect(drafts).toHaveLength(0);
+    // il secondario a bassa confidenza (35%) non si conferma insieme al principale
     expect(written[0]?.assignments.map((a) => [a.isPrimary, a.confirmed])).toEqual([
       [true, true],
-      [false, true],
+      [false, false],
     ]);
     const e = ClientClassifiedEvent.safeParse(events[0]);
     expect(e.success).toBe(true);
     expect(e.data?.payload).toMatchObject({ clientId: PILOT_CLIENT_ID, autoApplied: true });
     expect(e.data?.payload.sectors[0]).toMatchObject({ slug: 'fitness', isPrimary: true });
+  });
+
+  it('senza chi scrive le assegnazioni non annuncia "applicata": passa da Approvazioni', async () => {
+    const { deps, written, drafts, events } = harness();
+    const out = await classifyClient(
+      {
+        drafts: deps.drafts,
+        bus: deps.bus,
+        classifier: new LlmSectorClassifier(
+          async () => '{"primary":{"slug":"fitness","confidence":0.95},"secondary":[]}',
+        ),
+      },
+      { workspaceId: WS, clientId: PILOT_CLIENT_ID, profile, taxonomy: sectors },
+    );
+    expect(out.autoApplied).toBe(false);
+    expect(written).toHaveLength(0);
+    expect(drafts).toHaveLength(1);
+    expect(ClientClassifiedEvent.parse(events[0]).payload.autoApplied).toBe(false);
+  });
+
+  it('sectorWriterFrom scrive con ClientExtrasRepository.setSectors del contratto', async () => {
+    const seen: unknown[] = [];
+    const writer = sectorWriterFrom({ setSectors: async (clientId, s) => (seen.push([clientId, s]), []) });
+    await writer.setClientSectors(PILOT_CLIENT_ID, [
+      {
+        clientId: PILOT_CLIENT_ID,
+        sectorId: 's1',
+        confidence: 0.9,
+        isPrimary: true,
+        source: 'agent',
+        confirmed: true,
+      },
+    ]);
+    expect(seen).toEqual([
+      [
+        PILOT_CLIENT_ID,
+        [{ sectorId: 's1', confidence: 0.9, isPrimary: true, source: 'agent', confirmed: true }],
+      ],
+    ]);
   });
 
   it("sotto l'80%: nessuna scrittura, bozza in Approvazioni valida per il contratto, evento con autoApplied false", async () => {

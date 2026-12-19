@@ -156,7 +156,7 @@ export async function composeRunContext(deps: ComposeDeps, params: ComposeParams
     );
     materials = lists
       .flat()
-      .filter((m) => !m.mimeType.includes('folder'))
+      .filter((m) => !m.mimeType.includes('folder') && !m.deletedAt)
       .sort((a, b) => b.modifiedAt.localeCompare(a.modifiedAt))
       .slice(0, deps.maxMaterials ?? 8);
   }

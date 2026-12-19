@@ -67,6 +67,11 @@ export class JobQueue {
     return this.jobs.heartbeat(deviceId, leaseSeconds);
   }
 
+  /** Rinnova i lease e restituisce gli id dei job ancora in carico a questo computer. */
+  heartbeatJobs(deviceId: Id, leaseSeconds = DEFAULT_LEASE_SECONDS): Promise<Id[]> {
+    return this.jobs.heartbeatJobs(deviceId, leaseSeconds);
+  }
+
   start(jobId: Id, deviceId: Id, runId: Id | null = null): Promise<Job> {
     return this.jobs.start(jobId, deviceId, runId);
   }

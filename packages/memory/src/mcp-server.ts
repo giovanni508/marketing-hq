@@ -61,13 +61,30 @@ async function guard<T>(fn: () => Promise<T>) {
   }
 }
 
+/**
+ * Limiti di lunghezza degli input: il server lo chiama un modello che legge contenuti esterni, quindi nessun
+ * campo è illimitato (memoria su Postgres gratuito da 0,5 GB, ricerche full-text economiche).
+ */
+export const MCP_LIMITS = {
+  query: 500,
+  title: 200,
+  body: 8000,
+  tags: 20,
+  tag: 50,
+  slug: 64,
+  lesson: 2000,
+  evidence: 10,
+  evidenceSummary: 1000,
+  ref: 200,
+} as const;
+
 const uuid = z.string().uuid();
 const scopeRefs = {
   clientId: uuid.optional().describe('Cliente (predefinito: quello della run)'),
   sectorId: uuid
     .optional()
     .describe('Settore (obbligatorio per il livello settore se la run non ne ha uno solo)'),
-  agentSlug: z.string().optional().describe('Agente (predefinito: tu)'),
+  agentSlug: z.string().max(MCP_LIMITS.slug).optional().describe('Agente (predefinito: tu)'),
 };
 
 /** Server MCP `hq-memory`: espone il `MemoryService` come tool. Il contesto (workspace, autore, cliente, run) lo decide chi lo avvia. */
@@ -87,6 +104,7 @@ export function createMemoryMcpServer(service: MemoryService, ctx: MemoryContext
         text: z
           .string()
           .min(1)
+          .max(MCP_LIMITS.query)
           .describe(
             'Parole da cercare (più parole = tutte presenti; "or" per alternative; -parola per escludere)',
           ),
@@ -126,12 +144,12 @@ export function createMemoryMcpServer(service: MemoryService, ctx: MemoryContext
         'Crea una voce di memoria. Solo fatti utili e verificabili, mai bozze intere. Al livello settore solo pattern aggregati, senza nomi o testi di clienti.',
       inputSchema: {
         scope: MemoryScope,
-        title: z.string().min(1).max(200),
-        body: z.string().min(1).describe('Markdown'),
+        title: z.string().min(1).max(MCP_LIMITS.title),
+        body: z.string().min(1).max(MCP_LIMITS.body).describe('Markdown'),
         ...scopeRefs,
         confidence: z.number().min(0).max(1).optional().describe('Quanto sei sicuro, da 0 a 1'),
         expiresAt: z.iso.datetime({ offset: true }).optional().describe('Scadenza facoltativa (ISO 8601)'),
-        tags: z.array(z.string()).optional(),
+        tags: z.array(z.string().max(MCP_LIMITS.tag)).max(MCP_LIMITS.tags).optional(),
       },
     },
     (args) => guard(async () => entryView(await service.write(ctx, args), { full: true })),
@@ -142,7 +160,7 @@ export function createMemoryMcpServer(service: MemoryService, ctx: MemoryContext
     {
       title: 'Aggiungi a una voce',
       description: 'Aggiunge testo in coda a una voce attiva (non la riscrive).',
-      inputSchema: { id: uuid, markdown: z.string().min(1) },
+      inputSchema: { id: uuid, markdown: z.string().min(1).max(MCP_LIMITS.body) },
     },
     ({ id, markdown }) =>
       guard(async () => entryView(await service.append(ctx, id, markdown), { full: true })),
@@ -167,16 +185,17 @@ export function createMemoryMcpServer(service: MemoryService, ctx: MemoryContext
         'Propone una lezione appresa con le evidenze. Resta "proposta" finché una persona non la approva nel Laboratorio apprendimento.',
       inputSchema: {
         scope: MemoryScope,
-        text: z.string().min(1),
+        text: z.string().min(1).max(MCP_LIMITS.lesson),
         ...scopeRefs,
         evidence: z
           .array(
             z.object({
               kind: z.enum(['run', 'kpi', 'feedback', 'note']),
-              ref: z.string().optional(),
-              summary: z.string().min(1),
+              ref: z.string().max(MCP_LIMITS.ref).optional(),
+              summary: z.string().min(1).max(MCP_LIMITS.evidenceSummary),
             }),
           )
+          .max(MCP_LIMITS.evidence)
           .optional(),
       },
     },

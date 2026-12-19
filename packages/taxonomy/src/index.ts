@@ -13,6 +13,7 @@ export {
   HEURISTIC_OPINION_MIN,
   type SectorAssignment,
   type SectorAssignmentWriter,
+  sectorWriterFrom,
 } from './classify.ts';
 export { HEURISTIC, HeuristicClassifier, type HeuristicOptions } from './heuristic.ts';
 export { DEFAULT_KEYWORDS, FIELD_WEIGHTS } from './keywords.ts';

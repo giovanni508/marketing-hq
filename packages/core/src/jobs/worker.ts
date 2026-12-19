@@ -111,11 +111,13 @@ export class Worker {
     const lease = this.o.leaseSeconds ?? DEFAULT_LEASE_SECONDS;
     const every = this.o.heartbeatEveryMs ?? Math.max(1000, (lease * 1000) / 3);
     let leaseLost = false;
+    // Il heartbeat restituisce gli id rinnovati: se questo job non c'è (annullato o lease perso), si ferma
+    // solo lui, anche quando sullo stesso computer girano altri job.
     const hb = setInterval(() => {
       queue
-        .heartbeat(deviceId, lease)
-        .then((n) => {
-          if (n === 0) {
+        .heartbeatJobs(deviceId, lease)
+        .then((ids) => {
+          if (!ids.includes(job.id)) {
             leaseLost = true;
             controller.abort();
           }

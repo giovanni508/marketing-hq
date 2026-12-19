@@ -170,6 +170,34 @@ describe('indice dei materiali', () => {
     expect(bus.events).toHaveLength(3);
   });
 
+  it("l'indice segna i file cancellati su Drive (e li toglie se ricompaiono)", async () => {
+    const { drive, store } = await setup();
+    const rootId = (await store.listDriveFolders(client)).find((f) => f.isRoot)?.driveFolderId as string;
+    const mat = (await drive.listChildren(rootId)).find((f) => f.name === '01_Materiali cliente');
+    const keep = await drive.simulateUpload({
+      parentId: mat?.id as string,
+      name: 'k.pdf',
+      content: 'k',
+      uploadedBy: 'A',
+    });
+    const gone = await drive.simulateUpload({
+      parentId: mat?.id as string,
+      name: 'g.pdf',
+      content: 'g',
+      uploadedBy: 'A',
+    });
+    await indexClientMaterials({ drive, store }, { workspaceId: ws, clientId: client, baseline: true });
+    await drive.simulateDelete(gone.id);
+    const r = await indexClientMaterials({ drive, store }, { workspaceId: ws, clientId: client });
+    expect(r.deleted).toBe(1);
+    expect(store.files.find((f) => f.driveFileId === gone.id)?.deletedAt).toBeTruthy();
+    expect(store.files.find((f) => f.driveFileId === keep.id)?.deletedAt ?? null).toBeNull();
+    // una seconda sincronizzazione non lo conta di nuovo
+    expect(
+      (await indexClientMaterials({ drive, store }, { workspaceId: ws, clientId: client })).deleted,
+    ).toBe(0);
+  });
+
   it('scende nelle sottocartelle e conserva run/bozza dei file già indicizzati', async () => {
     const { drive, store } = await setup();
     const rootId = (await store.listDriveFolders(client)).find((f) => f.isRoot)?.driveFolderId as string;

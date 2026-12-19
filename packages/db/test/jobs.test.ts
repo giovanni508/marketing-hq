@@ -284,6 +284,46 @@ describe('worker', () => {
     expect(row.rows[0]?.status).toBe('cancelled');
   });
 
+  it('con più job in parallelo, annullarne uno ferma solo quello', async () => {
+    await drain();
+    const a = (await enqueue())!;
+    const b = (await enqueue())!;
+    const aborted = new Set<string>();
+    const wk = worker(
+      w.operatore,
+      DEVICE.operatore,
+      U.operatore,
+      {
+        agent_run: async (j, ctx) => {
+          await new Promise<void>((resolve) => {
+            ctx.signal.addEventListener('abort', () => {
+              aborted.add(j.id);
+              resolve();
+            });
+            setTimeout(resolve, 2000);
+          });
+          return { fatto: j.id };
+        },
+      },
+      ['claude'],
+      { leaseSeconds: 5, heartbeatEveryMs: 200, concurrency: 2 },
+    );
+    const p = wk.tick();
+    await sleep(400);
+    await queueFor(w.operatore).cancel(a.id);
+    const done = await p;
+    expect([...aborted]).toEqual([a.id]);
+    expect(done.map((j) => j.id)).toEqual([b.id]);
+    const rows = await w.root.db.pg.query<{ id: string; status: string }>(
+      'select id, status from job_queue where id = any($1)',
+      [[a.id, b.id]],
+    );
+    expect(Object.fromEntries(rows.rows.map((r) => [r.id, r.status]))).toEqual({
+      [a.id]: 'cancelled',
+      [b.id]: 'succeeded',
+    });
+  });
+
   it('capacità del computer da Claude Code e dalle spie dei connettori', async () => {
     await w.operatore.collaboration.upsertConnectorStatus({
       workspaceId: WS,

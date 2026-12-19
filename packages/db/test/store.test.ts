@@ -246,6 +246,19 @@ describe('PgliteDataStore: le RLS valgono attraverso il DataStore', () => {
     expect(await capo.drafts.claimExecution(p.id)).toBeNull();
   });
 
+  it('lock morbido atomico: con due persone insieme lo prende una sola', async () => {
+    const d = await newDraft();
+    const results = await Promise.allSettled([capo.drafts.lock(d.id, 60), manager.drafts.lock(d.id, 60)]);
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    const owner = (await capo.drafts.get(d.id))?.lockedBy;
+    const winner = results[0]?.status === 'fulfilled' ? capo : manager;
+    await winner.drafts.unlock(d.id);
+    expect([U.giovanni, U.socio]).toContain(owner);
+    expect(await errorOf(capo.drafts.lock('00000000-0000-4000-8000-00000000dead', 60))).toMatch(
+      /non trovata/,
+    );
+  });
+
   it('lock morbido sulle bozze: il secondo utente è bloccato finché dura il lock', async () => {
     const d = await newDraft();
     const locked = await operatore.drafts.lock(d.id, 60);

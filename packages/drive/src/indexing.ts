@@ -34,6 +34,8 @@ export interface IndexResult {
   newFiles: NewMaterial[];
   /** File già noti ma cambiati (nome, data, dimensione). */
   updated: number;
+  /** File dell'indice non più presenti su Drive (segnati con `deletedAt`). */
+  deleted: number;
   /** Frasi per la Caverna, es. "3 nuovi materiali caricati da Filippo". */
   summaries: string[];
 }
@@ -90,9 +92,13 @@ export async function indexClientMaterials(
       } else found.push({ ref: child, logicalPath });
     }
   };
+  const walked: string[] = [];
   for (const root of paths) {
     const folder = folders.find((f) => sameFolderName(f.logicalPath, root));
-    if (folder) await walk(folder.driveFolderId, folder.logicalPath, 0);
+    if (folder) {
+      await walk(folder.driveFolderId, folder.logicalPath, 0);
+      walked.push(folder.logicalPath);
+    }
   }
 
   const newFiles: NewMaterial[] = [];
@@ -102,6 +108,7 @@ export async function indexClientMaterials(
     const prev = previous.get(ref.id);
     const unchanged =
       prev &&
+      !prev.deletedAt &&
       prev.name === ref.name &&
       prev.modifiedAt === new Date(ref.modifiedAt).toISOString() &&
       prev.sizeBytes === ref.sizeBytes &&
@@ -131,7 +138,18 @@ export async function indexClientMaterials(
       uploadedByName: prev?.uploadedByName ?? ref.lastModifiedByName,
       runId: prev?.runId ?? null,
       draftId: prev?.draftId ?? null,
+      deletedAt: null,
     });
+  }
+  // File dell'indice che non ci sono più (solo nelle cartelle davvero percorse): si segnano, non si cancellano.
+  const foundIds = new Set(found.map((f) => f.ref.id));
+  const underWalked = (p: string) => walked.some((root) => p === root || p.startsWith(`${root}/`));
+  let deleted = 0;
+  for (const prev of previous.values()) {
+    if (prev.deletedAt || foundIds.has(prev.driveFileId) || !underWalked(prev.logicalPath)) continue;
+    const { id: _id, indexedAt: _i, ...rest } = prev;
+    toUpsert.push({ ...rest, deletedAt: now().toISOString() });
+    deleted++;
   }
   if (toUpsert.length > 0) await deps.store.upsertDriveFiles(toUpsert);
 
@@ -170,5 +188,5 @@ export async function indexClientMaterials(
         payload: { count: newFiles.length },
       });
   }
-  return { scanned: found.length, newFiles, updated, summaries };
+  return { scanned: found.length, newFiles, updated, deleted, summaries };
 }

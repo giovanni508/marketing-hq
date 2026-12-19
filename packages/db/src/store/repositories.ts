@@ -269,11 +269,6 @@ function drafts(g: Gateway): DraftRepository {
     const row = await getOne(g, 'drafts', [f.eq('id', draftId)]);
     return row ? mapDraft(row) : null;
   };
-  const lockedByOther = (d: NonNullable<Awaited<ReturnType<typeof get>>>, userId: string): boolean =>
-    d.lockedBy !== null &&
-    d.lockedBy !== userId &&
-    d.lockedUntil !== null &&
-    new Date(d.lockedUntil).getTime() > Date.now();
 
   return {
     async create(input) {
@@ -338,32 +333,24 @@ function drafts(g: Gateway): DraftRepository {
       );
       return mapDraft(row as Row);
     },
+    // Lock morbido atomico: decide e scrive la stessa istruzione SQL (RPC lock_draft / unlock_draft).
     async lock(draftId, seconds) {
-      const userId = await requireUser(g, 'lock');
-      const current = await get(draftId);
-      if (!current) throw new HqStoreError('bozza non trovata', 'P0002');
-      if (lockedByOther(current, userId))
-        throw new HqStoreError("bozza già in modifica da un'altra persona", 'HQ_LOCKED');
-      const until = new Date(Date.now() + Math.max(1, seconds) * 1000).toISOString();
-      return mapDraft(
-        await updateOne(
-          g,
-          'drafts',
-          [f.eq('id', draftId)],
-          { locked_by: userId, locked_until: until },
-          'bozza',
-        ),
-      );
+      await requireUser(g, 'lock');
+      const rows = (await g.rpc(
+        'lock_draft',
+        { p_draft_id: draftId, p_seconds: Math.max(1, Math.round(seconds)) },
+        'rows',
+      )) as Row[];
+      if (rows[0]) return mapDraft(rows[0]);
+      if (!(await get(draftId))) throw new HqStoreError('bozza non trovata', 'P0002');
+      throw new HqStoreError("bozza già in modifica da un'altra persona", 'HQ_LOCKED');
     },
     async unlock(draftId) {
-      const userId = await requireUser(g, 'unlock');
-      const current = await get(draftId);
-      if (!current) throw new HqStoreError('bozza non trovata', 'P0002');
-      if (lockedByOther(current, userId))
-        throw new HqStoreError("il lock appartiene a un'altra persona", 'HQ_LOCKED');
-      return mapDraft(
-        await updateOne(g, 'drafts', [f.eq('id', draftId)], { locked_by: null, locked_until: null }, 'bozza'),
-      );
+      await requireUser(g, 'unlock');
+      const rows = (await g.rpc('unlock_draft', { p_draft_id: draftId }, 'rows')) as Row[];
+      if (rows[0]) return mapDraft(rows[0]);
+      if (!(await get(draftId))) throw new HqStoreError('bozza non trovata', 'P0002');
+      throw new HqStoreError("il lock appartiene a un'altra persona", 'HQ_LOCKED');
     },
   };
 }
@@ -404,6 +391,17 @@ function jobs(g: Gateway): JobQueueRepository {
     async heartbeat(deviceId, leaseSeconds = 300) {
       return Number(
         await g.rpc('heartbeat', { p_device_id: deviceId, p_lease_seconds: leaseSeconds }, 'scalar'),
+      );
+    },
+    async heartbeatJobs(deviceId, leaseSeconds = 300) {
+      const rows = (await g.rpc(
+        'heartbeat_jobs',
+        { p_device_id: deviceId, p_lease_seconds: leaseSeconds },
+        'rows',
+      )) as unknown[];
+      // PostgREST restituisce un elenco di uuid; il gateway SQL righe { heartbeat_jobs: uuid }
+      return rows.map((r) =>
+        typeof r === 'string' ? r : String((r as Row).heartbeat_jobs ?? Object.values(r as Row)[0]),
       );
     },
     async start(jobId, deviceId, runId = null) {

@@ -366,6 +366,8 @@ export interface JobQueueRepository {
   claim(deviceId: Id, capabilities: string[], leaseSeconds?: number): Promise<Job | null>;
   /** `heartbeat`: rinnova i lease del computer; restituisce quanti job ha esteso. */
   heartbeat(deviceId: Id, leaseSeconds?: number): Promise<number>;
+  /** `heartbeat_jobs`: come `heartbeat`, ma restituisce gli id rinnovati (un job annullato non c'è più). */
+  heartbeatJobs(deviceId: Id, leaseSeconds?: number): Promise<Id[]>;
   start(jobId: Id, deviceId: Id, runId?: Id | null): Promise<Job>;
   complete(jobId: Id, deviceId: Id, result?: JsonValue): Promise<Job>;
   fail(jobId: Id, deviceId: Id, error: string, retryInSeconds?: number): Promise<Job>;

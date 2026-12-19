@@ -1,6 +1,7 @@
 import {
   type Actor,
   CLASSIFICATION_AUTO_APPLY_THRESHOLD,
+  type ClientExtrasRepository,
   type Draft,
   type DraftRepository,
   type EventBus,
@@ -56,9 +57,27 @@ export interface SectorAssignment {
   confirmed: boolean;
 }
 
-/** Dove scrivere le assegnazioni quando si applicano da sole (manca nel contratto `ClientRepository`: vedi report). */
+/** Dove scrivere le assegnazioni quando si applicano da sole. */
 export interface SectorAssignmentWriter {
   setClientSectors(clientId: string, assignments: SectorAssignment[]): Promise<void>;
+}
+
+/** `SectorAssignmentWriter` sopra `ClientExtrasRepository.setSectors` del contratto (DataStore). */
+export function sectorWriterFrom(repo: Pick<ClientExtrasRepository, 'setSectors'>): SectorAssignmentWriter {
+  return {
+    async setClientSectors(clientId, assignments) {
+      await repo.setSectors(
+        clientId,
+        assignments.map((a) => ({
+          sectorId: a.sectorId,
+          confidence: a.confidence,
+          isPrimary: a.isPrimary,
+          source: a.source,
+          confirmed: a.confirmed,
+        })),
+      );
+    },
+  };
 }
 
 export interface ClassifyDeps {
@@ -186,12 +205,14 @@ export async function classifyClient(deps: ClassifyDeps, input: ClassifyInput): 
       : [];
   });
   const primaryAssignment = assignments.find((a) => a.isPrimary);
-  const autoApplied = !!primaryAssignment && primaryAssignment.confidence >= threshold;
+  // si applica da sola solo se sopra soglia E c'è chi scrive: senza writer non si annuncia "applicata"
+  const autoApplied = !!primaryAssignment && primaryAssignment.confidence >= threshold && !!deps.writer;
 
   let draft: Draft | null = null;
-  if (autoApplied) {
-    const applied = assignments.map((a) => ({ ...a, confirmed: true }));
-    await deps.writer?.setClientSectors(input.clientId, applied);
+  if (autoApplied && deps.writer) {
+    // si confermano solo i settori sopra soglia: un secondario a bassa confidenza resta da confermare
+    const applied = assignments.map((a) => ({ ...a, confirmed: a.confidence >= threshold }));
+    await deps.writer.setClientSectors(input.clientId, applied);
     assignments.splice(0, assignments.length, ...applied);
   } else if (deps.drafts) {
     const client = input.profile.name;

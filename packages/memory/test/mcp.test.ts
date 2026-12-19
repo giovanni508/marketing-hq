@@ -8,7 +8,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { afterEach, describe, expect, it } from 'vitest';
-import { contextFromEnv, createMemoryMcpServer } from '../src/index.ts';
+import { contextFromEnv, createMemoryMcpServer, MCP_LIMITS } from '../src/index.ts';
 import { agentCtx, CLIENT, makeService, WS } from './helpers.ts';
 
 const closers: Array<() => Promise<void> | void> = [];
@@ -111,6 +111,36 @@ describe('server MCP hq-memory (in processo)', () => {
       .catch((e: Error) => e);
     // validazione dello schema: errore di protocollo o risultato di errore, mai un successo
     expect(bad instanceof Error || (bad as { isError?: boolean }).isError === true).toBe(true);
+  });
+
+  it('input troppo lunghi rifiutati prima di toccare la memoria', async () => {
+    const { client } = await connect();
+    const rejected = async (name: string, args: Record<string, unknown>) => {
+      const r = await client.callTool({ name, arguments: args }).catch((e: Error) => e);
+      return r instanceof Error || (r as { isError?: boolean }).isError === true;
+    };
+    const long = (n: number) => 'x'.repeat(n);
+    expect(await rejected('memory_search', { text: long(MCP_LIMITS.query + 1) })).toBe(true);
+    expect(
+      await rejected('memory_write', { scope: 'client', title: 'ok', body: long(MCP_LIMITS.body + 1) }),
+    ).toBe(true);
+    expect(
+      await rejected('memory_write', {
+        scope: 'client',
+        title: 'ok',
+        body: 'ok',
+        tags: Array.from({ length: MCP_LIMITS.tags + 1 }, (_, i) => `t${i}`),
+      }),
+    ).toBe(true);
+    expect(
+      await rejected('memory_append', {
+        id: '00000000-0000-4000-8000-0000000000ee',
+        markdown: long(MCP_LIMITS.body + 1),
+      }),
+    ).toBe(true);
+    expect(await rejected('lesson_propose', { scope: 'client', text: long(MCP_LIMITS.lesson + 1) })).toBe(
+      true,
+    );
   });
 
   it('lesson_propose', async () => {

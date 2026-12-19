@@ -87,6 +87,8 @@ export const DriveFileEntry = z.object({
   /** Output di un agente: run e bozza che l'hanno prodotto. */
   runId: Id.nullable(),
   draftId: Id.nullable(),
+  /** Non più presente su Drive all'ultima sincronizzazione (assente o null = presente). */
+  deletedAt: IsoDateTime.nullable().optional(),
   indexedAt: IsoDateTime,
 });
 export type DriveFileEntry = z.infer<typeof DriveFileEntry>;
