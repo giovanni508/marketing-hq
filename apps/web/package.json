@@ -10,25 +10,27 @@
     "start": "next start -p 3100",
     "typecheck": "tsc -p tsconfig.json",
     "lint": "biome check .",
-    "screenshots": "node scripts/screenshots.mjs"
+    "screenshots": "node scripts/screenshots.mjs",
+    "sync-assets": "node scripts/sync-assets.mjs",
+    "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
-    "@hq/connectors": "workspace:*",
-    "@hq/core": "workspace:*",
-    "@hq/ui": "workspace:*",
-    "@react-three/drei": "10.7.9",
-    "@react-three/fiber": "9.8.2",
-    "diff": "^9.0.0",
     "@fontsource-variable/geist": "^5.3.1",
     "@fontsource-variable/geist-mono": "^5.3.1",
     "@fontsource/dela-gothic-one": "^5.3.1",
+    "@hq/connectors": "workspace:*",
+    "@hq/core": "workspace:*",
+    "@hq/ui": "workspace:*",
     "@phosphor-icons/react": "^2.1.10",
+    "@react-three/drei": "10.7.9",
+    "@react-three/fiber": "9.8.2",
+    "diff": "^9.0.0",
     "motion": "15.0.3",
     "next": "16.5.3",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "three": "0.187.0",
-    "thinking-orbs": "0.3.2"
+    "thinking-orbs": "0.3.2",
+    "three": "0.187.0"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "4.3.5",
@@ -37,6 +39,7 @@
     "@types/react-dom": "^19",
     "@types/three": "^0.187.0",
     "playwright": "1.66.1",
+    "sharp": "0.35.6",
     "tailwindcss": "4.3.5",
     "typescript": "6.0.3"
   }
