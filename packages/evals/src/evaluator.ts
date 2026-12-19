@@ -77,7 +77,12 @@ export function evaluatorRetrySection(a: AgentEvalSuite, ev: HqEval, ids: string
  * I difetti bloccanti della prima non si perdono. Se un voto sotto soglia della prima resta, il confronto segnala un
  * eventuale "approvato" come incoerente (né approvato né bocciato).
  */
-export function mergeEvaluationRetry(a: AgentEvalSuite, first: HqEval, second: HqEval, retried: string[]): HqEval {
+export function mergeEvaluationRetry(
+  a: AgentEvalSuite,
+  first: HqEval,
+  second: HqEval,
+  retried: string[],
+): HqEval {
   const threshold = evaluatorRubric(a).soglia;
   const valid = (id: string, s: HqEval['scores'][string]) =>
     s.score >= threshold ||

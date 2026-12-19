@@ -333,9 +333,7 @@ describe('evaluatore degli evals: stessa regola del revisore interno', () => {
       return renderEvaluation({
         ...ev,
         verdict: 'approvato',
-        scores: Object.fromEntries(
-          Object.keys(ev.scores).map((id) => [id, { score: 4.7, evidence: 'ok' }]),
-        ),
+        scores: Object.fromEntries(Object.keys(ev.scores).map((id) => [id, { score: 4.7, evidence: 'ok' }])),
         blocking: [],
         fixes: [],
       });
