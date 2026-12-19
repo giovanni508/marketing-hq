@@ -635,7 +635,7 @@ def sole_working(rg, t, T=3.4):
     rg.rot("R_clavicle", 0, 0, 8 * rec)
     rg.update()
     # il gimbal tiene il telefono dritto: la mano scorre, l'orientamento resta (una lieve correzione di imbardata)
-    work_hold(SOLE, rg, PHONE_SC, Vector((-0.200 + 0.030 * pan, -0.230, 0.640 + 0.010 * pan)), (0, 0, 0), rec)
+    work_wrist(SOLE, rg, Vector((-0.170 + 0.025 * pan, -0.200, 0.450 + 0.010 * pan)), (0, 0, 0), rec)
     f = "L"
 
     def gesture():
