@@ -9,8 +9,8 @@ coverage/
 .env
 .env.local
 .env.*.local
-workspace/
-!workspace/.gitkeep
+/workspace/
+!/workspace/.gitkeep
 assets/3d/tmp/
 assets/3d/out/*/_tmp/
 *.blend1
