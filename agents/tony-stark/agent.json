@@ -80,17 +80,121 @@
       "inputSchema": {
         "type": "object",
         "properties": {
-          "varianti": {
-            "type": "array",
-            "items": {
-              "type": "object"
-            }
-          },
           "obiettivo": {
-            "type": "string"
+            "type": "string",
+            "enum": ["lead", "vendite", "traffico", "notorieta", "messaggi"]
           },
           "offerta": {
-            "type": "string"
+            "description": "Offerta verificata: nome dal listino (testo) oppure oggetto con nome, prezzo, condizioni e fonte",
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "nome": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "prezzo_eur": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 100000
+                  },
+                  "condizioni": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 300
+                  },
+                  "scadenza": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "fonte": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                },
+                "required": ["nome", "fonte"],
+                "additionalProperties": false
+              }
+            ]
+          },
+          "pubblico": {
+            "type": "object",
+            "properties": {
+              "descrizione": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300
+              },
+              "obiezione_principale": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            },
+            "required": ["descrizione"],
+            "additionalProperties": false
+          },
+          "varianti": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 6,
+            "items": {
+              "type": "object",
+              "description": "Variante: id, angolo, consapevolezza, hook, copy, titolo, descrizione, cta, cta_meta, formati, visual, motivazione"
+            }
+          },
+          "test": {
+            "type": "object",
+            "properties": {
+              "variabile": {
+                "type": "string",
+                "enum": ["angolo", "hook", "formato"]
+              },
+              "metrica_primaria": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60
+              },
+              "giorni_minimi": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 60
+              }
+            },
+            "required": ["variabile", "metrica_primaria", "giorni_minimi"],
+            "additionalProperties": false
+          },
+          "controllo_policy": {
+            "type": "array",
+            "maxItems": 6,
+            "items": {
+              "type": "object",
+              "properties": {
+                "variante": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 10
+                },
+                "esito": {
+                  "type": "string",
+                  "enum": ["conforme", "riscritta"]
+                },
+                "note": {
+                  "type": "string",
+                  "maxLength": 400
+                }
+              },
+              "required": ["variante", "esito", "note"],
+              "additionalProperties": false
+            }
           }
         },
         "required": ["varianti"],
@@ -110,27 +214,96 @@
       },
       "inputSchema": {
         "type": "object",
-        "description": "Generazione approvata: quante immagini, per quali varianti e formati, con quale servizio e modello (quelli della stima dei costi)",
+        "description": "Generazione approvata: quante immagini, per quali varianti e formati, con quale servizio e modello (quelli della stima). I prompt sono i brief visivi delle varianti nel pacchetto approvato: si genera solo idVarianti × formati, nient’altro.",
         "properties": {
           "idVarianti": {
             "type": "array",
-            "items": { "type": "string", "minLength": 1 },
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 3,
+              "pattern": "^[Vv][0-9]{1,2}$",
+              "description": "Id della variante nel pacchetto (V1, V2…)"
+            },
             "minItems": 1,
-            "description": "Id delle varianti del pacchetto annunci approvato"
+            "maxItems": 6,
+            "uniqueItems": true,
+            "description": "Varianti del pacchetto annunci approvato"
           },
           "formati": {
             "type": "array",
-            "items": { "type": "string", "enum": ["1080x1350", "1080x1920", "1080x1080"] },
-            "minItems": 1
+            "items": {
+              "type": "string",
+              "enum": ["1080x1350", "1080x1920", "1080x1080"]
+            },
+            "minItems": 1,
+            "maxItems": 3,
+            "uniqueItems": true
           },
           "immagini": {
             "type": "integer",
             "minimum": 1,
             "maximum": 18,
-            "description": "Numero di immagini da generare (al massimo 6 varianti × 3 formati)"
+            "description": "Immagini da generare = varianti × formati, calcolato in codice (al massimo 6 × 3)"
           },
-          "servizio": { "type": "string", "minLength": 1 },
-          "modello": { "type": "string", "minLength": 1 }
+          "servizio": {
+            "type": "string",
+            "enum": ["muapi", "higgsfield"],
+            "description": "Connettore che genera e addebita"
+          },
+          "modello": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+            "description": "Modello esatto del listino (es. \"flux-kontext-pro-t2i\"): mai \"migliore disponibile\""
+          },
+          "pacchetto": {
+            "type": "object",
+            "description": "Pacchetto annunci da cui vengono le varianti",
+            "properties": {
+              "titolo": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "description": "Titolo della bozza pacchetto-annunci"
+              },
+              "stato": {
+                "type": "string",
+                "enum": ["approvato", "in-approvazione"],
+                "description": "\"in-approvazione\" solo se la bozza nasce insieme al pacchetto (includi_creativita): si approva dopo di lui"
+              },
+              "draftId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "description": "Id della bozza approvata del pacchetto (obbligatorio se approvato)",
+                "pattern": "^[A-Za-z0-9_-]+$"
+              }
+            },
+            "required": ["titolo", "stato"],
+            "additionalProperties": false,
+            "if": {
+              "properties": {
+                "stato": {
+                  "const": "approvato"
+                }
+              },
+              "required": ["stato"]
+            },
+            "then": {
+              "properties": {
+                "draftId": true
+              },
+              "required": ["draftId"]
+            }
+          },
+          "fonte_prezzi": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "description": "Da dove vengono i prezzi unitari (listino @hq/costs con data, o preventivo del tool)"
+          }
         },
         "required": ["idVarianti", "formati", "immagini", "servizio", "modello"],
         "additionalProperties": false
@@ -146,6 +319,248 @@
         "service": "muapi",
         "unit": "video_second",
         "maxEur": 10
+      },
+      "inputSchema": {
+        "type": "object",
+        "description": "Script, storyboard e generazioni video a pagamento (i video chiedono sempre conferma)",
+        "properties": {
+          "pacchetto": {
+            "type": "object",
+            "description": "Pacchetto annunci da cui vengono le varianti",
+            "properties": {
+              "titolo": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "description": "Titolo della bozza pacchetto-annunci"
+              },
+              "stato": {
+                "type": "string",
+                "enum": ["approvato", "in-approvazione"],
+                "description": "\"in-approvazione\" solo se la bozza nasce insieme al pacchetto (includi_creativita): si approva dopo di lui"
+              },
+              "draftId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "description": "Id della bozza approvata del pacchetto (obbligatorio se approvato)",
+                "pattern": "^[A-Za-z0-9_-]+$"
+              }
+            },
+            "required": ["titolo", "stato"],
+            "additionalProperties": false,
+            "if": {
+              "properties": {
+                "stato": {
+                  "const": "approvato"
+                }
+              },
+              "required": ["stato"]
+            },
+            "then": {
+              "properties": {
+                "draftId": true
+              },
+              "required": ["draftId"]
+            }
+          },
+          "variante": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 3,
+            "pattern": "^[Vv][0-9]{1,2}$"
+          },
+          "durata_secondi": {
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 60
+          },
+          "formato": {
+            "type": "string",
+            "const": "1080x1920",
+            "description": "Video verticale 9:16"
+          },
+          "hook": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Cosa si vede e si sente nei primi 2 secondi"
+          },
+          "scene": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "numero": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 12
+                },
+                "durata_secondi": {
+                  "type": "number",
+                  "minimum": 0.5,
+                  "maximum": 30
+                },
+                "visivo": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 500
+                },
+                "testo_a_schermo": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80
+                },
+                "voce": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 400
+                }
+              },
+              "required": ["numero", "durata_secondi", "visivo"],
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 12
+          },
+          "voce_fuori_campo": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1500,
+            "description": "Testo completo da passare a Dinah Lance, se serve"
+          },
+          "sottotitoli": {
+            "type": "boolean",
+            "const": true,
+            "description": "Sempre presenti"
+          },
+          "cta": {
+            "type": "object",
+            "properties": {
+              "testo": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60
+              },
+              "cta_meta": {
+                "type": "string",
+                "enum": [
+                  "BOOK_NOW",
+                  "SIGN_UP",
+                  "LEARN_MORE",
+                  "GET_OFFER",
+                  "CONTACT_US",
+                  "SEND_MESSAGE",
+                  "SHOP_NOW",
+                  "CALL_NOW",
+                  "SUBSCRIBE",
+                  "APPLY_NOW",
+                  "GET_QUOTE",
+                  "ORDER_NOW",
+                  "WHATSAPP_MESSAGE"
+                ]
+              }
+            },
+            "required": ["testo", "cta_meta"],
+            "additionalProperties": false
+          },
+          "controllo_policy": {
+            "type": "object",
+            "properties": {
+              "esito": {
+                "type": "string",
+                "const": "conforme",
+                "description": "Uno script a rischio si riscrive, non si consegna"
+              },
+              "note": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 400
+              }
+            },
+            "required": ["esito", "note"],
+            "additionalProperties": false
+          },
+          "servizio": {
+            "type": "string",
+            "enum": ["muapi", "higgsfield"],
+            "description": "Connettore che genera e addebita"
+          },
+          "generazioni": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "scene": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 12
+                  },
+                  "minItems": 1,
+                  "maxItems": 12,
+                  "description": "Scene coperte dalla clip",
+                  "uniqueItems": true
+                },
+                "modello": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100,
+                  "description": "Modello esatto del listino (es. \"flux-kontext-pro-t2i\"): mai \"migliore disponibile\"",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+                },
+                "prompt": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 2000,
+                  "description": "Prompt esatto della generazione"
+                },
+                "durata_secondi": {
+                  "type": "number",
+                  "minimum": 1,
+                  "maximum": 15
+                },
+                "immagine_di_partenza": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 500,
+                  "description": "File su Drive: percorso logico \"drive://<cartella>/<file>\" o link Google Drive",
+                  "pattern": "^(drive://[0-9]{2}_|https://(drive|docs)\\.google\\.com/)\\S"
+                },
+                "costo_stimato_eur": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 10
+                }
+              },
+              "required": ["scene", "modello", "prompt", "durata_secondi", "costo_stimato_eur"],
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 6,
+            "description": "Le sole generazioni a pagamento: una per clip"
+          },
+          "fonte_prezzi": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "description": "Da dove vengono i prezzi unitari (listino @hq/costs con data, o preventivo del tool)"
+          }
+        },
+        "required": [
+          "durata_secondi",
+          "formato",
+          "hook",
+          "scene",
+          "sottotitoli",
+          "cta",
+          "controllo_policy",
+          "servizio",
+          "generazioni",
+          "fonte_prezzi"
+        ],
+        "additionalProperties": false
       }
     },
     {

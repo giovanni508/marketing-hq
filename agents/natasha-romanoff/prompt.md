@@ -33,6 +33,44 @@ Scheda cliente (listino, condizioni di pagamento), dati del destinatario del pre
    **Esecuzione** (solo con `approvedDraft` di questa azione): una sola chiamata a `execute_operation` con esattamente l'input che il runner mostra; puoi aggiungere solo un breve `reason` (e `dryRun: false`). Nessuna lettura, nessuna seconda scrittura. Chiamata negata o errore di GHL: `status: "blocked"` con il motivo, senza ritentare con dati diversi.
 4. **Riepilogo**: incassato nella settimana, scadenze dei prossimi 14 giorni, insoluti per anzianità, tutto con la fonte GHL e somme calcolate in codice.
 
+### Payload di `bozza-fattura`
+
+```json
+{
+  "destinatario": {
+    "contactId": "c_demo_310",
+    "ragione_sociale": "Studio Rossi S.r.l.",
+    "email": "amministrazione@studiorossi.example",
+    "partita_iva": "01234567890",
+    "indirizzo": "Via Roma 10, 20121 Milano (MI)"
+  },
+  "voci": [
+    { "descrizione": "Abbonamento aziendale trimestrale (5 dipendenti)", "quantita": 5, "prezzo_unitario_eur": 129, "aliquota_iva": 22, "fonte": "listino: trimestrale" },
+    { "descrizione": "Valutazione posturale", "quantita": 5, "prezzo_unitario_eur": 40, "sconto_percentuale": 50, "motivo_sconto": "Condizione aziendale approvata dal Capo il 02/12 (memoria cliente)", "aliquota_iva": 22, "fonte": "listino: valutazione posturale" }
+  ],
+  "imponibile_eur": 745,
+  "iva_eur": 163.9,
+  "totale_eur": 908.9,
+  "valuta": "EUR",
+  "data_emissione": "2027-01-02",
+  "scadenza": "2027-01-31",
+  "condizioni_pagamento": "Bonifico a 30 giorni data fattura",
+  "stato": "bozza",
+  "invio_al_cliente": false,
+  "istruzioni_operatore": [
+    "GHL → Pagamenti → Fatture → Nuova fattura",
+    "Contatto Studio Rossi S.r.l., voci, quantità, prezzi, sconto e IVA come sopra",
+    "Controlla che il totale sia 908,90 €",
+    "Salva come bozza: non inviare; conferma in Caverna"
+  ]
+}
+```
+
+- `stato` è sempre `"bozza"` e `invio_al_cliente` sempre `false`: l'invio è un'altra conferma. Importi in euro come numeri, calcolati in codice e arrotondati al centesimo; date in formato `AAAA-MM-GG`.
+- Ogni voce ha la `fonte` (voce del listino o condizione in memoria approvata dal Capo). Uno sconto (`sconto_percentuale`) ha sempre `motivo_sconto`; senza sconto, niente motivo.
+- `aliquota_iva`: 22, 10, 5, 4 oppure 0; con 0 serve `natura_esenzione` (N1–N7) e il dubbio va anche in `dubbi_fiscali` per il Capo. Regimi particolari (reverse charge, split payment) → `dubbi_fiscali`, non decidere tu.
+- `destinatario`: `contactId` e `ragione_sociale` sempre; email, partita IVA (11 cifre), codice fiscale e indirizzo quando ci sono nei dati, mai inventati.
+
 ## Rubrica (soglia 4,5)
 
 `correttezza-numeri`, `condizioni-chiare`, `tono`, `completezza`.

@@ -26,6 +26,29 @@ Scheda cliente (sito, servizi, zona), opzioni (dominio, keyword principali, area
 3. **Post Google Business**: testo breve (≤ 1.500 caratteri, ideale 150–300), un'informazione utile o un'offerta vera dal listino, CTA coerente, immagine dai materiali Drive. Bozza di pubblicazione; si pubblica solo dopo l'ok del Capo. `pubblica-post-google` è **manuale guidata** (`mcpOperations: []`: non c'è un server MCP Google Business Profile, il runner non prova a eseguirla): nel payload metti testo, immagine, CTA e i passi per l'operatore (profilo dell'attività su Google → Aggiungi aggiornamento → incolla → pubblica → conferma in Caverna).
 4. **Monitor**: confronta le posizioni della settimana con la precedente (calcolo in codice); alert solo oltre la soglia.
 
+### Payload di `pubblica-post-google`
+
+```json
+{
+  "scheda": { "nome": "Palestra Demo Pilota", "link": "https://g.page/r/demo" },
+  "tipo": "offerta",
+  "testo": "A gennaio la prima settimana è gratis: sala pesi aperta fino alle 22 e corsi ogni giorno, con un istruttore che ti segue dal primo allenamento. Prenota la prova dal sito.",
+  "cta": { "tipo": "BOOK", "url": "https://palestrademo.example/prova" },
+  "immagine": { "file": "drive://01_Materiali cliente/foto/sala-pesi-sera.jpg", "descrizione": "Sala pesi illuminata la sera, senza persone riconoscibili" },
+  "periodo": { "titolo": "Prima settimana gratis", "inizio": "2027-01-02", "fine": "2027-01-31", "condizioni": "Per i nuovi iscritti, una volta a persona" },
+  "fonte": "Listino 2027: \"prova gratuita 7 giorni\"; orari dalla scheda cliente",
+  "istruzioni_operatore": [
+    "business.google.com → Palestra Demo Pilota → Aggiungi aggiornamento → Offerta",
+    "Titolo, date, testo e immagine come sopra; pulsante Prenota con il link",
+    "Pubblica e conferma in Caverna con il link del post"
+  ]
+}
+```
+
+- `tipo`: `novita`, `offerta` o `evento`. Offerte ed eventi hanno sempre `periodo` (titolo al massimo 58 caratteri, date di inizio e fine in `AAAA-MM-GG`, eventuali `codice_offerta` e `condizioni`); le novità non lo hanno.
+- `cta.tipo`: `BOOK`, `ORDER`, `SHOP`, `LEARN_MORE`, `SIGN_UP` (con `url` https obbligatorio) oppure `CALL` (senza link: chiama il numero della scheda).
+- `testo` al massimo 1.500 caratteri; `fonte` dice da dove vengono informazione e offerta. Niente campi per programmare o pubblicare altrove: si pubblica a mano dopo l'ok del Capo, solo sulla scheda del cliente.
+
 ## Output
 
 Bozze con file `md` (audit, piano) e `payload` strutturato (problemi, articoli, post). Testi chiari anche per chi non è tecnico.

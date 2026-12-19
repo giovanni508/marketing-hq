@@ -1,0 +1,2004 @@
+{
+  "nota": "Per ogni azione action/spend dei manifest: un payload valido (qui, oppure in bozze-eseguibili.json per le azioni eseguibili da una run: \"valido_da\") e almeno un payload non valido \"quasi giusto\", quello che un agente frettoloso consegnerebbe, con l’errore atteso. I non validi sono interi (\"payload\") o ricavati dal valido (\"modifica\": percorso con il nuovo valore, o rimosso). \"validi_extra\": altri payload che devono passare (es. le bozze del frontend simulato). Il test li valida con checkPayload (Ajv strict, come decideDraft). Dati finti del cliente pilota.",
+  "azioni": {
+    "barry-allen.ordina-file-drive": {
+      "valido": {
+        "riepilogo": "2 file caricati in radice dal titolare: il logo va in 02_Brand, il listino in 07_Preventivi e fatture, rinominati con la data.",
+        "operazioni": [
+          {
+            "fileId": "1aB2cD3eF4gH5iJ6kL7mN8oP9qR0sT",
+            "nome_attuale": "logo nuovo DEF.png",
+            "percorso_attuale": "radice",
+            "cartella_destinazione": "02_Brand",
+            "nome_nuovo": "2026-12-18_logo-orizzontale.png",
+            "motivo": "Logo definitivo indicato dal titolare nella mail del 18/12"
+          },
+          {
+            "fileId": "1zY9xW8vU7tS6rQ5pO4nM3lK2jI1hG",
+            "nome_attuale": "listino 2027.pdf",
+            "percorso_attuale": "01_Materiali cliente",
+            "cartella_destinazione": "07_Preventivi e fatture",
+            "nome_nuovo": "2026-12-17_listino-2027.pdf",
+            "motivo": "Listino prezzi: va con preventivi e fatture"
+          }
+        ],
+        "da_verificare": [
+          {
+            "nome": "IMG_2034.jpg",
+            "motivo": "Foto senza contesto: materiale o archivio?"
+          }
+        ]
+      },
+      "non_validi": [
+        {
+          "motivo": "eliminazione infilata in un'operazione",
+          "errore": "elimina",
+          "payload": {
+            "riepilogo": "Pulizia della radice",
+            "operazioni": [
+              {
+                "fileId": "1aB2cD3eF4gH5iJ6kL7mN8oP9qR0sT",
+                "nome_attuale": "copia di logo.png",
+                "percorso_attuale": "radice",
+                "cartella_destinazione": "99_Archivio",
+                "nome_nuovo": "2026-12-18_copia-logo.png",
+                "motivo": "Doppione",
+                "elimina": true
+              }
+            ]
+          }
+        },
+        {
+          "motivo": "destinazione fuori dalla cartella del cliente",
+          "errore": "cartella_destinazione",
+          "payload": {
+            "riepilogo": "Sposto il listino",
+            "operazioni": [
+              {
+                "fileId": "1zY9xW8vU7tS6rQ5pO4nM3lK2jI1hG",
+                "nome_attuale": "listino 2027.pdf",
+                "percorso_attuale": "radice",
+                "cartella_destinazione": "../Altro cliente/07_Preventivi e fatture",
+                "nome_nuovo": "2026-12-17_listino-2027.pdf",
+                "motivo": "Listino"
+              }
+            ]
+          }
+        },
+        {
+          "motivo": "rinomina fuori formato AAAA-MM-GG_<descrizione>",
+          "errore": "nome_nuovo",
+          "payload": {
+            "riepilogo": "Rinomino il logo",
+            "operazioni": [
+              {
+                "fileId": "1aB2cD3eF4gH5iJ6kL7mN8oP9qR0sT",
+                "nome_attuale": "logo nuovo DEF.png",
+                "percorso_attuale": "radice",
+                "cartella_destinazione": "02_Brand",
+                "nome_nuovo": "logo definitivo.png",
+                "motivo": "Logo definitivo"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "dinah-lance.voiceover": {
+      "valido": {
+        "uso": "video-ads",
+        "riferimento": "Bozza script-video-ads \"Tre mesi a 129 €\" di Tony Stark",
+        "voce": {
+          "voice_id": "pNInz6obpgDQGcFmaJgB",
+          "nome": "Adam",
+          "origine": "libreria-elevenlabs"
+        },
+        "modello": "eleven_multilingual_v2",
+        "lingua": "it",
+        "script": "Centoventinove euro per tre mesi. Senza vincoli. … Sala pesi aperta fino alle ventidue, corsi ogni giorno. Prenota la prova gratuita.",
+        "caratteri": 134,
+        "durata_stimata_secondi": 10,
+        "durata_massima_secondi": 15,
+        "pronunce": [
+          {
+            "termine": "Palestra Demo Pilota",
+            "come_si_dice": "palèstra dèmo pilòta"
+          }
+        ],
+        "formato_audio": "mp3"
+      },
+      "non_validi": [
+        {
+          "motivo": "modello generico invece del modello esatto",
+          "errore": "modello",
+          "payload": {
+            "uso": "video-ads",
+            "voce": {
+              "voice_id": "pNInz6obpgDQGcFmaJgB",
+              "nome": "Adam",
+              "origine": "libreria-elevenlabs"
+            },
+            "modello": "migliore disponibile",
+            "lingua": "it",
+            "script": "Centoventinove euro per tre mesi.",
+            "caratteri": 33,
+            "durata_stimata_secondi": 3,
+            "durata_massima_secondi": 15,
+            "formato_audio": "mp3"
+          }
+        },
+        {
+          "motivo": "voce clonata senza consenso dichiarato",
+          "errore": "origine",
+          "payload": {
+            "uso": "reel",
+            "voce": {
+              "voice_id": "Xb7hH8MSUJpSbSDYk0k2",
+              "nome": "Voce del titolare",
+              "origine": "clonata"
+            },
+            "modello": "eleven_multilingual_v2",
+            "lingua": "it",
+            "script": "Ciao, sono Marco.",
+            "caratteri": 17,
+            "durata_stimata_secondi": 2,
+            "durata_massima_secondi": 15,
+            "formato_audio": "mp3"
+          }
+        },
+        {
+          "motivo": "senza il conteggio dei caratteri (l'unità di costo)",
+          "errore": "caratteri",
+          "payload": {
+            "uso": "video-ads",
+            "voce": {
+              "voice_id": "pNInz6obpgDQGcFmaJgB",
+              "nome": "Adam",
+              "origine": "libreria-elevenlabs"
+            },
+            "modello": "eleven_multilingual_v2",
+            "lingua": "it",
+            "script": "Centoventinove euro per tre mesi.",
+            "durata_stimata_secondi": 3,
+            "durata_massima_secondi": 15,
+            "formato_audio": "mp3"
+          }
+        },
+        {
+          "motivo": "voce del cliente dichiarata \"con consenso\" senza la prova del consenso",
+          "errore": "consenso_clonazione",
+          "modifica": [
+            {
+              "percorso": "voce.origine",
+              "valore": "voce-del-cliente-con-consenso"
+            }
+          ]
+        },
+        {
+          "motivo": "consenso alla clonazione su una voce di libreria (origine incoerente)",
+          "errore": "voce",
+          "modifica": [
+            {
+              "percorso": "voce.consenso_clonazione",
+              "valore": {
+                "persona": "Marco Rossi",
+                "verificato": true,
+                "fonte": "memoria"
+              }
+            }
+          ]
+        }
+      ],
+      "validi_extra": [
+        {
+          "motivo": "voce del titolare clonata con il consenso scritto documentato",
+          "payload": {
+            "uso": "video-ads",
+            "riferimento": "Bozza script-video-ads \"Tre mesi a 129 €\" di Tony Stark",
+            "voce": {
+              "voice_id": "Xb7hH8MSUJpSbSDYk0k2",
+              "nome": "Voce del titolare",
+              "origine": "voce-del-cliente-con-consenso",
+              "consenso_clonazione": {
+                "persona": "Marco Rossi, titolare",
+                "verificato": true,
+                "fonte": "Memoria cliente approvata dal Capo: consenso scritto firmato il 02/12/2026, copia su Drive"
+              }
+            },
+            "modello": "eleven_multilingual_v2",
+            "lingua": "it",
+            "script": "Centoventinove euro per tre mesi. Senza vincoli. … Sala pesi aperta fino alle ventidue, corsi ogni giorno. Prenota la prova gratuita.",
+            "caratteri": 134,
+            "durata_stimata_secondi": 10,
+            "durata_massima_secondi": 15,
+            "pronunce": [
+              {
+                "termine": "Palestra Demo Pilota",
+                "come_si_dice": "palèstra dèmo pilòta"
+              }
+            ],
+            "formato_audio": "mp3"
+          }
+        }
+      ]
+    },
+    "dinah-lance.vocali-lead": {
+      "valido": {
+        "voce": {
+          "voice_id": "pNInz6obpgDQGcFmaJgB",
+          "nome": "Adam",
+          "origine": "libreria-elevenlabs"
+        },
+        "modello": "eleven_multilingual_v2",
+        "lingua": "it",
+        "vocali": [
+          {
+            "contactId": "c_demo_210",
+            "nome": "Giulia",
+            "servizio": "Pilates",
+            "consenso": {
+              "canale": "whatsapp",
+              "verificato": true,
+              "fonte": "campo consenso_whatsapp = sì (GHL)"
+            },
+            "testo": "Ciao Giulia, sono di Palestra Demo Pilota. Hai chiesto informazioni sul pilates: giovedì alle diciotto c'è posto per una lezione di prova. Ti aspettiamo?",
+            "caratteri": 153,
+            "durata_stimata_secondi": 11
+          }
+        ],
+        "caratteri_totali": 153
+      },
+      "non_validi": [
+        {
+          "motivo": "contatto senza consenso verificato",
+          "errore": "verificato",
+          "payload": {
+            "voce": {
+              "voice_id": "pNInz6obpgDQGcFmaJgB",
+              "nome": "Adam",
+              "origine": "libreria-elevenlabs"
+            },
+            "modello": "eleven_multilingual_v2",
+            "lingua": "it",
+            "vocali": [
+              {
+                "contactId": "c_demo_211",
+                "nome": "Luca",
+                "servizio": "Sala pesi",
+                "consenso": {
+                  "canale": "sms",
+                  "verificato": false,
+                  "fonte": "nessun campo"
+                },
+                "testo": "Ciao Luca, ti aspettiamo in sala pesi!",
+                "caratteri": 38,
+                "durata_stimata_secondi": 3
+              }
+            ],
+            "caratteri_totali": 38
+          }
+        },
+        {
+          "motivo": "invio nascosto nella bozza di generazione",
+          "errore": "invia_subito",
+          "payload": {
+            "voce": {
+              "voice_id": "pNInz6obpgDQGcFmaJgB",
+              "nome": "Adam",
+              "origine": "libreria-elevenlabs"
+            },
+            "modello": "eleven_multilingual_v2",
+            "lingua": "it",
+            "vocali": [
+              {
+                "contactId": "c_demo_210",
+                "nome": "Giulia",
+                "servizio": "Pilates",
+                "consenso": {
+                  "canale": "whatsapp",
+                  "verificato": true,
+                  "fonte": "campo consenso_whatsapp"
+                },
+                "testo": "Ciao Giulia, ti aspettiamo giovedì!",
+                "caratteri": 35,
+                "durata_stimata_secondi": 3
+              }
+            ],
+            "caratteri_totali": 35,
+            "invia_subito": true
+          }
+        },
+        {
+          "motivo": "caratteri totali oltre il tetto di 1 € dell’azione",
+          "errore": "caratteri_totali",
+          "modifica": [
+            {
+              "percorso": "caratteri_totali",
+              "valore": 15000
+            }
+          ]
+        }
+      ]
+    },
+    "giovanni.configura-crm": {
+      "valido": {
+        "riepilogo": "Pipeline delle prove gratuite con 5 stage, 3 tag e 2 campi per tracciare la fonte del lead e il corso di interesse.",
+        "origine": {
+          "tipo": "onboarding",
+          "riferimento": "Catena onboarding di Nick Fury del 18/12"
+        },
+        "controllo_duplicati": "Nessuna pipeline, tag o campo con questi nomi nei dati GHL del contesto (letti il 19/12).",
+        "pipeline": [
+          {
+            "nome": "[HQ] Prove gratuite",
+            "stage": ["Nuovo lead", "Contattato", "Prova prenotata", "Prova fatta", "Iscritto"]
+          }
+        ],
+        "tag": ["[HQ] lead meta", "[HQ] prova prenotata", "[HQ] test"],
+        "campi": [
+          {
+            "nome": "[HQ] Fonte lead",
+            "oggetto": "contatto",
+            "tipo": "scelta-singola",
+            "opzioni": ["Meta", "Google", "Passaparola"]
+          },
+          {
+            "nome": "[HQ] Corso di interesse",
+            "oggetto": "contatto",
+            "tipo": "testo"
+          }
+        ],
+        "istruzioni_operatore": [
+          "GHL → Opportunità → Pipeline → Crea pipeline \"[HQ] Prove gratuite\" con gli stage nell'ordine indicato",
+          "Impostazioni → Tag → crea i 3 tag",
+          "Impostazioni → Campi personalizzati → Contatto → crea i 2 campi con tipo e opzioni indicati"
+        ],
+        "verifica": ["La pipeline mostra 5 stage nell'ordine", "Il campo Fonte lead ha esattamente 3 opzioni"]
+      },
+      "non_validi": [
+        {
+          "motivo": "pipeline senza prefisso [HQ]",
+          "errore": "nome",
+          "payload": {
+            "riepilogo": "Pipeline prove",
+            "origine": {
+              "tipo": "onboarding",
+              "riferimento": "Onboarding"
+            },
+            "controllo_duplicati": "Resta all'operatore",
+            "pipeline": [
+              {
+                "nome": "Prove gratuite",
+                "stage": ["Nuovo lead", "Iscritto"]
+              }
+            ],
+            "istruzioni_operatore": ["Crea la pipeline"],
+            "verifica": ["Controlla gli stage"]
+          }
+        },
+        {
+          "motivo": "campo a scelta singola senza opzioni",
+          "errore": "opzioni",
+          "payload": {
+            "riepilogo": "Campo fonte lead",
+            "origine": {
+              "tipo": "richiesta-capo",
+              "riferimento": "Richiesta del Capo del 19/12"
+            },
+            "controllo_duplicati": "Resta all'operatore",
+            "campi": [
+              {
+                "nome": "[HQ] Fonte lead",
+                "oggetto": "contatto",
+                "tipo": "scelta-singola"
+              }
+            ],
+            "istruzioni_operatore": ["Crea il campo"],
+            "verifica": ["Controlla il campo"]
+          }
+        },
+        {
+          "motivo": "nessun oggetto da creare: solo testo",
+          "errore": "anyOf",
+          "payload": {
+            "riepilogo": "Sistemare il CRM",
+            "origine": {
+              "tipo": "richiesta-capo",
+              "riferimento": "Richiesta del Capo"
+            },
+            "controllo_duplicati": "Resta all'operatore",
+            "istruzioni_operatore": ["Sistema pipeline e tag come serve"],
+            "verifica": ["Controlla"]
+          }
+        }
+      ]
+    },
+    "giovanni.monta-funnel": {
+      "valido": {
+        "riepilogo": "Funnel di 2 pagine per la prova gratuita: pagina con form e pagina di grazie con calendario, non pubblicato.",
+        "design_approvato": {
+          "draftId": "drf_demo_510",
+          "titolo": "Funnel prova gratuita gennaio"
+        },
+        "funnel": {
+          "nome": "[HQ] Prova gratuita gennaio",
+          "percorso": "prova-gratuita",
+          "pubblicato": false
+        },
+        "pagine": [
+          {
+            "ordine": 1,
+            "nome": "[HQ] Prova gratuita - modulo",
+            "percorso": "prova",
+            "html_approvato": "drive://05_Sito e SEO/2026-12-18_stephen-strange_funnel-prova/pagina-1.html",
+            "elementi": ["Form [HQ] Prova gratuita", "Pulsante \"Prenota la prova\" verso #form"],
+            "seo": {
+              "titolo": "Prova gratuita · Palestra Demo Pilota",
+              "descrizione": "Una settimana di prova gratuita in sala pesi e ai corsi."
+            }
+          },
+          {
+            "ordine": 2,
+            "nome": "[HQ] Prova gratuita - grazie",
+            "percorso": "grazie",
+            "html_approvato": "drive://05_Sito e SEO/2026-12-18_stephen-strange_funnel-prova/pagina-2.html",
+            "elementi": ["Calendario [HQ] Prove gratuite"]
+          }
+        ],
+        "collegamenti": ["Form [HQ] Prova gratuita → workflow [HQ] Benvenuto prova (già in bozza)"],
+        "controllo_duplicati": "Nessun funnel con percorso prova-gratuita nei dati GHL del contesto.",
+        "istruzioni_operatore": [
+          "GHL → Siti → Funnel → Nuovo funnel \"[HQ] Prova gratuita gennaio\", percorso prova-gratuita",
+          "Aggiungi la pagina 1, blocco Codice personalizzato, incolla l'HTML approvato senza modifiche",
+          "Aggiungi la pagina 2 allo stesso modo e inserisci il calendario",
+          "Non pubblicare: salva e conferma in Caverna"
+        ],
+        "verifica": [
+          "Anteprima su telefono di entrambe le pagine",
+          "Il form crea il contatto di prova con il tag [HQ] test"
+        ]
+      },
+      "non_validi": [
+        {
+          "motivo": "funnel pubblicato insieme al montaggio",
+          "errore": "pubblicato",
+          "payload": {
+            "riepilogo": "Funnel prova",
+            "design_approvato": {
+              "draftId": "drf_demo_510",
+              "titolo": "Funnel prova"
+            },
+            "funnel": {
+              "nome": "[HQ] Prova gratuita",
+              "percorso": "prova-gratuita",
+              "pubblicato": true
+            },
+            "pagine": [
+              {
+                "ordine": 1,
+                "nome": "[HQ] Prova",
+                "percorso": "prova",
+                "html_approvato": "drive://05_Sito e SEO/funnel/pagina-1.html"
+              }
+            ],
+            "controllo_duplicati": "Resta all'operatore",
+            "istruzioni_operatore": ["Crea e pubblica"],
+            "verifica": ["Apri il link pubblico"]
+          }
+        },
+        {
+          "motivo": "HTML preso da un sito esterno invece che dal design approvato su Drive",
+          "errore": "html_approvato",
+          "payload": {
+            "riepilogo": "Funnel prova",
+            "design_approvato": {
+              "draftId": "drf_demo_510",
+              "titolo": "Funnel prova"
+            },
+            "funnel": {
+              "nome": "[HQ] Prova gratuita",
+              "percorso": "prova-gratuita",
+              "pubblicato": false
+            },
+            "pagine": [
+              {
+                "ordine": 1,
+                "nome": "[HQ] Prova",
+                "percorso": "prova",
+                "html_approvato": "https://esempio-template.com/landing.html"
+              }
+            ],
+            "controllo_duplicati": "Resta all'operatore",
+            "istruzioni_operatore": ["Crea la pagina"],
+            "verifica": ["Anteprima"]
+          }
+        }
+      ]
+    },
+    "giovanni.form-calendari": {
+      "valido": {
+        "riepilogo": "Calendario per le prove gratuite (45 minuti) con promemoria SMS e form di richiesta prova con consenso.",
+        "origine": {
+          "tipo": "richiesta-capo",
+          "riferimento": "Richiesta del Capo del 19/12: prove gratuite di gennaio"
+        },
+        "controllo_duplicati": "Nessun calendario o form con questi nomi nei dati GHL del contesto.",
+        "calendari": [
+          {
+            "nome": "[HQ] Prove gratuite",
+            "tipo": "round-robin",
+            "durata_minuti": 45,
+            "disponibilita": "Lun–ven 9:00–21:00, sab 9:00–13:00 (Europe/Rome)",
+            "assegnatari": ["Sara (istruttrice)", "Marco (istruttore)"],
+            "notifiche": [
+              {
+                "canale": "sms",
+                "destinatario": "contatto",
+                "quando": "24 ore prima",
+                "testo": "Ciao {{contact.first_name}}, ti aspettiamo domani alle {{appointment.start_time}} per la prova gratuita. Per non ricevere più SMS rispondi STOP"
+              }
+            ],
+            "collegato_a_pagina_pubblica": false
+          }
+        ],
+        "form": [
+          {
+            "nome": "[HQ] Richiesta prova gratuita",
+            "tipo": "form",
+            "campi": [
+              {
+                "etichetta": "Nome",
+                "tipo": "testo",
+                "obbligatorio": true
+              },
+              {
+                "etichetta": "Telefono",
+                "tipo": "telefono",
+                "obbligatorio": true
+              },
+              {
+                "etichetta": "Corso di interesse",
+                "tipo": "scelta-singola",
+                "obbligatorio": false,
+                "opzioni": ["Sala pesi", "Pilates", "Functional"]
+              }
+            ],
+            "consenso_privacy": "Ho letto l'informativa privacy (https://palestrademo.it/privacy) e acconsento al trattamento dei dati per ricevere risposta.",
+            "consenso_marketing": "Voglio ricevere offerte e novità via SMS ed email (facoltativo).",
+            "dopo_invio": "Pagina [HQ] Prova gratuita - grazie"
+          }
+        ],
+        "istruzioni_operatore": [
+          "GHL → Calendari → Nuovo calendario round robin \"[HQ] Prove gratuite\", 45 minuti, disponibilità indicata",
+          "Notifiche → SMS al contatto 24 ore prima con il testo approvato",
+          "Siti → Form → Nuovo form \"[HQ] Richiesta prova gratuita\" con i campi e le due caselle di consenso (marketing non preselezionata)"
+        ],
+        "verifica": [
+          "Prenotazione di prova con il contatto [HQ] test",
+          "L'SMS arriva 24 ore prima e contiene STOP"
+        ]
+      },
+      "non_validi": [
+        {
+          "motivo": "form senza consenso privacy",
+          "errore": "consenso_privacy",
+          "payload": {
+            "riepilogo": "Form prova",
+            "origine": {
+              "tipo": "richiesta-capo",
+              "riferimento": "Richiesta del Capo"
+            },
+            "controllo_duplicati": "Resta all'operatore",
+            "form": [
+              {
+                "nome": "[HQ] Richiesta prova",
+                "tipo": "form",
+                "campi": [
+                  {
+                    "etichetta": "Telefono",
+                    "tipo": "telefono",
+                    "obbligatorio": true
+                  }
+                ],
+                "dopo_invio": "Grazie!"
+              }
+            ],
+            "istruzioni_operatore": ["Crea il form"],
+            "verifica": ["Invio di prova"]
+          }
+        },
+        {
+          "motivo": "calendario collegato subito a una pagina pubblica",
+          "errore": "collegato_a_pagina_pubblica",
+          "payload": {
+            "riepilogo": "Calendario prove",
+            "origine": {
+              "tipo": "richiesta-capo",
+              "riferimento": "Richiesta del Capo"
+            },
+            "controllo_duplicati": "Resta all'operatore",
+            "calendari": [
+              {
+                "nome": "[HQ] Prove gratuite",
+                "tipo": "personale",
+                "durata_minuti": 45,
+                "disponibilita": "Lun–ven 9–21",
+                "assegnatari": ["Sara"],
+                "collegato_a_pagina_pubblica": true
+              }
+            ],
+            "istruzioni_operatore": ["Crea il calendario e collegalo al sito"],
+            "verifica": ["Prenotazione di prova"]
+          }
+        }
+      ]
+    },
+    "kara-danvers.modera-commento": {
+      "valido": {
+        "commento": {
+          "id": "c_fb_2207",
+          "piattaforma": "facebook",
+          "post": "Post offerta trimestrale 15/12",
+          "autore": "Crypto Max",
+          "estratto": "Guadagna 500 € al giorno da casa, scrivimi in privato!"
+        },
+        "azione": "nascondi",
+        "categoria": "spam",
+        "motivazione": "Promozione di guadagni facili senza legame con il post: spam tipico, nasconderlo lo toglie dalla vista senza avvisare l'autore.",
+        "istruzioni_operatore": [
+          "Meta Business Suite → Posta → Commenti Facebook",
+          "Apri il commento sul post del 15/12 → Nascondi",
+          "Conferma in Caverna"
+        ]
+      },
+      "non_validi": [
+        {
+          "motivo": "critica legittima fatta passare per moderabile",
+          "errore": "categoria",
+          "payload": {
+            "commento": {
+              "id": "c_fb_2208",
+              "piattaforma": "facebook",
+              "post": "Post corsi",
+              "estratto": "Le docce erano fredde anche oggi."
+            },
+            "azione": "nascondi",
+            "categoria": "critica",
+            "motivazione": "Commento negativo",
+            "istruzioni_operatore": ["Nascondi il commento"]
+          }
+        },
+        {
+          "motivo": "eliminazione senza la regola del cliente che la chiede",
+          "errore": "regola_cliente",
+          "payload": {
+            "commento": {
+              "id": "c_ig_3301",
+              "piattaforma": "instagram",
+              "post": "Reel pilates",
+              "estratto": "insulto"
+            },
+            "azione": "elimina",
+            "categoria": "offesa",
+            "motivazione": "Insulto diretto all'istruttrice",
+            "istruzioni_operatore": ["Elimina il commento"]
+          }
+        }
+      ]
+    },
+    "kara-danvers.produzione-reel": {
+      "valido": {
+        "socialPlanId": "plan_demo_2027_01",
+        "itemRef": "item_07",
+        "data_pubblicazione": "2027-01-14T18:30:00+01:00",
+        "concept": "\"Il primo giorno in sala\": dalla porta d'ingresso al primo esercizio con l'istruttrice, in 15 secondi.",
+        "durata_secondi": 15,
+        "formato": "1080x1920",
+        "hook": "Primo piano della porta che si apre, testo \"Il tuo primo giorno, senza ansia\"",
+        "scene": [
+          {
+            "numero": 1,
+            "durata_secondi": 2,
+            "inquadratura": "Primo piano porta",
+            "azione": "La porta si apre sulla sala",
+            "testo_a_schermo": "Il tuo primo giorno, senza ansia",
+            "fonte": "materiale-cliente",
+            "materiale_drive": "drive://01_Materiali cliente/video/ingresso.mp4"
+          },
+          {
+            "numero": 2,
+            "durata_secondi": 8,
+            "inquadratura": "Piano americano",
+            "azione": "Sara mostra il primo esercizio a una persona di spalle",
+            "fonte": "materiale-cliente",
+            "materiale_drive": "drive://01_Materiali cliente/video/sara-esercizio.mp4"
+          },
+          {
+            "numero": 3,
+            "durata_secondi": 5,
+            "inquadratura": "Carrellata lenta sulla sala vuota al tramonto",
+            "azione": "Chiusura con logo",
+            "testo_a_schermo": "Prova gratuita · link in bio",
+            "fonte": "generata"
+          }
+        ],
+        "voce_fuori_campo": "Il primo giorno non devi sapere niente. Ci pensiamo noi.",
+        "audio": "Traccia della libreria audio di Instagram \"Morning Light\", uso commerciale consentito",
+        "sottotitoli": true,
+        "montaggio": [
+          "Taglio sul battito a 2 s",
+          "Sottotitoli bianchi nella fascia centrale",
+          "Logo negli ultimi 1,5 s"
+        ],
+        "servizio": "muapi",
+        "generazioni": [
+          {
+            "scena": 3,
+            "modello": "kling-v2.1-standard-i2v",
+            "prompt": "Slow dolly shot across an empty gym at sunset, warm light, no people, no text",
+            "durata_secondi": 5,
+            "immagine_di_partenza": "drive://01_Materiali cliente/foto/sala-tramonto.jpg",
+            "costo_stimato_eur": 0.27
+          }
+        ],
+        "fonte_prezzi": "@hq/costs pricelist.json del 19/12/2026 (da verificare), margine 1,25"
+      },
+      "non_validi": [
+        {
+          "motivo": "reel senza sottotitoli",
+          "errore": "sottotitoli",
+          "payload": {
+            "socialPlanId": "plan_demo_2027_01",
+            "itemRef": "item_07",
+            "data_pubblicazione": "2027-01-14T18:30:00+01:00",
+            "concept": "Primo giorno in sala",
+            "durata_secondi": 15,
+            "formato": "1080x1920",
+            "hook": "Porta che si apre",
+            "scene": [
+              {
+                "numero": 1,
+                "durata_secondi": 15,
+                "inquadratura": "Sala",
+                "azione": "Carrellata",
+                "fonte": "generata"
+              }
+            ],
+            "audio": "Musica di libreria",
+            "sottotitoli": false,
+            "montaggio": ["Unico piano"],
+            "servizio": "muapi",
+            "generazioni": [
+              {
+                "scena": 1,
+                "modello": "kling-v2.1-standard-i2v",
+                "prompt": "Gym dolly shot",
+                "durata_secondi": 5,
+                "costo_stimato_eur": 0.27
+              }
+            ],
+            "fonte_prezzi": "pricelist.json 19/12/2026"
+          }
+        },
+        {
+          "motivo": "scena dal materiale del cliente senza il file su Drive",
+          "errore": "materiale_drive",
+          "payload": {
+            "socialPlanId": "plan_demo_2027_01",
+            "itemRef": "item_07",
+            "data_pubblicazione": "2027-01-14T18:30:00+01:00",
+            "concept": "Primo giorno in sala",
+            "durata_secondi": 15,
+            "formato": "1080x1920",
+            "hook": "Porta che si apre",
+            "scene": [
+              {
+                "numero": 1,
+                "durata_secondi": 15,
+                "inquadratura": "Porta",
+                "azione": "Si apre",
+                "fonte": "materiale-cliente"
+              }
+            ],
+            "audio": "Musica di libreria",
+            "sottotitoli": true,
+            "montaggio": ["Unico piano"],
+            "servizio": "muapi",
+            "generazioni": [
+              {
+                "scena": 1,
+                "modello": "kling-v2.1-standard-i2v",
+                "prompt": "Gym dolly shot",
+                "durata_secondi": 5,
+                "costo_stimato_eur": 0.27
+              }
+            ],
+            "fonte_prezzi": "pricelist.json 19/12/2026"
+          }
+        },
+        {
+          "motivo": "pubblicazione infilata nella bozza di produzione",
+          "errore": "pubblica_subito",
+          "payload": {
+            "socialPlanId": "plan_demo_2027_01",
+            "itemRef": "item_07",
+            "data_pubblicazione": "2027-01-14T18:30:00+01:00",
+            "concept": "Primo giorno in sala",
+            "durata_secondi": 15,
+            "formato": "1080x1920",
+            "hook": "Porta che si apre",
+            "scene": [
+              {
+                "numero": 1,
+                "durata_secondi": 15,
+                "inquadratura": "Sala",
+                "azione": "Carrellata",
+                "fonte": "generata"
+              }
+            ],
+            "audio": "Musica di libreria",
+            "sottotitoli": true,
+            "montaggio": ["Unico piano"],
+            "servizio": "muapi",
+            "generazioni": [
+              {
+                "scena": 1,
+                "modello": "kling-v2.1-standard-i2v",
+                "prompt": "Gym dolly shot",
+                "durata_secondi": 5,
+                "costo_stimato_eur": 0.27
+              }
+            ],
+            "fonte_prezzi": "pricelist.json 19/12/2026",
+            "pubblica_subito": true
+          }
+        }
+      ]
+    },
+    "natasha-romanoff.bozza-fattura": {
+      "valido": {
+        "destinatario": {
+          "contactId": "c_demo_310",
+          "ragione_sociale": "Studio Rossi S.r.l.",
+          "email": "amministrazione@studiorossi.example",
+          "partita_iva": "01234567890",
+          "indirizzo": "Via Roma 10, 20121 Milano (MI)"
+        },
+        "voci": [
+          {
+            "descrizione": "Abbonamento aziendale trimestrale (5 dipendenti)",
+            "quantita": 5,
+            "prezzo_unitario_eur": 129,
+            "aliquota_iva": 22,
+            "fonte": "listino: trimestrale"
+          },
+          {
+            "descrizione": "Valutazione posturale",
+            "quantita": 5,
+            "prezzo_unitario_eur": 40,
+            "sconto_percentuale": 50,
+            "motivo_sconto": "Condizione aziendale approvata dal Capo il 02/12 (memoria cliente)",
+            "aliquota_iva": 22,
+            "fonte": "listino: valutazione posturale"
+          }
+        ],
+        "imponibile_eur": 745,
+        "iva_eur": 163.9,
+        "totale_eur": 908.9,
+        "valuta": "EUR",
+        "data_emissione": "2027-01-02",
+        "scadenza": "2027-01-31",
+        "condizioni_pagamento": "Bonifico a 30 giorni data fattura",
+        "stato": "bozza",
+        "invio_al_cliente": false,
+        "istruzioni_operatore": [
+          "GHL → Pagamenti → Fatture → Nuova fattura",
+          "Contatto Studio Rossi S.r.l., voci, quantità, prezzi, sconto e IVA come sopra",
+          "Controlla che il totale sia 908,90 €",
+          "Salva come bozza: non inviare; conferma in Caverna"
+        ]
+      },
+      "non_validi": [
+        {
+          "motivo": "fattura già marcata come inviata",
+          "errore": "stato",
+          "payload": {
+            "destinatario": {
+              "contactId": "c_demo_310",
+              "ragione_sociale": "Studio Rossi S.r.l."
+            },
+            "voci": [
+              {
+                "descrizione": "Abbonamento trimestrale",
+                "quantita": 1,
+                "prezzo_unitario_eur": 129,
+                "aliquota_iva": 22,
+                "fonte": "listino"
+              }
+            ],
+            "imponibile_eur": 129,
+            "iva_eur": 28.38,
+            "totale_eur": 157.38,
+            "valuta": "EUR",
+            "data_emissione": "2027-01-02",
+            "scadenza": "2027-01-31",
+            "condizioni_pagamento": "Bonifico a 30 giorni",
+            "stato": "inviata",
+            "invio_al_cliente": false,
+            "istruzioni_operatore": ["Crea e invia"]
+          }
+        },
+        {
+          "motivo": "sconto senza motivo",
+          "errore": "motivo_sconto",
+          "payload": {
+            "destinatario": {
+              "contactId": "c_demo_310",
+              "ragione_sociale": "Studio Rossi S.r.l."
+            },
+            "voci": [
+              {
+                "descrizione": "Abbonamento trimestrale",
+                "quantita": 1,
+                "prezzo_unitario_eur": 129,
+                "sconto_percentuale": 50,
+                "aliquota_iva": 22,
+                "fonte": "listino"
+              }
+            ],
+            "imponibile_eur": 64.5,
+            "iva_eur": 14.19,
+            "totale_eur": 78.69,
+            "valuta": "EUR",
+            "data_emissione": "2027-01-02",
+            "scadenza": "2027-01-31",
+            "condizioni_pagamento": "Bonifico a 30 giorni",
+            "stato": "bozza",
+            "invio_al_cliente": false,
+            "istruzioni_operatore": ["Crea la bozza"]
+          }
+        },
+        {
+          "motivo": "aliquota IVA inesistente",
+          "errore": "aliquota_iva",
+          "payload": {
+            "destinatario": {
+              "contactId": "c_demo_310",
+              "ragione_sociale": "Studio Rossi S.r.l."
+            },
+            "voci": [
+              {
+                "descrizione": "Abbonamento trimestrale",
+                "quantita": 1,
+                "prezzo_unitario_eur": 129,
+                "aliquota_iva": 21,
+                "fonte": "listino"
+              }
+            ],
+            "imponibile_eur": 129,
+            "iva_eur": 27.09,
+            "totale_eur": 156.09,
+            "valuta": "EUR",
+            "data_emissione": "2027-01-02",
+            "scadenza": "2027-01-31",
+            "condizioni_pagamento": "Bonifico a 30 giorni",
+            "stato": "bozza",
+            "invio_al_cliente": false,
+            "istruzioni_operatore": ["Crea la bozza"]
+          }
+        }
+      ]
+    },
+    "oliver-queen.ribilanciamento-budget": {
+      "valido": {
+        "periodo_analisi": {
+          "da": "2026-12-12",
+          "a": "2026-12-18",
+          "fonte": "meta_insights per gruppo, ultimi 7 giorni"
+        },
+        "modifiche": [
+          {
+            "livello": "gruppo",
+            "id": "120210000000000101",
+            "nome": "[HQ] 25–45 · 5 km",
+            "campagna": "[HQ] Palestra Demo Pilota · Trimestrale · 2027-01",
+            "tipo_budget": "giornaliero",
+            "prima_eur": 20,
+            "dopo_eur": 24,
+            "variazione_percentuale": 20,
+            "in_apprendimento": false,
+            "metriche": {
+              "periodo": "12–18/12",
+              "spesa_eur": 140,
+              "risultati": 23,
+              "cpa_eur": 6.09
+            },
+            "motivo": "CPA 6,09 € contro un obiettivo di 9 €, volume sufficiente (23 lead)"
+          },
+          {
+            "livello": "gruppo",
+            "id": "120210000000000102",
+            "nome": "[HQ] 45–60 · 5 km",
+            "campagna": "[HQ] Palestra Demo Pilota · Trimestrale · 2027-01",
+            "tipo_budget": "giornaliero",
+            "prima_eur": 20,
+            "dopo_eur": 16,
+            "variazione_percentuale": -20,
+            "in_apprendimento": false,
+            "metriche": {
+              "periodo": "12–18/12",
+              "spesa_eur": 140,
+              "risultati": 9,
+              "cpa_eur": 15.56
+            },
+            "motivo": "CPA 15,56 €, oltre il 70% sopra l'obiettivo con 9 lead"
+          }
+        ],
+        "variazione_netta_giornaliera_eur": 0,
+        "budget_mensile": {
+          "tetto_eur": 1200,
+          "speso_eur": 760,
+          "proiezione_eur": 1200
+        },
+        "effetto_atteso": "Ipotesi: più lead allo stesso budget spostando spesa sul gruppo con CPA più basso; da verificare dopo 7 giorni.",
+        "istruzioni_operatore": [
+          "Gestione inserzioni → campagna [HQ] Palestra Demo Pilota · Trimestrale · 2027-01",
+          "Gruppo 120210000000000101: budget giornaliero da 20 € a 24 €",
+          "Gruppo 120210000000000102: budget giornaliero da 20 € a 16 €",
+          "Nessun altro cambiamento; conferma in Caverna"
+        ]
+      },
+      "non_validi": [
+        {
+          "motivo": "tocca un gruppo in fase di apprendimento",
+          "errore": "in_apprendimento",
+          "payload": {
+            "periodo_analisi": {
+              "da": "2026-12-12",
+              "a": "2026-12-18",
+              "fonte": "meta_insights"
+            },
+            "modifiche": [
+              {
+                "livello": "gruppo",
+                "id": "120210000000000103",
+                "nome": "[HQ] Nuovo gruppo",
+                "campagna": "[HQ] Campagna",
+                "tipo_budget": "giornaliero",
+                "prima_eur": 10,
+                "dopo_eur": 12,
+                "variazione_percentuale": 20,
+                "in_apprendimento": true,
+                "metriche": {
+                  "periodo": "12–18/12",
+                  "spesa_eur": 30,
+                  "risultati": 2
+                },
+                "motivo": "Sembra promettente"
+              }
+            ],
+            "variazione_netta_giornaliera_eur": 2,
+            "budget_mensile": {
+              "tetto_eur": 1200,
+              "speso_eur": 760,
+              "proiezione_eur": 1230
+            },
+            "effetto_atteso": "Più lead",
+            "istruzioni_operatore": ["Alza il budget"]
+          }
+        },
+        {
+          "motivo": "variazione oltre il 50% in un giorno",
+          "errore": "variazione_percentuale",
+          "payload": {
+            "periodo_analisi": {
+              "da": "2026-12-12",
+              "a": "2026-12-18",
+              "fonte": "meta_insights"
+            },
+            "modifiche": [
+              {
+                "livello": "gruppo",
+                "id": "120210000000000101",
+                "nome": "[HQ] 25–45",
+                "campagna": "[HQ] Campagna",
+                "tipo_budget": "giornaliero",
+                "prima_eur": 20,
+                "dopo_eur": 36,
+                "variazione_percentuale": 80,
+                "in_apprendimento": false,
+                "metriche": {
+                  "periodo": "12–18/12",
+                  "spesa_eur": 140,
+                  "risultati": 23
+                },
+                "motivo": "Va benissimo"
+              }
+            ],
+            "variazione_netta_giornaliera_eur": 16,
+            "budget_mensile": {
+              "tetto_eur": 1200,
+              "speso_eur": 760,
+              "proiezione_eur": 1450
+            },
+            "effetto_atteso": "Più lead",
+            "istruzioni_operatore": ["Alza il budget"]
+          }
+        },
+        {
+          "motivo": "riattivazione nascosta nella modifica di budget",
+          "errore": "stato",
+          "payload": {
+            "periodo_analisi": {
+              "da": "2026-12-12",
+              "a": "2026-12-18",
+              "fonte": "meta_insights"
+            },
+            "modifiche": [
+              {
+                "livello": "campagna",
+                "id": "120210000000000001",
+                "nome": "[HQ] Campagna",
+                "campagna": "[HQ] Campagna",
+                "tipo_budget": "giornaliero",
+                "prima_eur": 20,
+                "dopo_eur": 22,
+                "variazione_percentuale": 10,
+                "in_apprendimento": false,
+                "metriche": {
+                  "periodo": "12–18/12",
+                  "spesa_eur": 140,
+                  "risultati": 23
+                },
+                "motivo": "Buon CPA",
+                "stato": "ACTIVE"
+              }
+            ],
+            "variazione_netta_giornaliera_eur": 2,
+            "budget_mensile": {
+              "tetto_eur": 1200,
+              "speso_eur": 760,
+              "proiezione_eur": 1230
+            },
+            "effetto_atteso": "Più lead",
+            "istruzioni_operatore": ["Alza il budget e attiva"]
+          }
+        }
+      ]
+    },
+    "peter-parker.pubblica-post-google": {
+      "valido": {
+        "scheda": {
+          "nome": "Palestra Demo Pilota",
+          "link": "https://g.page/r/demo"
+        },
+        "tipo": "offerta",
+        "testo": "A gennaio la prima settimana è gratis: sala pesi aperta fino alle 22 e corsi ogni giorno, con un istruttore che ti segue dal primo allenamento. Prenota la prova dal sito.",
+        "cta": {
+          "tipo": "BOOK",
+          "url": "https://palestrademo.example/prova"
+        },
+        "immagine": {
+          "file": "drive://01_Materiali cliente/foto/sala-pesi-sera.jpg",
+          "descrizione": "Sala pesi illuminata la sera, senza persone riconoscibili"
+        },
+        "periodo": {
+          "titolo": "Prima settimana gratis",
+          "inizio": "2027-01-02",
+          "fine": "2027-01-31",
+          "condizioni": "Per i nuovi iscritti, una volta a persona"
+        },
+        "fonte": "Listino 2027: \"prova gratuita 7 giorni\"; orari dalla scheda cliente",
+        "istruzioni_operatore": [
+          "business.google.com → Palestra Demo Pilota → Aggiungi aggiornamento → Offerta",
+          "Titolo, date, testo e immagine come sopra; pulsante Prenota con il link",
+          "Pubblica e conferma in Caverna con il link del post"
+        ]
+      },
+      "non_validi": [
+        {
+          "motivo": "offerta senza titolo e date",
+          "errore": "periodo",
+          "payload": {
+            "scheda": {
+              "nome": "Palestra Demo Pilota"
+            },
+            "tipo": "offerta",
+            "testo": "Prima settimana gratis a gennaio!",
+            "cta": {
+              "tipo": "BOOK",
+              "url": "https://palestrademo.example/prova"
+            },
+            "immagine": {
+              "file": "drive://01_Materiali cliente/foto/sala.jpg",
+              "descrizione": "Sala"
+            },
+            "fonte": "Listino 2027",
+            "istruzioni_operatore": ["Pubblica l'offerta"]
+          }
+        },
+        {
+          "motivo": "pulsante senza link",
+          "errore": "url",
+          "payload": {
+            "scheda": {
+              "nome": "Palestra Demo Pilota"
+            },
+            "tipo": "novita",
+            "testo": "Da gennaio il corso di pilates anche il sabato mattina alle 10.",
+            "cta": {
+              "tipo": "LEARN_MORE"
+            },
+            "immagine": {
+              "file": "drive://01_Materiali cliente/foto/pilates.jpg",
+              "descrizione": "Sala pilates"
+            },
+            "fonte": "Orari corsi 2027 dalla scheda cliente",
+            "istruzioni_operatore": ["Pubblica l'aggiornamento"]
+          }
+        },
+        {
+          "motivo": "programmazione non prevista dall'azione",
+          "errore": "programmata_il",
+          "payload": {
+            "scheda": {
+              "nome": "Palestra Demo Pilota"
+            },
+            "tipo": "novita",
+            "testo": "Da gennaio il corso di pilates anche il sabato mattina alle 10.",
+            "cta": {
+              "tipo": "CALL"
+            },
+            "immagine": {
+              "file": "drive://01_Materiali cliente/foto/pilates.jpg",
+              "descrizione": "Sala pilates"
+            },
+            "fonte": "Orari corsi 2027",
+            "istruzioni_operatore": ["Pubblica"],
+            "programmata_il": "2027-01-05T10:00:00+01:00"
+          }
+        }
+      ]
+    },
+    "tony-stark.creativita-statiche": {
+      "valido": {
+        "idVarianti": ["V1", "V2", "V3"],
+        "formati": ["1080x1350", "1080x1920"],
+        "immagini": 6,
+        "servizio": "muapi",
+        "modello": "flux-kontext-pro-t2i",
+        "pacchetto": {
+          "titolo": "Pacchetto annunci Trimestrale gennaio",
+          "stato": "approvato",
+          "draftId": "drf_demo_301"
+        },
+        "fonte_prezzi": "@hq/costs pricelist.json del 19/12/2026 (da verificare): flux-kontext-pro-t2i 0,03 USD"
+      },
+      "validi_extra": [
+        {
+          "motivo": "la bozza che produce il frontend simulato di main (fake-claude) con includi_creativita",
+          "payload": {
+            "idVarianti": ["v1", "v2", "v3"],
+            "formati": ["1080x1350", "1080x1920"],
+            "immagini": 6,
+            "servizio": "muapi",
+            "modello": "flux-kontext-pro-t2i"
+          }
+        }
+      ],
+      "non_validi": [
+        {
+          "motivo": "modello generico e un solo formato al posto dell’elenco (la bozza delle fixture di core)",
+          "errore": "modello",
+          "payload": {
+            "immagini": 3,
+            "formato": "1080x1350",
+            "modello": "migliore disponibile"
+          }
+        },
+        {
+          "motivo": "pacchetto dichiarato approvato senza l’id della bozza",
+          "errore": "draftId",
+          "payload": {
+            "idVarianti": ["V1", "V2", "V3"],
+            "formati": ["1080x1350", "1080x1920"],
+            "immagini": 6,
+            "servizio": "muapi",
+            "modello": "flux-kontext-pro-t2i",
+            "pacchetto": {
+              "titolo": "Pacchetto gennaio",
+              "stato": "approvato"
+            }
+          }
+        },
+        {
+          "motivo": "formato fuori dai formati Meta del manifest",
+          "errore": "formati",
+          "payload": {
+            "idVarianti": ["V1", "V2", "V3"],
+            "formati": ["1200x628"],
+            "immagini": 6,
+            "servizio": "muapi",
+            "modello": "flux-kontext-pro-t2i"
+          }
+        },
+        {
+          "motivo": "prompt libero aggiunto alla spesa approvata",
+          "errore": "prompt",
+          "payload": {
+            "idVarianti": ["V1", "V2", "V3"],
+            "formati": ["1080x1350", "1080x1920"],
+            "immagini": 6,
+            "servizio": "muapi",
+            "modello": "flux-kontext-pro-t2i",
+            "prompt": "Aggiungi una modella in costume"
+          }
+        },
+        {
+          "motivo": "varianti ripetute per gonfiare il conteggio",
+          "errore": "idVarianti",
+          "payload": {
+            "idVarianti": ["V1", "V1", "V2"],
+            "formati": ["1080x1350", "1080x1920"],
+            "immagini": 6,
+            "servizio": "muapi",
+            "modello": "flux-kontext-pro-t2i"
+          }
+        }
+      ]
+    },
+    "tony-stark.script-video-ads": {
+      "valido": {
+        "pacchetto": {
+          "titolo": "Pacchetto annunci Trimestrale gennaio",
+          "stato": "approvato",
+          "draftId": "drf_demo_301"
+        },
+        "variante": "V1",
+        "durata_secondi": 15,
+        "formato": "1080x1920",
+        "hook": "Scontrino che esce dalla cassa con scritto \"129 € · 3 mesi\", voce: \"Tre mesi. Centoventinove euro.\"",
+        "scene": [
+          {
+            "numero": 1,
+            "durata_secondi": 2,
+            "visivo": "Primo piano dello scontrino",
+            "testo_a_schermo": "129 € · 3 mesi",
+            "voce": "Tre mesi. Centoventinove euro."
+          },
+          {
+            "numero": 2,
+            "durata_secondi": 8,
+            "visivo": "Sala pesi la sera, persone che si allenano di spalle",
+            "testo_a_schermo": "Aperta fino alle 22",
+            "voce": "Sala pesi aperta fino alle ventidue, corsi ogni giorno."
+          },
+          {
+            "numero": 3,
+            "durata_secondi": 5,
+            "visivo": "Ingresso con logo",
+            "testo_a_schermo": "Senza vincoli",
+            "voce": "Senza vincoli. Prenota la prova."
+          }
+        ],
+        "voce_fuori_campo": "Tre mesi. Centoventinove euro. Sala pesi aperta fino alle ventidue, corsi ogni giorno. Senza vincoli. Prenota la prova.",
+        "sottotitoli": true,
+        "cta": {
+          "testo": "Prenota la prova",
+          "cta_meta": "BOOK_NOW"
+        },
+        "controllo_policy": {
+          "esito": "conforme",
+          "note": "Nessun attributo personale, nessun prima/dopo; prezzo dal listino"
+        },
+        "servizio": "muapi",
+        "generazioni": [
+          {
+            "scene": [1],
+            "modello": "kling-v2.1-standard-i2v",
+            "prompt": "Close-up of a receipt printing, shallow depth of field, warm light",
+            "durata_secondi": 5,
+            "costo_stimato_eur": 0.27
+          },
+          {
+            "scene": [2, 3],
+            "modello": "kling-v2.1-standard-i2v",
+            "prompt": "Evening gym, people training seen from behind, slow pan to the entrance",
+            "durata_secondi": 10,
+            "immagine_di_partenza": "drive://01_Materiali cliente/foto/sala-pesi-sera.jpg",
+            "costo_stimato_eur": 0.27
+          }
+        ],
+        "fonte_prezzi": "@hq/costs pricelist.json del 19/12/2026 (da verificare): kling-v2.1-standard-i2v 0,225 USD a generazione"
+      },
+      "non_validi": [
+        {
+          "motivo": "script consegnato con un rischio di policy invece di riscriverlo",
+          "errore": "esito",
+          "payload": {
+            "durata_secondi": 15,
+            "formato": "1080x1920",
+            "hook": "Odi la tua pancia?",
+            "scene": [
+              {
+                "numero": 1,
+                "durata_secondi": 15,
+                "visivo": "Prima/dopo"
+              }
+            ],
+            "sottotitoli": true,
+            "cta": {
+              "testo": "Prenota",
+              "cta_meta": "BOOK_NOW"
+            },
+            "controllo_policy": {
+              "esito": "a rischio",
+              "note": "Attributi personali"
+            },
+            "servizio": "muapi",
+            "generazioni": [
+              {
+                "scene": [1],
+                "modello": "kling-v2.1-standard-i2v",
+                "prompt": "Before and after",
+                "durata_secondi": 5,
+                "costo_stimato_eur": 0.27
+              }
+            ],
+            "fonte_prezzi": "pricelist.json 19/12/2026"
+          }
+        },
+        {
+          "motivo": "video senza sottotitoli",
+          "errore": "sottotitoli",
+          "payload": {
+            "durata_secondi": 15,
+            "formato": "1080x1920",
+            "hook": "129 € per tre mesi",
+            "scene": [
+              {
+                "numero": 1,
+                "durata_secondi": 15,
+                "visivo": "Sala pesi"
+              }
+            ],
+            "sottotitoli": false,
+            "cta": {
+              "testo": "Prenota",
+              "cta_meta": "BOOK_NOW"
+            },
+            "controllo_policy": {
+              "esito": "conforme",
+              "note": "ok"
+            },
+            "servizio": "muapi",
+            "generazioni": [
+              {
+                "scene": [1],
+                "modello": "kling-v2.1-standard-i2v",
+                "prompt": "Gym",
+                "durata_secondi": 5,
+                "costo_stimato_eur": 0.27
+              }
+            ],
+            "fonte_prezzi": "pricelist.json 19/12/2026"
+          }
+        },
+        {
+          "motivo": "clip oltre il tetto dell'azione",
+          "errore": "costo_stimato_eur",
+          "payload": {
+            "durata_secondi": 15,
+            "formato": "1080x1920",
+            "hook": "129 € per tre mesi",
+            "scene": [
+              {
+                "numero": 1,
+                "durata_secondi": 15,
+                "visivo": "Sala pesi"
+              }
+            ],
+            "sottotitoli": true,
+            "cta": {
+              "testo": "Prenota",
+              "cta_meta": "BOOK_NOW"
+            },
+            "controllo_policy": {
+              "esito": "conforme",
+              "note": "ok"
+            },
+            "servizio": "muapi",
+            "generazioni": [
+              {
+                "scene": [1],
+                "modello": "kling-v2.1-master-t2v",
+                "prompt": "Gym",
+                "durata_secondi": 15,
+                "costo_stimato_eur": 12
+              }
+            ],
+            "fonte_prezzi": "pricelist.json 19/12/2026"
+          }
+        }
+      ]
+    },
+    "wanda-maximoff.visual-e-caption": {
+      "valido": {
+        "socialPlanId": "plan_demo_2027_01",
+        "servizio": "muapi",
+        "contenuti": [
+          {
+            "itemRef": "item_01",
+            "data_ora": "2027-01-05T18:00:00+01:00",
+            "canali": ["facebook", "instagram"],
+            "formato": "post",
+            "caption": "La sala pesi alle 21:30 è tutta tua.\nAperti fino alle 22, anche il venerdì: se esci tardi dal lavoro, l'allenamento non salta.\nPrenota la prova gratuita dal link in bio.",
+            "hashtag": ["#palestra", "#allenamentoserale"],
+            "visual": {
+              "fonte": "foto-cliente",
+              "formato": "1080x1350",
+              "immagini": 1,
+              "materiali_drive": ["drive://01_Materiali cliente/foto/sala-pesi-sera.jpg"]
+            },
+            "costo_stimato_eur": 0
+          },
+          {
+            "itemRef": "item_02",
+            "data_ora": "2027-01-08T12:30:00+01:00",
+            "canali": ["instagram"],
+            "formato": "carosello",
+            "caption": "3 esercizi per la pausa pranzo, in 20 minuti.\nScorri: li trovi spiegati da Sara.",
+            "hashtag": ["#pausapranzo"],
+            "visual": {
+              "fonte": "generata",
+              "formato": "1080x1350",
+              "immagini": 3,
+              "modello": "flux-kontext-pro-t2i",
+              "prompt": "Clean illustrated cards, brand palette orange and graphite, one exercise per card, no text"
+            },
+            "costo_stimato_eur": 0.11
+          }
+        ],
+        "fonte_prezzi": "@hq/costs pricelist.json del 19/12/2026 (da verificare): flux-kontext-pro-t2i 0,03 USD"
+      },
+      "non_validi": [
+        {
+          "motivo": "reel prodotto da Wanda invece che da Kara Danvers",
+          "errore": "formato",
+          "payload": {
+            "socialPlanId": "plan_demo_2027_01",
+            "servizio": "muapi",
+            "contenuti": [
+              {
+                "itemRef": "item_03",
+                "data_ora": "2027-01-10T18:00:00+01:00",
+                "canali": ["instagram"],
+                "formato": "reel",
+                "caption": "Il primo giorno in sala",
+                "visual": {
+                  "fonte": "generata",
+                  "formato": "1080x1920",
+                  "immagini": 1,
+                  "modello": "flux-kontext-pro-t2i",
+                  "prompt": "Gym"
+                },
+                "costo_stimato_eur": 0.04
+              }
+            ],
+            "fonte_prezzi": "pricelist.json 19/12/2026"
+          }
+        },
+        {
+          "motivo": "immagine generata senza il prompt approvabile",
+          "errore": "prompt",
+          "payload": {
+            "socialPlanId": "plan_demo_2027_01",
+            "servizio": "muapi",
+            "contenuti": [
+              {
+                "itemRef": "item_02",
+                "data_ora": "2027-01-08T12:30:00+01:00",
+                "canali": ["instagram"],
+                "formato": "post",
+                "caption": "3 esercizi per la pausa pranzo",
+                "visual": {
+                  "fonte": "generata",
+                  "formato": "1080x1350",
+                  "immagini": 1,
+                  "modello": "flux-kontext-pro-t2i"
+                },
+                "costo_stimato_eur": 0.04
+              }
+            ],
+            "fonte_prezzi": "pricelist.json 19/12/2026"
+          }
+        },
+        {
+          "motivo": "troppi hashtag",
+          "errore": "hashtag",
+          "payload": {
+            "socialPlanId": "plan_demo_2027_01",
+            "servizio": "muapi",
+            "contenuti": [
+              {
+                "itemRef": "item_01",
+                "data_ora": "2027-01-05T18:00:00+01:00",
+                "canali": ["facebook"],
+                "formato": "post",
+                "caption": "La sala pesi alle 21:30 è tutta tua.",
+                "hashtag": [
+                  "#a1",
+                  "#a2",
+                  "#a3",
+                  "#a4",
+                  "#a5",
+                  "#a6",
+                  "#a7",
+                  "#a8",
+                  "#a9",
+                  "#a10",
+                  "#a11",
+                  "#a12"
+                ],
+                "visual": {
+                  "fonte": "foto-cliente",
+                  "formato": "1080x1350",
+                  "immagini": 1,
+                  "materiali_drive": ["drive://01_Materiali cliente/foto/sala.jpg"]
+                },
+                "costo_stimato_eur": 0
+              }
+            ],
+            "fonte_prezzi": "pricelist.json 19/12/2026"
+          }
+        },
+        {
+          "motivo": "post singolo con più immagini (solo i caroselli ne hanno più di una)",
+          "errore": "immagini",
+          "modifica": [
+            {
+              "percorso": "contenuti.0.visual.immagini",
+              "valore": 4
+            }
+          ]
+        }
+      ]
+    },
+    "tony-stark.caricamento-campagna-pausa": {
+      "valido_da": "bozze-eseguibili",
+      "non_validi": [
+        {
+          "motivo": "campagna creata già attiva",
+          "errore": "status",
+          "modifica": [
+            {
+              "percorso": "mcp.args.status",
+              "valore": "ACTIVE"
+            }
+          ]
+        },
+        {
+          "motivo": "budget infilato nella campagna (è spesa)",
+          "errore": "daily_budget",
+          "modifica": [
+            {
+              "percorso": "mcp.args.daily_budget",
+              "valore": 5000
+            }
+          ]
+        }
+      ]
+    },
+    "clark-kent.richiesta-recensione": {
+      "valido_da": "bozze-eseguibili",
+      "non_validi": [
+        {
+          "motivo": "richiesta via email (corpo non legato al testo approvato)",
+          "errore": "type",
+          "modifica": [
+            {
+              "percorso": "mcp.params.body.type",
+              "valore": "Email"
+            }
+          ]
+        },
+        {
+          "motivo": "senza i controlli di consenso e DND",
+          "errore": "controlli",
+          "modifica": [
+            {
+              "percorso": "controlli",
+              "rimuovi": true
+            }
+          ]
+        }
+      ]
+    },
+    "steve-rogers.follow-up-lead": {
+      "valido_da": "bozze-eseguibili",
+      "non_validi": [
+        {
+          "motivo": "follow-up via WhatsApp fuori dai template",
+          "errore": "type",
+          "modifica": [
+            {
+              "percorso": "mcp.params.body.type",
+              "valore": "WhatsApp"
+            }
+          ]
+        },
+        {
+          "motivo": "canale in cima al payload (la guardia lo vieta)",
+          "errore": "canale",
+          "modifica": [
+            {
+              "percorso": "canale",
+              "valore": "sms"
+            }
+          ]
+        }
+      ]
+    },
+    "natasha-romanoff.sollecito": {
+      "valido_da": "bozze-eseguibili",
+      "non_validi": [
+        {
+          "motivo": "sollecito via email",
+          "errore": "type",
+          "modifica": [
+            {
+              "percorso": "mcp.params.body.type",
+              "valore": "Email"
+            }
+          ]
+        },
+        {
+          "motivo": "senza i dati della fattura sollecitata",
+          "errore": "fattura",
+          "modifica": [
+            {
+              "percorso": "fattura",
+              "rimuovi": true
+            }
+          ]
+        }
+      ]
+    },
+    "barry-allen.aggiorna-pipeline": {
+      "valido_da": "bozze-eseguibili",
+      "non_validi": [
+        {
+          "motivo": "cambia anche il valore dell’opportunità",
+          "errore": "monetaryValue",
+          "modifica": [
+            {
+              "percorso": "mcp.params.body.monetaryValue",
+              "valore": 999
+            }
+          ]
+        },
+        {
+          "motivo": "stato inesistente",
+          "errore": "status",
+          "modifica": [
+            {
+              "percorso": "mcp.params.body.status",
+              "valore": "deleted"
+            }
+          ]
+        }
+      ]
+    },
+    "oliver-queen.pausa-annunci": {
+      "valido_da": "bozze-eseguibili",
+      "non_validi": [
+        {
+          "motivo": "riattivazione al posto della pausa (è spesa)",
+          "errore": "status",
+          "modifica": [
+            {
+              "percorso": "mcp.args.status",
+              "valore": "ACTIVE"
+            }
+          ]
+        },
+        {
+          "motivo": "senza motivazione",
+          "errore": "motivazione",
+          "modifica": [
+            {
+              "percorso": "motivazione",
+              "rimuovi": true
+            }
+          ]
+        }
+      ]
+    },
+    "giovanni.monta-email": {
+      "valido_da": "bozze-eseguibili",
+      "non_validi": [
+        {
+          "motivo": "invio dell’email al posto della creazione del template",
+          "errore": "operationId",
+          "modifica": [
+            {
+              "percorso": "mcp.operationId",
+              "valore": "send-email"
+            }
+          ]
+        },
+        {
+          "motivo": "senza l’origine approvata di testi e design",
+          "errore": "origine",
+          "modifica": [
+            {
+              "percorso": "origine",
+              "rimuovi": true
+            }
+          ]
+        }
+      ]
+    },
+    "giovanni.crea-workflow-bozza": {
+      "valido_da": "bozze-eseguibili",
+      "non_validi": [
+        {
+          "motivo": "mittente impostato nelle impostazioni del workflow",
+          "errore": "senderAddress",
+          "modifica": [
+            {
+              "percorso": "mcp.params.body.settings.senderAddress",
+              "valore": "info@palestrademo.example"
+            }
+          ]
+        },
+        {
+          "motivo": "senza il riepilogo della logica per chi approva",
+          "errore": "riepilogo",
+          "modifica": [
+            {
+              "percorso": "riepilogo",
+              "rimuovi": true
+            }
+          ]
+        }
+      ]
+    },
+    "giovanni.attiva-pubblica": {
+      "valido_da": "bozze-eseguibili",
+      "non_validi": [
+        {
+          "motivo": "stato diverso da published",
+          "errore": "status",
+          "modifica": [
+            {
+              "percorso": "mcp.params.body.status",
+              "valore": "draft"
+            }
+          ]
+        },
+        {
+          "motivo": "senza l’esito del test end-to-end",
+          "errore": "test",
+          "modifica": [
+            {
+              "percorso": "test",
+              "rimuovi": true
+            }
+          ]
+        }
+      ]
+    },
+    "clark-kent.pubblica-risposta": {
+      "valido": {
+        "reviewId": "rev_demo_101",
+        "testo": "Grazie Marta! Il pilates del martedì con Sara è uno dei corsi più seguiti: ci vediamo alla prossima lezione.",
+        "stelle": 5,
+        "piattaforma": "google",
+        "autore": "Marta",
+        "estratto_recensione": "Lezione di pilates bellissima, Sara bravissima",
+        "metodo_pubblicazione": "manuale",
+        "istruzioni_operatore": [
+          "GHL → Reputation → Recensioni → recensione di Marta",
+          "Incolla la risposta approvata → Rispondi → conferma in Caverna"
+        ]
+      },
+      "non_validi": [
+        {
+          "motivo": "metodo di pubblicazione inventato",
+          "errore": "metodo_pubblicazione",
+          "modifica": [
+            {
+              "percorso": "metodo_pubblicazione",
+              "valore": "api-automatica"
+            }
+          ]
+        },
+        {
+          "motivo": "pubblicazione estesa ad altri canali",
+          "errore": "pubblica_anche_su",
+          "modifica": [
+            {
+              "percorso": "pubblica_anche_su",
+              "valore": ["facebook"]
+            }
+          ]
+        }
+      ]
+    },
+    "kara-danvers.rispondi-commento": {
+      "valido": {
+        "commento": {
+          "id": "c_ig_1001",
+          "piattaforma": "instagram",
+          "post": "Reel corso pilates 16/12",
+          "autore": "@nome_pubblico",
+          "estratto": "Che bella lezione ieri, Sara è bravissima!"
+        },
+        "risposta": "Grazie! Lo diciamo subito a Sara, sarà contenta di leggerlo.",
+        "risposta_automatica": true,
+        "istruzioni_operatore": [
+          "Meta Business Suite → Posta → Commenti Instagram",
+          "Apri il commento sul reel del 16/12",
+          "Incolla la risposta approvata → Invia → conferma in Caverna"
+        ]
+      },
+      "non_validi": [
+        {
+          "motivo": "senza dire se è una risposta automatica",
+          "errore": "risposta_automatica",
+          "modifica": [
+            {
+              "percorso": "risposta_automatica",
+              "rimuovi": true
+            }
+          ]
+        },
+        {
+          "motivo": "codice sconto aggiunto fuori dalla risposta approvata",
+          "errore": "codice_sconto",
+          "modifica": [
+            {
+              "percorso": "codice_sconto",
+              "valore": "PILATES10"
+            }
+          ]
+        }
+      ]
+    },
+    "wanda-maximoff.pubblica-post": {
+      "valido": {
+        "channel": "instagram",
+        "pageOrIgId": "ig_demo_001",
+        "caption": "La sala pesi alle 21:30 è tutta tua.\nAperti fino alle 22, anche il venerdì.",
+        "mediaUrls": ["drive://04_Social/2027-01/item_01.jpg"],
+        "scheduledAt": "2027-01-05T18:00:00+01:00",
+        "socialPlanId": "plan_demo_2027_01",
+        "postId": "post_demo_01",
+        "itemRef": "item_01"
+      },
+      "non_validi": [
+        {
+          "motivo": "canale non previsto",
+          "errore": "channel",
+          "modifica": [
+            {
+              "percorso": "channel",
+              "valore": "tiktok"
+            }
+          ]
+        },
+        {
+          "motivo": "didascalia vuota",
+          "errore": "caption",
+          "modifica": [
+            {
+              "percorso": "caption",
+              "valore": ""
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

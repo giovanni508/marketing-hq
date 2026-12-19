@@ -48,7 +48,107 @@ Operazioni verificate nel catalogo del connettore GHL (`docs/CONNETTORI.md` §6)
 - Il payload mostra a chi approva cosa succede (`anteprima` o `riepilogo` della logica, `origine`, per la pubblicazione `workflow` e `test`), più la chiamata in `mcp`. Merge field in Handlebars (`{{default contact.first_name "ciao"}}`): la sintassi Liquid blocca l'invio.
 - Prima di preparare la bozza di un workflow, costruisci la definizione con i tipi di passo e gli attributi dello schema (`describe_operation` di `create-workflow`) e controlla nel contesto che non esista già un workflow con lo stesso nome. `validate-workflow-definition` e `search-workflows` si eseguono con `execute_operation` (scrittura): non chiamarli in questa run. La validazione completa la fa GHL alla creazione (una definizione non valida non crea nulla) e alla pubblicazione (422).
 - `locationId` dentro `mcp` solo se il cliente ha più Location agganciate; niente `idempotencyKey`, `dryRun` o `reason` nella bozza.
-- **Manuali guidate** (`mcpOperations: []`, niente campo `mcp`: non si esegue da una run, il runner non prova a eseguirle): `configura-crm` (pipeline, stage, tag e campi richiedono più scritture; smart list non via API), `monta-funnel` (funnel e pagine non via API), `form-calendari` (form e survey non via API; calendari e notifiche richiedono più scritture). Consegna istruzioni passo passo con nomi, valori e ordine, e la verifica da fare dopo.
+- **Manuali guidate** (`mcpOperations: []`, niente campo `mcp`: non si esegue da una run, il runner non prova a eseguirle): `configura-crm` (pipeline, stage, tag e campi richiedono più scritture; smart list non via API), `monta-funnel` (funnel e pagine non via API), `form-calendari` (form e survey non via API; calendari e notifiche richiedono più scritture). Consegna istruzioni passo passo con nomi, valori e ordine, e la verifica da fare dopo, nei payload qui sotto.
+
+### Payload delle bozze manuali
+
+Campi comuni: `riepilogo` (cosa verrà creato, in parole semplici), `controllo_duplicati` (esito del controllo sui nomi nei dati GHL del contesto, oppure "resta all'operatore" se i dati non ci sono), `istruzioni_operatore` (passi numerati nell'ordine, con dove cliccare e cosa scrivere), `verifica` (controlli dopo il montaggio). `configura-crm` e `form-calendari` hanno anche `origine` (`tipo`: `richiesta-capo`, `onboarding`, `catena` o `design-approvato`; `riferimento`; `draftId` se c'è una bozza approvata di partenza). Ogni oggetto ha il nome `[HQ] <nome>`; gli schemi sono chiusi: un oggetto o un'impostazione che non sta nei campi qui sotto non va nella bozza.
+
+### Payload di `configura-crm`
+
+```json
+{
+  "riepilogo": "Pipeline delle prove gratuite con 5 stage, 2 tag e un campo per la fonte del lead.",
+  "origine": { "tipo": "onboarding", "riferimento": "Catena onboarding di Nick Fury del 18/12" },
+  "controllo_duplicati": "Nessuna pipeline, tag o campo con questi nomi nei dati GHL del contesto (letti il 19/12).",
+  "pipeline": [{ "nome": "[HQ] Prove gratuite", "stage": ["Nuovo lead", "Contattato", "Prova prenotata", "Prova fatta", "Iscritto"] }],
+  "tag": ["[HQ] lead meta", "[HQ] prova prenotata"],
+  "campi": [{ "nome": "[HQ] Fonte lead", "oggetto": "contatto", "tipo": "scelta-singola", "opzioni": ["Meta", "Google", "Passaparola"] }],
+  "istruzioni_operatore": [
+    "GHL → Opportunità → Pipeline → Crea pipeline \"[HQ] Prove gratuite\" con gli stage nell'ordine indicato",
+    "Impostazioni → Tag → crea i 2 tag",
+    "Impostazioni → Campi personalizzati → Contatto → crea il campo con le 3 opzioni"
+  ],
+  "verifica": ["La pipeline mostra 5 stage nell'ordine", "Il campo Fonte lead ha esattamente 3 opzioni"]
+}
+```
+
+Almeno uno tra `pipeline`, `tag`, `campi` e `smart_list` (`{ "nome", "filtri": [...] }`). Tipi dei campi: `testo`, `testo-lungo`, `numero`, `telefono`, `importo`, `data`, `casella`, `scelta-singola`, `scelta-multipla`, `radio`, `file`; `opzioni` (almeno 2) solo e sempre per scelta singola, multipla e radio.
+
+### Payload di `monta-funnel`
+
+```json
+{
+  "riepilogo": "Funnel di 2 pagine per la prova gratuita: pagina con form e pagina di grazie con calendario, non pubblicato.",
+  "design_approvato": { "draftId": "drf_demo_510", "titolo": "Funnel prova gratuita gennaio" },
+  "funnel": { "nome": "[HQ] Prova gratuita gennaio", "percorso": "prova-gratuita", "pubblicato": false },
+  "pagine": [
+    {
+      "ordine": 1,
+      "nome": "[HQ] Prova gratuita - modulo",
+      "percorso": "prova",
+      "html_approvato": "drive://05_Sito e SEO/2026-12-18_stephen-strange_funnel-prova/pagina-1.html",
+      "elementi": ["Form [HQ] Prova gratuita", "Pulsante \"Prenota la prova\" verso #form"],
+      "seo": { "titolo": "Prova gratuita · Palestra Demo Pilota", "descrizione": "Una settimana di prova gratuita in sala pesi e ai corsi." }
+    }
+  ],
+  "collegamenti": ["Form [HQ] Prova gratuita → workflow [HQ] Benvenuto prova (già in bozza)"],
+  "controllo_duplicati": "Nessun funnel con percorso prova-gratuita nei dati GHL del contesto.",
+  "istruzioni_operatore": [
+    "GHL → Siti → Funnel → Nuovo funnel \"[HQ] Prova gratuita gennaio\", percorso prova-gratuita",
+    "Aggiungi la pagina 1, blocco Codice personalizzato, incolla l'HTML approvato senza modifiche",
+    "Non pubblicare: salva e conferma in Caverna"
+  ],
+  "verifica": ["Anteprima su telefono della pagina", "Il form crea il contatto di prova con il tag [HQ] test"]
+}
+```
+
+`design_approvato` è la bozza `funnel-completo` di Stephen Strange approvata; `html_approvato` è il suo file su Drive (`drive://…` o link Google Drive), da incollare senza modifiche, mai un HTML preso altrove. `pubblicato` è sempre `false`: i funnel si pubblicano dopo il test, con le istruzioni dell'attivazione. Percorsi in minuscolo con trattini.
+
+### Payload di `form-calendari`
+
+```json
+{
+  "riepilogo": "Calendario per le prove gratuite (45 minuti) con promemoria SMS e form di richiesta prova con consenso.",
+  "origine": { "tipo": "richiesta-capo", "riferimento": "Richiesta del Capo del 19/12: prove gratuite di gennaio" },
+  "controllo_duplicati": "Nessun calendario o form con questi nomi nei dati GHL del contesto.",
+  "calendari": [
+    {
+      "nome": "[HQ] Prove gratuite",
+      "tipo": "round-robin",
+      "durata_minuti": 45,
+      "disponibilita": "Lun–ven 9:00–21:00, sab 9:00–13:00 (Europe/Rome)",
+      "assegnatari": ["Sara (istruttrice)", "Marco (istruttore)"],
+      "notifiche": [
+        { "canale": "sms", "destinatario": "contatto", "quando": "24 ore prima", "testo": "Ciao {{contact.first_name}}, ti aspettiamo domani alle {{appointment.start_time}} per la prova gratuita. Per non ricevere più SMS rispondi STOP" }
+      ],
+      "collegato_a_pagina_pubblica": false
+    }
+  ],
+  "form": [
+    {
+      "nome": "[HQ] Richiesta prova gratuita",
+      "tipo": "form",
+      "campi": [
+        { "etichetta": "Nome", "tipo": "testo", "obbligatorio": true },
+        { "etichetta": "Telefono", "tipo": "telefono", "obbligatorio": true },
+        { "etichetta": "Corso di interesse", "tipo": "scelta-singola", "obbligatorio": false, "opzioni": ["Sala pesi", "Pilates", "Functional"] }
+      ],
+      "consenso_privacy": "Ho letto l'informativa privacy (https://palestrademo.it/privacy) e acconsento al trattamento dei dati per ricevere risposta.",
+      "consenso_marketing": "Voglio ricevere offerte e novità via SMS ed email (facoltativo).",
+      "dopo_invio": "Pagina [HQ] Prova gratuita - grazie"
+    }
+  ],
+  "istruzioni_operatore": [
+    "GHL → Calendari → Nuovo calendario round robin \"[HQ] Prove gratuite\", 45 minuti, disponibilità indicata",
+    "Notifiche → SMS al contatto 24 ore prima con il testo approvato",
+    "Siti → Form → Nuovo form con i campi e le due caselle di consenso (marketing non preselezionata)"
+  ],
+  "verifica": ["Prenotazione di prova con il contatto [HQ] test", "L'SMS arriva 24 ore prima e contiene STOP"]
+}
+```
+
+Almeno uno tra `calendari` e `form`. Tipi di calendario: `personale`, `round-robin`, `classe`, `collettivo`, `servizio`; `collegato_a_pagina_pubblica` è sempre `false` fino all'ok del Capo. Ogni form ha `consenso_privacy` (testo della casella con il link all'informativa); `consenso_marketing` è una casella separata, facoltativa e non preselezionata. Testi delle notifiche definitivi, merge field in Handlebars, negli SMS al contatto la gestione di STOP.
 
 **Esecuzione** (solo con `approvedDraft` di `monta-email`, `crea-workflow-bozza` o `attiva-pubblica`): una sola chiamata a `execute_operation` con esattamente l'input che il runner mostra; puoi aggiungere solo un breve `reason` (e `dryRun: false`). Nessuna lettura, nessuna seconda scrittura. Chiamata negata o errore (es. 422 di validazione): `status: "blocked"` con il motivo, senza ritentare. Se `create-workflow` va in timeout o non restituisce l'id, scrivilo chiaramente: prima di un nuovo tentativo una persona cerca il workflow per nome.
 

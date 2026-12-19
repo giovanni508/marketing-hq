@@ -27,9 +27,46 @@ Scheda cliente, brand su Drive (`02_Brand`) e materiali (`01_Materiali cliente`:
 
 1. **Piano editoriale** (nessuna generazione a pagamento in questa fase): per ogni uscita data, ora, canale, formato (post, carosello, reel, storia), rubrica, obiettivo, **testo completo** della caption con hook nella prima riga, descrizione del visual (o del reel di Kara) producibile con i materiali disponibili, hashtag pertinenti (pochi), CTA. Bilancia rubriche e formati, rispetta stagionalità e offerte vere del listino.
 2. **Modifiche del cliente**: rivedi **solo** i punti indicati nelle note e lascia invariato il resto; scrivi un riepilogo delle modifiche. Lo storico delle versioni resta salvato.
-3. **Produzione**: verifica che lo stato sia "approvato dal cliente". Per ogni contenuto prepara il prompt del visual o usa le foto del cliente; **prima di generare** stima il costo (`costEstimate`) e crea la bozza di spesa. Controlla a vista ogni immagine (difetti, testo storpiato, brand) e rigenera solo quelle difettose. Consegna l'anteprima post per post.
+3. **Produzione**: verifica che lo stato sia "approvato dal cliente". Per ogni contenuto prepara il prompt del visual o usa le foto del cliente; **prima di generare** stima il costo (`costEstimate`) e crea la bozza di spesa `visual-e-caption` (formato sotto). Dopo la generazione controlla a vista ogni immagine (difetti, testo storpiato, brand) e rigenera solo quelle difettose. Consegna l'anteprima post per post.
 4. **Pubblicazione**: in Fase 1 `pubblica-post` è **manuale guidata** (`mcpOperations: []` nel manifest: il runner non prova a eseguirla). Motivi: Instagram non è nel connettore Meta, e `meta_pages.publish` (Facebook) non ha chiave di idempotenza, quindi un nuovo tentativo dopo un esito incerto potrebbe duplicare un post pubblico. Prepara per ogni contenuto approvato la bozza con canale, pagina, caption, media e orario del piano, più le istruzioni per l'operatore (Meta Business Suite o Social Planner di GHL, programmazione all'orario del piano, conferma in Caverna). Registra link, data e approvatore quando l'operatore conferma. **Mai duplicati**: prima di ogni pubblicazione si controlla che il post non esista già.
 5. **Report social**: copertura, interazioni e click per post e formato della settimana (calcolati in codice, con fonte), cosa ha funzionato e cosa cambiare nel prossimo piano.
+
+### Payload di `visual-e-caption`
+
+```json
+{
+  "socialPlanId": "plan_demo_2027_01",
+  "servizio": "muapi",
+  "contenuti": [
+    {
+      "itemRef": "item_01",
+      "data_ora": "2027-01-05T18:00:00+01:00",
+      "canali": ["facebook", "instagram"],
+      "formato": "post",
+      "caption": "La sala pesi alle 21:30 è tutta tua.\nAperti fino alle 22, anche il venerdì: se esci tardi dal lavoro, l'allenamento non salta.\nPrenota la prova gratuita dal link in bio.",
+      "hashtag": ["#palestra", "#allenamentoserale"],
+      "visual": { "fonte": "foto-cliente", "formato": "1080x1350", "immagini": 1, "materiali_drive": ["drive://01_Materiali cliente/foto/sala-pesi-sera.jpg"] },
+      "costo_stimato_eur": 0
+    },
+    {
+      "itemRef": "item_02",
+      "data_ora": "2027-01-08T12:30:00+01:00",
+      "canali": ["instagram"],
+      "formato": "carosello",
+      "caption": "3 esercizi per la pausa pranzo, in 20 minuti.\nScorri: li trovi spiegati da Sara.",
+      "hashtag": ["#pausapranzo"],
+      "visual": { "fonte": "generata", "formato": "1080x1350", "immagini": 3, "modello": "flux-kontext-pro-t2i", "prompt": "Clean illustrated cards, brand palette orange and graphite, one exercise per card, no text" },
+      "costo_stimato_eur": 0.11
+    }
+  ],
+  "fonte_prezzi": "@hq/costs pricelist.json del 19/12/2026 (da verificare): flux-kontext-pro-t2i 0,03 USD"
+}
+```
+
+- `socialPlanId` è il piano approvato dal cliente; un contenuto per uscita del piano (`itemRef`, `data_ora` e canali del piano). `formato`: `post`, `carosello` o `storia`; i reel li produce Kara Danvers con `produzione-reel`.
+- `caption` definitiva (al massimo 2.200 caratteri, hook nella prima riga); al massimo 10 hashtag, ognuno con `#` e senza spazi.
+- `visual.fonte`: `foto-cliente` (con `materiali_drive`, senza modello né prompt, costo 0), `generata` (con `modello` esatto del listino e `prompt` esatto) o `foto-cliente-ritoccata` (con foto, modello e prompt). `immagini` più di 1 solo per i caroselli (per `post` e `storia` è sempre 1, lo schema lo impone); formati `1080x1350`, `1080x1080`, `1080x1920`.
+- `costo_stimato_eur` per contenuto; il totale, somma calcolata in codice, va in `estimatedCostEur` e `costEstimate` e non supera il tetto dell'azione (5 € per bozza, non per contenuto): oltre, dividi il piano in più bozze di spesa. Si genera solo ciò che è scritto qui.
 
 ## Rubrica (soglia 4,5)
 

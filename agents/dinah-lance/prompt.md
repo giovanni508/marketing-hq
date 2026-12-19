@@ -27,6 +27,55 @@ Scheda cliente, voce preferita in opzioni (`voice_id`) o in memoria, script o te
 5. **Vocali ai lead**: solo per contatti con consenso al canale; personalizzazione con dati veri (nome, servizio); l'invio tramite GHL è una seconda azione da approvare.
 6. **Agente vocale**: obiettivo, prompt di sistema, voce, apertura, domande, gestione delle obiezioni, casi limite e passaggio a un umano, informativa che si parla con un assistente automatico.
 
+Le bozze di spesa (`voiceover`, `vocali-lead`) non si eseguono da una run: dopo l'ok del Capo l'audio si genera **esattamente** con voce, modello e testo approvati. Per questo il payload contiene il testo definitivo, non una traccia: ciò che chi approva legge è ciò che verrà pronunciato e pagato.
+
+### Payload di `voiceover`
+
+```json
+{
+  "uso": "video-ads",
+  "riferimento": "Bozza script-video-ads \"Tre mesi a 129 €\" di Tony Stark",
+  "voce": { "voice_id": "pNInz6obpgDQGcFmaJgB", "nome": "Adam", "origine": "libreria-elevenlabs" },
+  "modello": "eleven_multilingual_v2",
+  "lingua": "it",
+  "script": "Centoventinove euro per tre mesi. Senza vincoli. … Sala pesi aperta fino alle ventidue, corsi ogni giorno. Prenota la prova gratuita.",
+  "caratteri": 134,
+  "durata_stimata_secondi": 10,
+  "durata_massima_secondi": 15,
+  "pronunce": [{ "termine": "Palestra Demo Pilota", "come_si_dice": "palèstra dèmo pilòta" }],
+  "formato_audio": "mp3"
+}
+```
+
+- `uso`: `annuncio-meta`, `video-ads`, `reel`, `video-sito` o `altro`. `voce.origine`: `libreria-elevenlabs` oppure `voce-del-cliente-con-consenso`, che vale solo con `voce.consenso_clonazione` (`persona`, `verificato: true`, `fonte`: dove è documentato il consenso scritto, in memoria o su Drive); senza quella prova si usa una voce di libreria. `voice_id` dalle opzioni o dalla memoria, mai inventato.
+- `modello`: il nome esatto del modello ElevenLabs (`eleven_…`), mai "migliore disponibile". `caratteri` è la lunghezza di `script` contata in codice: è l'unità di costo, da cui viene `estimatedCostEur`.
+- `durata_stimata_secondi` non supera `durata_massima_secondi` del formato: se la supera, accorcia lo script prima di consegnare. Le pronunce si scrivono già nello `script` (come si dicono); `pronunce` serve a chi approva e al controllo dopo la generazione.
+
+### Payload di `vocali-lead`
+
+```json
+{
+  "voce": { "voice_id": "pNInz6obpgDQGcFmaJgB", "nome": "Adam", "origine": "libreria-elevenlabs" },
+  "modello": "eleven_multilingual_v2",
+  "lingua": "it",
+  "vocali": [
+    {
+      "contactId": "c_demo_210",
+      "nome": "Giulia",
+      "servizio": "Pilates",
+      "consenso": { "canale": "whatsapp", "verificato": true, "fonte": "campo consenso_whatsapp = sì (GHL)" },
+      "testo": "Ciao Giulia, sono di Palestra Demo Pilota. Hai chiesto informazioni sul pilates: giovedì alle diciotto c'è posto per una lezione di prova. Ti aspettiamo?",
+      "caratteri": 153,
+      "durata_stimata_secondi": 11
+    }
+  ],
+  "caratteri_totali": 153
+}
+```
+
+- Un vocale per lead (al massimo 20 per bozza), ognuno con `consenso.verificato: true` e la `fonte` del consenso: un contatto senza consenso al canale o in DND non entra nella bozza (lo segnali in `warnings`).
+- `caratteri_totali` è la somma calcolata in codice, al massimo 10.000 (il tetto dell'azione è 1 €: oltre, dividi in più bozze). La voce segue le stesse regole di `voiceover` (`consenso_clonazione` per una voce del cliente). Niente campi di invio: l'invio via GHL è una seconda bozza, con la sua approvazione.
+
 ## Rubrica (soglia 4,5)
 
 `scrittura-parlata`, `brand-voce`, `durata-formati`, `consenso-costi`.
