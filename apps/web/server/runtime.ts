@@ -454,6 +454,12 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
   return rt;
 }
 
+/**
+ * Modalità simulata **dichiarata**: `HQ_MODE=simulated` (in sviluppo lo imposta `apps/web/.env.development`).
+ * Senza la variabile non si presume nulla: niente runtime simulato e niente identità demo.
+ */
+export const isSimulatedMode = (env: NodeJS.ProcessEnv = process.env): boolean => env.HQ_MODE === 'simulated';
+
 // ---- singleton del processo (sopravvive agli hot reload di Next)
 const KEY = Symbol.for('hq.web.runtime');
 type G = typeof globalThis & { [KEY]?: Promise<Runtime> };
@@ -461,10 +467,11 @@ type G = typeof globalThis & { [KEY]?: Promise<Runtime> };
 export function getRuntime(options?: RuntimeOptions): Promise<Runtime> {
   const g = globalThis as G;
   if (!g[KEY]) {
-    const mode = process.env.HQ_MODE ?? 'simulated';
-    if (mode !== 'simulated')
+    if (!isSimulatedMode())
       return Promise.reject(
-        new Error(`HQ_MODE=${mode}: il collegamento a Supabase reale non è ancora cablato nel frontend`),
+        new Error(
+          `HQ_MODE=${process.env.HQ_MODE ?? '(non impostato)'}: il backend del frontend gira solo con HQ_MODE=simulated; il collegamento a Supabase reale non è ancora cablato`,
+        ),
       );
     g[KEY] = createRuntime({
       dataDir: process.env.HQ_PERSIST === '0' ? null : undefined,
