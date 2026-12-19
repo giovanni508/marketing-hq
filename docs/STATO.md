@@ -114,6 +114,12 @@ _Chiuse nel blocco di integrazione (`feat/integrazione`, decisioni 36–55)._
 - Integrazione (architetto): superpowers:test-driven-development, superpowers:verification-before-completion.
 - Revisione dell'integrazione (architetto): superpowers:test-driven-development; documentazione ufficiale di Claude Code (hook, impostazioni, CLI, MCP) e prove dal vivo con il CLI 2.1.332.
 
+## Anteprima
+
+- Dal vivo, con il motore simulato: `pnpm --filter @hq/web dev` (porta 3100) dal branch `feat/frontend-backend` (finché non è unito su `main`); configurazione `.claude/launch.json` → `hq-lab-anteprima`.
+- Corretto il 2026-12-19: la pagina `/workspace` non era mai entrata in git per una regola troppo larga del `.gitignore` (`workspace/` → `/workspace/`), commit `77563ae`.
+- Da sistemare nel frontend: tra ~1000 e 1200 px di larghezza la consolle copre metà della scena 3D; nel pannello browser dell'app la scena passa al 2D ("WebGL non disponibile") dopo il primo clic.
+
 ## ⏸️ RIPRESA DOPO IL LIMITE DI UTILIZZO (2026-12-19, limite azzerato alle 3:40 ora di Roma)
 
 `main` è verde (17 task di test, typecheck, lint, build). Tre lavori sono interrotti a metà; il lavoro non salvato sta nei worktree indicati:
