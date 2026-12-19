@@ -128,7 +128,27 @@ def render_shot(scn, path, w, h, loc, target, ortho=None, lens=85, line_px=3.0, 
     set_lines(scn, line_px, inner_px)
     shot(scn, path, loc, target, lens=lens, ortho=ortho)
     if clean and transparent and scn.render.use_freestyle:
-        CLEAN_LOG[os.path.basename(path)] = clip_to_silhouette(scn, path)
+        n = clip_to_silhouette(scn, path)
+        # terza ondata: una linea spuria di Freestyle e' lunga e dritta e il suo tratto DENTRO la sagoma resterebbe
+        # (bordi aperti delle ciocche di chignon e afro puff, gia' nei ritratti). Se la pulizia ha tolto qualcosa lo
+        # scatto si rifa' con "Face Smoothness" e, se non basta, senza le linee di bordo (`border`) nel set interno
+        # (le sagome restano); si tiene il primo senza linee spurie. I render gia' puliti non cambiano.
+        fs = scn.view_layers[0].freestyle_settings
+        inner = fs.linesets.get("inner")
+        if n > 0:
+            tries = [("Face Smoothness", lambda on: setattr(fs, "use_smoothness", on))]
+            if inner is not None and inner.select_border:
+                tries.append(("senza bordi", lambda on: setattr(inner, "select_border", not on)))
+            for label, fn in tries:
+                fn(True)
+                shot(scn, path, loc, target, lens=lens, ortho=ortho)
+                m = clip_to_silhouette(scn, path)
+                fn(False)
+                print(f"[render_common] {os.path.basename(path)}: linea spuria ({n} px) -> {label}: {m} px")
+                n = m
+                if m == 0:
+                    break
+        CLEAN_LOG[os.path.basename(path)] = n
     return path
 
 

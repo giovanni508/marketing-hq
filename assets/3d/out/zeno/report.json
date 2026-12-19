@@ -1,0 +1,295 @@
+{
+  "triangles_total": 14731,
+  "triangles_outline": 923,
+  "triangles_without_outline": 13808,
+  "file_bytes": 1083536,
+  "clips": [
+    "idle",
+    "working",
+    "talking",
+    "waiting",
+    "celebrate",
+    "error"
+  ],
+  "morph_targets": [
+    {
+      "mesh": "zeno_face",
+      "targets": [
+        "happy",
+        "focused",
+        "surprised",
+        "worried",
+        "blink",
+        "viseme_A",
+        "viseme_O",
+        "viseme_closed",
+        "look_L",
+        "look_R",
+        "look_up"
+      ]
+    }
+  ],
+  "nodes": 66,
+  "meshes": 32,
+  "materials": [
+    "zeno_baton",
+    "zeno_cork",
+    "zeno_holo_nodes",
+    "zeno_holo_line",
+    "zeno_suit_dark",
+    "zeno_suit_trim",
+    "zeno_glow",
+    "zeno_cream",
+    "zeno_emb_dark",
+    "zeno_suit",
+    "zeno_hair",
+    "zeno_skin",
+    "zeno_glove",
+    "zeno_face_sclera",
+    "zeno_face_iris",
+    "zeno_face_iris_top",
+    "zeno_face_iris_glow",
+    "zeno_face_pupil",
+    "zeno_face_hl",
+    "zeno_face_lash",
+    "zeno_face_brow",
+    "zeno_face_blush",
+    "zeno_face_blush_line",
+    "zeno_face_nose",
+    "zeno_face_mouth",
+    "zeno_face_tongue",
+    "zeno_face_hair_shadow",
+    "mat_outline_ink"
+  ],
+  "draco": true,
+  "clip_durations": {
+    "idle": 3.2,
+    "working": 3.6,
+    "talking": 2.4,
+    "waiting": 4,
+    "celebrate": 2.4,
+    "error": 2.6
+  },
+  "height_m_rest_pose": 1.195,
+  "min_z": -0.004,
+  "bones": 33,
+  "bone_names": [
+    "root",
+    "hips",
+    "spine_01",
+    "spine_02",
+    "neck",
+    "head",
+    "hair_ahoge_01",
+    "hair_ahoge_02",
+    "hair_side_L",
+    "hair_side_R",
+    "hair_back",
+    "prop_head_R",
+    "L_clavicle",
+    "L_arm_upper",
+    "L_arm_lower",
+    "L_hand",
+    "R_clavicle",
+    "R_arm_upper",
+    "R_arm_lower",
+    "R_hand",
+    "prop_R",
+    "L_leg_upper",
+    "L_leg_lower",
+    "L_foot",
+    "R_leg_upper",
+    "R_leg_lower",
+    "R_foot",
+    "net",
+    "node_1",
+    "node_2",
+    "node_3",
+    "node_4",
+    "node_5"
+  ],
+  "source": "assets/3d/blender/zeno.blend",
+  "budget_triangles_max": 15000,
+  "budget_ok": true,
+  "version": "v3-eroe",
+  "loop_clips": [
+    "idle",
+    "working",
+    "talking",
+    "waiting",
+    "error"
+  ],
+  "material_kinds": {
+    "mat_outline_ink": "outline",
+    "zeno_baton": "toon",
+    "zeno_cork": "toon",
+    "zeno_cream": "toon",
+    "zeno_emb_dark": "toon",
+    "zeno_face_blush": "unlit",
+    "zeno_face_blush_line": "unlit",
+    "zeno_face_brow": "unlit",
+    "zeno_face_hair_shadow": "unlit",
+    "zeno_face_hl": "unlit",
+    "zeno_face_iris": "unlit",
+    "zeno_face_iris_glow": "unlit",
+    "zeno_face_iris_top": "unlit",
+    "zeno_face_lash": "unlit",
+    "zeno_face_mouth": "unlit",
+    "zeno_face_nose": "unlit",
+    "zeno_face_pupil": "unlit",
+    "zeno_face_sclera": "unlit",
+    "zeno_face_tongue": "unlit",
+    "zeno_glove": "toon",
+    "zeno_glow": "unlit",
+    "zeno_hair": "toon",
+    "zeno_hair_accent": "toon",
+    "zeno_holo_line": "unlit",
+    "zeno_holo_nodes": "hologram_solid",
+    "zeno_skin": "toon",
+    "zeno_suit": "toon",
+    "zeno_suit_dark": "toon",
+    "zeno_suit_trim": "toon"
+  },
+  "once_clips": [
+    "celebrate"
+  ],
+  "glow_materials": [
+    "zeno_glow",
+    "zeno_holo_line"
+  ],
+  "toon": {
+    "zeno_baton": {
+      "kind": "toon",
+      "base": "#F7F4EC",
+      "shade": "#E0D6DD",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "zeno_cork": {
+      "kind": "toon",
+      "base": "#C9A26B",
+      "shade": "#B0825D",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "zeno_cream": {
+      "kind": "toon",
+      "base": "#FFFFFF",
+      "shade": "#E7DDEC",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "zeno_emb_dark": {
+      "kind": "toon",
+      "base": "#232046",
+      "shade": "#181645",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "zeno_glove": {
+      "kind": "toon",
+      "base": "#232046",
+      "shade": "#181645",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "zeno_hair": {
+      "kind": "toon",
+      "base": "#3A3E4C",
+      "shade": "#2C2F46",
+      "steps": 2,
+      "threshold": 0.1,
+      "texture": "zeno_hair_ring"
+    },
+    "zeno_hair_accent": {
+      "kind": "toon",
+      "base": "#4A5060",
+      "shade": "#3C334F",
+      "steps": 2,
+      "threshold": 0.1,
+      "texture": null
+    },
+    "zeno_skin": {
+      "kind": "toon",
+      "base": "#B97E5A",
+      "shade": "#A76547",
+      "steps": 2,
+      "threshold": -0.05,
+      "texture": null
+    },
+    "zeno_suit": {
+      "kind": "toon",
+      "base": "#DDE3EA",
+      "shade": "#BDA0C3",
+      "steps": 2,
+      "threshold": 0.05,
+      "texture": null
+    },
+    "zeno_suit_dark": {
+      "kind": "toon",
+      "base": "#4B3FA8",
+      "shade": "#382EA6",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "zeno_suit_trim": {
+      "kind": "toon",
+      "base": "#7269BB",
+      "shade": "#574FB9",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    }
+  },
+  "clip_check": {
+    "ok": true,
+    "pairs_checked": 364,
+    "frames": "tutti (passo 1)",
+    "intersections": {
+      "celebrate": {},
+      "error": {},
+      "idle": {},
+      "talking": {},
+      "waiting": {},
+      "working": {}
+    },
+    "stylus_grip_max_drift_mm": 0.0
+  },
+  "rubric": {
+    "scala": "1-5, soglia 4,5 su ogni voce (autovalutazione su model_sheet, avatar, card, animazioni, team_ondata3)",
+    "giri_di_autovalutazione": 3,
+    "v3_eroe": {
+      "silhouette": 4.7,
+      "occhi": 4.6,
+      "capelli": 4.6,
+      "deformazioni": 4.5,
+      "contorni": 4.5,
+      "ombre_a_gradino": 4.6,
+      "anime_cel_shading": 4.6,
+      "originalita": 4.8,
+      "aspetto_da_supereroe": 4.5
+    },
+    "note": {
+      "aspetto_da_supereroe": "tuta bianco ghiaccio e indaco con emblema a rete di nodi, criniera da direttore, cintura e stivali; celebrate: salto, atterraggio in piedi a gambe larghe, pugno sinistro sul fianco e bacchetta alzata in alto",
+      "originalita": "niente benda, occhio chiuso, cappotto lungo, testa rasata o aquile; dirige a gesti morbidi da maestro: niente braccia conserte, mani dietro la schiena o dita puntate a dare ordini",
+      "working": "davanti a lui si accende una rete di cinque nodi di luce (osso `net`, figlio di root), la punta della bacchetta li tocca uno dopo l'altro a tempo e ognuno pulsa, poi alza la bacchetta per l'accordo finale e la mano sinistra sale aperta per il crescendo: la rete pulsa tutta insieme e si spegne",
+      "deformazioni": "0 compenetrazioni su tutte le coppie di mesh in tutti i fotogrammi delle 6 clip; contatti dichiarati: la scia olografica della bacchetta attraversa la rete di luce (luce nella luce) e il fondo del manico resta dentro il polsino; bacchetta sull'osso fisso della mano (deriva 0 mm)",
+      "contorni": "inverted hull adattato al budget; i nodi hanno solo le linee Freestyle"
+    },
+    "giri": [
+      "1: rete troppo vicina: con la bacchetta lunga il polso finiva nel viso, scia della bacchetta dentro capelli e testa -> rete piu' lontana e alla sua destra",
+      "2: polso che arrivava da davanti al viso per i nodi alti -> polso che arriva da destra e dal basso, nodo alto spostato in fuori",
+      "3: rete troppo lontana (toccava i nodi col pugno, la bacchetta non si vedeva) -> rete riavvicinata di 5 cm; collegamenti accorciati (i nodi pulsano fino a 1,9x)"
+    ],
+    "difetti_residui": [
+      "nei nodi piu' lontani il braccio e' quasi teso e la bacchetta si vede di scorcio",
+      "nella vista di tre quarti dello spettatore la rete sta alla sua destra e in parte dietro il braccio"
+    ]
+  }
+}

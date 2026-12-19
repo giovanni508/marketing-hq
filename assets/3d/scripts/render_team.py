@@ -3,8 +3,10 @@ stessa scala per tutti), piu' la sagoma a 64 px di ognuno.
 
     blender -b --factory-startup -P assets/3d/scripts/render_team.py               (Kai, Nilo, Mira, Orso)
     blender -b --factory-startup -P assets/3d/scripts/render_team.py -- ondata2    (gli 8 della seconda ondata)
+    blender -b --factory-startup -P assets/3d/scripts/render_team.py -- ondata3    (i 7 della terza ondata)
+    blender -b --factory-startup -P assets/3d/scripts/render_team.py -- tutti      (i 19 eroi, per postazione)
 
-Legge blender/<id>.blend (gia' animati), scrive out/team/team_completi.png o out/team/team_ondata2.png."""
+Legge blender/<id>.blend (gia' animati), scrive out/team/team_<tavola>.png."""
 import os, sys, json
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -16,6 +18,11 @@ BOARDS = {
     "completi": (("kai", "nilo", "mira", "orso"), "HQ Lab — i personaggi completi", "team_completi.png", 4),
     "ondata2": (("teo", "iris", "sole", "gus", "rio", "lin", "ada", "vera"), "HQ Lab — seconda ondata, personaggi completi",
                 "team_ondata2.png", 4),
+    "ondata3": (("pia", "eco", "dario", "nina", "bruno", "zeno", "bit"), "HQ Lab — terza ondata, personaggi completi",
+                "team_ondata3.png", 4),
+    # tutti i 19 eroi, nell'ordine delle postazioni (station_01..19)
+    "tutti": (("kai", "nilo", "mira", "orso", "teo", "lin", "sole", "pia", "gus", "rio", "vera", "eco", "dario", "nina", "ada",
+               "bit", "iris", "bruno", "zeno"), "HQ Lab — tutti i 19 eroi", "team_tutti.png", 5),
 }
 CAST = BOARDS["completi"][0]
 CELL_W, CELL_H = 760, 1040

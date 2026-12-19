@@ -1,0 +1,264 @@
+{
+  "triangles_total": 14800,
+  "triangles_outline": 946,
+  "triangles_without_outline": 13854,
+  "file_bytes": 1006000,
+  "clips": [
+    "idle",
+    "working",
+    "talking",
+    "waiting",
+    "celebrate",
+    "error"
+  ],
+  "morph_targets": [
+    {
+      "mesh": "eco_face",
+      "targets": [
+        "happy",
+        "focused",
+        "surprised",
+        "worried",
+        "blink",
+        "viseme_A",
+        "viseme_O",
+        "viseme_closed",
+        "look_L",
+        "look_R",
+        "look_up"
+      ]
+    }
+  ],
+  "nodes": 54,
+  "meshes": 26,
+  "materials": [
+    "eco_suit_dark",
+    "eco_suit_trim",
+    "eco_glow",
+    "eco_face_sclera",
+    "eco_face_iris",
+    "eco_face_iris_top",
+    "eco_face_iris_glow",
+    "eco_face_pupil",
+    "eco_face_hl",
+    "eco_skin",
+    "eco_face_lash",
+    "eco_face_brow",
+    "eco_face_blush",
+    "eco_face_blush_line",
+    "eco_face_nose",
+    "eco_face_mouth",
+    "eco_face_tongue",
+    "eco_face_hair_shadow",
+    "mat_outline_ink",
+    "eco_cream",
+    "eco_suit",
+    "eco_hair",
+    "eco_glove",
+    "eco_emb_dark"
+  ],
+  "draco": true,
+  "clip_durations": {
+    "idle": 3.2,
+    "working": 3.6,
+    "talking": 2.4,
+    "waiting": 4,
+    "celebrate": 2.4,
+    "error": 2.6
+  },
+  "height_m_rest_pose": 1.127,
+  "min_z": -0.004,
+  "bones": 27,
+  "bone_names": [
+    "root",
+    "hips",
+    "spine_01",
+    "spine_02",
+    "neck",
+    "head",
+    "hair_ahoge_01",
+    "hair_ahoge_02",
+    "hair_side_L",
+    "hair_side_R",
+    "hair_back",
+    "prop_head_R",
+    "L_clavicle",
+    "L_arm_upper",
+    "L_arm_lower",
+    "L_hand",
+    "R_clavicle",
+    "R_arm_upper",
+    "R_arm_lower",
+    "R_hand",
+    "prop_R",
+    "L_leg_upper",
+    "L_leg_lower",
+    "L_foot",
+    "R_leg_upper",
+    "R_leg_lower",
+    "R_foot"
+  ],
+  "source": "assets/3d/blender/eco.blend",
+  "budget_triangles_max": 15000,
+  "budget_ok": true,
+  "version": "v3-eroe",
+  "loop_clips": [
+    "idle",
+    "working",
+    "talking",
+    "waiting",
+    "error"
+  ],
+  "material_kinds": {
+    "eco_cream": "toon",
+    "eco_emb_dark": "toon",
+    "eco_face_blush": "unlit",
+    "eco_face_blush_line": "unlit",
+    "eco_face_brow": "unlit",
+    "eco_face_hair_shadow": "unlit",
+    "eco_face_hl": "unlit",
+    "eco_face_iris": "unlit",
+    "eco_face_iris_glow": "unlit",
+    "eco_face_iris_top": "unlit",
+    "eco_face_lash": "unlit",
+    "eco_face_mouth": "unlit",
+    "eco_face_nose": "unlit",
+    "eco_face_pupil": "unlit",
+    "eco_face_sclera": "unlit",
+    "eco_face_tongue": "unlit",
+    "eco_glove": "toon",
+    "eco_glow": "unlit",
+    "eco_hair": "toon",
+    "eco_hair_accent": "toon",
+    "eco_skin": "toon",
+    "eco_suit": "toon",
+    "eco_suit_dark": "toon",
+    "eco_suit_trim": "toon",
+    "mat_outline_ink": "outline"
+  },
+  "once_clips": [
+    "celebrate"
+  ],
+  "glow_materials": [
+    "eco_glow"
+  ],
+  "toon": {
+    "eco_cream": {
+      "kind": "toon",
+      "base": "#FBF6FF",
+      "shade": "#E3D5EC",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "eco_emb_dark": {
+      "kind": "toon",
+      "base": "#2C2140",
+      "shade": "#20173F",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "eco_glove": {
+      "kind": "toon",
+      "base": "#2C2140",
+      "shade": "#20173F",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "eco_hair": {
+      "kind": "toon",
+      "base": "#2A2240",
+      "shade": "#1F183B",
+      "steps": 2,
+      "threshold": 0.1,
+      "texture": "eco_hair_ring"
+    },
+    "eco_hair_accent": {
+      "kind": "toon",
+      "base": "#4A3E70",
+      "shade": "#3C275C",
+      "steps": 2,
+      "threshold": 0.1,
+      "texture": null
+    },
+    "eco_skin": {
+      "kind": "toon",
+      "base": "#C68A62",
+      "shade": "#B36F4E",
+      "steps": 2,
+      "threshold": -0.05,
+      "texture": null
+    },
+    "eco_suit": {
+      "kind": "toon",
+      "base": "#A66FF4",
+      "shade": "#8D4CCB",
+      "steps": 2,
+      "threshold": 0.05,
+      "texture": null
+    },
+    "eco_suit_dark": {
+      "kind": "toon",
+      "base": "#FFD23F",
+      "shade": "#C5A23E",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "eco_suit_trim": {
+      "kind": "toon",
+      "base": "#FFDB69",
+      "shade": "#C5A968",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    }
+  },
+  "clip_check": {
+    "ok": true,
+    "pairs_checked": 196,
+    "frames": "tutti (passo 1)",
+    "intersections": {
+      "celebrate": {},
+      "error": {},
+      "idle": {},
+      "talking": {},
+      "waiting": {},
+      "working": {}
+    },
+    "stylus_grip_max_drift_mm": 0.0
+  },
+  "rubric": {
+    "scala": "1-5, soglia 4,5 su ogni voce (autovalutazione su model_sheet, avatar, card, animazioni, team_ondata3)",
+    "giri_di_autovalutazione": 3,
+    "v3_eroe": {
+      "silhouette": 4.6,
+      "occhi": 4.7,
+      "capelli": 4.6,
+      "deformazioni": 4.5,
+      "contorni": 4.5,
+      "ombre_a_gradino": 4.6,
+      "anime_cel_shading": 4.6,
+      "originalita": 4.7,
+      "aspetto_da_supereroe": 4.5
+    },
+    "note": {
+      "aspetto_da_supereroe": "tuta viola e gialla con emblema a onda sonora, cuffie da studio, cintura e stivali; celebrate: salto, atterraggio in piedi, microfono alzato accanto alla testa come un trofeo e pugno chiuso davanti al petto (i capelli lunghi scendono fino ai fianchi)",
+      "originalita": "niente calze a rete, giacca di pelle, girocollo o capelli biondi; niente urla a bocca spalancata ne' onde che escono dalla bocca: canta composta, vocali tenute al 60%",
+      "working": "porta il microfono davanti alla bocca e canta due frasi a tempo (busto che ondeggia, testa che batte il ritmo nelle cuffie), la mano libera accompagna la seconda frase, nota lunga a occhi chiusi sorridendo",
+      "deformazioni": "0 compenetrazioni su tutte le coppie di mesh in tutti i fotogrammi delle 6 clip; microfono sull'osso fisso della mano (deriva 0 mm); in talking porge il microfono senza piegare il polso",
+      "contorni": "inverted hull adattato al budget: i capelli lunghi (4.124 triangoli) lasciano poco spazio, i gusci dei pezzi minuti sono stati tolti (arm['outline_dropped']); nei render Freestyle completo"
+    },
+    "giri": [
+      "1: polsini dentro le ciocche lunghe in quasi tutte le clip (braccio del microfono del ritratto contro le ciocche davanti alla spalla, pugno sul fianco dentro i capelli), manico del microfono nel polso -> mano del microfono piu' avanti e gomito in avanti, gesto della mano libera davanti, pugno finale davanti al petto, microfono quasi dritto davanti alla bocca",
+      "2: sussulto di error: la testa all'indietro portava le ciocche sul polsino sinistro -> la massa dei capelli segue il busto durante il sussulto",
+      "3: posa finale col microfono troppo basso -> alzato accanto alla testa"
+    ],
+    "difetti_residui": [
+      "nei primi piani delle espressioni il microfono del ritratto entra dal basso",
+      "contorno a guscio leggero (budget dei capelli lunghi): i pezzi minuti nel tempo reale non hanno guscio"
+    ]
+  }
+}

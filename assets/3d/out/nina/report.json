@@ -1,0 +1,263 @@
+{
+  "triangles_total": 13330,
+  "triangles_outline": 2506,
+  "triangles_without_outline": 10824,
+  "file_bytes": 1007968,
+  "clips": [
+    "idle",
+    "working",
+    "talking",
+    "waiting",
+    "celebrate",
+    "error"
+  ],
+  "morph_targets": [
+    {
+      "mesh": "nina_face",
+      "targets": [
+        "happy",
+        "focused",
+        "surprised",
+        "worried",
+        "blink",
+        "viseme_A",
+        "viseme_O",
+        "viseme_closed",
+        "look_L",
+        "look_R",
+        "look_up"
+      ]
+    }
+  ],
+  "nodes": 56,
+  "meshes": 27,
+  "materials": [
+    "nina_suit_dark",
+    "nina_suit_trim",
+    "nina_glow",
+    "nina_suit",
+    "nina_cream",
+    "nina_hair",
+    "nina_skin",
+    "nina_glove",
+    "nina_face_sclera",
+    "nina_face_iris",
+    "nina_face_iris_top",
+    "nina_face_iris_glow",
+    "nina_face_pupil",
+    "nina_face_hl",
+    "nina_face_lash",
+    "nina_face_brow",
+    "nina_face_blush",
+    "nina_face_blush_line",
+    "nina_face_nose",
+    "nina_face_mouth",
+    "nina_face_tongue",
+    "mat_outline_ink",
+    "nina_emb_dark"
+  ],
+  "draco": true,
+  "clip_durations": {
+    "idle": 3.2,
+    "working": 3.4,
+    "talking": 2.4,
+    "waiting": 4,
+    "celebrate": 2.4,
+    "error": 2.6
+  },
+  "height_m_rest_pose": 1.242,
+  "min_z": -0.004,
+  "bones": 28,
+  "bone_names": [
+    "root",
+    "hips",
+    "spine_01",
+    "spine_02",
+    "neck",
+    "head",
+    "hair_ahoge_01",
+    "hair_ahoge_02",
+    "hair_side_L",
+    "hair_side_R",
+    "hair_back",
+    "prop_head_R",
+    "L_clavicle",
+    "L_arm_upper",
+    "L_arm_lower",
+    "L_hand",
+    "prop_L",
+    "stapler",
+    "R_clavicle",
+    "R_arm_upper",
+    "R_arm_lower",
+    "R_hand",
+    "L_leg_upper",
+    "L_leg_lower",
+    "L_foot",
+    "R_leg_upper",
+    "R_leg_lower",
+    "R_foot"
+  ],
+  "source": "assets/3d/blender/nina.blend",
+  "budget_triangles_max": 15000,
+  "budget_ok": true,
+  "version": "v3-eroe",
+  "loop_clips": [
+    "idle",
+    "working",
+    "talking",
+    "waiting",
+    "error"
+  ],
+  "material_kinds": {
+    "mat_outline_ink": "outline",
+    "nina_cream": "toon",
+    "nina_emb_dark": "toon",
+    "nina_face_blush": "unlit",
+    "nina_face_blush_line": "unlit",
+    "nina_face_brow": "unlit",
+    "nina_face_hl": "unlit",
+    "nina_face_iris": "unlit",
+    "nina_face_iris_glow": "unlit",
+    "nina_face_iris_top": "unlit",
+    "nina_face_lash": "unlit",
+    "nina_face_mouth": "unlit",
+    "nina_face_nose": "unlit",
+    "nina_face_pupil": "unlit",
+    "nina_face_sclera": "unlit",
+    "nina_face_tongue": "unlit",
+    "nina_glove": "toon",
+    "nina_glow": "unlit",
+    "nina_hair": "toon",
+    "nina_hair_accent": "toon",
+    "nina_skin": "toon",
+    "nina_suit": "toon",
+    "nina_suit_dark": "toon",
+    "nina_suit_trim": "toon"
+  },
+  "once_clips": [
+    "celebrate"
+  ],
+  "glow_materials": [
+    "nina_glow"
+  ],
+  "toon": {
+    "nina_cream": {
+      "kind": "toon",
+      "base": "#FFF8EA",
+      "shade": "#E7D6D9",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "nina_emb_dark": {
+      "kind": "toon",
+      "base": "#22283D",
+      "shade": "#181C3C",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "nina_glove": {
+      "kind": "toon",
+      "base": "#22283D",
+      "shade": "#181C3C",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "nina_hair": {
+      "kind": "toon",
+      "base": "#2A1B14",
+      "shade": "#201211",
+      "steps": 2,
+      "threshold": 0.1,
+      "texture": "nina_hair_ring"
+    },
+    "nina_hair_accent": {
+      "kind": "toon",
+      "base": "#4A3226",
+      "shade": "#3C1F1E",
+      "steps": 2,
+      "threshold": 0.1,
+      "texture": null
+    },
+    "nina_skin": {
+      "kind": "toon",
+      "base": "#8D5A3B",
+      "shade": "#7F472E",
+      "steps": 2,
+      "threshold": -0.05,
+      "texture": null
+    },
+    "nina_suit": {
+      "kind": "toon",
+      "base": "#F1B855",
+      "shade": "#CE8145",
+      "steps": 2,
+      "threshold": 0.05,
+      "texture": null
+    },
+    "nina_suit_dark": {
+      "kind": "toon",
+      "base": "#3460C8",
+      "shade": "#2648C6",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "nina_suit_trim": {
+      "kind": "toon",
+      "base": "#6082D4",
+      "shade": "#4863D2",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    }
+  },
+  "clip_check": {
+    "ok": true,
+    "pairs_checked": 226,
+    "frames": "tutti (passo 1)",
+    "intersections": {
+      "celebrate": {},
+      "error": {},
+      "idle": {},
+      "talking": {},
+      "waiting": {},
+      "working": {}
+    },
+    "stylus_grip_max_drift_mm": 0.0
+  },
+  "rubric": {
+    "scala": "1-5, soglia 4,5 su ogni voce (autovalutazione su model_sheet, avatar, card, animazioni, team_ondata3)",
+    "giri_di_autovalutazione": 3,
+    "v3_eroe": {
+      "silhouette": 4.7,
+      "occhi": 4.6,
+      "capelli": 4.6,
+      "deformazioni": 4.5,
+      "contorni": 4.5,
+      "ombre_a_gradino": 4.6,
+      "anime_cel_shading": 4.6,
+      "originalita": 4.8,
+      "aspetto_da_supereroe": 4.5
+    },
+    "note": {
+      "aspetto_da_supereroe": "tuta ambra e blu con emblema a cartellina con spunta, fascia blu sull'afro puff, cintura e stivali; celebrate: salto col pugno al cielo, atterraggio in piedi, pugno destro sul fianco e pila di cartelline alzata accanto alla testa",
+      "originalita": "niente fulmini, tuta rossa o ali sulle orecchie; nessuna scia di velocita', immagine sfocata o corsa sul posto: ordina e spilla a ritmo tranquillo",
+      "working": "porta la pila davanti al petto, la pareggia con due colpetti sul fianco, prende la spillatrice col palmo (la spillatrice del ritratto si stacca dalla pila: osso `stapler`), la porta sull'angolo, spilla due volte, la rimette in cima e annuisce",
+      "deformazioni": "0 compenetrazioni su tutte le coppie di mesh in tutti i fotogrammi delle 6 clip; contatto voluto dichiarato: mano destra sulla spillatrice; la spillatrice segue la mano con una presa fissa (Grip) e torna esattamente al suo posto",
+      "contorni": "inverted hull adattato al budget; nel retro del model sheet la linea spuria di Freestyle (bordi aperti dell'afro puff) e' tolta rifacendo lo scatto senza linee di bordo"
+    },
+    "giri": [
+      "1: pila troppo bassa (polsino nella cintura, manica sotto la pila), salto di posa tra il colpetto e la presa della spillatrice, mano che attraversava la pila nel rilascio -> pila piu' alta e inclinata, tempi in sequenza, rilascio verso l'alto e a destra",
+      "2: mano sulla spillatrice dall'alto con l'avambraccio orizzontale davanti al collo -> presa di lato, polso a destra della spillatrice",
+      "3: linea spuria di Freestyle nel retro (afro puff) e nella posa finale (pila davanti alla guancia) -> scatto rifatto senza bordi quando serve, pila alzata piu' in alto e in fuori"
+    ],
+    "difetti_residui": [
+      "nel working visto di fronte l'avambraccio destro passa davanti al petto mentre spilla",
+      "la spillatrice e la pila sono piccole: a distanza di gioco si legge soprattutto il gesto"
+    ]
+  }
+}

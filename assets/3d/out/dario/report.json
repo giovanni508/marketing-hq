@@ -1,0 +1,287 @@
+{
+  "triangles_total": 14610,
+  "triangles_outline": 2473,
+  "triangles_without_outline": 12137,
+  "file_bytes": 1091964,
+  "clips": [
+    "idle",
+    "working",
+    "talking",
+    "waiting",
+    "celebrate",
+    "error"
+  ],
+  "morph_targets": [
+    {
+      "mesh": "dario_face",
+      "targets": [
+        "happy",
+        "focused",
+        "surprised",
+        "worried",
+        "blink",
+        "viseme_A",
+        "viseme_O",
+        "viseme_closed",
+        "look_L",
+        "look_R",
+        "look_up"
+      ]
+    }
+  ],
+  "nodes": 65,
+  "meshes": 32,
+  "materials": [
+    "dario_suit_dark",
+    "dario_suit_trim",
+    "dario_glow",
+    "dario_coin",
+    "dario_face_sclera",
+    "dario_face_iris",
+    "dario_face_iris_top",
+    "dario_face_iris_glow",
+    "dario_face_pupil",
+    "dario_face_hl",
+    "dario_skin",
+    "dario_face_lash",
+    "dario_face_brow",
+    "dario_face_blush",
+    "dario_face_blush_line",
+    "dario_face_nose",
+    "dario_face_mouth",
+    "dario_face_tongue",
+    "mat_outline_ink",
+    "dario_cream",
+    "dario_emb_dark",
+    "dario_suit",
+    "dario_hair",
+    "dario_hair_accent",
+    "fx_dario_holo_beam",
+    "dario_holo_mixer",
+    "dario_holo_line",
+    "dario_holo_piggy",
+    "dario_glove"
+  ],
+  "draco": true,
+  "clip_durations": {
+    "idle": 3.2,
+    "working": 3.6,
+    "talking": 2.4,
+    "waiting": 4,
+    "celebrate": 2.4,
+    "error": 2.6
+  },
+  "height_m_rest_pose": 1.191,
+  "min_z": -0.004,
+  "bones": 32,
+  "bone_names": [
+    "root",
+    "hips",
+    "spine_01",
+    "spine_02",
+    "neck",
+    "head",
+    "hair_ahoge_01",
+    "hair_ahoge_02",
+    "hair_side_L",
+    "hair_side_R",
+    "hair_back",
+    "prop_head_R",
+    "L_clavicle",
+    "L_arm_upper",
+    "L_arm_lower",
+    "L_hand",
+    "R_clavicle",
+    "R_arm_upper",
+    "R_arm_lower",
+    "R_hand",
+    "prop_R",
+    "coin",
+    "L_leg_upper",
+    "L_leg_lower",
+    "L_foot",
+    "R_leg_upper",
+    "R_leg_lower",
+    "R_foot",
+    "mixer",
+    "fader_1",
+    "fader_2",
+    "fader_3"
+  ],
+  "source": "assets/3d/blender/dario.blend",
+  "budget_triangles_max": 15000,
+  "budget_ok": true,
+  "version": "v3-eroe",
+  "loop_clips": [
+    "idle",
+    "working",
+    "talking",
+    "waiting",
+    "error"
+  ],
+  "material_kinds": {
+    "dario_coin": "toon",
+    "dario_cream": "toon",
+    "dario_emb_dark": "toon",
+    "dario_face_blush": "unlit",
+    "dario_face_blush_line": "unlit",
+    "dario_face_brow": "unlit",
+    "dario_face_hl": "unlit",
+    "dario_face_iris": "unlit",
+    "dario_face_iris_glow": "unlit",
+    "dario_face_iris_top": "unlit",
+    "dario_face_lash": "unlit",
+    "dario_face_mouth": "unlit",
+    "dario_face_nose": "unlit",
+    "dario_face_pupil": "unlit",
+    "dario_face_sclera": "unlit",
+    "dario_face_tongue": "unlit",
+    "dario_glove": "toon",
+    "dario_glow": "unlit",
+    "dario_hair": "toon",
+    "dario_hair_accent": "toon",
+    "dario_holo_line": "unlit",
+    "dario_holo_mixer": "hologram_solid",
+    "dario_holo_piggy": "hologram_solid",
+    "dario_skin": "toon",
+    "dario_suit": "toon",
+    "dario_suit_dark": "toon",
+    "dario_suit_trim": "toon",
+    "fx_dario_holo_beam": "additive",
+    "mat_outline_ink": "outline"
+  },
+  "once_clips": [
+    "celebrate"
+  ],
+  "glow_materials": [
+    "dario_glow",
+    "dario_holo_line"
+  ],
+  "toon": {
+    "dario_coin": {
+      "kind": "toon",
+      "base": "#F2C443",
+      "shade": "#D19C38",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "dario_cream": {
+      "kind": "toon",
+      "base": "#FAFDF0",
+      "shade": "#E3DBDE",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "dario_emb_dark": {
+      "kind": "toon",
+      "base": "#22304A",
+      "shade": "#182349",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "dario_glove": {
+      "kind": "toon",
+      "base": "#22304A",
+      "shade": "#182349",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "dario_hair": {
+      "kind": "toon",
+      "base": "#6E3426",
+      "shade": "#4F2220",
+      "steps": 2,
+      "threshold": 0.1,
+      "texture": "dario_hair_ring"
+    },
+    "dario_hair_accent": {
+      "kind": "toon",
+      "base": "#8E4A36",
+      "shade": "#752F2B",
+      "steps": 2,
+      "threshold": 0.1,
+      "texture": null
+    },
+    "dario_skin": {
+      "kind": "toon",
+      "base": "#EBC3A2",
+      "shade": "#D59D82",
+      "steps": 2,
+      "threshold": -0.05,
+      "texture": null
+    },
+    "dario_suit": {
+      "kind": "toon",
+      "base": "#C8F155",
+      "shade": "#AAAB45",
+      "steps": 2,
+      "threshold": 0.05,
+      "texture": null
+    },
+    "dario_suit_dark": {
+      "kind": "toon",
+      "base": "#2F6FD6",
+      "shade": "#2254D4",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "dario_suit_trim": {
+      "kind": "toon",
+      "base": "#5C8EDF",
+      "shade": "#456DDD",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    }
+  },
+  "clip_check": {
+    "ok": true,
+    "pairs_checked": 336,
+    "frames": "tutti (passo 1)",
+    "intersections": {
+      "celebrate": {},
+      "error": {},
+      "idle": {},
+      "talking": {},
+      "waiting": {},
+      "working": {}
+    },
+    "stylus_grip_max_drift_mm": 0.0
+  },
+  "rubric": {
+    "scala": "1-5, soglia 4,5 su ogni voce (autovalutazione su model_sheet, avatar, card, animazioni, team_ondata3)",
+    "giri_di_autovalutazione": 3,
+    "v3_eroe": {
+      "silhouette": 4.6,
+      "occhi": 4.6,
+      "capelli": 4.6,
+      "deformazioni": 4.6,
+      "contorni": 4.5,
+      "ombre_a_gradino": 4.6,
+      "anime_cel_shading": 4.6,
+      "originalita": 4.8,
+      "aspetto_da_supereroe": 4.5
+    },
+    "note": {
+      "aspetto_da_supereroe": "tuta lime e blu con emblema a cursori, cintura e stivali; celebrate: salto col pugno al cielo, atterraggio in piedi a gambe larghe, pugno sinistro sul fianco e salvadanaio di luce alzato accanto alla testa",
+      "originalita": "niente arco, frecce, cappuccio verde, pizzetto o mascherina; nessuna posa da arciere: le due mani lavorano vicine davanti al petto (mixer e salvadanaio), mai un braccio teso con l'altro che tira indietro",
+      "working": "davanti al petto compare un mixer di luce rivolto verso di lui (lo spettatore lo vede in trasparenza), alza i tre cursori uno dopo l'altro con la punta del guanto, poi una moneta cade nella fessura del salvadanaio che sobbalza; il mixer si spegne e i cursori tornano giu'",
+      "deformazioni": "0 compenetrazioni su tutte le coppie di mesh in tutti i fotogrammi delle 6 clip; contatti voluti dichiarati: punta del guanto sui cursori, moneta che entra nella fessura; salvadanaio sull'osso fisso della mano (deriva 0 mm)",
+      "contorni": "inverted hull adattato al budget; mixer e cursori senza linee (ologramma)"
+    },
+    "giri": [
+      "1: mixer attaccato al salvadanaio, piccolo e quasi di taglio, braccio che attraversa il piano -> console di luce piu' grande, figlia di root, davanti al petto",
+      "2: piano rivolto allo spettatore: il braccio doveva passarci attraverso; poi mano che saliva fino al mento -> piano rivolto verso di lui e piu' basso, polso che arriva dall'alto",
+      "3: linea spuria di Freestyle nel profilo (bordi delle ciocche dello chignon, gia' nel ritratto) -> render_common rifa' lo scatto con Face Smoothness quando la pulizia trova una linea spuria"
+    ],
+    "difetti_residui": [
+      "visto di fronte il mixer di luce sta davanti all'emblema (anch'esso a cursori): da piccolo si legge come un pannello chiaro sul petto",
+      "la moneta che cade e' piccola: a distanza di gioco si nota soprattutto il sobbalzo del salvadanaio"
+    ]
+  }
+}

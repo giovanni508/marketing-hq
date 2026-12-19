@@ -1,0 +1,91 @@
+{
+  "id": "zeno",
+  "base": "ritratti/zeno.json",
+  "tier": "full",
+  "_nota": "Personaggio completo (terza ondata): design, colori, emblema, oggetto e `avoid` vengono dal ritratto (campo base, scripts/charcfg.py); qui solo i campi del personaggio intero. `avoid_motion`: cio' che le clip evitano apposta (pose e gesti dei supereroi omonimi); `work_props`: pezzi che esistono solo nel personaggio intero (scripts/wave3_props.py).",
+  "animations": "hero_zeno",
+  "work_props": true,
+  "check_ignore": [],
+  "contacts": [
+    [
+      "R_arm_skin",
+      "baton"
+    ],
+    [
+      "baton_nodes",
+      "zeno_node_1"
+    ],
+    [
+      "baton_nodes",
+      "zeno_node_2"
+    ],
+    [
+      "baton_nodes",
+      "zeno_node_3"
+    ],
+    [
+      "baton_nodes",
+      "zeno_node_4"
+    ],
+    [
+      "baton_nodes",
+      "zeno_node_5"
+    ],
+    [
+      "baton_nodes",
+      "zeno_net_links"
+    ]
+  ],
+  "outline_decimate": 0.18,
+  "strip_times": {
+    "idle": 0.8,
+    "working": 1.35,
+    "talking": 0.6,
+    "waiting": 2.4,
+    "celebrate": 2.3,
+    "error": 0.4
+  },
+  "palette": [
+    [
+      "Pelle",
+      "#B97E5A"
+    ],
+    [
+      "Capelli grafite",
+      "#3A3E4C"
+    ],
+    [
+      "Tuta  ·  colore agente",
+      "#DDE3EA"
+    ],
+    [
+      "Indaco",
+      "#4B3FA8"
+    ],
+    [
+      "Notte",
+      "#232046"
+    ],
+    [
+      "Nodi di luce",
+      "#B9B2FF"
+    ],
+    [
+      "Occhi",
+      "#3E3A8A"
+    ]
+  ],
+  "sheet_note": "Criniera da direttore d'orchestra, tuta\nbianco ghiaccio e indaco, bacchetta con\nrete di nodi, emblema a rete.",
+  "expr_labels": [
+    "Felice",
+    "Concentrato",
+    "Sorpreso / errore"
+  ],
+  "avoid_motion": [
+    "benda sull'occhio o occhio chiuso",
+    "braccia conserte o mani dietro la schiena",
+    "dito puntato a dare ordini",
+    "cappotto lungo o pose da comandante"
+  ],
+  "tri_budget": 14900
+}

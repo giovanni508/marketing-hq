@@ -1,0 +1,65 @@
+{
+  "id": "bruno",
+  "base": "ritratti/bruno.json",
+  "tier": "full",
+  "_nota": "Personaggio completo (terza ondata): design, colori, emblema, oggetto e `avoid` vengono dal ritratto (campo base, scripts/charcfg.py); qui solo i campi del personaggio intero. `avoid_motion`: cio' che le clip evitano apposta (pose e gesti dei supereroi omonimi); `work_props`: pezzi che esistono solo nel personaggio intero (scripts/wave3_props.py).",
+  "animations": "hero_bruno",
+  "work_props": true,
+  "check_ignore": [],
+  "contacts": [
+    [
+      "L_hand",
+      "workflow_block"
+    ]
+  ],
+  "outline_decimate": 0.18,
+  "strip_times": {
+    "idle": 0.8,
+    "working": 1.9,
+    "talking": 0.6,
+    "waiting": 2.4,
+    "celebrate": 2.3,
+    "error": 0.4
+  },
+  "palette": [
+    [
+      "Pelle",
+      "#D9A27C"
+    ],
+    [
+      "Capelli",
+      "#5B3B2A"
+    ],
+    [
+      "Tuta  ·  colore agente",
+      "#EAA586"
+    ],
+    [
+      "Grafite",
+      "#3B3F48"
+    ],
+    [
+      "Crema",
+      "#FFF6F0"
+    ],
+    [
+      "Luce",
+      "#FFE2C8"
+    ],
+    [
+      "Occhi",
+      "#5A3A22"
+    ]
+  ],
+  "sheet_note": "Caschetto da cantiere pesca con luce,\ntuta pesca e grafite, cassetta di\nblocchi-workflow, emblema a blocchi.",
+  "expr_labels": [
+    "Felice",
+    "Concentrato",
+    "Sorpreso / errore"
+  ],
+  "avoid_motion": [
+    "martelli o attrezzi brandeggiati come armi",
+    "sollevamenti di forza o pose da culturista"
+  ],
+  "tri_budget": 14900
+}

@@ -1,0 +1,270 @@
+{
+  "triangles_total": 14835,
+  "triangles_outline": 1255,
+  "triangles_without_outline": 13580,
+  "file_bytes": 1084584,
+  "clips": [
+    "idle",
+    "working",
+    "talking",
+    "waiting",
+    "celebrate",
+    "error"
+  ],
+  "morph_targets": [
+    {
+      "mesh": "pia_face",
+      "targets": [
+        "happy",
+        "focused",
+        "surprised",
+        "worried",
+        "blink",
+        "viseme_A",
+        "viseme_O",
+        "viseme_closed",
+        "look_L",
+        "look_R",
+        "look_up"
+      ]
+    }
+  ],
+  "nodes": 60,
+  "meshes": 29,
+  "materials": [
+    "pia_suit_dark",
+    "pia_suit_trim",
+    "pia_glow",
+    "pia_cream",
+    "pia_suit",
+    "pia_hair",
+    "pia_hair_accent",
+    "pia_skin",
+    "pia_glove",
+    "pia_face_sclera",
+    "pia_face_iris",
+    "pia_face_iris_top",
+    "pia_face_iris_glow",
+    "pia_face_pupil",
+    "pia_face_hl",
+    "pia_face_lash",
+    "pia_face_brow",
+    "pia_face_blush",
+    "pia_face_blush_line",
+    "pia_face_nose",
+    "pia_face_mouth",
+    "pia_face_tongue",
+    "pia_face_hair_shadow",
+    "mat_outline_ink",
+    "pia_emb_dark",
+    "pia_ring_led"
+  ],
+  "draco": true,
+  "clip_durations": {
+    "idle": 3.2,
+    "working": 3.4,
+    "talking": 2.4,
+    "waiting": 4,
+    "celebrate": 2.4,
+    "error": 2.6
+  },
+  "height_m_rest_pose": 1.126,
+  "min_z": -0.004,
+  "bones": 30,
+  "bone_names": [
+    "root",
+    "hips",
+    "spine_01",
+    "spine_02",
+    "neck",
+    "head",
+    "hair_ahoge_01",
+    "hair_ahoge_02",
+    "hair_side_L",
+    "hair_side_R",
+    "hair_back",
+    "prop_head_R",
+    "L_clavicle",
+    "L_arm_upper",
+    "L_arm_lower",
+    "L_hand",
+    "prop_L",
+    "chat_1",
+    "chat_2",
+    "chat_3",
+    "R_clavicle",
+    "R_arm_upper",
+    "R_arm_lower",
+    "R_hand",
+    "L_leg_upper",
+    "L_leg_lower",
+    "L_foot",
+    "R_leg_upper",
+    "R_leg_lower",
+    "R_foot"
+  ],
+  "source": "assets/3d/blender/pia.blend",
+  "budget_triangles_max": 15000,
+  "budget_ok": true,
+  "version": "v3-eroe",
+  "loop_clips": [
+    "idle",
+    "working",
+    "talking",
+    "waiting",
+    "error"
+  ],
+  "material_kinds": {
+    "mat_outline_ink": "outline",
+    "pia_cream": "toon",
+    "pia_emb_dark": "toon",
+    "pia_face_blush": "unlit",
+    "pia_face_blush_line": "unlit",
+    "pia_face_brow": "unlit",
+    "pia_face_hair_shadow": "unlit",
+    "pia_face_hl": "unlit",
+    "pia_face_iris": "unlit",
+    "pia_face_iris_glow": "unlit",
+    "pia_face_iris_top": "unlit",
+    "pia_face_lash": "unlit",
+    "pia_face_mouth": "unlit",
+    "pia_face_nose": "unlit",
+    "pia_face_pupil": "unlit",
+    "pia_face_sclera": "unlit",
+    "pia_face_tongue": "unlit",
+    "pia_glove": "toon",
+    "pia_glow": "unlit",
+    "pia_hair": "toon",
+    "pia_hair_accent": "toon",
+    "pia_ring_led": "unlit",
+    "pia_skin": "toon",
+    "pia_suit": "toon",
+    "pia_suit_dark": "toon",
+    "pia_suit_trim": "toon"
+  },
+  "once_clips": [
+    "celebrate"
+  ],
+  "glow_materials": [
+    "pia_glow",
+    "pia_ring_led"
+  ],
+  "toon": {
+    "pia_cream": {
+      "kind": "toon",
+      "base": "#FFF4FA",
+      "shade": "#E7D3E7",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "pia_emb_dark": {
+      "kind": "toon",
+      "base": "#2E2433",
+      "shade": "#211932",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "pia_glove": {
+      "kind": "toon",
+      "base": "#2E2433",
+      "shade": "#211932",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "pia_hair": {
+      "kind": "toon",
+      "base": "#B87A4B",
+      "shade": "#99583F",
+      "steps": 2,
+      "threshold": 0.1,
+      "texture": "pia_hair_ring"
+    },
+    "pia_hair_accent": {
+      "kind": "toon",
+      "base": "#3CC8C8",
+      "shade": "#3087A6",
+      "steps": 2,
+      "threshold": 0.1,
+      "texture": null
+    },
+    "pia_skin": {
+      "kind": "toon",
+      "base": "#F6D3BF",
+      "shade": "#DFAA9A",
+      "steps": 2,
+      "threshold": -0.05,
+      "texture": null
+    },
+    "pia_suit": {
+      "kind": "toon",
+      "base": "#EA86C5",
+      "shade": "#C85DA3",
+      "steps": 2,
+      "threshold": 0.05,
+      "texture": null
+    },
+    "pia_suit_dark": {
+      "kind": "toon",
+      "base": "#33BDBD",
+      "shade": "#2591BB",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "pia_suit_trim": {
+      "kind": "toon",
+      "base": "#5FCBCB",
+      "shade": "#489CC9",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    }
+  },
+  "clip_check": {
+    "ok": true,
+    "pairs_checked": 279,
+    "frames": "tutti (passo 1)",
+    "intersections": {
+      "celebrate": {},
+      "error": {},
+      "idle": {},
+      "talking": {},
+      "waiting": {},
+      "working": {}
+    },
+    "stylus_grip_max_drift_mm": 0.0
+  },
+  "rubric": {
+    "scala": "1-5, soglia 4,5 su ogni voce (autovalutazione su model_sheet, avatar, card, animazioni, team_ondata3)",
+    "giri_di_autovalutazione": 2,
+    "v3_eroe": {
+      "silhouette": 4.6,
+      "occhi": 4.7,
+      "capelli": 4.6,
+      "deformazioni": 4.6,
+      "contorni": 4.5,
+      "ombre_a_gradino": 4.6,
+      "anime_cel_shading": 4.6,
+      "originalita": 4.8,
+      "aspetto_da_supereroe": 4.5
+    },
+    "note": {
+      "aspetto_da_supereroe": "tuta rosa e turchese con emblema a fumetti di chat, cintura e stivali da eroina; celebrate: salto senza pugno al cielo, atterraggio in piedi col pugno destro sul fianco, ring light alzata e i tre fumetti della community che escono e restano nella posa",
+      "originalita": "niente mantello, lettere sul petto, blu-rosso o gonna; nessuna posa in volo (niente pugno teso al cielo nel salto: il braccio libero va dritto al fianco), nessun atterraggio accovacciato",
+      "working": "alza la ring light di lato (schermo verso lo spettatore, camera verso di lei), saluta, tre fumetti di chat escono dal telefono uno dopo l'altro (puntini, cuore, puntini) e lei reagisce a ognuno; poi salgono e spariscono",
+      "deformazioni": "0 compenetrazioni su tutte le coppie di mesh in tutti i fotogrammi delle 6 clip (fumetti compresi); ring light sull'osso fisso della mano (deriva 0 mm)",
+      "contorni": "inverted hull adattato al budget; i fumetti hanno solo le linee Freestyle (minuti e quasi sempre nascosti)"
+    },
+    "giri": [
+      "1: fumetti nascosti tutti nello stesso punto (si toccavano a scala 0,001), troppo piccoli accanto alla testa, braccio del saluto e gomito del pugno sul fianco contro il codino destro -> punti di nascita distinti, fumetti 1,5x, saluto col gomito in avanti, codino destro un poco indietro nella posa finale",
+      "2: posa finale con la ring light all'altezza della guancia -> alzata accanto alla testa, i fumetti escono all'atterraggio"
+    ],
+    "difetti_residui": [
+      "la mano del saluto e' il guanto a pugno della base comune (niente dita aperte)",
+      "nei primi piani delle espressioni la ring light del ritratto copre il mento (posa del ritratto approvata)"
+    ]
+  }
+}
