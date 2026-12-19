@@ -39,6 +39,12 @@ import {
   guardStarted,
   readGuardLog,
 } from '../guard/files.ts';
+import {
+  GHL_READ_OPERATIONS,
+  GHL_READ_TOOL,
+  type GhlReadRule,
+  renderGhlReadsNote,
+} from '../guard/ghl-reads.ts';
 import { type ActionGuardPolicy, EXECUTION_NON_MCP_TOOLS, type ExpectedWriteCall } from '../guard/policy.ts';
 import {
   type McpReadTools,
@@ -384,12 +390,25 @@ export class Runner {
     }
     const policies =
       this.d.mcpTools ?? policiesFromMaps(this.d.mcpServerNames ?? {}, this.d.mcpReadTools ?? {});
+    const guarded = this.d.executor.supportsActionGuard === true;
+    // Letture GHL (execute_operation solo con operazioni GET, sulla Location del cliente): solo nelle run che
+    // producono bozze, con la guardia attiva e un cliente con almeno una Location agganciata.
+    const ghlLocations =
+      !req.approvedDraftId && guarded && req.clientId && !meta.exclude.includes('ghl')
+        ? (await store.clientExtras.listAccounts(req.clientId))
+            .filter((a) => a.service === 'ghl' && a.kind === 'location')
+            .map((a) => a.externalId)
+        : [];
     const tools = toolsForRun(manifest, policies, {
       approvedAction,
       excludeConnectors: meta.exclude,
       realServerNames,
+      ...(ghlLocations.length > 0 ? { guardedReads: { ghl: [GHL_READ_TOOL] } } : {}),
     });
-    const guarded = this.d.executor.supportsActionGuard === true;
+    const ghlReads: GhlReadRule | null =
+      tools.guardedReadNames.length > 0
+        ? { tools: tools.guardedReadNames, operationIds: [...GHL_READ_OPERATIONS], locationIds: ghlLocations }
+        : null;
 
     // Esecuzione: la scrittura si concede solo se la guardia può verificarla, identica alla bozza approvata.
     let expected: ExpectedWriteCall | null = null;
@@ -499,6 +518,7 @@ export class Runner {
           write: expected,
           // esecuzione: nessuno strumento non MCP (Read, Agent, WebFetch, Workflow… non servono a eseguire)
           nonMcpTools: approved ? [...EXECUTION_NON_MCP_TOOLS] : null,
+          ghlReads: approved ? null : ghlReads,
         };
         guard = await createActionGuard(policy);
       }
@@ -725,7 +745,9 @@ export class Runner {
       );
 
       if (meta.note) await emit('log', meta.note);
-      const system = buildSystemPrompt(ctx);
+      const system = ghlReads
+        ? `${buildSystemPrompt(ctx)}\n\n${renderGhlReadsNote(ghlReads)}`
+        : buildSystemPrompt(ctx);
 
       const mcpCalls = new Set<string>();
       /** La guardia deve essere attiva: hook partito con la sessione e ogni chiamata MCP valutata. */

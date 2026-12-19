@@ -1174,16 +1174,14 @@ describe('Runner: strumenti MCP dal registro dei connettori', () => {
     const call = executor.calls[0]!;
     expect(call.actionGuard).toBeDefined();
     // anche i nomi reali di `claude mcp list` finiscono nei divieti
-    expect(call.disallowedTools).toEqual(
-      expect.arrayContaining([
-        'mcp__claude_ai_Higgsfield__generate_video',
-        'mcp__claude_ai_CRM__execute_operation',
-      ]),
-    );
+    expect(call.disallowedTools).toEqual(expect.arrayContaining(['mcp__claude_ai_Higgsfield__generate_video']));
+    // execute_operation (GHL) con una Location agganciata: non è negato a priori, ogni chiamata la decide la guardia
+    // (decisione 129), che ammette solo le letture GET sulla Location del cliente
+    expect(call.disallowedTools).not.toContain('mcp__claude_ai_CRM__execute_operation');
     const results = (await runEvents(r.run.id)).filter((e) => e.kind === 'tool_result');
     expect(results.map((e) => e.message)).toEqual([
       expect.stringMatching(/errore: .*non concesso/),
-      expect.stringMatching(/errore: .*non concesso/),
+      expect.stringMatching(/errore: .*può solo leggere/),
     ]);
   });
 });

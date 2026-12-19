@@ -2,8 +2,10 @@
  * Guardia delle azioni (hook `PreToolUse` di Claude Code, script `hq-action-guard`): regole e decisione.
  *
  * Questo file è caricato anche dallo script dell'hook, eseguito da Claude Code a ogni chiamata di strumento:
- * niente dipendenze (solo tipi), così l'hook parte in fretta e non dipende da altro codice del monorepo.
+ * niente dipendenze (solo tipi e `ghl-reads.ts`, anch'esso senza dipendenze), così l'hook parte in fretta e non
+ * dipende da altro codice del monorepo.
  */
+import { type GhlReadRule, ghlReadMismatch, isGhlReadRule } from './ghl-reads.ts';
 
 export type GuardJson = string | number | boolean | null | GuardJson[] | { [key: string]: GuardJson };
 export type GuardJsonObject = { [key: string]: GuardJson };
@@ -34,6 +36,11 @@ export interface ActionGuardPolicy {
    * elenco: ogni altro strumento non MCP è negato (run di esecuzione: niente Read, Agent, WebFetch, Workflow…).
    */
   nonMcpTools?: string[] | null;
+  /**
+   * Letture GHL con `execute_operation` (solo nelle run che producono bozze): operazioni GET dell'elenco chiuso
+   * `GHL_READ_OPERATIONS`, sulla Location del cliente, senza `body`. Assente o null: lo strumento resta negato.
+   */
+  ghlReads?: GhlReadRule | null;
 }
 
 /**
@@ -134,6 +141,22 @@ export function decideToolUse(
   }
   if (policy.mcpReadTools.includes(tool))
     return { decision: 'pass', kind: 'read', reason: 'lettura concessa alla run' };
+  const reads = policy.ghlReads;
+  if (reads?.tools.includes(tool) && !policy.write?.tools.includes(tool)) {
+    const why = ghlReadMismatch(reads, event.tool_input);
+    if (why)
+      return {
+        decision: 'deny',
+        kind: 'mcp',
+        reason: `${why}: con execute_operation questa run può solo leggere (operazioni GET ammesse, Location del cliente)`,
+      };
+    // esplicito: lo strumento non è tra gli `allowedTools` della run, lo concede solo la guardia
+    return {
+      decision: 'allow',
+      kind: 'read',
+      reason: 'lettura GHL ammessa (operazione GET, Location del cliente)',
+    };
+  }
   const write = policy.write;
   if (write?.tools.includes(tool)) {
     const why = writeMismatch(write, event.tool_input);
@@ -168,6 +191,8 @@ export function parsePolicy(raw: string): ActionGuardPolicy {
     (!Array.isArray(p.nonMcpTools) || !p.nonMcpTools.every((t) => typeof t === 'string'))
   )
     throw new Error('strumenti non MCP non validi');
+  if (p.ghlReads !== undefined && p.ghlReads !== null && !isGhlReadRule(p.ghlReads))
+    throw new Error('letture GHL non valide');
   if (p.write !== null) {
     const w = p.write;
     if (
