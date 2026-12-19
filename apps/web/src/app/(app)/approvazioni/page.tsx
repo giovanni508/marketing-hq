@@ -615,7 +615,7 @@ function Detail({ v, onBack }: { v: DraftView; onBack?: () => void }) {
                     toast('Modifica salvata sul tuo browser: la bozza resta in attesa.', 'ok');
                   }}
                 >
-                  Salva
+                  Salva sul browser
                 </Button>
                 <Button
                   variant="ghost"
@@ -630,8 +630,8 @@ function Detail({ v, onBack }: { v: DraftView; onBack?: () => void }) {
                 </Button>
               </div>
               <p className="text-xs text-text-faint">
-                «Salva» tiene la modifica sul tuo browser senza approvare; «Salva e approva» la rende
-                definitiva.
+                «Salva sul browser» tiene la modifica solo qui, senza approvare né inviarla al server; «Salva
+                e approva» la rende definitiva.
               </p>
             </div>
           ) : (
