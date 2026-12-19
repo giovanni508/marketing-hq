@@ -29,7 +29,7 @@ _Ultimo aggiornamento: 2026-12-18, sessione principale (coordinamento, Opus)_
 | backend (moduli) | Sonnet | `feat/backend-moduli` | Drive, memoria + MCP hq-memory, learning, taxonomy, connettori, costi | ✅ revisionato (3 correzioni); entra su `main` tramite `feat/integrazione` |
 | architetto (integrazione) | Opus | `feat/integrazione` (worktree) | Merge dei moduli, regola di spesa unica, tetto per workspace, `hq-output/1`, esecuzione idempotente, contratti in coda | 🔨 al lavoro |
 | frontend | Sonnet | `feat/frontend` | La Caverna, UI v1 su dati finti (tutte le schermate dello Step 7, screenshot 1440/390) | ✅ revisionato (4 correzioni) e unito su `main` (`3378e57`) |
-| frontend (3D) | Sonnet | `feat/frontend-3d` (worktree) | GLB di Kai e Caverna nella scena, animazioni dallo stato, fallback 2D dai render, opzioni dai manifest veri | 🔨 al lavoro |
+| frontend (3D) | Sonnet | `feat/frontend-3d` | GLB di Kai e Caverna nella scena, animazioni dallo stato, fallback 2D dai render, opzioni dai manifest veri, bug del QA | ✅ unito su `main` (`e1f0f5a`): 231 test, build ok |
 | prompt-engineer | Opus | `feat/prompts` | 19 manifest, prompt, rubriche, evals, ghl-builder, CONNETTORI.md | ✅ revisionato e unito su `main` (`12db1f2`) |
 | qa | Sonnet (escalation da Haiku: bug da ragionare) | — | Test nel browser del frontend | ✅ fatto: nessun bug bloccante, 3 minori girati a `feat/frontend-3d` |
 | revisore | Opus | — | Revisione e merge | ✅ `feat/prompts`, `feat/backend`, `feat/backend-moduli`, `feat/frontend` |
@@ -89,6 +89,6 @@ _Ultimo aggiornamento: 2026-12-18, sessione principale (coordinamento, Opus)_
 ## Prossimo passo esatto (aggiornato)
 
 1. Rientro di `feat/integrazione` → revisione → merge su `main`.
-2. Rientro di `feat/frontend` → QA nel browser (desktop e telefono) → revisione → merge.
-3. Collegare il frontend al backend (DataSource su PgliteDataStore in modalità simulata) e i GLB di Kai e della Caverna alla scena 3D.
+2. ✅ Frontend unito, con QA e revisione; ✅ GLB di Kai e della Caverna nella scena 3D.
+3. Collegare il frontend al backend: `BackendDataSource` su PgliteDataStore in modalità simulata, con il nuovo contratto di lancio (job in coda).
 4. Rientro della v2 "più anime" di Kai → render a Giovanni per l'ok finale sullo stile.
