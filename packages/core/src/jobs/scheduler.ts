@@ -8,6 +8,8 @@ import type {
   JsonObject,
   Unsubscribe,
 } from '../contracts/index.ts';
+import { DEFAULT_TIME_ZONE } from '../defaults/time.ts';
+import { ensureMonthlySocialPlan, socialPlanPeriod } from '../social/flow.ts';
 import type { HqStore } from '../store/extensions.ts';
 
 /** Connettori che un computer deve avere funzionanti per eseguire l'automazione (gli altri "strumenti" sono pseudo-strumenti). */
@@ -81,7 +83,9 @@ export interface SkippedAutomation {
     | 'self_event'
     | 'filter'
     /** Il job legge una casella personale (Gmail) e il Capo non ha indicato di chi è (decisione 130). */
-    | 'no_mailbox_owner';
+    | 'no_mailbox_owner'
+    /** Il piano social del mese esiste ma è già oltre la fase "plan" (decisione 134): non si rifà. */
+    | 'social_plan_not_ready';
 }
 
 export interface ScheduleReport {
@@ -90,7 +94,7 @@ export interface ScheduleReport {
 }
 
 export interface SchedulerDeps {
-  store: Pick<HqStore, 'clients' | 'jobs' | 'drafts' | 'workspaces'>;
+  store: Pick<HqStore, 'clients' | 'jobs' | 'drafts' | 'workspaces' | 'social' | 'socialReader'>;
   /** Manifest degli agenti installati (di solito `registry.list().map(a => a.manifest)`). */
   manifests: () => AgentManifest[];
   now?: () => Date;
@@ -250,6 +254,44 @@ export class Scheduler {
       const targets: Array<Id | null> = scoped(automation) ? (on.length > 0 ? [null] : []) : on;
       if (targets.length === 0 && on.length === 0 && skipped.length === 0)
         report.skipped.push({ automationId: automation.id, clientId: null, reason: 'no_clients' });
+      const payload: JsonObject = {
+        options: automation.options,
+        fireTime: fire.toISOString(),
+        trigger: 'schedule',
+      };
+      // Fase social "plan" (Sole, #26): la bozza del piano del mese si crea prima del job, così la run ha il suo
+      // socialPlanId; un job per cliente, ciascuno col suo piano (decisione 134).
+      if (automation.socialStage === 'plan') {
+        const timeZone =
+          (await this.d.store.workspaces.getSettings(workspaceId)).timezone ?? DEFAULT_TIME_ZONE;
+        const period = socialPlanPeriod(automation.options, fire, timeZone);
+        for (const clientId of targets) {
+          if (!clientId) continue; // un piano social è sempre di un cliente
+          const ensured = await ensureMonthlySocialPlan(this.d.store, { workspaceId, clientId, period });
+          if (!ensured.ok) {
+            report.skipped.push({ automationId: automation.id, clientId, reason: 'social_plan_not_ready' });
+            continue;
+          }
+          report = merge(
+            report,
+            await this.enqueueFor(
+              workspaceId,
+              manifest,
+              automation,
+              [clientId],
+              `schedule:${fire.toISOString()}`,
+              {
+                ...payload,
+                options: { ...automation.options, socialPlanId: ensured.plan.id },
+                socialPlanPeriod: period,
+              },
+              'schedule',
+              0,
+            ),
+          );
+        }
+        continue;
+      }
       report = merge(
         report,
         await this.enqueueFor(
@@ -258,7 +300,7 @@ export class Scheduler {
           automation,
           targets,
           `schedule:${fire.toISOString()}`,
-          { options: automation.options, fireTime: fire.toISOString(), trigger: 'schedule' },
+          payload,
           'schedule',
           0,
         ),
