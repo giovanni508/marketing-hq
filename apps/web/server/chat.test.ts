@@ -201,4 +201,38 @@ describe('chat della squadra (livello server, RLS attraversate)', () => {
     expect(after.draftId).toBe(d?.draft.id);
     await rt.idle();
   }, 60_000);
+
+  it('risposte tra agenti: Kai risponde al passaggio di Nilo con una frase d’esempio, senza consumo', async () => {
+    await rt.idle();
+    const page = await list(capo, PILOT, { limit: 100 });
+    const handoff = page.messages.find(
+      (m) => m.kind === 'handoff' && m.author.type === 'agent' && /@Kai/.test(m.text),
+    );
+    expect(handoff).toBeTruthy();
+    const reply = page.messages.find(
+      (m) => (m as Msg & { replyTo: string | null }).replyTo === handoff?.id,
+    ) as (Msg & { authorName: string }) | undefined;
+    expect(reply?.authorName).toBe('Kai');
+    expect(reply?.kind).toBe('status');
+    expect(reply?.text).toMatch(/prossimo lancio|lancia il mio lavoro/);
+    const call0 = rt.executor.calls.find((c) => c.meta.purpose === 'chat-reply');
+    expect(call0).toMatchObject({ model: 'haiku', allowedTools: [], noTools: true });
+  }, 60_000);
+
+  it('interruttore delle risposte nell’RPC delle impostazioni: solo il Capo', async () => {
+    expect((await rejects(call(manager, 'updateSettings', WS, { chatAgentReplies: false }))).code).toBe(
+      'forbidden',
+    );
+    const off = await call<{ chatAgentReplies: boolean }>(capo, 'updateSettings', WS, {
+      chatAgentReplies: false,
+    });
+    expect(off.chatAgentReplies).toBe(false);
+    expect((await rejects(capo.call('updateSettings', [WS, { chatAgentReplies: 'no' }]))).code).toBe(
+      'invalid',
+    );
+    const on = await call<{ chatAgentReplies: boolean }>(capo, 'updateSettings', WS, {
+      chatAgentReplies: true,
+    });
+    expect(on.chatAgentReplies).toBe(true);
+  });
 });

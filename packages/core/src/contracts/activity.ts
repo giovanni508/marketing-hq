@@ -41,6 +41,14 @@ export const CostEntry = z.object({
    * segnalata, così il totale del mese non sembra in regola per errore. Assente = false.
    */
   costUnknown: z.boolean().optional(),
+  /**
+   * Consumo di una chiamata a Claude registrata nel registro (oggi: le risposte in chat, contratti 1.4): token di
+   * ingresso e di uscita e costo virtuale in USD riportato da Claude Code (abbonamento: l'importo in euro resta 0).
+   * Assenti o null per le altre voci.
+   */
+  inputTokens: z.number().int().nonnegative().nullable().optional(),
+  outputTokens: z.number().int().nonnegative().nullable().optional(),
+  virtualCostUsd: z.number().nonnegative().nullable().optional(),
   createdAt: IsoDateTime,
 });
 export type CostEntry = z.infer<typeof CostEntry>;

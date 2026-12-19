@@ -4,6 +4,7 @@ import { mcpServerNamesFromCli } from '@hq/connectors/node';
 import {
   ActionGate,
   ChatNarrator,
+  ChatReplier,
   ChatService,
   type ClaudeExecutor,
   createDefaultHandlers,
@@ -54,6 +55,14 @@ export interface LocalRuntimeOptions {
   chatNarrator?: boolean;
   /** Host dell'app ammessi nei link della chat (oltre a Drive e Documenti Google). */
   chatAllowedHosts?: string[];
+  /**
+   * Risposte tra agenti in chat (contratti 1.4, default: sì): un agente menzionato in un `handoff`/`question` di un
+   * altro agente pubblicato da QUESTO computer risponde una volta, con il modello leggero e senza strumenti, dopo la
+   * run. Valgono comunque l'interruttore e i tetti del workspace (nel DB). `false`: nessuna risposta da qui.
+   */
+  chatReplies?: boolean;
+  /** Log delle risposte non pubblicate (fallite, scartate, tetti). */
+  onChatReplyLog?: (line: string) => void;
 }
 
 export interface LocalRuntime {
@@ -67,6 +76,10 @@ export interface LocalRuntime {
   chatNarrator: ChatNarrator;
   /** Scollega il narratore dal bus (a fine vita dell'app). */
   detachChatNarrator(): void;
+  /** Risposte tra agenti (già collegate alla chat, salvo `chatReplies: false`). `idle()` aspetta quelle in corso. */
+  chatReplier: ChatReplier;
+  /** Scollega le risposte tra agenti dalla chat. */
+  detachChatReplies(): void;
   /** Listino per ricalcolare il costo delle bozze di spesa: da passare anche a `decideDraft` e `ApprovedActionExecutor`. */
   spendPricer: SpendPricer;
   /** Versione di Claude Code verificata (lancia `ClaudeVersionError` se manca o è troppo vecchio). */
@@ -82,7 +95,8 @@ export interface LocalRuntime {
  * - strumenti MCP dal registro dei connettori (anche i server che servono strumenti senza essere il connettore);
  * - scrittura degli output su Drive;
  * - controllo della versione minima di Claude Code (2.1.295) prima di ogni esecuzione, con un messaggio chiaro;
- * - chat della squadra: messaggi `chat` delle consegne e narratore degli eventi (contratti 1.2).
+ * - chat della squadra: messaggi `chat` delle consegne e narratore degli eventi (contratti 1.2);
+ * - risposte tra agenti in chat, sul computer che ha prodotto il messaggio (contratti 1.4).
  */
 export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
   const bus = options.bus ?? new InMemoryEventBus();
@@ -99,6 +113,16 @@ export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
   });
   const chatNarrator = new ChatNarrator({ chat, store: options.store, agents: options.agents });
   let detach = options.chatNarrator === false ? () => {} : chatNarrator.attach(bus);
+  const chatReplier = new ChatReplier({
+    chat,
+    store: options.store,
+    executor,
+    agents: options.agents,
+    bus,
+    ...(options.onChatReplyLog ? { onLog: options.onChatReplyLog } : {}),
+    ...(options.now ? { now: options.now } : {}),
+  });
+  let detachReplies = options.chatReplies === false ? () => {} : chatReplier.attach();
   const runner = new Runner({
     store: options.store,
     chat,
@@ -134,6 +158,11 @@ export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
     detachChatNarrator: () => {
       detach();
       detach = () => {};
+    },
+    chatReplier,
+    detachChatReplies: () => {
+      detachReplies();
+      detachReplies = () => {};
     },
     spendPricer: listinoSpendPricer,
     checkClaude,

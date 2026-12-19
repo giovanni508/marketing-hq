@@ -152,3 +152,65 @@ export const AgentOutputChatMessage = z.object({
   mentions: z.array(z.string().trim().min(1).max(80)).max(CHAT_MENTIONS_MAX).default([]),
 });
 export type AgentOutputChatMessage = z.infer<typeof AgentOutputChatMessage>;
+
+// ---------------------------------------------------------------------------
+// Risposte tra agenti (contratti 1.4, decisione 129)
+// ---------------------------------------------------------------------------
+
+/**
+ * Tipi di messaggio di un agente che fanno rispondere gli agenti menzionati: un passaggio di consegne o una domanda.
+ * Mai i messaggi del sistema o delle persone (le menzioni delle persone restano proposte di lavoro).
+ */
+export const CHAT_REPLY_TRIGGER_KINDS: readonly AgentChatKind[] = ['handoff', 'question'];
+
+/** Tipi ammessi in una risposta: dice cosa farà (`status`), un fatto già noto (`result`) o chiede (`question`). */
+export const AgentChatReplyKind = z.enum(['status', 'result', 'question']);
+export type AgentChatReplyKind = z.infer<typeof AgentChatReplyKind>;
+
+/**
+ * Risposta del modello leggero (piccolo JSON). Oltre 280 caratteri la ripulitura taglia (come per la consegna, un
+ * testo lungo non scarta la risposta); campi in più la rendono non valida.
+ */
+export const AgentChatReply = z
+  .object({
+    kind: AgentChatReplyKind,
+    text: z.string().trim().min(1).max(600),
+  })
+  .strict();
+export type AgentChatReply = z.infer<typeof AgentChatReply>;
+
+/** Prefisso della chiave anti-doppione delle risposte: è anche il marcatore "questa è una risposta". */
+export const CHAT_REPLY_KEY_PREFIX = 'reply:' as const;
+
+/** Chiave anti-doppione di una risposta: una per messaggio e agente, unica nel DB (anche tra più computer). */
+export function chatReplyKey(messageId: Id, agentSlug: string): string {
+  return `${CHAT_REPLY_KEY_PREFIX}${messageId.toLowerCase()}:${agentSlug}`;
+}
+
+/** Il messaggio è una risposta automatica di un agente (profondità 1: non fa mai rispondere nessuno). */
+export function isChatAgentReply(message: Pick<ChatMessage, 'dedupeKey'>): boolean {
+  return typeof message.dedupeKey === 'string' && message.dedupeKey.startsWith(CHAT_REPLY_KEY_PREFIX);
+}
+
+/** Tetto predefinito di risposte all'ora per workspace (`workspace_settings.chat_replies_per_hour`). */
+export const CHAT_REPLIES_PER_HOUR_DEFAULT = 20;
+/** Tetto predefinito di risposte ai messaggi di una stessa run (`workspace_settings.chat_replies_per_run`). */
+export const CHAT_REPLIES_PER_RUN_DEFAULT = 3;
+
+/**
+ * Esito della prenotazione di una risposta (RPC `claim_chat_reply`, atomica nel DB, prima di chiamare il modello):
+ * `ok` si risponde; `duplicate` già prenotata (anche da un altro computer); `disabled` interruttore spento;
+ * `not_eligible` il messaggio non è un trigger (sistema, persona, risposta, tipo, agente non menzionato, se stesso,
+ * troppo vecchio); `agent_inactive` agente non attivo o spento per il cliente; `hour_cap`/`run_cap` tetti raggiunti.
+ */
+export const ChatReplyClaimStatus = z.enum([
+  'ok',
+  'duplicate',
+  'disabled',
+  'not_found',
+  'not_eligible',
+  'agent_inactive',
+  'hour_cap',
+  'run_cap',
+]);
+export type ChatReplyClaimStatus = z.infer<typeof ChatReplyClaimStatus>;

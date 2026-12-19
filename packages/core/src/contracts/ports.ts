@@ -11,6 +11,7 @@ import type {
   ChatMessage,
   ChatMessageKind,
   ChatRead,
+  ChatReplyClaimStatus,
   ChatUnread,
   ChatWorkProposal,
 } from './chat.ts';
@@ -55,8 +56,26 @@ export interface ClaudeRunRequest {
    * identica. `logFile` è il log delle decisioni che il runner legge.
    */
   actionGuard?: { policyFile: string; logFile: string };
-  /** Etichette per log e costi. */
-  meta: { runId: Id; agentSlug: string; phase: 'draft' | 'critique' | 'escalation' | 'light' };
+  /**
+   * Nessuno strumento (contratti 1.4, risposte in chat): nessuno strumento integrato (`--tools ""`) e nessun server
+   * MCP (`--strict-mcp-config` senza configurazioni), in più ai divieti e alla guardia.
+   */
+  noTools?: boolean;
+  /**
+   * `replace`: il system prompt sostituisce quello di Claude Code (`--system-prompt-file`) invece di aggiungersi
+   * (default `append`). Solo per chiamate senza strumenti: meno token e nessuna istruzione sugli strumenti.
+   */
+  systemPromptMode?: 'append' | 'replace';
+  /**
+   * Etichette per log e costi. `purpose: 'chat-reply'` (contratti 1.4): risposta di un agente in chat, fase `light`;
+   * `runId` è la run del messaggio a cui si risponde o, senza run, l'id del messaggio.
+   */
+  meta: {
+    runId: Id;
+    agentSlug: string;
+    phase: 'draft' | 'critique' | 'escalation' | 'light';
+    purpose?: 'chat-reply';
+  };
 }
 
 /** Eventi normalizzati da `claude -p --output-format stream-json`. */
@@ -635,6 +654,12 @@ export interface ChatRepository {
   markRead(workspaceId: Id, channel: ChatChannelKey, upToMessageId?: Id | null): Promise<ChatRead>;
   /** Non letti per canale della persona corrente (solo i canali con almeno un messaggio). */
   unreadCounts(workspaceId: Id): Promise<ChatUnread[]>;
+  /**
+   * Prenota la risposta di un agente a un messaggio (RPC `claim_chat_reply`, contratti 1.4), PRIMA di chiamare il
+   * modello: il DB verifica che il messaggio sia un trigger, che l'agente sia menzionato e attivo, l'interruttore e i
+   * tetti (all'ora per workspace e per run), e la prenota una volta sola per `(messaggio, agente)` anche tra computer.
+   */
+  claimReply(messageId: Id, agentSlug: string): Promise<ChatReplyClaimStatus>;
 }
 
 /** Punto d'accesso unico ai dati condivisi. */

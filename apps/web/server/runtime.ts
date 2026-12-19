@@ -9,6 +9,7 @@ import {
   AgentRegistry,
   ApprovedActionExecutor,
   ChatNarrator,
+  ChatReplier,
   ChatService,
   createDefaultHandlers,
   DEMO_USER_IDS,
@@ -207,11 +208,27 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
     onError: (e) => console.warn('[hq] chat:', e instanceof Error ? e.message : String(e)),
   });
   chatNarrator.attach(bus);
+  // risposte tra agenti (contratti 1.4): sul "computer" che ha pubblicato il messaggio, con il Claude finto (frasi
+  // d'esempio nella voce dell'eroe, nessun consumo); interruttore e tetti del workspace nel DB
+  const repliers: ChatReplier[] = [];
+  const attachReplies = (chat: ChatService, store: HqStore): void => {
+    const r = new ChatReplier({
+      chat,
+      store,
+      executor,
+      agents: registry,
+      bus,
+      onLog: (line) => console.warn('[hq]', line),
+    });
+    r.attach();
+    repliers.push(r);
+  };
   const chats = new Map<string, ChatService>();
   const chatFor = (userId: string): ChatService => {
     let c = chats.get(userId);
     if (!c) {
       c = new ChatService({ store: userStore(userId), bus });
+      attachReplies(c, userStore(userId));
       chats.set(userId, c);
     }
     return c;
@@ -280,11 +297,12 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
     }
   };
 
-  // --- Claude finto e porte finte
+  // --- Claude finto e porte finte (anche per le risposte in chat: `purpose: 'chat-reply'`)
   const executor = new FakeExecutor({
     responder: createFakeResponder({ store: service, agents: registry }),
     delayMs: llmDelayMs,
   });
+  attachReplies(serviceChat, service);
   const ghl = new FakeGhlPort();
   const meta = new FakeMetaAdsPort();
   const playbooks = new FsPlaybookProvider(join(root, 'playbooks'));
@@ -560,13 +578,18 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
         const q = await sim.db.pg.query<{ n: number }>(
           `select count(*)::int as n from public.job_queue where status in ('queued','claimed','running')`,
         );
-        if ((q.rows[0]?.n ?? 0) === 0 && workers.every((w) => w.activeJobs.length === 0)) return;
+        if ((q.rows[0]?.n ?? 0) === 0 && workers.every((w) => w.activeJobs.length === 0)) {
+          // le risposte in chat partono dopo la run: si aspettano anche quelle
+          await Promise.all(repliers.map((r) => r.idle()));
+          return;
+        }
         if (Date.now() - t0 > timeoutMs) throw new Error('la coda non si è svuotata in tempo');
         await new Promise((r) => setTimeout(r, 25));
       }
     },
     async close() {
       for (const w of workers) w.stop();
+      await Promise.all(repliers.map((r) => r.idle()));
       bus.close();
       await sim.db.close();
     },

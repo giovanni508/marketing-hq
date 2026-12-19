@@ -139,7 +139,8 @@ export const mapLesson = (r: Row) =>
     x.proposedBy = r.proposed_by;
   });
 export const mapFeedback = (r: Row) => parse(Feedback, r, ['value']);
-export const mapCost = (r: Row) => parse(CostEntry, r, ['units', 'costEstimatedEur', 'costActualEur']);
+export const mapCost = (r: Row) =>
+  parse(CostEntry, r, ['units', 'costEstimatedEur', 'costActualEur', 'virtualCostUsd']);
 
 export const mapPresence = (r: Row) => parse(Presence, r);
 export const mapActivity = (r: Row) =>

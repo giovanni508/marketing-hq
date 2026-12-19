@@ -18,6 +18,7 @@ import type {
   WorkspaceRepository,
 } from '@hq/core';
 import {
+  ChatReplyClaimStatus,
   canTransitionLesson,
   diffPayloads,
   type LessonStatus,
@@ -1040,6 +1041,15 @@ function chat(g: Gateway): ChatRepository {
         casts: { p_workspace_id: 'uuid' },
       })) as Row[];
       return rows.map(mapChatUnread);
+    },
+    async claimReply(messageId, agentSlug) {
+      const status = await g.rpc(
+        'claim_chat_reply',
+        { p_message_id: messageId, p_agent_slug: agentSlug },
+        'scalar',
+        { casts: { p_message_id: 'uuid' } },
+      );
+      return ChatReplyClaimStatus.parse(status);
     },
   };
 }
