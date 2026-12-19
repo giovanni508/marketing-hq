@@ -53,7 +53,7 @@ export const AGENT_CATALOG: readonly AgentCatalogEntry[] = [
     slug: 'tony-stark',
     name: 'Tony Stark',
     role: 'Annunci e creatività',
-    color: '#F15555',
+    color: '#E63946',
     station: { slug: 'officina', label: 'Officina' },
     prop: 'Tavoletta grafica con stilo',
     models: m('opus', 'opus'),

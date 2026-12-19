@@ -1,0 +1,103 @@
+import {
+  AgentLauncher,
+  createRunnerHandler,
+  FakeExecutor,
+  JobQueue,
+  Runner,
+  RunnerRefusal,
+  renderHqOutput,
+  Worker,
+} from '@hq/core';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { CLIENT, createWorld, DEVICE, U, type World, WS } from './world.ts';
+
+let w: World;
+beforeAll(async () => {
+  w = await createWorld();
+  await w.capo.clients.setAgentEnabled(CLIENT, 'clark-kent', true);
+});
+afterAll(async () => {
+  await w.close();
+});
+
+const launcher = () => new AgentLauncher({ store: w.operatore, agents: w.registry });
+
+describe('lancio: accoda il job e restituisce lo stato "in coda"', () => {
+  it('il lancio non crea subito la run: accoda un job manuale con i connettori richiesti', async () => {
+    const r = await launcher().launch(
+      {
+        workspaceId: WS,
+        agentSlug: 'clark-kent',
+        clientId: CLIENT,
+        instructions: 'Solo le recensioni di ieri',
+      },
+      U.operatore,
+    );
+    expect(r.state).toBe('queued');
+    expect(r.run).toBeNull();
+    expect(r.job).toMatchObject({
+      kind: 'agent_run',
+      source: 'manual',
+      agentSlug: 'clark-kent',
+      clientId: CLIENT,
+      status: 'queued',
+      payload: { instructions: 'Solo le recensioni di ieri' },
+    });
+    expect(r.job.requiredCapabilities).toEqual(['claude', 'ghl']);
+  });
+
+  it('agente spento o sconosciuto: rifiuto immediato, nessun job', async () => {
+    const before = (await w.root.db.pg.query(`select count(*)::int as n from job_queue`)).rows[0];
+    const err = await launcher()
+      .launch({ workspaceId: WS, agentSlug: 'tony-stark', clientId: CLIENT }, U.operatore)
+      .catch((e) => e);
+    expect(err).toBeInstanceOf(RunnerRefusal);
+    expect(err.code).toBe('agent_off_for_client');
+    const after = (await w.root.db.pg.query(`select count(*)::int as n from job_queue`)).rows[0];
+    expect(after).toEqual(before);
+  });
+
+  it('quando un computer prende il job la run nasce e lo stato la segue', async () => {
+    await w.root.db.pg.query(`update job_queue set status = 'cancelled' where status = 'queued'`);
+    const l = launcher();
+    const launched = await l.launch(
+      { workspaceId: WS, agentSlug: 'clark-kent', clientId: CLIENT },
+      U.operatore,
+    );
+    const out = renderHqOutput({
+      schema: 'hq-output/1',
+      agent: 'clark-kent',
+      automationId: null,
+      status: 'nothing_to_do',
+      summary: 'Nessuna recensione nuova',
+    });
+    const runner = new Runner({
+      store: w.operatore,
+      executor: new FakeExecutor(() => out),
+      drive: w.drive,
+      bus: w.bus,
+      agents: w.registry,
+    });
+    const worker = new Worker({
+      queue: new JobQueue({ jobs: w.operatore.jobs }),
+      workspaceId: WS,
+      deviceId: DEVICE.operatore,
+      userId: U.operatore,
+      capabilities: () => ['claude', 'ghl'],
+      handlers: { agent_run: createRunnerHandler(runner) },
+    });
+    await worker.tick();
+    const now = await l.refresh(launched.job.id);
+    expect(now.state).toBe('done');
+    expect(now.run).toMatchObject({ jobId: launched.job.id, status: 'succeeded' });
+    expect(now.job.runId).toBe(now.run?.id);
+  });
+
+  it('ordine a Nick Fury: un lancio di Nick Fury con il testo come istruzioni (finché è "in arrivo" è rifiutato)', async () => {
+    const err = await launcher()
+      .orderToFury({ workspaceId: WS, clientId: null, text: 'Prepara la campagna di gennaio' }, U.operatore)
+      .catch((e) => e);
+    expect(err).toBeInstanceOf(RunnerRefusal);
+    expect(err.code).toBe('agent_unknown');
+  });
+});

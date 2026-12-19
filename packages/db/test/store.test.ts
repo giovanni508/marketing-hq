@@ -640,3 +640,38 @@ describe('contratti promossi nel DataStore', () => {
     expect(list.map((f) => f.type).sort()).toEqual(['process', 'vote']);
   });
 });
+
+describe('allineamenti con il frontend', () => {
+  it('lezioni: proposta → attiva o ritirata; una ritirata non torna attiva (anche dal DB)', async () => {
+    const l = await operatore.learning.proposeLesson({
+      workspaceId: WS,
+      scope: 'team',
+      clientId: null,
+      sectorId: null,
+      agentSlug: null,
+      text: 'Nelle risposte alle recensioni cita il nome dello staff',
+      evidence: [],
+      proposedBy: { type: 'agent', agentSlug: 'alfred' },
+    });
+    expect((await capo.learning.decideLesson(l.id, 'active')).status).toBe('active');
+    expect((await capo.learning.decideLesson(l.id, 'retired')).status).toBe('retired');
+    expect(await errorOf(capo.learning.decideLesson(l.id, 'active'))).toMatch(/non ammesso/);
+    expect(
+      await errorOf(
+        root.db.asUser(U.giovanni, (tx) =>
+          tx.query(`update lessons set status = 'proposed' where id = $1`, [l.id]),
+        ),
+      ),
+    ).toMatch(/non ammesso/);
+  });
+
+  it('bozza approvata con modifiche: il diff unificato lo calcola il DataStore se non arriva', async () => {
+    const d = await newDraft();
+    const edited = await capo.drafts.decide(d.id, {
+      status: 'edited',
+      payload: { testo: 'Grazie di cuore!' },
+    });
+    expect(edited.diff).toMatch(/^--- originale\n\+\+\+ modificato\n@@/);
+    expect(edited.diff).toContain('+  "testo": "Grazie di cuore!"');
+  });
+});

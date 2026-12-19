@@ -34,6 +34,10 @@ describe('Catalogo agenti', () => {
       expect(contrast(a.color, CAVE_BACKGROUND), a.slug).toBeGreaterThanOrEqual(4.5);
   });
 
+  it('Tony Stark ha il colore scelto all’inizio (#E63946, ARCHITETTURA e model sheet di Kai)', () => {
+    expect(AGENT_CATALOG.find((a) => a.slug === 'tony-stark')?.color).toBe('#E63946');
+  });
+
   it('modelli di partenza dalla tabella "Modelli per agente"', () => {
     const get = (s: string) => AGENT_CATALOG.find((a) => a.slug === s)!.models;
     for (const a of AGENT_CATALOG) expect(ModelsSpec.safeParse(a.models).success).toBe(true);

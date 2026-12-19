@@ -3,6 +3,7 @@ export * from './catalog/index.ts';
 export * from './collab/index.ts';
 export * from './contracts/index.ts';
 export * from './defaults/index.ts';
+export * from './diff/index.ts';
 export * from './executor/index.ts';
 export * from './gate/index.ts';
 export * from './jobs/index.ts';

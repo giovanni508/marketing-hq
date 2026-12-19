@@ -76,6 +76,20 @@ export type MemorySearchQuery = z.infer<typeof MemorySearchQuery>;
 export const LessonStatus = z.enum(['proposed', 'active', 'retired']);
 export type LessonStatus = z.infer<typeof LessonStatus>;
 
+/**
+ * Decisioni sulle lezioni (solo il Capo): una proposta diventa attiva o ritirata; un'attiva si ritira;
+ * una ritirata non torna indietro (si propone di nuovo). Stesse regole del trigger `lessons_guard`.
+ */
+export const LESSON_TRANSITIONS: Readonly<Record<LessonStatus, readonly LessonStatus[]>> = {
+  proposed: ['active', 'retired'],
+  active: ['retired'],
+  retired: [],
+};
+
+export function canTransitionLesson(from: LessonStatus, to: LessonStatus): boolean {
+  return LESSON_TRANSITIONS[from].includes(to);
+}
+
 /** Lezione appresa da Alfred (o proposta da un agente con `lesson_propose`). */
 export const Lesson = z
   .object({

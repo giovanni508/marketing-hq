@@ -362,6 +362,8 @@ export interface JobQueueRepository {
     targetDeviceId?: Id | null;
     dedupeKey?: string | null;
   }): Promise<Job | null>;
+  /** Un job (per seguire lo stato di un lancio). */
+  get(jobId: Id): Promise<Job | null>;
   /** `claim_job`: atomico, mai lo stesso job a due computer. */
   claim(deviceId: Id, capabilities: string[], leaseSeconds?: number): Promise<Job | null>;
   /** `heartbeat`: rinnova i lease del computer; restituisce quanti job ha esteso. */

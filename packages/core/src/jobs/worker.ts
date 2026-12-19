@@ -8,6 +8,8 @@ export interface JobHandlerContext {
   userId: Id;
   /** Scatta con lo Stop, con l'annullamento del job o se il lease è andato perso. */
   signal: AbortSignal;
+  /** Collega al job la run appena nata (`job_queue.run_id`), così chi ha lanciato la vede. */
+  attachRun?: (runId: Id) => Promise<void>;
 }
 
 export type JobHandler = (job: Job, ctx: JobHandlerContext) => Promise<JsonValue | undefined>;
@@ -137,6 +139,9 @@ export class Worker {
         deviceId,
         userId: this.o.userId,
         signal: controller.signal,
+        attachRun: async (runId) => {
+          await queue.start(job.id, deviceId, runId);
+        },
       });
       if (leaseLost) return null; // job annullato o lease perso: non si completa
       return await queue.complete(job.id, deviceId, result ?? null);

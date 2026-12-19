@@ -22,6 +22,12 @@ export const DRAFT_TRANSITIONS: Readonly<Record<DraftStatus, readonly DraftStatu
   failed: ['executed', 'failed'],
 };
 
+/**
+ * Durata del lock morbido "Michele sta modificando" (secondi): breve, rinnovato mentre la persona scrive,
+ * così un computer che si spegne non blocca nessuno. Vale per backend e frontend.
+ */
+export const DRAFT_LOCK_SECONDS = 90;
+
 /** Tentativi massimi di esecuzione di una bozza approvata (la chiave di idempotenza resta l'id della bozza). */
 export const MAX_EXECUTION_ATTEMPTS = 3;
 

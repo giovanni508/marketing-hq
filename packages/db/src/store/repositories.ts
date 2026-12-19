@@ -15,7 +15,7 @@ import type {
   SocialRepository,
   WorkspaceRepository,
 } from '@hq/core';
-import { monthBoundsUtc } from '@hq/core';
+import { canTransitionLesson, diffPayloads, type LessonStatus, monthBoundsUtc } from '@hq/core';
 import { type Filter, f, type Gateway, HqStoreError, type Row } from './gateway.ts';
 import {
   actorToColumns,
@@ -306,8 +306,12 @@ function drafts(g: Gateway): DraftRepository {
       const patch: Row = { status: decision.status, decision_reason: decision.reason ?? null };
       if (decision.diff !== undefined) patch.diff = decision.diff;
       if (decision.status === 'edited') {
-        patch.original_payload = current.originalPayload ?? current.payload;
-        patch.payload = decision.payload ?? current.payload;
+        const original = current.originalPayload ?? current.payload;
+        const payload = decision.payload ?? current.payload;
+        patch.original_payload = original;
+        patch.payload = payload;
+        // formato unico del diff: unificato (diffPayloads del core), calcolato qui se non arriva
+        if (decision.diff === undefined) patch.diff = diffPayloads(original, payload).unified || null;
       }
       return mapDraft(await updateOne(g, 'drafts', [f.eq('id', draftId)], patch, 'bozza'));
     },
@@ -379,6 +383,10 @@ function jobs(g: Gateway): JobQueueRepository {
         input.dedupeKey ? { onConflict: ['workspace_id', 'dedupe_key'], ignoreDuplicates: true } : {},
       );
       return rows[0] ? mapJob(rows[0]) : null;
+    },
+    async get(jobId) {
+      const row = await getOne(g, 'job_queue', [f.eq('id', jobId)]);
+      return row ? mapJob(row) : null;
     },
     async claim(deviceId, capabilities, leaseSeconds = 300) {
       const rows = (await g.rpc(
@@ -549,6 +557,11 @@ function learning(g: Gateway): LearningRepository {
       return mapLesson(first(await g.insert('lessons', row), 'lezione'));
     },
     async decideLesson(lessonId, status) {
+      const current = await getOne(g, 'lessons', [f.eq('id', lessonId)]);
+      if (!current) throw new HqStoreError('lezione non trovata', 'P0002');
+      const from = current.status as LessonStatus;
+      if (from !== status && !canTransitionLesson(from, status))
+        throw new HqStoreError(`passaggio di stato della lezione non ammesso: ${from} → ${status}`, '42501');
       return mapLesson(await updateOne(g, 'lessons', [f.eq('id', lessonId)], { status }, 'lezione'));
     },
     async listLessons(workspaceId, filter = {}) {
