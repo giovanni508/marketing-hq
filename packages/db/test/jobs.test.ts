@@ -24,7 +24,7 @@ const enqueue = (extra: Record<string, unknown> = {}) =>
   queueFor().enqueue({
     workspaceId: WS,
     kind: 'agent_run',
-    source: 'manual',
+    source: 'system',
     clientId: CLIENT,
     agentSlug: 'clark-kent',
     ...extra,
@@ -412,6 +412,10 @@ describe('job che nessun computer prende', () => {
     );
     // il terzo viene preso da un computer prima della scadenza
     await queueFor().claimNext(DEVICE.operatore, ['claude']);
+    // solo il computer dell'Operatore è acceso (con `claude`, senza `ghl`): idoneo per la persona ma non per i connettori
+    await w.root.db.pg.query(
+      `update devices set last_seen_at = now() - interval '1 day' where id <> '${DEVICE.operatore}'`,
+    );
     const expired = await w.operatore.jobs.expireUnclaimed(WS, 900);
     expect(expired.map((j) => j.id)).toEqual([old?.id]);
     const row = (
@@ -441,6 +445,7 @@ describe('job che nessun computer prende', () => {
       )
     ).rows[0]!.id;
     const mine = await enqueue();
+    await w.root.db.pg.query(`update devices set last_seen_at = now() - interval '1 day'`);
     const foreign = (
       await w.root.db.pg.query<{ id: string }>(
         `insert into job_queue (workspace_id, kind, source, client_id, agent_slug, run_at)

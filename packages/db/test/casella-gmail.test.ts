@@ -122,10 +122,20 @@ describe('lancio manuale', () => {
     expect(err.message).toMatch(/di chi è la casella/);
   });
 
-  it('con la proprietaria il job va ai suoi computer, anche se chi lancia indica il proprio', async () => {
+  it('con la proprietaria che lancia, il job va ai suoi computer, anche se indica il computer di un altro', async () => {
+    await w.capo.workspaces.updateSettings(WS, { mailboxOwnerUserId: U.operatore });
+    const r = await launcher().launch({ ...req, targetDeviceId: DEVICE.socio }, U.operatore);
+    expect(r.job).toMatchObject({ targetUserId: U.operatore, targetDeviceId: null });
+  });
+
+  it("se la casella è di un'altra persona il lancio è rifiutato subito (la run sarebbe a nome di chi lancia)", async () => {
     await w.capo.workspaces.updateSettings(WS, { mailboxOwnerUserId: U.socio });
-    const r = await launcher().launch({ ...req, targetDeviceId: DEVICE.operatore }, U.operatore);
-    expect(r.job).toMatchObject({ targetUserId: U.socio, targetDeviceId: null });
+    const err = await launcher()
+      .launch(req, U.operatore)
+      .catch((e) => e);
+    expect(err).toBeInstanceOf(RunnerRefusal);
+    expect(err.code).toBe('mailbox_owner_missing');
+    expect(err.message).toMatch(/solo la proprietaria/);
   });
 });
 

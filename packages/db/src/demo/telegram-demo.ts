@@ -139,6 +139,7 @@ export async function runTelegramDemo(
           repo: repoFor(U.operatore),
           audio,
           transcriber: new FakeVoiceTranscriber(),
+          dictation: { submitTranscript: async () => Promise.reject(new Error('nessuna dettatura qui')) },
         }),
       },
     });

@@ -10,6 +10,7 @@ import { pathToFileURL } from 'node:url';
 export interface Backend {
   handleRpc(req: Request): Promise<Response>;
   handleEvents(req: Request): Promise<Response>;
+  handlePush(req: Request): Promise<Response>;
   warmUp(): Promise<void>;
 }
 

@@ -1,5 +1,6 @@
 export * from './bot.ts';
 export * from './bot-api.ts';
+export * from './dictation.ts';
 export * from './fakes.ts';
 export * from './poller.ts';
 export * from './render.ts';

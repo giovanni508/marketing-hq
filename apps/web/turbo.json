@@ -1,0 +1,22 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "test": {
+      "inputs": [
+        "src/**",
+        "test/**",
+        "server/**",
+        "public/**",
+        "scripts/**",
+        "../../supabase/**",
+        "../../agents/**",
+        "../../playbooks/**",
+        "package.json",
+        "tsconfig.json",
+        "tsconfig.server.json",
+        "vitest.config.ts"
+      ]
+    }
+  }
+}

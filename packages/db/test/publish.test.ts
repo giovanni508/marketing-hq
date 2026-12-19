@@ -381,6 +381,8 @@ describe('ripresa delle pubblicazioni bloccate (da verificare, needs_device)', (
     await w.root.db.pg.query(`update job_queue set run_at = now() - interval '30 minutes' where id = $1`, [
       a!.job!.id,
     ]);
+    // nessun computer acceso: il job non ha un computer che lo aspetta
+    await w.root.db.pg.query(`update devices set last_seen_at = now() - interval '1 day'`);
     const expired = await w.capo.jobs.expireUnclaimed(WS, 900);
     expect(expired.map((j) => j.id)).toContain(a!.job!.id);
     const inner = new FakeMetaAdsPort();
