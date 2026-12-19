@@ -247,6 +247,7 @@ class Hero:
         self.lock, self.hair_damp, self.free_jump = lock, hair_damp, free_jump
         self.lock_w = 0.6
         self.jolt_clav = jolt_clav
+        self.tool_tip = None
 
     def hold(self, rg, d=(0, 0, 0), r=(0, 0, 0), **kw):
         hold(rg, self.side, tuple(self.idle_d + Vector(d)), tuple(self.idle_r + Vector(r)), piv=self.piv, **kw)
@@ -401,6 +402,15 @@ def make_celebrate(h):
             # il braccio libero (con il suo attrezzo) resta alzato verso il cielo
             aim_arm(rg, f, tri_vec(t, [(a, mirror_vec(v, f)) for a, v in RAISE_ARM] + [(T, mirror_vec(RAISE_ARM[-1][1], f))]),
                     tri_vec(t, [(a, mirror_vec(v, f)) for a, v in RAISE_FORE] + [(T, mirror_vec(RAISE_FORE[-1][1], f))]))
+            if h.tool_tip:
+                # l'attrezzo alzato punta al cielo come una torcia (non penzola dal pugno)
+                hb = f"{f}_hand"
+                w0 = rg.bones[hb].head.copy()
+                q = (h.tool_tip(rg) - w0).rotation_difference(Vector(mirror_vec((-0.25, -0.15, 1.0), f)))
+                from mathutils import Quaternion
+                q = Quaternion((1, 0, 0, 0)).slerp(q, win(t, 0.30, 0.60))
+                rg.orient(hb, q.to_matrix() @ rg.bones[hb].matrix.to_3x3().normalized())
+                rg.update()
         k = win(t, 0.30, 0.62)
         sd, sr = Vector(h.show[0]), Vector(h.show[1])
         wob = S(t, 0.5, 0.0, 3.0) * (1 if 0.6 < t < 1.3 else 0)
@@ -573,7 +583,7 @@ def iris_stroke(t):
         return (b[0] + (c[0] - b[0]) * k, b[1] + (c[1] - b[1]) * k, 0.006)
     if t < 2.05:
         k = win(t, 1.75, 2.05)
-        return (c[0] - c[0] * k, c[1] + 0.004 * k, 0.006 + 0.040 * math.sin(math.pi * k))
+        return (c[0] - c[0] * k, c[1] + 0.004 * k, 0.006 + 0.040 * math.sin(math.pi * k) + 0.024 * k)
     if t < 2.65:
         tap = max(0.0, math.sin(2 * math.pi * (t - 2.05) / 0.30)) ** 2
         return (0.0, 0.002, 0.014 + 0.014 * (1 - tap))
@@ -604,6 +614,7 @@ def iris_working(rg, t, T=3.4):
 
 IRIS = Hero("L", show=((0.03, 0.0, 0.13), (8, 0, -12)), working=iris_working, T_work=3.4, free_fk=True,
             free_final="raise", piv=(0.0, -0.02, 0.10))
+IRIS.tool_tip = brush_tip
 
 
 # ===================================================================================================== SOLE
