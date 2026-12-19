@@ -1,7 +1,16 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { AgentManifest, AgentRunOutput, checkAgentOutput } from '@hq/core';
+import {
+  AgentManifest,
+  AgentRunOutput,
+  checkAgentOutput,
+  deliveryExample,
+  isActionActive,
+  parseHqOutput,
+  renderHqOutput,
+  type TaskSpec,
+} from '@hq/core';
 import { describe, expect, it } from 'vitest';
 
 /**
@@ -173,6 +182,77 @@ describe('Esempi di consegna hq-output/1 nei prompt', () => {
     expect(data.runAllowed).toBe(false);
     for (const c of data.connectors)
       expect(c.light === 'green' || Boolean(c.fix), JSON.stringify(c)).toBe(true);
+  });
+});
+
+const SHARED_FORMAT = readFileSync(join(AGENTS_DIR, '_shared', 'formato-output.md'), 'utf8');
+
+/** Blocco ```jsonc dello schema commentato: senza commenti deve rispettare il contratto, senza campi sconosciuti. */
+const jsoncSchemaOf = (text: string): unknown => {
+  const m = /```jsonc\n([\s\S]*?)\n```/.exec(text);
+  if (!m) throw new Error('formato-output.md: manca lo schema ```jsonc');
+  return JSON.parse((m[1] as string).replace(/[ \t]+\/\/.*$/gm, '').replace(/^\s*\/\/.*$/gm, ''));
+};
+
+describe('Forme della consegna: formato-output.md, protocollo del core e prompt di Clark (terzo giro reale, 19/12)', () => {
+  it('formato-output.md ha una consegna di esempio completa, valida per contratto e manifest', () => {
+    const full = blocksOf(SHARED_FORMAT, 'Consegna di esempio');
+    expect(full.length).toBeGreaterThan(0);
+    for (const raw of full) {
+      const slug = (raw as { agent: string }).agent;
+      expect(deliveryIssues(slug, raw), `formato-output.md (${slug})`).toEqual([]);
+      for (const k of Object.keys(AgentRunOutput.shape)) expect(raw, k).toHaveProperty(k);
+    }
+  });
+
+  it('lo schema commentato di formato-output.md rispetta il contratto, senza campi sconosciuti', () => {
+    const raw = jsoncSchemaOf(SHARED_FORMAT);
+    const parsed = AgentRunOutput.safeParse(raw);
+    expect(parsed.success, parsed.success ? '' : JSON.stringify(parsed.error.issues)).toBe(true);
+    expect(unknownKeys(AgentRunOutput, raw)).toEqual([]);
+  });
+
+  it('Clark Kent ha una consegna di esempio con autovalutazione, fonti e memoria nella forma giusta e la firma a capo', () => {
+    const full = examples.find((e) => e.slug === 'clark-kent' && e.kind === 'consegna');
+    const out = AgentRunOutput.parse(full?.raw);
+    expect(out.selfAssessment?.attempt).toBe(1);
+    expect(Object.keys(out.selfAssessment?.scores ?? {}).sort()).toEqual(
+      manifestOf('clark-kent')
+        .eval.rubric.map((c) => c.id)
+        .sort(),
+    );
+    expect(out.memoryWrites.every((m) => m.scope === 'client' && m.body.length > 0)).toBe(true);
+    expect(out.sources.length).toBeGreaterThan(0);
+    const testo = (out.drafts[0]?.payload as { testo: string } | undefined)?.testo;
+    expect(testo).toMatch(/[!.]\nLo staff di Palestra Demo$/);
+    // l'estratto con le istruzioni nascoste mostra warnings con detail
+    const extract = examples.find((e) => e.slug === 'clark-kent' && e.kind === 'estratto');
+    const ex = AgentRunOutput.parse(extract?.raw);
+    expect(ex.warnings[0]).toMatchObject({ type: 'prompt_injection', detail: expect.any(String) });
+  });
+
+  it('l’esempio minimo del protocollo del core valida per ogni automazione attiva di ogni agente', () => {
+    for (const slug of agentDirs) {
+      const m = manifestOf(slug);
+      if (m.phase1 !== 'active') continue;
+      for (const a of m.automations.filter((x) => x.phase1 === 'active')) {
+        const task: TaskSpec = {
+          title: a.name,
+          level: a.level,
+          agentSlug: m.id,
+          automationId: a.id,
+          actions: m.actions.filter((x) => isActionActive(m, x.id)),
+          selfAssessment: m.models.critique !== null,
+          rubric: m.eval.rubric,
+          minScore: 4.5,
+        };
+        const raw = deliveryExample(task, 2);
+        expect(deliveryIssues(slug, raw), `${a.id}`).toEqual([]);
+        // e passa la lettura del runner (parseHqOutput) senza normalizzazioni
+        const parsed = parseHqOutput(renderHqOutput(raw as never), { manifest: m, attempt: 2 });
+        expect('output' in parsed && parsed.text === undefined, a.id).toBe(true);
+      }
+    }
   });
 });
 

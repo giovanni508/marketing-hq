@@ -595,16 +595,20 @@ describe('Runner: formato di consegna hq-output/1', () => {
     expect((r.run.output as { draftIds: string[] }).draftIds).toEqual(r.drafts.map((d) => d.id));
   });
 
-  it('una consegna senza blocco hq-output è bocciata senza revisore e la revisione chiede il formato', async () => {
+  it('una consegna senza blocco hq-output non va al revisore: un giro di correzione del formato, senza consumare un tentativo', async () => {
     const executor = new FakeExecutor(
       responder([GOOD], undefined, ['Ecco le risposte, tutto ok.', DELIVERY]),
     );
     const r = await launch(makeRunner(executor));
     expect(r.outcome).toBe('delivered');
-    expect(r.run.attempts).toBe(2);
+    // decisione 122: la riparazione del formato non è un tentativo di qualità
+    expect(r.run.attempts).toBe(1);
     expect(executor.calls.filter((c) => c.meta.phase === 'critique')).toHaveLength(1);
-    const revision = executor.calls.filter((c) => c.meta.phase === 'draft')[1]!.prompt;
-    expect(revision).toContain('hq-output');
+    const repair = executor.calls.filter((c) => c.meta.phase === 'draft')[1]!;
+    expect(repair.prompt).toContain('hq-output');
+    expect(repair.prompt).toMatch(/Correzione del formato \(non è un nuovo tentativo\)/);
+    expect(repair.allowedTools).toEqual([]);
+    expect(r.quality?.attempts[0]?.formatRepair).toMatchObject({ fixed: true });
   });
 
   it('una consegna senza autocritica non passa senza punteggio', async () => {

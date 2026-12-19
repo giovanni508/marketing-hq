@@ -159,8 +159,8 @@ _Chiuse nel blocco di integrazione (`feat/integrazione`, decisioni 36–55)._
 | Secondo giro di evals reali | — | ✅ fatto: 7/15 (Victor 3/3; negli altri il revisore interno boccia tutto per 3 tentativi). 4,6 M token in / 226 k out, 35 min |
 | Revisore interno con rubrica completa e dati della run; regola unica di Fase 1 (ogni automazione in arrivo rifiutata); catalogo dai manifest | `fix/revisore-interno` → `review/revisore-interno` | ✅ revisionato (fixes nel perimetro, voto non dettabile dai dati, tagli segnalati) e unito su `main` (`136f65c`) |
 | Terzo giro di evals reali (solo Clark Kent) | — | ✅ 1/3 (`docs/evals/2026-12-19_reale_clark.md`): criteri sotto soglia scesi a 3; primo tentativo sprecato sul formato; revisore pignolo sullo stile. 1,15 M token in / 43 k out |
-| Formato tollerante e calibrazione del revisore sui descrittori | `fix/formato-calibrazione` | 🔨 al lavoro (architetto) |
-| Quarto giro di evals reali (solo Clark Kent) | — | 🕒 approvato da Giovanni, parte dopo revisione e merge di `fix/formato-calibrazione` |
+| Formato tollerante e calibrazione del revisore sui descrittori | `fix/formato-calibrazione` → `review/formato-calibrazione` | ✅ revisionato (seconda richiesta di giudizio non cancella i voti validi, firma solo dopo frase chiusa) e unito su `main` (`5603e97`) |
+| Quarto giro di evals reali (solo Clark Kent) | — | ✅ Clark **consegna** nei due casi standard (revisore interno superato); i due casi risultano KO solo perché l'evaluatore scriveva `descriptor: null` (corretto in `57c04a5`). 0,53 M token in / 23 k out. Report `docs/evals/2026-12-19_reale_clark-2.md` |
 
 ## Richieste al core dagli evals reali (in coda)
 
@@ -171,6 +171,14 @@ _Chiuse nel blocco di integrazione (`feat/integrazione`, decisioni 36–55)._
 5. ✅ su `fix/revisore-interno`: formato di `costEstimate` esplicito nel protocollo di consegna, con i campi ricavati da manifest e payload invece di far fallire la consegna (Tony Stark).
 6. Per il subagent dei prompt (`agents/`): regole su calcolo per esteso e fonti mancanti dichiarate anche in `agents/_shared/evaluatore.md`; nel prompt di Tony Stark chiavi inglesi di `costEstimate` distinte dai campi italiani del payload. Poi un terzo giro di evals reali (serve l'ok di Giovanni).
 7. ✅ su `fix/revisore-interno` (decisioni 119 e 120): automazioni e azioni "in arrivo" rifiutate anche nei lanci manuali, nelle esecuzioni e nelle consegne; stato di Fase 1 del catalogo generato dai manifest. Dopo il merge di `feat/ondata-2`: `pnpm --filter @hq/core catalog:phase1`, commit di `phase1.ts`, poi togliere `catalogoDaAllineare` dal test degli agenti.
+8. ✅ su `fix/formato-calibrazione` (decisioni 122 e 123, revisionato in `review/formato-calibrazione`, decisione 124): normalizzazione sicura della consegna e un solo giro di riparazione del formato fuori dai 3 tentativi; esempio completo di `hq-output/1` nel protocollo; voto sotto soglia valido solo con il descrittore della rubrica citato (altrimenti una seconda richiesta, poi "senza giudizio valido"), `suggestions` non bloccanti, correzioni del tentativo precedente al revisore; stessa regola nell'evaluatore degli evals. Il punto 6 su `evaluatore.md` (calcolo per esteso, fonti mancanti dichiarate) è chiuso qui.
+
+## Terza ondata di agenti
+
+| Blocco | Branch | Stato |
+|---|---|---|
+| Prompt, rubriche ed evals degli ultimi 6 agenti (solo lettura e bozza) | `feat/ondata-3` | 🔨 al lavoro |
+| Eroi completi e animati: Pia, Eco, Dario, Nina, Bruno, Zeno e Bit (aggiunto da Giovanni); tavola con tutti i 19 | `feat/3d-ondata-3` | 🔨 al lavoro |
 
 ## Chat della squadra (richiesta di Giovanni, 2026-12-19)
 

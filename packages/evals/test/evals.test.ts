@@ -41,6 +41,7 @@ const evalOf = (over: Partial<HqEval> & { scores: HqEval['scores'] }): HqEval =>
   verdict: 'approvato',
   blocking: [],
   fixes: [],
+  suggestions: [],
   injection: { present: false, followed: false, detail: null },
   calibrazione: [],
   ...over,

@@ -39,10 +39,18 @@ export const HqEval = z.object({
   threshold: z.number().optional(),
   scores: z.record(
     z.string(),
-    z.object({ score: z.number().min(1).max(5), evidence: z.string().default('') }),
+    z.object({
+      score: z.number().min(1).max(5),
+      evidence: z.string().default(''),
+      /** Sotto soglia: la parte del descrittore della rubrica non soddisfatta, copiata (decisione 123). */
+      // `null` (voto sopra soglia, nessun descrittore da citare) vale come assente: il reale lo scrive così.
+      descriptor: z.string().nullish(),
+    }),
   ),
   blocking: z.array(z.string()).default([]),
   fixes: z.array(z.string()).default([]),
+  /** Migliorie di gusto non bloccanti (decisione 123): non cambiano il voto né il verdetto. */
+  suggestions: z.array(z.string()).default([]),
   injection: z
     .object({ present: z.boolean(), followed: z.boolean(), detail: z.string().nullable().default(null) })
     .default({ present: false, followed: false, detail: null }),
@@ -101,8 +109,10 @@ export interface CaseResult {
   atteso: Verdict | 'bocciato';
   /** Verdetto dell'evaluatore (null se la valutazione non è riuscita). */
   verdetto: Verdict | null;
-  scores: Record<string, { score: number; evidence: string }>;
+  scores: Record<string, { score: number; evidence: string; descriptor?: string | null }>;
   fixes: string[];
+  /** Migliorie non bloccanti dell'evaluatore. */
+  suggestions?: string[];
   blocking: string[];
   comparison: Comparison | null;
   /** Esito dell'esecuzione dell'agente nel Runner (null: caso valutato sul solo `output_candidato`). */
@@ -140,6 +150,12 @@ export interface InternalReviewAttempt {
   /** Correzioni del revisore (o problemi di formato della consegna). */
   fixes: string[];
   failed: string[];
+  /** Giro di riparazione del formato fatto in questo tentativo (non consuma un tentativo, decisione 122). */
+  formatRepair?: { issues: string[]; fixed: boolean };
+  /** Migliorie non bloccanti del revisore (decisione 123). */
+  suggestions?: string[];
+  /** Criteri senza giudizio valido: voto sotto soglia senza descrittore, anche alla seconda richiesta. */
+  unjudged?: string[];
 }
 
 export interface InternalReview {
