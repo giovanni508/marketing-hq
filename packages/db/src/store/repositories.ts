@@ -516,6 +516,18 @@ function memory(g: Gateway): MemoryRepository {
       );
       return mapMemory(row);
     },
+    async listExpiredActive(workspaceId, now) {
+      const rows = await g.select('memory_entries', {
+        where: [
+          f.eq('workspace_id', workspaceId),
+          f.eq('status', 'active'),
+          f.notNull('expires_at'),
+          f.lte('expires_at', now.toISOString()),
+        ],
+        order: [{ column: 'expires_at' }],
+      });
+      return rows.map(mapMemory);
+    },
   };
 }
 
@@ -548,6 +560,26 @@ function learning(g: Gateway): LearningRepository {
       if (filter.clientId) where.push(f.eq('client_id', filter.clientId));
       const rows = await g.select('lessons', { where, order: [{ column: 'created_at', desc: true }] });
       return rows.map(mapLesson);
+    },
+    async listFeedback(runId) {
+      const direct = await g.select('feedback', { where: [f.eq('run_id', runId)] });
+      const drafts = await g.select('drafts', { where: [f.eq('run_id', runId)] });
+      const onDrafts =
+        drafts.length > 0
+          ? await g.select('feedback', {
+              where: [
+                f.in(
+                  'draft_id',
+                  drafts.map((d) => d.id),
+                ),
+              ],
+            })
+          : [];
+      const seen = new Set<unknown>();
+      return [...direct, ...onDrafts]
+        .filter((r) => (seen.has(r.id) ? false : (seen.add(r.id), true)))
+        .sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)))
+        .map(mapFeedback);
     },
   };
 }
@@ -782,6 +814,24 @@ function clientExtras(g: Gateway): HqStore['clientExtras'] {
         isPrimary: l.is_primary === true,
         confirmed: l.confirmed === true,
       }));
+    },
+    async setSectors(clientId, sectors) {
+      await g.rpc(
+        'set_client_sectors',
+        {
+          p_client_id: clientId,
+          p_sectors: sectors.map((s) => ({
+            sectorId: s.sectorId,
+            confidence: s.confidence,
+            isPrimary: s.isPrimary,
+            source: s.source,
+            confirmed: s.confirmed,
+          })),
+        },
+        'rows',
+        { json: ['p_sectors'] },
+      );
+      return this.listSectors(clientId);
     },
     async memberAccess(workspaceId, userId, clientId) {
       const member = await getOne(g, 'members', [f.eq('workspace_id', workspaceId), f.eq('user_id', userId)]);

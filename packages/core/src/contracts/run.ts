@@ -33,6 +33,8 @@ export const ModelUsage = z.object({
   inputTokens: z.number().int().nonnegative(),
   outputTokens: z.number().int().nonnegative(),
   durationMs: z.number().int().nonnegative(),
+  /** Costo (virtuale, in USD) riportato da Claude Code per la fase; assente sulle run precedenti. */
+  costUsd: z.number().nonnegative().optional(),
 });
 export type ModelUsage = z.infer<typeof ModelUsage>;
 

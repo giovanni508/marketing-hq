@@ -72,7 +72,7 @@ export const AGENT_CATALOG: readonly AgentCatalogEntry[] = [
     models: m('sonnet', 'sonnet'),
     phase1: 'active',
     outputFolder: '06_Report',
-    connectors: { required: ['ghl'], optional: [] },
+    connectors: { required: ['ghl'], optional: ['google-business'] },
     system: false,
   },
   {

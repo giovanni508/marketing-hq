@@ -195,7 +195,8 @@ describe('contextFromEnv: livelli di scrittura di default', () => {
   });
 });
 
-describe('processo reale: node src/mcp.ts via stdio (modalità simulata)', () => {
+// Processi Node veri: con tutta la suite in parallelo (turbo) l'avvio può superare i 5 s di default.
+describe('processo reale: node src/mcp.ts via stdio (modalità simulata)', { timeout: 30_000 }, () => {
   it('si avvia, elenca i tool e scrive/cerca su file', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'hq-mem-'));
     closers.push(() => rmSync(dir, { recursive: true, force: true }));

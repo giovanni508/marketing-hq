@@ -1,7 +1,13 @@
 /** Apprendimento: feedback, diff delle modifiche, punteggio delle run. */
 
 export { type DiffStats, diffPayloads, diffText, payloadToText, type TextDiff } from './diff.ts';
-export { type EvaluatedRun, type EvaluateRunInput, evaluateRun, type FeedbackReader } from './evaluate.ts';
+export {
+  type EvaluatedRun,
+  type EvaluateRunInput,
+  evaluateRun,
+  type FeedbackReader,
+  feedbackReaderFrom,
+} from './evaluate.ts';
 export { FeedbackError, FeedbackRecorder, type FeedbackTarget, type RecordedEdit } from './feedback.ts';
 export {
   feedbackValue,

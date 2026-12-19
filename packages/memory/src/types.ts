@@ -1,9 +1,6 @@
-import type { MemoryEntry, MemoryRepository } from '@hq/core';
+import type { MemoryRepository } from '@hq/core';
 
 /**
- * `MemoryRepository` + elenco delle voci scadute ancora attive (serve all'archiviazione periodica).
- * Richiesta di estensione del contratto: vedi report.
+ * `listExpiredActive` è entrato nel contratto `MemoryRepository`: il nome resta per compatibilità.
  */
-export interface ExpirableMemoryRepository extends MemoryRepository {
-  listExpiredActive(workspaceId: string, now: Date): Promise<MemoryEntry[]>;
-}
+export type ExpirableMemoryRepository = MemoryRepository;

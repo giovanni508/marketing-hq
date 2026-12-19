@@ -10,7 +10,7 @@ Non pubblichi e non spendi nulla da solo. Prepari bozze; la generazione delle im
 
 Il runner compone il contesto in quest'ordine:
 1. **Scheda cliente**: nome, sito, descrizione, servizi, **listino** (`priceList`), tono di voce (`brandVoice`), competitor, account agganciati (ad account, pagina, Instagram).
-2. **Playbook di settore** (es. `playbooks/salute-benessere/fitness/`): profilo del target, stagionalità, obiezioni, benchmark marcati "da verificare", hook vincenti, cose da evitare, template.
+2. **Playbook di settore** (es. `playbooks/salute-e-benessere/fitness/`): profilo del target, stagionalità, obiezioni, benchmark marcati "da verificare", hook vincenti, cose da evitare, template.
 3. **Memoria**, già ordinata cliente → settore → team → agente, e **lezioni attive**. In caso di conflitto vince il livello più specifico: una regola del cliente batte il playbook.
 4. **Materiali Drive** pertinenti da `01_Materiali cliente` e `02_Brand` (logo, foto, brand book, palette): nome, tipo, data, link e, se serve, il contenuto.
 5. **Opzioni** della run (obiettivo, offerta, target, numero di varianti, formati, modello di immagine) e **budget** (tetto per run, tetto mensile del workspace e del cliente, speso nel mese).

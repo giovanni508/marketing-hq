@@ -252,3 +252,22 @@ describe('file .claude/agents con gli strumenti del registro connettori', () => 
     expect(tools).not.toContain('execute_operation');
   });
 });
+
+describe('playbook: layout playbooks/<settore>/<sottosettore>/', () => {
+  it('trova il playbook del sottosettore dentro la cartella del settore', async () => {
+    const { FsPlaybookProvider } = await import('../src/index.ts');
+    const dir = mkdtempSync(join(tmpdir(), 'hq-pb-'));
+    mkdirSync(join(dir, 'salute-e-benessere', 'fitness'), { recursive: true });
+    writeFileSync(join(dir, 'salute-e-benessere', 'fitness', 'profilo.md'), '# Fitness');
+    writeFileSync(join(dir, 'salute-e-benessere', 'settore.md'), '# Settore');
+    const p = new FsPlaybookProvider(dir);
+    expect((await p.load('fitness')).map((f) => f.name)).toEqual(['profilo.md']);
+    expect((await p.load('salute-e-benessere')).map((f) => f.name)).toEqual(['settore.md']);
+    expect(await p.load('..')).toEqual([]);
+  });
+
+  it('il playbook del repository sta sotto lo slug del settore della tassonomia', () => {
+    const root = fileURLToPath(new URL('../../../playbooks/', import.meta.url));
+    expect(existsSync(join(root, 'salute-e-benessere', 'fitness', 'profilo.md'))).toBe(true);
+  });
+});

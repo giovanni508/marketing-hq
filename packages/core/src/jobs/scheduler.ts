@@ -31,7 +31,10 @@ export function requiredCapabilitiesFor(tools: readonly string[]): string[] {
   return ['claude', ...new Set(tools.filter((t) => DEVICE_CONNECTORS.has(t)))];
 }
 
-/** Automazioni che girano una volta per workspace (non per cliente). */
+/**
+ * Elenco storico delle automazioni di workspace, prima che il manifest dichiarasse `scope`. Resta come
+ * riferimento: lo scheduler legge `AutomationSpec.scope` (i manifest di Victor Stone e Alfred lo dichiarano).
+ */
 export const DEFAULT_WORKSPACE_SCOPED = (automationId: string): boolean =>
   automationId.startsWith('victor-stone.') ||
   automationId === 'alfred.lezioni-notturne' ||
@@ -65,6 +68,7 @@ export interface SchedulerDeps {
   now?: () => Date;
   /** Finestra di recupero: un orario mancato da meno di così parte comunque (default 15 minuti). */
   catchUpMs?: number;
+  /** Sostituisce `AutomationSpec.scope` del manifest (solo per i test). */
   workspaceScoped?: (automationId: string) => boolean;
   /**
    * Senza override in `client_automations` vale `defaultEnabled` dell'automazione (default true): un'automazione
@@ -189,7 +193,8 @@ export class Scheduler {
   async tick(workspaceId: Id): Promise<ScheduleReport> {
     const now = this.now();
     const catchUp = this.d.catchUpMs ?? 15 * 60_000;
-    const scoped = this.d.workspaceScoped ?? DEFAULT_WORKSPACE_SCOPED;
+    const scoped = (a: AutomationSpec): boolean =>
+      this.d.workspaceScoped ? this.d.workspaceScoped(a.id) : a.scope === 'workspace';
     let report = empty();
     const cache = new Map<Id, { toggles: Map<string, boolean>; overrides: Map<string, boolean> }>();
 
@@ -202,7 +207,7 @@ export class Scheduler {
 
       const { on, skipped } = await this.eligibleClients(workspaceId, manifest, automation, cache);
       report.skipped.push(...skipped);
-      const targets: Array<Id | null> = scoped(automation.id) ? (on.length > 0 ? [null] : []) : on;
+      const targets: Array<Id | null> = scoped(automation) ? (on.length > 0 ? [null] : []) : on;
       if (targets.length === 0 && on.length === 0 && skipped.length === 0)
         report.skipped.push({ automationId: automation.id, clientId: null, reason: 'no_clients' });
       report = merge(

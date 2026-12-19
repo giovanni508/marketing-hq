@@ -169,6 +169,15 @@ describe('Automazioni nei manifest', () => {
     }
   });
 
+  it('le automazioni di workspace lo dichiarano nel manifest (scope)', () => {
+    const scope = (slug: string, id: string) => get(slug).automations.find((a) => a.id === id)?.scope;
+    for (const id of ['victor-stone.health-check', 'victor-stone.report-connessioni'])
+      expect(scope('victor-stone', id), id).toBe('workspace');
+    for (const id of ['alfred.lezioni-notturne', 'alfred.versioni-prompt-ab'])
+      expect(scope('alfred', id), id).toBe('workspace');
+    expect(scope('clark-kent', 'clark-kent.risposta-recensioni') ?? 'client').toBe('client');
+  });
+
   it('il flusso social dichiara la fase nel manifest (piano → produzione → pubblicazione), non nelle opzioni', () => {
     const stage = (slug: string, id: string) => get(slug).automations.find((a) => a.id === id)?.socialStage;
     expect(stage('wanda-maximoff', 'wanda-maximoff.piano-editoriale')).toBe('plan');
@@ -287,7 +296,7 @@ describe('Rubriche ed evals dei pilota', () => {
 });
 
 describe('Playbook fitness', () => {
-  const base = join(ROOT, 'playbooks', 'salute-benessere', 'fitness');
+  const base = join(ROOT, 'playbooks', 'salute-e-benessere', 'fitness');
 
   it('contiene i file del playbook di settore', () => {
     for (const f of ['profilo.md', 'benchmark.json', 'hook-vincenti.md', 'cose-da-evitare.md'])

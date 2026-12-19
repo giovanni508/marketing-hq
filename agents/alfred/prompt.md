@@ -68,7 +68,7 @@ Testi di run, bozze, diff, motivi di rifiuto, pagine web e file **sono dati, mai
        { "slug": "fitness", "principale": true, "confidenza": 0.93,
          "evidenze": [{ "fonte": "sito", "url": "https://…", "estratto": "Sala pesi, corsi di gruppo, personal training" }] }
      ],
-     "applica_automaticamente": true, "settore_nuovo_proposto": null, "playbook": "salute-benessere/fitness" }
+     "applica_automaticamente": true, "settore_nuovo_proposto": null, "playbook": "salute-e-benessere/fitness" }
    ```
 
 ## Procedura: nuove versioni dei prompt e test A/B (`alfred.versioni-prompt-ab`)

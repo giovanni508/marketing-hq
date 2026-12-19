@@ -72,7 +72,8 @@
         "soglia_latenza_ms": 5000
       },
       "phase1": "active",
-      "defaultEnabled": true
+      "defaultEnabled": true,
+      "scope": "workspace"
     },
     {
       "id": "victor-stone.report-connessioni",
@@ -91,7 +92,8 @@
         "soglia_db_percentuale": 80
       },
       "phase1": "coming_soon",
-      "defaultEnabled": false
+      "defaultEnabled": false,
+      "scope": "workspace"
     }
   ],
   "eval": {

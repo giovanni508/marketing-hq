@@ -161,6 +161,11 @@ describe('Runner: consegna', () => {
       ['critique', 'claude-sonnet'],
     ]);
     expect(result.run.modelUsage.every((m) => m.inputTokens > 0 && m.outputTokens > 0)).toBe(true);
+    // costo per fase: 0,02 USD la bozza, 0,01 USD il revisore (FakeExecutor)
+    expect(result.run.modelUsage.map((m) => [m.phase, m.costUsd])).toEqual([
+      ['draft', 0.02],
+      ['critique', 0.01],
+    ]);
     expect(result.run.costActualEur).toBeGreaterThan(0);
     expect(result.run.durationMs).not.toBeNull();
 

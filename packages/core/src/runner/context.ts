@@ -30,10 +30,20 @@ export class FsPlaybookProvider implements PlaybookProvider {
     this.maxCharsPerFile = maxCharsPerFile;
   }
 
+  /**
+   * Layout `playbooks/<settore>/<sottosettore>/` (lo slug è quello della tassonomia, es.
+   * `salute-e-benessere/fitness`): un settore si trova al primo livello, un sottosettore dentro il suo settore.
+   */
   async load(sectorSlug: string): Promise<Array<{ name: string; content: string }>> {
     if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(sectorSlug)) return [];
-    const folder = join(this.dir, sectorSlug);
-    if (!existsSync(folder) || !statSync(folder).isDirectory()) return [];
+    const isDir = (p: string) => existsSync(p) && statSync(p).isDirectory();
+    let folder = join(this.dir, sectorSlug);
+    if (!isDir(folder)) {
+      if (!isDir(this.dir)) return [];
+      const parent = readdirSync(this.dir).find((d) => isDir(join(this.dir, d, sectorSlug)));
+      if (!parent) return [];
+      folder = join(this.dir, parent, sectorSlug);
+    }
     return readdirSync(folder)
       .filter((n) => n.endsWith('.md'))
       .sort()

@@ -56,7 +56,7 @@ Capacità per area. Le operazioni sono tra parentesi; L = lettura, S = scrittura
 | Nascondere o eliminare commenti (Kara Danvers) | ❌ | Come sopra | Moderazione manuale da Business Suite; filtri automatici di Meta (parole bloccate) configurati una volta dal team |
 | Messaggi diretti (Kara Danvers, Steve Rogers) | ❌ | Messenger: `pages_messaging`. Instagram: `instagram_manage_messages`. Finestra standard di 24 ore; tag `HUMAN_AGENT` fino a 7 giorni per risposte manuali | **Conversazioni di GHL**, se Facebook e Instagram sono collegati alla Location del cliente: leggere e rispondere con `send-a-new-message` (da verificare per canale). Altrimenti bozza in Caverna e invio manuale |
 | Lead dai moduli istantanei (Charles Xavier, Bruce Banner) | ✅ in lettura | `leads_retrieval`, `pages_manage_ads` (da verificare) | Di norma arrivano già in GHL tramite l'integrazione Facebook della Location |
-| Policy pubblicitarie (Tony Stark) | — | — | Controllo nel prompt e nel revisore; regole in `playbooks/salute-benessere/fitness/cose-da-evitare.md` |
+| Policy pubblicitarie (Tony Stark) | — | — | Controllo nel prompt e nel revisore; regole in `playbooks/salute-e-benessere/fitness/cose-da-evitare.md` |
 
 ### 1.3 Policy Meta rilevanti per il pilota fitness
 

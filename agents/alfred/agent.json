@@ -120,7 +120,8 @@
       "actionId": "proposta-lezioni",
       "options": {},
       "phase1": "coming_soon",
-      "defaultEnabled": false
+      "defaultEnabled": false,
+      "scope": "workspace"
     },
     {
       "id": "alfred.classificazione-settore",
@@ -155,7 +156,8 @@
         "quota_test_ab": 0.5
       },
       "phase1": "coming_soon",
-      "defaultEnabled": false
+      "defaultEnabled": false,
+      "scope": "workspace"
     }
   ],
   "eval": {

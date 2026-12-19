@@ -150,6 +150,7 @@ interface UsageAcc {
   inputTokens: number;
   outputTokens: number;
   durationMs: number;
+  costUsd: number;
 }
 
 const clip = (s: string, n: number): string => (s.length > n ? `${s.slice(0, n)}…` : s);
@@ -461,6 +462,7 @@ export class Runner {
                 inputTokens: ev.inputTokens,
                 outputTokens: ev.outputTokens,
                 durationMs: 0,
+                costUsd: 0,
               });
               break;
             case 'result':
@@ -474,7 +476,10 @@ export class Runner {
         if (!final) final = collected.join('\n');
         // La durata si attribuisce al primo modello usato nella fase.
         const first = phaseUsage[0];
-        if (first) first.durationMs = phaseDuration;
+        if (first) {
+          first.durationMs = phaseDuration;
+          first.costUsd = phaseCost;
+        }
         usage.push(...phaseUsage);
         costUsd += phaseCost;
         await emit('phase', `${input.label}: completata`, {
@@ -727,6 +732,7 @@ export class Runner {
         cur.inputTokens += u.inputTokens;
         cur.outputTokens += u.outputTokens;
         cur.durationMs += u.durationMs;
+        cur.costUsd = Math.round(((cur.costUsd ?? 0) + u.costUsd) * 1_000_000) / 1_000_000;
       } else {
         merged.set(key, {
           phase: u.phase,
@@ -734,6 +740,7 @@ export class Runner {
           inputTokens: u.inputTokens,
           outputTokens: u.outputTokens,
           durationMs: u.durationMs,
+          costUsd: u.costUsd,
         });
       }
     }

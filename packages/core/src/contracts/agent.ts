@@ -101,6 +101,9 @@ export function actionRequiresCapo(action: Pick<ActionSpec, 'level' | 'publishes
   return action.level === 'spend' || action.publishes;
 }
 
+export const AutomationScope = z.enum(['client', 'workspace']);
+export type AutomationScope = z.infer<typeof AutomationScope>;
+
 /** Automazione di un agente (dal catalogo `docs/AUTOMAZIONI.md`). */
 export const AutomationSpec = z.object({
   /** "<slug-agente>.<nome-kebab>", es. "clark-kent.risposta-recensioni". */
@@ -120,6 +123,11 @@ export const AutomationSpec = z.object({
   phase1: Phase1Status.default('coming_soon'),
   /** Interruttore di default quando l'agente è acceso per un cliente. */
   defaultEnabled: z.boolean().default(false),
+  /**
+   * Per chi gira: `client` (default) = un job per ogni cliente con l'agente acceso; `workspace` = un solo job
+   * per workspace (health-check di Victor Stone, lezioni notturne di Alfred, briefing su più clienti).
+   */
+  scope: AutomationScope.optional(),
   /** Fase social (vedi `SocialStageEnum`): la dichiara il manifest, non chi lancia. */
   socialStage: SocialStageEnum.optional(),
 });
@@ -173,8 +181,10 @@ export const AgentManifest = z
     schedule: CronExpression.optional(),
     eval: z.object({
       rubric: z.array(RubricCriterion).min(1),
-      minScore: z.number().min(1).max(5).default(MIN_RUBRIC_SCORE),
-      maxAttempts: z.number().int().min(1).max(5).default(MAX_QUALITY_ATTEMPTS),
+      /** Mai sotto 4,5: al Capo arriva solo ciò che supera 4,5 su ogni criterio. */
+      minScore: z.number().min(MIN_RUBRIC_SCORE).max(5).default(MIN_RUBRIC_SCORE),
+      /** Al massimo 3 tentativi, poi si segnala il problema. */
+      maxAttempts: z.number().int().min(1).max(MAX_QUALITY_ATTEMPTS).default(MAX_QUALITY_ATTEMPTS),
     }),
     cost: z.object({ maxPerRunEur: Eur }),
   })

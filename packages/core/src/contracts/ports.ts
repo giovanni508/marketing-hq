@@ -4,7 +4,8 @@
  */
 
 import type { ActivityEvent, CostEntry } from './activity.ts';
-import type { Client, ClientAgentToggle, ClientAutomationOverride } from './client.ts';
+import type { AgentManifest } from './agent.ts';
+import type { Client, ClientAccount, ClientAgentToggle, ClientAutomationOverride } from './client.ts';
 import type { ConnectorLight, Id, JsonObject, JsonValue, MemberRole, ModelTier } from './common.ts';
 import type { ConnectorStatus } from './connector.ts';
 import type { Draft, DraftStatus, Feedback } from './draft.ts';
@@ -379,6 +380,8 @@ export interface MemoryRepository {
   append(entryId: Id, markdown: string): Promise<MemoryEntry>;
   link(input: Omit<MemoryLink, 'createdAt'>): Promise<MemoryLink>;
   archive(entryId: Id): Promise<MemoryEntry>;
+  /** Voci attive con scadenza passata (per l'archiviazione periodica). */
+  listExpiredActive(workspaceId: Id, now: Date): Promise<MemoryEntry[]>;
 }
 
 export interface LearningRepository {
@@ -391,6 +394,8 @@ export interface LearningRepository {
     workspaceId: Id,
     filter?: { status?: Lesson['status']; agentSlug?: string; clientId?: Id },
   ): Promise<Lesson[]>;
+  /** Feedback di una run: quelli sulla run e quelli sulle sue bozze (per la valutazione di Alfred). */
+  listFeedback(runId: Id): Promise<Feedback[]>;
 }
 
 export interface CollaborationRepository {
@@ -424,6 +429,85 @@ export interface SocialRepository {
   upsertPost(input: Omit<SocialPost, 'id' | 'createdAt' | 'updatedAt'>): Promise<SocialPost>;
 }
 
+// ---------------------------------------------------------------------------
+// Agenti installati, account e settori dei clienti, lettura dei piani social
+// (prima erano estensioni locali del backend in store/extensions.ts)
+// ---------------------------------------------------------------------------
+
+export interface InstalledAgent {
+  workspaceId: Id;
+  slug: string;
+  version: string;
+  phase1: 'active' | 'coming_soon';
+  enabled: boolean;
+  activePromptVersionId: Id | null;
+}
+
+export interface PromptVersionRow {
+  id: Id;
+  workspaceId: Id;
+  agentSlug: string;
+  version: number;
+  body: string;
+  origin: 'manual' | 'proposed';
+  createdAt: string;
+}
+
+export interface AgentRepository {
+  /** Crea o aggiorna la riga `agents` dal manifest (solo Capo o service). */
+  upsertFromManifest(workspaceId: Id, manifest: AgentManifest): Promise<InstalledAgent>;
+  list(workspaceId: Id): Promise<InstalledAgent[]>;
+  get(workspaceId: Id, slug: string): Promise<InstalledAgent | null>;
+  /** Prompt attivo (versione puntata da `agents.active_prompt_version_id`). */
+  getActivePrompt(workspaceId: Id, slug: string): Promise<PromptVersionRow | null>;
+  listPromptVersions(workspaceId: Id, slug: string): Promise<PromptVersionRow[]>;
+  /** Rende attiva una versione esistente. */
+  activatePromptVersion(workspaceId: Id, agentSlug: string, promptVersionId: Id): Promise<void>;
+  /** Registra una nuova versione e la rende attiva. */
+  addPromptVersion(input: {
+    workspaceId: Id;
+    agentSlug: string;
+    body: string;
+    origin: 'manual' | 'proposed';
+  }): Promise<PromptVersionRow>;
+}
+
+export interface ClientSectorRef {
+  sectorId: Id;
+  slug: string;
+  confidence: number;
+  isPrimary: boolean;
+  confirmed: boolean;
+}
+
+/** Assegnazione di un settore a un cliente (classificazione di Alfred o scelta di una persona). */
+export interface ClientSectorAssignment {
+  sectorId: Id;
+  confidence: number;
+  isPrimary: boolean;
+  source: 'agent' | 'person';
+  confirmed: boolean;
+}
+
+export interface ClientExtrasRepository {
+  listAccounts(clientId: Id): Promise<ClientAccount[]>;
+  listSectors(clientId: Id): Promise<ClientSectorRef[]>;
+  /** Sostituisce i settori del cliente in un colpo solo (RPC `set_client_sectors`, Capo o Manager assegnato). */
+  setSectors(clientId: Id, sectors: ClientSectorAssignment[]): Promise<ClientSectorRef[]>;
+  /** Ruolo e assegnazione di una persona rispetto a un cliente (serve al gate per chi ha approvato). */
+  memberAccess(
+    workspaceId: Id,
+    userId: Id,
+    clientId: Id | null,
+  ): Promise<{ role: MemberRole; isAssigned: boolean } | null>;
+}
+
+export interface SocialReader {
+  getPlan(planId: Id): Promise<SocialPlan | null>;
+  listPlans(clientId: Id): Promise<SocialPlan[]>;
+  latestVersion(planId: Id): Promise<SocialPlanVersion | null>;
+}
+
 /** Punto d'accesso unico ai dati condivisi. */
 export interface DataStore {
   workspaces: WorkspaceRepository;
@@ -436,4 +520,7 @@ export interface DataStore {
   collaboration: CollaborationRepository;
   costs: CostRepository;
   social: SocialRepository;
+  agents: AgentRepository;
+  clientExtras: ClientExtrasRepository;
+  socialReader: SocialReader;
 }

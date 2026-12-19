@@ -1,12 +1,14 @@
-import type { Feedback, Run, RunRepository } from '@hq/core';
+import type { Feedback, LearningRepository, Run, RunRepository } from '@hq/core';
 import { type KpiSignal, type RunScore, scoreRun } from './scoring.ts';
 
-/**
- * Lettura dei feedback di una run (comprese le sue bozze). Il contratto `LearningRepository` non ha ancora
- * un metodo di elenco: richiesta di estensione nel report; nel frattempo lo fornisce chi implementa il DataStore.
- */
+/** Lettura dei feedback di una run (comprese le sue bozze). */
 export interface FeedbackReader {
   listForRun(workspaceId: string, runId: string): Promise<Feedback[]>;
+}
+
+/** `FeedbackReader` sopra `LearningRepository.listFeedback` del contratto (DataStore). */
+export function feedbackReaderFrom(repo: Pick<LearningRepository, 'listFeedback'>): FeedbackReader {
+  return { listForRun: (_workspaceId, runId) => repo.listFeedback(runId) };
 }
 
 export interface EvaluateRunInput {

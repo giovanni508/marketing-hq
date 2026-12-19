@@ -216,3 +216,40 @@ describe('Client: sotto-tetto di spesa facoltativo', () => {
     expect(Client.parse({ ...rest, monthlySpendCapEur: 5 }).monthlySpendCapEur).toBe(5);
   });
 });
+
+describe('contratti in coda (integrazione)', () => {
+  it('rubrica: soglia almeno 4,5 e al massimo 3 tentativi, già nel contratto', () => {
+    const base = manifest();
+    expect(AgentManifest.safeParse({ ...base, eval: { ...base.eval, minScore: 4 } }).success).toBe(false);
+    expect(AgentManifest.safeParse({ ...base, eval: { ...base.eval, maxAttempts: 5 } }).success).toBe(false);
+    expect(
+      AgentManifest.safeParse({ ...base, eval: { ...base.eval, minScore: 4.8, maxAttempts: 2 } }).success,
+    ).toBe(true);
+  });
+
+  it("un'automazione dichiara se gira per cliente o per workspace", () => {
+    const a = {
+      id: 'victor-stone.health-check',
+      name: 'Health-check',
+      trigger: { type: 'manual' },
+      level: 'read',
+    };
+    expect(AutomationSpec.parse({ ...a, scope: 'workspace' }).scope).toBe('workspace');
+    expect(AutomationSpec.parse(a).scope ?? 'client').toBe('client');
+    expect(AutomationSpec.safeParse({ ...a, scope: 'mondo' }).success).toBe(false);
+  });
+
+  it('ModelUsage registra il costo per fase (facoltativo)', async () => {
+    const { ModelUsage } = await import('../src/index.ts');
+    const u = { phase: 'draft', model: 'claude-sonnet', inputTokens: 1, outputTokens: 1, durationMs: 1 };
+    expect(ModelUsage.parse({ ...u, costUsd: 0.02 }).costUsd).toBe(0.02);
+    expect(ModelUsage.parse(u).costUsd).toBeUndefined();
+  });
+
+  it('Clark Kent: google-business tra i connettori facoltativi del catalogo', async () => {
+    const { AGENT_CATALOG } = await import('../src/index.ts');
+    expect(AGENT_CATALOG.find((a) => a.slug === 'clark-kent')?.connectors.optional).toContain(
+      'google-business',
+    );
+  });
+});

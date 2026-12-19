@@ -34,10 +34,12 @@ const errorOf = async (p: Promise<unknown>): Promise<string> => {
   throw new Error("attesa un'eccezione");
 };
 
-const newDraft = (extra: Partial<{ level: 'draft' | 'action' | 'spend'; isPublication: boolean }> = {}) =>
+const newDraft = (
+  extra: Partial<{ level: 'draft' | 'action' | 'spend'; isPublication: boolean; runId: string }> = {},
+) =>
   operatore.drafts.create({
     workspaceId: WS,
-    runId: null,
+    runId: extra.runId ?? null,
     clientId: CLIENT,
     agentSlug: 'clark-kent',
     actionId: 'rispondi-recensione',
@@ -516,5 +518,112 @@ describe('agenti e prompt (estensione)', () => {
     expect(await errorOf(operatore.agents.upsertFromManifest(WS, clark.manifest))).toMatch(
       /row-level security|nessuna riga/i,
     );
+  });
+});
+
+describe('contratti promossi nel DataStore', () => {
+  it('settori del cliente: setSectors sostituisce le assegnazioni, listSectors le legge', async () => {
+    const before = await capo.clientExtras.listSectors(CLIENT);
+    const sectors = (
+      await root.db.pg.query<{ id: string; slug: string }>(
+        `select id, slug from sectors where workspace_id = $1 and slug in ('fitness', 'estetica')`,
+        [WS],
+      )
+    ).rows;
+    const id = (slug: string) => sectors.find((s) => s.slug === slug)!.id;
+    const after = await capo.clientExtras.setSectors(CLIENT, [
+      { sectorId: id('fitness'), confidence: 0.92, isPrimary: true, source: 'agent', confirmed: true },
+      { sectorId: id('estetica'), confidence: 0.4, isPrimary: false, source: 'agent', confirmed: false },
+    ]);
+    expect(after.map((s) => [s.slug, s.isPrimary, s.confirmed]).sort()).toEqual([
+      ['estetica', false, false],
+      ['fitness', true, true],
+    ]);
+    // un operatore non riscrive la classificazione (solo Capo o Manager assegnato)
+    expect(await errorOf(operatore.clientExtras.setSectors(CLIENT, []))).toMatch(
+      /permess|row-level|nessuna/i,
+    );
+    await capo.clientExtras.setSectors(
+      CLIENT,
+      before.map((s) => ({
+        sectorId: s.sectorId,
+        confidence: s.confidence,
+        isPrimary: s.isPrimary,
+        source: 'person' as const,
+        confirmed: s.confirmed,
+      })),
+    );
+  });
+
+  it('memoria: elenco delle voci scadute ancora attive (per archiviarle)', async () => {
+    const e = await capo.memory.write({
+      workspaceId: WS,
+      scope: 'team',
+      clientId: null,
+      sectorId: null,
+      agentSlug: null,
+      title: 'Promo di dicembre',
+      body: 'Valida fino al 10 dicembre.',
+      author: { type: 'person', userId: U.giovanni },
+      runId: null,
+      confidence: 1,
+      expiresAt: '2026-12-10T00:00:00.000Z',
+      tags: [],
+    });
+    const expired = await capo.memory.listExpiredActive(WS, new Date('2026-12-19T00:00:00Z'));
+    expect(expired.map((x) => x.id)).toContain(e.id);
+    expect(
+      (await capo.memory.listExpiredActive(WS, new Date('2026-12-01T00:00:00Z'))).map((x) => x.id),
+    ).not.toContain(e.id);
+  });
+
+  it('feedback di una run (comprese le sue bozze)', async () => {
+    const run = await operatore.runs.create({
+      workspaceId: WS,
+      agentSlug: 'clark-kent',
+      clientId: CLIENT,
+      automationId: null,
+      chainRunId: null,
+      jobId: null,
+      status: 'succeeded',
+      input: {},
+      launchedBy: U.operatore,
+      deviceId: null,
+      promptVersionId: null,
+      modelUsage: [],
+      costEstimatedEur: 0,
+      costActualEur: null,
+      score: null,
+      attempts: 1,
+      error: null,
+      startedAt: null,
+      finishedAt: null,
+      durationMs: null,
+    });
+    const d = await newDraft({ runId: run.id });
+    await capo.learning.addFeedback({
+      workspaceId: WS,
+      runId: null,
+      draftId: d.id,
+      type: 'vote',
+      value: 5,
+      diff: null,
+      reason: null,
+      kpi: null,
+      givenBy: U.giovanni,
+    });
+    await capo.learning.addFeedback({
+      workspaceId: WS,
+      runId: run.id,
+      draftId: null,
+      type: 'process',
+      value: 2,
+      diff: null,
+      reason: 'tentativi',
+      kpi: null,
+      givenBy: null,
+    });
+    const list = await capo.learning.listFeedback(run.id);
+    expect(list.map((f) => f.type).sort()).toEqual(['process', 'vote']);
   });
 });

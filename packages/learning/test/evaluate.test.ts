@@ -76,3 +76,18 @@ describe('evaluateRun (automazione "valutazione di ogni run")', () => {
     );
   });
 });
+
+describe('lettura dei feedback dal DataStore', () => {
+  it('feedbackReaderFrom usa LearningRepository.listFeedback del contratto', async () => {
+    const { feedbackReaderFrom } = await import('../src/index.ts');
+    const calls: string[] = [];
+    const reader = feedbackReaderFrom({
+      listFeedback: async (runId: string) => {
+        calls.push(runId);
+        return [];
+      },
+    });
+    expect(await reader.listForRun('ws', 'run-1')).toEqual([]);
+    expect(calls).toEqual(['run-1']);
+  });
+});
