@@ -16,7 +16,7 @@ _Ultimo aggiornamento: 2026-12-19, architetto (revisione dell'integrazione, `rev
 | Supabase CLI / Docker                                   | ❌ assenti → Postgres simulato con PGlite                                                          |
 | MCP Meta Ads, Higgsfield, Google Drive, Calendar, Gmail | ✅ collegati (non usati: nessuna azione reale)                                                     |
 | MCP CRM (GHL), Asana                                    | ⚠️ da autenticare (vedi DOMANDE.md, punto C)                                                       |
-| MCP GitHub                                              | ❌ non si è avviato (errore di autorizzazione)                                                     |
+| GitHub | ✅ `origin` = github.com/giovanni508/marketing-hq (account giovanni508), push dopo ogni merge |
 
 ## Team di sviluppo
 
@@ -173,6 +173,27 @@ _Chiuse nel blocco di integrazione (`feat/integrazione`, decisioni 36–55)._
 7. ✅ su `fix/revisore-interno` (decisioni 119 e 120): automazioni e azioni "in arrivo" rifiutate anche nei lanci manuali, nelle esecuzioni e nelle consegne; stato di Fase 1 del catalogo generato dai manifest. Dopo il merge di `feat/ondata-2`: `pnpm --filter @hq/core catalog:phase1`, commit di `phase1.ts`, poi togliere `catalogoDaAllineare` dal test degli agenti.
 8. ✅ su `fix/formato-calibrazione` (decisioni 122 e 123, revisionato in `review/formato-calibrazione`, decisione 124): normalizzazione sicura della consegna e un solo giro di riparazione del formato fuori dai 3 tentativi; esempio completo di `hq-output/1` nel protocollo; voto sotto soglia valido solo con il descrittore della rubrica citato (altrimenti una seconda richiesta, poi "senza giudizio valido"), `suggestions` non bloccanti, correzioni del tentativo precedente al revisore; stessa regola nell'evaluatore degli evals. Il punto 6 su `evaluatore.md` (calcolo per esteso, fonti mancanti dichiarate) è chiuso qui.
 
+## Traguardo evals reali dei pilota (2026-12-19) ✅
+
+| Agente | Esito reale | Report |
+|---|---|---|
+| Tony Stark | 3/3 | `docs/evals/2026-12-19_reale_pilota.md` |
+| Clark Kent | 3/3 | `docs/evals/2026-12-19_reale_clark-3.md` |
+| Charles Xavier | 3/3 | `docs/evals/2026-12-19_reale_pilota.md` |
+| Alfred | 3/3 | `docs/evals/2026-12-19_reale_pilota.md` |
+| Victor Stone | 3/3 | `docs/evals/2026-12-19_reale.md` (secondo giro) |
+
+Ultimo giro pilota: 2,9 M token in / 190 k out, 30 min. I 13 agenti della seconda e terza ondata sono verificati solo in simulazione.
+
+## Chiusura della Fase 1 (in corso)
+
+| Blocco | Branch | Stato |
+|---|---|---|
+| Punti aperti del core (letture GHL e Gmail sicure, Zeno con squadra e cliente, Eco, Ada, Sole, `updatePayload`, pulizia temporanee, Realtime privato) | `feat/core-chiusura` | ✅ fatto (`ca6e266`), in revisione. ⚠️ Nomi degli strumenti Gmail da verificare alla prima sessione con Gmail collegato (un nome sbagliato non concede nulla) |
+| Prompt di Bruno e Nina allineati alle letture ora consentite | `feat/prompts-letture` | 🔨 al lavoro |
+| Interfaccia (Salva bozza, ordini con cliente, letti, 19 eroi verificati) | `feat/web-chiusura` | 🔨 al lavoro |
+| Risposte tra agenti nella chat | `feat/chat-risposte` | in revisione (migrazione da rinominare a `001800`) |
+
 ## Terza ondata di agenti
 
 | Blocco | Branch | Stato |
@@ -186,6 +207,7 @@ _Chiuse nel blocco di integrazione (`feat/integrazione`, decisioni 36–55)._
 |---|---|---|
 | Backend (contratti 1.2.0, `chat_messages`, narratore, filtri) | `feat/chat-backend` → `review/chat-backend` | ✅ revisionato (12 correzioni, decisione 110) e unito su `main` (`7e9a988`) |
 | Voce degli agenti (sezione "Chat della squadra" nei 19 prompt) | `feat/chat-prompts` | ✅ unito su `main` (`9118fd4`) |
+| Risposte tra agenti (menzionato risponde una volta, modello leggero, senza strumenti, nessuna catena) | `feat/chat-risposte` | ✅ fatto (`8e3c700`, prova dal vivo con Haiku: ~1,8 k token), in revisione |
 | Interfaccia (pagina Chat, pannello e fumetti nella Caverna, correzioni a 390 px) | `feat/chat-frontend` → `review/chat-frontend` | ✅ revisionato (4 correzioni) e unito su `main` (`7d12b1b`). ✅ `DraftRepository.updatePayload` per un "Salva" definitivo (backend, decisione 135; manca il pulsante nel frontend); avvisi di "letto" meno rumorosi; chiave del salvataggio nel browser per persona |
 
 Aperti: ✅ canale Realtime `hq:<workspace>` privato (policy su `realtime.messages`, decisione 137); chi opera su un cliente può ancora pubblicare via RPC un messaggio "di agente" con testo suo (tracciato in `posted_by`); il filtro delle copie non ferma parafrasi o copie spezzate.
