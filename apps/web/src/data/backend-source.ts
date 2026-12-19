@@ -1,5 +1,7 @@
 import type {
   AgentLaunchResult,
+  ChatChannelKey,
+  ChatMessage,
   JsonObject,
   Lesson,
   MemberRole,
@@ -12,6 +14,8 @@ import type { DataSource, Topic, Unsubscribe } from './source.ts';
 import {
   type AgentDetail,
   type CaveSnapshot,
+  type ChatChannelView,
+  type ChatPage,
   type ClientDetail,
   type ClientSummary,
   type ConnectorView,
@@ -47,6 +51,8 @@ const FAULT_TOPIC: Record<string, string> = {
   listMemory: 'memory',
   getLearning: 'learning',
   getTeam: 'team',
+  listChatChannels: 'chat',
+  listChatMessages: 'chat',
 };
 
 const PRESENCE_BEAT_MS = 20_000;
@@ -283,7 +289,7 @@ export class BackendDataSource implements DataSource {
   }
   launchAgent(
     ws: Id,
-    input: { agentSlug: string; clientId: Id | null; automationId?: string },
+    input: { agentSlug: string; clientId: Id | null; automationId?: string; instructions?: string },
   ): Promise<AgentLaunchResult> {
     return this.rpc('launchAgent', ws, input);
   }
@@ -301,6 +307,27 @@ export class BackendDataSource implements DataSource {
   }
   lockDraft(ws: Id, draftId: Id, locked: boolean): Promise<void> {
     return this.rpc('lockDraft', ws, draftId, locked);
+  }
+  listChatChannels(ws: Id): Promise<ChatChannelView[]> {
+    return this.rpc('listChatChannels', ws);
+  }
+  listChatMessages(
+    ws: Id,
+    channel: ChatChannelKey,
+    options?: { beforeId?: Id | null; limit?: number },
+  ): Promise<ChatPage> {
+    return this.rpc('listChatMessages', ws, channel, options ?? null);
+  }
+  postChatMessage(
+    ws: Id,
+    channel: ChatChannelKey,
+    text: string,
+    options?: { replyTo?: Id | null },
+  ): Promise<ChatMessage> {
+    return this.rpc('postChatMessage', ws, channel, text, options ?? null);
+  }
+  async markChatRead(ws: Id, channel: ChatChannelKey, upToMessageId?: Id | null): Promise<void> {
+    await this.rpc('markChatRead', ws, channel, upToMessageId ?? null);
   }
   listRuns(ws: Id): Promise<RunView[]> {
     return this.rpc('listRuns', ws);

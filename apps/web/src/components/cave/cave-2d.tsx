@@ -3,6 +3,7 @@
 import { AgentAvatar, Balloon, cn, Meter, StatusLight } from '@hq/ui';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import type { Bubble } from '@/components/chat/use-chat';
 import type { AgentStation } from '@/data/types';
 import { useAssetExists } from '@/lib/hooks';
 import { STATE_LABEL } from './hud';
@@ -16,6 +17,8 @@ interface Props {
   onSelect: (slug: string | null) => void;
   /** `ring`: anello in prospettiva (desktop); `list`: vignette in colonna (telefono). */
   variant: 'ring' | 'list';
+  /** Fumetti della chat: l'ultimo messaggio scritto da un eroe, per qualche secondo (per slug dell'agente). */
+  bubbles?: Record<string, Bubble>;
   /** Consolle e scheda postazione da sovrapporre (solo anello). */
   children?: ReactNode;
 }
@@ -24,7 +27,16 @@ interface Props {
  * Fallback 2D della Caverna: telefono, dispositivi lenti, riduzione del movimento, WebGL assente.
  * Usa `public/images/cave_fallback_desktop.png` se esiste (render Eevee del 3D); altrimenti il segnaposto disegnato in SVG.
  */
-export function Cave2D({ stations, offForClient, approvals, selected, onSelect, variant, children }: Props) {
+export function Cave2D({
+  stations,
+  offForClient,
+  approvals,
+  selected,
+  onSelect,
+  variant,
+  bubbles,
+  children,
+}: Props) {
   const slots = buildSlots(stations);
   const img = useAssetExists('/images/cave_fallback_desktop.webp');
   const by = (slug: string) => stations.find((s) => s.entry.slug === slug) as AgentStation;
@@ -53,6 +65,7 @@ export function Cave2D({ stations, offForClient, approvals, selected, onSelect, 
               offClient={offForClient.includes(slot.slug)}
               active={selected === slot.slug}
               onSelect={onSelect}
+              bubble={bubbles?.[slot.slug]}
             />
           ))}
         </section>
@@ -68,6 +81,7 @@ export function Cave2D({ stations, offForClient, approvals, selected, onSelect, 
                 offClient={offForClient.includes(slot.slug)}
                 active={selected === slot.slug}
                 onSelect={onSelect}
+                bubble={bubbles?.[slot.slug]}
                 wide
               />
             ))}
@@ -111,6 +125,7 @@ export function Cave2D({ stations, offForClient, approvals, selected, onSelect, 
                 offClient={offForClient.includes(s.entry.slug)}
                 active={selected === slot.slug}
                 onSelect={onSelect}
+                bubble={bubbles?.[slot.slug]}
               />
             </li>
           );
@@ -149,6 +164,7 @@ function Chip({
   offClient,
   active,
   onSelect,
+  bubble,
   wide,
 }: {
   s: AgentStation;
@@ -157,6 +173,7 @@ function Chip({
   offClient: boolean;
   active: boolean;
   onSelect: (slug: string | null) => void;
+  bubble?: Bubble | undefined;
   wide?: boolean;
 }) {
   const e = s.entry;
@@ -213,8 +230,27 @@ function Chip({
           ) : null}
           {status}
         </span>
+        {bubble && lit && wide ? (
+          <span
+            className="mt-0.5 line-clamp-2 block text-[11px] font-medium text-text"
+            data-testid="chat-bubble-inline"
+          >
+            «{bubble.text}»
+          </span>
+        ) : null}
       </span>
-      {pilot && s.available && !off && s.message && s.state !== 'idle' ? (
+      {bubble && lit && !wide ? (
+        // il fumetto della chat, sulla vignetta: stessa regola della scena 3D (ultimo messaggio, per qualche secondo)
+        <span
+          className={cn(
+            'pointer-events-none absolute left-1/2 z-30 w-48 -translate-x-1/2',
+            // in alto la vignetta sta sul bordo: il fumetto si apre sotto per non uscire dalla scena
+            parseFloat(project2d(slot.angle).top) < 40 ? 'top-full mt-4' : 'bottom-full mb-2.5',
+          )}
+        >
+          <ChatBalloon bubble={bubble} name={e.hero.name} color={e.color} />
+        </span>
+      ) : pilot && s.available && !off && s.message && s.state !== 'idle' ? (
         <span className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-2.5 w-44 -translate-x-1/2">
           <Balloon className="line-clamp-2 px-2.5 py-1.5 text-[11px]" accent={e.color}>
             {s.message}
@@ -247,12 +283,14 @@ function PilotRow({
   offClient,
   active,
   onSelect,
+  bubble,
 }: {
   s: AgentStation;
   off: boolean;
   offClient: boolean;
   active: boolean;
   onSelect: (slug: string | null) => void;
+  bubble?: Bubble | undefined;
 }) {
   const e = s.entry;
   return (
@@ -276,7 +314,9 @@ function PilotRow({
           </span>
         ) : null}
       </div>
-      {s.message && !off ? (
+      {bubble && !off ? (
+        <ChatBalloon bubble={bubble} name={e.hero.name} color={e.color} />
+      ) : s.message && !off ? (
         <Balloon className="text-xs" accent={e.color}>
           {s.message}
         </Balloon>
@@ -305,6 +345,21 @@ function PilotRow({
   );
 }
 
+/** Fumetto della chat sulla vignetta: nome dell'eroe, ultimo messaggio; allarme con l'ombra rossa. */
+function ChatBalloon({ bubble, name, color }: { bubble: Bubble; name: string; color: string }) {
+  return (
+    <Balloon
+      className="px-2.5 py-1.5 text-[11.5px] leading-snug motion-safe:animate-rise"
+      accent={bubble.kind === 'alert' ? '#f2706f' : color}
+    >
+      <span data-testid="cave-bubble" role="status">
+        <span className="block text-[10px] font-bold text-paper-dim">{name}</span>
+        <span className="line-clamp-3 block break-words [overflow-wrap:anywhere]">{bubble.text}</span>
+      </span>
+    </Balloon>
+  );
+}
+
 function SoonCell({
   s,
   active,
@@ -324,10 +379,16 @@ function SoonCell({
     >
       <AgentAvatar name={s.entry.name} color={s.entry.color} size={34} dim />
       <span className="line-clamp-2 text-center text-[10px] leading-tight text-text-dim">
-        {s.entry.name.split(' ')[0]} {s.entry.name.split(' ')[1]?.[0]}.
+        {shortName(s.entry.name)}
       </span>
     </button>
   );
+}
+
+/** "Clark Kent" → "Clark K."; un nome solo resta com'è ("Giovanni", non "Giovanni ."). */
+function shortName(name: string): string {
+  const [first, second] = name.split(' ');
+  return second ? `${first} ${second[0]}.` : (first ?? name);
 }
 
 /** Segnaposto del fondale: parete schermi, anello di luce, consolle centrale. Sostituito dal render Eevee se presente. */

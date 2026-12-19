@@ -1,4 +1,5 @@
 import {
+  ChatChannelKey,
   Eur,
   ExpectedAgencyAccount,
   FolderTemplate,
@@ -65,13 +66,26 @@ export const RPC_ARGS = {
   setAutomationEnabled: z.tuple([Id, Id, Slug, Name, z.boolean()]),
   launchAgent: z.tuple([
     Id,
-    z.object({ agentSlug: Slug, clientId: Id.nullable(), automationId: Name.optional() }),
+    z.object({
+      agentSlug: Slug,
+      clientId: Id.nullable(),
+      automationId: Name.optional(),
+      instructions: Text(1000).optional(),
+    }),
   ]),
   listDrafts: z.tuple([Id]),
   decideDraft: z.tuple([Id, Id, DraftDecision]),
   markDraftDone: z.tuple([Id, Id]),
   voteDraft: z.tuple([Id, Id, z.number().int().min(1).max(5)]),
   lockDraft: z.tuple([Id, Id, z.boolean()]),
+  listChatChannels: z.tuple([Id]),
+  listChatMessages: z.tuple([
+    Id,
+    ChatChannelKey,
+    z.object({ beforeId: Id.nullish(), limit: z.number().int().min(1).max(100).nullish() }).nullish(),
+  ]),
+  postChatMessage: z.tuple([Id, ChatChannelKey, Text(4000), z.object({ replyTo: Id.nullish() }).nullish()]),
+  markChatRead: z.tuple([Id, ChatChannelKey, Id.nullish()]),
   listRuns: z.tuple([Id]),
   getRun: z.tuple([Id, RunRef]),
   listRunEvents: z.tuple([Id, RunRef]),
