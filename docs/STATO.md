@@ -148,6 +148,11 @@ _Chiuse nel blocco di integrazione (`feat/integrazione`, decisioni 36–55)._
 - Corretto il 2026-12-19: la pagina `/workspace` non era mai entrata in git per una regola troppo larga del `.gitignore` (`workspace/` → `/workspace/`), commit `77563ae`.
 - Da sistemare nel frontend: tra ~1000 e 1200 px di larghezza la consolle copre metà della scena 3D; nel pannello browser dell'app la scena passa al 2D ("WebGL non disponibile") dopo il primo clic.
 
+## Aperti per il prossimo giro del prompt-engineer
+
+- `pacchetto` obbligatorio negli schemi di `tony-stark.creativita-statiche` e `script-video-ads` (oggi omettendolo il controllo "pacchetto approvato" non scatta), con un riferimento per id e non per titolo.
+- Porte protette (`bindDraft`) per le bozze di spesa senza stima né listino: oggi nessuna azione di spesa passa da lì.
+
 ## ⏸️ RIPRESA DOPO IL LIMITE DI UTILIZZO (2026-12-19, limite azzerato alle 3:40 ora di Roma)
 
 `main` è verde (17 task di test, typecheck, lint, build). Tre lavori sono interrotti a metà; il lavoro non salvato sta nei worktree indicati:
