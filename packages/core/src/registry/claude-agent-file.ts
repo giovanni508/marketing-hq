@@ -18,9 +18,24 @@ export type { McpToolPolicies, McpToolPolicy } from '../contracts/connector.ts';
  * sono lettere, cifre, `_` o `-` sostituiti da `_` (come fa Claude Code, es. "Meta Ads" → "Meta_Ads").
  */
 export function mcpToolName(server: string, tool: string): string | null {
-  const s = server.trim().replace(/[^A-Za-z0-9_-]/g, '_');
+  const name = server.trim();
+  let s = name.replace(/[^A-Za-z0-9_-]/g, '_');
+  // i connettori di claude.ai ("claude.ai CRM") hanno anche gli underscore compattati e senza bordi
+  if (CLAUDE_AI_PREFIX.test(name)) s = s.replace(/_+/g, '_').replace(/^_|_$/g, '');
   if (!s || !/^[A-Za-z0-9_-]+$/.test(tool)) return null;
   return `mcp__${s}__${tool}`;
+}
+
+const CLAUDE_AI_PREFIX = /^claude\.ai\s/i;
+
+/**
+ * Nomi con cui lo stesso server può comparire in Claude Code: come è scritto nel registro e, se non lo è già,
+ * come connettore di claude.ai (`claude mcp list` mostra "claude.ai CRM", gli strumenti si chiamano
+ * `mcp__claude_ai_CRM__...`). Senza la seconda forma le scritture di un connettore claude.ai non sarebbero negate.
+ */
+export function mcpServerVariants(server: string): string[] {
+  const name = server.trim();
+  return CLAUDE_AI_PREFIX.test(name) ? [name] : [name, `claude.ai ${name}`];
 }
 
 export interface RunTools {
@@ -51,7 +66,7 @@ export function toolsForRun(
   for (const id of [...manifest.requires.mcp, ...manifest.requires.optionalMcp]) {
     const p = policies[id];
     if (!p || excluded.has(id)) continue;
-    for (const server of p.serverNames)
+    for (const server of p.serverNames.flatMap(mcpServerVariants))
       for (const tool of p.readTools) {
         const name = mcpToolName(server, tool);
         if (name) allowed.add(name);
@@ -70,7 +85,7 @@ export function toolsForRun(
 
   const disallowed = new Set<string>();
   for (const [id, p] of Object.entries(policies))
-    for (const server of p.serverNames)
+    for (const server of p.serverNames.flatMap(mcpServerVariants))
       for (const tool of p.writeTools) {
         const name = mcpToolName(server, tool);
         if (!name) continue;

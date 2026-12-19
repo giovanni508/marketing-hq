@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { AgentManifest, CONTRACTS_VERSION, type McpToolPolicies, toolsForRun } from '../src/index.ts';
+import {
+  AgentManifest,
+  CONTRACTS_VERSION,
+  type McpToolPolicies,
+  mcpToolName,
+  toolsForRun,
+} from '../src/index.ts';
 
 const policies: McpToolPolicies = {
   ghl: {
@@ -84,5 +90,21 @@ describe('strumenti delle run', () => {
     const t = toolsForRun(manifest, policies, { excludeConnectors: ['meta-ads'] });
     expect(t.allowed.some((x) => x.includes('meta_ads'))).toBe(false);
     expect(t.disallowed).toContain('mcp__meta-ads__meta_ads_write');
+  });
+
+  it('connettori di claude.ai ("claude.ai CRM"): scritture negate e letture concesse anche con quel nome', () => {
+    const crm: McpToolPolicies = { ...policies, ghl: { ...policies.ghl!, serverNames: ['CRM'] } };
+    expect(mcpToolName('claude.ai CRM', 'execute_operation')).toBe('mcp__claude_ai_CRM__execute_operation');
+    expect(mcpToolName('claude.ai Google Drive', 'search')).toBe('mcp__claude_ai_Google_Drive__search');
+    const t = toolsForRun(manifest, crm);
+    expect(t.disallowed).toEqual(
+      expect.arrayContaining(['mcp__CRM__execute_operation', 'mcp__claude_ai_CRM__execute_operation']),
+    );
+    expect(t.allowed).toContain('mcp__claude_ai_CRM__list_locations');
+    expect(t.allowed.some((x) => x.includes('execute_operation'))).toBe(false);
+    // con la bozza approvata la scrittura si concede con entrambi i nomi, e non resta negata
+    const ok = toolsForRun(manifest, crm, { approvedAction: manifest.actions[1]! });
+    expect(ok.allowed).toContain('mcp__claude_ai_CRM__execute_operation');
+    expect(ok.disallowed).not.toContain('mcp__claude_ai_CRM__execute_operation');
   });
 });
