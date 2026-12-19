@@ -247,3 +247,21 @@ describe('wanda-maximoff.pubblica-post ha uno schema del payload', () => {
     expect(issues(KEY, { ...good, caption: undefined }).length).toBeGreaterThan(0);
   });
 });
+
+describe('tony-stark.creativita-statiche ha uno schema del payload (spesa: senza non si approva)', () => {
+  const KEY = 'tony-stark.creativita-statiche';
+  const good = {
+    idVarianti: ['v1', 'v2', 'v3'],
+    formati: ['1080x1350', '1080x1920'],
+    immagini: 6,
+    servizio: 'muapi',
+    modello: 'flux',
+  };
+  it('esiste ed è chiuso', () => {
+    expect(action(KEY).inputSchema).toBeTruthy();
+    expect(issues(KEY, good)).toEqual([]);
+    expect(issues(KEY, { ...good, extra: 1 }).join('\n')).toMatch(/extra/);
+    expect(issues(KEY, { ...good, immagini: 0 }).length).toBeGreaterThan(0);
+    expect(issues(KEY, { ...good, formati: ['640x480'] }).length).toBeGreaterThan(0);
+  });
+});
