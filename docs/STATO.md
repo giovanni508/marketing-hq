@@ -270,6 +270,7 @@ Aperti: ✅ canale Realtime `hq:<workspace>` privato (policy su `realtime.messag
 - ✅ Canale Realtime privato (137).
 - ✅ `docs/evals/2026-12-19_simulato.*` rigenerato: 57/57.
 - Migrazioni nuove: `20261219001500_casella_gmail`, `20261219001600_bozze_salva`, `20261219001700_realtime_privato`. Contratti 1.4.0.
+- Revisione (`review/core-chiusura`, 3 correzioni): letture GHL più chiuse (chiavi Location con altri nomi, `altType`/`companyId`, valori con `/ .. ? & # %`); automazioni su `draft.approved` deduplicate sulla bozza; il lock morbido non cambia `updated_at` delle bozze (concorrenza del Salva). Da fare prima della produzione: disattivare l'accesso pubblico ai canali Realtime nelle impostazioni del progetto Supabase; confermare i nomi Gmail con ToolSearch.
 
 **API per il frontend (da collegare in `apps/web`)**
 - Proprietaria della casella: `store.workspaces.updateSettings(ws, { mailboxOwnerUserId })` (solo il Capo; un membro che opera, non Viewer) e `getSettings(ws).mailboxOwnerUserId` per mostrarla. Rifiuto `RunnerRefusal('mailbox_owner_missing')` al lancio di Nina senza proprietaria: mostrare il messaggio.
