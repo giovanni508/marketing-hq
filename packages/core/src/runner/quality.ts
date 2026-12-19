@@ -74,6 +74,9 @@ export function extractJsonObject(text: string): unknown | null {
  * e/o `issues`. Restituisce null se manca un criterio o il formato è sbagliato.
  */
 export function parseCritique(text: string, rubric: RubricCriterion[]): Critique | null {
+  // Una sola risposta: se il testo contiene più oggetti con "scores" (es. il revisore cita un JSON trovato nei dati
+  // esterni prima del proprio), non si sa quale sia il giudizio: risposta non valida, la consegna non passa.
+  if ((text.match(/"scores"\s*:/g)?.length ?? 0) > 1) return null;
   const json = extractJsonObject(text);
   if (!json || typeof json !== 'object') return null;
   const obj = json as { scores?: unknown; issues?: unknown; fixes?: unknown; summary?: unknown };
@@ -163,6 +166,11 @@ export interface QualityCycleParams {
    * passa senza revisore (es. status "blocked" o "nothing_to_do": nessuna bozza arriva al Capo).
    */
   inspect?(text: string): { issues: string[]; skipCritique?: boolean };
+  /**
+   * Lunghezza massima della consegna che il revisore vede per intero. Oltre, la parte tagliata non sarebbe verificata:
+   * il tentativo è bocciato prima del revisore (fallisce chiuso) e l'agente deve accorciare.
+   */
+  maxDeliverableChars?: number;
   onAttempt?(record: AttemptRecord): void | Promise<void>;
 }
 
@@ -186,20 +194,29 @@ export async function runQualityCycle(p: QualityCycleParams): Promise<QualityRes
     last = text;
 
     const inspected = p.inspect?.(text);
-    if (inspected && inspected.issues.length > 0) {
+    const willCritique = p.models.critique !== null && !inspected?.skipCritique;
+    const blocking = [
+      ...(inspected?.issues ?? []),
+      ...(willCritique && p.maxDeliverableChars != null && text.length > p.maxDeliverableChars
+        ? [
+            `consegna troppo lunga per il revisore (${text.length} caratteri, massimo ${p.maxDeliverableChars}): accorcia il testo, i dettagli lunghi vanno nel report`,
+          ]
+        : []),
+    ];
+    if (blocking.length > 0) {
       const rec: AttemptRecord = {
         attempt,
         phase,
         model,
         text,
         scores: null,
-        issues: inspected.issues,
+        issues: blocking,
         failed: [FORMAT_CRITERION],
         passed: false,
       };
       attempts.push(rec);
       await p.onAttempt?.(rec);
-      revision = { previous: text, scores: {}, issues: inspected.issues, attempt: attempt + 1, minScore };
+      revision = { previous: text, scores: {}, issues: blocking, attempt: attempt + 1, minScore };
       continue;
     }
 

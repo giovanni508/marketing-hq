@@ -61,8 +61,10 @@ import {
   CRITIQUE_SYSTEM,
   MATERIALS_SUMMARY_SYSTEM,
   type MaterialText,
+  REVIEW_DATA_LIMITS,
   renderContext,
   renderExecutionContext,
+  reviewDataClipped,
   type TaskSpec,
 } from './prompt.ts';
 import { effectiveQualityRules, FORMAT_CRITERION, type QualityResult, runQualityCycle } from './quality.ts';
@@ -891,9 +893,11 @@ export class Runner {
         toolResults: draftToolResults,
       };
 
+      let clipNoted = false;
       quality = await runQualityCycle({
         rubric: manifest.eval.rubric,
         minScore: rules.minScore,
+        maxDeliverableChars: REVIEW_DATA_LIMITS.deliverable,
         // l'esecuzione non si ripete: un solo tentativo (un nuovo tentativo è una nuova presa in carico)
         maxAttempts: approved ? 1 : rules.maxAttempts,
         models: manifest.models,
@@ -908,15 +912,23 @@ export class Runner {
             label: attempt === 1 ? 'Bozza' : `Revisione (tentativo ${attempt})`,
             onToolResult: collectToolResult,
           }),
-        critique: ({ attempt, model, deliverable }) =>
-          runPhase({
+        critique: async ({ attempt, model, deliverable }) => {
+          const clipped = reviewDataClipped(reviewData);
+          if (clipped.length > 0 && !clipNoted) {
+            clipNoted = true;
+            await emit('log', `Il revisore interno vede i dati della run tagliati: ${clipped.join('; ')}`, {
+              clipped,
+            });
+          }
+          return runPhase({
             phase: 'critique',
             model,
             system: CRITIQUE_SYSTEM,
             prompt: buildCritiquePrompt(task, deliverable, { data: reviewData }),
             tools: [],
             label: `Autocritica con la rubrica (tentativo ${attempt})`,
-          }),
+          });
+        },
         onAttempt: async (rec) => {
           await emit(
             'score',
