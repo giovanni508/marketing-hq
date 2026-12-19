@@ -16,6 +16,7 @@ export type GateCode =
   | 'draft_required'
   | 'draft_not_approved'
   | 'draft_already_executed'
+  | 'draft_not_claimed'
   | 'draft_mismatch'
   | 'approver_not_allowed'
   | 'account_not_linked'
@@ -74,6 +75,8 @@ export function evaluateTarget(
 }
 
 export interface ActionGateInput {
+  /** Workspace della richiesta: la bozza deve essere dello stesso workspace (anche senza cliente). */
+  workspaceId?: Id;
   action: { id: string; level: ActionLevel; publishes?: boolean };
   agentSlug: string;
   clientId: Id | null;
@@ -84,6 +87,9 @@ export interface ActionGateInput {
   /** Account verso cui parte la chiamata, se c'è. */
   target?: GateTarget | null;
   accounts: readonly ClientAccount[];
+  /** La chiamata avviene dentro un'esecuzione: la bozza deve essere presa in carico (lease attivo). */
+  requireExecutionClaim?: boolean;
+  now?: Date;
 }
 
 /**
@@ -103,6 +109,7 @@ export function evaluateAction(input: ActionGateInput): GateDecision {
   if (!draft)
     return deny('draft_required', `l'azione "${action.id}" (${action.level}) richiede una bozza approvata`);
   if (
+    (input.workspaceId !== undefined && draft.workspaceId !== input.workspaceId) ||
     draft.agentSlug !== input.agentSlug ||
     draft.actionId !== action.id ||
     draft.clientId !== input.clientId ||
@@ -110,16 +117,17 @@ export function evaluateAction(input: ActionGateInput): GateDecision {
   )
     return deny(
       'draft_mismatch',
-      'la bozza non corrisponde ad agente, azione, cliente o livello della richiesta',
+      'la bozza non corrisponde a workspace, agente, azione, cliente o livello della richiesta',
     );
   if (action.publishes && !draft.isPublication)
     return deny(
       'draft_mismatch',
       'azione che pubblica: la bozza deve essere marcata come pubblicazione (approva solo il Capo)',
     );
-  if (draft.status === 'executed' || draft.status === 'failed')
-    return deny('draft_already_executed', `la bozza è già stata eseguita (${draft.status}): non si ripete`);
-  if (draft.status !== 'approved' && draft.status !== 'edited')
+  if (draft.status === 'executed')
+    return deny('draft_already_executed', 'la bozza è già stata eseguita (executed): non si ripete');
+  // "failed": un nuovo tentativo è ammesso, ma solo dopo una nuova presa in carico (al massimo 3 in tutto)
+  if (draft.status !== 'approved' && draft.status !== 'edited' && draft.status !== 'failed')
     return deny('draft_not_approved', `la bozza è in stato "${draft.status}": serve l'approvazione`);
   if (!draft.decidedBy || !input.approver)
     return deny('approver_not_allowed', 'bozza senza approvatore verificabile');
@@ -128,6 +136,14 @@ export function evaluateAction(input: ActionGateInput): GateDecision {
       'approver_not_allowed',
       `chi ha approvato (${input.approver.role}) non è abilitato per questa bozza${draft.requiresCapo ? ' (spese e pubblicazioni le approva solo il Capo)' : ''}`,
     );
+  if (input.requireExecutionClaim) {
+    const until = draft.executionLeaseUntil ? new Date(draft.executionLeaseUntil).getTime() : 0;
+    if (until <= (input.now ?? new Date()).getTime())
+      return deny(
+        'draft_not_claimed',
+        "la bozza non è presa in carico da un'esecuzione (claimExecution): l'azione non parte",
+      );
+  }
   return { allowed: true };
 }
 
@@ -142,6 +158,8 @@ export interface AuthorizeActionParams {
   action: { id: string; level: ActionLevel; publishes?: boolean };
   draftId?: Id | null;
   target?: GateTarget | null;
+  /** Vedi `ActionGateInput.requireExecutionClaim`. */
+  requireExecutionClaim?: boolean;
 }
 
 export interface AuthorizeSpendParams {
@@ -191,6 +209,8 @@ export class ActionGate {
       );
     }
     return evaluateAction({
+      workspaceId: params.workspaceId,
+      requireExecutionClaim: params.requireExecutionClaim ?? false,
       action: params.action,
       agentSlug: params.agentSlug,
       clientId: params.clientId,

@@ -316,14 +316,27 @@ function drafts(g: Gateway): DraftRepository {
       }
       return mapDraft(await updateOne(g, 'drafts', [f.eq('id', draftId)], patch, 'bozza'));
     },
+    async claimExecution(draftId, leaseSeconds = 300) {
+      const rows = (await g.rpc(
+        'claim_draft_execution',
+        { p_draft_id: draftId, p_lease_seconds: leaseSeconds },
+        'rows',
+      )) as Row[];
+      return rows[0] ? mapDraft(rows[0]) : null;
+    },
     async markExecuted(draftId, result) {
-      const patch: Row = {
-        status: result.ok ? 'executed' : 'failed',
-        execution_result: result.executionResult,
-        executed_at: nowIso(),
-      };
-      if (result.driveLinks) patch.drive_links = result.driveLinks;
-      return mapDraft(await updateOne(g, 'drafts', [f.eq('id', draftId)], patch, 'bozza'));
+      const row = await g.rpc(
+        'complete_draft_execution',
+        {
+          p_draft_id: draftId,
+          p_ok: result.ok,
+          p_result: result.executionResult ?? null,
+          p_drive_links: result.driveLinks ?? null,
+        },
+        'row',
+        { json: ['p_result', 'p_drive_links'] },
+      );
+      return mapDraft(row as Row);
     },
     async lock(draftId, seconds) {
       const userId = await requireUser(g, 'lock');

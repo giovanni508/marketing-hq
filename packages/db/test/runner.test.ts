@@ -639,3 +639,38 @@ describe('Runner: formato di consegna hq-output/1', () => {
     expect(p.lastIndexOf('</dati_esterni>', at)).toBeLessThan(open);
   });
 });
+
+describe('Esecuzione delle bozze approvate: mai doppia, ritentabile', () => {
+  it('un fallimento si ritenta con la stessa chiave di idempotenza; due esecuzioni insieme non duplicano', async () => {
+    const { draft } = await launch(makeRunner(new FakeExecutor(responder([GOOD]))));
+    await w.capo.drafts.decide(draft!.id, { status: 'approved' });
+    const keys: string[] = [];
+    let fail = true;
+    const exec = new ApprovedActionExecutor({
+      store: w.capo,
+      bus: w.bus,
+      agents: w.registry,
+      handlers: {
+        'clark-kent.rispondi-recensione': async ({ idempotencyKey }) => {
+          keys.push(idempotencyKey);
+          await new Promise((r) => setTimeout(r, 50));
+          if (fail) throw new Error('GHL non risponde');
+          return { result: { pubblicata: true } };
+        },
+      },
+    });
+    const first = await exec.execute(draft!.id, U.giovanni);
+    expect(first).toMatchObject({ status: 'failed', executionResult: { errore: 'GHL non risponde' } });
+    fail = false;
+    const [a, b] = await Promise.allSettled([
+      exec.execute(draft!.id, U.giovanni),
+      exec.execute(draft!.id, U.giovanni),
+    ]);
+    const done = [a, b].filter((x) => x.status === 'fulfilled');
+    expect(done).toHaveLength(1);
+    expect((done[0] as PromiseFulfilledResult<{ status: string }>).value.status).toBe('executed');
+    const refused = [a, b].find((x) => x.status === 'rejected') as PromiseRejectedResult;
+    expect(refused.reason.code).toBe('draft_not_claimed');
+    expect(keys).toEqual([draft!.id, draft!.id]);
+  });
+});

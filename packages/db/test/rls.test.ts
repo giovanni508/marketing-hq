@@ -251,13 +251,21 @@ describe('Capo', () => {
         ),
       ),
     ).toMatch(/già decisa/);
-    // esecuzione dopo l'approvazione
-    const ex = await db.asUser(U.operatore, (tx) =>
-      tx.query<{ executed_at: string | null }>(
-        `update public.drafts set status = 'executed', execution_result = '{"ok":true}' where id = $1 returning executed_at`,
-        [id],
+    // esecuzione dopo l'approvazione: mai con un update diretto, solo con presa in carico ed esito
+    expect(
+      await errorOf(
+        db.asUser(U.operatore, (tx) =>
+          tx.query(`update public.drafts set status = 'executed' where id = $1`, [id]),
+        ),
       ),
-    );
+    ).toMatch(/presa in carico/);
+    const ex = await db.asUser(U.operatore, async (tx) => {
+      await tx.query(`select * from public.claim_draft_execution($1)`, [id]);
+      return tx.query<{ executed_at: string | null }>(
+        `select executed_at from public.complete_draft_execution($1, true, '{"ok":true}'::jsonb)`,
+        [id],
+      );
+    });
     expect(ex.rows[0]?.executed_at).not.toBeNull();
     // nessun salto: da eseguita non si torna indietro
     expect(

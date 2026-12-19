@@ -87,6 +87,8 @@
       "description": "Pubblica i contenuti approvati alle date del piano; registra link e approvatore; mai duplicati.",
       "level": "action",
       "connector": "meta-ads",
+      "operation": "meta-ads.publishPost",
+      "mcpTool": "meta_ads_write",
       "publishes": true
     },
     {

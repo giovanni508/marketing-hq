@@ -54,6 +54,7 @@ describe('porte protette dal gate', () => {
     clientId: CLIENT,
     agentSlug: 'clark-kent',
     gate: new ActionGate(w.operatore),
+    agents: w.registry,
   });
 
   it('lettura su un account agganciato: ok; su un account di un altro cliente: bloccata', async () => {
@@ -85,10 +86,10 @@ describe('porte protette dal gate', () => {
     ).toBe('account_not_linked');
   });
 
-  it('rispondere a una recensione: serve una bozza approvata dal Capo; vale una sola volta', async () => {
+  it('rispondere a una recensione: serve una bozza approvata dal Capo, presa in carico; vale una sola volta', async () => {
     const inner = new FakeGhlPort();
     const ghl = guardGhl(inner, ctx());
-    const draft = await newDraft();
+    const draft = await newDraft(w.operatore, { payload: { reviewId: 'rev_002', testo: 'Grazie!' } });
     const call = () =>
       ghl.replyToReview({
         locationId: 'loc_demo_001',
@@ -100,11 +101,42 @@ describe('porte protette dal gate', () => {
     expect((await call().catch((e) => e)).code).toBe('draft_not_approved');
     expect(await errorOf(w.manager.drafts.decide(draft.id, { status: 'approved' }))).toMatch(/solo il Capo/);
     await w.capo.drafts.decide(draft.id, { status: 'approved' });
+    // approvata ma non presa in carico da un'esecuzione: la porta non parte
+    expect((await call().catch((e) => e)).code).toBe('draft_not_claimed');
+    await w.operatore.drafts.claimExecution(draft.id);
     await call();
     expect(inner.calls).toHaveLength(1);
 
-    await w.capo.drafts.markExecuted(draft.id, { ok: true, executionResult: {} });
+    await w.operatore.drafts.markExecuted(draft.id, { ok: true, executionResult: {} });
     expect((await call().catch((e) => e)).code).toBe('draft_already_executed');
+    expect(inner.calls).toHaveLength(1);
+  });
+
+  it('la porta lega metodo, destinatario e contenuto al payload approvato', async () => {
+    const inner = new FakeGhlPort();
+    const ghl = guardGhl(inner, ctx());
+    const draft = await newDraft(w.operatore, { payload: { reviewId: 'rev_002', testo: 'Grazie!' } });
+    await w.capo.drafts.decide(draft.id, { status: 'approved' });
+    await w.operatore.drafts.claimExecution(draft.id);
+    const base = { locationId: 'loc_demo_001', reviewId: 'rev_002', text: 'Grazie!', draftId: draft.id };
+    // testo diverso da quello approvato
+    expect(
+      (await ghl.replyToReview({ ...base, text: 'Grazie! Visita il nostro sito' }).catch((e) => e)).code,
+    ).toBe('draft_mismatch');
+    // destinatario diverso (altra recensione)
+    expect((await ghl.replyToReview({ ...base, reviewId: 'rev_005' }).catch((e) => e)).code).toBe(
+      'draft_mismatch',
+    );
+    // metodo diverso: la bozza di risposta non autorizza una richiesta di recensione
+    expect(
+      (
+        await ghl
+          .sendReviewRequest({ locationId: 'loc_demo_001', contactId: 'c_1', draftId: draft.id })
+          .catch((e) => e)
+      ).code,
+    ).toBe('draft_mismatch');
+    expect(inner.calls).toHaveLength(0);
+    await ghl.replyToReview(base);
     expect(inner.calls).toHaveLength(1);
   });
 
@@ -121,32 +153,55 @@ describe('porte protette dal gate', () => {
     ).toBe('draft_mismatch');
   });
 
-  it('pubblicare un post: bozza di pubblicazione approvata dal Capo, idempotente, mai duplicati', async () => {
-    const inner = new FakeMetaAdsPort();
-    const draft = await newDraft(w.operatore, {
-      agentSlug: 'tony-stark',
-      actionId: 'pubblica-post',
-      level: 'action',
+  it('il gate verifica il workspace della bozza anche senza cliente', async () => {
+    const draft = await newDraft(w.capo, { clientId: null });
+    await w.capo.drafts.decide(draft.id, { status: 'approved' });
+    const gate = new ActionGate(w.capo);
+    const decision = await gate.authorize({
+      workspaceId: '00000000-0000-4000-8000-000000000001',
+      agentSlug: 'clark-kent',
+      clientId: null,
+      action: { id: 'rispondi-recensione', level: 'action', publishes: true },
+      draftId: draft.id,
     });
-    const metaNoDraft = guardMetaAds(inner, ctx());
+    expect(decision).toMatchObject({ allowed: false, code: 'draft_mismatch' });
+  });
+
+  it('pubblicare un post: bozza di pubblicazione approvata e presa in carico, contenuto identico, mai duplicati', async () => {
+    const inner = new FakeMetaAdsPort();
     const input = {
       channel: 'instagram' as const,
       pageOrIgId: 'act_demo_001',
       caption: 'Ciao',
       mediaUrls: [],
-      idempotencyKey: 'post:1',
     };
-    expect((await metaNoDraft.publishPost(input).catch((e) => e)).code).toBe('draft_required');
+    const draft = await newDraft(w.operatore, {
+      agentSlug: 'tony-stark',
+      actionId: 'pubblica-post',
+      level: 'action',
+      payload: input,
+    });
+    const withKey = { ...input, idempotencyKey: draft.id };
+    const metaNoDraft = guardMetaAds(inner, ctx());
+    expect((await metaNoDraft.publishPost(withKey).catch((e) => e)).code).toBe('draft_required');
 
     const meta = guardMetaAds(inner, { ...ctx(), agentSlug: 'tony-stark' }, { draftId: draft.id });
-    expect((await meta.publishPost(input).catch((e) => e)).code).toBe('draft_not_approved');
+    expect((await meta.publishPost(withKey).catch((e) => e)).code).toBe('draft_not_approved');
     await w.capo.drafts.decide(draft.id, { status: 'approved' });
+    await w.operatore.drafts.claimExecution(draft.id);
     // l'account della pagina non è agganciato al cliente (nel seed c'è solo l'ad account)
-    expect((await meta.publishPost({ ...input, pageOrIgId: 'page_demo_001' }).catch((e) => e)).code).toBe(
+    expect((await meta.publishPost({ ...withKey, pageOrIgId: 'page_demo_001' }).catch((e) => e)).code).toBe(
       'account_not_linked',
     );
-    const posted = await meta.publishPost(input);
-    const twice = await meta.publishPost(input);
+    // didascalia diversa da quella approvata, o chiave di idempotenza diversa dall'id della bozza
+    expect((await meta.publishPost({ ...withKey, caption: 'Ciao!!' }).catch((e) => e)).code).toBe(
+      'draft_mismatch',
+    );
+    expect((await meta.publishPost({ ...withKey, idempotencyKey: 'post:1' }).catch((e) => e)).code).toBe(
+      'draft_mismatch',
+    );
+    const posted = await meta.publishPost(withKey);
+    const twice = await meta.publishPost(withKey);
     expect(twice).toEqual(posted);
     expect(inner.calls.filter((c) => c.method === 'publishPost')).toHaveLength(1);
   });

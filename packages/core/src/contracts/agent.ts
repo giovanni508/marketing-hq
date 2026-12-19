@@ -68,6 +68,19 @@ export const ActionSpec = z.object({
   /** Pubblica contenuti all'esterno (post, risposte pubbliche): la approva solo il Capo. */
   publishes: z.boolean().default(false),
   cost: CostEstimateSpec.optional(),
+  /**
+   * Operazione della porta che l'azione esegue dopo l'approvazione, "<connettore>.<metodo>"
+   * (es. "ghl.replyToReview"). Le porte protette eseguono solo l'operazione dichiarata dalla bozza.
+   */
+  operation: z
+    .string()
+    .regex(/^[a-z0-9-]+\.[a-zA-Z]+$/, 'operazione "<connettore>.<metodo>"')
+    .optional(),
+  /** Strumento MCP di scrittura concesso nella run che esegue la bozza approvata (se il connettore ne ha più d'uno). */
+  mcpTool: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]+$/)
+    .optional(),
   /** Schema del payload della bozza. */
   inputSchema: JsonSchemaObject.optional(),
 });

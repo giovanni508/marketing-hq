@@ -320,6 +320,13 @@ export interface DraftRepository {
       reason?: string;
     },
   ): Promise<Draft>;
+  /**
+   * Presa in carico atomica dell'esecuzione (RPC `claim_draft_execution`): restituisce la bozza solo se è
+   * approvata (o fallita, per un nuovo tentativo), nessun'altra esecuzione è in corso e restano tentativi.
+   * Altrimenti null. Due computer insieme: uno solo la prende.
+   */
+  claimExecution(draftId: Id, leaseSeconds?: number): Promise<Draft | null>;
+  /** Esito dell'esecuzione presa in carico (RPC `complete_draft_execution`). */
   markExecuted(
     draftId: Id,
     result: { ok: boolean; executionResult: JsonValue; driveLinks?: DriveLink[] },

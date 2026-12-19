@@ -1,5 +1,13 @@
 import { makeEvent } from '../bus/event-bus.ts';
-import type { ActionSpec, Draft, DriveLink, EventBus, Id, JsonValue } from '../contracts/index.ts';
+import {
+  type ActionSpec,
+  type Draft,
+  type DriveLink,
+  type EventBus,
+  type Id,
+  type JsonValue,
+  MAX_EXECUTION_ATTEMPTS,
+} from '../contracts/index.ts';
 import { ActionGate, GateError } from '../gate/gate.ts';
 import type { LoadedAgent } from '../registry/manifests.ts';
 import type { HqStore } from '../store/extensions.ts';
@@ -10,6 +18,8 @@ export type ActionHandler = (input: {
   action: ActionSpec;
   /** Payload approvato (se la bozza è stata modificata, quello modificato). */
   payload: JsonValue;
+  /** Chiave di idempotenza verso il servizio esterno: l'id della bozza (un nuovo tentativo non duplica). */
+  idempotencyKey: string;
 }) => Promise<{ result: JsonValue; driveLinks?: DriveLink[] }>;
 
 export interface ApprovedActionExecutorDeps {
@@ -24,7 +34,9 @@ export interface ApprovedActionExecutorDeps {
 
 /**
  * Esegue le azioni reali SOLO dopo il gate: bozza approvata (o modificata) da un ruolo abilitato,
- * mai due volte, mai per account non agganciati. Registra l'esito sulla bozza.
+ * mai due volte, mai per account non agganciati. Prima prende in carico l'esecuzione in modo atomico
+ * (`claimExecution`): due computer insieme non la eseguono entrambi. Un'esecuzione fallita si può ritentare
+ * (al massimo 3 tentativi) con la stessa chiave di idempotenza. Registra l'esito sulla bozza.
  */
 export class ApprovedActionExecutor {
   private readonly d: ApprovedActionExecutorDeps;
@@ -55,14 +67,42 @@ export class ApprovedActionExecutor {
     const handler = this.d.handlers[`${draft.agentSlug}.${draft.actionId}`];
     if (!handler) throw new Error(`nessun esecutore registrato per ${draft.agentSlug}.${draft.actionId}`);
 
+    const claimed = await store.drafts.claimExecution(draft.id);
+    if (!claimed) {
+      const now = await store.drafts.get(draft.id);
+      if (now?.status === 'executed')
+        throw new GateError({
+          allowed: false,
+          code: 'draft_already_executed',
+          reason: 'la bozza è già stata eseguita (executed): non si ripete',
+        });
+      throw new GateError({
+        allowed: false,
+        code: 'draft_not_claimed',
+        reason:
+          (now?.executionAttempts ?? 0) >= MAX_EXECUTION_ATTEMPTS
+            ? `tentativi di esecuzione esauriti (${MAX_EXECUTION_ATTEMPTS}): serve una nuova bozza`
+            : "un'altra esecuzione di questa bozza è in corso: non si duplica",
+      });
+    }
+
     let outcome: Awaited<ReturnType<ActionHandler>>;
     let ok = true;
     try {
-      outcome = await handler({ draft, action, payload: draft.payload });
+      outcome = await handler({
+        draft: claimed,
+        action,
+        payload: claimed.payload,
+        idempotencyKey: claimed.id,
+      });
     } catch (e) {
-      if (e instanceof GateError) throw e;
       ok = false;
-      outcome = { result: { errore: (e as Error).message } };
+      outcome = {
+        result: {
+          errore: (e as Error).message,
+          ...(e instanceof GateError ? { codice: e.code } : {}),
+        },
+      };
     }
     const done = await store.drafts.markExecuted(draft.id, {
       ok,

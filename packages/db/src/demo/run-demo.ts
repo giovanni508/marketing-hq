@@ -231,7 +231,13 @@ export async function runDemo(options: DemoOptions = {}): Promise<DemoResult> {
   const gate = new ActionGate(capo);
   const publishReply = async ({ payload }: { payload: unknown }) => {
     const p = payload as { reviewId: string; testo: string };
-    const guarded = guardGhl(ghl, { workspaceId: WS, clientId: CLIENT, agentSlug: 'clark-kent', gate });
+    const guarded = guardGhl(ghl, {
+      workspaceId: WS,
+      clientId: CLIENT,
+      agentSlug: 'clark-kent',
+      gate,
+      agents: registry,
+    });
     await guarded.replyToReview({
       locationId: 'loc_demo_001',
       reviewId: p.reviewId,
@@ -275,7 +281,13 @@ export async function runDemo(options: DemoOptions = {}): Promise<DemoResult> {
     (e: GateError) => e.message,
   );
   log(`Seconda esecuzione della stessa bozza: ${again}`);
-  const guarded = guardGhl(ghl, { workspaceId: WS, clientId: CLIENT, agentSlug: 'clark-kent', gate });
+  const guarded = guardGhl(ghl, {
+    workspaceId: WS,
+    clientId: CLIENT,
+    agentSlug: 'clark-kent',
+    gate,
+    agents: registry,
+  });
   const unlinked = await guarded.listReviews({ locationId: 'loc_di_un_altro_cliente' }).then(
     () => 'consentita (non dovrebbe)',
     (e: GateError) => e.message,

@@ -72,6 +72,7 @@
       "description": "Risposta pubblica alla recensione: dopo l’ok del Capo si pubblica con il metodo configurato (manuale da GHL Reputation o API Google Business Profile).",
       "level": "action",
       "connector": "ghl",
+      "operation": "ghl.replyToReview",
       "publishes": true,
       "inputSchema": {
         "type": "object",
@@ -99,6 +100,7 @@
       "description": "Messaggio (SMS, email o WhatsApp) con il link alla recensione, solo a contatti con consenso.",
       "level": "action",
       "connector": "ghl",
+      "operation": "ghl.sendReviewRequest",
       "inputSchema": {
         "type": "object",
         "properties": {

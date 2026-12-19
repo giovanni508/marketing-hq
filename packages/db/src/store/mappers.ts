@@ -120,7 +120,7 @@ export const mapRun = (r: Row) =>
   parse(Run, r, ['costEstimatedEur', 'costActualEur', 'score', 'attempts', 'durationMs']);
 export const mapRunEvent = (r: Row) => parse(RunEvent, r);
 
-export const mapDraft = (r: Row) => parse(Draft, r, ['estimatedCostEur']);
+export const mapDraft = (r: Row) => parse(Draft, r, ['estimatedCostEur', 'executionAttempts']);
 export const mapJob = (r: Row) => parse(Job, r);
 
 export const mapMemory = (r: Row) =>

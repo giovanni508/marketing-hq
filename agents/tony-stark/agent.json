@@ -133,7 +133,8 @@
       "name": "Caricamento campagna in pausa",
       "description": "Crea campagna, gruppi e annunci in stato PAUSED sull’ad account del cliente.",
       "level": "action",
-      "connector": "meta-ads"
+      "connector": "meta-ads",
+      "mcpTool": "meta_ads_write"
     }
   ],
   "automations": [
