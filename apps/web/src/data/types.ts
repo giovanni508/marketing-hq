@@ -61,6 +61,11 @@ export interface Session {
   displayName: string;
   email: string;
   avatarColor: string | null;
+  /**
+   * Il backend è il simulatore (database in memoria, bot e telefono finti). Solo con `true` compaiono le voci che
+   * servono solo lì (menu "Telefono"); un backend vero lo manda `false` o non lo manda.
+   */
+  simulated?: boolean;
 }
 
 export interface WorkspaceMembership {
@@ -349,6 +354,11 @@ export interface OrderReply {
   reply: string;
   /** Lancio accodato (job, run facoltativa, stato); null se l'ordine non ha avviato nulla. */
   launch: AgentLaunchResult | null;
+  /**
+   * Zeno è spento per il cliente e chi ordina può accenderlo (Capo, Manager assegnato): la casella ordini propone
+   * "Accendi Zeno per <cliente>" (dopo conferma accende e rimanda l'ordine). Assente = nessuna proposta.
+   */
+  offer?: { kind: 'enable_zeno'; clientId: Id; clientName: string } | null;
 }
 
 // ---- Chat della squadra ----

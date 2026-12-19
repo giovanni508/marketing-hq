@@ -15,7 +15,7 @@ export const PushKindSchema = z.enum(PUSH_KINDS);
 /** Etichette per la UI (le stesse parole dell'app, mai il contenuto). */
 export const PUSH_KIND_LABEL: Record<PushKind, string> = {
   draft: 'Bozza da decidere',
-  alert: 'Domanda o problema segnalato da un agente',
+  alert: 'Domanda o problema segnalato da un agente, o lavoro non partito',
   order: 'Ordine a Zeno finito',
   mention: 'Qualcuno mi menziona in chat',
 };

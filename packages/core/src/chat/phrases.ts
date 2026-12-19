@@ -84,7 +84,9 @@ export type SystemPhraseKey =
   | 'approvedEdited'
   | 'rejected'
   | 'executed'
-  | 'executionFailed';
+  | 'executionFailed'
+  | 'jobExpired'
+  | 'jobExpiredConnectors';
 
 const SYSTEM: Record<SystemPhraseKey, string> = {
   queued: '{hero} è in coda{client}: parte appena un computer con i collegamenti giusti è libero.',
@@ -96,6 +98,11 @@ const SYSTEM: Record<SystemPhraseKey, string> = {
   rejected: '{who} ha rifiutato «{title}» di {hero}{reason}.',
   executed: 'Eseguita: «{title}» ({hero}).',
   executionFailed: 'Esecuzione non riuscita: «{title}» ({hero}). Dettagli nella bozza.',
+  // job scaduto in coda (`expire_unclaimed_jobs`): nessun computer idoneo l'ha preso in tempo
+  jobExpired:
+    '{hero} non è partito{client}: nessun computer di una persona che può lavorare su questo cliente era acceso. {hint}, poi rilancia.',
+  jobExpiredConnectors:
+    '{hero} non è partito{client}: nessun computer con i collegamenti giusti lo ha preso. Accendi un computer con i connettori richiesti (di chi ha lanciato il lavoro, se è stato lanciato a mano), poi rilancia.',
 };
 
 /** Sostituisce `{chiave}` con i valori (le chiavi mancanti diventano stringa vuota). */

@@ -223,6 +223,8 @@ export class BackendService {
       displayName: m.display_name as string,
       email: m.email as string,
       avatarColor: (m.avatar_color as string | null) ?? null,
+      // questo servizio È il simulatore (PGlite, bot e telefono finti): un servizio su Supabase manda false
+      simulated: true,
     };
   }
 
@@ -491,9 +493,17 @@ export class BackendService {
       };
     } catch (e) {
       if (!(e instanceof RunnerRefusal && e.code === 'agent_not_active')) {
+        // Zeno spento per il cliente: la regola resta, ma chi può accenderlo (come il DB: Capo o Manager assegnato)
+        // riceve una proposta, che il browser mostra come pulsante con conferma
+        const canEnable = c.role === 'capo' || (c.role === 'manager' && this.assigned(c, order.clientId));
+        const offer =
+          e instanceof RunnerRefusal && e.code === 'agent_off_for_client' && client && canEnable
+            ? ({ kind: 'enable_zeno', clientId: client.id, clientName: client.name } as const)
+            : null;
         return {
           reply: e instanceof Error ? e.message : 'Non sono riuscito a passare l’ordine.',
           launch: null,
+          ...(offer ? { offer } : {}),
         };
       }
     }

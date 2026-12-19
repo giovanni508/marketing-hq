@@ -7,6 +7,7 @@ import { WorkOrb } from '@/components/work-orb';
 import { useDataSource } from '@/data/provider';
 import type { TelegramSimChat, TelegramSimInput, TelegramSimMessage } from '@/data/types';
 import { recentCommand } from '../code-store';
+import { voiceFormAfterSend } from './voice-state';
 
 const VOICE_MAX = 180;
 
@@ -71,7 +72,10 @@ export function Composer({
     setBusy(true);
     try {
       await onSend({ ...target, voice: { seconds: Math.round(n), transcript: say }, forwarded });
-      setForwarded(false);
+      // inviato: la casella del testo del vocale si svuota (se `onSend` lancia non si arriva qui e il testo resta)
+      const next = voiceFormAfterSend({ say, secs, forwarded });
+      setSay(next.say);
+      setForwarded(next.forwarded);
       onClearReply();
     } finally {
       setBusy(false);

@@ -3,7 +3,8 @@ import { safePushPath } from './paths.ts';
 import type { PushKind, PushPayload } from './types.ts';
 
 /** Argomento di una notifica: più fine del tipo scelto dalla persona (una domanda e un problema sono entrambi "alert"). */
-export type PushTopic = 'draft' | 'question' | 'alert' | 'order_done' | 'order_failed' | 'mention';
+export type PushTopic =
+  'draft' | 'question' | 'alert' | 'order_done' | 'order_failed' | 'mention' | 'job_expired';
 
 export const KIND_OF_TOPIC: Record<PushTopic, PushKind> = {
   draft: 'draft',
@@ -12,6 +13,8 @@ export const KIND_OF_TOPIC: Record<PushTopic, PushKind> = {
   order_done: 'order',
   order_failed: 'order',
   mention: 'mention',
+  // come "problema segnalato": chi ha spento gli avvisi dei problemi non riceve nemmeno questo
+  job_expired: 'alert',
 };
 
 const ONE: Record<PushTopic, string> = {
@@ -21,6 +24,7 @@ const ONE: Record<PushTopic, string> = {
   order_done: 'Ordine a Zeno finito',
   order_failed: 'Ordine a Zeno non riuscito',
   mention: 'Ti hanno menzionato in chat',
+  job_expired: 'Un lavoro non è partito: nessun computer idoneo acceso',
 };
 
 const MANY: Record<PushTopic, (n: number) => string> = {
@@ -30,6 +34,7 @@ const MANY: Record<PushTopic, (n: number) => string> = {
   order_done: (n) => `${n} ordini a Zeno finiti`,
   order_failed: (n) => `${n} ordini a Zeno non riusciti`,
   mention: (n) => `${n} menzioni in chat`,
+  job_expired: (n) => `${n} lavori non partiti: nessun computer idoneo acceso`,
 };
 
 /** Titolo uguale per tutte le notifiche: la lista dei messaggi sul telefono non dice altro. */
@@ -64,6 +69,7 @@ const LIST_PAGE: Record<PushTopic, string> = {
   order_done: '/live',
   order_failed: '/live',
   mention: '/chat',
+  job_expired: '/chat',
 };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -77,7 +83,11 @@ function urlOf(i: PushPayloadInput): string {
       return safePushPath(`/approvazioni?bozza=${t.draftId}`);
     if ((i.topic === 'order_done' || i.topic === 'order_failed') && t.runId && UUID.test(t.runId))
       return safePushPath(`/live/${t.runId}`);
-    if (['question', 'alert', 'mention'].includes(i.topic) && t.channel && CHANNEL.test(t.channel))
+    if (
+      ['question', 'alert', 'mention', 'job_expired'].includes(i.topic) &&
+      t.channel &&
+      CHANNEL.test(t.channel)
+    )
       return safePushPath(`/chat?canale=${encodeURIComponent(t.channel)}`);
   }
   return LIST_PAGE[i.topic];

@@ -49,6 +49,7 @@ import type { Topic } from '../src/data/source.ts';
 import { sweepDictations } from './dictation.ts';
 import { createFakeResponder, imageEstimate, videoEstimate } from './fake-claude.ts';
 import { Hub } from './hub.ts';
+import { JOB_EXPIRY_SECONDS_DEFAULT, sweepExpiredJobs } from './job-expiry.ts';
 import { WebPushSender } from './push/sender.ts';
 import { loadVapid, type VapidKeys } from './push/vapid.ts';
 import { openSimDb, repoRoot } from './sim-db.ts';
@@ -70,6 +71,11 @@ export interface RuntimeOptions {
   pollMs?: number;
   /** Avvia i worker in-process (default sì). */
   workers?: boolean;
+  /**
+   * Job che nessun computer idoneo prende: chiusi dopo `expireAfterSeconds` (default 15 minuti, minimo 60) con avviso
+   * in chat, notifica push e esito su Telegram; `sweepMs` ogni quanto controllare (default 60 s, `false` = a mano).
+   */
+  jobs?: { expireAfterSeconds?: number; sweepMs?: number | false };
   /**
    * Bot Telegram simulato: ogni quanto svuotare la coda (default 1 s) e lanciare `telegram_sweep` (default 60 s);
    * `false` = a mano (test). `appUrl` è `HQ_APP_URL` (default `http://localhost:3100`).
@@ -194,6 +200,8 @@ export interface Runtime {
   readonly transcriber: VoiceTranscriber | null;
   /** Pulizia delle dettature scadute (audio prima, riga poi); gira da sola ogni minuto. */
   sweepDictations(): Promise<number>;
+  /** Chiude i job che nessun computer idoneo ha preso e avvisa (chat, push, Telegram); gira da solo ogni minuto. */
+  sweepJobs(): Promise<number>;
   readonly bus: EventBus;
   readonly registry: AgentRegistry;
   /** Chat della squadra: il narratore (collegato al bus) scrive col ruolo service, le persone passano da `chatFor`. */
@@ -696,6 +704,17 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
     hub,
     transcriber,
     sweepDictations: () => sweepDictations(rt.gateway, tg().audio),
+    sweepJobs: () =>
+      sweepExpiredJobs({
+        workspaces: WORKSPACES,
+        jobs: service.jobs,
+        narrator: chatNarrator,
+        notifier,
+        hub,
+        telegramChanged: () => tg().changed(),
+        maxAgeSeconds: options.jobs?.expireAfterSeconds ?? JOB_EXPIRY_SECONDS_DEFAULT,
+        onLog: (line) => console.warn('[hq]', line),
+      }),
     bus,
     registry,
     chatNarrator,
@@ -745,6 +764,7 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
     },
     async close() {
       clearInterval(dictationSweep);
+      if (jobSweep) clearInterval(jobSweep);
       for (const w of workers) w.stop();
       notifier?.close();
       await notifier?.idle();
@@ -756,6 +776,12 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
   };
   const dictationSweep = setInterval(() => void rt.sweepDictations().catch(() => undefined), 60_000);
   dictationSweep.unref();
+  // job rimasti in coda perché nessun computer idoneo li prende: chiusi con avviso (come lo sweep delle dettature)
+  const jobSweep =
+    options.jobs?.sweepMs === false
+      ? null
+      : setInterval(() => void rt.sweepJobs().catch(() => undefined), options.jobs?.sweepMs ?? 60_000);
+  jobSweep?.unref();
   telegram = createTelegramServer({
     db: sim.db,
     hub,

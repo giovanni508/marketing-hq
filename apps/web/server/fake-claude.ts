@@ -11,6 +11,7 @@ import {
   sampleReviews,
 } from '@hq/core';
 import { estimateCost } from '@hq/costs';
+import { fakePlanDraft } from './fake-plan.ts';
 
 /**
  * Stima della spesa di `tony-stark.creativita-statiche` dal payload: servizio e modello indicati dalla bozza
@@ -421,6 +422,28 @@ function deliverBody(manifest: AgentManifest, info: RunInfo, now: Date): AgentRu
         { label: 'Listino e brief del cliente (simulati)', tool: 'playbook', url: null, retrievedAt: null },
       ],
     };
+  }
+
+  // Zeno: un piano in bozza (catena di passi dal catalogo) basato sul testo dell'ordine; l'ordine è un dato
+  if (manifest.id === 'nick-fury' && info.automationId === 'nick-fury.catena-da-obiettivo') {
+    const plan = fakePlanDraft(info.instructions ?? '', info.clientName);
+    if (plan) {
+      const n = (plan.payload as { passi: unknown[] }).passi.length;
+      return {
+        ...base,
+        status: 'ok',
+        summary: `Piano in bozza per ${who}: ${n} ${n === 1 ? 'passo' : 'passi'}, nessuna spesa. Aspetta l'ok in Approvazioni.`,
+        drafts: [plan],
+        sources: [
+          {
+            label: 'Ordine e catalogo delle automazioni attive (simulati)',
+            tool: 'playbook',
+            url: null,
+            retrievedAt: null,
+          },
+        ],
+      };
+    }
   }
 
   // Tutti gli altri agenti: un report breve, nessuna bozza.

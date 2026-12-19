@@ -18,7 +18,9 @@ import { useApp } from '@/lib/app-context';
 import { boxAfterSend, canSendOrder } from '@/lib/dictation';
 import { eur, num, relTime } from '@/lib/fmt';
 import { useNow } from '@/lib/hooks';
+import { enableZenoAndResend, type ZenoOffer } from '@/lib/zeno-offer';
 import { WorkOrb } from '../work-orb';
+import { ZenoOfferButton } from '../zeno-offer';
 import { DictationStatus, MicButton, useDictation, useDictationAvailability } from './dictation';
 
 export const STATE_LABEL: Record<AgentAnimState, string> = {
@@ -105,7 +107,14 @@ export function Console({ snap }: { snap: CaveSnapshot }) {
   const { workspaceId, clientId, role } = useApp();
   const [text, setText] = useState('');
   const [state, setState] = useState<'idle' | 'busy'>('idle');
-  const [reply, setReply] = useState<{ text: string; liveId: string | null } | null>(null);
+  const [reply, setReply] = useState<{
+    text: string;
+    liveId: string | null;
+    offer?: ZenoOffer | null;
+    orderText?: string;
+  } | null>(null);
+  const [offerBusy, setOfferBusy] = useState(false);
+  const [offerError, setOfferError] = useState<string | null>(null);
   const canOrder = role !== 'viewer';
   const n = snap.approvalsForMe;
   // microfono: il testo trascritto va SOLO nella casella (si rilegge e si corregge); l'invio resta alla persona
@@ -149,7 +158,13 @@ export function Console({ snap }: { snap: CaveSnapshot }) {
     setReply(null);
     try {
       const r = await ds.orderToFury(workspaceId, { text: t, clientId });
-      setReply({ text: r.reply, liveId: r.launch ? liveIdOf(r.launch) : null });
+      setReply({
+        text: r.reply,
+        liveId: r.launch ? liveIdOf(r.launch) : null,
+        offer: r.offer ?? null,
+        orderText: t,
+      });
+      setOfferError(null);
       // se nel frattempo è arrivato testo dettato non lo si cancella: resta solo ciò che è stato aggiunto
       setText((cur) => boxAfterSend(cur, t));
     } catch (e) {
@@ -159,6 +174,27 @@ export function Console({ snap }: { snap: CaveSnapshot }) {
       });
     } finally {
       setState('idle');
+    }
+  }
+
+  // "Accendi Zeno per <cliente>" (dopo la conferma nel pulsante): accende e rimanda lo stesso ordine
+  async function enableZeno(offer: ZenoOffer, orderText: string) {
+    if (!workspaceId) return;
+    setOfferBusy(true);
+    setOfferError(null);
+    try {
+      const r = await enableZenoAndResend(ds, workspaceId, offer, orderText);
+      setReply({
+        text: r.reply,
+        liveId: r.launch ? liveIdOf(r.launch) : null,
+        offer: r.offer ?? null,
+        orderText,
+      });
+      if (r.launch) setText((cur) => (cur.trim() === orderText ? '' : cur));
+    } catch (e) {
+      setOfferError(e instanceof Error ? e.message : 'Non sono riuscito ad accendere Zeno.');
+    } finally {
+      setOfferBusy(false);
     }
   }
 
@@ -284,6 +320,15 @@ export function Console({ snap }: { snap: CaveSnapshot }) {
                   <Link href={`/live/${reply.liveId}`} className="font-semibold underline underline-offset-2">
                     Guarda in Live
                   </Link>
+                ) : null}
+                {reply.offer && reply.orderText ? (
+                  <ZenoOfferButton
+                    key={reply.offer.clientId}
+                    offer={reply.offer}
+                    busy={offerBusy}
+                    error={offerError}
+                    onConfirm={() => void enableZeno(reply.offer as ZenoOffer, reply.orderText as string)}
+                  />
                 ) : null}
               </Balloon>
             ) : null}
