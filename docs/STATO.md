@@ -39,7 +39,7 @@ _Ultimo aggiornamento: 2026-12-19, architetto (revisione dell'integrazione, `rev
 | frontend (backend) | Sonnet | `feat/frontend-backend` → `review/frontend-backend` | Contratti 1.1 nella UI, `BackendDataSource` su PGlite + coda + runner simulato, RPC e SSE protetti, giro completo nel browser | ✅ revisionato (6 correzioni) e unito su `main` (`bc1d9a9`) |
 | backend (2) | Sonnet | `feat/backend-2` → `review/backend-2` | Validazione completa delle bozze (Ajv strict), "da verificare" per Meta, errori nei risultati, impostazioni delle run, `@hq/runtime`, job di pubblicazione dei post | ✅ revisionato (4 correzioni) e unito su `main` (`fa7b02b`) |
 | backend (3) | Sonnet | `feat/backend-3` → `review/backend-3` | Conferma di spesa SMS legata a chi lancia, ripresa delle pubblicazioni senza doppioni, idempotenza ricavata lato server, segmenti SMS, schemi chiusi, test instabile | ✅ revisionato (5 correzioni) e unito su `main` (`5e32bfb`) |
-| prompt-engineer (3) | Opus | `feat/prompts-3` (worktree, da `2c931b0`) | `inputSchema` per le 14 azioni `action`/`spend` che ne erano prive (decisione 86) | 🔨 al lavoro |
+| prompt-engineer (3) | Opus | `feat/prompts-3` | `inputSchema` chiusi per le 14 azioni `action`/`spend` (decisione 86), esempi di payload nei prompt, test con payload validi e quasi giusti | ✅ fatto (`8fe0cc0`), in revisione |
 | documentazione | Haiku | — | README, changelog | 🕒 a fine fase |
 
 ## Blocchi
