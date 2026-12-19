@@ -1,0 +1,136 @@
+import type { ChatMessage } from '@hq/core/browser';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it, vi } from 'vitest';
+import { segmentsOf } from '@/lib/chat';
+import { MessageRow } from './message';
+
+const ME = '00000000-0000-4000-8000-0000000000a1';
+const NILO_RUN = '00000000-0000-4000-8000-0000000000b1';
+
+const base: ChatMessage = {
+  id: '00000000-0000-4000-8000-0000000000d1',
+  workspaceId: '00000000-0000-4000-8000-000000000002',
+  channel: 'squadra',
+  clientId: null,
+  author: { type: 'agent', agentSlug: 'clark-kent' },
+  authorName: 'Nilo',
+  kind: 'status',
+  text: 'Sto leggendo le recensioni.',
+  mentions: [],
+  proposals: [],
+  runId: null,
+  draftId: null,
+  replyTo: null,
+  dedupeKey: null,
+  createdAt: '2026-12-19T10:30:00.000Z',
+};
+const render = (m: Partial<ChatMessage>, props: { grouped?: boolean; compact?: boolean } = {}) =>
+  renderToStaticMarkup(
+    <ol>
+      <MessageRow
+        m={{ ...base, ...m }}
+        me={ME}
+        grouped={props.grouped ?? false}
+        launched={new Set()}
+        onLaunch={vi.fn()}
+        compact={props.compact ?? false}
+      />
+    </ol>,
+  );
+
+describe('chat: messaggi come vignette', () => {
+  it('mostra il nome dell’eroe, piccolo l’agente e il ruolo', () => {
+    const html = render({});
+    expect(html).toContain('Nilo');
+    expect(html).toContain('Clark Kent');
+    expect(html.toLowerCase()).toContain('recensioni');
+  });
+
+  it('stile diverso per tipo di messaggio', () => {
+    expect(render({ kind: 'status' })).toContain('balloon-quiet');
+    expect(render({ kind: 'alert', text: 'Meta Ads è giallo' })).toContain('balloon-alert');
+    expect(render({ kind: 'result', text: 'Fatto' })).toContain('Risultato');
+    const human = render({
+      kind: 'human',
+      author: { type: 'person', userId: ME },
+      authorName: 'Giovanni',
+    });
+    expect(human).toContain('balloon-human');
+    expect(human).toContain('flex-row-reverse');
+    expect(render({ author: { type: 'system' }, authorName: 'HQ', text: 'Nilo è in coda.' })).toContain('HQ');
+  });
+
+  it('il passaggio mostra la freccia verso l’agente menzionato', () => {
+    const html = render({
+      kind: 'handoff',
+      text: 'Passo la palla a @Kai.',
+      mentions: [{ type: 'agent', agentSlug: 'tony-stark', label: '@Kai' }],
+    });
+    expect(html).toContain('prende il testimone');
+    expect(html).toContain('href="/agenti/tony-stark"');
+  });
+
+  it('menzioni evidenziate e cliccabili, collegamenti a run e bozza', () => {
+    const html = render({
+      kind: 'result',
+      text: 'Bozza pronta, @Giovanni.',
+      mentions: [{ type: 'person', userId: ME, label: '@Giovanni' }],
+      runId: NILO_RUN,
+      draftId: '00000000-0000-4000-8000-0000000000e1',
+    });
+    expect(html).toContain('class="mention');
+    expect(html).toContain(`href="/live/${NILO_RUN}"`);
+    expect(html).toContain('href="/approvazioni?bozza=00000000-0000-4000-8000-0000000000e1"');
+    expect(render({ runId: NILO_RUN }, { compact: true })).not.toContain('/live/');
+  });
+
+  it('le proposte di lavoro mostrano "Lancia" (che apre il passo di conferma, mai un lancio)', () => {
+    const html = render({
+      kind: 'human',
+      author: { type: 'person', userId: ME },
+      authorName: 'Giovanni',
+      text: '@Nilo rispondi alle recensioni',
+      mentions: [{ type: 'agent', agentSlug: 'clark-kent', label: '@Nilo' }],
+      proposals: [{ agentSlug: 'clark-kent', clientId: null, text: 'rispondi alle recensioni' }],
+    });
+    expect(html).toContain('Lancia Nilo');
+    expect(
+      render(
+        {
+          kind: 'human',
+          author: { type: 'person', userId: ME },
+          authorName: 'G',
+          proposals: [{ agentSlug: 'clark-kent', clientId: null, text: 'x' }],
+        },
+        { compact: true },
+      ),
+    ).not.toContain('Lancia');
+  });
+
+  it('il testo delle persone è testo semplice: niente HTML né link interpretati', () => {
+    const html = render({
+      kind: 'human',
+      author: { type: 'person', userId: ME },
+      authorName: 'Giovanni',
+      text: 'guarda https://example.com/x e &lt;b&gt;grassetto&lt;/b&gt;',
+    });
+    expect(html).not.toContain('<a href="https://example.com');
+    expect(html).not.toContain('<b>');
+    expect(html).toContain('https://example.com/x');
+  });
+
+  it('i messaggi dello stesso autore ravvicinati non ripetono nome e avatar', () => {
+    expect(render({}, { grouped: true })).not.toContain('font-display');
+  });
+});
+
+describe('chat: testo con menzioni', () => {
+  it('spezza il testo sulle etichette scritte, senza toccare le parole simili', () => {
+    const segs = segmentsOf('Ciao @Kai e @Kaitlyn, vai @kai!', [
+      { type: 'agent', agentSlug: 'tony-stark', label: '@Kai' },
+    ]);
+    const hits = segs.filter((s) => 'mention' in s).map((s) => s.text);
+    expect(hits).toEqual(['@Kai', '@kai']);
+    expect(segs.map((s) => s.text).join('')).toBe('Ciao @Kai e @Kaitlyn, vai @kai!');
+  });
+});

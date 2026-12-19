@@ -48,7 +48,7 @@ async function startServer() {
       ...process.env,
       HQ_MODE: 'simulated',
       HQ_POLL_MS: '600',
-      HQ_LLM_DELAY_MS: '2500',
+      HQ_LLM_DELAY_MS: '14000',
       NODE_ENV: 'production',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -107,6 +107,12 @@ async function open(w, h, { mobile = false, path, client = PILOT } = {}) {
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(String(e)));
+  page.on('response', async (r) => {
+    if (r.status() >= 400 && r.url().includes('/api/hq'))
+      errors.push(
+        `${r.status()} ${r.request().postData()?.slice(0, 160)} ${(await r.text().catch(() => '')).slice(0, 160)}`,
+      );
+  });
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   await page.goto(`${base}${path}`, { waitUntil: 'domcontentloaded' });
   return { ctx, page, errors };
@@ -126,14 +132,19 @@ async function main() {
   await startServer();
   browser = await chromium.launch({
     channel: process.env.PW_CHANNEL ?? 'msedge',
-    args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-webgl'],
+    args: [
+      '--use-angle=swiftshader',
+      '--enable-unsafe-swiftshader',
+      '--ignore-gpu-blocklist',
+      '--enable-webgl',
+    ],
   });
   const problems = [];
 
   // 1. Caverna 3D aperta (pannello e fumetto) e Chat aperta, entrambe a 1440, prima del lancio
   const cave = await open(1440, 900, { path: '/caverna?vista=3d' });
   await cave.page
-    .waitForFunction(() => performance.getEntriesByName('hq-cave-ready').length > 0, null, { timeout: 90000 })
+    .waitForFunction(() => performance.getEntriesByName('hq-cave-ready').length > 0, null, { timeout: 150000 })
     .catch(() => {});
   const chat = await open(1440, 900, { path: `/chat?canale=${encodeURIComponent(CH)}` });
   await chat.page.getByRole('heading', { name: /#palestra-demo-pilota/ }).waitFor({ timeout: 30000 });
@@ -150,7 +161,9 @@ async function main() {
 
   // fumetto nella scena 3D e pannello nella Caverna
   const bubble = cave.page.getByTestId('cave-bubble').first();
-  await bubble.waitFor({ timeout: 60000 }).catch(() => problems.push('il fumetto 3D non è comparso entro 60 s'));
+  await bubble
+    .waitFor({ timeout: 60000 })
+    .catch(() => problems.push('il fumetto 3D non è comparso entro 60 s'));
   if (await bubble.isVisible().catch(() => false)) {
     await cave.page.waitForTimeout(600);
     await shot(cave.page, '03-caverna-fumetto-3d-1440');
@@ -158,7 +171,10 @@ async function main() {
   }
 
   // 3. fine della run: bozza pronta, messaggio dell'agente
-  await chat.page.getByText(/serve l’ok/).first().waitFor({ timeout: 90000 });
+  await chat.page
+    .getByText(/serve l’ok/)
+    .first()
+    .waitFor({ timeout: 150000 });
   await chat.page.waitForTimeout(600);
   await shot(chat.page, '02-chat-bozza-pronta-1440');
   await cave.page.getByRole('tab', { name: /Chat/ }).first().waitFor();
@@ -171,11 +187,15 @@ async function main() {
   await chat.page.getByRole('listbox').getByRole('option').first().waitFor();
   await shot(chat.page, '05-chat-suggerimenti-menzione-1440');
   await box.press('Enter');
+  await sleep(400);
   await box.pressSequentially('rispondi alle recensioni di oggi con tono caloroso', { delay: 10 });
   await box.press('Enter');
   const launchBtn = chat.page.getByRole('button', { name: /Lancia Nilo/ }).first();
   await launchBtn.waitFor({ timeout: 15000 });
-  check(true, 'una menzione di un agente crea una proposta con il pulsante "Lancia" (nessun lancio automatico)');
+  check(
+    true,
+    'una menzione di un agente crea una proposta con il pulsante "Lancia" (nessun lancio automatico)',
+  );
   const runsBefore = (await rpc(chat.ctx, 'listRuns', SP)).length;
   await launchBtn.click();
   await chat.page.getByRole('dialog').waitFor();
@@ -190,7 +210,10 @@ async function main() {
   const first = drafts.find((d) => d.draft.status === 'pending' && d.draft.agentSlug === 'clark-kent');
   if (first) {
     await rpc(chat.ctx, 'decideDraft', SP, first.draft.id, { action: 'approve' });
-    await chat.page.getByText(/ha approvato «/).first().waitFor({ timeout: 15000 });
+    await chat.page
+      .getByText(/ha approvato «/)
+      .first()
+      .waitFor({ timeout: 15000 });
     check(true, 'l’approvazione pubblica draft.approved e la chat scrive "approvata"');
     await shot(chat.page, '07-chat-approvata-1440');
   }
@@ -211,7 +234,11 @@ async function main() {
   await mob.page.getByTestId('chat-typing').waitFor({ timeout: 60000 });
   await mob.page.waitForTimeout(1000);
   await shot(mob.page, '11-chat-sta-scrivendo-390');
-  await mobCave.page.getByTestId('cave-bubble').first().waitFor({ timeout: 60000 }).catch(() => problems.push('fumetto 2D assente'));
+  await mobCave.page
+    .getByTestId('cave-bubble')
+    .first()
+    .waitFor({ timeout: 60000 })
+    .catch(() => problems.push('fumetto 2D assente'));
   await mobCave.page.waitForTimeout(500);
   await shot(mobCave.page, '12-caverna-2d-fumetto-390', { fullPage: true });
   const ov2 = await mobCave.page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -221,12 +248,23 @@ async function main() {
   const rm = await open(1440, 900, { path: '/caverna?vista=2d' });
   await rm.page.emulateMedia({ reducedMotion: 'reduce' });
   await rm.page.getByRole('tab', { name: /Chat/ }).first().waitFor({ timeout: 30000 });
-  await rm.page.getByTestId('cave-bubble').first().waitFor({ timeout: 60000 }).catch(() => problems.push('fumetto 2D (1440) assente'));
+  await rm.page.waitForTimeout(1500);
+  await rpc(chat.ctx, 'launchAgent', SP, { agentSlug: 'clark-kent', clientId: PILOT });
+  await rm.page
+    .getByTestId('cave-bubble')
+    .first()
+    .waitFor({ timeout: 60000 })
+    .catch(() => problems.push('fumetto 2D (1440) assente'));
   await rm.page.waitForTimeout(500);
   await shot(rm.page, '13-caverna-2d-fumetto-1440');
 
   console.log(problems.length ? `PROBLEMI:\n- ${problems.join('\n- ')}` : 'nessun problema rilevato');
-  for (const [n, c] of [['caverna', cave], ['chat', chat], ['mobile', mob], ['mobile-caverna', mobCave]])
+  for (const [n, c] of [
+    ['caverna', cave],
+    ['chat', chat],
+    ['mobile', mob],
+    ['mobile-caverna', mobCave],
+  ])
     if (c.errors.length) console.log(`errori nella console (${n}):`, c.errors.slice(0, 4));
   await browser.close();
 }

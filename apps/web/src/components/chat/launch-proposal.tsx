@@ -27,23 +27,63 @@ export function LaunchProposalSheet({
   onClose: () => void;
   onLaunched: () => void;
 }) {
+  return (
+    <Sheet
+      open={proposal != null}
+      onOpenChange={(o) => {
+        if (!o) onClose();
+      }}
+      title={
+        proposal
+          ? `Lanciare ${agentOf(proposal.agentSlug)?.hero.name ?? 'un agente'}?`
+          : 'Lanciare un agente?'
+      }
+      description="Dalla chat non parte nulla da solo: conferma qui e si apre il Live."
+      side="right"
+    >
+      {proposal ? (
+        <ProposalBody
+          workspaceId={workspaceId}
+          proposal={proposal}
+          clientName={clientName}
+          onClose={onClose}
+          onLaunched={onLaunched}
+        />
+      ) : null}
+    </Sheet>
+  );
+}
+
+/** Contenuto del passo di conferma: la lettura dei blocchi parte solo quando c'è una proposta aperta. */
+function ProposalBody({
+  workspaceId,
+  proposal,
+  clientName,
+  onClose,
+  onLaunched,
+}: {
+  workspaceId: Id;
+  proposal: ChatWorkProposal;
+  clientName: string | null;
+  onClose: () => void;
+  onLaunched: () => void;
+}) {
   const ds = useDataSource();
   const router = useRouter();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const entry = proposal ? agentOf(proposal.agentSlug) : undefined;
+  const entry = agentOf(proposal.agentSlug);
   // il dettaglio dà i motivi che bloccano il lancio (agente spento, connettore mancante, ruolo)
   const detail = useQuery(
-    proposal ? workspaceId : null,
+    workspaceId,
     ['agents', 'connectors'],
-    (d) => d.getAgentDetail(workspaceId, proposal?.agentSlug as string, proposal?.clientId ?? null),
-    [workspaceId, proposal?.agentSlug, proposal?.clientId],
+    (d) => d.getAgentDetail(workspaceId, proposal.agentSlug, proposal.clientId),
+    [workspaceId, proposal.agentSlug, proposal.clientId],
   );
   const blockers = detail.data?.launchBlockers ?? [];
 
   const launch = async () => {
-    if (!proposal) return;
     setBusy(true);
     setError(null);
     try {
@@ -64,19 +104,8 @@ export function LaunchProposalSheet({
   };
 
   return (
-    <Sheet
-      open={proposal != null}
-      onOpenChange={(o) => {
-        if (!o) {
-          setError(null);
-          onClose();
-        }
-      }}
-      title={entry ? `Lanciare ${entry.hero.name}?` : 'Lanciare un agente?'}
-      description="Dalla chat non parte nulla da solo: conferma qui e si apre il Live."
-      side="right"
-    >
-      {entry && proposal ? (
+    <>
+      {entry ? (
         <div className="flex flex-col gap-4">
           <div className="flex items-center gap-3">
             <AgentAvatar name={entry.name} color={entry.color} size={52} />
@@ -128,6 +157,6 @@ export function LaunchProposalSheet({
           </div>
         </div>
       ) : null}
-    </Sheet>
+    </>
   );
 }

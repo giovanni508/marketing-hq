@@ -86,8 +86,11 @@ export function Composer({
   const options = useMemo(() => {
     if (!cur) return [];
     const q = fold(cur.query);
+    // prima chi inizia con quello che scrivi (@Ni → Nilo), poi chi lo contiene (Giovanni)
+    const starts = (o: Mentionable) => !q || fold(o.token).startsWith(q);
     return all
-      .filter((o) => !q || fold(o.token).startsWith(q) || fold(o.agentName ?? o.name).includes(q))
+      .filter((o) => starts(o) || fold(o.agentName ?? o.name).includes(q))
+      .sort((a, b) => Number(starts(b)) - Number(starts(a)))
       .slice(0, 6);
   }, [all, cur]);
   const open = options.length > 0;

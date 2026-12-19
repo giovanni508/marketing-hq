@@ -241,7 +241,13 @@ function Chip({
       </span>
       {bubble && lit && !wide ? (
         // il fumetto della chat, sulla vignetta: stessa regola della scena 3D (ultimo messaggio, per qualche secondo)
-        <span className="pointer-events-none absolute bottom-full left-1/2 z-30 mb-2.5 w-48 -translate-x-1/2">
+        <span
+          className={cn(
+            'pointer-events-none absolute left-1/2 z-30 w-48 -translate-x-1/2',
+            // in alto la vignetta sta sul bordo: il fumetto si apre sotto per non uscire dalla scena
+            parseFloat(project2d(slot.angle).top) < 40 ? 'top-full mt-4' : 'bottom-full mb-2.5',
+          )}
+        >
           <ChatBalloon bubble={bubble} name={e.hero.name} color={e.color} />
         </span>
       ) : pilot && s.available && !off && s.message && s.state !== 'idle' ? (

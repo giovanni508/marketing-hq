@@ -202,7 +202,7 @@ function TopBar() {
   ]);
   return (
     <header className="sticky top-10 z-20 flex h-14 items-center gap-2 border-b-2 border-ink bg-cave/90 px-4 backdrop-blur-sm sm:gap-3 sm:px-6 md:top-0 lg:px-8">
-      <Link href="/caverna" className="md:hidden" aria-label="Caverna">
+      <Link href="/caverna" className="hidden" aria-label="Caverna">
         <Logo compact />
       </Link>
       <Details
@@ -213,7 +213,7 @@ function TopBar() {
             type="button"
             className="flex h-9 items-center gap-2 rounded-ink border-2 border-ink bg-surface-2 px-3 text-sm font-semibold hover:bg-surface-3"
           >
-            <span className="max-w-32 truncate">{workspace?.name}</span>
+            <span className="max-w-24 truncate sm:max-w-32">{workspace?.name}</span>
             <CaretDown size={12} aria-hidden />
           </button>
         }
