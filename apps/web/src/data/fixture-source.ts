@@ -36,6 +36,7 @@ import {
   type WorkspaceSettings,
 } from '@hq/core/browser';
 import * as F from '@hq/core/fixtures';
+import { validateOptions } from '../lib/options.ts';
 import { automationDefault, automationsOf, optionsFor, pruneOptions } from './agent-manifests.ts';
 import { CONNECTOR_META, connectorName, DEMO_REACH } from './connectors-meta.ts';
 import { nextCronRun } from './cron.ts';
@@ -1328,6 +1329,9 @@ export class FixtureDataSource implements DataSource {
     if (!entry) throw new DataError('not_found', 'Agente non trovato.');
     const blockers = this.launchBlockers(ws, entry, input.clientId);
     if (blockers.length) throw new DataError('blocked', blockers[0] as string);
+    const opt = optionsFor(entry.slug);
+    const errs = Object.values(validateOptions(opt.schema, ws.optionValues.get(entry.slug) ?? opt.values));
+    if (errs.length) throw new DataError('invalid', `Opzioni non valide: ${errs[0]}`);
     const n = this.now().toISOString();
     const run: Run = {
       id: uuid(),
