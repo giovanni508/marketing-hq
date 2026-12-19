@@ -25,7 +25,7 @@ const ADD_COMMAND: Record<string, string> = {
 };
 
 export default function OnboardingPage() {
-  const { ready, session, workspaceId } = useApp();
+  const { ready, session, workspaceId, loadError } = useApp();
   const ds = useDataSource();
   const router = useRouter();
   const [step, setStep] = useState(0);
@@ -35,10 +35,10 @@ export default function OnboardingPage() {
   ]);
 
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || loadError) return;
     if (!session) router.replace('/login');
     else if (!workspaceId) router.replace('/workspace');
-  }, [ready, session, workspaceId, router]);
+  }, [ready, loadError, session, workspaceId, router]);
 
   const by = (id: string): ConnectorView | undefined => q.data?.find((c) => c.id === id);
 

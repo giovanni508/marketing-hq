@@ -7,6 +7,9 @@ import type { Id, Session, WorkspaceMembership } from '@/data/types';
 
 interface AppState {
   ready: boolean;
+  /** Messaggio se sessione o iscrizioni non si caricano (non è un logout). */
+  loadError: string | null;
+  retry: () => void;
   session: Session | null;
   memberships: WorkspaceMembership[];
   workspaceId: Id | null;
@@ -52,6 +55,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [memberships, setMemberships] = useState<WorkspaceMembership[]>([]);
   const [workspaceId, setWorkspaceId] = useState<Id | null>(null);
   const [clientId, setClientIdState] = useState<Id | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   const load = useCallback(
     async (s: Session | null) => {
@@ -73,23 +78,29 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [ds],
   );
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `attempt` rilancia il caricamento dopo "Riprova"
   useEffect(() => {
     let off = false;
+    setLoadError(null);
     ds.getSession()
       .then((s) => load(s))
-      .catch(() => setSession(null))
+      .catch((e) => {
+        if (!off) setLoadError(e instanceof Error ? e.message : 'Non riesco a caricare i dati dell’account.');
+      })
       .finally(() => {
         if (!off) setReady(true);
       });
     return () => {
       off = true;
     };
-  }, [ds, load]);
+  }, [ds, load, attempt]);
 
   const value = useMemo<AppState>(() => {
     const m = memberships.find((x) => x.workspace.id === workspaceId);
     return {
       ready,
+      loadError,
+      retry: () => setAttempt((n) => n + 1),
       session,
       memberships,
       workspaceId,
@@ -116,7 +127,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         await load(null);
       },
     };
-  }, [ready, session, memberships, workspaceId, clientId, ds, load]);
+  }, [ready, loadError, session, memberships, workspaceId, clientId, ds, load]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

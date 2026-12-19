@@ -1,0 +1,97 @@
+{
+  "tony-stark": {
+    "n": "01",
+    "color": "#E63946",
+    "label": "Annunci e creatività"
+  },
+  "clark-kent": {
+    "n": "02",
+    "color": "#3A86FF",
+    "label": "Recensioni"
+  },
+  "charles-xavier": {
+    "n": "03",
+    "color": "#8338EC",
+    "label": "Briefing"
+  },
+  "alfred": {
+    "n": "04",
+    "color": "#FFBE0B",
+    "label": "Apprendimento"
+  },
+  "bruce-wayne": {
+    "n": "05",
+    "color": "#5C677D",
+    "label": "Concorrenza"
+  },
+  "peter-parker": {
+    "n": "06",
+    "color": "#FB5607",
+    "label": "Sito e SEO"
+  },
+  "wanda-maximoff": {
+    "n": "07",
+    "color": "#FF006E",
+    "label": "Social e piano editoriale"
+  },
+  "kara-danvers": {
+    "n": "08",
+    "color": "#00B4D8",
+    "label": "Community e reel"
+  },
+  "bruce-banner": {
+    "n": "09",
+    "color": "#38B000",
+    "label": "KPI e redditività"
+  },
+  "steve-rogers": {
+    "n": "10",
+    "color": "#4361EE",
+    "label": "Assistenza"
+  },
+  "natasha-romanoff": {
+    "n": "11",
+    "color": "#C9184A",
+    "label": "Preventivi e fatture"
+  },
+  "dinah-lance": {
+    "n": "12",
+    "color": "#B5179E",
+    "label": "Voce"
+  },
+  "oliver-queen": {
+    "n": "13",
+    "color": "#2D9C5A",
+    "label": "Budget ads"
+  },
+  "barry-allen": {
+    "n": "14",
+    "color": "#FFD60A",
+    "label": "Ufficio"
+  },
+  "diana-prince": {
+    "n": "15",
+    "color": "#E85D04",
+    "label": "Traduzioni"
+  },
+  "victor-stone": {
+    "n": "16",
+    "color": "#2EC4B6",
+    "label": "Connessioni"
+  },
+  "stephen-strange": {
+    "n": "17",
+    "color": "#7209B7",
+    "label": "Landing, funnel ed email"
+  },
+  "giovanni": {
+    "n": "18",
+    "color": "#F48C06",
+    "label": "Costruttore GHL"
+  },
+  "nick-fury": {
+    "n": "19",
+    "color": "#9AA5B1",
+    "label": "Orchestratore"
+  }
+}

@@ -3,48 +3,10 @@
 import type { JsonObject, JsonSchemaObject } from '@hq/core/browser';
 import { Field, Input, Select, Textarea, Toggle } from '@hq/ui';
 import { useId } from 'react';
+import type { Prop } from '@/lib/options';
+import { validateOptions } from '@/lib/options';
 
-type Prop = Record<string, unknown> & {
-  type?: string;
-  title?: string;
-  description?: string;
-  enum?: string[];
-  items?: { enum?: string[] };
-  minimum?: number;
-  maximum?: number;
-  pattern?: string;
-  format?: string;
-};
-
-/** Valida i valori rispetto allo schema (campi obbligatori, minimi/massimi, pattern). */
-export function validateOptions(schema: JsonSchemaObject, values: JsonObject): Record<string, string> {
-  const errors: Record<string, string> = {};
-  for (const [key, raw] of Object.entries(schema.properties)) {
-    const p = raw as Prop;
-    const v = values[key];
-    const label = p.title ?? key;
-    if (schema.required?.includes(key) && (v == null || v === '')) errors[key] = `${label} è obbligatorio.`;
-    else if ((p.type === 'integer' || p.type === 'number') && v != null && v !== '') {
-      const n = Number(v);
-      if (Number.isNaN(n)) errors[key] = `${label} deve essere un numero.`;
-      else if (p.minimum != null && n < p.minimum)
-        errors[key] = `${label} non può essere sotto ${p.minimum}.`;
-      else if (p.maximum != null && n > p.maximum) errors[key] = `${label} non può superare ${p.maximum}.`;
-      else if (p.type === 'integer' && !Number.isInteger(n))
-        errors[key] = `${label} deve essere un numero intero.`;
-    } else if (
-      p.type === 'string' &&
-      typeof v === 'string' &&
-      v &&
-      p.pattern &&
-      !new RegExp(p.pattern).test(v)
-    ) {
-      errors[key] =
-        key === 'orario' ? 'Usa il formato HH:MM, ad esempio 08:00.' : `${label} non ha il formato corretto.`;
-    }
-  }
-  return errors;
-}
+export { validateOptions };
 
 /** Form generato dal JSON Schema delle opzioni dell'agente. */
 export function SchemaForm({
@@ -120,6 +82,65 @@ export function SchemaForm({
             </fieldset>
           );
         }
+        if (p.type === 'array' && !p.items?.enum)
+          return (
+            <Field
+              key={key}
+              label={label}
+              hint={p.description ? `${p.description} Una voce per riga.` : 'Una voce per riga.'}
+              error={err}
+            >
+              {({ id, describedBy }) => (
+                <Textarea
+                  id={id}
+                  rows={Math.min(6, Math.max(3, (Array.isArray(v) ? v.length : 0) + 1))}
+                  defaultValue={Array.isArray(v) ? v.join('\n') : ''}
+                  disabled={disabled}
+                  onChange={(e) =>
+                    set(
+                      key,
+                      e.target.value
+                        .split('\n')
+                        .map((x) => x.trim())
+                        .filter(Boolean),
+                    )
+                  }
+                  aria-describedby={describedBy}
+                />
+              )}
+            </Field>
+          );
+        if (p.type === 'object')
+          return (
+            <Field
+              key={key}
+              label={label}
+              hint={`${p.description ? `${p.description} ` : ''}Una riga per voce, nel formato nome = valore (es. CPL = 12).`}
+              error={err}
+            >
+              {({ id, describedBy }) => (
+                <Textarea
+                  id={id}
+                  rows={3}
+                  defaultValue={Object.entries((v ?? {}) as Record<string, unknown>)
+                    .map(([k, x]) => `${k} = ${x}`)
+                    .join('\n')}
+                  disabled={disabled}
+                  onChange={(e) => {
+                    const o: Record<string, number | string> = {};
+                    for (const line of e.target.value.split('\n')) {
+                      const [k, ...rest] = line.split('=');
+                      const name = k?.trim();
+                      const val = rest.join('=').trim();
+                      if (name && val !== '') o[name] = Number.isNaN(Number(val)) ? val : Number(val);
+                    }
+                    set(key, o);
+                  }}
+                  aria-describedby={describedBy}
+                />
+              )}
+            </Field>
+          );
         return (
           <Field key={key} label={label} hint={p.description} error={err}>
             {({ id, describedBy, invalid }) =>
@@ -131,6 +152,7 @@ export function SchemaForm({
                   onChange={(e) => set(key, e.target.value)}
                   aria-describedby={describedBy}
                 >
+                  {v == null || v === '' ? <option value="">Scegli…</option> : null}
                   {p.enum.map((o) => (
                     <option key={o} value={o}>
                       {o}
@@ -150,7 +172,8 @@ export function SchemaForm({
                 <Input
                   id={id}
                   type="number"
-                  inputMode="numeric"
+                  step={p.type === 'integer' ? 1 : 'any'}
+                  inputMode={p.type === 'integer' ? 'numeric' : 'decimal'}
                   min={p.minimum}
                   max={p.maximum}
                   value={v == null ? '' : String(v)}
@@ -163,6 +186,7 @@ export function SchemaForm({
               ) : (
                 <Input
                   id={id}
+                  type={p.format === 'email' ? 'email' : p.format === 'uri' ? 'url' : 'text'}
                   value={String(v ?? '')}
                   disabled={disabled}
                   onChange={(e) => set(key, e.target.value)}

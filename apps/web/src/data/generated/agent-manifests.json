@@ -1,0 +1,2099 @@
+{
+  "alfred": {
+    "options": {
+      "type": "object",
+      "properties": {
+        "soglia_auto_classificazione": {
+          "type": "number",
+          "title": "Confidenza minima per applicare la classificazione",
+          "minimum": 0.5,
+          "maximum": 1,
+          "default": 0.8
+        },
+        "run_minime_per_lezione": {
+          "type": "integer",
+          "title": "Run minime a sostegno di una lezione",
+          "minimum": 2,
+          "maximum": 50,
+          "default": 5
+        }
+      },
+      "additionalProperties": false
+    },
+    "optionDefaults": {
+      "soglia_auto_classificazione": 0.8,
+      "run_minime_per_lezione": 5
+    },
+    "automations": [
+      {
+        "id": "alfred.valutazione-run",
+        "number": 73,
+        "name": "Valutazione e punteggio di ogni run",
+        "trigger": {
+          "type": "event",
+          "event": "run.finished"
+        },
+        "tools": [
+          "hq-memory"
+        ],
+        "level": "read",
+        "phase1": "active",
+        "defaultEnabled": true,
+        "outputFolder": null,
+        "options": {
+          "pesi": {
+            "autovalutazione": 0.3,
+            "feedback_umano": 0.5,
+            "kpi": 0.2
+          }
+        }
+      },
+      {
+        "id": "alfred.lezioni-notturne",
+        "number": 74,
+        "name": "Lezioni da approvazioni, modifiche e KPI",
+        "trigger": {
+          "type": "schedule",
+          "cron": "0 2 * * *",
+          "timezone": "Europe/Rome"
+        },
+        "tools": [
+          "hq-memory"
+        ],
+        "level": "draft",
+        "phase1": "coming_soon",
+        "defaultEnabled": false,
+        "outputFolder": null,
+        "options": {}
+      },
+      {
+        "id": "alfred.classificazione-settore",
+        "number": 75,
+        "name": "Classificazione del cliente per settore",
+        "trigger": {
+          "type": "event",
+          "event": "client.created"
+        },
+        "tools": [
+          "web",
+          "google-drive"
+        ],
+        "level": "draft",
+        "phase1": "active",
+        "defaultEnabled": true,
+        "outputFolder": null,
+        "options": {
+          "soglia_auto": 0.8
+        }
+      },
+      {
+        "id": "alfred.versioni-prompt-ab",
+        "number": 76,
+        "name": "Nuove versioni dei prompt e test A/B",
+        "trigger": {
+          "type": "schedule",
+          "cron": "0 3 * * 0",
+          "timezone": "Europe/Rome"
+        },
+        "tools": [
+          "evals"
+        ],
+        "level": "draft",
+        "phase1": "coming_soon",
+        "defaultEnabled": false,
+        "outputFolder": null,
+        "options": {
+          "quota_test_ab": 0.5
+        }
+      }
+    ]
+  },
+  "barry-allen": {
+    "options": {
+      "type": "object",
+      "properties": {
+        "etichette_inbox": {
+          "type": "array",
+          "title": "Etichette del triage",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "da rispondere",
+            "da leggere",
+            "fatture",
+            "newsletter"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "optionDefaults": {
+      "etichette_inbox": [
+        "da rispondere",
+        "da leggere",
+        "fatture",
+        "newsletter"
+      ]
+    },
+    "automations": [
+      {
+        "id": "barry-allen.triage-inbox",
+        "number": 57,
+        "name": "Triage dell’inbox",
+        "trigger": {
+          "type": "schedule",
+          "cron": "30 7 * * 1-5",
+          "timezone": "Europe/Rome"
+        },
+        "tools": [
+          "gmail"
+        ],
+        "level": "draft",
+        "phase1": "coming_soon",
+        "defaultEnabled": false,
+        "outputFolder": null,
+        "options": {}
+      },
+      {
+        "id": "barry-allen.ordinamento-file-drive",
+        "number": 58,
+        "name": "Ordinamento e rinomina dei file su Drive",
+        "trigger": {
+          "type": "schedule",
+          "cron": "0 19 * * *",
+          "timezone": "Europe/Rome"
+        },
+        "tools": [
+          "google-drive"
+        ],
+        "level": "action",
+        "phase1": "coming_soon",
+        "defaultEnabled": false,
+        "outputFolder": null,
+        "options": {}
+      },
+      {
+        "id": "barry-allen.aggiornamento-pipeline",
+        "number": 59,
+        "name": "Aggiornamento pipeline GHL dopo call ed email",
+        "trigger": {
+          "type": "schedule",
+          "cron": "0 18 * * 1-5",
+          "timezone": "Europe/Rome"
+        },
+        "tools": [
+          "ghl",
+          "gmail"
+        ],
+        "level": "action",
+        "phase1": "coming_soon",
+        "defaultEnabled": false,
+        "outputFolder": null,
+        "options": {}
+      },
+      {
+        "id": "barry-allen.verbale-riunione",
+        "number": 60,
+        "name": "Verbale di riunione con task",
+        "trigger": {
+          "type": "manual"
+        },
+        "tools": [
+          "google-drive"
+        ],
+        "level": "draft",
+        "phase1": "coming_soon",
+        "defaultEnabled": false,
+        "outputFolder": "06_Report",
+        "options": {}
+      }
+    ]
+  },
+  "bruce-banner": {
+    "options": {
+      "type": "object",
+      "properties": {
+        "valuta": {
+          "type": "string",
+          "title": "Valuta",
+          "default": "EUR"
+        },
+        "kpi_obiettivo": {
+          "type": "object",
+          "title": "Obiettivi KPI (CPL, ROAS, CAC)",
+          "default": {}
+        }
+      },
+      "additionalProperties": false
+    },
+    "optionDefaults": {
+      "valuta": "EUR",
+      "kpi_obiettivo": {}
+    },
+    "automations": [
+      {
+        "id": "bruce-banner.report-mensile-kpi",
+        "number": 14,
+        "name": "Report mensile KPI del cliente su Drive",
+        "trigger": {
+          "type": "schedule",
+          "cron": "0 7 1 * *",
+          "timezone": "Europe/Rome"
+        },
+        "tools": [
+          "meta-ads",
+          "ghl",
+          "google-drive"
+        ],
+        "level": "draft",
+        "phase1": "coming_soon",
+        "defaultEnabled": false,
+        "outputFolder": "06_Report",
+        "options": {}
+      },
+      {
+        "id": "bruce-banner.redditivita-cliente-servizio",
+        "number": 15,
+        "name": "Redditività per cliente e servizio",
+        "trigger": {
+          "type": "schedule",
+          "cron": "0 8 * * 1",
+          "timezone": "Europe/Rome"
+        },
+        "tools": [
+          "ghl",
+          "meta-ads"
+        ],
+        "level": "draft",
+        "phase1": "coming_soon",
+        "defaultEnabled": false,
+        "outputFolder": "06_Report",
+        "options": {}
+      },
+      {
+        "id": "bruce-banner.cac-ltv-roas",
+        "number": 16,
+        "name": "CAC, LTV e ROAS reale incrociando GHL e Meta",
+        "trigger": {
+          "type": "schedule",
+          "cron": "0 8 2 * *",
+          "timezone": "Europe/Rome"
+        },
+        "tools": [
+          "ghl",
+          "meta-ads"
+        ],
+        "level": "read",
+        "phase1": "coming_soon",
+        "defaultEnabled": false,
+        "outputFolder": "06_Report",
+        "options": {}
+      },
+      {
+        "id": "bruce-banner.alert-cali-kpi",
+        "number": 17,
+        "name": "Alert cali dei KPI",
+        "trigger": {
+          "type": "schedule",
+          "cron": "0 8 * * *",
+          "timezone": "Europe/Rome"
+        },
+        "tools": [
+          "meta-ads",
+          "ghl"
+        ],
+        "level": "read",
+        "phase1": "coming_soon",
+        "defaultEnabled": false,
+        "outputFolder": "06_Report",
+        "options": {
+          "calo_percentuale_alert": 20
+        }
+      }
+    ]
+  },
+  "bruce-wayne": {
+    "options": {
+      "type": "object",
+      "properties": {
+        "competitor_extra": {
+          "type": "array",
+          "title": "Competitor aggiuntivi da monitorare",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "paese_ad_library": {
+          "type": "string",
+          "title": "Paese per la Meta Ad Library",
+          "default": "IT"
+        }
+      },
+      "additionalProperties": false
+    },
+    "optionDefaults": {
+      "competitor_extra": [],
+      "paese_ad_library": "IT"
+    },
+    "automations": [
+      {
+        "id": "bruce-wayne.report-concorrenti",
+        "number": 1,
+        "name": "Report concorrenti",
+        "trigger": {
+          "type": "schedule",
+          "cron": "0 8 * * 1",
+          "timezone": "Europe/Rome"
+        },
+        "tools": [
+          "web",
+          "meta-ads"
+        ],
+        "level": "draft",
+        "phase1": "coming_soon",
+        "defaultEnabled": false,
+        "outputFolder": "03_Marketing/Analisi concorrenza",
+        "options": {
+          "max_competitor": 5
+        }
+      },
+      {
+        "id": "bruce-wayne.monitor-annunci-competitor",
+        "number": 2,
+        "name": "Monitor nuovi annunci dei competitor",
+        "trigger": {
+          "type": "schedule",
+          "cron": "0 7 * * *",
+          "timezone": "Europe/Rome"
+        },
+        "tools": [
+          "meta-ads"
+        ],
+        "level": "read",
+        "phase1": "coming_soon",
+        "defaultEnabled": false,
+        "outputFolder": "03_Marketing/Analisi concorrenza",
+        "options": {
+          "soglia_nuovi_annunci_alert": 3
+        }
+      },
+      {
+        "id": "bruce-wayne.radar-offerte-prezzi",
+        "number": 3,
+        "name": "Radar offerte e prezzi",
+        "trigger": {
+          "type": "schedule",
+          "cron": "0 9 * * 2",
+          "timezone": "Europe/Rome"
+        },
+        "tools": [
+          "web"
+        ],
+        "level": "draft",
+        "phase1": "coming_soon",
+        "defaultEnabled": false,
+        "outputFolder": "03_Marketing/Analisi concorrenza",
+        "options": {}
+      },
+      {
+        "id": "bruce-wayne.analisi-gap-opportunita",
+        "number": 4,
+        "name": "Analisi gap e opportunità per un cliente",
+        "trigger": {
+          "type": "manual"
+        },
+        "tools": [
+          "web",
+          "meta-ads"
+        ],
+        "level": "draft",
+        "phase1": "coming_soon",
+        "defaultEnabled": false,
+        "outputFolder": "03_Marketing/Analisi concorrenza",
+        "options": {}
+      }
+    ]
+  },
+  "charles-xavier": {
+    "options": {
+      "type": "object",
+      "properties": {
+        "ora_invio": {
+          "type": "string",
+          "title": "Ora del briefing",
+          "default": "08:00"
+        },
+        "max_priorita": {
+          "type": "integer",
+          "title": "Numero massimo di priorità",
+          "minimum": 3,
+          "maximum": 7,
+          "default": 5
+        },
+        "sezioni": {
+          "type": "array",
+          "title": "Sezioni del briefing",
+          "items": {
+            "type": "string",
+            "enum": [
+              "agenda",
+              "approvazioni",
+              "lead",
+              "kpi-meta",
+              "recensioni",
+              "materiali-drive",
+              "priorita"
+            ]
+          },
+          "default": [
+            "agenda",
+            "approvazioni",
+            "lead",
+            "kpi-meta",
+            "recensioni",
+            "materiali-drive",
+            "priorita"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "optionDefaults": {
+      "ora_invio": "08:00",
+      "max_priorita": 5,
+      "sezioni": [
+        "agenda",
+        "approvazioni",
+        "lead",
+        "kpi-meta",
+        "recensioni",
+        "materiali-drive",
+        "priorita"
+      ]
+    },
+    "automations": [
+      {
+        "id": "charles-xavier.briefing-mattino",
+        "number": 54,
+        "name": "Briefing del mattino per ogni persona",
+        "trigger": {
+          "type": "schedule",
+          "cron": "0 8 * * 1-5",
+          "timezone": "Europe/Rome"
+        },
+        "tools": [
+          "ghl",
+          "meta-ads",
+          "google-calendar",
+          "google-drive"
+        ],
+        "level": "read",
+        "phase1": "active",
+        "defaultEnabled": true,
+        "outputFolder": "06_Report/Briefing",
+        "options": {
+          "max_priorita": 5,
+          "una_pagina": true
+        }
+      },
+      {
+        "id": "charles-xavier.riepilogo-settimanale",
+        "number": 55,
+        "name": "Riepilogo settimanale per il capo",
+        "trigger": {
+          "type": "schedule",
+          "cron": "0 17 * * 5",
+          "timezone": "Europe/Rome"
+        },
+        "tools": [
+          "*"
+        ],
+        "level": "draft",
+        "phase1": "active",
+        "defaultEnabled": true,
+        "outputFolder": "06_Report",
+        "options": {}
+      },
+      {
+        "id": "charles-xavier.avviso-nuovi-materiali",
+        "number": 56,
+        "name": "Avviso nuovi materiali su Drive",
+        "trigger": {
+          "type": "schedule",
+          "cron": "0 * * * *",
+          "timezone": "Europe/Rome"
+        },
+        "tools": [
+          "google-drive"
+        ],
+        "level": "read",
+        "phase1": "active",
+        "defaultEnabled": true,
+        "outputFolder": "06_Report/Briefing",
+        "options": {
+          "cartelle": [
+            "01_Materiali cliente",
+            "02_Brand"
+          ]
+        }
+      }
+    ]
+  },
+  "clark-kent": {
+    "options": {
+      "type": "object",
+      "properties": {
+        "tono": {
+          "type": "string",
+          "title": "Tono delle risposte",
+          "default": "caldo e professionale"
+        },
+        "firma": {
+          "type": "string",
+          "title": "Firma in calce (es. \"Lo staff di Palestra Demo\")"
+        },
+        "soglia_alert_stelle": {
+          "type": "integer",
+          "title": "Alert sotto o uguale a queste stelle",
+          "minimum": 1,
+          "maximum": 4,
+          "default": 3
+        },
+        "metodo_pubblicazione": {
+          "type": "string",
+          "title": "Come si pubblica la risposta approvata",
+          "enum": [
+            "manuale",
+            "google-business-api"
+          ],
+          "default": "manuale"
+        },
+        "link_recensioni": {
+          "type": "string",
+          "title": "Link per lasciare una recensione (Google)",
+          "format": "uri"
+        },
+        "lunghezza_max_caratteri": {
+          "type": "integer",
+          "title": "Lunghezza massima della risposta",
+          "minimum": 200,
+          "maximum": 1500,
+          "default": 600
+        }
+      },
+      "additionalProperties": false
+    },
+    "optionDefaults": {
+      "tono": "caldo e professionale",
+      "soglia_alert_stelle": 3,
+      "metodo_pubblicazione": "manuale",
+      "lunghezza_max_caratteri": 600
+    },
+    "automations": [
+      {
+        "id": "clark-kent.risposta-recensioni",
+        "number": 42,
+        "name": "Risposta alle nuove recensioni",
+        "trigger": {
+          "type": "schedule",
+          "cron": "0 9 * * *",
+          "timezone": "Europe/Rome"
+        },
+        "tools": [
+          "ghl"
+        ],
+        "level": "action",
+        "phase1": "active",
+        "defaultEnabled": true,
+        "outputFolder": "06_Report",
+        "options": {
+          "tono": "caldo e professionale",
+          "soglia_alert_stelle": 3,
+          "max_recensioni_per_run": 20
+        }
+      },
+      {
+        "id": "clark-kent.alert-recensione-negativa",
+        "number": 43,
+        "name": "Alert recensione negativa",
+        "trigger": {
+          "type": "schedule",
+          "cron": "0 * * * *",
+          "timezone": "Europe/Rome"
+        },
+        "tools": [
+          "ghl"
+        ],
+        "level": "read",
+        "phase1": "active",
+        "defaultEnabled": true,
+        "outputFolder": "06_Report",
+        "options": {
+          "soglia_alert_stelle": 2,
+          "notifica": "caverna"
+        }
+      },
+      {
+        "id": "clark-kent.richiesta-recensioni",
+        "number": 44,
+        "name": "Richiesta recensioni ai clienti soddisfatti",
+        "trigger": {
+          "type": "event",
+          "event": "ghl.appointment_completed"
+        },
+        "tools": [
+          "ghl"
+        ],
+        "level": "action",
+        "phase1": "active",
+        "defaultEnabled": false,
+        "outputFolder": "06_Report",
+        "options": {
+          "attesa_ore_dopo_appuntamento": 2,
+          "solo_con_consenso": true,
+          "max_richieste_per_contatto_90gg": 1
+        }
+      },
+      {
+        "id": "clark-kent.report-reputazione",
+        "number": 45,
+        "name": "Report reputazione",
+        "trigger": {
+          "type": "schedule",
+          "cron": "0 8 1 * *",
+          "timezone": "Europe/Rome"
+        },
+        "tools": [
+          "ghl",
+          "google-drive"
+        ],
+        "level": "draft",
+        "phase1": "active",
+        "defaultEnabled": true,
+        "outputFolder": "06_Report",
+        "options": {}
+      }
+    ]
+  },
+  "diana-prince": {
+    "options": {
+      "type": "object",
+      "properties": {
+        "lingue_destinazione": {
+          "type": "array",
+          "title": "Lingue di destinazione",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "en"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "optionDefaults": {
+      "lingue_destinazione": [
+        "en"
+      ]
+    },
+    "automations": [
+      {
+        "id": "diana-prince.traduzione-campagne",
+        "number": 39,
+        "name": "Traduzione di campagne e landing",
+        "trigger": {
+          "type": "manual"
+        },
+        "tools": [
+          "hq-memory"
+        ],
+        "level": "draft",
+        "phase1": "coming_soon",
+        "defaultEnabled": false,
+        "outputFolder": "03_Marketing",
+        "options": {}
+      },
+      {
+        "id": "diana-prince.localizzazione-sito",
+        "number": 40,
+        "name": "Localizzazione di un sito multilingua",
+        "trigger": {
+          "type": "manual"
+        },
+        "tools": [
+          "hq-memory"
+        ],
+        "level": "draft",
+        "phase1": "coming_soon",
+        "defaultEnabled": false,
+        "outputFolder": "05_Sito e SEO",
+        "options": {}
+      },
+      {
+        "id": "diana-prince.aggiornamento-glossario",
+        "number": 41,
+        "name": "Aggiornamento del glossario del cliente",
+        "trigger": {
+          "type": "event",
+          "event": "draft.approved"
+        },
+        "tools": [
+          "hq-memory"
+        ],
+        "level": "read",
+        "phase1": "coming_soon",
+        "defaultEnabled": false,
+        "outputFolder": "03_Marketing",
+        "options": {}
+      }
+    ]
+  },
+  "dinah-lance": {
+    "options": {
+      "type": "object",
+      "properties": {
+        "voice_id": {
+          "type": "string",
+          "title": "Voce preferita del cliente (ElevenLabs)"
+        },
+        "lingua": {
+          "type": "string",
+          "title": "Lingua",
+          "default": "it"
+        }
+      },
+      "additionalProperties": false
+    },
+    "optionDefaults": {
+      "lingua": "it"
+    },
+    "automations": [
+      {
+        "id": "dinah-lance.voiceover",
+        "number": 36,
+        "name": "Voiceover per ads e video",
+        "trigger": {
+          "type": "manual"
+        },
+        "tools": [
+          "elevenlabs"
+        ],
+        "level": "spend",
+        "phase1": "coming_soon",
+        "defaultEnabled": false,
+        "outputFolder": "08_Audio e voce",
+        "options": {}
+      },
+      {
+        "id": "dinah-lance.vocali-lead",
+        "number": 37,
+        "name": "Messaggi vocali personalizzati per i lead",
+        "trigger": {
+          "type": "manual"
+        },
+        "tools": [
+          "elevenlabs",
+          "ghl"
+        ],
+        "level": "spend",
+        "phase1": "coming_soon",
+        "defaultEnabled": false,
+        "outputFolder": "08_Audio e voce",
+        "options": {}
+      },
+      {
+        "id": "dinah-lance.agente-vocale",
+        "number": 38,
+        "name": "Configurazione di un agente vocale",
+        "trigger": {
+          "type": "manual"
+        },
+        "tools": [
+          "elevenlabs"
+        ],
+        "level": "draft",
+        "phase1": "coming_soon",
+        "defaultEnabled": false,
+        "outputFolder": "08_Audio e voce",
+        "options": {}
+      }
+    ]
+  },
+  "giovanni": {
+    "options": {
+      "type": "object",
+      "properties": {
+        "prefisso": {
+          "type": "string",
+          "title": "Prefisso degli oggetti creati",
+          "default": "[HQ]"
+        },
+        "contatto_di_prova_email": {
+          "type": "string",
+          "title": "Email del contatto di prova",
+          "format": "email"
+        },
+        "contatto_di_prova_telefono": {
+          "type": "string",
+          "title": "Telefono del contatto di prova"
+        },
+        "cartella_workflow": {
+          "type": "string",
+          "title": "Cartella dei workflow in GHL",
+          "default": "HQ Lab"
+        }
+      },
+      "additionalProperties": false
+    },
+    "optionDefaults": {
+      "prefisso": "[HQ]",
+      "cartella_workflow": "HQ Lab"
+    },
+    "automations": [
+      {
+        "id": "giovanni.montaggio-email",
+        "number": 61,
+        "name": "Montaggio di email e template nel builder GHL",
+        "trigger": {
+          "type": "after_approval",
+          "of": "stephen-strange.email-e-sequenze"
+        },
+        "tools": [
+          "ghl"
+        ],
+        "level": "action",
+        "phase1": "coming_soon",
+        "defaultEnabled": false,
+        "outputFolder": null,
+        "options": {}
+      },
+      {
+        "id": "giovanni.workflow-bozza",
+        "number": 62,
+        "name": "Workflow e automazioni, create in stato bozza",
+        "trigger": {
+          "type": "manual"
+        },
+        "tools": [
+          "ghl"
+        ],
+        "level": "action",
+        "phase1": "coming_soon",
+        "defaultEnabled": false,
+        "outputFolder": null,
+        "options": {}
+      },
+      {
+        "id": "giovanni.pipeline-tag-campi",
+        "number": 63,
+        "name": "Pipeline, stage, tag, campi personalizzati, smart list",
+        "trigger": {
+          "type": "manual"
+        },
+        "tools": [
+          "ghl"
+        ],
+        "level": "action",
+        "phase1": "coming_soon",
+        "defaultEnabled": false,
+        "outputFolder": null,
+        "options": {}
+      },
+      {
+        "id": "giovanni.montaggio-funnel",
+        "number": 64,
+        "name": "Montaggio di funnel e pagine dai design approvati",
+        "trigger": {
+          "type": "after_approval",
+          "of": "stephen-strange.funnel-completo"
+        },
+        "tools": [
+          "ghl"
+        ],
+        "level": "action",
+        "phase1": "coming_soon",
+        "defaultEnabled": false,
+        "outputFolder": null,
+        "options": {}
+      },
+      {
+        "id": "giovanni.form-survey-calendari",
+        "number": 65,
+        "name": "Form, survey e calendari con notifiche",
+        "trigger": {
+          "type": "manual"
+        },
+        "tools": [
+          "ghl"
+        ],
+        "level": "action",
+        "phase1": "coming_soon",
+        "defaultEnabled": false,
+        "outputFolder": null,
+        "options": {}
+      },
+      {
+        "id": "giovanni.test-end-to-end",
+        "number": 66,
+        "name": "Test end-to-end con contatto di prova",
+        "trigger": {
+          "type": "event",
+          "event": "ghl.build_completed"
+        },
+        "tools": [
+          "ghl"
+        ],
+        "level": "draft",
+        "phase1": "coming_soon",
+        "defaultEnabled": false,
+        "outputFolder": "06_Report",
+        "options": {
+          "rimuovi_contatto_di_prova": true
+        }
+      },
+      {
+        "id": "giovanni.attivazione-pubblicazione",
+        "number": 67,
+        "name": "Attivazione e pubblicazione di workflow e funnel",
+        "trigger": {
+          "type": "after_approval",
+          "of": "giovanni.test-end-to-end"
+        },
+        "tools": [
+          "ghl"
+        ],
+        "level": "action",
+        "phase1": "coming_soon",
+        "defaultEnabled": false,
+        "outputFolder": null,
+        "options": {}
+      },
+      {
+        "id": "giovanni.audit-account",
+        "number": 68,
+        "name": "Audit dell’account: workflow rotti, duplicati, campi inutili",
+        "trigger": {
+          "type": "schedule",
+          "cron": "0 9 3 * *",
+          "timezone": "Europe/Rome"
+        },
+        "tools": [
+          "ghl"
+        ],
+        "level": "read",
+        "phase1": "coming_soon",
+        "defaultEnabled": false,
+        "outputFolder": "06_Report",
+        "options": {}
+      }
+    ]
+  },
+  "kara-danvers": {
+    "options": {
+      "type": "object",
+      "properties": {
+        "risposte_automatiche": {
+          "type": "array",
+          "title": "Casi con risposta automatica abilitata dal Capo",
+          "items": {
+            "type": "string",
+            "enum": [
+              "ringraziamento-commento-positivo"
+            ]
+          },
+          "default": []
+        },
+        "parole_da_moderare": {
+          "type": "array",
+          "title": "Parole o temi da moderare",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        }
+      },
+      "additionalProperties": false
+    },
+    "optionDefaults": {
+      "risposte_automatiche": [],
+      "parole_da_moderare": []
+    },
+    "automations": [
+      {
+        "id": "kara-danvers.risposta-commenti",
+        "number": 30,
+        "name": "Risposta ai commenti su Facebook e Instagram",
+        "trigger": {
+          "type": "schedule",
+          "cron": "15 * * * *",
+          "timezone": "Europe/Rome"
+        },
+        "tools": [
+          "meta-ads"
+        ],
+        "level": "action",
+        "phase1": "coming_soon",
+        "defaultEnabled": false,
+        "outputFolder": "04_Social",
+        "options": {
+          "max_commenti_per_run": 30
+        }
+      },
+      {
+        "id": "kara-danvers.messaggi-diretti",
+        "number": 31,
+        "name": "Gestione dei messaggi diretti",
+        "trigger": {
+          "type": "schedule",
+          "cron": "15 * * * *",
+          "timezone": "Europe/Rome"
+        },
+        "tools": [
+          "meta-ads"
+        ],
+        "level": "draft",
+        "phase1": "coming_soon",
+        "defaultEnabled": false,
+        "outputFolder": "04_Social",
+        "options": {
+          "finestra_ore": 24
+        }
+      },
+      {
+        "id": "kara-danvers.moderazione",
+        "number": 32,
+        "name": "Moderazione di spam e commenti offensivi",
+        "trigger": {
+          "type": "schedule",
+          "cron": "15 * * * *",
+          "timezone": "Europe/Rome"
+        },
+        "tools": [
+          "meta-ads"
+        ],
+        "level": "action",
+        "phase1": "coming_soon",
+        "defaultEnabled": false,
+        "outputFolder": "04_Social",
+        "options": {
+          "azione_preferita": "nascondi"
+        }
+      },
+      {
+        "id": "kara-danvers.trend-concept-reel",
+        "number": 33,
+        "name": "Trend e concept dei reel per il piano",
+        "trigger": {
+          "type": "schedule",
+          "cron": "0 10 * * 4",
+          "timezone": "Europe/Rome"
+        },
+        "tools": [
+          "web",
+          "meta-ads"
+        ],
+        "level": "draft",
+        "phase1": "coming_soon",
+        "defaultEnabled": false,
+        "outputFolder": "04_Social",
+        "options": {}
+      },
+      {
+        "id": "kara-danvers.produzione-reel",
+        "number": 34,
+        "name": "Script, shot list e montaggio dei reel approvati",
+        "trigger": {
+          "type": "after_approval",
+          "of": "wanda-maximoff.piano-editoriale"
+        },
+        "tools": [
+          "higgsfield",
+          "muapi"
+        ],
+        "level": "spend",
+        "phase1": "coming_soon",
+        "defaultEnabled": false,
+        "outputFolder": "04_Social",
+        "options": {}
+      },
+      {
+        "id": "kara-danvers.report-community",
+        "number": 35,
+        "name": "Report community: sentiment e domande ricorrenti",
+        "trigger": {
+          "type": "schedule",
+          "cron": "0 16 * * 5",
+          "timezone": "Europe/Rome"
+        },
+        "tools": [
+          "meta-ads",
+          "hq-memory"
+        ],
+        "level": "draft",
+        "phase1": "coming_soon",
+        "defaultEnabled": false,
+        "outputFolder": "06_Report",
+        "options": {}
+      }
+    ]
+  },
+  "natasha-romanoff": {
+    "options": {
+      "type": "object",
+      "properties": {
+        "aliquota_iva": {
+          "type": "number",
+          "title": "Aliquota IVA (%)",
+          "default": 22
+        },
+        "validita_preventivo_giorni": {
+          "type": "integer",
+          "title": "Validità del preventivo (giorni)",
+          "minimum": 7,
+          "maximum": 90,
+          "default": 30
+        }
+      },
+      "additionalProperties": false
+    },
+    "optionDefaults": {
+      "aliquota_iva": 22,
+      "validita_preventivo_giorni": 30
+    },
+    "automations": [
+      {
+        "id": "natasha-romanoff.preventivo",
+        "number": 50,
+        "name": "Preventivo dal listino",
+        "trigger": {
+          "type": "manual"
+        },
+        "tools": [
+          "ghl",
+          "google-drive"
+        ],
+        "level": "draft",
+        "phase1": "coming_soon",
+        "defaultEnabled": false,
+        "outputFolder": "07_Preventivi e fatture",
+        "options": {}
+      },
+      {
+        "id": "natasha-romanoff.bozza-fattura",
+        "number": 51,
+        "name": "Bozza di fattura",
+        "trigger": {
+          "type": "manual"
+        },
+        "tools": [
+          "ghl"
+        ],
+        "level": "action",
+        "phase1": "coming_soon",
+        "defaultEnabled": false,
+        "outputFolder": "07_Preventivi e fatture",
+        "options": {}
+      },
+      {
+        "id": "natasha-romanoff.solleciti-insoluti",
+        "number": 52,
+        "name": "Solleciti per gli insoluti",
+        "trigger": {
+          "type": "schedule",
+          "cron": "0 9 * * 1",
+          "timezone": "Europe/Rome"
+        },
+        "tools": [
+          "ghl"
+        ],
+        "level": "action",
+        "phase1": "coming_soon",
+        "defaultEnabled": false,
+        "outputFolder": "07_Preventivi e fatture",
+        "options": {
+          "giorni_dopo_scadenza": 7
+        }
+      },
+      {
+        "id": "natasha-romanoff.riepilogo-incassi",
+        "number": 53,
+        "name": "Riepilogo incassi e scadenze",
+        "trigger": {
+          "type": "schedule",
+          "cron": "0 8 * * 1",
+          "timezone": "Europe/Rome"
+        },
+        "tools": [
+          "ghl"
+        ],
+        "level": "read",
+        "phase1": "coming_soon",
+        "defaultEnabled": false,
+        "outputFolder": "07_Preventivi e fatture",
+        "options": {}
+      }
+    ]
+  },
+  "nick-fury": {
+    "options": {
+      "type": "object",
+      "properties": {
+        "max_passi": {
+          "type": "integer",
+          "title": "Passi massimi di una catena",
+          "minimum": 2,
+          "maximum": 12,
+          "default": 6
+        }
+      },
+      "additionalProperties": false
+    },
+    "optionDefaults": {
+      "max_passi": 6
+    },
+    "automations": [
+      {
+        "id": "nick-fury.catena-da-obiettivo",
+        "number": 69,
+        "name": "Catena di agenti da un obiettivo",
+        "trigger": {
+          "type": "manual"
+        },
+        "tools": [
+          "agents"
+        ],
+        "level": "draft",
+        "phase1": "coming_soon",
+        "defaultEnabled": false,
+        "outputFolder": null,
+        "options": {}
+      },
+      {
+        "id": "nick-fury.onboarding-cliente",
+        "number": 70,
+        "name": "Onboarding nuovo cliente: Drive, settore, prime analisi",
+        "trigger": {
+          "type": "event",
+          "event": "client.created"
+        },
+        "tools": [
+          "google-drive",
+          "agents"
+        ],
+        "level": "draft",
+        "phase1": "coming_soon",
+        "defaultEnabled": false,
+        "outputFolder": null,
+        "options": {}
+      }
+    ]
+  },
+  "oliver-queen": {
+    "options": {
+      "type": "object",
+      "properties": {
+        "cpa_obiettivo_eur": {
+          "type": "number",
+          "title": "CPA obiettivo (€)"
+        },
+        "variazione_budget_max_percentuale": {
+          "type": "integer",
+          "title": "Variazione massima di budget al giorno (%)",
+          "minimum": 5,
+          "maximum": 50,
+          "default": 20
+        }
+      },
+      "additionalProperties": false
+    },
+    "optionDefaults": {
+      "variazione_budget_max_percentuale": 20
+    },
+    "automations": [
+      {
+        "id": "oliver-queen.controllo-performance",
+        "number": 10,
+        "name": "Controllo performance campagne",
+        "trigger": {
+          "type": "schedule",
+          "cron": "0 9 * * *",
+          "timezone": "Europe/Rome"
+        },
+        "tools": [
+          "meta-ads"
+        ],
+        "level": "read",
+        "phase1": "coming_soon",
+        "defaultEnabled": false,
+        "outputFolder": "03_Marketing/Ads Meta",
+        "options": {}
+      },
+      {
+        "id": "oliver-queen.ribilanciamento-budget",
+        "number": 11,
+        "name": "Proposta di ribilanciamento budget",
+        "trigger": {
+          "type": "schedule",
+          "cron": "30 9 * * *",
+          "timezone": "Europe/Rome"
+        },
+        "tools": [
+          "meta-ads"
+        ],
+        "level": "spend",
+        "phase1": "coming_soon",
+        "defaultEnabled": false,
+        "outputFolder": "03_Marketing/Ads Meta",
+        "options": {}
+      },
+      {
+        "id": "oliver-queen.alert-anomalie",
+        "number": 12,
+        "name": "Alert anomalie (CPA fuori soglia, spesa ferma)",
+        "trigger": {
+          "type": "schedule",
+          "cron": "0 * * * *",
+          "timezone": "Europe/Rome"
+        },
+        "tools": [
+          "meta-ads"
+        ],
+        "level": "read",
+        "phase1": "coming_soon",
+        "defaultEnabled": false,
+        "outputFolder": "03_Marketing/Ads Meta",
+        "options": {
+          "spesa_ferma_ore": 6,
+          "cpa_fuori_soglia_percentuale": 40
+        }
+      },
+      {
+        "id": "oliver-queen.pausa-annunci-sotto-soglia",
+        "number": 13,
+        "name": "Pausa degli annunci sotto soglia",
+        "trigger": {
+          "type": "after_approval",
+          "of": "oliver-queen.ribilanciamento-budget"
+        },
+        "tools": [
+          "meta-ads"
+        ],
+        "level": "action",
+        "phase1": "coming_soon",
+        "defaultEnabled": false,
+        "outputFolder": "03_Marketing/Ads Meta",
+        "options": {}
+      }
+    ]
+  },
+  "peter-parker": {
+    "options": {
+      "type": "object",
+      "properties": {
+        "dominio": {
+          "type": "string",
+          "title": "Dominio del sito",
+          "format": "uri"
+        },
+        "keyword_principali": {
+          "type": "array",
+          "title": "Keyword principali",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "area_geografica": {
+          "type": "string",
+          "title": "Area geografica (SEO locale)"
+        }
+      },
+      "additionalProperties": false
+    },
+    "optionDefaults": {
+      "keyword_principali": []
+    },
+    "automations": [
+      {
+        "id": "peter-parker.audit-seo-tecnico",
+        "number": 22,
+        "name": "Audit SEO tecnico",
+        "trigger": {
+          "type": "schedule",
+          "cron": "0 9 1 * *",
+          "timezone": "Europe/Rome"
+        },
+        "tools": [
+          "web"
+        ],
+        "level": "draft",
+        "phase1": "coming_soon",
+        "defaultEnabled": false,
+        "outputFolder": "05_Sito e SEO",
+        "options": {}
+      },
+      {
+        "id": "peter-parker.piano-articoli",
+        "number": 23,
+        "name": "Piano articoli da ricerca keyword",
+        "trigger": {
+          "type": "schedule",
+          "cron": "0 10 1 * *",
+          "timezone": "Europe/Rome"
+        },
+        "tools": [
+          "web"
+        ],
+        "level": "draft",
+        "phase1": "coming_soon",
+        "defaultEnabled": false,
+        "outputFolder": "05_Sito e SEO",
+        "options": {
+          "articoli_al_mese": 4
+        }
+      },
+      {
+        "id": "peter-parker.post-google-business",
+        "number": 24,
+        "name": "Post per Google Business Profile",
+        "trigger": {
+          "type": "schedule",
+          "cron": "0 10 * * 3",
+          "timezone": "Europe/Rome"
+        },
+        "tools": [
+          "google-business"
+        ],
+        "level": "action",
+        "phase1": "coming_soon",
+        "defaultEnabled": false,
+        "outputFolder": "05_Sito e SEO",
+        "options": {}
+      },
+      {
+        "id": "peter-parker.monitor-keyword",
+        "number": 25,
+        "name": "Monitor posizionamento keyword",
+        "trigger": {
+          "type": "schedule",
+          "cron": "0 7 * * 1",
+          "timezone": "Europe/Rome"
+        },
+        "tools": [
+          "web"
+        ],
+        "level": "read",
+        "phase1": "coming_soon",
+        "defaultEnabled": false,
+        "outputFolder": "05_Sito e SEO",
+        "options": {
+          "soglia_calo_posizioni": 5
+        }
+      }
+    ]
+  },
+  "stephen-strange": {
+    "options": {
+      "type": "object",
+      "properties": {
+        "obiettivo": {
+          "type": "string",
+          "title": "Obiettivo",
+          "enum": [
+            "lead",
+            "vendita",
+            "prenotazione",
+            "iscrizione"
+          ],
+          "default": "lead"
+        },
+        "offerta": {
+          "type": "string",
+          "title": "Offerta o lead magnet"
+        },
+        "stile_design": {
+          "type": "string",
+          "title": "Indicazioni di stile (dal brand)"
+        }
+      },
+      "additionalProperties": false
+    },
+    "optionDefaults": {
+      "obiettivo": "lead"
+    },
+    "automations": [
+      {
+        "id": "stephen-strange.landing-page",
+        "number": 18,
+        "name": "Struttura e copy di una landing page",
+        "trigger": {
+          "type": "manual"
+        },
+        "tools": [
+          "web",
+          "playbook"
+        ],
+        "level": "draft",
+        "phase1": "coming_soon",
+        "defaultEnabled": false,
+        "outputFolder": "05_Sito e SEO",
+        "options": {}
+      },
+      {
+        "id": "stephen-strange.funnel-completo",
+        "number": 19,
+        "name": "Funnel completo: pagine, thank you, sequenze",
+        "trigger": {
+          "type": "manual"
+        },
+        "tools": [
+          "playbook",
+          "hq-memory"
+        ],
+        "level": "draft",
+        "phase1": "coming_soon",
+        "defaultEnabled": false,
+        "outputFolder": "05_Sito e SEO",
+        "options": {}
+      },
+      {
+        "id": "stephen-strange.email-e-sequenze",
+        "number": 20,
+        "name": "Email e sequenze: copy e design grafico pronto per GHL",
+        "trigger": {
+          "type": "manual"
+        },
+        "tools": [
+          "playbook",
+          "google-drive"
+        ],
+        "level": "draft",
+        "phase1": "coming_soon",
+        "defaultEnabled": false,
+        "outputFolder": "03_Marketing/Strategie",
+        "options": {}
+      },
+      {
+        "id": "stephen-strange.audit-conversione",
+        "number": 21,
+        "name": "Audit di conversione di una pagina esistente",
+        "trigger": {
+          "type": "manual"
+        },
+        "tools": [
+          "web"
+        ],
+        "level": "draft",
+        "phase1": "coming_soon",
+        "defaultEnabled": false,
+        "outputFolder": "05_Sito e SEO",
+        "options": {}
+      }
+    ]
+  },
+  "steve-rogers": {
+    "options": {
+      "type": "object",
+      "properties": {
+        "canali": {
+          "type": "array",
+          "title": "Canali",
+          "items": {
+            "type": "string",
+            "enum": [
+              "email",
+              "whatsapp",
+              "sms",
+              "chat"
+            ]
+          },
+          "default": [
+            "email",
+            "whatsapp"
+          ]
+        },
+        "orari_risposta": {
+          "type": "string",
+          "title": "Orari di risposta del cliente",
+          "default": "lun-ven 9-19"
+        }
+      },
+      "additionalProperties": false
+    },
+    "optionDefaults": {
+      "canali": [
+        "email",
+        "whatsapp"
+      ],
+      "orari_risposta": "lun-ven 9-19"
+    },
+    "automations": [
+      {
+        "id": "steve-rogers.bozze-risposta",
+        "number": 46,
+        "name": "Bozze di risposta su email e WhatsApp",
+        "trigger": {
+          "type": "schedule",
+          "cron": "0 * * * *",
+          "timezone": "Europe/Rome"
+        },
+        "tools": [
+          "ghl"
+        ],
+        "level": "draft",
+        "phase1": "coming_soon",
+        "defaultEnabled": false,
+        "outputFolder": null,
+        "options": {}
+      },
+      {
+        "id": "steve-rogers.classificazione-conversazioni",
+        "number": 47,
+        "name": "Classificazione e priorità delle conversazioni",
+        "trigger": {
+          "type": "schedule",
+          "cron": "0 * * * *",
+          "timezone": "Europe/Rome"
+        },
+        "tools": [
+          "ghl"
+        ],
+        "level": "read",
+        "phase1": "coming_soon",
+        "defaultEnabled": false,
+        "outputFolder": null,
+        "options": {
+          "etichette": [
+            "urgente",
+            "commerciale",
+            "assistenza",
+            "spam"
+          ]
+        }
+      },
+      {
+        "id": "steve-rogers.follow-up-lead",
+        "number": 48,
+        "name": "Follow-up dei lead senza risposta",
+        "trigger": {
+          "type": "schedule",
+          "cron": "0 10 * * 1-5",
+          "timezone": "Europe/Rome"
+        },
+        "tools": [
+          "ghl"
+        ],
+        "level": "action",
+        "phase1": "coming_soon",
+        "defaultEnabled": false,
+        "outputFolder": null,
+        "options": {
+          "giorni_senza_risposta": 2,
+          "max_follow_up": 2
+        }
+      },
+      {
+        "id": "steve-rogers.passaggio-umano",
+        "number": 49,
+        "name": "Passaggio a un umano con riepilogo",
+        "trigger": {
+          "type": "event",
+          "event": "ghl.handoff_needed"
+        },
+        "tools": [
+          "ghl"
+        ],
+        "level": "read",
+        "phase1": "coming_soon",
+        "defaultEnabled": false,
+        "outputFolder": null,
+        "options": {}
+      }
+    ]
+  },
+  "tony-stark": {
+    "options": {
+      "type": "object",
+      "properties": {
+        "obiettivo": {
+          "type": "string",
+          "title": "Obiettivo della campagna",
+          "enum": [
+            "lead",
+            "vendite",
+            "traffico",
+            "notorieta",
+            "messaggi"
+          ],
+          "default": "lead"
+        },
+        "offerta": {
+          "type": "string",
+          "title": "Offerta da promuovere (dal listino o dal brief)"
+        },
+        "target": {
+          "type": "string",
+          "title": "Pubblico di riferimento"
+        },
+        "numero_varianti": {
+          "type": "integer",
+          "title": "Numero di varianti",
+          "minimum": 3,
+          "maximum": 6,
+          "default": 3
+        },
+        "formati": {
+          "type": "array",
+          "title": "Formati Meta",
+          "items": {
+            "type": "string",
+            "enum": [
+              "1080x1080",
+              "1080x1350",
+              "1080x1920"
+            ]
+          },
+          "default": [
+            "1080x1350",
+            "1080x1920"
+          ]
+        },
+        "includi_creativita": {
+          "type": "boolean",
+          "title": "Prepara anche la bozza di spesa per le creatività",
+          "default": false
+        },
+        "modello_immagini": {
+          "type": "string",
+          "title": "Modello di immagine",
+          "default": "migliore disponibile"
+        }
+      },
+      "additionalProperties": false
+    },
+    "optionDefaults": {
+      "obiettivo": "lead",
+      "numero_varianti": 3,
+      "formati": [
+        "1080x1350",
+        "1080x1920"
+      ],
+      "includi_creativita": false,
+      "modello_immagini": "migliore disponibile"
+    },
+    "automations": [
+      {
+        "id": "tony-stark.pacchetto-annunci",
+        "number": 5,
+        "name": "Pacchetto annunci: angoli, hook, copy, CTA",
+        "trigger": {
+          "type": "manual"
+        },
+        "tools": [
+          "hq-memory",
+          "playbook"
+        ],
+        "level": "draft",
+        "phase1": "active",
+        "defaultEnabled": true,
+        "outputFolder": "03_Marketing/Ads Meta",
+        "options": {
+          "numero_varianti": 3,
+          "angoli_minimi_distinti": 3
+        }
+      },
+      {
+        "id": "tony-stark.creativita-statiche",
+        "number": 6,
+        "name": "Creatività statiche nei formati Meta",
+        "trigger": {
+          "type": "manual"
+        },
+        "tools": [
+          "higgsfield",
+          "muapi"
+        ],
+        "level": "spend",
+        "phase1": "active",
+        "defaultEnabled": true,
+        "outputFolder": "03_Marketing/Ads Meta",
+        "options": {
+          "formati": [
+            "1080x1350",
+            "1080x1920"
+          ],
+          "controllo_visivo": true
+        }
+      },
+      {
+        "id": "tony-stark.script-video-ads",
+        "number": 7,
+        "name": "Script e video ads",
+        "trigger": {
+          "type": "manual"
+        },
+        "tools": [
+          "higgsfield",
+          "muapi"
+        ],
+        "level": "spend",
+        "phase1": "active",
+        "defaultEnabled": true,
+        "outputFolder": "03_Marketing/Ads Meta",
+        "options": {
+          "durata_secondi": 15,
+          "conferma_sempre": true
+        }
+      },
+      {
+        "id": "tony-stark.refresh-creativita",
+        "number": 8,
+        "name": "Refresh delle creatività in calo",
+        "trigger": {
+          "type": "event",
+          "event": "meta.ctr_drop"
+        },
+        "tools": [
+          "meta-ads"
+        ],
+        "level": "draft",
+        "phase1": "active",
+        "defaultEnabled": true,
+        "outputFolder": "03_Marketing/Ads Meta",
+        "options": {
+          "calo_ctr_percentuale": 25,
+          "frequenza_max": 3.5,
+          "finestra_giorni": 7
+        }
+      },
+      {
+        "id": "tony-stark.caricamento-campagna-pausa",
+        "number": 9,
+        "name": "Caricamento campagna in pausa",
+        "trigger": {
+          "type": "after_approval",
+          "of": "tony-stark.pacchetto-annunci"
+        },
+        "tools": [
+          "meta-ads"
+        ],
+        "level": "action",
+        "phase1": "active",
+        "defaultEnabled": true,
+        "outputFolder": "03_Marketing/Ads Meta",
+        "options": {
+          "stato_iniziale": "PAUSED",
+          "prefisso_nome": "[HQ]"
+        }
+      }
+    ]
+  },
+  "victor-stone": {
+    "options": {
+      "type": "object",
+      "properties": {
+        "intervallo_minuti": {
+          "type": "integer",
+          "title": "Intervallo dell’health-check (minuti)",
+          "minimum": 5,
+          "maximum": 60,
+          "default": 15
+        },
+        "soglia_latenza_ms": {
+          "type": "integer",
+          "title": "Latenza oltre cui la spia diventa gialla (ms)",
+          "minimum": 500,
+          "maximum": 30000,
+          "default": 5000
+        }
+      },
+      "additionalProperties": false
+    },
+    "optionDefaults": {
+      "intervallo_minuti": 15,
+      "soglia_latenza_ms": 5000
+    },
+    "automations": [
+      {
+        "id": "victor-stone.health-check",
+        "number": 71,
+        "name": "Health-check dei connettori",
+        "trigger": {
+          "type": "schedule",
+          "cron": "*/15 * * * *",
+          "timezone": "Europe/Rome"
+        },
+        "tools": [
+          "*"
+        ],
+        "level": "read",
+        "phase1": "active",
+        "defaultEnabled": true,
+        "outputFolder": "06_Report",
+        "options": {
+          "anche_all_avvio": true,
+          "anche_prima_di_ogni_run": true,
+          "intervallo_minuti": 15,
+          "soglia_latenza_ms": 5000
+        }
+      },
+      {
+        "id": "victor-stone.report-connessioni",
+        "number": 72,
+        "name": "Report connessioni e limiti gratuiti",
+        "trigger": {
+          "type": "schedule",
+          "cron": "0 9 * * 1",
+          "timezone": "Europe/Rome"
+        },
+        "tools": [
+          "supabase",
+          "*"
+        ],
+        "level": "read",
+        "phase1": "coming_soon",
+        "defaultEnabled": false,
+        "outputFolder": "06_Report",
+        "options": {
+          "soglia_db_percentuale": 80
+        }
+      }
+    ]
+  },
+  "wanda-maximoff": {
+    "options": {
+      "type": "object",
+      "properties": {
+        "canali": {
+          "type": "array",
+          "title": "Canali",
+          "items": {
+            "type": "string",
+            "enum": [
+              "facebook",
+              "instagram"
+            ]
+          },
+          "default": [
+            "facebook",
+            "instagram"
+          ]
+        },
+        "post_a_settimana": {
+          "type": "integer",
+          "title": "Post a settimana",
+          "minimum": 1,
+          "maximum": 14,
+          "default": 3
+        },
+        "reel_al_mese": {
+          "type": "integer",
+          "title": "Reel al mese",
+          "minimum": 0,
+          "maximum": 30,
+          "default": 4
+        },
+        "temi_fissi": {
+          "type": "array",
+          "title": "Rubriche fisse",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        }
+      },
+      "additionalProperties": false
+    },
+    "optionDefaults": {
+      "canali": [
+        "facebook",
+        "instagram"
+      ],
+      "post_a_settimana": 3,
+      "reel_al_mese": 4,
+      "temi_fissi": []
+    },
+    "automations": [
+      {
+        "id": "wanda-maximoff.piano-editoriale",
+        "number": 26,
+        "name": "Piano editoriale testuale: date, formati, temi, testi",
+        "trigger": {
+          "type": "schedule",
+          "cron": "0 9 24 * *",
+          "timezone": "Europe/Rome"
+        },
+        "tools": [
+          "hq-memory",
+          "playbook"
+        ],
+        "level": "draft",
+        "phase1": "coming_soon",
+        "defaultEnabled": false,
+        "outputFolder": "04_Social/Piani editoriali",
+        "options": {
+          "periodo": "mese successivo"
+        }
+      },
+      {
+        "id": "wanda-maximoff.visual-e-caption",
+        "number": 27,
+        "name": "Visual e caption definitivi, solo a piano approvato",
+        "trigger": {
+          "type": "after_approval",
+          "of": "wanda-maximoff.piano-editoriale"
+        },
+        "tools": [
+          "higgsfield",
+          "muapi"
+        ],
+        "level": "spend",
+        "phase1": "coming_soon",
+        "defaultEnabled": false,
+        "outputFolder": "04_Social",
+        "options": {}
+      },
+      {
+        "id": "wanda-maximoff.pubblicazione-fb-ig",
+        "number": 28,
+        "name": "Pubblicazione diretta su Facebook e Instagram",
+        "trigger": {
+          "type": "after_approval",
+          "of": "wanda-maximoff.visual-e-caption"
+        },
+        "tools": [
+          "meta-ads"
+        ],
+        "level": "action",
+        "phase1": "coming_soon",
+        "defaultEnabled": false,
+        "outputFolder": "04_Social",
+        "options": {
+          "tentativi_max": 3,
+          "controllo_duplicati": true
+        }
+      },
+      {
+        "id": "wanda-maximoff.report-social",
+        "number": 29,
+        "name": "Report social",
+        "trigger": {
+          "type": "schedule",
+          "cron": "0 9 * * 1",
+          "timezone": "Europe/Rome"
+        },
+        "tools": [
+          "meta-ads"
+        ],
+        "level": "draft",
+        "phase1": "coming_soon",
+        "defaultEnabled": false,
+        "outputFolder": "06_Report",
+        "options": {}
+      }
+    ]
+  }
+}

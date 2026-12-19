@@ -89,12 +89,12 @@ function Postazione({ d }: { d: AgentDetail }) {
         style={{ ['--tone-color' as string]: `${e.color}30` }}
       >
         <SpeedLines color={e.color} x="9%" y="50%" />
-        <div className="tone relative flex flex-wrap items-center gap-4">
+        <div className="tone relative grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-3 sm:flex sm:flex-wrap">
           <AgentAvatar name={e.name} color={e.color} size={84} dim={!s.available} />
           <div className="min-w-0 flex-1">
             <PageTitle title={e.name} color={e.color} subtitle={`${e.role} · ${e.station.label}`} />
           </div>
-          <div className="flex flex-col items-stretch gap-2 sm:items-end">
+          <div className="col-span-2 flex flex-col items-stretch gap-2 sm:col-span-1 sm:items-end">
             <Button
               variant="agent"
               size="lg"
@@ -199,7 +199,7 @@ function Postazione({ d }: { d: AgentDetail }) {
                 </span>
                 <span className="text-sm text-text-dim">
                   {d.score.average != null
-                    ? `su 5, media di ${d.score.count} run valutate da Alfred`
+                    ? `su 5, media di ${d.score.count} ${d.score.count === 1 ? 'run valutata' : 'run valutate'} da Alfred`
                     : 'nessuna run valutata'}
                 </span>
               </p>

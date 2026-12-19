@@ -26,7 +26,7 @@ interface Props {
  */
 export function Cave2D({ stations, offForClient, approvals, selected, onSelect, variant, children }: Props) {
   const slots = buildSlots(stations);
-  const img = useAssetExists('/images/cave_fallback_desktop.png');
+  const img = useAssetExists('/images/cave_fallback_desktop.webp');
   const by = (slug: string) => stations.find((s) => s.entry.slug === slug) as AgentStation;
   const isOff = (s: AgentStation) => !s.available || offForClient.includes(s.entry.slug);
   const pilots = slots.filter((s) => s.tier === 'pilot');
@@ -36,8 +36,12 @@ export function Cave2D({ stations, offForClient, approvals, selected, onSelect, 
   if (variant === 'list')
     return (
       <div className="flex flex-col gap-4">
-        <div className="relative h-36 overflow-hidden rounded-ink border-2 border-ink shadow-ink">
-          <CaveBackdrop approvals={approvals} compact />
+        <div className="relative h-64 overflow-hidden rounded-ink border-2 border-ink shadow-ink">
+          <FallbackImage
+            name="cave_fallback_mobile"
+            className="object-cover object-center"
+            fallback={<CaveBackdrop approvals={approvals} compact />}
+          />
         </div>
         <section aria-label="Agenti attivi" className="flex flex-col gap-2.5">
           <h2 className="text-xs font-semibold text-text-dim">Agenti attivi</h2>
@@ -85,12 +89,7 @@ export function Cave2D({ stations, offForClient, approvals, selected, onSelect, 
   return (
     <div className="relative isolate h-full min-h-[480px] w-full overflow-hidden rounded-ink border-2 border-ink bg-cave-deep shadow-ink">
       {img ? (
-        // biome-ignore lint/performance/noImgElement: immagine statica del fallback, caricata solo se presente
-        <img
-          src="/images/cave_fallback_desktop.png"
-          alt=""
-          className="absolute inset-0 h-full w-full object-cover"
-        />
+        <FallbackImage name="cave_fallback_desktop" className="object-cover" />
       ) : (
         <CaveBackdrop approvals={approvals} />
       )}
@@ -119,6 +118,27 @@ export function Cave2D({ stations, offForClient, approvals, selected, onSelect, 
       </ul>
       {children}
     </div>
+  );
+}
+
+/** Render Eevee della Caverna (AVIF/WebP/PNG), se presenti in `public/images`. */
+function FallbackImage({
+  name,
+  className,
+  fallback,
+}: {
+  name: string;
+  className?: string;
+  fallback?: ReactNode;
+}) {
+  const ok = useAssetExists(`/images/${name}.webp`);
+  if (!ok) return <>{fallback ?? null}</>;
+  return (
+    <picture>
+      <source srcSet={`/images/${name}.avif`} type="image/avif" />
+      <source srcSet={`/images/${name}.webp`} type="image/webp" />
+      <img src={`/images/${name}.png`} alt="" className={cn('absolute inset-0 h-full w-full', className)} />
+    </picture>
   );
 }
 

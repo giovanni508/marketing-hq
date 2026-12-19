@@ -1,7 +1,17 @@
 {
   "root": false,
   "extends": "//",
-  "files": { "includes": ["**", "!**/*.svg", "!next-env.d.ts"] },
+  "files": {
+    "includes": [
+      "**",
+      "!**/*.svg",
+      "!next-env.d.ts",
+      "!public",
+      "!src/data/generated",
+      "!**/*.md",
+      "!screenshots"
+    ]
+  },
   "css": { "parser": { "tailwindDirectives": true } },
   "linter": {
     "rules": {

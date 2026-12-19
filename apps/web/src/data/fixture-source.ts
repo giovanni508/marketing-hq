@@ -2,7 +2,6 @@ import {
   type ActivityEvent,
   AGENT_CATALOG,
   type AgentCatalogEntry,
-  automationsOf,
   Client,
   type ClientAccount,
   ClientAgentToggle,
@@ -37,9 +36,10 @@ import {
   type WorkspaceSettings,
 } from '@hq/core/browser';
 import * as F from '@hq/core/fixtures';
+import { validateOptions } from '../lib/options.ts';
+import { automationDefault, automationsOf, optionsFor, pruneOptions } from './agent-manifests.ts';
 import { CONNECTOR_META, connectorName, DEMO_REACH } from './connectors-meta.ts';
 import { nextCronRun } from './cron.ts';
-import { optionsFor } from './option-schemas.ts';
 import type { DataSource, Topic, Unsubscribe } from './source.ts';
 import {
   type AgentAnimState,
@@ -1043,7 +1043,7 @@ export class FixtureDataSource implements DataSource {
         warnings: warn.map((n) => n.reason as string),
         automations: automationsOf(entry.slug).map((automation) => {
           const o = ws.overrides.find((x) => x.clientId === client.id && x.automationId === automation.id);
-          return { automation, enabled: o ? o.enabled : automation.phase1 === 'active', overridden: !!o };
+          return { automation, enabled: o ? o.enabled : automationDefault(automation), overridden: !!o };
         }),
       };
     });
@@ -1250,7 +1250,7 @@ export class FixtureDataSource implements DataSource {
       const agentOn = clientId
         ? (ws.toggles.find((t) => t.clientId === clientId && t.agentSlug === slug)?.enabled ?? false)
         : null;
-      const eff = clientId ? (agentOn ? (o ? o.enabled : automation.phase1 === 'active') : false) : null;
+      const eff = clientId ? (agentOn ? (o ? o.enabled : automationDefault(automation)) : false) : null;
       const next =
         automation.trigger.type === 'schedule' && automation.phase1 === 'active'
           ? nextCronRun(automation.trigger.cron, sim)
@@ -1316,7 +1316,7 @@ export class FixtureDataSource implements DataSource {
     const ws = this.ws(wsId);
     if (this.roleIn(ws) === 'viewer')
       throw new DataError('forbidden', 'Il ruolo Viewer non può modificare le opzioni.');
-    ws.optionValues.set(slug, values);
+    ws.optionValues.set(slug, pruneOptions(optionsFor(slug).schema, values));
   }
 
   async launchAgent(
@@ -1329,6 +1329,9 @@ export class FixtureDataSource implements DataSource {
     if (!entry) throw new DataError('not_found', 'Agente non trovato.');
     const blockers = this.launchBlockers(ws, entry, input.clientId);
     if (blockers.length) throw new DataError('blocked', blockers[0] as string);
+    const opt = optionsFor(entry.slug);
+    const errs = Object.values(validateOptions(opt.schema, ws.optionValues.get(entry.slug) ?? opt.values));
+    if (errs.length) throw new DataError('invalid', `Opzioni non valide: ${errs[0]}`);
     const n = this.now().toISOString();
     const run: Run = {
       id: uuid(),

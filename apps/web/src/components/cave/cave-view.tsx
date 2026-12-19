@@ -74,7 +74,7 @@ export function CaveView() {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="min-w-0">
           {mode === '3d' ? (
-            <div className="relative isolate h-[clamp(580px,76dvh,800px)] overflow-hidden rounded-ink border-2 border-ink bg-cave-deep shadow-ink">
+            <div className="relative isolate h-[clamp(520px,calc(100dvh-20.5rem),800px)] overflow-hidden rounded-ink border-2 border-ink bg-cave-deep shadow-ink">
               <CaveScene
                 stations={snap.stations}
                 offForClient={off}
@@ -129,7 +129,7 @@ export function CaveView() {
               />
             </div>
           ) : (
-            <div className="relative h-[clamp(580px,76dvh,800px)]">
+            <div className="relative h-[clamp(520px,calc(100dvh-20.5rem),800px)]">
               <Cave2D
                 variant="ring"
                 stations={snap.stations}
@@ -163,7 +163,7 @@ export function CaveView() {
             </div>
           ) : null}
         </div>
-        <div className="flex min-h-0 flex-col gap-4 lg:max-h-[calc(clamp(580px,76dvh,800px)+2rem)]">
+        <div className="flex min-h-0 flex-col gap-4 lg:max-h-[calc(clamp(520px,calc(100dvh-20.5rem),800px)+2rem)]">
           <TeamOnline team={snap.team} />
           <div className="flex min-h-0 flex-1">
             <div className="flex min-h-0 w-full flex-col [&>section]:min-h-0 [&>section]:flex-1">
