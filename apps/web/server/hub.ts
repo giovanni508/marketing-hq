@@ -1,0 +1,56 @@
+import type { RunEvent } from '@hq/core';
+import type { Topic } from '../src/data/source.ts';
+
+/** Messaggio che il server manda al browser (SSE). */
+export type HubMessage =
+  | { kind: 'topics'; workspaceId: string; topics: Topic[] }
+  | { kind: 'run_event'; workspaceId: string; event: RunEvent };
+
+export type HubListener = (message: HubMessage) => void;
+
+/** Punto di raccolta dei cambiamenti: bus degli eventi, scritture e worker lo alimentano, ogni connessione SSE lo ascolta. */
+export class Hub {
+  private readonly listeners = new Set<HubListener>();
+
+  subscribe(listener: HubListener): () => void {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+
+  private readonly pending = new Map<string, Set<Topic>>();
+  private timer: ReturnType<typeof setTimeout> | null = null;
+
+  /** Avvisa che alcuni argomenti sono cambiati (`'*'` = qualsiasi workspace). Più avvisi ravvicinati si fondono. */
+  topics(workspaceId: string, ...topics: Topic[]): void {
+    const set = this.pending.get(workspaceId) ?? new Set<Topic>();
+    for (const t of topics) set.add(t);
+    this.pending.set(workspaceId, set);
+    if (this.timer) return;
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      const batch = [...this.pending];
+      this.pending.clear();
+      for (const [ws, ts] of batch) this.send({ kind: 'topics', workspaceId: ws, topics: [...ts] });
+    }, 40);
+  }
+
+  runEvent(workspaceId: string, event: RunEvent): void {
+    this.send({ kind: 'run_event', workspaceId, event });
+  }
+
+  get size(): number {
+    return this.listeners.size;
+  }
+
+  private send(message: HubMessage): void {
+    for (const l of this.listeners) {
+      try {
+        l(message);
+      } catch {
+        /* una connessione chiusa male non ferma le altre */
+      }
+    }
+  }
+}

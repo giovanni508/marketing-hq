@@ -71,8 +71,11 @@ export function LiveView({ runId }: { runId: string | null }) {
                 }
               />
             );
+          // `job_<id>` è un lancio ancora in coda: quando nasce la run, lo stesso indirizzo porta alla run vera
           const chosen =
-            runs.find((r) => r.run.id === runId) ?? runs.find((r) => r.run.status === 'running') ?? runs[0];
+            runs.find((r) => r.run.id === runId || (runId != null && runId === `job_${r.jobId}`)) ??
+            runs.find((r) => r.run.status === 'running') ??
+            runs[0];
           return (
             <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,300px)_minmax(0,1fr)]">
               <RunList runs={runs} current={chosen?.run.id ?? null} />
@@ -116,6 +119,31 @@ function RunList({ runs, current }: { runs: RunView[]; current: string | null })
   );
 }
 
+/** Il messaggio dell'agente chiude con il blocco `hq-output/1`: la sintesi si legge, il JSON si apre a richiesta. */
+function AgentText({ text }: { text: string }) {
+  const at = text.search(/```\s*json\s+hq-output/i);
+  if (at < 0) return <>{text}</>;
+  const head = text.slice(0, at).trim();
+  const block = text
+    .slice(at)
+    .replace(/^```\s*json\s+hq-output\s*/i, '')
+    .replace(/```\s*$/, '')
+    .trim();
+  return (
+    <>
+      {head ? <span className="block">{head}</span> : null}
+      <details className="mt-2 text-xs">
+        <summary className="cursor-pointer select-none font-semibold text-text-dim">
+          Consegna strutturata (hq-output/1)
+        </summary>
+        <pre className="mt-1.5 max-h-60 overflow-auto whitespace-pre-wrap break-words rounded-ink border border-line bg-cave-deep p-2 font-mono text-[11px] text-text-dim">
+          {block}
+        </pre>
+      </details>
+    </>
+  );
+}
+
 function Stream({ view }: { view: RunView }) {
   const ds = useDataSource();
   const toast = useToast();
@@ -149,8 +177,8 @@ function Stream({ view }: { view: RunView }) {
   }, []);
 
   const progress = useMemo(
-    () => (live ? Math.min(0.95, 0.15 + events.length * 0.1) : 1),
-    [live, events.length],
+    () => (live ? Math.min(0.95, 0.15 + events.length * 0.1) : run.status === 'queued' ? 0 : 1),
+    [live, events.length, run.status],
   );
   const st = STATUS[run.status] ?? { label: run.status, color: '#a2b0c3' };
 
@@ -231,7 +259,11 @@ function Stream({ view }: { view: RunView }) {
           className="flex h-[min(52dvh,520px)] min-h-72 flex-col gap-2.5 overflow-y-auto rounded-ink border border-line bg-cave-deep p-3"
         >
           {events.length === 0 ? (
-            <li className="m-auto text-sm text-text-dim">In attesa del primo evento…</li>
+            <li className="m-auto max-w-sm text-center text-sm text-text-dim">
+              {run.status === 'queued'
+                ? 'In coda: la run parte appena un computer con i connettori giusti prende il lavoro.'
+                : 'In attesa del primo evento…'}
+            </li>
           ) : null}
           {events.map((e) => (
             <li key={e.id} className="flex gap-3 text-sm">
@@ -241,7 +273,7 @@ function Stream({ view }: { view: RunView }) {
               <div className="min-w-0 flex-1">
                 {e.kind === 'text' ? (
                   <Balloon accent={v.agent.color} className="text-[13px]">
-                    {e.message}
+                    <AgentText text={e.message} />
                   </Balloon>
                 ) : (
                   <p

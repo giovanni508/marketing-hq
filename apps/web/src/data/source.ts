@@ -1,11 +1,11 @@
 import type {
   ActivityEvent,
+  AgentLaunchResult,
   Client,
   JsonObject,
   Lesson,
   MemberRole,
   MemoryEntry,
-  Run,
   WorkspaceSettings,
 } from '@hq/core/browser';
 import type {
@@ -96,16 +96,20 @@ export interface DataSource {
     automationId: string,
     enabled: boolean,
   ): Promise<void>;
+  /**
+   * Accoda il lancio e restituisce subito il job: la run nasce quando un computer con i connettori giusti lo prende
+   * (`launch.run` è null e `launch.state` è `queued` fino ad allora). Si segue in Realtime su `runs` e `agents`.
+   */
   launchAgent(
     workspaceId: Id,
     input: { agentSlug: string; clientId: Id | null; automationId?: string },
-  ): Promise<Run>;
+  ): Promise<AgentLaunchResult>;
 
   // Approvazioni
   listDrafts(workspaceId: Id): Promise<DraftView[]>;
   decideDraft(workspaceId: Id, draftId: Id, decision: DraftDecision): Promise<DraftView>;
   voteDraft(workspaceId: Id, draftId: Id, vote: number): Promise<void>;
-  /** Lock morbido "Michele sta modificando". */
+  /** Lock morbido "Michele sta modificando": dura `DRAFT_LOCK_SECONDS` (90 s), va rinnovato mentre si scrive. */
   lockDraft(workspaceId: Id, draftId: Id, locked: boolean): Promise<void>;
 
   // Live

@@ -10,15 +10,43 @@ import {
   useRef,
   useState,
 } from 'react';
+import { BackendDataSource } from './backend-source.ts';
 import { FixtureDataSource } from './fixture-source.ts';
 import type { DataSource, Topic } from './source.ts';
 import type { Id } from './types.ts';
 
 const Ctx = createContext<DataSource | null>(null);
 
-/** Qui si sceglie l'implementazione: oggi le fixture, domani il backend (Supabase + runner). */
+export type DataMode = 'backend' | 'fixture';
+export const DATA_MODE_KEY = 'hq.data';
+
+/**
+ * Sorgente dei dati. Di default è il backend (modalità simulata: PGlite + Claude finto sul server di Next).
+ * Si cambia con la variabile `NEXT_PUBLIC_HQ_DATA=fixture`, con `?dati=fixture|backend` (si ricorda) o dalla
+ * pagina Team → Impostazioni.
+ */
+export function chooseDataMode(): DataMode {
+  if (typeof window !== 'undefined') {
+    try {
+      const q = new URLSearchParams(window.location.search).get('dati');
+      if (q === 'fixture' || q === 'backend') {
+        window.localStorage.setItem(DATA_MODE_KEY, q);
+        return q;
+      }
+      const saved = window.localStorage.getItem(DATA_MODE_KEY);
+      if (saved === 'fixture' || saved === 'backend') return saved;
+    } catch {
+      /* storage non disponibile: vale il default */
+    }
+  }
+  return process.env.NEXT_PUBLIC_HQ_DATA === 'fixture' ? 'fixture' : 'backend';
+}
+
 export function DataProvider({ children, source }: { children: ReactNode; source?: DataSource }) {
-  const ds = useMemo(() => source ?? new FixtureDataSource(), [source]);
+  const ds = useMemo(
+    () => source ?? (chooseDataMode() === 'fixture' ? new FixtureDataSource() : new BackendDataSource()),
+    [source],
+  );
   return <Ctx.Provider value={ds}>{children}</Ctx.Provider>;
 }
 

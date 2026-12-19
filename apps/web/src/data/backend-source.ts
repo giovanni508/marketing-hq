@@ -1,0 +1,331 @@
+import type {
+  AgentLaunchResult,
+  JsonObject,
+  Lesson,
+  MemberRole,
+  MemoryEntry,
+  RunEvent,
+  SectorNode,
+  WorkspaceSettings,
+} from '@hq/core/browser';
+import type { DataSource, Topic, Unsubscribe } from './source.ts';
+import {
+  type AgentDetail,
+  type CaveSnapshot,
+  type ClientDetail,
+  type ClientSummary,
+  type ConnectorView,
+  type CostsSnapshot,
+  DataError,
+  type DataErrorCode,
+  type DraftDecision,
+  type DraftView,
+  type Id,
+  jobIdOfQueuedRun,
+  type LearningSnapshot,
+  type Order,
+  type OrderReply,
+  type RunView,
+  type Session,
+  type TeamSnapshot,
+  type WorkspaceMembership,
+} from './types.ts';
+
+/** Argomento della schermata → metodi che il guasto simulato (`?simulaErrore=`) fa fallire. */
+const FAULT_TOPIC: Record<string, string> = {
+  listMemberships: 'memberships',
+  getCave: 'cave',
+  listSectors: 'sectors',
+  listClients: 'clients',
+  getClientDetail: 'client',
+  getAgentDetail: 'agent',
+  listDrafts: 'drafts',
+  listRuns: 'runs',
+  getRun: 'run',
+  listConnectors: 'connectors',
+  getCosts: 'costs',
+  listMemory: 'memory',
+  getLearning: 'learning',
+  getTeam: 'team',
+};
+
+const PRESENCE_BEAT_MS = 20_000;
+
+/**
+ * `DataSource` del backend in modalità simulata: ogni chiamata è un `POST /api/hq/rpc` verso il livello server di
+ * Next, che lavora **come la persona collegata** (cookie `hq_uid`, `asUser`: valgono le RLS). Il tempo reale arriva
+ * da un solo flusso SSE (`/api/hq/events`): argomenti da ricaricare ed eventi delle run. Nessuna chiave o service
+ * role nel browser.
+ */
+export class BackendDataSource implements DataSource {
+  private fault: string | null = null;
+  private es: EventSource | null = null;
+  private connectedOnce = false;
+  private readonly topicListeners = new Map<string, Set<() => void>>();
+  private readonly runListeners = new Map<Id, Set<(e: RunEvent) => void>>();
+  private presence: { ws: Id; state: { clientId: Id | null; view: string } } | null = null;
+  private beat: ReturnType<typeof setInterval> | null = null;
+
+  constructor() {
+    if (typeof window !== 'undefined') {
+      const q = new URLSearchParams(window.location.search).get('simulaErrore');
+      if (q) this.fault = q;
+    }
+  }
+
+  now(): Date {
+    return new Date();
+  }
+
+  setFault(topic: string | null): void {
+    this.fault = topic;
+  }
+
+  // ------------------------------------------------------------ trasporto
+  private async rpc<T>(method: string, ...args: unknown[]): Promise<T> {
+    const topic = FAULT_TOPIC[method];
+    if (this.fault && topic && (this.fault === '1' || this.fault === 'all' || this.fault === topic))
+      throw new DataError(
+        'offline',
+        'Non riesco a raggiungere il database. Controlla la connessione e riprova.',
+      );
+    let res: Response;
+    try {
+      res = await fetch('/api/hq/rpc', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ method, args }),
+        credentials: 'same-origin',
+      });
+    } catch {
+      throw new DataError('offline', 'Non riesco a raggiungere il server. Controlla la connessione e riprova.');
+    }
+    let body: { result?: T; error?: { code: DataErrorCode; message: string } };
+    try {
+      body = (await res.json()) as typeof body;
+    } catch {
+      throw new DataError('offline', 'Risposta del server non valida.');
+    }
+    if (body.error) throw new DataError(body.error.code, body.error.message);
+    return body.result as T;
+  }
+
+  // ------------------------------------------------------------ tempo reale (SSE)
+  private ensureStream() {
+    if (this.es || typeof window === 'undefined' || typeof EventSource === 'undefined') return;
+    const es = new EventSource('/api/hq/events', { withCredentials: true });
+    this.es = es;
+    es.addEventListener('ready', () => {
+      // dopo una riconnessione si ricarica tutto: nel frattempo si può aver perso qualche avviso
+      if (this.connectedOnce) for (const set of this.topicListeners.values()) for (const l of set) l();
+      this.connectedOnce = true;
+    });
+    es.addEventListener('topics', (ev) => {
+      const m = JSON.parse((ev as MessageEvent<string>).data) as { workspaceId: string; topics: Topic[] };
+      for (const t of m.topics)
+        for (const [key, set] of this.topicListeners) {
+          const [ws, topic] = key.split(':') as [string, string];
+          if (topic === t && (m.workspaceId === '*' || m.workspaceId === ws)) for (const l of set) l();
+        }
+    });
+    es.addEventListener('run_event', (ev) => {
+      const e = JSON.parse((ev as MessageEvent<string>).data) as RunEvent;
+      for (const l of this.runListeners.get(e.runId) ?? []) l(e);
+    });
+  }
+
+  private maybeCloseStream() {
+    if (this.topicListeners.size === 0 && this.runListeners.size === 0) {
+      this.es?.close();
+      this.es = null;
+      this.connectedOnce = false;
+    }
+  }
+
+  subscribe(ws: Id, topic: Topic, listener: () => void): Unsubscribe {
+    const key = `${ws}:${topic}`;
+    let set = this.topicListeners.get(key);
+    if (!set) {
+      set = new Set();
+      this.topicListeners.set(key, set);
+    }
+    set.add(listener);
+    this.ensureStream();
+    return () => {
+      set.delete(listener);
+      if (set.size === 0) this.topicListeners.delete(key);
+      this.maybeCloseStream();
+    };
+  }
+
+  subscribeRunEvents(ws: Id, runId: Id, onEvent: (e: RunEvent) => void): Unsubscribe {
+    // il flusso si apre prima di leggere lo storico: gli eventi che arrivano nel frattempo non si perdono
+    const buffer: RunEvent[] = [];
+    let ready = false;
+    let closed = false;
+    const seen = new Set<string>();
+    const deliver = (e: RunEvent) => {
+      if (closed || seen.has(e.id)) return;
+      seen.add(e.id);
+      onEvent(e);
+    };
+    const listener = (e: RunEvent) => (ready ? deliver(e) : buffer.push(e));
+    let set = this.runListeners.get(runId);
+    if (!set) {
+      set = new Set();
+      this.runListeners.set(runId, set);
+    }
+    set.add(listener);
+    this.ensureStream();
+    if (jobIdOfQueuedRun(runId)) ready = true;
+    else
+      void this.rpc<RunEvent[]>('listRunEvents', ws, runId)
+        .then((past) => {
+          for (const e of past) deliver(e);
+        })
+        .catch(() => {
+          /* lo storico non c'è: restano gli eventi nuovi */
+        })
+        .finally(() => {
+          ready = true;
+          for (const e of buffer.splice(0)) deliver(e);
+        });
+    return () => {
+      closed = true;
+      set.delete(listener);
+      if (set.size === 0) this.runListeners.delete(runId);
+      this.maybeCloseStream();
+    };
+  }
+
+  // ------------------------------------------------------------ sessione
+  getSession(): Promise<Session | null> {
+    return this.rpc('getSession');
+  }
+  signIn(input: { method: 'magic-link' | 'google'; email: string }): Promise<Session> {
+    return this.rpc('signIn', input);
+  }
+  async signOut(): Promise<void> {
+    await this.rpc('signOut');
+    if (this.beat) clearInterval(this.beat);
+    this.beat = null;
+    this.presence = null;
+  }
+  listMemberships(): Promise<WorkspaceMembership[]> {
+    return this.rpc('listMemberships');
+  }
+  getMyRole(ws: Id): Promise<MemberRole> {
+    return this.rpc('getMyRole', ws);
+  }
+
+  setPresence(ws: Id, state: { clientId: Id | null; view: string }): void {
+    this.presence = { ws, state };
+    void this.rpc('setPresence', ws, state).catch(() => {});
+    if (!this.beat && typeof window !== 'undefined')
+      this.beat = setInterval(() => {
+        const p = this.presence;
+        if (p && document.visibilityState !== 'hidden') void this.rpc('setPresence', p.ws, p.state).catch(() => {});
+      }, PRESENCE_BEAT_MS);
+  }
+
+  // ------------------------------------------------------------ dati
+  getCave(ws: Id, clientId: Id | null): Promise<CaveSnapshot> {
+    return this.rpc('getCave', ws, clientId);
+  }
+  orderToFury(ws: Id, order: Order): Promise<OrderReply> {
+    return this.rpc('orderToFury', ws, order);
+  }
+  listClients(ws: Id): Promise<ClientSummary[]> {
+    return this.rpc('listClients', ws);
+  }
+  listSectors(ws: Id): Promise<SectorNode[]> {
+    return this.rpc('listSectors', ws);
+  }
+  getClientDetail(ws: Id, slug: string): Promise<ClientDetail> {
+    return this.rpc('getClientDetail', ws, slug);
+  }
+  setClientAgent(ws: Id, clientId: Id, slug: string, enabled: boolean): Promise<void> {
+    return this.rpc('setClientAgent', ws, clientId, slug, enabled);
+  }
+  setClientAutomation(ws: Id, clientId: Id, slug: string, automationId: string, enabled: boolean): Promise<void> {
+    return this.rpc('setClientAutomation', ws, clientId, slug, automationId, enabled);
+  }
+  linkDriveFolder(ws: Id, clientId: Id, url: string): Promise<void> {
+    return this.rpc('linkDriveFolder', ws, clientId, url);
+  }
+  createDriveStructure(ws: Id, clientId: Id): Promise<void> {
+    return this.rpc('createDriveStructure', ws, clientId);
+  }
+  getAgentDetail(ws: Id, slug: string, clientId: Id | null): Promise<AgentDetail> {
+    return this.rpc('getAgentDetail', ws, slug, clientId);
+  }
+  saveAgentOptions(ws: Id, slug: string, values: JsonObject): Promise<void> {
+    return this.rpc('saveAgentOptions', ws, slug, values);
+  }
+  setAutomationEnabled(ws: Id, clientId: Id, slug: string, automationId: string, enabled: boolean): Promise<void> {
+    return this.rpc('setAutomationEnabled', ws, clientId, slug, automationId, enabled);
+  }
+  launchAgent(
+    ws: Id,
+    input: { agentSlug: string; clientId: Id | null; automationId?: string },
+  ): Promise<AgentLaunchResult> {
+    return this.rpc('launchAgent', ws, input);
+  }
+  listDrafts(ws: Id): Promise<DraftView[]> {
+    return this.rpc('listDrafts', ws);
+  }
+  decideDraft(ws: Id, draftId: Id, decision: DraftDecision): Promise<DraftView> {
+    return this.rpc('decideDraft', ws, draftId, decision);
+  }
+  voteDraft(ws: Id, draftId: Id, vote: number): Promise<void> {
+    return this.rpc('voteDraft', ws, draftId, vote);
+  }
+  lockDraft(ws: Id, draftId: Id, locked: boolean): Promise<void> {
+    return this.rpc('lockDraft', ws, draftId, locked);
+  }
+  listRuns(ws: Id): Promise<RunView[]> {
+    return this.rpc('listRuns', ws);
+  }
+  getRun(ws: Id, runId: Id): Promise<RunView> {
+    return this.rpc('getRun', ws, runId);
+  }
+  stopRun(ws: Id, runId: Id): Promise<void> {
+    return this.rpc('stopRun', ws, runId);
+  }
+  listConnectors(ws: Id): Promise<ConnectorView[]> {
+    return this.rpc('listConnectors', ws);
+  }
+  testConnector(ws: Id, id: Id): Promise<ConnectorView> {
+    return this.rpc('testConnector', ws, id);
+  }
+  getCosts(ws: Id): Promise<CostsSnapshot> {
+    return this.rpc('getCosts', ws);
+  }
+  listMemory(ws: Id, query?: { text?: string; scope?: MemoryEntry['scope'] }): Promise<MemoryEntry[]> {
+    return this.rpc('listMemory', ws, query ?? null);
+  }
+  getLearning(ws: Id): Promise<LearningSnapshot> {
+    return this.rpc('getLearning', ws);
+  }
+  decideLesson(ws: Id, lessonId: Id, status: Lesson['status']): Promise<void> {
+    return this.rpc('decideLesson', ws, lessonId, status);
+  }
+  getTeam(ws: Id): Promise<TeamSnapshot> {
+    return this.rpc('getTeam', ws);
+  }
+  inviteMember(ws: Id, email: string, role: MemberRole): Promise<void> {
+    return this.rpc('inviteMember', ws, email, role);
+  }
+  setMemberRole(ws: Id, userId: Id, role: MemberRole): Promise<void> {
+    return this.rpc('setMemberRole', ws, userId, role);
+  }
+  setAssignments(ws: Id, userId: Id, clientIds: Id[]): Promise<void> {
+    return this.rpc('setAssignments', ws, userId, clientIds);
+  }
+  updateSettings(
+    ws: Id,
+    patch: Partial<Omit<WorkspaceSettings, 'workspaceId' | 'updatedAt'>>,
+  ): Promise<WorkspaceSettings> {
+    return this.rpc('updateSettings', ws, patch);
+  }
+}

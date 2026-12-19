@@ -5,6 +5,7 @@
 import type {
   ActivityEvent,
   AgentCatalogEntry,
+  AgentLaunchResult,
   AutomationCatalogEntry,
   Client,
   ClientAccount,
@@ -79,6 +80,8 @@ export interface AgentStation {
   lastDelivery: { title: string; at: string } | null;
   runId: Id | null;
   pendingApprovals: number;
+  /** Lancio in coda: nessun computer con i connettori giusti ha ancora preso il job (la run non esiste). */
+  queued?: { jobId: Id; since: string } | null;
 }
 
 export interface OnlineMember {
@@ -225,6 +228,13 @@ export interface DraftView {
   /** Motivo per cui non posso decidere (mostrato accanto ai pulsanti disattivati). */
   cannotDecideReason: string | null;
   vote: number | null;
+  /** Solo per le bozze di spesa: cosa dice la regola di spesa (tetto del workspace, speso, conferma richiesta). */
+  spend?: {
+    capEur: number;
+    spentMonthEur: number;
+    mode: 'autonomous' | 'confirm';
+    reasons: string[];
+  } | null;
 }
 
 export type DraftDecision =
@@ -236,7 +246,15 @@ export interface RunView {
   client: Client | null;
   launcherName: string;
   deviceName: string | null;
+  /** Job della coda da cui nasce la run. Se la run non esiste ancora (`run.status === 'queued'`) l'id della run è `job_<jobId>`. */
+  jobId?: Id | null;
 }
+
+/** Id di una "run" che è ancora solo un job in coda (la run vera nasce quando un computer prende il job). */
+export const queuedRunId = (jobId: Id): Id => `job_${jobId}`;
+export const jobIdOfQueuedRun = (runId: Id): Id | null => (runId.startsWith('job_') ? runId.slice(4) : null);
+/** Dove portare la persona dopo un lancio: la run, oppure il job in coda. */
+export const liveIdOf = (launch: AgentLaunchResult): Id => launch.run?.id ?? queuedRunId(launch.job.id);
 
 export type { RunEvent };
 
@@ -318,5 +336,6 @@ export interface Order {
 }
 export interface OrderReply {
   reply: string;
-  runId: Id | null;
+  /** Lancio accodato (job, run facoltativa, stato); null se l'ordine non ha avviato nulla. */
+  launch: AgentLaunchResult | null;
 }

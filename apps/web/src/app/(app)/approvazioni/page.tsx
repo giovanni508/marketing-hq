@@ -226,6 +226,17 @@ function Detail({ v, onBack }: { v: DraftView; onBack?: () => void }) {
     };
   }, [mode, workspaceId, ds, d.id]);
 
+  // Il lock morbido dura 90 s (`DRAFT_LOCK_SECONDS`): finché si scrive lo si rinnova ogni 30 s.
+  useEffect(() => {
+    if (mode !== 'edit' || !workspaceId) return;
+    const t = setInterval(() => {
+      ds.lockDraft(workspaceId, d.id, true).catch((e) =>
+        setErr(e instanceof Error ? e.message : 'Il blocco della bozza non si è rinnovato.'),
+      );
+    }, 30_000);
+    return () => clearInterval(t);
+  }, [mode, workspaceId, ds, d.id]);
+
   async function run(kind: 'approve' | 'edit' | 'reject') {
     if (!workspaceId) return;
     setBusy(kind);
@@ -328,6 +339,42 @@ function Detail({ v, onBack }: { v: DraftView; onBack?: () => void }) {
           </p>
         ) : null}
 
+        {v.spend ? (
+          <section
+            aria-label="Regola di spesa"
+            className="rounded-ink border-2 border-ink bg-[#2a1517] px-4 py-3 text-sm"
+          >
+            <p className="font-semibold text-[#ffd0cf]">
+              {v.spend.mode === 'confirm'
+                ? 'Serve la conferma del Capo'
+                : 'Entro il tetto mensile: parte in autonomia'}
+            </p>
+            <p className="mt-1 text-[#ffb4b3]">
+              Tetto mensile del workspace <span className="num font-semibold">{eur(v.spend.capEur)}</span>
+              {' · '}speso nel mese <span className="num font-semibold">{eur(v.spend.spentMonthEur)}</span>
+              {d.estimatedCostEur ? (
+                <>
+                  {' · '}questa bozza <span className="num font-semibold">{eur(d.estimatedCostEur)}</span>
+                </>
+              ) : null}
+              .
+            </p>
+            {v.spend.reasons.length ? (
+              <ul className="mt-1.5 list-disc pl-5 text-[13px] text-[#ffb4b3]">
+                {v.spend.reasons.map((r) => (
+                  <li key={r}>{r}</li>
+                ))}
+              </ul>
+            ) : null}
+            {pending && v.spend.mode === 'confirm' ? (
+              <p className="mt-1.5 text-[13px] text-[#ffd0cf]">
+                Approvando confermi la spesa: nel Drive simulato finiranno le creatività e il costo entrerà nel
+                registro.
+              </p>
+            ) : null}
+          </section>
+        ) : null}
+
         <section aria-label="Anteprima">
           <h3 className="mb-2 text-sm font-semibold text-text-dim">Anteprima</h3>
           {mode === 'edit' ? (
@@ -393,6 +440,14 @@ function Detail({ v, onBack }: { v: DraftView; onBack?: () => void }) {
           ) : (
             <Preview draft={d} color={v.agent.color} />
           )}
+          {d.status === 'executed' || d.status === 'failed' ? (
+            <p className="mt-3 rounded-ink border border-line bg-cave-deep p-3 text-xs text-text-dim">
+              {d.status === 'executed'
+                ? `Azione eseguita (simulata)${d.executedAt ? ` il ${dateTime(d.executedAt)}` : ''}: una sola volta, con l'id della bozza come chiave di idempotenza.`
+                : 'L\u2019esecuzione simulata non è riuscita: si può ritentare (al massimo 3 tentativi in tutto).'}
+              {d.driveLinks.length ? ` File salvati su Drive: ${d.driveLinks.map((l) => l.name).join(', ')}.` : ''}
+            </p>
+          ) : null}
           {d.diff && d.status === 'edited' ? (
             <p className="mt-3 rounded-ink border border-line bg-cave-deep p-3 text-xs text-text-dim">
               Questa versione è stata modificata dopo la proposta dell&rsquo;agente: la differenza è salvata

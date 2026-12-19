@@ -1,0 +1,499 @@
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { mcpToolPolicies } from '@hq/connectors';
+import {
+  ActionGate,
+  type ActionHandler,
+  AgentLauncher,
+  AgentRegistry,
+  ApprovedActionExecutor,
+  createDefaultHandlers,
+  DEMO_USER_IDS,
+  type Draft,
+  type EventBus,
+  FakeExecutor,
+  FakeGhlPort,
+  FakeMetaAdsPort,
+  FsPlaybookProvider,
+  GateError,
+  type HqEvent,
+  type HqStore,
+  type Id,
+  InMemoryEventBus,
+  type JsonObject,
+  JobQueue,
+  PILOT_CLIENT_ID,
+  Runner,
+  WORKSPACE_IDS,
+  Worker,
+  guardGhl,
+} from '@hq/core';
+import { CostLedger, costsSpendPolicy } from '@hq/costs';
+import type { PgliteDataStore } from '@hq/db/pglite';
+import { PgGateway, PgliteDataStore as PgliteStoreClass } from '@hq/db/pglite';
+import {
+  driveOutputWriter,
+  ensureClientFolderStructure,
+  LocalFsDrive,
+  writeAgentOutput,
+} from '@hq/drive';
+import type { Topic } from '../src/data/source.ts';
+import { createFakeResponder, creativeEstimate } from './fake-claude.ts';
+import { Hub } from './hub.ts';
+import { openSimDb, repoRoot } from './sim-db.ts';
+
+export interface RuntimeOptions {
+  /** Cartella PGlite su disco (default `workspace/pglite`); null = in memoria. */
+  dataDir?: string | null;
+  /** Cartella del Drive simulato (default `workspace/drive-sim`); null = cartella temporanea. */
+  driveDir?: string | null;
+  /** File con le opzioni degli agenti salvate dalla UI (default `workspace/web-state.json`); null = in memoria. */
+  stateFile?: string | null;
+  agentsDir?: string;
+  /** Pausa simulata per ogni chiamata al Claude finto (rende visibile lo streaming in Live). */
+  llmDelayMs?: number;
+  /** Ogni quanto i worker guardano la coda. */
+  pollMs?: number;
+  /** Avvia i worker in-process (default sì). */
+  workers?: boolean;
+}
+
+/** Il Capo, per le operazioni di preparazione. */
+const U = DEMO_USER_IDS;
+const SP = WORKSPACE_IDS.salesProcess;
+const WORKSPACES: readonly Id[] = [WORKSPACE_IDS.salesProcess, WORKSPACE_IDS.giovanni];
+
+const READS = /^(list|get|search|read|monthTotal|memberAccess|dbSize|latest|find)/;
+/** Cosa ricaricano le schermate quando un repository scrive (le chiamate senza workspace si propagano a tutti). */
+const REPO_TOPICS: Record<string, Topic[]> = {
+  runs: ['runs', 'agents', 'wall'],
+  drafts: ['drafts', 'agents', 'wall'],
+  jobs: ['runs', 'agents'],
+  collaboration: ['activity', 'presence', 'connectors'],
+  costs: ['wall'],
+  memory: ['memory'],
+  learning: ['memory'],
+  clients: ['clients', 'agents'],
+  workspaces: ['settings'],
+};
+
+/** Avvolge uno store: ogni scrittura avvisa il browser (SSE); gli eventi della run viaggiano interi. */
+export function observeStore<T extends HqStore>(store: T, hub: Hub): T {
+  const wrapRepo = (name: string, repo: object): object =>
+    new Proxy(repo, {
+      get(target, prop, receiver) {
+        const v = Reflect.get(target, prop, receiver);
+        if (typeof v !== 'function' || typeof prop !== 'string') return v;
+        return async (...args: unknown[]) => {
+          const out = await (v as (...a: unknown[]) => unknown).apply(target, args);
+          if (name === 'runs' && prop === 'appendEvent')
+            hub.runEvent(
+              (out as { workspaceId: string }).workspaceId,
+              out as Parameters<Hub['runEvent']>[1],
+            );
+          if (!READS.test(prop) && REPO_TOPICS[name]) hub.topics('*', ...(REPO_TOPICS[name] as Topic[]));
+          return out;
+        };
+      },
+    });
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(store as unknown as Record<string, unknown>))
+    out[k] = v && typeof v === 'object' && k in REPO_TOPICS ? wrapRepo(k, v) : v;
+  return out as T;
+}
+
+/** Eventi del bus → argomenti delle schermate. */
+function topicsOfEvent(e: HqEvent): Topic[] {
+  const t = e.type;
+  if (t.startsWith('run.') || t.startsWith('job.')) return ['runs', 'agents', 'wall'];
+  if (t.startsWith('draft.')) return ['drafts', 'agents', 'wall', 'activity'];
+  if (t.startsWith('cost.') || t.startsWith('spend.')) return ['wall'];
+  return ['activity'];
+}
+
+export interface Runtime {
+  readonly options: Required<Pick<RuntimeOptions, 'llmDelayMs' | 'pollMs'>>;
+  readonly root: PgliteDataStore;
+  /** Ruolo service: solo per il lavoro del server (worker, esecuzioni), mai esposto al browser. */
+  readonly service: PgliteDataStore;
+  readonly gateway: (userId: string | null) => PgGateway;
+  readonly hub: Hub;
+  readonly bus: EventBus;
+  readonly registry: AgentRegistry;
+  readonly drive: LocalFsDrive;
+  readonly driveDir: string;
+  readonly ghl: FakeGhlPort;
+  readonly meta: FakeMetaAdsPort;
+  readonly executor: FakeExecutor;
+  readonly dataDir: string | null;
+  userStore(userId: string): HqStore;
+  launcher(userId: string): AgentLauncher;
+  /** Esegue (una volta sola) l'azione simulata di una bozza approvata. */
+  executeDraft(draftId: Id, executedBy: Id | null): Promise<Draft>;
+  hasHandler(agentSlug: string, actionId: string): boolean;
+  stopRun(runId: Id): boolean;
+  getOptions(workspaceId: Id, agentSlug: string): JsonObject | null;
+  setOptions(workspaceId: Id, agentSlug: string, values: JsonObject): void;
+  /** Aspetta che coda e worker siano fermi (per i test). */
+  idle(timeoutMs?: number): Promise<void>;
+  close(): Promise<void>;
+}
+
+export async function createRuntime(options: RuntimeOptions = {}): Promise<Runtime> {
+  const root = repoRoot();
+  const wsDir = join(root, 'workspace');
+  const dataDir = options.dataDir === undefined ? join(wsDir, 'pglite') : options.dataDir;
+  const driveDir =
+    options.driveDir === undefined
+      ? join(wsDir, 'drive-sim')
+      : (options.driveDir ?? mkdtempSync(join(tmpdir(), 'hq-drive-sim-')));
+  const stateFile = options.stateFile === undefined ? join(wsDir, 'web-state.json') : options.stateFile;
+  const llmDelayMs = options.llmDelayMs ?? 1800;
+  const pollMs = options.pollMs ?? 700;
+
+  const sim = await openSimDb(dataDir);
+  const store = new PgliteStoreClass(sim.db, null);
+  const hub = new Hub();
+  const service = observeStore(store.asService(), hub) as PgliteDataStore;
+  const userStores = new Map<string, HqStore>();
+  const userStore = (userId: string): HqStore => {
+    let s = userStores.get(userId);
+    if (!s) {
+      s = observeStore(store.asUser(userId), hub);
+      userStores.set(userId, s);
+    }
+    return s;
+  };
+
+  const bus = new InMemoryEventBus();
+  bus.subscribeAll((e) => hub.topics(e.workspaceId, ...topicsOfEvent(e)));
+
+  mkdirSync(driveDir, { recursive: true });
+  const drive = new LocalFsDrive({ rootDir: driveDir, userName: 'HQ Lab (simulato)' });
+  const agentsDir = options.agentsDir ?? join(root, 'agents');
+  const registry = new AgentRegistry({ store: service, agentsDir });
+  for (const ws of WORKSPACES) {
+    const sync = await registry.sync(ws);
+    if (sync.problems.length > 0)
+      console.warn(
+        `[hq] ${sync.problems.length} manifest scartati: ${sync.problems.map((p) => p.message).join(' | ')}`,
+      );
+  }
+
+  // --- preparazione demo, una sola volta (il database persiste)
+  const marker = await sim.db.pg.query<{ n: number }>(
+    `select count(*)::int as n from hq_sim.state where key = 'demo_bootstrap'`,
+  );
+  if ((marker.rows[0]?.n ?? 0) === 0) {
+    const capo = store.asUser(U.giovanni);
+    const settings = await capo.workspaces.getSettings(SP);
+    const rootFolder = await drive.createSharedRoot('Palestra Demo Pilota');
+    await ensureClientFolderStructure(
+      { drive, store: service.clients },
+      {
+        workspaceId: SP,
+        clientId: PILOT_CLIENT_ID,
+        rootFolderId: rootFolder.id,
+        template: settings.folderTemplate,
+      },
+    );
+    await capo.clients.setAgentEnabled(PILOT_CLIENT_ID, 'clark-kent', true);
+    await capo.clients.setAgentEnabled(PILOT_CLIENT_ID, 'tony-stark', true);
+    // spie dei connettori: verdi per quelli dichiarati dal computer di ciascuno
+    const devices = (
+      await sim.db.pg.query<{
+        id: string;
+        user_id: string;
+        workspace_id: string;
+        capabilities: string[];
+      }>('select id, user_id, workspace_id, capabilities from public.devices')
+    ).rows;
+    for (const d of devices)
+      for (const c of new Set([...d.capabilities, 'claude']))
+        await service.collaboration.upsertConnectorStatus({
+          workspaceId: d.workspace_id,
+          userId: d.user_id,
+          deviceId: d.id,
+          connectorId: c,
+          light: 'green',
+          accountLabel: null,
+          latencyMs: 140 + ((c.length * 37) % 120),
+          detail: null,
+        });
+    await sim.db.pg.query(`insert into hq_sim.state (key, value) values ('demo_bootstrap', 'ok')`);
+  }
+
+  // --- opzioni degli agenti salvate dalla UI (non hanno una tabella: vedi la richiesta nel report)
+  type OptionsState = Record<string, Record<string, JsonObject>>;
+  let optionsState: OptionsState = {};
+  if (stateFile && existsSync(stateFile)) {
+    try {
+      optionsState = (JSON.parse(readFileSync(stateFile, 'utf8')) as { options?: OptionsState }).options ?? {};
+    } catch {
+      optionsState = {};
+    }
+  }
+  const getOptions = (ws: Id, slug: string): JsonObject | null => optionsState[ws]?.[slug] ?? null;
+  const setOptions = (ws: Id, slug: string, values: JsonObject): void => {
+    optionsState[ws] = { ...(optionsState[ws] ?? {}), [slug]: values };
+    if (stateFile) {
+      mkdirSync(join(stateFile, '..'), { recursive: true });
+      writeFileSync(stateFile, `${JSON.stringify({ options: optionsState }, null, 2)}\n`);
+    }
+  };
+
+  // --- Claude finto e porte finte
+  const executor = new FakeExecutor({
+    responder: createFakeResponder({ store: service, agents: registry }),
+    delayMs: llmDelayMs,
+  });
+  const ghl = new FakeGhlPort();
+  const meta = new FakeMetaAdsPort();
+  const playbooks = new FsPlaybookProvider(join(root, 'playbooks'));
+  const spendGate = new ActionGate(service, { spendPolicy: costsSpendPolicy });
+
+  // --- esecuzione delle azioni approvate (simulata, una volta sola)
+  const rootFolderOf = async (clientId: Id): Promise<string> => {
+    const folders = await service.clients.listDriveFolders(clientId);
+    const r = folders.find((f) => f.isRoot);
+    if (!r) throw new Error('il cliente non ha una cartella Drive collegata');
+    return r.driveFolderId;
+  };
+  const guardCtx = (draft: Draft) => ({
+    workspaceId: draft.workspaceId,
+    clientId: draft.clientId,
+    agentSlug: draft.agentSlug,
+    gate: spendGate,
+    agents: registry,
+  });
+  const locationOf = async (clientId: Id | null, svc: string): Promise<string> => {
+    const acc = clientId ? (await service.clientExtras.listAccounts(clientId)).find((a) => a.service === svc) : null;
+    if (!acc) throw new Error(`nessun account ${svc} agganciato al cliente`);
+    return acc.externalId;
+  };
+  const spendHandler =
+    (kind: 'image' | 'video'): ActionHandler =>
+    async ({ draft, payload }) => {
+      const p = payload as { immagini?: number; modello?: string; servizio?: string };
+      const images = typeof p.immagini === 'number' ? p.immagini : 1;
+      const est = creativeEstimate(images);
+      const manifest = registry.get(draft.agentSlug)?.manifest;
+      const decision = await spendGate.authorizeSpend({
+        workspaceId: draft.workspaceId,
+        clientId: draft.clientId,
+        kind: kind === 'video' ? 'video' : 'image',
+        estimatedEur: est.eur,
+        unverified: est.unverified,
+        maxPerRunEur: manifest?.cost.maxPerRunEur ?? null,
+        confirmedBy: draft.decidedBy,
+      });
+      if (!decision.allowed) throw new GateError(decision);
+      const driveLinks = [];
+      const rootId = draft.clientId ? await rootFolderOf(draft.clientId) : null;
+      if (rootId && draft.clientId)
+        for (let i = 1; i <= images; i++) {
+          const w = await writeAgentOutput(
+            { drive, store: service.clients },
+            {
+              workspaceId: draft.workspaceId,
+              clientId: draft.clientId,
+              rootFolderId: rootId,
+              agentSlug: draft.agentSlug,
+              title: `Creatività ${i} di ${images}`,
+              extension: 'svg',
+              mimeType: 'image/svg+xml',
+              folder: '03_Marketing/Ads Meta',
+              runId: draft.runId,
+              draftId: draft.id,
+              content: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1350"><rect width="1080" height="1350" fill="#E63946"/><text x="540" y="675" font-size="64" fill="#fff" text-anchor="middle" font-family="sans-serif">Creativa simulata ${i}/${images}</text></svg>`,
+            },
+          );
+          driveLinks.push(w.link);
+        }
+      await new CostLedger(service.costs).record({
+        workspaceId: draft.workspaceId,
+        service: est.service,
+        model: est.model,
+        units: images,
+        unit: 'generation',
+        estimatedEur: est.eur,
+        actualEur: est.eur,
+        runId: draft.runId,
+        draftId: draft.id,
+        clientId: draft.clientId,
+        userId: draft.decidedBy,
+        accountLabel: 'Account agenzia (simulato)',
+        confirmedBy: draft.decidedBy,
+        mode: 'confirm',
+      });
+      return {
+        result: { simulata: true, immagini: images, spesaEur: est.eur, nota: decision.note ?? null },
+        driveLinks,
+      };
+    };
+  const handlers: Record<string, ActionHandler> = {
+    'clark-kent.pubblica-risposta': async ({ draft, payload }) => {
+      const p = payload as { reviewId: string; testo: string };
+      const guarded = guardGhl(ghl, guardCtx(draft));
+      await guarded.replyToReview({
+        locationId: await locationOf(draft.clientId, 'ghl'),
+        reviewId: p.reviewId,
+        text: p.testo,
+        draftId: draft.id,
+      });
+      return { result: { pubblicata: true, simulata: true, reviewId: p.reviewId } };
+    },
+    'clark-kent.richiesta-recensione': async ({ draft, payload }) => {
+      const p = payload as { contactId: string; canale: string; testo: string };
+      const guarded = guardGhl(ghl, guardCtx(draft));
+      await guarded.sendReviewRequest({
+        locationId: await locationOf(draft.clientId, 'ghl'),
+        contactId: p.contactId,
+        channel: p.canale,
+        text: p.testo,
+        draftId: draft.id,
+      });
+      return { result: { inviata: true, simulata: true, contactId: p.contactId } };
+    },
+    'tony-stark.creativita-statiche': spendHandler('image'),
+    'tony-stark.script-video-ads': spendHandler('video'),
+  };
+  const actionExecutor = new ApprovedActionExecutor({
+    store: service,
+    bus,
+    agents: registry,
+    handlers,
+    gate: spendGate,
+  });
+
+  // --- worker in-process: uno per ogni computer del seed (come l'app desktop di ciascuno)
+  const runners = new Map<string, Runner>();
+  const workers: Worker[] = [];
+  const runnerFor = (userId: string): Runner => {
+    let r = runners.get(userId);
+    if (!r) {
+      const s = userStore(userId);
+      r = new Runner({
+        store: s,
+        executor,
+        drive,
+        bus,
+        agents: registry,
+        playbooks,
+        outputWriter: driveOutputWriter({ drive, store: s.clients }),
+        mcpTools: mcpToolPolicies(),
+      });
+      runners.set(userId, r);
+    }
+    return r;
+  };
+  const deviceRows = (
+    await sim.db.pg.query<{ id: string; user_id: string; workspace_id: string }>(
+      'select id, user_id, workspace_id from public.devices order by created_at',
+    )
+  ).rows;
+  const caps = async (deviceId: string): Promise<string[]> =>
+    (
+      await sim.db.pg.query<{ capabilities: string[] }>(
+        'select capabilities from public.devices where id = $1',
+        [deviceId],
+      )
+    ).rows[0]?.capabilities ?? [];
+  if (options.workers !== false)
+    for (const d of deviceRows) {
+      const s = userStore(d.user_id);
+      const worker = new Worker({
+        queue: new JobQueue({ jobs: s.jobs, bus }),
+        workspaceId: d.workspace_id,
+        deviceId: d.id,
+        userId: d.user_id,
+        capabilities: async () => [...new Set(['claude', ...(await caps(d.id))])],
+        handlers: createDefaultHandlers({ runner: runnerFor(d.user_id), store: s }),
+        pollEveryMs: pollMs,
+        heartbeatEveryMs: 20_000,
+        retryInSeconds: 30,
+        onError: (e) => console.warn(`[hq] worker ${d.id.slice(0, 8)}:`, (e as Error).message),
+      });
+      worker.start();
+      workers.push(worker);
+    }
+
+  const launchers = new Map<string, AgentLauncher>();
+  const rt: Runtime = {
+    options: { llmDelayMs, pollMs },
+    root: store,
+    service,
+    gateway: (userId) => new PgGateway(sim.db, userId),
+    hub,
+    bus,
+    registry,
+    drive,
+    driveDir,
+    ghl,
+    meta,
+    executor,
+    dataDir,
+    userStore,
+    launcher(userId) {
+      let l = launchers.get(userId);
+      if (!l) {
+        l = new AgentLauncher({ store: userStore(userId), agents: registry });
+        launchers.set(userId, l);
+      }
+      return l;
+    },
+    executeDraft: (draftId, executedBy) => actionExecutor.execute(draftId, executedBy),
+    hasHandler: (slug, action) => `${slug}.${action}` in handlers,
+    stopRun(runId) {
+      for (const r of runners.values()) if (r.stop(runId)) return true;
+      return false;
+    },
+    getOptions,
+    setOptions,
+    async idle(timeoutMs = 15_000) {
+      const t0 = Date.now();
+      for (;;) {
+        const q = await sim.db.pg.query<{ n: number }>(
+          `select count(*)::int as n from public.job_queue where status in ('queued','claimed','running')`,
+        );
+        if ((q.rows[0]?.n ?? 0) === 0 && workers.every((w) => w.activeJobs.length === 0)) return;
+        if (Date.now() - t0 > timeoutMs) throw new Error('la coda non si è svuotata in tempo');
+        await new Promise((r) => setTimeout(r, 25));
+      }
+    },
+    async close() {
+      for (const w of workers) w.stop();
+      bus.close();
+      await sim.db.close();
+    },
+  };
+  return rt;
+}
+
+// ---- singleton del processo (sopravvive agli hot reload di Next)
+const KEY = Symbol.for('hq.web.runtime');
+type G = typeof globalThis & { [KEY]?: Promise<Runtime> };
+
+export function getRuntime(options?: RuntimeOptions): Promise<Runtime> {
+  const g = globalThis as G;
+  if (!g[KEY]) {
+    const mode = process.env.HQ_MODE ?? 'simulated';
+    if (mode !== 'simulated')
+      return Promise.reject(
+        new Error(`HQ_MODE=${mode}: il collegamento a Supabase reale non è ancora cablato nel frontend`),
+      );
+    g[KEY] = createRuntime({
+      dataDir: process.env.HQ_PERSIST === '0' ? null : undefined,
+      driveDir: process.env.HQ_PERSIST === '0' ? null : undefined,
+      stateFile: process.env.HQ_PERSIST === '0' ? null : undefined,
+      llmDelayMs: process.env.HQ_LLM_DELAY_MS ? Number(process.env.HQ_LLM_DELAY_MS) : undefined,
+      pollMs: process.env.HQ_POLL_MS ? Number(process.env.HQ_POLL_MS) : undefined,
+      ...options,
+    }).catch((e) => {
+      g[KEY] = undefined;
+      throw e;
+    });
+  }
+  return g[KEY] as Promise<Runtime>;
+}

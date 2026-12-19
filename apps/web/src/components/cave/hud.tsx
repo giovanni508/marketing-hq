@@ -6,7 +6,14 @@ import { ArrowRight, PaperPlaneTilt, Star } from '@phosphor-icons/react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { useDataSource } from '@/data/provider';
-import type { AgentAnimState, AgentStation, CaveSnapshot, OnlineMember, WallMetrics } from '@/data/types';
+import {
+  type AgentAnimState,
+  type AgentStation,
+  type CaveSnapshot,
+  liveIdOf,
+  type OnlineMember,
+  type WallMetrics,
+} from '@/data/types';
 import { useApp } from '@/lib/app-context';
 import { eur, num, relTime } from '@/lib/fmt';
 import { useNow } from '@/lib/hooks';
@@ -91,7 +98,7 @@ export function Console({ snap }: { snap: CaveSnapshot }) {
   const { workspaceId, clientId, role } = useApp();
   const [text, setText] = useState('');
   const [state, setState] = useState<'idle' | 'busy'>('idle');
-  const [reply, setReply] = useState<{ text: string; runId: string | null } | null>(null);
+  const [reply, setReply] = useState<{ text: string; liveId: string | null } | null>(null);
   const canOrder = role !== 'viewer';
   const n = snap.approvalsForMe;
 
@@ -102,12 +109,12 @@ export function Console({ snap }: { snap: CaveSnapshot }) {
     setReply(null);
     try {
       const r = await ds.orderToFury(workspaceId, { text: t, clientId });
-      setReply({ text: r.reply, runId: r.runId });
+      setReply({ text: r.reply, liveId: r.launch ? liveIdOf(r.launch) : null });
       setText('');
     } catch (e) {
       setReply({
         text: e instanceof Error ? e.message : 'Non sono riuscito a passare l\u2019ordine.',
-        runId: null,
+        liveId: null,
       });
     } finally {
       setState('idle');
@@ -192,8 +199,8 @@ export function Console({ snap }: { snap: CaveSnapshot }) {
           ) : reply ? (
             <Balloon className="mb-2 self-start text-xs" accent="#a8b3c2">
               {reply.text}{' '}
-              {reply.runId ? (
-                <Link href={`/live/${reply.runId}`} className="font-semibold underline underline-offset-2">
+              {reply.liveId ? (
+                <Link href={`/live/${reply.liveId}`} className="font-semibold underline underline-offset-2">
                   Guarda in Live
                 </Link>
               ) : null}

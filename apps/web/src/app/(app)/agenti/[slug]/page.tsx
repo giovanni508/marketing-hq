@@ -24,7 +24,7 @@ import { SchemaForm, validateOptions } from '@/components/schema-form';
 import { useToast } from '@/components/toast';
 import { WorkOrb } from '@/components/work-orb';
 import { useDataSource, useQuery } from '@/data/provider';
-import type { AgentDetail } from '@/data/types';
+import { type AgentDetail, liveIdOf } from '@/data/types';
 import { useApp } from '@/lib/app-context';
 import { dateTime, duration, eur, num, PHASE_LABEL, relTime, TIER_LABEL } from '@/lib/fmt';
 import { useNow } from '@/lib/hooks';
@@ -73,9 +73,14 @@ function Postazione({ d }: { d: AgentDetail }) {
     if (!workspaceId) return;
     setLaunching(true);
     try {
-      const run = await ds.launchAgent(workspaceId, { agentSlug: e.slug, clientId });
-      toast(`${e.name} è partito.`, 'ok');
-      router.push(`/live/${run.id}`);
+      const launch = await ds.launchAgent(workspaceId, { agentSlug: e.slug, clientId });
+      toast(
+        launch.state === 'queued'
+          ? `${e.name} è in coda: parte appena un computer con i connettori giusti lo prende.`
+          : `${e.name} è partito.`,
+        'ok',
+      );
+      router.push(`/live/${liveIdOf(launch)}`);
     } catch (err) {
       toast(err instanceof Error ? err.message : 'Non riesco a lanciare l\u2019agente.', 'error');
       setLaunching(false);
@@ -119,7 +124,7 @@ function Postazione({ d }: { d: AgentDetail }) {
                     : 'Lancia'}
             </Button>
             <p className="text-xs text-text-dim">
-              {s.available ? STATE_LABEL[s.state] : 'In arrivo'}
+              {s.available ? (s.queued ? 'In coda' : STATE_LABEL[s.state]) : 'In arrivo'}
               {s.state === 'working' && s.progress != null ? ` · ${Math.round(s.progress * 100)}%` : ''}
             </p>
           </div>
