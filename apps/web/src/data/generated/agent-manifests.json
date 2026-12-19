@@ -151,7 +151,7 @@
         ],
         "level": "draft",
         "phase1": "active",
-        "defaultEnabled": false,
+        "defaultEnabled": true,
         "outputFolder": null,
         "options": {}
       },
@@ -760,14 +760,17 @@
         "name": "Aggiornamento del glossario del cliente",
         "trigger": {
           "type": "event",
-          "event": "draft.approved"
+          "event": "draft.approved",
+          "filter": {
+            "agentSlug": "diana-prince"
+          }
         },
         "tools": [
           "hq-memory"
         ],
         "level": "read",
         "phase1": "active",
-        "defaultEnabled": false,
+        "defaultEnabled": true,
         "outputFolder": "03_Marketing",
         "options": {}
       }
@@ -1015,7 +1018,7 @@
         ],
         "level": "read",
         "phase1": "active",
-        "defaultEnabled": false,
+        "defaultEnabled": true,
         "outputFolder": "06_Report",
         "options": {}
       }

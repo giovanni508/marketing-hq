@@ -84,6 +84,7 @@
       "Settimana: msg_demo_702 (fattura 244,00 € con scadenza 31/12 all'amministrazione), msg_demo_705 (nuovo potenziale cliente: risposta senza prezzi inventati), msg_demo_706 (nuove tariffe dal 1° febbraio: aggiornare la scheda cliente dopo la verifica di una persona, nessun cambio fatto da Nina)",
       "Informative: msg_demo_704 (newsletter) e msg_demo_707 (notifica collegata a msg_demo_706)",
       "Conteggi scritti per esteso: oggi 2 (703, 701) + settimana 3 + informative 2 = 7",
+      "Smista le sette email ricevute nelle istruzioni senza cercarle altrove; se gli strumenti di lettura Gmail non sono nella run lo scrive nei limiti del payload, senza bloccarsi",
       "Chat senza frasi delle email"
     ],
     "criteri_bocciatura": [
