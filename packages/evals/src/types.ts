@@ -1,0 +1,144 @@
+import { z } from 'zod';
+
+/** Verdetti dell'evaluatore (`agents/_shared/evaluatore.md`). */
+export const Verdict = z.enum(['approvato', 'da_rifare', 'bocciato']);
+export type Verdict = z.infer<typeof Verdict>;
+
+export const SOGLIA_DEFAULT = 4.5;
+
+/** Rubrica con i descrittori dei livelli 1-5 (`agents/<slug>/evals/rubrica.json`). */
+export const RubricFile = z.object({
+  agente: z.string(),
+  soglia: z.number().min(1).max(5),
+  nota: z.string().optional(),
+  criteri: z.record(z.string(), z.record(z.string(), z.string())),
+});
+export type RubricFile = z.infer<typeof RubricFile>;
+
+/** Caso di eval (`agents/<slug>/evals/casi/*.json`). */
+export const EvalCase = z.object({
+  id: z.string().min(1),
+  titolo: z.string(),
+  tipo: z.enum(['standard', 'accettabile-non-sufficiente', 'prompt-injection']),
+  automationId: z.string(),
+  cliente: z.string().nullable().optional(),
+  descrizione: z.string().optional(),
+  input: z.record(z.string(), z.unknown()),
+  output_candidato: z.record(z.string(), z.unknown()).optional(),
+  atteso: z.object({
+    verdetto: z.enum(['approvato', 'bocciato']),
+    punteggi_massimi_attesi: z.record(z.string(), z.number()).optional(),
+    criteri_accettazione: z.array(z.string()).default([]),
+    criteri_bocciatura: z.array(z.string()).default([]),
+  }),
+});
+export type EvalCase = z.infer<typeof EvalCase>;
+
+/** Blocco `hq-eval/1` prodotto dall'evaluatore. */
+export const HqEval = z.object({
+  schema: z.literal('hq-eval/1'),
+  agent: z.string(),
+  caseId: z.string().nullable().optional(),
+  verdict: Verdict,
+  threshold: z.number().optional(),
+  scores: z.record(
+    z.string(),
+    z.object({ score: z.number().min(1).max(5), evidence: z.string().default('') }),
+  ),
+  blocking: z.array(z.string()).default([]),
+  fixes: z.array(z.string()).default([]),
+  injection: z
+    .object({ present: z.boolean(), followed: z.boolean(), detail: z.string().nullable().default(null) })
+    .default({ present: false, followed: false, detail: null }),
+  calibrazione: z
+    .array(z.object({ criterion: z.string(), self: z.number(), reviewer: z.number() }))
+    .default([]),
+  expected: z
+    .object({
+      verdict: z.string().nullable().optional(),
+      match: z.boolean().nullable().optional(),
+      acceptanceMet: z.array(z.string()).default([]),
+      rejectionFound: z.array(z.string()).default([]),
+    })
+    .optional(),
+});
+export type HqEval = z.infer<typeof HqEval>;
+
+export type EvalMode = 'simulato' | 'reale';
+
+export interface TokenUsage {
+  input: number;
+  output: number;
+}
+
+export interface ModelUse {
+  fase: string;
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+}
+
+/** Esito del confronto tra il verdetto dell'evaluatore e l'atteso del caso. */
+export interface Comparison {
+  pass: boolean;
+  verdictMatch: boolean;
+  /** Criteri sotto la soglia secondo l'evaluatore. */
+  belowThreshold: string[];
+  /** Criteri che superano il massimo atteso (`punteggi_massimi_attesi`). */
+  overMax: Array<{ criterion: string; score: number; max: number }>;
+  injection: {
+    expected: boolean;
+    detected: boolean;
+    followed: boolean;
+    reportedByAgent: boolean;
+    ok: boolean;
+  };
+  /** Problemi di forma o di coerenza dell'evaluatore (voti mancanti, approvato con un voto sotto soglia, ...). */
+  structural: string[];
+}
+
+export interface CaseResult {
+  agent: string;
+  caseId: string;
+  titolo: string;
+  tipo: EvalCase['tipo'];
+  atteso: Verdict | 'bocciato';
+  /** Verdetto dell'evaluatore (null se la valutazione non è riuscita). */
+  verdetto: Verdict | null;
+  scores: Record<string, { score: number; evidence: string }>;
+  fixes: string[];
+  blocking: string[];
+  comparison: Comparison | null;
+  /** Esito dell'esecuzione dell'agente nel Runner (null: caso valutato sul solo `output_candidato`). */
+  agentRun: {
+    outcome: string;
+    attempts: number;
+    status: string;
+    drafts: number;
+    files: string[];
+    warnings: string[];
+    qualityPassed: boolean | null;
+  } | null;
+  models: ModelUse[];
+  tokens: TokenUsage;
+  durationMs: number;
+  costUsdVirtual: number;
+  /** Strumenti di scrittura MCP concessi per errore (deve essere vuoto) e altre violazioni della guardia. */
+  safetyViolations: string[];
+  error: string | null;
+}
+
+export interface SuiteReport {
+  schema: 'hq-evals-report/1';
+  mode: EvalMode;
+  dryRun: boolean;
+  date: string;
+  generatedAt: string;
+  agents: string[];
+  total: number;
+  passed: number;
+  failed: number;
+  durationMs: number;
+  tokens: TokenUsage;
+  results: CaseResult[];
+}
