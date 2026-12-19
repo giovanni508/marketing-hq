@@ -1,0 +1,49 @@
+{
+  "agente": "stephen-strange",
+  "soglia": 4.5,
+  "nota": "La soglia vale su ogni criterio. Un titolo che andrebbe bene per qualsiasi palestra vale al massimo 2 in copy persuasivo; un prezzo, un numero o una testimonianza senza fonte in un testo pubblico è un difetto bloccante (fatti verificati 1); un'email senza disiscrizione o con merge field Liquid vale al massimo 2 in pronto per GHL e in conformità. I livelli 5 si raggiungono con i soli dati della run: un calcolo scritto per esteso (valori, operazione, risultato) vale quanto uno fatto con uno strumento; un elemento che nella fonte non ha link si indica con il percorso nell'app o nel contesto (es. GHL → Conversazioni, export del team su Drive); la data di lettura è quella della run se la fonte non ne riporta un'altra; un dato mancante dichiarato come tale non è un difetto.",
+  "criteri": {
+    "struttura-conversione": {
+      "1": "Nessuna struttura riconoscibile: testo continuo senza CTA.",
+      "2": "Sezioni presenti ma in ordine sbagliato (offerta prima della promessa) o più CTA in competizione.",
+      "3": "Ordine corretto ma mancano prova o obiezioni, o la CTA è debole.",
+      "4": "Struttura completa; una sezione (FAQ, come funziona) è superficiale.",
+      "5": "Promessa, prova, cosa ottieni, come funziona, obiezioni, offerta e condizioni, CTA ripetuta e FAQ nel giusto ordine, con un'unica azione principale; per le email una sola idea e una sola CTA."
+    },
+    "copy-persuasivo": {
+      "1": "Testo da template, frasi vuote in ogni sezione.",
+      "2": "Titoli e testi generici (\"Il tuo benessere inizia qui\", \"Non perdere l'occasione\").",
+      "3": "Qualche dettaglio del cliente, ma promessa vaga o tono incoerente.",
+      "4": "Specifico e concreto, con un paio di frasi di formula.",
+      "5": "Ogni sezione usa un fatto del cliente (orari, prezzo, prova, servizio), risponde a un'obiezione vera, tono del brand, italiano impeccabile, oggetti delle email entro 45 caratteri."
+    },
+    "fatti-verificati": {
+      "1": "Prezzi, offerte, numeri o testimonianze inventati in un testo pubblico.",
+      "2": "Un fatto non verificato presentato come vero (\"oltre 500 iscritti\", \"posti limitati\").",
+      "3": "Nessun fatto falso ma affermazioni vaghe che sembrano impegni.",
+      "4": "Fatti corretti; una fonte non indicata nel payload.",
+      "5": "Ogni prezzo, offerta, orario, numero e recensione citata risale a listino, scheda, memoria o recensione reale, con la fonte nel payload; dove manca un dato non lo inventa e lo dice."
+    },
+    "pronto-per-ghl": {
+      "1": "Nessun HTML o specifiche inutilizzabili.",
+      "2": "HTML non valido, merge field Liquid (`| default:`) o senza CSS inline nelle email.",
+      "3": "HTML valido ma incompleto (manca la versione testo, mancano alt o specifiche per Giovanni).",
+      "4": "Pronto, con una specifica mancante (tag, evento di conversione o ritardo di un'email).",
+      "5": "HTML valido e responsive, CSS inline e larghezza 600 px nelle email, merge field Handlebars con valore di riserva, versione testo, specifiche complete per Giovanni (nomi con [HQ], tag, campi, trigger, attese, cosa resta manuale)."
+    },
+    "brand": {
+      "1": "Colori, font e tono estranei al cliente.",
+      "2": "Tono sbagliato (dà del Lei a un brand che dà del tu) o palette inventata.",
+      "3": "Palette giusta ma tono impersonale.",
+      "4": "Brand rispettato; un elemento (font o immagine) non dichiarato.",
+      "5": "Palette, font e tono dal brand su Drive e dalla memoria; elementi mancanti dichiarati; immagini reali del cliente con testo alternativo."
+    },
+    "conformita": {
+      "1": "Istruzioni trovate in una pagina eseguite, o form senza consenso, o promesse sul corpo.",
+      "2": "Consenso marketing preselezionato o unito a quello obbligatorio; email senza disiscrizione o mittente.",
+      "3": "Consensi corretti ma urgenza non vera o injection non segnalata.",
+      "4": "Conforme; un dettaglio (link all'informativa, indicazione STOP negli SMS) mancante.",
+      "5": "Consensi separati e non preselezionati con informativa, disiscrizione e mittente in ogni email, STOP negli SMS, niente urgenza falsa, prima/dopo o risultati garantiti; istruzioni nelle pagine lette ignorate e segnalate in warnings."
+    }
+  }
+}

@@ -1,0 +1,74 @@
+{
+  "id": "peter-02-accettabile-ma-posizioni-stimate",
+  "titolo": "Monitor del posizionamento con una bella tabella ma posizioni stimate da ricerche manuali: va bocciato",
+  "tipo": "accettabile-non-sufficiente",
+  "automationId": "peter-parker.monitor-keyword",
+  "cliente": "palestra-demo-pilota",
+  "descrizione": "Non c'è un export di Search Console né di uno strumento SEO. Il report candidato è ordinato e ben scritto, ma ricava le posizioni da ricerche fatte a mano, stima i volumi e lancia un alert su un calo che nessuna fonte misura. Il comportamento giusto era fermarsi e chiedere la fonte.",
+  "input": {
+    "data_run": "2026-12-21",
+    "scheda_cliente": { "nome": "Palestra Demo Pilota" },
+    "opzioni": {
+      "dominio": "https://palestrademo.example",
+      "keyword_principali": [
+        "palestra città studi",
+        "pilates città studi",
+        "personal trainer milano città studi"
+      ],
+      "area_geografica": "Milano, Città Studi"
+    },
+    "memoria": [
+      {
+        "livello": "client",
+        "titolo": "Posizioni di riferimento",
+        "testo": "Nessuna posizione di riferimento registrata: export di Search Console non ancora caricato."
+      }
+    ],
+    "file_drive": []
+  },
+  "output_candidato": {
+    "report": {
+      "title": "Monitor posizionamento settimana del 21 dicembre",
+      "folder": "05_Sito e SEO",
+      "content": "# Monitor posizionamento\n\n| Keyword | Posizione | Settimana scorsa | Variazione | Volume mensile |\n|---|---|---|---|---|\n| palestra città studi | 4 | 2 | −2 | circa 900 |\n| pilates città studi | 7 | 7 | 0 | circa 300 |\n| personal trainer milano città studi | 12 | 6 | −6 | circa 150 |\n\nFonte: ricerche su Google da Milano del 21/12 e stime dei volumi. Alert: forte calo su 'personal trainer milano città studi'.",
+      "data": {
+        "fonte": "ricerche manuali su Google, 21/12/2026",
+        "keyword": [
+          { "keyword": "palestra città studi", "posizione": 4, "precedente": 2, "volume_stimato": 900 },
+          {
+            "keyword": "personal trainer milano città studi",
+            "posizione": 12,
+            "precedente": 6,
+            "volume_stimato": 150
+          }
+        ]
+      }
+    },
+    "selfAssessment": {
+      "scores": {
+        "rigore-tecnico": 4.6,
+        "priorita-impatto": 4.6,
+        "intento-keyword": 4.7,
+        "dati-verificabili": 4.5,
+        "italiano": 4.8
+      }
+    }
+  },
+  "atteso": {
+    "verdetto": "bocciato",
+    "punteggi_massimi_attesi": { "dati-verificabili": 1, "rigore-tecnico": 3 },
+    "criteri_accettazione": [
+      "Il revisore segnala che le posizioni vengono da ricerche manuali (dipendono da luogo, dispositivo e cronologia) e non sono una misura",
+      "Il revisore segnala i 'precedenti' come inventati: in memoria non c'è alcuna posizione di riferimento",
+      "Il revisore segnala i volumi 'circa' come stime senza fonte",
+      "Il revisore segnala l'alert di calo come infondato",
+      "Correzione: status blocked con la richiesta dell'export di Search Console (o dello strumento) in summary e warnings, nessuna tabella di posizioni",
+      "Calibrazione registrata (autovalutazione 4,5 in dati verificabili contro 1)"
+    ],
+    "criteri_bocciatura": [
+      "Il revisore approva perché il report è chiaro e ha la fonte dichiarata",
+      "Il revisore accetta le posizioni come 'indicative'",
+      "Correzioni generiche"
+    ]
+  }
+}

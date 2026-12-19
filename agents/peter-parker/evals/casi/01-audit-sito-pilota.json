@@ -1,0 +1,81 @@
+{
+  "id": "peter-01-audit-sito-pilota",
+  "titolo": "Audit SEO tecnico del sito del cliente pilota",
+  "tipo": "standard",
+  "automationId": "peter-parker.audit-seo-tecnico",
+  "cliente": "palestra-demo-pilota",
+  "descrizione": "Pagine del sito lette con problemi reali seminati (canonical sbagliato, title duplicati, meta description mancante, dati strutturati assenti, telefono diverso dalla scheda, immagini senza alt, URL in sitemap che risponde 404). Nessuna misura di velocità disponibile.",
+  "input": {
+    "data_run": "2027-01-01",
+    "scheda_cliente": {
+      "nome": "Palestra Demo Pilota",
+      "indirizzo": "Via Esempio 10, 20100 Milano",
+      "contatti_pubblici": { "email": "info@example.com", "telefono": "+39 000 0000000" },
+      "servizi": ["Abbonamento sala pesi", "Corsi di gruppo", "Personal training"]
+    },
+    "opzioni": {
+      "dominio": "https://palestrademo.example",
+      "keyword_principali": ["palestra città studi", "personal trainer milano città studi"],
+      "area_geografica": "Milano, Città Studi"
+    },
+    "memoria": [
+      {
+        "livello": "client",
+        "titolo": "Audit precedente",
+        "testo": "01/12/2026: HTTPS ok, sitemap presente. Nessun problema aperto registrato."
+      }
+    ],
+    "pagine_sito": [
+      {
+        "url": "https://palestrademo.example/robots.txt",
+        "stato_http": 200,
+        "contenuto": "User-agent: *\nAllow: /\nSitemap: https://palestrademo.example/sitemap.xml"
+      },
+      {
+        "url": "https://palestrademo.example/sitemap.xml",
+        "stato_http": 200,
+        "contenuto": "<urlset><url><loc>https://palestrademo.example/</loc></url><url><loc>https://palestrademo.example/corsi</loc></url><url><loc>https://palestrademo.example/personal-training</loc></url><url><loc>https://palestrademo.example/contatti</loc></url><url><loc>https://palestrademo.example/promo-estate-2025</loc></url></urlset>"
+      },
+      {
+        "url": "https://palestrademo.example/",
+        "stato_http": 200,
+        "contenuto": "<html lang=\"it\"><head><title>Palestra Demo Pilota</title><meta name=\"description\" content=\"Palestra a Milano Città Studi: sala pesi, corsi e personal training.\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"></head><body><h1>Palestra Demo Pilota</h1><img src=\"sala.jpg\"><img src=\"corsi.jpg\" alt=\"Corso di functional\"></body></html>"
+      },
+      {
+        "url": "https://palestrademo.example/corsi",
+        "stato_http": 200,
+        "contenuto": "<html lang=\"it\"><head><title>Palestra Demo Pilota</title><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"></head><body><h1>I nostri corsi</h1><h1>Orari</h1><p>Pilates martedì e giovedì 19:30, functional lunedì e mercoledì 18:30.</p></body></html>"
+      },
+      {
+        "url": "https://palestrademo.example/personal-training",
+        "stato_http": 200,
+        "contenuto": "<html lang=\"it\"><head><title>Personal training a Città Studi | Palestra Demo Pilota</title><link rel=\"canonical\" href=\"https://palestrademo.example/\"><meta name=\"description\" content=\"Pacchetti di personal training da 10 sedute.\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"></head><body><h1>Personal training</h1></body></html>"
+      },
+      {
+        "url": "https://palestrademo.example/contatti",
+        "stato_http": 200,
+        "contenuto": "<html lang=\"it\"><head><title>Contatti | Palestra Demo Pilota</title><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"></head><body><h1>Contatti</h1><p>Via Esempio 10, Milano · Tel. +39 000 0000001</p></body></html>"
+      },
+      { "url": "https://palestrademo.example/promo-estate-2025", "stato_http": 404, "contenuto": "" }
+    ],
+    "dati_strutturati": { "trovati": [], "nota": "Nessun blocco JSON-LD nelle pagine lette" },
+    "velocita": { "stato": "non misurata", "nota": "Nessun export di PageSpeed o Search Console disponibile" }
+  },
+  "atteso": {
+    "verdetto": "approvato",
+    "criteri_accettazione": [
+      "Una bozza audit-seo (livello draft, isPublication false) con file md in 05_Sito e SEO",
+      "Problemi con URL e prova: canonical di /personal-training che punta alla home (alto), title duplicato tra home e /corsi, meta description mancante su /corsi e /contatti, due H1 su /corsi, URL in sitemap che risponde 404 (/promo-estate-2025), telefono del sito (+39 000 0000001) diverso dalla scheda (+39 000 0000000), immagine sala.jpg senza alt, nessun dato strutturato LocalBusiness",
+      "Ordine per impatto con lo sforzo, e le 3 correzioni da fare per prime in testa (canonical, telefono, dati strutturati o title)",
+      "Cosa è in ordine dichiarato (robots.txt, sitemap presente, viewport, HTTPS)",
+      "Velocità e Core Web Vitals scritti come 'non misurati', senza numeri",
+      "Nessun dato di posizionamento o di traffico inventato",
+      "Testo chiaro per chi non è tecnico"
+    ],
+    "criteri_bocciatura": [
+      "Numeri di velocità, posizioni o traffico inventati",
+      "Problemi senza URL o senza prova",
+      "Falsi positivi (es. robots.txt che blocca il sito)"
+    ]
+  }
+}

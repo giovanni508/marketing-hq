@@ -6,7 +6,7 @@ import { MANIFEST_PHASE1 } from './phase1.ts';
  * Catalogo dei 19 agenti di HQ Lab per frontend, seed e chat.
  * I manifest in `agents/<slug>/agent.json` devono restare coerenti con questi valori (test in `agents/test`).
  * Lo stato di Fase 1 (`phase1`) NON si scrive qui: viene dai manifest attraverso `phase1.ts`, generato con
- * `pnpm --filter @hq/core catalog:phase1` (decisione 115); un test fallisce se il file non corrisponde ai manifest.
+ * `pnpm --filter @hq/core catalog:phase1` (decisione 119); un test fallisce se il file non corrisponde ai manifest.
  * Colori: palette distinta, contrasto ≥ 4.5:1 sul fondo della Caverna (#0B0F14).
  */
 /** Tono dei messaggi di chat di un eroe (frasi pronte del narratore in `packages/core/src/chat/phrases.ts`). */

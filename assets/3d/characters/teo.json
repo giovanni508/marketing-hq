@@ -1,0 +1,57 @@
+{
+  "id": "teo",
+  "base": "ritratti/teo.json",
+  "tier": "full",
+  "_nota": "Personaggio completo (seconda ondata): design, colori, emblema, oggetto e `avoid` vengono dal ritratto (campo base, scripts/charcfg.py); qui solo i campi del personaggio intero.",
+  "animations": "hero_teo",
+  "check_ignore": [
+    "holo_beam_L"
+  ],
+  "contacts": [],
+  "outline_decimate": 0.18,
+  "strip_times": {
+    "idle": 0.8,
+    "working": 2.3,
+    "talking": 0.6,
+    "waiting": 2.4,
+    "celebrate": 2.3,
+    "error": 0.4
+  },
+  "palette": [
+    [
+      "Pelle",
+      "#F1C9A8"
+    ],
+    [
+      "Capelli miele",
+      "#C99A5B"
+    ],
+    [
+      "Tuta  ·  colore agente",
+      "#A8B3C2"
+    ],
+    [
+      "Pannelli blu notte",
+      "#1F2B4D"
+    ],
+    [
+      "Avorio",
+      "#EEF1F5"
+    ],
+    [
+      "Luce dell'ologramma",
+      "#8FD3FF"
+    ],
+    [
+      "Occhi",
+      "#3E7CB8"
+    ]
+  ],
+  "sheet_note": "Ciuffo spazzato color miele, monocolo sulla\ntempia, tuta argento e blu notte, binocolo\nolografico ed emblema a lente.",
+  "expr_labels": [
+    "Felice",
+    "Concentrato",
+    "Sorpreso / errore"
+  ],
+  "tri_budget": 14900
+}

@@ -35,6 +35,7 @@ for cid in chars:
     run("render_avatar.py", cid)
     shutil.rmtree(os.path.join(ROOT, "out", cid, "_tmp"), ignore_errors=True)
 run("render_team.py")           # tavola dei personaggi completi (Kai, Nilo, Mira, Orso)
+run("render_team.py", "ondata2")  # tavola della seconda ondata (Teo, Iris, Sole, Gus, Rio, Lin, Ada, Vera)
 shutil.rmtree(os.path.join(ROOT, "out", "team", "_tmp"), ignore_errors=True)
 run("build_cave.py")
 run("bake_cave.py")             # v3: AO + lightmap con Cycles (GPU se disponibile)

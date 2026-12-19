@@ -319,6 +319,9 @@ SETS["hero_holo"] = _HERO
 # v3 (eroi): Nilo, Mira e Orso (anim_cast.py)
 from anim_cast import SETS as _CAST
 SETS.update(_CAST)
+# seconda ondata: Teo, Iris, Sole, Gus, Rio, Lin, Ada, Vera (anim_wave2.py)
+from anim_wave2 import SETS as _WAVE2
+SETS.update(_WAVE2)
 
 
 def clip_set(cfg):

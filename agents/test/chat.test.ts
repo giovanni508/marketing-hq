@@ -21,7 +21,22 @@ import { describe, expect, it } from 'vitest';
  */
 
 const AGENTS_DIR = join(dirname(fileURLToPath(import.meta.url)), '..');
-const ACTIVE = ['tony-stark', 'clark-kent', 'charles-xavier', 'victor-stone', 'alfred'];
+const ACTIVE = [
+  'tony-stark',
+  'clark-kent',
+  'charles-xavier',
+  'victor-stone',
+  'alfred',
+  // seconda ondata (decisione 114)
+  'bruce-wayne',
+  'stephen-strange',
+  'wanda-maximoff',
+  'bruce-banner',
+  'steve-rogers',
+  'peter-parker',
+  'diana-prince',
+  'natasha-romanoff',
+];
 const SECTION = '## Chat della squadra';
 const RULES = '## Regole fisse di HQ Lab';
 
@@ -207,7 +222,7 @@ describe('Esempi del campo `chat` nei prompt', () => {
       });
   });
 
-  it('gli esempi dei 5 agenti attivi non copiano i dati dei loro evals e non nominano persone private', () => {
+  it('gli esempi degli agenti attivi non copiano i dati dei loro evals e non nominano persone private', () => {
     for (const slug of ACTIVE) {
       const inputs = evalInputsOf(slug);
       const external = stringsOf(inputs);
@@ -223,7 +238,7 @@ describe('Esempi del campo `chat` nei prompt', () => {
     }
   });
 
-  it('gli esempi dei 5 agenti attivi dicono cosa è stato fatto e passano qualcosa al team', () => {
+  it('gli esempi degli agenti attivi dicono cosa è stato fatto e passano qualcosa al team', () => {
     for (const slug of ACTIVE) {
       const kinds = exampleOf(slug).map((m) => (m as { kind: string }).kind);
       expect(kinds, slug).toContain('result');

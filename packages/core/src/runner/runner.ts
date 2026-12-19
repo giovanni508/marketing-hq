@@ -3,6 +3,7 @@ import type { ChatService } from '../chat/service.ts';
 import {
   type ActionLevel,
   type ActionSpec,
+  type AgentManifest,
   type AgentOutputWriter,
   type AgentRunOutput,
   type AutomationSpec,
@@ -208,6 +209,29 @@ export class RunnerRefusal extends Error {
   }
 }
 
+/**
+ * Fase 1 (decisioni 119 e 120, una sola regola per lanciatore, Runner, scheduler ed evals): un'automazione si lancia
+ * solo se agente e automazione sono `active` nel manifest (`isAutomationActive`). Un'automazione "in arrivo" è
+ * rifiutata a qualunque livello: per `action`/`spend` toccherebbe il mondo reale; per `read`/`draft` non ha ancora
+ * rubrica ed evals validati, la UI la mostra "in arrivo" e lo scheduler non la programma (niente stato "spenta ma
+ * lanciabile a mano").
+ */
+export function assertAutomationLaunchable(manifest: AgentManifest, automation: AutomationSpec): void {
+  if (isAutomationActive(manifest, automation)) return;
+  throw new RunnerRefusal(
+    'automation_not_active',
+    `l'automazione "${automation.name}" di ${manifest.name} è "in arrivo" in Fase 1 (${
+      automation.level === 'spend'
+        ? 'spesa'
+        : automation.level === 'action'
+          ? 'azione reale'
+          : automation.level === 'draft'
+            ? 'bozza'
+            : 'lettura'
+    }): non si può lanciare`,
+  );
+}
+
 interface UsageAcc {
   phase: ModelPhase;
   model: string;
@@ -280,12 +304,7 @@ export class Runner {
           'automation_unknown',
           `automazione "${req.automationId}" non nel manifest di ${manifest.name}`,
         );
-      // Fase 1: un'automazione "in arrivo" non parte, nemmeno da un lancio manuale (fallisce chiuso)
-      if (!isAutomationActive(manifest, automation))
-        throw new RunnerRefusal(
-          'automation_not_active',
-          `l'automazione "${automation.name}" di ${manifest.name} è "in arrivo" in Fase 1: non si può lanciare`,
-        );
+      assertAutomationLaunchable(manifest, automation);
     }
     if (req.actionId && !isActionActive(manifest, req.actionId))
       throw new RunnerRefusal(
@@ -878,7 +897,7 @@ export class Runner {
         return { issues, skipCritique: parsed.output.status !== 'ok' || Boolean(approved) };
       };
 
-      // Revisore interno informato (decisione 114): rubrica con i descrittori dei livelli e gli stessi dati che ha visto
+      // Revisore interno informato (decisione 118): rubrica con i descrittori dei livelli e gli stessi dati che ha visto
       // l'agente (contesto, istruzioni del lancio, risultati degli strumenti di tutti i tentativi), sempre come dato.
       const draftToolResults: string[] = [];
       const seenToolResults = new Set<string>();

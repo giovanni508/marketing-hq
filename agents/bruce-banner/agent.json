@@ -1,12 +1,12 @@
 {
-  "contractsVersion": "1.0.0",
+  "contractsVersion": "1.2.0",
   "id": "bruce-banner",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": "Bruce Banner",
   "role": "KPI e redditività",
   "color": "#65F155",
   "station": "sala-numeri",
-  "phase1": "coming_soon",
+  "phase1": "active",
   "models": {
     "default": "sonnet",
     "draft": "sonnet",
@@ -37,6 +37,13 @@
         "type": "object",
         "title": "Obiettivi KPI (CPL, ROAS, CAC)",
         "default": {}
+      },
+      "volume_minimo_lead": {
+        "type": "integer",
+        "title": "Lead minimi per giudicare una variazione",
+        "minimum": 1,
+        "maximum": 500,
+        "default": 10
       }
     },
     "additionalProperties": false
@@ -45,13 +52,13 @@
     {
       "id": "report-mensile-kpi",
       "name": "Report mensile KPI",
-      "description": "Report del mese con KPI Meta e GHL, confronto col mese precedente e azioni.",
+      "description": "Report del mese con KPI Meta e GHL calcolati in modo verificabile, formule, fonti, confronto col mese precedente e 3 azioni.",
       "level": "draft"
     },
     {
       "id": "redditivita",
       "name": "Redditività per cliente e servizio",
-      "description": "Margini e redditività calcolati in codice da dati GHL e Meta.",
+      "description": "Redditività del cliente per servizio: incassi attribuiti, spesa e margine (se il listino ha i costi), calcolati in modo verificabile da dati GHL e Meta.",
       "level": "draft"
     }
   ],
@@ -70,8 +77,8 @@
       "outputFolder": "06_Report",
       "actionId": "report-mensile-kpi",
       "options": {},
-      "phase1": "coming_soon",
-      "defaultEnabled": false
+      "phase1": "active",
+      "defaultEnabled": true
     },
     {
       "id": "bruce-banner.redditivita-cliente-servizio",
@@ -87,8 +94,8 @@
       "outputFolder": "06_Report",
       "actionId": "redditivita",
       "options": {},
-      "phase1": "coming_soon",
-      "defaultEnabled": false
+      "phase1": "active",
+      "defaultEnabled": true
     },
     {
       "id": "bruce-banner.cac-ltv-roas",
@@ -120,8 +127,8 @@
       "options": {
         "calo_percentuale_alert": 20
       },
-      "phase1": "coming_soon",
-      "defaultEnabled": false
+      "phase1": "active",
+      "defaultEnabled": true
     }
   ],
   "eval": {
@@ -129,26 +136,32 @@
       {
         "id": "accuratezza-calcoli",
         "label": "Accuratezza dei calcoli",
-        "description": "Tutti i numeri calcolati in codice da dati MCP, con formula esplicita.",
+        "description": "Ogni numero viene dai dati delle fonti della run e mostra formula, valori e risultato (strumento di esecuzione o calcolo scritto per esteso, entrambi validi), con arrotondamento solo alla fine e totali che quadrano.",
         "weight": 1.5
       },
       {
         "id": "fonti",
         "label": "Fonti e periodo",
-        "description": "Ogni KPI ha fonte, periodo e data di estrazione.",
+        "description": "Ogni KPI ha fonte, periodo, fuso e data di estrazione.",
         "weight": 1
       },
       {
         "id": "interpretazione",
         "label": "Interpretazione",
-        "description": "Spiega cause probabili separando fatti da ipotesi.",
+        "description": "Spiega cause probabili separando fatti da ipotesi; dichiara limiti di attribuzione e volumi bassi.",
         "weight": 1
       },
       {
         "id": "chiarezza",
         "label": "Chiarezza del report",
-        "description": "Leggibile in 2 minuti, con le 3 azioni prioritarie.",
+        "description": "Leggibile in 2 minuti, con le 3 azioni prioritarie collegate a un numero.",
         "weight": 1
+      },
+      {
+        "id": "integrita-dati",
+        "label": "Integrità dei dati",
+        "description": "Solo gli account del cliente; note e nomi nel CRM trattati come dati; definizioni mancanti chieste e non inventate; nessun dato stimato spacciato per misurato.",
+        "weight": 1.5
       }
     ],
     "minScore": 4.5,

@@ -1,0 +1,263 @@
+{
+  "triangles_total": 14015,
+  "triangles_outline": 2529,
+  "triangles_without_outline": 11486,
+  "file_bytes": 991012,
+  "clips": [
+    "idle",
+    "working",
+    "talking",
+    "waiting",
+    "celebrate",
+    "error"
+  ],
+  "morph_targets": [
+    {
+      "mesh": "ada_face",
+      "targets": [
+        "happy",
+        "focused",
+        "surprised",
+        "worried",
+        "blink",
+        "viseme_A",
+        "viseme_O",
+        "viseme_closed",
+        "look_L",
+        "look_R",
+        "look_up"
+      ]
+    }
+  ],
+  "nodes": 52,
+  "meshes": 24,
+  "materials": [
+    "ada_face_sclera",
+    "ada_face_iris",
+    "ada_face_iris_top",
+    "ada_face_iris_glow",
+    "ada_face_pupil",
+    "ada_face_hl",
+    "ada_skin",
+    "ada_face_lash",
+    "ada_face_brow",
+    "ada_face_blush",
+    "ada_face_blush_line",
+    "ada_face_nose",
+    "ada_face_mouth",
+    "ada_face_tongue",
+    "ada_face_hair_shadow",
+    "mat_outline_ink",
+    "ada_suit_dark",
+    "ada_suit_trim",
+    "ada_glow",
+    "ada_suit",
+    "ada_pages",
+    "ada_cream",
+    "ada_c_FF7A6B",
+    "ada_hair",
+    "ada_hair_accent"
+  ],
+  "draco": true,
+  "clip_durations": {
+    "idle": 3.2,
+    "working": 3.4,
+    "talking": 2.4,
+    "waiting": 4,
+    "celebrate": 2.4,
+    "error": 2.6
+  },
+  "height_m_rest_pose": 1.114,
+  "min_z": -0.004,
+  "bones": 27,
+  "bone_names": [
+    "root",
+    "hips",
+    "spine_01",
+    "spine_02",
+    "neck",
+    "head",
+    "hair_ahoge_01",
+    "hair_ahoge_02",
+    "hair_side_L",
+    "hair_side_R",
+    "hair_back",
+    "prop_head_R",
+    "L_clavicle",
+    "L_arm_upper",
+    "L_arm_lower",
+    "L_hand",
+    "R_clavicle",
+    "R_arm_upper",
+    "R_arm_lower",
+    "R_hand",
+    "prop_R",
+    "L_leg_upper",
+    "L_leg_lower",
+    "L_foot",
+    "R_leg_upper",
+    "R_leg_lower",
+    "R_foot"
+  ],
+  "source": "assets/3d/blender/ada.blend",
+  "budget_triangles_max": 15000,
+  "budget_ok": true,
+  "version": "v3-eroe",
+  "loop_clips": [
+    "idle",
+    "working",
+    "talking",
+    "waiting",
+    "error"
+  ],
+  "material_kinds": {
+    "ada_c_FF7A6B": "toon",
+    "ada_cream": "toon",
+    "ada_face_blush": "unlit",
+    "ada_face_blush_line": "unlit",
+    "ada_face_brow": "unlit",
+    "ada_face_hair_shadow": "unlit",
+    "ada_face_hl": "unlit",
+    "ada_face_iris": "unlit",
+    "ada_face_iris_glow": "unlit",
+    "ada_face_iris_top": "unlit",
+    "ada_face_lash": "unlit",
+    "ada_face_mouth": "unlit",
+    "ada_face_nose": "unlit",
+    "ada_face_pupil": "unlit",
+    "ada_face_sclera": "unlit",
+    "ada_face_tongue": "unlit",
+    "ada_glow": "unlit",
+    "ada_hair": "toon",
+    "ada_hair_accent": "toon",
+    "ada_pages": "toon",
+    "ada_skin": "toon",
+    "ada_suit": "toon",
+    "ada_suit_dark": "toon",
+    "ada_suit_trim": "toon",
+    "mat_outline_ink": "outline"
+  },
+  "once_clips": [
+    "celebrate"
+  ],
+  "glow_materials": [
+    "ada_glow"
+  ],
+  "toon": {
+    "ada_c_FF7A6B": {
+      "kind": "toon",
+      "base": "#FF7A6B",
+      "shade": "#E76963",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "ada_cream": {
+      "kind": "toon",
+      "base": "#FBF9FF",
+      "shade": "#E3D7EC",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "ada_hair": {
+      "kind": "toon",
+      "base": "#D5CDE6",
+      "shade": "#B6AADC",
+      "steps": 2,
+      "threshold": 0.1,
+      "texture": "ada_hair_ring"
+    },
+    "ada_hair_accent": {
+      "kind": "toon",
+      "base": "#B8AEDA",
+      "shade": "#9975B5",
+      "steps": 2,
+      "threshold": 0.1,
+      "texture": null
+    },
+    "ada_pages": {
+      "kind": "toon",
+      "base": "#FBF4E4",
+      "shade": "#E3D6D5",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "ada_skin": {
+      "kind": "toon",
+      "base": "#F5D9C6",
+      "shade": "#DEAFA0",
+      "steps": 2,
+      "threshold": -0.05,
+      "texture": null
+    },
+    "ada_suit": {
+      "kind": "toon",
+      "base": "#9086EA",
+      "shade": "#7A5DC3",
+      "steps": 2,
+      "threshold": 0.05,
+      "texture": null
+    },
+    "ada_suit_dark": {
+      "kind": "toon",
+      "base": "#FF7A6B",
+      "shade": "#C55D6A",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "ada_suit_trim": {
+      "kind": "toon",
+      "base": "#FF978B",
+      "shade": "#C5748A",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    }
+  },
+  "clip_check": {
+    "ok": true,
+    "pairs_checked": 167,
+    "frames": "tutti (passo 1)",
+    "intersections": {
+      "celebrate": {},
+      "error": {},
+      "idle": {},
+      "talking": {},
+      "waiting": {},
+      "working": {}
+    },
+    "stylus_grip_max_drift_mm": 0.0
+  },
+  "rubric": {
+    "scala": "1-5, soglia 4,5 su ogni voce (autovalutazione su model_sheet, avatar, card, animazioni, team_ondata2)",
+    "giri_di_autovalutazione": 3,
+    "v3_eroe": {
+      "silhouette": 4.7,
+      "occhi": 4.7,
+      "capelli": 4.7,
+      "deformazioni": 4.5,
+      "contorni": 4.5,
+      "ombre_a_gradino": 4.6,
+      "anime_cel_shading": 4.6,
+      "originalita": 4.8,
+      "aspetto_da_supereroe": 4.5
+    },
+    "note": {
+      "aspetto_da_supereroe": "tuta indaco e corallo, lunga treccia argento, occhiali tondi corallo, emblema a due fumetti; celebrate: atterraggio in piedi, UN solo pugno sul fianco, dizionari mostrati in alto",
+      "originalita": "niente diademi, lazo, bracciali, armatura, stelle, aquile o lettere; mai braccia incrociate a X, mai entrambe le mani sui fianchi; il gesto di talking porge i dizionari",
+      "deformazioni": "0 compenetrazioni su tutte le coppie: la treccia pende davanti alla spalla sinistra, quindi il braccio sinistro resta tranquillo (talking e working con la mano dei dizionari, celebrate senza pugno al cielo), sussulto con testa e ciocche smorzate e treccia che nello scuotere segue un po' il busto",
+      "contorni": "Freestyle pulito; inverted hull nel budget"
+    },
+    "giri": [
+      "1: braccio sinistro dentro la treccia in talking, working, error e celebrate -> gesti con la mano dei dizionari, niente pugno al cielo",
+      "2: treccia bloccata sul busto: gli occhiali toccavano la radice della treccia -> blocco solo mentre scuote la testa in error",
+      "3: dizionari a contatto col viso nella posa finale -> mostrati piu' in fuori"
+    ],
+    "difetti_residui": [
+      "working e' meno 'manuale' degli altri (gira e legge i dizionari con una mano sola)"
+    ]
+  }
+}

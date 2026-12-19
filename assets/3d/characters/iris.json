@@ -1,0 +1,57 @@
+{
+  "id": "iris",
+  "base": "ritratti/iris.json",
+  "tier": "full",
+  "_nota": "Personaggio completo (seconda ondata): design, colori, emblema, oggetto e `avoid` vengono dal ritratto (campo base, scripts/charcfg.py); qui solo i campi del personaggio intero.",
+  "animations": "hero_iris",
+  "check_ignore": [
+    "holo_beam_L"
+  ],
+  "contacts": [],
+  "outline_decimate": 0.18,
+  "strip_times": {
+    "idle": 0.8,
+    "working": 1.4,
+    "talking": 0.6,
+    "waiting": 2.4,
+    "celebrate": 2.3,
+    "error": 0.4
+  },
+  "palette": [
+    [
+      "Pelle",
+      "#F2CDB8"
+    ],
+    [
+      "Capelli rosa",
+      "#E8B4A8"
+    ],
+    [
+      "Tuta  ·  colore agente",
+      "#CF86EA"
+    ],
+    [
+      "Accento oro chiaro",
+      "#E9C35C"
+    ],
+    [
+      "Basco",
+      "#9A5FB3"
+    ],
+    [
+      "Busta olografica",
+      "#F7CF5A"
+    ],
+    [
+      "Occhi",
+      "#4F8A6A"
+    ]
+  ],
+  "sheet_note": "Caschetto mosso rosa e basco, tuta lilla\ne oro chiaro, busta olografica e pennello\nintinto nel colore dell'agente.",
+  "expr_labels": [
+    "Felice",
+    "Concentrata",
+    "Sorpresa / errore"
+  ],
+  "tri_budget": 14900
+}

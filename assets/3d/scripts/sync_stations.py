@@ -4,9 +4,11 @@ Si esegue da solo (python sync_stations.py, oppure dentro Blender) ed e' la prim
 - legge packages/core/src/catalog/agents.ts (slug, role, color, station.label);
 - mantiene i numeri di postazione gia' assegnati (la Caverna e l'app li usano: station_01..19);
 - aggiunge il nome del personaggio 3D originale (da characters/<id>.json, campo `agent`)."""
-import os, re, json
+import os, re, sys, json
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import charcfg  # noqa: E402  (personaggi completi nati da un ritratto: characters/<id>.json con `base`)
 ROOT = os.path.dirname(HERE)                      # assets/3d
 REPO = os.path.dirname(os.path.dirname(ROOT))     # radice del repo
 CATALOG = os.path.join(REPO, "packages", "core", "src", "catalog", "agents.ts")
@@ -49,7 +51,7 @@ def characters_by_agent():
     cdir = os.path.join(ROOT, "characters")
     for f in sorted(os.listdir(cdir)):
         if f.endswith(".json"):
-            c = json.load(open(os.path.join(cdir, f), encoding="utf-8"))
+            c = charcfg.load(os.path.splitext(f)[0])
             res[c["agent"]] = dict(id=c["id"], name=c["name"], tier=c.get("tier", "full"))
     return res
 

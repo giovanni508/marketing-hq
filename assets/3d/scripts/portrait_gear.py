@@ -460,7 +460,8 @@ def _shell_from_rows(bm, rows, mat, top_center=True):
 
 def hw_hardhat(ctx, cfg, hw):
     """Bruno: caschetto da cantiere nel colore della tuta con visiera corta, cresta centrale e luce frontale."""
-    mats = [hero.M_(ctx, "suit"), color_mat(ctx, "secondary"), hero.M_(ctx, "glow"), hero.M_(ctx, "cream")]
+    mats = [hero.M_(ctx, "suit"), color_mat(ctx, "secondary"), hero.M_(ctx, "glow"), hero.M_(ctx, "cream"),
+            ctx["mat"]("hardhat_rib", shade(cfg["hero"]["main"], 0.84), (0.66, 0.56, 0.78), lit=1.1)]
     bm = bmesh.new()
     el0 = hw.get("el", 22)
     k = hw.get("k", 1.25)
@@ -484,9 +485,11 @@ def hw_hardhat(ctx, cfg, hw):
         _orient(bm, f, Vector((0, 0, 1)))
     bmesh.ops.solidify(bm, geom=fs, thickness=0.005)
     # cresta centrale (accento grafite) da davanti a dietro
-    crest = [ell(0, e, k + 0.02, k * 1.08 + 0.02) for e in (el0 + 16, 32, 46, 60, 74, 86)] + \
-             [ell(180, e, k + 0.02, k * 1.08 + 0.02) for e in (86, 74, 60, 46, 32)]
-    geo.tube(bm, crest, [(0.024, 0.008)] * len(crest), seg=6, caps=("round", "round"), up=Vector((1, 0, 0)), mat=1)
+    crest = [ell(0, e, k + 0.012, k * 1.08 + 0.012) for e in (58, 70, 80, 88)] + \
+             [ell(180, e, k + 0.012, k * 1.08 + 0.012) for e in (86, 74, 60, 46, 32)]
+    # costola stampata nel guscio (stesso colore, un tono sotto, bassa e stretta) che parte dalla sommita' e scende
+    # sul retro: prima era una fascia grafite alta dalla visiera alla nuca che di fronte, da piccolo, sembrava un manico
+    geo.tube(bm, crest, [(0.015, 0.0045)] * len(crest), seg=6, caps=("round", "round"), up=Vector((1, 0, 0)), mat=4)
     # luce frontale: capsula con lente luminosa
     lc = ell(0, el0 + 11, k + 0.035, k * 1.08 + 0.035)
     geo.cubesphere(bm, lc, (0.026, 0.016, 0.018), res=2, mat=1)

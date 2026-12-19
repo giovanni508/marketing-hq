@@ -191,8 +191,9 @@ describe('lancio e run rifiutati per automazioni e azioni non attive', () => {
 });
 
 describe('manifest veri: nessuna automazione "in arrivo" si lancia', () => {
-  it('ogni automazione non attiva di un agente attivo è rifiutata dal launcher', async () => {
+  it('ogni automazione non attiva di un agente attivo è rifiutata dal launcher, anche di lettura o bozza (decisione 120)', async () => {
     let checked = 0;
+    const levels = new Set<string>();
     for (const a of real.agents) {
       if (a.manifest.phase1 !== 'active') continue;
       for (const auto of a.manifest.automations.filter((x) => x.phase1 !== 'active')) {
@@ -211,9 +212,12 @@ describe('manifest veri: nessuna automazione "in arrivo" si lancia', () => {
           )
           .catch((e) => e);
         expect(err?.code, auto.id).toBe('automation_not_active');
+        levels.add(auto.level);
         checked++;
       }
     }
     expect(checked).toBeGreaterThan(0);
+    // una sola regola: lettura e bozza in arrivo sono rifiutate come azioni reali e spese
+    for (const l of ['read', 'draft', 'action', 'spend']) expect([...levels], l).toContain(l);
   });
 });

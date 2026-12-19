@@ -3,8 +3,8 @@
   "name": "Bruno",
   "agent": "giovanni",
   "station": "station_18",
-  "tris_no_outline": 11754,
-  "tris_total": 14810,
+  "tris_no_outline": 11730,
+  "tris_total": 14780,
   "bones": 27,
   "meshes": [
     "L_arm_skin",
@@ -57,6 +57,7 @@
     "bruno_glow",
     "bruno_hair",
     "bruno_hair_accent",
+    "bruno_hardhat_rib",
     "bruno_skin",
     "bruno_suit",
     "bruno_suit_dark",

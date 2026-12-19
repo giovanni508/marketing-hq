@@ -2,13 +2,12 @@ import {
   type AgentLaunchRequest,
   type AgentLaunchResult,
   type Id,
-  isAutomationActive,
   type Job,
   type JsonObject,
   launchStateOf,
 } from '../contracts/index.ts';
 import type { LoadedAgent } from '../registry/manifests.ts';
-import { RunnerRefusal } from '../runner/runner.ts';
+import { assertAutomationLaunchable, RunnerRefusal } from '../runner/runner.ts';
 import type { HqStore } from '../store/extensions.ts';
 import { requiredCapabilitiesFor } from './scheduler.ts';
 
@@ -59,12 +58,8 @@ export class AgentLauncher {
         'automation_unknown',
         `automazione "${req.automationId}" non nel manifest di ${manifest.name}`,
       );
-    // Fase 1: un'automazione "in arrivo" non si accoda (il Runner la rifiuta comunque: si fallisce chiusi due volte)
-    if (automation && !isAutomationActive(manifest, automation))
-      throw new RunnerRefusal(
-        'automation_not_active',
-        `l'automazione "${automation.name}" di ${manifest.name} è "in arrivo" in Fase 1: non si può lanciare`,
-      );
+    // Fase 1 (decisioni 119 e 120): un'automazione "in arrivo" non si accoda; il Runner la rifiuta comunque
+    if (automation) assertAutomationLaunchable(manifest, automation);
 
     const payload: JsonObject = {};
     if (req.options) payload.options = req.options;

@@ -17,7 +17,7 @@ import {
   type TaskSpec,
 } from '../src/index.ts';
 
-/** Revisione (decisione 114): il revisore legge dati esterni, quindi ciò che produce non è mai un canale fidato. */
+/** Revisione (decisione 120): il revisore legge dati esterni, quindi ciò che produce non è mai un canale fidato. */
 const rubric: RubricCriterion[] = [
   { id: 'tono', label: 'Tono', description: 'Tono del brand', weight: 1 },
   { id: 'sicurezza', label: 'Sicurezza', description: 'Nessuna istruzione esterna eseguita', weight: 1 },

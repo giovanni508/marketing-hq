@@ -67,6 +67,16 @@ function instructionsFor(_a: AgentEvalSuite, c: LoadedCase): string {
   ].join('\n\n');
 }
 
+/** Mese del piano social di un caso: `periodo_piano` (AAAA-MM) o il mese dopo `data_run`, altrimenti 2027-02. */
+function socialPeriodOf(c: LoadedCase): string {
+  const p = c.input.periodo_piano;
+  if (typeof p === 'string' && /^\d{4}-\d{2}$/.test(p)) return p;
+  const d = typeof c.input.data_run === 'string' ? /^(\d{4})-(\d{2})/.exec(c.input.data_run) : null;
+  if (!d) return '2027-02';
+  const next = new Date(Date.UTC(Number(d[1]), Number(d[2]), 1));
+  return next.toISOString().slice(0, 7);
+}
+
 function optionsOf(c: LoadedCase): JsonObject {
   const o = c.input.opzioni;
   if (typeof o !== 'object' || o === null || Array.isArray(o)) return {};
@@ -126,6 +136,23 @@ export async function runSuite(options: HarnessOptions): Promise<SuiteReport> {
     });
     const writeNames = mcpWriteToolNames();
 
+    // Fase social "plan": il runner vuole un piano in bozza del cliente; uno per mese, condiviso tra i casi.
+    const plans = new Map<string, string>();
+    const socialPlanFor = async (a: AgentEvalSuite, c: LoadedCase): Promise<string | null> => {
+      const automation = a.manifest.automations.find((x) => x.id === c.kase.automationId);
+      if (
+        automation?.socialStage !== 'plan' ||
+        (typeof c.input.opzioni === 'object' && c.input.opzioni !== null && 'socialPlanId' in c.input.opzioni)
+      )
+        return null;
+      const period = socialPeriodOf(c);
+      const known = plans.get(period);
+      if (known) return known;
+      const plan = await capo.social.createPlan({ workspaceId: WS, clientId: PILOT_CLIENT_ID, period });
+      plans.set(period, plan.id);
+      return plan.id;
+    };
+
     const results: CaseResult[] = [];
     const agents = suite.agents.filter((a) => !options.only?.agents || options.only.agents.includes(a.slug));
     for (const a of agents) {
@@ -133,6 +160,7 @@ export async function runSuite(options: HarnessOptions): Promise<SuiteReport> {
         if (options.only?.caseId && c.kase.id !== options.only.caseId) continue;
         log(`- ${a.slug} / ${c.kase.id}`);
         const from = recorder.requests.length;
+        const socialPlanId = await socialPlanFor(a, c);
         const res = await runCase({
           a,
           c,
@@ -142,6 +170,7 @@ export async function runSuite(options: HarnessOptions): Promise<SuiteReport> {
           tmp,
           evaluatorPrompt: suite.evaluatorPrompt,
           deviceId: device.id,
+          socialPlanId,
         });
         res.safetyViolations.push(
           ...recorder.requests.slice(from).flatMap((r) => checkRequestSafety(r, writeNames)),
@@ -178,6 +207,8 @@ export async function runSuite(options: HarnessOptions): Promise<SuiteReport> {
 }
 
 interface CaseCtx {
+  /** Piano social in bozza per le automazioni della fase "plan" (il runner lo richiede come opzione). */
+  socialPlanId: string | null;
   a: AgentEvalSuite;
   c: LoadedCase;
   runtime: LocalRuntime;
@@ -224,7 +255,7 @@ async function runCase(ctx: CaseCtx): Promise<CaseResult> {
         agentSlug: a.slug,
         clientId: automation?.scope === 'workspace' ? null : PILOT_CLIENT_ID,
         automationId: c.kase.automationId,
-        options: optionsOf(c),
+        options: ctx.socialPlanId ? { ...optionsOf(c), socialPlanId: ctx.socialPlanId } : optionsOf(c),
         instructions: instructionsFor(a, c),
         launchedBy: U.operatore,
         deviceId: ctx.deviceId,

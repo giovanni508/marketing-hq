@@ -276,6 +276,15 @@ export function checkPayload(action: Pick<ActionSpec, 'id' | 'inputSchema'>, pay
   return issues;
 }
 
+/**
+ * Fase 1: un'azione citata solo da automazioni "in arrivo" (o di un agente non attivo) resta chiusa: niente bozze da
+ * un lancio libero, niente esecuzione. Alias di `isActionActive` dei contratti (decisioni 119 e 120, una sola regola).
+ */
+export const isActionOpenInPhase1: (
+  manifest: Pick<AgentManifest, 'phase1' | 'actions' | 'automations'>,
+  actionId: string,
+) => boolean = isActionActive;
+
 export interface OutputCheckContext {
   manifest: AgentManifest;
   /** Automazione della run (null per un lancio manuale senza automazione). */
@@ -328,7 +337,7 @@ export function checkAgentOutput(output: AgentRunOutput, ctx: OutputCheckContext
     }
     if (!isActionActive(manifest, action.id)) {
       issues.push(
-        `${at}: l'azione "${action.id}" non è attiva in Fase 1: niente bozze, segnalalo in summary`,
+        `${at}: l'azione "${action.id}" non è attiva in Fase 1 (è di un'automazione in arrivo, non attiva in Fase 1): nessuna bozza, consegna status "blocked" con il motivo`,
       );
       continue;
     }

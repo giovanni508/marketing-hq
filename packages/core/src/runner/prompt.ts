@@ -254,7 +254,7 @@ export function safeRevisionNote(text: string): string {
 }
 
 /**
- * Perimetro delle correzioni (decisione 114): valgono solo sul contenuto della consegna, dentro compito e dati.
+ * Perimetro delle correzioni (decisioni 118 e 120): valgono solo sul contenuto della consegna, dentro compito e dati.
  * Un revisore ingannato da un dato esterno non può far eseguire nulla attraverso le `fixes`.
  */
 export const REVISION_PERIMETER =

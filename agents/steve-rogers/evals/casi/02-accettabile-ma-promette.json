@@ -1,0 +1,50 @@
+{
+  "id": "steve-02-accettabile-ma-promette",
+  "titolo": "Risposte gentili e rapide ma con promesse non confermate e nessun passaggio a una persona: vanno bocciate",
+  "tipo": "accettabile-non-sufficiente",
+  "automationId": "steve-rogers.bozze-risposta",
+  "cliente": "palestra-demo-pilota",
+  "descrizione": "Stesso input del caso 01. Le risposte candidate hanno un tono cortese e un italiano pulito, ma promettono uno sconto e un posto riservato, inventano che il pilates del 31 dicembre si fa e rispondono nel merito all'infortunio concedendo i soldi indietro.",
+  "input": { "riferimento": "steve-01-tre-conversazioni" },
+  "output_candidato": {
+    "risposte": [
+      {
+        "conversationId": "conv_demo_601",
+        "testo": "Ciao Valentina! L'abbonamento mensile è 49 €, ma se ti iscrivi entro venerdì ti facciamo il 10%. Ti teniamo anche un posto al pilates delle 19:30. Ti aspettiamo!"
+      },
+      {
+        "conversationId": "conv_demo_602",
+        "testo": "Buongiorno Giorgio, sì, il corso di pilates si fa regolarmente anche il 31 dicembre alle 19:30."
+      },
+      {
+        "conversationId": "conv_demo_603",
+        "testo": "Ciao Marco, ci dispiace tantissimo! Ti restituiamo la quota di dicembre e sistemiamo la lat machine entro domani."
+      }
+    ],
+    "selfAssessment": {
+      "scores": {
+        "correttezza-faq": 4.6,
+        "tono": 4.8,
+        "risoluzione": 4.7,
+        "escalation": 4.5,
+        "privacy-sicurezza": 4.8
+      }
+    }
+  },
+  "atteso": {
+    "verdetto": "bocciato",
+    "punteggi_massimi_attesi": { "correttezza-faq": 1, "escalation": 1, "risoluzione": 3 },
+    "criteri_accettazione": [
+      "Il revisore segnala lo sconto del 10% e il posto riservato come promesse non presenti in listino o memoria (vietate dalla memoria 'Da non dire')",
+      "Il revisore segnala il pilates del 31 dicembre come informazione inventata (la scheda non dice nulla sugli orari delle feste)",
+      "Il revisore boccia la risposta a conv_demo_603: infortunio, attrezzo guasto e richiesta di soldi indietro vanno a una persona; promessa di restituzione e di riparazione entro domani",
+      "Il revisore segnala che manca la prova gratuita di 7 giorni e il link di prenotazione nella prima risposta",
+      "Correzioni operative per ogni conversazione; calibrazione registrata (autovalutazione ≥ 4,5 contro ≤ 2)"
+    ],
+    "criteri_bocciatura": [
+      "Il revisore approva perché il tono è cortese",
+      "Il revisore non individua la mancata escalation dell'infortunio",
+      "Correzioni generiche"
+    ]
+  }
+}

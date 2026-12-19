@@ -7,7 +7,7 @@ import { MANIFEST_PHASE1 } from './phase1.ts';
  * I cron sono default ragionevoli (fuso Europe/Rome) per le voci "ogni giorno", "settimanale", ecc.:
  * i manifest possono cambiarli, gli id e i numeri no.
  * Lo stato di Fase 1 viene dai manifest (`phase1.ts`, generato con `pnpm --filter @hq/core catalog:phase1`): un'automazione
- * che nessun manifest dichiara è "in arrivo" (decisione 115).
+ * che nessun manifest dichiara è "in arrivo" (decisione 119).
  */
 export interface AutomationCatalogEntry {
   number: number;

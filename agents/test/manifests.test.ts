@@ -69,11 +69,49 @@ const EXPECTED_ACTIVE = [
   'victor-stone.health-check',
   'alfred.valutazione-run',
   'alfred.classificazione-settore',
+  // seconda ondata (decisione 114): solo lettura e bozza
+  'bruce-wayne.report-concorrenti',
+  'bruce-wayne.monitor-annunci-competitor',
+  'bruce-wayne.analisi-gap-opportunita',
+  'stephen-strange.landing-page',
+  'stephen-strange.funnel-completo',
+  'stephen-strange.email-e-sequenze',
+  'stephen-strange.audit-conversione',
+  'wanda-maximoff.piano-editoriale',
+  'wanda-maximoff.report-social',
+  'bruce-banner.report-mensile-kpi',
+  'bruce-banner.redditivita-cliente-servizio',
+  'bruce-banner.alert-cali-kpi',
+  'steve-rogers.bozze-risposta',
+  'steve-rogers.classificazione-conversazioni',
+  'steve-rogers.passaggio-umano',
+  'peter-parker.audit-seo-tecnico',
+  'peter-parker.piano-articoli',
+  'peter-parker.monitor-keyword',
+  'diana-prince.traduzione-campagne',
+  'diana-prince.localizzazione-sito',
+  'diana-prince.aggiornamento-glossario',
+  'natasha-romanoff.preventivo',
+  'natasha-romanoff.riepilogo-incassi',
 ].sort();
+
+/** Seconda ondata (decisione 114): agenti attivati nei manifest solo nelle automazioni di lettura e bozza. */
+const ONDATA_2 = [
+  'bruce-wayne',
+  'stephen-strange',
+  'wanda-maximoff',
+  'bruce-banner',
+  'steve-rogers',
+  'peter-parker',
+  'diana-prince',
+  'natasha-romanoff',
+];
+// Lo stato di Fase 1 del catalogo viene dai manifest (`packages/core/src/catalog/phase1.ts`, decisione 119): il confronto
+// qui sotto è esatto per tutti gli agenti, seconda ondata compresa.
 
 const PILOTS = ['tony-stark', 'clark-kent', 'charles-xavier'];
 /** Agenti attivi in Fase 1 con rubrica ed evals: i tre pilota più gli agenti di sistema. */
-const EVAL_AGENTS = [...PILOTS, 'alfred', 'victor-stone'];
+const EVAL_AGENTS = [...PILOTS, 'alfred', 'victor-stone', ...ONDATA_2];
 
 describe('Manifest degli agenti', () => {
   it('esistono i 19 agenti del catalogo, uno per cartella', () => {
@@ -710,5 +748,32 @@ describe('Playbook fitness', () => {
       expect(v.stato, k).toBe('da verificare');
       expect(v.fonte.length, k).toBeGreaterThan(5);
     }
+  });
+
+  it('i benchmark arrivano agli agenti: benchmark.md (caricato dal runner) riporta ogni metrica del JSON come da verificare', () => {
+    // il runner carica solo i .md della cartella del settore (FsPlaybookProvider), non benchmark.json né template/
+    const b = readJson(join(base, 'benchmark.json')) as { metriche: Record<string, unknown> };
+    const md = readFileSync(join(base, 'benchmark.md'), 'utf8');
+    expect(md.length).toBeLessThanOrEqual(6000);
+    for (const k of Object.keys(b.metriche)) {
+      const row = md.split('\n').find((l) => l.startsWith(`| \`${k}\` |`));
+      expect(row, k).toBeDefined();
+      expect(row, k).toContain('da verificare');
+    }
+  });
+
+  it('la seconda ondata ha le sue note di settore, ognuna entro il limite di caricamento del runner', () => {
+    for (const f of ['canali-digitali.md', 'clienti-e-preventivi.md']) {
+      const text = readFileSync(join(base, f), 'utf8');
+      expect(text.length, f).toBeLessThanOrEqual(6000);
+      expect(text, f).toMatch(/da verificare/);
+    }
+    const b = readJson(join(base, 'benchmark.json')) as { metriche: Record<string, unknown> };
+    for (const k of [
+      'ctr_organico_prima_posizione',
+      'engagement_instagram_percentuale',
+      'tempo_prima_risposta_lead_minuti',
+    ])
+      expect(b.metriche[k], k).toBeDefined();
   });
 });

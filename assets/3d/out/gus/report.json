@@ -1,0 +1,281 @@
+{
+  "triangles_total": 14635,
+  "triangles_outline": 2694,
+  "triangles_without_outline": 11941,
+  "file_bytes": 1000624,
+  "clips": [
+    "idle",
+    "working",
+    "talking",
+    "waiting",
+    "celebrate",
+    "error"
+  ],
+  "morph_targets": [
+    {
+      "mesh": "gus_face",
+      "targets": [
+        "happy",
+        "focused",
+        "surprised",
+        "worried",
+        "blink",
+        "viseme_A",
+        "viseme_O",
+        "viseme_closed",
+        "look_L",
+        "look_R",
+        "look_up"
+      ]
+    }
+  ],
+  "nodes": 59,
+  "meshes": 31,
+  "materials": [
+    "gus_suit_dark",
+    "gus_suit_trim",
+    "gus_glow",
+    "gus_cream",
+    "gus_emb_dark",
+    "gus_suit",
+    "gus_c_3E444C",
+    "gus_visor_tint",
+    "gus_face_sclera",
+    "gus_face_iris",
+    "gus_face_iris_top",
+    "gus_face_iris_glow",
+    "gus_face_pupil",
+    "gus_face_hl",
+    "gus_skin",
+    "gus_face_lash",
+    "gus_face_brow",
+    "gus_face_blush",
+    "gus_face_blush_line",
+    "gus_face_nose",
+    "gus_face_mouth",
+    "gus_face_tongue",
+    "gus_face_hair_shadow",
+    "mat_outline_ink",
+    "gus_hair",
+    "fx_gus_holo_beam",
+    "screen_gus_holo",
+    "gus_holo_line",
+    "gus_glove"
+  ],
+  "draco": true,
+  "clip_durations": {
+    "idle": 3.2,
+    "working": 3.2,
+    "talking": 2.4,
+    "waiting": 4,
+    "celebrate": 2.4,
+    "error": 2.6
+  },
+  "height_m_rest_pose": 1.135,
+  "min_z": -0.004,
+  "bones": 27,
+  "bone_names": [
+    "root",
+    "hips",
+    "spine_01",
+    "spine_02",
+    "neck",
+    "head",
+    "hair_ahoge_01",
+    "hair_ahoge_02",
+    "hair_side_L",
+    "hair_side_R",
+    "hair_back",
+    "prop_head_R",
+    "L_clavicle",
+    "L_arm_upper",
+    "L_arm_lower",
+    "L_hand",
+    "prop_L",
+    "R_clavicle",
+    "R_arm_upper",
+    "R_arm_lower",
+    "R_hand",
+    "L_leg_upper",
+    "L_leg_lower",
+    "L_foot",
+    "R_leg_upper",
+    "R_leg_lower",
+    "R_foot"
+  ],
+  "source": "assets/3d/blender/gus.blend",
+  "budget_triangles_max": 15000,
+  "budget_ok": true,
+  "version": "v3-eroe",
+  "loop_clips": [
+    "idle",
+    "working",
+    "talking",
+    "waiting",
+    "error"
+  ],
+  "material_kinds": {
+    "fx_gus_holo_beam": "additive",
+    "gus_c_3E444C": "toon",
+    "gus_cream": "toon",
+    "gus_emb_dark": "toon",
+    "gus_face_blush": "unlit",
+    "gus_face_blush_line": "unlit",
+    "gus_face_brow": "unlit",
+    "gus_face_hair_shadow": "unlit",
+    "gus_face_hl": "unlit",
+    "gus_face_iris": "unlit",
+    "gus_face_iris_glow": "unlit",
+    "gus_face_iris_top": "unlit",
+    "gus_face_lash": "unlit",
+    "gus_face_mouth": "unlit",
+    "gus_face_nose": "unlit",
+    "gus_face_pupil": "unlit",
+    "gus_face_sclera": "unlit",
+    "gus_face_tongue": "unlit",
+    "gus_glove": "toon",
+    "gus_glow": "unlit",
+    "gus_hair": "toon",
+    "gus_hair_accent": "toon",
+    "gus_holo_line": "unlit",
+    "gus_skin": "toon",
+    "gus_suit": "toon",
+    "gus_suit_dark": "toon",
+    "gus_suit_trim": "toon",
+    "gus_visor_tint": "glass",
+    "mat_outline_ink": "outline",
+    "screen_gus_holo": "hologram"
+  },
+  "once_clips": [
+    "celebrate"
+  ],
+  "glow_materials": [
+    "gus_glow",
+    "gus_holo_line"
+  ],
+  "toon": {
+    "gus_c_3E444C": {
+      "kind": "toon",
+      "base": "#3E444C",
+      "shade": "#373A46",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "gus_cream": {
+      "kind": "toon",
+      "base": "#F2F5EE",
+      "shade": "#DBD4DC",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "gus_emb_dark": {
+      "kind": "toon",
+      "base": "#2A2E33",
+      "shade": "#1E2132",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "gus_glove": {
+      "kind": "toon",
+      "base": "#3E444C",
+      "shade": "#2E324B",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "gus_hair": {
+      "kind": "toon",
+      "base": "#5A4030",
+      "shade": "#402A29",
+      "steps": 2,
+      "threshold": 0.1,
+      "texture": "gus_hair_ring"
+    },
+    "gus_hair_accent": {
+      "kind": "toon",
+      "base": "#8A6A50",
+      "shade": "#724641",
+      "steps": 2,
+      "threshold": 0.1,
+      "texture": null
+    },
+    "gus_skin": {
+      "kind": "toon",
+      "base": "#E8BE9B",
+      "shade": "#D2997C",
+      "steps": 2,
+      "threshold": -0.05,
+      "texture": null
+    },
+    "gus_suit": {
+      "kind": "toon",
+      "base": "#8E959E",
+      "shade": "#786883",
+      "steps": 2,
+      "threshold": 0.05,
+      "texture": null
+    },
+    "gus_suit_dark": {
+      "kind": "toon",
+      "base": "#3E444C",
+      "shade": "#2E324B",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "gus_suit_trim": {
+      "kind": "toon",
+      "base": "#686D73",
+      "shade": "#4F5372",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    }
+  },
+  "clip_check": {
+    "ok": true,
+    "pairs_checked": 297,
+    "frames": "tutti (passo 1)",
+    "intersections": {
+      "celebrate": {},
+      "error": {},
+      "idle": {},
+      "talking": {},
+      "waiting": {},
+      "working": {}
+    },
+    "stylus_grip_max_drift_mm": 0.0
+  },
+  "rubric": {
+    "scala": "1-5, soglia 4,5 su ogni voce (autovalutazione su model_sheet, avatar, card, animazioni, team_ondata2)",
+    "giri_di_autovalutazione": 3,
+    "v3_eroe": {
+      "silhouette": 4.6,
+      "occhi": 4.7,
+      "capelli": 4.6,
+      "deformazioni": 4.6,
+      "contorni": 4.5,
+      "ombre_a_gradino": 4.6,
+      "anime_cel_shading": 4.6,
+      "originalita": 4.8,
+      "aspetto_da_supereroe": 4.5
+    },
+    "note": {
+      "aspetto_da_supereroe": "tuta grigia con linee di luce verde, visiera da contabile, emblema istogramma, calcolatrice olografica; celebrate col pugno sul fianco e la calcolatrice mostrata in alto",
+      "originalita": "niente pelle verde, muscoli enormi o pantaloni viola strappati; nessun pugno che schiaccia: festeggia con un salto composto e il risultato mostrato",
+      "deformazioni": "0 compenetrazioni su tutte le coppie: calcolatrice davanti al petto con le spalle in avanti, punta del guanto a 8 mm dai tasti, polso che arriva lungo la normale del pannello",
+      "contorni": "Freestyle pulito; inverted hull nel budget"
+    },
+    "giri": [
+      "1: calcolatrice irraggiungibile per il braccio destro (mano che entrava nel pannello, maniche sulla cintura) -> pannello davanti al petto, inclinato verso la mano che digita, spalle in avanti",
+      "2: mano che sfiorava il pannello -> tocchi a 8 mm e polso lungo la normale",
+      "3: manica sulla cintura al ritorno dal tastierino -> braccio che torna piu' in avanti"
+    ],
+    "difetti_residui": [
+      "l'ologramma verde della calcolatrice e' piccolo nelle viste a figura intera"
+    ]
+  }
+}

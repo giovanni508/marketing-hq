@@ -152,21 +152,23 @@ _Chiuse nel blocco di integrazione (`feat/integrazione`, decisioni 36–55)._
 
 | Blocco | Branch | Stato |
 |---|---|---|
-| Prompt completi, rubriche ed evals di 8 agenti (solo lettura e bozza) | `feat/ondata-2` | 🔨 al lavoro |
-| Eroi completi e animati: Teo, Iris, Sole, Gus, Rio, Lin, Ada, Vera | `feat/3d-ondata-2` | 🔨 al lavoro |
+| Prompt completi, rubriche ed evals di 8 agenti (solo lettura e bozza) | `feat/ondata-2` → `review/ondata-2` | ✅ revisionato (blocco delle automazioni in arrivo, casi di Vera e Rio non ambigui, decisione 117) e unito su `main`; evals simulati 39/39 |
+| Eroi completi e animati: Teo, Iris, Sole, Gus, Rio, Lin, Ada, Vera | `feat/3d-ondata-2` | ✅ unito su `main` (`98dda83`), GLB nella Caverna (`b1326b2`); ritratti di Rio, Iris, Vera, Bruno corretti |
 | Bug `ENAMETOOLONG` (prompt via stdin, system prompt e impostazioni da file, niente shell) | `fix/prompt-stdin` → `review/prompt-stdin` | ✅ revisionato (escape degli argomenti, file della run in sola lettura) e unito su `main` (`cc69051`) |
 | Correzioni ai prompt di Charles, Alfred, Victor dagli evals reali | `feat/prompts-evals` | ✅ unito su `main` (`ecdbce3`); rubrica di Charles chiarita, soglia invariata; revisione rimandata al confronto con gli evals reali |
-| Secondo giro di evals reali | — | 🔨 in esecuzione (approvato da Giovanni) |
+| Secondo giro di evals reali | — | ✅ fatto: 7/15 (Victor 3/3; negli altri il revisore interno boccia tutto per 3 tentativi). 4,6 M token in / 226 k out, 35 min |
+| Revisore interno con rubrica completa e dati della run; blocco delle automazioni in arrivo; catalogo dai manifest | `fix/revisore-interno` | ✅ fatto (`7a8f124`), in revisione. Dopo il merge di `feat/ondata-2`: `pnpm --filter @hq/core catalog:phase1` e togliere `catalogoDaAllineare` |
+| Terzo giro di evals reali | — | 🕒 approvato da Giovanni **solo per Clark Kent** (3 casi), dopo il merge della correzione del revisore interno |
 
 ## Richieste al core dagli evals reali (in coda)
 
-1. ✅ su `fix/revisore-interno` (decisione 114, da revisionare e unire): il revisore interno (`buildCritiquePrompt`) riceve i descrittori di `rubrica.json`, i dati della run (contesto, input, risultati degli strumenti, dentro `<dati_esterni>`) e le regole comuni con l'evaluatore (calcolo per esteso valido, fonti mancanti dichiarate non sono un difetto); voti motivati e correzioni arrivano al tentativo successivo.
-2. Nessuno strumento di calcolo nelle run: MCP di calcolo in sola lettura, ricalcolo dei KPI nel runner, oppure aggiornare `docs/PROMPT-FASE1.md` ("calcoli in codice"). Intanto il revisore accetta il calcolo scritto per esteso (decisione 114).
+1. ✅ su `fix/revisore-interno` (decisioni 118 e 120, revisionato in `review/revisore-interno`): il revisore interno (`buildCritiquePrompt`) riceve i descrittori di `rubrica.json`, i dati della run (contesto, input, risultati degli strumenti, dentro `<dati_esterni>`) e le regole comuni con l'evaluatore (calcolo per esteso valido, fonti mancanti dichiarate non sono un difetto); voti motivati e correzioni arrivano al tentativo successivo.
+2. Nessuno strumento di calcolo nelle run: MCP di calcolo in sola lettura, ricalcolo dei KPI nel runner, oppure aggiornare `docs/PROMPT-FASE1.md` ("calcoli in codice"). Intanto il revisore accetta il calcolo scritto per esteso (decisione 118).
 3. ✅ su `fix/revisore-interno`: il report salva voti, motivazioni e correzioni del revisore interno per tentativo e l'ultima consegna dei casi non consegnati; avvisi come `tipo (fonte): dettaglio`.
 4. Consegna simulata di Alfred (`packages/evals/src/delivery.ts`) da allineare allo schema, poi schema del manifest più rigido.
 5. ✅ su `fix/revisore-interno`: formato di `costEstimate` esplicito nel protocollo di consegna, con i campi ricavati da manifest e payload invece di far fallire la consegna (Tony Stark).
 6. Per il subagent dei prompt (`agents/`): regole su calcolo per esteso e fonti mancanti dichiarate anche in `agents/_shared/evaluatore.md`; nel prompt di Tony Stark chiavi inglesi di `costEstimate` distinte dai campi italiani del payload. Poi un terzo giro di evals reali (serve l'ok di Giovanni).
-7. ✅ su `fix/revisore-interno` (decisione 115): automazioni e azioni "in arrivo" rifiutate anche nei lanci manuali, nelle esecuzioni e nelle consegne; stato di Fase 1 del catalogo generato dai manifest. Dopo il merge di `feat/ondata-2`: `pnpm --filter @hq/core catalog:phase1`, commit di `phase1.ts`, poi togliere `catalogoDaAllineare` dal test degli agenti.
+7. ✅ su `fix/revisore-interno` (decisioni 119 e 120): automazioni e azioni "in arrivo" rifiutate anche nei lanci manuali, nelle esecuzioni e nelle consegne; stato di Fase 1 del catalogo generato dai manifest. Dopo il merge di `feat/ondata-2`: `pnpm --filter @hq/core catalog:phase1`, commit di `phase1.ts`, poi togliere `catalogoDaAllineare` dal test degli agenti.
 
 ## Chat della squadra (richiesta di Giovanni, 2026-12-19)
 
