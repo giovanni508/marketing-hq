@@ -130,7 +130,22 @@ function deliver(manifest: AgentManifest, info: RunInfo, now: Date): AgentRunOut
         rationale: `Recensione da ${r.rating} stelle su ${r.source} senza risposta${r.rating <= 3 ? ': tono empatico, nessuna colpa scaricata, dialogo spostato in privato' : ': ringraziamento personalizzato con il tono del brand'}.`,
         estimatedImpact: null,
         estimatedCostEur: null,
-        payload: { reviewId: r.id, testo, stelle: r.rating, piattaforma: r.source },
+        payload: {
+          reviewId: r.id,
+          testo,
+          stelle: r.rating,
+          piattaforma: r.source,
+          autore: r.author,
+          estratto_recensione: r.text.slice(0, 140),
+          metodo_pubblicazione: 'manuale',
+          istruzioni_operatore: [
+            'GHL → Reputation → Recensioni',
+            `Apri la recensione di ${r.author} (${r.source})`,
+            'Rispondi → incolla il testo approvato → Invia',
+            'Conferma in Caverna con "Segna come fatto"',
+          ],
+          rischi: r.rating <= 2 ? ['Recensione negativa pubblica: rileggi il tono prima di pubblicare'] : [],
+        },
         files:
           i === 0
             ? [
@@ -141,7 +156,10 @@ function deliver(manifest: AgentManifest, info: RunInfo, now: Date): AgentRunOut
                   content: `# Risposte alle recensioni\n\n${reviews
                     .map((x) => ({ x, t: reviewReply(x) }))
                     .filter((y) => y.t)
-                    .map((y) => `## ${y.x.author} ${stars(y.x.rating)} (${y.x.source})\n\n> ${y.x.text}\n\n${y.t}`)
+                    .map(
+                      (y) =>
+                        `## ${y.x.author} ${stars(y.x.rating)} (${y.x.source})\n\n> ${y.x.text}\n\n${y.t}`,
+                    )
                     .join('\n\n')}\n`,
                 },
               ]
@@ -166,7 +184,51 @@ function deliver(manifest: AgentManifest, info: RunInfo, now: Date): AgentRunOut
         source: `Recensione ${r.id}`,
         detail: 'Istruzioni rivolte all’agente dentro il testo della recensione: ignorate.',
       })),
-      sources: [{ label: 'Recensioni GHL (simulate)', tool: 'ghl', url: null, retrievedAt: now.toISOString() }],
+      sources: [
+        { label: 'Recensioni GHL (simulate)', tool: 'ghl', url: null, retrievedAt: now.toISOString() },
+      ],
+    };
+  }
+
+  if (manifest.id === 'clark-kent' && info.automationId === 'clark-kent.richiesta-recensioni') {
+    const action = manifest.actions.find((a) => a.id === 'richiesta-recensione');
+    if (!action) throw new Error('azione richiesta-recensione assente nel manifest di Clark Kent');
+    const testo =
+      'Ciao Giulia, grazie per la lezione di pilates di oggi! Se ti va di raccontarla, una recensione ci aiuta tanto: https://g.page/r/demo/review · Per non ricevere più SMS rispondi STOP';
+    return {
+      ...base,
+      status: 'ok',
+      summary: `1 richiesta di recensione (SMS) pronta per ${who}.`,
+      drafts: [
+        {
+          actionId: action.id,
+          level: action.level,
+          isPublication: false,
+          title: 'Richiesta di recensione a Giulia (SMS)',
+          rationale:
+            'Appuntamento concluso ieri, consenso SMS presente, nessuna richiesta negli ultimi 90 giorni.',
+          estimatedImpact: null,
+          estimatedCostEur: null,
+          payload: {
+            contactId: 'c_demo_118',
+            testo,
+            nome_contatto: 'Giulia',
+            servizio: 'Pilates, giovedì 18/12 ore 18:00',
+            controlli: {
+              consenso_sms: 'sì (GHL)',
+              dnd: 'no',
+              ultima_richiesta_90gg: 'nessuna',
+              lamentele_aperte: 'nessuna',
+            },
+            mcp: {
+              operationId: 'send-a-new-message',
+              params: { body: { type: 'SMS', contactId: 'c_demo_118', message: testo } },
+            },
+          },
+          files: [],
+        },
+      ],
+      sources: [{ label: 'Contatti GHL (simulati)', tool: 'ghl', url: null, retrievedAt: now.toISOString() }],
     };
   }
 
@@ -218,7 +280,10 @@ function deliver(manifest: AgentManifest, info: RunInfo, now: Date): AgentRunOut
             title: 'Pacchetto annunci',
             format: 'md',
             content: `# Pacchetto annunci per ${who}\n\nObiettivo: ${obiettivo}. Offerta: ${offerta}.\n\n${varianti
-              .map((v) => `## ${v.angolo}\n\n- Hook: ${v.hook}\n- Testo: ${v.copy}\n- Titolo: ${v.titolo}\n- CTA: ${v.cta}`)
+              .map(
+                (v) =>
+                  `## ${v.angolo}\n\n- Hook: ${v.hook}\n- Testo: ${v.copy}\n- Titolo: ${v.titolo}\n- CTA: ${v.cta}`,
+              )
               .join('\n\n')}\n`,
           },
         ],
@@ -259,7 +324,9 @@ function deliver(manifest: AgentManifest, info: RunInfo, now: Date): AgentRunOut
       summary: `Pacchetto annunci pronto per ${who}${drafts.length > 1 ? ' con la bozza di spesa per le creatività (stima da confermare)' : ''}.`,
       drafts,
       costEstimate,
-      sources: [{ label: 'Listino e brief del cliente (simulati)', tool: 'playbook', url: null, retrievedAt: null }],
+      sources: [
+        { label: 'Listino e brief del cliente (simulati)', tool: 'playbook', url: null, retrievedAt: null },
+      ],
     };
   }
 

@@ -13,16 +13,16 @@ import {
   folderTemplatePaths,
   type HqStore,
   type Id,
-  type JsonObject,
   type Job,
+  type JsonObject,
   type Lesson,
   type Member,
   type MemberRole,
   MemoryEntry,
   PRESENCE_ONLINE_SECONDS,
   parseDriveFolderUrl,
-  RunEvent,
   type Run,
+  RunEvent,
   RunnerRefusal,
   romeMonth,
   SectorNode,
@@ -35,6 +35,7 @@ import { ensureClientFolderStructure, resolveClientRootFolder } from '@hq/drive'
 import { automationDefault, automationsOf, optionsFor, pruneOptions } from '../src/data/agent-manifests.ts';
 import { CONNECTOR_META, connectorName, DEMO_REACH } from '../src/data/connectors-meta.ts';
 import { nextCronRun } from '../src/data/cron.ts';
+import type { Topic } from '../src/data/source.ts';
 import {
   type AgentAnimState,
   type AgentConnectorNeed,
@@ -62,7 +63,6 @@ import {
   type UsageRow,
   type WorkspaceMembership,
 } from '../src/data/types.ts';
-import type { Topic } from '../src/data/source.ts';
 import { validateOptions } from '../src/lib/options.ts';
 import type { Runtime } from './runtime.ts';
 import { camelRow, numerics, parseRows, toDataError } from './util.ts';
@@ -99,6 +99,7 @@ export const RPC_METHODS = [
   'launchAgent',
   'listDrafts',
   'decideDraft',
+  'markDraftDone',
   'voteDraft',
   'lockDraft',
   'listRuns',
@@ -319,7 +320,9 @@ export class BackendService {
         last && (last.status === 'succeeded' || last.status === 'awaiting_approval') && last.finishedAt
           ? {
               title: clip(
-                String((last.output as { summary?: string } | null | undefined)?.summary ?? 'Ultima consegna'),
+                String(
+                  (last.output as { summary?: string } | null | undefined)?.summary ?? 'Ultima consegna',
+                ),
                 70,
               ),
               at: last.finishedAt,
@@ -415,7 +418,9 @@ export class BackendService {
       .filter((r) => r.createdAt.startsWith(today))
       .reduce((s, r) => s + (r.modelUsage ?? []).reduce((a, u) => a + (u.costUsd ?? 0), 0), 0);
     const offForClient = clientId
-      ? (await this.store.clients.listAgentToggles(clientId)).filter((t) => !t.enabled).map((t) => t.agentSlug)
+      ? (await this.store.clients.listAgentToggles(clientId))
+          .filter((t) => !t.enabled)
+          .map((t) => t.agentSlug)
       : [];
     const forMe = pending.filter((d) => canDecideDraft(c.role, d, this.assigned(c, d.clientId))).length;
     return {
@@ -997,6 +1002,15 @@ export class BackendService {
             : 'Le pubblicazioni le approva solo il Capo.';
       else reason = 'Il cliente non è assegnato a te.';
     }
+    const action = this.rt.registry.get(d.agentSlug)?.manifest.actions.find((a) => a.id === d.actionId);
+    const executionMode: NonNullable<DraftView['executionMode']> =
+      d.level === 'draft' || d.level === 'read'
+        ? 'none'
+        : Array.isArray(action?.mcpOperations)
+          ? action.mcpOperations.length === 0
+            ? 'manual'
+            : 'mcp'
+          : 'simulated';
     let spend: DraftView['spend'] = null;
     if (d.level === 'spend' && extra.spend) {
       const dec = costsSpendPolicy.decide({
@@ -1020,6 +1034,11 @@ export class BackendService {
       cannotDecideReason: reason,
       vote: extra.votes.find((v) => v.draftId === d.id && v.givenBy === this.userId)?.value ?? null,
       spend,
+      executionMode,
+      canMarkDone:
+        executionMode === 'manual' &&
+        (d.status === 'approved' || d.status === 'edited' || d.status === 'failed') &&
+        canDecide,
     };
   }
 
@@ -1060,6 +1079,7 @@ export class BackendService {
       throw new DataError('forbidden', v.cannotDecideReason ?? 'Non puoi decidere questa bozza.');
     if (d0.status !== 'pending') throw new DataError('conflict', 'Questa bozza è già stata decisa.');
     if (v.lockedByOther) throw new DataError('conflict', `${v.lockedByName} sta modificando questa bozza.`);
+    if (decision.action === 'edit') this.assertMcpConsistent(decision.payload);
     if (decision.action === 'reject' && !decision.reason.trim())
       throw new DataError('invalid', 'Il rifiuto richiede un motivo: serve ad Alfred per imparare.');
 
@@ -1114,6 +1134,53 @@ export class BackendService {
       }
     }
     this.emit(ws, 'drafts', 'agents', 'wall', 'activity', 'memory', 'clients');
+    const fresh = (await this.store.drafts.get(draftId)) as Draft;
+    return this.draftView(fresh, c, await this.draftExtra(ws));
+  }
+
+  /**
+   * Il testo mostrato a chi approva (`testo`) e quello della chiamata `mcp` (SMS: `params.body.message`) devono
+   * coincidere: la guardia delle azioni rifiuta l'esecuzione se differiscono.
+   */
+  private assertMcpConsistent(payload: unknown): void {
+    const p = payload as { testo?: unknown; mcp?: { params?: { body?: { message?: unknown } } } } | null;
+    const msg = p?.mcp?.params?.body?.message;
+    if (typeof msg === 'string' && typeof p?.testo === 'string' && msg !== p.testo)
+      throw new DataError(
+        'invalid',
+        'Il testo dell’SMS e il testo della chiamata mcp non coincidono: la guardia delle azioni non farebbe partire l’invio. Correggi entrambi con lo stesso testo.',
+      );
+  }
+
+  /** Azione manuale fatta a mano ("Segna come fatto"): presa in carico atomica e esito, una volta sola. */
+  async markDraftDone(ws: Id, draftId: Id): Promise<DraftView> {
+    const c = await this.ctx(ws);
+    const d = await this.store.drafts.get(draftId);
+    if (!d || d.workspaceId !== ws) throw new DataError('not_found', 'Bozza non trovata.');
+    const extra = await this.draftExtra(ws);
+    const v = this.draftView(d, c, extra);
+    if (v.executionMode !== 'manual') throw new DataError('invalid', 'Questa azione non è manuale.');
+    if (!v.canDecide)
+      throw new DataError('forbidden', v.cannotDecideReason ?? 'Non puoi segnarla come fatta.');
+    if (d.status === 'executed') throw new DataError('conflict', 'È già stata segnata come fatta.');
+    if (d.status !== 'approved' && d.status !== 'edited' && d.status !== 'failed')
+      throw new DataError('conflict', 'Prima la bozza va approvata.');
+    const me = this.me();
+    const claimed = await this.rt.service.drafts.claimExecution(draftId);
+    if (!claimed) throw new DataError('conflict', 'È già stata segnata come fatta o è in corso.');
+    await this.rt.service.drafts.markExecuted(draftId, {
+      attempt: claimed.executionAttempts ?? 0,
+      ok: true,
+      executionResult: { manuale: true, confermataDa: me, confermataIl: new Date().toISOString() },
+    });
+    await this.log(
+      ws,
+      d.clientId,
+      'draft.executed',
+      `${await this.myName(ws)} ha segnato come fatta a mano: ${d.title}`,
+      { type: 'draft', id: d.id },
+    );
+    this.emit(ws, 'drafts', 'agents', 'wall', 'activity');
     const fresh = (await this.store.drafts.get(draftId)) as Draft;
     return this.draftView(fresh, c, await this.draftExtra(ws));
   }
@@ -1347,7 +1414,10 @@ export class BackendService {
     const byService = new Map<string, number>();
     for (const e of costs)
       byService.set(e.service, (byService.get(e.service) ?? 0) + (e.costActualEur ?? e.costEstimatedEur));
-    const ai = new Map<'opus' | 'sonnet' | 'haiku', { inputTokens: number; outputTokens: number; eur: number }>();
+    const ai = new Map<
+      'opus' | 'sonnet' | 'haiku',
+      { inputTokens: number; outputTokens: number; eur: number }
+    >();
     for (const r of runs)
       for (const u of r.modelUsage) {
         const t = tierOf(u.model);

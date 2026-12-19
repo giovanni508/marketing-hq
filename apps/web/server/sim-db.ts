@@ -31,7 +31,9 @@ export async function openSimDb(dataDir: string | null): Promise<SimDb> {
       ?.ok === true;
   if (!initialized) {
     await pg.exec(readFileSync(AUTH_SHIM, 'utf8'));
-    await pg.exec('create schema hq_sim; create table hq_sim.migrations (name text primary key); create table hq_sim.state (key text primary key, value text not null);');
+    await pg.exec(
+      'create schema hq_sim; create table hq_sim.migrations (name text primary key); create table hq_sim.state (key text primary key, value text not null);',
+    );
   }
   const applied = new Set(
     (await pg.query<{ name: string }>('select name from hq_sim.migrations')).rows.map((r) => r.name),

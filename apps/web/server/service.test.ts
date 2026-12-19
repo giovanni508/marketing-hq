@@ -1,0 +1,331 @@
+import { existsSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DEMO_USER_IDS, PILOT_CLIENT_ID, WORKSPACE_IDS } from '@hq/core';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { DataError, type DraftView } from '../src/data/types.ts';
+import { createRuntime, type Runtime } from './runtime.ts';
+import { BackendService } from './service.ts';
+
+const WS = WORKSPACE_IDS.salesProcess;
+const U = DEMO_USER_IDS;
+
+const files = (dir: string): string[] =>
+  !existsSync(dir)
+    ? []
+    : readdirSync(dir).flatMap((f) => {
+        const p = join(dir, f);
+        return statSync(p).isDirectory() ? files(p) : [p];
+      });
+
+async function rejects(p: Promise<unknown>): Promise<DataError> {
+  try {
+    await p;
+  } catch (e) {
+    expect(e).toBeInstanceOf(DataError);
+    return e as DataError;
+  }
+  throw new Error('la chiamata doveva fallire');
+}
+
+describe('BackendDataSource (livello server, modalità simulata)', () => {
+  let rt: Runtime;
+  let capo: BackendService;
+  let manager: BackendService;
+  let operatore: BackendService;
+  let viewer: BackendService;
+  const call = <T>(s: BackendService, m: string, ...a: unknown[]) => s.call(m, a) as Promise<T>;
+
+  beforeAll(async () => {
+    rt = await createRuntime({ dataDir: null, driveDir: null, stateFile: null, llmDelayMs: 0, pollMs: 20 });
+    capo = new BackendService(rt, U.giovanni);
+    manager = new BackendService(rt, U.socio);
+    operatore = new BackendService(rt, U.operatore);
+    viewer = new BackendService(rt, U.ospite);
+  }, 60_000);
+  afterAll(async () => {
+    await rt.close();
+  });
+
+  it('identifica la persona dalla sessione e rifiuta chi non è nel workspace', async () => {
+    const s = await call<{ displayName: string } | null>(operatore, 'getSession');
+    expect(s?.displayName).toBe('Operatore Demo');
+    expect(await call(new BackendService(rt, null), 'getSession')).toBeNull();
+    const e = await rejects(call(new BackendService(rt, null), 'listMemberships'));
+    expect(e.code).toBe('forbidden');
+    const inv = await rejects(
+      call(new BackendService(rt, null), 'signIn', { method: 'google', email: 'sconosciuto@example.com' }),
+    );
+    expect(inv.code).toBe('not_found');
+  });
+
+  it('lancio come job in coda, poi run, bozze una per recensione, nessun doppione di esecuzione', async () => {
+    // Il Manager non ha GHL sul suo computer: il lancio è bloccato dalle spie, come nella UI
+    const blocked = await rejects(
+      call(manager, 'launchAgent', WS, { agentSlug: 'clark-kent', clientId: PILOT_CLIENT_ID }),
+    );
+    expect(blocked.code).toBe('blocked');
+    const viewerBlocked = await rejects(
+      call(viewer, 'launchAgent', WS, { agentSlug: 'clark-kent', clientId: PILOT_CLIENT_ID }),
+    );
+    expect(viewerBlocked.code).toBe('blocked');
+
+    const launch = await call<{ state: string; run: unknown; job: { id: string; status: string } }>(
+      operatore,
+      'launchAgent',
+      WS,
+      { agentSlug: 'clark-kent', clientId: PILOT_CLIENT_ID },
+    );
+    expect(launch.run).toBeNull();
+    expect(['queued', 'claimed', 'running']).toContain(launch.state);
+    await rt.idle();
+
+    const runs = await call<{ run: { status: string; jobId: string | null } }[]>(operatore, 'listRuns', WS);
+    const mine = runs.find((r) => r.run.jobId === launch.job.id);
+    expect(mine?.run.status).toBe('awaiting_approval');
+    const events = await call<{ kind: string }[]>(
+      operatore,
+      'listRunEvents',
+      WS,
+      (mine as never as { run: { id: string } }).run.id,
+    );
+    expect(events.length).toBeGreaterThan(4);
+
+    const drafts = (await call<DraftView[]>(capo, 'listDrafts', WS)).filter(
+      (d) => d.draft.agentSlug === 'clark-kent',
+    );
+    expect(drafts).toHaveLength(4);
+    expect(drafts.every((d) => d.draft.status === 'pending' && d.draft.isPublication)).toBe(true);
+    expect(drafts.every((d) => d.executionMode === 'manual')).toBe(true);
+
+    // il file di riepilogo è nella cartella giusta del Drive simulato
+    const report = files(rt.driveDir).filter((f) =>
+      /06_Report[\\/]\d{4}-\d{2}[\\/].*Risposte alle recensioni\.md$/.test(f),
+    );
+    expect(report).toHaveLength(1);
+
+    // RLS e regole: Operatore e Viewer non decidono, il Manager non approva le pubblicazioni
+    const first = drafts[0] as DraftView;
+    for (const who of [operatore, viewer, manager])
+      expect((await rejects(call(who, 'decideDraft', WS, first.draft.id, { action: 'approve' }))).code).toBe(
+        'forbidden',
+      );
+
+    // il Capo approva: l'azione è manuale, la bozza resta approvata finché non è "segnata come fatta"
+    const approved = await call<DraftView>(capo, 'decideDraft', WS, first.draft.id, { action: 'approve' });
+    expect(approved.draft.status).toBe('approved');
+    expect(approved.canMarkDone).toBe(true);
+    expect((await rejects(call(capo, 'decideDraft', WS, first.draft.id, { action: 'approve' }))).code).toBe(
+      'conflict',
+    );
+    expect((await rejects(call(operatore, 'markDraftDone', WS, first.draft.id))).code).toBe('forbidden');
+    const done = await call<DraftView>(capo, 'markDraftDone', WS, first.draft.id);
+    expect(done.draft.status).toBe('executed');
+    expect((await rejects(call(capo, 'markDraftDone', WS, first.draft.id))).code).toBe('conflict');
+    expect(rt.ghl.calls).toHaveLength(0);
+  }, 60_000);
+
+  it('lock morbido: chi modifica è visibile all’altro, e solo uno alla volta', async () => {
+    const d = (await call<DraftView[]>(capo, 'listDrafts', WS)).find((x) => x.draft.status === 'pending');
+    expect(d).toBeTruthy();
+    const id = (d as DraftView).draft.id;
+    await call(capo, 'lockDraft', WS, id, true);
+    await call(capo, 'lockDraft', WS, id, true); // rinnovo
+    const seen = (await call<DraftView[]>(manager, 'listDrafts', WS)).find((x) => x.draft.id === id);
+    expect(seen?.lockedByOther).toBe(true);
+    expect(seen?.lockedByName).toBe('Giovanni');
+    expect((await rejects(call(manager, 'lockDraft', WS, id, true))).code).toBe('conflict');
+    const until = new Date((seen as DraftView).draft.lockedUntil as string).getTime() - Date.now();
+    expect(until).toBeLessThanOrEqual(90_000);
+    expect(until).toBeGreaterThan(60_000);
+    await call(capo, 'lockDraft', WS, id, false);
+    const after = (await call<DraftView[]>(manager, 'listDrafts', WS)).find((x) => x.draft.id === id);
+    expect(after?.lockedByOther).toBe(false);
+  });
+
+  it('Tony Stark: pacchetto e bozza di spesa con costo stimato; con tetto 0 € conferma del Capo, una sola esecuzione', async () => {
+    await call(capo, 'saveAgentOptions', WS, 'tony-stark', { includi_creativita: true, numero_varianti: 3 });
+    const launch = await call<{ job: { id: string } }>(capo, 'launchAgent', WS, {
+      agentSlug: 'tony-stark',
+      clientId: PILOT_CLIENT_ID,
+    });
+    await rt.idle();
+    const all = await call<DraftView[]>(capo, 'listDrafts', WS);
+    const tony = all.filter((d) => d.draft.agentSlug === 'tony-stark');
+    expect(tony).toHaveLength(2);
+    const spend = tony.find((d) => d.draft.level === 'spend') as DraftView;
+    expect(spend.draft.estimatedCostEur).toBeGreaterThan(0);
+    expect(spend.spend?.capEur).toBe(0);
+    expect(spend.spend?.mode).toBe('confirm');
+    expect(launch.job.id).toBeTruthy();
+
+    expect(
+      (await rejects(call(manager, 'decideDraft', WS, spend.draft.id, { action: 'approve' }))).code,
+    ).toBe('forbidden');
+    const ok = await call<DraftView>(capo, 'decideDraft', WS, spend.draft.id, { action: 'approve' });
+    expect(ok.draft.status).toBe('executed');
+    expect(ok.draft.driveLinks.length).toBe(6);
+    expect(files(rt.driveDir).filter((f) => /03_Marketing[\\/]Ads Meta[\\/].*\.svg$/.test(f))).toHaveLength(
+      6,
+    );
+    const costs = await call<{
+      entries: { entry: { confirmedBy: string | null; costActualEur: number | null } }[];
+    }>(capo, 'getCosts', WS);
+    expect(costs.entries).toHaveLength(1);
+    expect(costs.entries[0]?.entry.confirmedBy).toBe(U.giovanni);
+    expect((await rejects(call(capo, 'decideDraft', WS, spend.draft.id, { action: 'approve' }))).code).toBe(
+      'conflict',
+    );
+    // l'esecuzione diretta ripetuta non rifà la spesa
+    await expect(rt.executeDraft(spend.draft.id, U.giovanni)).rejects.toThrow();
+    expect((await call<{ entries: unknown[] }>(capo, 'getCosts', WS)).entries).toHaveLength(1);
+
+    // il Manager modifica e approva il pacchetto (non di spesa, non di pubblicazione)
+    const pack = tony.find((d) => d.draft.level === 'draft') as DraftView;
+    const payload = pack.draft.payload as { varianti: { cta: string }[] };
+    const edited = await call<DraftView>(manager, 'decideDraft', WS, pack.draft.id, {
+      action: 'edit',
+      payload: { ...payload, varianti: payload.varianti.map((v) => ({ ...v, cta: 'Prenota ora' })) },
+    });
+    expect(edited.draft.status).toBe('edited');
+    expect(edited.draft.diff).toContain('@@'); // diff unificato calcolato dal DataStore
+  }, 60_000);
+
+  it('SMS: la modifica deve restare coerente con la chiamata mcp', async () => {
+    const op = rt.userStore(U.operatore);
+    const mk = (testo: string, message: string) => ({
+      contactId: 'c_demo_118',
+      testo,
+      mcp: {
+        operationId: 'send-a-new-message',
+        params: { body: { type: 'SMS', contactId: 'c_demo_118', message } },
+      },
+    });
+    const d = await op.drafts.create({
+      workspaceId: WS,
+      runId: null,
+      clientId: PILOT_CLIENT_ID,
+      agentSlug: 'clark-kent',
+      actionId: 'richiesta-recensione',
+      level: 'action',
+      isPublication: false,
+      title: 'Richiesta di recensione a Giulia',
+      rationale: '',
+      estimatedImpact: null,
+      estimatedCostEur: null,
+      payload: mk('Ciao Giulia', 'Ciao Giulia'),
+      originalPayload: null,
+      diff: null,
+      status: 'pending',
+      decisionReason: null,
+      createdBy: U.operatore,
+      executedAt: null,
+      executionResult: null,
+      driveLinks: [],
+      lockedBy: null,
+      lockedUntil: null,
+    });
+    const bad = await rejects(
+      call(manager, 'decideDraft', WS, d.id, {
+        action: 'edit',
+        payload: mk('Ciao Giulia, grazie!', 'Ciao Giulia'),
+      }),
+    );
+    expect(bad.code).toBe('invalid');
+    expect(bad.message).toMatch(/non coincidono/);
+    const ok = await call<DraftView>(manager, 'decideDraft', WS, d.id, {
+      action: 'edit',
+      payload: mk('Ciao Giulia, grazie!', 'Ciao Giulia, grazie!'),
+    });
+    expect(['edited', 'executed']).toContain(ok.draft.status);
+  });
+
+  it('team, impostazioni e lezioni rispettano ruolo e contratti 1.1', async () => {
+    const t = await call<{ canManage: boolean }>(manager, 'getTeam', WS);
+    expect(t.canManage).toBe(false);
+    expect((await rejects(call(manager, 'updateSettings', WS, { monthlySpendCapEur: 5 }))).code).toBe(
+      'forbidden',
+    );
+    const s = await call<{ monthlySpendCapEur: number }>(capo, 'updateSettings', WS, {
+      monthlySpendCapEur: 0,
+    });
+    expect(s.monthlySpendCapEur).toBe(0);
+    const detail = await call<{ client: { monthlySpendCapEur: number | null } }>(
+      capo,
+      'getClientDetail',
+      WS,
+      'palestra-demo-pilota',
+    );
+    expect(detail.client.monthlySpendCapEur).toBeNull(); // nessun sotto-tetto
+    const l = await rt.userStore(U.giovanni).learning.proposeLesson({
+      workspaceId: WS,
+      scope: 'agent',
+      agentSlug: 'clark-kent',
+      clientId: null,
+      sectorId: null,
+      text: 'Niente proposte commerciali nelle risposte pubbliche.',
+      evidence: [],
+      proposedBy: { type: 'agent', agentSlug: 'alfred' },
+    });
+    await call(capo, 'decideLesson', WS, l.id, 'retired');
+    expect((await rejects(call(capo, 'decideLesson', WS, l.id, 'active'))).code).toBe('conflict');
+  });
+
+  it('gli altri agenti attivi consegnano un hq-output/1 valido (rubriche dei manifest veri)', async () => {
+    for (const slug of ['charles-xavier', 'victor-stone', 'alfred']) {
+      const launch = await call<{ job: { id: string } }>(capo, 'launchAgent', WS, {
+        agentSlug: slug,
+        clientId: null,
+      });
+      await rt.idle();
+      const runs = await call<{ run: { status: string; jobId: string | null; error: string | null } }[]>(
+        capo,
+        'listRuns',
+        WS,
+      );
+      const r = runs.find((x) => x.run.jobId === launch.job.id);
+      expect(r?.run.error, slug).toBeNull();
+      expect(r?.run.status, slug).toBe('succeeded');
+    }
+  }, 60_000);
+});
+
+describe('persistenza su disco', () => {
+  it('database e Drive simulato sopravvivono a un riavvio, senza rifare la preparazione demo', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'hq-persist-'));
+    const opts = {
+      dataDir: join(dir, 'pglite'),
+      driveDir: join(dir, 'drive'),
+      stateFile: join(dir, 'state.json'),
+      llmDelayMs: 0,
+      pollMs: 20,
+    };
+    try {
+      let rt = await createRuntime(opts);
+      const op = new BackendService(rt, U.operatore);
+      await op.call('launchAgent', [WS, { agentSlug: 'clark-kent', clientId: PILOT_CLIENT_ID }]);
+      await rt.idle();
+      await new BackendService(rt, U.giovanni).call('saveAgentOptions', [
+        WS,
+        'tony-stark',
+        { numero_varianti: 4 },
+      ]);
+      await rt.close();
+
+      rt = await createRuntime(opts);
+      const capo = new BackendService(rt, U.giovanni);
+      const drafts = (await capo.call('listDrafts', [WS])) as DraftView[];
+      expect(drafts.filter((d) => d.draft.agentSlug === 'clark-kent')).toHaveLength(4);
+      const detail = (await capo.call('getAgentDetail', [WS, 'tony-stark', null])) as {
+        optionValues: { numero_varianti: number };
+      };
+      expect(detail.optionValues.numero_varianti).toBe(4);
+      expect(files(opts.driveDir).some((f) => f.includes('Risposte alle recensioni'))).toBe(true);
+      const cave = (await capo.call('getCave', [WS, null])) as { feed: { type: string }[] };
+      expect(cave.feed.filter((e) => e.type === 'client_agent.toggled')).toHaveLength(2); // preparazione non ripetuta
+      await rt.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 90_000);
+});

@@ -22,8 +22,8 @@ import {
 import { Plus, Trash } from '@phosphor-icons/react';
 import { useEffect, useState } from 'react';
 import { Boundary, SkeletonRows } from '@/components/common';
-import { useToast } from '@/components/toast';
 import { DataSourcePanel } from '@/components/data-source-panel';
+import { useToast } from '@/components/toast';
 import { WorkOrb } from '@/components/work-orb';
 import { useDataSource, useQuery } from '@/data/provider';
 import type { TeamMember, TeamSnapshot } from '@/data/types';

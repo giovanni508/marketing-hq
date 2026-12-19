@@ -1,8 +1,8 @@
 import {
   type ActivityEvent,
   AGENT_CATALOG,
-  type AgentLaunchResult,
   type AgentCatalogEntry,
+  type AgentLaunchResult,
   Client,
   type ClientAccount,
   ClientAgentToggle,
@@ -15,16 +15,16 @@ import {
   DEFAULT_FOLDER_TEMPLATE,
   DEFAULT_TAXONOMY,
   DEMO_USER_IDS,
-  DRAFT_LOCK_SECONDS,
-  diffPayloads,
   type Device,
+  DRAFT_LOCK_SECONDS,
   type Draft,
   type DriveFileEntry,
   type DriveFolder,
+  diffPayloads,
   type Feedback,
   folderTemplatePaths,
-  type JsonObject,
   type Job,
+  type JsonObject,
   type Lesson,
   type Member,
   type MemberRole,
@@ -1540,6 +1540,20 @@ export class FixtureDataSource implements DataSource {
     return this.draftView(ws, d);
   }
 
+  async markDraftDone(wsId: Id, draftId: Id): Promise<DraftView> {
+    await sleep(200);
+    const ws = this.ws(wsId);
+    const d = ws.drafts.find((x) => x.id === draftId);
+    if (!d) throw new DataError('not_found', 'Bozza non trovata.');
+    if (d.status !== 'approved' && d.status !== 'edited')
+      throw new DataError('conflict', 'La bozza non è approvata o è già stata chiusa.');
+    d.status = 'executed';
+    d.executedAt = this.now().toISOString();
+    d.executionResult = { manuale: true };
+    this.emit(wsId, 'drafts');
+    return this.draftView(ws, d);
+  }
+
   async voteDraft(wsId: Id, draftId: Id, vote: number): Promise<void> {
     await sleep(150);
     const ws = this.ws(wsId);
@@ -1806,7 +1820,10 @@ export class FixtureDataSource implements DataSource {
     const l = ws.lessons.find((x) => x.id === lessonId);
     if (!l) throw new DataError('not_found', 'Lezione non trovata.');
     if (l.status === 'retired')
-      throw new DataError('conflict', 'Una lezione ritirata non si riattiva: se serve, Alfred la propone di nuovo.');
+      throw new DataError(
+        'conflict',
+        'Una lezione ritirata non si riattiva: se serve, Alfred la propone di nuovo.',
+      );
     l.status = status;
     l.decidedBy = this.me().userId;
     l.decidedAt = this.now().toISOString();

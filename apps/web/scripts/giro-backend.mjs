@@ -26,7 +26,12 @@ const PEOPLE = {
 
 const browser = await chromium.launch({
   channel: process.env.PW_CHANNEL ?? 'msedge',
-  args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-webgl'],
+  args: [
+    '--use-angle=swiftshader',
+    '--enable-unsafe-swiftshader',
+    '--ignore-gpu-blocklist',
+    '--enable-webgl',
+  ],
 });
 
 async function person(key) {
@@ -71,7 +76,9 @@ const rpc = async (ctx, method, ...args) => {
 };
 const waitDrafts = async (ctx, n, agent) => {
   for (let i = 0; i < 80; i++) {
-    const d = (await rpc(ctx, 'listDrafts', SP)).filter((x) => x.draft.agentSlug === agent && x.draft.status === 'pending');
+    const d = (await rpc(ctx, 'listDrafts', SP)).filter(
+      (x) => x.draft.agentSlug === agent && x.draft.status === 'pending',
+    );
     if (d.length >= n) return d;
     await new Promise((r) => setTimeout(r, 500));
   }
@@ -111,7 +118,9 @@ try {
     .waitFor({ timeout: 1500 })
     .then(() => true)
     .catch(() => false);
-  console.log(queuedSeen ? 'stato "In coda" visibile in Live subito dopo il lancio' : 'il worker ha già preso il job');
+  console.log(
+    queuedSeen ? 'stato "In coda" visibile in Live subito dopo il lancio' : 'il worker ha già preso il job',
+  );
 
   // ---- 2. La run compare in Live con gli eventi
   await op.page.getByText('Fase', { exact: true }).first().waitFor({ timeout: 20000 });
@@ -123,14 +132,26 @@ try {
 
   // ---- 3. Nascono le bozze, una per recensione; il Manager le vede in tempo reale
   const drafts = await waitDrafts(op.ctx, 4, 'clark-kent');
-  check(drafts.length === 4, 'quattro bozze di Clark Kent (una per recensione, quella con istruzioni nascoste esclusa)');
-  await manager.page.getByText(/Risposta a Marco B\./).first().waitFor({ timeout: 15000 });
+  check(
+    drafts.length === 4,
+    'quattro bozze di Clark Kent (una per recensione, quella con istruzioni nascoste esclusa)',
+  );
+  await manager.page
+    .getByText(/Risposta a Marco B\./)
+    .first()
+    .waitFor({ timeout: 15000 });
   check(true, 'il Manager vede le bozze senza ricaricare la pagina');
   await shot(manager.page, '05-manager-vede-le-bozze-in-tempo-reale');
   await shot(op.page, '05b-operatore-vede-le-bozze', {});
   await op.page.goto(`${base}/approvazioni`);
-  await op.page.getByText(/Risposta a Davide R\./).first().waitFor();
-  await op.page.getByText(/Gli Operatori preparano le bozze/).first().waitFor();
+  await op.page
+    .getByText(/Risposta a Davide R\./)
+    .first()
+    .waitFor();
+  await op.page
+    .getByText(/Gli Operatori preparano le bozze/)
+    .first()
+    .waitFor();
   await shot(op.page, '06-operatore-approvazioni-solo-lettura');
 
   // ---- 4. Il Capo modifica una bozza: il Manager vede il lock
@@ -141,7 +162,10 @@ try {
   await editor.waitFor();
   const before = await editor.inputValue();
   await editor.fill(`${before} Scrivici pure in privato quando vuoi.`);
-  await manager.page.getByText(/Giovanni modifica/).first().waitFor({ timeout: 15000 });
+  await manager.page
+    .getByText(/Giovanni modifica/)
+    .first()
+    .waitFor({ timeout: 15000 });
   await manager.page.getByRole('button', { name: /Risposta a Davide R\./ }).click();
   await manager.page.getByText(/Giovanni sta modificando questa bozza/).waitFor({ timeout: 10000 });
   check(true, 'il Manager vede il blocco "Giovanni sta modificando questa bozza"');
@@ -157,27 +181,74 @@ try {
   await capo.page.getByRole('button', { name: 'Salva e approva' }).click();
   await capo.page.getByText('Modifica salvata e approvata.').waitFor({ timeout: 15000 });
   await openDecided(capo.page, /Risposta a Davide R\./);
-  await capo.page.getByText(/Azione eseguita \(simulata\)/).first().waitFor({ timeout: 15000 });
-  await shot(capo.page, '09-capo-modificata-approvata-eseguita');
+  // la pubblicazione delle risposte è manuale (mcpOperations: []): istruzioni e "Segna come fatto"
+  await capo.page.getByText('Da eseguire a mano').waitFor({ timeout: 15000 });
+  await shot(capo.page, '09-capo-modificata-approvata-da-eseguire-a-mano');
+  await capo.page.getByRole('button', { name: 'Segna come fatto' }).click();
+  await capo.page.getByText('Segnata come fatta.').first().waitFor({ timeout: 15000 });
   await capo.page.getByRole('tab', { name: /In attesa/ }).click();
   await capo.page.getByRole('button', { name: /Risposta a Marco B\./ }).click();
   const approve = capo.page.getByRole('button', { name: 'Approva', exact: true });
   await approve.dblclick();
   await capo.page.getByText('Approvata. Alfred ne prende nota.').waitFor({ timeout: 15000 });
   await openDecided(capo.page, /Risposta a Marco B\./);
-  await capo.page.getByText(/Azione eseguita \(simulata\)/).first().waitFor({ timeout: 15000 });
+  await capo.page.getByRole('button', { name: 'Segna come fatto' }).dblclick();
+  await capo.page.getByText('Segnata come fatta.').first().waitFor({ timeout: 15000 });
   await capo.page.waitForTimeout(600);
   const cave = await rpc(capo.ctx, 'getCave', SP, null);
   const exec = cave.feed.filter((e) => e.type === 'draft.executed');
-  check(exec.length === 2, `una sola esecuzione per bozza (2 bozze approvate, ${exec.length} esecuzioni nel feed)`);
+  check(
+    exec.length === 2,
+    `una sola esecuzione per bozza (2 bozze chiuse, ${exec.length} esecuzioni nel feed)`,
+  );
   await shot(capo.page, '10-capo-approva-bozza-eseguita-una-volta');
 
   // ---- 6. Il riepilogo è nella cartella giusta di workspace/drive-sim/
-  const report = filesUnder(driveSim).filter((f) => /06_Report[\\/]\d{4}-\d{2}[\\/].*clark-kent.*Risposte alle recensioni\.md$/.test(f));
-  check(report.length === 1, `file di riepilogo in 06_Report/AAAA-MM: ${report[0]?.replace(driveSim, 'workspace/drive-sim')}`);
+  const report = filesUnder(driveSim).filter((f) =>
+    /06_Report[\\/]\d{4}-\d{2}[\\/].*clark-kent.*Risposte alle recensioni\.md$/.test(f),
+  );
+  check(
+    report.length === 1,
+    `file di riepilogo in 06_Report/AAAA-MM: ${report[0]?.replace(driveSim, 'workspace/drive-sim')}`,
+  );
   await capo.page.goto(`${base}/clienti/palestra-demo-pilota`);
-  await capo.page.getByText(/Risposte alle recensioni/).first().waitFor({ timeout: 10000 });
+  await capo.page
+    .getByText(/Risposte alle recensioni/)
+    .first()
+    .waitFor({ timeout: 10000 });
   await shot(capo.page, '11-capo-scheda-cliente-con-il-file');
+
+  // ---- 6b. Richiesta di recensione via SMS: la chiamata mcp in forma leggibile, e la modifica coerente
+  await rpc(op.ctx, 'launchAgent', SP, {
+    agentSlug: 'clark-kent',
+    clientId: PILOT,
+    automationId: 'clark-kent.richiesta-recensioni',
+  });
+  await manager.page
+    .getByRole('button', { name: /Richiesta di recensione a Giulia/ })
+    .waitFor({ timeout: 40000 });
+  await manager.page.getByRole('button', { name: /Richiesta di recensione a Giulia/ }).click();
+  await manager.page.getByText('Cosa partirà esattamente').waitFor();
+  await shot(manager.page, '11b-manager-chiamata-sms-leggibile');
+  await manager.page.getByRole('button', { name: 'Modifica', exact: true }).click();
+  const sms = manager.page.locator('#editor');
+  await sms.fill(
+    'Ciao Giulia, grazie per la lezione! Una recensione ci aiuta tanto: https://g.page/r/demo/review · Per non ricevere più SMS rispondi STOP',
+  );
+  await manager.page.getByRole('button', { name: 'Salva e approva' }).click();
+  await manager.page.getByText('Modifica salvata e approvata.').waitFor({ timeout: 15000 });
+  check(
+    true,
+    'il testo dell’SMS modificato aggiorna anche mcp.params.body.message (nessun errore di coerenza)',
+  );
+  await manager.page.getByRole('tab', { name: /Decise/ }).click();
+  await manager.page.getByRole('button', { name: /Richiesta di recensione a Giulia/ }).click();
+  await manager.page
+    .getByText(/Ciao Giulia, grazie per la lezione!/)
+    .first()
+    .waitFor();
+  await shot(manager.page, '11c-manager-sms-modificato-e-coerente');
+  await manager.page.getByRole('tab', { name: /In attesa/ }).click();
 
   // ---- 7. Tony Stark: pacchetto annunci + bozza della creatività con il costo stimato
   await capo.page.goto(`${base}/agenti/tony-stark`);
@@ -185,15 +256,25 @@ try {
   await toggle.waitFor();
   if ((await toggle.getAttribute('aria-checked')) !== 'true') await toggle.click();
   await capo.page.getByRole('button', { name: 'Salva le opzioni' }).click();
-  await capo.page.getByText(/Opzioni salvate|salvate/i).first().waitFor({ timeout: 5000 }).catch(() => {});
+  await capo.page
+    .getByText(/Opzioni salvate|salvate/i)
+    .first()
+    .waitFor({ timeout: 5000 })
+    .catch(() => {});
   await capo.page.getByRole('button', { name: /Lancia sul cliente/ }).click();
   await capo.page.waitForURL(/\/live\//);
   await capo.page.getByText(/bozze pronte in Approvazioni/).waitFor({ timeout: 40000 });
   await shot(capo.page, '12-tony-live-conclusa');
   const tony = await waitDrafts(capo.ctx, 2, 'tony-stark');
   const spend = tony.find((d) => d.draft.level === 'spend');
-  check(!!spend && spend.draft.estimatedCostEur > 0, `bozza della creatività con costo stimato (${spend?.draft.estimatedCostEur} €)`);
-  check(spend.spend?.mode === 'confirm' && spend.spend.capEur === 0, 'con tetto 0 € la regola chiede la conferma del Capo');
+  check(
+    !!spend && spend.draft.estimatedCostEur > 0,
+    `bozza della creatività con costo stimato (${spend?.draft.estimatedCostEur} €)`,
+  );
+  check(
+    spend.spend?.mode === 'confirm' && spend.spend.capEur === 0,
+    'con tetto 0 € la regola chiede la conferma del Capo',
+  );
 
   // il Manager prende il lock del pacchetto annunci (non di spesa, non di pubblicazione) e lo modifica
   await manager.page.getByRole('button', { name: /Pacchetto annunci/ }).click();
@@ -203,7 +284,10 @@ try {
   const json = await ed2.inputValue();
   await ed2.fill(json.replace('Prenota la prova', 'Prenota la tua prova gratuita'));
   await capo.page.goto(`${base}/approvazioni`);
-  await capo.page.getByText(/Socio Demo modifica/).first().waitFor({ timeout: 15000 });
+  await capo.page
+    .getByText(/Socio Demo modifica/)
+    .first()
+    .waitFor({ timeout: 15000 });
   await capo.page.getByRole('button', { name: /Pacchetto annunci/ }).click();
   await capo.page.getByText(/Socio Demo sta modificando questa bozza/).waitFor();
   check(true, 'il Capo vede il blocco del Manager sul pacchetto annunci');
@@ -218,7 +302,10 @@ try {
 
   // il Manager non può approvare la spesa: la approva solo il Capo, con la conferma
   await manager.page.getByRole('button', { name: /Creatività statiche/ }).click();
-  await manager.page.getByText(/Le spese le approva solo il Capo/).first().waitFor();
+  await manager.page
+    .getByText(/Le spese le approva solo il Capo/)
+    .first()
+    .waitFor();
   await shot(manager.page, '16-manager-non-puo-approvare-la-spesa');
   await capo.page.getByRole('button', { name: /Creatività statiche/ }).click();
   await capo.page.getByText('Serve la conferma del Capo').waitFor();
@@ -226,7 +313,10 @@ try {
   await capo.page.getByRole('button', { name: /Approva la spesa di/ }).click();
   await capo.page.getByText('Approvata. Alfred ne prende nota.').waitFor({ timeout: 15000 });
   await openDecided(capo.page, /Creatività statiche/);
-  await capo.page.getByText(/Azione eseguita \(simulata\)/).first().waitFor({ timeout: 15000 });
+  await capo.page
+    .getByText(/Azione eseguita \(simulata\)/)
+    .first()
+    .waitFor({ timeout: 15000 });
   await shot(capo.page, '18-capo-spesa-approvata-ed-eseguita');
   const creatives = filesUnder(driveSim).filter((f) => /03_Marketing[\\/]Ads Meta[\\/].*\.svg$/.test(f));
   check(creatives.length === 6, `6 creatività simulate in 03_Marketing/Ads Meta (${creatives.length})`);

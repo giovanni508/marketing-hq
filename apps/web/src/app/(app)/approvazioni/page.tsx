@@ -143,6 +143,15 @@ const editableOf = (p: unknown): string => {
     return (p as { testo: string }).testo;
   return JSON.stringify(p, null, 2);
 };
+/** Se la bozza porta una chiamata SMS (`mcp.params.body.message`), il testo modificato va anche lì: devono coincidere. */
+function withMcpMessage(payload: Record<string, unknown>, text: string): Record<string, unknown> {
+  const mcp = payload.mcp as { params?: { body?: Record<string, unknown> } } | undefined;
+  if (!mcp?.params?.body || typeof mcp.params.body.message !== 'string') return payload;
+  return {
+    ...payload,
+    mcp: { ...mcp, params: { ...mcp.params, body: { ...mcp.params.body, message: text } } },
+  };
+}
 const payloadFrom = (orig: unknown, text: string): unknown => {
   if (
     orig &&
@@ -150,9 +159,119 @@ const payloadFrom = (orig: unknown, text: string): unknown => {
     'testo' in orig &&
     typeof (orig as { testo: unknown }).testo === 'string'
   )
-    return { ...(orig as object), testo: text };
+    return withMcpMessage({ ...(orig as object), testo: text }, text);
   return JSON.parse(text);
 };
+
+const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);
+
+/** La chiamata `mcp` approvata, in forma leggibile; il JSON completo si apre sotto. */
+function McpCall({ draft }: { draft: Draft }) {
+  const p = draft.payload as Record<string, unknown> | null;
+  const mcp = p?.mcp as Record<string, unknown> | undefined;
+  if (!mcp || typeof mcp !== 'object') return null;
+  const rows: [string, string][] = [];
+  if (str(mcp.operationId)) {
+    const body = ((mcp.params as Record<string, unknown> | undefined)?.body ?? {}) as Record<string, unknown>;
+    rows.push(['Servizio', 'GoHighLevel (execute_operation)'], ['Operazione', String(mcp.operationId)]);
+    if (str(body.type)) rows.push(['Tipo', String(body.type)]);
+    const to = [str(p?.nome_contatto), str(body.contactId)].filter(Boolean).join(' · ');
+    if (to) rows.push(['Destinatario', to]);
+    if (str(body.message)) rows.push(['Testo che parte', String(body.message)]);
+    if (str(mcp.locationId)) rows.push(['Location', String(mcp.locationId)]);
+  } else if (str(mcp.card)) {
+    rows.push(['Servizio', 'Meta Ads'], ['Operazione', `${mcp.card}.${mcp.action}`]);
+    for (const [k, v] of Object.entries((mcp.args ?? {}) as Record<string, unknown>))
+      rows.push([k, typeof v === 'object' ? JSON.stringify(v) : String(v)]);
+  }
+  const state =
+    draft.status === 'executed'
+      ? 'Eseguita'
+      : draft.status === 'failed'
+        ? 'Esecuzione fallita: si può ritentare'
+        : draft.status === 'approved' || draft.status === 'edited'
+          ? 'Approvata: parte alla prossima esecuzione'
+          : draft.status === 'rejected'
+            ? 'Non parte: bozza rifiutata'
+            : 'Parte solo dopo l’approvazione, una volta sola';
+  rows.push(['Stato', state]);
+  return (
+    <section
+      aria-label="Chiamata che partirà"
+      className="mt-4 rounded-ink border-2 border-ink bg-cave-deep p-3"
+    >
+      <h4 className="mb-2 text-sm font-semibold">Cosa partirà esattamente</h4>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+        {rows.map(([k, v]) => (
+          <div key={k} className="contents">
+            <dt className="text-text-faint">{k}</dt>
+            <dd className="break-words">{v}</dd>
+          </div>
+        ))}
+      </dl>
+      <details className="mt-2 text-xs">
+        <summary className="cursor-pointer select-none font-semibold text-text-dim">
+          Chiamata completa (JSON)
+        </summary>
+        <pre className="mt-1.5 max-h-60 overflow-auto whitespace-pre-wrap break-words rounded-ink border border-line bg-surface-2 p-2 font-mono text-[11px] text-text-dim">
+          {JSON.stringify(mcp, null, 2)}
+        </pre>
+      </details>
+    </section>
+  );
+}
+
+/** Azione manuale (`mcpOperations: []`): istruzioni dal payload e, a bozza approvata, "Segna come fatto". */
+function ManualSteps({ v, onDone, busy }: { v: DraftView; onDone: () => void; busy: boolean }) {
+  const p = v.draft.payload as Record<string, unknown> | null;
+  const steps = Array.isArray(p?.istruzioni_operatore)
+    ? ((p?.istruzioni_operatore ?? []) as unknown[]).map(String)
+    : [];
+  const risks = Array.isArray(p?.rischi) ? ((p?.rischi ?? []) as unknown[]).map(String) : [];
+  return (
+    <section
+      aria-label="Da eseguire a mano"
+      className="mt-4 rounded-ink border-2 border-ink bg-[#1c1a10] p-3"
+    >
+      <h4 className="text-sm font-semibold text-signal">Da eseguire a mano</h4>
+      <p className="mt-1 text-xs text-text-dim">
+        Nessuno strumento può farlo da una run: dopo l&rsquo;approvazione va fatto a mano.
+      </p>
+      {steps.length ? (
+        <ol className="mt-2 list-decimal pl-5 text-sm">
+          {steps.map((x) => (
+            <li key={x}>{x}</li>
+          ))}
+        </ol>
+      ) : (
+        <p className="mt-2 text-sm text-text-dim">Nessuna istruzione nel payload.</p>
+      )}
+      {risks.length ? (
+        <ul className="mt-2 list-disc pl-5 text-xs text-[#ffb4b3]">
+          {risks.map((x) => (
+            <li key={x}>{x}</li>
+          ))}
+        </ul>
+      ) : null}
+      {v.draft.status === 'executed' ? (
+        <p className="mt-2 text-xs text-ok">Segnata come fatta.</p>
+      ) : v.canMarkDone ? (
+        <button
+          type="button"
+          onClick={onDone}
+          disabled={busy}
+          className="mt-3 rounded-ink border-2 border-ink bg-signal px-3 py-1.5 text-sm font-bold text-signal-ink disabled:opacity-60"
+        >
+          {busy ? 'Salvo…' : 'Segna come fatto'}
+        </button>
+      ) : v.draft.status === 'approved' || v.draft.status === 'edited' ? (
+        <p className="mt-2 text-xs text-text-faint">
+          Solo chi può approvare questa bozza la segna come fatta.
+        </p>
+      ) : null}
+    </section>
+  );
+}
 
 function Preview({ draft, color }: { draft: Draft; color: string }) {
   const p = draft.payload as Record<string, unknown> | null;
@@ -213,7 +332,7 @@ function Detail({ v, onBack }: { v: DraftView; onBack?: () => void }) {
   const [mode, setMode] = useState<'view' | 'edit' | 'reject'>('view');
   const [text, setText] = useState(() => editableOf(d.payload));
   const [reason, setReason] = useState('');
-  const [busy, setBusy] = useState<null | 'approve' | 'edit' | 'reject'>(null);
+  const [busy, setBusy] = useState<null | 'approve' | 'edit' | 'reject' | 'done'>(null);
   const [err, setErr] = useState<string | null>(null);
   const pending = d.status === 'pending';
   const original = editableOf(d.payload);
@@ -264,6 +383,19 @@ function Detail({ v, onBack }: { v: DraftView; onBack?: () => void }) {
       setMode('view');
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Decisione non riuscita.');
+    } finally {
+      setBusy(null);
+    }
+  }
+  async function markDone() {
+    if (!workspaceId) return;
+    setBusy('done');
+    setErr(null);
+    try {
+      await ds.markDraftDone(workspaceId, d.id);
+      toast('Segnata come fatta.', 'ok');
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'Non riesco a segnarla come fatta.');
     } finally {
       setBusy(null);
     }
@@ -368,8 +500,8 @@ function Detail({ v, onBack }: { v: DraftView; onBack?: () => void }) {
             ) : null}
             {pending && v.spend.mode === 'confirm' ? (
               <p className="mt-1.5 text-[13px] text-[#ffd0cf]">
-                Approvando confermi la spesa: nel Drive simulato finiranno le creatività e il costo entrerà nel
-                registro.
+                Approvando confermi la spesa: nel Drive simulato finiranno le creatività e il costo entrerà
+                nel registro.
               </p>
             ) : null}
           </section>
@@ -438,14 +570,22 @@ function Detail({ v, onBack }: { v: DraftView; onBack?: () => void }) {
               </div>
             </div>
           ) : (
-            <Preview draft={d} color={v.agent.color} />
+            <>
+              <Preview draft={d} color={v.agent.color} />
+              <McpCall draft={d} />
+              {v.executionMode === 'manual' ? (
+                <ManualSteps v={v} busy={busy === 'done'} onDone={() => void markDone()} />
+              ) : null}
+            </>
           )}
-          {d.status === 'executed' || d.status === 'failed' ? (
+          {(d.status === 'executed' || d.status === 'failed') && v.executionMode !== 'manual' ? (
             <p className="mt-3 rounded-ink border border-line bg-cave-deep p-3 text-xs text-text-dim">
               {d.status === 'executed'
                 ? `Azione eseguita (simulata)${d.executedAt ? ` il ${dateTime(d.executedAt)}` : ''}: una sola volta, con l'id della bozza come chiave di idempotenza.`
                 : 'L\u2019esecuzione simulata non è riuscita: si può ritentare (al massimo 3 tentativi in tutto).'}
-              {d.driveLinks.length ? ` File salvati su Drive: ${d.driveLinks.map((l) => l.name).join(', ')}.` : ''}
+              {d.driveLinks.length
+                ? ` File salvati su Drive: ${d.driveLinks.map((l) => l.name).join(', ')}.`
+                : ''}
             </p>
           ) : null}
           {d.diff && d.status === 'edited' ? (

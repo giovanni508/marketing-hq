@@ -21,23 +21,17 @@ import {
   type HqStore,
   type Id,
   InMemoryEventBus,
-  type JsonObject,
   JobQueue,
+  type JsonObject,
   PILOT_CLIENT_ID,
   Runner,
   WORKSPACE_IDS,
   Worker,
-  guardGhl,
 } from '@hq/core';
 import { CostLedger, costsSpendPolicy } from '@hq/costs';
 import type { PgliteDataStore } from '@hq/db/pglite';
 import { PgGateway, PgliteDataStore as PgliteStoreClass } from '@hq/db/pglite';
-import {
-  driveOutputWriter,
-  ensureClientFolderStructure,
-  LocalFsDrive,
-  writeAgentOutput,
-} from '@hq/drive';
+import { driveOutputWriter, ensureClientFolderStructure, LocalFsDrive, writeAgentOutput } from '@hq/drive';
 import type { Topic } from '../src/data/source.ts';
 import { createFakeResponder, creativeEstimate } from './fake-claude.ts';
 import { Hub } from './hub.ts';
@@ -88,10 +82,7 @@ export function observeStore<T extends HqStore>(store: T, hub: Hub): T {
         return async (...args: unknown[]) => {
           const out = await (v as (...a: unknown[]) => unknown).apply(target, args);
           if (name === 'runs' && prop === 'appendEvent')
-            hub.runEvent(
-              (out as { workspaceId: string }).workspaceId,
-              out as Parameters<Hub['runEvent']>[1],
-            );
+            hub.runEvent((out as { workspaceId: string }).workspaceId, out as Parameters<Hub['runEvent']>[1]);
           if (!READS.test(prop) && REPO_TOPICS[name]) hub.topics('*', ...(REPO_TOPICS[name] as Topic[]));
           return out;
         };
@@ -229,7 +220,8 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
   let optionsState: OptionsState = {};
   if (stateFile && existsSync(stateFile)) {
     try {
-      optionsState = (JSON.parse(readFileSync(stateFile, 'utf8')) as { options?: OptionsState }).options ?? {};
+      optionsState =
+        (JSON.parse(readFileSync(stateFile, 'utf8')) as { options?: OptionsState }).options ?? {};
     } catch {
       optionsState = {};
     }
@@ -260,15 +252,10 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
     if (!r) throw new Error('il cliente non ha una cartella Drive collegata');
     return r.driveFolderId;
   };
-  const guardCtx = (draft: Draft) => ({
-    workspaceId: draft.workspaceId,
-    clientId: draft.clientId,
-    agentSlug: draft.agentSlug,
-    gate: spendGate,
-    agents: registry,
-  });
   const locationOf = async (clientId: Id | null, svc: string): Promise<string> => {
-    const acc = clientId ? (await service.clientExtras.listAccounts(clientId)).find((a) => a.service === svc) : null;
+    const acc = clientId
+      ? (await service.clientExtras.listAccounts(clientId)).find((a) => a.service === svc)
+      : null;
     if (!acc) throw new Error(`nessun account ${svc} agganciato al cliente`);
     return acc.externalId;
   };
@@ -333,24 +320,20 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
       };
     };
   const handlers: Record<string, ActionHandler> = {
-    'clark-kent.pubblica-risposta': async ({ draft, payload }) => {
-      const p = payload as { reviewId: string; testo: string };
-      const guarded = guardGhl(ghl, guardCtx(draft));
-      await guarded.replyToReview({
-        locationId: await locationOf(draft.clientId, 'ghl'),
-        reviewId: p.reviewId,
-        text: p.testo,
-        draftId: draft.id,
-      });
-      return { result: { pubblicata: true, simulata: true, reviewId: p.reviewId } };
-    },
     'clark-kent.richiesta-recensione': async ({ draft, payload }) => {
-      const p = payload as { contactId: string; canale: string; testo: string };
-      const guarded = guardGhl(ghl, guardCtx(draft));
-      await guarded.sendReviewRequest({
+      const p = payload as {
+        contactId: string;
+        testo: string;
+        mcp?: { params?: { body?: { message?: string } } };
+      };
+      if (p.mcp?.params?.body?.message !== undefined && p.mcp.params.body.message !== p.testo)
+        throw new Error('il testo della bozza e quello della chiamata mcp non coincidono');
+      // Simulazione della chiamata `send-a-new-message` approvata (SMS). La porta protetta lega `canale` del
+      // payload, che le bozze eseguibili non hanno più (limite noto 3 di CONNETTORI.md §6): qui si usa la porta finta.
+      await ghl.sendReviewRequest({
         locationId: await locationOf(draft.clientId, 'ghl'),
         contactId: p.contactId,
-        channel: p.canale,
+        channel: 'SMS',
         text: p.testo,
         draftId: draft.id,
       });

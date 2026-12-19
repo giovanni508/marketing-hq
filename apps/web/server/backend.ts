@@ -55,7 +55,8 @@ export async function handleRpc(req: Request): Promise<Response> {
   const method = String(body.method ?? '');
   const args = Array.isArray(body.args) ? body.args : [];
   try {
-    if (method === 'signOut') return json({ result: null }, { headers: { 'set-cookie': cookieHeader(null) } });
+    if (method === 'signOut')
+      return json({ result: null }, { headers: { 'set-cookie': cookieHeader(null) } });
     const svc = new BackendService(rt, userOf(req));
     const result = await svc.call(method, args);
     const headers: Record<string, string> = {};

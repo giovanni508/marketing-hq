@@ -51,8 +51,7 @@ export const numerics =
 export function toDataError(e: unknown): DataError {
   if (e instanceof DataError) return e;
   if (e instanceof RunnerRefusal) return new DataError('blocked', e.message);
-  if (e instanceof GateError)
-    return new DataError(e.needsConfirmation ? 'blocked' : 'forbidden', e.message);
+  if (e instanceof GateError) return new DataError(e.needsConfirmation ? 'blocked' : 'forbidden', e.message);
   if (e instanceof DriveError)
     return new DataError(e.code === 'not_found' ? 'not_found' : 'invalid', e.message);
   if (e instanceof HqStoreError) {

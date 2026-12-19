@@ -98,7 +98,10 @@ export class BackendDataSource implements DataSource {
         credentials: 'same-origin',
       });
     } catch {
-      throw new DataError('offline', 'Non riesco a raggiungere il server. Controlla la connessione e riprova.');
+      throw new DataError(
+        'offline',
+        'Non riesco a raggiungere il server. Controlla la connessione e riprova.',
+      );
     }
     let body: { result?: T; error?: { code: DataErrorCode; message: string } };
     try {
@@ -224,7 +227,8 @@ export class BackendDataSource implements DataSource {
     if (!this.beat && typeof window !== 'undefined')
       this.beat = setInterval(() => {
         const p = this.presence;
-        if (p && document.visibilityState !== 'hidden') void this.rpc('setPresence', p.ws, p.state).catch(() => {});
+        if (p && document.visibilityState !== 'hidden')
+          void this.rpc('setPresence', p.ws, p.state).catch(() => {});
       }, PRESENCE_BEAT_MS);
   }
 
@@ -247,7 +251,13 @@ export class BackendDataSource implements DataSource {
   setClientAgent(ws: Id, clientId: Id, slug: string, enabled: boolean): Promise<void> {
     return this.rpc('setClientAgent', ws, clientId, slug, enabled);
   }
-  setClientAutomation(ws: Id, clientId: Id, slug: string, automationId: string, enabled: boolean): Promise<void> {
+  setClientAutomation(
+    ws: Id,
+    clientId: Id,
+    slug: string,
+    automationId: string,
+    enabled: boolean,
+  ): Promise<void> {
     return this.rpc('setClientAutomation', ws, clientId, slug, automationId, enabled);
   }
   linkDriveFolder(ws: Id, clientId: Id, url: string): Promise<void> {
@@ -262,7 +272,13 @@ export class BackendDataSource implements DataSource {
   saveAgentOptions(ws: Id, slug: string, values: JsonObject): Promise<void> {
     return this.rpc('saveAgentOptions', ws, slug, values);
   }
-  setAutomationEnabled(ws: Id, clientId: Id, slug: string, automationId: string, enabled: boolean): Promise<void> {
+  setAutomationEnabled(
+    ws: Id,
+    clientId: Id,
+    slug: string,
+    automationId: string,
+    enabled: boolean,
+  ): Promise<void> {
     return this.rpc('setAutomationEnabled', ws, clientId, slug, automationId, enabled);
   }
   launchAgent(
@@ -276,6 +292,9 @@ export class BackendDataSource implements DataSource {
   }
   decideDraft(ws: Id, draftId: Id, decision: DraftDecision): Promise<DraftView> {
     return this.rpc('decideDraft', ws, draftId, decision);
+  }
+  markDraftDone(ws: Id, draftId: Id): Promise<DraftView> {
+    return this.rpc('markDraftDone', ws, draftId);
   }
   voteDraft(ws: Id, draftId: Id, vote: number): Promise<void> {
     return this.rpc('voteDraft', ws, draftId, vote);
