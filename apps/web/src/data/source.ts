@@ -20,6 +20,10 @@ import type {
   ClientSummary,
   ConnectorView,
   CostsSnapshot,
+  DictationAvailability,
+  DictationInput,
+  DictationPoll,
+  DictationStart,
   DraftDecision,
   DraftView,
   Id,
@@ -85,6 +89,14 @@ export interface DataSource {
   // Caverna
   getCave(workspaceId: Id, clientId: Id | null): Promise<CaveSnapshot>;
   orderToFury(workspaceId: Id, order: Order): Promise<OrderReply>;
+  /** Microfono della casella ordini: pronto, simulazione o spento (con il motivo). Il testo dettato va solo nella casella. */
+  getDictationStatus(workspaceId: Id): Promise<DictationAvailability>;
+  /** Manda il vocale registrato alla trascrizione locale (whisper.cpp); in simulazione torna un testo d'esempio marcato. */
+  startDictation(workspaceId: Id, input: DictationInput): Promise<DictationStart>;
+  /** Esito della trascrizione: il testo si legge una sola volta. */
+  pollDictation(workspaceId: Id, dictationId: Id): Promise<DictationPoll>;
+  /** Annulla la trascrizione in corso (l'audio si cancella). */
+  cancelDictation(workspaceId: Id, dictationId: Id): Promise<void>;
   getMyRole(workspaceId: Id): Promise<MemberRole>;
 
   // Clienti

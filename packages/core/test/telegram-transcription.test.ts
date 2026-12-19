@@ -49,7 +49,17 @@ async function setup(transcript: string | null) {
   }
   const repo = { submitTranscript: vi.fn(async () => ({}) as never) };
   const transcriber = new FakeVoiceTranscriber();
-  return { audio, repo, transcriber, handler: createTranscriptionHandler({ repo, audio, transcriber }) };
+  return {
+    audio,
+    repo,
+    transcriber,
+    handler: createTranscriptionHandler({
+      repo,
+      audio,
+      transcriber,
+      dictation: { submitTranscript: vi.fn() },
+    }),
+  };
 }
 
 describe('gestore del job transcription', () => {

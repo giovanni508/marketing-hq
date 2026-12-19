@@ -2,6 +2,7 @@ import type { JsonValue } from '../contracts/common.ts';
 import type { TelegramRepository, VoiceAudioStore, VoiceTranscriber } from '../contracts/ports.ts';
 import { TranscriptionJobPayload } from '../contracts/telegram.ts';
 import { JobClosedByHandler, type JobHandler } from '../jobs/worker.ts';
+import { DictationJobPayload, type DictationRepository } from './dictation.ts';
 import { redactSecrets } from './render.ts';
 
 /**
@@ -16,10 +17,19 @@ import { redactSecrets } from './render.ts';
  */
 export function createTranscriptionHandler(deps: {
   repo: Pick<TelegramRepository, 'submitTranscript'>;
-  audio: Pick<VoiceAudioStore, 'get'>;
+  audio: Pick<VoiceAudioStore, 'get'> & Partial<Pick<VoiceAudioStore, 'remove'>>;
   transcriber: VoiceTranscriber;
+  /**
+   * Dettatura dall'app: stesso job `transcription`, ma il testo torna alla persona e non diventa una proposta.
+   * Obbligatorio: un computer con `transcriber` prende anche le dettature, e senza gestore le farebbe fallire.
+   */
+  dictation: Pick<DictationRepository, 'submitTranscript'>;
 }): JobHandler {
   return async (job, ctx): Promise<JsonValue | undefined> => {
+    const dictated = DictationJobPayload.safeParse(job.payload);
+    if (dictated.success) {
+      return runDictation(deps, deps.dictation, dictated.data, job.id, ctx);
+    }
     const payload = TranscriptionJobPayload.safeParse(job.payload);
     if (!payload.success) {
       await deliverFailure(deps, job.id, ctx.deviceId, 'job di trascrizione malformato');
@@ -67,4 +77,48 @@ async function deliverFailure(
     ok: false,
     error: redactSecrets(message).slice(0, 300) || 'trascrizione non riuscita',
   });
+}
+
+/**
+ * Dettatura: stessa conversione e stesso trascrittore dei vocali di Telegram. L'audio si cancella (se il computer può)
+ * appena finito, riuscito o no; il server fidato lo cancella comunque alla consegna.
+ */
+async function runDictation(
+  deps: {
+    audio: Pick<VoiceAudioStore, 'get'> & Partial<Pick<VoiceAudioStore, 'remove'>>;
+    transcriber: VoiceTranscriber;
+  },
+  sink: Pick<DictationRepository, 'submitTranscript'>,
+  payload: DictationJobPayload,
+  jobId: string,
+  ctx: { deviceId: string; signal: AbortSignal },
+): Promise<never> {
+  let text: string;
+  try {
+    if (!(await deps.transcriber.available()))
+      throw new Error('trascrittore non disponibile su questo computer');
+    const audio = await deps.audio.get(payload.storagePath);
+    if (ctx.signal.aborted) throw new Error('trascrizione interrotta');
+    const out = await deps.transcriber.transcribe(
+      {
+        audio,
+        mimeType: payload.mimeType,
+        durationSeconds: payload.durationSeconds,
+        language: payload.language,
+      },
+      ctx.signal,
+    );
+    text = out.text.trim();
+  } catch (e) {
+    if (ctx.signal.aborted) throw e;
+    await sink.submitTranscript(jobId, ctx.deviceId, {
+      ok: false,
+      error: redactSecrets((e as Error).message).slice(0, 300) || 'trascrizione non riuscita',
+    });
+    await deps.audio.remove?.(payload.storagePath).catch(() => undefined);
+    throw new JobClosedByHandler('trascrizione non riuscita');
+  }
+  await sink.submitTranscript(jobId, ctx.deviceId, text ? { ok: true, text } : { ok: false, error: 'vuota' });
+  await deps.audio.remove?.(payload.storagePath).catch(() => undefined);
+  throw new JobClosedByHandler('trascrizione consegnata');
 }

@@ -44,6 +44,8 @@ export interface WhisperCppOptions {
 /** Formato d'ingresso esplicito per ffmpeg: non si lascia che lo indovini dal contenuto (file che arrivano da fuori). */
 const FFMPEG_FORMAT: Record<string, string> = {
   'audio/ogg': 'ogg',
+  // MediaRecorder: Chrome/Android registrano webm/opus, Safari mp4/aac (dettatura dall'app, decisione 177)
+  'audio/webm': 'webm',
   'audio/mpeg': 'mp3',
   'audio/mp4': 'mov',
   'audio/wav': 'wav',
@@ -53,6 +55,7 @@ const FFMPEG_FORMAT: Record<string, string> = {
 const MAX_SECONDS = '120';
 const EXT: Record<string, string> = {
   'audio/ogg': 'oga',
+  'audio/webm': 'webm',
   'audio/mpeg': 'mp3',
   'audio/mp4': 'm4a',
   'audio/wav': 'wav',

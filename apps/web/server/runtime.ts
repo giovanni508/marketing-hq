@@ -36,11 +36,13 @@ import {
   Worker,
 } from '@hq/core';
 import { CostLedger, costsSpendPolicy, listinoSpendPricer } from '@hq/costs';
+import { createDictationRepository } from '@hq/db';
 import type { PgliteDataStore } from '@hq/db/pglite';
 import { PgGateway, PgliteDataStore as PgliteStoreClass } from '@hq/db/pglite';
 import { driveOutputWriter, ensureClientFolderStructure, LocalFsDrive, writeAgentOutput } from '@hq/drive';
 import { transcriberFromEnv } from '@hq/runtime/whisper';
 import type { Topic } from '../src/data/source.ts';
+import { sweepDictations } from './dictation.ts';
 import { createFakeResponder, imageEstimate, videoEstimate } from './fake-claude.ts';
 import { Hub } from './hub.ts';
 import { openSimDb, repoRoot } from './sim-db.ts';
@@ -158,6 +160,10 @@ export interface Runtime {
   readonly service: PgliteDataStore;
   readonly gateway: (userId: string | null) => PgGateway;
   readonly hub: Hub;
+  /** Trascrittore dei vocali (Telegram e dettatura dall'app): null = spento; `kind` dice se è il finto. */
+  readonly transcriber: VoiceTranscriber | null;
+  /** Pulizia delle dettature scadute (audio prima, riga poi); gira da sola ogni minuto. */
+  sweepDictations(): Promise<number>;
   readonly bus: EventBus;
   readonly registry: AgentRegistry;
   /** Chat della squadra: il narratore (collegato al bus) scrive col ruolo service, le persone passano da `chatFor`. */
@@ -577,7 +583,8 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
             ? {
                 transcription: createTranscriptionHandler({
                   transcriber,
-                  audio: { get: (path) => tg().audio.get(path) },
+                  audio: { get: (path) => tg().audio.get(path), remove: (path) => tg().audio.remove(path) },
+                  dictation: createDictationRepository(new PgGateway(sim.db, d.user_id)),
                   repo: {
                     submitTranscript: (...a) =>
                       tg()
@@ -617,6 +624,8 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
     service,
     gateway: (userId) => new PgGateway(sim.db, userId),
     hub,
+    transcriber,
+    sweepDictations: () => sweepDictations(rt.gateway, tg().audio),
     bus,
     registry,
     chatNarrator,
@@ -664,6 +673,7 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
       }
     },
     async close() {
+      clearInterval(dictationSweep);
       for (const w of workers) w.stop();
       await telegram?.stop();
       await Promise.all(repliers.map((r) => r.idle()));
@@ -671,6 +681,8 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
       await sim.db.close();
     },
   };
+  const dictationSweep = setInterval(() => void rt.sweepDictations().catch(() => undefined), 60_000);
+  dictationSweep.unref();
   telegram = createTelegramServer({
     db: sim.db,
     hub,

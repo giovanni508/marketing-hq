@@ -23,6 +23,10 @@ import {
   type CostsSnapshot,
   DataError,
   type DataErrorCode,
+  type DictationAvailability,
+  type DictationInput,
+  type DictationPoll,
+  type DictationStart,
   type DraftDecision,
   type DraftView,
   type Id,
@@ -252,6 +256,18 @@ export class BackendDataSource implements DataSource {
   }
   orderToFury(ws: Id, order: Order): Promise<OrderReply> {
     return this.rpc('orderToFury', ws, order);
+  }
+  getDictationStatus(ws: Id): Promise<DictationAvailability> {
+    return this.rpc('getDictationStatus', ws);
+  }
+  startDictation(ws: Id, input: DictationInput): Promise<DictationStart> {
+    return this.rpc('startDictation', ws, input);
+  }
+  pollDictation(ws: Id, id: Id): Promise<DictationPoll> {
+    return this.rpc('pollDictation', ws, id);
+  }
+  async cancelDictation(ws: Id, id: Id): Promise<void> {
+    await this.rpc('cancelDictation', ws, id);
   }
   listClients(ws: Id): Promise<ClientSummary[]> {
     return this.rpc('listClients', ws);

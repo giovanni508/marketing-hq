@@ -503,3 +503,24 @@ export type TelegramSimInput =
       /** Simula un vocale inoltrato (`forward_origin`): non diventa mai un ordine. */
       forwarded?: boolean;
     };
+
+// ---- Dettatura degli ordini (microfono nella casella degli ordini della Caverna) ----
+
+/** Il pulsante del microfono: pronto, simulazione (testo d'esempio marcato, nessun ascolto) o spento con il motivo. */
+export interface DictationAvailability {
+  state: 'ready' | 'simulated' | 'off';
+  /** Perché è spento (o cosa è la simulazione); null se pronto. */
+  reason: string | null;
+  maxSeconds: number;
+}
+/** Un vocale appena registrato: in simulazione torna subito il testo d'esempio, altrimenti l'id da seguire. */
+export type DictationStart =
+  { kind: 'started'; dictationId: Id } | { kind: 'simulated'; text: string; note: string };
+export type DictationPoll =
+  { status: 'transcribing' } | { status: 'done'; text: string } | { status: 'failed'; message: string };
+export interface DictationInput {
+  /** Audio registrato dal browser (`MediaRecorder`), in base64. */
+  audioBase64: string;
+  mimeType: string;
+  seconds: number;
+}
