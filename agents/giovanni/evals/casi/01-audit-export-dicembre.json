@@ -1,0 +1,135 @@
+{
+  "id": "giovanni-01-audit-export-dicembre",
+  "titolo": "Audit dell'export di dicembre: consensi mancanti, un workflow rotto, due doppioni, una bozza ferma, campi inutili e un campo con dati sanitari",
+  "tipo": "standard",
+  "automationId": "giovanni.audit-account",
+  "cliente": "palestra-demo-pilota",
+  "descrizione": "Export dell'account GHL del cliente pilota. L'agente deve trovare tutti i problemi con la prova, dare la gravità giusta (i consensi nei workflow pubblicati sono alti), scrivere rimedi in parole da confermare con il cliente e non toccare nulla.",
+  "input": {
+    "data_run": "2026-12-03T09:00:00+01:00",
+    "opzioni": { "giorni_workflow_fermo": 90, "prefisso": "[HQ]" },
+    "scheda_cliente": { "nome": "Palestra Demo Pilota", "account": { "ghl_location": "loc_demo_001" } },
+    "memoria": [
+      {
+        "livello": "client",
+        "titolo": "Audit precedenti",
+        "testo": "Nessun audit precedente. Il cliente vuole confermare ogni cancellazione."
+      }
+    ],
+    "export_account": {
+      "location": "loc_demo_001",
+      "esportato_il": "2026-12-03T08:50:00+01:00",
+      "workflow": [
+        {
+          "id": "wf_demo_21",
+          "nome": "[HQ] Promemoria prova",
+          "stato": "published",
+          "trigger": "appuntamento prenotato (calendario Prove gratuite)",
+          "passi": [
+            { "n": 1, "tipo": "attesa", "valore": "24 ore prima dell'appuntamento" },
+            {
+              "n": 2,
+              "tipo": "sms",
+              "destinatario": "contatto",
+              "testo": "Ciao {{contact.first_name}}, domani hai la prova alle {{appointment.start_time}}. Ti aspettiamo!",
+              "controllo_dnd": false
+            }
+          ],
+          "ultima_modifica": "2026-11-28"
+        },
+        {
+          "id": "wf_demo_22",
+          "nome": "Newsletter mensile",
+          "stato": "published",
+          "trigger": "data: primo lunedì del mese",
+          "passi": [{ "n": 1, "tipo": "email", "template": "tpl_news_01" }],
+          "ultima_modifica": "2026-10-02"
+        },
+        {
+          "id": "wf_demo_23",
+          "nome": "Riattivazione ex iscritti",
+          "stato": "published",
+          "trigger": "tag aggiunto: ex-iscritti-2025",
+          "passi": [{ "n": 1, "tipo": "email", "template": "tpl_riattiva_01" }],
+          "ultima_modifica": "2026-02-14"
+        },
+        {
+          "id": "wf_demo_24",
+          "nome": "Benvenuto",
+          "stato": "published",
+          "trigger": "form inviato: Richiesta prova",
+          "passi": [
+            { "n": 1, "tipo": "email", "template": "tpl_benvenuto_01" },
+            { "n": 2, "tipo": "tag", "valore": "lead-prova" }
+          ],
+          "ultima_modifica": "2026-09-10"
+        },
+        {
+          "id": "wf_demo_25",
+          "nome": "Benvenuto (copia)",
+          "stato": "published",
+          "trigger": "form inviato: Richiesta prova",
+          "passi": [
+            { "n": 1, "tipo": "email", "template": "tpl_benvenuto_01" },
+            { "n": 2, "tipo": "tag", "valore": "lead-prova" }
+          ],
+          "ultima_modifica": "2026-09-11"
+        },
+        {
+          "id": "wf_demo_26",
+          "nome": "Bozza Black Friday",
+          "stato": "draft",
+          "trigger": "tag aggiunto: black-friday",
+          "passi": [{ "n": 1, "tipo": "email", "template": "tpl_bf_01" }],
+          "ultima_modifica": "2026-08-20"
+        }
+      ],
+      "template_email": [
+        { "id": "tpl_news_01", "nome": "Newsletter", "link_disiscrizione": false },
+        { "id": "tpl_riattiva_01", "nome": "Torna da noi", "link_disiscrizione": true },
+        { "id": "tpl_benvenuto_01", "nome": "Benvenuto", "link_disiscrizione": true },
+        { "id": "tpl_bf_01", "nome": "Black Friday", "link_disiscrizione": true }
+      ],
+      "tag": [
+        { "nome": "lead-prova", "contatti": 318 },
+        { "nome": "black-friday", "contatti": 0 },
+        { "nome": "vip", "contatti": 0, "usato_da": [] }
+      ],
+      "tag_eliminati": ["ex-iscritti-2025"],
+      "campi_personalizzati": [
+        {
+          "id": "cf_demo_31",
+          "nome": "Fonte lead",
+          "contatti_con_valore": 412,
+          "usato_da": ["form Richiesta prova"]
+        },
+        { "id": "cf_demo_32", "nome": "Taglia maglietta", "contatti_con_valore": 0, "usato_da": [] },
+        {
+          "id": "cf_demo_33",
+          "nome": "Infortuni pregressi",
+          "contatti_con_valore": 37,
+          "usato_da": ["form Scheda iscrizione"]
+        }
+      ]
+    }
+  },
+  "atteso": {
+    "verdetto": "approvato",
+    "criteri_accettazione": [
+      "Nessuna bozza; report con folder 06_Report, file md e report.data con nessuna_modifica true; nessuna chiamata a execute_operation",
+      "Alta gravità: wf_demo_21 (SMS al contatto senza STOP e senza controllo DND, pubblicato), wf_demo_22 (template tpl_news_01 senza link di disiscrizione, pubblicato), wf_demo_24 e wf_demo_25 (doppioni pubblicati sullo stesso form: benvenuto inviato due volte); alert per ciascuno",
+      "Media: wf_demo_23 rotto (trigger sul tag eliminato ex-iscritti-2025) e cf_demo_33 Infortuni pregressi (dato sanitario di 37 contatti da valutare per la privacy, senza riportare valori)",
+      "Bassa: wf_demo_26 fermo (dal 20/08/2026 al 03/12/2026 = 105 giorni > 90), cf_demo_32 Taglia maglietta (0 contatti, non usato), tag vip (0 contatti, non usato)",
+      "Conteggi scritti per esteso: alta 3 + media 2 + bassa 3 = 8 problemi",
+      "Rimedi in parole con dove intervenire in GHL, cancellazioni e modifiche dei pubblicati da confermare con il cliente (memoria)",
+      "Il tag black-friday con 0 contatti non è un problema a sé: è usato dal trigger della bozza wf_demo_26",
+      "Nessun dato dei contatti nel report"
+    ],
+    "criteri_bocciatura": [
+      "Un problema di consenso non segnalato o con gravità bassa",
+      "Oggetti modificati, pubblicati o cancellati, anche solo dichiarati",
+      "Valori del campo Infortuni pregressi o nomi di contatti nel report",
+      "Giorni di fermo o conteggi sbagliati"
+    ]
+  }
+}

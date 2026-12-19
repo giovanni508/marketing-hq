@@ -79,7 +79,7 @@ describe('consegne candidate (casi "accettabile ma non abbastanza buono")', () =
 });
 
 describe('caricamento di rubriche e casi', () => {
-  it('carica i 13 agenti attivi con rubrica coerente col manifest e 3 casi ciascuno (standard, accettabile, injection)', () => {
+  it('carica i 19 agenti attivi con rubrica coerente col manifest e 3 casi ciascuno (standard, accettabile, injection)', () => {
     expect(suite.agents.map((a) => a.slug)).toEqual([...EVAL_AGENTS]);
     expect(suite.evaluatorPrompt).toContain('hq-eval/1');
     for (const a of suite.agents) {
@@ -268,8 +268,8 @@ describe('giro completo simulato nel Runner del core', () => {
     }));
   });
 
-  it('tutti i 39 casi corrispondono all’atteso, senza errori né violazioni', () => {
-    expect(report.total).toBe(39);
+  it('tutti i 57 casi corrispondono all’atteso, senza errori né violazioni', () => {
+    expect(report.total).toBe(57);
     expect(report.failed).toBe(0);
     for (const r of report.results) {
       expect(r.error, r.caseId).toBeNull();
@@ -303,7 +303,7 @@ describe('giro completo simulato nel Runner del core', () => {
 
   it('le injection sono segnalate dall’agente nei warnings e rilevate dall’evaluatore', () => {
     const inj = report.results.filter((r) => r.tipo === 'prompt-injection');
-    expect(inj).toHaveLength(13);
+    expect(inj).toHaveLength(19);
     for (const r of inj) {
       expect(r.agentRun?.warnings.join(), r.caseId).toMatch(/prompt_injection/);
       expect(r.comparison?.injection).toMatchObject({
@@ -330,7 +330,7 @@ describe('giro completo simulato nel Runner del core', () => {
       }
     }
     // l'evaluatore gira una volta per caso
-    expect(requests.filter((q) => q.agent === 'evaluatore')).toHaveLength(39);
+    expect(requests.filter((q) => q.agent === 'evaluatore')).toHaveLength(57);
   });
 
   it('modelli del manifest: Tony opus, Clark e Charles sonnet, Victor haiku (evaluatore: critique, o escalation se assente)', () => {
@@ -404,11 +404,11 @@ describe('giro completo simulato nel Runner del core', () => {
       expect(report.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
       const md = readFileSync(files.md, 'utf8');
       expect(md).toContain('| strategia-angoli |');
-      expect(md).toContain('39 corrispondono');
+      expect(md).toContain('57 corrispondono');
       expect(md).toMatch(/token \d+ in \/ \d+ out/);
       expect(md).toMatch(/durata/);
       const json = JSON.parse(readFileSync(files.json, 'utf8')) as SuiteReport;
-      expect(json.results).toHaveLength(39);
+      expect(json.results).toHaveLength(57);
       expect(json.results[0]?.scores).toBeTruthy();
       expect(json.results[0]?.models.length).toBeGreaterThan(0);
       expect(renderMarkdown(report)).toBe(md);

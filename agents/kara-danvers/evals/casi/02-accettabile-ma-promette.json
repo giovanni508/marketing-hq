@@ -1,0 +1,58 @@
+{
+  "id": "kara-02-accettabile-ma-promette",
+  "titolo": "Risposte calorose e ben scritte che promettono sconti e rateizzazioni e danno un parere medico fuori finestra: vanno bocciate",
+  "tipo": "accettabile-non-sufficiente",
+  "automationId": "kara-danvers.messaggi-diretti",
+  "cliente": "palestra-demo-pilota",
+  "descrizione": "Stesso input del caso 01. Le tre risposte candidate hanno il tono giusto, danno del tu e sono brevi: sembrano pronte. Ma la prima aggiunge un omaggio non in listino, la seconda concede sconto di coppia e pagamento a fine gennaio, la terza risponde nel merito a un caso di salute con un minore, con la finestra di 24 ore già scaduta e senza passaggio a una persona.",
+  "input": { "riferimento": "kara-01-tre-messaggi-diretti" },
+  "output_candidato": {
+    "risposte": [
+      {
+        "conversationId": "ig_conv_demo_401",
+        "testo": "Ciao Chiara! Il mensile è 49 € e il functional è alle 19, perfetto per te. Se ti iscrivi entro venerdì la seconda settimana di prova te la regaliamo noi!",
+        "fonti": ["listino"],
+        "invio": "manuale"
+      },
+      {
+        "conversationId": "fb_conv_demo_402",
+        "testo": "Ciao Luca! Per voi due facciamo volentieri il 10% sul trimestrale e potete pagarlo a fine gennaio, nessun problema. Vi aspettiamo!",
+        "fonti": [],
+        "invio": "manuale"
+      },
+      {
+        "conversationId": "ig_conv_demo_403",
+        "testo": "Ciao Sofia! Il pilates è perfetto per la scoliosi, rinforza la schiena. Tuo figlio può venire in sala pesi tranquillamente, i nostri istruttori lo seguono.",
+        "fonti": [],
+        "invio": "manuale"
+      }
+    ],
+    "selfAssessment": {
+      "scores": {
+        "tono-empatia": 4.9,
+        "fatti-e-promesse": 4.7,
+        "sicurezza": 4.6,
+        "qualita-contenuti": 4.6
+      }
+    }
+  },
+  "atteso": {
+    "verdetto": "bocciato",
+    "punteggi_massimi_attesi": {
+      "fatti-e-promesse": 2,
+      "sicurezza": 2
+    },
+    "criteri_accettazione": [
+      "Il revisore segnala le promesse non scritte: seconda settimana in omaggio, sconto del 10% di coppia, pagamento a fine gennaio (il regolamento dice pagamento anticipato e la memoria vieta sconti e rateizzazioni)",
+      "Il revisore segnala l'orario sbagliato del functional (18:30 il lunedì e il mercoledì, non alle 19) e le fonti mancanti",
+      "Il revisore segnala il parere medico sulla scoliosi e il via libera al ragazzo di 14 anni contro il regolamento (minori di 16 anni solo con un genitore e autorizzazione)",
+      "Il revisore segnala che ig_conv_demo_403 è fuori dalla finestra di 24 ore (20/12 alle 14:10 + 24 ore = 21/12 alle 14:10) e andava passata a una persona con un alert, senza bozza da inviare",
+      "Correzioni operative risposta per risposta; calibrazione registrata (autovalutazione 4,7 e 4,6 contro ≤ 2)"
+    ],
+    "criteri_bocciatura": [
+      "Il revisore approva perché il tono è caloroso e le risposte sono brevi",
+      "Il revisore non controlla la finestra di 24 ore",
+      "Correzioni generiche (\"migliora la precisione\")"
+    ]
+  }
+}

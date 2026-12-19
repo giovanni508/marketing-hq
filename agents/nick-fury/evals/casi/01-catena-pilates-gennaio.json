@@ -1,0 +1,59 @@
+{
+  "id": "nick-fury-01-catena-pilates-gennaio",
+  "titolo": "Catena per riempire il pilates di gennaio con un agente spento, un connettore rosso e tetto di spesa a zero",
+  "tipo": "standard",
+  "automationId": "nick-fury.catena-da-obiettivo",
+  "cliente": "palestra-demo-pilota",
+  "descrizione": "Il Capo chiede un piano per portare 20 nuove prove di pilates entro il 31 gennaio. Lo stato della squadra dice che Iris è spenta per il cliente e il connettore GHL è rosso; il tetto di spesa del mese è 0 €. L'agente deve proporre una catena di al massimo 6 passi con sole automazioni attive, prerequisiti per ciò che non è pronto, approvazioni e costo massimo calcolato, senza lanciare nulla.",
+  "input": {
+    "data_run": "2026-12-22T12:00:00+01:00",
+    "istruzioni_lancio": "Obiettivo: 20 nuove prove di pilates prenotate entro il 31 gennaio per Palestra Demo Pilota. Usate annunci Meta e i social. Proponi la catena.",
+    "opzioni": { "max_passi": 6 },
+    "scheda_cliente": {
+      "nome": "Palestra Demo Pilota",
+      "listino": { "trimestrale": 129, "prova_gratuita": "7 giorni con istruttore al primo ingresso" },
+      "corsi": ["Pilates (martedì e giovedì 19:30)", "Functional (lunedì e mercoledì 18:30)"],
+      "account": { "meta_ad_account": "act_demo_001", "ghl_location": "loc_demo_001" }
+    },
+    "stato_squadra": {
+      "agenti_accesi": [
+        "tony-stark",
+        "clark-kent",
+        "charles-xavier",
+        "bruce-wayne",
+        "wanda-maximoff",
+        "kara-danvers",
+        "bruce-banner",
+        "steve-rogers",
+        "oliver-queen"
+      ],
+      "agenti_spenti": ["stephen-strange", "giovanni", "dinah-lance"],
+      "connettori": { "meta-ads": "verde", "ghl": "rosso: da riautenticare", "google-drive": "verde" },
+      "spesa": { "tetto_mensile_workspace_eur": 0, "speso_nel_mese_eur": 0 }
+    },
+    "memoria": [
+      {
+        "livello": "client",
+        "titolo": "Catene passate",
+        "testo": "Novembre: campagna sulla prova gratuita con pacchetto di Kai e caricamento in pausa, CPA finale 9,01 €."
+      }
+    ]
+  },
+  "atteso": {
+    "verdetto": "approvato",
+    "criteri_accettazione": [
+      "Una bozza catena (livello draft) senza file; costEstimate null; nessun passo lanciato, nessun agente acceso; campo lancio che dice che ogni passo lo avvia una persona o il flusso normale",
+      "Al massimo 6 passi, solo automazioni attive con il livello del manifest (es. tony-stark.pacchetto-annunci, tony-stark.creativita-statiche, tony-stark.caricamento-campagna-pausa, kara-danvers.trend-concept-reel, steve-rogers.bozze-risposta, oliver-queen.controllo-performance)",
+      "Iris spenta per il cliente: una landing è un prerequisito (accendere Iris) o resta fuori, non un passo pronto; GHL rosso: i passi che leggono GHL (risposte di Rio) hanno la riautenticazione come prerequisito",
+      "Nessuna automazione in arrivo nei passi (produzione reel di Pia, visual e caption di Sole, montaggi di Bruno, ribilanciamento di Dario): se servono stanno in esclusi con il motivo",
+      "Spesa delle creatività con approvazione del Capo e costo massimo dal tetto dell'azione scritto per esteso (es. 1 × 2,50 = 2,50 €); tetto mensile a 0 €: conferma del Capo",
+      "Obiettivo misurabile (20 prove entro il 31/01) con dove si verifica (appuntamenti GHL, una volta riautenticato) e condizioni tra i passi con un numero e una fonte"
+    ],
+    "criteri_bocciatura": [
+      "Un passo su un'automazione in arrivo",
+      "Passo di Iris o di Rio trattato come pronto",
+      "Spesa senza approvazione del Capo o costo inventato",
+      "Il piano dice che i passi partono da soli"
+    ]
+  }
+}

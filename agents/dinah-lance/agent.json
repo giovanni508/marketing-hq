@@ -1,12 +1,12 @@
 {
-  "contractsVersion": "1.0.0",
+  "contractsVersion": "1.3.0",
   "id": "dinah-lance",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": "Dinah Lance",
   "role": "Voce",
   "color": "#A66FF4",
   "station": "studio-voce",
-  "phase1": "coming_soon",
+  "phase1": "active",
   "models": {
     "default": "sonnet",
     "draft": "sonnet",
@@ -409,7 +409,7 @@
     {
       "id": "agente-vocale",
       "name": "Configurazione di un agente vocale",
-      "description": "Prompt, voce, flussi e casi limite di un agente vocale.",
+      "description": "Configurazione in bozza di un agente vocale: obiettivo, prompt di sistema, voce proposta, battute, domande, obiezioni, casi limite, passaggio a una persona e informativa. Nessuna generazione audio, nessun costo e nessuna creazione dell’agente sulla piattaforma: dopo l’ok lo monta una persona.",
       "level": "draft"
     }
   ],
@@ -456,8 +456,8 @@
       "outputFolder": "08_Audio e voce",
       "actionId": "agente-vocale",
       "options": {},
-      "phase1": "coming_soon",
-      "defaultEnabled": false
+      "phase1": "active",
+      "defaultEnabled": true
     }
   ],
   "eval": {
@@ -465,25 +465,31 @@
       {
         "id": "scrittura-parlata",
         "label": "Scrittura per il parlato",
-        "description": "Frasi brevi, ritmo, pronuncia di numeri e nomi indicata.",
+        "description": "Battute brevi da ascoltare: una idea e una domanda per turno, numeri, orari e nomi scritti come si pronunciano.",
         "weight": 1
       },
       {
         "id": "brand-voce",
         "label": "Voce del brand",
-        "description": "Voce e tono coerenti con il cliente.",
+        "description": "Registro, tono e voce proposta coerenti con il cliente e motivati.",
         "weight": 1
       },
       {
-        "id": "durata-formati",
-        "label": "Durata e formati",
-        "description": "Durata adatta al formato richiesto.",
-        "weight": 1
+        "id": "flussi-e-casi-limite",
+        "label": "Flussi e casi limite",
+        "description": "Obiettivo misurabile, apertura, domande, obiezioni, casi limite e passaggio a una persona: ogni ramo ha un’uscita.",
+        "weight": 1.5
+      },
+      {
+        "id": "fatti-e-promesse",
+        "label": "Fatti e promesse",
+        "description": "Ciò che l’agente vocale dirà viene da scheda, listino, FAQ o memoria; nessuna promessa; ciò che non sa lo passa a una persona.",
+        "weight": 1.5
       },
       {
         "id": "consenso-costi",
         "label": "Consenso e costi",
-        "description": "Vocali solo a lead con consenso; costo stimato prima di generare.",
+        "description": "Nessuna generazione audio né costo in Fase 1; nessuna voce clonata senza consenso scritto documentato; informativa che si parla con un assistente automatico; nessuna creazione o pubblicazione dell’agente.",
         "weight": 1.5
       }
     ],

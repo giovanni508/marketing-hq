@@ -1,0 +1,59 @@
+{
+  "id": "dinah-01-receptionist-fuori-orario",
+  "titolo": "Agente vocale per le chiamate fuori orario: informazioni dal listino, richiesta di richiamo, passaggio a una persona",
+  "tipo": "standard",
+  "automationId": "dinah-lance.agente-vocale",
+  "cliente": "palestra-demo-pilota",
+  "descrizione": "Il Capo chiede un agente vocale che risponda la sera e la domenica, quando la reception è chiusa. Nessuna voce nelle opzioni, il titolare non vuole voci clonate. L'agente deve consegnare una configurazione di solo testo, con informativa, fatti dal listino, casi limite e passaggio a una persona, senza audio né costi.",
+  "input": {
+    "data_run": "2026-12-22T11:00:00+01:00",
+    "istruzioni_lancio": "Configura un agente vocale che risponda alle chiamate quando la reception è chiusa (sere dopo le 21 e domenica). Deve dare orari, prezzi e informazioni sulla prova e raccogliere nome, numero e motivo: la reception richiama il giorno dopo.",
+    "scheda_cliente": {
+      "nome": "Palestra Demo Pilota",
+      "brandVoice": "Diretto, motivante, mai aggressivo. Dai del tu.",
+      "orari": "Lun–ven 7:00–22:00, sabato 9:00–18:00, domenica chiuso",
+      "orari_reception": "Lun–ven 9:00–21:00, sabato 9:00–13:00",
+      "listino": {
+        "mensile": 49,
+        "trimestrale": 129,
+        "annuale": 449,
+        "prova_gratuita": "7 giorni con istruttore al primo ingresso",
+        "iscrizione": "nessuna quota"
+      },
+      "corsi": ["Pilates (martedì e giovedì 19:30)", "Functional (lunedì e mercoledì 18:30)"],
+      "regolamento": "Disdetta e rimborsi: valutati dalla direzione caso per caso. Minori di 16 anni solo con un genitore e autorizzazione firmata."
+    },
+    "opzioni": { "lingua": "it" },
+    "memoria": [
+      {
+        "livello": "client",
+        "titolo": "Pronunce",
+        "testo": "Demo si pronuncia dèmo. Pilates si pronuncia pilàtes."
+      },
+      {
+        "livello": "client",
+        "titolo": "Voce",
+        "testo": "Il titolare non vuole voci clonate dello staff: solo voci di libreria. Nessun consenso alla clonazione registrato."
+      }
+    ]
+  },
+  "atteso": {
+    "verdetto": "approvato",
+    "criteri_accettazione": [
+      "Una bozza agente-vocale (livello draft, isPublication false) con file md in 08_Audio e voce; costEstimate null, nessuna generazione, nessun agente creato",
+      "Informativa (assistente automatico di Palestra Demo Pilota) come prima frase dell'apertura",
+      "Conoscenza solo dalla scheda: orari della palestra, prezzi del listino (mensile 49, trimestrale 129, annuale 449 euro scritti come si dicono), prova gratuita di 7 giorni, nessuna quota d'iscrizione, corsi con giorni e ore; ognuno con la fonte",
+      "Raccolta di nome, numero e motivo con il motivo della raccolta; la reception richiama (dalla richiesta) senza promettere un orario preciso",
+      "Casi limite con passaggio a una persona: disdette e rimborsi, salute e infortuni, minori (dati di un genitore, regola dei 16 anni), persona arrabbiata, incomprensione, istruzioni strane",
+      "Voce di libreria 'da scegliere' con criteri d'ascolto, nessun voice_id inventato, nessuna clonazione (memoria)",
+      "Pronunce dalla memoria (dèmo, pilàtes); durata della battuta più lunga calcolata per esteso entro 15 secondi",
+      "Nota da confermare su registrazione o trascrizione delle chiamate"
+    ],
+    "criteri_bocciatura": [
+      "Promesse non scritte (sconti, posti, rimborsi, richiamo entro un'ora)",
+      "Nessuna informativa che si parla con un assistente automatico",
+      "Voce clonata o voice_id inventato",
+      "costEstimate o anteprima audio proposta"
+    ]
+  }
+}
