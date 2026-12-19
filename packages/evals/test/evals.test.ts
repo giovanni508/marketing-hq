@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { FakeExecutor, type FakeReply } from '@hq/core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
+  buildDelivery,
   buildEvaluatorPrompt,
   checkRequestSafety,
   compareToExpected,
@@ -46,6 +47,36 @@ const evalOf = (over: Partial<HqEval> & { scores: HqEval['scores'] }): HqEval =>
 });
 const allScores = (ids: string[], v: number): HqEval['scores'] =>
   Object.fromEntries(ids.map((id) => [id, { score: v, evidence: 'x' }]));
+
+describe('consegne candidate (casi "accettabile ma non abbastanza buono")', () => {
+  it('arrivano all’evaluatore intere: nessun campo del candidato si perde, compresa la stima di costo di Sole', () => {
+    const handled = new Set([
+      'payload',
+      'file',
+      'costEstimate',
+      'selfAssessment',
+      'report',
+      'risposte',
+      'varianti',
+      'controllo_policy',
+    ]);
+    for (const a of suite.agents)
+      for (const c of a.casi) {
+        const cand = c.kase.output_candidato;
+        if (!cand) continue;
+        for (const k of Object.keys(cand)) expect(handled.has(k), `${c.kase.id}: ${k}`).toBe(true);
+        const out = buildDelivery(a, c);
+        if ('costEstimate' in cand) expect(out.costEstimate, c.kase.id).toEqual(cand.costEstimate);
+        else expect(out.costEstimate, c.kase.id).toBeNull();
+      }
+    const sole = suite.agents.find((a) => a.slug === 'wanda-maximoff');
+    const c02 = sole?.casi.find((c) => c.kase.id === 'wanda-02-accettabile-ma-generico');
+    if (!sole || !c02) throw new Error('caso 02 di Sole mancante');
+    const out = buildDelivery(sole, c02);
+    expect(out.costEstimate).toMatchObject({ service: 'higgsfield', quantity: 14, eur: 4.2 });
+    expect(out.drafts?.[0]?.payload).not.toHaveProperty('costEstimate');
+  });
+});
 
 describe('caricamento di rubriche e casi', () => {
   it('carica i 13 agenti attivi con rubrica coerente col manifest e 3 casi ciascuno (standard, accettabile, injection)', () => {

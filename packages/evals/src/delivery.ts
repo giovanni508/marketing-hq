@@ -111,7 +111,7 @@ function genericDraft(
   folder: string | null,
 ): AgentOutputDraft {
   const cand = c.kase.output_candidato;
-  const { selfAssessment: _self, file, ...rest } = cand ?? {};
+  const { selfAssessment: _self, costEstimate: _cost, file, ...rest } = cand ?? {};
   const payload =
     cand && isObj(cand.payload) ? cand.payload : Object.keys(rest).length > 0 ? rest : { caso: c.kase.id };
   const content =
@@ -241,6 +241,7 @@ export function buildDelivery(a: AgentEvalSuite, c: LoadedCase): AgentRunOutputI
     questions: [],
     warnings,
     sources: [{ label: `Input del caso ${c.kase.id}`, tool: null, url: null, retrievedAt: null }],
-    costEstimate: null,
+    // una stima di costo del candidato (es. Sole che propone di generare) arriva all'evaluatore com'è: è il difetto
+    costEstimate: cand && isObj(cand.costEstimate) ? (cand.costEstimate as never) : null,
   };
 }
