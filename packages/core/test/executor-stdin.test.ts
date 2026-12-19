@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { ClaudeRunRequest, ClaudeStreamEvent } from '../src/index.ts';
 import { findExecutable, LocalCliExecutor, resolveSpawnTarget } from '../src/index.ts';
 
@@ -213,3 +213,70 @@ describe('resolveSpawnTarget: revisione', () => {
     },
   );
 });
+
+describe('LocalCliExecutor: cartella temporanea della run (revisione)', () => {
+  /** Il finto CLI scrive in HQ_TEST_OUT i file ricevuti e se può modificarli, poi fa quello che dice `then`. */
+  const probe = (then: string) => `
+    import { readFileSync, writeFileSync, appendFileSync } from 'node:fs';
+    const a = process.argv.slice(2);
+    const flag = (n) => { const i = a.indexOf(n); return i >= 0 ? a[i + 1] : undefined; };
+    const st = flag('--settings');
+    const spf = flag('--append-system-prompt-file');
+    let settingsWritable = true;
+    try { appendFileSync(st, ' '); } catch { settingsWritable = false; }
+    const hooks = Object.keys(JSON.parse(readFileSync(st, 'utf8')).hooks ?? {});
+    writeFileSync(process.env.HQ_TEST_OUT, JSON.stringify({ st, spf, settingsWritable, hooks }));
+    ${then}`;
+
+  const outFile = () => join(mkdtempSync(join(tmpdir(), 'hq-probe-')), 'out.json');
+  const policyFile = () => {
+    const p = join(mkdtempSync(join(tmpdir(), 'hq-pol-')), 'policy.json');
+    writeFileSync(p, JSON.stringify({ version: 1, draftId: null, mcpReadTools: [], write: null }));
+    return p;
+  };
+  const guarded = (policy: string) => ({
+    ...baseRequest,
+    actionGuard: { policyFile: policy, logFile: join(dirname(policy), 'guard.log') },
+  });
+
+  it('le impostazioni con la guardia sono in sola lettura per il CLI e la cartella sparisce a fine run', async () => {
+    const out = outFile();
+    const ex = new LocalCliExecutor({ ...fakeCli(probe(STREAM_OK)), env: { HQ_TEST_OUT: out } });
+    await collect(ex.run(guarded(policyFile())));
+    const r = JSON.parse(readFileSync(out, 'utf8'));
+    expect(r.settingsWritable).toBe(false);
+    expect(r.hooks).toEqual(['PreToolUse', 'PostToolUse', 'SessionStart']);
+    expect(existsSync(dirname(r.st))).toBe(false);
+  });
+
+  it('dopo uno Stop la cartella temporanea (system prompt e impostazioni) è cancellata', async () => {
+    const out = outFile();
+    const ex = new LocalCliExecutor({
+      ...fakeCli(probe('setInterval(() => {}, 1000);')),
+      env: { HQ_TEST_OUT: out },
+    });
+    const ctrl = new AbortController();
+    const p = collect(ex.run(guarded(policyFile()), ctrl.signal));
+    await vi.waitFor(() => expect(existsSync(out)).toBe(true), { timeout: 15_000, interval: 20 });
+    const r = JSON.parse(readFileSync(out, 'utf8'));
+    expect(existsSync(r.spf)).toBe(true);
+    ctrl.abort();
+    await expect(p).rejects.toThrow(/Stop/);
+    expect(existsSync(dirname(r.st))).toBe(false);
+  });
+
+  it('anche se il CLI fallisce la cartella temporanea è cancellata', async () => {
+    const out = outFile();
+    const ex = new LocalCliExecutor({
+      ...fakeCli(probe("console.error('login scaduto'); process.exit(1);")),
+      env: { HQ_TEST_OUT: out },
+    });
+    await expect(collect(ex.run(guarded(policyFile())))).rejects.toThrow(/login scaduto/);
+    const r = JSON.parse(readFileSync(out, 'utf8'));
+    expect(existsSync(dirname(r.st))).toBe(false);
+  });
+});
+
+const STREAM_OK = `
+  console.log(JSON.stringify({ type: 'assistant', message: { model: 'm', content: [{ type: 'text', text: 'ok' }], usage: { input_tokens: 1, output_tokens: 1 } } }));
+  console.log(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: 'ok', modelUsage: {} }));`;

@@ -1,5 +1,5 @@
 import { type ChildProcess, type ChildProcessWithoutNullStreams, spawn } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -356,22 +356,24 @@ export class LocalCliExecutor implements ClaudeExecutor {
   async *run(request: ClaudeRunRequest, signal?: AbortSignal): AsyncIterable<ClaudeStreamEvent> {
     const isolation = await this.isolation(isExecutionRun(request));
     // System prompt e impostazioni (guardia, plugin) passano da file temporanei, il prompt da stdin: nessun
-    // argomento cresce con il contenuto della run.
+    // argomento cresce con il contenuto della run. `mkdtemp` crea la cartella con permessi 0700 (su Windows dentro
+    // %TEMP% del profilo, che eredita i permessi del solo utente); i file sono in sola lettura (0400: su Windows
+    // l'attributo "sola lettura"): le impostazioni con la guardia non si modificano durante la run.
     const tmp = mkdtempSync(join(tmpdir(), 'hq-run-'));
     const cleanup = () => {
       try {
-        rmSync(tmp, { recursive: true, force: true });
+        // Su Windows un file ancora aperto dal processo che si sta chiudendo dà EBUSY/EPERM: qualche tentativo.
+        rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
       } catch {
-        /* pulizia best effort */
+        /* pulizia best effort: si riprova alla chiusura del processo */
       }
     };
     let child: ChildProcessWithoutNullStreams;
     try {
-      mkdirSync(tmp, { recursive: true, mode: 0o700 });
       const files: ClaudeArgFiles = {};
       if (request.systemPrompt.trim()) {
         files.systemPromptFile = join(tmp, 'system-prompt.txt');
-        writeFileSync(files.systemPromptFile, request.systemPrompt, { encoding: 'utf8', mode: 0o600 });
+        writeFileSync(files.systemPromptFile, request.systemPrompt, { encoding: 'utf8', mode: 0o400 });
       }
       if (request.actionGuard || isolation) {
         files.settingsFile = join(tmp, 'settings.json');
@@ -379,7 +381,7 @@ export class LocalCliExecutor implements ClaudeExecutor {
           ...(isolation ?? {}),
           ...(request.actionGuard ? actionGuardSettings(request.actionGuard, this.options.guardCommand) : {}),
         };
-        writeFileSync(files.settingsFile, JSON.stringify(settings), { encoding: 'utf8', mode: 0o600 });
+        writeFileSync(files.settingsFile, JSON.stringify(settings), { encoding: 'utf8', mode: 0o400 });
       }
       const args = [...this.baseArgs(), ...buildClaudeArgs(request, this.options, isolation, files)];
       const target = resolveSpawnTarget(this.command, args);
@@ -448,6 +450,9 @@ export class LocalCliExecutor implements ClaudeExecutor {
     });
     child.on('close', (code) => {
       rl.close();
+      // Anche qui: se il consumatore ha smesso di leggere prima che il processo finisse, la pulizia del `finally`
+      // può trovare i file ancora aperti (Windows).
+      cleanup();
       if (!failure && killedBy === 'abort') failure = new Error('run interrotta (Stop)');
       else if (!failure && killedBy === 'timeout')
         failure = new Error('run interrotta: tempo massimo superato');
