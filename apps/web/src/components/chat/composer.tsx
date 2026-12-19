@@ -115,6 +115,8 @@ export function Composer({
     if (await onSend(text)) {
       setValue('');
       setCaret(0);
+      // inviato col pulsante (che ora si disattiva): il focus torna alla casella, non si perde sulla pagina
+      ref.current?.focus();
     }
   };
 

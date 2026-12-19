@@ -121,3 +121,28 @@ export const clockTime = (iso: string): string =>
 /** Menzioni che toccano la persona (per evidenziare il messaggio). */
 export const mentionsMe = (m: ChatMessage, userId: Id | null): boolean =>
   !!userId && m.mentions.some((x) => x.type === 'person' && x.userId === userId);
+
+/**
+ * Annuncio per gli screen reader dei messaggi arrivati in fondo alla conversazione. Mai il primo caricamento, mai i
+ * messaggi più vecchi caricati in cima, mai i propri (chi scrive sa già cosa ha scritto): solo il lavoro nuovo.
+ */
+export function announceNew(
+  before: readonly ChatMessage[],
+  after: readonly ChatMessage[],
+  me: Id | null,
+): string | null {
+  const lastBefore = before[before.length - 1];
+  if (!lastBefore) return null;
+  const at = after.findIndex((m) => m.id === lastBefore.id);
+  if (at < 0) return null;
+  const known = new Set(before.map((m) => m.id));
+  const added = after
+    .slice(at + 1)
+    .filter((m) => !known.has(m.id) && !(m.author.type === 'person' && m.author.userId === me));
+  const last = added[added.length - 1];
+  if (!last) return null;
+  const who = speakerOf(last).name;
+  return added.length === 1
+    ? `${who}: ${last.text}`
+    : `${added.length} messaggi nuovi. L’ultimo, di ${who}: ${last.text}`;
+}

@@ -1,7 +1,7 @@
 import type { ChatMessage } from '@hq/core/browser';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
-import { segmentsOf } from '@/lib/chat';
+import { announceNew, segmentsOf } from '@/lib/chat';
 import { MessageRow } from './message';
 
 const ME = '00000000-0000-4000-8000-0000000000a1';
@@ -132,5 +132,36 @@ describe('chat: testo con menzioni', () => {
     const hits = segs.filter((s) => 'mention' in s).map((s) => s.text);
     expect(hits).toEqual(['@Kai', '@kai']);
     expect(segs.map((s) => s.text).join('')).toBe('Ciao @Kai e @Kaitlyn, vai @kai!');
+  });
+});
+
+describe('chat: annunci per gli screen reader', () => {
+  const at = (id: string, min: number, m: Partial<ChatMessage> = {}): ChatMessage => ({
+    ...base,
+    id: `00000000-0000-4000-8000-0000000001${id}`,
+    text: `Messaggio ${id}`,
+    createdAt: new Date(Date.UTC(2026, 11, 19, 10, min)).toISOString(),
+    ...m,
+  });
+  const a = at('01', 1);
+  const b = at('02', 2);
+  const c = at('03', 3);
+  const d = at('04', 4);
+
+  it('il primo caricamento e i messaggi più vecchi caricati in cima non si annunciano', () => {
+    expect(announceNew([], [a, b, c], ME)).toBeNull();
+    expect(announceNew([c, d], [a, b, c, d], ME)).toBeNull();
+    expect(announceNew([c, d], [c, d], ME)).toBeNull();
+  });
+
+  it('i messaggi nuovi in fondo sì, con chi parla; i propri no', () => {
+    expect(announceNew([a], [a, b], ME)).toBe('Nilo: Messaggio 02');
+    expect(announceNew([a], [a, b, c], ME)).toBe('2 messaggi nuovi. L’ultimo, di Nilo: Messaggio 03');
+    const mine = at('05', 5, {
+      kind: 'human',
+      author: { type: 'person', userId: ME },
+      authorName: 'Giovanni',
+    });
+    expect(announceNew([a], [a, mine], ME)).toBeNull();
   });
 });

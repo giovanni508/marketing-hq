@@ -9,7 +9,7 @@ import { useToast } from '@/components/toast';
 import { useDataSource, useQuery } from '@/data/provider';
 import type { ChatChannelView, Id } from '@/data/types';
 import { useApp } from '@/lib/app-context';
-import { channelOfClient, dayLabel } from '@/lib/chat';
+import { announceNew, channelOfClient, dayLabel } from '@/lib/chat';
 import { useNow, useReducedMotion } from '@/lib/hooks';
 import { Composer } from './composer';
 import { LaunchProposalSheet } from './launch-proposal';
@@ -228,6 +228,15 @@ function Conversation({
     lastCount.current = count;
   }, [count, first, scrollToEnd]);
 
+  // gli screen reader sentono solo i messaggi nuovi in fondo (non il primo caricamento né le pagine più vecchie)
+  const [announce, setAnnounce] = useState('');
+  const seenMessages = useRef<ChatMessage[]>([]);
+  useEffect(() => {
+    const text = announceNew(seenMessages.current, conv.messages, me);
+    seenMessages.current = conv.messages;
+    if (text) setAnnounce(text);
+  }, [conv.messages, me]);
+
   const onScroll = () => {
     const el = scroller.current;
     if (!el) return;
@@ -342,8 +351,8 @@ function Conversation({
           // biome-ignore lint/a11y/noNoninteractiveTabindex: l'area scorre: serve il focus da tastiera
           tabIndex={0}
           role="log"
-          aria-live="polite"
-          aria-relevant="additions"
+          // l'annuncio dei messaggi nuovi è nella regione qui sotto: la lista intera non si legge a ogni caricamento
+          aria-live="off"
           aria-label={`Messaggi di ${view.channel.label}`}
           className="h-full overflow-y-auto overscroll-contain px-3 pb-3 pt-1 sm:px-4"
         >
@@ -412,6 +421,9 @@ function Conversation({
           )}
           {typing.length > 0 ? <Typing agents={typing} /> : null}
         </div>
+        <p className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+          {announce}
+        </p>
         {fresh ? (
           <button
             type="button"
