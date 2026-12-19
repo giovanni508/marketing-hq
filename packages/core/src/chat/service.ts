@@ -254,7 +254,8 @@ export class ChatService {
       },
       [],
       input.externalTexts ?? [],
-      { mentions: false },
+      // nessun link: senza strumenti la risposta non ne ha di suoi, verrebbero dal messaggio o dal contesto
+      { mentions: false, noLinks: true },
     );
   }
 
@@ -302,12 +303,13 @@ export class ChatService {
     post: Omit<ChatAuthoredPost, 'mentions'>,
     explicitMentions: readonly string[],
     externalTexts: readonly string[],
-    options: { mentions?: boolean } = {},
+    options: { mentions?: boolean; noLinks?: boolean } = {},
   ): Promise<ChatPostOutcome> {
     const clean = sanitizeChatText(post.text, {
       maxLength: CHAT_AGENT_TEXT_MAX,
       allowedHosts: this.d.allowedHosts ?? [],
       externalTexts,
+      ...(options.noLinks ? { noLinks: true } : {}),
     });
     if (!clean.ok) return { status: 'rejected', reason: clean.reason, changes: clean.changes };
     const mentions =

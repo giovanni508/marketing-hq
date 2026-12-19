@@ -17,6 +17,7 @@ import {
   isChatReplyTrigger,
   parseChatReply,
   sampleChatReply,
+  sanitizeChatText,
   WorkspaceSettings,
 } from '../src/index.ts';
 
@@ -289,5 +290,16 @@ describe('generateChatReply: una chiamata leggera, senza strumenti', () => {
         )) as ChatReplyError
       ).reason,
     ).toBe('executor');
+  });
+});
+
+describe('ripulitura delle risposte (revisione)', () => {
+  it('noLinks: nessun link, nemmeno Drive, Documenti Google o host ammessi; senza, Drive resta', () => {
+    const text =
+      'Vedi https://drive.google.com/file/d/abc/view e [qui](https://docs.google.com/d/x) o https://hq.example.app/x';
+    const strict = sanitizeChatText(text, { allowedHosts: ['hq.example.app'], noLinks: true });
+    expect(strict.ok && strict.text).toBe('Vedi [link rimosso] e qui [link rimosso] o [link rimosso]');
+    const normal = sanitizeChatText(text, { allowedHosts: ['hq.example.app'] });
+    expect(normal.ok && normal.text).toContain('https://drive.google.com/file/d/abc/view');
   });
 });

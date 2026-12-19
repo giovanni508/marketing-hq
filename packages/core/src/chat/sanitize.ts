@@ -23,6 +23,11 @@ export interface ChatSanitizeOptions {
   allowedHosts?: readonly string[];
   /** Testi esterni letti nella run: un messaggio che ne copia un pezzo si scarta. */
   externalTexts?: readonly string[];
+  /**
+   * Nessun link, nemmeno verso Drive, Documenti Google o l'app (risposte tra agenti, contratti 1.4): una risposta
+   * scritta senza strumenti non ha link propri, quindi ogni link verrebbe dal messaggio ricevuto o dal contesto.
+   */
+  noLinks?: boolean;
 }
 
 /** Host sempre ammessi nei link della chat. */
@@ -148,6 +153,7 @@ function truncate(text: string, max: number): string {
 export function sanitizeChatText(input: string, options: ChatSanitizeOptions = {}): ChatSanitizeResult {
   const max = options.maxLength ?? CHAT_AGENT_TEXT_MAX;
   const allowed = options.allowedHosts ?? [];
+  const linkOk = (u: string): boolean => options.noLinks !== true && isAllowedUrl(u, allowed);
   const changes = new Set<ChatSanitizeChange>();
 
   // 1. caratteri: forma canonica, niente controlli (tranne a capo e tab)
@@ -186,7 +192,7 @@ export function sanitizeChatText(input: string, options: ChatSanitizeOptions = {
       pathed?: string,
     ) => {
       if (mdUrl !== undefined) {
-        if (isAllowedUrl(mdUrl, allowed)) return `${label ?? ''} (${mdUrl})`.trim();
+        if (linkOk(mdUrl)) return `${label ?? ''} (${mdUrl})`.trim();
         changes.add('link_removed');
         return `${label ? `${label} ` : ''}[link rimosso]`;
       }
@@ -196,7 +202,7 @@ export function sanitizeChatText(input: string, options: ChatSanitizeOptions = {
       }
       if (url !== undefined) {
         const [u, tail] = splitTrailing(url);
-        if (isAllowedUrl(u, allowed)) return `${u}${tail}`;
+        if (linkOk(u)) return `${u}${tail}`;
         changes.add('link_removed');
         return `[link rimosso]${tail}`;
       }
