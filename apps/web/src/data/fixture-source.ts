@@ -2491,9 +2491,10 @@ export class FixtureDataSource implements DataSource {
     this.emit(ws, 'telegram');
     return g;
   }
-  async getTelegramPhone(ws: Id): Promise<TelegramPhoneSnapshot> {
+  async getTelegramPhone(ws: Id, asUserId?: Id): Promise<TelegramPhoneSnapshot> {
     await sleep(80);
-    return this.telegram(ws).getPhone();
+    const t = this.telegram(ws);
+    return t.as(asUserId, () => t.getPhone());
   }
   async simulateTelegramNewGroup(
     ws: Id,
@@ -2502,15 +2503,18 @@ export class FixtureDataSource implements DataSource {
     await sleep(120);
     return this.telegram(ws).newGroup(input);
   }
-  async simulateTelegramSend(ws: Id, input: TelegramSimInput): Promise<TelegramPhoneSnapshot> {
+  async simulateTelegramSend(ws: Id, input: TelegramSimInput, asUserId?: Id): Promise<TelegramPhoneSnapshot> {
     await sleep(80);
-    return this.telegram(ws).send(input);
+    const t = this.telegram(ws);
+    return t.as(asUserId, () => t.send(input));
   }
   async simulateTelegramPress(
     ws: Id,
     input: { chatId: number; messageId: number; callbackData: string },
+    asUserId?: Id,
   ): Promise<TelegramPhoneSnapshot> {
     await sleep(80);
-    return this.telegram(ws).press(input);
+    const t = this.telegram(ws);
+    return t.as(asUserId, () => t.press(input));
   }
 }

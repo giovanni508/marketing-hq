@@ -175,9 +175,26 @@ export class FixtureTelegram {
   private deciding = false;
 
   private readonly host: TelegramHost;
+  private actor: ReturnType<TelegramHost['me']> | null = null;
 
   constructor(host: TelegramHost) {
     this.host = host;
+  }
+
+  private who(): ReturnType<TelegramHost['me']> {
+    return this.actor ?? this.host.me();
+  }
+  /** Esegue come l'account finto di un altro membro (solo telefono simulato). */
+  as<T>(asUserId: Id | undefined, fn: () => T): T {
+    if (!asUserId) return fn();
+    const m = this.host.members().find((x) => x.userId === asUserId);
+    if (!m) throw new DataError('not_found', 'Persona non trovata nel workspace.');
+    this.actor = m;
+    try {
+      return fn();
+    } finally {
+      this.actor = null;
+    }
   }
 
   /** Ferma i timer pendenti (test e chiusura della scheda). */
@@ -226,7 +243,7 @@ export class FixtureTelegram {
 
   // ---------------------------------------------------------------- collegamenti e codici
   getMyLink(): TelegramLinkView {
-    const me = this.host.me();
+    const me = this.who();
     const l = this.links.get(me.userId);
     return {
       linked: !!l,
@@ -239,7 +256,7 @@ export class FixtureTelegram {
   }
 
   private issue(kind: 'user' | 'group', clientId: Id | null): TelegramCodeView {
-    const me = this.host.me();
+    const me = this.who();
     const t = this.nowMs();
     const hourAgo = t - 3_600_000;
     if (this.codes.filter((c) => c.userId === me.userId && c.createdAt > hourAgo).length >= CODES_PER_HOUR)
@@ -267,12 +284,12 @@ export class FixtureTelegram {
     };
   }
   createUserCode(): TelegramCodeView {
-    if (this.host.me().role === 'viewer')
+    if (this.who().role === 'viewer')
       throw new DataError('forbidden', 'Il ruolo Viewer è di sola lettura: non può collegare Telegram.');
     return this.issue('user', null);
   }
   createGroupCode(clientId: Id): TelegramCodeView {
-    const me = this.host.me();
+    const me = this.who();
     if (!this.host.client(clientId)) throw new DataError('not_found', 'Cliente non trovato.');
     if (!this.canManageClient(me.userId, clientId))
       throw new DataError('forbidden', 'Solo il Capo o un Manager assegnato può collegare un gruppo.');
@@ -280,10 +297,10 @@ export class FixtureTelegram {
   }
 
   unlinkMy(): void {
-    this.dropLink(this.host.me().userId);
+    this.dropLink(this.who().userId);
   }
   unlinkMember(userId: Id): void {
-    if (this.host.me().role !== 'capo')
+    if (this.who().role !== 'capo')
       throw new DataError('forbidden', 'Solo il Capo può scollegare un’altra persona.');
     this.dropLink(userId);
   }
@@ -293,7 +310,7 @@ export class FixtureTelegram {
     for (const a of this.actions.values()) if (a.forUserId === userId) a.used = true;
   }
   listLinks(): TelegramMemberLinkView[] {
-    const me = this.host.me();
+    const me = this.who();
     return [...this.links.values()]
       .filter((l) => me.role === 'capo' || l.userId === me.userId)
       .map((l) => ({
@@ -308,7 +325,7 @@ export class FixtureTelegram {
 
   // ---------------------------------------------------------------- gruppi
   private groupView(g: GroupRec): TelegramGroupView {
-    const me = this.host.me();
+    const me = this.who();
     return {
       id: g.id,
       clientId: g.clientId,
@@ -332,7 +349,7 @@ export class FixtureTelegram {
   }
   unlinkGroup(groupId: Id): void {
     const g = this.groupById(groupId);
-    const me = this.host.me();
+    const me = this.who();
     if (!this.canManageClient(me.userId, g.clientId))
       throw new DataError('forbidden', 'Solo il Capo o un Manager assegnato può scollegare il gruppo.');
     this.removeGroup(g, me.userId);
@@ -351,7 +368,7 @@ export class FixtureTelegram {
     patch: { notify?: TelegramGroupView['notify']; ordersPerHour?: number },
   ): TelegramGroupView {
     const g = this.groupById(groupId);
-    if (!this.canManageClient(this.host.me().userId, g.clientId))
+    if (!this.canManageClient(this.who().userId, g.clientId))
       throw new DataError('forbidden', 'Solo il Capo o un Manager assegnato può cambiare le impostazioni.');
     if (patch.ordersPerHour != null) {
       if (!Number.isInteger(patch.ordersPerHour) || patch.ordersPerHour < 1 || patch.ordersPerHour > 60)
@@ -409,7 +426,7 @@ export class FixtureTelegram {
   }
 
   getPhone(): TelegramPhoneSnapshot {
-    const me = this.host.me();
+    const me = this.who();
     const priv = this.privateChat(me.userId);
     this.touch(me.userId);
     const chats: TelegramSimChat[] = [
@@ -462,7 +479,7 @@ export class FixtureTelegram {
       title: general.title,
       threadId: null,
       linkedClientId: null,
-      messages: general.messages.map((m) => this.viewMsg(m, this.host.me().userId)),
+      messages: general.messages.map((m) => this.viewMsg(m, this.who().userId)),
     };
   }
   // ---------------------------------------------------------------- messaggi
@@ -534,7 +551,7 @@ export class FixtureTelegram {
 
   // ---------------------------------------------------------------- invio dal telefono
   send(input: TelegramSimInput): TelegramPhoneSnapshot {
-    const me = this.host.me();
+    const me = this.who();
     this.privateChat(me.userId);
     const k = key(input.chatId, input.threadId ?? null);
     const c = this.chatFor(k);
@@ -544,8 +561,13 @@ export class FixtureTelegram {
     const replyTo = 'replyToMessageId' in input ? (input.replyToMessageId ?? null) : null;
     if ('voice' in input) {
       const seconds = Math.max(1, Math.round(input.voice.seconds));
-      const m = this.push(c, { fromUserId: me.userId, text: null, voiceSeconds: seconds });
-      this.onVoice(k, c, me.userId, m, seconds, input.voice.transcript);
+      const m = this.push(c, {
+        fromUserId: me.userId,
+        text: null,
+        voiceSeconds: seconds,
+        forwarded: !!input.forwarded,
+      });
+      if (!input.forwarded) this.onVoice(k, c, me.userId, m, seconds, input.voice.transcript);
     } else {
       const text = input.text.trim();
       if (!text) throw new DataError('invalid', 'Scrivi un messaggio.');
@@ -814,13 +836,28 @@ export class FixtureTelegram {
   }
 
   // ---------------------------------------------------------------- pulsanti
+  /** Come Telegram: se il tocco non vale, il bot risponde con un avviso (`toast`) e non cambia nulla. */
   press(input: {
     chatId: number;
     messageId: number;
     callbackData: string;
     threadId?: number | null;
   }): TelegramPhoneSnapshot {
-    const me = this.host.me();
+    try {
+      return { ...this.pressInner(input), toast: null };
+    } catch (e) {
+      if (e instanceof DataError) return { ...this.getPhone(), toast: e.message };
+      throw e;
+    }
+  }
+
+  private pressInner(input: {
+    chatId: number;
+    messageId: number;
+    callbackData: string;
+    threadId?: number | null;
+  }): TelegramPhoneSnapshot {
+    const me = this.who();
     this.privateChat(me.userId);
     this.touch(me.userId);
     if (!input.callbackData.startsWith('hq:')) throw new DataError('invalid', 'Pulsante non valido.');
