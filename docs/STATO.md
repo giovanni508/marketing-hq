@@ -39,7 +39,8 @@ _Ultimo aggiornamento: 2026-12-19, architetto (revisione dell'integrazione, `rev
 | frontend (backend) | Sonnet | `feat/frontend-backend` → `review/frontend-backend` | Contratti 1.1 nella UI, `BackendDataSource` su PGlite + coda + runner simulato, RPC e SSE protetti, giro completo nel browser | ✅ revisionato (6 correzioni) e unito su `main` (`bc1d9a9`) |
 | backend (2) | Sonnet | `feat/backend-2` → `review/backend-2` | Validazione completa delle bozze (Ajv strict), "da verificare" per Meta, errori nei risultati, impostazioni delle run, `@hq/runtime`, job di pubblicazione dei post | ✅ revisionato (4 correzioni) e unito su `main` (`fa7b02b`) |
 | backend (3) | Sonnet | `feat/backend-3` → `review/backend-3` | Conferma di spesa SMS legata a chi lancia, ripresa delle pubblicazioni senza doppioni, idempotenza ricavata lato server, segmenti SMS, schemi chiusi, test instabile | ✅ revisionato (5 correzioni) e unito su `main` (`5e32bfb`) |
-| prompt-engineer (3) | Opus | `feat/prompts-3` | `inputSchema` chiusi per le 14 azioni `action`/`spend` (decisione 86), esempi di payload nei prompt, test con payload validi e quasi giusti | ✅ fatto (`8fe0cc0`), in revisione |
+| prompt-engineer (3) | Opus | `feat/prompts-3` → `review/prompts-3` | `inputSchema` chiusi per le 14 azioni `action`/`spend`, esempi nei prompt, consenso per la voce clonata, stima dei video dalle clip | ✅ revisionato (4 correzioni) e unito su `main` (`28b6d6e`) |
+| backend (4) | Sonnet | `feat/backend-4` (worktree) | Ribilanciamento ±50% calcolato da prima/dopo, totale delle spese calcolato in codice sotto `cost.maxEur`, conteggi ricalcolati | 🔨 al lavoro |
 | documentazione | Haiku | — | README, changelog | 🕒 a fine fase |
 
 ## Blocchi
