@@ -27,6 +27,7 @@ import {
   compareToExpected,
   evaluatorRetrySection,
   evaluatorRubric,
+  mergeEvaluationRetry,
   parseEvaluation,
   undescribedBelowThreshold,
 } from './evaluator.ts';
@@ -382,7 +383,9 @@ async function evaluate(ctx: CaseCtx, outputText: string, result: CaseResult) {
     // se restano, il confronto lo segnala come problema strutturale (né approvato né bocciato)
     const undescribed = undescribedBelowThreshold(a, first);
     if (undescribed.length === 0) return first;
-    return ask(`${prompt}\n\n${evaluatorRetrySection(a, first, undescribed)}`);
+    const second = await ask(`${prompt}\n\n${evaluatorRetrySection(a, first, undescribed)}`);
+    // la seconda risposta conta sui criteri richiesti: i giudizi validi della prima non si perdono
+    return mergeEvaluationRetry(a, first, second, undescribed);
   } finally {
     await guard.cleanup();
   }

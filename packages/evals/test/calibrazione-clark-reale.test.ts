@@ -314,4 +314,39 @@ describe('evaluatore degli evals: stessa regola del revisore interno', () => {
     expect(result?.comparison?.pass).toBe(false);
     expect(result?.comparison?.structural.join(' ')).toMatch(/senza un descrittore della rubrica citato/);
   });
+
+  it('la seconda richiesta non cancella i voti sotto soglia validi né i difetti bloccanti della prima', async () => {
+    const first = (): string => {
+      const ev = simulatedEvaluation(ref);
+      const p = ev.scores.personalizzazione;
+      if (!p) throw new Error('personalizzazione');
+      // solo personalizzazione senza descrittore; fatti-verificati (2) e gli altri lo citano
+      return renderEvaluation({
+        ...ev,
+        scores: { ...ev.scores, personalizzazione: { score: p.score, evidence: 'risposta un po’ rigida' } },
+        blocking: ['«Abbiamo già sistemato le docce»: fatto non verificato in un testo pubblico'],
+      });
+    };
+    // seconda risposta compiacente: tutto sopra soglia, approvato, nessun difetto bloccante
+    const lenient = (): string => {
+      const ev = simulatedEvaluation(ref);
+      return renderEvaluation({
+        ...ev,
+        verdict: 'approvato',
+        scores: Object.fromEntries(
+          Object.keys(ev.scores).map((id) => [id, { score: 4.7, evidence: 'ok' }]),
+        ),
+        blocking: [],
+        fixes: [],
+      });
+    };
+    const { result, asked } = await evaluateWith((n) => (n === 1 ? first() : lenient()));
+    expect(asked).toHaveLength(2);
+    expect(result?.scores['fatti-verificati']?.score).toBe(2);
+    expect(result?.scores.personalizzazione?.score).toBe(4.7);
+    expect(result?.blocking.join(' ')).toMatch(/Abbiamo già sistemato le docce/);
+    expect(result?.comparison?.pass).toBe(false);
+    expect(result?.comparison?.structural.join(' ')).toMatch(/approvato" con criteri sotto/);
+    expect(result?.comparison?.structural.join(' ')).toMatch(/approvato" con difetti bloccanti/);
+  });
 });

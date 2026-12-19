@@ -71,6 +71,36 @@ export function evaluatorRetrySection(a: AgentEvalSuite, ev: HqEval, ids: string
   return `## Giudizio da rifare\nNel giudizio precedente questi voti erano sotto ${threshold} senza citare in "descriptor" una parte della rubrica, quindi non valgono: ${ids.map((id) => `${id} (${ev.scores[id]?.score})`).join(', ')}. Rifai la valutazione completa (stesso formato hq-eval). Per ciascuno: se l'output soddisfa il descrittore del livello, dai almeno ${threshold} e sposta l'osservazione in "suggestions"; se manca qualcosa che un descrittore nomina, copia quella parte del descrittore in "descriptor", parola per parola.`;
 }
 
+/**
+ * Seconda richiesta all'evaluatore (la stessa regola del revisore interno, `mergeCritiqueRetry`): conta sui criteri
+ * `retried`; sugli altri resta il giudizio valido della prima risposta, salvo che la seconda sia valida e non più alta.
+ * I difetti bloccanti della prima non si perdono. Se un voto sotto soglia della prima resta, il confronto segnala un
+ * eventuale "approvato" come incoerente (né approvato né bocciato).
+ */
+export function mergeEvaluationRetry(a: AgentEvalSuite, first: HqEval, second: HqEval, retried: string[]): HqEval {
+  const threshold = evaluatorRubric(a).soglia;
+  const valid = (id: string, s: HqEval['scores'][string]) =>
+    s.score >= threshold ||
+    Object.keys(a.rubrica.criteri[id] ?? {}).length === 0 ||
+    anchoredToRubric(s.descriptor, s.evidence, rubricPool(id, a.rubrica));
+  const scores = { ...second.scores };
+  let keptFailing = false;
+  for (const [id, before] of Object.entries(first.scores)) {
+    if (retried.includes(id)) continue;
+    const now = second.scores[id];
+    if (now && valid(id, now) && now.score <= before.score) continue;
+    scores[id] = before;
+    if (before.score < threshold) keptFailing = true;
+  }
+  return {
+    ...second,
+    scores,
+    blocking: [...new Set([...first.blocking, ...second.blocking])],
+    fixes: keptFailing ? [...new Set([...second.fixes, ...first.fixes])] : second.fixes,
+    suggestions: [...new Set([...first.suggestions, ...second.suggestions])],
+  };
+}
+
 export type ParsedEval = { evaluation: HqEval } | { issues: string[] };
 
 const BLOCK_RE = /^```[ \t]*json[ \t]+hq-eval[ \t]*\r?\n([\s\S]*?)\r?\n```[ \t]*$/im;
@@ -129,6 +159,8 @@ export function compareToExpected(
   const structural: string[] = [];
   if (ev.verdict === 'approvato' && belowThreshold.length > 0)
     structural.push(`verdetto "approvato" con criteri sotto ${threshold}: ${belowThreshold.join(', ')}`);
+  if (ev.verdict === 'approvato' && ev.blocking.length > 0)
+    structural.push(`verdetto "approvato" con difetti bloccanti: ${ev.blocking.join('; ')}`);
   if (ev.verdict !== 'approvato' && belowThreshold.length === 0 && ev.blocking.length === 0)
     structural.push(`verdetto "${ev.verdict}" senza criteri sotto soglia né difetti bloccanti`);
   if (ev.verdict !== 'approvato' && ev.fixes.length === 0)
