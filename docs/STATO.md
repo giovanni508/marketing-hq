@@ -284,6 +284,6 @@ Prossimi miglioramenti proposti: unire le mesh degli eroi per materiale (vista d
 ## Bot Telegram (richiesta di Giovanni, 2026-12-19, `feat/telegram`, decisioni 143–156)
 
 - ✅ Disegno (`docs/TELEGRAM.md`), contratti 1.6.0, migrazione `20261219001900_telegram`, test del DB (27) e dei contratti (9), `dedupeKey` del lancio con test, firme della `DataSource` con stub.
-- ⏳ Backend: servizio del bot e telefono simulato (`packages/core/src/telegram/`, `packages/db/src/store/telegram.ts`, `apps/web/server/telegram/`), trascrizione come job con il trascrittore finto.
+- ✅ Backend (`feat/telegram-backend`, decisioni 157–160): `TelegramBot` e resa dei messaggi in `packages/core/src/telegram/` (senza `node:*`), finti (`FakeTelegramApi`, `FakeVoiceTranscriber`, audio in memoria, `UpdateFactory`), store PGlite/Postgres sulle RPC (`packages/db/src/store/telegram.ts`), job `transcription` con capacità `transcriber` (finto in simulazione, whisper.cpp locale da variabili d'ambiente), server fidato simulato e telefono finto in `apps/web/server/telegram/`, metodi del servizio e di `BackendDataSource`, argomento `telegram`. Demo: `pnpm --filter @hq/db demo:telegram`. Bot vero, token, Edge Function e `BotApiTelegram`: produzione, non in Fase 1.
 - ⏳ Frontend: Team → Telegram, gruppo nella scheda cliente, telefono simulato, fixture.
 - 🔴 Produzione (dopo la Fase 1): bot con BotFather, privacy disattivata, segreti e webhook della Edge Function, whisper.cpp sul computer che trascrive. Domande 20–26.
