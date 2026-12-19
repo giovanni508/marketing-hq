@@ -108,6 +108,30 @@ export interface DriveClient {
   checkAccess(folderId: string, emails: string[]): Promise<Array<{ email: string; hasAccess: boolean }>>;
 }
 
+/** Scrittura di un output di un agente su Drive (implementazione: `driveOutputWriter` di @hq/drive). */
+export interface AgentOutputWriteInput {
+  workspaceId: Id;
+  /** Null = output di workspace (es. briefing su più clienti), nella cartella Drive del workspace. */
+  clientId: Id | null;
+  /** Radice Drive del cliente o del workspace. */
+  rootFolderId: string;
+  agentSlug: string;
+  title: string;
+  content: string;
+  /** Cartella logica dichiarata, es. "06_Report/Briefing" (le cartelle mensili ricevono la sottocartella AAAA-MM). */
+  folder: string;
+  extension: 'md' | 'html' | 'json' | 'csv';
+  runId: Id | null;
+  draftId?: Id | null;
+  date?: Date;
+  /** Fuso del nome e della sottocartella mensile (default Europe/Rome). */
+  timeZone?: string;
+}
+
+export interface AgentOutputWriter {
+  write(input: AgentOutputWriteInput): Promise<DriveLink>;
+}
+
 // ---------------------------------------------------------------------------
 // Meta Ads e GoHighLevel (via MCP del Claude Code della persona, mai chiamati direttamente dall'app)
 // ---------------------------------------------------------------------------

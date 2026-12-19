@@ -50,6 +50,11 @@ export const WorkspaceSettings = z.object({
   /** Chiave = id del connettore (es. "muapi", "higgsfield", "elevenlabs"). */
   expectedAgencyAccounts: z.record(z.string(), ExpectedAgencyAccount).default({}),
   timezone: z.string().default('Europe/Rome'),
+  /**
+   * Cartella Drive del workspace (id): ci vanno gli output che non riguardano un solo cliente, come i briefing
+   * su più clienti di Charles Xavier. Null o assente = non collegata (il report resta solo in HQ).
+   */
+  driveRootFolderId: z.string().min(1).nullable().optional(),
   briefingTime: TimeOfDay.default('08:00'),
   updatedAt: IsoDateTime,
 });

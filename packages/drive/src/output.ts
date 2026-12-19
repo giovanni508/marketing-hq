@@ -1,4 +1,12 @@
-import { type Actor, type DriveClient, type DriveFolderRef, type DriveLink, outputFileName } from '@hq/core';
+import {
+  type Actor,
+  type AgentOutputWriter,
+  type DriveClient,
+  type DriveFolderRef,
+  type DriveLink,
+  outputFileName,
+  zonedDay,
+} from '@hq/core';
 import { DriveError } from './errors.ts';
 import { joinLogicalPath, splitLogicalPath } from './names.ts';
 import type { DriveStore } from './structure.ts';
@@ -18,18 +26,14 @@ export function isMonthlyFolder(logicalPath: string): boolean {
 
 /** Data (e mese) nel fuso del workspace, come "AAAA-MM-GG" e "AAAA-MM". */
 function zonedDateParts(date: Date, timeZone: string): { day: string; month: string; asUtcMidnight: Date } {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(date);
+  const parts = zonedDay(date, timeZone);
   return { day: parts, month: parts.slice(0, 7), asUtcMidnight: new Date(`${parts}T00:00:00Z`) };
 }
 
 export interface WriteOutputInput {
   workspaceId: string;
-  clientId: string;
+  /** Null = output di workspace (cartella Drive del workspace): non entra nell'indice dei materiali del cliente. */
+  clientId: string | null;
   rootFolderId: string;
   agentSlug: string;
   title: string;
@@ -97,7 +101,7 @@ export async function writeAgentOutput(
     logicalPath,
   });
 
-  if (deps.store) {
+  if (deps.store && input.clientId) {
     const size =
       typeof input.content === 'string' ? Buffer.byteLength(input.content) : input.content.byteLength;
     await deps.store.upsertDriveFiles([
@@ -118,4 +122,34 @@ export async function writeAgentOutput(
     ]);
   }
   return { link, folder: current, logicalPath };
+}
+
+/**
+ * La porta `AgentOutputWriter` del runner sopra `writeAgentOutput`: cartelle mensili `AAAA-MM`, data nel fuso
+ * di Roma, nome `AAAA-MM-GG_<agente>_<titolo>`, link registrato nell'indice del cliente.
+ */
+export function driveOutputWriter(deps: {
+  drive: DriveClient;
+  store?: Pick<DriveStore, 'upsertDriveFiles'>;
+}): AgentOutputWriter {
+  return {
+    async write(input) {
+      const { link } = await writeAgentOutput(deps, {
+        workspaceId: input.workspaceId,
+        clientId: input.clientId,
+        rootFolderId: input.rootFolderId,
+        agentSlug: input.agentSlug,
+        title: input.title,
+        content: input.content,
+        folder: input.folder,
+        extension: input.extension,
+        runId: input.runId,
+        draftId: input.draftId ?? null,
+        date: input.date,
+        timeZone: input.timeZone,
+        actor: { type: 'agent', agentSlug: input.agentSlug },
+      });
+      return link;
+    },
+  };
 }

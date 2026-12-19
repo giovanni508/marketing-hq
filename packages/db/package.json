@@ -18,11 +18,11 @@
   "dependencies": {
     "@electric-sql/pglite": "0.6.3",
     "@hq/core": "workspace:*",
+    "@hq/drive": "workspace:*",
     "@supabase/supabase-js": "2.120.1",
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@hq/costs": "workspace:*",
-    "@hq/drive": "workspace:*"
+    "@hq/costs": "workspace:*"
   }
 }

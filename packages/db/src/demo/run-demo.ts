@@ -16,9 +16,11 @@ import {
   MemoryDriveClient,
   PILOT_CLIENT_ID,
   Runner,
+  renderHqOutput,
   WORKSPACE_IDS,
 } from '@hq/core';
 import { driveFolders } from '@hq/core/fixtures';
+import { driveOutputWriter } from '@hq/drive';
 import { SUPABASE_DIR } from '../paths.ts';
 import { PgliteDataStore } from '../pglite.ts';
 
@@ -113,21 +115,51 @@ export async function runDemo(options: DemoOptions = {}): Promise<DemoResult> {
   )[0];
   if (!target) throw new Error('nessuna recensione negativa nei dati di esempio');
 
-  const DELIVERY =
-    '```json\n' +
-    JSON.stringify({
-      title: `Risposta a ${target.author}`,
-      rationale: `Recensione da ${target.rating} stelle su ${target.source} senza risposta: tono empatico, nessuna promessa non verificabile.`,
-      payload: {
-        reviewId: target.id,
-        testo: `Ciao ${target.author.split(' ')[0]}, grazie per aver condiviso la tua esperienza e scusaci per l'attesa: non è lo standard che vogliamo offrire. Ti abbiamo scritto in privato per sistemare la disdetta subito. Lo staff della palestra`,
+  // I criteri e l'azione vengono dal manifest caricato (reale o di esempio), così la demo resta valida
+  // anche quando cambia Clark Kent. Primo giro: un criterio sotto soglia; secondo: tutti sopra.
+  const clark = registry.get('clark-kent')?.manifest;
+  const criteria = (clark?.eval.rubric ?? []).map((c) => c.id);
+  if (!clark || criteria.length === 0) throw new Error('rubrica di Clark Kent non trovata');
+  const replyAction = clark.actions.find((a) => a.publishes && a.level === 'action');
+  if (!replyAction) throw new Error('azione di risposta di Clark Kent non trovata');
+  const testo = `Ciao ${target.author.split(' ')[0]}, grazie per aver condiviso la tua esperienza e scusaci per l'attesa: non è lo standard che vogliamo offrire. Ti abbiamo scritto in privato per sistemare la disdetta subito. Lo staff della palestra`;
+  const DELIVERY = renderHqOutput(
+    {
+      schema: 'hq-output/1',
+      agent: 'clark-kent',
+      automationId: 'clark-kent.risposta-recensioni',
+      status: 'ok',
+      summary: `1 risposta pronta per la recensione da ${target.rating} stelle di ${target.author}.`,
+      drafts: [
+        {
+          actionId: replyAction.id,
+          level: 'action',
+          isPublication: true,
+          title: `Risposta a ${target.author}`,
+          rationale: `Recensione da ${target.rating} stelle su ${target.source} senza risposta: tono empatico, nessuna promessa non verificabile.`,
+          payload: replyAction.inputSchema?.properties?.stelle
+            ? { reviewId: target.id, testo, stelle: target.rating, piattaforma: target.source }
+            : { reviewId: target.id, testo },
+          files: [
+            {
+              folder: '06_Report',
+              title: 'Risposte recensioni',
+              format: 'md',
+              content: `# Risposte alle recensioni\n\n- ${target.author} (${target.rating}★): ${testo}`,
+            },
+          ],
+        },
+      ],
+      selfAssessment: {
+        attempt: 1,
+        scores: Object.fromEntries(criteria.map((c) => [c, 4.7])),
+        weakest: criteria[0] ?? null,
+        notes: '',
       },
-    }) +
-    '\n```';
-  // I criteri vengono dalla rubrica del manifest caricato (reale o di esempio), così la demo resta valida
-  // anche quando cambia la rubrica di Clark Kent. Primo giro: un criterio sotto soglia; secondo: tutti sopra.
-  const criteria = (registry.get('clark-kent')?.manifest.eval.rubric ?? []).map((c) => c.id);
-  if (criteria.length === 0) throw new Error('rubrica di Clark Kent non trovata');
+      sources: [{ label: `Recensione ${target.id}`, tool: 'ghl', url: null, retrievedAt: null }],
+    },
+    `Ho preparato la risposta alla recensione di ${target.author}: serve l'approvazione del Capo.`,
+  );
   const tonoCriterion = criteria.includes('tono-brand') ? 'tono-brand' : criteria[0];
   const verdicts = [
     Object.fromEntries(criteria.map((c) => [c, c === tonoCriterion ? 4.4 : 4.8])),
@@ -160,6 +192,7 @@ export async function runDemo(options: DemoOptions = {}): Promise<DemoResult> {
     bus,
     agents: registry,
     playbooks: new FsPlaybookProvider(join(REPO_ROOT, 'playbooks')),
+    outputWriter: driveOutputWriter({ drive, store: operatore.clients }),
   });
   const deviceId = (
     await root.db.pg.query<{ id: string }>('select id from devices where user_id = $1', [U.operatore])

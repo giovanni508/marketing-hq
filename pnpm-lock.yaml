@@ -225,6 +225,9 @@ importers:
       '@hq/core':
         specifier: workspace:*
         version: link:../core
+      '@hq/drive':
+        specifier: workspace:*
+        version: link:../drive
       '@supabase/supabase-js':
         specifier: 2.120.1
         version: 2.120.1
@@ -235,9 +238,6 @@ importers:
       '@hq/costs':
         specifier: workspace:*
         version: link:../costs
-      '@hq/drive':
-        specifier: workspace:*
-        version: link:../drive
 
   packages/drive:
     dependencies:

@@ -1,33 +1,36 @@
 import { makeEvent } from '../bus/event-bus.ts';
-import {
-  type ActionLevel,
-  type ActionSpec,
-  type AutomationSpec,
-  type ClaudeExecutor,
-  type ClaudeRunRequest,
-  type Draft,
-  type DriveClient,
-  type DriveLink,
-  type EventBus,
-  type HqEventOf,
-  type HqEventType,
-  type Id,
-  type JsonObject,
-  type JsonValue,
-  type ModelPhase,
-  type ModelTier,
-  type ModelUsage,
-  outputFileName,
-  type Run,
-  type RunContext,
-  type RunEvent,
+import type {
+  ActionLevel,
+  ActionSpec,
+  AgentOutputWriter,
+  AgentRunOutput,
+  AutomationSpec,
+  ClaudeExecutor,
+  ClaudeRunRequest,
+  Draft,
+  DriveClient,
+  DriveLink,
+  EventBus,
+  HqEventOf,
+  HqEventType,
+  Id,
+  JsonObject,
+  JsonValue,
+  ModelPhase,
+  ModelTier,
+  ModelUsage,
+  Run,
+  RunContext,
+  RunEvent,
 } from '../contracts/index.ts';
+import { DEFAULT_TIME_ZONE } from '../defaults/time.ts';
 import { ActionGate } from '../gate/gate.ts';
 import { allowedToolsFor, type McpReadTools, type McpServerNames } from '../registry/claude-agent-file.ts';
 import type { LoadedAgent } from '../registry/manifests.ts';
 import { assertSocialStage, type SocialStage } from '../social/flow.ts';
 import type { HqStore } from '../store/extensions.ts';
 import { composeRunContext, type PlaybookProvider } from './context.ts';
+import { checkAgentOutput, parseHqOutput } from './output.ts';
 import {
   buildCritiquePrompt,
   buildDraftPrompt,
@@ -39,7 +42,7 @@ import {
   renderContext,
   type TaskSpec,
 } from './prompt.ts';
-import { effectiveQualityRules, extractJsonObject, type QualityResult, runQualityCycle } from './quality.ts';
+import { effectiveQualityRules, FORMAT_CRITERION, type QualityResult, runQualityCycle } from './quality.ts';
 
 export interface RunnerDeps {
   store: HqStore;
@@ -50,6 +53,11 @@ export interface RunnerDeps {
   /** Dove trovare manifest e prompt di base (di solito l'`AgentRegistry`). */
   agents: { get(slug: string): LoadedAgent | undefined };
   playbooks?: PlaybookProvider;
+  /**
+   * Scrittura degli output su Drive (`driveOutputWriter` di @hq/drive): sottocartelle `AAAA-MM`, data nel fuso
+   * di Roma. Senza, i file della consegna non si salvano (lo dice un evento della run).
+   */
+  outputWriter?: AgentOutputWriter;
   gate?: ActionGate;
   mcpServerNames?: McpServerNames;
   /**
@@ -84,12 +92,16 @@ export interface LaunchRequest {
   onStart?: (run: Run) => void;
 }
 
-export type LaunchOutcome = 'delivered' | 'quality_failed' | 'failed' | 'cancelled';
+/** `blocked`: l'agente ha consegnato `status: "blocked"` (manca un connettore, un account o un dato). */
+export type LaunchOutcome = 'delivered' | 'blocked' | 'quality_failed' | 'failed' | 'cancelled';
 
 export interface LaunchResult {
   outcome: LaunchOutcome;
   run: Run;
+  /** Prima bozza creata (compatibilità): tutte le bozze sono in `drafts`. */
   draft: Draft | null;
+  /** Una bozza per ogni voce di `drafts` della consegna `hq-output/1`. */
+  drafts: Draft[];
   quality: QualityResult | null;
   /** File salvati su Drive. */
   files: DriveLink[];
@@ -118,25 +130,6 @@ interface UsageAcc {
 }
 
 const clip = (s: string, n: number): string => (s.length > n ? `${s.slice(0, n)}…` : s);
-
-/** Estrae titolo, motivazione e payload dalla consegna. */
-export function extractDeliverable(
-  text: string,
-  fallbackTitle: string,
-): { title: string; rationale: string; payload: JsonValue; markdown: string } {
-  const json = extractJsonObject(text);
-  if (json && typeof json === 'object' && 'payload' in json) {
-    const o = json as { title?: unknown; rationale?: unknown; payload: JsonValue };
-    return {
-      title: typeof o.title === 'string' && o.title.trim() ? o.title.trim() : fallbackTitle,
-      rationale: typeof o.rationale === 'string' ? o.rationale : '',
-      payload: o.payload,
-      markdown: text,
-    };
-  }
-  const heading = /^#{1,3}\s+(.+)$/m.exec(text)?.[1]?.trim();
-  return { title: heading ?? fallbackTitle, rationale: '', payload: { markdown: text }, markdown: text };
-}
 
 /**
  * Runner: compone il contesto, sceglie il modello per fase, esegue il ciclo di qualità,
@@ -386,9 +379,18 @@ export class Runner {
         title: automation?.name ?? action?.name ?? `Lancio manuale di ${manifest.name}`,
         instructions: req.instructions,
         level,
-        payloadSchema: action?.inputSchema,
+        agentSlug: manifest.id,
+        automationId: automation?.id ?? null,
+        actions: manifest.actions,
+        selfAssessment: manifest.models.critique !== null,
         rubric: manifest.eval.rubric,
         minScore: rules.minScore,
+      };
+      const inspect = (text: string) => {
+        const parsed = parseHqOutput(text);
+        if ('issues' in parsed) return { issues: parsed.issues };
+        const issues = checkAgentOutput(parsed.output, { manifest, automationId: automation?.id ?? null });
+        return { issues, skipCritique: parsed.output.status !== 'ok' };
       };
 
       quality = await runQualityCycle({
@@ -396,6 +398,7 @@ export class Runner {
         minScore: rules.minScore,
         maxAttempts: rules.maxAttempts,
         models: manifest.models,
+        inspect,
         draft: ({ attempt, phase, model, revision }) =>
           runPhase({
             phase,
@@ -436,7 +439,10 @@ export class Runner {
       const costEur = Math.round(costUsd * (this.d.usdToEur ?? 0.92) * 10000) / 10000;
 
       if (!quality.passed) {
-        const msg = `Qualità insufficiente dopo ${attempts} tentativi (criteri sotto ${rules.minScore}: ${quality.failedCriteria.join(', ')}). Nessuna consegna al Capo: serve un intervento sul prompt o sui materiali.`;
+        const lastIssues = quality.failedCriteria.includes(FORMAT_CRITERION)
+          ? ` Problemi della consegna: ${clip((quality.attempts.at(-1)?.issues ?? []).join('; '), 800)}`
+          : '';
+        const msg = `Qualità insufficiente dopo ${attempts} tentativi (criteri sotto ${rules.minScore}: ${quality.failedCriteria.join(', ')}). Nessuna consegna al Capo: serve un intervento sul prompt o sui materiali.${lastIssues}`;
         await emit('error', msg, {
           attempts: quality.attempts.map((a) => ({ attempt: a.attempt, scores: a.scores, issues: a.issues })),
         });
@@ -455,79 +461,23 @@ export class Runner {
           `${manifest.name} non ha superato il controllo qualità: ${quality.failedCriteria.join(', ')}`,
           actor,
         );
-        return { outcome: 'quality_failed', run: failedRun, draft: null, quality, files: [] };
+        return { outcome: 'quality_failed', run: failedRun, draft: null, drafts: [], quality, files: [] };
       }
 
-      // Consegna: file su Drive + bozza da approvare.
-      const deliverable = extractDeliverable(quality.text, task.title);
-      const files: DriveLink[] = [];
-      const folder = automation?.outputFolder ?? manifest.output.folder;
-      if (req.clientId && folder) {
-        try {
-          const link = await this.saveToDrive(
-            req,
-            ctx,
-            folder,
-            manifest.id,
-            deliverable.title,
-            deliverable.markdown,
-          );
-          if (link) files.push(link);
-        } catch (e) {
-          await emit('error', `Salvataggio su Drive non riuscito: ${(e as Error).message}`);
-        }
-      }
+      // Consegna hq-output/1: già validata dal ciclo di qualità.
+      const parsed = parseHqOutput(quality.text);
+      if (!('output' in parsed)) throw new Error(`consegna non valida: ${parsed.issues.join('; ')}`);
+      const output = parsed.output;
+      const delivered = await this.deliver({ req, ctx, manifest, run, output, emit, actor });
 
-      let draft: Draft | null = null;
-      if (level !== 'read') {
-        draft = await store.drafts.create({
-          workspaceId: req.workspaceId,
-          runId: run.id,
-          clientId: req.clientId,
-          agentSlug: manifest.id,
-          actionId: actionId ?? (automation ? automation.id.slice(manifest.id.length + 1) : 'consegna'),
-          level,
-          isPublication: action?.publishes ?? false,
-          title: clip(deliverable.title, 200),
-          rationale: deliverable.rationale,
-          estimatedImpact: null,
-          estimatedCostEur: action?.cost?.maxEur ?? null,
-          payload: deliverable.payload,
-          originalPayload: null,
-          diff: null,
-          status: 'pending',
-          decisionReason: null,
-          createdBy: req.launchedBy,
-          executedAt: null,
-          executionResult: null,
-          driveLinks: files,
-          lockedBy: null,
-          lockedUntil: null,
-        });
-        await this.publish('draft.created', req.workspaceId, actor, {
-          draftId: draft.id,
-          runId: run.id,
-          agentSlug: manifest.id,
-          clientId: req.clientId,
-          title: draft.title,
-          requiresCapo: draft.requiresCapo,
-        });
-        await this.activity(
-          req,
-          draft.id,
-          'draft.created',
-          `${manifest.name} ha preparato una bozza: ${draft.title}`,
-          actor,
-          'draft',
-        );
-      }
-
+      const blocked = output.status === 'blocked';
       const finalRun = await this.finish(run, startedAt, {
-        status: draft ? 'awaiting_approval' : 'succeeded',
-        error: null,
+        status: blocked ? 'failed' : delivered.drafts.length > 0 ? 'awaiting_approval' : 'succeeded',
+        error: blocked ? output.summary : null,
         attempts,
         usage: usageList,
         costEur,
+        output: delivered.summary,
       });
       const durationMs = finalRun.durationMs ?? 0;
       await this.publish('run.finished', req.workspaceId, actor, {
@@ -536,8 +486,22 @@ export class Runner {
         durationMs,
         costEur,
       });
-      await emit('log', draft ? 'Bozza pronta in Approvazioni.' : 'Consegna completata.');
-      return { outcome: 'delivered', run: finalRun, draft, quality, files };
+      await emit(
+        'log',
+        delivered.drafts.length > 0
+          ? `${delivered.drafts.length === 1 ? 'Bozza pronta' : `${delivered.drafts.length} bozze pronte`} in Approvazioni.`
+          : blocked
+            ? `Run bloccata: ${output.summary}`
+            : 'Consegna completata.',
+      );
+      return {
+        outcome: blocked ? 'blocked' : 'delivered',
+        run: finalRun,
+        draft: delivered.drafts[0] ?? null,
+        drafts: delivered.drafts,
+        quality,
+        files: delivered.files,
+      };
     } catch (e) {
       const cancelled = signal.aborted;
       const message = cancelled ? 'Run interrotta con Stop' : (e as Error).message;
@@ -555,7 +519,14 @@ export class Runner {
           cancelledBy: req.launchedBy,
         });
       else await this.publish('run.failed', req.workspaceId, actor, { ...baseRef, error: message });
-      return { outcome: cancelled ? 'cancelled' : 'failed', run: failedRun, draft: null, quality, files: [] };
+      return {
+        outcome: cancelled ? 'cancelled' : 'failed',
+        run: failedRun,
+        draft: null,
+        drafts: [],
+        quality,
+        files: [],
+      };
     } finally {
       this.active.delete(run.id);
     }
@@ -594,10 +565,12 @@ export class Runner {
       attempts: number;
       usage: ModelUsage[];
       costEur: number;
+      output?: JsonObject;
     },
   ): Promise<Run> {
     const finishedAt = this.now();
     return this.d.store.runs.update(run.id, {
+      ...(f.output ? { output: f.output } : {}),
       status: f.status,
       error: f.error,
       attempts: f.attempts,
@@ -640,6 +613,7 @@ export class Runner {
     summary: string,
     actor: { type: 'person'; userId: string } | { type: 'agent'; agentSlug: string },
     subjectType = 'run',
+    payload: JsonObject = {},
   ): Promise<void> {
     try {
       await this.d.store.collaboration.logActivity({
@@ -649,7 +623,7 @@ export class Runner {
         type,
         summary,
         subject: { type: subjectType, id: subjectId },
-        payload: {},
+        payload,
       });
     } catch {
       /* il feed è best effort */
@@ -692,72 +666,313 @@ export class Runner {
     return { materials, summary: null };
   }
 
-  /** Salva la consegna come file Markdown nella cartella di output del cliente (creandola se manca). */
-  private async saveToDrive(
+  /**
+   * Applica la consegna `hq-output/1`: una bozza per ogni voce di `drafts` (livello e pubblicazione dal manifest,
+   * costo stimato della voce), file e report su Drive tramite `outputWriter`, avvisi e domande nel feed, memoria e
+   * proposte di lezione scritte dal runner. Restituisce l'esito da salvare nella run (senza il contenuto dei file).
+   */
+  private async deliver(p: {
+    req: LaunchRequest;
+    ctx: RunContext;
+    manifest: LoadedAgent['manifest'];
+    run: Run;
+    output: AgentRunOutput;
+    emit: (kind: RunEvent['kind'], message: string, data?: JsonValue | null) => Promise<void>;
+    actor: { type: 'person'; userId: Id } | { type: 'agent'; agentSlug: string };
+  }): Promise<{ drafts: Draft[]; files: DriveLink[]; summary: JsonObject }> {
+    const { req, ctx, manifest, run, output, emit, actor } = p;
+    const { store } = this.d;
+    const files: DriveLink[] = [];
+
+    let rootFolderId = ctx.client?.driveRootFolderId ?? null;
+    let timeZone: string = DEFAULT_TIME_ZONE;
+    try {
+      const settings = await store.workspaces.getSettings(req.workspaceId);
+      timeZone = settings.timezone;
+      if (!req.clientId) rootFolderId = settings.driveRootFolderId ?? null;
+    } catch {
+      /* senza impostazioni si usa il fuso di Roma */
+    }
+    const write = async (f: {
+      folder: string;
+      title: string;
+      format: 'md' | 'html' | 'json' | 'csv';
+      content: string;
+    }): Promise<DriveLink | null> => {
+      if (!this.d.outputWriter) {
+        await emit('log', `Nessuna scrittura su Drive configurata: "${f.title}" resta solo in HQ.`);
+        return null;
+      }
+      if (!rootFolderId) {
+        await emit(
+          'log',
+          `Cartella Drive ${req.clientId ? 'del cliente' : 'del workspace'} non collegata: "${f.title}" resta solo in HQ.`,
+        );
+        return null;
+      }
+      try {
+        const link = await this.d.outputWriter.write({
+          workspaceId: req.workspaceId,
+          clientId: req.clientId,
+          rootFolderId,
+          agentSlug: manifest.id,
+          title: f.title,
+          content: f.content,
+          folder: f.folder,
+          extension: f.format,
+          runId: run.id,
+          date: this.now(),
+          timeZone,
+        });
+        files.push(link);
+        return link;
+      } catch (e) {
+        await emit('error', `Salvataggio su Drive non riuscito: ${(e as Error).message}`);
+        return null;
+      }
+    };
+
+    const drafts: Draft[] = [];
+    for (const d of output.drafts) {
+      const action = manifest.actions.find((a) => a.id === d.actionId);
+      if (!action) continue; // già escluso dal controllo della consegna
+      const links: DriveLink[] = [];
+      for (const f of d.files) {
+        const link = await write(f);
+        if (link) links.push(link);
+      }
+      const draft = await store.drafts.create({
+        workspaceId: req.workspaceId,
+        runId: run.id,
+        clientId: req.clientId,
+        agentSlug: manifest.id,
+        actionId: action.id,
+        // livello e pubblicazione vengono dal manifest, mai dalla consegna
+        level: action.level,
+        isPublication: action.publishes,
+        title: clip(d.title, 200),
+        rationale: d.rationale,
+        estimatedImpact: d.estimatedImpact,
+        estimatedCostEur: d.estimatedCostEur,
+        payload: d.payload,
+        originalPayload: null,
+        diff: null,
+        status: 'pending',
+        decisionReason: null,
+        createdBy: req.launchedBy,
+        executedAt: null,
+        executionResult: null,
+        driveLinks: links,
+        lockedBy: null,
+        lockedUntil: null,
+      });
+      drafts.push(draft);
+      await this.publish('draft.created', req.workspaceId, actor, {
+        draftId: draft.id,
+        runId: run.id,
+        agentSlug: manifest.id,
+        clientId: req.clientId,
+        title: draft.title,
+        requiresCapo: draft.requiresCapo,
+      });
+      await this.activity(
+        req,
+        draft.id,
+        'draft.created',
+        `${manifest.name} ha preparato una bozza: ${draft.title}`,
+        actor,
+        'draft',
+      );
+    }
+
+    let reportLink: DriveLink | null = null;
+    if (output.report?.folder) {
+      const r = output.report;
+      reportLink = await write({
+        folder: r.folder as string,
+        title: r.title,
+        format: r.format,
+        content: r.content,
+      });
+    }
+
+    for (const a of output.alerts)
+      await this.activity(
+        req,
+        run.id,
+        'agent.alert',
+        `${manifest.name}: ${a.title}${a.body ? ` — ${clip(a.body, 300)}` : ''}`,
+        actor,
+        'run',
+        { severity: a.severity, link: a.link },
+      );
+    for (const w of output.warnings) {
+      await emit('log', `Avvertenza (${w.type}): ${w.detail}`, { source: w.source });
+      if (w.type === 'prompt_injection')
+        await this.activity(
+          req,
+          run.id,
+          'agent.injection_detected',
+          `${manifest.name} ha ignorato istruzioni arrivate da un contenuto esterno${w.source ? ` (${clip(w.source, 120)})` : ''}`,
+          actor,
+        );
+    }
+    if (output.status === 'needs_input')
+      await this.activity(
+        req,
+        run.id,
+        'run.needs_input',
+        `${manifest.name} ha bisogno di una scelta: ${clip(output.questions.join(' · '), 400)}`,
+        actor,
+        'run',
+        { questions: output.questions },
+      );
+
+    await this.applyMemory(req, manifest, run, output, emit);
+
+    const summary = JSON.parse(
+      JSON.stringify({
+        schema: output.schema,
+        status: output.status,
+        summary: output.summary,
+        report: output.report
+          ? {
+              title: output.report.title,
+              folder: output.report.folder,
+              format: output.report.format,
+              // il contenuto resta in HQ solo se non va su Drive
+              content: reportLink ? null : output.report.content,
+              data: output.report.data,
+              link: reportLink,
+            }
+          : null,
+        alerts: output.alerts,
+        questions: output.questions,
+        warnings: output.warnings,
+        sources: output.sources,
+        costEstimate: output.costEstimate,
+        selfAssessment: output.selfAssessment,
+        draftIds: drafts.map((d) => d.id),
+        files: files.map((f) => ({ name: f.name, url: f.url, logicalPath: f.logicalPath })),
+      }),
+    ) as JsonObject;
+    return { drafts, files, summary };
+  }
+
+  /** Memoria e proposte di lezione della consegna: solo sui livelli che il manifest consente, mai alla cieca. */
+  private async applyMemory(
     req: LaunchRequest,
-    ctx: RunContext,
-    folderPath: string,
-    agentSlug: string,
-    title: string,
-    markdown: string,
-  ): Promise<DriveLink | null> {
-    const { store, drive } = this.d;
-    const clientId = req.clientId as Id;
-    const folders = await store.clients.listDriveFolders(clientId);
-    let target = folders.find((f) => f.logicalPath === folderPath);
-    if (!target) {
-      const root = folders.find((f) => f.isRoot);
-      if (!root) return null; // cartella Drive del cliente non ancora collegata
-      let parentId = root.driveFolderId;
-      let path = '';
-      for (const segment of folderPath.split('/')) {
-        path = path ? `${path}/${segment}` : segment;
-        const existing = folders.find((f) => f.logicalPath === path);
-        if (existing) {
-          parentId = existing.driveFolderId;
+    manifest: LoadedAgent['manifest'],
+    run: Run,
+    output: AgentRunOutput,
+    emit: (kind: RunEvent['kind'], message: string, data?: JsonValue | null) => Promise<void>,
+  ): Promise<void> {
+    const { store } = this.d;
+    const writable = manifest.memory.writes ?? manifest.memory.scopes;
+    const author = { type: 'agent' as const, agentSlug: manifest.id };
+    let sectorId: Id | null | undefined;
+    let clientName: string | null | undefined;
+    const sector = async (): Promise<Id | null> => {
+      if (sectorId !== undefined) return sectorId;
+      sectorId = null;
+      if (req.clientId) {
+        const list = await store.clientExtras.listSectors(req.clientId);
+        sectorId = (list.find((s) => s.isPrimary) ?? list[0])?.sectorId ?? null;
+      }
+      return sectorId;
+    };
+    const nameOfClient = async (): Promise<string | null> => {
+      if (clientName !== undefined) return clientName;
+      clientName = req.clientId ? ((await store.clients.get(req.clientId))?.name ?? null) : null;
+      return clientName;
+    };
+    const refs = async (scope: AgentRunOutput['memoryWrites'][number]['scope']) => ({
+      clientId: scope === 'client' ? req.clientId : null,
+      sectorId: scope === 'sector' ? await sector() : null,
+      agentSlug: scope === 'agent' ? manifest.id : null,
+    });
+    const missing = (scope: string, r: { clientId: Id | null; sectorId: Id | null }) =>
+      (scope === 'client' && !r.clientId) || (scope === 'sector' && !r.sectorId);
+
+    for (const m of output.memoryWrites) {
+      try {
+        if (!writable.includes(m.scope)) {
+          await emit(
+            'log',
+            `Memoria "${m.title}" non scritta: il livello ${m.scope} non è tra quelli dell'agente.`,
+          );
           continue;
         }
-        const { folder } = await drive.ensureFolder(parentId, segment);
-        const [saved] = await store.clients.upsertDriveFolders([
-          {
+        const r = await refs(m.scope);
+        if (missing(m.scope, r)) {
+          await emit(
+            'log',
+            `Memoria "${m.title}" non scritta: manca il ${m.scope === 'client' ? 'cliente' : 'settore'}.`,
+          );
+          continue;
+        }
+        if (m.scope === 'sector') {
+          const name = await nameOfClient();
+          if (name && `${m.title} ${m.body}`.toLowerCase().includes(name.toLowerCase())) {
+            await emit(
+              'log',
+              `Memoria di settore "${m.title}" non scritta: cita il cliente (solo pattern anonimi).`,
+            );
+            continue;
+          }
+        }
+        if (m.mode === 'append') {
+          const found = await store.memory.search({
             workspaceId: req.workspaceId,
-            clientId,
-            driveFolderId: folder.id,
-            logicalPath: path,
-            url: folder.url,
-            isRoot: false,
-          },
-        ]);
-        if (saved) folders.push(saved);
-        parentId = folder.id;
+            text: m.title,
+            scopes: [m.scope],
+            ...(r.clientId ? { clientId: r.clientId } : {}),
+            ...(r.sectorId ? { sectorId: r.sectorId } : {}),
+            ...(r.agentSlug ? { agentSlug: r.agentSlug } : {}),
+            includeArchived: false,
+            limit: 10,
+          });
+          const same = found.find((e) => e.title.trim().toLowerCase() === m.title.trim().toLowerCase());
+          if (same) {
+            await store.memory.append(same.id, m.body);
+            continue;
+          }
+        }
+        await store.memory.write({
+          workspaceId: req.workspaceId,
+          scope: m.scope,
+          ...r,
+          title: m.title,
+          body: m.body,
+          author,
+          runId: run.id,
+          confidence: m.confidence,
+          expiresAt: null,
+          tags: m.tags,
+        });
+      } catch (e) {
+        await emit('error', `Memoria "${m.title}" non scritta: ${(e as Error).message}`);
       }
-      target = folders.find((f) => f.logicalPath === folderPath);
     }
-    if (!target) return null;
-    const name = `${outputFileName(this.now(), agentSlug, title)}.md`;
-    const link = await drive.upload({
-      parentId: target.driveFolderId,
-      name,
-      mimeType: 'text/markdown',
-      content: markdown,
-      logicalPath: folderPath,
-    });
-    await store.clients.upsertDriveFiles([
-      {
-        workspaceId: req.workspaceId,
-        clientId,
-        driveFileId: link.fileId,
-        name: link.name,
-        mimeType: link.mimeType,
-        logicalPath: link.logicalPath,
-        url: link.url,
-        sizeBytes: Buffer.byteLength(markdown, 'utf8'),
-        modifiedAt: this.now().toISOString(),
-        uploadedByName: ctx.agent.slug,
-        runId: ctx.runId,
-        draftId: null,
-      },
-    ]);
-    return link;
+
+    for (const l of output.lessonProposals) {
+      try {
+        const r = await refs(l.scope);
+        if (missing(l.scope, r)) continue;
+        await store.learning.proposeLesson({
+          workspaceId: req.workspaceId,
+          scope: l.scope,
+          ...r,
+          text: l.text,
+          evidence: [
+            ...l.evidence,
+            { kind: 'run', ref: run.id, summary: `Run ${run.id} di ${manifest.name}` },
+          ],
+          proposedBy: author,
+        });
+      } catch (e) {
+        await emit('error', `Proposta di lezione non registrata: ${(e as Error).message}`);
+      }
+    }
   }
 }

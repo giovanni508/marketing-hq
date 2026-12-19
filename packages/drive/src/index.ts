@@ -41,6 +41,7 @@ export {
   type OAuthCredentials,
 } from './oauth.ts';
 export {
+  driveOutputWriter,
   isMonthlyFolder,
   MONTHLY_FOLDERS,
   type WriteOutputInput,

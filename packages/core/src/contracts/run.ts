@@ -1,8 +1,18 @@
 import { z } from 'zod';
 import { ModelsSpec, TriggerSpec } from './agent.ts';
 import { Client, ClientAccount } from './client.ts';
-import { Eur, Id, IsoDateTime, JsonObject, JsonValue, ModelPhase, Slug } from './common.ts';
-import { DriveFileEntry } from './drive.ts';
+import {
+  ActionLevel,
+  Eur,
+  Id,
+  IsoDateTime,
+  JsonObject,
+  JsonValue,
+  MemoryScope,
+  ModelPhase,
+  Slug,
+} from './common.ts';
+import { DriveFileEntry, LogicalPath } from './drive.ts';
 import { Lesson, MemoryEntry } from './memory.ts';
 
 export const RunStatus = z.enum([
@@ -49,6 +59,11 @@ export const Run = z.object({
   score: z.number().min(1).max(5).nullable(),
   attempts: z.number().int().nonnegative().default(1),
   error: z.string().nullable(),
+  /**
+   * Esito della consegna `hq-output/1` (stato, sintesi, report, avvisi, domande, fonti, id delle bozze),
+   * senza il contenuto dei file (che sta su Drive). Assente sulle run precedenti.
+   */
+  output: JsonObject.nullable().optional(),
   startedAt: IsoDateTime.nullable(),
   finishedAt: IsoDateTime.nullable(),
   durationMs: z.number().int().nonnegative().nullable(),
@@ -122,3 +137,157 @@ export const RunContext = z.object({
   createdAt: IsoDateTime,
 });
 export type RunContext = z.infer<typeof RunContext>;
+
+// ---------------------------------------------------------------------------
+// Formato di consegna `hq-output/1` (agents/_shared/formato-output.md)
+// ---------------------------------------------------------------------------
+
+/** Info string del blocco che chiude ogni run: ```` ```json hq-output ````. */
+export const HQ_OUTPUT_FENCE = 'json hq-output';
+export const HQ_OUTPUT_SCHEMA = 'hq-output/1';
+
+export const AgentOutputStatus = z.enum(['ok', 'needs_input', 'blocked', 'nothing_to_do']);
+export type AgentOutputStatus = z.infer<typeof AgentOutputStatus>;
+
+export const AgentOutputFormat = z.enum(['md', 'html', 'json', 'csv']);
+export type AgentOutputFormat = z.infer<typeof AgentOutputFormat>;
+
+/** Cartella logica di destinazione: niente `.` o `..` come segmenti (si resta nel template del cliente). */
+const OutputFolder = LogicalPath.refine(
+  (p) => p.split('/').every((s) => s.trim() !== '' && s !== '.' && s !== '..'),
+  'cartella non valida',
+);
+
+/** File da salvare su Drive (il runner aggiunge `AAAA-MM-GG_<agente>_` al titolo). */
+export const AgentOutputFile = z.object({
+  folder: OutputFolder,
+  title: z.string().trim().min(1).max(150),
+  format: AgentOutputFormat,
+  content: z.string().max(500_000),
+});
+export type AgentOutputFile = z.infer<typeof AgentOutputFile>;
+
+/** Una bozza da far approvare: il runner crea un `Draft` per ognuna. */
+export const AgentOutputDraft = z.object({
+  /** Id di un'azione del manifest. */
+  actionId: Slug,
+  /** Deve coincidere con il livello dell'azione nel manifest. */
+  level: ActionLevel,
+  /** Deve coincidere con `publishes` dell'azione nel manifest. */
+  isPublication: z.boolean(),
+  title: z.string().trim().min(1).max(200),
+  rationale: z.string().max(4000).default(''),
+  estimatedImpact: z.string().max(1000).nullable().default(null),
+  /** Obbligatorio (numero) per le azioni di livello `spend`. */
+  estimatedCostEur: Eur.nullable().default(null),
+  payload: JsonValue,
+  files: z.array(AgentOutputFile).max(10).default([]),
+});
+export type AgentOutputDraft = z.infer<typeof AgentOutputDraft>;
+
+export const AgentOutputReport = z.object({
+  title: z.string().trim().min(1).max(200),
+  /** Cartella su Drive; null = resta solo in HQ (nella run). */
+  folder: OutputFolder.nullable(),
+  format: AgentOutputFormat,
+  content: z.string().max(200_000),
+  /** Risultato strutturato (es. il punteggio di Alfred). */
+  data: JsonValue.nullable().default(null),
+});
+export type AgentOutputReport = z.infer<typeof AgentOutputReport>;
+
+const Short = z.string().max(2000);
+
+/** Blocco `hq-output/1` che chiude ogni run. Il runner legge solo questo blocco. */
+export const AgentRunOutput = z.object({
+  schema: z.literal(HQ_OUTPUT_SCHEMA),
+  agent: Slug,
+  automationId: z.string().nullable(),
+  status: AgentOutputStatus,
+  summary: z.string().trim().min(1).max(2000),
+  drafts: z.array(AgentOutputDraft).max(50).default([]),
+  report: AgentOutputReport.nullable().default(null),
+  alerts: z
+    .array(
+      z.object({
+        severity: z.enum(['info', 'warning', 'critical']),
+        title: z.string().trim().min(1).max(200),
+        body: Short.default(''),
+        link: z.url().nullable().default(null),
+      }),
+    )
+    .max(20)
+    .default([]),
+  /** Null solo per gli agenti senza autocritica nel manifest (`models.critique: null`). */
+  selfAssessment: z
+    .object({
+      attempt: z.number().int().min(1),
+      scores: z.record(z.string(), z.number().min(1).max(5)),
+      weakest: z.string().nullable().default(null),
+      notes: Short.default(''),
+    })
+    .nullable()
+    .default(null),
+  memoryWrites: z
+    .array(
+      z.object({
+        scope: MemoryScope,
+        title: z.string().trim().min(1).max(200),
+        body: z.string().trim().min(1).max(4000),
+        confidence: z.number().min(0).max(1).default(0.8),
+        tags: z.array(z.string().max(50)).max(20).default([]),
+        mode: z.enum(['write', 'append']).default('write'),
+      }),
+    )
+    .max(20)
+    .default([]),
+  lessonProposals: z
+    .array(
+      z.object({
+        scope: MemoryScope,
+        text: z.string().trim().min(1).max(2000),
+        evidence: z
+          .array(
+            z.object({
+              kind: z.enum(['run', 'kpi', 'feedback', 'note']),
+              ref: z.string().optional(),
+              summary: z.string().trim().min(1).max(1000),
+            }),
+          )
+          .max(10)
+          .default([]),
+      }),
+    )
+    .max(10)
+    .default([]),
+  questions: z.array(Short).max(20).default([]),
+  warnings: z
+    .array(
+      z.object({ type: z.string().min(1).max(60), source: Short.nullable().default(null), detail: Short }),
+    )
+    .max(50)
+    .default([]),
+  sources: z
+    .array(
+      z.object({
+        label: z.string().min(1).max(300),
+        tool: z.string().max(200).nullable().default(null),
+        url: z.string().max(2000).nullable().default(null),
+        retrievedAt: z.string().max(40).nullable().default(null),
+      }),
+    )
+    .max(100)
+    .default([]),
+  costEstimate: z
+    .object({
+      service: z.string().min(1),
+      unit: z.string().min(1),
+      quantity: z.number().nonnegative(),
+      eur: Eur.nullable(),
+      model: z.string().nullable().default(null),
+    })
+    .nullable()
+    .default(null),
+});
+export type AgentRunOutput = z.infer<typeof AgentRunOutput>;
+export type AgentRunOutputInput = z.input<typeof AgentRunOutput>;
