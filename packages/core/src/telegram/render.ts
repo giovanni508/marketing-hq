@@ -75,12 +75,21 @@ export function cleanLine(text: string, max: number): string {
 }
 
 /**
+ * Insieme vietato: controlli, formato Unicode (inclusi ZWJ e i tag), uso privato, e i selettori di variante
+ * U+FE00–FE0D ed E0100–E01EF (sono Mn ma con 16 valori nascondono byte). Un solo FE0E/FE0F dopo un'emoji è ammesso, due
+ * di fila no. Il DB ha lo STESSO insieme (`private.telegram_text_is_clean`, migrazione 20261219002100): un test li confronta
+ * su ogni code point. ZWJ resta vietato anche tra due emoji (decisione 162).
+ */
+const HIDDEN_CLASSES = /[\p{Cc}\p{Cf}\p{Co}\p{Cs}]/u;
+const HIDDEN_VARIATION = /[\uFE00-\uFE0D]|[\u{E0100}-\u{E01EF}]|[\uFE0E\uFE0F]{2}/u;
+
+/**
  * Il testo contiene caratteri nascosti o di controllo (formato Unicode: bidi, zero width, tag U+E0000…; controlli e C1;
  * uso privato)? A capo e tabulazione sono ammessi. Il DB li rifiuta già alla creazione della proposta: qui è la
  * seconda barriera, perché il testo mostrato, salvato e lanciato deve essere lo stesso, senza riscritture.
  */
 export function hasHiddenChars(text: string): boolean {
-  return /[\p{Cc}\p{Cf}\p{Co}\p{Cs}]/u.test(text.replace(/[\n\t]/g, ''));
+  return HIDDEN_CLASSES.test(text.replace(/[\n\t]/g, '')) || HIDDEN_VARIATION.test(text);
 }
 
 const LOCAL_HOST =
@@ -318,7 +327,9 @@ export async function renderOutboxItem(
       const who = v.confirmerName ? cleanLine(v.confirmerName, 60) : null;
       switch (v.proposal.status) {
         case 'launched':
-          return result(`Partito: Zeno è al lavoro per ${client}.`);
+          return result(
+            `Partito: Zeno è al lavoro per ${client}.${v.proposal.failureReason ? ` ${cleanLine(v.proposal.failureReason, 200)}` : ''}`,
+          );
         case 'cancelled':
           return result(who ? `Annullato da ${who}.` : 'Annullato.');
         case 'expired':

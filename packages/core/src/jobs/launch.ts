@@ -133,7 +133,14 @@ export class AgentLauncher {
    * ordina.
    */
   async orderToFury(
-    order: { workspaceId: Id; clientId: Id | null; text: string; dedupeKey?: string | null },
+    order: {
+      workspaceId: Id;
+      clientId: Id | null;
+      text: string;
+      dedupeKey?: string | null;
+      /** Il computer di chi ordina: la run nasce con le sue RLS (`launched_by`), un altro computer la rifiuterebbe. */
+      targetDeviceId?: Id | null;
+    },
     launchedBy: Id,
   ): Promise<AgentLaunchResult> {
     const request = {
@@ -144,6 +151,7 @@ export class AgentLauncher {
       instructions: order.text,
       // ordine da Telegram: `telegram:order:<proposta>` (decisione 143), un secondo "Vai" non lancia due volte
       dedupeKey: order.dedupeKey ?? null,
+      ...(order.targetDeviceId ? { targetDeviceId: order.targetDeviceId } : {}),
     };
     try {
       return await this.launch(request, launchedBy);

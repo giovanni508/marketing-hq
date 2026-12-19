@@ -165,7 +165,8 @@ export class TelegramBot {
     } catch (e) {
       const message = redactSecrets(e instanceof Error ? e.message : String(e));
       this.log(`update ${u.update_id}: errore: ${message}`);
-      // un errore (anche temporaneo) non deve far perdere il messaggio: l'update si "dimentica" e Telegram può rimandarlo
+      // un errore (anche temporaneo) non deve far perdere il messaggio: l'update si "dimentica" e chi chiama (la Edge
+      // Function) risponde 5xx quando l'esito è `error`, così Telegram lo rimanda; senza un 5xx non verrebbe rimandato
       await this.d.store.updateRetry?.forget(u.update_id).catch(() => undefined);
       return { status: 'error', message };
     }

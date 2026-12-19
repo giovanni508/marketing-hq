@@ -1954,12 +1954,18 @@ export class BackendService {
     if (c.role !== 'capo' && !this.assigned(c, order.clientId))
       return { ok: false, reason: 'Non sei assegnato a questo cliente.' };
     try {
-      const launch = await this.rt
-        .launcher(me)
-        .orderToFury(
-          { workspaceId: ws, clientId: order.clientId, text: order.text, dedupeKey: order.dedupeKey },
-          me,
-        );
+      // sul computer di chi ha premuto Vai: la run nasce con le sue RLS (`launched_by`), un altro computer la rifiuterebbe
+      const device = await this.myDevice(ws);
+      const launch = await this.rt.launcher(me).orderToFury(
+        {
+          workspaceId: ws,
+          clientId: order.clientId,
+          text: order.text,
+          dedupeKey: order.dedupeKey,
+          targetDeviceId: device?.id ?? null,
+        },
+        me,
+      );
       this.emit(ws, 'agents', 'runs');
       return { ok: true, jobId: launch.job.id };
     } catch (e) {

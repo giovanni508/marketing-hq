@@ -132,6 +132,11 @@ describe('proposta di ordine', () => {
         )
       )?.text;
     expect(await outcome('launched')).toBe('Partito: Zeno è al lavoro per Palestra Demo.');
+    expect(
+      await outcome('launched', { failureReason: 'lanciato, ma non riesco a seguirlo: guardalo in Live' }),
+    ).toBe(
+      'Partito: Zeno è al lavoro per Palestra Demo. lanciato, ma non riesco a seguirlo: guardalo in Live',
+    );
     expect(await outcome('cancelled')).toBe('Annullato da Giovanni.');
     expect(await outcome('expired')).toBe('Scaduto: rimandalo se serve.');
     expect(await outcome('failed', { failureReason: 'Zeno è spento per questo cliente' })).toBe(

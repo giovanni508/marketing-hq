@@ -158,7 +158,20 @@ export class SimPhone {
       forwarded: 'forwarded' in input && input.forwarded === true,
       sentAt: this.now(),
     });
-    await this.d.bot.handleUpdate(update);
+    await this.handled(update);
+  }
+
+  /**
+   * Come il webhook di produzione: un update che finisce con `error` è un 5xx (Telegram lo rimanderebbe); nel telefono
+   * simulato diventa un errore visibile, e il messaggio si può rimandare (il bot l'ha già "dimenticato").
+   */
+  private async handled(update: Parameters<TelegramBot['handleUpdate']>[0]): Promise<void> {
+    const out = await this.d.bot.handleUpdate(update);
+    if (out.status === 'error')
+      throw new DataError(
+        'offline',
+        'Il bot non è riuscito a lavorare il messaggio: riprova tra un momento.',
+      );
   }
 
   /** Tocco di un pulsante di un messaggio del bot. Restituisce l'id del tocco (per leggerne la risposta). */
@@ -178,7 +191,7 @@ export class SimPhone {
       data: input.callbackData,
       ...(msg.messageThreadId && chat.isForum ? { threadId: msg.messageThreadId } : {}),
     });
-    await this.d.bot.handleUpdate(update);
+    await this.handled(update);
     return update.callback_query?.id ?? '';
   }
 

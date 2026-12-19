@@ -231,10 +231,15 @@ describe('vocale → proposta → Vai → diretta', () => {
       dedupe_key: string;
       payload: { instructions: string };
     }>(
-      `select kind, agent_slug, created_by, dedupe_key, payload from public.job_queue where dedupe_key like 'telegram:order:%'`,
+      `select kind, agent_slug, created_by, target_device_id, dedupe_key, payload from public.job_queue where dedupe_key like 'telegram:order:%'`,
     );
     expect(job.rows).toHaveLength(1);
-    expect(job.rows[0]).toMatchObject({ agent_slug: 'nick-fury', created_by: U.giovanni });
+    // sul computer di Giovanni: la run nasce con le sue RLS, quello di un altro la rifiuterebbe
+    expect(job.rows[0]).toMatchObject({
+      agent_slug: 'nick-fury',
+      created_by: U.giovanni,
+      target_device_id: 'bf65b672-4ebf-4077-833d-eddbcd49ab67',
+    });
     expect(job.rows[0]!.payload.instructions).toBe('prepara le risposte alle recensioni');
     // un secondo Vai non lancia due volte
     const again = await press(capo, {
@@ -439,5 +444,28 @@ describe('scollegare', () => {
   it('i metodi del bot non sono chiamabili dal browser', async () => {
     const e = await call(as(U.giovanni), 'orderForTelegram', WS, {}).catch((x) => x);
     expect((e as DataError).code).toBe('invalid');
+  });
+});
+
+describe('update che finisce con errore (come il 5xx del webhook)', () => {
+  it('il telefono simulato lo mostra come errore e il messaggio si può rimandare', async () => {
+    const { SimPhone } = await import('./telegram/sim-phone.ts');
+    const { PgGateway } = await import('@hq/db/pglite');
+    const { FakeTelegramApi, UpdateFactory } = await import('@hq/core');
+    const api = new FakeTelegramApi();
+    let outcome: { status: string } = { status: 'error' };
+    const bot = { handleUpdate: async () => outcome } as never;
+    const phone = new SimPhone({
+      api,
+      updates: new UpdateFactory({ messageIds: (c) => api.allocateMessageId(c) }),
+      bot,
+      gateway: new PgGateway(rt.root.db, null),
+    });
+    const me = (await phone.accountOf(WS, U.giovanni)).telegramUserId;
+    const err = await phone.send(WS, U.giovanni, { chatId: me, text: 'ciao' }).catch((e) => e);
+    expect(err).toBeInstanceOf(DataError);
+    expect((err as DataError).message).toMatch(/riprova/);
+    outcome = { status: 'handled' };
+    await expect(phone.send(WS, U.giovanni, { chatId: me, text: 'ciao' })).resolves.toBeUndefined();
   });
 });
