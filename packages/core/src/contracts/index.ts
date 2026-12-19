@@ -14,5 +14,6 @@ export type * from './ports.ts';
 export * from './run.ts';
 export * from './social.ts';
 export * from './taxonomy.ts';
+export * from './telegram.ts';
 export * from './version.ts';
 export * from './workspace.ts';

@@ -80,6 +80,13 @@ import {
   type RunView,
   type Session,
   type TeamSnapshot,
+  type TelegramCodeView,
+  type TelegramGroupView,
+  type TelegramLinkView,
+  type TelegramMemberLinkView,
+  type TelegramPhoneSnapshot,
+  type TelegramSimChat,
+  type TelegramSimInput,
   type UsageRow,
   type WorkspaceMembership,
 } from './types.ts';
@@ -2356,5 +2363,60 @@ export class FixtureDataSource implements DataSource {
     });
     this.emit(wsId, 'settings', 'wall');
     return ws.settings;
+  }
+
+  // ------------------------------------------------------------ Bot Telegram (contratti 1.6): da implementare
+  // Firme decise dall'architetto (`feat/telegram`, docs/TELEGRAM.md); le implementa il frontend (dati finti per le schermate).
+  private telegramNotYet(): never {
+    throw new DataError('blocked', 'Telegram: non ancora implementato.');
+  }
+  async getMyTelegramLink(_ws: Id): Promise<TelegramLinkView> {
+    return this.telegramNotYet();
+  }
+  async createTelegramUserCode(_ws: Id): Promise<TelegramCodeView> {
+    return this.telegramNotYet();
+  }
+  async unlinkMyTelegram(_ws: Id): Promise<void> {
+    return this.telegramNotYet();
+  }
+  async listTelegramLinks(_ws: Id): Promise<TelegramMemberLinkView[]> {
+    return this.telegramNotYet();
+  }
+  async unlinkTelegramMember(_ws: Id, _userId: Id): Promise<void> {
+    return this.telegramNotYet();
+  }
+  async createTelegramGroupCode(_ws: Id, _clientId: Id): Promise<TelegramCodeView> {
+    return this.telegramNotYet();
+  }
+  async listTelegramGroups(_ws: Id, _clientId?: Id | null): Promise<TelegramGroupView[]> {
+    return this.telegramNotYet();
+  }
+  async unlinkTelegramGroup(_ws: Id, _groupId: Id): Promise<void> {
+    return this.telegramNotYet();
+  }
+  async updateTelegramGroup(
+    _ws: Id,
+    _groupId: Id,
+    _patch: { notify?: TelegramGroupView['notify']; ordersPerHour?: number },
+  ): Promise<TelegramGroupView> {
+    return this.telegramNotYet();
+  }
+  async getTelegramPhone(_ws: Id): Promise<TelegramPhoneSnapshot> {
+    return this.telegramNotYet();
+  }
+  async simulateTelegramNewGroup(
+    _ws: Id,
+    _input: { title: string; forum?: boolean },
+  ): Promise<TelegramSimChat> {
+    return this.telegramNotYet();
+  }
+  async simulateTelegramSend(_ws: Id, _input: TelegramSimInput): Promise<TelegramPhoneSnapshot> {
+    return this.telegramNotYet();
+  }
+  async simulateTelegramPress(
+    _ws: Id,
+    _input: { chatId: number; messageId: number; callbackData: string },
+  ): Promise<TelegramPhoneSnapshot> {
+    return this.telegramNotYet();
   }
 }

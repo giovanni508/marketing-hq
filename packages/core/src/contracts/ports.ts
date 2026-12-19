@@ -25,6 +25,27 @@ import type { Job, JobKind, JobSource } from './job.ts';
 import type { Lesson, MemoryEntry, MemoryLink, MemorySearchQuery } from './memory.ts';
 import type { Run, RunEvent } from './run.ts';
 import type { SocialPlan, SocialPlanStatus, SocialPlanVersion, SocialPost } from './social.ts';
+import type {
+  TelegramActionClaim,
+  TelegramActionToken,
+  TelegramChatType,
+  TelegramCodeStatus,
+  TelegramDeliveryResult,
+  TelegramEditMessageText,
+  TelegramGroup,
+  TelegramGroupNotify,
+  TelegramId,
+  TelegramIssuedCode,
+  TelegramNotice,
+  TelegramOrderCreateStatus,
+  TelegramOrderProposal,
+  TelegramOutboxItem,
+  TelegramSender,
+  TelegramSendMessage,
+  TelegramStatusMessage,
+  TelegramUserLink,
+  TranscriptResult,
+} from './telegram.ts';
 import type { Device, Member, Presence, Workspace, WorkspaceSettings } from './workspace.ts';
 
 // ---------------------------------------------------------------------------
@@ -694,4 +715,240 @@ export interface DataStore {
   socialReader: SocialReader;
   /** Chat della squadra (contratti 1.2). */
   chat: ChatRepository;
+}
+
+// ---------------------------------------------------------------------------
+// Bot Telegram (contratti 1.6, docs/TELEGRAM.md). Fuori da `DataStore`: il lato del bot usa il ruolo di servizio e vive
+// solo nel server fidato (Edge Function in produzione, livello server di Next in Fase 1); il lato delle persone usa la
+// loro sessione (RLS) come il resto della UI.
+// ---------------------------------------------------------------------------
+
+/**
+ * Bot API di Telegram in uscita. Implementazioni: `BotApiTelegram` (HTTP, solo nel server fidato, token da
+ * `.env.local`/segreti della Edge Function) e `FakeTelegramApi` (in memoria, telefono simulato).
+ * Regole per ogni implementazione: niente `parse_mode` (testo semplice), anteprime dei link spente, mai il token in
+ * messaggi d'errore o log (l'URL della Bot API lo contiene); gli errori sono `TelegramApiError`.
+ */
+export interface TelegramApi {
+  readonly kind: 'bot-api' | 'fake' | (string & {});
+  /** Nome del bot senza `@` (da `getMe` o dalla configurazione): serve a riconoscere `/ordine@bot` e `@bot`. */
+  readonly botUsername: string;
+  sendMessage(input: TelegramSendMessage): Promise<{ messageId: number }>;
+  /** "message is not modified" non è un errore: si risolve senza fare nulla. */
+  editMessageText(input: TelegramEditMessageText): Promise<void>;
+  answerCallbackQuery(input: {
+    callbackQueryId: string;
+    text?: string | null;
+    showAlert?: boolean;
+  }): Promise<void>;
+  /** `getFile`: percorso per lo scaricamento (valido ~1 ora) e dimensione. */
+  getFile(fileId: string): Promise<{ filePath: string; fileSize: number | null }>;
+  /** Scarica un file del bot; rifiuta oltre `maxBytes` (default `TELEGRAM_VOICE_MAX_BYTES`) senza leggerlo tutto. */
+  downloadFile(filePath: string, options?: { maxBytes?: number; signal?: AbortSignal }): Promise<Uint8Array>;
+}
+
+/**
+ * Trascrittore locale dei vocali (whisper.cpp o simile, sul computer della squadra; nessun servizio a pagamento).
+ * Implementazioni: `WhisperCppTranscriber` (processo locale, modello scaricato una volta) e `FakeVoiceTranscriber`
+ * (simulazione: restituisce il testo che il telefono simulato ha associato al vocale finto).
+ */
+export interface VoiceTranscriber {
+  readonly kind: 'whisper-cpp' | 'fake' | (string & {});
+  /** True se il trascrittore è pronto (eseguibile e modello presenti): solo allora il computer dichiara `transcriber`. */
+  available(): Promise<boolean>;
+  transcribe(
+    input: { audio: Uint8Array; mimeType: string; durationSeconds: number; language: 'it' },
+    signal?: AbortSignal,
+  ): Promise<{ text: string; language: string | null; durationMs: number }>;
+}
+
+/**
+ * Audio dei vocali in attesa di trascrizione: Storage privato `telegram-voice` (produzione), memoria (Fase 1).
+ * `put` e `remove` solo dal server fidato (ruolo di servizio); `get` dal computer che ha preso il job di trascrizione,
+ * con la sua sessione (policy dello Storage: `private.telegram_voice_readable`).
+ */
+export interface VoiceAudioStore {
+  put(input: {
+    workspaceId: Id;
+    proposalId: Id;
+    audio: Uint8Array;
+    mimeType: string;
+  }): Promise<{ path: string }>;
+  get(path: string): Promise<Uint8Array>;
+  remove(path: string): Promise<void>;
+}
+
+/** Gruppo legato come lo vede la UI (lettura con RLS + nome del cliente e di chi l'ha legato). */
+export interface TelegramGroupRow extends TelegramGroup {
+  clientName: string;
+  linkedByName: string | null;
+}
+
+/**
+ * Lato delle persone (sessione della persona, RLS): codici, collegamenti, gruppi, consegna delle trascrizioni.
+ * Ogni regola di ruolo è nel DB (RPC security definer e policy): la UI non è una difesa.
+ */
+export interface TelegramRepository {
+  /** Il mio collegamento nel workspace (null = non collegato). */
+  getMyLink(workspaceId: Id): Promise<TelegramUserLink | null>;
+  /** Collegamenti visibili: il proprio; il Capo li vede tutti (pagina Team). */
+  listLinks(workspaceId: Id): Promise<TelegramUserLink[]>;
+  /** RPC `create_telegram_user_code`: non Viewer; invalida i codici precedenti non usati della persona. */
+  createUserCode(workspaceId: Id): Promise<TelegramIssuedCode>;
+  /** RPC `unlink_telegram_user`: il proprio collegamento, o quello di chiunque per il Capo (telefono perso). */
+  unlinkUser(workspaceId: Id, userId: Id): Promise<boolean>;
+  /** RPC `create_telegram_group_code`: Capo, o Manager assegnato al cliente. */
+  createGroupCode(clientId: Id): Promise<TelegramIssuedCode>;
+  /** Gruppi attivi del workspace (o di un cliente). */
+  listGroups(workspaceId: Id, options?: { clientId?: Id | null }): Promise<TelegramGroupRow[]>;
+  /** RPC `unlink_telegram_group`: Capo, o Manager assegnato al cliente. */
+  unlinkGroup(groupId: Id): Promise<TelegramGroup>;
+  /** RPC `update_telegram_group`: notifiche e tetto orario degli ordini (Capo, o Manager assegnato). */
+  updateGroup(
+    groupId: Id,
+    patch: { notify?: TelegramGroupNotify; ordersPerHour?: number },
+  ): Promise<TelegramGroup>;
+  /**
+   * RPC `submit_telegram_transcript`, dal computer che ha preso il job di trascrizione (sessione del suo proprietario):
+   * il testo diventa la proposta da confermare (mai un ordine da solo). Chiude anche il job.
+   */
+  submitTranscript(jobId: Id, deviceId: Id, result: TranscriptResult): Promise<TelegramOrderProposal>;
+}
+
+/** Account Telegram che scrive (dal messaggio o dal tocco). */
+export interface TelegramActor {
+  telegramUserId: TelegramId;
+  username: string | null;
+  firstName: string | null;
+}
+
+/** Chat e topic (null = tutto il gruppo o chat privata). */
+export interface TelegramPlace {
+  chatId: TelegramId;
+  messageThreadId: number | null;
+}
+
+/**
+ * Lato del bot: SOLO ruolo di servizio, SOLO nel server fidato. Le RPC corrispondenti sono revocate a `authenticated`:
+ * un membro non può far agire il bot come un altro utente.
+ */
+export interface TelegramBotStore {
+  updates: {
+    /** RPC `record_telegram_update`: true la prima volta (Telegram ripete il webhook finché non risponde 200). */
+    record(
+      updateId: number,
+      kind: 'message' | 'callback_query' | 'my_chat_member' | 'other',
+    ): Promise<boolean>;
+  };
+  contacts: {
+    /** RPC `telegram_should_hint`: al massimo un "collega il tuo account" al giorno per account sconosciuto. */
+    shouldHint(telegramUserId: TelegramId): Promise<boolean>;
+  };
+  links: {
+    /** RPC `consume_telegram_user_code` (`/start <codice>` in privato). Atomica, con tetto dei tentativi falliti. */
+    consumeUserCode(
+      code: string,
+      actor: TelegramActor,
+    ): Promise<{ status: TelegramCodeStatus; workspaceId: Id | null; userId: Id | null }>;
+    /** RPC `resolve_telegram_sender`: gruppo legato, persona collegata, ruolo e permessi su quel cliente. */
+    resolveSender(place: TelegramPlace, telegramUserId: TelegramId): Promise<TelegramSender>;
+  };
+  groups: {
+    /** RPC `consume_telegram_group_code` (`/collega <codice>` o `/start <codice>` nel gruppo). */
+    consumeGroupCode(
+      code: string,
+      actor: TelegramActor,
+      place: TelegramPlace & { chatType: TelegramChatType; title: string | null },
+    ): Promise<{
+      status: TelegramCodeStatus;
+      groupId: Id | null;
+      clientId: Id | null;
+      workspaceId: Id | null;
+    }>;
+    /**
+     * RPC `unlink_telegram_chat`: `/scollega` (persona che gestisce il cliente) o bot tolto dal gruppo
+     * (`telegramUserId` null, motivo `bot_removed`).
+     */
+    unlinkChat(
+      place: TelegramPlace,
+      telegramUserId: TelegramId | null,
+    ): Promise<{ status: 'ok' | 'not_linked' | 'not_allowed'; groupId: Id | null }>;
+    /** RPC `migrate_telegram_chat`: gruppo diventato supergruppo (`migrate_to_chat_id`). */
+    migrateChat(fromChatId: TelegramId, toChatId: TelegramId): Promise<number>;
+  };
+  proposals: {
+    /**
+     * RPC `create_telegram_order`: ricontrolla mittente e ruolo, tetto orario del gruppo (atomico), crea la proposta;
+     * per un testo crea anche i pulsanti [Vai] [Annulla] e il messaggio in coda; per un vocale resta `transcribing`.
+     */
+    create(input: {
+      place: TelegramPlace;
+      telegramUserId: TelegramId;
+      sourceMessageId: number;
+      source: 'text' | 'voice';
+      text?: string | null;
+      voiceDurationSeconds?: number | null;
+    }): Promise<{ status: TelegramOrderCreateStatus; proposal: TelegramOrderProposal | null }>;
+    /** RPC `start_telegram_transcription`: audio salvato nello Storage → job `transcription` per un computer `transcriber`. */
+    startTranscription(
+      proposalId: Id,
+      input: { storagePath: string; mimeType: string },
+    ): Promise<{ status: 'ok' | 'no_transcriber' | 'stale'; jobId: Id | null }>;
+    /**
+     * RPC `finish_telegram_order_launch`: dopo `orderToFury` come la persona, registra il job (proposta `launched`,
+     * messaggio di stato in diretta, esito nel gruppo) o il motivo del rifiuto (`failed`).
+     */
+    finishLaunch(proposalId: Id, outcome: { jobId: Id } | { error: string }): Promise<TelegramOrderProposal>;
+    get(proposalId: Id): Promise<TelegramOrderProposal | null>;
+  };
+  actions: {
+    /** RPC `claim_telegram_action`: pressione di un pulsante, ricontrollata e (se monouso) consumata in modo atomico. */
+    claim(
+      token: TelegramActionToken,
+      place: TelegramPlace,
+      telegramUserId: TelegramId,
+    ): Promise<TelegramActionClaim>;
+    /** RPC `claim_telegram_reply`: risposta con il motivo di un rifiuto al messaggio del bot `replyToMessageId`. */
+    claimReply(
+      place: TelegramPlace,
+      replyToMessageId: number,
+      telegramUserId: TelegramId,
+    ): Promise<TelegramActionClaim>;
+  };
+  statusMessages: {
+    get(statusMessageId: Id): Promise<TelegramStatusMessage | null>;
+  };
+  outbox: {
+    /** Avviso a testo fisso in coda (risposte a comandi, errori), con chiave anti-doppione facoltativa. */
+    enqueueNotice(input: {
+      workspaceId: Id | null;
+      place: TelegramPlace;
+      notice: TelegramNotice;
+      replyToMessageId?: number | null;
+      clientId?: Id | null;
+      userId?: Id | null;
+      dedupeKey?: string | null;
+    }): Promise<void>;
+    /** Risposta a un tocco (answerCallbackQuery), da mandare subito. */
+    enqueueCallbackAnswer(input: {
+      workspaceId: Id | null;
+      place: TelegramPlace;
+      callbackQueryId: string;
+      notice: TelegramNotice | null;
+    }): Promise<void>;
+    /**
+     * RPC `claim_telegram_outbox`: prende fino a `limit` messaggi inviabili ora, rispettando il ritmo per chat
+     * (`TELEGRAM_SEND_MIN_SECONDS`, `TELEGRAM_EDIT_MIN_SECONDS`, `TELEGRAM_GROUP_MESSAGES_PER_MINUTE`), con lease.
+     */
+    claim(limit?: number, leaseSeconds?: number): Promise<TelegramOutboxItem[]>;
+    /** RPC `complete_telegram_outbox`: esito dell'invio; con `sent` lega l'id del messaggio a pulsanti e stato. */
+    complete(outboxId: Id, result: TelegramDeliveryResult, textHash?: string | null): Promise<void>;
+  };
+  /** RPC `telegram_sweep`: scadenze (proposte, pulsanti, codici, diretta), ripresa dei lanci interrotti, pulizia. */
+  sweep(): Promise<{
+    expiredProposals: number;
+    finishedStatus: number;
+    recoveredLaunches: number;
+    deleted: number;
+  }>;
 }

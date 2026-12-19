@@ -30,6 +30,13 @@ import type {
   RunView,
   Session,
   TeamSnapshot,
+  TelegramCodeView,
+  TelegramGroupView,
+  TelegramLinkView,
+  TelegramMemberLinkView,
+  TelegramPhoneSnapshot,
+  TelegramSimChat,
+  TelegramSimInput,
   WorkspaceMembership,
 } from './types.ts';
 
@@ -49,7 +56,9 @@ export type Topic =
   | 'memory'
   | 'chat'
   /** I contatori dei non letti della persona collegata (un "letto" non avvisa gli altri). */
-  | 'chatRead';
+  | 'chatRead'
+  /** Collegamenti e gruppi Telegram; nel telefono simulato anche i messaggi del bot. */
+  | 'telegram';
 
 /**
  * Unico punto di accesso ai dati per la UI.
@@ -181,6 +190,46 @@ export interface DataSource {
     workspaceId: Id,
     patch: Partial<Omit<WorkspaceSettings, 'workspaceId' | 'updatedAt'>>,
   ): Promise<WorkspaceSettings>;
+
+  // Bot Telegram (contratti 1.6, docs/TELEGRAM.md; tempo reale: argomento `telegram`)
+  /** Il mio collegamento nel workspace (e il nome del bot, se configurato). */
+  getMyTelegramLink(workspaceId: Id): Promise<TelegramLinkView>;
+  /** Codice monouso (15 minuti) per collegare il mio account: `/start <codice>` al bot. Non Viewer. */
+  createTelegramUserCode(workspaceId: Id): Promise<TelegramCodeView>;
+  /** Scollega il mio account Telegram. */
+  unlinkMyTelegram(workspaceId: Id): Promise<void>;
+  /** Collegamenti dei membri (Team): il Capo li vede tutti, gli altri il proprio. */
+  listTelegramLinks(workspaceId: Id): Promise<TelegramMemberLinkView[]>;
+  /** Il Capo scollega l'account di un membro (telefono perso, account rubato). */
+  unlinkTelegramMember(workspaceId: Id, userId: Id): Promise<void>;
+  /** Codice monouso per legare un gruppo al cliente (`/collega <codice>`): Capo, o Manager assegnato. */
+  createTelegramGroupCode(workspaceId: Id, clientId: Id): Promise<TelegramCodeView>;
+  /** Gruppi legati (tutti, o quello di un cliente). */
+  listTelegramGroups(workspaceId: Id, clientId?: Id | null): Promise<TelegramGroupView[]>;
+  /** Scollega un gruppo: Capo, o Manager assegnato al cliente. */
+  unlinkTelegramGroup(workspaceId: Id, groupId: Id): Promise<void>;
+  /** Notifiche (`orders` | `all`) e tetto orario degli ordini di un gruppo. */
+  updateTelegramGroup(
+    workspaceId: Id,
+    groupId: Id,
+    patch: { notify?: TelegramGroupView['notify']; ordersPerHour?: number },
+  ): Promise<TelegramGroupView>;
+
+  // Telefono simulato (solo HQ_MODE=simulated: altrimenti `DataError` "blocked"). Un account Telegram finto per
+  // ogni persona del seed; il bot risponde come quello vero (stesso servizio, trasporto in memoria).
+  getTelegramPhone(workspaceId: Id): Promise<TelegramPhoneSnapshot>;
+  /** Crea un gruppo finto (o un supergruppo con i Topic) in cui c'è il bot. */
+  simulateTelegramNewGroup(
+    workspaceId: Id,
+    input: { title: string; forum?: boolean },
+  ): Promise<TelegramSimChat>;
+  /** Manda un testo o un vocale finto come l'account Telegram finto della persona collegata. */
+  simulateTelegramSend(workspaceId: Id, input: TelegramSimInput): Promise<TelegramPhoneSnapshot>;
+  /** Preme un pulsante di un messaggio del bot. */
+  simulateTelegramPress(
+    workspaceId: Id,
+    input: { chatId: number; messageId: number; callbackData: string },
+  ): Promise<TelegramPhoneSnapshot>;
 
   /** Solo per la demo: simula un guasto del backend su una schermata (stati di errore). */
   setFault(topic: string | null): void;
