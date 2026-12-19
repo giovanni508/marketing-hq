@@ -207,6 +207,21 @@ describe('BackendDataSource (livello server, modalità simulata)', () => {
     expect(
       (await rejects(call(manager, 'decideDraft', WS, spend.draft.id, { action: 'approve' }))).code,
     ).toBe('forbidden');
+    // la spesa nasce con il pacchetto ("in-approvazione"): prima del pacchetto non si approva (decisione 94)
+    const early = await rejects(call(capo, 'decideDraft', WS, spend.draft.id, { action: 'approve' }));
+    expect(early.code).toBe('invalid');
+    expect(early.message).toMatch(/pacchetto annunci collegato non è approvato/);
+
+    // il Manager modifica e approva il pacchetto (non di spesa, non di pubblicazione)
+    const pack = tony.find((d) => d.draft.level === 'draft') as DraftView;
+    const payload = pack.draft.payload as { varianti: { cta: string }[] };
+    const edited = await call<DraftView>(manager, 'decideDraft', WS, pack.draft.id, {
+      action: 'edit',
+      payload: { ...payload, varianti: payload.varianti.map((v) => ({ ...v, cta: 'Prenota ora' })) },
+    });
+    expect(edited.draft.status).toBe('edited');
+    expect(edited.draft.diff).toContain('@@'); // diff unificato calcolato dal DataStore
+
     const ok = await call<DraftView>(capo, 'decideDraft', WS, spend.draft.id, { action: 'approve' });
     expect(ok.draft.status).toBe('executed');
     expect(ok.draft.driveLinks.length).toBe(6);
@@ -224,16 +239,6 @@ describe('BackendDataSource (livello server, modalità simulata)', () => {
     // l'esecuzione diretta ripetuta non rifà la spesa
     await expect(rt.executeDraft(spend.draft.id, U.giovanni)).rejects.toThrow();
     expect((await call<{ entries: unknown[] }>(capo, 'getCosts', WS)).entries).toHaveLength(1);
-
-    // il Manager modifica e approva il pacchetto (non di spesa, non di pubblicazione)
-    const pack = tony.find((d) => d.draft.level === 'draft') as DraftView;
-    const payload = pack.draft.payload as { varianti: { cta: string }[] };
-    const edited = await call<DraftView>(manager, 'decideDraft', WS, pack.draft.id, {
-      action: 'edit',
-      payload: { ...payload, varianti: payload.varianti.map((v) => ({ ...v, cta: 'Prenota ora' })) },
-    });
-    expect(edited.draft.status).toBe('edited');
-    expect(edited.draft.diff).toContain('@@'); // diff unificato calcolato dal DataStore
   }, 60_000);
 
   it('SMS: la modifica deve restare coerente con la chiamata mcp', async () => {
@@ -241,6 +246,7 @@ describe('BackendDataSource (livello server, modalità simulata)', () => {
     const mk = (testo: string, message: string) => ({
       contactId: 'c_demo_118',
       testo,
+      controlli: { consenso_sms: 'sì (GHL)', dnd: 'no', ultima_richiesta_90gg: 'nessuna' },
       mcp: {
         operationId: 'send-a-new-message',
         params: { body: { type: 'SMS', contactId: 'c_demo_118', message } },
@@ -361,6 +367,110 @@ describe('BackendDataSource (livello server, modalità simulata)', () => {
     }>(capo, 'getCosts', WS);
     const entry = costs.entries.find((e) => e.entry.draftId === d.id)?.entry;
     expect(entry).toMatchObject({ units: 2, costEstimatedEur: 1.3538 });
+  });
+
+  it("approvazione dall'app con decideDraft: fuori tetto o sopra la stima salvata la spesa non si approva", async () => {
+    const op = rt.userStore(U.operatore);
+    const clip = (scene: number, modello: string, costo_stimato_eur: number) => ({
+      scene: [scene],
+      modello,
+      prompt: 'Evening gym, people training seen from behind',
+      durata_secondi: 5,
+      costo_stimato_eur,
+    });
+    const video = (servizio: string, generazioni: unknown[]) => ({
+      durata_secondi: 15,
+      formato: '1080x1920',
+      hook: 'Tre mesi. Centoventinove euro.',
+      scene: [
+        { numero: 1, durata_secondi: 5, visivo: 'Scontrino' },
+        { numero: 2, durata_secondi: 10, visivo: 'Sala pesi la sera' },
+      ],
+      sottotitoli: true,
+      cta: { testo: 'Prenota la prova', cta_meta: 'BOOK_NOW' },
+      controllo_policy: { esito: 'conforme', note: 'Nessun attributo personale' },
+      servizio,
+      generazioni,
+      fonte_prezzi: '@hq/costs pricelist.json (da verificare)',
+    });
+    const create = (title: string, estimatedCostEur: number, payload: ReturnType<typeof video>) =>
+      op.drafts.create({
+        workspaceId: WS,
+        runId: null,
+        clientId: PILOT_CLIENT_ID,
+        agentSlug: 'tony-stark',
+        actionId: 'script-video-ads',
+        level: 'spend',
+        isPublication: false,
+        title,
+        rationale: '',
+        estimatedImpact: null,
+        estimatedCostEur,
+        payload,
+        originalPayload: null,
+        diff: null,
+        status: 'pending',
+        decisionReason: null,
+        createdBy: U.operatore,
+        executedAt: null,
+        executionResult: null,
+        driveLinks: [],
+        lockedBy: null,
+        lockedUntil: null,
+      });
+    const costsBefore = (await call<{ entries: unknown[] }>(capo, 'getCosts', WS)).entries.length;
+
+    // Higgsfield (a crediti, fuori listino): vale la somma delle clip, 12 € oltre il tetto di 10 € dell'azione
+    const over = await create(
+      'Video fuori tetto',
+      12,
+      video('higgsfield', [clip(1, 'kling-v2.1-master-t2v', 6), clip(2, 'kling-v2.1-master-t2v', 6)]),
+    );
+    const refused = await rejects(call(capo, 'decideDraft', WS, over.id, { action: 'approve' }));
+    expect(refused.code).toBe('invalid');
+    expect(refused.message).toMatch(/supera il tetto dell'azione \(10 €\)/);
+    expect((await rt.service.drafts.get(over.id))?.status).toBe('pending');
+    // nemmeno modificandola con un costo dichiarato più basso ma la stima salvata resta quella
+    expect(
+      (
+        await rejects(
+          call(capo, 'decideDraft', WS, over.id, {
+            action: 'edit',
+            payload: video('higgsfield', [
+              clip(1, 'kling-v2.1-master-t2v', 6),
+              clip(2, 'kling-v2.1-master-t2v', 5),
+            ]),
+          }),
+        )
+      ).message,
+    ).toMatch(/supera il tetto/);
+    // il rifiuto passa sempre
+    const rej = await call<DraftView>(capo, 'decideDraft', WS, over.id, {
+      action: 'reject',
+      reason: 'Fuori tetto',
+    });
+    expect(rej.draft.status).toBe('rejected');
+
+    // dentro il tetto, ma la modifica aggiunge una clip: il costo ricalcolato dal listino supera la stima salvata
+    const small = await create(
+      'Video piccolo',
+      0.21,
+      video('muapi', [clip(1, 'kling-v2.1-standard-i2v', 0.21)]),
+    );
+    const raised = await rejects(
+      call(capo, 'decideDraft', WS, small.id, {
+        action: 'edit',
+        payload: video('muapi', [
+          clip(1, 'kling-v2.1-standard-i2v', 0.21),
+          clip(2, 'kling-v2.1-master-t2v', 1.14),
+        ]),
+      }),
+    );
+    expect(raised.code).toBe('invalid');
+    expect(raised.message).toMatch(/supera la stima salvata sulla bozza/);
+    expect((await rt.service.drafts.get(small.id))?.status).toBe('pending');
+    // nessuna spesa registrata
+    expect((await call<{ entries: unknown[] }>(capo, 'getCosts', WS)).entries).toHaveLength(costsBefore);
   });
 
   it('team, impostazioni e lezioni rispettano ruolo e contratti 1.1', async () => {

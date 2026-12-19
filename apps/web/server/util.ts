@@ -1,4 +1,4 @@
-import { GateError, RunnerRefusal } from '@hq/core';
+import { DraftPayloadError, GateError, RunnerRefusal } from '@hq/core';
 import { HqStoreError } from '@hq/db';
 import { DriveError } from '@hq/drive';
 import type { z } from 'zod';
@@ -51,6 +51,8 @@ export const numerics =
 export function toDataError(e: unknown): DataError {
   if (e instanceof DataError) return e;
   if (e instanceof RunnerRefusal) return new DataError('blocked', e.message);
+  // payload fuori schema o fuori controlli (tetto di spesa, stima, conteggi): la bozza non si approva così
+  if (e instanceof DraftPayloadError) return new DataError('invalid', e.message);
   if (e instanceof GateError) return new DataError(e.needsConfirmation ? 'blocked' : 'forbidden', e.message);
   if (e instanceof DriveError)
     return new DataError(e.code === 'not_found' ? 'not_found' : 'invalid', e.message);

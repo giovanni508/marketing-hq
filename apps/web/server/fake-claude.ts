@@ -10,18 +10,6 @@ import {
 } from '@hq/core';
 import { estimateCost } from '@hq/costs';
 
-/** Stima del costo delle creatività statiche (stesso listino e stesso calcolo del registro costi). */
-export function creativeEstimate(images: number): {
-  eur: number;
-  unverified: boolean;
-  model: string;
-  service: string;
-} {
-  const model = 'flux-kontext-pro-t2i';
-  const est = estimateCost({ service: 'muapi', model, kind: 'image', count: images });
-  return { eur: est.costEur ?? 0.19, unverified: est.needsVerification, model, service: 'muapi' };
-}
-
 /**
  * Stima della spesa di `tony-stark.creativita-statiche` dal payload: servizio e modello indicati dalla bozza
  * (`servizio`, `modello`) e numero di immagini (`immagini`). Modello fuori listino o servizio a crediti (Higgsfield):
@@ -324,12 +312,13 @@ function deliver(manifest: AgentManifest, info: RunInfo, now: Date): AgentRunOut
         cta: 'Scopri gli orari',
       },
     ];
+    const packTitle = `Pacchetto annunci: ${varianti.length} varianti per ${who}`;
     const drafts: NonNullable<AgentRunOutputInput['drafts']> = [
       {
         actionId: pack.id,
         level: pack.level,
         isPublication: false,
-        title: `Pacchetto annunci: ${varianti.length} varianti per ${who}`,
+        title: packTitle,
         rationale: `Tre angoli distinti sull'obiettivo "${obiettivo}" con l'offerta "${offerta}", testi nei limiti dei posizionamenti Meta e nessuna promessa non verificabile.`,
         estimatedImpact: 'Più prenotazioni della prova gratuita, da misurare nei primi 7 giorni di campagna.',
         estimatedCostEur: null,
@@ -351,23 +340,31 @@ function deliver(manifest: AgentManifest, info: RunInfo, now: Date): AgentRunOut
     ];
     let costEstimate: AgentRunOutputInput['costEstimate'] = null;
     if (info.options.includi_creativita === true) {
-      const images = varianti.length * 2;
-      const est = creativeEstimate(images);
+      const formati = ['1080x1350', '1080x1920'];
+      const images = varianti.length * formati.length;
+      // payload conforme allo schema completo di `creativita-statiche`: la bozza nasce insieme al pacchetto
+      // (`in-approvazione`, collegato per titolo) e si approva solo dopo di lui (decisione 94)
+      const payload = {
+        idVarianti: varianti.map((v) => v.id),
+        formati,
+        immagini: images,
+        servizio: 'muapi',
+        modello: 'flux-kontext-pro-t2i',
+        pacchetto: { titolo: packTitle, stato: 'in-approvazione' },
+        fonte_prezzi: '@hq/costs pricelist.json (prezzi da verificare)',
+      };
+      // stima dallo stesso listino e dallo stesso calcolo del gate di spesa e del controllo della bozza
+      const est = imageEstimate(payload);
+      if (est.eur == null) throw new Error(`modello ${est.model} fuori listino: il Claude finto non stima`);
       drafts.push({
         actionId: spend.id,
         level: spend.level,
         isPublication: false,
-        title: `Creatività statiche: ${images} immagini (${varianti.length} varianti × 2 formati)`,
-        rationale: `Immagini per le tre varianti nei formati 1080x1350 e 1080x1920 con ${est.service}/${est.model}. Stima ${est.eur.toFixed(2)} €${est.unverified ? ' (prezzi del listino da verificare)' : ''}: la spesa parte solo dopo la conferma del Capo.`,
+        title: `Creatività statiche: ${images} immagini (${varianti.length} varianti × ${formati.length} formati)`,
+        rationale: `Immagini per le tre varianti nei formati ${formati.join(' e ')} con ${est.service}/${est.model}. Stima ${est.eur.toFixed(2)} €${est.unverified ? ' (prezzi del listino da verificare)' : ''}: si approva dopo il pacchetto annunci e la spesa parte solo dopo la conferma del Capo.`,
         estimatedImpact: null,
         estimatedCostEur: est.eur,
-        payload: {
-          idVarianti: varianti.map((v) => v.id),
-          formati: ['1080x1350', '1080x1920'],
-          immagini: images,
-          servizio: est.service,
-          modello: est.model,
-        },
+        payload,
         files: [],
       });
       costEstimate = {
