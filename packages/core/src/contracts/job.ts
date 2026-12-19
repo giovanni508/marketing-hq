@@ -43,6 +43,12 @@ export const Job = z.object({
   requiredCapabilities: z.array(z.string()),
   /** Se valorizzato, solo quel computer può prenderlo (es. Lancia premuto da una persona). */
   targetDeviceId: Id.nullable(),
+  /**
+   * Se valorizzato, solo un computer di questa persona può prenderlo (contratti 1.4): i job che leggono una casella
+   * personale (Gmail) vanno ai computer della proprietaria della casella, non a qualunque computer con Gmail.
+   * Assente sui job precedenti = nessun vincolo.
+   */
+  targetUserId: Id.nullable().optional(),
   source: JobSource,
   /** Evita doppioni dei job programmati (unico per workspace). */
   dedupeKey: z.string().nullable(),

@@ -54,6 +54,8 @@ export interface LocalRuntimeOptions {
   chatNarrator?: boolean;
   /** Host dell'app ammessi nei link della chat (oltre a Drive e Documenti Google). */
   chatAllowedHosts?: string[];
+  /** Connettori mai concessi alle run di questo runtime (es. negli evals `['gmail']`). */
+  excludeConnectors?: readonly string[];
 }
 
 export interface LocalRuntime {
@@ -120,6 +122,7 @@ export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
       await checkClaude();
     },
     ...(options.metaConnection ? { metaConnection: options.metaConnection } : {}),
+    ...(options.excludeConnectors ? { excludeConnectors: options.excludeConnectors } : {}),
     ...(options.cwd ? { cwd: options.cwd } : {}),
     ...(options.usdToEur !== undefined ? { usdToEur: options.usdToEur } : {}),
     ...(options.now ? { now: options.now } : {}),

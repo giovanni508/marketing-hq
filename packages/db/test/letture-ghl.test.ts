@@ -1,5 +1,5 @@
 import { mcpToolPolicies } from '@hq/connectors';
-import { FakeExecutor, type FakeReply, Runner, renderHqOutput } from '@hq/core';
+import { FakeExecutor, type FakeReply, type JsonObject, Runner, renderHqOutput } from '@hq/core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { CLIENT, createWorld, DEVICE, U, type World, WS } from './world.ts';
 
@@ -26,7 +26,7 @@ const DELIVERY = renderHqOutput({
 });
 
 const EXEC = 'mcp__ghl__execute_operation';
-const calls = [
+const calls: Array<{ id: string; input: JsonObject }> = [
   { id: 'tu_read', input: { operationId: 'get-pipelines', locationId: 'loc_demo_001' } },
   {
     id: 'tu_write',

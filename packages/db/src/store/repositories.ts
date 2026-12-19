@@ -432,6 +432,7 @@ function jobs(g: Gateway): JobQueueRepository {
         maxAttempts: input.maxAttempts,
         requiredCapabilities: input.requiredCapabilities,
         targetDeviceId: input.targetDeviceId ?? null,
+        targetUserId: input.targetUserId ?? null,
         source: input.source,
         dedupeKey: input.dedupeKey ?? null,
       });

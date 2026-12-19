@@ -9,13 +9,13 @@ import {
 import type { LoadedAgent } from '../registry/manifests.ts';
 import { assertAutomationLaunchable, RunnerRefusal } from '../runner/runner.ts';
 import type { HqStore } from '../store/extensions.ts';
-import { requiredCapabilitiesFor } from './scheduler.ts';
+import { needsMailboxOwner, requiredCapabilitiesFor } from './scheduler.ts';
 
 /** Slug dell'orchestratore a cui vanno gli ordini scritti nella consolle. */
 export const FURY_SLUG = 'nick-fury';
 
 export interface AgentLauncherDeps {
-  store: Pick<HqStore, 'clients' | 'jobs' | 'runs'>;
+  store: Pick<HqStore, 'clients' | 'jobs' | 'runs' | 'workspaces'>;
   agents: { get(slug: string): LoadedAgent | undefined };
   /** Chat della squadra: "<eroe> è in coda" appena il lancio diventa un job (facoltativo, mai bloccante). */
   narrator?: { jobQueued(job: Job): Promise<unknown> };
@@ -61,6 +61,21 @@ export class AgentLauncher {
     // Fase 1 (decisioni 119 e 120): un'automazione "in arrivo" non si accoda; il Runner la rifiuta comunque
     if (automation) assertAutomationLaunchable(manifest, automation);
 
+    const requiredCapabilities = requiredCapabilitiesFor(
+      automation?.tools ?? manifest.requires.mcp,
+      manifest.requires.mcp,
+    );
+    // Casella personale (Gmail, decisione 130): il job va ai computer della proprietaria, qualunque computer abbia
+    // indicato chi lancia (un altro computer leggerebbe un'altra casella, o lascerebbe il job in coda per sempre).
+    let targetUserId: Id | null = null;
+    if (needsMailboxOwner(requiredCapabilities)) {
+      targetUserId = (await this.d.store.workspaces.getSettings(req.workspaceId)).mailboxOwnerUserId ?? null;
+      if (!targetUserId)
+        throw new RunnerRefusal(
+          'mailbox_owner_missing',
+          `${manifest.name} legge la casella Gmail di una persona precisa: il Capo deve indicare nelle impostazioni del workspace di chi è la casella, poi si può lanciare`,
+        );
+    }
     const payload: JsonObject = {};
     if (req.options) payload.options = req.options;
     if (req.instructions) payload.instructions = req.instructions;
@@ -75,11 +90,9 @@ export class AgentLauncher {
       payload,
       // un lancio manuale passa davanti ai job programmati
       priority: 10,
-      requiredCapabilities: requiredCapabilitiesFor(
-        automation?.tools ?? manifest.requires.mcp,
-        manifest.requires.mcp,
-      ),
-      targetDeviceId: req.targetDeviceId ?? null,
+      requiredCapabilities,
+      targetDeviceId: targetUserId ? null : (req.targetDeviceId ?? null),
+      ...(targetUserId ? { targetUserId } : {}),
     });
     if (!job) throw new Error('lancio non accodato');
     await this.d.narrator?.jobQueued(job).catch(() => {

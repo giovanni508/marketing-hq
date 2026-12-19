@@ -40,6 +40,18 @@ export function requiredCapabilitiesFor(tools: readonly string[], mandatory?: re
 }
 
 /**
+ * Connettori che leggono una casella personale (decisione 130): un job che li richiede va solo ai computer della
+ * proprietaria della casella (`WorkspaceSettings.mailboxOwnerUserId`, `Job.targetUserId`), mai a qualunque computer
+ * che li abbia collegati. Senza proprietaria il job non si mette in coda.
+ */
+export const MAILBOX_CONNECTORS: readonly string[] = ['gmail'];
+
+/** True se un job con queste capacità legge una casella personale. */
+export function needsMailboxOwner(requiredCapabilities: readonly string[]): boolean {
+  return requiredCapabilities.some((c) => MAILBOX_CONNECTORS.includes(c));
+}
+
+/**
  * Elenco storico delle automazioni di workspace, prima che il manifest dichiarasse `scope`. Resta come
  * riferimento: lo scheduler legge `AutomationSpec.scope` (i manifest di Victor Stone e Alfred lo dichiarano).
  */
@@ -61,7 +73,15 @@ export interface TriggerEvent {
 export interface SkippedAutomation {
   automationId: string;
   clientId: Id | null;
-  reason: 'agent_off' | 'automation_off' | 'duplicate' | 'no_clients' | 'self_event' | 'filter';
+  reason:
+    | 'agent_off'
+    | 'automation_off'
+    | 'duplicate'
+    | 'no_clients'
+    | 'self_event'
+    | 'filter'
+    /** Il job legge una casella personale (Gmail) e il Capo non ha indicato di chi è (decisione 130). */
+    | 'no_mailbox_owner';
 }
 
 export interface ScheduleReport {
@@ -70,7 +90,7 @@ export interface ScheduleReport {
 }
 
 export interface SchedulerDeps {
-  store: Pick<HqStore, 'clients' | 'jobs' | 'drafts'>;
+  store: Pick<HqStore, 'clients' | 'jobs' | 'drafts' | 'workspaces'>;
   /** Manifest degli agenti installati (di solito `registry.list().map(a => a.manifest)`). */
   manifests: () => AgentManifest[];
   now?: () => Date;
@@ -174,6 +194,17 @@ export class Scheduler {
     priority: number,
   ): Promise<ScheduleReport> {
     const report = empty();
+    const requiredCapabilities = requiredCapabilitiesFor(automation.tools, manifest.requires.mcp);
+    // casella personale: solo i computer della proprietaria; senza proprietaria nessun job (si fallisce chiusi)
+    let targetUserId: Id | null = null;
+    if (clientIds.length > 0 && needsMailboxOwner(requiredCapabilities)) {
+      targetUserId = (await this.d.store.workspaces.getSettings(workspaceId)).mailboxOwnerUserId ?? null;
+      if (!targetUserId) {
+        for (const clientId of clientIds)
+          report.skipped.push({ automationId: automation.id, clientId, reason: 'no_mailbox_owner' });
+        return report;
+      }
+    }
     for (const clientId of clientIds) {
       const dedupeKey = `${keyPrefix}:${automation.id}:${clientId ?? 'workspace'}`;
       const job = await this.d.store.jobs.enqueue({
@@ -185,7 +216,8 @@ export class Scheduler {
         automationId: automation.id,
         payload,
         priority,
-        requiredCapabilities: requiredCapabilitiesFor(automation.tools, manifest.requires.mcp),
+        requiredCapabilities,
+        ...(targetUserId ? { targetUserId } : {}),
         dedupeKey,
       });
       if (job) report.enqueued.push({ automationId: automation.id, clientId, jobId: job.id, dedupeKey });
@@ -235,15 +267,48 @@ export class Scheduler {
     return report;
   }
 
+  /**
+   * `draft.approved` arriva anche da altri computer (ponte Realtime) e lo può trasmettere qualunque membro: agente,
+   * azione e cliente si leggono dal DB (bozza esistente, del workspace, già decisa), mai dal payload dell'evento.
+   * Null se la bozza non esiste, non è visibile o non è approvata: nessuna automazione parte.
+   */
+  private async verifiedDraftApproval(event: TriggerEvent): Promise<TriggerEvent | null> {
+    const draftId = event.payload.draftId;
+    if (typeof draftId !== 'string') return null;
+    const draft = await this.d.store.drafts.get(draftId).catch(() => null);
+    if (!draft || draft.workspaceId !== event.workspaceId) return null;
+    if (!['approved', 'edited', 'executed', 'failed'].includes(draft.status)) return null;
+    return {
+      ...event,
+      clientId: draft.clientId,
+      payload: {
+        draftId: draft.id,
+        runId: draft.runId,
+        agentSlug: draft.agentSlug,
+        actionId: draft.actionId,
+        clientId: draft.clientId,
+        edited: draft.status === 'edited' || event.payload.edited === true,
+      },
+    };
+  }
+
   /** Un evento (interno o esterno) fa partire le automazioni con quel trigger, per i clienti con l'agente acceso. */
-  async handleEvent(event: TriggerEvent): Promise<ScheduleReport> {
+  async handleEvent(input: TriggerEvent): Promise<ScheduleReport> {
     let report = empty();
+    const listening = this.activeAutomations().some(
+      ({ automation: a }) => a.trigger.type === 'event' && a.trigger.event === input.name,
+    );
+    if (!listening) return report;
+    const event = input.name === 'draft.approved' ? await this.verifiedDraftApproval(input) : input;
+    if (!event) return report;
     const cache = new Map<Id, { toggles: Map<string, boolean>; overrides: Map<string, boolean> }>();
     for (const { manifest, automation } of this.activeAutomations()) {
       const trigger = automation.trigger;
       if (trigger.type !== 'event' || trigger.event !== event.name) continue;
-      if (event.payload.agentSlug === manifest.id) {
-        // Un agente non si innesca con i propri eventi (es. la valutazione di Alfred non rivaluta sé stessa).
+      // Un agente non si innesca con i propri eventi (es. la valutazione di Alfred non rivaluta sé stessa), salvo che il
+      // filtro del trigger lo chieda esplicitamente: il glossario di Ada parte dopo le traduzioni di Ada (#41), e
+      // essendo una lettura non produce bozze che lo farebbero ripartire.
+      if (event.payload.agentSlug === manifest.id && trigger.filter?.agentSlug !== manifest.id) {
         report.skipped.push({ automationId: automation.id, clientId: event.clientId, reason: 'self_event' });
         continue;
       }

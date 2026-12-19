@@ -425,6 +425,8 @@ export interface JobQueueRepository {
     maxAttempts?: number;
     requiredCapabilities?: string[];
     targetDeviceId?: Id | null;
+    /** Solo i computer di questa persona (es. la proprietaria della casella Gmail). */
+    targetUserId?: Id | null;
     dedupeKey?: string | null;
   }): Promise<Job | null>;
   /** Un job (per seguire lo stato di un lancio). */

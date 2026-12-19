@@ -55,6 +55,13 @@ export const WorkspaceSettings = z.object({
    * su più clienti di Charles Xavier. Null o assente = non collegata (il report resta solo in HQ).
    */
   driveRootFolderId: z.string().min(1).nullable().optional(),
+  /**
+   * Persona proprietaria della casella Gmail che gli agenti leggono (contratti 1.4, decisione 130): il triage di
+   * Nina (#57) e ogni job che richiede Gmail girano solo sui computer di questa persona, e una run legge Gmail solo
+   * sul computer di questa persona. Null o assente = nessuna casella collegata: quei job non si mettono in coda.
+   * La imposta il Capo; deve essere un membro del workspace che opera (non Viewer).
+   */
+  mailboxOwnerUserId: Id.nullable().optional(),
   briefingTime: TimeOfDay.default('08:00'),
   updatedAt: IsoDateTime,
 });

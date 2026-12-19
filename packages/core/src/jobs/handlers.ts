@@ -26,6 +26,7 @@ export function createRunnerHandler(runner: Runner): JobHandler {
         instructions: typeof payload.instructions === 'string' ? payload.instructions : undefined,
         launchedBy: job.source === 'manual' ? (job.createdBy ?? ctx.userId) : null,
         deviceId: ctx.deviceId,
+        deviceUserId: ctx.userId,
         jobId: job.id,
         approvedDraftId: typeof payload.approvedDraftId === 'string' ? payload.approvedDraftId : null,
         // la conferma di spesa vale solo se il Capo che la dà è chi ha messo il job in coda (il Runner ne verifica il ruolo)
