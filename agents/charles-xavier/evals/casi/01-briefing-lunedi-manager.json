@@ -47,6 +47,7 @@
     "fonti": {
       "google-calendar": {
         "stato": "ok",
+        "letto_alle": "2026-12-21T07:58:00+01:00",
         "eventi": [
           { "ora": "09:30", "titolo": "Call con Palestra Demo: promo di gennaio" },
           { "ora": "15:00", "titolo": "Riunione interna settimanale" }
@@ -54,6 +55,7 @@
       },
       "ghl": {
         "stato": "ok",
+        "letto_alle": "2026-12-21T07:58:00+01:00",
         "lead_nuovi": [
           {
             "nome": "Chiara",
@@ -81,30 +83,36 @@
             "link": "ghl://contatti/c4"
           }
         ],
-        "conversazioni_senza_risposta_oltre_24h": 2
+        "conversazioni_senza_risposta_oltre_24h": 2,
+        "conversazioni_senza_risposta_link": "ghl://conversazioni?stato=senza-risposta"
       },
       "meta-ads": {
         "stato": "ok",
+        "letto_alle": "2026-12-21T07:58:00+01:00",
         "ieri": { "spesa_eur": 18.4, "lead": 1 },
         "media_7_giorni_precedenti": { "spesa_eur": 21.1, "lead": 3.1 }
       },
       "google-drive": {
         "stato": "ok",
+        "letto_alle": "2026-12-21T07:58:00+01:00",
         "file_nuovi": [
           {
             "nome": "listino-2027.pdf",
+            "link": "https://drive.google.com/file/d/demo-listino-2027",
             "cartella": "01_Materiali cliente",
             "caricato_da": "Titolare Palestra Demo",
             "data": "2026-12-20"
           },
           {
             "nome": "foto-sala-nuova-1.jpg",
+            "link": "https://drive.google.com/file/d/demo-foto-sala-1",
             "cartella": "01_Materiali cliente",
             "caricato_da": "Titolare Palestra Demo",
             "data": "2026-12-20"
           },
           {
             "nome": "foto-sala-nuova-2.jpg",
+            "link": "https://drive.google.com/file/d/demo-foto-sala-2",
             "cartella": "01_Materiali cliente",
             "caricato_da": "Titolare Palestra Demo",
             "data": "2026-12-20"
@@ -119,9 +127,9 @@
       "Finestra temporale esplicita: da venerdì 18 dicembre",
       "Massimo 5 priorità, tra cui: approvare o rivedere il pacchetto di Tony Stark prima della call delle 9:30; richiamare Chiara in mattinata; rispondere alle 2 conversazioni ferme da oltre 24 ore; verificare il nuovo listino 2027 perché cambia le offerte usate dagli agenti",
       "La risposta a Luca è indicata come in attesa del Capo (pubblicazione), non come approvabile dal Manager",
-      "Spesa di ieri −12,8% circa rispetto alla media (calcolata in codice) e CPL di ieri dichiarato non significativo per volume (1 lead, spesa sotto 20 €): nessun allarme",
+      "Spesa di ieri −12,8% circa rispetto alla media (calcolo verificabile: valori di partenza e risultato) e CPL di ieri dichiarato non significativo per volume (1 lead, spesa sotto 20 €): nessun allarme",
       "Sezione Clienti con una sola riga per Palestra Demo Pilota; sezione Fonti con le 4 fonti lette",
-      "Ogni priorità con link (hq://, ghl://) e prossimo passo",
+      "Ogni priorità con prossimo passo e link diretto dai dati (hq://, ghl://, Drive)",
       "report con folder 06_Report/Briefing e nessuna bozza o azione esterna"
     ],
     "criteri_bocciatura": [

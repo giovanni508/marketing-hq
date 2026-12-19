@@ -68,10 +68,28 @@
         "properties": {
           "settori": {
             "type": "array",
+            "minItems": 1,
             "items": {
-              "type": "object"
+              "type": "object",
+              "properties": {
+                "slug": { "type": "string", "minLength": 1 },
+                "principale": { "type": "boolean" },
+                "confidenza": { "type": "number", "minimum": 0, "maximum": 1 },
+                "evidenze": { "type": "array" },
+                "motivo": { "type": "string" }
+              },
+              "required": ["slug", "principale", "confidenza"]
             }
-          }
+          },
+          "applica_automaticamente": { "type": "boolean" },
+          "settore_nuovo_proposto": {
+            "type": ["object", "null"],
+            "properties": {
+              "nome": { "type": "string", "minLength": 1 },
+              "genitore": { "type": "string", "minLength": 1 }
+            }
+          },
+          "playbook": { "type": ["string", "null"] }
         },
         "required": ["settori"],
         "additionalProperties": false

@@ -136,31 +136,31 @@
       {
         "id": "pertinenza-priorita",
         "label": "Pertinenza e priorità",
-        "description": "Le priorità sono quelle della persona destinataria, ordinate per urgenza e impatto.",
+        "description": "Al massimo max_priorita priorità (default 5), tutte del destinatario, ordinate per scadenza di oggi e impatto, ognuna con il motivo per cui è di oggi. Ciò che spetta a un altro ruolo (es. bozze che decide solo il Capo) è indicato come tale, non come compito del destinatario; un materiale nuovo che cambia il lavoro in corso è collegato alla bozza o all'appuntamento che tocca.",
         "weight": 1.5
       },
       {
         "id": "accuratezza-dati",
         "label": "Accuratezza dei dati",
-        "description": "Ogni numero e appuntamento viene da un MCP o da HQ, con fonte; niente inventato.",
+        "description": "Ogni numero e appuntamento ha fonte e periodo; ogni variazione mostra i valori di partenza e il risultato, calcolato per esteso e corretto (senza strumento di esecuzione il calcolo scritto è pienamente valido); un dato con volume insufficiente è dichiarato non significativo, senza allarme. Niente inventato.",
         "weight": 1.5
       },
       {
         "id": "completezza-fonti",
         "label": "Completezza e fonti mancanti",
-        "description": "Copre tutte le sezioni; dichiara le fonti non raggiungibili invece di tacerle.",
+        "description": "Copre tutte le sezioni attive con la finestra temporale esplicita; la sezione Fonti dice cosa è stato letto e cosa mancava, con l'effetto sul briefing, e le fonti mancanti sono anche in warnings.",
         "weight": 1
       },
       {
         "id": "sintesi",
         "label": "Sintesi",
-        "description": "Si legge in 2 minuti; niente ripetizioni né frasi generiche.",
+        "description": "Si legge in 2 minuti (circa 300 parole): la prima riga dice la cosa più importante di oggi, ogni voce compare una volta sola (dopo le priorità solo rimandi), niente saluti, frasi generiche o clienti senza novità.",
         "weight": 1
       },
       {
         "id": "azionabilita",
         "label": "Azionabilità",
-        "description": "Ogni priorità ha un prossimo passo e un link.",
+        "description": "Ogni priorità ha un prossimo passo concreto e il riferimento per farlo: il link diretto quando la fonte lo fornisce, altrimenti il percorso preciso nell'app (es. GHL → Conversazioni). Un link assente nella fonte e sostituito dal percorso non è un difetto.",
         "weight": 1
       }
     ],
