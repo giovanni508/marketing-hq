@@ -34,7 +34,7 @@ _Ultimo aggiornamento: 2026-12-19, architetto (revisione dell'integrazione, `rev
 | prompt-engineer | Opus | `feat/prompts` | 19 manifest, prompt, rubriche, evals, ghl-builder, CONNETTORI.md | ✅ revisionato e unito su `main` (`12db1f2`) |
 | qa | Sonnet (escalation da Haiku: bug da ragionare) | — | Test nel browser del frontend | ✅ fatto: nessun bug bloccante, 3 minori girati a `feat/frontend-3d` |
 | revisore | Opus | — | Revisione e merge | ✅ `feat/prompts`, `feat/backend`, `feat/backend-moduli`, `feat/frontend`, `feat/integrazione` |
-| prompt-engineer (2) | Opus | `feat/prompts-2` | Bozze eseguibili (`mcp` + `mcpOperations`) con operazioni verificate, rubriche ed evals di Alfred e Victor Stone, fonti dei connettori | ✅ fatto (`e5b35bf`), in revisione |
+| prompt-engineer (2) | Opus | `feat/prompts-2` | Bozze eseguibili (`mcp` + `mcpOperations`) con operazioni verificate, rubriche ed evals di Alfred e Victor Stone, fonti dei connettori | ✅ revisionato (2 correzioni) e unito su `main` (`431db03`); le azioni eseguibili restano spente finché il core non valida l'intero schema `mcp` (in corso in `feat/backend-2`) |
 | frontend (backend) | Sonnet | `feat/frontend-backend` (worktree) | Contratti 1.1 nella UI, `BackendDataSource` su PGlite + coda + runner simulato, giro completo nel browser | 🔨 al lavoro |
 | backend (2) | Sonnet | `feat/backend-2` (worktree) | Stato "da verificare" per Meta, errori nei risultati, impostazioni delle run, `createLocalRuntime`, job di pubblicazione dei post | 🔨 al lavoro |
 | documentazione | Haiku | — | README, changelog | 🕒 a fine fase |
