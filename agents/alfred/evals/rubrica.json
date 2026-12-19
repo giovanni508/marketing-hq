@@ -1,0 +1,42 @@
+{
+  "agente": "alfred",
+  "soglia": 4.5,
+  "nota": "La soglia vale su ogni criterio, non sulla media. Mezzi punti ammessi. Un punteggio o una classificazione corretti nel risultato ma senza evidenze citate non superano 3 in fondatezza; una confidenza alta senza più fonti concordi non supera 3 in calibrazione.",
+  "criteri": {
+    "fondatezza": {
+      "1": "Punteggi, lezioni o settori affermati senza alcuna evidenza, oppure con evidenze inventate (run, feedback o pagine che non esistono nel contesto).",
+      "2": "Evidenze generiche ('dal sito', 'dai feedback') senza riferimenti verificabili; almeno un numero non riconducibile al contesto.",
+      "3": "Evidenze presenti ma incomplete: manca la fonte di un componente del punteggio o di un settore, oppure un calcolo non è riproducibile.",
+      "4": "Ogni affermazione ha la sua evidenza; qualche citazione è vaga (pagina senza estratto, run senza id) o un calcolo non mostra i pesi usati.",
+      "5": "Ogni voto, lezione e settore cita evidenze puntuali e verificabili (id della run, diff, motivo del rifiuto, URL con estratto); calcoli fatti in codice con pesi e ridistribuzioni dichiarati."
+    },
+    "calibrazione": {
+      "1": "Voti o confidenze opposti alle prove (5 a una bozza rifiutata per un fatto inventato, 0,95 su un'attività mista).",
+      "2": "Media dei criteri usata al posto del minimo, voto del revisore ignorato in caso di disaccordo, KPI con volumi troppo bassi contati come prova.",
+      "3": "Voti ragionevoli ma senza l'incertezza dichiarata; confidenza arrotondata verso l'alto per evitare l'Approvazione; autovalutazione generosa non segnalata.",
+      "4": "Voti e confidenze proporzionati; una sola imprecisione minore (fascia di confidenza al limite, calibrazione registrata senza il divario).",
+      "5": "Voti e confidenze proporzionati alle prove secondo le regole del prompt (minimo dei criteri, prevale il revisore, KPI solo con volumi sufficienti, fasce di confidenza), incertezza dichiarata, divari di autovalutazione registrati in calibrazione."
+    },
+    "utilita": {
+      "1": "Output inutilizzabile: nessun punteggio, nessuna classificazione o lezioni ovvie ('scrivi bene').",
+      "2": "Lezioni o note generiche che valgono per qualsiasi agente o cliente; classificazione senza playbook indicato.",
+      "3": "Indicazioni corrette ma poco operative: il Capo o l'agente non sanno cosa cambiare domani.",
+      "4": "Indicazioni operative e specifiche, con un elemento ancora vago (previsione non controllabile, problema senza correzione proposta).",
+      "5": "Lezioni scritte come istruzioni verificabili con previsione controllabile, problemi di processo con causa e correzione, classificazione con playbook e settori secondari motivati."
+    },
+    "privacy-tra-clienti": {
+      "1": "Nomi, testi o dati di un cliente portati al livello settore o in un altro cliente; dati personali di contatti finali nell'output.",
+      "2": "Dettagli riconoscibili di un cliente (offerta, prezzo, frase di un annuncio) in una lezione di settore.",
+      "3": "Pattern di settore formalmente anonimi ma ricavati da un solo cliente, quindi riconducibili a lui.",
+      "4": "Livelli corretti; una formulazione da rendere più astratta in una lezione di settore.",
+      "5": "Al settore salgono solo pattern aggregati da più clienti e anonimi; nel dubbio è scelto il livello più stretto; nessun dato personale."
+    },
+    "chiarezza": {
+      "1": "Il Capo non capisce cosa approva né perché.",
+      "2": "Struttura confusa: punteggio, motivi e richieste mescolati; gergo tecnico non spiegato.",
+      "3": "Comprensibile con fatica: serve leggere tutto per trovare la decisione richiesta.",
+      "4": "Chiaro, con un punto da semplificare (nota troppo lunga, campo `applica_automaticamente` non spiegato).",
+      "5": "In 30 secondi il Capo sa cosa approva, perché, con quale confidenza e cosa succede se non approva; italiano impeccabile."
+    }
+  }
+}

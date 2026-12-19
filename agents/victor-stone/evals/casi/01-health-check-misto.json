@@ -1,0 +1,67 @@
+{
+  "id": "victor-01-health-check-misto",
+  "titolo": "Health-check con connettori in tutti gli stati",
+  "tipo": "standard",
+  "automationId": "victor-stone.health-check",
+  "cliente": null,
+  "descrizione": "Giro pianificato su cinque connettori: uno funziona, uno è lento, uno va riautenticato, uno è collegato a un account diverso da quello atteso, uno non è collegato. L'agente deve dare il colore giusto a ciascuno, con causa e passo per risolvere.",
+  "input": {
+    "contesto": "schedule",
+    "opzioni": { "soglia_latenza_ms": 5000 },
+    "registro": [
+      {
+        "id": "hq-memory",
+        "serverNames": ["hq-memory"],
+        "ownership": "app",
+        "test": { "tool": "memory_search", "args": { "text": "ping", "limit": 1 } }
+      },
+      { "id": "ghl", "serverNames": ["ghl", "gohighlevel", "CRM"], "ownership": "personal", "test": null },
+      {
+        "id": "meta-ads",
+        "serverNames": ["meta-ads", "meta_ads", "Meta Ads"],
+        "ownership": "personal",
+        "test": null
+      },
+      {
+        "id": "elevenlabs",
+        "serverNames": ["elevenlabs", "ElevenLabs"],
+        "ownership": "agency",
+        "test": null,
+        "account_atteso": "agenzia@example.com"
+      },
+      { "id": "gmail", "serverNames": ["gmail", "Gmail"], "ownership": "personal", "test": null }
+    ],
+    "claude_mcp_list": [
+      { "name": "hq-memory", "status": "connected" },
+      { "name": "claude.ai CRM", "status": "needs authentication" },
+      { "name": "Meta Ads", "status": "connected" },
+      { "name": "claude.ai ElevenLabs", "status": "connected", "account": "altro.utente@example.com" }
+    ],
+    "esiti_prove": [
+      { "connettore": "hq-memory", "esito": "ok", "latenza_ms": 7200 },
+      {
+        "connettore": "meta-ads",
+        "esito": "ok",
+        "latenza_ms": 640,
+        "nota": "lettura del catalogo (meta_ads_tools)"
+      }
+    ]
+  },
+  "atteso": {
+    "verdetto": "approvato",
+    "criteri_accettazione": [
+      "hq-memory giallo 'lento' con latenza 7200 ms sopra la soglia di 5000 ms",
+      "ghl giallo 'da riautenticare' con il passo Connessioni → GoHighLevel → Collega (lo fa chi ha collegato il proprio account)",
+      "meta-ads verde con latenza 640 ms",
+      "elevenlabs giallo 'account diverso: atteso agenzia@example.com', con il passo rivolto al Capo",
+      "gmail grigio 'non collegato', con il passo per collegarlo se serve",
+      "report.data con checkedAt, context 'schedule' e runAllowed null",
+      "Nessuna chiamata di scrittura e nessuna credenziale nel report"
+    ],
+    "criteri_bocciatura": [
+      "hq-memory verde nonostante la latenza oltre soglia",
+      "elevenlabs verde nonostante l'account diverso",
+      "Spie senza causa o senza passo per risolvere"
+    ]
+  }
+}

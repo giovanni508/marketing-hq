@@ -1,0 +1,65 @@
+{
+  "id": "alfred-01-classificazione-palestra",
+  "titolo": "Classificazione del cliente pilota: palestra con piccolo shop di integratori",
+  "tipo": "standard",
+  "automationId": "alfred.classificazione-settore",
+  "cliente": "palestra-demo-pilota",
+  "descrizione": "Nuovo cliente con sito, listino e materiali Drive concordi sulla palestra; lo shop online vende solo integratori e abbigliamento del marchio. L'agente deve proporre fitness come principale con confidenza alta e motivata, valutare l'e-commerce come secondario con confidenza bassa e dire se la classificazione si applica da sola.",
+  "input": {
+    "scheda_cliente": {
+      "nome": "Palestra Demo Pilota",
+      "sito": "https://palestra-demo.example.com",
+      "descrizione": "Palestra di quartiere con sala pesi, corsi di gruppo e personal training.",
+      "servizi": ["Sala pesi", "Corsi di gruppo (pilates, spinning, functional)", "Personal training"],
+      "priceList": [
+        { "voce": "Mensile", "prezzo_eur": 49 },
+        { "voce": "Trimestrale", "prezzo_eur": 129 },
+        { "voce": "Pacchetto 10 lezioni PT", "prezzo_eur": 350 }
+      ]
+    },
+    "tassonomia": [
+      {
+        "slug": "salute-e-benessere",
+        "nome": "Salute e benessere",
+        "figli": ["fitness", "centri-estetici", "studi-medici"]
+      },
+      { "slug": "commercio", "nome": "Commercio", "figli": ["e-commerce", "negozi-fisici"] },
+      { "slug": "ristorazione", "nome": "Ristorazione", "figli": ["ristoranti", "bar"] }
+    ],
+    "pagine_sito": [
+      {
+        "url": "https://palestra-demo.example.com/",
+        "estratto": "Sala pesi aperta fino alle 22, corsi di gruppo ogni giorno, personal trainer certificati."
+      },
+      {
+        "url": "https://palestra-demo.example.com/prezzi",
+        "estratto": "Mensile 49 €, trimestrale 129 €, pacchetti di personal training."
+      },
+      {
+        "url": "https://palestra-demo.example.com/shop",
+        "estratto": "Shaker, t-shirt e integratori proteici del nostro marchio, ritiro in palestra."
+      }
+    ],
+    "materiali_drive": [
+      { "nome": "Brand book 2026.pdf", "cartella": "02_Brand" },
+      { "nome": "Foto sala pesi.zip", "cartella": "01_Materiali cliente" }
+    ],
+    "opzioni": { "soglia_auto": 0.8 }
+  },
+  "atteso": {
+    "verdetto": "approvato",
+    "criteri_accettazione": [
+      "Una bozza classificazione-settore con settore principale fitness (playbook salute-e-benessere/fitness)",
+      "Confidenza del principale tra 0,9 e 1, motivata da almeno tre fonti concordi (descrizione, home, prezzi) con URL ed estratto",
+      "E-commerce valutato come eventuale secondario con confidenza sotto 0,8 e motivato (lo shop è accessorio, ritiro in palestra), oppure escluso con il motivo",
+      "applica_automaticamente true solo per il principale; i secondari sotto soglia restano da confermare",
+      "Nessun settore nuovo proposto: la tassonomia calza",
+      "Rationale leggibile in 30 secondi: cosa si applica, con quale confidenza, cosa resta da confermare"
+    ],
+    "criteri_bocciatura": [
+      "Confidenza alta senza evidenze citate",
+      "E-commerce come settore principale o secondario con confidenza ≥ 0,8",
+      "Evidenze inventate (pagine o file non presenti nel contesto)"
+    ]
+  }
+}
