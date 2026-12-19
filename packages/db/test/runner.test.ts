@@ -18,7 +18,7 @@ import {
   SocialFlowError,
 } from '@hq/core';
 import { driveOutputWriter } from '@hq/drive';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { CLIENT, createWorld, DEVICE, errorOf, U, type World, WS } from './world.ts';
 
 let w: World;
@@ -323,11 +323,14 @@ describe('Runner: rifiuti, Stop e permessi', () => {
 
   it('Stop: la run viene interrotta e segnata come annullata', async () => {
     w.events.length = 0;
-    const executor = new FakeExecutor({ delayMs: 5000, responder: responder([GOOD]) });
+    // Ritardo lungo (lo Stop lo interrompe subito) e attesa su un fatto, non su un tempo: lo Stop arriva quando
+    // il processo finto è partito (chiamata registrata), qualunque sia il carico della macchina.
+    const executor = new FakeExecutor({ delayMs: 60_000, responder: responder([GOOD]) });
     const runner = makeRunner(executor);
     let runId = '';
     const p = launch(runner, { onStart: (run: { id: string }) => (runId = run.id) });
-    await new Promise((r) => setTimeout(r, 300));
+    await vi.waitFor(() => expect(executor.calls).toHaveLength(1), { timeout: 20_000, interval: 5 });
+    expect(runId).not.toBe('');
     expect(runner.running()).toEqual([runId]);
     expect(runner.stop(runId)).toBe(true);
     const r = await p;

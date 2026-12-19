@@ -49,7 +49,11 @@ export function describeCommand(request: ClaudeRunRequest, command = 'claude'): 
       const v = args[++i] as string;
       shown.push(JSON.stringify(v.length > 70 ? `${v.slice(0, 70)}… (${v.length} caratteri)` : v));
     } else if (a === '--allowedTools' || a === '--disallowedTools') {
-      const v = (args[++i] as string).split(',');
+      // un elenco lungo arriva diviso in più valori dopo lo stesso flag (fino al flag successivo)
+      const values: string[] = [];
+      while (i + 1 < args.length && !(args[i + 1] as string).startsWith('-'))
+        values.push(args[++i] as string);
+      const v = values.join(',').split(',');
       shown.push(v.length > 6 ? `${v.slice(0, 6).join(',')},… (${v.length} strumenti)` : v.join(','));
     }
   }

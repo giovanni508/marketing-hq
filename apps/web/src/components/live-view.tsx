@@ -96,7 +96,7 @@ function RunList({ runs, current }: { runs: RunView[]; current: string | null })
         {runs.map((r) => {
           const st = STATUS[r.run.status] ?? { label: r.run.status, color: '#a2b0c3' };
           return (
-            <li key={r.run.id} className="min-w-64 lg:min-w-0">
+            <li key={r.run.id} className="min-w-[17rem] lg:min-w-0">
               <Link
                 href={`/live/${r.run.id}`}
                 aria-current={current === r.run.id ? 'page' : undefined}
@@ -104,12 +104,17 @@ function RunList({ runs, current }: { runs: RunView[]; current: string | null })
               >
                 <AgentAvatar name={r.agent.name} color={r.agent.color} size={34} />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-semibold">{r.agent.name}</span>
-                  <span className="block truncate text-xs text-text-dim">
+                  <span className="block text-sm font-semibold leading-snug">{r.agent.name}</span>
+                  <span className="block text-xs leading-snug text-text-dim [overflow-wrap:anywhere]">
                     {r.client?.name ?? 'Workspace'} · {relTime(r.run.createdAt, now)}
                   </span>
+                  <Badge color={st.color} className="mt-1.5 lg:hidden">
+                    {st.label}
+                  </Badge>
                 </span>
-                <Badge color={st.color}>{st.label}</Badge>
+                <Badge color={st.color} className="max-lg:hidden">
+                  {st.label}
+                </Badge>
               </Link>
             </li>
           );

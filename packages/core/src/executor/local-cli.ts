@@ -1,5 +1,7 @@
 import { type ChildProcess, type ChildProcessWithoutNullStreams, spawn } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import type {
   ClaudeExecutor,
@@ -8,6 +10,7 @@ import type {
   ClaudeStreamEvent,
 } from '../contracts/ports.ts';
 import { ACTION_GUARD_SCRIPT } from '../guard/files.ts';
+import { resolveSpawnTarget } from './spawn-command.ts';
 import { newParseState, parseStreamLine } from './stream-json.ts';
 
 export interface LocalCliExecutorOptions {
@@ -129,11 +132,48 @@ export const DEFAULT_DISALLOWED_TOOLS: readonly string[] = [
   'Read(**/.env.*)',
 ];
 
-/** Costruisce gli argomenti del CLI. Esportata per i test. */
+/** Oltre questa lunghezza un elenco di strumenti si divide in più argomenti (il flag accetta più valori). */
+const MAX_ARG_CHARS = 800;
+
+function listArgs(flag: string, items: readonly string[]): string[] {
+  const joined = items.join(',');
+  if (joined.length <= MAX_ARG_CHARS) return [flag, joined];
+  const out = [flag];
+  let chunk: string[] = [];
+  let len = 0;
+  for (const item of items) {
+    if (chunk.length > 0 && len + item.length + 1 > MAX_ARG_CHARS) {
+      out.push(chunk.join(','));
+      chunk = [];
+      len = 0;
+    }
+    chunk.push(item);
+    len += item.length + 1;
+  }
+  if (chunk.length > 0) out.push(chunk.join(','));
+  return out;
+}
+
+/**
+ * File che sostituiscono i flag lunghi: il CLI li legge da disco, la riga di comando resta corta (il limite di
+ * Windows è ~32.767 caratteri, ~8.191 con cmd.exe). Verificati con Claude Code 2.1.332: `--append-system-prompt-file`
+ * e `--settings <file>` esistono.
+ */
+export interface ClaudeArgFiles {
+  systemPromptFile?: string;
+  settingsFile?: string;
+}
+
+/**
+ * Costruisce gli argomenti del CLI. Esportata per i test. Senza `files` il system prompt e le impostazioni
+ * sono in linea (solo per i test); `LocalCliExecutor` li passa sempre da file. Il prompt della run non è mai
+ * un argomento: va su stdin.
+ */
 export function buildClaudeArgs(
   request: ClaudeRunRequest,
   options: LocalCliExecutorOptions = {},
   isolation: RunIsolation | null = null,
+  files: ClaudeArgFiles = {},
 ): string[] {
   const args = ['-p', '--output-format', 'stream-json', '--verbose', '--model', request.model];
   // Modalità esplicita: una `defaultMode` permissiva nelle impostazioni personali (es. bypassPermissions)
@@ -150,18 +190,21 @@ export function buildClaudeArgs(
       ...(isolation ?? {}),
       ...(request.actionGuard ? actionGuardSettings(request.actionGuard, options.guardCommand) : {}),
     };
-    args.push('--settings', JSON.stringify(settings));
+    args.push('--settings', files.settingsFile ?? JSON.stringify(settings));
   }
   if (options.disableSlashCommands !== false) args.push('--disable-slash-commands');
-  if (request.systemPrompt.trim()) args.push('--append-system-prompt', request.systemPrompt);
-  if (request.allowedTools.length > 0) args.push('--allowedTools', request.allowedTools.join(','));
+  if (request.systemPrompt.trim()) {
+    if (files.systemPromptFile) args.push('--append-system-prompt-file', files.systemPromptFile);
+    else args.push('--append-system-prompt', request.systemPrompt);
+  }
+  if (request.allowedTools.length > 0) args.push(...listArgs('--allowedTools', request.allowedTools));
   const denied = [
     ...new Set([
       ...(options.disallowedTools ?? DEFAULT_DISALLOWED_TOOLS),
       ...(request.disallowedTools ?? []),
     ]),
   ];
-  if (denied.length > 0) args.push('--disallowedTools', denied.join(','));
+  if (denied.length > 0) args.push(...listArgs('--disallowedTools', denied));
   args.push('--no-session-persistence');
   return args;
 }
@@ -221,7 +264,12 @@ export class LocalCliExecutor implements ClaudeExecutor {
       let stdout = '';
       let child: ChildProcessWithoutNullStreams;
       try {
-        child = spawn(this.command, [...this.baseArgs(), ...args], { env: this.env(), windowsHide: true });
+        const target = resolveSpawnTarget(this.command, [...this.baseArgs(), ...args]);
+        child = spawn(target.file, target.args, {
+          env: this.env(),
+          windowsHide: true,
+          windowsVerbatimArguments: target.windowsVerbatimArguments,
+        });
       } catch {
         resolve({ code: null, stdout: '' });
         return;
@@ -307,14 +355,48 @@ export class LocalCliExecutor implements ClaudeExecutor {
 
   async *run(request: ClaudeRunRequest, signal?: AbortSignal): AsyncIterable<ClaudeStreamEvent> {
     const isolation = await this.isolation(isExecutionRun(request));
-    const args = [...this.baseArgs(), ...buildClaudeArgs(request, this.options, isolation)];
-    const child = spawn(this.command, args, {
-      cwd: request.cwd,
-      env: this.env(),
-      windowsHide: true,
-      // Gruppo di processi proprio (non su Windows), così lo Stop raggiunge anche i figli.
-      detached: process.platform !== 'win32',
-    });
+    // System prompt e impostazioni (guardia, plugin) passano da file temporanei, il prompt da stdin: nessun
+    // argomento cresce con il contenuto della run. `mkdtemp` crea la cartella con permessi 0700 (su Windows dentro
+    // %TEMP% del profilo, che eredita i permessi del solo utente); i file sono in sola lettura (0400: su Windows
+    // l'attributo "sola lettura"): le impostazioni con la guardia non si modificano durante la run.
+    const tmp = mkdtempSync(join(tmpdir(), 'hq-run-'));
+    const cleanup = () => {
+      try {
+        // Su Windows un file ancora aperto dal processo che si sta chiudendo dà EBUSY/EPERM: qualche tentativo.
+        rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+      } catch {
+        /* pulizia best effort: si riprova alla chiusura del processo */
+      }
+    };
+    let child: ChildProcessWithoutNullStreams;
+    try {
+      const files: ClaudeArgFiles = {};
+      if (request.systemPrompt.trim()) {
+        files.systemPromptFile = join(tmp, 'system-prompt.txt');
+        writeFileSync(files.systemPromptFile, request.systemPrompt, { encoding: 'utf8', mode: 0o400 });
+      }
+      if (request.actionGuard || isolation) {
+        files.settingsFile = join(tmp, 'settings.json');
+        const settings = {
+          ...(isolation ?? {}),
+          ...(request.actionGuard ? actionGuardSettings(request.actionGuard, this.options.guardCommand) : {}),
+        };
+        writeFileSync(files.settingsFile, JSON.stringify(settings), { encoding: 'utf8', mode: 0o400 });
+      }
+      const args = [...this.baseArgs(), ...buildClaudeArgs(request, this.options, isolation, files)];
+      const target = resolveSpawnTarget(this.command, args);
+      child = spawn(target.file, target.args, {
+        cwd: request.cwd,
+        env: this.env(),
+        windowsHide: true,
+        windowsVerbatimArguments: target.windowsVerbatimArguments,
+        // Gruppo di processi proprio (non su Windows), così lo Stop raggiunge anche i figli.
+        detached: process.platform !== 'win32',
+      });
+    } catch (e) {
+      cleanup();
+      throw e;
+    }
 
     const queue: ClaudeStreamEvent[] = [];
     let done = false;
@@ -344,8 +426,12 @@ export class LocalCliExecutor implements ClaudeExecutor {
     child.stderr.on('data', (d) => {
       stderrTail = (stderrTail + d.toString()).slice(-2000);
     });
-    child.stdin.on('error', () => {
-      /* il processo può chiudersi prima di leggere tutto lo stdin */
+    child.stdin.on('error', (e: NodeJS.ErrnoException) => {
+      // EPIPE: il processo si è chiuso prima di leggere tutto lo stdin; l'esito lo dice `close` (con lo stderr).
+      // Su Windows la stessa chiusura si vede come `EOF` o `ECONNRESET`; anche dopo uno Stop è normale.
+      if (killedBy || ['EPIPE', 'EOF', 'ERR_STREAM_DESTROYED', 'ECONNRESET'].includes(e.code ?? '')) return;
+      if (!failure) failure = new Error(`scrittura del prompt su stdin non riuscita: ${e.message}`);
+      killProcessTree(child);
     });
     child.stdin.end(request.prompt);
 
@@ -364,6 +450,9 @@ export class LocalCliExecutor implements ClaudeExecutor {
     });
     child.on('close', (code) => {
       rl.close();
+      // Anche qui: se il consumatore ha smesso di leggere prima che il processo finisse, la pulizia del `finally`
+      // può trovare i file ancora aperti (Windows).
+      cleanup();
       if (!failure && killedBy === 'abort') failure = new Error('run interrotta (Stop)');
       else if (!failure && killedBy === 'timeout')
         failure = new Error('run interrotta: tempo massimo superato');
@@ -392,6 +481,7 @@ export class LocalCliExecutor implements ClaudeExecutor {
       clearTimeout(timeout);
       signal?.removeEventListener('abort', onAbort);
       killProcessTree(child);
+      cleanup();
     }
   }
 }

@@ -137,7 +137,8 @@ function Members({ t }: { t: TeamSnapshot }) {
               </Select>
             </div>
             <Button size="sm" disabled={!t.canManage} onClick={() => setEditing(m)}>
-              {m.assignedClientIds.length} clienti assegnati
+              {m.assignedClientIds.length}{' '}
+              {m.assignedClientIds.length === 1 ? 'cliente assegnato' : 'clienti assegnati'}
             </Button>
           </li>
         ))}

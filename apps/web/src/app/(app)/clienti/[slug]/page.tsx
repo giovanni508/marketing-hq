@@ -259,8 +259,10 @@ function DrivePanel({ d, onChange }: { d: ClientDetail; onChange: () => void }) 
                       >
                         <span className="text-text-dim">{fileIcon(f.mimeType)}</span>
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate font-medium">{f.name}</span>
-                          <span className="block truncate text-xs text-text-faint">
+                          <span className="block break-words font-medium [overflow-wrap:anywhere]">
+                            {f.name}
+                          </span>
+                          <span className="block break-words text-xs text-text-faint [overflow-wrap:anywhere]">
                             {f.logicalPath} ·{' '}
                             {f.uploadedByName ? `caricato da ${f.uploadedByName}` : 'prodotto da un agente'} ·{' '}
                             {relTime(f.modifiedAt, now)}

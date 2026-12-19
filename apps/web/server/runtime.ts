@@ -8,6 +8,8 @@ import {
   AgentLauncher,
   AgentRegistry,
   ApprovedActionExecutor,
+  ChatNarrator,
+  ChatService,
   createDefaultHandlers,
   DEMO_USER_IDS,
   type Draft,
@@ -58,7 +60,7 @@ const U = DEMO_USER_IDS;
 const SP = WORKSPACE_IDS.salesProcess;
 const WORKSPACES: readonly Id[] = [WORKSPACE_IDS.salesProcess, WORKSPACE_IDS.giovanni];
 
-const READS = /^(list|get|search|read|monthTotal|memberAccess|dbSize|latest|find)/;
+const READS = /^(list|get|search|read|unread|monthTotal|memberAccess|dbSize|latest|find)/;
 /** Cosa ricaricano le schermate quando un repository scrive (le chiamate senza workspace si propagano a tutti). */
 const REPO_TOPICS: Record<string, Topic[]> = {
   runs: ['runs', 'agents', 'wall'],
@@ -70,6 +72,8 @@ const REPO_TOPICS: Record<string, Topic[]> = {
   learning: ['memory'],
   clients: ['clients', 'agents'],
   workspaces: ['settings'],
+  // la chat: ogni messaggio (o "letto") ricarica canali, conversazioni, non letti e fumetti della Caverna
+  chat: ['chat'],
 };
 
 const workspaceOf = (row: unknown): string => {
@@ -111,6 +115,7 @@ function topicsOfEvent(e: HqEvent): Topic[] {
   if (t.startsWith('run.') || t.startsWith('job.')) return ['runs', 'agents', 'wall'];
   if (t.startsWith('draft.')) return ['drafts', 'agents', 'wall', 'activity'];
   if (t.startsWith('cost.') || t.startsWith('spend.')) return ['wall'];
+  if (t.startsWith('chat.')) return ['chat'];
   return ['activity'];
 }
 
@@ -123,6 +128,10 @@ export interface Runtime {
   readonly hub: Hub;
   readonly bus: EventBus;
   readonly registry: AgentRegistry;
+  /** Chat della squadra: il narratore (collegato al bus) scrive col ruolo service, le persone passano da `chatFor`. */
+  readonly chatNarrator: ChatNarrator;
+  /** Chat come la persona indicata (RLS: un Viewer non scrive, chi è fuori dal workspace non legge). */
+  chatFor(userId: string): ChatService;
   readonly drive: LocalFsDrive;
   readonly driveDir: string;
   readonly ghl: FakeGhlPort;
@@ -187,6 +196,26 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
         `[hq] ${sync.problems.length} manifest scartati: ${sync.problems.map((p) => p.message).join(' | ')}`,
       );
   }
+
+  // --- chat della squadra: il narratore racconta gli eventi del bus (ruolo service: è lavoro del server, mai del
+  // browser); le persone scrivono come se stesse (`chatFor`), con le RLS. Nessun agente legge mai la chat.
+  const serviceChat = new ChatService({ store: service, bus });
+  const chatNarrator = new ChatNarrator({
+    chat: serviceChat,
+    store: service,
+    agents: registry,
+    onError: (e) => console.warn('[hq] chat:', e instanceof Error ? e.message : String(e)),
+  });
+  chatNarrator.attach(bus);
+  const chats = new Map<string, ChatService>();
+  const chatFor = (userId: string): ChatService => {
+    let c = chats.get(userId);
+    if (!c) {
+      c = new ChatService({ store: userStore(userId), bus });
+      chats.set(userId, c);
+    }
+    return c;
+  };
 
   // --- preparazione demo, una sola volta (il database persiste)
   const marker = await sim.db.pg.query<{ n: number }>(
@@ -440,6 +469,7 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
         outputWriter: driveOutputWriter({ drive, store: s.clients }),
         mcpTools: mcpToolPolicies(),
         spendPricer: listinoSpendPricer,
+        chat: chatFor(userId),
       });
       runners.set(userId, r);
     }
@@ -498,6 +528,8 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
     hub,
     bus,
     registry,
+    chatNarrator,
+    chatFor,
     drive,
     driveDir,
     ghl,
@@ -508,7 +540,7 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
     launcher(userId) {
       let l = launchers.get(userId);
       if (!l) {
-        l = new AgentLauncher({ store: userStore(userId), agents: registry });
+        l = new AgentLauncher({ store: userStore(userId), agents: registry, narrator: chatNarrator });
         launchers.set(userId, l);
       }
       return l;
