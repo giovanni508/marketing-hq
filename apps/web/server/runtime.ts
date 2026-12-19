@@ -28,12 +28,12 @@ import {
   WORKSPACE_IDS,
   Worker,
 } from '@hq/core';
-import { CostLedger, costsSpendPolicy } from '@hq/costs';
+import { CostLedger, costsSpendPolicy, listinoSpendPricer } from '@hq/costs';
 import type { PgliteDataStore } from '@hq/db/pglite';
 import { PgGateway, PgliteDataStore as PgliteStoreClass } from '@hq/db/pglite';
 import { driveOutputWriter, ensureClientFolderStructure, LocalFsDrive, writeAgentOutput } from '@hq/drive';
 import type { Topic } from '../src/data/source.ts';
-import { createFakeResponder, creativeEstimate, videoEstimate } from './fake-claude.ts';
+import { createFakeResponder, imageEstimate, videoEstimate } from './fake-claude.ts';
 import { Hub } from './hub.ts';
 import { openSimDb, repoRoot } from './sim-db.ts';
 
@@ -276,9 +276,8 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
     return acc.externalId;
   };
   const imageSpendHandler: ActionHandler = async ({ draft, payload }) => {
-    const p = payload as { immagini?: number; modello?: string; servizio?: string };
-    const images = typeof p.immagini === 'number' ? p.immagini : 1;
-    const est = creativeEstimate(images);
+    const est = imageEstimate(payload);
+    const images = est.images;
     const manifest = registry.get(draft.agentSlug)?.manifest;
     const decision = await spendGate.authorizeSpend({
       workspaceId: draft.workspaceId,
@@ -421,6 +420,7 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
     agents: registry,
     handlers,
     gate: spendGate,
+    spendPricer: listinoSpendPricer,
   });
 
   // --- worker in-process: uno per ogni computer del seed (come l'app desktop di ciascuno)
@@ -439,6 +439,7 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
         playbooks,
         outputWriter: driveOutputWriter({ drive, store: s.clients }),
         mcpTools: mcpToolPolicies(),
+        spendPricer: listinoSpendPricer,
       });
       runners.set(userId, r);
     }

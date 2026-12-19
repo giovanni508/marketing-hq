@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { mcpToolPolicies } from '@hq/connectors';
 import {
   type AgentRunOutputInput,
@@ -1629,5 +1631,288 @@ describe('Esecuzione di SMS (a pagamento): gate di spesa con conferma del Capo',
       { launchedBy: null, jobId: mine!.id, spendConfirmedBy: U.giovanni, deviceId: DEVICE.pcUfficio },
     );
     expect(r.outcome).toBe('delivered');
+  });
+});
+
+describe('controlli di contenuto sulle bozze: tetto di spesa, conteggi, ribilanciamento del budget', () => {
+  const GOOD_TONY = JSON.stringify({ scores: { gancio: 5, cta: 5 }, issues: [], summary: 'ok' });
+  const real = (agent: string, id: string) =>
+    (
+      JSON.parse(
+        readFileSync(fileURLToPath(new URL(`../../../agents/${agent}/agent.json`, import.meta.url)), 'utf8'),
+      ) as { actions: Array<{ id: string }> }
+    ).actions.find((a) => a.id === id) as Record<string, unknown>;
+  const agents = {
+    get: (slug: string) => {
+      const a = w.registry.get(slug);
+      if (!a || slug !== 'tony-stark') return a;
+      const actions = [
+        ...a.manifest.actions,
+        { publishes: false, ...real('tony-stark', 'creativita-statiche') },
+        { publishes: false, ...real('oliver-queen', 'ribilanciamento-budget') },
+      ] as never;
+      return { ...a, manifest: { ...a.manifest, actions } };
+    },
+  };
+  // listino finto: 0,03 € a immagine per flux, nient'altro
+  const spendPricer = (q: { model: string; count?: number }) =>
+    q.model === 'flux-kontext-pro-t2i'
+      ? { eur: 0.03 * (q.count ?? 1), unverified: true }
+      : { eur: null, unverified: true };
+  const statiche = (over: Record<string, unknown> = {}) => ({
+    idVarianti: ['V1', 'V2'],
+    formati: ['1080x1350', '1080x1920'],
+    immagini: 4,
+    servizio: 'muapi',
+    modello: 'flux-kontext-pro-t2i',
+    ...over,
+  });
+  const ribil = (mod: Record<string, unknown>, net: number) => ({
+    periodo_analisi: { da: '2026-12-01', a: '2026-12-14', fonte: 'Insight Meta' },
+    modifiche: [
+      {
+        livello: 'campagna',
+        id: '120200000001',
+        nome: 'Estate',
+        campagna: 'Estate',
+        tipo_budget: 'giornaliero',
+        prima_eur: 20,
+        dopo_eur: 24,
+        variazione_percentuale: 20,
+        in_apprendimento: false,
+        metriche: { periodo: '14 giorni', spesa_eur: 100, risultati: 10 },
+        motivo: 'CPA più basso',
+        ...mod,
+      },
+    ],
+    variazione_netta_giornaliera_eur: net,
+    budget_mensile: { tetto_eur: 1000, speso_eur: 300, proiezione_eur: 800 },
+    effetto_atteso: 'ipotesi',
+    istruzioni_operatore: ['Apri Gestione inserzioni'],
+  });
+  const mk = (actionId: string, level: 'spend', payload: unknown, cost: number | null) =>
+    w.operatore.drafts.create({
+      workspaceId: WS,
+      runId: null,
+      clientId: CLIENT,
+      agentSlug: 'tony-stark',
+      actionId,
+      level,
+      isPublication: false,
+      title: actionId,
+      rationale: 'r',
+      estimatedImpact: null,
+      estimatedCostEur: cost,
+      payload: payload as never,
+      originalPayload: null,
+      diff: null,
+      status: 'pending',
+      decisionReason: null,
+      createdBy: null,
+      executedAt: null,
+      executionResult: null,
+      driveLinks: [],
+      lockedBy: null,
+      lockedUntil: null,
+    });
+
+  it('decideDraft: ribilanciamento con variazione reale fuori limite o prima_eur a 0 non si approva', async () => {
+    const bad = await mk(
+      'ribilanciamento-budget',
+      'spend',
+      ribil({ prima_eur: 20, dopo_eur: 100, variazione_percentuale: 20 }, 80),
+      null,
+    );
+    const err = await decideDraft({ store: w.capo, agents }, bad.id, { status: 'approved' }).catch((e) => e);
+    expect(err).toBeInstanceOf(DraftPayloadError);
+    expect(err.message).toMatch(/oltre il limite di ±50%/);
+    const zero = await mk(
+      'ribilanciamento-budget',
+      'spend',
+      ribil({ prima_eur: 0, dopo_eur: 10, variazione_percentuale: 50 }, 10),
+      null,
+    );
+    expect(
+      (await decideDraft({ store: w.capo, agents }, zero.id, { status: 'approved' }).catch((e) => e)).message,
+    ).toMatch(/prima_eur deve essere maggiore di 0/);
+    const ok = await mk('ribilanciamento-budget', 'spend', ribil({}, 4), null);
+    expect((await decideDraft({ store: w.capo, agents }, ok.id, { status: 'approved' })).status).toBe(
+      'approved',
+    );
+  });
+
+  it('decideDraft: spesa fuori tetto o con conteggi che non tornano non si approva; dentro il tetto sì', async () => {
+    const over = await mk('creativita-statiche', 'spend', statiche(), 3);
+    const pricerOver = () => ({ eur: 3, unverified: false });
+    const e1 = await decideDraft({ store: w.capo, agents, spendPricer: pricerOver }, over.id, {
+      status: 'approved',
+    }).catch((e) => e);
+    expect(e1).toBeInstanceOf(DraftPayloadError);
+    expect(e1.message).toMatch(/fuori tetto/);
+    const count = await mk('creativita-statiche', 'spend', statiche({ immagini: 9 }), 0.12);
+    expect(
+      (
+        await decideDraft({ store: w.capo, agents, spendPricer }, count.id, { status: 'approved' }).catch(
+          (e) => e,
+        )
+      ).message,
+    ).toMatch(/immagini dichiarate 9/);
+    const ok = await mk('creativita-statiche', 'spend', statiche(), 0.12);
+    expect(
+      (await decideDraft({ store: w.capo, agents, spendPricer }, ok.id, { status: 'approved' })).status,
+    ).toBe('approved');
+  });
+
+  it('decideDraft: una modifica che rende sconosciuta una stima nota (modello fuori listino) non si approva', async () => {
+    const d = await mk('creativita-statiche', 'spend', statiche(), 0.12);
+    const err = await decideDraft({ store: w.capo, agents, spendPricer }, d.id, {
+      status: 'edited',
+      payload: statiche({ modello: 'modello-nuovo' }) as never,
+    }).catch((e) => e);
+    expect(err).toBeInstanceOf(DraftPayloadError);
+    expect(err.message).toMatch(/non è più verificabile/);
+    expect((await w.capo.drafts.get(d.id))?.status).toBe('pending');
+    // una bozza nata sconosciuta resta approvabile (conferma del Capo), anche modificata
+    const unknown = await mk('creativita-statiche', 'spend', statiche({ modello: 'modello-nuovo' }), 0.5);
+    expect(
+      (
+        await decideDraft({ store: w.capo, agents, spendPricer }, unknown.id, {
+          status: 'edited',
+          payload: statiche({ modello: 'altro-modello' }) as never,
+        })
+      ).status,
+    ).toBe('edited');
+  });
+
+  it('decideDraft: una modifica che alza il costo oltre la stima salvata non si approva', async () => {
+    const d = await mk('creativita-statiche', 'spend', statiche(), 0.12);
+    const err = await decideDraft({ store: w.capo, agents, spendPricer }, d.id, {
+      status: 'edited',
+      payload: statiche({ idVarianti: ['V1', 'V2', 'V3'], immagini: 6 }) as never,
+    }).catch((e) => e);
+    expect(err).toBeInstanceOf(DraftPayloadError);
+    expect(err.message).toMatch(/supera la stima salvata/);
+  });
+
+  it('decideDraft: le creatività non si approvano se il pacchetto annunci collegato non è approvato', async () => {
+    const pkg = async (status: 'approved' | 'pending', title = 'Pacchetto estate') => {
+      const d = await mk('pacchetto-annunci', 'draft' as never, { varianti: [] }, null);
+      if (status === 'approved') await w.capo.drafts.decide(d.id, { status: 'approved' });
+      return { ...d, title };
+    };
+    const withPkg = (pacchetto: unknown) => statiche({ pacchetto });
+    // pacchetto ancora in attesa: nessuna approvazione della spesa
+    const pending = await pkg('pending');
+    const d1 = await mk(
+      'creativita-statiche',
+      'spend',
+      withPkg({ titolo: 'pacchetto-annunci', stato: 'approvato', draftId: pending.id }),
+      0.12,
+    );
+    const e1 = await decideDraft({ store: w.capo, agents, spendPricer }, d1.id, { status: 'approved' }).catch(
+      (e) => e,
+    );
+    expect(e1).toBeInstanceOf(DraftPayloadError);
+    expect(e1.message).toMatch(/pacchetto annunci collegato non è approvato/);
+    // pacchetto approvato dello stesso cliente: ok
+    const done = await pkg('approved');
+    const d2 = await mk(
+      'creativita-statiche',
+      'spend',
+      withPkg({ titolo: 'pacchetto-annunci', stato: 'approvato', draftId: done.id }),
+      0.12,
+    );
+    expect(
+      (await decideDraft({ store: w.capo, agents, spendPricer }, d2.id, { status: 'approved' })).status,
+    ).toBe('approved');
+    // id inesistente: rifiutato
+    const d3 = await mk(
+      'creativita-statiche',
+      'spend',
+      withPkg({ titolo: 'x', stato: 'approvato', draftId: 'non-esiste' }),
+      0.12,
+    );
+    expect(
+      (
+        await decideDraft({ store: w.capo, agents, spendPricer }, d3.id, { status: 'approved' }).catch(
+          (e) => e,
+        )
+      ).message,
+    ).toMatch(/pacchetto annunci collegato non è approvato/);
+  });
+
+  it('esecuzione: ApprovedActionExecutor rifiuta una spesa fuori tetto prima della presa in carico', async () => {
+    const d = await mk('creativita-statiche', 'spend', statiche(), 3);
+    await w.capo.drafts.decide(d.id, { status: 'approved' });
+    const exec = new ApprovedActionExecutor({
+      store: w.capo,
+      bus: w.bus,
+      agents,
+      handlers: { 'tony-stark.creativita-statiche': async () => ({ result: { ok: true } }) },
+      spendPricer: () => ({ eur: 3, unverified: false }),
+    });
+    expect(await exec.execute(d.id, U.giovanni).catch((e) => e)).toBeInstanceOf(DraftPayloadError);
+    expect(await w.capo.drafts.get(d.id)).toMatchObject({ executionAttempts: 0, status: 'approved' });
+  });
+
+  const spendOut = (payload: unknown, cost: number) =>
+    renderHqOutput({
+      schema: 'hq-output/1',
+      agent: 'tony-stark',
+      automationId: null,
+      status: 'ok',
+      summary: 'Creatività pronte',
+      drafts: [
+        {
+          actionId: 'creativita-statiche',
+          level: 'spend',
+          isPublication: false,
+          title: 'Creatività',
+          payload: payload as never,
+          estimatedCostEur: cost,
+        },
+      ],
+      costEstimate: {
+        service: 'muapi',
+        unit: 'image',
+        quantity: 4,
+        eur: cost,
+        model: 'flux-kontext-pro-t2i',
+      },
+      selfAssessment: { attempt: 1, scores: { gancio: 4.8, cta: 4.8 }, weakest: null, notes: '' },
+    });
+  const launchTony = (executor: FakeExecutor, spendPricerOpt: unknown = spendPricer) =>
+    makeRunner(executor, { agents, spendPricer: spendPricerOpt as never }).launch({
+      workspaceId: WS,
+      agentSlug: 'tony-stark',
+      clientId: CLIENT,
+      automationId: null,
+      launchedBy: U.operatore,
+      deviceId: DEVICE.operatore,
+    });
+
+  it('creazione: la bozza fuori tetto o con i conteggi sbagliati si fa rifare, poi si salva il costo ricalcolato', async () => {
+    const bigOnes = spendOut(statiche({ modello: 'modello-nuovo' }), 3); // fuori listino: vale il dichiarato
+    const wrongCount = spendOut(statiche({ immagini: 9 }), 0.12);
+    const good = spendOut(statiche(), 5); // dichiara più del dovuto: si salva il costo del listino
+    const executor = new FakeExecutor(
+      responder([GOOD_TONY, GOOD_TONY, GOOD_TONY], undefined, [bigOnes, wrongCount, good]),
+    );
+    // la prima dichiara 3 € su un modello fuori listino (sopra il tetto di 2,5 €), la seconda sbaglia i conteggi
+    const r = await launchTony(executor);
+    expect(r.outcome).toBe('delivered');
+    expect(r.run.attempts).toBe(3);
+    const revision = executor.calls.filter((c) => c.meta.phase === 'draft')[1]!.prompt;
+    expect(revision).toMatch(/fuori tetto/);
+    expect(r.drafts[0]?.estimatedCostEur).toBe(0.12);
+  });
+
+  it('creazione: modello fuori listino = stima sconosciuta, resta la stima dichiarata e si segnala la conferma del Capo', async () => {
+    const p = statiche({ modello: 'modello-nuovo' });
+    const r = await launchTony(new FakeExecutor(responder([GOOD_TONY], undefined, [spendOut(p, 0.5)])));
+    expect(r.run.error).toBeNull();
+    expect(r.outcome).toBe('delivered');
+    expect(r.drafts[0]?.estimatedCostEur).toBe(0.5);
+    expect(r.drafts[0]?.rationale).toMatch(/conferma del Capo/);
   });
 });

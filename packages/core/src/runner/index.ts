@@ -6,6 +6,7 @@ export * from './prompt.ts';
 export * from './quality.ts';
 export * from './runner.ts';
 export * from './sms.ts';
+export * from './spend-check.ts';
 export * from './tool-result.ts';
 export * from './untrusted.ts';
 export * from './write-outcome.ts';

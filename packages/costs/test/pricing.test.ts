@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decideSpend, estimateCost, findPrice, PRICE_LIST } from '../src/index.ts';
+import { decideSpend, estimateCost, findPrice, listinoSpendPricer, PRICE_LIST } from '../src/index.ts';
 
 describe('listino', () => {
   it('ogni voce ha fonte, e nulla è marcato confermato senza prova', () => {
@@ -74,5 +74,46 @@ describe('stima', () => {
   it('Higgsfield con i crediti stimati dal connettore', () => {
     const e = estimateCost({ service: 'higgsfield', model: 'qualsiasi', kind: 'image', credits: 10 });
     expect(e.costEur).toBeCloseTo(10 * 0.0704 * 0.95, 4);
+  });
+});
+
+describe('listinoSpendPricer: stima per il controllo delle bozze di spesa', () => {
+  it('immagini e clip a generazione, voce a 1000 caratteri; sempre "da verificare" col listino attuale', () => {
+    expect(
+      listinoSpendPricer({ service: 'muapi', model: 'flux-kontext-pro-t2i', kind: 'image', count: 4 }),
+    ).toEqual({
+      eur: estimateCost({ service: 'muapi', model: 'flux-kontext-pro-t2i', kind: 'image', count: 4 }).costEur,
+      unverified: true,
+    });
+    const clip = listinoSpendPricer({
+      service: 'muapi',
+      model: 'kling-v2.1-pro-i2v',
+      kind: 'video',
+      count: 1,
+      durationSeconds: 5,
+    });
+    expect(clip.eur).toBeCloseTo(0.4 * 0.95, 4);
+    const voce = listinoSpendPricer({
+      service: 'elevenlabs',
+      model: 'eleven_multilingual_v2',
+      kind: 'speech',
+      characters: 2000,
+    });
+    expect(voce.eur).toBeCloseTo(2 * 0.08 * 0.95, 4);
+  });
+
+  it('modello fuori listino o servizio a crediti (Higgsfield): stima sconosciuta (null)', () => {
+    expect(
+      listinoSpendPricer({ service: 'muapi', model: 'modello-nuovo', kind: 'image', count: 1 }).eur,
+    ).toBeNull();
+    expect(
+      listinoSpendPricer({
+        service: 'higgsfield',
+        model: 'qualunque',
+        kind: 'video',
+        count: 1,
+        durationSeconds: 5,
+      }).eur,
+    ).toBeNull();
   });
 });

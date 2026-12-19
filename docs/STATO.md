@@ -43,7 +43,7 @@ _Ultimo aggiornamento: 2026-12-19, architetto (revisione dell'integrazione, `rev
 | backend (2) | Sonnet | `feat/backend-2` → `review/backend-2` | Validazione completa delle bozze (Ajv strict), "da verificare" per Meta, errori nei risultati, impostazioni delle run, `@hq/runtime`, job di pubblicazione dei post | ✅ revisionato (4 correzioni) e unito su `main` (`fa7b02b`) |
 | backend (3) | Sonnet | `feat/backend-3` → `review/backend-3` | Conferma di spesa SMS legata a chi lancia, ripresa delle pubblicazioni senza doppioni, idempotenza ricavata lato server, segmenti SMS, schemi chiusi, test instabile | ✅ revisionato (5 correzioni) e unito su `main` (`5e32bfb`) |
 | prompt-engineer (3) | Opus | `feat/prompts-3` → `review/prompts-3` | `inputSchema` chiusi per le 14 azioni `action`/`spend`, esempi nei prompt, consenso per la voce clonata, stima dei video dalle clip | ✅ revisionato (4 correzioni) e unito su `main` (`28b6d6e`) |
-| backend (4) | Sonnet | `feat/backend-4` | Ribilanciamento ±50% calcolato da prima/dopo, totale delle spese ricalcolato con il listino sotto `cost.maxEur`, conteggi ricalcolati, pacchetto approvato prima delle creatività | ✅ fatto (`d40e55f`), in revisione (il revisore collega anche l'approvazione dell'app a `decideDraft`) |
+| backend (4) | Sonnet | `feat/backend-4` → `review/backend-4` | Ribilanciamento ±50% calcolato da prima/dopo, totale delle spese ricalcolato con il listino sotto `cost.maxEur`, conteggi ricalcolati, pacchetto approvato prima delle creatività | ✅ revisionato (decisione 97, 5 correzioni, approvazione dell'app collegata a `decideDraft`) e unito su `main` |
 | documentazione | Haiku | — | README, changelog | 🕒 a fine fase |
 
 ## Blocchi
@@ -117,6 +117,15 @@ _Chiuse nel blocco di integrazione (`feat/integrazione`, decisioni 36–55)._
 - ✅ Orario o didascalia cambiati nel piano approvato: bozza e job ricreati senza doppioni (85). **Proposta**: RPC `supersede_draft` solo Capo.
 - ✅ Schema chiuso di `crea-workflow-bozza`, schema di `pubblica-post` di Wanda, schema assente che fallisce chiuso fuori dalle run (86). **Da fare (prompt-engineer)**: schema per le 14 azioni `action`/`spend` che ne sono prive (elenco nella decisione 86), altrimenti non si approvano.
 - ✅ Elenco dei plugin riletto prima di ogni run di esecuzione (87); ✅ avvisi di lint; ✅ test instabile spiegato e reso deterministico (88).
+
+### Controlli di contenuto sulle bozze (`feat/backend-4`, decisioni 90–95)
+
+- ✅ `ribilanciamento-budget`: variazione reale ±50%, `prima_eur` > 0, percentuale e variazione netta ricalcolate (91).
+- ✅ Spese con voci di costo: costo ricalcolato col listino (o somma delle voci), conteggi ricalcolati, totale sotto `cost.maxEur`; alla creazione la bozza fuori tetto si fa rifare, poi non si approva né si esegue (92, 93).
+- ✅ `creativita-statiche` e `script-video-ads` solo con pacchetto annunci approvato (94); spesa simulata delle immagini dal `servizio`/`modello` del payload (95).
+- ✅ `BackendService.decideDraftNow` approva con `decideDraft` e il listino; anteprima della spesa coerente con il gate (96). Chi crea un runner reale usa `createLocalRuntime` (il listino è già passato).
+- **Per il prompt-engineer**: rendere obbligatorio `pacchetto` negli schemi di `creativita-statiche` e `script-video-ads` (oggi omettendolo il controllo della 94 non scatta).
+- **Per il prompt-engineer**: dire agli agenti di spesa che il totale si ricalcola e che `estimatedCostEur` deve essere la somma dei costi per voce (la riga generica nel prompt del runner lo dice già).
 
 ### Da adeguare nel frontend (dal blocco di integrazione)
 

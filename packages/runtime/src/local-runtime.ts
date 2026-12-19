@@ -18,8 +18,9 @@ import {
   type MetaConnectionProbe,
   type PlaybookProvider,
   Runner,
+  type SpendPricer,
 } from '@hq/core';
-import { costsSpendPolicy, estimateCost } from '@hq/costs';
+import { costsSpendPolicy, estimateCost, listinoSpendPricer } from '@hq/costs';
 import { driveOutputWriter } from '@hq/drive';
 import { claudeVersionCheck } from './claude-version.ts';
 
@@ -51,6 +52,8 @@ export interface LocalRuntime {
   gate: ActionGate;
   executor: ClaudeExecutor;
   bus: EventBus;
+  /** Listino per ricalcolare il costo delle bozze di spesa: da passare anche a `decideDraft` e `ApprovedActionExecutor`. */
+  spendPricer: SpendPricer;
   /** Versione di Claude Code verificata (lancia `ClaudeVersionError` se manca o è troppo vecchio). */
   checkClaude(): Promise<string>;
   /** Handler dei job per il `Worker`: agent_run, automation, heartbeat e, se c'è la porta Meta, publish. */
@@ -81,6 +84,7 @@ export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
     ...(options.playbooks ? { playbooks: options.playbooks } : {}),
     outputWriter: driveOutputWriter({ drive: options.drive, store: options.store.clients }),
     gate,
+    spendPricer: listinoSpendPricer,
     mcpTools: mcpToolPolicies(),
     mcpServerList: mcpServerNamesFromCli(options.exec ? { exec: options.exec } : {}),
     messageCost: ({ service, segments }) => {
@@ -100,6 +104,7 @@ export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
     gate,
     executor,
     bus,
+    spendPricer: listinoSpendPricer,
     checkClaude,
     handlers: (o = {}) =>
       createDefaultHandlers({

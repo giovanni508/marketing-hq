@@ -63,6 +63,7 @@ import {
 } from './prompt.ts';
 import { effectiveQualityRules, FORMAT_CRITERION, type QualityResult, runQualityCycle } from './quality.ts';
 import { smsSendOf } from './sms.ts';
+import { checkDraftSemantics, type SpendPricer } from './spend-check.ts';
 import { inspectToolResult, type ToolResultVerdict } from './tool-result.ts';
 import { assessWrite, connectorIsIdempotent } from './write-outcome.ts';
 
@@ -102,6 +103,11 @@ export interface RunnerDeps {
    * Stima del costo dei messaggi a pagamento (SMS di GHL, a segmento) dal listino (`estimateCost` di @hq/costs).
    * Senza, la stima è ignota e ogni invio chiede la conferma del Capo (si fallisce chiusi).
    */
+  /**
+   * Listino (`estimateCost` di @hq/costs) per ricalcolare il costo delle bozze di spesa dalla consegna: modello e
+   * quantità del payload, non il costo dichiarato dall'agente. Senza, la stima è sconosciuta (serve la conferma del Capo).
+   */
+  spendPricer?: SpendPricer;
   messageCost?: (q: { service: 'ghl'; segments: number }) => { eur: number | null; unverified: boolean };
   /**
    * Controllo prima di ogni esecuzione (es. versione minima di Claude Code, `assertClaudeVersion` di @hq/runtime):
@@ -281,7 +287,10 @@ export class Runner {
         );
       // schema completo dell'azione, anche dentro `mcp` (es. status "PAUSED"): si fallisce chiusi prima di tutto
       try {
-        assertDraftPayload(approvedAction, approved.payload, 'esecuzione');
+        assertDraftPayload(approvedAction, approved.payload, 'esecuzione', {
+          estimatedCostEur: approved.estimatedCostEur,
+          pricer: this.d.spendPricer,
+        });
       } catch (e) {
         throw new RunnerRefusal('draft_not_executable', (e as Error).message);
       }
@@ -811,6 +820,7 @@ export class Runner {
           manifest,
           automationId: automation?.id ?? null,
           execution: Boolean(approved),
+          spendPricer: this.d.spendPricer,
         });
         // sull'esecuzione di una bozza già approvata non c'è revisore: l'esito è un fatto, non una consegna
         return { issues, skipCritique: parsed.output.status !== 'ok' || Boolean(approved) };
@@ -1220,6 +1230,19 @@ export class Runner {
     for (const d of output.drafts) {
       const action = manifest.actions.find((a) => a.id === d.actionId);
       if (!action) continue; // già escluso dal controllo della consegna
+      // costo della bozza: ricalcolato in codice (listino se conosce le voci, altrimenti somma dei costi per voce)
+      let estimatedCostEur = d.estimatedCostEur;
+      let rationale = d.rationale;
+      if (action.level === 'spend') {
+        const sem = checkDraftSemantics(action, d.payload, {
+          stage: 'creazione',
+          estimatedCostEur: d.estimatedCostEur,
+          pricer: this.d.spendPricer,
+        });
+        if (sem.costEur != null) estimatedCostEur = sem.costEur;
+        if (sem.costUnknown)
+          rationale = `${rationale}\n\nStima non verificabile con il listino (modello fuori listino o a crediti): serve sempre la conferma del Capo.`;
+      }
       const links: DriveLink[] = [];
       for (const f of d.files) {
         const link = await write(f);
@@ -1235,9 +1258,9 @@ export class Runner {
         level: action.level,
         isPublication: action.publishes,
         title: clip(d.title, 200),
-        rationale: d.rationale,
+        rationale,
         estimatedImpact: d.estimatedImpact,
-        estimatedCostEur: d.estimatedCostEur,
+        estimatedCostEur,
         payload: d.payload,
         originalPayload: null,
         diff: null,
