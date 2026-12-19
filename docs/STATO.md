@@ -24,7 +24,8 @@ _Ultimo aggiornamento: 2026-12-18, sessione principale (coordinamento, Opus)_
 |---|---|---|---|---|
 | architetto | Opus | `main` | Monorepo, contratti, schema, RLS, seed | ✅ fatto (`8dcc91e`, 67 test verdi) |
 | artista-3d | Sonnet | `feat/3d` | Kai (postazione Annunci) + Caverna, v1 | ✅ unito su `main` (rubrica 4,0–4,5: sotto soglia) |
-| artista-3d (escalation) | **Opus** | `feat/3d-v2` | Kai v2 "più anime" (rubrica ≥ 4,5) + Caverna arricchita | ✅ unito su `main`; attende l'ok di Giovanni |
+| artista-3d (escalation) | **Opus** | `feat/3d-v2` | Kai v2 "più anime" (rubrica ≥ 4,5) + Caverna arricchita | ✅ unito su `main`, stile approvato |
+| artista-3d (personaggi) | **Opus** | `feat/3d-personaggi` (worktree) | Nilo, Mira, Orso completi; 15 ritratti; colori delle postazioni dal catalogo; tavole del team | 🔨 al lavoro |
 | backend (core) | Sonnet | `feat/backend` | DataStore, registry, runner, executor, gate, coda, scheduler, porte finte | ✅ revisionato (8 correzioni del revisore) e unito su `main` (`63a6fbf`) |
 | backend (moduli) | Sonnet | `feat/backend-moduli` | Drive, memoria + MCP hq-memory, learning, taxonomy, connettori, costi | ✅ revisionato (3 correzioni); entra su `main` tramite `feat/integrazione` |
 | architetto (integrazione) | Opus | `feat/integrazione` → `review/integrazione` | Merge dei moduli, regola di spesa unica, tetto per workspace, `hq-output/1`, esecuzione idempotente, contratti 1.1.0, `AgentLauncher` | 🔨 secondo giro: hook `PreToolUse` che lega la chiamata MCP alla bozza approvata (merge bloccato dal revisore) |
@@ -38,7 +39,7 @@ _Ultimo aggiornamento: 2026-12-18, sessione principale (coordinamento, Opus)_
 ## Blocchi
 
 - Credenziali Supabase, Google, GHL e dati del cliente pilota: vedi `docs/DOMANDE.md`. Nel frattempo si usano servizi simulati.
-- Stile 3D: render v1 in `docs/DOMANDE.md`, in attesa dell'approvazione di Giovanni. Gli altri personaggi non si producono.
+- ✅ Stile 3D approvato (Kai v2): in produzione gli altri personaggi.
 - Escalation registrata: Kai v1 (Sonnet) sotto 4,5 su capelli, deformazioni, ombre e aspetto anime → rifinitura su Opus.
 
 ## Cosa i connettori non permettono (da docs/CONNETTORI.md)
