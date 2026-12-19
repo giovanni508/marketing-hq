@@ -67,7 +67,8 @@
   ],
   "prop": {
     "type": "rt_holo_invoice",
-    "hand": "L"
+    "hand": "L",
+    "holo_boost": true
   },
   "pose": "hold_L",
   "expression": {
