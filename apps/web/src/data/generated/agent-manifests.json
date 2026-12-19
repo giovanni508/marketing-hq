@@ -150,7 +150,7 @@
           "gmail"
         ],
         "level": "draft",
-        "phase1": "coming_soon",
+        "phase1": "active",
         "defaultEnabled": false,
         "outputFolder": null,
         "options": {}
@@ -203,8 +203,8 @@
           "google-drive"
         ],
         "level": "draft",
-        "phase1": "coming_soon",
-        "defaultEnabled": false,
+        "phase1": "active",
+        "defaultEnabled": true,
         "outputFolder": "06_Report",
         "options": {}
       }
@@ -223,13 +223,21 @@
           "type": "object",
           "title": "Obiettivi KPI (CPL, ROAS, CAC)",
           "default": {}
+        },
+        "volume_minimo_lead": {
+          "type": "integer",
+          "title": "Lead minimi per giudicare una variazione",
+          "minimum": 1,
+          "maximum": 500,
+          "default": 10
         }
       },
       "additionalProperties": false
     },
     "optionDefaults": {
       "valuta": "EUR",
-      "kpi_obiettivo": {}
+      "kpi_obiettivo": {},
+      "volume_minimo_lead": 10
     },
     "automations": [
       {
@@ -247,8 +255,8 @@
           "google-drive"
         ],
         "level": "draft",
-        "phase1": "coming_soon",
-        "defaultEnabled": false,
+        "phase1": "active",
+        "defaultEnabled": true,
         "outputFolder": "06_Report",
         "options": {}
       },
@@ -266,8 +274,8 @@
           "meta-ads"
         ],
         "level": "draft",
-        "phase1": "coming_soon",
-        "defaultEnabled": false,
+        "phase1": "active",
+        "defaultEnabled": true,
         "outputFolder": "06_Report",
         "options": {}
       },
@@ -304,8 +312,8 @@
           "ghl"
         ],
         "level": "read",
-        "phase1": "coming_soon",
-        "defaultEnabled": false,
+        "phase1": "active",
+        "defaultEnabled": true,
         "outputFolder": "06_Report",
         "options": {
           "calo_percentuale_alert": 20
@@ -319,11 +327,18 @@
       "properties": {
         "competitor_extra": {
           "type": "array",
-          "title": "Competitor aggiuntivi da monitorare",
+          "title": "Competitor aggiuntivi da monitorare (nome e sito o pagina Facebook)",
           "items": {
             "type": "string"
           },
           "default": []
+        },
+        "raggio_km": {
+          "type": "integer",
+          "title": "Raggio della concorrenza locale (km)",
+          "minimum": 1,
+          "maximum": 50,
+          "default": 7
         },
         "paese_ad_library": {
           "type": "string",
@@ -335,6 +350,7 @@
     },
     "optionDefaults": {
       "competitor_extra": [],
+      "raggio_km": 7,
       "paese_ad_library": "IT"
     },
     "automations": [
@@ -352,8 +368,8 @@
           "meta-ads"
         ],
         "level": "draft",
-        "phase1": "coming_soon",
-        "defaultEnabled": false,
+        "phase1": "active",
+        "defaultEnabled": true,
         "outputFolder": "03_Marketing/Analisi concorrenza",
         "options": {
           "max_competitor": 5
@@ -372,7 +388,7 @@
           "meta-ads"
         ],
         "level": "read",
-        "phase1": "coming_soon",
+        "phase1": "active",
         "defaultEnabled": false,
         "outputFolder": "03_Marketing/Analisi concorrenza",
         "options": {
@@ -409,8 +425,8 @@
           "meta-ads"
         ],
         "level": "draft",
-        "phase1": "coming_soon",
-        "defaultEnabled": false,
+        "phase1": "active",
+        "defaultEnabled": true,
         "outputFolder": "03_Marketing/Analisi concorrenza",
         "options": {}
       }
@@ -681,6 +697,11 @@
     "options": {
       "type": "object",
       "properties": {
+        "lingua_origine": {
+          "type": "string",
+          "title": "Lingua di partenza",
+          "default": "it"
+        },
         "lingue_destinazione": {
           "type": "array",
           "title": "Lingue di destinazione",
@@ -695,6 +716,7 @@
       "additionalProperties": false
     },
     "optionDefaults": {
+      "lingua_origine": "it",
       "lingue_destinazione": [
         "en"
       ]
@@ -711,8 +733,8 @@
           "hq-memory"
         ],
         "level": "draft",
-        "phase1": "coming_soon",
-        "defaultEnabled": false,
+        "phase1": "active",
+        "defaultEnabled": true,
         "outputFolder": "03_Marketing",
         "options": {}
       },
@@ -727,8 +749,8 @@
           "hq-memory"
         ],
         "level": "draft",
-        "phase1": "coming_soon",
-        "defaultEnabled": false,
+        "phase1": "active",
+        "defaultEnabled": true,
         "outputFolder": "05_Sito e SEO",
         "options": {}
       },
@@ -744,7 +766,7 @@
           "hq-memory"
         ],
         "level": "read",
-        "phase1": "coming_soon",
+        "phase1": "active",
         "defaultEnabled": false,
         "outputFolder": "03_Marketing",
         "options": {}
@@ -815,8 +837,8 @@
           "elevenlabs"
         ],
         "level": "draft",
-        "phase1": "coming_soon",
-        "defaultEnabled": false,
+        "phase1": "active",
+        "defaultEnabled": true,
         "outputFolder": "08_Audio e voce",
         "options": {}
       }
@@ -844,13 +866,21 @@
           "type": "string",
           "title": "Cartella dei workflow in GHL",
           "default": "HQ Lab"
+        },
+        "giorni_workflow_fermo": {
+          "type": "integer",
+          "title": "Giorni dopo cui un workflow in bozza è \"fermo\" (audit)",
+          "minimum": 30,
+          "maximum": 365,
+          "default": 90
         }
       },
       "additionalProperties": false
     },
     "optionDefaults": {
       "prefisso": "[HQ]",
-      "cartella_workflow": "HQ Lab"
+      "cartella_workflow": "HQ Lab",
+      "giorni_workflow_fermo": 90
     },
     "automations": [
       {
@@ -984,7 +1014,7 @@
           "ghl"
         ],
         "level": "read",
-        "phase1": "coming_soon",
+        "phase1": "active",
         "defaultEnabled": false,
         "outputFolder": "06_Report",
         "options": {}
@@ -1056,7 +1086,7 @@
           "meta-ads"
         ],
         "level": "draft",
-        "phase1": "coming_soon",
+        "phase1": "active",
         "defaultEnabled": false,
         "outputFolder": "04_Social",
         "options": {
@@ -1097,8 +1127,8 @@
           "meta-ads"
         ],
         "level": "draft",
-        "phase1": "coming_soon",
-        "defaultEnabled": false,
+        "phase1": "active",
+        "defaultEnabled": true,
         "outputFolder": "04_Social",
         "options": {}
       },
@@ -1134,7 +1164,7 @@
           "hq-memory"
         ],
         "level": "draft",
-        "phase1": "coming_soon",
+        "phase1": "active",
         "defaultEnabled": false,
         "outputFolder": "06_Report",
         "options": {}
@@ -1148,6 +1178,8 @@
         "aliquota_iva": {
           "type": "number",
           "title": "Aliquota IVA (%)",
+          "minimum": 0,
+          "maximum": 22,
           "default": 22
         },
         "validita_preventivo_giorni": {
@@ -1177,8 +1209,8 @@
           "google-drive"
         ],
         "level": "draft",
-        "phase1": "coming_soon",
-        "defaultEnabled": false,
+        "phase1": "active",
+        "defaultEnabled": true,
         "outputFolder": "07_Preventivi e fatture",
         "options": {}
       },
@@ -1231,8 +1263,8 @@
           "ghl"
         ],
         "level": "read",
-        "phase1": "coming_soon",
-        "defaultEnabled": false,
+        "phase1": "active",
+        "defaultEnabled": true,
         "outputFolder": "07_Preventivi e fatture",
         "options": {}
       }
@@ -1267,8 +1299,8 @@
           "agents"
         ],
         "level": "draft",
-        "phase1": "coming_soon",
-        "defaultEnabled": false,
+        "phase1": "active",
+        "defaultEnabled": true,
         "outputFolder": null,
         "options": {}
       },
@@ -1285,8 +1317,8 @@
           "agents"
         ],
         "level": "draft",
-        "phase1": "coming_soon",
-        "defaultEnabled": false,
+        "phase1": "active",
+        "defaultEnabled": true,
         "outputFolder": null,
         "options": {}
       }
@@ -1306,12 +1338,20 @@
           "minimum": 5,
           "maximum": 50,
           "default": 20
+        },
+        "risultati_minimi": {
+          "type": "integer",
+          "title": "Risultati minimi per giudicare un gruppo nel periodo",
+          "minimum": 1,
+          "maximum": 50,
+          "default": 3
         }
       },
       "additionalProperties": false
     },
     "optionDefaults": {
-      "variazione_budget_max_percentuale": 20
+      "variazione_budget_max_percentuale": 20,
+      "risultati_minimi": 3
     },
     "automations": [
       {
@@ -1327,8 +1367,8 @@
           "meta-ads"
         ],
         "level": "read",
-        "phase1": "coming_soon",
-        "defaultEnabled": false,
+        "phase1": "active",
+        "defaultEnabled": true,
         "outputFolder": "03_Marketing/Ads Meta",
         "options": {}
       },
@@ -1363,8 +1403,8 @@
           "meta-ads"
         ],
         "level": "read",
-        "phase1": "coming_soon",
-        "defaultEnabled": false,
+        "phase1": "active",
+        "defaultEnabled": true,
         "outputFolder": "03_Marketing/Ads Meta",
         "options": {
           "spesa_ferma_ore": 6,
@@ -1410,6 +1450,10 @@
         "area_geografica": {
           "type": "string",
           "title": "Area geografica (SEO locale)"
+        },
+        "file_posizionamenti": {
+          "type": "string",
+          "title": "File con posizioni e volumi (export di Search Console o di uno strumento SEO su Drive)"
         }
       },
       "additionalProperties": false
@@ -1431,8 +1475,8 @@
           "web"
         ],
         "level": "draft",
-        "phase1": "coming_soon",
-        "defaultEnabled": false,
+        "phase1": "active",
+        "defaultEnabled": true,
         "outputFolder": "05_Sito e SEO",
         "options": {}
       },
@@ -1449,8 +1493,8 @@
           "web"
         ],
         "level": "draft",
-        "phase1": "coming_soon",
-        "defaultEnabled": false,
+        "phase1": "active",
+        "defaultEnabled": true,
         "outputFolder": "05_Sito e SEO",
         "options": {
           "articoli_al_mese": 4
@@ -1487,7 +1531,7 @@
           "web"
         ],
         "level": "read",
-        "phase1": "coming_soon",
+        "phase1": "active",
         "defaultEnabled": false,
         "outputFolder": "05_Sito e SEO",
         "options": {
@@ -1513,7 +1557,19 @@
         },
         "offerta": {
           "type": "string",
-          "title": "Offerta o lead magnet"
+          "title": "Offerta o lead magnet (dal listino o dal brief)"
+        },
+        "url_pagina": {
+          "type": "string",
+          "title": "Pagina da analizzare (audit di conversione)",
+          "format": "uri"
+        },
+        "email_nella_sequenza": {
+          "type": "integer",
+          "title": "Email nella sequenza",
+          "minimum": 1,
+          "maximum": 10,
+          "default": 4
         },
         "stile_design": {
           "type": "string",
@@ -1523,7 +1579,8 @@
       "additionalProperties": false
     },
     "optionDefaults": {
-      "obiettivo": "lead"
+      "obiettivo": "lead",
+      "email_nella_sequenza": 4
     },
     "automations": [
       {
@@ -1538,8 +1595,8 @@
           "playbook"
         ],
         "level": "draft",
-        "phase1": "coming_soon",
-        "defaultEnabled": false,
+        "phase1": "active",
+        "defaultEnabled": true,
         "outputFolder": "05_Sito e SEO",
         "options": {}
       },
@@ -1555,8 +1612,8 @@
           "hq-memory"
         ],
         "level": "draft",
-        "phase1": "coming_soon",
-        "defaultEnabled": false,
+        "phase1": "active",
+        "defaultEnabled": true,
         "outputFolder": "05_Sito e SEO",
         "options": {}
       },
@@ -1572,8 +1629,8 @@
           "google-drive"
         ],
         "level": "draft",
-        "phase1": "coming_soon",
-        "defaultEnabled": false,
+        "phase1": "active",
+        "defaultEnabled": true,
         "outputFolder": "03_Marketing/Strategie",
         "options": {}
       },
@@ -1588,8 +1645,8 @@
           "web"
         ],
         "level": "draft",
-        "phase1": "coming_soon",
-        "defaultEnabled": false,
+        "phase1": "active",
+        "defaultEnabled": true,
         "outputFolder": "05_Sito e SEO",
         "options": {}
       }
@@ -1620,6 +1677,11 @@
           "type": "string",
           "title": "Orari di risposta del cliente",
           "default": "lun-ven 9-19"
+        },
+        "link_prenotazione": {
+          "type": "string",
+          "title": "Link per prenotare (prova o appuntamento)",
+          "format": "uri"
         }
       },
       "additionalProperties": false
@@ -1645,8 +1707,8 @@
           "ghl"
         ],
         "level": "draft",
-        "phase1": "coming_soon",
-        "defaultEnabled": false,
+        "phase1": "active",
+        "defaultEnabled": true,
         "outputFolder": null,
         "options": {}
       },
@@ -1663,8 +1725,8 @@
           "ghl"
         ],
         "level": "read",
-        "phase1": "coming_soon",
-        "defaultEnabled": false,
+        "phase1": "active",
+        "defaultEnabled": true,
         "outputFolder": null,
         "options": {
           "etichette": [
@@ -1708,8 +1770,8 @@
           "ghl"
         ],
         "level": "read",
-        "phase1": "coming_soon",
-        "defaultEnabled": false,
+        "phase1": "active",
+        "defaultEnabled": true,
         "outputFolder": null,
         "options": {}
       }
@@ -2032,8 +2094,8 @@
           "playbook"
         ],
         "level": "draft",
-        "phase1": "coming_soon",
-        "defaultEnabled": false,
+        "phase1": "active",
+        "defaultEnabled": true,
         "outputFolder": "04_Social/Piani editoriali",
         "options": {
           "periodo": "mese successivo"
@@ -2090,8 +2152,8 @@
           "meta-ads"
         ],
         "level": "draft",
-        "phase1": "coming_soon",
-        "defaultEnabled": false,
+        "phase1": "active",
+        "defaultEnabled": true,
         "outputFolder": "06_Report",
         "options": {}
       }
