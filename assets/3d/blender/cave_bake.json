@@ -1,0 +1,9 @@
+{
+ "lightmap_file": "out/cave/cave_lightmap.webp",
+ "lightmap_size": 2048,
+ "lightmap_scale": 4.72602,
+ "lightmap_uv": "TEXCOORD_1 (UV 'Lightmap')",
+ "ao_file": "nel GLB: occlusionTexture, texCoord 1",
+ "ao_size": 2048,
+ "note": "valore lineare dell'irradianza = sRGB->lineare(texel) * lightmap_scale; in three.js material.lightMap = tex (colorSpace SRGB, channel 1), lightMapIntensity = lightmap_scale * PI"
+}

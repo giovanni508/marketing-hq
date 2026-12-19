@@ -1,12 +1,283 @@
 {
-  "triangles": 28748,
-  "budget_triangles_max": 80000,
-  "budget_ok": true,
-  "file_bytes": 524996,
+  "version": "v3-realistica",
+  "triangles": 68638,
+  "budget_triangles_max": 120000,
+  "budget_triangles_ok": true,
+  "file_bytes": 2535344,
+  "budget_bytes_max": 8388608,
+  "budget_bytes_ok": true,
   "draco": true,
-  "objects": 57,
-  "meshes": 33,
-  "materials": 103,
+  "texture_format": "image/webp (EXT_texture_webp)",
+  "images": [
+    {
+      "name": "T_paint_n",
+      "mime": "image/webp",
+      "bytes": 2746
+    },
+    {
+      "name": "cave_ao",
+      "mime": "image/webp",
+      "bytes": 350320
+    },
+    {
+      "name": "T_paint_bc",
+      "mime": "image/webp",
+      "bytes": 4006
+    },
+    {
+      "name": "T_paint_mr",
+      "mime": "image/webp",
+      "bytes": 2706
+    },
+    {
+      "name": "T_floor_n",
+      "mime": "image/webp",
+      "bytes": 6128
+    },
+    {
+      "name": "T_floor_bc",
+      "mime": "image/webp",
+      "bytes": 4786
+    },
+    {
+      "name": "T_floor_mr",
+      "mime": "image/webp",
+      "bytes": 23972
+    },
+    {
+      "name": "T_panel_n",
+      "mime": "image/webp",
+      "bytes": 22594
+    },
+    {
+      "name": "T_panel_bc",
+      "mime": "image/webp",
+      "bytes": 8812
+    },
+    {
+      "name": "T_panel_mr",
+      "mime": "image/webp",
+      "bytes": 14952
+    },
+    {
+      "name": "T_grate_n",
+      "mime": "image/webp",
+      "bytes": 29554
+    },
+    {
+      "name": "T_grate_bc",
+      "mime": "image/webp",
+      "bytes": 11276
+    },
+    {
+      "name": "T_grate_mr",
+      "mime": "image/webp",
+      "bytes": 20274
+    },
+    {
+      "name": "T_steel_n",
+      "mime": "image/webp",
+      "bytes": 784
+    },
+    {
+      "name": "T_steel_bc",
+      "mime": "image/webp",
+      "bytes": 2574
+    },
+    {
+      "name": "T_steel_mr",
+      "mime": "image/webp",
+      "bytes": 4626
+    },
+    {
+      "name": "T_hazard_n",
+      "mime": "image/webp",
+      "bytes": 254
+    },
+    {
+      "name": "T_hazard_bc",
+      "mime": "image/webp",
+      "bytes": 8742
+    },
+    {
+      "name": "T_hazard_mr",
+      "mime": "image/webp",
+      "bytes": 3342
+    },
+    {
+      "name": "T_rock_n",
+      "mime": "image/webp",
+      "bytes": 390348
+    },
+    {
+      "name": "T_rock_bc",
+      "mime": "image/webp",
+      "bytes": 351590
+    },
+    {
+      "name": "T_rock_mr",
+      "mime": "image/webp",
+      "bytes": 59612
+    },
+    {
+      "name": "T_concrete_n",
+      "mime": "image/webp",
+      "bytes": 52012
+    },
+    {
+      "name": "T_concrete_bc",
+      "mime": "image/webp",
+      "bytes": 29006
+    },
+    {
+      "name": "T_concrete_mr",
+      "mime": "image/webp",
+      "bytes": 10936
+    }
+  ],
+  "objects": 62,
+  "meshes": 38,
+  "materials": 110,
+  "material_kinds": {
+    "pbr": [
+      "cave_cardboard",
+      "cave_concrete",
+      "cave_concrete_dark",
+      "cave_floor",
+      "cave_floor_dark",
+      "cave_grate",
+      "cave_hazard",
+      "cave_paint_dark",
+      "cave_paint_light",
+      "cave_paint_mid",
+      "cave_paint_red",
+      "cave_paint_yellow",
+      "cave_panel",
+      "cave_panel_dark",
+      "cave_plastic",
+      "cave_rock",
+      "cave_rock_dark",
+      "cave_rubber",
+      "cave_steel"
+    ],
+    "glass": [
+      "cave_glass"
+    ],
+    "lamp": [
+      "cave_lamp"
+    ],
+    "neon": [
+      "cave_led_green",
+      "cave_led_red",
+      "cave_neon_amber",
+      "cave_neon_cyan",
+      "cave_neon_default",
+      "cave_neon_floor",
+      "cave_neon_floor_cyan",
+      "neon_station_01",
+      "neon_station_02",
+      "neon_station_03",
+      "neon_station_04",
+      "neon_station_05",
+      "neon_station_06",
+      "neon_station_07",
+      "neon_station_08",
+      "neon_station_09",
+      "neon_station_10",
+      "neon_station_11",
+      "neon_station_12",
+      "neon_station_13",
+      "neon_station_14",
+      "neon_station_15",
+      "neon_station_16",
+      "neon_station_17",
+      "neon_station_18",
+      "neon_station_19",
+      "neon_station_20",
+      "neon_station_21",
+      "neon_station_22",
+      "neon_station_23",
+      "neon_station_24"
+    ],
+    "additive": [
+      "fx_ceiling",
+      "fx_console",
+      "fx_haze",
+      "fx_holo_beam",
+      "fx_holo_globe",
+      "fx_holo_table",
+      "fx_holo_terrain",
+      "fx_kpi_glow",
+      "fx_station_01",
+      "fx_station_02",
+      "fx_station_03",
+      "fx_station_04",
+      "fx_station_05",
+      "fx_station_06",
+      "fx_station_07",
+      "fx_station_08",
+      "fx_station_09",
+      "fx_station_10",
+      "fx_station_11",
+      "fx_station_12",
+      "fx_station_13",
+      "fx_station_14",
+      "fx_station_15",
+      "fx_station_16",
+      "fx_station_17",
+      "fx_station_18",
+      "fx_station_19"
+    ],
+    "screen": [
+      "screen_archive",
+      "screen_console",
+      "screen_console_left",
+      "screen_console_right",
+      "screen_kpi_wall",
+      "screen_maps",
+      "screen_maps_wall",
+      "screen_station_01",
+      "screen_station_02",
+      "screen_station_03",
+      "screen_station_04",
+      "screen_station_05",
+      "screen_station_06",
+      "screen_station_07",
+      "screen_station_08",
+      "screen_station_09",
+      "screen_station_10",
+      "screen_station_11",
+      "screen_station_12",
+      "screen_station_13",
+      "screen_station_14",
+      "screen_station_15",
+      "screen_station_16",
+      "screen_station_17",
+      "screen_station_18",
+      "screen_station_19",
+      "screen_station_20",
+      "screen_station_21",
+      "screen_station_22",
+      "screen_station_23",
+      "screen_station_24"
+    ]
+  },
+  "occlusion": {
+    "materials": 19,
+    "texCoord": [
+      1
+    ],
+    "note": "AO cotto con Cycles sulla seconda UV (TEXCOORD_1)"
+  },
+  "lightmap": {
+    "lightmap_file": "out/cave/cave_lightmap.webp",
+    "lightmap_size": 2048,
+    "lightmap_scale": 4.72602,
+    "lightmap_uv": "TEXCOORD_1 (UV 'Lightmap')",
+    "ao_file": "nel GLB: occlusionTexture, texCoord 1",
+    "ao_size": 2048,
+    "note": "valore lineare dell'irradianza = sRGB->lineare(texel) * lightmap_scale; in three.js material.lightMap = tex (colorSpace SRGB, channel 1), lightMapIntensity = lightmap_scale * PI"
+  },
   "screens": [
     "screen_archive",
     "screen_console",
@@ -92,84 +363,1540 @@
     "station_23",
     "station_24"
   ],
-  "scale": "1 unita' = 1 metro, Y su, nord = +Z glTF negativo (il fondo con la parete KPI e' a -Z in glTF; nel .blend e' +Y)",
-  "lighting": "Colori toon piatti + luci semplici documentate (nessun bake in texture: vedi README, 'Bake'). Luci consigliate per R3F:",
-  "recommended_lights": [
+  "scale": "1 unita' = 1 metro, Y su; il fondo con la parete KPI e' a -Z in glTF (nel .blend e' +Y)",
+  "recommended_camera": {
+    "position": [
+      0,
+      7.6,
+      15.5
+    ],
+    "target": [
+      0,
+      2.2,
+      -4.0
+    ],
+    "fov_vertical_deg": 49
+  },
+  "fog": {
+    "type": "exp2",
+    "color": "#141B33",
+    "density": 0.022,
+    "note": "nebbia leggera (nel render: volume reale). In R3F <fogExp2 attach='fog' args={['#141B33', 0.022]} />"
+  },
+  "tone_mapping": "ACESFilmic o AgX, exposure ~1.0; outputColorSpace sRGB",
+  "bloom": {
+    "threshold": 0.85,
+    "strength": 0.6,
+    "radius": 0.4,
+    "note": "sugli emissivi (neon, schermi, lampade): UnrealBloomPass o <Bloom> di postprocessing"
+  },
+  "environment": "envMap a bassa intensita' (0.25-0.4) per i riflessi di metallo e pavimento: es. <Environment preset='warehouse' environmentIntensity={0.3} />",
+  "realtime_lights": "Illuminazione diffusa gia' cotta: in tempo reale solo poche luci leggere per i personaggi toon (vedi README).",
+  "lights_used_for_bake_and_render": [
     {
-      "name": "LGT_Key_Sun",
-      "type": "SUN",
+      "name": "LGT_Spot_Ring_00",
+      "type": "SPOT",
       "location": [
-        0.0,
-        -6.24,
-        10.92
+        11.876,
+        3.182,
+        8.106
       ],
-      "energy": 2.2,
+      "energy_w": 1581.8,
       "color": [
         1.0,
-        0.95,
-        0.9
+        0.86,
+        0.7
       ],
-      "rotation_deg": [
-        52,
-        0,
-        -20
-      ]
+      "aim": [
+        -0.329,
+        -0.088,
+        -0.94
+      ],
+      "spot_deg": 38
     },
     {
-      "name": "LGT_Kpi_Wash",
-      "type": "AREA",
+      "name": "LGT_Spot_Ring_01",
+      "type": "SPOT",
+      "location": [
+        8.693,
+        8.693,
+        8.106
+      ],
+      "energy_w": 1581.8,
+      "color": [
+        1.0,
+        0.86,
+        0.7
+      ],
+      "aim": [
+        -0.241,
+        -0.241,
+        -0.94
+      ],
+      "spot_deg": 38
+    },
+    {
+      "name": "LGT_Spot_Ring_02",
+      "type": "SPOT",
+      "location": [
+        3.182,
+        11.876,
+        8.106
+      ],
+      "energy_w": 1581.8,
+      "color": [
+        1.0,
+        0.86,
+        0.7
+      ],
+      "aim": [
+        -0.088,
+        -0.329,
+        -0.94
+      ],
+      "spot_deg": 38
+    },
+    {
+      "name": "LGT_Spot_Ring_03",
+      "type": "SPOT",
+      "location": [
+        -3.182,
+        11.876,
+        8.106
+      ],
+      "energy_w": 1581.8,
+      "color": [
+        1.0,
+        0.86,
+        0.7
+      ],
+      "aim": [
+        0.088,
+        -0.329,
+        -0.94
+      ],
+      "spot_deg": 38
+    },
+    {
+      "name": "LGT_Spot_Ring_04",
+      "type": "SPOT",
+      "location": [
+        -8.693,
+        8.693,
+        8.106
+      ],
+      "energy_w": 1581.8,
+      "color": [
+        1.0,
+        0.86,
+        0.7
+      ],
+      "aim": [
+        0.241,
+        -0.241,
+        -0.94
+      ],
+      "spot_deg": 38
+    },
+    {
+      "name": "LGT_Spot_Ring_05",
+      "type": "SPOT",
+      "location": [
+        -11.876,
+        3.182,
+        8.106
+      ],
+      "energy_w": 1581.8,
+      "color": [
+        1.0,
+        0.86,
+        0.7
+      ],
+      "aim": [
+        0.329,
+        -0.088,
+        -0.94
+      ],
+      "spot_deg": 38
+    },
+    {
+      "name": "LGT_Spot_Ring_06",
+      "type": "SPOT",
+      "location": [
+        -11.876,
+        -3.182,
+        8.106
+      ],
+      "energy_w": 1581.8,
+      "color": [
+        1.0,
+        0.86,
+        0.7
+      ],
+      "aim": [
+        0.329,
+        0.088,
+        -0.94
+      ],
+      "spot_deg": 38
+    },
+    {
+      "name": "LGT_Spot_Ring_07",
+      "type": "SPOT",
+      "location": [
+        -8.693,
+        -8.693,
+        8.106
+      ],
+      "energy_w": 1581.8,
+      "color": [
+        1.0,
+        0.86,
+        0.7
+      ],
+      "aim": [
+        0.241,
+        0.241,
+        -0.94
+      ],
+      "spot_deg": 38
+    },
+    {
+      "name": "LGT_Spot_Ring_08",
+      "type": "SPOT",
+      "location": [
+        -3.182,
+        -11.876,
+        8.106
+      ],
+      "energy_w": 1581.8,
+      "color": [
+        1.0,
+        0.86,
+        0.7
+      ],
+      "aim": [
+        0.088,
+        0.329,
+        -0.94
+      ],
+      "spot_deg": 38
+    },
+    {
+      "name": "LGT_Spot_Ring_09",
+      "type": "SPOT",
+      "location": [
+        3.182,
+        -11.876,
+        8.106
+      ],
+      "energy_w": 1581.8,
+      "color": [
+        1.0,
+        0.86,
+        0.7
+      ],
+      "aim": [
+        -0.088,
+        0.329,
+        -0.94
+      ],
+      "spot_deg": 38
+    },
+    {
+      "name": "LGT_Spot_Ring_10",
+      "type": "SPOT",
+      "location": [
+        8.693,
+        -8.693,
+        8.106
+      ],
+      "energy_w": 1581.8,
+      "color": [
+        1.0,
+        0.86,
+        0.7
+      ],
+      "aim": [
+        -0.241,
+        0.241,
+        -0.94
+      ],
+      "spot_deg": 38
+    },
+    {
+      "name": "LGT_Spot_Ring_11",
+      "type": "SPOT",
+      "location": [
+        11.876,
+        -3.182,
+        8.106
+      ],
+      "energy_w": 1581.8,
+      "color": [
+        1.0,
+        0.86,
+        0.7
+      ],
+      "aim": [
+        -0.329,
+        0.088,
+        -0.94
+      ],
+      "spot_deg": 38
+    },
+    {
+      "name": "LGT_Spot_Console",
+      "type": "SPOT",
       "location": [
         0.0,
-        9.36,
-        7.800000000000001
+        0.0,
+        10.14
       ],
-      "energy": 3000,
+      "energy_w": 3163.7,
       "color": [
-        0.45,
-        0.6,
+        0.62,
+        0.82,
         1.0
       ],
-      "rotation_deg": [
-        -70,
+      "aim": [
         0,
-        0
-      ]
+        0.05,
+        -1
+      ],
+      "spot_deg": 26
     },
     {
-      "name": "LGT_Console",
+      "name": "LGT_Station_01",
       "type": "POINT",
       "location": [
-        0.0,
-        0.0,
-        3.12
+        -0.135,
+        8.487,
+        1.693
       ],
-      "energy": 800,
+      "energy_w": 36.5,
       "color": [
-        0.4,
+        0.941,
+        0.191,
+        0.211
+      ],
+      "aim": null,
+      "spot_deg": null
+    },
+    {
+      "name": "LGT_Station_02",
+      "type": "POINT",
+      "location": [
+        1.224,
+        8.4,
+        1.693
+      ],
+      "energy_w": 36.5,
+      "color": [
+        0.241,
+        0.334,
+        1.0
+      ],
+      "aim": null,
+      "spot_deg": null
+    },
+    {
+      "name": "LGT_Station_03",
+      "type": "POINT",
+      "location": [
+        -1.491,
+        8.356,
+        1.693
+      ],
+      "energy_w": 36.5,
+      "color": [
+        0.973,
+        0.934,
+        0.388
+      ],
+      "aim": null,
+      "spot_deg": null
+    },
+    {
+      "name": "LGT_Station_04",
+      "type": "POINT",
+      "location": [
+        2.551,
+        8.096,
+        1.693
+      ],
+      "energy_w": 36.5,
+      "color": [
+        0.241,
+        1.0,
+        0.542
+      ],
+      "aim": null,
+      "spot_deg": null
+    },
+    {
+      "name": "LGT_Station_05",
+      "type": "POINT",
+      "location": [
+        -2.807,
+        8.011,
+        1.693
+      ],
+      "energy_w": 36.5,
+      "color": [
+        0.542,
+        0.601,
+        0.689
+      ],
+      "aim": null,
+      "spot_deg": null
+    },
+    {
+      "name": "LGT_Station_06",
+      "type": "POINT",
+      "location": [
+        3.813,
+        7.584,
+        1.693
+      ],
+      "energy_w": 36.5,
+      "color": [
+        0.388,
+        0.973,
+        0.858
+      ],
+      "aim": null,
+      "spot_deg": null
+    },
+    {
+      "name": "LGT_Station_07",
+      "type": "POINT",
+      "location": [
+        -4.052,
+        7.459,
+        1.693
+      ],
+      "energy_w": 36.5,
+      "color": [
+        1.0,
+        0.241,
+        0.965
+      ],
+      "aim": null,
+      "spot_deg": null
+    },
+    {
+      "name": "LGT_Station_08",
+      "type": "POINT",
+      "location": [
+        4.976,
+        6.877,
+        1.693
+      ],
+      "energy_w": 36.5,
+      "color": [
+        0.973,
+        0.388,
+        0.708
+      ],
+      "aim": null,
+      "spot_deg": null
+    },
+    {
+      "name": "LGT_Station_09",
+      "type": "POINT",
+      "location": [
+        -5.192,
+        6.715,
+        1.693
+      ],
+      "energy_w": 36.5,
+      "color": [
+        0.28,
+        1.0,
+        0.241
+      ],
+      "aim": null,
+      "spot_deg": null
+    },
+    {
+      "name": "LGT_Station_10",
+      "type": "POINT",
+      "location": [
+        6.011,
+        5.993,
+        1.693
+      ],
+      "energy_w": 36.5,
+      "color": [
+        0.388,
+        0.647,
+        0.973
+      ],
+      "aim": null,
+      "spot_deg": null
+    },
+    {
+      "name": "LGT_Station_11",
+      "type": "POINT",
+      "location": [
+        -6.199,
+        5.799,
+        1.693
+      ],
+      "energy_w": 36.5,
+      "color": [
+        1.0,
+        0.241,
+        0.392
+      ],
+      "aim": null,
+      "spot_deg": null
+    },
+    {
+      "name": "LGT_Station_12",
+      "type": "POINT",
+      "location": [
+        6.892,
+        4.955,
+        1.693
+      ],
+      "energy_w": 36.5,
+      "color": [
+        0.531,
+        0.309,
+        1.0
+      ],
+      "aim": null,
+      "spot_deg": null
+    },
+    {
+      "name": "LGT_Station_13",
+      "type": "POINT",
+      "location": [
+        -7.047,
+        4.733,
+        1.693
+      ],
+      "energy_w": 36.5,
+      "color": [
+        0.728,
+        1.0,
+        0.241
+      ],
+      "aim": null,
+      "spot_deg": null
+    },
+    {
+      "name": "LGT_Station_14",
+      "type": "POINT",
+      "location": [
+        7.596,
+        3.789,
+        1.693
+      ],
+      "energy_w": 36.5,
+      "color": [
+        1.0,
+        0.629,
+        0.241
+      ],
+      "aim": null,
+      "spot_deg": null
+    },
+    {
+      "name": "LGT_Station_15",
+      "type": "POINT",
+      "location": [
+        -7.713,
+        3.545,
+        1.693
+      ],
+      "energy_w": 36.5,
+      "color": [
+        0.429,
+        0.388,
+        0.973
+      ],
+      "aim": null,
+      "spot_deg": null
+    },
+    {
+      "name": "LGT_Station_16",
+      "type": "POINT",
+      "location": [
+        8.104,
+        2.526,
+        1.693
+      ],
+      "energy_w": 36.5,
+      "color": [
+        0.241,
+        0.851,
+        1.0
+      ],
+      "aim": null,
+      "spot_deg": null
+    },
+    {
+      "name": "LGT_Station_17",
+      "type": "POINT",
+      "location": [
+        -8.18,
+        2.267,
+        1.693
+      ],
+      "energy_w": 36.5,
+      "color": [
+        0.774,
+        0.388,
+        0.973
+      ],
+      "aim": null,
+      "spot_deg": null
+    },
+    {
+      "name": "LGT_Station_18",
+      "type": "POINT",
+      "location": [
+        8.404,
+        1.198,
+        1.693
+      ],
+      "energy_w": 36.5,
+      "color": [
+        0.973,
+        0.526,
+        0.388
+      ],
+      "aim": null,
+      "spot_deg": null
+    },
+    {
+      "name": "LGT_Station_19",
+      "type": "POINT",
+      "location": [
+        -8.437,
+        0.93,
+        1.693
+      ],
+      "energy_w": 36.5,
+      "color": [
+        0.873,
+        0.918,
+        0.973
+      ],
+      "aim": null,
+      "spot_deg": null
+    },
+    {
+      "name": "LGT_Station_20",
+      "type": "POINT",
+      "location": [
+        8.487,
+        -0.161,
+        1.693
+      ],
+      "energy_w": 4.9,
+      "color": [
+        0.75,
+        0.75,
+        0.85
+      ],
+      "aim": null,
+      "spot_deg": null
+    },
+    {
+      "name": "LGT_Station_21",
+      "type": "POINT",
+      "location": [
+        -8.477,
+        -0.431,
+        1.693
+      ],
+      "energy_w": 4.9,
+      "color": [
+        0.75,
+        0.75,
+        0.85
+      ],
+      "aim": null,
+      "spot_deg": null
+    },
+    {
+      "name": "LGT_Station_22",
+      "type": "POINT",
+      "location": [
+        8.352,
+        -1.516,
+        1.693
+      ],
+      "energy_w": 4.9,
+      "color": [
+        0.75,
+        0.75,
+        0.85
+      ],
+      "aim": null,
+      "spot_deg": null
+    },
+    {
+      "name": "LGT_Station_23",
+      "type": "POINT",
+      "location": [
+        -8.299,
+        -1.781,
+        1.693
+      ],
+      "energy_w": 4.9,
+      "color": [
+        0.75,
+        0.75,
+        0.85
+      ],
+      "aim": null,
+      "spot_deg": null
+    },
+    {
+      "name": "LGT_Station_24",
+      "type": "POINT",
+      "location": [
+        8.002,
+        -2.832,
+        1.693
+      ],
+      "energy_w": 4.9,
+      "color": [
+        0.75,
+        0.75,
+        0.85
+      ],
+      "aim": null,
+      "spot_deg": null
+    },
+    {
+      "name": "LGT_Wash_00",
+      "type": "SPOT",
+      "location": [
+        16.722,
+        1.463,
+        1.95
+      ],
+      "energy_w": 1581.8,
+      "color": [
+        1.0,
+        0.72,
+        0.45
+      ],
+      "aim": [
+        0.349,
+        0.031,
+        1.0
+      ],
+      "spot_deg": 70
+    },
+    {
+      "name": "LGT_Wash_01",
+      "type": "SPOT",
+      "location": [
+        15.213,
+        7.094,
+        1.95
+      ],
+      "energy_w": 1581.8,
+      "color": [
+        0.45,
+        0.85,
+        1.0
+      ],
+      "aim": [
+        0.317,
+        0.148,
+        1.0
+      ],
+      "spot_deg": 70
+    },
+    {
+      "name": "LGT_Wash_02",
+      "type": "SPOT",
+      "location": [
+        11.869,
+        11.869,
+        1.95
+      ],
+      "energy_w": 1581.8,
+      "color": [
+        1.0,
+        0.72,
+        0.45
+      ],
+      "aim": [
+        0.247,
+        0.247,
+        1.0
+      ],
+      "spot_deg": 70
+    },
+    {
+      "name": "LGT_Wash_03",
+      "type": "SPOT",
+      "location": [
+        -13.75,
+        9.628,
+        1.95
+      ],
+      "energy_w": 1581.8,
+      "color": [
+        1.0,
+        0.72,
+        0.45
+      ],
+      "aim": [
+        -0.287,
+        0.201,
+        1.0
+      ],
+      "spot_deg": 70
+    },
+    {
+      "name": "LGT_Wash_04",
+      "type": "SPOT",
+      "location": [
+        -16.214,
+        4.345,
+        1.95
+      ],
+      "energy_w": 1581.8,
+      "color": [
+        0.45,
+        0.85,
+        1.0
+      ],
+      "aim": [
+        -0.338,
+        0.091,
+        1.0
+      ],
+      "spot_deg": 70
+    },
+    {
+      "name": "LGT_Wash_05",
+      "type": "SPOT",
+      "location": [
+        -16.722,
+        -1.463,
+        1.95
+      ],
+      "energy_w": 1581.8,
+      "color": [
+        1.0,
+        0.72,
+        0.45
+      ],
+      "aim": [
+        -0.349,
+        -0.031,
+        1.0
+      ],
+      "spot_deg": 70
+    },
+    {
+      "name": "LGT_Wash_06",
+      "type": "SPOT",
+      "location": [
+        -15.213,
+        -7.094,
+        1.95
+      ],
+      "energy_w": 1581.8,
+      "color": [
+        1.0,
+        0.72,
+        0.45
+      ],
+      "aim": [
+        -0.317,
+        -0.148,
+        1.0
+      ],
+      "spot_deg": 70
+    },
+    {
+      "name": "LGT_Wash_07",
+      "type": "SPOT",
+      "location": [
+        -11.869,
+        -11.869,
+        1.95
+      ],
+      "energy_w": 1581.8,
+      "color": [
+        0.45,
+        0.85,
+        1.0
+      ],
+      "aim": [
+        -0.247,
+        -0.247,
+        1.0
+      ],
+      "spot_deg": 70
+    },
+    {
+      "name": "LGT_Wash_08",
+      "type": "SPOT",
+      "location": [
+        -7.094,
+        -15.213,
+        1.95
+      ],
+      "energy_w": 1581.8,
+      "color": [
+        1.0,
+        0.72,
+        0.45
+      ],
+      "aim": [
+        -0.148,
+        -0.317,
+        1.0
+      ],
+      "spot_deg": 70
+    },
+    {
+      "name": "LGT_Wash_09",
+      "type": "SPOT",
+      "location": [
+        -1.463,
+        -16.722,
+        1.95
+      ],
+      "energy_w": 1581.8,
+      "color": [
+        1.0,
+        0.72,
+        0.45
+      ],
+      "aim": [
+        -0.031,
+        -0.349,
+        1.0
+      ],
+      "spot_deg": 70
+    },
+    {
+      "name": "LGT_Wash_10",
+      "type": "SPOT",
+      "location": [
+        4.345,
+        -16.214,
+        1.95
+      ],
+      "energy_w": 1581.8,
+      "color": [
+        0.45,
+        0.85,
+        1.0
+      ],
+      "aim": [
+        0.091,
+        -0.338,
+        1.0
+      ],
+      "spot_deg": 70
+    },
+    {
+      "name": "LGT_Wash_11",
+      "type": "SPOT",
+      "location": [
+        9.628,
+        -13.75,
+        1.95
+      ],
+      "energy_w": 1581.8,
+      "color": [
+        1.0,
+        0.72,
+        0.45
+      ],
+      "aim": [
+        0.201,
+        -0.287,
+        1.0
+      ],
+      "spot_deg": 70
+    },
+    {
+      "name": "LGT_Wash_12",
+      "type": "SPOT",
+      "location": [
+        13.75,
+        -9.628,
+        1.95
+      ],
+      "energy_w": 1581.8,
+      "color": [
+        1.0,
+        0.72,
+        0.45
+      ],
+      "aim": [
+        0.287,
+        -0.201,
+        1.0
+      ],
+      "spot_deg": 70
+    },
+    {
+      "name": "LGT_Wash_13",
+      "type": "SPOT",
+      "location": [
+        16.214,
+        -4.345,
+        1.95
+      ],
+      "energy_w": 1581.8,
+      "color": [
+        0.45,
+        0.85,
+        1.0
+      ],
+      "aim": [
+        0.338,
+        -0.091,
+        1.0
+      ],
+      "spot_deg": 70
+    },
+    {
+      "name": "LGT_Machine_51",
+      "type": "POINT",
+      "location": [
+        12.48,
+        8.418,
+        5.164
+      ],
+      "energy_w": 73.0,
+      "color": [
+        1.0,
+        0.6,
+        0.2
+      ],
+      "aim": null,
+      "spot_deg": null
+    },
+    {
+      "name": "LGT_Machine_52",
+      "type": "POINT",
+      "location": [
+        -12.48,
+        8.418,
+        5.164
+      ],
+      "energy_w": 73.0,
+      "color": [
+        1.0,
+        0.6,
+        0.2
+      ],
+      "aim": null,
+      "spot_deg": null
+    },
+    {
+      "name": "LGT_Machine_53",
+      "type": "POINT",
+      "location": [
+        11.187,
+        -8.74,
+        5.164
+      ],
+      "energy_w": 73.0,
+      "color": [
+        1.0,
+        0.6,
+        0.2
+      ],
+      "aim": null,
+      "spot_deg": null
+    },
+    {
+      "name": "LGT_Machine_54",
+      "type": "POINT",
+      "location": [
+        -11.187,
+        -8.74,
+        5.164
+      ],
+      "energy_w": 73.0,
+      "color": [
+        1.0,
+        0.6,
+        0.2
+      ],
+      "aim": null,
+      "spot_deg": null
+    },
+    {
+      "name": "LGT_Up_00",
+      "type": "SPOT",
+      "location": [
+        12.168,
+        0.0,
+        9.282
+      ],
+      "energy_w": 1946.9,
+      "color": [
+        0.55,
+        0.7,
+        1.0
+      ],
+      "aim": [
+        0.9,
+        0.0,
+        0.55
+      ],
+      "spot_deg": 75
+    },
+    {
+      "name": "LGT_Up_01",
+      "type": "SPOT",
+      "location": [
+        10.538,
+        6.084,
+        9.282
+      ],
+      "energy_w": 1946.9,
+      "color": [
+        1.0,
+        0.8,
+        0.58
+      ],
+      "aim": [
+        0.779,
+        0.45,
+        0.55
+      ],
+      "spot_deg": 75
+    },
+    {
+      "name": "LGT_Up_02",
+      "type": "SPOT",
+      "location": [
+        6.084,
+        10.538,
+        9.282
+      ],
+      "energy_w": 1946.9,
+      "color": [
+        0.55,
+        0.7,
+        1.0
+      ],
+      "aim": [
+        0.45,
+        0.779,
+        0.55
+      ],
+      "spot_deg": 75
+    },
+    {
+      "name": "LGT_Up_03",
+      "type": "SPOT",
+      "location": [
+        0.0,
+        12.168,
+        9.282
+      ],
+      "energy_w": 1946.9,
+      "color": [
+        1.0,
+        0.8,
+        0.58
+      ],
+      "aim": [
+        0.0,
+        0.9,
+        0.55
+      ],
+      "spot_deg": 75
+    },
+    {
+      "name": "LGT_Up_04",
+      "type": "SPOT",
+      "location": [
+        -6.084,
+        10.538,
+        9.282
+      ],
+      "energy_w": 1946.9,
+      "color": [
+        0.55,
+        0.7,
+        1.0
+      ],
+      "aim": [
+        -0.45,
+        0.779,
+        0.55
+      ],
+      "spot_deg": 75
+    },
+    {
+      "name": "LGT_Up_05",
+      "type": "SPOT",
+      "location": [
+        -10.538,
+        6.084,
+        9.282
+      ],
+      "energy_w": 1946.9,
+      "color": [
+        1.0,
+        0.8,
+        0.58
+      ],
+      "aim": [
+        -0.779,
+        0.45,
+        0.55
+      ],
+      "spot_deg": 75
+    },
+    {
+      "name": "LGT_Up_06",
+      "type": "SPOT",
+      "location": [
+        -12.168,
+        0.0,
+        9.282
+      ],
+      "energy_w": 1946.9,
+      "color": [
+        0.55,
+        0.7,
+        1.0
+      ],
+      "aim": [
+        -0.9,
+        0.0,
+        0.55
+      ],
+      "spot_deg": 75
+    },
+    {
+      "name": "LGT_Up_07",
+      "type": "SPOT",
+      "location": [
+        -10.538,
+        -6.084,
+        9.282
+      ],
+      "energy_w": 1946.9,
+      "color": [
+        1.0,
+        0.8,
+        0.58
+      ],
+      "aim": [
+        -0.779,
+        -0.45,
+        0.55
+      ],
+      "spot_deg": 75
+    },
+    {
+      "name": "LGT_Up_08",
+      "type": "SPOT",
+      "location": [
+        -6.084,
+        -10.538,
+        9.282
+      ],
+      "energy_w": 1946.9,
+      "color": [
+        0.55,
+        0.7,
+        1.0
+      ],
+      "aim": [
+        -0.45,
+        -0.779,
+        0.55
+      ],
+      "spot_deg": 75
+    },
+    {
+      "name": "LGT_Up_09",
+      "type": "SPOT",
+      "location": [
+        -0.0,
+        -12.168,
+        9.282
+      ],
+      "energy_w": 1946.9,
+      "color": [
+        1.0,
+        0.8,
+        0.58
+      ],
+      "aim": [
+        -0.0,
+        -0.9,
+        0.55
+      ],
+      "spot_deg": 75
+    },
+    {
+      "name": "LGT_Up_10",
+      "type": "SPOT",
+      "location": [
+        6.084,
+        -10.538,
+        9.282
+      ],
+      "energy_w": 1946.9,
+      "color": [
+        0.55,
+        0.7,
+        1.0
+      ],
+      "aim": [
+        0.45,
+        -0.779,
+        0.55
+      ],
+      "spot_deg": 75
+    },
+    {
+      "name": "LGT_Up_11",
+      "type": "SPOT",
+      "location": [
+        10.538,
+        -6.084,
+        9.282
+      ],
+      "energy_w": 1946.9,
+      "color": [
+        1.0,
+        0.8,
+        0.58
+      ],
+      "aim": [
+        0.779,
+        -0.45,
+        0.55
+      ],
+      "spot_deg": 75
+    },
+    {
+      "name": "LGT_KpiUp_0",
+      "type": "SPOT",
+      "location": [
+        6.873,
+        14.091,
+        7.644
+      ],
+      "energy_w": 2555.3,
+      "color": [
+        1.0,
+        0.78,
+        0.55
+      ],
+      "aim": [
+        0.197,
+        0.404,
+        1.0
+      ],
+      "spot_deg": 60
+    },
+    {
+      "name": "LGT_KpiUp_1",
+      "type": "SPOT",
+      "location": [
+        3.527,
+        15.276,
+        7.644
+      ],
+      "energy_w": 2555.3,
+      "color": [
+        0.6,
+        0.75,
+        1.0
+      ],
+      "aim": [
+        0.101,
+        0.438,
+        1.0
+      ],
+      "spot_deg": 60
+    },
+    {
+      "name": "LGT_KpiUp_2",
+      "type": "SPOT",
+      "location": [
+        0.0,
+        15.678,
+        7.644
+      ],
+      "energy_w": 2555.3,
+      "color": [
+        1.0,
+        0.78,
+        0.55
+      ],
+      "aim": [
+        0.0,
+        0.45,
+        1.0
+      ],
+      "spot_deg": 60
+    },
+    {
+      "name": "LGT_KpiUp_3",
+      "type": "SPOT",
+      "location": [
+        -3.527,
+        15.276,
+        7.644
+      ],
+      "energy_w": 2555.3,
+      "color": [
+        0.6,
+        0.75,
+        1.0
+      ],
+      "aim": [
+        -0.101,
+        0.438,
+        1.0
+      ],
+      "spot_deg": 60
+    },
+    {
+      "name": "LGT_KpiUp_4",
+      "type": "SPOT",
+      "location": [
+        -6.873,
+        14.091,
+        7.644
+      ],
+      "energy_w": 2555.3,
+      "color": [
+        1.0,
+        0.78,
+        0.55
+      ],
+      "aim": [
+        -0.197,
+        0.404,
+        1.0
+      ],
+      "spot_deg": 60
+    },
+    {
+      "name": "LGT_Maps",
+      "type": "POINT",
+      "location": [
+        -10.14,
+        -3.9,
+        1.872
+      ],
+      "energy_w": 243.4,
+      "color": [
+        0.3,
         0.9,
         1.0
       ],
-      "rotation_deg": null
+      "aim": null,
+      "spot_deg": null
+    },
+    {
+      "name": "LGT_Archive",
+      "type": "POINT",
+      "location": [
+        10.14,
+        -3.9,
+        2.34
+      ],
+      "energy_w": 304.2,
+      "color": [
+        1.0,
+        0.7,
+        0.35
+      ],
+      "aim": null,
+      "spot_deg": null
+    },
+    {
+      "name": "LGT_Kpi_Fill",
+      "type": "AREA",
+      "location": [
+        0.0,
+        14.04,
+        4.992
+      ],
+      "energy_w": 973.4,
+      "color": [
+        0.4,
+        0.55,
+        1.0
+      ],
+      "aim": [
+        0,
+        -1,
+        -0.15
+      ],
+      "spot_deg": null
+    },
+    {
+      "name": "LGT_Catwalk_L",
+      "type": "POINT",
+      "location": [
+        7.098,
+        12.294,
+        3.588
+      ],
+      "energy_w": 91.3,
+      "color": [
+        1.0,
+        0.8,
+        0.6
+      ],
+      "aim": null,
+      "spot_deg": null
+    },
+    {
+      "name": "LGT_Catwalk_R",
+      "type": "POINT",
+      "location": [
+        -7.098,
+        12.294,
+        3.588
+      ],
+      "energy_w": 91.3,
+      "color": [
+        1.0,
+        0.8,
+        0.6
+      ],
+      "aim": null,
+      "spot_deg": null
     }
   ],
-  "fog": {
-    "type": "exp2",
-    "color": "#161A33",
-    "density": 0.012,
-    "note": "nebbia leggera: in R3F <fogExp2 attach='fog' args={['#161A33', 0.012]} />"
-  },
   "fx": {
-    "object": "cave_fx_light",
+    "objects": [
+      "cave_fx_light (solo tempo reale: coni dei fari, foschia, aloni)",
+      "cave_fx_holo (ologrammi: globo, terreno)"
+    ],
     "materials": [
-      "fx_archive",
-      "fx_archive_lamp",
       "fx_ceiling",
       "fx_console",
       "fx_haze",
-      "fx_holo",
+      "fx_holo_beam",
+      "fx_holo_globe",
+      "fx_holo_table",
+      "fx_holo_terrain",
       "fx_kpi_glow",
-      "fx_maps",
-      "fx_maps_floor",
       "fx_station_01",
       "fx_station_02",
       "fx_station_03",
@@ -190,13 +1917,15 @@
       "fx_station_18",
       "fx_station_19"
     ],
-    "vertex_alpha": "COLOR_0 (alpha = intensita', 0 ai bordi)",
-    "note": "v2: coni di luce, chiazze a terra, foschia e globo olografico come mesh additive: MeshBasicMaterial {color, vertexColors:true, transparent:true, blending:AdditiveBlending, depthWrite:false, side:DoubleSide, opacity: extras.intensity}. Leggibili anche senza post-processing; renderOrder alto."
+    "vertex_alpha": "COLOR_0",
+    "note": "MeshBasicMaterial {color, vertexColors:true, transparent:true, blending:AdditiveBlending, depthWrite:false, side:DoubleSide, opacity: extras.intensity}, renderOrder alto"
   },
   "neon_materials": [
     "cave_neon_amber",
     "cave_neon_cyan",
     "cave_neon_default",
+    "cave_neon_floor",
+    "cave_neon_floor_cyan",
     "neon_station_01",
     "neon_station_02",
     "neon_station_03",
@@ -413,5 +2142,20 @@
       "character": null,
       "character_id": null
     }
-  ]
+  ],
+  "qa": {
+    "render": "Cycles OptiX 384 campioni adattivi + denoise, ~30-40 s per immagine 1920x1080",
+    "autovalutazione": {
+      "realismo_materiali": 4.5,
+      "luci_e_volumetriche": 4.6,
+      "profondita": 4.5,
+      "leggibilita_contratto": 5.0,
+      "kai_risalta": 4.6,
+      "tempo_reale_vicino_al_render": 4.2
+    },
+    "note": [
+      "cave_realtime_preview.png: sola luce cotta; i coni additivi pesano piu' che nel render (regolabili con extras.intensity o nascondendo cave_fx_light)",
+      "atlante della lightmap poco efficiente (molte isole piccole di cavi e anelli): sufficiente per luce a bassa frequenza"
+    ]
+  }
 }

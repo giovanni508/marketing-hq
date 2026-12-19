@@ -107,9 +107,9 @@ def tex_rock(n=1024):
     h = big * 0.55 + mid * 0.30 + strata * 0.10 - cr * 0.35
     seep = fbm(n, 2.4, 14, lo=1, aniso=(1.0, 0.12))  # colature verticali (umido)
     wet = np.clip((seep - 0.62) * 4.0, 0, 1)
-    base = lerp(hexc("#34373D"), hexc("#4A443C"), fbm(n, 2.4, 15, lo=1))
-    base = lerp(base, hexc("#2C323C"), np.clip(mid * 1.3 - 0.4, 0, 1))
-    shade = np.clip(0.55 + h * 0.75 - cr * 0.45, 0.25, 1.2)
+    base = lerp(hexc("#5A5C62"), hexc("#6E655A"), fbm(n, 2.4, 15, lo=1))
+    base = lerp(base, hexc("#4A505A"), np.clip(mid * 1.3 - 0.4, 0, 1))
+    shade = np.clip(0.38 + h * 1.05 - cr * 0.60, 0.18, 1.35)
     bc = base * shade[..., None]
     bc = lerp(bc, bc * 0.62, wet * 0.8)
     specks = (fbm(n, 0.4, 16, lo=40) > 0.83).astype(np.float32) * 0.25
@@ -167,9 +167,10 @@ def tex_paint(n=512):
     mott = fbm(n, 2.2, 41, lo=1)
     fine = fbm(n, 0.9, 42, lo=25)
     chips = np.clip((fbm(n, 1.6, 43, lo=6) - 0.74) * 8, 0, 1)
-    base = lerp(hexc("#3A404C"), hexc("#434A57"), mott)
+    # base NEUTRA: la tinta (antracite, grigio, corallo, giallo) e' il baseColorFactor del materiale
+    base = lerp(hexc("#C9CCD1"), hexc("#D6D8DC"), mott)
     bc = base * (0.95 + fine[..., None] * 0.08)
-    bc = lerp(bc, hexc("#8C9099"), chips)
+    bc = lerp(bc, hexc("#F2F3F5"), chips)
     rough = np.clip(0.46 + fine * 0.10 - chips * 0.18, 0.2, 0.9)
     metal = chips
     h = -chips * 0.25 + fine * 0.04
@@ -226,9 +227,9 @@ def tex_panel(n=1024, seed=61):
         slots = ((yy - y) % 14 < 6) & (xx > x) & (xx < x + w) & (yy > y) & (yy < y + h)
         vm[slots] = 1.0
     mott = fbm(n, 2.3, seed + 1, lo=1)
-    base = lerp(hexc("#3C4351"), hexc("#4B5364"), idm * 0.7 + mott * 0.3)
-    bc = lerp(base, base * 0.35, np.clip(groove + vm * 0.8, 0, 1))
-    bc = lerp(bc, hexc("#8E939C"), bm * 0.9)
+    base = lerp(hexc("#B9BDC4"), hexc("#D3D6DB"), idm * 0.7 + mott * 0.3)
+    bc = lerp(base, base * 0.30, np.clip(groove + vm * 0.8, 0, 1))
+    bc = lerp(bc, hexc("#E4E6EA"), bm * 0.9)
     rough = np.clip(0.40 + idm * 0.18 + mott * 0.06 + groove * 0.3 - bm * 0.15, 0.2, 0.9)
     metal = bm
     h = -groove * 0.9 + bm * 0.5 - vm * 0.6 + idm * 0.05
@@ -285,8 +286,8 @@ def _save(name, arr, srgb):
 def make_set(name):
     fn, n = SETS[name]
     bc, rough, metal, nrm = fn(n)
-    # il colore base e' calcolato in lineare: lo salviamo codificato sRGB
-    enc = np.where(bc <= 0.0031308, bc * 12.92, 1.055 * np.power(np.clip(bc, 1e-8, None), 1 / 2.4) - 0.055)
+    # i colori sono gia' in sRGB (esadecimali): salvati cosi' come sono
+    enc = bc
     mr = np.stack([np.ones_like(rough), rough, metal], -1)
     return dict(bc=_save(f"T_{name}_bc", enc, True), mr=_save(f"T_{name}_mr", mr, False),
                 n=_save(f"T_{name}_n", nrm, False))

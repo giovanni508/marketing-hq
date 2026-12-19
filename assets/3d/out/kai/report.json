@@ -254,36 +254,32 @@
   "rubric": {
     "scala": "1-5, soglia 4,5 su ogni voce (autovalutazione su model_sheet, avatar, card, animazioni, cave_station_kai)",
     "giri_di_autovalutazione": 3,
-    "v1": {
-      "silhouette": 4.5,
-      "occhi": 4.8,
-      "capelli": 4.0,
-      "deformazioni": 4.0,
-      "contorni": 4.5,
-      "ombre_a_gradino": 4.0,
-      "anime_cel_shading": 4.0,
-      "originalita": 5.0
-    },
-    "v2": {
+    "v3_eroe": {
       "silhouette": 4.6,
       "occhi": 4.8,
       "capelli": 4.5,
-      "deformazioni": 4.6,
+      "deformazioni": 4.7,
       "contorni": 4.6,
-      "ombre_a_gradino": 4.7,
+      "ombre_a_gradino": 4.6,
       "anime_cel_shading": 4.6,
-      "originalita": 5.0
+      "originalita": 4.8,
+      "aspetto_da_supereroe": 4.5
     },
     "note": {
-      "capelli": "ciocche lenticolari grandi con punte grafiche, normali dal guscio + 30% sezione: 2 bande nette che seguono le ciocche; angel ring a zig-zag in texture (uguale nel GLB)",
-      "deformazioni": "check_clips.py: 0 compenetrazioni su 38 coppie di parti in tutti i fotogrammi delle 6 clip; stilo fisso nella mano (deriva 0 mm)",
-      "ombre_a_gradino": "N.L su normali personalizzate (volto da sfera arretrata, collo sempre in ombra), 2 toni con ombra tinta per materiale, nessuna ombra proiettata sporca",
-      "contorni": "Freestyle a due set: esterno ~1,75x v1, interne ~40%; inchiostro #261B30"
+      "aspetto_da_supereroe": "mantello asimmetrico, emblema a mirino, sprone a V luminoso, visore, cintura con gadget, polsini luminosi, posa finale di celebrate (pugno al cielo, pugno sul fianco); di fronte resta un po' 'tuta da pilota', il mantello si vede soprattutto di tre quarti e dal retro",
+      "originalita": "nessuna armatura, niente rosso-oro, niente luce sul petto, niente elmo/maschera/pizzetto; emblema geometrico nuovo (quattro angoli aperti + punto), mantello avorio corto e asimmetrico",
+      "deformazioni": "check_clips automatico: 0 compenetrazioni su 270 coppie in tutti i fotogrammi delle 6 clip, mantello compreso; pennello fisso nel pugno (deriva 0 mm); pennello sul pannello con errore 0-2,6 mm",
+      "contorni": "linea spuria nel volto eliminata (listelli dell'emblema sovrapposti); model sheet 0 px fuori sagoma"
     },
+    "giri": [
+      "1: visore 'a vassoio' in cima alla testa -> lente verticale sulla frangia; emblema piccolo -> placca avorio grande; sprone a V; tuta con sezioni scambiate (profonda invece che larga) corretta",
+      "2: working/waiting rifatte (pannello davanti al petto, braccio destro con incidenza ~35 gradi), compenetrazioni a zero, linea Freestyle spuria tolta, mantello piu' svasato",
+      "3: Kai nella Caverna realistica (Cycles, AgX Punchy): rim acqua e contorni lo staccano dallo sfondo"
+    ],
     "difetti_residui": [
-      "due puntini chiari minuscoli sulla tempia destra nel primo piano frontale (bordo tra ombra della frangia e palpebra)",
-      "nel profilo le ciocche laterali coprono tempia e orecchio (voluto, ma il volto di lato si legge meno)",
-      "contorno inverted hull del GLB decimato al 30% per il budget: a distanza ravvicinata nel realtime e' meno regolare del Freestyle dei render"
+      "di fronte il mantello si vede solo ai lati",
+      "in working l'avambraccio destro passa davanti al petto (inevitabile disegnando su un pannello frontale)",
+      "nei render Cycles AgX schiarisce un po' il corallo della tuta"
     ]
   }
 }

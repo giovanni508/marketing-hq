@@ -35,6 +35,8 @@ for cid in chars:
     run("render_avatar.py", cid)
     shutil.rmtree(os.path.join(ROOT, "out", cid, "_tmp"), ignore_errors=True)
 run("build_cave.py")
+run("bake_cave.py")             # v3: AO + lightmap con Cycles (GPU se disponibile)
 run("render_cave.py")
 run("export_cave.py")
+run("preview_realtime_cave.py")  # v3: controllo "come in tempo reale" con la sola luce cotta
 print("[build_all] completato")
