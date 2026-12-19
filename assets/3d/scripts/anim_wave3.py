@@ -425,8 +425,71 @@ def nina_working(rg, t, T=NINA_T):
 
 NINA = Hero3("L", show=((0.10, -0.02, 0.22), (14, 0, -22)), working=nina_working, T_work=NINA_T, piv=(0.0, -0.02, 0.08),
              extras=nina_extras)
-BRUNO = Hero3("R", show=((-0.05, 0.02, 0.15), (10, 0, 14)), working=None, T_work=3.2)
-BRUNO.working = _placeholder(BRUNO)
+# ===================================================================================================== BRUNO
+BRUNO_T = 3.6
+BOX_C = Vector((0.0, 0.0, 0.060))              # centro della cassetta (sistema locale)
+WBLOCK_C = Vector((0.056, 0.016, 0.087))       # wave3_props.WBLOCK_C
+WBLOCK_SNAP = Vector((0.030, -0.010, 0.1365))  # wave3_props.WBLOCK_SNAP
+BLOCK_AIM = Vector((-0.70, -0.12, -0.70)).normalized()
+BRUNO_GRIP = Grip("L", "wblock", WBLOCK_C, Vector((0.010, 0, 0.019)) - BLOCK_AIM * 0.082, BLOCK_AIM, (0, 0, 1),
+                  (0.9, 0.35, -0.40))
+BOX_WRIST = Vector((-0.065, -0.225, 0.450))   # polso destro mentre lavora: cassetta davanti al petto (spazio del busto)
+
+
+def bruno_block(t):
+    """Blocco: avanzamento verso l'incastro (0 = nella cassetta, 1 = incastrato sul verde) con un arco in alto."""
+    k = win(t, 0.75, 1.55) * (1 - win(t, 2.55, 3.10))
+    d = (WBLOCK_SNAP - WBLOCK_C) * k + Vector((0, 0, 0.035 * math.sin(math.pi * k)))
+    return d, 90.0 * k, k
+
+
+def bruno_grip_w(t):
+    return win(t, 0.45, 0.70) * (1 - win(t, 1.70, 1.95)) + win(t, 2.30, 2.50) * (1 - win(t, 3.15, 3.40))
+
+
+def bruno_extras(rg, clip, t):
+    if clip == "working":
+        if (0.70 <= t <= 1.70) or (2.50 <= t <= 3.15):
+            BRUNO_GRIP.attach(rg, "R")
+        else:
+            d, yaw, k = bruno_block(t)
+            if k > 0.999:
+                F = Matrix.Translation(WBLOCK_C + d) @ Matrix.Rotation(math.radians(yaw), 4, "Z")
+                F_rest = Matrix.Translation(WBLOCK_C)
+                M = to_rest(rg, "R")
+                rg.bones["wblock"].matrix = frame_of(rg, "prop_R") @ M @ F @ F_rest.inverted() @ M.inverted() @ rg.rest4["wblock"]
+                rg.update()
+        set_scale(rg, "wlink", win(t, 1.80, 1.98) * (1 - win(t, 2.15, 2.30)))
+    else:
+        set_scale(rg, "wlink", 0.0)
+
+
+def bruno_working(rg, t, T=BRUNO_T):
+    """Costruisce il workflow: porta la cassetta davanti al petto, prende il blocco crema, lo alza girandolo e lo
+    incastra sopra il blocco verde (clic: si accende il collegamento di luce col blocco blu), annuisce soddisfatto,
+    poi lo riprende e lo rimette al suo posto per il prossimo giro."""
+    begin(rg)
+    work = P(t, [(0.0, 0.0), (0.35, 1.0), (3.25, 1.0), (3.55, 0.0), (T, 0.0)], T)
+    snap = math.exp(-((t - 1.58) / 0.07) ** 2)
+    nod = math.exp(-((t - 2.05) / 0.16) ** 2)
+    d_b, yaw_b, k = bruno_block(t)
+    work_body(rg, t, T, lean=3 * work + 2 * nod, twist=-5 * work, head=(5.0, 0.0, -7.0))
+    protract(rg, BRUNO, work)
+    work_wrist(BRUNO, rg, BOX_WRIST, (0, 0, -12), work, d_extra=(0, 0, -0.004 * snap))
+    gw = bruno_grip_w(t)
+
+    def grip_pose():
+        F = prop_frame(rg, "R") @ Matrix.Translation(WBLOCK_C + d_b) @ Matrix.Rotation(math.radians(yaw_b), 4, "Z")
+        if gw < 1.0:
+            F = Matrix.Translation(Vector((0.09 * (1 - gw), -0.04 * (1 - gw), 0.14 * (1 - gw)))) @ F
+        BRUNO_GRIP.drive(rg, F)
+    blend_arm(rg, "L", lambda: relaxed(rg, "L", S(t, T, -0.2, 1.5)), grip_pose, gw)
+    return dict(focused=0.85 * work * (1 - nod), happy=0.3 + 0.6 * nod + 0.3 * snap, surprised=0.2 * snap,
+                blink=blink_curve(t, [2.6], T), look_R=0.3 * work)
+
+
+BRUNO = Hero3("R", show=((-0.07, 0.0, 0.18), (10, 0, 16)), working=bruno_working, T_work=BRUNO_T, piv=(0.0, -0.02, 0.08),
+              extras=bruno_extras, scaled=("wlink",))
 ZENO = Hero3("R", show=((0.0, 0.0, 0.05), (0, 0, 0)), working=None, T_work=3.2)
 ZENO.working = _placeholder(ZENO)
 

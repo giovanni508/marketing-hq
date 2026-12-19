@@ -214,12 +214,14 @@ def build_nina(ctx, cfg):
 # ===================================================================================================== BRUNO
 WBLOCK_C = Vector((0.056, 0.016, 0.087))         # blocco crema della cassetta (portrait_props.build_toolbox_blocks)
 WBLOCK_SNAP = Vector((0.030, -0.010, 0.1365))    # incastrato sopra il blocco verde
-LINK_A = Vector((-0.012, 0.008, 0.1255))         # sommita' del blocco blu (gia' collegato al rosso)
+LINK_A = Vector((-0.006, 0.004, 0.1350))         # sommita' del blocco blu (gia' collegato al rosso)
 
 
 def build_bruno(ctx, cfg):
     arm = ctx["arm"]
-    add_bones(arm, [local_bone(arm, "R", "wblock", WBLOCK_C), local_bone(arm, "R", "wlink", LINK_A)])
+    link_mid = (LINK_A + WBLOCK_SNAP + Vector((0, 0, 0.030))) / 2 + Vector((0, 0, 0.016))
+    # il collegamento cresce e si spegne dal suo centro (non tocca i blocchi a nessuna scala)
+    add_bones(arm, [local_bone(arm, "R", "wblock", WBLOCK_C), local_bone(arm, "R", "wlink", link_mid)])
     arm["wblock_c"] = tuple(WBLOCK_C)
     arm["wblock_snap"] = tuple(WBLOCK_SNAP)
     M = to_rest(arm, "R")
@@ -231,7 +233,7 @@ def build_bruno(ctx, cfg):
     ctx["outline_special"]["workflow_block"] = 0.0028
     # collegamento di luce dal blocco blu al blocco incastrato (cresce dalla sua origine)
     bm = bmesh.new()
-    b = WBLOCK_SNAP + Vector((0, 0, 0.021))
+    b = WBLOCK_SNAP + Vector((0, 0, 0.0300))
     mid = (LINK_A + b) / 2 + Vector((0, 0, 0.016))
     geo.tube(bm, [LINK_A, mid, b], [0.0032] * 3, seg=6, caps=("round", "round"), mat=0)
     lk = finish(ctx, bm, "workflow_link", [hero.M_(ctx, "glow")], "wlink", M, holo=True)

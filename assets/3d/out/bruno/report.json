@@ -1,0 +1,296 @@
+{
+  "triangles_total": 14348,
+  "triangles_outline": 2558,
+  "triangles_without_outline": 11790,
+  "file_bytes": 1060808,
+  "clips": [
+    "idle",
+    "working",
+    "talking",
+    "waiting",
+    "celebrate",
+    "error"
+  ],
+  "morph_targets": [
+    {
+      "mesh": "bruno_face",
+      "targets": [
+        "happy",
+        "focused",
+        "surprised",
+        "worried",
+        "blink",
+        "viseme_A",
+        "viseme_O",
+        "viseme_closed",
+        "look_L",
+        "look_R",
+        "look_up"
+      ]
+    }
+  ],
+  "nodes": 58,
+  "meshes": 28,
+  "materials": [
+    "bruno_suit_dark",
+    "bruno_suit_trim",
+    "bruno_glow",
+    "bruno_face_sclera",
+    "bruno_face_iris",
+    "bruno_face_iris_top",
+    "bruno_face_iris_glow",
+    "bruno_face_pupil",
+    "bruno_face_hl",
+    "bruno_skin",
+    "bruno_face_lash",
+    "bruno_face_brow",
+    "bruno_face_blush",
+    "bruno_face_blush_line",
+    "bruno_face_nose",
+    "bruno_face_mouth",
+    "bruno_face_tongue",
+    "bruno_face_hair_shadow",
+    "mat_outline_ink",
+    "bruno_cream",
+    "bruno_emb_dark",
+    "bruno_suit",
+    "bruno_hair",
+    "bruno_hardhat_rib",
+    "bruno_glove",
+    "bruno_block_b",
+    "bruno_block_c"
+  ],
+  "draco": true,
+  "clip_durations": {
+    "idle": 3.2,
+    "working": 3.6,
+    "talking": 2.4,
+    "waiting": 4,
+    "celebrate": 2.4,
+    "error": 2.6
+  },
+  "height_m_rest_pose": 1.125,
+  "min_z": -0.004,
+  "bones": 29,
+  "bone_names": [
+    "root",
+    "hips",
+    "spine_01",
+    "spine_02",
+    "neck",
+    "head",
+    "hair_ahoge_01",
+    "hair_ahoge_02",
+    "hair_side_L",
+    "hair_side_R",
+    "hair_back",
+    "prop_head_R",
+    "L_clavicle",
+    "L_arm_upper",
+    "L_arm_lower",
+    "L_hand",
+    "R_clavicle",
+    "R_arm_upper",
+    "R_arm_lower",
+    "R_hand",
+    "prop_R",
+    "wblock",
+    "wlink",
+    "L_leg_upper",
+    "L_leg_lower",
+    "L_foot",
+    "R_leg_upper",
+    "R_leg_lower",
+    "R_foot"
+  ],
+  "source": "assets/3d/blender/bruno.blend",
+  "budget_triangles_max": 15000,
+  "budget_ok": true,
+  "version": "v3-eroe",
+  "loop_clips": [
+    "idle",
+    "working",
+    "talking",
+    "waiting",
+    "error"
+  ],
+  "material_kinds": {
+    "bruno_block_b": "toon",
+    "bruno_block_c": "toon",
+    "bruno_cream": "toon",
+    "bruno_emb_dark": "toon",
+    "bruno_face_blush": "unlit",
+    "bruno_face_blush_line": "unlit",
+    "bruno_face_brow": "unlit",
+    "bruno_face_hair_shadow": "unlit",
+    "bruno_face_hl": "unlit",
+    "bruno_face_iris": "unlit",
+    "bruno_face_iris_glow": "unlit",
+    "bruno_face_iris_top": "unlit",
+    "bruno_face_lash": "unlit",
+    "bruno_face_mouth": "unlit",
+    "bruno_face_nose": "unlit",
+    "bruno_face_pupil": "unlit",
+    "bruno_face_sclera": "unlit",
+    "bruno_face_tongue": "unlit",
+    "bruno_glove": "toon",
+    "bruno_glow": "unlit",
+    "bruno_hair": "toon",
+    "bruno_hair_accent": "toon",
+    "bruno_hardhat_rib": "toon",
+    "bruno_skin": "toon",
+    "bruno_suit": "toon",
+    "bruno_suit_dark": "toon",
+    "bruno_suit_trim": "toon",
+    "mat_outline_ink": "outline"
+  },
+  "once_clips": [
+    "celebrate"
+  ],
+  "glow_materials": [
+    "bruno_glow"
+  ],
+  "toon": {
+    "bruno_block_b": {
+      "kind": "toon",
+      "base": "#6FA8DC",
+      "shade": "#5E8BCE",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "bruno_block_c": {
+      "kind": "toon",
+      "base": "#8FD18A",
+      "shade": "#79AE81",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "bruno_cream": {
+      "kind": "toon",
+      "base": "#FFF6F0",
+      "shade": "#E7D5DE",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "bruno_emb_dark": {
+      "kind": "toon",
+      "base": "#2A2D33",
+      "shade": "#1E2032",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "bruno_glove": {
+      "kind": "toon",
+      "base": "#3B3F48",
+      "shade": "#2B2E47",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "bruno_hair": {
+      "kind": "toon",
+      "base": "#5B3B2A",
+      "shade": "#412724",
+      "steps": 2,
+      "threshold": 0.1,
+      "texture": "bruno_hair_ring"
+    },
+    "bruno_hair_accent": {
+      "kind": "toon",
+      "base": "#7A5440",
+      "shade": "#643634",
+      "steps": 2,
+      "threshold": 0.1,
+      "texture": null
+    },
+    "bruno_hardhat_rib": {
+      "kind": "toon",
+      "base": "#C48A70",
+      "shade": "#A36964",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "bruno_skin": {
+      "kind": "toon",
+      "base": "#D9A27C",
+      "shade": "#C48263",
+      "steps": 2,
+      "threshold": -0.05,
+      "texture": null
+    },
+    "bruno_suit": {
+      "kind": "toon",
+      "base": "#EAA586",
+      "shade": "#C8746E",
+      "steps": 2,
+      "threshold": 0.05,
+      "texture": null
+    },
+    "bruno_suit_dark": {
+      "kind": "toon",
+      "base": "#3B3F48",
+      "shade": "#2B2E47",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "bruno_suit_trim": {
+      "kind": "toon",
+      "base": "#666970",
+      "shade": "#4D4F6F",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    }
+  },
+  "clip_check": {
+    "ok": true,
+    "pairs_checked": 251,
+    "frames": "tutti (passo 1)",
+    "intersections": {
+      "celebrate": {},
+      "error": {},
+      "idle": {},
+      "talking": {},
+      "waiting": {},
+      "working": {}
+    },
+    "stylus_grip_max_drift_mm": 0.0
+  },
+  "rubric": {
+    "scala": "1-5, soglia 4,5 su ogni voce (autovalutazione su model_sheet, avatar, card, animazioni, team_ondata3)",
+    "giri_di_autovalutazione": 3,
+    "v3_eroe": {
+      "silhouette": 4.7,
+      "occhi": 4.6,
+      "capelli": 4.5,
+      "deformazioni": 4.6,
+      "contorni": 4.5,
+      "ombre_a_gradino": 4.6,
+      "anime_cel_shading": 4.6,
+      "originalita": 4.8,
+      "aspetto_da_supereroe": 4.5
+    },
+    "note": {
+      "aspetto_da_supereroe": "tuta pesca e grafite con emblema a blocchi collegati, caschetto da cantiere con luce, cintura e stivali; celebrate: salto col pugno al cielo, atterraggio in piedi a gambe larghe, pugno sinistro sul fianco e cassetta di blocchi alzata come un trofeo",
+      "originalita": "personaggio originale (agente giovanni, nessun supereroe omonimo); niente attrezzi brandeggiati come armi o pose da culturista",
+      "working": "porta la cassetta davanti al petto, prende il blocco crema (staccato dalla cassetta del ritratto: osso `wblock`), lo alza girandolo e lo incastra sopra il blocco verde; si accende il collegamento di luce col blocco blu, annuisce, poi lo rimette al suo posto per il giro successivo",
+      "deformazioni": "0 compenetrazioni su tutte le coppie di mesh in tutti i fotogrammi delle 6 clip; contatto voluto dichiarato: mano sinistra sul blocco; il blocco segue la mano con una presa fissa e torna esattamente nella cassetta",
+      "contorni": "inverted hull adattato al budget; il collegamento di luce non ha linee (luce)"
+    },
+    "giri": [
+      "1: braccio sinistro che saliva fino al viso (presa dall'alto con il blocco alzato di 6 cm), cassetta fuori portata del braccio corto -> presa di lato, arco di 3,5 cm, polso destro scelto nella zona raggiungibile",
+      "2: polsino dentro la cassetta nella presa e nel rilascio, collegamento di luce che toccava blocchi e filo esistente -> avvicinamento piu' alto e laterale, collegamento che cresce dal centro senza rimbalzo",
+      "3: testa troppo china (il caschetto copriva gli occhi) -> testa e busto meno inclinati"
+    ],
+    "difetti_residui": [
+      "il collegamento di luce e' sottile: a distanza di gioco si legge soprattutto il blocco che si alza e si posa",
+      "i blocchi sono piccoli rispetto alla mano del chibi (scala del ritratto approvato)"
+    ]
+  }
+}
