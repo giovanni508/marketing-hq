@@ -155,8 +155,15 @@ _Chiuse nel blocco di integrazione (`feat/integrazione`, decisioni 36–55)._
 | Prompt completi, rubriche ed evals di 8 agenti (solo lettura e bozza) | `feat/ondata-2` | 🔨 al lavoro |
 | Eroi completi e animati: Teo, Iris, Sole, Gus, Rio, Lin, Ada, Vera | `feat/3d-ondata-2` | 🔨 al lavoro |
 | Bug `ENAMETOOLONG` (prompt via stdin, system prompt e impostazioni da file, niente shell) | `fix/prompt-stdin` | ✅ fatto (`1d1e907`), provato dal vivo; in revisione |
-| Correzioni ai prompt di Charles, Alfred, Victor dagli evals reali | `feat/prompts-evals` | 🔨 al lavoro |
+| Correzioni ai prompt di Charles, Alfred, Victor dagli evals reali | `feat/prompts-evals` | ✅ unito su `main` (`ecdbce3`); rubrica di Charles chiarita, soglia invariata; revisione rimandata al confronto con gli evals reali |
 | Secondo giro di evals reali | — | 🕒 approvato da Giovanni, parte dopo il merge delle due correzioni |
+
+## Richieste al core dagli evals reali (in coda)
+
+1. Il revisore interno (`buildCritiquePrompt`) deve ricevere anche i descrittori di `rubrica.json` e i dati della run: oggi giudica senza poter verificare i numeri.
+2. Nessuno strumento di calcolo nelle run: MCP di calcolo in sola lettura, ricalcolo dei KPI nel runner, oppure aggiornare `docs/PROMPT-FASE1.md` ("calcoli in codice").
+3. Report degli evals: salvare l'ultima consegna e i voti del revisore per i casi `quality_failed`; avvisi stampati senza testo (`tipo: `).
+4. Consegna simulata di Alfred (`packages/evals/src/delivery.ts`) da allineare allo schema, poi schema del manifest più rigido.
 
 ## Chat della squadra (richiesta di Giovanni, 2026-12-19)
 
