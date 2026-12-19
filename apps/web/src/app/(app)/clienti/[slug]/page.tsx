@@ -32,6 +32,7 @@ import { useParams } from 'next/navigation';
 import { useState } from 'react';
 import { Boundary, LevelBadge, SkeletonRows } from '@/components/common';
 import { MemoryList } from '@/components/memory-list';
+import { ClientTelegram } from '@/components/telegram/client-telegram';
 import { useToast } from '@/components/toast';
 import { WorkOrb } from '@/components/work-orb';
 import { useDataSource, useQuery } from '@/data/provider';
@@ -109,6 +110,7 @@ export default function ClienteDetail() {
                 <div className="flex flex-col gap-4">
                   <AccountsPanel d={d} />
                   <PeoplePanel d={d} />
+                  <ClientTelegram clientId={d.client.id} canManage={d.canToggle} />
                 </div>
               </div>
             </TabPanel>
