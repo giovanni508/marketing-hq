@@ -381,4 +381,371 @@ HERO_NILO = A.ClipSet({
     "error": (2.6, nilo_error, True, "hand"),
 }, scaled_bones=("stamp_mark", "pen"))
 
-SETS = {"hero_nilo": HERO_NILO}
+
+
+# ===================================================================================================== MIRA
+CAPELET = ("capelet_01", "capelet_02")
+
+
+def M4(lst):
+    return Matrix([lst[i * 4:(i + 1) * 4] for i in range(4)])
+
+
+def attach(rg, bone, parent, X):
+    """Osso figlio di `root` messo come se fosse figlio di `parent`: X = sua matrice di riposo vista da `parent`."""
+    rg.update()
+    Pm = rg.bones[parent].matrix @ rg.rest4[parent].inverted()
+    rg.bones[bone].matrix = Pm @ X
+    rg.update()
+
+
+def mug_in_right(rg):
+    attach(rg, "mug", "R_hand", rg.rest4["mug"])
+
+
+def mug_hooked(rg):
+    attach(rg, "mug", "L_hand", M4(rg.arm["mug_hook_X"]))
+
+
+def hl_in_hand(rg):
+    attach(rg, "highlighter", "R_hand", rg.rest4["highlighter"])
+
+
+def hl_clipped(rg):
+    attach(rg, "highlighter", "newspaper", M4(rg.arm["hl_clip_X"]))
+
+
+def page_open(rg, k, flip=0.0):
+    """k: 0 = arrotolata (dentro il rotolo), 1 = aperta. flip: gradi di 'sfogliata' (la pagina si alza e ricade)."""
+    pb = rg.bones["news_page"]
+    k = max(0.0, min(1.0, k))
+    sx = 0.08 + 0.92 * min(1.0, k * 3.0)
+    pb.scale = (sx, 0.08 + 0.92 * k, sx)
+    pb.rotation_quaternion = Quaternion((1, 0, 0), math.radians(-flip))
+
+
+def steam_sway(rg, t, T, s=1.0):
+    rg.bones["steam"].rotation_quaternion = Quaternion((0, 0, 1), math.radians(8 * math.sin(2 * math.pi * t / T * 2))) @ \
+        Quaternion((1, 0, 0), math.radians(5 * math.sin(2 * math.pi * t / T + 1.0)))
+    s = max(0.001, s)
+    rg.bones["steam"].scale = (s, s, s)
+
+
+def hl_tip(rg):
+    return rg.bones["highlighter"].tail.copy()
+
+
+def page_pt(rg, u, v, lift=0.0):
+    """Punto sulla pagina aperta: u orizzontale (m, 0 = centro), v 0..1 dall'alto, davanti di `lift`."""
+    h = Vector(rg.arm["page_hinge_local"])
+    W, H = rg.arm["page_dims"]
+    bulge = 0.010 * math.sin(math.pi * v) + 0.004 * math.sin(math.pi * (u / W + 0.5))
+    return item_world(rg, "newspaper", h + Vector((u, -bulge - 0.0045 - lift, -H * v)))
+
+
+def _seg_dist(p, a, b):
+    ab = b - a
+    t = max(0.0, min(1.0, (p - a).dot(ab) / max(ab.length_squared, 1e-9)))
+    q = a + ab * t
+    return (p - q).length, q
+
+
+def braid_obstacles(rg):
+    B = rg.bones
+    caps = []
+    for s_ in "LR":
+        caps.append((B[f"{s_}_arm_upper"].head, B[f"{s_}_arm_upper"].tail, 0.082))
+        caps.append((B[f"{s_}_arm_lower"].head, B[f"{s_}_arm_lower"].tail, 0.076))
+        caps.append((B[f"{s_}_hand"].head, B[f"{s_}_hand"].tail, 0.050))
+    for bn, r in (("mug", 0.060), ("newspaper", 0.040), ("highlighter", 0.020)):
+        if bn in B:
+            caps.append((B[bn].head - (B[bn].tail - B[bn].head) * 1.6, B[bn].tail + (B[bn].tail - B[bn].head) * 1.6, r))
+    return caps
+
+
+def braid_follow(rg):
+    """Trecce: la radice segue la testa, centro e punta raggiungono punti solidali col busto (spine_02); le due ossa
+    si allungano o accorciano un poco (scala Y). Se un braccio, una mano o un oggetto passa vicino, il punto viene
+    spostato di lato quanto basta (il braccio 'scosta' la treccia), mai verso il busto ne' verso il centro."""
+    rg.update()
+    Ms = rg.bones["spine_02"].matrix @ rg.rest4["spine_02"].inverted()
+    caps = braid_obstacles(rg)
+    R_BRAID = 0.024
+    Mi = Ms.inverted()
+
+    def push(p, sg, back_sign, ref=None):
+        ref = ref if ref is not None else p.copy()
+        for _ in range(6):
+            moved = False
+            for a, b, r in caps:
+                d, q = _seg_dist(p, a, b)
+                need = r + R_BRAID - d
+                if need > 0:
+                    away = p - q
+                    away.y = min(away.y, 0.0) if back_sign < 0 else max(away.y, 0.0)
+                    if away.length < 1e-6:
+                        away = Vector((sg, 0, 0))
+                    p = p + away.normalized() * (need + 0.002)
+                    moved = True
+            pr, rr = Mi @ p, Mi @ ref
+            if back_sign * (pr.y - rr.y) < 0 or pr.z < rr.z - 0.035 or sg * pr.x < sg * rr.x - 0.012:
+                pr.y = max(pr.y, rr.y) if back_sign > 0 else min(pr.y, rr.y)
+                pr.z = max(pr.z, rr.z - 0.035)
+                if sg * pr.x < sg * rr.x - 0.012:
+                    pr.x = rr.x - sg * 0.012
+                p = Ms @ pr
+            if not moved:
+                break
+        return p
+    for side, sg in (("L", 1), ("R", -1)):
+        b1, b2 = f"braid_{side}_01", f"braid_{side}_02"
+        L1, L2 = rg.arm.data.bones[b1].length, rg.arm.data.bones[b2].length
+        back_sign = 1 if rg.rest4[b2].translation.y > 0 else -1
+        end_rest = Ms @ (rg.rest4[b2] @ Vector((0, L2, 0)))
+        mid = push(Ms @ rg.rest4[b2].translation, sg, back_sign)
+        end = push(end_rest, sg, back_sign)
+        q3 = push((mid + end) / 2, sg, back_sign, ref=(Ms @ rg.rest4[b2].translation + end_rest) / 2)
+        end = end + (q3 - (mid + end) / 2) * 1.6
+        rg.bones[b1].scale = (1, 1, 1)
+        rg.bones[b2].scale = (1, 1, 1)
+        rg.update()
+        d1 = mid - rg.bones[b1].head
+        rg.aim(b1, d1)
+        s1 = max(0.85, min(1.15, d1.length / L1))
+        rg.bones[b1].scale = (1.0, s1, 1.0)
+        rg.update()
+        d2 = end - rg.bones[b2].head
+        rg.aim(b2, d2)
+        s2 = max(0.80, min(1.20, d2.length / L2)) / s1
+        rg.bones[b2].scale = (1.0 / s1, s2, 1.0 / s1)
+    rg.update()
+
+
+def mira_cape(rg, t, T=None, billow=0.0, flutter=0.8, speed=1):
+    chain_wind(rg, CAPELET, t, T, billow=3.0 + billow, sway=0.0, flutter=flutter, speed=speed, rest=(2.0, 4.0),
+               amp=(1.0, 1.2, 0.3, 0.4))
+
+
+def with_braids(fn):
+    def g(rg, t):
+        res = fn(rg, t)
+        braid_follow(rg)
+        return res
+    return g
+
+
+APP_HL = (-0.80, -0.38, -0.06)
+
+
+def mira_scroll(rg, center, tilt=-6.0, yaw=0.0, roll=0.0, pole=None):
+    place_item(rg, "newspaper", center, tilt=tilt, yaw=yaw, roll=roll, hand="L", pole=pole)
+
+
+def mira_mug(rg, center, tilt=0.0, yaw=0.0, roll=0.0):
+    place_item(rg, "mug", center, tilt=tilt, yaw=yaw, roll=roll, hand="R")
+    mug_in_right(rg)
+
+
+def mira_body(rg, t, T, dz=0.0):
+    sp = stance(rg, dz=dz)
+    return sp
+
+
+def mira_idle(rg, t, T=3.4):
+    """Respiro fiero col giornale di luce arrotolato in mano e la tazza luminosa; a meta' un sorso."""
+    sip = P(t, [(0, 0), (1.5, 0), (1.9, 1), (2.5, 1), (2.9, 0), (T, 0)], T)
+    sp = stance(rg, dz=S(t, T, 0.0, 0.003))
+    rg.rot("hips", 0, S(t, T, 0.25, 1.0), S(t, T, 0.0, 1.4))
+    rg.rot("spine_01", -2.0 + S(t, T, -0.1, 1.0), 0, -S(t, T, 0.0, 1.0))
+    rg.rot("spine_02", -2.5 + S(t, T, -0.2, 1.4), 0, -S(t, T, 0.0, 1.0) - 3 * sip)
+    hd = lambda tt: (S(tt, T, -0.3, 1.6) - 1 + 6 * P(tt, [(0, 0), (1.5, 0), (1.9, 1), (2.5, 1), (2.9, 0), (T, 0)], T),
+                     S(tt, T, 0.1, 2.0) - 4, S(tt, T, 0.0, 3.0) - 12 * P(tt, [(0, 0), (1.5, 0), (1.9, 1), (2.5, 1), (2.9, 0), (T, 0)], T))
+    rg.rot("neck", S(t, T, -0.3, 0.8), 0, 0)
+    rg.rot("head", *hd(t))
+    secondary(rg, t, hd, T)
+    plant_feet(rg, spread=(sp, sp))
+    mira_scroll(rg, (0.09, -0.26, 0.425 + S(t, T, -0.2, 0.004)), tilt=-4, yaw=-10)
+    page_open(rg, 0.0)
+    hl_clipped(rg)
+    mira_mug(rg, (-0.16 + 0.05 * sip, -0.25 - 0.06 * sip, 0.47 + 0.14 * sip + S(t, T, 0.0, 0.003)), tilt=10 * sip, yaw=-14 * sip)
+    steam_sway(rg, t, T)
+    mira_cape(rg, t, T)
+    return dict(blink=blink_curve(t, [0.9], T), happy=0.25 + 0.25 * sip, viseme_O=0.35 * sip)
+
+
+def mira_working(rg, t, T=3.6):
+    """Legge il giornale di luce aperto, lo sfoglia due volte e sottolinea due righe con la penna di luce."""
+    flick = P(t, [(0, 0), (1.55, 0), (1.72, 1), (1.88, 0.1), (2.0, 0.8), (2.16, 0), (T, 0)]) * 0.60
+    lean = 4 + S(t, T, 0.0, 0.8)
+    sp = stance(rg, dz=-0.004 + S(t, T, 0.0, 0.002), spread=0.012)
+    rg.rot("hips", 0, 0, S(t, T, 0.1, 1.0) + 2)
+    rg.rot("spine_01", lean * 0.5, 0, 1)
+    rg.rot("spine_02", lean * 0.7, 0, S(t, T, 0.2, 1.2) + 3)
+    rg.rot("neck", 3, 0, 0)
+    hd = lambda tt: (7 + S(tt, T, 0.1, 1.2), S(tt, T, 0.0, 1.2) + 2, 5 + S(tt, T, 0.0, 2.0))
+    rg.rot("head", *hd(t))
+    rg.rot("L_clavicle", 0, 0, -12)
+    rg.rot("R_clavicle", 0, 0, 18)
+    secondary(rg, t, hd, T)
+    plant_feet(rg, spread=(sp, sp))
+    mira_scroll(rg, (0.075, -0.265, 0.565 + 0.006 * flick), tilt=-18 - 4 * flick, yaw=-8)
+    page_open(rg, 1.0, flip=42 * flick)
+    mug_hooked(rg)
+    steam_sway(rg, t, T, 0.05)   # tazza appesa al mignolo: il vapore si spegne (non sale nella mano)
+    U0_, U1_, V1, V2 = -0.052, 0.018, 0.66, 0.84
+    U2_ = 0.000
+    if t < 1.45:
+        k = win(t, 0.15, 1.35)
+        u, v, lift = U0_ + (U1_ - U0_) * k, V1, 0.020 * (1 - win(t, 0.0, 0.15)) + 0.020 * win(t, 1.35, 1.45)
+    elif t < 2.30:
+        k = win(t, 1.45, 2.30)
+        u, v, lift = U1_ - (U1_ - U0_) * k, V1 + (V2 - V1) * k, 0.020 + 0.070 * math.sin(math.pi * k)
+    else:
+        k = win(t, 2.35, 3.35)
+        u, v = U0_ + (U2_ - U0_) * k, V2
+        lift = 0.020 * (1 - win(t, 2.30, 2.35)) + 0.020 * win(t, 3.35, 3.45)
+        if t > 3.40:
+            kk = win(t, 3.40, T)
+            u, v, lift = U2_ - (U2_ - U0_) * kk, V2 - (V2 - V1) * kk, 0.020 + 0.020 * math.sin(math.pi * kk)
+    hl_in_hand(rg)
+    reach_tool(rg, "R", lambda r: (hl_in_hand(r), hl_tip(r))[1], page_pt(rg, u, v, lift), (-1.0, -0.55, -0.25), APP_HL)
+    hl_in_hand(rg)
+    mira_cape(rg, t, T, flutter=0.6)
+    return dict(focused=1.0 - 0.5 * flick, surprised=0.2 * flick, blink=blink_curve(t, [1.0, 2.6], T))
+
+
+def mira_talking(rg, t, T=2.6):
+    """Presenta il briefing: il rotolo di luce fa da bacchetta e indica lo spettatore."""
+    sp = stance(rg)
+    bounce = abs(S(t, T / 4, 0.0, 1.0))
+    rg.loc("hips", (0, 0, -0.010 + 0.003 * bounce))
+    rg.rot("hips", 0, 0, S(t, T, 0.0, 2.0))
+    rg.rot("spine_01", -1.5 + S(t, T / 2, 0.0, 1.0), 0, -S(t, T, 0.0, 2.0))
+    rg.rot("spine_02", -2.0 + S(t, T / 2, 0.1, 1.4), 0, -S(t, T, 0.0, 2.0))
+    hd = lambda tt: (S(tt, T / 2, -0.15, 3.0) - 1, S(tt, T, 0.0, 4.0) - 3, S(tt, T, 0.1, 5.0))
+    rg.rot("head", *hd(t))
+    rg.rot("neck", S(t, T / 2, -0.2, 1.5), 0, 0)
+    secondary(rg, t, hd, T)
+    plant_feet(rg, spread=(sp, sp))
+    cx = P(t, [(0, 0.17), (0.7, 0.22), (1.3, 0.25), (1.9, 0.20), (T, 0.17)], T)
+    cy = P(t, [(0, -0.27), (0.7, -0.31), (1.3, -0.31), (1.9, -0.29), (T, -0.27)], T)
+    cz = P(t, [(0, 0.47), (0.7, 0.55), (1.3, 0.59), (1.9, 0.53), (T, 0.47)], T)
+    # yaw > 0: l'estremo libero del rotolo punta verso lo spettatore (mai indietro verso il braccio)
+    mira_scroll(rg, (cx, cy, cz), tilt=P(t, [(0, -4), (1.3, 10), (T, -4)], T), yaw=P(t, [(0, 4), (1.3, 26), (T, 4)], T),
+                roll=P(t, [(0, 0), (1.3, 12), (T, 0)], T))
+    page_open(rg, 0.0)
+    hl_clipped(rg)
+    mira_mug(rg, (-0.16, -0.25 + S(t, T / 2, 0.0, 0.004), 0.47 + S(t, T, 0.0, 0.005)), tilt=S(t, T, 0.0, 3))
+    steam_sway(rg, t, T)
+    mira_cape(rg, t, T)
+    return dict(**talk_mouth(t, T), happy=0.35, blink=blink_curve(t, [1.3], T))
+
+
+def mira_waiting(rg, t, T=4.0):
+    """Un sorso, poi gli occhi vanno alla camera e la testa segue, con un sorriso: 'il briefing e' pronto'."""
+    look = P(t, [(0.0, 0.0), (1.6, 0.0), (2.05, 1.0), (3.30, 1.0), (3.75, 0.0), (T, 0.0)], T)
+    eyes = P(t, [(0.0, 0.0), (1.55, 0.0), (1.75, 1.0), (3.25, 1.0), (3.6, 0.0), (T, 0.0)], T)
+    sip = P(t, [(0, 0), (0.25, 0), (0.6, 1), (1.2, 1), (1.5, 0), (T, 0)], T)
+    sp = stance(rg, dz=0.0025 * S(t, T, 0.0, 1.0))
+    rg.rot("hips", 0, 0, -7 + 6 * look)
+    rg.rot("spine_01", 2 * (1 - look) - 1.5 * look, 0, 2 * look)
+    rg.rot("spine_02", S(t, T, 0.0, 1.0) + 2 * (1 - look) - 2 * look, 0, 4 - 4 * look)
+
+    def hd(tt):
+        lk = P(tt, [(0.0, 0.0), (1.6, 0.0), (2.05, 1.0), (3.30, 1.0), (3.75, 0.0), (T, 0.0)], T)
+        sp_ = P(tt, [(0, 0), (0.25, 0), (0.6, 1), (1.2, 1), (1.5, 0), (T, 0)], T)
+        return (4 * (1 - lk) - 4 * lk + 5 * sp_, -6 * lk + S(tt, T, 0.3, 1.5) * lk, 6 * (1 - lk) - 12 * sp_)
+    rg.rot("neck", 2 * (1 - look), 0, 0)
+    rg.rot("head", *hd(t))
+    secondary(rg, t, hd, T)
+    busy = 1.0 - look
+    ft = max(0.0, math.sin(2 * math.pi * 4 * t / T)) ** 1.5 * busy * (1 - sip)
+    plant_feet(rg, lift=(0.010 * ft, 0.0), toe=(16 * ft, 0.0), spread=(sp, sp))
+    mira_scroll(rg, (0.10, -0.26, 0.425), tilt=-4, yaw=-10)
+    page_open(rg, 0.0)
+    hl_clipped(rg)
+    mira_mug(rg, (-0.16 + 0.05 * sip, -0.25 - 0.06 * sip, 0.47 + 0.14 * sip), tilt=10 * sip, yaw=-14 * sip)
+    steam_sway(rg, t, T)
+    mira_cape(rg, t, T)
+    return dict(happy=0.25 + 0.4 * look, surprised=0.2 * max(0.0, eyes - look) * 2.0, viseme_O=0.35 * sip,
+                look_R=0.9 * eyes * (1 - look * 0.85), look_up=0.8 * eyes * (1 - look * 0.9),
+                blink=blink_curve(t, [0.4, 2.9], T))
+
+
+def mira_celebrate(rg, t, T=2.4):
+    """Posa da eroe: si carica, salta col rotolo di luce alzato al cielo, atterra a gambe larghe e resta col rotolo
+    in alto, la tazza tesa in un brindisi, mento alto e mantellina gonfiata dal vento."""
+    dz = jump_curve(t, 0.8)
+    rg.loc("hips", (0, 0, dz - 0.010))
+    lean = P(t, [(0.0, 0), (0.30, 9), (0.5, -6), (0.8, -5), (1.06, 8), (1.32, -4), (1.8, -4), (T, -4)])
+    rg.rot("hips", 0, 0, P(t, [(0, 0), (1.2, 0), (1.6, -4), (T, -4)]))
+    rg.rot("spine_01", lean * 0.6, 0, 0)
+    rg.rot("spine_02", lean * 0.7, 0, 0)
+    hd = lambda tt: (P(tt, [(0, 0), (0.30, 7), (0.55, -9), (0.9, -7), (1.06, 5), (1.4, -6), (T, -6)]),
+                     P(tt, [(0, 0), (0.8, 6), (1.4, -3), (T, -3)]), P(tt, [(0, 0), (0.7, -8), (1.2, 7), (1.6, -5), (T, -5)]))
+    rg.rot("head", *hd(t))
+    rg.rot("L_clavicle", 0, 0, P(t, [(0.0, 0), (0.55, 10), (1.06, -3), (1.4, 8), (T, 8)]))
+    rg.rot("R_clavicle", 0, 0, P(t, [(0.0, 0), (0.55, -10), (1.06, 3), (1.4, -4), (T, -4)]))
+    secondary(rg, t, hd, None)
+    jump_feet(rg, t)
+    # il rotolo di luce sale come una torcia sopra la testa (estremo libero in alto)
+    cx = P(t, [(0.0, 0.09), (0.30, 0.11), (0.55, 0.38), (0.8, 0.38), (1.06, 0.37), (1.5, 0.38), (T, 0.38)])
+    cy = P(t, [(0.0, -0.245), (0.30, -0.290), (0.55, -0.14), (0.8, -0.14), (1.06, -0.16), (1.5, -0.14), (T, -0.14)])
+    cz = P(t, [(0.0, 0.44), (0.30, 0.405), (0.55, 0.80), (0.8, 0.82), (1.06, 0.72), (1.5, 0.80), (T, 0.80)])
+    mira_scroll(rg, (cx, cy, cz + dz), tilt=P(t, [(0, -4), (0.55, 0), (T, 0)]), yaw=P(t, [(0, 6), (0.55, 0), (T, 0)]),
+                roll=P(t, [(0, 0), (0.30, 24), (0.55, 70), (T, 70)]), pole=(0.9, 0.3, -0.3))
+    page_open(rg, 0.0)
+    hl_clipped(rg)
+    mx = P(t, [(0.0, -0.16), (0.55, -0.24), (0.8, -0.25), (1.5, -0.22), (T, -0.22)])
+    my = P(t, [(0.0, -0.25), (1.06, -0.25), (1.5, -0.30), (T, -0.30)])
+    mz = P(t, [(0.0, 0.47), (0.30, 0.45), (0.55, 0.62), (0.8, 0.64), (1.06, 0.57), (1.5, 0.60), (T, 0.60)])
+    mira_mug(rg, (mx, my, mz + dz), tilt=P(t, [(0, 0), (0.9, 6), (1.2, -4), (1.6, 8), (T, 8)]))
+    steam_sway(rg, t, 1.1)
+    billow = P(t, [(0.0, 0), (0.28, -2), (0.55, 18), (0.85, 28), (1.06, 8), (1.35, 14), (1.8, 12), (T, 12)])
+    mira_cape(rg, t, None, billow=billow, flutter=P(t, [(0, 0.8), (0.5, 1.6), (1.3, 1.2), (T, 1.2)]), speed=1.6)
+    return dict(happy=P(t, [(0, 0), (0.25, 0.2), (0.5, 1.0), (1.2, 1.0), (1.5, 0.7), (T, 0.7)]),
+                viseme_A=P(t, [(0.45, 0), (0.6, 0.7), (0.9, 0.7), (1.1, 0), (T, 0.0)]))
+
+
+def mira_error(rg, t, T=2.8):
+    """Errore: sussulto, la tazza traballa e il giornale di luce si srotola da solo; lo guarda preoccupata, scuote la
+    testa, lo riavvolge."""
+    jolt = P(t, [(0.0, 0.0), (0.10, -0.3), (0.26, 1.0), (0.55, 0.35), (0.9, 0.0), (T, 0.0)], T)
+    unroll = P(t, [(0.0, 0.0), (0.22, 0.0), (0.42, 1.0), (2.1, 1.0), (2.55, 0.0), (T, 0.0)], T)
+    sp = stance(rg)
+    rg.loc("hips", (0, 0.004 * jolt, -0.016 + 0.010 * jolt))
+    slump = 1.0 - max(0.0, jolt)
+    rg.rot("spine_01", 4 * slump - 3 * jolt, 0, 0)
+    rg.rot("spine_02", 5 * slump - 3 * jolt, 0, 0)
+    shake = lambda tt: 12 * math.sin(2 * math.pi * 3.0 * (tt - 1.0)) * math.exp(-(tt - 1.0) * 2.0) if 1.0 < tt < 1.9 else 0.0
+
+    def hd(tt):
+        j = P(tt, [(0.0, 0.0), (0.10, -0.3), (0.26, 1.0), (0.55, 0.35), (0.9, 0.0), (T, 0.0)], T)
+        return (4 * (1 - max(0.0, j)) - 4 * j + 4, -3, shake(tt) + 4)
+    rg.rot("neck", 3 * slump - 2 * jolt, 0, 0)
+    rg.rot("head", *hd(t))
+    rg.rot("L_clavicle", 0, 0, 10 * jolt - 3 * slump)
+    rg.rot("R_clavicle", 0, 0, -10 * jolt + 3 * slump)
+    secondary(rg, t, hd, T)
+    plant_feet(rg, spread=(sp + 0.01 * jolt, sp + 0.01 * jolt))
+    tr = 0.004 * math.sin(2 * math.pi * 11 * t) * max(0.0, jolt)
+    mira_scroll(rg, (0.09 - 0.01 * unroll, -0.26 - 0.02 * unroll, 0.425 + 0.15 * unroll + 0.03 * jolt), tilt=-4 - 10 * unroll, yaw=-10 + 4 * unroll)
+    page_open(rg, unroll, flip=20 * max(0.0, jolt) * unroll)
+    hl_clipped(rg)
+    wob = 14 * math.sin(2 * math.pi * 4 * t) * math.exp(-max(0.0, t - 0.2) * 3.0) * (t > 0.2)
+    mira_mug(rg, (-0.16 + tr, -0.25, 0.47 + 0.04 * jolt + tr), tilt=wob, roll=wob * 0.6)
+    steam_sway(rg, t * 2, T)
+    mira_cape(rg, t, T, billow=5 * max(0.0, jolt))
+    return dict(surprised=max(0.0, jolt) * 0.95, worried=0.8 * (1 - max(0.0, jolt) * 0.7), blink=blink_curve(t, [1.6], T))
+
+
+HERO_MIRA = A.ClipSet({
+    "idle": (3.4, with_braids(mira_idle), True, "hand"),
+    "working": (3.6, with_braids(mira_working), True, "hand"),
+    "talking": (2.6, with_braids(mira_talking), True, "hand"),
+    "waiting": (4.0, with_braids(mira_waiting), True, "hand"),
+    "celebrate": (2.4, with_braids(mira_celebrate), False, "hand"),
+    "error": (2.8, with_braids(mira_error), True, "hand"),
+}, scaled_bones=("news_page", "steam", "braid_L_01", "braid_L_02", "braid_R_01", "braid_R_02"))
+
+SETS = {"hero_nilo": HERO_NILO, "hero_mira": HERO_MIRA}

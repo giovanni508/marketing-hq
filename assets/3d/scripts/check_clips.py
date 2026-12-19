@@ -64,7 +64,7 @@ def structural(a, b, cid):
     return False
 
 
-def auto_pairs(arm, cid, ignore=()):
+def auto_pairs(arm, cid, ignore=(), contacts=()):
     """v3 (tutti i personaggi tranne Kai v2): controlla TUTTE le coppie di mesh, escluse quelle che si toccano gia'
     nella posa di riposo (contatti voluti: mano-oggetto, capi sovrapposti, capelli-testa). `ignore`: mesh non
     fisiche (es. il fascio di luce dell'ologramma, characters/<id>.json -> "check_ignore")."""
@@ -89,11 +89,14 @@ def auto_pairs(arm, cid, ignore=()):
         trees_idle = {o.name: tree(o, dg) for o in meshes}
         arm.animation_data.action = None
     names = sorted(trees)
+    allowed = [set(c) for c in contacts]
     pairs, rest = [], []
     for i, a in enumerate(names):
         for b in names[i + 1:]:
             if structural(a, b, cid):
                 rest.append(f"{a}~{b} (strutturale)")
+            elif {a, b} in allowed:
+                rest.append(f"{a}~{b} (contatto voluto, characters/{cid}.json -> contacts)")
             elif trees[a].overlap(trees[b]) and (trees_idle is None or trees_idle[a].overlap(trees_idle[b])):
                 rest.append(f"{a}~{b}")
             else:
@@ -115,7 +118,7 @@ def run(cid, step=1):
     if cfg.get("animations", "standard") == "standard":
         pairs = PAIRS
     else:
-        pairs, rest = auto_pairs(arm, cid, set(cfg.get("check_ignore", [])))
+        pairs, rest = auto_pairs(arm, cid, set(cfg.get("check_ignore", [])), cfg.get("contacts", []))
     names = {n for p in pairs for n in p}
     obs = {n: bpy.data.objects[n] for n in names if n in bpy.data.objects}
     grip_bones = list(arm.get("grip_bones", ["stylus"]))
@@ -160,6 +163,7 @@ def run(cid, step=1):
         res["grip_bones"] = sorted({g for g, _ in grip})
         res["stylus_grip_max_drift_mm"] = round(drift * 1000, 3)
     res["ok"] = all(not c["intersections"] for c in res["clips"].values())
+    os.makedirs(os.path.join(ROOT, "out", cid), exist_ok=True)
     out = os.path.join(ROOT, "out", cid, "clip_check.json")
     with open(out, "w", encoding="utf-8") as f:
         json.dump(res, f, indent=2)

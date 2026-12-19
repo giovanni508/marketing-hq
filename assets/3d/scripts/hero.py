@@ -722,6 +722,99 @@ def extra_scarf_long(ctx, cfg, ex):
     return [ring_ob, ob]
 
 
+# ===================================================================================================== MANTELLINA (Mira)
+CAPELET_BONES = [("capelet_01", "spine_02", (0, 0.140, 0.592), (0, 0.160, 0.498)),
+                 ("capelet_02", "capelet_01", (0, 0.160, 0.498), (0, 0.184, 0.400))]
+
+
+def capelet_bones(cfg, ex):
+    return CAPELET_BONES
+
+
+def extra_rain_capelet(ctx, cfg, ex):
+    """Mantellina corta da pioggia con cappuccio abbassato: un telo stretto al centro della schiena (le trecce
+    scendono ai suoi lati), orlo arrotondato, esterno nel colore d'accento e fodera nel colore agente (chiavi di M_
+    in `outside` / `lining`); cappuccio morbido sulla nuca con l'interno foderato. Guscio chiuso a spessore costante. Ossa `capelet_01..02`."""
+    m_out = M_(ctx, ex.get("outside", "suit_dark"))
+    m_in = M_(ctx, ex.get("lining", "suit"))
+    nu, nv = 10, 6
+    z_top = 0.598
+
+    def P(u, v):
+        a0 = math.radians(118 + 6 * v)
+        a1 = math.radians(62 - 6 * v)
+        a = a0 + (a1 - a0) * u
+        rx = 0.150 + 0.070 * v ** 1.1
+        ry = 0.136 + 0.075 * v ** 1.1
+        hem = 0.405 + 0.050 * (2 * u - 1) ** 2
+        z = z_top - (z_top - hem) * v
+        fold = math.sin(u * math.pi * 4.0 + 0.5) * 0.010 * v ** 1.3
+        r_ = 1.0 + fold / 0.16
+        return Vector((rx * r_ * math.cos(a), ry * r_ * math.sin(a), z))
+    th = 0.0034
+    bm = bmesh.new()
+    go, gi = [], []
+    for j in range(nv + 1):
+        ro, ri = [], []
+        for i in range(nu + 1):
+            u, v = i / nu, j / nv
+            p = P(u, v)
+            du = P(min(1, u + 1e-3), v) - P(max(0, u - 1e-3), v)
+            dv = P(u, min(1, v + 1e-3)) - P(u, max(0, v - 1e-3))
+            n = du.cross(dv).normalized()
+            if n.dot(Vector((p.x, p.y, 0))) < 0:
+                n = -n
+            ro.append(bm.verts.new(p + n * th))
+            ri.append(bm.verts.new(p - n * th))
+        go.append(ro)
+        gi.append(ri)
+
+    def quad(vs, mat, outward):
+        f = bm.faces.new(vs)
+        f.normal_update()
+        if f.normal.dot(outward(f.calc_center_median())) < 0:
+            f.normal_flip()
+        f.material_index = mat
+    radial = lambda c: Vector((c.x, c.y, 0))
+    for j in range(nv):
+        for i in range(nu):
+            quad([go[j][i], go[j][i + 1], go[j + 1][i + 1], go[j + 1][i]], 0, radial)
+            quad([gi[j][i], gi[j][i + 1], gi[j + 1][i + 1], gi[j + 1][i]], 1, lambda c: -radial(c))
+    for j in range(nv):
+        for i, sgn in ((0, -1), (nu, 1)):
+            tang = (P(min(1, i / nu + 1e-3), j / nv) - P(max(0, i / nu - 1e-3), j / nv)).normalized() * sgn
+            quad([go[j][i], go[j + 1][i], gi[j + 1][i], gi[j][i]], 1, lambda c, t=tang: t)
+    for i in range(nu):
+        for j, sgn in ((0, 1), (nv, -1)):
+            quad([go[j][i], go[j][i + 1], gi[j][i + 1], gi[j][i]], 1, lambda c, s_=sgn: Vector((0, 0, s_)))
+    # cappuccio abbassato: guscio morbido sulla nuca, apertura (fodera) verso l'alto
+    hc = Vector((0, 0.162, 0.562))
+
+    def hood_def(d, pos):
+        if d.z > 0.35:   # bordo dell'apertura un po' schiacciato
+            pos.z *= 0.75
+        return pos
+    vs = geo.cubesphere(bm, hc, (0.074, 0.034, 0.044), res=3, deform=hood_def)
+    vset = set(vs)
+    for f in bm.faces:
+        if all(v in vset for v in f.verts):
+            c = f.calc_center_median() - hc
+            f.material_index = 1 if (c.z > 0.022 and c.y < 0.022) else 0
+    ob = geo.make_object("capelet", bm, ctx["coll"], [m_out, m_in])
+    ctx["outline_special"]["capelet"] = 0.0040
+    rig.chain_weights(ob, [(0, 0.13, 0.650), CAPELET_BONES[0][2], CAPELET_BONES[1][2], (0, 0.20, 0.33)],
+                      ["spine_02", "capelet_01", "capelet_02"], h=[0.45, 0.4])
+    # il cappuccio segue il busto (non svolazza)
+    for v in ob.data.vertices:
+        if (v.co - hc).length < 0.085 and v.co.z > 0.50 and v.co.y > 0.12:
+            k = rig._sstep(0.085, 0.055, (v.co - hc).length)
+            gs = {ob.vertex_groups[g.group].name: g.weight for g in v.groups}
+            for name, w in gs.items():
+                ob.vertex_groups[name].add([v.index], w * (1 - k), "REPLACE")
+            ob.vertex_groups["spine_02"].add([v.index], gs.get("spine_02", 0.0) * (1 - k) + k, "REPLACE")
+    return [ob]
+
+
 # ===================================================================================================== VISORE
 def headwear_visor(ctx, cfg, hw):
     """Visore a fascia trasparente RIALZATO sulla frangia (sopra le sopracciglia: gli occhi manga restano liberi).
@@ -1078,5 +1171,7 @@ styles.EXTRAS["cape_asym"] = extra_cape_asym
 styles.EXTRAS_BONES["cape_asym"] = cape_bones
 styles.EXTRAS["scarf_long"] = extra_scarf_long
 styles.EXTRAS_BONES["scarf_long"] = scarf_bones
+styles.EXTRAS["rain_capelet"] = extra_rain_capelet
+styles.EXTRAS_BONES["rain_capelet"] = capelet_bones
 styles.HEADWEAR["visor_band"] = headwear_visor
 props.PROPS["holo_wrist"] = (bones_holo_wrist, build_holo_wrist)

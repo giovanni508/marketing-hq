@@ -1,0 +1,332 @@
+{
+  "triangles_total": 14974,
+  "triangles_outline": 2832,
+  "triangles_without_outline": 12142,
+  "file_bytes": 1319276,
+  "clips": [
+    "idle",
+    "working",
+    "talking",
+    "waiting",
+    "celebrate",
+    "error"
+  ],
+  "morph_targets": [
+    {
+      "mesh": "mira_face",
+      "targets": [
+        "happy",
+        "focused",
+        "surprised",
+        "worried",
+        "blink",
+        "viseme_A",
+        "viseme_O",
+        "viseme_closed",
+        "look_L",
+        "look_R",
+        "look_up"
+      ]
+    }
+  ],
+  "nodes": 67,
+  "meshes": 29,
+  "materials": [
+    "mira_suit_dark",
+    "mira_suit",
+    "mira_cream",
+    "mira_emblem_accent",
+    "mira_hair",
+    "mira_hair_accent",
+    "mira_clip_sun",
+    "mira_clip_sun_core",
+    "mira_skin",
+    "mira_highlighter",
+    "mira_highlighter_cap",
+    "mira_glow",
+    "mira_suit_trim",
+    "mira_glove",
+    "mira_face_sclera",
+    "mira_face_iris",
+    "mira_face_iris_top",
+    "mira_face_iris_glow",
+    "mira_face_pupil",
+    "mira_face_hl",
+    "mira_face_lash",
+    "mira_face_brow",
+    "mira_face_blush",
+    "mira_face_blush_line",
+    "mira_face_nose",
+    "mira_face_mouth",
+    "mira_face_tongue",
+    "mira_face_hair_shadow",
+    "mat_outline_ink",
+    "mira_mug",
+    "mira_mug_band",
+    "mira_mug_light",
+    "screen_mira_news",
+    "mira_scroll",
+    "mira_scroll_cap",
+    "mira_steam"
+  ],
+  "draco": true,
+  "clip_durations": {
+    "idle": 3.4,
+    "working": 3.6,
+    "talking": 2.6,
+    "waiting": 4,
+    "celebrate": 2.4,
+    "error": 2.8
+  },
+  "height_m_rest_pose": 1.13,
+  "min_z": -0.004,
+  "bones": 37,
+  "bone_names": [
+    "root",
+    "hips",
+    "spine_01",
+    "spine_02",
+    "neck",
+    "head",
+    "hair_ahoge_01",
+    "hair_ahoge_02",
+    "hair_side_L",
+    "hair_side_R",
+    "hair_back",
+    "prop_head_R",
+    "braid_L_01",
+    "braid_L_02",
+    "braid_R_01",
+    "braid_R_02",
+    "L_clavicle",
+    "L_arm_upper",
+    "L_arm_lower",
+    "L_hand",
+    "newspaper",
+    "news_page",
+    "R_clavicle",
+    "R_arm_upper",
+    "R_arm_lower",
+    "R_hand",
+    "capelet_01",
+    "capelet_02",
+    "L_leg_upper",
+    "L_leg_lower",
+    "L_foot",
+    "R_leg_upper",
+    "R_leg_lower",
+    "R_foot",
+    "mug",
+    "steam",
+    "highlighter"
+  ],
+  "source": "assets/3d/blender/mira.blend",
+  "budget_triangles_max": 15000,
+  "budget_ok": true,
+  "version": "v3-eroe",
+  "loop_clips": [
+    "idle",
+    "working",
+    "talking",
+    "waiting",
+    "error"
+  ],
+  "material_kinds": {
+    "mat_outline_ink": "outline",
+    "mira_clip_sun": "toon",
+    "mira_clip_sun_core": "toon",
+    "mira_cream": "toon",
+    "mira_emblem_accent": "toon",
+    "mira_face_blush": "unlit",
+    "mira_face_blush_line": "unlit",
+    "mira_face_brow": "unlit",
+    "mira_face_hair_shadow": "unlit",
+    "mira_face_hl": "unlit",
+    "mira_face_iris": "unlit",
+    "mira_face_iris_glow": "unlit",
+    "mira_face_iris_top": "unlit",
+    "mira_face_lash": "unlit",
+    "mira_face_mouth": "unlit",
+    "mira_face_nose": "unlit",
+    "mira_face_pupil": "unlit",
+    "mira_face_sclera": "unlit",
+    "mira_face_tongue": "unlit",
+    "mira_glove": "toon",
+    "mira_glow": "unlit",
+    "mira_hair": "toon",
+    "mira_hair_accent": "toon",
+    "mira_highlighter": "toon",
+    "mira_highlighter_cap": "toon",
+    "mira_mug": "toon",
+    "mira_mug_band": "toon",
+    "mira_mug_light": "unlit",
+    "mira_scroll": "toon",
+    "mira_scroll_cap": "toon",
+    "mira_skin": "toon",
+    "mira_steam": "unlit",
+    "mira_suit": "toon",
+    "mira_suit_dark": "toon",
+    "mira_suit_trim": "toon",
+    "screen_mira_news": "hologram"
+  },
+  "once_clips": [
+    "celebrate"
+  ],
+  "glow_materials": [
+    "mira_glow",
+    "mira_mug_light",
+    "mira_steam"
+  ],
+  "toon": {
+    "mira_clip_sun": {
+      "kind": "toon",
+      "base": "#F2B630",
+      "shade": "#D98E25",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "mira_clip_sun_core": {
+      "kind": "toon",
+      "base": "#FFE08A",
+      "shade": "#EABF75",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "mira_cream": {
+      "kind": "toon",
+      "base": "#FFF8E1",
+      "shade": "#E7D6D0",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "mira_emblem_accent": {
+      "kind": "toon",
+      "base": "#F7B538",
+      "shade": "#D37F2D",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "mira_glove": {
+      "kind": "toon",
+      "base": "#1E8C7E",
+      "shade": "#156B7D",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "mira_hair": {
+      "kind": "toon",
+      "base": "#2E6B66",
+      "shade": "#1F515C",
+      "steps": 2,
+      "threshold": 0.1,
+      "texture": "mira_hair_ring"
+    },
+    "mira_hair_accent": {
+      "kind": "toon",
+      "base": "#F2B630",
+      "shade": "#C97B26",
+      "steps": 2,
+      "threshold": 0.1,
+      "texture": null
+    },
+    "mira_highlighter": {
+      "kind": "toon",
+      "base": "#FFF8E1",
+      "shade": "#E7D9D2",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "mira_highlighter_cap": {
+      "kind": "toon",
+      "base": "#1E8C7E",
+      "shade": "#156D7C",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "mira_mug": {
+      "kind": "toon",
+      "base": "#FFF8E1",
+      "shade": "#E7D9D2",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "mira_mug_band": {
+      "kind": "toon",
+      "base": "#1E8C7E",
+      "shade": "#156D7C",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "mira_scroll": {
+      "kind": "toon",
+      "base": "#1E8C7E",
+      "shade": "#156D7C",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "mira_scroll_cap": {
+      "kind": "toon",
+      "base": "#FFF8E1",
+      "shade": "#E7D9D2",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "mira_skin": {
+      "kind": "toon",
+      "base": "#E8B68C",
+      "shade": "#D29370",
+      "steps": 2,
+      "threshold": -0.05,
+      "texture": null
+    },
+    "mira_suit": {
+      "kind": "toon",
+      "base": "#EAE586",
+      "shade": "#C8A26E",
+      "steps": 2,
+      "threshold": 0.05,
+      "texture": null
+    },
+    "mira_suit_dark": {
+      "kind": "toon",
+      "base": "#1E8C7E",
+      "shade": "#156B7D",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "mira_suit_trim": {
+      "kind": "toon",
+      "base": "#4FA59A",
+      "shade": "#3B7F99",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    }
+  },
+  "clip_check": {
+    "ok": true,
+    "pairs_checked": 287,
+    "frames": "tutti (passo 1)",
+    "intersections": {
+      "celebrate": {},
+      "error": {},
+      "idle": {},
+      "talking": {},
+      "waiting": {},
+      "working": {}
+    },
+    "stylus_grip_max_drift_mm": null
+  }
+}
