@@ -128,11 +128,11 @@ def build_pia(ctx, cfg):
 
 
 # ===================================================================================================== DARIO
-MIX_C = Vector((0.158, -0.050, 0.030))          # centro del mixer (sistema locale del salvadanaio)
-MIX_TILT = 38.0                                 # piano inclinato verso lo spettatore
-MIX_W, MIX_H = 0.112, 0.078
-FADER_X = (-0.034, 0.0, 0.034)
-FADER_RANGE = 0.026                              # corsa dei cursori (+- lungo la fessura)
+MIX_C = Vector((0.085, -0.315, 0.450))          # centro del mixer: console di luce davanti al petto (spazio di riposo)
+MIX_TILT = 140.0                                # piano di luce rivolto verso di lui (lo spettatore lo vede in trasparenza)
+MIX_W, MIX_H = 0.150, 0.100
+FADER_X = (-0.045, 0.0, 0.045)
+FADER_RANGE = 0.032                              # corsa dei cursori (+- lungo la fessura)
 COIN_C = Vector((0.0, 0.0, 0.195))               # moneta sopra la fessura (portrait_props.build_holo_piggy)
 
 
@@ -144,17 +144,19 @@ def mixer_axes():
 
 
 def build_dario(ctx, cfg):
+    """Mixer: console di luce che compare davanti al petto (osso `mixer` figlio di root, come la rete di Zeno),
+    il salvadanaio resta nella mano destra accanto."""
     arm = ctx["arm"]
     up, n = mixer_axes()
-    knobs = [MIX_C + X * fx + n * 0.008 for fx in FADER_X]
-    bones = [local_bone(arm, "R", "mixer", MIX_C), local_bone(arm, "R", "coin", COIN_C)]
-    bones += [local_bone(arm, "R", f"fader_{i + 1}", k, parent="mixer") for i, k in enumerate(knobs)]
+    knobs = [MIX_C + X * fx + n * 0.0140 for fx in FADER_X]
+    bones = [("mixer", "root", tuple(MIX_C), tuple(MIX_C + n * 0.03)), local_bone(arm, "R", "coin", COIN_C)]
+    bones += [(f"fader_{i + 1}", "mixer", tuple(k), tuple(k + n * 0.02)) for i, k in enumerate(knobs)]
     add_bones(arm, bones)
     arm["mixer_c"] = tuple(MIX_C)
     arm["mixer_up"] = tuple(up)
     arm["mixer_n"] = tuple(n)
     arm["fader_knobs"] = [tuple(k) for k in knobs]
-    M = to_rest(arm, "R")
+    I = Matrix.Identity(4)
     glow = cfg["hero"]["glow"]
     out = []
     # piano olografico (luce: nessuna linea), cornice e fessure di luce
@@ -164,24 +166,24 @@ def build_dario(ctx, cfg):
     pts = [MIX_C - xs - ys, MIX_C + xs - ys, MIX_C + xs + ys, MIX_C - xs + ys]
     f = bm.faces.new([bm.verts.new(p) for p in pts])
     _orient(bm, f, n)
-    geo.tube(bm, pts, [(0.0018, 0.0018)] * 4, seg=4, caps=("none", "none"), closed=True, mat=1)
+    geo.tube(bm, pts, [(0.0020, 0.0020)] * 4, seg=4, caps=("none", "none"), closed=True, mat=1)
     for fx in FADER_X:
         a = MIX_C + X * fx + n * 0.0015
-        wire(bm, [a - up * (FADER_RANGE + 0.008), a + up * (FADER_RANGE + 0.008)], 0.0017, 1)
-    out.append(finish(ctx, bm, "holo_mixer", [holo_material(ctx, "mixer", glow, opacity=0.42), holo_line_mat(ctx, glow)],
-                      "mixer", M, holo=True))
+        wire(bm, [a - up * (FADER_RANGE + 0.008), a + up * (FADER_RANGE + 0.008)], 0.0018, 1)
+    out.append(finish(ctx, bm, "holo_mixer", [holo_material(ctx, "mixer", cfg["hero"]["secondary"], opacity=0.50, strength=1.2), holo_line_mat(ctx, glow)],
+                      "mixer", I, holo=True))
     # cursori solidi (blu con riga avorio): si leggono con le linee d'inchiostro
     for i, k in enumerate(knobs):
         bm = bmesh.new()
-        vs = box(bm, Vector((0, 0, 0)), (0.024, 0.011, 0.012), 0, r=0.0035)
+        vs = box(bm, Vector((0, 0, 0)), (0.034, 0.016, 0.024), 0, r=0.0050)
         R = Matrix((X, up, n)).transposed()
         for v in vs:
             v.co = k + R @ v.co
-        stripe = [k + n * 0.0063 + X * sx * 0.009 + up * sy * 0.0016 for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+        stripe = [k + n * 0.0122 + X * sx * 0.012 + up * sy * 0.0022 for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
         flat_poly(bm, stripe, 1, outward=n)
-        ob = finish(ctx, bm, f"fader_knob_{i + 1}", [hero.M_(ctx, "suit_dark"), hero.M_(ctx, "cream")], f"fader_{i + 1}", M,
-                    lines=0.0020)
-        ctx["outline_skip"].add(ob.name)
+        # nella collezione del volto (niente Freestyle): a scala 0,001, nascosti, davano una linea spuria nel profilo
+        ob = finish(ctx, bm, f"fader_knob_{i + 1}", [hero.M_(ctx, "cream"), hero.M_(ctx, "suit_dark")], f"fader_{i + 1}", I,
+                    holo=True)
         out.append(ob)
     # la moneta del ritratto passa sul suo osso (stessa geometria, stesso posto)
     coin = bpy.data.objects.get("coin")

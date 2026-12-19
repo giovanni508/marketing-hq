@@ -128,7 +128,19 @@ def render_shot(scn, path, w, h, loc, target, ortho=None, lens=85, line_px=3.0, 
     set_lines(scn, line_px, inner_px)
     shot(scn, path, loc, target, lens=lens, ortho=ortho)
     if clean and transparent and scn.render.use_freestyle:
-        CLEAN_LOG[os.path.basename(path)] = clip_to_silhouette(scn, path)
+        n = clip_to_silhouette(scn, path)
+        # terza ondata: una linea spuria di Freestyle e' lunga e dritta e il suo tratto DENTRO la sagoma resterebbe
+        # (bordi delle ciocche dello chignon di Dario nel profilo). Se la pulizia ha tolto qualcosa lo scatto si rifa'
+        # con "Face Smoothness" (catene calcolate sulle normali lisce): sparisce. I render gia' puliti non cambiano.
+        fs = scn.view_layers[0].freestyle_settings
+        if n > 0 and not fs.use_smoothness:
+            fs.use_smoothness = True
+            shot(scn, path, loc, target, lens=lens, ortho=ortho)
+            m = clip_to_silhouette(scn, path)
+            fs.use_smoothness = False
+            print(f"[render_common] {os.path.basename(path)}: linea spuria ({n} px) -> rifatto con Face Smoothness ({m} px)")
+            n = m
+        CLEAN_LOG[os.path.basename(path)] = n
     return path
 
 

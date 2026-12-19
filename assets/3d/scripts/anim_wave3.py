@@ -26,6 +26,7 @@ from anim_wave2 import Hero, begin, hold, work_hold, work_wrist, touch, touch_su
 from shared.rig import arm_points
 
 HIDE = 0.001
+MIX_C_LOCAL = (0.180, -0.050, 0.040)      # wave3_props.MIX_C (centro del mixer di Dario, sistema del salvadanaio)
 
 
 def to_rest(rg, side):
@@ -295,8 +296,75 @@ ECO.pole = Vector((-0.55, -0.55, -0.62)).normalized()
 # nel sussulto di `error` la massa dei capelli lunghi segue il busto (non la testa che scatta all'indietro)
 ECO.lock = ("hair_back",)
 ECO.lock_w = lambda clip, t: 0.8 * win(t, 0.0, 0.10) * (1 - win(t, 0.75, 1.05)) if clip == "error" else 0.0
-DARIO = Hero3("R", show=((-0.05, 0.02, 0.15), (10, 0, 16)), working=None, T_work=3.2)
-DARIO.working = _placeholder(DARIO)
+# ===================================================================================================== DARIO
+DARIO_T = 3.6
+FADER_LOW, FADER_HIGH = 0.024, -0.026     # verso -up: il cursore sale (il piano guarda Dario)
+FADER_T = ((0.50, 0.95), (1.00, 1.45), (1.50, 1.95))     # (atterraggio, fine della spinta) per cursore
+MIX_AT = Vector((0.110, -0.300, 0.430))                  # centro del mixer mentre lavora (spazio del busto)
+
+
+def fader_pos(t, i):
+    a, b = FADER_T[i]
+    push = win(t, a + 0.10, b - 0.05)
+    reset = win(t, 3.05, 3.35)
+    return FADER_LOW + (FADER_HIGH - FADER_LOW) * push * (1 - reset)
+
+
+def dario_mix(t):
+    return min(pop(t, 0.15, 0.32), 1.0 - win(t, 3.05, 3.35)) if t < 3.05 else (1.0 - win(t, 3.05, 3.35))
+
+
+def dario_extras(rg, clip, t):
+    up = Vector(rg.arm["mixer_up"])
+    if clip == "working":
+        set_scale(rg, "mixer", dario_mix(t))
+        for i in range(3):
+            rg.loc(f"fader_{i + 1}", up * fader_pos(t, i))
+        # la moneta cade nella fessura (2,15-2,45), poi ne compare una nuova sopra (2,75)
+        drop = win(t, 2.15, 2.45)
+        if t < 2.47:
+            local_loc(rg, "R", "coin", (0, 0, -0.052 * drop))
+            set_scale(rg, "coin", 1.0 - 0.75 * drop)
+        else:
+            set_scale(rg, "coin", pop(t, 2.75, 0.28))
+    else:
+        set_scale(rg, "mixer", 0.0)
+        set_scale(rg, "coin", 1.0)
+        for i in range(3):
+            rg.loc(f"fader_{i + 1}", up * FADER_LOW)
+
+
+def dario_working(rg, t, T=DARIO_T):
+    """Regola il budget: davanti al petto compare un mixer di luce, alza i tre cursori uno dopo l'altro con la punta
+    del guanto (le mani lavorano vicine, davanti al petto: niente pose da arciere), poi una moneta cade nella fessura
+    del salvadanaio di luce, che sobbalza contento; il mixer si spegne e torna tutto a riposo."""
+    begin(rg)
+    work = P(t, [(0.0, 0.0), (0.35, 1.0), (3.05, 1.0), (3.40, 0.0), (T, 0.0)], T)
+    clink = math.exp(-((t - 2.45) / 0.10) ** 2)
+    joy = math.exp(-((t - 2.65) / 0.25) ** 2)
+    look_pig = P(t, [(0.0, 0.0), (1.95, 0.0), (2.15, 1.0), (2.85, 1.0), (3.05, 0.0), (T, 0.0)], T)
+    work_body(rg, t, T, lean=6 * work, twist=5 * work - 9 * look_pig, head=(10.0, 0.0, 6.0))
+    rg.rot("L_clavicle", 0, 0, -4 * work)
+    rg.update()
+    DARIO.hold(rg, d=(0.010 * work, -0.030 * work, 0.050 * work - 0.006 * clink + 0.010 * joy),
+               r=(4 * joy, 0, 6 * math.sin(2 * math.pi * 2.5 * (t - 2.45)) * joy))
+    knobs = [Vector(k) for k in rg.arm["fader_knobs"]]
+    up, n = Vector(rg.arm["mixer_up"]), Vector(rg.arm["mixer_n"])
+    i = 0 if t < 0.975 else (1 if t < 1.475 else 2)
+    a, b = FADER_T[i]
+    lift = 0.006 + 0.045 * (1 - win(t, a - 0.05, a + 0.10)) + 0.045 * win(t, b - 0.05, b + 0.05)
+    hw = win(t, 0.22, 0.45) * (1 - win(t, 1.95, 2.20))
+    p = knobs[i] + up * fader_pos(t, i) + n * (0.0120 + lift + 0.10 * max(0.0, 1 - hw) ** 0.5)
+
+    def press():
+        touch(rg, "L", p, Vector((0.30, 0.15, 1.0)))
+    blend_arm(rg, "L", lambda: relaxed(rg, "L", S(t, T, -0.2, 1.5)), press, hw)
+    return dict(focused=0.85 * work * (1 - joy), happy=0.2 + 0.8 * joy, surprised=0.3 * clink,
+                blink=blink_curve(t, [2.1], T), look_L=0.25 * hw, look_R=0.4 * look_pig)
+
+
+DARIO = Hero3("R", show=((-0.06, 0.02, 0.16), (10, 0, 16)), working=dario_working, T_work=DARIO_T, piv=(0.0, -0.03, 0.10),
+              extras=dario_extras, scaled=("mixer", "coin"))
 NINA = Hero3("L", show=((0.05, 0.02, 0.15), (12, 0, -14)), working=None, T_work=3.2)
 NINA.working = _placeholder(NINA)
 BRUNO = Hero3("R", show=((-0.05, 0.02, 0.15), (10, 0, 14)), working=None, T_work=3.2)
