@@ -742,7 +742,8 @@ def lin_working(rg, t, T=3.2):
     nod = math.exp(-((t - 2.7) / 0.14) ** 2)
     work_body(rg, t, T, lean=5 * typ + 6 * read, twist=-6 * typ, head=(11.0, 0.0, -7.0))
     protract(rg, LIN, typ)
-    work_wrist(LIN, rg, Vector((-0.060, -0.210, 0.450)), (0, 0, 25), typ,
+    # laptop girato di 70 gradi: lo schermo sta alla sua destra e guarda la mano sinistra che batte da sinistra
+    work_wrist(LIN, rg, Vector((-0.090, -0.250, 0.450)), (0, 0, 60), typ,
               d_extra=(0.01 * read, -0.01 * read, 0.04 * read), r_extra=(14 * read, 0, 0))
     k = max(0.0, (t - 0.25)) * 7.0
     i = int(k)
@@ -753,8 +754,11 @@ def lin_working(rg, t, T=3.2):
     lift = 0.008 + 0.014 * (1 - math.sin(math.pi * ph) ** 2)
 
     def type_pose():
-        touch_surface(rg, "L", "R", KBD_C + Vector((x, y, 0)), (0, 0, 1), lift + 0.004, lateral=0.30, forward=0.80)
-    blend_arm(rg, "L", lambda: relaxed(rg, "L", S(t, T, -0.2, 1.5)), type_pose, typ)
+        # in entrata e in uscita la mano arriva dall'alto (niente scivolate attraverso la tastiera)
+        touch_surface(rg, "L", "R", KBD_C + Vector((x, y, 0)), (0, 0, 1), lift + 0.004 + 0.10 * max(0.0, 1 - hw) ** 0.5, lateral=0.60, forward=0.40)
+    # la mano entra quando il laptop e' gia' arrivato ed esce prima che riparta
+    hw = win(t, 0.22, 0.45) * (1 - win(t, 1.72, 1.95))
+    blend_arm(rg, "L", lambda: relaxed(rg, "L", S(t, T, -0.2, 1.5)), type_pose, hw)
     return dict(focused=0.9 * typ + 0.8 * read, happy=0.6 * nod + 0.2, blink=blink_curve(t, [2.05], T), look_R=0.3 * read)
 
 

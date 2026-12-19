@@ -1,0 +1,272 @@
+{
+  "triangles_total": 14871,
+  "triangles_outline": 1881,
+  "triangles_without_outline": 12990,
+  "file_bytes": 1007428,
+  "clips": [
+    "idle",
+    "working",
+    "talking",
+    "waiting",
+    "celebrate",
+    "error"
+  ],
+  "morph_targets": [
+    {
+      "mesh": "lin_face",
+      "targets": [
+        "happy",
+        "focused",
+        "surprised",
+        "worried",
+        "blink",
+        "viseme_A",
+        "viseme_O",
+        "viseme_closed",
+        "look_L",
+        "look_R",
+        "look_up"
+      ]
+    }
+  ],
+  "nodes": 58,
+  "meshes": 30,
+  "materials": [
+    "lin_suit_dark",
+    "lin_suit_trim",
+    "lin_glow",
+    "lin_cream",
+    "lin_suit",
+    "lin_hair",
+    "lin_hair_accent",
+    "lin_skin",
+    "fx_lin_holo_beam",
+    "lin_holo_kbd",
+    "lin_holo_line",
+    "screen_lin_holo",
+    "lin_glove",
+    "lin_face_sclera",
+    "lin_face_iris",
+    "lin_face_iris_top",
+    "lin_face_iris_glow",
+    "lin_face_pupil",
+    "lin_face_hl",
+    "lin_face_lash",
+    "lin_face_brow",
+    "lin_face_blush",
+    "lin_face_blush_line",
+    "lin_face_nose",
+    "lin_face_mouth",
+    "lin_face_tongue",
+    "lin_face_hair_shadow",
+    "mat_outline_ink",
+    "lin_emb_dark"
+  ],
+  "draco": true,
+  "clip_durations": {
+    "idle": 3.2,
+    "working": 3.2,
+    "talking": 2.4,
+    "waiting": 4,
+    "celebrate": 2.4,
+    "error": 2.6
+  },
+  "height_m_rest_pose": 1.127,
+  "min_z": -0.004,
+  "bones": 27,
+  "bone_names": [
+    "root",
+    "hips",
+    "spine_01",
+    "spine_02",
+    "neck",
+    "head",
+    "hair_ahoge_01",
+    "hair_ahoge_02",
+    "hair_side_L",
+    "hair_side_R",
+    "hair_back",
+    "prop_head_R",
+    "L_clavicle",
+    "L_arm_upper",
+    "L_arm_lower",
+    "L_hand",
+    "R_clavicle",
+    "R_arm_upper",
+    "R_arm_lower",
+    "R_hand",
+    "prop_R",
+    "L_leg_upper",
+    "L_leg_lower",
+    "L_foot",
+    "R_leg_upper",
+    "R_leg_lower",
+    "R_foot"
+  ],
+  "source": "assets/3d/blender/lin.blend",
+  "budget_triangles_max": 15000,
+  "budget_ok": true,
+  "version": "v3-eroe",
+  "loop_clips": [
+    "idle",
+    "working",
+    "talking",
+    "waiting",
+    "error"
+  ],
+  "material_kinds": {
+    "fx_lin_holo_beam": "additive",
+    "lin_cream": "toon",
+    "lin_emb_dark": "toon",
+    "lin_face_blush": "unlit",
+    "lin_face_blush_line": "unlit",
+    "lin_face_brow": "unlit",
+    "lin_face_hair_shadow": "unlit",
+    "lin_face_hl": "unlit",
+    "lin_face_iris": "unlit",
+    "lin_face_iris_glow": "unlit",
+    "lin_face_iris_top": "unlit",
+    "lin_face_lash": "unlit",
+    "lin_face_mouth": "unlit",
+    "lin_face_nose": "unlit",
+    "lin_face_pupil": "unlit",
+    "lin_face_sclera": "unlit",
+    "lin_face_tongue": "unlit",
+    "lin_glove": "toon",
+    "lin_glow": "unlit",
+    "lin_hair": "toon",
+    "lin_hair_accent": "toon",
+    "lin_holo_kbd": "hologram_solid",
+    "lin_holo_line": "unlit",
+    "lin_skin": "toon",
+    "lin_suit": "toon",
+    "lin_suit_dark": "toon",
+    "lin_suit_trim": "toon",
+    "mat_outline_ink": "outline",
+    "screen_lin_holo": "hologram"
+  },
+  "once_clips": [
+    "celebrate"
+  ],
+  "glow_materials": [
+    "lin_glow",
+    "lin_holo_line"
+  ],
+  "toon": {
+    "lin_cream": {
+      "kind": "toon",
+      "base": "#F1F6F5",
+      "shade": "#DAD5E3",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "lin_emb_dark": {
+      "kind": "toon",
+      "base": "#2A2E36",
+      "shade": "#1E2135",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "lin_glove": {
+      "kind": "toon",
+      "base": "#3A3F4A",
+      "shade": "#2B2E49",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "lin_hair": {
+      "kind": "toon",
+      "base": "#2E2830",
+      "shade": "#1F1929",
+      "steps": 2,
+      "threshold": 0.1,
+      "texture": "lin_hair_ring"
+    },
+    "lin_hair_accent": {
+      "kind": "toon",
+      "base": "#86EADB",
+      "shade": "#6E9FB6",
+      "steps": 2,
+      "threshold": 0.1,
+      "texture": null
+    },
+    "lin_skin": {
+      "kind": "toon",
+      "base": "#F3D2B8",
+      "shade": "#DCAA94",
+      "steps": 2,
+      "threshold": -0.05,
+      "texture": null
+    },
+    "lin_suit": {
+      "kind": "toon",
+      "base": "#86EADB",
+      "shade": "#72A5B6",
+      "steps": 2,
+      "threshold": 0.05,
+      "texture": null
+    },
+    "lin_suit_dark": {
+      "kind": "toon",
+      "base": "#3A3F4A",
+      "shade": "#2B2E49",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "lin_suit_trim": {
+      "kind": "toon",
+      "base": "#656971",
+      "shade": "#4C4F70",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    }
+  },
+  "clip_check": {
+    "ok": true,
+    "pairs_checked": 274,
+    "frames": "tutti (passo 1)",
+    "intersections": {
+      "celebrate": {},
+      "error": {},
+      "idle": {},
+      "talking": {},
+      "waiting": {},
+      "working": {}
+    },
+    "stylus_grip_max_drift_mm": 0.0
+  },
+  "rubric": {
+    "scala": "1-5, soglia 4,5 su ogni voce (autovalutazione su model_sheet, avatar, card, animazioni, team_ondata2)",
+    "giri_di_autovalutazione": 3,
+    "v3_eroe": {
+      "silhouette": 4.6,
+      "occhi": 4.7,
+      "capelli": 4.6,
+      "deformazioni": 4.6,
+      "contorni": 4.5,
+      "ombre_a_gradino": 4.6,
+      "anime_cel_shading": 4.6,
+      "originalita": 4.8,
+      "aspetto_da_supereroe": 4.5
+    },
+    "note": {
+      "aspetto_da_supereroe": "tuta acqua e grafite, ciocca acqua, cuffie al collo, emblema lente su griglia, laptop olografico; celebrate: atterraggio in piedi col pugno sul fianco e la pagina di luce alzata",
+      "originalita": "niente ragni, ragnatele, maschera con lenti o rosso-blu; nessun atterraggio accovacciato con la mano a terra e nessun gesto a dita piegate: la mano libera batte sulla tastiera o gesticola aperta",
+      "deformazioni": "0 compenetrazioni su tutte le coppie: laptop girato di 60 gradi (lo schermo alla sua destra non intralcia il braccio), la mano entra quando il laptop e' arrivato ed esce prima che riparta, sollevandosi",
+      "contorni": "Freestyle pulito; inverted hull adattato al budget (14.871 triangoli)"
+    },
+    "giri": [
+      "1: tastiera irraggiungibile, mano dentro i tasti -> laptop davanti al petto deciso dal polso",
+      "2: avambraccio contro lo schermo dritto dietro la tastiera -> laptop girato con lo schermo di lato",
+      "3: mano che attraversava la tastiera in entrata e in uscita -> tempi sfalsati e uscita verso l'alto"
+    ],
+    "difetti_residui": [
+      "il laptop olografico e' piccolo e chiaro: a figura intera si legge soprattutto per la luce"
+    ]
+  }
+}
