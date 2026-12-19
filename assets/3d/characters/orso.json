@@ -12,7 +12,7 @@
   "eyes": {"iris": "#7A4A24", "iris_glow": "#D49A55", "pupil": "#24140A", "sclera": "#F8F3EC"},
   "hair": {"style": "messy_beanie", "color": "#6B4A2F", "accent": "#8A6443", "shadow_tint": [0.60, 0.50, 0.70]},
   "headwear": [
-    {"type": "beanie_lamp", "color": "#D98E3A", "light": "#FFE6A6"},
+    {"type": "beanie_lamp", "color": "#9A4250", "light": "#FFE6A6"},
     {"type": "goggles_up", "phi": 25.0, "r": 0.035, "tilt_up": 0.45}
   ],
   "hero": {
@@ -36,7 +36,7 @@
   "strip_times": {"idle": 0.8, "working": 1.5, "talking": 0.6, "waiting": 2.5, "celebrate": 2.3, "error": 1.55},
   "palette": [
     ["Pelle", "#E2AE86"], ["Capelli castani", "#6B4A2F"], ["Tuta  ·  colore agente", "#55F1A8"], ["Pannelli verde bosco", "#1F5B4C"],
-    ["Accento ambra", "#E8A33A"], ["Berretto di lana", "#D98E3A"], ["Luce della lampadina e dello schedario", "#FFC04D"],
+    ["Accento ambra", "#E8A33A"], ["Berretto di lana", "#9A4250"], ["Luce della lampadina e dello schedario", "#FFC04D"],
     ["Cintura a tasche", "#5B3F2C"], ["Occhi", "#7A4A24"]
   ],
   "sheet_note": "Berretto con lampadina, occhiali tondi alzati,\ntuta menta, cintura a tasche con cartellini,\nschedario volante e lente.",

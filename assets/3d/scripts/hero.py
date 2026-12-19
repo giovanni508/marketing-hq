@@ -817,7 +817,7 @@ def extra_rain_capelet(ctx, cfg, ex):
 
 # ===================================================================================================== BERRETTO + OCCHIALI (Orso)
 BEANIE_K = 1.22
-BEANIE_CUFF = 0.012     # il risvolto sporge appena dal berretto (aderente, non una tesa)
+BEANIE_CUFF = 0.004     # il risvolto sporge appena dal berretto (aderente, non una tesa)
 
 
 def beanie_cut(dx, dy):
@@ -838,7 +838,8 @@ def beanie_edge(ang, k, lift=0.0):
 
 
 def headwear_beanie_lamp(ctx, cfg, hw):
-    """Berretto di lana con risvolto a coste, pompon e una piccola luce sul davanti (lampadina calda)."""
+    """Berretto di lana morbido ("slouch" che ricade dietro) con risvolto a coste aderente e una piccola luce sul
+    davanti (lampadina calda). Niente tesa e niente pompon: non deve leggersi come un caschetto."""
     from build_base import HEAD_R as R_
     mat = ctx["mat"]
     m_knit = mat("beanie", hw.get("color", "#D99A3D"), TINT["light"], lit=1.05)
@@ -864,33 +865,48 @@ def headwear_beanie_lamp(ctx, cfg, hw):
             hr = math.sqrt(max(0.0, 1 - z * z))
             row.append(bm.verts.new(cc + Vector((dx * hr * kx, dy * hr * ky, z * kz))))
         rows.append(row)
+    # coste verticali della maglia: colonne alternate in due toni
     for i in range(na):
-        bm.faces.new([top_v, rows[0][(i + 1) % na], rows[0][i]])
+        f = bm.faces.new([top_v, rows[0][(i + 1) % na], rows[0][i]])
+        f.material_index = 4 if i % 2 else 0
     for j in range(nr - 1):
         for i in range(na):
             i2 = (i + 1) % na
-            bm.faces.new([rows[j][i], rows[j][i2], rows[j + 1][i2], rows[j + 1][i]])
+            f = bm.faces.new([rows[j][i], rows[j][i2], rows[j + 1][i2], rows[j + 1][i]])
+            f.material_index = 4 if i % 2 else 0
     bm.normal_update()
     for f in bm.faces:
         if f.normal.dot(f.calc_center_median() - cc) < 0:
             f.normal_flip()
     n_dome = len(bm.verts)
-    # cupola un po' piu' alta (lana morbida), il bordo resta dov'e'
-    for v in bm.verts:
-        dz = v.co.z - cc.z
+    # lana morbida: cupola un po' piu' alta e "slouch" che ricade all'indietro (solo dietro: la lampadina resta ferma)
+    def bdeform(co):
+        co = co.copy()
+        dz = (co.z - cc.z) / kz
         if dz > 0:
-            v.co.z = cc.z + dz * (1.0 + 0.10 * (dz / (R_[2] * BEANIE_K)) ** 2)
-    n = 24
+            back = max(0.0, (co.y - cc.y) / ky + 0.25)
+            co.z = cc.z + dz * kz * 1.16
+            co.y += 0.060 * (dz ** 2) * back
+        return co
+    for v in bm.verts:
+        v.co = bdeform(v.co)
+    # risvolto a coste: anello aderente con le coste alternate (due toni)
+    n = 36
     ring = [beanie_edge(2 * math.pi * i / n, BEANIE_K + BEANIE_CUFF, lift=0.012) for i in range(n)]
-    geo.tube(bm, ring, [(0.022, 0.014)] * n, seg=5, caps=("none", "none"), closed=True, up=Vector((0, 0, 1)), mat=1, twist=0.3)
-    top = cc + Vector((0, 0.010, R_[2] * BEANIE_K * 1.10 + 0.016))
-    geo.cubesphere(bm, top, (0.044, 0.042, 0.040), res=3, mat=1)
+    f0 = len(bm.faces)
+    geo.tube(bm, ring, [(0.021, 0.010)] * n, seg=4, caps=("none", "none"), closed=True, up=Vector((0, 0, 1)), mat=1, twist=0.4)
+    bm.faces.ensure_lookup_table()
+    for fi in range(f0, len(bm.faces)):
+        if ((fi - f0) // 4) % 2:
+            bm.faces[fi].material_index = 0
     # lampadina: guscio scuro e lente luminosa sul davanti, sopra il risvolto
-    lp = styles.sp(0, 60, BEANIE_K + 0.012)
-    nn = styles.shell_normal(lp)
+    lp0 = styles.sp(0, 58, BEANIE_K)
+    nn = styles.shell_normal(lp0)
+    lp = bdeform(lp0) + nn * 0.004
     geo.tube(bm, [lp - nn * 0.008, lp + nn * 0.012], [0.019, 0.017], seg=12, caps=("none", "flat"), mat=2, twist=0.13)
     geo.tube(bm, [lp + nn * 0.012, lp + nn * 0.016], [0.0135, 0.0120], seg=12, caps=("none", "flat"), mat=3, twist=0.13)
-    cap = geo.make_object("beanie", bm, ctx["coll"], [m_knit, m_cuff, m_lamp, m_light])
+    m_rib = mat("beanie_rib", shade(hw.get("color", "#D99A3D"), 0.88), TINT["light"], lit=1.05)
+    cap = geo.make_object("beanie", bm, ctx["coll"], [m_knit, m_cuff, m_lamp, m_light, m_rib])
     for poly in cap.data.polygons:
         poly.use_smooth = True
     # normali della cupola dall'ellissoide (come i capelli): il terminatore del toon resta una curva pulita anche

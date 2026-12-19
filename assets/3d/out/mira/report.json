@@ -328,5 +328,35 @@
       "working": {}
     },
     "stylus_grip_max_drift_mm": null
+  },
+  "rubric": {
+    "scala": "1-5, soglia 4,5 su ogni voce (autovalutazione su model_sheet, avatar, card, animazioni, team_completi)",
+    "giri_di_autovalutazione": 3,
+    "v3_eroe": {
+      "silhouette": 4.6,
+      "occhi": 4.8,
+      "capelli": 4.6,
+      "deformazioni": 4.7,
+      "contorni": 4.6,
+      "ombre_a_gradino": 4.6,
+      "anime_cel_shading": 4.6,
+      "originalita": 4.7,
+      "aspetto_da_supereroe": 4.5
+    },
+    "note": {
+      "aspetto_da_supereroe": "emblema dell'alba, mantellina col cappuccio verde-acqua, stivali e guanti d'accento, posa finale col rotolo alzato a torcia e la tazza in brindisi; la mantellina si legge soprattutto di tre quarti e da dietro",
+      "originalita": "capelli lunghi a trecce (niente testa rasata), niente sedia, niente caschi con cavi, nessuna X (anche il vapore ha volute parallele), accento verde-acqua invece del blu delle divise di squadra; emblema geometrico nuovo",
+      "deformazioni": "0 compenetrazioni su 287 coppie; trecce che si scostano da braccia e oggetti (braid_follow); contatti voluti dichiarati in contacts",
+      "contorni": "0 px fuori sagoma nel model sheet e nelle strisce"
+    },
+    "giri": [
+      "1: mantellina color tuta poco leggibile -> esterno verde-acqua e fodera gialla; colletto tolto (budget)",
+      "2: cappuccio 'zaino' rimpicciolito; rotolo piu' corto dal lato della mano, pagina spostata: compenetrazioni a zero",
+      "3: pagina olografica piu' luminosa, volute del vapore parallele (niente forma a X)"
+    ],
+    "difetti_residui": [
+      "in working la pagina olografica e' in parte coperta dalla mano sinistra",
+      "di fronte la mantellina non si vede (sta tra le trecce, dietro)"
+    ]
   }
 }

@@ -304,29 +304,33 @@
     "stylus_grip_max_drift_mm": 0.0
   },
   "rubric": {
-    "scala": "1-5, soglia 4,5 su ogni voce (autovalutazione su model_sheet, avatar, card, animazioni)",
+    "scala": "1-5, soglia 4,5 su ogni voce (autovalutazione su model_sheet, avatar, card, animazioni, team_completi)",
     "giri_di_autovalutazione": 3,
-    "v3": {
+    "v3_eroe": {
       "silhouette": 4.6,
       "occhi": 4.8,
       "capelli": 4.5,
-      "deformazioni": 4.6,
+      "deformazioni": 4.7,
       "contorni": 4.6,
       "ombre_a_gradino": 4.6,
       "anime_cel_shading": 4.6,
-      "originalita": 5.0
+      "originalita": 4.8,
+      "aspetto_da_supereroe": 4.5
     },
     "note": {
-      "silhouette": "testa a nuvola di ricci, sciarpa blu, cardigan avena e blocco a fumetto: leggibile a 64 px e diversa da Kai",
-      "capelli": "~30 riccioli con uncino verso l'esterno (mai nella testa), sezione piu' tonda delle ciocche di Kai; frangia corta e asimmetrica",
-      "deformazioni": "0 compenetrazioni su tutte le coppie (controllo automatico), penna-timbro con presa fissa (deriva 0 mm)",
-      "contorni": "le linee Freestyle spurie (punte dei capelli) sono tolte dal render: pixel fuori sagoma 0 nei render pubblicati",
-      "originalita": "nessun tratto dei personaggi omonimi: niente occhiali squadrati, completo, ciuffo sulla fronte, mantello, stemmi, blu-rosso"
+      "aspetto_da_supereroe": "sciarpa lunga che svolazza al posto del mantello, emblema a fumetto, guanti e stivali avorio, fascia in vita e spalle blu notte, posa finale col pugno sul fianco e il blocco alzato; di fronte la sciarpa si vede soprattutto quando si muove",
+      "originalita": "niente mantello, niente lettere, rombi o scudi sul petto, niente rosso nella tuta (solo i capelli rame richiesti), stivali avorio, nessun occhiale, ricci senza ciocca a ricciolo sulla fronte; emblema geometrico nuovo (fumetto con stellina)",
+      "deformazioni": "0 compenetrazioni su 265 coppie in tutti i fotogrammi, coda della sciarpa controllata contro tutto; penna e timbro nel pugno con deriva 0 mm",
+      "contorni": "linea Freestyle infinita nei ricci (facce di taglio) eliminata con lo sfasamento delle sezioni; 0 px fuori sagoma"
     },
     "giri": [
-      "1: sciarpa sottile, tasche con avvolgimento invertito (linea spuria), braccio destro nel petto",
-      "2: presa sul bordo del blocco, spalle in avanti, penna inclinata nel pugno, 0 compenetrazioni",
-      "3: budget 15k, riccioli piu' pieni, pulizia linee"
+      "1: codina del fumetto che partiva dall'angolo (poligono intrecciato) corretta; stivali avorio; spalle blu notte",
+      "2: sciarpa da 'asta rigida' a nastro che cade in diagonale (sollevamento laterale in chain_wind)",
+      "3: compenetrazioni a zero (penna accorciata nel pugno, stella piu' piccola), regola dei contatti a riposo piu' severa"
+    ],
+    "difetti_residui": [
+      "in idle visto di fronte la coda della sciarpa resta in parte dietro il braccio sinistro",
+      "la pagina olografica e' piccola nelle inquadrature a figura intera"
     ]
   }
 }

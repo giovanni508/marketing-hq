@@ -34,6 +34,8 @@ for cid in chars:
     run("render_sheet.py", cid)
     run("render_avatar.py", cid)
     shutil.rmtree(os.path.join(ROOT, "out", cid, "_tmp"), ignore_errors=True)
+run("render_team.py")           # tavola dei personaggi completi (Kai, Nilo, Mira, Orso)
+shutil.rmtree(os.path.join(ROOT, "out", "team", "_tmp"), ignore_errors=True)
 run("build_cave.py")
 run("bake_cave.py")             # v3: AO + lightmap con Cycles (GPU se disponibile)
 run("render_cave.py")

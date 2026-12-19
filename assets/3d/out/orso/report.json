@@ -1,8 +1,8 @@
 {
-  "triangles_total": 14851,
-  "triangles_outline": 2893,
-  "triangles_without_outline": 11958,
-  "file_bytes": 1101648,
+  "triangles_total": 14778,
+  "triangles_outline": 2880,
+  "triangles_without_outline": 11898,
+  "file_bytes": 1105452,
   "clips": [
     "idle",
     "working",
@@ -36,6 +36,7 @@
     "orso_beanie_cuff",
     "orso_suit_dark",
     "orso_lamp_light",
+    "orso_beanie_rib",
     "orso_belt_leather",
     "orso_belt_pocket",
     "orso_belt_tag",
@@ -79,7 +80,7 @@
     "celebrate": 2.4,
     "error": 2.6
   },
-  "height_m_rest_pose": 1.168,
+  "height_m_rest_pose": 1.139,
   "min_z": -0.004,
   "bones": 30,
   "bone_names": [
@@ -129,6 +130,7 @@
     "mat_outline_ink": "outline",
     "orso_beanie": "toon",
     "orso_beanie_cuff": "toon",
+    "orso_beanie_rib": "toon",
     "orso_belt_leather": "toon",
     "orso_belt_pocket": "toon",
     "orso_belt_tag": "toon",
@@ -177,16 +179,24 @@
   "toon": {
     "orso_beanie": {
       "kind": "toon",
-      "base": "#D98E3A",
-      "shade": "#C47A35",
+      "base": "#9A4250",
+      "shade": "#8B3849",
       "steps": 2,
       "threshold": 0.0,
       "texture": null
     },
     "orso_beanie_cuff": {
       "kind": "toon",
-      "base": "#AD712E",
-      "shade": "#9C612A",
+      "base": "#7B3440",
+      "shade": "#6F2C3B",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "orso_beanie_rib": {
+      "kind": "toon",
+      "base": "#873A46",
+      "shade": "#7A3140",
       "steps": 2,
       "threshold": 0.0,
       "texture": null
@@ -333,5 +343,36 @@
       "working": {}
     },
     "stylus_grip_max_drift_mm": 0.0
+  },
+  "rubric": {
+    "scala": "1-5, soglia 4,5 su ogni voce (autovalutazione su model_sheet, avatar, card, animazioni, team_completi)",
+    "giri_di_autovalutazione": 4,
+    "v3_eroe": {
+      "silhouette": 4.7,
+      "occhi": 4.7,
+      "capelli": 4.5,
+      "deformazioni": 4.6,
+      "contorni": 4.5,
+      "ombre_a_gradino": 4.6,
+      "anime_cel_shading": 4.6,
+      "originalita": 4.8,
+      "aspetto_da_supereroe": 4.5
+    },
+    "note": {
+      "aspetto_da_supereroe": "corporatura piu' piena, pettorina, emblema del cassetto con scintilla, cintura a tasche, schedario volante come spalla, posa finale col pugno sul fianco e la lente davanti all'occhio",
+      "originalita": "berretto di lana a coste bordeaux (niente tesa, niente pompon: non si confonde col caschetto di Bruno ne' col berretto di Bit), occhiali tondi alzati, cintura marrone (non gialla), niente frac, baffi, vassoio, guanti bianchi o pipistrelli",
+      "deformazioni": "0 compenetrazioni su 332 coppie; schedario guidato verso la scheda passando sotto la mano, gomito alto; in error la mano calma lo schedario senza toccarlo",
+      "contorni": "dietro 56 px di linee spurie tolti fuori sagoma; le coste del berretto aggiungono linee interne (volute)"
+    },
+    "giri": [
+      "1: berretto 'a tesa larga' -> aderente; denti dei capelli che bucavano il berretto (ciocche piu' basse) e cupola come superficie di rivoluzione",
+      "2: scheda nel pugno con polso estremo -> mani in IK naturale, lo schedario si adatta alla scheda; percorso dello schedario sotto la mano",
+      "3: error senza colpetto (il braccio attraversava il cassetto) -> mano aperta che calma",
+      "4: berretto ancora da caschetto -> lana a coste bordeaux con 'slouch', senza pompon"
+    ],
+    "difetti_residui": [
+      "nel working visto di fronte la testa china copre un po' gli occhi col berretto",
+      "le coste del berretto sono molte linee sottili nelle viste piccole"
+    ]
   }
 }
