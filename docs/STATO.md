@@ -154,7 +154,7 @@ _Chiuse nel blocco di integrazione (`feat/integrazione`, decisioni 36–55)._
 |---|---|---|
 | Prompt completi, rubriche ed evals di 8 agenti (solo lettura e bozza) | `feat/ondata-2` | 🔨 al lavoro |
 | Eroi completi e animati: Teo, Iris, Sole, Gus, Rio, Lin, Ada, Vera | `feat/3d-ondata-2` | 🔨 al lavoro |
-| Bug `ENAMETOOLONG` (prompt via stdin, niente shell) | `fix/prompt-stdin` | 🔨 al lavoro |
+| Bug `ENAMETOOLONG` (prompt via stdin, system prompt e impostazioni da file, niente shell) | `fix/prompt-stdin` | ✅ fatto (`1d1e907`), provato dal vivo; in revisione |
 | Correzioni ai prompt di Charles, Alfred, Victor dagli evals reali | `feat/prompts-evals` | 🔨 al lavoro |
 | Secondo giro di evals reali | — | 🕒 approvato da Giovanni, parte dopo il merge delle due correzioni |
 
