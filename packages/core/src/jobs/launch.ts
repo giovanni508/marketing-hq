@@ -70,7 +70,10 @@ export class AgentLauncher {
       payload,
       // un lancio manuale passa davanti ai job programmati
       priority: 10,
-      requiredCapabilities: requiredCapabilitiesFor(automation?.tools ?? manifest.requires.mcp),
+      requiredCapabilities: requiredCapabilitiesFor(
+        automation?.tools ?? manifest.requires.mcp,
+        manifest.requires.mcp,
+      ),
       targetDeviceId: req.targetDeviceId ?? null,
     });
     if (!job) throw new Error('lancio non accodato');
