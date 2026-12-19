@@ -183,9 +183,11 @@ describe('chiamata attesa dalla bozza approvata', () => {
     testo: 'Grazie Chiara!',
     mcp: { operationId: 'reviews.reply', params: { body: { reviewId: 'rev_002', text: 'Grazie Chiara!' } } },
   };
-  const build = (payload: unknown, writeTool = 'execute_operation', accs = accounts) =>
+  const OPS = ['reviews.reply', 'meta_pages.publish', 'meta_campaigns.create'];
+  const build = (payload: unknown, writeTool = 'execute_operation', accs = accounts, mcpOperations = OPS) =>
     buildExpectedWriteCall({
       draft: draft(payload),
+      action: { id: 'rispondi-recensione', mcpOperations },
       writeTool,
       toolNames: GHL_WRITE,
       accounts: accs as never,
@@ -242,6 +244,20 @@ describe('chiamata attesa dalla bozza approvata', () => {
     expect(meta({ campaign: { adAccountId: 999 } })).toMatchObject({ ok: false });
     expect(meta({ page_id: 'page_altro' })).toMatchObject({ ok: false, reason: /pagina/ });
     expect(meta({ ad_account_id: 'demo_001', page_id: 'page_demo_001' })).toMatchObject({ ok: true });
+  });
+
+  it("l'operazione deve essere una di quelle dichiarate dall'azione del manifest (mcpOperations)", () => {
+    // stessa forma, operazione diversa da quella dell'azione (es. una pubblicazione dentro una moderazione)
+    const del = { ...ghlPayload, mcp: { ...ghlPayload.mcp, operationId: 'contacts.delete' } };
+    expect(build(del)).toMatchObject({ ok: false, reason: /contacts\.delete/ });
+    // azione senza elenco: non si esegue da una run
+    expect(build(ghlPayload, 'execute_operation', accounts, [])).toMatchObject({
+      ok: false,
+      reason: /mcpOperations/,
+    });
+    const meta = { mcp: { card: 'meta_posts', action: 'publish', args: { message: 'x' } } };
+    expect(build(meta, 'meta_ads_write', accounts, ['meta_comments.hide'])).toMatchObject({ ok: false });
+    expect(build(meta, 'meta_ads_write', accounts, ['meta_posts.publish'])).toMatchObject({ ok: true });
   });
 
   it('Meta (meta_ads_write): scheda, azione e argomenti approvati', () => {

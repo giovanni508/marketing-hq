@@ -89,6 +89,13 @@ export const ActionSpec = z.object({
     .string()
     .regex(/^[A-Za-z0-9_-]+$/)
     .optional(),
+  /**
+   * Operazioni MCP che l'azione può eseguire da una run (GHL: `operationId`, es. "reviews.reply"; Meta e
+   * Higgsfield: "<card>.<action>", es. "meta_comments.hide"). La chiamata della bozza approvata deve essere una di
+   * queste: senza elenco l'azione non si esegue da una run (lo strumento generico farebbe qualsiasi operazione,
+   * anche una pubblicazione o una spesa approvata come semplice azione).
+   */
+  mcpOperations: z.array(z.string().min(1)).optional(),
   /** Fase social dell'azione, se fa parte del flusso piano → produzione → pubblicazione. */
   socialStage: SocialStageEnum.optional(),
   /** Schema del payload della bozza. */

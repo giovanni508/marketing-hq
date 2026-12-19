@@ -324,6 +324,7 @@ export class Runner {
       const accounts = req.clientId ? await store.clientExtras.listAccounts(req.clientId) : [];
       const built = buildExpectedWriteCall({
         draft: approved,
+        action: approvedAction ?? null,
         writeTool: tools.writeTool,
         toolNames: tools.writeToolNames,
         accounts,

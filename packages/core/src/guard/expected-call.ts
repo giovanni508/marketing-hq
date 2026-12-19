@@ -1,4 +1,4 @@
-import type { ClientAccount, Draft } from '../contracts/index.ts';
+import type { ActionSpec, ClientAccount, Draft } from '../contracts/index.ts';
 import { type ExpectedWriteCall, type GuardJsonObject, jsonEqual } from './policy.ts';
 
 /**
@@ -122,7 +122,7 @@ const SHAPES: Record<
     payload: Obj;
     mcp: Obj;
     accounts: readonly Pick<ClientAccount, 'service' | 'externalId' | 'kind'>[];
-  }) => { input: Obj; optional: GuardJsonObject; freeText: string[] } | string
+  }) => { operation: string; input: Obj; optional: GuardJsonObject; freeText: string[] } | string
 > = {
   // GoHighLevel, server MCP ufficiale: { operationId, params, locationId, idempotencyKey, dryRun, reason }
   execute_operation: ({ draft, payload, mcp, accounts }) => {
@@ -143,6 +143,7 @@ const SHAPES: Record<
     }
     if (!linked.includes(location)) return `la Location "${location}" non è agganciata al cliente`;
     return {
+      operation: mcp.operationId,
       input: {
         operationId: mcp.operationId,
         params: mcp.params ?? {},
@@ -167,6 +168,7 @@ const SHAPES: Record<
     )
       return `l'ad account "${String(ad)}" non è agganciato al cliente`;
     return {
+      operation: `${mcp.card}.${mcp.action}`,
       input: { card: mcp.card, action: mcp.action, args: mcp.args ?? {} },
       optional: {},
       freeText: ['context'],
@@ -176,6 +178,8 @@ const SHAPES: Record<
 
 export function buildExpectedWriteCall(p: {
   draft: Draft;
+  /** Azione del manifest della bozza: la chiamata deve essere una delle sue `mcpOperations`. */
+  action: Pick<ActionSpec, 'id' | 'mcpOperations'> | null;
   /** Nome dello strumento senza prefisso (es. `execute_operation`). */
   writeTool: string;
   /** Nomi completi con cui lo strumento può comparire in Claude Code. */
@@ -195,6 +199,14 @@ export function buildExpectedWriteCall(p: {
     );
   const built = shape({ draft: p.draft, payload, mcp, accounts: p.accounts });
   if (typeof built === 'string') return no(built);
+  // l'operazione è legata all'azione del manifest (e quindi a chi la approva): non a ciò che scrive la bozza
+  const allowedOps = p.action?.mcpOperations ?? [];
+  if (!allowedOps.includes(built.operation))
+    return no(
+      allowedOps.length === 0
+        ? `l'azione "${p.action?.id ?? '?'}" non dichiara operazioni MCP (mcpOperations): non si esegue da una run`
+        : `l'operazione "${built.operation}" non è tra quelle dell'azione "${p.action?.id}" (${allowedOps.join(', ')})`,
+    );
   const { mcp: _call, ...shown } = payload;
   const why = checkBound(shown, built.input) ?? checkDestinations(p.writeTool, built.input, p.accounts);
   if (why) return no(why);

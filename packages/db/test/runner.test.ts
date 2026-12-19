@@ -845,8 +845,22 @@ describe('Runner: strumenti MCP dal registro dei connettori', () => {
         ]),
       }),
     });
+  /** Registro con l'operazione MCP dichiarata dall'azione eseguita (`mcpOperations`), come la vorrà il manifest. */
+  const execAgents = {
+    get: (slug: string) => {
+      const a = w.registry.get(slug);
+      if (!a || slug !== 'clark-kent') return a;
+      const actions = a.manifest.actions.map((x) =>
+        x.id === 'rispondi-recensione' ? { ...x, mcpOperations: ['reviews.reply'] } : x,
+      );
+      return { ...a, manifest: { ...a.manifest, actions } };
+    },
+  };
   const execute = (executor: FakeExecutor, draftId: string, extra: Record<string, unknown> = {}) =>
-    launch(tonyRunner(executor, extra), { automationId: null, approvedDraftId: draftId });
+    launch(tonyRunner(executor, { agents: execAgents, ...extra }), {
+      automationId: null,
+      approvedDraftId: draftId,
+    });
   const runEvents = async (runId: string) =>
     (
       await w.root.db.pg.query<{ kind: string; message: string }>(
@@ -985,6 +999,28 @@ describe('Runner: strumenti MCP dal registro dei connettori', () => {
     });
     expect((await execute(plain, good).catch((e) => e)).code).toBe('no_write_tool');
     for (const d of [id, mixed, good])
+      expect(await w.capo.drafts.get(d)).toMatchObject({ status: 'approved', executionAttempts: 0 });
+  });
+
+  it("l'operazione MCP è legata all'azione del manifest: un'altra operazione, o un'azione senza elenco, non si esegue", async () => {
+    // la bozza "risposta a una recensione" porta una chiamata diversa (es. iniettata da un contenuto esterno)
+    const other = await mcpDraft({
+      reviewId: 'rev_002',
+      testo: REPLY,
+      mcp: { operationId: 'contacts.delete', params: { body: { reviewId: 'rev_002', text: REPLY } } },
+    });
+    const executor = writing([]);
+    const err = await execute(executor, other).catch((e) => e);
+    expect(err).toBeInstanceOf(RunnerRefusal);
+    expect(err.code).toBe('no_write_tool');
+    expect(err.message).toMatch(/contacts\.delete/);
+    expect(executor.calls).toHaveLength(0);
+    // manifest senza mcpOperations (quelli di oggi): nessuna esecuzione da una run
+    const good = await mcpDraft();
+    const plain = await execute(writing([]), good, { agents: w.registry }).catch((e) => e);
+    expect(plain.code).toBe('no_write_tool');
+    expect(plain.message).toMatch(/mcpOperations/);
+    for (const d of [other, good])
       expect(await w.capo.drafts.get(d)).toMatchObject({ status: 'approved', executionAttempts: 0 });
   });
 
