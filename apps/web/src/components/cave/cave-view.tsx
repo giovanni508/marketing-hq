@@ -182,8 +182,8 @@ export function CaveView() {
           {!phone ? (
             <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-text-faint">
               <span>
-                {reason ?? 'Vista 3D: clicca una postazione per avvicinarti.'} Al centro i tre agenti attivi,
-                ai lati quelli di sistema; le postazioni oscurate sono in arrivo o spente per il cliente.
+                {reason ?? 'Vista 3D: clicca una postazione per avvicinarti.'} Le postazioni oscurate sono
+                spente per il cliente scelto.
               </span>
               <div className="flex items-center gap-2">
                 {mode === '3d' ? (
