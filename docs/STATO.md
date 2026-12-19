@@ -185,14 +185,16 @@ _Chiuse nel blocco di integrazione (`feat/integrazione`, decisioni 36–55)._
 
 Ultimo giro pilota: 2,9 M token in / 190 k out, 30 min. I 13 agenti della seconda e terza ondata sono verificati solo in simulazione.
 
-## Chiusura della Fase 1 (in corso)
+## Chiusura della Fase 1 ✅ (2026-12-19)
 
 | Blocco | Branch | Stato |
 |---|---|---|
-| Punti aperti del core (letture GHL e Gmail sicure, Zeno con squadra e cliente, Eco, Ada, Sole, `updatePayload`, pulizia temporanee, Realtime privato) | `feat/core-chiusura` | ✅ fatto (`ca6e266`), in revisione. ⚠️ Nomi degli strumenti Gmail da verificare alla prima sessione con Gmail collegato (un nome sbagliato non concede nulla) |
-| Prompt di Bruno e Nina allineati alle letture ora consentite | `feat/prompts-letture` | 🔨 al lavoro |
-| Interfaccia (Salva bozza, ordini con cliente, letti, 19 eroi verificati) | `feat/web-chiusura` | 🔨 al lavoro |
-| Risposte tra agenti nella chat | `feat/chat-risposte` → `review/chat-risposte` | ✅ revisionato, migrazione `001800`, contratti 1.5.0, decisione 139: da unire dopo `feat/core-chiusura` |
+| Punti aperti del core (letture GHL e Gmail sicure, Zeno con squadra e cliente, Eco, Ada, Sole, `updatePayload`, pulizia temporanee, Realtime privato) | `review/core-chiusura` | ✅ revisionato (3 correzioni) e unito |
+| Risposte tra agenti nella chat (contratti 1.5.0, decisione 139) | `review/chat-risposte` | ✅ revisionato (3 correzioni) e unito |
+| Prompt di Bruno e Nina con le letture ammesse (decisione 142) | `feat/prompts-letture` | ✅ unito |
+| Interfaccia (Salva vero, ordini a Zeno con cliente, "Lancia il passo N", "in risposta a", casella di Nina, LOD dei 19 eroi) | `review/web-chiusura` | ✅ revisionato (4 correzioni) e unito |
+
+`main` (`cde159c`, anche su GitHub): test 20/20 task, typecheck, lint, build, demo, evals simulati 57/57. Anteprima controllata: login demo, Chat, Caverna con i 19 eroi.
 
 ## Terza ondata di agenti
 
@@ -224,22 +226,18 @@ Aperti: ✅ canale Realtime `hq:<workspace>` privato (policy su `realtime.messag
 - `pacchetto` obbligatorio negli schemi di `tony-stark.creativita-statiche` e `script-video-ads` (oggi omettendolo il controllo "pacchetto approvato" non scatta), con un riferimento per id e non per titolo.
 - Porte protette (`bindDraft`) per le bozze di spesa senza stima né listino: oggi nessuna azione di spesa passa da lì.
 
-## ⏸️ RIPRESA DOPO IL LIMITE DI UTILIZZO (2026-12-19, limite azzerato alle 3:40 ora di Roma)
+## Prossimo passo esatto (aggiornato a fine Fase 1)
 
-`main` è verde (17 task di test, typecheck, lint, build). Tre lavori sono interrotti a metà; il lavoro non salvato sta nei worktree indicati:
+Il lavoro di sviluppo della Fase 1 è finito. Restano i passi che può fare solo Giovanni (dettagli in `docs/DOMANDE.md`):
 
-1. **Backend 2** — ✅ **finito** su `feat/backend-2`, ultimo commit `afeac43` (main già unito; test, typecheck, lint, build e demo verdi). Contiene: schema completo Ajv del payload (anche `mcp`), id legati, modifica coerente delle bozze, SMS nel gate di spesa, stato "da verificare" per Meta (solo il Capo lo chiude), errori dentro i `tool_result`, run senza plugin personali, nuovo pacchetto `@hq/runtime` con `createLocalRuntime()` e controllo della versione minima del CLI, job di pubblicazione dei post Facebook (solo porte finte), scadenza dei job senza computer adatto. Migrazioni `20261219000800` e `20261219000900`. Decisioni 68–79. **Da fare:** revisione (Opus) → merge su `main`. Restano aperti: repository chiesti dal frontend (`listRunEvents`, assegnazioni, devices, feedback, job_queue, `agent_options`, inviti), tariffa SMS senza fonte (0,05 USD/segmento, prudenziale), pagina Facebook del cliente pilota da agganciare, porta Meta reale assente, hook personali in `~/.claude/settings.json` non disattivabili (la manomissione è solo rilevata).
-2. **Personaggi 3D** — branch `feat/3d-personaggi` (commit `76e88c9` colori delle postazioni dal catalogo e Caverna ricostruita; `231ad4c` **Nilo completo**, 0 compenetrazioni, 14.987 triangoli). Worktree `.claude/worktrees/agent-af1f1487573edf5d5` con modifiche non salvate a `anim_sets.py`, `check_clips.py`, `props.py`, `styles.py` e `blender/mira.blend` (Mira in corso). Restano: Mira, Orso, i 15 ritratti, le tavole del team, report e README. Tutti design originali (decisione 56).
-3. **Revisione di `feat/frontend-backend`** (commit `2807a84`, giro completo nel browser già passato) — il revisore stava correggendo nel worktree `.claude/worktrees/review-frontend-backend` (branch `review/frontend-backend`): modifiche non salvate a `apps/web/server/service.ts` e nuovo `apps/web/server/rpc-args.ts` (lista bianca e validazione degli argomenti dell'RPC, gateway che rifiuta senza utente). Riprendere la revisione da lì, finire i controlli di sicurezza dell'endpoint `/api/hq/rpc` e dell'SSE, poi merge.
+1. **Supabase**: creare il progetto, mettere le chiavi in `.env.local` (mai la service-role nel client), applicare le migrazioni, **disattivare l'accesso pubblico ai canali Realtime**.
+2. **Google OAuth** per il login e **Drive** (token nel portachiavi di ciascun computer).
+3. **GHL**: collegare il connettore e verificare le 10 letture di Bruno con una sessione vera (metodo HTTP e `locationId`).
+4. **Gmail**: collegare il connettore, verificare i nomi degli strumenti di lettura di Nina, scegliere la proprietaria della casella.
+5. **Meta**: DM e commenti restano spenti finché il connettore non li rende leggibili.
+6. **Prova finale end-to-end con Giovanni** su un cliente vero, tutto in bozza.
 
-**Ordine di ripresa:** riprendere i tre subagent (in questa sessione con SendMessage, in una nuova sessione rilanciandoli con questi punti) → merge di `feat/backend-2` e `feat/frontend-backend` dopo revisione → Step 9 (evals dei pilota, giro end-to-end simulato, controllo a larghezza telefono) → README e documentazione (subagent `documentazione`, Haiku) → test con Giovanni sui collegamenti reali (vedi `docs/DOMANDE.md`).
-
-## Prossimo passo esatto (aggiornato)
-
-1. Revisione di `review/integrazione` (secondo giro: guardia delle azioni) → merge su `main`.
-2. ✅ Frontend unito, con QA e revisione; ✅ GLB di Kai e della Caverna nella scena 3D.
-3. Collegare il frontend al backend: `BackendDataSource` su PgliteDataStore in modalità simulata, con il nuovo contratto di lancio (job in coda).
-4. Rientro della v2 "più anime" di Kai → render a Giovanni per l'ok finale sullo stile.
+Prossimi miglioramenti proposti: unire le mesh degli eroi per materiale (vista d'insieme a 60 fps, vedi `apps/web/PRESTAZIONI.md`); evals reali per i 14 agenti verificati solo in simulazione; risposte in chat generate lato server.
 
 ## Step 9 · Test e traguardo (`feat/step9`, backend)
 
