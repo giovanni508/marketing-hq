@@ -34,8 +34,7 @@ export function mentionables(people: { displayName: string }[]): Mentionable[] {
     const unique = firsts.filter((f) => f === fold(first)).length === 1;
     return {
       kind: 'person',
-      // niente apostrofi nel token (D'Angelo diventa @DAngelo): il server li ignora nel confronto dei nomi, ma si
-      // fermerebbe al primo apostrofo e la menzione non verrebbe riconosciuta
+      // il token tiene gli apostrofi interni (@D'Angelo): il server li accetta nel nome e li ignora nel confronto
       token: tokenOf(unique ? first : p.displayName),
       name: p.displayName,
       detail: 'Persona del team',
@@ -52,8 +51,8 @@ const fold = (s: string) =>
     .replace(/['\u2019]/g, '')
     .toLowerCase();
 
-/** Testo da inserire dopo la `@`: senza spazi né apostrofi. */
-const tokenOf = (name: string) => name.replace(/[\s'\u2019]+/g, '');
+/** Testo da inserire dopo la `@`: senza spazi; gli apostrofi restano dentro il nome, non in testa né in fondo. */
+const tokenOf = (name: string) => name.replace(/\s+/g, '').replace(/^['\u2019]+|['\u2019]+$/g, '');
 
 /** La parola `@xxx` che finisce sul cursore, se c'è. */
 export function activeMention(value: string, caret: number): { from: number; query: string } | null {
