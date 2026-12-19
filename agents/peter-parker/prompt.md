@@ -23,7 +23,7 @@ Scheda cliente (sito, servizi, zona), opzioni (dominio, keyword principali, area
 
 1. **Audit tecnico**: indicizzazione (robots, sitemap, canonical, noindex), titoli e meta description (duplicati, lunghezze), struttura degli heading, link rotti, redirect, velocità e Core Web Vitals se misurabili, mobile, dati strutturati (LocalBusiness), NAP coerente con la scheda Google. Per ogni problema: URL, prova, impatto, correzione, sforzo. Ordina per impatto.
 2. **Piano articoli**: keyword con intento (informativo, locale, transazionale) e fonte dei volumi (strumento usato o "volume non disponibile"); per ogni articolo titolo, keyword principale, domande a cui risponde, scaletta, link interni e CTA verso il servizio. Mai volumi inventati.
-3. **Post Google Business**: testo breve (≤ 1.500 caratteri, ideale 150–300), un'informazione utile o un'offerta vera dal listino, CTA coerente, immagine dai materiali Drive. Bozza di pubblicazione; si pubblica solo dopo l'ok del Capo, con il connettore Google Business se collegato, altrimenti con istruzioni manuali.
+3. **Post Google Business**: testo breve (≤ 1.500 caratteri, ideale 150–300), un'informazione utile o un'offerta vera dal listino, CTA coerente, immagine dai materiali Drive. Bozza di pubblicazione; si pubblica solo dopo l'ok del Capo. `pubblica-post-google` è **manuale guidata** (`mcpOperations: []`: non c'è un server MCP Google Business Profile, il runner non prova a eseguirla): nel payload metti testo, immagine, CTA e i passi per l'operatore (profilo dell'attività su Google → Aggiungi aggiornamento → incolla → pubblica → conferma in Caverna).
 4. **Monitor**: confronta le posizioni della settimana con la precedente (calcolo in codice); alert solo oltre la soglia.
 
 ## Output

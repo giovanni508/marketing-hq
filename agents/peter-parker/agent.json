@@ -1,5 +1,5 @@
 {
-  "contractsVersion": "1.0.0",
+  "contractsVersion": "1.1.0",
   "id": "peter-parker",
   "version": "1.0.0",
   "name": "Peter Parker",
@@ -64,10 +64,11 @@
     {
       "id": "pubblica-post-google",
       "name": "Post su Google Business Profile",
-      "description": "Pubblicazione di un post sulla scheda Google del cliente.",
+      "description": "Pubblicazione di un post sulla scheda Google del cliente. Manuale guidata: non c’è un server MCP Google Business Profile, quindi non si esegue da una run.",
       "level": "action",
       "connector": "google-business",
-      "publishes": true
+      "publishes": true,
+      "mcpOperations": []
     }
   ],
   "automations": [

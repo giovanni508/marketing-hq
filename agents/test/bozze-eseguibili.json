@@ -1,0 +1,222 @@
+{
+  "nota": "Un esempio di payload per ogni azione eseguibile da una run (mcpOperations non vuoto). Il test lo valida contro lo schema dell'azione e lo passa a buildExpectedWriteCall: la guardia deve poter ricavare la chiamata, identica. Dati finti del cliente pilota.",
+  "account": [
+    { "service": "ghl", "kind": "location", "externalId": "loc_demo_001" },
+    { "service": "meta-ads", "kind": "ad_account", "externalId": "act_demo_001" },
+    { "service": "meta-ads", "kind": "page", "externalId": "page_demo_001" }
+  ],
+  "esempi": {
+    "tony-stark.caricamento-campagna-pausa": {
+      "pacchetto": {
+        "draftId": "drf_demo_301",
+        "titolo": "Pacchetto annunci Trimestrale gennaio",
+        "offerta": "Trimestrale 129 € senza vincoli (listino)"
+      },
+      "nome_campagna": "[HQ] Palestra Demo Pilota · Trimestrale · 2027-01",
+      "obiettivo": "lead → OUTCOME_LEADS",
+      "struttura": {
+        "gruppi": [
+          {
+            "nome": "[HQ] 25–45 · 5 km · Advantage+ posizionamenti",
+            "pubblico": "Adulti 25–45 entro 5 km dalla palestra",
+            "ottimizzazione": "Lead (modulo istantaneo)",
+            "budget": "da decidere con Oliver Queen: la campagna nasce senza budget",
+            "annunci": ["V1", "V2", "V3"]
+          }
+        ],
+        "annunci": [
+          {
+            "id": "V1",
+            "testo": "129 € per tre mesi. Senza vincoli. Sala pesi aperta fino alle 22…",
+            "titolo": "Tre mesi a 129 €",
+            "cta_meta": "SIGN_UP",
+            "creativita": ["drive://03_Marketing/Ads Meta/2027-01/V1_1080x1350.png"]
+          }
+        ]
+      },
+      "passi_manuali": [
+        "Gestione inserzioni → campagna [HQ] Palestra Demo Pilota · Trimestrale · 2027-01 (in pausa)",
+        "Crea il gruppo con pubblico, posizionamenti e ottimizzazione della struttura, stato In pausa",
+        "Crea gli annunci V1–V3 con testi e immagini approvati, stato In pausa",
+        "Non attivare nulla: l'attivazione è una decisione di spesa del Capo"
+      ],
+      "mcp": {
+        "card": "meta_campaigns",
+        "action": "create",
+        "args": {
+          "name": "[HQ] Palestra Demo Pilota · Trimestrale · 2027-01",
+          "objective": "OUTCOME_LEADS",
+          "status": "PAUSED",
+          "special_ad_categories": ["NONE"],
+          "buying_type": "AUCTION",
+          "is_adset_budget_sharing_enabled": false
+        }
+      }
+    },
+    "clark-kent.richiesta-recensione": {
+      "contactId": "c_demo_118",
+      "testo": "Ciao Giulia, grazie per la lezione di pilates di oggi! Se ti va di raccontarla, una recensione ci aiuta tanto: https://g.page/r/demo/review · Per non ricevere più SMS rispondi STOP",
+      "nome_contatto": "Giulia",
+      "servizio": "Pilates, giovedì 18/12 ore 18:00",
+      "link_recensioni": "https://g.page/r/demo/review",
+      "controlli": {
+        "consenso_sms": "sì (campo consenso_marketing, GHL)",
+        "dnd": "no",
+        "ultima_richiesta": "nessuna negli ultimi 90 giorni",
+        "lamentele_aperte": "nessuna conversazione negativa negli ultimi 30 giorni",
+        "orario_invio": "entro le 20:00 di oggi"
+      },
+      "mcp": {
+        "operationId": "send-a-new-message",
+        "params": {
+          "body": {
+            "type": "SMS",
+            "contactId": "c_demo_118",
+            "message": "Ciao Giulia, grazie per la lezione di pilates di oggi! Se ti va di raccontarla, una recensione ci aiuta tanto: https://g.page/r/demo/review · Per non ricevere più SMS rispondi STOP"
+          }
+        }
+      }
+    },
+    "steve-rogers.follow-up-lead": {
+      "contactId": "c_demo_207",
+      "testo": "Ciao Marco, sono Sara di Palestra Demo: avevi chiesto informazioni sul trimestrale. Ti va una prova gratuita questa settimana? Rispondi con il giorno che preferisci. STOP per non ricevere SMS",
+      "lead": {
+        "nome": "Marco",
+        "fonte": "modulo Meta",
+        "contatto_del": "2026-12-16",
+        "ultima_interazione": "nessuna risposta all'email del 17/12"
+      },
+      "controlli": {
+        "consenso_sms": "sì",
+        "dnd": "no",
+        "follow_up_inviati": 1,
+        "orario_invio": "10:00–19:00"
+      },
+      "mcp": {
+        "operationId": "send-a-new-message",
+        "params": {
+          "body": {
+            "type": "SMS",
+            "contactId": "c_demo_207",
+            "message": "Ciao Marco, sono Sara di Palestra Demo: avevi chiesto informazioni sul trimestrale. Ti va una prova gratuita questa settimana? Rispondi con il giorno che preferisci. STOP per non ricevere SMS"
+          }
+        }
+      }
+    },
+    "natasha-romanoff.sollecito": {
+      "contactId": "c_demo_310",
+      "testo": "Buongiorno, la fattura 2026-041 di 129,00 € è scaduta il 10/12. Può saldarla qui: https://pay.example.com/inv/2026-041. Se ha già pagato, ignori questo messaggio. Palestra Demo",
+      "fattura": {
+        "numero": "2026-041",
+        "importo_eur": 129,
+        "scadenza": "2026-12-10",
+        "link_pagamento": "https://pay.example.com/inv/2026-041",
+        "fonte": "GHL Payments"
+      },
+      "sollecito_numero": 1,
+      "controlli": {
+        "consenso_sms": "sì (servizio)",
+        "dnd": "no",
+        "pagamenti_parziali": "nessuno",
+        "orario_invio": "9:00–19:00"
+      },
+      "mcp": {
+        "operationId": "send-a-new-message",
+        "params": {
+          "body": {
+            "type": "SMS",
+            "contactId": "c_demo_310",
+            "message": "Buongiorno, la fattura 2026-041 di 129,00 € è scaduta il 10/12. Può saldarla qui: https://pay.example.com/inv/2026-041. Se ha già pagato, ignori questo messaggio. Palestra Demo"
+          }
+        }
+      }
+    },
+    "barry-allen.aggiorna-pipeline": {
+      "opportunita": { "id": "opp_demo_55", "nome": "Marco · Trimestrale", "contatto": "c_demo_207" },
+      "da_stage": "Nuovo lead",
+      "a_stage": "Prova prenotata",
+      "evidenza": "Appuntamento 'Prova gratuita' creato il 19/12 per il 22/12 (calendario Prove)",
+      "mcp": {
+        "operationId": "update-opportunity",
+        "params": {
+          "path": { "id": "opp_demo_55" },
+          "body": { "pipelineId": "pipe_demo_1", "pipelineStageId": "stage_demo_prova" }
+        }
+      }
+    },
+    "oliver-queen.pausa-annunci": {
+      "annuncio": {
+        "id": "120210000000000001",
+        "nome": "[HQ] V2 · prova senza rischio",
+        "gruppo": "[HQ] 25–45 · 5 km",
+        "campagna": "[HQ] Palestra Demo Pilota · Trimestrale · 2027-01"
+      },
+      "metriche": {
+        "cpa_eur": 31.4,
+        "spesa_eur": 94.2,
+        "conversioni": 3,
+        "periodo": "ultimi 7 giorni",
+        "fonte": "meta_insights.get"
+      },
+      "soglia": { "cpa_max_eur": 18, "conversioni_minime": 3 },
+      "motivazione": "CPA 31,40 € contro un obiettivo di 18 € con 3 conversioni nel periodo; le altre varianti del gruppo stanno sotto 15 €.",
+      "mcp": {
+        "card": "meta_ads",
+        "action": "update",
+        "args": { "id": "120210000000000001", "status": "PAUSED" }
+      }
+    },
+    "giovanni.monta-email": {
+      "origine": { "draftId": "drf_demo_410", "agente": "stephen-strange", "titolo": "Email di benvenuto" },
+      "anteprima": "Oggetto: Benvenuta in Palestra Demo · Preview: la tua prima settimana, passo per passo",
+      "mcp": {
+        "operationId": "create-email-template",
+        "params": {
+          "body": {
+            "name": "[HQ] Benvenuto nuovi iscritti",
+            "editorType": "html",
+            "editorContent": "<html><body><p>Ciao {{default contact.first_name \"ciao\"}}, benvenuta!</p></body></html>",
+            "subjectLine": "Benvenuta in Palestra Demo",
+            "previewText": "La tua prima settimana, passo per passo"
+          }
+        }
+      }
+    },
+    "giovanni.crea-workflow-bozza": {
+      "riepilogo": "Quando un lead compila il modulo Prova, riceve un SMS di conferma e il tag lead-prova.",
+      "origine": { "richiesta": "Catena di Nick Fury del 19/12" },
+      "mcp": {
+        "operationId": "create-workflow",
+        "params": {
+          "body": {
+            "name": "[HQ] Conferma prova gratuita",
+            "source": { "system": "hq-lab" },
+            "triggers": [{ "type": "form_submitted", "name": "Modulo Prova" }],
+            "actions": [
+              {
+                "id": "sms-conferma",
+                "type": "sms",
+                "attributes": { "body": "Ciao {{contact.first_name}}, la tua prova è confermata!" }
+              },
+              { "id": "tag-lead-prova", "type": "add_contact_tag", "attributes": { "tags": ["lead-prova"] } }
+            ],
+            "edges": [{ "from": "sms-conferma", "to": "tag-lead-prova" }],
+            "settings": { "allowReEntry": false, "stopOnResponse": false, "timezone": "contact" }
+          }
+        }
+      }
+    },
+    "giovanni.attiva-pubblica": {
+      "workflow": {
+        "id": "wf_demo_77",
+        "nome": "[HQ] Conferma prova gratuita",
+        "cosa_fa": "SMS di conferma e tag dopo il modulo Prova"
+      },
+      "test": { "esito": "superato", "data": "2026-12-19", "bozza": "drf_demo_455" },
+      "mcp": {
+        "operationId": "update-workflow-status",
+        "params": { "path": { "workflowId": "wf_demo_77" }, "body": { "status": "published" } }
+      }
+    }
+  }
+}

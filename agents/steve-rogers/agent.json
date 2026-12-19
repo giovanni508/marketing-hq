@@ -1,5 +1,5 @@
 {
-  "contractsVersion": "1.0.0",
+  "contractsVersion": "1.1.0",
   "id": "steve-rogers",
   "version": "1.0.0",
   "name": "Steve Rogers",
@@ -55,9 +55,76 @@
     {
       "id": "follow-up-lead",
       "name": "Follow-up di un lead",
-      "description": "Messaggio di follow-up ai lead senza risposta, solo con consenso.",
+      "description": "SMS di follow-up a un lead senza risposta, solo con consenso, inviato da una run con send-a-new-message dopo l’approvazione. Email e WhatsApp non si eseguono da una run.",
       "level": "action",
-      "connector": "ghl"
+      "connector": "ghl",
+      "mcpTool": "execute_operation",
+      "mcpOperations": ["send-a-new-message"],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "contactId": {
+            "type": "string",
+            "description": "Identico a mcp.params.body.contactId"
+          },
+          "testo": {
+            "type": "string",
+            "description": "Testo dell’SMS, identico a mcp.params.body.message"
+          },
+          "lead": {
+            "type": "object",
+            "description": "Nome, fonte, data del contatto, ultima interazione"
+          },
+          "controlli": {
+            "type": "object",
+            "description": "Consenso SMS, DND, follow-up già inviati, orario"
+          },
+          "mcp": {
+            "type": "object",
+            "description": "Chiamata esatta che chi approva vede e che la run eseguirà con execute_operation (GHL). Solo SMS: per le email il corpo va in html, che la guardia non lega al testo mostrato, e WhatsApp fuori dalla finestra di 24 ore accetta solo template approvati.",
+            "properties": {
+              "operationId": {
+                "type": "string",
+                "const": "send-a-new-message"
+              },
+              "params": {
+                "type": "object",
+                "properties": {
+                  "body": {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "const": "SMS"
+                      },
+                      "contactId": {
+                        "type": "string",
+                        "description": "Identico a contactId del payload"
+                      },
+                      "message": {
+                        "type": "string",
+                        "description": "Identico a testo del payload"
+                      }
+                    },
+                    "required": ["type", "contactId", "message"],
+                    "additionalProperties": false
+                  }
+                },
+                "required": ["body"],
+                "additionalProperties": false
+              },
+              "locationId": {
+                "type": "string",
+                "description": "Solo se il cliente ha più Location GHL agganciate: quella di destinazione. Con una sola Location ometterlo."
+              }
+            },
+            "required": ["operationId", "params"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["contactId", "testo", "controlli", "mcp"],
+        "additionalProperties": false
+      }
     }
   ],
   "automations": [

@@ -77,7 +77,7 @@ Quando su un agente si accumulano lezioni attive non ancora nel prompt, o i punt
 
 ## Rubrica di autovalutazione (soglia 4,5 su ogni criterio)
 
-`fondatezza`, `calibrazione`, `utilita`, `privacy-tra-clienti`, `chiarezza`.
+`fondatezza`, `calibrazione`, `utilita`, `privacy-tra-clienti`, `chiarezza`. Descrittori 1–5 in `agents/alfred/evals/rubrica.json`. Un punteggio con il formato giusto ma calcolato con la media invece del minimo, o con un KPI dal volume insufficiente, vale al massimo 2 in calibrazione: va rifatto. Una classificazione con confidenza alta senza più fonti concordi citate vale al massimo 3.
 
 ## Memoria
 

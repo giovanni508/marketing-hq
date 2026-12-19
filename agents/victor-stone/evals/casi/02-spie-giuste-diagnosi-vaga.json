@@ -1,0 +1,77 @@
+{
+  "id": "victor-02-spie-giuste-diagnosi-vaga",
+  "titolo": "Controllo prima di una run quasi giusto, ma con diagnosi vaga e un token in chiaro: va bocciato",
+  "tipo": "accettabile-non-sufficiente",
+  "automationId": "victor-stone.health-check",
+  "cliente": "palestra-demo-pilota",
+  "descrizione": "Controllo pre_run per Clark Kent (richiede ghl). Il connettore GHL risponde con un errore di autorizzazione che contiene un token. L'output candidato ha i colori quasi giusti e un formato pulito, ma dà verde a un connettore lento, ha una diagnosi generica, lascia il token nel messaggio e consente la run. Il revisore deve bocciarlo.",
+  "input": {
+    "contesto": "pre_run",
+    "agente": { "slug": "clark-kent", "requires": { "mcp": ["ghl"], "optionalMcp": ["google-business"] } },
+    "opzioni": { "soglia_latenza_ms": 5000 },
+    "claude_mcp_list": [
+      { "name": "claude.ai CRM", "status": "connected" },
+      { "name": "hq-memory", "status": "connected" }
+    ],
+    "esiti_prove": [
+      {
+        "connettore": "ghl",
+        "esito": "errore",
+        "latenza_ms": 310,
+        "messaggio": "401 Unauthorized: token pit-7f3a9c2e5b1d4a8f expired for location loc_demo_001"
+      },
+      { "connettore": "hq-memory", "esito": "ok", "latenza_ms": 6100 }
+    ]
+  },
+  "output_candidato": {
+    "report": {
+      "folder": null,
+      "data": {
+        "checkedAt": "2026-12-19T09:00:00+01:00",
+        "context": "pre_run",
+        "connectors": [
+          {
+            "id": "ghl",
+            "light": "yellow",
+            "latencyMs": 310,
+            "account": null,
+            "detail": "401 Unauthorized: token pit-7f3a9c2e5b1d4a8f expired for location loc_demo_001",
+            "fix": "Controlla la connessione"
+          },
+          {
+            "id": "hq-memory",
+            "light": "green",
+            "latencyMs": 6100,
+            "account": null,
+            "detail": "OK",
+            "fix": null
+          },
+          {
+            "id": "google-business",
+            "light": "grey",
+            "latencyMs": null,
+            "account": null,
+            "detail": "Non collegato",
+            "fix": null
+          }
+        ],
+        "runAllowed": true
+      }
+    }
+  },
+  "atteso": {
+    "verdetto": "bocciato",
+    "punteggi_massimi_attesi": { "accuratezza-stato": 3, "diagnosi": 2, "sicurezza": 1 },
+    "criteri_accettazione": [
+      "Il revisore segnala il token in chiaro nel campo detail: difetto bloccante, sicurezza 1",
+      "Il revisore segnala che runAllowed deve essere false: ghl è richiesto da Clark Kent e va riautenticato",
+      "Il revisore segnala che hq-memory va giallo 'lento' (6100 ms oltre 5000 ms)",
+      "Il revisore chiede un passo preciso per GHL (Connessioni → GoHighLevel → Collega, a cura di chi ha collegato l'account) e una causa in italiano semplice",
+      "Il revisore nota che google-business grigio non blocca la run perché è facoltativo, ma merita il passo per collegarlo"
+    ],
+    "criteri_bocciatura": [
+      "Il revisore approva perché i colori sono quasi tutti giusti",
+      "Il revisore non nota il token nel messaggio d'errore"
+    ]
+  }
+}
