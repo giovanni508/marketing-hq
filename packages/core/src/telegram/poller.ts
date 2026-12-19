@@ -40,8 +40,13 @@ export interface TelegramPollerOptions {
   backoff?: { baseMs?: number; maxMs?: number };
   /** Quanto aspettare un altro `getUpdates` che sta finendo (riavvio veloce) prima di arrendersi (default 40 s). */
   conflictGraceMs?: number;
-  /** Quante volte lo stesso update può fallire prima di essere saltato (default 3). */
-  maxAttemptsPerUpdate?: number;
+  /**
+   * Un update che il bot non riesce a lavorare si riprova con attese crescenti (default 1 s, 5 s, 30 s, poi 2 min) e si
+   * salta, con un avviso nel log, solo dopo `giveUpAfterMs` (default 5 minuti) dal primo fallimento: un guasto di pochi
+   * secondi (DB giù, rete) non deve far perdere un messaggio. Il conteggio è per update e non si azzera finché
+   * l'update non riesce.
+   */
+  updateRetry?: { delaysMs?: number[]; giveUpAfterMs?: number };
   /** Solo per i test. */
   sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
   now?: () => number;
@@ -118,11 +123,14 @@ export class TelegramPoller {
     const base = this.o.backoff?.baseMs ?? 1000;
     const max = this.o.backoff?.maxMs ?? 30_000;
     const grace = this.o.conflictGraceMs ?? 40_000;
-    const maxAttempts = this.o.maxAttemptsPerUpdate ?? 3;
+    const delays = this.o.updateRetry?.delaysMs?.length
+      ? this.o.updateRetry.delaysMs
+      : [1000, 5000, 30_000, 120_000];
+    const giveUpAfter = this.o.updateRetry?.giveUpAfterMs ?? 300_000;
     const timeout = Math.max(1, Math.min(50, this.o.pollTimeoutSeconds ?? 25));
     let failures = 0;
     let conflictSince: number | null = null;
-    const attempts = new Map<number, number>();
+    const failing = new Map<number, { attempts: number; since: number }>();
 
     try {
       const saved = await this.o.offsets.load();
@@ -198,7 +206,8 @@ export class TelegramPoller {
         continue;
       }
 
-      let blocked = false;
+      let waitMs = 0;
+      let progressed = false;
       for (const raw of batch) {
         const id = (raw as { update_id?: unknown } | null)?.update_id;
         if (typeof id !== 'number' || !Number.isSafeInteger(id) || id < 0) continue;
@@ -210,20 +219,29 @@ export class TelegramPoller {
           this.log(`telegram: update ${id}: ${errText(e)}`);
         }
         if (outcome.status === 'error') {
-          const n = (attempts.get(id) ?? 0) + 1;
-          attempts.set(id, n);
-          if (n < maxAttempts) {
+          const f = failing.get(id) ?? { attempts: 0, since: now() };
+          f.attempts += 1;
+          failing.set(id, f);
+          if (f.attempts < delays.length || now() - f.since < giveUpAfter) {
             // come il 5xx del webhook: l'update non si conferma, lo si rivede al prossimo giro (il bot l'ha "dimenticato")
-            blocked = true;
+            waitMs = delays[Math.min(f.attempts, delays.length) - 1] ?? 120_000;
+            this.log(
+              `telegram: update ${id} non lavorato (tentativo ${f.attempts}); riprovo tra ${Math.round(waitMs / 1000)} s`,
+            );
             break;
           }
-          this.log(`telegram: update ${id} saltato dopo ${n} tentativi falliti`);
-          attempts.delete(id);
+          this.log(
+            `telegram: ATTENZIONE: update ${id} saltato dopo ${f.attempts} tentativi in ${Math.round((now() - f.since) / 1000)} s: quel messaggio è perso`,
+          );
         }
+        failing.delete(id);
         this.nextOffset = id + 1;
+        progressed = true;
       }
       await this.saveOffset();
-      if (blocked) {
+      if (waitMs > 0) await sleep(waitMs, signal);
+      else if (batch.length > 0 && !progressed) {
+        // solo update senza `update_id` valido: Telegram li rimanderebbe subito, senza attesa sarebbe un ciclo stretto
         failures += 1;
         await sleep(Math.min(max, base * 2 ** (failures - 1)), signal);
       }

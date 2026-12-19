@@ -2,7 +2,7 @@
 import { DEMO_USER_IDS, PILOT_CLIENT_ID, type VoiceTranscriber, WORKSPACE_IDS } from '@hq/core';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { DataError, type TelegramPhoneSnapshot } from '../src/data/types.ts';
-import { createRuntime, pickTranscriber, type Runtime } from './runtime.ts';
+import { appUrlFromEnv, createRuntime, pickTranscriber, type Runtime } from './runtime.ts';
 import { BackendService } from './service.ts';
 
 /**
@@ -396,4 +396,101 @@ describe('bot vero con problemi di configurazione', () => {
       await r.close();
     }
   }, 30_000);
+});
+
+describe('revisione di feat/telegram-vero', () => {
+  const quiet = { dataDir: null, driveDir: null, stateFile: null, workers: false } as const;
+
+  it('HQ_APP_URL vuoto (come in .env.example copiato) vale il default', () => {
+    expect(appUrlFromEnv({ HQ_APP_URL: '' })).toBe('http://localhost:3100');
+    expect(appUrlFromEnv({ HQ_APP_URL: '   ' })).toBe('http://localhost:3100');
+    expect(appUrlFromEnv({})).toBe('http://localhost:3100');
+    expect(appUrlFromEnv({ HQ_APP_URL: 'https://hq.example.test' })).toBe('https://hq.example.test');
+  });
+
+  it('bot non attivo: nessun codice di collegamento creato (né di persona né di gruppo), e la pulizia del DB gira lo stesso', async () => {
+    const r = await createRuntime({
+      ...quiet,
+      telegram: { drainMs: false, sweepMs: false, real: { token: null } },
+    });
+    try {
+      const capo = new BackendService(r, U.giovanni);
+      for (const e of [
+        await call(capo, 'createTelegramUserCode', WS).catch((x) => x),
+        await call(capo, 'createTelegramGroupCode', WS, PILOT_CLIENT_ID).catch((x) => x),
+      ]) {
+        expect(e).toBeInstanceOf(DataError);
+        expect((e as DataError).message).toMatch(/TELEGRAM_BOT_TOKEN/);
+      }
+      const n = await r.root.db.pg.query<{ n: number }>(
+        'select count(*)::int as n from public.telegram_link_codes',
+      );
+      expect(n.rows[0]!.n).toBe(0);
+      // il bot in errore non ferma `sweep`: un contatto vecchio viene tolto
+      await r.root.db.pg.query(
+        "insert into private.telegram_contacts (telegram_user_id, last_hint_at) values (42, now() - interval '3 days')",
+      );
+      await r.telegram.sweep();
+      const c = await r.root.db.pg.query<{ n: number }>(
+        'select count(*)::int as n from private.telegram_contacts',
+      );
+      expect(c.rows[0]!.n).toBe(0);
+    } finally {
+      await r.close();
+    }
+  }, 30_000);
+
+  it('getMe respinto senza possibilità di riprovare (400): niente "riprovo" nel log; con la rete giù, sì', async () => {
+    const before = logs.length;
+    const bad = new FakeTelegram();
+    const orig = bad.fetch;
+    bad.fetch = async (url, init) =>
+      url.endsWith('/getMe')
+        ? json(400, { ok: false, error_code: 400, description: 'Bad Request: boh' })
+        : orig(url, init);
+    const a = await createRuntime({
+      ...quiet,
+      telegram: { drainMs: false, sweepMs: false, real: { token: TOKEN, fetch: bad.fetch } },
+    });
+    try {
+      for (let i = 0; i < 100 && a.telegram.real?.status().state === 'connecting'; i++)
+        await new Promise((x) => setTimeout(x, 20));
+      expect(a.telegram.real!.status().state).toBe('problem');
+      const lines = logs.slice(before).join('\n');
+      expect(lines).toMatch(/bot vero non attivo: .*400/);
+      expect(lines).not.toMatch(/riprovo/);
+    } finally {
+      await a.close();
+    }
+
+    const mark = logs.length;
+    const down = async (): Promise<Response> => {
+      throw new TypeError('fetch failed');
+    };
+    const b = await createRuntime({
+      ...quiet,
+      telegram: { drainMs: false, sweepMs: false, real: { token: TOKEN, fetch: down } },
+    });
+    try {
+      for (let i = 0; i < 100 && !logs.slice(mark).join('\n').includes('riprovo'); i++)
+        await new Promise((x) => setTimeout(x, 20));
+      expect(logs.slice(mark).join('\n')).toMatch(/getMe non riuscito .*riprovo tra 1 s/);
+      expect(b.telegram.real!.status().state).toBe('connecting');
+    } finally {
+      await b.close();
+    }
+  }, 30_000);
+
+  it('un update con U+0000 arriva dal poller, è invalido, non fa 5xx né rimanda nulla e l’offset avanza', async () => {
+    const before = tg.of('sendMessage').length;
+    const id = tg.push(say(privateChat, '/start abc\u0000def'));
+    await until(() => tg.of('getUpdates').some((c) => Number(c.body.offset) > id), 'offset oltre l’update');
+    // nessuna risposta al messaggio (altri messaggi della diretta di Zeno possono ancora uscire)
+    const replies = tg
+      .of('sendMessage')
+      .slice(before)
+      .filter((c) => /^Codice|^Fatto, /.test(String(c.body.text)));
+    expect(replies).toEqual([]);
+    expect(rt.telegram.real?.status().state).toBe('active');
+  });
 });

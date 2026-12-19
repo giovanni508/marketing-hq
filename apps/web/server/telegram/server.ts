@@ -128,7 +128,7 @@ export function createTelegramServer(o: TelegramServerOptions): TelegramServer {
       }),
     sweep: () =>
       serial(async () => {
-        if (!ready()) return;
+        // la pulizia e le scadenze sono del DB: girano anche se il bot non è (ancora) collegato a Telegram
         const r = await bot.sweep();
         if (r.expiredProposals + r.finishedStatus + r.recoveredLaunches > 0) changed();
       }),

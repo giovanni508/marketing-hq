@@ -56,6 +56,9 @@ export interface BotApiOptions {
 const DEFAULT_TIMEOUT_MS = 20_000;
 /** Percorsi di file ammessi: segmenti semplici (`voice/file_12.oga`), niente `..`, niente URL. */
 const SAFE_FILE_PATH = /^[A-Za-z0-9_-]+(\/[A-Za-z0-9_.-]+)*$/;
+/** Percorso ammesso: formato semplice e nessun segmento fatto di soli punti (`.`, `..`, `...`). */
+const isSafePath = (p: string): boolean =>
+  SAFE_FILE_PATH.test(p) && !p.split('/').some((s) => /^\.+$/.test(s));
 
 interface TelegramEnvelope {
   ok?: boolean;
@@ -95,8 +98,11 @@ export class BotApiTelegram implements TelegramApi {
 
   /** Toglie dal testo il token (anche da solo) e gli URL della Bot API. */
   private safeMessage(text: string): string {
-    const withoutToken = this.token ? text.split(this.token).join('[token]') : text;
-    return redactSecrets(withoutToken);
+    // il token intero e anche la sola parte segreta (dopo i due punti), che da sola basta a usarlo se si indovina l'id
+    let out = text.split(this.token).join('[token]');
+    const secret = this.token.split(':')[1];
+    if (secret) out = out.split(secret).join('[token]');
+    return redactSecrets(out);
   }
 
   private fail(code: TelegramApiErrorCode, text: string, retryAfter: number | null = null): TelegramApiError {
@@ -261,7 +267,7 @@ export class BotApiTelegram implements TelegramApi {
 
   async getFile(fileId: string): Promise<{ filePath: string; fileSize: number | null }> {
     const f = await this.call<{ file_path?: string; file_size?: number }>('getFile', { file_id: fileId });
-    if (!f?.file_path || !SAFE_FILE_PATH.test(f.file_path) || f.file_path.split('/').includes('..'))
+    if (!f?.file_path || !isSafePath(f.file_path))
       throw this.fail('bad_request', 'Telegram non ha dato un percorso di file valido');
     return { filePath: f.file_path, fileSize: typeof f.file_size === 'number' ? f.file_size : null };
   }
@@ -271,8 +277,7 @@ export class BotApiTelegram implements TelegramApi {
     options: { maxBytes?: number; signal?: AbortSignal } = {},
   ): Promise<Uint8Array> {
     const max = options.maxBytes ?? TELEGRAM_VOICE_MAX_BYTES;
-    if (!SAFE_FILE_PATH.test(filePath) || filePath.split('/').includes('..'))
-      throw this.fail('bad_request', 'percorso del file non valido');
+    if (!isSafePath(filePath)) throw this.fail('bad_request', 'percorso del file non valido');
     const res = await this.request(
       `${this.base}/file/bot${this.token}/${filePath}`,
       { method: 'GET' },
@@ -289,7 +294,12 @@ export class BotApiTelegram implements TelegramApi {
       throw this.fail('bad_request', 'file troppo grande');
     }
     if (!res.body) {
-      const all = new Uint8Array(await res.arrayBuffer());
+      let all: Uint8Array;
+      try {
+        all = new Uint8Array(await res.arrayBuffer());
+      } catch (e) {
+        throw this.fail('network', `scaricamento interrotto: ${e instanceof Error ? e.message : String(e)}`);
+      }
       if (all.byteLength > max) throw this.fail('bad_request', 'file troppo grande');
       return all;
     }

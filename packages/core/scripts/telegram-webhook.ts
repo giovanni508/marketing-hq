@@ -1,11 +1,15 @@
 /**
  * Registra, legge o toglie il webhook di produzione del bot. Si lancia a mano, una volta, dopo il deploy delle Edge
- * Function. Il token e il segreto si leggono SOLO dall'ambiente (non da argomenti, che restano nella cronologia della
- * shell) e non vengono mai stampati:
+ * Function. Il token e il segreto si leggono SOLO dall'ambiente e non vengono mai stampati. Non scriverli sulla riga di
+ * comando (resterebbero nella cronologia della shell): mettili in un file FUORI dal repository (`TELEGRAM_BOT_TOKEN=…`,
+ * `TELEGRAM_WEBHOOK_SECRET=…`) e passalo a Node:
  *
- *   TELEGRAM_BOT_TOKEN=… TELEGRAM_WEBHOOK_SECRET=… node packages/core/scripts/telegram-webhook.ts set https://<progetto>.supabase.co/functions/v1/telegram-webhook
- *   TELEGRAM_BOT_TOKEN=… node packages/core/scripts/telegram-webhook.ts info
- *   TELEGRAM_BOT_TOKEN=… node packages/core/scripts/telegram-webhook.ts delete
+ *   node --env-file=<file fuori dal repo> packages/core/scripts/telegram-webhook.ts set https://<progetto>.supabase.co/functions/v1/telegram-webhook
+ *   node --env-file=<file fuori dal repo> packages/core/scripts/telegram-webhook.ts info
+ *   node --env-file=<file fuori dal repo> packages/core/scripts/telegram-webhook.ts delete
+ *
+ * `set` scarta gli aggiornamenti accumulati solo se nell'ambiente c'è `TELEGRAM_DROP_PENDING=1` (di default li tiene:
+ * i messaggi arrivati mentre il bot era spento non si perdono).
  *
  * Con `set` il bot smette di ricevere con il long polling dell'anteprima (un bot ha o il webhook o il polling).
  */
@@ -26,7 +30,11 @@ try {
       throw new Error(
         'Uso: set <indirizzo https della funzione> (con TELEGRAM_WEBHOOK_SECRET nell’ambiente)',
       );
-    await api.setWebhook({ url, secretToken: secret, dropPendingUpdates: true });
+    await api.setWebhook({
+      url,
+      secretToken: secret,
+      dropPendingUpdates: process.env.TELEGRAM_DROP_PENDING?.trim() === '1',
+    });
     console.log(`Webhook registrato per @${api.botUsername}.`);
   } else if (command === 'delete') {
     await api.deleteWebhook({ dropPendingUpdates: false });

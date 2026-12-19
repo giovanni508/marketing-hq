@@ -675,10 +675,7 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
     db: sim.db,
     hub,
     actions: createPersonActions(rt),
-    appUrl:
-      options.telegram?.appUrl === undefined
-        ? (process.env.HQ_APP_URL ?? 'http://localhost:3100')
-        : options.telegram.appUrl,
+    appUrl: options.telegram?.appUrl === undefined ? appUrlFromEnv(process.env) : options.telegram.appUrl,
     ...(options.telegram?.real ? { real: options.telegram.real } : {}),
     ...(options.telegram?.drainMs !== undefined ? { drainMs: options.telegram.drainMs } : {}),
     ...(options.telegram?.sweepMs !== undefined ? { sweepMs: options.telegram.sweepMs } : {}),
@@ -686,6 +683,10 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
   });
   return rt;
 }
+
+/** `HQ_APP_URL`; vuoto o spazi (come lascia `.env.example` copiato) = il default locale. */
+export const appUrlFromEnv = (env: Record<string, string | undefined>): string =>
+  env.HQ_APP_URL?.trim() || 'http://localhost:3100';
 
 /**
  * Trascrittore dei vocali. Con il bot vero il default è `off`: il finto restituisce testo inventato e farebbe partire

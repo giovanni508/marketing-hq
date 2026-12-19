@@ -120,20 +120,77 @@ describe('TelegramPoller', () => {
     expect(h.sleeps).toEqual([1000, 2000, 4000, 5000, 5000, 5000, 5000]);
   });
 
-  it('un update che finisce in errore non avanza l’offset e si rivede; dopo 3 tentativi si salta', async () => {
-    const attempts = new Map<number, number>();
-    const h = harness([[u(1), u(2), u(3)], [u(2), u(3)], [u(2), u(3)], [u(3)]], async (x) => {
+  it('un update in errore non si salta presto: attese crescenti, conteggio che non si azzera, salto solo dopo 5 minuti', async () => {
+    // il guasto dura 2,5 s di orologio simulato: l'update NON deve andare perso (prima si saltava dopo ~2 s)
+    let t = 0;
+    let failUntil = 2500;
+    const handled: number[] = [];
+    const h = harness(
+      [[u(1), u(2), u(3)], [u(2), u(3)], [u(2), u(3)], [u(2), u(3)], [u(3)]],
+      async (x) => {
+        const id = (x as { update_id: number }).update_id;
+        if (id === 2 && t < failUntil) return { status: 'error' };
+        handled.push(id);
+        return { status: 'handled' };
+      },
+      { now: () => t },
+    );
+    // la sleep finta fa scorrere l'orologio
+    (h.poller as unknown as { o: { sleep: (ms: number) => Promise<void> } }).o.sleep = async (ms) => {
+      h.sleeps.push(ms);
+      t += ms;
+    };
+    h.poller.start();
+    await until(() => h.requests.length >= 4);
+    await h.poller.stop();
+    expect(handled.slice(0, 3)).toEqual([1, 2, 3]);
+    expect(h.sleeps[0]).toBe(1000);
+    expect(h.log.join('\n')).not.toMatch(/saltato/);
+
+    // un guasto che non finisce: attese 1 s, 5 s, 30 s, 2 min, 2 min…, e solo dopo 5 minuti l'update si salta con un avviso
+    t = 0;
+    failUntil = Number.POSITIVE_INFINITY;
+    const steps: Step[] = Array.from({ length: 12 }, () => [u(7), u(8)]);
+    const g = harness(
+      steps,
+      async (x) => ({ status: (x as { update_id: number }).update_id === 7 ? 'error' : 'handled' }),
+      {
+        now: () => t,
+      },
+    );
+    (g.poller as unknown as { o: { sleep: (ms: number) => Promise<void> } }).o.sleep = async (ms) => {
+      g.sleeps.push(ms);
+      t += ms;
+    };
+    g.poller.start();
+    await until(() => /saltato/.test(g.log.join('\n')));
+    await g.poller.stop();
+    expect(g.sleeps.slice(0, 5)).toEqual([1000, 5000, 30_000, 120_000, 120_000]);
+    expect(t).toBeGreaterThanOrEqual(300_000);
+    expect(g.log.join('\n')).toMatch(/ATTENZIONE: update 7 saltato/);
+  });
+
+  it('un update che riesce toglie il suo conteggio: un nuovo guasto riparte dalla prima attesa', async () => {
+    let calls = 0;
+    const h = harness([[u(5)], [u(5)], [u(5)], [u(6)], [u(6)]], async (x) => {
       const id = (x as { update_id: number }).update_id;
-      attempts.set(id, (attempts.get(id) ?? 0) + 1);
-      return { status: id === 2 ? 'error' : 'handled' };
+      calls += 1;
+      // 5: fallisce una volta, poi riesce; 6: fallisce una volta
+      if ((id === 5 && calls === 1) || (id === 6 && calls === 4)) return { status: 'error' };
+      return { status: 'handled' };
     });
     h.poller.start();
-    await until(() => h.requests.length >= 5);
+    await until(() => h.requests.length >= 6);
     await h.poller.stop();
-    expect(h.requests.slice(0, 4).map((r) => r.offset)).toEqual([undefined, 2, 2, 4]);
-    expect(attempts.get(2)).toBe(3);
-    expect(attempts.get(3)).toBe(2);
-    expect(h.log.join('\n')).toMatch(/update 2 saltato/);
+    expect(h.sleeps.filter((ms) => ms > 0)).toEqual([1000, 1000]);
+  });
+
+  it('solo update senza update_id valido: non è un ciclo stretto, c’è un’attesa', async () => {
+    const h = harness([[{ foo: 1 }], [{ foo: 2 }], [{ foo: 3 }]]);
+    h.poller.start();
+    await until(() => h.requests.length >= 4);
+    await h.poller.stop();
+    expect(h.sleeps.length).toBeGreaterThanOrEqual(3);
   });
 
   it('un update senza update_id valido si ignora senza fermare il ciclo', async () => {

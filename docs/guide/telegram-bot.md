@@ -144,10 +144,14 @@ La pagina **Telefono** e il terminale dell'anteprima dicono quasi sempre il perc
 | "Manca TELEGRAM_BOT_TOKEN" | La riga nel `.env.local` è vuota o scritta male, oppure hai dimenticato di riavviare. |
 | "Telegram non accetta il token (401)" | Il token è sbagliato o è stato revocato: copialo di nuovo da BotFather (`/mybots` → il bot → API Token). |
 | "Un altro programma sta già ricevendo i messaggi di questo bot" | Un altro computer, o un'altra anteprima ancora aperta, usa lo stesso bot. Un bot può essere ascoltato da un posto solo: chiudi l'altro. |
-| "Il bot ha un webhook attivo" | In passato il bot è stato collegato a un indirizzo su internet. Metti `HQ_TELEGRAM_DELETE_WEBHOOK=1` nel `.env.local`, riavvia: lo tolgo io. |
+| "Il bot ha un webhook attivo" | In passato il bot è stato collegato a un indirizzo su internet. Metti `HQ_TELEGRAM_DELETE_WEBHOOK=1` nel `.env.local`, riavvia: lo tolgo io. **Attenzione:** se quel bot è già quello di produzione, togliergli il webhook lo spegne (le Edge Function non ricevono più nulla). Vedi il consiglio qui sotto. |
 | Il bot non risponde nel gruppo, ma risponde in privato | La privacy è ancora accesa: BotFather → `/setprivacy` → Disable, poi togli il bot dal gruppo e aggiungilo di nuovo. |
 | "Non ti conosco ancora" | Quell'account Telegram non è collegato: punto 5. |
 | Il vocale riceve "scrivilo con /ordine" | La trascrizione non è accesa o i percorsi del punto 9 non sono giusti. |
+
+## Consiglio: un bot per le prove e uno per la produzione
+
+Un bot può essere ascoltato da **un posto solo**: o dal webhook di produzione, o dal tuo computer. Per le prove crea con BotFather un **secondo bot** (per esempio `HqLabProvaBot`) e usa il suo token nel `.env.local`. Così non rischi di togliere il webhook al bot vero, né di far litigare due programmi sullo stesso bot. Quando passi alla produzione crei o riusi il bot "vero" e i gruppi dei clienti si ricollegano a lui.
 
 ## Spegnere tutto
 
@@ -158,4 +162,4 @@ La pagina **Telefono** e il terminale dell'anteprima dicono quasi sempre il perc
 
 ## Per la produzione
 
-Quando HQ Lab girerà su Supabase, il bot non starà più sul tuo computer ma in due Edge Function. È scritto in `docs/TELEGRAM.md` (sezione 9) e per ora non è provato dal vivo.
+Quando HQ Lab girerà su Supabase, il bot non starà più sul tuo computer ma in due Edge Function. È scritto in `docs/TELEGRAM.md` (sezione 12.2: cosa c'è e cosa manca) e per ora non è provato dal vivo.

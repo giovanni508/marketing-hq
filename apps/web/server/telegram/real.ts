@@ -128,14 +128,15 @@ export class RealTelegram {
         this.o.onLog(`telegram: bot vero non attivo: ${message}`);
         return;
       }
-      this.set({ state: 'connecting', problem: message });
-      this.o.onLog(`telegram: getMe non riuscito (${message}); riprovo tra ${Math.round(delayMs / 1000)} s`);
       const retryable =
         e instanceof TelegramApiError ? e.code === 'network' || e.code === 'rate_limited' : true;
       if (!retryable) {
-        this.set({ state: 'problem' });
+        this.set({ state: 'problem', problem: message });
+        this.o.onLog(`telegram: bot vero non attivo: ${message}`);
         return;
       }
+      this.set({ state: 'connecting', problem: message });
+      this.o.onLog(`telegram: getMe non riuscito (${message}); riprovo tra ${Math.round(delayMs / 1000)} s`);
       this.connectTimer = setTimeout(() => void this.connect(Math.min(30_000, delayMs * 2)), delayMs);
       this.connectTimer.unref?.();
     }

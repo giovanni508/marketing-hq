@@ -275,6 +275,16 @@ describe('BotApiTelegram: errori', () => {
     }
   });
 
+  it('anche la sola parte segreta del token viene tolta dai messaggi (senza l’id davanti)', async () => {
+    const secret = TOKEN.split(':')[1] as string;
+    const { api } = make([err(400, `Bad Request: boh ${secret} fine`), new TypeError(`rotto ${secret}`)]);
+    for (let i = 0; i < 2; i++) {
+      const e = await caught(api.sendMessage({ chatId: 1, text: 'x' }));
+      expect(e.message).not.toContain(secret);
+      expect(e.message).not.toContain('AAFake');
+    }
+  });
+
   it('timeout: se Telegram non risponde la chiamata finisce con network', async () => {
     const hang: FetchLike = (_u, init) =>
       new Promise((_res, rej) => init?.signal?.addEventListener('abort', () => rej(new Error('aborted'))));
@@ -322,6 +332,34 @@ describe('BotApiTelegram: scaricare i file', () => {
   it('il limite di default è quello dei vocali (2 MB)', async () => {
     const { api } = make([{ chunks: [bytes(2_000_001)] }]);
     expect((await caught(api.downloadFile('voice/f.oga'))).code).toBe('bad_request');
+  });
+
+  it('segmenti fatti di soli punti rifiutati (anche in getFile)', async () => {
+    const { api, calls } = make([ok({ file_path: 'voice/.../x.oga' }), ok({ file_path: 'voice/./x.oga' })]);
+    for (const p of ['voice/.../x.oga', 'voice/./x.oga', 'a/../b', 'voice/....']) {
+      expect((await caught(api.downloadFile(p))).code).toBe('bad_request');
+    }
+    expect(calls).toHaveLength(0);
+    expect((await caught(api.getFile('a'))).code).toBe('bad_request');
+    expect((await caught(api.getFile('b'))).code).toBe('bad_request');
+  });
+
+  it('un corpo senza stream che si interrompe a metà è un errore di rete, non un’eccezione grezza', async () => {
+    const broken: FetchLike = async () => {
+      const r = new Response('x', { status: 200 });
+      Object.defineProperty(r, 'body', { value: null });
+      Object.defineProperty(r, 'arrayBuffer', {
+        value: async () => {
+          throw new TypeError(`terminated ${TOKEN}`);
+        },
+      });
+      return r;
+    };
+    const api = new BotApiTelegram({ token: TOKEN, fetch: broken });
+    const e = await caught(api.downloadFile('voice/f.oga'));
+    expect(e).toBeInstanceOf(TelegramApiError);
+    expect(e.code).toBe('network');
+    expect(e.message).not.toContain('AAFake');
   });
 
   it('percorsi strani rifiutati prima di toccare la rete; 404 = bad_request', async () => {

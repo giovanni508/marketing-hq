@@ -1827,6 +1827,15 @@ export class BackendService {
   private tgRepo() {
     return this.tg().repoFor(this.me());
   }
+  /** Con il bot vero non attivo non si crea un codice (consumerebbe uno dei 10 all'ora e non servirebbe a nulla). */
+  private assertBotReady(): void {
+    const tg = this.tg();
+    if (!tg.botUsername)
+      throw new DataError(
+        'offline',
+        tg.real?.status().problem ?? 'Il bot Telegram non è ancora collegato: riprova tra un momento.',
+      );
+  }
   private codeView(c: TelegramIssuedCode): TelegramCodeView {
     const bot = this.tg().botUsername;
     if (!bot)
@@ -1877,6 +1886,7 @@ export class BackendService {
         'forbidden',
         'Il ruolo Viewer non collega Telegram: dal bot non potrebbe fare nulla.',
       );
+    this.assertBotReady();
     const code = await this.tgRepo().createUserCode(ws);
     this.tg().changed();
     return this.codeView(code);
@@ -1911,6 +1921,7 @@ export class BackendService {
     await this.ctx(ws);
     const client = await this.store.clients.get(clientId);
     if (!client || client.workspaceId !== ws) throw new DataError('not_found', 'Cliente non trovato.');
+    this.assertBotReady();
     const code = await this.tgRepo().createGroupCode(clientId);
     return this.codeView(code);
   }
