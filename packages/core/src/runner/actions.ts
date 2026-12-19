@@ -11,6 +11,7 @@ import {
 import { ActionGate, GateError } from '../gate/gate.ts';
 import type { LoadedAgent } from '../registry/manifests.ts';
 import type { HqStore } from '../store/extensions.ts';
+import { assertDraftPayload } from './draft-payload.ts';
 
 /** Esegue un'azione reale (con le porte già protette dal gate). Restituisce il risultato da registrare. */
 export type ActionHandler = (input: {
@@ -56,6 +57,8 @@ export class ApprovedActionExecutor {
     if (!agent || !action)
       throw new Error(`azione "${draft.actionId}" non nel manifest di ${draft.agentSlug}`);
 
+    // schema completo dell'azione sul payload approvato: fallisce chiuso, prima del gate e della presa in carico
+    assertDraftPayload(action, draft.payload, 'esecuzione');
     await this.gate.assertAllowed({
       workspaceId: draft.workspaceId,
       agentSlug: draft.agentSlug,

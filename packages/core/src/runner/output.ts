@@ -6,6 +6,7 @@ import {
   HQ_OUTPUT_FENCE,
   type JsonValue,
 } from '../contracts/index.ts';
+import { validateAgainstSchema } from './payload-schema.ts';
 
 /**
  * Formato di consegna unico `hq-output/1` (agents/_shared/formato-output.md): un solo blocco
@@ -77,8 +78,11 @@ function typeMatches(value: JsonValue | undefined, type: unknown): boolean {
   }
 }
 
-/** Controllo essenziale del payload sullo schema dell'azione: oggetto, campi obbligatori, tipi, campi in più. */
-export function checkPayload(action: ActionSpec, payload: JsonValue): string[] {
+/**
+ * Controllo del payload sullo schema dell'azione: oggetto, campi obbligatori (anche vuoti), tipi, campi in più,
+ * poi lo schema completo a ogni livello (`validateAgainstSchema`, anche dentro `mcp`).
+ */
+export function checkPayload(action: Pick<ActionSpec, 'id' | 'inputSchema'>, payload: JsonValue): string[] {
   const schema = action.inputSchema;
   if (!schema) return [];
   if (typeof payload !== 'object' || payload === null || Array.isArray(payload))
@@ -97,6 +101,13 @@ export function checkPayload(action: ActionSpec, payload: JsonValue): string[] {
     }
     if (!typeMatches(value, prop.type))
       issues.push(`payload di "${action.id}": "${key}" deve essere di tipo ${String(prop.type)}`);
+  }
+  // Schema completo (Ajv): vincoli a ogni livello, compreso `mcp` annidato. Gli errori di primo livello già
+  // segnalati sopra (campo mancante, campo non previsto) non si ripetono.
+  const legacy = issues.length > 0;
+  for (const m of validateAgainstSchema(schema, payload)) {
+    if (legacy && /^\(radice\): (must have required|must NOT have additional)/.test(m)) continue;
+    issues.push(`payload di "${action.id}": ${m}`);
   }
   return issues;
 }

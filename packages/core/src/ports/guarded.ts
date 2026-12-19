@@ -35,6 +35,20 @@ export function sameJson(a: JsonValue | undefined, b: JsonValue | undefined): bo
 
 type Payload = Record<string, JsonValue>;
 
+/** `params.body.type` della chiamata MCP approvata (in GHL il canale di `send-a-new-message`: SMS, Email…). */
+const mcpBodyType = (p: Payload): JsonValue | undefined => {
+  const mcp = p.mcp;
+  if (typeof mcp !== 'object' || mcp === null || Array.isArray(mcp)) return undefined;
+  const params = mcp.params;
+  if (typeof params !== 'object' || params === null || Array.isArray(params)) return undefined;
+  const body = params.body;
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) return undefined;
+  return body.type;
+};
+
+const sameChannel = (a: unknown, b: unknown): boolean =>
+  typeof a === 'string' && typeof b === 'string' && a.toLowerCase() === b.toLowerCase();
+
 /**
  * Valore del campo tra i suoi alias (i manifest usano nomi italiani, es. `testo`). Se il payload contiene due
  * nomi dello stesso campo con valori diversi non si sceglie: la chiamata è rifiutata (non si sa cosa è stato
@@ -67,7 +81,13 @@ const BINDINGS: Record<string, (payload: Payload, input: Record<string, unknown>
   },
   'ghl.sendReviewRequest': (p, i) => {
     if (field(p, 'contactId') !== i.contactId) return 'il contatto non è quello della bozza approvata';
-    if (field(p, 'canale', 'channel') !== i.channel) return 'il canale non è quello approvato';
+    // il canale può essere in cima al payload (`canale`) e/o nella chiamata MCP approvata (`mcp.params.body.type`)
+    const shown = field(p, 'canale', 'channel');
+    const mcpType = mcpBodyType(p);
+    if (shown === undefined && mcpType === undefined)
+      return 'il canale non è indicato nella bozza approvata (né canale né params.body.type): non verificabile';
+    for (const v of [shown, mcpType])
+      if (v !== undefined && !sameChannel(v, i.channel)) return 'il canale non è quello approvato';
     if (field(p, 'testo', 'text') !== i.text) return 'il testo non è quello approvato';
     const loc = field(p, 'locationId');
     if (loc !== undefined && loc !== i.locationId) return 'la Location non è quella della bozza';

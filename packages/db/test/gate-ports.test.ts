@@ -174,6 +174,47 @@ describe('porte protette dal gate', () => {
     expect(inner.calls).toHaveLength(1);
   });
 
+  it('richiesta di recensione senza "canale" in cima: il canale è params.body.type della chiamata MCP approvata', async () => {
+    const mcp = {
+      operationId: 'send-a-new-message',
+      params: { body: { type: 'SMS', contactId: 'c_1', message: 'Ci lasci una recensione?' } },
+    };
+    const run = async (payload: Record<string, unknown>) => {
+      const inner = new FakeGhlPort();
+      const ghl = guardGhl(inner, ctx());
+      const draft = await newDraft(w.operatore, {
+        actionId: 'richiesta-recensione',
+        isPublication: false,
+        payload,
+      });
+      await w.capo.drafts.decide(draft.id, { status: 'approved' });
+      await w.operatore.drafts.claimExecution(draft.id);
+      const base = {
+        locationId: 'loc_demo_001',
+        contactId: 'c_1',
+        channel: 'sms',
+        text: 'Ci lasci una recensione?',
+        draftId: draft.id,
+      };
+      return { inner, ghl, base };
+    };
+    const { inner, ghl, base } = await run({ contactId: 'c_1', testo: 'Ci lasci una recensione?', mcp });
+    // il canale della chiamata deve essere quello di body.type (senza badare alle maiuscole)
+    expect((await ghl.sendReviewRequest({ ...base, channel: 'email' }).catch((e) => e)).code).toBe(
+      'draft_mismatch',
+    );
+    expect(inner.calls).toHaveLength(0);
+    await ghl.sendReviewRequest(base);
+    expect(inner.calls).toHaveLength(1);
+    // "canale" in cima e body.type in disaccordo: rifiutata; nessuno dei due: non verificabile
+    const clash = await run({ contactId: 'c_1', canale: 'email', testo: 'Ci lasci una recensione?', mcp });
+    expect((await clash.ghl.sendReviewRequest(clash.base).catch((e) => e)).code).toBe('draft_mismatch');
+    const none = await run({ contactId: 'c_1', testo: 'Ci lasci una recensione?' });
+    const err = await none.ghl.sendReviewRequest(none.base).catch((e) => e);
+    expect(err.code).toBe('draft_mismatch');
+    expect(err.message).toMatch(/non verificabile/);
+  });
+
   it('due nomi dello stesso campo con valori diversi nel payload: chiamata rifiutata', async () => {
     const inner = new FakeGhlPort();
     const ghl = guardGhl(inner, ctx());

@@ -2,6 +2,8 @@ import { mcpToolPolicies } from '@hq/connectors';
 import {
   type AgentRunOutputInput,
   ApprovedActionExecutor,
+  DraftPayloadError,
+  decideDraft,
   FakeExecutor,
   type FakeReply,
   FsPlaybookProvider,
@@ -1163,7 +1165,7 @@ describe('Runner: strumenti MCP dal registro dei connettori', () => {
 describe('Esecuzione di una scrittura Meta (senza idempotenza): esito da verificare', () => {
   const policies = mcpToolPolicies();
   const CALL = { card: 'pages', action: 'publish', args: { message: 'Estate in palestra', link: null } };
-  const metaDraft = async () => {
+  const metaDraft = async (payload: Record<string, unknown> = { mcp: CALL }) => {
     const d = await w.operatore.drafts.create({
       workspaceId: WS,
       runId: null,
@@ -1176,7 +1178,7 @@ describe('Esecuzione di una scrittura Meta (senza idempotenza): esito da verific
       rationale: '',
       estimatedImpact: null,
       estimatedCostEur: null,
-      payload: { mcp: CALL },
+      payload,
       originalPayload: null,
       diff: null,
       status: 'pending',
@@ -1191,12 +1193,41 @@ describe('Esecuzione di una scrittura Meta (senza idempotenza): esito da verific
     await w.capo.drafts.decide(d.id, { status: 'approved' });
     return d.id;
   };
+  // vincoli dentro `mcp` annidato, come negli schemi dei manifest eseguibili: la pagina non pubblica subito (published false)
+  const SCHEMA = {
+    type: 'object',
+    required: ['mcp'],
+    additionalProperties: false,
+    properties: {
+      mcp: {
+        type: 'object',
+        required: ['card', 'action', 'args'],
+        additionalProperties: false,
+        properties: {
+          card: { const: 'pages' },
+          action: { const: 'publish' },
+          args: {
+            type: 'object',
+            required: ['message'],
+            additionalProperties: false,
+            properties: {
+              message: { type: 'string', minLength: 1 },
+              link: { type: ['string', 'null'] },
+              published: { const: false },
+            },
+          },
+        },
+      },
+    },
+  };
   const agents = {
     get: (slug: string) => {
       const a = w.registry.get(slug);
       if (!a || slug !== 'tony-stark') return a;
       const actions = a.manifest.actions.map((x) =>
-        x.id === 'pubblica-post' ? { ...x, mcpTool: 'meta_ads_write', mcpOperations: ['pages.publish'] } : x,
+        x.id === 'pubblica-post'
+          ? { ...x, mcpTool: 'meta_ads_write', mcpOperations: ['pages.publish'], inputSchema: SCHEMA }
+          : x,
       );
       return { ...a, manifest: { ...a.manifest, actions } };
     },
@@ -1330,5 +1361,69 @@ describe('Esecuzione di una scrittura Meta (senza idempotenza): esito da verific
     expect(d).toMatchObject({ status: 'failed' });
     expect(d?.executionUnverifiedAt).toBeTruthy();
     expect(d?.executionUnverifiedNote).toMatch(/diverso da quello autorizzato/);
+  });
+
+  it("schema completo dell'azione: approvazione, esecuzione e guardia rifiutano un payload non conforme dentro mcp", async () => {
+    const BAD = { mcp: { ...CALL, args: { ...CALL.args, published: true } } };
+    const id = await metaDraft(BAD);
+    // approvazione: decideDraft controlla lo schema (il DB non conosce i manifest); il rifiuto passa sempre
+    const err = await decideDraft({ store: w.capo, agents }, id, { status: 'approved' }).catch((e) => e);
+    expect(err).toBeInstanceOf(DraftPayloadError);
+    expect(err.message).toMatch(/published/);
+    expect(await w.capo.drafts.get(id)).toMatchObject({ status: 'approved' }); // già approvata da metaDraft (direct decide)
+    // esecuzione: anche se qualcuno l'ha approvata senza passare dal controllo, la run si ferma prima della presa in carico
+    const executor = writing({ content: '{"id":"1"}' });
+    const refusal = await run(executor, id).catch((e) => e);
+    expect(refusal).toBeInstanceOf(RunnerRefusal);
+    expect(refusal.code).toBe('draft_not_executable');
+    expect(refusal.message).toMatch(/schema/);
+    expect(executor.calls).toHaveLength(0);
+    expect(await w.capo.drafts.get(id)).toMatchObject({ executionAttempts: 0 });
+    // l'esecutore delle porte protette ricontrolla lo stesso schema
+    const exec = new ApprovedActionExecutor({
+      store: w.capo,
+      bus: w.bus,
+      agents,
+      handlers: { 'tony-stark.pubblica-post': async () => ({ result: { ok: true } }) },
+    });
+    expect(await exec.execute(id, U.giovanni).catch((e) => e)).toBeInstanceOf(DraftPayloadError);
+    expect(await w.capo.drafts.get(id)).toMatchObject({ executionAttempts: 0, status: 'approved' });
+  });
+
+  it('decideDraft: un payload conforme si approva; una modifica non conforme no', async () => {
+    const d = await w.operatore.drafts.create({
+      workspaceId: WS,
+      runId: null,
+      clientId: CLIENT,
+      agentSlug: 'tony-stark',
+      actionId: 'pubblica-post',
+      level: 'action',
+      isPublication: true,
+      title: 'Post',
+      rationale: '',
+      estimatedImpact: null,
+      estimatedCostEur: null,
+      payload: { mcp: CALL },
+      originalPayload: null,
+      diff: null,
+      status: 'pending',
+      decisionReason: null,
+      createdBy: U.operatore,
+      executedAt: null,
+      executionResult: null,
+      driveLinks: [],
+      lockedBy: null,
+      lockedUntil: null,
+    } as never);
+    const edited = { mcp: { ...CALL, args: { ...CALL.args, published: true } } };
+    expect(
+      await decideDraft({ store: w.capo, agents }, d.id, { status: 'edited', payload: edited }).catch(
+        (e) => e,
+      ),
+    ).toBeInstanceOf(DraftPayloadError);
+    expect(await w.capo.drafts.get(d.id)).toMatchObject({ status: 'pending' });
+    expect((await decideDraft({ store: w.capo, agents }, d.id, { status: 'approved' })).status).toBe(
+      'approved',
+    );
   });
 });

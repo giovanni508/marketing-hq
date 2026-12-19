@@ -172,6 +172,32 @@ describe('guardia delle azioni: file e hook', () => {
   });
 });
 
+describe('canale della bozza e params.body.type della chiamata GHL', () => {
+  const draft = (payload: unknown) => ({ id: DRAFT, payload }) as never;
+  const accounts = [{ service: 'ghl', kind: 'location', externalId: 'loc_demo_001' }];
+  const action = { id: 'richiesta-recensione', mcpOperations: ['send-a-new-message'] };
+  const build = (payload: unknown) =>
+    buildExpectedWriteCall({
+      draft: draft(payload),
+      action,
+      writeTool: 'execute_operation',
+      toolNames: ['mcp__ghl__execute_operation'],
+      accounts,
+    });
+  const mcp = (type: string) => ({
+    operationId: 'send-a-new-message',
+    params: { body: { type, contactId: 'c_1', message: 'Ciao' } },
+  });
+  it('"canale" della bozza e body.type: stesso canale (senza badare alle maiuscole) o niente chiamata', () => {
+    expect(build({ contactId: 'c_1', canale: 'sms', testo: 'Ciao', mcp: mcp('SMS') }).ok).toBe(true);
+    const bad = build({ contactId: 'c_1', canale: 'email', testo: 'Ciao', mcp: mcp('SMS') });
+    expect(bad.ok).toBe(false);
+    expect(JSON.stringify(bad)).toMatch(/canale/);
+    // senza "canale" in cima non c'è nulla da confrontare
+    expect(build({ contactId: 'c_1', testo: 'Ciao', mcp: mcp('SMS') }).ok).toBe(true);
+  });
+});
+
 describe('chiamata attesa dalla bozza approvata', () => {
   const accounts = [
     { service: 'ghl', kind: 'location', externalId: 'loc_demo_001' },

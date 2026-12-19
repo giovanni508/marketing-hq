@@ -46,6 +46,7 @@ import type { LoadedAgent } from '../registry/manifests.ts';
 import { assertSocialStage, SocialFlowError, type SocialStage } from '../social/flow.ts';
 import type { HqStore } from '../store/extensions.ts';
 import { composeRunContext, type PlaybookProvider } from './context.ts';
+import { assertDraftPayload } from './draft-payload.ts';
 import { checkAgentOutput, parseHqOutput } from './output.ts';
 import {
   buildApprovedDraftSection,
@@ -260,6 +261,12 @@ export class Runner {
           'draft_not_executable',
           'la bozza da eseguire non esiste o non è di questo agente, cliente e workspace',
         );
+      // schema completo dell'azione, anche dentro `mcp` (es. status "PAUSED"): si fallisce chiusi prima di tutto
+      try {
+        assertDraftPayload(approvedAction, approved.payload, 'esecuzione');
+      } catch (e) {
+        throw new RunnerRefusal('draft_not_executable', (e as Error).message);
+      }
       await this.gate.assertAllowed({
         workspaceId: req.workspaceId,
         agentSlug: manifest.id,

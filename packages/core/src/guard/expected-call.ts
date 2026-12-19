@@ -1,4 +1,5 @@
 import type { ActionSpec, ClientAccount, Draft } from '../contracts/index.ts';
+import { checkPayload } from '../runner/output.ts';
 import { type ExpectedWriteCall, type GuardJsonObject, jsonEqual } from './policy.ts';
 
 /**
@@ -16,14 +17,26 @@ const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !
 const no = (reason: string): ExpectedCallResult => ({ ok: false, reason });
 
 /** Campi "destinatario" e "contenuto" con i loro nomi equivalenti (i manifest usano anche nomi italiani). */
-export const BOUND_FIELDS: ReadonlyArray<{ label: string; names: readonly string[] }> = [
+export const BOUND_FIELDS: ReadonlyArray<{
+  label: string;
+  names: readonly string[];
+  /** Nomi del campo dentro la chiamata, se diversi (il canale di GHL è `body.type`, es. "SMS"). */
+  callNames?: readonly string[];
+  /** Confronto senza badare alle maiuscole ("sms" della bozza, "SMS" della chiamata). */
+  ignoreCase?: boolean;
+}> = [
   { label: 'Location', names: ['locationId', 'location_id'] },
   { label: 'ad account', names: ['adAccountId', 'ad_account_id'] },
   { label: 'pagina', names: ['pageOrIgId', 'pageId', 'page_id'] },
   { label: 'contatto', names: ['contactId', 'contact_id'] },
   { label: 'recensione', names: ['reviewId', 'review_id'] },
   { label: 'testo', names: ['testo', 'text', 'message', 'caption'] },
-  { label: 'canale', names: ['canale', 'channel'] },
+  {
+    label: 'canale',
+    names: ['canale', 'channel'],
+    callNames: ['canale', 'channel', 'type'],
+    ignoreCase: true,
+  },
   { label: 'contenuti multimediali', names: ['mediaUrls', 'media_urls'] },
   { label: 'campagna', names: ['spec'] },
 ];
@@ -53,9 +66,13 @@ function checkBound(payload: Obj, call: unknown): string | null {
     for (const n of shown.slice(1))
       if (!jsonEqual(payload[n], value))
         return `il payload ha "${first}" e "${n}" con valori diversi: non si sa quale sia stato approvato`;
-    const found = collect(call, f.names);
+    const found = collect(call, f.callNames ?? f.names);
     if (found.length === 0) return `${f.label} della bozza (${first}) assente dalla chiamata approvata`;
-    if (found.some((v) => !jsonEqual(v, value)))
+    const same = (a: unknown, b: unknown) =>
+      f.ignoreCase && typeof a === 'string' && typeof b === 'string'
+        ? a.toLowerCase() === b.toLowerCase()
+        : jsonEqual(a, b);
+    if (found.some((v) => !same(v, value)))
       return `${f.label} della chiamata diverso da quello mostrato nella bozza (${first})`;
   }
   return null;
@@ -179,7 +196,7 @@ const SHAPES: Record<
 export function buildExpectedWriteCall(p: {
   draft: Draft;
   /** Azione del manifest della bozza: la chiamata deve essere una delle sue `mcpOperations`. */
-  action: Pick<ActionSpec, 'id' | 'mcpOperations'> | null;
+  action: Pick<ActionSpec, 'id' | 'mcpOperations' | 'inputSchema'> | null;
   /** Nome dello strumento senza prefisso (es. `execute_operation`). */
   writeTool: string;
   /** Nomi completi con cui lo strumento può comparire in Claude Code. */
@@ -192,6 +209,12 @@ export function buildExpectedWriteCall(p: {
   if (p.toolNames.length === 0) return no('nessun nome noto per lo strumento di scrittura');
   const payload = p.draft.payload;
   if (!isObj(payload)) return no('payload della bozza non verificabile');
+  // schema completo dell'azione (anche dentro `mcp`): un payload non conforme non genera nessuna chiamata attesa
+  if (p.action?.inputSchema) {
+    const issues = checkPayload(p.action, p.draft.payload);
+    if (issues.length > 0)
+      return no(`il payload non rispetta lo schema dell'azione (${issues.slice(0, 3).join('; ')})`);
+  }
   const mcp = payload.mcp;
   if (!isObj(mcp))
     return no(
