@@ -424,6 +424,21 @@ describe('BackendDataSource (livello server, modalità simulata)', () => {
     );
     expect((await rejects(call(capo, 'testConnector', WS, 'connettore-inventato'))).code).toBe('not_found');
   });
+  it('Drive simulato: nessun percorso fuori dalla cartella, né la radice come cartella di un cliente', async () => {
+    const id = (rel: string) => `simdrive_${Buffer.from(`p:${rel}`, 'utf8').toString('base64url')}`;
+    const before = files(rt.driveDir).length;
+    for (const input of ['..', '.hq', 'a/b', 'C:', '..\\..\\fuori'])
+      expect((await rejects(call(capo, 'linkDriveFolder', WS, PILOT_CLIENT_ID, input))).code, input).toBe(
+        'invalid',
+      );
+    for (const rel of ['../..', '../fuori', '..\\..\\fuori', 'C:\\Windows', '/etc'])
+      expect((await rejects(call(capo, 'linkDriveFolder', WS, PILOT_CLIENT_ID, id(rel)))).code, rel).toMatch(
+        /not_found|invalid/,
+      );
+    expect((await rejects(call(capo, 'linkDriveFolder', WS, PILOT_CLIENT_ID, id('')))).code).toBe('invalid');
+    expect(files(rt.driveDir).length).toBe(before);
+    expect(existsSync(join(rt.driveDir, '..', 'fuori'))).toBe(false);
+  });
 });
 
 describe('persistenza su disco', () => {

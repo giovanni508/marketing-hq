@@ -693,6 +693,9 @@ export class BackendService {
           'Il link non sembra quello di una cartella Drive: deve contenere "/folders/" e l’id.',
         );
       folder = await resolveClientRootFolder(this.rt.drive, raw);
+      // la radice del Drive simulato non è la cartella di un cliente (la struttura finirebbe in cima al Drive)
+      if (folder.id === this.rt.drive.idForPath(''))
+        throw new DataError('invalid', 'Scegli la cartella del cliente, non la radice del Drive.');
     }
     await this.store.clients.upsertDriveFolders([
       { workspaceId: ws, clientId, driveFolderId: folder.id, logicalPath: '', url: folder.url, isRoot: true },
