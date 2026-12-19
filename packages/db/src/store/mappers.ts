@@ -2,9 +2,11 @@ import type { InstalledAgent, PromptVersionRow } from '@hq/core';
 import {
   ActivityEvent,
   type Actor,
+  ChatMention,
   ChatMessage,
   ChatRead,
   ChatUnread,
+  ChatWorkProposal,
   Client,
   ClientAccount,
   ClientAgentToggle,
@@ -150,8 +152,13 @@ export const mapDevice = (r: Row) => parse(Device, r);
 export const mapChatMessage = (r: Row) =>
   parse(ChatMessage, r, [], (x) => {
     x.author = actorOf(r.author_type, r.author_user_id, r.author_agent_slug);
-    x.mentions = r.mentions ?? [];
-    x.proposals = r.proposals ?? [];
+    // una menzione o una proposta malformata si scarta: non deve rendere illeggibile tutto il canale
+    x.mentions = (Array.isArray(r.mentions) ? r.mentions : []).filter(
+      (m: unknown) => ChatMention.safeParse(m).success,
+    );
+    x.proposals = (Array.isArray(r.proposals) ? r.proposals : []).filter(
+      (p: unknown) => ChatWorkProposal.safeParse(p).success,
+    );
   });
 export const mapChatRead = (r: Row) => parse(ChatRead, r);
 export const mapChatUnread = (r: Row) =>
