@@ -1,10 +1,10 @@
 # Connettori Meta Ads e GoHighLevel: cosa permettono e cosa manca
 
-_Verifica del 19/12/2026, fatta dal prompt-engineer (branch `feat/prompts`). Nessuna azione sugli account, nessun tool di scrittura chiamato._
+_Verifica del 19/12/2026, fatta dal prompt-engineer (branch `feat/prompts`), aggiornata lo stesso giorno su `feat/prompts-2` (operazioni delle bozze eseguibili, §6, e fonti delle affermazioni segnalate dal revisore). Nessuna azione sugli account, nessun tool di scrittura chiamato._
 
 **Metodo**
 - **Meta Ads.** Ho elencato le capacità del connettore collegato nel Claude Code di Giovanni con il suo strumento di catalogo, che non legge né modifica l'account. Ho poi confrontato il risultato con la documentazione ufficiale di Meta.
-- **GoHighLevel.** Il connettore non è autenticato. Ho consultato solo il catalogo delle operazioni del server MCP ufficiale (`search_operations` / `describe_operation`, senza eseguire nulla) e la documentazione ufficiale HighLevel.
+- **GoHighLevel.** Ho consultato solo il catalogo delle operazioni del server MCP ufficiale (`search_operations` / `describe_operation`, che non leggono né modificano dati dei clienti; mai `execute_operation`) e la documentazione ufficiale HighLevel. Su `feat/prompts-2` il catalogo rispondeva: le descrizioni citate come "catalogo del connettore" sono il testo restituito da `describe_operation` il 19/12/2026.
 
 Le fonti sono in fondo. Dove una cosa non è verificata lo scrivo.
 
@@ -27,7 +27,7 @@ Capacità per area. Le operazioni sono tra parentesi; L = lettura, S = scrittura
 | Area | Cosa permette |
 |---|---|
 | Account | Impostazioni, spesa, limiti, cronologia modifiche, business, Pagine, permessi (L) |
-| Campagne | Elenco, dettaglio, riepilogo spesa e metriche (L). Crea, aggiorna, duplica, elimina (S). **La creazione è `PAUSED` di default.** Gli importi sono in centesimi della valuta dell'account |
+| Campagne | Elenco, dettaglio, riepilogo spesa e metriche (L). Crea, aggiorna, duplica, elimina (S). **La creazione è `PAUSED` di default** (`meta_campaigns.create`: "PAUSED unless status says otherwise"). Gli importi sono in unità minori della valuta dell'account (1000 = 10,00). Gli argomenti non contengono l'ad account: si lavora sempre su quello del collegamento |
 | Gruppi di inserzioni | Elenco e programmazione (L). Crea, aggiorna, duplica, elimina, imposta la programmazione oraria (S) |
 | Inserzioni | Elenco e anteprime per posizionamento (L). Crea, aggiorna, elimina (S) |
 | Creatività | Elenco e anteprime (L). Crea da post della Pagina, da post Instagram, da `object_story_spec` o da `asset_feed_spec`, rinomina, elimina (S) |
@@ -47,12 +47,12 @@ Capacità per area. Le operazioni sono tra parentesi; L = lettura, S = scrittura
 
 | Bisogno (agente) | Coperto dal connettore? | Permessi Meta richiesti (API ufficiale) | Alternativa se manca |
 |---|---|---|---|
-| Caricare campagne in pausa (Tony Stark) | ✅ campagne, gruppi, inserzioni, creatività e media; creazione `PAUSED` | `ads_management`, `ads_read`; Pagina collegata all'ad account | — |
+| Caricare campagne in pausa (Tony Stark) | ✅ campagne, gruppi, inserzioni, creatività e media; creazione `PAUSED`. Da una run si crea **solo la campagna** (una scrittura per bozza, §6) | `ads_management`, `ads_read`; Pagina collegata all'ad account | Gruppi, creatività e annunci: caricamento manuale guidato dalla struttura approvata, finché non ci sono azioni dedicate |
 | Leggere KPI e insight (Tony Stark, Oliver Queen, Bruce Banner, Charles Xavier) | ✅ | `ads_read` | — |
 | Cambiare budget e mettere in pausa (Oliver Queen) | ✅ con update di campagne e gruppi | `ads_management` | — |
 | Pubblicare sulla Pagina Facebook (Wanda Maximoff) | ✅ `meta_pages.publish` | `pages_manage_posts`, `pages_read_engagement`; post programmati con `scheduled_publish_time` tra 10 minuti e 30 giorni (non esposto dal connettore: la programmazione la fa la coda dei job di HQ) | — |
 | Pubblicare su Instagram (Wanda Maximoff) | ❌ | Con Facebook Login: `instagram_basic`, `instagram_content_publish`, `pages_read_engagement`. Con Instagram Login: `instagram_business_basic`, `instagram_business_content_publish`. Serve un account professionale collegato a una Pagina. Limite: 100 post via API ogni 24 ore | 1) **Social Planner di GHL** (`create-post`), se la Location del cliente ha Instagram collegato; 2) app Meta propria con Content Publishing API; 3) pubblicazione manuale guidata (testo e immagine pronti, l'operatore conferma in Caverna) |
-| Leggere e rispondere ai commenti (Kara Danvers) | ❌ (annunciato "not available yet") | Pagina: `pages_read_engagement`, `pages_manage_engagement` (da verificare). Instagram: `instagram_basic`, `instagram_manage_comments` | 1) Social Planner di GHL (`create-comment`, da verificare sui post non pubblicati da GHL); 2) bozze in Caverna e risposta manuale da Meta Business Suite |
+| Leggere e rispondere ai commenti (Kara Danvers) | ❌ (il catalogo della scheda `meta_pages` dice "Not available yet: comments, reply, hide, unhide, delete_comment") | Pagina: `pages_read_engagement`, `pages_manage_engagement` (da verificare). Instagram: `instagram_basic`, `instagram_manage_comments` | 1) Social Planner di GHL (`create-comment`, da verificare sui post non pubblicati da GHL); 2) bozze in Caverna e risposta manuale da Meta Business Suite |
 | Nascondere o eliminare commenti (Kara Danvers) | ❌ | Come sopra | Moderazione manuale da Business Suite; filtri automatici di Meta (parole bloccate) configurati una volta dal team |
 | Messaggi diretti (Kara Danvers, Steve Rogers) | ❌ | Messenger: `pages_messaging`. Instagram: `instagram_manage_messages`. Finestra standard di 24 ore; tag `HUMAN_AGENT` fino a 7 giorni per risposte manuali | **Conversazioni di GHL**, se Facebook e Instagram sono collegati alla Location del cliente: leggere e rispondere con `send-a-new-message` (da verificare per canale). Altrimenti bozza in Caverna e invio manuale |
 | Lead dai moduli istantanei (Charles Xavier, Bruce Banner) | ✅ in lettura | `leads_retrieval`, `pages_manage_ads` (da verificare) | Di norma arrivano già in GHL tramite l'integrazione Facebook della Location |
@@ -66,7 +66,10 @@ Fonte: Meta Transparency Center, Advertising Standards.
 - **Health and Wellness**: inserzioni su dieta e perdita di peso solo per maggiorenni (18+).
 - **Unrealistic Outcomes**: niente risultati irrealistici o garantiti.
 
-Un articolo di terzi sostiene che le regole sui prima/dopo siano cambiate nel luglio 2026. Non è confermato sul sito di Meta: fino a verifica valgono le regole sopra.
+Verifica del 19/12/2026 sul Transparency Center:
+- la pagina "Personal Health and Appearance" indicata nelle fonti risponde 404 (non più disponibile);
+- la policy in vigore è "Health and Wellness" (fonte sotto). Il suo registro delle modifiche ha tre versioni (27/12/2024, 23/07/2026, quella attuale): le prime due vietano il confronto affiancato prima/dopo per la perdita di peso (con eccezione per i corsi fitness come il pilates); la versione attuale non lo cita più e per gli integratori dimagranti ammette di mostrare l'effetto del prodotto indicandone i tempi, mentre restano vietati i primi piani sul grasso e il linguaggio negativo sull'aspetto. La data della versione attuale non è indicata.
+- **Regola di HQ Lab**: niente prima/dopo comunque. È più severa della policy attuale, costa poco e protegge dal rifiuto degli annunci e dai cambi di policy. Il riferimento a un articolo di terzi senza link è stato tolto.
 
 ### 1.4 Problema da decidere: un collegamento Meta per workspace contro un account per cliente
 
@@ -91,25 +94,25 @@ La scelta spetta all'architetto e al backend. Il controllo 1 è comunque necessa
 - **Strumenti esposti** (4): `list_locations`, `search_operations`, `describe_operation`, `execute_operation` (quest'ultimo con `dryRun`).
 - **Copertura**: secondo HighLevel circa 717 operazioni in 38 aree dell'API pubblica.
 - **Regole sulle scritture**: richiedono una chiave di idempotenza; quelle segnate `requiresApproval` in HQ Lab passano da una bozza approvata.
-- **Stato nel Claude Code di Giovanni**: _"Needs authentication"_.
+- **Stato nel Claude Code di Giovanni**: il 19/12 era _"Needs authentication"_; nella sessione di `feat/prompts-2` il catalogo (`search_operations`, `describe_operation`) rispondeva. Lo stato reale lo riporta Victor Stone.
 
 Il dettaglio operazione per operazione, con le alternative, è in `.claude/skills/ghl-builder/references/operazioni-connettore.md`. Qui la sintesi per agente.
 
 | Bisogno (agente) | Coperto? | Note e alternativa |
 |---|---|---|
-| **Leggere le recensioni Google e Facebook** (Clark Kent) | ❌ nel connettore | HighLevel ha annunciato il 16/12/2026 un'API pubblica **v3 di sola lettura** per le recensioni (scope `reputation/reviews.readonly`), non ancora nel catalogo del connettore. Alternative: API Google Business Profile (`accounts.locations.reviews.list`, richiede l'accesso approvato da Google, circa 14 giorni) oppure importazione manuale delle recensioni nel contesto della run |
-| **Rispondere alle recensioni** (Clark Kent) | ❌ | Risposta via API annunciata da HighLevel, senza data. Alternative: **manuale** (default nel manifest: il testo approvato si incolla in GHL → Reputation → Recensioni) oppure API Google Business Profile `updateReply` (connettore `google-business` da creare). La risposta generata dall'AI di GHL non si usa: non passa dalle nostre approvazioni |
-| **Richiedere recensioni** (Clark Kent) | ⚠️ parziale | Invio diretto dell'azione "richiesta recensione" non disponibile via API (annunciato). Alternative: workflow `[HQ]` con l'azione "Invia richiesta di recensione", montato da Giovanni, oppure `send-a-new-message` con il link alla recensione, solo a contatti con consenso |
+| **Leggere le recensioni Google e Facebook** (Clark Kent) | ❌ nel connettore | HighLevel ha annunciato il 16/12/2026 un'API pubblica **v3 di sola lettura** per le recensioni (scope `reputation/reviews.readonly`: List Reviews, Get Review Details, List Review Sources; fonte: annuncio "Reputation Public API" e pagina "Reviews" del marketplace), non ancora nel catalogo del connettore (`search_operations` "reputation reviews" del 19/12 restituisce solo le recensioni dei prodotti). Alternative: API Google Business Profile (`accounts.locations.reviews.list`, richiede l'accesso approvato da Google, circa 14 giorni) oppure importazione manuale delle recensioni nel contesto della run |
+| **Rispondere alle recensioni** (Clark Kent) | ❌ | Nello stesso annuncio del 16/12/2026, sezione "What's Coming Next": risposte alle recensioni Google e Facebook via API, senza data. Alternative: **manuale** (default nel manifest: il testo approvato si incolla in GHL → Reputation → Recensioni) oppure API Google Business Profile `updateReply` (connettore `google-business` da creare). La risposta generata dall'AI di GHL non si usa: non passa dalle nostre approvazioni |
+| **Richiedere recensioni** (Clark Kent) | ⚠️ parziale | L'invio della richiesta di recensione della Reputation via API non c'è: l'annuncio del 16/12/2026 lo elenca tra le novità in arrivo ("What's Coming Next": invio e tracciamento delle richieste via SMS, Email e WhatsApp), senza data. **Da una run**: SMS con `send-a-new-message` e il link alla recensione, solo a contatti con consenso (§6). Alternativa: workflow `[HQ]` con l'azione "Review Request" (nome predefinito "Send Review Request", email o SMS; variante WhatsApp), montato da Giovanni (fonte: help HighLevel 155000003291 e 155000004326) |
 | Leggere lead, appuntamenti, conversazioni (Charles Xavier, Steve Rogers) | ✅ | Contatti, `get-calendar-events`, conversazioni |
 | Inviare messaggi (Steve Rogers, Natasha Romanoff) | ✅ `send-a-new-message` | Azione reale: solo dopo approvazione |
 | Workflow (Giovanni) | ✅ crea (sempre in `draft`), aggiorna (solo in bozza), valida, pubblica (`workflows.publish`), log | Disponibile solo sulle sub-account abilitate (private beta). Niente duplicazione nativa: si legge la definizione e la si ricrea come `[HQ] … (copia)` |
-| Template email (Giovanni) | ✅ `create-email-template` (HTML, builder, testo), prova d'invio | Merge field solo in Handlebars |
+| Template email (Giovanni) | ✅ `create-email-template` (HTML, builder, testo), prova d'invio | Merge field in Handlebars (`{{contact.first_name}}`, valore di riserva `{{default contact.first_name "ciao"}}`): lo dice il catalogo del connettore (`describe_operation` di `create-email-template`), che aggiunge che i filtri Liquid (`| default:`) non sono supportati e bloccano l'invio; il valore di riserva è documentato anche nell'help HighLevel 155000007825 (un articolo più vecchio, 155000004390, dice il contrario e sembra superato) |
 | Pipeline, stage, tag, campi personalizzati (Giovanni) | ✅ | — |
 | Calendari e notifiche (Giovanni) | ✅ | — |
 | Smart list (Giovanni) | ❌ | Istruzioni manuali con i filtri esatti |
 | Form e survey (Giovanni) | ❌ in creazione (solo lettura) | Istruzioni manuali passo passo, poi verifica con `get-forms` |
 | Funnel e pagine (Giovanni) | ❌ in creazione (lettura e redirect sì) | Istruzioni manuali con la specifica di Stephen Strange; HTML approvato in un elemento di codice personalizzato |
-| Pubblicazione social (Wanda Maximoff, alternativa a Meta) | ✅ Social Planner `create-post` | Richiede Facebook e Instagram collegati alla Location |
+| Pubblicazione social (Wanda Maximoff, alternativa a Meta) | ✅ Social Planner `create-post` (verificato con `search_operations` il 19/12) | Requisiti dalla documentazione del marketplace: `accountIds` presi dalla Get Accounts API, "All account IDs must be valid connected accounts for the location"; per Instagram il media è obbligatorio; un post va su tutti gli account e la didascalia si taglia al limite più restrittivo. Instagram solo con account Business o Creator (help HighLevel 48001213003) |
 | Fatture e pagamenti (Natasha Romanoff) | Da verificare | Cercare le operazioni `invoices` / `payments` con `search_operations` prima dell'attivazione |
 
 ### 2.2 Permessi (scope OAuth)
@@ -134,6 +137,7 @@ I nomi esatti degli scope non confermati dalla documentazione letta vanno contro
 ## 3. Conseguenze sui manifest (già applicate in `feat/prompts`)
 
 - **Clark Kent**:
+  - `pubblica-risposta` dichiarata manuale guidata (`mcpOperations: []`); `richiesta-recensione` eseguibile da una run via SMS (§6);
   - opzione `metodo_pubblicazione` con default `manuale`;
   - connettore facoltativo `google-business` aggiunto;
   - il prompt spiega le due strade di pubblicazione e prende le recensioni dal contesto (`reviews`), qualunque ne sia la fonte.
@@ -163,11 +167,63 @@ _Verifica del 19/12/2026, fatta dall'architetto (`review/integrazione`). Nomi le
 - **MuAPI**: si usa con `muapi-cli` (skill `muapi-generazione-controllata`), non con un server MCP con catalogo verificato: nel registro nessuno strumento, quindi nessuno concesso.
 - Gli elenchi sono parziali per scelta (i cataloghi hanno centinaia di strumenti): la sicurezza non dipende da loro ma dalla guardia, che nega tutto ciò che non è una lettura concessa o la scrittura approvata.
 
+## 6. Operazioni delle bozze eseguibili da una run
+
+_Verifica del 19/12/2026 (prompt-engineer, `feat/prompts-2`). Gli id delle operazioni e gli argomenti vengono dai cataloghi dei connettori, letti con gli strumenti di sola consultazione: GHL `search_operations` + `describe_operation`, Meta `meta_ads_tools` (con la scheda). Nessuna chiamata eseguita. Il test di `@hq/agents` controlla che ogni operazione dichiarata in un manifest compaia qui._
+
+Come funziona (decisioni 57–58 e `packages/core/src/guard/expected-call.ts`):
+- la bozza contiene nel payload il campo `mcp` con la chiamata esatta: GHL `{ operationId, params, locationId? }`, Meta `{ card, action, args }`; l'azione del manifest elenca le operazioni ammesse in `mcpOperations`;
+- la guardia lascia passare **una sola** chiamata, identica. Può aggiungere solo: per GHL `idempotencyKey` (= id della bozza, lo mette la guardia), `locationId` (quella agganciata al cliente), `dryRun: false` e un breve `reason`; per Meta solo un breve `context`. Niente `reason` sulle chiamate Meta;
+- i campi mostrati in cima al payload con nomi "legati" (`contactId`, `testo`/`text`/`message`/`caption`, `canale`/`channel`, `locationId`, `adAccountId`, `pageId`, `reviewId`, `mediaUrls`, `spec`) devono comparire identici nella chiamata. Per questo le bozze eseguibili non mostrano `canale` (in GHL il canale è `type`) né `adAccountId` (le chiamate Meta non lo contengono: vale il collegamento verificato dal runner);
+- una scrittura per bozza: le azioni che ne richiedono più d'una restano manuali o si dividono in più bozze.
+
+### Eseguibili
+
+| Agente · azione | Strumento | Operazione | Argomenti usati | Fonte della verifica |
+|---|---|---|---|---|
+| Tony Stark · `caricamento-campagna-pausa` | `meta_ads_write` | `meta_campaigns.create` | `name`, `objective`, `status: "PAUSED"`, `special_ad_categories`, `buying_type: "AUCTION"`, `is_adset_budget_sharing_enabled: false`; niente budget, `spend_cap`, date, `promoted_object` | `meta_ads_tools` scheda `meta_campaigns`: "Creates a campaign, PAUSED unless status says otherwise"; `name` e `objective` obbligatori |
+| Oliver Queen · `pausa-annunci` | `meta_ads_write` | `meta_ads.update` | `id`, `status: "PAUSED"` | `meta_ads_tools` scheda `meta_ads` (azione `update`, campi `id` obbligatorio e `status`) |
+| Clark Kent · `richiesta-recensione` | `execute_operation` | `send-a-new-message` | `body: { type: "SMS", contactId, message }` | `describe_operation`: POST `/conversations/messages`, scope `conversations/message.write`, `idempotencyRequired`, `requiresApproval`; `locationId` iniettato dalla sessione |
+| Steve Rogers · `follow-up-lead` | `execute_operation` | `send-a-new-message` | come sopra | come sopra |
+| Natasha Romanoff · `sollecito` | `execute_operation` | `send-a-new-message` | come sopra | come sopra |
+| Barry Allen · `aggiorna-pipeline` | `execute_operation` | `update-opportunity` | `path: { id }`, `body: { pipelineId, pipelineStageId, status? }` | `describe_operation`: PUT `/opportunities/{id}`, scope `opportunities.write` |
+| Giovanni · `monta-email` | `execute_operation` | `create-email-template` | `body: { name, editorType, editorContent, subjectLine, previewText, fromName?, fromEmail? }` | `describe_operation`: POST `/emails/locations/{locationId}/templates`, scope `emails/templates.write`; il template non invia nulla |
+| Giovanni · `crea-workflow-bozza` | `execute_operation` | `create-workflow` | `body: { name, source, triggers, actions, edges, settings }` | `describe_operation`: "Workflows are always created in `draft`"; "sending the same create twice makes two workflows" (la chiave di idempotenza non deduplica: prima di ritentare si cerca per nome) |
+| Giovanni · `attiva-pubblica` | `execute_operation` | `update-workflow-status` | `path: { workflowId }`, `body: { status: "published" }` | `describe_operation`: scope `workflows.publish`; la pubblicazione valida la definizione e attiva i trigger (422 se non valida) |
+
+**Solo SMS** per i messaggi: con `type: "Email"` il corpo va in `html` ("For Email, provide the body using `html`", pagina "Send a new message" del marketplace), campo che la guardia non lega al testo mostrato a chi approva; WhatsApp fuori dalla finestra di 24 ore accetta solo template approvati (§ Fonti). Le richieste via email o WhatsApp restano manuali o passano dai workflow di Giovanni.
+
+### Lasciate manuali (`mcpOperations: []`: il runner non prova a eseguirle)
+
+| Agente · azione | Perché |
+|---|---|
+| Clark Kent · `pubblica-risposta` | Il connettore GHL non risponde alle recensioni (API Reputation v3 di sola lettura); pubblicazione manuale guidata da GHL → Reputation, oppure API Google Business Profile quando ci sarà il connettore |
+| Kara Danvers · `rispondi-commento`, `modera-commento` | Scheda `meta_pages`: commenti, risposte, nascondi ed elimina "Not available yet" |
+| Wanda Maximoff · `pubblica-post` | Instagram non è nel connettore Meta; `meta_pages.publish` esiste per Facebook ma non ha chiave di idempotenza (un nuovo tentativo dopo un esito incerto può duplicare un post pubblico) e la porta protetta lega `canale`/`pageOrIgId`, che la chiamata Meta non contiene |
+| Peter Parker · `pubblica-post-google` | Nessun server MCP Google Business Profile |
+| Barry Allen · `ordina-file-drive` | Drive passa dalle porte dell'app (`DriveClient`), non da un server MCP |
+| Natasha Romanoff · `bozza-fattura` | `create-invoice` esiste, ma il catalogo non dice che crei una fattura in bozza non inviata (`liveMode`, `sentTo` obbligatori): non certo, quindi non dichiarata |
+| Giovanni · `configura-crm`, `form-calendari` | Servono più scritture per bozza (pipeline, stage, tag, campi; calendari e notifiche); form, survey e smart list non si creano via API |
+| Giovanni · `monta-funnel` | Il connettore non crea funnel né pagine |
+
+### Limiti noti (fuori dal perimetro del prompt-engineer, per l'architetto)
+
+1. **Il runner valida solo il primo livello del payload** (`checkPayload`): i vincoli dentro `mcp` (`status: "PAUSED"`, `type: "SMS"`, niente budget) sono documentati nello schema e mostrati all'agente, ma non applicati. Una bozza con `status: "ACTIVE"` sarebbe eseguita se approvata. Proposta: validare `mcp` con lo schema completo dell'azione (`const`, `enum`, `required`, `additionalProperties`) prima di creare la bozza e di nuovo prima dell'esecuzione.
+2. **`buildApprovedDraftSection`** (prompt di esecuzione) dice "puoi aggiungere solo un breve `reason`" anche per Meta, dove la guardia ammette solo `context`: i prompt degli agenti Meta lo correggono, ma il testo del core andrebbe reso dipendente dallo strumento.
+3. **Porta `ghl.sendReviewRequest`**: lega `canale` del payload, che la chiamata MCP non può contenere (in GHL è `type`). Le bozze eseguibili non hanno più `canale` in cima al payload, quindi la porta protetta le rifiuterebbe (si fallisce chiusi). Proposta: per `send-a-new-message` legare `canale` a `params.body.type` nella guardia, poi rimettere il campo.
+4. **Meta senza idempotenza**: `meta_campaigns.create` ripetuto dopo un esito incerto crea una seconda campagna (in pausa, quindi senza spesa). Vedi STATO, "Meta senza idempotenza".
+5. Gli strumenti `meta_ads_*` sono serviti dal server Higgsfield, che il registro di `meta-ads` non elenca (STATO): finché non si decide, la scrittura Meta potrebbe non essere concessa nemmeno con la bozza approvata.
+
 ## Fonti
 
 - HighLevel MCP: https://marketplace.gohighlevel.com/docs/other/mcp
 - HighLevel Workflows API: https://marketplace.gohighlevel.com/docs/llms/v3/workflows.md e https://help.gohighlevel.com/support/solutions/articles/155000009502
-- HighLevel Reputation API v3: https://ideas.gohighlevel.com/announcements/reputation-public-api-for-reviews-and-review-sources-v3 e https://marketplace.gohighlevel.com/docs/ghl/reputation/reviews
+- HighLevel Reputation API v3: https://ideas.gohighlevel.com/announcements/reputation-public-api-for-reviews-and-review-sources-v3 (16/12/2026, "What's Coming Next"), https://marketplace.gohighlevel.com/docs/ghl/reputation/reviews e https://marketplace.gohighlevel.com/docs/ghl/reputation/list-reviews
+- HighLevel, azione di workflow "Review Request": https://help.gohighlevel.com/support/solutions/articles/155000003291-workflow-action-review-request ; via WhatsApp: https://help.gohighlevel.com/support/solutions/articles/155000004326-how-to-send-review-request-via-whatsapp
+- HighLevel Conversations, "Send a new message": https://marketplace.gohighlevel.com/docs/ghl/conversations/send-a-new-message
+- HighLevel, merge field e valori di riserva: https://help.gohighlevel.com/support/solutions/articles/155000008467-how-to-use-merge-fields-and-email-fallback-values e https://help.gohighlevel.com/support/solutions/articles/155000007825-set-defaults-for-custom-values-in-emails
+- HighLevel Social Planner, Create post: https://marketplace.gohighlevel.com/docs/ghl/social-planner/create-post/index.html ; Instagram Business o Creator: https://help.gohighlevel.com/support/solutions/articles/48001213003-connect-instagram-business-or-creator-to-facebook-allows-posting-to-ig-
+- WhatsApp fuori dalla finestra di 24 ore, solo template approvati: https://developers.facebook.com/documentation/business-messaging/whatsapp/messages/send-messages e https://help.gohighlevel.com/support/solutions/articles/155000003069-whatsapp-send-message-templates-snippets-
 - HighLevel Funnels: https://marketplace.gohighlevel.com/docs/ghl/funnels/get-funnels.md
 - HighLevel Email template: https://marketplace.gohighlevel.com/docs/2023-02-21/ghl/emails/create-template.md
 - Instagram Content Publishing: https://developers.facebook.com/docs/instagram-platform/content-publishing/
@@ -176,7 +232,8 @@ _Verifica del 19/12/2026, fatta dall'architetto (`review/integrazione`). Nomi le
 - Messenger Platform, policy: https://developers.facebook.com/docs/messenger-platform/policy/policy-overview/
 - Marketing API: https://developers.facebook.com/docs/marketing-api/get-started/
 - Meta Advertising Standards:
-  - https://transparency.meta.com/policies/ad-standards/objectionable-content/personal-health-and-appearance
+  - https://transparency.meta.com/policies/ad-standards/objectionable-content/personal-health-and-appearance (404 il 19/12/2026)
+  - https://transparency.meta.com/en-us/policies/ad-standards/restricted-goods-services/health-wellness/ (con il registro delle modifiche)
   - https://transparency.meta.com/policies/ad-standards/objectionable-content/personal-attributes
   - https://transparency.meta.com/policies/ad-standards/restricted-goods-services/health-wellness
   - https://transparency.meta.com/policies/ad-standards/deceptive-content/unrealistic-outcomes
