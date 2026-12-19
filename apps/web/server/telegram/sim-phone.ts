@@ -58,6 +58,18 @@ interface SimPhoneDeps {
   now?: () => Date;
 }
 
+/** Un computer del workspace dichiara `transcriber` ed è stato visto da meno di 2 minuti. */
+export async function transcriberIsOnline(gateway: Gateway, workspaceId: Id, now: Date): Promise<boolean> {
+  const devices = await gateway.select('devices', { where: [f.eq('workspace_id', workspaceId)] });
+  const fresh = now.getTime() - 120_000;
+  return devices.some(
+    (d) =>
+      Array.isArray(d.capabilities) &&
+      (d.capabilities as string[]).includes('transcriber') &&
+      new Date(d.last_seen_at as string | Date).getTime() > fresh,
+  );
+}
+
 export class SimPhone {
   private readonly groups = new Map<number, GroupChat>();
   private readonly human: HumanMessage[] = [];
@@ -297,14 +309,7 @@ export class SimPhone {
         });
     }
 
-    const devices = await gateway.select('devices', { where: [f.eq('workspace_id', workspaceId)] });
-    const fresh = this.now().getTime() - 120_000;
-    const transcriberOnline = devices.some(
-      (d) =>
-        Array.isArray(d.capabilities) &&
-        (d.capabilities as string[]).includes('transcriber') &&
-        new Date(d.last_seen_at as string | Date).getTime() > fresh,
-    );
+    const transcriberOnline = await transcriberIsOnline(gateway, workspaceId, this.now());
     return {
       botUsername: api.botUsername,
       me: { telegramUserId: account.telegramUserId, firstName: account.firstName },

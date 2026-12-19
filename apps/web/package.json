@@ -25,6 +25,7 @@
     "@hq/costs": "workspace:*",
     "@hq/db": "workspace:*",
     "@hq/drive": "workspace:*",
+    "@hq/runtime": "workspace:*",
     "@hq/ui": "workspace:*",
     "@phosphor-icons/react": "^2.1.10",
     "@react-three/drei": "10.7.9",

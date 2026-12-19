@@ -1,8 +1,8 @@
 # HQ Lab da Telegram
 
-Dec 19, 2026 · architetto, branch `feat/telegram` · contratti 1.6.0 · migrazione `20261219001900_telegram.sql` · decisioni 143–156
+Dec 19, 2026 · architetto, branch `feat/telegram` · contratti 1.6.0 · migrazione `20261219001900_telegram.sql` · decisioni 143–156 · bot vero e produzione: sezione 12, decisioni 163–172
 
-Giovanni manda un vocale nel gruppo di un cliente ("fai X"), il bot gli chiede conferma, Zeno parte e la squadra lavora in diretta nel gruppo. Questo documento è il disegno per chi implementa: il backend scrive il servizio del bot e il telefono simulato, il frontend le schermate. **In Fase 1 è tutto simulato**: nessun bot vero, nessun token, nessuna chiamata a Telegram.
+Giovanni manda un vocale nel gruppo di un cliente ("fai X"), il bot gli chiede conferma, Zeno parte e la squadra lavora in diretta nel gruppo. Questo documento è il disegno per chi implementa: il backend scrive il servizio del bot e il telefono simulato, il frontend le schermate. **In Fase 1 è tutto simulato**: nessun bot vero, nessun token, nessuna chiamata a Telegram. (Dopo la Fase 1 simulata c'è anche il bot vero sul computer di Giovanni con il long polling e la scrittura delle Edge Function: sezione 12, guida in `docs/guide/telegram-bot.md`.)
 
 ## 1. In una pagina
 
@@ -353,7 +353,7 @@ Il vocale finto del telefono porta con sé il testo che "dirà" whisper; `FakeTe
 2. `packages/db/src/store/telegram.ts` (nuovo): `TelegramRepository` (sessione) e `TelegramBotStore` (servizio) sulle RPC e tabelle di questa migrazione; esportazioni da `packages/db/src/store/index.ts`; test in `packages/db/test/telegram-store.test.ts`.
 3. `packages/runtime/src/local-runtime.ts`: capacità `transcriber` e gestore del job quando c'è un `VoiceTranscriber` disponibile.
 4. `apps/web/server/telegram/` (nuovo): `sim-phone.ts` (account finti per le persone del seed, chat finte, conversione in `TelegramUpdate`), `person-actions.ts` (`TelegramPersonActions` con `BackendService`), wiring nel runtime (`apps/web/server/runtime.ts`: `rt.telegram`, intervalli di coda e pulizia, argomento `telegram` nell'hub); metodi in `apps/web/server/service.ts` e argomenti in `apps/web/server/rpc-args.ts`; `apps/web/src/data/backend-source.ts` (sostituisce gli stub con le RPC); test in `apps/web/server/telegram.test.ts`.
-5. Nessuna chiamata a Telegram, nessun token: `BotApiTelegram` (HTTP vero) e le Edge Functions sono della fase di produzione.
+5. Nessuna chiamata a Telegram, nessun token: `BotApiTelegram` (HTTP vero) e le Edge Function sono della fase di produzione (scritte in `feat/telegram-vero`, sezione 12).
 
 **Frontend**:
 
@@ -363,7 +363,71 @@ Il vocale finto del telefono porta con sé il testo che "dirà" whisper; `FakeTe
 4. `apps/web/src/data/fixture-source.ts`: dati finti dei metodi Telegram (sostituisce gli stub) per le schermate senza backend.
 5. Argomento in tempo reale `telegram` (già nel tipo `Topic`).
 
-## 11. Passi che restano a Giovanni
+## 11. Passi che restano a Giovanni (per la produzione; il bot sul computer è in `docs/guide/telegram-bot.md`)
 
 1. Confermare i default di `docs/DOMANDE.md` 20–26.
 2. Per la produzione (non in Fase 1): creare il bot con BotFather, disattivare la privacy, scegliere il computer che trascrive e installarci whisper.cpp, mettere i segreti nella Edge Function e registrare il webhook (sezione 9).
+
+## 12. Il bot vero (`feat/telegram-vero`, decisioni 163–172)
+
+Due strade, stesso `TelegramBot` del core: **sul computer** (adesso, per provare con il Telegram vero di Giovanni) e **in produzione** su Supabase (scritta, non provata dal vivo).
+
+### 12.1 Sul computer: long polling dentro l'anteprima
+
+```
+Telegram ◀── getUpdates (offset, 25 s) ── TelegramPoller ──▶ TelegramBot.handleUpdate ──▶ DB simulato (PGlite)
+   ▲                                                              │ azioni COME la persona (BackendService)
+   └──── sendMessage / editMessageText / answerCallbackQuery ── drainOutbox (subito dopo ogni update, poi ogni 1 s)
+```
+
+| Pezzo | Dove | Note |
+| --- | --- | --- |
+| `BotApiTelegram` | `packages/core/src/telegram/bot-api.ts` | `fetch` verso `https://api.telegram.org/bot<token>/<metodo>`; senza `node:*` (serve anche a Deno). `getMe`, `sendMessage`, `editMessageText`, `answerCallbackQuery`, `getFile`, `downloadFile` (a pezzi: si ferma oltre il limite senza leggere il resto), `getUpdates`, `deleteWebhook`, `setWebhook`, `getWebhookInfo` |
+| Errori | idem | 429 → `rate_limited` con `retry_after`; 403 → `forbidden`; 400 "message is not modified" → l'edit si risolve in silenzio; 400 "message to edit not found" → `message_gone`; altro 400 → `bad_request`; rete, timeout, 5xx → `network`; 401 → `TelegramUnauthorizedError`; 409 → `TelegramConflictError` (`webhook: true/false`). Sono le eccezioni che `TelegramBot` e `drainOutbox` già gestivano con il finto |
+| Pulsanti e risposta forzata | idem | Telegram ammette un solo `reply_markup`: con i pulsanti vincono loro (la proposta di rifiuto con [Annulla] chiede la risposta a parole, e `claim_telegram_reply` la lega comunque al messaggio del bot); senza pulsanti `force_reply` |
+| `TelegramPoller` | `packages/core/src/telegram/poller.ts` | `allowed_updates = ["message","callback_query","my_chat_member"]`; backoff 1 s → 30 s (rispetta `retry_after`); un update in `error` non fa avanzare l'offset e si rivede (come il 5xx del webhook), dopo 3 tentativi si salta; 401 e 409 non risolvibili fermano il ciclo con un messaggio chiaro; un solo ciclo per istanza |
+| Accensione | `apps/web/server/telegram/real.ts`, `server.ts`, `runtime.ts`, `src/instrumentation.ts` | solo con `HQ_MODE=simulated` **e** `HQ_TELEGRAM=real`; il token è `TELEGRAM_BOT_TOKEN` dall'ambiente (`apps/web/.env.local`); `instrumentation.ts` fa partire il runtime all'avvio di Next (senza, partirebbe alla prima richiesta) |
+| Offset | `hq_sim.state`, chiave `telegram_offset:<id del bot>` | per bot (cambiando bot non si riparte da un offset non suo); salvato dopo ogni gruppo di update |
+| Un solo poller | il runtime è un singleton del processo (`globalThis`); `stop()` ferma il ciclo prima di chiudere il DB | un secondo processo sullo stesso bot riceve 409: si aspetta fino a 40 s (riavvio veloce), poi "chiudi l'altro" |
+| Username | `getMe` all'avvio | sostituisce lo username finto: Team mostra `t.me/<bot vero>`; finché `getMe` non è andato (rete assente) si riprova con backoff e la creazione di un codice risponde con il motivo |
+| Telefono simulato | `TelegramServer.phone = null` | `getTelegramPhone` restituisce `realBot: { state, botUsername, problem }` e nessuna chat; la pagina `/telefono` mostra "Bot vero attivo, usa Telegram" (o il problema); `simulateTelegram*` rispondono `blocked` |
+| Vocali | `HQ_TRANSCRIBER=whisper` | `WhisperCppTranscriber` (`@hq/runtime/whisper`, `HQ_WHISPER_BIN`, `HQ_WHISPER_MODEL`, `HQ_FFMPEG_BIN`); con il bot vero il default è **off** e `fake` non è ammesso; whisper senza programma o modello = off con un avviso |
+
+Il flusso dei vocali veri è lo stesso della simulazione: `getFile` + `downloadFile` (≤ 2 MB) → audio in memoria → job `transcription` → il computer con `transcriber` trascrive → proposta da confermare con Vai. Il token non passa mai dal job né dal DB.
+
+**Segreto.** `TELEGRAM_BOT_TOKEN` vive solo nell'ambiente del processo di Next. `BotApiTelegram` toglie dal testo di ogni errore il token (anche da solo) e gli URL della Bot API; il formato del token è controllato all'avvio senza riportarlo; lo stato mostrato alla UI (`RealTelegramStatus`) non lo contiene mai. Test: nessun log, risposta RPC o riga del DB lo contiene.
+
+### 12.2 In produzione: Edge Function (scritte, non provate dal vivo)
+
+Cartella `supabase/functions/`:
+
+| File | Cosa fa |
+| --- | --- |
+| `telegram-webhook/index.ts` | `Deno.serve` sottile su `handleTelegramWebhook` (core): solo POST; `TELEGRAM_WEBHOOK_SECRET` mancante o malformato = 500; header `X-Telegram-Bot-Api-Secret-Token` confrontato a tempo costante (SHA-256 + OR delle differenze) = 401 se non coincide; corpo > 256 KB = 413; non JSON = 400; il bot e il DB si costruiscono solo dopo la verifica; esito `handled`/`ignored`/`duplicate`/`invalid` = 200, esito `error` = **500** senza dettagli (decisione 162); la coda in uscita parte con `EdgeRuntime.waitUntil` senza far aspettare la risposta |
+| `telegram-outbox/index.ts` | `handleTelegramOutbox`: `Authorization: Bearer <TELEGRAM_OUTBOX_SECRET>` (≥ 16 caratteri, tempo costante); più giri di `drainOutbox` (il ritmo per chat lo decide il DB) entro 45 s, poi `telegram_sweep` e la pulizia degli audio; per pg_cron + pg_net ogni minuto |
+| `_shared/bot.ts` | costruisce `TelegramBot` con il ruolo di servizio (`SUPABASE_SERVICE_ROLE_KEY`, solo qui), `BotApiTelegram`, `SupabaseVoiceAudioStore` e `createTelegramBotStore(new SupabaseGateway(client))` |
+| `_shared/storage-audio.ts` | `VoiceAudioStore` sul bucket privato `telegram-voice` |
+| `_shared/person-actions.ts` | vedi "Cosa manca" |
+| `sync-shared.mjs` | copia il core necessario in `_shared/hq/` (vedi sotto) |
+| `*/deno.json` | import map: `@hq/core` → `_shared/hq/core/edge.ts`, `zod`, `@supabase/supabase-js` |
+
+**Come si riusa il core senza duplicarlo.** Il core è già scritto per Deno (niente `node:*`, import con `.ts`, solo `zod`). `supabase functions deploy` impacchetta solo `supabase/functions/`, quindi `pnpm edge:sync` (`sync-shared.mjs`) **copia** in `supabase/functions/_shared/hq/` (nel `.gitignore`: si rigenera e va rifatto prima di ogni deploy) i soli file che servono: la chiusura degli import di `packages/core/src/edge.ts` (contratti, bot, bot-api, render, webhook) e dello store del bot (`packages/db/src/store/telegram.ts`, `supabase-gateway.ts`, `gateway.ts`, `mappers.ts`). Lo script rifiuta qualunque `node:*`, import fuori dal pacchetto o specificatore assente dall'import map. `packages/db/tsconfig.edge.json` compila gli stessi file contro `edge.ts` (fa parte di `typecheck`) e `packages/core/test/edge-sync.test.ts` verifica copia e import. La logica HTTP delle funzioni sta nel core (`telegram/webhook.ts`), quindi si prova con Vitest; i `index.ts` sono poche righe.
+
+**Passi di deploy** (a cura di Giovanni, dopo la sezione 9, punti 1–2):
+
+1. `pnpm edge:sync`
+2. `supabase secrets set --env-file <file fuori dal repository>` con `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME`, `TELEGRAM_WEBHOOK_SECRET`, `TELEGRAM_OUTBOX_SECRET`, `HQ_APP_URL` (così il token non resta nella cronologia della shell)
+3. `supabase functions deploy telegram-webhook --no-verify-jwt` e `supabase functions deploy telegram-outbox --no-verify-jwt` (Telegram e pg_cron non mandano un JWT di Supabase: l'autenticazione è il segreto)
+4. Registrare il webhook, con token e segreto nell'ambiente: `node packages/core/scripts/telegram-webhook.ts set https://<progetto>.supabase.co/functions/v1/telegram-webhook` (`info` e `delete` per guardarlo o toglierlo). Un bot ha **o** il webhook **o** il long polling: dopo `set` l'anteprima del computer riceve 409.
+5. pg_cron + pg_net: ogni minuto `POST …/functions/v1/telegram-outbox` con `Authorization: Bearer <TELEGRAM_OUTBOX_SECRET>`.
+
+**Cosa manca in produzione** (e perché il comportamento di oggi è sicuro):
+
+- **Agire come la persona.** `TelegramPersonActions` (`orderToFury`, `decideDraft`) richiede in Deno una connessione Postgres diretta (`SUPABASE_DB_URL`) con `set local role authenticated` e i claim della persona, i manifest degli agenti impacchettati e `AgentLauncher` con uno `HqStore` su quella connessione. Non è scritto. `_shared/person-actions.ts` risponde sempre "fallo dall'app": il bot in produzione collega persone e gruppi, riceve ordini e vocali, mostra la proposta e consuma il tocco su Vai, ma l'ordine diventa "Non partito: da Telegram, in produzione, questa azione non è ancora attiva" e le bozze non si approvano dal gruppo. Nessun potere in più, solo in meno.
+- **Provare le funzioni in Deno.** Qui non c'è Deno: l'import map, `Deno.serve` e `EdgeRuntime.waitUntil` non sono stati eseguiti. La logica è provata con Vitest (webhook, outbox, copia del core, tipi dello store contro `edge.ts`).
+- Il computer che trascrive in produzione legge l'audio dallo Storage con la sua sessione (`VoiceAudioStore.get` nel worker): serve un'implementazione con `supabase-js` anche lì (oggi il worker usa quella in memoria dell'anteprima).
+- Un test dal vivo contro Telegram (anche del long polling): solo quando Giovanni avrà il token.
+
+### 12.3 Test senza rete
+
+Nel core: `telegram-bot-api.test.ts` (metodi, 429, 403, 400, 401, 409, timeout, redazione del token, limite del download), `telegram-poller.test.ts` (offset, backoff, 409 con e senza webhook, 401, stop, update in errore), `telegram-webhook.test.ts`, `edge-sync.test.ts`. Nel web: `apps/web/server/telegram-real.test.ts` fa girare il poller con un `fetch` finto che restituisce update con la forma di quelli di Telegram (`/start <codice>`, `/collega`, `/ordine@bot`, `callback_query` di Vai, vocale con `getFile` e download) e verifica le chiamate `sendMessage`/`editMessageText`/`answerCallbackQuery` in uscita, l'offset nel DB, l'assenza del token ovunque, il telefono simulato spento e i problemi di configurazione.

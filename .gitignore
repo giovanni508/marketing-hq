@@ -18,3 +18,6 @@ __pycache__/
 .DS_Store
 Thumbs.db
 .claude/worktrees/
+
+# Edge Function: copia del core generata da supabase/functions/sync-shared.mjs (pnpm edge:sync)
+supabase/functions/_shared/hq/
