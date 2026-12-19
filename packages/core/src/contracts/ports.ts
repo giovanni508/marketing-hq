@@ -27,6 +27,7 @@ import type { Run, RunEvent } from './run.ts';
 import type { SocialPlan, SocialPlanStatus, SocialPlanVersion, SocialPost } from './social.ts';
 import type {
   TelegramActionClaim,
+  TelegramActionKind,
   TelegramActionToken,
   TelegramChatType,
   TelegramCodeStatus,
@@ -484,6 +485,8 @@ export interface JobQueueRepository {
   }): Promise<Job | null>;
   /** Un job (per seguire lo stato di un lancio). */
   get(jobId: Id): Promise<Job | null>;
+  /** Il job con questa chiave anti-doppione nel workspace (contratti 1.6: lancio ripetuto con `dedupeKey`). */
+  findByDedupeKey(workspaceId: Id, dedupeKey: string): Promise<Job | null>;
   /** `claim_job`: atomico, mai lo stesso job a due computer. */
   claim(deviceId: Id, capabilities: string[], leaseSeconds?: number): Promise<Job | null>;
   /** `heartbeat`: rinnova i lease del computer; restituisce quanti job ha esteso. */
@@ -815,6 +818,86 @@ export interface TelegramRepository {
   submitTranscript(jobId: Id, deviceId: Id, result: TranscriptResult): Promise<TelegramOrderProposal>;
 }
 
+/** Pulsante di un messaggio in uscita, già legato al suo token. */
+export interface TelegramRenderAction {
+  token: TelegramActionToken;
+  kind: TelegramActionKind;
+  usedAt: string | null;
+  expiresAt: string;
+}
+
+/** Riga di un agente nella diretta: eroe, stato della sua run più recente e ultima riga in chat (già ripulita). */
+export interface TelegramStatusAgentLine {
+  agentSlug: string;
+  heroName: string;
+  state: 'queued' | 'working' | 'waiting_approval' | 'done' | 'failed';
+  lastLine: string | null;
+}
+
+/**
+ * Letture del bot per comporre i testi (ruolo di servizio). Ogni testo che finisce in Telegram viene da qui: titoli,
+ * nomi, testo dell'ordine confermato, righe della chat già ripulite (`sanitizeChatText({ noLinks: true })` all'invio).
+ */
+export interface TelegramRenderReader {
+  /** Tutti i pulsanti legati a un messaggio in coda (`outbox_id`). */
+  actionsOf(outboxId: Id): Promise<TelegramRenderAction[]>;
+  proposal(proposalId: Id): Promise<{
+    proposal: TelegramOrderProposal;
+    clientName: string;
+    requesterName: string;
+    confirmerName: string | null;
+  } | null>;
+  /** Diretta: ordine, stato del job di Zeno e righe degli agenti del cliente dall'apertura della diretta. */
+  status(statusMessageId: Id): Promise<{
+    status: TelegramStatusMessage;
+    proposal: TelegramOrderProposal;
+    clientName: string;
+    jobState: 'queued' | 'running' | 'done' | 'failed' | 'cancelled' | null;
+    runId: Id | null;
+    agents: TelegramStatusAgentLine[];
+  } | null>;
+  draft(draftId: Id): Promise<{
+    draftId: Id;
+    title: string;
+    agentSlug: string;
+    heroName: string;
+    clientName: string | null;
+    requiresCapo: boolean;
+    status: string;
+    decidedByName: string | null;
+    decisionReason: string | null;
+  } | null>;
+  chatMessage(
+    chatMessageId: Id,
+  ): Promise<{ authorName: string; kind: string; text: string; runId: Id | null } | null>;
+  /** Nome da mostrare (cliente o persona) per gli avvisi a testo fisso. */
+  clientName(clientId: Id): Promise<string | null>;
+  personName(workspaceId: Id, userId: Id): Promise<string | null>;
+}
+
+/**
+ * Ciò che il bot fa COME la persona collegata che ha premuto, con gli stessi controlli dell'app (RLS, trigger, core).
+ * Fase 1: `new BackendService(runtime, userId)` (`orderToFury`, `decideDraft`). Produzione: nella Edge Function, una
+ * connessione Postgres diretta (`SUPABASE_DB_URL`) con `set local role authenticated` e i claim della persona (come
+ * fa PostgREST e come `asUser` dei test), più `AgentLauncher` con i manifest impacchettati e `decideDraft` del core.
+ */
+export interface TelegramPersonActions {
+  /** Ordine a Zeno per il cliente del gruppo; `dedupeKey` = `telegram:order:<proposta>`. Rifiuti come testo per il gruppo. */
+  orderToFury(
+    userId: Id,
+    order: { workspaceId: Id; clientId: Id; text: string; dedupeKey: string },
+  ): Promise<{ ok: true; jobId: Id } | { ok: false; reason: string }>;
+  /** Decisione di una bozza (mai di spesa o pubblicazione: lo verificano RPC, app e DB). */
+  decideDraft(
+    userId: Id,
+    input: {
+      workspaceId: Id;
+      draftId: Id;
+      decision: { action: 'approve' } | { action: 'reject'; reason: string };
+    },
+  ): Promise<{ ok: true } | { ok: false; reason: string }>;
+}
+
 /** Account Telegram che scrive (dal messaggio o dal tocco). */
 export interface TelegramActor {
   telegramUserId: TelegramId;
@@ -918,6 +1001,8 @@ export interface TelegramBotStore {
   statusMessages: {
     get(statusMessageId: Id): Promise<TelegramStatusMessage | null>;
   };
+  /** Letture per comporre i messaggi all'invio (sempre dal DB, mai da testo messo in coda). */
+  views: TelegramRenderReader;
   outbox: {
     /** Avviso a testo fisso in coda (risposte a comandi, errori), con chiave anti-doppione facoltativa. */
     enqueueNotice(input: {

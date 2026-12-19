@@ -46,6 +46,24 @@ describe('lancio: accoda il job e restituisce lo stato "in coda"', () => {
     expect(r.job.requiredCapabilities).toEqual(['claude', 'ghl']);
   });
 
+  it('con una chiave anti-doppione un secondo lancio restituisce lo stesso job (ordini da Telegram)', async () => {
+    const req = {
+      workspaceId: WS,
+      agentSlug: 'clark-kent',
+      clientId: CLIENT,
+      instructions: 'Ordine da Telegram',
+      dedupeKey: 'telegram:order:00000000-0000-4000-8000-00000000f001',
+    };
+    const first = await launcher().launch(req, U.operatore);
+    const second = await launcher().launch(req, U.operatore);
+    expect(second.job.id).toBe(first.job.id);
+    const n = await w.root.db.pg.query<{ n: number }>(
+      `select count(*)::int as n from job_queue where dedupe_key = $1`,
+      [req.dedupeKey],
+    );
+    expect(n.rows[0]?.n).toBe(1);
+  });
+
   it('agente spento o sconosciuto: rifiuto immediato, nessun job', async () => {
     const before = (await w.root.db.pg.query(`select count(*)::int as n from job_queue`)).rows[0];
     const err = await launcher()

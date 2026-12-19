@@ -95,7 +95,13 @@ export class AgentLauncher {
       requiredCapabilities,
       targetDeviceId: targetUserId ? null : (req.targetDeviceId ?? null),
       ...(targetUserId ? { targetUserId } : {}),
+      dedupeKey: req.dedupeKey ?? null,
     });
+    if (!job && req.dedupeKey) {
+      // stesso lancio già accodato (es. "Vai" ripetuto da Telegram): si restituisce quello, nessun secondo job
+      const existing = await this.d.store.jobs.findByDedupeKey(req.workspaceId, req.dedupeKey);
+      if (existing) return this.refresh(existing.id);
+    }
     if (!job) throw new Error('lancio non accodato');
     await this.d.narrator?.jobQueued(job).catch(() => {
       /* la chat è solo un racconto: il lancio è già in coda */
@@ -112,7 +118,7 @@ export class AgentLauncher {
    * ordina.
    */
   async orderToFury(
-    order: { workspaceId: Id; clientId: Id | null; text: string },
+    order: { workspaceId: Id; clientId: Id | null; text: string; dedupeKey?: string | null },
     launchedBy: Id,
   ): Promise<AgentLaunchResult> {
     const request = {
@@ -121,6 +127,8 @@ export class AgentLauncher {
       clientId: order.clientId,
       automationId: FURY_ORDER_AUTOMATION,
       instructions: order.text,
+      // ordine da Telegram: `telegram:order:<proposta>` (decisione 143), un secondo "Vai" non lancia due volte
+      dedupeKey: order.dedupeKey ?? null,
     };
     try {
       return await this.launch(request, launchedBy);

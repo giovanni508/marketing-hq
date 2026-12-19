@@ -280,3 +280,10 @@ Prossimi miglioramenti proposti: unire le mesh degli eroi per materiale (vista d
 - `apps/web/src/data/generated/agent-manifests.json`: rigenerare con `pnpm --filter @hq/web sync-assets` (manifest di Nina, Bruno, Ada, Eco cambiati).
 
 **Per il prompt-engineer**: Bruno (prompt e rubrica) dice ancora "mai `execute_operation`" e "senza export non c'è audit": va riscritto per le letture GET ammesse; Nina dice che le letture Gmail non sono concesse; nei prompt di Nina e Bruno togliere "spenta di default" da #57 e #68.
+
+## Bot Telegram (richiesta di Giovanni, 2026-12-19, `feat/telegram`, decisioni 143–156)
+
+- ✅ Disegno (`docs/TELEGRAM.md`), contratti 1.6.0, migrazione `20261219001900_telegram`, test del DB (27) e dei contratti (9), `dedupeKey` del lancio con test, firme della `DataSource` con stub.
+- ⏳ Backend: servizio del bot e telefono simulato (`packages/core/src/telegram/`, `packages/db/src/store/telegram.ts`, `apps/web/server/telegram/`), trascrizione come job con il trascrittore finto.
+- ⏳ Frontend: Team → Telegram, gruppo nella scheda cliente, telefono simulato, fixture.
+- 🔴 Produzione (dopo la Fase 1): bot con BotFather, privacy disattivata, segreti e webhook della Edge Function, whisper.cpp sul computer che trascrive. Domande 20–26.

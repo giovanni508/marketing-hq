@@ -116,3 +116,15 @@ Tre piccoli cambi di design fatti per eliminare le compenetrazioni del tablet: b
 | 18 | Gli agenti possono **leggere** la chat? | No in Fase 1: la chat è un registro per voi; se un giorno la leggeranno, sarà come dato esterno (mai come istruzione) |
 | 19 | Cosa può comparire nei messaggi | Riassunti, mai i testi di recensioni, email o materiali dei clienti; niente HTML, niente link fuori da Drive e dall'app; 280 caratteri per agenti e sistema, 1000 per le persone |
 
+
+## Domande dal bot Telegram 🟡
+
+| # | Domanda | Default scelto |
+|---|---|---|
+| 20 | Chi può premere **Vai** su un ordine mandato da un altro? | Solo chi l'ha mandato o un Capo; l'ordine parte come chi preme |
+| 21 | Cosa arriva nel gruppo **fuori dagli ordini** mandati da Telegram (automazioni programmate)? | Niente: domande, problemi e bozze arrivano solo mentre un ordine del gruppo è in diretta; per gruppo si può scegliere "sempre" |
+| 22 | Il **Viewer** può collegare Telegram? | No: dal bot non potrebbe fare nulla |
+| 23 | Un **rifiuto** da Telegram chiede il motivo? | Sì: si risponde al messaggio del bot con il motivo (in app il rifiuto senza motivo non è ammesso, serve ad Alfred) |
+| 24 | Un cliente può avere **più gruppi** collegati? | No: uno alla volta (niente avvisi doppi); per spostarlo si scollega prima |
+| 25 | "Apri in Live" dal **telefono**: l'app oggi gira sul computer (`localhost`), il link dal telefono non si apre | Il bot scrive il link come testo; quando l'app avrà un indirizzo `https` diventa un pulsante |
+| 26 | **Trascrittore**: quale computer e quale modello whisper? | Il PC Ufficio (sempre acceso), modello `small` (buon italiano, ~470 MB); `base` se è lento. Solo in produzione |
