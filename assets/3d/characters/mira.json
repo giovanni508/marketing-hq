@@ -1,0 +1,45 @@
+{
+  "id": "mira",
+  "name": "Mira",
+  "title": "Mira — Briefing",
+  "subtitle": "supereroina originale",
+  "agent": "charles-xavier",
+  "station": "station_03",
+  "tier": "full",
+  "color": "#EAE586",
+  "skin": "#E8B68C",
+  "face": {"lash_flicks": 2, "eye_h": 0.97, "brow_th": 0.95, "blush": "#F0A090", "nose": "#C98466", "lash": "#24161E"},
+  "eyes": {"iris": "#B87A2A", "iris_glow": "#F2C66A", "pupil": "#2A1606", "sclera": "#F8F3EC"},
+  "hair": {"style": "long_braids", "color": "#2E6B66", "accent": "#F2B630", "shadow_tint": [0.50, 0.56, 0.80], "braid_w": 0.040},
+  "headwear": [
+    {"type": "sun_clip", "color": "#F2B630", "core": "#FFE08A", "phi": 42, "el": 42, "r": 0.028},
+    {"type": "sun_clip", "name": "hair_clip_2", "color": "#F2B630", "core": "#FFE08A", "phi": -58, "el": 46, "r": 0.022}
+  ],
+  "hero": {
+    "main": "#EAE586", "secondary": "#1E8C7E", "cream": "#FFF8E1", "glow": "#FF9659",
+    "emblem": "sunrise", "emblem_accent": "#F7B538", "emblem_z": 0.488,
+    "panels": "shoulders", "collar": false, "yoke": false, "sleeve_cap": true
+  },
+  "gloves": {"color": "#1E8C7E"},
+  "outfit": {
+    "top": {"type": "hero_suit"},
+    "bottom": {"type": "hero_suit_legs", "covers_legs": true},
+    "shoes": {"type": "hero_boot"},
+    "extras": [{"type": "gauntlets"}, {"type": "rain_capelet"}]
+  },
+  "prop": {"type": "holo_news_mug", "teal_light": "#5FE0C8", "sun": "#FFC94D", "drink": "#FFD08A", "steam": "#FFE7C2"},
+  "animations": "hero_mira",
+  "check_ignore": [],
+  "contacts": [["R_hand", "highlighter"], ["news_page", "newspaper"]],
+  "outline_decimate": 0.22,
+  "strip_times": {"idle": 0.8, "working": 1.9, "talking": 1.3, "waiting": 2.5, "celebrate": 2.3, "error": 1.2},
+  "palette": [
+    ["Pelle", "#E8B68C"], ["Trecce verde-acqua scuro", "#2E6B66"], ["Tuta  ·  colore agente", "#EAE586"],
+    ["Accento verde-acqua", "#1E8C7E"], ["Luce dell'alba", "#FF9659"], ["Sole dell'emblema e mollettine", "#F7B538"],
+    ["Avorio", "#FFF8E1"], ["Occhi", "#B87A2A"], ["Giornale di luce", "#5FE0C8"]
+  ],
+  "sheet_note": "Trecce lunghe con mollettine a sole, tuta\ngiallo pallido, mantellina col cappuccio,\nemblema dell'alba, tazza e giornale di luce.",
+  "expr_labels": ["Felice", "Concentrata", "Sorpresa / errore"],
+  "avoid": ["testa rasata", "sedia a rotelle", "elmi o caschi con cavi", "simboli a X", "abito formale",
+            "combinazione giallo-blu delle divise di squadra"]
+}

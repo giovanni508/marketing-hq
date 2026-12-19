@@ -1,0 +1,46 @@
+{
+  "id": "orso",
+  "name": "Orso",
+  "title": "Orso — Apprendimento e classificazione",
+  "subtitle": "supereroe originale",
+  "agent": "alfred",
+  "station": "station_04",
+  "tier": "full",
+  "color": "#55F1A8",
+  "skin": "#E2AE86",
+  "face": {"lash_flicks": 1, "lash_scale": 0.85, "brow_th": 1.30, "blush": "#EE9C88", "nose": "#C98466"},
+  "eyes": {"iris": "#7A4A24", "iris_glow": "#D49A55", "pupil": "#24140A", "sclera": "#F8F3EC"},
+  "hair": {"style": "messy_beanie", "color": "#6B4A2F", "accent": "#8A6443", "shadow_tint": [0.60, 0.50, 0.70]},
+  "headwear": [
+    {"type": "beanie_lamp", "color": "#9A4250", "light": "#FFE6A6"},
+    {"type": "goggles_up", "phi": 25.0, "r": 0.035, "tilt_up": 0.45}
+  ],
+  "hero": {
+    "main": "#55F1A8", "secondary": "#1F5B4C", "cream": "#F3ECD9", "glow": "#FFC04D",
+    "lens": "#CFF5FF", "lens_opacity": 0.35,
+    "emblem": "drawer_spark", "emblem_accent": "#E8A33A", "emblem_z": 0.488,
+    "panels": "bib", "collar": true, "yoke": false, "sleeve_cap": true, "bulk": 1.06
+  },
+  "gloves": {"color": "#1F5B4C"},
+  "outfit": {
+    "top": {"type": "hero_suit"},
+    "bottom": {"type": "hero_suit_legs", "covers_legs": true},
+    "shoes": {"type": "hero_boot"},
+    "extras": [{"type": "gauntlets"}, {"type": "pocket_belt", "color": "#5B3F2C", "pocket": "#7A5538", "tag": "#E8A33A"}]
+  },
+  "prop": {"type": "drawer_lens", "tab": "#FFD27A", "light": "#FFC04D"},
+  "animations": "hero_orso",
+  "check_ignore": [],
+  "contacts": [["card", "drawer"], ["card", "R_hand"]],
+  "outline_decimate": 0.22,
+  "strip_times": {"idle": 0.8, "working": 1.5, "talking": 0.6, "waiting": 2.5, "celebrate": 2.3, "error": 1.55},
+  "palette": [
+    ["Pelle", "#E2AE86"], ["Capelli castani", "#6B4A2F"], ["Tuta  ·  colore agente", "#55F1A8"], ["Pannelli verde bosco", "#1F5B4C"],
+    ["Accento ambra", "#E8A33A"], ["Berretto di lana", "#9A4250"], ["Luce della lampadina e dello schedario", "#FFC04D"],
+    ["Cintura a tasche", "#5B3F2C"], ["Occhi", "#7A4A24"]
+  ],
+  "sheet_note": "Berretto con lampadina, occhiali tondi alzati,\ntuta menta, cintura a tasche con cartellini,\nschedario volante e lente.",
+  "expr_labels": ["Felice", "Concentrato", "Sorpreso / errore"],
+  "avoid": ["frac o livrea", "baffi", "aspetto da gentiluomo anziano", "vassoio", "guanti bianchi",
+            "qualunque richiamo a pipistrelli", "cintura gialla a scomparti"]
+}

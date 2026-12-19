@@ -2,9 +2,9 @@
   "_nota": "Generato da scripts/sync_stations.py dal catalogo packages/core/src/catalog/agents.ts (decisione 54: fonte unica dei colori). Non modificare a mano. Tony Stark = #E63946 (decisione 54). station_20..24 sono libere. `character` e' il personaggio 3D originale della postazione.",
   "stations": [
     {"n": 1, "agent": "tony-stark", "label": "Annunci e creatività", "color": "#E63946", "station": "Officina", "station_slug": "officina", "character": "Kai", "character_id": "kai"},
-    {"n": 2, "agent": "clark-kent", "label": "Recensioni", "color": "#5577F1", "station": "Redazione", "station_slug": "redazione", "character": null, "character_id": null},
-    {"n": 3, "agent": "charles-xavier", "label": "Briefing", "color": "#EAE586", "station": "Sala briefing", "station_slug": "sala-briefing", "character": null, "character_id": null},
-    {"n": 4, "agent": "alfred", "label": "Apprendimento e classificazione", "color": "#55F1A8", "station": "Archivio", "station_slug": "archivio", "character": null, "character_id": null},
+    {"n": 2, "agent": "clark-kent", "label": "Recensioni", "color": "#5577F1", "station": "Redazione", "station_slug": "redazione", "character": "Nilo", "character_id": "nilo"},
+    {"n": 3, "agent": "charles-xavier", "label": "Briefing", "color": "#EAE586", "station": "Sala briefing", "station_slug": "sala-briefing", "character": "Mira", "character_id": "mira"},
+    {"n": 4, "agent": "alfred", "label": "Apprendimento e classificazione", "color": "#55F1A8", "station": "Archivio", "station_slug": "archivio", "character": "Orso", "character_id": "orso"},
     {"n": 5, "agent": "bruce-wayne", "label": "Analisi concorrenza", "color": "#A8B3C2", "station": "Osservatorio", "station_slug": "osservatorio", "character": null, "character_id": null},
     {"n": 6, "agent": "peter-parker", "label": "Sito e SEO", "color": "#86EADB", "station": "Laboratorio web", "station_slug": "laboratorio-web", "character": null, "character_id": null},
     {"n": 7, "agent": "wanda-maximoff", "label": "Social e piano editoriale", "color": "#F155E9", "station": "Studio social", "station_slug": "studio-social", "character": null, "character_id": null},

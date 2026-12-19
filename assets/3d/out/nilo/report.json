@@ -1,8 +1,8 @@
 {
-  "triangles_total": 14987,
-  "triangles_outline": 3562,
-  "triangles_without_outline": 11425,
-  "file_bytes": 1042092,
+  "triangles_total": 14639,
+  "triangles_outline": 2896,
+  "triangles_without_outline": 11743,
+  "file_bytes": 1151372,
   "clips": [
     "idle",
     "working",
@@ -29,21 +29,18 @@
       ]
     }
   ],
-  "nodes": 58,
+  "nodes": 62,
   "meshes": 28,
   "materials": [
-    "nilo_cardigan",
-    "nilo_cardigan_rib",
-    "nilo_shirt",
-    "nilo_button",
+    "nilo_suit_dark",
+    "nilo_cream",
+    "nilo_emblem_accent",
     "nilo_hair",
     "nilo_skin",
-    "nilo_pants",
-    "nilo_pants_trim",
-    "nilo_shoe_upper",
-    "nilo_shoe_sole",
-    "nilo_shoe_accent",
-    "nilo_sock",
+    "nilo_suit",
+    "nilo_suit_trim",
+    "nilo_glow",
+    "nilo_glove",
     "nilo_face_sclera",
     "nilo_face_iris",
     "nilo_face_iris_top",
@@ -60,18 +57,14 @@
     "nilo_face_tongue",
     "nilo_face_hair_shadow",
     "mat_outline_ink",
-    "nilo_note_cover",
-    "nilo_note_edge",
-    "nilo_note_ring",
-    "nilo_note_page",
+    "nilo_note_frame",
+    "nilo_note_grip",
+    "screen_nilo_note",
     "nilo_pen_body",
     "nilo_pen_band",
-    "nilo_pen_tip",
-    "nilo_stamp_knob",
+    "nilo_stamp_body",
     "nilo_stamp_rubber",
-    "nilo_scarf",
-    "nilo_scarf_stripe",
-    "nilo_stamp_ink"
+    "nilo_stamp_light"
   ],
   "draco": true,
   "clip_durations": {
@@ -79,12 +72,12 @@
     "working": 3,
     "talking": 2.4,
     "waiting": 4,
-    "celebrate": 2.2,
+    "celebrate": 2.4,
     "error": 2.6
   },
-  "height_m_rest_pose": 1.163,
-  "min_z": -0.0004,
-  "bones": 29,
+  "height_m_rest_pose": 1.161,
+  "min_z": -0.004,
+  "bones": 33,
   "bone_names": [
     "root",
     "hips",
@@ -109,6 +102,10 @@
     "R_arm_lower",
     "R_hand",
     "pen",
+    "stamp",
+    "scarf_01",
+    "scarf_02",
+    "scarf_03",
     "L_leg_upper",
     "L_leg_lower",
     "L_foot",
@@ -119,7 +116,7 @@
   "source": "assets/3d/blender/nilo.blend",
   "budget_triangles_max": 15000,
   "budget_ok": true,
-  "version": "v2",
+  "version": "v3-eroe",
   "loop_clips": [
     "idle",
     "working",
@@ -127,30 +124,70 @@
     "waiting",
     "error"
   ],
+  "material_kinds": {
+    "mat_outline_ink": "outline",
+    "nilo_cream": "toon",
+    "nilo_emblem_accent": "toon",
+    "nilo_face_blush": "unlit",
+    "nilo_face_blush_line": "unlit",
+    "nilo_face_brow": "unlit",
+    "nilo_face_freckle": "unlit",
+    "nilo_face_hair_shadow": "unlit",
+    "nilo_face_hl": "unlit",
+    "nilo_face_iris": "unlit",
+    "nilo_face_iris_glow": "unlit",
+    "nilo_face_iris_top": "unlit",
+    "nilo_face_lash": "unlit",
+    "nilo_face_mouth": "unlit",
+    "nilo_face_nose": "unlit",
+    "nilo_face_pupil": "unlit",
+    "nilo_face_sclera": "unlit",
+    "nilo_face_tongue": "unlit",
+    "nilo_glove": "toon",
+    "nilo_glow": "unlit",
+    "nilo_hair": "toon",
+    "nilo_hair_accent": "toon",
+    "nilo_note_frame": "toon",
+    "nilo_note_grip": "toon",
+    "nilo_pen_band": "toon",
+    "nilo_pen_body": "toon",
+    "nilo_skin": "toon",
+    "nilo_stamp_body": "toon",
+    "nilo_stamp_light": "unlit",
+    "nilo_stamp_rubber": "toon",
+    "nilo_suit": "toon",
+    "nilo_suit_dark": "toon",
+    "nilo_suit_trim": "toon",
+    "screen_nilo_note": "hologram"
+  },
   "once_clips": [
     "celebrate"
   ],
+  "glow_materials": [
+    "nilo_glow",
+    "nilo_stamp_light"
+  ],
   "toon": {
-    "nilo_button": {
+    "nilo_cream": {
       "kind": "toon",
-      "base": "#8A5A3C",
-      "shade": "#724433",
+      "base": "#F4EDDC",
+      "shade": "#DDCDCC",
       "steps": 2,
       "threshold": 0.0,
       "texture": null
     },
-    "nilo_cardigan": {
+    "nilo_emblem_accent": {
       "kind": "toon",
-      "base": "#E6D7B9",
-      "shade": "#D0BCAD",
+      "base": "#F5B83D",
+      "shade": "#D18131",
       "steps": 2,
       "threshold": 0.0,
       "texture": null
     },
-    "nilo_cardigan_rib": {
+    "nilo_glove": {
       "kind": "toon",
-      "base": "#C5B89F",
-      "shade": "#B2A194",
+      "base": "#F4EDDC",
+      "shade": "#BDB7DA",
       "steps": 2,
       "threshold": 0.0,
       "texture": null
@@ -171,50 +208,18 @@
       "threshold": 0.1,
       "texture": null
     },
-    "nilo_note_cover": {
+    "nilo_note_frame": {
       "kind": "toon",
-      "base": "#5577F1",
-      "shade": "#435DE8",
+      "base": "#F4EDDC",
+      "shade": "#DDCFCE",
       "steps": 2,
       "threshold": 0.0,
       "texture": null
     },
-    "nilo_note_edge": {
+    "nilo_note_grip": {
       "kind": "toon",
-      "base": "#EDE6D5",
-      "shade": "#D7C9C7",
-      "steps": 2,
-      "threshold": 0.0,
-      "texture": null
-    },
-    "nilo_note_page": {
-      "kind": "toon",
-      "base": "#F2EEE4",
-      "shade": "#DBD3DA",
-      "steps": 2,
-      "threshold": 0.0,
-      "texture": "nilo_note_page"
-    },
-    "nilo_note_ring": {
-      "kind": "toon",
-      "base": "#4A4656",
-      "shade": "#3A364E",
-      "steps": 2,
-      "threshold": 0.0,
-      "texture": null
-    },
-    "nilo_pants": {
-      "kind": "toon",
-      "base": "#5E4838",
-      "shade": "#483737",
-      "steps": 2,
-      "threshold": 0.0,
-      "texture": null
-    },
-    "nilo_pants_trim": {
-      "kind": "toon",
-      "base": "#4D3B2D",
-      "shade": "#3B2C2C",
+      "base": "#283163",
+      "shade": "#1D2461",
       "steps": 2,
       "threshold": 0.0,
       "texture": null
@@ -229,64 +234,8 @@
     },
     "nilo_pen_body": {
       "kind": "toon",
-      "base": "#F1E6CF",
-      "shade": "#D8C7C4",
-      "steps": 2,
-      "threshold": 0.0,
-      "texture": null
-    },
-    "nilo_pen_tip": {
-      "kind": "toon",
-      "base": "#3B3550",
-      "shade": "#2E2849",
-      "steps": 2,
-      "threshold": 0.0,
-      "texture": null
-    },
-    "nilo_scarf": {
-      "kind": "toon",
-      "base": "#5577F1",
-      "shade": "#435DE8",
-      "steps": 2,
-      "threshold": 0.0,
-      "texture": null
-    },
-    "nilo_scarf_stripe": {
-      "kind": "toon",
-      "base": "#F2ECDD",
-      "shade": "#D9CFD3",
-      "steps": 2,
-      "threshold": 0.0,
-      "texture": null
-    },
-    "nilo_shirt": {
-      "kind": "toon",
-      "base": "#F8F4EA",
-      "shade": "#E1D8DF",
-      "steps": 2,
-      "threshold": 0.0,
-      "texture": null
-    },
-    "nilo_shoe_accent": {
-      "kind": "toon",
-      "base": "#6A3820",
-      "shade": "#572A1C",
-      "steps": 2,
-      "threshold": 0.0,
-      "texture": null
-    },
-    "nilo_shoe_sole": {
-      "kind": "toon",
-      "base": "#2E2226",
-      "shade": "#261A23",
-      "steps": 2,
-      "threshold": 0.0,
-      "texture": null
-    },
-    "nilo_shoe_upper": {
-      "kind": "toon",
-      "base": "#8B4F2E",
-      "shade": "#6F3B2A",
+      "base": "#F4EDDC",
+      "shade": "#DDCFCE",
       "steps": 2,
       "threshold": 0.0,
       "texture": null
@@ -299,18 +248,42 @@
       "threshold": -0.05,
       "texture": null
     },
-    "nilo_sock": {
+    "nilo_stamp_body": {
       "kind": "toon",
-      "base": "#E0A63E",
-      "shade": "#C9913B",
+      "base": "#283163",
+      "shade": "#1D2461",
       "steps": 2,
       "threshold": 0.0,
       "texture": null
     },
-    "nilo_stamp_knob": {
+    "nilo_stamp_rubber": {
       "kind": "toon",
-      "base": "#8A5A3C",
-      "shade": "#754433",
+      "base": "#FFC94D",
+      "shade": "#E7A23D",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "nilo_suit": {
+      "kind": "toon",
+      "base": "#5577F1",
+      "shade": "#4752C8",
+      "steps": 2,
+      "threshold": 0.05,
+      "texture": null
+    },
+    "nilo_suit_dark": {
+      "kind": "toon",
+      "base": "#283163",
+      "shade": "#1C2362",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "nilo_suit_trim": {
+      "kind": "toon",
+      "base": "#575E85",
+      "shade": "#414784",
       "steps": 2,
       "threshold": 0.0,
       "texture": null
@@ -318,7 +291,7 @@
   },
   "clip_check": {
     "ok": true,
-    "pairs_checked": 224,
+    "pairs_checked": 265,
     "frames": "tutti (passo 1)",
     "intersections": {
       "celebrate": {},
@@ -331,29 +304,33 @@
     "stylus_grip_max_drift_mm": 0.0
   },
   "rubric": {
-    "scala": "1-5, soglia 4,5 su ogni voce (autovalutazione su model_sheet, avatar, card, animazioni)",
+    "scala": "1-5, soglia 4,5 su ogni voce (autovalutazione su model_sheet, avatar, card, animazioni, team_completi)",
     "giri_di_autovalutazione": 3,
-    "v3": {
+    "v3_eroe": {
       "silhouette": 4.6,
       "occhi": 4.8,
       "capelli": 4.5,
-      "deformazioni": 4.6,
+      "deformazioni": 4.7,
       "contorni": 4.6,
       "ombre_a_gradino": 4.6,
       "anime_cel_shading": 4.6,
-      "originalita": 5.0
+      "originalita": 4.8,
+      "aspetto_da_supereroe": 4.5
     },
     "note": {
-      "silhouette": "testa a nuvola di ricci, sciarpa blu, cardigan avena e blocco a fumetto: leggibile a 64 px e diversa da Kai",
-      "capelli": "~30 riccioli con uncino verso l'esterno (mai nella testa), sezione piu' tonda delle ciocche di Kai; frangia corta e asimmetrica",
-      "deformazioni": "0 compenetrazioni su tutte le coppie (controllo automatico), penna-timbro con presa fissa (deriva 0 mm)",
-      "contorni": "le linee Freestyle spurie (punte dei capelli) sono tolte dal render: pixel fuori sagoma 0 nei render pubblicati",
-      "originalita": "nessun tratto dei personaggi omonimi: niente occhiali squadrati, completo, ciuffo sulla fronte, mantello, stemmi, blu-rosso"
+      "aspetto_da_supereroe": "sciarpa lunga che svolazza al posto del mantello, emblema a fumetto, guanti e stivali avorio, fascia in vita e spalle blu notte, posa finale col pugno sul fianco e il blocco alzato; di fronte la sciarpa si vede soprattutto quando si muove",
+      "originalita": "niente mantello, niente lettere, rombi o scudi sul petto, niente rosso nella tuta (solo i capelli rame richiesti), stivali avorio, nessun occhiale, ricci senza ciocca a ricciolo sulla fronte; emblema geometrico nuovo (fumetto con stellina)",
+      "deformazioni": "0 compenetrazioni su 265 coppie in tutti i fotogrammi, coda della sciarpa controllata contro tutto; penna e timbro nel pugno con deriva 0 mm",
+      "contorni": "linea Freestyle infinita nei ricci (facce di taglio) eliminata con lo sfasamento delle sezioni; 0 px fuori sagoma"
     },
     "giri": [
-      "1: sciarpa sottile, tasche con avvolgimento invertito (linea spuria), braccio destro nel petto",
-      "2: presa sul bordo del blocco, spalle in avanti, penna inclinata nel pugno, 0 compenetrazioni",
-      "3: budget 15k, riccioli piu' pieni, pulizia linee"
+      "1: codina del fumetto che partiva dall'angolo (poligono intrecciato) corretta; stivali avorio; spalle blu notte",
+      "2: sciarpa da 'asta rigida' a nastro che cade in diagonale (sollevamento laterale in chain_wind)",
+      "3: compenetrazioni a zero (penna accorciata nel pugno, stella piu' piccola), regola dei contatti a riposo piu' severa"
+    ],
+    "difetti_residui": [
+      "in idle visto di fronte la coda della sciarpa resta in parte dietro il braccio sinistro",
+      "la pagina olografica e' piccola nelle inquadrature a figura intera"
     ]
   }
 }

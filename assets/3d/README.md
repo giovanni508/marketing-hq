@@ -1,15 +1,16 @@
 # HQ Lab · Asset 3D (Blender)
 
 Tutto è generato da script Python `bpy` (Blender 5.2 LTS), senza servizi a pagamento.
-**Versione v3 "eroi"** (direzione del 2026-12-19, in attesa dell'approvazione di Giovanni): Kai diventa un supereroe
-chibi originale e la Caverna diventa una base sci-fi realistica. Nilo resta nello stile v2 finché lo stile nuovo non
-è approvato.
+**Versione v3 "eroi"**, approvata da Giovanni (decisione 80: "chibi in tuta da eroe", Caverna realistica). Quattro
+personaggi completi (rig, 11 morph, 6 clip, GLB, model sheet, avatar, card, striscia animazioni): **Kai**, **Nilo**,
+**Mira** e **Orso**; gli altri 15 eroi sono per ora ritratti (sezione Ritratti). Tavola dei quattro completi:
+`out/team/team_completi.png`. La vecchia configurazione v2 di Nilo è in `characters/_archivio/nilo_v2.json`.
 
 ## Ricostruire tutto
 ```
 "C:/Program Files/Blender Foundation/Blender 5.2/blender.exe" -b -P assets/3d/scripts/build_all.py
 ```
-Ogni fase gira in un processo Blender separato. Personaggi ~40 s l'uno; Caverna ~6 min (bake con Cycles + 4 render
+Ogni fase gira in un processo Blender separato. Personaggi ~40 s l'uno, poi la tavola `render_team.py`; Caverna ~6 min (bake con Cycles + 4 render
 Cycles: con GPU NVIDIA usa OptiX, senza GPU funziona ma è molto più lenta). Un solo personaggio:
 `... -P assets/3d/scripts/build_all.py -- kai` (la Caverna viene comunque ricostruita in coda).
 Fasi singole (tutte con `-b --factory-startup -P script.py -- <id>`): `build_character`, `build_animations`,
@@ -19,15 +20,18 @@ Fasi singole (tutte con `-b --factory-startup -P script.py -- <id>`): `build_cha
 ## Struttura
 ```
 assets/3d/
-├── blender/       # .blend sorgente (kai, nilo, cave) + cave_lights.json, cave_bake.json
+├── blender/       # .blend sorgente (kai, nilo, mira, orso, cave) + cave_lights.json, cave_bake.json
 │   └── tex/       # texture PBR generate a ogni build (deterministiche, NON versionate: .gitignore)
 ├── scripts/       # build_*.py, render_*.py, export_*.py, bake_cave.py, check_clips.py, animations.py
-│   │              # styles.py, props.py (look v2), hero.py + anim_hero.py (look da eroe v3)
+│   │              # styles.py, props.py (look v2), hero.py + anim_hero.py (look da eroe v3, Kai)
+│   │              # hero_props.py + anim_cast.py (oggetti e clip di Nilo, Mira, Orso), render_team.py
 │   └── shared/    # toon.py, outline.py, geo.py, rig.py, face.py, scene.py, compose.py, fx.py, screens.py,
 │                  # envgeo.py, envpbr.py (ambiente con UV in metri), pbr.py (texture PBR procedurali)
 ├── shared/        # palette.json, stations.json (colori dal catalogo degli agenti)
-├── characters/    # kai.json (eroe v3), nilo.json (v2); _archivio/kai_v2.json (riferimento, non costruito)
-└── out/           # kai/, nilo/ (GLB, model sheet, avatar, card, animazioni, report, clip_check)
+├── characters/    # kai.json, nilo.json, mira.json, orso.json (eroi v3); _archivio/ (kai_v2, nilo_v2: non costruiti)
+│                  # ritratti/ (15 ritratti, vedi sotto)
+└── out/           # kai/, nilo/, mira/, orso/ (GLB, model sheet, avatar, card, animazioni, report, clip_check)
+                   # team/ (team_completi.png, team_ritratti.png)
                    # cave/ (cave.glb, cave_lightmap.webp, render, cave_realtime_preview.png, report.json)
 ```
 
@@ -56,12 +60,57 @@ lo storyboard sull'ologramma), `talking`, `waiting` (picchietta l'ologramma, poi
 `error` (sussulto, ologramma in disturbo, scuote la testa, si gratta la testa).
 
 ### Controllo delle clip
-`check_clips.py` in modalità automatica: TUTTE le coppie di mesh (270 per Kai) in tutti i fotogrammi, escluse solo
-quelle che si toccano già a riposo (capi sovrapposti) e la pelle interna coperta dai vestiti. Il mantello è
-controllato contro busto, braccia, gambe, cintura, capelli e ologramma. Il fascio di luce dell'ologramma è escluso
-perché non è un solido (`check_ignore` nel JSON). Risultato: 0 compenetrazioni, deriva del pennello 0 mm.
+`check_clips.py` in modalità automatica: TUTTE le coppie di mesh in tutti i fotogrammi delle 6 clip, escluse solo
+la pelle interna coperta dai vestiti e le coppie che si toccano **sia** nella posa di riposo **sia** nel primo
+fotogramma di `idle` (capi sovrapposti, oggetto nel pugno). Un oggetto che a riposo sfiora la gamba ma in posa è
+sollevato resta quindi controllato. I contatti voluti tra oggetti che cambiano mano stanno in `contacts` nel JSON
+(Mira: evidenziatore nella mano destra, pagina che esce dal rotolo; Orso: scheda nella mano e nel cassetto); le mesh
+che non sono solidi in `check_ignore` (il fascio dell'ologramma di Kai). Il mantello di Kai, la sciarpa di Nilo, la
+mantellina e le trecce di Mira e lo schedario volante di Orso sono controllati contro tutto il resto.
+
+| | coppie controllate | compenetrazioni | deriva della presa |
+|---|---|---|---|
+| Kai | 270 | 0 | pennello 0 mm |
+| Nilo | 265 | 0 | penna e timbro 0 mm |
+| Mira | 287 | 0 | (tazza ed evidenziatore cambiano mano: n/d) |
+| Orso | 332 | 0 | lente 0 mm |
+
+## Nilo, Mira e Orso eroi (v3)
+Stessa base e stesso look di Kai: `hero.py` è generale (pannelli della tuta, emblemi, stivali, corporatura e i pezzi
+nuovi si scelgono dal JSON → `hero` e `outfit.extras`), gli oggetti di ruolo sono in `hero_props.py`, le clip in
+`anim_cast.py` (set `hero_nilo`, `hero_mira`, `hero_orso`). Le sciarpe e le mantelline usano `chain_wind`: catena
+di ossa orientata in assoluto (gravità + vento), come il mantello di Kai. `celebrate` finisce sempre in posa da eroe.
+
+| | Nilo · Recensioni (02, clark-kent) | Mira · Briefing (03, charles-xavier) | Orso · Apprendimento e classificazione (04, alfred) |
+|---|---|---|---|
+| Tuta | pervinca `#5577F1`, fascia in vita e spalle blu notte, guanti e stivali avorio | giallo pallido `#EAE586`, spalle e stivali verde-acqua `#1E8C7E` | menta `#55F1A8`, pettorina e fianchi verde bosco, corporatura +6% |
+| Emblema (originale) | fumetto di dialogo avorio con una stellina dorata | sole che sorge su una linea d'orizzonte, medaglione tondo | cassetto di schedario con una scintilla, medaglione tondo |
+| Sagoma | ricci rame, **sciarpa lunga avorio** che svolazza (niente mantello) | **trecce lunghe** con mollettine a sole, **mantellina corta col cappuccio** | **berretto di lana a coste** con lampadina, occhiali tondi alzati, **schedario volante** |
+| Oggetti | blocco note olografico a fumetto, penna di luce a scomparsa, timbro a stella sulle nocche del guanto | giornale olografico con grafici (si srotola), tazza fumante luminosa, penna-evidenziatore di luce | schedario volante che si illumina, lente d'ingrandimento, scheda; cintura a tasche con cartellini |
+| `working` | scrive, ritira la penna e timbra: resta una stella di luce | sfoglia due volte e sottolinea due righe | legge con la lente, lo schedario arriva sotto la mano e accoglie la scheda, nuova scheda dalla tasca |
+| `celebrate` (posa finale) | pugno sul fianco, blocco alzato accanto alla testa | rotolo alzato a torcia, tazza in brindisi | pugno sul fianco, lente davanti all'occhio, schedario acceso sopra la spalla |
+| Evitato (`avoid`) | mantello, lettere o forme a rombo/scudo, blu-rosso, stivali rossi, occhiali squadrati, ricciolo sulla fronte | testa rasata, sedia a rotelle, elmi o caschi con cavi, simboli a X (anche il vapore: volute parallele), abito formale, giallo-blu delle divise di squadra | frac o livrea, baffi, gentiluomo anziano, vassoio, guanti bianchi, pipistrelli, cintura gialla a scomparti |
+| GLB | 14.639 triangoli, 1,15 MB, 33 ossa | 14.974 triangoli, 1,32 MB, 37 ossa | 14.778 triangoli, 1,11 MB, 30 ossa |
+
+Pezzi nuovi in `hero.py`: `hero.panels` (`sides` Kai, `waist` Nilo, `shoulders` Mira, `bib` Orso), `collar`, `yoke`,
+`sleeve_cap`, `bulk`, `boot` (materiali degli stivali), emblemi `speech_star` / `sunrise` / `drawer_spark` (più
+`viewfinder` di Kai, invariato), extra `scarf_long`, `rain_capelet`, `pocket_belt`, headwear `beanie_lamp`,
+`goggles_up`. In `styles.py`: capelli `long_braids` + `sun_clip` (ripresi dal WIP di Mira) e `messy_beanie`.
 
 ## Contratto con l'app (React Three Fiber)
+**nilo.glb, mira.glb, orso.glb**: stesso contratto di kai.glb qui sotto (metri, Y su, origine ai piedi, guarda +Z,
+clip e loop uguali, 30 fps, morph `<id>_face` con gli stessi 11 nomi, materiali per `extras.kind`). Differenze:
+- ossa in più: Nilo `notepad`, `stamp_mark`, `pen`, `stamp`, `scarf_01..03`; Mira `braid_L/R_01..02`, `newspaper`,
+  `news_page`, `capelet_01..02`, `mug`, `steam`, `highlighter`; Orso `lens`, `drawer`, `drawer_glow`, `card`.
+- ossa con chiavi di scala in TUTTE le clip (il crossfade non lascia oggetti nascosti): Nilo `pen` (penna a scomparsa)
+  e `stamp_mark` (stella di luce); Mira `news_page`, `steam` e le trecce; Orso `card` e `drawer_glow`.
+- ossa figlie di `root` animate fotogramma per fotogramma (passano da una mano all'altra): Mira `mug`, `highlighter`;
+  Orso `drawer` (lo schedario vola da solo) e `card`.
+- `hologram` (come `screen_kai_holo`): `screen_nilo_note` (pagina a fumetto), `screen_mira_news` (giornale);
+  `glass`: `orso_visor_lens` (lenti degli occhiali e della lente d'ingrandimento); luce (`unlit` + `glow`):
+  `nilo_stamp_light`, `mira_mug_light`, `mira_steam`, `orso_lamp_light`, `orso_card_tab_light`, `orso_drawer_light`,
+  più `<id>_glow` delle linee della tuta.
+
 **kai.glb** (Draco: servono i decoder, `useGLTF` di drei li carica da solo)
 - Scala in metri, Y su, origine ai piedi, guarda +Z. Altezza a riposo 1,125 m. 31 ossa.
 - Clip: `idle`, `working`, `talking`, `waiting`, `error` in loop (`LoopRepeat`); `celebrate` una volta

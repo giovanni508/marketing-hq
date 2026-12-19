@@ -593,7 +593,7 @@ def strand(bm, pts, width, thick, mat=0, seg=6, nrm_store=None, belly=0.55, tape
         spine.append(p)
         ring = []
         for kk in range(seg):
-            ang = 2 * math.pi * kk / seg
+            ang = 2 * math.pi * kk / seg + 0.13  # sfasamento: nessuna faccia esattamente di taglio (linee Freestyle infinite)
             ca, sa = math.cos(ang), math.sin(ang)
             off = B * (w * ca) + Nn * (t * sa * (0.55 + 0.45 * abs(sa)))
             v = bm.verts.new(p + off)
@@ -1112,3 +1112,239 @@ def extra_bones(cfg):
 HAIR_BONES = {}
 HEADWEAR_BONES = {}
 EXTRAS_BONES = {}  # v3 (eroi): ossa degli accessori (es. mantello `cape_asym`)
+
+
+# ---------------------------------------------------------------- CAPELLI: trecce lunghe (Mira)
+BRAID = {  # treccia sinistra (x>0); la destra e' speculare. v3: dietro le spalle, lungo la schiena (le braccia
+    # lavorano davanti al petto: niente compenetrazioni); dal davanti si vedono ai lati del collo, di profilo intere.
+    "root": Vector((0.168, 0.010, 0.790)),
+    "c1": Vector((0.192, 0.060, 0.700)),
+    "mid": Vector((0.200, 0.112, 0.600)),
+    "end": Vector((0.176, 0.150, 0.430)),
+}
+
+
+def braid_path(side, n=9):
+    r, m, e = (Vector((BRAID[k].x * side, BRAID[k].y, BRAID[k].z)) for k in ("root", "mid", "end"))
+    c1 = Vector((BRAID["c1"].x * side, BRAID["c1"].y, BRAID["c1"].z))
+    pts = []
+    for i in range(n + 1):
+        t = i / n
+        if t < 0.5:
+            u = t / 0.5
+            p = (1 - u) ** 2 * r + 2 * (1 - u) * u * c1 + u * u * m
+        else:
+            u = (t - 0.5) / 0.5
+            p = m + (e - m) * u + Vector((0, 0.008, 0)) * math.sin(math.pi * u)
+        pts.append(p)
+    return pts
+
+
+def braid_bones(cfg):
+    out = []
+    for side, s in (("L", 1), ("R", -1)):
+        r, m, e = (Vector((BRAID[k].x * s, BRAID[k].y, BRAID[k].z)) for k in ("root", "mid", "end"))
+        out.append((f"braid_{side}_01", "head", tuple(r), tuple(m)))
+        out.append((f"braid_{side}_02", f"braid_{side}_01", tuple(m), tuple(e)))
+    return out
+
+
+def braid_mesh(bm, side, w, mat_hair, mat_tie, nlobe=8, ns=None):
+    """Treccia a tre capi: lobi ovali alternati a destra e sinistra lungo il percorso (lettura chiara anche a 64 px),
+    fiocco nel colore dell'agente e ciuffo finale."""
+    pts = braid_path(side, n=nlobe * 2)
+    L = len(pts)
+    for k in range(nlobe):
+        i = 2 * k + 1
+        p = pts[i]
+        T = (pts[min(L - 1, i + 1)] - pts[i - 1]).normalized()
+        out = Vector((side, 0, 0))
+        B = (out - T * out.dot(T)).normalized()
+        N = T.cross(B).normalized()
+        sh = 1 if k % 2 == 0 else -1
+        ww = w * (1.0 - 0.28 * k / nlobe)
+        seg_len = (pts[min(L - 1, i + 1)] - pts[i - 1]).length * 0.62
+        c = p + B * (sh * ww * 0.22)
+        vs = geo.cubesphere(bm, (0, 0, 0), (ww * 0.66, seg_len * 1.12, ww * 0.50), res=2, mat=mat_hair)
+        rot = Matrix((B, T, N)).transposed()
+        q = Matrix.Rotation(math.radians(32 * sh), 3, N)
+        for v in vs:
+            v.co = c + q @ (rot @ v.co)
+            if ns is not None:
+                ns[_pkey(v.co)] = ((v.co - c) - T * (v.co - c).dot(T) * 0.6).normalized()
+    # fiocco (anello) e ciuffo finale
+    e = pts[-1]
+    T = (pts[-1] - pts[-2]).normalized()
+    ring = [e + (Vector((math.cos(a), 0, math.sin(a))) if abs(T.z) < 0.9 else Vector((math.cos(a), math.sin(a), 0))) * 0.018
+            for a in [2 * math.pi * j / 8 for j in range(8)]]
+    tie_c = e - T * 0.004
+    vs = geo.tube(bm, [tie_c - T * 0.010, tie_c + T * 0.010], [(w * 0.40, w * 0.40)] * 2, seg=8, caps=("flat", "flat"), mat=mat_tie)
+    tuft = [e + T * 0.004, e + T * 0.030 + Vector((side * 0.006, -0.004, 0)), e + T * 0.052 + Vector((side * 0.012, -0.006, 0))]
+    vs += geo.tube(bm, tuft, [(w * 0.42, w * 0.30), (w * 0.38, w * 0.26), (0.004, 0.004)], seg=6, caps=("flat", "flat"), mat=mat_hair)
+    if ns is not None:
+        for v in vs:
+            d = v.co - e
+            ns[_pkey(v.co)] = (d - T * d.dot(T) * 0.8).normalized() if d.length > 1e-6 else T
+
+
+def hair_long_braids(ctx, cfg):
+    """Frangia morbida a tenda con riga laterale, ciocche che incorniciano il viso, nuca liscia e due trecce lunghe
+    che scendono dietro le spalle lungo la schiena. Fermaglio a forma di sole sulla frangia."""
+    coll, M = ctx["coll"], ctx["mats"]
+    h = cfg["hair"]
+    mats = [M["hair"], M["hair_accent"]]
+    objs, pn = [], {}
+
+    def cutf(dx, dy):
+        if dy < 0:
+            return 0.44 + 0.20 * min(1, -dy) ** 0.9
+        return max(-0.80, 0.40 - 1.68 * min(1, dy) ** 1.1)   # nuca coperta fino al collo (taglio a caschetto)
+    objs.append(hair_cap(coll, mats, cutf, k=1.11))
+    bm = bmesh.new()
+    tips = []
+    bangs = [  # frangia a tenda, riga a sinistra del personaggio (phi > 0)
+        ((22, 82, 1.04), (8, 56, 1.18), (-6, 30, 1.10), 0.070, 0.020, -0.010),
+        ((10, 80, 1.04), (-14, 54, 1.18), (-30, 26, 1.10), 0.072, 0.020, -0.012),
+        ((-4, 78, 1.04), (-34, 52, 1.18), (-54, 20, 1.12), 0.070, 0.020, -0.012),
+        ((-20, 74, 1.04), (-56, 46, 1.17), (-74, 8, 1.13), 0.066, 0.020, -0.010),
+        ((30, 80, 1.04), (34, 54, 1.18), (36, 24, 1.10), 0.064, 0.020, 0.010),
+        ((44, 76, 1.04), (54, 48, 1.17), (64, 14, 1.12), 0.066, 0.020, 0.012),
+    ]
+    for r0, r1, r2, w, t, curl in bangs:
+        tips.append(lock(bm, [(0, r0), (0.45, r1), (1, r2)], w, t, tip_curl=curl, nrm_store=pn, rings=6, belly=0.45))
+    # volume sulla sommita' (sagoma liscia e tonda, diversa dalle punte di Kai)
+    for ph in (-150, -110, -70, 70, 110, 150, 180):
+        lock(bm, [(0, (ph * 0.2, 88, 1.0)), (0.5, (ph, 64, 1.24)), (1, (ph * 1.02, 30, 1.22))], 0.096, 0.028, nrm_store=pn, rings=6, belly=0.30)
+    front = geo.make_object("hair_bangs", bm, coll, mats)
+    rig.assign_all(front, "head")
+    objs.append(front)
+    # ciocche che incorniciano il viso (lati)
+    for side, bone in ((1, "hair_side_L"), (-1, "hair_side_R")):
+        bm = bmesh.new()
+        lock(bm, [(0, (side * 80, 66, 1.04)), (0.5, (side * 88, 26, 1.17)), (1, (side * 84, -18, 1.10))], 0.060, 0.020,
+             nrm_store=pn, tip_curl=-side * 0.008, rings=6, belly=0.40)
+        lock(bm, [(0, (side * 100, 62, 1.04)), (0.5, (side * 106, 20, 1.17)), (1, (side * 108, -10, 1.14))], 0.070, 0.022,
+             nrm_store=pn, tip_curl=side * 0.006, rings=6, belly=0.40)
+        ob = geo.make_object(f"hair_side_{'L' if side == 1 else 'R'}", bm, coll, mats)
+        _side_weights(ob, side, bone)
+        objs.append(ob)
+    # nuca: riga al centro della nuca, ciocche che scendono fino all'attaccatura del collo e girano verso le radici
+    # delle trecce (la nuca non resta mai scoperta, anche di spalle)
+    bm = bmesh.new()
+    for sgn in (1, -1):
+        for ph0, ph1, el1 in ((174, 164, -46), (156, 142, -42), (138, 122, -34), (120, 106, -24)):
+            lock(bm, [(0, (sgn * ph0, 70, 1.04)), (0.5, (sgn * (ph0 - 3), 8, 1.17)), (1, (sgn * ph1, el1, 1.13))], 0.092, 0.022,
+                 nrm_store=pn, rings=7, belly=0.32)
+    back = geo.make_object("hair_back", bm, coll, mats)
+    _back_weights(back)
+    objs.append(back)
+    # trecce
+    for side, sn in ((1, "L"), (-1, "R")):
+        bm = bmesh.new()
+        braid_mesh(bm, side, h.get("braid_w", 0.048), 0, 1, ns=pn)
+        ob = geo.make_object(f"braid_{sn}", bm, coll, mats)
+        pts = braid_path(side)
+        r, m, e = pts[0], pts[len(pts) // 2], pts[-1]
+        rig.chain_weights(ob, [r + Vector((0, 0, 0.03)), r, m, e + (e - m).normalized() * 0.06], ["head", f"braid_{sn}_01", f"braid_{sn}_02"],
+                          h=[0.25, 0.35])
+        objs.append(ob)
+    hair = finish_hair(objs, pn, ctx, tips)
+    return hair
+
+
+HAIR["long_braids"] = hair_long_braids
+HAIR_BONES["long_braids"] = braid_bones
+
+
+def hw_sun_clip(ctx, cfg, hw):
+    """Mollettina a forma di sole sulla frangia (raggi a triangolo + disco), colore caldo."""
+    mat = ctx["mat"]
+    m = mat("clip_sun", hw.get("color", "#F2B630"), (0.78, 0.58, 0.62), lit=1.15)
+    m2 = mat("clip_sun_core", hw.get("core", "#FFE08A"), (0.82, 0.70, 0.70))
+    # appoggiato sulla superficie esterna dei capelli (raggio dal centro del guscio), non sul guscio teorico
+    from mathutils.bvhtree import BVHTree
+    hair = bpy.data.objects["hair"]
+    dg = bpy.context.evaluated_depsgraph_get()
+    tree = BVHTree.FromObject(hair, dg)
+    cc = shell_center()
+    d = (sp(hw.get("phi", 44), hw.get("el", 50), 1.0) - cc).normalized()
+    hit, hn, _, _ = tree.ray_cast(cc + d * 0.6, -d)
+    if hit is None:
+        hit, hn = sp(hw.get("phi", 44), hw.get("el", 50), 1.30), d
+    n = (hn.normalized() * 0.5 + shell_normal(hit) * 0.5).normalized()
+    p = hit + n * 0.004
+    B = Vector((0, 0, 1)).cross(n).normalized()
+    U = n.cross(B).normalized()
+    bm = bmesh.new()
+    rr = hw.get("r", 0.030)
+    for k in range(8):
+        a = 2 * math.pi * k / 8
+        d = B * math.cos(a) + U * math.sin(a)
+        dp = B * math.cos(a + math.pi / 2) + U * math.sin(a + math.pi / 2)
+        tri = [p + d * rr * 0.85 + dp * 0.007 + n * 0.002, p + d * rr * 1.55 + n * 0.002, p + d * rr * 0.85 - dp * 0.007 + n * 0.002]
+        vs = [bm.verts.new(v) for v in tri]
+        f = bm.faces.new(vs)
+        if f.normal.dot(n) < 0:
+            f.normal_flip()
+        bmesh.ops.solidify(bm, geom=[f], thickness=0.003)   # raggio pieno: niente lamina di taglio (linea spuria)
+    ring = [p + (B * math.cos(2 * math.pi * k / 12) + U * math.sin(2 * math.pi * k / 12)) * rr * 0.55 for k in range(12)]
+    geo.tube(bm, [p - n * 0.002, p + n * 0.006], [(rr * 0.95, rr * 0.95), (rr * 0.85, rr * 0.85)], seg=12, caps=("flat", "flat"),
+             up=B, mat=1)
+    name = hw.get("name", "hair_clip")
+    ob = geo.make_object(name, bm, ctx["coll"], [m, m2])
+    rig.assign_all(ob, "head")
+    ctx["outline_skip"].add(name)
+    return [ob]
+
+
+HEADWEAR["sun_clip"] = hw_sun_clip
+
+
+# ---------------------------------------------------------------- CAPELLI: arruffati sotto il berretto (Orso)
+def hair_messy_beanie(ctx, cfg):
+    """Capelli castani arruffati che escono da sotto il berretto di lana: calotta bassa (coperta dal berretto),
+    ciuffi di frangia irregolari sulla fronte, ciocche sopra le orecchie che si aprono all'esterno e nuca arruffata.
+    Niente sopra la linea del berretto (vedi hero.headwear_beanie_lamp)."""
+    coll, M = ctx["coll"], ctx["mats"]
+    mats = [M["hair"], M["hair_accent"]]
+    objs, pn = [], {}
+
+    def cutf(dx, dy):
+        if dy < 0:
+            return 0.42 + 0.16 * min(1, -dy) ** 0.9
+        return 0.40 - 1.20 * min(1, dy) ** 1.1
+    objs.append(hair_cap(coll, mats, cutf, k=1.05))
+    bm = bmesh.new()
+    tips = []
+    fringe = [  # radice sotto il bordo del berretto, punte irregolari (arruffate) verso il basso e di lato
+        ((-62, 40, 1.00), (-70, 24, 1.07), (-80, 8, 1.12), 0.058, 0.020, -0.016),
+        ((-38, 42, 1.00), (-42, 26, 1.07), (-50, 12, 1.09), 0.062, 0.021, -0.010),
+        ((-14, 43, 1.00), (-12, 27, 1.07), (-20, 17, 1.08), 0.058, 0.020, 0.012),
+        ((10, 43, 1.00), (14, 27, 1.07), (8, 10, 1.07), 0.064, 0.021, -0.012),
+        ((34, 42, 1.00), (40, 26, 1.07), (46, 15, 1.08), 0.060, 0.021, 0.014),
+        ((58, 40, 1.00), (66, 24, 1.07), (78, 6, 1.12), 0.058, 0.020, 0.016),
+    ]
+    for r0, r1, r2, w, t, curl in fringe:
+        tips.append(lock(bm, [(0, r0), (0.5, r1), (1, r2)], w, t, tip_curl=curl, nrm_store=pn, rings=5, belly=0.40))
+    front = geo.make_object("hair_bangs", bm, coll, mats)
+    rig.assign_all(front, "head")
+    objs.append(front)
+    for side, bone in ((1, "hair_side_L"), (-1, "hair_side_R")):
+        bm = bmesh.new()
+        for ph, el1, el2, w, curl in ((88, 18, -16, 0.066, 0.020), (106, 14, -20, 0.070, -0.018), (124, 10, -18, 0.066, 0.022)):
+            lock(bm, [(0, (side * ph, 30, 1.00)), (0.5, (side * (ph + 6), el1 - 4, 1.08)), (1, (side * (ph + 12), el2, 1.22))], w, 0.022,
+                 nrm_store=pn, tip_curl=side * curl, rings=5, belly=0.45)
+        ob = geo.make_object(f"hair_side_{'L' if side == 1 else 'R'}", bm, coll, mats)
+        _side_weights(ob, side, bone)
+        objs.append(ob)
+    bm = bmesh.new()
+    for ph, curl in ((142, 0.018), (164, -0.014), (-174, 0.012), (-152, -0.018), (-132, 0.016)):
+        lock(bm, [(0, (ph, 12, 1.00)), (0.5, (ph, -10, 1.08)), (1, (ph + (12 if ph > 0 else -12), -38, 1.22))], 0.072, 0.024,
+             nrm_store=pn, tip_curl=curl, rings=5)
+    back = geo.make_object("hair_back", bm, coll, mats)
+    _back_weights(back)
+    objs.append(back)
+    return finish_hair(objs, pn, ctx, tips)
+
+
+HAIR["messy_beanie"] = hair_messy_beanie

@@ -2,6 +2,7 @@
   "id": "nilo",
   "name": "Nilo",
   "title": "Nilo — Recensioni",
+  "subtitle": "supereroe originale",
   "agent": "clark-kent",
   "station": "station_02",
   "tier": "full",
@@ -10,24 +11,31 @@
   "face": {"freckles": true, "freckle": "#D08A62", "lash_flicks": 1, "lash_scale": 0.9, "brow_th": 1.15},
   "eyes": {"iris": "#4F8A46", "iris_glow": "#A9D86E", "pupil": "#1C2A16", "sclera": "#F8F3EC"},
   "hair": {"style": "curly_short", "color": "#B5532B", "accent": "#C9683A", "shadow_tint": [0.62, 0.44, 0.66]},
-  "outfit": {
-    "top": {"type": "cardigan", "color": "#E6D7B9", "inner": "#F8F4EA", "buttons": "#8A5A3C"},
-    "extras": [{"type": "scarf", "color": "#5577F1", "stripe": "#F2ECDD"}],
-    "bottom": {"type": "slim_pants", "color": "#5E4838"},
-    "socks": "#E0A63E",
-    "shoes": {"type": "loafer", "upper": "#8B4F2E", "sole": "#2E2226", "accent": "#6A3820"}
+  "hero": {
+    "main": "#5577F1", "secondary": "#283163", "cream": "#F4EDDC", "glow": "#FFE3A3",
+    "emblem": "speech_star", "emblem_accent": "#F5B83D", "emblem_z": 0.488,
+    "panels": "waist", "collar": false, "yoke": false, "sleeve_cap": true,
+    "boot": {"upper": "cream", "sole": "suit_dark", "accent": "suit"}
   },
-  "prop": {"type": "notepad_stamp", "cover": "#5577F1", "pen": "#F1E6CF", "stamp_ink": "#F2B33D"},
-  "animations": "notepad_stamp",
-  "outline_decimate": 0.26,
-  "strip_times": {"working": 1.93, "error": 1.4},
+  "gloves": {"color": "#F4EDDC"},
+  "outfit": {
+    "top": {"type": "hero_suit"},
+    "bottom": {"type": "hero_suit_legs", "covers_legs": true},
+    "shoes": {"type": "hero_boot"},
+    "extras": [{"type": "gauntlets"}, {"type": "scarf_long"}]
+  },
+  "prop": {"type": "holo_bubble_stamp", "star": "#FFC94D"},
+  "animations": "hero_nilo",
+  "check_ignore": [],
+  "outline_decimate": 0.22,
+  "strip_times": {"idle": 0.8, "working": 1.95, "talking": 0.5, "waiting": 2.4, "celebrate": 2.1, "error": 1.4},
   "palette": [
-    ["Pelle", "#F7D5BE"], ["Ricci rosso rame", "#B5532B"], ["Occhi", "#4F8A46"], ["Cardigan avena", "#E6D7B9"],
-    ["Sciarpa  ·  colore agente", "#5577F1"], ["Pantaloni a sigaretta", "#5E4838"], ["Mocassini", "#8B4F2E"],
-    ["Calzini", "#E0A63E"], ["Stella del timbro", "#F2B33D"]
+    ["Pelle", "#F7D5BE"], ["Ricci rosso rame", "#B5532B"], ["Tuta  ·  colore agente", "#5577F1"], ["Pannelli blu notte", "#283163"],
+    ["Sciarpa e guanti avorio", "#F4EDDC"], ["Luce di stelle", "#FFE3A3"], ["Stellina dell'emblema", "#F5B83D"],
+    ["Occhi", "#4F8A46"], ["Timbro e stelle di luce", "#FFC94D"]
   ],
-  "sheet_note": "Ricci rame a nuvola, cardigan avena,\nsciarpa blu, blocco a fumetto e timbro.",
+  "sheet_note": "Ricci rame, tuta pervinca, sciarpa avorio\nche svolazza, emblema a fumetto con stella,\nblocco olografico e timbro sul guanto.",
   "expr_labels": ["Felice", "Concentrato", "Sorpreso / errore"],
-  "avoid": ["occhiali neri squadrati", "completo giacca e cravatta", "ciuffo a ricciolo sulla fronte", "mantello",
-            "lettere o stemmi sul petto", "combinazione blu-rosso"]
+  "avoid": ["mantello", "lettere o forme a rombo o scudo sul petto", "combinazione blu-rosso", "stivali rossi",
+            "occhiali squadrati", "ciuffo a ricciolo sulla fronte"]
 }

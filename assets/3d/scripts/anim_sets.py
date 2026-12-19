@@ -316,6 +316,9 @@ SETS = {"notepad_stamp": NILO}
 # v3 (eroi): Kai supereroe con ologramma da polso e mantello (anim_hero.py)
 from anim_hero import HERO as _HERO
 SETS["hero_holo"] = _HERO
+# v3 (eroi): Nilo, Mira e Orso (anim_cast.py)
+from anim_cast import SETS as _CAST
+SETS.update(_CAST)
 
 
 def clip_set(cfg):
