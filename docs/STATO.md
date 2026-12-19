@@ -148,6 +148,13 @@ _Chiuse nel blocco di integrazione (`feat/integrazione`, decisioni 36–55)._
 - Corretto il 2026-12-19: la pagina `/workspace` non era mai entrata in git per una regola troppo larga del `.gitignore` (`workspace/` → `/workspace/`), commit `77563ae`.
 - Da sistemare nel frontend: tra ~1000 e 1200 px di larghezza la consolle copre metà della scena 3D; nel pannello browser dell'app la scena passa al 2D ("WebGL non disponibile") dopo il primo clic.
 
+## Aperti per il prossimo giro del frontend (dallo Step 9)
+
+- A 390 px: nomi troncati nelle schede di Live ("Clar…") e nei file della scheda cliente; selettore cliente che taglia il testo; "1 clienti assegnati" in Team; "Giovanni ." in "In arrivo".
+- Editor delle bozze: manca un semplice "Salva" accanto a "Salva e approva".
+- Dati demo: solo il computer di Giovanni ha Meta Ads, quindi l'Operatore non può lanciare Tony Stark (comportamento corretto, ma il giro lo fa fare al Capo).
+- ✅ Corretto in `580e026`: i job richiedevano anche i connettori facoltativi (il briefing di Charles Xavier restava in coda).
+
 ## Aperti per il prossimo giro del prompt-engineer
 
 - `pacchetto` obbligatorio negli schemi di `tony-stark.creativita-statiche` e `script-video-ads` (oggi omettendolo il controllo "pacchetto approvato" non scatta), con un riferimento per id e non per titolo.
