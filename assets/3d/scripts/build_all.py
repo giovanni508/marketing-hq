@@ -21,6 +21,11 @@ def run(script, *args):
         raise SystemExit(f"errore in {script}")
 
 
+# 0. colori delle postazioni dal catalogo degli agenti (decisione 54)
+sys.path.insert(0, HERE)
+import sync_stations
+sync_stations.sync()
+
 for cid in chars:
     run("build_character.py", cid)
     run("build_animations.py", cid)

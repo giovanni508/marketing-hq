@@ -2,7 +2,7 @@
   "triangles": 28748,
   "budget_triangles_max": 80000,
   "budget_ok": true,
-  "file_bytes": 524560,
+  "file_bytes": 524996,
   "draco": true,
   "objects": 57,
   "meshes": 33,
@@ -227,115 +227,191 @@
       "n": 1,
       "agent": "tony-stark",
       "label": "Annunci e creatività",
-      "color": "#E63946"
+      "color": "#E63946",
+      "station": "Officina",
+      "station_slug": "officina",
+      "character": "Kai",
+      "character_id": "kai"
     },
     {
       "n": 2,
       "agent": "clark-kent",
       "label": "Recensioni",
-      "color": "#3A86FF"
+      "color": "#5577F1",
+      "station": "Redazione",
+      "station_slug": "redazione",
+      "character": null,
+      "character_id": null
     },
     {
       "n": 3,
       "agent": "charles-xavier",
       "label": "Briefing",
-      "color": "#8338EC"
+      "color": "#EAE586",
+      "station": "Sala briefing",
+      "station_slug": "sala-briefing",
+      "character": null,
+      "character_id": null
     },
     {
       "n": 4,
       "agent": "alfred",
-      "label": "Apprendimento",
-      "color": "#FFBE0B"
+      "label": "Apprendimento e classificazione",
+      "color": "#55F1A8",
+      "station": "Archivio",
+      "station_slug": "archivio",
+      "character": null,
+      "character_id": null
     },
     {
       "n": 5,
       "agent": "bruce-wayne",
-      "label": "Concorrenza",
-      "color": "#5C677D"
+      "label": "Analisi concorrenza",
+      "color": "#A8B3C2",
+      "station": "Osservatorio",
+      "station_slug": "osservatorio",
+      "character": null,
+      "character_id": null
     },
     {
       "n": 6,
       "agent": "peter-parker",
       "label": "Sito e SEO",
-      "color": "#FB5607"
+      "color": "#86EADB",
+      "station": "Laboratorio web",
+      "station_slug": "laboratorio-web",
+      "character": null,
+      "character_id": null
     },
     {
       "n": 7,
       "agent": "wanda-maximoff",
       "label": "Social e piano editoriale",
-      "color": "#FF006E"
+      "color": "#F155E9",
+      "station": "Studio social",
+      "station_slug": "studio-social",
+      "character": null,
+      "character_id": null
     },
     {
       "n": 8,
       "agent": "kara-danvers",
       "label": "Community e reel",
-      "color": "#00B4D8"
+      "color": "#EA86C5",
+      "station": "Piazza",
+      "station_slug": "piazza",
+      "character": null,
+      "character_id": null
     },
     {
       "n": 9,
       "agent": "bruce-banner",
       "label": "KPI e redditività",
-      "color": "#38B000"
+      "color": "#65F155",
+      "station": "Sala numeri",
+      "station_slug": "sala-numeri",
+      "character": null,
+      "character_id": null
     },
     {
       "n": 10,
       "agent": "steve-rogers",
-      "label": "Assistenza",
-      "color": "#4361EE"
+      "label": "Assistenza clienti",
+      "color": "#86BBEA",
+      "station": "Sportello",
+      "station_slug": "sportello",
+      "character": null,
+      "character_id": null
     },
     {
       "n": 11,
       "agent": "natasha-romanoff",
       "label": "Preventivi e fatture",
-      "color": "#C9184A"
+      "color": "#F15587",
+      "station": "Cassaforte",
+      "station_slug": "cassaforte",
+      "character": null,
+      "character_id": null
     },
     {
       "n": 12,
       "agent": "dinah-lance",
       "label": "Voce",
-      "color": "#B5179E"
+      "color": "#A66FF4",
+      "station": "Studio voce",
+      "station_slug": "studio-voce",
+      "character": null,
+      "character_id": null
     },
     {
       "n": 13,
       "agent": "oliver-queen",
-      "label": "Budget ads",
-      "color": "#2D9C5A"
+      "label": "Budget annunci",
+      "color": "#C8F155",
+      "station": "Plancia budget",
+      "station_slug": "plancia-budget",
+      "character": null,
+      "character_id": null
     },
     {
       "n": 14,
       "agent": "barry-allen",
-      "label": "Ufficio",
-      "color": "#FFD60A"
+      "label": "Lavori d’ufficio",
+      "color": "#F1B855",
+      "station": "Ufficio",
+      "station_slug": "ufficio",
+      "character": null,
+      "character_id": null
     },
     {
       "n": 15,
       "agent": "diana-prince",
       "label": "Traduzioni",
-      "color": "#E85D04"
+      "color": "#9086EA",
+      "station": "Biblioteca delle lingue",
+      "station_slug": "biblioteca-lingue",
+      "character": null,
+      "character_id": null
     },
     {
       "n": 16,
       "agent": "victor-stone",
       "label": "Connessioni",
-      "color": "#2EC4B6"
+      "color": "#55DAF1",
+      "station": "Sala macchine",
+      "station_slug": "sala-macchine",
+      "character": null,
+      "character_id": null
     },
     {
       "n": 17,
       "agent": "stephen-strange",
       "label": "Landing, funnel ed email",
-      "color": "#7209B7"
+      "color": "#CF86EA",
+      "station": "Atelier funnel",
+      "station_slug": "atelier-funnel",
+      "character": null,
+      "character_id": null
     },
     {
       "n": 18,
       "agent": "giovanni",
       "label": "Costruttore GHL",
-      "color": "#F48C06"
+      "color": "#EAA586",
+      "station": "Cantiere GHL",
+      "station_slug": "cantiere-ghl",
+      "character": null,
+      "character_id": null
     },
     {
       "n": 19,
       "agent": "nick-fury",
       "label": "Orchestratore",
-      "color": "#9AA5B1"
+      "color": "#DDE3EA",
+      "station": "Ponte di comando",
+      "station_slug": "ponte-di-comando",
+      "character": null,
+      "character_id": null
     }
   ]
 }
