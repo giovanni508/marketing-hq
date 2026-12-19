@@ -248,6 +248,7 @@ class Hero:
         self.lock_w = 0.6
         self.jolt_clav = jolt_clav
         self.tool_tip = None
+        self.err_yaw = 9.0
 
     def hold(self, rg, d=(0, 0, 0), r=(0, 0, 0), **kw):
         hold(rg, self.side, tuple(self.idle_d + Vector(d)), tuple(self.idle_r + Vector(r)), piv=self.piv, **kw)
@@ -440,7 +441,7 @@ def make_error(h):
         def hd(tt):
             j = P(tt, [(0.0, 0.0), (0.10, -0.3), (0.26, 1.0), (0.55, 0.35), (0.9, 0.0), (T, 0.0)], T)
             o = P(tt, [(0.0, 0.0), (0.85, 0.0), (1.10, 1.0), (1.85, 1.0), (2.15, 0.0), (T, 0.0)], T)
-            return (6 * (1 - max(0.0, j)) - 8 * j + 2 * o, 0, shake(tt) + 9 * g * (1 - o) * (1 - max(0.0, j)) + 3 * g * o)
+            return (6 * (1 - max(0.0, j)) - 8 * j + 2 * o, 0, shake(tt) + h.err_yaw * g * (1 - o) * (1 - max(0.0, j)) + 3 * g * o)
         rg.rot("neck", 4 * slump - 4 * jolt, 0, 0)
         rg.rot("head", *hd(t))
         rg.rot("L_clavicle", 0, 0, h.jolt_clav * jolt - 4 * slump)
@@ -461,7 +462,7 @@ def make_error(h):
     return error
 
 
-def post(h, rg):
+def post(h, rg, clip="", t=0.0):
     """Ritocchi dopo la posa: ciocche smorzate (caschetto di Vera: non entrano nella guancia nei sussulti) e ossa
     dei capelli bloccate sul busto (treccia di Ada: pende come a riposo rispetto al petto, non segue la testa, cosi'
     resta fuori dalla traiettoria del braccio sinistro)."""
@@ -470,30 +471,31 @@ def post(h, rg):
         for b in ("hair_side_L", "hair_side_R", "hair_back"):
             pb = rg.bones[b]
             pb.rotation_quaternion = Quaternion((1, 0, 0, 0)).slerp(pb.rotation_quaternion, h.hair_damp)
-    if h.lock:
+    lw = h.lock_w(clip, t) if callable(h.lock_w) else h.lock_w
+    if h.lock and lw > 1e-4:
         rg.update()
         F = frame_of(rg, "spine_02").to_3x3().normalized()
         for b in h.lock:
             q0 = rg.bones[b].rotation_quaternion.copy()
             rg.orient(b, F @ rg.rest[b])
-            rg.bones[b].rotation_quaternion = q0.slerp(rg.bones[b].rotation_quaternion, h.lock_w)
+            rg.bones[b].rotation_quaternion = q0.slerp(rg.bones[b].rotation_quaternion, lw)
     rg.update()
 
 
 def make_set(h):
-    def wrap(fn):
+    def wrap(fn, name):
         def clip(rg, t):
             out = fn(rg, t)
-            post(h, rg)
+            post(h, rg, name, t)
             return out
         return clip
     return A.ClipSet({
-        "idle": (3.2, wrap(make_idle(h)), True, "hand"),
-        "working": (h.T_work, wrap(h.working), True, "hand"),
-        "talking": (2.4, wrap(make_talking(h)), True, "hand"),
-        "waiting": (4.0, wrap(make_waiting(h)), True, "hand"),
-        "celebrate": (2.4, wrap(make_celebrate(h)), False, "hand"),
-        "error": (2.6, wrap(make_error(h)), True, "hand"),
+        "idle": (3.2, wrap(make_idle(h), "idle"), True, "hand"),
+        "working": (h.T_work, wrap(h.working, "working"), True, "hand"),
+        "talking": (2.4, wrap(make_talking(h), "talking"), True, "hand"),
+        "waiting": (4.0, wrap(make_waiting(h), "waiting"), True, "hand"),
+        "celebrate": (2.4, wrap(make_celebrate(h), "celebrate"), False, "hand"),
+        "error": (2.6, wrap(make_error(h), "error"), True, "hand"),
     })
 
 
@@ -788,8 +790,12 @@ def ada_working(rg, t, T=3.4):
 
 
 ADA = Hero("R", show=((-0.09, 0.02, 0.13), (14, 0, 12)), working=ada_working, T_work=3.4, piv=(0.0, -0.02, 0.08),
-           talk_prop=True, oops=False, free_jump=False, shake=5.0,
+           talk_prop=True, oops=False, free_jump=False, shake=3.0,
            hair_damp=0.3, jolt_clav=3.0)
+ADA.err_yaw = 2.0   # la testa non si gira verso i dizionari nel sussulto: la treccia non va contro la manica
+# nello scuotere la testa di `error` la treccia segue un po' il busto invece della testa (resta fuori dalla manica)
+ADA.lock = ("hair_side_L",)
+ADA.lock_w = lambda clip, t: 0.35 * win(t, 1.0, 1.15) * (1 - win(t, 1.95, 2.15)) if clip == "error" else 0.0
 
 
 # ===================================================================================================== VERA
