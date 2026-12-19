@@ -466,7 +466,7 @@ function Detail({
       return;
     }
     try {
-      await ds.updateDraftPayload(workspaceId, d.id, payload as JsonValue);
+      await ds.updateDraftPayload(workspaceId, d.id, payload as JsonValue, d.updatedAt);
       if (userId) writeSaved(userId, d.id, null);
       setHasLocal(false);
       toast('Modifica salvata sulla bozza: resta in attesa di approvazione.', 'ok');
@@ -476,7 +476,11 @@ function Detail({
         writeSaved(userId, d.id, text);
         setHasLocal(true);
         toast('Il server non risponde: modifica tenuta solo sul tuo browser. Riprova a salvare.', 'error');
-      } else setErr(e instanceof Error ? e.message : 'Salvataggio non riuscito.');
+      } else if (e instanceof DataError && e.code === 'conflict')
+        setErr(
+          `Non salvato: ${e.message} La tua modifica resta qui nel campo: copiala se ti serve, poi ricarica la bozza.`,
+        );
+      else setErr(e instanceof Error ? e.message : 'Salvataggio non riuscito.');
     } finally {
       setBusy(null);
     }
@@ -673,6 +677,11 @@ function Detail({
                 «Salva» tiene la modifica sulla bozza senza approvarla (la vedono tutti e il blocco resta
                 tuo); «Salva e approva» la rende definitiva.
               </p>
+              {err ? (
+                <p role="alert" className="text-sm text-bad">
+                  {err}
+                </p>
+              ) : null}
             </div>
           ) : (
             <>

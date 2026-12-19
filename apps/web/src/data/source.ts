@@ -123,7 +123,13 @@ export interface DataSource {
    * "Salva" senza approvare: aggiorna il contenuto di una bozza in attesa (stessi controlli di una decisione: chi non
    * può decidere non salva, un altro che la sta modificando blocca) e tiene il lock di chi salva. Non cambia lo stato.
    */
-  updateDraftPayload(workspaceId: Id, draftId: Id, payload: JsonValue): Promise<DraftView>;
+  updateDraftPayload(
+    workspaceId: Id,
+    draftId: Id,
+    payload: JsonValue,
+    /** `updatedAt` della bozza aperta: se nel frattempo è cambiata il salvataggio è un conflitto. */
+    expectedUpdatedAt?: string | null,
+  ): Promise<DraftView>;
   /** Lock morbido "Michele sta modificando": dura `DRAFT_LOCK_SECONDS` (90 s), va rinnovato mentre si scrive. */
   lockDraft(workspaceId: Id, draftId: Id, locked: boolean): Promise<void>;
 

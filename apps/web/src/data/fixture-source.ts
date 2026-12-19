@@ -1914,7 +1914,12 @@ export class FixtureDataSource implements DataSource {
     this.emit(wsId, 'drafts', 'memory');
   }
 
-  async updateDraftPayload(wsId: Id, draftId: Id, payload: JsonValue): Promise<DraftView> {
+  async updateDraftPayload(
+    wsId: Id,
+    draftId: Id,
+    payload: JsonValue,
+    expectedUpdatedAt?: string | null,
+  ): Promise<DraftView> {
     await sleep(200);
     const ws = this.ws(wsId);
     const d = ws.drafts.find((x) => x.id === draftId);
@@ -1925,6 +1930,11 @@ export class FixtureDataSource implements DataSource {
     if (d.status !== 'pending')
       throw new DataError('conflict', 'Questa bozza è già stata decisa: il contenuto non si modifica.');
     if (v.lockedByOther) throw new DataError('conflict', `${v.lockedByName} sta modificando questa bozza.`);
+    if (expectedUpdatedAt && d.updatedAt !== expectedUpdatedAt)
+      throw new DataError(
+        'conflict',
+        "La bozza è cambiata nel frattempo (un'altra modifica o decisione): ricaricala prima di salvare.",
+      );
     const me = this.me().userId;
     d.originalPayload = d.originalPayload ?? d.payload;
     d.payload = payload;

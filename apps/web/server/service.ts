@@ -3,7 +3,6 @@ import {
   AGENT_CATALOG,
   type AgentCatalogEntry,
   type AgentLaunchResult,
-  assertDraftPayload,
   type ChatChannelKey,
   type ChatMessage,
   ChatMessageRejected,
@@ -15,9 +14,7 @@ import {
   checkDraftSemantics,
   Device,
   type Draft,
-  DraftPayloadError,
   decideDraft,
-  diffPayloads,
   Feedback,
   folderTemplatePaths,
   type HqStore,
@@ -31,13 +28,12 @@ import {
   makeEvent,
   PRESENCE_ONLINE_SECONDS,
   parseDriveFolderUrl,
-  payloadCoherenceIssue,
   type Run,
   RunEvent,
   RunnerRefusal,
-  reconcileEditedPayload,
   romeMonth,
   SectorNode,
+  updateDraftPayload as updateDraftPayloadCore,
   type WorkspaceSettings,
 } from '@hq/core';
 import { costsSpendPolicy, listinoSpendPricer } from '@hq/costs';
@@ -440,32 +436,26 @@ export class BackendService {
     const me = this.me();
     const c = await this.ctx(ws);
     if (c.role === 'viewer') throw new DataError('forbidden', 'Il ruolo Viewer è di sola lettura.');
-    const zeno = catalogOf('nick-fury')?.hero.name ?? 'Zeno';
-    // Zeno prepara piani per un cliente alla volta: senza cliente non c'è nulla da pianificare né un interruttore da controllare
-    if (!order.clientId)
-      return {
-        reply: `${zeno} lavora su un cliente alla volta: scegli un cliente dal selettore in alto e riscrivi l'ordine.`,
-        launch: null,
-      };
-    const client = await this.store.clients.get(order.clientId);
-    if (!client || client.workspaceId !== ws)
+    // con un cliente è una catena per quel cliente, senza è un piano di workspace (decisione 133); con Zeno spento per
+    // il cliente il core rifiuta con un messaggio che dice come procedere: lo si mostra così com'è
+    const client = order.clientId ? await this.store.clients.get(order.clientId) : null;
+    if (order.clientId && (!client || client.workspaceId !== ws))
       return { reply: 'Non trovo questo cliente: scegline uno dal selettore in alto.', launch: null };
-    const text = order.text;
     const device = await this.myDevice(ws);
     const launcher = this.rt.launcher(me);
     try {
-      const launch = await launcher.orderToFury({ workspaceId: ws, clientId: client.id, text }, me);
+      const launch = await launcher.orderToFury(
+        { workspaceId: ws, clientId: order.clientId, text: order.text },
+        me,
+      );
       this.emit(ws, 'agents', 'runs');
       return {
-        reply: "Ricevuto. Ho passato l'ordine a Nick Fury: è in coda, lo trovi in Live.",
+        reply: client
+          ? `Ricevuto. Ho passato l'ordine a Zeno per ${client.name}: è in coda, lo trovi in Live.`
+          : "Ricevuto. Ho passato l'ordine a Zeno (piano di workspace): è in coda, lo trovi in Live.",
         launch,
       };
     } catch (e) {
-      if (e instanceof RunnerRefusal && e.code === 'agent_off_for_client')
-        return {
-          reply: `${zeno} è spento per ${client.name}: accendilo dalla scheda del cliente (sezione Agenti) e riscrivi l'ordine.`,
-          launch: null,
-        };
       if (!(e instanceof RunnerRefusal && e.code === 'agent_not_active')) {
         return {
           reply: e instanceof Error ? e.message : 'Non sono riuscito a passare l’ordine.',
@@ -492,7 +482,7 @@ export class BackendService {
         {
           workspaceId: ws,
           agentSlug: hit[1],
-          clientId: client.id,
+          clientId: order.clientId,
           instructions: order.text,
           targetDeviceId: device?.id ?? null,
         },
@@ -1301,14 +1291,26 @@ export class BackendService {
    * "Salva" senza approvare: aggiorna il contenuto di una bozza in attesa e tiene il lock di chi la sta modificando
    * (lo rinnova, non lo rilascia). Stessi controlli di una decisione: chi non può decidere (Viewer, Operatore, cliente
    * non assegnato, spesa o pubblicazione senza il Capo) non salva; un'altra persona che la sta modificando blocca.
-   * In attesa dell'operazione dedicata del DataStore (`DraftRepository.updatePayload`) scrive come la persona: le RLS
-   * e la guardia del database lasciano cambiare il payload solo alle bozze in attesa.
+   * Schema, controlli di spesa e scrittura sono `updateDraftPayload` del core; con `expectedUpdatedAt` una bozza cambiata
+   * nel frattempo dà un conflitto.
    */
-  updateDraftPayload(ws: Id, draftId: Id, payload: unknown): Promise<DraftView> {
-    return this.rt.serial(`draft:${draftId}`, () => this.updateDraftPayloadNow(ws, draftId, payload));
+  updateDraftPayload(
+    ws: Id,
+    draftId: Id,
+    payload: unknown,
+    expectedUpdatedAt?: string | null,
+  ): Promise<DraftView> {
+    return this.rt.serial(`draft:${draftId}`, () =>
+      this.updateDraftPayloadNow(ws, draftId, payload, expectedUpdatedAt ?? null),
+    );
   }
 
-  private async updateDraftPayloadNow(ws: Id, draftId: Id, rawPayload: unknown): Promise<DraftView> {
+  private async updateDraftPayloadNow(
+    ws: Id,
+    draftId: Id,
+    payload: unknown,
+    expected: string | null,
+  ): Promise<DraftView> {
     const c = await this.ctx(ws);
     const me = this.me();
     const d0 = await this.store.drafts.get(draftId);
@@ -1320,30 +1322,7 @@ export class BackendService {
     if (d0.status !== 'pending')
       throw new DataError('conflict', 'Questa bozza è già stata decisa: il contenuto non si modifica.');
     if (v.lockedByOther) throw new DataError('conflict', `${v.lockedByName} sta modificando questa bozza.`);
-
-    // chi modifica il testo mostrato non può lasciare la chiamata annidata (mcp) con un altro testo
-    this.assertMcpConsistent(rawPayload);
-    const r = reconcileEditedPayload(d0.payload, rawPayload);
-    if (r.issue)
-      throw new DataError(
-        'invalid',
-        `La modifica rende incoerente ciò che si approva con la chiamata che si eseguirebbe: ${r.issue}`,
-      );
-    const payload = r.payload as Draft['payload'];
-    const incoherent = payloadCoherenceIssue(payload);
-    if (incoherent) throw new DataError('invalid', incoherent);
-    const action = this.rt.registry.get(d0.agentSlug)?.manifest.actions.find((a) => a.id === d0.actionId);
-    if (!action)
-      throw new DataError('invalid', `Azione "${d0.actionId}" non nel manifest di ${d0.agentSlug}.`);
-    try {
-      assertDraftPayload(action, payload, 'approvazione', {
-        estimatedCostEur: d0.estimatedCostEur,
-        pricer: listinoSpendPricer,
-      });
-    } catch (e) {
-      if (e instanceof DraftPayloadError) throw new DataError('invalid', e.message);
-      throw e;
-    }
+    this.assertMcpConsistent(payload);
 
     // il lock: se è mio lo rinnovo, se è libero lo prendo (chi salva sta modificando); non lo rilascio mai
     const dev = await this.myDevice(ws);
@@ -1358,15 +1337,14 @@ export class BackendService {
         throw new DataError('conflict', `${who.displayName} sta modificando questa bozza.`);
       throw e;
     }
-
-    const original = d0.originalPayload ?? d0.payload;
-    const rows = await this.gw.update('drafts', [f.eq('id', draftId), f.eq('status', 'pending')], {
-      payload,
-      original_payload: original,
-      diff: diffPayloads(original, payload).unified || null,
-    });
-    if (rows.length === 0)
-      throw new DataError('conflict', 'La bozza è stata decisa nel frattempo: il contenuto non si modifica.');
+    // schema, controlli di spesa e scrittura atomica sono del core; `expectedUpdatedAt` fa emergere "cambiata nel frattempo"
+    // (l'updatedAt va letto prima del lock: il lock lo cambia)
+    await updateDraftPayloadCore(
+      { store: this.store, agents: this.rt.registry, spendPricer: listinoSpendPricer },
+      draftId,
+      payload as Draft['payload'],
+      { expectedUpdatedAt: expected ?? null },
+    );
     this.emit(ws, 'drafts', 'wall');
     const fresh = (await this.store.drafts.get(draftId)) as Draft;
     return this.draftView(fresh, c, extra);

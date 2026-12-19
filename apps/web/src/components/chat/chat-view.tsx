@@ -279,6 +279,7 @@ function Conversation({
     }
   };
 
+  const byId = useMemo(() => new Map(conv.messages.map((x) => [x.id, x])), [conv.messages]);
   const rows = useMemo(() => {
     const out: { m: ChatMessage; grouped: boolean; day: string | null }[] = [];
     let prev: ChatMessage | null = null;
@@ -401,6 +402,7 @@ function Conversation({
                     grouped={grouped}
                     launched={launched}
                     onLaunch={(msg, p) => setProposal({ m: msg, p })}
+                    replyTarget={m.replyTo ? (byId.get(m.replyTo) ?? null) : null}
                   />
                 </FragmentRow>
               ))}

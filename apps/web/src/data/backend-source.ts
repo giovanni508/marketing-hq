@@ -306,8 +306,13 @@ export class BackendDataSource implements DataSource {
   voteDraft(ws: Id, draftId: Id, vote: number): Promise<void> {
     return this.rpc('voteDraft', ws, draftId, vote);
   }
-  updateDraftPayload(ws: Id, draftId: Id, payload: JsonValue): Promise<DraftView> {
-    return this.rpc('updateDraftPayload', ws, draftId, payload);
+  updateDraftPayload(
+    ws: Id,
+    draftId: Id,
+    payload: JsonValue,
+    expectedUpdatedAt?: string | null,
+  ): Promise<DraftView> {
+    return this.rpc('updateDraftPayload', ws, draftId, payload, expectedUpdatedAt ?? null);
   }
   lockDraft(ws: Id, draftId: Id, locked: boolean): Promise<void> {
     return this.rpc('lockDraft', ws, draftId, locked);

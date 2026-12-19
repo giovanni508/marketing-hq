@@ -3,7 +3,7 @@ import { f } from '@hq/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DataError, type DraftView } from '../src/data/types.ts';
 import { Hub } from './hub.ts';
-import { createRuntime, type Runtime } from './runtime.ts';
+import { createRuntime, observeStore, type Runtime } from './runtime.ts';
 import { BackendService } from './service.ts';
 
 const WS = WORKSPACE_IDS.salesProcess;
@@ -181,7 +181,7 @@ describe('salva bozza e ordini a Zeno (livello server)', () => {
     expect(fb.map((x) => x.type)).toContain('edited');
   }, 30_000);
 
-  it('orderToFury: senza cliente un messaggio chiaro, nessun lancio', async () => {
+  it('orderToFury: senza cliente è un piano di workspace (decisione 133); il Viewer non ordina', async () => {
     const jobs = async () =>
       (await rt.gateway(null).select('job_queue', { where: [f.eq('workspace_id', WS)] })).length;
     const before = await jobs();
@@ -189,9 +189,9 @@ describe('salva bozza e ordini a Zeno (livello server)', () => {
       text: 'prepara un piano per gennaio',
       clientId: null,
     });
-    expect(r.launch).toBeNull();
-    expect(r.reply).toMatch(/un cliente alla volta/);
-    expect(await jobs()).toBe(before);
+    expect(r.reply).toMatch(/piano di workspace/);
+    expect(r.launch).not.toBeNull();
+    expect(await jobs()).toBe(before + 1);
     expect(
       (await rejects(call(viewer, 'orderToFury', WS, { text: 'ciao', clientId: PILOT_CLIENT_ID }))).code,
     ).toBe('forbidden');
@@ -204,7 +204,7 @@ describe('salva bozza e ordini a Zeno (livello server)', () => {
       clientId: PILOT_CLIENT_ID,
     });
     expect(off.launch).toBeNull();
-    expect(off.reply).toMatch(/Zeno è spento per/);
+    expect(off.reply).toMatch(/Zeno \(Nick Fury\) è spento per/);
     await call(capo, 'setClientAgent', WS, PILOT_CLIENT_ID, 'nick-fury', true);
     const on = await call<{
       reply: string;
@@ -215,17 +215,40 @@ describe('salva bozza e ordini a Zeno (livello server)', () => {
   }, 30_000);
 
   it('markChatRead: avvisa solo le sessioni della persona, non il workspace', async () => {
-    await rt.idle();
-    await new Promise((r) => setTimeout(r, 150));
     const seen: { topics: string[]; userId?: string }[] = [];
     const off = rt.hub.subscribe((m) => {
       if (m.kind === 'topics' && m.workspaceId === WS) seen.push({ topics: m.topics, userId: m.userId });
     });
     await call(capo, 'markChatRead', WS, 'squadra', null);
-    await new Promise((r) => setTimeout(r, 120));
+    await new Promise((r) => setTimeout(r, 200));
     off();
-    expect(seen).toEqual([{ topics: ['chatRead'], userId: U.giovanni }]);
+    // il "letto" arriva solo alle sessioni di chi legge; nessun avviso al workspace lo porta
+    expect(seen).toContainEqual({ topics: ['chatRead'], userId: U.giovanni });
+    expect(seen.filter((m) => !m.userId).some((m) => m.topics.includes('chatRead' as never))).toBe(false);
   }, 30_000);
+});
+
+describe('observeStore: il letto non avvisa il workspace', () => {
+  it('chat.markRead è una scrittura silenziosa, chat.postAsPerson no', async () => {
+    const hub = new Hub();
+    const got: unknown[] = [];
+    hub.subscribe((m) => got.push(m));
+    const store = observeStore(
+      {
+        chat: {
+          markRead: async () => ({ workspaceId: 'w1' }),
+          postAsPerson: async () => ({ workspaceId: 'w1' }),
+        },
+      } as never,
+      hub,
+    );
+    await (store as never as { chat: { markRead(): Promise<unknown> } }).chat.markRead();
+    await new Promise((r) => setTimeout(r, 80));
+    expect(got).toEqual([]);
+    await (store as never as { chat: { postAsPerson(): Promise<unknown> } }).chat.postAsPerson();
+    await new Promise((r) => setTimeout(r, 80));
+    expect(got).toEqual([{ kind: 'topics', workspaceId: 'w1', topics: ['chat'] }]);
+  });
 });
 
 describe('Hub: avvisi mirati', () => {

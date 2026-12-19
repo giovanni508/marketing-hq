@@ -36,6 +36,8 @@ const SettingsPatch = z
     briefingTime: TimeOfDay,
     /** Risposte tra agenti in chat (contratti 1.5): lo cambia solo il Capo, come le altre impostazioni. */
     chatAgentReplies: z.boolean(),
+    /** Di chi è la casella Gmail che leggono gli agenti di posta (Nina): lo indica solo il Capo. */
+    mailboxOwnerUserId: Id.nullable(),
   })
   // niente default: una patch contiene solo i campi che cambia
   .partial();
@@ -83,7 +85,7 @@ export const RPC_ARGS = {
   markDraftDone: z.tuple([Id, Id]),
   voteDraft: z.tuple([Id, Id, z.number().int().min(1).max(5)]),
   lockDraft: z.tuple([Id, Id, z.boolean()]),
-  updateDraftPayload: z.tuple([Id, Id, DraftPayload]),
+  updateDraftPayload: z.tuple([Id, Id, DraftPayload, z.string().max(64).nullish()]),
   listChatChannels: z.tuple([Id]),
   listChatMessages: z.tuple([
     Id,
