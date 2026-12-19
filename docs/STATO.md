@@ -157,8 +157,8 @@ _Chiuse nel blocco di integrazione (`feat/integrazione`, decisioni 36–55)._
 | Bug `ENAMETOOLONG` (prompt via stdin, system prompt e impostazioni da file, niente shell) | `fix/prompt-stdin` → `review/prompt-stdin` | ✅ revisionato (escape degli argomenti, file della run in sola lettura) e unito su `main` (`cc69051`) |
 | Correzioni ai prompt di Charles, Alfred, Victor dagli evals reali | `feat/prompts-evals` | ✅ unito su `main` (`ecdbce3`); rubrica di Charles chiarita, soglia invariata; revisione rimandata al confronto con gli evals reali |
 | Secondo giro di evals reali | — | ✅ fatto: 7/15 (Victor 3/3; negli altri il revisore interno boccia tutto per 3 tentativi). 4,6 M token in / 226 k out, 35 min |
-| Revisore interno con rubrica completa e dati della run; blocco delle automazioni in arrivo; catalogo dai manifest | `fix/revisore-interno` | ✅ fatto (`7a8f124`), in revisione. Dopo il merge di `feat/ondata-2`: `pnpm --filter @hq/core catalog:phase1` e togliere `catalogoDaAllineare` |
-| Terzo giro di evals reali | — | 🕒 approvato da Giovanni **solo per Clark Kent** (3 casi), dopo il merge della correzione del revisore interno |
+| Revisore interno con rubrica completa e dati della run; regola unica di Fase 1 (ogni automazione in arrivo rifiutata); catalogo dai manifest | `fix/revisore-interno` → `review/revisore-interno` | ✅ revisionato (fixes nel perimetro, voto non dettabile dai dati, tagli segnalati) e unito su `main` (`136f65c`) |
+| Terzo giro di evals reali | — | 🔨 in esecuzione, **solo Clark Kent** (3 casi), come approvato da Giovanni |
 
 ## Richieste al core dagli evals reali (in coda)
 
