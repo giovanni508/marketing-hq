@@ -160,7 +160,7 @@ _Chiuse nel blocco di integrazione (`feat/integrazione`, decisioni 36–55)._
 | Revisore interno con rubrica completa e dati della run; regola unica di Fase 1 (ogni automazione in arrivo rifiutata); catalogo dai manifest | `fix/revisore-interno` → `review/revisore-interno` | ✅ revisionato (fixes nel perimetro, voto non dettabile dai dati, tagli segnalati) e unito su `main` (`136f65c`) |
 | Terzo giro di evals reali (solo Clark Kent) | — | ✅ 1/3 (`docs/evals/2026-12-19_reale_clark.md`): criteri sotto soglia scesi a 3; primo tentativo sprecato sul formato; revisore pignolo sullo stile. 1,15 M token in / 43 k out |
 | Formato tollerante e calibrazione del revisore sui descrittori | `fix/formato-calibrazione` → `review/formato-calibrazione` | ✅ revisionato (seconda richiesta di giudizio non cancella i voti validi, firma solo dopo frase chiusa) e unito su `main` (`5603e97`) |
-| Quarto giro di evals reali (solo Clark Kent) | — | 🔨 in esecuzione (approvato da Giovanni) |
+| Quarto giro di evals reali (solo Clark Kent) | — | ✅ Clark **consegna** nei due casi standard (revisore interno superato); i due casi risultano KO solo perché l'evaluatore scriveva `descriptor: null` (corretto in `57c04a5`). 0,53 M token in / 23 k out. Report `docs/evals/2026-12-19_reale_clark-2.md` |
 
 ## Richieste al core dagli evals reali (in coda)
 
