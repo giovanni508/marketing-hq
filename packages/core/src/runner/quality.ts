@@ -6,6 +6,7 @@ import {
   type ModelTier,
   type RubricCriterion,
 } from '../contracts/index.ts';
+import type { RevisionNotes } from './prompt.ts';
 
 /**
  * Regole di qualità effettive: la soglia non scende mai sotto 4,5 e i tentativi non superano 3, qualunque
@@ -23,8 +24,11 @@ export function effectiveQualityRules(e: { minScore: number; maxAttempts: number
 
 export interface Critique {
   scores: Record<string, number>;
+  /** Correzioni richieste (`fixes` e `issues` della risposta, in quest'ordine). */
   issues: string[];
   summary: string;
+  /** Motivazione del voto per criterio (formato `{"score", "evidence"}`, lo stesso dell'evaluatore). */
+  evidence: Record<string, string>;
 }
 
 /** Estrae il primo oggetto JSON da un testo (anche dentro un blocco ```json). */
@@ -64,22 +68,35 @@ export function extractJsonObject(text: string): unknown | null {
   return null;
 }
 
-/** Legge la risposta del revisore. Restituisce null se manca un criterio o il formato è sbagliato. */
+/**
+ * Legge la risposta del revisore. Accetta i voti come numero (`"tono": 4.5`) o con motivazione
+ * (`"tono": {"score": 4.5, "evidence": "…"}`, come il blocco `hq-eval` dell'evaluatore) e le correzioni in `fixes`
+ * e/o `issues`. Restituisce null se manca un criterio o il formato è sbagliato.
+ */
 export function parseCritique(text: string, rubric: RubricCriterion[]): Critique | null {
   const json = extractJsonObject(text);
   if (!json || typeof json !== 'object') return null;
-  const obj = json as { scores?: unknown; issues?: unknown; summary?: unknown };
+  const obj = json as { scores?: unknown; issues?: unknown; fixes?: unknown; summary?: unknown };
   if (!obj.scores || typeof obj.scores !== 'object') return null;
   const scores: Record<string, number> = {};
+  const evidence: Record<string, string> = {};
   for (const c of rubric) {
-    const v = (obj.scores as Record<string, unknown>)[c.id];
+    const raw = (obj.scores as Record<string, unknown>)[c.id];
+    const entry =
+      typeof raw === 'object' && raw !== null ? (raw as { score?: unknown; evidence?: unknown }) : null;
+    const v = entry ? entry.score : raw;
     if (typeof v !== 'number' || !Number.isFinite(v) || v < 1 || v > 5) return null;
     scores[c.id] = v;
+    if (entry && typeof entry.evidence === 'string' && entry.evidence.trim())
+      evidence[c.id] = entry.evidence.trim();
   }
+  const strings = (v: unknown): string[] =>
+    Array.isArray(v) ? v.filter((i): i is string => typeof i === 'string' && i.trim() !== '') : [];
   return {
     scores,
-    issues: Array.isArray(obj.issues) ? obj.issues.filter((i): i is string => typeof i === 'string') : [],
+    issues: [...new Set([...strings(obj.fixes), ...strings(obj.issues)])],
     summary: typeof obj.summary === 'string' ? obj.summary : '',
+    evidence,
   };
 }
 
@@ -110,6 +127,8 @@ export interface AttemptRecord {
   /** Null se il manifest non prevede autocritica (`critique: null`). */
   scores: Record<string, number> | null;
   issues: string[];
+  /** Motivazione del revisore per criterio (vuota senza revisore o con il formato vecchio). */
+  evidence?: Record<string, string>;
   failed: string[];
   passed: boolean;
 }
@@ -134,7 +153,7 @@ export interface QualityCycleParams {
     attempt: number;
     phase: 'draft' | 'escalation';
     model: ModelTier;
-    revision?: { previous: string; scores: Record<string, number>; issues: string[]; attempt: number };
+    revision?: RevisionNotes;
   }): Promise<string>;
   /** Fa valutare la consegna al revisore. Restituisce il testo della risposta. */
   critique(input: { attempt: number; model: ModelTier; deliverable: string }): Promise<string>;
@@ -180,7 +199,7 @@ export async function runQualityCycle(p: QualityCycleParams): Promise<QualityRes
       };
       attempts.push(rec);
       await p.onAttempt?.(rec);
-      revision = { previous: text, scores: {}, issues: inspected.issues, attempt: attempt + 1 };
+      revision = { previous: text, scores: {}, issues: inspected.issues, attempt: attempt + 1, minScore };
       continue;
     }
 
@@ -214,13 +233,22 @@ export async function runQualityCycle(p: QualityCycleParams): Promise<QualityRes
       text,
       scores: critique ? scores : null,
       issues,
+      evidence: critique?.evidence ?? {},
       failed,
       passed: failed.length === 0,
     };
     attempts.push(rec);
     await p.onAttempt?.(rec);
     if (rec.passed) return { passed: true, text, scores, attempts, failedCriteria: [] };
-    revision = { previous: text, scores, issues, attempt: attempt + 1 };
+    // senza un giudizio valido l'agente non riceve voti inventati (tutti 1): solo la nota che non è stata valutata
+    revision = {
+      previous: text,
+      scores: critique ? scores : {},
+      issues,
+      attempt: attempt + 1,
+      evidence: critique?.evidence ?? {},
+      minScore,
+    };
   }
 
   const lastRec = attempts[attempts.length - 1];

@@ -707,6 +707,8 @@ export class Runner {
         prompt: string;
         tools: string[];
         label: string;
+        /** Riceve il testo di ogni risultato di strumento (per mostrarlo poi al revisore). */
+        onToolResult?: (content: string) => void;
       }): Promise<string> => {
         const disallowedTools = tools.disallowed;
         if (signal.aborted) throw new Error('run interrotta (Stop)');
@@ -752,6 +754,7 @@ export class Runner {
                   : ({ kind: ev.isError ? 'error' : 'ok', definite: false, reason: '' } as ToolResultVerdict);
                 if (writeCalls.has(ev.toolUseId)) writeVerdicts.set(ev.toolUseId, verdict);
                 rememberExternal(ev.content);
+                input.onToolResult?.(ev.content);
                 const failed = verdict.kind === 'error';
                 await emit(
                   'tool_result',
@@ -836,9 +839,11 @@ export class Runner {
         selfAssessment: manifest.models.critique !== null,
         rubric: manifest.eval.rubric,
         minScore: rules.minScore,
+        rubricLevels: loaded.rubric ?? null,
       };
+      const parseOpts = { manifest };
       const inspect = (text: string) => {
-        const parsed = parseHqOutput(text);
+        const parsed = parseHqOutput(text, parseOpts);
         if ('issues' in parsed) return { issues: parsed.issues };
         const issues = checkAgentOutput(parsed.output, {
           manifest,
@@ -848,6 +853,21 @@ export class Runner {
         });
         // sull'esecuzione di una bozza già approvata non c'è revisore: l'esito è un fatto, non una consegna
         return { issues, skipCritique: parsed.output.status !== 'ok' || Boolean(approved) };
+      };
+
+      // Revisore interno informato (decisione 114): rubrica con i descrittori dei livelli e gli stessi dati che ha visto
+      // l'agente (contesto, istruzioni del lancio, risultati degli strumenti di tutti i tentativi), sempre come dato.
+      const draftToolResults: string[] = [];
+      const seenToolResults = new Set<string>();
+      const collectToolResult = (content: string) => {
+        if (content.trim() === '' || seenToolResults.has(content)) return;
+        seenToolResults.add(content);
+        draftToolResults.push(content);
+      };
+      const reviewData = {
+        context: contextMarkdown,
+        instructions: approved ? '' : (req.instructions ?? ''),
+        toolResults: draftToolResults,
       };
 
       quality = await runQualityCycle({
@@ -865,13 +885,14 @@ export class Runner {
             prompt: buildDraftPrompt(contextMarkdown, task, revision),
             tools: allowedTools,
             label: attempt === 1 ? 'Bozza' : `Revisione (tentativo ${attempt})`,
+            onToolResult: collectToolResult,
           }),
         critique: ({ attempt, model, deliverable }) =>
           runPhase({
             phase: 'critique',
             model,
             system: CRITIQUE_SYSTEM,
-            prompt: buildCritiquePrompt(task, deliverable),
+            prompt: buildCritiquePrompt(task, deliverable, { data: reviewData }),
             tools: [],
             label: `Autocritica con la rubrica (tentativo ${attempt})`,
           }),
@@ -885,6 +906,7 @@ export class Runner {
               attempt: rec.attempt,
               scores: rec.scores,
               issues: rec.issues,
+              evidence: rec.evidence ?? {},
               model: rec.model,
               passed: rec.passed,
             },
@@ -902,7 +924,13 @@ export class Runner {
           : '';
         const msg = `Qualità insufficiente dopo ${attempts} tentativi (criteri sotto ${rules.minScore}: ${quality.failedCriteria.join(', ')}). Nessuna consegna al Capo: serve un intervento sul prompt o sui materiali.${lastIssues}`;
         await emit('error', msg, {
-          attempts: quality.attempts.map((a) => ({ attempt: a.attempt, scores: a.scores, issues: a.issues })),
+          attempts: quality.attempts.map((a) => ({
+            attempt: a.attempt,
+            model: a.model,
+            scores: a.scores,
+            evidence: a.evidence ?? {},
+            issues: a.issues,
+          })),
         });
         const failedRun = await this.finish(run, startedAt, {
           status: 'failed',
@@ -924,9 +952,10 @@ export class Runner {
       }
 
       // Consegna hq-output/1: già validata dal ciclo di qualità.
-      const parsed = parseHqOutput(quality.text);
+      const parsed = parseHqOutput(quality.text, parseOpts);
       if (!('output' in parsed)) throw new Error(`consegna non valida: ${parsed.issues.join('; ')}`);
       const output = parsed.output;
+      for (const note of parsed.notes ?? []) await emit('log', note);
       const delivered = await this.deliver({ req, ctx, manifest, run, output, emit, actor });
       await this.postChat(req, manifest.id, run.id, output, emit, externalTexts);
       await completeApproved(

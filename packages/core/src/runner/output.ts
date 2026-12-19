@@ -7,7 +7,7 @@ import {
   type JsonValue,
 } from '../contracts/index.ts';
 import { validateAgainstSchema } from './payload-schema.ts';
-import { checkDraftSemantics, type SpendPricer } from './spend-check.ts';
+import { checkDraftSemantics, type SpendPricer, spendQuantity } from './spend-check.ts';
 
 /**
  * Formato di consegna unico `hq-output/1` (agents/_shared/formato-output.md): un solo blocco
@@ -22,10 +22,157 @@ export function renderHqOutput(output: AgentRunOutputInput, summary = output.sum
   return `${summary}\n\n\`\`\`${HQ_OUTPUT_FENCE}\n${JSON.stringify(output, null, 2)}\n\`\`\``;
 }
 
-export type ParsedHqOutput = { output: AgentRunOutput } | { issues: string[] };
+/** Esito della lettura: con successo, `notes` dice cosa il runner ha ricavato o scartato (per il Live). */
+export type ParsedHqOutput = { output: AgentRunOutput; notes?: string[] } | { issues: string[] };
+
+export interface ParseHqOutputOptions {
+  /** Manifest dell'agente: serve a ricavare servizio e unità di `costEstimate` dalle azioni di spesa. */
+  manifest?: Pick<AgentManifest, 'actions'>;
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
+const plain = (k: string) =>
+  k
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z]/g, '');
+/** Chiavi di `costEstimate` scritte in un altro modo (italiano, camelCase) → chiave del contratto. */
+const COST_ALIASES: Record<string, 'service' | 'unit' | 'quantity' | 'eur' | 'model'> = {
+  service: 'service',
+  servizio: 'service',
+  connettore: 'service',
+  unit: 'unit',
+  unita: 'unit',
+  unitadimisura: 'unit',
+  quantity: 'quantity',
+  quantita: 'quantity',
+  qty: 'quantity',
+  eur: 'eur',
+  euro: 'eur',
+  costoeur: 'eur',
+  costo: 'eur',
+  costototale: 'eur',
+  costototaleeur: 'eur',
+  totaleeur: 'eur',
+  totale: 'eur',
+  eurtotale: 'eur',
+  totaleur: 'eur',
+  totaleuro: 'eur',
+  total: 'eur',
+  totaleurstimato: 'eur',
+  estimatedcosteur: 'eur',
+  model: 'model',
+  modello: 'model',
+};
+const UNIT_ALIASES: Record<string, string> = {
+  image: 'image',
+  images: 'image',
+  immagine: 'image',
+  immagini: 'image',
+  videosecond: 'video_second',
+  videoseconds: 'video_second',
+  secondi: 'video_second',
+  secondo: 'video_second',
+  secondivideo: 'video_second',
+  character: 'character',
+  characters: 'character',
+  caratteri: 'character',
+  carattere: 'character',
+  minute: 'minute',
+  minuti: 'minute',
+  minuto: 'minute',
+  request: 'request',
+  richiesta: 'request',
+  richieste: 'request',
+};
+
+/**
+ * `costEstimate` scritto in modo diverso dal contratto (secondo giro di evals reali: Tony Stark ha consegnato un oggetto
+ * senza `service`, `unit`, `quantity`, `eur`). Prima della validazione: chiavi alias → contratto; con bozze di spesa i
+ * campi mancanti si ricavano dal manifest (servizio e unità dell'azione), dal payload (quantità e modello, come nei
+ * controlli sul costo) e dalla somma di `estimatedCostEur`; senza bozze di spesa un oggetto incompleto si scarta (non
+ * c'è nulla da stimare). Ciò che non si può ricavare resta mancante e la consegna si rifà come prima.
+ */
+function normalizeCostEstimate(
+  raw: Record<string, unknown>,
+  opts: ParseHqOutputOptions,
+  notes: string[],
+): void {
+  const drafts = Array.isArray(raw.drafts) ? raw.drafts.filter(isRecord) : [];
+  const spend = drafts.filter((d) => {
+    const action = opts.manifest?.actions.find((a) => a.id === d.actionId);
+    return action ? action.level === 'spend' : d.level === 'spend';
+  });
+  const given = raw.costEstimate;
+  if (given != null && !isRecord(given)) return;
+  if (given == null && (spend.length === 0 || !opts.manifest)) return;
+
+  const ce: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(given ?? {})) {
+    const key = COST_ALIASES[plain(k)];
+    if (key && !(key in ce && plain(k) !== key)) ce[key] = v;
+    else if (!key) ce[k] = v;
+  }
+  if (typeof ce.unit === 'string') ce.unit = UNIT_ALIASES[plain(ce.unit)] ?? ce.unit;
+  if (typeof ce.quantity === 'string' && /^\d+(?:[.,]\d+)?$/.test(ce.quantity.trim()))
+    ce.quantity = Number(ce.quantity.trim().replace(',', '.'));
+  if (typeof ce.eur === 'string' && /^\d+(?:[.,]\d+)?$/.test(ce.eur.trim()))
+    ce.eur = Number(ce.eur.trim().replace(',', '.'));
+
+  const derived: string[] = [];
+  if (spend.length > 0 && opts.manifest) {
+    const specs = spend.map((d) => {
+      const action = opts.manifest?.actions.find((a) => a.id === d.actionId);
+      const q = action ? spendQuantity(action, d.payload as JsonValue) : null;
+      return { action, q, eur: typeof d.estimatedCostEur === 'number' ? d.estimatedCostEur : null };
+    });
+    const one = <T>(xs: Array<T | null | undefined>): T | null => {
+      const set = new Set(xs.filter((x): x is T => x != null));
+      return set.size === 1 && xs.every((x) => x != null) ? ([...set][0] as T) : null;
+    };
+    const fill = (key: string, value: unknown) => {
+      if ((ce[key] === undefined || ce[key] === null || ce[key] === '') && value != null) {
+        ce[key] = value;
+        derived.push(key);
+      }
+    };
+    fill('service', one(specs.map((s) => s.q?.service ?? s.action?.cost?.service)));
+    fill('unit', one(specs.map((s) => s.action?.cost?.unit)));
+    const qs = specs.map((s) => s.q?.quantity);
+    if (qs.every((x) => typeof x === 'number'))
+      fill(
+        'quantity',
+        (qs as number[]).reduce((a, b) => a + b, 0),
+      );
+    const eurs = specs.map((s) => s.eur);
+    if (eurs.every((x) => typeof x === 'number'))
+      fill('eur', Math.round((eurs as number[]).reduce((a, b) => a + b, 0) * 10_000) / 10_000);
+    if (ce.model === undefined) fill('model', one(specs.map((s) => s.q?.model)));
+  }
+
+  const complete =
+    ['service', 'unit', 'quantity'].every((k) => ce[k] !== undefined && ce[k] !== null) && 'eur' in ce;
+  // nessun costEstimate e campi non tutti ricavabili: resta null (il controllo sul manifest dice cosa manca)
+  if (given == null && !complete) return;
+  if (spend.length === 0 && given != null && !complete) {
+    raw.costEstimate = null;
+    notes.push('costEstimate incompleto scartato: la consegna non contiene bozze di spesa');
+    return;
+  }
+  if (derived.length > 0)
+    notes.push(`costEstimate: ${derived.join(', ')} ricavati dal manifest e dalle bozze di spesa`);
+  const renamed = Object.keys(given ?? {}).filter(
+    (k) => COST_ALIASES[plain(k)] && COST_ALIASES[plain(k)] !== k,
+  );
+  if (renamed.length > 0)
+    notes.push(`costEstimate: chiavi ${renamed.join(', ')} lette come quelle del contratto`);
+  raw.costEstimate = ce;
+}
 
 /** Estrae e valida il blocco `hq-output`. Un JSON del blocco non valido rende non valida l'intera consegna. */
-export function parseHqOutput(text: string): ParsedHqOutput {
+export function parseHqOutput(text: string, opts: ParseHqOutputOptions = {}): ParsedHqOutput {
   const opens = text.match(OPEN_RE)?.length ?? 0;
   if (opens === 0)
     return {
@@ -45,6 +192,8 @@ export function parseHqOutput(text: string): ParsedHqOutput {
   } catch (e) {
     return { issues: [`il blocco hq-output non è JSON valido: ${(e as Error).message}`] };
   }
+  const notes: string[] = [];
+  if (isRecord(raw)) normalizeCostEstimate(raw, opts, notes);
   const parsed = AgentRunOutput.safeParse(raw);
   if (!parsed.success)
     return {
@@ -52,7 +201,7 @@ export function parseHqOutput(text: string): ParsedHqOutput {
         .slice(0, 12)
         .map((i) => `hq-output: ${i.path.join('.') || '(radice)'}: ${i.message}`),
     };
-  return { output: parsed.data };
+  return notes.length > 0 ? { output: parsed.data, notes } : { output: parsed.data };
 }
 
 // ---------------------------------------------------------------------------

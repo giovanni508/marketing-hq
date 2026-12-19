@@ -1,6 +1,11 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { AgentManifest, CONTRACTS_VERSION, isContractsVersionSupported } from '../contracts/index.ts';
+import {
+  AgentManifest,
+  AgentRubricFile,
+  CONTRACTS_VERSION,
+  isContractsVersionSupported,
+} from '../contracts/index.ts';
 
 /** Agente letto da disco: manifest validato + prompt di base. */
 export interface LoadedAgent {
@@ -9,6 +14,11 @@ export interface LoadedAgent {
   prompt: string;
   /** Cartella dell'agente. */
   dir: string;
+  /**
+   * Descrittori dei livelli 1–5 da `evals/rubrica.json`, se il file c'è ed è valido: il revisore interno li usa
+   * al posto delle sole descrizioni brevi del manifest.
+   */
+  rubric?: AgentRubricFile;
 }
 
 export interface ManifestProblem {
@@ -71,7 +81,32 @@ export function loadManifests(agentsDir: string): LoadManifestsResult {
       problems.push({ dir, message: 'prompt.md è vuoto' });
       continue;
     }
-    agents.push({ manifest, prompt, dir });
+    const rubric = readRubric(dir, manifest);
+    if (typeof rubric === 'string') problems.push({ dir, message: rubric });
+    agents.push({ manifest, prompt, dir, ...(rubric && typeof rubric !== 'string' ? { rubric } : {}) });
   }
   return { agents, problems };
+}
+
+/**
+ * `evals/rubrica.json` dell'agente. Facoltativo: senza file il revisore usa le descrizioni del manifest. Un file non
+ * valido o con criteri diversi dal manifest è un problema da segnalare, ma l'agente resta caricabile.
+ */
+function readRubric(dir: string, manifest: AgentManifest): AgentRubricFile | string | null {
+  const path = join(dir, 'evals', 'rubrica.json');
+  if (!existsSync(path)) return null;
+  let raw: unknown;
+  try {
+    raw = JSON.parse(readFileSync(path, 'utf8'));
+  } catch (e) {
+    return `evals/rubrica.json non è JSON valido: ${(e as Error).message}`;
+  }
+  const parsed = AgentRubricFile.safeParse(raw);
+  if (!parsed.success)
+    return `evals/rubrica.json non valido: ${parsed.error.issues.map((i) => `${i.path.join('.') || '(radice)'}: ${i.message}`).join('; ')}`;
+  const ids = manifest.eval.rubric.map((c) => c.id).sort();
+  const fileIds = Object.keys(parsed.data.criteri).sort();
+  if (ids.join(',') !== fileIds.join(','))
+    return `evals/rubrica.json: criteri (${fileIds.join(', ')}) diversi da quelli del manifest (${ids.join(', ')})`;
+  return parsed.data;
 }

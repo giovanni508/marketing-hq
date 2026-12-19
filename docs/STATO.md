@@ -160,10 +160,12 @@ _Chiuse nel blocco di integrazione (`feat/integrazione`, decisioni 36–55)._
 
 ## Richieste al core dagli evals reali (in coda)
 
-1. Il revisore interno (`buildCritiquePrompt`) deve ricevere anche i descrittori di `rubrica.json` e i dati della run: oggi giudica senza poter verificare i numeri.
-2. Nessuno strumento di calcolo nelle run: MCP di calcolo in sola lettura, ricalcolo dei KPI nel runner, oppure aggiornare `docs/PROMPT-FASE1.md` ("calcoli in codice").
-3. Report degli evals: salvare l'ultima consegna e i voti del revisore per i casi `quality_failed`; avvisi stampati senza testo (`tipo: `).
+1. ✅ su `fix/revisore-interno` (decisione 114, da revisionare e unire): il revisore interno (`buildCritiquePrompt`) riceve i descrittori di `rubrica.json`, i dati della run (contesto, input, risultati degli strumenti, dentro `<dati_esterni>`) e le regole comuni con l'evaluatore (calcolo per esteso valido, fonti mancanti dichiarate non sono un difetto); voti motivati e correzioni arrivano al tentativo successivo.
+2. Nessuno strumento di calcolo nelle run: MCP di calcolo in sola lettura, ricalcolo dei KPI nel runner, oppure aggiornare `docs/PROMPT-FASE1.md` ("calcoli in codice"). Intanto il revisore accetta il calcolo scritto per esteso (decisione 114).
+3. ✅ su `fix/revisore-interno`: il report salva voti, motivazioni e correzioni del revisore interno per tentativo e l'ultima consegna dei casi non consegnati; avvisi come `tipo (fonte): dettaglio`.
 4. Consegna simulata di Alfred (`packages/evals/src/delivery.ts`) da allineare allo schema, poi schema del manifest più rigido.
+5. ✅ su `fix/revisore-interno`: formato di `costEstimate` esplicito nel protocollo di consegna, con i campi ricavati da manifest e payload invece di far fallire la consegna (Tony Stark).
+6. Per il subagent dei prompt (`agents/`): regole su calcolo per esteso e fonti mancanti dichiarate anche in `agents/_shared/evaluatore.md`; nel prompt di Tony Stark chiavi inglesi di `costEstimate` distinte dai campi italiani del payload. Poi un terzo giro di evals reali (serve l'ok di Giovanni).
 
 ## Chat della squadra (richiesta di Giovanni, 2026-12-19)
 

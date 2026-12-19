@@ -149,6 +149,19 @@ export const RubricCriterion = z.object({
 });
 export type RubricCriterion = z.infer<typeof RubricCriterion>;
 
+/**
+ * Descrittori dei livelli 1–5 della rubrica (`agents/<slug>/evals/rubrica.json`, contratti 1.3): li usano il
+ * revisore interno del runner (fase `critique`) e l'evaluatore degli evals, così giudicano con la stessa scala.
+ * `criteri` ha per chiave l'id del criterio del manifest e per valore i descrittori ("1".."5").
+ */
+export const AgentRubricFile = z.object({
+  agente: z.string(),
+  soglia: z.number().min(1).max(5),
+  nota: z.string().optional(),
+  criteri: z.record(z.string(), z.record(z.string(), z.string())),
+});
+export type AgentRubricFile = z.infer<typeof AgentRubricFile>;
+
 /** Soglia minima su ogni criterio perché una consegna arrivi al Capo. */
 export const MIN_RUBRIC_SCORE = 4.5;
 /** Tentativi massimi del ciclo bozza → autocritica → revisione. */

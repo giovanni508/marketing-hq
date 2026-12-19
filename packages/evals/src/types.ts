@@ -1,3 +1,4 @@
+import { AgentRubricFile } from '@hq/core';
 import { z } from 'zod';
 
 /** Verdetti dell'evaluatore (`agents/_shared/evaluatore.md`). */
@@ -6,13 +7,8 @@ export type Verdict = z.infer<typeof Verdict>;
 
 export const SOGLIA_DEFAULT = 4.5;
 
-/** Rubrica con i descrittori dei livelli 1-5 (`agents/<slug>/evals/rubrica.json`). */
-export const RubricFile = z.object({
-  agente: z.string(),
-  soglia: z.number().min(1).max(5),
-  nota: z.string().optional(),
-  criteri: z.record(z.string(), z.record(z.string(), z.string())),
-});
+/** Rubrica con i descrittori dei livelli 1-5 (`agents/<slug>/evals/rubrica.json`): lo schema sta nei contratti del core. */
+export const RubricFile = AgentRubricFile;
 export type RubricFile = z.infer<typeof RubricFile>;
 
 /** Caso di eval (`agents/<slug>/evals/casi/*.json`). */
@@ -119,6 +115,11 @@ export interface CaseResult {
     warnings: string[];
     qualityPassed: boolean | null;
   } | null;
+  /**
+   * Giudizi del revisore interno del Runner (fase `critique`) per ogni tentativo, e l'ultima consegna se l'agente
+   * non ha consegnato (es. `quality_failed`). Null se l'agente non è stato rilanciato.
+   */
+  internalReview: InternalReview | null;
   models: ModelUse[];
   tokens: TokenUsage;
   durationMs: number;
@@ -126,6 +127,25 @@ export interface CaseResult {
   /** Strumenti di scrittura MCP concessi per errore (deve essere vuoto) e altre violazioni della guardia. */
   safetyViolations: string[];
   error: string | null;
+}
+
+export interface InternalReviewAttempt {
+  attempt: number;
+  phase: string;
+  model: string;
+  passed: boolean;
+  /** Null: nessun voto (consegna fuori formato, revisore non previsto o risposta non valida). */
+  scores: Record<string, number> | null;
+  evidence: Record<string, string>;
+  /** Correzioni del revisore (o problemi di formato della consegna). */
+  fixes: string[];
+  failed: string[];
+}
+
+export interface InternalReview {
+  attempts: InternalReviewAttempt[];
+  /** Ultima consegna dell'agente, solo se non è arrivata al Capo. */
+  lastDeliverable: string | null;
 }
 
 export interface SuiteReport {

@@ -1,10 +1,47 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { CaseResult, SuiteReport } from './types.ts';
+import type { CaseResult, InternalReview, SuiteReport } from './types.ts';
 
 const fmt = (n: number): string => n.toFixed(1).replace('.', ',');
 const ms = (n: number): string => (n < 1000 ? `${n} ms` : `${(n / 1000).toFixed(1).replace('.', ',')} s`);
 const cell = (s: string): string => s.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+
+/** Recinto di codice più lungo di ogni sequenza di backtick del testo (la consegna contiene già ```json hq-output). */
+function fenced(text: string): string {
+  const longest = Math.max(2, ...[...text.matchAll(/`+/g)].map((m) => m[0].length));
+  const fence = '`'.repeat(longest + 1);
+  return `${fence}text\n${text}\n${fence}`;
+}
+
+/** Giudizi del revisore interno per tentativo e, se l'agente non ha consegnato, l'ultima consegna. */
+function internalReviewSection(rev: InternalReview, show: boolean): string[] {
+  if (!show) return [];
+  const lines = ['', 'Revisore interno del Runner, per tentativo:', ''];
+  for (const a of rev.attempts) {
+    const voti = a.scores
+      ? Object.entries(a.scores)
+          .map(([id, v]) => `${id} ${fmt(v)}${a.failed.includes(id) ? ' ✗' : ''}`)
+          .join(', ')
+      : a.failed.length > 0
+        ? `nessun voto (${a.failed.join(', ')})`
+        : 'nessun voto';
+    lines.push(
+      `- Tentativo ${a.attempt} (${a.phase}, ${a.model}): **${a.passed ? 'superato' : 'bocciato'}** · ${voti}`,
+    );
+    for (const [id, why] of Object.entries(a.evidence)) lines.push(`  - ${id}: ${cell(why)}`);
+    for (const f of a.fixes) lines.push(`  - Correzione: ${cell(f)}`);
+  }
+  if (rev.lastDeliverable !== null)
+    lines.push(
+      '',
+      '<details><summary>Ultima consegna (non arrivata al Capo)</summary>',
+      '',
+      fenced(rev.lastDeliverable),
+      '',
+      '</details>',
+    );
+  return lines;
+}
 
 function caseSection(r: CaseResult): string {
   const c = r.comparison;
@@ -42,6 +79,14 @@ function caseSection(r: CaseResult): string {
     }
   }
   if (r.fixes.length > 0) lines.push('', 'Correzioni richieste:', ...r.fixes.map((f) => `- ${f}`));
+  // i tentativi del revisore interno si mostrano quando c'è stata almeno una bocciatura
+  if (r.internalReview)
+    lines.push(
+      ...internalReviewSection(
+        r.internalReview,
+        r.internalReview.lastDeliverable !== null || r.internalReview.attempts.some((a) => !a.passed),
+      ),
+    );
   return lines.join('\n');
 }
 
