@@ -33,7 +33,9 @@
           "type": "event",
           "event": "run.finished"
         },
-        "tools": ["hq-memory"],
+        "tools": [
+          "hq-memory"
+        ],
         "level": "read",
         "phase1": "active",
         "defaultEnabled": true,
@@ -55,7 +57,9 @@
           "cron": "0 2 * * *",
           "timezone": "Europe/Rome"
         },
-        "tools": ["hq-memory"],
+        "tools": [
+          "hq-memory"
+        ],
         "level": "draft",
         "phase1": "coming_soon",
         "defaultEnabled": false,
@@ -70,7 +74,10 @@
           "type": "event",
           "event": "client.created"
         },
-        "tools": ["web", "google-drive"],
+        "tools": [
+          "web",
+          "google-drive"
+        ],
         "level": "draft",
         "phase1": "active",
         "defaultEnabled": true,
@@ -88,7 +95,9 @@
           "cron": "0 3 * * 0",
           "timezone": "Europe/Rome"
         },
-        "tools": ["evals"],
+        "tools": [
+          "evals"
+        ],
         "level": "draft",
         "phase1": "coming_soon",
         "defaultEnabled": false,
@@ -109,13 +118,23 @@
           "items": {
             "type": "string"
           },
-          "default": ["da rispondere", "da leggere", "fatture", "newsletter"]
+          "default": [
+            "da rispondere",
+            "da leggere",
+            "fatture",
+            "newsletter"
+          ]
         }
       },
       "additionalProperties": false
     },
     "optionDefaults": {
-      "etichette_inbox": ["da rispondere", "da leggere", "fatture", "newsletter"]
+      "etichette_inbox": [
+        "da rispondere",
+        "da leggere",
+        "fatture",
+        "newsletter"
+      ]
     },
     "automations": [
       {
@@ -127,7 +146,9 @@
           "cron": "30 7 * * 1-5",
           "timezone": "Europe/Rome"
         },
-        "tools": ["gmail"],
+        "tools": [
+          "gmail"
+        ],
         "level": "draft",
         "phase1": "coming_soon",
         "defaultEnabled": false,
@@ -143,7 +164,9 @@
           "cron": "0 19 * * *",
           "timezone": "Europe/Rome"
         },
-        "tools": ["google-drive"],
+        "tools": [
+          "google-drive"
+        ],
         "level": "action",
         "phase1": "coming_soon",
         "defaultEnabled": false,
@@ -159,7 +182,10 @@
           "cron": "0 18 * * 1-5",
           "timezone": "Europe/Rome"
         },
-        "tools": ["ghl", "gmail"],
+        "tools": [
+          "ghl",
+          "gmail"
+        ],
         "level": "action",
         "phase1": "coming_soon",
         "defaultEnabled": false,
@@ -173,7 +199,9 @@
         "trigger": {
           "type": "manual"
         },
-        "tools": ["google-drive"],
+        "tools": [
+          "google-drive"
+        ],
         "level": "draft",
         "phase1": "coming_soon",
         "defaultEnabled": false,
@@ -213,7 +241,11 @@
           "cron": "0 7 1 * *",
           "timezone": "Europe/Rome"
         },
-        "tools": ["meta-ads", "ghl", "google-drive"],
+        "tools": [
+          "meta-ads",
+          "ghl",
+          "google-drive"
+        ],
         "level": "draft",
         "phase1": "coming_soon",
         "defaultEnabled": false,
@@ -229,7 +261,10 @@
           "cron": "0 8 * * 1",
           "timezone": "Europe/Rome"
         },
-        "tools": ["ghl", "meta-ads"],
+        "tools": [
+          "ghl",
+          "meta-ads"
+        ],
         "level": "draft",
         "phase1": "coming_soon",
         "defaultEnabled": false,
@@ -245,7 +280,10 @@
           "cron": "0 8 2 * *",
           "timezone": "Europe/Rome"
         },
-        "tools": ["ghl", "meta-ads"],
+        "tools": [
+          "ghl",
+          "meta-ads"
+        ],
         "level": "read",
         "phase1": "coming_soon",
         "defaultEnabled": false,
@@ -261,7 +299,10 @@
           "cron": "0 8 * * *",
           "timezone": "Europe/Rome"
         },
-        "tools": ["meta-ads", "ghl"],
+        "tools": [
+          "meta-ads",
+          "ghl"
+        ],
         "level": "read",
         "phase1": "coming_soon",
         "defaultEnabled": false,
@@ -306,7 +347,10 @@
           "cron": "0 8 * * 1",
           "timezone": "Europe/Rome"
         },
-        "tools": ["web", "meta-ads"],
+        "tools": [
+          "web",
+          "meta-ads"
+        ],
         "level": "draft",
         "phase1": "coming_soon",
         "defaultEnabled": false,
@@ -324,7 +368,9 @@
           "cron": "0 7 * * *",
           "timezone": "Europe/Rome"
         },
-        "tools": ["meta-ads"],
+        "tools": [
+          "meta-ads"
+        ],
         "level": "read",
         "phase1": "coming_soon",
         "defaultEnabled": false,
@@ -342,7 +388,9 @@
           "cron": "0 9 * * 2",
           "timezone": "Europe/Rome"
         },
-        "tools": ["web"],
+        "tools": [
+          "web"
+        ],
         "level": "draft",
         "phase1": "coming_soon",
         "defaultEnabled": false,
@@ -356,7 +404,10 @@
         "trigger": {
           "type": "manual"
         },
-        "tools": ["web", "meta-ads"],
+        "tools": [
+          "web",
+          "meta-ads"
+        ],
         "level": "draft",
         "phase1": "coming_soon",
         "defaultEnabled": false,
@@ -412,7 +463,15 @@
     "optionDefaults": {
       "ora_invio": "08:00",
       "max_priorita": 5,
-      "sezioni": ["agenda", "approvazioni", "lead", "kpi-meta", "recensioni", "materiali-drive", "priorita"]
+      "sezioni": [
+        "agenda",
+        "approvazioni",
+        "lead",
+        "kpi-meta",
+        "recensioni",
+        "materiali-drive",
+        "priorita"
+      ]
     },
     "automations": [
       {
@@ -424,7 +483,12 @@
           "cron": "0 8 * * 1-5",
           "timezone": "Europe/Rome"
         },
-        "tools": ["ghl", "meta-ads", "google-calendar", "google-drive"],
+        "tools": [
+          "ghl",
+          "meta-ads",
+          "google-calendar",
+          "google-drive"
+        ],
         "level": "read",
         "phase1": "active",
         "defaultEnabled": true,
@@ -443,7 +507,9 @@
           "cron": "0 17 * * 5",
           "timezone": "Europe/Rome"
         },
-        "tools": ["*"],
+        "tools": [
+          "*"
+        ],
         "level": "draft",
         "phase1": "active",
         "defaultEnabled": true,
@@ -459,13 +525,18 @@
           "cron": "0 * * * *",
           "timezone": "Europe/Rome"
         },
-        "tools": ["google-drive"],
+        "tools": [
+          "google-drive"
+        ],
         "level": "read",
         "phase1": "active",
         "defaultEnabled": true,
         "outputFolder": "06_Report/Briefing",
         "options": {
-          "cartelle": ["01_Materiali cliente", "02_Brand"]
+          "cartelle": [
+            "01_Materiali cliente",
+            "02_Brand"
+          ]
         }
       }
     ]
@@ -493,7 +564,10 @@
         "metodo_pubblicazione": {
           "type": "string",
           "title": "Come si pubblica la risposta approvata",
-          "enum": ["manuale", "google-business-api"],
+          "enum": [
+            "manuale",
+            "google-business-api"
+          ],
           "default": "manuale"
         },
         "link_recensioni": {
@@ -527,7 +601,9 @@
           "cron": "0 9 * * *",
           "timezone": "Europe/Rome"
         },
-        "tools": ["ghl"],
+        "tools": [
+          "ghl"
+        ],
         "level": "action",
         "phase1": "active",
         "defaultEnabled": true,
@@ -547,7 +623,9 @@
           "cron": "0 * * * *",
           "timezone": "Europe/Rome"
         },
-        "tools": ["ghl"],
+        "tools": [
+          "ghl"
+        ],
         "level": "read",
         "phase1": "active",
         "defaultEnabled": true,
@@ -565,7 +643,9 @@
           "type": "event",
           "event": "ghl.appointment_completed"
         },
-        "tools": ["ghl"],
+        "tools": [
+          "ghl"
+        ],
         "level": "action",
         "phase1": "active",
         "defaultEnabled": false,
@@ -585,7 +665,10 @@
           "cron": "0 8 1 * *",
           "timezone": "Europe/Rome"
         },
-        "tools": ["ghl", "google-drive"],
+        "tools": [
+          "ghl",
+          "google-drive"
+        ],
         "level": "draft",
         "phase1": "active",
         "defaultEnabled": true,
@@ -604,13 +687,17 @@
           "items": {
             "type": "string"
           },
-          "default": ["en"]
+          "default": [
+            "en"
+          ]
         }
       },
       "additionalProperties": false
     },
     "optionDefaults": {
-      "lingue_destinazione": ["en"]
+      "lingue_destinazione": [
+        "en"
+      ]
     },
     "automations": [
       {
@@ -620,7 +707,9 @@
         "trigger": {
           "type": "manual"
         },
-        "tools": ["hq-memory"],
+        "tools": [
+          "hq-memory"
+        ],
         "level": "draft",
         "phase1": "coming_soon",
         "defaultEnabled": false,
@@ -634,7 +723,9 @@
         "trigger": {
           "type": "manual"
         },
-        "tools": ["hq-memory"],
+        "tools": [
+          "hq-memory"
+        ],
         "level": "draft",
         "phase1": "coming_soon",
         "defaultEnabled": false,
@@ -649,7 +740,9 @@
           "type": "event",
           "event": "draft.approved"
         },
-        "tools": ["hq-memory"],
+        "tools": [
+          "hq-memory"
+        ],
         "level": "read",
         "phase1": "coming_soon",
         "defaultEnabled": false,
@@ -685,7 +778,9 @@
         "trigger": {
           "type": "manual"
         },
-        "tools": ["elevenlabs"],
+        "tools": [
+          "elevenlabs"
+        ],
         "level": "spend",
         "phase1": "coming_soon",
         "defaultEnabled": false,
@@ -699,7 +794,10 @@
         "trigger": {
           "type": "manual"
         },
-        "tools": ["elevenlabs", "ghl"],
+        "tools": [
+          "elevenlabs",
+          "ghl"
+        ],
         "level": "spend",
         "phase1": "coming_soon",
         "defaultEnabled": false,
@@ -713,7 +811,9 @@
         "trigger": {
           "type": "manual"
         },
-        "tools": ["elevenlabs"],
+        "tools": [
+          "elevenlabs"
+        ],
         "level": "draft",
         "phase1": "coming_soon",
         "defaultEnabled": false,
@@ -761,7 +861,9 @@
           "type": "after_approval",
           "of": "stephen-strange.email-e-sequenze"
         },
-        "tools": ["ghl"],
+        "tools": [
+          "ghl"
+        ],
         "level": "action",
         "phase1": "coming_soon",
         "defaultEnabled": false,
@@ -775,7 +877,9 @@
         "trigger": {
           "type": "manual"
         },
-        "tools": ["ghl"],
+        "tools": [
+          "ghl"
+        ],
         "level": "action",
         "phase1": "coming_soon",
         "defaultEnabled": false,
@@ -789,7 +893,9 @@
         "trigger": {
           "type": "manual"
         },
-        "tools": ["ghl"],
+        "tools": [
+          "ghl"
+        ],
         "level": "action",
         "phase1": "coming_soon",
         "defaultEnabled": false,
@@ -804,7 +910,9 @@
           "type": "after_approval",
           "of": "stephen-strange.funnel-completo"
         },
-        "tools": ["ghl"],
+        "tools": [
+          "ghl"
+        ],
         "level": "action",
         "phase1": "coming_soon",
         "defaultEnabled": false,
@@ -818,7 +926,9 @@
         "trigger": {
           "type": "manual"
         },
-        "tools": ["ghl"],
+        "tools": [
+          "ghl"
+        ],
         "level": "action",
         "phase1": "coming_soon",
         "defaultEnabled": false,
@@ -833,7 +943,9 @@
           "type": "event",
           "event": "ghl.build_completed"
         },
-        "tools": ["ghl"],
+        "tools": [
+          "ghl"
+        ],
         "level": "draft",
         "phase1": "coming_soon",
         "defaultEnabled": false,
@@ -850,7 +962,9 @@
           "type": "after_approval",
           "of": "giovanni.test-end-to-end"
         },
-        "tools": ["ghl"],
+        "tools": [
+          "ghl"
+        ],
         "level": "action",
         "phase1": "coming_soon",
         "defaultEnabled": false,
@@ -866,7 +980,9 @@
           "cron": "0 9 3 * *",
           "timezone": "Europe/Rome"
         },
-        "tools": ["ghl"],
+        "tools": [
+          "ghl"
+        ],
         "level": "read",
         "phase1": "coming_soon",
         "defaultEnabled": false,
@@ -884,7 +1000,9 @@
           "title": "Casi con risposta automatica abilitata dal Capo",
           "items": {
             "type": "string",
-            "enum": ["ringraziamento-commento-positivo"]
+            "enum": [
+              "ringraziamento-commento-positivo"
+            ]
           },
           "default": []
         },
@@ -913,7 +1031,9 @@
           "cron": "15 * * * *",
           "timezone": "Europe/Rome"
         },
-        "tools": ["meta-ads"],
+        "tools": [
+          "meta-ads"
+        ],
         "level": "action",
         "phase1": "coming_soon",
         "defaultEnabled": false,
@@ -931,7 +1051,9 @@
           "cron": "15 * * * *",
           "timezone": "Europe/Rome"
         },
-        "tools": ["meta-ads"],
+        "tools": [
+          "meta-ads"
+        ],
         "level": "draft",
         "phase1": "coming_soon",
         "defaultEnabled": false,
@@ -949,7 +1071,9 @@
           "cron": "15 * * * *",
           "timezone": "Europe/Rome"
         },
-        "tools": ["meta-ads"],
+        "tools": [
+          "meta-ads"
+        ],
         "level": "action",
         "phase1": "coming_soon",
         "defaultEnabled": false,
@@ -967,7 +1091,10 @@
           "cron": "0 10 * * 4",
           "timezone": "Europe/Rome"
         },
-        "tools": ["web", "meta-ads"],
+        "tools": [
+          "web",
+          "meta-ads"
+        ],
         "level": "draft",
         "phase1": "coming_soon",
         "defaultEnabled": false,
@@ -982,7 +1109,10 @@
           "type": "after_approval",
           "of": "wanda-maximoff.piano-editoriale"
         },
-        "tools": ["higgsfield", "muapi"],
+        "tools": [
+          "higgsfield",
+          "muapi"
+        ],
         "level": "spend",
         "phase1": "coming_soon",
         "defaultEnabled": false,
@@ -998,7 +1128,10 @@
           "cron": "0 16 * * 5",
           "timezone": "Europe/Rome"
         },
-        "tools": ["meta-ads", "hq-memory"],
+        "tools": [
+          "meta-ads",
+          "hq-memory"
+        ],
         "level": "draft",
         "phase1": "coming_soon",
         "defaultEnabled": false,
@@ -1038,7 +1171,10 @@
         "trigger": {
           "type": "manual"
         },
-        "tools": ["ghl", "google-drive"],
+        "tools": [
+          "ghl",
+          "google-drive"
+        ],
         "level": "draft",
         "phase1": "coming_soon",
         "defaultEnabled": false,
@@ -1052,7 +1188,9 @@
         "trigger": {
           "type": "manual"
         },
-        "tools": ["ghl"],
+        "tools": [
+          "ghl"
+        ],
         "level": "action",
         "phase1": "coming_soon",
         "defaultEnabled": false,
@@ -1068,7 +1206,9 @@
           "cron": "0 9 * * 1",
           "timezone": "Europe/Rome"
         },
-        "tools": ["ghl"],
+        "tools": [
+          "ghl"
+        ],
         "level": "action",
         "phase1": "coming_soon",
         "defaultEnabled": false,
@@ -1086,7 +1226,9 @@
           "cron": "0 8 * * 1",
           "timezone": "Europe/Rome"
         },
-        "tools": ["ghl"],
+        "tools": [
+          "ghl"
+        ],
         "level": "read",
         "phase1": "coming_soon",
         "defaultEnabled": false,
@@ -1120,7 +1262,9 @@
         "trigger": {
           "type": "manual"
         },
-        "tools": ["agents"],
+        "tools": [
+          "agents"
+        ],
         "level": "draft",
         "phase1": "coming_soon",
         "defaultEnabled": false,
@@ -1135,7 +1279,10 @@
           "type": "event",
           "event": "client.created"
         },
-        "tools": ["google-drive", "agents"],
+        "tools": [
+          "google-drive",
+          "agents"
+        ],
         "level": "draft",
         "phase1": "coming_soon",
         "defaultEnabled": false,
@@ -1175,7 +1322,9 @@
           "cron": "0 9 * * *",
           "timezone": "Europe/Rome"
         },
-        "tools": ["meta-ads"],
+        "tools": [
+          "meta-ads"
+        ],
         "level": "read",
         "phase1": "coming_soon",
         "defaultEnabled": false,
@@ -1191,7 +1340,9 @@
           "cron": "30 9 * * *",
           "timezone": "Europe/Rome"
         },
-        "tools": ["meta-ads"],
+        "tools": [
+          "meta-ads"
+        ],
         "level": "spend",
         "phase1": "coming_soon",
         "defaultEnabled": false,
@@ -1207,7 +1358,9 @@
           "cron": "0 * * * *",
           "timezone": "Europe/Rome"
         },
-        "tools": ["meta-ads"],
+        "tools": [
+          "meta-ads"
+        ],
         "level": "read",
         "phase1": "coming_soon",
         "defaultEnabled": false,
@@ -1225,7 +1378,9 @@
           "type": "after_approval",
           "of": "oliver-queen.ribilanciamento-budget"
         },
-        "tools": ["meta-ads"],
+        "tools": [
+          "meta-ads"
+        ],
         "level": "action",
         "phase1": "coming_soon",
         "defaultEnabled": false,
@@ -1271,7 +1426,9 @@
           "cron": "0 9 1 * *",
           "timezone": "Europe/Rome"
         },
-        "tools": ["web"],
+        "tools": [
+          "web"
+        ],
         "level": "draft",
         "phase1": "coming_soon",
         "defaultEnabled": false,
@@ -1287,7 +1444,9 @@
           "cron": "0 10 1 * *",
           "timezone": "Europe/Rome"
         },
-        "tools": ["web"],
+        "tools": [
+          "web"
+        ],
         "level": "draft",
         "phase1": "coming_soon",
         "defaultEnabled": false,
@@ -1305,7 +1464,9 @@
           "cron": "0 10 * * 3",
           "timezone": "Europe/Rome"
         },
-        "tools": ["google-business"],
+        "tools": [
+          "google-business"
+        ],
         "level": "action",
         "phase1": "coming_soon",
         "defaultEnabled": false,
@@ -1321,7 +1482,9 @@
           "cron": "0 7 * * 1",
           "timezone": "Europe/Rome"
         },
-        "tools": ["web"],
+        "tools": [
+          "web"
+        ],
         "level": "read",
         "phase1": "coming_soon",
         "defaultEnabled": false,
@@ -1339,7 +1502,12 @@
         "obiettivo": {
           "type": "string",
           "title": "Obiettivo",
-          "enum": ["lead", "vendita", "prenotazione", "iscrizione"],
+          "enum": [
+            "lead",
+            "vendita",
+            "prenotazione",
+            "iscrizione"
+          ],
           "default": "lead"
         },
         "offerta": {
@@ -1364,7 +1532,10 @@
         "trigger": {
           "type": "manual"
         },
-        "tools": ["web", "playbook"],
+        "tools": [
+          "web",
+          "playbook"
+        ],
         "level": "draft",
         "phase1": "coming_soon",
         "defaultEnabled": false,
@@ -1378,7 +1549,10 @@
         "trigger": {
           "type": "manual"
         },
-        "tools": ["playbook", "hq-memory"],
+        "tools": [
+          "playbook",
+          "hq-memory"
+        ],
         "level": "draft",
         "phase1": "coming_soon",
         "defaultEnabled": false,
@@ -1392,7 +1566,10 @@
         "trigger": {
           "type": "manual"
         },
-        "tools": ["playbook", "google-drive"],
+        "tools": [
+          "playbook",
+          "google-drive"
+        ],
         "level": "draft",
         "phase1": "coming_soon",
         "defaultEnabled": false,
@@ -1406,7 +1583,9 @@
         "trigger": {
           "type": "manual"
         },
-        "tools": ["web"],
+        "tools": [
+          "web"
+        ],
         "level": "draft",
         "phase1": "coming_soon",
         "defaultEnabled": false,
@@ -1424,9 +1603,17 @@
           "title": "Canali",
           "items": {
             "type": "string",
-            "enum": ["email", "whatsapp", "sms", "chat"]
+            "enum": [
+              "email",
+              "whatsapp",
+              "sms",
+              "chat"
+            ]
           },
-          "default": ["email", "whatsapp"]
+          "default": [
+            "email",
+            "whatsapp"
+          ]
         },
         "orari_risposta": {
           "type": "string",
@@ -1437,7 +1624,10 @@
       "additionalProperties": false
     },
     "optionDefaults": {
-      "canali": ["email", "whatsapp"],
+      "canali": [
+        "email",
+        "whatsapp"
+      ],
       "orari_risposta": "lun-ven 9-19"
     },
     "automations": [
@@ -1450,7 +1640,9 @@
           "cron": "0 * * * *",
           "timezone": "Europe/Rome"
         },
-        "tools": ["ghl"],
+        "tools": [
+          "ghl"
+        ],
         "level": "draft",
         "phase1": "coming_soon",
         "defaultEnabled": false,
@@ -1466,13 +1658,20 @@
           "cron": "0 * * * *",
           "timezone": "Europe/Rome"
         },
-        "tools": ["ghl"],
+        "tools": [
+          "ghl"
+        ],
         "level": "read",
         "phase1": "coming_soon",
         "defaultEnabled": false,
         "outputFolder": null,
         "options": {
-          "etichette": ["urgente", "commerciale", "assistenza", "spam"]
+          "etichette": [
+            "urgente",
+            "commerciale",
+            "assistenza",
+            "spam"
+          ]
         }
       },
       {
@@ -1484,7 +1683,9 @@
           "cron": "0 10 * * 1-5",
           "timezone": "Europe/Rome"
         },
-        "tools": ["ghl"],
+        "tools": [
+          "ghl"
+        ],
         "level": "action",
         "phase1": "coming_soon",
         "defaultEnabled": false,
@@ -1502,7 +1703,9 @@
           "type": "event",
           "event": "ghl.handoff_needed"
         },
-        "tools": ["ghl"],
+        "tools": [
+          "ghl"
+        ],
         "level": "read",
         "phase1": "coming_soon",
         "defaultEnabled": false,
@@ -1518,7 +1721,13 @@
         "obiettivo": {
           "type": "string",
           "title": "Obiettivo della campagna",
-          "enum": ["lead", "vendite", "traffico", "notorieta", "messaggi"],
+          "enum": [
+            "lead",
+            "vendite",
+            "traffico",
+            "notorieta",
+            "messaggi"
+          ],
           "default": "lead"
         },
         "offerta": {
@@ -1541,9 +1750,16 @@
           "title": "Formati Meta",
           "items": {
             "type": "string",
-            "enum": ["1080x1080", "1080x1350", "1080x1920"]
+            "enum": [
+              "1080x1080",
+              "1080x1350",
+              "1080x1920"
+            ]
           },
-          "default": ["1080x1350", "1080x1920"]
+          "default": [
+            "1080x1350",
+            "1080x1920"
+          ]
         },
         "includi_creativita": {
           "type": "boolean",
@@ -1561,7 +1777,10 @@
     "optionDefaults": {
       "obiettivo": "lead",
       "numero_varianti": 3,
-      "formati": ["1080x1350", "1080x1920"],
+      "formati": [
+        "1080x1350",
+        "1080x1920"
+      ],
       "includi_creativita": false,
       "modello_immagini": "migliore disponibile"
     },
@@ -1573,7 +1792,10 @@
         "trigger": {
           "type": "manual"
         },
-        "tools": ["hq-memory", "playbook"],
+        "tools": [
+          "hq-memory",
+          "playbook"
+        ],
         "level": "draft",
         "phase1": "active",
         "defaultEnabled": true,
@@ -1590,13 +1812,19 @@
         "trigger": {
           "type": "manual"
         },
-        "tools": ["higgsfield", "muapi"],
+        "tools": [
+          "higgsfield",
+          "muapi"
+        ],
         "level": "spend",
         "phase1": "active",
         "defaultEnabled": true,
         "outputFolder": "03_Marketing/Ads Meta",
         "options": {
-          "formati": ["1080x1350", "1080x1920"],
+          "formati": [
+            "1080x1350",
+            "1080x1920"
+          ],
           "controllo_visivo": true
         }
       },
@@ -1607,7 +1835,10 @@
         "trigger": {
           "type": "manual"
         },
-        "tools": ["higgsfield", "muapi"],
+        "tools": [
+          "higgsfield",
+          "muapi"
+        ],
         "level": "spend",
         "phase1": "active",
         "defaultEnabled": true,
@@ -1625,7 +1856,9 @@
           "type": "event",
           "event": "meta.ctr_drop"
         },
-        "tools": ["meta-ads"],
+        "tools": [
+          "meta-ads"
+        ],
         "level": "draft",
         "phase1": "active",
         "defaultEnabled": true,
@@ -1644,7 +1877,9 @@
           "type": "after_approval",
           "of": "tony-stark.pacchetto-annunci"
         },
-        "tools": ["meta-ads"],
+        "tools": [
+          "meta-ads"
+        ],
         "level": "action",
         "phase1": "active",
         "defaultEnabled": true,
@@ -1691,7 +1926,9 @@
           "cron": "*/15 * * * *",
           "timezone": "Europe/Rome"
         },
-        "tools": ["*"],
+        "tools": [
+          "*"
+        ],
         "level": "read",
         "phase1": "active",
         "defaultEnabled": true,
@@ -1712,7 +1949,10 @@
           "cron": "0 9 * * 1",
           "timezone": "Europe/Rome"
         },
-        "tools": ["supabase", "*"],
+        "tools": [
+          "supabase",
+          "*"
+        ],
         "level": "read",
         "phase1": "coming_soon",
         "defaultEnabled": false,
@@ -1732,9 +1972,15 @@
           "title": "Canali",
           "items": {
             "type": "string",
-            "enum": ["facebook", "instagram"]
+            "enum": [
+              "facebook",
+              "instagram"
+            ]
           },
-          "default": ["facebook", "instagram"]
+          "default": [
+            "facebook",
+            "instagram"
+          ]
         },
         "post_a_settimana": {
           "type": "integer",
@@ -1762,7 +2008,10 @@
       "additionalProperties": false
     },
     "optionDefaults": {
-      "canali": ["facebook", "instagram"],
+      "canali": [
+        "facebook",
+        "instagram"
+      ],
       "post_a_settimana": 3,
       "reel_al_mese": 4,
       "temi_fissi": []
@@ -1777,7 +2026,10 @@
           "cron": "0 9 24 * *",
           "timezone": "Europe/Rome"
         },
-        "tools": ["hq-memory", "playbook"],
+        "tools": [
+          "hq-memory",
+          "playbook"
+        ],
         "level": "draft",
         "phase1": "coming_soon",
         "defaultEnabled": false,
@@ -1794,7 +2046,10 @@
           "type": "after_approval",
           "of": "wanda-maximoff.piano-editoriale"
         },
-        "tools": ["higgsfield", "muapi"],
+        "tools": [
+          "higgsfield",
+          "muapi"
+        ],
         "level": "spend",
         "phase1": "coming_soon",
         "defaultEnabled": false,
@@ -1809,7 +2064,9 @@
           "type": "after_approval",
           "of": "wanda-maximoff.visual-e-caption"
         },
-        "tools": ["meta-ads"],
+        "tools": [
+          "meta-ads"
+        ],
         "level": "action",
         "phase1": "coming_soon",
         "defaultEnabled": false,
@@ -1828,7 +2085,9 @@
           "cron": "0 9 * * 1",
           "timezone": "Europe/Rome"
         },
-        "tools": ["meta-ads"],
+        "tools": [
+          "meta-ads"
+        ],
         "level": "draft",
         "phase1": "coming_soon",
         "defaultEnabled": false,
