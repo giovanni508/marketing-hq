@@ -39,14 +39,16 @@
       "level": "action",
       "connector": "ghl",
       "publishes": true,
-      "operation": "ghl.replyToReview"
+      "operation": "ghl.replyToReview",
+      "inputSchema": { "type": "object", "properties": { "testo": { "type": "string" } } }
     },
     {
       "id": "richiesta-recensione",
       "name": "Richiesta di recensione",
       "level": "action",
       "connector": "ghl",
-      "operation": "ghl.sendReviewRequest"
+      "operation": "ghl.sendReviewRequest",
+      "inputSchema": { "type": "object", "properties": { "testo": { "type": "string" } } }
     }
   ],
   "automations": [

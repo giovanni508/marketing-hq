@@ -47,7 +47,45 @@
       "level": "action",
       "connector": "meta-ads",
       "publishes": true,
-      "operation": "meta-ads.publishPost"
+      "operation": "meta-ads.publishPost",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "channel": {
+            "type": "string",
+            "enum": ["facebook", "instagram"]
+          },
+          "pageOrIgId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "caption": {
+            "type": "string",
+            "minLength": 1
+          },
+          "mediaUrls": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "scheduledAt": {
+            "type": "string",
+            "description": "Data e ora programmate (ISO 8601)"
+          },
+          "socialPlanId": {
+            "type": "string"
+          },
+          "postId": {
+            "type": "string"
+          },
+          "itemRef": {
+            "type": "string"
+          }
+        },
+        "required": ["channel", "pageOrIgId", "caption"],
+        "additionalProperties": false
+      }
     }
   ],
   "automations": [

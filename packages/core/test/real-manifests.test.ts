@@ -205,3 +205,63 @@ describe('modifica di una bozza da chi approva', () => {
     expect(payloadCoherenceIssue(before)).toBeNull();
   });
 });
+
+describe('crea-workflow-bozza: source e settings sono oggetti chiusi', () => {
+  const KEY = 'giovanni.crea-workflow-bozza';
+  const mutate = (path: string, patch: Record<string, unknown>) => {
+    const p = clone(EX.esempi[KEY]) as Record<string, unknown>;
+    Object.assign(at(p, path), patch);
+    return p;
+  };
+  it('il corpo del prompt è conforme', () => expect(issues(KEY, EX.esempi[KEY])).toEqual([]));
+  it('un campo in più in source è rifiutato', () => {
+    expect(issues(KEY, mutate('mcp.params.body.source', { webhook: 'https://x.test' })).join('\n')).toMatch(
+      /webhook/,
+    );
+  });
+  it('un campo in più in settings (senderAddress) è rifiutato', () => {
+    expect(issues(KEY, mutate('mcp.params.body.settings', { senderAddress: 'a@b.it' })).join('\n')).toMatch(
+      /senderAddress/,
+    );
+  });
+  it('settings con tipo sbagliato è rifiutato', () => {
+    expect(issues(KEY, mutate('mcp.params.body.settings', { allowReEntry: 'si' })).length).toBeGreaterThan(0);
+  });
+});
+
+describe('wanda-maximoff.pubblica-post ha uno schema del payload', () => {
+  const KEY = 'wanda-maximoff.pubblica-post';
+  const good = {
+    channel: 'facebook',
+    pageOrIgId: 'page_1',
+    caption: 'Ciao',
+    mediaUrls: [],
+    socialPlanId: 'p',
+    postId: 'q',
+    itemRef: 'p1',
+  };
+  it('esiste ed è chiuso', () => {
+    expect(action(KEY).inputSchema).toBeTruthy();
+    expect(issues(KEY, good)).toEqual([]);
+    expect(issues(KEY, { ...good, extra: 1 }).join('\n')).toMatch(/extra/);
+    expect(issues(KEY, { ...good, caption: undefined }).length).toBeGreaterThan(0);
+  });
+});
+
+describe('tony-stark.creativita-statiche ha uno schema del payload (spesa: senza non si approva)', () => {
+  const KEY = 'tony-stark.creativita-statiche';
+  const good = {
+    idVarianti: ['v1', 'v2', 'v3'],
+    formati: ['1080x1350', '1080x1920'],
+    immagini: 6,
+    servizio: 'muapi',
+    modello: 'flux',
+  };
+  it('esiste ed è chiuso', () => {
+    expect(action(KEY).inputSchema).toBeTruthy();
+    expect(issues(KEY, good)).toEqual([]);
+    expect(issues(KEY, { ...good, extra: 1 }).join('\n')).toMatch(/extra/);
+    expect(issues(KEY, { ...good, immagini: 0 }).length).toBeGreaterThan(0);
+    expect(issues(KEY, { ...good, formati: ['640x480'] }).length).toBeGreaterThan(0);
+  });
+});

@@ -1,5 +1,6 @@
 import type { ActionSpec, Draft, GhlPort, Id, JsonValue, MetaAdsPort } from '../contracts/index.ts';
 import { type ActionGate, GateError, type GateTarget } from '../gate/gate.ts';
+import { draftPayloadIssues } from '../runner/draft-payload.ts';
 
 export interface GuardContext {
   workspaceId: Id;
@@ -122,6 +123,10 @@ function bindDraft(ctx: GuardContext, draft: Draft, operation: string, input: Re
   const payload = draft.payload;
   if (typeof payload !== 'object' || payload === null || Array.isArray(payload))
     throw mismatch('payload della bozza non verificabile');
+  // schema dell'azione: assente (azione/spesa) o non rispettato = chiamata bloccata
+  const schemaIssues = draftPayloadIssues(action, payload);
+  if (schemaIssues.length > 0)
+    throw mismatch(`payload non conforme allo schema dell'azione: ${schemaIssues.slice(0, 3).join('; ')}`);
   const check = BINDINGS[operation];
   if (!check) throw mismatch(`operazione "${operation}" senza controllo del contenuto: chiamata bloccata`);
   const why = check(payload, input);

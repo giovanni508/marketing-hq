@@ -107,6 +107,33 @@
         "service": "muapi",
         "unit": "image",
         "maxEur": 2.5
+      },
+      "inputSchema": {
+        "type": "object",
+        "description": "Generazione approvata: quante immagini, per quali varianti e formati, con quale servizio e modello (quelli della stima dei costi)",
+        "properties": {
+          "idVarianti": {
+            "type": "array",
+            "items": { "type": "string", "minLength": 1 },
+            "minItems": 1,
+            "description": "Id delle varianti del pacchetto annunci approvato"
+          },
+          "formati": {
+            "type": "array",
+            "items": { "type": "string", "enum": ["1080x1350", "1080x1920", "1080x1080"] },
+            "minItems": 1
+          },
+          "immagini": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 18,
+            "description": "Numero di immagini da generare (al massimo 6 varianti × 3 formati)"
+          },
+          "servizio": { "type": "string", "minLength": 1 },
+          "modello": { "type": "string", "minLength": 1 }
+        },
+        "required": ["idVarianti", "formati", "immagini", "servizio", "modello"],
+        "additionalProperties": false
       }
     },
     {

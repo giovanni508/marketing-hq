@@ -17,16 +17,24 @@ export class DraftPayloadError extends Error {
   }
 }
 
-/** Errori del payload contro lo schema completo dell'azione (anche dentro `mcp`). Vuoto = conforme. */
+/**
+ * Errori del payload contro lo schema completo dell'azione (anche dentro `mcp`). Vuoto = conforme.
+ * Fuori dalle run (approvazione, esecuzione, porte protette) un'azione `action`/`spend` senza `inputSchema` fallisce
+ * chiusa: niente schema = niente modo di sapere cosa si approva o si esegue.
+ */
 export function draftPayloadIssues(
-  action: Pick<ActionSpec, 'id' | 'inputSchema'>,
+  action: Pick<ActionSpec, 'id' | 'inputSchema'> & Partial<Pick<ActionSpec, 'level'>>,
   payload: JsonValue,
 ): string[] {
+  if (!action.inputSchema && (action.level === 'action' || action.level === 'spend'))
+    return [
+      `l'azione "${action.id}" (livello ${action.level}) non ha lo schema del payload (inputSchema): non si approva né si esegue senza`,
+    ];
   return checkPayload(action, payload);
 }
 
 export function assertDraftPayload(
-  action: Pick<ActionSpec, 'id' | 'inputSchema'>,
+  action: Pick<ActionSpec, 'id' | 'inputSchema'> & Partial<Pick<ActionSpec, 'level'>>,
   payload: JsonValue,
   stage: 'creazione' | 'approvazione' | 'esecuzione',
 ): void {

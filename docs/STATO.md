@@ -104,6 +104,16 @@ _Chiuse nel blocco di integrazione (`feat/integrazione`, decisioni 36–55)._
 - ✅ Server "claude.ai Higgsfield" per gli strumenti `meta_ads_*` (`toolServerNames`, decisione 77); ✅ schema completo del payload e id legati (74); ✅ coerenza della modifica (75); SMS nel gate di spesa (76): **tariffa SMS da verificare**.
 - **Richieste del frontend non fatte in questo blocco**: repository del DataStore per `listRunEvents`, `client_assignments`, `devices`, `feedback`, `job_queue`; tabelle e repository `agent_options` e `member_invites`. ✅ fatti: `sendReviewRequest` senza `canale`, coerenza SMS nel DataStore, scadenza dei job senza computer (decisione 79).
 
+### Correzioni della revisione di backend 2 (`feat/backend-3`, decisioni 81–88)
+
+- ✅ Conferma di spesa degli SMS nel lancio diretto: la dà chi lancia (81).
+- ✅ Pubblicazioni ferme dopo "da verificare" o `needs_device`: ripresa con chiave per tentativo, mai duplicati (82). **Resta**: chiamare `resumeExpiredPublications` dopo `expireUnclaimed` nel ciclo dello scheduler (non c'è ancora un ciclo che lo faccia); l'app deve usare `confirmPublicationOutcome` al posto di `drafts.confirmExecutionOutcome` per le pubblicazioni.
+- ✅ "Da verificare" non dipende da chi chiama dopo: flag di idempotenza salvato alla presa in carico, migrazione `20261219001100` (83).
+- ✅ Segmenti SMS con caratteri estesi GSM e UCS-2 (84).
+- ✅ Orario o didascalia cambiati nel piano approvato: bozza e job ricreati senza doppioni (85). **Proposta**: RPC `supersede_draft` solo Capo.
+- ✅ Schema chiuso di `crea-workflow-bozza`, schema di `pubblica-post` di Wanda, schema assente che fallisce chiuso fuori dalle run (86). **Da fare (prompt-engineer)**: schema per le 14 azioni `action`/`spend` che ne sono prive (elenco nella decisione 86), altrimenti non si approvano.
+- ✅ Elenco dei plugin riletto prima di ogni run di esecuzione (87); ✅ avvisi di lint; ✅ test instabile spiegato e reso deterministico (88).
+
 ### Da adeguare nel frontend (dal blocco di integrazione)
 
 - `launchAgent` → `AgentLaunchResult` (job in coda, run facoltativa); `orderToFury` → `{ reply, launch }` (decisione 52).

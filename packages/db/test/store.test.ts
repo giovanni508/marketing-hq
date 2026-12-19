@@ -354,6 +354,96 @@ describe('PgliteDataStore: le RLS valgono attraverso il DataStore', () => {
     expect(await capo.drafts.claimExecution(d.id)).toBeNull();
   });
 
+  it('"da verificare" non dipende da chi chiama dopo: il flag di idempotenza si salva alla prima presa in carico', async () => {
+    const d = await newDraft();
+    await capo.drafts.decide(d.id, { status: 'approved' });
+    const first = await capo.drafts.claimExecution(d.id, 300, { idempotent: false });
+    expect(first).toBeTruthy();
+    expect(
+      (
+        await root.db.pg.query<{ v: boolean | null }>(
+          `select execution_idempotent as v from drafts where id = $1`,
+          [d.id],
+        )
+      ).rows[0]?.v,
+    ).toBe(false);
+    await root.db.pg.query(
+      `update drafts set execution_lease_until = now() - interval '1 second' where id = $1`,
+      [d.id],
+    );
+    // chi chiama dopo dichiara l'idempotenza (per riprendere un'azione che non la ha): non basta
+    expect(await operatore.drafts.claimExecution(d.id, 300, { idempotent: true })).toBeNull();
+    expect((await capo.drafts.get(d.id))?.executionUnverifiedAt).toBeTruthy();
+    // il flag non si altera a mano, nemmeno da chi opera sul cliente
+    expect(
+      await errorOf(
+        root.db.asUser(U.operatore, (tx) =>
+          tx.query(`update drafts set execution_idempotent = true where id = $1`, [d.id]),
+        ),
+      ),
+    ).toMatch(/esecuzione/);
+    // una bozza non nasce con il flag valorizzato
+    expect(
+      await errorOf(
+        root.db.asUser(U.operatore, (tx) =>
+          tx.query(
+            `insert into drafts (workspace_id, agent_slug, action_id, level, title, rationale, payload, status, execution_idempotent)
+             select workspace_id, agent_slug, action_id, level, 'x', 'y', payload, 'pending', true from drafts where id = $1`,
+            [d.id],
+          ),
+        ),
+      ),
+    ).toMatch(/senza esecuzioni/);
+  });
+
+  it('il flag non si rilassa: GHL (idempotente) riprende; una presa in carico non idempotente lo rende non idempotente per sempre', async () => {
+    const g = await newDraft();
+    await capo.drafts.decide(g.id, { status: 'approved' });
+    await capo.drafts.claimExecution(g.id, 300, { idempotent: true });
+    await root.db.pg.query(
+      `update drafts set execution_lease_until = now() - interval '1 second' where id = $1`,
+      [g.id],
+    );
+    expect((await capo.drafts.claimExecution(g.id, 300, { idempotent: false }))?.executionAttempts).toBe(2);
+    expect(
+      (
+        await root.db.pg.query<{ v: boolean }>(`select execution_idempotent as v from drafts where id = $1`, [
+          g.id,
+        ])
+      ).rows[0]?.v,
+    ).toBe(false);
+    await root.db.pg.query(
+      `update drafts set execution_lease_until = now() - interval '1 second' where id = $1`,
+      [g.id],
+    );
+    expect(await capo.drafts.claimExecution(g.id, 300, { idempotent: true })).toBeNull();
+    expect((await capo.drafts.get(g.id))?.executionUnverifiedAt).toBeTruthy();
+  });
+
+  it('pubblicazioni e spese non sono mai idempotenti: il primo claim non lo dichiara a piacere', async () => {
+    for (const extra of [{ isPublication: true }, { level: 'spend' as const }]) {
+      const d = await newDraft(extra);
+      await capo.drafts.decide(d.id, { status: 'approved' });
+      // il primo chiamante dichiara l'idempotenza: il DB la ricava dal tipo di bozza
+      expect(await operatore.drafts.claimExecution(d.id, 300, { idempotent: true })).toBeTruthy();
+      expect(
+        (
+          await root.db.pg.query<{ v: boolean | null }>(
+            `select execution_idempotent as v from drafts where id = $1`,
+            [d.id],
+          )
+        ).rows[0]?.v,
+      ).toBe(false);
+      await root.db.pg.query(
+        `update drafts set execution_lease_until = now() - interval '1 second' where id = $1`,
+        [d.id],
+      );
+      // presa in carico scaduta senza esito: da verificare, non si riprende
+      expect(await operatore.drafts.claimExecution(d.id, 300, { idempotent: true })).toBeNull();
+      expect((await capo.drafts.get(d.id))?.executionUnverifiedAt).toBeTruthy();
+    }
+  });
+
   it('senza idempotenza una presa in carico scaduta senza esito (crash) diventa "da verificare"; con idempotenza si riprende', async () => {
     const d = await newDraft();
     await capo.drafts.decide(d.id, { status: 'approved' });
