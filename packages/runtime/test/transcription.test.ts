@@ -69,7 +69,22 @@ describe('WhisperCppTranscriber (con un exec finto)', () => {
     expect(out.text).toBe('prepara le risposte alle recensioni');
     expect(out.language).toBe('it');
     expect(calls.map((c) => c.file)).toEqual(['ffmpeg', base.bin]);
-    expect(calls[0]!.args).toEqual(expect.arrayContaining(['-ar', '16000', '-ac', '1']));
+    expect(calls[0]!.args).toEqual(
+      expect.arrayContaining([
+        '-ar',
+        '16000',
+        '-ac',
+        '1',
+        '-f',
+        'ogg',
+        '-protocol_whitelist',
+        'file',
+        '-t',
+        '120',
+      ]),
+    );
+    // il formato d'ingresso viene prima del file: ffmpeg non lo indovina da un contenuto che arriva da fuori
+    expect(calls[0]!.args.indexOf('-f')).toBeLessThan(calls[0]!.args.indexOf('-i'));
     expect(calls[1]!.args).toEqual(expect.arrayContaining(['-m', base.model, '-l', 'it', '-nt', '-otxt']));
     expect(readdirSync(tmp)).toEqual([]); // niente audio lasciato nel computer
   });
@@ -179,5 +194,28 @@ describe('createLocalRuntime e la trascrizione', () => {
       ok: true,
       text: 'dai che parte',
     });
+  });
+});
+
+describe('WhisperCppTranscriber: ffmpeg con un audio che viene da fuori', () => {
+  it('rifiuta un formato sconosciuto senza lanciare nulla né lasciare file', async () => {
+    const tmp = mkdtempSync(join(tmpdir(), 'hq-whisper-test-'));
+    const exec = vi.fn();
+    const t = new WhisperCppTranscriber({
+      bin: '/w/x',
+      model: '/w/m',
+      exec: exec as unknown as ExecFileFn,
+      tmpDir: tmp,
+    });
+    await expect(
+      t.transcribe({
+        audio: new Uint8Array([1]),
+        mimeType: 'video/x-strano',
+        durationSeconds: 1,
+        language: 'it',
+      }),
+    ).rejects.toThrow(/non supportato/);
+    expect(exec).not.toHaveBeenCalled();
+    expect(readdirSync(tmp)).toEqual([]);
   });
 });

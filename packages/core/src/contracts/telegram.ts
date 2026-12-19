@@ -510,7 +510,7 @@ export type TelegramSender = z.infer<typeof TelegramSender>;
 /**
  * Esito della creazione di una proposta (RPC `create_telegram_order`): `ok`; `not_linked` (gruppo non legato o
  * persona non collegata); `not_allowed` (Viewer o non assegnata al cliente); `rate_limited` (tetto orario del gruppo);
- * `too_long`; `empty`; `voice_too_long`; `duplicate` (stesso messaggio già proposto: webhook ripetuto).
+ * `too_long`; `empty`; `voice_too_long`; `invalid_text`; `duplicate` (stesso messaggio già proposto: webhook ripetuto).
  */
 export const TelegramOrderCreateStatus = z.enum([
   'ok',
@@ -520,6 +520,8 @@ export const TelegramOrderCreateStatus = z.enum([
   'too_long',
   'empty',
   'voice_too_long',
+  /** Il testo contiene caratteri nascosti o di controllo (tag, bidi, zero width, C1…): si rifiuta, non si ripulisce. */
+  'invalid_text',
   'duplicate',
 ]);
 export type TelegramOrderCreateStatus = z.infer<typeof TelegramOrderCreateStatus>;
@@ -578,6 +580,8 @@ export const TelegramNotice = z.enum([
   'order_too_long',
   'order_empty',
   'voice_too_long',
+  /** Testo con caratteri nascosti o di controllo: riscrivilo. */
+  'order_invalid_text',
   /** Nessun computer con il trascrittore acceso: "scrivilo con /ordine". */
   'no_transcriber',
   'transcription_failed',

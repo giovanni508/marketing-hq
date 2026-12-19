@@ -155,7 +155,8 @@ describe('ordine scritto: proposta, Vai, diretta', () => {
         userId: U.operatore,
         clientId: CLIENT,
         text: 'prepara le risposte alle recensioni di dicembre',
-        dedupeKey: `telegram:order:${proposalId}`,
+        // la chiave deriva dal token del Vai (mai letto da una sessione), non dall'id della proposta
+        dedupeKey: `telegram:order:${(await w.tokens('order_go', proposalId))[0]}`,
       }),
     ]);
     expect((await prop(proposalId)).status).toBe('launched');

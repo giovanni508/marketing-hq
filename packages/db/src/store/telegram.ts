@@ -597,6 +597,11 @@ export function createTelegramBotStore(g: Gateway): TelegramBotStoreWithExtras {
     },
 
     // --- letture e scritture oltre la porta (decisione 157) ---
+    updateRetry: {
+      async forget(updateId) {
+        await rpc('forget_telegram_update', { p_update_id: updateId }, 'scalar');
+      },
+    },
     linkLookup: {
       async find(telegramUserId) {
         await guard();

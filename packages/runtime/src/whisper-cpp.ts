@@ -41,6 +41,16 @@ export interface WhisperCppOptions {
   tmpDir?: string;
 }
 
+/** Formato d'ingresso esplicito per ffmpeg: non si lascia che lo indovini dal contenuto (file che arrivano da fuori). */
+const FFMPEG_FORMAT: Record<string, string> = {
+  'audio/ogg': 'ogg',
+  'audio/mpeg': 'mp3',
+  'audio/mp4': 'mov',
+  'audio/wav': 'wav',
+  'audio/x-wav': 'wav',
+};
+/** Durata massima convertita (un vocale che diventa ordine dura al massimo 120 s). */
+const MAX_SECONDS = '120';
 const EXT: Record<string, string> = {
   'audio/ogg': 'oga',
   'audio/mpeg': 'mp3',
@@ -73,6 +83,8 @@ export class WhisperCppTranscriber implements VoiceTranscriber {
   ): Promise<{ text: string; language: string | null; durationMs: number }> {
     const exec = this.o.exec ?? defaultExec;
     const started = Date.now();
+    const format = FFMPEG_FORMAT[input.mimeType.split(';')[0]?.trim().toLowerCase() ?? ''];
+    if (!format) throw new Error('formato audio non supportato');
     const dir = await mkdtemp(join(this.o.tmpDir ?? tmpdir(), 'hq-whisper-'));
     const limits = { timeout: this.o.timeoutMs, maxBuffer: 16 * 1024 * 1024, ...(signal ? { signal } : {}) };
     try {
@@ -83,7 +95,26 @@ export class WhisperCppTranscriber implements VoiceTranscriber {
       // argomenti passati come elenco (mai una shell): il percorso del file non è una stringa di comando
       await exec(
         this.o.ffmpegBin,
-        ['-nostdin', '-y', '-i', source, '-ar', '16000', '-ac', '1', '-c:a', 'pcm_s16le', wav],
+        [
+          '-nostdin',
+          '-y',
+          // solo file locali, formato d'ingresso esplicito, al massimo 120 s: l'audio viene da Telegram
+          '-protocol_whitelist',
+          'file',
+          '-f',
+          format,
+          '-i',
+          source,
+          '-t',
+          MAX_SECONDS,
+          '-ar',
+          '16000',
+          '-ac',
+          '1',
+          '-c:a',
+          'pcm_s16le',
+          wav,
+        ],
         limits,
       );
       await exec(

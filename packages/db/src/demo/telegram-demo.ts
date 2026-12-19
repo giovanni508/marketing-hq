@@ -191,9 +191,10 @@ export async function runTelegramDemo(
     const d = (
       await db.pg.query<{ status: string; decided_by: string | null }>(
         'select status, decided_by from public.drafts where id = $1',
-        [draft.rows[0]!.id],
+        [draft.rows[0]?.id],
       )
-    ).rows[0]!;
+    ).rows[0];
+    if (!d) throw new Error('bozza non trovata');
     log(
       `\nBozza: ${d.status}, decisa da ${d.decided_by === U.giovanni ? 'Giovanni' : d.decided_by}. Ordine lanciato da ${launchedBy === U.giovanni ? 'Giovanni' : launchedBy}.`,
     );

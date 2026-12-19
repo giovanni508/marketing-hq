@@ -144,7 +144,7 @@ describe('decisioni sul gruppo', () => {
       workspaceId: WS,
       clientId: CLIENT,
       text: 'prepara gli annunci di Natale',
-      dedupeKey: `telegram:order:${PROPOSAL_ID}`,
+      dedupeKey: `telegram:order:${'a'.repeat(32)}`,
     });
     expect(t.store.proposals.finishLaunch).toHaveBeenCalledWith(PROPOSAL_ID, { jobId: 'j' });
     vi.mocked(t.actions.orderToFury).mockResolvedValueOnce({
@@ -221,6 +221,105 @@ describe('decisioni sul gruppo', () => {
     expect(t.store.outbox.enqueueCallbackAnswer).toHaveBeenLastCalledWith(
       expect.objectContaining({ notice: 'only_in_app' }),
     );
+  });
+
+  it('se finishLaunch rifiuta il job (non è il lancio di questo ordine) la proposta fallisce, non resta in lancio', async () => {
+    const t = setup();
+    t.store.actions.claim.mockResolvedValue({
+      status: 'ok',
+      kind: 'order_go',
+      workspaceId: WS,
+      userId: USER,
+      role: 'capo',
+      clientId: CLIENT,
+      proposalId: PROPOSAL_ID,
+      draftId: null,
+    });
+    t.store.proposals.finishLaunch.mockRejectedValueOnce(
+      new Error('il job non è il lancio di questo ordine'),
+    );
+    const out = await t.bot.handleUpdate(
+      t.up.callback({ chat: GROUP, from: ADA, messageId: 3, data: `hq:${'d'.repeat(32)}` }),
+    );
+    expect(out.status).toBe('handled');
+    expect(t.store.proposals.finishLaunch).toHaveBeenCalledTimes(2);
+    expect(t.store.proposals.finishLaunch).toHaveBeenLastCalledWith(PROPOSAL_ID, {
+      error: expect.stringMatching(/rimanda/),
+    });
+    // la chiave non si prevede dall'id della proposta: deriva dal token del Vai
+    expect(t.actions.orderToFury).toHaveBeenCalledWith(
+      USER,
+      expect.objectContaining({ dedupeKey: `telegram:order:${'d'.repeat(32)}` }),
+    );
+  });
+
+  it('un testo con caratteri nascosti non parte mai, anche se il DB lo avesse lasciato passare', async () => {
+    const t = setup();
+    t.store.actions.claim.mockResolvedValue({
+      status: 'ok',
+      kind: 'order_go',
+      workspaceId: WS,
+      userId: USER,
+      role: 'capo',
+      clientId: CLIENT,
+      proposalId: PROPOSAL_ID,
+      draftId: null,
+    });
+    for (const text of ['fai X\u{E0041}', 'fai X\u202Ey', 'fa\u00ADi', 'fai\u0085X', 'fai\u2066X']) {
+      t.store.proposals.get.mockResolvedValueOnce(proposal({ text }));
+      await t.bot.handleUpdate(
+        t.up.callback({ chat: GROUP, from: ADA, messageId: 3, data: `hq:${'e'.repeat(32)}` }),
+      );
+    }
+    expect(t.actions.orderToFury).not.toHaveBeenCalled();
+    expect(t.store.proposals.finishLaunch).toHaveBeenCalledTimes(5);
+    expect(t.store.proposals.finishLaunch).toHaveBeenLastCalledWith(PROPOSAL_ID, {
+      error: expect.stringMatching(/nascosti/),
+    });
+  });
+
+  it('se non si riesce a leggere la bozza, non si decide da Telegram', async () => {
+    const t = setup({
+      views: stubReader({
+        draft: async () => {
+          throw new Error('db giù');
+        },
+      }),
+    });
+    t.store.actions.claim.mockResolvedValue({
+      status: 'ok',
+      kind: 'draft_approve_confirm',
+      workspaceId: WS,
+      userId: USER,
+      role: 'capo',
+      clientId: CLIENT,
+      proposalId: null,
+      draftId: '55555555-5555-4555-8555-555555555555',
+    });
+    await t.bot.handleUpdate(
+      t.up.callback({ chat: GROUP, from: ADA, messageId: 1, data: `hq:${'f'.repeat(32)}` }),
+    );
+    expect(t.actions.decideDraft).not.toHaveBeenCalled();
+  });
+
+  it("un errore interno dimentica l'update (si può rimandare); un testo con caratteri nascosti ha il suo avviso", async () => {
+    const t = setup();
+    const forget = vi.fn(async () => undefined);
+    (t.store as unknown as { updateRetry: { forget: typeof forget } }).updateRetry = { forget };
+    t.store.links.resolveSender.mockRejectedValueOnce(new Error('rete'));
+    const u = t.up.message({ chat: GROUP, from: ADA, text: '/ordine X' });
+    expect((await t.bot.handleUpdate(u)).status).toBe('error');
+    expect(forget).toHaveBeenCalledWith(u.update_id);
+    t.store.proposals.create.mockResolvedValueOnce({ status: 'invalid_text', proposal: null });
+    await t.bot.handleUpdate(t.up.message({ chat: GROUP, from: ADA, text: '/ordine fai X' }));
+    expect(t.store.outbox.enqueueNotice).toHaveBeenLastCalledWith(
+      expect.objectContaining({ notice: 'order_invalid_text' }),
+    );
+    // migrazione verso una chat già legata: niente errore, nessun legame spostato
+    t.store.groups.migrateChat.mockResolvedValueOnce(-1);
+    expect(
+      await t.bot.handleUpdate(t.up.message({ chat: GROUP, from: ADA, migrateToChatId: -5 })),
+    ).toMatchObject({ status: 'ignored' });
   });
 });
 

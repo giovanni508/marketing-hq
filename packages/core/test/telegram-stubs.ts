@@ -3,6 +3,7 @@ import type {
   TelegramActionClaim,
   TelegramBotStoreFull,
   TelegramDeliveryResult,
+  TelegramOrderCreateStatus,
   TelegramOrderProposal,
   TelegramOutboxItem,
   TelegramRenderReader,
@@ -159,7 +160,12 @@ export function stubStore(over: { views?: TelegramRenderReader } = {}) {
       migrateChat: vi.fn(async () => 1),
     },
     proposals: {
-      create: vi.fn(async () => ({ status: 'ok' as const, proposal: proposal() })),
+      create: vi.fn(
+        async (): Promise<{ status: TelegramOrderCreateStatus; proposal: TelegramOrderProposal | null }> => ({
+          status: 'ok',
+          proposal: proposal(),
+        }),
+      ),
       startTranscription: vi.fn(async () => ({ status: 'ok' as const, jobId: null })),
       finishLaunch: vi.fn(async () => proposal({ status: 'launched' })),
       get: vi.fn(async () => proposal()),

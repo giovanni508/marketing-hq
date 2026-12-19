@@ -112,7 +112,7 @@ Giovanni preme Vai ─▶ claim_telegram_action(token, chat, thread, tgUser)
          stessa chat/topic, non usato, non scaduto, collegato, è chi ha mandato l'ordine o un Capo,
          proposta ancora `pending`, ruolo e assegnazione attuali → consuma Vai e Annulla insieme,
          proposta `launching`, confirmed_by
-  bot ─▶ TelegramPersonActions.orderToFury(userId, {ws, clientId del gruppo, text, dedupeKey telegram:order:<id>})
+  bot ─▶ TelegramPersonActions.orderToFury(userId, {ws, clientId del gruppo, text, dedupeKey telegram:order:<token del Vai>})
          come la persona: AgentLauncher.orderToFury (Zeno attivo e acceso per il cliente, ecc.)
   bot ─▶ finish_telegram_order_launch(proposta, jobId | null, motivo)
          `launched` + diretta aperta (3 h al massimo) | `failed` con il motivo dell'app
@@ -121,7 +121,7 @@ Gruppo: il messaggio della proposta diventa "Partito: Zeno è al lavoro per Pale
 
 - **Testo**: `/ordine <testo>`, `/ordine@bot <testo>` o un messaggio che **inizia** con `@bot` (`orderTextOf`); diventa subito una proposta `pending` (stessi controlli, senza trascrizione). Ogni altro messaggio del gruppo si ignora.
 - **Chi preme Vai** è la persona come cui parte l'ordine: chi l'ha mandato, oppure un Capo che se ne assume la responsabilità.
-- **Doppio Vai, server caduto a metà**: il job ha la chiave `telegram:order:<proposta>`; `AgentLauncher.launch` con `dedupeKey` restituisce il job esistente; `telegram_sweep` chiude le proposte rimaste `launching` da 2 minuti (job trovato per chiave → `launched`, altrimenti `failed` "rimanda l'ordine").
+- **Doppio Vai, server caduto a metà**: il job ha la chiave `telegram:order:<token del Vai>` (il token non si legge con una sessione: decisione 161); `AgentLauncher.launch` con `dedupeKey` restituisce il job esistente; `telegram_sweep` chiude le proposte rimaste `launching` da 2 minuti (job trovato per chiave → `launched`, altrimenti `failed` "rimanda l'ordine").
 - **Messaggi modificati** (`edited_message`) non si chiedono a Telegram: il testo dell'ordine è quello del momento della proposta.
 
 ### 3.4 Diretta nel gruppo
