@@ -67,13 +67,15 @@
       "id": "piano-editoriale",
       "name": "Piano editoriale testuale",
       "description": "Date, canali, formati, temi, testi, descrizione dei visual e concept dei reel. Nessuna generazione.",
-      "level": "draft"
+      "level": "draft",
+      "socialStage": "plan"
     },
     {
       "id": "visual-e-caption",
       "name": "Visual e caption definitivi",
       "description": "Produzione dei contenuti del piano approvato dal cliente, con costo mostrato.",
       "level": "spend",
+      "socialStage": "production",
       "connector": "muapi",
       "cost": {
         "service": "muapi",
@@ -86,6 +88,7 @@
       "name": "Pubblicazione su Facebook e Instagram",
       "description": "Pubblica i contenuti approvati alle date del piano; registra link e approvatore; mai duplicati.",
       "level": "action",
+      "socialStage": "publish",
       "connector": "meta-ads",
       "operation": "meta-ads.publishPost",
       "mcpTool": "meta_ads_write",
@@ -116,7 +119,8 @@
         "periodo": "mese successivo"
       },
       "phase1": "coming_soon",
-      "defaultEnabled": false
+      "defaultEnabled": false,
+      "socialStage": "plan"
     },
     {
       "id": "wanda-maximoff.visual-e-caption",
@@ -132,7 +136,8 @@
       "actionId": "visual-e-caption",
       "options": {},
       "phase1": "coming_soon",
-      "defaultEnabled": false
+      "defaultEnabled": false,
+      "socialStage": "production"
     },
     {
       "id": "wanda-maximoff.pubblicazione-fb-ig",
@@ -151,7 +156,8 @@
         "controllo_duplicati": true
       },
       "phase1": "coming_soon",
-      "defaultEnabled": false
+      "defaultEnabled": false,
+      "socialStage": "publish"
     },
     {
       "id": "wanda-maximoff.report-social",

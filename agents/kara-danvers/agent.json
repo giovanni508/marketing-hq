@@ -83,6 +83,7 @@
       "name": "Produzione dei reel approvati",
       "description": "Script, shot list e montaggio; ogni video chiede conferma con il costo.",
       "level": "spend",
+      "socialStage": "production",
       "connector": "muapi",
       "cost": {
         "service": "muapi",
@@ -183,7 +184,8 @@
       "actionId": "produzione-reel",
       "options": {},
       "phase1": "coming_soon",
-      "defaultEnabled": false
+      "defaultEnabled": false,
+      "socialStage": "production"
     },
     {
       "id": "kara-danvers.report-community",

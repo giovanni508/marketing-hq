@@ -410,33 +410,80 @@ describe('Runner: contenuti esterni e materiali', () => {
   });
 });
 
-describe('Runner: social in tre approvazioni', () => {
-  it('non parte la produzione se il piano non è approvato dal cliente', async () => {
+describe('Runner: social in tre approvazioni (fase dichiarata nel manifest)', () => {
+  /** Wanda di prova: piano → produzione → pubblicazione, con la fase nel manifest. */
+  const wanda = (() => {
+    const automation = (id: string, stage: 'plan' | 'production' | 'publish') => ({
+      ...w.registry.get('clark-kent')!.manifest.automations[0]!,
+      id: `clark-kent.${id}`,
+      level: 'draft' as const,
+      actionId: undefined,
+      socialStage: stage,
+    });
+    return () => {
+      const base = w.registry.get('clark-kent')!;
+      return {
+        ...base,
+        manifest: {
+          ...base.manifest,
+          automations: [
+            ...base.manifest.automations,
+            automation('piano-social', 'plan'),
+            automation('produzione-social', 'production'),
+            automation('pubblicazione-social', 'publish'),
+          ],
+        },
+      };
+    };
+  })();
+  const socialRunner = (executor: FakeExecutor) => {
+    const agent = wanda();
+    return makeRunner(executor, {
+      agents: { get: (slug: string) => (slug === 'clark-kent' ? agent : undefined) },
+    });
+  };
+  const planOut = (automationId: string) =>
+    out({ automationId, drafts: [], summary: 'Piano', status: 'nothing_to_do' });
+
+  it('non parte la produzione se il piano non è approvato dal cliente, qualunque opzione passi chi lancia', async () => {
     const plan = await w.manager.social.createPlan({ workspaceId: WS, clientId: CLIENT, period: '2027-03' });
-    const executor = new FakeExecutor(responder([GOOD]));
-    const runner = makeRunner(executor);
-    const opts = { socialPlanId: plan.id, socialStage: 'production' };
-    const err = await launch(runner, { options: opts }).catch((e) => e);
+    const executor = new FakeExecutor(responder([GOOD], undefined, [planOut('clark-kent.piano-social')]));
+    const runner = socialRunner(executor);
+    // la fase viene dal manifest: dichiarare "plan" nelle opzioni non sblocca la produzione
+    const err = await launch(runner, {
+      automationId: 'clark-kent.produzione-social',
+      options: { socialPlanId: plan.id, socialStage: 'plan' },
+    }).catch((e) => e);
     expect(err).toBeInstanceOf(SocialFlowError);
     expect(err.message).toContain('approvato dal cliente');
     expect(executor.calls).toHaveLength(0);
+    // senza piano indicato una fase social non parte
+    const noPlan = await launch(runner, { automationId: 'clark-kent.produzione-social' }).catch((e) => e);
+    expect(noPlan).toMatchObject({ code: 'plan_required' });
     // la fase del piano testuale invece è consentita
-    const ok = await launch(runner, { options: { socialPlanId: plan.id, socialStage: 'plan' } });
+    const ok = await launch(runner, {
+      automationId: 'clark-kent.piano-social',
+      options: { socialPlanId: plan.id },
+    });
     expect(ok.outcome).toBe('delivered');
     // e la pubblicazione richiede i contenuti approvati dal Capo
     expect(
-      await errorOf(launch(runner, { options: { socialPlanId: plan.id, socialStage: 'publish' } })),
+      await errorOf(
+        launch(runner, {
+          automationId: 'clark-kent.pubblicazione-social',
+          options: { socialPlanId: plan.id },
+        }),
+      ),
     ).toContain('content_approved');
   });
-});
 
-describe('Runner: il piano social vale solo per il suo cliente', () => {
   it('un piano approvato non autorizza la run di un altro cliente o di workspace', async () => {
     const plan = await w.manager.social.createPlan({ workspaceId: WS, clientId: CLIENT, period: '2027-04' });
     const executor = new FakeExecutor(responder([GOOD]));
-    const err = await launch(makeRunner(executor), {
+    const err = await launch(socialRunner(executor), {
       clientId: null,
-      options: { socialPlanId: plan.id, socialStage: 'plan' },
+      automationId: 'clark-kent.piano-social',
+      options: { socialPlanId: plan.id },
     }).catch((e) => e);
     expect(err).toBeInstanceOf(SocialFlowError);
     expect(err.code).toBe('plan_mismatch');

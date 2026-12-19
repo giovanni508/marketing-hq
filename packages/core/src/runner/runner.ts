@@ -27,7 +27,7 @@ import { DEFAULT_TIME_ZONE } from '../defaults/time.ts';
 import { ActionGate } from '../gate/gate.ts';
 import { allowedToolsFor, type McpReadTools, type McpServerNames } from '../registry/claude-agent-file.ts';
 import type { LoadedAgent } from '../registry/manifests.ts';
-import { assertSocialStage, type SocialStage } from '../social/flow.ts';
+import { assertSocialStage, SocialFlowError, type SocialStage } from '../social/flow.ts';
 import type { HqStore } from '../store/extensions.ts';
 import { composeRunContext, type PlaybookProvider } from './context.ts';
 import { checkAgentOutput, parseHqOutput } from './output.ts';
@@ -198,10 +198,17 @@ export class Runner {
       : null;
     const level: ActionLevel = automation?.level ?? action?.level ?? 'draft';
 
-    // Social: nessun passaggio saltato (piano → cliente → produzione → pubblicazione).
-    const opts: JsonObject = req.options ?? {};
-    if (typeof opts.socialPlanId === 'string' && typeof opts.socialStage === 'string') {
-      await assertSocialStage(store, opts.socialPlanId, opts.socialStage as SocialStage, {
+    // Social: nessun passaggio saltato (piano → cliente → produzione → pubblicazione). La fase la dichiara il
+    // manifest (automazione o azione); un'eventuale `socialStage` nelle opzioni di chi lancia non conta.
+    const { socialStage: _ignored, ...opts }: JsonObject = req.options ?? {};
+    const stage: SocialStage | undefined = automation?.socialStage ?? action?.socialStage;
+    if (stage) {
+      if (typeof opts.socialPlanId !== 'string')
+        throw new SocialFlowError(
+          'plan_required',
+          `fase social "${stage}": indica il piano editoriale (opzione socialPlanId) su cui lavorare`,
+        );
+      await assertSocialStage(store, opts.socialPlanId, stage, {
         workspaceId: req.workspaceId,
         clientId: req.clientId,
       });

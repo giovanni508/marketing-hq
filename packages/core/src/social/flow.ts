@@ -1,3 +1,4 @@
+import type { SocialStageName } from '../contracts/index.ts';
 import {
   canTransitionSocialPlan,
   type Id,
@@ -11,10 +12,15 @@ import type { HqStore } from '../store/extensions.ts';
  * Flusso social in tre approvazioni, nell'ordine: piano interno → cliente → produzione → pubblicazione.
  * Il DB (trigger `social_plans_guard`) è la difesa finale; qui il runner si ferma prima, con un messaggio chiaro.
  */
-export type SocialStage = 'plan' | 'production' | 'publish';
+export type SocialStage = SocialStageName;
 
 export class SocialFlowError extends Error {
-  readonly code: 'transition_not_allowed' | 'stage_not_ready' | 'plan_not_found' | 'plan_mismatch';
+  readonly code:
+    | 'transition_not_allowed'
+    | 'stage_not_ready'
+    | 'plan_not_found'
+    | 'plan_mismatch'
+    | 'plan_required';
   constructor(code: SocialFlowError['code'], message: string) {
     super(message);
     this.name = 'SocialFlowError';

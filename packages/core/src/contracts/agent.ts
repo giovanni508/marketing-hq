@@ -57,6 +57,14 @@ export const CostEstimateSpec = z.object({
   maxEur: Eur,
 });
 
+/**
+ * Fase del flusso social in tre approvazioni: piano testuale → produzione (solo con il piano approvato dal
+ * cliente) → pubblicazione (solo con i contenuti approvati dal Capo). Si dichiara nel manifest, mai nelle
+ * opzioni di chi lancia: il runner la fa rispettare sul piano indicato in `options.socialPlanId`.
+ */
+export const SocialStageEnum = z.enum(['plan', 'production', 'publish']);
+export type SocialStageName = z.infer<typeof SocialStageEnum>;
+
 /** Azione dichiarata da un agente (lettura, bozza, azione reale, spesa). */
 export const ActionSpec = z.object({
   id: Slug,
@@ -81,6 +89,8 @@ export const ActionSpec = z.object({
     .string()
     .regex(/^[A-Za-z0-9_-]+$/)
     .optional(),
+  /** Fase social dell'azione, se fa parte del flusso piano → produzione → pubblicazione. */
+  socialStage: SocialStageEnum.optional(),
   /** Schema del payload della bozza. */
   inputSchema: JsonSchemaObject.optional(),
 });
@@ -110,6 +120,8 @@ export const AutomationSpec = z.object({
   phase1: Phase1Status.default('coming_soon'),
   /** Interruttore di default quando l'agente è acceso per un cliente. */
   defaultEnabled: z.boolean().default(false),
+  /** Fase social (vedi `SocialStageEnum`): la dichiara il manifest, non chi lancia. */
+  socialStage: SocialStageEnum.optional(),
 });
 export type AutomationSpec = z.infer<typeof AutomationSpec>;
 
