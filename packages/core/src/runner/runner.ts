@@ -369,6 +369,16 @@ export class Runner {
       };
       let confirmedBy: Id | null = null;
       if (req.spendConfirmedBy) {
+        // lancio diretto: conferma solo di chi lancia (non basta indicare l'id del Capo); nei job la conferma è
+        // già legata a chi li ha messi in coda (`createRunnerHandler`)
+        const sameAsLauncher = req.launchedBy
+          ? req.spendConfirmedBy === req.launchedBy
+          : req.jobId != null;
+        if (!sameAsLauncher)
+          throw new RunnerRefusal(
+            'spend_confirmation_required',
+            'la spesa degli SMS la conferma solo chi lancia, e deve essere il Capo',
+          );
         const who = await store.clientExtras.memberAccess(
           req.workspaceId,
           req.spendConfirmedBy,

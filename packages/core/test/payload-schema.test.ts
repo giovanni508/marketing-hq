@@ -3,6 +3,7 @@ import {
   type ActionSpec,
   buildExpectedWriteCall,
   checkPayload,
+  draftPayloadIssues,
   type Draft,
   type JsonValue,
 } from '../src/index.ts';
@@ -118,5 +119,17 @@ describe('schema chiuso: errori dello schema e riferimenti esterni falliscono ch
     expect(checkPayload(a, { s: 'A' })).toEqual([]);
     expect(checkPayload(b, { s: 'B' })).toEqual([]);
     expect(checkPayload(b, { s: 'A' }).join('\n')).toMatch(/s: must be equal to constant/);
+  });
+});
+
+describe('schema assente: fuori dalle run le azioni action/spend falliscono chiuse', () => {
+  const noSchema = (level: ActionSpec['level']) => ({ id: 'x', level });
+  it('action e spend senza inputSchema: nessun payload è conforme', () => {
+    expect(draftPayloadIssues(noSchema('action'), { a: 1 }).join()).toMatch(/non ha lo schema/);
+    expect(draftPayloadIssues(noSchema('spend'), {}).join()).toMatch(/non ha lo schema/);
+  });
+  it('draft senza inputSchema: resta libero; nelle run (checkPayload) lo schema assente non blocca', () => {
+    expect(draftPayloadIssues(noSchema('draft'), { a: 1 })).toEqual([]);
+    expect(checkPayload({ id: 'x' }, { a: 1 })).toEqual([]);
   });
 });

@@ -1396,6 +1396,41 @@ describe('Esecuzione di una scrittura Meta (senza idempotenza): esito da verific
     expect(await w.capo.drafts.get(id)).toMatchObject({ executionAttempts: 0, status: 'approved' });
   });
 
+  it('decideDraft: un\'azione di spesa senza schema non si approva (fallisce chiuso); il rifiuto passa', async () => {
+    const mk = () =>
+      w.operatore.drafts.create({
+        workspaceId: WS,
+        runId: null,
+        clientId: CLIENT,
+        agentSlug: 'tony-stark',
+        actionId: 'crea-campagna',
+        level: 'spend',
+        isPublication: false,
+        title: 'Campagna',
+        rationale: 'r',
+        estimatedImpact: null,
+        estimatedCostEur: 1,
+        payload: { qualunque: true },
+        originalPayload: null,
+        diff: null,
+        status: 'pending',
+        decisionReason: null,
+        createdBy: null,
+        executedAt: null,
+        executionResult: null,
+        driveLinks: [],
+        lockedBy: null,
+        lockedUntil: null,
+      });
+    const d = await mk();
+    const err = await decideDraft({ store: w.capo, agents }, d.id, { status: 'approved' }).catch((e) => e);
+    expect(err).toBeInstanceOf(DraftPayloadError);
+    expect(err.message).toMatch(/non ha lo schema/);
+    expect(
+      (await decideDraft({ store: w.capo, agents }, d.id, { status: 'rejected', reason: 'no' })).status,
+    ).toBe('rejected');
+  });
+
   it('decideDraft: un payload conforme si approva; una modifica non conforme no', async () => {
     const d = await w.operatore.drafts.create({
       workspaceId: WS,
@@ -1526,6 +1561,11 @@ describe('Esecuzione di SMS (a pagamento): gate di spesa con conferma del Capo',
     const notCapo = await run(executor, id, {}, { spendConfirmedBy: U.operatore }).catch((e) => e);
     expect(notCapo.code).toBe('spend_confirmation_required');
     expect(notCapo.message).toMatch(/solo il Capo/);
+    // un operatore che indica l'id del Capo non conferma niente: la conferma viene da chi lancia
+    const borrowed = await run(executor, id, {}, { spendConfirmedBy: U.giovanni }).catch((e) => e);
+    expect(borrowed).toBeInstanceOf(RunnerRefusal);
+    expect(borrowed.code).toBe('spend_confirmation_required');
+    expect(borrowed.message).toMatch(/chi lancia/);
     expect(executor.calls).toHaveLength(0);
     expect(await w.capo.drafts.get(id)).toMatchObject({ status: 'approved', executionAttempts: 0 });
   });
@@ -1535,8 +1575,8 @@ describe('Esecuzione di SMS (a pagamento): gate di spesa con conferma del Capo',
     const r = await run(
       sender(id),
       id,
-      { messageCost: () => ({ eur: 0.0475, unverified: true }) },
-      { spendConfirmedBy: U.giovanni },
+      { store: w.capo, messageCost: () => ({ eur: 0.0475, unverified: true }) },
+      { spendConfirmedBy: U.giovanni, launchedBy: U.giovanni, deviceId: DEVICE.pcUfficio },
     );
     expect(r.outcome).toBe('delivered');
     expect(await w.capo.drafts.get(id)).toMatchObject({ status: 'executed' });

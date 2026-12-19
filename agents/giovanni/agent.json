@@ -166,7 +166,16 @@
                         "description": "[HQ] <nome>"
                       },
                       "source": {
-                        "type": "object"
+                        "type": "object",
+                        "description": "Origine della definizione: solo il sistema che la genera",
+                        "properties": {
+                          "system": {
+                            "type": "string",
+                            "description": "Sempre \"hq-lab\""
+                          }
+                        },
+                        "required": ["system"],
+                        "additionalProperties": false
                       },
                       "triggers": {
                         "type": "array"
@@ -178,7 +187,21 @@
                         "type": "array"
                       },
                       "settings": {
-                        "type": "object"
+                        "type": "object",
+                        "description": "Impostazioni del workflow: solo quelle elencate (niente mittente o altro)",
+                        "properties": {
+                          "allowReEntry": {
+                            "type": "boolean"
+                          },
+                          "stopOnResponse": {
+                            "type": "boolean"
+                          },
+                          "timezone": {
+                            "type": "string",
+                            "description": "Es. \"contact\" (fuso del contatto)"
+                          }
+                        },
+                        "additionalProperties": false
                       },
                       "folderName": {
                         "type": "string"
