@@ -3,6 +3,7 @@
 import type { AgentCatalogEntry, ChatChannelKey, ChatMessage, ChatMessageKind } from '@hq/core/browser';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useDataSource, useQuery } from '@/data/provider';
+import type { DataSource } from '@/data/source';
 import type { ChatChannelView, Id } from '@/data/types';
 import { agentOf } from '@/lib/chat';
 
@@ -181,72 +182,93 @@ export interface Bubble {
 const BUBBLE_MS = 9000;
 
 /**
- * Fumetti della Caverna: segue i canali e, quando un agente scrive un messaggio nuovo (mai uno già presente al
- * caricamento), lo mostra per qualche secondo sopra l'eroe. Una sola voce per agente.
+ * Segue i canali e, quando un agente scrive un messaggio nuovo (mai uno già presente al caricamento), lo passa a
+ * `onChange` per qualche secondo. Una sola voce per agente. Restituisce lo stop: toglie l'ascolto, cancella i timer,
+ * ignora le letture ancora in volo e svuota i fumetti (così né il fumetto né la clip `talking` restano appesi
+ * quando si cambia workspace o si lascia la Caverna).
  */
+export function trackChatBubbles(
+  ds: Pick<DataSource, 'listChatChannels' | 'listChatMessages' | 'subscribe'>,
+  workspaceId: Id,
+  onChange: (bubbles: Record<string, Bubble>) => void,
+  ttlMs = BUBBLE_MS,
+): () => void {
+  let off = false;
+  let primed = false;
+  let running = false;
+  let again = false;
+  let current: Record<string, Bubble> = {};
+  const seen = new Map<string, number>();
+  const timers = new Set<ReturnType<typeof setTimeout>>();
+  const set = (next: Record<string, Bubble>) => {
+    current = next;
+    onChange(next);
+  };
+  const show = (b: Bubble) => {
+    if (off) return;
+    set({ ...current, [b.agentSlug]: b });
+    const t = setTimeout(() => {
+      timers.delete(t);
+      if (off || current[b.agentSlug]?.id !== b.id) return;
+      const { [b.agentSlug]: _gone, ...rest } = current;
+      set(rest);
+    }, ttlMs);
+    timers.add(t);
+  };
+  const check = async () => {
+    if (off) return;
+    if (running) {
+      again = true;
+      return;
+    }
+    running = true;
+    try {
+      const channels: ChatChannelView[] = await ds.listChatChannels(workspaceId);
+      for (const c of channels) {
+        if (off) return;
+        if (!c.lastMessageAt) continue;
+        const last = new Date(c.lastMessageAt).getTime();
+        const prev = seen.get(c.channel.key);
+        seen.set(c.channel.key, last);
+        if (!primed || (prev !== undefined && last <= prev)) continue;
+        const page = await ds.listChatMessages(workspaceId, c.channel.key, { limit: 6 });
+        const fresh = page.messages.filter(
+          (m) => m.author.type === 'agent' && new Date(m.createdAt).getTime() > (prev ?? 0),
+        );
+        const m = fresh[fresh.length - 1];
+        if (m && m.author.type === 'agent')
+          show({ id: m.id, text: m.text, kind: m.kind, agentSlug: m.author.agentSlug, at: Date.now() });
+      }
+      primed = true;
+    } catch {
+      /* i fumetti sono un di più: se la chat non risponde non si mostra nulla */
+    } finally {
+      running = false;
+      if (again && !off) {
+        again = false;
+        void check();
+      }
+    }
+  };
+  void check();
+  const unsub = ds.subscribe(workspaceId, 'chat', () => void check());
+  return () => {
+    if (off) return;
+    off = true;
+    unsub();
+    for (const t of timers) clearTimeout(t);
+    timers.clear();
+    if (Object.keys(current).length > 0) set({});
+  };
+}
+
+/** Fumetti della Caverna (vedi `trackChatBubbles`), ripuliti quando cambia il workspace o si smonta. */
 export function useChatBubbles(workspaceId: Id | null, ttlMs = BUBBLE_MS): Record<string, Bubble> {
   const ds = useDataSource();
   const [bubbles, setBubbles] = useState<Record<string, Bubble>>({});
   useEffect(() => {
     if (!workspaceId) return;
-    let off = false;
-    let primed = false;
-    let running = false;
-    let again = false;
-    const seen = new Map<string, number>();
-    const timers = new Set<ReturnType<typeof setTimeout>>();
-    const show = (b: Bubble) => {
-      setBubbles((cur) => ({ ...cur, [b.agentSlug]: b }));
-      const t = setTimeout(() => {
-        timers.delete(t);
-        setBubbles((cur) => {
-          if (cur[b.agentSlug]?.id !== b.id) return cur;
-          const { [b.agentSlug]: _gone, ...rest } = cur;
-          return rest;
-        });
-      }, ttlMs);
-      timers.add(t);
-    };
-    const check = async () => {
-      if (running) {
-        again = true;
-        return;
-      }
-      running = true;
-      try {
-        const channels: ChatChannelView[] = await ds.listChatChannels(workspaceId);
-        for (const c of channels) {
-          if (off || !c.lastMessageAt) continue;
-          const last = new Date(c.lastMessageAt).getTime();
-          const prev = seen.get(c.channel.key);
-          seen.set(c.channel.key, last);
-          if (!primed || (prev !== undefined && last <= prev)) continue;
-          const page = await ds.listChatMessages(workspaceId, c.channel.key, { limit: 6 });
-          const fresh = page.messages.filter(
-            (m) => m.author.type === 'agent' && new Date(m.createdAt).getTime() > (prev ?? 0),
-          );
-          const m = fresh[fresh.length - 1];
-          if (m && m.author.type === 'agent')
-            show({ id: m.id, text: m.text, kind: m.kind, agentSlug: m.author.agentSlug, at: Date.now() });
-        }
-        primed = true;
-      } catch {
-        /* i fumetti sono un di più: se la chat non risponde non si mostra nulla */
-      } finally {
-        running = false;
-        if (again && !off) {
-          again = false;
-          void check();
-        }
-      }
-    };
-    void check();
-    const unsub = ds.subscribe(workspaceId, 'chat', () => void check());
-    return () => {
-      off = true;
-      unsub();
-      for (const t of timers) clearTimeout(t);
-    };
+    return trackChatBubbles(ds, workspaceId, setBubbles, ttlMs);
   }, [ds, workspaceId, ttlMs]);
   return bubbles;
 }
