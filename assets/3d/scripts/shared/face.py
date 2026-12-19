@@ -103,7 +103,17 @@ def stroke(p0, p1, w0, w1, n=5):
 
 class Face:
     def __init__(self, head_ob, collection, center, radii, mats, eye_x=0.096, eye_z=0.846, mouth_z=0.738,
-                 a=0.0595, b=0.0765, hair_hex="#3A2418", deform=None, normal_fn=None, bang_tips=None):
+                 a=0.0595, b=0.0765, hair_hex="#3A2418", deform=None, normal_fn=None, bang_tips=None, style=None):
+        """style (facoltativo, da characters/<id>.json -> "face"): lash_flicks (0-2, default 2), lash_scale,
+        brow_th (spessore sopracciglia, x), brow_z (offset), freckles (lentiggini), lower_lash (bool),
+        eye_x/eye_z/a/b (forma degli occhi), mouth_z. I default riproducono Kai."""
+        st = dict(style or {})
+        self.st = st
+        eye_x = st.get("eye_x", eye_x)
+        eye_z = st.get("eye_z", eye_z)
+        mouth_z = st.get("mouth_z", mouth_z)
+        a = a * st.get("eye_w", 1.0)
+        b = b * st.get("eye_h", 1.0)
         self.head = head_ob
         self.coll = collection
         self.C = Vector(center)
@@ -229,7 +239,7 @@ class Face:
                 dx = lo + (hi - lo) * i / (ncl - 1)
                 ou = side * dx / A  # 1 = angolo esterno
                 e_in = lid_edge(max(-A, min(A, dx)))
-                th = P["lash"] * (0.50 + 0.50 * math.sin(math.pi * max(0.0, min(1.0, (ou + 1.0) / 2.0))) ** 0.7)
+                th = P["lash"] * self.st.get("lash_scale", 1.0) * (0.50 + 0.50 * math.sin(math.pi * max(0.0, min(1.0, (ou + 1.0) / 2.0))) ** 0.7)
                 if ou > 1.0:
                     k = (ou - 1.0) / 0.40
                     e_in = lid_edge(side * A) + k * 0.020 * (1 if cover < 0.9 else 0.45)
@@ -240,7 +250,8 @@ class Face:
             f = [(i, i + 1, ncl + i + 1, ncl + i) for i in range(ncl - 1)]
             out.append((f"lash_{sn}", "face_lash", 9, pts, f, 0))
             # ciglia stilizzate: due punte sopra l'angolo esterno
-            for k_, (u0, ln, ang) in enumerate(((0.62, 0.016, 38), (0.86, 0.019, 22))):
+            flicks = ((0.62, 0.016, 38), (0.86, 0.019, 22))[2 - self.st.get("lash_flicks", 2):]
+            for k_, (u0, ln, ang) in enumerate(flicks):
                 dx = side * A * u0
                 z0 = lid_edge(dx) + P["lash"] * 0.75
                 a_ = math.radians(ang)
@@ -248,7 +259,7 @@ class Face:
                 pts, f = stroke((ex + dx - side * 0.004, z0 - 0.002), p1, 0.0065, 0.0008, n=4)
                 out.append((f"lashflick{k_}_{sn}", "face_lash", 9, pts, f, 0))
             # ciglia inferiori: breve tratto sottile sul terzo esterno
-            nl = 8
+            nl = 8 if self.st.get("lower_lash", True) else 0
             lo_lo, lo_hi = [], []
             for i in range(nl):
                 u = 0.30 + 0.72 * i / (nl - 1)
@@ -259,10 +270,11 @@ class Face:
                 lo_hi.append((ex + dx, e + 0.0004))
             if side == -1:
                 lo_lo.reverse(); lo_hi.reverse()
-            out.append((f"lashlow_{sn}", "face_lash", 9, lo_lo + lo_hi, [(i, i + 1, nl + i + 1, nl + i) for i in range(nl - 1)], 0))
+            if nl:
+              out.append((f"lashlow_{sn}", "face_lash", 9, lo_lo + lo_hi, [(i, i + 1, nl + i + 1, nl + i) for i in range(nl - 1)], 0))
             # --- sopracciglio sottile e alto
             nbr = 7
-            bz = ez + B + 0.046 + P["brow_up"]
+            bz = ez + B + 0.046 + P["brow_up"] + self.st.get("brow_z", 0.0)
             tilt = P["brow_tilt"]
             bpts_lo, bpts_hi = [], []
             for i in range(nbr):
@@ -270,7 +282,7 @@ class Face:
                 u = -0.044 + 0.098 * t + P["brow_in"] * (1 - t)
                 cx = ex + side * (0.006 + u)
                 z = bz + P["brow_curve"] * (1 - (2 * t - 1) ** 2) + tilt * u
-                th = 0.0062 * (1 - 0.60 * t)
+                th = 0.0062 * self.st.get("brow_th", 1.0) * (1 - 0.60 * t)
                 bpts_lo.append((cx, z - th / 2))
                 bpts_hi.append((cx, z + th / 2))
             if side == -1:
@@ -286,6 +298,14 @@ class Face:
                 x0 = bcx + (k_ - 1) * 0.0105 * bs
                 pts, f = stroke((x0 - 0.0035 * bs, bcz - 0.0060 * bs), (x0 + 0.0035 * bs, bcz + 0.0060 * bs), 0.0026, 0.0018, n=3)
                 out.append((f"blushline{k_}_{sn}", "face_blush_line", 11, pts, f, 0))
+        # --- lentiggini (facoltative): puntini fissi sulle guance e sul naso, uguali in tutte le espressioni
+        if self.st.get("freckles"):
+            dots = [(0.118, -0.070), (0.134, -0.080), (0.150, -0.068), (0.126, -0.091), (0.160, -0.085),
+                    (0.142, -0.098), (0.028, -0.096), (0.044, -0.104)]
+            for side in (1, -1):
+                for k_, (dx, dz) in enumerate(dots):
+                    pts, f = ellipse_patch(side * dx, self.ez + dz, 0.0042, 0.0036, 6, 1)
+                    out.append((f"freckle{k_}_{'L' if side == 1 else 'R'}", "face_freckle", 10, pts, f, 0))
         # --- naso: piccolo tratto d'ombra
         pts, f = stroke((-0.0045, self.ez - b - 0.008), (0.0035, self.ez - b - 0.0125), 0.0028, 0.0016, n=3)
         out.append(("nose", "face_nose", 3, pts, f, 0))

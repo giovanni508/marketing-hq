@@ -38,6 +38,10 @@
       "frames_with_intersections": []
     }
   },
+  "mode": "curated",
+  "grip_bones": [
+    "stylus"
+  ],
   "stylus_grip_max_drift_mm": 0.0,
   "ok": true
 }
