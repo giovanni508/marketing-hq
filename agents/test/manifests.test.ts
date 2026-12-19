@@ -11,6 +11,7 @@ import {
   checkPayload,
   DEFAULT_FOLDER_TEMPLATE,
   type Draft,
+  draftPayloadIssues,
   folderTemplatePaths,
   isContractsVersionSupported,
   type JsonValue,
@@ -216,6 +217,16 @@ describe('Automazioni nei manifest', () => {
       expect(action, `${d.agentSlug}.${d.actionId}`).toBeDefined();
       expect(action?.level, `${d.agentSlug}.${d.actionId}`).toBe(d.level);
       expect(action?.publishes ?? false, `${d.agentSlug}.${d.actionId}`).toBe(d.isPublication);
+    }
+  });
+
+  it('le bozze action/spend delle fixture rispettano lo schema dell\u2019azione (altrimenti non si approvano)', () => {
+    const approvable = drafts.filter((d) => d.level === 'action' || d.level === 'spend');
+    expect(approvable.map((d) => `${d.agentSlug}.${d.actionId}`)).toContain('tony-stark.creativita-statiche');
+    for (const d of approvable) {
+      const action = get(d.agentSlug).actions.find((x) => x.id === d.actionId);
+      if (!action) throw new Error(`${d.agentSlug}.${d.actionId}: azione mancante`);
+      expect(draftPayloadIssues(action, d.payload), `${d.id} (${d.agentSlug}.${d.actionId})`).toEqual([]);
     }
   });
 });
