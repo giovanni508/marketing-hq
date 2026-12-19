@@ -38,7 +38,8 @@ _Ultimo aggiornamento: 2026-12-19, architetto (revisione dell'integrazione, `rev
 | prompt-engineer (2) | Opus | `feat/prompts-2` | Bozze eseguibili (`mcp` + `mcpOperations`) con operazioni verificate, rubriche ed evals di Alfred e Victor Stone, fonti dei connettori | ✅ revisionato (2 correzioni) e unito su `main` (`431db03`); le azioni eseguibili restano spente finché il core non valida l'intero schema `mcp` (in corso in `feat/backend-2`) |
 | frontend (backend) | Sonnet | `feat/frontend-backend` → `review/frontend-backend` | Contratti 1.1 nella UI, `BackendDataSource` su PGlite + coda + runner simulato, RPC e SSE protetti, giro completo nel browser | ✅ revisionato (6 correzioni) e unito su `main` (`bc1d9a9`) |
 | backend (2) | Sonnet | `feat/backend-2` → `review/backend-2` | Validazione completa delle bozze (Ajv strict), "da verificare" per Meta, errori nei risultati, impostazioni delle run, `@hq/runtime`, job di pubblicazione dei post | ✅ revisionato (4 correzioni) e unito su `main` (`fa7b02b`) |
-| backend (3) | Sonnet | `feat/backend-3` (worktree) | Conferma di spesa SMS legata a chi lancia, ripresa delle pubblicazioni, flag di idempotenza lato server, segmenti SMS, schemi chiusi, test instabile | 🔨 al lavoro |
+| backend (3) | Sonnet | `feat/backend-3` | Conferma di spesa SMS legata a chi lancia, ripresa delle pubblicazioni, flag di idempotenza salvato, segmenti SMS, schemi chiusi, test instabile (timeout 60 s) | ✅ fatto (`2c931b0`), in revisione |
+| prompt-engineer (3) | Opus | `feat/prompts-3` (worktree, da `2c931b0`) | `inputSchema` per le 14 azioni `action`/`spend` che ne erano prive (decisione 86) | 🔨 al lavoro |
 | documentazione | Haiku | — | README, changelog | 🕒 a fine fase |
 
 ## Blocchi
