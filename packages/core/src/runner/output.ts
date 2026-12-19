@@ -507,8 +507,11 @@ function normalizeAccessories(raw: Record<string, unknown>, notes: string[]) {
 /**
  * Firma su una riga a sé e spazi doppi nei testi delle bozze che finiscono con la firma della run (risposte
  * pubbliche). Deterministica: due campi uguali (es. `testo` e il messaggio della chiamata `mcp`) restano uguali.
- * Non tocca una firma già a capo o preceduta da trattino, virgola o due punti (scelta dell'agente).
+ * Non tocca una firma già a capo, né una che non segue una frase chiusa (trattino, virgola, due punti, o la firma che
+ * è la fine di una frase o di una firma più lunga: "Lo staff di Palestra Demo" con firma "Palestra Demo").
  */
+const SENTENCE_END = /(?:[.!?…][)"'»”’]*|\p{Extended_Pictographic}\uFE0F?)$/u;
+
 function placeSignature(s: string, sig: string): string {
   const t = s.replace(/\s+$/, '');
   if (!t.endsWith(sig) || t.length === sig.length) return s;
@@ -520,7 +523,9 @@ function placeSignature(s: string, sig: string): string {
       .join('\n');
   if (/\n[ \t]*$/.test(head)) return `${tidy(head).replace(/\n[ \t]*$/, '\n')}${sig}`;
   const h = head.replace(/[ \t]+$/, '');
-  if (h === '' || /[-–—,:]$/.test(h)) return s;
+  // solo dopo una frase chiusa (. ! ? … anche con virgolette o parentesi, o un'emoji) e uno spazio: "…di Palestra
+  // Demo" con firma "Palestra Demo", o "SuperTeam" con firma "Team", fanno parte del testo e non si spezzano
+  if (h === head || !SENTENCE_END.test(h)) return s;
   return `${tidy(h)}\n${sig}`;
 }
 

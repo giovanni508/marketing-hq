@@ -220,6 +220,30 @@ describe('normalizzazione sicura della consegna (parseHqOutput)', () => {
     }
   });
 
+  it('la firma va a capo solo dopo una frase chiusa: non spezza una firma più lunga né la fine di una frase', () => {
+    const SHORT = 'Palestra Demo';
+    const cases: Array<[string, string]> = [
+      // firma più lunga scritta dall'agente, che finisce con la firma delle opzioni: testo pubblicabile intatto
+      [
+        'Grazie Marta, ci vediamo martedì! Lo staff di Palestra Demo',
+        'Grazie Marta, ci vediamo martedì! Lo staff di Palestra Demo',
+      ],
+      ['Grazie Marta, ti aspettiamo da Palestra Demo', 'Grazie Marta, ti aspettiamo da Palestra Demo'],
+      ['Grazie Marta!Palestra Demo', 'Grazie Marta!Palestra Demo'],
+      // dopo una frase chiusa (anche con virgolette o un'emoji) la firma va su una riga a sé
+      ['Grazie Marta, a presto! Palestra Demo', 'Grazie Marta, a presto!\nPalestra Demo'],
+      ['Grazie per il tuo «ci torno». Palestra Demo', 'Grazie per il tuo «ci torno».\nPalestra Demo'],
+      ['Ci vediamo in sala 💪 Palestra Demo', 'Ci vediamo in sala 💪\nPalestra Demo'],
+    ];
+    for (const [testo, atteso] of cases) {
+      const raw = firstAttempt();
+      (raw.drafts[0] as { payload: { testo: string } }).payload.testo = testo;
+      const r = parseHqOutput(text(raw), { manifest, attempt: 1, signature: SHORT });
+      if (!('output' in r)) throw new Error(r.issues.join('; '));
+      expect((r.output.drafts[0]?.payload as { testo: string } | undefined)?.testo, testo).toBe(atteso);
+    }
+  });
+
   it('ciò che è ambiguo o non sicuro continua a fallire chiuso', () => {
     const cases: Array<[string, Record<string, unknown>]> = [
       ['scope sconosciuto', { memoryWrites: [{ scope: 'workspace', title: 't', body: 'b' }] }],
