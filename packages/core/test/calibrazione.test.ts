@@ -295,6 +295,74 @@ describe('ciclo di qualità: un voto senza descrittore si richiede una volta, no
     expect(asked[0]?.previousFixes).toBeUndefined();
     expect(asked[1]?.previousFixes).toEqual(['Scrivi «per quanto ci racconti»']);
   });
+
+  it('la seconda richiesta non alza sopra soglia un voto che bocciava con il descrittore citato (revisione)', async () => {
+    const asked: Array<{ retry?: unknown }> = [];
+    const r = await runQualityCycle({
+      rubric,
+      minScore: 4.5,
+      maxAttempts: 1,
+      models,
+      rubricLevels: levels,
+      async draft() {
+        return 'consegna';
+      },
+      async critique(input) {
+        asked.push(input);
+        // prima risposta: gestione-critiche bocciata con il descrittore, italiano di gusto (senza descrittore)
+        if (asked.length === 1)
+          return reply(
+            {
+              'gestione-critiche': {
+                score: 3,
+                evidence: 'manca l’email',
+                descriptor: 'senza invito a un canale privato',
+              },
+              italiano: { score: 4.4, evidence: '«ci ha reso la giornata» è un po’ colloquiale' },
+            },
+            { fixes: [{ criterion: 'gestione-critiche', fix: 'Aggiungi info@example.com' }] },
+          );
+        // seconda risposta ("dai almeno la soglia"): alza tutto, anche il criterio bocciato con il descrittore
+        return reply({
+          'gestione-critiche': { score: 4.6, evidence: 'ok' },
+          italiano: { score: 4.6, evidence: 'ok' },
+        });
+      },
+    });
+    expect(asked).toHaveLength(2);
+    expect(asked[1]?.retry).toEqual({ criteria: [{ id: 'italiano', score: 4.4 }] });
+    expect(r.passed).toBe(false);
+    expect(r.failedCriteria).toEqual(['gestione-critiche']);
+    expect(r.attempts[0]?.scores).toEqual({ 'gestione-critiche': 3, italiano: 4.6 });
+    expect(r.attempts[0]?.issues).toEqual(['Aggiungi info@example.com']);
+  });
+
+  it('caso limite: un revisore che non cita mai un descrittore, su tutti i criteri, non porta mai all’approvazione', async () => {
+    let calls = 0;
+    const r = await runQualityCycle({
+      rubric,
+      minScore: 4.5,
+      maxAttempts: 3,
+      models,
+      rubricLevels: levels,
+      async draft() {
+        return 'consegna';
+      },
+      async critique() {
+        calls++;
+        return reply({
+          'gestione-critiche': { score: 4.4, evidence: 'si può fare meglio' },
+          italiano: { score: 4.4, evidence: 'un po’ colloquiale' },
+        });
+      },
+    });
+    expect(r.passed).toBe(false);
+    expect(r.attempts).toHaveLength(3);
+    expect(calls).toBe(6);
+    expect(r.attempts.every((a) => !a.passed && a.failed.length === 0)).toBe(true);
+    expect(r.failedCriteria).toEqual([]);
+    expect(r.unjudgedCriteria?.sort()).toEqual(['gestione-critiche', 'italiano']);
+  });
 });
 
 const task: TaskSpec = {

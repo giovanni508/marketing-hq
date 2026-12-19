@@ -218,6 +218,44 @@ export function parseCritique(
   };
 }
 
+/**
+ * Seconda richiesta di giudizio (decisione 122): conta solo sui criteri `retried` (voti sotto soglia senza
+ * descrittore). Su ogni altro criterio la prima risposta aveva già un giudizio valido e non si perde: vale la seconda
+ * solo se è a sua volta valida e non più alta (più severa o uguale). Così la seconda richiesta, che chiede "almeno la
+ * soglia se il descrittore è soddisfatto", non può alzare sopra soglia un voto che boccia con il descrittore citato.
+ * Una seconda risposta non valida resta non valida (`null`: la consegna non passa).
+ */
+export function mergeCritiqueRetry(
+  first: Critique,
+  second: Critique | null,
+  retried: readonly string[],
+  minScore: number,
+): Critique | null {
+  if (!second) return null;
+  const merged: Critique = {
+    ...second,
+    scores: { ...second.scores },
+    evidence: { ...second.evidence },
+    descriptors: { ...second.descriptors },
+    invalid: second.invalid.filter((id) => retried.includes(id)),
+  };
+  let keptFailing = false;
+  for (const [id, before] of Object.entries(first.scores)) {
+    if (retried.includes(id)) continue;
+    const now = second.scores[id];
+    if (now !== undefined && !second.invalid.includes(id) && now <= before) continue;
+    merged.scores[id] = before;
+    if (first.evidence[id] !== undefined) merged.evidence[id] = first.evidence[id];
+    else delete merged.evidence[id];
+    if (first.descriptors[id] !== undefined) merged.descriptors[id] = first.descriptors[id];
+    else delete merged.descriptors[id];
+    if (before < minScore) keptFailing = true;
+  }
+  if (keptFailing) merged.issues = [...new Set([...second.issues, ...first.issues])];
+  merged.suggestions = [...new Set([...first.suggestions, ...second.suggestions])];
+  return merged;
+}
+
 /** Criteri sotto soglia. */
 export function failedCriteria(
   scores: Record<string, number>,
@@ -435,12 +473,14 @@ export async function runQualityCycle(p: QualityCycleParams): Promise<QualityRes
     if (critique && critique.invalid.length > 0) {
       critiqueRetried = true;
       const first = critique;
-      critique = parse(
+      const second = parse(
         await p.critique({
           ...ask,
           retry: { criteria: first.invalid.map((id) => ({ id, score: first.scores[id] ?? 1 })) },
         }),
       );
+      // la seconda risposta conta sui criteri richiesti; i giudizi validi della prima non si perdono
+      critique = mergeCritiqueRetry(first, second, first.invalid, minScore);
     }
     const scores = critique?.scores ?? Object.fromEntries(p.rubric.map((c) => [c.id, 1]));
     const issues = critique
