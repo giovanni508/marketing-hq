@@ -69,14 +69,15 @@ const browser = await chromium.launch({ channel: process.env.PW_CHANNEL ?? 'msed
 for (const [w, h, vp] of [
   [375, 812, 'tel'],
   [1440, 900, 'pc'],
+  ...(process.env.ORIZZ ? [[700, 390, 'orizz']] : []),
 ]) {
   for (const [name, path, wait, act] of pages) {
     if (only && !name.includes(only)) continue;
     const ctx = await browser.newContext({
       viewport: { width: w, height: h },
-      deviceScaleFactor: vp === 'tel' ? 2 : 1,
-      hasTouch: vp === 'tel',
-      isMobile: vp === 'tel',
+      deviceScaleFactor: vp === 'pc' ? 1 : 2,
+      hasTouch: vp !== 'pc',
+      isMobile: vp !== 'pc',
       locale: 'it-IT',
     });
     const page = await ctx.newPage();
@@ -132,7 +133,7 @@ for (const [w, h, vp] of [
     });
     await page.screenshot({ path: join(out, `${tag}-${name}-${vp}.png`) });
     // pagina intera (la barra in basso fissa compare a meta' immagine: e' un limite dello screenshot, non un difetto)
-    if (vp === 'tel' && name !== 'chat')
+    if (process.env.LUNGO && vp === 'tel' && name !== 'chat')
       await page.screenshot({ path: join(out, `${tag}-${name}-${vp}-lungo.png`), fullPage: true });
     console.log(
       `${tag}-${name}-${vp}`,

@@ -8,6 +8,7 @@ import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { useDataSource, useQuery } from '@/data/provider';
 import { useApp } from '@/lib/app-context';
 import { ROLE_LABEL } from '@/lib/fmt';
+import { useKeyboardFit } from '@/lib/use-keyboard-fit';
 import { useUnreadTotal } from './chat/use-chat';
 import { Logo } from './logo';
 import { NAV } from './nav';
@@ -17,6 +18,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { workspaceId, clientId } = useApp();
   const ds = useDataSource();
+  useKeyboardFit();
 
   // presenza: dove sto guardando
   useEffect(() => {

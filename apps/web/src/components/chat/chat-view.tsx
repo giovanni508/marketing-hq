@@ -78,7 +78,7 @@ export function ChatView() {
     );
 
   return (
-    <div className="chat-fit -mx-4 -mb-[calc(6rem+env(safe-area-inset-bottom))] -mt-5 grid grid-cols-1 gap-4 md:mx-0 md:mb-0 md:mt-0 md:h-auto lg:grid-cols-[17rem_minmax(0,1fr)]">
+    <div className="chat-fit -mx-4 -mb-[calc(6rem+env(safe-area-inset-bottom))] -mt-5 grid grid-cols-1 gap-4 sm:-mx-6 md:mx-0 md:mb-0 md:mt-0 md:h-auto lg:grid-cols-[17rem_minmax(0,1fr)]">
       <ChannelList list={list} current={current.channel.key} onChoose={choose} />
       <Conversation
         list={list}
@@ -285,8 +285,6 @@ function Conversation({
     }
   };
 
-  useKeyboardFit();
-
   const byId = useMemo(() => new Map(conv.messages.map((x) => [x.id, x])), [conv.messages]);
   const rows = useMemo(() => {
     const out: { m: ChatMessage; grouped: boolean; day: string | null }[] = [];
@@ -483,45 +481,6 @@ function FragmentRow({ day, children }: { day: string | null; children: React.Re
       {children}
     </>
   );
-}
-
-/**
- * Telefono: quando si scrive la tastiera copre mezzo schermo. Segno `data-kbd` sulla pagina (la barra in basso si
- * nasconde) e passo l'altezza davvero visibile in `--vvh`, così la casella resta sopra la tastiera anche su iOS.
- */
-function useKeyboardFit() {
-  useEffect(() => {
-    const root = document.documentElement;
-    const vv = window.visualViewport;
-    const phone = window.matchMedia('(max-width: 767px)');
-    const sync = () => root.style.setProperty('--vvh', `${vv?.height ?? window.innerHeight}px`);
-    let off: number | undefined;
-    const isField = (t: EventTarget | null) =>
-      t instanceof HTMLElement && (t.tagName === 'TEXTAREA' || t.tagName === 'INPUT');
-    const onIn = (e: FocusEvent) => {
-      if (!phone.matches || !isField(e.target)) return;
-      window.clearTimeout(off);
-      root.setAttribute('data-kbd', '');
-      sync();
-    };
-    const onOut = () => {
-      // il focus passa da un campo all'altro: aspetto prima di richiudere
-      off = window.setTimeout(() => {
-        if (!isField(document.activeElement)) root.removeAttribute('data-kbd');
-      }, 120);
-    };
-    document.addEventListener('focusin', onIn);
-    document.addEventListener('focusout', onOut);
-    vv?.addEventListener('resize', sync);
-    return () => {
-      window.clearTimeout(off);
-      document.removeEventListener('focusin', onIn);
-      document.removeEventListener('focusout', onOut);
-      vv?.removeEventListener('resize', sync);
-      root.removeAttribute('data-kbd');
-      root.style.removeProperty('--vvh');
-    };
-  }, []);
 }
 
 // ------------------------------------------------------------ menu dei canali (telefono)

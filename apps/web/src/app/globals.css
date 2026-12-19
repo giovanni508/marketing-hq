@@ -66,6 +66,10 @@
   html[data-kbd] [data-mobile-nav] {
     display: none;
   }
+  /* senza la barra in basso, ciò che si appoggia a lei (barra azioni delle bozze) scende fino al bordo */
+  html[data-kbd] {
+    --nav-h: 0px;
+  }
 }
 
 /* Telefono: i campi a 16 px, sotto iOS ingrandisce la pagina quando ci si scrive */

@@ -538,8 +538,12 @@ function Detail({
   const disabledAll = !v.canDecide || locked || busy != null;
 
   return (
-    <Panel className="min-w-0 overflow-hidden max-md:overflow-visible" tone>
-      <div className="relative border-b-2 border-ink p-4 sm:p-5">
+    <Panel
+      className="min-w-0 overflow-hidden max-md:flex max-md:flex-col max-md:gap-5 max-md:overflow-visible max-md:px-4 max-md:pb-4 sm:max-md:px-5 sm:max-md:pb-5"
+      tone
+    >
+      {/* telefono: il corpo sta senza contenitore (contents), la barra fissa sale fin dove inizia la scheda */}
+      <div className="relative border-b-2 border-ink p-4 sm:p-5 max-md:-mx-4 sm:max-md:-mx-5">
         {d.requiresCapo ? <SpeedLines color="#f1b855" x="96%" y="0%" /> : null}
         {onBack ? (
           <button
@@ -574,7 +578,7 @@ function Detail({
         </div>
       </div>
 
-      <div className="flex flex-col gap-5 p-4 sm:p-5">
+      <div className="flex flex-col gap-5 p-4 sm:p-5 max-md:contents">
         {locked ? (
           <p
             role="status"
@@ -775,7 +779,8 @@ function Detail({
         {pending && mode !== 'edit' ? (
           <section
             aria-label="Decisione"
-            className="flex flex-col gap-3 border-t-2 border-ink pt-4 max-md:contents"
+            // telefono: tutta la zona di decisione (anche il perché i pulsanti sono spenti) resta in basso sopra la navigazione
+            className="flex flex-col gap-3 border-t-2 border-ink pt-4 max-md:sticky max-md:bottom-[var(--nav-h)] max-md:z-20 max-md:-mx-4 max-md:max-h-[55dvh] max-md:gap-2 max-md:overflow-y-auto max-md:bg-surface-1 max-md:px-4 max-md:py-2.5 max-md:shadow-[0_-8px_16px_-8px_rgb(0_0_0/0.6)] sm:max-md:-mx-5 sm:max-md:px-5"
           >
             {mode === 'reject' ? (
               <div className="flex flex-col gap-2.5">
@@ -804,7 +809,7 @@ function Detail({
               </div>
             ) : (
               // telefono: la barra delle azioni resta in basso, sopra la barra di navigazione, raggiungibile col pollice
-              <div className="flex flex-wrap items-center gap-2 max-md:sticky max-md:bottom-[var(--nav-h)] max-md:z-20 max-md:-mx-4 max-md:flex-nowrap max-md:border-t-2 max-md:border-ink max-md:bg-surface-1 max-md:px-4 max-md:py-2.5 max-md:shadow-[0_-8px_16px_-8px_rgb(0_0_0/0.6)]">
+              <div className="flex flex-wrap items-center gap-2 max-md:flex-nowrap">
                 <Button
                   variant="primary"
                   size="lg"
@@ -857,7 +862,7 @@ function Detail({
               </p>
             ) : null}
             {!v.canDecide ? (
-              <p id="perche-no" className="flex items-center gap-2 text-sm text-text-dim">
+              <p id="perche-no" className="flex items-center gap-2 text-sm text-text-dim max-md:order-first">
                 <Lock size={15} aria-hidden /> {v.cannotDecideReason}
               </p>
             ) : null}

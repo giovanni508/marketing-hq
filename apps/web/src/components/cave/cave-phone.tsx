@@ -113,7 +113,7 @@ export function CavePhone({ base, live, offForClient, approvals, bubbles, select
         title={sel ? `Postazione di ${sel.entry.name}` : 'Postazione'}
         side="bottom"
       >
-        {sel ? <StationCard s={sel} off={isOff(sel)} onClose={() => onSelect(null)} /> : null}
+        {sel ? <StationCard s={sel} off={isOff(sel)} /> : null}
       </Sheet>
     </div>
   );

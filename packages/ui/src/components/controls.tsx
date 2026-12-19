@@ -159,7 +159,7 @@ export function Sheet({
         <Dialog.Overlay className="fixed inset-0 z-40 bg-cave-deep/70 data-[state=open]:animate-[rise_200ms_var(--ease-out-quart)]" />
         <Dialog.Content
           className={cn(
-            'fixed z-50 flex flex-col gap-4 overflow-y-auto border-2 border-ink bg-surface-1 p-5 shadow-ink outline-none',
+            'fixed z-50 flex flex-col gap-4 overflow-y-auto border-2 border-ink bg-surface-1 p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-ink outline-none',
             side === 'right'
               ? 'inset-y-0 right-0 w-full max-w-md max-md:inset-x-0 max-md:bottom-0 max-md:top-auto max-md:max-h-[85dvh] max-md:max-w-none max-md:border-b-0'
               : 'inset-x-0 bottom-0 max-h-[85dvh]',

@@ -1,7 +1,6 @@
 'use client';
 
 import { AgentAvatar, Balloon, cn, Meter, StatusLight } from '@hq/ui';
-import Link from 'next/link';
 import type { ReactNode } from 'react';
 import type { Bubble } from '@/components/chat/use-chat';
 import type { AgentStation } from '@/data/types';
@@ -15,8 +14,8 @@ interface Props {
   approvals: number;
   selected: string | null;
   onSelect: (slug: string | null) => void;
-  /** `ring`: anello in prospettiva (desktop); `list`: vignette in colonna (telefono). */
-  variant: 'ring' | 'list' | 'scene';
+  /** `ring`: anello in prospettiva (desktop); `scene`: solo l'immagine della Caverna (telefono, dietro "Vedi la Caverna"). */
+  variant: 'ring' | 'scene';
   /** Fumetti della chat: l'ultimo messaggio scritto da un eroe, per qualche secondo (per slug dell'agente). */
   bubbles?: Record<string, Bubble>;
   /** Consolle e scheda postazione da sovrapporre (solo anello). */
@@ -41,9 +40,6 @@ export function Cave2D({
   const img = useAssetExists('/images/cave_fallback_desktop.webp');
   const by = (slug: string) => stations.find((s) => s.entry.slug === slug) as AgentStation;
   const isOff = (s: AgentStation) => !s.available || offForClient.includes(s.entry.slug);
-  const pilots = slots.filter((s) => s.tier === 'pilot');
-  const system = slots.filter((s) => s.tier === 'system');
-  const soon = slots.filter((s) => s.tier === 'soon');
 
   if (variant === 'scene')
     return (
@@ -53,61 +49,6 @@ export function Cave2D({
           className="object-cover object-center"
           fallback={<CaveBackdrop approvals={approvals} compact />}
         />
-      </div>
-    );
-
-  if (variant === 'list')
-    return (
-      <div className="flex flex-col gap-4">
-        <div className="relative h-64 overflow-hidden rounded-ink border-2 border-ink shadow-ink">
-          <FallbackImage
-            name="cave_fallback_mobile"
-            className="object-cover object-center"
-            fallback={<CaveBackdrop approvals={approvals} compact />}
-          />
-        </div>
-        <section aria-label="Agenti attivi" className="flex flex-col gap-2.5">
-          <h2 className="text-xs font-semibold text-text-dim">Agenti attivi</h2>
-          {pilots.map((slot) => (
-            <PilotRow
-              key={slot.slug}
-              s={by(slot.slug)}
-              off={isOff(by(slot.slug))}
-              offClient={offForClient.includes(slot.slug)}
-              active={selected === slot.slug}
-              onSelect={onSelect}
-              bubble={bubbles?.[slot.slug]}
-            />
-          ))}
-        </section>
-        <section aria-label="Agenti di sistema" className="flex flex-col gap-2">
-          <h2 className="text-xs font-semibold text-text-dim">Di sistema</h2>
-          <div className="grid grid-cols-2 gap-2">
-            {system.map((slot) => (
-              <Chip
-                key={slot.slug}
-                s={by(slot.slug)}
-                slot={slot}
-                off={isOff(by(slot.slug))}
-                offClient={offForClient.includes(slot.slug)}
-                active={selected === slot.slug}
-                onSelect={onSelect}
-                bubble={bubbles?.[slot.slug]}
-                wide
-              />
-            ))}
-          </div>
-        </section>
-        <section aria-label="Postazioni in arrivo" className="flex flex-col gap-2">
-          <h2 className="text-xs font-semibold text-text-dim">In arrivo</h2>
-          <ul className="grid grid-cols-4 gap-2">
-            {soon.map((slot) => (
-              <li key={slot.slug}>
-                <SoonCell s={by(slot.slug)} active={selected === slot.slug} onSelect={onSelect} />
-              </li>
-            ))}
-          </ul>
-        </section>
       </div>
     );
 
@@ -176,7 +117,6 @@ function Chip({
   active,
   onSelect,
   bubble,
-  wide,
 }: {
   s: AgentStation;
   slot: Slot;
@@ -185,7 +125,6 @@ function Chip({
   active: boolean;
   onSelect: (slug: string | null) => void;
   bubble?: Bubble | undefined;
-  wide?: boolean;
 }) {
   const e = s.entry;
   const lit = !off;
@@ -204,7 +143,7 @@ function Chip({
       aria-label={`${name}, ${e.role}: ${status}`}
       className={cn(
         'group relative flex items-center gap-2 rounded-ink border-2 border-ink text-left transition-[transform,box-shadow,filter] duration-200 ease-out-quart hover:-translate-y-0.5',
-        pilot ? 'bg-surface-2 p-1.5 pr-3' : wide ? 'w-full bg-surface-2 p-1.5 pr-2.5' : 'bg-surface-1/90 p-1',
+        pilot ? 'bg-surface-2 p-1.5 pr-3' : 'bg-surface-1/90 p-1',
         active ? 'z-30 -translate-y-1' : '',
         !lit && 'opacity-75 saturate-50',
       )}
@@ -216,8 +155,8 @@ function Chip({
         outlineOffset: 2,
       }}
     >
-      <AgentAvatar name={name} color={e.color} size={pilot ? 44 : wide ? 36 : 30} dim={!lit} />
-      <span className={cn('min-w-0 leading-tight', pilot || wide ? '' : 'hidden')}>
+      <AgentAvatar name={name} color={e.color} size={pilot ? 44 : 30} dim={!lit} />
+      <span className={cn('min-w-0 leading-tight', pilot ? '' : 'hidden')}>
         <span
           className={cn('block truncate font-semibold', pilot ? 'text-sm' : 'text-[11px]')}
           style={lit ? { color: e.color } : undefined}
@@ -241,16 +180,8 @@ function Chip({
           ) : null}
           {status}
         </span>
-        {bubble && lit && wide ? (
-          <span
-            className="mt-0.5 line-clamp-2 block text-[11px] font-medium text-text"
-            data-testid="chat-bubble-inline"
-          >
-            «{bubble.text}»
-          </span>
-        ) : null}
       </span>
-      {bubble && lit && !wide ? (
+      {bubble && lit ? (
         // il fumetto della chat, sulla vignetta: stessa regola della scena 3D (ultimo messaggio, per qualche secondo)
         <span
           className={cn(
@@ -288,74 +219,6 @@ function Chip({
   );
 }
 
-function PilotRow({
-  s,
-  off,
-  offClient,
-  active,
-  onSelect,
-  bubble,
-}: {
-  s: AgentStation;
-  off: boolean;
-  offClient: boolean;
-  active: boolean;
-  onSelect: (slug: string | null) => void;
-  bubble?: Bubble | undefined;
-}) {
-  const e = s.entry;
-  return (
-    <div
-      className={cn('ink-panel flex flex-col gap-2.5 p-3', off && 'opacity-70')}
-      style={{ boxShadow: `3px 3px 0 var(--color-ink), 0 0 0 ${active ? 2 : 0}px ${e.color}` }}
-    >
-      <div className="flex items-center gap-3">
-        <AgentAvatar name={e.name} color={e.color} size={46} dim={off} />
-        <div className="min-w-0 flex-1">
-          <p className="font-display text-base leading-tight" style={{ color: e.color }}>
-            {e.name}
-          </p>
-          <p className="text-xs text-text-dim">
-            {e.role} · {offClient ? 'spento per il cliente' : STATE_LABEL[s.state]}
-          </p>
-        </div>
-        {s.pendingApprovals > 0 ? (
-          <span className="num grid h-6 min-w-6 place-items-center rounded-full border-2 border-ink bg-signal px-1.5 text-xs font-bold text-signal-ink">
-            {s.pendingApprovals}
-          </span>
-        ) : null}
-      </div>
-      {bubble && !off ? (
-        <ChatBalloon bubble={bubble} name={e.hero.name} color={e.color} />
-      ) : s.message && !off ? (
-        <Balloon className="text-xs" accent={e.color}>
-          {s.message}
-        </Balloon>
-      ) : null}
-      {s.state === 'working' && s.progress != null && !off ? (
-        <Meter value={s.progress} max={1} color={e.color} label={`Avanzamento di ${e.name}`} />
-      ) : null}
-      <div className="flex gap-2">
-        <button
-          type="button"
-          onClick={() => onSelect(active ? null : e.slug)}
-          aria-pressed={active}
-          className="h-10 flex-1 rounded-ink border-2 border-ink bg-surface-3 text-sm font-semibold"
-        >
-          {active ? 'Chiudi' : 'Dettagli'}
-        </button>
-        <Link
-          href={`/agenti/${e.slug}`}
-          className="grid h-10 flex-1 place-items-center rounded-ink border-2 border-ink text-sm font-semibold text-cave"
-          style={{ background: e.color }}
-        >
-          Postazione
-        </Link>
-      </div>
-    </div>
-  );
-}
-
 /** Fumetto della chat sulla vignetta: nome dell'eroe, ultimo messaggio; allarme con l'ombra rossa. */
 function ChatBalloon({ bubble, name, color }: { bubble: Bubble; name: string; color: string }) {
   return (
@@ -369,37 +232,6 @@ function ChatBalloon({ bubble, name, color }: { bubble: Bubble; name: string; co
       </span>
     </Balloon>
   );
-}
-
-function SoonCell({
-  s,
-  active,
-  onSelect,
-}: {
-  s: AgentStation;
-  active: boolean;
-  onSelect: (slug: string | null) => void;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={() => onSelect(active ? null : s.entry.slug)}
-      aria-pressed={active}
-      aria-label={`${s.entry.name}, ${s.entry.role}: in arrivo`}
-      className="flex w-full flex-col items-center gap-1 rounded-ink border-2 border-ink bg-surface-1 p-1.5 opacity-80 aria-pressed:border-text-faint"
-    >
-      <AgentAvatar name={s.entry.name} color={s.entry.color} size={34} dim />
-      <span className="line-clamp-2 text-center text-[10px] leading-tight text-text-dim">
-        {shortName(s.entry.name)}
-      </span>
-    </button>
-  );
-}
-
-/** "Clark Kent" → "Clark K."; un nome solo resta com'è ("Giovanni", non "Giovanni ."). */
-function shortName(name: string): string {
-  const [first, second] = name.split(' ');
-  return second ? `${first} ${second[0]}.` : (first ?? name);
 }
 
 /** Segnaposto del fondale: parete schermi, anello di luce, consolle centrale. Sostituito dal render Eevee se presente. */

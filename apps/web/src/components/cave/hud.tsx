@@ -58,7 +58,7 @@ export function WallTiles({ wall }: { wall: WallMetrics }) {
     <section
       aria-label="Parete schermi"
       // telefono: striscia compatta che scorre di lato (i numeri restano a portata, senza occupare lo schermo)
-      className="grid grid-cols-2 gap-2.5 min-[820px]:grid-cols-5 max-md:-mx-4 max-md:flex max-md:snap-x max-md:snap-proximity max-md:gap-2 max-md:overflow-x-auto max-md:overscroll-x-contain max-md:px-4 max-md:pb-1 max-md:[scrollbar-width:none]"
+      className="grid grid-cols-2 gap-2.5 min-[820px]:grid-cols-5 max-md:-mx-4 sm:max-md:-mx-6 max-md:flex max-md:snap-x max-md:snap-proximity max-md:gap-2 max-md:overflow-x-auto max-md:overscroll-x-contain max-md:px-4 sm:max-md:px-6 max-md:pb-1 max-md:[scrollbar-width:none]"
       data-allow-scroll-x
     >
       {tiles.map((t) => (
@@ -229,7 +229,8 @@ export function Console({ snap }: { snap: CaveSnapshot }) {
 }
 
 // ------------------------------------------------------------ scheda postazione
-export function StationCard({ s, off, onClose }: { s: AgentStation; off: boolean; onClose: () => void }) {
+/** `onClose` assente = la scheda sta in un foglio che ha già il suo "Chiudi" (telefono). */
+export function StationCard({ s, off, onClose }: { s: AgentStation; off: boolean; onClose?: () => void }) {
   const now = useNow();
   const e = s.entry;
   return (
@@ -248,13 +249,15 @@ export function StationCard({ s, off, onClose }: { s: AgentStation; off: boolean
             {e.role} · {e.station.label}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={onClose}
-          className="rounded-ink border border-line px-2 py-1 text-xs text-text-dim hover:text-text"
-        >
-          Vista d&rsquo;insieme
-        </button>
+        {onClose ? (
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-ink border border-line px-2 py-1 text-xs text-text-dim hover:text-text"
+          >
+            Vista d&rsquo;insieme
+          </button>
+        ) : null}
       </div>
       {s.message ? (
         <Balloon className="mt-3 text-xs @max-2xl:hidden" accent={e.color}>
@@ -287,7 +290,7 @@ export function StationCard({ s, off, onClose }: { s: AgentStation; off: boolean
       <div className="mt-3.5 flex gap-2">
         <Link
           href={`/agenti/${e.slug}`}
-          className="inline-flex h-9 flex-1 items-center justify-center gap-2 rounded-ink border-2 border-ink px-3 text-sm font-semibold text-cave shadow-ink-sm hover:brightness-110"
+          className="inline-flex h-9 flex-1 items-center justify-center gap-2 rounded-ink border-2 border-ink px-3 text-sm font-semibold max-md:h-11 text-cave shadow-ink-sm hover:brightness-110"
           style={{ background: e.color }}
         >
           Apri la postazione <ArrowRight size={15} aria-hidden />
