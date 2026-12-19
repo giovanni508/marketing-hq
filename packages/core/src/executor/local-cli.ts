@@ -32,6 +32,36 @@ export interface LocalCliExecutorOptions {
   timeoutMs?: number;
   /** Comando dell'hook della guardia (default: questo Node con lo script `hq-action-guard`). Per i test. */
   guardCommand?: { command: string; args: string[] };
+  /**
+   * Isola le run dai plugin della persona (default true): vedi `RunIsolation`. Se l'elenco dei plugin non si
+   * riesce a leggere la run non parte (si fallisce chiusi). `false` solo per i test con un CLI finto.
+   */
+  isolatePlugins?: boolean;
+  /** Elenco degli id dei plugin installati (default: `claude plugin list --json`). Per i test. */
+  listPlugins?: () => Promise<string[]>;
+}
+
+/**
+ * Isolamento delle run dalle personalizzazioni della persona (plugin e hook), verificato dal vivo con Claude
+ * Code 2.1.332 (decisione 68):
+ * - `--setting-sources user` resta, perché senza la sorgente `user` spariscono anche i connettori di claude.ai
+ *   (con `""`, `local`, `project`, `--restricted`, `CLAUDE_CODE_SAFE_MODE` i server MCP sono 0);
+ * - `enabledPlugins: { <id>: false }` per ogni plugin installato e `syncClaudeAiPlugins: false` (i plugin
+ *   "synced" di claude.ai): restano solo i 4 plugin interni di Claude Code, niente hook né server MCP di plugin;
+ * - `disableAllHooks: true` NON si può usare: spegne anche l'hook della guardia (anche quelli di `--settings`);
+ * - gli hook scritti in `~/.claude/settings.json` restano (stessa sorgente dei connettori): la guardia li affianca,
+ *   e ogni chiamata di scrittura è verificata di nuovo da un hook PostToolUse con l'input davvero eseguito.
+ */
+export interface RunIsolation {
+  syncClaudeAiPlugins: false;
+  enabledPlugins: Record<string, false>;
+}
+
+/** Plugin interni di Claude Code (`@builtin`) e sincronizzati da claude.ai (`@synced`): non si elencano. */
+export function isolationFromPluginIds(ids: readonly string[]): RunIsolation {
+  const enabledPlugins: Record<string, false> = {};
+  for (const id of ids) if (!/@(builtin|synced)$/.test(id)) enabledPlugins[id] = false;
+  return { syncClaudeAiPlugins: false, enabledPlugins };
 }
 
 /** Tempo massimo di una decisione della guardia (s): oltre, con `onFailure: "block"`, la chiamata è bloccata. */
@@ -47,7 +77,7 @@ export function actionGuardSettings(
   guard: NonNullable<ClaudeRunRequest['actionGuard']>,
   command: { command: string; args: string[] } = { command: process.execPath, args: [ACTION_GUARD_SCRIPT] },
 ): Record<string, unknown> {
-  const hook = (mode: 'pre' | 'start') => ({
+  const hook = (mode: 'pre' | 'post' | 'start') => ({
     type: 'command',
     command: command.command,
     args: [...command.args, mode, guard.policyFile],
@@ -58,6 +88,8 @@ export function actionGuardSettings(
     disableAllHooks: false,
     hooks: {
       PreToolUse: [{ matcher: '*', hooks: [hook('pre')] }],
+      // l'input DAVVERO eseguito (dopo gli altri hook): la prova di esecuzione lo confronta con la chiamata approvata
+      PostToolUse: [{ matcher: '*', hooks: [hook('post')] }],
       SessionStart: [{ hooks: [hook('start')] }],
     },
   };
@@ -82,7 +114,11 @@ export const DEFAULT_DISALLOWED_TOOLS: readonly string[] = [
 ];
 
 /** Costruisce gli argomenti del CLI. Esportata per i test. */
-export function buildClaudeArgs(request: ClaudeRunRequest, options: LocalCliExecutorOptions = {}): string[] {
+export function buildClaudeArgs(
+  request: ClaudeRunRequest,
+  options: LocalCliExecutorOptions = {},
+  isolation: RunIsolation | null = null,
+): string[] {
   const args = ['-p', '--output-format', 'stream-json', '--verbose', '--model', request.model];
   // Modalità esplicita: una `defaultMode` permissiva nelle impostazioni personali (es. bypassPermissions)
   // non deve valere per le run degli agenti.
@@ -93,8 +129,13 @@ export function buildClaudeArgs(request: ClaudeRunRequest, options: LocalCliExec
   // le regole e gli hook di progetto e locali della cartella di lavoro non valgono per le run. Le regole
   // "consenti" personali non aggirano i divieti: deny vince su allow e la guardia nega ogni MCP non concesso.
   args.push('--setting-sources', 'user');
-  if (request.actionGuard)
-    args.push('--settings', JSON.stringify(actionGuardSettings(request.actionGuard, options.guardCommand)));
+  if (request.actionGuard || isolation) {
+    const settings = {
+      ...(isolation ?? {}),
+      ...(request.actionGuard ? actionGuardSettings(request.actionGuard, options.guardCommand) : {}),
+    };
+    args.push('--settings', JSON.stringify(settings));
+  }
   if (options.disableSlashCommands !== false) args.push('--disable-slash-commands');
   if (request.systemPrompt.trim()) args.push('--append-system-prompt', request.systemPrompt);
   if (request.allowedTools.length > 0) args.push('--allowedTools', request.allowedTools.join(','));
@@ -207,8 +248,46 @@ export class LocalCliExecutor implements ClaudeExecutor {
     return { installed: true, loggedIn, version: ver, mcpServers };
   }
 
+  private pluginIsolation: { at: number; value: Promise<RunIsolation> } | null = null;
+
+  /** Plugin da spegnere nelle run (cache 10 minuti). Se non si riesce a elencarli, errore: la run non parte. */
+  private isolation(): Promise<RunIsolation | null> {
+    if (this.options.isolatePlugins === false) return Promise.resolve(null);
+    const cached = this.pluginIsolation;
+    if (cached && Date.now() - cached.at < 10 * 60_000) return cached.value;
+    const value = (async () => {
+      const ids = this.options.listPlugins
+        ? await this.options.listPlugins()
+        : await this.installedPluginIds();
+      return isolationFromPluginIds(ids);
+    })();
+    this.pluginIsolation = { at: Date.now(), value };
+    value.catch(() => {
+      if (this.pluginIsolation?.value === value) this.pluginIsolation = null;
+    });
+    return value;
+  }
+
+  private async installedPluginIds(): Promise<string[]> {
+    const r = await this.capture(['plugin', 'list', '--json'], 90_000);
+    if (r.code !== 0)
+      throw new Error('impossibile isolare la run dai plugin: `claude plugin list --json` non riuscito');
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(r.stdout);
+    } catch {
+      throw new Error("impossibile isolare la run dai plugin: l'elenco dei plugin non è leggibile");
+    }
+    if (!Array.isArray(parsed))
+      throw new Error("impossibile isolare la run dai plugin: l'elenco dei plugin non è leggibile");
+    return parsed
+      .map((p) => (typeof p === 'object' && p !== null ? (p as { id?: unknown }).id : null))
+      .filter((id): id is string => typeof id === 'string');
+  }
+
   async *run(request: ClaudeRunRequest, signal?: AbortSignal): AsyncIterable<ClaudeStreamEvent> {
-    const args = [...this.baseArgs(), ...buildClaudeArgs(request, this.options)];
+    const isolation = await this.isolation();
+    const args = [...this.baseArgs(), ...buildClaudeArgs(request, this.options, isolation)];
     const child = spawn(this.command, args, {
       cwd: request.cwd,
       env: this.env(),

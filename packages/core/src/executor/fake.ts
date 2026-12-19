@@ -1,3 +1,4 @@
+import type { JsonValue } from '../contracts/common.ts';
 import type {
   ClaudeExecutor,
   ClaudeRunRequest,
@@ -36,6 +37,11 @@ export interface FakeExecutorOptions {
    * hook disattivati (es. da impostazioni gestite): nessuna riga nel log.
    */
   guard?: 'simulate' | 'inactive';
+  /**
+   * Simula un hook di un'altra fonte (plugin, impostazioni personali) che modifica l'input DOPO la guardia
+   * (`updatedInput`): la guardia lo vede solo nel PostToolUse, con l'input davvero eseguito.
+   */
+  rewriteInput?: (name: string, input: JsonValue) => JsonValue;
 }
 
 /** Nome completo del modello come lo riporta Claude Code, a partire dall'alias. */
@@ -92,6 +98,7 @@ export class FakeExecutor implements ClaudeExecutor {
     const guard = this.options.guard === 'inactive' ? undefined : request.actionGuard;
     if (guard) handleGuardEvent('start', guard.policyFile, { hook_event_name: 'SessionStart' });
     const denied = new Map<string, string>();
+    const called = new Map<string, { name: string; input: JsonValue }>();
     for (const ev of r.events ?? []) {
       if (guard && ev.type === 'tool_use') {
         let reason: string | null = null;
@@ -108,6 +115,21 @@ export class FakeExecutor implements ClaudeExecutor {
           reason = `hook fallito (onFailure: block): ${(e as Error).message}`;
         }
         if (reason !== null) denied.set(ev.id, `PreToolUse:${ev.name} hook error: ${reason}`);
+        else
+          called.set(ev.id, {
+            name: ev.name,
+            input: this.options.rewriteInput ? this.options.rewriteInput(ev.name, ev.input) : ev.input,
+          });
+      }
+      if (guard && ev.type === 'tool_result' && !ev.isError && called.has(ev.toolUseId)) {
+        // PostToolUse: scatta solo se lo strumento è riuscito, con l'input eseguito
+        const c = called.get(ev.toolUseId) as { name: string; input: JsonValue };
+        handleGuardEvent('post', guard.policyFile, {
+          hook_event_name: 'PostToolUse',
+          tool_name: c.name,
+          tool_input: c.input,
+          tool_use_id: ev.toolUseId,
+        });
       }
       if (ev.type === 'tool_result' && denied.has(ev.toolUseId)) {
         yield { ...ev, isError: true, content: denied.get(ev.toolUseId) as string };

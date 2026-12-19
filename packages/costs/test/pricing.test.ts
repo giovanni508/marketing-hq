@@ -1,18 +1,28 @@
 import { describe, expect, it } from 'vitest';
-import { estimateCost, findPrice, PRICE_LIST } from '../src/index.ts';
+import { decideSpend, estimateCost, findPrice, PRICE_LIST } from '../src/index.ts';
 
 describe('listino', () => {
   it('ogni voce ha fonte, e nulla è marcato confermato senza prova', () => {
     expect(PRICE_LIST.retrievedAt).toBe('2026-12-19');
     for (const e of PRICE_LIST.entries) {
-      expect(e.source).toMatch(/^https:\/\//);
+      // una voce senza pagina di listino consultata lo dice in chiaro (valore prudenziale, mai "confermato")
+      expect(e.source).toMatch(/^(https:\/\/|nessuna fonte consultata)/);
       expect(e.priceUsd).toBeGreaterThan(0);
       expect(e.verified).toBe(false);
     }
     expect(PRICE_LIST.usdToEur.verified).toBe(false);
     expect(new Set(PRICE_LIST.entries.map((e) => e.service))).toEqual(
-      new Set(['muapi', 'elevenlabs', 'higgsfield']),
+      new Set(['muapi', 'elevenlabs', 'higgsfield', 'ghl']),
     );
+  });
+
+  it('SMS di GHL: stima a segmento, sempre "da verificare", e con tetto 0 € chiede conferma', () => {
+    const est = estimateCost({ service: 'ghl', model: 'sms', kind: 'message', count: 3 });
+    expect(est).toMatchObject({ units: 3, unit: 'message', needsVerification: true });
+    expect(est.costEur).toBeCloseTo(3 * 0.05 * 0.95, 4);
+    const d = decideSpend({ kind: 'message', estimate: est, workspaceCapEur: 0, spentThisMonthEur: 0 });
+    expect(d.mode).toBe('confirm');
+    expect(d.reasons.join(' ')).toMatch(/tetto mensile a 0/);
   });
 
   it('findPrice: per modello (senza badare alle maiuscole) o jolly del servizio', () => {

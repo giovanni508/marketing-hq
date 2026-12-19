@@ -181,6 +181,16 @@
       "source": "https://higgsfield.ai/pricing.md",
       "verified": false,
       "notes": "Piano Starter: 19 USD per 270 crediti. I crediti per generazione dipendono da modello, durata e risoluzione e non sono nel listino pubblico: si leggono con gli strumenti di stima del connettore (estimate_image_cost, estimate_video_cost) e si passano come 'credits'."
+    },
+    {
+      "service": "ghl",
+      "model": "sms",
+      "kind": "message",
+      "unit": "message",
+      "priceUsd": 0.05,
+      "source": "nessuna fonte consultata: valore prudenziale scelto a mano (la tariffa LC Phone per l'Italia non è stata verificata)",
+      "verified": false,
+      "notes": "Valore PRUDENZIALE per segmento SMS (160 caratteri GSM, 70 con caratteri speciali): la tariffa effettiva per l'Italia dipende dal piano e non è verificata. Da sostituire con quella della fattura LC Phone."
     }
   ]
 }

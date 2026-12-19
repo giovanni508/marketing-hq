@@ -69,7 +69,7 @@ _Chiuse nel blocco di integrazione (`feat/integrazione`, decisioni 36–55)._
 8. ✅ `costUsd` per fase in `ModelUsage`; `disallowedTools` in `ClaudeRunRequest`.
 9. ✅ `AutomationSpec.scope`: `client` | `workspace`.
 10. ✅ Scheduler: rispetta `defaultEnabled` e `scope` dei manifest; layout dei playbook `playbooks/<settore>/<sottosettore>/`.
-11. Job di pubblicazione dei post programmati (Facebook) ancora da scrivere (fuori da questo blocco).
+11. ✅ Job di pubblicazione dei post programmati (Facebook, decisione 73).
 12. ✅ `MemoryRepository.listExpiredActive`, `LearningRepository.listFeedback(runId)`, `ClientExtrasRepository.setSectors`; tetto di spesa: vincola quello del workspace, quello del cliente è un sotto-tetto facoltativo (`null` di default).
 
 ### Da chiudere prima di far girare i pilota su run vere (dal revisore)
@@ -89,16 +89,18 @@ _Chiuse nel blocco di integrazione (`feat/integrazione`, decisioni 36–55)._
 - ✅ **Bozza "eseguita" solo con prova** (log della guardia + `tool_result` positivo), altrimenti ritentabile con avviso (decisione 61).
 - ✅ **Divieto di scritture e spese indipendente dai nomi dei server**: la guardia nega ogni MCP non elencato; nomi reali da `claude mcp list`; `spendTools` per ElevenLabs e Higgsfield; `--setting-sources user` (decisioni 62–63).
 - ✅ Esito legato al tentativo e rilascio della presa in carico; scope di workspace per briefing e riepilogo; richiesta di recensione con testo e canale; alias in conflitto rifiutati; somma del mese nel fuso del gate; nota sulla migrazione `tetti_spesa` (decisioni 64–67).
-- **Da fare dopo la revisione**: manifest e prompt delle azioni eseguibili da una run devono produrre il campo `mcp` del payload (oggi nessuna lo fa: le azioni si eseguono dalle porte protette o a mano); collegare `mcpServerNamesFromCli` dove si costruisce il `Runner` reale; gli strumenti `meta_ads_*` serviti da "claude.ai Higgsfield" non sono concessi in lettura a Meta Ads (il registro di `meta-ads` non elenca quel server: aggiungerlo cambia le spie, da decidere con Victor Stone).
+- ✅ **Dopo la revisione**: manifest con il campo `mcp` (prompt-engineer); `mcpServerNamesFromCli` collegato in `createLocalRuntime`; server Higgsfield per gli strumenti Meta (`toolServerNames`, senza cambiare le spie).
 - Nuovi, emersi nell'integrazione: sonda reale del collegamento Meta; le letture GHL nelle run richiedono `execute_operation` (che scrive anche), quindi oggi i dati GHL arrivano solo dal contesto del runner; `assets/3d/shared/stations.json` da rigenerare dai colori del catalogo (decisione 54).
 
 ### Aperti dopo la revisione della guardia (non bloccanti, prima delle run reali)
 
 - **Manifest**: aggiungere il campo `mcp` nel payload delle bozze eseguibili e `mcpOperations` nelle azioni (prompt-engineer); verificare gli id delle operazioni GHL con `describe_operation`. Finché manca, nessuna azione si esegue da una run.
-- **Meta senza idempotenza**: se la chiamata è autorizzata ma l'esito non arriva, la bozza torna ritentabile e potrebbe duplicare l'azione → stato "da verificare" che blocca i nuovi tentativi.
-- Esito falso positivo se il server MCP risponde con un errore nel testo senza `is_error`.
-- Le run caricano plugin e hook personali (`--setting-sources user`): un hook di un plugin potrebbe modificare l'input dopo la guardia → valutare una sorgente di impostazioni dedicata.
-- `mcpServerList` collegato solo nella demo; versione minima del CLI (2.1.295) non verificata a runtime; permessi 0700/0600 senza effetto su Windows; testo libero `context` di Meta; prompt di esecuzione per Meta; filtro `kind === 'location'`; `release_draft_execution` dopo un'esecuzione reale.
+- ✅ **Meta senza idempotenza**: stato "da verificare" (campo separato, `failed` invariato) che blocca i nuovi tentativi; solo il Capo conferma (decisione 69).
+- ✅ Esito falso positivo se il server MCP risponde con un errore nel testo senza `is_error` (decisione 70; forme da confermare alla prima scrittura reale).
+- ✅ Plugin spenti nelle run (`enabledPlugins`, `syncClaudeAiPlugins`) e hook PostToolUse di verifica; **resta** il limite degli hook di `~/.claude/settings.json`, che non si possono spegnere senza perdere i connettori (decisione 68).
+- ✅ `createLocalRuntime()` collega `mcpServerList`; ✅ versione minima del CLI controllata a ogni lancio; ✅ filtro `kind === 'location'`; ✅ `release_draft_execution` non rilascia dopo l'inizio; ✅ prompt di esecuzione per Meta (decisioni 71, 72, 78). **Restano**: permessi 0700/0600 senza effetto su Windows; testo libero `context` di Meta.
+- ✅ Server "claude.ai Higgsfield" per gli strumenti `meta_ads_*` (`toolServerNames`, decisione 77); ✅ schema completo del payload e id legati (74); ✅ coerenza della modifica (75); SMS nel gate di spesa (76): **tariffa SMS da verificare**.
+- **Richieste del frontend non fatte in questo blocco**: repository del DataStore per `listRunEvents`, `client_assignments`, `devices`, `feedback`, `job_queue`; tabelle e repository `agent_options` e `member_invites`. ✅ fatti: `sendReviewRequest` senza `canale`, coerenza SMS nel DataStore, scadenza dei job senza computer (decisione 79).
 
 ### Da adeguare nel frontend (dal blocco di integrazione)
 

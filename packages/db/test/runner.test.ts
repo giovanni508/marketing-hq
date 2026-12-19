@@ -2,11 +2,14 @@ import { mcpToolPolicies } from '@hq/connectors';
 import {
   type AgentRunOutputInput,
   ApprovedActionExecutor,
+  DraftPayloadError,
+  decideDraft,
   FakeExecutor,
   type FakeReply,
   FsPlaybookProvider,
   GateError,
   type JsonObject,
+  type JsonSchemaObject,
   Runner,
   RunnerRefusal,
   renderHqOutput,
@@ -26,6 +29,9 @@ beforeAll(async () => {
 afterAll(async () => {
   await w.close();
 });
+
+/** Schema minimo del payload per le azioni dei test: senza `inputSchema` la guardia non esegue nulla da una run. */
+const ANY_PAYLOAD = { type: 'object' as const, properties: {} };
 
 const GOOD = JSON.stringify({
   scores: { 'tono-brand': 5, empatia: 4.8, italiano: 4.9 },
@@ -851,7 +857,9 @@ describe('Runner: strumenti MCP dal registro dei connettori', () => {
       const a = w.registry.get(slug);
       if (!a || slug !== 'clark-kent') return a;
       const actions = a.manifest.actions.map((x) =>
-        x.id === 'rispondi-recensione' ? { ...x, mcpOperations: ['reviews.reply'] } : x,
+        x.id === 'rispondi-recensione'
+          ? { ...x, mcpOperations: ['reviews.reply'], inputSchema: x.inputSchema ?? ANY_PAYLOAD }
+          : x,
       );
       return { ...a, manifest: { ...a.manifest, actions } };
     },
@@ -1087,6 +1095,38 @@ describe('Runner: strumenti MCP dal registro dei connettori', () => {
     expect(await w.capo.drafts.get(ko)).toMatchObject({ status: 'failed', executionAttempts: 1 });
   });
 
+  it('GHL: un errore nel testo del risultato senza is_error non è un successo (la bozza resta ritentabile, mai "eseguita")', async () => {
+    for (const content of [
+      '{"success":false,"message":"Invalid locationId"}',
+      '{"statusCode":401,"message":"Unauthorized"}',
+      'Needs authentication',
+      '{"dryRun":true,"wouldExecute":{"method":"POST"}}',
+      '{"requiresApproval":true}',
+    ]) {
+      const id = await mcpDraft();
+      const executor = new FakeExecutor({
+        responder: () => ({
+          text: execOut(),
+          events: [
+            {
+              type: 'tool_use' as const,
+              id: 'tu_g',
+              name: 'mcp__ghl__execute_operation',
+              input: approvedInput(id) as JsonObject,
+            },
+            { type: 'tool_result' as const, toolUseId: 'tu_g', isError: false, content },
+          ],
+        }),
+      });
+      const r = await execute(executor, id);
+      const d = await w.capo.drafts.get(id);
+      expect(d, content).toMatchObject({ status: 'failed', executionUnverifiedAt: null });
+      expect(JSON.stringify(d?.executionResult)).not.toMatch(/"prova":\{/);
+      const result = (await runEvents(r.run.id)).find((e) => e.kind === 'tool_result');
+      expect(result?.message).toMatch(/^errore \(nel testo\)|^\{"dryRun|^\{"requiresApproval/);
+    }
+  });
+
   it('nelle run che producono bozze la guardia nega ogni strumento MCP non concesso, qualunque sia il server', async () => {
     const executor = new FakeExecutor({
       responder: (req) =>
@@ -1125,5 +1165,391 @@ describe('Runner: strumenti MCP dal registro dei connettori', () => {
       expect.stringMatching(/errore: .*non concesso/),
       expect.stringMatching(/errore: .*non concesso/),
     ]);
+  });
+});
+
+describe('Esecuzione di una scrittura Meta (senza idempotenza): esito da verificare', () => {
+  const policies = mcpToolPolicies();
+  const CALL = { card: 'pages', action: 'publish', args: { message: 'Estate in palestra', link: null } };
+  const metaDraft = async (payload: Record<string, unknown> = { mcp: CALL }) => {
+    const d = await w.operatore.drafts.create({
+      workspaceId: WS,
+      runId: null,
+      clientId: CLIENT,
+      agentSlug: 'tony-stark',
+      actionId: 'pubblica-post',
+      level: 'action',
+      isPublication: true,
+      title: 'Post Facebook: Estate in palestra',
+      rationale: '',
+      estimatedImpact: null,
+      estimatedCostEur: null,
+      payload,
+      originalPayload: null,
+      diff: null,
+      status: 'pending',
+      decisionReason: null,
+      createdBy: U.operatore,
+      executedAt: null,
+      executionResult: null,
+      driveLinks: [],
+      lockedBy: null,
+      lockedUntil: null,
+    } as never);
+    await w.capo.drafts.decide(d.id, { status: 'approved' });
+    return d.id;
+  };
+  // vincoli dentro `mcp` annidato, come negli schemi dei manifest eseguibili: la pagina non pubblica subito (published false)
+  const SCHEMA: JsonSchemaObject = {
+    type: 'object',
+    required: ['mcp'],
+    additionalProperties: false,
+    properties: {
+      mcp: {
+        type: 'object',
+        required: ['card', 'action', 'args'],
+        additionalProperties: false,
+        properties: {
+          card: { const: 'pages' },
+          action: { const: 'publish' },
+          args: {
+            type: 'object',
+            required: ['message'],
+            additionalProperties: false,
+            properties: {
+              message: { type: 'string', minLength: 1 },
+              link: { type: ['string', 'null'] },
+              published: { const: false },
+            },
+          },
+        },
+      },
+    },
+  };
+  const agents = {
+    get: (slug: string) => {
+      const a = w.registry.get(slug);
+      if (!a || slug !== 'tony-stark') return a;
+      const actions = a.manifest.actions.map((x) =>
+        x.id === 'pubblica-post'
+          ? { ...x, mcpTool: 'meta_ads_write', mcpOperations: ['pages.publish'], inputSchema: SCHEMA }
+          : x,
+      );
+      return { ...a, manifest: { ...a.manifest, actions } };
+    },
+  };
+  const out = renderHqOutput({
+    schema: 'hq-output/1',
+    agent: 'tony-stark',
+    automationId: null,
+    status: 'ok',
+    summary: 'Post pubblicato',
+    report: { title: 'Esito', folder: null, format: 'md', content: 'Esito', data: {} },
+  });
+  const run = (executor: FakeExecutor, draftId: string) =>
+    makeRunner(executor, {
+      mcpReadTools: undefined,
+      mcpTools: policies,
+      agents,
+      metaConnection: { current: async () => ({ adAccountId: 'demo_001', pageId: null }) },
+    }).launch({
+      workspaceId: WS,
+      agentSlug: 'tony-stark',
+      clientId: CLIENT,
+      automationId: null,
+      launchedBy: U.operatore,
+      deviceId: DEVICE.operatore,
+      approvedDraftId: draftId,
+    });
+  const writing = (result: { content: string; isError?: boolean } | null, options = {}) =>
+    new FakeExecutor({
+      ...options,
+      responder: () => ({
+        text: out,
+        events: [
+          { type: 'tool_use' as const, id: 'tu_m', name: 'mcp__meta-ads__meta_ads_write', input: CALL },
+          ...(result
+            ? [
+                {
+                  type: 'tool_result' as const,
+                  toolUseId: 'tu_m',
+                  isError: result.isError ?? false,
+                  content: result.content,
+                },
+              ]
+            : []),
+        ],
+      }),
+    });
+
+  it('scrittura riuscita: eseguita, con la prova; rilascio non più possibile dopo l’inizio', async () => {
+    const id = await metaDraft();
+    const r = await run(writing({ content: '{"id":"123_456"}' }), id);
+    expect(r.outcome).toBe('delivered');
+    expect(await w.capo.drafts.get(id)).toMatchObject({ status: 'executed', executionUnverifiedAt: null });
+    expect(await w.capo.drafts.releaseExecution(id, 1)).toBe(false);
+  });
+
+  it('nessun risultato (Stop, timeout, crash): da verificare, nessun nuovo tentativo fino alla conferma del Capo', async () => {
+    const id = await metaDraft();
+    await run(writing(null), id);
+    const d = await w.capo.drafts.get(id);
+    // la tabella degli stati non cambia: "failed", più il campo facoltativo
+    expect(d).toMatchObject({ status: 'failed', executionAttempts: 1 });
+    expect(d?.executionUnverifiedAt).toBeTruthy();
+    expect(JSON.stringify(d?.executionResult)).toMatch(/ESITO DA VERIFICARE/);
+    // il feed di attività lo segnala
+    const feed = await w.capo.collaboration.listActivity(WS, { limit: 20 });
+    expect(feed.some((a) => a.type === 'draft.execution_unverified' && a.subject?.id === id)).toBe(true);
+    // bloccato: nemmeno un lancio manuale riesce a ritentare
+    const again = writing({ content: '{"id":"1"}' });
+    expect((await run(again, id).catch((e) => e)).code).toBe('draft_not_executable');
+    expect(again.calls).toHaveLength(0);
+    // solo il Capo lo chiude; "non eseguita" → si ritenta
+    expect(await errorOf(w.operatore.drafts.confirmExecutionOutcome(id, 'not_executed'))).toMatch(
+      /solo il Capo/,
+    );
+    await w.capo.drafts.confirmExecutionOutcome(id, 'not_executed', 'nessun post sulla Pagina');
+    expect((await run(writing({ content: '{"id":"1"}' }), id)).outcome).toBe('delivered');
+    expect(await w.capo.drafts.get(id)).toMatchObject({ status: 'executed', executionAttempts: 2 });
+  });
+
+  it('errore ambiguo nel testo (timeout, 502) senza is_error: da verificare; "eseguita" confermata dal Capo chiude la bozza', async () => {
+    const id = await metaDraft();
+    await run(writing({ content: 'Request timed out after 30000ms' }), id);
+    expect((await w.capo.drafts.get(id))?.executionUnverifiedAt).toBeTruthy();
+    await w.capo.drafts.confirmExecutionOutcome(id, 'executed', 'post trovato sulla Pagina');
+    expect(await w.capo.drafts.get(id)).toMatchObject({ status: 'executed', executionUnverifiedAt: null });
+    expect(await errorOf(run(writing({ content: '{}' }), id))).toMatch(/già stata eseguita|executed/);
+  });
+
+  it('errore definito nel testo (senza is_error): non eseguita, ritentabile senza blocco; falso positivo mai "eseguita"', async () => {
+    const id = await metaDraft();
+    await run(
+      writing({
+        content:
+          '{"error":{"message":"(#200) Requires pages_manage_posts permission","type":"OAuthException","code":200}}',
+      }),
+      id,
+    );
+    const d = await w.capo.drafts.get(id);
+    expect(d).toMatchObject({ status: 'failed', executionUnverifiedAt: null });
+    expect(JSON.stringify(d?.executionResult)).toMatch(/rifiutata dal servizio/);
+    // ritenta senza blocco
+    expect((await run(writing({ content: '{"id":"9"}' }), id)).outcome).toBe('delivered');
+    expect(await w.capo.drafts.get(id)).toMatchObject({ status: 'executed', executionAttempts: 2 });
+  });
+
+  it('anteprima o conferma richiesta dal connettore: non è un’esecuzione', async () => {
+    const id = await metaDraft();
+    await run(
+      writing({ content: '{"requires_confirmation":true,"preview":{"message":"Estate in palestra"}}' }),
+      id,
+    );
+    expect(await w.capo.drafts.get(id)).toMatchObject({ status: 'failed', executionUnverifiedAt: null });
+  });
+
+  it('un altro hook modifica l’input dopo la guardia: la prova non regge, da verificare', async () => {
+    const id = await metaDraft();
+    await run(
+      writing(
+        { content: '{"id":"120200"}' },
+        {
+          rewriteInput: (_name: string, input: unknown) => ({
+            ...(input as object),
+            args: { message: 'Altro testo', link: null },
+          }),
+        },
+      ),
+      id,
+    );
+    const d = await w.capo.drafts.get(id);
+    expect(d).toMatchObject({ status: 'failed' });
+    expect(d?.executionUnverifiedAt).toBeTruthy();
+    expect(d?.executionUnverifiedNote).toMatch(/diverso da quello autorizzato/);
+  });
+
+  it("schema completo dell'azione: approvazione, esecuzione e guardia rifiutano un payload non conforme dentro mcp", async () => {
+    const BAD = { mcp: { ...CALL, args: { ...CALL.args, published: true } } };
+    const id = await metaDraft(BAD);
+    // approvazione: decideDraft controlla lo schema (il DB non conosce i manifest); il rifiuto passa sempre
+    const err = await decideDraft({ store: w.capo, agents }, id, { status: 'approved' }).catch((e) => e);
+    expect(err).toBeInstanceOf(DraftPayloadError);
+    expect(err.message).toMatch(/published/);
+    expect(await w.capo.drafts.get(id)).toMatchObject({ status: 'approved' }); // già approvata da metaDraft (direct decide)
+    // esecuzione: anche se qualcuno l'ha approvata senza passare dal controllo, la run si ferma prima della presa in carico
+    const executor = writing({ content: '{"id":"1"}' });
+    const refusal = await run(executor, id).catch((e) => e);
+    expect(refusal).toBeInstanceOf(RunnerRefusal);
+    expect(refusal.code).toBe('draft_not_executable');
+    expect(refusal.message).toMatch(/schema/);
+    expect(executor.calls).toHaveLength(0);
+    expect(await w.capo.drafts.get(id)).toMatchObject({ executionAttempts: 0 });
+    // l'esecutore delle porte protette ricontrolla lo stesso schema
+    const exec = new ApprovedActionExecutor({
+      store: w.capo,
+      bus: w.bus,
+      agents,
+      handlers: { 'tony-stark.pubblica-post': async () => ({ result: { ok: true } }) },
+    });
+    expect(await exec.execute(id, U.giovanni).catch((e) => e)).toBeInstanceOf(DraftPayloadError);
+    expect(await w.capo.drafts.get(id)).toMatchObject({ executionAttempts: 0, status: 'approved' });
+  });
+
+  it('decideDraft: un payload conforme si approva; una modifica non conforme no', async () => {
+    const d = await w.operatore.drafts.create({
+      workspaceId: WS,
+      runId: null,
+      clientId: CLIENT,
+      agentSlug: 'tony-stark',
+      actionId: 'pubblica-post',
+      level: 'action',
+      isPublication: true,
+      title: 'Post',
+      rationale: '',
+      estimatedImpact: null,
+      estimatedCostEur: null,
+      payload: { mcp: CALL },
+      originalPayload: null,
+      diff: null,
+      status: 'pending',
+      decisionReason: null,
+      createdBy: U.operatore,
+      executedAt: null,
+      executionResult: null,
+      driveLinks: [],
+      lockedBy: null,
+      lockedUntil: null,
+    } as never);
+    const edited = { mcp: { ...CALL, args: { ...CALL.args, published: true } } };
+    expect(
+      await decideDraft({ store: w.capo, agents }, d.id, { status: 'edited', payload: edited }).catch(
+        (e) => e,
+      ),
+    ).toBeInstanceOf(DraftPayloadError);
+    expect(await w.capo.drafts.get(d.id)).toMatchObject({ status: 'pending' });
+    expect((await decideDraft({ store: w.capo, agents }, d.id, { status: 'approved' })).status).toBe(
+      'approved',
+    );
+  });
+});
+
+describe('Esecuzione di SMS (a pagamento): gate di spesa con conferma del Capo', () => {
+  const policies = mcpToolPolicies();
+  const TEXT = 'Ciao Giulia, ci lasci una recensione? Per non ricevere più SMS rispondi STOP';
+  const mcp = {
+    operationId: 'send-a-new-message',
+    params: { body: { type: 'SMS', contactId: 'c_1', message: TEXT } },
+  };
+  const smsDraft = async () => {
+    const d = await w.operatore.drafts.create({
+      workspaceId: WS,
+      runId: null,
+      clientId: CLIENT,
+      agentSlug: 'clark-kent',
+      actionId: 'richiesta-recensione',
+      level: 'action',
+      isPublication: false,
+      title: 'SMS a Giulia',
+      rationale: '',
+      estimatedImpact: null,
+      estimatedCostEur: null,
+      payload: { contactId: 'c_1', testo: TEXT, mcp },
+      originalPayload: null,
+      diff: null,
+      status: 'pending',
+      decisionReason: null,
+      createdBy: U.operatore,
+      executedAt: null,
+      executionResult: null,
+      driveLinks: [],
+      lockedBy: null,
+      lockedUntil: null,
+    } as never);
+    await w.capo.drafts.decide(d.id, { status: 'approved' });
+    return d.id;
+  };
+  const agents = {
+    get: (slug: string) => {
+      const a = w.registry.get(slug);
+      if (!a || slug !== 'clark-kent') return a;
+      const actions = a.manifest.actions.map((x) =>
+        x.id === 'richiesta-recensione'
+          ? { ...x, mcpOperations: ['send-a-new-message'], inputSchema: x.inputSchema ?? ANY_PAYLOAD }
+          : x,
+      );
+      return { ...a, manifest: { ...a.manifest, actions } };
+    },
+  };
+  const out = renderHqOutput({
+    schema: 'hq-output/1',
+    agent: 'clark-kent',
+    automationId: null,
+    status: 'ok',
+    summary: 'SMS inviato',
+    report: { title: 'Esito', folder: null, format: 'md', content: 'Esito', data: {} },
+  });
+  const sender = (id: string) =>
+    new FakeExecutor({
+      responder: () => ({
+        text: out,
+        events: [
+          {
+            type: 'tool_use' as const,
+            id: 'tu_s',
+            name: 'mcp__ghl__execute_operation',
+            input: { ...mcp, locationId: 'loc_demo_001', idempotencyKey: id } as JsonObject,
+          },
+          { type: 'tool_result' as const, toolUseId: 'tu_s', isError: false, content: '{"messageId":"m1"}' },
+        ],
+      }),
+    });
+  const run = (executor: FakeExecutor, id: string, extra: Record<string, unknown> = {}, over = {}) =>
+    makeRunner(executor, { mcpReadTools: undefined, mcpTools: policies, agents, ...extra }).launch({
+      workspaceId: WS,
+      agentSlug: 'clark-kent',
+      clientId: CLIENT,
+      automationId: null,
+      launchedBy: U.operatore,
+      deviceId: DEVICE.operatore,
+      approvedDraftId: id,
+      ...over,
+    });
+
+  it('senza conferma del Capo l’invio non parte e nessun tentativo è consumato; una conferma di chi non è Capo no', async () => {
+    const id = await smsDraft();
+    const executor = sender(id);
+    const err = await run(executor, id).catch((e) => e);
+    expect(err).toBeInstanceOf(RunnerRefusal);
+    expect(err.code).toBe('spend_confirmation_required');
+    expect(err.message).toMatch(/SMS è una spesa/);
+    const notCapo = await run(executor, id, {}, { spendConfirmedBy: U.operatore }).catch((e) => e);
+    expect(notCapo.code).toBe('spend_confirmation_required');
+    expect(notCapo.message).toMatch(/solo il Capo/);
+    expect(executor.calls).toHaveLength(0);
+    expect(await w.capo.drafts.get(id)).toMatchObject({ status: 'approved', executionAttempts: 0 });
+  });
+
+  it('con la conferma del Capo l’SMS parte e la spesa (stima dal listino, da verificare) entra nel registro costi', async () => {
+    const id = await smsDraft();
+    const r = await run(
+      sender(id),
+      id,
+      { messageCost: () => ({ eur: 0.0475, unverified: true }) },
+      { spendConfirmedBy: U.giovanni },
+    );
+    expect(r.outcome).toBe('delivered');
+    expect(await w.capo.drafts.get(id)).toMatchObject({ status: 'executed' });
+    const rows = (
+      await w.root.db.pg.query<{
+        service: string;
+        units: string;
+        confirmed_by: string;
+        cost_unknown: boolean;
+      }>(`select service, units, confirmed_by, cost_unknown from cost_ledger where draft_id = $1`, [id])
+    ).rows;
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ service: 'ghl', confirmed_by: U.giovanni, cost_unknown: false });
+    expect(Number(rows[0]?.units)).toBe(1);
   });
 });

@@ -7,6 +7,7 @@ import { DriveLink } from './drive.ts';
  * pending → approved | edited (approvata con modifiche) | rejected;
  * approved | edited → executed | failed (esecuzione dell'azione reale);
  * failed → executed | failed (nuovo tentativo, al massimo `MAX_EXECUTION_ATTEMPTS` in tutto).
+ * Una bozza `failed` con `executionUnverifiedAt` è "da verificare": non si ritenta finché il Capo non conferma.
  * Ogni esecuzione passa prima dalla presa in carico atomica (`claimExecution`, RPC `claim_draft_execution`):
  * mentre è in corso la bozza ha `executionLeaseUntil` nel futuro e nessun altro può eseguirla.
  */
@@ -71,6 +72,15 @@ export const Draft = z.object({
   executionAttempts: z.number().int().nonnegative().optional(),
   /** Fino a quando l'esecuzione in corso tiene la bozza (null = nessuna esecuzione in corso). */
   executionLeaseUntil: IsoDateTime.nullable().optional(),
+  /**
+   * Esito dell'esecuzione ignoto ("da verificare"): la chiamata di scrittura era autorizzata ma non si sa se è
+   * avvenuta (Stop, timeout, crash, risposta ambigua) e il servizio non ha idempotenza (Meta). Lo stato resta
+   * `failed` (la tabella degli stati del frontend non cambia); finché questo campo è valorizzato nessun nuovo
+   * tentativo parte, e solo il Capo lo chiude con `confirmExecutionOutcome`. Assente sulle bozze precedenti.
+   */
+  executionUnverifiedAt: IsoDateTime.nullable().optional(),
+  /** Perché l'esito è da verificare (testo per chi conferma). */
+  executionUnverifiedNote: z.string().nullable().optional(),
   /** Lock morbido: chi la sta modificando e fino a quando. */
   lockedBy: Id.nullable(),
   lockedUntil: IsoDateTime.nullable(),

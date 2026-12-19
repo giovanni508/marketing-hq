@@ -55,12 +55,17 @@ export interface GuardDecision {
 /** Riga del log della guardia (JSON per riga), letto dal runner. */
 export interface GuardLogEntry {
   at: string;
-  event: 'session_start' | 'pre_tool_use';
+  event: 'session_start' | 'pre_tool_use' | 'post_tool_use';
   toolUseId?: string;
   tool?: string;
   decision?: GuardDecisionKind;
   kind?: GuardDecision['kind'];
   reason?: string;
+  /**
+   * Solo `post_tool_use`: l'input con cui lo strumento è stato davvero eseguito (dopo eventuali altri hook) è
+   * identico alla chiamata approvata. Per gli strumenti che non sono la scrittura approvata è sempre true.
+   */
+  matches?: boolean;
 }
 
 /** Testo libero ammesso nelle chiavi descrittive (`reason`, `context`). */

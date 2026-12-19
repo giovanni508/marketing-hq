@@ -33,7 +33,6 @@ import {
   guardSaw,
   guardStarted,
   readGuardLog,
-  writeProof,
 } from '../guard/files.ts';
 import { type ActionGuardPolicy, EXECUTION_NON_MCP_TOOLS, type ExpectedWriteCall } from '../guard/policy.ts';
 import {
@@ -47,6 +46,7 @@ import type { LoadedAgent } from '../registry/manifests.ts';
 import { assertSocialStage, SocialFlowError, type SocialStage } from '../social/flow.ts';
 import type { HqStore } from '../store/extensions.ts';
 import { composeRunContext, type PlaybookProvider } from './context.ts';
+import { assertDraftPayload } from './draft-payload.ts';
 import { checkAgentOutput, parseHqOutput } from './output.ts';
 import {
   buildApprovedDraftSection,
@@ -62,6 +62,9 @@ import {
   type TaskSpec,
 } from './prompt.ts';
 import { effectiveQualityRules, FORMAT_CRITERION, type QualityResult, runQualityCycle } from './quality.ts';
+import { smsSendOf } from './sms.ts';
+import { inspectToolResult, type ToolResultVerdict } from './tool-result.ts';
+import { assessWrite, connectorIsIdempotent } from './write-outcome.ts';
 
 export interface RunnerDeps {
   store: HqStore;
@@ -95,6 +98,16 @@ export interface RunnerDeps {
    * in ogni caso la guardia delle azioni nega ogni strumento MCP non concesso.
    */
   mcpServerList?: () => Promise<readonly string[]>;
+  /**
+   * Stima del costo dei messaggi a pagamento (SMS di GHL, a segmento) dal listino (`estimateCost` di @hq/costs).
+   * Senza, la stima è ignota e ogni invio chiede la conferma del Capo (si fallisce chiusi).
+   */
+  messageCost?: (q: { service: 'ghl'; segments: number }) => { eur: number | null; unverified: boolean };
+  /**
+   * Controllo prima di ogni esecuzione (es. versione minima di Claude Code, `assertClaudeVersion` di @hq/runtime):
+   * se lancia un errore la run non parte, prima di qualsiasi presa in carico.
+   */
+  preflight?: () => Promise<void>;
   /** Verifica del collegamento Meta prima di ogni run che usa Meta. Senza, gli strumenti Meta sono esclusi. */
   metaConnection?: MetaConnectionProbe;
   /** Cartella di lavoro dei processi Claude Code (default: cwd). */
@@ -133,6 +146,11 @@ export interface LaunchRequest {
    * bozza, la prende in carico (mai due esecuzioni) e ne registra l'esito.
    */
   approvedDraftId?: Id | null;
+  /**
+   * Il Capo che conferma la spesa di un'esecuzione a pagamento (SMS): con il tetto mensile a 0 € l'invio parte
+   * solo con questa conferma. Deve essere il Capo del workspace (verificato).
+   */
+  spendConfirmedBy?: Id | null;
   signal?: AbortSignal;
   /** Chiamata appena la run esiste (serve alla UI per mostrare "Live" e per lo Stop). */
   onStart?: (run: Run) => void;
@@ -162,6 +180,7 @@ export class RunnerRefusal extends Error {
     | 'no_client'
     | 'meta_account_mismatch'
     | 'draft_not_executable'
+    | 'spend_confirmation_required'
     | 'no_write_tool';
   constructor(code: RunnerRefusal['code'], message: string) {
     super(message);
@@ -214,6 +233,7 @@ export class Runner {
 
   async launch(req: LaunchRequest): Promise<LaunchResult> {
     const { store } = this.d;
+    await this.d.preflight?.();
     const loaded = this.d.agents.get(req.agentSlug);
     if (!loaded) throw new RunnerRefusal('agent_unknown', `agente "${req.agentSlug}" non installato`);
     const manifest = loaded.manifest;
@@ -259,6 +279,12 @@ export class Runner {
           'draft_not_executable',
           'la bozza da eseguire non esiste o non è di questo agente, cliente e workspace',
         );
+      // schema completo dell'azione, anche dentro `mcp` (es. status "PAUSED"): si fallisce chiusi prima di tutto
+      try {
+        assertDraftPayload(approvedAction, approved.payload, 'esecuzione');
+      } catch (e) {
+        throw new RunnerRefusal('draft_not_executable', (e as Error).message);
+      }
       await this.gate.assertAllowed({
         workspaceId: req.workspaceId,
         agentSlug: manifest.id,
@@ -332,13 +358,54 @@ export class Runner {
       if (!built.ok) throw refuse(`chiamata non verificabile (${built.reason})`);
       expected = built.call;
     }
+    // SMS: si pagano a messaggio. Stima dal listino ("da verificare") e gate di spesa: con tetto 0 € serve la
+    // conferma del Capo, prima della presa in carico (nessun tentativo consumato).
+    const sms = approved && expected ? smsSendOf(expected) : null;
+    let smsSpend: { segments: number; eur: number | null; confirmedBy: Id | null } | null = null;
+    if (sms) {
+      const est = this.d.messageCost?.({ service: 'ghl', segments: sms.segments }) ?? {
+        eur: null,
+        unverified: true,
+      };
+      let confirmedBy: Id | null = null;
+      if (req.spendConfirmedBy) {
+        const who = await store.clientExtras.memberAccess(
+          req.workspaceId,
+          req.spendConfirmedBy,
+          req.clientId,
+        );
+        if (who?.role !== 'capo')
+          throw new RunnerRefusal(
+            'spend_confirmation_required',
+            'la spesa degli SMS la conferma solo il Capo',
+          );
+        confirmedBy = req.spendConfirmedBy;
+      }
+      const decision = await this.gate.authorizeSpend({
+        workspaceId: req.workspaceId,
+        clientId: req.clientId,
+        kind: 'message',
+        estimatedEur: est.eur,
+        unverified: est.unverified,
+        confirmedBy,
+      });
+      if (!decision.allowed)
+        throw new RunnerRefusal(
+          'spend_confirmation_required',
+          `l'invio di ${sms.segments} SMS è una spesa: ${decision.reason}. Serve la conferma del Capo`,
+        );
+      smsSpend = { segments: sms.segments, eur: est.eur, confirmedBy };
+    }
     // nelle esecuzioni nessuna lettura: la chiamata è già nella bozza approvata
     const allowedTools = approved ? [] : tools.allowed;
     let attempt = 0;
+    const idempotentWrite = connectorIsIdempotent(approvedAction?.connector);
     if (approved) {
       const claimed = await store.drafts.claimExecution(
         approved.id,
         this.d.executionLeaseSeconds ?? APPROVED_RUN_LEASE_SECONDS,
+        // senza idempotenza (Meta) una presa in carico scaduta senza esito non si riprende: da verificare
+        { idempotent: idempotentWrite },
       );
       if (!claimed)
         throw new RunnerRefusal(
@@ -396,6 +463,9 @@ export class Runner {
         finishedAt: null,
         durationMs: null,
       });
+      // Da qui la guardia può autorizzare la scrittura: la presa in carico non si rilascia più.
+      if (approved && !(await store.drafts.beginExecution(approved.id, attempt)))
+        throw new Error("la presa in carico della bozza non è più valida: l'esecuzione non parte");
     } catch (e) {
       if (approved)
         await store.drafts.releaseExecution(approved.id, attempt).catch(() => {
@@ -444,20 +514,27 @@ export class Runner {
     // fallisce (un nuovo tentativo ripeterebbe l'azione). L'"ok" dell'agente da solo non basta.
     const writeNames = new Set(tools.writeToolNames);
     const writeCalls = new Set<string>();
-    const writeResults = new Map<string, boolean>();
+    const writeVerdicts = new Map<string, ToolResultVerdict>();
     const completeApproved = async (okFromRun: boolean, runResult: JsonValue): Promise<void> => {
       if (!approved || approvedDone) return;
       approvedDone = true;
       const proof = guard
-        ? writeProof(readGuardLog(guard.logFile), writeResults)
-        : { proven: false, authorized: false, toolUseId: null };
+        ? assessWrite({
+            log: readGuardLog(guard.logFile),
+            verdicts: writeVerdicts,
+            idempotent: idempotentWrite,
+          })
+        : { proven: false, authorized: false, unverified: false, toolUseId: null, note: null };
       const ok = proof.proven;
-      const avviso =
-        ok && !okFromRun
+      const avviso = ok
+        ? !okFromRun
           ? "la chiamata di scrittura autorizzata dalla guardia è riuscita: l'azione risulta eseguita anche se la run non ha chiuso bene, e non si ritenta"
-          : !ok && proof.authorized
-            ? 'la chiamata autorizzata dalla guardia non ha un esito positivo: nessuna prova di esecuzione, la bozza resta ritentabile (verificare sul servizio prima di ritentare)'
-            : !ok && okFromRun
+          : null
+        : proof.unverified
+          ? `ESITO DA VERIFICARE: ${proof.note}. Nessun nuovo tentativo finché il Capo non conferma, dopo aver controllato sul servizio, se l'azione è avvenuta`
+          : proof.authorized
+            ? `la chiamata autorizzata dalla guardia non ha una prova di esecuzione (${proof.note ?? 'esito negativo'}): la bozza resta ritentabile`
+            : okFromRun
               ? "l'agente dichiara l'azione eseguita, ma non c'è nessuna prova (chiamata autorizzata dalla guardia e riuscita): la bozza resta ritentabile"
               : null;
       const result = JSON.parse(
@@ -468,7 +545,43 @@ export class Runner {
         }),
       ) as JsonValue;
       try {
-        await store.drafts.markExecuted(approved.id, { ok, executionResult: result, attempt });
+        await store.drafts.markExecuted(approved.id, {
+          ok,
+          executionResult: result,
+          attempt,
+          ...(proof.unverified ? { unverified: { note: proof.note ?? 'esito non confermato' } } : {}),
+        });
+        if (ok && smsSpend)
+          await store.costs
+            .record({
+              workspaceId: req.workspaceId,
+              runId: run.id,
+              draftId: approved.id,
+              clientId: req.clientId,
+              service: 'ghl',
+              model: 'sms',
+              units: smsSpend.segments,
+              unit: 'message',
+              costEstimatedEur: smsSpend.eur ?? 0,
+              costActualEur: null,
+              userId: req.launchedBy,
+              accountLabel: null,
+              confirmedBy: smsSpend.confirmedBy,
+              ...(smsSpend.eur == null ? { costUnknown: true } : {}),
+            })
+            .catch(() => {
+              /* il registro costi non deve cambiare l'esito: l'invio è avvenuto */
+            });
+        if (proof.unverified)
+          await this.activity(
+            req,
+            approved.id,
+            'draft.execution_unverified',
+            `Esito da verificare: ${approved.title}. ${proof.note ?? ''}`,
+            actor,
+            'draft',
+            { attempt },
+          );
         await this.publish('draft.executed', req.workspaceId, actor, {
           draftId: approved.id,
           runId: approved.runId,
@@ -597,10 +710,22 @@ export class Runner {
               if (ev.name.startsWith('mcp__')) mcpCalls.add(ev.id);
               break;
             case 'tool_result':
-              if (writeCalls.has(ev.toolUseId)) writeResults.set(ev.toolUseId, ev.isError);
-              await emit('tool_result', ev.isError ? `errore: ${ev.content}` : ev.content, {
-                toolUseId: ev.toolUseId,
-              });
+              {
+                // Gli strumenti MCP possono rispondere con un errore nel testo senza `is_error`: si legge anche quello.
+                const verdict = mcpCalls.has(ev.toolUseId)
+                  ? inspectToolResult(ev.content, ev.isError)
+                  : ({ kind: ev.isError ? 'error' : 'ok', definite: false, reason: '' } as ToolResultVerdict);
+                if (writeCalls.has(ev.toolUseId)) writeVerdicts.set(ev.toolUseId, verdict);
+                const failed = verdict.kind === 'error';
+                await emit(
+                  'tool_result',
+                  failed ? `errore${ev.isError ? '' : ' (nel testo)'}: ${ev.content}` : ev.content,
+                  {
+                    toolUseId: ev.toolUseId,
+                    ...(verdict.kind === 'ok' ? {} : { esito: verdict.kind }),
+                  },
+                );
+              }
               if (mcpCalls.has(ev.toolUseId)) assertGuard(ev.toolUseId);
               break;
             case 'usage':

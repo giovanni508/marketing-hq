@@ -22,6 +22,13 @@ export const ConnectorSpec = z.object({
     .object({
       /** Nomi con cui il server può comparire in `claude mcp list`. */
       serverNames: z.array(z.string().min(1)).min(1),
+      /**
+       * Altri server MCP che servono gli strumenti di questo connettore senza essere il connettore (es. gli
+       * strumenti `meta_ads_*` sono serviti dal server "claude.ai Higgsfield"). Contano solo per i nomi degli
+       * strumenti (letture concesse, scritture negate, scrittura della bozza approvata): non entrano nelle spie e
+       * nel controllo dei collegamenti, che guardano solo `serverNames`.
+       */
+      toolServerNames: z.array(z.string().min(1)).optional(),
       /** Comando suggerito per `claude mcp add` (senza credenziali). */
       addCommand: z.string().optional(),
       /**
@@ -68,6 +75,8 @@ export const HEALTH_CHECK_INTERVAL_MINUTES = 15;
 /** Strumenti MCP di un connettore (da `packages/connectors/registry.json`, vedi `mcpToolPolicies`). */
 export interface McpToolPolicy {
   serverNames: readonly string[];
+  /** Server che servono gli strumenti del connettore senza essere il connettore (vedi `ConnectorSpec.mcp`). */
+  toolServerNames?: readonly string[];
   /** Strumenti di sola lettura concessi nelle run. */
   readTools: readonly string[];
   /** Strumenti che scrivono: negati, salvo quello della bozza approvata in esecuzione. */
