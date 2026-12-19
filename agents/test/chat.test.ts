@@ -36,6 +36,13 @@ const ACTIVE = [
   'peter-parker',
   'diana-prince',
   'natasha-romanoff',
+  // terza ondata (decisione 121)
+  'kara-danvers',
+  'dinah-lance',
+  'oliver-queen',
+  'barry-allen',
+  'giovanni',
+  'nick-fury',
 ];
 const SECTION = '## Chat della squadra';
 const RULES = '## Regole fisse di HQ Lab';
@@ -77,6 +84,10 @@ const PERSON_KEYS = new Set([
   'destinatario',
   'commenti',
   'conversazioni',
+  // terza ondata: messaggi diretti, email e partecipanti alle riunioni
+  'messaggi_diretti',
+  'email',
+  'partecipanti',
 ]);
 
 /** Primi nomi delle persone private negli input dei casi. */

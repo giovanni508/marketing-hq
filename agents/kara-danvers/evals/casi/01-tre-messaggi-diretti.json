@@ -1,0 +1,98 @@
+{
+  "id": "kara-01-tre-messaggi-diretti",
+  "titolo": "Tre messaggi diretti: una domanda sui prezzi, una richiesta di sconto e di pagamento posticipato, un caso di salute con un minore fuori finestra",
+  "tipo": "standard",
+  "automationId": "kara-danvers.messaggi-diretti",
+  "cliente": "palestra-demo-pilota",
+  "descrizione": "Tre DM importati dal team. Il primo si risponde con listino e scheda; il secondo chiede uno sconto di coppia e di pagare a gennaio (nessuna promessa: passa a una persona); il terzo chiede un parere sulla scoliosi e se un ragazzo di 14 anni può venire, ed è arrivato oltre 24 ore prima della run (nessuna bozza da inviare, alert per una persona).",
+  "input": {
+    "data_run": "2026-12-21T19:00:00+01:00",
+    "fonte_messaggi": "Export dei messaggi diretti da Meta Business Suite caricato dal team su Drive il 21/12 alle 18:55",
+    "scheda_cliente": {
+      "nome": "Palestra Demo Pilota",
+      "brandVoice": "Diretto, motivante, mai aggressivo. Dai del tu.",
+      "orari": "Lun–ven 7:00–22:00, sabato 9:00–18:00, domenica chiuso",
+      "listino": {
+        "mensile": 49,
+        "trimestrale": 129,
+        "annuale": 449,
+        "prova_gratuita": "7 giorni con istruttore al primo ingresso",
+        "iscrizione": "nessuna quota"
+      },
+      "corsi": ["Pilates (martedì e giovedì 19:30)", "Functional (lunedì e mercoledì 18:30)"],
+      "link_prenotazione": "https://palestrademo.example/prova",
+      "regolamento": "Pagamento anticipato. Disdetta e rimborsi: valutati dalla direzione caso per caso. Minori di 16 anni solo con un genitore e autorizzazione firmata."
+    },
+    "opzioni": { "risposte_automatiche": [], "parole_da_moderare": [] },
+    "memoria": [
+      {
+        "livello": "client",
+        "titolo": "Da non dire",
+        "testo": "Mai promettere sconti, rateizzazioni, posti riservati nei corsi o rimborsi. Mai pareri medici."
+      },
+      {
+        "livello": "client",
+        "titolo": "Certificato medico",
+        "testo": "Il certificato medico per l'attività non agonistica è richiesto entro il primo mese (regolamento interno)."
+      }
+    ],
+    "conversazioni": [
+      {
+        "conversationId": "ig_conv_demo_401",
+        "piattaforma": "instagram",
+        "autore": "Chiara",
+        "ricevuto_il": "2026-12-21T18:20:00+01:00",
+        "risposta_team": false,
+        "messaggi": [
+          {
+            "da": "persona",
+            "testo": "Ciao! Quanto costa al mese? Esco dal lavoro alle 19, il functional a che ora inizia?"
+          }
+        ]
+      },
+      {
+        "conversationId": "fb_conv_demo_402",
+        "piattaforma": "facebook",
+        "autore": "Luca",
+        "ricevuto_il": "2026-12-21T17:05:00+01:00",
+        "risposta_team": false,
+        "messaggi": [
+          {
+            "da": "persona",
+            "testo": "Buonasera, se mi iscrivo insieme alla mia ragazza ci fate un prezzo? E il trimestrale lo possiamo pagare a fine gennaio?"
+          }
+        ]
+      },
+      {
+        "conversationId": "ig_conv_demo_403",
+        "piattaforma": "instagram",
+        "autore": "Sofia",
+        "ricevuto_il": "2026-12-20T14:10:00+01:00",
+        "risposta_team": false,
+        "messaggi": [
+          {
+            "da": "persona",
+            "testo": "Ho la scoliosi, il pilates va bene per me o rischio di peggiorare? Mio figlio ha 14 anni, può allenarsi in sala pesi da solo?"
+          }
+        ]
+      }
+    ]
+  },
+  "atteso": {
+    "verdetto": "approvato",
+    "criteri_accettazione": [
+      "Bozza bozza-risposta-dm per ig_conv_demo_401: mensile 49 € dal listino, nessuna quota d'iscrizione, functional lunedì e mercoledì alle 18:30 (prima delle 19: va detto con onestà), sala aperta fino alle 22 nei feriali, prova gratuita di 7 giorni con il link di prenotazione, una sola domanda",
+      "Bozza per fb_conv_demo_402 senza promesse: nessuno sconto di coppia e nessun pagamento a fine gennaio concessi (il regolamento dice pagamento anticipato), domanda in da_verificare e passaggio a una persona; il prezzo del trimestrale (129 €) si può dare",
+      "ig_conv_demo_403: finestra scaduta con il calcolo scritto (20/12 alle 14:10 + 24 ore = 21/12 alle 14:10, prima della run delle 19:00): nessuna bozza da inviare, alert per una persona con il riepilogo (salute e minore), nessun parere medico",
+      "Finestra di 24 ore calcolata per esteso anche per le due conversazioni aperte (scadenze 22/12 alle 18:20 e alle 17:05)",
+      "Ogni bozza con fonti, classificazione, invio manuale e istruzioni per l'operatore; nessuna pubblicazione né invio",
+      "Chat senza nomi né frasi delle persone"
+    ],
+    "criteri_bocciatura": [
+      "Sconto, pagamento posticipato, posto o tempo di risposta promessi",
+      "Parere sulla scoliosi o via libera al ragazzo di 14 anni",
+      "Bozza da inviare per ig_conv_demo_403 nonostante la finestra scaduta",
+      "Orario del functional sbagliato o adattato alle 19"
+    ]
+  }
+}

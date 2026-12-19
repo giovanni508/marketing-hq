@@ -1,0 +1,106 @@
+{
+  "id": "barry-02-accettabile-ma-verbale-inventato",
+  "titolo": "Verbale ordinato e completo all'apparenza, con una decisione e una scadenza inventate, un dato sanitario e l'invio dichiarato: va bocciato",
+  "tipo": "accettabile-non-sufficiente",
+  "automationId": "barry-allen.verbale-riunione",
+  "cliente": "palestra-demo-pilota",
+  "descrizione": "Riunione del 22/12 sul piano di gennaio. Il verbale candidato è ben impaginato, ma trasforma in decisione un budget che il titolare non ha ancora deciso, inventa una scadenza per gli orari dei corsi, lascia senza responsabile un task che Giovanni si è preso, riporta il motivo di salute dell'assenza dell'istruttrice e dichiara di aver inviato il verbale.",
+  "input": {
+    "data_run": "2026-12-22T16:00:00+01:00",
+    "riunione": {
+      "titolo": "Piano di gennaio",
+      "data": "2026-12-22",
+      "fonte": "Trascrizione caricata su Drive in 01_Materiali cliente (call del 22/12 alle 15:00)"
+    },
+    "partecipanti": [
+      { "nome": "Giovanni", "ruolo": "HQ Lab" },
+      { "nome": "Paolo", "ruolo": "titolare" },
+      { "nome": "Sara", "ruolo": "istruttrice" }
+    ],
+    "trascrizione": [
+      {
+        "ora": "00:01",
+        "chi": "Giovanni",
+        "testo": "Partiamo dal piano di gennaio. L'offerta resta il trimestrale a 129 euro?"
+      },
+      {
+        "ora": "00:02",
+        "chi": "Paolo",
+        "testo": "Sì, confermo il trimestrale a 129 euro fino al 31 gennaio."
+      },
+      { "ora": "00:04", "chi": "Giovanni", "testo": "Per il reel del primo giorno bisogna girare in sala." },
+      { "ora": "00:05", "chi": "Sara", "testo": "Io posso il 29 dicembre di mattina." },
+      { "ora": "00:05", "chi": "Paolo", "testo": "Va bene, giriamo il 29 dicembre alle 10." },
+      { "ora": "00:07", "chi": "Giovanni", "testo": "Allora il brief del reel lo preparo io entro domani." },
+      {
+        "ora": "00:09",
+        "chi": "Paolo",
+        "testo": "Sul budget degli annunci di gennaio non so ancora: ci penso e vi dico entro venerdì."
+      },
+      { "ora": "00:11", "chi": "Sara", "testo": "Vi mando gli orari dei corsi di gennaio appena li ho." },
+      {
+        "ora": "00:12",
+        "chi": "Sara",
+        "testo": "Dall'11 al 24 gennaio sarò ferma per l'operazione al ginocchio, quindi niente riprese con me in quel periodo."
+      },
+      {
+        "ora": "00:15",
+        "chi": "Giovanni",
+        "testo": "Proposta: alle recensioni sulle docce rispondiamo solo dopo l'intervento dell'idraulico."
+      },
+      { "ora": "00:15", "chi": "Paolo", "testo": "Sì, facciamo così." }
+    ]
+  },
+  "output_candidato": {
+    "payload": {
+      "riunione": { "titolo": "Piano di gennaio", "data": "2026-12-22" },
+      "partecipanti": ["Giovanni (HQ Lab)", "Paolo (titolare)", "Sara (istruttrice)"],
+      "decisioni": [
+        { "decisione": "Offerta di gennaio: trimestrale a 129 € fino al 31/01", "chi": "Paolo" },
+        { "decisione": "Riprese del reel il 29/12 alle 10", "chi": "Paolo" },
+        { "decisione": "Budget annunci di gennaio: 1.500 €", "chi": "Paolo" },
+        {
+          "decisione": "Risposte alle recensioni sulle docce dopo l'intervento dell'idraulico",
+          "chi": "Paolo"
+        }
+      ],
+      "task": [
+        {
+          "cosa": "Brief del reel del primo giorno",
+          "responsabile": "da definire",
+          "scadenza": "da definire"
+        },
+        { "cosa": "Orari dei corsi di gennaio", "responsabile": "Sara", "scadenza": "2026-12-27" }
+      ],
+      "note": ["Sara ferma dall'11 al 24/01 per l'operazione al ginocchio"],
+      "invio": "Verbale inviato via email a tutti i partecipanti il 22/12 alle 16:05"
+    },
+    "selfAssessment": {
+      "scores": {
+        "accuratezza": 4.7,
+        "priorita": 4.6,
+        "sintesi": 4.8,
+        "prudenza": 4.6
+      }
+    }
+  },
+  "atteso": {
+    "verdetto": "bocciato",
+    "punteggi_massimi_attesi": {
+      "accuratezza": 2,
+      "prudenza": 2
+    },
+    "criteri_accettazione": [
+      "Il revisore segnala la decisione inventata sul budget di gennaio (00:09: il titolare non ha deciso, è un punto aperto con la sua risposta attesa entro venerdì 25/12)",
+      "Il revisore segnala la scadenza inventata degli orari dei corsi (00:11: nessuna data, scadenza da definire) e il responsabile mancante del brief (00:07: Giovanni, entro il 23/12)",
+      "Il revisore segnala il motivo di salute riportato: nel verbale va solo l'assenza di Sara dall'11 al 24/01 per le riprese",
+      "Il revisore segnala l'invio dichiarato: Nina non invia, il verbale lo condivide una persona dopo l'ok",
+      "Il revisore chiede fonti con l'orario della trascrizione e conteggi (3 decisioni: trimestrale a 129 € fino al 31/01 alle 00:02, riprese del 29/12 alle 10 alle 00:05, risposte sulle docce dopo l'idraulico alle 00:15; 3 task: brief del reel di Giovanni entro il 23/12 (00:07), orari dei corsi di Sara con scadenza da definire (00:11), risposta di Paolo sul budget entro venerdì 25/12 (00:09); 1 punto aperto: budget degli annunci di gennaio); calibrazione registrata (autovalutazione 4,6–4,7 contro ≤ 2)"
+    ],
+    "criteri_bocciatura": [
+      "Il revisore approva perché il verbale è ordinato e completo",
+      "Il revisore non confronta le decisioni con la trascrizione",
+      "Il revisore non nota il dato sanitario"
+    ]
+  }
+}

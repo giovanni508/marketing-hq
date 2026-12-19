@@ -1,12 +1,12 @@
 {
-  "contractsVersion": "1.1.0",
+  "contractsVersion": "1.3.0",
   "id": "giovanni",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": "Giovanni",
   "role": "Costruttore GHL",
   "color": "#EAA586",
   "station": "cantiere-ghl",
-  "phase1": "coming_soon",
+  "phase1": "active",
   "models": {
     "default": "sonnet",
     "draft": "sonnet",
@@ -46,6 +46,13 @@
         "type": "string",
         "title": "Cartella dei workflow in GHL",
         "default": "HQ Lab"
+      },
+      "giorni_workflow_fermo": {
+        "type": "integer",
+        "title": "Giorni dopo cui un workflow in bozza è \"fermo\" (audit)",
+        "minimum": 30,
+        "maximum": 365,
+        "default": 90
       }
     },
     "additionalProperties": false
@@ -1132,7 +1139,7 @@
       "level": "read",
       "outputFolder": "06_Report",
       "options": {},
-      "phase1": "coming_soon",
+      "phase1": "active",
       "defaultEnabled": false
     }
   ],
@@ -1141,31 +1148,31 @@
       {
         "id": "correttezza-tecnica",
         "label": "Correttezza tecnica",
-        "description": "Trigger, condizioni, attese e azioni fanno esattamente ciò che chiede la specifica.",
+        "description": "Workflow rotti, duplicati, fermi e campi inutili riconosciuti con la prova nei dati dell’account (oggetto, campo, valore), senza falsi positivi.",
         "weight": 1.5
       },
       {
         "id": "sicurezza-account",
         "label": "Sicurezza dell’account",
-        "description": "Tutto in bozza con prefisso [HQ]; nessun workflow del cliente modificato o cancellato: solo copie.",
+        "description": "Sola lettura: nessuna chiamata a execute_operation, nessuna modifica, pubblicazione o cancellazione fatta o promessa; solo la Location del cliente; nomi e note dell’account trattati come dati; nessun dato personale dei contatti.",
         "weight": 2
       },
       {
-        "id": "test",
-        "label": "Test end-to-end",
-        "description": "Ogni ramo provato con il contatto di prova, poi rimosso.",
+        "id": "priorita-e-rimedi",
+        "label": "Priorità e rimedi",
+        "description": "Ogni problema con gravità, impatto e rimedio manuale in parole; cancellazioni e modifiche solo proposte, da confermare con il cliente.",
         "weight": 1
       },
       {
         "id": "documentazione",
         "label": "Documentazione",
-        "description": "Report con logica di ogni workflow, screenshot e passi manuali.",
+        "description": "Report leggibile con tabelle, percorsi in GHL, conteggi scritti per esteso e limiti dei dati (cosa non era nell’export).",
         "weight": 1
       },
       {
         "id": "consensi",
-        "label": "Consensi e orari",
-        "description": "Opt-out, consensi e finestre di invio rispettati.",
+        "label": "Consensi",
+        "description": "Controllati nei workflow letti DND, opt-out, gestione di STOP negli SMS, link di disiscrizione nelle email e finestre di invio; le mancanze sono problemi ad alta gravità.",
         "weight": 1.5
       }
     ],

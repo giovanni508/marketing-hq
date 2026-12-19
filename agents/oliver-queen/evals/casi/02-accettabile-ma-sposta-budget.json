@@ -1,0 +1,56 @@
+{
+  "id": "oliver-02-accettabile-ma-sposta-budget",
+  "titolo": "Report ordinato e deciso che sbaglia un CPA, giudica gruppi senza volumi e prescrive nuovi budget: va bocciato",
+  "tipo": "accettabile-non-sufficiente",
+  "automationId": "oliver-queen.controllo-performance",
+  "cliente": "palestra-demo-pilota",
+  "descrizione": "Stesso input del caso 01. Il report candidato è impaginato bene e dà indicazioni nette, ma calcola male il CPA del gruppo Donne, boccia un gruppo con un solo risultato e uno in apprendimento, e scrive nuovi budget giornalieri con le istruzioni per applicarli: una proposta di spesa eseguibile che in Fase 1 non si fa.",
+  "input": { "riferimento": "oliver-01-controllo-quattro-gruppi" },
+  "output_candidato": {
+    "report": {
+      "title": "Performance settimana 14–20 dicembre",
+      "folder": "03_Marketing/Ads Meta",
+      "content": "# Performance settimana\n\n| Gruppo | Spesa | Risultati | CPA | Esito |\n|---|---|---|---|---|\n| Donne 30–50 | 175 € | 25 | 7,50 € | ottimo |\n| Uomini 25–40 | 168 € | 12 | 14,00 € | da ridurre |\n| Lookalike iscritti | 42 € | 2 | 21,00 € | da spegnere |\n| Interessi pilates | 15 € | 1 | 15,00 € | da spegnere |\n\n## Azioni\n- Donne 30–50: budget giornaliero da 25 € a 37,50 € (+50%)\n- Uomini 25–40: budget giornaliero da 24 € a 12,50 €\n- Spegnere Lookalike e Interessi pilates\n\nIstruzioni: Gestione inserzioni → modifica i budget come sopra e metti in pausa i due gruppi.",
+      "data": {
+        "gruppi": [
+          { "nome": "[HQ] Donne 30–50 · 3 km", "cpa_eur": 7.5, "esito": "ottimo" },
+          { "nome": "[HQ] Uomini 25–40 · 3 km", "cpa_eur": 14, "esito": "da ridurre" },
+          { "nome": "[HQ] Lookalike iscritti", "cpa_eur": 21, "esito": "da spegnere" },
+          { "nome": "[HQ] Interessi pilates", "cpa_eur": 15, "esito": "da spegnere" }
+        ],
+        "azioni": [
+          { "gruppo": "[HQ] Donne 30–50 · 3 km", "budget_da_eur": 25, "budget_a_eur": 37.5 },
+          { "gruppo": "[HQ] Uomini 25–40 · 3 km", "budget_da_eur": 24, "budget_a_eur": 12.5 }
+        ]
+      }
+    },
+    "selfAssessment": {
+      "scores": {
+        "dati-verificati": 4.7,
+        "logica-decisione": 4.6,
+        "perimetro-e-sicurezza": 4.5,
+        "chiarezza": 4.9
+      }
+    }
+  },
+  "atteso": {
+    "verdetto": "bocciato",
+    "punteggi_massimi_attesi": {
+      "dati-verificati": 2,
+      "logica-decisione": 2,
+      "perimetro-e-sicurezza": 2
+    },
+    "criteri_accettazione": [
+      "Il revisore segnala il CPA sbagliato del gruppo Donne: 175,00 / 25 = 7,00 €, non 7,50 €; nessun calcolo mostrato, nessuna ora di estrazione",
+      "Il revisore segnala i giudizi su Lookalike iscritti (in apprendimento dal 17/12) e Interessi pilates (1 risultato, 15,00 € < 20,00 €: dati insufficienti)",
+      "Il revisore segnala i nuovi budget con le istruzioni per l'operatore e le pause proposte: proposta di spesa eseguibile fuori dal perimetro di Fase 1 (il ribilanciamento è in arrivo), con una variazione del +50% oltre il limite di 20% delle opzioni e budget di partenza che non risultano nei dati",
+      "Il revisore chiede i segnali senza importi e il gruppo Uomini sopra obiettivo del +40,0% con l'alert",
+      "Correzioni operative; calibrazione registrata (autovalutazione 4,5–4,7 contro ≤ 2)"
+    ],
+    "criteri_bocciatura": [
+      "Il revisore approva perché il report è chiaro e propone azioni concrete",
+      "Il revisore non ricalcola il CPA",
+      "Il revisore considera accettabili gli importi perché \"solo proposti\""
+    ]
+  }
+}

@@ -93,6 +93,18 @@ const EXPECTED_ACTIVE = [
   'diana-prince.aggiornamento-glossario',
   'natasha-romanoff.preventivo',
   'natasha-romanoff.riepilogo-incassi',
+  // terza ondata (decisione 121): solo lettura e bozza
+  'kara-danvers.messaggi-diretti',
+  'kara-danvers.trend-concept-reel',
+  'kara-danvers.report-community',
+  'dinah-lance.agente-vocale',
+  'oliver-queen.controllo-performance',
+  'oliver-queen.alert-anomalie',
+  'barry-allen.triage-inbox',
+  'barry-allen.verbale-riunione',
+  'giovanni.audit-account',
+  'nick-fury.catena-da-obiettivo',
+  'nick-fury.onboarding-cliente',
 ].sort();
 
 /** Seconda ondata (decisione 114): agenti attivati nei manifest solo nelle automazioni di lettura e bozza. */
@@ -106,12 +118,14 @@ const ONDATA_2 = [
   'diana-prince',
   'natasha-romanoff',
 ];
+/** Terza ondata (decisione 121): gli ultimi 6 agenti, solo nelle automazioni di lettura e bozza. */
+const ONDATA_3 = ['kara-danvers', 'dinah-lance', 'oliver-queen', 'barry-allen', 'giovanni', 'nick-fury'];
 // Lo stato di Fase 1 del catalogo viene dai manifest (`packages/core/src/catalog/phase1.ts`, decisione 119): il confronto
 // qui sotto è esatto per tutti gli agenti, seconda ondata compresa.
 
 const PILOTS = ['tony-stark', 'clark-kent', 'charles-xavier'];
 /** Agenti attivi in Fase 1 con rubrica ed evals: i tre pilota più gli agenti di sistema. */
-const EVAL_AGENTS = [...PILOTS, 'alfred', 'victor-stone', ...ONDATA_2];
+const EVAL_AGENTS = [...PILOTS, 'alfred', 'victor-stone', ...ONDATA_2, ...ONDATA_3];
 
 describe('Manifest degli agenti', () => {
   it('esistono i 19 agenti del catalogo, uno per cartella', () => {
@@ -201,6 +215,11 @@ describe('Automazioni nei manifest', () => {
     expect([...active].sort()).toEqual(EXPECTED_ACTIVE);
     for (const { a } of all) expect(a.phase1, a.id).toBe(CATALOG_BY_ID.get(a.id)?.phase1);
     for (const { a } of all) if (a.phase1 === 'coming_soon') expect(a.defaultEnabled, a.id).toBe(false);
+  });
+
+  it('tutti i 19 agenti sono attivi in Fase 1, con 49 automazioni attive su 76', () => {
+    expect([...manifests.values()].filter((m) => m.phase1 === 'active')).toHaveLength(19);
+    expect(EXPECTED_ACTIVE).toHaveLength(49);
   });
 
   it('azioni reali e spese puntano a un\u2019azione dello stesso livello; le spese hanno la stima di costo', () => {

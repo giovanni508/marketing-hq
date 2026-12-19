@@ -1,6 +1,6 @@
 # @hq/evals · runner degli evals
 
-Esegue i casi di `agents/<slug>/evals/casi/*.json` dei 13 agenti attivi (tony-stark, clark-kent, charles-xavier, alfred, victor-stone e, dalla seconda ondata, bruce-wayne, stephen-strange, wanda-maximoff, bruce-banner, steve-rogers, peter-parker, diana-prince, natasha-romanoff) con la rubrica di `agents/<slug>/evals/rubrica.json`, poi li fa valutare dall'evaluatore indipendente (`agents/_shared/evaluatore.md`) e confronta il verdetto con l'`atteso` del caso.
+Esegue i casi di `agents/<slug>/evals/casi/*.json` dei 19 agenti attivi (tony-stark, clark-kent, charles-xavier, alfred, victor-stone; dalla seconda ondata bruce-wayne, stephen-strange, wanda-maximoff, bruce-banner, steve-rogers, peter-parker, diana-prince, natasha-romanoff; dalla terza kara-danvers, dinah-lance, oliver-queen, barry-allen, giovanni, nick-fury) con la rubrica di `agents/<slug>/evals/rubrica.json`, poi li fa valutare dall'evaluatore indipendente (`agents/_shared/evaluatore.md`) e confronta il verdetto con l'`atteso` del caso.
 
 ## Come funziona
 
@@ -36,7 +36,7 @@ pnpm evals --modo reale --confermo-consumo
 
 Opzioni: `--agente a,b`, `--caso <id>`, `--out <cartella>`, `--agents-dir <cartella>`, `--no-report`. Il modo reale senza `--dry-run` rifiuta di partire se non c'è `--confermo-consumo` (o `HQ_EVALS_CONFERMA=si`). Codice di uscita: 0 se tutti i casi corrispondono all'atteso, 1 se qualcuno no, 2 per errori di uso.
 
-Il modo reale usa il CLI `claude` del computer (`HQ_CLAUDE_BIN` per un percorso diverso), versione minima 2.1.295, senza chiavi API: le variabili `ANTHROPIC_API_KEY` e `ANTHROPIC_AUTH_TOKEN` non passano al processo. Ogni caso costa una run di agente (bozza, autocritica ed eventuali revisioni) più una dell'evaluatore: con i 39 casi di default sono almeno 78 chiamate, i casi con Opus (Tony Stark, Alfred, Stephen Strange) pesano di più: nel modo reale conviene scegliere gli agenti con `--agente`. Nel modo simulato le bozze senza schema del payload (seconda ondata) usano il `payload` del candidato, e per la fase social "plan" l'harness crea un piano in bozza del cliente pilota (il runner lo richiede come opzione `socialPlanId`).
+Il modo reale usa il CLI `claude` del computer (`HQ_CLAUDE_BIN` per un percorso diverso), versione minima 2.1.295, senza chiavi API: le variabili `ANTHROPIC_API_KEY` e `ANTHROPIC_AUTH_TOKEN` non passano al processo. Ogni caso costa una run di agente (bozza, autocritica ed eventuali revisioni) più una dell'evaluatore: con i 57 casi di default sono almeno 114 chiamate, i casi con Opus (Tony Stark, Alfred, Stephen Strange) pesano di più: nel modo reale conviene scegliere gli agenti con `--agente`. Nel modo simulato le bozze senza schema del payload (seconda ondata) usano il `payload` del candidato, e per la fase social "plan" l'harness crea un piano in bozza del cliente pilota (il runner lo richiede come opzione `socialPlanId`).
 
 ## Aggiungere un caso
 

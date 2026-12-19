@@ -129,6 +129,21 @@ describe('Esempi di consegna hq-output/1 nei prompt', () => {
     expect(examples.some((e) => e.slug === 'alfred' && e.kind === 'estratto')).toBe(true);
   });
 
+  it('la terza ondata ha la consegna di esempio validata (Pia, Eco, Dario, Nina, Bruno, Zeno)', () => {
+    for (const slug of [
+      'kara-danvers',
+      'dinah-lance',
+      'oliver-queen',
+      'barry-allen',
+      'giovanni',
+      'nick-fury',
+    ])
+      expect(
+        examples.some((e) => e.slug === slug && e.kind === 'consegna'),
+        `${slug}: manca "### Consegna di esempio"`,
+      ).toBe(true);
+  });
+
   it('ogni esempio è valido per AgentRunOutput e per il manifest, senza campi sconosciuti', () => {
     for (const e of examples)
       expect(deliveryIssues(e.slug, e.raw), `${e.slug}: ${e.kind} ${e.i + 1}`).toEqual([]);
