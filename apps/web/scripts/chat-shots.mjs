@@ -144,7 +144,9 @@ async function main() {
   // 1. Caverna 3D aperta (pannello e fumetto) e Chat aperta, entrambe a 1440, prima del lancio
   const cave = await open(1440, 900, { path: '/caverna?vista=3d' });
   await cave.page
-    .waitForFunction(() => performance.getEntriesByName('hq-cave-ready').length > 0, null, { timeout: 150000 })
+    .waitForFunction(() => performance.getEntriesByName('hq-cave-ready').length > 0, null, {
+      timeout: 150000,
+    })
     .catch(() => {});
   const chat = await open(1440, 900, { path: `/chat?canale=${encodeURIComponent(CH)}` });
   await chat.page.getByRole('heading', { name: /#palestra-demo-pilota/ }).waitFor({ timeout: 30000 });
