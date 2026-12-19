@@ -78,7 +78,7 @@ export class AgentLauncher {
           `${manifest.name} legge la casella Gmail di una persona precisa: il Capo deve indicare nelle impostazioni del workspace di chi è la casella, poi si può lanciare`,
         );
       // La run nasce a nome di chi lancia e una run altrui è rifiutata dalle RLS: se la casella è di un'altra persona
-      // il job non potrebbe partire mai. Meglio dirlo subito (decisione 177).
+      // il job non potrebbe partire mai. Meglio dirlo subito (decisione 187).
       if (targetUserId !== launchedBy)
         throw new RunnerRefusal(
           'mailbox_owner_missing',

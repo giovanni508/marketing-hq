@@ -13,7 +13,7 @@ import { PgliteDataStore } from '../src/store/pglite-store.ts';
 import { createTestDb, type TestDb } from '../src/testing/index.ts';
 import { errorOf, U, WS } from './helpers.ts';
 
-/** Dettatura dall'app (decisioni 177-179 e 188+, migrazione 20261219002400): RPC, permessi, RLS, audio, pulizia. */
+/** Dettatura dall'app (decisioni 177-179 e 189-191, migrazione 20261219002400): RPC, permessi, RLS, audio, pulizia. */
 const SP = WS.salesProcess;
 let db: TestDb;
 let n = 0;

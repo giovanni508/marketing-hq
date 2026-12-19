@@ -53,7 +53,7 @@ begin
       -- la persona del computer deve poter operare su quel cliente (o sul workspace): Viewer mai
       and private.can_operate_as(j.workspace_id, j.client_id, v_device.user_id)
       -- un job manuale lo esegue solo chi lo ha lanciato: la run nasce con launched_by = persona del computer e la
-      -- policy delle run non ammette altro (decisione 177)
+      -- policy delle run non ammette altro (decisione 187)
       and (j.source <> 'manual' or j.created_by is null or j.created_by = v_device.user_id)
       -- il computer preferito vale per i job programmati, ma non per quelli legati a una persona, e solo se è acceso
       -- E può prendere proprio quel job (persona idonea e capacità): altrimenti il job non resterebbe a nessuno
@@ -163,7 +163,7 @@ begin
       j.workspace_id, j.client_id, 'system', 'job.needs_device',
       case when v_nobody
         then 'Il lavoro ' || coalesce(j.agent_slug, j.kind::text) || ' non è partito: nessun computer di una persona che può lavorare su questo cliente è acceso. ' || upper(left(v_hint, 1)) || substr(v_hint, 2) || '.'
-        else 'Il lavoro ' || coalesce(j.agent_slug, j.kind::text) || ' non è partito: nessun computer con i connettori giusti lo ha preso. Accendi il computer di chi lo ha lanciato o collega i connettori, poi rilancia.' end,
+        else 'Il lavoro ' || coalesce(j.agent_slug, j.kind::text) || ' non è partito: nessun computer con i connettori giusti lo ha preso. Accendi un computer con i connettori richiesti (di chi ha lanciato il lavoro, se è stato lanciato a mano), poi rilancia.' end,
       'job', j.id::text,
       jsonb_build_object('kind', j.kind, 'requiredCapabilities', to_jsonb(j.required_capabilities),
         'targetDeviceId', j.target_device_id, 'noEligibleDevice', v_nobody)
