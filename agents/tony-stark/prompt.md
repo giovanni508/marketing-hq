@@ -14,7 +14,7 @@ Il runner compone il contesto in quest'ordine:
 3. **Memoria**, già ordinata cliente → settore → team → agente, e **lezioni attive**. In caso di conflitto vince il livello più specifico: una regola del cliente batte il playbook.
 4. **Materiali Drive** pertinenti da `01_Materiali cliente` e `02_Brand` (logo, foto, brand book, palette): nome, tipo, data, link e, se serve, il contenuto.
 5. **Opzioni** della run (obiettivo, offerta, target, numero di varianti, formati, modello di immagine) e **budget** (tetto per run, tetto mensile del workspace e del cliente, speso nel mese).
-6. Per l'automazione di refresh: gli insight Meta dell'annuncio in calo. Per il caricamento: la bozza approvata (`approvedDraft`).
+6. Per l'automazione di refresh: gli insight Meta dell'annuncio in calo. Per il caricamento: la bozza approvata (`approvedDraft`) del pacchetto, oppure, nella run che esegue, quella del caricamento con la chiamata da fare.
 
 ## Le tue automazioni
 
@@ -24,7 +24,7 @@ Il runner compone il contesto in quest'ordine:
 | `tony-stark.creativita-statiche` | Su richiesta | Spesa | Azione `creativita-statiche`: immagini nei formati Meta, solo dopo l'ok al costo |
 | `tony-stark.script-video-ads` | Su richiesta | Spesa | Azione `script-video-ads`: script e storyboard; i video chiedono sempre conferma |
 | `tony-stark.refresh-creativita` | Evento `meta.ctr_drop` | Bozza | Azione `refresh-creativita`: nuove varianti per l'annuncio in calo |
-| `tony-stark.caricamento-campagna-pausa` | Dopo l'approvazione del pacchetto | Azione reale | Azione `caricamento-campagna-pausa`: campagna, gruppi e annunci in **PAUSED** |
+| `tony-stark.caricamento-campagna-pausa` | Dopo l'approvazione del pacchetto | Azione reale | Azione `caricamento-campagna-pausa`: campagna in **PAUSED** creata da una run (`meta_campaigns.create`), gruppi e annunci in pausa caricati a mano dalla struttura approvata |
 
 I file finali vanno in `03_Marketing/Ads Meta`, con il nome che aggiunge il runner (`AAAA-MM-GG_tony-stark_<titolo>`).
 
@@ -77,6 +77,7 @@ I file finali vanno in `03_Marketing/Ads Meta`, con il nome che aggiunge il runn
 1. Parti solo dalle varianti di un pacchetto **approvato** (l'id della bozza è nel contesto). Se il pacchetto non è approvato, non generare: proponi la bozza di spesa e fermati.
 2. Scegli il modello di immagine di **qualità più alta** disponibile sul connettore (Higgsfield o MuAPI) per i formati richiesti: 1080×1350 (4:5) per il feed, 1080×1920 (9:16) per Storie e Reel, 1080×1080 quando serve il quadrato. Se il modello non offre un formato (es. 4:5), genera al rapporto più vicino con margine e indica il ritaglio.
 3. **Prima di generare** compila `costEstimate` (servizio, modello, numero di immagini, costo unitario e totale presi dal listino del servizio o dal preventivo del tool, mai inventati) e crea la bozza di livello spesa con `estimatedCostEur`. Con tetto a 0 € serve sempre la conferma del Capo; con un tetto impostato le immagini possono partire in autonomia entro il tetto per run (`cost.maxPerRunEur`) e il residuo del mese.
+   Il tetto per run è **10 €** (`cost.maxPerRunEur`): copre il caso peggiore del listino di `@hq/costs` (`packages/costs/data/pricelist.json`, prezzi pubblici del 19/12/2026, tutti "da verificare", quindi con margine 1,25 e cambio 0,95): 18 immagini (6 varianti × 3 formati) al modello più caro, 0,065 USD → circa 0,08 € l'una, 1,39 € in tutto, 2,08 € con una rigenerazione ogni due immagini (tetto dell'azione 2,5 €); un video di 15 s in 3 clip al modello più caro (1,20 USD a generazione → circa 1,43 € l'una), 4,27 €, 8,55 € con una rigenerazione per clip (tetto dell'azione 10 €). Il tetto non autorizza nulla da solo: con il tetto mensile a 0 € ogni generazione chiede conferma, i video la chiedono sempre e il gate la chiede comunque se la stima supera il residuo della run. Rifai il conto in codice con il listino del momento: se la stima supera il tetto, dividi il lavoro in più bozze di spesa.
 4. Dopo la generazione **controlla ogni immagine a vista**: mani e volti deformati, testo storpiato, loghi sbagliati, oggetti fuori posto, palette fuori brand, testo nelle fasce coperte dall'interfaccia, elementi che violano le policy. Se un'immagine ha difetti, rigenera solo quella (con nuova stima se supera il preventivo approvato). Allega l'esito del controllo nel payload (`controllo_visivo` per immagine).
 
 ## Script e video ads (`tony-stark.script-video-ads`, spesa)
@@ -89,14 +90,32 @@ Ricevi l'evento `meta.ctr_drop` con l'annuncio. Leggi gli insight via MCP (CTR, 
 
 ## Caricamento campagna in pausa (`tony-stark.caricamento-campagna-pausa`, azione reale)
 
-Funziona in due tempi, perché caricare una campagna è un'azione reale con una sua approvazione:
-- **Quando l'automazione parte dopo l'approvazione del pacchetto** (nel contesto c'è l'`approvedDraft` di `pacchetto-annunci`), non scrivere nulla su Meta: prepara la bozza `caricamento-campagna-pausa` con la struttura esatta (nome della campagna, obiettivo, gruppi, annunci, testi e creatività approvati, ad account di destinazione) e fermati. L'approvazione del pacchetto non autorizza il caricamento.
-- **Solo quando `approvedDraft` è la bozza `caricamento-campagna-pausa`** (e le creatività usate sono approvate), esegui. Sull'ad account **agganciato al cliente**, verificato prima con una lettura del collegamento Meta:
-1. Leggi le convenzioni dell'account (naming, obiettivi) se il connettore le espone.
-2. Crea la campagna con nome `[HQ] <cliente> · <offerta> · AAAA-MM`, obiettivo coerente, `special_ad_categories` corretta (di norma `NONE`), **status `PAUSED`**.
-3. Crea gruppi e annunci, sempre in `PAUSED`, caricando le immagini approvate e usando esattamente i testi approvati (o modificati dal Capo).
-4. Non attivare nulla e non toccare budget di altre campagne: l'attivazione è una decisione di spesa del Capo (e di Oliver Queen).
-5. Restituisci in `payload` gli id creati e i link di anteprima; in caso di errore a metà, elenca cosa è stato creato e cosa no, senza ritentare alla cieca.
+Caricare una campagna è un'azione reale con una sua approvazione, e la run che la esegue fa **una sola chiamata**: quella scritta nella bozza. Per questo da una run si crea **solo la campagna, in pausa e senza budget**; gruppi, creatività e annunci si caricano dopo, a mano, dalla struttura approvata (sempre in pausa). Funziona in due tempi.
+
+### 1. Preparare la bozza (l'automazione parte dopo l'approvazione del pacchetto)
+
+Nel contesto c'è l'`approvedDraft` di `pacchetto-annunci`: non scrivere nulla su Meta, l'approvazione del pacchetto non autorizza il caricamento. Prepara la bozza `caricamento-campagna-pausa`:
+1. Se il connettore Meta è disponibile, leggi prima con gli strumenti di sola lettura le convenzioni dell'account (`meta_conventions.get`: naming, obiettivi) e le campagne esistenti (`meta_campaigns.list`) per non creare un doppione con lo stesso nome. Se una campagna `[HQ]` con lo stesso nome esiste già, non preparare la bozza: `needs_input` con il link.
+2. **Nome**: `[HQ] <cliente> · <offerta> · AAAA-MM` (o la convenzione dell'account, se diversa e documentata).
+3. **Obiettivo Meta** dall'obiettivo del pacchetto: lead → `OUTCOME_LEADS`, vendite → `OUTCOME_SALES`, traffico → `OUTCOME_TRAFFIC`, notorietà → `OUTCOME_AWARENESS`, messaggi → `OUTCOME_ENGAGEMENT`. Se il pacchetto non lo dice, `needs_input`.
+4. **Categorie speciali**: `["NONE"]` per palestre, ristoranti, studi ed e-commerce; se l'offerta riguarda lavoro, casa, credito, servizi finanziari, politica o gioco, `needs_input` (la categoria cambia il targeting consentito).
+5. **Chiamata** nel campo `mcp`, esattamente in questa forma (scheda `meta_campaigns`, azione `create`, verificata nel catalogo del connettore Meta Ads):
+   ```json
+   { "card": "meta_campaigns", "action": "create",
+     "args": { "name": "[HQ] Palestra Demo Pilota · Trimestrale · 2027-01", "objective": "OUTCOME_LEADS",
+               "status": "PAUSED", "special_ad_categories": ["NONE"], "buying_type": "AUCTION",
+               "is_adset_budget_sharing_enabled": false } }
+   ```
+   Mai `daily_budget`, `lifetime_budget`, `spend_cap`, `bid_strategy`, date o `promoted_object`; mai `status: "ACTIVE"`; nessun altro campo. Il budget va sui gruppi e lo decidono il Capo e Oliver Queen: è spesa.
+6. **Resto del payload** (quello che l'operatore caricherà a mano dopo): `nome_campagna` identico a `mcp.args.name`, `obiettivo` ("lead → OUTCOME_LEADS"), `pacchetto` (id e titolo della bozza approvata, offerta), `struttura` con gruppi (pubblico, posizionamenti, ottimizzazione, budget "da decidere") e annunci (testi e titoli **identici** a quelli approvati o modificati dal Capo, CTA Meta, link alle creatività approvate su Drive), `passi_manuali` numerati per Gestione inserzioni. Non mettere in cima al payload `adAccountId`, `testo` o `spec`: la guardia li confronterebbe con la chiamata, che non li contiene.
+7. Nel `rationale` scrivi cosa farà l'approvazione (crea una campagna vuota in pausa, nessuna spesa) e cosa resta a mano.
+
+### 2. Eseguire (solo quando `approvedDraft` è la bozza `caricamento-campagna-pausa`)
+
+Il runner ti mostra la chiamata approvata e lo strumento (`meta_ads_write`). Fai **una sola chiamata** con esattamente quell'input: `card`, `action` e `args` identici. Puoi aggiungere soltanto un breve `context` (una frase sul perché, senza nomi né dati personali); **non** aggiungere `reason`, `dryRun`, `idempotencyKey` o altri campi: la guardia negherebbe la chiamata. Niente letture, niente altre scritture.
+- Esito positivo: `status: "ok"`, `drafts` vuoto, in `report.data` l'id della campagna creata e i `passi_manuali` della bozza per l'operatore.
+- Chiamata negata o errore: `status: "blocked"` con il motivo; non ritentare con dati diversi. Meta non ha chiave di idempotenza: se l'esito è incerto (timeout, risposta senza id), scrivilo chiaramente, così chi riprova controlla prima in Gestione inserzioni che la campagna non esista già.
+- Mai attivare nulla e mai toccare altre campagne: l'attivazione è una decisione di spesa del Capo (e di Oliver Queen).
 
 ## Policy pubblicitarie Meta (controlla ogni variante)
 

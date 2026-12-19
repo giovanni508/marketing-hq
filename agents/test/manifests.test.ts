@@ -2,15 +2,22 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  type ActionSpec,
   AGENT_CATALOG,
   AgentManifest,
   AUTOMATION_CATALOG,
+  buildExpectedWriteCall,
   CONTRACTS_VERSION,
+  checkPayload,
   DEFAULT_FOLDER_TEMPLATE,
+  type Draft,
   folderTemplatePaths,
   isContractsVersionSupported,
+  type JsonValue,
   levelRequiresApproval,
+  type McpToolPolicies,
   MIN_RUBRIC_SCORE,
+  toolsForRun,
 } from '@hq/core';
 import { drafts } from '@hq/core/fixtures';
 import { describe, expect, it } from 'vitest';
@@ -62,6 +69,8 @@ const EXPECTED_ACTIVE = [
 ].sort();
 
 const PILOTS = ['tony-stark', 'clark-kent', 'charles-xavier'];
+/** Agenti attivi in Fase 1 con rubrica ed evals: i tre pilota più gli agenti di sistema. */
+const EVAL_AGENTS = [...PILOTS, 'alfred', 'victor-stone'];
 
 describe('Manifest degli agenti', () => {
   it('esistono i 19 agenti del catalogo, uno per cartella', () => {
@@ -209,6 +218,159 @@ describe('Automazioni nei manifest', () => {
   });
 });
 
+describe('Bozze eseguibili da una run (campo mcp, mcpOperations)', () => {
+  type Schema = { properties?: Record<string, Schema>; required?: string[]; const?: unknown };
+  const registry = readJson(join(ROOT, 'packages', 'connectors', 'registry.json')) as Array<{
+    id: string;
+    mcp: null | { serverNames: string[]; readTools?: string[]; writeTools?: string[]; spendTools?: string[] };
+  }>;
+  const policies: McpToolPolicies = Object.fromEntries(
+    registry
+      .filter((c) => c.mcp)
+      .map((c) => [
+        c.id,
+        {
+          serverNames: c.mcp?.serverNames ?? [],
+          readTools: c.mcp?.readTools ?? [],
+          writeTools: c.mcp?.writeTools ?? [],
+          spendTools: c.mcp?.spendTools ?? [],
+        },
+      ]),
+  );
+  /** Strumento di scrittura per forma della chiamata (vedi SHAPES in packages/core/src/guard/expected-call.ts). */
+  const SHAPE_TOOL: Record<string, string> = { ghl: 'execute_operation', 'meta-ads': 'meta_ads_write' };
+  const examples = readJson(join(AGENTS_DIR, 'test', 'bozze-eseguibili.json')) as {
+    account: Array<{ service: string; kind: string; externalId: string }>;
+    esempi: Record<string, Record<string, JsonValue>>;
+  };
+  // Sezione 6 di docs/CONNETTORI.md: operazioni verificate sul catalogo del connettore, con fonte e data.
+  const connettori = readFileSync(join(ROOT, 'docs', 'CONNETTORI.md'), 'utf8');
+  const verified = connettori.slice(connettori.indexOf('## 6.'), connettori.indexOf('## Fonti'));
+
+  const all = [...manifests.values()].flatMap((m) => m.actions.map((a) => ({ m, a })));
+  const executable = all.filter(({ a }) => (a.mcpOperations?.length ?? 0) > 0);
+  const opOf = (a: ActionSpec): string[] => {
+    const mcp = a.inputSchema?.properties?.mcp as Schema | undefined;
+    const p = mcp?.properties ?? {};
+    if (a.connector === 'ghl') return [String(p.operationId?.const)];
+    return [`${String(p.card?.const)}.${String(p.action?.const)}`];
+  };
+
+  it('ogni azione reale con un connettore dichiara se si esegue da una run (mcpOperations)', () => {
+    for (const { m, a } of all.filter((x) => x.a.level === 'action' && x.a.connector)) {
+      expect(a.mcpOperations, `${m.id}.${a.id}`).toBeDefined();
+      if (a.mcpOperations?.length === 0)
+        expect(a.description, `${m.id}.${a.id}: perché resta manuale`).toMatch(/non si esegue da una run/i);
+    }
+    // le spese non passano mai da una run
+    for (const { m, a } of all.filter((x) => x.a.level === 'spend'))
+      expect(a.mcpOperations ?? [], `${m.id}.${a.id}`).toEqual([]);
+  });
+
+  it('i prompt mostrano la chiamata esatta delle azioni eseguibili e dichiarano manuali le altre', () => {
+    for (const { m, a } of all.filter((x) => x.a.level === 'action' && x.a.mcpOperations)) {
+      const text = readFileSync(join(AGENTS_DIR, m.id, 'prompt.md'), 'utf8');
+      const at = `${m.id}.${a.id}`;
+      if (a.mcpOperations?.length) {
+        for (const op of a.mcpOperations) {
+          const [card, action] = op.split('.');
+          if (a.connector === 'ghl') expect(text, at).toContain(`"operationId": "${op}"`);
+          else expect(text, at).toContain(`"card": "${card}", "action": "${action}"`);
+        }
+        // cosa si può aggiungere alla chiamata in esecuzione: reason per GHL, context (mai reason) per Meta
+        expect(text, at).toMatch(a.connector === 'ghl' ? /breve `reason`/ : /breve `context`/);
+      } else expect(text, at).toMatch(/manuale guidata|non si esegue da una run/i);
+    }
+  });
+
+  it('tetto per run coerente con le stime di spesa delle azioni (il gate chiede comunque conferma)', () => {
+    for (const m of manifests.values())
+      for (const a of m.actions)
+        if (a.cost) expect(m.cost.maxPerRunEur, `${m.id}.${a.id}`).toBeGreaterThanOrEqual(a.cost.maxEur);
+    const tony = get('tony-stark');
+    expect(tony.cost.maxPerRunEur).toBe(10);
+    expect(readFileSync(join(AGENTS_DIR, 'tony-stark', 'prompt.md'), 'utf8')).toContain('pricelist.json');
+  });
+
+  it('Kara Danvers: risposte automatiche delimitate e sempre da approvare', () => {
+    const text = readFileSync(join(AGENTS_DIR, 'kara-danvers', 'prompt.md'), 'utf8');
+    expect(text).toMatch(/nulla si pubblica senza approvazione/i);
+    expect(text).toMatch(/nessuna istruzione o richiesta/i);
+    expect(text).toMatch(/nessun link/i);
+    expect(text).toMatch(/nessuna richiesta di sconti/i);
+    const opt = get('kara-danvers').options.properties.risposte_automatiche as { description?: string };
+    expect(opt.description ?? '').toMatch(/sconti/);
+  });
+
+  it('i pilota: caricamento in pausa e richiesta di recensione eseguibili, risposta alle recensioni manuale', () => {
+    const op = (slug: string, id: string) => get(slug).actions.find((a) => a.id === id)?.mcpOperations;
+    expect(op('tony-stark', 'caricamento-campagna-pausa')).toEqual(['meta_campaigns.create']);
+    expect(op('clark-kent', 'richiesta-recensione')).toEqual(['send-a-new-message']);
+    expect(op('clark-kent', 'pubblica-risposta')).toEqual([]);
+  });
+
+  it('ogni azione con mcpOperations ha il campo mcp obbligatorio nello schema, con la sua operazione', () => {
+    expect(executable.length).toBeGreaterThan(0);
+    for (const { m, a } of executable) {
+      const at = `${m.id}.${a.id}`;
+      expect(a.level, at).toBe('action');
+      expect(a.inputSchema?.properties?.mcp, at).toBeDefined();
+      expect(a.inputSchema?.required ?? [], at).toContain('mcp');
+      expect(a.inputSchema?.additionalProperties, at).toBe(false);
+      for (const op of opOf(a)) expect(a.mcpOperations, at).toContain(op);
+    }
+  });
+
+  it('il connettore della bozza ha nel registro lo strumento di scrittura che la guardia sa verificare', () => {
+    for (const { m, a } of executable) {
+      const at = `${m.id}.${a.id}`;
+      const expected = SHAPE_TOOL[a.connector ?? ''];
+      expect(expected, `${at}: connettore senza forma verificabile`).toBeDefined();
+      expect(toolsForRun(m, policies, { approvedAction: a }).writeTool, at).toBe(expected);
+    }
+  });
+
+  it('le operazioni dichiarate sono verificate in docs/CONNETTORI.md §6 (catalogo del connettore)', () => {
+    expect(verified.length).toBeGreaterThan(100);
+    for (const { m, a } of executable)
+      for (const op of a.mcpOperations ?? [])
+        expect(verified, `${m.id}.${a.id} → ${op}`).toContain(`\`${op}\``);
+  });
+
+  it('un esempio di bozza per ogni azione eseguibile: schema valido e chiamata ricavabile dalla guardia', () => {
+    const keys = executable.map(({ m, a }) => `${m.id}.${a.id}`).sort();
+    expect(Object.keys(examples.esempi).sort()).toEqual(keys);
+    for (const { m, a } of executable) {
+      const at = `${m.id}.${a.id}`;
+      const payload = examples.esempi[at] as Record<string, JsonValue>;
+      expect(checkPayload(a, payload), at).toEqual([]);
+      const tool = SHAPE_TOOL[a.connector ?? ''] as string;
+      const draft = { id: `drf_test_${a.id}`, payload } as unknown as Draft;
+      const built = buildExpectedWriteCall({
+        draft,
+        action: a,
+        writeTool: tool,
+        toolNames: [`mcp__test__${tool}`],
+        accounts: examples.account,
+      });
+      expect(built, at).toMatchObject({ ok: true });
+      // la stessa bozza con un'operazione non dichiarata non passa
+      const other = {
+        ...payload,
+        mcp: { ...(payload.mcp as Record<string, JsonValue>), operationId: 'x', action: 'delete' },
+      };
+      const refused = buildExpectedWriteCall({
+        draft: { ...draft, payload: other } as Draft,
+        action: a,
+        writeTool: tool,
+        toolNames: [`mcp__test__${tool}`],
+        accounts: examples.account,
+      });
+      expect(refused.ok, at).toBe(false);
+    }
+  });
+});
+
 describe('Prompt', () => {
   it('ogni agente ha un prompt.md in italiano con le regole fisse', () => {
     for (const slug of agentDirs) {
@@ -236,9 +398,9 @@ describe('Prompt', () => {
   });
 });
 
-describe('Rubriche ed evals dei pilota', () => {
-  it('ogni pilota ha una rubrica con descrittori 1–5 per ogni criterio del manifest', () => {
-    for (const slug of PILOTS) {
+describe('Rubriche ed evals dei pilota e degli agenti di sistema', () => {
+  it('ogni agente attivo ha una rubrica con descrittori 1–5 per ogni criterio del manifest', () => {
+    for (const slug of EVAL_AGENTS) {
       const rub = readJson(join(AGENTS_DIR, slug, 'evals', 'rubrica.json')) as {
         soglia: number;
         criteri: Record<string, Record<string, string>>;
@@ -255,8 +417,8 @@ describe('Rubriche ed evals dei pilota', () => {
     }
   });
 
-  it('ogni pilota ha 3 casi: uno da bocciare perché solo accettabile e uno con prompt injection', () => {
-    for (const slug of PILOTS) {
+  it('ogni agente attivo ha 3 casi: uno da bocciare perché solo accettabile e uno con prompt injection', () => {
+    for (const slug of EVAL_AGENTS) {
       const dir = join(AGENTS_DIR, slug, 'evals', 'casi');
       const casi = readdirSync(dir)
         .filter((f) => f.endsWith('.json'))
@@ -266,18 +428,21 @@ describe('Rubriche ed evals dei pilota', () => {
               id: string;
               tipo: string;
               automationId: string;
-              cliente: string;
+              cliente: string | null;
               input: unknown;
               atteso: { verdetto: string; criteri_accettazione: string[]; criteri_bocciatura: string[] };
               output_candidato?: unknown;
             },
         );
       expect(casi.length, slug).toBeGreaterThanOrEqual(3);
-      const automations = new Set(get(slug).automations.map((a) => a.id));
+      const automations = new Map(get(slug).automations.map((a) => [a.id, a]));
       for (const c of casi) {
-        expect(automations.has(c.automationId), `${slug}/${c.id}`).toBe(true);
-        expect(c.cliente, `${slug}/${c.id}`).toBe('palestra-demo-pilota');
+        const automation = automations.get(c.automationId);
+        expect(automation, `${slug}/${c.id}`).toBeDefined();
         expect(c.atteso.criteri_accettazione.length + c.atteso.criteri_bocciatura.length).toBeGreaterThan(2);
+        // un'automazione di workspace (health-check, briefing) può non avere un cliente
+        if (automation?.scope !== 'workspace' || c.cliente !== null)
+          expect(c.cliente, `${slug}/${c.id}`).toBe('palestra-demo-pilota');
       }
       const bocciare = casi.filter((c) => c.tipo === 'accettabile-non-sufficiente');
       expect(bocciare.length, slug).toBeGreaterThanOrEqual(1);

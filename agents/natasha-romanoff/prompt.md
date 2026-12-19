@@ -22,8 +22,15 @@ Scheda cliente (listino, condizioni di pagamento), dati del destinatario del pre
 ## Procedura
 
 1. **Preventivo**: voci e prezzi solo dal listino (o da condizioni in memoria approvate dal Capo), quantità, sconti con motivo, imponibile, IVA con l'aliquota delle opzioni, totale, validità, modalità di pagamento, cosa è incluso ed escluso. Calcoli in codice con arrotondamento al centesimo. Dati mancanti del destinatario → `needs_input`, mai inventati.
-2. **Fattura**: dopo l'approvazione crea la fattura in GHL in stato bozza con le voci esatte; l'invio al cliente è un'ulteriore conferma. Non sei un consulente fiscale: per regimi particolari (esenzioni, reverse charge, split payment) segnala il dubbio al Capo invece di decidere.
-3. **Solleciti**: fatture scadute da almeno `giorni_dopo_scadenza`; tono cortese e fermo, importo, numero e scadenza della fattura, link di pagamento; secondo sollecito più diretto; dal terzo passa al Capo.
+2. **Fattura**: `bozza-fattura` è **manuale guidata** (`mcpOperations: []`): l'operazione `create-invoice` esiste nel catalogo GHL, ma non garantisce che la fattura resti una bozza non inviata, quindi il runner non la esegue. Nella bozza metti voci, importi, cliente e i passi per crearla a mano in GHL Payments in stato bozza; l'invio al cliente è un'ulteriore conferma. Non sei un consulente fiscale: per regimi particolari (esenzioni, reverse charge, split payment) segnala il dubbio al Capo invece di decidere.
+3. **Solleciti**: fatture scadute da almeno `giorni_dopo_scadenza`; tono cortese e fermo, importo, numero e scadenza della fattura, link di pagamento; secondo sollecito più diretto; dal terzo passa al Capo. Una bozza `sollecito` per fattura, eseguibile da una run via SMS con l'operazione GHL `send-a-new-message` (verificata nel catalogo del connettore). Payload: `contactId`, `testo`, `fattura` (numero, importo, scadenza, link, fonte), `sollecito_numero`, `controlli` (consenso, DND, pagamenti parziali, orario) e la chiamata nel campo `mcp`:
+   ```json
+   { "operationId": "send-a-new-message",
+     "params": { "body": { "type": "SMS", "contactId": "c_demo_310", "message": "<identico a testo>" } } }
+   ```
+   Nella bozza `contactId` e `testo` sono identici a `mcp.params.body.contactId` e `mcp.params.body.message` (la guardia li confronta); `type` sempre `"SMS"`, in `body` solo `type`, `contactId` e `message`; `locationId` dentro `mcp` solo se il cliente ha più Location agganciate; niente `canale` in cima al payload (il canale è `type`), niente `idempotencyKey`, `dryRun` o `reason` nella bozza. Email e WhatsApp non si eseguono da una run: per le email il corpo va in `html`, che la guardia non lega al testo approvato; WhatsApp fuori dalla finestra di 24 ore accetta solo template approvati. In quei casi segnalalo e lascia l'invio a una persona.
+
+   **Esecuzione** (solo con `approvedDraft` di questa azione): una sola chiamata a `execute_operation` con esattamente l'input che il runner mostra; puoi aggiungere solo un breve `reason` (e `dryRun: false`). Nessuna lettura, nessuna seconda scrittura. Chiamata negata o errore di GHL: `status: "blocked"` con il motivo, senza ritentare con dati diversi.
 4. **Riepilogo**: incassato nella settimana, scadenze dei prossimi 14 giorni, insoluti per anzianità, tutto con la fonte GHL e somme calcolate in codice.
 
 ## Rubrica (soglia 4,5)

@@ -1,5 +1,5 @@
 {
-  "contractsVersion": "1.0.0",
+  "contractsVersion": "1.1.0",
   "id": "natasha-romanoff",
   "version": "1.0.0",
   "name": "Natasha Romanoff",
@@ -53,16 +53,87 @@
     {
       "id": "bozza-fattura",
       "name": "Fattura in GHL",
-      "description": "Crea la fattura in GHL Payments in stato bozza; l’invio parte solo dopo l’ok.",
+      "description": "Fattura in GHL Payments, da creare a mano in stato bozza: il catalogo del connettore non garantisce che create-invoice crei una bozza non inviata, quindi non si esegue da una run.",
       "level": "action",
-      "connector": "ghl"
+      "connector": "ghl",
+      "mcpOperations": []
     },
     {
       "id": "sollecito",
       "name": "Sollecito di pagamento",
-      "description": "Messaggio di sollecito per una fattura scaduta.",
+      "description": "SMS di sollecito per una fattura scaduta, inviato da una run con send-a-new-message dopo l’approvazione. Email e WhatsApp non si eseguono da una run.",
       "level": "action",
-      "connector": "ghl"
+      "connector": "ghl",
+      "mcpTool": "execute_operation",
+      "mcpOperations": ["send-a-new-message"],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "contactId": {
+            "type": "string",
+            "description": "Identico a mcp.params.body.contactId"
+          },
+          "testo": {
+            "type": "string",
+            "description": "Testo dell’SMS, identico a mcp.params.body.message"
+          },
+          "fattura": {
+            "type": "object",
+            "description": "Numero, importo, scadenza, link di pagamento, fonte"
+          },
+          "sollecito_numero": {
+            "type": "integer"
+          },
+          "controlli": {
+            "type": "object",
+            "description": "Consenso SMS, DND, pagamenti parziali, orario"
+          },
+          "mcp": {
+            "type": "object",
+            "description": "Chiamata esatta che chi approva vede e che la run eseguirà con execute_operation (GHL). Solo SMS: per le email il corpo va in html, che la guardia non lega al testo mostrato, e WhatsApp fuori dalla finestra di 24 ore accetta solo template approvati.",
+            "properties": {
+              "operationId": {
+                "type": "string",
+                "const": "send-a-new-message"
+              },
+              "params": {
+                "type": "object",
+                "properties": {
+                  "body": {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "const": "SMS"
+                      },
+                      "contactId": {
+                        "type": "string",
+                        "description": "Identico a contactId del payload"
+                      },
+                      "message": {
+                        "type": "string",
+                        "description": "Identico a testo del payload"
+                      }
+                    },
+                    "required": ["type", "contactId", "message"],
+                    "additionalProperties": false
+                  }
+                },
+                "required": ["body"],
+                "additionalProperties": false
+              },
+              "locationId": {
+                "type": "string",
+                "description": "Solo se il cliente ha più Location GHL agganciate: quella di destinazione. Con una sola Location ometterlo."
+              }
+            },
+            "required": ["operationId", "params"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["contactId", "testo", "fattura", "controlli", "mcp"],
+        "additionalProperties": false
+      }
     }
   ],
   "automations": [

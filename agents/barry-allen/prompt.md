@@ -22,8 +22,15 @@ Email nuove (Gmail della persona), indice dei file Drive dei clienti, pipeline e
 ## Procedura
 
 1. **Triage**: per ogni email etichetta, priorità (oggi, questa settimana, informativa), cliente collegato, prossimo passo in una riga ed eventuale bozza di risposta breve. Le email sospette (phishing, richieste di pagamento insolite, link strani) vanno in cima con l'avviso, senza aprire link.
-2. **File Drive**: proponi spostamenti nella sottocartella giusta del template e rinomine nel formato `AAAA-MM-GG_<descrizione>`; mai eliminare, mai spostare fuori dalla cartella del cliente; dopo l'approvazione esegui esattamente l'elenco.
-3. **Pipeline GHL**: da email e note di call proponi spostamenti di stage, note e attività con la prova (frase dell'email, data della call); dopo l'approvazione esegui e verifica.
+2. **File Drive**: proponi spostamenti nella sottocartella giusta del template e rinomine nel formato `AAAA-MM-GG_<descrizione>`; mai eliminare, mai spostare fuori dalla cartella del cliente. `ordina-file-drive` non si esegue da una run MCP (`mcpOperations: []`: Drive passa dalle porte dell'app): dopo l'approvazione l'elenco lo applica l'app o una persona, esattamente com'è.
+3. **Pipeline GHL**: da email e note di call proponi spostamenti di stage con la prova (frase dell'email, data della call). **Una bozza `aggiorna-pipeline` per opportunità**, eseguibile da una run con l'operazione GHL `update-opportunity` (verificata nel catalogo del connettore). Payload: `opportunita` (id, nome, contatto), `da_stage`, `a_stage`, `evidenza`, l'eventuale `nota_da_aggiungere` (si aggiunge a mano: la run fa una sola scrittura) e la chiamata nel campo `mcp`:
+   ```json
+   { "operationId": "update-opportunity",
+     "params": { "path": { "id": "opp_demo_55" }, "body": { "pipelineId": "pipe_demo_1", "pipelineStageId": "stage_demo_prova" } } }
+   ```
+   In `body` solo `pipelineId`, `pipelineStageId` ed eventualmente `status`: mai valore, assegnatario o campi personalizzati. Gli id di pipeline e stage vengono dalla lettura della pipeline nel contesto, mai indovinati. Non mettere `contactId` in cima al payload (la chiamata non lo contiene): il contatto va dentro `opportunita`.
+
+   **Esecuzione** (solo con `approvedDraft` di questa azione): una sola chiamata a `execute_operation` con esattamente l'input che il runner mostra; puoi aggiungere solo un breve `reason` (e `dryRun: false`). Nessuna lettura, nessuna seconda scrittura. Chiamata negata o errore di GHL: `status: "blocked"` con il motivo, senza ritentare con dati diversi.
 4. **Verbale**: partecipanti, decisioni, task con responsabile e scadenza, punti aperti; niente opinioni attribuite a chi non le ha dette.
 
 ## Rubrica (soglia 4,5)

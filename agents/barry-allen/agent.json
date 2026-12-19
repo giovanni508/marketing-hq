@@ -1,5 +1,5 @@
 {
-  "contractsVersion": "1.0.0",
+  "contractsVersion": "1.1.0",
   "id": "barry-allen",
   "version": "1.0.0",
   "name": "Barry Allen",
@@ -49,16 +49,94 @@
     {
       "id": "ordina-file-drive",
       "name": "Ordinamento e rinomina dei file su Drive",
-      "description": "Sposta e rinomina file secondo il template; mai eliminare.",
+      "description": "Sposta e rinomina file secondo il template; mai eliminare. Non si esegue da una run MCP: Drive passa dalle porte dell’app (DriveClient) o da una persona.",
       "level": "action",
-      "connector": "google-drive"
+      "connector": "google-drive",
+      "mcpOperations": []
     },
     {
       "id": "aggiorna-pipeline",
       "name": "Aggiornamento della pipeline GHL",
-      "description": "Sposta opportunità di stage e aggiunge note dopo call ed email.",
+      "description": "Sposta un’opportunità di stage (update-opportunity, una per bozza) dopo call ed email; le note si aggiungono a mano.",
       "level": "action",
-      "connector": "ghl"
+      "connector": "ghl",
+      "mcpTool": "execute_operation",
+      "mcpOperations": ["update-opportunity"],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "opportunita": {
+            "type": "object",
+            "description": "Id, nome, contatto, valore"
+          },
+          "da_stage": {
+            "type": "string"
+          },
+          "a_stage": {
+            "type": "string"
+          },
+          "evidenza": {
+            "type": "string",
+            "description": "Call, email o evento che giustifica lo spostamento, con data"
+          },
+          "nota_da_aggiungere": {
+            "type": "string",
+            "description": "Facoltativa: si aggiunge a mano"
+          },
+          "mcp": {
+            "type": "object",
+            "description": "Chiamata esatta che chi approva vede e che la run eseguirà con execute_operation (GHL). Solo stage, pipeline e stato: mai valore, assegnatario o campi personalizzati.",
+            "properties": {
+              "operationId": {
+                "type": "string",
+                "const": "update-opportunity"
+              },
+              "params": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["id"],
+                    "additionalProperties": false
+                  },
+                  "body": {
+                    "type": "object",
+                    "properties": {
+                      "pipelineId": {
+                        "type": "string"
+                      },
+                      "pipelineStageId": {
+                        "type": "string"
+                      },
+                      "status": {
+                        "type": "string",
+                        "enum": ["open", "won", "lost", "abandoned"]
+                      }
+                    },
+                    "required": ["pipelineId", "pipelineStageId"],
+                    "additionalProperties": false
+                  }
+                },
+                "required": ["path", "body"],
+                "additionalProperties": false
+              },
+              "locationId": {
+                "type": "string",
+                "description": "Solo se il cliente ha più Location GHL agganciate: quella di destinazione. Con una sola Location ometterlo."
+              }
+            },
+            "required": ["operationId", "params"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["opportunita", "a_stage", "evidenza", "mcp"],
+        "additionalProperties": false
+      }
     },
     {
       "id": "verbale-riunione",
