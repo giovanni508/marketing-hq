@@ -12,6 +12,7 @@ import {
   createSimulatedResponder,
   DEFAULT_AGENTS_DIR,
   DryRunExecutor,
+  describeCommand,
   EVAL_AGENTS,
   type HqEval,
   loadAgentSuite,
@@ -451,5 +452,21 @@ describe('modo reale: solo dry-run, nessun comando lanciato', () => {
     } finally {
       rmSync(out, { recursive: true, force: true });
     }
+  });
+});
+
+describe('describeCommand: elenchi di strumenti divisi (revisione di fix/prompt-stdin)', () => {
+  it('un elenco lungo diviso in più valori si mostra come un solo elenco, senza pezzi sciolti', () => {
+    const allowedTools = Array.from({ length: 60 }, (_, i) => `mcp__srv_${i}__op_lunga_${i}`);
+    const line = describeCommand({
+      prompt: 'x',
+      systemPrompt: 's',
+      model: 'haiku',
+      cwd: tmpdir(),
+      allowedTools,
+      meta: { runId: '00000000-0000-4000-8000-000000000001', agentSlug: 'clark-kent', phase: 'draft' },
+    });
+    expect(line).toContain('… (60 strumenti) --disallowedTools');
+    expect(line).not.toContain('mcp__srv_59__op_lunga_59');
   });
 });

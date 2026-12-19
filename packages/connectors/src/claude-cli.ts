@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process';
+import { resolveSpawnTarget } from '@hq/core';
 
 export type ExecFn = (
   file: string,
@@ -9,13 +10,22 @@ export type ExecFn = (
 /** Esecuzione reale (non usata nei test: lì si inietta una funzione finta). */
 export const defaultExec: ExecFn = (file, args, { timeoutMs }) =>
   new Promise((resolve, reject) => {
+    // Senza shell (DEP0190, niente iniezione di argomenti): su Windows gli shim .cmd passano da cmd.exe /d /s /c
+    // con argomenti quotati da `resolveSpawnTarget`.
+    let target: ReturnType<typeof resolveSpawnTarget>;
+    try {
+      target = resolveSpawnTarget(file, args);
+    } catch (e) {
+      reject(e);
+      return;
+    }
     execFile(
-      file,
-      args,
+      target.file,
+      target.args,
       {
         timeout: timeoutMs,
         windowsHide: true,
-        shell: process.platform === 'win32',
+        windowsVerbatimArguments: target.windowsVerbatimArguments,
         maxBuffer: 4 * 1024 * 1024,
       },
       (error, stdout, stderr) => {
