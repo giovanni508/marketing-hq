@@ -1,4 +1,5 @@
 import {
+  ApprovedActionExecutor,
   createPublishHandler,
   FakeMetaAdsPort,
   type Job,
@@ -242,6 +243,34 @@ describe('job di pubblicazione', () => {
     expect((await w.capo.social.listPosts(planId)).find((p) => p.id === a!.post.id)?.status).toBe(
       'published',
     );
+  });
+
+  it('presa in carico scaduta a metà: un esecutore senza elenco esplicito non ripubblica (Meta non ha idempotenza)', async () => {
+    const planId = await approvedPlan();
+    const [a] = await schedule(planId);
+    // il job ha preso in carico la bozza e il computer si è spento durante la pubblicazione
+    expect(await w.operatore.drafts.claimExecution(a!.draft.id, 300, { idempotent: false })).toBeTruthy();
+    await w.root.db.pg.query(
+      `update drafts set execution_lease_until = now() - interval '1 minute' where id = $1`,
+      [a!.draft.id],
+    );
+    // un altro percorso (es. "esegui ora" dall'app) con un esecutore costruito senza nonIdempotentActions
+    let calls = 0;
+    const executor = new ApprovedActionExecutor({
+      store: w.operatore,
+      bus: w.bus,
+      agents: w.registry,
+      handlers: {
+        'tony-stark.pubblica-post': async () => {
+          calls++;
+          return { result: { externalId: 'doppione' } };
+        },
+      },
+    });
+    const err = await executor.execute(a!.draft.id, U.operatore).catch((e) => e);
+    expect(err.code).toBe('draft_not_claimed');
+    expect(calls).toBe(0);
+    expect((await w.capo.drafts.get(a!.draft.id))?.executionUnverifiedAt).toBeTruthy();
   });
 
   it('Instagram non è pubblicabile dal connettore Meta: il job si chiude senza chiamare nulla', async () => {

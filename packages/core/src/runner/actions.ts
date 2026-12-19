@@ -12,6 +12,7 @@ import { ActionGate, GateError } from '../gate/gate.ts';
 import type { LoadedAgent } from '../registry/manifests.ts';
 import type { HqStore } from '../store/extensions.ts';
 import { assertDraftPayload } from './draft-payload.ts';
+import { connectorIsIdempotent } from './write-outcome.ts';
 
 /** Esegue un'azione reale (con le porte già protette dal gate). Restituisce il risultato da registrare. */
 export type ActionHandler = (input: {
@@ -43,8 +44,9 @@ export interface ApprovedActionExecutorDeps {
   handlers: Record<string, ActionHandler>;
   gate?: ActionGate;
   /**
-   * Azioni (`"<agente>.<azione>"`) il cui servizio NON ha idempotenza (es. pubblicare un post su Meta): una presa in
-   * carico scaduta senza esito non si riprende, diventa "da verificare".
+   * Azioni (`"<agente>.<azione>"`) il cui servizio NON ha idempotenza, in aggiunta alla regola del connettore
+   * (`connectorIsIdempotent`: solo GHL lo è; Meta e i connettori ignoti no): una presa in carico scaduta senza esito
+   * non si riprende, diventa "da verificare".
    */
   nonIdempotentActions?: readonly string[];
   now?: () => Date;
@@ -87,9 +89,13 @@ export class ApprovedActionExecutor {
     const handler = this.d.handlers[`${draft.agentSlug}.${draft.actionId}`];
     if (!handler) throw new Error(`nessun esecutore registrato per ${draft.agentSlug}.${draft.actionId}`);
 
-    const claimed = await store.drafts.claimExecution(draft.id, 300, {
-      idempotent: !(this.d.nonIdempotentActions ?? []).includes(`${draft.agentSlug}.${draft.actionId}`),
-    });
+    // Idempotenza dal connettore dell'azione (come nel Runner: solo GHL accetta la chiave), più l'elenco esplicito.
+    // Un esecutore costruito senza `nonIdempotentActions` non deve riprendere una presa in carico scaduta di Meta.
+    const connector = action.connector ?? action.operation?.split('.')[0] ?? null;
+    const idempotent =
+      connectorIsIdempotent(connector) &&
+      !(this.d.nonIdempotentActions ?? []).includes(`${draft.agentSlug}.${draft.actionId}`);
+    const claimed = await store.drafts.claimExecution(draft.id, 300, { idempotent });
     if (!claimed) {
       const now = await store.drafts.get(draft.id);
       if (now?.status === 'executed')
