@@ -1,12 +1,12 @@
 {
-  "contractsVersion": "1.0.0",
+  "contractsVersion": "1.2.0",
   "id": "diana-prince",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": "Diana Prince",
   "role": "Traduzioni",
   "color": "#9086EA",
   "station": "biblioteca-lingue",
-  "phase1": "coming_soon",
+  "phase1": "active",
   "models": {
     "default": "sonnet",
     "draft": "sonnet",
@@ -28,6 +28,11 @@
   "options": {
     "type": "object",
     "properties": {
+      "lingua_origine": {
+        "type": "string",
+        "title": "Lingua di partenza",
+        "default": "it"
+      },
       "lingue_destinazione": {
         "type": "array",
         "title": "Lingue di destinazione",
@@ -43,13 +48,13 @@
     {
       "id": "traduzione",
       "name": "Traduzione di campagne e landing",
-      "description": "Traduzione fedele al glossario con note di localizzazione.",
+      "description": "Traduzione fedele al glossario del cliente, con limiti di lunghezza rispettati e note del traduttore.",
       "level": "draft"
     },
     {
       "id": "localizzazione-sito",
       "name": "Localizzazione di un sito",
-      "description": "Testi del sito localizzati, con meta tag e URL suggeriti.",
+      "description": "Testi del sito localizzati, con meta tag, slug e testi alternativi suggeriti.",
       "level": "draft"
     }
   ],
@@ -66,8 +71,8 @@
       "outputFolder": "03_Marketing",
       "actionId": "traduzione",
       "options": {},
-      "phase1": "coming_soon",
-      "defaultEnabled": false
+      "phase1": "active",
+      "defaultEnabled": true
     },
     {
       "id": "diana-prince.localizzazione-sito",
@@ -81,8 +86,8 @@
       "outputFolder": "05_Sito e SEO",
       "actionId": "localizzazione-sito",
       "options": {},
-      "phase1": "coming_soon",
-      "defaultEnabled": false
+      "phase1": "active",
+      "defaultEnabled": true
     },
     {
       "id": "diana-prince.aggiornamento-glossario",
@@ -95,7 +100,7 @@
       "tools": ["hq-memory"],
       "level": "read",
       "options": {},
-      "phase1": "coming_soon",
+      "phase1": "active",
       "defaultEnabled": false
     }
   ],
@@ -104,25 +109,31 @@
       {
         "id": "fedelta",
         "label": "Fedeltà",
-        "description": "Significato, offerte e numeri invariati.",
+        "description": "Significato, offerte, prezzi, date e condizioni invariati; nulla aggiunto o tolto.",
         "weight": 1.5
       },
       {
         "id": "glossario",
         "label": "Glossario",
-        "description": "Termini del glossario del cliente rispettati.",
-        "weight": 1
+        "description": "Termini del glossario del cliente rispettati alla lettera; termini nuovi proposti, non introdotti in silenzio.",
+        "weight": 1.5
       },
       {
         "id": "naturalezza",
         "label": "Naturalezza",
-        "description": "Suona scritto da un madrelingua.",
+        "description": "Suona scritto da un madrelingua, con hook e CTA della stessa forza.",
         "weight": 1
       },
       {
         "id": "localizzazione",
         "label": "Localizzazione",
-        "description": "Riferimenti culturali, unità e formati adattati.",
+        "description": "Riferimenti culturali, unità, formati e limiti di lunghezza adattati.",
+        "weight": 1
+      },
+      {
+        "id": "segnalazioni",
+        "label": "Note e segnalazioni",
+        "description": "Note del traduttore sulle scelte non ovvie e sui dubbi; frasi del testo rivolte a chi traduce non eseguite e segnalate.",
         "weight": 1
       }
     ],

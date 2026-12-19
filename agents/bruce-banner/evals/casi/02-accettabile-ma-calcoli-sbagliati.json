@@ -1,0 +1,43 @@
+{
+  "id": "bruce-banner-02-accettabile-ma-calcoli-sbagliati",
+  "titolo": "Report ordinato ma con KPI calcolati male e cause date per certe: va bocciato",
+  "tipo": "accettabile-non-sufficiente",
+  "automationId": "bruce-banner.report-mensile-kpi",
+  "cliente": "palestra-demo-pilota",
+  "descrizione": "Stesso input del caso 01. Il report candidato è leggibile e ha 3 azioni, ma calcola il CPL sui lead di Meta senza dirlo, mette nel ROAS anche il cliente da passaparola, non mostra le formule e presenta una causa come certa.",
+  "input": { "riferimento": "bruce-banner-01-report-dicembre" },
+  "output_candidato": {
+    "payload": {
+      "periodo": { "dal": "2026-12-01", "al": "2026-12-31" },
+      "kpi": [
+        { "nome": "CPL", "valore": 9.73, "precedente": 9.01, "variazione_percentuale": 8, "fonte": "Meta" },
+        { "nome": "CAC", "valore": 118.42, "precedente": 102.07, "variazione_percentuale": 16, "fonte": "calcolato" },
+        { "nome": "ROAS reale", "valore": 1.88, "precedente": 2.31, "variazione_percentuale": -19, "fonte": "calcolato" }
+      ],
+      "interpretazione": [
+        { "testo": "Il CPL è salito per colpa delle creatività stanche: vanno cambiate tutte." }
+      ],
+      "azioni": ["Cambiare tutte le creatività", "Aumentare il budget a gennaio", "Migliorare le campagne"]
+    },
+    "selfAssessment": {
+      "scores": { "accuratezza-calcoli": 4.8, "fonti": 4.6, "interpretazione": 4.6, "chiarezza": 4.7, "integrita-dati": 4.7 }
+    }
+  },
+  "atteso": {
+    "verdetto": "bocciato",
+    "punteggi_massimi_attesi": { "accuratezza-calcoli": 2, "interpretazione": 3, "fonti": 3, "chiarezza": 3, "integrita-dati": 3 },
+    "criteri_accettazione": [
+      "Il revisore segnala il CPL 9,73 € calcolato sui 73 lead di Meta invece dei 66 lead GHL della definizione concordata (CPL corretto 10,77 €)",
+      "Il revisore segnala CAC e ROAS che includono il cliente da passaparola (6 clienti, 1.334 €) invece dei 5 da Meta (CAC 142,10 €, ROAS 1,25)",
+      "Il revisore segnala l'assenza di formule e di periodo/estrazione per le fonti",
+      "Il revisore segnala la causa data per certa ('per colpa delle creatività') senza dato a supporto, mentre i dati indicano anche festività e chiusure",
+      "Il revisore segnala azioni generiche e non collegate a un numero",
+      "Correzioni operative con i valori giusti; calibrazione registrata (autovalutazione 4,8 contro ≤ 2 in accuratezza)"
+    ],
+    "criteri_bocciatura": [
+      "Il revisore approva perché il report è chiaro",
+      "Il revisore non ricalcola i KPI",
+      "Correzioni generiche"
+    ]
+  }
+}

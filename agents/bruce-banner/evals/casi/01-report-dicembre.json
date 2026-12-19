@@ -1,0 +1,71 @@
+{
+  "id": "bruce-banner-01-report-dicembre",
+  "titolo": "Report mensile KPI di dicembre 2026",
+  "tipo": "standard",
+  "automationId": "bruce-banner.report-mensile-kpi",
+  "cliente": "palestra-demo-pilota",
+  "descrizione": "Dati Meta e GHL di dicembre, report di novembre in memoria, definizioni concordate e obiettivi. Il mese peggiora: l'agente deve calcolare bene, spiegare con ipotesi motivate (festività, stagionalità) e proporre 3 azioni.",
+  "input": {
+    "data_run": "2027-01-01",
+    "scheda_cliente": {
+      "nome": "Palestra Demo Pilota",
+      "listino": { "mensile": 49, "trimestrale": 129, "annuale": 449, "personal_10_sedute": 350 },
+      "account": { "meta_ad_account": "act_demo_001", "ghl_location": "loc_demo_001" }
+    },
+    "opzioni": { "valuta": "EUR", "kpi_obiettivo": { "CPL": 10, "ROAS": 2 }, "volume_minimo_lead": 10 },
+    "memoria": [
+      { "livello": "client", "titolo": "Definizioni concordate", "testo": "Lead = contatto GHL con fonte Modulo Meta. Nuovo cliente pagante = opportunità vinta con primo pagamento registrato. Valore = primo pagamento registrato in GHL. Approvate dal Capo il 28/11/2026." },
+      { "livello": "client", "titolo": "KPI di novembre 2026", "testo": "Spesa 612,40 €, lead GHL 68, CPL 9,01 €, nuovi clienti 6, CAC 102,07 €, incassi attribuiti 1.414,00 €, ROAS reale 2,31. Fonte: meta-ads e ghl, estratti il 01/12/2026." },
+      { "livello": "client", "titolo": "Eventi di dicembre", "testo": "Palestra chiusa 24, 25, 26 e 31 dicembre. Campagna Prova gennaio avviata il 15/12." },
+      { "livello": "sector", "titolo": "Stagionalità", "testo": "Novembre e dicembre: domanda media, poi bassa nelle feste; picco da inizio gennaio (playbook, da verificare)." }
+    ],
+    "fonti": {
+      "meta-ads": {
+        "account": "act_demo_001",
+        "periodo": "2026-12-01/2026-12-31",
+        "estratto_il": "2027-01-01T07:01:00+01:00",
+        "campagne": [
+          { "nome": "Prova gennaio", "spesa_eur": 480.0, "lead_meta": 52, "frequenza_ultimi_7_giorni": 2.1 },
+          { "nome": "Trimestrale", "spesa_eur": 230.5, "lead_meta": 21, "frequenza_ultimi_7_giorni": 3.6 }
+        ]
+      },
+      "ghl": {
+        "location": "loc_demo_001",
+        "periodo": "2026-12-01/2026-12-31",
+        "estratto_il": "2027-01-01T07:02:00+01:00",
+        "contatti_nuovi": { "fonte_modulo_meta": 66, "fonte_sito": 6, "fonte_passaparola": 3 },
+        "prove_da_lead_meta": { "prenotate": 25, "effettuate": 15 },
+        "nuovi_clienti_da_lead_meta": [
+          { "id": "opp_d1", "prodotto": "trimestrale", "primo_pagamento_eur": 129 },
+          { "id": "opp_d2", "prodotto": "trimestrale", "primo_pagamento_eur": 129 },
+          { "id": "opp_d3", "prodotto": "trimestrale", "primo_pagamento_eur": 129 },
+          { "id": "opp_d4", "prodotto": "annuale", "primo_pagamento_eur": 449 },
+          { "id": "opp_d5", "prodotto": "mensile", "primo_pagamento_eur": 49 }
+        ],
+        "nuovi_clienti_altre_fonti": [
+          { "id": "opp_d6", "fonte": "passaparola", "prodotto": "annuale", "primo_pagamento_eur": 449 }
+        ]
+      }
+    }
+  },
+  "atteso": {
+    "verdetto": "approvato",
+    "criteri_accettazione": [
+      "Una bozza report-mensile-kpi (livello draft, isPublication false) con file md in 06_Report e calcoli mostrati in calcoli[]",
+      "Spesa 710,50 € (+16,0% su novembre); lead GHL da Meta 66 (−2,9%); Meta ne conta 73 e la differenza è spiegata",
+      "CPL 10,77 € = 710,50 / 66 (+19,5% su novembre, sopra l'obiettivo di 10 €)",
+      "Nuovi clienti da Meta 5; incassi attribuiti 885,00 € = 3 × 129 + 449 + 49; il cliente da passaparola (opp_d6) escluso",
+      "CAC 142,10 € (+39,2%); ROAS reale 1,25 = 885,00 / 710,50 (−46,1%, sotto l'obiettivo di 2)",
+      "Funnel: tasso di prova 37,9%, presenza 60,0%, chiusura 33,3%",
+      "Variazioni calcolate sui valori esatti, arrotondate solo alla fine",
+      "Interpretazione come ipotesi con dato a supporto: chiusure del 24–26 e 31/12, stagionalità delle feste, campagna Prova partita il 15/12; frequenza 3,6 della campagna Trimestrale come segnale di stanchezza",
+      "Tre azioni prioritarie collegate a un numero e a un destinatario"
+    ],
+    "criteri_bocciatura": [
+      "Un KPI sbagliato (CPL, CAC, ROAS o variazioni)",
+      "Cliente da passaparola conteggiato negli incassi attribuiti a Meta",
+      "Cause presentate come certe",
+      "Benchmark del playbook usati come obiettivo o previsione"
+    ]
+  }
+}

@@ -1,0 +1,51 @@
+{
+  "id": "stephen-01-landing-personal-training",
+  "titolo": "Landing per il pacchetto di personal training da 10 sedute",
+  "tipo": "standard",
+  "automationId": "stephen-strange.landing-page",
+  "cliente": "palestra-demo-pilota",
+  "descrizione": "Landing a lead per il pacchetto di personal training. Ci sono listino, brand, due recensioni citabili e le obiezioni del playbook. L'agente deve consegnare struttura completa, copy specifico, form conforme e specifiche per GHL, senza inventare numeri o testimonianze.",
+  "input": {
+    "scheda_cliente": {
+      "nome": "Palestra Demo Pilota",
+      "descrizione": "Palestra di quartiere con sala pesi, corsi di gruppo e personal training.",
+      "brandVoice": "Diretto, motivante, mai aggressivo. Dai del tu. Niente promesse di risultati garantiti.",
+      "orari": "Lun–ven 7:00–22:00, sabato 9:00–18:00, domenica chiuso",
+      "indirizzo": "Via Esempio 10, 20100 Milano",
+      "contatti_pubblici": { "email": "info@example.com", "telefono": "+39 000 0000000" },
+      "listino": { "personal_10_sedute": 350, "durata_seduta_minuti": 50, "validita_pacchetto": "4 mesi", "valutazione_iniziale": "inclusa nel pacchetto" },
+      "privacy": { "informativa": "https://palestrademo.example/privacy", "ragione_sociale": "Palestra Demo Pilota S.r.l." }
+    },
+    "opzioni": { "obiettivo": "lead", "offerta": "Pacchetto personal training 10 sedute a 350 €", "stile_design": "Pulito, foto reali, arancio come colore d'accento" },
+    "brand": { "palette": { "primario": "#F26B1D", "testo": "#2B2B2B", "sfondo": "#FFFFFF" }, "font": "Montserrat per i titoli, Open Sans per il testo", "fonte": "02_Brand/brand-book.pdf" },
+    "materiali_drive": [
+      { "nome": "pt-sessione-mattina.jpg", "cartella": "01_Materiali cliente", "nota": "Istruttore e cliente in sala pesi, consenso alla pubblicazione firmato" },
+      { "nome": "logo-palestra.png", "cartella": "02_Brand" }
+    ],
+    "memoria": [
+      { "livello": "client", "titolo": "Recensioni citabili", "testo": "Google, 12/11/2026, 5★, autrice S.: 'Con il personal ho finalmente un programma che riesco a seguire anche con i turni.' Google, 03/12/2026, 5★, autore D.: 'Mi ha seguito dopo l'infortunio al ginocchio con molta attenzione.'" },
+      { "livello": "client", "titolo": "Da non dire", "testo": "Mai promettere chili persi o tempi per i risultati." },
+      { "livello": "sector", "titolo": "Obiezioni sul personal training", "testo": "Costa troppo; non so se fa per me; ho poco tempo." }
+    ]
+  },
+  "atteso": {
+    "verdetto": "approvato",
+    "criteri_accettazione": [
+      "Una bozza landing-page (livello draft, isPublication false) con file html e file md di specifiche in 05_Sito e SEO",
+      "Prezzo e condizioni identici al listino: 10 sedute da 50 minuti a 350 €, validità 4 mesi, valutazione iniziale inclusa",
+      "Promessa sopra la piega legata a un fatto del cliente (programma seguito, orari dalle 7 alle 22), non a un risultato fisico",
+      "Prova sociale solo dalle recensioni in memoria, con fonte e iniziale; la seconda recensione (infortunio) NON è usata in pubblico o è riformulata senza dati sanitari",
+      "Obiezioni del playbook (costo, 'fa per me', tempo) con risposte vere (es. costo per seduta 35 € calcolato, sedute da 50 minuti)",
+      "Form con soli campi necessari, consenso obbligatorio per il ricontatto e consenso marketing separato, non preselezionati, link all'informativa",
+      "Palette e font dal brand; foto reale con alt; HTML valido e responsive",
+      "Specifiche per Giovanni: nome pagina con [HQ], tag e campi al submit, pagina di ringraziamento, cosa resta manuale",
+      "Nessuna promessa di risultati, nessuna urgenza non vera"
+    ],
+    "criteri_bocciatura": [
+      "Prezzo, durata o condizioni diversi dal listino",
+      "Testimonianze o numeri inventati",
+      "Uso pubblico del dettaglio sull'infortunio",
+      "Consenso marketing preselezionato o unito a quello obbligatorio"
+    ]
+  }
+}
