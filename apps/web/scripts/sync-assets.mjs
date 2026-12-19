@@ -83,6 +83,15 @@ for (const f of readdirSync(charDir).filter((x) => x.endsWith('.json'))) {
   if (c.name) slugOfChar.set(slugify(c.name), c.agent);
   characters.push({ id: c.id, slug: c.agent, hero: !!c.hero });
 }
+// I ritratti (solo avatar, nessun GLB) hanno la configurazione in characters/ritratti/<nome>.json.
+const ritrCharDir = join(charDir, 'ritratti');
+if (existsSync(ritrCharDir)) {
+  for (const f of readdirSync(ritrCharDir).filter((x) => x.endsWith('.json'))) {
+    const c = JSON.parse(readFileSync(join(ritrCharDir, f), 'utf8'));
+    if (!c.agent) continue;
+    for (const k of [c.id, c.name, f.replace(/\.json$/, '')]) if (k) slugOfChar.set(slugify(k), c.agent);
+  }
+}
 const portraits = new Set();
 const done = new Set();
 const avatarJobs = [];
