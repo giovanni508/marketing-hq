@@ -1,0 +1,26 @@
+{
+  "name": "@hq/evals",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Runner degli evals degli agenti: casi e rubriche da agents/<slug>/evals, evaluatore indipendente, report in docs/evals",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "bin": {
+    "hq-evals": "./src/cli.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run --passWithNoTests",
+    "evals": "node src/cli.ts"
+  },
+  "dependencies": {
+    "@hq/connectors": "workspace:*",
+    "@hq/core": "workspace:*",
+    "@hq/db": "workspace:*",
+    "@hq/drive": "workspace:*",
+    "@hq/runtime": "workspace:*",
+    "zod": "4.6.7"
+  }
+}
