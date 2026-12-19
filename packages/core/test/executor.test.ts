@@ -340,4 +340,31 @@ describe('isolamento delle run da plugin e hook personali', () => {
     const ex2 = new LocalCliExecutor({ command: broken.command, commandArgs: broken.commandArgs });
     await expect(collect(ex2.run(request))).rejects.toThrow(/impossibile isolare/);
   });
+
+  it("l'elenco dei plugin si rilegge prima di ogni run di esecuzione (non solo ogni 10 minuti)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'hq-iso-'));
+    const policy = (draftId: string | null) => {
+      const file = join(dir, `policy-${draftId ?? 'bozze'}.json`);
+      writeFileSync(file, JSON.stringify({ version: 1, draftId, mcpReadTools: [], write: null }));
+      return { policyFile: file, logFile: join(dir, 'guard.log') };
+    };
+    const cli = fakeCli(STREAM_SCRIPT);
+    let listed = 0;
+    const ex = new LocalCliExecutor({
+      command: cli.command,
+      commandArgs: cli.commandArgs,
+      listPlugins: async () => {
+        listed++;
+        return ['nuovo@locale'];
+      },
+    });
+    // run che producono bozze: una lettura, poi la cache
+    await collect(ex.run({ ...request, actionGuard: policy(null) }));
+    await collect(ex.run({ ...request, actionGuard: policy(null) }));
+    expect(listed).toBe(1);
+    // run di esecuzione (bozza approvata): ogni volta si rilegge, anche dentro i 10 minuti
+    await collect(ex.run({ ...request, actionGuard: policy('d1') }));
+    await collect(ex.run({ ...request, actionGuard: policy('d1') }));
+    expect(listed).toBe(3);
+  });
 });

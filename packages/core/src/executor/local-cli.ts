@@ -1,4 +1,5 @@
 import { type ChildProcess, type ChildProcessWithoutNullStreams, spawn } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import type {
   ClaudeExecutor,
@@ -55,6 +56,21 @@ export interface LocalCliExecutorOptions {
 export interface RunIsolation {
   syncClaudeAiPlugins: false;
   enabledPlugins: Record<string, false>;
+}
+
+/**
+ * La run esegue una bozza approvata? Lo dice la policy della guardia (`draftId`): illeggibile = si assume di sì
+ * (nel dubbio si rilegge l'elenco).
+ */
+function isExecutionRun(request: ClaudeRunRequest): boolean {
+  const file = request.actionGuard?.policyFile;
+  if (!file) return false;
+  try {
+    const policy = JSON.parse(readFileSync(file, 'utf8')) as { draftId?: unknown };
+    return typeof policy.draftId === 'string' && policy.draftId.length > 0;
+  } catch {
+    return true;
+  }
 }
 
 /** Plugin interni di Claude Code (`@builtin`) e sincronizzati da claude.ai (`@synced`): non si elencano. */
@@ -250,11 +266,15 @@ export class LocalCliExecutor implements ClaudeExecutor {
 
   private pluginIsolation: { at: number; value: Promise<RunIsolation> } | null = null;
 
-  /** Plugin da spegnere nelle run (cache 10 minuti). Se non si riesce a elencarli, errore: la run non parte. */
-  private isolation(): Promise<RunIsolation | null> {
+  /**
+   * Plugin da spegnere nelle run (cache 10 minuti, ma prima di ogni run di esecuzione, quella che porta una bozza
+   * approvata, l'elenco si rilegge: un plugin installato da poco non deve poter portare hook nella scrittura).
+   * Se non si riesce a elencarli, errore: la run non parte.
+   */
+  private isolation(fresh = false): Promise<RunIsolation | null> {
     if (this.options.isolatePlugins === false) return Promise.resolve(null);
     const cached = this.pluginIsolation;
-    if (cached && Date.now() - cached.at < 10 * 60_000) return cached.value;
+    if (!fresh && cached && Date.now() - cached.at < 10 * 60_000) return cached.value;
     const value = (async () => {
       const ids = this.options.listPlugins
         ? await this.options.listPlugins()
@@ -286,7 +306,7 @@ export class LocalCliExecutor implements ClaudeExecutor {
   }
 
   async *run(request: ClaudeRunRequest, signal?: AbortSignal): AsyncIterable<ClaudeStreamEvent> {
-    const isolation = await this.isolation();
+    const isolation = await this.isolation(isExecutionRun(request));
     const args = [...this.baseArgs(), ...buildClaudeArgs(request, this.options, isolation)];
     const child = spawn(this.command, args, {
       cwd: request.cwd,
