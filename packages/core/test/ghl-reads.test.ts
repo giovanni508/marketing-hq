@@ -103,6 +103,59 @@ describe('letture GHL: decisione della guardia', () => {
     }
   });
 
+  it('Location e account con altri nomi o divisi tra path e query: negati (revisione)', () => {
+    for (const input of [
+      read({ params: { query: { locationID: 'loc_altro' } } }),
+      read({ params: { query: { LocationId: 'loc_altro' } } }),
+      read({ params: { path: { location: 'loc_altro' } } }),
+      read({ params: { path: { altId: 'loc_altro' }, query: { altType: 'location' } } }),
+      read({ params: { query: { altId: LOC, altType: 'agency' } } }),
+      read({ params: { query: { companyId: 'agenzia_1' } } }),
+      read({ params: { query: { sub_account_id: 'loc_altro' } } }),
+    ]) {
+      const d = decideToolUse(policy(), pre(TOOLS[0] as string, input));
+      expect(d.decision, JSON.stringify(input)).toBe('deny');
+    }
+    // la stessa Location del cliente, con un altro nome di chiave, resta ammessa
+    expect(
+      decideToolUse(policy(), pre(TOOLS[0] as string, read({ params: { query: { location_id: LOC } } })))
+        .decision,
+    ).toBe('allow');
+  });
+
+  it('valori o nomi di parametro che cambierebbero percorso o query: negati (niente contatti per vie traverse)', () => {
+    for (const input of [
+      read({
+        operationId: 'get-workflow-definition',
+        params: { path: { workflowId: '../../contacts/c_1' } },
+      }),
+      read({ operationId: 'get-workflow-definition', params: { path: { workflowId: 'wf_1/../contacts' } } }),
+      read({ params: { query: { limit: '10&locationId=loc_altro' } } }),
+      read({ params: { query: { q: 'a?b' } } }),
+      read({ params: { query: { q: '%2e%2e%2fcontacts' } } }),
+      read({ params: { query: { q: 'x#frammento' } } }),
+      read({ params: { query: { q: ['ok', 'a/b'] } } }),
+      read({ params: { query: { q: 'x'.repeat(201) } } }),
+      read({ params: { query: { 'a&b': '1' } } }),
+      read({ params: { path: { '../id': '1' } } }),
+    ]) {
+      const d = decideToolUse(policy(), pre(TOOLS[0] as string, input));
+      expect(d.decision, JSON.stringify(input)).toBe('deny');
+    }
+    expect(
+      decideToolUse(
+        policy(),
+        pre(
+          TOOLS[0] as string,
+          read({
+            operationId: 'getFunnels',
+            params: { query: { limit: 20, offset: 0, name: 'Promo estate' } },
+          }),
+        ),
+      ).decision,
+    ).toBe('allow');
+  });
+
   it('una regola che elenca un’operazione di scrittura non la rende una lettura (l’elenco chiuso vale comunque)', () => {
     const wide = policy({
       ghlReads: { tools: TOOLS, operationIds: ['send-a-new-message', 'get-pipelines'], locationIds: [LOC] },
