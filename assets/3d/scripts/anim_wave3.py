@@ -365,8 +365,66 @@ def dario_working(rg, t, T=DARIO_T):
 
 DARIO = Hero3("R", show=((-0.06, 0.02, 0.16), (10, 0, 16)), working=dario_working, T_work=DARIO_T, piv=(0.0, -0.03, 0.10),
               extras=dario_extras, scaled=("mixer", "coin"))
-NINA = Hero3("L", show=((0.05, 0.02, 0.15), (12, 0, -14)), working=None, T_work=3.2)
-NINA.working = _placeholder(NINA)
+# ===================================================================================================== NINA
+NINA_T = 3.4
+STACK_C = Vector((0.0, 0.0, 0.060))            # centro della pila di cartelline (sistema locale)
+STAPLER_C = Vector((0.012, 0.004, 0.114))      # wave3_props.STAPLER_C
+STAPLER_TOP = STAPLER_C + Vector((0.0, -0.002, 0.017))
+STAPLE_AIM = Vector((0.80, -0.12, -0.58)).normalized()
+NINA_GRIP = Grip("R", "stapler", STAPLER_C, STAPLER_TOP - STAPLER_C - STAPLE_AIM * 0.082, STAPLE_AIM, (0, 0, 1),
+                 (-0.9, 0.35, -0.40))
+STACK_AT = Vector((0.055, -0.290, 0.505))      # pila davanti al petto mentre lavora (spazio del busto)
+
+
+def nina_staple(t):
+    """Spillatrice: (spostamento locale, imbardata, pressione) nel tratto in cui e' in mano (1,40-2,75)."""
+    slide = win(t, 1.55, 1.85) * (1 - win(t, 2.40, 2.70))
+    press = sum(math.exp(-((t - tp) / 0.06) ** 2) for tp in (2.00, 2.24))
+    d = Vector((-0.030, -0.032, 0.0)) * slide + Vector((0, 0, -0.0035 * press))
+    return d, 28.0 * slide, press
+
+
+def nina_extras(rg, clip, t):
+    if clip == "working" and 1.50 <= t <= 2.75:
+        NINA_GRIP.attach(rg, "L")
+
+
+def nina_working(rg, t, T=NINA_T):
+    """Lavori d'ufficio a ritmo tranquillo: porta la pila davanti al petto, la pareggia con due colpetti sul fianco,
+    prende la spillatrice col palmo, la porta sull'angolo e spilla due volte (clac, clac), la rimette in cima e
+    annuisce. Gesti a tempo normale: niente scatti, scie o fulmini."""
+    begin(rg)
+    work = P(t, [(0.0, 0.0), (0.35, 1.0), (2.85, 1.0), (3.20, 0.0), (T, 0.0)], T)
+    taps = [math.exp(-((t - tp) / 0.07) ** 2) for tp in (0.70, 1.00)]
+    d_st, yaw_st, press = nina_staple(t)
+    nod = math.exp(-((t - 2.95) / 0.16) ** 2)
+    work_body(rg, t, T, lean=5 * work + 2 * press, twist=4 * work, head=(10.0, 0.0, 6.0))
+    protract(rg, NINA, work)
+    work_hold(NINA, rg, STACK_C, STACK_AT, (8, 0, 0), work,
+              d_extra=(0.004 * sum(taps), 0, -0.004 * press), r_extra=(0, 0, 3 * sum(taps)))
+    # mano destra: pareggia (0,45-1,25), spillatrice (1,40-2,75)
+    tap_w = win(t, 0.40, 0.58) * (1 - win(t, 1.15, 1.32))
+    grip_w = win(t, 1.32, 1.50) * (1 - win(t, 2.75, 3.00))
+    lift_tap = 0.006 + 0.020 * (1 - max(taps)) + 0.05 * (1 - tap_w)
+
+    def tap_pose():
+        touch_surface(rg, "R", "L", STACK_C + Vector((-0.077, -0.010, 0.010)), (-1, 0, 0), lift_tap, lateral=0.10, forward=0.35)
+
+    def grip_pose():
+        F = prop_frame(rg, "L") @ Matrix.Translation(STAPLER_C + d_st) @ Matrix.Rotation(math.radians(yaw_st), 4, "Z")
+        if grip_w < 1.0:
+            F = Matrix.Translation(Vector((-0.15 * (1 - grip_w), -0.02 * (1 - grip_w), 0.12 * (1 - grip_w)))) @ F    # arriva dall'alto, da destra
+        NINA_GRIP.drive(rg, F)
+    if t < 1.31:
+        blend_arm(rg, "R", lambda: relaxed(rg, "R", S(t, T, -0.2, 1.5)), tap_pose, tap_w)
+    else:
+        blend_arm(rg, "R", lambda: relaxed(rg, "R", S(t, T, -0.2, 1.5)), grip_pose, grip_w)
+    return dict(focused=0.85 * work * (1 - nod), happy=0.25 + 0.6 * nod + 0.2 * press, surprised=0.15 * press,
+                blink=blink_curve(t, [1.3], T))
+
+
+NINA = Hero3("L", show=((0.10, -0.02, 0.22), (14, 0, -22)), working=nina_working, T_work=NINA_T, piv=(0.0, -0.02, 0.08),
+             extras=nina_extras)
 BRUNO = Hero3("R", show=((-0.05, 0.02, 0.15), (10, 0, 14)), working=None, T_work=3.2)
 BRUNO.working = _placeholder(BRUNO)
 ZENO = Hero3("R", show=((0.0, 0.0, 0.05), (0, 0, 0)), working=None, T_work=3.2)
