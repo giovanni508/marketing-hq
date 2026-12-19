@@ -110,6 +110,25 @@ describe('buildClaudeArgs', () => {
   });
 });
 
+describe('buildClaudeArgs: chiamata senza strumenti (risposte in chat)', () => {
+  it('noTools: nessuno strumento integrato, nessun server MCP, nessun --allowedTools; i divieti restano', () => {
+    const args = buildClaudeArgs({ ...request, noTools: true, systemPromptMode: 'replace' });
+    expect(args[args.indexOf('--tools') + 1]).toBe('');
+    expect(args).toContain('--strict-mcp-config');
+    expect(args).not.toContain('--mcp-config');
+    expect(args).not.toContain('--allowedTools');
+    const denied = args[args.indexOf('--disallowedTools') + 1]?.split(',') ?? [];
+    expect(denied).toEqual(expect.arrayContaining(['Bash', 'Write', 'Edit']));
+    // il system prompt sostituisce quello di Claude Code (in linea senza file, da file nell'esecutore)
+    expect(args).toContain('--system-prompt');
+    expect(args).not.toContain('--append-system-prompt');
+    const fromFile = buildClaudeArgs({ ...request, noTools: true, systemPromptMode: 'replace' }, {}, null, {
+      systemPromptFile: 'C:/tmp/sp.txt',
+    });
+    expect(fromFile[fromFile.indexOf('--system-prompt-file') + 1]).toBe('C:/tmp/sp.txt');
+  });
+});
+
 describe('LocalCliExecutor (finto eseguibile)', () => {
   it('legge lo stream riga per riga, passa il prompt da stdin e raccoglie token, costo e durata', async () => {
     const ex = new LocalCliExecutor(fakeCli(STREAM_SCRIPT));

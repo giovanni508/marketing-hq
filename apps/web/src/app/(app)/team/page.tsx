@@ -268,6 +268,7 @@ function Settings({ t }: { t: TeamSnapshot }) {
   const [cap, setCap] = useState(String(s.monthlySpendCapEur));
   const [device, setDevice] = useState(s.preferredDeviceId ?? '');
   const [briefing, setBriefing] = useState(s.briefingTime);
+  const [replies, setReplies] = useState(s.chatAgentReplies);
   const [accounts, setAccounts] = useState<Record<string, string>>(() =>
     Object.fromEntries(
       ['muapi', 'higgsfield', 'elevenlabs'].map((k) => [k, s.expectedAgencyAccounts[k]?.label ?? '']),
@@ -290,6 +291,7 @@ function Settings({ t }: { t: TeamSnapshot }) {
         monthlySpendCapEur: n,
         preferredDeviceId: device || null,
         briefingTime: briefing,
+        chatAgentReplies: replies,
         expectedAgencyAccounts: Object.fromEntries(
           Object.entries(accounts)
             .filter(([, v]) => v.trim())
@@ -396,6 +398,17 @@ function Settings({ t }: { t: TeamSnapshot }) {
             />
           )}
         </Field>
+        <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
+          <input
+            type="checkbox"
+            className="h-4 w-4 accent-[var(--color-signal)]"
+            checked={replies}
+            disabled={!t.canManage}
+            onChange={(e) => setReplies(e.target.checked)}
+          />
+          Risposte tra agenti in chat (modello leggero, senza strumenti, al massimo {s.chatRepliesPerHour}{' '}
+          all&rsquo;ora)
+        </label>
         <div>
           <Button type="submit" variant="primary" disabled={!t.canManage || busy}>
             {busy ? <WorkOrb /> : null}

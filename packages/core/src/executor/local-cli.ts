@@ -195,10 +195,15 @@ export function buildClaudeArgs(
   }
   if (options.disableSlashCommands !== false) args.push('--disable-slash-commands');
   if (request.systemPrompt.trim()) {
-    if (files.systemPromptFile) args.push('--append-system-prompt-file', files.systemPromptFile);
-    else args.push('--append-system-prompt', request.systemPrompt);
+    const replace = request.systemPromptMode === 'replace';
+    if (files.systemPromptFile)
+      args.push(replace ? '--system-prompt-file' : '--append-system-prompt-file', files.systemPromptFile);
+    else args.push(replace ? '--system-prompt' : '--append-system-prompt', request.systemPrompt);
   }
-  if (request.allowedTools.length > 0) args.push(...listArgs('--allowedTools', request.allowedTools));
+  if (request.noTools) {
+    // nessuno strumento integrato e nessun server MCP (nessuna `--mcp-config`): restano i divieti e la guardia
+    args.push('--tools', '', '--strict-mcp-config');
+  } else if (request.allowedTools.length > 0) args.push(...listArgs('--allowedTools', request.allowedTools));
   const denied = [
     ...new Set([
       ...(options.disallowedTools ?? DEFAULT_DISALLOWED_TOOLS),

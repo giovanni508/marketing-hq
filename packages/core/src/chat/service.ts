@@ -2,6 +2,7 @@ import { makeEvent } from '../bus/event-bus.ts';
 import { getAgent, heroNameOf } from '../catalog/agents.ts';
 import {
   type AgentChatKind,
+  type AgentChatReplyKind,
   CHAT_AGENT_TEXT_MAX,
   CHAT_PERSON_TEXT_MAX,
   CHAT_WORKSPACE_CHANNEL,
@@ -10,9 +11,11 @@ import {
   type ChatChannelKey,
   type ChatMessage,
   type ChatRead,
+  type ChatReplyClaimStatus,
   type ChatUnread,
   chatChannelClientId,
   chatChannelKey,
+  chatReplyKey,
   type EventBus,
   type Id,
   type Member,
@@ -81,6 +84,23 @@ export interface ChatAgentInput {
   externalTexts?: readonly string[];
 }
 
+/** Risposta di un agente menzionato (contratti 1.5): nessuna menzione, nessuna run, chiave `reply:<messaggio>:<agente>`. */
+export interface ChatReplyInput {
+  workspaceId: Id;
+  /** Cliente del canale del messaggio a cui si risponde (null = `#squadra`). */
+  clientId: Id | null;
+  agentSlug: string;
+  /** Messaggio a cui si risponde. */
+  replyTo: Id;
+  kind: AgentChatReplyKind;
+  text: string;
+  /** Testi da non copiare (il messaggio ricevuto e il contesto del canale): una copia si scarta. */
+  externalTexts?: readonly string[];
+}
+
+/** Chi ascolta i messaggi di agenti pubblicati da QUESTO servizio (non quelli arrivati da altri computer). */
+export type ChatAgentMessageListener = (message: ChatMessage) => void | Promise<void>;
+
 export interface ChatSystemInput {
   workspaceId: Id;
   clientId: Id | null;
@@ -102,6 +122,7 @@ export interface ChatSystemInput {
 export class ChatService {
   private readonly d: ChatServiceDeps;
   private readonly dirs = new Map<Id, { at: number; dir: MentionDirectory }>();
+  private readonly agentListeners = new Set<ChatAgentMessageListener>();
 
   constructor(deps: ChatServiceDeps) {
     this.d = deps;
@@ -200,6 +221,44 @@ export class ChatService {
     );
   }
 
+  /**
+   * Ascolta i messaggi di agenti pubblicati da questo servizio (consegne e narratore di questo computer): così le
+   * risposte tra agenti partono dal computer che ha prodotto il messaggio. Il listener non blocca la pubblicazione
+   * (non è atteso) e i suoi errori si ignorano. Restituisce la funzione per smettere di ascoltare.
+   */
+  onAgentMessage(listener: ChatAgentMessageListener): () => void {
+    this.agentListeners.add(listener);
+    return () => {
+      this.agentListeners.delete(listener);
+    };
+  }
+
+  /**
+   * Risposta di un agente menzionato a un messaggio (contratti 1.5): ripulita come ogni messaggio di agente (filtro
+   * delle copie compreso), senza menzioni né run, con la chiave `reply:<messaggio>:<agente>` (un solo messaggio per
+   * coppia, anche tra computer; il DB accetta solo risposte prenotate con `claimReply`).
+   */
+  postReply(input: ChatReplyInput): Promise<ChatPostOutcome> {
+    return this.postAuthored(
+      {
+        workspaceId: input.workspaceId,
+        clientId: input.clientId,
+        author: { type: 'agent', agentSlug: input.agentSlug },
+        authorName: getAgent(input.agentSlug)?.hero.name ?? heroNameOf(input.agentSlug),
+        kind: input.kind,
+        text: input.text,
+        runId: null,
+        draftId: null,
+        replyTo: input.replyTo,
+        dedupeKey: chatReplyKey(input.replyTo, input.agentSlug),
+      },
+      [],
+      input.externalTexts ?? [],
+      // nessun link: senza strumenti la risposta non ne ha di suoi, verrebbero dal messaggio o dal contesto
+      { mentions: false, noLinks: true },
+    );
+  }
+
   /** Messaggio del sistema (frasi pronte del narratore). */
   postSystem(input: ChatSystemInput): Promise<ChatPostOutcome> {
     return this.postAuthored(
@@ -235,29 +294,51 @@ export class ChatService {
     return this.d.store.chat.unreadCounts(workspaceId);
   }
 
+  /** Prenota la risposta di un agente (RPC `claim_chat_reply`): da chiamare prima del modello. */
+  claimReply(messageId: Id, agentSlug: string): Promise<ChatReplyClaimStatus> {
+    return this.d.store.chat.claimReply(messageId, agentSlug);
+  }
+
   private async postAuthored(
     post: Omit<ChatAuthoredPost, 'mentions'>,
     explicitMentions: readonly string[],
     externalTexts: readonly string[],
+    options: { mentions?: boolean; noLinks?: boolean } = {},
   ): Promise<ChatPostOutcome> {
     const clean = sanitizeChatText(post.text, {
       maxLength: CHAT_AGENT_TEXT_MAX,
       allowedHosts: this.d.allowedHosts ?? [],
       externalTexts,
+      ...(options.noLinks ? { noLinks: true } : {}),
     });
     if (!clean.ok) return { status: 'rejected', reason: clean.reason, changes: clean.changes };
-    const mentions = parseMentions(
-      clean.text,
-      await this.directory(post.workspaceId),
-      explicitMentions,
-    ).filter(
-      // un agente non menziona se stesso
-      (m) => !(m.type === 'agent' && post.author.type === 'agent' && m.agentSlug === post.author.agentSlug),
-    );
+    const mentions =
+      options.mentions === false
+        ? []
+        : parseMentions(clean.text, await this.directory(post.workspaceId), explicitMentions).filter(
+            // un agente non menziona se stesso
+            (m) =>
+              !(m.type === 'agent' && post.author.type === 'agent' && m.agentSlug === post.author.agentSlug),
+          );
     const message = await this.d.store.chat.postAuthored({ ...post, text: clean.text, mentions });
     if (!message) return { status: 'duplicate', changes: clean.changes };
     await this.announce(message);
+    if (message.author.type === 'agent') this.notifyAgentMessage(message);
     return { status: 'posted', message, changes: clean.changes };
+  }
+
+  private notifyAgentMessage(message: ChatMessage): void {
+    for (const listener of this.agentListeners) {
+      try {
+        const out = listener(message);
+        if (out && typeof (out as Promise<void>).catch === 'function')
+          (out as Promise<void>).catch(() => {
+            /* chi ascolta registra da sé i propri errori: il messaggio è già pubblicato */
+          });
+      } catch {
+        /* idem */
+      }
+    }
   }
 
   private async announce(message: ChatMessage): Promise<void> {

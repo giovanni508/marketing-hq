@@ -63,6 +63,15 @@ export const WorkspaceSettings = z.object({
    */
   mailboxOwnerUserId: Id.nullable().optional(),
   briefingTime: TimeOfDay.default('08:00'),
+  /**
+   * Risposte tra agenti in chat (contratti 1.5): un agente menzionato in un passaggio di consegne o in una domanda di
+   * un altro agente risponde una volta, con il modello leggero e senza strumenti. Acceso di default; lo cambia il Capo.
+   */
+  chatAgentReplies: z.boolean().default(true),
+  /** Tetto di risposte all'ora per il workspace (default 20, 0 = nessuna). */
+  chatRepliesPerHour: z.number().int().min(0).max(500).default(20),
+  /** Tetto di risposte ai messaggi di una stessa run (default 3, 0 = nessuna). */
+  chatRepliesPerRun: z.number().int().min(0).max(20).default(3),
   updatedAt: IsoDateTime,
 });
 export type WorkspaceSettings = z.infer<typeof WorkspaceSettings>;
