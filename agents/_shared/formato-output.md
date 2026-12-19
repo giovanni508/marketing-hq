@@ -88,6 +88,21 @@ Sintesi per il Live (3–6 righe): cosa ho fatto, cosa serve da te, avvisi.
 - Mai credenziali, token o dati personali non necessari nel blocco.
 - I testi in `payload` sono definitivi: niente segnaposto tipo `[NOME]` se il dato è disponibile; se manca, `needs_input`.
 
+## Forme esatte dei campi che fanno rifare la consegna
+
+Il runner valida il blocco con lo schema Zod: un campo con la forma sbagliata fa rifare **tutta** la consegna, anche se il contenuto è ottimo. Gli errori più frequenti:
+
+| Campo | Forma giusta | Forma sbagliata (rifiutata) |
+|---|---|---|
+| `questions` | array di **stringhe**: `["Confermi lo shop come settore secondario?"]` | oggetti: `[{ "domanda": "…", "opzioni": […] }]` |
+| `lessonProposals[]` | `{ "scope": "agent", "text": "istruzione operativa", "evidence": [ … ] }` | `"lezione"`, `"titolo"` o `"previsione"` al posto di `"text"`; `text` mancante |
+| `lessonProposals[].evidence[]` | oggetti `{ "kind": "run" \| "kpi" \| "feedback" \| "note", "ref": "id facoltativo", "summary": "cosa mostra" }` | stringhe: `["run del 18/12"]` |
+| `warnings[]` | `{ "type": "prompt_injection", "source": "dove" \| null, "detail": "cosa" }` | stringhe; `"message"` al posto di `"detail"` |
+| `sources[]` | `{ "label": "…", "tool": "…" \| null, "url": "…" \| null, "retrievedAt": "…" \| null }` | stringhe |
+| `alerts[].link` | URL completo o `null` | testo libero ("vedi Approvazioni") |
+
+Una previsione o un dettaglio che non ha un campo suo va dentro `text` o `summary`, non in un campo inventato. `questions` serve a `status: "needs_input"`; con `status: "ok"` una domanda per chi approva va nella `rationale` della bozza o nel report, e `questions` resta `[]`.
+
 ## Chat della squadra: il campo `chat` (facoltativo)
 
 Mentre gli agenti lavorano, la Caverna mostra una chat: canale `#squadra` del workspace e un canale per cliente (`#<slug-cliente>`). Il sistema scrive da solo le frasi di stato (in coda, al lavoro, bozza pronta, approvata, eseguita, errore, passaggio a un altro agente); con `chat` l'agente aggiunge **in prima persona** cosa ha fatto o cosa propone. Contratto: `AgentOutputChatMessage` in `packages/core/src/contracts/chat.ts`. Una consegna senza `chat` resta valida. Ogni `prompt.md` ha la sezione "Chat della squadra" con il nome dell'eroe con cui l'agente firma (campo `hero` del catalogo, `packages/core/src/catalog/agents.ts`), il tono, gli altri eroi da menzionare e un esempio; `agents/test/chat.test.ts` la verifica.

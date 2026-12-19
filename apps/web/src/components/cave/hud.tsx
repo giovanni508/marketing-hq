@@ -343,11 +343,14 @@ const FEED_ICON: Record<string, string> = {
   settings: '⚙',
 };
 
-export function Feed({ feed }: { feed: ActivityEvent[] }) {
+export function Feed({ feed, bare }: { feed: ActivityEvent[]; bare?: boolean }) {
   const now = useNow();
   return (
-    <section aria-label="Feed attività" className="ink-panel flex min-h-0 flex-col p-3.5">
-      <h2 className="mb-2.5 text-sm font-semibold">Attività</h2>
+    <section
+      aria-label="Feed attività"
+      className={bare ? 'flex min-h-0 flex-col' : 'ink-panel flex min-h-0 flex-col p-3.5'}
+    >
+      <h2 className={bare ? 'sr-only' : 'mb-2.5 text-sm font-semibold'}>Attività</h2>
       {feed.length === 0 ? (
         <p className="py-4 text-sm text-text-dim">
           Ancora nessuna attività. Lancia un agente o dai un ordine a Nick Fury.

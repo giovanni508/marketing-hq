@@ -148,13 +148,30 @@ _Chiuse nel blocco di integrazione (`feat/integrazione`, decisioni 36–55)._
 - Corretto il 2026-12-19: la pagina `/workspace` non era mai entrata in git per una regola troppo larga del `.gitignore` (`workspace/` → `/workspace/`), commit `77563ae`.
 - Da sistemare nel frontend: tra ~1000 e 1200 px di larghezza la consolle copre metà della scena 3D; nel pannello browser dell'app la scena passa al 2D ("WebGL non disponibile") dopo il primo clic.
 
+## Seconda ondata di agenti (decisione 111)
+
+| Blocco | Branch | Stato |
+|---|---|---|
+| Prompt completi, rubriche ed evals di 8 agenti (solo lettura e bozza) | `feat/ondata-2` | 🔨 al lavoro |
+| Eroi completi e animati: Teo, Iris, Sole, Gus, Rio, Lin, Ada, Vera | `feat/3d-ondata-2` | 🔨 al lavoro |
+| Bug `ENAMETOOLONG` (prompt via stdin, system prompt e impostazioni da file, niente shell) | `fix/prompt-stdin` → `review/prompt-stdin` | ✅ fatto (`1d1e907`), provato dal vivo; rivisto (decisioni 112 e 113: escape delle barre finali per `cmd.exe`, PATH, file della run in sola lettura e pulizia), in attesa di merge |
+| Correzioni ai prompt di Charles, Alfred, Victor dagli evals reali | `feat/prompts-evals` | ✅ unito su `main` (`ecdbce3`); rubrica di Charles chiarita, soglia invariata; revisione rimandata al confronto con gli evals reali |
+| Secondo giro di evals reali | — | 🕒 approvato da Giovanni, parte dopo il merge delle due correzioni |
+
+## Richieste al core dagli evals reali (in coda)
+
+1. Il revisore interno (`buildCritiquePrompt`) deve ricevere anche i descrittori di `rubrica.json` e i dati della run: oggi giudica senza poter verificare i numeri.
+2. Nessuno strumento di calcolo nelle run: MCP di calcolo in sola lettura, ricalcolo dei KPI nel runner, oppure aggiornare `docs/PROMPT-FASE1.md` ("calcoli in codice").
+3. Report degli evals: salvare l'ultima consegna e i voti del revisore per i casi `quality_failed`; avvisi stampati senza testo (`tipo: `).
+4. Consegna simulata di Alfred (`packages/evals/src/delivery.ts`) da allineare allo schema, poi schema del manifest più rigido.
+
 ## Chat della squadra (richiesta di Giovanni, 2026-12-19)
 
 | Blocco | Branch | Stato |
 |---|---|---|
 | Backend (contratti 1.2.0, `chat_messages`, narratore, filtri) | `feat/chat-backend` → `review/chat-backend` | ✅ revisionato (12 correzioni, decisione 110) e unito su `main` (`7e9a988`) |
 | Voce degli agenti (sezione "Chat della squadra" nei 19 prompt) | `feat/chat-prompts` | ✅ unito su `main` (`9118fd4`) |
-| Interfaccia (pagina Chat, pannello e fumetti nella Caverna, correzioni a 390 px) | `feat/chat-frontend` | ✅ fatto (`c8d4e91`), in revisione. Richiesta per i pacchetti: `DraftRepository.updatePayload` per rendere definitivo il "Salva" dell'editor |
+| Interfaccia (pagina Chat, pannello e fumetti nella Caverna, correzioni a 390 px) | `feat/chat-frontend` → `review/chat-frontend` | ✅ revisionato (4 correzioni) e unito su `main` (`7d12b1b`). Da fare: `DraftRepository.updatePayload` per un "Salva" definitivo; avvisi di "letto" meno rumorosi; chiave del salvataggio nel browser per persona |
 
 Aperti: canale Realtime `hq:<workspace>` da rendere privato (policy su `realtime.messages`); chi opera su un cliente può ancora pubblicare via RPC un messaggio "di agente" con testo suo (tracciato in `posted_by`); il filtro delle copie non ferma parafrasi o copie spezzate.
 
@@ -179,10 +196,6 @@ Aperti: canale Realtime `hq:<workspace>` da rendere privato (policy su `realtime
 3. **Revisione di `feat/frontend-backend`** (commit `2807a84`, giro completo nel browser già passato) — il revisore stava correggendo nel worktree `.claude/worktrees/review-frontend-backend` (branch `review/frontend-backend`): modifiche non salvate a `apps/web/server/service.ts` e nuovo `apps/web/server/rpc-args.ts` (lista bianca e validazione degli argomenti dell'RPC, gateway che rifiuta senza utente). Riprendere la revisione da lì, finire i controlli di sicurezza dell'endpoint `/api/hq/rpc` e dell'SSE, poi merge.
 
 **Ordine di ripresa:** riprendere i tre subagent (in questa sessione con SendMessage, in una nuova sessione rilanciandoli con questi punti) → merge di `feat/backend-2` e `feat/frontend-backend` dopo revisione → Step 9 (evals dei pilota, giro end-to-end simulato, controllo a larghezza telefono) → README e documentazione (subagent `documentazione`, Haiku) → test con Giovanni sui collegamenti reali (vedi `docs/DOMANDE.md`).
-
-## Correzione `ENAMETOOLONG` (`fix/prompt-stdin`, backend, 2026-12-19)
-
-✅ Corretta la causa degli errori `spawn ENAMETOOLONG` degli evals reali (Tony Stark, Clark Kent): il system prompt e le impostazioni passavano come argomenti; ora vanno da file (`--append-system-prompt-file`, `--settings <file>`) e il prompt da stdin, senza `shell: true` (decisione 112). Provato dal vivo con haiku e ~60.000 caratteri. Da rifare il giro di evals reali per i 4 agenti falliti (Tony, Clark, e Charles, Victor, Alfred restano da vedere a parte).
 
 ## Prossimo passo esatto (aggiornato)
 

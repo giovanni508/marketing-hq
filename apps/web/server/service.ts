@@ -3,10 +3,14 @@ import {
   AGENT_CATALOG,
   type AgentCatalogEntry,
   type AgentLaunchResult,
+  type ChatChannelKey,
+  type ChatMessage,
+  ChatMessageRejected,
   type Client,
   Collaboration,
   CostEntry,
   canDecideDraft,
+  chatChannelClientId,
   checkDraftSemantics,
   Device,
   type Draft,
@@ -21,6 +25,7 @@ import {
   type Member,
   type MemberRole,
   MemoryEntry,
+  makeEvent,
   PRESENCE_ONLINE_SECONDS,
   parseDriveFolderUrl,
   type Run,
@@ -44,6 +49,9 @@ import {
   type AgentDetail,
   type AgentStation,
   type CaveSnapshot,
+  CHAT_PAGE_SIZE,
+  type ChatChannelView,
+  type ChatPage,
   type ClientAgentRow,
   type ClientDetail,
   type ClientSummary,
@@ -895,7 +903,7 @@ export class BackendService {
 
   async launchAgent(
     ws: Id,
-    input: { agentSlug: string; clientId: Id | null; automationId?: string },
+    input: { agentSlug: string; clientId: Id | null; automationId?: string; instructions?: string },
   ): Promise<AgentLaunchResult> {
     const c = await this.ctx(ws);
     const me = this.me();
@@ -933,6 +941,7 @@ export class BackendService {
         clientId: input.clientId,
         automationId: automationId ?? null,
         options: saved,
+        ...(input.instructions?.trim() ? { instructions: input.instructions.trim() } : {}),
         targetDeviceId: device?.id ?? null,
       },
       me,
@@ -1110,6 +1119,18 @@ export class BackendService {
       kpi: null,
       givenBy: me,
     });
+    // Il bus racconta la decisione (la chat della squadra scrive "approvata" o "rifiutata"): fino a qui nessuno la pubblicava.
+    try {
+      const ref = { draftId: d.id, runId: d.runId, agentSlug: d.agentSlug, clientId: d.clientId };
+      const actor = { type: 'person', userId: me } as const;
+      await this.rt.bus.publish(
+        d.status === 'rejected'
+          ? makeEvent('draft.rejected', ws, actor, { ...ref, decidedBy: me, reason: d.decisionReason ?? '' })
+          : makeEvent('draft.approved', ws, actor, { ...ref, decidedBy: me, edited: fb === 'edited' }),
+      );
+    } catch {
+      /* il racconto in chat non blocca la decisione, già salvata */
+    }
     const agent = catalogOf(d.agentSlug);
     await this.log(
       ws,
@@ -1326,6 +1347,82 @@ export class BackendService {
       { type: 'run', id: runId },
     );
     this.emit(ws, 'runs', 'agents', 'activity');
+  }
+
+  // ------------------------------------------------------------ Chat della squadra
+  /**
+   * Chat come **la persona** (`chatFor`): le RLS decidono chi legge (membri del workspace, canali cliente come i
+   * clienti) e chi scrive (Capo, Manager e Operatore; il Viewer no). Nessun metodo usa il ruolo service.
+   */
+  private async chatChannel(ws: Id, channel: ChatChannelKey): Promise<{ clientId: Id | null }> {
+    const clientId = chatChannelClientId(channel);
+    if (clientId) {
+      // un cliente che la persona non vede (o di un altro workspace) è un canale che non esiste per lei
+      const client = await this.store.clients.get(clientId);
+      if (!client || client.workspaceId !== ws) throw new DataError('not_found', 'Canale non trovato.');
+    }
+    return { clientId };
+  }
+
+  async listChatChannels(ws: Id): Promise<ChatChannelView[]> {
+    await this.ctx(ws);
+    const chat = this.rt.chatFor(this.me());
+    const [channels, unread] = await Promise.all([chat.channels(ws), chat.unreadCounts(ws)]);
+    return channels.map((channel) => {
+      const u = unread.find((x) => x.channel === channel.key);
+      return {
+        channel,
+        unread: u?.unread ?? 0,
+        mentions: u?.mentions ?? 0,
+        lastMessageAt: u?.lastMessageAt ?? null,
+      };
+    });
+  }
+
+  async listChatMessages(
+    ws: Id,
+    channel: ChatChannelKey,
+    options?: { beforeId?: Id | null; limit?: number | null } | null,
+  ): Promise<ChatPage> {
+    await this.ctx(ws);
+    await this.chatChannel(ws, channel);
+    const limit = options?.limit ?? CHAT_PAGE_SIZE;
+    // un messaggio in più dice se ce ne sono di più vecchi, senza una seconda lettura
+    const rows = await this.rt
+      .chatFor(this.me())
+      .list(ws, channel, { beforeId: options?.beforeId ?? null, limit: limit + 1 });
+    const hasMore = rows.length > limit;
+    return { messages: hasMore ? rows.slice(rows.length - limit) : rows, hasMore };
+  }
+
+  async postChatMessage(
+    ws: Id,
+    channel: ChatChannelKey,
+    text: string,
+    options?: { replyTo?: Id | null } | null,
+  ): Promise<ChatMessage> {
+    const c = await this.ctx(ws);
+    if (c.role === 'viewer')
+      throw new DataError('forbidden', 'Il ruolo Viewer può leggere la chat, non scriverci.');
+    await this.chatChannel(ws, channel);
+    try {
+      return await this.rt
+        .chatFor(this.me())
+        .post({ workspaceId: ws, channel, text, replyTo: options?.replyTo ?? null });
+    } catch (e) {
+      if (e instanceof ChatMessageRejected)
+        throw new DataError(
+          'invalid',
+          e.reason === 'empty' ? 'Scrivi qualcosa prima di inviare.' : e.message,
+        );
+      throw e;
+    }
+  }
+
+  async markChatRead(ws: Id, channel: ChatChannelKey, upToMessageId?: Id | null): Promise<void> {
+    await this.ctx(ws);
+    await this.chatChannel(ws, channel);
+    await this.rt.chatFor(this.me()).markRead(ws, channel, upToMessageId ?? null);
   }
 
   // ------------------------------------------------------------ Connessioni e costi

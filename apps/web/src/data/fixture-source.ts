@@ -3,6 +3,9 @@ import {
   AGENT_CATALOG,
   type AgentCatalogEntry,
   type AgentLaunchResult,
+  agentPhrase,
+  type ChatChannelKey,
+  type ChatMessage,
   Client,
   type ClientAccount,
   ClientAgentToggle,
@@ -11,6 +14,8 @@ import {
   type ClientSector,
   type CostEntry,
   canDecideDraft,
+  chatChannelClientId,
+  chatChannelKey,
   DEFAULT_ENABLED_AGENTS,
   DEFAULT_FOLDER_TEMPLATE,
   DEFAULT_TAXONOMY,
@@ -36,6 +41,8 @@ import {
   type RunEvent,
   type SectorNode,
   sectorId,
+  snippet,
+  systemPhrase,
   WORKSPACE_IDS,
   type WorkspaceSettings,
 } from '@hq/core/browser';
@@ -44,6 +51,7 @@ import { validateOptions } from '../lib/options.ts';
 import { automationDefault, automationsOf, optionsFor, pruneOptions } from './agent-manifests.ts';
 import { CONNECTOR_META, connectorName, DEMO_REACH } from './connectors-meta.ts';
 import { nextCronRun } from './cron.ts';
+import { agentEntry, chatChannelsOf, FixtureChat } from './fixture-chat.ts';
 import type { DataSource, Topic, Unsubscribe } from './source.ts';
 import {
   type AgentAnimState,
@@ -51,6 +59,9 @@ import {
   type AgentDetail,
   type AgentStation,
   type CaveSnapshot,
+  CHAT_PAGE_SIZE,
+  type ChatChannelView,
+  type ChatPage,
   type ClientAgentRow,
   type ClientDetail,
   type ClientSummary,
@@ -486,6 +497,7 @@ export class FixtureDataSource implements DataSource {
   private fault: string | null = null;
   private session: Session | null | undefined;
   private readonly testedLights = new Map<string, Light>();
+  private readonly chats = new Map<Id, FixtureChat>();
 
   constructor() {
     if (typeof window !== 'undefined') {
@@ -584,6 +596,171 @@ export class FixtureDataSource implements DataSource {
     return { type: 'person' as const, userId: this.me().userId };
   }
 
+  // ------------------------------------------------------------ chat della squadra
+  /** Chat del workspace: nel Sales Process parte con una conversazione d'esempio (il seme), negli altri è vuota. */
+  private chat(ws: WsState): FixtureChat {
+    let c = this.chats.get(ws.id);
+    if (!c) {
+      c = new FixtureChat();
+      this.chats.set(ws.id, c);
+      if (ws.id === SP) this.seedChat(ws, c);
+    }
+    return c;
+  }
+
+  private seedChat(ws: WsState, c: FixtureChat) {
+    const min = 60_000;
+    const at = (m: number) => NOW0 - m * min;
+    const members = ws.members;
+    const nilo = agentEntry('clark-kent');
+    const kai = agentEntry('tony-stark');
+    const mira = agentEntry('charles-xavier');
+    const bit = agentEntry('victor-stone');
+    const orso = agentEntry('alfred');
+    if (!nilo || !kai || !mira || !bit || !orso) return;
+    const pilot = PILOT_CLIENT_ID;
+    const capo = members.find((m) => m.userId === U.giovanni);
+    const socio = members.find((m) => m.userId === U.socio);
+    const run = F.RUN_IDS.clarkRecensioni;
+    const draft = F.fid('draft:clark:risposta-5');
+    const common = { members };
+    c.system(
+      SP,
+      null,
+      'alert',
+      'Bit segnala: Meta Ads è giallo, l’account non è quello atteso dall’agenzia.',
+      at(190),
+    );
+    c.agent(SP, null, bit, 'status', agentPhrase(bit.hero.tone, 'done'), at(188), common);
+    c.agent(
+      SP,
+      null,
+      mira,
+      'result',
+      'Briefing del mattino pronto: ci sono 3 approvazioni in attesa, la più urgente è il pacchetto annunci della Palestra.',
+      at(130),
+      common,
+    );
+    if (socio)
+      c.person(
+        SP,
+        'squadra',
+        socio,
+        members,
+        'Buongiorno squadra! Oggi chiudiamo il pacchetto annunci della Palestra.',
+        at(95),
+        null,
+      );
+    c.agent(
+      SP,
+      null,
+      orso,
+      'status',
+      'Ho una lezione nuova da proporre dalle ultime correzioni: la trovi in Apprendimento.',
+      at(64),
+      common,
+    );
+    c.agent(
+      SP,
+      pilot,
+      nilo,
+      'status',
+      agentPhrase(nilo.hero.tone, 'started', {
+        task: 'le nuove recensioni',
+        client: ' per Palestra Demo Pilota',
+      }),
+      at(62),
+      { ...common, runId: run },
+    );
+    c.agent(
+      SP,
+      pilot,
+      nilo,
+      'status',
+      'Ho letto 3 recensioni nuove: due da 5 stelle e una da 3. Preparo le risposte nel tono del brand.',
+      at(58),
+      { ...common, runId: run },
+    );
+    c.agent(
+      SP,
+      pilot,
+      nilo,
+      'result',
+      'Ho preparato «Risposta alla recensione 5★ di Giulia». Serve l’ok del Capo in Approvazioni. @Giovanni, quando puoi.',
+      at(51),
+      { ...common, runId: run, draftId: draft, mentions: ['Giovanni'] },
+    );
+    c.agent(
+      SP,
+      pilot,
+      kai,
+      'handoff',
+      'Il pacchetto annunci è pronto: @Nilo, la risposta alle recensioni la tieni tu, io passo alle creatività.',
+      at(47),
+      { ...common, mentions: ['Nilo'] },
+    );
+    if (capo)
+      c.person(
+        SP,
+        chatChannelKey(pilot),
+        capo,
+        members,
+        '@Nilo bene. La prossima volta aggiungi anche l’orario degli open day.',
+        at(34),
+        null,
+      );
+    c.agent(
+      SP,
+      pilot,
+      kai,
+      'question',
+      'Per le creatività preferite il formato quadrato o verticale? @Giovanni, mi basta una parola.',
+      at(21),
+      { ...common, mentions: ['Giovanni'] },
+    );
+    // letti: chi ha già guardato la chat ha dei non letti ma non tutto
+    c.setRead(U.giovanni, 'squadra', at(100));
+    c.setRead(U.giovanni, chatChannelKey(pilot), at(52));
+    for (const u of [U.socio, U.operatore, U.ospite]) {
+      c.setRead(u, 'squadra', at(70));
+      c.setRead(u, chatChannelKey(pilot), at(50));
+    }
+  }
+
+  /** Narrazione degli eventi (le stesse frasi del narratore del backend), solo per le run lanciate dall'app. */
+  private narrate(
+    ws: WsState,
+    clientId: Id | null,
+    slug: string,
+    kind: 'started' | 'critique' | 'draftReady' | 'done',
+    extra: { runId: Id; draftId?: Id; title?: string },
+  ) {
+    const entry = agentEntry(slug);
+    if (!entry) return;
+    const clientName = ws.clients.find((x) => x.id === clientId)?.name;
+    const text = agentPhrase(entry.hero.tone, kind, {
+      task: entry.role.toLowerCase(),
+      client: clientName ? ` per ${clientName}` : '',
+      title: extra.title ? snippet(extra.title, 80) : '',
+      approver: 'del Capo',
+    });
+    const posted = this.chat(ws).agent(
+      ws.id,
+      clientId,
+      entry,
+      kind === 'draftReady' || kind === 'done' ? 'result' : 'status',
+      text,
+      this.now().getTime(),
+      {
+        members: ws.members,
+        runId: extra.runId,
+        draftId: extra.draftId ?? null,
+        dedupeKey: `run:${extra.runId}:${kind}`,
+      },
+    );
+    if (posted) this.emit(ws.id, 'chat');
+  }
+
   // ------------------------------------------------------------ simulazione
   private seedSim(ws: WsState) {
     ws.sims.push({
@@ -665,6 +842,7 @@ export class FixtureDataSource implements DataSource {
         if (step) {
           this.emitRunEvent(ws, s.runId, step.kind, step.message, step.data ?? null);
           s.idx += 1;
+          if (s.idx === 4) this.narrate(ws, run.clientId, run.agentSlug, 'critique', { runId: run.id });
           s.nextAt = nowMs + 2600;
           const rt = ws.runtime.get(run.agentSlug);
           if (rt) {
@@ -703,11 +881,12 @@ export class FixtureDataSource implements DataSource {
       ];
     ws.sims = ws.sims.filter((x) => x !== s);
     const agent = AGENT_CATALOG.find((a) => a.slug === run.agentSlug);
+    const newDraftId = uuid();
     if (s.draftOnFinish) {
       const d = s.draftOnFinish;
       const n = this.now().toISOString();
       ws.drafts.unshift({
-        id: uuid(),
+        id: newDraftId,
         workspaceId: ws.id,
         runId: run.id,
         clientId: run.clientId,
@@ -738,6 +917,10 @@ export class FixtureDataSource implements DataSource {
       });
       this.emit(ws.id, 'drafts');
     }
+    this.narrate(ws, run.clientId, run.agentSlug, s.draftOnFinish ? 'draftReady' : 'done', {
+      runId: run.id,
+      ...(s.draftOnFinish ? { draftId: newDraftId, title: s.draftOnFinish.title } : {}),
+    });
     const rt = ws.runtime.get(run.agentSlug);
     if (rt) {
       rt.state = 'celebrate';
@@ -1325,7 +1508,7 @@ export class FixtureDataSource implements DataSource {
 
   async launchAgent(
     wsId: Id,
-    input: { agentSlug: string; clientId: Id | null; automationId?: string },
+    input: { agentSlug: string; clientId: Id | null; automationId?: string; instructions?: string },
   ): Promise<AgentLaunchResult> {
     await sleep(300);
     const ws = this.ws(wsId);
@@ -1386,6 +1569,7 @@ export class FixtureDataSource implements DataSource {
       summary: `${this.me().displayName} ha lanciato ${entry.name}${c ? ` su ${c.name}` : ''}`,
       subject: { type: 'run', id: run.id },
     });
+    this.narrate(ws, input.clientId, entry.slug, 'started', { runId: run.id });
     this.emit(wsId, 'agents', 'runs');
     // Nelle fixture il job è già preso dal computer dell'ufficio (nel backend resta "in coda" finché non lo prende uno).
     const job: Job = {
@@ -1522,6 +1706,24 @@ export class FixtureDataSource implements DataSource {
       summary: `${me.displayName} ha ${verb} la bozza di ${agent?.name}: ${d.title}`,
       subject: { type: 'draft', id: d.id },
     });
+    const hero = agent?.hero.name ?? d.agentSlug;
+    const said = this.chat(ws).system(
+      wsId,
+      d.clientId,
+      'status',
+      systemPhrase(
+        d.status === 'rejected' ? 'rejected' : d.status === 'edited' ? 'approvedEdited' : 'approved',
+        {
+          who: me.displayName,
+          title: snippet(d.title, 80),
+          hero,
+          reason: d.status === 'rejected' && d.decisionReason ? `: ${snippet(d.decisionReason, 100)}` : '',
+        },
+      ),
+      this.now().getTime(),
+      { draftId: d.id, dedupeKey: `draft:${d.id}:${d.status === 'rejected' ? 'rejected' : 'approved'}` },
+    );
+    if (said) this.emit(wsId, 'chat');
     const rt = ws.runtime.get(d.agentSlug);
     if (
       rt &&
@@ -1658,6 +1860,67 @@ export class FixtureDataSource implements DataSource {
       subject: { type: 'run', id: runId },
     });
     this.emit(wsId, 'agents', 'runs');
+  }
+
+  // ------------------------------------------------------------ Chat della squadra
+  async listChatChannels(wsId: Id): Promise<ChatChannelView[]> {
+    await this.io('chat');
+    const ws = this.ws(wsId);
+    const me = this.me();
+    this.roleIn(ws);
+    const chat = this.chat(ws);
+    return chatChannelsOf(wsId, ws.clients).map((channel) => ({
+      channel,
+      ...chat.unread(me.userId, channel.key),
+    }));
+  }
+
+  async listChatMessages(
+    wsId: Id,
+    channel: ChatChannelKey,
+    options?: { beforeId?: Id | null; limit?: number },
+  ): Promise<ChatPage> {
+    await this.io('chat');
+    const ws = this.ws(wsId);
+    this.roleIn(ws);
+    const clientId = chatChannelClientId(channel);
+    if (clientId && !ws.clients.some((c) => c.id === clientId))
+      throw new DataError('not_found', 'Canale non trovato.');
+    return this.chat(ws).list(channel, options?.beforeId ?? null, options?.limit ?? CHAT_PAGE_SIZE);
+  }
+
+  async postChatMessage(
+    wsId: Id,
+    channel: ChatChannelKey,
+    text: string,
+    options?: { replyTo?: Id | null },
+  ): Promise<ChatMessage> {
+    await sleep(180);
+    const ws = this.ws(wsId);
+    if (this.roleIn(ws) === 'viewer')
+      throw new DataError('forbidden', 'Il ruolo Viewer può leggere la chat, non scriverci.');
+    const clientId = chatChannelClientId(channel);
+    if (clientId && !ws.clients.some((c) => c.id === clientId))
+      throw new DataError('not_found', 'Canale non trovato.');
+    const me = this.member(ws, this.me().userId) as Member;
+    const m = this.chat(ws).person(
+      wsId,
+      channel,
+      me,
+      ws.members,
+      text,
+      this.now().getTime(),
+      options?.replyTo ?? null,
+    );
+    this.emit(wsId, 'chat');
+    return m;
+  }
+
+  async markChatRead(wsId: Id, channel: ChatChannelKey, upToMessageId?: Id | null): Promise<void> {
+    const ws = this.ws(wsId);
+    this.roleIn(ws);
+    this.chat(ws).markRead(this.me().userId, channel, upToMessageId ?? null, this.now().getTime());
+    this.emit(wsId, 'chat');
   }
 
   // ------------------------------------------------------------ Connessioni e costi

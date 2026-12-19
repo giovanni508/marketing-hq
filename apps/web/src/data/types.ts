@@ -7,6 +7,8 @@ import type {
   AgentCatalogEntry,
   AgentLaunchResult,
   AutomationCatalogEntry,
+  ChatChannel,
+  ChatMessage,
   Client,
   ClientAccount,
   CostEntry,
@@ -346,3 +348,26 @@ export interface OrderReply {
   /** Lancio accodato (job, run facoltativa, stato); null se l'ordine non ha avviato nulla. */
   launch: AgentLaunchResult | null;
 }
+
+// ---- Chat della squadra ----
+
+/** Canale con i non letti della persona collegata. */
+export interface ChatChannelView {
+  channel: ChatChannel;
+  /** Messaggi dopo l'ultimo letto, esclusi i propri. */
+  unread: number;
+  /** Menzioni della persona tra i non letti. */
+  mentions: number;
+  lastMessageAt: string | null;
+}
+
+/** Pagina di messaggi di un canale. */
+export interface ChatPage {
+  /** In ordine cronologico (il più vecchio per primo). */
+  messages: ChatMessage[];
+  /** Ci sono messaggi più vecchi da caricare (`beforeId` = id del primo messaggio). */
+  hasMore: boolean;
+}
+
+/** Quanti messaggi per pagina (il backend ne accetta al massimo 200). */
+export const CHAT_PAGE_SIZE = 30;

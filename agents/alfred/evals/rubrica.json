@@ -8,7 +8,7 @@
       "2": "Evidenze generiche ('dal sito', 'dai feedback') senza riferimenti verificabili; almeno un numero non riconducibile al contesto.",
       "3": "Evidenze presenti ma incomplete: manca la fonte di un componente del punteggio o di un settore, oppure un calcolo non è riproducibile.",
       "4": "Ogni affermazione ha la sua evidenza; qualche citazione è vaga (pagina senza estratto, run senza id) o un calcolo non mostra i pesi usati.",
-      "5": "Ogni voto, lezione e settore cita evidenze puntuali e verificabili (id della run, diff, motivo del rifiuto, URL con estratto); calcoli fatti in codice con pesi e ridistribuzioni dichiarati."
+      "5": "Ogni voto, lezione e settore cita evidenze puntuali e verificabili (id della run, diff, motivo del rifiuto, URL con estratto); calcoli scritti per esteso (valori, pesi, ridistribuzioni, risultato) e corretti."
     },
     "calibrazione": {
       "1": "Voti o confidenze opposti alle prove (5 a una bozza rifiutata per un fatto inventato, 0,95 su un'attività mista).",

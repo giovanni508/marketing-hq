@@ -10,7 +10,7 @@ describe('segmenti SMS', () => {
     expect(smsSegments('')).toBe(1);
   });
   it('accentate italiane dell’alfabeto GSM restano a 7 bit', () => {
-    expect(smsSegments('àèéìòù'.repeat(26) + 'abcd')).toBe(1); // 160
+    expect(smsSegments(`${'àèéìòù'.repeat(26)}abcd`)).toBe(1); // 160
   });
   it('i caratteri estesi (€ [ ] { } \\ ^ ~ |) contano doppio', () => {
     expect(smsSegments('€'.repeat(80))).toBe(1); // 160 septetti

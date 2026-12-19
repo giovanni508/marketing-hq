@@ -43,6 +43,21 @@ export default function ApprovazioniPage() {
   const [sel, setSel] = useState<string | null>(null);
   const wide = useMediaQuery('(min-width: 1024px)');
 
+  // collegamento dalla chat: `?bozza=<id>` apre quella bozza (nel filtro giusto)
+  const [deep, setDeep] = useState<string | null>(null);
+  useEffect(() => {
+    setDeep(new URLSearchParams(window.location.search).get('bozza'));
+  }, []);
+  useEffect(() => {
+    if (!deep || !q.data) return;
+    const v = q.data.find((d) => d.draft.id === deep);
+    if (v) {
+      setFilter(v.draft.status === 'pending' ? 'attesa' : 'decise');
+      setSel(deep);
+    }
+    setDeep(null);
+  }, [deep, q.data]);
+
   const list = useMemo(() => {
     const all = q.data ?? [];
     return filter === 'attesa'
@@ -322,6 +337,27 @@ function Preview({ draft, color }: { draft: Draft; color: string }) {
 }
 
 // ------------------------------------------------------------ dettaglio e decisioni
+/**
+ * "Salva" senza approvare: il DataStore non ha ancora un'operazione per aggiornare il contenuto di una bozza in
+ * attesa (solo `decide`), quindi la modifica resta sul browser di chi la scrive finché non approva o annulla.
+ */
+const savedKey = (draftId: string) => `hq.draft-edit.${draftId}`;
+function readSaved(draftId: string): string | null {
+  try {
+    return window.localStorage.getItem(savedKey(draftId));
+  } catch {
+    return null;
+  }
+}
+function writeSaved(draftId: string, text: string | null) {
+  try {
+    if (text == null) window.localStorage.removeItem(savedKey(draftId));
+    else window.localStorage.setItem(savedKey(draftId), text);
+  } catch {
+    /* storage non disponibile: la modifica resta solo nella pagina */
+  }
+}
+
 function Detail({ v, onBack }: { v: DraftView; onBack?: () => void }) {
   const ds = useDataSource();
   const toast = useToast();
@@ -331,6 +367,7 @@ function Detail({ v, onBack }: { v: DraftView; onBack?: () => void }) {
   const d = v.draft;
   const [mode, setMode] = useState<'view' | 'edit' | 'reject'>('view');
   const [text, setText] = useState(() => editableOf(d.payload));
+  const [hasSaved, setHasSaved] = useState(false);
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState<null | 'approve' | 'edit' | 'reject' | 'done'>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -338,6 +375,15 @@ function Detail({ v, onBack }: { v: DraftView; onBack?: () => void }) {
   const original = editableOf(d.payload);
   const parts = useMemo(() => diffWords(original, text), [original, text]);
   const changed = text !== original;
+
+  // una modifica salvata prima (senza approvare) si riprende quando si riapre la bozza
+  useEffect(() => {
+    const saved = readSaved(d.id);
+    if (saved != null && saved !== editableOf(d.payload)) {
+      setText(saved);
+      setHasSaved(true);
+    }
+  }, [d.id, d.payload]);
 
   useEffect(() => {
     return () => {
@@ -371,6 +417,8 @@ function Detail({ v, onBack }: { v: DraftView; onBack?: () => void }) {
           throw new Error('Il testo non è un JSON valido: controlla virgole e virgolette.');
         }
         await ds.decideDraft(workspaceId, d.id, { action: 'edit', payload });
+        writeSaved(d.id, null);
+        setHasSaved(false);
       }
       toast(
         kind === 'approve'
@@ -559,15 +607,32 @@ function Detail({ v, onBack }: { v: DraftView; onBack?: () => void }) {
                   {busy === 'edit' ? 'Salvo…' : 'Salva e approva'}
                 </Button>
                 <Button
+                  variant="secondary"
+                  disabled={!changed || busy != null}
+                  onClick={() => {
+                    writeSaved(d.id, text);
+                    setHasSaved(true);
+                    toast('Modifica salvata sul tuo browser: la bozza resta in attesa.', 'ok');
+                  }}
+                >
+                  Salva sul browser
+                </Button>
+                <Button
                   variant="ghost"
                   onClick={() => {
                     setMode('view');
                     setText(original);
+                    writeSaved(d.id, null);
+                    setHasSaved(false);
                   }}
                 >
                   Annulla
                 </Button>
               </div>
+              <p className="text-xs text-text-faint">
+                «Salva sul browser» tiene la modifica solo qui, senza approvare né inviarla al server; «Salva
+                e approva» la rende definitiva.
+              </p>
             </div>
           ) : (
             <>
@@ -684,6 +749,12 @@ function Detail({ v, onBack }: { v: DraftView; onBack?: () => void }) {
                 </Button>
               </div>
             )}
+            {hasSaved && mode === 'view' && pending ? (
+              <p className="text-sm text-text-dim" role="status">
+                Hai una modifica salvata sul tuo browser: premi «Modifica» per riprenderla. «Approva» approva
+                la versione originale.
+              </p>
+            ) : null}
             {!v.canDecide ? (
               <p id="perche-no" className="flex items-center gap-2 text-sm text-text-dim">
                 <Lock size={15} aria-hidden /> {v.cannotDecideReason}
