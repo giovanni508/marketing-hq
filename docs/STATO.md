@@ -31,7 +31,7 @@ _Ultimo aggiornamento: 2026-12-18, sessione principale (coordinamento, Opus)_
 | frontend | Sonnet | `feat/frontend` | La Caverna, UI v1 su dati finti (tutte le schermate dello Step 7, screenshot 1440/390) | ✅ revisionato (4 correzioni) e unito su `main` (`3378e57`) |
 | frontend (3D) | Sonnet | `feat/frontend-3d` (worktree) | GLB di Kai e Caverna nella scena, animazioni dallo stato, fallback 2D dai render, opzioni dai manifest veri | 🔨 al lavoro |
 | prompt-engineer | Opus | `feat/prompts` | 19 manifest, prompt, rubriche, evals, ghl-builder, CONNETTORI.md | ✅ revisionato e unito su `main` (`12db1f2`) |
-| qa | Sonnet (escalation da Haiku: bug da ragionare) | — | Test nel browser del frontend | 🔨 al lavoro |
+| qa | Sonnet (escalation da Haiku: bug da ragionare) | — | Test nel browser del frontend | ✅ fatto: nessun bug bloccante, 3 minori girati a `feat/frontend-3d` |
 | revisore | Opus | — | Revisione e merge | ✅ `feat/prompts`, `feat/backend`, `feat/backend-moduli`, `feat/frontend` |
 | documentazione | Haiku | — | README, changelog | 🕒 a fine fase |
 
