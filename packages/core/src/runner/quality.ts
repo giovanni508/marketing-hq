@@ -134,6 +134,11 @@ export interface AttemptRecord {
   evidence?: Record<string, string>;
   failed: string[];
   passed: boolean;
+  /**
+   * Giro di riparazione del formato fatto in questo tentativo (al massimo uno per run, non consuma un tentativo):
+   * gli errori di partenza e se la consegna riparata ha superato i controlli.
+   */
+  formatRepair?: { issues: string[]; fixed: boolean };
 }
 
 export interface QualityResult {
@@ -163,9 +168,26 @@ export interface QualityCycleParams {
   /**
    * Controllo della consegna prima del revisore (formato `hq-output/1`, manifest, autocritica). Con problemi il
    * tentativo è bocciato senza chiamare il revisore e la revisione li riceve; con `skipCritique` la consegna
-   * passa senza revisore (es. status "blocked" o "nothing_to_do": nessuna bozza arriva al Capo).
+   * passa senza revisore (es. status "blocked" o "nothing_to_do": nessuna bozza arriva al Capo). Con `text` la
+   * consegna è stata normalizzata in codice: da lì in poi vale quella (revisore, Capo, tentativo successivo).
    */
-  inspect?(text: string): { issues: string[]; skipCritique?: boolean };
+  inspect?(
+    text: string,
+    ctx: { attempt: number },
+  ): { issues: string[]; skipCritique?: boolean; text?: string; repairable?: boolean };
+  /**
+   * Un solo giro di riparazione del formato per run (decisione 121): se la consegna non supera `inspect`, l'agente
+   * riceve gli errori esatti e la rifà solo nella forma, senza nuova autocritica; il giro non consuma un tentativo.
+   * Solo se `inspect` dice `repairable` (tutti problemi di forma: bozze, payload, costi e azioni restano un tentativo
+   * completo). Se la consegna riparata non passa ancora, il tentativo è bocciato sul formato come prima.
+   */
+  repairFormat?(input: {
+    attempt: number;
+    phase: 'draft' | 'escalation';
+    model: ModelTier;
+    previous: string;
+    issues: string[];
+  }): Promise<string>;
   /**
    * Lunghezza massima della consegna che il revisore vede per intero. Oltre, la parte tagliata non sarebbe verificata:
    * il tentativo è bocciato prima del revisore (fallisce chiuso) e l'agente deve accorciare.
@@ -188,12 +210,29 @@ export async function runQualityCycle(p: QualityCycleParams): Promise<QualityRes
   let last = '';
   const { minScore, maxAttempts } = effectiveQualityRules(p);
 
+  let repairUsed = false;
+
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     const { phase, model } = modelForAttempt(attempt, p.models);
-    const text = await p.draft({ attempt, phase, model, revision });
+    let text = await p.draft({ attempt, phase, model, revision });
+    let inspected = p.inspect?.(text, { attempt });
+    if (inspected?.text) text = inspected.text;
+    let formatRepair: AttemptRecord['formatRepair'];
+    if (inspected?.repairable && inspected.issues.length > 0 && p.repairFormat && !repairUsed) {
+      repairUsed = true;
+      const repaired = await p.repairFormat({
+        attempt,
+        phase,
+        model,
+        previous: text,
+        issues: inspected.issues,
+      });
+      const again = p.inspect?.(repaired, { attempt }) ?? { issues: [] };
+      formatRepair = { issues: inspected.issues, fixed: again.issues.length === 0 };
+      text = again.text ?? repaired;
+      inspected = again;
+    }
     last = text;
-
-    const inspected = p.inspect?.(text);
     const willCritique = p.models.critique !== null && !inspected?.skipCritique;
     const blocking = [
       ...(inspected?.issues ?? []),
@@ -213,6 +252,7 @@ export async function runQualityCycle(p: QualityCycleParams): Promise<QualityRes
         issues: blocking,
         failed: [FORMAT_CRITERION],
         passed: false,
+        ...(formatRepair ? { formatRepair } : {}),
       };
       attempts.push(rec);
       await p.onAttempt?.(rec);
@@ -230,6 +270,7 @@ export async function runQualityCycle(p: QualityCycleParams): Promise<QualityRes
         issues: [],
         failed: [],
         passed: true,
+        ...(formatRepair ? { formatRepair } : {}),
       };
       attempts.push(rec);
       await p.onAttempt?.(rec);
@@ -253,6 +294,7 @@ export async function runQualityCycle(p: QualityCycleParams): Promise<QualityRes
       evidence: critique?.evidence ?? {},
       failed,
       passed: failed.length === 0,
+      ...(formatRepair ? { formatRepair } : {}),
     };
     attempts.push(rec);
     await p.onAttempt?.(rec);

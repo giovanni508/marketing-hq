@@ -28,6 +28,10 @@ function internalReviewSection(rev: InternalReview, show: boolean): string[] {
     lines.push(
       `- Tentativo ${a.attempt} (${a.phase}, ${a.model}): **${a.passed ? 'superato' : 'bocciato'}** · ${voti}`,
     );
+    if (a.formatRepair)
+      lines.push(
+        `  - Correzione del formato (non consuma un tentativo): ${a.formatRepair.fixed ? 'riuscita' : 'non riuscita'} · ${cell(a.formatRepair.issues.join('; '))}`,
+      );
     for (const [id, why] of Object.entries(a.evidence)) lines.push(`  - ${id}: ${cell(why)}`);
     for (const f of a.fixes) lines.push(`  - Correzione: ${cell(f)}`);
   }

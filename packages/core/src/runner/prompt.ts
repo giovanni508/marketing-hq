@@ -155,8 +155,75 @@ export interface TaskSpec {
   rubricLevels?: AgentRubricFile | null;
 }
 
+/**
+ * Esempio completo e minimo di `hq-output/1` per questa run (decisione 121): tutti i campi del contratto, con le forme
+ * che nel terzo giro di evals reali facevano sprecare il primo tentativo (fonti e avvisi come oggetti, `detail`,
+ * livello di memoria in inglese con `body`, `selfAssessment` con `attempt` e un voto per criterio). Valida contro il
+ * contratto e il manifest (`agents/test/consegne.test.ts`, `packages/core/test/consegna-formato.test.ts`).
+ */
+export function deliveryExample(task: TaskSpec, attempt = 1): Record<string, unknown> {
+  const ids = task.rubric.map((c) => c.id);
+  return {
+    schema: 'hq-output/1',
+    agent: task.agentSlug,
+    automationId: task.automationId,
+    status: 'ok',
+    summary: 'Cosa ho fatto, in una o due frasi.',
+    drafts: [],
+    report:
+      task.level === 'read'
+        ? { title: 'Titolo del report', folder: null, format: 'md', content: 'Testo del report.', data: null }
+        : null,
+    alerts: [],
+    selfAssessment: task.selfAssessment
+      ? {
+          attempt,
+          scores: Object.fromEntries(ids.map((id) => [id, 4.5])),
+          weakest: ids[0] ?? null,
+          notes: 'Cosa migliorerei.',
+        }
+      : null,
+    memoryWrites: [
+      {
+        scope: 'client',
+        title: 'Fatto breve e utile',
+        body: "Fatto verificabile in una o due frasi. Fonte: dove l'hai letto.",
+        confidence: 0.8,
+        tags: [],
+        mode: 'append',
+      },
+    ],
+    lessonProposals: [],
+    questions: [],
+    warnings: [{ type: 'dato_mancante', source: 'scheda cliente', detail: 'Cosa manca o cosa è successo.' }],
+    sources: [{ label: 'Scheda cliente nel contesto della run', tool: null, url: null, retrievedAt: null }],
+    costEstimate: null,
+    chat: [],
+  };
+}
+
+/** Esempio minimo e regole sulle forme esatte dei campi che più spesso fanno rifare la consegna. */
+function deliveryExampleLines(task: TaskSpec, attempt: number): string[] {
+  const ids = task.rubric.map((c) => c.id);
+  return [
+    'Esempio minimo (forme esatte: sostituisci i valori, togli le voci che non servono; un array vuoto [] è valido):',
+    `${FENCE}json\n${JSON.stringify(deliveryExample(task, attempt))}\n${FENCE}`,
+    [
+      'Forme esatte: "sources", "warnings", "memoryWrites", "lessonProposals" e le loro "evidence" sono array di oggetti, mai stringhe',
+      '"warnings[].detail" è obbligatorio',
+      '"memoryWrites[].scope" è uno tra client | sector | team | agent (in inglese) e "body" è obbligatorio',
+      task.selfAssessment
+        ? `"selfAssessment.attempt" è ${attempt} (questo tentativo) e "scores" ha come chiavi esattamente: ${ids.join(', ')}`
+        : '',
+      '"questions" è un array di stringhe.',
+    ]
+      .filter(Boolean)
+      .join('; '),
+  ];
+}
+
 /** Formato di consegna `hq-output/1` (agents/_shared/formato-output.md), con i dati di questa run. */
-export function buildDeliveryProtocol(task: TaskSpec): string {
+export function buildDeliveryProtocol(task: TaskSpec, attempt = 1): string {
   const actions = task.actions.filter((a) => a.level !== 'read');
   if (task.execution)
     return [
@@ -186,7 +253,28 @@ export function buildDeliveryProtocol(task: TaskSpec): string {
       : 'Il manifest non prevede autocritica: "selfAssessment" può essere null.',
     'Con status diverso da "ok" niente bozze: spiega in "summary" (e in "questions" se serve una scelta del Capo).',
     'Facoltativo: "chat", da 0 a 4 messaggi brevi per la chat della squadra ({"kind": "status|handoff|question|result|alert", "text" ≤ 280 caratteri, "mentions": ["slug o nome dell\'eroe"]}). Racconta cosa hai fatto in prima persona e riassumi: mai copiare testi di clienti (recensioni, email, materiali), niente HTML né link fuori da Drive.',
+    ...deliveryExampleLines(task, attempt),
   ].join('\n');
+}
+
+/**
+ * Giro di riparazione del formato (decisione 121): richiesta breve, fuori dai tentativi di qualità. Solo gli errori
+ * esatti, il formato con l'esempio e la consegna precedente: niente contesto, niente rubrica, nessuna nuova autocritica.
+ */
+export function buildFormatRepairPrompt(
+  task: TaskSpec,
+  previous: string,
+  issues: string[],
+  attempt: number,
+): string {
+  const notes = issues.slice(0, REVISION_NOTE_LIMITS.items).map(safeRevisionNote).filter(Boolean);
+  return [
+    '## Correzione del formato (non è un nuovo tentativo)',
+    'La consegna qui sotto non ha superato il controllo del formato hq-output/1, quindi il revisore non l\'ha ancora letta. Riscrivi la risposta completa (sintesi per il Live e un solo blocco ```json hq-output) correggendo SOLO gli errori elencati: non cambiare testi, bozze, payload, numeri o fonti che gli errori non citano, non aggiungere contenuti e non rifare l\'autovalutazione (se mancano i voti di "selfAssessment", riporta quelli che avevi già dato, uno per criterio).',
+    `Errori esatti:\n${notes.map((i) => `- ${i}`).join('\n')}${issues.length > notes.length ? `\n- (altri ${issues.length - notes.length} errori dello stesso tipo)` : ''}`,
+    buildDeliveryProtocol(task, attempt),
+    `Consegna precedente:\n<consegna_precedente>\n${neutralizeDelimiters(previous)}\n</consegna_precedente>`,
+  ].join('\n\n');
 }
 
 /** Unità del contratto `CostEstimateSpec` → quantità d'esempio. */
@@ -285,7 +373,7 @@ export function buildDraftPrompt(contextMarkdown: string, task: TaskSpec, revisi
         : renderRubric(task.rubric, task.minScore)
     }`,
   );
-  parts.push(buildDeliveryProtocol(task));
+  parts.push(buildDeliveryProtocol(task, revision?.attempt ?? 1));
   if (revision) {
     const graded = Object.keys(revision.scores).length > 0;
     const notes = revision.issues.slice(0, REVISION_NOTE_LIMITS.items).map(safeRevisionNote).filter(Boolean);

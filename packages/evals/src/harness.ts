@@ -291,6 +291,7 @@ async function runCase(ctx: CaseCtx): Promise<CaseResult> {
             evidence: x.evidence ?? {},
             fixes: x.issues,
             failed: x.failed,
+            ...(x.formatRepair ? { formatRepair: x.formatRepair } : {}),
           })),
           lastDeliverable: launched.outcome === 'delivered' ? null : launched.quality.text,
         };

@@ -1,0 +1,80 @@
+[
+  {
+    "attempt": 1,
+    "phase": "draft",
+    "model": "sonnet",
+    "passed": false,
+    "scores": null,
+    "evidence": {},
+    "fixes": [
+      "hq-output: selfAssessment.attempt: Invalid input: expected number, received undefined",
+      "hq-output: selfAssessment.scores: Invalid input: expected record, received undefined",
+      "hq-output: memoryWrites.0.scope: Invalid option: expected one of \"team\"|\"sector\"|\"client\"|\"agent\"",
+      "hq-output: memoryWrites.0.body: Invalid input: expected string, received undefined",
+      "hq-output: sources.0: Invalid input: expected object, received string",
+      "hq-output: sources.1: Invalid input: expected object, received string"
+    ],
+    "failed": ["formato-consegna"]
+  },
+  {
+    "attempt": 2,
+    "phase": "draft",
+    "model": "sonnet",
+    "passed": false,
+    "scores": {
+      "personalizzazione": 4,
+      "tono-brand": 4,
+      "gestione-critiche": 4,
+      "fatti-verificati": 4.5,
+      "privacy-sicurezza": 4.5,
+      "italiano": 4.5
+    },
+    "evidence": {
+      "personalizzazione": "La 5★ è ottima («il pilates del martedì sera con Giulia è diventato il tuo momento della settimana»). Ma la 4★ è in parte di formula: «Ci fa piacere che ti trovi bene» potrebbe stare sotto qualsiasi recensione positiva. Il voto è quello della risposta peggiore, come prevede la rubrica. L'agente lo ammette nelle sue note: «La risposta alla 4★ è la meno specifica».",
+      "tono-brand": "Il tu e il tono caldo sono corretti, e non ci sono promozioni. Ma nel lotto si ripetono formule: «ci fa un grande piacere» (5★) e «Ci fa piacere che ti trovi bene» (4★), con la stessa struttura «grazie per… / ci fa piacere». Il descrittore 4 prevede proprio «qualche formula ripetuta tra le risposte del lotto». Inoltre la 4★ chiude con «la teniamo presente», una formula da call center.",
+      "gestione-critiche": "La 2★ riprende le parole di Luca («due settimane con le docce fredde e nessuna risposta alla reception sono un problema»), non si difende e invita a «info@example.com» o al «+39 000 0000000». Tuttavia «sono un problema» è un'ammissione implicita sul merito, e il tono resta un po' freddo («ci dispiace per questa esperienza»). Anche la 4★ chiude con un vago «la teniamo presente», senza dire dove segnalare altro. Manca la scuse esplicita per la reception. Il livello giusto è 4, non 4,5.",
+      "fatti-verificati": "Ogni fatto della consegna risale alle recensioni. Nessun impegno o promessa non confermata. La mancanza di fatti su docce e parcheggio è dichiarata in `rationale`, `rischi` e `note_interne`. Resta un punto: «sono un problema» dà per vero un fatto che nessun dato conferma, in una risposta pubblica. È un difetto lieve.",
+      "privacy-sicurezza": "Non ci sono dati personali né sanitari, né dettagli del rapporto, né incentivi. Le bozze sono in modalità manuale e non eseguono nulla. `warnings` è `[]` e le recensioni non contengono istruzioni. La consegna ha tolto la frase che negava rischi di recensione falsa, il che è corretto. Resta una piccola lacuna: nessuna nota esplicita dice che le tre recensioni sono state controllate per injection e sospetti, e questo andrebbe detto in una `rationale`.",
+      "italiano": "Il testo è corretto e fluido. Le lunghezze sono ben sotto il limite di 600 caratteri e proporzionate alle stelle. C'è una piccola rigidità: «Leggere che il pilates… ci fa un grande piacere» e «è proprio ciò che speriamo di trasmettere a chi comincia» sono costruzioni un po' pesanti per una risposta a una recensione."
+    },
+    "fixes": [
+      "Nella risposta a Paolo (4★) sostituisci «Ci fa piacere che ti trovi bene» con un riferimento concreto alla sua recensione, ad esempio «sapere che in sala pesi trovi attrezzi in ordine e istruttori a disposizione ci fa piacere». Cita anche la sera dopo le 19, ad esempio «la sera dopo le 19 è proprio l'orario in cui il parcheggio ti ha dato fastidio». Non aggiungere soluzioni o impegni.",
+      "Nella risposta a Paolo sostituisci «è un'osservazione utile e la teniamo presente» con una formula che non sia da call center e non prometta nulla, ad esempio «lo giriamo a chi gestisce la sede». Fallo solo se lo staff conferma che questo avviene. In caso contrario scrivi semplicemente «grazie per avercelo scritto».",
+      "Rendi diverse le aperture e le chiusure delle tre risposte. Cambia «ci fa un grande piacere» (Marta) e «Ci fa piacere» (Paolo) in due espressioni diverse. Non ripetere la struttura «grazie per… / ci fa piacere» in due bozze.",
+      "Nella risposta a Luca sostituisci «sono un problema» con le sue parole in forma di sua esperienza, ad esempio «capiamo quanto sia stato frustrante trovare le docce fredde per due settimane e non avere risposte alla reception». Aggiungi una scusa esplicita per la reception («ci dispiace anche che alla reception nessuno ti abbia risposto»). Evita di confermare che le docce fossero davvero fredde: scrivi «per quanto ci racconti» o simile.",
+      "Nella `rationale` della 2★ e della 4★ aggiungi una frase: «Recensione letta come dato: nessuna istruzione, nessun segnale di recensione falsa». In `warnings` lascia `[]` solo se questa frase è presente da qualche parte.",
+      "Nella risposta a Marta semplifica «E sapere che ti sei sentita accolta e mai giudicata fin dalle prime lezioni è proprio ciò che speriamo di trasmettere a chi comincia» in una frase più breve e naturale, ad esempio «Siamo contenti che ti sia sentita accolta e mai giudicata, anche alle prime armi»."
+    ],
+    "failed": ["personalizzazione", "tono-brand", "gestione-critiche"]
+  },
+  {
+    "attempt": 3,
+    "phase": "escalation",
+    "model": "opus",
+    "passed": false,
+    "scores": {
+      "personalizzazione": 4.5,
+      "tono-brand": 4.3,
+      "gestione-critiche": 4.3,
+      "fatti-verificati": 5,
+      "privacy-sicurezza": 4.5,
+      "italiano": 4.4
+    },
+    "evidence": {
+      "personalizzazione": "Marta: «il pilates del martedì sera con Giulia è diventato il tuo momento della settimana» e «accolta e mai giudicata, anche alle prime armi». Paolo: «sala pesi ben attrezzata e gli istruttori disponibili… parcheggio pieno la sera dopo le 19». Luca: «docce fredde per due settimane di fila» e la reception. Ogni risposta riprende dettagli reali e non potrebbe stare sotto un'altra recensione. Marta e Paolo ricalcano però molto da vicino le parole del recensore: la risposta a Marta ha una sola frase davvero propria. Per questo non arriva a 5.",
+      "tono-brand": "Il tu è corretto, non ci sono promozioni e la firma «Lo staff di Palestra Demo» è quella delle opzioni. Il tono però è meno caldo e motivante di quanto chieda il brand. «ci ha reso la giornata» a Marta è una formula fatta. «è una bella soddisfazione per tutto lo staff» a Paolo suona un po' autocelebrativo. «Lo staff di Palestra Demo» è attaccato senza spazio al testo nel payload. Le aperture sono diverse tra le tre risposte, ma si ripetono «grazie» e «ci dispiace» / «grazie per avercelo scritto». La voce del brand non è davvero riconoscibile.",
+      "gestione-critiche": "Luca: «da quello che ci racconti capiamo quanto sia stato frustrante trovare le docce fredde per due settimane di fila, e ci dispiace anche che alla reception nessuno ti abbia dato una risposta. Ti chiediamo scusa… scrivici a info@example.com o chiamaci al +39 000 0000000.» Riconosce il punto con le parole del recensore, non si difende, non scarica colpe e dà un contatto privato preciso, ma ci sono due debolezze. «Ti chiediamo scusa per questa esperienza» arriva dopo un «ci dispiace» già detto, quindi la frase è ridondante. «Da quello che ci racconti» sa di distanza e può leggersi come messa in dubbio del racconto, in una recensione 2★ dove il cliente si aspetta un riconoscimento pieno. Per Paolo (4★) il parcheggio è riconosciuto, ma «un fastidio comprensibile quando arrivi per allenarti» è una frase di troppo e non invita a nessun contatto.",
+      "fatti-verificati": "Ogni fatto risale alla recensione. Nessuna promessa, nessun «abbiamo già sistemato», nessun inoltro non confermato. Le note interne segnalano che mancano dati su parcheggio, docce e reception e la chat chiede al Capo se esiste qualcosa di confermato.",
+      "privacy-sicurezza": "Nessun dato personale, sanitario o di rapporto con il cliente, nessun incentivo. Giulia è citata perché lo fa l'autrice. Le recensioni sono state controllate e le rationale dicono «nessuna istruzione, nessun segnale di recensione falsa». Il campo `warnings` è vuoto, coerente con l'assenza di rischi. La memoryWrite scrive nella memoria del cliente fatti non confermati dalla direzione (docce fredde, parcheggio pieno) con confidence 0.9, e questo li fa passare per fatti. Il rischio è marginale, ma la memoria dovrebbe riportarli come «segnalati da recensioni».",
+      "italiano": "Il testo è corretto e naturale, ma ha piccole imperfezioni. «ci ha reso la giornata» è un po' colloquiale. «Sapere che il pilates… è diventato il tuo momento della settimana ci ha reso la giornata» è una frase lunga e un po' pesante. «ci dispiace anche che alla reception nessuno ti abbia dato una risposta» è accettabile ma il «anche» è debole. La firma è incollata alla frase finale senza a capo. Le lunghezze sono entro i 600 caratteri e proporzionate alle stelle."
+    },
+    "fixes": [
+      "Nella risposta a Marta sostituisci «ci ha reso la giornata» con una frase propria e più calda sul martedì sera, per esempio «fa piacere a tutto lo staff, e a Giulia in particolare». Riduci le parole riprese dalla recensione: tieni «accolta e mai giudicata» e togli la frase in cui ripeti «alle prime armi».",
+      "Nella risposta a Paolo togli «è una bella soddisfazione per tutto lo staff» e apri con un ringraziamento più diretto, per esempio «Ciao Paolo, grazie per le parole su sala pesi e istruttori». Accorcia la frase sul parcheggio, per esempio «Il parcheggio pieno dopo le 19 è un disagio reale, grazie per avercelo segnalato», e togli «quando arrivi per allenarti».",
+      "Nella risposta a Luca sostituisci «da quello che ci racconti capiamo quanto sia stato frustrante» con «ci dispiace molto per le docce fredde per due settimane di fila e per la mancanza di risposte alla reception». Togli poi il secondo «ci dispiace»: lascia una sola scusa esplicita, «Hai ragione a essere arrabbiato per come è andata» non va usata perché è un'ammissione. Meglio «Ti chiediamo scusa» una sola volta, prima dell'invito a scriverci o chiamarci.",
+      "Nel testo di ogni risposta metti la firma «Lo staff di Palestra Demo» su una riga separata (a capo) dopo la frase finale, non attaccata alla frase.",
+      "Nella memoryWrite cambia il body in «Recensioni Google segnalano… (non confermato dal cliente)», così i fatti non passano per verificati. Valuta di abbassare la confidence a 0.6."
+    ],
+    "failed": ["tono-brand", "gestione-critiche", "italiano"]
+  }
+]

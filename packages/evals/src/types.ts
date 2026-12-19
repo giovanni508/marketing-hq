@@ -140,6 +140,8 @@ export interface InternalReviewAttempt {
   /** Correzioni del revisore (o problemi di formato della consegna). */
   fixes: string[];
   failed: string[];
+  /** Giro di riparazione del formato fatto in questo tentativo (non consuma un tentativo, decisione 121). */
+  formatRepair?: { issues: string[]; fixed: boolean };
 }
 
 export interface InternalReview {

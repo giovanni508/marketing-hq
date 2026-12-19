@@ -23,12 +23,24 @@ export function renderHqOutput(output: AgentRunOutputInput, summary = output.sum
   return `${summary}\n\n\`\`\`${HQ_OUTPUT_FENCE}\n${JSON.stringify(output, null, 2)}\n\`\`\``;
 }
 
-/** Esito della lettura: con successo, `notes` dice cosa il runner ha ricavato o scartato (per il Live). */
-export type ParsedHqOutput = { output: AgentRunOutput; notes?: string[] } | { issues: string[] };
+/**
+ * Esito della lettura: con successo, `notes` dice cosa il runner ha ricavato o scartato (per il Live). `text` c'è
+ * solo se la normalizzazione ha cambiato il blocco: è la consegna riscritta (stessa sintesi, blocco normalizzato),
+ * quella che vedono il revisore, il Capo e il tentativo successivo.
+ */
+export type ParsedHqOutput =
+  { output: AgentRunOutput; notes?: string[]; text?: string } | { issues: string[]; text?: string };
 
 export interface ParseHqOutputOptions {
-  /** Manifest dell'agente: serve a ricavare servizio e unità di `costEstimate` dalle azioni di spesa. */
-  manifest?: Pick<AgentManifest, 'actions'>;
+  /**
+   * Manifest dell'agente: azioni (servizio e unità di `costEstimate`) e, se c'è, la rubrica (`eval.rubric`) per
+   * leggere i voti dell'autovalutazione scritti in un'altra forma.
+   */
+  manifest?: Pick<AgentManifest, 'actions'> & Partial<Pick<AgentManifest, 'eval'>>;
+  /** Numero del tentativo: `selfAssessment.attempt` mancante si ricava da qui. */
+  attempt?: number;
+  /** Firma delle risposte (opzione `firma` della run): nei testi delle bozze va su una riga a sé. */
+  signature?: string | null;
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
@@ -185,6 +197,400 @@ function normalizeCostEstimate(
   raw.costEstimate = ce;
 }
 
+// ---------------------------------------------------------------------------
+// Normalizzazione sicura della forma (terzo giro di evals reali, decisione 121)
+// ---------------------------------------------------------------------------
+
+/** Primo valore stringa non vuoto tra le chiavi indicate. */
+function pick(o: Record<string, unknown>, keys: readonly string[]): string | undefined {
+  for (const k of keys) {
+    const v = o[k];
+    if (typeof v === 'string' && v.trim() !== '') return v.trim();
+  }
+  return undefined;
+}
+const clipText = (s: string, max: number): string => (s.length > max ? `${s.slice(0, max - 1)}…` : s);
+const missing = (v: unknown): boolean => typeof v !== 'string' || v.trim() === '';
+
+const MEMORY_SCOPES = ['client', 'sector', 'team', 'agent'] as const;
+/** Livelli di memoria scritti in italiano (o al plurale) → livello del contratto. Altro resta com'è (e fallisce). */
+const SCOPE_ALIASES: Record<string, (typeof MEMORY_SCOPES)[number]> = {
+  client: 'client',
+  cliente: 'client',
+  clienti: 'client',
+  sector: 'sector',
+  settore: 'sector',
+  settori: 'sector',
+  team: 'team',
+  squadra: 'team',
+  agent: 'agent',
+  agente: 'agent',
+};
+const SEVERITY_ALIASES: Record<string, 'info' | 'warning' | 'critical'> = {
+  info: 'info',
+  informazione: 'info',
+  warning: 'warning',
+  avviso: 'warning',
+  attenzione: 'warning',
+  critical: 'critical',
+  critico: 'critical',
+  critica: 'critical',
+  grave: 'critical',
+};
+
+function normalizeScope(o: Record<string, unknown>, alias: readonly string[]): boolean {
+  const given = typeof o.scope === 'string' ? o.scope : pick(o, alias);
+  if (given === undefined || (MEMORY_SCOPES as readonly string[]).includes(o.scope as string)) return false;
+  const k = SCOPE_ALIASES[plain(given)];
+  if (!k) return false;
+  o.scope = k;
+  return true;
+}
+
+/** Un voto da 1 a 5: numero, stringa numerica ("4,5") o oggetto `{score|voto|punteggio}`. */
+function toScore(v: unknown): number | null {
+  if (isRecord(v)) return toScore(v.score ?? v.voto ?? v.punteggio ?? v.valore);
+  const n =
+    typeof v === 'number'
+      ? v
+      : typeof v === 'string' && /^\s*\d+(?:[.,]\d+)?\s*$/.test(v)
+        ? Number(v.trim().replace(',', '.'))
+        : Number.NaN;
+  return Number.isFinite(n) && n >= 1 && n <= 5 ? n : null;
+}
+
+/**
+ * Voti dell'autovalutazione scritti in un'altra forma → `{ <criterio>: voto }`, solo se c'è un voto valido per
+ * OGNI criterio della rubrica (altrimenti nulla: la consegna si rifà, il runner non inventa voti).
+ */
+function scoresFrom(candidate: unknown, ids: readonly string[]): Record<string, number> | null {
+  if (ids.length === 0) return null;
+  let rec: Record<string, unknown> | null = null;
+  if (isRecord(candidate)) rec = candidate;
+  else if (Array.isArray(candidate)) {
+    rec = {};
+    for (const item of candidate) {
+      if (!isRecord(item)) return null;
+      const id = pick(item, ['criterio', 'criterion', 'id', 'nome', 'name']);
+      if (!id) return null;
+      rec[id] = item.voto ?? item.score ?? item.punteggio ?? item.valore;
+    }
+  }
+  if (!rec) return null;
+  const out: Record<string, number> = {};
+  for (const id of ids) {
+    const s = toScore(rec[id]);
+    if (s === null) return null;
+    out[id] = s;
+  }
+  return out;
+}
+
+function normalizeSelfAssessment(raw: Record<string, unknown>, opts: ParseHqOutputOptions, notes: string[]) {
+  const sa = raw.selfAssessment;
+  if (!isRecord(sa)) return;
+  const fixed: string[] = [];
+  const attemptOk = (v: unknown) => typeof v === 'number' && Number.isInteger(v) && v >= 1;
+  if (!attemptOk(sa.attempt)) {
+    const alias = sa.attempt ?? sa.tentativo;
+    const n = typeof alias === 'string' && /^\s*\d+\s*$/.test(alias) ? Number(alias) : alias;
+    if (attemptOk(n)) sa.attempt = n;
+    else if (opts.attempt !== undefined && attemptOk(opts.attempt)) sa.attempt = opts.attempt;
+    if (attemptOk(sa.attempt)) fixed.push('attempt');
+  }
+  const ids = opts.manifest?.eval?.rubric.map((c) => c.id) ?? [];
+  const scoresOk = isRecord(sa.scores) && Object.values(sa.scores).every((v) => typeof v === 'number');
+  if (!scoresOk) {
+    for (const c of [sa.scores, sa.punteggi, sa.voti, sa.valutazioni, sa.criteri, sa.punteggio, sa]) {
+      const s = scoresFrom(c, ids);
+      if (s) {
+        sa.scores = s;
+        fixed.push('scores');
+        break;
+      }
+    }
+  }
+  if (sa.weakest === undefined) {
+    const w = pick(sa, ['piu_debole', 'criterio_piu_debole', 'debole']);
+    if (w) sa.weakest = w;
+  }
+  if (sa.notes === undefined) {
+    const n = pick(sa, ['note', 'commento', 'commenti']);
+    if (n) sa.notes = clipText(n, 2000);
+  }
+  if (fixed.length > 0)
+    notes.push(
+      `selfAssessment: ${fixed.join(' e ')} ricavati dal runner (tentativo e criteri della rubrica)`,
+    );
+}
+
+/** Le forme univoche dei campi accessori (fonti, avvisi, memoria, lezioni, domande, alert) → forma del contratto. */
+function normalizeAccessories(raw: Record<string, unknown>, notes: string[]) {
+  const counts = new Map<string, number>();
+  const hit = (k: string) => counts.set(k, (counts.get(k) ?? 0) + 1);
+
+  if (Array.isArray(raw.sources))
+    raw.sources = raw.sources.map((s) => {
+      if (typeof s === 'string' && s.trim() !== '') {
+        hit('sources');
+        const t = s.trim();
+        return {
+          label: clipText(t, 300),
+          tool: null,
+          url: /^https?:\/\/\S+$/i.test(t) ? t : null,
+          retrievedAt: null,
+        };
+      }
+      if (isRecord(s) && missing(s.label)) {
+        const l = pick(s, [
+          'title',
+          'titolo',
+          'nome',
+          'name',
+          'descrizione',
+          'description',
+          'fonte',
+          'source',
+        ]);
+        if (l) {
+          s.label = clipText(l, 300);
+          hit('sources');
+        }
+      }
+      return s;
+    });
+
+  if (Array.isArray(raw.warnings))
+    raw.warnings = raw.warnings.map((w) => {
+      if (typeof w === 'string' && w.trim() !== '') {
+        hit('warnings');
+        return { type: 'avviso', source: null, detail: clipText(w.trim(), 2000) };
+      }
+      if (!isRecord(w)) return w;
+      let changed = false;
+      if (missing(w.detail)) {
+        const d = pick(w, [
+          'message',
+          'messaggio',
+          'descrizione',
+          'description',
+          'testo',
+          'text',
+          'dettaglio',
+          'dettagli',
+          'details',
+          'nota',
+        ]);
+        if (d) {
+          w.detail = clipText(d, 2000);
+          changed = true;
+        }
+      }
+      if (missing(w.type)) {
+        w.type = pick(w, ['tipo', 'kind', 'categoria', 'category']) ?? 'avviso';
+        changed = true;
+      }
+      if (w.source === undefined) {
+        const s = pick(w, ['fonte', 'origine', 'origin']);
+        if (s) {
+          w.source = s;
+          changed = true;
+        }
+      }
+      if (changed) hit('warnings');
+      return w;
+    });
+
+  if (Array.isArray(raw.memoryWrites))
+    for (const m of raw.memoryWrites) {
+      if (!isRecord(m)) continue;
+      let changed = normalizeScope(m, ['livello', 'ambito']);
+      if (missing(m.body)) {
+        const b = pick(m, ['testo', 'text', 'contenuto', 'content', 'fatto', 'descrizione', 'corpo']);
+        if (b) {
+          m.body = b;
+          changed = true;
+        }
+      }
+      if (missing(m.title)) {
+        const t = pick(m, ['titolo', 'nome', 'chiave']);
+        if (t) {
+          m.title = clipText(t, 200);
+          changed = true;
+        }
+      }
+      if (changed) hit('memoryWrites');
+    }
+
+  if (Array.isArray(raw.lessonProposals))
+    for (const l of raw.lessonProposals) {
+      if (!isRecord(l)) continue;
+      let changed = normalizeScope(l, ['livello', 'ambito']);
+      if (missing(l.text)) {
+        const t = pick(l, ['lezione', 'testo', 'regola', 'istruzione']);
+        if (t) {
+          l.text = t;
+          changed = true;
+        }
+      }
+      if (Array.isArray(l.evidence) && l.evidence.some((e) => typeof e === 'string')) {
+        l.evidence = l.evidence.map((e) =>
+          typeof e === 'string' ? { kind: 'note', summary: clipText(e.trim() || '-', 1000) } : e,
+        );
+        changed = true;
+      }
+      if (changed) hit('lessonProposals');
+    }
+
+  if (Array.isArray(raw.questions))
+    raw.questions = raw.questions.map((q) => {
+      if (!isRecord(q)) return q;
+      const t = pick(q, ['domanda', 'question', 'testo', 'text']);
+      if (!t) return q;
+      hit('questions');
+      const opzioni = [q.opzioni, q.options, q.scelte].find(Array.isArray) as unknown[] | undefined;
+      const scelte = (opzioni ?? []).filter((x): x is string => typeof x === 'string');
+      return clipText(scelte.length > 0 ? `${t} (opzioni: ${scelte.join('; ')})` : t, 2000);
+    });
+
+  if (Array.isArray(raw.alerts))
+    for (const a of raw.alerts) {
+      if (!isRecord(a)) continue;
+      let changed = false;
+      if (typeof a.severity === 'string' && !['info', 'warning', 'critical'].includes(a.severity)) {
+        const s = SEVERITY_ALIASES[plain(a.severity)];
+        if (s) {
+          a.severity = s;
+          changed = true;
+        }
+      }
+      if (missing(a.title)) {
+        const t = pick(a, ['titolo']);
+        if (t) {
+          a.title = clipText(t, 200);
+          changed = true;
+        }
+      }
+      const extra: string[] = [];
+      if (missing(a.body)) {
+        const b = pick(a, [
+          'summary',
+          'riassunto',
+          'descrizione',
+          'testo',
+          'dettaglio',
+          'message',
+          'messaggio',
+        ]);
+        if (b) extra.push(b);
+        const next = pick(a, ['nextStep', 'prossimo_passo', 'prossimoPasso']);
+        if (next) extra.push(`Prossimo passo: ${next}`);
+      }
+      if (typeof a.link === 'string' && !URL.canParse(a.link)) {
+        extra.push(`(${a.link})`);
+        a.link = null;
+      }
+      if (extra.length > 0) {
+        a.body = clipText(
+          [typeof a.body === 'string' ? a.body : '', ...extra].filter(Boolean).join(' '),
+          2000,
+        );
+        changed = true;
+      }
+      if (changed) hit('alerts');
+    }
+
+  for (const [k, n] of counts)
+    notes.push(`${k}: ${n} ${n === 1 ? 'voce' : 'voci'} nella forma del contratto`);
+}
+
+/**
+ * Firma su una riga a sé e spazi doppi nei testi delle bozze che finiscono con la firma della run (risposte
+ * pubbliche). Deterministica: due campi uguali (es. `testo` e il messaggio della chiamata `mcp`) restano uguali.
+ * Non tocca una firma già a capo o preceduta da trattino, virgola o due punti (scelta dell'agente).
+ */
+function placeSignature(s: string, sig: string): string {
+  const t = s.replace(/\s+$/, '');
+  if (!t.endsWith(sig) || t.length === sig.length) return s;
+  const head = t.slice(0, t.length - sig.length);
+  const tidy = (x: string) =>
+    x
+      .split('\n')
+      .map((l) => l.replace(/[ \t]+$/, '').replace(/(\S)[ \t]{2,}(?=\S)/g, '$1 '))
+      .join('\n');
+  if (/\n[ \t]*$/.test(head)) return `${tidy(head).replace(/\n[ \t]*$/, '\n')}${sig}`;
+  const h = head.replace(/[ \t]+$/, '');
+  if (h === '' || /[-–—,:]$/.test(h)) return s;
+  return `${tidy(h)}\n${sig}`;
+}
+
+function normalizeDraftTexts(
+  raw: Record<string, unknown>,
+  signature: string | null | undefined,
+  notes: string[],
+) {
+  const sig = signature?.trim();
+  if (!sig || !Array.isArray(raw.drafts)) return;
+  const replaced = new Map<string, string>();
+  const walk = (v: unknown): unknown => {
+    if (typeof v === 'string') {
+      const n = placeSignature(v, sig);
+      if (n !== v) replaced.set(v, n);
+      return n;
+    }
+    if (Array.isArray(v)) return v.map(walk);
+    if (isRecord(v)) {
+      for (const k of Object.keys(v)) v[k] = walk(v[k]);
+      return v;
+    }
+    return v;
+  };
+  for (const d of raw.drafts) if (isRecord(d) && 'payload' in d) d.payload = walk(d.payload);
+  if (replaced.size === 0) return;
+  // gli stessi testi riportati nei file della bozza e nel report (es. il riepilogo in 06_Report) restano uguali
+  const sync = (content: unknown): unknown => {
+    if (typeof content !== 'string') return content;
+    let c = content;
+    for (const [from, to] of replaced) c = c.split(from).join(to);
+    return c;
+  };
+  for (const d of raw.drafts)
+    if (isRecord(d) && Array.isArray(d.files))
+      for (const f of d.files) if (isRecord(f)) f.content = sync(f.content);
+  if (isRecord(raw.report)) raw.report.content = sync(raw.report.content);
+  notes.push(`firma "${sig}" su una riga a sé (e spazi doppi tolti) in ${replaced.size} testi delle bozze`);
+}
+
+/**
+ * Normalizza in codice ciò che si ricava senza ambiguità (decisione 121): `costEstimate` (decisione 118), fonti come
+ * stringhe, autovalutazione (tentativo dal runner, voti per criterio in un'altra forma), livelli di memoria in
+ * italiano e campi con nomi alternativi, avvisi senza `detail`, domande e alert in forma libera, firma su una riga a
+ * sé. Bozze, azioni, livelli, payload (salvo la firma) e costi non si correggono: se sbagliati, la consegna si rifà.
+ */
+function normalizeDelivery(raw: Record<string, unknown>, opts: ParseHqOutputOptions, notes: string[]) {
+  normalizeCostEstimate(raw, opts, notes);
+  normalizeSelfAssessment(raw, opts, notes);
+  normalizeAccessories(raw, notes);
+  normalizeDraftTexts(raw, opts.signature, notes);
+}
+
+/**
+ * Un problema della consegna è "di forma" se si corregge senza i dati della run: blocco mancante, multiplo o non JSON,
+ * campi accessori nella forma sbagliata, autovalutazione senza voti. Bozze (`drafts.*`), costi (`costEstimate`),
+ * payload, azioni e livelli no: servono contesto, listino e manifest, quindi restano un tentativo di qualità
+ * completo (decisione 121). Solo una consegna con SOLO problemi di forma va al giro di riparazione.
+ */
+export function isFormatIssue(issue: string): boolean {
+  if (/^hq-output: /.test(issue)) return !/^hq-output: (drafts|costEstimate)\b/.test(issue);
+  return (
+    /^manca il blocco ```json hq-output/.test(issue) ||
+    /^trovati \d+ blocchi hq-output/.test(issue) ||
+    /^il blocco hq-output /.test(issue) ||
+    /^manca l'autocritica/.test(issue) ||
+    /^autocritica senza voto/.test(issue)
+  );
+}
+
 /** Estrae e valida il blocco `hq-output`. Un JSON del blocco non valido rende non valida l'intera consegna. */
 export function parseHqOutput(text: string, opts: ParseHqOutputOptions = {}): ParsedHqOutput {
   const opens = text.match(OPEN_RE)?.length ?? 0;
@@ -198,8 +604,10 @@ export function parseHqOutput(text: string, opts: ParseHqOutputOptions = {}): Pa
     return {
       issues: [`trovati ${opens} blocchi hq-output: ne serve un solo blocco, alla fine della risposta`],
     };
-  const body = BLOCK_RE.exec(text)?.[1];
-  if (body === undefined) return { issues: ['il blocco hq-output non è chiuso da ``` su una riga a sé'] };
+  const match = BLOCK_RE.exec(text);
+  const body = match?.[1];
+  if (!match || body === undefined)
+    return { issues: ['il blocco hq-output non è chiuso da ``` su una riga a sé'] };
   let raw: unknown;
   try {
     raw = JSON.parse(body);
@@ -207,15 +615,25 @@ export function parseHqOutput(text: string, opts: ParseHqOutputOptions = {}): Pa
     return { issues: [`il blocco hq-output non è JSON valido: ${(e as Error).message}`] };
   }
   const notes: string[] = [];
-  if (isRecord(raw)) normalizeCostEstimate(raw, opts, notes);
+  let normalizedText: string | undefined;
+  if (isRecord(raw)) {
+    const before = JSON.stringify(raw);
+    normalizeDelivery(raw, opts, notes);
+    if (JSON.stringify(raw) !== before)
+      normalizedText = `${text.slice(0, match.index)}\`\`\`${HQ_OUTPUT_FENCE}\n${JSON.stringify(raw, null, 2)}\n\`\`\`${text.slice(match.index + match[0].length)}`;
+  }
+  const withText = normalizedText !== undefined ? { text: normalizedText } : {};
   const parsed = AgentRunOutput.safeParse(raw);
   if (!parsed.success)
     return {
       issues: parsed.error.issues
         .slice(0, 12)
         .map((i) => `hq-output: ${i.path.join('.') || '(radice)'}: ${i.message}`),
+      ...withText,
     };
-  return notes.length > 0 ? { output: parsed.data, notes } : { output: parsed.data };
+  return notes.length > 0
+    ? { output: parsed.data, notes, ...withText }
+    : { output: parsed.data, ...withText };
 }
 
 // ---------------------------------------------------------------------------

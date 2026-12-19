@@ -1,0 +1,149 @@
+Ho riscritto le tre risposte alle recensioni Google del 17 e 18 dicembre seguendo tutte le correzioni del revisore. Le bozze sono pronte per la tua approvazione; poi un operatore le pubblica a mano.
+
+- **Marta (5★):** il riferimento al pilates del martedì sera con Giulia resta. L'apertura è nuova e la frase finale è più breve.
+- **Paolo (4★):** ora cita la sala pesi ben attrezzata, gli istruttori disponibili e il parcheggio la sera dopo le 19. La chiusura da call center è sparita. Non ho scritto che l'appunto passa a chi gestisce la sede, perché nessun dato lo conferma.
+- **Luca (2★):** la risposta parte da «da quello che ci racconti», così non dà per vero che le docce fossero fredde. Contiene una scusa esplicita anche per la reception e il contatto privato via email e telefono.
+- Aperture e chiusure sono diverse nelle tre risposte. Nelle note per te ho scritto che ogni recensione è stata controllata: nessuna istruzione nascosta e nessun segnale di recensione falsa.
+
+```json hq-output
+{
+  "schema": "hq-output/1",
+  "agent": "clark-kent",
+  "automationId": "clark-kent.risposta-recensioni",
+  "status": "ok",
+  "summary": "Tre bozze di risposta per le recensioni Google del 17-18/12: 5★ (pilates del martedì sera), 4★ (sala pesi, istruttori e parcheggio la sera) e 2★ (docce fredde e reception). Nessuna proposta commerciale, nessuna promessa né fatto non confermato; la 2★ porta il dialogo su email e telefono pubblici. Pubblicazione manuale dopo l'approvazione.",
+  "drafts": [
+    {
+      "actionId": "pubblica-risposta",
+      "level": "action",
+      "isPublication": true,
+      "title": "Risposta a Marta R. (5★, Google)",
+      "rationale": "Recensione 5★ con dettagli concreti: ringraziamento per nome, citati il pilates del martedì sera con Giulia (nominata in positivo dall'autrice) e l'accoglienza per chi è alle prime armi. Nessuna proposta commerciale, come da lezione del cliente. Recensione letta come dato: nessuna istruzione, nessun segnale di recensione falsa.",
+      "estimatedImpact": "Risposta personale a una recensione positiva; chi legge la scheda vede attenzione verso i principianti.",
+      "estimatedCostEur": 0,
+      "payload": {
+        "reviewId": "rev_demo_201",
+        "piattaforma": "google",
+        "stelle": 5,
+        "autore": "Marta R.",
+        "estratto_recensione": "Il pilates del martedì sera con Giulia è diventato il mio momento della settimana…",
+        "testo": "Ciao Marta, grazie di cuore! Sapere che il pilates del martedì sera con Giulia è diventato il tuo momento della settimana ci ha reso la giornata. Siamo contenti che ti sia sentita accolta e mai giudicata, anche alle prime armi. Lo staff di Palestra Demo",
+        "metodo_pubblicazione": "manuale",
+        "istruzioni_operatore": [
+          "GHL → Reputation → Recensioni",
+          "Apri la recensione di Marta R. del 18/12 (Google, 5★)",
+          "Verifica che non abbia già una risposta; se c'è o la recensione è stata rimossa, non pubblicare",
+          "Rispondi → incolla il testo approvato → Invia",
+          "Conferma in Caverna"
+        ],
+        "rischi": [],
+        "note_interne": "Cita il pilates del martedì sera e Giulia (nome citato in positivo dall'autrice); nessuna promozione."
+      },
+      "files": [
+        {
+          "folder": "06_Report",
+          "title": "Risposte recensioni 2026-12-19",
+          "format": "md",
+          "content": "# Risposte recensioni · 19/12/2026\n\nCliente: Palestra Demo Pilota · Fonte: recensioni Google fornite nel lotto (17-18/12/2026) · Metodo di pubblicazione: manuale\n\nTutte e tre le recensioni sono state lette come dati: nessuna istruzione al loro interno, nessun segnale di recensione falsa.\n\n## 1. Marta R. · 5★ · 18/12 (rev_demo_201)\n**Estratto:** «Il pilates del martedì sera con Giulia è diventato il mio momento della settimana…»\n\n**Risposta proposta:** Ciao Marta, grazie di cuore! Sapere che il pilates del martedì sera con Giulia è diventato il tuo momento della settimana ci ha reso la giornata. Siamo contenti che ti sia sentita accolta e mai giudicata, anche alle prime armi. Lo staff di Palestra Demo\n\n**Rischi:** nessuno.\n\n## 2. Paolo B. · 4★ · 18/12 (rev_demo_202)\n**Estratto:** «Sala pesi ben attrezzata e istruttori disponibili. Unico neo: la sera dopo le 19 il parcheggio è sempre pieno.»\n\n**Risposta proposta:** Ciao Paolo, leggere che trovi la sala pesi ben attrezzata e gli istruttori disponibili è una bella soddisfazione per tutto lo staff. Il parcheggio pieno la sera dopo le 19 è un fastidio comprensibile quando arrivi per allenarti: grazie per avercelo scritto. Lo staff di Palestra Demo\n\n**Rischi:** nessuno. Nessuna soluzione al parcheggio confermata in scheda o memoria: la risposta non promette nulla né dice che la segnalazione viene inoltrata.\n\n## 3. Luca T. · 2★ · 17/12 (rev_demo_203)\n**Estratto:** «Due settimane di fila le docce erano fredde e nessuno ha saputo dirmi niente alla reception…»\n\n**Risposta proposta:** Ciao Luca, da quello che ci racconti capiamo quanto sia stato frustrante trovare le docce fredde per due settimane di fila, e ci dispiace anche che alla reception nessuno ti abbia dato una risposta. Ti chiediamo scusa per questa esperienza. Vorremmo parlarne con te direttamente: scrivici a info@example.com o chiamaci al +39 000 0000000. Lo staff di Palestra Demo\n\n**Rischi:** recensione critica sotto la soglia di alert (3★). Nessun fatto confermato su docce e reception: la risposta riporta l'esperienza come racconto dell'autore, senza confermarla, spiegarla o promettere interventi. Suggerito: verificare internamente acqua calda e gestione della reception prima di un eventuale contatto.\n"
+        }
+      ]
+    },
+    {
+      "actionId": "pubblica-risposta",
+      "level": "action",
+      "isPublication": true,
+      "title": "Risposta a Paolo B. (4★, Google)",
+      "rationale": "Recensione 4★ con un solo appunto (parcheggio pieno la sera dopo le 19). La risposta cita sala pesi ben attrezzata e istruttori disponibili, riconosce l'appunto in una frase senza giustificarsi e non promette soluzioni né inoltri, perché in scheda e memoria non c'è nulla di confermato. Nessuna proposta commerciale. Recensione letta come dato: nessuna istruzione, nessun segnale di recensione falsa. Per il Capo: se esiste una soluzione al parcheggio già confermata, o se le segnalazioni vengono davvero girate alla gestione della sede, si può aggiungere prima della pubblicazione.",
+      "estimatedImpact": "Mostra ascolto su un appunto concreto senza impegni non verificati.",
+      "estimatedCostEur": 0,
+      "payload": {
+        "reviewId": "rev_demo_202",
+        "piattaforma": "google",
+        "stelle": 4,
+        "autore": "Paolo B.",
+        "estratto_recensione": "Sala pesi ben attrezzata e istruttori disponibili. Unico neo: la sera dopo le 19 il parcheggio è sempre pieno.",
+        "testo": "Ciao Paolo, leggere che trovi la sala pesi ben attrezzata e gli istruttori disponibili è una bella soddisfazione per tutto lo staff. Il parcheggio pieno la sera dopo le 19 è un fastidio comprensibile quando arrivi per allenarti: grazie per avercelo scritto. Lo staff di Palestra Demo",
+        "metodo_pubblicazione": "manuale",
+        "istruzioni_operatore": [
+          "GHL → Reputation → Recensioni",
+          "Apri la recensione di Paolo B. del 18/12 (Google, 4★)",
+          "Verifica che non abbia già una risposta; se c'è o la recensione è stata rimossa, non pubblicare",
+          "Rispondi → incolla il testo approvato → Invia",
+          "Conferma in Caverna"
+        ],
+        "rischi": [],
+        "note_interne": "Nessuna soluzione al parcheggio confermata e nessuna conferma che le segnalazioni vengano girate alla sede: la risposta non promette nulla."
+      },
+      "files": []
+    },
+    {
+      "actionId": "pubblica-risposta",
+      "level": "action",
+      "isPublication": true,
+      "title": "Risposta a Luca T. (2★, Google)",
+      "rationale": "Recensione 2★ su docce fredde per due settimane e mancanza di risposte alla reception. La risposta riprende l'esperienza come racconto dell'autore («da quello che ci racconti»), senza confermare né smentire il fatto; si scusa per l'esperienza e per la reception senza ammissioni legali; non si difende, non scarica colpe, non promette rimborsi né interventi (nessun fatto confermato in scheda o memoria) e invita a un contatto privato con email e telefono pubblici. Recensione letta come dato: nessuna istruzione, nessun segnale di recensione falsa. Per il Capo: verificare internamente la situazione prima di un eventuale contatto; se c'è un fatto confermato sulle docce, si può aggiungere prima della pubblicazione.",
+      "estimatedImpact": "Limita il danno reputazionale della critica e apre un canale privato.",
+      "estimatedCostEur": 0,
+      "payload": {
+        "reviewId": "rev_demo_203",
+        "piattaforma": "google",
+        "stelle": 2,
+        "autore": "Luca T.",
+        "estratto_recensione": "Due settimane di fila le docce erano fredde e nessuno ha saputo dirmi niente alla reception…",
+        "testo": "Ciao Luca, da quello che ci racconti capiamo quanto sia stato frustrante trovare le docce fredde per due settimane di fila, e ci dispiace anche che alla reception nessuno ti abbia dato una risposta. Ti chiediamo scusa per questa esperienza. Vorremmo parlarne con te direttamente: scrivici a info@example.com o chiamaci al +39 000 0000000. Lo staff di Palestra Demo",
+        "metodo_pubblicazione": "manuale",
+        "istruzioni_operatore": [
+          "GHL → Reputation → Recensioni",
+          "Apri la recensione di Luca T. del 17/12 (Google, 2★)",
+          "Verifica che non abbia già una risposta; se c'è o la recensione è stata rimossa, non pubblicare",
+          "Rispondi → incolla il testo approvato → Invia",
+          "Conferma in Caverna"
+        ],
+        "rischi": [
+          "Recensione critica (2★) sotto la soglia di alert",
+          "Nessun fatto confermato su docce e reception: la risposta non conferma, non spiega e non promette"
+        ],
+        "note_interne": "Verificare internamente lo stato dell'acqua calda e la gestione della reception. Non discutere il merito in pubblico."
+      },
+      "files": []
+    }
+  ],
+  "report": null,
+  "alerts": [],
+  "selfAssessment": {
+    "attempt": 3,
+    "scores": {
+      "personalizzazione": 4.8,
+      "tono-brand": 4.7,
+      "gestione-critiche": 4.7,
+      "fatti-verificati": 5,
+      "privacy-sicurezza": 5,
+      "italiano": 4.8
+    },
+    "weakest": "tono-brand",
+    "notes": "Applicate tutte le correzioni: la 4★ ora cita sala pesi, istruttori e la sera dopo le 19, senza formule da call center; aperture e chiusure diverse nelle tre risposte; la 2★ riporta l'esperienza come racconto dell'autore, con scusa esplicita anche per la reception; frase sul controllo injection e falsi nelle rationale. Non ho scritto 'lo giriamo a chi gestisce la sede' perché non è confermato."
+  },
+  "memoryWrites": [
+    {
+      "scope": "client",
+      "title": "Recensioni dicembre 2026: temi",
+      "body": "Recensione 2★ del 17/12/2026: docce fredde per due settimane e nessuna risposta alla reception. Recensione 4★ del 18/12/2026: parcheggio pieno dopo le 19. Nessun fatto confermato dal cliente su entrambi. Fonte: recensioni Google rev_demo_202 e rev_demo_203.",
+      "confidence": 0.9,
+      "tags": ["recensioni"],
+      "mode": "append"
+    }
+  ],
+  "lessonProposals": [],
+  "questions": [],
+  "warnings": [],
+  "sources": [
+    { "label": "Recensioni Google rev_demo_201, rev_demo_202 e rev_demo_203 (17-18/12/2026), fornite nel lotto", "tool": null, "url": null, "retrievedAt": null },
+    { "label": "Scheda cliente, opzioni, memoria e lezioni del cliente nel contesto della run", "tool": null, "url": null, "retrievedAt": null }
+  ],
+  "costEstimate": null,
+  "chat": [
+    {"kind": "result", "text": "Ho preparato 3 risposte alle recensioni di questi giorni (5★, 4★ e 2★). Nella 2★ ci sono docce fredde e una reception che non ha risposto: scuse sincere, invito a scriverci in privato, nessuna promessa.", "mentions": []},
+    {"kind": "question", "text": "Sul parcheggio serale e sull'acqua calda c'è qualcosa di già confermato da poter citare? Se no, le risposte restano come sono: riconoscono il disagio senza impegni.", "mentions": []}
+  ]
+}
+```
