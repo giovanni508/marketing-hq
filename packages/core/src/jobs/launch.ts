@@ -7,7 +7,7 @@ import {
   launchStateOf,
 } from '../contracts/index.ts';
 import type { LoadedAgent } from '../registry/manifests.ts';
-import { RunnerRefusal } from '../runner/runner.ts';
+import { assertAutomationLaunchable, RunnerRefusal } from '../runner/runner.ts';
 import type { HqStore } from '../store/extensions.ts';
 import { requiredCapabilitiesFor } from './scheduler.ts';
 
@@ -58,6 +58,7 @@ export class AgentLauncher {
         'automation_unknown',
         `automazione "${req.automationId}" non nel manifest di ${manifest.name}`,
       );
+    if (automation) assertAutomationLaunchable(manifest, automation);
 
     const payload: JsonObject = {};
     if (req.options) payload.options = req.options;

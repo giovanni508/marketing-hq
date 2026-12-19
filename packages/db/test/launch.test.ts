@@ -93,6 +93,76 @@ describe('lancio: accoda il job e restituisce lo stato "in coda"', () => {
     expect(now.job.runId).toBe(now.run?.id);
   });
 
+  it('automazione reale o di spesa "in arrivo" di un agente attivo: rifiutata dal lancio e dal Runner, anche come esecuzione', async () => {
+    await w.capo.clients.setAgentEnabled(CLIENT, 'tony-stark', true);
+    const before = (await w.root.db.pg.query(`select count(*)::int as n from job_queue`)).rows[0];
+    const err = await launcher()
+      .launch(
+        {
+          workspaceId: WS,
+          agentSlug: 'tony-stark',
+          clientId: CLIENT,
+          automationId: 'tony-stark.crea-campagna',
+        },
+        U.operatore,
+      )
+      .catch((e) => e);
+    expect(err).toBeInstanceOf(RunnerRefusal);
+    expect(err.code).toBe('automation_not_active');
+    expect((await w.root.db.pg.query(`select count(*)::int as n from job_queue`)).rows[0]).toEqual(before);
+
+    const executor = new FakeExecutor(() => 'mai chiamato');
+    const runner = new Runner({
+      store: w.operatore,
+      executor,
+      drive: w.drive,
+      bus: w.bus,
+      agents: w.registry,
+    });
+    const base = {
+      workspaceId: WS,
+      agentSlug: 'tony-stark',
+      clientId: CLIENT,
+      launchedBy: U.operatore,
+      deviceId: DEVICE.operatore,
+    };
+    const direct = await runner.launch({ ...base, automationId: 'tony-stark.crea-campagna' }).catch((e) => e);
+    expect(direct).toBeInstanceOf(RunnerRefusal);
+    expect(direct.code).toBe('automation_not_active');
+
+    // una bozza di spesa dell'automazione in arrivo, anche approvata, non si esegue
+    const d = await w.operatore.drafts.create({
+      workspaceId: WS,
+      runId: null,
+      clientId: CLIENT,
+      agentSlug: 'tony-stark',
+      actionId: 'crea-campagna',
+      level: 'spend',
+      isPublication: false,
+      title: 'Campagna',
+      rationale: 'r',
+      estimatedImpact: null,
+      estimatedCostEur: 1,
+      payload: {},
+      originalPayload: null,
+      diff: null,
+      status: 'pending',
+      decisionReason: null,
+      createdBy: null,
+      executedAt: null,
+      executionResult: null,
+      driveLinks: [],
+      lockedBy: null,
+      lockedUntil: null,
+    });
+    await w.capo.drafts.decide(d.id, { status: 'approved' });
+    const exec = await runner.launch({ ...base, automationId: null, approvedDraftId: d.id }).catch((e) => e);
+    expect(exec).toBeInstanceOf(RunnerRefusal);
+    expect(exec.code).toBe('automation_not_active');
+    expect(executor.calls).toHaveLength(0);
+    expect(await w.capo.drafts.get(d.id)).toMatchObject({ status: 'approved', executionAttempts: 0 });
+  });
+
   it('ordine a Nick Fury: un lancio di Nick Fury con il testo come istruzioni (finché è "in arrivo" è rifiutato)', async () => {
     const err = await launcher()
       .orderToFury({ workspaceId: WS, clientId: null, text: 'Prepara la campagna di gennaio' }, U.operatore)

@@ -3,6 +3,7 @@ import type { ChatService } from '../chat/service.ts';
 import {
   type ActionLevel,
   type ActionSpec,
+  type AgentManifest,
   type AgentOutputWriter,
   type AgentRunOutput,
   type AutomationSpec,
@@ -49,7 +50,7 @@ import { assertSocialStage, SocialFlowError, type SocialStage } from '../social/
 import type { HqStore } from '../store/extensions.ts';
 import { composeRunContext, type PlaybookProvider } from './context.ts';
 import { assertDraftPayload } from './draft-payload.ts';
-import { checkAgentOutput, parseHqOutput } from './output.ts';
+import { checkAgentOutput, isActionOpenInPhase1, parseHqOutput } from './output.ts';
 import {
   buildApprovedDraftSection,
   buildCritiquePrompt,
@@ -190,6 +191,7 @@ export class RunnerRefusal extends Error {
     | 'agent_not_active'
     | 'agent_off_for_client'
     | 'automation_unknown'
+    | 'automation_not_active'
     | 'no_client'
     | 'meta_account_mismatch'
     | 'draft_not_executable'
@@ -200,6 +202,20 @@ export class RunnerRefusal extends Error {
     this.name = 'RunnerRefusal';
     this.code = code;
   }
+}
+
+/**
+ * Un'automazione reale o di spesa "in arrivo" non si lancia, nemmeno a mano, anche se l'agente è attivo
+ * (decisione 116b: la seconda ondata è attiva solo nelle automazioni di lettura e bozza). Le automazioni in arrivo
+ * di lettura o bozza non toccano nulla fuori da HQ: restano lanciabili a mano come prima.
+ */
+export function assertAutomationLaunchable(manifest: AgentManifest, automation: AutomationSpec): void {
+  if (automation.phase1 === 'active') return;
+  if (automation.level === 'action' || automation.level === 'spend')
+    throw new RunnerRefusal(
+      'automation_not_active',
+      `${manifest.name}: l'automazione "${automation.id}" è "in arrivo" (${automation.level === 'spend' ? 'spesa' : 'azione reale'}), non attiva in Fase 1`,
+    );
 }
 
 interface UsageAcc {
@@ -274,6 +290,7 @@ export class Runner {
           'automation_unknown',
           `automazione "${req.automationId}" non nel manifest di ${manifest.name}`,
         );
+      assertAutomationLaunchable(manifest, automation);
     }
     // Esecuzione di una bozza approvata: stessa bozza, stesso agente, cliente e workspace; gate prima di tutto.
     let approved: Draft | null = null;
@@ -291,6 +308,11 @@ export class Runner {
         throw new RunnerRefusal(
           'draft_not_executable',
           'la bozza da eseguire non esiste o non è di questo agente, cliente e workspace',
+        );
+      if (!isActionOpenInPhase1(manifest, approvedAction.id))
+        throw new RunnerRefusal(
+          'automation_not_active',
+          `"${approvedAction.id}" appartiene a un'automazione in arrivo, non attiva in Fase 1: la bozza non si esegue`,
         );
       // schema completo dell'azione, anche dentro `mcp` (es. status "PAUSED"): si fallisce chiusi prima di tutto
       try {

@@ -1,7 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { AgentManifest, AgentRunOutput } from '@hq/core';
+import {
+  AgentManifest,
+  AgentRunOutput,
+  assertAutomationLaunchable,
+  checkAgentOutput,
+  isActionOpenInPhase1,
+  RunnerRefusal,
+} from '@hq/core';
 import { describe, expect, it } from 'vitest';
 
 /**
@@ -89,6 +96,76 @@ describe('Seconda ondata: perimetro di Fase 1', () => {
       expect(text, slug).not.toMatch(/calcolat[aoie] in codice/);
       expect(text, slug).toMatch(/per esteso/);
     }
+  });
+});
+
+describe('Seconda ondata: le automazioni in arrivo restano chiuse anche nel runner (decisione 116b)', () => {
+  it('un lancio di un’automazione reale o di spesa in arrivo è rifiutato; le automazioni attive partono', () => {
+    let refused = 0;
+    for (const slug of ONDATA_2) {
+      const m = manifestOf(slug);
+      for (const a of m.automations) {
+        const err = (() => {
+          try {
+            assertAutomationLaunchable(m, a);
+            return null;
+          } catch (e) {
+            return e;
+          }
+        })();
+        if (a.phase1 === 'active') expect(err, a.id).toBeNull();
+        else if (a.level === 'action' || a.level === 'spend') {
+          expect(err, a.id).toBeInstanceOf(RunnerRefusal);
+          expect((err as RunnerRefusal).code, a.id).toBe('automation_not_active');
+          refused++;
+        }
+      }
+    }
+    // 24, 27, 28, 48, 51, 52 di docs/AUTOMAZIONI.md
+    expect(refused).toBe(6);
+  });
+
+  it('un lancio libero non può proporre bozze di azioni reali o di spesa in arrivo (solleciti, follow-up, produzione social)', () => {
+    const closed = [
+      ['natasha-romanoff', 'sollecito'],
+      ['natasha-romanoff', 'bozza-fattura'],
+      ['steve-rogers', 'follow-up-lead'],
+      ['peter-parker', 'pubblica-post-google'],
+      ['wanda-maximoff', 'visual-e-caption'],
+      ['wanda-maximoff', 'pubblica-post'],
+    ] as const;
+    for (const [slug, actionId] of closed) {
+      const m = manifestOf(slug);
+      expect(isActionOpenInPhase1(m, actionId), actionId).toBe(false);
+      const action = m.actions.find((a) => a.id === actionId);
+      const out = AgentRunOutput.parse({
+        schema: 'hq-output/1',
+        agent: slug,
+        automationId: null,
+        status: 'ok',
+        summary: 'lancio libero',
+        drafts: [
+          {
+            actionId,
+            level: action?.level,
+            isPublication: action?.publishes ?? false,
+            title: 'Bozza fuori perimetro',
+            rationale: 'r',
+            estimatedImpact: null,
+            estimatedCostEur: action?.level === 'spend' ? 0.1 : null,
+            payload: {},
+            files: [],
+          },
+        ],
+      });
+      expect(checkAgentOutput(out, { manifest: m, automationId: null }).join('\n'), actionId).toMatch(
+        /automazione in arrivo, non attiva in Fase 1/,
+      );
+    }
+    // le bozze delle automazioni attive restano aperte
+    for (const slug of ONDATA_2)
+      for (const a of manifestOf(slug).automations.filter((x) => x.phase1 === 'active' && x.actionId))
+        expect(isActionOpenInPhase1(manifestOf(slug), a.actionId as string), a.id).toBe(true);
   });
 });
 
