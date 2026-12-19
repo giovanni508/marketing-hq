@@ -1,0 +1,91 @@
+{
+  "id": "eco",
+  "name": "Eco",
+  "title": "Eco — Voce",
+  "subtitle": "supereroe originale",
+  "agent": "dinah-lance",
+  "station": "station_12",
+  "tier": "portrait",
+  "color": "#A66FF4",
+  "skin": "#C68A62",
+  "face": {
+    "lash_scale": 1.05,
+    "blush": "#D9776F",
+    "blush_line": "#B9585A",
+    "nose": "#7A4A34"
+  },
+  "eyes": {
+    "iris": "#8A5A2A",
+    "iris_glow": "#F2C46A",
+    "pupil": "#24140A",
+    "sclera": "#F8F3EC"
+  },
+  "hair": {
+    "style": "rt_long_wavy",
+    "color": "#2A2240",
+    "accent": "#4A3E70",
+    "shadow_tint": [
+      0.6,
+      0.56,
+      0.86
+    ],
+    "ring": "#5A4C80"
+  },
+  "hero": {
+    "main": "#A66FF4",
+    "secondary": "#FFD23F",
+    "cream": "#FBF6FF",
+    "glow": "#FFE98A",
+    "dark": "#2C2140",
+    "emblem_z": 0.492
+  },
+  "emblem": "sound_wave",
+  "gloves": {
+    "color": "#2C2140"
+  },
+  "outfit": {
+    "top": {
+      "type": "hero_suit"
+    },
+    "bottom": {
+      "type": "hero_suit_legs",
+      "covers_legs": true
+    },
+    "shoes": {
+      "type": "hero_boot"
+    },
+    "extras": [
+      {
+        "type": "utility_belt"
+      },
+      {
+        "type": "gauntlets"
+      }
+    ]
+  },
+  "headwear": [
+    {
+      "type": "rt_studio_headphones",
+      "cup": "secondary"
+    }
+  ],
+  "prop": {
+    "type": "rt_microphone",
+    "hand": "R"
+  },
+  "pose": "up_R",
+  "expression": {
+    "happy": 0.35
+  },
+  "chips": [
+    "microfono",
+    "cuffie da studio",
+    "emblema onda sonora"
+  ],
+  "avoid": [
+    "calze a rete",
+    "giacca di pelle nera",
+    "girocollo",
+    "capelli biondi"
+  ]
+}

@@ -1,0 +1,89 @@
+{
+  "id": "rio",
+  "name": "Rio",
+  "title": "Rio — Assistenza clienti",
+  "subtitle": "supereroe originale",
+  "agent": "steve-rogers",
+  "station": "station_10",
+  "tier": "portrait",
+  "color": "#86BBEA",
+  "skin": "#9C6644",
+  "face": {
+    "lash_flicks": 0,
+    "lash_scale": 0.8,
+    "brow_th": 1.25,
+    "blush": "#D9776F",
+    "blush_line": "#B9585A",
+    "nose": "#7A4A34"
+  },
+  "eyes": {
+    "iris": "#4A2E1E",
+    "iris_glow": "#C08A5A",
+    "pupil": "#140A04",
+    "sclera": "#F8F3EC"
+  },
+  "hair": {
+    "style": "rt_quiff",
+    "color": "#1E1B22",
+    "accent": "#3A3540",
+    "ring": "#5A5266"
+  },
+  "hero": {
+    "main": "#86BBEA",
+    "secondary": "#F28C38",
+    "cream": "#F3F8FD",
+    "glow": "#FFD19A",
+    "dark": "#26303D",
+    "emblem_z": 0.492
+  },
+  "emblem": "headset_wave",
+  "gloves": {
+    "color": "#26303D"
+  },
+  "outfit": {
+    "top": {
+      "type": "hero_suit"
+    },
+    "bottom": {
+      "type": "hero_suit_legs",
+      "covers_legs": true
+    },
+    "shoes": {
+      "type": "hero_boot"
+    },
+    "extras": [
+      {
+        "type": "utility_belt"
+      },
+      {
+        "type": "gauntlets"
+      }
+    ]
+  },
+  "headwear": [
+    {
+      "type": "rt_headset",
+      "tilt": 24
+    }
+  ],
+  "prop": {
+    "type": "rt_desk_bell",
+    "hand": "R"
+  },
+  "pose": "hold_R",
+  "expression": {
+    "happy": 0.35
+  },
+  "chips": [
+    "campanello da banco",
+    "cuffietta",
+    "emblema cuffia con onda"
+  ],
+  "avoid": [
+    "scudo tondo",
+    "stelle",
+    "righe bianco-rosse",
+    "elmo con ali",
+    "lettere"
+  ]
+}

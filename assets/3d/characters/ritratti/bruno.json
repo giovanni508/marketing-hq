@@ -1,0 +1,81 @@
+{
+  "id": "bruno",
+  "name": "Bruno",
+  "title": "Bruno — Costruttore GHL",
+  "subtitle": "supereroe originale",
+  "agent": "giovanni",
+  "station": "station_18",
+  "tier": "portrait",
+  "color": "#EAA586",
+  "skin": "#D9A27C",
+  "face": {
+    "lash_flicks": 0,
+    "lash_scale": 0.8,
+    "brow_th": 1.3
+  },
+  "eyes": {
+    "iris": "#5A3A22",
+    "iris_glow": "#D8A060",
+    "pupil": "#1A0E06",
+    "sclera": "#F8F3EC"
+  },
+  "hair": {
+    "style": "rt_under_hat",
+    "color": "#5B3B2A",
+    "accent": "#7A5440",
+    "ring": "#8A6450"
+  },
+  "hero": {
+    "main": "#EAA586",
+    "secondary": "#3B3F48",
+    "cream": "#FFF6F0",
+    "glow": "#FFE2C8",
+    "dark": "#2A2D33",
+    "emblem_z": 0.492
+  },
+  "emblem": "linked_blocks",
+  "gloves": {
+    "color": "#3B3F48"
+  },
+  "outfit": {
+    "top": {
+      "type": "hero_suit"
+    },
+    "bottom": {
+      "type": "hero_suit_legs",
+      "covers_legs": true
+    },
+    "shoes": {
+      "type": "hero_boot"
+    },
+    "extras": [
+      {
+        "type": "utility_belt"
+      },
+      {
+        "type": "gauntlets"
+      }
+    ]
+  },
+  "headwear": [
+    {
+      "type": "rt_hardhat",
+      "el": 24,
+      "k": 1.24
+    }
+  ],
+  "prop": {
+    "type": "rt_toolbox_blocks",
+    "hand": "R"
+  },
+  "pose": "hold_R",
+  "expression": {
+    "happy": 0.35
+  },
+  "chips": [
+    "cassetta di blocchi",
+    "caschetto",
+    "emblema blocchi collegati"
+  ],
+  "avoid": []
+}
