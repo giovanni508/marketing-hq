@@ -883,6 +883,8 @@ export class BackendService {
     const c = await this.ctx(ws);
     if (c.role === 'viewer')
       throw new DataError('forbidden', 'Il ruolo Viewer non può modificare le opzioni.');
+    // solo agenti del catalogo: lo slug diventa una chiave di `workspace/web-state.json`
+    if (!catalogOf(slug)) throw new DataError('not_found', 'Agente non trovato.');
     this.rt.setOptions(ws, slug, pruneOptions(optionsFor(slug).schema, values));
   }
 
@@ -1036,7 +1038,12 @@ export class BackendService {
       );
   }
 
-  async decideDraft(ws: Id, draftId: Id, decision: DraftDecision): Promise<DraftView> {
+  decideDraft(ws: Id, draftId: Id, decision: DraftDecision): Promise<DraftView> {
+    // in serie per bozza: due approvazioni contemporanee non scrivono due feedback e due voci nel feed
+    return this.rt.serial(`draft:${draftId}`, () => this.decideDraftNow(ws, draftId, decision));
+  }
+
+  private async decideDraftNow(ws: Id, draftId: Id, decision: DraftDecision): Promise<DraftView> {
     const c = await this.ctx(ws);
     const me = this.me();
     const d0 = await this.store.drafts.get(draftId);
@@ -1120,8 +1127,15 @@ export class BackendService {
       );
   }
 
-  /** Azione manuale fatta a mano ("Segna come fatto"): presa in carico atomica e esito, una volta sola. */
-  async markDraftDone(ws: Id, draftId: Id): Promise<DraftView> {
+  /**
+   * Azione manuale fatta a mano ("Segna come fatto"): presa in carico atomica e esito, una volta sola, **come la
+   * persona** (le funzioni del database verificano che operi sul cliente e che la presa in carico sia sua).
+   */
+  markDraftDone(ws: Id, draftId: Id): Promise<DraftView> {
+    return this.rt.serial(`draft:${draftId}`, () => this.markDraftDoneNow(ws, draftId));
+  }
+
+  private async markDraftDoneNow(ws: Id, draftId: Id): Promise<DraftView> {
     const c = await this.ctx(ws);
     const d = await this.store.drafts.get(draftId);
     if (!d || d.workspaceId !== ws) throw new DataError('not_found', 'Bozza non trovata.');
@@ -1134,13 +1148,20 @@ export class BackendService {
     if (d.status !== 'approved' && d.status !== 'edited' && d.status !== 'failed')
       throw new DataError('conflict', 'Prima la bozza va approvata.');
     const me = this.me();
-    const claimed = await this.rt.service.drafts.claimExecution(draftId);
+    const claimed = await this.store.drafts.claimExecution(draftId);
     if (!claimed) throw new DataError('conflict', 'È già stata segnata come fatta o è in corso.');
-    await this.rt.service.drafts.markExecuted(draftId, {
-      attempt: claimed.executionAttempts ?? 0,
-      ok: true,
-      executionResult: { manuale: true, confermataDa: me, confermataIl: new Date().toISOString() },
-    });
+    const attempt = claimed.executionAttempts ?? 0;
+    try {
+      await this.store.drafts.markExecuted(draftId, {
+        attempt,
+        ok: true,
+        executionResult: { manuale: true, confermataDa: me, confermataIl: new Date().toISOString() },
+      });
+    } catch (e) {
+      // la presa in carico non resta appesa per 5 minuti se l'esito non si registra
+      await this.store.drafts.releaseExecution(draftId, attempt).catch(() => undefined);
+      throw e;
+    }
     await this.log(
       ws,
       d.clientId,
@@ -1159,7 +1180,7 @@ export class BackendService {
     if (!Number.isInteger(vote) || vote < 1 || vote > 5)
       throw new DataError('invalid', 'Il voto va da 1 a 5.');
     const d = await this.store.drafts.get(draftId);
-    if (!d) throw new DataError('not_found', 'Bozza non trovata.');
+    if (!d || d.workspaceId !== ws) throw new DataError('not_found', 'Bozza non trovata.');
     // un solo voto per persona e bozza: si sostituisce quello precedente
     await this.gw.delete('feedback', [
       f.eq('draft_id', draftId),
@@ -1187,7 +1208,7 @@ export class BackendService {
     const dev = await this.myDevice(ws);
     const collab = new Collaboration(this.store, { workspaceId: ws, userId: me, deviceId: dev?.id ?? null });
     const d = await this.store.drafts.get(draftId);
-    if (!d) return;
+    if (!d || d.workspaceId !== ws) throw new DataError('not_found', 'Bozza non trovata.');
     try {
       if (!locked) {
         if (d.lockedBy === me) await collab.endEditing(draftId);
@@ -1251,17 +1272,22 @@ export class BackendService {
   async stopRun(ws: Id, runId: Id): Promise<void> {
     const c = await this.ctx(ws);
     if (c.role === 'viewer') throw new DataError('forbidden', 'Il ruolo Viewer non può fermare le run.');
+    // come `private.can_operate`: il Capo, oppure chi ha il cliente assegnato (o una run senza cliente)
+    const canOperate = (clientId: Id | null) => c.role === 'capo' || this.assigned(c, clientId);
     const jobId = jobIdOfQueuedRun(runId);
     if (jobId) {
       const job = await this.store.jobs.get(jobId);
-      if (!job) throw new DataError('not_found', 'Run non trovata.');
+      if (!job || job.workspaceId !== ws) throw new DataError('not_found', 'Run non trovata.');
       if (job.runId) return this.stopRun(ws, job.runId);
+      if (!canOperate(job.clientId)) throw new DataError('forbidden', 'Questo cliente non è assegnato a te.');
       await this.store.jobs.cancel(jobId);
       this.emit(ws, 'runs', 'agents');
       return;
     }
     const run = await this.store.runs.get(runId);
-    if (!run) throw new DataError('not_found', 'Run non trovata.');
+    // il workspace va controllato: l'arresto in memoria (`rt.stopRun`) non passa dalle RLS
+    if (!run || run.workspaceId !== ws) throw new DataError('not_found', 'Run non trovata.');
+    if (!canOperate(run.clientId)) throw new DataError('forbidden', 'Questo cliente non è assegnato a te.');
     if (run.status !== 'running') throw new DataError('conflict', 'La run non è più in corso.');
     const stopped = this.rt.stopRun(runId);
     if (!stopped)
@@ -1335,6 +1361,7 @@ export class BackendService {
   /** Prova di un connettore: in modalità simulata conferma lo stato del computer di chi la lancia. */
   async testConnector(ws: Id, id: Id): Promise<ConnectorView> {
     const c = await this.ctx(ws);
+    if (!CONNECTOR_META.some((m) => m.id === id)) throw new DataError('not_found', 'Connettore non trovato.');
     const me = this.me();
     const dev = await this.myDevice(ws);
     const own = (await this.store.collaboration.listConnectorStatus(ws, { userId: me })).find(

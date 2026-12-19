@@ -2,6 +2,7 @@ import { existsSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DEMO_USER_IDS, PILOT_CLIENT_ID, WORKSPACE_IDS } from '@hq/core';
+import { f } from '@hq/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DataError, type DraftView } from '../src/data/types.ts';
 import { createRuntime, type Runtime } from './runtime.ts';
@@ -330,6 +331,98 @@ describe('BackendDataSource (livello server, modalità simulata)', () => {
       expect(r?.run.status, slug).toBe('succeeded');
     }
   }, 60_000);
+  it('decisioni e "Segna come fatto" contemporanei sulla stessa bozza: una sola scrittura, un solo feedback', async () => {
+    const d = (await call<DraftView[]>(capo, 'listDrafts', WS)).find(
+      (x) =>
+        x.draft.agentSlug === 'clark-kent' && x.draft.status === 'pending' && x.executionMode === 'manual',
+    ) as DraftView;
+    expect(d).toBeTruthy();
+    const id = d.draft.id;
+    const decided = await Promise.allSettled([
+      call(capo, 'decideDraft', WS, id, { action: 'approve' }),
+      call(capo, 'decideDraft', WS, id, { action: 'approve' }),
+    ]);
+    expect(decided.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    const lost = decided.find((r) => r.status === 'rejected') as PromiseRejectedResult;
+    expect((lost.reason as DataError).code).toBe('conflict');
+    expect(await rt.gateway(null).select('feedback', { where: [f.eq('draft_id', id)] })).toHaveLength(1);
+
+    // il Manager non può approvare le pubblicazioni, quindi nemmeno segnarle come fatte
+    expect((await rejects(call(manager, 'markDraftDone', WS, id))).code).toBe('forbidden');
+    const done = await Promise.allSettled([
+      call(capo, 'markDraftDone', WS, id),
+      call(capo, 'markDraftDone', WS, id),
+    ]);
+    expect(done.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    const after = await rt.service.drafts.get(id);
+    expect(after?.status).toBe('executed');
+    expect(after?.executionAttempts).toBe(1);
+    const feed = await rt.service.collaboration.listActivity(WS, { limit: 500 });
+    expect(feed.filter((e) => e.type === 'draft.executed' && e.subject?.id === id)).toHaveLength(1);
+  });
+
+  it('stop, voto e lock agiscono solo nel workspace indicato (lo stop in memoria non passa dalle RLS)', async () => {
+    const G = WORKSPACE_IDS.giovanni;
+    const svc = rt.gateway(null);
+    // l'Operatore entra come Viewer nel workspace personale del Capo, dove c'è una run in corso e una bozza
+    await svc.insert('members', {
+      workspace_id: G,
+      user_id: U.operatore,
+      role: 'viewer',
+      display_name: 'Operatore Demo',
+      email: 'operatore.demo@example.com',
+    });
+    const [run] = await svc.insert('runs', {
+      workspace_id: G,
+      agent_slug: 'charles-xavier',
+      status: 'running',
+      started_at: new Date().toISOString(),
+    });
+    const draft = await rt.service.drafts.create({
+      workspaceId: G,
+      runId: null,
+      clientId: null,
+      agentSlug: 'charles-xavier',
+      actionId: 'briefing',
+      level: 'draft',
+      isPublication: false,
+      title: 'Bozza del workspace personale',
+      rationale: '',
+      estimatedImpact: null,
+      estimatedCostEur: null,
+      payload: {},
+      originalPayload: null,
+      diff: null,
+      status: 'pending',
+      decisionReason: null,
+      createdBy: null,
+      executedAt: null,
+      executionResult: null,
+      driveLinks: [],
+      lockedBy: null,
+      lockedUntil: null,
+    });
+    try {
+      const runId = (run as { id: string }).id;
+      // con il ruolo di Operatore del workspace demo non si tocca ciò che sta nell'altro
+      expect((await rejects(call(operatore, 'stopRun', WS, runId))).code).toBe('not_found');
+      expect((await rejects(call(operatore, 'voteDraft', WS, draft.id, 5))).code).toBe('not_found');
+      expect((await rejects(call(operatore, 'lockDraft', WS, draft.id, true))).code).toBe('not_found');
+      // e nel workspace dove è Viewer è di sola lettura
+      expect((await rejects(call(operatore, 'stopRun', G, runId))).code).toBe('forbidden');
+      expect((await rt.service.runs.get(runId))?.status).toBe('running');
+      expect((await rt.service.drafts.get(draft.id))?.lockedBy).toBeNull();
+    } finally {
+      await svc.delete('members', [f.eq('workspace_id', G), f.eq('user_id', U.operatore)]);
+    }
+  });
+
+  it('opzioni e test dei connettori solo per agenti e connettori del catalogo', async () => {
+    expect((await rejects(call(capo, 'saveAgentOptions', WS, 'agente-inventato', { a: 1 }))).code).toBe(
+      'not_found',
+    );
+    expect((await rejects(call(capo, 'testConnector', WS, 'connettore-inventato'))).code).toBe('not_found');
+  });
 });
 
 describe('persistenza su disco', () => {

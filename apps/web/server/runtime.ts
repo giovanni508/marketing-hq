@@ -137,6 +137,11 @@ export interface Runtime {
   stopRun(runId: Id): boolean;
   getOptions(workspaceId: Id, agentSlug: string): JsonObject | null;
   setOptions(workspaceId: Id, agentSlug: string, values: JsonObject): void;
+  /**
+   * Esegue `fn` in serie con le altre chiamate con la stessa chiave (es. `draft:<id>`): due decisioni o due "segna
+   * come fatto" sulla stessa bozza, anche da due schede, non si sovrappongono tra lettura e scrittura.
+   */
+  serial<T>(key: string, fn: () => Promise<T>): Promise<T>;
   /** Aspetta che coda e worker siano fermi (per i test). */
   idle(timeoutMs?: number): Promise<void>;
   close(): Promise<void>;
@@ -414,6 +419,19 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
     }
 
   const launchers = new Map<string, AgentLauncher>();
+  const queues = new Map<string, Promise<unknown>>();
+  const serial = <T>(key: string, fn: () => Promise<T>): Promise<T> => {
+    const next = (queues.get(key) ?? Promise.resolve()).then(fn);
+    const tail = next.then(
+      () => undefined,
+      () => undefined,
+    );
+    queues.set(key, tail);
+    void tail.then(() => {
+      if (queues.get(key) === tail) queues.delete(key);
+    });
+    return next;
+  };
   const rt: Runtime = {
     options: { llmDelayMs, pollMs },
     root: store,
@@ -445,6 +463,7 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
     },
     getOptions,
     setOptions,
+    serial,
     async idle(timeoutMs = 15_000) {
       const t0 = Date.now();
       for (;;) {
