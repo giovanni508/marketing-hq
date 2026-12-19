@@ -148,6 +148,16 @@ _Chiuse nel blocco di integrazione (`feat/integrazione`, decisioni 36–55)._
 - Corretto il 2026-12-19: la pagina `/workspace` non era mai entrata in git per una regola troppo larga del `.gitignore` (`workspace/` → `/workspace/`), commit `77563ae`.
 - Da sistemare nel frontend: tra ~1000 e 1200 px di larghezza la consolle copre metà della scena 3D; nel pannello browser dell'app la scena passa al 2D ("WebGL non disponibile") dopo il primo clic.
 
+## Seconda ondata di agenti (decisione 111)
+
+| Blocco | Branch | Stato |
+|---|---|---|
+| Prompt completi, rubriche ed evals di 8 agenti (solo lettura e bozza) | `feat/ondata-2` | 🔨 al lavoro |
+| Eroi completi e animati: Teo, Iris, Sole, Gus, Rio, Lin, Ada, Vera | `feat/3d-ondata-2` | 🔨 al lavoro |
+| Bug `ENAMETOOLONG` (prompt via stdin, niente shell) | `fix/prompt-stdin` | 🔨 al lavoro |
+| Correzioni ai prompt di Charles, Alfred, Victor dagli evals reali | `feat/prompts-evals` | 🔨 al lavoro |
+| Secondo giro di evals reali | — | 🕒 approvato da Giovanni, parte dopo il merge delle due correzioni |
+
 ## Chat della squadra (richiesta di Giovanni, 2026-12-19)
 
 | Blocco | Branch | Stato |
