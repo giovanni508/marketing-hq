@@ -134,9 +134,7 @@ export interface ScheduledPost {
  * `publish` alla data e ora del piano. Si può richiamare: non crea doppioni (chiave del job e bozza per post).
  */
 export async function schedulePlanPublications(
-  deps: PublisherDeps & {
-    enqueue: (input: Parameters<HqStore['jobs']['enqueue']>[0]) => Promise<Job | null>;
-  },
+  deps: PublisherDeps & { enqueue: Enqueue },
   planId: Id,
   options: { timeZone?: string; defaultTime?: string } = {},
 ): Promise<ScheduledPost[]> {
@@ -159,31 +157,61 @@ export async function schedulePlanPublications(
     const known = existingPosts.find((p) => p.itemRef === item.ref && p.channel === 'facebook');
     // un post già pubblicato o annullato non si riprogramma
     if (known && (known.status === 'published' || known.status === 'cancelled')) continue;
-    const post = await store.social.upsertPost({
-      workspaceId: plan.workspaceId,
-      planId,
-      clientId: plan.clientId,
-      itemRef: item.ref,
-      channel: 'facebook',
-      scheduledAt: scheduledAt.toISOString(),
-      caption: item.copy,
-      assets: known?.assets ?? [],
-      status: known?.status ?? 'scheduled',
-      approvedBy: plan.contentApprovedBy,
-      externalId: known?.externalId ?? null,
-      publishedUrl: known?.publishedUrl ?? null,
-      publishedAt: known?.publishedAt ?? null,
-      attempts: known?.attempts ?? 0,
-      lastError: known?.lastError ?? null,
-    });
-    let draft = drafts.find(
-      (d) =>
-        d.agentSlug === agentSlug &&
-        d.actionId === action.id &&
-        (d.payload as JsonObject | null)?.postId === post.id &&
-        d.status !== 'rejected',
-    );
+    const changed =
+      known !== undefined &&
+      (new Date(known.scheduledAt).getTime() !== scheduledAt.getTime() || known.caption !== item.copy);
+    const mine = known
+      ? drafts.filter((d) => isPublishDraft(d, known.id, agentSlug, action.id) && !isSuperseded(d))
+      : [];
+    if (known && changed) {
+      // orario o didascalia cambiati dopo la programmazione: se una pubblicazione è in corso, o ha un esito da
+      // verificare, non si tocca niente (il Capo chiude prima quella); altrimenti si ricrea tutto senza doppioni
+      const busy = mine.find(
+        (d) =>
+          d.status === 'executed' ||
+          d.executionUnverifiedAt ||
+          (d.executionLeaseUntil && new Date(d.executionLeaseUntil).getTime() > Date.now()),
+      );
+      if (busy) {
+        await store.collaboration
+          .logActivity({
+            workspaceId: plan.workspaceId,
+            clientId: plan.clientId,
+            actor: { type: 'agent', agentSlug },
+            type: 'social.publish_change_blocked',
+            summary: `Il piano del post del ${known.scheduledAt.slice(0, 10)} è cambiato, ma una pubblicazione è in corso o da verificare: non cambio nulla finché il Capo non chiude l'esito.`,
+            subject: { type: 'social_post', id: known.id },
+            payload: { planId, itemRef: item.ref, draftId: busy.id },
+          })
+          .catch(() => undefined);
+        out.push({ post: known, draft: busy, job: null });
+        continue;
+      }
+    }
+    const post =
+      known && !changed
+        ? known
+        : await store.social.upsertPost({
+            workspaceId: plan.workspaceId,
+            planId,
+            clientId: plan.clientId,
+            itemRef: item.ref,
+            channel: 'facebook',
+            scheduledAt: scheduledAt.toISOString(),
+            caption: item.copy,
+            assets: known?.assets ?? [],
+            status: known && known.status !== 'failed' ? known.status : 'scheduled',
+            approvedBy: plan.contentApprovedBy,
+            externalId: known?.externalId ?? null,
+            publishedUrl: known?.publishedUrl ?? null,
+            publishedAt: known?.publishedAt ?? null,
+            attempts: known?.attempts ?? 0,
+            lastError: null,
+          });
+    let draft = mine.find((d) => matchesPost(d, post));
     if (!draft) {
+      // una sola bozza attiva per post: le precedenti (orario o didascalia vecchi) non si possono più eseguire
+      for (const old of mine) await supersedeDraft(store, old, 'orario o didascalia del piano cambiati');
       const mediaUrls = post.assets.map((a) => a.url).filter((u): u is string => Boolean(u));
       const created = await store.drafts.create({
         workspaceId: plan.workspaceId,
@@ -202,6 +230,7 @@ export async function schedulePlanPublications(
           pageOrIgId: pageId,
           caption: item.copy,
           mediaUrls,
+          scheduledAt: post.scheduledAt,
           socialPlanId: planId,
           postId: post.id,
           itemRef: item.ref,
@@ -219,21 +248,83 @@ export async function schedulePlanPublications(
       });
       // l'approvazione dei contenuti da parte del Capo è l'approvazione di questa pubblicazione
       draft = await decideDraft({ store, agents: deps.agents }, created.id, { status: 'approved' });
+      drafts.push(draft);
     }
-    const job = await deps.enqueue({
-      workspaceId: plan.workspaceId,
-      kind: 'publish',
-      source: 'after_approval',
-      clientId: plan.clientId,
-      agentSlug,
-      payload: { postId: post.id, planId, draftId: draft.id },
-      runAt: scheduledAt.toISOString(),
-      requiredCapabilities: ['meta-ads'],
-      dedupeKey: `publish:${post.id}`,
-    });
+    const job = await deps.enqueue(publishJobInput(post, planId, draft, agentSlug));
     out.push({ post, draft, job });
   }
   return out;
+}
+
+type Enqueue = (input: Parameters<HqStore['jobs']['enqueue']>[0]) => Promise<Job | null>;
+
+/** Chiave del job: una per revisione della bozza (orario e didascalia), più un suffisso per ogni ripresa. */
+function publishKey(postId: Id, draftId: Id, retry?: { attempt: number; afterJobId?: Id }): string {
+  const base = `publish:${postId}:${draftId}`;
+  if (!retry) return base;
+  return `${base}:try${retry.attempt}${retry.afterJobId ? `:after:${retry.afterJobId}` : ''}`;
+}
+
+function publishJobInput(
+  post: SocialPost,
+  planId: Id,
+  draft: Draft,
+  agentSlug: string,
+  retry?: { attempt: number; afterJobId?: Id },
+  runAt?: string,
+): Parameters<HqStore['jobs']['enqueue']>[0] {
+  return {
+    workspaceId: post.workspaceId,
+    kind: 'publish',
+    source: 'after_approval',
+    clientId: post.clientId,
+    agentSlug,
+    payload: { postId: post.id, planId, draftId: draft.id, scheduledAt: post.scheduledAt },
+    runAt: runAt ?? post.scheduledAt,
+    requiredCapabilities: ['meta-ads'],
+    dedupeKey: publishKey(post.id, draft.id, retry),
+  };
+}
+
+const isPublishDraft = (d: Draft, postId: Id, agentSlug: string, actionId: string): boolean =>
+  d.agentSlug === agentSlug &&
+  d.actionId === actionId &&
+  (d.payload as JsonObject | null)?.postId === postId &&
+  d.status !== 'rejected';
+
+/** Bozza superata da una modifica del piano (vedi `supersedeDraft`): non si esegue e non si riusa. */
+const isSuperseded = (d: Draft): boolean =>
+  d.status === 'failed' && (d.executionResult as JsonObject | null)?.superseded === true;
+
+/** La bozza dice ciò che il post dice ora (didascalia e, se registrata, data e ora). */
+function matchesPost(d: Draft, post: SocialPost): boolean {
+  const p = (d.payload ?? {}) as JsonObject;
+  if (p.caption !== post.caption) return false;
+  return (
+    typeof p.scheduledAt !== 'string' ||
+    new Date(p.scheduledAt).getTime() === new Date(post.scheduledAt).getTime()
+  );
+}
+
+/**
+ * Rende non più eseguibile una bozza di pubblicazione superata. Una bozza decisa non si modifica né si rifiuta
+ * (il DB lo vieta): si esauriscono i tentativi registrando "superata" come esito, così `claimExecution` non la
+ * concede più a nessuno ("esegui ora" compreso). Una bozza ancora in attesa si rifiuta.
+ */
+async function supersedeDraft(store: HqStore, draft: Draft, reason: string): Promise<void> {
+  if (draft.status === 'pending') {
+    await store.drafts.decide(draft.id, { status: 'rejected', reason });
+    return;
+  }
+  for (let i = 0; i < 3; i++) {
+    const claimed = await store.drafts.claimExecution(draft.id, 60, { idempotent: false });
+    if (!claimed) return;
+    await store.drafts.markExecuted(draft.id, {
+      ok: false,
+      executionResult: { superseded: true, reason },
+      attempt: claimed.executionAttempts ?? 0,
+    });
+  }
 }
 
 const clip = (s: string, n = 300) => (s.length > n ? `${s.slice(0, n)}…` : s);
@@ -249,7 +340,12 @@ export function createPublishHandler(deps: PublisherDeps): JobHandler {
   return async (job, ctx): Promise<JsonObject> => {
     const { store } = deps;
     const now = () => deps.now?.() ?? new Date();
-    const payload = job.payload as { postId?: string; planId?: string; draftId?: string };
+    const payload = job.payload as {
+      postId?: string;
+      planId?: string;
+      draftId?: string;
+      scheduledAt?: string;
+    };
     if (!payload.postId || !payload.planId || !payload.draftId)
       throw new Error('job di pubblicazione senza post');
     const { agentSlug, action } = await actionOf(deps);
@@ -260,6 +356,12 @@ export function createPublishHandler(deps: PublisherDeps): JobHandler {
     if (post.status === 'published' || post.externalId)
       return { esito: 'già pubblicato', externalId: post.externalId };
     if (post.status === 'cancelled') throw new JobSkipped('post annullato');
+    // job di una programmazione superata (orario cambiato dopo): ne esiste uno nuovo per il nuovo orario
+    if (
+      typeof payload.scheduledAt === 'string' &&
+      new Date(payload.scheduledAt).getTime() !== new Date(post.scheduledAt).getTime()
+    )
+      throw new JobSkipped('post riprogrammato: questo job è superato');
     if (post.channel !== 'facebook')
       throw new JobSkipped(
         `il canale "${post.channel}" non è pubblicabile dal connettore Meta (solo Facebook)`,
@@ -300,6 +402,9 @@ export function createPublishHandler(deps: PublisherDeps): JobHandler {
       await recordPublished(deps, post, plan, draft);
       return { esito: 'già pubblicato', draftId: draft.id };
     }
+    // bozza superata da una modifica del piano (didascalia o orario): non si esegue mai
+    if (isSuperseded(draft) || !matchesPost(draft, post))
+      throw new JobSkipped('bozza di pubblicazione superata da una modifica del piano');
 
     // il piano entra in "publishing" alla prima pubblicazione
     if (plan.status === 'content_approved')
@@ -403,20 +508,37 @@ const stripIds = (p: SocialPost): Omit<SocialPost, 'id' | 'createdAt' | 'updated
   return rest;
 };
 
+/** Link e id del post pubblicato, dall'esito della bozza (anche dentro la prova di una conferma del Capo). */
+function publishedInfo(draft: Draft): { externalId?: string; url?: string } {
+  const r = (draft.executionResult ?? {}) as JsonObject;
+  const prev = (r.esitoPrecedente ?? {}) as JsonObject;
+  const out: { externalId?: string; url?: string } = {};
+  for (const c of [r, r.result, prev, prev.result]) {
+    if (typeof c !== 'object' || c === null || Array.isArray(c)) continue;
+    const o = c as JsonObject;
+    if (!out.externalId && typeof o.externalId === 'string') out.externalId = o.externalId;
+    if (!out.url && typeof o.url === 'string') out.url = o.url;
+  }
+  return out;
+}
+
 /** Registra il post pubblicato: link, data e chi ha approvato (i contenuti: il Capo). */
 async function recordPublished(
   deps: PublisherDeps,
   post: SocialPost,
   plan: SocialPlan,
   draft: Draft,
+  override: { publishedUrl?: string; externalId?: string } = {},
 ): Promise<void> {
-  const res = (draft.executionResult ?? {}) as { externalId?: string; url?: string };
+  const res = publishedInfo(draft);
+  const url = override.publishedUrl ?? res.url;
+  const externalId = override.externalId ?? res.externalId;
   const now = deps.now?.() ?? new Date();
   await deps.store.social.upsertPost({
     ...stripIds(post),
     status: 'published',
-    externalId: res.externalId ?? post.externalId,
-    publishedUrl: res.url ?? post.publishedUrl,
+    externalId: externalId ?? post.externalId,
+    publishedUrl: url ?? post.publishedUrl,
     publishedAt: draft.executedAt ?? now.toISOString(),
     approvedBy: plan.contentApprovedBy,
     attempts: Math.max(post.attempts, 1),
@@ -428,7 +550,7 @@ async function recordPublished(
       clientId: post.clientId,
       actor: { type: 'agent', agentSlug: deps.agentSlug ?? PUBLISH_AGENT },
       type: 'social.published',
-      summary: `Post del ${post.scheduledAt.slice(0, 10)} pubblicato su Facebook${res.url ? `: ${res.url}` : ''}`,
+      summary: `Post del ${post.scheduledAt.slice(0, 10)} pubblicato su Facebook${url ? `: ${url}` : ''}`,
       subject: { type: 'social_post', id: post.id },
       payload: { planId: plan.id, itemRef: post.itemRef, approvedBy: plan.contentApprovedBy },
     })
@@ -440,6 +562,139 @@ async function finishPlanIfDone(deps: PublisherDeps, planId: Id): Promise<void> 
   const posts = await deps.store.social.listPosts(planId);
   if (posts.length > 0 && posts.every((p) => p.status === 'published' || p.status === 'cancelled'))
     await deps.store.social.transition(planId, 'published').catch(() => undefined);
+}
+
+export type ResumeOutcome =
+  | 'published' // la bozza risulta eseguita: il post è registrato come pubblicato
+  | 'requeued' // nuovo job in coda
+  | 'already_queued' // un job per questo tentativo esiste già
+  | 'awaiting_verification' // esito da verificare: prima lo chiude il Capo
+  | 'in_progress' // un'esecuzione è in corso
+  | 'exhausted' // tentativi finiti: serve una persona
+  | 'not_needed' // già pubblicato o annullato
+  | 'blocked'; // piano non pubblicabile o bozza non trovata
+
+export interface ResumeResult {
+  postId: Id;
+  outcome: ResumeOutcome;
+  job: Job | null;
+  draftId?: Id;
+  message?: string;
+}
+
+/**
+ * Riprende la pubblicazione di un post rimasta ferma, senza mai duplicarla:
+ * - bozza `executed` (anche confermata dal Capo): il post risulta pubblicato, con il link se noto;
+ * - esito ancora da verificare: niente (prima lo chiude il Capo, `confirmPublicationOutcome`);
+ * - bozza ritentabile (`not_executed` confermata, errore certo, job scaduto per `needs_device`): nuovo job `publish`
+ *   con una chiave per tentativo (`publish:<post>:<bozza>:try<n>`, più `:after:<job>` se il precedente è scaduto),
+ *   quindi richiamare la funzione non crea job doppi; la presa in carico atomica della bozza impedisce comunque
+ *   due pubblicazioni insieme.
+ */
+export async function resumePostPublication(
+  deps: PublisherDeps & { enqueue: Enqueue },
+  planId: Id,
+  postId: Id,
+  options: { afterJobId?: Id; publishedUrl?: string; externalId?: string } = {},
+): Promise<ResumeResult> {
+  const { store } = deps;
+  const { agentSlug, action } = await actionOf(deps);
+  const plan = await store.socialReader.getPlan(planId);
+  const post = plan ? (await store.social.listPosts(planId)).find((p) => p.id === postId) : undefined;
+  if (!plan || !post) return { postId, outcome: 'blocked', job: null, message: 'piano o post non trovato' };
+  if (post.status === 'published' || post.status === 'cancelled')
+    return { postId, outcome: 'not_needed', job: null };
+  try {
+    assertPublishable(plan);
+  } catch (e) {
+    return { postId, outcome: 'blocked', job: null, message: (e as Error).message };
+  }
+  const all = await store.drafts.list(post.workspaceId, { clientId: post.clientId });
+  const found = all
+    .filter(
+      (d) => isPublishDraft(d, post.id, agentSlug, action.id) && !isSuperseded(d) && matchesPost(d, post),
+    )
+    .at(-1);
+  const draft = found ? await store.drafts.get(found.id) : null;
+  if (!draft) return { postId, outcome: 'blocked', job: null, message: 'bozza di pubblicazione non trovata' };
+
+  if (draft.status === 'executed') {
+    await recordPublished(deps, post, plan, draft, options);
+    await finishPlanIfDone(deps, plan.id);
+    return { postId, outcome: 'published', job: null, draftId: draft.id };
+  }
+  if (draft.executionUnverifiedAt)
+    return { postId, outcome: 'awaiting_verification', job: null, draftId: draft.id };
+  if (draft.executionLeaseUntil && new Date(draft.executionLeaseUntil).getTime() > Date.now())
+    return { postId, outcome: 'in_progress', job: null, draftId: draft.id };
+  const attempts = draft.executionAttempts ?? 0;
+  if (attempts >= 3) {
+    await store.collaboration
+      .logActivity({
+        workspaceId: post.workspaceId,
+        clientId: post.clientId,
+        actor: { type: 'agent', agentSlug },
+        type: 'social.publish_failed',
+        summary: `Il post del ${post.scheduledAt.slice(0, 10)} non è stato pubblicato: i tentativi sono finiti (3). Serve una persona.`,
+        subject: { type: 'social_post', id: post.id },
+        payload: { planId, itemRef: post.itemRef, draftId: draft.id },
+      })
+      .catch(() => undefined);
+    return { postId, outcome: 'exhausted', job: null, draftId: draft.id };
+  }
+  const now = deps.now?.() ?? new Date();
+  const runAt = new Date(Math.max(now.getTime(), new Date(post.scheduledAt).getTime())).toISOString();
+  const retry = { attempt: attempts + 1, ...(options.afterJobId ? { afterJobId: options.afterJobId } : {}) };
+  const job = await deps.enqueue(publishJobInput(post, planId, draft, agentSlug, retry, runAt));
+  return { postId, outcome: job ? 'requeued' : 'already_queued', job, draftId: draft.id };
+}
+
+/**
+ * Il Capo dice com'è andata una pubblicazione "da verificare" (RPC `confirm_draft_execution_outcome`, solo Capo) e
+ * la pubblicazione riparte di conseguenza: `not_executed` la rimette in coda, `executed` registra il post come
+ * pubblicato (con il link, se il Capo lo indica). `deps.store` deve essere quello del Capo.
+ */
+export async function confirmPublicationOutcome(
+  deps: PublisherDeps & { enqueue: Enqueue },
+  planId: Id,
+  postId: Id,
+  outcome: 'executed' | 'not_executed',
+  note?: string,
+  options: { publishedUrl?: string; externalId?: string } = {},
+): Promise<ResumeResult> {
+  const { store } = deps;
+  const { agentSlug, action } = await actionOf(deps);
+  const post = (await store.social.listPosts(planId)).find((p) => p.id === postId);
+  if (!post) throw new SocialFlowError('plan_not_found', 'post programmato non trovato');
+  const all = await store.drafts.list(post.workspaceId, { clientId: post.clientId });
+  const draft = all
+    .filter((d) => isPublishDraft(d, post.id, agentSlug, action.id) && !isSuperseded(d))
+    .at(-1);
+  if (!draft) throw new Error('bozza di pubblicazione non trovata per questo post');
+  await store.drafts.confirmExecutionOutcome(draft.id, outcome, note);
+  return resumePostPublication(deps, planId, postId, outcome === 'executed' ? options : {});
+}
+
+/**
+ * Per lo scheduler, subito dopo `JobQueue.expireUnclaimed`: i job `publish` scaduti per `needs_device` si
+ * riprogrammano (un nuovo job, chiave legata al job scaduto: richiamare con la stessa lista non crea doppioni).
+ */
+export async function resumeExpiredPublications(
+  deps: PublisherDeps & { enqueue: Enqueue },
+  expired: Job[],
+): Promise<ResumeResult[]> {
+  const out: ResumeResult[] = [];
+  for (const job of expired) {
+    if (job.kind !== 'publish') continue;
+    const p = job.payload as { planId?: string; postId?: string };
+    if (!p.planId || !p.postId) continue;
+    try {
+      out.push(await resumePostPublication(deps, p.planId, p.postId, { afterJobId: job.id }));
+    } catch (e) {
+      out.push({ postId: p.postId, outcome: 'blocked', job: null, message: (e as Error).message });
+    }
+  }
+  return out;
 }
 
 /** Per i test e per l'interfaccia: l'item del piano di un post. */

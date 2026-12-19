@@ -1,5 +1,6 @@
 import {
   ApprovedActionExecutor,
+  confirmPublicationOutcome,
   createPublishHandler,
   FakeMetaAdsPort,
   type Job,
@@ -9,6 +10,8 @@ import {
   type MetaAdsPort,
   type PublisherDeps,
   PublishRejectedError,
+  resumeExpiredPublications,
+  resumePostPublication,
   SocialFlowError,
   schedulePlanPublications,
 } from '@hq/core';
@@ -34,12 +37,17 @@ afterAll(async () => {
 
 const AGENT = { agentSlug: 'tony-stark', actionId: 'pubblica-post' };
 let periodN = 0;
+/** Periodo "AAAA-MM" mai usato prima (il vincolo accetta solo mesi veri). */
+const nextPeriod = () => {
+  const n = periodN++;
+  return `${2030 + Math.floor(n / 12)}-${String((n % 12) + 1).padStart(2, '0')}`;
+};
 
 /** Piano portato fino ai contenuti approvati dal Capo (cliente compreso), con voci Facebook e Instagram. */
 async function approvedPlan(
   items?: Array<{ ref: string; date: string; time?: string; channels: Array<'facebook' | 'instagram'> }>,
 ) {
-  const period = `2028-${String(++periodN).padStart(2, '0')}`;
+  const period = nextPeriod();
   const plan = await w.operatore.social.createPlan({ workspaceId: WS, clientId: CLIENT, period });
   await w.operatore.social.addVersion({
     workspaceId: WS,
@@ -140,7 +148,7 @@ describe('programmazione dei post dal piano approvato', () => {
   });
 
   it('un piano non approvato dal Capo non programma nulla', async () => {
-    const period = `2029-${String(++periodN).padStart(2, '0')}`;
+    const period = nextPeriod();
     const plan = await w.operatore.social.createPlan({ workspaceId: WS, clientId: CLIENT, period });
     const err = await schedule(plan.id).catch((e) => e);
     expect(err).toBeInstanceOf(SocialFlowError);
@@ -284,5 +292,219 @@ describe('job di pubblicazione', () => {
     const meta = new FakeMetaAdsPort();
     await expect(run(deps(meta, ON), a!.job)).rejects.toBeInstanceOf(JobSkipped);
     expect(meta.calls).toHaveLength(0);
+  });
+});
+
+const timeout = (inner: FakeMetaAdsPort): MetaAdsPort =>
+  Object.assign(Object.create(inner), {
+    publishPost: async () => {
+      throw new Error('ETIMEDOUT dopo l’invio');
+    },
+  });
+const resumeDeps = (meta: MetaAdsPort) => ({ ...deps(meta, ON, w.capo), enqueue: enqueueVia() });
+const publishCalls = (m: FakeMetaAdsPort) => m.calls.filter((c) => c.method === 'publishPost');
+
+describe('ripresa delle pubblicazioni bloccate (da verificare, needs_device)', () => {
+  it('"non eseguita" confermata dal Capo: la pubblicazione si rimette in coda con una chiave nuova e parte una volta sola', async () => {
+    const planId = await approvedPlan();
+    const [a] = await schedule(planId);
+    const inner = new FakeMetaAdsPort();
+    await expect(run(deps(timeout(inner), ON), a!.job)).rejects.toBeInstanceOf(JobSkipped);
+    // finché il Capo non conferma, niente da riprendere
+    const early = await resumePostPublication(resumeDeps(inner), planId, a!.post.id);
+    expect(early.outcome).toBe('awaiting_verification');
+    expect(early.job).toBeNull();
+    const confirmed = await confirmPublicationOutcome(
+      resumeDeps(inner),
+      planId,
+      a!.post.id,
+      'not_executed',
+      'nessun post sulla Pagina',
+    );
+    expect(confirmed.outcome).toBe('requeued');
+    const job = confirmed.job!;
+    expect(job).toMatchObject({ kind: 'publish', status: 'queued' });
+    expect(job.id).not.toBe(a!.job!.id);
+    expect(job.dedupeKey).not.toBe(a!.job!.dedupeKey);
+    // richiamata prima che il job giri: nessun job doppio
+    const again = await resumePostPublication(resumeDeps(inner), planId, a!.post.id);
+    expect(again).toMatchObject({ outcome: 'already_queued', job: null });
+    // il nuovo job pubblica; il vecchio, rilanciato, non ripubblica
+    await run(deps(suffixed(inner, 'ripresa1'), ON), job);
+    expect(publishCalls(inner)).toHaveLength(1);
+    expect((await w.capo.social.listPosts(planId)).find((p) => p.id === a!.post.id)?.status).toBe(
+      'published',
+    );
+    expect(await run(deps(inner, ON), a!.job)).toMatchObject({ esito: 'già pubblicato' });
+    expect(publishCalls(inner)).toHaveLength(1);
+    // a cose fatte non c'è più niente da riprendere
+    expect((await resumePostPublication(resumeDeps(inner), planId, a!.post.id)).outcome).toBe('not_needed');
+  });
+
+  it('"eseguita" confermata dal Capo: il post risulta pubblicato con il link, nessun job, nessuna chiamata a Meta', async () => {
+    const planId = await approvedPlan();
+    const [a] = await schedule(planId);
+    const inner = new FakeMetaAdsPort();
+    await expect(run(deps(timeout(inner), ON), a!.job)).rejects.toBeInstanceOf(JobSkipped);
+    const done = await confirmPublicationOutcome(
+      resumeDeps(inner),
+      planId,
+      a!.post.id,
+      'executed',
+      'visto sulla Pagina',
+      {
+        publishedUrl: 'https://facebook.com/pagina/posts/123',
+        externalId: 'fb_123_ripresa',
+      },
+    );
+    expect(done.outcome).toBe('published');
+    expect(done.job).toBeNull();
+    const post = (await w.capo.social.listPosts(planId)).find((p) => p.id === a!.post.id);
+    expect(post).toMatchObject({
+      status: 'published',
+      publishedUrl: 'https://facebook.com/pagina/posts/123',
+      externalId: 'fb_123_ripresa',
+      approvedBy: U.giovanni,
+    });
+    expect(post?.publishedAt).toBeTruthy();
+    expect(await w.capo.drafts.get(a!.draft.id)).toMatchObject({ status: 'executed' });
+    // il job originale, rilanciato, non ripubblica
+    expect(await run(deps(inner, ON), a!.job)).toMatchObject({ esito: 'già pubblicato' });
+    expect(inner.calls).toHaveLength(0);
+  });
+
+  it('job scaduto per needs_device: si riprogramma una sola volta e pubblica una sola volta', async () => {
+    const planId = await approvedPlan([
+      { ref: 'nd', date: '2028-02-10', time: '10:00', channels: ['facebook'] },
+    ]);
+    const [a] = await schedule(planId);
+    await w.root.db.pg.query(`update job_queue set run_at = now() - interval '30 minutes' where id = $1`, [
+      a!.job!.id,
+    ]);
+    const expired = await w.capo.jobs.expireUnclaimed(WS, 900);
+    expect(expired.map((j) => j.id)).toContain(a!.job!.id);
+    const inner = new FakeMetaAdsPort();
+    const first = await resumeExpiredPublications(resumeDeps(inner), expired);
+    const mine = first.find((r) => r.postId === a!.post.id)!;
+    expect(mine.outcome).toBe('requeued');
+    expect(mine.job?.id).not.toBe(a!.job!.id);
+    // lo scheduler richiama con la stessa lista: nessun job doppio
+    const second = await resumeExpiredPublications(resumeDeps(inner), expired);
+    expect(second.find((r) => r.postId === a!.post.id)).toMatchObject({
+      outcome: 'already_queued',
+      job: null,
+    });
+    await run(deps(suffixed(inner, 'nd1'), ON), mine.job!);
+    expect(publishCalls(inner)).toHaveLength(1);
+    expect((await w.capo.social.listPosts(planId))[0]).toMatchObject({ status: 'published' });
+    expect(
+      (await resumeExpiredPublications(resumeDeps(inner), expired)).find((r) => r.postId === a!.post.id)
+        ?.outcome,
+    ).toBe('not_needed');
+  });
+
+  it('tentativi esauriti: nessun nuovo job, avviso nel feed', async () => {
+    const planId = await approvedPlan([
+      { ref: 'ex', date: '2028-02-10', time: '10:00', channels: ['facebook'] },
+    ]);
+    const [a] = await schedule(planId);
+    await w.root.db.pg.query(`update drafts set status = 'failed', execution_attempts = 3 where id = $1`, [
+      a!.draft.id,
+    ]);
+    const r = await resumePostPublication(resumeDeps(new FakeMetaAdsPort()), planId, a!.post.id);
+    expect(r).toMatchObject({ outcome: 'exhausted', job: null });
+    expect(
+      (await feed('social.publish_failed')).some(
+        (e) => e.subject?.id === a!.post.id && /tentativi/.test(e.summary),
+      ),
+    ).toBe(true);
+  });
+});
+
+describe('modifica del piano approvato dopo la programmazione', () => {
+  const newVersion = (
+    planId: string,
+    items: Array<{ ref: string; date: string; time?: string; copy: string }>,
+  ) =>
+    w.operatore.social.addVersion({
+      workspaceId: WS,
+      planId,
+      items: items.map((i) => ({
+        ...i,
+        channels: ['facebook' as const],
+        format: 'post' as const,
+        theme: `Tema ${i.ref}`,
+        visualBrief: '',
+      })),
+      clientFeedback: null,
+      createdByAgent: 'wanda-maximoff',
+      createdBy: U.operatore,
+    });
+
+  it('didascalia cambiata: nuova bozza e nuovo job, la vecchia bozza è superata e il vecchio job non pubblica; mai doppioni', async () => {
+    const planId = await approvedPlan([
+      { ref: 'c1', date: '2028-02-10', time: '10:00', channels: ['facebook'] },
+    ]);
+    const [a] = await schedule(planId);
+    await newVersion(planId, [{ ref: 'c1', date: '2028-02-10', time: '10:00', copy: 'Didascalia corretta' }]);
+    const [b] = await schedule(planId);
+    expect(b!.post.id).toBe(a!.post.id);
+    expect(b!.post.caption).toBe('Didascalia corretta');
+    expect(b!.draft.id).not.toBe(a!.draft.id);
+    expect(b!.draft.payload).toMatchObject({ caption: 'Didascalia corretta' });
+    expect(b!.job).toBeTruthy();
+    expect(b!.job!.id).not.toBe(a!.job!.id);
+    // una sola bozza attiva per il post: la vecchia non è più eseguibile da nessuno
+    expect(await w.capo.drafts.claimExecution(a!.draft.id)).toBeNull();
+    expect(await w.capo.drafts.get(a!.draft.id)).toMatchObject({ status: 'failed', executionAttempts: 3 });
+    // richiamata senza modifiche: niente di nuovo
+    const same = await schedule(planId);
+    expect(same[0]!.draft.id).toBe(b!.draft.id);
+    expect(same[0]!.job).toBeNull();
+    // il vecchio job non pubblica il testo vecchio; il nuovo sì, una sola volta
+    const meta = new FakeMetaAdsPort();
+    await expect(run(deps(meta, ON), a!.job)).rejects.toBeInstanceOf(JobSkipped);
+    expect(meta.calls).toHaveLength(0);
+    await run(deps(suffixed(meta, 'cap1'), ON), b!.job);
+    await expect(run(deps(meta, ON), a!.job)).resolves.toMatchObject({ esito: 'già pubblicato' });
+    expect(publishCalls(meta)).toHaveLength(1);
+    expect(publishCalls(meta)[0]?.input).toMatchObject({ caption: 'Didascalia corretta' });
+    expect(await w.capo.social.listPosts(planId)).toHaveLength(1);
+  });
+
+  it('orario cambiato (anche più tardi): il post si riprogramma, il vecchio job non pubblica prima del tempo', async () => {
+    const planId = await approvedPlan([
+      { ref: 't1', date: '2028-02-10', time: '10:00', channels: ['facebook'] },
+    ]);
+    const [a] = await schedule(planId);
+    await newVersion(planId, [{ ref: 't1', date: '2028-02-11', time: '18:30', copy: 'Testo del post t1' }]);
+    const [b] = await schedule(planId);
+    expect(b!.post.scheduledAt).toBe('2028-02-11T17:30:00.000Z');
+    expect(b!.job).toMatchObject({ runAt: '2028-02-11T17:30:00.000Z' });
+    expect(b!.draft.id).not.toBe(a!.draft.id);
+    const meta = new FakeMetaAdsPort();
+    // alla vecchia ora il vecchio job non pubblica
+    await expect(run(deps(meta, ON), a!.job)).rejects.toBeInstanceOf(JobSkipped);
+    // alla nuova ora pubblica il nuovo
+    await run(deps(suffixed(meta, 'ora1'), new Date('2028-02-11T18:30:00+01:00')), b!.job);
+    expect(publishCalls(meta)).toHaveLength(1);
+    expect((await w.capo.social.listPosts(planId))[0]).toMatchObject({ status: 'published' });
+  });
+
+  it('con un esito da verificare in corso la modifica non tocca nulla (si rifà dopo la conferma del Capo)', async () => {
+    const planId = await approvedPlan([
+      { ref: 'u1', date: '2028-02-10', time: '10:00', channels: ['facebook'] },
+    ]);
+    const [a] = await schedule(planId);
+    const inner = new FakeMetaAdsPort();
+    await expect(run(deps(timeout(inner), ON), a!.job)).rejects.toBeInstanceOf(JobSkipped);
+    await newVersion(planId, [{ ref: 'u1', date: '2028-02-10', time: '10:00', copy: 'Altro testo' }]);
+    const [b] = await schedule(planId);
+    expect(b!.draft.id).toBe(a!.draft.id);
+    expect(b!.job).toBeNull();
+    expect((await w.capo.social.listPosts(planId))[0]?.caption).toBe('Testo del post u1');
+    expect((await feed('social.publish_change_blocked')).some((e) => e.subject?.id === a!.post.id)).toBe(
+      true,
+    );
   });
 });
