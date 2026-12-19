@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DEMO_USER_IDS, PILOT_CLIENT_ID, WORKSPACE_IDS } from '@hq/core';
@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DataError, type DraftView } from '../src/data/types.ts';
 import { createRuntime, type Runtime } from './runtime.ts';
 import { BackendService } from './service.ts';
+import { openSimDb } from './sim-db.ts';
 
 const WS = WORKSPACE_IDS.salesProcess;
 const U = DEMO_USER_IDS;
@@ -463,4 +464,23 @@ describe('persistenza su disco', () => {
       rmSync(dir, { recursive: true, force: true });
     }
   }, 90_000);
+  it('una sola istanza di PGlite per cartella, nello stesso processo e tra processi', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'hq-lock-'));
+    const dataDir = join(dir, 'pglite');
+    try {
+      const a = await openSimDb(dataDir);
+      await expect(openSimDb(dataDir)).rejects.toThrow(/già aperto in questo processo/);
+      await a.db.close();
+      expect(existsSync(`${dataDir}.lock`)).toBe(false);
+      // un altro processo vivo (qui il genitore) tiene il lock: non si apre
+      writeFileSync(`${dataDir}.lock`, String(process.ppid));
+      await expect(openSimDb(dataDir)).rejects.toThrow(/già aperto dal processo/);
+      // il lock rimasto da un processo che non c'è più si riprende
+      writeFileSync(`${dataDir}.lock`, '2147483646');
+      const b = await openSimDb(dataDir);
+      await b.db.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
 });

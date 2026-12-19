@@ -1,6 +1,6 @@
 import { DEMO_USER_IDS, WORKSPACE_IDS } from '@hq/core';
 import { f } from '@hq/db';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { handleEvents, handleRpc } from './backend.ts';
 import { getRuntime, type Runtime } from './runtime.ts';
 
@@ -44,6 +44,15 @@ describe('route /api/hq (identità demo e richieste)', () => {
     delete (globalThis as Record<symbol, unknown>)[RT_KEY];
     if (savedMode === undefined) delete process.env.HQ_MODE;
     else process.env.HQ_MODE = savedMode;
+  });
+
+  it('un solo runtime (PGlite e worker) per processo, anche se il modulo si ricarica', async () => {
+    expect(await getRuntime()).toBe(rt);
+    // come un ricaricamento a caldo: il modulo si rivaluta, il runtime resta quello del processo
+    vi.resetModules();
+    const again = (await import('./runtime.ts')) as typeof import('./runtime.ts');
+    expect(again.getRuntime).not.toBe(getRuntime);
+    expect(await again.getRuntime()).toBe(rt);
   });
 
   it('con HQ_MODE=simulated il cookie demo identifica la persona e signIn lo imposta', async () => {
