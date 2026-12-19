@@ -63,6 +63,57 @@ function checkBound(payload: Obj, call: unknown): string | null {
 
 const asJson = (v: unknown): GuardJsonObject => JSON.parse(JSON.stringify(v)) as GuardJsonObject;
 
+/** Nomi dei campi che indicano su quale account esterno agisce la chiamata (a qualunque profondità). */
+export const DESTINATION_FIELDS = {
+  location: ['locationId', 'location_id'],
+  adAccount: ['adAccountId', 'ad_account_id', 'account_id'],
+  page: ['pageId', 'page_id', 'pageOrIgId'],
+} as const;
+
+/** Oggetti `{ altId, altType: "location" }` (API GHL): `altId` è una Location. */
+function altLocations(value: unknown, out: unknown[] = []): unknown[] {
+  if (Array.isArray(value)) for (const v of value) altLocations(v, out);
+  else if (isObj(value)) {
+    if (typeof value.altType === 'string' && value.altType.toLowerCase() === 'location')
+      out.push(value.altId);
+    for (const v of Object.values(value)) altLocations(v, out);
+  }
+  return out;
+}
+
+const normMeta = (s: string) => s.trim().toLowerCase().replace(/^act_/, '');
+
+/**
+ * Ogni destinatario che compare nella chiamata, anche annidato nei parametri, deve essere un account agganciato
+ * al cliente: la Location fissata per GHL, un ad account o una pagina Meta del cliente. Senza questo controllo
+ * `params: { locationId: "<altro cliente>" }` passerebbe accanto a un `locationId` agganciato in cima.
+ */
+function checkDestinations(
+  writeTool: string,
+  input: Obj,
+  accounts: readonly Pick<ClientAccount, 'service' | 'externalId' | 'kind'>[],
+): string | null {
+  if (writeTool === 'execute_operation') {
+    const location = input.locationId;
+    const found = [...collect(input, DESTINATION_FIELDS.location), ...altLocations(input)];
+    if (found.some((v) => v !== location))
+      return 'la chiamata contiene una Location diversa da quella agganciata al cliente';
+    return null;
+  }
+  if (writeTool === 'meta_ads_write') {
+    const meta = accounts.filter((a) => a.service === 'meta-ads');
+    const ads = meta.filter((a) => a.kind === 'ad_account').map((a) => normMeta(a.externalId));
+    const pages = meta.filter((a) => a.kind !== 'ad_account').map((a) => normMeta(a.externalId));
+    for (const v of collect(input, DESTINATION_FIELDS.adAccount))
+      if (typeof v !== 'string' || !ads.includes(normMeta(v)))
+        return `l'ad account "${String(v)}" della chiamata non è agganciato al cliente`;
+    for (const v of collect(input, DESTINATION_FIELDS.page))
+      if (typeof v !== 'string' || !pages.includes(normMeta(v)))
+        return `la pagina "${String(v)}" della chiamata non è agganciata al cliente`;
+  }
+  return null;
+}
+
 /** Forme note degli strumenti di scrittura (dai cataloghi verificati, docs/CONNETTORI.md). */
 const SHAPES: Record<
   string,
@@ -70,7 +121,7 @@ const SHAPES: Record<
     draft: Draft;
     payload: Obj;
     mcp: Obj;
-    accounts: readonly Pick<ClientAccount, 'service' | 'externalId'>[];
+    accounts: readonly Pick<ClientAccount, 'service' | 'externalId' | 'kind'>[];
   }) => { input: Obj; optional: GuardJsonObject; freeText: string[] } | string
 > = {
   // GoHighLevel, server MCP ufficiale: { operationId, params, locationId, idempotencyKey, dryRun, reason }
@@ -109,7 +160,11 @@ const SHAPES: Record<
       return 'mancano card e action nella chiamata approvata';
     if (mcp.args !== undefined && !isObj(mcp.args)) return 'args della chiamata approvata non è un oggetto';
     const ad = payload.adAccountId;
-    if (ad !== undefined && !accounts.some((a) => a.service === 'meta-ads' && a.externalId === ad))
+    if (
+      ad !== undefined &&
+      (typeof ad !== 'string' ||
+        !accounts.some((a) => a.service === 'meta-ads' && normMeta(a.externalId) === normMeta(ad)))
+    )
       return `l'ad account "${String(ad)}" non è agganciato al cliente`;
     return {
       input: { card: mcp.card, action: mcp.action, args: mcp.args ?? {} },
@@ -125,7 +180,7 @@ export function buildExpectedWriteCall(p: {
   writeTool: string;
   /** Nomi completi con cui lo strumento può comparire in Claude Code. */
   toolNames: readonly string[];
-  accounts: readonly Pick<ClientAccount, 'service' | 'externalId'>[];
+  accounts: readonly Pick<ClientAccount, 'service' | 'externalId' | 'kind'>[];
 }): ExpectedCallResult {
   const shape = SHAPES[p.writeTool];
   if (!shape)
@@ -141,7 +196,7 @@ export function buildExpectedWriteCall(p: {
   const built = shape({ draft: p.draft, payload, mcp, accounts: p.accounts });
   if (typeof built === 'string') return no(built);
   const { mcp: _call, ...shown } = payload;
-  const why = checkBound(shown, built.input);
+  const why = checkBound(shown, built.input) ?? checkDestinations(p.writeTool, built.input, p.accounts);
   if (why) return no(why);
   return {
     ok: true,
