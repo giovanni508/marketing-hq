@@ -16,7 +16,7 @@ _Ultimo aggiornamento: 2026-12-19, architetto (revisione dell'integrazione, `rev
 | Supabase CLI / Docker                                   | ❌ assenti → Postgres simulato con PGlite                                                          |
 | MCP Meta Ads, Higgsfield, Google Drive, Calendar, Gmail | ✅ collegati (non usati: nessuna azione reale)                                                     |
 | MCP CRM (GHL), Asana                                    | ⚠️ da autenticare (vedi DOMANDE.md, punto C)                                                       |
-| MCP GitHub                                              | ❌ non si è avviato (errore di autorizzazione)                                                     |
+| GitHub | ✅ `origin` = github.com/giovanni508/marketing-hq (account giovanni508), push dopo ogni merge |
 
 ## Team di sviluppo
 
@@ -96,7 +96,7 @@ _Chiuse nel blocco di integrazione (`feat/integrazione`, decisioni 36–55)._
 - ✅ **Divieto di scritture e spese indipendente dai nomi dei server**: la guardia nega ogni MCP non elencato; nomi reali da `claude mcp list`; `spendTools` per ElevenLabs e Higgsfield; `--setting-sources user` (decisioni 62–63).
 - ✅ Esito legato al tentativo e rilascio della presa in carico; scope di workspace per briefing e riepilogo; richiesta di recensione con testo e canale; alias in conflitto rifiutati; somma del mese nel fuso del gate; nota sulla migrazione `tetti_spesa` (decisioni 64–67).
 - ✅ **Dopo la revisione**: manifest con il campo `mcp` (prompt-engineer); `mcpServerNamesFromCli` collegato in `createLocalRuntime`; server Higgsfield per gli strumenti Meta (`toolServerNames`, senza cambiare le spie).
-- Nuovi, emersi nell'integrazione: sonda reale del collegamento Meta; le letture GHL nelle run richiedono `execute_operation` (che scrive anche), quindi oggi i dati GHL arrivano solo dal contesto del runner; `assets/3d/shared/stations.json` da rigenerare dai colori del catalogo (decisione 54).
+- Nuovi, emersi nell'integrazione: sonda reale del collegamento Meta; ✅ le letture GHL nelle run passano da `execute_operation` solo con operazioni GET ammesse dalla guardia (decisione 129); `assets/3d/shared/stations.json` da rigenerare dai colori del catalogo (decisione 54).
 
 ### Aperti dopo la revisione della guardia (non bloccanti, prima delle run reali)
 
@@ -173,6 +173,27 @@ _Chiuse nel blocco di integrazione (`feat/integrazione`, decisioni 36–55)._
 7. ✅ su `fix/revisore-interno` (decisioni 119 e 120): automazioni e azioni "in arrivo" rifiutate anche nei lanci manuali, nelle esecuzioni e nelle consegne; stato di Fase 1 del catalogo generato dai manifest. Dopo il merge di `feat/ondata-2`: `pnpm --filter @hq/core catalog:phase1`, commit di `phase1.ts`, poi togliere `catalogoDaAllineare` dal test degli agenti.
 8. ✅ su `fix/formato-calibrazione` (decisioni 122 e 123, revisionato in `review/formato-calibrazione`, decisione 124): normalizzazione sicura della consegna e un solo giro di riparazione del formato fuori dai 3 tentativi; esempio completo di `hq-output/1` nel protocollo; voto sotto soglia valido solo con il descrittore della rubrica citato (altrimenti una seconda richiesta, poi "senza giudizio valido"), `suggestions` non bloccanti, correzioni del tentativo precedente al revisore; stessa regola nell'evaluatore degli evals. Il punto 6 su `evaluatore.md` (calcolo per esteso, fonti mancanti dichiarate) è chiuso qui.
 
+## Traguardo evals reali dei pilota (2026-12-19) ✅
+
+| Agente | Esito reale | Report |
+|---|---|---|
+| Tony Stark | 3/3 | `docs/evals/2026-12-19_reale_pilota.md` |
+| Clark Kent | 3/3 | `docs/evals/2026-12-19_reale_clark-3.md` |
+| Charles Xavier | 3/3 | `docs/evals/2026-12-19_reale_pilota.md` |
+| Alfred | 3/3 | `docs/evals/2026-12-19_reale_pilota.md` |
+| Victor Stone | 3/3 | `docs/evals/2026-12-19_reale.md` (secondo giro) |
+
+Ultimo giro pilota: 2,9 M token in / 190 k out, 30 min. I 13 agenti della seconda e terza ondata sono verificati solo in simulazione.
+
+## Chiusura della Fase 1 (in corso)
+
+| Blocco | Branch | Stato |
+|---|---|---|
+| Punti aperti del core (letture GHL e Gmail sicure, Zeno con squadra e cliente, Eco, Ada, Sole, `updatePayload`, pulizia temporanee, Realtime privato) | `feat/core-chiusura` | ✅ fatto (`ca6e266`), in revisione. ⚠️ Nomi degli strumenti Gmail da verificare alla prima sessione con Gmail collegato (un nome sbagliato non concede nulla) |
+| Prompt di Bruno e Nina allineati alle letture ora consentite | `feat/prompts-letture` | 🔨 al lavoro |
+| Interfaccia (Salva bozza, ordini con cliente, letti, 19 eroi verificati) | `feat/web-chiusura` | 🔨 al lavoro |
+| Risposte tra agenti nella chat | `feat/chat-risposte` → `review/chat-risposte` | ✅ revisionato, migrazione `001800`, contratti 1.5.0, decisione 139: da unire dopo `feat/core-chiusura` |
+
 ## Terza ondata di agenti
 
 | Blocco | Branch | Stato |
@@ -186,14 +207,15 @@ _Chiuse nel blocco di integrazione (`feat/integrazione`, decisioni 36–55)._
 |---|---|---|
 | Backend (contratti 1.2.0, `chat_messages`, narratore, filtri) | `feat/chat-backend` → `review/chat-backend` | ✅ revisionato (12 correzioni, decisione 110) e unito su `main` (`7e9a988`) |
 | Voce degli agenti (sezione "Chat della squadra" nei 19 prompt) | `feat/chat-prompts` | ✅ unito su `main` (`9118fd4`) |
+| Risposte tra agenti (contratti 1.5.0, `claim_chat_reply`, `ChatReplier`, interruttore e tetti, decisione 139) | `feat/chat-risposte` → `review/chat-risposte` | ✅ revisionato (3 correzioni e rinumerazione: migrazione `001800`, contratti 1.5.0, decisione 139), da unire dopo `feat/core-chiusura` (test, typecheck, lint, build e demo verdi; prova dal vivo con Haiku: 1.679 + 101 token, 0,00039 USD virtuali). Da fare nell'interfaccia della chat: mostrare "in risposta a" |
 | Interfaccia (pagina Chat, pannello e fumetti nella Caverna, correzioni a 390 px) | `feat/chat-frontend` → `review/chat-frontend` | ✅ revisionato (4 correzioni) e unito su `main` (`7d12b1b`). Da fare: `DraftRepository.updatePayload` per un "Salva" definitivo; avvisi di "letto" meno rumorosi; chiave del salvataggio nel browser per persona |
 
-Aperti: canale Realtime `hq:<workspace>` da rendere privato (policy su `realtime.messages`); chi opera su un cliente può ancora pubblicare via RPC un messaggio "di agente" con testo suo (tracciato in `posted_by`); il filtro delle copie non ferma parafrasi o copie spezzate.
+Aperti: ✅ canale Realtime `hq:<workspace>` privato (policy su `realtime.messages`, decisione 137); chi opera su un cliente può ancora pubblicare via RPC un messaggio "di agente" con testo suo (tracciato in `posted_by`); il filtro delle copie non ferma parafrasi o copie spezzate.
 
 ## Aperti per il prossimo giro del frontend (dallo Step 9)
 
 - A 390 px: nomi troncati nelle schede di Live ("Clar…") e nei file della scheda cliente; selettore cliente che taglia il testo; "1 clienti assegnati" in Team; "Giovanni ." in "In arrivo".
-- Editor delle bozze: manca un semplice "Salva" accanto a "Salva e approva".
+- Editor delle bozze: manca un semplice "Salva" accanto a "Salva e approva" (il backend è pronto: `updateDraftPayload`, decisione 135).
 - Dati demo: solo il computer di Giovanni ha Meta Ads, quindi l'Operatore non può lanciare Tony Stark (comportamento corretto, ma il giro lo fa fare al Capo).
 - ✅ Corretto in `580e026`: i job richiedevano anche i connettori facoltativi (il briefing di Charles Xavier restava in coda).
 
@@ -232,3 +254,31 @@ Aperti: canale Realtime `hq:<workspace>` da rendere privato (policy su `realtime
 - Evals reali non eseguiti (serve l'ok di Giovanni): la qualità vera degli agenti è ancora da misurare.
 
 **Limiti gratuiti**: nessun servizio esterno usato (PGlite, Drive in memoria/locale, Claude finto). **Costi a consumo spesi: 0 €.**
+
+## Chiusura dei punti aperti della Fase 1 (`feat/core-chiusura`, backend, decisioni 129–138)
+
+- ✅ Letture GHL sicure: `execute_operation` nelle run solo per 10 operazioni GET di configurazione, Location del cliente, niente `body` (129). Audit di Bruno (#68) acceso di default.
+- ✅ Letture Gmail nel registro (`search_threads`, `get_thread`, `list_labels`, `list_drafts` e i nomi `gmail_*`); invio, bozze ed etichette negati (130). **Da confermare con ToolSearch** alla prima sessione con il connettore Gmail (il subagent non l'aveva): `get_thread` non verificato.
+- ✅ Casella legata alla persona: `WorkspaceSettings.mailboxOwnerUserId`, `Job.targetUserId`, `claim_job` per persona; Gmail letto solo sul computer della proprietaria (130). Triage di Nina (#57) acceso di default (senza proprietaria non parte).
+- ✅ DM e commenti Meta (#31, #35) restano spenti di default: il connettore Meta non li legge (130).
+- ✅ Glossario di Ada (#41) dopo le traduzioni di Ada, `draft.approved` verificato sul DB; acceso di default (131).
+- ✅ Eco: ElevenLabs facoltativo, il job di #38 non lo aspetta (132).
+- ✅ Zeno: `RunContext.team` con accensioni, automazioni accese, spie e spesa; `orderToFury` con il cliente dell'ordine su `nick-fury.catena-da-obiettivo` (133).
+- ✅ Sole: bozza del piano del mese creata dallo scheduler prima della run, `socialPlanId` nelle opzioni del job (134).
+- ✅ `DraftRepository.updatePayload` / `updateDraftPayload` (135).
+- ✅ Pulizia all'avvio delle cartelle `hq-run-*` / `hq-guard-*` (136).
+- ✅ Canale Realtime privato (137).
+- ✅ `docs/evals/2026-12-19_simulato.*` rigenerato: 57/57.
+- Migrazioni nuove: `20261219001500_casella_gmail`, `20261219001600_bozze_salva`, `20261219001700_realtime_privato`. Contratti 1.4.0.
+- Revisione (`review/core-chiusura`, 3 correzioni): letture GHL più chiuse (chiavi Location con altri nomi, `altType`/`companyId`, valori con `/ .. ? & # %`); automazioni su `draft.approved` deduplicate sulla bozza; il lock morbido non cambia `updated_at` delle bozze (concorrenza del Salva). Da fare prima della produzione: disattivare l'accesso pubblico ai canali Realtime nelle impostazioni del progetto Supabase; confermare i nomi Gmail con ToolSearch.
+
+**API per il frontend (da collegare in `apps/web`)**
+- Proprietaria della casella: `store.workspaces.updateSettings(ws, { mailboxOwnerUserId })` (solo il Capo; un membro che opera, non Viewer) e `getSettings(ws).mailboxOwnerUserId` per mostrarla. Rifiuto `RunnerRefusal('mailbox_owner_missing')` al lancio di Nina senza proprietaria: mostrare il messaggio.
+- Ordine a Zeno: in `service.ts` chiamare `launcher.orderToFury({ workspaceId, clientId: order.clientId, text: order.text }, me)` (il cliente non va più come testo `[Cliente: …]`); il rifiuto `agent_off_for_client` ha già il messaggio per la persona. Lo smistamento "finché Fury è in arrivo" non serve più.
+- "Salva" dell'editor: `updateDraftPayload({ store, agents, spendPricer }, draftId, payload, { expectedUpdatedAt: draft.updatedAt })` dal core (errori: `DraftPayloadError`; dal DB "sta modificando" con il lock di un'altra persona, "cambiata nel frattempo" se la bozza è cambiata); poi "Approva" come oggi.
+- Realtime: `createSupabaseRealtimeBridge(client, ws, { onStatus })` usa già il canale privato; se il frontend apre altri canali `hq:<ws>` deve passare `{ config: { private: true } }` e chiamare `supabase.realtime.setAuth()`. La chat resta dal DB.
+- Avvio dell'app: `createLocalRuntime(...).tempCleanup` (resoconto della pulizia, facoltativo da mostrare).
+- Piano social manuale di Sole: `ensureMonthlySocialPlan(store, { workspaceId, clientId, period })` per ottenere il `socialPlanId` da passare nelle opzioni del lancio.
+- `apps/web/src/data/generated/agent-manifests.json`: rigenerare con `pnpm --filter @hq/web sync-assets` (manifest di Nina, Bruno, Ada, Eco cambiati).
+
+**Per il prompt-engineer**: Bruno (prompt e rubrica) dice ancora "mai `execute_operation`" e "senza export non c'è audit": va riscritto per le letture GET ammesse; Nina dice che le letture Gmail non sono concesse; nei prompt di Nina e Bruno togliere "spenta di default" da #57 e #68.

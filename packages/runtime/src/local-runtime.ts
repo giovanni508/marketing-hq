@@ -4,8 +4,10 @@ import { mcpServerNamesFromCli } from '@hq/connectors/node';
 import {
   ActionGate,
   ChatNarrator,
+  ChatReplier,
   ChatService,
   type ClaudeExecutor,
+  cleanupStaleRunDirs,
   createDefaultHandlers,
   type DataStore,
   type DriveClient,
@@ -21,6 +23,8 @@ import {
   type PlaybookProvider,
   Runner,
   type SpendPricer,
+  type StaleRunDirsOptions,
+  type StaleRunDirsReport,
 } from '@hq/core';
 import { costsSpendPolicy, estimateCost, listinoSpendPricer } from '@hq/costs';
 import { driveOutputWriter } from '@hq/drive';
@@ -54,6 +58,21 @@ export interface LocalRuntimeOptions {
   chatNarrator?: boolean;
   /** Host dell'app ammessi nei link della chat (oltre a Drive e Documenti Google). */
   chatAllowedHosts?: string[];
+  /** Connettori mai concessi alle run di questo runtime (es. negli evals `['gmail']`). */
+  excludeConnectors?: readonly string[];
+  /**
+   * Pulizia all'avvio delle cartelle temporanee `hq-run-*` / `hq-guard-*` rimaste da run interrotte (default: sì,
+   * più vecchie di 6 ore, solo dell'utente, mai di run in corso). `false` la salta (test, evals).
+   */
+  cleanupTempDirs?: boolean | StaleRunDirsOptions;
+  /**
+   * Risposte tra agenti in chat (contratti 1.5, default: sì): un agente menzionato in un `handoff`/`question` di un
+   * altro agente pubblicato da QUESTO computer risponde una volta, con il modello leggero e senza strumenti, dopo la
+   * run. Valgono comunque l'interruttore e i tetti del workspace (nel DB). `false`: nessuna risposta da qui.
+   */
+  chatReplies?: boolean;
+  /** Log delle risposte non pubblicate (fallite, scartate, tetti). */
+  onChatReplyLog?: (line: string) => void;
 }
 
 export interface LocalRuntime {
@@ -67,10 +86,16 @@ export interface LocalRuntime {
   chatNarrator: ChatNarrator;
   /** Scollega il narratore dal bus (a fine vita dell'app). */
   detachChatNarrator(): void;
+  /** Risposte tra agenti (già collegate alla chat, salvo `chatReplies: false`). `idle()` aspetta quelle in corso. */
+  chatReplier: ChatReplier;
+  /** Scollega le risposte tra agenti dalla chat. */
+  detachChatReplies(): void;
   /** Listino per ricalcolare il costo delle bozze di spesa: da passare anche a `decideDraft` e `ApprovedActionExecutor`. */
   spendPricer: SpendPricer;
   /** Versione di Claude Code verificata (lancia `ClaudeVersionError` se manca o è troppo vecchio). */
   checkClaude(): Promise<string>;
+  /** Esito della pulizia all'avvio delle cartelle temporanee rimaste (null se disattivata). Non fallisce mai. */
+  tempCleanup: Promise<StaleRunDirsReport | null>;
   /** Handler dei job per il `Worker`: agent_run, automation, heartbeat e, se c'è la porta Meta, publish. */
   handlers(options?: { agentSlug?: string; actionId?: string }): Partial<Record<JobKind, JobHandler>>;
 }
@@ -82,10 +107,17 @@ export interface LocalRuntime {
  * - strumenti MCP dal registro dei connettori (anche i server che servono strumenti senza essere il connettore);
  * - scrittura degli output su Drive;
  * - controllo della versione minima di Claude Code (2.1.295) prima di ogni esecuzione, con un messaggio chiaro;
- * - chat della squadra: messaggi `chat` delle consegne e narratore degli eventi (contratti 1.2).
+ * - chat della squadra: messaggi `chat` delle consegne e narratore degli eventi (contratti 1.2);
+ * - risposte tra agenti in chat, sul computer che ha prodotto il messaggio (contratti 1.5).
  */
 export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
   const bus = options.bus ?? new InMemoryEventBus();
+  const tempCleanup =
+    options.cleanupTempDirs === false
+      ? Promise.resolve(null)
+      : cleanupStaleRunDirs(typeof options.cleanupTempDirs === 'object' ? options.cleanupTempDirs : {}).catch(
+          (e: unknown) => ({ removed: [], kept: [], errors: [{ dir: '', error: (e as Error).message }] }),
+        );
   const executor = options.executor ?? new LocalCliExecutor(options.executorOptions);
   const gate = new ActionGate(options.store, { spendPolicy: costsSpendPolicy });
   const checkClaude = options.skipCliCheck
@@ -99,6 +131,16 @@ export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
   });
   const chatNarrator = new ChatNarrator({ chat, store: options.store, agents: options.agents });
   let detach = options.chatNarrator === false ? () => {} : chatNarrator.attach(bus);
+  const chatReplier = new ChatReplier({
+    chat,
+    store: options.store,
+    executor,
+    agents: options.agents,
+    bus,
+    ...(options.onChatReplyLog ? { onLog: options.onChatReplyLog } : {}),
+    ...(options.now ? { now: options.now } : {}),
+  });
+  let detachReplies = options.chatReplies === false ? () => {} : chatReplier.attach();
   const runner = new Runner({
     store: options.store,
     chat,
@@ -120,6 +162,7 @@ export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
       await checkClaude();
     },
     ...(options.metaConnection ? { metaConnection: options.metaConnection } : {}),
+    ...(options.excludeConnectors ? { excludeConnectors: options.excludeConnectors } : {}),
     ...(options.cwd ? { cwd: options.cwd } : {}),
     ...(options.usdToEur !== undefined ? { usdToEur: options.usdToEur } : {}),
     ...(options.now ? { now: options.now } : {}),
@@ -135,7 +178,13 @@ export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
       detach();
       detach = () => {};
     },
+    chatReplier,
+    detachChatReplies: () => {
+      detachReplies();
+      detachReplies = () => {};
+    },
     spendPricer: listinoSpendPricer,
+    tempCleanup,
     checkClaude,
     handlers: (o = {}) =>
       createDefaultHandlers({

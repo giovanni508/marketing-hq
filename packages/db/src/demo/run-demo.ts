@@ -6,6 +6,7 @@ import {
   AgentRegistry,
   ApprovedActionExecutor,
   ChatNarrator,
+  ChatReplier,
   ChatService,
   type ClaudeRunRequest,
   chatChannelKey,
@@ -22,6 +23,7 @@ import {
   PILOT_CLIENT_ID,
   Runner,
   renderHqOutput,
+  sampleChatReply,
   WORKSPACE_IDS,
 } from '@hq/core';
 import { driveFolders } from '@hq/core/fixtures';
@@ -100,8 +102,9 @@ export async function runDemo(options: DemoOptions = {}): Promise<DemoResult> {
   const client = await capo.clients.get(CLIENT);
   log(`Cliente pilota: ${client?.name} (cartella Drive collegata, simulata in memoria)`);
 
-  h('2. Il Capo accende Clark Kent sul cliente');
+  h('2. Il Capo accende Clark Kent (e Tony Stark, per la risposta in chat) sul cliente');
   await capo.clients.setAgentEnabled(CLIENT, 'clark-kent', true);
+  await capo.clients.setAgentEnabled(CLIENT, 'tony-stark', true);
   const toggles = await capo.clients.listAgentToggles(CLIENT);
   log(
     `Agenti accesi: ${toggles
@@ -190,6 +193,9 @@ export async function runDemo(options: DemoOptions = {}): Promise<DemoResult> {
   ];
   let critiqueN = 0;
   const executor = new FakeExecutor((req: ClaudeRunRequest): FakeReply => {
+    // risposta in chat dell'agente menzionato: frase d'esempio nella voce dell'eroe (contratti 1.5)
+    if (req.meta.purpose === 'chat-reply')
+      return { text: JSON.stringify(sampleChatReply(req.meta.agentSlug, 'handoff')), costUsd: 0.001 };
     if (req.meta.phase === 'critique') {
       const scores = verdicts[Math.min(critiqueN, verdicts.length - 1)] ?? verdicts[0];
       const first = critiqueN === 0;
@@ -232,6 +238,9 @@ export async function runDemo(options: DemoOptions = {}): Promise<DemoResult> {
     agents: registry,
   });
   narrator.attach(bus);
+  // risposte tra agenti: chi è menzionato in un passaggio di consegne risponde, dopo la run, senza strumenti
+  const replier = new ChatReplier({ chat, store: operatore, executor, agents: registry, bus });
+  replier.attach();
   const runner = new Runner({
     store: operatore,
     chat,
@@ -256,6 +265,7 @@ export async function runDemo(options: DemoOptions = {}): Promise<DemoResult> {
     launchedBy: U.operatore,
     deviceId,
   });
+  await replier.idle();
   log(`Esito: ${result.outcome} · run ${result.run.status} · tentativi ${result.run.attempts}`);
   for (const a of result.quality?.attempts ?? [])
     log(
@@ -363,9 +373,13 @@ export async function runDemo(options: DemoOptions = {}): Promise<DemoResult> {
     log(`  ${a.createdAt.slice(11, 19)} ${a.summary}`);
 
   h(`8. Chat della squadra: #${client?.slug ?? 'cliente'}`);
-  const chatLines = (await capo.chat.list(WS, chatChannelKey(CLIENT), { limit: 50 }))
-    .filter((m) => m.runId === result.run.id || m.draftId === draft.id)
-    .map((m) => `${m.authorName} [${m.kind}]: ${m.text}`);
+  const channelMsgs = await capo.chat.list(WS, chatChannelKey(CLIENT), { limit: 50 });
+  const ofRun = new Set(
+    channelMsgs.filter((m) => m.runId === result.run.id || m.draftId === draft.id).map((m) => m.id),
+  );
+  const chatLines = channelMsgs
+    .filter((m) => ofRun.has(m.id) || (m.replyTo !== null && ofRun.has(m.replyTo)))
+    .map((m) => `${m.authorName} [${m.kind}]${m.replyTo ? ' (risposta)' : ''}: ${m.text}`);
   for (const line of chatLines) log(`  ${line}`);
   const unread = (await manager.chat.unreadCounts(WS)).find((u) => u.channel === chatChannelKey(CLIENT));
   log(`Non letti per il Socio nel canale del cliente: ${unread?.unread ?? 0}`);

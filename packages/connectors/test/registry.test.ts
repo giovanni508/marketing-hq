@@ -65,7 +65,27 @@ describe('strumenti MCP di sola lettura (registry.json)', () => {
 
   it('un connettore senza elenco certo non concede strumenti', () => {
     const p = mcpToolPolicies();
-    for (const id of ['gmail', 'google-calendar', 'higgsfield', 'muapi', 'elevenlabs'])
+    for (const id of ['google-calendar', 'higgsfield', 'muapi', 'elevenlabs'])
       expect(p[id]?.readTools ?? [], id).toEqual([]);
+  });
+
+  it('Gmail (decisione 130): solo letture di caselle, bozze ed etichette; invio, bozze ed etichette negati', () => {
+    const p = mcpToolPolicies();
+    const gmail = p.gmail;
+    // nomi del connettore Gmail di claude.ai (search_threads, list_drafts, list_labels, archive_thread)
+    expect(gmail?.readTools).toEqual(
+      expect.arrayContaining(['search_threads', 'list_labels', 'list_drafts']),
+    );
+    for (const t of gmail?.readTools ?? []) expect(t, t).toMatch(/^(gmail_)?(search|get|list|read)_/);
+    expect(gmail?.writeTools).toEqual(
+      expect.arrayContaining([
+        'archive_thread',
+        'create_draft',
+        'send_message',
+        'label_thread',
+        'create_label',
+      ]),
+    );
+    for (const t of gmail?.writeTools ?? []) expect(gmail?.readTools, t).not.toContain(t);
   });
 });

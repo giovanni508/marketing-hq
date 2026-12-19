@@ -11,6 +11,7 @@ import type {
   ChatMessage,
   ChatMessageKind,
   ChatRead,
+  ChatReplyClaimStatus,
   ChatUnread,
   ChatWorkProposal,
 } from './chat.ts';
@@ -55,8 +56,26 @@ export interface ClaudeRunRequest {
    * identica. `logFile` è il log delle decisioni che il runner legge.
    */
   actionGuard?: { policyFile: string; logFile: string };
-  /** Etichette per log e costi. */
-  meta: { runId: Id; agentSlug: string; phase: 'draft' | 'critique' | 'escalation' | 'light' };
+  /**
+   * Nessuno strumento (contratti 1.5, risposte in chat): nessuno strumento integrato (`--tools ""`) e nessun server
+   * MCP (`--strict-mcp-config` senza configurazioni), in più ai divieti e alla guardia.
+   */
+  noTools?: boolean;
+  /**
+   * `replace`: il system prompt sostituisce quello di Claude Code (`--system-prompt-file`) invece di aggiungersi
+   * (default `append`). Solo per chiamate senza strumenti: meno token e nessuna istruzione sugli strumenti.
+   */
+  systemPromptMode?: 'append' | 'replace';
+  /**
+   * Etichette per log e costi. `purpose: 'chat-reply'` (contratti 1.5): risposta di un agente in chat, fase `light`;
+   * `runId` è la run del messaggio a cui si risponde o, senza run, l'id del messaggio.
+   */
+  meta: {
+    runId: Id;
+    agentSlug: string;
+    phase: 'draft' | 'critique' | 'escalation' | 'light';
+    purpose?: 'chat-reply';
+  };
 }
 
 /** Eventi normalizzati da `claude -p --output-format stream-json`. */
@@ -409,6 +428,19 @@ export interface DraftRepository {
   releaseExecution(draftId: Id, attempt: number): Promise<boolean>;
   lock(draftId: Id, seconds: number): Promise<Draft>;
   unlock(draftId: Id): Promise<Draft>;
+  /**
+   * "Salva" di una bozza in attesa, senza deciderla (contratti 1.4, decisione 135): nuovo contenuto con la chiamata
+   * annidata (`mcp`) riallineata al testo mostrato, originale dell'agente conservato (lo fissa il DB) e diff
+   * unificato ricalcolato dall'originale. Il DB lo ammette a chi opera sul cliente (spese e pubblicazioni: solo il
+   * Capo) e mai mentre un'altra persona tiene il lock morbido. Con `expectedUpdatedAt` (l'`updatedAt` della bozza che la persona ha aperto) la
+   * modifica fallisce se nel frattempo la bozza è cambiata. Schema dell'azione e controlli di spesa: usare
+   * `updateDraftPayload` del core, che li fa prima di chiamare questo metodo.
+   */
+  updatePayload(
+    draftId: Id,
+    payload: JsonValue,
+    options?: { expectedUpdatedAt?: string | null },
+  ): Promise<Draft>;
 }
 
 export interface JobQueueRepository {
@@ -425,6 +457,8 @@ export interface JobQueueRepository {
     maxAttempts?: number;
     requiredCapabilities?: string[];
     targetDeviceId?: Id | null;
+    /** Solo i computer di questa persona (es. la proprietaria della casella Gmail). */
+    targetUserId?: Id | null;
     dedupeKey?: string | null;
   }): Promise<Job | null>;
   /** Un job (per seguire lo stato di un lancio). */
@@ -635,6 +669,12 @@ export interface ChatRepository {
   markRead(workspaceId: Id, channel: ChatChannelKey, upToMessageId?: Id | null): Promise<ChatRead>;
   /** Non letti per canale della persona corrente (solo i canali con almeno un messaggio). */
   unreadCounts(workspaceId: Id): Promise<ChatUnread[]>;
+  /**
+   * Prenota la risposta di un agente a un messaggio (RPC `claim_chat_reply`, contratti 1.5), PRIMA di chiamare il
+   * modello: il DB verifica che il messaggio sia un trigger, che l'agente sia menzionato e attivo, l'interruttore e i
+   * tetti (all'ora per workspace e per run), e la prenota una volta sola per `(messaggio, agente)` anche tra computer.
+   */
+  claimReply(messageId: Id, agentSlug: string): Promise<ChatReplyClaimStatus>;
 }
 
 /** Punto d'accesso unico ai dati condivisi. */

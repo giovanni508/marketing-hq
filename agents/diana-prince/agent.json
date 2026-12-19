@@ -95,13 +95,16 @@
       "name": "Aggiornamento del glossario del cliente",
       "trigger": {
         "type": "event",
-        "event": "draft.approved"
+        "event": "draft.approved",
+        "filter": {
+          "agentSlug": "diana-prince"
+        }
       },
       "tools": ["hq-memory"],
       "level": "read",
       "options": {},
       "phase1": "active",
-      "defaultEnabled": false
+      "defaultEnabled": true
     }
   ],
   "eval": {

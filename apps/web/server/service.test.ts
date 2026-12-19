@@ -228,17 +228,35 @@ describe('BackendDataSource (livello server, modalità simulata)', () => {
     expect(files(rt.driveDir).filter((f) => /03_Marketing[\\/]Ads Meta[\\/].*\.svg$/.test(f))).toHaveLength(
       6,
     );
-    const costs = await call<{
-      entries: { entry: { confirmedBy: string | null; costActualEur: number | null } }[];
-    }>(capo, 'getCosts', WS);
-    expect(costs.entries).toHaveLength(1);
-    expect(costs.entries[0]?.entry.confirmedBy).toBe(U.giovanni);
+    type Costs = {
+      entries: {
+        entry: {
+          service: string;
+          confirmedBy: string | null;
+          costActualEur: number | null;
+          inputTokens?: number | null;
+        };
+      }[];
+      aiByModel: { tier: string; inputTokens: number }[];
+    };
+    // le risposte tra agenti in chat (Kai a Nilo, run di Clark) sono nel registro a 0 € con i token, a parte
+    const spendOf = (c: Costs) => c.entries.filter((e) => e.entry.service !== 'claude');
+    const costs = await call<Costs>(capo, 'getCosts', WS);
+    expect(spendOf(costs)).toHaveLength(1);
+    expect(spendOf(costs)[0]?.entry.confirmedBy).toBe(U.giovanni);
+    const replies = costs.entries.filter((e) => e.entry.service === 'claude');
+    expect(replies.length).toBeGreaterThan(0);
+    for (const r of replies) {
+      expect(r.entry.costActualEur).toBe(0);
+      expect(r.entry.inputTokens).toBeGreaterThan(0);
+    }
+    expect(costs.aiByModel.find((a) => a.tier === 'haiku')?.inputTokens).toBeGreaterThan(0);
     expect((await rejects(call(capo, 'decideDraft', WS, spend.draft.id, { action: 'approve' }))).code).toBe(
       'conflict',
     );
     // l'esecuzione diretta ripetuta non rifà la spesa
     await expect(rt.executeDraft(spend.draft.id, U.giovanni)).rejects.toThrow();
-    expect((await call<{ entries: unknown[] }>(capo, 'getCosts', WS)).entries).toHaveLength(1);
+    expect(spendOf(await call<Costs>(capo, 'getCosts', WS))).toHaveLength(1);
   }, 60_000);
 
   it('SMS: la modifica deve restare coerente con la chiamata mcp', async () => {

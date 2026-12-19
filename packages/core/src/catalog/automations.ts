@@ -419,7 +419,8 @@ const ROWS: Row[] = [
     'aggiornamento-glossario',
     'Aggiornamento del glossario del cliente',
     'Dopo ogni approvazione',
-    E('draft.approved'),
+    // solo le traduzioni di Ada (decisione 131): l'evento si verifica sul DB, non sul payload
+    { type: 'event', event: 'draft.approved', filter: { agentSlug: 'diana-prince' } },
     ['hq-memory'],
     'read',
   ],

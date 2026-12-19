@@ -94,6 +94,8 @@ describe('createLocalRuntime', () => {
       agents: registry,
       executor,
       exec: cli.exec,
+      // la pulizia all'avvio ha il suo test con una cartella di prova: qui non si tocca %TEMP%
+      cleanupTempDirs: false,
     });
     return { rt, executor };
   };
@@ -140,6 +142,40 @@ describe('createLocalRuntime', () => {
       },
     );
     rt.detachChatNarrator();
+  });
+
+  it('risposte tra agenti collegate: un handoff di Nilo a Kai pubblicato da qui riceve una risposta, senza strumenti', async () => {
+    await root.asUser(DEMO_USER_IDS.giovanni).clients.setAgentEnabled(PILOT_CLIENT_ID, 'tony-stark', true);
+    const executor = new FakeExecutor({
+      responder: (req) =>
+        req.meta.purpose === 'chat-reply'
+          ? '{"kind":"question","text":"Ci sto! Per quale fascia oraria vuoi l\u2019annuncio?"}'
+          : 'Risposta simulata',
+    });
+    const rt = createLocalRuntime({
+      store: operatore,
+      drive: new MemoryDriveClient(),
+      agents: registry,
+      executor,
+      exec: fakeCli('2.1.332').exec,
+      chatNarrator: false,
+    });
+    const out = await rt.chat.postAgent({
+      workspaceId: WORKSPACE_IDS.salesProcess,
+      clientId: PILOT_CLIENT_ID,
+      agentSlug: 'clark-kent',
+      kind: 'handoff',
+      text: '@Kai i clienti chiedono corsi al mattino: un annuncio?',
+      dedupeKey: 'test:runtime:handoff',
+    });
+    expect(out.status).toBe('posted');
+    await rt.chatReplier.idle();
+    const list = await rt.chat.list(WORKSPACE_IDS.salesProcess, chatChannelKey(PILOT_CLIENT_ID));
+    const reply = list.find((m) => out.status === 'posted' && m.replyTo === out.message.id);
+    expect(reply).toMatchObject({ authorName: 'Kai', kind: 'question' });
+    const call = executor.calls.find((c) => c.meta.purpose === 'chat-reply');
+    expect(call).toMatchObject({ model: 'haiku', allowedTools: [], noTools: true });
+    rt.detachChatReplies();
   });
 
   it('espone il listino per ricalcolare il costo delle bozze di spesa (sconosciuto se il modello non è nel listino)', () => {

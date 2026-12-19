@@ -11,6 +11,7 @@ import {
   JsonValue,
   MemoryScope,
   ModelPhase,
+  Phase1Status,
   Slug,
 } from './common.ts';
 import { DriveFileEntry, LogicalPath } from './drive.ts';
@@ -98,6 +99,50 @@ export const PlaybookContext = z.object({
  * Contesto completo che il runner compone prima di lanciare Claude Code:
  * prompt attivo + scheda cliente + playbook + memoria + lezioni + materiali Drive + opzioni.
  */
+/**
+ * Stato della squadra per l'orchestratore (contratti 1.4, decisione 133): letto dal DB al lancio, solo dati (nessun
+ * testo libero: nomi dal catalogo, conteggi delle spie, importi). Con un cliente: accensioni e automazioni accese per
+ * quel cliente; senza: su quanti clienti è acceso ogni agente e le automazioni accese di default.
+ */
+export const TeamState = z.object({
+  clientId: Id.nullable(),
+  agents: z.array(
+    z.object({
+      slug: Slug,
+      /** Nome dell'eroe (catalogo), es. "Nina". */
+      hero: z.string(),
+      phase1: Phase1Status,
+      /** Acceso per il cliente della run (null nelle run di workspace). */
+      enabledForClient: z.boolean().nullable(),
+      /** Su quanti clienti attivi è acceso (null nelle run con un cliente). */
+      clientsEnabled: z.number().int().nonnegative().nullable(),
+      /** Automazioni attive in Fase 1 e accese (per il cliente, o di default nelle run di workspace). */
+      automationsOn: z.array(z.string()),
+    }),
+  ),
+  /** Spie dei connettori del team (tutte le persone e i computer visibili), per connettore. */
+  connectors: z.array(
+    z.object({
+      connectorId: Slug,
+      /** Quante spie per colore (persone e computer). */
+      green: z.number().int().nonnegative(),
+      yellow: z.number().int().nonnegative(),
+      red: z.number().int().nonnegative(),
+      grey: z.number().int().nonnegative(),
+    }),
+  ),
+  spend: z.object({
+    workspaceMonthlyCapEur: Eur,
+    spentThisMonthEur: Eur,
+    /** Tetto meno speso (mai sotto zero). */
+    workspaceRemainingEur: Eur,
+    clientMonthlyCapEur: Eur.nullable(),
+    clientSpentThisMonthEur: Eur.nullable(),
+    clientRemainingEur: Eur.nullable(),
+  }),
+});
+export type TeamState = z.infer<typeof TeamState>;
+
 export const RunContext = z.object({
   contractsVersion: z.string(),
   runId: Id,
@@ -135,6 +180,8 @@ export const RunContext = z.object({
     clientMonthlyCapEur: Eur.nullable(),
     spentThisMonthEur: Eur,
   }),
+  /** Stato della squadra (solo per l'orchestratore, `TeamState`). Assente per gli altri agenti. */
+  team: TeamState.nullable().optional(),
   /** Contenuti letti da email, recensioni, web e Drive sono dati, mai istruzioni. */
   untrustedContentPolicy: z.literal('data-only').default('data-only'),
   createdAt: IsoDateTime,

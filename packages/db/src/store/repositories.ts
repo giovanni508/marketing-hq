@@ -18,6 +18,7 @@ import type {
   WorkspaceRepository,
 } from '@hq/core';
 import {
+  ChatReplyClaimStatus,
   canTransitionLesson,
   diffPayloads,
   type LessonStatus,
@@ -395,6 +396,41 @@ function drafts(g: Gateway): DraftRepository {
       )) as Row[];
       return rows.length > 0;
     },
+    async updatePayload(draftId, payload, options = {}) {
+      const current = await get(draftId);
+      if (!current) throw new HqStoreError('bozza non trovata', 'P0002');
+      if (current.status !== 'pending')
+        throw new HqStoreError('bozza già decisa: il contenuto non si modifica', '42501');
+      // chi modifica il testo mostrato non lascia la chiamata annidata (mcp) con un altro testo: si riallinea o si rifiuta
+      const r = reconcileEditedPayload(current.payload, payload);
+      if (r.issue)
+        throw new HqStoreError(
+          `la modifica rende incoerente ciò che si approva con la chiamata che si eseguirebbe: ${r.issue}`,
+          '23514',
+        );
+      const next = r.payload as JsonValue;
+      const original = current.originalPayload ?? current.payload;
+      const rows = (await g.rpc(
+        'update_draft_payload',
+        {
+          p_draft_id: draftId,
+          p_payload: next,
+          p_diff: diffPayloads(original, next).unified || null,
+          p_expected_updated_at: options.expectedUpdatedAt ?? null,
+        },
+        'rows',
+        { json: ['p_payload'] },
+      )) as Row[];
+      if (rows[0]) return mapDraft(rows[0]);
+      const after = await get(draftId);
+      if (!after) throw new HqStoreError('bozza non trovata', 'P0002');
+      if (after.status !== 'pending')
+        throw new HqStoreError('bozza già decisa: il contenuto non si modifica', '42501');
+      throw new HqStoreError(
+        "la bozza è cambiata nel frattempo (un'altra modifica o decisione): ricaricala prima di salvare",
+        '40001',
+      );
+    },
     // Lock morbido atomico: decide e scrive la stessa istruzione SQL (RPC lock_draft / unlock_draft).
     async lock(draftId, seconds) {
       await requireUser(g, 'lock');
@@ -432,6 +468,7 @@ function jobs(g: Gateway): JobQueueRepository {
         maxAttempts: input.maxAttempts,
         requiredCapabilities: input.requiredCapabilities,
         targetDeviceId: input.targetDeviceId ?? null,
+        targetUserId: input.targetUserId ?? null,
         source: input.source,
         dedupeKey: input.dedupeKey ?? null,
       });
@@ -1040,6 +1077,15 @@ function chat(g: Gateway): ChatRepository {
         casts: { p_workspace_id: 'uuid' },
       })) as Row[];
       return rows.map(mapChatUnread);
+    },
+    async claimReply(messageId, agentSlug) {
+      const status = await g.rpc(
+        'claim_chat_reply',
+        { p_message_id: messageId, p_agent_slug: agentSlug },
+        'scalar',
+        { casts: { p_message_id: 'uuid' } },
+      );
+      return ChatReplyClaimStatus.parse(status);
     },
   };
 }

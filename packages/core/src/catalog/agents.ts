@@ -180,7 +180,8 @@ const ENTRIES: ReadonlyArray<Omit<AgentCatalogEntry, 'phase1'>> = [
     prop: 'Cuffie da studio e microfono a condensatore',
     models: m('sonnet', 'sonnet'),
     outputFolder: '08_Audio e voce',
-    connectors: { required: ['elevenlabs'], optional: ['ghl'] },
+    // ElevenLabs facoltativo finché voiceover e vocali sono in arrivo: la configurazione (#38) non lo usa (decisione 132)
+    connectors: { required: [], optional: ['elevenlabs', 'ghl'] },
     system: false,
   },
   {

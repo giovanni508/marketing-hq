@@ -1623,7 +1623,11 @@ export class BackendService {
       this.store.clients.list(ws),
       this.store.drafts.list(ws, { status: ['pending'] }),
     ]);
-    const costs = parseRows(CostEntry, rows, numerics('units', 'costEstimatedEur', 'costActualEur'));
+    const costs = parseRows(
+      CostEntry,
+      rows,
+      numerics('units', 'costEstimatedEur', 'costActualEur', 'virtualCostUsd'),
+    );
     const entries: CostView[] = costs.map((entry) => ({
       entry,
       clientName: clients.find((x) => x.id === entry.clientId)?.name ?? null,
@@ -1647,6 +1651,17 @@ export class BackendService {
           (u.inputTokens * PRICE_EUR_PER_MTOK[t][0] + u.outputTokens * PRICE_EUR_PER_MTOK[t][1]) / 1_000_000;
         ai.set(t, row);
       }
+    // chiamate a Claude fuori dalle run (risposte tra agenti in chat, contratti 1.5): token nel registro, 0 €
+    for (const e of costs) {
+      if (e.service !== 'claude' || e.inputTokens == null || e.outputTokens == null) continue;
+      const t = tierOf(e.model ?? 'haiku');
+      const row = ai.get(t) ?? { inputTokens: 0, outputTokens: 0, eur: 0 };
+      row.inputTokens += e.inputTokens;
+      row.outputTokens += e.outputTokens;
+      row.eur +=
+        (e.inputTokens * PRICE_EUR_PER_MTOK[t][0] + e.outputTokens * PRICE_EUR_PER_MTOK[t][1]) / 1_000_000;
+      ai.set(t, row);
+    }
     return {
       capEur: settings.monthlySpendCapEur,
       spentMonthEur: await this.store.costs.monthTotalEur(ws, romeMonth(new Date())),

@@ -55,7 +55,23 @@ export const WorkspaceSettings = z.object({
    * su più clienti di Charles Xavier. Null o assente = non collegata (il report resta solo in HQ).
    */
   driveRootFolderId: z.string().min(1).nullable().optional(),
+  /**
+   * Persona proprietaria della casella Gmail che gli agenti leggono (contratti 1.4, decisione 130): il triage di
+   * Nina (#57) e ogni job che richiede Gmail girano solo sui computer di questa persona, e una run legge Gmail solo
+   * sul computer di questa persona. Null o assente = nessuna casella collegata: quei job non si mettono in coda.
+   * La imposta il Capo; deve essere un membro del workspace che opera (non Viewer).
+   */
+  mailboxOwnerUserId: Id.nullable().optional(),
   briefingTime: TimeOfDay.default('08:00'),
+  /**
+   * Risposte tra agenti in chat (contratti 1.5): un agente menzionato in un passaggio di consegne o in una domanda di
+   * un altro agente risponde una volta, con il modello leggero e senza strumenti. Acceso di default; lo cambia il Capo.
+   */
+  chatAgentReplies: z.boolean().default(true),
+  /** Tetto di risposte all'ora per il workspace (default 20, 0 = nessuna). */
+  chatRepliesPerHour: z.number().int().min(0).max(500).default(20),
+  /** Tetto di risposte ai messaggi di una stessa run (default 3, 0 = nessuna). */
+  chatRepliesPerRun: z.number().int().min(0).max(20).default(3),
   updatedAt: IsoDateTime,
 });
 export type WorkspaceSettings = z.infer<typeof WorkspaceSettings>;

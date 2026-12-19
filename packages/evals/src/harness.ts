@@ -119,7 +119,12 @@ export async function runSuite(options: HarnessOptions): Promise<SuiteReport> {
     if (!rootRef) throw new Error('fixture: cartella radice del cliente pilota mancante');
     drive.createRoot('Palestra Demo Pilota', rootRef.driveFolderId);
     const wsRoot = drive.createRoot('HQ Lab (workspace)', 'wsRootFolderEvals000');
-    await capo.workspaces.updateSettings(WS, { driveRootFolderId: wsRoot.id });
+    // Casella Gmail (decisione 130): proprietaria l'operatore che lancia i casi, ma Gmail resta escluso dalle run degli
+    // evals (le email dei casi arrivano nelle istruzioni, mai dalla casella vera di chi esegue gli evals).
+    await capo.workspaces.updateSettings(WS, {
+      driveRootFolderId: wsRoot.id,
+      mailboxOwnerUserId: U.operatore,
+    });
     for (const a of suite.agents) await capo.clients.setAgentEnabled(PILOT_CLIENT_ID, a.slug, true);
 
     const operatore = root.asUser(U.operatore);
@@ -132,6 +137,9 @@ export async function runSuite(options: HarnessOptions): Promise<SuiteReport> {
       drive,
       agents: registry,
       executor: recorder,
+      excludeConnectors: ['gmail'],
+      // gli evals non sono l'avvio dell'app: niente pulizia di %TEMP%
+      cleanupTempDirs: false,
       playbooks: new FsPlaybookProvider(options.playbooksDir ?? join(REPO_ROOT, 'playbooks')),
       ...(options.exec ? { exec: options.exec } : {}),
       ...(options.skipCliCheck ? { skipCliCheck: true } : {}),

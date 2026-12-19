@@ -39,7 +39,14 @@ import {
   guardStarted,
   readGuardLog,
 } from '../guard/files.ts';
+import {
+  GHL_READ_OPERATIONS,
+  GHL_READ_TOOL,
+  type GhlReadRule,
+  renderGhlReadsNote,
+} from '../guard/ghl-reads.ts';
 import { type ActionGuardPolicy, EXECUTION_NON_MCP_TOOLS, type ExpectedWriteCall } from '../guard/policy.ts';
+import { MAILBOX_CONNECTORS } from '../jobs/scheduler.ts';
 import {
   type McpReadTools,
   type McpServerNames,
@@ -81,8 +88,11 @@ export interface RunnerDeps {
   /** File: tutto ciò che il runner salva passa da qui (mai da Supabase). */
   drive: DriveClient;
   bus: EventBus;
-  /** Dove trovare manifest e prompt di base (di solito l'`AgentRegistry`). */
-  agents: { get(slug: string): LoadedAgent | undefined };
+  /**
+   * Dove trovare manifest e prompt di base (di solito l'`AgentRegistry`). Con `list`, l'orchestratore riceve anche lo
+   * stato della squadra (accensioni, automazioni, spie, spesa).
+   */
+  agents: { get(slug: string): LoadedAgent | undefined; list?(): LoadedAgent[] };
   playbooks?: PlaybookProvider;
   /**
    * Scrittura degli output su Drive (`driveOutputWriter` di @hq/drive): sottocartelle `AAAA-MM`, data nel fuso
@@ -122,6 +132,11 @@ export interface RunnerDeps {
    * se lancia un errore la run non parte, prima di qualsiasi presa in carico.
    */
   preflight?: () => Promise<void>;
+  /**
+   * Connettori che questo runner non concede mai alle run (es. gli evals: `['gmail']`, nessuna casella vera letta
+   * durante una valutazione). Si sommano alle esclusioni di ogni run.
+   */
+  excludeConnectors?: readonly string[];
   /** Verifica del collegamento Meta prima di ogni run che usa Meta. Senza, gli strumenti Meta sono esclusi. */
   metaConnection?: MetaConnectionProbe;
   /** Cartella di lavoro dei processi Claude Code (default: cwd). */
@@ -159,6 +174,11 @@ export interface LaunchRequest {
   /** Chi ha premuto Lancia (null per lo scheduler) e da quale computer. */
   launchedBy: Id | null;
   deviceId: Id | null;
+  /**
+   * Persona a cui appartiene il computer che esegue (nei job: chi ha preso il job, `JobHandlerContext.userId`).
+   * Serve alle caselle personali: Gmail si legge solo sul computer della proprietaria. Default: `launchedBy`.
+   */
+  deviceUserId?: Id | null;
   jobId?: Id | null;
   /**
    * Esegue una bozza approvata (azione reale via MCP): la run riceve solo lo strumento di scrittura di quella
@@ -202,7 +222,9 @@ export class RunnerRefusal extends Error {
     | 'meta_account_mismatch'
     | 'draft_not_executable'
     | 'spend_confirmation_required'
-    | 'no_write_tool';
+    | 'no_write_tool'
+    /** La run legge una casella personale (Gmail) ma non gira sul computer della proprietaria (decisione 130). */
+    | 'mailbox_owner_missing';
   constructor(code: RunnerRefusal['code'], message: string) {
     super(message);
     this.name = 'RunnerRefusal';
@@ -376,6 +398,8 @@ export class Runner {
     // Strumenti: solo letture (e, per una bozza approvata, il suo solo strumento di scrittura). Meta solo se il
     // collegamento attuale corrisponde all'ad account del cliente.
     const meta = await this.checkMeta(manifest, req.clientId);
+    const mailbox = await this.checkMailbox(manifest, automation, req);
+    const excludeConnectors = [...meta.exclude, ...mailbox.exclude, ...(this.d.excludeConnectors ?? [])];
     let realServerNames: readonly string[] = [];
     try {
       realServerNames = (await this.d.mcpServerList?.()) ?? [];
@@ -384,12 +408,25 @@ export class Runner {
     }
     const policies =
       this.d.mcpTools ?? policiesFromMaps(this.d.mcpServerNames ?? {}, this.d.mcpReadTools ?? {});
+    const guarded = this.d.executor.supportsActionGuard === true;
+    // Letture GHL (execute_operation solo con operazioni GET, sulla Location del cliente): solo nelle run che
+    // producono bozze, con la guardia attiva e un cliente con almeno una Location agganciata.
+    const ghlLocations =
+      !req.approvedDraftId && guarded && req.clientId && !excludeConnectors.includes('ghl')
+        ? (await store.clientExtras.listAccounts(req.clientId))
+            .filter((a) => a.service === 'ghl' && a.kind === 'location')
+            .map((a) => a.externalId)
+        : [];
     const tools = toolsForRun(manifest, policies, {
       approvedAction,
-      excludeConnectors: meta.exclude,
+      excludeConnectors,
       realServerNames,
+      ...(ghlLocations.length > 0 ? { guardedReads: { ghl: [GHL_READ_TOOL] } } : {}),
     });
-    const guarded = this.d.executor.supportsActionGuard === true;
+    const ghlReads: GhlReadRule | null =
+      tools.guardedReadNames.length > 0
+        ? { tools: tools.guardedReadNames, operationIds: [...GHL_READ_OPERATIONS], locationIds: ghlLocations }
+        : null;
 
     // Esecuzione: la scrittura si concede solo se la guardia può verificarla, identica alla bozza approvata.
     let expected: ExpectedWriteCall | null = null;
@@ -499,6 +536,7 @@ export class Runner {
           write: expected,
           // esecuzione: nessuno strumento non MCP (Read, Agent, WebFetch, Workflow… non servono a eseguire)
           nonMcpTools: approved ? [...EXECUTION_NON_MCP_TOOLS] : null,
+          ghlReads: approved ? null : ghlReads,
         };
         guard = await createActionGuard(policy);
       }
@@ -717,6 +755,7 @@ export class Runner {
           now: startedAt,
           // esecuzione: niente memoria, lezioni, playbook o materiali (contenuti non fidati)
           execution: Boolean(approved),
+          teamManifests: this.d.agents.list?.().map((a) => a.manifest) ?? null,
         },
       );
       await emit(
@@ -725,7 +764,10 @@ export class Runner {
       );
 
       if (meta.note) await emit('log', meta.note);
-      const system = buildSystemPrompt(ctx);
+      if (mailbox.note) await emit('log', mailbox.note);
+      const system = ghlReads
+        ? `${buildSystemPrompt(ctx)}\n\n${renderGhlReadsNote(ghlReads)}`
+        : buildSystemPrompt(ctx);
 
       const mcpCalls = new Set<string>();
       /** La guardia deve essere attiva: hook partito con la sessione e ogni chiamata MCP valutata. */
@@ -1150,6 +1192,37 @@ export class Runner {
    * attuale con gli ad account agganciati al cliente. Se Meta è obbligatorio e non corrisponde, la run non parte;
    * se è facoltativo, o il collegamento non si può verificare, gli strumenti Meta restano fuori dalla run.
    */
+  /**
+   * Caselle personali (Gmail, decisione 130): gli strumenti Gmail si concedono solo se la run gira sul computer della
+   * proprietaria della casella indicata dal Capo. Se la run ha bisogno di Gmail (l'automazione lo usa, o l'agente lo
+   * richiede senza automazione) e non è così, non parte; se Gmail è facoltativo (es. il briefing) si esclude.
+   */
+  private async checkMailbox(
+    manifest: LoadedAgent['manifest'],
+    automation: AutomationSpec | null,
+    req: LaunchRequest,
+  ): Promise<{ exclude: string[]; note: string | null }> {
+    const declared = MAILBOX_CONNECTORS.filter(
+      (c) => manifest.requires.mcp.includes(c) || manifest.requires.optionalMcp.includes(c),
+    );
+    if (declared.length === 0) return { exclude: [], note: null };
+    const owner = (await this.d.store.workspaces.getSettings(req.workspaceId)).mailboxOwnerUserId ?? null;
+    const runner = req.deviceUserId ?? req.launchedBy;
+    if (owner && runner === owner) return { exclude: [], note: null };
+    const needed = declared.filter((c) =>
+      automation ? automation.tools.includes(c) : manifest.requires.mcp.includes(c),
+    );
+    const why = owner
+      ? 'la run non gira sul computer della proprietaria della casella Gmail'
+      : 'il Capo non ha indicato di chi è la casella Gmail';
+    if (needed.length > 0)
+      throw new RunnerRefusal(
+        'mailbox_owner_missing',
+        `${manifest.name} legge la casella Gmail di una persona precisa e ${why}: la run non parte`,
+      );
+    return { exclude: declared, note: `Gmail escluso dalla run: ${why}.` };
+  }
+
   private async checkMeta(
     manifest: LoadedAgent['manifest'],
     clientId: Id | null,

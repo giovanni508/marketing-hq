@@ -12,6 +12,7 @@ import type {
 import { ACTION_GUARD_SCRIPT } from '../guard/files.ts';
 import { resolveSpawnTarget } from './spawn-command.ts';
 import { newParseState, parseStreamLine } from './stream-json.ts';
+import { markRunDirActive, markRunDirDone } from './temp-cleanup.ts';
 
 export interface LocalCliExecutorOptions {
   /** Eseguibile del CLI (default: `HQ_CLAUDE_BIN` oppure `claude` nel PATH). */
@@ -194,10 +195,15 @@ export function buildClaudeArgs(
   }
   if (options.disableSlashCommands !== false) args.push('--disable-slash-commands');
   if (request.systemPrompt.trim()) {
-    if (files.systemPromptFile) args.push('--append-system-prompt-file', files.systemPromptFile);
-    else args.push('--append-system-prompt', request.systemPrompt);
+    const replace = request.systemPromptMode === 'replace';
+    if (files.systemPromptFile)
+      args.push(replace ? '--system-prompt-file' : '--append-system-prompt-file', files.systemPromptFile);
+    else args.push(replace ? '--system-prompt' : '--append-system-prompt', request.systemPrompt);
   }
-  if (request.allowedTools.length > 0) args.push(...listArgs('--allowedTools', request.allowedTools));
+  if (request.noTools) {
+    // nessuno strumento integrato e nessun server MCP (nessuna `--mcp-config`): restano i divieti e la guardia
+    args.push('--tools', '', '--strict-mcp-config');
+  } else if (request.allowedTools.length > 0) args.push(...listArgs('--allowedTools', request.allowedTools));
   const denied = [
     ...new Set([
       ...(options.disallowedTools ?? DEFAULT_DISALLOWED_TOOLS),
@@ -360,7 +366,10 @@ export class LocalCliExecutor implements ClaudeExecutor {
     // %TEMP% del profilo, che eredita i permessi del solo utente); i file sono in sola lettura (0400: su Windows
     // l'attributo "sola lettura"): le impostazioni con la guardia non si modificano durante la run.
     const tmp = mkdtempSync(join(tmpdir(), 'hq-run-'));
+    // run in corso: la pulizia all'avvio di un altro runtime nello stesso processo non la tocca
+    markRunDirActive(tmp);
     const cleanup = () => {
+      markRunDirDone(tmp);
       try {
         // Su Windows un file ancora aperto dal processo che si sta chiudendo dà EBUSY/EPERM: qualche tentativo.
         rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
