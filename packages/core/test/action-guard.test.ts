@@ -300,3 +300,47 @@ describe('chiamata attesa dalla bozza approvata', () => {
     });
   });
 });
+
+describe('Location GHL: solo gli account di tipo "location"', () => {
+  const action = { id: 'richiesta-recensione', mcpOperations: ['send-a-new-message'] };
+  const payload = {
+    contactId: 'c_1',
+    testo: 'Ciao',
+    mcp: {
+      operationId: 'send-a-new-message',
+      params: { body: { type: 'SMS', contactId: 'c_1', message: 'Ciao' } },
+    },
+  };
+  const build = (accounts: Array<{ service: string; kind: string; externalId: string }>, mcp = payload.mcp) =>
+    buildExpectedWriteCall({
+      draft: { id: DRAFT, payload: { ...payload, mcp } } as never,
+      action,
+      writeTool: 'execute_operation',
+      toolNames: ['mcp__ghl__execute_operation'],
+      accounts,
+    });
+
+  it('un account GHL di altro tipo non vale come Location: con un solo "user" la chiamata non è verificabile', () => {
+    const r = build([{ service: 'ghl', kind: 'user', externalId: 'usr_1' }]);
+    expect(r.ok).toBe(false);
+    expect(JSON.stringify(r)).toMatch(/Location/);
+  });
+
+  it('con una Location e un altro account GHL, la Location è quella unica e non c’è ambiguità', () => {
+    const r = build([
+      { service: 'ghl', kind: 'user', externalId: 'usr_1' },
+      { service: 'ghl', kind: 'location', externalId: 'loc_demo_001' },
+    ]);
+    expect(r).toMatchObject({ ok: true });
+    expect(r.ok && r.call.input.locationId).toBe('loc_demo_001');
+    // l'id di un account non-Location non è una destinazione valida nemmeno se indicato
+    const bad = build(
+      [
+        { service: 'ghl', kind: 'user', externalId: 'usr_1' },
+        { service: 'ghl', kind: 'location', externalId: 'loc_demo_001' },
+      ],
+      { ...payload.mcp, locationId: 'usr_1' } as never,
+    );
+    expect(bad.ok).toBe(false);
+  });
+});

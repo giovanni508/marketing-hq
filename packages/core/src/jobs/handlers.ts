@@ -1,6 +1,7 @@
 import type { ActivityEvent, Id, JobKind } from '../contracts/index.ts';
 import { dbSizeLevel, SUPABASE_FREE_DB_LIMIT_BYTES } from '../defaults/index.ts';
 import { type Runner, RunnerRefusal } from '../runner/runner.ts';
+import { createPublishHandler, type PublisherDeps } from '../social/publisher.ts';
 import type { HqStore } from '../store/extensions.ts';
 import { type JobHandler, JobSkipped } from './worker.ts';
 
@@ -100,11 +101,14 @@ export function createDefaultHandlers(deps: {
   runner: Runner;
   store: HqStore;
   now?: () => Date;
+  /** Pubblicazione dei post programmati (job `publish`): porta Meta, agenti, bus. Senza, il job non è gestito qui. */
+  publish?: PublisherDeps;
 }): Partial<Record<JobKind, JobHandler>> {
   const run = createRunnerHandler(deps.runner);
   return {
     agent_run: run,
     automation: run,
     heartbeat: createHeartbeatHandler({ store: deps.store, now: deps.now }),
+    ...(deps.publish ? { publish: createPublishHandler(deps.publish) } : {}),
   };
 }

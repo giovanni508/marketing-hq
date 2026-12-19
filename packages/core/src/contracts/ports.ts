@@ -431,6 +431,11 @@ export interface JobQueueRepository {
   fail(jobId: Id, deviceId: Id, error: string, retryInSeconds?: number): Promise<Job>;
   cancel(jobId: Id): Promise<Job>;
   releaseExpiredLeases(): Promise<number>;
+  /**
+   * Chiude come `failed` (`needs_device`, con un evento `job.needs_device` nel feed) i job mai presi da nessun
+   * computer entro `maxAgeSeconds` (RPC `expire_unclaimed_jobs`): non restano in coda per sempre.
+   */
+  expireUnclaimed(workspaceId: Id, maxAgeSeconds?: number): Promise<Job[]>;
 }
 
 export interface MemoryRepository {

@@ -35,7 +35,12 @@ const errorOf = async (p: Promise<unknown>): Promise<string> => {
 };
 
 const newDraft = (
-  extra: Partial<{ level: 'draft' | 'action' | 'spend'; isPublication: boolean; runId: string }> = {},
+  extra: Partial<{
+    level: 'draft' | 'action' | 'spend';
+    isPublication: boolean;
+    runId: string;
+    payload: Record<string, unknown>;
+  }> = {},
 ) =>
   operatore.drafts.create({
     workspaceId: WS,
@@ -49,7 +54,7 @@ const newDraft = (
     rationale: 'Test',
     estimatedImpact: null,
     estimatedCostEur: null,
-    payload: { testo: 'Grazie!' },
+    payload: (extra.payload ?? { testo: 'Grazie!' }) as never,
     originalPayload: null,
     diff: null,
     status: 'pending',
@@ -814,5 +819,31 @@ describe('allineamenti con il frontend', () => {
     });
     expect(edited.diff).toMatch(/^--- originale\n\+\+\+ modificato\n@@/);
     expect(edited.diff).toContain('+  "testo": "Grazie di cuore!"');
+  });
+});
+
+describe('modifica di una bozza con una chiamata MCP annidata', () => {
+  const mcp = (message: string) => ({
+    operationId: 'send-a-new-message',
+    params: { body: { type: 'SMS', contactId: 'c_1', message } },
+  });
+  it('il testo modificato riallinea mcp.params.body.message; una modifica incoerente è rifiutata con un messaggio chiaro', async () => {
+    const d = await newDraft({ payload: { contactId: 'c_1', testo: 'Ciao', mcp: mcp('Ciao') } });
+    const edited = await capo.drafts.decide(d.id, {
+      status: 'edited',
+      payload: { contactId: 'c_1', testo: 'Ciao Giulia!', mcp: mcp('Ciao') },
+    });
+    expect(edited.payload).toMatchObject({ testo: 'Ciao Giulia!', mcp: mcp('Ciao Giulia!') });
+    expect(edited.diff).toContain('Ciao Giulia!');
+    const e = await newDraft({ payload: { contactId: 'c_1', testo: 'Ciao', mcp: mcp('Ciao') } });
+    expect(
+      await errorOf(
+        capo.drafts.decide(e.id, {
+          status: 'edited',
+          payload: { contactId: 'c_1', testo: 'Ciao', mcp: mcp('Visita il nostro sito') },
+        }),
+      ),
+    ).toMatch(/incoerente.*testo/);
+    expect(await capo.drafts.get(e.id)).toMatchObject({ status: 'pending' });
   });
 });

@@ -164,7 +164,11 @@ async function guard(
 
 /** GHL protetto: account agganciato al cliente per ogni chiamata, bozza approvata per le azioni reali. */
 export function guardGhl(inner: GhlPort, ctx: GuardContext): GhlPort {
-  const t = (locationId: string): GateTarget => ({ service: 'ghl', externalId: locationId });
+  const t = (locationId: string): GateTarget => ({
+    service: 'ghl',
+    externalId: locationId,
+    kind: 'location',
+  });
   return {
     async listReviews(input) {
       await guard(ctx, t(input.locationId), null);

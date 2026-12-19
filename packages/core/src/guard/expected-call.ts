@@ -184,7 +184,10 @@ const SHAPES: Record<
       return 'manca operationId nella chiamata approvata';
     if (mcp.params !== undefined && !isObj(mcp.params))
       return 'params della chiamata approvata non è un oggetto';
-    const linked = accounts.filter((a) => a.service === 'ghl').map((a) => a.externalId);
+    // solo le Location: un altro account GHL del cliente (utente, agenzia) non è una destinazione valida
+    const linked = accounts
+      .filter((a) => a.service === 'ghl' && a.kind === 'location')
+      .map((a) => a.externalId);
     const shown = [mcp.locationId, payload.locationId].filter((x) => x !== undefined);
     if (shown.some((x) => typeof x !== 'string')) return 'Location non valida';
     if (new Set(shown).size > 1) return 'due Location diverse nella bozza';

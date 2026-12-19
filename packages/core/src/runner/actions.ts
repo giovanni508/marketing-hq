@@ -23,6 +23,18 @@ export type ActionHandler = (input: {
   idempotencyKey: string;
 }) => Promise<{ result: JsonValue; driveLinks?: DriveLink[] }>;
 
+/**
+ * L'esecutore non sa se l'azione è avvenuta (timeout dopo l'invio, risposta persa). Con un servizio senza
+ * idempotenza un nuovo tentativo potrebbe duplicarla: la bozza va in "da verificare" (`executionUnverifiedAt`) e
+ * solo il Capo la chiude (`confirmExecutionOutcome`).
+ */
+export class AmbiguousOutcomeError extends Error {
+  constructor(message: string, options?: { cause?: unknown }) {
+    super(message, options);
+    this.name = 'AmbiguousOutcomeError';
+  }
+}
+
 export interface ApprovedActionExecutorDeps {
   store: HqStore;
   bus: EventBus;
@@ -30,6 +42,11 @@ export interface ApprovedActionExecutorDeps {
   /** Un handler per ogni azione reale, chiave `"<agente>.<azione>"`. */
   handlers: Record<string, ActionHandler>;
   gate?: ActionGate;
+  /**
+   * Azioni (`"<agente>.<azione>"`) il cui servizio NON ha idempotenza (es. pubblicare un post su Meta): una presa in
+   * carico scaduta senza esito non si riprende, diventa "da verificare".
+   */
+  nonIdempotentActions?: readonly string[];
   now?: () => Date;
 }
 
@@ -70,7 +87,9 @@ export class ApprovedActionExecutor {
     const handler = this.d.handlers[`${draft.agentSlug}.${draft.actionId}`];
     if (!handler) throw new Error(`nessun esecutore registrato per ${draft.agentSlug}.${draft.actionId}`);
 
-    const claimed = await store.drafts.claimExecution(draft.id);
+    const claimed = await store.drafts.claimExecution(draft.id, 300, {
+      idempotent: !(this.d.nonIdempotentActions ?? []).includes(`${draft.agentSlug}.${draft.actionId}`),
+    });
     if (!claimed) {
       const now = await store.drafts.get(draft.id);
       if (now?.status === 'executed')
@@ -82,8 +101,9 @@ export class ApprovedActionExecutor {
       throw new GateError({
         allowed: false,
         code: 'draft_not_claimed',
-        reason:
-          (now?.executionAttempts ?? 0) >= MAX_EXECUTION_ATTEMPTS
+        reason: now?.executionUnverifiedAt
+          ? `esito dell'esecuzione da verificare (${now.executionUnverifiedNote ?? 'esito ignoto'}): nessun nuovo tentativo finché il Capo non conferma com'è andata`
+          : (now?.executionAttempts ?? 0) >= MAX_EXECUTION_ATTEMPTS
             ? `tentativi di esecuzione esauriti (${MAX_EXECUTION_ATTEMPTS}): serve una nuova bozza`
             : "un'altra esecuzione di questa bozza è in corso: non si duplica",
       });
@@ -91,6 +111,7 @@ export class ApprovedActionExecutor {
 
     let outcome: Awaited<ReturnType<ActionHandler>>;
     let ok = true;
+    let unverified: { note: string } | undefined;
     try {
       outcome = await handler({
         draft: claimed,
@@ -100,6 +121,10 @@ export class ApprovedActionExecutor {
       });
     } catch (e) {
       ok = false;
+      if (e instanceof AmbiguousOutcomeError)
+        unverified = {
+          note: `${e.message}. Controlla sul servizio se l'azione è avvenuta, poi conferma l'esito: nessun nuovo tentativo prima`,
+        };
       outcome = {
         result: {
           errore: (e as Error).message,
@@ -113,6 +138,7 @@ export class ApprovedActionExecutor {
       ok,
       executionResult: outcome.result,
       driveLinks: outcome.driveLinks,
+      ...(unverified ? { unverified } : {}),
     });
     try {
       await store.collaboration.logActivity({

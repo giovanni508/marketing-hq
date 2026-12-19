@@ -1,0 +1,259 @@
+import {
+  createPublishHandler,
+  FakeMetaAdsPort,
+  type Job,
+  type JobHandlerContext,
+  JobQueue,
+  JobSkipped,
+  type MetaAdsPort,
+  type PublisherDeps,
+  PublishRejectedError,
+  SocialFlowError,
+  schedulePlanPublications,
+} from '@hq/core';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { CLIENT, createWorld, DEVICE, U, type World, WS } from './world.ts';
+
+/**
+ * Pubblicazione dei post programmati con le porte finte: nessuna chiamata reale a Meta. Le fixture di prova hanno
+ * Tony Stark con l'azione `pubblica-post` (operation meta-ads.publishPost): lo stesso schema di Wanda Maximoff.
+ */
+let w: World;
+beforeAll(async () => {
+  w = await createWorld();
+  await w.root.db.pg.query(
+    `insert into client_accounts (workspace_id, client_id, service, kind, external_id, label)
+     values ($1, $2, 'meta-ads', 'page', 'page_demo_001', 'Pagina Facebook demo')`,
+    [WS, CLIENT],
+  );
+});
+afterAll(async () => {
+  await w.close();
+});
+
+const AGENT = { agentSlug: 'tony-stark', actionId: 'pubblica-post' };
+let periodN = 0;
+
+/** Piano portato fino ai contenuti approvati dal Capo (cliente compreso), con voci Facebook e Instagram. */
+async function approvedPlan(
+  items?: Array<{ ref: string; date: string; time?: string; channels: Array<'facebook' | 'instagram'> }>,
+) {
+  const period = `2028-${String(++periodN).padStart(2, '0')}`;
+  const plan = await w.operatore.social.createPlan({ workspaceId: WS, clientId: CLIENT, period });
+  await w.operatore.social.addVersion({
+    workspaceId: WS,
+    planId: plan.id,
+    items: (
+      items ?? [
+        { ref: 'p1', date: '2028-02-10', time: '10:00', channels: ['facebook'] },
+        { ref: 'p2', date: '2028-02-12', channels: ['facebook', 'instagram'] },
+        { ref: 'p3', date: '2028-02-14', channels: ['instagram'] },
+      ]
+    ).map((i) => ({
+      ...i,
+      format: 'post' as const,
+      theme: `Tema ${i.ref}`,
+      copy: `Testo del post ${i.ref}`,
+      visualBrief: '',
+    })),
+    clientFeedback: null,
+    createdByAgent: 'wanda-maximoff',
+    createdBy: U.operatore,
+  });
+  await w.operatore.social.transition(plan.id, 'internal_review');
+  await w.manager.social.transition(plan.id, 'internal_approved');
+  await w.operatore.social.transition(plan.id, 'client_review');
+  await w.manager.social.transition(plan.id, 'client_approved');
+  await w.manager.social.transition(plan.id, 'production');
+  await w.operatore.social.transition(plan.id, 'content_review');
+  await w.capo.social.transition(plan.id, 'content_approved');
+  return plan.id;
+}
+
+const enqueueVia =
+  (store = w.capo) =>
+  (input: Parameters<typeof store.jobs.enqueue>[0]) =>
+    new JobQueue({ jobs: store.jobs }).enqueue(input);
+
+const deps = (meta: MetaAdsPort, now: Date, store = w.operatore): PublisherDeps => ({
+  store,
+  agents: w.registry,
+  bus: w.bus,
+  meta,
+  now: () => now,
+  ...AGENT,
+});
+const ctx = (): JobHandlerContext => ({
+  workspaceId: WS,
+  deviceId: DEVICE.operatore,
+  userId: U.operatore,
+  signal: new AbortController().signal,
+});
+const schedule = (planId: string) =>
+  schedulePlanPublications(
+    { ...deps(new FakeMetaAdsPort(), new Date(), w.capo), enqueue: enqueueVia() },
+    planId,
+  );
+const run = (d: PublisherDeps, job: Job | null) => {
+  if (!job) throw new Error('job mancante');
+  return createPublishHandler(d)(job, ctx());
+};
+/** Ids di Meta unici tra i test (il vincolo `unique (channel, external_id)` è globale). */
+const suffixed = (inner: FakeMetaAdsPort, tag: string): MetaAdsPort =>
+  Object.assign(Object.create(inner), {
+    publishPost: async (input: Parameters<MetaAdsPort['publishPost']>[0]) => {
+      const r = await inner.publishPost(input);
+      return { externalId: `${r.externalId}_${tag}`, url: `${r.url}?${tag}` };
+    },
+  });
+const ON = new Date('2028-02-10T10:00:00+01:00');
+const feed = async (type: string) =>
+  (await w.capo.collaboration.listActivity(WS, { limit: 100 })).filter((a) => a.type === type);
+
+describe('programmazione dei post dal piano approvato', () => {
+  it('solo Facebook: post, bozza approvata dal Capo e job alla data e ora del piano; richiamabile senza doppioni', async () => {
+    const planId = await approvedPlan();
+    const scheduled = await schedule(planId);
+    expect(scheduled.map((s) => s.post.itemRef)).toEqual(['p1', 'p2']); // p3 è solo Instagram
+    const p1 = scheduled[0]!;
+    // 10:00 a Roma a febbraio = 09:00 UTC; senza orario, le 10:00
+    expect(p1.post.scheduledAt).toBe('2028-02-10T09:00:00.000Z');
+    expect(scheduled[1]!.post.scheduledAt).toBe('2028-02-12T09:00:00.000Z');
+    expect(p1.post).toMatchObject({
+      status: 'scheduled',
+      channel: 'facebook',
+      approvedBy: U.giovanni,
+      caption: 'Testo del post p1',
+    });
+    expect(p1.draft).toMatchObject({ status: 'approved', isPublication: true, decidedBy: U.giovanni });
+    expect(p1.job).toMatchObject({ kind: 'publish', status: 'queued', runAt: '2028-02-10T09:00:00.000Z' });
+    expect(p1.draft.payload).toMatchObject({
+      channel: 'facebook',
+      pageOrIgId: 'page_demo_001',
+      postId: p1.post.id,
+    });
+    const again = await schedule(planId);
+    expect(again.map((s) => s.draft.id)).toEqual(scheduled.map((s) => s.draft.id));
+    expect(again.every((s) => s.job === null)).toBe(true); // stessa chiave: nessun job doppio
+    expect(await w.capo.social.listPosts(planId)).toHaveLength(2);
+  });
+
+  it('un piano non approvato dal Capo non programma nulla', async () => {
+    const period = `2029-${String(++periodN).padStart(2, '0')}`;
+    const plan = await w.operatore.social.createPlan({ workspaceId: WS, clientId: CLIENT, period });
+    const err = await schedule(plan.id).catch((e) => e);
+    expect(err).toBeInstanceOf(SocialFlowError);
+    expect(err.message).toMatch(/content_approved/);
+  });
+});
+
+describe('job di pubblicazione', () => {
+  it('pubblica una volta sola: post registrato con link, data e approvatore; piano "published" a fine lavoro', async () => {
+    const planId = await approvedPlan();
+    const [a, b] = await schedule(planId);
+    const meta = new FakeMetaAdsPort();
+    expect(await run(deps(meta, ON), a!.job)).toMatchObject({ esito: 'pubblicato' });
+    const posted = (await w.capo.social.listPosts(planId)).find((p) => p.id === a!.post.id);
+    expect(posted).toMatchObject({
+      status: 'published',
+      approvedBy: U.giovanni,
+      externalId: 'sim_facebook_0001',
+      publishedUrl: 'https://example.com/simulato/facebook/1',
+    });
+    expect(posted?.publishedAt).toBeTruthy();
+    expect(await w.capo.drafts.get(a!.draft.id)).toMatchObject({ status: 'executed' });
+    expect((await w.capo.social.listPosts(planId)).length).toBe(2);
+    expect(await w.capo.socialReader.getPlan(planId)).toMatchObject({ status: 'publishing' });
+    // richiamato (retry del job, secondo computer): niente doppione
+    expect(await run(deps(meta, ON), a!.job)).toMatchObject({ esito: 'già pubblicato' });
+    expect(meta.calls.filter((c) => c.method === 'publishPost')).toHaveLength(1);
+    // ultimo post: il piano è pubblicato
+    await run(deps(meta, new Date('2028-02-12T10:00:00+01:00')), b!.job);
+    expect(await w.capo.socialReader.getPlan(planId)).toMatchObject({ status: 'published' });
+    expect((await feed('social.published')).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('prima della data e ora del piano non pubblica', async () => {
+    const planId = await approvedPlan();
+    const [a] = await schedule(planId);
+    const meta = new FakeMetaAdsPort();
+    await expect(run(deps(meta, new Date('2028-02-10T08:00:00+01:00')), a!.job)).rejects.toThrow(
+      /troppo presto/,
+    );
+    expect(meta.calls).toHaveLength(0);
+    expect(await w.capo.drafts.get(a!.draft.id)).toMatchObject({ status: 'approved', executionAttempts: 0 });
+  });
+
+  it('errore certo di Meta: avviso in Caverna e nuovo tentativo senza duplicati', async () => {
+    const planId = await approvedPlan();
+    const [a] = await schedule(planId);
+    const inner = new FakeMetaAdsPort();
+    const wrapped = suffixed(inner, 'flaky');
+    let first = true;
+    const flaky: MetaAdsPort = Object.assign(Object.create(inner), {
+      publishPost: async (input: Parameters<MetaAdsPort['publishPost']>[0]) => {
+        if (first) {
+          first = false;
+          throw new PublishRejectedError('(#200) token scaduto');
+        }
+        return wrapped.publishPost(input);
+      },
+    });
+    await expect(run(deps(flaky, ON), a!.job)).rejects.toThrow();
+    expect((await w.capo.social.listPosts(planId)).find((p) => p.id === a!.post.id)).toMatchObject({
+      status: 'failed',
+      attempts: 1,
+    });
+    const alerts = (await feed('social.publish_failed')).filter((e) => e.subject?.id === a!.post.id);
+    expect(alerts[0]?.summary).toMatch(/non riuscita.*token scaduto/);
+    expect(await w.capo.drafts.get(a!.draft.id)).toMatchObject({
+      status: 'failed',
+      executionUnverifiedAt: null,
+    });
+    // il job riprova: stessa bozza, stessa chiave
+    await run(deps(flaky, ON), a!.job);
+    expect(inner.calls.filter((c) => c.method === 'publishPost')).toHaveLength(1);
+    expect((await w.capo.social.listPosts(planId)).find((p) => p.id === a!.post.id)).toMatchObject({
+      status: 'published',
+      lastError: null,
+    });
+  });
+
+  it('esito ignoto (timeout): da verificare, nessun ritentativo finché il Capo non conferma; poi si chiude senza doppioni', async () => {
+    const planId = await approvedPlan();
+    const [a] = await schedule(planId);
+    const inner = new FakeMetaAdsPort();
+    const timeout: MetaAdsPort = Object.assign(Object.create(inner), {
+      publishPost: async () => {
+        throw new Error('ETIMEDOUT dopo l’invio');
+      },
+    });
+    await expect(run(deps(timeout, ON), a!.job)).rejects.toBeInstanceOf(JobSkipped);
+    const d = await w.capo.drafts.get(a!.draft.id);
+    expect(d?.executionUnverifiedAt).toBeTruthy();
+    expect((await feed('social.publish_unverified')).some((e) => e.subject?.id === a!.post.id)).toBe(true);
+    // il job rilanciato non pubblica: il servizio non ha idempotenza
+    await expect(run(deps(inner, ON), a!.job)).rejects.toBeInstanceOf(JobSkipped);
+    expect(inner.calls).toHaveLength(0);
+    // il Capo ha controllato la Pagina: il post non c'è, si può ritentare
+    await w.capo.drafts.confirmExecutionOutcome(a!.draft.id, 'not_executed', 'nessun post sulla Pagina');
+    await run(deps(suffixed(inner, 'dopoverifica'), ON), a!.job);
+    expect(inner.calls.filter((c) => c.method === 'publishPost')).toHaveLength(1);
+    expect((await w.capo.social.listPosts(planId)).find((p) => p.id === a!.post.id)?.status).toBe(
+      'published',
+    );
+  });
+
+  it('Instagram non è pubblicabile dal connettore Meta: il job si chiude senza chiamare nulla', async () => {
+    const planId = await approvedPlan([
+      { ref: 'ig', date: '2028-02-10', time: '10:00', channels: ['facebook'] },
+    ]);
+    const [a] = await schedule(planId);
+    // post che nel frattempo risulta Instagram (dato modificato a mano)
+    await w.root.db.pg.query(`alter table social_posts disable trigger user`);
+    await w.root.db.pg.query(`update social_posts set channel = 'instagram' where id = $1`, [a!.post.id]);
+    const meta = new FakeMetaAdsPort();
+    await expect(run(deps(meta, ON), a!.job)).rejects.toBeInstanceOf(JobSkipped);
+    expect(meta.calls).toHaveLength(0);
+  });
+});

@@ -103,6 +103,11 @@ export interface RunnerDeps {
    * Senza, la stima è ignota e ogni invio chiede la conferma del Capo (si fallisce chiusi).
    */
   messageCost?: (q: { service: 'ghl'; segments: number }) => { eur: number | null; unverified: boolean };
+  /**
+   * Controllo prima di ogni esecuzione (es. versione minima di Claude Code, `assertClaudeVersion` di @hq/runtime):
+   * se lancia un errore la run non parte, prima di qualsiasi presa in carico.
+   */
+  preflight?: () => Promise<void>;
   /** Verifica del collegamento Meta prima di ogni run che usa Meta. Senza, gli strumenti Meta sono esclusi. */
   metaConnection?: MetaConnectionProbe;
   /** Cartella di lavoro dei processi Claude Code (default: cwd). */
@@ -228,6 +233,7 @@ export class Runner {
 
   async launch(req: LaunchRequest): Promise<LaunchResult> {
     const { store } = this.d;
+    await this.d.preflight?.();
     const loaded = this.d.agents.get(req.agentSlug);
     if (!loaded) throw new RunnerRefusal('agent_unknown', `agente "${req.agentSlug}" non installato`);
     const manifest = loaded.manifest;
