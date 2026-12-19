@@ -160,6 +160,7 @@ _Chiuse nel blocco di integrazione (`feat/integrazione`, decisioni 36–55)._
 | Revisore interno con rubrica completa e dati della run; regola unica di Fase 1 (ogni automazione in arrivo rifiutata); catalogo dai manifest | `fix/revisore-interno` → `review/revisore-interno` | ✅ revisionato (fixes nel perimetro, voto non dettabile dai dati, tagli segnalati) e unito su `main` (`136f65c`) |
 | Terzo giro di evals reali (solo Clark Kent) | — | ✅ 1/3 (`docs/evals/2026-12-19_reale_clark.md`): criteri sotto soglia scesi a 3; primo tentativo sprecato sul formato; revisore pignolo sullo stile. 1,15 M token in / 43 k out |
 | Formato tollerante e calibrazione del revisore sui descrittori | `fix/formato-calibrazione` | 🔨 al lavoro (architetto) |
+| Quarto giro di evals reali (solo Clark Kent) | — | 🕒 approvato da Giovanni, parte dopo revisione e merge di `fix/formato-calibrazione` |
 
 ## Richieste al core dagli evals reali (in coda)
 
