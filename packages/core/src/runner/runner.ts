@@ -16,6 +16,8 @@ import {
   type HqEventOf,
   type HqEventType,
   type Id,
+  isActionActive,
+  isAutomationActive,
   type JsonObject,
   type JsonValue,
   type MetaConnectionProbe,
@@ -190,6 +192,8 @@ export class RunnerRefusal extends Error {
     | 'agent_not_active'
     | 'agent_off_for_client'
     | 'automation_unknown'
+    | 'automation_not_active'
+    | 'action_not_active'
     | 'no_client'
     | 'meta_account_mismatch'
     | 'draft_not_executable'
@@ -274,7 +278,18 @@ export class Runner {
           'automation_unknown',
           `automazione "${req.automationId}" non nel manifest di ${manifest.name}`,
         );
+      // Fase 1: un'automazione "in arrivo" non parte, nemmeno da un lancio manuale (fallisce chiuso)
+      if (!isAutomationActive(manifest, automation))
+        throw new RunnerRefusal(
+          'automation_not_active',
+          `l'automazione "${automation.name}" di ${manifest.name} è "in arrivo" in Fase 1: non si può lanciare`,
+        );
     }
+    if (req.actionId && !isActionActive(manifest, req.actionId))
+      throw new RunnerRefusal(
+        'action_not_active',
+        `l'azione "${req.actionId}" di ${manifest.name} non è attiva in Fase 1: non si può lanciare`,
+      );
     // Esecuzione di una bozza approvata: stessa bozza, stesso agente, cliente e workspace; gate prima di tutto.
     let approved: Draft | null = null;
     let approvedAction: ActionSpec | null = null;
@@ -291,6 +306,11 @@ export class Runner {
         throw new RunnerRefusal(
           'draft_not_executable',
           'la bozza da eseguire non esiste o non è di questo agente, cliente e workspace',
+        );
+      if (!isActionActive(manifest, approvedAction.id))
+        throw new RunnerRefusal(
+          'action_not_active',
+          `l'azione "${approvedAction.name}" di ${manifest.name} non è attiva in Fase 1: la bozza non si esegue`,
         );
       // schema completo dell'azione, anche dentro `mcp` (es. status "PAUSED"): si fallisce chiusi prima di tutto
       try {
@@ -835,7 +855,8 @@ export class Runner {
         level,
         agentSlug: manifest.id,
         automationId: automation?.id ?? null,
-        actions: manifest.actions,
+        // nel protocollo di consegna solo le azioni attive in Fase 1 (le altre farebbero rifare la consegna)
+        actions: manifest.actions.filter((a) => isActionActive(manifest, a.id)),
         selfAssessment: manifest.models.critique !== null,
         rubric: manifest.eval.rubric,
         minScore: rules.minScore,

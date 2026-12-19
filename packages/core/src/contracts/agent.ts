@@ -246,3 +246,26 @@ export const AgentManifest = z
   });
 export type AgentManifest = z.infer<typeof AgentManifest>;
 export type AgentManifestInput = z.input<typeof AgentManifest>;
+
+/** Un'automazione si lancia in Fase 1 solo se l'agente e l'automazione sono `active` nel manifest. */
+export function isAutomationActive(
+  manifest: Pick<AgentManifest, 'phase1'>,
+  automation: Pick<AutomationSpec, 'phase1'> | null | undefined,
+): boolean {
+  return manifest.phase1 === 'active' && automation?.phase1 === 'active';
+}
+
+/**
+ * Un'azione è attiva in Fase 1 se l'agente è attivo e almeno un'automazione attiva la usa (`actionId`); un'azione
+ * che nessuna automazione dichiara segue l'agente. Un'azione usata solo da automazioni "in arrivo" (es. gli SMS di
+ * `natasha-romanoff.solleciti-insoluti`) non si lancia, non diventa bozza e non si esegue.
+ */
+export function isActionActive(
+  manifest: Pick<AgentManifest, 'phase1' | 'actions' | 'automations'>,
+  actionId: string,
+): boolean {
+  if (manifest.phase1 !== 'active') return false;
+  if (!manifest.actions.some((a) => a.id === actionId)) return false;
+  const users = manifest.automations.filter((a) => a.actionId === actionId);
+  return users.length === 0 || users.some((a) => a.phase1 === 'active');
+}

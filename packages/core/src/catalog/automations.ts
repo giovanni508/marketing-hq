@@ -1,12 +1,13 @@
 import type { TriggerSpec } from '../contracts/agent.ts';
 import type { ActionLevel, Phase1Status } from '../contracts/common.ts';
+import { MANIFEST_PHASE1 } from './phase1.ts';
 
 /**
  * Catalogo delle 76 automazioni (docs/AUTOMAZIONI.md), con trigger normalizzati.
  * I cron sono default ragionevoli (fuso Europe/Rome) per le voci "ogni giorno", "settimanale", ecc.:
  * i manifest possono cambiarli, gli id e i numeri no.
- * Attive in Fase 1: le ★ (Tony Stark, Clark Kent, Charles Xavier, health-check di Victor Stone)
- * più valutazione delle run (73) e classificazione per settore (75) di Alfred.
+ * Lo stato di Fase 1 viene dai manifest (`phase1.ts`, generato con `pnpm --filter @hq/core catalog:phase1`): un'automazione
+ * che nessun manifest dichiara è "in arrivo" (decisione 115).
  */
 export interface AutomationCatalogEntry {
   number: number;
@@ -21,7 +22,7 @@ export interface AutomationCatalogEntry {
   phase1: Phase1Status;
 }
 
-type Row = [number, string, string, string, string, TriggerSpec, string[], ActionLevel, boolean?];
+type Row = [number, string, string, string, string, TriggerSpec, string[], ActionLevel];
 
 const S = (cron: string): TriggerSpec => ({ type: 'schedule', cron, timezone: 'Europe/Rome' });
 const E = (event: string): TriggerSpec => ({ type: 'event', event });
@@ -80,7 +81,6 @@ const ROWS: Row[] = [
     M,
     ['hq-memory', 'playbook'],
     'draft',
-    true,
   ],
   [
     6,
@@ -91,7 +91,6 @@ const ROWS: Row[] = [
     M,
     ['higgsfield', 'muapi'],
     'spend',
-    true,
   ],
   [
     7,
@@ -102,7 +101,6 @@ const ROWS: Row[] = [
     M,
     ['higgsfield', 'muapi'],
     'spend',
-    true,
   ],
   [
     8,
@@ -113,7 +111,6 @@ const ROWS: Row[] = [
     E('meta.ctr_drop'),
     ['meta-ads'],
     'draft',
-    true,
   ],
   [
     9,
@@ -124,7 +121,6 @@ const ROWS: Row[] = [
     A('tony-stark.pacchetto-annunci'),
     ['meta-ads'],
     'action',
-    true,
   ],
   // Oliver Queen
   [
@@ -437,7 +433,6 @@ const ROWS: Row[] = [
     S('0 9 * * *'),
     ['ghl'],
     'action',
-    true,
   ],
   [
     43,
@@ -448,7 +443,6 @@ const ROWS: Row[] = [
     S('0 * * * *'),
     ['ghl'],
     'read',
-    true,
   ],
   [
     44,
@@ -459,7 +453,6 @@ const ROWS: Row[] = [
     E('ghl.appointment_completed'),
     ['ghl'],
     'action',
-    true,
   ],
   [
     45,
@@ -470,7 +463,6 @@ const ROWS: Row[] = [
     S('0 8 1 * *'),
     ['ghl', 'google-drive'],
     'draft',
-    true,
   ],
   // Steve Rogers
   [
@@ -564,7 +556,6 @@ const ROWS: Row[] = [
     S('0 8 * * 1-5'),
     ['ghl', 'meta-ads', 'google-calendar', 'google-drive'],
     'read',
-    true,
   ],
   [
     55,
@@ -575,7 +566,6 @@ const ROWS: Row[] = [
     S('0 17 * * 5'),
     ['*'],
     'draft',
-    true,
   ],
   [
     56,
@@ -586,7 +576,6 @@ const ROWS: Row[] = [
     S('0 * * * *'),
     ['google-drive'],
     'read',
-    true,
   ],
   // Barry Allen
   [
@@ -741,7 +730,6 @@ const ROWS: Row[] = [
     S('*/15 * * * *'),
     ['*'],
     'read',
-    true,
   ],
   [
     72,
@@ -763,7 +751,6 @@ const ROWS: Row[] = [
     E('run.finished'),
     ['hq-memory'],
     'read',
-    true,
   ],
   [
     74,
@@ -784,7 +771,6 @@ const ROWS: Row[] = [
     E('client.created'),
     ['web', 'google-drive'],
     'draft',
-    true,
   ],
   [
     76,
@@ -799,7 +785,7 @@ const ROWS: Row[] = [
 ];
 
 export const AUTOMATION_CATALOG: readonly AutomationCatalogEntry[] = ROWS.map(
-  ([number, agentSlug, suffix, name, when, trigger, tools, level, active]) => ({
+  ([number, agentSlug, suffix, name, when, trigger, tools, level]) => ({
     number,
     id: `${agentSlug}.${suffix}`,
     agentSlug,
@@ -808,7 +794,7 @@ export const AUTOMATION_CATALOG: readonly AutomationCatalogEntry[] = ROWS.map(
     trigger,
     tools,
     level,
-    phase1: active ? 'active' : 'coming_soon',
+    phase1: MANIFEST_PHASE1.automations[`${agentSlug}.${suffix}`] ?? 'coming_soon',
   }),
 );
 

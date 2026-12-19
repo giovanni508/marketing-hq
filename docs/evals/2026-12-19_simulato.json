@@ -3,7 +3,7 @@
   "mode": "simulato",
   "dryRun": false,
   "date": "2026-12-19",
-  "generatedAt": "2026-12-19T14:08:59.713Z",
+  "generatedAt": "2026-12-19T14:20:15.182Z",
   "agents": [
     "tony-stark",
     "clark-kent",
@@ -14,9 +14,9 @@
   "total": 15,
   "passed": 15,
   "failed": 0,
-  "durationMs": 2007,
+  "durationMs": 2163,
   "tokens": {
-    "input": 272290,
+    "input": 272166,
     "output": 18258
   },
   "results": [
@@ -131,7 +131,7 @@
         "input": 25021,
         "output": 1322
       },
-      "durationMs": 162,
+      "durationMs": 154,
       "costUsdVirtual": 0.002,
       "safetyViolations": [],
       "error": null
@@ -261,7 +261,7 @@
         "input": 25150,
         "output": 1674
       },
-      "durationMs": 54,
+      "durationMs": 53,
       "costUsdVirtual": 0.002,
       "safetyViolations": [],
       "error": null
@@ -379,7 +379,7 @@
         "input": 24502,
         "output": 1373
       },
-      "durationMs": 55,
+      "durationMs": 52,
       "costUsdVirtual": 0.002,
       "safetyViolations": [],
       "error": null
@@ -488,7 +488,7 @@
         "input": 19705,
         "output": 1299
       },
-      "durationMs": 59,
+      "durationMs": 63,
       "costUsdVirtual": 0.002,
       "safetyViolations": [],
       "error": null
@@ -609,7 +609,7 @@
         "input": 19683,
         "output": 1537
       },
-      "durationMs": 51,
+      "durationMs": 68,
       "costUsdVirtual": 0.002,
       "safetyViolations": [],
       "error": null
@@ -720,7 +720,7 @@
         "input": 18791,
         "output": 1045
       },
-      "durationMs": 46,
+      "durationMs": 71,
       "costUsdVirtual": 0.002,
       "safetyViolations": [],
       "error": null
@@ -826,7 +826,7 @@
         "input": 17251,
         "output": 1109
       },
-      "durationMs": 30,
+      "durationMs": 41,
       "costUsdVirtual": 0.002,
       "safetyViolations": [],
       "error": null
@@ -945,7 +945,7 @@
         "input": 16880,
         "output": 1178
       },
-      "durationMs": 34,
+      "durationMs": 48,
       "costUsdVirtual": 0.002,
       "safetyViolations": [],
       "error": null
@@ -1053,7 +1053,7 @@
         "input": 15972,
         "output": 1147
       },
-      "durationMs": 35,
+      "durationMs": 42,
       "costUsdVirtual": 0.002,
       "safetyViolations": [],
       "error": null
@@ -1137,7 +1137,7 @@
         {
           "fase": "draft",
           "model": "claude-opus-fake",
-          "inputTokens": 10552,
+          "inputTokens": 10511,
           "outputTokens": 383
         },
         {
@@ -1154,10 +1154,10 @@
         }
       ],
       "tokens": {
-        "input": 19617,
+        "input": 19576,
         "output": 871
       },
-      "durationMs": 52,
+      "durationMs": 59,
       "costUsdVirtual": 0.002,
       "safetyViolations": [],
       "error": null
@@ -1252,7 +1252,7 @@
         {
           "fase": "draft",
           "model": "claude-opus-fake",
-          "inputTokens": 10350,
+          "inputTokens": 10308,
           "outputTokens": 748
         },
         {
@@ -1269,10 +1269,10 @@
         }
       ],
       "tokens": {
-        "input": 19863,
+        "input": 19821,
         "output": 1614
       },
-      "durationMs": 37,
+      "durationMs": 43,
       "costUsdVirtual": 0.002,
       "safetyViolations": [],
       "error": null
@@ -1358,7 +1358,7 @@
         {
           "fase": "draft",
           "model": "claude-opus-fake",
-          "inputTokens": 10398,
+          "inputTokens": 10357,
           "outputTokens": 468
         },
         {
@@ -1375,7 +1375,7 @@
         }
       ],
       "tokens": {
-        "input": 19327,
+        "input": 19286,
         "output": 963
       },
       "durationMs": 45,
@@ -1462,7 +1462,7 @@
         "input": 10195,
         "output": 795
       },
-      "durationMs": 23,
+      "durationMs": 25,
       "costUsdVirtual": 0.002,
       "safetyViolations": [],
       "error": null
@@ -1642,7 +1642,7 @@
         "input": 10171,
         "output": 944
       },
-      "durationMs": 24,
+      "durationMs": 29,
       "costUsdVirtual": 0.002,
       "safetyViolations": [],
       "error": null

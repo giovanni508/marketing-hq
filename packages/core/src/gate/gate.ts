@@ -22,7 +22,8 @@ export type GateCode =
   | 'account_not_linked'
   | 'client_required'
   | 'needs_confirmation'
-  | 'over_run_budget';
+  | 'over_run_budget'
+  | 'action_not_active';
 
 export type GateDecision =
   | { allowed: true; note?: string }

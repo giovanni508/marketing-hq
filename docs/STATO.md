@@ -166,6 +166,7 @@ _Chiuse nel blocco di integrazione (`feat/integrazione`, decisioni 36–55)._
 4. Consegna simulata di Alfred (`packages/evals/src/delivery.ts`) da allineare allo schema, poi schema del manifest più rigido.
 5. ✅ su `fix/revisore-interno`: formato di `costEstimate` esplicito nel protocollo di consegna, con i campi ricavati da manifest e payload invece di far fallire la consegna (Tony Stark).
 6. Per il subagent dei prompt (`agents/`): regole su calcolo per esteso e fonti mancanti dichiarate anche in `agents/_shared/evaluatore.md`; nel prompt di Tony Stark chiavi inglesi di `costEstimate` distinte dai campi italiani del payload. Poi un terzo giro di evals reali (serve l'ok di Giovanni).
+7. ✅ su `fix/revisore-interno` (decisione 115): automazioni e azioni "in arrivo" rifiutate anche nei lanci manuali, nelle esecuzioni e nelle consegne; stato di Fase 1 del catalogo generato dai manifest. Dopo il merge di `feat/ondata-2`: `pnpm --filter @hq/core catalog:phase1`, commit di `phase1.ts`, poi togliere `catalogoDaAllineare` dal test degli agenti.
 
 ## Chat della squadra (richiesta di Giovanni, 2026-12-19)
 

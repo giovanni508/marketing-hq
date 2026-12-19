@@ -2,6 +2,7 @@ import {
   type AgentLaunchRequest,
   type AgentLaunchResult,
   type Id,
+  isAutomationActive,
   type Job,
   type JsonObject,
   launchStateOf,
@@ -57,6 +58,12 @@ export class AgentLauncher {
       throw new RunnerRefusal(
         'automation_unknown',
         `automazione "${req.automationId}" non nel manifest di ${manifest.name}`,
+      );
+    // Fase 1: un'automazione "in arrivo" non si accoda (il Runner la rifiuta comunque: si fallisce chiusi due volte)
+    if (automation && !isAutomationActive(manifest, automation))
+      throw new RunnerRefusal(
+        'automation_not_active',
+        `l'automazione "${automation.name}" di ${manifest.name} è "in arrivo" in Fase 1: non si può lanciare`,
       );
 
     const payload: JsonObject = {};

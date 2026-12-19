@@ -92,6 +92,14 @@
       "tools": ["ghl"],
       "level": "read",
       "phase1": "coming_soon"
+    },
+    {
+      "id": "clark-kent.report-manuale",
+      "name": "Report reputazione su richiesta",
+      "trigger": { "type": "manual" },
+      "tools": ["ghl"],
+      "level": "read",
+      "phase1": "active"
     }
   ],
   "eval": {

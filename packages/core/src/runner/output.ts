@@ -4,6 +4,7 @@ import {
   AgentRunOutput,
   type AgentRunOutputInput,
   HQ_OUTPUT_FENCE,
+  isActionActive,
   type JsonValue,
 } from '../contracts/index.ts';
 import { validateAgainstSchema } from './payload-schema.ts';
@@ -310,6 +311,12 @@ export function checkAgentOutput(output: AgentRunOutput, ctx: OutputCheckContext
     }
     if (action.level === 'read') {
       issues.push(`${at}: "${action.id}" è un'azione di lettura: va nel report, non in una bozza`);
+      continue;
+    }
+    if (!isActionActive(manifest, action.id)) {
+      issues.push(
+        `${at}: l'azione "${action.id}" non è attiva in Fase 1: niente bozze, segnalalo in summary`,
+      );
       continue;
     }
     if (d.level !== action.level)

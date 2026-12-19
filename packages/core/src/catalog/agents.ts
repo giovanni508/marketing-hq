@@ -1,10 +1,12 @@
 import type { ModelsSpec } from '../contracts/agent.ts';
 import type { Phase1Status } from '../contracts/common.ts';
+import { MANIFEST_PHASE1 } from './phase1.ts';
 
 /**
- * Catalogo dei 19 agenti di HQ Lab.
- * Fonte unica per frontend e prompt-engineer finché non esistono i manifest in `agents/<slug>/agent.json`;
- * poi i manifest devono restare coerenti con questi valori (test in @hq/core).
+ * Catalogo dei 19 agenti di HQ Lab per frontend, seed e chat.
+ * I manifest in `agents/<slug>/agent.json` devono restare coerenti con questi valori (test in `agents/test`).
+ * Lo stato di Fase 1 (`phase1`) NON si scrive qui: viene dai manifest attraverso `phase1.ts`, generato con
+ * `pnpm --filter @hq/core catalog:phase1` (decisione 115); un test fallisce se il file non corrisponde ai manifest.
  * Colori: palette distinta, contrasto ≥ 4.5:1 sul fondo della Caverna (#0B0F14).
  */
 /** Tono dei messaggi di chat di un eroe (frasi pronte del narratore in `packages/core/src/chat/phrases.ts`). */
@@ -30,6 +32,7 @@ export interface AgentCatalogEntry {
   /** Oggetto di scena del personaggio 3D (originale, niente simboli Marvel/DC). */
   prop: string;
   models: ModelsSpec;
+  /** Dai manifest (`phase1.ts`): un agente senza manifest è "in arrivo". */
   phase1: Phase1Status;
   /** Cartella Drive di default degli output (null = non scrive su Drive). */
   outputFolder: string | null;
@@ -49,7 +52,7 @@ const m = (draft: 'opus' | 'sonnet' | 'haiku', critique: 'opus' | 'sonnet' | 'ha
   light: 'haiku',
 });
 
-export const AGENT_CATALOG: readonly AgentCatalogEntry[] = [
+const ENTRIES: ReadonlyArray<Omit<AgentCatalogEntry, 'phase1'>> = [
   {
     slug: 'bruce-wayne',
     name: 'Bruce Wayne',
@@ -59,7 +62,6 @@ export const AGENT_CATALOG: readonly AgentCatalogEntry[] = [
     station: { slug: 'osservatorio', label: 'Osservatorio' },
     prop: 'Lente d\u2019ingrandimento e taccuino di appunti',
     models: m('sonnet', 'opus'),
-    phase1: 'coming_soon',
     outputFolder: '03_Marketing/Analisi concorrenza',
     connectors: { required: ['meta-ads'], optional: [] },
     system: false,
@@ -73,7 +75,6 @@ export const AGENT_CATALOG: readonly AgentCatalogEntry[] = [
     station: { slug: 'officina', label: 'Officina' },
     prop: 'Tavoletta grafica con stilo',
     models: m('opus', 'opus'),
-    phase1: 'active',
     outputFolder: '03_Marketing/Ads Meta',
     connectors: { required: ['meta-ads'], optional: ['muapi', 'higgsfield'] },
     system: false,
@@ -87,7 +88,6 @@ export const AGENT_CATALOG: readonly AgentCatalogEntry[] = [
     station: { slug: 'redazione', label: 'Redazione' },
     prop: 'Taccuino da cronista e penna',
     models: m('sonnet', 'sonnet'),
-    phase1: 'active',
     outputFolder: '06_Report',
     connectors: { required: ['ghl'], optional: ['google-business'] },
     system: false,
@@ -101,7 +101,6 @@ export const AGENT_CATALOG: readonly AgentCatalogEntry[] = [
     station: { slug: 'laboratorio-web', label: 'Laboratorio web' },
     prop: 'Portatile con grafici di posizionamento',
     models: m('sonnet', 'sonnet'),
-    phase1: 'coming_soon',
     outputFolder: '05_Sito e SEO',
     connectors: { required: [], optional: [] },
     system: false,
@@ -115,7 +114,6 @@ export const AGENT_CATALOG: readonly AgentCatalogEntry[] = [
     station: { slug: 'studio-social', label: 'Studio social' },
     prop: 'Megafono e calendario editoriale',
     models: m('sonnet', 'opus'),
-    phase1: 'coming_soon',
     outputFolder: '04_Social/Piani editoriali',
     connectors: { required: ['meta-ads'], optional: ['muapi', 'higgsfield'] },
     system: false,
@@ -129,7 +127,6 @@ export const AGENT_CATALOG: readonly AgentCatalogEntry[] = [
     station: { slug: 'piazza', label: 'Piazza' },
     prop: 'Smartphone su stabilizzatore',
     models: m('sonnet', 'opus'),
-    phase1: 'coming_soon',
     outputFolder: '04_Social',
     connectors: { required: ['meta-ads'], optional: ['muapi', 'higgsfield'] },
     system: false,
@@ -143,7 +140,6 @@ export const AGENT_CATALOG: readonly AgentCatalogEntry[] = [
     station: { slug: 'sala-numeri', label: 'Sala numeri' },
     prop: 'Calcolatrice e grafico a barre olografico',
     models: m('sonnet', 'opus'),
-    phase1: 'coming_soon',
     outputFolder: '06_Report',
     connectors: { required: ['meta-ads', 'ghl'], optional: ['google-drive'] },
     system: false,
@@ -157,7 +153,6 @@ export const AGENT_CATALOG: readonly AgentCatalogEntry[] = [
     station: { slug: 'sportello', label: 'Sportello' },
     prop: 'Cuffie con microfono da operatore',
     models: m('sonnet', 'sonnet'),
-    phase1: 'coming_soon',
     outputFolder: null,
     connectors: { required: ['ghl'], optional: [] },
     system: false,
@@ -171,7 +166,6 @@ export const AGENT_CATALOG: readonly AgentCatalogEntry[] = [
     station: { slug: 'cassaforte', label: 'Cassaforte' },
     prop: 'Fattura e penna stilografica',
     models: m('sonnet', 'opus'),
-    phase1: 'coming_soon',
     outputFolder: '07_Preventivi e fatture',
     connectors: { required: ['ghl'], optional: ['google-drive'] },
     system: false,
@@ -185,7 +179,6 @@ export const AGENT_CATALOG: readonly AgentCatalogEntry[] = [
     station: { slug: 'studio-voce', label: 'Studio voce' },
     prop: 'Cuffie da studio e microfono a condensatore',
     models: m('sonnet', 'sonnet'),
-    phase1: 'coming_soon',
     outputFolder: '08_Audio e voce',
     connectors: { required: ['elevenlabs'], optional: ['ghl'] },
     system: false,
@@ -199,7 +192,6 @@ export const AGENT_CATALOG: readonly AgentCatalogEntry[] = [
     station: { slug: 'sala-briefing', label: 'Sala briefing' },
     prop: 'Tablet con agenda del giorno',
     models: m('sonnet', 'sonnet'),
-    phase1: 'active',
     outputFolder: '06_Report/Briefing',
     connectors: { required: ['google-drive'], optional: ['ghl', 'meta-ads', 'google-calendar', 'gmail'] },
     system: false,
@@ -213,7 +205,6 @@ export const AGENT_CATALOG: readonly AgentCatalogEntry[] = [
     station: { slug: 'plancia-budget', label: 'Plancia budget' },
     prop: 'Mirino e cursori di regolazione',
     models: m('sonnet', 'opus'),
-    phase1: 'coming_soon',
     outputFolder: '03_Marketing/Ads Meta',
     connectors: { required: ['meta-ads'], optional: [] },
     system: false,
@@ -227,7 +218,6 @@ export const AGENT_CATALOG: readonly AgentCatalogEntry[] = [
     station: { slug: 'ufficio', label: 'Ufficio' },
     prop: 'Pila di cartelline e timbro',
     models: m('haiku', 'sonnet'),
-    phase1: 'coming_soon',
     outputFolder: null,
     connectors: { required: ['gmail'], optional: ['google-drive', 'ghl'] },
     system: false,
@@ -241,7 +231,6 @@ export const AGENT_CATALOG: readonly AgentCatalogEntry[] = [
     station: { slug: 'biblioteca-lingue', label: 'Biblioteca delle lingue' },
     prop: 'Dizionario e glossario a schede',
     models: m('sonnet', 'sonnet'),
-    phase1: 'coming_soon',
     outputFolder: '03_Marketing',
     connectors: { required: [], optional: [] },
     system: false,
@@ -255,7 +244,6 @@ export const AGENT_CATALOG: readonly AgentCatalogEntry[] = [
     station: { slug: 'sala-macchine', label: 'Sala macchine' },
     prop: 'Tester di rete con cavi',
     models: m('haiku', null),
-    phase1: 'active',
     outputFolder: '06_Report',
     connectors: { required: [], optional: [] },
     system: true,
@@ -269,7 +257,6 @@ export const AGENT_CATALOG: readonly AgentCatalogEntry[] = [
     station: { slug: 'atelier-funnel', label: 'Atelier funnel' },
     prop: 'Lavagna con schema di funnel',
     models: m('opus', 'opus'),
-    phase1: 'coming_soon',
     outputFolder: '05_Sito e SEO',
     connectors: { required: [], optional: ['ghl'] },
     system: false,
@@ -283,7 +270,6 @@ export const AGENT_CATALOG: readonly AgentCatalogEntry[] = [
     station: { slug: 'cantiere-ghl', label: 'Cantiere GHL' },
     prop: 'Cassetta degli attrezzi e casco da cantiere',
     models: m('sonnet', 'opus'),
-    phase1: 'coming_soon',
     outputFolder: null,
     connectors: { required: ['ghl'], optional: [] },
     system: false,
@@ -297,7 +283,6 @@ export const AGENT_CATALOG: readonly AgentCatalogEntry[] = [
     station: { slug: 'ponte-di-comando', label: 'Ponte di comando' },
     prop: 'Tavolo tattico con pedine',
     models: m('sonnet', 'opus'),
-    phase1: 'coming_soon',
     outputFolder: null,
     connectors: { required: [], optional: ['google-drive'] },
     system: true,
@@ -311,12 +296,16 @@ export const AGENT_CATALOG: readonly AgentCatalogEntry[] = [
     station: { slug: 'archivio', label: 'Archivio' },
     prop: 'Registro rilegato e lente da archivista',
     models: m('opus', 'opus'),
-    phase1: 'active',
     outputFolder: null,
     connectors: { required: [], optional: ['google-drive'] },
     system: true,
   },
 ];
+
+export const AGENT_CATALOG: readonly AgentCatalogEntry[] = ENTRIES.map((a) => ({
+  ...a,
+  phase1: MANIFEST_PHASE1.agents[a.slug] ?? 'coming_soon',
+}));
 
 export type AgentSlug = (typeof AGENT_CATALOG)[number]['slug'];
 
