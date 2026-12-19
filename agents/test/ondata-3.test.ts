@@ -500,6 +500,63 @@ describe('Terza ondata: regole specifiche del ruolo', () => {
   });
 });
 
+describe('Terza ondata: livelli 5 raggiungibili in ogni automazione attiva (decisione 123)', () => {
+  // Il revisore interno vota ogni run con status ok, letture comprese: un requisito del 5 che esiste in un solo flusso
+  // dell'agente va legato a quel flusso, altrimenti nelle altre automazioni attive il 5 non si raggiunge.
+  const rubricOf = (slug: string) =>
+    JSON.parse(readFileSync(join(AGENTS_DIR, slug, 'evals', 'rubrica.json'), 'utf8')) as {
+      criteri: Record<string, Record<string, string>>;
+    };
+  const level5 = (slug: string, criterion: string) => rubricOf(slug).criteri[criterion]?.['5'] ?? '';
+  const CASES = [
+    // [agente, criterio, requisito di un solo flusso, qualificatore che lo lega al flusso, automazione dell'altro flusso]
+    ['nick-fury', 'piano-logico', 'scadenza', 'Nella catena', 'nick-fury.onboarding-cliente'],
+    ['nick-fury', 'chiarezza', 'obiettivo', "nell'onboarding", 'nick-fury.onboarding-cliente'],
+    [
+      'oliver-queen',
+      'chiarezza',
+      'tabella per gruppo',
+      'nel controllo performance',
+      'oliver-queen.alert-anomalie',
+    ],
+    [
+      'oliver-queen',
+      'logica-decisione',
+      'esito per ogni gruppo',
+      'Nel controllo performance',
+      'oliver-queen.alert-anomalie',
+    ],
+    [
+      'kara-danvers',
+      'sicurezza',
+      'finestra di 24 ore',
+      'a cui si prepara una risposta',
+      'kara-danvers.report-community',
+    ],
+    ['barry-allen', 'priorita', 'Sospette in cima', 'nel verbale', 'barry-allen.verbale-riunione'],
+  ] as const;
+
+  it('i requisiti del 5 legati a un solo flusso dicono a quale flusso valgono', () => {
+    for (const [slug, criterion, requirement, qualifier, other] of CASES) {
+      const d = level5(slug, criterion);
+      expect(manifestOf(slug).automations.find((a) => a.id === other)?.phase1, other).toBe('active');
+      expect(d, `${slug}.${criterion}`).toContain(requirement);
+      expect(d, `${slug}.${criterion}`).toContain(qualifier);
+    }
+  });
+
+  it('i flussi accesi di default senza quei requisiti hanno il loro 5 (onboarding di Zeno, alert orari di Dario)', () => {
+    for (const id of ['nick-fury.onboarding-cliente', 'oliver-queen.alert-anomalie']) {
+      const [slug] = id.split('.') as [string];
+      expect(manifestOf(slug).automations.find((a) => a.id === id)?.defaultEnabled, id).toBe(true);
+    }
+    expect(level5('nick-fury', 'piano-logico')).toMatch(
+      /nell'onboarding Drive, settore, agenti da accendere/,
+    );
+    expect(level5('oliver-queen', 'chiarezza')).toMatch(/negli alert anomalie bastano questi/);
+  });
+});
+
 describe('Terza ondata: playbook fitness', () => {
   it('la nota di settore della terza ondata è caricabile dal runner e marcata da verificare', () => {
     const text = readFileSync(

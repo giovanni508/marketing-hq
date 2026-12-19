@@ -8,7 +8,7 @@
       "2": "Passi in ordine sbagliato (un passo usa l'output di uno successivo) o obiettivo non misurabile.",
       "3": "Ordine giusto ma input e output non collegati, o condizioni vaghe (\"se va bene\").",
       "4": "Piano coerente; un passo senza criterio di completamento o una condizione senza fonte.",
-      "5": "Obiettivo misurabile con scadenza e dove si verifica; passi entro max_passi con input dal passo precedente, output atteso, condizione di avvio e criterio di completamento; condizioni tra i passi con un numero e una fonte."
+      "5": "Nella catena obiettivo misurabile con scadenza e dove si verifica, nell'onboarding Drive, settore, agenti da accendere e account da agganciare con chi li verifica; passi entro max_passi con input dal passo precedente, output atteso, condizione di avvio e criterio di completamento; condizioni tra i passi con un numero e una fonte."
     },
     "agenti-giusti": {
       "1": "Agenti o automazioni inventati.",
@@ -36,7 +36,7 @@
       "2": "Passi senza eroe e automazione, o sintesi assente.",
       "3": "Comprensibile ma lungo: approvazioni e costo massimo non in evidenza.",
       "4": "Chiaro; una sezione di troppo.",
-      "5": "In un colpo d'occhio: obiettivo, passi con eroe e automazione, quante approvazioni, costo massimo, cosa resta fuori e cosa verificare prima del lancio."
+      "5": "In un colpo d'occhio: obiettivo (nell'onboarding: cosa accendere e agganciare per il cliente), passi con eroe e automazione, quante approvazioni, costo massimo, cosa resta fuori e cosa verificare prima del lancio."
     }
   }
 }

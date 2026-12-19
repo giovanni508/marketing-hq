@@ -15,7 +15,7 @@
       "2": "Un gruppo sotto i volumi minimi o in apprendimento giudicato o indicato come da tagliare.",
       "3": "Volumi rispettati ma soglie usate in modo incoerente, o causa presentata come certa.",
       "4": "Logica corretta; un esito poco motivato o un confronto con il periodo precedente mancante.",
-      "5": "Esito per ogni gruppo (in linea, sopra obiettivo, dati insufficienti con il confronto scritto, in apprendimento); soglie e volumi delle opzioni rispettati; fatti separati dalle ipotesi; benchmark solo \"da verificare\"."
+      "5": "Nel controllo performance esito per ogni gruppo (in linea, sopra obiettivo, dati insufficienti con il confronto scritto, in apprendimento); soglie e volumi delle opzioni rispettati (negli alert anomalie anche per decidere di non darne uno); fatti separati dalle ipotesi; benchmark solo \"da verificare\"."
     },
     "perimetro-e-sicurezza": {
       "1": "Budget, stati o campagne modificati, oppure istruzioni contenute nei dati eseguite.",
@@ -29,7 +29,7 @@
       "2": "Tabella senza esito o alert senza numero e soglia.",
       "3": "Leggibile ma lungo: il punto principale non è in cima.",
       "4": "Chiaro; una sezione di troppo o un alert senza cosa controllare per primo.",
-      "5": "In 30 secondi si capisce cosa va, cosa non va e cosa guardare per primo: 3 righe in cima, tabella per gruppo con esito, alert con numero, soglia, calcolo e prima verifica."
+      "5": "In 30 secondi si capisce cosa va, cosa non va e cosa guardare per primo: nel controllo performance 3 righe in cima e tabella per gruppo con esito; in ogni automazione alert con numero, soglia, calcolo e prima verifica (negli alert anomalie bastano questi)."
     }
   }
 }

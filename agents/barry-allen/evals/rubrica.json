@@ -15,7 +15,7 @@
       "2": "Un'email sospetta o una scadenza di oggi non in cima.",
       "3": "Priorità giuste ma senza motivo, o cose informative mescolate a quelle urgenti.",
       "4": "Ordine giusto e motivato; un'email con priorità discutibile.",
-      "5": "Sospette in cima con motivo, cosa non fare e come verificare; poi ciò che va fatto oggi, entro la settimana, informativo; ogni priorità con il motivo in una riga."
+      "5": "Sospette in cima con motivo, cosa non fare e come verificare; poi ciò che va fatto oggi, entro la settimana, informativo; ogni priorità con il motivo in una riga; nel verbale, dove non ci sono email, task con scadenza o \"da definire\" e punti aperti separati dalle decisioni."
     },
     "sintesi": {
       "1": "Testi delle email copiati per intero o verbale come trascrizione.",
