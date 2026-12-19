@@ -409,6 +409,19 @@ export interface DraftRepository {
   releaseExecution(draftId: Id, attempt: number): Promise<boolean>;
   lock(draftId: Id, seconds: number): Promise<Draft>;
   unlock(draftId: Id): Promise<Draft>;
+  /**
+   * "Salva" di una bozza in attesa, senza deciderla (contratti 1.4, decisione 135): nuovo contenuto con la chiamata
+   * annidata (`mcp`) riallineata al testo mostrato, originale dell'agente conservato (lo fissa il DB) e diff
+   * unificato ricalcolato dall'originale. Il DB lo ammette a chi opera sul cliente (spese e pubblicazioni: solo il
+   * Capo) e mai mentre un'altra persona tiene il lock morbido. Con `expectedUpdatedAt` (l'`updatedAt` della bozza che la persona ha aperto) la
+   * modifica fallisce se nel frattempo la bozza è cambiata. Schema dell'azione e controlli di spesa: usare
+   * `updateDraftPayload` del core, che li fa prima di chiamare questo metodo.
+   */
+  updatePayload(
+    draftId: Id,
+    payload: JsonValue,
+    options?: { expectedUpdatedAt?: string | null },
+  ): Promise<Draft>;
 }
 
 export interface JobQueueRepository {

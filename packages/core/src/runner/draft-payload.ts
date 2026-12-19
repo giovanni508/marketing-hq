@@ -9,7 +9,7 @@ import { checkDraftSemantics, type DraftStage, type SpendPricer } from './spend-
 export class DraftPayloadError extends Error {
   readonly code = 'payload_invalid';
   readonly issues: string[];
-  constructor(stage: 'creazione' | 'approvazione' | 'esecuzione', issues: string[]) {
+  constructor(stage: 'creazione' | 'approvazione' | 'esecuzione' | 'modifica', issues: string[]) {
     super(
       `il payload della bozza non rispetta lo schema dell'azione (${stage}): ${issues.slice(0, 5).join('; ')}`,
     );
@@ -165,4 +165,58 @@ export async function decideDraft(
     }
   }
   return deps.store.drafts.decide(draftId, decision);
+}
+
+/**
+ * "Salva" di una bozza in attesa (decisione 135): gli stessi controlli di `decideDraft` con modifiche, senza
+ * approvare. La chiamata annidata (`mcp`) si riallinea al testo mostrato o la modifica si rifiuta; il payload deve
+ * rispettare lo schema dell'azione (anche dentro `mcp`) e i controlli di spesa (costo ricalcolato dal listino, mai
+ * un modello che il listino non conosce se la stima era verificabile). Poi `store.drafts.updatePayload`: il DB ammette
+ * chi opera sul cliente (spese e pubblicazioni: solo il Capo) e rispetta il lock morbido di un'altra persona.
+ */
+export async function updateDraftPayload(
+  deps: {
+    store: HqStore;
+    agents: { get(slug: string): LoadedAgent | undefined };
+    spendPricer?: SpendPricer;
+  },
+  draftId: Id,
+  payload: JsonValue,
+  options: { expectedUpdatedAt?: string | null } = {},
+): Promise<Draft> {
+  const draft = await deps.store.drafts.get(draftId);
+  if (!draft) throw new Error(`bozza ${draftId} non trovata`);
+  if (draft.status !== 'pending')
+    throw new DraftPayloadError('modifica', ['bozza già decisa: il contenuto non si modifica']);
+  const action = deps.agents.get(draft.agentSlug)?.manifest.actions.find((a) => a.id === draft.actionId);
+  if (!action)
+    throw new DraftPayloadError('modifica', [
+      `azione "${draft.actionId}" non nel manifest di ${draft.agentSlug}`,
+    ]);
+  const r = reconcileEditedPayload(draft.payload, payload);
+  if (r.issue)
+    throw new DraftPayloadError('modifica', [
+      `la modifica rende incoerente ciò che vedi con la chiamata che si eseguirebbe: ${r.issue}`,
+    ]);
+  const next = r.payload as JsonValue;
+  const issues = draftPayloadIssues(action, next, {
+    stage: 'approvazione',
+    estimatedCostEur: draft.estimatedCostEur,
+    pricer: deps.spendPricer,
+  });
+  if (issues.length > 0) throw new DraftPayloadError('modifica', issues);
+  if (action.level === 'spend' && deps.spendPricer) {
+    const ctx = {
+      stage: 'approvazione' as const,
+      estimatedCostEur: draft.estimatedCostEur,
+      pricer: deps.spendPricer,
+    };
+    const before = checkDraftSemantics(action, draft.originalPayload ?? draft.payload, ctx);
+    const after = checkDraftSemantics(action, next, ctx);
+    if (after.costUnknown && !before.costUnknown)
+      throw new DraftPayloadError('modifica', [
+        `payload di "${action.id}": la modifica usa un modello o un servizio che il listino non conosce, la stima salvata (${draft.estimatedCostEur ?? '?'} €) non è più verificabile`,
+      ]);
+  }
+  return deps.store.drafts.updatePayload(draftId, next, options);
 }
