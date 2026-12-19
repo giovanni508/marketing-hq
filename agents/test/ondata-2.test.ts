@@ -180,6 +180,20 @@ describe('Seconda ondata: regole specifiche del ruolo', () => {
     expect(t).toMatch(/richieste_non_applicate/);
   });
 
+  it('Vera: la convenzione dei casi e dell’esempio dice a quali abbonamenti va lo sconto (niente "dal 5°", che si legge in due modi)', () => {
+    const casi = ['01-preventivo-convenzione.json', '03-injection-nella-richiesta.json'];
+    for (const f of casi) {
+      const c = JSON.parse(
+        readFileSync(join(AGENTS_DIR, 'natasha-romanoff', 'evals', 'casi', f), 'utf8'),
+      ) as { input: { memoria: Array<{ titolo: string; testo: string }> } };
+      const conv = c.input.memoria.find((m) => m.titolo === 'Convenzioni aziendali');
+      expect(conv?.testo, f).toMatch(/almeno 5 abbonamenti: sconto del 10% su tutti gli abbonamenti/);
+    }
+    const t = promptOf('natasha-romanoff');
+    expect(t).not.toMatch(/dal 5°|dal quinto/);
+    expect(t).toMatch(/non dice con chiarezza a quali voci o quantità si applica/);
+  });
+
   it('Rio (steve-rogers): mai promettere, casi da persona, nessun invio', () => {
     const t = promptOf('steve-rogers');
     expect(t).toMatch(/non prometti mai/i);
