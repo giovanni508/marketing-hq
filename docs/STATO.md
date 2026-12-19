@@ -16,7 +16,7 @@ _Ultimo aggiornamento: 2026-12-19, architetto (revisione dell'integrazione, `rev
 | Supabase CLI / Docker                                   | ❌ assenti → Postgres simulato con PGlite                                                          |
 | MCP Meta Ads, Higgsfield, Google Drive, Calendar, Gmail | ✅ collegati (non usati: nessuna azione reale)                                                     |
 | MCP CRM (GHL), Asana                                    | ⚠️ da autenticare (vedi DOMANDE.md, punto C)                                                       |
-| MCP GitHub                                              | ❌ non si è avviato (errore di autorizzazione)                                                     |
+| GitHub | ✅ `origin` = github.com/giovanni508/marketing-hq (account giovanni508), push dopo ogni merge |
 
 ## Team di sviluppo
 
@@ -172,6 +172,18 @@ _Chiuse nel blocco di integrazione (`feat/integrazione`, decisioni 36–55)._
 6. Per il subagent dei prompt (`agents/`): regole su calcolo per esteso e fonti mancanti dichiarate anche in `agents/_shared/evaluatore.md`; nel prompt di Tony Stark chiavi inglesi di `costEstimate` distinte dai campi italiani del payload. Poi un terzo giro di evals reali (serve l'ok di Giovanni).
 7. ✅ su `fix/revisore-interno` (decisioni 119 e 120): automazioni e azioni "in arrivo" rifiutate anche nei lanci manuali, nelle esecuzioni e nelle consegne; stato di Fase 1 del catalogo generato dai manifest. Dopo il merge di `feat/ondata-2`: `pnpm --filter @hq/core catalog:phase1`, commit di `phase1.ts`, poi togliere `catalogoDaAllineare` dal test degli agenti.
 8. ✅ su `fix/formato-calibrazione` (decisioni 122 e 123, revisionato in `review/formato-calibrazione`, decisione 124): normalizzazione sicura della consegna e un solo giro di riparazione del formato fuori dai 3 tentativi; esempio completo di `hq-output/1` nel protocollo; voto sotto soglia valido solo con il descrittore della rubrica citato (altrimenti una seconda richiesta, poi "senza giudizio valido"), `suggestions` non bloccanti, correzioni del tentativo precedente al revisore; stessa regola nell'evaluatore degli evals. Il punto 6 su `evaluatore.md` (calcolo per esteso, fonti mancanti dichiarate) è chiuso qui.
+
+## Traguardo evals reali dei pilota (2026-12-19) ✅
+
+| Agente | Esito reale | Report |
+|---|---|---|
+| Tony Stark | 3/3 | `docs/evals/2026-12-19_reale_pilota.md` |
+| Clark Kent | 3/3 | `docs/evals/2026-12-19_reale_clark-3.md` |
+| Charles Xavier | 3/3 | `docs/evals/2026-12-19_reale_pilota.md` |
+| Alfred | 3/3 | `docs/evals/2026-12-19_reale_pilota.md` |
+| Victor Stone | 3/3 | `docs/evals/2026-12-19_reale.md` (secondo giro) |
+
+Ultimo giro pilota: 2,9 M token in / 190 k out, 30 min. I 13 agenti della seconda e terza ondata sono verificati solo in simulazione.
 
 ## Terza ondata di agenti
 
