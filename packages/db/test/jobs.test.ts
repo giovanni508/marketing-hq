@@ -431,4 +431,35 @@ describe('job che nessun computer prende', () => {
     expect(await w.operatore.jobs.expireUnclaimed(WS, 900)).toEqual([]);
     await drain();
   });
+
+  it('solo chi opera, e solo sui clienti su cui opera: il viewer no, l’operatore non tocca i clienti non assegnati', async () => {
+    await drain();
+    const other = (
+      await w.root.db.pg.query<{ id: string }>(
+        `insert into clients (workspace_id, slug, name) values ($1, 'scadenza-non-assegnato', 'Non assegnato') returning id`,
+        [WS],
+      )
+    ).rows[0]!.id;
+    const mine = await enqueue();
+    const foreign = (
+      await w.root.db.pg.query<{ id: string }>(
+        `insert into job_queue (workspace_id, kind, source, client_id, agent_slug, run_at)
+         values ($1, 'agent_run', 'manual', $2, 'clark-kent', now() - interval '30 minutes') returning id`,
+        [WS, other],
+      )
+    ).rows[0]!.id;
+    await w.root.db.pg.query(`update job_queue set run_at = now() - interval '30 minutes' where id = $1`, [
+      mine?.id,
+    ]);
+    expect(await errorOf(w.viewer.jobs.expireUnclaimed(WS, 900))).toMatch(/permesso negato/);
+    const byOperatore = await w.operatore.jobs.expireUnclaimed(WS, 900);
+    expect(byOperatore.map((j) => j.id)).toEqual([mine?.id]);
+    const left = await w.root.db.pg.query<{ status: string }>('select status from job_queue where id = $1', [
+      foreign,
+    ]);
+    expect(left.rows[0]?.status).toBe('queued');
+    // il Capo opera su tutti i clienti
+    expect((await w.capo.jobs.expireUnclaimed(WS, 900)).map((j) => j.id)).toEqual([foreign]);
+    await drain();
+  });
 });
