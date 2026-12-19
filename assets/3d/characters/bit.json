@@ -1,0 +1,74 @@
+{
+  "id": "bit",
+  "base": "ritratti/bit.json",
+  "tier": "full",
+  "_nota": "Personaggio completo (terza ondata): design, colori, emblema, oggetto e `avoid` vengono dal ritratto (campo base, scripts/charcfg.py); qui solo i campi del personaggio intero. `avoid_motion`: cio' che le clip evitano apposta (pose e gesti dei supereroi omonimi); `work_props`: pezzi che esistono solo nel personaggio intero (scripts/wave3_props.py).",
+  "animations": "hero_bit",
+  "work_props": true,
+  "check_ignore": [],
+  "contacts": [
+    [
+      "R_hand",
+      "bit_plug"
+    ],
+    [
+      "bit_plug",
+      "cable_spool"
+    ],
+    [
+      "R_hand",
+      "bit_cable"
+    ]
+  ],
+  "outline_decimate": 0.18,
+  "strip_times": {
+    "idle": 0.8,
+    "working": 2.45,
+    "talking": 0.6,
+    "waiting": 2.4,
+    "celebrate": 2.3,
+    "error": 0.4
+  },
+  "palette": [
+    [
+      "Pelle",
+      "#6F4A33"
+    ],
+    [
+      "Capelli",
+      "#24222A"
+    ],
+    [
+      "Tuta  ·  colore agente",
+      "#55DAF1"
+    ],
+    [
+      "Accento arancio",
+      "#FF8A3D"
+    ],
+    [
+      "Crema",
+      "#F2FCFF"
+    ],
+    [
+      "Luce del tester",
+      "#FFE0B0"
+    ],
+    [
+      "Occhi",
+      "#3A2416"
+    ]
+  ],
+  "sheet_note": "Berretto di lana con pompon e frangia,\ntuta ciano e arancio, bobina di cavo col\ntester, emblema a spina.",
+  "expr_labels": [
+    "Felice",
+    "Concentrato",
+    "Sorpreso / errore"
+  ],
+  "avoid_motion": [
+    "corpo, braccia o volto cibernetici (niente parti che si aprono o si trasformano)",
+    "placche metalliche o luci rosse sul viso",
+    "cavi che escono dal corpo: il cavo esce solo dalla bobina"
+  ],
+  "tri_budget": 14900
+}

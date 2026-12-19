@@ -1,0 +1,275 @@
+{
+  "triangles_total": 14838,
+  "triangles_outline": 694,
+  "triangles_without_outline": 14144,
+  "file_bytes": 1116040,
+  "clips": [
+    "idle",
+    "working",
+    "talking",
+    "waiting",
+    "celebrate",
+    "error"
+  ],
+  "morph_targets": [
+    {
+      "mesh": "bit_face",
+      "targets": [
+        "happy",
+        "focused",
+        "surprised",
+        "worried",
+        "blink",
+        "viseme_A",
+        "viseme_O",
+        "viseme_closed",
+        "look_L",
+        "look_R",
+        "look_up"
+      ]
+    }
+  ],
+  "nodes": 63,
+  "meshes": 30,
+  "materials": [
+    "bit_suit",
+    "bit_suit_dark",
+    "bit_suit_trim",
+    "bit_glow",
+    "bit_face_sclera",
+    "bit_face_iris",
+    "bit_face_iris_top",
+    "bit_face_iris_glow",
+    "bit_face_pupil",
+    "bit_face_hl",
+    "bit_skin",
+    "bit_face_lash",
+    "bit_face_brow",
+    "bit_face_blush",
+    "bit_face_blush_line",
+    "bit_face_nose",
+    "bit_face_mouth",
+    "bit_face_tongue",
+    "bit_face_hair_shadow",
+    "mat_outline_ink",
+    "bit_cream",
+    "bit_emb_dark",
+    "bit_hair",
+    "bit_glove",
+    "bit_led_g",
+    "bit_led_y"
+  ],
+  "draco": true,
+  "clip_durations": {
+    "idle": 3.2,
+    "working": 3.6,
+    "talking": 2.4,
+    "waiting": 4,
+    "celebrate": 2.4,
+    "error": 2.6
+  },
+  "height_m_rest_pose": 1.196,
+  "min_z": -0.004,
+  "bones": 32,
+  "bone_names": [
+    "root",
+    "hips",
+    "spine_01",
+    "spine_02",
+    "neck",
+    "head",
+    "hair_ahoge_01",
+    "hair_ahoge_02",
+    "hair_side_L",
+    "hair_side_R",
+    "hair_back",
+    "prop_head_R",
+    "L_clavicle",
+    "L_arm_upper",
+    "L_arm_lower",
+    "L_hand",
+    "prop_L",
+    "plug",
+    "led_y",
+    "led_g",
+    "cable_1",
+    "cable_2",
+    "R_clavicle",
+    "R_arm_upper",
+    "R_arm_lower",
+    "R_hand",
+    "L_leg_upper",
+    "L_leg_lower",
+    "L_foot",
+    "R_leg_upper",
+    "R_leg_lower",
+    "R_foot"
+  ],
+  "source": "assets/3d/blender/bit.blend",
+  "budget_triangles_max": 15000,
+  "budget_ok": true,
+  "version": "v3-eroe",
+  "loop_clips": [
+    "idle",
+    "working",
+    "talking",
+    "waiting",
+    "error"
+  ],
+  "material_kinds": {
+    "bit_cream": "toon",
+    "bit_emb_dark": "toon",
+    "bit_face_blush": "unlit",
+    "bit_face_blush_line": "unlit",
+    "bit_face_brow": "unlit",
+    "bit_face_hair_shadow": "unlit",
+    "bit_face_hl": "unlit",
+    "bit_face_iris": "unlit",
+    "bit_face_iris_glow": "unlit",
+    "bit_face_iris_top": "unlit",
+    "bit_face_lash": "unlit",
+    "bit_face_mouth": "unlit",
+    "bit_face_nose": "unlit",
+    "bit_face_pupil": "unlit",
+    "bit_face_sclera": "unlit",
+    "bit_face_tongue": "unlit",
+    "bit_glove": "toon",
+    "bit_glow": "unlit",
+    "bit_hair": "toon",
+    "bit_hair_accent": "toon",
+    "bit_led_g": "unlit",
+    "bit_led_y": "unlit",
+    "bit_skin": "toon",
+    "bit_suit": "toon",
+    "bit_suit_dark": "toon",
+    "bit_suit_trim": "toon",
+    "mat_outline_ink": "outline"
+  },
+  "once_clips": [
+    "celebrate"
+  ],
+  "glow_materials": [
+    "bit_glow",
+    "bit_led_g",
+    "bit_led_y"
+  ],
+  "toon": {
+    "bit_cream": {
+      "kind": "toon",
+      "base": "#F2FCFF",
+      "shade": "#DBDAEC",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "bit_emb_dark": {
+      "kind": "toon",
+      "base": "#1F2A33",
+      "shade": "#151E32",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "bit_glove": {
+      "kind": "toon",
+      "base": "#1F2A33",
+      "shade": "#151E32",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "bit_hair": {
+      "kind": "toon",
+      "base": "#24222A",
+      "shade": "#1B1927",
+      "steps": 2,
+      "threshold": 0.1,
+      "texture": "bit_hair_ring"
+    },
+    "bit_hair_accent": {
+      "kind": "toon",
+      "base": "#3A3742",
+      "shade": "#2F2235",
+      "steps": 2,
+      "threshold": 0.1,
+      "texture": null
+    },
+    "bit_skin": {
+      "kind": "toon",
+      "base": "#6F4A33",
+      "shade": "#643A27",
+      "steps": 2,
+      "threshold": -0.05,
+      "texture": null
+    },
+    "bit_suit": {
+      "kind": "toon",
+      "base": "#55DAF1",
+      "shade": "#479AC8",
+      "steps": 2,
+      "threshold": 0.05,
+      "texture": null
+    },
+    "bit_suit_dark": {
+      "kind": "toon",
+      "base": "#FF8A3D",
+      "shade": "#C5693C",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "bit_suit_trim": {
+      "kind": "toon",
+      "base": "#FFA367",
+      "shade": "#C57D66",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    }
+  },
+  "clip_check": {
+    "ok": true,
+    "pairs_checked": 305,
+    "frames": "tutti (passo 1)",
+    "intersections": {
+      "celebrate": {},
+      "error": {},
+      "idle": {},
+      "talking": {},
+      "waiting": {},
+      "working": {}
+    },
+    "stylus_grip_max_drift_mm": 0.0
+  },
+  "rubric": {
+    "scala": "1-5, soglia 4,5 su ogni voce (autovalutazione su model_sheet, avatar, card, animazioni, team_ondata3)",
+    "giri_di_autovalutazione": 3,
+    "v3_eroe": {
+      "silhouette": 4.7,
+      "occhi": 4.6,
+      "capelli": 4.5,
+      "deformazioni": 4.5,
+      "contorni": 4.5,
+      "ombre_a_gradino": 4.6,
+      "anime_cel_shading": 4.6,
+      "originalita": 4.8,
+      "aspetto_da_supereroe": 4.5
+    },
+    "note": {
+      "aspetto_da_supereroe": "tuta ciano e arancio con emblema a spina, berretto di lana con pompon, cintura e stivali; celebrate: salto col pugno al cielo, atterraggio in piedi a gambe larghe, pugno destro sul fianco e bobina alzata accanto alla testa",
+      "originalita": "niente corpo, braccia o volto cibernetici, placche metalliche o occhio rosso; il cavo esce solo dalla bobina (mai dal corpo), nessuna parte del corpo si apre o si trasforma",
+      "working": "porta la bobina davanti al petto girata in modo che la presa del tester guardi la mano destra, prende la spina e srotola il cavo tirandolo verso destra (cavo a due tratti allungabili che pende ad ansa), la gira e la infila nella presa: la spia sopra il tester si accende gialla, lampeggia e diventa verde; annuisce, stacca la spina e la riporta giu'",
+      "deformazioni": "0 compenetrazioni su tutte le coppie di mesh in tutti i fotogrammi delle 6 clip; contatti voluti dichiarati: mano destra sulla spina e sul cavo, poli della spina nella presa del tester; la spina segue la mano con una presa fissa e torna esattamente al suo posto",
+      "contorni": "inverted hull adattato al budget (il ritratto era gia' a 14.974 triangoli: le 14 spire del cavo sono rifatte con 12 lati invece di 20, stesso disegno); spie del tester senza guscio"
+    },
+    "giri": [
+      "1: budget superato (15.266 triangoli), mano destra che attraversava la bobina (presa di lato dalla parte della bobina), braccio sinistro che non arrivava davanti al petto -> spire alleggerite, presa da sotto e davanti",
+      "2: bobina portata al centro: le braccia si incrociavano a X davanti al petto (vietato) -> bobina a sinistra girata di -58 gradi, tester verso lo spettatore e presa rivolta alla mano destra; spia spostata sopra il tester (si vede da ogni lato) e ingrandita",
+      "3: testa troppo china nel working (il berretto copriva gli occhi) e polsino sinistro che toccava la bobina nello scatto della spina -> testa piu' alta, niente scatto della bobina"
+    ],
+    "difetti_residui": [
+      "bobina e tester hanno lo stesso ciano della tuta: davanti al petto si staccano soprattutto grazie al cavo e alle spire arancio",
+      "la spia e' piccola: a distanza di gioco si legge il cambio di colore solo da vicino"
+    ]
+  }
+}

@@ -217,6 +217,113 @@ PIA = Hero3("L", show=((0.10, -0.03, 0.17), (0, 0, -20)), working=pia_working, T
             free_jump=False, extras=pia_extras, scaled=("chat_1", "chat_2", "chat_3"))
 
 
+# ===================================================================================================== BIT
+BIT_T = 3.6
+PLUG_AIM = Vector((0.15, 0.55, 0.82)).normalized()
+BIT_GRIP = None        # costruita al primo uso (servono i punti salvati sull'armatura)
+
+
+def bit_grip(rg):
+    global BIT_GRIP
+    if BIT_GRIP is None:
+        c = Vector(rg.arm["bit_plug_c"])
+        # presa pensata per la spina gia' girata verso la presa (+90 gradi attorno a X): mano davanti e sotto, poi
+        # riportata nel sistema della spina a riposo (-90 gradi)
+        R = Matrix.Rotation(math.radians(-90), 3, "X")
+        aim = R @ PLUG_AIM
+        BIT_GRIP = Grip("R", "plug", c, R @ Vector((0.0, -0.010, -0.012)) - aim * 0.080, aim, R @ Vector((1, 0, 0)),
+                        (-0.9, -0.30, -0.45))
+    return BIT_GRIP
+
+
+def bit_plug_path(rg, t):
+    """Spina (sistema locale della bobina): spostamento e rotazione attorno a X. Tira fuori il cavo (giu' e in
+    avanti), la gira con i poli verso il tester e la infila nella presa; poi la stacca e la riporta giu'."""
+    c = Vector(rg.arm["bit_plug_c"])
+    tc = Vector(rg.arm["bit_tester_c"])
+    p_out = c + Vector((0.020, -0.100, -0.030))
+    p_pre = Vector((tc.x, tc.y - 0.072, tc.z - 0.014))
+    p_in = Vector((tc.x, tc.y - 0.043, tc.z - 0.014))
+    keys = [(0.0, c, 0.0), (0.75, c, 0.0), (1.25, p_out, 30.0), (1.75, p_pre, 90.0), (2.00, p_in, 90.0), (2.95, p_in, 90.0),
+            (3.10, p_pre, 90.0), (3.45, c, 0.0), (9.0, c, 0.0)]
+    for (a, pa, ra), (b, pb, rb) in zip(keys, keys[1:]):
+        if t <= b:
+            k = ease((t - a) / max(1e-6, b - a))
+            return pa + (pb - pa) * k, ra + (rb - ra) * k
+    return c, 0.0
+
+
+def bit_cable(rg, side="L"):
+    """Cavo a due tratti dalla bobina alla spina (ossa `cable_1`, `cable_2` allungabili): pende ad ansa."""
+    PF = frame_of(rg, f"prop_{side}")
+    M = to_rest(rg, side)
+    a = PF @ (M @ Vector(rg.arm["bit_cable_a"]))
+    D = rg.bones["plug"].matrix @ rg.rest4["plug"].inverted()
+    e = D @ (M @ Vector(rg.arm["bit_cable_e"]))
+    m0 = PF @ (M @ Vector(rg.arm["bit_cable_m"]))
+    span = (e - a).length
+    sag = max(0.0, span - 0.10)
+    m = (a + e) / 2 + Vector((0, 0, -0.55 * sag))
+    m = m0 if span < 0.1005 else m
+    for bone, h, tl in (("cable_1", a, m), ("cable_2", m, e)):
+        r = rg.rest4[bone]
+        d0 = (r.to_3x3() @ Vector((0, 1, 0))).normalized()
+        L0 = rg.arm.data.bones[bone].length
+        nd = tl - h
+        q = (PF.to_3x3().normalized() @ d0).rotation_difference(nd.normalized())
+        R = q.to_matrix() @ PF.to_3x3().normalized() @ r.to_3x3().normalized()
+        Sc = Matrix.Diagonal((1.0, nd.length / L0, 1.0, 1.0))
+        rg.bones[bone].matrix = Matrix.Translation(h) @ R.to_4x4() @ Sc
+        rg.update()
+
+
+def bit_extras(rg, clip, t):
+    g = bit_grip(rg)
+    if clip == "working" and 0.75 <= t <= 3.45:
+        g.attach(rg, "L")
+    bit_cable(rg)
+    if clip == "working":
+        y = pop(t, 2.05, 0.20) * (1 - win(t, 2.55, 2.62)) * (0.75 + 0.25 * math.cos(2 * math.pi * 6 * (t - 2.05)))
+        gr = pop(t, 2.64, 0.24) * (1 - win(t, 2.95, 3.10))
+        set_scale(rg, "led_y", y)
+        set_scale(rg, "led_g", gr)
+    else:
+        set_scale(rg, "led_y", 0.0)
+        set_scale(rg, "led_g", 0.0)
+
+
+def bit_working(rg, t, T=BIT_T):
+    """Prova di connessione: porta la bobina davanti al petto, prende la spina e srotola il cavo tirandolo giu' e in
+    avanti, la gira e la infila nella presa del tester: la spia si accende gialla, lampeggia, poi diventa verde.
+    Annuisce soddisfatto, stacca la spina e la riporta giu'."""
+    begin(rg)
+    work = P(t, [(0.0, 0.0), (0.35, 1.0), (3.30, 1.0), (3.55, 0.0), (T, 0.0)], T)
+    ok = math.exp(-((t - 2.75) / 0.18) ** 2)
+    plug_in = math.exp(-((t - 2.00) / 0.07) ** 2)
+    work_body(rg, t, T, lean=3 * work + 1 * ok, twist=6 * work, head=(4.0, 0.0, 8.0))
+    protract(rg, BIT, work)
+    # bobina girata di -70 gradi: il tester punta verso lo spettatore e la sua presa guarda la mano destra
+    work_hold(BIT, rg, SPOOL_C_LOCAL, SPOOL_AT, (0, 0, -58), work)
+    g = bit_grip(rg)
+    d_p, rx = bit_plug_path(rg, t)
+    gw = win(t, 0.45, 0.75) * (1 - win(t, 3.45, 3.58))
+
+    def grip_pose():
+        F = prop_frame(rg, "L") @ Matrix.Translation(d_p) @ Matrix.Rotation(math.radians(rx), 4, "X")
+        if gw < 1.0:
+            F = Matrix.Translation(Vector((-0.10 * (1 - gw), -0.03 * (1 - gw), -0.04 * (1 - gw)))) @ F
+        g.drive(rg, F)
+    blend_arm(rg, "R", lambda: relaxed(rg, "R", S(t, T, -0.2, 1.5)), grip_pose, gw)
+    return dict(focused=0.85 * work * (1 - ok), happy=0.25 + 0.7 * ok, surprised=0.25 * plug_in,
+                blink=blink_curve(t, [1.5], T), look_L=0.3 * work)
+
+
+SPOOL_C_LOCAL = (0.0, 0.0, 0.090)
+SPOOL_AT = Vector((0.090, -0.250, 0.520))      # bobina davanti al petto mentre lavora (spazio del busto)
+BIT = Hero3("L", show=((0.06, 0.02, 0.17), (12, 0, -16)), working=bit_working, T_work=BIT_T, piv=(0.0, -0.02, 0.09),
+            extras=bit_extras, scaled=("led_y", "led_g"))
+
+
 # ===================================================================================================== segnaposto
 def _placeholder(h):
     return lambda rg, t, T=3.2: W.make_idle(h)(rg, t, T)
@@ -571,4 +678,4 @@ ZENO = Hero3("R", show=((-0.02, 0.0, 0.08), (0, 0, 0)), working=zeno_working, T_
 
 
 SETS = {f"hero_{n}": make_set(h) for n, h in (("pia", PIA), ("eco", ECO), ("dario", DARIO), ("nina", NINA),
-                                               ("bruno", BRUNO), ("zeno", ZENO))}
+                                               ("bruno", BRUNO), ("zeno", ZENO), ("bit", BIT))}

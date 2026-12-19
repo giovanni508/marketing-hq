@@ -274,7 +274,92 @@ def build_zeno(ctx, cfg):
     return out
 
 
-BUILDERS = {"pia": build_pia, "dario": build_dario, "nina": build_nina, "bruno": build_bruno, "zeno": build_zeno}
+# ===================================================================================================== BIT
+# bobina di cavo e tester (portrait_props.build_cable_spool): il cavo che pende e la spina si staccano dalla bobina
+SPOOL_C = Vector((0.0, 0.0, 0.090))
+CABLE_A = SPOOL_C + Vector((0.030, -0.020, -0.050))          # dove il cavo lascia la bobina
+CABLE_M = CABLE_A + Vector((0.030, -0.020, -0.040))
+CABLE_E = CABLE_A + Vector((0.050, -0.030, -0.080))          # fine del cavo (entra nella spina)
+PLUG_C = CABLE_E + Vector((0.004, -0.006, -0.018))           # centro della spina
+TESTER_C = SPOOL_C + Vector((0.074, -0.010, 0.010))
+LED_C = TESTER_C + Vector((0.0, 0.0, 0.0395))               # spia sopra il tester (1 mm sopra il coperchio)
+
+
+def build_bit(ctx, cfg):
+    arm = ctx["arm"]
+    M = to_rest(arm, "L")
+    Mi = M.inverted()
+    add_bones(arm, [local_bone(arm, "L", "plug", PLUG_C), local_bone(arm, "L", "led_y", LED_C),
+                    local_bone(arm, "L", "led_g", LED_C),
+                    ("cable_1", "prop_L", tuple(M @ CABLE_A), tuple(M @ CABLE_M)),
+                    ("cable_2", "prop_L", tuple(M @ CABLE_M), tuple(M @ CABLE_E))])
+    for k, v in (("bit_cable_a", CABLE_A), ("bit_cable_m", CABLE_M), ("bit_cable_e", CABLE_E), ("bit_plug_c", PLUG_C),
+                 ("bit_tester_c", TESTER_C)):
+        arm[k] = tuple(v)
+    ob = bpy.data.objects["cable_spool"]
+    mats = list(ob.data.materials)
+    i_dark = [i for i, m in enumerate(mats) if m and m.name.endswith("_suit_dark")]
+    # budget del GLB (il ritratto e' gia' a 14.974 triangoli senza contorno): le 14 spire del cavo si rifanno con
+    # 12 lati invece di 20 (stesso disegno, stessi raggi e passi), -900 triangoli circa
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+
+    def is_coil(f):
+        p = Mi @ f.calc_center_median()
+        r = math.hypot(p.y - SPOOL_C.y, p.z - SPOOL_C.z)
+        return f.material_index in i_dark and abs(p.x) < 0.0405 and (abs(r - 0.036) < 0.0072 or abs(r - 0.048) < 0.0072)
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if is_coil(f)], context="FACES")
+    nb = bmesh.new()
+    for k in range(7):
+        x = -0.034 + k * 0.0113
+        for r in (0.036, 0.048):
+            wire_ring(nb, SPOOL_C + X * x, Y, Z, r, 0.0058, i_dark[0], n=12)
+    for v in nb.verts:
+        v.co = M @ v.co
+    me_tmp = bpy.data.meshes.new("tmp_coils")
+    nb.to_mesh(me_tmp)
+    nb.free()
+    bm.from_mesh(me_tmp)
+    bpy.data.meshes.remove(me_tmp)
+    bm.to_mesh(ob.data)
+    bm.free()
+    for p_ in ob.data.polygons:
+        p_.use_smooth = True
+    rig.assign_all(ob, "prop_L")
+
+    def loc(f):
+        return Mi @ f.calc_center_median()
+
+    def is_plug(f):
+        p = loc(f)
+        return p.z < -0.034 and p.x > 0.060
+    plug = split_mesh(ob, lambda f: not is_plug(f), "bit_plug", "plug", ctx["coll"])
+
+    def is_cable(f):
+        p = loc(f)
+        r = math.hypot(p.y - SPOOL_C.y, p.z - SPOOL_C.z)
+        return f.material_index in i_dark and p.z < 0.062 and (r > 0.056 or p.x > 0.052) and abs(p.x - TESTER_C.x) > 0.02
+    cable = split_mesh(ob, lambda f: not is_cable(f), "bit_cable", "cable_1", ctx["coll"])
+    for g in list(cable.vertex_groups):
+        cable.vertex_groups.remove(g)
+    rig.chain_weights(cable, [M @ CABLE_A, M @ CABLE_M, M @ CABLE_E], ["cable_1", "cable_2"], h=0.35)
+    for n in (("bit_plug", 0.0026), ("bit_cable", 0.0024)):
+        ctx["outline_special"][n[0]] = n[1]
+    # spia del tester: cupoletta sopra il tester (si vede da ogni lato), gialla (controllo in corso) poi verde
+    # (collegato); nascoste fuori da `working`
+    out = [plug, cable]
+    for key, hexc, rr in (("y", "#FFD23F", 0.0100), ("g", "#5BE37D", 0.0105)):
+        bm = bmesh.new()
+        geo.cubesphere(bm, LED_C, (rr, rr, rr), res=2, mat=0)
+        m = ctx["flat"](f"led_{key}", hexc, strength=1.0)
+        m["glow"] = True
+        ob_ = finish(ctx, bm, f"tester_led_{key}", [m], f"led_{key}", M, lines=0.0018)
+        ctx["outline_skip"].add(ob_.name)
+        out.append(ob_)
+    return out
+
+
+BUILDERS = {"pia": build_pia, "dario": build_dario, "nina": build_nina, "bruno": build_bruno, "zeno": build_zeno, "bit": build_bit}
 
 
 def build(ctx, cfg, meshes):
