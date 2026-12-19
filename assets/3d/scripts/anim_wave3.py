@@ -110,6 +110,12 @@ class Hero3(Hero):
         super().__init__(*a, **k)
         self.extras = extras or (lambda rg, clip, t: None)
         self.scaled = tuple(scaled)
+        self.pole = None          # gomito del braccio che regge l'oggetto (None = come nel ritratto)
+
+    def hold(self, rg, d=(0, 0, 0), r=(0, 0, 0), **kw):
+        if self.pole is not None and "pole" not in kw:
+            kw["pole"] = self.pole
+        super().hold(rg, d, r, **kw)
 
 
 def make_set(h, T_cel=2.4):
@@ -214,8 +220,81 @@ def _placeholder(h):
     return lambda rg, t, T=3.2: W.make_idle(h)(rg, t, T)
 
 
-ECO = Hero3("R", show=((-0.04, 0.0, 0.10), (0, 0, 10)), working=None, T_work=3.2)
-ECO.working = _placeholder(ECO)
+# ===================================================================================================== ECO
+ECO_T = 3.6
+MIC_AX = Vector((0.60, -0.15, 0.78)).normalized()      # asse del microfono nel ritratto (portrait_props.build_microphone)
+MIC_HEAD = MIC_AX * 0.095                              # centro della testina (sistema locale)
+MIC_AT = Vector((-0.030, -0.262, 0.690))               # testina davanti alla bocca, un poco sotto (spazio del busto)
+MIC_DIR = Vector((0.36, 0.08, 0.93)).normalized()      # inclinato verso la bocca, da sotto e davanti
+
+
+def mic_rot():
+    e = MIC_AX.rotation_difference(MIC_DIR).to_euler("XYZ")
+    return tuple(math.degrees(a) for a in e)
+
+
+def eco_working(rg, t, T=ECO_T):
+    """Al microfono con le cuffie: lo porta davanti alla bocca e canta due frasi a tempo (busto che ondeggia, testa che
+    batte il ritmo dentro le cuffie), la mano libera accompagna la seconda frase con un gesto morbido; sulla nota
+    lunga chiude gli occhi sorridendo. Voce piena ma composta: bocca mai spalancata, niente urla."""
+    begin(rg)
+    sing = P(t, [(0.0, 0.0), (0.40, 1.0), (3.10, 1.0), (3.50, 0.0), (T, 0.0)], T)
+    beat = math.sin(2 * math.pi * 4 * t / T)              # 4 battute nel loop
+    note = P(t, [(0.0, 0.0), (2.20, 0.0), (2.40, 1.0), (2.90, 1.0), (3.10, 0.0), (T, 0.0)], T)
+    gest = P(t, [(0.0, 0.0), (1.55, 0.0), (1.95, 1.0), (2.85, 1.0), (3.25, 0.0), (T, 0.0)], T)
+
+    def hd(tt):
+        sg = P(tt, [(0.0, 0.0), (0.40, 1.0), (3.10, 1.0), (3.50, 0.0), (T, 0.0)], T)
+        nt = P(tt, [(0.0, 0.0), (2.20, 0.0), (2.40, 1.0), (2.90, 1.0), (3.10, 0.0), (T, 0.0)], T)
+        bt = math.sin(2 * math.pi * 4 * tt / T)
+        return (2.5 * bt * sg * (1 - nt) - 4 * nt, 2.0 * bt * sg, -4 * sg + 3 * math.sin(2 * math.pi * 2 * tt / T) * sg)
+    work_body(rg, t, T, lean=1.5 * sing - 2 * note, twist=-3 * sing + 2.5 * beat * sing, hd_fn=hd)
+    rg.rot("R_clavicle", 0, 0, 6 * sing)
+    rg.update()
+    work_hold(ECO, rg, MIC_HEAD, MIC_AT, mic_rot(), sing)
+
+    def accompany():
+        sw = math.sin(2 * math.pi * 2 * (t - 1.95) / T)
+        hips = frame_of(rg, "hips")
+        hand_pose(rg, "L", hips @ Vector((0.200 + 0.012 * sw, -0.225, 0.505 + 0.020 * note)),
+                  hips.to_3x3() @ Vector((0.45, -0.70, 0.50 + 0.20 * note)), roll=-80, pole=(0.6, -0.5, -0.6))
+    blend_arm(rg, "L", lambda: relaxed(rg, "L", S(t, T, -0.2, 1.5) + 3 * beat * sing), accompany, gest)
+    ph1 = win(t, 0.50, 0.62) * (1 - win(t, 1.40, 1.55))
+    ph2 = win(t, 1.70, 1.82) * (1 - win(t, 2.20, 2.35))
+    talk = talk_mouth(t, T, 13, 9)
+    m = max(ph1, ph2)
+    return dict(viseme_A=0.6 * talk["viseme_A"] * m, viseme_O=0.6 * talk["viseme_O"] * m + 0.55 * note,
+                viseme_closed=0.4 * (1 - m) * (1 - note) * sing, happy=0.25 + 0.65 * note, focused=0.25 * sing * (1 - note),
+                blink=blink_curve(t, [1.6], T))
+
+
+def eco_extras(rg, clip, t):
+    if clip == "talking":
+        # porge il microfono allo spettatore ("canta tu!") senza piegare il polso (il manico resta fuori dalla manica)
+        off = P(t, [(0.0, 0.0), (0.6, 1.0), (1.2, 0.6), (1.8, 1.0), (2.4, 0.0)], 2.4)
+        ECO.hold(rg, d=(0.03 * off, -0.05 * off, 0.02 * off), r=(4 * off, 0, 0))
+    if clip == "error":
+        # sussulto senza piegare il polso del microfono; il braccio libero resta un poco avanti (capelli lunghi ai lati)
+        jolt = P(t, [(0.0, 0.0), (0.10, -0.3), (0.26, 1.0), (0.55, 0.35), (0.9, 0.0), (2.6, 0.0)], 2.6)
+        slump = 1.0 - max(0.0, jolt)
+        tr = 0.006 * math.sin(2 * math.pi * 11 * t) * max(0.0, jolt)
+        ECO.hold(rg, d=(tr, 0.004 * jolt, 0.030 * jolt - 0.010 * slump), r=(2 * jolt, 0, 120 * tr))
+        relaxed(rg, "L", -6.0 * (1 - max(0.0, jolt)) - 12.0 * max(0.0, jolt))
+    if clip == "celebrate":
+        # i capelli lunghi scendono fino ai fianchi: il pugno libero si ferma davanti al petto (non sul fianco)
+        def chest():
+            hips = frame_of(rg, "hips")
+            hand_pose(rg, "L", hips @ Vector((0.135, -0.245, 0.545)), hips.to_3x3() @ Vector((-0.55, -0.45, 0.70)),
+                      roll=-30, pole=(0.7, -0.45, -0.55))
+        blend_arm(rg, "L", lambda: None, chest, win(t, 0.40, 1.05))
+
+
+ECO = Hero3("R", show=((-0.07, -0.05, 0.20), (0, 0, 8)), working=eco_working, T_work=ECO_T, piv=(0.0, 0.0, 0.08),
+            idle_d=(0.040, -0.050, -0.020), talk_prop=True, oops=False, free_jump=False, extras=eco_extras, jolt_clav=4.0)
+ECO.pole = Vector((-0.55, -0.55, -0.62)).normalized()
+# nel sussulto di `error` la massa dei capelli lunghi segue il busto (non la testa che scatta all'indietro)
+ECO.lock = ("hair_back",)
+ECO.lock_w = lambda clip, t: 0.8 * win(t, 0.0, 0.10) * (1 - win(t, 0.75, 1.05)) if clip == "error" else 0.0
 DARIO = Hero3("R", show=((-0.05, 0.02, 0.15), (10, 0, 16)), working=None, T_work=3.2)
 DARIO.working = _placeholder(DARIO)
 NINA = Hero3("L", show=((0.05, 0.02, 0.15), (12, 0, -14)), working=None, T_work=3.2)
