@@ -282,6 +282,9 @@ describe('domande degli agenti e bozze', () => {
       'Kai chiede: Quale sconto uso? Scrivi a [email rimossa]',
     );
     expect((await msg('alert', 'Budget finito'))?.text).toBe('Kai segnala un problema: Budget finito');
+    expect((await msg('alert', 'Kai segnala: recensione sospetta'))?.text).toBe(
+      'Kai segnala: recensione sospetta',
+    );
     expect(await msg('status', 'tutto bene')).toBeNull();
   });
 

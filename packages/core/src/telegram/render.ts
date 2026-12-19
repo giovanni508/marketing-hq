@@ -339,7 +339,13 @@ export async function renderOutboxItem(
       const text = cleanLine(m.text, 280);
       if (!text) return null;
       const who = cleanLine(m.authorName, 60);
-      let out = m.kind === 'question' ? `${who} chiede: ${text}` : `${who} segnala un problema: ${text}`;
+      // le frasi del sistema iniziano già con il nome ("Nilo segnala: …"): non lo si ripete
+      const named = who !== '' && text.toLocaleLowerCase('it').startsWith(`${who.toLocaleLowerCase('it')} `);
+      let out = named
+        ? text
+        : m.kind === 'question'
+          ? `${who} chiede: ${text}`
+          : `${who} segnala un problema: ${text}`;
       const link = liveLink(ctx, m.runId);
       if (link.line) out += `\n\n${link.line}`;
       return result(out, link.button ? [[link.button]] : []);

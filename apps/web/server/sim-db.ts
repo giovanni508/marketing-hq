@@ -94,6 +94,15 @@ async function open(dataDir: string | null, release: () => void): Promise<SimDb>
     await pg.exec(
       'create schema hq_sim; create table hq_sim.migrations (name text primary key); create table hq_sim.state (key text primary key, value text not null);',
     );
+  } else if (
+    (await pg.query<{ ok: boolean }>(`select to_regnamespace('realtime') is not null as ok`)).rows[0]?.ok !==
+    true
+  ) {
+    // DB simulato creato prima che lo shim avesse lo schema `realtime` (migrazione 001700): lo si aggiunge ora,
+    // altrimenti la migrazione dei canali privati fallisce e la demo non parte.
+    const shim = readFileSync(AUTH_SHIM, 'utf8');
+    const start = shim.indexOf('-- Realtime Authorization');
+    if (start >= 0) await pg.exec(shim.slice(start));
   }
   const applied = new Set(
     (await pg.query<{ name: string }>('select name from hq_sim.migrations')).rows.map((r) => r.name),
