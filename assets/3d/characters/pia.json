@@ -1,0 +1,62 @@
+{
+  "id": "pia",
+  "base": "ritratti/pia.json",
+  "tier": "full",
+  "_nota": "Personaggio completo (terza ondata): design, colori, emblema, oggetto e `avoid` vengono dal ritratto (campo base, scripts/charcfg.py); qui solo i campi del personaggio intero. `avoid_motion`: cio' che le clip evitano apposta (pose e gesti dei supereroi omonimi); `work_props`: pezzi che esistono solo nel personaggio intero (scripts/wave3_props.py).",
+  "animations": "hero_pia",
+  "work_props": true,
+  "check_ignore": [],
+  "contacts": [],
+  "outline_decimate": 0.18,
+  "strip_times": {
+    "idle": 0.8,
+    "working": 1.4,
+    "talking": 0.6,
+    "waiting": 2.4,
+    "celebrate": 2.3,
+    "error": 0.4
+  },
+  "palette": [
+    [
+      "Pelle",
+      "#F6D3BF"
+    ],
+    [
+      "Capelli castani",
+      "#B87A4B"
+    ],
+    [
+      "Tuta  ·  colore agente",
+      "#EA86C5"
+    ],
+    [
+      "Accento turchese",
+      "#33BDBD"
+    ],
+    [
+      "Avorio",
+      "#FFF4FA"
+    ],
+    [
+      "Luce della ring light",
+      "#FFF6E8"
+    ],
+    [
+      "Occhi",
+      "#3E8A86"
+    ]
+  ],
+  "sheet_note": "Due codini bassi con fermaglio turchese,\ntuta rosa e turchese, ring light col\ntelefono, emblema a fumetti di chat.",
+  "expr_labels": [
+    "Felice",
+    "Concentrata",
+    "Sorpresa / errore"
+  ],
+  "avoid_motion": [
+    "pose in volo o braccio teso in avanti col pugno",
+    "mantello o stoffe al vento",
+    "atterraggio accovacciato con la mano a terra",
+    "pugni sui fianchi a gambe larghe (entrambe le mani)"
+  ],
+  "tri_budget": 14900
+}

@@ -322,6 +322,9 @@ SETS.update(_CAST)
 # seconda ondata: Teo, Iris, Sole, Gus, Rio, Lin, Ada, Vera (anim_wave2.py)
 from anim_wave2 import SETS as _WAVE2
 SETS.update(_WAVE2)
+# terza ondata: Pia, Eco, Dario, Nina, Bruno, Zeno (anim_wave3.py)
+from anim_wave3 import SETS as _WAVE3
+SETS.update(_WAVE3)
 
 
 def clip_set(cfg):

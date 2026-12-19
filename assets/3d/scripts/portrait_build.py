@@ -100,6 +100,10 @@ def build_model(cfg, path, report_dir=None):
         meshes += styles.HEADWEAR[hw["type"]](ctx, cfg, hw)
     pr = props.build_prop(ctx, cfg)
     meshes += pr.get("meshes", [])
+    if cfg.get("work_props"):
+        # terza ondata: pezzi che esistono solo nel personaggio intero (fumetti di chat, mixer, rete di nodi, ...)
+        import wave3_props
+        meshes += wave3_props.build(ctx, cfg, meshes)
 
     from shared.face import Face
     face = Face(head, c_face, base.HEAD_C, base.HEAD_R, M, hair_hex=cfg["hair"]["color"], deform=base.head_deform,
@@ -137,6 +141,20 @@ def build_model(cfg, path, report_dir=None):
             for o_ in outs:
                 bpy.data.meshes.remove(o_.data)
             outs = make_outs(ratio)
+        # terza ondata (capelli lunghi di Eco, pezzi del lavoro): se i pezzi minuti (<= 120 facce, non decimabili)
+        # tengono ancora fuori dal budget, il loro guscio si toglie, dal piu' piccolo (i contorni dei render sono
+        # Freestyle; nel tempo reale resta il guscio di testa, capelli, tuta e oggetto)
+        dropped = []
+        while outs and body + sum(geo.tri_count(o_) for o_ in outs) > cfg["tri_budget"]:
+            small = [o_ for o_ in outs if len(o_.data.polygons) <= 120 and not o_.name.startswith(("head", "hair"))]
+            if not small:
+                break
+            o_ = min(small, key=lambda x: len(x.data.polygons))
+            outs.remove(o_)
+            dropped.append(o_.name)
+            bpy.data.meshes.remove(o_.data)
+        if dropped:
+            arm["outline_dropped"] = dropped
         arm["outline_ratio"] = round(ratio, 4)
     bpy.ops.object.select_all(action="DESELECT")
     for o_ in outs:
