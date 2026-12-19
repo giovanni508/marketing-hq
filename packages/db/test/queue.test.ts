@@ -37,7 +37,7 @@ async function enqueue(n: number, extra: Record<string, unknown> = {}): Promise<
         [
           WS.salesProcess,
           CLIENT,
-          extra.source ?? 'manual',
+          extra.source ?? 'system',
           extra.priority ?? 0,
           extra.capabilities ?? [],
           extra.target ?? null,
@@ -98,7 +98,7 @@ describe('claim_job', () => {
       [PC_UFFICIO, WS.salesProcess],
     );
     const [scheduled] = await enqueue(1, { source: 'schedule' });
-    const [manual] = await enqueue(1, { source: 'manual' });
+    const [manual] = await enqueue(1, { source: 'system' });
     // PC Ufficio online (visto adesso): il portatile prende solo il job manuale
     await db.pg.query('update public.devices set last_seen_at = now() where id = $1', [PC_UFFICIO]);
     expect((await claim(U.socio, PORTATILE_SOCIO))?.id).toBe(manual);

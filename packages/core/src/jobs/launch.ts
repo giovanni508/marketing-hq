@@ -77,6 +77,13 @@ export class AgentLauncher {
           'mailbox_owner_missing',
           `${manifest.name} legge la casella Gmail di una persona precisa: il Capo deve indicare nelle impostazioni del workspace di chi è la casella, poi si può lanciare`,
         );
+      // La run nasce a nome di chi lancia e una run altrui è rifiutata dalle RLS: se la casella è di un'altra persona
+      // il job non potrebbe partire mai. Meglio dirlo subito (decisione 177).
+      if (targetUserId !== launchedBy)
+        throw new RunnerRefusal(
+          'mailbox_owner_missing',
+          `${manifest.name} legge la casella Gmail di un'altra persona: può lanciarlo solo la proprietaria della casella (o lo scheduler, a orari fissi)`,
+        );
     }
     const payload: JsonObject = {};
     if (req.options) payload.options = req.options;

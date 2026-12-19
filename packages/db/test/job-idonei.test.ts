@@ -139,48 +139,167 @@ describe('claim_job: solo chi può eseguire il job', () => {
     expect((await claim(U.operatore, PORTATILE_OPERATORE))?.id).toBe(suo);
     expect(nonSuo.rows).toHaveLength(1);
   });
+
+  it('un job manuale senza computer indicato lo esegue solo chi lo ha lanciato (la run è a nome suo)', async () => {
+    const id = (
+      await db.asUser(U.socio, (tx) =>
+        tx.query<{ id: string }>(
+          `insert into public.job_queue (workspace_id, client_id, kind, agent_slug, source)
+           values ($1, $2, 'agent_run', 'clark-kent', 'manual') returning id`,
+          [WS.salesProcess, altro],
+        ),
+      )
+    ).rows[0]!.id;
+    expect(await claim(U.giovanni, PC_UFFICIO)).toBeNull();
+    expect((await claim(U.socio, PORTATILE_SOCIO))?.id).toBe(id);
+  });
+});
+
+describe('computer preferito e job programmati', () => {
+  const prefer = (device: string) =>
+    db.pg.query('update public.workspace_settings set preferred_device_id = $1 where workspace_id = $2', [
+      device,
+      WS.salesProcess,
+    ]);
+  const seen = (device: string, caps: string[]) =>
+    db.pg.query('update public.devices set last_seen_at = now(), capabilities = $2 where id = $1', [
+      device,
+      caps,
+    ]);
+
+  it('preferito acceso ma non idoneo per quel cliente: il job programmato lo prende un altro computer', async () => {
+    await prefer(PORTATILE_OPERATORE);
+    await seen(PORTATILE_OPERATORE, ['claude']);
+    const id = await enqueue({ client: altro, caps: [] });
+    await db.pg.query(`update public.job_queue set source = 'schedule' where id = $1`, [id]);
+    expect((await claim(U.socio, PORTATILE_SOCIO))?.id).toBe(id);
+  });
+
+  it('preferito acceso ma senza le capacità del job: lo prende un altro computer', async () => {
+    await prefer(PC_UFFICIO);
+    await seen(PC_UFFICIO, ['claude']);
+    const id = await enqueue({ caps: ['ghl'] });
+    await db.pg.query(`update public.job_queue set source = 'schedule' where id = $1`, [id]);
+    expect((await claim(U.socio, PORTATILE_SOCIO, ['claude', 'ghl']))?.id).toBe(id);
+  });
+
+  it('preferito acceso e idoneo: il job programmato lo aspetta', async () => {
+    await prefer(PC_UFFICIO);
+    await seen(PC_UFFICIO, ['claude']);
+    const id = await enqueue({ client: altro });
+    await db.pg.query(`update public.job_queue set source = 'schedule' where id = $1`, [id]);
+    expect(await claim(U.socio, PORTATILE_SOCIO)).toBeNull();
+    expect((await claim(U.giovanni, PC_UFFICIO))?.id).toBe(id);
+  });
+});
+
+describe('vocali Telegram: trascrittore acceso e idoneo', () => {
+  async function proposalFor(client: string): Promise<string> {
+    const g = (
+      await db.pg.query<{ id: string }>(
+        `insert into public.telegram_groups (workspace_id, client_id, chat_id, chat_type)
+         values ($1, $2, -1001000000777, 'supergroup') returning id`,
+        [WS.salesProcess, client],
+      )
+    ).rows[0]!.id;
+    return (
+      await db.pg.query<{ id: string }>(
+        `insert into public.telegram_order_proposals (workspace_id, client_id, group_id, chat_id, source_message_id, source, requested_by, telegram_user_id, status, expires_at)
+         values ($1, $2, $3, -1001000000777, 1, 'voice', $4, 7003, 'transcribing', now() + interval '1 hour') returning id`,
+        [WS.salesProcess, client, g, U.socio],
+      )
+    ).rows[0]!.id;
+  }
+  const start = (id: string) =>
+    db.asService((tx) =>
+      tx.query<{ r: { status: string } }>('select public.start_telegram_transcription($1, $2, $3) as r', [
+        id,
+        `${WS.salesProcess}/${id}.oga`,
+        'audio/ogg',
+      ]),
+    );
+
+  it('solo un trascrittore di una persona non assegnata al cliente: subito no_transcriber', async () => {
+    await db.pg.query(`update public.devices set last_seen_at = now() - interval '1 day'`);
+    await db.pg.query(
+      `update public.devices set capabilities = array['claude','transcriber'], last_seen_at = now() where id = $1`,
+      [PORTATILE_OPERATORE],
+    );
+    expect((await start(await proposalFor(altro))).rows[0]!.r.status).toBe('no_transcriber');
+  });
+
+  it('un trascrittore di chi è assegnato al cliente: il job parte', async () => {
+    await db.pg.query(`update public.devices set last_seen_at = now() - interval '1 day'`);
+    await db.pg.query(
+      `update public.devices set capabilities = array['claude','transcriber'], last_seen_at = now() where id = $1`,
+      [PORTATILE_SOCIO],
+    );
+    expect((await start(await proposalFor(altro))).rows[0]!.r.status).toBe('ok');
+  });
 });
 
 describe('scadenza: nessun computer idoneo acceso', () => {
-  it('il motivo dice che manca il computer di una persona che può lavorare sul cliente', async () => {
-    const id = await enqueue({ client: altro, caps: ['claude'] });
-    await db.pg.query(`update public.job_queue set run_at = now() - interval '30 minutes' where id = $1`, [
-      id,
+  const ago = (id: string) =>
+    db.pg.query(`update public.job_queue set run_at = now() - interval '30 minutes' where id = $1`, [id]);
+  const off = () => db.pg.query(`update public.devices set last_seen_at = now() - interval '1 day'`);
+  const on = (device: string, caps: string[]) =>
+    db.pg.query('update public.devices set last_seen_at = now(), capabilities = $2 where id = $1', [
+      device,
+      caps,
     ]);
-    // l'unico computer acceso è dell'Operatore non assegnato
-    await db.pg.query(`update public.devices set last_seen_at = now() - interval '1 day'`);
-    await db.pg.query(
-      `update public.devices set last_seen_at = now(), capabilities = array['claude'] where id = $1`,
-      [PORTATILE_OPERATORE],
+  const expire = () =>
+    db.asService((tx) =>
+      tx.query<{ id: string; status: string; last_error: string }>(
+        'select * from public.expire_unclaimed_jobs($1, 900)',
+        [WS.salesProcess],
+      ),
     );
-    const r = await db.asService((tx) =>
-      tx.query<{ last_error: string }>('select * from public.expire_unclaimed_jobs($1, 900)', [
-        WS.salesProcess,
-      ]),
-    );
+
+  it('nessuna persona idonea accesa: il motivo lo dice, anche con i connettori giusti sul computer sbagliato', async () => {
+    const id = await enqueue({ client: altro, caps: ['claude'] });
+    await ago(id);
+    await off();
+    await on(PORTATILE_OPERATORE, ['claude']); // acceso, ha tutto, ma non è assegnato al cliente
+    const r = await expire();
     expect(r.rows[0]?.last_error).toMatch(
       /needs_device: nessun computer di una persona che può lavorare su questo cliente è acceso/,
     );
+    expect(r.rows[0]?.last_error).toMatch(/assegnato al cliente \(o del Capo\)/);
     const feed = await db.pg.query<{ summary: string }>(
       `select summary from public.activity_feed where type = 'job.needs_device'`,
     );
     expect(feed.rows[0]?.summary).toMatch(/persona che può lavorare su questo cliente/);
   });
 
-  it('se un computer idoneo è acceso ma senza i connettori, resta il messaggio sui connettori', async () => {
+  it('persona idonea accesa ma senza i connettori: il motivo parla dei connettori', async () => {
     const id = await enqueue({ client: altro, caps: ['ghl'] });
-    await db.pg.query(`update public.job_queue set run_at = now() - interval '30 minutes' where id = $1`, [
-      id,
-    ]);
-    await db.pg.query(
-      `update public.devices set last_seen_at = now(), capabilities = array['claude'] where id = $1`,
-      [PORTATILE_SOCIO],
-    );
-    const r = await db.asService((tx) =>
-      tx.query<{ last_error: string }>('select * from public.expire_unclaimed_jobs($1, 900)', [
-        WS.salesProcess,
-      ]),
-    );
-    expect(r.rows[0]?.last_error).toMatch(/nessun computer con i connettori richiesti/);
+    await ago(id);
+    await off();
+    await on(PORTATILE_SOCIO, ['claude']);
+    const r = await expire();
+    expect(r.rows[0]?.last_error).toMatch(/needs_device: nessun computer con i connettori richiesti \(ghl\)/);
+    expect(r.rows[0]?.last_error).not.toMatch(/persona che può lavorare/);
+  });
+
+  it('un computer pienamente idoneo è acceso: il job aspetta il suo turno, non si chiude', async () => {
+    const id = await enqueue({ client: altro, caps: ['ghl'] });
+    await ago(id);
+    await off();
+    await on(PORTATILE_SOCIO, ['claude', 'ghl']);
+    expect((await expire()).rows).toEqual([]);
+    expect(
+      (await db.pg.query<{ status: string }>('select status from public.job_queue where id = $1', [id]))
+        .rows[0]!.status,
+    ).toBe('queued');
+  });
+
+  it('job per una persona non idonea: il messaggio non suggerisce il Capo', async () => {
+    const id = await enqueue({ client: altro, targetUser: U.operatore });
+    await ago(id);
+    await off();
+    await on(PORTATILE_OPERATORE, ['claude']);
+    const r = await expire();
+    expect(r.rows[0]?.last_error).toMatch(/persona indicata/);
+    expect(r.rows[0]?.last_error).not.toMatch(/Capo/);
   });
 });
