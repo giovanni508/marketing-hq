@@ -13,6 +13,8 @@ import {
 
 const DRAFT = '00000000-0000-4000-8000-00000000d001';
 const GHL_WRITE = ['mcp__ghl__execute_operation', 'mcp__claude_ai_CRM__execute_operation'];
+/** Schema minimo del payload: senza `inputSchema` la guardia non ricava nessuna chiamata (si fallisce chiusi). */
+const ANY_PAYLOAD = { type: 'object' as const, properties: {} };
 
 const expectedInput = {
   operationId: 'reviews.reply',
@@ -172,6 +174,36 @@ describe('guardia delle azioni: file e hook', () => {
   });
 });
 
+describe('canale della bozza e params.body.type della chiamata GHL', () => {
+  const draft = (payload: unknown) => ({ id: DRAFT, payload }) as never;
+  const accounts = [{ service: 'ghl', kind: 'location', externalId: 'loc_demo_001' }];
+  const action = {
+    id: 'richiesta-recensione',
+    mcpOperations: ['send-a-new-message'],
+    inputSchema: ANY_PAYLOAD,
+  };
+  const build = (payload: unknown) =>
+    buildExpectedWriteCall({
+      draft: draft(payload),
+      action,
+      writeTool: 'execute_operation',
+      toolNames: ['mcp__ghl__execute_operation'],
+      accounts,
+    });
+  const mcp = (type: string) => ({
+    operationId: 'send-a-new-message',
+    params: { body: { type, contactId: 'c_1', message: 'Ciao' } },
+  });
+  it('"canale" della bozza e body.type: stesso canale (senza badare alle maiuscole) o niente chiamata', () => {
+    expect(build({ contactId: 'c_1', canale: 'sms', testo: 'Ciao', mcp: mcp('SMS') }).ok).toBe(true);
+    const bad = build({ contactId: 'c_1', canale: 'email', testo: 'Ciao', mcp: mcp('SMS') });
+    expect(bad.ok).toBe(false);
+    expect(JSON.stringify(bad)).toMatch(/canale/);
+    // senza "canale" in cima non c'è nulla da confrontare
+    expect(build({ contactId: 'c_1', testo: 'Ciao', mcp: mcp('SMS') }).ok).toBe(true);
+  });
+});
+
 describe('chiamata attesa dalla bozza approvata', () => {
   const accounts = [
     { service: 'ghl', kind: 'location', externalId: 'loc_demo_001' },
@@ -187,7 +219,7 @@ describe('chiamata attesa dalla bozza approvata', () => {
   const build = (payload: unknown, writeTool = 'execute_operation', accs = accounts, mcpOperations = OPS) =>
     buildExpectedWriteCall({
       draft: draft(payload),
-      action: { id: 'rispondi-recensione', mcpOperations },
+      action: { id: 'rispondi-recensione', mcpOperations, inputSchema: ANY_PAYLOAD },
       writeTool,
       toolNames: GHL_WRITE,
       accounts: accs as never,
@@ -246,6 +278,19 @@ describe('chiamata attesa dalla bozza approvata', () => {
     expect(meta({ ad_account_id: 'demo_001', page_id: 'page_demo_001' })).toMatchObject({ ok: true });
   });
 
+  it("un'azione senza schema del payload (inputSchema) non genera nessuna chiamata attesa: si fallisce chiusi", () => {
+    const r = buildExpectedWriteCall({
+      draft: draft(ghlPayload),
+      action: { id: 'rispondi-recensione', mcpOperations: OPS },
+      writeTool: 'execute_operation',
+      toolNames: GHL_WRITE,
+      accounts: accounts as never,
+    });
+    expect(r.ok).toBe(false);
+    expect(JSON.stringify(r)).toMatch(/inputSchema/);
+    expect(build(ghlPayload).ok).toBe(true);
+  });
+
   it("l'operazione deve essere una di quelle dichiarate dall'azione del manifest (mcpOperations)", () => {
     // stessa forma, operazione diversa da quella dell'azione (es. una pubblicazione dentro una moderazione)
     const del = { ...ghlPayload, mcp: { ...ghlPayload.mcp, operationId: 'contacts.delete' } };
@@ -272,5 +317,53 @@ describe('chiamata attesa dalla bozza approvata', () => {
       ok: true,
       call: { input: { card: 'meta_pages', action: 'publish', args: { message: 'Nuovo corso' } } },
     });
+  });
+});
+
+describe('Location GHL: solo gli account di tipo "location"', () => {
+  const action = {
+    id: 'richiesta-recensione',
+    mcpOperations: ['send-a-new-message'],
+    inputSchema: ANY_PAYLOAD,
+  };
+  const payload = {
+    contactId: 'c_1',
+    testo: 'Ciao',
+    mcp: {
+      operationId: 'send-a-new-message',
+      params: { body: { type: 'SMS', contactId: 'c_1', message: 'Ciao' } },
+    },
+  };
+  const build = (accounts: Array<{ service: string; kind: string; externalId: string }>, mcp = payload.mcp) =>
+    buildExpectedWriteCall({
+      draft: { id: DRAFT, payload: { ...payload, mcp } } as never,
+      action,
+      writeTool: 'execute_operation',
+      toolNames: ['mcp__ghl__execute_operation'],
+      accounts,
+    });
+
+  it('un account GHL di altro tipo non vale come Location: con un solo "user" la chiamata non è verificabile', () => {
+    const r = build([{ service: 'ghl', kind: 'user', externalId: 'usr_1' }]);
+    expect(r.ok).toBe(false);
+    expect(JSON.stringify(r)).toMatch(/Location/);
+  });
+
+  it('con una Location e un altro account GHL, la Location è quella unica e non c’è ambiguità', () => {
+    const r = build([
+      { service: 'ghl', kind: 'user', externalId: 'usr_1' },
+      { service: 'ghl', kind: 'location', externalId: 'loc_demo_001' },
+    ]);
+    expect(r).toMatchObject({ ok: true });
+    expect(r.ok && r.call.input.locationId).toBe('loc_demo_001');
+    // l'id di un account non-Location non è una destinazione valida nemmeno se indicato
+    const bad = build(
+      [
+        { service: 'ghl', kind: 'user', externalId: 'usr_1' },
+        { service: 'ghl', kind: 'location', externalId: 'loc_demo_001' },
+      ],
+      { ...payload.mcp, locationId: 'usr_1' } as never,
+    );
+    expect(bad.ok).toBe(false);
   });
 });

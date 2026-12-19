@@ -25,7 +25,8 @@ _Ultimo aggiornamento: 2026-12-19, architetto (revisione dell'integrazione, `rev
 | architetto | Opus | `main` | Monorepo, contratti, schema, RLS, seed | ✅ fatto (`8dcc91e`, 67 test verdi) |
 | artista-3d | Sonnet | `feat/3d` | Kai (postazione Annunci) + Caverna, v1 | ✅ unito su `main` (rubrica 4,0–4,5: sotto soglia) |
 | artista-3d (escalation) | **Opus** | `feat/3d-v2` | Kai v2 "più anime" (rubrica ≥ 4,5) + Caverna arricchita | ✅ unito su `main`, stile approvato |
-| artista-3d (personaggi) | **Opus** | `feat/3d-personaggi` (worktree) | Nilo, Mira, Orso completi; 15 ritratti; colori delle postazioni dal catalogo; tavole del team | 🔨 al lavoro |
+| artista-3d (personaggi) | **Opus** | `feat/3d-personaggi` | Colori delle postazioni dal catalogo, pipeline generalizzata, Nilo e Mira (vecchio stile, Mira WIP `a59e4ae`) | ⏸️ fermato per il cambio di stile (decisione 80); con gli script di `a59e4ae` Nilo supera il budget (15.051 triangoli) |
+| artista-3d (eroi) | **Opus** | `feat/3d-eroi` (worktree, da `231ad4c`) | Kai in tuta da eroe + Caverna sci-fi realistica, per una nuova approvazione | 🔨 al lavoro |
 | backend (core) | Sonnet | `feat/backend` | DataStore, registry, runner, executor, gate, coda, scheduler, porte finte | ✅ revisionato (8 correzioni del revisore) e unito su `main` (`63a6fbf`) |
 | backend (moduli) | Sonnet | `feat/backend-moduli` | Drive, memoria + MCP hq-memory, learning, taxonomy, connettori, costi | ✅ revisionato (3 correzioni); entra su `main` tramite `feat/integrazione` |
 | architetto (integrazione) | Opus | `feat/integrazione` → `review/integrazione-2` | Merge dei moduli, regola di spesa unica, tetto per workspace, `hq-output/1`, esecuzione idempotente, contratti 1.1, `AgentLauncher`, guardia `hq-action-guard` | ✅ due giri di revisione (3+3 correzioni del revisore) e unito su `main` |
@@ -35,7 +36,7 @@ _Ultimo aggiornamento: 2026-12-19, architetto (revisione dell'integrazione, `rev
 | qa | Sonnet (escalation da Haiku: bug da ragionare) | — | Test nel browser del frontend | ✅ fatto: nessun bug bloccante, 3 minori girati a `feat/frontend-3d` |
 | revisore | Opus | — | Revisione e merge | ✅ `feat/prompts`, `feat/backend`, `feat/backend-moduli`, `feat/frontend`, `feat/integrazione` |
 | prompt-engineer (2) | Opus | `feat/prompts-2` | Bozze eseguibili (`mcp` + `mcpOperations`) con operazioni verificate, rubriche ed evals di Alfred e Victor Stone, fonti dei connettori | ✅ revisionato (2 correzioni) e unito su `main` (`431db03`); le azioni eseguibili restano spente finché il core non valida l'intero schema `mcp` (in corso in `feat/backend-2`) |
-| frontend (backend) | Sonnet | `feat/frontend-backend` (worktree) | Contratti 1.1 nella UI, `BackendDataSource` su PGlite + coda + runner simulato, giro completo nel browser | 🔨 al lavoro |
+| frontend (backend) | Sonnet | `feat/frontend-backend` | Contratti 1.1 nella UI, `BackendDataSource` su PGlite + coda + runner simulato, giro completo nel browser | ✅ fatto (`2807a84`, giro completo nel browser), in revisione |
 | backend (2) | Sonnet | `feat/backend-2` (worktree) | Stato "da verificare" per Meta, errori nei risultati, impostazioni delle run, `createLocalRuntime`, job di pubblicazione dei post | 🔨 al lavoro |
 | documentazione | Haiku | — | README, changelog | 🕒 a fine fase |
 
@@ -68,7 +69,7 @@ _Chiuse nel blocco di integrazione (`feat/integrazione`, decisioni 36–55)._
 8. ✅ `costUsd` per fase in `ModelUsage`; `disallowedTools` in `ClaudeRunRequest`.
 9. ✅ `AutomationSpec.scope`: `client` | `workspace`.
 10. ✅ Scheduler: rispetta `defaultEnabled` e `scope` dei manifest; layout dei playbook `playbooks/<settore>/<sottosettore>/`.
-11. Job di pubblicazione dei post programmati (Facebook) ancora da scrivere (fuori da questo blocco).
+11. ✅ Job di pubblicazione dei post programmati (Facebook, decisione 73).
 12. ✅ `MemoryRepository.listExpiredActive`, `LearningRepository.listFeedback(runId)`, `ClientExtrasRepository.setSectors`; tetto di spesa: vincola quello del workspace, quello del cliente è un sotto-tetto facoltativo (`null` di default).
 
 ### Da chiudere prima di far girare i pilota su run vere (dal revisore)
@@ -88,16 +89,18 @@ _Chiuse nel blocco di integrazione (`feat/integrazione`, decisioni 36–55)._
 - ✅ **Bozza "eseguita" solo con prova** (log della guardia + `tool_result` positivo), altrimenti ritentabile con avviso (decisione 61).
 - ✅ **Divieto di scritture e spese indipendente dai nomi dei server**: la guardia nega ogni MCP non elencato; nomi reali da `claude mcp list`; `spendTools` per ElevenLabs e Higgsfield; `--setting-sources user` (decisioni 62–63).
 - ✅ Esito legato al tentativo e rilascio della presa in carico; scope di workspace per briefing e riepilogo; richiesta di recensione con testo e canale; alias in conflitto rifiutati; somma del mese nel fuso del gate; nota sulla migrazione `tetti_spesa` (decisioni 64–67).
-- **Da fare dopo la revisione**: manifest e prompt delle azioni eseguibili da una run devono produrre il campo `mcp` del payload (oggi nessuna lo fa: le azioni si eseguono dalle porte protette o a mano); collegare `mcpServerNamesFromCli` dove si costruisce il `Runner` reale; gli strumenti `meta_ads_*` serviti da "claude.ai Higgsfield" non sono concessi in lettura a Meta Ads (il registro di `meta-ads` non elenca quel server: aggiungerlo cambia le spie, da decidere con Victor Stone).
+- ✅ **Dopo la revisione**: manifest con il campo `mcp` (prompt-engineer); `mcpServerNamesFromCli` collegato in `createLocalRuntime`; server Higgsfield per gli strumenti Meta (`toolServerNames`, senza cambiare le spie).
 - Nuovi, emersi nell'integrazione: sonda reale del collegamento Meta; le letture GHL nelle run richiedono `execute_operation` (che scrive anche), quindi oggi i dati GHL arrivano solo dal contesto del runner; `assets/3d/shared/stations.json` da rigenerare dai colori del catalogo (decisione 54).
 
 ### Aperti dopo la revisione della guardia (non bloccanti, prima delle run reali)
 
 - **Manifest**: aggiungere il campo `mcp` nel payload delle bozze eseguibili e `mcpOperations` nelle azioni (prompt-engineer); verificare gli id delle operazioni GHL con `describe_operation`. Finché manca, nessuna azione si esegue da una run.
-- **Meta senza idempotenza**: se la chiamata è autorizzata ma l'esito non arriva, la bozza torna ritentabile e potrebbe duplicare l'azione → stato "da verificare" che blocca i nuovi tentativi.
-- Esito falso positivo se il server MCP risponde con un errore nel testo senza `is_error`.
-- Le run caricano plugin e hook personali (`--setting-sources user`): un hook di un plugin potrebbe modificare l'input dopo la guardia → valutare una sorgente di impostazioni dedicata.
-- `mcpServerList` collegato solo nella demo; versione minima del CLI (2.1.295) non verificata a runtime; permessi 0700/0600 senza effetto su Windows; testo libero `context` di Meta; prompt di esecuzione per Meta; filtro `kind === 'location'`; `release_draft_execution` dopo un'esecuzione reale.
+- ✅ **Meta senza idempotenza**: stato "da verificare" (campo separato, `failed` invariato) che blocca i nuovi tentativi; solo il Capo conferma (decisione 69).
+- ✅ Esito falso positivo se il server MCP risponde con un errore nel testo senza `is_error` (decisione 70; forme da confermare alla prima scrittura reale).
+- ✅ Plugin spenti nelle run (`enabledPlugins`, `syncClaudeAiPlugins`) e hook PostToolUse di verifica; **resta** il limite degli hook di `~/.claude/settings.json`, che non si possono spegnere senza perdere i connettori (decisione 68).
+- ✅ `createLocalRuntime()` collega `mcpServerList`; ✅ versione minima del CLI controllata a ogni lancio; ✅ filtro `kind === 'location'`; ✅ `release_draft_execution` non rilascia dopo l'inizio; ✅ prompt di esecuzione per Meta (decisioni 71, 72, 78). **Restano**: permessi 0700/0600 senza effetto su Windows; testo libero `context` di Meta.
+- ✅ Server "claude.ai Higgsfield" per gli strumenti `meta_ads_*` (`toolServerNames`, decisione 77); ✅ schema completo del payload e id legati (74); ✅ coerenza della modifica (75); SMS nel gate di spesa (76): **tariffa SMS da verificare**.
+- **Richieste del frontend non fatte in questo blocco**: repository del DataStore per `listRunEvents`, `client_assignments`, `devices`, `feedback`, `job_queue`; tabelle e repository `agent_options` e `member_invites`. ✅ fatti: `sendReviewRequest` senza `canale`, coerenza SMS nel DataStore, scadenza dei job senza computer (decisione 79).
 
 ### Da adeguare nel frontend (dal blocco di integrazione)
 
@@ -113,6 +116,22 @@ _Chiuse nel blocco di integrazione (`feat/integrazione`, decisioni 36–55)._
 - Step 2 (architetto): superpowers:writing-plans; pratiche Supabase (le skill `supabase` non risultavano caricabili dal subagent).
 - Integrazione (architetto): superpowers:test-driven-development, superpowers:verification-before-completion.
 - Revisione dell'integrazione (architetto): superpowers:test-driven-development; documentazione ufficiale di Claude Code (hook, impostazioni, CLI, MCP) e prove dal vivo con il CLI 2.1.332.
+
+## Anteprima
+
+- Dal vivo, con il motore simulato: `pnpm --filter @hq/web dev` (porta 3100) dal branch `feat/frontend-backend` (finché non è unito su `main`); configurazione `.claude/launch.json` → `hq-lab-anteprima`.
+- Corretto il 2026-12-19: la pagina `/workspace` non era mai entrata in git per una regola troppo larga del `.gitignore` (`workspace/` → `/workspace/`), commit `77563ae`.
+- Da sistemare nel frontend: tra ~1000 e 1200 px di larghezza la consolle copre metà della scena 3D; nel pannello browser dell'app la scena passa al 2D ("WebGL non disponibile") dopo il primo clic.
+
+## ⏸️ RIPRESA DOPO IL LIMITE DI UTILIZZO (2026-12-19, limite azzerato alle 3:40 ora di Roma)
+
+`main` è verde (17 task di test, typecheck, lint, build). Tre lavori sono interrotti a metà; il lavoro non salvato sta nei worktree indicati:
+
+1. **Backend 2** — ✅ **finito** su `feat/backend-2`, ultimo commit `afeac43` (main già unito; test, typecheck, lint, build e demo verdi). Contiene: schema completo Ajv del payload (anche `mcp`), id legati, modifica coerente delle bozze, SMS nel gate di spesa, stato "da verificare" per Meta (solo il Capo lo chiude), errori dentro i `tool_result`, run senza plugin personali, nuovo pacchetto `@hq/runtime` con `createLocalRuntime()` e controllo della versione minima del CLI, job di pubblicazione dei post Facebook (solo porte finte), scadenza dei job senza computer adatto. Migrazioni `20261219000800` e `20261219000900`. Decisioni 68–79. **Da fare:** revisione (Opus) → merge su `main`. Restano aperti: repository chiesti dal frontend (`listRunEvents`, assegnazioni, devices, feedback, job_queue, `agent_options`, inviti), tariffa SMS senza fonte (0,05 USD/segmento, prudenziale), pagina Facebook del cliente pilota da agganciare, porta Meta reale assente, hook personali in `~/.claude/settings.json` non disattivabili (la manomissione è solo rilevata).
+2. **Personaggi 3D** — branch `feat/3d-personaggi` (commit `76e88c9` colori delle postazioni dal catalogo e Caverna ricostruita; `231ad4c` **Nilo completo**, 0 compenetrazioni, 14.987 triangoli). Worktree `.claude/worktrees/agent-af1f1487573edf5d5` con modifiche non salvate a `anim_sets.py`, `check_clips.py`, `props.py`, `styles.py` e `blender/mira.blend` (Mira in corso). Restano: Mira, Orso, i 15 ritratti, le tavole del team, report e README. Tutti design originali (decisione 56).
+3. **Revisione di `feat/frontend-backend`** (commit `2807a84`, giro completo nel browser già passato) — il revisore stava correggendo nel worktree `.claude/worktrees/review-frontend-backend` (branch `review/frontend-backend`): modifiche non salvate a `apps/web/server/service.ts` e nuovo `apps/web/server/rpc-args.ts` (lista bianca e validazione degli argomenti dell'RPC, gateway che rifiuta senza utente). Riprendere la revisione da lì, finire i controlli di sicurezza dell'endpoint `/api/hq/rpc` e dell'SSE, poi merge.
+
+**Ordine di ripresa:** riprendere i tre subagent (in questa sessione con SendMessage, in una nuova sessione rilanciandoli con questi punti) → merge di `feat/backend-2` e `feat/frontend-backend` dopo revisione → Step 9 (evals dei pilota, giro end-to-end simulato, controllo a larghezza telefono) → README e documentazione (subagent `documentazione`, Haiku) → test con Giovanni sui collegamenti reali (vedi `docs/DOMANDE.md`).
 
 ## Prossimo passo esatto (aggiornato)
 

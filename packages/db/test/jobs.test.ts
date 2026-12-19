@@ -399,3 +399,67 @@ describe('heartbeat e dimensione del database', () => {
     expect((await checkDbSize(critical, WS, new Date(Date.now() + 25 * 3600_000))).level).toBe('critical');
   });
 });
+
+describe('job che nessun computer prende', () => {
+  it('scade come "needs_device" con un evento leggibile in Caverna; i job già presi o recenti non si toccano', async () => {
+    await drain();
+    const old = await enqueue({ requiredCapabilities: ['claude', 'ghl'] });
+    const recent = await enqueue({ requiredCapabilities: ['claude'] });
+    const taken = await enqueue({ requiredCapabilities: ['claude'] });
+    await w.root.db.pg.query(
+      `update job_queue set run_at = now() - interval '30 minutes' where id = any($1)`,
+      [[old?.id, taken?.id]],
+    );
+    // il terzo viene preso da un computer prima della scadenza
+    await queueFor().claimNext(DEVICE.operatore, ['claude']);
+    const expired = await w.operatore.jobs.expireUnclaimed(WS, 900);
+    expect(expired.map((j) => j.id)).toEqual([old?.id]);
+    const row = (
+      await w.root.db.pg.query<{ status: string; last_error: string }>(
+        'select status, last_error from job_queue where id = $1',
+        [old?.id],
+      )
+    ).rows[0];
+    expect(row?.status).toBe('failed');
+    expect(row?.last_error).toMatch(/needs_device.*claude, ghl/);
+    const feed = await w.capo.collaboration.listActivity(WS, { limit: 20 });
+    const ev = feed.find((a) => a.type === 'job.needs_device' && a.subject?.id === old?.id);
+    expect(ev?.summary).toMatch(/nessun computer con i connettori giusti/);
+    expect((await w.operatore.jobs.get(recent?.id as string))?.status).toBe('queued');
+    expect((await w.operatore.jobs.get(taken?.id as string))?.status).not.toBe('failed');
+    // un'altra chiamata non ripete l'evento
+    expect(await w.operatore.jobs.expireUnclaimed(WS, 900)).toEqual([]);
+    await drain();
+  });
+
+  it('solo chi opera, e solo sui clienti su cui opera: il viewer no, l’operatore non tocca i clienti non assegnati', async () => {
+    await drain();
+    const other = (
+      await w.root.db.pg.query<{ id: string }>(
+        `insert into clients (workspace_id, slug, name) values ($1, 'scadenza-non-assegnato', 'Non assegnato') returning id`,
+        [WS],
+      )
+    ).rows[0]!.id;
+    const mine = await enqueue();
+    const foreign = (
+      await w.root.db.pg.query<{ id: string }>(
+        `insert into job_queue (workspace_id, kind, source, client_id, agent_slug, run_at)
+         values ($1, 'agent_run', 'manual', $2, 'clark-kent', now() - interval '30 minutes') returning id`,
+        [WS, other],
+      )
+    ).rows[0]!.id;
+    await w.root.db.pg.query(`update job_queue set run_at = now() - interval '30 minutes' where id = $1`, [
+      mine?.id,
+    ]);
+    expect(await errorOf(w.viewer.jobs.expireUnclaimed(WS, 900))).toMatch(/permesso negato/);
+    const byOperatore = await w.operatore.jobs.expireUnclaimed(WS, 900);
+    expect(byOperatore.map((j) => j.id)).toEqual([mine?.id]);
+    const left = await w.root.db.pg.query<{ status: string }>('select status from job_queue where id = $1', [
+      foreign,
+    ]);
+    expect(left.rows[0]?.status).toBe('queued');
+    // il Capo opera su tutti i clienti
+    expect((await w.capo.jobs.expireUnclaimed(WS, 900)).map((j) => j.id)).toEqual([foreign]);
+    await drain();
+  });
+});

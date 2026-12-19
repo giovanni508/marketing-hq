@@ -222,6 +222,10 @@ Come funziona (decisioni 57–58 e `packages/core/src/guard/expected-call.ts`):
 4. **Meta senza idempotenza**: `meta_campaigns.create` ripetuto dopo un esito incerto crea una seconda campagna (in pausa, quindi senza spesa). Vedi STATO, "Meta senza idempotenza".
 5. Gli strumenti `meta_ads_*` sono serviti dal server Higgsfield, che il registro di `meta-ads` non elenca (STATO): finché non si decide, la scrittura Meta potrebbe non essere concessa nemmeno con la bozza approvata.
 
+## 7. Esiti delle chiamate di scrittura (forme riconosciute dal runner)
+
+_Backend 2 (decisione 70). Non documentiamo corpi d'errore reali di `execute_operation` e `meta_ads_write`: nessuna scrittura è stata eseguita. Il runner legge il testo del risultato anche senza `is_error` e riconosce: JSON con `error`, `errors`, `success:false`, `ok:false`, `status` di errore o codici HTTP ≥ 400 (anche annidati); errori della Graph API (`{"error":{"message","code"}}`, "(#200) …"); "Needs authentication"; "Not available yet"; anteprime (`dryRun`, `preview`) e conferme richieste (`requiresApproval`, `requires_confirmation`). Errori temporanei (timeout, 5xx, 429, codici Graph 1, 2, 4, 17, 32, 341) e risposte assenti non provano né smentiscono l'esecuzione: con Meta (nessuna idempotenza) la bozza va in "da verificare". Da confermare alla prima scrittura reale._
+
 ## Fonti
 
 - HighLevel MCP: https://marketplace.gohighlevel.com/docs/other/mcp

@@ -35,7 +35,12 @@ const errorOf = async (p: Promise<unknown>): Promise<string> => {
 };
 
 const newDraft = (
-  extra: Partial<{ level: 'draft' | 'action' | 'spend'; isPublication: boolean; runId: string }> = {},
+  extra: Partial<{
+    level: 'draft' | 'action' | 'spend';
+    isPublication: boolean;
+    runId: string;
+    payload: Record<string, unknown>;
+  }> = {},
 ) =>
   operatore.drafts.create({
     workspaceId: WS,
@@ -49,7 +54,7 @@ const newDraft = (
     rationale: 'Test',
     estimatedImpact: null,
     estimatedCostEur: null,
-    payload: { testo: 'Grazie!' },
+    payload: (extra.payload ?? { testo: 'Grazie!' }) as never,
     originalPayload: null,
     diff: null,
     status: 'pending',
@@ -290,6 +295,101 @@ describe('PgliteDataStore: le RLS valgono attraverso il DataStore', () => {
     // già rilasciata: niente da rilasciare; si riprende dal tentativo 1
     expect(await capo.drafts.releaseExecution(d.id, 1)).toBe(false);
     expect((await capo.drafts.claimExecution(d.id))?.executionAttempts).toBe(1);
+  });
+
+  it('esito da verificare: nessun nuovo tentativo finché il Capo non conferma; solo il Capo, con stato "failed" invariato', async () => {
+    const d = await newDraft();
+    await capo.drafts.decide(d.id, { status: 'approved' });
+    expect((await capo.drafts.claimExecution(d.id, 300, { idempotent: false }))?.executionAttempts).toBe(1);
+    expect(await capo.drafts.beginExecution(d.id, 1)).toBe(true);
+    const unknown = await capo.drafts.markExecuted(d.id, {
+      ok: false,
+      executionResult: { errore: 'timeout' },
+      attempt: 1,
+      unverified: { note: 'timeout dopo la chiamata autorizzata' },
+    });
+    // la tabella degli stati non cambia: resta "failed", con i campi facoltativi del "da verificare"
+    expect(unknown).toMatchObject({ status: 'failed', executionLeaseUntil: null });
+    expect(unknown.executionUnverifiedAt).toBeTruthy();
+    expect(unknown.executionUnverifiedNote).toMatch(/timeout/);
+    // blocca i nuovi tentativi (anche con idempotenza)
+    expect(await capo.drafts.claimExecution(d.id)).toBeNull();
+    expect(await capo.drafts.claimExecution(d.id, 300, { idempotent: false })).toBeNull();
+    // i campi non si toccano a mano
+    expect(
+      await errorOf(
+        root.db.asUser(U.giovanni, (tx) =>
+          tx.query(`update drafts set execution_unverified_at = null where id = $1`, [d.id]),
+        ),
+      ),
+    ).toMatch(/esecuzione/);
+    // solo il Capo conferma: né il Manager né l'Operatore, né una chiamata di sistema
+    for (const who of [manager, operatore])
+      expect(await errorOf(who.drafts.confirmExecutionOutcome(d.id, 'executed'))).toMatch(/solo il Capo/);
+    expect(await errorOf(root.drafts.confirmExecutionOutcome(d.id, 'executed'))).toMatch(/solo il Capo/);
+    expect(await errorOf(capo.drafts.confirmExecutionOutcome(d.id, 'forse' as never))).toMatch(/non valido/);
+
+    // "non è avvenuta": cade il blocco e si può ritentare
+    const cleared = await capo.drafts.confirmExecutionOutcome(
+      d.id,
+      'not_executed',
+      'controllato su Facebook',
+    );
+    expect(cleared).toMatchObject({ status: 'failed', executionUnverifiedAt: null });
+    expect(cleared.executionResult).toMatchObject({
+      conferma: { esito: 'not_executed', nota: 'controllato su Facebook' },
+    });
+    expect(await errorOf(capo.drafts.confirmExecutionOutcome(d.id, 'executed'))).toMatch(/non ha un esito/);
+    expect((await capo.drafts.claimExecution(d.id))?.executionAttempts).toBe(2);
+    await capo.drafts.markExecuted(d.id, {
+      ok: false,
+      executionResult: {},
+      attempt: 2,
+      unverified: { note: 'di nuovo' },
+    });
+    // "è avvenuta": la bozza diventa eseguita e non si ritenta mai più
+    const done = await capo.drafts.confirmExecutionOutcome(d.id, 'executed', 'post visibile sulla Pagina');
+    expect(done).toMatchObject({ status: 'executed', executionUnverifiedAt: null });
+    expect(done.executionResult).toMatchObject({ conferma: { esito: 'executed' } });
+    expect(await capo.drafts.claimExecution(d.id)).toBeNull();
+  });
+
+  it('senza idempotenza una presa in carico scaduta senza esito (crash) diventa "da verificare"; con idempotenza si riprende', async () => {
+    const d = await newDraft();
+    await capo.drafts.decide(d.id, { status: 'approved' });
+    await capo.drafts.claimExecution(d.id, 300, { idempotent: false });
+    await root.db.pg.query(
+      `update drafts set execution_lease_until = now() - interval '1 second' where id = $1`,
+      [d.id],
+    );
+    expect(await capo.drafts.claimExecution(d.id, 300, { idempotent: false })).toBeNull();
+    const after = await capo.drafts.get(d.id);
+    expect(after?.executionUnverifiedAt).toBeTruthy();
+    expect(after?.executionUnverifiedNote).toMatch(/interrotta/);
+    expect(after).toMatchObject({ executionAttempts: 1, executionLeaseUntil: null });
+    // con idempotenza (GHL) la stessa situazione si riprende, come prima
+    const g = await newDraft();
+    await capo.drafts.decide(g.id, { status: 'approved' });
+    await capo.drafts.claimExecution(g.id);
+    await root.db.pg.query(
+      `update drafts set execution_lease_until = now() - interval '1 second' where id = $1`,
+      [g.id],
+    );
+    expect((await capo.drafts.claimExecution(g.id))?.executionAttempts).toBe(2);
+  });
+
+  it("dopo l'inizio dell'esecuzione la presa in carico non si rilascia più (la guardia può aver autorizzato la scrittura)", async () => {
+    const d = await newDraft();
+    await capo.drafts.decide(d.id, { status: 'approved' });
+    await capo.drafts.claimExecution(d.id);
+    expect(await capo.drafts.beginExecution(d.id, 2)).toBe(false);
+    expect(await capo.drafts.beginExecution(d.id, 1)).toBe(true);
+    expect(await capo.drafts.releaseExecution(d.id, 1)).toBe(false);
+    expect(await capo.drafts.get(d.id)).toMatchObject({ executionAttempts: 1 });
+    // chiusa l'esecuzione, un nuovo tentativo riparte pulito e si può ancora rilasciare prima di iniziare
+    await capo.drafts.markExecuted(d.id, { ok: false, executionResult: {}, attempt: 1 });
+    expect((await capo.drafts.claimExecution(d.id))?.executionAttempts).toBe(2);
+    expect(await capo.drafts.releaseExecution(d.id, 2)).toBe(true);
   });
 
   it('lock morbido atomico: con due persone insieme lo prende una sola', async () => {
@@ -719,5 +819,31 @@ describe('allineamenti con il frontend', () => {
     });
     expect(edited.diff).toMatch(/^--- originale\n\+\+\+ modificato\n@@/);
     expect(edited.diff).toContain('+  "testo": "Grazie di cuore!"');
+  });
+});
+
+describe('modifica di una bozza con una chiamata MCP annidata', () => {
+  const mcp = (message: string) => ({
+    operationId: 'send-a-new-message',
+    params: { body: { type: 'SMS', contactId: 'c_1', message } },
+  });
+  it('il testo modificato riallinea mcp.params.body.message; una modifica incoerente è rifiutata con un messaggio chiaro', async () => {
+    const d = await newDraft({ payload: { contactId: 'c_1', testo: 'Ciao', mcp: mcp('Ciao') } });
+    const edited = await capo.drafts.decide(d.id, {
+      status: 'edited',
+      payload: { contactId: 'c_1', testo: 'Ciao Giulia!', mcp: mcp('Ciao') },
+    });
+    expect(edited.payload).toMatchObject({ testo: 'Ciao Giulia!', mcp: mcp('Ciao Giulia!') });
+    expect(edited.diff).toContain('Ciao Giulia!');
+    const e = await newDraft({ payload: { contactId: 'c_1', testo: 'Ciao', mcp: mcp('Ciao') } });
+    expect(
+      await errorOf(
+        capo.drafts.decide(e.id, {
+          status: 'edited',
+          payload: { contactId: 'c_1', testo: 'Ciao', mcp: mcp('Visita il nostro sito') },
+        }),
+      ),
+    ).toMatch(/incoerente.*testo/);
+    expect(await capo.drafts.get(e.id)).toMatchObject({ status: 'pending' });
   });
 });

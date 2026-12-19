@@ -293,6 +293,12 @@ importers:
 
   packages/core:
     dependencies:
+      ajv:
+        specifier: 8.20.0
+        version: 8.20.0
+      ajv-formats:
+        specifier: 3.0.1
+        version: 3.0.1
       croner:
         specifier: 11.2.0
         version: 11.2.0
@@ -381,6 +387,25 @@ importers:
       zod:
         specifier: 4.6.7
         version: 4.6.7
+    devDependencies:
+      '@hq/db':
+        specifier: workspace:*
+        version: link:../db
+
+  packages/runtime:
+    dependencies:
+      '@hq/connectors':
+        specifier: workspace:*
+        version: link:../connectors
+      '@hq/core':
+        specifier: workspace:*
+        version: link:../core
+      '@hq/costs':
+        specifier: workspace:*
+        version: link:../costs
+      '@hq/drive':
+        specifier: workspace:*
+        version: link:../drive
     devDependencies:
       '@hq/db':
         specifier: workspace:*

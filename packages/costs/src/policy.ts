@@ -98,7 +98,9 @@ export function decideSpend(input: SpendPolicyInput): SpendDecision {
 export const costsSpendPolicy: SpendPolicy = {
   decide(input: CoreSpendInput): SpendPolicyDecision {
     const kind: GenerationKind =
-      input.kind === 'video' || input.kind === 'audio' || input.kind === 'speech' ? input.kind : 'image';
+      input.kind === 'video' || input.kind === 'audio' || input.kind === 'speech' || input.kind === 'message'
+        ? input.kind
+        : 'image';
     const est = input.estimatedEur;
     const estimate: CostEstimate = {
       costEur: est,

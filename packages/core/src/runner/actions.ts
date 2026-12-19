@@ -11,6 +11,8 @@ import {
 import { ActionGate, GateError } from '../gate/gate.ts';
 import type { LoadedAgent } from '../registry/manifests.ts';
 import type { HqStore } from '../store/extensions.ts';
+import { assertDraftPayload } from './draft-payload.ts';
+import { connectorIsIdempotent } from './write-outcome.ts';
 
 /** Esegue un'azione reale (con le porte già protette dal gate). Restituisce il risultato da registrare. */
 export type ActionHandler = (input: {
@@ -22,6 +24,18 @@ export type ActionHandler = (input: {
   idempotencyKey: string;
 }) => Promise<{ result: JsonValue; driveLinks?: DriveLink[] }>;
 
+/**
+ * L'esecutore non sa se l'azione è avvenuta (timeout dopo l'invio, risposta persa). Con un servizio senza
+ * idempotenza un nuovo tentativo potrebbe duplicarla: la bozza va in "da verificare" (`executionUnverifiedAt`) e
+ * solo il Capo la chiude (`confirmExecutionOutcome`).
+ */
+export class AmbiguousOutcomeError extends Error {
+  constructor(message: string, options?: { cause?: unknown }) {
+    super(message, options);
+    this.name = 'AmbiguousOutcomeError';
+  }
+}
+
 export interface ApprovedActionExecutorDeps {
   store: HqStore;
   bus: EventBus;
@@ -29,6 +43,12 @@ export interface ApprovedActionExecutorDeps {
   /** Un handler per ogni azione reale, chiave `"<agente>.<azione>"`. */
   handlers: Record<string, ActionHandler>;
   gate?: ActionGate;
+  /**
+   * Azioni (`"<agente>.<azione>"`) il cui servizio NON ha idempotenza, in aggiunta alla regola del connettore
+   * (`connectorIsIdempotent`: solo GHL lo è; Meta e i connettori ignoti no): una presa in carico scaduta senza esito
+   * non si riprende, diventa "da verificare".
+   */
+  nonIdempotentActions?: readonly string[];
   now?: () => Date;
 }
 
@@ -56,6 +76,8 @@ export class ApprovedActionExecutor {
     if (!agent || !action)
       throw new Error(`azione "${draft.actionId}" non nel manifest di ${draft.agentSlug}`);
 
+    // schema completo dell'azione sul payload approvato: fallisce chiuso, prima del gate e della presa in carico
+    assertDraftPayload(action, draft.payload, 'esecuzione');
     await this.gate.assertAllowed({
       workspaceId: draft.workspaceId,
       agentSlug: draft.agentSlug,
@@ -67,7 +89,13 @@ export class ApprovedActionExecutor {
     const handler = this.d.handlers[`${draft.agentSlug}.${draft.actionId}`];
     if (!handler) throw new Error(`nessun esecutore registrato per ${draft.agentSlug}.${draft.actionId}`);
 
-    const claimed = await store.drafts.claimExecution(draft.id);
+    // Idempotenza dal connettore dell'azione (come nel Runner: solo GHL accetta la chiave), più l'elenco esplicito.
+    // Un esecutore costruito senza `nonIdempotentActions` non deve riprendere una presa in carico scaduta di Meta.
+    const connector = action.connector ?? action.operation?.split('.')[0] ?? null;
+    const idempotent =
+      connectorIsIdempotent(connector) &&
+      !(this.d.nonIdempotentActions ?? []).includes(`${draft.agentSlug}.${draft.actionId}`);
+    const claimed = await store.drafts.claimExecution(draft.id, 300, { idempotent });
     if (!claimed) {
       const now = await store.drafts.get(draft.id);
       if (now?.status === 'executed')
@@ -79,8 +107,9 @@ export class ApprovedActionExecutor {
       throw new GateError({
         allowed: false,
         code: 'draft_not_claimed',
-        reason:
-          (now?.executionAttempts ?? 0) >= MAX_EXECUTION_ATTEMPTS
+        reason: now?.executionUnverifiedAt
+          ? `esito dell'esecuzione da verificare (${now.executionUnverifiedNote ?? 'esito ignoto'}): nessun nuovo tentativo finché il Capo non conferma com'è andata`
+          : (now?.executionAttempts ?? 0) >= MAX_EXECUTION_ATTEMPTS
             ? `tentativi di esecuzione esauriti (${MAX_EXECUTION_ATTEMPTS}): serve una nuova bozza`
             : "un'altra esecuzione di questa bozza è in corso: non si duplica",
       });
@@ -88,6 +117,7 @@ export class ApprovedActionExecutor {
 
     let outcome: Awaited<ReturnType<ActionHandler>>;
     let ok = true;
+    let unverified: { note: string } | undefined;
     try {
       outcome = await handler({
         draft: claimed,
@@ -97,6 +127,10 @@ export class ApprovedActionExecutor {
       });
     } catch (e) {
       ok = false;
+      if (e instanceof AmbiguousOutcomeError)
+        unverified = {
+          note: `${e.message}. Controlla sul servizio se l'azione è avvenuta, poi conferma l'esito: nessun nuovo tentativo prima`,
+        };
       outcome = {
         result: {
           errore: (e as Error).message,
@@ -110,6 +144,7 @@ export class ApprovedActionExecutor {
       ok,
       executionResult: outcome.result,
       driveLinks: outcome.driveLinks,
+      ...(unverified ? { unverified } : {}),
     });
     try {
       await store.collaboration.logActivity({

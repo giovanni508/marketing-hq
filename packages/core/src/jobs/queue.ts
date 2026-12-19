@@ -109,6 +109,11 @@ export class JobQueue {
     return this.jobs.cancel(jobId);
   }
 
+  /** Chiude i job che nessun computer ha preso (vedi `JobQueueRepository.expireUnclaimed`). */
+  expireUnclaimed(workspaceId: Id, maxAgeSeconds?: number): Promise<Job[]> {
+    return this.jobs.expireUnclaimed(workspaceId, maxAgeSeconds);
+  }
+
   /** Rimette in coda i job con lease scaduto (anche `claim_job` lo fa da solo). */
   releaseExpiredLeases(): Promise<number> {
     return this.jobs.releaseExpiredLeases();

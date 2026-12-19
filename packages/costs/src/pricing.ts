@@ -1,7 +1,7 @@
 import raw from '../data/pricelist.json' with { type: 'json' };
 
-export type GenerationKind = 'image' | 'video' | 'audio' | 'speech';
-export type PriceUnit = 'generation' | 'second' | 'minute' | '1k_chars' | 'credit';
+export type GenerationKind = 'image' | 'video' | 'audio' | 'speech' | 'message';
+export type PriceUnit = 'generation' | 'second' | 'minute' | '1k_chars' | 'credit' | 'message';
 
 export interface PriceEntry {
   service: string;
@@ -99,6 +99,7 @@ export function estimateCost(req: GenerationRequest, list: PriceList = PRICE_LIS
   let unit: PriceUnit = entry.unit;
   switch (entry.unit) {
     case 'generation':
+    case 'message':
       units = count;
       break;
     case 'second':

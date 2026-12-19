@@ -8,6 +8,7 @@ import type {
   HqStore,
   Id,
   JobQueueRepository,
+  JsonValue,
   LearningRepository,
   MemberRole,
   MemoryRepository,
@@ -15,7 +16,14 @@ import type {
   SocialRepository,
   WorkspaceRepository,
 } from '@hq/core';
-import { canTransitionLesson, diffPayloads, type LessonStatus, monthBoundsUtc } from '@hq/core';
+import {
+  canTransitionLesson,
+  diffPayloads,
+  type LessonStatus,
+  monthBoundsUtc,
+  payloadCoherenceIssue,
+  reconcileEditedPayload,
+} from '@hq/core';
 import { type Filter, f, type Gateway, HqStoreError, type Row } from './gateway.ts';
 import {
   actorToColumns,
@@ -307,7 +315,15 @@ function drafts(g: Gateway): DraftRepository {
       if (decision.diff !== undefined) patch.diff = decision.diff;
       if (decision.status === 'edited') {
         const original = current.originalPayload ?? current.payload;
-        const payload = decision.payload ?? current.payload;
+        // chi modifica il testo mostrato non può lasciare la chiamata annidata (mcp) con un altro testo: si riallinea
+        // (es. params.body.message) oppure la modifica è rifiutata con un messaggio chiaro
+        const r = reconcileEditedPayload(current.payload, decision.payload ?? current.payload);
+        if (r.issue)
+          throw new HqStoreError(
+            `la modifica rende incoerente ciò che si approva con la chiamata che si eseguirebbe: ${r.issue}`,
+            '23514',
+          );
+        const payload = r.payload as JsonValue;
         patch.original_payload = original;
         patch.payload = payload;
         // formato unico del diff: unificato (diffPayloads del core), calcolato qui se non arriva
@@ -315,15 +331,37 @@ function drafts(g: Gateway): DraftRepository {
       }
       return mapDraft(await updateOne(g, 'drafts', [f.eq('id', draftId)], patch, 'bozza'));
     },
-    async claimExecution(draftId, leaseSeconds = 300) {
+    async claimExecution(draftId, leaseSeconds = 300, options = {}) {
       const rows = (await g.rpc(
         'claim_draft_execution',
-        { p_draft_id: draftId, p_lease_seconds: leaseSeconds },
+        { p_draft_id: draftId, p_lease_seconds: leaseSeconds, p_idempotent: options.idempotent !== false },
         'rows',
       )) as Row[];
       return rows[0] ? mapDraft(rows[0]) : null;
     },
+    async confirmExecutionOutcome(draftId, outcome, note) {
+      const row = await g.rpc(
+        'confirm_draft_execution_outcome',
+        { p_draft_id: draftId, p_outcome: outcome, p_note: note ?? null },
+        'row',
+      );
+      return mapDraft(row as Row);
+    },
     async markExecuted(draftId, result) {
+      if (result.unverified) {
+        const row = await g.rpc(
+          'complete_draft_execution_unverified',
+          {
+            p_draft_id: draftId,
+            p_attempt: result.attempt,
+            p_result: result.executionResult ?? null,
+            p_note: result.unverified.note,
+          },
+          'row',
+          { json: ['p_result'] },
+        );
+        return mapDraft(row as Row);
+      }
       const row = await g.rpc(
         'complete_draft_execution',
         {
@@ -337,6 +375,14 @@ function drafts(g: Gateway): DraftRepository {
         { json: ['p_result', 'p_drive_links'] },
       );
       return mapDraft(row as Row);
+    },
+    async beginExecution(draftId, attempt) {
+      const rows = (await g.rpc(
+        'begin_draft_execution',
+        { p_draft_id: draftId, p_attempt: attempt },
+        'rows',
+      )) as Row[];
+      return rows.length > 0;
     },
     async releaseExecution(draftId, attempt) {
       const rows = (await g.rpc(
@@ -452,6 +498,14 @@ function jobs(g: Gateway): JobQueueRepository {
     },
     async cancel(jobId) {
       return mapJob((await g.rpc('cancel_job', { p_job_id: jobId }, 'row')) as Row);
+    },
+    async expireUnclaimed(workspaceId, maxAgeSeconds = 900) {
+      const rows = (await g.rpc(
+        'expire_unclaimed_jobs',
+        { p_workspace_id: workspaceId, p_max_age_seconds: maxAgeSeconds },
+        'rows',
+      )) as Row[];
+      return rows.map(mapJob);
     },
     async releaseExpiredLeases() {
       return Number(await g.rpc('release_expired_leases', {}, 'scalar'));

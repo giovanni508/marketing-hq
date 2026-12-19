@@ -67,9 +67,10 @@ export function normalizeMcpServerName(name: string): string {
 
 /** Nomi dei server di un connettore: quelli del registro (anche come claude.ai) e quelli reali che corrispondono. */
 function serversOf(p: McpToolPolicy, realServerNames: readonly string[]): string[] {
-  const wanted = new Set(p.serverNames.map(normalizeMcpServerName));
+  const names = [...p.serverNames, ...(p.toolServerNames ?? [])];
+  const wanted = new Set(names.map(normalizeMcpServerName));
   const real = realServerNames.filter((r) => wanted.has(normalizeMcpServerName(r)));
-  return [...new Set([...p.serverNames.flatMap(mcpServerVariants), ...real.map((r) => r.trim())])];
+  return [...new Set([...names.flatMap(mcpServerVariants), ...real.map((r) => r.trim())])];
 }
 
 /**
@@ -120,20 +121,30 @@ export function toolsForRun(
 
   const disallowed = new Set<string>();
   const writeToolNames = new Set<string>();
-  for (const [id, p] of Object.entries(policies))
+  // 1) lo strumento di scrittura della bozza approvata, con tutti i nomi dei server del suo connettore (anche
+  //    `toolServerNames`: es. meta_ads_write è servito dal server Higgsfield)
+  if (writeTool && approved?.connector) {
+    const p = policies[approved.connector];
+    if (p)
+      for (const server of serversOf(p, real)) {
+        const name = mcpToolName(server, writeTool);
+        if (name) writeToolNames.add(name);
+      }
+  }
+  // 2) tutto il resto che scrive o spende è negato. Un nome che è la scrittura approvata non lo nega la lista
+  //    delle scritture di un altro connettore dello stesso server (Higgsfield elenca meta_ads_write per negarlo
+  //    nelle run che non lo hanno approvato); le spese sono negate sempre, senza eccezioni.
+  for (const p of Object.values(policies))
     for (const server of serversOf(p, real)) {
       for (const tool of p.writeTools) {
         const name = mcpToolName(server, tool);
-        if (!name) continue;
-        if (writeTool && id === approved?.connector && tool === writeTool) writeToolNames.add(name);
-        else disallowed.add(name);
+        if (name && !writeToolNames.has(name)) disallowed.add(name);
       }
       for (const tool of p.spendTools ?? []) {
         const name = mcpToolName(server, tool);
         if (name) disallowed.add(name);
       }
     }
-  // un nome negato da un altro connettore (stesso server condiviso) resta negato: niente ambiguità
   for (const n of disallowed) writeToolNames.delete(n);
   for (const n of [...allowed]) if (disallowed.has(n)) allowed.delete(n);
   return {

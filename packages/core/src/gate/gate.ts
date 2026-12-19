@@ -50,6 +50,8 @@ export class GateError extends Error {
 export interface GateTarget {
   service: string;
   externalId: string;
+  /** Tipo di account agganciato (es. `location` per GHL, `ad_account` per Meta): se indicato deve coincidere. */
+  kind?: string;
 }
 
 /** Controlla che l'account sia agganciato al cliente attivo. */
@@ -64,7 +66,11 @@ export function evaluateTarget(
       `chiamata a ${target.service} senza un cliente attivo: nessun account agganciato`,
     );
   const linked = accounts.some(
-    (a) => a.clientId === clientId && a.service === target.service && a.externalId === target.externalId,
+    (a) =>
+      a.clientId === clientId &&
+      a.service === target.service &&
+      a.externalId === target.externalId &&
+      (target.kind === undefined || a.kind === target.kind),
   );
   if (!linked)
     return deny(
