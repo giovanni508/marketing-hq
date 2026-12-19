@@ -1,0 +1,88 @@
+{
+  "id": "zeno",
+  "name": "Zeno",
+  "title": "Zeno — Orchestratore",
+  "subtitle": "supereroe originale",
+  "agent": "nick-fury",
+  "station": "station_19",
+  "tier": "portrait",
+  "color": "#DDE3EA",
+  "skin": "#B97E5A",
+  "face": {
+    "lash_flicks": 0,
+    "lash_scale": 0.85,
+    "brow_th": 1.3,
+    "blush": "#D9776F",
+    "blush_line": "#B9585A",
+    "nose": "#7A4A34"
+  },
+  "eyes": {
+    "iris": "#3E3A8A",
+    "iris_glow": "#9A92F0",
+    "pupil": "#100E26",
+    "sclera": "#F8F3EC"
+  },
+  "hair": {
+    "style": "rt_maestro",
+    "color": "#3A3E4C",
+    "accent": "#4A5060",
+    "shadow_tint": [
+      0.6,
+      0.6,
+      0.84
+    ],
+    "ring": "#6E7488"
+  },
+  "hero": {
+    "main": "#DDE3EA",
+    "secondary": "#4B3FA8",
+    "cream": "#FFFFFF",
+    "glow": "#B9B2FF",
+    "dark": "#232046",
+    "emblem_z": 0.492
+  },
+  "emblem": "network_nodes",
+  "gloves": {
+    "color": "#232046"
+  },
+  "outfit": {
+    "top": {
+      "type": "hero_suit"
+    },
+    "bottom": {
+      "type": "hero_suit_legs",
+      "covers_legs": true
+    },
+    "shoes": {
+      "type": "hero_boot"
+    },
+    "extras": [
+      {
+        "type": "utility_belt"
+      },
+      {
+        "type": "gauntlets"
+      }
+    ]
+  },
+  "headwear": [],
+  "prop": {
+    "type": "rt_baton",
+    "hand": "R"
+  },
+  "pose": "raise_R",
+  "expression": {
+    "happy": 0.35
+  },
+  "chips": [
+    "bacchetta",
+    "criniera",
+    "emblema rete di nodi"
+  ],
+  "avoid": [
+    "benda sull'occhio",
+    "lungo cappotto nero",
+    "testa rasata",
+    "aquile"
+  ]
+}

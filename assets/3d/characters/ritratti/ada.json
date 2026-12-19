@@ -1,0 +1,84 @@
+{
+  "id": "ada",
+  "name": "Ada",
+  "title": "Ada — Traduzioni",
+  "subtitle": "supereroe originale",
+  "agent": "diana-prince",
+  "station": "station_15",
+  "tier": "portrait",
+  "color": "#9086EA",
+  "skin": "#F5D9C6",
+  "face": {
+    "lash_scale": 1.0
+  },
+  "eyes": {
+    "iris": "#6A5AA8",
+    "iris_glow": "#B8AEF2",
+    "pupil": "#1A1430",
+    "sclera": "#F8F3EC"
+  },
+  "hair": {
+    "style": "rt_side_braid",
+    "color": "#D5CDE6",
+    "accent": "#B8AEDA",
+    "shadow_tint": [
+      0.7,
+      0.66,
+      0.9
+    ]
+  },
+  "hero": {
+    "main": "#9086EA",
+    "secondary": "#FF7A6B",
+    "cream": "#FBF9FF",
+    "glow": "#FFD0C8",
+    "dark": "#2E2A4A",
+    "emblem_z": 0.492
+  },
+  "emblem": "two_bubbles",
+  "outfit": {
+    "top": {
+      "type": "hero_suit"
+    },
+    "bottom": {
+      "type": "hero_suit_legs",
+      "covers_legs": true
+    },
+    "shoes": {
+      "type": "hero_boot"
+    },
+    "extras": [
+      {
+        "type": "utility_belt"
+      }
+    ]
+  },
+  "headwear": [
+    {
+      "type": "rt_glasses",
+      "frame": "#FF7A6B"
+    }
+  ],
+  "prop": {
+    "type": "rt_dictionaries",
+    "hand": "R"
+  },
+  "pose": "hold_R",
+  "expression": {
+    "happy": 0.35
+  },
+  "chips": [
+    "dizionari",
+    "occhiali tondi",
+    "emblema due fumetti"
+  ],
+  "avoid": [
+    "diademi",
+    "lazo",
+    "bracciali",
+    "armatura",
+    "stelle",
+    "aquile",
+    "lettere"
+  ]
+}

@@ -1,0 +1,95 @@
+{
+  "id": "iris",
+  "name": "Iris",
+  "title": "Iris — Landing, funnel ed email",
+  "subtitle": "supereroe originale",
+  "agent": "stephen-strange",
+  "station": "station_17",
+  "tier": "portrait",
+  "color": "#CF86EA",
+  "skin": "#F2CDB8",
+  "face": {
+    "lash_scale": 1.0
+  },
+  "eyes": {
+    "iris": "#4F8A6A",
+    "iris_glow": "#A8E0B8",
+    "pupil": "#12261A",
+    "sclera": "#F8F3EC"
+  },
+  "hair": {
+    "style": "rt_wavy_bob",
+    "color": "#E8B4A8",
+    "accent": "#F2D27A",
+    "shadow_tint": [
+      0.74,
+      0.62,
+      0.8
+    ]
+  },
+  "hero": {
+    "main": "#CF86EA",
+    "secondary": "#E9C35C",
+    "cream": "#FFFAF0",
+    "glow": "#FFF0B8",
+    "dark": "#3A2A44",
+    "emblem_z": 0.492
+  },
+  "emblem": "funnel_mail",
+  "gloves": {
+    "color": "#3A2A44"
+  },
+  "outfit": {
+    "top": {
+      "type": "hero_suit"
+    },
+    "bottom": {
+      "type": "hero_suit_legs",
+      "covers_legs": true
+    },
+    "shoes": {
+      "type": "hero_boot"
+    },
+    "extras": [
+      {
+        "type": "utility_belt"
+      },
+      {
+        "type": "gauntlets"
+      }
+    ]
+  },
+  "headwear": [
+    {
+      "type": "rt_beret",
+      "color": "#9A5FB3",
+      "tilt": -20,
+      "phi": -30,
+      "h": 0.98
+    }
+  ],
+  "prop": {
+    "type": "rt_brush_envelope",
+    "hand": "L"
+  },
+  "pose": [
+    "hold_L",
+    "up_R"
+  ],
+  "expression": {
+    "happy": 0.35
+  },
+  "chips": [
+    "pennello",
+    "busta olografica",
+    "emblema imbuto"
+  ],
+  "avoid": [
+    "mantello a collo alto",
+    "amuleti",
+    "occhi",
+    "pizzetto",
+    "cerchi magici",
+    "tunica blu"
+  ]
+}

@@ -1,0 +1,92 @@
+{
+  "id": "bit",
+  "name": "Bit",
+  "title": "Bit — Connessioni",
+  "subtitle": "supereroe originale",
+  "agent": "victor-stone",
+  "station": "station_16",
+  "tier": "portrait",
+  "color": "#55DAF1",
+  "skin": "#6F4A33",
+  "face": {
+    "lash_flicks": 0,
+    "lash_scale": 0.8,
+    "brow_th": 1.25,
+    "blush": "#D9776F",
+    "blush_line": "#B9585A",
+    "nose": "#7A4A34"
+  },
+  "eyes": {
+    "iris": "#3A2416",
+    "iris_glow": "#C8925A",
+    "pupil": "#0E0804",
+    "sclera": "#F8F3EC"
+  },
+  "hair": {
+    "style": "rt_beanie_fringe",
+    "color": "#24222A",
+    "accent": "#3A3742",
+    "shadow_tint": [
+      0.62,
+      0.6,
+      0.86
+    ],
+    "ring": "#55505E"
+  },
+  "hero": {
+    "main": "#55DAF1",
+    "secondary": "#FF8A3D",
+    "cream": "#F2FCFF",
+    "glow": "#FFE0B0",
+    "dark": "#1F2A33",
+    "emblem_z": 0.492
+  },
+  "emblem": "plug",
+  "gloves": {
+    "color": "#1F2A33"
+  },
+  "outfit": {
+    "top": {
+      "type": "hero_suit"
+    },
+    "bottom": {
+      "type": "hero_suit_legs",
+      "covers_legs": true
+    },
+    "shoes": {
+      "type": "hero_boot"
+    },
+    "extras": [
+      {
+        "type": "utility_belt"
+      },
+      {
+        "type": "gauntlets"
+      }
+    ]
+  },
+  "headwear": [
+    {
+      "type": "rt_beanie",
+      "el": 30
+    }
+  ],
+  "prop": {
+    "type": "rt_cable_spool",
+    "hand": "L"
+  },
+  "pose": "hold_L",
+  "expression": {
+    "happy": 0.35
+  },
+  "chips": [
+    "bobina di cavo",
+    "tester",
+    "emblema spina"
+  ],
+  "avoid": [
+    "corpo o volto cibernetico",
+    "placche metalliche",
+    "occhio rosso"
+  ]
+}
