@@ -60,7 +60,7 @@ export function undescribedBelowThreshold(a: AgentEvalSuite, ev: HqEval): string
       ([id, s]) =>
         s.score < threshold &&
         Object.keys(a.rubrica.criteri[id] ?? {}).length > 0 &&
-        !anchoredToRubric(s.descriptor, s.evidence, rubricPool(id, a.rubrica)),
+        !anchoredToRubric(s.descriptor ?? undefined, s.evidence, rubricPool(id, a.rubrica)),
     )
     .map(([id]) => id);
 }
@@ -87,7 +87,7 @@ export function mergeEvaluationRetry(
   const valid = (id: string, s: HqEval['scores'][string]) =>
     s.score >= threshold ||
     Object.keys(a.rubrica.criteri[id] ?? {}).length === 0 ||
-    anchoredToRubric(s.descriptor, s.evidence, rubricPool(id, a.rubrica));
+    anchoredToRubric(s.descriptor ?? undefined, s.evidence, rubricPool(id, a.rubrica));
   const scores = { ...second.scores };
   let keptFailing = false;
   for (const [id, before] of Object.entries(first.scores)) {

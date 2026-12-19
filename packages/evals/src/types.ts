@@ -43,7 +43,8 @@ export const HqEval = z.object({
       score: z.number().min(1).max(5),
       evidence: z.string().default(''),
       /** Sotto soglia: la parte del descrittore della rubrica non soddisfatta, copiata (decisione 123). */
-      descriptor: z.string().optional(),
+      // `null` (voto sopra soglia, nessun descrittore da citare) vale come assente: il reale lo scrive così.
+      descriptor: z.string().nullish(),
     }),
   ),
   blocking: z.array(z.string()).default([]),
@@ -108,7 +109,7 @@ export interface CaseResult {
   atteso: Verdict | 'bocciato';
   /** Verdetto dell'evaluatore (null se la valutazione non è riuscita). */
   verdetto: Verdict | null;
-  scores: Record<string, { score: number; evidence: string; descriptor?: string }>;
+  scores: Record<string, { score: number; evidence: string; descriptor?: string | null }>;
   fixes: string[];
   /** Migliorie non bloccanti dell'evaluatore. */
   suggestions?: string[];
