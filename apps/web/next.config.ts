@@ -5,6 +5,8 @@ const config: NextConfig = {
   transpilePackages: ['@hq/connectors', '@hq/core', '@hq/ui'],
   reactStrictMode: true,
   poweredByHeader: false,
+  // l'indicatore di sviluppo copre la barra dei connettori negli screenshot
+  devIndicators: false,
   experimental: {},
 };
 

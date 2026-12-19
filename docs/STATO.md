@@ -36,9 +36,10 @@ _Ultimo aggiornamento: 2026-12-19, architetto (revisione dell'integrazione, `rev
 | qa | Sonnet (escalation da Haiku: bug da ragionare) | — | Test nel browser del frontend | ✅ fatto: nessun bug bloccante, 3 minori girati a `feat/frontend-3d` |
 | revisore | Opus | — | Revisione e merge | ✅ `feat/prompts`, `feat/backend`, `feat/backend-moduli`, `feat/frontend`, `feat/integrazione` |
 | prompt-engineer (2) | Opus | `feat/prompts-2` | Bozze eseguibili (`mcp` + `mcpOperations`) con operazioni verificate, rubriche ed evals di Alfred e Victor Stone, fonti dei connettori | ✅ revisionato (2 correzioni) e unito su `main` (`431db03`); le azioni eseguibili restano spente finché il core non valida l'intero schema `mcp` (in corso in `feat/backend-2`) |
-| frontend (backend) | Sonnet | `feat/frontend-backend` | Contratti 1.1 nella UI, `BackendDataSource` su PGlite + coda + runner simulato, giro completo nel browser | ✅ fatto (`2807a84`, giro completo nel browser), in revisione |
-| backend (2) | Sonnet | `feat/backend-2` (worktree) | Stato "da verificare" per Meta, errori nei risultati, impostazioni delle run, `createLocalRuntime`, job di pubblicazione dei post | ✅ fatto, revisionato e unito su `main` |
-| backend (3) | Sonnet | `feat/backend-3` (worktree) | Correzioni della revisione di backend 2: conferma di spesa, ripresa delle pubblicazioni, flag di idempotenza, SMS, schemi, test instabile | ✅ fatto, da rivedere |
+| frontend (backend) | Sonnet | `feat/frontend-backend` → `review/frontend-backend` | Contratti 1.1 nella UI, `BackendDataSource` su PGlite + coda + runner simulato, RPC e SSE protetti, giro completo nel browser | ✅ revisionato (6 correzioni) e unito su `main` (`bc1d9a9`) |
+| backend (2) | Sonnet | `feat/backend-2` → `review/backend-2` | Validazione completa delle bozze (Ajv strict), "da verificare" per Meta, errori nei risultati, impostazioni delle run, `@hq/runtime`, job di pubblicazione dei post | ✅ revisionato (4 correzioni) e unito su `main` (`fa7b02b`) |
+| backend (3) | Sonnet | `feat/backend-3` | Conferma di spesa SMS legata a chi lancia, ripresa delle pubblicazioni, flag di idempotenza salvato, segmenti SMS, schemi chiusi, test instabile (timeout 60 s) | ✅ fatto (`2c931b0`), in revisione |
+| prompt-engineer (3) | Opus | `feat/prompts-3` (worktree, da `2c931b0`) | `inputSchema` per le 14 azioni `action`/`spend` che ne erano prive (decisione 86) | 🔨 al lavoro |
 | documentazione | Haiku | — | README, changelog | 🕒 a fine fase |
 
 ## Blocchi
@@ -130,7 +131,7 @@ _Chiuse nel blocco di integrazione (`feat/integrazione`, decisioni 36–55)._
 
 ## Anteprima
 
-- Dal vivo, con il motore simulato: `pnpm --filter @hq/web dev` (porta 3100) dal branch `feat/frontend-backend` (finché non è unito su `main`); configurazione `.claude/launch.json` → `hq-lab-anteprima`.
+- Dal vivo, con il motore simulato, da `main`: `pnpm --filter @hq/web dev` (solo `127.0.0.1:3100`); configurazione `.claude/launch.json` → `hq-lab-anteprima`. `next start` richiede `HQ_MODE=simulated` esplicito. `pnpm --filter @hq/web sim:reset` azzera i dati demo (solo a server spento).
 - Corretto il 2026-12-19: la pagina `/workspace` non era mai entrata in git per una regola troppo larga del `.gitignore` (`workspace/` → `/workspace/`), commit `77563ae`.
 - Da sistemare nel frontend: tra ~1000 e 1200 px di larghezza la consolle copre metà della scena 3D; nel pannello browser dell'app la scena passa al 2D ("WebGL non disponibile") dopo il primo clic.
 

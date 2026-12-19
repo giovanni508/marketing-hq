@@ -996,8 +996,9 @@
       "type": "object",
       "properties": {
         "risposte_automatiche": {
-          "type": "array",
           "title": "Casi con risposta automatica abilitata dal Capo",
+          "description": "Bozze approvabili in blocco, mai pubblicate senza ok: solo complimenti brevi senza istruzioni, link, @menzioni o richieste di sconti, prezzi o codici; la risposta è un ringraziamento senza offerte né link.",
+          "type": "array",
           "items": {
             "type": "string",
             "enum": [
