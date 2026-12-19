@@ -118,9 +118,108 @@ def set_lines(scn, outer_px, inner_px=None):
             ls.linestyle.thickness = inner_px if inner_px is not None else outer_px * 0.42
 
 
-def render_shot(scn, path, w, h, loc, target, ortho=None, lens=85, line_px=3.0, transparent=True, cid="kai", inner_px=None):
+CLEAN_LOG = {}
+
+
+def render_shot(scn, path, w, h, loc, target, ortho=None, lens=85, line_px=3.0, transparent=True, cid="kai", inner_px=None,
+                clean=True):
     scn.render.resolution_x, scn.render.resolution_y = w, h
     scn.render.film_transparent = transparent
     set_lines(scn, line_px, inner_px)
     shot(scn, path, loc, target, lens=lens, ortho=ortho)
+    if clean and transparent and scn.render.use_freestyle:
+        CLEAN_LOG[os.path.basename(path)] = clip_to_silhouette(scn, path)
     return path
+
+
+def clip_to_silhouette(scn, path):
+    """Freestyle a volte produce una linea spuria che parte da una punta di capelli e attraversa l'inquadratura.
+    Una linea vera sta sempre entro pochi spessori dalla sagoma: si rende la maschera della geometria (senza linee,
+    1 campione), la si dilata di 3 spessori e si cancella cio' che cade fuori. Ritorna i pixel tolti (0 = pulito)."""
+    import numpy as np
+    fs, samples = scn.render.use_freestyle, scn.eevee.taa_render_samples
+    mpath = path.replace(".png", "_mask.png")
+    scn.render.use_freestyle = False
+    scn.eevee.taa_render_samples = 1
+    sc.render_to(scn, mpath)
+    scn.render.use_freestyle, scn.eevee.taa_render_samples = fs, samples
+    mi = bpy.data.images.load(mpath)
+    w, h = mi.size
+    m = np.array(mi.pixels[:], dtype=np.float32).reshape(h, w, 4)[..., 3] > 0.05
+    bpy.data.images.remove(mi)
+    os.remove(mpath)
+    r = max(6, round(max(ls.linestyle.thickness for ls in scn.view_layers[0].freestyle_settings.linesets) * 3.0))
+    d = m.copy()
+    for _ in range(r):
+        d[1:, :] |= d[:-1, :].copy(); d[:-1, :] |= d[1:, :].copy()
+        d[:, 1:] |= d[:, :-1].copy(); d[:, :-1] |= d[:, 1:].copy()
+    im = bpy.data.images.load(path)
+    a = np.array(im.pixels[:], dtype=np.float32).reshape(h, w, 4)
+    out = (a[..., 3] > 0.05) & ~d
+    n = int(out.sum())
+    if n:
+        a[out] = 0.0
+        im.pixels = a.flatten().tolist()
+        im.filepath_raw = path
+        im.file_format = "PNG"
+        im.save()
+    bpy.data.images.remove(im)
+    return n
+
+
+def stray_pixels(path, border=6):
+    """QA: pixel non trasparenti sul bordo dell'immagine. Le viste del personaggio non toccano mai il bordo: un
+    valore > 0 indica una linea Freestyle spuria (geometria degenere) da correggere."""
+    import numpy as np
+    im = bpy.data.images.load(path)
+    w, h = im.size
+    a = np.array(im.pixels[:], dtype=np.float32).reshape(h, w, 4)[..., 3]
+    bpy.data.images.remove(im)
+    m = np.zeros_like(a, dtype=bool)
+    m[:border, :] = m[-border:, :] = True
+    m[:, :border] = m[:, -border:] = True
+    return int((a[m] > 0.05).sum())
+
+
+def stray_outside(scn, path, dilate=None):
+    """QA: pixel di linea FUORI dalla sagoma del personaggio (dilatata dello spessore del contorno). Rende di nuovo
+    la stessa inquadratura senza Freestyle (maschera della geometria) e conta i pixel opachi del render con le linee
+    che cadono lontano dalla sagoma: > 0 = linea spuria."""
+    import numpy as np
+    fs = scn.render.use_freestyle
+    samples = scn.eevee.taa_render_samples
+    mpath = path.replace(".png", "_mask.png")
+    scn.render.use_freestyle = False
+    scn.eevee.taa_render_samples = 1
+    sc.render_to(scn, mpath)
+    scn.render.use_freestyle = fs
+    scn.eevee.taa_render_samples = samples
+
+    def alpha(p):
+        im = bpy.data.images.load(p)
+        w, h = im.size
+        a = np.array(im.pixels[:], dtype=np.float32).reshape(h, w, 4)[..., 3]
+        bpy.data.images.remove(im)
+        return a
+    a, m = alpha(path), alpha(mpath) > 0.05
+    # oltre 3 spessori di linea dalla sagoma: le curve di Bezier delle punte non arrivano cosi' lontano, una linea spuria si
+    r = int(dilate or max(6, round(max(ls.linestyle.thickness for ls in scn.view_layers[0].freestyle_settings.linesets) * 3.0)))
+    # dilatazione quadrata separabile
+    d = m.copy()
+    for _ in range(r):
+        d[1:, :] |= d[:-1, :].copy(); d[:-1, :] |= d[1:, :].copy()
+        d[:, 1:] |= d[:, :-1].copy(); d[:, :-1] |= d[:, 1:].copy()
+    os.remove(mpath)
+    return int(((a > 0.3) & ~d).sum())
+
+
+def write_qa(cid, key, data):
+    """Aggiunge a out/<id>/render_qa.json il controllo delle linee spurie di un gruppo di render."""
+    path = os.path.join(ROOT, "out", cid, "render_qa.json")
+    d = json.load(open(path, encoding="utf-8")) if os.path.exists(path) else {}
+    d.pop("stray_line_pixels", None)
+    d[key] = data
+    d["nota"] = ("pixel di linee Freestyle spurie tolti dal render (fuori dalla sagoma dilatata di 3 spessori): "
+                 "0 = nessuna linea spuria; i render pubblicati sono comunque puliti")
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(d, f, indent=2)

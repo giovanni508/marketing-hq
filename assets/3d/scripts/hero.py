@@ -1,0 +1,854 @@
+"""Libreria "eroe" (v3, direzione 2026-12-19): tuta da supereroe chibi ORIGINALE sopra la stessa base.
+
+Registra nei registri esistenti (styles.TOPS/BOTTOMS/SHOES/EXTRAS/HEADWEAR, props.PROPS) senza toccare i look v2:
+- top `hero_suit`            tuta aderente: colore agente davanti/dietro, pannelli laterali e spalle in antracite,
+                             colletto, linee luminose sulle maniche, emblema sul petto (forma scelta dal JSON)
+- bottom `hero_suit_legs`    bacino e gambe della tuta (coprono le gambe), ginocchiere, linee luminose sulle cosce
+- shoes `hero_boot`          stivali alti con puntale e fascia nel colore agente
+- extra `utility_belt`       cintura con fibbia-obiettivo luminosa, tasche e capsule (solo davanti e sui fianchi)
+- extra `gauntlets`          polsini da guanto con anello luminoso; il sinistro ospita il proiettore olografico
+- extra `cape_asym`          mantello corto asimmetrico (lungo a sinistra, corto a destra), 3 ossa `cape_01..03`
+- headwear `visor_band`      visore a fascia trasparente RIALZATO sui capelli (gli occhi manga restano liberi)
+- prop `holo_wrist`          display olografico da polso (osso `holo`, figlio di L_arm_lower) + pennello di luce
+                             nel pugno destro (osso `stylus`, come Kai v2)
+
+Regola di originalita': forme geometriche nuove, nessuna lettera, nessun simbolo esistente, nessuna armatura,
+niente rosso-oro, niente luce sul petto, niente elmo o maschera integrale."""
+import math
+import bpy
+import bmesh
+import numpy as np
+from mathutils import Vector, Matrix
+from shared import geo, rig
+from shared.rig import LM, arm_points
+from shared.toon import shade, flat_material, hex_to_rgb
+from shared.fx import ATTR as FX_ATTR
+import styles
+import props
+from styles import projector, collar_ring, torso_weights, sp, shell_center, shell_normal
+
+TINT = dict(main=(0.70, 0.46, 0.66), dark=(0.56, 0.56, 0.98), light=(0.80, 0.72, 0.84), metal=(0.60, 0.60, 0.86))
+
+
+def H(cfg):
+    return cfg["hero"]
+
+
+def M_(ctx, key):
+    """Materiali della tuta (creati una volta, condivisi tra i pezzi)."""
+    cfg = ctx["cfg"]
+    h = H(cfg)
+    mat, flat = ctx["mat"], ctx["flat"]
+    if key == "suit":
+        return mat("suit", h["main"], TINT["main"], lit=1.05, threshold=0.05)
+    if key == "suit_dark":
+        return mat("suit_dark", h["secondary"], TINT["dark"], lit=1.55)
+    if key == "suit_dark2":
+        return mat("suit_trim", shade(h["secondary"], 1.22), TINT["dark"], lit=1.45)
+    if key == "cream":
+        return mat("cream", h["cream"], TINT["light"], lit=1.0)
+    if key == "glow":
+        m = flat("glow", h["glow"], strength=1.0)
+        m["glow"] = True
+        return m
+    if key == "glow_soft":
+        m = flat("glow_soft", shade(h["glow"], 0.72), strength=1.0)
+        m["glow"] = True
+        return m
+    raise KeyError(key)
+
+
+# ===================================================================================================== TORSO
+# sezioni (x = larghezza, y = profondita'): i tubi del busto usano up=(1,0,0) perche' il primo raggio vada lungo X
+TORSO_ZS = (0.355, 0.400, 0.455, 0.505, 0.560, 0.585, 0.603, 0.616)
+TORSO_RAD = [(0.150, 0.125), (0.134, 0.119), (0.130, 0.121), (0.134, 0.123), (0.140, 0.117), (0.124, 0.105),
+             (0.096, 0.089), (0.072, 0.068)]
+XUP = Vector((1, 0, 0))
+
+
+def _ang_front(p, rx, ry):
+    """Angolo dal davanti (0 = petto, 180 = schiena) di un punto attorno all'asse del busto."""
+    return abs(math.degrees(math.atan2(p.x / rx, -p.y / ry)))
+
+
+def top_hero_suit(ctx, cfg):
+    h = H(cfg)
+    m_suit, m_dark, m_trim, m_glow = M_(ctx, "suit"), M_(ctx, "suit_dark"), M_(ctx, "suit_dark2"), M_(ctx, "glow")
+    coll = ctx["coll"]
+    out = []
+    # --- busto aderente: fronte e schiena nel colore agente, fianchi e spalle in antracite
+    bm = bmesh.new()
+    geo.tube(bm, [Vector((0, 0, z)) for z in TORSO_ZS], TORSO_RAD, seg=16, caps=("none", "none"), up=XUP)
+    for f in bm.faces:
+        c = f.calc_center_median()
+        a = _ang_front(c, 0.13, 0.12)
+        if c.z > 0.562 or 58 < a < 122:
+            f.material_index = 1
+    body = geo.make_object("suit_torso", bm, coll, [m_suit, m_dark])
+    torso_weights(body)
+    out.append(body)
+    # --- colletto alto (antracite) con filo luminoso in cima: stesso ingombro sicuro del cappuccio di Kai v2
+    bm = bmesh.new()
+    collar_ring(bm, 0.606, 0.108, 0.098, (0.020, 0.017), 0, seg=6, front_drop=0.012)
+    n = 20
+    ring = [Vector((0.104 * math.cos(2 * math.pi * k / n), 0.094 * math.sin(2 * math.pi * k / n) + 0.006,
+                    0.624 - 0.012 * max(0, -math.sin(2 * math.pi * k / n)))) for k in range(n)]
+    geo.tube(bm, ring, [(0.0032, 0.0032)] * n, seg=4, caps=("none", "none"), closed=True, up=Vector((0, 0, 1)), mat=1)
+    col = geo.make_object("suit_collar", bm, coll, [m_dark, m_glow])
+    rig.chain_weights(col, [(0, 0, 0.53), (0, 0, 0.60), (0, 0, 0.68)], ["spine_02", "neck"], h=0.5)
+    out.append(col)
+    # --- sprone a V (antracite) con filo luminoso: le linee scendono dalle spalle e puntano all'emblema
+    out.append(yoke_v(ctx, cfg, [body]))
+    # --- emblema sul petto
+    out.append(emblem(ctx, cfg, [body]))
+    # --- maniche aderenti con calotta della spalla in antracite e linea luminosa sul lato esterno
+    for side in "LR":
+        S, E, W, T, d = arm_points(side)
+        s = 1 if side == "L" else -1
+        n_out = Vector((math.cos(math.radians(32)) * s, 0, math.sin(math.radians(32))))
+        bm = bmesh.new()
+        pts = [S - d * 0.035, S + d * 0.02, S + d * 0.07, E - d * 0.02, E, E + d * 0.03, W - d * 0.05, W - d * 0.01]
+        rad = [(0.056, 0.054), (0.055, 0.053), (0.051, 0.049), (0.048, 0.046), (0.047, 0.045), (0.046, 0.044),
+               (0.043, 0.041), (0.041, 0.039)]
+        geo.tube(bm, pts, rad, seg=10, caps=("round", "none"), up=Vector((0, 1, 0)))
+        for f in bm.faces:
+            c = f.calc_center_median()
+            if (c - S).dot(d) < 0.012:
+                f.material_index = 1
+        # linea luminosa: dalla spalla al polsino, appena sopra la superficie
+        ln = [S + d * k + n_out * 0.0 for k in (0.075, 0.13, 0.17, 0.215, 0.24)]
+        rr = []
+        lp = []
+        for k, p in zip((0.075, 0.13, 0.17, 0.215, 0.24), ln):
+            r_here = 0.050 - (0.050 - 0.042) * (k / 0.27)
+            lp.append(p + n_out * (r_here + 0.0012))
+            rr.append((0.0030, 0.0042))
+        geo.tube(bm, lp, rr, seg=4, caps=("round", "round"), up=n_out, mat=2)
+        sl = geo.make_object(f"{side}_sleeve", bm, coll, [m_suit, m_dark, m_glow])
+        rig.chain_weights(sl, [S - d * 0.1, S, E, W, T], [f"{side}_clavicle", f"{side}_arm_upper", f"{side}_arm_lower", f"{side}_hand"],
+                          h=[0.45, 0.25, 0.2])
+        out.append(sl)
+    ctx["suit_torso"] = body
+    return out
+
+
+def yoke_v(ctx, cfg, host):
+    """Pannello a V sul petto e sulla schiena (patch conforme al busto, 2,5 mm sopra) + filo luminoso sul bordo."""
+    proj = projector(host)
+    bm = bmesh.new()
+    zt = 0.596
+    for ydir in (1,):  # solo davanti: sul retro c'e' il mantello
+        z_tip = 0.540
+        rows = []
+        nx = 8
+        for j in range(4):
+            row = []
+            for i in range(nx + 1):
+                x = -0.108 + 0.216 * i / nx
+                zb = z_tip + (zt - 0.004 - z_tip) * (abs(x) / 0.108) ** 1.1
+                z = zb + (zt - zb) * j / 3
+                row.append(proj(x, z, 0.0025, ydir)[0])
+            rows.append(row if ydir > 0 else list(reversed(row)))
+        geo.grid_patch(bm, rows, mat=0)
+        if ydir > 0:
+            for sgn in (1, -1):
+                pts = []
+                for i in range(6):
+                    x = sgn * 0.106 * i / 5
+                    zb = z_tip + (zt - 0.004 - z_tip) * (abs(x) / 0.108) ** 1.1
+                    pts.append(proj(x, zb - 0.0035, 0.0040, ydir)[0])
+                geo.tube(bm, pts, [(0.0026, 0.0034)] * 6, seg=4, caps=("round", "round"), mat=1)
+    for f in bm.faces:
+        f.normal_update()
+        c = f.calc_center_median()
+        if f.normal.dot(Vector((c.x, c.y, 0))) < 0 and f.material_index == 0:
+            f.normal_flip()
+    ob = geo.make_object("suit_yoke", bm, ctx["coll"], [M_(ctx, "suit_dark"), M_(ctx, "glow")])
+    torso_weights(ob)
+    ctx["outline_skip"].add("suit_yoke")
+    return ob
+
+
+def emblem(ctx, cfg, host):
+    """Emblema ORIGINALE: placca antracite arrotondata + forma del ruolo (qui: mirino/inquadratura = quattro angoli
+    aperti e un punto). Prismi piatti orientati sulla normale del petto, pesati come il busto."""
+    h = H(cfg)
+    proj = projector(host)
+    zc = h.get("emblem_z", 0.486)
+    p, nrm = proj(0.0, zc, 0.0)
+    nrm = Vector((0, nrm.y, nrm.z)).normalized()
+    q = Vector((0, -1, 0)).rotation_difference(nrm)
+    Mx = Matrix.Translation(p) @ q.to_matrix().to_4x4()
+    bm = bmesh.new()
+    W_, H_ = 0.100, 0.076
+    props.outline_poly_prism(bm, props.rounded_rect(W_, H_, 0.016, n=3), -0.0042, 0.004, mat_front=1, mat_back=1, mat_side=0)
+    shape = h.get("emblem", "viewfinder")
+    if shape == "viewfinder":
+        # quattro angoli aperti (ogni angolo = due listelli rettangolari) + punto centrale
+        bw, bh, arm_, t = 0.072, 0.050, 0.021, 0.0068
+        for sx in (-1, 1):
+            for sz in (-1, 1):
+                cx, cz = sx * bw / 2, sz * bh / 2   # angolo esterno; i listelli vanno verso il centro
+                # listello orizzontale (comprende l'angolo) + verticale che parte DOPO l'angolo: nessuna faccia
+                # sovrapposta (le facce complanari sovrapposte generano linee Freestyle spurie)
+                bars = ((min(cx, cx - sx * arm_), max(cx, cx - sx * arm_), min(cz, cz - sz * t), max(cz, cz - sz * t)),
+                        (min(cx, cx - sx * t), max(cx, cx - sx * t), min(cz - sz * t, cz - sz * arm_), max(cz - sz * t, cz - sz * arm_)))
+                for x0, x1, z0, z1 in bars:
+                    poly = [(x0, z0), (x1, z0), (x1, z1), (x0, z1)]
+                    props.outline_poly_prism(bm, poly, -0.0064, -0.0035, mat_front=0, mat_back=0, mat_side=0)
+        dot = [(0.0075 * math.cos(2 * math.pi * k / 10), 0.0075 * math.sin(2 * math.pi * k / 10)) for k in range(10)]
+        props.outline_poly_prism(bm, dot, -0.0062, -0.0035, mat_front=2, mat_back=2, mat_side=2)
+    for v in bm.verts:
+        v.co = Mx @ v.co
+    ob = geo.make_object("emblem", bm, ctx["coll"], [M_(ctx, "suit_dark"), M_(ctx, "cream"), M_(ctx, "suit")], smooth=False)
+    torso_weights(ob)
+    ctx["outline_skip"].add("emblem")
+    return ob
+
+
+# ===================================================================================================== GAMBE
+def bottom_hero_legs(ctx, cfg):
+    m_suit, m_dark, m_glow = M_(ctx, "suit"), M_(ctx, "suit_dark"), M_(ctx, "glow")
+    coll = ctx["coll"]
+    parts = []
+    bm = bmesh.new()
+    zs = (0.272, 0.305, 0.340, 0.362)
+    rad = [(0.150, 0.118), (0.154, 0.121), (0.146, 0.118), (0.134, 0.111)]
+    geo.tube(bm, [Vector((0, 0, z)) for z in zs], rad, seg=16, caps=("none", "flat"), up=XUP)
+    pel = geo.make_object("suit_pelvis", bm, coll, [m_suit])
+    for g in ("hips", "L_leg_upper", "R_leg_upper"):
+        pel.vertex_groups.new(name=g)
+    for v in pel.data.vertices:
+        x, z = v.co.x, v.co.z
+        wl = min(1.0, rig._sstep(0.345, 0.295, z) * rig._sstep(0.015, 0.075, abs(x)))
+        pel.vertex_groups["hips"].add([v.index], 1 - wl, "REPLACE")
+        pel.vertex_groups["L_leg_upper" if x > 0 else "R_leg_upper"].add([v.index], wl, "REPLACE")
+    parts.append(pel)
+    for side in "LR":
+        s = 1 if side == "L" else -1
+        x = LM["leg_x"] * s
+        xo = x + s * 0.006
+        zs = (0.395, 0.345, 0.295, 0.250, 0.218, 0.188, 0.150)
+        rr = [0.074, 0.073, 0.069, 0.062, 0.060, 0.057, 0.054]
+        bm = bmesh.new()
+        geo.tube(bm, [Vector((xo, 0, z)) for z in zs], rr, seg=12, caps=("none", "none"))
+        for f in bm.faces:
+            c = f.calc_center_median()
+            if 0.196 < c.z < 0.262 and c.y < -0.020:
+                f.material_index = 1  # ginocchiera
+        lp = [Vector((xo + s * (r + 0.0012), 0.0, z)) for z, r in ((0.360, 0.0735), (0.330, 0.0720), (0.300, 0.0695), (0.272, 0.0660))]
+        geo.tube(bm, lp, [(0.0042, 0.0030)] * 4, seg=4, caps=("round", "round"), up=Vector((s, 0, 0)), mat=2)
+        leg = geo.make_object(f"{side}_suit_leg", bm, coll, [m_suit, m_dark, m_glow])
+        rig.chain_weights(leg, [(x, 0, 0.46), (x, 0, LM["hip_z"]), (x, 0, LM["knee_z"]), (x, 0, 0.075)],
+                          ["hips", f"{side}_leg_upper", f"{side}_leg_lower"], h=[0.25, 0.2])
+        parts.append(leg)
+    return parts
+
+
+def shoes_hero_boot(ctx, cfg):
+    h = H(cfg)
+    m_up = M_(ctx, "suit_dark")
+    m_sole = M_(ctx, "cream")
+    m_acc = M_(ctx, "suit")
+    out = []
+    for side in "LR":
+        s = 1 if side == "L" else -1
+        x = LM["leg_x"] * s
+        bm = bmesh.new()
+        cen = Vector((x * 1.04, -0.040, 0.034))
+
+        def deform(d, pos):
+            if pos.z < -0.034:
+                pos.z = -0.034 - (-0.034 - pos.z) * 0.15
+            front = max(0.0, -d.y)
+            pos.x *= 1 + 0.10 * front
+            if d.y > 0:
+                pos.x *= 1 - 0.12 * d.y
+            return pos
+        geo.cubesphere(bm, cen, (0.066, 0.120, 0.061), res=4, deform=deform)
+        for f in bm.faces:
+            c = f.calc_center_median()
+            if c.z < 0.014:
+                f.material_index = 1
+            elif c.y < -0.122 and c.z > 0.014:
+                f.material_index = 2  # puntale nel colore agente
+        for v in bm.verts:
+            if v.co.z < 0.010:
+                v.co.x = x * 1.04 + (v.co.x - x * 1.04) * 1.05
+                v.co.y = cen.y + (v.co.y - cen.y) * 1.03
+        foot = bmesh.new()
+        tmp = bpy.data.meshes.new("t")
+        bm.to_mesh(tmp)
+        bm.free()
+        # gambale: tubo fino a meta' polpaccio con fascia nel colore agente
+        bm = bmesh.new()
+        zs = [0.050, 0.090, 0.135, 0.172, 0.190]
+        geo.tube(bm, [Vector((x, 0.004, z)) for z in zs], [0.054, 0.056, 0.060, 0.063, 0.065], seg=12, caps=("flat", "flat"))
+        band = [Vector((x + 0.066 * math.cos(2 * math.pi * k / 14), 0.004 + 0.066 * math.sin(2 * math.pi * k / 14), 0.181)) for k in range(14)]
+        geo.tube(bm, band, [(0.0085, 0.0045)] * 14, seg=4, caps=("none", "none"), closed=True, up=Vector((0, 0, 1)), mat=2)
+        bm.from_mesh(tmp)
+        bpy.data.meshes.remove(tmp)
+        ob = geo.make_object(f"{side}_boot", bm, ctx["coll"], [m_up, m_sole, m_acc])
+        # pesi: piede rigido, gambale sulla catena polpaccio -> piede
+        ob.vertex_groups.new(name=f"{side}_leg_lower")
+        ob.vertex_groups.new(name=f"{side}_foot")
+        for v in ob.data.vertices:
+            w = rig._sstep(0.095, 0.060, v.co.z)
+            if v.co.y < -0.06:
+                w = 1.0
+            ob.vertex_groups[f"{side}_foot"].add([v.index], max(0.0, min(1.0, w)), "REPLACE")
+            ob.vertex_groups[f"{side}_leg_lower"].add([v.index], max(0.0, 1 - w), "REPLACE")
+        out.append(ob)
+    return out
+
+
+# ===================================================================================================== CINTURA
+def extra_utility_belt(ctx, cfg, ex):
+    m_dark, m_trim, m_glow, m_suit = M_(ctx, "suit_dark"), M_(ctx, "suit_dark2"), M_(ctx, "glow"), M_(ctx, "suit")
+    bm = bmesh.new()
+    collar_ring(bm, 0.374, 0.157, 0.130, (0.017, 0.0085), 0, n=20, front_drop=0.0, seg=4)
+    proj = projector([o for o in bpy.data.objects if o.name in ("suit_torso", "suit_pelvis")])
+    # fibbia: placca arrotondata con obiettivo luminoso (motivo "lente", legato al ruolo creativo)
+    p, nrm = proj(0.0, 0.374, 0.0)
+    nrm = Vector((nrm.x, nrm.y, 0)).normalized()
+    q = Vector((0, -1, 0)).rotation_difference(nrm)
+    Mx = Matrix.Translation(p + nrm * 0.010) @ q.to_matrix().to_4x4()
+    b2 = bmesh.new()
+    props.outline_poly_prism(b2, props.rounded_rect(0.050, 0.040, 0.010, n=3), -0.007, 0.004, mat_front=1, mat_back=1, mat_side=1)
+    lens = [(0.0115 * math.cos(2 * math.pi * k / 12), 0.0115 * math.sin(2 * math.pi * k / 12)) for k in range(12)]
+    props.outline_poly_prism(b2, lens, -0.0095, -0.0060, mat_front=2, mat_back=2, mat_side=1)
+    for v in b2.verts:
+        v.co = Mx @ v.co
+    tmp = bpy.data.meshes.new("t")
+    b2.to_mesh(tmp)
+    b2.free()
+    bm.from_mesh(tmp)
+    bpy.data.meshes.remove(tmp)
+    # tasche sui fianchi (davanti-lato) e capsule ai lati: niente sul retro (mantello)
+    for s in (1, -1):
+        for ang, kind in ((40, "pouch"), (66, "capsule")):
+            a = math.radians(-90 + s * ang)  # -90 = davanti
+            c = Vector((0.157 * math.cos(a), 0.130 * math.sin(a), 0.372))
+            nrm2 = Vector((math.cos(a) / 0.157, math.sin(a) / 0.130, 0)).normalized()
+            tang = Vector((-nrm2.y, nrm2.x, 0))
+            b3 = bmesh.new()
+            if kind == "pouch":
+                geo.cubesphere(b3, (0, 0, 0), (0.015, 0.010, 0.017), res=2, mat=1)
+                for v in b3.verts:
+                    v.co = c + nrm2 * (0.014 + v.co.y) + tang * v.co.x + Vector((0, 0, v.co.z - 0.004))
+            else:
+                geo.tube(b3, [Vector((0, 0, -0.016)), Vector((0, 0, 0.010))], [0.0075, 0.0075], seg=6, caps=("round", "flat"), mat=1)
+                geo.tube(b3, [Vector((0, 0, 0.010)), Vector((0, 0, 0.017))], [0.0058, 0.0050], seg=6, caps=("flat", "round"), mat=2)
+                for v in b3.verts:
+                    v.co = c + nrm2 * (0.016 + v.co.y) + tang * v.co.x + Vector((0, 0, v.co.z))
+            tmp = bpy.data.meshes.new("t")
+            b3.to_mesh(tmp)
+            b3.free()
+            bm.from_mesh(tmp)
+            bpy.data.meshes.remove(tmp)
+    ob = geo.make_object("belt", bm, ctx["coll"], [m_dark, m_trim, m_glow])
+    ctx["outline_special"]["belt"] = 0.0035
+    for g in ("hips", "spine_01"):
+        ob.vertex_groups.new(name=g)
+    rig.assign_all(ob, "hips")
+    return [ob]
+
+
+# ===================================================================================================== POLSINI
+EMIT_K = 0.058   # distanza del proiettore dal polso lungo l'avambraccio
+EMIT_R = 0.056   # distanza dall'asse dell'avambraccio (sopra il polsino)
+
+
+def emitter_rest(side="L"):
+    S, E, W, T, d = arm_points(side)
+    s = 1 if side == "L" else -1
+    n_out = Vector((math.cos(math.radians(32)) * s, 0, math.sin(math.radians(32))))
+    return W - d * EMIT_K + n_out * EMIT_R, n_out, d
+
+
+def extra_gauntlets(ctx, cfg, ex):
+    m_dark, m_trim, m_glow = M_(ctx, "suit_dark"), M_(ctx, "suit_dark2"), M_(ctx, "glow")
+    out = []
+    for side in "LR":
+        S, E, W, T, d = arm_points(side)
+        s = 1 if side == "L" else -1
+        bm = bmesh.new()
+        pts = [W - d * 0.072, W - d * 0.040, W - d * 0.008, W + d * 0.006]
+        geo.tube(bm, pts, [(0.045, 0.044), (0.046, 0.045), (0.048, 0.047), (0.049, 0.048)], seg=10, caps=("none", "none"),
+                 up=Vector((0, 1, 0)))
+        # bordi arrotolati (niente lembi aperti) e anello luminoso in cima
+        for k_, r_, m_ in ((-0.072, (0.0060, 0.0060), 1), (0.006, (0.0055, 0.0055), 1)):
+            c = W + d * k_
+            rr = 0.045 if k_ < 0 else 0.049
+            ring = []
+            for k in range(14):
+                a = 2 * math.pi * k / 14
+                u = Vector((0, 1, 0)).cross(d).normalized()
+                v = d.cross(u).normalized()
+                ring.append(c + (u * math.cos(a) + v * math.sin(a)) * rr)
+            geo.tube(bm, ring, [r_] * 14, seg=4, caps=("none", "none"), closed=True, up=d, mat=m_)
+        c = W - d * 0.058
+        u = Vector((0, 1, 0)).cross(d).normalized()
+        v = d.cross(u).normalized()
+        ring = [c + (u * math.cos(2 * math.pi * k / 14) + v * math.sin(2 * math.pi * k / 14)) * 0.0462 for k in range(14)]
+        geo.tube(bm, ring, [(0.0030, 0.0030)] * 14, seg=4, caps=("none", "none"), closed=True, up=d, mat=2)
+        if side == "L" and cfg.get("prop", {}).get("type") == "holo_wrist":
+            # proiettore olografico sul dorso del polsino sinistro: scatolina + lente luminosa
+            ep, n_out, dd = emitter_rest("L")
+            side_v = dd.cross(n_out).normalized()
+            b2 = bmesh.new()
+            geo.cubesphere(b2, (0, 0, 0), (0.014, 0.021, 0.008), res=2, mat=1)
+            lens = geo.tube(b2, [Vector((0, 0, 0.004)), Vector((0, 0, 0.0095))], [0.0085, 0.0075], seg=10, caps=("none", "flat"), mat=2)
+            R = Matrix((side_v, dd, n_out)).transposed()
+            for vv in b2.verts:
+                vv.co = ep - n_out * 0.0165 + R @ vv.co
+            tmp = bpy.data.meshes.new("t")
+            b2.to_mesh(tmp)
+            b2.free()
+            bm.from_mesh(tmp)
+            bpy.data.meshes.remove(tmp)
+        ob = geo.make_object(f"{side}_cuff", bm, ctx["coll"], [m_dark, m_trim, m_glow])
+        ctx["outline_special"][f"{side}_cuff"] = 0.0035
+        rig.chain_weights(ob, [E, W - d * 0.02, W + d * 0.04], [f"{side}_arm_lower", f"{side}_hand"], h=0.25)
+        out.append(ob)
+    return out
+
+
+# ===================================================================================================== MANTELLO
+CAPE_BONES = [("cape_01", "spine_02", (0, 0.128, 0.588), (0, 0.142, 0.490)),
+              ("cape_02", "cape_01", (0, 0.142, 0.490), (0, 0.166, 0.385)),
+              ("cape_03", "cape_02", (0, 0.166, 0.385), (0, 0.196, 0.262))]
+
+
+def cape_bones(cfg, ex):
+    return CAPE_BONES
+
+
+def extra_cape_asym(ctx, cfg, ex):
+    """Mantello corto asimmetrico: orlo diagonale (lungo a sinistra del personaggio, corto a destra), pieghe
+    verticali che si aprono verso il basso, esterno avorio e interno nel colore agente. Guscio chiuso a spessore
+    costante (niente bordi aperti: contorni e Freestyle puliti). Sta sempre staccato dalla schiena."""
+    m_out = M_(ctx, "cream")
+    m_in = M_(ctx, "suit")
+    nu, nv = 14, 8
+    z_top = 0.594
+    hem_r, hem_l = ex.get("hem_right", 0.405), ex.get("hem_left", 0.215)
+
+    def P(u, v):
+        # u: 0 = lato destro del personaggio (x<0), 1 = sinistro; v: 0 = attacco, 1 = orlo
+        a0 = math.radians(148 + 14 * v)
+        a1 = math.radians(32 - 14 * v)
+        a = a0 + (a1 - a0) * u
+        rx = 0.146 + 0.125 * v ** 1.15
+        ry = 0.132 + 0.088 * v ** 1.15
+        hem = hem_r + (hem_l - hem_r) * (u ** 1.15)
+        z = z_top - (z_top - hem) * v
+        # pieghe verticali (crescono verso il basso) e leggera onda dell'orlo
+        fold = math.sin(u * math.pi * 5.0 + 0.6) * 0.016 * v ** 1.2
+        r_ = 1.0 + fold / 0.16
+        p = Vector((rx * r_ * math.cos(a), ry * r_ * math.sin(a), z + 0.006 * math.sin(u * math.pi * 5.0) * v ** 2))
+        return p
+    th = 0.0032
+    bm = bmesh.new()
+    grid_o, grid_i = [], []
+    for j in range(nv + 1):
+        ro, ri = [], []
+        for i in range(nu + 1):
+            u, v = i / nu, j / nv
+            p = P(u, v)
+            du = P(min(1, u + 1e-3), v) - P(max(0, u - 1e-3), v)
+            dv = P(u, min(1, v + 1e-3)) - P(u, max(0, v - 1e-3))
+            n = du.cross(dv).normalized()
+            if n.dot(Vector((p.x, p.y, 0))) < 0:
+                n = -n
+            ro.append(bm.verts.new(p + n * th))
+            ri.append(bm.verts.new(p - n * th))
+        grid_o.append(ro)
+        grid_i.append(ri)
+
+    def quad(vs, mat, outward):
+        f = bm.faces.new(vs)
+        f.normal_update()
+        c = f.calc_center_median()
+        if f.normal.dot(outward(c)) < 0:
+            f.normal_flip()
+        f.material_index = mat
+    radial = lambda c: Vector((c.x, c.y, 0))
+    for j in range(nv):
+        for i in range(nu):
+            quad([grid_o[j][i], grid_o[j][i + 1], grid_o[j + 1][i + 1], grid_o[j + 1][i]], 0, radial)
+            quad([grid_i[j][i], grid_i[j][i + 1], grid_i[j + 1][i + 1], grid_i[j + 1][i]], 1, lambda c: -radial(c))
+    # bordi (attacco, orlo, lati): chiudono il guscio
+    for j in range(nv):
+        for i, sgn in ((0, -1), (nu, 1)):
+            mid = (grid_o[j][i].co + grid_i[j + 1][i].co) / 2
+            tang = (P(min(1, i / nu + 1e-3), j / nv) - P(max(0, i / nu - 1e-3), j / nv)).normalized() * sgn
+            quad([grid_o[j][i], grid_o[j + 1][i], grid_i[j + 1][i], grid_i[j][i]], 0, lambda c, t=tang: t)
+    for i in range(nu):
+        for j, sgn in ((0, 1), (nv, -1)):
+            quad([grid_o[j][i], grid_o[j][i + 1], grid_i[j][i + 1], grid_i[j][i]], 0, lambda c, s_=sgn: Vector((0, 0, s_)))
+    # fermagli dell'attacco: due bottoni a lente sulle scapole (antracite + punto luminoso)
+    ob = geo.make_object("cape", bm, ctx["coll"], [m_out, m_in])
+    ctx["outline_special"]["cape"] = 0.0045
+    ob.vertex_groups.new(name="spine_02")
+    rig.chain_weights(ob, [(0, 0.13, 0.640), CAPE_BONES[0][2], CAPE_BONES[1][2], CAPE_BONES[2][2], (0, 0.22, 0.17)],
+                      ["spine_02", "cape_01", "cape_02", "cape_03"], h=[0.45, 0.4, 0.4])
+    return [ob]
+
+
+# ===================================================================================================== VISORE
+def headwear_visor(ctx, cfg, hw):
+    """Visore a fascia trasparente RIALZATO sulla frangia (sopra le sopracciglia: gli occhi manga restano liberi).
+    Lente = settore di cilindro con asse inclinato all'indietro (guarda avanti, non verso l'alto); il raggio per
+    ogni angolo viene dal raycast sui capelli + gioco, poi smussato: la lente poggia sulle ciocche senza entrarci.
+    Cornice antracite sopra e sotto, due capsule alle estremita' con punto luminoso."""
+    h = H(cfg)
+    hair = bpy.data.objects.get("hair")
+    from mathutils.bvhtree import BVHTree
+    bmh = bmesh.new()
+    bmh.from_mesh(hair.data)
+    tree = BVHTree.FromBMesh(bmh)
+    bmh.free()
+    tilt = math.radians(hw.get("tilt", 16.0))
+    ax = Vector((0, math.sin(tilt), math.cos(tilt)))
+    c0 = Vector((0, 0.035, hw.get("z", 1.000)))
+    half = hw.get("half_angle", 52.0)
+    phis = [-half + 2 * half * i / 10 for i in range(11)]
+    hs = (-0.021, 0.0, 0.021)
+
+    def radial(phi):
+        r = Vector((math.sin(math.radians(phi)), -math.cos(math.radians(phi)), 0))
+        return (r - ax * r.dot(ax)).normalized()
+
+    def need(phi, hh):
+        base = c0 + ax * hh
+        far = base + radial(phi) * 0.6
+        hit = tree.ray_cast(far, -radial(phi), 0.8)
+        return 0.15 if hit[0] is None else (hit[0] - base).length
+    req = [max(need(ph + dp, hh) for hh in (hs[0] - 0.006, 0.0, hs[2] + 0.006) for dp in (-3, 0, 3)) for ph in phis]
+    sm = [max(req[max(0, i - 1):i + 2]) for i in range(len(req))]
+    rad = [sum(sm[max(0, i - 1):i + 2]) / len(sm[max(0, i - 1):i + 2]) for i in range(len(sm))]
+    rad = [max(a, b) + hw.get("gap", 0.010) for a, b in zip(rad, sm)]
+    P = lambda i, hh, dr=0.0: c0 + ax * hh + radial(phis[i]) * (rad[i] + dr)
+    bm = bmesh.new()
+    rows = [[P(i, hh) for i in range(len(phis))] for hh in hs]
+    geo.grid_patch(bm, rows, mat=0)
+    for f in bm.faces:
+        f.normal_update()
+        if f.normal.dot(f.calc_center_median() - c0) < 0:
+            f.normal_flip()
+    lens_ob = geo.make_object("visor_lens", bm, ctx["face_coll"], [lens_material(ctx, h)])
+    rig.assign_all(lens_ob, "head")
+    bm = bmesh.new()
+    for hh in (hs[0] - 0.003, hs[2] + 0.003):
+        pts = [P(i, hh, 0.002) for i in range(len(phis))]
+        geo.tube(bm, pts, [(0.0050, 0.0058)] * len(pts), seg=4, caps=("round", "round"), mat=0)
+    for i in (0, len(phis) - 1):
+        c = P(i, 0.0, 0.004)
+        n = radial(phis[i])
+        side = ax.cross(n).normalized()
+        R = Matrix((side, -n, ax)).transposed()
+        vs = geo.cubesphere(bm, (0, 0, 0), (0.012, 0.012, 0.026), res=2, mat=0)
+        for v in vs:
+            v.co = c + R @ v.co
+        dot = geo.cubesphere(bm, (0, 0, 0), (0.0055, 0.0030, 0.0055), res=2, mat=1)
+        for v in dot:
+            v.co = c + n * 0.0115 + R @ v.co
+    fr = geo.make_object("visor_frame", bm, ctx["coll"], [M_(ctx, "suit_dark"), M_(ctx, "glow")])
+    rig.assign_all(fr, "head")
+    ctx["outline_skip"].add("visor_lens")
+    ctx["outline_special"]["visor_frame"] = 0.0030
+    return [lens_ob, fr]
+
+
+def lens_material(ctx, h):
+    name = f"{ctx['cfg']['id']}_visor_lens"
+    mat = bpy.data.materials.get(name) or bpy.data.materials.new(name)
+    mat.use_nodes = True
+    nt = mat.node_tree
+    nt.nodes.clear()
+    rgb = hex_to_rgb(h["lens"])
+    mat.diffuse_color = (*rgb, 1)
+    mat["base_hex"] = h["lens"]
+    mat["kind"] = "glass"
+    mat["opacity"] = h.get("lens_opacity", 0.45)
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    emi = nt.nodes.new("ShaderNodeEmission")
+    emi.inputs["Color"].default_value = (*rgb, 1)
+    tr = nt.nodes.new("ShaderNodeBsdfTransparent")
+    # riflesso: banda chiara verso l'alto della lente (Layer Weight)
+    lw = nt.nodes.new("ShaderNodeLayerWeight")
+    lw.inputs["Blend"].default_value = 0.35
+    gt = nt.nodes.new("ShaderNodeMath"); gt.operation = "GREATER_THAN"; gt.inputs[1].default_value = 0.55
+    nt.links.new(lw.outputs["Facing"], gt.inputs[0])
+    mixc = nt.nodes.new("ShaderNodeMix"); mixc.data_type = "RGBA"
+    mixc.inputs["A"].default_value = (*rgb, 1)
+    mixc.inputs["B"].default_value = (0.92, 1.0, 1.0, 1)
+    nt.links.new(gt.outputs[0], mixc.inputs["Factor"])
+    nt.links.new(mixc.outputs["Result"], emi.inputs["Color"])
+    mix = nt.nodes.new("ShaderNodeMixShader")
+    mix.inputs["Fac"].default_value = mat["opacity"]
+    nt.links.new(tr.outputs["BSDF"], mix.inputs[1])
+    nt.links.new(emi.outputs["Emission"], mix.inputs[2])
+    nt.links.new(mix.outputs["Shader"], out.inputs["Surface"])
+    try:
+        mat.surface_render_method = "BLENDED"
+    except Exception:
+        pass
+    return mat
+
+
+# ===================================================================================================== OLOGRAMMA
+HOLO_W, HOLO_H, HOLO_CZ = 0.215, 0.150, 0.030   # pannello (larghezza, altezza, centro sopra il proiettore)
+HOLO_CY = -0.190                                 # il pannello fluttua 19 cm davanti al proiettore (spazio per la mano)
+HOLO_CX = -0.045                                 # e 4,5 cm verso il centro del corpo (il braccio destro incrocia meno)
+
+
+def holo_image(name, glow_hex, accent_hex, w=640, h=448):
+    """Storyboard olografico: fondo nero (invisibile in additivo), 3x2 riquadri con schizzi a tratto, bordo con
+    angoli a mirino, linee di scansione, pallino REC nel colore agente."""
+    g = np.array(hex_to_rgb(glow_hex)) ** (1 / 2.2)
+    acc = np.array(hex_to_rgb(accent_hex)) ** (1 / 2.2)
+    a = np.zeros((h, w, 3), dtype=np.float32)
+    yy, xx = np.mgrid[:h, :w]
+
+    def rect(x0, y0, x1, y1, col, alpha=1.0):
+        a[y0:y1, x0:x1] = a[y0:y1, x0:x1] * (1 - alpha) + np.array(col) * alpha
+
+    def frame(x0, y0, x1, y1, col, t=3, alpha=1.0):
+        rect(x0, y0, x1, y0 + t, col, alpha); rect(x0, y1 - t, x1, y1, col, alpha)
+        rect(x0, y0, x0 + t, y1, col, alpha); rect(x1 - t, y0, x1, y1, col, alpha)
+
+    def ring(cx, cy, r, t, col):
+        d = np.hypot(xx - cx, yy - cy)
+        m = (d <= r) & (d >= r - t)
+        a[m] = col
+
+    def disc(cx, cy, r, col):
+        a[np.hypot(xx - cx, yy - cy) <= r] = col
+
+    def line(x0, y0, x1, y1, t, col):
+        n = int(max(abs(x1 - x0), abs(y1 - y0))) + 1
+        for i in range(n):
+            x = int(x0 + (x1 - x0) * i / n)
+            y = int(y0 + (y1 - y0) * i / n)
+            a[max(0, y - t):y + t, max(0, x - t):x + t] = col
+    # riempimento tenue di tutto il pannello (si legge come vetro di luce)
+    rect(0, 0, w, h, g * 0.10)
+    # angoli a mirino sul bordo del pannello
+    L, T = 54, 6
+    for (cx, cy, sx, sy) in ((6, 6, 1, 1), (w - 6, 6, -1, 1), (6, h - 6, 1, -1), (w - 6, h - 6, -1, -1)):
+        x0, x1 = sorted((cx, cx + sx * L))
+        y0, y1 = sorted((cy, cy + sy * T))
+        rect(x0, y0, x1, y1, g)
+        x0, x1 = sorted((cx, cx + sx * T))
+        y0, y1 = sorted((cy, cy + sy * L))
+        rect(x0, y0, x1, y1, g)
+    pw, ph, gx, gy, mx, my = 182, 160, 16, 22, 40, 52
+    k = 0
+    for r in range(2):
+        for c in range(3):
+            x0 = mx + c * (pw + gx)
+            y0 = my + r * (ph + gy + 18)
+            rect(x0, y0, x0 + pw, y0 + ph, g * 0.18)
+            frame(x0, y0, x0 + pw, y0 + ph, g, 3)
+            cx, cy = x0 + pw // 2, y0 + ph // 2
+            if k == 0:   # montagne e sole
+                line(x0 + 12, y0 + ph - 30, x0 + 70, y0 + 60, 2, g); line(x0 + 70, y0 + 60, x0 + 110, y0 + 100, 2, g)
+                line(x0 + 110, y0 + 100, x0 + 140, y0 + 75, 2, g); line(x0 + 140, y0 + 75, x0 + pw - 12, y0 + ph - 30, 2, g)
+                ring(x0 + 140, y0 + 38, 16, 3, g)
+            elif k == 1:  # figura
+                ring(cx, y0 + 52, 20, 3, g); line(cx, y0 + 72, cx, y0 + 120, 2, g)
+                line(cx - 30, y0 + 90, cx + 30, y0 + 90, 2, g); line(cx, y0 + 120, cx - 22, y0 + 148, 2, g); line(cx, y0 + 120, cx + 22, y0 + 148, 2, g)
+            elif k == 2:  # prodotto sotto un faretto
+                ring(cx, cy + 10, 36, 4, acc); line(cx - 50, y0 + 18, cx - 14, cy - 20, 2, g); line(cx + 50, y0 + 18, cx + 14, cy - 20, 2, g)
+            elif k == 3:  # titolo e righe
+                rect(x0 + 16, y0 + 24, x0 + 120, y0 + 40, g)
+                for i in range(5):
+                    rect(x0 + 16, y0 + 58 + i * 18, x0 + pw - 20 - (i % 3) * 34, y0 + 64 + i * 18, g * 0.75)
+            elif k == 4:  # play
+                ring(cx, cy, 44, 3, g)
+                for i in range(30):
+                    rect(cx - 14 + i, cy - 26 + int(i * 0.85), cx - 12 + i, cy + 26 - int(i * 0.85), g)
+            else:         # inquadratura con angoli aperti (lo stesso motivo dell'emblema)
+                for (ax, ay, sx, sy) in ((x0 + 28, y0 + 26, 1, 1), (x0 + pw - 28, y0 + 26, -1, 1), (x0 + 28, y0 + ph - 26, 1, -1), (x0 + pw - 28, y0 + ph - 26, -1, -1)):
+                    xa, xb = sorted((ax, ax + sx * 30)); ya, yb = sorted((ay, ay + sy * 5))
+                    rect(xa, ya, xb, yb, g)
+                    xa, xb = sorted((ax, ax + sx * 5)); ya, yb = sorted((ay, ay + sy * 30))
+                    rect(xa, ya, xb, yb, g)
+                disc(cx, cy, 9, acc)
+            rect(x0, y0 + ph + 6, x0 + pw - 70, y0 + ph + 11, g * 0.6)
+            k += 1
+    disc(w - 48, 30, 9, acc)  # REC
+    rect(w - 160, 24, w - 66, 36, g * 0.8)
+    # linee di scansione
+    a[::4] *= 0.62
+    return props.np_image(name, np.clip(a, 0, 1))
+
+
+def holo_material(ctx, img):
+    name = f"screen_{ctx['cfg']['id']}_holo"
+    mat = bpy.data.materials.get(name) or bpy.data.materials.new(name)
+    mat.use_nodes = True
+    nt = mat.node_tree
+    nt.nodes.clear()
+    h = H(ctx["cfg"])
+    rgb = hex_to_rgb(h["glow"])
+    mat.diffuse_color = (*rgb, 1)
+    mat["base_hex"] = h["glow"]
+    mat["kind"] = "hologram"
+    mat["texture"] = img.name
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    tex = nt.nodes.new("ShaderNodeTexImage")
+    tex.image = img
+    tex.interpolation = "Linear"
+    emi = nt.nodes.new("ShaderNodeEmission")
+    emi.inputs["Strength"].default_value = 1.6
+    nt.links.new(tex.outputs["Color"], emi.inputs["Color"])
+    bw = nt.nodes.new("ShaderNodeRGBToBW")
+    nt.links.new(tex.outputs["Color"], bw.inputs["Color"])
+    k = nt.nodes.new("ShaderNodeMath"); k.operation = "MULTIPLY"; k.inputs[1].default_value = 2.2; k.use_clamp = True
+    nt.links.new(bw.outputs["Val"], k.inputs[0])
+    tr = nt.nodes.new("ShaderNodeBsdfTransparent")
+    mix = nt.nodes.new("ShaderNodeMixShader")
+    nt.links.new(k.outputs[0], mix.inputs["Fac"])
+    nt.links.new(tr.outputs["BSDF"], mix.inputs[1])
+    nt.links.new(emi.outputs["Emission"], mix.inputs[2])
+    nt.links.new(mix.outputs["Shader"], out.inputs["Surface"])
+    try:
+        mat.surface_render_method = "BLENDED"
+    except Exception:
+        pass
+    mat.use_backface_culling = False
+    return mat
+
+
+def beam_material(ctx, intensity=0.9):
+    """Fascio del proiettore: additivo con dissolvenza nel colore di vertice `fx_alpha` (COLOR_0 nel GLB).
+    Nel render: mix trasparente/emissione pesato dall'alpha (copertura reale anche su sfondo trasparente)."""
+    h = H(ctx["cfg"])
+    name = f"fx_{ctx['cfg']['id']}_holo_beam"
+    mat = bpy.data.materials.get(name) or bpy.data.materials.new(name)
+    mat.use_nodes = True
+    nt = mat.node_tree
+    nt.nodes.clear()
+    rgb = hex_to_rgb(h["glow"])
+    mat.diffuse_color = (*rgb, 1)
+    mat["base_hex"] = h["glow"]
+    mat["kind"] = "additive"
+    mat["intensity"] = intensity
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    attr = nt.nodes.new("ShaderNodeVertexColor")
+    attr.layer_name = FX_ATTR
+    emi = nt.nodes.new("ShaderNodeEmission")
+    emi.inputs["Color"].default_value = (*rgb, 1)
+    emi.inputs["Strength"].default_value = 1.3
+    mul = nt.nodes.new("ShaderNodeMath"); mul.operation = "MULTIPLY"; mul.inputs[1].default_value = intensity
+    nt.links.new(attr.outputs["Alpha"], mul.inputs[0])
+    tr = nt.nodes.new("ShaderNodeBsdfTransparent")
+    mix = nt.nodes.new("ShaderNodeMixShader")
+    nt.links.new(mul.outputs[0], mix.inputs["Fac"])
+    nt.links.new(tr.outputs["BSDF"], mix.inputs[1])
+    nt.links.new(emi.outputs["Emission"], mix.inputs[2])
+    nt.links.new(mix.outputs["Shader"], out.inputs["Surface"])
+    try:
+        mat.surface_render_method = "BLENDED"
+    except Exception:
+        pass
+    mat.use_backface_culling = False
+    return mat
+
+
+def holo_to_rest():
+    """Sistema locale dell'ologramma: origine nel proiettore, X = larghezza del pannello, Z = alto, -Y = faccia
+    rivolta allo spettatore. A riposo: Z lungo la normale esterna del polsino sinistro."""
+    ep, n_out, d = emitter_rest("L")
+    Zl = n_out.normalized()
+    Yl = Vector((0, 1, 0))
+    Xl = Yl.cross(Zl).normalized()
+    R = Matrix((Xl, Yl, Zl)).transposed().to_4x4()
+    return Matrix.Translation(ep) @ R
+
+
+def bones_holo_wrist(cfg):
+    ep, n_out, d = emitter_rest("L")
+    return [("holo", "L_arm_lower", tuple(ep), tuple(ep + n_out * 0.05)),
+            ("stylus", "R_hand", tuple(props.STYLUS_REST[0]), tuple(props.STYLUS_REST[1]))]
+
+
+def build_holo_wrist(ctx, cfg):
+    p = cfg["prop"]
+    coll = ctx["coll"]
+    arm = ctx["arm"]
+    out = {"meshes": []}
+    T = holo_to_rest()
+    props.store_matrix(arm, "holo_to_rest", T)
+    arm["holo_dims"] = [HOLO_W, HOLO_H, HOLO_CZ, HOLO_CY, HOLO_CX]
+    # --- pannello: quad con UV 0-1 (u sinistra->destra, v in basso->alto visti da davanti)
+    img = holo_image(f"{cfg['id']}_holo_storyboard", H(cfg)["glow"], cfg["color"])
+    mscr = holo_material(ctx, img)
+    bm = bmesh.new()
+    uv = bm.loops.layers.uv.new("UVMap")
+    x0, x1, z0, z1 = HOLO_CX - HOLO_W / 2, HOLO_CX + HOLO_W / 2, HOLO_CZ - HOLO_H / 2, HOLO_CZ + HOLO_H / 2
+    vs = [bm.verts.new(Vector(c)) for c in ((x0, HOLO_CY, z0), (x1, HOLO_CY, z0), (x1, HOLO_CY, z1), (x0, HOLO_CY, z1))]
+    f = bm.faces.new(vs)  # normale verso -Y locale (lo spettatore); u da sinistra a destra visto da davanti
+    for l, c in zip(f.loops, ((0, 0), (1, 0), (1, 1), (0, 1))):
+        l[uv].uv = c
+    for v in bm.verts:
+        v.co = T @ v.co
+    pan = geo.make_object("holo_panel", bm, ctx["face_coll"], [mscr], smooth=False)
+    rig.assign_all(pan, "holo")
+    out["meshes"].append(pan)
+    # --- fascio: piramide dal proiettore ai quattro angoli del pannello (additivo, alpha nel colore di vertice)
+    bm = bmesh.new()
+    col = bm.loops.layers.float_color.new(FX_ATTR)
+    apex = bm.verts.new(Vector((0, 0, 0.004)))
+    cs = [bm.verts.new(Vector(c)) for c in ((x0, HOLO_CY, z0), (x1, HOLO_CY, z0), (x1, HOLO_CY, z1), (x0, HOLO_CY, z1))]
+    alpha = {apex: 0.85}
+    for c_ in cs:
+        alpha[c_] = 0.02 if c_.co.z > HOLO_CZ else 0.14
+    for i in range(4):
+        ff = bm.faces.new([apex, cs[i], cs[(i + 1) % 4]])
+        for l in ff.loops:
+            a = alpha[l.vert]
+            l[col] = (a, a, a, a)
+    for v in bm.verts:
+        v.co = T @ v.co
+    beam = geo.make_object("holo_beam", bm, ctx["face_coll"], [beam_material(ctx)], smooth=False)
+    ca = beam.data.color_attributes.get(FX_ATTR)
+    if ca is not None:
+        beam.data.color_attributes.active_color = ca
+    rig.assign_all(beam, "holo")
+    beam.visible_shadow = False
+    pan.visible_shadow = False
+    out["meshes"].append(beam)
+    # --- pennello di luce nel pugno destro (stessa presa di Kai v2: osso `stylus` figlio di R_hand)
+    mat = ctx["mat"]
+    m_body = mat("stylus", H(cfg)["secondary"], TINT["dark"], lit=1.5)
+    m_band = mat("stylus_band", cfg["color"], TINT["main"])
+    m_tip = M_(ctx, "glow")
+    a, b = props.STYLUS_REST
+    dv = (b - a).normalized()
+    bm = bmesh.new()
+    geo.tube(bm, [a, a + dv * 0.060, a + dv * 0.100], [0.0050, 0.0050, 0.0046], seg=8, caps=("round", "flat"), mat=0)
+    geo.tube(bm, [a + dv * 0.062, a + dv * 0.074], [0.0056, 0.0056], seg=8, caps=("flat", "flat"), mat=1)
+    geo.tube(bm, [a + dv * 0.100, b - dv * 0.006, b], [0.0040, 0.0030, 0.0016], seg=8, caps=("flat", "round"), mat=2)
+    st = geo.make_object("stylus", bm, coll, [m_body, m_band, m_tip])
+    rig.assign_all(st, "stylus")
+    out["meshes"].append(st)
+    arm["stylus_rest"] = [*a, *b]
+    arm["grip_bones"] = ["stylus"]
+    ctx["outline_skip"].update({"stylus", "holo_panel", "holo_beam"})
+    return out
+
+
+# ===================================================================================================== registrazione
+styles.TOPS["hero_suit"] = top_hero_suit
+styles.BOTTOMS["hero_suit_legs"] = bottom_hero_legs
+styles.SHOES["hero_boot"] = shoes_hero_boot
+styles.EXTRAS["utility_belt"] = extra_utility_belt
+styles.EXTRAS["gauntlets"] = extra_gauntlets
+styles.EXTRAS["cape_asym"] = extra_cape_asym
+styles.EXTRAS_BONES["cape_asym"] = cape_bones
+styles.HEADWEAR["visor_band"] = headwear_visor
+props.PROPS["holo_wrist"] = (bones_holo_wrist, build_holo_wrist)

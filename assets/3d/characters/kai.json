@@ -2,19 +2,38 @@
   "id": "kai",
   "name": "Kai",
   "title": "Kai — Annunci e creatività",
+  "subtitle": "supereroe originale",
   "agent": "tony-stark",
   "station": "station_01",
+  "tier": "full",
   "color": "#E63946",
   "skin": "#F3C9A5",
   "eyes": {"iris": "#D98A1C", "iris_glow": "#FFC84A", "pupil": "#2B1608", "sclera": "#F8F3EC"},
   "hair": {"style": "short_wavy_ahoge", "color": "#4B2C1F", "highlight": "#80533A", "accent": "#E63946", "accent_lock": true},
-  "outfit": {
-    "top": {"type": "hoodie_oversize", "color": "#2F323A", "strings": "#E63946", "rolled_sleeve": "L"},
-    "apron": {"color": "#EFE3C8", "pockets": true, "markers": ["#E63946", "#2A9D8F", "#F4B400"]},
-    "bottom": {"type": "cargo_shorts", "color": "#B79D74"},
-    "socks": "#F4F1EA",
-    "shoes": {"upper": "#EDE6D7", "sole": "#2B2D34", "accent": "#E63946"}
+  "hero": {
+    "main": "#E63946", "secondary": "#2F323A", "cream": "#EFE3C8", "glow": "#5CE6E0",
+    "lens": "#7FE8F0", "lens_opacity": 0.42, "emblem": "viewfinder", "emblem_z": 0.497
   },
-  "prop": {"type": "storyboard_tablet", "hand": "L", "stylus": true, "frame": "#3A3D47", "screen": "#F2F0EA"},
-  "animations": "standard"
+  "gloves": {"color": "#2F323A"},
+  "outfit": {
+    "top": {"type": "hero_suit"},
+    "bottom": {"type": "hero_suit_legs", "covers_legs": true},
+    "shoes": {"type": "hero_boot"},
+    "extras": [{"type": "utility_belt"}, {"type": "gauntlets"}, {"type": "cape_asym", "hem_left": 0.215, "hem_right": 0.405}]
+  },
+  "headwear": [{"type": "visor_band", "z": 1.0, "tilt": 16.0, "half_angle": 52.0, "gap": 0.010}],
+  "prop": {"type": "holo_wrist"},
+  "animations": "hero_holo",
+  "check_ignore": ["holo_beam"],
+  "outline_decimate": 0.22,
+  "strip_times": {"idle": 0.8, "working": 0.6, "talking": 0.35, "waiting": 2.4, "celebrate": 2.3, "error": 1.75},
+  "palette": [
+    ["Pelle", "#F3C9A5"], ["Capelli", "#4B2C1F"], ["Tuta  ·  colore agente", "#E63946"], ["Pannelli antracite", "#2F323A"],
+    ["Mantello avorio", "#EFE3C8"], ["Luce dei pannelli e ologramma", "#5CE6E0"], ["Occhi", "#D98A1C"],
+    ["Visore (vetro)", "#7FE8F0"], ["Emblema a mirino", "#EFE3C8"]
+  ],
+  "sheet_note": "Tuta corallo e antracite, mantello avorio\nasimmetrico, emblema a mirino, ologramma\nda polso con lo storyboard.",
+  "expr_labels": ["Felice", "Concentrato", "Sorpreso / errore"],
+  "avoid": ["armatura metallica", "rosso-oro", "luce o reattore sul petto", "elmo con visiera a fessure", "pizzetto",
+            "maschera integrale", "lettere o simboli esistenti sul petto", "mantello lungo simmetrico"]
 }

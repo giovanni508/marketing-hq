@@ -1,58 +1,1491 @@
 [
-  {
-    "name": "LGT_Key_Sun",
-    "type": "SUN",
-    "location": [
-      0.0,
-      -6.24,
-      10.92
-    ],
-    "energy": 2.2,
-    "color": [
-      1.0,
-      0.95,
-      0.9
-    ],
-    "rotation_deg": [
-      52,
-      0,
-      -20
-    ]
-  },
-  {
-    "name": "LGT_Kpi_Wash",
-    "type": "AREA",
-    "location": [
-      0.0,
-      9.36,
-      7.800000000000001
-    ],
-    "energy": 3000,
-    "color": [
-      0.45,
-      0.6,
-      1.0
-    ],
-    "rotation_deg": [
-      -70,
-      0,
-      0
-    ]
-  },
-  {
-    "name": "LGT_Console",
-    "type": "POINT",
-    "location": [
-      0.0,
-      0.0,
-      3.12
-    ],
-    "energy": 800,
-    "color": [
-      0.4,
-      0.9,
-      1.0
-    ],
-    "rotation_deg": null
-  }
+ {
+  "name": "LGT_Spot_Ring_00",
+  "type": "SPOT",
+  "location": [
+   11.876,
+   3.182,
+   8.106
+  ],
+  "energy_w": 1581.8,
+  "color": [
+   1.0,
+   0.86,
+   0.7
+  ],
+  "aim": [
+   -0.329,
+   -0.088,
+   -0.94
+  ],
+  "spot_deg": 38
+ },
+ {
+  "name": "LGT_Spot_Ring_01",
+  "type": "SPOT",
+  "location": [
+   8.693,
+   8.693,
+   8.106
+  ],
+  "energy_w": 1581.8,
+  "color": [
+   1.0,
+   0.86,
+   0.7
+  ],
+  "aim": [
+   -0.241,
+   -0.241,
+   -0.94
+  ],
+  "spot_deg": 38
+ },
+ {
+  "name": "LGT_Spot_Ring_02",
+  "type": "SPOT",
+  "location": [
+   3.182,
+   11.876,
+   8.106
+  ],
+  "energy_w": 1581.8,
+  "color": [
+   1.0,
+   0.86,
+   0.7
+  ],
+  "aim": [
+   -0.088,
+   -0.329,
+   -0.94
+  ],
+  "spot_deg": 38
+ },
+ {
+  "name": "LGT_Spot_Ring_03",
+  "type": "SPOT",
+  "location": [
+   -3.182,
+   11.876,
+   8.106
+  ],
+  "energy_w": 1581.8,
+  "color": [
+   1.0,
+   0.86,
+   0.7
+  ],
+  "aim": [
+   0.088,
+   -0.329,
+   -0.94
+  ],
+  "spot_deg": 38
+ },
+ {
+  "name": "LGT_Spot_Ring_04",
+  "type": "SPOT",
+  "location": [
+   -8.693,
+   8.693,
+   8.106
+  ],
+  "energy_w": 1581.8,
+  "color": [
+   1.0,
+   0.86,
+   0.7
+  ],
+  "aim": [
+   0.241,
+   -0.241,
+   -0.94
+  ],
+  "spot_deg": 38
+ },
+ {
+  "name": "LGT_Spot_Ring_05",
+  "type": "SPOT",
+  "location": [
+   -11.876,
+   3.182,
+   8.106
+  ],
+  "energy_w": 1581.8,
+  "color": [
+   1.0,
+   0.86,
+   0.7
+  ],
+  "aim": [
+   0.329,
+   -0.088,
+   -0.94
+  ],
+  "spot_deg": 38
+ },
+ {
+  "name": "LGT_Spot_Ring_06",
+  "type": "SPOT",
+  "location": [
+   -11.876,
+   -3.182,
+   8.106
+  ],
+  "energy_w": 1581.8,
+  "color": [
+   1.0,
+   0.86,
+   0.7
+  ],
+  "aim": [
+   0.329,
+   0.088,
+   -0.94
+  ],
+  "spot_deg": 38
+ },
+ {
+  "name": "LGT_Spot_Ring_07",
+  "type": "SPOT",
+  "location": [
+   -8.693,
+   -8.693,
+   8.106
+  ],
+  "energy_w": 1581.8,
+  "color": [
+   1.0,
+   0.86,
+   0.7
+  ],
+  "aim": [
+   0.241,
+   0.241,
+   -0.94
+  ],
+  "spot_deg": 38
+ },
+ {
+  "name": "LGT_Spot_Ring_08",
+  "type": "SPOT",
+  "location": [
+   -3.182,
+   -11.876,
+   8.106
+  ],
+  "energy_w": 1581.8,
+  "color": [
+   1.0,
+   0.86,
+   0.7
+  ],
+  "aim": [
+   0.088,
+   0.329,
+   -0.94
+  ],
+  "spot_deg": 38
+ },
+ {
+  "name": "LGT_Spot_Ring_09",
+  "type": "SPOT",
+  "location": [
+   3.182,
+   -11.876,
+   8.106
+  ],
+  "energy_w": 1581.8,
+  "color": [
+   1.0,
+   0.86,
+   0.7
+  ],
+  "aim": [
+   -0.088,
+   0.329,
+   -0.94
+  ],
+  "spot_deg": 38
+ },
+ {
+  "name": "LGT_Spot_Ring_10",
+  "type": "SPOT",
+  "location": [
+   8.693,
+   -8.693,
+   8.106
+  ],
+  "energy_w": 1581.8,
+  "color": [
+   1.0,
+   0.86,
+   0.7
+  ],
+  "aim": [
+   -0.241,
+   0.241,
+   -0.94
+  ],
+  "spot_deg": 38
+ },
+ {
+  "name": "LGT_Spot_Ring_11",
+  "type": "SPOT",
+  "location": [
+   11.876,
+   -3.182,
+   8.106
+  ],
+  "energy_w": 1581.8,
+  "color": [
+   1.0,
+   0.86,
+   0.7
+  ],
+  "aim": [
+   -0.329,
+   0.088,
+   -0.94
+  ],
+  "spot_deg": 38
+ },
+ {
+  "name": "LGT_Spot_Console",
+  "type": "SPOT",
+  "location": [
+   0.0,
+   0.0,
+   10.14
+  ],
+  "energy_w": 3163.7,
+  "color": [
+   0.62,
+   0.82,
+   1.0
+  ],
+  "aim": [
+   0,
+   0.05,
+   -1
+  ],
+  "spot_deg": 26
+ },
+ {
+  "name": "LGT_Station_01",
+  "type": "POINT",
+  "location": [
+   -0.135,
+   8.487,
+   1.693
+  ],
+  "energy_w": 36.5,
+  "color": [
+   0.941,
+   0.191,
+   0.211
+  ],
+  "aim": null,
+  "spot_deg": null
+ },
+ {
+  "name": "LGT_Station_02",
+  "type": "POINT",
+  "location": [
+   1.224,
+   8.4,
+   1.693
+  ],
+  "energy_w": 36.5,
+  "color": [
+   0.241,
+   0.334,
+   1.0
+  ],
+  "aim": null,
+  "spot_deg": null
+ },
+ {
+  "name": "LGT_Station_03",
+  "type": "POINT",
+  "location": [
+   -1.491,
+   8.356,
+   1.693
+  ],
+  "energy_w": 36.5,
+  "color": [
+   0.973,
+   0.934,
+   0.388
+  ],
+  "aim": null,
+  "spot_deg": null
+ },
+ {
+  "name": "LGT_Station_04",
+  "type": "POINT",
+  "location": [
+   2.551,
+   8.096,
+   1.693
+  ],
+  "energy_w": 36.5,
+  "color": [
+   0.241,
+   1.0,
+   0.542
+  ],
+  "aim": null,
+  "spot_deg": null
+ },
+ {
+  "name": "LGT_Station_05",
+  "type": "POINT",
+  "location": [
+   -2.807,
+   8.011,
+   1.693
+  ],
+  "energy_w": 36.5,
+  "color": [
+   0.542,
+   0.601,
+   0.689
+  ],
+  "aim": null,
+  "spot_deg": null
+ },
+ {
+  "name": "LGT_Station_06",
+  "type": "POINT",
+  "location": [
+   3.813,
+   7.584,
+   1.693
+  ],
+  "energy_w": 36.5,
+  "color": [
+   0.388,
+   0.973,
+   0.858
+  ],
+  "aim": null,
+  "spot_deg": null
+ },
+ {
+  "name": "LGT_Station_07",
+  "type": "POINT",
+  "location": [
+   -4.052,
+   7.459,
+   1.693
+  ],
+  "energy_w": 36.5,
+  "color": [
+   1.0,
+   0.241,
+   0.965
+  ],
+  "aim": null,
+  "spot_deg": null
+ },
+ {
+  "name": "LGT_Station_08",
+  "type": "POINT",
+  "location": [
+   4.976,
+   6.877,
+   1.693
+  ],
+  "energy_w": 36.5,
+  "color": [
+   0.973,
+   0.388,
+   0.708
+  ],
+  "aim": null,
+  "spot_deg": null
+ },
+ {
+  "name": "LGT_Station_09",
+  "type": "POINT",
+  "location": [
+   -5.192,
+   6.715,
+   1.693
+  ],
+  "energy_w": 36.5,
+  "color": [
+   0.28,
+   1.0,
+   0.241
+  ],
+  "aim": null,
+  "spot_deg": null
+ },
+ {
+  "name": "LGT_Station_10",
+  "type": "POINT",
+  "location": [
+   6.011,
+   5.993,
+   1.693
+  ],
+  "energy_w": 36.5,
+  "color": [
+   0.388,
+   0.647,
+   0.973
+  ],
+  "aim": null,
+  "spot_deg": null
+ },
+ {
+  "name": "LGT_Station_11",
+  "type": "POINT",
+  "location": [
+   -6.199,
+   5.799,
+   1.693
+  ],
+  "energy_w": 36.5,
+  "color": [
+   1.0,
+   0.241,
+   0.392
+  ],
+  "aim": null,
+  "spot_deg": null
+ },
+ {
+  "name": "LGT_Station_12",
+  "type": "POINT",
+  "location": [
+   6.892,
+   4.955,
+   1.693
+  ],
+  "energy_w": 36.5,
+  "color": [
+   0.531,
+   0.309,
+   1.0
+  ],
+  "aim": null,
+  "spot_deg": null
+ },
+ {
+  "name": "LGT_Station_13",
+  "type": "POINT",
+  "location": [
+   -7.047,
+   4.733,
+   1.693
+  ],
+  "energy_w": 36.5,
+  "color": [
+   0.728,
+   1.0,
+   0.241
+  ],
+  "aim": null,
+  "spot_deg": null
+ },
+ {
+  "name": "LGT_Station_14",
+  "type": "POINT",
+  "location": [
+   7.596,
+   3.789,
+   1.693
+  ],
+  "energy_w": 36.5,
+  "color": [
+   1.0,
+   0.629,
+   0.241
+  ],
+  "aim": null,
+  "spot_deg": null
+ },
+ {
+  "name": "LGT_Station_15",
+  "type": "POINT",
+  "location": [
+   -7.713,
+   3.545,
+   1.693
+  ],
+  "energy_w": 36.5,
+  "color": [
+   0.429,
+   0.388,
+   0.973
+  ],
+  "aim": null,
+  "spot_deg": null
+ },
+ {
+  "name": "LGT_Station_16",
+  "type": "POINT",
+  "location": [
+   8.104,
+   2.526,
+   1.693
+  ],
+  "energy_w": 36.5,
+  "color": [
+   0.241,
+   0.851,
+   1.0
+  ],
+  "aim": null,
+  "spot_deg": null
+ },
+ {
+  "name": "LGT_Station_17",
+  "type": "POINT",
+  "location": [
+   -8.18,
+   2.267,
+   1.693
+  ],
+  "energy_w": 36.5,
+  "color": [
+   0.774,
+   0.388,
+   0.973
+  ],
+  "aim": null,
+  "spot_deg": null
+ },
+ {
+  "name": "LGT_Station_18",
+  "type": "POINT",
+  "location": [
+   8.404,
+   1.198,
+   1.693
+  ],
+  "energy_w": 36.5,
+  "color": [
+   0.973,
+   0.526,
+   0.388
+  ],
+  "aim": null,
+  "spot_deg": null
+ },
+ {
+  "name": "LGT_Station_19",
+  "type": "POINT",
+  "location": [
+   -8.437,
+   0.93,
+   1.693
+  ],
+  "energy_w": 36.5,
+  "color": [
+   0.873,
+   0.918,
+   0.973
+  ],
+  "aim": null,
+  "spot_deg": null
+ },
+ {
+  "name": "LGT_Station_20",
+  "type": "POINT",
+  "location": [
+   8.487,
+   -0.161,
+   1.693
+  ],
+  "energy_w": 4.9,
+  "color": [
+   0.75,
+   0.75,
+   0.85
+  ],
+  "aim": null,
+  "spot_deg": null
+ },
+ {
+  "name": "LGT_Station_21",
+  "type": "POINT",
+  "location": [
+   -8.477,
+   -0.431,
+   1.693
+  ],
+  "energy_w": 4.9,
+  "color": [
+   0.75,
+   0.75,
+   0.85
+  ],
+  "aim": null,
+  "spot_deg": null
+ },
+ {
+  "name": "LGT_Station_22",
+  "type": "POINT",
+  "location": [
+   8.352,
+   -1.516,
+   1.693
+  ],
+  "energy_w": 4.9,
+  "color": [
+   0.75,
+   0.75,
+   0.85
+  ],
+  "aim": null,
+  "spot_deg": null
+ },
+ {
+  "name": "LGT_Station_23",
+  "type": "POINT",
+  "location": [
+   -8.299,
+   -1.781,
+   1.693
+  ],
+  "energy_w": 4.9,
+  "color": [
+   0.75,
+   0.75,
+   0.85
+  ],
+  "aim": null,
+  "spot_deg": null
+ },
+ {
+  "name": "LGT_Station_24",
+  "type": "POINT",
+  "location": [
+   8.002,
+   -2.832,
+   1.693
+  ],
+  "energy_w": 4.9,
+  "color": [
+   0.75,
+   0.75,
+   0.85
+  ],
+  "aim": null,
+  "spot_deg": null
+ },
+ {
+  "name": "LGT_Wash_00",
+  "type": "SPOT",
+  "location": [
+   16.722,
+   1.463,
+   1.95
+  ],
+  "energy_w": 1581.8,
+  "color": [
+   1.0,
+   0.72,
+   0.45
+  ],
+  "aim": [
+   0.349,
+   0.031,
+   1.0
+  ],
+  "spot_deg": 70
+ },
+ {
+  "name": "LGT_Wash_01",
+  "type": "SPOT",
+  "location": [
+   15.213,
+   7.094,
+   1.95
+  ],
+  "energy_w": 1581.8,
+  "color": [
+   0.45,
+   0.85,
+   1.0
+  ],
+  "aim": [
+   0.317,
+   0.148,
+   1.0
+  ],
+  "spot_deg": 70
+ },
+ {
+  "name": "LGT_Wash_02",
+  "type": "SPOT",
+  "location": [
+   11.869,
+   11.869,
+   1.95
+  ],
+  "energy_w": 1581.8,
+  "color": [
+   1.0,
+   0.72,
+   0.45
+  ],
+  "aim": [
+   0.247,
+   0.247,
+   1.0
+  ],
+  "spot_deg": 70
+ },
+ {
+  "name": "LGT_Wash_03",
+  "type": "SPOT",
+  "location": [
+   -13.75,
+   9.628,
+   1.95
+  ],
+  "energy_w": 1581.8,
+  "color": [
+   1.0,
+   0.72,
+   0.45
+  ],
+  "aim": [
+   -0.287,
+   0.201,
+   1.0
+  ],
+  "spot_deg": 70
+ },
+ {
+  "name": "LGT_Wash_04",
+  "type": "SPOT",
+  "location": [
+   -16.214,
+   4.345,
+   1.95
+  ],
+  "energy_w": 1581.8,
+  "color": [
+   0.45,
+   0.85,
+   1.0
+  ],
+  "aim": [
+   -0.338,
+   0.091,
+   1.0
+  ],
+  "spot_deg": 70
+ },
+ {
+  "name": "LGT_Wash_05",
+  "type": "SPOT",
+  "location": [
+   -16.722,
+   -1.463,
+   1.95
+  ],
+  "energy_w": 1581.8,
+  "color": [
+   1.0,
+   0.72,
+   0.45
+  ],
+  "aim": [
+   -0.349,
+   -0.031,
+   1.0
+  ],
+  "spot_deg": 70
+ },
+ {
+  "name": "LGT_Wash_06",
+  "type": "SPOT",
+  "location": [
+   -15.213,
+   -7.094,
+   1.95
+  ],
+  "energy_w": 1581.8,
+  "color": [
+   1.0,
+   0.72,
+   0.45
+  ],
+  "aim": [
+   -0.317,
+   -0.148,
+   1.0
+  ],
+  "spot_deg": 70
+ },
+ {
+  "name": "LGT_Wash_07",
+  "type": "SPOT",
+  "location": [
+   -11.869,
+   -11.869,
+   1.95
+  ],
+  "energy_w": 1581.8,
+  "color": [
+   0.45,
+   0.85,
+   1.0
+  ],
+  "aim": [
+   -0.247,
+   -0.247,
+   1.0
+  ],
+  "spot_deg": 70
+ },
+ {
+  "name": "LGT_Wash_08",
+  "type": "SPOT",
+  "location": [
+   -7.094,
+   -15.213,
+   1.95
+  ],
+  "energy_w": 1581.8,
+  "color": [
+   1.0,
+   0.72,
+   0.45
+  ],
+  "aim": [
+   -0.148,
+   -0.317,
+   1.0
+  ],
+  "spot_deg": 70
+ },
+ {
+  "name": "LGT_Wash_09",
+  "type": "SPOT",
+  "location": [
+   -1.463,
+   -16.722,
+   1.95
+  ],
+  "energy_w": 1581.8,
+  "color": [
+   1.0,
+   0.72,
+   0.45
+  ],
+  "aim": [
+   -0.031,
+   -0.349,
+   1.0
+  ],
+  "spot_deg": 70
+ },
+ {
+  "name": "LGT_Wash_10",
+  "type": "SPOT",
+  "location": [
+   4.345,
+   -16.214,
+   1.95
+  ],
+  "energy_w": 1581.8,
+  "color": [
+   0.45,
+   0.85,
+   1.0
+  ],
+  "aim": [
+   0.091,
+   -0.338,
+   1.0
+  ],
+  "spot_deg": 70
+ },
+ {
+  "name": "LGT_Wash_11",
+  "type": "SPOT",
+  "location": [
+   9.628,
+   -13.75,
+   1.95
+  ],
+  "energy_w": 1581.8,
+  "color": [
+   1.0,
+   0.72,
+   0.45
+  ],
+  "aim": [
+   0.201,
+   -0.287,
+   1.0
+  ],
+  "spot_deg": 70
+ },
+ {
+  "name": "LGT_Wash_12",
+  "type": "SPOT",
+  "location": [
+   13.75,
+   -9.628,
+   1.95
+  ],
+  "energy_w": 1581.8,
+  "color": [
+   1.0,
+   0.72,
+   0.45
+  ],
+  "aim": [
+   0.287,
+   -0.201,
+   1.0
+  ],
+  "spot_deg": 70
+ },
+ {
+  "name": "LGT_Wash_13",
+  "type": "SPOT",
+  "location": [
+   16.214,
+   -4.345,
+   1.95
+  ],
+  "energy_w": 1581.8,
+  "color": [
+   0.45,
+   0.85,
+   1.0
+  ],
+  "aim": [
+   0.338,
+   -0.091,
+   1.0
+  ],
+  "spot_deg": 70
+ },
+ {
+  "name": "LGT_Machine_51",
+  "type": "POINT",
+  "location": [
+   12.48,
+   8.418,
+   5.164
+  ],
+  "energy_w": 73.0,
+  "color": [
+   1.0,
+   0.6,
+   0.2
+  ],
+  "aim": null,
+  "spot_deg": null
+ },
+ {
+  "name": "LGT_Machine_52",
+  "type": "POINT",
+  "location": [
+   -12.48,
+   8.418,
+   5.164
+  ],
+  "energy_w": 73.0,
+  "color": [
+   1.0,
+   0.6,
+   0.2
+  ],
+  "aim": null,
+  "spot_deg": null
+ },
+ {
+  "name": "LGT_Machine_53",
+  "type": "POINT",
+  "location": [
+   11.187,
+   -8.74,
+   5.164
+  ],
+  "energy_w": 73.0,
+  "color": [
+   1.0,
+   0.6,
+   0.2
+  ],
+  "aim": null,
+  "spot_deg": null
+ },
+ {
+  "name": "LGT_Machine_54",
+  "type": "POINT",
+  "location": [
+   -11.187,
+   -8.74,
+   5.164
+  ],
+  "energy_w": 73.0,
+  "color": [
+   1.0,
+   0.6,
+   0.2
+  ],
+  "aim": null,
+  "spot_deg": null
+ },
+ {
+  "name": "LGT_Up_00",
+  "type": "SPOT",
+  "location": [
+   12.168,
+   0.0,
+   9.282
+  ],
+  "energy_w": 1946.9,
+  "color": [
+   0.55,
+   0.7,
+   1.0
+  ],
+  "aim": [
+   0.9,
+   0.0,
+   0.55
+  ],
+  "spot_deg": 75
+ },
+ {
+  "name": "LGT_Up_01",
+  "type": "SPOT",
+  "location": [
+   10.538,
+   6.084,
+   9.282
+  ],
+  "energy_w": 1946.9,
+  "color": [
+   1.0,
+   0.8,
+   0.58
+  ],
+  "aim": [
+   0.779,
+   0.45,
+   0.55
+  ],
+  "spot_deg": 75
+ },
+ {
+  "name": "LGT_Up_02",
+  "type": "SPOT",
+  "location": [
+   6.084,
+   10.538,
+   9.282
+  ],
+  "energy_w": 1946.9,
+  "color": [
+   0.55,
+   0.7,
+   1.0
+  ],
+  "aim": [
+   0.45,
+   0.779,
+   0.55
+  ],
+  "spot_deg": 75
+ },
+ {
+  "name": "LGT_Up_03",
+  "type": "SPOT",
+  "location": [
+   0.0,
+   12.168,
+   9.282
+  ],
+  "energy_w": 1946.9,
+  "color": [
+   1.0,
+   0.8,
+   0.58
+  ],
+  "aim": [
+   0.0,
+   0.9,
+   0.55
+  ],
+  "spot_deg": 75
+ },
+ {
+  "name": "LGT_Up_04",
+  "type": "SPOT",
+  "location": [
+   -6.084,
+   10.538,
+   9.282
+  ],
+  "energy_w": 1946.9,
+  "color": [
+   0.55,
+   0.7,
+   1.0
+  ],
+  "aim": [
+   -0.45,
+   0.779,
+   0.55
+  ],
+  "spot_deg": 75
+ },
+ {
+  "name": "LGT_Up_05",
+  "type": "SPOT",
+  "location": [
+   -10.538,
+   6.084,
+   9.282
+  ],
+  "energy_w": 1946.9,
+  "color": [
+   1.0,
+   0.8,
+   0.58
+  ],
+  "aim": [
+   -0.779,
+   0.45,
+   0.55
+  ],
+  "spot_deg": 75
+ },
+ {
+  "name": "LGT_Up_06",
+  "type": "SPOT",
+  "location": [
+   -12.168,
+   0.0,
+   9.282
+  ],
+  "energy_w": 1946.9,
+  "color": [
+   0.55,
+   0.7,
+   1.0
+  ],
+  "aim": [
+   -0.9,
+   0.0,
+   0.55
+  ],
+  "spot_deg": 75
+ },
+ {
+  "name": "LGT_Up_07",
+  "type": "SPOT",
+  "location": [
+   -10.538,
+   -6.084,
+   9.282
+  ],
+  "energy_w": 1946.9,
+  "color": [
+   1.0,
+   0.8,
+   0.58
+  ],
+  "aim": [
+   -0.779,
+   -0.45,
+   0.55
+  ],
+  "spot_deg": 75
+ },
+ {
+  "name": "LGT_Up_08",
+  "type": "SPOT",
+  "location": [
+   -6.084,
+   -10.538,
+   9.282
+  ],
+  "energy_w": 1946.9,
+  "color": [
+   0.55,
+   0.7,
+   1.0
+  ],
+  "aim": [
+   -0.45,
+   -0.779,
+   0.55
+  ],
+  "spot_deg": 75
+ },
+ {
+  "name": "LGT_Up_09",
+  "type": "SPOT",
+  "location": [
+   -0.0,
+   -12.168,
+   9.282
+  ],
+  "energy_w": 1946.9,
+  "color": [
+   1.0,
+   0.8,
+   0.58
+  ],
+  "aim": [
+   -0.0,
+   -0.9,
+   0.55
+  ],
+  "spot_deg": 75
+ },
+ {
+  "name": "LGT_Up_10",
+  "type": "SPOT",
+  "location": [
+   6.084,
+   -10.538,
+   9.282
+  ],
+  "energy_w": 1946.9,
+  "color": [
+   0.55,
+   0.7,
+   1.0
+  ],
+  "aim": [
+   0.45,
+   -0.779,
+   0.55
+  ],
+  "spot_deg": 75
+ },
+ {
+  "name": "LGT_Up_11",
+  "type": "SPOT",
+  "location": [
+   10.538,
+   -6.084,
+   9.282
+  ],
+  "energy_w": 1946.9,
+  "color": [
+   1.0,
+   0.8,
+   0.58
+  ],
+  "aim": [
+   0.779,
+   -0.45,
+   0.55
+  ],
+  "spot_deg": 75
+ },
+ {
+  "name": "LGT_KpiUp_0",
+  "type": "SPOT",
+  "location": [
+   6.873,
+   14.091,
+   7.644
+  ],
+  "energy_w": 2555.3,
+  "color": [
+   1.0,
+   0.78,
+   0.55
+  ],
+  "aim": [
+   0.197,
+   0.404,
+   1.0
+  ],
+  "spot_deg": 60
+ },
+ {
+  "name": "LGT_KpiUp_1",
+  "type": "SPOT",
+  "location": [
+   3.527,
+   15.276,
+   7.644
+  ],
+  "energy_w": 2555.3,
+  "color": [
+   0.6,
+   0.75,
+   1.0
+  ],
+  "aim": [
+   0.101,
+   0.438,
+   1.0
+  ],
+  "spot_deg": 60
+ },
+ {
+  "name": "LGT_KpiUp_2",
+  "type": "SPOT",
+  "location": [
+   0.0,
+   15.678,
+   7.644
+  ],
+  "energy_w": 2555.3,
+  "color": [
+   1.0,
+   0.78,
+   0.55
+  ],
+  "aim": [
+   0.0,
+   0.45,
+   1.0
+  ],
+  "spot_deg": 60
+ },
+ {
+  "name": "LGT_KpiUp_3",
+  "type": "SPOT",
+  "location": [
+   -3.527,
+   15.276,
+   7.644
+  ],
+  "energy_w": 2555.3,
+  "color": [
+   0.6,
+   0.75,
+   1.0
+  ],
+  "aim": [
+   -0.101,
+   0.438,
+   1.0
+  ],
+  "spot_deg": 60
+ },
+ {
+  "name": "LGT_KpiUp_4",
+  "type": "SPOT",
+  "location": [
+   -6.873,
+   14.091,
+   7.644
+  ],
+  "energy_w": 2555.3,
+  "color": [
+   1.0,
+   0.78,
+   0.55
+  ],
+  "aim": [
+   -0.197,
+   0.404,
+   1.0
+  ],
+  "spot_deg": 60
+ },
+ {
+  "name": "LGT_Maps",
+  "type": "POINT",
+  "location": [
+   -10.14,
+   -3.9,
+   1.872
+  ],
+  "energy_w": 243.4,
+  "color": [
+   0.3,
+   0.9,
+   1.0
+  ],
+  "aim": null,
+  "spot_deg": null
+ },
+ {
+  "name": "LGT_Archive",
+  "type": "POINT",
+  "location": [
+   10.14,
+   -3.9,
+   2.34
+  ],
+  "energy_w": 304.2,
+  "color": [
+   1.0,
+   0.7,
+   0.35
+  ],
+  "aim": null,
+  "spot_deg": null
+ },
+ {
+  "name": "LGT_Kpi_Fill",
+  "type": "AREA",
+  "location": [
+   0.0,
+   14.04,
+   4.992
+  ],
+  "energy_w": 973.4,
+  "color": [
+   0.4,
+   0.55,
+   1.0
+  ],
+  "aim": [
+   0,
+   -1,
+   -0.15
+  ],
+  "spot_deg": null
+ },
+ {
+  "name": "LGT_Catwalk_L",
+  "type": "POINT",
+  "location": [
+   7.098,
+   12.294,
+   3.588
+  ],
+  "energy_w": 91.3,
+  "color": [
+   1.0,
+   0.8,
+   0.6
+  ],
+  "aim": null,
+  "spot_deg": null
+ },
+ {
+  "name": "LGT_Catwalk_R",
+  "type": "POINT",
+  "location": [
+   -7.098,
+   12.294,
+   3.588
+  ],
+  "energy_w": 91.3,
+  "color": [
+   1.0,
+   0.8,
+   0.6
+  ],
+  "aim": null,
+  "spot_deg": null
+ }
 ]

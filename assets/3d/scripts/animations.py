@@ -59,6 +59,7 @@ class Rigger:
             pb.rotation_mode = "QUATERNION"
             pb.rotation_quaternion = IDQ
             pb.location = (0, 0, 0)
+            pb.scale = (1, 1, 1)
 
     def rot(self, bone, rx=0.0, ry=0.0, rz=0.0):
         pb = self.bones[bone]
@@ -156,6 +157,72 @@ def place_tablet(rg, center, tilt=-15.0, yaw=0.0, roll=0.0, hand="L"):
     l2 = (W_ - E_).length
     rg.ik2(f"{hand}_arm_upper", f"{hand}_arm_lower", p_hand, POLE_L if hand == "L" else POLE_R, l1, l2)
     rg.orient(hb, R_hand)
+    rg.update()
+
+
+def place_item(rg, bone, center, tilt=-15.0, yaw=0.0, roll=0.0, hand="L", pole=None):
+    """Come place_tablet per un oggetto portato qualsiasi (matrice `<bone>_to_rest` sull'armatura)."""
+    arm = rg.arm
+    to_rest = Matrix([arm[f"{bone}_to_rest"][i * 4:(i + 1) * 4] for i in range(4)])
+    R_rest = to_rest.to_3x3()
+    c_rest = to_rest @ Vector((0, 0, 0))
+    hb = f"{hand}_hand"
+    Rhr = rg.rest[hb]
+    hr = rg.rest4[hb].translation
+    R_des = Euler((math.radians(tilt), math.radians(roll), math.radians(yaw)), "XYZ").to_matrix()
+    R_hand = R_des @ R_rest.inverted() @ Rhr
+    p_hand = Vector(center) - (R_hand @ Rhr.inverted()) @ (c_rest - hr)
+    S_, E_, W_, T_, d = arm_points(hand)
+    l1 = (E_ - S_).length
+    l2 = (W_ - E_).length
+    if pole is None:
+        pole = POLE_L if hand == "L" else POLE_R
+    rg.ik2(f"{hand}_arm_upper", f"{hand}_arm_lower", p_hand, pole, l1, l2)
+    rg.orient(hb, R_hand)
+    rg.update()
+
+
+def item_world(rg, bone, p_local):
+    to_rest = Matrix([rg.arm[f"{bone}_to_rest"][i * 4:(i + 1) * 4] for i in range(4)])
+    pbm = rg.bones[bone].matrix @ rg.rest4[bone].inverted()
+    return pbm @ (to_rest @ Vector(p_local))
+
+
+def item_normal(rg, bone, n_local=(0, -1, 0)):
+    to_rest = Matrix([rg.arm[f"{bone}_to_rest"][i * 4:(i + 1) * 4] for i in range(4)])
+    pbm = rg.bones[bone].matrix @ rg.rest4[bone].inverted()
+    return (pbm.to_3x3() @ (to_rest.to_3x3() @ Vector(n_local))).normalized()
+
+
+def reach_tool(rg, side, eff_fn, target, pole, approach, iters=7, aim=None):
+    """Porta un punto dell'attrezzo in pugno (eff_fn(rg) -> Vector) su `target`: IK sul polso che arriva da
+    `approach` (direzione dal bersaglio verso il polso), mano puntata verso il bersaglio (o lungo `aim`),
+    poi correzione iterativa dell'errore."""
+    S_, E_, W_, T_, d = arm_points(side)
+    l1 = (E_ - S_).length
+    l2 = (W_ - E_).length
+    target = Vector(target)
+    app = Vector(approach).normalized()
+    goal = target + app * 0.14
+    hb = f"{side}_hand"
+    for _ in range(iters):
+        rg.ik2(f"{side}_arm_upper", f"{side}_arm_lower", goal, pole, l1, l2)
+        if aim is None:
+            rg.aim(hb, target - rg.head_pos(hb))
+            rg.update()
+            # ruota la mano perche' la retta polso->effettore (attrezzo anche inclinato nel pugno) punti al bersaglio
+            for _k in range(2):
+                w = rg.head_pos(hb)
+                q = (eff_fn(rg) - w).rotation_difference(target - w)
+                rg.orient(hb, q.to_matrix() @ rg.bones[hb].matrix.to_3x3().normalized())
+                rg.update()
+        else:
+            rg.aim(hb, Vector(aim))
+        rg.update()
+        err = target - eff_fn(rg)
+        if err.length < 0.0012:
+            break
+        goal = goal + err
     rg.update()
 
 
@@ -426,6 +493,14 @@ def clip_error(rg, t, T=2.6):
                 viseme_closed=0.5 * scratch, blink=blink_curve(t, [1.05], T))
 
 
+class ClipSet(dict):
+    """Insieme di clip di un personaggio. `scaled_bones`: ossa con scala animata (chiavi di scala in TUTTE le clip,
+    cosi' il crossfade dell'app non lascia oggetti nascosti/ingranditi)."""
+    def __init__(self, clips, scaled_bones=()):
+        super().__init__(clips)
+        self.scaled_bones = tuple(scaled_bones)
+
+
 CLIPS = {
     # nome: (durata s, funzione, loop, stilo: 'ear' | 'hand')
     "idle": (3.0, clip_idle, True, "hand"),
@@ -437,7 +512,8 @@ CLIPS = {
 }
 
 
-def bake_all(arm, face, fps=FPS):
+def bake_all(arm, face, fps=FPS, clips=None):
+    clips = clips or CLIPS
     scn = bpy.context.scene
     scn.render.fps = fps
     rg = Rigger(arm)
@@ -463,7 +539,8 @@ def bake_all(arm, face, fps=FPS):
         bpy.data.actions.remove(a)
     names = [k.name for k in sk.key_blocks][1:]
     report = {}
-    for cname, (dur, fn, loop, styl) in CLIPS.items():
+    scaled_all = set(getattr(clips, "scaled_bones", ()))
+    for cname, (dur, fn, loop, styl) in clips.items():
         nfr = int(round(dur * fps))
         frames = range(0, nfr + 1) if loop else range(0, nfr + 1)
         samples = {}
@@ -478,30 +555,35 @@ def bake_all(arm, face, fps=FPS):
             if cname == "working":
                 pass
             rg.update()
-            samples[fr] = {pb.name: (pb.rotation_quaternion.copy(), pb.location.copy()) for pb in rg.bones}
+            samples[fr] = {pb.name: (pb.rotation_quaternion.copy(), pb.location.copy(), pb.scale.copy()) for pb in rg.bones}
             facesamples[fr] = face_w
         # ---- scrittura dei keyframe
         act = bpy.data.actions.new(cname)
         act.use_fake_user = True
         arm.animation_data.action = act
         changed = []
+        scaled = set()
         for b in rg.bones:
             ch = False
             for fr in frames:
-                q, l = samples[fr][b.name]
+                q, l, sc = samples[fr][b.name]
+                if (sc - Vector((1, 1, 1))).length > 1e-5:
+                    scaled.add(b.name)
                 if (q - IDQ).magnitude > 1e-4 or l.length > 1e-5:
                     ch = True
-                    break
-            if ch:
+            if ch or b.name in scaled or b.name in scaled_all:
                 changed.append(b.name)
         for fr in frames:
             for bn in changed:
                 pb = rg.bones[bn]
-                q, l = samples[fr][bn]
+                q, l, sc = samples[fr][bn]
                 pb.rotation_quaternion = q
                 pb.location = l
                 pb.keyframe_insert("rotation_quaternion", frame=fr, group=bn)
                 pb.keyframe_insert("location", frame=fr, group=bn)
+                if bn in scaled_all or bn in scaled:
+                    pb.scale = sc
+                    pb.keyframe_insert("scale", frame=fr, group=bn)
         # interpolazione bezier morbida
         for fc in (arm.animation_data.action.fcurves if hasattr(arm.animation_data.action, "fcurves") else []):
             for kp in fc.keyframe_points:
@@ -525,7 +607,7 @@ def bake_all(arm, face, fps=FPS):
             adata.action = None
         for n in names:
             sk.key_blocks[n].value = 0.0
-        report[cname] = dict(frames=nfr, seconds=dur, loop=loop, animated_bones=len(changed))
+        report[cname] = dict(frames=nfr, seconds=dur, loop=loop, animated_bones=len(changed), scaled_bones=sorted(scaled))
         rg.reset()
     bpy.ops.object.mode_set(mode="OBJECT")
     for o in hidden:

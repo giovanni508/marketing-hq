@@ -1,0 +1,20 @@
+{
+  "id": "kai",
+  "name": "Kai",
+  "title": "Kai — Annunci e creatività",
+  "agent": "tony-stark",
+  "station": "station_01",
+  "color": "#E63946",
+  "skin": "#F3C9A5",
+  "eyes": {"iris": "#D98A1C", "iris_glow": "#FFC84A", "pupil": "#2B1608", "sclera": "#F8F3EC"},
+  "hair": {"style": "short_wavy_ahoge", "color": "#4B2C1F", "highlight": "#80533A", "accent": "#E63946", "accent_lock": true},
+  "outfit": {
+    "top": {"type": "hoodie_oversize", "color": "#2F323A", "strings": "#E63946", "rolled_sleeve": "L"},
+    "apron": {"color": "#EFE3C8", "pockets": true, "markers": ["#E63946", "#2A9D8F", "#F4B400"]},
+    "bottom": {"type": "cargo_shorts", "color": "#B79D74"},
+    "socks": "#F4F1EA",
+    "shoes": {"upper": "#EDE6D7", "sole": "#2B2D34", "accent": "#E63946"}
+  },
+  "prop": {"type": "storyboard_tablet", "hand": "L", "stylus": true, "frame": "#3A3D47", "screen": "#F2F0EA"},
+  "animations": "standard"
+}

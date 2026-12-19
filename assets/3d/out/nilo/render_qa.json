@@ -1,0 +1,18 @@
+{
+  "model_sheet": {
+    "front": 0,
+    "side": 0,
+    "back": 0
+  },
+  "ok": false,
+  "avatar_e_animazioni": {
+    "portrait": 0,
+    "idle": 0,
+    "working": 0,
+    "talking": 1192,
+    "waiting": 0,
+    "celebrate": 0,
+    "error": 0
+  },
+  "nota": "pixel di linee Freestyle spurie tolti dal render (fuori dalla sagoma dilatata di 3 spessori): 0 = nessuna linea spuria; i render pubblicati sono comunque puliti"
+}

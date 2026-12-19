@@ -105,7 +105,8 @@ def build_hands(ctx, scale=1.0):
         ang = math.atan2(d.x, -d.z)
         bmesh.ops.rotate(bm, verts=bm.verts[:], cent=(0, 0, 0), matrix=Matrix.Rotation(-ang * 1.0 * (1), 3, "Y") if False else Matrix.Rotation(ang * -1, 3, "Y"))
         bmesh.ops.translate(bm, verts=bm.verts[:], vec=c)
-        ob = geo.make_object(f"{side}_hand", bm, ctx["coll"], [ctx["mats"]["skin"]])
+        # v3: con i guanti (characters/<id>.json -> "gloves") la mano usa il materiale del guanto
+        ob = geo.make_object(f"{side}_hand", bm, ctx["coll"], [ctx.get("hand_mat") or ctx["mats"]["skin"]])
         rig.assign_all(ob, f"{side}_hand")
         out.append(ob)
     return out

@@ -16,8 +16,13 @@ def shots(cid, tmp):
     rc.play_clip(cid, "idle", 0.0)
     out = {}
     z = 0.56
+    qa = {}
     for name, loc in (("front", (0, -8, z)), ("side", (-8, 0, z)), ("back", (0, 8, z))):
         out[name] = rc.render_shot(scn, f"{tmp}/{name}.png", 720, 960, loc, (0, 0, z), ortho=1.42, line_px=5.6, inner_px=2.2)
+        qa[name] = rc.CLEAN_LOG.get(f"{name}.png", 0)
+    import json as _j
+    rc.write_qa(cid, "model_sheet", qa)
+    print("[render_sheet] linee spurie tolte (pixel fuori sagoma):", qa)
     # silhouette test a 64 px
     out["thumb"] = rc.render_shot(scn, f"{tmp}/thumb.png", 64, 85, (0, -8, z), (0, 0, z), ortho=1.42, line_px=1.2, inner_px=0.5)
     # espressioni
@@ -42,7 +47,8 @@ def compose(cid, cfg, files):
     # fascia colore agente
     sh.rect(0, 0, 36, H, col)
     sh.text(cfg["title"], 90, 70, 118, ink, bold=True)
-    sh.text(f"MODEL SHEET  ·  chibi 2,5 teste  ·  postazione {cfg['station']}  ·  agente {cfg['agent']}", 94, 205, 42, "#5A5470")
+    sub = f"  ·  {cfg['subtitle']}" if cfg.get("subtitle") else ""
+    sh.text(f"MODEL SHEET  ·  chibi 2,5 teste{sub}  ·  postazione {cfg['station']}  ·  agente {cfg['agent']}", 94, 205, 42, "#5A5470")
     # tre viste (720x960)
     xs = [90, 850, 1610]
     labels = ["FRONTE", "PROFILO", "RETRO"]
@@ -53,7 +59,7 @@ def compose(cid, cfg, files):
     # espressioni (render 560x560, mostrati a 400)
     ex = [90, 700, 1310]
     sh.text("ESPRESSIONI", 94, 1288, 40, ink, bold=True)
-    for x, key, lab in zip(ex, ("happy", "focused", "surprised"), ("Felice", "Concentrata", "Sorpresa / errore")):
+    for x, key, lab in zip(ex, ("happy", "focused", "surprised"), cfg.get("expr_labels", ("Felice", "Concentrata", "Sorpresa / errore"))):
         sh.rect(x - 4, 1346, 580, 424, "#F7F6FA", radius=22)
         sh.image(files[key], x + 80, 1352, 420, 420)
         cw = 50 + 16 * len(lab)
@@ -63,7 +69,7 @@ def compose(cid, cfg, files):
     px = 2420
     sh.text("PALETTE", px, 270, 52, ink, bold=True)
     o = cfg["outfit"]
-    sw = [
+    sw = [tuple(x) for x in cfg["palette"]] if "palette" in cfg else [
         ("Pelle", cfg["skin"]), ("Capelli", cfg["hair"]["color"]), ("Ciocca  ·  colore agente", cfg["hair"]["accent"]),
         ("Occhi", cfg["eyes"]["iris"]), ("Felpa antracite", o["top"]["color"]), ("Lacci  ·  colore agente", o["top"]["strings"]),
         ("Grembiule crema", o["apron"]["color"]), ("Pantaloncini cargo", o["bottom"]["color"]), ("Sneaker", o["shoes"]["upper"]),
@@ -80,7 +86,7 @@ def compose(cid, cfg, files):
     sh.image(files["thumb"], px + 68, 1432)
     sh.rect(px + 230, 1410, 200, 160, "#2B2D3A", radius=16)
     sh.image(files["thumb"], px + 298, 1432)
-    sh.text("Testa grande con ahoge, felpa scura,\ngrembiule crema, accento corallo.", px, 1596, 30, "#5A5470")
+    sh.text(cfg.get("sheet_note", "Testa grande con ahoge, felpa scura,\ngrembiule crema, accento corallo."), px, 1596, 30, "#5A5470")
     sh.render(os.path.join(ROOT, "out", cid, "model_sheet.png"))
 
 
