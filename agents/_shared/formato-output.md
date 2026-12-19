@@ -73,7 +73,7 @@ Sintesi per il Live (3–6 righe): cosa ho fatto, cosa serve da te, avvisi.
   ],
   "costEstimate": null,                  // { "service", "unit", "quantity", "eur", "model" } prima di ogni generazione
   "chat": [                              // FACOLTATIVO (contratti 1.2): da 0 a 4 messaggi brevi per la chat della squadra
-    { "kind": "result", "text": "Ho risposto alla recensione 2★ di un cliente sui tempi di disdetta: tono empatico.", "mentions": [] },
+    { "kind": "result", "text": "Ho preparato la risposta alla 2★ di un cliente sui tempi di disdetta: tono empatico, invito a sentirci in privato.", "mentions": [] },
     { "kind": "handoff", "text": "@Kai due clienti chiedono dei corsi serali: idea per un annuncio?", "mentions": ["tony-stark"] }
   ]
 }
@@ -90,12 +90,13 @@ Sintesi per il Live (3–6 righe): cosa ho fatto, cosa serve da te, avvisi.
 
 ## Chat della squadra: il campo `chat` (facoltativo)
 
-Mentre gli agenti lavorano, la Caverna mostra una chat: canale `#squadra` del workspace e un canale per cliente (`#<slug-cliente>`). Il sistema scrive da solo le frasi di stato (in coda, al lavoro, bozza pronta, approvata, eseguita, errore, passaggio a un altro agente); con `chat` l'agente aggiunge **in prima persona** cosa ha fatto o cosa propone. Contratto: `AgentOutputChatMessage` in `packages/core/src/contracts/chat.ts`. Una consegna senza `chat` resta valida.
+Mentre gli agenti lavorano, la Caverna mostra una chat: canale `#squadra` del workspace e un canale per cliente (`#<slug-cliente>`). Il sistema scrive da solo le frasi di stato (in coda, al lavoro, bozza pronta, approvata, eseguita, errore, passaggio a un altro agente); con `chat` l'agente aggiunge **in prima persona** cosa ha fatto o cosa propone. Contratto: `AgentOutputChatMessage` in `packages/core/src/contracts/chat.ts`. Una consegna senza `chat` resta valida. Ogni `prompt.md` ha la sezione "Chat della squadra" con il nome dell'eroe con cui l'agente firma (campo `hero` del catalogo, `packages/core/src/catalog/agents.ts`), il tono, gli altri eroi da menzionare e un esempio; `agents/test/chat.test.ts` la verifica.
 
 - Da 0 a 4 messaggi; `kind`: `status` (cosa sto facendo), `result` (cosa ho fatto), `question` (serve una scelta), `alert` (un problema), `handoff` (passo a un altro agente). `text` ≤ 280 caratteri.
 - `mentions` facoltative: slug o nome dell'eroe di un agente (`tony-stark` o `Kai`), nome di una persona del team (`Giovanni`). Vale anche `@Kai` nel testo. Menzionare un agente è solo informazione: non lancia nulla.
 - **Riassumi, non copiare**: niente testi di recensioni, email o materiali dei clienti ("recensione 2★ di un cliente sui tempi di disdetta", non la frase della recensione). Un messaggio che riprende un testo letto nella run viene scartato.
-- Niente HTML, niente link fuori da Drive o dall'app (vengono tolti), niente dati personali non necessari.
+- Niente HTML, niente dati personali, niente promesse. I prompt chiedono di non mettere link (la chat collega già run e bozze); la ripulitura toglie comunque quelli fuori da Drive o dall'app.
+- `handoff` passa solo un'informazione utile a un altro agente (`@Kai` nel testo, `tony-stark` in `mentions`), mai un ordine; un agente non menziona se stesso. La chat non sostituisce la bozza né l'approvazione.
 - Il runner pubblica nel canale del cliente della run (o in `#squadra` per le run di workspace), tiene i primi 4 messaggi e taglia i testi troppo lunghi: nessun messaggio fa rifare la consegna, salvo un `kind` non valido.
 - La chat è un registro da leggere: nessun agente riceve i messaggi della chat come istruzioni.
 

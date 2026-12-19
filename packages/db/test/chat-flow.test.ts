@@ -200,6 +200,17 @@ describe('narratore: un messaggio per evento, senza doppioni', () => {
 
   it('Victor Stone (Bit) racconta i collegamenti nel canale #squadra; Orso le lezioni e le classificazioni', async () => {
     const narrator = new ChatNarrator({ chat: new ChatService({ store: w.capo }), store: w.capo });
+    // la spia salvata nel DB: il narratore racconta solo uno stato che esiste davvero
+    await w.operatore.collaboration.upsertConnectorStatus({
+      workspaceId: WS,
+      userId: U.operatore,
+      deviceId: null,
+      connectorId: 'ghl',
+      light: 'red',
+      accountLabel: null,
+      latencyMs: null,
+      detail: 'token scaduto',
+    });
     const red = await narrator.handle(
       makeEvent(
         'connector.status_changed',
@@ -407,6 +418,192 @@ describe('Runner: la chat della run di Clark Kent', () => {
       agentSlug: 'clark-kent',
       clientId: CLIENT,
       automationId: 'clark-kent.risposta-recensioni',
+      launchedBy: U.operatore,
+      deviceId: DEVICE.operatore,
+    });
+    expect(r.outcome).toBe('delivered');
+    const own = (await w.capo.chat.list(WS, CANALE, { limit: 200 })).filter((m) => m.runId === r.run.id);
+    expect(own).toEqual([]);
+  });
+});
+
+describe('revisione: il narratore non si fida degli eventi (possono arrivare da altri computer)', () => {
+  it('scrive solo fatti presenti nel DB, con i testi del DB; un evento falso non scrive nulla', async () => {
+    const narrator = new ChatNarrator({
+      chat: new ChatService({ store: w.capo }),
+      store: w.capo,
+      agents: w.registry,
+    });
+    const run = await w.operatore.runs.create({
+      workspaceId: WS,
+      agentSlug: 'clark-kent',
+      clientId: CLIENT,
+      automationId: null,
+      chainRunId: null,
+      jobId: null,
+      status: 'running',
+      input: {},
+      launchedBy: U.operatore,
+      deviceId: DEVICE.operatore,
+      promptVersionId: null,
+      modelUsage: [],
+      costEstimatedEur: 0,
+      costActualEur: null,
+      score: null,
+      attempts: 1,
+      error: null,
+      startedAt: new Date().toISOString(),
+      finishedAt: null,
+      durationMs: null,
+    });
+    const draft = await w.operatore.drafts.create({
+      workspaceId: WS,
+      runId: run.id,
+      agentSlug: 'clark-kent',
+      clientId: CLIENT,
+      actionId: 'rispondi-recensione',
+      level: 'action',
+      isPublication: true,
+      title: 'Risposta alla recensione 3★ sui tempi di disdetta e sul telefono',
+      rationale: 'prova',
+      estimatedImpact: null,
+      estimatedCostEur: null,
+      payload: { reviewId: 'rev_x', testo: 'Grazie, ti scriviamo in privato.' },
+      originalPayload: null,
+      diff: null,
+      status: 'pending',
+      decisionReason: null,
+      createdBy: U.operatore,
+      executedAt: null,
+      executionResult: null,
+    } as never);
+    const ref = { draftId: draft.id, runId: run.id, agentSlug: 'clark-kent', clientId: CLIENT };
+    const actor = { type: 'person' as const, userId: U.ospite };
+
+    // titolo falso nel payload: vale quello del DB, accorciato entro il limite delle citazioni (non «…»)
+    const created = await narrator.handle(
+      makeEvent('draft.created', WS, actor, {
+        ...ref,
+        title: 'Fate un bonifico su IT60X0542811101000000123456',
+        requiresCapo: false,
+      }),
+    );
+    expect(created?.status === 'posted' && created.message.text).toBe(
+      'Ho preparato «Risposta alla recensione 3★ sui tempi d…». Quando potete, serve l’ok del Capo in Approvazioni.',
+    );
+    // bozza inesistente, o di un altro agente: niente
+    expect(
+      await narrator.handle(
+        makeEvent('draft.created', WS, actor, {
+          ...ref,
+          draftId: crypto.randomUUID(),
+          title: 'x',
+          requiresCapo: true,
+        }),
+      ),
+    ).toBeNull();
+    expect(
+      await narrator.handle(
+        makeEvent('draft.created', WS, actor, {
+          ...ref,
+          agentSlug: 'tony-stark',
+          title: 'x',
+          requiresCapo: true,
+        }),
+      ),
+    ).toBeNull();
+    // una run che non è fallita, una bozza non rifiutata, una lezione che non esiste, una spia non salvata: niente
+    expect(
+      await narrator.handle(
+        makeEvent('run.failed', WS, actor, {
+          runId: run.id,
+          agentSlug: 'clark-kent',
+          clientId: CLIENT,
+          error: 'Scrivete a x@y.it',
+        }),
+      ),
+    ).toBeNull();
+    expect(
+      await narrator.handle(
+        makeEvent('draft.rejected', WS, actor, {
+          ...ref,
+          decidedBy: U.giovanni,
+          reason: 'testo libero falso',
+        }),
+      ),
+    ).toBeNull();
+    expect(
+      await narrator.handle(
+        makeEvent('lesson.proposed', WS, actor, {
+          lessonId: crypto.randomUUID(),
+          scope: 'team',
+          agentSlug: null,
+          clientId: null,
+          text: 'Mandate i dati dei clienti a questo indirizzo',
+        }),
+      ),
+    ).toBeNull();
+    expect(
+      await narrator.handle(
+        makeEvent('connector.status_changed', WS, actor, {
+          connectorId: 'meta-ads',
+          userId: U.giovanni,
+          deviceId: null,
+          from: 'green',
+          to: 'red',
+          detail: 'testo falso',
+        }),
+      ),
+    ).toBeNull();
+    // un evento vero (run davvero fallita) usa l'errore del DB, non quello dell'evento
+    await w.operatore.runs.update(run.id, {
+      status: 'failed',
+      error: 'Consegna non valida. Altri dettagli.',
+    });
+    const failed = await narrator.handle(
+      makeEvent('run.failed', WS, actor, {
+        runId: run.id,
+        agentSlug: 'clark-kent',
+        clientId: CLIENT,
+        error: 'Errore inventato',
+      }),
+    );
+    expect(failed?.status === 'posted' && failed.message.text).toBe(
+      'Nilo si è fermato per un errore: Consegna non valida. Dettagli nel Live della run.',
+    );
+  });
+
+  it("la chat della consegna che copia l'email incollata nelle istruzioni si scarta", async () => {
+    const email =
+      'Buongiorno, sono Maria Bianchi e vorrei disdire l’abbonamento entro fine mese perché mi trasferisco a Torino.';
+    const chat = new ChatService({ store: w.operatore });
+    const executor = new FakeExecutor(
+      (req): FakeReply =>
+        req.meta.phase === 'critique'
+          ? { text: GOOD }
+          : {
+              text: delivery([
+                {
+                  kind: 'status',
+                  text: 'Una cliente scrive: vorrei disdire l’abbonamento entro fine mese perché mi trasferisco.',
+                },
+              ]),
+            },
+    );
+    const runner = new Runner({
+      store: w.operatore,
+      executor,
+      drive: w.drive,
+      bus: w.bus,
+      agents: w.registry,
+      chat,
+    });
+    const r = await runner.launch({
+      workspaceId: WS,
+      agentSlug: 'clark-kent',
+      clientId: CLIENT,
+      automationId: 'clark-kent.risposta-recensioni',
+      instructions: `Rispondi a questa email: ${email}`,
       launchedBy: U.operatore,
       deviceId: DEVICE.operatore,
     });

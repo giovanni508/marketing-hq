@@ -41,7 +41,7 @@ export function chatChannelKey(clientId: Id | null): ChatChannelKey {
 /** Cliente del canale (null per `squadra`). Lancia un errore se la chiave non è valida. */
 export function chatChannelClientId(key: ChatChannelKey): Id | null {
   const parsed = ChatChannelKey.parse(key);
-  return parsed === CHAT_WORKSPACE_CHANNEL ? null : parsed.slice(CLIENT_PREFIX.length);
+  return parsed === CHAT_WORKSPACE_CHANNEL ? null : parsed.slice(CLIENT_PREFIX.length).toLowerCase();
 }
 
 /** Canale da mostrare nella UI. */

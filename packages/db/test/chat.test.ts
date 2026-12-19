@@ -1,4 +1,4 @@
-import { chatChannelKey } from '@hq/core';
+import { AGENT_CATALOG, chatChannelKey } from '@hq/core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PgliteDataStore } from '../src/pglite.ts';
 import { CLIENT, errorOf, U, WS } from './helpers.ts';
@@ -291,5 +291,185 @@ describe('chat: Realtime', () => {
     const names = r.rows.map((x) => x.tablename);
     expect(names).toContain('chat_messages');
     expect(names).toContain('chat_reads');
+  });
+});
+
+describe('revisione: nomi, run, bozze, menzioni e proposte li controlla il DB', () => {
+  const newRun = (
+    store: PgliteDataStore,
+    agentSlug: string,
+    clientId: string | null = CLIENT,
+    launchedBy: string = U.operatore,
+  ) =>
+    store.runs.create({
+      workspaceId: SP,
+      agentSlug,
+      clientId,
+      automationId: null,
+      chainRunId: null,
+      jobId: null,
+      status: 'running',
+      input: {},
+      launchedBy,
+      deviceId: null,
+      promptVersionId: null,
+      modelUsage: [],
+      costEstimatedEur: 0,
+      costActualEur: null,
+      score: null,
+      attempts: 1,
+      error: null,
+      startedAt: new Date().toISOString(),
+      finishedAt: null,
+      durationMs: null,
+    });
+  const personInsert = (cols: string, values: string, params: unknown[] = []) =>
+    root.db.asUser(U.operatore, (tx) =>
+      tx.query(
+        `insert into public.chat_messages (workspace_id, author_type, author_user_id, author_name, kind, text, ${cols}) values ($1, 'person', '${U.operatore}', 'x', 'human', 'ciao', ${values}) returning id`,
+        [SP, ...params],
+      ),
+    );
+
+  it('il nome di agenti e sistema lo decide il DB: nessuno firma come un collega; posted_by registra chi ha scritto', async () => {
+    const sys = await operatore.chat.postAuthored({
+      workspaceId: SP,
+      clientId: CLIENT,
+      author: { type: 'system' },
+      authorName: 'Giovanni',
+      kind: 'status',
+      text: 'Ho approvato io, procedete pure.',
+    });
+    expect(sys?.authorName).toBe('HQ');
+    const agent = await operatore.chat.postAuthored({
+      workspaceId: SP,
+      clientId: CLIENT,
+      author: { type: 'agent', agentSlug: 'clark-kent' },
+      authorName: 'Giovanni',
+      kind: 'status',
+      text: 'Al lavoro.',
+    });
+    expect(agent?.authorName).toBe('Nilo');
+    const posted = await root.db.pg.query<{ posted_by: string }>(
+      'select posted_by from public.chat_messages where id = $1',
+      [agent?.id],
+    );
+    expect(posted.rows[0]?.posted_by).toBe(U.operatore);
+  });
+
+  it('gli eroi del DB sono quelli del catalogo', async () => {
+    for (const a of AGENT_CATALOG) {
+      const r = await root.db.pg.query<{ n: string }>('select private.chat_hero_name($1) as n', [a.slug]);
+      expect(r.rows[0]?.n, a.slug).toBe(a.hero.name);
+    }
+  });
+
+  it("un agente non scrive sulla run o sulla bozza di un altro agente (il passaggio porta la bozza dell'autore)", async () => {
+    const run = await newRun(operatore, 'tony-stark');
+    const asAgent = (agentSlug: string, extra: Record<string, unknown>) =>
+      operatore.chat.postAuthored({
+        workspaceId: SP,
+        clientId: CLIENT,
+        author: { type: 'agent', agentSlug },
+        authorName: 'x',
+        kind: 'status',
+        text: 'Fatto.',
+        ...extra,
+      });
+    expect(await errorOf(asAgent('clark-kent', { runId: run.id }))).toMatch(/proprie run/);
+    expect((await asAgent('tony-stark', { runId: run.id }))?.runId).toBe(run.id);
+    const clarkRun = await newRun(operatore, 'clark-kent');
+    const draft = await operatore.drafts.create({
+      workspaceId: SP,
+      runId: clarkRun.id,
+      agentSlug: 'clark-kent',
+      clientId: CLIENT,
+      actionId: 'rispondi-recensione',
+      level: 'action',
+      isPublication: true,
+      title: 'Risposta di prova',
+      rationale: 'prova',
+      estimatedImpact: null,
+      estimatedCostEur: null,
+      payload: { reviewId: 'r1', testo: 'Grazie!' },
+      originalPayload: null,
+      diff: null,
+      status: 'pending',
+      decisionReason: null,
+      createdBy: U.operatore,
+      executedAt: null,
+      executionResult: null,
+    } as never);
+    expect(await errorOf(asAgent('tony-stark', { draftId: draft.id }))).toMatch(/proprie bozze/);
+    // passaggio di consegne: Nilo (bozza propria) scrive sulla run di Kai
+    expect((await asAgent('clark-kent', { runId: run.id, draftId: draft.id }))?.draftId).toBe(draft.id);
+  });
+
+  it('menzioni e proposte malformate, o proposte per un altro cliente, sono rifiutate', async () => {
+    expect(await errorOf(personInsert('mentions', `'[{"foo": 1}]'::jsonb`))).toMatch(/menzione non valida/);
+    expect(
+      await errorOf(personInsert('mentions', `'[{"type": "person", "userId": "x", "label": "@x"}]'::jsonb`)),
+    ).toMatch(/menzione non valida/);
+    expect(
+      await errorOf(
+        personInsert(
+          'client_id, proposals',
+          `$2::uuid, jsonb_build_array(jsonb_build_object('agentSlug', 'tony-stark', 'clientId', $3::text, 'text', 'lancia'))`,
+          [CLIENT, otherClient],
+        ),
+      ),
+    ).toMatch(/proposta non valida/);
+    const ok = await personInsert(
+      'client_id, proposals',
+      `$2::uuid, jsonb_build_array(jsonb_build_object('agentSlug', 'tony-stark', 'clientId', $3::text, 'text', 'lancia'))`,
+      [CLIENT, CLIENT],
+    );
+    expect(ok.rows).toHaveLength(1);
+    // una riga malformata inserita senza sessione (import, service role) non rende illeggibile il canale
+    await root.db.pg.query(
+      `insert into public.chat_messages (workspace_id, client_id, channel, author_type, author_user_id, author_name, kind, text, mentions, proposals) values ($1, $2::uuid, 'cliente:' || $2::uuid::text, 'person', $3, 'Operatore Demo', 'human', 'importato', '[{"foo": 1}]', '[{"bar": 2}]')`,
+      [SP, CLIENT, U.operatore],
+    );
+    // il canale resta leggibile
+    const imported = (await operatore.chat.list(SP, CANALE_CLIENTE, { limit: 200 })).find(
+      (m) => m.text === 'importato',
+    );
+    expect(imported).toMatchObject({ mentions: [], proposals: [] });
+  });
+
+  it('una persona non collega al suo messaggio run, bozze o risposte di un altro canale', async () => {
+    const run = await newRun(capo, 'clark-kent', otherClient, U.giovanni);
+    expect(
+      await errorOf(
+        operatore.chat.postAsPerson({ workspaceId: SP, clientId: CLIENT, text: 'vedi', runId: run.id }),
+      ),
+    ).toMatch(/canale del suo cliente/);
+    const inSquadra = await operatore.chat.postAsPerson({ workspaceId: SP, clientId: null, text: 'domanda' });
+    expect(
+      await errorOf(
+        operatore.chat.postAsPerson({
+          workspaceId: SP,
+          clientId: CLIENT,
+          text: 'risposta',
+          replyTo: inSquadra.id,
+        }),
+      ),
+    ).toMatch(/stesso canale/);
+  });
+
+  it('un nome lungo della persona viene accorciato, non blocca la scrittura', async () => {
+    await root.db.pg.query(
+      `update public.members set display_name = $1 where workspace_id = $2 and user_id = $3`,
+      ['N'.repeat(120), SP, U.operatore],
+    );
+    try {
+      const m = await operatore.chat.postAsPerson({ workspaceId: SP, clientId: null, text: 'nome lungo' });
+      expect(m.authorName).toBe('N'.repeat(80));
+    } finally {
+      await root.db.pg.query(
+        `update public.members set display_name = 'Operatore Demo' where workspace_id = $1 and user_id = $2`,
+        [SP, U.operatore],
+      );
+    }
   });
 });

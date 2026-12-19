@@ -28,8 +28,9 @@ export interface ChatSanitizeOptions {
 /** Host sempre ammessi nei link della chat. */
 export const CHAT_ALLOWED_HOSTS: readonly string[] = ['drive.google.com', 'docs.google.com'];
 
-/** Citazioni più lunghe di così (caratteri) si tolgono. */
-const QUOTE_MAX = 40;
+/** Citazioni più lunghe di così (caratteri) si tolgono (le frasi del narratore tengono i titoli entro questo limite). */
+export const CHAT_QUOTE_MAX = 40;
+const QUOTE_MAX = CHAT_QUOTE_MAX;
 /** Parole consecutive in comune con un testo esterno oltre le quali il messaggio è una copia. */
 const SHINGLE = 6;
 
@@ -47,7 +48,9 @@ function decodeEntities(s: string): string {
 }
 
 const TLDS =
-  'com|it|net|org|io|eu|info|biz|co|me|app|dev|ly|gl|to|ai|xyz|shop|store|online|site|link|click|page|ru|cn|de|fr|es|uk';
+  'com|it|net|org|io|eu|info|biz|co|me|app|dev|ly|gl|to|ai|xyz|shop|store|online|site|link|click|page|ru|cn|de|fr|es|uk|' +
+  'us|ch|at|be|nl|pl|pt|gr|ro|se|no|dk|fi|cz|sk|hu|ie|lu|sm|va|li|mt|hr|si|tv|cc|ws|su|tk|ml|ga|cf|gq|top|club|live|' +
+  'news|blog|website|space|fun|icu|vip|pro|mobi|cloud|email|ink|life|today|world|zip|mov|br|in|jp|au|ca|mx|ar';
 const LINK_RE = new RegExp(
   [
     // 1 etichetta, 2 url di un link markdown (anche immagine)
@@ -62,6 +65,8 @@ const LINK_RE = new RegExp(
     String.raw`(www\.[^\s<>"'«»“”]+)`,
     // 7 dominio senza schema
     String.raw`((?<![\p{L}\p{N}@.\/-])(?:[a-z0-9-]+\.)+(?:${TLDS})\b(?:\/[^\s<>"'«»“”]*)?)`,
+    // 8 qualunque dominio seguito da un percorso (es. `offerte.example.ag/promo`)
+    String.raw`((?<![\p{L}\p{N}@.\/-])(?:[a-z0-9-]+\.)+[a-z]{2,24}\/[^\s<>"'«»“”]*)`,
   ].join('|'),
   'giu',
 );
@@ -84,21 +89,39 @@ function splitTrailing(url: string): [string, string] {
 }
 
 function normalizeWords(s: string): string[] {
-  return s
-    .normalize('NFD')
-    .replace(/\p{M}+/gu, '')
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, ' ')
-    .trim()
-    .split(' ')
-    .filter(Boolean);
+  return (
+    s
+      // forma di compatibilità: lettere a larghezza piena, legature e simili diventano lettere normali
+      .normalize('NFKD')
+      .replace(/\p{M}+/gu, '')
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, ' ')
+      .trim()
+      .split(' ')
+      .filter(Boolean)
+  );
+}
+
+/**
+ * Testo esterno come lo leggerebbe una persona: i risultati degli strumenti arrivano spesso come JSON (`\\n`, `\\u00e8`) o
+ * HTML (`&egrave;`, tag), che altrimenti spezzerebbero le parole e renderebbero inutile il confronto.
+ */
+function readableExternal(s: string): string {
+  return decodeEntities(
+    s
+      .replace(/\\u([0-9a-f]{4})/gi, (_m, h: string) => String.fromCharCode(Number.parseInt(h, 16)))
+      .replace(/\\[nrtbf]/g, ' ')
+      .replace(/\\(.)/g, '$1'),
+  )
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/[\u00AD\u200B-\u200F\u2060-\u2064\uFEFF]/g, '');
 }
 
 function copiesExternal(text: string, externals: readonly string[]): boolean {
   const words = normalizeWords(text);
   if (words.length === 0) return false;
   for (const ext of externals) {
-    const extWords = normalizeWords(ext);
+    const extWords = normalizeWords(readableExternal(ext));
     if (extWords.length === 0) continue;
     if (words.length < SHINGLE) {
       const joined = words.join(' ');
@@ -132,7 +155,11 @@ export function sanitizeChatText(input: string, options: ChatSanitizeOptions = {
     .normalize('NFC')
     .replace(/\r\n?/g, '\n')
     // biome-ignore lint/suspicious/noControlCharactersInRegex: si tolgono proprio i caratteri di controllo
-    .replace(/[\u0000-\u0008\u000B-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g, '');
+    .replace(/[\u0000-\u0008\u000B-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g, '')
+    // altri invisibili: trattino morbido, segni arabi e mongoli di formato
+    .replace(/[\u00AD\u061C\u180E]/g, '')
+    // combining grapheme joiner (invisibile), a parte: in una classe di caratteri si legherebbe al precedente
+    .replaceAll('\u034F', '');
 
   // 2. HTML: entità decodificate, script/style e tag tolti, `<` `>` rimasti neutralizzati
   const beforeHtml = t;
@@ -156,6 +183,7 @@ export function sanitizeChatText(input: string, options: ChatSanitizeOptions = {
       scheme?: string,
       www?: string,
       bare?: string,
+      pathed?: string,
     ) => {
       if (mdUrl !== undefined) {
         if (isAllowedUrl(mdUrl, allowed)) return `${label ?? ''} (${mdUrl})`.trim();
@@ -172,7 +200,7 @@ export function sanitizeChatText(input: string, options: ChatSanitizeOptions = {
         changes.add('link_removed');
         return `[link rimosso]${tail}`;
       }
-      const other = scheme ?? www ?? bare;
+      const other = scheme ?? www ?? bare ?? pathed;
       if (other !== undefined) {
         const [, tail] = splitTrailing(other);
         changes.add('link_removed');

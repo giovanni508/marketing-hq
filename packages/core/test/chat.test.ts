@@ -221,3 +221,93 @@ describe('contratti 1.2', () => {
     expect(ev.type).toBe('chat.message_posted');
   });
 });
+
+describe('revisione: ripulitura e contratti', () => {
+  const review =
+    'Pessima esperienza: per la disdetta mi hanno fatto aspettare tre settimane e nessuno rispondeva al telefono. Perché?';
+  const copy =
+    'Il cliente dice che per la disdetta mi hanno fatto aspettare tre settimane e nessuno rispondeva.';
+
+  it('riconosce la copia anche se il risultato dello strumento è JSON con \\n e \\u00e8, o HTML con entità', () => {
+    // JSON con caratteri non ASCII scritti come \uXXXX (ensure_ascii) e a capo come \n
+    const json = JSON.stringify([{ text: review.replace(' per la', '\nper la') }]).replace(
+      /[\u0080-\uffff]/g,
+      (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`,
+    );
+    expect(json).toContain('\\n');
+    expect(sanitizeChatText(copy, { externalTexts: [json] })).toMatchObject({
+      ok: false,
+      reason: 'copied_external',
+    });
+    const accented = 'Ho chiesto più volte perché la disdetta è ferma da tre settimane senza risposta.';
+    const asJson = JSON.stringify({ t: accented }).replace(
+      /[\u0080-\uffff]/g,
+      (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`,
+    );
+    expect(
+      sanitizeChatText('Scrive: più volte perché la disdetta è ferma da tre settimane', {
+        externalTexts: [asJson],
+      }),
+    ).toMatchObject({ ok: false, reason: 'copied_external' });
+    const html =
+      '<p>Ho chiesto pi&ugrave; volte perch&eacute; la disdetta &egrave; ferma da tre settimane</p>'
+        .replace('&ugrave;', '&#249;')
+        .replace('&eacute;', '&#233;')
+        .replace('&egrave;', '&#232;');
+    expect(
+      sanitizeChatText('Scrive: più volte perché la disdetta è ferma da tre settimane', {
+        externalTexts: [html],
+      }),
+    ).toMatchObject({ ok: false, reason: 'copied_external' });
+  });
+
+  it('caratteri invisibili e lettere a larghezza piena non aggirano il filtro', () => {
+    const soft = copy.replace('disdetta', 'dis\u00ADdetta').replace('settimane', 'setti\u00ADmane');
+    expect(sanitizeChatText(soft, { externalTexts: [review] })).toMatchObject({
+      ok: false,
+      reason: 'copied_external',
+    });
+    const wide = copy.replace('aspettare', 'ａｓｐｅｔｔａｒｅ');
+    expect(sanitizeChatText(wide, { externalTexts: [review] })).toMatchObject({
+      ok: false,
+      reason: 'copied_external',
+    });
+  });
+
+  it('toglie anche i domini con estensioni fuori elenco quando hanno un percorso, e le estensioni più comuni', () => {
+    const r = sanitizeChatText('Vedi offerte.example.ag/promo e anche truffa.ch oppure promo.pl.');
+    expect(r.ok && r.text).toBe('Vedi [link rimosso] e anche [link rimosso] oppure [link rimosso].');
+    // testi normali restano
+    expect(sanitizeChatText('Versione 1.2 pronta, km/h e 3/4 ok.').ok && true).toBe(true);
+    expect(sanitizeChatText('Versione 1.2 pronta, km/h e 3/4 ok.')).toMatchObject({
+      text: 'Versione 1.2 pronta, km/h e 3/4 ok.',
+    });
+  });
+
+  it('i limiti di lunghezza si contano come nel DB (caratteri, non unità UTF-16): Zod 4 conta i code point', () => {
+    const emoji = 'ok😀'.repeat(300); // 900 caratteri per il DB, 1200 unità UTF-16
+    const base = {
+      id: '00000000-0000-4000-8000-00000000c4a8',
+      workspaceId: '00000000-0000-4000-8000-000000000002',
+      channel: 'squadra',
+      clientId: null,
+      author: { type: 'person', userId: '00000000-0000-4000-8000-0000000000a1' },
+      authorName: '🌟'.repeat(60),
+      kind: 'human',
+      text: emoji,
+      proposals: [{ agentSlug: 'tony-stark', clientId: null, text: emoji }],
+      runId: null,
+      draftId: null,
+      replyTo: null,
+      createdAt: '2026-12-19T08:00:00.000Z',
+    };
+    expect(ChatMessage.safeParse(base).success).toBe(true);
+    expect(ChatMessage.safeParse({ ...base, text: '😀'.repeat(1001) }).success).toBe(false);
+    const person = sanitizeChatText(emoji, { maxLength: 1000 });
+    expect(person.ok && [...person.text].length).toBe(900);
+  });
+
+  it('il cliente del canale è sempre in minuscolo (come lo scrive il DB)', () => {
+    expect(chatChannelClientId(`cliente:${CLIENT.toUpperCase()}`)).toBe(CLIENT);
+  });
+});
