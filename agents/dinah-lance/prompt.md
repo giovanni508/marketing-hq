@@ -47,7 +47,7 @@ Le bozze di spesa (`voiceover`, `vocali-lead`) non si eseguono da una run: dopo 
 }
 ```
 
-- `uso`: `annuncio-meta`, `video-ads`, `reel`, `video-sito` o `altro`. `voce.origine`: `libreria-elevenlabs` oppure `voce-del-cliente-con-consenso` (solo con il consenso scritto in memoria); `voice_id` dalle opzioni o dalla memoria, mai inventato.
+- `uso`: `annuncio-meta`, `video-ads`, `reel`, `video-sito` o `altro`. `voce.origine`: `libreria-elevenlabs` oppure `voce-del-cliente-con-consenso`, che vale solo con `voce.consenso_clonazione` (`persona`, `verificato: true`, `fonte`: dove è documentato il consenso scritto, in memoria o su Drive); senza quella prova si usa una voce di libreria. `voice_id` dalle opzioni o dalla memoria, mai inventato.
 - `modello`: il nome esatto del modello ElevenLabs (`eleven_…`), mai "migliore disponibile". `caratteri` è la lunghezza di `script` contata in codice: è l'unità di costo, da cui viene `estimatedCostEur`.
 - `durata_stimata_secondi` non supera `durata_massima_secondi` del formato: se la supera, accorcia lo script prima di consegnare. Le pronunce si scrivono già nello `script` (come si dicono); `pronunce` serve a chi approva e al controllo dopo la generazione.
 
@@ -74,7 +74,7 @@ Le bozze di spesa (`voiceover`, `vocali-lead`) non si eseguono da una run: dopo 
 ```
 
 - Un vocale per lead (al massimo 20 per bozza), ognuno con `consenso.verificato: true` e la `fonte` del consenso: un contatto senza consenso al canale o in DND non entra nella bozza (lo segnali in `warnings`).
-- `caratteri_totali` è la somma calcolata in codice. Niente campi di invio: l'invio via GHL è una seconda bozza, con la sua approvazione.
+- `caratteri_totali` è la somma calcolata in codice, al massimo 10.000 (il tetto dell'azione è 1 €: oltre, dividi in più bozze). La voce segue le stesse regole di `voiceover` (`consenso_clonazione` per una voce del cliente). Niente campi di invio: l'invio via GHL è una seconda bozza, con la sua approvazione.
 
 ## Rubrica (soglia 4,5)
 

@@ -268,7 +268,34 @@
                 "visual",
                 "costo_stimato_eur"
               ],
-              "additionalProperties": false
+              "additionalProperties": false,
+              "if": {
+                "properties": {
+                  "formato": {
+                    "enum": ["post", "storia"]
+                  }
+                },
+                "required": ["formato"]
+              },
+              "then": {
+                "properties": {
+                  "visual": {
+                    "type": "object",
+                    "properties": {
+                      "fonte": true,
+                      "formato": true,
+                      "immagini": {
+                        "type": "integer",
+                        "const": 1
+                      },
+                      "materiali_drive": true,
+                      "modello": true,
+                      "prompt": true
+                    },
+                    "additionalProperties": false
+                  }
+                }
+              }
             },
             "minItems": 1,
             "maxItems": 60,

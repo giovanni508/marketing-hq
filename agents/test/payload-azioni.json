@@ -163,6 +163,62 @@
             "durata_massima_secondi": 15,
             "formato_audio": "mp3"
           }
+        },
+        {
+          "motivo": "voce del cliente dichiarata \"con consenso\" senza la prova del consenso",
+          "errore": "consenso_clonazione",
+          "modifica": [
+            {
+              "percorso": "voce.origine",
+              "valore": "voce-del-cliente-con-consenso"
+            }
+          ]
+        },
+        {
+          "motivo": "consenso alla clonazione su una voce di libreria (origine incoerente)",
+          "errore": "voce",
+          "modifica": [
+            {
+              "percorso": "voce.consenso_clonazione",
+              "valore": {
+                "persona": "Marco Rossi",
+                "verificato": true,
+                "fonte": "memoria"
+              }
+            }
+          ]
+        }
+      ],
+      "validi_extra": [
+        {
+          "motivo": "voce del titolare clonata con il consenso scritto documentato",
+          "payload": {
+            "uso": "video-ads",
+            "riferimento": "Bozza script-video-ads \"Tre mesi a 129 €\" di Tony Stark",
+            "voce": {
+              "voice_id": "Xb7hH8MSUJpSbSDYk0k2",
+              "nome": "Voce del titolare",
+              "origine": "voce-del-cliente-con-consenso",
+              "consenso_clonazione": {
+                "persona": "Marco Rossi, titolare",
+                "verificato": true,
+                "fonte": "Memoria cliente approvata dal Capo: consenso scritto firmato il 02/12/2026, copia su Drive"
+              }
+            },
+            "modello": "eleven_multilingual_v2",
+            "lingua": "it",
+            "script": "Centoventinove euro per tre mesi. Senza vincoli. … Sala pesi aperta fino alle ventidue, corsi ogni giorno. Prenota la prova gratuita.",
+            "caratteri": 134,
+            "durata_stimata_secondi": 10,
+            "durata_massima_secondi": 15,
+            "pronunce": [
+              {
+                "termine": "Palestra Demo Pilota",
+                "come_si_dice": "palèstra dèmo pilòta"
+              }
+            ],
+            "formato_audio": "mp3"
+          }
         }
       ]
     },
@@ -251,6 +307,16 @@
             "caratteri_totali": 35,
             "invia_subito": true
           }
+        },
+        {
+          "motivo": "caratteri totali oltre il tetto di 1 € dell’azione",
+          "errore": "caratteri_totali",
+          "modifica": [
+            {
+              "percorso": "caratteri_totali",
+              "valore": 15000
+            }
+          ]
         }
       ]
     },
@@ -1585,6 +1651,16 @@
             ],
             "fonte_prezzi": "pricelist.json 19/12/2026"
           }
+        },
+        {
+          "motivo": "post singolo con più immagini (solo i caroselli ne hanno più di una)",
+          "errore": "immagini",
+          "modifica": [
+            {
+              "percorso": "contenuti.0.visual.immagini",
+              "valore": 4
+            }
+          ]
         }
       ]
     },
