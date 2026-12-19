@@ -810,4 +810,43 @@ describe('Runner: strumenti MCP dal registro dei connettori', () => {
     expect((await run(again).catch((e) => e)).code).toBe('draft_already_executed');
     expect(again.calls).toHaveLength(0);
   });
+
+  it('esecuzione via MCP: lease per tutta la run; scrittura riuscita e consegna non valida = eseguita, non si ritenta', async () => {
+    const approvedDraft = async () => {
+      const { draft } = await launch(makeRunner(new FakeExecutor(responder([GOOD]))));
+      await w.capo.drafts.decide(draft!.id, { status: 'approved' });
+      return draft!.id;
+    };
+    const run = (executor: FakeExecutor, draftId: string) =>
+      launch(tonyRunner(executor), { automationId: null, approvedDraftId: draftId });
+    // lo strumento di scrittura risponde (ok o errore), poi il modello chiude senza il blocco hq-output
+    const writeThenBadOutput = (draftId: string, isError: boolean, lease: number[]) =>
+      new FakeExecutor(async (req) => {
+        if (req.meta.phase === 'light') return 'Riassunto dei materiali.';
+        const d = await w.capo.drafts.get(draftId);
+        lease.push((new Date(d!.executionLeaseUntil!).getTime() - Date.now()) / 1000);
+        return {
+          text: 'Fatto, risposta pubblicata.',
+          events: [
+            { type: 'tool_use', id: 'tu_1', name: 'mcp__ghl__execute_operation', input: { op: 'reply' } },
+            { type: 'tool_result', toolUseId: 'tu_1', isError, content: isError ? 'errore' : 'ok' },
+          ],
+        };
+      });
+
+    const ok = await approvedDraft();
+    const lease: number[] = [];
+    expect((await run(writeThenBadOutput(ok, false, lease), ok)).outcome).toBe('quality_failed');
+    // il lease copre la run (non i 300 s di default): un secondo lancio non la riprende a metà
+    expect(lease[0]).toBeGreaterThan(3000);
+    expect(await w.capo.drafts.get(ok)).toMatchObject({ status: 'executed' });
+    const again = new FakeExecutor(responder([GOOD]));
+    expect((await run(again, ok).catch((e) => e)).code).toBe('draft_already_executed');
+    expect(again.calls).toHaveLength(0);
+
+    // scrittura fallita: la bozza resta ritentabile
+    const ko = await approvedDraft();
+    await run(writeThenBadOutput(ko, true, []), ko);
+    expect(await w.capo.drafts.get(ko)).toMatchObject({ status: 'failed', executionAttempts: 1 });
+  });
 });

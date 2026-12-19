@@ -84,8 +84,17 @@ export interface RunnerDeps {
   cwd?: string;
   /** Cambio USD → EUR per il costo (virtuale) riportato da Claude Code. */
   usdToEur?: number;
+  /**
+   * Lease (secondi) della presa in carico di una bozza approvata eseguita da una run. Deve coprire l'intera run:
+   * se scade a metà, un secondo lancio può prendere in carico la stessa bozza e ripetere l'azione.
+   * Default 3600 (il massimo ammesso da `claim_draft_execution`).
+   */
+  executionLeaseSeconds?: number;
   now?: () => Date;
 }
+
+/** Lease di default della presa in carico nelle run che eseguono una bozza approvata. */
+export const APPROVED_RUN_LEASE_SECONDS = 3600;
 
 export interface LaunchRequest {
   workspaceId: Id;
@@ -282,7 +291,10 @@ export class Runner {
         `nessuno strumento MCP di scrittura noto per "${approvedAction?.id}" (${approvedAction?.connector ?? 'senza connettore'}): l'azione non si esegue da una run`,
       );
     if (approved) {
-      const claimed = await store.drafts.claimExecution(approved.id);
+      const claimed = await store.drafts.claimExecution(
+        approved.id,
+        this.d.executionLeaseSeconds ?? APPROVED_RUN_LEASE_SECONDS,
+      );
       if (!claimed)
         throw new RunnerRefusal(
           'draft_not_executable',
@@ -357,9 +369,24 @@ export class Runner {
 
     // Esito della bozza approvata in esecuzione: si registra una volta sola, anche se la run fallisce.
     let approvedDone = false;
-    const completeApproved = async (ok: boolean, result: JsonValue): Promise<void> => {
+    // Chiamate allo strumento di scrittura della bozza: se una è andata a buon fine, l'azione è avvenuta anche
+    // se poi la consegna non è valida o la run fallisce. In quel caso la bozza non torna "failed" (ritentabile),
+    // altrimenti un nuovo tentativo ripeterebbe l'azione sul servizio esterno.
+    const writeSuffix = tools.writeTool ? `__${tools.writeTool}` : null;
+    const writeCalls = new Set<string>();
+    let writeSucceeded = false;
+    const completeApproved = async (okFromRun: boolean, runResult: JsonValue): Promise<void> => {
       if (!approved || approvedDone) return;
       approvedDone = true;
+      const ok = okFromRun || writeSucceeded;
+      const result: JsonValue =
+        okFromRun || !writeSucceeded
+          ? runResult
+          : {
+              esito: runResult,
+              avviso:
+                "lo strumento di scrittura ha risposto senza errore: l'azione risulta eseguita anche se la run non ha chiuso bene, e non si ritenta",
+            };
       try {
         await store.drafts.markExecuted(approved.id, { ok, executionResult: result });
         await this.publish('draft.executed', req.workspaceId, actor, {
@@ -448,9 +475,11 @@ export class Runner {
               await emit('text', ev.text);
               break;
             case 'tool_use':
+              if (writeSuffix && ev.name.endsWith(writeSuffix)) writeCalls.add(ev.id);
               await emit('tool_use', `${ev.name}`, ev.input);
               break;
             case 'tool_result':
+              if (!ev.isError && writeCalls.has(ev.toolUseId)) writeSucceeded = true;
               await emit('tool_result', ev.isError ? `errore: ${ev.content}` : ev.content, {
                 toolUseId: ev.toolUseId,
               });
