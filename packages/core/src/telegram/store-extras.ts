@@ -13,6 +13,10 @@ export interface TelegramBotStoreExtras {
   linkLookup?: {
     find(telegramUserId: TelegramId): Promise<{ workspaceId: Id; userId: Id } | null>;
   };
+  /** RPC `forget_telegram_update`: un update fallito a metà si può riprovare (Telegram lo rimanda). */
+  updateRetry?: {
+    forget(updateId: number): Promise<void>;
+  };
   /** Audio dei vocali rimasti nello Storage da una proposta che non è più `transcribing`. */
   voiceCleanup?: {
     pending(limit?: number): Promise<Array<{ proposalId: Id; path: string }>>;

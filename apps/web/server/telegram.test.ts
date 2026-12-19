@@ -1,3 +1,4 @@
+// biome-ignore-all lint/style/noNonNullAssertion: test: i dati di prova ci sono per costruzione, un errore qui deve far fallire il test
 import { DEMO_USER_IDS, type Draft, PILOT_CLIENT_ID, WORKSPACE_IDS } from '@hq/core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {

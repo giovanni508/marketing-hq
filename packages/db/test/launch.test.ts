@@ -64,6 +64,43 @@ describe('lancio: accoda il job e restituisce lo stato "in coda"', () => {
     expect(n.rows[0]?.n).toBe(1);
   });
 
+  it('una chiave anti-doppione occupata da un job di un altro non si "adotta": errore, nessun secondo job', async () => {
+    const key = 'telegram:order:chiave-occupata-da-un-altro';
+    await w.root.db.pg.query(
+      `insert into job_queue (workspace_id, client_id, kind, source, agent_slug, payload, dedupe_key, created_by)
+       values ($1, $2, 'agent_run', 'manual', 'clark-kent', '{}', $3, $4)`,
+      [WS, CLIENT, key, U.socio],
+    );
+    const err = await launcher()
+      .launch({ workspaceId: WS, agentSlug: 'clark-kent', clientId: CLIENT, dedupeKey: key }, U.operatore)
+      .catch((e) => e);
+    expect(err).toBeInstanceOf(RunnerRefusal);
+    expect(err.code).toBe('launch_key_taken');
+    // stessa persona ma altro agente: nemmeno
+    await w.root.db.pg.query(
+      `insert into job_queue (workspace_id, client_id, kind, source, agent_slug, payload, dedupe_key, created_by)
+       values ($1, $2, 'agent_run', 'manual', 'tony-stark', '{}', 'telegram:order:altro-agente', $3)`,
+      [WS, CLIENT, U.operatore],
+    );
+    const err2 = await launcher()
+      .launch(
+        {
+          workspaceId: WS,
+          agentSlug: 'clark-kent',
+          clientId: CLIENT,
+          dedupeKey: 'telegram:order:altro-agente',
+        },
+        U.operatore,
+      )
+      .catch((e) => e);
+    expect(err2.code).toBe('launch_key_taken');
+    const n = await w.root.db.pg.query<{ n: number }>(
+      `select count(*)::int as n from job_queue where dedupe_key = $1`,
+      [key],
+    );
+    expect(n.rows[0]?.n).toBe(1);
+  });
+
   it('agente spento o sconosciuto: rifiuto immediato, nessun job', async () => {
     const before = (await w.root.db.pg.query(`select count(*)::int as n from job_queue`)).rows[0];
     const err = await launcher()

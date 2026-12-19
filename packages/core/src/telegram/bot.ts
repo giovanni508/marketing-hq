@@ -28,6 +28,7 @@ import {
 import {
   callbackAnswerText,
   cleanLine,
+  hasHiddenChars,
   normalizeAppUrl,
   type RenderContext,
   redactSecrets,
@@ -88,6 +89,7 @@ const ORDER_NOTICE: Partial<Record<TelegramOrderCreateStatus, TelegramNotice>> =
   too_long: 'order_too_long',
   empty: 'order_empty',
   voice_too_long: 'voice_too_long',
+  invalid_text: 'order_invalid_text',
 };
 
 const ACTION_NOTICE: Partial<Record<TelegramActionClaim['status'], TelegramNotice>> = {
@@ -163,6 +165,8 @@ export class TelegramBot {
     } catch (e) {
       const message = redactSecrets(e instanceof Error ? e.message : String(e));
       this.log(`update ${u.update_id}: errore: ${message}`);
+      // un errore (anche temporaneo) non deve far perdere il messaggio: l'update si "dimentica" e Telegram può rimandarlo
+      await this.d.store.updateRetry?.forget(u.update_id).catch(() => undefined);
       return { status: 'error', message };
     }
   }
@@ -180,8 +184,9 @@ export class TelegramBot {
   private async onMessage(m: TelegramMessage): Promise<UpdateOutcome> {
     const { store } = this.d;
     if (m.migrate_to_chat_id !== undefined) {
-      await store.groups.migrateChat(m.chat.id, m.migrate_to_chat_id);
-      return handled('chat_migrated');
+      // -1: la chat di arrivo è già legata (altro cliente): non si sposta nulla
+      const moved = await store.groups.migrateChat(m.chat.id, m.migrate_to_chat_id);
+      return moved < 0 ? ignored('migration_target_taken') : handled('chat_migrated');
     }
     if (m.chat.type === 'channel') return ignored('channel');
     // mai un ordine e mai un comando: inoltrati, bot, "via bot", scritti come gruppo o canale
@@ -531,7 +536,7 @@ export class TelegramBot {
 
     switch (claim.kind) {
       case 'order_go': {
-        await this.launchOrder(claim);
+        await this.launchOrder(claim, token);
         await answer(null);
         return handled('order_launched');
       }
@@ -569,28 +574,44 @@ export class TelegramBot {
     return d?.requiresCapo === true;
   }
 
-  /** Dopo Vai: l'ordine parte COME chi ha premuto, con la chiave anti-doppione `telegram:order:<proposta>`. */
-  private async launchOrder(claim: TelegramActionClaim): Promise<void> {
+  /**
+   * Dopo Vai: l'ordine parte COME chi ha premuto. La chiave anti-doppione deriva dal token del Vai (che con una
+   * sessione non si legge): un membro non può prevedere la chiave di una proposta altrui e occuparla.
+   */
+  private async launchOrder(claim: TelegramActionClaim, token: string): Promise<void> {
     const { store, actions } = this.d;
     const proposal = claim.proposalId ? await store.proposals.get(claim.proposalId) : null;
-    if (!proposal || !proposal.text || !claim.userId) return;
-    let outcome: { jobId: Id } | { error: string };
+    if (!proposal?.text || !claim.userId) return;
     try {
-      const r = await actions.orderToFury(claim.userId, {
-        workspaceId: proposal.workspaceId,
-        clientId: proposal.clientId,
-        text: proposal.text,
-        dedupeKey: `telegram:order:${proposal.id}`,
-      });
-      outcome = r.ok ? { jobId: r.jobId } : { error: r.reason };
+      let outcome: { jobId: Id } | { error: string };
+      // seconda barriera: ciò che parte è identico a ciò che si è visto, senza caratteri nascosti
+      if (hasHiddenChars(proposal.text)) {
+        outcome = { error: "il testo contiene caratteri nascosti: riscrivi l'ordine" };
+      } else {
+        const r = await actions.orderToFury(claim.userId, {
+          workspaceId: proposal.workspaceId,
+          clientId: proposal.clientId,
+          text: proposal.text,
+          dedupeKey: `telegram:order:${token}`,
+        });
+        outcome = r.ok ? { jobId: r.jobId } : { error: r.reason };
+      }
+      try {
+        await store.proposals.finishLaunch(proposal.id, outcome);
+      } catch (e) {
+        // il job non è quello di questo ordine (o il DB non lo accetta): la proposta fallisce, non resta in lancio
+        this.log(
+          `esito del lancio ${proposal.id}: ${redactSecrets(e instanceof Error ? e.message : String(e))}`,
+        );
+        if ('jobId' in outcome)
+          await store.proposals.finishLaunch(proposal.id, { error: "lancio non riuscito: rimanda l'ordine" });
+      }
     } catch (e) {
       // esito ignoto (il job potrebbe esistere): resta `launching` e `telegram_sweep` lo risolve dalla chiave
       this.log(
         `lancio della proposta ${proposal.id}: ${redactSecrets(e instanceof Error ? e.message : String(e))}`,
       );
-      return;
     }
-    await store.proposals.finishLaunch(proposal.id, outcome);
   }
 
   private async safeDecide(
@@ -600,7 +621,9 @@ export class TelegramBot {
     decision: { action: 'approve' } | { action: 'reject'; reason: string },
   ): Promise<{ ok: true } | { ok: false; reason: string }> {
     // difesa in più: spese e pubblicazioni non si decidono da Telegram, qualunque cosa dica il pulsante
-    if (await this.requiresCapo(draftId)) return { ok: false, reason: "Si approva solo nell'app." };
+    // se non si riesce a leggere la bozza si rifiuta: nel dubbio non si decide da Telegram
+    const d = await this.d.store.views.draft(draftId).catch(() => null);
+    if (d?.requiresCapo !== false) return { ok: false, reason: "Si approva solo nell'app." };
     try {
       return await this.d.actions.decideDraft(userId, { workspaceId, draftId, decision });
     } catch (e) {

@@ -75,18 +75,12 @@ export function cleanLine(text: string, max: number): string {
 }
 
 /**
- * Testo di un ordine così come partirà: solo caratteri di controllo e invisibili tolti, MAI tagliato né riscritto (chi
- * preme Vai deve vedere tutto ciò che parte).
+ * Il testo contiene caratteri nascosti o di controllo (formato Unicode: bidi, zero width, tag U+E0000…; controlli e C1;
+ * uso privato)? A capo e tabulazione sono ammessi. Il DB li rifiuta già alla creazione della proposta: qui è la
+ * seconda barriera, perché il testo mostrato, salvato e lanciato deve essere lo stesso, senza riscritture.
  */
-export function plainOrderText(text: string): string {
-  return (
-    text
-      .normalize('NFC')
-      .replace(/\r\n?/g, '\n')
-      // biome-ignore lint/suspicious/noControlCharactersInRegex: si tolgono proprio i caratteri di controllo
-      .replace(/[\u0000-\u0008\u000B-\u001F\u007F\u200B-\u200F\u202A-\u202E\u2060-\u2064\uFEFF]/g, '')
-      .trim()
-  );
+export function hasHiddenChars(text: string): boolean {
+  return /[\p{Cc}\p{Cf}\p{Co}\p{Cs}]/u.test(text.replace(/[\n\t]/g, ''));
 }
 
 const LOCAL_HOST =
@@ -198,6 +192,8 @@ export function noticeText(
       return 'Scrivi cosa fare dopo /ordine.';
     case 'voice_too_long':
       return 'Vocale troppo lungo (max 2 minuti).';
+    case 'order_invalid_text':
+      return 'Il testo contiene caratteri nascosti o di controllo: riscrivilo.';
     case 'no_transcriber':
       return 'Non posso ascoltare i vocali adesso: scrivilo con /ordine …';
     case 'transcription_failed':
@@ -301,7 +297,8 @@ export async function renderOutboxItem(
   switch (intent.type) {
     case 'order_proposal': {
       const v = await r.proposal(intent.proposalId);
-      if (!v || v.proposal.status !== 'pending' || !v.proposal.text) return null;
+      if (v?.proposal.status !== 'pending' || !v.proposal.text || hasHiddenChars(v.proposal.text))
+        return null;
       const actions = await r.actionsOf(item.id);
       const go = find(actions, 'order_go');
       const cancel = find(actions, 'order_cancel');
@@ -310,7 +307,7 @@ export async function renderOutboxItem(
       if (cancel)
         buttons.push({ kind: 'callback', text: 'Annulla', data: telegramCallbackData(cancel.token) });
       return result(
-        `Ho capito: «${plainOrderText(v.proposal.text)}». Lo passo a Zeno per ${cleanLine(v.clientName, 80)}?`,
+        `Ho capito: «${v.proposal.text}». Lo passo a Zeno per ${cleanLine(v.clientName, 80)}?`,
         buttons.length ? [buttons] : [],
       );
     }
@@ -349,7 +346,7 @@ export async function renderOutboxItem(
     }
     case 'draft_ready': {
       const d = await r.draft(intent.draftId);
-      if (!d || d.status !== 'pending') return null;
+      if (d?.status !== 'pending') return null;
       const title = cleanLine(d.title, 140) || 'senza titolo';
       let text = `Bozza pronta: ${title} (${cleanLine(d.heroName, 40)}).`;
       const rows: TelegramButton[][] = [];
@@ -373,7 +370,7 @@ export async function renderOutboxItem(
     case 'draft_confirm': {
       if (item.method === 'edit') return result('Annullato: nessuna decisione presa.');
       const d = await r.draft(intent.draftId);
-      if (!d || d.status !== 'pending') return null;
+      if (d?.status !== 'pending') return null;
       const title = cleanLine(d.title, 140) || 'senza titolo';
       const who = item.workspaceId ? await r.personName(item.workspaceId, intent.forUserId) : null;
       const suffix = who ? ` (${cleanLine(who, 60)})` : '';
