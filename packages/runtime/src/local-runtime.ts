@@ -9,6 +9,7 @@ import {
   type ClaudeExecutor,
   cleanupStaleRunDirs,
   createDefaultHandlers,
+  createTranscriptionHandler,
   type DataStore,
   type DriveClient,
   type EventBus,
@@ -25,6 +26,10 @@ import {
   type SpendPricer,
   type StaleRunDirsOptions,
   type StaleRunDirsReport,
+  type TelegramRepository,
+  TRANSCRIBER_CAPABILITY,
+  type VoiceAudioStore,
+  type VoiceTranscriber,
 } from '@hq/core';
 import { costsSpendPolicy, estimateCost, listinoSpendPricer } from '@hq/costs';
 import { driveOutputWriter } from '@hq/drive';
@@ -73,6 +78,17 @@ export interface LocalRuntimeOptions {
   chatReplies?: boolean;
   /** Log delle risposte non pubblicate (fallite, scartate, tetti). */
   onChatReplyLog?: (line: string) => void;
+  /**
+   * Trascrizione dei vocali di Telegram (decisione 150): senza un trascrittore LOCALE (whisper.cpp con
+   * `HQ_WHISPER_BIN` e `HQ_WHISPER_MODEL`, o il finto) questo computer non dichiara la capacità `transcriber` e non
+   * gestisce il job `transcription`. Mai servizi a pagamento. `audio` legge dallo Storage privato con la sessione di
+   * chi esegue; `telegram` consegna il testo (`submit_telegram_transcript`, solo per il job che questo computer tiene).
+   */
+  transcription?: {
+    transcriber: VoiceTranscriber;
+    audio: Pick<VoiceAudioStore, 'get'>;
+    telegram: Pick<TelegramRepository, 'submitTranscript'>;
+  };
 }
 
 export interface LocalRuntime {
@@ -96,7 +112,12 @@ export interface LocalRuntime {
   checkClaude(): Promise<string>;
   /** Esito della pulizia all'avvio delle cartelle temporanee rimaste (null se disattivata). Non fallisce mai. */
   tempCleanup: Promise<StaleRunDirsReport | null>;
-  /** Handler dei job per il `Worker`: agent_run, automation, heartbeat e, se c'è la porta Meta, publish. */
+  /**
+   * Capacità di questo computer che non vengono dai connettori: `transcriber` se c'è un trascrittore locale pronto
+   * (da unire a quelle di `deviceCapabilities` nel `capabilities` del `Worker`). Vuoto se non è configurato.
+   */
+  extraCapabilities(): Promise<string[]>;
+  /** Handler dei job per il `Worker`: agent_run, automation, heartbeat, publish (porta Meta) e transcription (trascrittore). */
   handlers(options?: { agentSlug?: string; actionId?: string }): Partial<Record<JobKind, JobHandler>>;
 }
 
@@ -186,8 +207,12 @@ export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
     spendPricer: listinoSpendPricer,
     tempCleanup,
     checkClaude,
-    handlers: (o = {}) =>
-      createDefaultHandlers({
+    async extraCapabilities() {
+      const t = options.transcription?.transcriber;
+      return t && (await t.available().catch(() => false)) ? [TRANSCRIBER_CAPABILITY] : [];
+    },
+    handlers: (o = {}) => ({
+      ...createDefaultHandlers({
         runner,
         store: options.store,
         ...(options.now ? { now: options.now } : {}),
@@ -206,5 +231,15 @@ export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
             }
           : {}),
       }),
+      ...(options.transcription
+        ? {
+            transcription: createTranscriptionHandler({
+              repo: options.transcription.telegram,
+              audio: options.transcription.audio,
+              transcriber: options.transcription.transcriber,
+            }),
+          }
+        : {}),
+    }),
   };
 }
