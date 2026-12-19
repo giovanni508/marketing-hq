@@ -32,7 +32,9 @@ describe('migrazioni', () => {
     expect(r.rows.length).toBeGreaterThanOrEqual(32);
     for (const t of r.rows) {
       expect(t.rls, t.relname).toBe(true);
-      if (t.relname !== 'workspaces') expect(t.has_ws, t.relname).toBe(true);
+      // le notifiche push sono per persona, non per workspace (20261219002500_notifiche_push.sql)
+      if (t.relname !== 'workspaces' && !t.relname.startsWith('push_'))
+        expect(t.has_ws, t.relname).toBe(true);
     }
   });
 
