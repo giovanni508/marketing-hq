@@ -7,6 +7,7 @@ import { ToneMappingMode } from 'postprocessing';
 import { Component, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
+import type { Bubble } from '@/components/chat/use-chat';
 import caveParams from '@/data/generated/cave-params.json' with { type: 'json' };
 import stationMap from '@/data/generated/stations.json' with { type: 'json' };
 import type { AgentAnimState, AgentStation, WallMetrics } from '@/data/types';
@@ -66,6 +67,8 @@ interface SceneProps {
   selected: string | null;
   onSelect: (slug: string | null) => void;
   wall: WallMetrics;
+  /** Fumetti della chat sopra la testa degli eroi che hanno appena scritto (per slug dell'agente). */
+  bubbles?: Record<string, Bubble>;
   quality: Quality;
   /** Gli fps calano: scendere di un livello di qualità. Risponde `false` se non c'è più un livello sotto. */
   onDecline?: () => boolean;
@@ -250,7 +253,7 @@ interface ScreenSet {
 }
 
 function CaveWorld(props: SceneProps) {
-  const { stations, offForClient, approvals, selected, onSelect, wall, quality } = props;
+  const { stations, offForClient, approvals, selected, onSelect, wall, quality, bubbles } = props;
   const prof = QUALITY_PROFILE[quality];
   const gltf = useGLTF('/models/cave.glb');
   const lightmap = useTexture('/models/cave_lightmap.webp');
@@ -452,6 +455,7 @@ function CaveWorld(props: SceneProps) {
             quat={a.quat}
             off={off}
             offClient={offForClient.includes(st.entry.slug)}
+            bubble={bubbles?.[st.entry.slug]}
             selected={selected === st.entry.slug}
             onSelect={onSelect}
           />
@@ -482,6 +486,7 @@ function Spot({
   quat,
   off,
   offClient,
+  bubble,
   selected,
   onSelect,
 }: {
@@ -490,6 +495,7 @@ function Spot({
   quat: THREE.Quaternion;
   off: boolean;
   offClient: boolean;
+  bubble?: Bubble | undefined;
   selected: boolean;
   onSelect: (slug: string | null) => void;
 }) {
@@ -557,6 +563,42 @@ function Spot({
         <boxGeometry args={[1.5, 1.9, 1.4]} />
         <meshBasicMaterial transparent opacity={0} depthWrite={false} />
       </mesh>
+      {labelReady && lit && bubble ? (
+        // il fumetto della chat: l'ultimo messaggio dell'eroe, sopra la testa (la punta della coda sul punto 3D)
+        <Html position={[0, 2.5, 0.1]} zIndexRange={[24, 0]} style={{ pointerEvents: 'none' }}>
+          <div
+            style={{ transform: 'translate(-22px, calc(-100% - 12px))', width: 'max-content', maxWidth: 210 }}
+          >
+            <div
+              key={bubble.id}
+              data-testid="cave-bubble"
+              role="status"
+              className="balloon balloon-tail motion-safe:animate-rise px-2.5 py-1.5 text-[12px] leading-snug"
+              style={{
+                boxShadow: `3px 3px 0 ${bubble.kind === 'alert' ? '#f2706f' : e.color}`,
+                fontWeight: bubble.kind === 'result' ? 600 : 500,
+              }}
+            >
+              <span
+                style={{ display: 'block', font: '700 10px Geist Variable, system-ui', color: '#4a596b' }}
+              >
+                {e.hero.name}
+              </span>
+              <span
+                style={{
+                  display: '-webkit-box',
+                  WebkitLineClamp: 4,
+                  WebkitBoxOrient: 'vertical',
+                  overflow: 'hidden',
+                  overflowWrap: 'anywhere',
+                }}
+              >
+                {bubble.text}
+              </span>
+            </div>
+          </div>
+        </Html>
+      ) : null}
       {labelReady && showLabel ? (
         <Html position={[0, 2.25, 0.1]} center zIndexRange={[20, 0]} style={{ pointerEvents: 'none' }}>
           <Label

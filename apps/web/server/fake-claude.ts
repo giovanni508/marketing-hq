@@ -4,6 +4,7 @@ import {
   type ClaudeRunRequest,
   type FakeReply,
   type FakeResponder,
+  getAgent,
   type HqStore,
   renderHqOutput,
   sampleReviews,
@@ -153,7 +154,25 @@ export function createFakeResponder(deps: {
   };
 }
 
+/**
+ * Messaggi di chat della consegna (campo `chat` di `hq-output/1`): ogni agente dice cosa ha fatto, con la sua voce.
+ * Solo frasi costruite dal riepilogo e dagli allarmi della consegna, mai testi dei clienti.
+ */
+function withChat(manifest: AgentManifest, output: AgentRunOutputInput): AgentRunOutputInput {
+  const hero = getAgent(manifest.id)?.hero.name ?? manifest.name;
+  const chat: NonNullable<AgentRunOutputInput['chat']> = [];
+  for (const a of output.alerts ?? [])
+    if (chat.length < 1)
+      chat.push({ kind: 'alert', text: `${hero} segnala: ${a.title}. Dettagli nella run.`, mentions: [] });
+  chat.push({ kind: 'result', text: output.summary, mentions: [] });
+  return { ...output, chat };
+}
+
 function deliver(manifest: AgentManifest, info: RunInfo, now: Date): AgentRunOutputInput {
+  return withChat(manifest, deliverBody(manifest, info, now));
+}
+
+function deliverBody(manifest: AgentManifest, info: RunInfo, now: Date): AgentRunOutputInput {
   const base = {
     schema: 'hq-output/1' as const,
     agent: manifest.id,

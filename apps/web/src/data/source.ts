@@ -1,6 +1,8 @@
 import type {
   ActivityEvent,
   AgentLaunchResult,
+  ChatChannelKey,
+  ChatMessage,
   Client,
   JsonObject,
   Lesson,
@@ -11,6 +13,8 @@ import type {
 import type {
   AgentDetail,
   CaveSnapshot,
+  ChatChannelView,
+  ChatPage,
   ClientDetail,
   ClientSummary,
   ConnectorView,
@@ -41,7 +45,8 @@ export type Topic =
   | 'runs'
   | 'clients'
   | 'settings'
-  | 'memory';
+  | 'memory'
+  | 'chat';
 
 /**
  * Unico punto di accesso ai dati per la UI.
@@ -102,7 +107,7 @@ export interface DataSource {
    */
   launchAgent(
     workspaceId: Id,
-    input: { agentSlug: string; clientId: Id | null; automationId?: string },
+    input: { agentSlug: string; clientId: Id | null; automationId?: string; instructions?: string },
   ): Promise<AgentLaunchResult>;
 
   // Approvazioni
@@ -120,6 +125,25 @@ export interface DataSource {
   /** Restituisce gli eventi già avvenuti e poi quelli nuovi, man mano. */
   subscribeRunEvents(workspaceId: Id, runId: Id, onEvent: (e: RunEvent) => void): Unsubscribe;
   stopRun(workspaceId: Id, runId: Id): Promise<void>;
+
+  // Chat della squadra (tempo reale: argomento `chat`)
+  /** `#squadra` e un canale per cliente visibile, con non letti e menzioni della persona collegata. */
+  listChatChannels(workspaceId: Id): Promise<ChatChannelView[]>;
+  /** Gli ultimi messaggi del canale (o quelli prima di `beforeId`), in ordine cronologico. */
+  listChatMessages(
+    workspaceId: Id,
+    channel: ChatChannelKey,
+    options?: { beforeId?: Id | null; limit?: number },
+  ): Promise<ChatPage>;
+  /** Messaggio di una persona (non Viewer). Una menzione di agente crea solo una proposta: non lancia nulla. */
+  postChatMessage(
+    workspaceId: Id,
+    channel: ChatChannelKey,
+    text: string,
+    options?: { replyTo?: Id | null },
+  ): Promise<ChatMessage>;
+  /** Segna letto il canale (fino al messaggio indicato, o fino ad adesso). */
+  markChatRead(workspaceId: Id, channel: ChatChannelKey, upToMessageId?: Id | null): Promise<void>;
 
   // Connessioni e costi
   listConnectors(workspaceId: Id): Promise<ConnectorView[]>;

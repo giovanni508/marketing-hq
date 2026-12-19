@@ -1,9 +1,12 @@
 'use client';
 
-import { Button, ErrorState, Skeleton } from '@hq/ui';
+import { Button, ErrorState, Skeleton, TabPanel, Tabs } from '@hq/ui';
 import dynamic from 'next/dynamic';
 import { useMemo, useState } from 'react';
+import { CaveChatPanel } from '@/components/chat/cave-chat-panel';
+import { useChatBubbles, useChatChannels } from '@/components/chat/use-chat';
 import { useQuery } from '@/data/provider';
+import type { AgentStation } from '@/data/types';
 import { useApp } from '@/lib/app-context';
 import { useMediaQuery } from '@/lib/hooks';
 import { useToast } from '../toast';
@@ -20,12 +23,16 @@ const CaveScene = dynamic(() => import('./cave-scene'), {
 });
 
 export function CaveView() {
-  const { workspaceId, clientId } = useApp();
+  const { workspaceId, clientId, session } = useApp();
   const toast = useToast();
   const { state: modeState, choose, fallback } = useCaveMode();
   const q3d = useCaveQuality();
   const phone = useMediaQuery('(max-width: 767px)');
   const [selected, setSelected] = useState<string | null>(null);
+  const [side, setSide] = useState<'chat' | 'attivita'>('chat');
+  const bubbles = useChatBubbles(workspaceId);
+  const channels = useChatChannels(workspaceId);
+  const unread = (channels.data ?? []).reduce((n, c) => n + c.unread, 0);
   const q = useQuery(
     workspaceId,
     ['agents', 'presence', 'activity', 'drafts', 'wall', 'connectors'],
@@ -33,7 +40,19 @@ export function CaveView() {
     [workspaceId, clientId],
   );
   const snap = q.data;
-  const sel = useMemo(() => snap?.stations.find((s) => s.entry.slug === selected) ?? null, [snap, selected]);
+  // mentre il fumetto è visibile l'eroe parla (clip `talking`); lavoro in corso, errori e festeggiamenti restano
+  const stations = useMemo<AgentStation[] | undefined>(
+    () =>
+      snap?.stations.map((s) =>
+        bubbles[s.entry.slug] &&
+        s.available &&
+        (s.state === 'idle' || s.state === 'waiting' || s.state === 'working')
+          ? { ...s, state: 'talking' as const }
+          : s,
+      ),
+    [snap, bubbles],
+  );
+  const sel = useMemo(() => stations?.find((s) => s.entry.slug === selected) ?? null, [stations, selected]);
 
   if (q.error)
     return <ErrorState title="La Caverna non risponde" description={q.error.message} onRetry={q.reload} />;
@@ -60,6 +79,7 @@ export function CaveView() {
   const mode = phone ? '2d' : modeState.mode;
   const off = snap.offForClient;
   const slots = buildSlots(snap.stations);
+  const live = stations ?? snap.stations;
   const card = sel ? (
     <StationCard
       s={sel}
@@ -78,7 +98,8 @@ export function CaveView() {
           {mode === '3d' ? (
             <div className="@container relative isolate h-[clamp(500px,calc(100dvh-20.5rem),800px)] overflow-hidden rounded-ink border-2 border-ink bg-cave-deep shadow-ink">
               <CaveScene
-                stations={snap.stations}
+                stations={live}
+                bubbles={bubbles}
                 offForClient={off}
                 approvals={snap.approvalsForMe}
                 selected={selected}
@@ -99,7 +120,7 @@ export function CaveView() {
               />
               <ul className="sr-only" aria-label="Postazioni">
                 {slots.map((s) => {
-                  const st = snap.stations.find((x) => x.entry.slug === s.slug);
+                  const st = live.find((x) => x.entry.slug === s.slug);
                   return (
                     <li key={s.slug}>
                       <button type="button" onClick={() => setSelected(s.slug)}>
@@ -126,7 +147,8 @@ export function CaveView() {
               {card}
               <Cave2D
                 variant="list"
-                stations={snap.stations}
+                bubbles={bubbles}
+                stations={live}
                 offForClient={off}
                 approvals={snap.approvalsForMe}
                 selected={selected}
@@ -137,7 +159,8 @@ export function CaveView() {
             <div className="@container relative h-[clamp(500px,calc(100dvh-20.5rem),800px)]">
               <Cave2D
                 variant="ring"
-                stations={snap.stations}
+                bubbles={bubbles}
+                stations={live}
                 offForClient={off}
                 approvals={snap.approvalsForMe}
                 selected={selected}
@@ -190,11 +213,31 @@ export function CaveView() {
         </div>
         <div className="grid min-h-0 grid-cols-1 gap-4 sm:grid-cols-2 min-[1360px]:flex min-[1360px]:max-h-[calc(clamp(500px,calc(100dvh-20.5rem),800px)+2rem)] min-[1360px]:flex-col">
           <TeamOnline team={snap.team} />
-          <div className="flex min-h-0 flex-1">
-            <div className="flex max-h-80 min-h-0 w-full flex-col min-[1360px]:max-h-none [&>section]:min-h-0 [&>section]:flex-1">
-              <Feed feed={snap.feed} />
-            </div>
-          </div>
+          <section
+            aria-label="Chat e attività"
+            className="ink-panel flex max-h-96 min-h-0 flex-1 flex-col p-3.5 min-[1360px]:max-h-none [&>div]:flex [&>div]:min-h-0 [&>div]:flex-1 [&>div]:flex-col [&_[role=tablist]]:mb-3"
+          >
+            <Tabs
+              label="Chat della squadra o attività"
+              value={side}
+              onValueChange={(v) => setSide(v as 'chat' | 'attivita')}
+              tabs={[
+                { value: 'chat', label: 'Chat', ...(unread > 0 ? { count: unread } : {}) },
+                { value: 'attivita', label: 'Attività' },
+              ]}
+            >
+              <TabPanel value="chat" className="flex min-h-0 flex-1 flex-col">
+                <CaveChatPanel
+                  workspaceId={workspaceId as string}
+                  clientId={clientId}
+                  me={session?.userId ?? null}
+                />
+              </TabPanel>
+              <TabPanel value="attivita" className="flex min-h-0 flex-1 flex-col">
+                <Feed feed={snap.feed} bare />
+              </TabPanel>
+            </Tabs>
+          </section>
         </div>
       </div>
       {clientId && off.length > 0 ? (

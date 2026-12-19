@@ -8,6 +8,7 @@ import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { useDataSource, useQuery } from '@/data/provider';
 import { useApp } from '@/lib/app-context';
 import { ROLE_LABEL } from '@/lib/fmt';
+import { useUnreadTotal } from './chat/use-chat';
 import { Logo } from './logo';
 import { NAV } from './nav';
 import { StatusBar } from './status-bar';
@@ -60,6 +61,7 @@ function usePendingCount() {
 function SideNav() {
   const pathname = usePathname();
   const pending = usePendingCount();
+  const chat = useUnreadTotal(useApp().workspaceId);
   return (
     <nav
       aria-label="Principale"
@@ -91,6 +93,17 @@ function SideNav() {
                 <span className="sr-only"> in attesa</span>
               </span>
             ) : null}
+            {n.href === '/chat' && chat.unread > 0 ? (
+              <span
+                className={`num absolute right-1 top-0.5 grid h-4 min-w-4 place-items-center rounded-full border-2 border-ink px-1 text-[10px] font-bold lg:static lg:ml-auto ${chat.mentions > 0 ? 'bg-bad text-cave' : 'bg-signal text-signal-ink'}`}
+              >
+                {chat.unread}
+                <span className="sr-only">
+                  {' '}
+                  non letti{chat.mentions > 0 ? `, ${chat.mentions} con una menzione per te` : ''}
+                </span>
+              </span>
+            ) : null}
           </Link>
         );
       })}
@@ -101,6 +114,7 @@ function SideNav() {
 function MobileNav() {
   const pathname = usePathname();
   const pending = usePendingCount();
+  const chat = useUnreadTotal(useApp().workspaceId);
   const [more, setMore] = useState(false);
   const primary = NAV.filter((n) => n.primary);
   const rest = NAV.filter((n) => !n.primary);
@@ -108,7 +122,7 @@ function MobileNav() {
     <>
       <nav
         aria-label="Principale"
-        className="glass fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t-2 border-ink pb-[env(safe-area-inset-bottom)] md:hidden"
+        className="glass fixed inset-x-0 bottom-0 z-30 grid grid-cols-6 border-t-2 border-ink pb-[env(safe-area-inset-bottom)] md:hidden"
       >
         {primary.map((n) => {
           const on = pathname.startsWith(n.href);
@@ -118,13 +132,21 @@ function MobileNav() {
               key={n.href}
               href={n.href}
               aria-current={on ? 'page' : undefined}
-              className="relative flex h-14 flex-col items-center justify-center gap-0.5 text-[10.5px] font-medium text-text-dim aria-[current=page]:text-signal"
+              className="relative flex h-14 min-w-0 flex-col items-center justify-center gap-0.5 text-[10px] font-medium text-text-dim aria-[current=page]:text-signal"
             >
               <Icon size={22} weight={on ? 'fill' : 'regular'} aria-hidden />
               {n.label}
               {n.href === '/approvazioni' && pending > 0 ? (
-                <span className="num absolute right-[22%] top-1.5 grid h-4 min-w-4 place-items-center rounded-full border-2 border-ink bg-signal px-1 text-[10px] font-bold text-signal-ink">
+                <span className="num absolute right-[18%] top-1.5 grid h-4 min-w-4 place-items-center rounded-full border-2 border-ink bg-signal px-1 text-[10px] font-bold text-signal-ink">
                   {pending}
+                </span>
+              ) : null}
+              {n.href === '/chat' && chat.unread > 0 ? (
+                <span
+                  className={`num absolute right-[18%] top-1.5 grid h-4 min-w-4 place-items-center rounded-full border-2 border-ink px-1 text-[10px] font-bold ${chat.mentions > 0 ? 'bg-bad text-cave' : 'bg-signal text-signal-ink'}`}
+                >
+                  {chat.unread}
+                  <span className="sr-only"> non letti</span>
                 </span>
               ) : null}
             </Link>
@@ -133,7 +155,7 @@ function MobileNav() {
         <button
           type="button"
           onClick={() => setMore(true)}
-          className="flex h-14 flex-col items-center justify-center gap-0.5 text-[10.5px] font-medium text-text-dim"
+          className="flex h-14 min-w-0 flex-col items-center justify-center gap-0.5 text-[10px] font-medium text-text-dim"
         >
           <DotsThreeOutline size={22} aria-hidden />
           Altro

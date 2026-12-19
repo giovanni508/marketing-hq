@@ -199,7 +199,7 @@
   bottom: -11px;
   width: 14px;
   height: 14px;
-  background: var(--color-paper);
+  background: var(--balloon-bg, var(--color-paper));
   border-right: 2px solid var(--color-ink);
   border-bottom: 2px solid var(--color-ink);
   transform: skewX(-24deg) rotate(45deg) translate(-2px, -3px);
@@ -207,6 +207,43 @@
 }
 .balloon-think {
   border-radius: 22px;
+}
+
+/* Varianti per la chat: `quiet` = stato discreto, `alert` = problema, `human` = persona (allineata a destra) */
+.balloon-quiet {
+  --balloon-bg: var(--color-surface-2);
+  background: var(--balloon-bg);
+  color: var(--color-text-dim);
+  border-radius: 10px 10px 10px 3px;
+  box-shadow: inset 0 0 0 1px var(--color-line);
+}
+.balloon-alert {
+  --balloon-bg: color-mix(in oklab, var(--color-bad) 16%, var(--color-surface-1));
+  background: var(--balloon-bg);
+  color: var(--color-text);
+  box-shadow:
+    3px 3px 0 var(--color-bad),
+    inset 0 0 0 1px color-mix(in oklab, var(--color-bad) 70%, transparent);
+}
+.balloon-human {
+  --balloon-bg: var(--color-signal);
+  background: var(--balloon-bg);
+  color: var(--color-signal-ink);
+  border-radius: 14px 14px 4px 14px;
+}
+/* Coda a destra (messaggi delle persone) */
+.balloon-tail-end::after {
+  content: "";
+  position: absolute;
+  right: 14px;
+  bottom: -11px;
+  width: 14px;
+  height: 14px;
+  background: var(--balloon-bg, var(--color-paper));
+  border-left: 2px solid var(--color-ink);
+  border-bottom: 2px solid var(--color-ink);
+  transform: skewX(24deg) rotate(-45deg) translate(2px, -3px);
+  clip-path: polygon(0 0, 100% 100%, 0 100%);
 }
 
 /* Focus sempre visibile */

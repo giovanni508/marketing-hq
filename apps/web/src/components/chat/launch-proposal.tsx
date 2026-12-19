@@ -1,0 +1,133 @@
+'use client';
+
+import type { ChatWorkProposal } from '@hq/core/browser';
+import { AgentAvatar, Button, Sheet } from '@hq/ui';
+import { useRouter } from 'next/navigation';
+import { useState } from 'react';
+import { useToast } from '@/components/toast';
+import { useDataSource, useQuery } from '@/data/provider';
+import { DataError, type Id, liveIdOf } from '@/data/types';
+import { agentOf } from '@/lib/chat';
+
+/**
+ * Passo di conferma di una proposta di lavoro nata da una menzione. Non lancia nulla da solo: mostra cosa partirebbe
+ * (agente, cliente, istruzioni), gli eventuali blocchi del lancio normale e aspetta il clic su "Lancia".
+ * Il lancio è lo stesso della postazione dell'agente (`launchAgent`: stessi controlli, stesse opzioni salvate).
+ */
+export function LaunchProposalSheet({
+  workspaceId,
+  proposal,
+  clientName,
+  onClose,
+  onLaunched,
+}: {
+  workspaceId: Id;
+  proposal: ChatWorkProposal | null;
+  clientName: string | null;
+  onClose: () => void;
+  onLaunched: () => void;
+}) {
+  const ds = useDataSource();
+  const router = useRouter();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const entry = proposal ? agentOf(proposal.agentSlug) : undefined;
+  // il dettaglio dà i motivi che bloccano il lancio (agente spento, connettore mancante, ruolo)
+  const detail = useQuery(
+    proposal ? workspaceId : null,
+    ['agents', 'connectors'],
+    (d) => d.getAgentDetail(workspaceId, proposal?.agentSlug as string, proposal?.clientId ?? null),
+    [workspaceId, proposal?.agentSlug, proposal?.clientId],
+  );
+  const blockers = detail.data?.launchBlockers ?? [];
+
+  const launch = async () => {
+    if (!proposal) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await ds.launchAgent(workspaceId, {
+        agentSlug: proposal.agentSlug,
+        clientId: proposal.clientId,
+        ...(proposal.text.trim() ? { instructions: proposal.text.trim() } : {}),
+      });
+      toast(`${entry?.hero.name ?? 'L’agente'} è partito: lo segui in Live.`, 'ok');
+      onLaunched();
+      onClose();
+      router.push(`/live/${liveIdOf(res)}`);
+    } catch (e) {
+      setError(e instanceof DataError || e instanceof Error ? e.message : 'Non sono riuscito a lanciarlo.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Sheet
+      open={proposal != null}
+      onOpenChange={(o) => {
+        if (!o) {
+          setError(null);
+          onClose();
+        }
+      }}
+      title={entry ? `Lanciare ${entry.hero.name}?` : 'Lanciare un agente?'}
+      description="Dalla chat non parte nulla da solo: conferma qui e si apre il Live."
+      side="right"
+    >
+      {entry && proposal ? (
+        <div className="flex flex-col gap-4">
+          <div className="flex items-center gap-3">
+            <AgentAvatar name={entry.name} color={entry.color} size={52} />
+            <div className="min-w-0">
+              <p className="font-display text-lg leading-tight" style={{ color: entry.color }}>
+                {entry.hero.name}
+              </p>
+              <p className="text-xs text-text-dim">
+                {entry.name}, {entry.role.toLowerCase()}
+              </p>
+            </div>
+          </div>
+          <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-sm">
+            <dt className="text-text-faint">Cliente</dt>
+            <dd>{clientName ?? 'Nessuno (workspace)'}</dd>
+            <dt className="text-text-faint">Istruzioni</dt>
+            <dd className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
+              {proposal.text.trim() || 'Nessuna: parte con le opzioni salvate della postazione.'}
+            </dd>
+          </dl>
+          {blockers.length > 0 ? (
+            <ul
+              className="flex flex-col gap-1.5 rounded-ink border-2 border-ink bg-surface-2 p-3 text-sm"
+              role="alert"
+            >
+              {blockers.map((b) => (
+                <li key={b} className="text-warn">
+                  {b}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {error ? (
+            <p role="alert" className="text-sm text-bad">
+              {error}
+            </p>
+          ) : null}
+          <div className="flex flex-wrap gap-2">
+            <Button
+              onClick={() => void launch()}
+              disabled={busy || detail.loading || blockers.length > 0}
+              aria-busy={busy}
+            >
+              {busy ? 'Lancio…' : `Lancia ${entry.hero.name}`}
+            </Button>
+            <Button variant="ghost" onClick={onClose}>
+              Annulla
+            </Button>
+          </div>
+        </div>
+      ) : null}
+    </Sheet>
+  );
+}

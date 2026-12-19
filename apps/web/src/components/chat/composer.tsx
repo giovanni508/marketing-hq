@@ -1,0 +1,237 @@
+'use client';
+
+import { AGENT_CATALOG, CHAT_PERSON_TEXT_MAX } from '@hq/core/browser';
+import { AgentAvatar, cn, PersonAvatar } from '@hq/ui';
+import { PaperPlaneRight } from '@phosphor-icons/react';
+import { type KeyboardEvent, useId, useMemo, useRef, useState } from 'react';
+
+export interface Mentionable {
+  kind: 'agent' | 'person';
+  /** Testo da inserire dopo la `@`. */
+  token: string;
+  name: string;
+  detail: string;
+  color: string;
+  /** Per l'avatar di un agente. */
+  agentName?: string;
+}
+
+/** Agenti attivi per primi (li si può lanciare), poi gli altri; infine le persone del workspace. */
+export function mentionables(people: { displayName: string }[]): Mentionable[] {
+  const agents = [...AGENT_CATALOG]
+    .sort((a, b) => Number(b.phase1 === 'active') - Number(a.phase1 === 'active'))
+    .map<Mentionable>((a) => ({
+      kind: 'agent',
+      token: a.hero.name,
+      name: a.hero.name,
+      detail: `${a.name}, ${a.role.toLowerCase()}`,
+      color: a.color,
+      agentName: a.name,
+    }));
+  const firsts = people.map((p) => p.displayName.split(/\s+/)[0]?.toLowerCase());
+  const persons = people.map<Mentionable>((p) => {
+    const first = p.displayName.split(/\s+/)[0] ?? p.displayName;
+    const unique = firsts.filter((f) => f === first.toLowerCase()).length === 1;
+    return {
+      kind: 'person',
+      token: unique ? first : p.displayName.replace(/\s+/g, ''),
+      name: p.displayName,
+      detail: 'Persona del team',
+      color: '#86bbea',
+    };
+  });
+  return [...persons, ...agents];
+}
+
+const fold = (s: string) =>
+  s
+    .normalize('NFD')
+    .replace(/\p{M}+/gu, '')
+    .toLowerCase();
+
+/** La parola `@xxx` che finisce sul cursore, se c'è. */
+function activeMention(value: string, caret: number): { from: number; query: string } | null {
+  const upto = value.slice(0, caret);
+  const m = /(?:^|[\s(])@([\p{L}\p{N}_.-]*)$/u.exec(upto);
+  if (!m) return null;
+  const query = m[1] ?? '';
+  return { from: caret - query.length - 1, query };
+}
+
+/**
+ * Casella di scrittura con suggerimenti `@`: frecce per scegliere, Invio o Tab per inserire, Esc per chiudere.
+ * Invio invia, Maiusc+Invio va a capo.
+ */
+export function Composer({
+  channelLabel,
+  people,
+  disabled,
+  sending,
+  onSend,
+}: {
+  channelLabel: string;
+  people: { displayName: string }[];
+  disabled?: boolean;
+  sending?: boolean;
+  onSend: (text: string) => Promise<boolean>;
+}) {
+  const id = useId();
+  const [value, setValue] = useState('');
+  const [caret, setCaret] = useState(0);
+  const [active, setActive] = useState(0);
+  const [dismissed, setDismissed] = useState(false);
+  const ref = useRef<HTMLTextAreaElement>(null);
+  const all = useMemo(() => mentionables(people), [people]);
+  const cur = dismissed ? null : activeMention(value, caret);
+  const options = useMemo(() => {
+    if (!cur) return [];
+    const q = fold(cur.query);
+    return all
+      .filter((o) => !q || fold(o.token).startsWith(q) || fold(o.agentName ?? o.name).includes(q))
+      .slice(0, 6);
+  }, [all, cur]);
+  const open = options.length > 0;
+  const idx = Math.min(active, Math.max(0, options.length - 1));
+
+  const pick = (o: Mentionable) => {
+    if (!cur) return;
+    const next = `${value.slice(0, cur.from)}@${o.token} ${value.slice(caret)}`;
+    const pos = cur.from + o.token.length + 2;
+    setValue(next);
+    setCaret(pos);
+    setActive(0);
+    requestAnimationFrame(() => {
+      ref.current?.focus();
+      ref.current?.setSelectionRange(pos, pos);
+    });
+  };
+
+  const submit = async () => {
+    const text = value.trim();
+    if (!text || disabled || sending) return;
+    if (await onSend(text)) {
+      setValue('');
+      setCaret(0);
+    }
+  };
+
+  const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (open) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        setActive((idx + (e.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length);
+        return;
+      }
+      if (e.key === 'Enter' || e.key === 'Tab') {
+        const o = options[idx];
+        if (o) {
+          e.preventDefault();
+          pick(o);
+          return;
+        }
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setDismissed(true);
+        return;
+      }
+    }
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      void submit();
+    }
+  };
+
+  const left = CHAT_PERSON_TEXT_MAX - value.length;
+  return (
+    <form
+      className="relative flex items-end gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void submit();
+      }}
+    >
+      {open ? (
+        <div
+          id={`${id}-list`}
+          role="listbox"
+          aria-label="Chi vuoi menzionare"
+          className="ink-panel absolute inset-x-0 bottom-full z-20 mb-2 flex max-h-64 flex-col overflow-y-auto p-1"
+        >
+          {options.map((o, i) => (
+            <button
+              key={`${o.kind}-${o.token}`}
+              type="button"
+              role="option"
+              id={`${id}-o${i}`}
+              aria-selected={i === idx}
+              tabIndex={-1}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => pick(o)}
+              className={cn(
+                'flex min-h-11 w-full items-center gap-2.5 rounded-ink px-2 py-1.5 text-left hover:bg-surface-2',
+                i === idx && 'bg-surface-3',
+              )}
+            >
+              {o.kind === 'agent' ? (
+                <AgentAvatar name={o.agentName ?? o.name} color={o.color} size={30} />
+              ) : (
+                <PersonAvatar name={o.name} size={30} />
+              )}
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-semibold" style={{ color: o.color }}>
+                  @{o.token}
+                </span>
+                <span className="block truncate text-xs text-text-dim">{o.detail}</span>
+              </span>
+            </button>
+          ))}
+        </div>
+      ) : null}
+      <div className="min-w-0 flex-1">
+        <label htmlFor={`${id}-t`} className="sr-only">
+          Scrivi nel canale {channelLabel}
+        </label>
+        <textarea
+          id={`${id}-t`}
+          ref={ref}
+          rows={1}
+          value={value}
+          maxLength={CHAT_PERSON_TEXT_MAX}
+          disabled={disabled}
+          placeholder={`Scrivi in ${channelLabel}, @ per menzionare`}
+          role="combobox"
+          aria-expanded={open}
+          aria-controls={open ? `${id}-list` : undefined}
+          aria-activedescendant={open ? `${id}-o${idx}` : undefined}
+          aria-autocomplete="list"
+          aria-describedby={`${id}-hint`}
+          onChange={(e) => {
+            setValue(e.target.value);
+            setCaret(e.target.selectionStart);
+            setDismissed(false);
+            setActive(0);
+          }}
+          onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
+          onKeyDown={onKey}
+          className="block max-h-40 min-h-11 w-full resize-none rounded-ink border-2 border-ink bg-surface-2 px-3 py-2.5 text-sm leading-snug text-text placeholder:text-text-faint [field-sizing:content] focus-visible:border-signal"
+        />
+        <p id={`${id}-hint`} className="mt-1 flex justify-between gap-2 text-[11px] text-text-faint">
+          <span>
+            Invio invia, Maiusc+Invio va a capo. Una menzione di un agente propone un lavoro: non parte da
+            sola.
+          </span>
+          {left < 200 ? <span className="num shrink-0">{left}</span> : null}
+        </p>
+      </div>
+      <button
+        type="submit"
+        disabled={disabled || sending || value.trim() === ''}
+        aria-label="Invia il messaggio"
+        className="mb-6 grid h-11 w-11 shrink-0 place-items-center rounded-ink border-2 border-ink bg-signal text-signal-ink shadow-ink-sm transition-transform hover:-translate-y-0.5 active:translate-y-0 disabled:translate-y-0 disabled:opacity-50"
+      >
+        <PaperPlaneRight size={20} weight="fill" aria-hidden />
+      </button>
+    </form>
+  );
+}

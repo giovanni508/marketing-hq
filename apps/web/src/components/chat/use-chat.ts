@@ -1,0 +1,254 @@
+'use client';
+
+import type { AgentCatalogEntry, ChatChannelKey, ChatMessage, ChatMessageKind } from '@hq/core/browser';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useDataSource, useQuery } from '@/data/provider';
+import type { ChatChannelView, Id } from '@/data/types';
+import { agentOf } from '@/lib/chat';
+
+/** Canali con non letti e menzioni (si ricarica a ogni messaggio e a ogni "letto"). */
+export function useChatChannels(workspaceId: Id | null) {
+  return useQuery(workspaceId, ['chat', 'clients'], (d) => d.listChatChannels(workspaceId as string), [
+    workspaceId,
+  ]);
+}
+
+/** Totale dei non letti (voce "Chat" del menu). Un errore non rompe il menu: conta zero. */
+export function useUnreadTotal(workspaceId: Id | null): { unread: number; mentions: number } {
+  const q = useChatChannels(workspaceId);
+  return useMemo(() => {
+    const list = q.data ?? [];
+    return {
+      unread: list.reduce((n, c) => n + c.unread, 0),
+      mentions: list.reduce((n, c) => n + c.mentions, 0),
+    };
+  }, [q.data]);
+}
+
+const byTime = (a: ChatMessage, b: ChatMessage) =>
+  new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime() || a.id.localeCompare(b.id);
+
+export interface Conversation {
+  messages: ChatMessage[];
+  hasMore: boolean;
+  loading: boolean;
+  loadingOlder: boolean;
+  error: Error | null;
+  loadOlder: () => Promise<void>;
+  reload: () => void;
+  /** Aggiunge subito un messaggio appena inviato (prima che arrivi l'avviso in tempo reale). */
+  append: (m: ChatMessage) => void;
+}
+
+/**
+ * Conversazione di un canale: ultima pagina, messaggi più vecchi a richiesta (`beforeId`), e aggiornamento in tempo
+ * reale sull'argomento `chat` senza rimettere la schermata in caricamento.
+ */
+export function useConversation(workspaceId: Id | null, channel: ChatChannelKey | null): Conversation {
+  const ds = useDataSource();
+  const [state, setState] = useState<{
+    key: string;
+    messages: ChatMessage[];
+    hasMore: boolean;
+    loading: boolean;
+    error: Error | null;
+  }>({ key: '', messages: [], hasMore: false, loading: true, error: null });
+  const [loadingOlder, setLoadingOlder] = useState(false);
+  const seq = useRef(0);
+  const key = workspaceId && channel ? `${workspaceId}|${channel}` : '';
+
+  const fetchLatest = useCallback(
+    async (silent: boolean) => {
+      if (!workspaceId || !channel) return;
+      const n = ++seq.current;
+      if (!silent) setState((s) => ({ ...s, key, loading: true, error: null }));
+      try {
+        const page = await ds.listChatMessages(workspaceId, channel);
+        if (n !== seq.current) return;
+        setState((s) => {
+          const prev = s.key === key ? s.messages : [];
+          const ids = new Set(page.messages.map((m) => m.id));
+          // se la pagina nuova non tocca quella vecchia c'è un buco: si riparte dalla pagina nuova
+          const overlaps = prev.length === 0 || prev.some((m) => ids.has(m.id));
+          const merged = overlaps
+            ? [...prev.filter((m) => !ids.has(m.id)), ...page.messages].sort(byTime)
+            : page.messages;
+          return {
+            key,
+            messages: merged,
+            hasMore: overlaps && prev.length > 0 ? s.hasMore : page.hasMore,
+            loading: false,
+            error: null,
+          };
+        });
+      } catch (e) {
+        if (n === seq.current)
+          setState((s) => ({
+            ...s,
+            key,
+            loading: false,
+            error: e instanceof Error ? e : new Error(String(e)),
+          }));
+      }
+    },
+    [ds, workspaceId, channel, key],
+  );
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `key` identifica workspace e canale
+  useEffect(() => {
+    if (!workspaceId || !channel) return;
+    setState({ key, messages: [], hasMore: false, loading: true, error: null });
+    void fetchLatest(true);
+    const off = ds.subscribe(workspaceId, 'chat', () => void fetchLatest(true));
+    return () => {
+      seq.current++;
+      off();
+    };
+  }, [ds, key, fetchLatest]);
+
+  const messages = state.key === key ? state.messages : [];
+
+  const loadOlder = useCallback(async () => {
+    if (!workspaceId || !channel || loadingOlder) return;
+    const first = messages[0];
+    if (!first) return;
+    setLoadingOlder(true);
+    try {
+      const page = await ds.listChatMessages(workspaceId, channel, { beforeId: first.id });
+      setState((s) => {
+        if (s.key !== key) return s;
+        const have = new Set(s.messages.map((m) => m.id));
+        return {
+          ...s,
+          messages: [...page.messages.filter((m) => !have.has(m.id)), ...s.messages].sort(byTime),
+          hasMore: page.hasMore,
+        };
+      });
+    } catch (e) {
+      setState((s) => ({ ...s, error: e instanceof Error ? e : new Error(String(e)) }));
+    } finally {
+      setLoadingOlder(false);
+    }
+  }, [ds, workspaceId, channel, key, messages, loadingOlder]);
+
+  const append = useCallback(
+    (m: ChatMessage) =>
+      setState((s) =>
+        s.key !== key || s.messages.some((x) => x.id === m.id)
+          ? s
+          : { ...s, messages: [...s.messages, m].sort(byTime) },
+      ),
+    [key],
+  );
+
+  return {
+    messages,
+    hasMore: state.key === key ? state.hasMore : false,
+    loading: state.key !== key || state.loading,
+    loadingOlder,
+    error: state.key === key ? state.error : null,
+    loadOlder,
+    reload: () => void fetchLatest(false),
+    append,
+  };
+}
+
+/** Agenti al lavoro (run in corso) per un canale: chi lavora su quel cliente, oppure sul workspace per `#squadra`. */
+export function useTypingAgents(workspaceId: Id | null, clientId: Id | null): AgentCatalogEntry[] {
+  const q = useQuery(workspaceId, ['runs'], (d) => d.listRuns(workspaceId as string), [workspaceId]);
+  return useMemo(() => {
+    const seen = new Set<string>();
+    const out: AgentCatalogEntry[] = [];
+    for (const v of q.data ?? []) {
+      if (v.run.status !== 'running' || (v.run.clientId ?? null) !== clientId) continue;
+      if (seen.has(v.run.agentSlug)) continue;
+      seen.add(v.run.agentSlug);
+      out.push(v.agent);
+    }
+    return out;
+  }, [q.data, clientId]);
+}
+
+/** Un fumetto sopra la testa di un eroe: l'ultimo messaggio che ha scritto, per qualche secondo. */
+export interface Bubble {
+  id: string;
+  text: string;
+  kind: ChatMessageKind;
+  agentSlug: string;
+  at: number;
+}
+
+const BUBBLE_MS = 9000;
+
+/**
+ * Fumetti della Caverna: segue i canali e, quando un agente scrive un messaggio nuovo (mai uno già presente al
+ * caricamento), lo mostra per qualche secondo sopra l'eroe. Una sola voce per agente.
+ */
+export function useChatBubbles(workspaceId: Id | null, ttlMs = BUBBLE_MS): Record<string, Bubble> {
+  const ds = useDataSource();
+  const [bubbles, setBubbles] = useState<Record<string, Bubble>>({});
+  useEffect(() => {
+    if (!workspaceId) return;
+    let off = false;
+    let primed = false;
+    let running = false;
+    let again = false;
+    const seen = new Map<string, number>();
+    const timers = new Set<ReturnType<typeof setTimeout>>();
+    const show = (b: Bubble) => {
+      setBubbles((cur) => ({ ...cur, [b.agentSlug]: b }));
+      const t = setTimeout(() => {
+        timers.delete(t);
+        setBubbles((cur) => {
+          if (cur[b.agentSlug]?.id !== b.id) return cur;
+          const { [b.agentSlug]: _gone, ...rest } = cur;
+          return rest;
+        });
+      }, ttlMs);
+      timers.add(t);
+    };
+    const check = async () => {
+      if (running) {
+        again = true;
+        return;
+      }
+      running = true;
+      try {
+        const channels: ChatChannelView[] = await ds.listChatChannels(workspaceId);
+        for (const c of channels) {
+          if (off || !c.lastMessageAt) continue;
+          const last = new Date(c.lastMessageAt).getTime();
+          const prev = seen.get(c.channel.key);
+          seen.set(c.channel.key, last);
+          if (!primed || (prev !== undefined && last <= prev)) continue;
+          const page = await ds.listChatMessages(workspaceId, c.channel.key, { limit: 6 });
+          const fresh = page.messages.filter(
+            (m) => m.author.type === 'agent' && new Date(m.createdAt).getTime() > (prev ?? 0),
+          );
+          const m = fresh[fresh.length - 1];
+          if (m && m.author.type === 'agent')
+            show({ id: m.id, text: m.text, kind: m.kind, agentSlug: m.author.agentSlug, at: Date.now() });
+        }
+        primed = true;
+      } catch {
+        /* i fumetti sono un di più: se la chat non risponde non si mostra nulla */
+      } finally {
+        running = false;
+        if (again && !off) {
+          again = false;
+          void check();
+        }
+      }
+    };
+    void check();
+    const unsub = ds.subscribe(workspaceId, 'chat', () => void check());
+    return () => {
+      off = true;
+      unsub();
+      for (const t of timers) clearTimeout(t);
+    };
+  }, [ds, workspaceId, ttlMs]);
+  return bubbles;
+}
+
+export { agentOf };
