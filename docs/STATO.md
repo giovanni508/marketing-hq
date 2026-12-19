@@ -114,6 +114,16 @@ _Chiuse nel blocco di integrazione (`feat/integrazione`, decisioni 36–55)._
 - Integrazione (architetto): superpowers:test-driven-development, superpowers:verification-before-completion.
 - Revisione dell'integrazione (architetto): superpowers:test-driven-development; documentazione ufficiale di Claude Code (hook, impostazioni, CLI, MCP) e prove dal vivo con il CLI 2.1.332.
 
+## ⏸️ RIPRESA DOPO IL LIMITE DI UTILIZZO (2026-12-19, limite azzerato alle 3:40 ora di Roma)
+
+`main` è verde (17 task di test, typecheck, lint, build). Tre lavori sono interrotti a metà; il lavoro non salvato sta nei worktree indicati:
+
+1. **Backend 2** — branch `feat/backend-2` (ultimo commit `e0a2fde`: schema completo Ajv del payload, canale legato a `params.body.type`, id legati, modifica coerente delle bozze, SMS nel gate di spesa, server Higgsfield per gli strumenti Meta). Worktree `.claude/worktrees/agent-ae52e749bab2246aa` (pulito). Restano da verificare/completare: stato "da verificare" per Meta, errori dentro il testo dei `tool_result`, impostazioni delle run senza plugin personali, `createLocalRuntime`, versione minima del CLI, job di pubblicazione dei post, repository chiesti dal frontend (`listRunEvents`, assegnazioni, devices, feedback, job_queue, `agent_options`, inviti, scadenza dei job senza computer adatto). Poi `git merge main`, test completi, revisione, merge.
+2. **Personaggi 3D** — branch `feat/3d-personaggi` (commit `76e88c9` colori delle postazioni dal catalogo e Caverna ricostruita; `231ad4c` **Nilo completo**, 0 compenetrazioni, 14.987 triangoli). Worktree `.claude/worktrees/agent-af1f1487573edf5d5` con modifiche non salvate a `anim_sets.py`, `check_clips.py`, `props.py`, `styles.py` e `blender/mira.blend` (Mira in corso). Restano: Mira, Orso, i 15 ritratti, le tavole del team, report e README. Tutti design originali (decisione 56).
+3. **Revisione di `feat/frontend-backend`** (commit `2807a84`, giro completo nel browser già passato) — il revisore stava correggendo nel worktree `.claude/worktrees/review-frontend-backend` (branch `review/frontend-backend`): modifiche non salvate a `apps/web/server/service.ts` e nuovo `apps/web/server/rpc-args.ts` (lista bianca e validazione degli argomenti dell'RPC, gateway che rifiuta senza utente). Riprendere la revisione da lì, finire i controlli di sicurezza dell'endpoint `/api/hq/rpc` e dell'SSE, poi merge.
+
+**Ordine di ripresa:** riprendere i tre subagent (in questa sessione con SendMessage, in una nuova sessione rilanciandoli con questi punti) → merge di `feat/backend-2` e `feat/frontend-backend` dopo revisione → Step 9 (evals dei pilota, giro end-to-end simulato, controllo a larghezza telefono) → README e documentazione (subagent `documentazione`, Haiku) → test con Giovanni sui collegamenti reali (vedi `docs/DOMANDE.md`).
+
 ## Prossimo passo esatto (aggiornato)
 
 1. Revisione di `review/integrazione` (secondo giro: guardia delle azioni) → merge su `main`.
