@@ -199,13 +199,21 @@ export async function enablePush(): Promise<PushStatus> {
   });
 }
 
-/** Toglie l'iscrizione di questo dispositivo dal server e dal browser; false se non ce n'era una. */
+/**
+ * Toglie l'iscrizione di questo dispositivo: nel browser SEMPRE (anche se il server non risponde), sul server con una
+ * richiesta fatta nello stesso momento, finché la sessione c'è. Se la richiesta al server fallisce l'errore sale dopo
+ * che il browser è già a posto. False se non c'era nessuna iscrizione.
+ */
 async function removeThisDevice(): Promise<boolean> {
   const reg = await registration(1500);
   const sub = await reg?.pushManager.getSubscription();
   if (!sub) return false;
-  await api<PushStatus>({ action: 'unsubscribe', endpoint: sub.endpoint });
-  await sub.unsubscribe();
+  const [server, browser] = await Promise.allSettled([
+    api<PushStatus>({ action: 'unsubscribe', endpoint: sub.endpoint }),
+    sub.unsubscribe(),
+  ]);
+  if (server.status === 'rejected') throw server.reason;
+  if (browser.status === 'rejected') throw browser.reason;
   return true;
 }
 
@@ -220,12 +228,11 @@ export async function unsubscribeThisDevice(timeoutMs = 3000): Promise<void> {
   try {
     await Promise.race([removeThisDevice(), new Promise((r) => setTimeout(r, timeoutMs))]);
   } catch {
-    /* senza rete o senza server il dispositivo resta iscritto: lo toglierà il 404/410 al prossimo invio */
+    /* nel browser l'iscrizione si è già tolta; senza rete o senza server resta solo la riga sul server, che il 404/410 al prossimo invio cancella */
   }
 }
 
 export const setPushPreferences = (patch: Partial<PushPreferences>): Promise<PushStatus> =>
   api<PushStatus>({ action: 'preferences', patch });
 
-export const sendPushTest = (): Promise<PushStatus & { sent: number; removed: number; failed: number }> =>
-  api({ action: 'test' });
+export const sendPushTest = (): Promise<PushStatus & { sent: number }> => api({ action: 'test' });

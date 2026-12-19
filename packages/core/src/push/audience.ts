@@ -49,8 +49,15 @@ export function mentionAudience(
   return members.filter((m) => set.has(m.userId) && m.userId !== authorUserId).map((m) => m.userId);
 }
 
-export function orderAudience(members: readonly PushMember[], launchedBy: Id | null): Id[] {
-  return launchedBy && members.some((m) => m.userId === launchedBy) ? [launchedBy] : [];
+/** Chi ha lanciato l'ordine, se è ancora nel workspace e può ancora operare sul cliente (assegnazione tolta = niente avviso). */
+export function orderAudience(
+  members: readonly PushMember[],
+  launchedBy: Id | null,
+  clientId: Id | null,
+): Id[] {
+  return launchedBy && members.some((m) => m.userId === launchedBy && isOperator(m, clientId))
+    ? [launchedBy]
+    : [];
 }
 
 /** Ora (0-23) in un fuso. */

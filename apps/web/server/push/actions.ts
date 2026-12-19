@@ -1,4 +1,9 @@
-import { type PushPreferences, PushPreferencesPatch, PushSubscriptionInput } from '@hq/core';
+import {
+  type PushPreferences,
+  PushPreferencesPatch,
+  PushSubscriptionInput,
+  PushTestRateLimitError,
+} from '@hq/core';
 import { z } from 'zod';
 import { DataError } from '../../src/data/types.ts';
 import type { Runtime } from '../runtime.ts';
@@ -69,8 +74,15 @@ export async function pushAction(rt: Runtime, userId: string, raw: unknown): Pro
       case 'test': {
         if (!rt.push.notifier)
           throw new DataError('blocked', 'Le notifiche non sono attive su questo server.');
-        const r = await rt.push.notifier.test(userId);
-        return { ...r, ...(await status(rt, userId)) };
+        let r: { sent: number };
+        try {
+          r = await rt.push.notifier.test(userId);
+        } catch (e) {
+          if (e instanceof PushTestRateLimitError) throw new DataError('conflict', e.message);
+          throw e;
+        }
+        // solo "quante sono partite": distinguere gli errori (scaduta, rifiutata, irraggiungibile) servirebbe a sondare la rete
+        return { sent: r.sent, ...(await status(rt, userId)) };
       }
     }
   } catch (e) {

@@ -1,4 +1,10 @@
-import type { PushPayload, PushSender, PushSendResult, PushSubscriptionRecord } from '@hq/core';
+import {
+  isAllowedPushEndpoint,
+  type PushPayload,
+  type PushSender,
+  type PushSendResult,
+  type PushSubscriptionRecord,
+} from '@hq/core';
 import webpush from 'web-push';
 import type { VapidKeys } from './vapid.ts';
 
@@ -20,7 +26,7 @@ export interface WebPushLib {
 export const PUSH_TTL_SECONDS = 60 * 60;
 
 /**
- * Invio con `web-push` (MIT, gratis: i servizi push dei browser non costano). Il contenuto è cifrato dalla libreria con
+ * Invio con `web-push` (MPL-2.0, gratis: i servizi push dei browser non costano). Il contenuto è cifrato dalla libreria con
  * le chiavi del browser. Un errore non riporta mai endpoint, chiavi o risposta del servizio: solo il codice HTTP.
  */
 export class WebPushSender implements PushSender {
@@ -36,6 +42,9 @@ export class WebPushSender implements PushSender {
     sub: Pick<PushSubscriptionRecord, 'endpoint' | 'p256dh' | 'auth'>,
     payload: PushPayload,
   ): Promise<PushSendResult> {
+    // difesa in più (l'endpoint è già vincolato in Zod e nel DB): un indirizzo che non sia un servizio push noto non si
+    // contatta mai, e l'iscrizione si considera scaduta (si cancella)
+    if (!isAllowedPushEndpoint(sub.endpoint)) return { ok: false, gone: true };
     // solo i campi della notifica, nient'altro: anche se il chiamante passasse un oggetto più ricco
     const body = JSON.stringify({
       title: payload.title,

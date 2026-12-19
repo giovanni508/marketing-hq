@@ -290,7 +290,7 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
                 : dataDir === null
                   ? null
                   : join(dirname(dataDir), 'vapid.json'),
-            simulated: true,
+            simulated: isSimulatedMode(),
             onLog: (l) => console.warn('[hq]', l),
           });
   const pushSender: PushSender | null =

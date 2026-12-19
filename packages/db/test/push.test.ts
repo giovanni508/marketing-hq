@@ -83,6 +83,40 @@ describe('iscrizioni (RLS)', () => {
     expect(await errorOf(badKey)).toMatch(/check constraint/);
   });
 
+  it('il DB ammette solo i servizi push noti, porta 443, niente IP (SSRF)', async () => {
+    const call = (endpoint: string) =>
+      db.asUser(U.giovanni, (tx) =>
+        tx.query(`select * from public.register_push_subscription($1, $2, $3)`, [
+          endpoint,
+          KEYS.p256dh,
+          KEYS.auth,
+        ]),
+      );
+    for (const e of [
+      'https://127.0.0.1:6379/x',
+      'https://localhost:3100/api',
+      'https://169.254.169.254/latest/meta-data/',
+      'https://10.0.0.5/',
+      'https://[::1]/x',
+      'https://0x7f000001/x',
+      'https://fcm.googleapis.com:8443/x',
+      'https://fcm.googleapis.com@evil.example/x',
+      'https://fcm.googleapis.com.evil.example/x',
+      'https://push.apple.com/x',
+    ])
+      expect(await errorOf(call(e)), e).toMatch(/check constraint/);
+    for (const e of [
+      'https://fcm.googleapis.com/fcm/send/ok1',
+      'https://fcm.googleapis.com:443/fcm/send/ok2',
+      'https://updates.push.services.mozilla.com/wpush/v2/ok3',
+      'https://web.push.apple.com/ok4',
+      'https://db5p.notify.windows.com/?token=ok5',
+    ]) {
+      await call(e);
+      await repo(U.giovanni).unsubscribe(e);
+    }
+  });
+
   it('la RPC senza sessione è rifiutata; max 10 dispositivi per persona (restano i più recenti)', async () => {
     const anon = db.asService((tx) =>
       tx.query(`select * from public.register_push_subscription($1, $2, $3)`, [

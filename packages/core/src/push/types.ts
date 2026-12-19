@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { Id } from '../contracts/common.ts';
+import { isAllowedPushEndpoint } from './endpoint.ts';
 
 /**
  * Notifiche push (Web Push standard, VAPID): tipi e porte. Non fa parte dei contratti 1.x (`contracts/`): sono tipi
@@ -19,7 +20,7 @@ export const PUSH_KIND_LABEL: Record<PushKind, string> = {
   mention: 'Qualcuno mi menziona in chat',
 };
 
-/** Ora (0-23, fuso del workspace) di inizio e fine del silenzio notturno. */
+/** Ora (0-23, ora di Roma: il fuso è fisso, `Europe/Rome`) di inizio e fine del silenzio notturno. */
 const Hour = z.number().int().min(0).max(23);
 
 /** Scelte di una persona (valgono per tutti i suoi dispositivi). Tutto acceso di default, silenzio notturno spento. */
@@ -61,14 +62,10 @@ export const PushSubscriptionInput = z.object({
   endpoint: z
     .string()
     .max(2048)
-    .refine((s) => {
-      try {
-        const u = new URL(s);
-        return u.protocol === 'https:' && !u.username && !u.password;
-      } catch {
-        return false;
-      }
-    }, 'endpoint non valido (serve un indirizzo https)'),
+    .refine(
+      isAllowedPushEndpoint,
+      'endpoint non valido (solo i servizi push dei browser, https sulla porta 443)',
+    ),
   keys: z.object({ p256dh: base64url, auth: base64url }),
   /** Etichetta del dispositivo ("Chrome su Android"): solo per riconoscerlo, mai un identificativo. */
   label: z.string().max(80).optional(),

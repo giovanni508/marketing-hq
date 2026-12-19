@@ -16,8 +16,13 @@
 create table public.push_subscriptions (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references auth.users (id) on delete cascade,
+  -- solo i servizi push noti, https sulla porta 443, nessun IP: il server fa una POST verso questo indirizzo a ogni
+  -- notifica, un indirizzo qualsiasi sarebbe un SSRF. Stessa regola di `PUSH_ENDPOINT_PATTERN` (packages/core/src/push/endpoint.ts).
   endpoint text not null unique
-    check (char_length(endpoint) <= 2048 and endpoint ~ '^https://[^@/\s]+/[^\s]*$'),
+    check (
+      char_length(endpoint) <= 2048
+      and endpoint ~ '^https://(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|([a-z0-9-]+\.)+push\.apple\.com|([a-z0-9-]+\.)+notify\.windows\.com)(:443)?/[^\s\\]*$'
+    ),
   p256dh text not null check (p256dh ~ '^[A-Za-z0-9_-]{8,255}={0,2}$'),
   auth text not null check (auth ~ '^[A-Za-z0-9_-]{8,255}={0,2}$'),
   label text check (label is null or char_length(label) <= 80),
@@ -78,8 +83,8 @@ create trigger push_preferences_stamp before update on public.push_preferences
   for each row execute function private.push_preferences_stamp();
 
 -- -----------------------------------------------------------------------------
--- Iscrizione di un dispositivo (della persona che chiama). Un endpoint già registrato passa a chi lo registra adesso
--- (stesso browser, account cambiato); al massimo 10 dispositivi per persona (i più vecchi escono).
+-- Iscrizione di un dispositivo (della persona che chiama). ATTENZIONE: un endpoint già registrato da un'altra persona
+-- SPOSTA l'iscrizione su chi lo registra adesso (stesso browser, account cambiato: la precedente smette di ricevere); al massimo 10 dispositivi per persona (i più vecchi escono).
 -- -----------------------------------------------------------------------------
 create function public.register_push_subscription(
   p_endpoint text, p_p256dh text, p_auth text, p_label text default null

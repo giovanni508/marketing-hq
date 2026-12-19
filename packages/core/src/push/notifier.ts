@@ -31,10 +31,45 @@ export interface PushNotifierOptions {
   onLog?: (line: string) => void;
 }
 
+/** Perché una persona è tra i destinatari: serve per ripetere la verifica quando la finestra anti-raffica si chiude. */
+interface Basis {
+  workspaceId: Id;
+  clientId: Id | null;
+  requiresCapo: boolean;
+}
+
 interface Window {
   pending: number;
   clientName: string | null;
+  basis: Basis;
   cancel: () => void;
+}
+
+/** Regole di `audience.ts` per una sola persona, su membri e assegnazioni riletti adesso. */
+function stillEligible(topic: PushTopic, members: PushMember[], userId: Id, b: Basis): boolean {
+  switch (topic) {
+    case 'draft':
+      return draftDeciders(members, b.clientId, b.requiresCapo).includes(userId);
+    case 'question':
+    case 'alert':
+      return alertAudience(members, b.clientId).includes(userId);
+    case 'mention':
+      return mentionAudience(members, [userId], null).includes(userId);
+    case 'order_done':
+    case 'order_failed':
+      return orderAudience(members, userId, b.clientId).includes(userId);
+  }
+}
+
+/** Una notifica di prova ogni 30 secondi e al massimo 10 all'ora, per persona. */
+export const PUSH_TEST_MIN_GAP_MS = 30_000;
+export const PUSH_TEST_PER_HOUR = 10;
+
+export class PushTestRateLimitError extends Error {
+  constructor() {
+    super('Troppe prove ravvicinate: riprova tra qualche secondo.');
+    this.name = 'PushTestRateLimitError';
+  }
 }
 
 export interface PushStats {
@@ -43,6 +78,8 @@ export interface PushStats {
   failed: number;
   skippedPrefs: number;
   skippedQuiet: number;
+  /** Avvisi raggruppati non inviati perché la persona, nel frattempo, non è più tra i destinatari. */
+  skippedAudience: number;
 }
 
 /**
@@ -50,7 +87,14 @@ export interface PushStats {
  * Non legge mai il testo di bozze e messaggi per comporre l'avviso (`buildPushPayload` non lo riceve nemmeno).
  */
 export class PushNotifier {
-  readonly stats: PushStats = { sent: 0, removed: 0, failed: 0, skippedPrefs: 0, skippedQuiet: 0 };
+  readonly stats: PushStats = {
+    sent: 0,
+    removed: 0,
+    failed: 0,
+    skippedPrefs: 0,
+    skippedQuiet: 0,
+    skippedAudience: 0,
+  };
   private readonly d: PushDirectory;
   private readonly sender: PushSender;
   private readonly clock: PushClock;
@@ -58,6 +102,7 @@ export class PushNotifier {
   private readonly tz: string;
   private readonly log: (line: string) => void;
   private readonly windows = new Map<string, Window>();
+  private readonly tests = new Map<Id, number[]>();
   private readonly inflight = new Set<Promise<unknown>>();
   private off: Unsubscribe | null = null;
 
@@ -103,13 +148,32 @@ export class PushNotifier {
     this.windows.clear();
   }
 
-  /** Notifica di prova ai dispositivi di una persona (nessuna scelta, silenzio o finestra: lo ha chiesto lei adesso). */
+  /**
+   * Notifica di prova ai dispositivi di una persona (nessuna scelta, silenzio o finestra: lo ha chiesto lei adesso).
+   * Limitata per persona (`PushTestRateLimitError`): senza limite sarebbe un modo per far partire richieste a ripetizione.
+   */
   async test(userId: Id): Promise<{ sent: number; removed: number; failed: number }> {
-    const out = { sent: 0, removed: 0, failed: 0 };
-    for (const sub of await this.d.subscriptions([userId])) {
-      const r = await this.send(sub, buildTestPushPayload());
-      out[r === 'ok' ? 'sent' : r === 'gone' ? 'removed' : 'failed']++;
+    const now = this.clock.now();
+    const recent = (this.tests.get(userId) ?? []).filter((t) => now - t < 3_600_000);
+    const last = recent.at(-1);
+    if ((last !== undefined && now - last < PUSH_TEST_MIN_GAP_MS) || recent.length >= PUSH_TEST_PER_HOUR) {
+      this.tests.set(userId, recent);
+      throw new PushTestRateLimitError();
     }
+    this.tests.set(userId, [...recent, now]);
+    const out = { sent: 0, removed: 0, failed: 0 };
+    const subs = await this.d.subscriptions([userId]);
+    const results = await Promise.allSettled(subs.map((sub) => this.send(sub, buildTestPushPayload())));
+    for (const r of results)
+      out[
+        r.status === 'fulfilled'
+          ? r.value === 'ok'
+            ? 'sent'
+            : r.value === 'gone'
+              ? 'removed'
+              : 'failed'
+          : 'failed'
+      ]++;
     return out;
   }
 
@@ -124,6 +188,7 @@ export class PushNotifier {
           p.clientId,
           new Map(draftDeciders(members, p.clientId, p.requiresCapo).map((u) => [u, ['draft' as PushTopic]])),
           { draftId: p.draftId },
+          p.requiresCapo,
         );
         return;
       }
@@ -137,7 +202,7 @@ export class PushNotifier {
           for (const u of alertAudience(members, m.clientId)) add(u, m.kind);
         const mentioned = m.mentions.flatMap((x) => (x.type === 'person' ? [x.userId] : []));
         for (const u of mentionAudience(members, mentioned, authorUser)) add(u, 'mention');
-        await this.plan(event.workspaceId, m.clientId, plan, { channel: m.channel });
+        await this.plan(event.workspaceId, m.clientId, plan, { channel: m.channel }, false);
         return;
       }
       case 'run.finished':
@@ -154,12 +219,13 @@ export class PushNotifier {
           event.workspaceId,
           p.clientId,
           new Map(
-            orderAudience(members, launcher).map((u) => [
+            orderAudience(members, launcher, p.clientId).map((u) => [
               u,
               [failed ? 'order_failed' : 'order_done'] as PushTopic[],
             ]),
           ),
           { runId: p.runId },
+          false,
         );
         return;
       }
@@ -177,8 +243,11 @@ export class PushNotifier {
     clientId: Id | null,
     candidates: Map<Id, PushTopic[]>,
     target: { draftId?: Id; channel?: string; runId?: Id },
+    requiresCapo: boolean,
   ): Promise<void> {
     if (candidates.size === 0) return;
+    const basis: Basis = { workspaceId, clientId, requiresCapo };
+    const jobs: Promise<void>[] = [];
     const users = [...candidates.keys()];
     const [prefs, subs] = await Promise.all([this.d.preferences(users), this.d.subscriptions(users)]);
     const withDevice = new Set(subs.map((s) => s.userId));
@@ -193,35 +262,32 @@ export class PushNotifier {
       }
       if (clientName === undefined)
         clientName = clientId ? await this.d.clientName(workspaceId, clientId) : null;
-      await this.offer(userId, topic, clientId, clientName ?? null, target);
+      jobs.push(this.offer(userId, topic, clientName ?? null, basis, target));
     }
+    // gli invii a persone e dispositivi diversi partono insieme: uno lento non ritarda gli altri
+    await Promise.allSettled(jobs);
   }
 
   private async offer(
     userId: Id,
     topic: PushTopic,
-    clientId: Id | null,
     clientName: string | null,
+    basis: Basis,
     target: { draftId?: Id; channel?: string; runId?: Id },
   ): Promise<void> {
-    const key = `${userId}|${topic}|${clientId ?? '-'}`;
+    const key = `${userId}|${topic}|${basis.clientId ?? '-'}`;
     const w = this.windows.get(key);
     if (w) {
       w.pending++;
+      w.basis = basis;
       return;
     }
-    this.open(key, userId, topic, clientId, clientName);
-    await this.deliver(userId, topic, clientId, clientName, 1, target);
+    this.open(key, userId, topic, clientName, basis);
+    await this.deliver(userId, topic, basis.clientId, clientName, 1, target);
   }
 
-  private open(
-    key: string,
-    userId: Id,
-    topic: PushTopic,
-    clientId: Id | null,
-    clientName: string | null,
-  ): void {
-    const w: Window = { pending: 0, clientName, cancel: () => undefined };
+  private open(key: string, userId: Id, topic: PushTopic, clientName: string | null, basis: Basis): void {
+    const w: Window = { pending: 0, clientName, basis, cancel: () => undefined };
     w.cancel = this.clock.after(this.windowMs, () => {
       const cur = this.windows.get(key);
       if (cur !== w) return;
@@ -231,8 +297,19 @@ export class PushNotifier {
       }
       const n = w.pending;
       w.pending = 0;
-      this.open(key, userId, topic, clientId, clientName);
-      void this.track(this.deliver(userId, topic, clientId, clientName, n, {}));
+      // chiusa la finestra si rileggono ruolo e assegnazioni: chi nel frattempo è uscito o ha perso il cliente non riceve
+      void this.track(
+        (async () => {
+          const members = await this.d.members(w.basis.workspaceId);
+          if (!stillEligible(topic, members, userId, w.basis)) {
+            this.windows.delete(key);
+            this.stats.skippedAudience++;
+            return;
+          }
+          this.open(key, userId, topic, clientName, w.basis);
+          await this.deliver(userId, topic, w.basis.clientId, clientName, n, {});
+        })(),
+      );
     });
     this.windows.set(key, w);
   }
@@ -256,10 +333,12 @@ export class PushNotifier {
       return;
     }
     const payload = buildPushPayload({ topic, clientId, clientName, count, target });
-    for (const sub of await this.d.subscriptions([userId])) {
-      const r = await this.send(sub, payload);
-      if (r === 'ok') this.stats.sent++;
-      else if (r === 'gone') this.stats.removed++;
+    const subs = await this.d.subscriptions([userId]);
+    const results = await Promise.allSettled(subs.map((sub) => this.send(sub, payload)));
+    for (const r of results) {
+      const v = r.status === 'fulfilled' ? r.value : 'failed';
+      if (v === 'ok') this.stats.sent++;
+      else if (v === 'gone') this.stats.removed++;
       else this.stats.failed++;
     }
   }

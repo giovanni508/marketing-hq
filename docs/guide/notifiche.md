@@ -14,7 +14,7 @@ L'avviso dice solo il tipo e il cliente, per esempio «Bozza da decidere · Pale
 ## Accenderle (ognuno per sé)
 
 1. Apri **Team** nell'app. Nel riquadro **Notifiche sul telefono** tocca **Attiva le notifiche** e consenti quando il browser lo chiede. Non si attivano mai da sole.
-2. Scegli **quali ricevere** (bozze, domande e problemi, ordini a Zeno, menzioni) e, se vuoi, il **silenzio notturno** (ora di Roma; gli avvisi arrivati in quelle ore non si recuperano, restano nell'app).
+2. Scegli **quali ricevere** (bozze, domande e problemi, ordini a Zeno, menzioni) e, se vuoi, il **silenzio notturno** (ora di Roma; gli avvisi in quelle ore **vengono scartati**, non arrivano dopo: li trovi comunque nell'app).
 3. **Invia una prova** per controllare che arrivi.
 4. Per spegnerle: **Spegni su questo dispositivo**. Anche **Esci** dall'app toglie le notifiche da quel dispositivo.
 
@@ -59,5 +59,8 @@ Se il browser dice «permesso negato» lo hai bloccato una volta: riattivalo dal
 ## Cosa sapere
 
 - Gli avvisi partono dal server di HQ Lab: avvisa solo mentre il server gira (in anteprima, finché il computer e l'app sono accesi).
+- Se accedi con un altro account dallo stesso browser e attivi le notifiche, quel dispositivo passa al nuovo account: la persona di prima smette di riceverle lì.
+- Funzionano solo con i servizi push dei browser (Chrome, Edge, Firefox, Safari): altri indirizzi vengono rifiutati.
+- La prova si può fare una volta ogni 30 secondi (10 all'ora).
 - Ogni persona vede e gestisce solo i propri dispositivi. Se un dispositivo non esiste più, il servizio push risponde 404/410 e HQ Lab lo toglie da solo.
 - Quanto ai dati: nel database stanno solo l'indirizzo di consegna del dispositivo e le sue chiavi pubbliche (il browser le ha già date al servizio push) e le tue scelte. Mai la chiave privata.

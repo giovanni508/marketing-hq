@@ -61,9 +61,13 @@ describe('chi riceve cosa', () => {
   });
 
   it('ordine a Zeno: solo chi lo ha lanciato (e solo se è nel workspace)', () => {
-    expect(orderAudience(members, U.socio)).toEqual([U.socio]);
-    expect(orderAudience(members, null)).toEqual([]);
-    expect(orderAudience(members, '00000000-0000-4000-8000-0000000000ff')).toEqual([]);
+    expect(orderAudience(members, U.socio, CLIENT)).toEqual([U.socio]);
+    expect(orderAudience(members, null, CLIENT)).toEqual([]);
+    expect(orderAudience(members, '00000000-0000-4000-8000-0000000000ff', CLIENT)).toEqual([]);
+    // assegnazione tolta (o cliente non suo): niente avviso; il Viewer non opera
+    expect(orderAudience(members, U.socio, OTHER_CLIENT)).toEqual([]);
+    expect(orderAudience(members, U.ospite, null)).toEqual([]);
+    expect(orderAudience(members, U.giovanni, OTHER_CLIENT)).toEqual([U.giovanni]);
   });
 });
 
@@ -161,6 +165,50 @@ describe('silenzio notturno', () => {
     expect(inQuietHours(day, at(15))).toBe(false);
     expect(inQuietHours({ ...night, quietEnabled: false }, at(23))).toBe(false);
     expect(inQuietHours({ quietEnabled: true, quietFrom: 5, quietTo: 5 }, at(5))).toBe(false);
+  });
+});
+
+describe('endpoint: solo i servizi push noti (niente SSRF)', () => {
+  const keys = {
+    p256dh: 'BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM',
+    auth: 'tBHItJI5svbpez7KI4CCXg',
+  };
+  const ok = (endpoint: string) => PushSubscriptionInput.safeParse({ endpoint, keys }).success;
+  it('ammessi: FCM, Mozilla, Apple, WNS, anche con :443', () => {
+    for (const e of [
+      'https://fcm.googleapis.com/fcm/send/abc',
+      'https://fcm.googleapis.com:443/fcm/send/abc',
+      'https://updates.push.services.mozilla.com/wpush/v2/abc',
+      'https://web.push.apple.com/QAb',
+      'https://api.sandbox.push.apple.com/3/device/x',
+      'https://db5p.notify.windows.com/?token=abc',
+    ])
+      expect(ok(e), e).toBe(true);
+  });
+  it('rifiutati: interni, IP in ogni forma, porte, utente nell\u2019indirizzo, domini che lo imitano', () => {
+    for (const e of [
+      'https://127.0.0.1:6379/x',
+      'https://localhost:3100/api/hq/rpc',
+      'https://169.254.169.254/latest/meta-data/',
+      'https://10.0.0.5/',
+      'https://[::1]/x',
+      'https://0x7f000001/x',
+      'https://2130706433/x',
+      'https://fcm.googleapis.com:8443/x',
+      'https://fcm.googleapis.com:6379/x',
+      'https://fcm.googleapis.com@evil.example/x',
+      'https://evil.example\\@fcm.googleapis.com/x',
+      'https://fcm.googleapis.com.evil.example/x',
+      'https://evilfcm.googleapis.com/x',
+      'https://push.apple.com/x',
+      'https://evil.com/.push.apple.com/x',
+      'https://notify.windows.com/x',
+      'https://FCM.googleapis.com/x',
+      'http://fcm.googleapis.com/x',
+      'https://fcm.googleapis.com',
+      'https://fcm.googleapis.com/x y',
+    ])
+      expect(ok(e), e).toBe(false);
   });
 });
 
@@ -472,6 +520,76 @@ describe('PushNotifier', () => {
       expect(t.to(U.giovanni)).toHaveLength(2);
     });
 
+    it('chiusa la finestra si rileggono i permessi: il Manager tolto dal workspace non riceve il riepilogo', async () => {
+      const t = setup();
+      await t.bus.publish(draftEvent(false));
+      await t.bus.publish(draftEvent(false));
+      expect(t.to(U.socio)).toHaveLength(1);
+      t.dir.membersByWs.set(
+        WS,
+        members.filter((m) => m.userId !== U.socio),
+      );
+      t.clock.advance(5 * 60_000);
+      await t.notifier.idle();
+      expect(t.to(U.socio)).toHaveLength(1);
+      expect(t.to(U.giovanni)).toHaveLength(4); // il Capo resta destinatario
+      expect(t.notifier.stats.skippedAudience).toBe(1);
+    });
+
+    it('il Manager senza più il cliente assegnato non riceve il riepilogo delle domande', async () => {
+      const t = setup();
+      await t.bus.publish(chatEvent({}));
+      await t.bus.publish(chatEvent({ id: '00000000-0000-4000-8000-0000000000b2' }));
+      t.dir.membersByWs.set(
+        WS,
+        members.map((m) => (m.userId === U.socio ? { ...m, assignedClientIds: [] } : m)),
+      );
+      t.clock.advance(5 * 60_000);
+      await t.notifier.idle();
+      expect(t.to(U.socio)).toHaveLength(1);
+      expect(t.to(U.operatore)).toHaveLength(2);
+    });
+
+    it('chi ha lanciato l\u2019ordine e perde il cliente non riceve il riepilogo; chi esce non riceve le menzioni', async () => {
+      const t = setup();
+      t.dir.launchers.set(RUN, U.socio);
+      const fin = () =>
+        makeEvent(
+          'run.finished',
+          WS,
+          { type: 'system' },
+          {
+            runId: RUN,
+            agentSlug: 'nick-fury',
+            clientId: CLIENT,
+            status: 'succeeded',
+            durationMs: 1,
+            costEur: 0,
+          },
+        );
+      await t.bus.publish(fin());
+      await t.bus.publish(fin());
+      const mention = (id: string) =>
+        chatEvent({
+          id,
+          kind: 'human',
+          author: { type: 'person', userId: U.giovanni },
+          mentions: [{ type: 'person', userId: U.operatore, label: 'Op' }],
+        });
+      await t.bus.publish(mention('00000000-0000-4000-8000-0000000000b3'));
+      await t.bus.publish(mention('00000000-0000-4000-8000-0000000000b4'));
+      t.dir.membersByWs.set(
+        WS,
+        members
+          .filter((m) => m.userId !== U.operatore)
+          .map((m) => (m.userId === U.socio ? { ...m, assignedClientIds: [] } : m)),
+      );
+      t.clock.advance(5 * 60_000);
+      await t.notifier.idle();
+      expect(t.to(U.socio)).toHaveLength(1);
+      expect(t.to(U.operatore)).toHaveLength(1);
+    });
+
     it('close() ferma i timer', async () => {
       const t = setup();
       await t.bus.publish(draftEvent(true));
@@ -513,6 +631,36 @@ describe('PushNotifier', () => {
       expect(t.sender.sent.length).toBe(3);
       expect(t.notifier.stats.failed).toBe(1);
     });
+  });
+
+  it('i dispositivi di una persona si servono in parallelo: uno lento non ritarda gli altri', async () => {
+    const t = setup();
+    const started: string[] = [];
+    const release: Array<() => void> = [];
+    t.sender.send = (sub) => {
+      started.push(sub.endpoint);
+      return new Promise((r) => release.push(() => r({ ok: true })));
+    };
+    const pending = t.bus.publish(draftEvent(true));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(started).toHaveLength(2); // i due dispositivi del Capo sono partiti insieme, prima che il primo finisse
+    for (const r of release) r();
+    await pending;
+  });
+
+  it('la prova ha un limite: una ogni 30 secondi e 10 all\u2019ora per persona', async () => {
+    const t = setup();
+    await t.notifier.test(U.giovanni);
+    await expect(t.notifier.test(U.giovanni)).rejects.toThrow(/Troppe prove/);
+    await t.notifier.test(U.socio); // altre persone non sono toccate
+    for (let i = 0; i < 9; i++) {
+      t.clock.advance(31_000);
+      await t.notifier.test(U.giovanni);
+    }
+    t.clock.advance(31_000);
+    await expect(t.notifier.test(U.giovanni)).rejects.toThrow(/Troppe prove/);
+    t.clock.advance(3_600_000);
+    await expect(t.notifier.test(U.giovanni)).resolves.toBeTruthy();
   });
 
   it('ordine fermato da una persona (cancelled): nessun avviso; prova: arriva a tutti i dispositivi, fuori da scelte e silenzio', async () => {

@@ -1,4 +1,5 @@
 export * from './audience.ts';
+export * from './endpoint.ts';
 export * from './fakes.ts';
 export * from './notifier.ts';
 export * from './paths.ts';

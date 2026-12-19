@@ -1,5 +1,12 @@
-import { describe, expect, it } from 'vitest';
-import { deviceLabel, isIos, type PushEnv, pushSupport, urlBase64ToUint8Array } from './push.ts';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  deviceLabel,
+  isIos,
+  type PushEnv,
+  pushSupport,
+  unsubscribeThisDevice,
+  urlBase64ToUint8Array,
+} from './push.ts';
 
 const IPHONE =
   'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1';
@@ -68,5 +75,49 @@ describe('aiuti', () => {
     expect(b.byteLength).toBe(65);
     expect(b[0]).toBe(4); // punto non compresso
     expect(Array.from(urlBase64ToUint8Array('_-8'))).toEqual([255, 239]);
+  });
+});
+
+describe('logout: disiscrizione di questo dispositivo', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const setup = (fetchImpl: () => Promise<unknown>) => {
+    const unsubscribe = vi.fn(async () => true);
+    const sub = { endpoint: 'https://fcm.googleapis.com/fcm/send/x', unsubscribe };
+    vi.stubGlobal('navigator', {
+      serviceWorker: {
+        getRegistration: async () => ({ active: {}, pushManager: { getSubscription: async () => sub } }),
+        ready: new Promise(() => undefined),
+      },
+    });
+    const fetchMock = vi.fn(fetchImpl);
+    vi.stubGlobal('fetch', fetchMock);
+    return { unsubscribe, fetchMock };
+  };
+
+  it('toglie l\u2019iscrizione nel browser e avvisa il server', async () => {
+    const { unsubscribe, fetchMock } = setup(
+      async () => new Response(JSON.stringify({ result: {} }), { status: 200 }),
+    );
+    await unsubscribeThisDevice();
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
+    expect(
+      JSON.parse((fetchMock.mock.calls[0] as unknown as [string, { body: string }])[1].body),
+    ).toMatchObject({
+      action: 'unsubscribe',
+    });
+  });
+
+  it('se il server non risponde l\u2019iscrizione nel browser si toglie lo stesso e l\u2019uscita non si blocca', async () => {
+    const { unsubscribe } = setup(async () => {
+      throw new Error('rete caduta');
+    });
+    await expect(unsubscribeThisDevice()).resolves.toBeUndefined();
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
+  });
+
+  it('se il server risponde con un errore (sessione già persa) idem', async () => {
+    const { unsubscribe } = setup(async () => new Response('{}', { status: 403 }));
+    await expect(unsubscribeThisDevice()).resolves.toBeUndefined();
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
   });
 });

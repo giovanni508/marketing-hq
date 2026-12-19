@@ -447,6 +447,45 @@ describe('notifiche push (runtime simulato, route /api/hq/push)', () => {
     expect(r.sent).toBe(1);
     expect(sent()).toHaveLength(1);
     expect(sent()[0]).toMatchObject({ user: 'manager', payload: { kind: 'test', url: '/team' } });
+    // la risposta dice solo quante sono partite, non il tipo di errore
+    expect(Object.keys(r)).not.toContain('removed');
+    expect(Object.keys(r)).not.toContain('failed');
+    // e la prova ha un limite di frequenza
+    const again = await call({ action: 'test' }, { uid: U.socio });
+    expect(again.status).toBe(409);
+    expect(JSON.stringify(await again.json())).toMatch(/Troppe prove/);
+    clock.advance(31_000);
+  });
+
+  it('endpoint interni rifiutati dalla route (niente SSRF) e mai contattati dall\u2019invio', async () => {
+    for (const endpoint of [
+      'https://127.0.0.1:6379/x',
+      'https://localhost:3100/api/hq/rpc',
+      'https://169.254.169.254/latest/meta-data/',
+      'https://[::1]/x',
+      'https://0x7f000001/x',
+      'https://fcm.googleapis.com:6379/x',
+    ])
+      expect(
+        (await call({ action: 'subscribe', subscription: { endpoint, keys: KEYS } }, { uid: U.giovanni }))
+          .status,
+        endpoint,
+      ).toBe(400);
+    expect((await ok<{ devices: number }>({ action: 'status' }, U.giovanni)).devices).toBeGreaterThanOrEqual(
+      0,
+    );
+    // anche una riga già nel DB (prima del vincolo) non viene contattata
+    let calls = 0;
+    const s = new WebPushSender(
+      { publicKey: 'P', privateKey: 'K', subject: 'mailto:a@b.it', source: 'memory' },
+      { sendNotification: async () => void calls++ },
+    );
+    const r = await s.send(
+      { endpoint: 'https://127.0.0.1:6379/x', p256dh: KEYS.p256dh, auth: KEYS.auth },
+      { title: 't', body: 'b', url: '/x', tag: 't', kind: 'draft' },
+    );
+    expect(calls).toBe(0);
+    expect(r).toEqual({ ok: false, gone: true });
   });
 
   it('iscrizione scaduta (410) cancellata dal DB; un errore passeggero no', async () => {
@@ -454,10 +493,10 @@ describe('notifiche push (runtime simulato, route /api/hq/push)', () => {
     sender.respond = (e) =>
       e.endsWith('/operatore') ? { ok: false, gone: true, status: 410 } : { ok: true };
     await ok({ action: 'preferences', patch: { quietEnabled: false } }, U.socio);
-    expect((await ok<{ removed: number }>({ action: 'test' }, U.operatore)).removed).toBe(1);
+    expect((await ok<{ sent: number }>({ action: 'test' }, U.operatore)).sent).toBe(0);
     expect((await ok<{ devices: number }>({ action: 'status' }, U.operatore)).devices).toBe(0);
     sender.respond = () => ({ ok: false, gone: false, status: 503 });
-    expect((await ok<{ failed: number }>({ action: 'test' }, U.socio)).failed).toBe(1);
+    expect((await ok<{ sent: number }>({ action: 'test' }, U.socio)).sent).toBe(0);
     expect((await ok<{ devices: number }>({ action: 'status' }, U.socio)).devices).toBe(1);
     sender.respond = () => ({ ok: true });
   });
