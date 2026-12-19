@@ -87,7 +87,7 @@ export function budgetRebalanceIssues(payload: JsonValue): string[] {
       issues.push(
         `${at}: la variazione reale da ${fmt(before)} € a ${fmt(after)} € è ${fmt(real)}%, oltre il limite di ±${MAX_BUDGET_CHANGE_PERCENT}%`,
       );
-    if (Math.abs(real - declared) > PERCENT_TOLERANCE)
+    if (Math.abs(real - declared) > PERCENT_TOLERANCE + 1e-9)
       issues.push(
         `${at}: variazione_percentuale dichiarata ${fmt(declared)}% ma da ${fmt(before)} € a ${fmt(after)} € è ${fmt(real)}% (ricalcolata in codice)`,
       );
@@ -270,6 +270,8 @@ export function checkDraftSemantics(
   // Costo: dal listino se conosce tutte le voci, altrimenti dai costi dichiarati per voce, altrimenti dalla stima.
   let costUnknown = false;
   let computed: number | null = null;
+  /** Somma del listino non arrotondata: il tetto si confronta con questa (10,004 € non sta sotto 10 €). */
+  let computedRaw: number | null = null;
   if (ex.voices.length > 0) {
     let sum = 0;
     let known = Boolean(opts.pricer);
@@ -286,9 +288,12 @@ export function checkDraftSemantics(
         costUnknown = true;
       } else sum += r.eur;
     }
-    if (known) computed = round2(sum);
+    if (known) {
+      computed = round2(sum);
+      computedRaw = sum;
+    }
     // se il listino non conosce una voce la stima è sconosciuta per intero
-    if (costUnknown) computed = null;
+    if (costUnknown) computed = computedRaw = null;
   }
   const declaredVoices =
     ex.voiceCosts && ex.voices.length > 0 && ex.voices.every((v) => v.declaredEur != null)
@@ -314,20 +319,23 @@ export function checkDraftSemantics(
     issues.push(
       `il costo dichiarato (${fmt(shown)} €) è sotto quello ricalcolato dal listino (${fmt(computed)} €)`,
     );
+  // dopo la creazione la stima salvata è già quella ricalcolata (Runner): nessun margine, solo l'arrotondamento al
+  // centesimo; una modifica che alza il costo anche del 5% va rifatta
   if (
     costEur != null &&
     opts.stage !== 'creazione' &&
     stored != null &&
-    costEur > stored + Math.max(MONEY_TOLERANCE, stored * 0.05)
+    costEur > stored + MONEY_TOLERANCE + 1e-9
   )
     issues.push(
       `il costo del payload (${fmt(costEur)} €) supera la stima salvata sulla bozza (${fmt(stored)} €): la bozza va rifatta`,
     );
 
   const cap = action.cost?.maxEur;
-  if (cap != null && costEur != null && costEur > cap + 1e-9)
+  const capped = computedRaw != null ? Math.max(computedRaw, costEur ?? 0) : costEur;
+  if (cap != null && capped != null && capped > cap + 1e-9)
     issues.push(
-      `il costo stimato della bozza (${fmt(costEur)} €${computed != null ? ', ricalcolato dal listino' : ''}) supera il tetto dell'azione (${fmt(cap)} €): la bozza è fuori tetto`,
+      `il costo stimato della bozza (${String(Math.round(capped * 10_000) / 10_000).replace('.', ',')} €${computed != null ? ', ricalcolato dal listino' : ''}) supera il tetto dell'azione (${fmt(cap)} €): la bozza è fuori tetto`,
     );
   return { issues, costEur: costEur != null && Number.isFinite(costEur) ? costEur : null, costUnknown };
 }

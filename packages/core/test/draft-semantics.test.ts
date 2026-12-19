@@ -343,3 +343,58 @@ describe('spese con voci di costo: tetto, conteggi e ricalcolo dal listino', () 
     expect(r.issues.join(' ')).toMatch(/supera la stima salvata/);
   });
 });
+
+describe('revisione di backend 4: tolleranze e arrotondamenti', () => {
+  it('ribilanciamento: 0,1 punti di scarto sono ammessi anche con la virgola mobile (50 − 49,9 = 0,10000000000000142)', () => {
+    const one = (prima: number, dopo: number, v: number) =>
+      budgetRebalanceIssues(
+        ribil(
+          [modifica({ prima_eur: prima, dopo_eur: dopo, variazione_percentuale: v })],
+          dopo - prima,
+        ) as never,
+      );
+    expect(one(20, 30, 49.9)).toEqual([]);
+    expect(one(20, 30, 50.1)).toEqual([]);
+    expect(one(0.3, 0.45, 49.9)).toEqual([]);
+    expect(one(20, 30, 49.89).join(' ')).toMatch(/dichiarata 49,89%/);
+    // la tolleranza sulla percentuale dichiarata non allarga il limite del ±50% reale
+    expect(one(20, 30.02, 50).join(' ')).toMatch(/oltre il limite/);
+  });
+
+  it('il tetto si confronta con il costo non arrotondato: 10,004 € non sta sotto 10 €', () => {
+    const a = action('tony-stark.script-video-ads'); // tetto 10 €
+    const half: SpendPricer = () => ({ eur: 5.002, unverified: true });
+    const gen = { scene: [1], modello: 'k', prompt: 'p', durata_secondi: 5, costo_stimato_eur: 5 };
+    const p = { servizio: 'muapi', generazioni: [gen, { ...gen, scene: [2] }] };
+    for (const stage of ['creazione', 'approvazione', 'esecuzione'] as const) {
+      const r = checkDraftSemantics(a, p as never, { stage, estimatedCostEur: 10, pricer: half });
+      expect(r.issues.join(' '), stage).toMatch(/10,004 €.*fuori tetto/);
+    }
+    // 4,999 × 2 = 9,998 € resta sotto il tetto
+    const ok: SpendPricer = () => ({ eur: 4.999, unverified: true });
+    expect(
+      checkDraftSemantics(a, p as never, { stage: 'creazione', estimatedCostEur: 10, pricer: ok }).issues,
+    ).toEqual([]);
+  });
+
+  it('dopo la creazione nessun margine del 5% sopra la stima salvata: basta un centesimo in più', () => {
+    const a = action('tony-stark.script-video-ads');
+    const gen = (n: number) => ({
+      scene: [n],
+      modello: 'kling-v2.1-pro-i2v',
+      prompt: 'p',
+      durata_secondi: 5,
+      costo_stimato_eur: 0.4,
+    });
+    // 3 clip × 0,40 = 1,20 € dal listino; stima salvata 1,15 € (+4,3%): prima passava, ora la modifica va rifatta
+    const p = { servizio: 'muapi', generazioni: [gen(1), gen(2), gen(3)] };
+    for (const stage of ['approvazione', 'esecuzione'] as const) {
+      const r = checkDraftSemantics(a, p as never, { stage, estimatedCostEur: 1.15, pricer });
+      expect(r.issues.join(' '), stage).toMatch(/supera la stima salvata/);
+    }
+    // entro l'arrotondamento al centesimo passa
+    expect(
+      checkDraftSemantics(a, p as never, { stage: 'approvazione', estimatedCostEur: 1.19, pricer }).issues,
+    ).toEqual([]);
+  });
+});
