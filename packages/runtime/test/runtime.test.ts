@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import {
   AgentRegistry,
+  chatChannelKey,
   DEMO_USER_IDS,
   FakeExecutor,
   MemoryDriveClient,
@@ -130,6 +131,15 @@ describe('createLocalRuntime', () => {
     );
     expect(rt.handlers()).toHaveProperty('agent_run');
     expect(rt.handlers()).not.toHaveProperty('publish');
+    // chat della squadra: il narratore è collegato al bus e racconta la run nel canale del cliente
+    const chat = await rt.chat.list(WORKSPACE_IDS.salesProcess, chatChannelKey(PILOT_CLIENT_ID));
+    expect(chat.find((m) => m.runId === r.run.id && m.dedupeKey === `run:${r.run.id}:started`)).toMatchObject(
+      {
+        authorName: 'Nilo',
+        kind: 'status',
+      },
+    );
+    rt.detachChatNarrator();
   });
 
   it('espone il listino per ricalcolare il costo delle bozze di spesa (sconosciuto se il modello non è nel listino)', () => {

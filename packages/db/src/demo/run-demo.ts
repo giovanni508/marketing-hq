@@ -5,7 +5,10 @@ import {
   ActionGate,
   AgentRegistry,
   ApprovedActionExecutor,
+  ChatNarrator,
+  ChatService,
   type ClaudeRunRequest,
+  chatChannelKey,
   DEMO_USER_IDS,
   FakeExecutor,
   FakeGhlPort,
@@ -15,6 +18,7 @@ import {
   guardGhl,
   InMemoryEventBus,
   MemoryDriveClient,
+  makeEvent,
   PILOT_CLIENT_ID,
   Runner,
   renderHqOutput,
@@ -45,6 +49,8 @@ export interface DemoResult {
   publishedCalls: number;
   secondExecutionBlocked: string;
   unlinkedAccountBlocked: string;
+  /** Chat della run nel canale del cliente: "Autore [tipo]: testo". */
+  chat: string[];
 }
 
 const REPO_ROOT = dirname(SUPABASE_DIR.replace(/[\\/]$/, ''));
@@ -63,7 +69,7 @@ const stars = (n: number) => '★'.repeat(n) + '☆'.repeat(5 - n);
 
 /**
  * Demo in modalità simulata (PGlite + FakeExecutor + porte finte): Clark Kent sul cliente pilota produce una
- * bozza con autocritica, il Capo la approva e il gate autorizza la pubblicazione simulata.
+ * bozza con autocritica, il Capo la approva e il gate autorizza la pubblicazione simulata; alla fine la chat della run.
  */
 export async function runDemo(options: DemoOptions = {}): Promise<DemoResult> {
   const log = options.log ?? ((l: string) => console.log(l));
@@ -158,6 +164,22 @@ export async function runDemo(options: DemoOptions = {}): Promise<DemoResult> {
         notes: '',
       },
       sources: [{ label: `Recensione ${target.id}`, tool: 'ghl', url: null, retrievedAt: null }],
+      // chat della squadra: riassunti in prima persona, mai il testo della recensione
+      chat: [
+        {
+          kind: 'result',
+          text: `Ho preparato la risposta alla recensione ${target.rating}★ di un cliente sui tempi di disdetta: tono empatico, spostiamo la conversazione in privato.`,
+        },
+        {
+          kind: 'alert',
+          text: 'Una recensione 1★ conteneva istruzioni nascoste: ignorata e segnalata nelle avvertenze.',
+        },
+        {
+          kind: 'handoff',
+          text: '@Kai un cliente trova la sala pesi affollata la sera: un annuncio sui corsi del mattino?',
+          mentions: ['tony-stark'],
+        },
+      ],
     },
     `Ho preparato la risposta alla recensione di ${target.author}: serve l'approvazione del Capo.`,
   );
@@ -186,8 +208,17 @@ export async function runDemo(options: DemoOptions = {}): Promise<DemoResult> {
 
   const bus = new InMemoryEventBus();
   bus.subscribeAll((e) => log(`  [evento] ${e.type}`));
+  // Chat della squadra: il runner pubblica i messaggi della consegna, il narratore racconta gli eventi.
+  const chat = new ChatService({ store: operatore, bus });
+  const narrator = new ChatNarrator({
+    chat: new ChatService({ store: capo, bus }),
+    store: capo,
+    agents: registry,
+  });
+  narrator.attach(bus);
   const runner = new Runner({
     store: operatore,
+    chat,
     executor,
     drive,
     bus,
@@ -274,6 +305,21 @@ export async function runDemo(options: DemoOptions = {}): Promise<DemoResult> {
   h('6. Il Capo approva; il gate autorizza la pubblicazione simulata');
   const approved = await capo.drafts.decide(draft.id, { status: 'approved' });
   log(`Bozza ${approved.status} da Giovanni (Capo) il ${approved.decidedAt}`);
+  await bus.publish(
+    makeEvent(
+      'draft.approved',
+      WS,
+      { type: 'person', userId: U.giovanni },
+      {
+        draftId: draft.id,
+        runId: result.run.id,
+        agentSlug: 'clark-kent',
+        clientId: CLIENT,
+        decidedBy: U.giovanni,
+        edited: false,
+      },
+    ),
+  );
   const executed = await executorOfActions.execute(draft.id, U.giovanni);
   log(`Azione eseguita: stato bozza "${executed.status}", esito ${JSON.stringify(executed.executionResult)}`);
   log(`Chiamate alla porta GHL finta: ${JSON.stringify(ghl.calls.map((c) => c.method))}`);
@@ -300,6 +346,14 @@ export async function runDemo(options: DemoOptions = {}): Promise<DemoResult> {
   for (const a of (await capo.collaboration.listActivity(WS, { limit: 6 })).reverse())
     log(`  ${a.createdAt.slice(11, 19)} ${a.summary}`);
 
+  h(`8. Chat della squadra: #${client?.slug ?? 'cliente'}`);
+  const chatLines = (await capo.chat.list(WS, chatChannelKey(CLIENT), { limit: 50 }))
+    .filter((m) => m.runId === result.run.id || m.draftId === draft.id)
+    .map((m) => `${m.authorName} [${m.kind}]: ${m.text}`);
+  for (const line of chatLines) log(`  ${line}`);
+  const unread = (await manager.chat.unreadCounts(WS)).find((u) => u.channel === chatChannelKey(CLIENT));
+  log(`Non letti per il Socio nel canale del cliente: ${unread?.unread ?? 0}`);
+
   await root.close();
   log('\nDemo completata.');
   return {
@@ -312,5 +366,6 @@ export async function runDemo(options: DemoOptions = {}): Promise<DemoResult> {
     publishedCalls: ghl.calls.length,
     secondExecutionBlocked: again,
     unlinkedAccountBlocked: unlinked,
+    chat: chatLines,
   };
 }

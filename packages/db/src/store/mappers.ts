@@ -2,6 +2,9 @@ import type { InstalledAgent, PromptVersionRow } from '@hq/core';
 import {
   ActivityEvent,
   type Actor,
+  ChatMessage,
+  ChatRead,
+  ChatUnread,
   Client,
   ClientAccount,
   ClientAgentToggle,
@@ -143,6 +146,18 @@ export const mapActivity = (r: Row) =>
     x.subject = r.subject_type && r.subject_id ? { type: r.subject_type, id: r.subject_id } : null;
   });
 export const mapDevice = (r: Row) => parse(Device, r);
+
+export const mapChatMessage = (r: Row) =>
+  parse(ChatMessage, r, [], (x) => {
+    x.author = actorOf(r.author_type, r.author_user_id, r.author_agent_slug);
+    x.mentions = r.mentions ?? [];
+    x.proposals = r.proposals ?? [];
+  });
+export const mapChatRead = (r: Row) => parse(ChatRead, r);
+export const mapChatUnread = (r: Row) =>
+  parse(ChatUnread, r, ['unread', 'mentions'], (x) => {
+    x.lastMessageAt = x.lastMessageAt ?? null;
+  });
 export const mapConnectorStatus = (r: Row) => parse(ConnectorStatus, r, ['latencyMs']);
 
 export const mapPlan = (r: Row) => parse(SocialPlan, r);

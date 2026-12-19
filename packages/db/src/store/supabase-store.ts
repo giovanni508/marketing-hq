@@ -21,6 +21,7 @@ export class SupabaseDataStore implements HqStore {
   declare agents: HqStore['agents'];
   declare clientExtras: HqStore['clientExtras'];
   declare socialReader: HqStore['socialReader'];
+  declare chat: HqStore['chat'];
 
   /**
    * @param client client creato con `createSupabaseClient` (chiave anon). Un client con la service role è rifiutato.

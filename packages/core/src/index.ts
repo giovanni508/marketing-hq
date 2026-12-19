@@ -1,5 +1,6 @@
 export * from './bus/index.ts';
 export * from './catalog/index.ts';
+export * from './chat/index.ts';
 export * from './collab/index.ts';
 export * from './contracts/index.ts';
 export * from './defaults/index.ts';

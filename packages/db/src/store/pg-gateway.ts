@@ -40,6 +40,8 @@ const JSONB_COLUMNS = new Set([
   'manifest',
   'steps',
   'state',
+  'mentions',
+  'proposals',
 ]);
 
 const ident = (name: string): string => {

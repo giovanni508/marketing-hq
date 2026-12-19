@@ -5,6 +5,15 @@
 
 import type { ActivityEvent, CostEntry } from './activity.ts';
 import type { AgentManifest } from './agent.ts';
+import type {
+  ChatChannelKey,
+  ChatMention,
+  ChatMessage,
+  ChatMessageKind,
+  ChatRead,
+  ChatUnread,
+  ChatWorkProposal,
+} from './chat.ts';
 import type { Client, ClientAccount, ClientAgentToggle, ClientAutomationOverride } from './client.ts';
 import type { ConnectorLight, Id, JsonObject, JsonValue, MemberRole, ModelTier } from './common.ts';
 import type { ConnectorStatus } from './connector.ts';
@@ -576,6 +585,58 @@ export interface SocialReader {
   latestVersion(planId: Id): Promise<SocialPlanVersion | null>;
 }
 
+// ---------------------------------------------------------------------------
+// Chat della squadra (contratti 1.2)
+// ---------------------------------------------------------------------------
+
+/** Campi comuni di un messaggio da pubblicare (testo già ripulito da `ChatService`). */
+interface ChatPostBase {
+  workspaceId: Id;
+  /** Null = canale generale `#squadra`. */
+  clientId: Id | null;
+  text: string;
+  mentions?: ChatMention[];
+  runId?: Id | null;
+  draftId?: Id | null;
+  replyTo?: Id | null;
+}
+
+/** Messaggio di una persona: insert diretto con le RLS (membri non Viewer, a proprio nome, `kind = human`). */
+export interface ChatPersonPost extends ChatPostBase {
+  proposals?: ChatWorkProposal[];
+}
+
+/**
+ * Messaggio di un agente o del sistema: solo dalla RPC `post_chat_message` (security definer), chiamata dal runner e
+ * dal narratore con la sessione di chi opera sul cliente. `dedupeKey` rende idempotente la pubblicazione.
+ */
+export interface ChatAuthoredPost extends ChatPostBase {
+  author: { type: 'agent'; agentSlug: string } | { type: 'system' };
+  authorName: string;
+  kind: Exclude<ChatMessageKind, 'human'>;
+  dedupeKey?: string | null;
+}
+
+export interface ChatRepository {
+  postAsPerson(input: ChatPersonPost): Promise<ChatMessage>;
+  /** Null se un messaggio con la stessa `dedupeKey` esiste già (nessun doppione). */
+  postAuthored(input: ChatAuthoredPost): Promise<ChatMessage | null>;
+  /**
+   * Messaggi di un canale in ordine cronologico: gli ultimi `limit` (default 50, massimo 200) prima del messaggio
+   * `beforeId` (cursore per caricare i più vecchi), RPC `list_chat_messages`.
+   */
+  list(
+    workspaceId: Id,
+    channel: ChatChannelKey,
+    options?: { beforeId?: Id | null; limit?: number },
+  ): Promise<ChatMessage[]>;
+  get(messageId: Id): Promise<ChatMessage | null>;
+  /** Segna letto il canale fino al messaggio indicato (o fino ad adesso), con l'orologio del DB. */
+  markRead(workspaceId: Id, channel: ChatChannelKey, upToMessageId?: Id | null): Promise<ChatRead>;
+  /** Non letti per canale della persona corrente (solo i canali con almeno un messaggio). */
+  unreadCounts(workspaceId: Id): Promise<ChatUnread[]>;
+}
+
 /** Punto d'accesso unico ai dati condivisi. */
 export interface DataStore {
   workspaces: WorkspaceRepository;
@@ -591,4 +652,6 @@ export interface DataStore {
   agents: AgentRepository;
   clientExtras: ClientExtrasRepository;
   socialReader: SocialReader;
+  /** Chat della squadra (contratti 1.2). */
+  chat: ChatRepository;
 }

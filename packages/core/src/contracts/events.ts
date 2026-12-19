@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ChatMessage } from './chat.ts';
 import { Actor, ConnectorLight, Eur, Id, IsoDateTime, MemoryScope, Slug } from './common.ts';
 import { DraftStatus } from './draft.ts';
 import { DriveLink } from './drive.ts';
@@ -123,6 +124,9 @@ export const ClientAgentToggledEvent = event(
   z.object({ clientId: Id, agentSlug: Slug, enabled: z.boolean() }),
 );
 
+/** Messaggio pubblicato nella chat della squadra (contratti 1.2). Il testo è già ripulito. */
+export const ChatMessagePostedEvent = event('chat.message_posted', z.object({ message: ChatMessage }));
+
 /** Tutti gli eventi tipizzati dell'event bus. */
 export const HqEvent = z.discriminatedUnion('type', [
   RunStartedEvent,
@@ -145,6 +149,7 @@ export const HqEvent = z.discriminatedUnion('type', [
   ClientCreatedEvent,
   ClientClassifiedEvent,
   ClientAgentToggledEvent,
+  ChatMessagePostedEvent,
 ]);
 export type HqEvent = z.infer<typeof HqEvent>;
 export type HqEventType = HqEvent['type'];
