@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { mcpToolPolicies } from '@hq/connectors';
 import {
   ActionGate,
@@ -29,6 +29,10 @@ import {
   JobQueue,
   type JsonObject,
   PILOT_CLIENT_ID,
+  type PushClock,
+  PushNotifier,
+  type PushRepository,
+  type PushSender,
   Runner,
   TRANSCRIBER_CAPABILITY,
   type VoiceTranscriber,
@@ -36,6 +40,7 @@ import {
   Worker,
 } from '@hq/core';
 import { CostLedger, costsSpendPolicy, listinoSpendPricer } from '@hq/costs';
+import { createPushDirectory, createPushRepository } from '@hq/db';
 import type { PgliteDataStore } from '@hq/db/pglite';
 import { PgGateway, PgliteDataStore as PgliteStoreClass } from '@hq/db/pglite';
 import { driveOutputWriter, ensureClientFolderStructure, LocalFsDrive, writeAgentOutput } from '@hq/drive';
@@ -43,6 +48,8 @@ import { transcriberFromEnv } from '@hq/runtime/whisper';
 import type { Topic } from '../src/data/source.ts';
 import { createFakeResponder, imageEstimate, videoEstimate } from './fake-claude.ts';
 import { Hub } from './hub.ts';
+import { WebPushSender } from './push/sender.ts';
+import { loadVapid, type VapidKeys } from './push/vapid.ts';
 import { openSimDb, repoRoot } from './sim-db.ts';
 import { createPersonActions } from './telegram/person-actions.ts';
 import { type RealTelegramOptions, realTelegramFromEnv } from './telegram/real.ts';
@@ -83,6 +90,30 @@ export interface RuntimeOptions {
    * (test). Con il bot vero il default è `off` e `fake` non è ammesso. Mai servizi a pagamento.
    */
   transcriber?: 'fake' | 'off' | 'whisper' | VoiceTranscriber;
+  /**
+   * Notifiche push (decisioni 180-183). `false` (o `HQ_PUSH=off`) = spente. Chiavi VAPID da `VAPID_*` o, in simulazione,
+   * da `workspace/vapid.json` (creato al primo avvio); `sender` e `clock` servono ai test (nessuna rete).
+   */
+  push?:
+    | false
+    | {
+        sender?: PushSender;
+        vapid?: VapidKeys | null;
+        /** File delle chiavi in simulazione (default `workspace/vapid.json`; null = solo in memoria). */
+        vapidFile?: string | null;
+        /** Anti-raffica: una notifica per persona, tipo e cliente ogni N ms (default 5 minuti). */
+        windowMs?: number;
+        clock?: PushClock;
+      };
+}
+
+/** Notifiche push del runtime: chiave pubblica per il browser, lato persona (RLS) e invio dal server fidato. */
+export interface PushRuntime {
+  readonly enabled: boolean;
+  /** Chiave pubblica VAPID (la privata non esce mai da `createRuntime`). */
+  readonly publicKey: string | null;
+  readonly notifier: PushNotifier | null;
+  repoFor(userId: string): PushRepository;
 }
 
 /** Il Capo, per le operazioni di preparazione. */
@@ -171,6 +202,7 @@ export interface Runtime {
   readonly executor: FakeExecutor;
   /** Server fidato del bot Telegram simulato (ruolo di servizio, trasporto in memoria). */
   readonly telegram: TelegramServer;
+  readonly push: PushRuntime;
   readonly dataDir: string | null;
   userStore(userId: string): HqStore;
   launcher(userId: string): AgentLauncher;
@@ -241,6 +273,45 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
     onError: (e) => console.warn('[hq] chat:', e instanceof Error ? e.message : String(e)),
   });
   chatNarrator.attach(bus);
+  // --- notifiche push: il notificatore ascolta il bus (stessi eventi di chat e Telegram) e spedisce dal server fidato
+  // (ruolo di servizio); le persone iscrivono i propri dispositivi con la loro sessione (`push.repoFor`, RLS)
+  const pushOpt =
+    options.push === false || process.env.HQ_PUSH?.trim().toLowerCase() === 'off' ? false : options.push;
+  const pushCfg = pushOpt === false ? undefined : pushOpt;
+  const vapid =
+    pushOpt === false
+      ? null
+      : pushOpt?.vapid !== undefined
+        ? pushOpt.vapid
+        : loadVapid({
+            file:
+              pushOpt?.vapidFile !== undefined
+                ? pushOpt.vapidFile
+                : dataDir === null
+                  ? null
+                  : join(dirname(dataDir), 'vapid.json'),
+            simulated: true,
+            onLog: (l) => console.warn('[hq]', l),
+          });
+  const pushSender: PushSender | null =
+    pushOpt === false ? null : (pushOpt?.sender ?? (vapid ? new WebPushSender(vapid) : null));
+  const notifier = pushSender
+    ? new PushNotifier({
+        directory: createPushDirectory(new PgGateway(sim.db, null)),
+        sender: pushSender,
+        ...(pushCfg?.windowMs !== undefined ? { windowMs: pushCfg.windowMs } : {}),
+        ...(pushCfg?.clock ? { clock: pushCfg.clock } : {}),
+        onLog: (l) => console.warn('[hq]', l),
+      })
+    : null;
+  notifier?.attach(bus);
+  const push: PushRuntime = {
+    enabled: notifier !== null && vapid !== null,
+    publicKey: vapid?.publicKey ?? null,
+    notifier,
+    repoFor: (userId) => createPushRepository(new PgGateway(sim.db, userId)),
+  };
+
   // risposte tra agenti (contratti 1.5): sul "computer" che ha pubblicato il messaggio, con il Claude finto (frasi
   // d'esempio nella voce dell'eroe, nessun consumo); interruttore e tetti del workspace nel DB
   const repliers: ChatReplier[] = [];
@@ -629,6 +700,7 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
     get telegram() {
       return tg();
     },
+    push,
     dataDir,
     userStore,
     launcher(userId) {
@@ -665,6 +737,8 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
     },
     async close() {
       for (const w of workers) w.stop();
+      notifier?.close();
+      await notifier?.idle();
       await telegram?.stop();
       await Promise.all(repliers.map((r) => r.idle()));
       bus.close();

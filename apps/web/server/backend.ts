@@ -1,4 +1,5 @@
 import { DataError } from '../src/data/types.ts';
+import { pushAction } from './push/actions.ts';
 import { getRuntime, isSimulatedMode, type Runtime } from './runtime.ts';
 import { BackendService } from './service.ts';
 import { toDataError } from './util.ts';
@@ -117,6 +118,47 @@ export async function handleRpc(req: Request): Promise<Response> {
               ? 500
               : 409;
     if (err.code === 'offline') console.error('[hq] errore non previsto:', e);
+    return json({ error: { code: err.code, message: err.message } }, { status });
+  }
+}
+
+/**
+ * Notifiche push della persona (iscrivere o togliere un dispositivo, scelte, prova): stesse regole di identità e di
+ * richiesta di `handleRpc` (cookie demo, solo JSON dalla stessa origine). Mai chiavi nelle risposte.
+ */
+export async function handlePush(req: Request): Promise<Response> {
+  if (!isSimulatedMode()) return notSimulated();
+  const foreign = foreignRequest(req);
+  if (foreign) return json({ error: { code: 'forbidden', message: foreign } }, { status: 403 });
+  const uid = userOf(req);
+  if (!uid) return json({ error: { code: 'forbidden', message: 'Accedi per continuare.' } }, { status: 403 });
+  let rt: Runtime;
+  try {
+    rt = await getRuntime();
+  } catch (e) {
+    return json({ error: { code: 'offline', message: (e as Error).message } }, { status: 503 });
+  }
+  let body: unknown;
+  try {
+    body = await req.json();
+  } catch {
+    return json({ error: { code: 'invalid', message: 'richiesta non valida' } }, { status: 400 });
+  }
+  try {
+    return json({ result: await pushAction(rt, uid, body) });
+  } catch (e) {
+    const err = e instanceof DataError ? e : toDataError(e);
+    const status =
+      err.code === 'forbidden'
+        ? 403
+        : err.code === 'invalid'
+          ? 400
+          : err.code === 'not_found'
+            ? 404
+            : err.code === 'offline'
+              ? 500
+              : 409;
+    if (err.code === 'offline') console.error('[hq] errore non previsto (push):', err.message);
     return json({ error: { code: err.code, message: err.message } }, { status });
   }
 }

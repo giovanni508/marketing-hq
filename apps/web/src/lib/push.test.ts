@@ -1,0 +1,72 @@
+import { describe, expect, it } from 'vitest';
+import { deviceLabel, isIos, type PushEnv, pushSupport, urlBase64ToUint8Array } from './push.ts';
+
+const IPHONE =
+  'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1';
+const ANDROID =
+  'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36';
+const WIN_EDGE =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36 Edg/126.0.0.0';
+
+const env = (over: Partial<PushEnv>): PushEnv => ({
+  userAgent: ANDROID,
+  hasServiceWorker: true,
+  hasPushManager: true,
+  hasNotification: true,
+  standalone: false,
+  permission: 'default',
+  ...over,
+});
+
+describe('pushSupport', () => {
+  it('Android/desktop con le API: si può attivare', () => {
+    expect(pushSupport(env({}))).toEqual({ state: 'ready' });
+    expect(pushSupport(env({ userAgent: WIN_EDGE }))).toEqual({ state: 'ready' });
+  });
+  it('iPhone in Safari (non installata): spiega come aggiungerla alla Home, anche se le API mancano', () => {
+    expect(pushSupport(env({ userAgent: IPHONE, hasPushManager: false, hasNotification: false }))).toEqual({
+      state: 'ios-install',
+    });
+  });
+  it('iPhone con l\u2019app dalla Home: si può attivare', () => {
+    expect(pushSupport(env({ userAgent: IPHONE, standalone: true }))).toEqual({ state: 'ready' });
+  });
+  it('iPad che si presenta come Mac (touch) è iOS', () => {
+    expect(
+      isIos({
+        userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)',
+        platform: 'MacIntel',
+        maxTouchPoints: 5,
+      }),
+    ).toBe(true);
+    expect(
+      isIos({
+        userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)',
+        platform: 'MacIntel',
+        maxTouchPoints: 0,
+      }),
+    ).toBe(false);
+  });
+  it('permesso negato e browser senza push', () => {
+    expect(pushSupport(env({ permission: 'denied' }))).toEqual({ state: 'denied' });
+    expect(pushSupport(env({ hasPushManager: false }))).toEqual({ state: 'unsupported' });
+    expect(pushSupport(env({ hasServiceWorker: false }))).toEqual({ state: 'unsupported' });
+  });
+});
+
+describe('aiuti', () => {
+  it('etichetta del dispositivo: solo sistema e browser', () => {
+    expect(deviceLabel(ANDROID)).toBe('Chrome su Android');
+    expect(deviceLabel(WIN_EDGE)).toBe('Edge su Windows');
+    expect(deviceLabel(IPHONE)).toBe('Safari su iPhone');
+    expect(deviceLabel('boh')).toBe('Dispositivo');
+  });
+  it('chiave VAPID base64url → byte', () => {
+    const b = urlBase64ToUint8Array(
+      'BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM',
+    );
+    expect(b.byteLength).toBe(65);
+    expect(b[0]).toBe(4); // punto non compresso
+    expect(Array.from(urlBase64ToUint8Array('_-8'))).toEqual([255, 239]);
+  });
+});

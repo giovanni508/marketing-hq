@@ -4,6 +4,7 @@ import type { MemberRole, Workspace } from '@hq/core/browser';
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useDataSource } from '@/data/provider';
 import type { Id, Session, WorkspaceMembership } from '@/data/types';
+import { unsubscribeThisDevice } from '@/lib/push';
 
 interface AppState {
   ready: boolean;
@@ -122,6 +123,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         return s;
       },
       signOut: async () => {
+        // il telefono smette di ricevere avvisi di questa persona (prima di perdere la sessione)
+        await unsubscribeThisDevice();
         await ds.signOut();
         write(WS_KEY, null);
         await load(null);
