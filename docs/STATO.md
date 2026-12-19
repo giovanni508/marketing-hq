@@ -185,6 +185,15 @@ _Chiuse nel blocco di integrazione (`feat/integrazione`, decisioni 36–55)._
 
 Ultimo giro pilota: 2,9 M token in / 190 k out, 30 min. I 13 agenti della seconda e terza ondata sono verificati solo in simulazione.
 
+## Chiusura della Fase 1 (in corso)
+
+| Blocco | Branch | Stato |
+|---|---|---|
+| Punti aperti del core (letture GHL e Gmail sicure, Zeno con squadra e cliente, Eco, Ada, Sole, `updatePayload`, pulizia temporanee, Realtime privato) | `feat/core-chiusura` | ✅ fatto (`ca6e266`), in revisione. ⚠️ Nomi degli strumenti Gmail da verificare alla prima sessione con Gmail collegato (un nome sbagliato non concede nulla) |
+| Prompt di Bruno e Nina allineati alle letture ora consentite | `feat/prompts-letture` | 🔨 al lavoro |
+| Interfaccia (Salva bozza, ordini con cliente, letti, 19 eroi verificati) | `feat/web-chiusura` | 🔨 al lavoro |
+| Risposte tra agenti nella chat | `feat/chat-risposte` | in revisione (migrazione da rinominare a `001800`) |
+
 ## Terza ondata di agenti
 
 | Blocco | Branch | Stato |
