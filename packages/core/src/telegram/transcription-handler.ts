@@ -19,15 +19,16 @@ export function createTranscriptionHandler(deps: {
   repo: Pick<TelegramRepository, 'submitTranscript'>;
   audio: Pick<VoiceAudioStore, 'get'> & Partial<Pick<VoiceAudioStore, 'remove'>>;
   transcriber: VoiceTranscriber;
-  /** Dettatura dall'app: stesso job `transcription`, ma il testo torna alla persona e non diventa una proposta. */
-  dictation?: Pick<DictationRepository, 'submitTranscript'>;
+  /**
+   * Dettatura dall'app: stesso job `transcription`, ma il testo torna alla persona e non diventa una proposta.
+   * Obbligatorio: un computer con `transcriber` prende anche le dettature, e senza gestore le farebbe fallire.
+   */
+  dictation: Pick<DictationRepository, 'submitTranscript'>;
 }): JobHandler {
   return async (job, ctx): Promise<JsonValue | undefined> => {
     const dictated = DictationJobPayload.safeParse(job.payload);
     if (dictated.success) {
-      const sink = deps.dictation;
-      if (!sink) throw new Error('questo computer non gestisce le dettature');
-      return runDictation(deps, sink, dictated.data, job.id, ctx);
+      return runDictation(deps, deps.dictation, dictated.data, job.id, ctx);
     }
     const payload = TranscriptionJobPayload.safeParse(job.payload);
     if (!payload.success) {

@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { DictationPoll, DictationStart } from '@/data/types';
 import {
+  boxAfterSend,
   bytesToBase64,
+  canSendOrder,
   DictationController,
   type DictationDeps,
   formatClock,
@@ -20,6 +22,7 @@ function setup(
     start?: DictationStart;
     polls?: DictationPoll[];
     startError?: Error;
+    simulated?: boolean;
   } = {},
 ) {
   let t = 0;
@@ -56,6 +59,7 @@ function setup(
     cancelDictation: vi.fn(async () => undefined),
   };
   const onText = vi.fn();
+  const onSimulated = vi.fn();
   const timers: Array<() => void> = [];
   const deps: DictationDeps = {
     mediaDevices: { getUserMedia },
@@ -64,6 +68,8 @@ function setup(
     ds,
     workspaceId: 'ws',
     onText,
+    simulated: opts.simulated ?? false,
+    onSimulated,
     now: () => t,
     setInterval: (fn) => {
       timers.push(fn);
@@ -83,7 +89,7 @@ function setup(
   const settle = async () => {
     for (let i = 0; i < 20; i++) await Promise.resolve();
   };
-  return { c, ds, onText, getUserMedia, tracks, recorders, advance, settle };
+  return { c, ds, onText, onSimulated, getUserMedia, tracks, recorders, advance, settle };
 }
 
 describe('dettatura: registrazione', () => {
@@ -122,7 +128,7 @@ describe('dettatura: registrazione', () => {
         seconds: 5,
       }),
     );
-    expect(s.onText).toHaveBeenCalledWith('prepara il piano', null);
+    expect(s.onText).toHaveBeenCalledWith('prepara il piano');
     expect(s.c.state).toEqual({ phase: 'idle' });
     expect(s.tracks.stop).toHaveBeenCalled();
   });
@@ -163,16 +169,28 @@ describe('dettatura: registrazione', () => {
     expect(s.ds.startDictation).not.toHaveBeenCalled();
   });
 
-  it('simulazione: il testo d’esempio arriva con la nota che dice che è finto', async () => {
-    const s = setup({
-      start: { kind: 'simulated', text: '[trascrizione simulata] ciao', note: 'Simulazione: …' },
-    });
+  it('(9) simulazione: l’audio NON viene mandato, nessun testo nella casella, solo la nota', async () => {
+    const s = setup({ simulated: true });
     await s.c.start();
     s.advance(2000);
     s.c.stop();
     await s.settle();
-    expect(s.onText).toHaveBeenCalledWith('[trascrizione simulata] ciao', 'Simulazione: …');
+    expect(s.ds.startDictation).not.toHaveBeenCalled();
     expect(s.ds.pollDictation).not.toHaveBeenCalled();
+    expect(s.onText).not.toHaveBeenCalled();
+    expect(s.onSimulated).toHaveBeenCalledTimes(1);
+    expect(s.c.state).toEqual({ phase: 'idle' });
+    expect(s.tracks.stop).toHaveBeenCalled();
+  });
+
+  it('(9) se il server risponde "simulato" comunque, il testo d’esempio non finisce nella casella', async () => {
+    const s = setup({ start: { kind: 'simulated', text: '[trascrizione simulata] ciao', note: 'x' } });
+    await s.c.start();
+    s.advance(2000);
+    s.c.stop();
+    await s.settle();
+    expect(s.onText).not.toHaveBeenCalled();
+    expect(s.onSimulated).toHaveBeenCalledTimes(1);
   });
 
   it('errori del server e della trascrizione si mostrano, senza testo', async () => {
@@ -264,5 +282,25 @@ describe('formato del tempo', () => {
     expect(formatClock(9.9)).toBe('0:09');
     expect(formatClock(75)).toBe('1:15');
     expect(formatClock(120)).toBe('2:00');
+  });
+});
+
+describe('invio dalla casella (minori)', () => {
+  it('Invio non invia mentre si registra o si trascrive, né una casella vuota', () => {
+    expect(canSendOrder('fai X', { phase: 'idle' })).toBe(true);
+    expect(canSendOrder('fai X', { phase: 'error', message: 'x' })).toBe(true);
+    for (const ui of [
+      { phase: 'starting' },
+      { phase: 'recording', seconds: 3 },
+      { phase: 'transcribing' },
+    ] as const)
+      expect(canSendOrder('fai X', ui)).toBe(false);
+    expect(canSendOrder('   ', { phase: 'idle' })).toBe(false);
+  });
+
+  it('dopo l’invio il testo dettato arrivato nel frattempo non si cancella', () => {
+    expect(boxAfterSend('fai X', 'fai X')).toBe('');
+    expect(boxAfterSend('fai X prepara il piano', 'fai X')).toBe('prepara il piano');
+    expect(boxAfterSend('un altro testo', 'fai X')).toBe('un altro testo');
   });
 });

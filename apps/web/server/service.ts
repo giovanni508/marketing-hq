@@ -450,7 +450,7 @@ export class BackendService {
   // --- dettatura degli ordini (microfono della casella ordini): logica in ./dictation.ts ---
   async getDictationStatus(ws: Id): Promise<DictationAvailability> {
     const c = await this.ctx(ws);
-    return dictationAvailability(this.rt, ws, c.role);
+    return dictationAvailability(this.rt, this.me(), ws, c.role);
   }
   async startDictation(ws: Id, input: DictationInput): Promise<DictationStart> {
     const c = await this.ctx(ws);

@@ -75,7 +75,7 @@ export function checkDictationAudio(input: {
 export const DictationJobPayload = z.object({
   dictationId: Id,
   storagePath: z.string().min(1).max(300),
-  mimeType: z.string().max(64),
+  mimeType: z.enum(['audio/webm', 'audio/mp4', 'audio/ogg']),
   durationSeconds: z.number().int().min(1).max(DICTATION_MAX_SECONDS),
   language: z.literal('it'),
 });
@@ -95,8 +95,12 @@ export interface DictationState {
 
 /** Lato DB delle dettature, con la sessione della persona (o del computer che trascrive) e le sue RLS. */
 export interface DictationRepository {
-  /** RPC `start_dictation`: non Viewer, formato e durata, un computer `transcriber` online. */
+  /**
+   * RPC `start_dictation`, SOLO ruolo di servizio (server fidato): id e percorso (`dictation/<ws>/<id>.<ext>`) li genera
+   * il server per la persona indicata; non Viewer, formato e durata, un computer DELLA PERSONA con `transcriber`.
+   */
   start(input: {
+    userId: Id;
     workspaceId: Id;
     dictationId: Id;
     storagePath: string;
@@ -105,6 +109,10 @@ export interface DictationRepository {
   }): Promise<{ status: 'ok' | 'no_transcriber' | 'rate_limited'; jobId: Id | null }>;
   /** RPC `take_dictation`: lo stato; se è finita (o scaduta) la riga viene tolta. Solo il proprietario. */
   take(dictationId: Id): Promise<DictationState | null>;
+  /** Pulizia periodica (servizio): righe vecchie di 10 minuti, job annullati; l'audio lo cancella il server PRIMA di `purge`. */
+  stale(): Promise<Array<{ id: Id; storagePath: string }>>;
+  /** Toglie le righe (già senza audio) vecchie di oltre 10 minuti. */
+  purge(ids: Id[]): Promise<number>;
   /** RPC `cancel_dictation`: annulla job e riga. Solo il proprietario. */
   cancel(dictationId: Id): Promise<DictationState | null>;
   /** RPC `submit_dictation_transcript`: dal computer che tiene il job. Chiude il job. */

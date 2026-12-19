@@ -58,8 +58,12 @@ export interface DictationDeps {
     cancelDictation(ws: string, id: string): Promise<void>;
   };
   workspaceId: string;
-  /** Il testo da mettere nella casella (e, in simulazione, la nota che dice che è finto). */
-  onText(text: string, note: string | null): void;
+  /** Simulazione (trascrittore finto): si registra per provare l'interfaccia, ma l'audio NON viene mandato né trascritto. */
+  simulated?: boolean;
+  /** Il testo trascritto da mettere nella casella (da rileggere: non parte nulla da solo). */
+  onText(text: string): void;
+  /** Fine di una registrazione simulata: nessun testo, solo la nota che dice che è finto. */
+  onSimulated?(): void;
   now?: () => number;
   setInterval?: (fn: () => void, ms: number) => unknown;
   clearInterval?: (h: unknown) => void;
@@ -242,6 +246,11 @@ export class DictationController {
     if (discard) return this.set({ phase: 'idle' });
     if (seconds < 1 || chunks.length === 0)
       return this.set({ phase: 'error', message: 'Il vocale è troppo breve: tieni premuto un po’ di più.' });
+    if (this.d.simulated) {
+      // il finto non ascolta e non deve inventare il testo di un microfono vero: l'audio non lascia il browser
+      this.set({ phase: 'idle' });
+      return this.d.onSimulated?.();
+    }
     const job = ++this.job;
     this.set({ phase: 'transcribing' });
     try {
@@ -258,8 +267,9 @@ export class DictationController {
         return;
       }
       if (r.kind === 'simulated') {
+        // difesa: il server dichiara la simulazione anche se l'interfaccia non lo sapeva; il testo d'esempio non si usa
         this.set({ phase: 'idle' });
-        return this.d.onText(r.text, r.note);
+        return this.d.onSimulated?.();
       }
       this.dictationId = r.dictationId;
       await this.poll(job, r.dictationId);
@@ -285,7 +295,7 @@ export class DictationController {
       if (r.status === 'done') {
         this.dictationId = null;
         this.set({ phase: 'idle' });
-        return this.d.onText(r.text, null);
+        return this.d.onText(r.text);
       }
       if (r.status === 'failed') {
         this.dictationId = null;
@@ -299,3 +309,11 @@ export class DictationController {
     }
   }
 }
+
+/** Si può inviare? Mai con il microfono acceso o in trascrizione (si invierebbe un testo parziale), mai vuoto. */
+export const canSendOrder = (text: string, ui: DictationUi): boolean =>
+  text.trim() !== '' && ui.phase !== 'starting' && ui.phase !== 'recording' && ui.phase !== 'transcribing';
+
+/** Casella dopo l'invio di `sent`: si svuota, ma il testo dettato arrivato nel frattempo non si perde. */
+export const boxAfterSend = (current: string, sent: string): string =>
+  current.trim().startsWith(sent) ? current.trim().slice(sent.length).trimStart() : current;

@@ -7,8 +7,11 @@
 --
 -- * `voice_dictations`: una riga per dettatura, leggibile solo dalla persona che l'ha fatta; si scrive solo con le RPC.
 --   La riga sparisce quando la persona legge l'esito (`take_dictation`); un'esito mai ritirato scade dopo 10 minuti.
--- * `start_dictation` (persona, non Viewer): ricontrolla ruolo, durata, tipo e percorso dell'audio; niente computer con
---   il trascrittore online = nessuna riga (`no_transcriber`).
+-- * `start_dictation` (SOLO ruolo di servizio, con la persona indicata dal server): id e percorso li genera il server, il
+--   percorso ha un prefisso suo (`dictation/<workspace>/<id>.<ext>`, mai quello dei vocali di Telegram); ricontrolla
+--   ruolo (non Viewer), durata, tipo e percorso. Il job è della persona (`target_user_id`): lo trascrive solo un suo
+--   computer, quindi la regola sui clienti non si aggira. Tetto orario sui job, non sulle righe.
+-- * `dictation_stale` / `dictation_purge` (servizio): pulizia periodica; il server cancella prima l'audio, poi la riga.
 -- * `submit_dictation_transcript` (computer che tiene il job): stesso controllo dei caratteri nascosti degli ordini di
 --   Telegram (`private.telegram_text_is_clean`); chiude il job.
 -- * L'audio sta nello Storage privato solo il tempo della trascrizione: lo cancella il server fidato quando la persona
@@ -42,37 +45,21 @@ grant select on public.voice_dictations to authenticated;
 create policy "lettura: solo chi ha dettato" on public.voice_dictations for select to authenticated
   using (user_id = (select auth.uid()));
 
--- Chi può dettare: un membro che non sia Viewer (come chi può dare ordini).
-create function private.dictation_actor(p_workspace_id uuid) returns uuid
-language plpgsql stable security definer
-set search_path = ''
-as $$
-declare
-  v_user uuid := (select auth.uid());
-  v_role public.member_role;
-begin
-  if v_user is null then
-    raise exception 'serve una persona con sessione' using errcode = '42501';
-  end if;
-  v_role := private.role_of(p_workspace_id, v_user);
-  if v_role is null or v_role = 'viewer' then
-    raise exception 'il ruolo Viewer non può dare ordini' using errcode = '42501';
-  end if;
-  return v_user;
-end;
-$$;
-
 create function public.start_dictation(
-  p_workspace_id uuid, p_dictation_id uuid, p_storage_path text, p_mime_type text, p_duration_seconds integer
+  p_user_id uuid, p_workspace_id uuid, p_dictation_id uuid, p_storage_path text, p_mime_type text,
+  p_duration_seconds integer
 ) returns jsonb
 language plpgsql security definer
 set search_path = ''
 as $$
 declare
-  v_user uuid := private.dictation_actor(p_workspace_id);
+  v_role public.member_role := private.role_of(p_workspace_id, p_user_id);
   v_mime text := lower(btrim(split_part(coalesce(p_mime_type, ''), ';', 1)));
   v_job uuid;
 begin
+  if v_role is null or v_role = 'viewer' then
+    raise exception 'il ruolo Viewer non può dare ordini' using errcode = '42501';
+  end if;
   if p_dictation_id is null or p_duration_seconds is null or p_duration_seconds not between 1 and 120 then
     raise exception 'durata non valida: da 1 a 120 secondi' using errcode = '22023';
   end if;
@@ -81,37 +68,67 @@ begin
     raise exception 'formato audio non ammesso' using errcode = '22023';
   end if;
   if p_storage_path is null
-     or p_storage_path !~ ('^' || p_workspace_id::text || '/' || p_dictation_id::text || '\.(webm|m4a|oga)$') then
-    raise exception 'percorso dell''audio non valido: atteso <workspace>/<dettatura>.<estensione>' using errcode = '22023';
+     or p_storage_path !~ ('^dictation/' || p_workspace_id::text || '/' || p_dictation_id::text || '\.(webm|m4a|oga)$') then
+    raise exception 'percorso dell''audio non valido: atteso dictation/<workspace>/<dettatura>.<estensione>' using errcode = '22023';
   end if;
-  -- le righe mai ritirate (più di 10 minuti) di questa persona si tolgono; l'audio lo cancella il server
-  delete from public.voice_dictations where user_id = v_user and created_at < now() - interval '10 minutes';
-  if (select count(*) from public.voice_dictations
-      where user_id = v_user and created_at > now() - interval '1 hour') >= 60 then
+  -- il tetto conta i job (restano anche se la dettatura viene annullata o ritirata)
+  if (select count(*) from public.job_queue
+      where kind = 'transcription'::public.job_kind and created_by = p_user_id and payload ? 'dictationId'
+        and created_at > now() - interval '1 hour') >= 60 then
     return jsonb_build_object('status', 'rate_limited', 'jobId', null);
   end if;
+  -- un computer DELLA PERSONA con il trascrittore acceso: il job non esce dai suoi computer
   if not exists (
     select 1 from public.devices d
-    join public.members m on m.workspace_id = d.workspace_id and m.user_id = d.user_id and m.role <> 'viewer'
-    where d.workspace_id = p_workspace_id and 'transcriber' = any (d.capabilities)
+    where d.workspace_id = p_workspace_id and d.user_id = p_user_id and 'transcriber' = any (d.capabilities)
       and d.last_seen_at > now() - interval '120 seconds'
   ) then
     return jsonb_build_object('status', 'no_transcriber', 'jobId', null);
   end if;
   insert into public.job_queue (
     workspace_id, client_id, kind, payload, priority, required_capabilities, source, dedupe_key, max_attempts,
-    created_by
+    created_by, target_user_id
   )
   values (
     p_workspace_id, null, 'transcription'::public.job_kind,
     jsonb_build_object('dictationId', p_dictation_id, 'storagePath', p_storage_path,
       'mimeType', v_mime, 'durationSeconds', p_duration_seconds, 'language', 'it'),
-    30, array['transcriber'], 'system', 'dictation:' || p_dictation_id::text, 2, v_user
+    30, array['transcriber'], 'system', 'dictation:' || p_dictation_id::text, 2, p_user_id, p_user_id
   )
   returning id into v_job;
   insert into public.voice_dictations (id, workspace_id, user_id, status, job_id, storage_path, mime_type, duration_seconds)
-  values (p_dictation_id, p_workspace_id, v_user, 'transcribing', v_job, p_storage_path, v_mime, p_duration_seconds);
+  values (p_dictation_id, p_workspace_id, p_user_id, 'transcribing', v_job, p_storage_path, v_mime, p_duration_seconds);
   return jsonb_build_object('status', 'ok', 'jobId', v_job);
+end;
+$$;
+
+-- Pulizia periodica (server fidato): righe vecchie di oltre 10 minuti (mai ritirate, o il browser si è chiuso). Prima si
+-- restituiscono i percorsi (e si annullano i job ancora aperti), il server cancella gli audio, SOLO POI si tolgono le righe.
+create function public.dictation_stale() returns jsonb
+language plpgsql security definer
+set search_path = ''
+as $$
+begin
+  update public.job_queue set status = 'cancelled'::public.job_status, last_error = 'dettatura scaduta',
+    completed_at = now(), lease_until = null
+  where status in ('queued', 'claimed', 'running')
+    and id in (select job_id from public.voice_dictations where created_at < now() - interval '10 minutes');
+  return coalesce((select jsonb_agg(jsonb_build_object('id', id, 'storagePath', storage_path))
+    from public.voice_dictations where created_at < now() - interval '10 minutes'), '[]'::jsonb);
+end;
+$$;
+
+create function public.dictation_purge(p_ids uuid[]) returns integer
+language plpgsql security definer
+set search_path = ''
+as $$
+declare
+  v_n integer;
+begin
+  delete from public.voice_dictations
+  where id = any (coalesce(p_ids, '{}')) and created_at < now() - interval '10 minutes';
+  get diagnostics v_n = row_count;
+  return v_n;
 end;
 $$;
 
@@ -250,7 +267,7 @@ as $$
     select 1 from public.voice_dictations v
     join public.job_queue j on j.id = v.job_id
     join public.devices d on d.id = j.claimed_by
-    where v.storage_path = p_object_name and v.status = 'transcribing'
+    where v.storage_path = p_object_name and p_object_name like 'dictation/%' and v.status = 'transcribing'
       and j.status in ('claimed', 'running') and d.user_id = (select auth.uid())
   );
 $$;
@@ -269,16 +286,19 @@ end;
 $$;
 
 -- Privilegi
-revoke all on function private.dictation_actor(uuid) from public, anon, authenticated;
 revoke all on function private.dictation_state(public.voice_dictations) from public, anon, authenticated;
 revoke all on function private.dictation_on_job_status() from public, anon, authenticated;
 revoke all on function private.dictation_voice_readable(text) from public, anon;
 grant execute on function private.dictation_voice_readable(text) to authenticated, service_role;
-revoke all on function public.start_dictation(uuid, uuid, text, text, integer) from public, anon;
+revoke all on function public.start_dictation(uuid, uuid, uuid, text, text, integer) from public, anon, authenticated;
+revoke all on function public.dictation_stale() from public, anon, authenticated;
+revoke all on function public.dictation_purge(uuid[]) from public, anon, authenticated;
 revoke all on function public.submit_dictation_transcript(uuid, uuid, jsonb) from public, anon;
 revoke all on function public.take_dictation(uuid) from public, anon;
 revoke all on function public.cancel_dictation(uuid) from public, anon;
-grant execute on function public.start_dictation(uuid, uuid, text, text, integer) to authenticated, service_role;
+grant execute on function public.start_dictation(uuid, uuid, uuid, text, text, integer) to service_role;
+grant execute on function public.dictation_stale() to service_role;
+grant execute on function public.dictation_purge(uuid[]) to service_role;
 grant execute on function public.submit_dictation_transcript(uuid, uuid, jsonb) to authenticated, service_role;
 grant execute on function public.take_dictation(uuid) to authenticated, service_role;
 grant execute on function public.cancel_dictation(uuid) to authenticated, service_role;

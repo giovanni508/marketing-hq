@@ -109,7 +109,15 @@ describe('stato sotto la casella', () => {
     );
   });
 
-  it('i pulsanti Annulla sono da 44 px sul telefono', () => {
-    expect(status({ phase: 'transcribing' })).toContain('max-md:h-11');
+  it('(minore) i pulsanti Annulla e Chiudi sono da 44 px a ogni larghezza, anche da md in su', () => {
+    for (const ui of [
+      { phase: 'transcribing' },
+      { phase: 'recording', seconds: 1 },
+      { phase: 'error', message: 'x' },
+    ] as const) {
+      const html = status(ui);
+      expect(html).toContain('h-11 min-w-11');
+      expect(html).not.toMatch(/md:h-8|h-8\b/);
+    }
   });
 });

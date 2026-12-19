@@ -8,7 +8,7 @@ import {
   type Id,
   type MemberRole,
 } from '@hq/core';
-import { createDictationRepository } from '@hq/db';
+import { createDictationRepository, f } from '@hq/db';
 import {
   DataError,
   type DictationAvailability,
@@ -17,7 +17,6 @@ import {
   type DictationStart,
 } from '../src/data/types.ts';
 import type { Runtime } from './runtime.ts';
-import { transcriberIsOnline } from './telegram/sim-phone.ts';
 
 /**
  * Dettatura dall'app (decisioni 177-179). Il vocale segue il percorso di quelli di Telegram: audio nello Storage
@@ -27,12 +26,17 @@ import { transcriberIsOnline } from './telegram/sim-phone.ts';
 
 const VIEWER = 'Il ruolo Viewer non può dare ordini.';
 export const SIMULATED_NOTE =
-  'Simulazione: l\u2019audio non è stato ascoltato, questo è un testo d\u2019esempio. Per dettare davvero serve whisper.cpp.';
-const NO_COMPUTER =
-  'Nessun computer con whisper.cpp è acceso in questo momento: scrivi l\u2019ordine a mano.';
+  'Simulazione: l\u2019audio non viene ascoltato né trascritto e nella casella non compare nulla. Per dettare davvero serve whisper.cpp.';
+/** Prefisso del percorso dell'audio: separato da quello dei vocali di Telegram (stesso bucket, id leggibili dai membri). */
+const PATH_PREFIX = 'dictation';
 
+/**
+ * Disponibilità: `fake` (solo simulazione, lo sa il processo) = simulazione; altrimenti serve un computer DELLA PERSONA
+ * che dichiara `transcriber` ed è stato visto da meno di 2 minuti (in produzione il trascrittore non è del server).
+ */
 export async function dictationAvailability(
   rt: Runtime,
+  userId: string,
   ws: Id,
   role: MemberRole,
 ): Promise<DictationAvailability> {
@@ -42,13 +46,21 @@ export async function dictationAvailability(
     maxSeconds: DICTATION_MAX_SECONDS,
   });
   if (role === 'viewer') return off(VIEWER);
-  const t = rt.transcriber;
-  if (!t) return off(DICTATION_NEEDS_WHISPER);
-  if (t.kind === 'fake')
+  if (rt.transcriber?.kind === 'fake')
     return { state: 'simulated', reason: SIMULATED_NOTE, maxSeconds: DICTATION_MAX_SECONDS };
-  if (!(await t.available().catch(() => false))) return off(DICTATION_NEEDS_WHISPER);
-  if (!(await transcriberIsOnline(rt.gateway(null), ws, new Date()))) return off(NO_COMPUTER);
-  return { state: 'ready', reason: null, maxSeconds: DICTATION_MAX_SECONDS };
+  const mine = await rt
+    .gateway(null)
+    .select('devices', { where: [f.eq('workspace_id', ws), f.eq('user_id', userId)] });
+  const fresh = Date.now() - 120_000;
+  const ready = mine.some(
+    (d) =>
+      Array.isArray(d.capabilities) &&
+      (d.capabilities as string[]).includes('transcriber') &&
+      new Date(d.last_seen_at as string | Date).getTime() > fresh,
+  );
+  return ready
+    ? { state: 'ready', reason: null, maxSeconds: DICTATION_MAX_SECONDS }
+    : off(DICTATION_NEEDS_WHISPER);
 }
 
 const decodeBase64 = (s: string): Uint8Array => {
@@ -65,26 +77,29 @@ export async function startDictation(
   input: DictationInput,
 ): Promise<DictationStart> {
   if (role === 'viewer') throw new DataError('forbidden', VIEWER);
-  const t = rt.transcriber;
-  if (!t) throw new DataError('blocked', DICTATION_NEEDS_WHISPER);
   const audio = decodeBase64(input.audioBase64);
   const check = checkDictationAudio({ audio, mimeType: input.mimeType, durationSeconds: input.seconds });
   if (!check.ok) throw new DataError('invalid', check.message);
   // il trascrittore finto non ascolta e non inventa il testo di un microfono vero: dice che è una simulazione
-  if (t.kind === 'fake') return { kind: 'simulated', text: DICTATION_SIMULATED_TEXT, note: SIMULATED_NOTE };
-  if (!(await t.available().catch(() => false))) throw new DataError('blocked', DICTATION_NEEDS_WHISPER);
+  // (l'interfaccia non manda nemmeno l'audio: questo è solo il rifiuto sicuro di una richiesta diretta)
+  if (rt.transcriber?.kind === 'fake')
+    return { kind: 'simulated', text: DICTATION_SIMULATED_TEXT, note: SIMULATED_NOTE };
 
-  const repo = createDictationRepository(rt.gateway(userId));
+  // id e percorso li genera SOLO il server; la RPC è del ruolo di servizio e riceve la persona da qui
+  const repo = createDictationRepository(rt.gateway(null));
   const audioStore = rt.telegram.audio;
   const id = randomUUID();
   const { path } = await audioStore.put({
-    workspaceId: ws,
+    workspaceId: `${PATH_PREFIX}/${ws}`,
     proposalId: id,
     audio,
     mimeType: check.mimeType,
   });
   try {
+    if (!path.startsWith(`${PATH_PREFIX}/${ws}/${id}.`))
+      throw new DataError('offline', 'Percorso audio inatteso.');
     const r = await repo.start({
+      userId,
       workspaceId: ws,
       dictationId: id,
       storagePath: path,
@@ -95,7 +110,9 @@ export async function startDictation(
       await audioStore.remove(path);
       throw new DataError(
         'blocked',
-        r.status === 'no_transcriber' ? NO_COMPUTER : 'Troppe dettature di fila: riprova tra poco.',
+        r.status === 'no_transcriber'
+          ? DICTATION_NEEDS_WHISPER
+          : 'Troppe dettature di fila: riprova tra poco.',
       );
     }
   } catch (e) {
@@ -103,6 +120,27 @@ export async function startDictation(
     throw e;
   }
   return { kind: 'started', dictationId: id };
+}
+
+/**
+ * Pulizia periodica: righe di dettature vecchie di oltre 10 minuti (browser chiuso, computer caduto). Prima si
+ * cancella l'audio, poi la riga: se la cancellazione dell'audio fallisce la riga resta e si riprova al giro dopo.
+ */
+export async function sweepDictations(
+  gateway: Runtime['gateway'],
+  audio: { remove(path: string): Promise<void> },
+): Promise<number> {
+  const repo = createDictationRepository(gateway(null));
+  const done: string[] = [];
+  for (const row of await repo.stale()) {
+    try {
+      await audio.remove(row.storagePath);
+      done.push(row.id);
+    } catch {
+      /* si riprova al prossimo giro: mai una riga senza il suo audio cancellato */
+    }
+  }
+  return done.length ? repo.purge(done) : 0;
 }
 
 /** Esito di una dettatura: si legge una volta sola; l'audio si cancella appena finita. */

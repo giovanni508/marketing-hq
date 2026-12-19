@@ -89,8 +89,8 @@ export interface LocalRuntimeOptions {
     transcriber: VoiceTranscriber;
     audio: Pick<VoiceAudioStore, 'get'> & Partial<Pick<VoiceAudioStore, 'remove'>>;
     telegram: Pick<TelegramRepository, 'submitTranscript'>;
-    /** Dettatura dall'app (decisione 177): stesso job, il testo torna alla persona. Senza, le dettature non si prendono. */
-    dictation?: Pick<DictationRepository, 'submitTranscript'>;
+    /** Dettatura dall'app (decisione 177): stesso job, il testo torna alla persona. Obbligatorio con il trascrittore. */
+    dictation: Pick<DictationRepository, 'submitTranscript'>;
   };
 }
 
@@ -240,7 +240,7 @@ export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
               repo: options.transcription.telegram,
               audio: options.transcription.audio,
               transcriber: options.transcription.transcriber,
-              ...(options.transcription.dictation ? { dictation: options.transcription.dictation } : {}),
+              dictation: options.transcription.dictation,
             }),
           }
         : {}),

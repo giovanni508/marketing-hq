@@ -137,7 +137,7 @@ Il computer deve essere acceso, con l'anteprima in funzione, perché il vocale v
 
 Con gli stessi passi (whisper.cpp, modello, ffmpeg, `HQ_TRANSCRIBER=whisper`) la casella degli ordini a Zeno ha un **microfono**. Tieni premuto (o tocca per cominciare e tocca di nuovo per fermare), parla fino a 2 minuti, e dopo qualche secondo il testo compare nella casella. **Rileggilo e correggilo: non parte nulla finché non premi Ordina.** Il browser ti chiede il permesso del microfono solo la prima volta che lo tocchi; se lo neghi, il messaggio dice come riattivarlo (icona del lucchetto accanto all'indirizzo). Su un indirizzo non protetto (http) il microfono funziona solo su `localhost`.
 
-L'audio passa dal tuo computer e dalla stessa trascrizione dei vocali di Telegram, e si cancella appena il testo è pronto. Il pulsante è spento, con il motivo, se non c'è whisper.cpp ("Per dettare serve whisper.cpp sul computer: vedi la guida"), se nessun computer che trascrive è acceso, o per il ruolo Viewer. Con `HQ_TRANSCRIBER=fake` (solo simulazione) è una **simulazione dichiarata**: registra, ma l'audio non viene ascoltato e nella casella compare un testo d'esempio che comincia con "[trascrizione simulata]".
+L'audio passa dal tuo computer e dalla stessa trascrizione dei vocali di Telegram, e si cancella appena il testo è pronto. Il pulsante è spento, con il motivo, se non c'è whisper.cpp ("Per dettare serve whisper.cpp sul computer: vedi la guida"), se nessun computer che trascrive è acceso, o per il ruolo Viewer. Con `HQ_TRANSCRIBER=fake` (solo simulazione) è una **simulazione dichiarata**: registra per provare i gesti, ma l'audio non viene mandato né ascoltato e nella casella non compare nulla (solo una nota).
 
 ---
 

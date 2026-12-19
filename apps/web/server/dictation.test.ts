@@ -235,11 +235,90 @@ describe('percorso completo con il computer che trascrive', () => {
     const before = stored();
     await rt.root.db.pg.query(`update public.devices set last_seen_at = now() - interval '10 minutes'`);
     const a = await call<DictationAvailability>(as(U.giovanni), 'getDictationStatus', WS);
-    expect(a).toMatchObject({ state: 'off', reason: expect.stringMatching(/Nessun computer/) });
+    expect(a).toMatchObject({
+      state: 'off',
+      reason: 'Per dettare serve whisper.cpp sul computer: vedi la guida',
+    });
     const e = await rejects(call(as(U.giovanni), 'startDictation', WS, input()));
     expect(e.code).toBe('blocked');
     expect(stored()).toBe(before);
   });
+});
+
+describe('percorso dell’audio e pulizia periodica', () => {
+  it('(BLOCCANTE 5) l’audio sta sotto il prefisso proprio, mai accanto ai vocali di Telegram', async () => {
+    const objects = (rt.telegram.audio as unknown as { objects: Map<string, unknown> }).objects;
+    const seen: string[] = [];
+    const orig = objects.set.bind(objects);
+    objects.set = (k: string, v: unknown) => {
+      seen.push(k);
+      return orig(k, v);
+    };
+    try {
+      await rt.root.db.pg.query(`update public.devices set last_seen_at = now()`);
+      const id = started(await call<DictationStart>(as(U.giovanni), 'startDictation', WS, input()));
+      expect(seen).toHaveLength(1);
+      expect(seen[0]).toBe(`dictation/${WS}/${id}.webm`);
+      await result(as(U.giovanni), id);
+    } finally {
+      objects.set = orig;
+    }
+  });
+
+  it('(BLOCCANTE 6) le righe mai ritirate si puliscono: prima l’audio, poi la riga (anche dopo un crash)', async () => {
+    await rt.root.db.pg.query(`update public.devices set last_seen_at = now()`);
+    const objects = (rt.telegram.audio as unknown as { objects: Map<string, unknown> }).objects;
+    // la dettatura parte ma il computer non la prende: si ferma il worker mettendo il job in una coda che nessuno legge
+    whisper.said = 'segreto vecchio';
+    const id = started(await call<DictationStart>(as(U.giovanni), 'startDictation', WS, input()));
+    await rt.idle();
+    // consegnata (riga "done" con il testo) ma il browser non l'ha mai ritirata, e l'audio di un'altra è rimasto
+    const orphan = `dictation/${WS}/orphan.webm`;
+    const row = (
+      await rt.root.db.pg.query<{ storage_path: string }>(
+        'select storage_path from public.voice_dictations where id = $1',
+        [id],
+      )
+    ).rows[0]!;
+    objects.set(row.storage_path, new Uint8Array([1]));
+    objects.set(orphan, new Uint8Array([1]));
+    await rt.root.db.pg.query(`update public.voice_dictations set created_at = now() - interval '2 days'`);
+    expect(await rt.sweepDictations()).toBe(1);
+    expect(objects.has(row.storage_path)).toBe(false);
+    expect((await rt.root.db.pg.query('select 1 from public.voice_dictations')).rows).toHaveLength(0);
+    objects.delete(orphan);
+  });
+
+  it('(BLOCCANTE 6) se l’audio non si cancella la riga resta e si riprova', async () => {
+    await rt.root.db.pg.query(`update public.devices set last_seen_at = now()`);
+    whisper.said = 'ok';
+    const id = started(await call<DictationStart>(as(U.giovanni), 'startDictation', WS, input()));
+    await rt.idle();
+    await rt.root.db.pg.query(`update public.voice_dictations set created_at = now() - interval '1 hour'`);
+    const { sweepDictations } = await import('./dictation.ts');
+    const failing = { remove: async () => Promise.reject(new Error('storage giù')) };
+    expect(await sweepDictations(rt.gateway, failing)).toBe(0);
+    expect(
+      (await rt.root.db.pg.query('select id from public.voice_dictations where id = $1', [id])).rows,
+    ).toHaveLength(1);
+    expect(await rt.sweepDictations()).toBe(1);
+  });
+
+  it('(BLOCCANTE 7) il tetto orario resiste ad annullamenti ripetuti', async () => {
+    await rt.root.db.pg.query(`update public.devices set last_seen_at = now()`);
+    whisper.said = 'ok';
+    let refused = 0;
+    for (let i = 0; i < 65; i++) {
+      try {
+        const id = started(await call<DictationStart>(as(U.operatore), 'startDictation', WS, input()));
+        await call(as(U.operatore), 'cancelDictation', WS, id);
+      } catch (e) {
+        if ((e as DataError).code === 'blocked') refused++;
+        else throw e;
+      }
+    }
+    expect(refused).toBeGreaterThanOrEqual(1);
+  }, 60_000);
 });
 
 describe('trascrittore finto e spento', () => {
@@ -258,6 +337,7 @@ describe('trascrittore finto e spento', () => {
       const a = (await s.call('getDictationStatus', [WS])) as DictationAvailability;
       expect(a.state).toBe('simulated');
       expect(a.reason).toMatch(/Simulazione/);
+      expect(a.reason).toMatch(/nella casella non compare nulla/);
       const r = (await s.call('startDictation', [WS, input()])) as DictationStart;
       expect(r).toMatchObject({
         kind: 'simulated',

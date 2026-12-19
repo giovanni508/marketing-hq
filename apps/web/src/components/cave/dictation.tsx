@@ -32,11 +32,15 @@ export interface DictationState {
 export function useDictation(
   workspaceId: string | null,
   enabled: boolean,
-  onText: (text: string, note: string | null) => void,
+  simulated: boolean,
+  onText: (text: string) => void,
+  onSimulated: () => void,
 ): DictationState {
   const ds = useDataSource();
   const onTextRef = useRef(onText);
   onTextRef.current = onText;
+  const onSimRef = useRef(onSimulated);
+  onSimRef.current = onSimulated;
   const downAt = useRef(0);
   const controller = useMemo(() => {
     if (!workspaceId || !enabled) return null;
@@ -47,9 +51,11 @@ export function useDictation(
         new Uint8Array(await new Blob(chunks as BlobPart[], { type: mime }).arrayBuffer()),
       ds,
       workspaceId,
-      onText: (t, n) => onTextRef.current(t, n),
+      simulated,
+      onText: (t) => onTextRef.current(t),
+      onSimulated: () => onSimRef.current(),
     });
-  }, [ds, workspaceId, enabled]);
+  }, [ds, workspaceId, enabled, simulated]);
   useEffect(() => () => controller?.dispose(), [controller]);
   const ui = useSyncExternalStore(
     controller?.subscribe ?? noSubscribe,
@@ -258,7 +264,7 @@ function CancelLink({ onCancel, label = 'Annulla' }: { onCancel(): void; label?:
     <button
       type="button"
       onClick={onCancel}
-      className="ml-auto inline-flex h-11 min-w-11 items-center justify-center gap-1 rounded-ink px-2 font-semibold underline underline-offset-2 hover:text-text md:h-8 max-md:h-11"
+      className="ml-auto inline-flex h-11 min-w-11 items-center justify-center gap-1 rounded-ink px-2 font-semibold underline underline-offset-2 hover:text-text"
     >
       <X size={14} aria-hidden />
       {label}

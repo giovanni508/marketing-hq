@@ -15,6 +15,7 @@ import {
   type WallMetrics,
 } from '@/data/types';
 import { useApp } from '@/lib/app-context';
+import { boxAfterSend, canSendOrder } from '@/lib/dictation';
 import { eur, num, relTime } from '@/lib/fmt';
 import { useNow } from '@/lib/hooks';
 import { WorkOrb } from '../work-orb';
@@ -116,9 +117,10 @@ export function Console({ snap }: { snap: CaveSnapshot }) {
   const dictation = useDictation(
     workspaceId,
     canOrder && !!availability && availability.state !== 'off',
-    (t, note) => {
+    availability?.state === 'simulated',
+    (t) => {
       setText((cur) => (cur.trim() ? `${cur.trimEnd()} ${t}` : t));
-      setDictNote(note);
+      setDictNote(null);
       setDictReady(true);
       setReply(null);
       requestAnimationFrame(() => {
@@ -128,6 +130,11 @@ export function Console({ snap }: { snap: CaveSnapshot }) {
         el.setSelectionRange(el.value.length, el.value.length);
       });
     },
+    // simulazione: nessun testo nella casella (diventerebbe un ordine con Invio), solo la nota
+    () => {
+      setDictNote(availability?.reason ?? null);
+      setDictReady(false);
+    },
   );
   const dictating =
     dictation.ui.phase === 'starting' ||
@@ -136,13 +143,15 @@ export function Console({ snap }: { snap: CaveSnapshot }) {
 
   async function send() {
     const t = text.trim();
-    if (!t || !workspaceId) return;
+    // Invio con il microfono acceso o in trascrizione non invia il testo parziale
+    if (!workspaceId || !canSendOrder(t, dictation.ui)) return;
     setState('busy');
     setReply(null);
     try {
       const r = await ds.orderToFury(workspaceId, { text: t, clientId });
       setReply({ text: r.reply, liveId: r.launch ? liveIdOf(r.launch) : null });
-      setText('');
+      // se nel frattempo è arrivato testo dettato non lo si cancella: resta solo ciò che è stato aggiunto
+      setText((cur) => boxAfterSend(cur, t));
     } catch (e) {
       setReply({
         text: e instanceof Error ? e.message : 'Non sono riuscito a passare l\u2019ordine.',

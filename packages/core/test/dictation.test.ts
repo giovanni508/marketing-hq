@@ -151,11 +151,11 @@ describe('gestore del job transcription: dettatura', () => {
     expect(t.dictation.submitTranscript).not.toHaveBeenCalled();
   });
 
-  it('un computer senza gestore di dettature non le prende; i vocali di Telegram funzionano come prima', async () => {
+  it('i vocali di Telegram funzionano come prima (la dettatura non li tocca)', async () => {
     const audio = new MemoryVoiceAudioStore();
     const repo = { submitTranscript: vi.fn(async () => ({}) as never) };
-    const h = createTranscriptionHandler({ repo, audio, transcriber: new FakeVoiceTranscriber() });
-    await expect(h(jobOf(payload), ctx())).rejects.toThrow(/dettature/);
+    const dictation = { submitTranscript: vi.fn(async () => undefined) };
+    const h = createTranscriptionHandler({ repo, audio, transcriber: new FakeVoiceTranscriber(), dictation });
     const tgPath = `${WS}/${PROPOSAL_ID}.oga`;
     await audio.put({
       workspaceId: WS,
@@ -179,5 +179,17 @@ describe('gestore del job transcription: dettatura', () => {
       ok: true,
       text: 'ordine',
     });
+    expect(dictation.submitTranscript).not.toHaveBeenCalled();
+  });
+});
+
+describe('payload della dettatura', () => {
+  it('ammette solo i tre tipi di MediaRecorder', async () => {
+    const { DictationJobPayload } = await import('../src/index.ts');
+    const base = { dictationId: ID, storagePath: 'dictation/x/y.webm', durationSeconds: 5, language: 'it' };
+    for (const m of ['audio/webm', 'audio/mp4', 'audio/ogg'])
+      expect(DictationJobPayload.safeParse({ ...base, mimeType: m }).success).toBe(true);
+    for (const m of ['audio/wav', 'audio/mpeg', 'audio/webm;codecs=opus', 'video/mp4', ''])
+      expect(DictationJobPayload.safeParse({ ...base, mimeType: m }).success, m).toBe(false);
   });
 });

@@ -191,6 +191,7 @@ describe('createLocalRuntime e la trascrizione', () => {
     transcriber,
     audio: new MemoryVoiceAudioStore(),
     telegram: { submitTranscript: vi.fn(async () => ({}) as never) },
+    dictation: { submitTranscript: vi.fn(async () => undefined) },
   });
 
   it('senza trascrittore: nessuna capacità e nessun gestore', async () => {

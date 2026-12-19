@@ -27,6 +27,7 @@ export function createDictationRepository(g: Gateway): DictationRepository {
       const r = await g.rpc(
         'start_dictation',
         {
+          p_user_id: input.userId,
           p_workspace_id: input.workspaceId,
           p_dictation_id: input.dictationId,
           p_storage_path: input.storagePath,
@@ -38,6 +39,16 @@ export function createDictationRepository(g: Gateway): DictationRepository {
       if (!r || typeof r !== 'object')
         throw new HqStoreError('dettatura: risposta inattesa dal database', 'P0002');
       return Started.parse(r);
+    },
+    async stale() {
+      const r = await g.rpc('dictation_stale', {}, 'scalar');
+      return z.array(z.object({ id: z.string(), storagePath: z.string() })).parse(r ?? []);
+    },
+    async purge(ids) {
+      const r = await g.rpc('dictation_purge', { p_ids: ids }, 'scalar', {
+        casts: { p_ids: 'uuid[]' },
+      });
+      return typeof r === 'number' ? r : 0;
     },
     async take(dictationId) {
       return stateOf(await g.rpc('take_dictation', { p_dictation_id: dictationId }, 'scalar'));

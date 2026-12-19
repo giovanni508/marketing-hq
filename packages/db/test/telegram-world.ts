@@ -179,6 +179,7 @@ export async function createWorld(options: { appUrl?: string | null } = {}): Pro
         handlers: {
           transcription: createTranscriptionHandler({
             repo: repoFor(U.operatore),
+            dictation: { submitTranscript: async () => Promise.reject(new Error('nessuna dettatura qui')) },
             audio,
             transcriber,
           }),
