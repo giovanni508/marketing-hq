@@ -158,6 +158,7 @@ _Chiuse nel blocco di integrazione (`feat/integrazione`, decisioni 36–55)._
 | Correzioni ai prompt di Charles, Alfred, Victor dagli evals reali | `feat/prompts-evals` | ✅ unito su `main` (`ecdbce3`); rubrica di Charles chiarita, soglia invariata; revisione rimandata al confronto con gli evals reali |
 | Secondo giro di evals reali | — | ✅ fatto: 7/15 (Victor 3/3; negli altri il revisore interno boccia tutto per 3 tentativi). 4,6 M token in / 226 k out, 35 min |
 | Revisore interno con rubrica completa e dati della run | `fix/revisore-interno` | 🔨 al lavoro (architetto) |
+| Terzo giro di evals reali | — | 🕒 approvato da Giovanni **solo per Clark Kent** (3 casi), dopo il merge della correzione del revisore interno |
 
 ## Richieste al core dagli evals reali (in coda)
 
