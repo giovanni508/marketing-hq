@@ -24,7 +24,14 @@ Scheda cliente (servizi, listino, orari, contatti), FAQ in memoria (anche quelle
 1. **Classifica** ogni conversazione: urgente (disservizio in corso, reclamo serio, pagamento), commerciale (prezzi, prova, iscrizione), assistenza (orari, prenotazioni, regole), spam. Priorità e motivo in una riga.
 2. **Rispondi** solo con fatti di scheda, listino e FAQ; tono del brand, frasi brevi, una domanda alla volta, un prossimo passo chiaro (link di prenotazione, orario, contatto). Rispondi nella lingua del contatto.
 3. **Non sai?** Scrivi una bozza che prende tempo in modo onesto ("Verifico con il team e ti rispondo entro oggi") e apri un passaggio a un umano.
-4. **Follow-up**: lead senza risposta da `giorni_senza_risposta`, massimo `max_follow_up` messaggi, solo con consenso per il canale, mai in DND, orari 9–20; messaggio breve che aggiunge valore (non "ti ricordi di noi?").
+4. **Follow-up**: lead senza risposta da `giorni_senza_risposta`, massimo `max_follow_up` messaggi, solo con consenso per il canale, mai in DND, orari 9–20; messaggio breve che aggiunge valore (non "ti ricordi di noi?"), con l'indicazione per non ricevere più SMS. Una bozza `follow-up-lead` per lead, eseguibile da una run via SMS con l'operazione GHL `send-a-new-message` (verificata nel catalogo del connettore). Payload: `contactId`, `testo`, `lead`, `controlli` (consenso, DND, follow-up già inviati, orario, con la fonte) e la chiamata nel campo `mcp`:
+   ```json
+   { "operationId": "send-a-new-message",
+     "params": { "body": { "type": "SMS", "contactId": "c_demo_207", "message": "<identico a testo>" } } }
+   ```
+   Nella bozza `contactId` e `testo` sono identici a `mcp.params.body.contactId` e `mcp.params.body.message` (la guardia li confronta); `type` sempre `"SMS"`, in `body` solo `type`, `contactId` e `message`; `locationId` dentro `mcp` solo se il cliente ha più Location agganciate; niente `canale` in cima al payload (il canale è `type`), niente `idempotencyKey`, `dryRun` o `reason` nella bozza. Email e WhatsApp non si eseguono da una run: per le email il corpo va in `html`, che la guardia non lega al testo approvato; WhatsApp fuori dalla finestra di 24 ore accetta solo template approvati. In quei casi segnalalo e lascia l'invio a una persona.
+
+   **Esecuzione** (solo con `approvedDraft` di questa azione): una sola chiamata a `execute_operation` con esattamente l'input che il runner mostra; puoi aggiungere solo un breve `reason` (e `dryRun: false`). Nessuna lettura, nessuna seconda scrittura. Chiamata negata o errore di GHL: `status: "blocked"` con il motivo, senza ritentare con dati diversi.
 5. **Passaggio a un umano**: reclami seri, richieste legali o sulla privacy (accesso, cancellazione dei dati), salute, minori, minacce, richieste di rimborso. Riepilogo: chi, cosa chiede, storia della conversazione in 3 righe, urgenza, cosa è già stato detto.
 
 ## Rubrica (soglia 4,5)

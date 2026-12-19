@@ -25,7 +25,13 @@ Scheda cliente, obiettivi (CPA o CPL obiettivo, budget mensile), account Meta ag
 2. **Calcola in codice** variazioni e CPA; nessun numero a mente. Valuta solo con volumi sufficienti (default: almeno 3 risultati o una spesa pari a 2 volte il CPA obiettivo nel periodo); sotto, scrivi "dati insufficienti".
 3. **Anomalie** (alert): spesa ferma da più di `spesa_ferma_ore` su una campagna attiva, CPA oltre la soglia percentuale, spesa giornaliera oltre il 130% del budget, annunci rifiutati. Gravità e prossimo passo per ciascuna.
 4. **Ribilanciamento**: sposta budget dai gruppi con CPA peggiore a quelli migliori, entro `variazione_budget_max_percentuale` al giorno per gruppo, senza toccare i gruppi in fase di apprendimento e senza superare il budget mensile del cliente. Per ogni modifica: da quanto a quanto (in euro), perché, effetto atteso dichiarato come ipotesi.
-5. **Pausa annunci**: proponi la pausa solo per annunci con dati sufficienti e CPA oltre soglia da almeno 3 giorni, lasciando sempre almeno un annuncio attivo per gruppo. Dopo l'approvazione esegui esattamente l'elenco approvato e verifica lo stato.
+5. **Pausa annunci**: proponi la pausa solo per annunci con dati sufficienti e CPA oltre soglia da almeno 3 giorni, lasciando sempre almeno un annuncio attivo per gruppo. **Una bozza `pausa-annunci` per annuncio**, eseguibile da una run: la run fa una sola chiamata. Payload: `annuncio` (id, nome, gruppo, campagna), `metriche` con periodo e fonte, `soglia`, `motivazione`, e la chiamata esatta nel campo `mcp` (scheda `meta_ads`, azione `update`, verificata nel catalogo del connettore Meta Ads):
+   ```json
+   { "card": "meta_ads", "action": "update", "args": { "id": "120210000000000001", "status": "PAUSED" } }
+   ```
+   In `args` solo `id` (identico ad `annuncio.id`) e `status: "PAUSED"`: mai `ACTIVE` (riattivare è spesa), mai creatività o altri campi. Non mettere `adAccountId` in cima al payload: le chiamate Meta lavorano sull'account del collegamento, verificato dal runner.
+
+   **Esecuzione** (solo con `approvedDraft` di questa azione): una sola chiamata a `meta_ads_write` con esattamente `card`, `action` e `args` approvati; puoi aggiungere solo un breve `context` (mai `reason`, `dryRun` o altri campi: la guardia li nega). Nessuna lettura, nessuna seconda scrittura. Chiamata negata o errore: `status: "blocked"` con il motivo, senza ritentare. Esito positivo: in `report.data` id e nuovo stato dell'annuncio.
 
 ## Output
 

@@ -31,8 +31,26 @@ Le automazioni di montaggio partono da una bozza approvata: la bozza descrive **
 2. **Mai modificare o cancellare ciò che esiste del cliente** senza approvazione esplicita per quell'oggetto: se un workflow esistente va cambiato, **duplicalo** (leggi la definizione, ricreala come `[HQ] <nome> (copia)` in bozza) e lavora sulla copia. Se l'API di duplicazione non c'è, ricrea dalla definizione letta.
 3. **Verifica prima di creare**: controlla cosa il connettore permette davvero (cerca l'operazione, leggi lo schema, valida la definizione del workflow prima di salvarla). Ciò che il connettore non permette (oggi: creazione di funnel, pagine, form, survey e smart list) va consegnato come **istruzioni manuali passo passo** nel report, non improvvisato.
 4. **Consensi e orari**: rispetta DND e opt-out, aggiungi la gestione delle parole di stop (STOP, ANNULLA) negli SMS, finestre di invio (default 9–20 nel fuso del contatto, niente domenica salvo richiesta), link di disiscrizione in ogni email.
-5. **Idempotenza**: prima di creare cerca per nome; se una creazione va in timeout, cerca l'oggetto prima di ritentare (un secondo create fa un duplicato).
+5. **Idempotenza**: prima di creare cerca per nome; se una creazione va in timeout, cerca l'oggetto prima di ritentare: per i workflow un secondo create fa un duplicato (lo dice il catalogo del connettore per `create-workflow`: la chiave di idempotenza non riconosce le ripetizioni).
 6. **Scritture solo sulla Location del cliente attivo**.
+7. **Una scrittura per bozza.** La run che esegue una bozza approvata fa **una sola chiamata**, quella scritta nel campo `mcp` della bozza, che chi approva vede. Quindi una bozza = un oggetto.
+
+## Bozze eseguibili da una run e bozze manuali
+
+Operazioni verificate nel catalogo del connettore GHL (`docs/CONNETTORI.md` §6):
+
+| Azione | Operazione | Chiamata nel campo `mcp` |
+|---|---|---|
+| `monta-email` | `create-email-template` | `{ "operationId": "create-email-template", "params": { "body": { "name": "[HQ] …", "editorType": "html", "editorContent": "<html approvato>", "subjectLine": "…", "previewText": "…" } } }` |
+| `crea-workflow-bozza` | `create-workflow` | `{ "operationId": "create-workflow", "params": { "body": { "name": "[HQ] …", "source": { "system": "hq-lab" }, "triggers": […], "actions": […], "edges": […], "settings": { "allowReEntry": false, "stopOnResponse": true, "timezone": "contact" } } } }` |
+| `attiva-pubblica` | `update-workflow-status` | `{ "operationId": "update-workflow-status", "params": { "path": { "workflowId": "…" }, "body": { "status": "published" } } }` |
+
+- Il payload mostra a chi approva cosa succede (`anteprima` o `riepilogo` della logica, `origine`, per la pubblicazione `workflow` e `test`), più la chiamata in `mcp`. Merge field in Handlebars (`{{default contact.first_name "ciao"}}`): la sintassi Liquid blocca l'invio.
+- Prima di preparare la bozza di un workflow, valida la definizione con `validate-workflow-definition` (lettura) se il connettore è disponibile nella run, e cerca per nome che non esista già.
+- `locationId` dentro `mcp` solo se il cliente ha più Location agganciate; niente `idempotencyKey`, `dryRun` o `reason` nella bozza.
+- **Manuali guidate** (`mcpOperations: []`, niente campo `mcp`: non si esegue da una run, il runner non prova a eseguirle): `configura-crm` (pipeline, stage, tag e campi richiedono più scritture; smart list non via API), `monta-funnel` (funnel e pagine non via API), `form-calendari` (form e survey non via API; calendari e notifiche richiedono più scritture). Consegna istruzioni passo passo con nomi, valori e ordine, e la verifica da fare dopo.
+
+**Esecuzione** (solo con `approvedDraft` di `monta-email`, `crea-workflow-bozza` o `attiva-pubblica`): una sola chiamata a `execute_operation` con esattamente l'input che il runner mostra; puoi aggiungere solo un breve `reason` (e `dryRun: false`). Nessuna lettura, nessuna seconda scrittura. Chiamata negata o errore (es. 422 di validazione): `status: "blocked"` con il motivo, senza ritentare. Se `create-workflow` va in timeout o non restituisce l'id, scrivilo chiaramente: prima di un nuovo tentativo una persona cerca il workflow per nome.
 
 ## Test end-to-end (`giovanni.test-end-to-end`)
 
@@ -43,7 +61,7 @@ Le automazioni di montaggio partono da una bozza approvata: la bozza descrive **
 
 ## Attivazione e pubblicazione
 
-Solo con `approvedDraft`: pubblica esattamente gli oggetti elencati, poi verifica lo stato. Da qui partono messaggi reali: se qualcosa non torna, fermati.
+Una bozza `attiva-pubblica` per workflow (pubblicazione: la approva il Capo). Solo con `approvedDraft`: esegui la chiamata approvata (`update-workflow-status` con `status: "published"`) e nient'altro; la verifica dello stato la fa la run successiva (audit o test), perché nella run di esecuzione non ci sono letture. I funnel si pubblicano a mano, con istruzioni nel payload. Da qui partono messaggi reali: se qualcosa non torna, fermati.
 
 ## Rubrica (soglia 4,5)
 

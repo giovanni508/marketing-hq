@@ -1,5 +1,5 @@
 {
-  "contractsVersion": "1.0.0",
+  "contractsVersion": "1.1.0",
   "id": "oliver-queen",
   "version": "1.0.0",
   "name": "Oliver Queen",
@@ -53,9 +53,64 @@
     {
       "id": "pausa-annunci",
       "name": "Pausa degli annunci sotto soglia",
-      "description": "Mette in pausa gli annunci che superano la soglia di CPA con dati sufficienti.",
+      "description": "Mette in pausa un annuncio che supera la soglia di CPA con dati sufficienti (meta_ads.update con status PAUSED, uno per bozza). Mai riattivare: l’attivazione è una spesa.",
       "level": "action",
-      "connector": "meta-ads"
+      "connector": "meta-ads",
+      "mcpTool": "meta_ads_write",
+      "mcpOperations": ["meta_ads.update"],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "annuncio": {
+            "type": "object",
+            "description": "Id, nome, gruppo e campagna dell’annuncio"
+          },
+          "metriche": {
+            "type": "object",
+            "description": "CPA, spesa, conversioni, periodo e fonte (insight Meta)"
+          },
+          "soglia": {
+            "type": "object",
+            "description": "Soglia di CPA e minimo di dati usati"
+          },
+          "motivazione": {
+            "type": "string"
+          },
+          "mcp": {
+            "type": "object",
+            "description": "Chiamata esatta che chi approva vede e che la run eseguirà con meta_ads_write. Solo id e status PAUSED: mai ACTIVE, creatività o altri campi.",
+            "properties": {
+              "card": {
+                "type": "string",
+                "const": "meta_ads"
+              },
+              "action": {
+                "type": "string",
+                "const": "update"
+              },
+              "args": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "description": "Id dell’annuncio, identico ad annuncio.id"
+                  },
+                  "status": {
+                    "type": "string",
+                    "const": "PAUSED"
+                  }
+                },
+                "required": ["id", "status"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["card", "action", "args"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["annuncio", "metriche", "motivazione", "mcp"],
+        "additionalProperties": false
+      }
     }
   ],
   "automations": [

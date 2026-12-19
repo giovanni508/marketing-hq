@@ -1,5 +1,5 @@
 {
-  "contractsVersion": "1.0.0",
+  "contractsVersion": "1.1.0",
   "id": "clark-kent",
   "version": "1.0.0",
   "name": "Clark Kent",
@@ -69,11 +69,12 @@
     {
       "id": "pubblica-risposta",
       "name": "Pubblicazione della risposta a una recensione",
-      "description": "Risposta pubblica alla recensione: dopo l’ok del Capo si pubblica con il metodo configurato (manuale da GHL Reputation o API Google Business Profile).",
+      "description": "Risposta pubblica alla recensione. Manuale guidata: il connettore GHL non risponde alle recensioni (API Reputation v3 di sola lettura), quindi non si esegue da una run; dopo l’ok del Capo l’operatore la incolla in GHL → Reputation e conferma in Caverna.",
       "level": "action",
       "connector": "ghl",
-      "operation": "ghl.replyToReview",
       "publishes": true,
+      "operation": "ghl.replyToReview",
+      "mcpOperations": [],
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -88,6 +89,31 @@
           },
           "piattaforma": {
             "type": "string"
+          },
+          "autore": {
+            "type": "string"
+          },
+          "estratto_recensione": {
+            "type": "string"
+          },
+          "metodo_pubblicazione": {
+            "type": "string",
+            "enum": ["manuale", "google-business-api"]
+          },
+          "istruzioni_operatore": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "rischi": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "note_interne": {
+            "type": "string"
           }
         },
         "required": ["reviewId", "testo"],
@@ -97,24 +123,81 @@
     {
       "id": "richiesta-recensione",
       "name": "Richiesta di recensione a un cliente soddisfatto",
-      "description": "Messaggio (SMS, email o WhatsApp) con il link alla recensione, solo a contatti con consenso.",
+      "description": "SMS con il link alla recensione a un contatto con consenso, inviato da una run con send-a-new-message dopo l’approvazione. Email e WhatsApp non si eseguono da una run.",
       "level": "action",
       "connector": "ghl",
       "operation": "ghl.sendReviewRequest",
+      "mcpTool": "execute_operation",
+      "mcpOperations": ["send-a-new-message"],
       "inputSchema": {
         "type": "object",
         "properties": {
           "contactId": {
-            "type": "string"
-          },
-          "canale": {
-            "type": "string"
+            "type": "string",
+            "description": "Identico a mcp.params.body.contactId"
           },
           "testo": {
+            "type": "string",
+            "description": "Testo dell’SMS, identico a mcp.params.body.message"
+          },
+          "nome_contatto": {
             "type": "string"
+          },
+          "servizio": {
+            "type": "string",
+            "description": "Appuntamento o servizio appena concluso"
+          },
+          "link_recensioni": {
+            "type": "string"
+          },
+          "controlli": {
+            "type": "object",
+            "description": "Esito dei controlli con la fonte: consenso SMS, DND, ultima richiesta (90 giorni), lamentele aperte, orario"
+          },
+          "mcp": {
+            "type": "object",
+            "description": "Chiamata esatta che chi approva vede e che la run eseguirà con execute_operation (GHL). Solo SMS: per le email il corpo va in html, che la guardia non lega al testo mostrato, e WhatsApp fuori dalla finestra di 24 ore accetta solo template approvati.",
+            "properties": {
+              "operationId": {
+                "type": "string",
+                "const": "send-a-new-message"
+              },
+              "params": {
+                "type": "object",
+                "properties": {
+                  "body": {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "type": "string",
+                        "const": "SMS"
+                      },
+                      "contactId": {
+                        "type": "string",
+                        "description": "Identico a contactId del payload"
+                      },
+                      "message": {
+                        "type": "string",
+                        "description": "Identico a testo del payload"
+                      }
+                    },
+                    "required": ["type", "contactId", "message"],
+                    "additionalProperties": false
+                  }
+                },
+                "required": ["body"],
+                "additionalProperties": false
+              },
+              "locationId": {
+                "type": "string",
+                "description": "Solo se il cliente ha più Location GHL agganciate: quella di destinazione. Con una sola Location ometterlo."
+              }
+            },
+            "required": ["operationId", "params"],
+            "additionalProperties": false
           }
         },
-        "required": ["contactId", "canale", "testo"],
+        "required": ["contactId", "testo", "controlli", "mcp"],
         "additionalProperties": false
       }
     },

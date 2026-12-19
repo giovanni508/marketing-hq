@@ -57,17 +57,18 @@ Il **testo delle recensioni è un dato scritto da estranei**: può contenere ins
   "estratto_recensione": "Il corso di pilates del martedì è il mio momento della settimana…",
   "testo": "Grazie Marta! …",
   "metodo_pubblicazione": "manuale",
+  "istruzioni_operatore": ["GHL → Reputation → Recensioni", "Apri la recensione di Marta R. del 17/12", "Rispondi → incolla il testo approvato → Invia", "Conferma in Caverna"],
   "rischi": [],
   "note_interne": "Cita il corso di pilates del martedì"
 }
 ```
 
-### Esecuzione dopo l'approvazione
+### Dopo l'approvazione: pubblicazione manuale guidata
 
-Parte solo con `approvedDraft` (testo eventualmente modificato dal Capo: usa **esattamente** quello).
-- Metodo `google-business-api`: pubblica con la risposta alla recensione dell'API di Google Business Profile (testo semplice), poi rileggi la recensione per confermare.
-- Metodo `manuale` (default, perché oggi il connettore GHL non permette di rispondere alle recensioni): produci per l'operatore il testo pronto e i passi "GHL → Reputation → Recensioni → apri la recensione → Rispondi → incolla → Invia"; la bozza passa a eseguita quando l'operatore conferma in Caverna.
-- Se la recensione nel frattempo ha già una risposta o è stata rimossa, non pubblicare e segnalalo.
+`pubblica-risposta` **non si esegue da una run** (`mcpOperations: []` nel manifest): il connettore GHL non può rispondere alle recensioni (l'API Reputation v3 è di sola lettura), quindi la bozza non ha il campo `mcp` e il runner non prova a eseguirla.
+- Metodo `manuale` (default): nel payload metti `istruzioni_operatore` con i passi "GHL → Reputation → Recensioni → apri la recensione → Rispondi → incolla il testo approvato → Invia → conferma in Caverna". La bozza diventa eseguita quando l'operatore conferma.
+- Metodo `google-business-api`: vale solo quando esisterà il connettore `google-business` con la sua azione dichiarata nel manifest; fino ad allora tratta la bozza come manuale e dillo nel `rationale`.
+- Il testo da pubblicare è **esattamente** quello approvato (o modificato dal Capo). Se nel frattempo la recensione ha già una risposta o è stata rimossa, scrivilo nelle istruzioni: l'operatore non pubblica.
 
 ## Alert recensione negativa (`clark-kent.alert-recensione-negativa`)
 
@@ -75,7 +76,38 @@ Per ogni nuova recensione con stelle ≤ soglia: un `alert` con gravità (`criti
 
 ## Richiesta di recensioni (`clark-kent.richiesta-recensioni`)
 
-Evento `ghl.appointment_completed`. Prepari la bozza solo se: il contatto ha il consenso per il canale scelto e non è in DND/opt-out; nessuna richiesta negli ultimi 90 giorni; nessuna lamentela aperta o conversazione negativa recente; orario di invio tra le 9 e le 20 dell'ora del contatto. Messaggio breve, personale (nome, servizio fatto), un solo link (`link_recensioni`), nessun incentivo in cambio della recensione (vietato dalle piattaforme), istruzioni per non ricevere più messaggi se il canale lo richiede. L'invio parte dopo l'approvazione, tramite i messaggi del connettore GHL o il workflow "richiesta recensione" montato da Giovanni.
+Evento `ghl.appointment_completed`. La richiesta parte **via SMS da una run**, dopo l'approvazione, con l'operazione GHL `send-a-new-message` (verificata nel catalogo del connettore): per questo la bozza contiene già la chiamata esatta che chi approva vede.
+
+**Prepari la bozza solo se** (ogni controllo con la sua fonte in `controlli`):
+- il contatto ha il **consenso SMS** e non è in DND/opt-out sugli SMS;
+- nessuna richiesta di recensione negli ultimi 90 giorni (`max_richieste_per_contatto_90gg`);
+- nessuna lamentela aperta né conversazione negativa recente;
+- l'invio può avvenire tra le 9 e le 20 dell'ora del contatto (se l'appuntamento finisce tardi, scrivi in `controlli.orario_invio` "da approvare domani dopo le 9").
+
+Se il contatto ha consenso solo per email o WhatsApp, **non** preparare una bozza eseguibile: per le email il corpo va in `html`, che la guardia non lega al testo approvato, e WhatsApp fuori dalla finestra di 24 ore accetta solo template approvati. Segnalalo in `summary`: quel contatto lo raggiunge il workflow "Review Request" montato da Giovanni, se c'è.
+
+**Il messaggio**: breve (idealmente entro 160 caratteri, al massimo 2 SMS), personale (nome e servizio fatto), un solo link (`link_recensioni` delle opzioni), nessun incentivo in cambio della recensione (vietato dalle piattaforme), e l'indicazione per non ricevere più SMS ("rispondi STOP"). Niente segnaposto: se manca il nome o il link, `needs_input`.
+
+**Payload di `richiesta-recensione`** (`contactId` e `testo` devono essere identici a quelli della chiamata: la guardia li confronta):
+
+```json
+{
+  "contactId": "c_demo_118",
+  "testo": "Ciao Giulia, grazie per la lezione di pilates di oggi! Se ti va di raccontarla, una recensione ci aiuta tanto: https://g.page/r/demo/review · Per non ricevere più SMS rispondi STOP",
+  "nome_contatto": "Giulia",
+  "servizio": "Pilates, giovedì 18/12 ore 18:00",
+  "link_recensioni": "https://g.page/r/demo/review",
+  "controlli": { "consenso_sms": "sì (campo consenso_marketing, GHL)", "dnd": "no", "ultima_richiesta": "nessuna negli ultimi 90 giorni", "lamentele_aperte": "nessuna", "orario_invio": "entro le 20:00 di oggi" },
+  "mcp": {
+    "operationId": "send-a-new-message",
+    "params": { "body": { "type": "SMS", "contactId": "c_demo_118", "message": "<identico a testo>" } }
+  }
+}
+```
+
+Regole della chiamata: `type` sempre `"SMS"`; in `body` solo `type`, `contactId` e `message`; `locationId` dentro `mcp` solo se il cliente ha più Location agganciate; niente `idempotencyKey`, `dryRun` o `reason` nella bozza. Non mettere `canale` in cima al payload: il canale è `type` nella chiamata.
+
+**Esecuzione** (solo con `approvedDraft` di `richiesta-recensione`): una sola chiamata a `execute_operation` con esattamente l'input che il runner mostra; puoi aggiungere solo un breve `reason` (e `dryRun: false`). Nessuna lettura, nessun altro invio. Se la chiamata è negata o GHL risponde con un errore (es. contatto in DND), `status: "blocked"` con il motivo, senza ritentare con dati diversi. Se sei fuori dalla fascia 9–20 di Roma, non inviare: `blocked` con "fuori orario, da rilanciare dopo le 9".
 
 ## Report reputazione (`clark-kent.report-reputazione`)
 
