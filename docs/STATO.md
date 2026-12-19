@@ -25,7 +25,7 @@ _Ultimo aggiornamento: 2026-12-19, architetto (revisione dell'integrazione, `rev
 | architetto | Opus | `main` | Monorepo, contratti, schema, RLS, seed | ✅ fatto (`8dcc91e`, 67 test verdi) |
 | artista-3d | Sonnet | `feat/3d` | Kai (postazione Annunci) + Caverna, v1 | ✅ unito su `main` (rubrica 4,0–4,5: sotto soglia) |
 | artista-3d (escalation) | **Opus** | `feat/3d-v2` | Kai v2 "più anime" (rubrica ≥ 4,5) + Caverna arricchita | ✅ unito su `main`, stile approvato |
-| artista-3d (personaggi) | **Opus** | `feat/3d-personaggi` | Colori delle postazioni dal catalogo, pipeline generalizzata, Nilo (vecchio stile) | ⏸️ fermato per il cambio di stile (decisione 80) |
+| artista-3d (personaggi) | **Opus** | `feat/3d-personaggi` | Colori delle postazioni dal catalogo, pipeline generalizzata, Nilo e Mira (vecchio stile, Mira WIP `a59e4ae`) | ⏸️ fermato per il cambio di stile (decisione 80); con gli script di `a59e4ae` Nilo supera il budget (15.051 triangoli) |
 | artista-3d (eroi) | **Opus** | `feat/3d-eroi` (worktree, da `231ad4c`) | Kai in tuta da eroe + Caverna sci-fi realistica, per una nuova approvazione | 🔨 al lavoro |
 | backend (core) | Sonnet | `feat/backend` | DataStore, registry, runner, executor, gate, coda, scheduler, porte finte | ✅ revisionato (8 correzioni del revisore) e unito su `main` (`63a6fbf`) |
 | backend (moduli) | Sonnet | `feat/backend-moduli` | Drive, memoria + MCP hq-memory, learning, taxonomy, connettori, costi | ✅ revisionato (3 correzioni); entra su `main` tramite `feat/integrazione` |
