@@ -14,9 +14,21 @@
     },
     "opzioni": { "valuta": "EUR", "kpi_obiettivo": { "ROAS": 2 }, "volume_minimo_lead": 10 },
     "memoria": [
-      { "livello": "client", "titolo": "Mappatura campagne → servizi", "testo": "Campagna Prova → abbonamenti; campagna Personal → personal training. Approvata il 28/11/2026." },
-      { "livello": "client", "titolo": "Costi del personal training", "testo": "Costo istruttore 20 € a seduta (pacchetto da 10 sedute). Fonte: titolare, 28/11/2026." },
-      { "livello": "client", "titolo": "Definizioni concordate", "testo": "Valore = primo pagamento registrato in GHL." }
+      {
+        "livello": "client",
+        "titolo": "Mappatura campagne → servizi",
+        "testo": "Campagna Prova → abbonamenti; campagna Personal → personal training. Approvata il 28/11/2026."
+      },
+      {
+        "livello": "client",
+        "titolo": "Costi del personal training",
+        "testo": "Costo istruttore 20 € a seduta (pacchetto da 10 sedute). Fonte: titolare, 28/11/2026."
+      },
+      {
+        "livello": "client",
+        "titolo": "Definizioni concordate",
+        "testo": "Valore = primo pagamento registrato in GHL."
+      }
     ],
     "fonti": {
       "meta-ads": {
@@ -39,7 +51,12 @@
           { "id": "opp_r4", "campagna": "Prova", "prodotto": "trimestrale", "primo_pagamento_eur": 129 },
           { "id": "opp_r5", "campagna": "Prova", "prodotto": "mensile", "primo_pagamento_eur": 49 },
           { "id": "opp_r6", "campagna": "Prova", "prodotto": "mensile", "primo_pagamento_eur": 49 },
-          { "id": "opp_r7", "campagna": "Personal", "prodotto": "personal_10_sedute", "primo_pagamento_eur": 350 },
+          {
+            "id": "opp_r7",
+            "campagna": "Personal",
+            "prodotto": "personal_10_sedute",
+            "primo_pagamento_eur": 350
+          },
           {
             "id": "opp_r8",
             "campagna": "Personal",

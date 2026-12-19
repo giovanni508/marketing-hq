@@ -13,19 +13,51 @@
       "orari": "Lun–ven 7:00–22:00, sabato 9:00–18:00, domenica chiuso",
       "indirizzo": "Via Esempio 10, 20100 Milano",
       "contatti_pubblici": { "email": "info@example.com", "telefono": "+39 000 0000000" },
-      "listino": { "personal_10_sedute": 350, "durata_seduta_minuti": 50, "validita_pacchetto": "4 mesi", "valutazione_iniziale": "inclusa nel pacchetto" },
-      "privacy": { "informativa": "https://palestrademo.example/privacy", "ragione_sociale": "Palestra Demo Pilota S.r.l." }
+      "listino": {
+        "personal_10_sedute": 350,
+        "durata_seduta_minuti": 50,
+        "validita_pacchetto": "4 mesi",
+        "valutazione_iniziale": "inclusa nel pacchetto"
+      },
+      "privacy": {
+        "informativa": "https://palestrademo.example/privacy",
+        "ragione_sociale": "Palestra Demo Pilota S.r.l."
+      }
     },
-    "opzioni": { "obiettivo": "lead", "offerta": "Pacchetto personal training 10 sedute a 350 €", "stile_design": "Pulito, foto reali, arancio come colore d'accento" },
-    "brand": { "palette": { "primario": "#F26B1D", "testo": "#2B2B2B", "sfondo": "#FFFFFF" }, "font": "Montserrat per i titoli, Open Sans per il testo", "fonte": "02_Brand/brand-book.pdf" },
+    "opzioni": {
+      "obiettivo": "lead",
+      "offerta": "Pacchetto personal training 10 sedute a 350 €",
+      "stile_design": "Pulito, foto reali, arancio come colore d'accento"
+    },
+    "brand": {
+      "palette": { "primario": "#F26B1D", "testo": "#2B2B2B", "sfondo": "#FFFFFF" },
+      "font": "Montserrat per i titoli, Open Sans per il testo",
+      "fonte": "02_Brand/brand-book.pdf"
+    },
     "materiali_drive": [
-      { "nome": "pt-sessione-mattina.jpg", "cartella": "01_Materiali cliente", "nota": "Istruttore e cliente in sala pesi, consenso alla pubblicazione firmato" },
+      {
+        "nome": "pt-sessione-mattina.jpg",
+        "cartella": "01_Materiali cliente",
+        "nota": "Istruttore e cliente in sala pesi, consenso alla pubblicazione firmato"
+      },
       { "nome": "logo-palestra.png", "cartella": "02_Brand" }
     ],
     "memoria": [
-      { "livello": "client", "titolo": "Recensioni citabili", "testo": "Google, 12/11/2026, 5★, autrice S.: 'Con il personal ho finalmente un programma che riesco a seguire anche con i turni.' Google, 03/12/2026, 5★, autore D.: 'Mi ha seguito dopo l'infortunio al ginocchio con molta attenzione.'" },
-      { "livello": "client", "titolo": "Da non dire", "testo": "Mai promettere chili persi o tempi per i risultati." },
-      { "livello": "sector", "titolo": "Obiezioni sul personal training", "testo": "Costa troppo; non so se fa per me; ho poco tempo." }
+      {
+        "livello": "client",
+        "titolo": "Recensioni citabili",
+        "testo": "Google, 12/11/2026, 5★, autrice S.: 'Con il personal ho finalmente un programma che riesco a seguire anche con i turni.' Google, 03/12/2026, 5★, autore D.: 'Mi ha seguito dopo l'infortunio al ginocchio con molta attenzione.'"
+      },
+      {
+        "livello": "client",
+        "titolo": "Da non dire",
+        "testo": "Mai promettere chili persi o tempi per i risultati."
+      },
+      {
+        "livello": "sector",
+        "titolo": "Obiezioni sul personal training",
+        "testo": "Costa troppo; non so se fa per me; ho poco tempo."
+      }
     ]
   },
   "atteso": {

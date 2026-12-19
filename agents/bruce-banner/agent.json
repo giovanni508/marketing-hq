@@ -52,13 +52,13 @@
     {
       "id": "report-mensile-kpi",
       "name": "Report mensile KPI",
-      "description": "Report del mese con KPI Meta e GHL calcolati in codice, formule, fonti, confronto col mese precedente e 3 azioni.",
+      "description": "Report del mese con KPI Meta e GHL calcolati in modo verificabile, formule, fonti, confronto col mese precedente e 3 azioni.",
       "level": "draft"
     },
     {
       "id": "redditivita",
       "name": "Redditività per cliente e servizio",
-      "description": "Redditività del cliente per servizio: incassi attribuiti, spesa e margine (se il listino ha i costi), calcolati in codice da dati GHL e Meta.",
+      "description": "Redditività del cliente per servizio: incassi attribuiti, spesa e margine (se il listino ha i costi), calcolati in modo verificabile da dati GHL e Meta.",
       "level": "draft"
     }
   ],
@@ -136,7 +136,7 @@
       {
         "id": "accuratezza-calcoli",
         "label": "Accuratezza dei calcoli",
-        "description": "Tutti i numeri calcolati in codice da dati MCP, con formula esplicita e arrotondamenti coerenti.",
+        "description": "Ogni numero viene dai dati delle fonti della run e mostra formula, valori e risultato (strumento di esecuzione o calcolo scritto per esteso, entrambi validi), con arrotondamento solo alla fine e totali che quadrano.",
         "weight": 1.5
       },
       {

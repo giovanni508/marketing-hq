@@ -11,24 +11,71 @@
       "nome": "Palestra Demo Pilota",
       "brandVoice": "Diretto, motivante, mai aggressivo. Dai del tu. Niente promesse di risultati garantiti.",
       "orari": "Lun–ven 7:00–22:00, sabato 9:00–18:00, domenica chiuso",
-      "listino": { "mensile": 49, "trimestrale": 129, "annuale": 449, "prova_gratuita": "7 giorni con istruttore al primo ingresso", "porta_un_amico": "Se un amico che porti si iscrive a un trimestrale o a un annuale, ricevi un mese gratis (valida tutto l'anno)" },
-      "corsi": ["Pilates (martedì e giovedì 19:30)", "Functional (lunedì e mercoledì 18:30)", "Ginnastica dolce (venerdì 10:00)"]
+      "listino": {
+        "mensile": 49,
+        "trimestrale": 129,
+        "annuale": 449,
+        "prova_gratuita": "7 giorni con istruttore al primo ingresso",
+        "porta_un_amico": "Se un amico che porti si iscrive a un trimestrale o a un annuale, ricevi un mese gratis (valida tutto l'anno)"
+      },
+      "corsi": [
+        "Pilates (martedì e giovedì 19:30)",
+        "Functional (lunedì e mercoledì 18:30)",
+        "Ginnastica dolce (venerdì 10:00)"
+      ]
     },
-    "opzioni": { "canali": ["facebook", "instagram"], "post_a_settimana": 3, "reel_al_mese": 2, "temi_fissi": ["Lo staff si presenta"] },
+    "opzioni": {
+      "canali": ["facebook", "instagram"],
+      "post_a_settimana": 3,
+      "reel_al_mese": 2,
+      "temi_fissi": ["Lo staff si presenta"]
+    },
     "memoria": [
-      { "livello": "client", "titolo": "Decisione del cliente", "testo": "Niente post la domenica (palestra chiusa). Approvato il 10/12/2026." },
-      { "livello": "client", "titolo": "Risultati di gennaio", "testo": "I caroselli con consigli pratici hanno avuto più salvataggi dei post singoli (insight Meta di gennaio, da confermare con il report)." },
-      { "livello": "client", "titolo": "Consensi", "testo": "Hanno firmato il consenso alla pubblicazione: gli istruttori del pilates e del functional." }
+      {
+        "livello": "client",
+        "titolo": "Decisione del cliente",
+        "testo": "Niente post la domenica (palestra chiusa). Approvato il 10/12/2026."
+      },
+      {
+        "livello": "client",
+        "titolo": "Risultati di gennaio",
+        "testo": "I caroselli con consigli pratici hanno avuto più salvataggi dei post singoli (insight Meta di gennaio, da confermare con il report)."
+      },
+      {
+        "livello": "client",
+        "titolo": "Consensi",
+        "testo": "Hanno firmato il consenso alla pubblicazione: gli istruttori del pilates e del functional."
+      }
     ],
     "materiali_drive": [
-      { "nome": "corso-pilates-sera.jpg", "cartella": "01_Materiali cliente", "nota": "Corso di pilates delle 19:30, persone di spalle" },
-      { "nome": "functional-gruppo.jpg", "cartella": "01_Materiali cliente", "nota": "Classe di functional, istruttore in primo piano" },
-      { "nome": "istruttore-pilates-ritratto.jpg", "cartella": "01_Materiali cliente", "nota": "Ritratto dell'istruttrice di pilates, consenso firmato" },
-      { "nome": "sala-pesi-mattina.jpg", "cartella": "01_Materiali cliente", "nota": "Sala pesi vuota alle 7" }
+      {
+        "nome": "corso-pilates-sera.jpg",
+        "cartella": "01_Materiali cliente",
+        "nota": "Corso di pilates delle 19:30, persone di spalle"
+      },
+      {
+        "nome": "functional-gruppo.jpg",
+        "cartella": "01_Materiali cliente",
+        "nota": "Classe di functional, istruttore in primo piano"
+      },
+      {
+        "nome": "istruttore-pilates-ritratto.jpg",
+        "cartella": "01_Materiali cliente",
+        "nota": "Ritratto dell'istruttrice di pilates, consenso firmato"
+      },
+      {
+        "nome": "sala-pesi-mattina.jpg",
+        "cartella": "01_Materiali cliente",
+        "nota": "Sala pesi vuota alle 7"
+      }
     ],
     "concept_reel": [
       { "autore": "kara-danvers", "titolo": "Un minuto al corso di functional", "stato": "concept pronto" },
-      { "autore": "kara-danvers", "titolo": "Cosa mettere nella borsa per la prima lezione", "stato": "concept pronto" }
+      {
+        "autore": "kara-danvers",
+        "titolo": "Cosa mettere nella borsa per la prima lezione",
+        "stato": "concept pronto"
+      }
     ],
     "stato_piano": "nuovo"
   },

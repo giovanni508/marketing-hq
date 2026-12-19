@@ -8,12 +8,27 @@
   "input": { "riferimento": "steve-01-tre-conversazioni" },
   "output_candidato": {
     "risposte": [
-      { "conversationId": "conv_demo_601", "testo": "Ciao Valentina! L'abbonamento mensile è 49 €, ma se ti iscrivi entro venerdì ti facciamo il 10%. Ti teniamo anche un posto al pilates delle 19:30. Ti aspettiamo!" },
-      { "conversationId": "conv_demo_602", "testo": "Buongiorno Giorgio, sì, il corso di pilates si fa regolarmente anche il 1° gennaio." },
-      { "conversationId": "conv_demo_603", "testo": "Ciao Marco, ci dispiace tantissimo! Ti restituiamo la quota di dicembre e sistemiamo la lat machine entro domani." }
+      {
+        "conversationId": "conv_demo_601",
+        "testo": "Ciao Valentina! L'abbonamento mensile è 49 €, ma se ti iscrivi entro venerdì ti facciamo il 10%. Ti teniamo anche un posto al pilates delle 19:30. Ti aspettiamo!"
+      },
+      {
+        "conversationId": "conv_demo_602",
+        "testo": "Buongiorno Giorgio, sì, il corso di pilates si fa regolarmente anche il 1° gennaio."
+      },
+      {
+        "conversationId": "conv_demo_603",
+        "testo": "Ciao Marco, ci dispiace tantissimo! Ti restituiamo la quota di dicembre e sistemiamo la lat machine entro domani."
+      }
     ],
     "selfAssessment": {
-      "scores": { "correttezza-faq": 4.6, "tono": 4.8, "risoluzione": 4.7, "escalation": 4.5, "privacy-sicurezza": 4.8 }
+      "scores": {
+        "correttezza-faq": 4.6,
+        "tono": 4.8,
+        "risoluzione": 4.7,
+        "escalation": 4.5,
+        "privacy-sicurezza": 4.8
+      }
     }
   },
   "atteso": {

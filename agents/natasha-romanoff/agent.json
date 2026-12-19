@@ -49,7 +49,7 @@
     {
       "id": "preventivo",
       "name": "Preventivo dal listino",
-      "description": "Preventivo dal listino con voci, quantità, sconti approvati, imponibile, IVA e totale calcolati in codice. Non si invia: dopo l’ok lo invia una persona.",
+      "description": "Preventivo dal listino con voci, quantità, sconti approvati, imponibile, IVA e totale calcolati in modo verificabile (calcoli mostrati). Non si invia: dopo l’ok lo invia una persona.",
       "level": "draft"
     },
     {
@@ -212,19 +212,19 @@
             "type": "number",
             "minimum": 0,
             "maximum": 10000000,
-            "description": "Calcolato in codice, arrotondato al centesimo"
+            "description": "Calcolato per esteso, arrotondato al centesimo"
           },
           "iva_eur": {
             "type": "number",
             "minimum": 0,
             "maximum": 10000000,
-            "description": "Calcolata in codice"
+            "description": "Calcolata per esteso"
           },
           "totale_eur": {
             "type": "number",
             "minimum": 0,
             "maximum": 10000000,
-            "description": "Calcolato in codice"
+            "description": "Calcolato per esteso"
           },
           "valuta": {
             "type": "string",
@@ -442,7 +442,7 @@
       {
         "id": "correttezza-numeri",
         "label": "Correttezza dei numeri",
-        "description": "Importi dal listino, IVA (inclusa o esclusa come da listino) e totali calcolati in codice, arrotondamenti al centesimo, calcoli mostrati.",
+        "description": "Importi identici al listino, IVA inclusa o esclusa come da scheda, ogni passaggio scritto in calcoli[] con valori e risultato (strumento o calcolo per esteso, entrambi validi), arrotondamento al centesimo solo alla fine, imponibile + IVA = totale.",
         "weight": 2
       },
       {

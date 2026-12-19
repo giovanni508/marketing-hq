@@ -152,7 +152,7 @@ _Chiuse nel blocco di integrazione (`feat/integrazione`, decisioni 36–55)._
 
 | Blocco | Branch | Stato |
 |---|---|---|
-| Prompt completi, rubriche ed evals di 8 agenti (solo lettura e bozza) | `feat/ondata-2` | 🔨 al lavoro |
+| Prompt completi, rubriche ed evals di 8 agenti (solo lettura e bozza) | `feat/ondata-2` | ✅ pronto da rivedere (decisioni 114–116; catalogo del core da allineare) |
 | Eroi completi e animati: Teo, Iris, Sole, Gus, Rio, Lin, Ada, Vera | `feat/3d-ondata-2` | 🔨 al lavoro |
 | Bug `ENAMETOOLONG` (prompt via stdin, system prompt e impostazioni da file, niente shell) | `fix/prompt-stdin` → `review/prompt-stdin` | ✅ revisionato (escape degli argomenti, file della run in sola lettura) e unito su `main` (`cc69051`) |
 | Correzioni ai prompt di Charles, Alfred, Victor dagli evals reali | `feat/prompts-evals` | ✅ unito su `main` (`ecdbce3`); rubrica di Charles chiarita, soglia invariata; revisione rimandata al confronto con gli evals reali |

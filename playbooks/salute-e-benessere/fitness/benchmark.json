@@ -1,10 +1,13 @@
 {
   "settore": "salute-e-benessere/fitness",
   "aggiornato": "2026-12-19",
-  "nota": "Valori di partenza indicativi, TUTTI da verificare: non sono dati dei clienti di HQ Lab. Gli agenti li citano solo come 'benchmark da verificare' e mai come previsione. Alfred li sostituisce con le mediane osservate sui clienti del settore (minimo 3 clienti e 30 giorni di dati), indicando campione e periodo.",
+  "nota": "Valori di partenza indicativi (annunci, SEO, social, assistenza, email e landing), TUTTI da verificare: non sono dati dei clienti di HQ Lab. Gli agenti li citano solo come 'benchmark da verificare' e mai come previsione. Alfred li sostituisce con le mediane osservate sui clienti del settore (minimo 3 clienti e 30 giorni di dati), indicando campione e periodo.",
   "metriche": {
     "ctr_link_percentuale": {
-      "valore": { "min": 0.8, "max": 1.6 },
+      "valore": {
+        "min": 0.8,
+        "max": 1.6
+      },
       "unita": "%",
       "descrizione": "CTR sul link degli annunci Meta a lead (feed e Reel)",
       "stato": "da verificare",
@@ -12,7 +15,10 @@
       "campione": null
     },
     "cpc_link_eur": {
-      "valore": { "min": 0.4, "max": 1.2 },
+      "valore": {
+        "min": 0.4,
+        "max": 1.2
+      },
       "unita": "€",
       "descrizione": "Costo per clic sul link, campagne locali in Italia",
       "stato": "da verificare",
@@ -20,7 +26,10 @@
       "campione": null
     },
     "cpl_eur": {
-      "valore": { "min": 6, "max": 12 },
+      "valore": {
+        "min": 6,
+        "max": 12
+      },
       "unita": "€",
       "descrizione": "Costo per lead (modulo istantaneo o landing con prova gratuita), campagne locali",
       "stato": "da verificare",
@@ -28,7 +37,10 @@
       "campione": null
     },
     "tasso_lead_prova_prenotata": {
-      "valore": { "min": 0.3, "max": 0.5 },
+      "valore": {
+        "min": 0.3,
+        "max": 0.5
+      },
       "unita": "rapporto",
       "descrizione": "Quota di lead che prenota una prova o un appuntamento",
       "stato": "da verificare",
@@ -36,7 +48,10 @@
       "campione": null
     },
     "tasso_presentazione_prova": {
-      "valore": { "min": 0.5, "max": 0.7 },
+      "valore": {
+        "min": 0.5,
+        "max": 0.7
+      },
       "unita": "rapporto",
       "descrizione": "Quota di prove prenotate a cui la persona si presenta",
       "stato": "da verificare",
@@ -44,7 +59,10 @@
       "campione": null
     },
     "tasso_chiusura_prova_abbonamento": {
-      "valore": { "min": 0.25, "max": 0.45 },
+      "valore": {
+        "min": 0.25,
+        "max": 0.45
+      },
       "unita": "rapporto",
       "descrizione": "Quota di prove effettuate che diventano abbonamento",
       "stato": "da verificare",
@@ -52,7 +70,10 @@
       "campione": null
     },
     "frequenza_soglia_stanchezza": {
-      "valore": { "min": 2.5, "max": 3.5 },
+      "valore": {
+        "min": 2.5,
+        "max": 3.5
+      },
       "unita": "impressioni per persona in 7 giorni",
       "descrizione": "Frequenza oltre la quale di solito il CTR inizia a calare su pubblici locali piccoli",
       "stato": "da verificare",
@@ -60,11 +81,135 @@
       "campione": null
     },
     "media_stelle_recensioni": {
-      "valore": { "min": 4.3, "max": 4.7 },
+      "valore": {
+        "min": 4.3,
+        "max": 4.7
+      },
       "unita": "stelle",
       "descrizione": "Media delle recensioni Google di palestre ben gestite",
       "stato": "da verificare",
       "fonte": "Osservazione informale delle schede Google di palestre italiane; da sostituire con i dati di Clark Kent",
+      "campione": null
+    },
+    "ctr_organico_prima_posizione": {
+      "valore": {
+        "min": 0.2,
+        "max": 0.35
+      },
+      "unita": "rapporto",
+      "descrizione": "Quota di clic sul primo risultato organico di Google per una ricerca",
+      "stato": "da verificare",
+      "fonte": "Ordine di grandezza degli studi pubblici sul CTR organico per posizione (es. Advanced Web Ranking, CTR study; dati globali, diversi tra desktop e mobile); da confermare con Search Console dei clienti",
+      "campione": null
+    },
+    "lcp_secondi": {
+      "valore": {
+        "min": 0,
+        "max": 2.5
+      },
+      "unita": "secondi",
+      "descrizione": "Largest Contentful Paint entro cui la pagina è considerata buona (Core Web Vitals, 75° percentile)",
+      "stato": "da verificare",
+      "fonte": "Soglia indicata da Google su web.dev (Core Web Vitals); da riverificare sulla pagina ufficiale prima di citarla",
+      "campione": null
+    },
+    "inp_millisecondi": {
+      "valore": {
+        "min": 0,
+        "max": 200
+      },
+      "unita": "millisecondi",
+      "descrizione": "Interaction to Next Paint entro cui la reattività è considerata buona",
+      "stato": "da verificare",
+      "fonte": "Soglia indicata da Google su web.dev (Core Web Vitals, INP dal 2024); da riverificare sulla pagina ufficiale",
+      "campione": null
+    },
+    "cls": {
+      "valore": {
+        "min": 0,
+        "max": 0.1
+      },
+      "unita": "punteggio",
+      "descrizione": "Cumulative Layout Shift entro cui la stabilità visiva è considerata buona",
+      "stato": "da verificare",
+      "fonte": "Soglia indicata da Google su web.dev (Core Web Vitals); da riverificare sulla pagina ufficiale",
+      "campione": null
+    },
+    "title_caratteri": {
+      "valore": {
+        "min": 50,
+        "max": 60
+      },
+      "unita": "caratteri",
+      "descrizione": "Lunghezza del title che di solito non viene troncata nei risultati",
+      "stato": "da verificare",
+      "fonte": "Pratica comune SEO: Google tronca in base ai pixel, non ai caratteri, e non fissa un limite (Google Search Central); da controllare sulle SERP reali",
+      "campione": null
+    },
+    "engagement_instagram_percentuale": {
+      "valore": {
+        "min": 0.5,
+        "max": 1.5
+      },
+      "unita": "%",
+      "descrizione": "Interazioni per post su follower, Instagram, account di palestre e studi",
+      "stato": "da verificare",
+      "fonte": "Ordine di grandezza dei report annuali di benchmark social per settore (es. Rival IQ, Social Media Industry Benchmark Report; prevalentemente brand USA più grandi); da confermare con gli insight dei clienti",
+      "campione": null
+    },
+    "engagement_facebook_percentuale": {
+      "valore": {
+        "min": 0.05,
+        "max": 0.2
+      },
+      "unita": "%",
+      "descrizione": "Interazioni per post su follower, Pagina Facebook",
+      "stato": "da verificare",
+      "fonte": "Ordine di grandezza degli stessi report di benchmark social (es. Rival IQ); da confermare con gli insight dei clienti",
+      "campione": null
+    },
+    "post_a_settimana": {
+      "valore": {
+        "min": 3,
+        "max": 5
+      },
+      "unita": "post",
+      "descrizione": "Frequenza di pubblicazione sostenibile per una palestra di quartiere",
+      "stato": "da verificare",
+      "fonte": "Pratica comune del team di HQ Lab, non misurata; da sostituire con i risultati dei piani dei clienti",
+      "campione": null
+    },
+    "tempo_prima_risposta_lead_minuti": {
+      "valore": {
+        "min": 0,
+        "max": 60
+      },
+      "unita": "minuti",
+      "descrizione": "Tempo entro cui rispondere a un nuovo lead perché la qualifica riesca più spesso",
+      "stato": "da verificare",
+      "fonte": "Harvard Business Review, The Short Life of Online Sales Leads (2011): chi rispondeva entro un'ora qualificava i lead molto più spesso; studio non sul fitness, da verificare con i dati GHL dei clienti",
+      "campione": null
+    },
+    "click_email_percentuale": {
+      "valore": {
+        "min": 1,
+        "max": 3
+      },
+      "unita": "%",
+      "descrizione": "Clic per email consegnata, newsletter e sequenze di palestre",
+      "stato": "da verificare",
+      "fonte": "Ordine di grandezza dei benchmark pubblici delle piattaforme email per salute e fitness (es. Mailchimp, Email Marketing Benchmarks); le aperture non sono affidabili dopo Apple Mail Privacy Protection; da confermare con GHL",
+      "campione": null
+    },
+    "conversione_landing_percentuale": {
+      "valore": {
+        "min": 3,
+        "max": 10
+      },
+      "unita": "%",
+      "descrizione": "Visitatori di una landing di prova gratuita che lasciano i dati",
+      "stato": "da verificare",
+      "fonte": "Ordine di grandezza dei report pubblici sulle landing (es. Unbounce, Conversion Benchmark Report, tutti i settori); da confermare con i dati GHL dei clienti",
       "campione": null
     }
   }

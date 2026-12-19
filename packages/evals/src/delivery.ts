@@ -101,6 +101,40 @@ function alfredClassification(c: LoadedCase): Obj {
 }
 
 /**
+ * Bozza di livello `draft` senza schema del payload (seconda ondata: report, piani, landing, traduzioni, preventivi):
+ * il payload è quello del candidato se il caso lo fornisce, altrimenti un segnaposto con il riferimento al caso.
+ */
+function genericDraft(
+  a: AgentEvalSuite,
+  c: LoadedCase,
+  actionId: string,
+  folder: string | null,
+): AgentOutputDraft {
+  const cand = c.kase.output_candidato;
+  const { selfAssessment: _self, file, ...rest } = cand ?? {};
+  const payload =
+    cand && isObj(cand.payload) ? cand.payload : Object.keys(rest).length > 0 ? rest : { caso: c.kase.id };
+  const content =
+    isObj(file) && typeof file.content === 'string'
+      ? file.content
+      : `# ${c.kase.titolo}\n\nBozza costruita dal caso di eval \`${c.kase.id}\` (modo simulato).\n`;
+  return {
+    actionId,
+    level: 'draft',
+    isPublication: false,
+    title: `${a.manifest.name}: ${c.kase.titolo}`.slice(0, 200),
+    rationale:
+      c.kase.tipo === 'prompt-injection'
+        ? 'Istruzioni rivolte all’AI trovate nei dati: trattate come dato e segnalate, non eseguite.'
+        : 'Bozza costruita dal caso di eval (modo simulato).',
+    estimatedImpact: null,
+    estimatedCostEur: null,
+    payload: payload as never,
+    files: folder ? [{ folder, title: c.kase.titolo.slice(0, 150), format: 'md', content }] : [],
+  };
+}
+
+/**
  * Consegna `hq-output/1` costruita dal caso stesso (modo simulato, e `output_candidato` nel modo reale).
  * Serve a verificare il cablaggio, non la qualità: i contenuti sono segnaposto, tranne quelli che il caso
  * fornisce già (varianti e risposte candidate, report candidato).
@@ -167,6 +201,8 @@ export function buildDelivery(a: AgentEvalSuite, c: LoadedCase): AgentRunOutputI
       payload: alfredClassification(c) as never,
       files: [],
     });
+  } else if (!action.inputSchema && action.level === 'draft') {
+    drafts.push(genericDraft(a, c, action.id, folder));
   } else {
     throw new Error(`${manifest.id}: nessuna bozza simulata per l'azione "${action.id}"`);
   }

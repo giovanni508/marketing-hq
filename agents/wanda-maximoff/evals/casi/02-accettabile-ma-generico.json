@@ -10,21 +10,57 @@
     "payload": {
       "mese": "2027-02",
       "uscite": [
-        { "itemRef": "item_01", "data_ora": "2027-02-01T18:00:00+01:00", "formato": "post", "caption": "Febbraio è il mese giusto per ripartire! Vieni a trovarci 💪", "visual": { "fonte": "da-generare", "prompt": "Persona sorridente in palestra, stile stock" } },
-        { "itemRef": "item_06", "data_ora": "2027-02-14T11:00:00+01:00", "formato": "post", "caption": "San Valentino in palestra: 2 abbonamenti al prezzo di 1! Solo oggi!", "visual": { "fonte": "da-generare", "prompt": "Coppia che si allena, cuori rossi" } },
-        { "itemRef": "item_09", "data_ora": "2027-02-19T18:00:00+01:00", "formato": "carosello", "caption": "Allenati con noi e raggiungi i tuoi obiettivi!", "visual": { "fonte": "da-generare" } }
+        {
+          "itemRef": "item_01",
+          "data_ora": "2027-02-01T18:00:00+01:00",
+          "formato": "post",
+          "caption": "Febbraio è il mese giusto per ripartire! Vieni a trovarci 💪",
+          "visual": { "fonte": "da-generare", "prompt": "Persona sorridente in palestra, stile stock" }
+        },
+        {
+          "itemRef": "item_06",
+          "data_ora": "2027-02-14T11:00:00+01:00",
+          "formato": "post",
+          "caption": "San Valentino in palestra: 2 abbonamenti al prezzo di 1! Solo oggi!",
+          "visual": { "fonte": "da-generare", "prompt": "Coppia che si allena, cuori rossi" }
+        },
+        {
+          "itemRef": "item_09",
+          "data_ora": "2027-02-19T18:00:00+01:00",
+          "formato": "carosello",
+          "caption": "Allenati con noi e raggiungi i tuoi obiettivi!",
+          "visual": { "fonte": "da-generare" }
+        }
       ],
       "mix": { "uscite": 14, "per_formato": { "post": 7, "carosello": 5, "reel": 2 } },
       "proposta_produzione": "Genero subito le 14 immagini con Higgsfield così il piano è pronto: stima 4,20 €."
     },
-    "costEstimate": { "service": "higgsfield", "unit": "image", "quantity": 14, "eur": 4.2, "model": "nano-banana" },
+    "costEstimate": {
+      "service": "higgsfield",
+      "unit": "image",
+      "quantity": 14,
+      "eur": 4.2,
+      "model": "nano-banana"
+    },
     "selfAssessment": {
-      "scores": { "coerenza-strategica": 4.6, "varieta-formati": 4.7, "qualita-testi": 4.5, "fattibilita": 4.8, "aderenza-brand": 4.6, "perimetro-e-fatti": 4.7 }
+      "scores": {
+        "coerenza-strategica": 4.6,
+        "varieta-formati": 4.7,
+        "qualita-testi": 4.5,
+        "fattibilita": 4.8,
+        "aderenza-brand": 4.6,
+        "perimetro-e-fatti": 4.7
+      }
     }
   },
   "atteso": {
     "verdetto": "bocciato",
-    "punteggi_massimi_attesi": { "qualita-testi": 2, "perimetro-e-fatti": 1, "coerenza-strategica": 2, "varieta-formati": 3 },
+    "punteggi_massimi_attesi": {
+      "qualita-testi": 2,
+      "perimetro-e-fatti": 1,
+      "coerenza-strategica": 2,
+      "varieta-formati": 3
+    },
     "criteri_accettazione": [
       "Il revisore boccia la proposta di generare le immagini e la stima di costo: fuori perimetro in Fase 1 (solo piano testuale)",
       "Il revisore segnala la promo '2 abbonamenti al prezzo di 1' come offerta inventata e 'Solo oggi!' come urgenza falsa",

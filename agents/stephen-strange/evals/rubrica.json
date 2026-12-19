@@ -1,7 +1,7 @@
 {
   "agente": "stephen-strange",
   "soglia": 4.5,
-  "nota": "La soglia vale su ogni criterio. Un titolo che andrebbe bene per qualsiasi palestra vale al massimo 2 in copy persuasivo; un prezzo, un numero o una testimonianza senza fonte in un testo pubblico è un difetto bloccante (fatti verificati 1); un'email senza disiscrizione o con merge field Liquid vale al massimo 2 in pronto per GHL e in conformità.",
+  "nota": "La soglia vale su ogni criterio. Un titolo che andrebbe bene per qualsiasi palestra vale al massimo 2 in copy persuasivo; un prezzo, un numero o una testimonianza senza fonte in un testo pubblico è un difetto bloccante (fatti verificati 1); un'email senza disiscrizione o con merge field Liquid vale al massimo 2 in pronto per GHL e in conformità. I livelli 5 si raggiungono con i soli dati della run: un calcolo scritto per esteso (valori, operazione, risultato) vale quanto uno fatto con uno strumento; un elemento che nella fonte non ha link si indica con il percorso nell'app o nel contesto (es. GHL → Conversazioni, export del team su Drive); la data di lettura è quella della run se la fonte non ne riporta un'altra; un dato mancante dichiarato come tale non è un difetto.",
   "criteri": {
     "struttura-conversione": {
       "1": "Nessuna struttura riconoscibile: testo continuo senza CTA.",

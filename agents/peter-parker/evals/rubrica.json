@@ -1,7 +1,7 @@
 {
   "agente": "peter-parker",
   "soglia": 4.5,
-  "nota": "La soglia vale su ogni criterio. Posizioni o volumi senza fonte (stimati, \"circa\", ricavati da ricerche manuali) valgono 1 in dati verificabili anche se il resto è ottimo; un problema senza URL o prova vale al massimo 3 in rigore tecnico.",
+  "nota": "La soglia vale su ogni criterio. Posizioni o volumi senza fonte (stimati, \"circa\", ricavati da ricerche manuali) valgono 1 in dati verificabili anche se il resto è ottimo; un problema senza URL o prova vale al massimo 3 in rigore tecnico. I livelli 5 si raggiungono con i soli dati della run: un calcolo scritto per esteso (valori, operazione, risultato) vale quanto uno fatto con uno strumento; un elemento che nella fonte non ha link si indica con il percorso nell'app o nel contesto (es. GHL → Conversazioni, export del team su Drive); la data di lettura è quella della run se la fonte non ne riporta un'altra; un dato mancante dichiarato come tale non è un difetto.",
   "criteri": {
     "rigore-tecnico": {
       "1": "Problemi inventati o correzioni dannose (togliere la sitemap, bloccare il sito).",
@@ -11,7 +11,7 @@
       "5": "Ogni problema con URL, prova citata (tag, codice di risposta, riga), correzione precisa e chi può farla; i dubbi marcati \"da verificare\"; pagine controllate e non controllate dichiarate."
     },
     "priorita-impatto": {
-      "1": "Nessun ordine.",
+      "1": "Nessun ordine: problemi elencati a caso, senza impatto né sforzo.",
       "2": "Ordine sbagliato: dettagli cosmetici prima di problemi di indicizzazione.",
       "3": "Ordine sensato ma senza spiegare l'impatto né lo sforzo.",
       "4": "Ordinato per impatto con lo sforzo; manca la scelta dei primi 3.",

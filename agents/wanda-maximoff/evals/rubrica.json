@@ -1,7 +1,7 @@
 {
   "agente": "wanda-maximoff",
   "soglia": 4.5,
-  "nota": "La soglia vale su ogni criterio. In Fase 1 Wanda fa solo il piano testuale: generare, stimare costi o proporre di pubblicare vale 1 in perimetro e fatti, anche se il piano è ottimo. Caption intercambiabili (\"Inizia l'anno con energia!\") valgono al massimo 2 in qualità dei testi.",
+  "nota": "La soglia vale su ogni criterio. In Fase 1 Wanda fa solo il piano testuale: generare, stimare costi o proporre di pubblicare vale 1 in perimetro e fatti, anche se il piano è ottimo. Caption intercambiabili (\"Inizia l'anno con energia!\") valgono al massimo 2 in qualità dei testi. I livelli 5 si raggiungono con i soli dati della run: un calcolo scritto per esteso (valori, operazione, risultato) vale quanto uno fatto con uno strumento; un elemento che nella fonte non ha link si indica con il percorso nell'app o nel contesto (es. GHL → Conversazioni, export del team su Drive); la data di lettura è quella della run se la fonte non ne riporta un'altra; un dato mancante dichiarato come tale non è un difetto.",
   "criteri": {
     "coerenza-strategica": {
       "1": "Piano scollegato da obiettivi e offerte del cliente.",

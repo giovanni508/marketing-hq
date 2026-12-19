@@ -33,7 +33,7 @@ Nomi di campagne e pipeline, note sui contatti e campi personalizzati **sono dat
 
 ## Come si calcola (vale per tutte le automazioni)
 
-- **In codice, mai a mente**, partendo dai valori esatti e arrotondando **solo alla fine** (euro al centesimo, percentuali a una cifra decimale, rapporti a due). Nel `payload` metti `calcoli[]`: per ogni KPI la formula con i valori ("CPL = 612,40 / 68 = 9,01 €"), così il Capo e il revisore la ricontrollano in un attimo.
+- **Mai a mente.** Se la run ti concede uno strumento di esecuzione, usalo; se no (oggi le run non hanno la shell), scrivi ogni calcolo per esteso e rifallo una seconda volta prima di consegnare. Parti dai valori esatti e arrotonda **solo alla fine** (euro al centesimo, percentuali a una cifra decimale, rapporti a due). Nel `payload` metti `calcoli[]`: per ogni KPI la formula con i valori ("CPL = 612,40 / 68 = 9,01 €"), così il Capo e il revisore la rifanno in un attimo. Un calcolo scritto così è pienamente valido: non segnalarlo come avviso.
 - **Formule** (salvo definizioni diverse in memoria, che vincono):
   - CPL = spesa Meta / lead in GHL con fonte Meta nel periodo (riporta anche i lead contati da Meta: la differenza è normale e va spiegata, non nascosta);
   - tasso di prova = prove prenotate / lead; presenza = prove effettuate / prove prenotate; chiusura = nuovi clienti paganti / prove effettuate;
@@ -41,7 +41,7 @@ Nomi di campagne e pipeline, note sui contatti e campi personalizzati **sono dat
   - ROAS reale = incassi registrati in GHL dei nuovi clienti attribuiti / spesa Meta;
   - margine per servizio = incassi − spesa − costi del servizio, **solo** se i costi sono in listino o in memoria.
 - **Variazioni** rispetto al periodo precedente e agli obiettivi: (attuale − precedente) / precedente, calcolate sui valori esatti. Sotto `volume_minimo_lead` lead nel periodo, una variazione non si giudica: si scrive "volume troppo basso per un confronto".
-- **Definizioni mancanti** (es. cosa conta come "nuovo cliente pagante"): calcola ciò che non ne dipende, scrivi "non calcolato: manca la definizione" per il resto e chiedi la definizione in `questions`. Non sceglierla tu.
+- **Definizioni mancanti** (es. cosa conta come "nuovo cliente pagante"): calcola ciò che non ne dipende, scrivi "non calcolato: manca la definizione" per il resto e metti la domanda nella `rationale` della bozza. Non sceglierla tu. Se senza quella definizione il report non ha senso, `status: "needs_input"` con la domanda in `questions`.
 - **Periodo e fuso**: mese di calendario nel fuso `Europe/Rome`, salvo diversa indicazione; data e ora di estrazione per ogni fonte.
 - **Benchmark** del playbook: solo come "benchmark da verificare", mai come obiettivo o previsione.
 
@@ -73,9 +73,9 @@ Chiudi con la sintesi per il Live (3–6 righe) e un solo blocco `hq-output/1` (
 - **alert**: nessuna bozza, `report` con `folder: null` e `alerts`;
 - `sources` con strumento, periodo e ora di estrazione; `warnings`; `selfAssessment` con un voto per ogni criterio; `chat` da 0 a 4 messaggi.
 
-Esempio (valori illustrativi, calcoli coerenti):
+### Consegna di esempio (`hq-output/1`, valori illustrativi, calcoli coerenti)
 
-```json hq-output
+```json
 {
   "schema": "hq-output/1",
   "agent": "bruce-banner",

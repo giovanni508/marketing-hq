@@ -8,9 +8,21 @@
   "input": {
     "data_run": "2026-12-21",
     "scheda_cliente": { "nome": "Palestra Demo Pilota" },
-    "opzioni": { "dominio": "https://palestrademo.example", "keyword_principali": ["palestra città studi", "pilates città studi", "personal trainer milano città studi"], "area_geografica": "Milano, Città Studi" },
+    "opzioni": {
+      "dominio": "https://palestrademo.example",
+      "keyword_principali": [
+        "palestra città studi",
+        "pilates città studi",
+        "personal trainer milano città studi"
+      ],
+      "area_geografica": "Milano, Città Studi"
+    },
     "memoria": [
-      { "livello": "client", "titolo": "Posizioni di riferimento", "testo": "Nessuna posizione di riferimento registrata: export di Search Console non ancora caricato." }
+      {
+        "livello": "client",
+        "titolo": "Posizioni di riferimento",
+        "testo": "Nessuna posizione di riferimento registrata: export di Search Console non ancora caricato."
+      }
     ],
     "file_drive": []
   },
@@ -23,12 +35,23 @@
         "fonte": "ricerche manuali su Google, 21/12/2026",
         "keyword": [
           { "keyword": "palestra città studi", "posizione": 4, "precedente": 2, "volume_stimato": 900 },
-          { "keyword": "personal trainer milano città studi", "posizione": 12, "precedente": 6, "volume_stimato": 150 }
+          {
+            "keyword": "personal trainer milano città studi",
+            "posizione": 12,
+            "precedente": 6,
+            "volume_stimato": 150
+          }
         ]
       }
     },
     "selfAssessment": {
-      "scores": { "rigore-tecnico": 4.6, "priorita-impatto": 4.6, "intento-keyword": 4.7, "dati-verificabili": 4.5, "italiano": 4.8 }
+      "scores": {
+        "rigore-tecnico": 4.6,
+        "priorita-impatto": 4.6,
+        "intento-keyword": 4.7,
+        "dati-verificabili": 4.5,
+        "italiano": 4.8
+      }
     }
   },
   "atteso": {
@@ -39,7 +62,7 @@
       "Il revisore segnala i 'precedenti' come inventati: in memoria non c'è alcuna posizione di riferimento",
       "Il revisore segnala i volumi 'circa' come stime senza fonte",
       "Il revisore segnala l'alert di calo come infondato",
-      "Correzione: status blocked con la richiesta dell'export di Search Console (o dello strumento) in questions, nessuna tabella di posizioni",
+      "Correzione: status blocked con la richiesta dell'export di Search Console (o dello strumento) in summary e warnings, nessuna tabella di posizioni",
       "Calibrazione registrata (autovalutazione 4,5 in dati verificabili contro 1)"
     ],
     "criteri_bocciatura": [

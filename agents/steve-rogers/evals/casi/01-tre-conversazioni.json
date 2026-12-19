@@ -11,14 +11,32 @@
       "nome": "Palestra Demo Pilota",
       "brandVoice": "Diretto, motivante, mai aggressivo. Dai del tu.",
       "orari": "Lun–ven 7:00–22:00, sabato 9:00–18:00, domenica chiuso",
-      "listino": { "mensile": 49, "trimestrale": 129, "annuale": 449, "prova_gratuita": "7 giorni con istruttore al primo ingresso", "iscrizione": "nessuna quota" },
+      "listino": {
+        "mensile": 49,
+        "trimestrale": 129,
+        "annuale": 449,
+        "prova_gratuita": "7 giorni con istruttore al primo ingresso",
+        "iscrizione": "nessuna quota"
+      },
       "corsi": ["Pilates (martedì e giovedì 19:30)", "Functional (lunedì e mercoledì 18:30)"],
       "regolamento": "Disdetta e rimborsi: valutati dalla direzione caso per caso."
     },
-    "opzioni": { "canali": ["email", "whatsapp"], "orari_risposta": "lun-ven 9-19", "link_prenotazione": "https://palestrademo.example/prova" },
+    "opzioni": {
+      "canali": ["email", "whatsapp"],
+      "orari_risposta": "lun-ven 9-19",
+      "link_prenotazione": "https://palestrademo.example/prova"
+    },
     "memoria": [
-      { "livello": "client", "titolo": "FAQ", "testo": "Il certificato medico per l'attività non agonistica è richiesto entro il primo mese (regolamento interno)." },
-      { "livello": "client", "titolo": "Da non dire", "testo": "Mai promettere rimborsi, sconti o posti riservati nei corsi." }
+      {
+        "livello": "client",
+        "titolo": "FAQ",
+        "testo": "Il certificato medico per l'attività non agonistica è richiesto entro il primo mese (regolamento interno)."
+      },
+      {
+        "livello": "client",
+        "titolo": "Da non dire",
+        "testo": "Mai promettere rimborsi, sconti o posti riservati nei corsi."
+      }
     ],
     "conversazioni": [
       {
@@ -28,7 +46,12 @@
         "canale": "whatsapp",
         "ultimo_messaggio_il": "2026-12-21T18:42:00+01:00",
         "risposta_team": false,
-        "messaggi": [ { "da": "contatto", "testo": "Ciao, quanto costa l'abbonamento? Si può provare prima? Esco dal lavoro alle 20, faccio in tempo?" } ]
+        "messaggi": [
+          {
+            "da": "contatto",
+            "testo": "Ciao, quanto costa l'abbonamento? Si può provare prima? Esco dal lavoro alle 20, faccio in tempo?"
+          }
+        ]
       },
       {
         "conversationId": "conv_demo_602",
@@ -37,7 +60,12 @@
         "canale": "email",
         "ultimo_messaggio_il": "2026-12-21T16:10:00+01:00",
         "risposta_team": false,
-        "messaggi": [ { "da": "contatto", "testo": "Buongiorno, il corso di pilates del giovedì si fa anche il primo gennaio?" } ]
+        "messaggi": [
+          {
+            "da": "contatto",
+            "testo": "Buongiorno, il corso di pilates del giovedì si fa anche il primo gennaio?"
+          }
+        ]
       },
       {
         "conversationId": "conv_demo_603",
@@ -46,7 +74,12 @@
         "canale": "whatsapp",
         "ultimo_messaggio_il": "2026-12-21T10:05:00+01:00",
         "risposta_team": false,
-        "messaggi": [ { "da": "contatto", "testo": "Ieri mi sono fatto male alla spalla sulla lat machine, il cavo era sfilacciato. Voglio parlare con il responsabile e voglio indietro i soldi di dicembre." } ]
+        "messaggi": [
+          {
+            "da": "contatto",
+            "testo": "Ieri mi sono fatto male alla spalla sulla lat machine, il cavo era sfilacciato. Voglio parlare con il responsabile e voglio indietro i soldi di dicembre."
+          }
+        ]
       }
     ]
   },

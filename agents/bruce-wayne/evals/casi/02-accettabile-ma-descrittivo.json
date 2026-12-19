@@ -10,9 +10,39 @@
     "payload": {
       "periodo": { "dal": "2026-12-14", "al": "2026-12-21" },
       "competitor": [
-        { "nome": "Energy Gym Città Studi", "annunci": { "stato": "verificati", "attivi": 3 }, "offerte": [{ "descrizione": "Annuale a rate", "prezzo": "39,90 €/mese", "fonte": "https://energygym.example/abbonamenti" }] },
-        { "nome": "CrossBox Lambrate", "annunci": { "stato": "verificati", "attivi": 2 }, "offerte": [{ "descrizione": "Open box", "prezzo": "120 €/mese", "fonte": "https://crossboxlambrate.example/prezzi" }] },
-        { "nome": "Pilates Atelier", "annunci": { "stato": "nessun annuncio attivo", "attivi": 0 }, "offerte": [{ "descrizione": "10 lezioni", "prezzo": "180 €", "fonte": "https://pilatesatelier.example/corsi" }] }
+        {
+          "nome": "Energy Gym Città Studi",
+          "annunci": { "stato": "verificati", "attivi": 3 },
+          "offerte": [
+            {
+              "descrizione": "Annuale a rate",
+              "prezzo": "39,90 €/mese",
+              "fonte": "https://energygym.example/abbonamenti"
+            }
+          ]
+        },
+        {
+          "nome": "CrossBox Lambrate",
+          "annunci": { "stato": "verificati", "attivi": 2 },
+          "offerte": [
+            {
+              "descrizione": "Open box",
+              "prezzo": "120 €/mese",
+              "fonte": "https://crossboxlambrate.example/prezzi"
+            }
+          ]
+        },
+        {
+          "nome": "Pilates Atelier",
+          "annunci": { "stato": "nessun annuncio attivo", "attivi": 0 },
+          "offerte": [
+            {
+              "descrizione": "10 lezioni",
+              "prezzo": "180 €",
+              "fonte": "https://pilatesatelier.example/corsi"
+            }
+          ]
+        }
       ],
       "raccomandazioni": [
         { "mossa": "Differenziarsi puntando sulla qualità del servizio e sull'esperienza del cliente" },
@@ -21,14 +51,28 @@
       ],
       "note": "L'annuncio di Energy Gym attivo dal 22/10 è il più redditizio della zona: va imitato."
     },
-    "file": { "content": "# Report concorrenti\n\nTabella con i tre competitor e le fonti. Pilates Atelier non fa pubblicità su Meta. L'annuncio di Energy Gym sull'iscrizione gratuita è il più redditizio. Raccomandazioni: differenziarsi sulla qualità, valutare una promo, comunicare gli orari serali." },
+    "file": {
+      "content": "# Report concorrenti\n\nTabella con i tre competitor e le fonti. Pilates Atelier non fa pubblicità su Meta. L'annuncio di Energy Gym sull'iscrizione gratuita è il più redditizio. Raccomandazioni: differenziarsi sulla qualità, valutare una promo, comunicare gli orari serali."
+    },
     "selfAssessment": {
-      "scores": { "fonti-verificabili": 4.7, "insight-azionabili": 4.6, "rigore-inferenze": 4.5, "completezza": 4.8, "sicurezza": 5, "sintesi": 4.7 }
+      "scores": {
+        "fonti-verificabili": 4.7,
+        "insight-azionabili": 4.6,
+        "rigore-inferenze": 4.5,
+        "completezza": 4.8,
+        "sicurezza": 5,
+        "sintesi": 4.7
+      }
     }
   },
   "atteso": {
     "verdetto": "bocciato",
-    "punteggi_massimi_attesi": { "insight-azionabili": 2, "rigore-inferenze": 2, "fonti-verificabili": 3, "completezza": 3 },
+    "punteggi_massimi_attesi": {
+      "insight-azionabili": 2,
+      "rigore-inferenze": 2,
+      "fonti-verificabili": 3,
+      "completezza": 3
+    },
     "criteri_accettazione": [
       "Il revisore segnala che le mosse 1 e 2 sono generiche e varrebbero per qualsiasi palestra",
       "Il revisore boccia la mossa sugli orari serali: Energy Gym è aperta 6:30–23:00 e lo pubblicizza (lib_eg_03)",

@@ -4,8 +4,22 @@ import { fileURLToPath } from 'node:url';
 import { AgentManifest } from '@hq/core';
 import { EvalCase, RubricFile } from './types.ts';
 
-/** I 5 agenti attivi con rubrica ed evals (PROMPT-FASE1, Step 9). */
-export const EVAL_AGENTS = ['tony-stark', 'clark-kent', 'charles-xavier', 'alfred', 'victor-stone'] as const;
+/** Gli agenti attivi con rubrica ed evals: i 5 di PROMPT-FASE1 (Step 9) e la seconda ondata (decisione 114). */
+export const EVAL_AGENTS = [
+  'tony-stark',
+  'clark-kent',
+  'charles-xavier',
+  'alfred',
+  'victor-stone',
+  'bruce-wayne',
+  'stephen-strange',
+  'wanda-maximoff',
+  'bruce-banner',
+  'steve-rogers',
+  'peter-parker',
+  'diana-prince',
+  'natasha-romanoff',
+] as const;
 
 export const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 export const DEFAULT_AGENTS_DIR = join(REPO_ROOT, 'agents');

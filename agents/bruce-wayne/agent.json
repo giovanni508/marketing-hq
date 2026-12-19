@@ -146,7 +146,7 @@
       {
         "id": "fonti-verificabili",
         "label": "Fonti verificabili",
-        "description": "Ogni affermazione sui competitor ha link (Ad Library, sito, pagina) e data di lettura; i dati mancanti sono dichiarati.",
+        "description": "Ogni affermazione sui competitor ha il link (sito, pagina, Ad Library) o la fonte del contesto (export del team con la data) e la data di lettura (quella della run se la fonte non la riporta); gli annunci non verificabili e i dati mancanti sono dichiarati, non sono un difetto.",
         "weight": 1.5
       },
       {

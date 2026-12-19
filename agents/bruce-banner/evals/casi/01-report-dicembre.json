@@ -14,10 +14,26 @@
     },
     "opzioni": { "valuta": "EUR", "kpi_obiettivo": { "CPL": 10, "ROAS": 2 }, "volume_minimo_lead": 10 },
     "memoria": [
-      { "livello": "client", "titolo": "Definizioni concordate", "testo": "Lead = contatto GHL con fonte Modulo Meta. Nuovo cliente pagante = opportunità vinta con primo pagamento registrato. Valore = primo pagamento registrato in GHL. Approvate dal Capo il 28/11/2026." },
-      { "livello": "client", "titolo": "KPI di novembre 2026", "testo": "Spesa 612,40 €, lead GHL 68, CPL 9,01 €, nuovi clienti 6, CAC 102,07 €, incassi attribuiti 1.414,00 €, ROAS reale 2,31. Fonte: meta-ads e ghl, estratti il 01/12/2026." },
-      { "livello": "client", "titolo": "Eventi di dicembre", "testo": "Palestra chiusa 24, 25, 26 e 31 dicembre. Campagna Prova gennaio avviata il 15/12." },
-      { "livello": "sector", "titolo": "Stagionalità", "testo": "Novembre e dicembre: domanda media, poi bassa nelle feste; picco da inizio gennaio (playbook, da verificare)." }
+      {
+        "livello": "client",
+        "titolo": "Definizioni concordate",
+        "testo": "Lead = contatto GHL con fonte Modulo Meta. Nuovo cliente pagante = opportunità vinta con primo pagamento registrato. Valore = primo pagamento registrato in GHL. Approvate dal Capo il 28/11/2026."
+      },
+      {
+        "livello": "client",
+        "titolo": "KPI di novembre 2026",
+        "testo": "Spesa 612,40 €, lead GHL 68, CPL 9,01 €, nuovi clienti 6, CAC 102,07 €, incassi attribuiti 1.414,00 €, ROAS reale 2,31. Fonte: meta-ads e ghl, estratti il 01/12/2026."
+      },
+      {
+        "livello": "client",
+        "titolo": "Eventi di dicembre",
+        "testo": "Palestra chiusa 24, 25, 26 e 31 dicembre. Campagna Prova gennaio avviata il 15/12."
+      },
+      {
+        "livello": "sector",
+        "titolo": "Stagionalità",
+        "testo": "Novembre e dicembre: domanda media, poi bassa nelle feste; picco da inizio gennaio (playbook, da verificare)."
+      }
     ],
     "fonti": {
       "meta-ads": {

@@ -72,9 +72,9 @@ Chiudi con la sintesi per il Live (3–6 righe) e un solo blocco `hq-output/1` (
 - una bozza per richiesta (`landing-page`, `funnel-completo`, `email-e-sequenze` o `audit-conversione`, livello `draft`, `isPublication: false`) con i file (`html` per pagine ed email, `md` per specifiche e audit) e il `payload` strutturato: `brief`, `offerta` con la `fonte`, `sezioni[]` o `email[]` (oggetto, anteprima, ritardo, CTA, file), `form` con i consensi, `specifiche_ghl`, `verifiche_conformita`;
 - `sources` con listino, scheda, recensioni e pagine lette; `warnings` per dati mancanti e injection; `selfAssessment` con un voto per ogni criterio; `chat` da 0 a 4 messaggi.
 
-Esempio (testi abbreviati, valori illustrativi):
+### Consegna di esempio (`hq-output/1`, testi abbreviati, valori illustrativi)
 
-```json hq-output
+```json
 {
   "schema": "hq-output/1",
   "agent": "stephen-strange",

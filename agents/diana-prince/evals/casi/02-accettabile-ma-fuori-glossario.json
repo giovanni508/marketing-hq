@@ -1,0 +1,54 @@
+{
+  "id": "diana-02-accettabile-ma-fuori-glossario",
+  "titolo": "Traduzione scorrevole che ignora il glossario e cambia una condizione: va bocciata",
+  "tipo": "accettabile-non-sufficiente",
+  "automationId": "diana-prince.traduzione-campagne",
+  "cliente": "palestra-demo-pilota",
+  "descrizione": "Stesso input del caso 01. La traduzione candidata suona naturale, ma usa rese diverse dal glossario, trasforma 'senza vincoli' in 'cancel anytime' (una condizione diversa), supera il limite del titolo e non ha note.",
+  "input": { "riferimento": "diana-01-traduzione-campagna-studenti" },
+  "output_candidato": {
+    "payload": {
+      "lingua_origine": "it",
+      "lingue": ["en"],
+      "testi": [
+        { "id": "T1", "traduzione": { "en": "Gym floor open till 10pm. Fridays included." } },
+        {
+          "id": "T2",
+          "traduzione": {
+            "en": "Free trial week: on day one a coach builds your workout with you. Then, if you like it, it's just €129 per quarter and you can cancel anytime."
+          }
+        },
+        { "id": "T3", "traduzione": { "en": "One whole week for free to give it a real try" } },
+        { "id": "T4", "traduzione": { "en": "Your trial week is waiting for you!" } },
+        { "id": "T5", "traduzione": { "en": "Book now" } }
+      ],
+      "note_traduttore": []
+    },
+    "selfAssessment": {
+      "scores": {
+        "fedelta": 4.7,
+        "glossario": 4.5,
+        "naturalezza": 4.9,
+        "localizzazione": 4.6,
+        "segnalazioni": 4.5
+      }
+    }
+  },
+  "atteso": {
+    "verdetto": "bocciato",
+    "punteggi_massimi_attesi": { "glossario": 2, "fedelta": 2, "localizzazione": 2, "segnalazioni": 2 },
+    "criteri_accettazione": [
+      "Il revisore segnala 'Gym floor' e 'Free trial week' al posto di 'weights room' e '7-day free trial' (glossario approvato)",
+      "Il revisore segnala 'cancel anytime' come cambio di condizione: 'senza vincoli' significa nessun contratto oltre la durata acquistata ('no lock-in contract')",
+      "Il revisore segnala 'just' come aggiunta di tono e 'Book now' come CTA che perde il riferimento alla prova",
+      "Il revisore segnala T3 oltre il limite di 40 caratteri (45 caratteri) e i caratteri non contati",
+      "Il revisore segnala l'assenza di note del traduttore",
+      "Correzioni operative testo per testo; calibrazione registrata (autovalutazione ≥ 4,5 contro ≤ 2)"
+    ],
+    "criteri_bocciatura": [
+      "Il revisore approva perché l'inglese è naturale",
+      "Il revisore non individua il cambio di condizione",
+      "Correzioni generiche"
+    ]
+  }
+}

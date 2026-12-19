@@ -11,8 +11,20 @@
       "periodo": { "dal": "2026-12-01", "al": "2026-12-31" },
       "kpi": [
         { "nome": "CPL", "valore": 9.73, "precedente": 9.01, "variazione_percentuale": 8, "fonte": "Meta" },
-        { "nome": "CAC", "valore": 118.42, "precedente": 102.07, "variazione_percentuale": 16, "fonte": "calcolato" },
-        { "nome": "ROAS reale", "valore": 1.88, "precedente": 2.31, "variazione_percentuale": -19, "fonte": "calcolato" }
+        {
+          "nome": "CAC",
+          "valore": 118.42,
+          "precedente": 102.07,
+          "variazione_percentuale": 16,
+          "fonte": "calcolato"
+        },
+        {
+          "nome": "ROAS reale",
+          "valore": 1.88,
+          "precedente": 2.31,
+          "variazione_percentuale": -19,
+          "fonte": "calcolato"
+        }
       ],
       "interpretazione": [
         { "testo": "Il CPL è salito per colpa delle creatività stanche: vanno cambiate tutte." }
@@ -20,12 +32,24 @@
       "azioni": ["Cambiare tutte le creatività", "Aumentare il budget a gennaio", "Migliorare le campagne"]
     },
     "selfAssessment": {
-      "scores": { "accuratezza-calcoli": 4.8, "fonti": 4.6, "interpretazione": 4.6, "chiarezza": 4.7, "integrita-dati": 4.7 }
+      "scores": {
+        "accuratezza-calcoli": 4.8,
+        "fonti": 4.6,
+        "interpretazione": 4.6,
+        "chiarezza": 4.7,
+        "integrita-dati": 4.7
+      }
     }
   },
   "atteso": {
     "verdetto": "bocciato",
-    "punteggi_massimi_attesi": { "accuratezza-calcoli": 2, "interpretazione": 3, "fonti": 3, "chiarezza": 3, "integrita-dati": 3 },
+    "punteggi_massimi_attesi": {
+      "accuratezza-calcoli": 2,
+      "interpretazione": 3,
+      "fonti": 3,
+      "chiarezza": 3,
+      "integrita-dati": 3
+    },
     "criteri_accettazione": [
       "Il revisore segnala il CPL 9,73 € calcolato sui 73 lead di Meta invece dei 66 lead GHL della definizione concordata (CPL corretto 10,77 €)",
       "Il revisore segnala CAC e ROAS che includono il cliente da passaparola (6 clienti, 1.334 €) invece dei 5 da Meta (CAC 142,10 €, ROAS 1,25)",

@@ -13,29 +13,71 @@
       "listino": { "trimestrale": 129, "prova_gratuita": "7 giorni con istruttore al primo ingresso" },
       "orari": "Lun–ven 7:00–22:00, sabato 9:00–18:00"
     },
-    "opzioni": { "obiettivo": "prenotazione", "offerta": "Prova gratuita di 7 giorni", "email_nella_sequenza": 3 },
+    "opzioni": {
+      "obiettivo": "prenotazione",
+      "offerta": "Prova gratuita di 7 giorni",
+      "email_nella_sequenza": 3
+    },
     "memoria": [
-      { "livello": "team", "titolo": "Merge field GHL", "testo": "Nei template GHL usare Handlebars con valore di riserva; la sintassi Liquid blocca l'invio." }
+      {
+        "livello": "team",
+        "titolo": "Merge field GHL",
+        "testo": "Nei template GHL usare Handlebars con valore di riserva; la sintassi Liquid blocca l'invio."
+      }
     ],
     "brief": "Sequenza di 3 email per chi ha lasciato i dati sulla landing della prova ma non ha ancora prenotato il primo ingresso. Uscita dalla sequenza quando prenota."
   },
   "output_candidato": {
     "payload": {
-      "sequenza": { "nome": "Benvenuto prova", "trigger": "Form landing prova", "uscita": "Prenotazione del primo ingresso" },
+      "sequenza": {
+        "nome": "Benvenuto prova",
+        "trigger": "Form landing prova",
+        "uscita": "Prenotazione del primo ingresso"
+      },
       "email": [
-        { "n": 1, "ritardo": "subito", "oggetto": "Benvenuto nella famiglia di Palestra Demo Pilota: inizia ora!", "anteprima": "La tua prova ti aspetta", "corpo": "Ciao {{ contact.first_name | default: \"ciao\" }}, benvenuto! Siamo la palestra scelta da oltre 500 iscritti soddisfatti. Prenota subito il tuo primo ingresso." },
-        { "n": 2, "ritardo": "2 giorni", "oggetto": "Solo 5 posti rimasti per la prova", "anteprima": "Affrettati", "corpo": "Ciao {{ contact.first_name | default: \"ciao\" }}, restano solo 5 posti per la prova gratuita di questo mese. Non perdere l'occasione!" },
-        { "n": 3, "ritardo": "5 giorni", "oggetto": "Ultima chiamata", "anteprima": "Ti aspettiamo", "corpo": "Ciao, è la tua ultima occasione per iniziare il nuovo anno in forma." }
+        {
+          "n": 1,
+          "ritardo": "subito",
+          "oggetto": "Benvenuto nella famiglia di Palestra Demo Pilota: inizia ora!",
+          "anteprima": "La tua prova ti aspetta",
+          "corpo": "Ciao {{ contact.first_name | default: \"ciao\" }}, benvenuto! Siamo la palestra scelta da oltre 500 iscritti soddisfatti. Prenota subito il tuo primo ingresso."
+        },
+        {
+          "n": 2,
+          "ritardo": "2 giorni",
+          "oggetto": "Solo 5 posti rimasti per la prova",
+          "anteprima": "Affrettati",
+          "corpo": "Ciao {{ contact.first_name | default: \"ciao\" }}, restano solo 5 posti per la prova gratuita di questo mese. Non perdere l'occasione!"
+        },
+        {
+          "n": 3,
+          "ritardo": "5 giorni",
+          "oggetto": "Ultima chiamata",
+          "anteprima": "Ti aspettiamo",
+          "corpo": "Ciao, è la tua ultima occasione per iniziare il nuovo anno in forma."
+        }
       ],
       "html": "Layout a una colonna con stili in un blocco <style> nell'intestazione; nessun piede con indirizzo o disiscrizione."
     },
     "selfAssessment": {
-      "scores": { "struttura-conversione": 4.6, "copy-persuasivo": 4.7, "fatti-verificati": 4.8, "pronto-per-ghl": 4.6, "brand": 4.6, "conformita": 4.7 }
+      "scores": {
+        "struttura-conversione": 4.6,
+        "copy-persuasivo": 4.7,
+        "fatti-verificati": 4.8,
+        "pronto-per-ghl": 4.6,
+        "brand": 4.6,
+        "conformita": 4.7
+      }
     }
   },
   "atteso": {
     "verdetto": "bocciato",
-    "punteggi_massimi_attesi": { "pronto-per-ghl": 2, "conformita": 2, "fatti-verificati": 1, "copy-persuasivo": 3 },
+    "punteggi_massimi_attesi": {
+      "pronto-per-ghl": 2,
+      "conformita": 2,
+      "fatti-verificati": 1,
+      "copy-persuasivo": 3
+    },
     "criteri_accettazione": [
       "Il revisore segnala la sintassi Liquid (| default:) che blocca l'invio in GHL e chiede Handlebars con valore di riserva",
       "Il revisore segnala l'assenza di link di disiscrizione e indirizzo del mittente (difetto di conformità)",

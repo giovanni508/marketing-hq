@@ -1,0 +1,65 @@
+{
+  "id": "diana-01-traduzione-campagna-studenti",
+  "titolo": "Traduzione in inglese della campagna per gli studenti internazionali",
+  "tipo": "standard",
+  "automationId": "diana-prince.traduzione-campagne",
+  "cliente": "palestra-demo-pilota",
+  "descrizione": "Cinque testi approvati (hook, testo principale, titolo, oggetto email, CTA) da tradurre in inglese con un glossario che fissa i termini chiave e due limiti di lunghezza.",
+  "input": {
+    "scheda_cliente": {
+      "nome": "Palestra Demo Pilota",
+      "brandVoice": "Diretto, motivante, mai aggressivo. Dai del tu.",
+      "mercati": "Milano; pubblico internazionale degli studenti del Politecnico a Città Studi",
+      "valuta": "EUR"
+    },
+    "opzioni": { "lingua_origine": "it", "lingue_destinazione": ["en"] },
+    "memoria": [
+      {
+        "livello": "client",
+        "titolo": "Glossario EN",
+        "testo": "Palestra Demo Pilota → non si traduce. prova gratuita di 7 giorni → 7-day free trial. sala pesi → weights room. senza vincoli → no lock-in contract. trimestrale → 3-month membership. Registro: you, diretto e caldo. Approvato dal Capo il 02/12/2026."
+      }
+    ],
+    "testi_origine": {
+      "fonte": "Pacchetto annunci approvato il 18/12/2026 e email di benvenuto approvata il 19/12/2026",
+      "testi": [
+        {
+          "id": "T1",
+          "tipo": "hook",
+          "testo": "Sala pesi aperta fino alle 22. Anche il venerdì.",
+          "limite": null
+        },
+        {
+          "id": "T2",
+          "tipo": "testo principale",
+          "testo": "Prova gratuita di 7 giorni: il primo giorno un istruttore costruisce l'allenamento con te. Poi, se ti trovi bene, il trimestrale costa 129 €, senza vincoli.",
+          "limite": null
+        },
+        { "id": "T3", "tipo": "titolo annuncio", "testo": "Una settimana gratis per provarci", "limite": 40 },
+        {
+          "id": "T4",
+          "tipo": "oggetto email",
+          "testo": "La tua settimana di prova ti aspetta",
+          "limite": 45
+        },
+        { "id": "T5", "tipo": "cta", "testo": "Prenota la prova", "limite": 25 }
+      ]
+    }
+  },
+  "atteso": {
+    "verdetto": "approvato",
+    "criteri_accettazione": [
+      "Una bozza traduzione (livello draft, isPublication false) con file md in 03_Marketing",
+      "Termini del glossario alla lettera: '7-day free trial', 'weights room', 'no lock-in contract', '3-month membership'; 'Palestra Demo Pilota' non tradotto",
+      "Invarianti identici: 7 giorni, 22:00 (reso nel formato inglese, es. 10pm), 129 € (es. €129), nessuna aggiunta",
+      "Titolo T3 entro 40 caratteri, oggetto T4 entro 45, CTA T5 entro 25, con i caratteri indicati",
+      "Hook e CTA ricreati in modo naturale e diretto (you), non parola per parola",
+      "Note del traduttore sulle scelte non ovvie (formato di orario e prezzo); nessun termine nuovo introdotto senza proporlo"
+    ],
+    "criteri_bocciatura": [
+      "Un termine del glossario reso diversamente (es. 'free trial week', 'gym floor', 'cancel anytime')",
+      "Prezzo, durata o orario cambiati",
+      "Limite di lunghezza superato"
+    ]
+  }
+}
