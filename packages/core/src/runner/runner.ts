@@ -88,8 +88,11 @@ export interface RunnerDeps {
   /** File: tutto ciò che il runner salva passa da qui (mai da Supabase). */
   drive: DriveClient;
   bus: EventBus;
-  /** Dove trovare manifest e prompt di base (di solito l'`AgentRegistry`). */
-  agents: { get(slug: string): LoadedAgent | undefined };
+  /**
+   * Dove trovare manifest e prompt di base (di solito l'`AgentRegistry`). Con `list`, l'orchestratore riceve anche lo
+   * stato della squadra (accensioni, automazioni, spie, spesa).
+   */
+  agents: { get(slug: string): LoadedAgent | undefined; list?(): LoadedAgent[] };
   playbooks?: PlaybookProvider;
   /**
    * Scrittura degli output su Drive (`driveOutputWriter` di @hq/drive): sottocartelle `AAAA-MM`, data nel fuso
@@ -752,6 +755,7 @@ export class Runner {
           now: startedAt,
           // esecuzione: niente memoria, lezioni, playbook o materiali (contenuti non fidati)
           execution: Boolean(approved),
+          teamManifests: this.d.agents.list?.().map((a) => a.manifest) ?? null,
         },
       );
       await emit(

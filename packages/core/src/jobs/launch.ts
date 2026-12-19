@@ -13,6 +13,8 @@ import { needsMailboxOwner, requiredCapabilitiesFor } from './scheduler.ts';
 
 /** Slug dell'orchestratore a cui vanno gli ordini scritti nella consolle. */
 export const FURY_SLUG = 'nick-fury';
+/** Automazione degli ordini della consolle: la catena di agenti da un obiettivo (#69). */
+export const FURY_ORDER_AUTOMATION = 'nick-fury.catena-da-obiettivo';
 
 export interface AgentLauncherDeps {
   store: Pick<HqStore, 'clients' | 'jobs' | 'runs' | 'workspaces'>;
@@ -102,20 +104,34 @@ export class AgentLauncher {
     return { job, run: null, state: 'queued' };
   }
 
-  /** Ordine scritto nella consolle: un lancio di Nick Fury con il testo come istruzioni. */
-  orderToFury(
+  /**
+   * Ordine scritto nella consolle: un lancio di Zeno (Nick Fury) sull'automazione `catena-da-obiettivo` con il testo come
+   * istruzioni (decisione 133). Con un cliente è una catena per quel cliente (contesto, accensioni e stato della
+   * squadra del cliente); senza è un piano di workspace. Se Zeno è spento per il cliente dell'ordine il lancio è
+   * rifiutato con un messaggio che dice come procedere, invece di diventare un piano di workspace all'insaputa di chi
+   * ordina.
+   */
+  async orderToFury(
     order: { workspaceId: Id; clientId: Id | null; text: string },
     launchedBy: Id,
   ): Promise<AgentLaunchResult> {
-    return this.launch(
-      {
-        workspaceId: order.workspaceId,
-        agentSlug: FURY_SLUG,
-        clientId: order.clientId,
-        instructions: order.text,
-      },
-      launchedBy,
-    );
+    const request = {
+      workspaceId: order.workspaceId,
+      agentSlug: FURY_SLUG,
+      clientId: order.clientId,
+      automationId: FURY_ORDER_AUTOMATION,
+      instructions: order.text,
+    };
+    try {
+      return await this.launch(request, launchedBy);
+    } catch (e) {
+      if (!(e instanceof RunnerRefusal) || e.code !== 'agent_off_for_client' || !order.clientId) throw e;
+      const client = await this.d.store.clients.get(order.clientId).catch(() => null);
+      throw new RunnerRefusal(
+        'agent_off_for_client',
+        `Zeno (Nick Fury) è spento per ${client?.name ?? 'questo cliente'}: accendilo dalla scheda cliente per una catena su questo cliente, oppure manda l'ordine senza cliente per un piano di workspace`,
+      );
+    }
   }
 
   /** Stato aggiornato di un lancio (la UI lo segue anche in Realtime su `job_queue` e `runs`). */

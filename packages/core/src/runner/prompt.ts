@@ -1,5 +1,6 @@
 import type { ActionSpec, AgentRubricFile, Draft, RubricCriterion, RunContext } from '../contracts/index.ts';
 import type { ExpectedWriteCall } from '../guard/policy.ts';
+import { renderTeamState } from './team-state.ts';
 import { neutralizeDelimiters, UNTRUSTED_CONTENT_POLICY, wrapUntrusted } from './untrusted.ts';
 
 const FENCE = '```';
@@ -102,6 +103,8 @@ export function renderContext(
       materials.map((m) => materialBlock(m, 3000)).join('\n\n'),
     );
   }
+
+  if (ctx.team) parts.push(renderTeamState(ctx.team));
 
   if (Object.keys(ctx.options).length > 0) {
     parts.push('## Opzioni', `${FENCE}json\n${JSON.stringify(ctx.options, null, 2)}\n${FENCE}`);
