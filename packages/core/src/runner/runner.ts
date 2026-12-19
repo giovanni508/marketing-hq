@@ -648,7 +648,8 @@ export class Runner {
     };
 
     const usage: UsageAcc[] = [];
-    // Testi esterni letti nella run (risultati degli strumenti, materiali): un messaggio di chat che li copia si scarta.
+    // Testi esterni letti nella run (risultati degli strumenti, materiali, istruzioni e opzioni del lancio): un messaggio di
+    // chat che li copia si scarta.
     const externalTexts: string[] = [];
     let externalChars = 0;
     const rememberExternal = (text: string) => {
@@ -809,6 +810,12 @@ export class Runner {
         : await this.prepareMaterials(ctx, runPhase);
 
       for (const m of materials) rememberExternal(m.text);
+      // anche le istruzioni di chi lancia (spesso un'email o una recensione incollata), le opzioni e il riassunto dei materiali
+      if (!approved) {
+        if (req.instructions) rememberExternal(req.instructions);
+        if (Object.keys(opts).length > 0) rememberExternal(JSON.stringify(opts));
+        if (summary) rememberExternal(summary);
+      }
       const contextMarkdown = approved ? renderExecutionContext(ctx) : renderContext(ctx, materials, summary);
       const rules = effectiveQualityRules(manifest.eval);
       const task: TaskSpec = {
