@@ -37,7 +37,7 @@ export class ClaudeCliError extends Error {
 /** `claude mcp list` (controlla anche la salute dei server: può durare qualche decina di secondi). */
 export async function runClaudeMcpList(exec: ExecFn = defaultExec, timeoutMs = 90_000): Promise<string> {
   try {
-    const { stdout } = await exec('claude', ['mcp', 'list'], { timeoutMs });
+    const { stdout } = await exec(claudeBin(), ['mcp', 'list'], { timeoutMs });
     return stdout;
   } catch (e) {
     const err = e as NodeJS.ErrnoException & { killed?: boolean; stdout?: string };
@@ -52,9 +52,14 @@ export async function runClaudeMcpList(exec: ExecFn = defaultExec, timeoutMs = 9
 }
 
 /** Versione di Claude Code, o null se non è installato. */
+/** Eseguibile di Claude Code: `HQ_CLAUDE_BIN` se impostato (stesso criterio di `LocalCliExecutor`), altrimenti `claude` nel PATH. */
+export function claudeBin(): string {
+  return process.env.HQ_CLAUDE_BIN?.trim() || 'claude';
+}
+
 export async function claudeVersion(exec: ExecFn = defaultExec): Promise<string | null> {
   try {
-    const { stdout } = await exec('claude', ['--version'], { timeoutMs: 15_000 });
+    const { stdout } = await exec(claudeBin(), ['--version'], { timeoutMs: 15_000 });
     return stdout.trim() || null;
   } catch {
     return null;
