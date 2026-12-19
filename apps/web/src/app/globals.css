@@ -56,6 +56,36 @@
   }
 }
 
+/* Telefono: altezze fisse delle barre (stato in alto + intestazione, barra in basso), con le zone sicure di notch e home bar */
+:root {
+  --chrome-top: calc(6.25rem + env(safe-area-inset-top));
+  --nav-h: calc(3.5rem + env(safe-area-inset-bottom));
+}
+/* Con la tastiera aperta (campo di scrittura a fuoco) la barra in basso sparisce: lo spazio serve a chi scrive */
+@media (max-width: 767px) {
+  html[data-kbd] [data-mobile-nav] {
+    display: none;
+  }
+}
+
+/* Telefono: i campi a 16 px, sotto iOS ingrandisce la pagina quando ci si scrive */
+@media (max-width: 767px) {
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+/* Chat a tutta altezza sul telefono: tra le barre in alto e quella in basso; con la tastiera aperta usa l'altezza visibile */
+@media (max-width: 767px) {
+  .chat-fit {
+    height: calc(100dvh - var(--chrome-top) - var(--nav-h));
+  }
+  html[data-kbd] .chat-fit {
+    height: calc(var(--vvh, 100dvh) - var(--chrome-top));
+  }
+}
+
 /* Touch: bersagli da almeno 44 px (WCAG 2.5.8 / HIG); gli interruttori estendono l'area sensibile senza cambiare l'aspetto */
 @media (pointer: coarse) {
   button:not([data-compact]):not([role="switch"]):not([role="radio"]),

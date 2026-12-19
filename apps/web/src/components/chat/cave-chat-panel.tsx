@@ -43,7 +43,7 @@ export function CaveChatPanel({
         </h2>
         <Link
           href={`/chat?canale=${encodeURIComponent(channel)}`}
-          className="group inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-signal underline-offset-4 hover:underline"
+          className="group inline-flex shrink-0 items-center gap-1 text-xs max-md:min-h-11 font-semibold text-signal underline-offset-4 hover:underline"
         >
           Apri la chat
           <ArrowRight

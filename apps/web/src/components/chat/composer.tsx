@@ -226,7 +226,10 @@ export function Composer({
           onKeyDown={onKey}
           className="block max-h-40 min-h-11 w-full resize-none rounded-ink border-2 border-ink bg-surface-2 px-3 py-2.5 text-sm leading-snug text-text placeholder:text-text-faint [field-sizing:content] focus-visible:border-signal"
         />
-        <p id={`${id}-hint`} className="mt-1 flex justify-between gap-2 text-[11px] text-text-faint">
+        <p
+          id={`${id}-hint`}
+          className="mt-1 flex justify-between gap-2 text-[11px] text-text-faint max-md:sr-only"
+        >
           <span>
             Invio invia, Maiusc+Invio va a capo. Una menzione di un agente propone un lavoro: non parte da
             sola.
@@ -238,7 +241,7 @@ export function Composer({
         type="submit"
         disabled={disabled || sending || value.trim() === ''}
         aria-label="Invia il messaggio"
-        className="mb-6 grid h-11 w-11 shrink-0 place-items-center rounded-ink border-2 border-ink bg-signal text-signal-ink shadow-ink-sm transition-transform hover:-translate-y-0.5 active:translate-y-0 disabled:translate-y-0 disabled:opacity-50"
+        className="mb-6 grid h-11 w-11 max-md:mb-0 shrink-0 place-items-center rounded-ink border-2 border-ink bg-signal text-signal-ink shadow-ink-sm transition-transform hover:-translate-y-0.5 active:translate-y-0 disabled:translate-y-0 disabled:opacity-50"
       >
         <PaperPlaneRight size={20} weight="fill" aria-hidden />
       </button>

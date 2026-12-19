@@ -16,7 +16,7 @@ interface Props {
   selected: string | null;
   onSelect: (slug: string | null) => void;
   /** `ring`: anello in prospettiva (desktop); `list`: vignette in colonna (telefono). */
-  variant: 'ring' | 'list';
+  variant: 'ring' | 'list' | 'scene';
   /** Fumetti della chat: l'ultimo messaggio scritto da un eroe, per qualche secondo (per slug dell'agente). */
   bubbles?: Record<string, Bubble>;
   /** Consolle e scheda postazione da sovrapporre (solo anello). */
@@ -44,6 +44,17 @@ export function Cave2D({
   const pilots = slots.filter((s) => s.tier === 'pilot');
   const system = slots.filter((s) => s.tier === 'system');
   const soon = slots.filter((s) => s.tier === 'soon');
+
+  if (variant === 'scene')
+    return (
+      <div className="relative h-64 overflow-hidden rounded-ink border-2 border-ink shadow-ink">
+        <FallbackImage
+          name="cave_fallback_mobile"
+          className="object-cover object-center"
+          fallback={<CaveBackdrop approvals={approvals} compact />}
+        />
+      </div>
+    );
 
   if (variant === 'list')
     return (

@@ -92,7 +92,7 @@ function RunList({ runs, current }: { runs: RunView[]; current: string | null })
   const now = useNow();
   return (
     <nav aria-label="Run recenti" className="min-w-0">
-      <ul className="flex gap-2 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible">
+      <ul className="flex gap-2 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible max-lg:[&>li:only-child]:min-w-full">
         {runs.map((r) => {
           const st = STATUS[r.run.status] ?? { label: r.run.status, color: '#a2b0c3' };
           return (
@@ -209,7 +209,9 @@ function Stream({ view }: { view: RunView }) {
             <AgentAvatar name={v.agent.name} color={v.agent.color} size={30} />
             <span>
               {v.agent.name}
-              <span className="ml-2 text-xs font-normal text-text-dim">{v.client?.name ?? 'Workspace'}</span>
+              <span className="ml-2 text-xs font-normal text-text-dim max-sm:ml-0 max-sm:block">
+                {v.client?.name ?? 'Workspace'}
+              </span>
             </span>
           </span>
         }
@@ -246,7 +248,10 @@ function Stream({ view }: { view: RunView }) {
                 </Button>
               )
             ) : run.status === 'awaiting_approval' ? (
-              <Link href="/approvazioni" className="font-semibold text-signal underline underline-offset-4">
+              <Link
+                href="/approvazioni"
+                className="inline-flex items-center font-semibold text-signal underline underline-offset-4 max-md:min-h-11"
+              >
                 Vai alle approvazioni
               </Link>
             ) : null}
@@ -271,8 +276,8 @@ function Stream({ view }: { view: RunView }) {
             </li>
           ) : null}
           {events.map((e) => (
-            <li key={e.id} className="flex gap-3 text-sm">
-              <span className="num w-[62px] shrink-0 pt-0.5 text-[11px] text-text-faint">
+            <li key={e.id} className="flex gap-3 text-sm max-sm:flex-col max-sm:gap-0.5">
+              <span className="num w-[62px] shrink-0 pt-0.5 text-[11px] text-text-faint max-sm:w-auto">
                 {timeOnly(e.createdAt)}
               </span>
               <div className="min-w-0 flex-1">

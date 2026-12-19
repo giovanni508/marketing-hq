@@ -11,6 +11,7 @@ import { useApp } from '@/lib/app-context';
 import { useMediaQuery } from '@/lib/hooks';
 import { useToast } from '../toast';
 import { Cave2D } from './cave-2d';
+import { CavePhone } from './cave-phone';
 import { Console, Feed, StationCard, TeamOnline, WallTiles } from './hud';
 import { buildSlots } from './layout';
 import { QUALITY_LABEL, type QualityPref, REASON_TEXT, useCaveMode, useCaveQuality } from './use-cave-mode';
@@ -91,6 +92,8 @@ export function CaveView() {
 
   return (
     <div className="flex flex-col gap-4">
+      {/* telefono: prima ciò che serve per agire (approvazioni e ordini a Zeno), poi i numeri in striscia */}
+      {phone ? <Console snap={snap} /> : null}
       <WallTiles wall={snap.wall} />
       {/* sotto i 1360 px la colonna del team va sotto la scena: tra ~1000 e ~1200 px la scena ha tutta la larghezza */}
       <div className="grid grid-cols-1 gap-4 min-[1360px]:grid-cols-[minmax(0,1fr)_340px]">
@@ -142,19 +145,15 @@ export function CaveView() {
               ) : null}
             </div>
           ) : phone ? (
-            <div className="flex flex-col gap-4">
-              <Console snap={snap} />
-              {card}
-              <Cave2D
-                variant="list"
-                bubbles={bubbles}
-                stations={live}
-                offForClient={off}
-                approvals={snap.approvalsForMe}
-                selected={selected}
-                onSelect={setSelected}
-              />
-            </div>
+            <CavePhone
+              base={snap.stations}
+              live={live}
+              offForClient={off}
+              approvals={snap.approvalsForMe}
+              bubbles={bubbles}
+              selected={selected}
+              onSelect={setSelected}
+            />
           ) : (
             <div className="@container relative h-[clamp(500px,calc(100dvh-20.5rem),800px)]">
               <Cave2D
