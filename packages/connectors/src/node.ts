@@ -14,3 +14,4 @@ export {
   type PreRunVerdict,
 } from './health.ts';
 export * from './index.ts';
+export { mcpServerNamesFromCli } from './mcp-names.ts';

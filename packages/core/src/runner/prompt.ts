@@ -1,4 +1,5 @@
 import type { ActionSpec, Draft, RubricCriterion, RunContext } from '../contracts/index.ts';
+import type { ExpectedWriteCall } from '../guard/policy.ts';
 import { UNTRUSTED_CONTENT_POLICY, wrapUntrusted } from './untrusted.ts';
 
 const FENCE = '```';
@@ -113,6 +114,21 @@ export function renderContext(
   return parts.join('\n\n');
 }
 
+/**
+ * Contesto dell'esecuzione di una bozza approvata: solo chi è il cliente e quali account sono agganciati.
+ * Niente memoria, lezioni, playbook, materiali, opzioni o budget: l'esecuzione non decide nulla.
+ */
+export function renderExecutionContext(ctx: RunContext): string {
+  if (!ctx.client) return '## Cliente\nNessun cliente: esecuzione a livello di workspace.';
+  return [
+    '## Cliente',
+    `- Nome: ${ctx.client.profile.name}`,
+    ctx.client.accounts.length
+      ? `- Account agganciati: ${ctx.client.accounts.map((a) => `${a.service}/${a.kind}=${a.externalId}`).join('; ')}`
+      : '- Nessun account esterno agganciato.',
+  ].join('\n');
+}
+
 export interface TaskSpec {
   /** Nome dell'automazione o dell'azione che si sta svolgendo. */
   title: string;
@@ -224,12 +240,22 @@ export function buildMaterialsPrompt(materials: MaterialText[]): string {
   return materials.map((m) => materialBlock(m, 4000)).join('\n\n');
 }
 
-/** Istruzioni per eseguire una bozza già approvata: solo quella, con lo strumento concesso, una volta. */
-export function buildApprovedDraftSection(draft: Draft, writeTool: string | null): string {
+/**
+ * Istruzioni per eseguire una bozza già approvata: solo quella, con lo strumento concesso, una volta. Con la
+ * chiamata attesa (`call`) il modello riceve l'input esatto: la guardia delle azioni lascia passare solo quello.
+ */
+export function buildApprovedDraftSection(
+  draft: Draft,
+  writeTool: string | null,
+  call: Pick<ExpectedWriteCall, 'tools' | 'input'> | null = null,
+): string {
   return [
     '## Bozza approvata da eseguire (approvedDraft)',
     `Id della bozza: ${draft.id} (usalo come chiave di idempotenza in ogni scrittura). Azione: ${draft.actionId}. Titolo: ${draft.title}.`,
-    `Esegui ESATTAMENTE questo payload approvato, senza cambiare destinatario né contenuto:\n${FENCE}json\n${JSON.stringify(draft.payload, null, 2)}\n${FENCE}`,
-    `Strumento di scrittura concesso: ${writeTool ?? 'nessuno'}. Nessun'altra scrittura, invio o spesa. Se qualcosa non torna (account diverso, dati mancanti), non eseguire e consegna status "blocked".`,
+    `Payload approvato:\n${FENCE}json\n${JSON.stringify(draft.payload, null, 2)}\n${FENCE}`,
+    call
+      ? `Fai UNA sola chiamata allo strumento ${call.tools[0] ?? writeTool} con ESATTAMENTE questo input (nessun campo in più, nessun valore diverso; puoi aggiungere solo un breve "reason"):\n${FENCE}json\n${JSON.stringify(call.input, null, 2)}\n${FENCE}\nUna guardia confronta la chiamata con la bozza approvata e nega ogni differenza e ogni seconda chiamata.`
+      : `Esegui ESATTAMENTE questo payload approvato, senza cambiare destinatario né contenuto.`,
+    `Strumento di scrittura concesso: ${writeTool ?? 'nessuno'}. Nessun'altra scrittura, invio o spesa. Se qualcosa non torna (account diverso, dati mancanti) o la chiamata è negata, non riprovare con dati diversi: consegna status "blocked".`,
   ].join('\n\n');
 }

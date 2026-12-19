@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { ClaudeRunRequest, ClaudeStreamEvent } from '../src/index.ts';
 import {
+  ACTION_GUARD_SCRIPT,
   buildClaudeArgs,
   FakeExecutor,
   LocalCliExecutor,
@@ -237,5 +238,45 @@ describe('buildClaudeArgs: strumenti negati della run', () => {
     const args = buildClaudeArgs({ ...request, disallowedTools: ['mcp__ghl__execute_operation'] });
     const denied = args[args.indexOf('--disallowedTools') + 1]?.split(',') ?? [];
     expect(denied).toEqual(expect.arrayContaining(['Bash', 'mcp__ghl__execute_operation']));
+  });
+});
+
+describe('buildClaudeArgs: guardia delle azioni e impostazioni personali', () => {
+  const guarded = {
+    ...request,
+    actionGuard: { policyFile: join(tmpdir(), 'hq-guard-x', 'policy.json'), logFile: 'guard.log' },
+  };
+
+  it("installa l'hook hq-action-guard con --settings: PreToolUse su ogni strumento e SessionStart, che bloccano se falliscono", () => {
+    const args = buildClaudeArgs(guarded);
+    const settings = JSON.parse(args[args.indexOf('--settings') + 1] ?? '{}');
+    expect(settings.disableAllHooks).toBe(false);
+    const pre = settings.hooks.PreToolUse[0];
+    expect(pre.matcher).toBe('*');
+    expect(pre.hooks[0]).toMatchObject({
+      type: 'command',
+      command: process.execPath,
+      args: [ACTION_GUARD_SCRIPT, 'pre', guarded.actionGuard.policyFile],
+      onFailure: 'block',
+    });
+    expect(settings.hooks.SessionStart[0].hooks[0]).toMatchObject({
+      args: [ACTION_GUARD_SCRIPT, 'start', guarded.actionGuard.policyFile],
+      onFailure: 'block',
+    });
+  });
+
+  it('le regole "consenti" di progetto e locali non valgono; nessuno risponde ai permessi (negati)', () => {
+    for (const r of [request, guarded]) {
+      const args = buildClaudeArgs(r);
+      expect(args[args.indexOf('--setting-sources') + 1]).toBe('user');
+      expect(args[args.indexOf('--permission-prompts') + 1]).toBe('none');
+    }
+    // senza guardia nessun hook aggiunto
+    expect(buildClaudeArgs(request)).not.toContain('--settings');
+  });
+
+  it('i due esecutori dichiarano di saper installare la guardia', () => {
+    expect(new LocalCliExecutor().supportsActionGuard).toBe(true);
+    expect(new FakeExecutor().supportsActionGuard).toBe(true);
   });
 });

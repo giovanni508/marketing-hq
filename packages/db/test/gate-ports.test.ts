@@ -107,7 +107,7 @@ describe('porte protette dal gate', () => {
     await call();
     expect(inner.calls).toHaveLength(1);
 
-    await w.operatore.drafts.markExecuted(draft.id, { ok: true, executionResult: {} });
+    await w.operatore.drafts.markExecuted(draft.id, { ok: true, executionResult: {}, attempt: 1 });
     expect((await call().catch((e) => e)).code).toBe('draft_already_executed');
     expect(inner.calls).toHaveLength(1);
   });

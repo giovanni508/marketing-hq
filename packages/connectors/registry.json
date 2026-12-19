@@ -73,7 +73,33 @@
     "name": "ElevenLabs",
     "service": "ElevenLabs",
     "ownership": "agency",
-    "mcp": { "serverNames": ["elevenlabs", "ElevenLabs"] },
+    "mcp": {
+      "serverNames": ["elevenlabs", "ElevenLabs"],
+      "readTools": [],
+      "writeTools": [
+        "creative_save_designed_voice",
+        "agents_create",
+        "agents_update",
+        "agents_delete",
+        "agents_publish_draft",
+        "agents_create_phone_number",
+        "agents_create_webhook",
+        "voices_clone_in_browser"
+      ],
+      "spendTools": [
+        "creative_generate_image",
+        "creative_generate_video",
+        "creative_generate_speech",
+        "creative_edit_image",
+        "creative_transcribe_audio",
+        "creative_generate_in_flow",
+        "creative_design_voice",
+        "creative_run_app",
+        "creative_run_flow_nodes",
+        "agents_outbound_call",
+        "agents_submit_batch_call"
+      ]
+    },
     "test": null,
     "statusBar": true
   },
@@ -82,7 +108,12 @@
     "name": "MuAPI",
     "service": "MuAPI",
     "ownership": "agency",
-    "mcp": { "serverNames": ["muapi"] },
+    "mcp": {
+      "serverNames": ["muapi"],
+      "readTools": [],
+      "writeTools": [],
+      "spendTools": []
+    },
     "test": null,
     "statusBar": true
   },
@@ -91,7 +122,47 @@
     "name": "Higgsfield",
     "service": "Higgsfield",
     "ownership": "agency",
-    "mcp": { "serverNames": ["higgsfield", "hf"] },
+    "mcp": {
+      "serverNames": ["higgsfield", "Higgsfield", "hf"],
+      "readTools": [],
+      "writeTools": [
+        "meta_ads_write",
+        "meta_ads_connect",
+        "publish_project",
+        "publish_website",
+        "deploy_website",
+        "delete_project",
+        "share_project",
+        "tiktok_prepare_publish"
+      ],
+      "spendTools": [
+        "generate_image",
+        "generate_video",
+        "generate_audio",
+        "generate_3d",
+        "generate_image_batch",
+        "generate_video_batch",
+        "generate_audio_batch",
+        "execute_preset",
+        "upscale_image",
+        "upscale_video",
+        "remove_background",
+        "outpaint_image",
+        "reframe",
+        "voice_change",
+        "separate_stems",
+        "motion_control",
+        "ai_influencer_generate",
+        "ads_studio_generate",
+        "create_voice",
+        "canvas_run",
+        "editing_room_render_timeline",
+        "gpu_generate",
+        "gpu_rent",
+        "gpu_job_start",
+        "gpu_rental_generate"
+      ]
+    },
     "test": null,
     "statusBar": true
   },
@@ -100,7 +171,9 @@
     "name": "Gmail",
     "service": "Google",
     "ownership": "personal",
-    "mcp": { "serverNames": ["gmail", "Gmail"] },
+    "mcp": {
+      "serverNames": ["gmail", "Gmail"]
+    },
     "test": null,
     "statusBar": false
   },
@@ -109,7 +182,9 @@
     "name": "Google Calendar",
     "service": "Google",
     "ownership": "personal",
-    "mcp": { "serverNames": ["google-calendar", "Google Calendar"] },
+    "mcp": {
+      "serverNames": ["google-calendar", "Google Calendar"]
+    },
     "test": null,
     "statusBar": false
   },
@@ -127,7 +202,9 @@
     "name": "Asana",
     "service": "Asana",
     "ownership": "personal",
-    "mcp": { "serverNames": ["asana", "Asana"] },
+    "mcp": {
+      "serverNames": ["asana", "Asana"]
+    },
     "test": null,
     "statusBar": false
   },
@@ -136,7 +213,9 @@
     "name": "Dropbox",
     "service": "Dropbox",
     "ownership": "personal",
-    "mcp": { "serverNames": ["dropbox", "Dropbox"] },
+    "mcp": {
+      "serverNames": ["dropbox", "Dropbox"]
+    },
     "test": null,
     "statusBar": false
   }

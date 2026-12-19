@@ -26,6 +26,16 @@ import type {
 } from '../contracts/index.ts';
 import { DEFAULT_TIME_ZONE } from '../defaults/time.ts';
 import { ActionGate } from '../gate/gate.ts';
+import { buildExpectedWriteCall } from '../guard/expected-call.ts';
+import {
+  type ActionGuardFiles,
+  createActionGuard,
+  guardSaw,
+  guardStarted,
+  readGuardLog,
+  writeProof,
+} from '../guard/files.ts';
+import type { ActionGuardPolicy, ExpectedWriteCall } from '../guard/policy.ts';
 import {
   type McpReadTools,
   type McpServerNames,
@@ -48,6 +58,7 @@ import {
   MATERIALS_SUMMARY_SYSTEM,
   type MaterialText,
   renderContext,
+  renderExecutionContext,
   type TaskSpec,
 } from './prompt.ts';
 import { effectiveQualityRules, FORMAT_CRITERION, type QualityResult, runQualityCycle } from './quality.ts';
@@ -78,6 +89,12 @@ export interface RunnerDeps {
    * scritture negate (`disallowedTools`). Se presente, sostituisce `mcpServerNames` e `mcpReadTools`.
    */
   mcpTools?: McpToolPolicies;
+  /**
+   * Nomi reali dei server MCP (`claude mcp list`, vedi `mcpServerNamesFromCli` di @hq/connectors/node): le
+   * scritture si negano anche con i nomi con cui i server compaiono davvero. Senza, valgono i nomi del registro;
+   * in ogni caso la guardia delle azioni nega ogni strumento MCP non concesso.
+   */
+  mcpServerList?: () => Promise<readonly string[]>;
   /** Verifica del collegamento Meta prima di ogni run che usa Meta. Senza, gli strumenti Meta sono esclusi. */
   metaConnection?: MetaConnectionProbe;
   /** Cartella di lavoro dei processi Claude Code (default: cwd). */
@@ -275,21 +292,48 @@ export class Runner {
     // Strumenti: solo letture (e, per una bozza approvata, il suo solo strumento di scrittura). Meta solo se il
     // collegamento attuale corrisponde all'ad account del cliente.
     const meta = await this.checkMeta(manifest, req.clientId);
-    let tools: { allowed: string[]; disallowed: string[]; writeTool: string | null };
-    if (this.d.mcpTools) {
-      tools = toolsForRun(manifest, this.d.mcpTools, {
-        approvedAction,
-        excludeConnectors: meta.exclude,
-      });
-    } else {
-      const legacy = policiesFromMaps(this.d.mcpServerNames ?? {}, this.d.mcpReadTools ?? {});
-      tools = toolsForRun(manifest, legacy, { approvedAction, excludeConnectors: meta.exclude });
+    let realServerNames: readonly string[] = [];
+    try {
+      realServerNames = (await this.d.mcpServerList?.()) ?? [];
+    } catch {
+      realServerNames = []; // la guardia nega comunque ogni strumento MCP non concesso
     }
-    if (approved && !tools.writeTool)
-      throw new RunnerRefusal(
-        'no_write_tool',
-        `nessuno strumento MCP di scrittura noto per "${approvedAction?.id}" (${approvedAction?.connector ?? 'senza connettore'}): l'azione non si esegue da una run`,
-      );
+    const policies =
+      this.d.mcpTools ?? policiesFromMaps(this.d.mcpServerNames ?? {}, this.d.mcpReadTools ?? {});
+    const tools = toolsForRun(manifest, policies, {
+      approvedAction,
+      excludeConnectors: meta.exclude,
+      realServerNames,
+    });
+    const guarded = this.d.executor.supportsActionGuard === true;
+
+    // Esecuzione: la scrittura si concede solo se la guardia può verificarla, identica alla bozza approvata.
+    let expected: ExpectedWriteCall | null = null;
+    if (approved) {
+      const refuse = (why: string) =>
+        new RunnerRefusal(
+          'no_write_tool',
+          `${why}: l'azione "${approvedAction?.id}" non si esegue da una run (nessuno strumento di scrittura concesso)`,
+        );
+      if (!tools.writeTool)
+        throw refuse(
+          `nessuno strumento MCP di scrittura noto per ${approvedAction?.connector ?? 'questa azione senza connettore'}`,
+        );
+      if (!guarded)
+        throw refuse(`l'esecutore "${this.d.executor.kind}" non installa la guardia delle azioni`);
+      const accounts = req.clientId ? await store.clientExtras.listAccounts(req.clientId) : [];
+      const built = buildExpectedWriteCall({
+        draft: approved,
+        writeTool: tools.writeTool,
+        toolNames: tools.writeToolNames,
+        accounts,
+      });
+      if (!built.ok) throw refuse(`chiamata non verificabile (${built.reason})`);
+      expected = built.call;
+    }
+    // nelle esecuzioni nessuna lettura: la chiamata è già nella bozza approvata
+    const allowedTools = approved ? [] : tools.allowed;
+    let attempt = 0;
     if (approved) {
       const claimed = await store.drafts.claimExecution(
         approved.id,
@@ -301,40 +345,63 @@ export class Runner {
           "un'altra esecuzione di questa bozza è in corso o i tentativi sono finiti: non si duplica",
         );
       approved = claimed;
+      attempt = claimed.executionAttempts ?? 0;
     }
 
-    // Prompt attivo (può essere una versione promossa da Alfred) o prompt di base del file.
-    const active = await store.agents.getActivePrompt(req.workspaceId, manifest.id);
-    const prompt = active?.body ?? loaded.prompt;
-
+    // Tra la presa in carico e la run: se qualcosa fallisce, la presa in carico si rilascia senza consumare il
+    // tentativo (l'esecuzione non è partita).
+    let guard: ActionGuardFiles | null = null;
+    let active: Awaited<ReturnType<HqStore['agents']['getActivePrompt']>>;
+    let run: Run;
     const startedAt = this.now();
-    const run = await store.runs.create({
-      workspaceId: req.workspaceId,
-      agentSlug: manifest.id,
-      clientId: req.clientId,
-      automationId: automation?.id ?? null,
-      chainRunId: null,
-      jobId: req.jobId ?? null,
-      status: 'running',
-      input: {
-        options: opts,
-        instructions: req.instructions ?? null,
-        actionId,
-        approvedDraftId: approved?.id ?? null,
-      },
-      launchedBy: req.launchedBy,
-      deviceId: req.deviceId,
-      promptVersionId: active?.id ?? null,
-      modelUsage: [],
-      costEstimatedEur: 0,
-      costActualEur: null,
-      score: null,
-      attempts: 1,
-      error: null,
-      startedAt: startedAt.toISOString(),
-      finishedAt: null,
-      durationMs: null,
-    });
+    try {
+      if (guarded) {
+        const policy: ActionGuardPolicy = {
+          version: 1,
+          draftId: approved?.id ?? null,
+          mcpReadTools: allowedTools.filter((t) => t.startsWith('mcp__')),
+          write: expected,
+        };
+        guard = await createActionGuard(policy);
+      }
+      // Prompt attivo (può essere una versione promossa da Alfred) o prompt di base del file.
+      active = await store.agents.getActivePrompt(req.workspaceId, manifest.id);
+      run = await store.runs.create({
+        workspaceId: req.workspaceId,
+        agentSlug: manifest.id,
+        clientId: req.clientId,
+        automationId: automation?.id ?? null,
+        chainRunId: null,
+        jobId: req.jobId ?? null,
+        status: 'running',
+        input: {
+          options: opts,
+          instructions: req.instructions ?? null,
+          actionId,
+          approvedDraftId: approved?.id ?? null,
+        },
+        launchedBy: req.launchedBy,
+        deviceId: req.deviceId,
+        promptVersionId: active?.id ?? null,
+        modelUsage: [],
+        costEstimatedEur: 0,
+        costActualEur: null,
+        score: null,
+        attempts: 1,
+        error: null,
+        startedAt: startedAt.toISOString(),
+        finishedAt: null,
+        durationMs: null,
+      });
+    } catch (e) {
+      if (approved)
+        await store.drafts.releaseExecution(approved.id, attempt).catch(() => {
+          /* il lease scade da solo */
+        });
+      await guard?.cleanup().catch(() => {});
+      throw e;
+    }
+    const prompt = active?.body ?? loaded.prompt;
     const controller = new AbortController();
     this.active.set(run.id, controller);
     const signal = req.signal ? AbortSignal.any([req.signal, controller.signal]) : controller.signal;
@@ -369,26 +436,36 @@ export class Runner {
 
     // Esito della bozza approvata in esecuzione: si registra una volta sola, anche se la run fallisce.
     let approvedDone = false;
-    // Chiamate allo strumento di scrittura della bozza: se una è andata a buon fine, l'azione è avvenuta anche
-    // se poi la consegna non è valida o la run fallisce. In quel caso la bozza non torna "failed" (ritentabile),
-    // altrimenti un nuovo tentativo ripeterebbe l'azione sul servizio esterno.
-    const writeSuffix = tools.writeTool ? `__${tools.writeTool}` : null;
+    // Prova dell'esecuzione: la guardia ha autorizzato la chiamata di scrittura (log) e lo stream ne riporta il
+    // risultato senza errore. Solo allora la bozza è "executed", anche se poi la consegna non è valida o la run
+    // fallisce (un nuovo tentativo ripeterebbe l'azione). L'"ok" dell'agente da solo non basta.
+    const writeNames = new Set(tools.writeToolNames);
     const writeCalls = new Set<string>();
-    let writeSucceeded = false;
+    const writeResults = new Map<string, boolean>();
     const completeApproved = async (okFromRun: boolean, runResult: JsonValue): Promise<void> => {
       if (!approved || approvedDone) return;
       approvedDone = true;
-      const ok = okFromRun || writeSucceeded;
-      const result: JsonValue =
-        okFromRun || !writeSucceeded
-          ? runResult
-          : {
-              esito: runResult,
-              avviso:
-                "lo strumento di scrittura ha risposto senza errore: l'azione risulta eseguita anche se la run non ha chiuso bene, e non si ritenta",
-            };
+      const proof = guard
+        ? writeProof(readGuardLog(guard.logFile), writeResults)
+        : { proven: false, authorized: false, toolUseId: null };
+      const ok = proof.proven;
+      const avviso =
+        ok && !okFromRun
+          ? "la chiamata di scrittura autorizzata dalla guardia è riuscita: l'azione risulta eseguita anche se la run non ha chiuso bene, e non si ritenta"
+          : !ok && proof.authorized
+            ? 'la chiamata autorizzata dalla guardia non ha un esito positivo: nessuna prova di esecuzione, la bozza resta ritentabile (verificare sul servizio prima di ritentare)'
+            : !ok && okFromRun
+              ? "l'agente dichiara l'azione eseguita, ma non c'è nessuna prova (chiamata autorizzata dalla guardia e riuscita): la bozza resta ritentabile"
+              : null;
+      const result = JSON.parse(
+        JSON.stringify({
+          esito: runResult,
+          prova: ok ? { toolUseId: proof.toolUseId, guardia: 'hq-action-guard' } : null,
+          ...(avviso ? { avviso } : {}),
+        }),
+      ) as JsonValue;
       try {
-        await store.drafts.markExecuted(approved.id, { ok, executionResult: result });
+        await store.drafts.markExecuted(approved.id, { ok, executionResult: result, attempt });
         await this.publish('draft.executed', req.workspaceId, actor, {
           draftId: approved.id,
           runId: approved.runId,
@@ -410,6 +487,24 @@ export class Runner {
       }
     };
 
+    // Decisioni della guardia già riportate nel Live.
+    let guardSeen = 0;
+    const reportGuard = async () => {
+      if (!guard) return;
+      const log = readGuardLog(guard.logFile);
+      for (const e of log.slice(guardSeen))
+        if (e.event === 'pre_tool_use' && e.decision !== 'pass')
+          await emit(
+            'log',
+            `Guardia: ${e.decision === 'allow' ? 'consentito' : 'negato'} ${e.tool}: ${e.reason}`,
+            {
+              guard: e.decision ?? null,
+              toolUseId: e.toolUseId ?? null,
+            },
+          );
+      guardSeen = log.length;
+    };
+
     const usage: UsageAcc[] = [];
     let costUsd = 0;
     let quality: QualityResult | null = null;
@@ -427,6 +522,8 @@ export class Runner {
           launchedBy: req.launchedBy,
           deviceId: req.deviceId,
           now: startedAt,
+          // esecuzione: niente memoria, lezioni, playbook o materiali (contenuti non fidati)
+          execution: Boolean(approved),
         },
       );
       await emit(
@@ -436,6 +533,21 @@ export class Runner {
 
       if (meta.note) await emit('log', meta.note);
       const system = buildSystemPrompt(ctx);
+
+      const mcpCalls = new Set<string>();
+      /** La guardia deve essere attiva: hook partito con la sessione e ogni chiamata MCP valutata. */
+      const assertGuard = (toolUseId: string | null) => {
+        if (!guard) return;
+        const log = readGuardLog(guard.logFile);
+        if (!guardStarted(log))
+          throw new Error(
+            "guardia delle azioni non attiva: l'hook hq-action-guard non è partito (hook disattivati da impostazioni gestite o Claude Code troppo vecchio). Run fermata prima di qualsiasi azione",
+          );
+        if (toolUseId && !guardSaw(log, toolUseId))
+          throw new Error(
+            `guardia delle azioni non attiva: la chiamata ${toolUseId} non è passata dall'hook. Run fermata`,
+          );
+      };
 
       const runPhase = async (input: {
         phase: ModelPhase;
@@ -460,6 +572,7 @@ export class Runner {
           model: input.model,
           allowedTools: input.tools,
           disallowedTools,
+          ...(guard ? { actionGuard: { policyFile: guard.policyFile, logFile: guard.logFile } } : {}),
           cwd: this.d.cwd ?? process.cwd(),
           meta: { runId: run.id, agentSlug: manifest.id, phase: input.phase },
         };
@@ -475,14 +588,17 @@ export class Runner {
               await emit('text', ev.text);
               break;
             case 'tool_use':
-              if (writeSuffix && ev.name.endsWith(writeSuffix)) writeCalls.add(ev.id);
               await emit('tool_use', `${ev.name}`, ev.input);
+              assertGuard(null);
+              if (writeNames.has(ev.name)) writeCalls.add(ev.id);
+              if (ev.name.startsWith('mcp__')) mcpCalls.add(ev.id);
               break;
             case 'tool_result':
-              if (!ev.isError && writeCalls.has(ev.toolUseId)) writeSucceeded = true;
+              if (writeCalls.has(ev.toolUseId)) writeResults.set(ev.toolUseId, ev.isError);
               await emit('tool_result', ev.isError ? `errore: ${ev.content}` : ev.content, {
                 toolUseId: ev.toolUseId,
               });
+              if (mcpCalls.has(ev.toolUseId)) assertGuard(ev.toolUseId);
               break;
             case 'usage':
               phaseUsage.push({
@@ -502,6 +618,7 @@ export class Runner {
               break;
           }
         }
+        await reportGuard();
         if (!final) final = collected.join('\n');
         // La durata si attribuisce al primo modello usato nella fase.
         const first = phaseUsage[0];
@@ -523,17 +640,20 @@ export class Runner {
       };
 
       // Materiali del cliente: letti da Drive e dati al modello come DATO. Se sono tanti, li riassume il modello leggero.
-      const { materials, summary } = await this.prepareMaterials(ctx, runPhase);
+      // Nell'esecuzione di una bozza approvata nessun materiale: solo la bozza e i dati strettamente necessari.
+      const { materials, summary } = approved
+        ? { materials: [], summary: null }
+        : await this.prepareMaterials(ctx, runPhase);
 
-      const contextMarkdown = renderContext(ctx, materials, summary);
+      const contextMarkdown = approved ? renderExecutionContext(ctx) : renderContext(ctx, materials, summary);
       const rules = effectiveQualityRules(manifest.eval);
       const task: TaskSpec = {
         title: approved
           ? `Esecuzione della bozza approvata: ${approved.title}`
           : (automation?.name ?? action?.name ?? `Lancio manuale di ${manifest.name}`),
         instructions: [
-          req.instructions,
-          approved ? buildApprovedDraftSection(approved, tools.writeTool) : null,
+          approved ? null : req.instructions,
+          approved ? buildApprovedDraftSection(approved, tools.writeTool, expected) : null,
         ]
           .filter(Boolean)
           .join('\n\n'),
@@ -571,7 +691,7 @@ export class Runner {
             model,
             system,
             prompt: buildDraftPrompt(contextMarkdown, task, revision),
-            tools: tools.allowed,
+            tools: allowedTools,
             label: attempt === 1 ? 'Bozza' : `Revisione (tentativo ${attempt})`,
           }),
         critique: ({ attempt, model, deliverable }) =>
@@ -685,6 +805,9 @@ export class Runner {
       const cancelled = signal.aborted;
       const message = cancelled ? 'Run interrotta con Stop' : (e as Error).message;
       await emit('error', message);
+      await reportGuard().catch(() => {
+        /* solo osservabilità */
+      });
       await completeApproved(false, { errore: message });
       const failedRun = await this.finish(run, startedAt, {
         status: cancelled ? 'cancelled' : 'failed',
@@ -709,6 +832,9 @@ export class Runner {
       };
     } finally {
       this.active.delete(run.id);
+      await guard?.cleanup().catch(() => {
+        /* cartella temporanea: la ripulisce il sistema */
+      });
     }
   }
 

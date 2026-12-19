@@ -29,8 +29,13 @@ export const ConnectorSpec = z.object({
        * (docs/CONNETTORI.md, skill ghl-builder): un connettore senza elenco non concede strumenti.
        */
       readTools: z.array(z.string().regex(/^[A-Za-z0-9_-]+$/)).optional(),
-      /** Strumenti che scrivono, inviano, pubblicano o spendono: negati nelle run, salvo quello della bozza approvata. */
+      /** Strumenti che scrivono, inviano o pubblicano: negati nelle run, salvo quello della bozza approvata. */
       writeTools: z.array(z.string().regex(/^[A-Za-z0-9_-]+$/)).optional(),
+      /**
+       * Strumenti che spendono crediti (generazioni a consumo): sempre negati nelle run, anche con una bozza
+       * approvata (le spese passano dal gate di spesa, non da una run). Solo nomi certi (docs/CONNETTORI.md).
+       */
+      spendTools: z.array(z.string().regex(/^[A-Za-z0-9_-]+$/)).optional(),
     })
     .nullable(),
   /** Chiamata innocua usata per il test (Victor Stone). */
@@ -67,5 +72,7 @@ export interface McpToolPolicy {
   readTools: readonly string[];
   /** Strumenti che scrivono: negati, salvo quello della bozza approvata in esecuzione. */
   writeTools: readonly string[];
+  /** Strumenti che spendono: sempre negati nelle run. */
+  spendTools?: readonly string[];
 }
 export type McpToolPolicies = Readonly<Record<string, McpToolPolicy>>;

@@ -73,6 +73,11 @@ export interface ComposeParams {
   /** Testo libero per la ricerca nella memoria (default: nome automazione, ruolo, cliente, servizi). */
   memoryQuery?: string;
   now?: Date;
+  /**
+   * Run che esegue una bozza approvata: contesto minimo (scheda e account del cliente). Niente memoria, lezioni,
+   * playbook né materiali Drive: sono contenuti che possono arrivare dall'esterno e non servono a eseguire.
+   */
+  execution?: boolean;
 }
 
 export interface ComposeDeps {
@@ -149,11 +154,13 @@ export async function composeRunContext(deps: ComposeDeps, params: ComposeParams
       driveRootFolderId: folders.find((f) => f.isRoot)?.driveFolderId ?? null,
     };
     clientCap = clientRow.monthlySpendCapEur;
-    const lists = await Promise.all(
-      MATERIAL_FOLDERS.map((p) =>
-        store.clients.listDriveFiles(params.clientId as Id, { logicalPathPrefix: p }),
-      ),
-    );
+    const lists = params.execution
+      ? []
+      : await Promise.all(
+          MATERIAL_FOLDERS.map((p) =>
+            store.clients.listDriveFiles(params.clientId as Id, { logicalPathPrefix: p }),
+          ),
+        );
     materials = lists
       .flat()
       .filter((m) => !m.mimeType.includes('folder') && !m.deletedAt)
@@ -164,7 +171,7 @@ export async function composeRunContext(deps: ComposeDeps, params: ComposeParams
   // Playbook di settore (primario per primo).
   const playbooks: RunContext['playbooks'] = [];
   const provider = deps.playbooks ?? NO_PLAYBOOKS;
-  for (const slug of client?.sectorSlugs ?? []) {
+  for (const slug of params.execution ? [] : (client?.sectorSlugs ?? [])) {
     const files = await provider.load(slug);
     if (files.length > 0) playbooks.push({ sectorSlug: slug, files });
   }
@@ -174,7 +181,7 @@ export async function composeRunContext(deps: ComposeDeps, params: ComposeParams
   const text = memoryQueryText(params, clientRow?.name ?? null, clientRow?.services ?? []);
   const order: MemoryScope[] = ['client', 'sector', 'team', 'agent'];
   const memory: MemoryEntry[] = [];
-  for (const scope of order) {
+  for (const scope of params.execution ? [] : order) {
     if (!manifest.memory.scopes.includes(scope)) continue;
     if (scope === 'client' && !params.clientId) continue;
     const searches = scope === 'sector' ? sectorIds.map((sectorId) => ({ sectorId })) : [{}];
@@ -195,7 +202,9 @@ export async function composeRunContext(deps: ComposeDeps, params: ComposeParams
     }
   }
 
-  const lessons = (await store.learning.listLessons(params.workspaceId, { status: 'active' }))
+  const lessons = (
+    params.execution ? [] : await store.learning.listLessons(params.workspaceId, { status: 'active' })
+  )
     .filter((l) => lessonApplies(l, manifest.id, params.clientId, sectorIds))
     .slice(0, 12);
 

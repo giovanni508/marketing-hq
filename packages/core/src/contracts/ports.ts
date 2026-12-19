@@ -40,6 +40,12 @@ export interface ClaudeRunRequest {
   /** Strumenti negati in questa run (in più a quelli sempre negati dall'esecutore), es. le scritture MCP. */
   disallowedTools?: string[];
   maxTurns?: number;
+  /**
+   * Guardia delle azioni: l'esecutore installa l'hook `hq-action-guard` (PreToolUse e SessionStart) con queste
+   * regole. Ogni strumento MCP non concesso è negato; la sola scrittura ammessa è quella della bozza approvata,
+   * identica. `logFile` è il log delle decisioni che il runner legge.
+   */
+  actionGuard?: { policyFile: string; logFile: string };
   /** Etichette per log e costi. */
   meta: { runId: Id; agentSlug: string; phase: 'draft' | 'critique' | 'escalation' | 'light' };
 }
@@ -55,6 +61,11 @@ export type ClaudeStreamEvent =
 /** Esegue Claude Code. Implementazioni: `LocalCliExecutor` (CLI locale), `FakeExecutor` (test). */
 export interface ClaudeExecutor {
   readonly kind: 'local-cli' | 'fake' | (string & {});
+  /**
+   * L'esecutore sa installare la guardia delle azioni (`ClaudeRunRequest.actionGuard`). Senza, il runner non
+   * concede mai uno strumento di scrittura (si fallisce chiusi).
+   */
+  readonly supportsActionGuard?: boolean;
   status(): Promise<ClaudeStatus>;
   run(request: ClaudeRunRequest, signal?: AbortSignal): AsyncIterable<ClaudeStreamEvent>;
 }
@@ -344,11 +355,20 @@ export interface DraftRepository {
    * Altrimenti null. Due computer insieme: uno solo la prende.
    */
   claimExecution(draftId: Id, leaseSeconds?: number): Promise<Draft | null>;
-  /** Esito dell'esecuzione presa in carico (RPC `complete_draft_execution`). */
+  /**
+   * Esito dell'esecuzione presa in carico (RPC `complete_draft_execution`). `attempt` è `executionAttempts`
+   * della bozza restituita da `claimExecution`: si chiude solo la propria presa in carico (un tentativo in
+   * ritardo, dopo che un altro ha ripreso la bozza, è rifiutato).
+   */
   markExecuted(
     draftId: Id,
-    result: { ok: boolean; executionResult: JsonValue; driveLinks?: DriveLink[] },
+    result: { ok: boolean; executionResult: JsonValue; driveLinks?: DriveLink[]; attempt: number },
   ): Promise<Draft>;
+  /**
+   * Rilascia la presa in carico del tentativo `attempt` senza consumarlo (RPC `release_draft_execution`):
+   * solo quando l'esecuzione non è partita. False se la presa in carico non è più quella.
+   */
+  releaseExecution(draftId: Id, attempt: number): Promise<boolean>;
   lock(draftId: Id, seconds: number): Promise<Draft>;
   unlock(draftId: Id): Promise<Draft>;
 }

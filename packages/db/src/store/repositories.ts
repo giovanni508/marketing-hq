@@ -328,6 +328,7 @@ function drafts(g: Gateway): DraftRepository {
         'complete_draft_execution',
         {
           p_draft_id: draftId,
+          p_attempt: result.attempt,
           p_ok: result.ok,
           p_result: result.executionResult ?? null,
           p_drive_links: result.driveLinks ?? null,
@@ -336,6 +337,14 @@ function drafts(g: Gateway): DraftRepository {
         { json: ['p_result', 'p_drive_links'] },
       );
       return mapDraft(row as Row);
+    },
+    async releaseExecution(draftId, attempt) {
+      const rows = (await g.rpc(
+        'release_draft_execution',
+        { p_draft_id: draftId, p_attempt: attempt },
+        'rows',
+      )) as Row[];
+      return rows.length > 0;
     },
     // Lock morbido atomico: decide e scrive la stessa istruzione SQL (RPC lock_draft / unlock_draft).
     async lock(draftId, seconds) {

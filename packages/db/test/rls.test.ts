@@ -262,7 +262,7 @@ describe('Capo', () => {
     const ex = await db.asUser(U.operatore, async (tx) => {
       await tx.query(`select * from public.claim_draft_execution($1)`, [id]);
       return tx.query<{ executed_at: string | null }>(
-        `select executed_at from public.complete_draft_execution($1, true, '{"ok":true}'::jsonb)`,
+        `select executed_at from public.complete_draft_execution($1, 1, true, '{"ok":true}'::jsonb)`,
         [id],
       );
     });

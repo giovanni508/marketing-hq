@@ -39,23 +39,57 @@ export function mcpServerVariants(server: string): string[] {
 }
 
 export interface RunTools {
+  /** Da passare a Claude Code come `allowedTools`: letture. Mai uno strumento di scrittura. */
   allowed: string[];
   /** Da passare a Claude Code come `disallowedTools` (in più a quelli sempre negati). */
   disallowed: string[];
-  /** Strumento di scrittura concesso per la bozza approvata (null se nessuno o non determinabile). */
+  /** Strumento di scrittura della bozza approvata, senza prefisso (null se nessuno o non determinabile). */
   writeTool: string | null;
+  /**
+   * Nomi completi con cui lo strumento di scrittura può comparire. Non sono in `allowed`: la chiamata la lascia
+   * passare solo la guardia delle azioni (hook PreToolUse), e solo se identica alla bozza approvata.
+   */
+  writeToolNames: string[];
+}
+
+/**
+ * Forma confrontabile di un nome di server (come `normalizeServerName` di @hq/connectors): senza i prefissi
+ * "claude.ai " e "plugin:<origine>:", minuscolo, senza spazi, trattini e underscore.
+ */
+export function normalizeMcpServerName(name: string): string {
+  return name
+    .trim()
+    .replace(CLAUDE_AI_PREFIX, '')
+    .replace(/^plugin:[^:]+:/i, '')
+    .toLowerCase()
+    .replace(/[\s_-]+/g, '');
+}
+
+/** Nomi dei server di un connettore: quelli del registro (anche come claude.ai) e quelli reali che corrispondono. */
+function serversOf(p: McpToolPolicy, realServerNames: readonly string[]): string[] {
+  const wanted = new Set(p.serverNames.map(normalizeMcpServerName));
+  const real = realServerNames.filter((r) => wanted.has(normalizeMcpServerName(r)));
+  return [...new Set([...p.serverNames.flatMap(mcpServerVariants), ...real.map((r) => r.trim())])];
 }
 
 /**
  * Strumenti di una run: lettura dei file, web se serve, e gli strumenti MCP di SOLA lettura dei connettori del
- * manifest. Tutti gli strumenti di scrittura noti sono negati. Con una bozza approvata (`approvedAction`) si
- * concede in più SOLO lo strumento di scrittura di quell'azione (`mcpTool`, oppure l'unico del connettore).
+ * manifest. Scritture e spese note sono negate con tutti i nomi noti del server: quelli del registro, la forma
+ * claude.ai e i nomi reali di `claude mcp list` (`realServerNames`). Con una bozza approvata
+ * (`approvedAction`) si individua lo strumento di scrittura di quell'azione (`mcpTool`, oppure l'unico del
+ * connettore), che non viene negato ma nemmeno concesso: lo concede solo la guardia delle azioni.
+ * Il divieto non dipende da questi nomi: la guardia nega comunque ogni strumento MCP non elencato.
  */
 export function toolsForRun(
   manifest: AgentManifest,
   policies: McpToolPolicies,
-  options: { approvedAction?: ActionSpec | null; excludeConnectors?: readonly string[] } = {},
+  options: {
+    approvedAction?: ActionSpec | null;
+    excludeConnectors?: readonly string[];
+    realServerNames?: readonly string[];
+  } = {},
 ): RunTools {
+  const real = options.realServerNames ?? [];
   const allowed = new Set<string>(['Read', 'Grep', 'Glob']);
   const usesWeb =
     manifest.requires.mcp.includes('web') ||
@@ -66,7 +100,7 @@ export function toolsForRun(
   for (const id of [...manifest.requires.mcp, ...manifest.requires.optionalMcp]) {
     const p = policies[id];
     if (!p || excluded.has(id)) continue;
-    for (const server of p.serverNames.flatMap(mcpServerVariants))
+    for (const server of serversOf(p, real))
       for (const tool of p.readTools) {
         const name = mcpToolName(server, tool);
         if (name) allowed.add(name);
@@ -75,7 +109,8 @@ export function toolsForRun(
 
   let writeTool: string | null = null;
   const approved = options.approvedAction;
-  if (approved?.connector && !excluded.has(approved.connector)) {
+  // le spese non passano mai da una run: solo le azioni (livello action) possono avere lo strumento di scrittura
+  if (approved?.connector && approved.level === 'action' && !excluded.has(approved.connector)) {
     const p = policies[approved.connector];
     if (p) {
       if (approved.mcpTool) writeTool = p.writeTools.includes(approved.mcpTool) ? approved.mcpTool : null;
@@ -84,15 +119,29 @@ export function toolsForRun(
   }
 
   const disallowed = new Set<string>();
+  const writeToolNames = new Set<string>();
   for (const [id, p] of Object.entries(policies))
-    for (const server of p.serverNames.flatMap(mcpServerVariants))
+    for (const server of serversOf(p, real)) {
       for (const tool of p.writeTools) {
         const name = mcpToolName(server, tool);
         if (!name) continue;
-        if (writeTool && id === approved?.connector && tool === writeTool) allowed.add(name);
+        if (writeTool && id === approved?.connector && tool === writeTool) writeToolNames.add(name);
         else disallowed.add(name);
       }
-  return { allowed: [...allowed], disallowed: [...disallowed], writeTool };
+      for (const tool of p.spendTools ?? []) {
+        const name = mcpToolName(server, tool);
+        if (name) disallowed.add(name);
+      }
+    }
+  // un nome negato da un altro connettore (stesso server condiviso) resta negato: niente ambiguità
+  for (const n of disallowed) writeToolNames.delete(n);
+  for (const n of [...allowed]) if (disallowed.has(n)) allowed.delete(n);
+  return {
+    allowed: [...allowed],
+    disallowed: [...disallowed],
+    writeTool,
+    writeToolNames: [...writeToolNames],
+  };
 }
 
 /** Da registry.json in forma di politiche (per chi ha ancora le due mappe separate). */

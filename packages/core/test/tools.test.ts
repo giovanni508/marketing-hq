@@ -19,6 +19,12 @@ const policies: McpToolPolicies = {
     writeTools: ['meta_ads_write', 'meta_ads_connect'],
   },
   gmail: { serverNames: ['gmail'], readTools: [], writeTools: [] },
+  higgsfield: {
+    serverNames: ['higgsfield', 'Higgsfield', 'hf'],
+    readTools: [],
+    writeTools: ['meta_ads_write'],
+    spendTools: ['generate_video', 'generate_image'],
+  },
 };
 
 const manifest = AgentManifest.parse({
@@ -69,13 +75,16 @@ describe('strumenti delle run', () => {
     );
   });
 
-  it('con una bozza approvata si concede solo lo strumento di scrittura di quella bozza', () => {
+  it('con una bozza approvata la scrittura non è mai pre-autorizzata: la concede solo la guardia (hook)', () => {
     const action = manifest.actions.find((a) => a.id === 'caricamento')!;
     const t = toolsForRun(manifest, policies, { approvedAction: action });
-    expect(t.allowed).toContain('mcp__meta-ads__meta_ads_write');
-    expect(t.allowed).not.toContain('mcp__meta-ads__meta_ads_connect');
-    expect(t.allowed).not.toContain('mcp__ghl__execute_operation');
+    // non in allowedTools: senza l'"allow" dell'hook Claude Code la nega (nessuno risponde ai permessi)
+    expect(t.allowed.some((x) => x.includes('meta_ads_write'))).toBe(false);
+    expect(t.writeToolNames).toEqual(
+      expect.arrayContaining(['mcp__meta-ads__meta_ads_write', 'mcp__claude_ai_meta-ads__meta_ads_write']),
+    );
     expect(t.disallowed).not.toContain('mcp__meta-ads__meta_ads_write');
+    expect(t.disallowed).toContain('mcp__meta-ads__meta_ads_connect');
     expect(t.disallowed).toContain('mcp__ghl__execute_operation');
     expect(t.writeTool).toBe('meta_ads_write');
     // un solo strumento di scrittura nel connettore: si deduce
@@ -102,9 +111,47 @@ describe('strumenti delle run', () => {
     );
     expect(t.allowed).toContain('mcp__claude_ai_CRM__list_locations');
     expect(t.allowed.some((x) => x.includes('execute_operation'))).toBe(false);
-    // con la bozza approvata la scrittura si concede con entrambi i nomi, e non resta negata
+    // con la bozza approvata la scrittura è candidata con entrambi i nomi (la decide la guardia) e non è negata
     const ok = toolsForRun(manifest, crm, { approvedAction: manifest.actions[1]! });
-    expect(ok.allowed).toContain('mcp__claude_ai_CRM__execute_operation');
+    expect(ok.writeToolNames).toContain('mcp__claude_ai_CRM__execute_operation');
     expect(ok.disallowed).not.toContain('mcp__claude_ai_CRM__execute_operation');
+  });
+
+  it('nomi reali da `claude mcp list`: letture e divieti anche con il nome con cui il server compare davvero', () => {
+    const real = ['claude.ai Higgsfield', 'claude.ai GHL', 'plugin:marketing:gmail', 'novamira-x'];
+    const t = toolsForRun(manifest, policies, { realServerNames: real });
+    // "claude.ai GHL" è il connettore ghl (nome normalizzato), con le maiuscole con cui compare
+    expect(t.allowed).toContain('mcp__claude_ai_GHL__list_locations');
+    expect(t.disallowed).toContain('mcp__claude_ai_GHL__execute_operation');
+    // Higgsfield: scritture e spese negate con il nome reale (prima "higgsfield" minuscolo non le copriva)
+    expect(t.disallowed).toEqual(
+      expect.arrayContaining([
+        'mcp__claude_ai_Higgsfield__meta_ads_write',
+        'mcp__claude_ai_Higgsfield__generate_video',
+      ]),
+    );
+    // un server che nessun connettore rivendica non concede nulla
+    expect(t.allowed.some((x) => x.includes('novamira'))).toBe(false);
+  });
+
+  it('gli strumenti che spendono non si concedono mai a una run, nemmeno con una bozza approvata', () => {
+    const spender = AgentManifest.parse({
+      ...manifest,
+      requires: { mcp: ['higgsfield'], optionalMcp: [] },
+      actions: [
+        {
+          id: 'video',
+          name: 'Video',
+          level: 'spend',
+          connector: 'higgsfield',
+          mcpTool: 'generate_video',
+          cost: { service: 'higgsfield', unit: 'video_second', maxEur: 5 },
+        },
+      ],
+    });
+    const t = toolsForRun(spender, policies, { approvedAction: spender.actions[0]! });
+    expect(t.writeTool).toBeNull();
+    expect(t.writeToolNames).toEqual([]);
+    expect(t.disallowed).toContain('mcp__hf__generate_video');
   });
 });

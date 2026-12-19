@@ -105,6 +105,8 @@ export class ApprovedActionExecutor {
       };
     }
     const done = await store.drafts.markExecuted(draft.id, {
+      // si chiude solo la propria presa in carico
+      attempt: claimed.executionAttempts ?? 0,
       ok,
       executionResult: outcome.result,
       driveLinks: outcome.driveLinks,

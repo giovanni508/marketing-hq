@@ -6,6 +6,7 @@ export * from './defaults/index.ts';
 export * from './diff/index.ts';
 export * from './executor/index.ts';
 export * from './gate/index.ts';
+export * from './guard/index.ts';
 export * from './jobs/index.ts';
 export * from './ports/index.ts';
 export * from './registry/index.ts';

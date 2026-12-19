@@ -23,6 +23,7 @@ export function mcpToolPolicies(registry: readonly ConnectorSpec[] = CONNECTOR_R
       serverNames: c.mcp.serverNames,
       readTools: c.mcp.readTools ?? [],
       writeTools: c.mcp.writeTools ?? [],
+      spendTools: c.mcp.spendTools ?? [],
     };
   }
   return out;

@@ -1,0 +1,155 @@
+import type { ClientAccount, Draft } from '../contracts/index.ts';
+import { type ExpectedWriteCall, type GuardJsonObject, jsonEqual } from './policy.ts';
+
+/**
+ * Dalla bozza approvata alla chiamata MCP che la guardia lascerà passare, identica.
+ *
+ * La bozza che si esegue da una run deve contenere la chiamata nel payload, sotto `mcp`: è quella che chi approva
+ * vede e approva (operazione e parametri). Qui si controlla che la chiamata sia coerente con ciò che la bozza
+ * mostra (destinatari e testi) e che il destinatario sia un account agganciato al cliente. Se qualcosa non si può
+ * verificare, nessuna scrittura: la bozza non si esegue da una run.
+ */
+export type ExpectedCallResult = { ok: true; call: ExpectedWriteCall } | { ok: false; reason: string };
+
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
+const no = (reason: string): ExpectedCallResult => ({ ok: false, reason });
+
+/** Campi "destinatario" e "contenuto" con i loro nomi equivalenti (i manifest usano anche nomi italiani). */
+export const BOUND_FIELDS: ReadonlyArray<{ label: string; names: readonly string[] }> = [
+  { label: 'Location', names: ['locationId', 'location_id'] },
+  { label: 'ad account', names: ['adAccountId', 'ad_account_id'] },
+  { label: 'pagina', names: ['pageOrIgId', 'pageId', 'page_id'] },
+  { label: 'contatto', names: ['contactId', 'contact_id'] },
+  { label: 'recensione', names: ['reviewId', 'review_id'] },
+  { label: 'testo', names: ['testo', 'text', 'message', 'caption'] },
+  { label: 'canale', names: ['canale', 'channel'] },
+  { label: 'contenuti multimediali', names: ['mediaUrls', 'media_urls'] },
+  { label: 'campagna', names: ['spec'] },
+];
+
+/** Tutti i valori delle chiavi `names` dentro `value`, a qualunque profondità. */
+function collect(value: unknown, names: readonly string[], out: unknown[] = []): unknown[] {
+  if (Array.isArray(value)) for (const v of value) collect(v, names, out);
+  else if (isObj(value))
+    for (const [k, v] of Object.entries(value)) {
+      if (names.includes(k)) out.push(v);
+      collect(v, names, out);
+    }
+  return out;
+}
+
+/**
+ * Coerenza tra ciò che la bozza mostra (campi in cima al payload) e la chiamata: per ogni campo legato presente
+ * nel payload, la chiamata deve contenerlo con lo stesso valore, e mai con un valore diverso. Due nomi dello
+ * stesso campo con valori diversi nel payload: non si sa cosa è stato approvato.
+ */
+function checkBound(payload: Obj, call: unknown): string | null {
+  for (const f of BOUND_FIELDS) {
+    const shown = f.names.filter((n) => Object.hasOwn(payload, n));
+    const first = shown[0];
+    if (first === undefined) continue;
+    const value = payload[first];
+    for (const n of shown.slice(1))
+      if (!jsonEqual(payload[n], value))
+        return `il payload ha "${first}" e "${n}" con valori diversi: non si sa quale sia stato approvato`;
+    const found = collect(call, f.names);
+    if (found.length === 0) return `${f.label} della bozza (${first}) assente dalla chiamata approvata`;
+    if (found.some((v) => !jsonEqual(v, value)))
+      return `${f.label} della chiamata diverso da quello mostrato nella bozza (${first})`;
+  }
+  return null;
+}
+
+const asJson = (v: unknown): GuardJsonObject => JSON.parse(JSON.stringify(v)) as GuardJsonObject;
+
+/** Forme note degli strumenti di scrittura (dai cataloghi verificati, docs/CONNETTORI.md). */
+const SHAPES: Record<
+  string,
+  (p: {
+    draft: Draft;
+    payload: Obj;
+    mcp: Obj;
+    accounts: readonly Pick<ClientAccount, 'service' | 'externalId'>[];
+  }) => { input: Obj; optional: GuardJsonObject; freeText: string[] } | string
+> = {
+  // GoHighLevel, server MCP ufficiale: { operationId, params, locationId, idempotencyKey, dryRun, reason }
+  execute_operation: ({ draft, payload, mcp, accounts }) => {
+    if (typeof mcp.operationId !== 'string' || !mcp.operationId)
+      return 'manca operationId nella chiamata approvata';
+    if (mcp.params !== undefined && !isObj(mcp.params))
+      return 'params della chiamata approvata non è un oggetto';
+    const linked = accounts.filter((a) => a.service === 'ghl').map((a) => a.externalId);
+    const shown = [mcp.locationId, payload.locationId].filter((x) => x !== undefined);
+    if (shown.some((x) => typeof x !== 'string')) return 'Location non valida';
+    if (new Set(shown).size > 1) return 'due Location diverse nella bozza';
+    let location = shown[0] as string | undefined;
+    if (location === undefined) {
+      // senza Location esplicita il server userebbe quella del collegamento: si fissa quella del cliente, se unica
+      if (linked.length !== 1)
+        return 'Location non indicata e non deducibile (il cliente non ne ha una sola agganciata)';
+      location = linked[0] as string;
+    }
+    if (!linked.includes(location)) return `la Location "${location}" non è agganciata al cliente`;
+    return {
+      input: {
+        operationId: mcp.operationId,
+        params: mcp.params ?? {},
+        locationId: location,
+        idempotencyKey: draft.id,
+      },
+      optional: { dryRun: false },
+      freeText: ['reason'],
+    };
+  },
+  // Meta Ads (connettore di Higgsfield): { card, action, args, context }. Il collegamento (un ad account e una
+  // Pagina) lo verifica il runner prima della run (checkMeta).
+  meta_ads_write: ({ mcp, payload, accounts }) => {
+    if (typeof mcp.card !== 'string' || typeof mcp.action !== 'string')
+      return 'mancano card e action nella chiamata approvata';
+    if (mcp.args !== undefined && !isObj(mcp.args)) return 'args della chiamata approvata non è un oggetto';
+    const ad = payload.adAccountId;
+    if (ad !== undefined && !accounts.some((a) => a.service === 'meta-ads' && a.externalId === ad))
+      return `l'ad account "${String(ad)}" non è agganciato al cliente`;
+    return {
+      input: { card: mcp.card, action: mcp.action, args: mcp.args ?? {} },
+      optional: {},
+      freeText: ['context'],
+    };
+  },
+};
+
+export function buildExpectedWriteCall(p: {
+  draft: Draft;
+  /** Nome dello strumento senza prefisso (es. `execute_operation`). */
+  writeTool: string;
+  /** Nomi completi con cui lo strumento può comparire in Claude Code. */
+  toolNames: readonly string[];
+  accounts: readonly Pick<ClientAccount, 'service' | 'externalId'>[];
+}): ExpectedCallResult {
+  const shape = SHAPES[p.writeTool];
+  if (!shape)
+    return no(`lo strumento "${p.writeTool}" non ha una forma verificabile: non si esegue da una run`);
+  if (p.toolNames.length === 0) return no('nessun nome noto per lo strumento di scrittura');
+  const payload = p.draft.payload;
+  if (!isObj(payload)) return no('payload della bozza non verificabile');
+  const mcp = payload.mcp;
+  if (!isObj(mcp))
+    return no(
+      'la bozza non contiene la chiamata MCP approvata (campo "mcp" del payload): non si esegue da una run',
+    );
+  const built = shape({ draft: p.draft, payload, mcp, accounts: p.accounts });
+  if (typeof built === 'string') return no(built);
+  const { mcp: _call, ...shown } = payload;
+  const why = checkBound(shown, built.input);
+  if (why) return no(why);
+  return {
+    ok: true,
+    call: {
+      tools: [...p.toolNames],
+      input: asJson(built.input),
+      optional: built.optional,
+      freeText: built.freeText,
+    },
+  };
+}

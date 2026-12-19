@@ -189,11 +189,15 @@ describe('PgliteDataStore: le RLS valgono attraverso il DataStore', () => {
     expect(edited.diff).toContain('+Grazie di cuore!');
 
     // l'esito si registra solo dopo la presa in carico dell'esecuzione
-    expect(await errorOf(capo.drafts.markExecuted(d.id, { ok: true, executionResult: {} }))).toMatch(
-      /presa in carico/,
-    );
+    expect(
+      await errorOf(capo.drafts.markExecuted(d.id, { ok: true, executionResult: {}, attempt: 0 })),
+    ).toMatch(/presa in carico/);
     expect(await capo.drafts.claimExecution(d.id)).toMatchObject({ executionAttempts: 1 });
-    const executed = await capo.drafts.markExecuted(d.id, { ok: true, executionResult: { esito: 'ok' } });
+    const executed = await capo.drafts.markExecuted(d.id, {
+      ok: true,
+      executionResult: { esito: 'ok' },
+      attempt: 1,
+    });
     expect(executed).toMatchObject({ status: 'executed', executionResult: { esito: 'ok' } });
 
     const r = await newDraft();
@@ -227,23 +231,65 @@ describe('PgliteDataStore: le RLS valgono attraverso il DataStore', () => {
     const failed = await capo.drafts.markExecuted(d.id, {
       ok: false,
       executionResult: { errore: 'timeout' },
+      attempt: 1,
     });
     expect(failed.status).toBe('failed');
     // ritenta: stessa bozza, stesso id (chiave di idempotenza)
     expect((await capo.drafts.claimExecution(d.id))?.executionAttempts).toBe(2);
-    await capo.drafts.markExecuted(d.id, { ok: false, executionResult: { errore: 'timeout' } });
+    await capo.drafts.markExecuted(d.id, { ok: false, executionResult: { errore: 'timeout' }, attempt: 2 });
     expect((await capo.drafts.claimExecution(d.id))?.executionAttempts).toBe(3);
-    await capo.drafts.markExecuted(d.id, { ok: false, executionResult: { errore: 'timeout' } });
+    await capo.drafts.markExecuted(d.id, { ok: false, executionResult: { errore: 'timeout' }, attempt: 3 });
     expect(await capo.drafts.claimExecution(d.id)).toBeNull();
     // una bozza eseguita non si riprende
     const e = await newDraft();
     await capo.drafts.decide(e.id, { status: 'approved' });
     await capo.drafts.claimExecution(e.id);
-    await capo.drafts.markExecuted(e.id, { ok: true, executionResult: {} });
+    await capo.drafts.markExecuted(e.id, { ok: true, executionResult: {}, attempt: 1 });
     expect(await capo.drafts.claimExecution(e.id)).toBeNull();
     // in attesa o rifiutata: niente presa in carico
     const p = await newDraft();
     expect(await capo.drafts.claimExecution(p.id)).toBeNull();
+  });
+
+  it("l'esito chiude solo la propria presa in carico (numero del tentativo), anche per il service role", async () => {
+    const d = await newDraft();
+    await capo.drafts.decide(d.id, { status: 'approved' });
+    expect((await capo.drafts.claimExecution(d.id))?.executionAttempts).toBe(1);
+    // il lease del primo tentativo scade e un secondo computer riprende la bozza
+    await root.db.pg.query(
+      `update drafts set execution_lease_until = now() - interval '1 second' where id = $1`,
+      [d.id],
+    );
+    expect((await capo.drafts.claimExecution(d.id))?.executionAttempts).toBe(2);
+    // il primo tentativo, arrivato in ritardo, non chiude la presa in carico del secondo
+    expect(
+      await errorOf(capo.drafts.markExecuted(d.id, { ok: true, executionResult: {}, attempt: 1 })),
+    ).toMatch(/tentativo/);
+    expect(
+      await errorOf(
+        root.db.pg.query(`select * from public.complete_draft_execution($1, 1, true, '{}'::jsonb)`, [d.id]),
+      ),
+    ).toMatch(/tentativo/);
+    expect(await capo.drafts.get(d.id)).toMatchObject({ status: 'approved' });
+    const done = await capo.drafts.markExecuted(d.id, { ok: true, executionResult: {}, attempt: 2 });
+    expect(done.status).toBe('executed');
+  });
+
+  it('rilascio della presa in carico senza consumare il tentativo (la run non è partita)', async () => {
+    const d = await newDraft();
+    await capo.drafts.decide(d.id, { status: 'approved' });
+    expect((await capo.drafts.claimExecution(d.id))?.executionAttempts).toBe(1);
+    // un tentativo diverso non rilascia
+    expect(await capo.drafts.releaseExecution(d.id, 2)).toBe(false);
+    expect(await capo.drafts.releaseExecution(d.id, 1)).toBe(true);
+    expect(await capo.drafts.get(d.id)).toMatchObject({
+      status: 'approved',
+      executionAttempts: 0,
+      executionLeaseUntil: null,
+    });
+    // già rilasciata: niente da rilasciare; si riprende dal tentativo 1
+    expect(await capo.drafts.releaseExecution(d.id, 1)).toBe(false);
+    expect((await capo.drafts.claimExecution(d.id))?.executionAttempts).toBe(1);
   });
 
   it('lock morbido atomico: con due persone insieme lo prende una sola', async () => {

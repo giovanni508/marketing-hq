@@ -1,0 +1,154 @@
+/**
+ * Guardia delle azioni (hook `PreToolUse` di Claude Code, script `hq-action-guard`): regole e decisione.
+ *
+ * Questo file è caricato anche dallo script dell'hook, eseguito da Claude Code a ogni chiamata di strumento:
+ * niente dipendenze (solo tipi), così l'hook parte in fretta e non dipende da altro codice del monorepo.
+ */
+
+export type GuardJson = string | number | boolean | null | GuardJson[] | { [key: string]: GuardJson };
+export type GuardJsonObject = { [key: string]: GuardJson };
+
+/** La sola chiamata di scrittura consentita nella run: quella della bozza approvata. */
+export interface ExpectedWriteCall {
+  /** Nomi completi con cui lo strumento può comparire (es. `mcp__ghl__execute_operation`, `mcp__claude_ai_CRM__…`). */
+  tools: string[];
+  /** Input atteso: ogni chiave deve esserci, con valore identico (ordine delle chiavi indifferente). */
+  input: GuardJsonObject;
+  /** Chiavi facoltative ammesse solo con questo valore (es. `dryRun: false`). */
+  optional: GuardJsonObject;
+  /** Chiavi di solo testo descrittivo ammesse (es. `reason`): stringhe brevi, non cambiano l'operazione. */
+  freeText: string[];
+}
+
+/** Regole della guardia per una run (file `policy.json` della cartella temporanea della run). */
+export interface ActionGuardPolicy {
+  version: 1;
+  /** Bozza approvata in esecuzione (null nelle run che producono bozze). */
+  draftId: string | null;
+  /** Strumenti MCP di lettura concessi alla run (nomi completi). Ogni altro strumento MCP è negato. */
+  mcpReadTools: string[];
+  /** La chiamata di scrittura approvata, o null: nessuna scrittura. */
+  write: ExpectedWriteCall | null;
+}
+
+export type GuardDecisionKind = 'allow' | 'deny' | 'pass';
+
+export interface GuardDecision {
+  /** `pass`: nessuna decisione della guardia (vale il sistema dei permessi di Claude Code). */
+  decision: GuardDecisionKind;
+  /** `write`: candidata a essere la scrittura approvata. */
+  kind: 'read' | 'write' | 'mcp' | 'other';
+  reason: string;
+}
+
+/** Riga del log della guardia (JSON per riga), letto dal runner. */
+export interface GuardLogEntry {
+  at: string;
+  event: 'session_start' | 'pre_tool_use';
+  toolUseId?: string;
+  tool?: string;
+  decision?: GuardDecisionKind;
+  kind?: GuardDecision['kind'];
+  reason?: string;
+}
+
+/** Testo libero ammesso nelle chiavi descrittive (`reason`, `context`). */
+export const FREE_TEXT_MAX = 500;
+
+const isObj = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/** Uguaglianza strutturale di due valori JSON (ordine delle chiavi indifferente). */
+export function jsonEqual(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+    return a.every((x, i) => jsonEqual(x, b[i]));
+  }
+  if (isObj(a) && isObj(b)) {
+    const ka = Object.keys(a);
+    if (ka.length !== Object.keys(b).length) return false;
+    return ka.every((k) => Object.hasOwn(b, k) && jsonEqual(a[k], b[k]));
+  }
+  return false;
+}
+
+/** Motivo per cui l'input non è la chiamata approvata, o null se coincide. */
+export function writeMismatch(expected: ExpectedWriteCall, input: unknown): string | null {
+  if (!isObj(input)) return "l'input dello strumento non è un oggetto";
+  for (const [key, value] of Object.entries(expected.input)) {
+    if (!Object.hasOwn(input, key)) return `manca "${key}" della chiamata approvata`;
+    if (!jsonEqual(input[key], value)) return `"${key}" diverso da quello approvato`;
+  }
+  for (const [key, value] of Object.entries(input)) {
+    if (Object.hasOwn(expected.input, key)) continue;
+    if (Object.hasOwn(expected.optional, key)) {
+      if (!jsonEqual(value, expected.optional[key])) return `"${key}" con un valore non ammesso`;
+      continue;
+    }
+    if (expected.freeText.includes(key)) {
+      if (typeof value !== 'string' || value.length > FREE_TEXT_MAX) return `"${key}" non è un testo breve`;
+      continue;
+    }
+    return `campo "${key}" non presente nella bozza approvata`;
+  }
+  return null;
+}
+
+/**
+ * Decide una chiamata di strumento. Gli strumenti MCP sono negati per default: passano solo le letture concesse
+ * e la scrittura identica alla bozza approvata (la regola non dipende dai nomi dei server: un server sconosciuto
+ * o con un nome diverso dal registro è negato). Gli strumenti non MCP passano al sistema dei permessi.
+ * Il limite di una sola scrittura per bozza lo applica l'hook (file di blocco), non questa funzione.
+ */
+export function decideToolUse(
+  policy: ActionGuardPolicy,
+  event: { tool_name?: unknown; tool_input?: unknown },
+): GuardDecision {
+  const tool = typeof event.tool_name === 'string' ? event.tool_name : '';
+  if (!tool) return { decision: 'deny', kind: 'other', reason: 'chiamata senza nome dello strumento' };
+  if (!tool.startsWith('mcp__')) return { decision: 'pass', kind: 'other', reason: 'strumento non MCP' };
+  if (policy.mcpReadTools.includes(tool))
+    return { decision: 'pass', kind: 'read', reason: 'lettura concessa alla run' };
+  const write = policy.write;
+  if (write?.tools.includes(tool)) {
+    const why = writeMismatch(write, event.tool_input);
+    if (why)
+      return {
+        decision: 'deny',
+        kind: 'write',
+        reason: `${why}: si esegue solo la bozza approvata, identica (bozza ${policy.draftId})`,
+      };
+    return {
+      decision: 'allow',
+      kind: 'write',
+      reason: `chiamata identica alla bozza approvata ${policy.draftId}`,
+    };
+  }
+  return {
+    decision: 'deny',
+    kind: 'mcp',
+    reason: `strumento MCP "${tool}" non concesso in questa run (HQ Lab nega ogni strumento non elencato)`,
+  };
+}
+
+/** Controlla la forma del file delle regole: se non torna, l'hook fallisce (e con `onFailure: "block"` blocca). */
+export function parsePolicy(raw: string): ActionGuardPolicy {
+  const p: unknown = JSON.parse(raw);
+  if (!isObj(p) || p.version !== 1 || !Array.isArray(p.mcpReadTools))
+    throw new Error('regole della guardia non valide');
+  if (!p.mcpReadTools.every((t) => typeof t === 'string')) throw new Error('letture non valide');
+  if (p.write !== null) {
+    const w = p.write;
+    if (
+      !isObj(w) ||
+      !Array.isArray(w.tools) ||
+      !w.tools.every((t) => typeof t === 'string') ||
+      !isObj(w.input) ||
+      !isObj(w.optional) ||
+      !Array.isArray(w.freeText)
+    )
+      throw new Error('scrittura approvata non valida');
+  }
+  return p as unknown as ActionGuardPolicy;
+}

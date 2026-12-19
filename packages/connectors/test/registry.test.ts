@@ -49,6 +49,20 @@ describe('strumenti MCP di sola lettura (registry.json)', () => {
       for (const t of policy.readTools) expect(policy.writeTools, t).not.toContain(t);
   });
 
+  it('ElevenLabs, Higgsfield e MuAPI: nessuna lettura concessa; scritture e spese note negate', () => {
+    const p = mcpToolPolicies();
+    expect(p.higgsfield?.writeTools).toEqual(expect.arrayContaining(['meta_ads_write', 'meta_ads_connect']));
+    expect(p.higgsfield?.spendTools).toEqual(expect.arrayContaining(['generate_image', 'generate_video']));
+    expect(p.higgsfield?.serverNames).toContain('Higgsfield');
+    expect(p.elevenlabs?.spendTools).toEqual(
+      expect.arrayContaining(['creative_generate_speech', 'creative_generate_video']),
+    );
+    // MuAPI non ha un server MCP con un catalogo certo: nessuno strumento elencato, nessuno concesso
+    expect(p.muapi).toMatchObject({ readTools: [], writeTools: [], spendTools: [] });
+    // gli strumenti Meta serviti dal server di Higgsfield (docs/CONNETTORI.md §1.1) sono negati anche lì
+    expect(p.higgsfield?.writeTools).toContain('meta_ads_write');
+  });
+
   it('un connettore senza elenco certo non concede strumenti', () => {
     const p = mcpToolPolicies();
     for (const id of ['gmail', 'google-calendar', 'higgsfield', 'muapi', 'elevenlabs'])
