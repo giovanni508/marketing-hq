@@ -1,0 +1,32 @@
+{
+  "id": "teo",
+  "name": "Teo",
+  "title": "Teo — Analisi concorrenza",
+  "subtitle": "supereroe originale",
+  "agent": "bruce-wayne",
+  "station": "station_05",
+  "tier": "portrait",
+  "color": "#A8B3C2",
+  "skin": "#F1C9A8",
+  "face": {"lash_flicks": 1, "lash_scale": 0.9, "brow_th": 1.2},
+  "eyes": {"iris": "#3E7CB8", "iris_glow": "#8CD0FF", "pupil": "#14213A", "sclera": "#F8F3EC"},
+  "hair": {"style": "rt_side_sweep", "color": "#C99A5B", "accent": "#E2BE84"},
+  "hero": {
+    "main": "#A8B3C2", "secondary": "#1F2B4D", "cream": "#EEF1F5", "glow": "#8FD3FF", "dark": "#1B2238",
+    "emblem_z": 0.492
+  },
+  "emblem": "spyglass_lens",
+  "gloves": {"color": "#1F2B4D"},
+  "outfit": {
+    "top": {"type": "hero_suit"},
+    "bottom": {"type": "hero_suit_legs", "covers_legs": true},
+    "shoes": {"type": "hero_boot"},
+    "extras": [{"type": "utility_belt"}, {"type": "gauntlets"}]
+  },
+  "headwear": [{"type": "rt_scope", "side": -1}],
+  "prop": {"type": "rt_holo_binoculars", "hand": "L", "offset": [0.0, -0.02, 0.06]},
+  "pose": "hold_L_hi",
+  "expression": {"happy": 0.25, "focused": 0.2},
+  "chips": ["binocolo olografico", "monocolo", "emblema lente"],
+  "avoid": ["cappuccio con orecchie", "mantello nero", "pipistrelli", "cintura gialla", "nero totale"]
+}

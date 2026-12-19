@@ -1,0 +1,80 @@
+{
+  "id": "sole",
+  "name": "Sole",
+  "title": "Sole — Social e piano editoriale",
+  "subtitle": "supereroe originale",
+  "agent": "wanda-maximoff",
+  "station": "station_07",
+  "tier": "portrait",
+  "color": "#F155E9",
+  "skin": "#E0AC85",
+  "face": {},
+  "eyes": {
+    "iris": "#7A4A2A",
+    "iris_glow": "#F2B36A",
+    "pupil": "#24140A",
+    "sclera": "#F8F3EC"
+  },
+  "hair": {
+    "style": "rt_side_ponytail",
+    "color": "#4B2A22",
+    "accent": "#7FE8C0",
+    "shadow_tint": [
+      0.62,
+      0.46,
+      0.7
+    ],
+    "ring": "#7E5444"
+  },
+  "hero": {
+    "main": "#F155E9",
+    "secondary": "#5FD9B0",
+    "cream": "#FFF3FB",
+    "glow": "#B8FFE6",
+    "dark": "#3B1F3A",
+    "emblem_z": 0.492
+  },
+  "emblem": "calendar_spark",
+  "gloves": {
+    "color": "#3B1F3A"
+  },
+  "outfit": {
+    "top": {
+      "type": "hero_suit"
+    },
+    "bottom": {
+      "type": "hero_suit_legs",
+      "covers_legs": true
+    },
+    "shoes": {
+      "type": "hero_boot"
+    },
+    "extras": [
+      {
+        "type": "utility_belt"
+      },
+      {
+        "type": "gauntlets"
+      }
+    ]
+  },
+  "headwear": [],
+  "prop": {
+    "type": "rt_gimbal_phone",
+    "hand": "R"
+  },
+  "pose": "up_R",
+  "expression": {
+    "happy": 0.35
+  },
+  "chips": [
+    "smartphone su gimbal",
+    "coda laterale",
+    "emblema calendario"
+  ],
+  "avoid": [
+    "diademi o copricapi",
+    "cappotto rosso",
+    "effetti magici rossi"
+  ]
+}

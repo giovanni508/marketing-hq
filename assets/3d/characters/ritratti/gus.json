@@ -1,0 +1,86 @@
+{
+  "id": "gus",
+  "name": "Gus",
+  "title": "Gus — KPI e redditività",
+  "subtitle": "supereroe originale",
+  "agent": "bruce-banner",
+  "station": "station_09",
+  "tier": "portrait",
+  "color": "#65F155",
+  "skin": "#E8BE9B",
+  "face": {
+    "lash_flicks": 0,
+    "lash_scale": 0.8,
+    "brow_th": 1.3
+  },
+  "eyes": {
+    "iris": "#6B4A2E",
+    "iris_glow": "#C9A06A",
+    "pupil": "#1E1208",
+    "sclera": "#F8F3EC"
+  },
+  "hair": {
+    "style": "rt_short_spiky",
+    "color": "#5A4030",
+    "accent": "#8A6A50",
+    "ring": "#8A6A52"
+  },
+  "hero": {
+    "main": "#8E959E",
+    "secondary": "#3E444C",
+    "cream": "#F2F5EE",
+    "glow": "#7DFF6A",
+    "dark": "#2A2E33",
+    "emblem_z": 0.492
+  },
+  "emblem": "histogram",
+  "gloves": {
+    "color": "#3E444C"
+  },
+  "outfit": {
+    "top": {
+      "type": "hero_suit"
+    },
+    "bottom": {
+      "type": "hero_suit_legs",
+      "covers_legs": true
+    },
+    "shoes": {
+      "type": "hero_boot"
+    },
+    "extras": [
+      {
+        "type": "utility_belt"
+      },
+      {
+        "type": "gauntlets"
+      }
+    ]
+  },
+  "headwear": [
+    {
+      "type": "rt_eyeshade",
+      "el": 36,
+      "band": "#3E444C",
+      "brim": "#3FD94F"
+    }
+  ],
+  "prop": {
+    "type": "rt_holo_calculator",
+    "hand": "L"
+  },
+  "pose": "hold_L",
+  "expression": {
+    "happy": 0.35
+  },
+  "chips": [
+    "calcolatrice olografica",
+    "visiera verde",
+    "emblema istogramma"
+  ],
+  "avoid": [
+    "pelle verde",
+    "muscoli enormi",
+    "pantaloni viola strappati"
+  ]
+}
