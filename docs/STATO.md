@@ -182,7 +182,7 @@ Aperti: canale Realtime `hq:<workspace>` da rendere privato (policy su `realtime
 
 ## Correzione `ENAMETOOLONG` (`fix/prompt-stdin`, backend, 2026-12-19)
 
-✅ Corretta la causa degli errori `spawn ENAMETOOLONG` degli evals reali (Tony Stark, Clark Kent): il system prompt e le impostazioni passavano come argomenti; ora vanno da file (`--append-system-prompt-file`, `--settings <file>`) e il prompt da stdin, senza `shell: true` (decisione 111). Provato dal vivo con haiku e ~60.000 caratteri. Da rifare il giro di evals reali per i 4 agenti falliti (Tony, Clark, e Charles, Victor, Alfred restano da vedere a parte).
+✅ Corretta la causa degli errori `spawn ENAMETOOLONG` degli evals reali (Tony Stark, Clark Kent): il system prompt e le impostazioni passavano come argomenti; ora vanno da file (`--append-system-prompt-file`, `--settings <file>`) e il prompt da stdin, senza `shell: true` (decisione 112). Provato dal vivo con haiku e ~60.000 caratteri. Da rifare il giro di evals reali per i 4 agenti falliti (Tony, Clark, e Charles, Victor, Alfred restano da vedere a parte).
 
 ## Prossimo passo esatto (aggiornato)
 
