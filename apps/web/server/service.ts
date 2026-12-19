@@ -7,6 +7,7 @@ import {
   Collaboration,
   CostEntry,
   canDecideDraft,
+  checkDraftSemantics,
   Device,
   type Draft,
   decideDraft,
@@ -987,9 +988,20 @@ export class BackendService {
           : 'simulated';
     let spend: DraftView['spend'] = null;
     if (d.level === 'spend' && extra.spend) {
+      // anteprima coerente con il gate che deciderà all'esecuzione: tipo di spesa dall'unità dell'azione (i video
+      // chiedono sempre conferma) e stima "non stimabile" se il listino non conosce il modello del payload
+      const unit = action?.cost?.unit;
+      const kind = unit === 'video_second' ? 'video' : unit === 'character' ? 'speech' : 'image';
+      const unknown =
+        !action ||
+        checkDraftSemantics(action, d.payload, {
+          stage: 'approvazione',
+          estimatedCostEur: d.estimatedCostEur,
+          pricer: listinoSpendPricer,
+        }).costUnknown;
       const dec = costsSpendPolicy.decide({
-        kind: 'image',
-        estimatedEur: d.estimatedCostEur,
+        kind,
+        estimatedEur: unknown ? null : d.estimatedCostEur,
         unverified: true,
         workspaceCapEur: extra.spend.capEur,
         spentThisMonthEur: extra.spend.spentMonthEur,

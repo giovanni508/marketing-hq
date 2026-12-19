@@ -473,6 +473,63 @@ describe('BackendDataSource (livello server, modalità simulata)', () => {
     expect((await call<{ entries: unknown[] }>(capo, 'getCosts', WS)).entries).toHaveLength(costsBefore);
   });
 
+  it('anteprima della spesa coerente con il gate: modello fuori listino o video chiedono conferma anche con tetto', async () => {
+    const op = rt.userStore(U.operatore);
+    const create = (title: string, payload: Record<string, unknown>, estimatedCostEur: number) =>
+      op.drafts.create({
+        workspaceId: WS,
+        runId: null,
+        clientId: PILOT_CLIENT_ID,
+        agentSlug: 'tony-stark',
+        actionId: 'creativita-statiche',
+        level: 'spend',
+        isPublication: false,
+        title,
+        rationale: '',
+        estimatedImpact: null,
+        estimatedCostEur,
+        payload,
+        originalPayload: null,
+        diff: null,
+        status: 'pending',
+        decisionReason: null,
+        createdBy: U.operatore,
+        executedAt: null,
+        executionResult: null,
+        driveLinks: [],
+        lockedBy: null,
+        lockedUntil: null,
+      });
+    const statiche = (modello: string) => ({
+      idVarianti: ['V1', 'V2'],
+      formati: ['1080x1350', '1080x1920'],
+      immagini: 4,
+      servizio: 'muapi',
+      modello,
+    });
+    const known = await create('Creatività note', statiche('flux-kontext-pro-t2i'), 0.11);
+    const unknown = await create('Creatività fuori listino', statiche('modello-nuovo'), 0.5);
+    await call(capo, 'updateSettings', WS, { monthlySpendCapEur: 100 });
+    try {
+      const views = await call<DraftView[]>(capo, 'listDrafts', WS);
+      const k = views.find((v) => v.draft.id === known.id);
+      const u = views.find((v) => v.draft.id === unknown.id);
+      expect(k?.spend?.mode).toBe('autonomous');
+      // prima l'anteprima usava la stima dichiarata (0,50 €) e diceva "autonoma": il gate chiederà conferma
+      expect(u?.spend?.mode).toBe('confirm');
+      expect(u?.spend?.reasons.join(' ')).toMatch(/costo non stimabile/);
+      const video = views.find(
+        (v) => v.draft.actionId === 'script-video-ads' && v.draft.status === 'pending',
+      );
+      expect(video).toBeTruthy(); // "Video piccolo" del test precedente, rimasto da approvare
+      expect(video?.spend?.reasons.join(' ')).toMatch(/i video chiedono sempre conferma/);
+    } finally {
+      await call(capo, 'updateSettings', WS, { monthlySpendCapEur: 0 });
+      await call(capo, 'decideDraft', WS, known.id, { action: 'reject', reason: 'prova' });
+      await call(capo, 'decideDraft', WS, unknown.id, { action: 'reject', reason: 'prova' });
+    }
+  });
+
   it('team, impostazioni e lezioni rispettano ruolo e contratti 1.1', async () => {
     const t = await call<{ canManage: boolean }>(manager, 'getTeam', WS);
     expect(t.canManage).toBe(false);
