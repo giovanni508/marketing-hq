@@ -3,13 +3,40 @@ import type { ExpectedWriteCall } from '../guard/policy.ts';
 const isObj = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 
-/** Segmenti di un SMS: 160 caratteri (153 se concatenato) in GSM, 70 (67) se ci sono caratteri fuori dall'alfabeto GSM. */
+/** Alfabeto base GSM 03.38 (1 septetto per carattere). */
+const GSM_BASIC = new Set(
+  [
+    '@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !"#¤%&\'()*+,-./0123456789:;<=>?¡',
+    'ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà',
+  ].join(''),
+);
+/** Estensione GSM: € [ ] { } \ ^ ~ | (e salto pagina) valgono 2 septetti (ESC + carattere). */
+const GSM_EXTENDED = new Set('€[]{}\\^~|\f');
+
+/**
+ * Segmenti di un SMS. GSM a 7 bit: 160 septetti (153 per segmento se concatenato), con i caratteri estesi
+ * (€ [ ] { } \ ^ ~ | ) che ne contano 2 e non si spezzano tra due segmenti. Se c'è anche solo un carattere fuori
+ * dall'alfabeto GSM (emoji, virgolette tipografiche, accentate non GSM) l'intero messaggio è UCS-2: 70 unità UTF-16
+ * (67 concatenato), le emoji ne contano 2 e non si spezzano.
+ */
 export function smsSegments(text: string): number {
-  // approssimazione prudente: ogni carattere fuori da ASCII stampabile, accentate italiane GSM escluse, porta a UCS-2
-  const gsm = /^[\n\r\u0020-\u007E£¥èéùìòÇØøÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ¤¡ÄÖÑÜ§¿äöñüà€]*$/;
-  const [single, multi] = gsm.test(text) ? [160, 153] : [70, 67];
-  const len = [...text].length;
-  return len <= single ? 1 : Math.ceil(len / multi);
+  const chars = [...text];
+  const gsm = chars.every((c) => GSM_BASIC.has(c) || GSM_EXTENDED.has(c));
+  const [single, multi] = gsm ? [160, 153] : [70, 67];
+  const size = (c: string): number => (gsm ? (GSM_EXTENDED.has(c) ? 2 : 1) : c.length);
+  const total = chars.reduce((n, c) => n + size(c), 0);
+  if (total <= single) return 1;
+  let segments = 1;
+  let used = 0;
+  for (const c of chars) {
+    const w = size(c);
+    if (used + w > multi) {
+      segments++;
+      used = 0;
+    }
+    used += w;
+  }
+  return segments;
 }
 
 /**
