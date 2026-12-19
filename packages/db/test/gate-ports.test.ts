@@ -131,13 +131,63 @@ describe('porte protette dal gate', () => {
     expect(
       (
         await ghl
-          .sendReviewRequest({ locationId: 'loc_demo_001', contactId: 'c_1', draftId: draft.id })
+          .sendReviewRequest({
+            locationId: 'loc_demo_001',
+            contactId: 'c_1',
+            channel: 'sms',
+            text: 'Grazie!',
+            draftId: draft.id,
+          })
           .catch((e) => e)
       ).code,
     ).toBe('draft_mismatch');
     expect(inner.calls).toHaveLength(0);
     await ghl.replyToReview(base);
     expect(inner.calls).toHaveLength(1);
+  });
+
+  it('la richiesta di recensione lega anche testo e canale del payload approvato', async () => {
+    const inner = new FakeGhlPort();
+    const ghl = guardGhl(inner, ctx());
+    const draft = await newDraft(w.operatore, {
+      actionId: 'richiesta-recensione',
+      isPublication: false,
+      payload: { contactId: 'c_1', canale: 'sms', testo: 'Ci lasci una recensione?' },
+    });
+    await w.capo.drafts.decide(draft.id, { status: 'approved' });
+    await w.operatore.drafts.claimExecution(draft.id);
+    const base = {
+      locationId: 'loc_demo_001',
+      contactId: 'c_1',
+      channel: 'sms',
+      text: 'Ci lasci una recensione?',
+      draftId: draft.id,
+    };
+    expect((await ghl.sendReviewRequest({ ...base, text: 'Altro testo' }).catch((e) => e)).code).toBe(
+      'draft_mismatch',
+    );
+    expect((await ghl.sendReviewRequest({ ...base, channel: 'email' }).catch((e) => e)).code).toBe(
+      'draft_mismatch',
+    );
+    expect(inner.calls).toHaveLength(0);
+    await ghl.sendReviewRequest(base);
+    expect(inner.calls).toHaveLength(1);
+  });
+
+  it('due nomi dello stesso campo con valori diversi nel payload: chiamata rifiutata', async () => {
+    const inner = new FakeGhlPort();
+    const ghl = guardGhl(inner, ctx());
+    const draft = await newDraft(w.operatore, {
+      payload: { reviewId: 'rev_002', testo: 'Grazie!', text: 'Visita il nostro sito' },
+    });
+    await w.capo.drafts.decide(draft.id, { status: 'approved' });
+    await w.operatore.drafts.claimExecution(draft.id);
+    const err = await ghl
+      .replyToReview({ locationId: 'loc_demo_001', reviewId: 'rev_002', text: 'Grazie!', draftId: draft.id })
+      .catch((e) => e);
+    expect(err.code).toBe('draft_mismatch');
+    expect(err.message).toMatch(/testo.*text|text.*testo/);
+    expect(inner.calls).toHaveLength(0);
   });
 
   it("la bozza di un altro cliente non autorizza l'azione su questo", async () => {
@@ -240,6 +290,18 @@ describe('porte protette dal gate', () => {
     );
     expect(await w.capo.costs.monthTotalEur(WS, '2027-01')).toBe(7);
     expect(await w.capo.costs.monthTotalEur(WS, '2026-12')).toBe(decBefore);
+  });
+
+  it('spesa del mese contata nel fuso indicato (quello del gate), non sempre in quello di Roma', async () => {
+    await w.root.db.pg.query(
+      `insert into public.cost_ledger (workspace_id, service, units, unit, cost_estimated_eur, created_at)
+       values ($1, 'muapi', 1, 'generation', 5, '2027-02-01T03:00:00Z')`,
+      [WS],
+    );
+    // a Roma sono le 4 del 1° febbraio; a New York le 22 del 31 gennaio
+    expect(await w.capo.costs.monthTotalEur(WS, '2027-02')).toBe(5);
+    expect(await w.capo.costs.monthTotalEur(WS, '2027-02', { timeZone: 'America/New_York' })).toBe(0);
+    expect(await w.capo.costs.monthTotalEur(WS, '2027-01', { timeZone: 'America/New_York' })).toBe(5);
   });
 });
 

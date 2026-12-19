@@ -668,8 +668,8 @@ function costs(g: Gateway): CostRepository {
       return mapCost(first(await g.insert('cost_ledger', toRow(input)), 'costo'));
     },
     async monthTotalEur(workspaceId, month, options = {}) {
-      // Il mese è quello del calendario di Roma (stesso fuso del gate e del registro costi).
-      const { from, to } = monthBoundsUtc(month);
+      // Confini del mese nel fuso indicato (quello con cui il chiamante ha calcolato il mese; default Roma).
+      const { from, to } = monthBoundsUtc(month, options.timeZone);
       const where: Filter[] = [
         f.eq('workspace_id', workspaceId),
         f.gte('created_at', from.toISOString()),

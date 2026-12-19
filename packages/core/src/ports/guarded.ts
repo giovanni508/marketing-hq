@@ -35,10 +35,21 @@ export function sameJson(a: JsonValue | undefined, b: JsonValue | undefined): bo
 
 type Payload = Record<string, JsonValue>;
 
-/** Primo campo presente tra gli alias (i manifest usano nomi italiani, es. `testo`). */
+/**
+ * Valore del campo tra i suoi alias (i manifest usano nomi italiani, es. `testo`). Se il payload contiene due
+ * nomi dello stesso campo con valori diversi non si sceglie: la chiamata è rifiutata (non si sa cosa è stato
+ * approvato).
+ */
 const field = (p: Payload, ...names: string[]): JsonValue | undefined => {
-  for (const n of names) if (n in p) return p[n];
-  return undefined;
+  const present = names.filter((n) => n in p);
+  const first = present[0];
+  if (first === undefined) return undefined;
+  for (const n of present.slice(1))
+    if (!sameJson(p[first], p[n]))
+      throw mismatch(
+        `il payload approvato ha "${first}" e "${n}" con valori diversi: non si sa quale sia stato approvato`,
+      );
+  return p[first];
 };
 
 /**
@@ -56,6 +67,8 @@ const BINDINGS: Record<string, (payload: Payload, input: Record<string, unknown>
   },
   'ghl.sendReviewRequest': (p, i) => {
     if (field(p, 'contactId') !== i.contactId) return 'il contatto non è quello della bozza approvata';
+    if (field(p, 'canale', 'channel') !== i.channel) return 'il canale non è quello approvato';
+    if (field(p, 'testo', 'text') !== i.text) return 'il testo non è quello approvato';
     const loc = field(p, 'locationId');
     if (loc !== undefined && loc !== i.locationId) return 'la Location non è quella della bozza';
     return null;

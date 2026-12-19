@@ -214,7 +214,14 @@ export interface GhlPort {
     since: string;
   }): Promise<Array<{ id: string; name: string; source: string | null; createdAt: string }>>;
   /** Azione reale: richiesta di recensione a un contatto. */
-  sendReviewRequest(input: { locationId: string; contactId: string; draftId: Id }): Promise<void>;
+  /** Richiesta di recensione: canale (es. sms, email, whatsapp) e testo sono quelli della bozza approvata. */
+  sendReviewRequest(input: {
+    locationId: string;
+    contactId: string;
+    channel: string;
+    text: string;
+    draftId: Id;
+  }): Promise<void>;
 }
 
 // ---------------------------------------------------------------------------
@@ -416,11 +423,14 @@ export interface CollaborationRepository {
 
 export interface CostRepository {
   record(input: Omit<CostEntry, 'id' | 'createdAt'>): Promise<CostEntry>;
-  /** Somma del mese (tutte le persone, account dell'agenzia inclusi). */
+  /**
+   * Somma del mese (tutte le persone, account dell'agenzia inclusi). `timeZone` decide i confini del mese
+   * (default Europe/Rome): va passato lo stesso fuso con cui si è calcolato `month`.
+   */
   monthTotalEur(
     workspaceId: Id,
     month: string,
-    options?: { clientId?: Id; service?: string },
+    options?: { clientId?: Id; service?: string; timeZone?: string },
   ): Promise<number>;
 }
 

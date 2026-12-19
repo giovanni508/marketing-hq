@@ -239,6 +239,15 @@ describe('gate: spese a consumo (regola unica iniettata)', () => {
     await withSub.authorizeSpend({ ...base, estimatedEur: 0.1 });
     expect(seen[1]).toMatchObject({ clientCapEur: 5, spentThisMonthClientEur: 1 });
   });
+
+  it('la somma del mese usa lo stesso fuso del gate (mese e confini coerenti)', async () => {
+    calls.length = 0;
+    const gate = new ActionGate(store(5), { spendPolicy: policy, timeZone: 'America/New_York' });
+    await gate.authorizeSpend({ ...base, estimatedEur: 0.1, now: new Date('2027-01-01T03:00:00Z') });
+    // a New York è ancora il 31 dicembre: mese e confini della somma nel fuso del gate
+    expect(calls.map((c) => c.month)).toEqual(['2026-12', '2026-12']);
+    for (const c of calls) expect(c.options).toMatchObject({ timeZone: 'America/New_York' });
+  });
 });
 
 describe('mese nel fuso di Roma', () => {

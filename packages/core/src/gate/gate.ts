@@ -241,12 +241,17 @@ export class ActionGate {
     }
     const settings = await this.store.workspaces.getSettings(params.workspaceId);
     const client = params.clientId ? await this.store.clients.get(params.clientId) : null;
-    const month = romeMonth(params.now ?? new Date(), this.options.timeZone ?? DEFAULT_TIME_ZONE);
-    const spent = await this.store.costs.monthTotalEur(params.workspaceId, month);
+    const timeZone = this.options.timeZone ?? DEFAULT_TIME_ZONE;
+    const month = romeMonth(params.now ?? new Date(), timeZone);
+    // stesso fuso per il mese e per i suoi confini: altrimenti a cavallo del mese si somma il mese sbagliato
+    const spent = await this.store.costs.monthTotalEur(params.workspaceId, month, { timeZone });
     const clientCapEur = client?.monthlySpendCapEur ?? null;
     const spentClient =
       clientCapEur != null && params.clientId
-        ? await this.store.costs.monthTotalEur(params.workspaceId, month, { clientId: params.clientId })
+        ? await this.store.costs.monthTotalEur(params.workspaceId, month, {
+            clientId: params.clientId,
+            timeZone,
+          })
         : 0;
     const decision = policy.decide({
       kind: params.kind,

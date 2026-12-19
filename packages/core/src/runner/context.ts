@@ -200,10 +200,8 @@ export async function composeRunContext(deps: ComposeDeps, params: ComposeParams
     .slice(0, 12);
 
   const settings = await store.workspaces.getSettings(params.workspaceId);
-  const spent = await store.costs.monthTotalEur(
-    params.workspaceId,
-    romeMonth(now, settings.timezone ?? DEFAULT_TIME_ZONE),
-  );
+  const timeZone = settings.timezone ?? DEFAULT_TIME_ZONE;
+  const spent = await store.costs.monthTotalEur(params.workspaceId, romeMonth(now, timeZone), { timeZone });
 
   const clientOverrides = params.clientId
     ? (await store.clients.listAutomationOverrides(params.clientId)).find(

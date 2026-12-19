@@ -7,7 +7,11 @@ export class MemoryCostRepo implements CostRepository {
     this.entries.push(e);
     return e;
   }
-  async monthTotalEur(workspaceId: string, month: string, options?: { clientId?: string; service?: string }) {
+  async monthTotalEur(
+    workspaceId: string,
+    month: string,
+    options?: { clientId?: string; service?: string; timeZone?: string },
+  ) {
     return this.entries
       .filter(
         (e) =>
