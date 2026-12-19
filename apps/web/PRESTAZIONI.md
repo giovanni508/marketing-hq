@@ -1,22 +1,39 @@
-# Caverna 3D: misure di prestazione
+# Caverna 3D v3 (realistica, eroi): misure di prestazione
 
-Misurate con `node scripts/cave-shots.mjs http://localhost:3100 --misure` su `pnpm build && pnpm start` (Edge headless, 1440x900).
-Fps = frame di `requestAnimationFrame` in 5 secondi; "pronta" = `performance.mark('hq-cave-ready')`, dal caricamento della pagina al primo fotogramma con il GLB della Caverna montato.
+Misure con `node scripts/eroi-shots.mjs --misure` su `pnpm build && pnpm start` (Edge, 1440x900, scena d'insieme). Fps = frame di
+`requestAnimationFrame` in 5 secondi; "primo fotogramma" = `performance.mark('hq-cave-ready')` dalla navigazione. Risultati grezzi in
+`screenshots/eroi/misure-gpu.json` e `misure-cpu.json` (`PW_SW=1`: SwiftShader, il caso peggiore).
 
-| Misura | GPU (ANGLE d3d11) | CPU (SwiftShader, peggiore dei casi) |
-| --- | --- | --- |
-| fps medi | ~234 (rAF non limitato in headless) | ~12 |
-| Tempo al primo fotogramma | ~1,6 s | ~2,1-2,9 s |
-| Draw call per frame | 302 | 302 |
-| Triangoli per frame | ~64,8 k | ~64,8 k |
-| Programmi shader | 15 | 15 |
+| Livello | GPU: fps | GPU: primo fotogramma | CPU software: fps | Draw call | Triangoli/frame | Programmi |
+| --- | --- | --- | --- | --- | --- | --- |
+| Alta (bloom, MSAA 4x, coni luce 100%, scintille) | ~233 (rAF non limitato in headless) | ~2,1 s | ~2,9 | 330 | 107 k | 27 |
+| Media (niente bloom, coni 55%) | ~228 | ~1,7 s | ~3,3 | 312 | 107 k | 22 |
+| Bassa (dpr 1, coni nascosti) | ~232 | ~1,6 s | ~3,4 | 266 | 98 k | 22 |
 
-Peso trasferito (compresso) del 3D: `cave.glb` 202 KB + `tony-stark.glb` (Kai) 421 KB (GLB Draco: 512 KB e 947 KB su disco), decoder Draco WASM 62 KB + wrapper 12 KB, JS del chunk 3D (three + R3F + drei + scena) ~610 KB. Il chunk si carica solo con la vista 3D (`dynamic`, senza SSR); sul telefono e in 2D non si scarica niente di tutto questo (render di fallback: AVIF 55-65 KB, WebP 100-115 KB).
+Le draw call includono i personaggi (Kai e i segnaposto con il guscio del contorno). Con la GPU tutti i livelli superano di molto i 60 fps;
+sul rasterizzatore software (3 fps) il 3D non e' usabile a nessun livello: per questo la vista scelta da sola passa al 2D.
 
-Cosa tiene bassi i costi
-- Zero luci dinamiche: il toon a due toni è calcolato nello shader (luce di chiave fissa), niente `pointLight` per postazione (prima: 19).
-- Le mesh statiche della Caverna sono unite per materiale (`mergeStatic`): da ~558 a ~300 draw call; schermi, neon e FX per postazione restano separati perché l'app li anima.
-- Anelli di selezione e aree cliccabili non si disegnano (`visible=false`; il raycast funziona lo stesso).
-- Texture degli schermi: una canvas per schermo, ridisegnata a 8 Hz solo per le postazioni al lavoro e a 1 Hz per parete KPI e consolle.
-- `dpr` limitato a 1,5; `PerformanceMonitor` passa al 2D se il 3D scende sotto soglia (3 oscillazioni).
-- Resta da fare se serve su hardware debole: unire i segnaposto, LOD per i personaggi lontani.
+## Peso (trasferito, non compresso oltre quanto fa il server)
+- `cave.glb` 2,0 MB (Draco, texture WebP), `cave_lightmap.webp` 339 KB, `tony-stark.glb` (Kai eroe) 491 KB, decoder Draco 74 KB.
+- JS del chunk 3D (three + R3F + drei + postprocessing + scena) ~665 KB. Si carica solo con la vista 3D (`dynamic`, senza SSR).
+- Totale 3D ~3,6 MB contro ~0,5 MB della v2: e' il prezzo del PBR con lightmap. Sul telefono e in 2D non si scarica nulla di tutto questo
+  (render di fallback: AVIF ~72 KB, WebP ~125 KB).
+
+## Qualita' adattiva
+- Livelli `alta`, `media`, `bassa` (`QUALITY_PROFILE` in `cave-scene.tsx`): costano soprattutto bloom + MSAA (alta), coni dei fari e foschia
+  (additivi, molto fill-rate), `dpr` e scintille. Gli ologrammi del globo e del terreno restano a tutti i livelli.
+- Partenza in base al dispositivo (`detectQuality`): core/memoria; rasterizzatore software (SwiftShader, llvmpipe) rilevato da
+  `WEBGL_debug_renderer_info` => vista 2D con motivo "dispositivo leggero".
+- In `auto` il `PerformanceMonitor` (soglia 28 fps, ignora i primi 6 s di compilazione shader) scende di un gradino alla volta;
+  solo se a `bassa` gli fps restano sotto soglia per due finestre di 2,5 s passa al 2D. Sotto `?vista=3d` o con livello scelto a mano
+  non passa al 2D per lentezza. Selettore "Qualita' 3D" sotto la scena (Automatica / Alta / Media / Bassa), ricordato in `localStorage`.
+- `prefers-reduced-motion`, telefono (< 768 px) e WebGL assente restano sul 2D come prima.
+- Ancora da fare se serve: LOD dei segnaposto lontani, unire contorno e corpo dei segnaposto, comprimere la lightmap con meno isole.
+
+## Clic e ripiego sul 2D ("WebGL non disponibile" dopo il primo clic)
+Non riprodotto con clic reali del mouse (Edge con GPU e con SwiftShader, 1440 e 1100 px): la scena resta in 3D (`eroi-shots.mjs` lo verifica).
+Cause plausibili nel pannello browser dell'app, corrette per prudenza:
+1. Il contesto WebGL usato solo per verificare il supporto non veniva rilasciato: ora la sonda legge il rasterizzatore e chiama `loseContext()`.
+2. Un solo evento `webglcontextlost` portava subito al 2D: ora si attendono 3,5 s per il ripristino (three lo ripristina da solo).
+3. Un errore di caricamento della scena (GLB, lightmap) era etichettato "WebGL non disponibile": ora ha un motivo suo ("la scena 3D non si e' caricata").
+Se il pannello perde davvero il contesto, il messaggio ora lo dice ("il browser ha chiuso il contesto WebGL") ed e' un limite del pannello, non della pagina.

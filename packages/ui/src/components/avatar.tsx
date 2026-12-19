@@ -1,8 +1,13 @@
 import type { CSSProperties } from 'react';
 import { cn } from '../cn.ts';
+import portraitList from '../portraits.json' with { type: 'json' };
 
-/** Agenti con ritratto definitivo (render Eevee) in `public/images/agents/<slug>.{avif,webp,png}`. Gli altri hanno il busto SVG. */
-const PORTRAITS = new Set(['tony-stark']);
+/**
+ * Agenti con ritratto definitivo (render dei personaggi eroi) in `public/images/agents/<slug>.{avif,webp,png}`.
+ * L'elenco lo scrive `pnpm --filter @hq/web sync-assets` (packages/ui/src/portraits.json): quando arriva il ritratto
+ * di un nuovo personaggio basta rieseguire la sincronizzazione. Gli altri hanno il busto SVG.
+ */
+const PORTRAITS = new Set<string>(portraitList);
 const slugOf = (name: string) =>
   name
     .toLowerCase()
