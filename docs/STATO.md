@@ -23,6 +23,7 @@ _Ultimo aggiornamento: 2026-12-18, sessione principale (coordinamento, Opus)_
 | Subagent | Modello | Branch | Compito | Stato |
 |---|---|---|---|---|
 | architetto | Opus | `main` | Monorepo, contratti, schema, RLS, seed | ✅ fatto (`8dcc91e`, 67 test verdi) |
+| architetto (integrazione) | Opus | `feat/integrazione` (worktree) | Merge di `feat/backend-moduli`, contratti in coda, punti del revisore, merge di `main` | ✅ fatto, in attesa di revisione (non unito su `main`) |
 | artista-3d | Sonnet | `feat/3d` | Kai (postazione Annunci) + Caverna, v1 | ✅ unito su `main` (rubrica 4,0–4,5: sotto soglia) |
 | artista-3d (escalation) | **Opus** | `feat/3d-v2` | Kai v2 "più anime" (rubrica ≥ 4,5) + Caverna arricchita | ✅ unito su `main`; attende l'ok di Giovanni |
 | backend (core) | Sonnet | `feat/backend` | DataStore, registry, runner, executor, gate, coda, scheduler, porte finte | ✅ revisionato (8 correzioni del revisore) e unito su `main` (`63a6fbf`) |
@@ -52,39 +53,49 @@ _Ultimo aggiornamento: 2026-12-18, sessione principale (coordinamento, Opus)_
 
 ## Modifiche ai contratti in coda (passano dall'architetto dopo il rientro dei branch backend)
 
-1. Contratto `AgentRunOutput` per il formato `hq-output/1`.
-2. Il registry salta le cartelle che iniziano con `_` (es. `agents/_shared`).
-3. `google-business` tra i connettori facoltativi di Clark Kent.
-4. Cartella Drive di workspace per i briefing che riguardano più clienti.
-5. Controllo dell'account Meta collegato prima di ogni run.
-6. Allineare lo slug del settore (`salute-e-benessere`) con il percorso del playbook.
-7. Promuovere nei contratti i repository locali del backend (`agents`/`prompt_versions`, `client_accounts`, settori del cliente, lettura dei piani social).
-8. `costUsd` per fase in `ModelUsage`; `disallowedTools` in `ClaudeRunRequest` (blocco degli strumenti che scrivono, per connettore).
-9. `AutomationSpec`: indicare se un'automazione gira per cliente o per workspace.
-10. Scheduler: rispettare `defaultEnabled` dei manifest; layout dei playbook (`playbooks/<settore>/<sottosettore>/`).
-11. Job di pubblicazione dei post programmati (Facebook) ancora da scrivere.
-12. Dai moduli: `MemoryRepository.listExpiredActive`, lettura dei feedback di una run, `ClientRepository.setSectors`; chiarire tetto di spesa per cliente o per workspace (oggi: per workspace, quello del cliente solo se passato dal runner).
+_Chiuse nel blocco di integrazione (`feat/integrazione`, decisioni 36–55)._
+
+1. ✅ Contratto `AgentRunOutput` per il formato `hq-output/1`.
+2. ✅ Il registry salta le cartelle che iniziano con `_` (es. `agents/_shared`) e con `.`.
+3. ✅ `google-business` tra i connettori facoltativi di Clark Kent (manifest e catalogo).
+4. ✅ Cartella Drive di workspace per i briefing che riguardano più clienti (`WorkspaceSettings.driveRootFolderId`).
+5. ✅ Controllo dell'account Meta collegato prima di ogni run (porta `MetaConnectionProbe`; la sonda reale è da scrivere).
+6. ✅ Slug del settore e percorso del playbook allineati: `playbooks/salute-e-benessere/fitness/`.
+7. ✅ Repository locali del backend promossi nel `DataStore` (`agents`/`prompt_versions`, `clientExtras` con account e settori, `socialReader`).
+8. ✅ `costUsd` per fase in `ModelUsage`; `disallowedTools` in `ClaudeRunRequest`.
+9. ✅ `AutomationSpec.scope`: `client` | `workspace`.
+10. ✅ Scheduler: rispetta `defaultEnabled` e `scope` dei manifest; layout dei playbook `playbooks/<settore>/<sottosettore>/`.
+11. Job di pubblicazione dei post programmati (Facebook) ancora da scrivere (fuori da questo blocco).
+12. ✅ `MemoryRepository.listExpiredActive`, `LearningRepository.listFeedback(runId)`, `ClientExtrasRepository.setSectors`; tetto di spesa: vincola quello del workspace, quello del cliente è un sotto-tetto facoltativo (`null` di default).
 
 ### Da chiudere prima di far girare i pilota su run vere (dal revisore)
 
-- **Doppia esecuzione di una bozza approvata**: serve uno stato `executing` (o una RPC di presa in carico) e chiavi di idempotenza uguali all'id della bozza; un'esecuzione fallita deve poter ritentare senza duplicati.
-- **Le porte protette devono legare contenuto e destinatario al payload approvato**, non solo all'id della bozza.
-- **La fase social va dichiarata nel manifest** (`socialStage`), non nelle opzioni di chi lancia.
-- **Elenco dei tool MCP di sola lettura per connettore** (`mcpReadTools`, in `registry.json`): finché manca, nessun connettore MCP è disponibile nelle run (scelta prudente del revisore).
-- Minori: annullamento con più job in parallelo, workspace della bozza nel gate, mese di spesa nel fuso di Roma, lock morbido non atomico, nomi dei file Drive fuori dal blocco dati, consegne senza autocritica.
-
-- **Un solo formato di consegna**: i prompt usano `hq-output/1` con più bozze per run (es. una per recensione), il runner chiede un unico blocco e crea una sola bozza. Si allinea il runner a `hq-output/1` con il nuovo contratto `AgentRunOutput`.
+- ✅ **Doppia esecuzione di una bozza approvata**: presa in carico atomica (`claim_draft_execution`, lease, 3 tentativi), chiave di idempotenza = id della bozza, un'esecuzione fallita ritenta senza duplicati.
+- ✅ **Le porte protette legano metodo, destinatario e contenuto al payload approvato** (`ActionSpec.operation`).
+- ✅ **La fase social è dichiarata nel manifest** (`socialStage`), non nelle opzioni di chi lancia.
+- ✅ **Elenco dei tool MCP di sola lettura per connettore** in `registry.json` (`readTools`/`writeTools`), usato da runner e registry; nelle run con `approvedDraft` solo lo strumento di scrittura della bozza.
+- ✅ Minori: annullamento con più job in parallelo, workspace della bozza nel gate, mese di spesa nel fuso di Roma, lock morbido atomico, nomi dei file Drive dentro il blocco dati, consegne senza autocritica.
+- ✅ **Un solo formato di consegna**: il runner chiede `hq-output/1` e crea una bozza per voce, ciascuna con il suo costo stimato.
 - ✅ Solo strumenti di lettura nelle run senza `approvedDraft` (corretto dal revisore).
 - ✅ Alfred non valuta più per ogni cliente gli health-check di Victor Stone (un solo job di workspace).
 - Kara Danvers: delimitare le risposte automatiche; tetto per run di Tony coerente con la stima video; rubriche ed evals anche per Alfred e Victor Stone.
 - Verificare l'area `ad-publishing` del connettore GHL come alternativa per un account Meta per cliente.
 - Sette affermazioni sui connettori senza fonte citata in `docs/CONNETTORI.md` e nella skill `ghl-builder`: da verificare.
+- Nuovi, emersi nell'integrazione: sonda reale del collegamento Meta; le letture GHL nelle run richiedono `execute_operation` (che scrive anche), quindi oggi i dati GHL arrivano solo dal contesto del runner; `assets/3d/shared/stations.json` da rigenerare dai colori del catalogo (decisione 54).
+
+### Da adeguare nel frontend (dal blocco di integrazione)
+
+- `launchAgent` → `AgentLaunchResult` (job in coda, run facoltativa); `orderToFury` → `{ reply, launch }` (decisione 52).
+- Lock morbido di 90 s rinnovato mentre si scrive (`DRAFT_LOCK_SECONDS`); niente "riattiva" sulle lezioni ritirate; diff unificato calcolato dal DataStore (decisione 53).
+- `Client.monthlySpendCapEur` può essere `null` (nessun sotto-tetto); `CostEntry.costUnknown`, `Run.output`, `Draft.executionAttempts`/`executionLeaseUntil`, `DriveFileEntry.deletedAt` sono campi nuovi facoltativi.
+- Colore di Tony Stark `#E63946`: rieseguire lo script di sync dei manifest.
 
 ## Skill usate per step
 
 - Step 1: superpowers:using-superpowers, dispatching-parallel-agents.
 - Step 8 (3D): blender-director, chibi-style, anime-style, manga-style, character-artist, blender-3d-modeling, rigging, animation, animation-principles, lookdev, lighting, rendering, camera-cinematography, environment-artist, scene-assembly, set-dressing, asset-optimization, export-pipeline, hair-groom (v2).
 - Step 2 (architetto): superpowers:writing-plans; pratiche Supabase (le skill `supabase` non risultavano caricabili dal subagent).
+- Integrazione (architetto): superpowers:test-driven-development, superpowers:verification-before-completion.
 
 ## Prossimo passo esatto (aggiornato)
 

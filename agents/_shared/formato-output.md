@@ -2,7 +2,7 @@
 
 Ogni run termina con **un solo blocco** di codice con info string `json hq-output`, preceduto da una breve sintesi in italiano per chi guarda il Live. Il runner legge solo il blocco: lo valida, crea un `Draft` per ogni voce di `drafts`, salva i file su Drive nella cartella indicata, scrive la memoria e registra autovalutazione e avvisi nella run.
 
-> Stato: proposta del prompt-engineer. Il contratto Zod corrispondente (`AgentRunOutput`) va aggiunto dall'architetto in `packages/core/src/contracts/run.ts`; fino ad allora il runner può validare con lo schema qui sotto.
+> Stato: in vigore. Il contratto Zod è `AgentRunOutput` in `packages/core/src/contracts/run.ts` (lettura e controlli in `packages/core/src/runner/output.ts`). Il runner rifiuta (e fa rifare) una consegna senza il blocco, con più blocchi, con bozze che non corrispondono al manifest (azione, livello, `isPublication`, schema del payload, costo delle spese) o senza `selfAssessment` con un voto per ogni criterio (salvo gli agenti con `models.critique: null`). Livello e pubblicazione delle bozze li decide sempre il manifest. Nelle run che eseguono una bozza approvata (`approvedDraft`) il blocco riporta l'esito: `drafts` vuoto, risultato in `report.data`.
 
 ````text
 Sintesi per il Live (3–6 righe): cosa ho fatto, cosa serve da te, avvisi.

@@ -271,3 +271,16 @@ describe('playbook: layout playbooks/<settore>/<sottosettore>/', () => {
     expect(existsSync(join(root, 'salute-e-benessere', 'fitness', 'profilo.md'))).toBe(true);
   });
 });
+
+describe('registry: cartelle di servizio', () => {
+  it('salta le cartelle che iniziano con "_" o "." (es. agents/_shared) anche se contengono un agent.json', () => {
+    const { agentsDir } = setup();
+    mkdirSync(join(agentsDir, '_shared'));
+    writeFileSync(join(agentsDir, '_shared', 'agent.json'), '{ non json');
+    mkdirSync(join(agentsDir, '.bozza'));
+    writeFileSync(join(agentsDir, '.bozza', 'agent.json'), '{}');
+    const { agents, problems } = loadManifests(agentsDir);
+    expect(problems).toEqual([]);
+    expect(agents.map((a) => a.manifest.id)).toEqual(['clark-kent', 'tony-stark']);
+  });
+});
