@@ -1,4 +1,67 @@
-# Caverna 3D v3 (realistica, eroi): misure di prestazione
+# Caverna 3D con i 19 eroi: verifica e prestazioni
+
+Ultima misura con `node scripts/eroi-misure.mjs <url> --turni=3` su `pnpm build` + `next start` (Edge con GPU vera, ANGLE/d3d11, 1440x900).
+Grezzi e mediane in `screenshots/finale/misure-19-eroi-gpu.json`; verifica dei GLB e delle clip in `screenshots/finale/verifica-eroi.json`
+(`node scripts/eroi-verifica.mjs <url>`, Playwright). Le immagini sono in `screenshots/finale/`.
+
+## Verifica dei 19 eroi (Playwright)
+- **GLB**: 19 su 19 rispondono 200 e compaiono in scena; nessun errore in console.
+- **Clip**: per ogni eroe `working`, `talking` e `celebrate` partono quando cambia lo stato (azione attiva con peso pieno, tempo che avanza;
+  `celebrate` è a ripetizione singola); lo stesso per `idle`, `waiting` ed `error`. Lo stato si forza dal test con
+  `window.__hqAgents.get(slug).force('working')` (appiglio di `agent-glb.tsx`), senza toccare i dati.
+- **Pezzi solo per `working`**, letti dalle chiavi di scala delle clip e poi sul modello in esecuzione dopo il crossfade (e, in `working`,
+  campionando la clip a 16 istanti perché alcuni compaiono a metà): mixer di Dario, rete di Zeno (`net`), collegamento di Bruno (`wlink`),
+  spie di Bit (`led_y`, `led_g`) compaiono in `working` e hanno scala 0,001 in tutte le altre clip. **Eccezione per disegno**: i tre fumetti
+  di Pia (`chat_1..3`) restano anche nella posa finale di `celebrate` ("ring light alzata con i fumetti", `assets/3d/README.md`); in
+  `idle`, `talking`, `waiting` ed `error` sono nascosti. I pezzi che si muovono in posizione (spillatrice di Nina, cavo di Bit, cursori di Dario)
+  non hanno scala nascosta per contratto e non rientrano in questo controllo.
+
+## Costo con tutti i personaggi in scena
+Con i 19 personaggi la scena passa da ~330 a ~1500 draw call: ogni eroe è ~70 mesh skinnate (una per parte, un materiale ciascuno: 835 materiali
+`toon` e 476 `unlit` in tutto) e ~14,5 k triangoli, 351 k triangoli a fotogramma. Senza personaggi la stessa scena fa ~230 fps: il costo è
+quasi tutto il numero di draw call (CPU), non i pixel (abbassare la risoluzione non cambia gli fps) né i triangoli.
+Contributo di ciascuna voce, misurato spegnendola a turno (una sola sessione, senza LOD): contorni dei personaggi nascosti +10 fps,
+mixer fermi +15 fps, personaggi tutti nascosti 38 → 230 fps.
+
+### LOD e qualità adattiva (`character-lod.ts`, `agent-glb.tsx`, `QUALITY_PROFILE.lod`)
+- **Fuori dal campo della camera**: il personaggio non si disegna e il suo mixer non gira. Nei primi piani solo i personaggi vicini restano.
+- **Piccolo sullo schermo** (sotto ~230 px di altezza: tutta la vista d'insieme): mixer a 30 Hz (media) o 20 Hz (bassa) e parti sotto una soglia di
+  pixel nascoste (raggio < 1 px a media, < 2 px a bassa; con isteresi del 25 %, riviste 3 volte al secondo; mai il viso, i contorni, ologrammi e luci).
+  Vicino o selezionato: tutto, a ogni fotogramma. `?lod=off` li disattiva (diagnostica e confronti).
+- **Qualità adattiva più aggressiva**: il `PerformanceMonitor` scende di un livello sotto 45 fps (prima 28); il passaggio al 2D resta sotto 28 fps
+  a "bassa" per due finestre di 2,5 s, quindi 30-45 fps non fanno più cadere la vista al 2D, solo scendere di livello.
+
+| Scena (1440x900) | Livello | fps senza LOD | fps con LOD | Draw call senza → con | Parti nascoste | Personaggi in campo |
+| --- | --- | --- | --- | --- | --- | --- |
+| Insieme | Alta (bloom, MSAA) | 49 | 51,5 (stessa configurazione: differenza = rumore) | 1522 | 0 | 19 |
+| Insieme | Media | 42,7 | 50,8 | 1504 → 1394 | 110 | 19 |
+| Insieme | Bassa | 46,7 | 50,8 | 1458 → 1093 | 365 | 19 |
+| Primo piano su una postazione | Alta | n.d. | 76 | 594 (era 1522) | 0 | 7 |
+| Primo piano su una postazione | Media | n.d. | 78 | 575 | 51 | 7 |
+| Primo piano su una postazione | Bassa | n.d. | 132 | 545 | 128 | 7 |
+
+Mediane di 3 turni intercalati (fps = 1000 / mediana dell'intervallo tra fotogrammi). **Il rumore è alto**: la macchina è condivisa e la stessa
+configurazione ha dato da 36 a 53 fps tra un turno e l'altro, quindi differenze di 2-3 fps non contano; contano le draw call, che sono deterministiche.
+Lettura onesta: in vista d'insieme il LOD toglie fino al 25 % delle draw call e porta tutti i livelli intorno ai 50 fps su questa GPU (prima 35-47 nelle prove precedenti);
+nei primi piani il taglio fuori campo vale -61 % di draw call e porta sopra i 75 fps. **Non è ancora a 60 fps stabili in vista d'insieme**: il
+collo di bottiglia resta il numero di mesh skinnate. Primo fotogramma (scena pronta): 1,6-1,9 s; tutti i 19 personaggi presenti: 2,2-3,4 s
+(localhost; nel frattempo ogni postazione mostra il segnaposto con il guscio del contorno, grazie al `Suspense` per postazione).
+
+### Peso (trasferito)
+- 19 GLB degli eroi 8,9 MB (~470 KB ciascuno, Draco + WebP), Caverna 2,4 MB (GLB + lightmap), decoder Draco 74 KB, JS del chunk 3D ~0,7 MB:
+  **~12 MB** per la vista 3D (la v3 con il solo Kai era ~3,6 MB). In 2D e sul telefono non si scarica nulla di tutto questo.
+- Con una rete lenta i personaggi arrivano a mano a mano (i segnaposto restano fino al GLB).
+
+### Ancora da fare, in ordine di resa
+1. **Unire le mesh skinnate di ciascun eroe per shader** (stesso scheletro): ~70 draw call per personaggio diventerebbero ~10 e la vista d'insieme
+   supererebbe i 150 fps. Serve un materiale `toon` con i colori `lit`/`shade` per vertice (oggi sono uniform per materiale) e il controllo a
+   schermo che non cambi nulla; restano separati viso (morph), contorno, ologrammi e i livelli del viso con `polygonOffset`.
+2. Caricare prima i personaggi in `working` e i più vicini alla camera, gli altri dopo il primo fotogramma.
+3. LOD vero (una mesh più povera per i 19 lontani) richiede nuovi GLB dal reparto 3D; non si può ottenere dal solo codice.
+
+---
+
+# Caverna 3D v3 (realistica, solo Kai): misure di prestazione (precedente)
 
 Misure con `node scripts/eroi-shots.mjs --misure` su `pnpm build && pnpm start` (Edge, 1440x900, scena d'insieme). Fps = frame di
 `requestAnimationFrame` in 5 secondi; "primo fotogramma" = `performance.mark('hq-cave-ready')` dalla navigazione. Risultati grezzi in

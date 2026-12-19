@@ -188,7 +188,7 @@ export function Console({ snap }: { snap: CaveSnapshot }) {
                     ? 'Il ruolo Viewer non può dare ordini'
                     : clientId
                       ? 'Ordina a Zeno: es. "prepara il piano per gennaio"'
-                      : 'Scegli prima un cliente dal selettore in alto'
+                      : 'Scegli un cliente in alto per ordinare a Zeno'
                 }
                 className="h-10 min-w-0 flex-1 rounded-ink border-2 border-ink bg-cave-deep px-3 text-sm text-text shadow-[inset_0_0_0_1px_var(--color-line)] placeholder:text-text-faint disabled:opacity-60"
               />
@@ -202,12 +202,6 @@ export function Console({ snap }: { snap: CaveSnapshot }) {
                 <span className="hidden @md:inline">{state === 'busy' ? 'Ordine in corso' : 'Ordina'}</span>
               </Button>
             </form>
-            {canOrder && !clientId && state !== 'busy' && !reply ? (
-              <p className="text-xs text-text-dim">
-                Zeno lavora su un cliente alla volta: scegli un cliente dal selettore in alto per dargli un
-                ordine.
-              </p>
-            ) : null}
             {state === 'busy' ? (
               <Balloon think tail={false} className="self-start text-xs">
                 Zeno sta pensando…

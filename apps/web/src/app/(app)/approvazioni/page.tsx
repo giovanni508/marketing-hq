@@ -154,7 +154,15 @@ export default function ApprovazioniPage() {
                   ))}
                 </ul>
                 {current ? (
-                  <Detail key={current.draft.id} v={current} onBack={wide ? undefined : () => setSel(null)} />
+                  <Detail
+                    key={current.draft.id}
+                    v={current}
+                    onBack={wide ? undefined : () => setSel(null)}
+                    onPlanApproved={() => {
+                      setFilter('decise');
+                      setSel(current.draft.id);
+                    }}
+                  />
                 ) : null}
               </div>
             )}
@@ -350,7 +358,16 @@ function Preview({ draft, color }: { draft: Draft; color: string }) {
 }
 
 // ------------------------------------------------------------ dettaglio e decisioni
-function Detail({ v, onBack }: { v: DraftView; onBack?: () => void }) {
+function Detail({
+  v,
+  onBack,
+  onPlanApproved,
+}: {
+  v: DraftView;
+  onBack?: () => void;
+  /** Un piano di Zeno approvato esce da "In attesa": si resta sul piano, tra le decise, per lanciarne i passi. */
+  onPlanApproved?: () => void;
+}) {
   const ds = useDataSource();
   const toast = useToast();
   const now = useNow();
@@ -428,6 +445,7 @@ function Detail({ v, onBack }: { v: DraftView; onBack?: () => void }) {
         'ok',
       );
       setMode('view');
+      if (kind !== 'reject' && isZenoPlan(d)) onPlanApproved?.();
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Decisione non riuscita.');
     } finally {

@@ -13,6 +13,7 @@ import stationMap from '@/data/generated/stations.json' with { type: 'json' };
 import type { AgentAnimState, AgentStation, WallMetrics } from '@/data/types';
 import { useAssetExists } from '@/lib/hooks';
 import { GlbAgent } from './agent-glb';
+import type { CharacterLod } from './character-lod';
 import { createCaveEnvironment } from './environment';
 import {
   createLiveScreen,
@@ -50,15 +51,53 @@ const NEON_GAIN = 0.75;
 /**
  * Profili di qualita' (README 3D: bloom e FX additivi sono i costi principali oltre al fill-rate).
  * `fxLight` scala i coni dei fari e la foschia (0 = nascosti), `fxHolo` tiene o toglie gli ologrammi del globo e del terreno.
+ * `lod` e' il lavoro per i 19 personaggi (vedi `character-lod.ts`): con tutti in scena sono ~1350 draw call, il costo vero.
  */
 export const QUALITY_PROFILE: Record<
   Quality,
-  { dpr: [number, number]; bloom: boolean; msaa: number; fxLight: number; fxHolo: boolean; sparkles: number }
+  {
+    dpr: [number, number];
+    bloom: boolean;
+    msaa: number;
+    fxLight: number;
+    fxHolo: boolean;
+    sparkles: number;
+    lod: CharacterLod;
+  }
 > = {
-  alta: { dpr: [1, 1.5], bloom: true, msaa: 4, fxLight: 1, fxHolo: true, sparkles: 40 },
-  media: { dpr: [1, 1.25], bloom: false, msaa: 0, fxLight: 0.55, fxHolo: true, sparkles: 0 },
-  bassa: { dpr: [1, 1], bloom: false, msaa: 0, fxLight: 0, fxHolo: true, sparkles: 0 },
+  alta: {
+    dpr: [1, 1.5],
+    bloom: true,
+    msaa: 4,
+    fxLight: 1,
+    fxHolo: true,
+    sparkles: 40,
+    lod: { animHz: 0, cullPx: 0 },
+  },
+  media: {
+    dpr: [1, 1.25],
+    bloom: false,
+    msaa: 0,
+    fxLight: 0.55,
+    fxHolo: true,
+    sparkles: 0,
+    lod: { animHz: 30, cullPx: 1 },
+  },
+  bassa: {
+    dpr: [1, 1],
+    bloom: false,
+    msaa: 0,
+    fxLight: 0,
+    fxHolo: true,
+    sparkles: 0,
+    lod: { animHz: 20, cullPx: 2 },
+  },
 };
+
+/** Sotto questi fps (media di una finestra del monitor) si scende di un livello di qualita'... */
+const DECLINE_FPS = 45;
+/** ...e se a "bassa" si resta sotto questi, per due finestre, si passa al 2D. */
+const SLOW_FPS = 28;
 
 interface SceneProps {
   stations: AgentStation[];
@@ -136,14 +175,16 @@ export default function CaveScene(props: SceneProps) {
     >
       {props.onDecline || props.onSlow ? (
         <PerformanceMonitor
-          bounds={() => [28, 400]}
-          onDecline={() => {
+          bounds={() => [DECLINE_FPS, 400]}
+          onDecline={(api) => {
             // i primi secondi includono compilazione degli shader e decodifica: non contano
             if (performance.now() - mounted.current < 6000) return;
             if (props.onDecline?.()) {
               lowWindows.current = 0;
               return;
             }
+            // gia' al livello piu' basso (o scelto a mano): il 2D solo se e' davvero a scatti, non per 30-45 fps
+            if (api.fps >= SLOW_FPS) return;
             lowWindows.current += 1;
             if (lowWindows.current >= 2) props.onSlow?.();
           }}
@@ -255,6 +296,8 @@ interface ScreenSet {
 function CaveWorld(props: SceneProps) {
   const { stations, offForClient, approvals, selected, onSelect, wall, quality, bubbles } = props;
   const prof = QUALITY_PROFILE[quality];
+  // `?lod=off` (diagnostica e misure): tutti i personaggi interi, per confrontare con e senza LOD
+  const noLod = useMemo(() => new URLSearchParams(window.location.search).get('lod') === 'off', []);
   const gltf = useGLTF('/models/cave.glb');
   const lightmap = useTexture('/models/cave_lightmap.webp');
   const cave = useMemo(() => {
@@ -456,6 +499,7 @@ function CaveWorld(props: SceneProps) {
             off={off}
             offClient={offForClient.includes(st.entry.slug)}
             bubble={bubbles?.[st.entry.slug]}
+            lod={noLod ? QUALITY_PROFILE.alta.lod : prof.lod}
             selected={selected === st.entry.slug}
             onSelect={onSelect}
           />
@@ -487,6 +531,7 @@ function Spot({
   off,
   offClient,
   bubble,
+  lod,
   selected,
   onSelect,
 }: {
@@ -496,6 +541,7 @@ function Spot({
   off: boolean;
   offClient: boolean;
   bubble?: Bubble | undefined;
+  lod: CharacterLod;
   selected: boolean;
   onSelect: (slug: string | null) => void;
 }) {
@@ -536,7 +582,7 @@ function Spot({
       </mesh>
       {hasGlb && lit ? (
         <Suspense fallback={<PlaceholderAgent color={e.color} state={station.state} lit />}>
-          <GlbAgent url={glbUrl} state={station.state} />
+          <GlbAgent url={glbUrl} state={station.state} lod={lod} />
         </Suspense>
       ) : (
         <PlaceholderAgent color={e.color} state={station.state} lit={lit} />
