@@ -5,7 +5,7 @@
  * - PATCH: solo documentazione o validazioni più precise.
  * Ogni modulo (agente, plugin) dichiara la versione che supporta; vedi `isContractsVersionSupported`.
  */
-export const CONTRACTS_VERSION = '1.4.0' as const;
+export const CONTRACTS_VERSION = '1.5.0' as const;
 
 /** Un modulo che dichiara `1.x` è compatibile con qualsiasi `1.y` con y >= x. */
 export function isContractsVersionSupported(declared: string, current: string = CONTRACTS_VERSION): boolean {

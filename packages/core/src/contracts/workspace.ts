@@ -57,7 +57,7 @@ export const WorkspaceSettings = z.object({
   driveRootFolderId: z.string().min(1).nullable().optional(),
   briefingTime: TimeOfDay.default('08:00'),
   /**
-   * Risposte tra agenti in chat (contratti 1.4): un agente menzionato in un passaggio di consegne o in una domanda di
+   * Risposte tra agenti in chat (contratti 1.5): un agente menzionato in un passaggio di consegne o in una domanda di
    * un altro agente risponde una volta, con il modello leggero e senza strumenti. Acceso di default; lo cambia il Capo.
    */
   chatAgentReplies: z.boolean().default(true),

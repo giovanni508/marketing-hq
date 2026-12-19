@@ -208,7 +208,7 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
     onError: (e) => console.warn('[hq] chat:', e instanceof Error ? e.message : String(e)),
   });
   chatNarrator.attach(bus);
-  // risposte tra agenti (contratti 1.4): sul "computer" che ha pubblicato il messaggio, con il Claude finto (frasi
+  // risposte tra agenti (contratti 1.5): sul "computer" che ha pubblicato il messaggio, con il Claude finto (frasi
   // d'esempio nella voce dell'eroe, nessun consumo); interruttore e tetti del workspace nel DB
   const repliers: ChatReplier[] = [];
   const attachReplies = (chat: ChatService, store: HqStore): void => {

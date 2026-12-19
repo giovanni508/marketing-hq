@@ -199,7 +199,7 @@ Ultimo giro pilota: 2,9 M token in / 190 k out, 30 min. I 13 agenti della second
 | Backend (contratti 1.2.0, `chat_messages`, narratore, filtri) | `feat/chat-backend` → `review/chat-backend` | ✅ revisionato (12 correzioni, decisione 110) e unito su `main` (`7e9a988`) |
 | Voce degli agenti (sezione "Chat della squadra" nei 19 prompt) | `feat/chat-prompts` | ✅ unito su `main` (`9118fd4`) |
 | Interfaccia (pagina Chat, pannello e fumetti nella Caverna, correzioni a 390 px) | `feat/chat-frontend` → `review/chat-frontend` | ✅ revisionato (4 correzioni) e unito su `main` (`7d12b1b`). Da fare: `DraftRepository.updatePayload` per un "Salva" definitivo; avvisi di "letto" meno rumorosi; chiave del salvataggio nel browser per persona |
-| Risposte tra agenti (contratti 1.4.0, `claim_chat_reply`, `ChatReplier`, interruttore e tetti, decisione 129) | `feat/chat-risposte` | ✅ pronto per la revisione (test, typecheck, lint, build e demo verdi; prova dal vivo con Haiku: 1.679 + 101 token, 0,00039 USD virtuali). Da fare nell'interfaccia della chat: mostrare "in risposta a" |
+| Risposte tra agenti (contratti 1.5.0, `claim_chat_reply`, `ChatReplier`, interruttore e tetti, decisione 139) | `feat/chat-risposte` | ✅ pronto per la revisione (test, typecheck, lint, build e demo verdi; prova dal vivo con Haiku: 1.679 + 101 token, 0,00039 USD virtuali). Da fare nell'interfaccia della chat: mostrare "in risposta a" |
 
 Aperti: canale Realtime `hq:<workspace>` da rendere privato (policy su `realtime.messages`); chi opera su un cliente può ancora pubblicare via RPC un messaggio "di agente" con testo suo (tracciato in `posted_by`); il filtro delle copie non ferma parafrasi o copie spezzate.
 

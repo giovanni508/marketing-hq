@@ -193,7 +193,7 @@ export async function runDemo(options: DemoOptions = {}): Promise<DemoResult> {
   ];
   let critiqueN = 0;
   const executor = new FakeExecutor((req: ClaudeRunRequest): FakeReply => {
-    // risposta in chat dell'agente menzionato: frase d'esempio nella voce dell'eroe (contratti 1.4)
+    // risposta in chat dell'agente menzionato: frase d'esempio nella voce dell'eroe (contratti 1.5)
     if (req.meta.purpose === 'chat-reply')
       return { text: JSON.stringify(sampleChatReply(req.meta.agentSlug, 'handoff')), costUsd: 0.001 };
     if (req.meta.phase === 'critique') {

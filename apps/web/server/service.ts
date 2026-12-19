@@ -1548,7 +1548,7 @@ export class BackendService {
           (u.inputTokens * PRICE_EUR_PER_MTOK[t][0] + u.outputTokens * PRICE_EUR_PER_MTOK[t][1]) / 1_000_000;
         ai.set(t, row);
       }
-    // chiamate a Claude fuori dalle run (risposte tra agenti in chat, contratti 1.4): token nel registro, 0 €
+    // chiamate a Claude fuori dalle run (risposte tra agenti in chat, contratti 1.5): token nel registro, 0 €
     for (const e of costs) {
       if (e.service !== 'claude' || e.inputTokens == null || e.outputTokens == null) continue;
       const t = tierOf(e.model ?? 'haiku');

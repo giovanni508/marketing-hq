@@ -45,7 +45,7 @@ const msg = (over: Partial<ChatMessage> = {}): ChatMessage =>
     ...over,
   });
 
-describe('contratti delle risposte (1.4)', () => {
+describe('contratti delle risposte (1.5)', () => {
   it('interruttore acceso di default e tetti 20 all’ora, 3 per run', () => {
     const s = WorkspaceSettings.parse({
       workspaceId: WS,

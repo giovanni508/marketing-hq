@@ -24,7 +24,7 @@ export interface ChatSanitizeOptions {
   /** Testi esterni letti nella run: un messaggio che ne copia un pezzo si scarta. */
   externalTexts?: readonly string[];
   /**
-   * Nessun link, nemmeno verso Drive, Documenti Google o l'app (risposte tra agenti, contratti 1.4): una risposta
+   * Nessun link, nemmeno verso Drive, Documenti Google o l'app (risposte tra agenti, contratti 1.5): una risposta
    * scritta senza strumenti non ha link propri, quindi ogni link verrebbe dal messaggio ricevuto o dal contesto.
    */
   noLinks?: boolean;

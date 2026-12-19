@@ -154,7 +154,7 @@ export const AgentOutputChatMessage = z.object({
 export type AgentOutputChatMessage = z.infer<typeof AgentOutputChatMessage>;
 
 // ---------------------------------------------------------------------------
-// Risposte tra agenti (contratti 1.4, decisione 129)
+// Risposte tra agenti (contratti 1.5, decisione 139)
 // ---------------------------------------------------------------------------
 
 /**

@@ -42,7 +42,7 @@ export const CostEntry = z.object({
    */
   costUnknown: z.boolean().optional(),
   /**
-   * Consumo di una chiamata a Claude registrata nel registro (oggi: le risposte in chat, contratti 1.4): token di
+   * Consumo di una chiamata a Claude registrata nel registro (oggi: le risposte in chat, contratti 1.5): token di
    * ingresso e di uscita e costo virtuale in USD riportato da Claude Code (abbonamento: l'importo in euro resta 0).
    * Assenti o null per le altre voci.
    */

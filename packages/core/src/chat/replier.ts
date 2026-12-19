@@ -24,7 +24,7 @@ import {
 import type { ChatPostOutcome, ChatService } from './service.ts';
 
 /**
- * Risposte tra agenti nella chat (contratti 1.4, decisione 129), lato Node: prenotazione nel DB, chiamata leggera a
+ * Risposte tra agenti nella chat (contratti 1.5, decisione 139), lato Node: prenotazione nel DB, chiamata leggera a
  * Claude senza strumenti, ripulitura e pubblicazione. Gira sul computer che ha prodotto il messaggio (si iscrive al
  * `ChatService` di quel computer, non al bus: gli eventi del ponte Realtime non fanno rispondere nessuno), dopo la run
  * e senza bloccarla. Se la chiamata fallisce non si scrive nulla (solo log).

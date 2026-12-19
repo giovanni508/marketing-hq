@@ -10,7 +10,7 @@ import {
 import { wrapUntrusted } from '../runner/untrusted.ts';
 
 /**
- * Risposte tra agenti nella chat (contratti 1.4, decisione 129): parti pure (anche nel browser). La chiamata al
+ * Risposte tra agenti nella chat (contratti 1.5, decisione 139): parti pure (anche nel browser). La chiamata al
  * modello, la prenotazione e la pubblicazione stanno in `replier.ts` (solo Node).
  *
  * Un messaggio di un agente di tipo `handoff` o `question` che menziona altri agenti fa rispondere ciascuno di loro

@@ -34,7 +34,7 @@ const SettingsPatch = z
     timezone: Text(64).min(1),
     driveRootFolderId: z.string().min(1).max(200).nullable(),
     briefingTime: TimeOfDay,
-    /** Risposte tra agenti in chat (contratti 1.4): lo cambia solo il Capo, come le altre impostazioni. */
+    /** Risposte tra agenti in chat (contratti 1.5): lo cambia solo il Capo, come le altre impostazioni. */
     chatAgentReplies: z.boolean(),
   })
   // niente default: una patch contiene solo i campi che cambia

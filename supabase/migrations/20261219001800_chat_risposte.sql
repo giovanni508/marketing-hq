@@ -1,5 +1,5 @@
 -- =============================================================================
--- HQ Lab · Chat della squadra: risposte tra agenti (contratti 1.4, decisione 129)
+-- HQ Lab · Chat della squadra: risposte tra agenti (contratti 1.5, decisione 139)
 --
 -- Un messaggio di un AGENTE di tipo `handoff` o `question` che menziona altri agenti attivi fa rispondere ciascuno
 -- di loro una volta, nello stesso canale (`reply_to`), con il modello leggero e senza strumenti.

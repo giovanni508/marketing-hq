@@ -126,7 +126,7 @@ export function createFakeResponder(deps: {
     const manifest = deps.agents.get(req.meta.agentSlug)?.manifest;
     if (!manifest) throw new Error(`agente ${req.meta.agentSlug} non installato`);
 
-    // risposta in chat di un agente menzionato (contratti 1.4): frase d'esempio nella voce dell'eroe, nessun consumo
+    // risposta in chat di un agente menzionato (contratti 1.5): frase d'esempio nella voce dell'eroe, nessun consumo
     if (req.meta.purpose === 'chat-reply') {
       const incoming = /\(da [^,]{1,80}, tipo (handoff|question)\):/.exec(req.prompt)?.[1] ?? 'handoff';
       return {
@@ -175,7 +175,7 @@ function withChat(manifest: AgentManifest, output: AgentRunOutputInput): AgentRu
     if (chat.length < 1)
       chat.push({ kind: 'alert', text: `${hero} segnala: ${a.title}. Dettagli nella run.`, mentions: [] });
   chat.push({ kind: 'result', text: output.summary, mentions: [] });
-  // un passaggio di consegne d'esempio: Kai risponde in chat (risposte tra agenti, contratti 1.4)
+  // un passaggio di consegne d'esempio: Kai risponde in chat (risposte tra agenti, contratti 1.5)
   if (manifest.id === 'clark-kent' && (output.drafts ?? []).some((d) => d.actionId === 'pubblica-risposta'))
     chat.push({
       kind: 'handoff',

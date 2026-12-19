@@ -20,7 +20,7 @@ describe('demo da riga di comando', () => {
     expect(r.chat).toContain(
       'Nilo [handoff]: @Kai un cliente trova la sala pesi affollata la sera: un annuncio sui corsi del mattino?',
     );
-    // Kai risponde al passaggio di consegne di Nilo, nella sua voce, senza strumenti (contratti 1.4)
+    // Kai risponde al passaggio di consegne di Nilo, nella sua voce, senza strumenti (contratti 1.5)
     expect(r.chat).toContain(
       'Kai [status] (risposta): Ricevuto, mi piace! Quando qualcuno lancia il mio lavoro parto da qui con qualche idea nuova.',
     );

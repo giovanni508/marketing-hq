@@ -56,7 +56,7 @@ export interface LocalRuntimeOptions {
   /** Host dell'app ammessi nei link della chat (oltre a Drive e Documenti Google). */
   chatAllowedHosts?: string[];
   /**
-   * Risposte tra agenti in chat (contratti 1.4, default: sì): un agente menzionato in un `handoff`/`question` di un
+   * Risposte tra agenti in chat (contratti 1.5, default: sì): un agente menzionato in un `handoff`/`question` di un
    * altro agente pubblicato da QUESTO computer risponde una volta, con il modello leggero e senza strumenti, dopo la
    * run. Valgono comunque l'interruttore e i tetti del workspace (nel DB). `false`: nessuna risposta da qui.
    */
@@ -96,7 +96,7 @@ export interface LocalRuntime {
  * - scrittura degli output su Drive;
  * - controllo della versione minima di Claude Code (2.1.295) prima di ogni esecuzione, con un messaggio chiaro;
  * - chat della squadra: messaggi `chat` delle consegne e narratore degli eventi (contratti 1.2);
- * - risposte tra agenti in chat, sul computer che ha prodotto il messaggio (contratti 1.4).
+ * - risposte tra agenti in chat, sul computer che ha prodotto il messaggio (contratti 1.5).
  */
 export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
   const bus = options.bus ?? new InMemoryEventBus();

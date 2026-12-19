@@ -84,7 +84,7 @@ export interface ChatAgentInput {
   externalTexts?: readonly string[];
 }
 
-/** Risposta di un agente menzionato (contratti 1.4): nessuna menzione, nessuna run, chiave `reply:<messaggio>:<agente>`. */
+/** Risposta di un agente menzionato (contratti 1.5): nessuna menzione, nessuna run, chiave `reply:<messaggio>:<agente>`. */
 export interface ChatReplyInput {
   workspaceId: Id;
   /** Cliente del canale del messaggio a cui si risponde (null = `#squadra`). */
@@ -234,7 +234,7 @@ export class ChatService {
   }
 
   /**
-   * Risposta di un agente menzionato a un messaggio (contratti 1.4): ripulita come ogni messaggio di agente (filtro
+   * Risposta di un agente menzionato a un messaggio (contratti 1.5): ripulita come ogni messaggio di agente (filtro
    * delle copie compreso), senza menzioni né run, con la chiave `reply:<messaggio>:<agente>` (un solo messaggio per
    * coppia, anche tra computer; il DB accetta solo risposte prenotate con `claimReply`).
    */

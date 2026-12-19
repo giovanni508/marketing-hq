@@ -57,7 +57,7 @@ export interface ClaudeRunRequest {
    */
   actionGuard?: { policyFile: string; logFile: string };
   /**
-   * Nessuno strumento (contratti 1.4, risposte in chat): nessuno strumento integrato (`--tools ""`) e nessun server
+   * Nessuno strumento (contratti 1.5, risposte in chat): nessuno strumento integrato (`--tools ""`) e nessun server
    * MCP (`--strict-mcp-config` senza configurazioni), in più ai divieti e alla guardia.
    */
   noTools?: boolean;
@@ -67,7 +67,7 @@ export interface ClaudeRunRequest {
    */
   systemPromptMode?: 'append' | 'replace';
   /**
-   * Etichette per log e costi. `purpose: 'chat-reply'` (contratti 1.4): risposta di un agente in chat, fase `light`;
+   * Etichette per log e costi. `purpose: 'chat-reply'` (contratti 1.5): risposta di un agente in chat, fase `light`;
    * `runId` è la run del messaggio a cui si risponde o, senza run, l'id del messaggio.
    */
   meta: {
@@ -655,7 +655,7 @@ export interface ChatRepository {
   /** Non letti per canale della persona corrente (solo i canali con almeno un messaggio). */
   unreadCounts(workspaceId: Id): Promise<ChatUnread[]>;
   /**
-   * Prenota la risposta di un agente a un messaggio (RPC `claim_chat_reply`, contratti 1.4), PRIMA di chiamare il
+   * Prenota la risposta di un agente a un messaggio (RPC `claim_chat_reply`, contratti 1.5), PRIMA di chiamare il
    * modello: il DB verifica che il messaggio sia un trigger, che l'agente sia menzionato e attivo, l'interruttore e i
    * tetti (all'ora per workspace e per run), e la prenota una volta sola per `(messaggio, agente)` anche tra computer.
    */

@@ -1,5 +1,5 @@
 /**
- * Prova dal vivo di UNA risposta in chat (decisione 129): Kai risponde a un messaggio d'esempio di Nilo con il CLI
+ * Prova dal vivo di UNA risposta in chat (decisione 139): Kai risponde a un messaggio d'esempio di Nilo con il CLI
  * locale e Haiku, senza strumenti. Consuma una chiamata leggera dell'abbonamento: usarla solo per verificare formato e
  * strumenti negati.
  *
