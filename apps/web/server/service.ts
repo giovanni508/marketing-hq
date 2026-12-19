@@ -1,0 +1,1595 @@
+import {
+  type ActivityEvent,
+  AGENT_CATALOG,
+  type AgentCatalogEntry,
+  type AgentLaunchResult,
+  type Client,
+  Collaboration,
+  CostEntry,
+  canDecideDraft,
+  Device,
+  type Draft,
+  Feedback,
+  folderTemplatePaths,
+  type HqStore,
+  type Id,
+  type Job,
+  type JsonObject,
+  type Lesson,
+  type Member,
+  type MemberRole,
+  MemoryEntry,
+  PRESENCE_ONLINE_SECONDS,
+  parseDriveFolderUrl,
+  type Run,
+  RunEvent,
+  RunnerRefusal,
+  romeMonth,
+  SectorNode,
+  type WorkspaceSettings,
+} from '@hq/core';
+import { costsSpendPolicy } from '@hq/costs';
+import { f } from '@hq/db';
+import type { PgGateway } from '@hq/db/pglite';
+import { ensureClientFolderStructure, resolveClientRootFolder } from '@hq/drive';
+import { automationDefault, automationsOf, optionsFor, pruneOptions } from '../src/data/agent-manifests.ts';
+import { CONNECTOR_META, connectorName, DEMO_REACH } from '../src/data/connectors-meta.ts';
+import { nextCronRun } from '../src/data/cron.ts';
+import type { Topic } from '../src/data/source.ts';
+import {
+  type AgentAnimState,
+  type AgentConnectorNeed,
+  type AgentDetail,
+  type AgentStation,
+  type CaveSnapshot,
+  type ClientAgentRow,
+  type ClientDetail,
+  type ClientSummary,
+  type ConnectorView,
+  type CostsSnapshot,
+  type CostView,
+  DataError,
+  type DraftDecision,
+  type DraftView,
+  jobIdOfQueuedRun,
+  type LearningSnapshot,
+  type Light,
+  type Order,
+  type OrderReply,
+  queuedRunId,
+  type RunView,
+  type Session,
+  type TeamSnapshot,
+  type UsageRow,
+  type WorkspaceMembership,
+} from '../src/data/types.ts';
+import { validateOptions } from '../src/lib/options.ts';
+import { isRpcMethod, parseRpcArgs, type RpcMethod } from './rpc-args.ts';
+import type { Runtime } from './runtime.ts';
+import { camelRow, numerics, parseRows, toDataError } from './util.ts';
+
+const PRICE_EUR_PER_MTOK: Record<'opus' | 'sonnet' | 'haiku', [number, number]> = {
+  opus: [14, 70],
+  sonnet: [2.8, 14],
+  haiku: [0.75, 3.7],
+};
+const tierOf = (model: string): 'opus' | 'sonnet' | 'haiku' =>
+  model.includes('opus') ? 'opus' : model.includes('haiku') ? 'haiku' : 'sonnet';
+const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+const catalogOf = (slug: string): AgentCatalogEntry | undefined => AGENT_CATALOG.find((a) => a.slug === slug);
+
+/** Metodi che il browser può chiamare e i loro argomenti: `./rpc-args.ts`. */
+export { RPC_METHODS, type RpcMethod } from './rpc-args.ts';
+
+interface Ctx {
+  role: MemberRole;
+  members: Member[];
+  assignments: { clientId: Id; userId: Id }[];
+}
+
+type ConnectorStatuses = Awaited<ReturnType<HqStore['collaboration']['listConnectorStatus']>>;
+
+/**
+ * Il lato server di `BackendDataSource`: lo stesso insieme di metodi di `DataSource`, ma sulle
+ * letture e sulle scritture vere del DataStore. Ogni istanza lavora **come una persona** (`asUser`): le RLS e i
+ * trigger di guardia del database valgono davvero. La service role resta nel runtime (worker, esecuzioni).
+ */
+export class BackendService {
+  private readonly rt: Runtime;
+  private readonly userId: string | null;
+  private readonly store: HqStore;
+  private readonly userGw: PgGateway | null;
+
+  constructor(rt: Runtime, userId: string | null) {
+    this.rt = rt;
+    this.userId = userId;
+    this.store = userId ? rt.userStore(userId) : (null as unknown as HqStore);
+    // `rt.gateway(null)` è il ruolo service: senza una persona non si legge né si scrive nulla
+    this.userGw = userId ? rt.gateway(userId) : null;
+  }
+
+  /** Gateway SQL **come la persona** (RLS): senza sessione rifiuta, non ripiega mai sul ruolo service. */
+  private get gw(): PgGateway {
+    if (!this.userGw) throw new DataError('forbidden', 'Accedi per continuare.');
+    return this.userGw;
+  }
+
+  /** Chiama un metodo per nome (lista bianca + argomenti validati con Zod), traducendo gli errori in `DataError`. */
+  async call(method: string, args: unknown): Promise<unknown> {
+    if (!isRpcMethod(method)) throw new DataError('invalid', `metodo sconosciuto: ${method}`);
+    const parsed = parseRpcArgs(method, args);
+    try {
+      const fn = (this as unknown as Record<RpcMethod, (...a: unknown[]) => Promise<unknown>>)[method];
+      return await fn.call(this, ...parsed);
+    } catch (e) {
+      throw toDataError(e);
+    }
+  }
+
+  // ------------------------------------------------------------ infrastruttura
+  private me(): string {
+    if (!this.userId) throw new DataError('forbidden', 'Accedi per continuare.');
+    return this.userId;
+  }
+  private emit(ws: Id, ...topics: Topic[]) {
+    this.rt.hub.topics(ws, ...topics);
+  }
+
+  private async ctx(ws: Id): Promise<Ctx> {
+    this.me();
+    const mine = (await this.store.workspaces.listMine()).find((w) => w.id === ws);
+    if (!mine) throw new DataError('forbidden', 'Non fai parte di questo workspace.');
+    const members = await this.store.workspaces.listMembers(ws);
+    const rows = await this.gw.select('client_assignments', { where: [f.eq('workspace_id', ws)] });
+    return {
+      role: mine.role,
+      members,
+      assignments: rows.map((r) => ({ clientId: r.client_id as string, userId: r.user_id as string })),
+    };
+  }
+  private assigned(c: Ctx, clientId: Id | null, userId = this.userId): boolean {
+    return clientId == null || c.assignments.some((a) => a.clientId === clientId && a.userId === userId);
+  }
+  private nameOf(c: Ctx, userId: Id | null | undefined): string {
+    return c.members.find((m) => m.userId === userId)?.displayName ?? 'Sistema';
+  }
+  private async devices(ws: Id): Promise<Device[]> {
+    const rows = await this.gw.select('devices', { where: [f.eq('workspace_id', ws)] });
+    return parseRows(Device, rows);
+  }
+  private async myDevice(ws: Id): Promise<Device | null> {
+    return (await this.devices(ws)).find((d) => d.userId === this.userId) ?? null;
+  }
+  private async log(
+    ws: Id,
+    clientId: Id | null,
+    type: string,
+    summary: string,
+    subject: ActivityEvent['subject'],
+  ) {
+    await this.store.collaboration.logActivity({
+      workspaceId: ws,
+      clientId,
+      actor: { type: 'person', userId: this.me() },
+      type,
+      summary,
+      subject,
+      payload: {},
+    });
+  }
+  private async myName(ws: Id): Promise<string> {
+    const m = (await this.store.workspaces.listMembers(ws)).find((x) => x.userId === this.userId);
+    return m?.displayName ?? 'Qualcuno';
+  }
+
+  // ------------------------------------------------------------ sessione
+  async getSession(): Promise<Session | null> {
+    if (!this.userId) return null;
+    const rows = await this.rt.gateway(null).select('members', {
+      where: [f.eq('user_id', this.userId)],
+      limit: 1,
+    });
+    const m = rows[0];
+    if (!m) return null;
+    return {
+      userId: this.userId,
+      displayName: m.display_name as string,
+      email: m.email as string,
+      avatarColor: (m.avatar_color as string | null) ?? null,
+    };
+  }
+
+  /** Accesso simulato: l'email deve essere quella di un membro del seed. Nessuna password, nessun invio. */
+  async signIn(input: { method: 'magic-link' | 'google'; email: string }): Promise<Session> {
+    const email = input.email.trim().toLowerCase();
+    const rows = await this.rt.gateway(null).select('members', { where: [f.eq('email', email)], limit: 1 });
+    const m = rows[0];
+    if (!m)
+      throw new DataError(
+        'not_found',
+        'Questa email non è stata invitata. Chiedi al Capo di invitarti nel workspace.',
+      );
+    return {
+      userId: m.user_id as string,
+      displayName: m.display_name as string,
+      email: m.email as string,
+      avatarColor: (m.avatar_color as string | null) ?? null,
+    };
+  }
+
+  async listMemberships(): Promise<WorkspaceMembership[]> {
+    this.me();
+    const mine = await this.store.workspaces.listMine();
+    return Promise.all(
+      mine.map(async ({ role, ...workspace }) => ({
+        workspace,
+        role,
+        memberCount: (await this.store.workspaces.listMembers(workspace.id)).length,
+        clientCount: (await this.store.clients.list(workspace.id)).length,
+      })),
+    );
+  }
+
+  async getMyRole(ws: Id): Promise<MemberRole> {
+    return (await this.ctx(ws)).role;
+  }
+
+  async setPresence(ws: Id, state: { clientId: Id | null; view: string }): Promise<void> {
+    const me = this.me();
+    const dev = await this.myDevice(ws);
+    const current = (await this.store.collaboration.listPresence(ws)).find(
+      (p) => p.userId === me && p.deviceId === (dev?.id ?? null),
+    );
+    await this.store.collaboration.upsertPresence({
+      workspaceId: ws,
+      userId: me,
+      deviceId: dev?.id ?? null,
+      clientId: state.clientId,
+      view: state.view,
+      editingDraftId: current?.editingDraftId ?? null,
+    });
+  }
+
+  // ------------------------------------------------------------ stato delle postazioni
+  private jobOf(r: Record<string, unknown>): Job {
+    const c = camelRow(r);
+    return {
+      ...(c as unknown as Job),
+      attempts: Number(c.attempts ?? 0),
+      maxAttempts: Number(c.maxAttempts ?? 3),
+      priority: Number(c.priority ?? 0),
+    };
+  }
+  private async queuedJobs(ws: Id): Promise<Job[]> {
+    const rows = await this.gw.select('job_queue', {
+      where: [f.eq('workspace_id', ws), f.in('status', ['queued', 'claimed', 'running'])],
+      order: [{ column: 'created_at' }],
+    });
+    return rows.map((r) => this.jobOf(r));
+  }
+
+  private stations(
+    runs: Run[],
+    jobs: Job[],
+    drafts: Draft[],
+    now: number,
+  ): Map<string, Omit<AgentStation, 'entry' | 'available'>> {
+    const out = new Map<string, Omit<AgentStation, 'entry' | 'available'>>();
+    for (const e of AGENT_CATALOG) {
+      const live = runs.find((r) => r.agentSlug === e.slug && r.status === 'running');
+      const queued = jobs.find(
+        (j) => j.agentSlug === e.slug && (j.status === 'queued' || j.status === 'claimed') && !j.runId,
+      );
+      const pending = drafts.filter((d) => d.agentSlug === e.slug && d.status === 'pending').length;
+      const last = runs
+        .filter((r) => r.agentSlug === e.slug && r.finishedAt)
+        .sort((a, b) => (b.finishedAt ?? '').localeCompare(a.finishedAt ?? ''))[0];
+      const lastDelivery =
+        last && (last.status === 'succeeded' || last.status === 'awaiting_approval') && last.finishedAt
+          ? {
+              title: clip(
+                String(
+                  (last.output as { summary?: string } | null | undefined)?.summary ?? 'Ultima consegna',
+                ),
+                70,
+              ),
+              at: last.finishedAt,
+            }
+          : null;
+      let state: AgentAnimState = 'idle';
+      let progress: number | null = null;
+      let message: string | null = null;
+      let runId: Id | null = null;
+      if (live) {
+        const elapsed = now - new Date(live.startedAt ?? live.createdAt).getTime();
+        state = 'working';
+        progress = Math.min(0.92, 0.12 + elapsed / 14_000);
+        message = 'Sto lavorando alla consegna…';
+        runId = live.id;
+      } else if (queued) {
+        state = 'waiting';
+        message = 'In coda: aspetto un computer con i connettori giusti.';
+      } else if (last?.finishedAt && now - new Date(last.finishedAt).getTime() < 25_000) {
+        if (last.status === 'failed') {
+          state = 'error';
+          message = clip(last.error ?? 'La run è fallita.', 90);
+        } else if (last.status !== 'cancelled') {
+          state = 'celebrate';
+          message = 'Consegna pronta!';
+        }
+      }
+      if (state === 'idle' && pending > 0) {
+        state = 'waiting';
+        message = `${pending} ${pending === 1 ? 'bozza aspetta' : 'bozze aspettano'} la tua approvazione.`;
+      }
+      out.set(e.slug, {
+        state,
+        progress,
+        message: e.phase1 === 'active' ? message : 'In arrivo nella prossima fase.',
+        lastDelivery,
+        runId,
+        pendingApprovals: pending,
+        queued: queued ? { jobId: queued.id, since: queued.createdAt } : null,
+      });
+    }
+    return out;
+  }
+
+  private async stationOf(ws: Id, entry: AgentCatalogEntry): Promise<AgentStation> {
+    const [runs, jobs, drafts] = await Promise.all([
+      this.store.runs.list(ws, { limit: 80 }),
+      this.queuedJobs(ws),
+      this.store.drafts.list(ws),
+    ]);
+    const s = this.stations(runs, jobs, drafts, Date.now()).get(entry.slug);
+    return { entry, available: entry.phase1 === 'active', ...(s as NonNullable<typeof s>) };
+  }
+
+  // ------------------------------------------------------------ Caverna
+  async getCave(ws: Id, clientId: Id | null): Promise<CaveSnapshot> {
+    const c = await this.ctx(ws);
+    const now = Date.now();
+    const [runs, jobs, drafts, presence, clients, feed, statuses] = await Promise.all([
+      this.store.runs.list(ws, { limit: 80 }),
+      this.queuedJobs(ws),
+      this.store.drafts.list(ws),
+      this.store.collaboration.listPresence(ws),
+      this.store.clients.list(ws),
+      this.store.collaboration.listActivity(ws, { limit: 14 }),
+      this.store.collaboration.listConnectorStatus(ws, { userId: this.me() }),
+    ]);
+    const st = this.stations(runs, jobs, drafts, now);
+    const team = c.members.map((member) => {
+      const mine = presence
+        .filter((p) => p.userId === member.userId)
+        .sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt))[0];
+      const online =
+        member.userId === this.userId ||
+        (mine != null && now - new Date(mine.lastSeenAt).getTime() < PRESENCE_ONLINE_SECONDS * 1000);
+      const editing = drafts.find(
+        (d) => d.lockedBy === member.userId && d.lockedUntil && new Date(d.lockedUntil).getTime() > now,
+      );
+      return {
+        member,
+        online,
+        view: mine?.view ?? null,
+        clientName: clients.find((x) => x.id === mine?.clientId)?.name ?? null,
+        editingDraftTitle: editing?.title ?? null,
+      };
+    });
+    const pending = drafts.filter((d) => d.status === 'pending');
+    const counts: Record<Light, number> = { green: 0, yellow: 0, red: 0, grey: 0 };
+    const lights = this.lights(statuses);
+    for (const m of CONNECTOR_META.filter((x) => x.statusBar)) counts[lights[m.id] ?? 'grey']++;
+    const today = new Date().toISOString().slice(0, 10);
+    const aiToday = runs
+      .filter((r) => r.createdAt.startsWith(today))
+      .reduce((s, r) => s + (r.modelUsage ?? []).reduce((a, u) => a + (u.costUsd ?? 0), 0), 0);
+    const offForClient = clientId
+      ? (await this.store.clients.listAgentToggles(clientId))
+          .filter((t) => !t.enabled)
+          .map((t) => t.agentSlug)
+      : [];
+    const forMe = pending.filter((d) => canDecideDraft(c.role, d, this.assigned(c, d.clientId))).length;
+    return {
+      stations: AGENT_CATALOG.map((entry) => ({
+        entry,
+        available: entry.phase1 === 'active',
+        ...(st.get(entry.slug) as NonNullable<ReturnType<typeof st.get>>),
+      })),
+      team: team.sort((a, b) => Number(b.online) - Number(a.online)),
+      feed,
+      wall: {
+        // Metriche di Meta e GHL: dimostrative finché non ci sono i connettori reali.
+        adsSpendTodayEur: 86.4,
+        adsSpendDeltaPct: -4,
+        newLeads: 17,
+        leadsDelta: 3,
+        reviews: { newCount: 3, average: 4.6, negative: 1 },
+        aiCostTodayEur: Math.round(aiToday * 100) / 100,
+        connectors: counts,
+        demo: true,
+      },
+      approvalsForMe: forMe,
+      approvalsTotal: pending.length,
+      dailyGoal:
+        pending.length > 0
+          ? `Decidere le ${pending.length} bozze in attesa di approvazione.`
+          : 'Nessun obiettivo impostato per oggi.',
+      offForClient,
+    };
+  }
+
+  /** Ordine scritto nella consolle: a Nick Fury; finché Fury è "in arrivo" lo smista una regola semplice. */
+  async orderToFury(ws: Id, order: Order): Promise<OrderReply> {
+    const me = this.me();
+    const c = await this.ctx(ws);
+    if (c.role === 'viewer') throw new DataError('forbidden', 'Il ruolo Viewer è di sola lettura.');
+    const client = order.clientId ? await this.store.clients.get(order.clientId) : null;
+    const text = client ? `[Cliente: ${client.name}] ${order.text}` : order.text;
+    const device = await this.myDevice(ws);
+    const launcher = this.rt.launcher(me);
+    try {
+      const launch = await launcher.orderToFury({ workspaceId: ws, clientId: null, text }, me);
+      return {
+        reply: "Ricevuto. Ho passato l'ordine a Nick Fury: è in coda, lo trovi in Live.",
+        launch,
+      };
+    } catch (e) {
+      if (!(e instanceof RunnerRefusal && e.code === 'agent_not_active')) {
+        return {
+          reply: e instanceof Error ? e.message : 'Non sono riuscito a passare l’ordine.',
+          launch: null,
+        };
+      }
+    }
+    // Nick Fury è "in arrivo" in Fase 1: lo smistamento lo fa questa regola, in modalità simulata.
+    const route: [RegExp, string][] = [
+      [/recension|review/, 'clark-kent'],
+      [/annunc|ads|creativ|meta/, 'tony-stark'],
+      [/briefing|agenda|mattin/, 'charles-xavier'],
+    ];
+    const hit = route.find(([re]) => re.test(order.text.toLowerCase()));
+    if (!hit)
+      return {
+        reply:
+          'Ricevuto. Nick Fury arriva nella prossima fase e non ho un agente attivo per questo compito: lo annoto e lo riprendo quando la squadra sarà completa.',
+        launch: null,
+      };
+    const agent = catalogOf(hit[1]);
+    try {
+      const launch = await launcher.launch(
+        {
+          workspaceId: ws,
+          agentSlug: hit[1],
+          clientId: order.clientId,
+          instructions: order.text,
+          targetDeviceId: device?.id ?? null,
+        },
+        me,
+      );
+      this.emit(ws, 'agents', 'runs');
+      return {
+        reply: `Ricevuto. Nick Fury arriva nella prossima fase: intanto ho passato l'ordine a ${agent?.name}. È in coda, lo trovi in Live.`,
+        launch,
+      };
+    } catch (e) {
+      return {
+        reply: `Ci ho provato con ${agent?.name}, ma non posso lanciarlo. ${e instanceof Error ? e.message : ''}`,
+        launch: null,
+      };
+    }
+  }
+
+  // ------------------------------------------------------------ Clienti
+  private async sectorNodes(ws: Id): Promise<SectorNode[]> {
+    return parseRows(
+      SectorNode,
+      await this.gw.select('sectors', { where: [f.eq('workspace_id', ws)], order: [{ column: 'name' }] }),
+    );
+  }
+  async listSectors(ws: Id): Promise<SectorNode[]> {
+    await this.ctx(ws);
+    return this.sectorNodes(ws);
+  }
+
+  async listClients(ws: Id): Promise<ClientSummary[]> {
+    const c = await this.ctx(ws);
+    const [clients, sectors] = await Promise.all([this.store.clients.list(ws), this.sectorNodes(ws)]);
+    return Promise.all(
+      clients.map(async (client) => {
+        const [cs, toggles, folders, accounts] = await Promise.all([
+          this.store.clientExtras.listSectors(client.id),
+          this.store.clients.listAgentToggles(client.id),
+          this.store.clients.listDriveFolders(client.id),
+          this.store.clientExtras.listAccounts(client.id),
+        ]);
+        return {
+          client,
+          sectors: cs
+            .sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary))
+            .map((s) => sectors.find((x) => x.id === s.sectorId))
+            .filter((x): x is SectorNode => !!x),
+          assignees: c.assignments
+            .filter((a) => a.clientId === client.id)
+            .map((a) => c.members.find((m) => m.userId === a.userId))
+            .filter((m): m is Member => !!m),
+          enabledAgents: toggles.filter((t) => t.enabled).length,
+          driveLinked: folders.some((x) => x.isRoot),
+          accountsOk: accounts.length >= 2,
+        };
+      }),
+    );
+  }
+
+  private lights(statuses: { connectorId: string; light: Light }[]): Record<string, Light> {
+    const out: Record<string, Light> = {};
+    for (const meta of CONNECTOR_META) {
+      if (meta.ownership === 'app' || meta.id === 'claude') out[meta.id] = 'green';
+      else if (meta.id === 'higgsfield') out[meta.id] = 'grey';
+      else out[meta.id] = statuses.find((s) => s.connectorId === meta.id)?.light ?? 'grey';
+    }
+    return out;
+  }
+  private async myLights(ws: Id): Promise<Record<string, Light>> {
+    return this.lights(await this.store.collaboration.listConnectorStatus(ws, { userId: this.me() }));
+  }
+
+  private needs(
+    entry: AgentCatalogEntry,
+    lights: Record<string, Light>,
+    accountServices: string[] | null,
+  ): AgentConnectorNeed[] {
+    const accountOnly = new Set(['ghl', 'meta-ads', 'elevenlabs']);
+    const mk = (id: string, required: boolean): AgentConnectorNeed => {
+      const light = lights[id] ?? 'grey';
+      let reason: string | null = null;
+      if (light === 'grey') reason = `${connectorName(id)} non è collegato sul tuo computer.`;
+      else if (light === 'red') reason = `${connectorName(id)} risponde con un errore.`;
+      else if (light === 'yellow') reason = `${connectorName(id)} è lento o da riautenticare.`;
+      else if (accountServices && accountOnly.has(id) && !accountServices.includes(id))
+        reason = `Nessun account ${connectorName(id)} agganciato a questo cliente.`;
+      return {
+        id,
+        name: connectorName(id),
+        required,
+        light: reason && light === 'green' ? 'yellow' : light,
+        reason,
+      };
+    };
+    return [
+      ...entry.connectors.required.map((x) => mk(x, true)),
+      ...entry.connectors.optional.map((x) => mk(x, false)),
+    ];
+  }
+
+  async getClientDetail(ws: Id, slug: string): Promise<ClientDetail> {
+    const c = await this.ctx(ws);
+    const client = (await this.store.clients.list(ws)).find((x) => x.slug === slug);
+    if (!client) throw new DataError('not_found', 'Cliente non trovato.');
+    const [settings, folders, files, accounts, cs, sectors, toggles, overrides, lights, memoryRows] =
+      await Promise.all([
+        this.store.workspaces.getSettings(ws),
+        this.store.clients.listDriveFolders(client.id),
+        this.store.clients.listDriveFiles(client.id),
+        this.store.clientExtras.listAccounts(client.id),
+        this.store.clientExtras.listSectors(client.id),
+        this.sectorNodes(ws),
+        this.store.clients.listAgentToggles(client.id),
+        this.store.clients.listAutomationOverrides(client.id),
+        this.myLights(ws),
+        this.gw.select('memory_entries', {
+          where: [f.eq('workspace_id', ws), f.eq('status', 'active')],
+          order: [{ column: 'updated_at', desc: true }],
+        }),
+      ]);
+    const root = folders.find((x) => x.isRoot) ?? null;
+    const paths = folderTemplatePaths(settings.folderTemplate);
+    const present = new Set(folders.filter((x) => !x.isRoot).map((x) => x.logicalPath));
+    const missing = root ? paths.filter((p) => !present.has(p)) : paths;
+    const assignees = c.assignments
+      .filter((a) => a.clientId === client.id)
+      .map((a) => c.members.find((m) => m.userId === a.userId))
+      .filter((m): m is Member => !!m);
+    const canToggle = c.role === 'capo' || (c.role === 'manager' && this.assigned(c, client.id));
+    const canEdit = c.role === 'capo' || (c.role !== 'viewer' && this.assigned(c, client.id));
+    const accountServices = accounts.map((a) => a.service);
+    const agents: ClientAgentRow[] = AGENT_CATALOG.map((entry) => {
+      const t = toggles.find((x) => x.agentSlug === entry.slug);
+      const warn = this.needs(entry, lights, accountServices).filter((n) => n.required && n.reason);
+      return {
+        entry,
+        enabled: t?.enabled ?? false,
+        updatedByName: t?.updatedBy ? this.nameOf(c, t.updatedBy) : null,
+        warnings: warn.map((n) => n.reason as string),
+        automations: automationsOf(entry.slug).map((automation) => {
+          const o = overrides.find((x) => x.automationId === automation.id);
+          return { automation, enabled: o ? o.enabled : automationDefault(automation), overridden: !!o };
+        }),
+      };
+    });
+    const memory = parseRows(MemoryEntry, memoryRows, numerics('confidence')).filter(
+      (m) => m.clientId === client.id || (m.scope === 'sector' && cs.some((s) => s.sectorId === m.sectorId)),
+    );
+    return {
+      client,
+      sectors: cs
+        .map((s) => ({
+          sector: sectors.find((x) => x.id === s.sectorId) as SectorNode,
+          confidence: s.confidence,
+          isPrimary: s.isPrimary,
+          confirmed: s.confirmed,
+        }))
+        .filter((s) => s.sector),
+      accounts: accounts.map((a) => ({ ...a, light: lights[a.service] ?? 'grey' })),
+      assignees,
+      drive: {
+        root,
+        expectedFolders: paths.length,
+        presentFolders: paths.length - missing.length,
+        missingFolders: missing,
+        access: c.members.map((m) => ({
+          member: m,
+          hasAccess: !!root && (m.role === 'capo' || assignees.some((a) => a.userId === m.userId)),
+        })),
+        recentFiles: [...files].sort((a, b) => b.modifiedAt.localeCompare(a.modifiedAt)).slice(0, 6),
+      },
+      memory,
+      agents,
+      canToggle,
+      canEdit,
+    };
+  }
+
+  async setClientAgent(ws: Id, clientId: Id, slug: string, enabled: boolean): Promise<void> {
+    await this.ctx(ws);
+    // il trigger del DB scrive nel feed i cambi manuali
+    await this.store.clients.setAgentEnabled(clientId, slug, enabled);
+    this.emit(ws, 'clients', 'agents', 'activity');
+  }
+
+  async setClientAutomation(
+    ws: Id,
+    clientId: Id,
+    slug: string,
+    automationId: string,
+    enabled: boolean,
+  ): Promise<void> {
+    await this.ctx(ws);
+    await this.store.clients.setAutomationOverride({
+      workspaceId: ws,
+      clientId,
+      agentSlug: slug,
+      automationId,
+      enabled,
+      options: {},
+    });
+    this.emit(ws, 'clients', 'agents');
+  }
+
+  setAutomationEnabled(
+    ws: Id,
+    clientId: Id,
+    slug: string,
+    automationId: string,
+    enabled: boolean,
+  ): Promise<void> {
+    return this.setClientAutomation(ws, clientId, slug, automationId, enabled);
+  }
+
+  /** Nel Drive simulato si può incollare il link di una cartella già esistente oppure scrivere un nome: la cartella si crea. */
+  async linkDriveFolder(ws: Id, clientId: Id, input: string): Promise<void> {
+    const c = await this.ctx(ws);
+    if (!(c.role === 'capo' || (c.role !== 'viewer' && this.assigned(c, clientId))))
+      throw new DataError('forbidden', 'Questo cliente non è assegnato a te.');
+    const raw = input.trim();
+    const isLink = parseDriveFolderUrl(raw) != null || /^simdrive_/.test(raw);
+    let folder: Awaited<ReturnType<typeof resolveClientRootFolder>>;
+    if (!isLink && raw.length > 0 && !/[\\/:]/.test(raw)) folder = await this.rt.drive.createSharedRoot(raw);
+    else {
+      if (!isLink)
+        throw new DataError(
+          'invalid',
+          'Il link non sembra quello di una cartella Drive: deve contenere "/folders/" e l’id.',
+        );
+      folder = await resolveClientRootFolder(this.rt.drive, raw);
+      // la radice del Drive simulato non è la cartella di un cliente (la struttura finirebbe in cima al Drive)
+      if (folder.id === this.rt.drive.idForPath(''))
+        throw new DataError('invalid', 'Scegli la cartella del cliente, non la radice del Drive.');
+    }
+    await this.store.clients.upsertDriveFolders([
+      { workspaceId: ws, clientId, driveFolderId: folder.id, logicalPath: '', url: folder.url, isRoot: true },
+    ]);
+    const client = await this.store.clients.get(clientId);
+    await this.log(
+      ws,
+      clientId,
+      'drive.folder_linked',
+      `${await this.myName(ws)} ha collegato la cartella Drive di ${client?.name}`,
+      { type: 'client', id: clientId },
+    );
+    this.emit(ws, 'clients', 'activity');
+  }
+
+  async createDriveStructure(ws: Id, clientId: Id): Promise<void> {
+    const c = await this.ctx(ws);
+    if (!(c.role === 'capo' || (c.role !== 'viewer' && this.assigned(c, clientId))))
+      throw new DataError('forbidden', 'Questo cliente non è assegnato a te.');
+    const folders = await this.store.clients.listDriveFolders(clientId);
+    const root = folders.find((x) => x.isRoot);
+    if (!root) throw new DataError('invalid', 'Collega prima la cartella Drive del cliente.');
+    const settings = await this.store.workspaces.getSettings(ws);
+    await ensureClientFolderStructure(
+      { drive: this.rt.drive, store: this.store.clients },
+      {
+        workspaceId: ws,
+        clientId,
+        rootFolderId: root.driveFolderId,
+        template: settings.folderTemplate,
+        actor: { type: 'person', userId: this.me() },
+      },
+    );
+    this.emit(ws, 'clients');
+  }
+
+  // ------------------------------------------------------------ Agenti
+  private launchBlockers(
+    c: Ctx,
+    entry: AgentCatalogEntry,
+    clientId: Id | null,
+    toggleOn: boolean | null,
+    needs: AgentConnectorNeed[],
+  ): string[] {
+    const out: string[] = [];
+    if (c.role === 'viewer') out.push('Il tuo ruolo (Viewer) è di sola lettura.');
+    if (entry.phase1 !== 'active') out.push(`${entry.name} è in arrivo: non è ancora attivo in Fase 1.`);
+    if (clientId) {
+      if (toggleOn === false) out.push(`${entry.name} è spento per questo cliente.`);
+      if (!this.assigned(c, clientId) && c.role !== 'capo') out.push('Questo cliente non è assegnato a te.');
+    }
+    for (const n of needs)
+      if (n.required && (n.light === 'grey' || n.light === 'red')) out.push(n.reason ?? `Manca ${n.name}.`);
+    return out;
+  }
+
+  /** Una "run" non ancora nata: il job in coda, con lo stato `queued`. */
+  private queuedRun(j: Job): Run {
+    return {
+      id: queuedRunId(j.id),
+      workspaceId: j.workspaceId,
+      agentSlug: j.agentSlug as string,
+      clientId: j.clientId,
+      automationId: j.automationId,
+      chainRunId: null,
+      jobId: j.id,
+      status: 'queued',
+      input: {},
+      launchedBy: j.createdBy,
+      deviceId: j.targetDeviceId,
+      promptVersionId: null,
+      modelUsage: [],
+      costEstimatedEur: 0,
+      costActualEur: null,
+      score: null,
+      attempts: 0,
+      error: null,
+      startedAt: null,
+      finishedAt: null,
+      durationMs: null,
+      createdAt: j.createdAt,
+    };
+  }
+
+  private async runViews(ws: Id, c: Ctx, limit = 60): Promise<RunView[]> {
+    const [runs, jobs, clients, devices] = await Promise.all([
+      this.store.runs.list(ws, { limit }),
+      this.queuedJobs(ws),
+      this.store.clients.list(ws),
+      this.devices(ws),
+    ]);
+    const viewOf = (run: Run): RunView => ({
+      run,
+      agent: catalogOf(run.agentSlug) as AgentCatalogEntry,
+      client: clients.find((x) => x.id === run.clientId) ?? null,
+      launcherName: run.launchedBy ? this.nameOf(c, run.launchedBy) : 'Programmata',
+      deviceName: devices.find((d) => d.id === run.deviceId)?.name ?? null,
+      jobId: run.jobId,
+    });
+    const queued = jobs
+      .filter((j) => !j.runId && j.agentSlug && catalogOf(j.agentSlug))
+      .map((j): RunView => viewOf(this.queuedRun(j)));
+    return [...queued, ...runs.map(viewOf)].sort((a, b) => b.run.createdAt.localeCompare(a.run.createdAt));
+  }
+
+  async getAgentDetail(ws: Id, slug: string, clientId: Id | null): Promise<AgentDetail> {
+    const c = await this.ctx(ws);
+    const entry = catalogOf(slug);
+    if (!entry) throw new DataError('not_found', 'Agente non trovato.');
+    const [views, lights, toggles, overrides, accounts, prompt, station] = await Promise.all([
+      this.runViews(ws, c, 80),
+      this.myLights(ws),
+      clientId ? this.store.clients.listAgentToggles(clientId) : Promise.resolve([]),
+      clientId ? this.store.clients.listAutomationOverrides(clientId) : Promise.resolve([]),
+      clientId ? this.store.clientExtras.listAccounts(clientId) : Promise.resolve(null),
+      this.store.agents.getActivePrompt(ws, slug),
+      this.stationOf(ws, entry),
+    ]);
+    const runs = views.filter((r) => r.run.agentSlug === slug);
+    const real = runs.filter((r) => r.run.status !== 'queued');
+    const agentOn = clientId ? (toggles.find((t) => t.agentSlug === slug)?.enabled ?? false) : null;
+    const now = new Date();
+    const automations = automationsOf(slug).map((automation) => {
+      const o = clientId ? overrides.find((x) => x.automationId === automation.id) : null;
+      const eff = clientId ? (agentOn ? (o ? o.enabled : automationDefault(automation)) : false) : null;
+      const next =
+        automation.trigger.type === 'schedule' && automation.phase1 === 'active'
+          ? nextCronRun(automation.trigger.cron, now)
+          : null;
+      return {
+        automation,
+        enabledForClient: eff,
+        lastRun: real.find((r) => r.run.automationId === automation.id)?.run ?? null,
+        nextRunAt: next ? next.toISOString() : null,
+      };
+    });
+    const scores = real.map((r) => r.run.score).filter((s): s is number => s != null);
+    const usageMap = new Map<string, UsageRow>();
+    for (const r of real)
+      for (const u of r.run.modelUsage) {
+        const tier = tierOf(u.model);
+        const row = usageMap.get(tier) ?? {
+          tier,
+          runs: 0,
+          inputTokens: 0,
+          outputTokens: 0,
+          durationMs: 0,
+          costEur: 0,
+          phases: [],
+        };
+        row.runs += 1;
+        row.inputTokens += u.inputTokens;
+        row.outputTokens += u.outputTokens;
+        row.durationMs += u.durationMs;
+        const [pi, po] = PRICE_EUR_PER_MTOK[tier];
+        row.costEur += (u.inputTokens * pi + u.outputTokens * po) / 1_000_000;
+        if (!row.phases.includes(u.phase)) row.phases.push(u.phase);
+        usageMap.set(tier, row);
+      }
+    const o = optionsFor(slug);
+    const needs = this.needs(entry, lights, accounts ? accounts.map((a) => a.service) : null);
+    return {
+      station,
+      automations,
+      optionsSchema: o.schema,
+      optionValues: this.rt.getOptions(ws, slug) ?? o.values,
+      runs: runs.slice(0, 12),
+      prompt: prompt
+        ? { version: `v${prompt.version}`, updatedAt: prompt.createdAt, text: prompt.body }
+        : {
+            version: '—',
+            updatedAt: new Date().toISOString(),
+            text: 'Nessun prompt installato per questo agente.',
+          },
+      score: {
+        average: scores.length ? scores.reduce((a, b) => a + b, 0) / scores.length : null,
+        count: scores.length,
+      },
+      usage: [...usageMap.values()],
+      connectors: needs,
+      launchBlockers: this.launchBlockers(c, entry, clientId, agentOn, needs),
+      canEditOptions: c.role !== 'viewer',
+      canToggle: !!clientId && (c.role === 'capo' || (c.role === 'manager' && this.assigned(c, clientId))),
+    };
+  }
+
+  async saveAgentOptions(ws: Id, slug: string, values: JsonObject): Promise<void> {
+    const c = await this.ctx(ws);
+    if (c.role === 'viewer')
+      throw new DataError('forbidden', 'Il ruolo Viewer non può modificare le opzioni.');
+    // solo agenti del catalogo: lo slug diventa una chiave di `workspace/web-state.json`
+    if (!catalogOf(slug)) throw new DataError('not_found', 'Agente non trovato.');
+    this.rt.setOptions(ws, slug, pruneOptions(optionsFor(slug).schema, values));
+  }
+
+  async launchAgent(
+    ws: Id,
+    input: { agentSlug: string; clientId: Id | null; automationId?: string },
+  ): Promise<AgentLaunchResult> {
+    const c = await this.ctx(ws);
+    const me = this.me();
+    const entry = catalogOf(input.agentSlug);
+    if (!entry) throw new DataError('not_found', 'Agente non trovato.');
+    const [lights, toggles, accounts] = await Promise.all([
+      this.myLights(ws),
+      input.clientId ? this.store.clients.listAgentToggles(input.clientId) : Promise.resolve([]),
+      input.clientId ? this.store.clientExtras.listAccounts(input.clientId) : Promise.resolve(null),
+    ]);
+    const needs = this.needs(entry, lights, accounts ? accounts.map((a) => a.service) : null);
+    const toggleOn = input.clientId
+      ? (toggles.find((t) => t.agentSlug === entry.slug)?.enabled ?? false)
+      : null;
+    const blockers = this.launchBlockers(c, entry, input.clientId, toggleOn, needs);
+    if (blockers.length) throw new DataError('blocked', blockers[0] as string);
+    const opt = optionsFor(entry.slug);
+    const saved = this.rt.getOptions(ws, entry.slug) ?? opt.values;
+    const errs = Object.values(validateOptions(opt.schema, saved));
+    if (errs.length) throw new DataError('invalid', `Opzioni non valide: ${errs[0]}`);
+
+    // Senza un'automazione indicata: la prima a richiesta, o la prima attiva che prepara una bozza o un'azione.
+    const autos = automationsOf(entry.slug).filter((a) => a.phase1 === 'active');
+    const automationId =
+      input.automationId ??
+      autos.find((a) => a.trigger.type === 'manual')?.id ??
+      autos.find((a) => a.level !== 'read')?.id ??
+      autos[0]?.id;
+    // Il job lo prende il computer di chi lancia: la run porta il suo nome, come richiedono le RLS di `runs`.
+    const device = await this.myDevice(ws);
+    const launch = await this.rt.launcher(me).launch(
+      {
+        workspaceId: ws,
+        agentSlug: entry.slug,
+        clientId: input.clientId,
+        automationId: automationId ?? null,
+        options: saved,
+        targetDeviceId: device?.id ?? null,
+      },
+      me,
+    );
+    this.emit(ws, 'agents', 'runs');
+    return launch;
+  }
+
+  // ------------------------------------------------------------ Approvazioni
+  private async feedbackRows(ws: Id): Promise<Feedback[]> {
+    return parseRows(
+      Feedback,
+      await this.gw.select('feedback', { where: [f.eq('workspace_id', ws)] }),
+      numerics('value'),
+    );
+  }
+
+  private draftView(
+    d: Draft,
+    c: Ctx,
+    extra: {
+      clients: Client[];
+      votes: Feedback[];
+      spend: { capEur: number; spentMonthEur: number } | null;
+    },
+  ): DraftView {
+    const agent = catalogOf(d.agentSlug) as AgentCatalogEntry;
+    const canDecide = canDecideDraft(c.role, d, this.assigned(c, d.clientId));
+    const lockedByOther =
+      !!d.lockedBy &&
+      d.lockedBy !== this.userId &&
+      !!d.lockedUntil &&
+      new Date(d.lockedUntil).getTime() > Date.now();
+    let reason: string | null = null;
+    if (!canDecide) {
+      if (c.role === 'viewer') reason = 'Il ruolo Viewer è di sola lettura.';
+      else if (c.role === 'operatore') reason = 'Gli Operatori preparano le bozze ma non le approvano.';
+      else if (d.requiresCapo)
+        reason =
+          d.level === 'spend'
+            ? 'Le spese le approva solo il Capo.'
+            : 'Le pubblicazioni le approva solo il Capo.';
+      else reason = 'Il cliente non è assegnato a te.';
+    }
+    const action = this.rt.registry.get(d.agentSlug)?.manifest.actions.find((a) => a.id === d.actionId);
+    const executionMode: NonNullable<DraftView['executionMode']> =
+      d.level === 'draft' || d.level === 'read'
+        ? 'none'
+        : Array.isArray(action?.mcpOperations)
+          ? action.mcpOperations.length === 0
+            ? 'manual'
+            : 'mcp'
+          : 'simulated';
+    let spend: DraftView['spend'] = null;
+    if (d.level === 'spend' && extra.spend) {
+      const dec = costsSpendPolicy.decide({
+        kind: 'image',
+        estimatedEur: d.estimatedCostEur,
+        unverified: true,
+        workspaceCapEur: extra.spend.capEur,
+        spentThisMonthEur: extra.spend.spentMonthEur,
+      });
+      spend = { ...extra.spend, mode: dec.mode, reasons: dec.reasons };
+    }
+    return {
+      draft: d,
+      agent,
+      client: extra.clients.find((x) => x.id === d.clientId) ?? null,
+      producedBy: d.createdBy ? this.nameOf(c, d.createdBy) : agent.name,
+      decidedByName: d.decidedBy ? this.nameOf(c, d.decidedBy) : null,
+      lockedByName: lockedByOther ? this.nameOf(c, d.lockedBy) : null,
+      lockedByOther,
+      canDecide,
+      cannotDecideReason: reason,
+      vote: extra.votes.find((v) => v.draftId === d.id && v.givenBy === this.userId)?.value ?? null,
+      spend,
+      executionMode,
+      canMarkDone:
+        executionMode === 'manual' &&
+        (d.status === 'approved' || d.status === 'edited' || d.status === 'failed') &&
+        canDecide,
+    };
+  }
+
+  private async draftExtra(ws: Id) {
+    const [clients, feedback, settings] = await Promise.all([
+      this.store.clients.list(ws),
+      this.feedbackRows(ws),
+      this.store.workspaces.getSettings(ws),
+    ]);
+    const spentMonthEur = await this.store.costs.monthTotalEur(ws, romeMonth(new Date()));
+    return {
+      clients,
+      votes: feedback.filter((x) => x.type === 'vote'),
+      spend: { capEur: settings.monthlySpendCapEur, spentMonthEur },
+    };
+  }
+
+  async listDrafts(ws: Id): Promise<DraftView[]> {
+    const c = await this.ctx(ws);
+    const [drafts, extra] = await Promise.all([this.store.drafts.list(ws), this.draftExtra(ws)]);
+    const order = { pending: 0, edited: 1, approved: 1, failed: 1, rejected: 2, executed: 2 } as const;
+    return drafts
+      .map((d) => this.draftView(d, c, extra))
+      .sort(
+        (a, b) =>
+          order[a.draft.status] - order[b.draft.status] || b.draft.createdAt.localeCompare(a.draft.createdAt),
+      );
+  }
+
+  decideDraft(ws: Id, draftId: Id, decision: DraftDecision): Promise<DraftView> {
+    // in serie per bozza: due approvazioni contemporanee non scrivono due feedback e due voci nel feed
+    return this.rt.serial(`draft:${draftId}`, () => this.decideDraftNow(ws, draftId, decision));
+  }
+
+  private async decideDraftNow(ws: Id, draftId: Id, decision: DraftDecision): Promise<DraftView> {
+    const c = await this.ctx(ws);
+    const me = this.me();
+    const d0 = await this.store.drafts.get(draftId);
+    if (!d0 || d0.workspaceId !== ws) throw new DataError('not_found', 'Bozza non trovata.');
+    const extra = await this.draftExtra(ws);
+    const v = this.draftView(d0, c, extra);
+    if (!v.canDecide)
+      throw new DataError('forbidden', v.cannotDecideReason ?? 'Non puoi decidere questa bozza.');
+    if (d0.status !== 'pending') throw new DataError('conflict', 'Questa bozza è già stata decisa.');
+    if (v.lockedByOther) throw new DataError('conflict', `${v.lockedByName} sta modificando questa bozza.`);
+    if (decision.action === 'edit') this.assertMcpConsistent(decision.payload);
+    if (decision.action === 'reject' && !decision.reason.trim())
+      throw new DataError('invalid', 'Il rifiuto richiede un motivo: serve ad Alfred per imparare.');
+
+    let d: Draft;
+    let verb = 'approvato';
+    let fb: 'approved_first_try' | 'edited' | 'rejected' = 'approved_first_try';
+    if (decision.action === 'approve') d = await this.store.drafts.decide(draftId, { status: 'approved' });
+    else if (decision.action === 'reject') {
+      d = await this.store.drafts.decide(draftId, { status: 'rejected', reason: decision.reason.trim() });
+      verb = 'rifiutato';
+      fb = 'rejected';
+    } else {
+      // il diff unificato lo calcola il DataStore
+      d = await this.store.drafts.decide(draftId, {
+        status: 'edited',
+        payload: decision.payload as Draft['payload'],
+      });
+      verb = 'modificato e approvato';
+      fb = 'edited';
+    }
+    await this.store.learning.addFeedback({
+      workspaceId: ws,
+      runId: d.runId,
+      draftId: d.id,
+      type: fb,
+      value: null,
+      diff: d.diff,
+      reason: d.decisionReason,
+      kpi: null,
+      givenBy: me,
+    });
+    const agent = catalogOf(d.agentSlug);
+    await this.log(
+      ws,
+      d.clientId,
+      `draft.${d.status}`,
+      `${await this.myName(ws)} ha ${verb} la bozza di ${agent?.name}: ${d.title}`,
+      { type: 'draft', id: d.id },
+    );
+    // Azione simulata: parte una sola volta (presa in carico atomica nel DataStore, chiave = id della bozza).
+    if (d.status !== 'rejected' && this.rt.hasHandler(d.agentSlug, d.actionId)) {
+      try {
+        await this.rt.executeDraft(d.id, me);
+      } catch (e) {
+        await this.log(
+          ws,
+          d.clientId,
+          'draft.execution_failed',
+          `Esecuzione non riuscita per "${d.title}": ${e instanceof Error ? e.message : String(e)}`,
+          { type: 'draft', id: d.id },
+        );
+      }
+    }
+    this.emit(ws, 'drafts', 'agents', 'wall', 'activity', 'memory', 'clients');
+    const fresh = (await this.store.drafts.get(draftId)) as Draft;
+    return this.draftView(fresh, c, await this.draftExtra(ws));
+  }
+
+  /**
+   * Il testo mostrato a chi approva (`testo`) e quello della chiamata `mcp` (SMS: `params.body.message`) devono
+   * coincidere: la guardia delle azioni rifiuta l'esecuzione se differiscono.
+   */
+  private assertMcpConsistent(payload: unknown): void {
+    const p = payload as { testo?: unknown; mcp?: { params?: { body?: { message?: unknown } } } } | null;
+    const msg = p?.mcp?.params?.body?.message;
+    if (typeof msg === 'string' && typeof p?.testo === 'string' && msg !== p.testo)
+      throw new DataError(
+        'invalid',
+        'Il testo dell’SMS e il testo della chiamata mcp non coincidono: la guardia delle azioni non farebbe partire l’invio. Correggi entrambi con lo stesso testo.',
+      );
+  }
+
+  /**
+   * Azione manuale fatta a mano ("Segna come fatto"): presa in carico atomica e esito, una volta sola, **come la
+   * persona** (le funzioni del database verificano che operi sul cliente e che la presa in carico sia sua).
+   */
+  markDraftDone(ws: Id, draftId: Id): Promise<DraftView> {
+    return this.rt.serial(`draft:${draftId}`, () => this.markDraftDoneNow(ws, draftId));
+  }
+
+  private async markDraftDoneNow(ws: Id, draftId: Id): Promise<DraftView> {
+    const c = await this.ctx(ws);
+    const d = await this.store.drafts.get(draftId);
+    if (!d || d.workspaceId !== ws) throw new DataError('not_found', 'Bozza non trovata.');
+    const extra = await this.draftExtra(ws);
+    const v = this.draftView(d, c, extra);
+    if (v.executionMode !== 'manual') throw new DataError('invalid', 'Questa azione non è manuale.');
+    if (!v.canDecide)
+      throw new DataError('forbidden', v.cannotDecideReason ?? 'Non puoi segnarla come fatta.');
+    if (d.status === 'executed') throw new DataError('conflict', 'È già stata segnata come fatta.');
+    if (d.status !== 'approved' && d.status !== 'edited' && d.status !== 'failed')
+      throw new DataError('conflict', 'Prima la bozza va approvata.');
+    const me = this.me();
+    const claimed = await this.store.drafts.claimExecution(draftId);
+    if (!claimed) throw new DataError('conflict', 'È già stata segnata come fatta o è in corso.');
+    const attempt = claimed.executionAttempts ?? 0;
+    try {
+      await this.store.drafts.markExecuted(draftId, {
+        attempt,
+        ok: true,
+        executionResult: { manuale: true, confermataDa: me, confermataIl: new Date().toISOString() },
+      });
+    } catch (e) {
+      // la presa in carico non resta appesa per 5 minuti se l'esito non si registra
+      await this.store.drafts.releaseExecution(draftId, attempt).catch(() => undefined);
+      throw e;
+    }
+    await this.log(
+      ws,
+      d.clientId,
+      'draft.executed',
+      `${await this.myName(ws)} ha segnato come fatta a mano: ${d.title}`,
+      { type: 'draft', id: d.id },
+    );
+    this.emit(ws, 'drafts', 'agents', 'wall', 'activity');
+    const fresh = (await this.store.drafts.get(draftId)) as Draft;
+    return this.draftView(fresh, c, await this.draftExtra(ws));
+  }
+
+  async voteDraft(ws: Id, draftId: Id, vote: number): Promise<void> {
+    const c = await this.ctx(ws);
+    if (c.role === 'viewer') throw new DataError('forbidden', 'Il ruolo Viewer è di sola lettura.');
+    if (!Number.isInteger(vote) || vote < 1 || vote > 5)
+      throw new DataError('invalid', 'Il voto va da 1 a 5.');
+    const d = await this.store.drafts.get(draftId);
+    if (!d || d.workspaceId !== ws) throw new DataError('not_found', 'Bozza non trovata.');
+    // un solo voto per persona e bozza: si sostituisce quello precedente
+    await this.gw.delete('feedback', [
+      f.eq('draft_id', draftId),
+      f.eq('type', 'vote'),
+      f.eq('given_by', this.me()),
+    ]);
+    await this.store.learning.addFeedback({
+      workspaceId: ws,
+      runId: null,
+      draftId,
+      type: 'vote',
+      value: vote,
+      diff: null,
+      reason: null,
+      kpi: null,
+      givenBy: this.me(),
+    });
+    this.emit(ws, 'drafts', 'memory');
+  }
+
+  /** Lock morbido (90 s): chiamarlo di nuovo mentre si scrive lo rinnova. */
+  async lockDraft(ws: Id, draftId: Id, locked: boolean): Promise<void> {
+    await this.ctx(ws);
+    const me = this.me();
+    const dev = await this.myDevice(ws);
+    const collab = new Collaboration(this.store, { workspaceId: ws, userId: me, deviceId: dev?.id ?? null });
+    const d = await this.store.drafts.get(draftId);
+    if (!d || d.workspaceId !== ws) throw new DataError('not_found', 'Bozza non trovata.');
+    try {
+      if (!locked) {
+        if (d.lockedBy === me) await collab.endEditing(draftId);
+      } else if (d.lockedBy === me && d.lockedUntil && new Date(d.lockedUntil).getTime() > Date.now())
+        await collab.renewEditing(draftId);
+      else await collab.beginEditing(draftId);
+    } catch (e) {
+      if (locked) {
+        const who = await collab.whoIsEditing(draftId);
+        if (who && who.userId !== me)
+          throw new DataError('conflict', `${who.displayName} sta modificando questa bozza.`);
+      }
+      throw e;
+    }
+    this.emit(ws, 'drafts', 'presence');
+  }
+
+  // ------------------------------------------------------------ Live
+  async listRuns(ws: Id): Promise<RunView[]> {
+    const c = await this.ctx(ws);
+    return this.runViews(ws, c);
+  }
+
+  async getRun(ws: Id, runId: Id): Promise<RunView> {
+    const c = await this.ctx(ws);
+    const jobId = jobIdOfQueuedRun(runId);
+    let id = runId;
+    if (jobId) {
+      const job = await this.store.jobs.get(jobId);
+      if (!job) throw new DataError('not_found', 'Run non trovata.');
+      if (job.runId) id = job.runId;
+      else {
+        const v = (await this.runViews(ws, c)).find((x) => x.run.id === runId);
+        if (v) return v;
+        throw new DataError('not_found', 'Run non trovata.');
+      }
+    }
+    const run = await this.store.runs.get(id);
+    if (!run || run.workspaceId !== ws) throw new DataError('not_found', 'Run non trovata.');
+    const [clients, devices] = await Promise.all([this.store.clients.list(ws), this.devices(ws)]);
+    return {
+      run,
+      agent: catalogOf(run.agentSlug) as AgentCatalogEntry,
+      client: clients.find((x) => x.id === run.clientId) ?? null,
+      launcherName: run.launchedBy ? this.nameOf(c, run.launchedBy) : 'Programmata',
+      deviceName: devices.find((d) => d.id === run.deviceId)?.name ?? null,
+      jobId: run.jobId,
+    };
+  }
+
+  async listRunEvents(ws: Id, runId: Id): Promise<RunEvent[]> {
+    await this.ctx(ws);
+    if (jobIdOfQueuedRun(runId)) return [];
+    const rows = await this.gw.select('run_events', {
+      where: [f.eq('workspace_id', ws), f.eq('run_id', runId)],
+      order: [{ column: 'seq' }],
+    });
+    return parseRows(RunEvent, rows);
+  }
+
+  async stopRun(ws: Id, runId: Id): Promise<void> {
+    const c = await this.ctx(ws);
+    if (c.role === 'viewer') throw new DataError('forbidden', 'Il ruolo Viewer non può fermare le run.');
+    // come `private.can_operate`: il Capo, oppure chi ha il cliente assegnato (o una run senza cliente)
+    const canOperate = (clientId: Id | null) => c.role === 'capo' || this.assigned(c, clientId);
+    const jobId = jobIdOfQueuedRun(runId);
+    if (jobId) {
+      const job = await this.store.jobs.get(jobId);
+      if (!job || job.workspaceId !== ws) throw new DataError('not_found', 'Run non trovata.');
+      if (job.runId) return this.stopRun(ws, job.runId);
+      if (!canOperate(job.clientId)) throw new DataError('forbidden', 'Questo cliente non è assegnato a te.');
+      await this.store.jobs.cancel(jobId);
+      this.emit(ws, 'runs', 'agents');
+      return;
+    }
+    const run = await this.store.runs.get(runId);
+    // il workspace va controllato: l'arresto in memoria (`rt.stopRun`) non passa dalle RLS
+    if (!run || run.workspaceId !== ws) throw new DataError('not_found', 'Run non trovata.');
+    if (!canOperate(run.clientId)) throw new DataError('forbidden', 'Questo cliente non è assegnato a te.');
+    if (run.status !== 'running') throw new DataError('conflict', 'La run non è più in corso.');
+    const stopped = this.rt.stopRun(runId);
+    if (!stopped)
+      // run rimasta "in corso" dopo un riavvio del server: la si chiude a mano
+      await this.store.runs.update(runId, { status: 'cancelled', finishedAt: new Date().toISOString() });
+    const agent = catalogOf(run.agentSlug);
+    await this.log(
+      ws,
+      run.clientId,
+      'run.cancelled',
+      `${await this.myName(ws)} ha fermato la run di ${agent?.name}`,
+      { type: 'run', id: runId },
+    );
+    this.emit(ws, 'runs', 'agents', 'activity');
+  }
+
+  // ------------------------------------------------------------ Connessioni e costi
+  private connectorView(
+    id: string,
+    c: Ctx,
+    all: ConnectorStatuses,
+    settings: WorkspaceSettings,
+  ): ConnectorView {
+    const meta = CONNECTOR_META.find((x) => x.id === id) as (typeof CONNECTOR_META)[number];
+    const mine = all.filter((s) => s.userId === this.userId);
+    const lights = this.lights(mine);
+    const st = mine.find((s) => s.connectorId === id);
+    const expected = settings.expectedAgencyAccounts[id]?.label ?? null;
+    const accountLabel = st?.accountLabel ?? null;
+    const light = lights[id] ?? 'grey';
+    const mismatch = !!expected && !!accountLabel && accountLabel !== expected;
+    return {
+      id,
+      name: meta.name,
+      service: meta.service,
+      ownership: meta.ownership,
+      statusBar: meta.statusBar,
+      light: mismatch && light === 'green' ? 'yellow' : light,
+      accountLabel,
+      latencyMs: st?.latencyMs ?? null,
+      detail: mismatch
+        ? `Account diverso da quello atteso (${expected}).`
+        : (st?.detail ?? (light === 'grey' ? 'Non collegato' : null)),
+      lastCheckedAt: st?.lastCheckedAt ?? null,
+      expectedAccount: expected,
+      accountMismatch: mismatch,
+      people:
+        meta.ownership === 'app'
+          ? []
+          : c.members.map((m) => {
+              const s = all.find((x) => x.userId === m.userId && x.connectorId === id);
+              return {
+                name: m.displayName,
+                light: (s?.light ?? 'grey') as Light,
+                accountLabel: s?.accountLabel ?? (s ? m.displayName : null),
+              };
+            }),
+      reach: DEMO_REACH[id] ?? [],
+    };
+  }
+
+  async listConnectors(ws: Id): Promise<ConnectorView[]> {
+    const c = await this.ctx(ws);
+    const [all, settings] = await Promise.all([
+      this.store.collaboration.listConnectorStatus(ws),
+      this.store.workspaces.getSettings(ws),
+    ]);
+    return CONNECTOR_META.map((m) => this.connectorView(m.id, c, all, settings));
+  }
+
+  /** Prova di un connettore: in modalità simulata conferma lo stato del computer di chi la lancia. */
+  async testConnector(ws: Id, id: Id): Promise<ConnectorView> {
+    const c = await this.ctx(ws);
+    if (!CONNECTOR_META.some((m) => m.id === id)) throw new DataError('not_found', 'Connettore non trovato.');
+    const me = this.me();
+    const dev = await this.myDevice(ws);
+    const own = (await this.store.collaboration.listConnectorStatus(ws, { userId: me })).find(
+      (s) => s.connectorId === id,
+    );
+    if (own && own.light !== 'grey')
+      await this.store.collaboration.upsertConnectorStatus({
+        workspaceId: ws,
+        userId: me,
+        deviceId: own.deviceId ?? dev?.id ?? null,
+        connectorId: id,
+        light: 'green',
+        accountLabel: own.accountLabel,
+        latencyMs: 180 + (id.length % 7) * 30,
+        detail: 'Test superato (simulato)',
+      });
+    this.emit(ws, 'connectors', 'wall');
+    const [all, settings] = await Promise.all([
+      this.store.collaboration.listConnectorStatus(ws),
+      this.store.workspaces.getSettings(ws),
+    ]);
+    return this.connectorView(id, c, all, settings);
+  }
+
+  async getCosts(ws: Id): Promise<CostsSnapshot> {
+    const c = await this.ctx(ws);
+    const [settings, rows, runs, clients, drafts] = await Promise.all([
+      this.store.workspaces.getSettings(ws),
+      this.gw.select('cost_ledger', {
+        where: [f.eq('workspace_id', ws)],
+        order: [{ column: 'created_at', desc: true }],
+        limit: 200,
+      }),
+      this.store.runs.list(ws, { limit: 200 }),
+      this.store.clients.list(ws),
+      this.store.drafts.list(ws, { status: ['pending'] }),
+    ]);
+    const costs = parseRows(CostEntry, rows, numerics('units', 'costEstimatedEur', 'costActualEur'));
+    const entries: CostView[] = costs.map((entry) => ({
+      entry,
+      clientName: clients.find((x) => x.id === entry.clientId)?.name ?? null,
+      userName: entry.userId ? this.nameOf(c, entry.userId) : null,
+      serviceName: connectorName(entry.service),
+    }));
+    const byService = new Map<string, number>();
+    for (const e of costs)
+      byService.set(e.service, (byService.get(e.service) ?? 0) + (e.costActualEur ?? e.costEstimatedEur));
+    const ai = new Map<
+      'opus' | 'sonnet' | 'haiku',
+      { inputTokens: number; outputTokens: number; eur: number }
+    >();
+    for (const r of runs)
+      for (const u of r.modelUsage) {
+        const t = tierOf(u.model);
+        const row = ai.get(t) ?? { inputTokens: 0, outputTokens: 0, eur: 0 };
+        row.inputTokens += u.inputTokens;
+        row.outputTokens += u.outputTokens;
+        row.eur +=
+          (u.inputTokens * PRICE_EUR_PER_MTOK[t][0] + u.outputTokens * PRICE_EUR_PER_MTOK[t][1]) / 1_000_000;
+        ai.set(t, row);
+      }
+    return {
+      capEur: settings.monthlySpendCapEur,
+      spentMonthEur: await this.store.costs.monthTotalEur(ws, romeMonth(new Date())),
+      entries,
+      byService: [...byService]
+        .map(([service, eur]) => ({ service, name: connectorName(service), eur }))
+        .sort((a, b) => b.eur - a.eur),
+      aiByModel: [...ai].map(([tier, v]) => ({ tier, ...v })),
+      pending: drafts
+        .filter((d) => d.estimatedCostEur)
+        .map((d) => ({
+          draftId: d.id,
+          title: d.title,
+          eur: d.estimatedCostEur as number,
+          agentName: catalogOf(d.agentSlug)?.name ?? d.agentSlug,
+        })),
+    };
+  }
+
+  // ------------------------------------------------------------ Memoria e apprendimento
+  async listMemory(ws: Id, q?: { text?: string; scope?: MemoryEntry['scope'] }): Promise<MemoryEntry[]> {
+    await this.ctx(ws);
+    const rows = await this.gw.select('memory_entries', {
+      where: [f.eq('workspace_id', ws), f.eq('status', 'active')],
+      order: [{ column: 'updated_at', desc: true }],
+    });
+    const t = q?.text?.trim().toLowerCase();
+    return parseRows(MemoryEntry, rows, numerics('confidence')).filter(
+      (m) =>
+        (!q?.scope || m.scope === q.scope) &&
+        (!t || `${m.title} ${m.body} ${m.tags.join(' ')}`.toLowerCase().includes(t)),
+    );
+  }
+
+  async getLearning(ws: Id): Promise<LearningSnapshot> {
+    await this.ctx(ws);
+    const [lessons, feedback] = await Promise.all([
+      this.store.learning.listLessons(ws),
+      this.feedbackRows(ws),
+    ]);
+    const votes = feedback.filter((x) => x.type === 'vote' && x.value != null).map((x) => x.value as number);
+    return {
+      lessons,
+      feedback: {
+        total: feedback.length,
+        approvedFirstTry: feedback.filter((x) => x.type === 'approved_first_try').length,
+        edited: feedback.filter((x) => x.type === 'edited').length,
+        rejected: feedback.filter((x) => x.type === 'rejected').length,
+        averageVote: votes.length ? votes.reduce((a, b) => a + b, 0) / votes.length : null,
+      },
+      // gli esperimenti sui prompt non hanno ancora una tabella: nessuno in modalità simulata
+      experiments: [],
+    };
+  }
+
+  async decideLesson(ws: Id, lessonId: Id, status: Lesson['status']): Promise<void> {
+    const c = await this.ctx(ws);
+    if (c.role !== 'capo' && c.role !== 'manager')
+      throw new DataError('forbidden', 'Solo Capo e Manager decidono le lezioni.');
+    if (status === 'proposed') throw new DataError('invalid', 'Una lezione si può solo attivare o ritirare.');
+    const lesson = (await this.store.learning.listLessons(ws)).find((l) => l.id === lessonId);
+    if (!lesson) throw new DataError('not_found', 'Lezione non trovata.');
+    if (lesson.status === 'retired')
+      throw new DataError(
+        'conflict',
+        'Una lezione ritirata non si riattiva: se serve, Alfred la propone di nuovo.',
+      );
+    await this.store.learning.decideLesson(lessonId, status);
+    await this.log(
+      ws,
+      lesson.clientId,
+      `lesson.${status}`,
+      `${await this.myName(ws)} ha ${status === 'active' ? 'attivato' : 'ritirato'} una lezione di Alfred`,
+      { type: 'lesson', id: lessonId },
+    );
+    this.emit(ws, 'memory', 'activity');
+  }
+
+  // ------------------------------------------------------------ Team
+  async getTeam(ws: Id): Promise<TeamSnapshot> {
+    const c = await this.ctx(ws);
+    const [settings, devices, clients, presence] = await Promise.all([
+      this.store.workspaces.getSettings(ws),
+      this.devices(ws),
+      this.store.clients.list(ws),
+      this.store.collaboration.listPresence(ws),
+    ]);
+    const now = Date.now();
+    return {
+      members: c.members.map((member) => ({
+        member,
+        assignedClientIds: c.assignments.filter((a) => a.userId === member.userId).map((a) => a.clientId),
+        online:
+          member.userId === this.userId ||
+          presence.some(
+            (p) =>
+              p.userId === member.userId &&
+              now - new Date(p.lastSeenAt).getTime() < PRESENCE_ONLINE_SECONDS * 1000,
+          ),
+      })),
+      // gli inviti passano da Supabase Auth: in modalità simulata non ci sono inviti in sospeso
+      invites: [],
+      settings,
+      devices,
+      clients: clients.map((x) => ({ id: x.id, name: x.name })),
+      canManage: c.role === 'capo',
+    };
+  }
+
+  private async requireCapo(ws: Id): Promise<Ctx> {
+    const c = await this.ctx(ws);
+    if (c.role !== 'capo')
+      throw new DataError('forbidden', 'Solo il Capo può modificare team e impostazioni.');
+    return c;
+  }
+
+  async inviteMember(ws: Id, _email: string, _role: MemberRole): Promise<void> {
+    await this.requireCapo(ws);
+    throw new DataError(
+      'blocked',
+      'Gli inviti passano da Supabase Auth: in modalità simulata il team è quello del seed demo.',
+    );
+  }
+
+  async setMemberRole(ws: Id, userId: Id, role: MemberRole): Promise<void> {
+    const c = await this.requireCapo(ws);
+    const m = c.members.find((x) => x.userId === userId);
+    if (!m) throw new DataError('not_found', 'Persona non trovata.');
+    if (m.role === 'capo' && c.members.filter((x) => x.role === 'capo').length === 1 && role !== 'capo')
+      throw new DataError('conflict', 'Serve almeno un Capo nel workspace.');
+    await this.gw.update('members', [f.eq('workspace_id', ws), f.eq('user_id', userId)], { role });
+    this.emit(ws, 'settings', 'presence');
+  }
+
+  async setAssignments(ws: Id, userId: Id, clientIds: Id[]): Promise<void> {
+    await this.requireCapo(ws);
+    await this.gw.delete('client_assignments', [f.eq('workspace_id', ws), f.eq('user_id', userId)]);
+    if (clientIds.length)
+      await this.gw.insert(
+        'client_assignments',
+        clientIds.map((clientId) => ({ workspace_id: ws, client_id: clientId, user_id: userId })),
+      );
+    this.emit(ws, 'settings', 'clients');
+  }
+
+  async updateSettings(
+    ws: Id,
+    patch: Partial<Omit<WorkspaceSettings, 'workspaceId' | 'updatedAt'>>,
+  ): Promise<WorkspaceSettings> {
+    await this.requireCapo(ws);
+    if (
+      patch.monthlySpendCapEur != null &&
+      (!Number.isFinite(patch.monthlySpendCapEur) || patch.monthlySpendCapEur < 0)
+    )
+      throw new DataError('invalid', 'Il tetto di spesa non può essere negativo.');
+    const s = await this.store.workspaces.updateSettings(ws, patch);
+    await this.log(
+      ws,
+      null,
+      'settings.updated',
+      `${await this.myName(ws)} ha aggiornato le impostazioni del workspace`,
+      null,
+    );
+    this.emit(ws, 'settings', 'wall', 'activity');
+    return s;
+  }
+}

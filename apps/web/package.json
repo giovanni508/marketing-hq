@@ -5,21 +5,26 @@
   "type": "module",
   "description": "La Caverna (Next.js App Router): UI di HQ Lab su dati finti tipizzati dai contratti",
   "scripts": {
-    "dev": "next dev -p 3100",
+    "dev": "next dev -p 3100 -H 127.0.0.1",
     "build": "next build",
     "start": "next start -p 3100",
-    "typecheck": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.server.json",
     "lint": "biome check .",
     "screenshots": "node scripts/screenshots.mjs",
     "sync-assets": "node scripts/sync-assets.mjs",
-    "test": "vitest run --passWithNoTests"
+    "test": "vitest run --passWithNoTests",
+    "sim:reset": "node scripts/sim-reset.mjs"
   },
   "dependencies": {
+    "@electric-sql/pglite": "0.6.3",
     "@fontsource-variable/geist": "^5.3.1",
     "@fontsource-variable/geist-mono": "^5.3.1",
     "@fontsource/dela-gothic-one": "^5.3.1",
     "@hq/connectors": "workspace:*",
     "@hq/core": "workspace:*",
+    "@hq/costs": "workspace:*",
+    "@hq/db": "workspace:*",
+    "@hq/drive": "workspace:*",
     "@hq/ui": "workspace:*",
     "@phosphor-icons/react": "^2.1.10",
     "@react-three/drei": "10.7.9",
@@ -30,7 +35,8 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "thinking-orbs": "0.3.2",
-    "three": "0.187.0"
+    "three": "0.187.0",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "4.3.5",

@@ -370,8 +370,10 @@ export class Runner {
       let confirmedBy: Id | null = null;
       if (req.spendConfirmedBy) {
         // lancio diretto: conferma solo di chi lancia (non basta indicare l'id del Capo); nei job la conferma è
-        // già legata a chi li ha messi in coda (`createRunnerHandler`)
-        const sameAsLauncher = req.launchedBy ? req.spendConfirmedBy === req.launchedBy : req.jobId != null;
+        // legata a chi li ha messi in coda: si rilegge il job (un id di job qualunque non basta)
+        const sameAsLauncher = req.launchedBy
+          ? req.spendConfirmedBy === req.launchedBy
+          : req.jobId != null && (await spendConfirmedByJob(store, req, req.spendConfirmedBy));
         if (!sameAsLauncher)
           throw new RunnerRefusal(
             'spend_confirmation_required',
@@ -1457,4 +1459,26 @@ export class Runner {
       }
     }
   }
+}
+
+/**
+ * La conferma di spesa di un lancio senza persona viene dal job: il job esiste nel workspace, per lo stesso agente e
+ * la stessa bozza, l'ha messo in coda il Capo che conferma e la conferma è nel suo payload (`createRunnerHandler`).
+ */
+async function spendConfirmedByJob(
+  store: HqStore,
+  req: Pick<LaunchRequest, 'workspaceId' | 'agentSlug' | 'jobId' | 'approvedDraftId'>,
+  confirmedBy: Id,
+): Promise<boolean> {
+  if (!req.jobId) return false;
+  const job = await store.jobs.get(req.jobId).catch(() => null);
+  if (!job) return false;
+  const p = (job.payload ?? {}) as { spendConfirmedBy?: unknown; approvedDraftId?: unknown };
+  return (
+    job.workspaceId === req.workspaceId &&
+    job.agentSlug === req.agentSlug &&
+    job.createdBy === confirmedBy &&
+    p.spendConfirmedBy === confirmedBy &&
+    (p.approvedDraftId ?? null) === (req.approvedDraftId ?? null)
+  );
 }

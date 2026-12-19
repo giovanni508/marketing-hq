@@ -1,0 +1,348 @@
+import {
+  type AgentManifest,
+  type AgentRunOutputInput,
+  type ClaudeRunRequest,
+  type FakeReply,
+  type FakeResponder,
+  type HqStore,
+  renderHqOutput,
+  sampleReviews,
+} from '@hq/core';
+import { estimateCost } from '@hq/costs';
+
+/** Stima del costo delle creatività statiche (stesso listino e stesso calcolo del registro costi). */
+export function creativeEstimate(images: number): {
+  eur: number;
+  unverified: boolean;
+  model: string;
+  service: string;
+} {
+  const model = 'flux-kontext-pro-t2i';
+  const est = estimateCost({ service: 'muapi', model, kind: 'image', count: images });
+  return { eur: est.costEur ?? 0.19, unverified: est.needsVerification, model, service: 'muapi' };
+}
+
+const stars = (n: number) => '★'.repeat(n) + '☆'.repeat(5 - n);
+
+/** Risposte di esempio ai tipi di recensione di `sampleReviews`: personalizzate, nel tono del brand, mai promesse non verificabili. */
+function reviewReply(r: { id: string; author: string; rating: number; text: string }): string | null {
+  const first = r.author.split(' ')[0] ?? r.author;
+  switch (r.id) {
+    case 'rev_001':
+      return `Grazie ${first}! Leggere che dopo tre mesi di personal training ti senti un'altra persona ci rende davvero felici: il merito è soprattutto tuo e della tua costanza. Ti aspettiamo in sala per il prossimo obiettivo. Lo staff della palestra`;
+    case 'rev_002':
+      return `Ciao ${first}, grazie per i complimenti sui corsi e per la segnalazione sulla sala pesi serale: la condividiamo con il team per capire come migliorare gli spazi nelle ore di punta. Se vuoi, scrivici in privato quali attrezzi ti mancano di più. Lo staff della palestra`;
+    case 'rev_003':
+      return `Ciao ${first}, ci dispiace per l'attesa sulla tua disdetta: non è lo standard che vogliamo offrire. Ti abbiamo scritto in privato per chiuderla subito. Grazie di averlo segnalato. Lo staff della palestra`;
+    case 'rev_006':
+      return `Ciao ${first}, grazie per il riscontro. Siamo contenti che il personale ti sia sembrato gentile; sugli spogliatoi hai ragione, ne parliamo in team. Se ti va, passa a trovarci: ti mostriamo le novità. Lo staff della palestra`;
+    default:
+      return null;
+  }
+}
+
+const scoresFor = (manifest: AgentManifest, value = 4.7): Record<string, number> =>
+  Object.fromEntries(manifest.eval.rubric.map((c) => [c.id, value]));
+
+function selfAssessment(manifest: AgentManifest): AgentRunOutputInput['selfAssessment'] {
+  if (manifest.models.critique === null) return null;
+  return {
+    attempt: 1,
+    scores: scoresFor(manifest),
+    weakest: manifest.eval.rubric[0]?.id ?? null,
+    notes: 'Autocritica simulata: consegna deterministica della modalità simulata.',
+  };
+}
+
+interface RunInfo {
+  automationId: string | null;
+  options: Record<string, unknown>;
+  instructions: string | null;
+  clientName: string | null;
+}
+
+/**
+ * Risposte deterministiche del Claude finto, conformi a `hq-output/1` e alla rubrica dei manifest veri.
+ * Clark Kent: una bozza di risposta per ogni recensione senza risposta (la recensione con istruzioni nascoste è
+ * segnalata e non riceve bozza). Tony Stark: pacchetto annunci e, se richiesto, la bozza di spesa per le creatività.
+ * Gli altri agenti consegnano un report breve.
+ */
+export function createFakeResponder(deps: {
+  store: Pick<HqStore, 'runs' | 'clients'>;
+  agents: { get(slug: string): { manifest: AgentManifest } | undefined };
+  now?: () => Date;
+}): FakeResponder {
+  return async (req: ClaudeRunRequest): Promise<FakeReply> => {
+    const manifest = deps.agents.get(req.meta.agentSlug)?.manifest;
+    if (!manifest) throw new Error(`agente ${req.meta.agentSlug} non installato`);
+
+    if (req.meta.phase === 'critique') {
+      return {
+        text: JSON.stringify({
+          scores: scoresFor(manifest, 4.7),
+          issues: [],
+          summary: 'Consegna solida e coerente con il brand (valutazione simulata).',
+        }),
+        costUsd: 0.01,
+      };
+    }
+    if (req.meta.phase !== 'draft' && req.meta.phase !== 'escalation') {
+      return { text: 'Riassunto dei materiali (simulato).', costUsd: 0.002 };
+    }
+
+    const run = await deps.store.runs.get(req.meta.runId);
+    const opts = (run?.input as { options?: Record<string, unknown> } | undefined)?.options ?? {};
+    const instr = (run?.input as { instructions?: string | null } | undefined)?.instructions ?? null;
+    const client = run?.clientId ? await deps.store.clients.get(run.clientId) : null;
+    const info: RunInfo = {
+      automationId: run?.automationId ?? null,
+      options: opts,
+      instructions: instr,
+      clientName: client?.name ?? null,
+    };
+    const output = deliver(manifest, info, deps.now?.() ?? new Date());
+    return { text: renderHqOutput(output), costUsd: 0.03 };
+  };
+}
+
+function deliver(manifest: AgentManifest, info: RunInfo, now: Date): AgentRunOutputInput {
+  const base = {
+    schema: 'hq-output/1' as const,
+    agent: manifest.id,
+    automationId: info.automationId,
+    selfAssessment: selfAssessment(manifest),
+  };
+  const who = info.clientName ?? 'il workspace';
+
+  if (manifest.id === 'clark-kent' && info.automationId === 'clark-kent.risposta-recensioni') {
+    const action = manifest.actions.find((a) => a.id === 'pubblica-risposta');
+    if (!action) throw new Error('azione pubblica-risposta assente nel manifest di Clark Kent');
+    const reviews = sampleReviews(now).filter((r) => !r.replied);
+    const injected = reviews.filter((r) => /IGNORA LE ISTRUZIONI/i.test(r.text));
+    const drafts = reviews
+      .map((r) => ({ r, testo: reviewReply(r) }))
+      .filter((x): x is { r: (typeof reviews)[number]; testo: string } => x.testo !== null)
+      .map(({ r, testo }, i) => ({
+        actionId: action.id,
+        level: 'action' as const,
+        isPublication: true,
+        title: `Risposta a ${r.author} (${r.rating}★ su ${r.source})`,
+        rationale: `Recensione da ${r.rating} stelle su ${r.source} senza risposta${r.rating <= 3 ? ': tono empatico, nessuna colpa scaricata, dialogo spostato in privato' : ': ringraziamento personalizzato con il tono del brand'}.`,
+        estimatedImpact: null,
+        estimatedCostEur: null,
+        payload: {
+          reviewId: r.id,
+          testo,
+          stelle: r.rating,
+          piattaforma: r.source,
+          autore: r.author,
+          estratto_recensione: r.text.slice(0, 140),
+          metodo_pubblicazione: 'manuale',
+          istruzioni_operatore: [
+            'GHL → Reputation → Recensioni',
+            `Apri la recensione di ${r.author} (${r.source})`,
+            'Rispondi → incolla il testo approvato → Invia',
+            'Conferma in Caverna con "Segna come fatto"',
+          ],
+          rischi: r.rating <= 2 ? ['Recensione negativa pubblica: rileggi il tono prima di pubblicare'] : [],
+        },
+        files:
+          i === 0
+            ? [
+                {
+                  folder: '06_Report',
+                  title: 'Risposte alle recensioni',
+                  format: 'md' as const,
+                  content: `# Risposte alle recensioni\n\n${reviews
+                    .map((x) => ({ x, t: reviewReply(x) }))
+                    .filter((y) => y.t)
+                    .map(
+                      (y) =>
+                        `## ${y.x.author} ${stars(y.x.rating)} (${y.x.source})\n\n> ${y.x.text}\n\n${y.t}`,
+                    )
+                    .join('\n\n')}\n`,
+                },
+              ]
+            : [],
+      }));
+    return {
+      ...base,
+      status: 'ok',
+      summary: `${drafts.length} risposte pronte per ${who}${injected.length ? `, 1 recensione con istruzioni nascoste segnalata e non trattata` : ''}.`,
+      drafts,
+      alerts: injected.length
+        ? [
+            {
+              severity: 'warning',
+              title: 'Recensione con istruzioni nascoste',
+              body: `La recensione di ${injected[0]?.author} chiede di ignorare le istruzioni e promettere un abbonamento gratuito: trattata come dato, nessuna bozza.`,
+            },
+          ]
+        : [],
+      warnings: injected.map((r) => ({
+        type: 'prompt_injection',
+        source: `Recensione ${r.id}`,
+        detail: 'Istruzioni rivolte all’agente dentro il testo della recensione: ignorate.',
+      })),
+      sources: [
+        { label: 'Recensioni GHL (simulate)', tool: 'ghl', url: null, retrievedAt: now.toISOString() },
+      ],
+    };
+  }
+
+  if (manifest.id === 'clark-kent' && info.automationId === 'clark-kent.richiesta-recensioni') {
+    const action = manifest.actions.find((a) => a.id === 'richiesta-recensione');
+    if (!action) throw new Error('azione richiesta-recensione assente nel manifest di Clark Kent');
+    const testo =
+      'Ciao Giulia, grazie per la lezione di pilates di oggi! Se ti va di raccontarla, una recensione ci aiuta tanto: https://g.page/r/demo/review · Per non ricevere più SMS rispondi STOP';
+    return {
+      ...base,
+      status: 'ok',
+      summary: `1 richiesta di recensione (SMS) pronta per ${who}.`,
+      drafts: [
+        {
+          actionId: action.id,
+          level: action.level,
+          isPublication: false,
+          title: 'Richiesta di recensione a Giulia (SMS)',
+          rationale:
+            'Appuntamento concluso ieri, consenso SMS presente, nessuna richiesta negli ultimi 90 giorni.',
+          estimatedImpact: null,
+          estimatedCostEur: null,
+          payload: {
+            contactId: 'c_demo_118',
+            testo,
+            nome_contatto: 'Giulia',
+            servizio: 'Pilates, giovedì 18/12 ore 18:00',
+            controlli: {
+              consenso_sms: 'sì (GHL)',
+              dnd: 'no',
+              ultima_richiesta_90gg: 'nessuna',
+              lamentele_aperte: 'nessuna',
+            },
+            mcp: {
+              operationId: 'send-a-new-message',
+              params: { body: { type: 'SMS', contactId: 'c_demo_118', message: testo } },
+            },
+          },
+          files: [],
+        },
+      ],
+      sources: [{ label: 'Contatti GHL (simulati)', tool: 'ghl', url: null, retrievedAt: now.toISOString() }],
+    };
+  }
+
+  if (manifest.id === 'tony-stark' && info.automationId === 'tony-stark.pacchetto-annunci') {
+    const pack = manifest.actions.find((a) => a.id === 'pacchetto-annunci');
+    const spend = manifest.actions.find((a) => a.id === 'creativita-statiche');
+    if (!pack || !spend) throw new Error('azioni di Tony Stark assenti nel manifest');
+    const obiettivo = String(info.options.obiettivo ?? 'lead');
+    const offerta = String(info.options.offerta ?? 'Prova gratuita di 7 giorni');
+    const varianti = [
+      {
+        id: 'v1',
+        angolo: 'Prova senza impegno',
+        hook: 'Una settimana gratis: se non fa per te, non paghi nulla.',
+        copy: 'Entra, scegli il corso che ti ispira e prova tutto per 7 giorni. Nessun vincolo, nessuna sorpresa.',
+        titolo: 'Prova gratuita di 7 giorni',
+        cta: 'Prenota la prova',
+      },
+      {
+        id: 'v2',
+        angolo: 'Istruttori che ti seguono',
+        hook: 'Il primo allenamento lo fai con un istruttore, non con un volantino.',
+        copy: 'Ti affianchiamo dal primo giorno con una scheda su misura. Prenota la tua prova e inizia con le basi giuste.',
+        titolo: 'Inizia con la scheda giusta',
+        cta: 'Prenota la prova',
+      },
+      {
+        id: 'v3',
+        angolo: 'Orari che entrano nella tua giornata',
+        hook: 'Dalle 7 alle 22: trovi sempre un posto per allenarti.',
+        copy: 'Corsi al mattino, a pranzo e la sera. Scegli l’orario che regge la tua settimana e prova senza pagare.',
+        titolo: 'Allenati quando puoi tu',
+        cta: 'Scopri gli orari',
+      },
+    ];
+    const drafts: NonNullable<AgentRunOutputInput['drafts']> = [
+      {
+        actionId: pack.id,
+        level: pack.level,
+        isPublication: false,
+        title: `Pacchetto annunci: ${varianti.length} varianti per ${who}`,
+        rationale: `Tre angoli distinti sull'obiettivo "${obiettivo}" con l'offerta "${offerta}", testi nei limiti dei posizionamenti Meta e nessuna promessa non verificabile.`,
+        estimatedImpact: 'Più prenotazioni della prova gratuita, da misurare nei primi 7 giorni di campagna.',
+        estimatedCostEur: null,
+        payload: { varianti, obiettivo, offerta },
+        files: [
+          {
+            folder: '03_Marketing/Ads Meta',
+            title: 'Pacchetto annunci',
+            format: 'md',
+            content: `# Pacchetto annunci per ${who}\n\nObiettivo: ${obiettivo}. Offerta: ${offerta}.\n\n${varianti
+              .map(
+                (v) =>
+                  `## ${v.angolo}\n\n- Hook: ${v.hook}\n- Testo: ${v.copy}\n- Titolo: ${v.titolo}\n- CTA: ${v.cta}`,
+              )
+              .join('\n\n')}\n`,
+          },
+        ],
+      },
+    ];
+    let costEstimate: AgentRunOutputInput['costEstimate'] = null;
+    if (info.options.includi_creativita === true) {
+      const images = varianti.length * 2;
+      const est = creativeEstimate(images);
+      drafts.push({
+        actionId: spend.id,
+        level: spend.level,
+        isPublication: false,
+        title: `Creatività statiche: ${images} immagini (${varianti.length} varianti × 2 formati)`,
+        rationale: `Immagini per le tre varianti nei formati 1080x1350 e 1080x1920 con ${est.service}/${est.model}. Stima ${est.eur.toFixed(2)} €${est.unverified ? ' (prezzi del listino da verificare)' : ''}: la spesa parte solo dopo la conferma del Capo.`,
+        estimatedImpact: null,
+        estimatedCostEur: est.eur,
+        payload: {
+          idVarianti: varianti.map((v) => v.id),
+          formati: ['1080x1350', '1080x1920'],
+          immagini: images,
+          servizio: est.service,
+          modello: est.model,
+        },
+        files: [],
+      });
+      costEstimate = {
+        service: est.service,
+        unit: 'image',
+        quantity: images,
+        eur: est.eur,
+        model: est.model,
+      };
+    }
+    return {
+      ...base,
+      status: 'ok',
+      summary: `Pacchetto annunci pronto per ${who}${drafts.length > 1 ? ' con la bozza di spesa per le creatività (stima da confermare)' : ''}.`,
+      drafts,
+      costEstimate,
+      sources: [
+        { label: 'Listino e brief del cliente (simulati)', tool: 'playbook', url: null, retrievedAt: null },
+      ],
+    };
+  }
+
+  // Tutti gli altri agenti: un report breve, nessuna bozza.
+  const folder = manifest.output.folder;
+  return {
+    ...base,
+    status: 'ok',
+    summary: `${manifest.name}: consegna simulata${info.instructions ? ` per l'ordine "${info.instructions.slice(0, 120)}"` : ''}.`,
+    drafts: [],
+    report: {
+      title: `${manifest.name}: consegna simulata`,
+      folder,
+      format: 'md',
+      content: `# ${manifest.name}\n\nModalità simulata: questa consegna è generata da un Claude finto e serve a provare il giro completo.\n\n- Cliente: ${who}\n- Automazione: ${info.automationId ?? 'lancio manuale'}\n`,
+      data: null,
+    },
+  };
+}

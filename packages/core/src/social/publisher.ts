@@ -163,15 +163,21 @@ export async function schedulePlanPublications(
     const mine = known
       ? drafts.filter((d) => isPublishDraft(d, known.id, agentSlug, action.id) && !isSuperseded(d))
       : [];
-    if (known && changed) {
-      // orario o didascalia cambiati dopo la programmazione: se una pubblicazione è in corso, o ha un esito da
-      // verificare, non si tocca niente (il Capo chiude prima quella); altrimenti si ricrea tutto senza doppioni
-      const busy = mine.find(
-        (d) =>
-          d.status === 'executed' ||
-          d.executionUnverifiedAt ||
-          (d.executionLeaseUntil && new Date(d.executionLeaseUntil).getTime() > Date.now()),
-      );
+    let draft = known && !changed ? mine.find((d) => matchesPost(d, known)) : undefined;
+    if (known && !draft && mine.length > 0) {
+      // serve una bozza nuova (orario o didascalia cambiati): prima le vecchie devono essere ferme per sempre.
+      // Una pubblicazione eseguita, da verificare, in corso o interrotta a metà (presa in carico senza esito: Meta
+      // potrebbe aver pubblicato) blocca la modifica finché il Capo non chiude l'esito.
+      let busy = mine.find(isBusyPublication);
+      if (!busy) {
+        for (const old of mine) {
+          // un job partito tra il controllo e qui prende la bozza prima di noi: allora non si supera e si blocca
+          if (!(await supersedeDraft(store, old, 'orario o didascalia del piano cambiati'))) {
+            busy = (await store.drafts.get(old.id)) ?? old;
+            break;
+          }
+        }
+      }
       if (busy) {
         await store.collaboration
           .logActivity({
@@ -188,6 +194,8 @@ export async function schedulePlanPublications(
         continue;
       }
     }
+    // il post si aggiorna solo dopo che le bozze vecchie sono superate: un job vecchio non trova mai il post nuovo
+    // con la sua bozza ancora eseguibile
     const post =
       known && !changed
         ? known
@@ -208,10 +216,7 @@ export async function schedulePlanPublications(
             attempts: known?.attempts ?? 0,
             lastError: null,
           });
-    let draft = mine.find((d) => matchesPost(d, post));
     if (!draft) {
-      // una sola bozza attiva per post: le precedenti (orario o didascalia vecchi) non si possono più eseguire
-      for (const old of mine) await supersedeDraft(store, old, 'orario o didascalia del piano cambiati');
       const mediaUrls = post.assets.map((a) => a.url).filter((u): u is string => Boolean(u));
       const created = await store.drafts.create({
         workspaceId: plan.workspaceId,
@@ -307,24 +312,43 @@ function matchesPost(d: Draft, post: SocialPost): boolean {
 }
 
 /**
+ * Pubblicazione che potrebbe essere avvenuta o in corso: eseguita, da verificare, oppure con una presa in carico
+ * ancora aperta (in corso o interrotta senza esito: la presa in carico si chiude sempre con l'esito).
+ */
+const isBusyPublication = (d: Draft): boolean =>
+  d.status === 'executed' || Boolean(d.executionUnverifiedAt) || Boolean(d.executionLeaseUntil);
+
+/** Bozza che nessuno può più eseguire: rifiutata, o fallita senza tentativi rimasti, esito noto e nessuna presa in carico. */
+const isDeadDraft = (d: Draft): boolean =>
+  d.status === 'rejected' ||
+  (d.status === 'failed' &&
+    (d.executionAttempts ?? 0) >= 3 &&
+    !d.executionUnverifiedAt &&
+    !d.executionLeaseUntil);
+
+/**
  * Rende non più eseguibile una bozza di pubblicazione superata. Una bozza decisa non si modifica né si rifiuta
  * (il DB lo vieta): si esauriscono i tentativi registrando "superata" come esito, così `claimExecution` non la
  * concede più a nessuno ("esegui ora" compreso). Una bozza ancora in attesa si rifiuta.
+ * Restituisce `true` solo se alla fine la bozza è davvero ferma: se un job l'ha presa in carico nel frattempo, o è
+ * diventata "da verificare", `false` (e chi chiama non crea la bozza nuova: sarebbe un possibile doppione).
  */
-async function supersedeDraft(store: HqStore, draft: Draft, reason: string): Promise<void> {
+async function supersedeDraft(store: HqStore, draft: Draft, reason: string): Promise<boolean> {
   if (draft.status === 'pending') {
     await store.drafts.decide(draft.id, { status: 'rejected', reason });
-    return;
+  } else {
+    for (let i = 0; i < 3; i++) {
+      const claimed = await store.drafts.claimExecution(draft.id, 60, { idempotent: false });
+      if (!claimed) break;
+      await store.drafts.markExecuted(draft.id, {
+        ok: false,
+        executionResult: { superseded: true, reason },
+        attempt: claimed.executionAttempts ?? 0,
+      });
+    }
   }
-  for (let i = 0; i < 3; i++) {
-    const claimed = await store.drafts.claimExecution(draft.id, 60, { idempotent: false });
-    if (!claimed) return;
-    await store.drafts.markExecuted(draft.id, {
-      ok: false,
-      executionResult: { superseded: true, reason },
-      attempt: claimed.executionAttempts ?? 0,
-    });
-  }
+  const now = await store.drafts.get(draft.id);
+  return now !== null && isDeadDraft(now);
 }
 
 const clip = (s: string, n = 300) => (s.length > n ? `${s.slice(0, n)}…` : s);
@@ -609,24 +633,33 @@ export async function resumePostPublication(
   } catch (e) {
     return { postId, outcome: 'blocked', job: null, message: (e as Error).message };
   }
-  const all = await store.drafts.list(post.workspaceId, { clientId: post.clientId });
-  const found = all
-    .filter(
-      (d) => isPublishDraft(d, post.id, agentSlug, action.id) && !isSuperseded(d) && matchesPost(d, post),
-    )
-    .at(-1);
-  const draft = found ? await store.drafts.get(found.id) : null;
-  if (!draft) return { postId, outcome: 'blocked', job: null, message: 'bozza di pubblicazione non trovata' };
-
-  if (draft.status === 'executed') {
-    await recordPublished(deps, post, plan, draft, options);
+  // tutte le bozze di pubblicazione del post contano (anche quelle con orario o didascalia vecchi): se una è
+  // eseguita, da verificare o presa in carico, il post potrebbe essere già uscito e non si ritenta
+  const all = (await store.drafts.list(post.workspaceId, { clientId: post.clientId })).filter(
+    (d) => isPublishDraft(d, post.id, agentSlug, action.id) && !isSuperseded(d),
+  );
+  const fresh = (await Promise.all(all.map((d) => store.drafts.get(d.id)))).filter(
+    (d): d is Draft => d !== null,
+  );
+  const executed = fresh.find((d) => d.status === 'executed');
+  if (executed) {
+    await recordPublished(deps, post, plan, executed, options);
     await finishPlanIfDone(deps, plan.id);
-    return { postId, outcome: 'published', job: null, draftId: draft.id };
+    return { postId, outcome: 'published', job: null, draftId: executed.id };
   }
-  if (draft.executionUnverifiedAt)
-    return { postId, outcome: 'awaiting_verification', job: null, draftId: draft.id };
-  if (draft.executionLeaseUntil && new Date(draft.executionLeaseUntil).getTime() > Date.now())
-    return { postId, outcome: 'in_progress', job: null, draftId: draft.id };
+  const unverified = fresh.find((d) => d.executionUnverifiedAt);
+  if (unverified) return { postId, outcome: 'awaiting_verification', job: null, draftId: unverified.id };
+  // presa in carico aperta: in corso; se è scaduta ed è la bozza attuale, il nuovo job la trova scaduta e la mette
+  // "da verificare" (Meta non è idempotente) invece di pubblicare; su una bozza vecchia si aspetta e basta
+  const claimed = fresh.find(
+    (d) =>
+      d.executionLeaseUntil &&
+      (new Date(d.executionLeaseUntil).getTime() > Date.now() || !matchesPost(d, post)),
+  );
+  if (claimed) return { postId, outcome: 'in_progress', job: null, draftId: claimed.id };
+  // la più recente che dice ciò che il post dice ora (l'elenco è dal più recente)
+  const draft = fresh.find((d) => matchesPost(d, post));
+  if (!draft) return { postId, outcome: 'blocked', job: null, message: 'bozza di pubblicazione non trovata' };
   const attempts = draft.executionAttempts ?? 0;
   if (attempts >= 3) {
     await store.collaboration
@@ -666,11 +699,12 @@ export async function confirmPublicationOutcome(
   const { agentSlug, action } = await actionOf(deps);
   const post = (await store.social.listPosts(planId)).find((p) => p.id === postId);
   if (!post) throw new SocialFlowError('plan_not_found', 'post programmato non trovato');
+  // la bozza da verificare di questo post (non "l'ultima": possono esserci bozze vecchie esaurite)
   const all = await store.drafts.list(post.workspaceId, { clientId: post.clientId });
-  const draft = all
-    .filter((d) => isPublishDraft(d, post.id, agentSlug, action.id) && !isSuperseded(d))
-    .at(-1);
-  if (!draft) throw new Error('bozza di pubblicazione non trovata per questo post');
+  const draft = all.find(
+    (d) => isPublishDraft(d, post.id, agentSlug, action.id) && Boolean(d.executionUnverifiedAt),
+  );
+  if (!draft) throw new Error('nessuna pubblicazione da verificare per questo post');
   await store.drafts.confirmExecutionOutcome(draft.id, outcome, note);
   return resumePostPublication(deps, planId, postId, outcome === 'executed' ? options : {});
 }

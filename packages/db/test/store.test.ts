@@ -420,6 +420,30 @@ describe('PgliteDataStore: le RLS valgono attraverso il DataStore', () => {
     expect((await capo.drafts.get(g.id))?.executionUnverifiedAt).toBeTruthy();
   });
 
+  it('pubblicazioni e spese non sono mai idempotenti: il primo claim non lo dichiara a piacere', async () => {
+    for (const extra of [{ isPublication: true }, { level: 'spend' as const }]) {
+      const d = await newDraft(extra);
+      await capo.drafts.decide(d.id, { status: 'approved' });
+      // il primo chiamante dichiara l'idempotenza: il DB la ricava dal tipo di bozza
+      expect(await operatore.drafts.claimExecution(d.id, 300, { idempotent: true })).toBeTruthy();
+      expect(
+        (
+          await root.db.pg.query<{ v: boolean | null }>(
+            `select execution_idempotent as v from drafts where id = $1`,
+            [d.id],
+          )
+        ).rows[0]?.v,
+      ).toBe(false);
+      await root.db.pg.query(
+        `update drafts set execution_lease_until = now() - interval '1 second' where id = $1`,
+        [d.id],
+      );
+      // presa in carico scaduta senza esito: da verificare, non si riprende
+      expect(await operatore.drafts.claimExecution(d.id, 300, { idempotent: true })).toBeNull();
+      expect((await capo.drafts.get(d.id))?.executionUnverifiedAt).toBeTruthy();
+    }
+  });
+
   it('senza idempotenza una presa in carico scaduta senza esito (crash) diventa "da verificare"; con idempotenza si riprende', async () => {
     const d = await newDraft();
     await capo.drafts.decide(d.id, { status: 'approved' });

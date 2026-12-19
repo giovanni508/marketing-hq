@@ -197,6 +197,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@electric-sql/pglite':
+        specifier: 0.6.3
+        version: 0.6.3
       '@fontsource-variable/geist':
         specifier: ^5.3.1
         version: 5.3.1
@@ -212,6 +215,15 @@ importers:
       '@hq/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@hq/costs':
+        specifier: workspace:*
+        version: link:../../packages/costs
+      '@hq/db':
+        specifier: workspace:*
+        version: link:../../packages/db
+      '@hq/drive':
+        specifier: workspace:*
+        version: link:../../packages/drive
       '@hq/ui':
         specifier: workspace:*
         version: link:../../packages/ui
@@ -245,6 +257,9 @@ importers:
       three:
         specifier: 0.187.0
         version: 0.187.0
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
     devDependencies:
       '@tailwindcss/postcss':
         specifier: 4.3.5

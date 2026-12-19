@@ -1,0 +1,109 @@
+import {
+  Eur,
+  ExpectedAgencyAccount,
+  FolderTemplate,
+  Id,
+  JsonObject,
+  JsonValue,
+  LessonStatus,
+  MemberRole,
+  MemoryScope,
+  TimeOfDay,
+} from '@hq/core';
+import { z } from 'zod';
+import { DataError } from '../src/data/types.ts';
+
+/**
+ * Argomenti dei metodi che il browser può chiamare (`POST /api/hq/rpc`): una tupla Zod per metodo, la stessa
+ * forma di `DataSource`. Ciò che arriva dal browser è dato non fidato: si valida prima di toccare il DataStore,
+ * così un argomento malformato è un `invalid` (400) e non un errore interno, e nessun campo in più arriva allo store.
+ */
+const Slug = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/, 'slug non valido');
+const Name = z.string().min(1).max(120);
+/** Una run vera (uuid) oppure un lancio ancora in coda (`job_<uuid>`). */
+const RunRef = z.union([Id, z.string().regex(/^job_[0-9a-f-]{36}$/i, 'id della run non valido')]);
+const Text = (max: number) => z.string().max(max);
+
+const SettingsPatch = z
+  .object({
+    monthlySpendCapEur: Eur,
+    preferredDeviceId: Id.nullable(),
+    folderTemplate: FolderTemplate,
+    expectedAgencyAccounts: z.record(z.string(), ExpectedAgencyAccount),
+    timezone: Text(64).min(1),
+    driveRootFolderId: z.string().min(1).max(200).nullable(),
+    briefingTime: TimeOfDay,
+  })
+  // niente default: una patch contiene solo i campi che cambia
+  .partial();
+
+const DraftDecision = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('approve') }),
+  z.object({ action: z.literal('reject'), reason: Text(4000) }),
+  z.object({ action: z.literal('edit'), payload: JsonValue }),
+]);
+
+export const RPC_ARGS = {
+  getSession: z.tuple([]),
+  signIn: z.tuple([
+    z.object({ method: z.enum(['magic-link', 'google']), email: z.string().min(3).max(320) }),
+  ]),
+  listMemberships: z.tuple([]),
+  setPresence: z.tuple([Id, z.object({ clientId: Id.nullable(), view: Text(200) })]),
+  getCave: z.tuple([Id, Id.nullable()]),
+  orderToFury: z.tuple([Id, z.object({ text: Text(4000).min(1), clientId: Id.nullable() })]),
+  getMyRole: z.tuple([Id]),
+  listClients: z.tuple([Id]),
+  listSectors: z.tuple([Id]),
+  getClientDetail: z.tuple([Id, Slug]),
+  setClientAgent: z.tuple([Id, Id, Slug, z.boolean()]),
+  setClientAutomation: z.tuple([Id, Id, Slug, Name, z.boolean()]),
+  linkDriveFolder: z.tuple([Id, Id, Text(2000)]),
+  createDriveStructure: z.tuple([Id, Id]),
+  getAgentDetail: z.tuple([Id, Slug, Id.nullable()]),
+  saveAgentOptions: z.tuple([Id, Slug, JsonObject]),
+  setAutomationEnabled: z.tuple([Id, Id, Slug, Name, z.boolean()]),
+  launchAgent: z.tuple([
+    Id,
+    z.object({ agentSlug: Slug, clientId: Id.nullable(), automationId: Name.optional() }),
+  ]),
+  listDrafts: z.tuple([Id]),
+  decideDraft: z.tuple([Id, Id, DraftDecision]),
+  markDraftDone: z.tuple([Id, Id]),
+  voteDraft: z.tuple([Id, Id, z.number().int().min(1).max(5)]),
+  lockDraft: z.tuple([Id, Id, z.boolean()]),
+  listRuns: z.tuple([Id]),
+  getRun: z.tuple([Id, RunRef]),
+  listRunEvents: z.tuple([Id, RunRef]),
+  stopRun: z.tuple([Id, RunRef]),
+  listConnectors: z.tuple([Id]),
+  testConnector: z.tuple([Id, Slug]),
+  getCosts: z.tuple([Id]),
+  listMemory: z.tuple([Id, z.object({ text: Text(500).nullish(), scope: MemoryScope.nullish() }).nullish()]),
+  getLearning: z.tuple([Id]),
+  decideLesson: z.tuple([Id, Id, LessonStatus]),
+  getTeam: z.tuple([Id]),
+  inviteMember: z.tuple([Id, z.string().min(3).max(320), MemberRole]),
+  setMemberRole: z.tuple([Id, Id, MemberRole]),
+  setAssignments: z.tuple([Id, Id, z.array(Id).max(1000)]),
+  updateSettings: z.tuple([Id, SettingsPatch]),
+} as const satisfies Record<string, z.ZodTuple>;
+
+export type RpcMethod = keyof typeof RPC_ARGS;
+export const RPC_METHODS = Object.keys(RPC_ARGS) as RpcMethod[];
+
+export const isRpcMethod = (m: string): m is RpcMethod => Object.hasOwn(RPC_ARGS, m);
+
+/** Valida gli argomenti di un metodo; restituisce quelli ripuliti (campi sconosciuti tolti). */
+export function parseRpcArgs(method: RpcMethod, args: unknown): unknown[] {
+  const r = RPC_ARGS[method].safeParse(args);
+  if (!r.success) {
+    const first = r.error.issues[0];
+    const where = first?.path.length ? ` (argomento ${first.path.join('.')})` : '';
+    throw new DataError(
+      'invalid',
+      `Richiesta non valida per ${method}${where}: ${first?.message ?? 'formato errato'}.`,
+    );
+  }
+  return r.data as unknown[];
+}
