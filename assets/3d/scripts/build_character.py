@@ -15,6 +15,7 @@ from shared.toon import toon_material, flat_material, ink_material, shade
 import build_base as base
 import styles
 import hero  # v3: registra tuta, mantello, visore, ologramma da polso (look da eroe)
+import hero_props  # v3: oggetti di ruolo di Nilo, Mira e Orso eroi
 
 ROOT = os.path.dirname(HERE)
 

@@ -1,0 +1,33 @@
+{
+  "id": "nilo",
+  "name": "Nilo",
+  "title": "Nilo — Recensioni",
+  "agent": "clark-kent",
+  "station": "station_02",
+  "tier": "full",
+  "color": "#5577F1",
+  "skin": "#F7D5BE",
+  "face": {"freckles": true, "freckle": "#D08A62", "lash_flicks": 1, "lash_scale": 0.9, "brow_th": 1.15},
+  "eyes": {"iris": "#4F8A46", "iris_glow": "#A9D86E", "pupil": "#1C2A16", "sclera": "#F8F3EC"},
+  "hair": {"style": "curly_short", "color": "#B5532B", "accent": "#C9683A", "shadow_tint": [0.62, 0.44, 0.66]},
+  "outfit": {
+    "top": {"type": "cardigan", "color": "#E6D7B9", "inner": "#F8F4EA", "buttons": "#8A5A3C"},
+    "extras": [{"type": "scarf", "color": "#5577F1", "stripe": "#F2ECDD"}],
+    "bottom": {"type": "slim_pants", "color": "#5E4838"},
+    "socks": "#E0A63E",
+    "shoes": {"type": "loafer", "upper": "#8B4F2E", "sole": "#2E2226", "accent": "#6A3820"}
+  },
+  "prop": {"type": "notepad_stamp", "cover": "#5577F1", "pen": "#F1E6CF", "stamp_ink": "#F2B33D"},
+  "animations": "notepad_stamp",
+  "outline_decimate": 0.26,
+  "strip_times": {"working": 1.93, "error": 1.4},
+  "palette": [
+    ["Pelle", "#F7D5BE"], ["Ricci rosso rame", "#B5532B"], ["Occhi", "#4F8A46"], ["Cardigan avena", "#E6D7B9"],
+    ["Sciarpa  ·  colore agente", "#5577F1"], ["Pantaloni a sigaretta", "#5E4838"], ["Mocassini", "#8B4F2E"],
+    ["Calzini", "#E0A63E"], ["Stella del timbro", "#F2B33D"]
+  ],
+  "sheet_note": "Ricci rame a nuvola, cardigan avena,\nsciarpa blu, blocco a fumetto e timbro.",
+  "expr_labels": ["Felice", "Concentrato", "Sorpreso / errore"],
+  "avoid": ["occhiali neri squadrati", "completo giacca e cravatta", "ciuffo a ricciolo sulla fronte", "mantello",
+            "lettere o stemmi sul petto", "combinazione blu-rosso"]
+}

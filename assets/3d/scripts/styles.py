@@ -593,7 +593,7 @@ def strand(bm, pts, width, thick, mat=0, seg=6, nrm_store=None, belly=0.55, tape
         spine.append(p)
         ring = []
         for kk in range(seg):
-            ang = 2 * math.pi * kk / seg
+            ang = 2 * math.pi * kk / seg + 0.13  # sfasamento: nessuna faccia esattamente di taglio (linee Freestyle infinite)
             ca, sa = math.cos(ang), math.sin(ang)
             off = B * (w * ca) + Nn * (t * sa * (0.55 + 0.45 * abs(sa)))
             v = bm.verts.new(p + off)

@@ -74,13 +74,27 @@ def auto_pairs(arm, cid, ignore=()):
     dg = bpy.context.evaluated_depsgraph_get()
     trees = {o.name: tree(o, dg) for o in meshes}
     arm.data.pose_position = "POSE"
+    # v3: un contatto conta come "voluto" solo se c'e' sia nella posa di riposo sia nel primo fotogramma di `idle`
+    # (un oggetto che a riposo sfiora la gamba ma in posa e' sollevato resta controllato)
+    trees_idle = None
+    act = bpy.data.actions.get("idle")
+    if act is not None:
+        arm.animation_data.action = act
+        try:
+            arm.animation_data.action_slot = arm.animation_data.action_suitable_slots[0]
+        except Exception:
+            pass
+        bpy.context.scene.frame_set(0)
+        dg = bpy.context.evaluated_depsgraph_get()
+        trees_idle = {o.name: tree(o, dg) for o in meshes}
+        arm.animation_data.action = None
     names = sorted(trees)
     pairs, rest = [], []
     for i, a in enumerate(names):
         for b in names[i + 1:]:
             if structural(a, b, cid):
                 rest.append(f"{a}~{b} (strutturale)")
-            elif trees[a].overlap(trees[b]):
+            elif trees[a].overlap(trees[b]) and (trees_idle is None or trees_idle[a].overlap(trees_idle[b])):
                 rest.append(f"{a}~{b}")
             else:
                 pairs.append((a, b))
