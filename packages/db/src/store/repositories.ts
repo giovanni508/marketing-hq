@@ -15,6 +15,7 @@ import type {
   SocialRepository,
   WorkspaceRepository,
 } from '@hq/core';
+import { canTransitionLesson, diffPayloads, type LessonStatus, monthBoundsUtc } from '@hq/core';
 import { type Filter, f, type Gateway, HqStoreError, type Row } from './gateway.ts';
 import {
   actorToColumns,
@@ -268,11 +269,6 @@ function drafts(g: Gateway): DraftRepository {
     const row = await getOne(g, 'drafts', [f.eq('id', draftId)]);
     return row ? mapDraft(row) : null;
   };
-  const lockedByOther = (d: NonNullable<Awaited<ReturnType<typeof get>>>, userId: string): boolean =>
-    d.lockedBy !== null &&
-    d.lockedBy !== userId &&
-    d.lockedUntil !== null &&
-    new Date(d.lockedUntil).getTime() > Date.now();
 
   return {
     async create(input) {
@@ -310,46 +306,64 @@ function drafts(g: Gateway): DraftRepository {
       const patch: Row = { status: decision.status, decision_reason: decision.reason ?? null };
       if (decision.diff !== undefined) patch.diff = decision.diff;
       if (decision.status === 'edited') {
-        patch.original_payload = current.originalPayload ?? current.payload;
-        patch.payload = decision.payload ?? current.payload;
+        const original = current.originalPayload ?? current.payload;
+        const payload = decision.payload ?? current.payload;
+        patch.original_payload = original;
+        patch.payload = payload;
+        // formato unico del diff: unificato (diffPayloads del core), calcolato qui se non arriva
+        if (decision.diff === undefined) patch.diff = diffPayloads(original, payload).unified || null;
       }
       return mapDraft(await updateOne(g, 'drafts', [f.eq('id', draftId)], patch, 'bozza'));
     },
-    async markExecuted(draftId, result) {
-      const patch: Row = {
-        status: result.ok ? 'executed' : 'failed',
-        execution_result: result.executionResult,
-        executed_at: nowIso(),
-      };
-      if (result.driveLinks) patch.drive_links = result.driveLinks;
-      return mapDraft(await updateOne(g, 'drafts', [f.eq('id', draftId)], patch, 'bozza'));
+    async claimExecution(draftId, leaseSeconds = 300) {
+      const rows = (await g.rpc(
+        'claim_draft_execution',
+        { p_draft_id: draftId, p_lease_seconds: leaseSeconds },
+        'rows',
+      )) as Row[];
+      return rows[0] ? mapDraft(rows[0]) : null;
     },
-    async lock(draftId, seconds) {
-      const userId = await requireUser(g, 'lock');
-      const current = await get(draftId);
-      if (!current) throw new HqStoreError('bozza non trovata', 'P0002');
-      if (lockedByOther(current, userId))
-        throw new HqStoreError("bozza già in modifica da un'altra persona", 'HQ_LOCKED');
-      const until = new Date(Date.now() + Math.max(1, seconds) * 1000).toISOString();
-      return mapDraft(
-        await updateOne(
-          g,
-          'drafts',
-          [f.eq('id', draftId)],
-          { locked_by: userId, locked_until: until },
-          'bozza',
-        ),
+    async markExecuted(draftId, result) {
+      const row = await g.rpc(
+        'complete_draft_execution',
+        {
+          p_draft_id: draftId,
+          p_attempt: result.attempt,
+          p_ok: result.ok,
+          p_result: result.executionResult ?? null,
+          p_drive_links: result.driveLinks ?? null,
+        },
+        'row',
+        { json: ['p_result', 'p_drive_links'] },
       );
+      return mapDraft(row as Row);
+    },
+    async releaseExecution(draftId, attempt) {
+      const rows = (await g.rpc(
+        'release_draft_execution',
+        { p_draft_id: draftId, p_attempt: attempt },
+        'rows',
+      )) as Row[];
+      return rows.length > 0;
+    },
+    // Lock morbido atomico: decide e scrive la stessa istruzione SQL (RPC lock_draft / unlock_draft).
+    async lock(draftId, seconds) {
+      await requireUser(g, 'lock');
+      const rows = (await g.rpc(
+        'lock_draft',
+        { p_draft_id: draftId, p_seconds: Math.max(1, Math.round(seconds)) },
+        'rows',
+      )) as Row[];
+      if (rows[0]) return mapDraft(rows[0]);
+      if (!(await get(draftId))) throw new HqStoreError('bozza non trovata', 'P0002');
+      throw new HqStoreError("bozza già in modifica da un'altra persona", 'HQ_LOCKED');
     },
     async unlock(draftId) {
-      const userId = await requireUser(g, 'unlock');
-      const current = await get(draftId);
-      if (!current) throw new HqStoreError('bozza non trovata', 'P0002');
-      if (lockedByOther(current, userId))
-        throw new HqStoreError("il lock appartiene a un'altra persona", 'HQ_LOCKED');
-      return mapDraft(
-        await updateOne(g, 'drafts', [f.eq('id', draftId)], { locked_by: null, locked_until: null }, 'bozza'),
-      );
+      await requireUser(g, 'unlock');
+      const rows = (await g.rpc('unlock_draft', { p_draft_id: draftId }, 'rows')) as Row[];
+      if (rows[0]) return mapDraft(rows[0]);
+      if (!(await get(draftId))) throw new HqStoreError('bozza non trovata', 'P0002');
+      throw new HqStoreError("il lock appartiene a un'altra persona", 'HQ_LOCKED');
     },
   };
 }
@@ -379,6 +393,10 @@ function jobs(g: Gateway): JobQueueRepository {
       );
       return rows[0] ? mapJob(rows[0]) : null;
     },
+    async get(jobId) {
+      const row = await getOne(g, 'job_queue', [f.eq('id', jobId)]);
+      return row ? mapJob(row) : null;
+    },
     async claim(deviceId, capabilities, leaseSeconds = 300) {
       const rows = (await g.rpc(
         'claim_job',
@@ -390,6 +408,17 @@ function jobs(g: Gateway): JobQueueRepository {
     async heartbeat(deviceId, leaseSeconds = 300) {
       return Number(
         await g.rpc('heartbeat', { p_device_id: deviceId, p_lease_seconds: leaseSeconds }, 'scalar'),
+      );
+    },
+    async heartbeatJobs(deviceId, leaseSeconds = 300) {
+      const rows = (await g.rpc(
+        'heartbeat_jobs',
+        { p_device_id: deviceId, p_lease_seconds: leaseSeconds },
+        'rows',
+      )) as unknown[];
+      // PostgREST restituisce un elenco di uuid; il gateway SQL righe { heartbeat_jobs: uuid }
+      return rows.map((r) =>
+        typeof r === 'string' ? r : String((r as Row).heartbeat_jobs ?? Object.values(r as Row)[0]),
       );
     },
     async start(jobId, deviceId, runId = null) {
@@ -502,6 +531,18 @@ function memory(g: Gateway): MemoryRepository {
       );
       return mapMemory(row);
     },
+    async listExpiredActive(workspaceId, now) {
+      const rows = await g.select('memory_entries', {
+        where: [
+          f.eq('workspace_id', workspaceId),
+          f.eq('status', 'active'),
+          f.notNull('expires_at'),
+          f.lte('expires_at', now.toISOString()),
+        ],
+        order: [{ column: 'expires_at' }],
+      });
+      return rows.map(mapMemory);
+    },
   };
 }
 
@@ -525,6 +566,11 @@ function learning(g: Gateway): LearningRepository {
       return mapLesson(first(await g.insert('lessons', row), 'lezione'));
     },
     async decideLesson(lessonId, status) {
+      const current = await getOne(g, 'lessons', [f.eq('id', lessonId)]);
+      if (!current) throw new HqStoreError('lezione non trovata', 'P0002');
+      const from = current.status as LessonStatus;
+      if (from !== status && !canTransitionLesson(from, status))
+        throw new HqStoreError(`passaggio di stato della lezione non ammesso: ${from} → ${status}`, '42501');
       return mapLesson(await updateOne(g, 'lessons', [f.eq('id', lessonId)], { status }, 'lezione'));
     },
     async listLessons(workspaceId, filter = {}) {
@@ -534,6 +580,30 @@ function learning(g: Gateway): LearningRepository {
       if (filter.clientId) where.push(f.eq('client_id', filter.clientId));
       const rows = await g.select('lessons', { where, order: [{ column: 'created_at', desc: true }] });
       return rows.map(mapLesson);
+    },
+    async listFeedback(runId) {
+      const direct = await g.select('feedback', { where: [f.eq('run_id', runId)] });
+      const drafts = await g.select('drafts', { where: [f.eq('run_id', runId)] });
+      const onDrafts =
+        drafts.length > 0
+          ? await g.select('feedback', {
+              where: [
+                f.in(
+                  'draft_id',
+                  drafts.map((d) => d.id),
+                ),
+              ],
+            })
+          : [];
+      const seen = new Set<unknown>();
+      return [...direct, ...onDrafts]
+        .filter((r) => {
+          if (seen.has(r.id)) return false;
+          seen.add(r.id);
+          return true;
+        })
+        .sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)))
+        .map(mapFeedback);
     },
   };
 }
@@ -607,13 +677,12 @@ function costs(g: Gateway): CostRepository {
       return mapCost(first(await g.insert('cost_ledger', toRow(input)), 'costo'));
     },
     async monthTotalEur(workspaceId, month, options = {}) {
-      const [y, m] = month.split('-').map(Number) as [number, number];
-      const from = new Date(Date.UTC(y, m - 1, 1)).toISOString();
-      const to = new Date(Date.UTC(y, m, 1)).toISOString();
+      // Confini del mese nel fuso indicato (quello con cui il chiamante ha calcolato il mese; default Roma).
+      const { from, to } = monthBoundsUtc(month, options.timeZone);
       const where: Filter[] = [
         f.eq('workspace_id', workspaceId),
-        f.gte('created_at', from),
-        f.lt('created_at', to),
+        f.gte('created_at', from.toISOString()),
+        f.lt('created_at', to.toISOString()),
       ];
       if (options.clientId) where.push(f.eq('client_id', options.clientId));
       if (options.service) where.push(f.eq('service', options.service));
@@ -769,6 +838,24 @@ function clientExtras(g: Gateway): HqStore['clientExtras'] {
         isPrimary: l.is_primary === true,
         confirmed: l.confirmed === true,
       }));
+    },
+    async setSectors(clientId, sectors) {
+      await g.rpc(
+        'set_client_sectors',
+        {
+          p_client_id: clientId,
+          p_sectors: sectors.map((s) => ({
+            sectorId: s.sectorId,
+            confidence: s.confidence,
+            isPrimary: s.isPrimary,
+            source: s.source,
+            confirmed: s.confirmed,
+          })),
+        },
+        'rows',
+        { json: ['p_sectors'] },
+      );
+      return this.listSectors(clientId);
     },
     async memberAccess(workspaceId, userId, clientId) {
       const member = await getOne(g, 'members', [f.eq('workspace_id', workspaceId), f.eq('user_id', userId)]);

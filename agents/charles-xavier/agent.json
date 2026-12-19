@@ -91,7 +91,8 @@
         "una_pagina": true
       },
       "phase1": "active",
-      "defaultEnabled": true
+      "defaultEnabled": true,
+      "scope": "workspace"
     },
     {
       "id": "charles-xavier.riepilogo-settimanale",
@@ -108,7 +109,8 @@
       "actionId": "riepilogo-settimanale",
       "options": {},
       "phase1": "active",
-      "defaultEnabled": true
+      "defaultEnabled": true,
+      "scope": "workspace"
     },
     {
       "id": "charles-xavier.avviso-nuovi-materiali",

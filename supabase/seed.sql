@@ -60,7 +60,7 @@ on conflict do nothing;
 -- Agenti dal catalogo (packages/core/src/catalog/agents.ts)
 insert into public.agents (workspace_id, slug, name, role, color, station, version, phase1, enabled) values
   ('00000000-0000-4000-8000-000000000001', 'bruce-wayne', 'Bruce Wayne', 'Analisi concorrenza', '#A8B3C2', 'osservatorio', '0.0.0', 'coming_soon', true),
-  ('00000000-0000-4000-8000-000000000001', 'tony-stark', 'Tony Stark', 'Annunci e creatività', '#F15555', 'officina', '0.0.0', 'active', true),
+  ('00000000-0000-4000-8000-000000000001', 'tony-stark', 'Tony Stark', 'Annunci e creatività', '#E63946', 'officina', '0.0.0', 'active', true),
   ('00000000-0000-4000-8000-000000000001', 'clark-kent', 'Clark Kent', 'Recensioni', '#5577F1', 'redazione', '0.0.0', 'active', true),
   ('00000000-0000-4000-8000-000000000001', 'peter-parker', 'Peter Parker', 'Sito e SEO', '#86EADB', 'laboratorio-web', '0.0.0', 'coming_soon', true),
   ('00000000-0000-4000-8000-000000000001', 'wanda-maximoff', 'Wanda Maximoff', 'Social e piano editoriale', '#F155E9', 'studio-social', '0.0.0', 'coming_soon', true),
@@ -79,7 +79,7 @@ insert into public.agents (workspace_id, slug, name, role, color, station, versi
   ('00000000-0000-4000-8000-000000000001', 'nick-fury', 'Nick Fury', 'Orchestratore', '#DDE3EA', 'ponte-di-comando', '0.0.0', 'coming_soon', true),
   ('00000000-0000-4000-8000-000000000001', 'alfred', 'Alfred', 'Apprendimento e classificazione', '#55F1A8', 'archivio', '0.0.0', 'active', true),
   ('00000000-0000-4000-8000-000000000002', 'bruce-wayne', 'Bruce Wayne', 'Analisi concorrenza', '#A8B3C2', 'osservatorio', '0.0.0', 'coming_soon', true),
-  ('00000000-0000-4000-8000-000000000002', 'tony-stark', 'Tony Stark', 'Annunci e creatività', '#F15555', 'officina', '0.0.0', 'active', true),
+  ('00000000-0000-4000-8000-000000000002', 'tony-stark', 'Tony Stark', 'Annunci e creatività', '#E63946', 'officina', '0.0.0', 'active', true),
   ('00000000-0000-4000-8000-000000000002', 'clark-kent', 'Clark Kent', 'Recensioni', '#5577F1', 'redazione', '0.0.0', 'active', true),
   ('00000000-0000-4000-8000-000000000002', 'peter-parker', 'Peter Parker', 'Sito e SEO', '#86EADB', 'laboratorio-web', '0.0.0', 'coming_soon', true),
   ('00000000-0000-4000-8000-000000000002', 'wanda-maximoff', 'Wanda Maximoff', 'Social e piano editoriale', '#F155E9', 'studio-social', '0.0.0', 'coming_soon', true),
@@ -101,7 +101,7 @@ on conflict do nothing;
 
 -- Cliente pilota finto (docs/DOMANDE.md, punto 4)
 insert into public.clients (id, workspace_id, slug, name, status, website, description, brand_voice, services, price_list, competitors, monthly_spend_cap_eur) values
-  ('00000000-0000-4000-8000-0000000000c1', '00000000-0000-4000-8000-000000000002', 'palestra-demo-pilota', 'Palestra Demo Pilota', 'active', 'https://example.com', 'Palestra di quartiere con sala pesi, corsi di gruppo e personal training.', 'Diretto, motivante, mai aggressivo. Dai del tu. Niente promesse di risultati garantiti.', array['Abbonamento sala pesi', 'Corsi di gruppo', 'Personal training']::text[], '{"mensile":49,"trimestrale":129,"annuale":449,"personal_10_sedute":350}'::jsonb, '[{"name":"Palestra Concorrente Demo","website":"https://example.org"}]'::jsonb, 0)
+  ('00000000-0000-4000-8000-0000000000c1', '00000000-0000-4000-8000-000000000002', 'palestra-demo-pilota', 'Palestra Demo Pilota', 'active', 'https://example.com', 'Palestra di quartiere con sala pesi, corsi di gruppo e personal training.', 'Diretto, motivante, mai aggressivo. Dai del tu. Niente promesse di risultati garantiti.', array['Abbonamento sala pesi', 'Corsi di gruppo', 'Personal training']::text[], '{"mensile":49,"trimestrale":129,"annuale":449,"personal_10_sedute":350}'::jsonb, '[{"name":"Palestra Concorrente Demo","website":"https://example.org"}]'::jsonb, null)
 on conflict do nothing;
 insert into public.client_accounts (id, workspace_id, client_id, service, kind, external_id, label) values
   ('5c1af39e-e23a-4f63-bd8e-193e67680749', '00000000-0000-4000-8000-000000000002', '00000000-0000-4000-8000-0000000000c1', 'ghl', 'location', 'loc_demo_001', 'Location demo'),

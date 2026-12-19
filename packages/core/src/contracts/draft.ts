@@ -5,7 +5,10 @@ import { DriveLink } from './drive.ts';
 /**
  * Stati di una bozza:
  * pending → approved | edited (approvata con modifiche) | rejected;
- * approved | edited → executed | failed (esecuzione dell'azione reale).
+ * approved | edited → executed | failed (esecuzione dell'azione reale);
+ * failed → executed | failed (nuovo tentativo, al massimo `MAX_EXECUTION_ATTEMPTS` in tutto).
+ * Ogni esecuzione passa prima dalla presa in carico atomica (`claimExecution`, RPC `claim_draft_execution`):
+ * mentre è in corso la bozza ha `executionLeaseUntil` nel futuro e nessun altro può eseguirla.
  */
 export const DraftStatus = z.enum(['pending', 'approved', 'edited', 'rejected', 'executed', 'failed']);
 export type DraftStatus = z.infer<typeof DraftStatus>;
@@ -16,8 +19,20 @@ export const DRAFT_TRANSITIONS: Readonly<Record<DraftStatus, readonly DraftStatu
   edited: ['executed', 'failed'],
   rejected: [],
   executed: [],
-  failed: [],
+  failed: ['executed', 'failed'],
 };
+
+/**
+ * Durata del lock morbido "Michele sta modificando" (secondi): breve, rinnovato mentre la persona scrive,
+ * così un computer che si spegne non blocca nessuno. Vale per backend e frontend.
+ */
+export const DRAFT_LOCK_SECONDS = 90;
+
+/** Tentativi massimi di esecuzione di una bozza approvata (la chiave di idempotenza resta l'id della bozza). */
+export const MAX_EXECUTION_ATTEMPTS = 3;
+
+/** Stati da cui una bozza può essere presa in carico per l'esecuzione. */
+export const EXECUTABLE_DRAFT_STATUSES: readonly DraftStatus[] = ['approved', 'edited', 'failed'];
 
 /** Bozza in Approvazioni (tabella `drafts`). Nessuna azione reale o spesa parte senza una bozza approvata. */
 export const Draft = z.object({
@@ -52,6 +67,10 @@ export const Draft = z.object({
   executedAt: IsoDateTime.nullable(),
   executionResult: JsonValue.nullable(),
   driveLinks: z.array(DriveLink).default([]),
+  /** Tentativi di esecuzione fatti (presa in carico compresa). Assente sulle bozze precedenti = 0. */
+  executionAttempts: z.number().int().nonnegative().optional(),
+  /** Fino a quando l'esecuzione in corso tiene la bozza (null = nessuna esecuzione in corso). */
+  executionLeaseUntil: IsoDateTime.nullable().optional(),
   /** Lock morbido: chi la sta modificando e fino a quando. */
   lockedBy: Id.nullable(),
   lockedUntil: IsoDateTime.nullable(),

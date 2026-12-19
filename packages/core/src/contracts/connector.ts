@@ -24,6 +24,18 @@ export const ConnectorSpec = z.object({
       serverNames: z.array(z.string().min(1)).min(1),
       /** Comando suggerito per `claude mcp add` (senza credenziali). */
       addCommand: z.string().optional(),
+      /**
+       * Strumenti di SOLA lettura (nomi senza prefisso), concessi nelle run che producono bozze. Solo nomi certi
+       * (docs/CONNETTORI.md, skill ghl-builder): un connettore senza elenco non concede strumenti.
+       */
+      readTools: z.array(z.string().regex(/^[A-Za-z0-9_-]+$/)).optional(),
+      /** Strumenti che scrivono, inviano o pubblicano: negati nelle run, salvo quello della bozza approvata. */
+      writeTools: z.array(z.string().regex(/^[A-Za-z0-9_-]+$/)).optional(),
+      /**
+       * Strumenti che spendono crediti (generazioni a consumo): sempre negati nelle run, anche con una bozza
+       * approvata (le spese passano dal gate di spesa, non da una run). Solo nomi certi (docs/CONNETTORI.md).
+       */
+      spendTools: z.array(z.string().regex(/^[A-Za-z0-9_-]+$/)).optional(),
     })
     .nullable(),
   /** Chiamata innocua usata per il test (Victor Stone). */
@@ -52,3 +64,15 @@ export type ConnectorStatus = z.infer<typeof ConnectorStatus>;
 
 /** Intervallo dell'health-check di Victor Stone. */
 export const HEALTH_CHECK_INTERVAL_MINUTES = 15;
+
+/** Strumenti MCP di un connettore (da `packages/connectors/registry.json`, vedi `mcpToolPolicies`). */
+export interface McpToolPolicy {
+  serverNames: readonly string[];
+  /** Strumenti di sola lettura concessi nelle run. */
+  readTools: readonly string[];
+  /** Strumenti che scrivono: negati, salvo quello della bozza approvata in esecuzione. */
+  writeTools: readonly string[];
+  /** Strumenti che spendono: sempre negati nelle run. */
+  spendTools?: readonly string[];
+}
+export type McpToolPolicies = Readonly<Record<string, McpToolPolicy>>;

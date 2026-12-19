@@ -142,7 +142,13 @@ export class FakeGhlPort implements GhlPort {
     ].filter((l) => l.createdAt >= input.since);
   }
 
-  async sendReviewRequest(input: { locationId: string; contactId: string; draftId: Id }): Promise<void> {
+  async sendReviewRequest(input: {
+    locationId: string;
+    contactId: string;
+    channel: string;
+    text: string;
+    draftId: Id;
+  }): Promise<void> {
     this.assertLocation(input.locationId);
     this.calls.push({ method: 'sendReviewRequest', input });
   }

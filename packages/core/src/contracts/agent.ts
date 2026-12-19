@@ -57,6 +57,14 @@ export const CostEstimateSpec = z.object({
   maxEur: Eur,
 });
 
+/**
+ * Fase del flusso social in tre approvazioni: piano testuale → produzione (solo con il piano approvato dal
+ * cliente) → pubblicazione (solo con i contenuti approvati dal Capo). Si dichiara nel manifest, mai nelle
+ * opzioni di chi lancia: il runner la fa rispettare sul piano indicato in `options.socialPlanId`.
+ */
+export const SocialStageEnum = z.enum(['plan', 'production', 'publish']);
+export type SocialStageName = z.infer<typeof SocialStageEnum>;
+
 /** Azione dichiarata da un agente (lettura, bozza, azione reale, spesa). */
 export const ActionSpec = z.object({
   id: Slug,
@@ -68,6 +76,28 @@ export const ActionSpec = z.object({
   /** Pubblica contenuti all'esterno (post, risposte pubbliche): la approva solo il Capo. */
   publishes: z.boolean().default(false),
   cost: CostEstimateSpec.optional(),
+  /**
+   * Operazione della porta che l'azione esegue dopo l'approvazione, "<connettore>.<metodo>"
+   * (es. "ghl.replyToReview"). Le porte protette eseguono solo l'operazione dichiarata dalla bozza.
+   */
+  operation: z
+    .string()
+    .regex(/^[a-z0-9-]+\.[a-zA-Z]+$/, 'operazione "<connettore>.<metodo>"')
+    .optional(),
+  /** Strumento MCP di scrittura concesso nella run che esegue la bozza approvata (se il connettore ne ha più d'uno). */
+  mcpTool: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]+$/)
+    .optional(),
+  /**
+   * Operazioni MCP che l'azione può eseguire da una run (GHL: `operationId`, es. "reviews.reply"; Meta e
+   * Higgsfield: "<card>.<action>", es. "meta_comments.hide"). La chiamata della bozza approvata deve essere una di
+   * queste: senza elenco l'azione non si esegue da una run (lo strumento generico farebbe qualsiasi operazione,
+   * anche una pubblicazione o una spesa approvata come semplice azione).
+   */
+  mcpOperations: z.array(z.string().min(1)).optional(),
+  /** Fase social dell'azione, se fa parte del flusso piano → produzione → pubblicazione. */
+  socialStage: SocialStageEnum.optional(),
   /** Schema del payload della bozza. */
   inputSchema: JsonSchemaObject.optional(),
 });
@@ -77,6 +107,9 @@ export type ActionSpec = z.infer<typeof ActionSpec>;
 export function actionRequiresCapo(action: Pick<ActionSpec, 'level' | 'publishes'>): boolean {
   return action.level === 'spend' || action.publishes;
 }
+
+export const AutomationScope = z.enum(['client', 'workspace']);
+export type AutomationScope = z.infer<typeof AutomationScope>;
 
 /** Automazione di un agente (dal catalogo `docs/AUTOMAZIONI.md`). */
 export const AutomationSpec = z.object({
@@ -97,6 +130,13 @@ export const AutomationSpec = z.object({
   phase1: Phase1Status.default('coming_soon'),
   /** Interruttore di default quando l'agente è acceso per un cliente. */
   defaultEnabled: z.boolean().default(false),
+  /**
+   * Per chi gira: `client` (default) = un job per ogni cliente con l'agente acceso; `workspace` = un solo job
+   * per workspace (health-check di Victor Stone, lezioni notturne di Alfred, briefing su più clienti).
+   */
+  scope: AutomationScope.optional(),
+  /** Fase social (vedi `SocialStageEnum`): la dichiara il manifest, non chi lancia. */
+  socialStage: SocialStageEnum.optional(),
 });
 export type AutomationSpec = z.infer<typeof AutomationSpec>;
 
@@ -148,8 +188,10 @@ export const AgentManifest = z
     schedule: CronExpression.optional(),
     eval: z.object({
       rubric: z.array(RubricCriterion).min(1),
-      minScore: z.number().min(1).max(5).default(MIN_RUBRIC_SCORE),
-      maxAttempts: z.number().int().min(1).max(5).default(MAX_QUALITY_ATTEMPTS),
+      /** Mai sotto 4,5: al Capo arriva solo ciò che supera 4,5 su ogni criterio. */
+      minScore: z.number().min(MIN_RUBRIC_SCORE).max(5).default(MIN_RUBRIC_SCORE),
+      /** Al massimo 3 tentativi, poi si segnala il problema. */
+      maxAttempts: z.number().int().min(1).max(MAX_QUALITY_ATTEMPTS).default(MAX_QUALITY_ATTEMPTS),
     }),
     cost: z.object({ maxPerRunEur: Eur }),
   })

@@ -3,7 +3,12 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Id } from '../contracts/index.ts';
 import type { HqStore } from '../store/extensions.ts';
-import { type McpReadTools, type McpServerNames, renderClaudeAgentFile } from './claude-agent-file.ts';
+import {
+  type McpReadTools,
+  type McpServerNames,
+  type McpToolPolicies,
+  renderClaudeAgentFile,
+} from './claude-agent-file.ts';
 import { type LoadedAgent, loadManifests, type ManifestProblem } from './manifests.ts';
 
 export const sha256 = (text: string): string => createHash('sha256').update(text, 'utf8').digest('hex');
@@ -17,6 +22,8 @@ export interface RegistryOptions {
   mcpServerNames?: McpServerNames;
   /** Strumenti MCP di sola lettura per connettore (vedi `allowedToolsFor`). */
   mcpReadTools?: McpReadTools;
+  /** Strumenti dal registro connettori (`mcpToolPolicies()` di @hq/connectors): preferito alle due mappe. */
+  mcpTools?: McpToolPolicies;
 }
 
 export interface AgentSyncResult {
@@ -110,6 +117,7 @@ export class AgentRegistry {
       a.prompt,
       this.options.mcpServerNames,
       this.options.mcpReadTools,
+      this.options.mcpTools,
     );
     if (existsSync(path) && readFileSync(path, 'utf8') === content) return false;
     writeFileSync(path, content, 'utf8');

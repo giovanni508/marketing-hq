@@ -1,14 +1,12 @@
 import {
   type ActivityEvent,
+  DRAFT_LOCK_SECONDS,
   type Draft,
   type Id,
   PRESENCE_ONLINE_SECONDS,
   type Presence,
 } from '../contracts/index.ts';
 import type { HqStore } from '../store/extensions.ts';
-
-/** Lock morbido sulle bozze: dura poco e si rinnova finché la persona sta scrivendo. */
-export const DRAFT_LOCK_SECONDS = 90;
 
 export function isOnline(p: Pick<Presence, 'lastSeenAt'>, now: Date = new Date()): boolean {
   return now.getTime() - new Date(p.lastSeenAt).getTime() <= PRESENCE_ONLINE_SECONDS * 1000;

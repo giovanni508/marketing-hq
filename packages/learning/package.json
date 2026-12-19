@@ -12,6 +12,7 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
-    "@hq/core": "workspace:*"
+    "@hq/core": "workspace:*",
+    "zod": "4.6.7"
   }
 }

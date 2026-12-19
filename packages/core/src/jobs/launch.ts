@@ -1,0 +1,104 @@
+import {
+  type AgentLaunchRequest,
+  type AgentLaunchResult,
+  type Id,
+  type JsonObject,
+  launchStateOf,
+} from '../contracts/index.ts';
+import type { LoadedAgent } from '../registry/manifests.ts';
+import { RunnerRefusal } from '../runner/runner.ts';
+import type { HqStore } from '../store/extensions.ts';
+import { requiredCapabilitiesFor } from './scheduler.ts';
+
+/** Slug dell'orchestratore a cui vanno gli ordini scritti nella consolle. */
+export const FURY_SLUG = 'nick-fury';
+
+export interface AgentLauncherDeps {
+  store: Pick<HqStore, 'clients' | 'jobs' | 'runs'>;
+  agents: { get(slug: string): LoadedAgent | undefined };
+}
+
+/**
+ * API di lancio per la UI: controlla subito ciò che si può controllare (agente installato, attivo, acceso per il
+ * cliente, automazione esistente), poi ACCODA un job e restituisce lo stato "in coda". La run nasce quando un
+ * computer con i connettori richiesti prende il job (`claim_job`); `refresh` la segue.
+ */
+export class AgentLauncher {
+  private readonly d: AgentLauncherDeps;
+
+  constructor(deps: AgentLauncherDeps) {
+    this.d = deps;
+  }
+
+  async launch(req: AgentLaunchRequest, launchedBy: Id): Promise<AgentLaunchResult> {
+    const loaded = this.d.agents.get(req.agentSlug);
+    if (!loaded) throw new RunnerRefusal('agent_unknown', `agente "${req.agentSlug}" non installato`);
+    const manifest = loaded.manifest;
+    if (manifest.phase1 !== 'active')
+      throw new RunnerRefusal(
+        'agent_not_active',
+        `${manifest.name} è "in arrivo": non si può ancora lanciare`,
+      );
+    if (req.clientId) {
+      const toggles = await this.d.store.clients.listAgentToggles(req.clientId);
+      if (!toggles.find((t) => t.agentSlug === manifest.id)?.enabled)
+        throw new RunnerRefusal(
+          'agent_off_for_client',
+          `${manifest.name} è spento per questo cliente: accendilo dalla scheda cliente per lanciarlo`,
+        );
+    }
+    const automation = req.automationId
+      ? manifest.automations.find((a) => a.id === req.automationId)
+      : undefined;
+    if (req.automationId && !automation)
+      throw new RunnerRefusal(
+        'automation_unknown',
+        `automazione "${req.automationId}" non nel manifest di ${manifest.name}`,
+      );
+
+    const payload: JsonObject = {};
+    if (req.options) payload.options = req.options;
+    if (req.instructions) payload.instructions = req.instructions;
+    if (req.approvedDraftId) payload.approvedDraftId = req.approvedDraftId;
+    const job = await this.d.store.jobs.enqueue({
+      workspaceId: req.workspaceId,
+      kind: automation ? 'automation' : 'agent_run',
+      source: 'manual',
+      clientId: req.clientId,
+      agentSlug: manifest.id,
+      automationId: automation?.id ?? null,
+      payload,
+      // un lancio manuale passa davanti ai job programmati
+      priority: 10,
+      requiredCapabilities: requiredCapabilitiesFor(automation?.tools ?? manifest.requires.mcp),
+      targetDeviceId: req.targetDeviceId ?? null,
+    });
+    if (!job) throw new Error('lancio non accodato');
+    void launchedBy; // chi lancia lo registra il DB (created_by = auth.uid())
+    return { job, run: null, state: 'queued' };
+  }
+
+  /** Ordine scritto nella consolle: un lancio di Nick Fury con il testo come istruzioni. */
+  orderToFury(
+    order: { workspaceId: Id; clientId: Id | null; text: string },
+    launchedBy: Id,
+  ): Promise<AgentLaunchResult> {
+    return this.launch(
+      {
+        workspaceId: order.workspaceId,
+        agentSlug: FURY_SLUG,
+        clientId: order.clientId,
+        instructions: order.text,
+      },
+      launchedBy,
+    );
+  }
+
+  /** Stato aggiornato di un lancio (la UI lo segue anche in Realtime su `job_queue` e `runs`). */
+  async refresh(jobId: Id): Promise<AgentLaunchResult> {
+    const job = await this.d.store.jobs.get(jobId);
+    if (!job) throw new Error(`job ${jobId} non trovato`);
+    const run = job.runId ? await this.d.store.runs.get(job.runId) : null;
+    return { job, run, state: launchStateOf(job, run) };
+  }
+}

@@ -12,6 +12,7 @@ import {
   type MemoryScope,
   RunContext,
 } from '../contracts/index.ts';
+import { DEFAULT_TIME_ZONE, romeMonth } from '../defaults/time.ts';
 import type { HqStore } from '../store/extensions.ts';
 
 /** Fornisce i file del playbook di un settore (`playbooks/<settore>/*.md`). */
@@ -29,10 +30,20 @@ export class FsPlaybookProvider implements PlaybookProvider {
     this.maxCharsPerFile = maxCharsPerFile;
   }
 
+  /**
+   * Layout `playbooks/<settore>/<sottosettore>/` (lo slug è quello della tassonomia, es.
+   * `salute-e-benessere/fitness`): un settore si trova al primo livello, un sottosettore dentro il suo settore.
+   */
   async load(sectorSlug: string): Promise<Array<{ name: string; content: string }>> {
     if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(sectorSlug)) return [];
-    const folder = join(this.dir, sectorSlug);
-    if (!existsSync(folder) || !statSync(folder).isDirectory()) return [];
+    const isDir = (p: string) => existsSync(p) && statSync(p).isDirectory();
+    let folder = join(this.dir, sectorSlug);
+    if (!isDir(folder)) {
+      if (!isDir(this.dir)) return [];
+      const parent = readdirSync(this.dir).find((d) => isDir(join(this.dir, d, sectorSlug)));
+      if (!parent) return [];
+      folder = join(this.dir, parent, sectorSlug);
+    }
     return readdirSync(folder)
       .filter((n) => n.endsWith('.md'))
       .sort()
@@ -62,6 +73,11 @@ export interface ComposeParams {
   /** Testo libero per la ricerca nella memoria (default: nome automazione, ruolo, cliente, servizi). */
   memoryQuery?: string;
   now?: Date;
+  /**
+   * Run che esegue una bozza approvata: contesto minimo (scheda e account del cliente). Niente memoria, lezioni,
+   * playbook né materiali Drive: sono contenuti che possono arrivare dall'esterno e non servono a eseguire.
+   */
+  execution?: boolean;
 }
 
 export interface ComposeDeps {
@@ -119,7 +135,7 @@ export async function composeRunContext(deps: ComposeDeps, params: ComposeParams
   let client: RunContext['client'] = null;
   let sectorIds: string[] = [];
   let materials: DriveFileEntry[] = [];
-  let clientCap = 0;
+  let clientCap: number | null = null;
   let clientRow: Awaited<ReturnType<HqStore['clients']['get']>> = null;
 
   if (params.clientId) {
@@ -138,14 +154,16 @@ export async function composeRunContext(deps: ComposeDeps, params: ComposeParams
       driveRootFolderId: folders.find((f) => f.isRoot)?.driveFolderId ?? null,
     };
     clientCap = clientRow.monthlySpendCapEur;
-    const lists = await Promise.all(
-      MATERIAL_FOLDERS.map((p) =>
-        store.clients.listDriveFiles(params.clientId as Id, { logicalPathPrefix: p }),
-      ),
-    );
+    const lists = params.execution
+      ? []
+      : await Promise.all(
+          MATERIAL_FOLDERS.map((p) =>
+            store.clients.listDriveFiles(params.clientId as Id, { logicalPathPrefix: p }),
+          ),
+        );
     materials = lists
       .flat()
-      .filter((m) => !m.mimeType.includes('folder'))
+      .filter((m) => !m.mimeType.includes('folder') && !m.deletedAt)
       .sort((a, b) => b.modifiedAt.localeCompare(a.modifiedAt))
       .slice(0, deps.maxMaterials ?? 8);
   }
@@ -153,7 +171,7 @@ export async function composeRunContext(deps: ComposeDeps, params: ComposeParams
   // Playbook di settore (primario per primo).
   const playbooks: RunContext['playbooks'] = [];
   const provider = deps.playbooks ?? NO_PLAYBOOKS;
-  for (const slug of client?.sectorSlugs ?? []) {
+  for (const slug of params.execution ? [] : (client?.sectorSlugs ?? [])) {
     const files = await provider.load(slug);
     if (files.length > 0) playbooks.push({ sectorSlug: slug, files });
   }
@@ -163,7 +181,7 @@ export async function composeRunContext(deps: ComposeDeps, params: ComposeParams
   const text = memoryQueryText(params, clientRow?.name ?? null, clientRow?.services ?? []);
   const order: MemoryScope[] = ['client', 'sector', 'team', 'agent'];
   const memory: MemoryEntry[] = [];
-  for (const scope of order) {
+  for (const scope of params.execution ? [] : order) {
     if (!manifest.memory.scopes.includes(scope)) continue;
     if (scope === 'client' && !params.clientId) continue;
     const searches = scope === 'sector' ? sectorIds.map((sectorId) => ({ sectorId })) : [{}];
@@ -184,16 +202,15 @@ export async function composeRunContext(deps: ComposeDeps, params: ComposeParams
     }
   }
 
-  const lessons = (await store.learning.listLessons(params.workspaceId, { status: 'active' }))
+  const lessons = (
+    params.execution ? [] : await store.learning.listLessons(params.workspaceId, { status: 'active' })
+  )
     .filter((l) => lessonApplies(l, manifest.id, params.clientId, sectorIds))
     .slice(0, 12);
 
   const settings = await store.workspaces.getSettings(params.workspaceId);
-  const spent = await store.costs.monthTotalEur(
-    params.workspaceId,
-    now.toISOString().slice(0, 7),
-    params.clientId ? { clientId: params.clientId } : {},
-  );
+  const timeZone = settings.timezone ?? DEFAULT_TIME_ZONE;
+  const spent = await store.costs.monthTotalEur(params.workspaceId, romeMonth(now, timeZone), { timeZone });
 
   const clientOverrides = params.clientId
     ? (await store.clients.listAutomationOverrides(params.clientId)).find(

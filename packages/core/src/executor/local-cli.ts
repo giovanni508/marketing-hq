@@ -6,6 +6,7 @@ import type {
   ClaudeStatus,
   ClaudeStreamEvent,
 } from '../contracts/ports.ts';
+import { ACTION_GUARD_SCRIPT } from '../guard/files.ts';
 import { newParseState, parseStreamLine } from './stream-json.ts';
 
 export interface LocalCliExecutorOptions {
@@ -29,6 +30,37 @@ export interface LocalCliExecutorOptions {
   env?: Record<string, string>;
   /** Tempo massimo per run (ms). Default 20 minuti. */
   timeoutMs?: number;
+  /** Comando dell'hook della guardia (default: questo Node con lo script `hq-action-guard`). Per i test. */
+  guardCommand?: { command: string; args: string[] };
+}
+
+/** Tempo massimo di una decisione della guardia (s): oltre, con `onFailure: "block"`, la chiamata è bloccata. */
+export const ACTION_GUARD_TIMEOUT_S = 30;
+
+/**
+ * Impostazioni della run per `--settings`: gli hook della guardia delle azioni. Hook di tipo comando in forma
+ * exec (niente shell: su Windows serve un eseguibile vero, Node), `onFailure: "block"` (Claude Code ≥ 2.1.295):
+ * se lo script non parte, va in errore o scade, la chiamata è bloccata invece di passare.
+ * `disableAllHooks: false` vale sopra le impostazioni personali e di progetto (non sopra quelle gestite).
+ */
+export function actionGuardSettings(
+  guard: NonNullable<ClaudeRunRequest['actionGuard']>,
+  command: { command: string; args: string[] } = { command: process.execPath, args: [ACTION_GUARD_SCRIPT] },
+): Record<string, unknown> {
+  const hook = (mode: 'pre' | 'start') => ({
+    type: 'command',
+    command: command.command,
+    args: [...command.args, mode, guard.policyFile],
+    timeout: ACTION_GUARD_TIMEOUT_S,
+    onFailure: 'block',
+  });
+  return {
+    disableAllHooks: false,
+    hooks: {
+      PreToolUse: [{ matcher: '*', hooks: [hook('pre')] }],
+      SessionStart: [{ hooks: [hook('start')] }],
+    },
+  };
 }
 
 /**
@@ -53,12 +85,25 @@ export const DEFAULT_DISALLOWED_TOOLS: readonly string[] = [
 export function buildClaudeArgs(request: ClaudeRunRequest, options: LocalCliExecutorOptions = {}): string[] {
   const args = ['-p', '--output-format', 'stream-json', '--verbose', '--model', request.model];
   // Modalità esplicita: una `defaultMode` permissiva nelle impostazioni personali (es. bypassPermissions)
-  // non deve valere per le run degli agenti. Con `-p` ciò che non è consentito viene negato.
+  // non deve valere per le run degli agenti.
   args.push('--permission-mode', 'default');
+  // Nessuno risponde ai permessi: ciò che non è consentito viene negato, senza attese (Claude Code ≥ 2.1.259).
+  args.push('--permission-prompts', 'none');
+  // Solo le impostazioni personali (servono per i server MCP e i connettori di claude.ai, che con "" spariscono):
+  // le regole e gli hook di progetto e locali della cartella di lavoro non valgono per le run. Le regole
+  // "consenti" personali non aggirano i divieti: deny vince su allow e la guardia nega ogni MCP non concesso.
+  args.push('--setting-sources', 'user');
+  if (request.actionGuard)
+    args.push('--settings', JSON.stringify(actionGuardSettings(request.actionGuard, options.guardCommand)));
   if (options.disableSlashCommands !== false) args.push('--disable-slash-commands');
   if (request.systemPrompt.trim()) args.push('--append-system-prompt', request.systemPrompt);
   if (request.allowedTools.length > 0) args.push('--allowedTools', request.allowedTools.join(','));
-  const denied = options.disallowedTools ?? DEFAULT_DISALLOWED_TOOLS;
+  const denied = [
+    ...new Set([
+      ...(options.disallowedTools ?? DEFAULT_DISALLOWED_TOOLS),
+      ...(request.disallowedTools ?? []),
+    ]),
+  ];
   if (denied.length > 0) args.push('--disallowedTools', denied.join(','));
   args.push('--no-session-persistence');
   return args;
@@ -91,6 +136,7 @@ export function killProcessTree(child: ChildProcess, force = false): void {
  */
 export class LocalCliExecutor implements ClaudeExecutor {
   readonly kind = 'local-cli';
+  readonly supportsActionGuard = true;
   private readonly options: LocalCliExecutorOptions;
 
   constructor(options: LocalCliExecutorOptions = {}) {

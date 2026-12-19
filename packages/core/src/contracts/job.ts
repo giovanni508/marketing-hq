@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { Id, IsoDateTime, JsonObject, JsonValue, Slug } from './common.ts';
+import { Run } from './run.ts';
 
 export const JobStatus = z.enum(['queued', 'claimed', 'running', 'succeeded', 'failed', 'cancelled']);
 export type JobStatus = z.infer<typeof JobStatus>;
@@ -62,3 +63,72 @@ export type Job = z.infer<typeof Job>;
 export const DEFAULT_LEASE_SECONDS = 300;
 /** Un computer è "online" (per il computer preferito) se ha dato segni di vita negli ultimi N secondi. */
 export const DEVICE_ONLINE_SECONDS = 120;
+
+// ---------------------------------------------------------------------------
+// Lancio di un agente: si accoda un job; la run nasce quando un computer lo prende
+// ---------------------------------------------------------------------------
+
+/** Richiesta di lancio (pulsante Lancia o ordine a Nick Fury). */
+export const AgentLaunchRequest = z.object({
+  workspaceId: Id,
+  agentSlug: Slug,
+  clientId: Id.nullable(),
+  automationId: z.string().nullable().optional(),
+  options: JsonObject.optional(),
+  /** Istruzioni libere di chi lancia (per Nick Fury: il testo dell'ordine). */
+  instructions: z.string().max(4000).optional(),
+  /** Esecuzione di una bozza approvata (azione reale via MCP). */
+  approvedDraftId: Id.nullable().optional(),
+  /** Computer che deve eseguirlo (default: il primo con i connettori richiesti; la UI di solito indica il proprio). */
+  targetDeviceId: Id.nullable().optional(),
+});
+export type AgentLaunchRequest = z.infer<typeof AgentLaunchRequest>;
+
+/**
+ * Stato del lancio per la UI: `queued` (in coda), `claimed` (preso da un computer), `running`,
+ * `awaiting_approval` (bozze pronte), `done`, `failed`, `cancelled`.
+ */
+export const AgentLaunchState = z.enum([
+  'queued',
+  'claimed',
+  'running',
+  'awaiting_approval',
+  'done',
+  'failed',
+  'cancelled',
+]);
+export type AgentLaunchState = z.infer<typeof AgentLaunchState>;
+
+/** Esito immediato di un lancio: il job in coda e, quando esiste, la run. */
+export const AgentLaunchResult = z.object({
+  job: Job,
+  /** Null finché nessun computer ha preso il job. */
+  run: Run.nullable(),
+  state: AgentLaunchState,
+});
+export type AgentLaunchResult = z.infer<typeof AgentLaunchResult>;
+
+/** Stato del lancio dal job e, se c'è, dalla run. */
+export function launchStateOf(job: Job, run: Run | null): AgentLaunchState {
+  if (run) {
+    if (run.status === 'running' || run.status === 'queued') return 'running';
+    if (run.status === 'awaiting_approval') return 'awaiting_approval';
+    if (run.status === 'succeeded') return 'done';
+    if (run.status === 'failed') return 'failed';
+    if (run.status === 'cancelled') return 'cancelled';
+  }
+  switch (job.status) {
+    case 'queued':
+      return 'queued';
+    case 'claimed':
+      return 'claimed';
+    case 'running':
+      return 'running';
+    case 'succeeded':
+      return 'done';
+    case 'failed':
+      return 'failed';
+    case 'cancelled':
+      return 'cancelled';
+  }
+}

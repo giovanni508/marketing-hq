@@ -28,6 +28,8 @@ export function loadManifests(agentsDir: string): LoadManifestsResult {
   if (!existsSync(agentsDir)) return { agents, problems };
 
   const dirs = readdirSync(agentsDir)
+    // cartelle di servizio (agents/_shared, .git…) e test: non sono agenti
+    .filter((name) => !/^[_.]/.test(name) && name !== 'node_modules')
     .filter((name) => statSync(join(agentsDir, name)).isDirectory())
     .sort();
   for (const name of dirs) {

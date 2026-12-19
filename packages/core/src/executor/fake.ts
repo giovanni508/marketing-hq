@@ -4,6 +4,7 @@ import type {
   ClaudeStatus,
   ClaudeStreamEvent,
 } from '../contracts/ports.ts';
+import { handleGuardEvent } from '../guard/hook.ts';
 
 /** Risposta di una chiamata al FakeExecutor: testo, oppure testo e consumi. */
 export type FakeReply =
@@ -28,6 +29,13 @@ export interface FakeExecutorOptions {
   /** Ritardo simulato per chiamata (ms), utile per provare lo Stop. */
   delayMs?: number;
   status?: Partial<ClaudeStatus>;
+  /**
+   * Guardia delle azioni (`request.actionGuard`): `simulate` (default) fa quello che fa Claude Code con l'hook
+   * vero — esegue la stessa logica di `hq-action-guard` a inizio sessione e prima di ogni `tool_use` scritto nella
+   * risposta, e una chiamata negata riceve un risultato di errore invece di quello scritto. `inactive` simula
+   * hook disattivati (es. da impostazioni gestite): nessuna riga nel log.
+   */
+  guard?: 'simulate' | 'inactive';
 }
 
 /** Nome completo del modello come lo riporta Claude Code, a partire dall'alias. */
@@ -40,6 +48,7 @@ export const FAKE_MODEL_NAMES: Record<string, string> = {
 /** Esecutore deterministico per test e demo: non lancia nessun processo e non usa la rete. */
 export class FakeExecutor implements ClaudeExecutor {
   readonly kind = 'fake';
+  readonly supportsActionGuard = true;
   /** Tutte le richieste ricevute, in ordine. */
   readonly calls: ClaudeRunRequest[] = [];
   private readonly options: FakeExecutorOptions;
@@ -80,7 +89,32 @@ export class FakeExecutor implements ClaudeExecutor {
       : `Risposta simulata (${request.meta.phase}) di ${request.meta.agentSlug}.`;
     const r = typeof reply === 'string' ? { text: reply } : reply;
     if (r.error) throw new Error(r.error);
-    for (const ev of r.events ?? []) yield ev;
+    const guard = this.options.guard === 'inactive' ? undefined : request.actionGuard;
+    if (guard) handleGuardEvent('start', guard.policyFile, { hook_event_name: 'SessionStart' });
+    const denied = new Map<string, string>();
+    for (const ev of r.events ?? []) {
+      if (guard && ev.type === 'tool_use') {
+        let reason: string | null = null;
+        try {
+          const out = handleGuardEvent('pre', guard.policyFile, {
+            hook_event_name: 'PreToolUse',
+            tool_name: ev.name,
+            tool_input: ev.input,
+            tool_use_id: ev.id,
+          });
+          if (out?.hookSpecificOutput.permissionDecision === 'deny')
+            reason = out.hookSpecificOutput.permissionDecisionReason;
+        } catch (e) {
+          reason = `hook fallito (onFailure: block): ${(e as Error).message}`;
+        }
+        if (reason !== null) denied.set(ev.id, `PreToolUse:${ev.name} hook error: ${reason}`);
+      }
+      if (ev.type === 'tool_result' && denied.has(ev.toolUseId)) {
+        yield { ...ev, isError: true, content: denied.get(ev.toolUseId) as string };
+        continue;
+      }
+      yield ev;
+    }
     yield { type: 'text', text: r.text };
     yield {
       type: 'usage',

@@ -36,6 +36,11 @@ export const CostEntry = z.object({
   accountLabel: z.string().nullable(),
   /** Chi ha confermato la spesa (sempre richiesto con tetto 0 € e per i video). */
   confirmedBy: Id.nullable(),
+  /**
+   * Spesa confermata senza un costo noto (né stimato né reale): l'importo registrato è 0 € ma la voce è
+   * segnalata, così il totale del mese non sembra in regola per errore. Assente = false.
+   */
+  costUnknown: z.boolean().optional(),
   createdAt: IsoDateTime,
 });
 export type CostEntry = z.infer<typeof CostEntry>;

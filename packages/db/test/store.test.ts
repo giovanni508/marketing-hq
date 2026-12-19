@@ -34,10 +34,12 @@ const errorOf = async (p: Promise<unknown>): Promise<string> => {
   throw new Error("attesa un'eccezione");
 };
 
-const newDraft = (extra: Partial<{ level: 'draft' | 'action' | 'spend'; isPublication: boolean }> = {}) =>
+const newDraft = (
+  extra: Partial<{ level: 'draft' | 'action' | 'spend'; isPublication: boolean; runId: string }> = {},
+) =>
   operatore.drafts.create({
     workspaceId: WS,
-    runId: null,
+    runId: extra.runId ?? null,
     clientId: CLIENT,
     agentSlug: 'clark-kent',
     actionId: 'rispondi-recensione',
@@ -186,7 +188,16 @@ describe('PgliteDataStore: le RLS valgono attraverso il DataStore', () => {
     });
     expect(edited.diff).toContain('+Grazie di cuore!');
 
-    const executed = await capo.drafts.markExecuted(d.id, { ok: true, executionResult: { esito: 'ok' } });
+    // l'esito si registra solo dopo la presa in carico dell'esecuzione
+    expect(
+      await errorOf(capo.drafts.markExecuted(d.id, { ok: true, executionResult: {}, attempt: 0 })),
+    ).toMatch(/presa in carico/);
+    expect(await capo.drafts.claimExecution(d.id)).toMatchObject({ executionAttempts: 1 });
+    const executed = await capo.drafts.markExecuted(d.id, {
+      ok: true,
+      executionResult: { esito: 'ok' },
+      attempt: 1,
+    });
     expect(executed).toMatchObject({ status: 'executed', executionResult: { esito: 'ok' } });
 
     const r = await newDraft();
@@ -194,6 +205,104 @@ describe('PgliteDataStore: le RLS valgono attraverso il DataStore', () => {
     expect(
       (await capo.drafts.decide(r.id, { status: 'rejected', reason: 'tono sbagliato' })).decisionReason,
     ).toBe('tono sbagliato');
+  });
+
+  it('esecuzione: presa in carico atomica, mai due volte; un fallimento si ritenta, al massimo 3 volte', async () => {
+    const d = await newDraft();
+    await capo.drafts.decide(d.id, { status: 'approved' });
+    // due computer insieme: uno solo prende l'esecuzione
+    const [a, b] = await Promise.all([capo.drafts.claimExecution(d.id), capo.drafts.claimExecution(d.id)]);
+    expect([a, b].filter(Boolean)).toHaveLength(1);
+    // lo stato non si cambia a mano: solo con la presa in carico
+    expect(
+      await errorOf(
+        root.db.asUser(U.giovanni, (tx) =>
+          tx.query(`update drafts set status = 'executed' where id = $1`, [d.id]),
+        ),
+      ),
+    ).toMatch(/presa in carico/);
+    expect(
+      await errorOf(
+        root.db.asUser(U.giovanni, (tx) =>
+          tx.query(`update drafts set execution_attempts = 0 where id = $1`, [d.id]),
+        ),
+      ),
+    ).toMatch(/presa in carico/);
+    const failed = await capo.drafts.markExecuted(d.id, {
+      ok: false,
+      executionResult: { errore: 'timeout' },
+      attempt: 1,
+    });
+    expect(failed.status).toBe('failed');
+    // ritenta: stessa bozza, stesso id (chiave di idempotenza)
+    expect((await capo.drafts.claimExecution(d.id))?.executionAttempts).toBe(2);
+    await capo.drafts.markExecuted(d.id, { ok: false, executionResult: { errore: 'timeout' }, attempt: 2 });
+    expect((await capo.drafts.claimExecution(d.id))?.executionAttempts).toBe(3);
+    await capo.drafts.markExecuted(d.id, { ok: false, executionResult: { errore: 'timeout' }, attempt: 3 });
+    expect(await capo.drafts.claimExecution(d.id)).toBeNull();
+    // una bozza eseguita non si riprende
+    const e = await newDraft();
+    await capo.drafts.decide(e.id, { status: 'approved' });
+    await capo.drafts.claimExecution(e.id);
+    await capo.drafts.markExecuted(e.id, { ok: true, executionResult: {}, attempt: 1 });
+    expect(await capo.drafts.claimExecution(e.id)).toBeNull();
+    // in attesa o rifiutata: niente presa in carico
+    const p = await newDraft();
+    expect(await capo.drafts.claimExecution(p.id)).toBeNull();
+  });
+
+  it("l'esito chiude solo la propria presa in carico (numero del tentativo), anche per il service role", async () => {
+    const d = await newDraft();
+    await capo.drafts.decide(d.id, { status: 'approved' });
+    expect((await capo.drafts.claimExecution(d.id))?.executionAttempts).toBe(1);
+    // il lease del primo tentativo scade e un secondo computer riprende la bozza
+    await root.db.pg.query(
+      `update drafts set execution_lease_until = now() - interval '1 second' where id = $1`,
+      [d.id],
+    );
+    expect((await capo.drafts.claimExecution(d.id))?.executionAttempts).toBe(2);
+    // il primo tentativo, arrivato in ritardo, non chiude la presa in carico del secondo
+    expect(
+      await errorOf(capo.drafts.markExecuted(d.id, { ok: true, executionResult: {}, attempt: 1 })),
+    ).toMatch(/tentativo/);
+    expect(
+      await errorOf(
+        root.db.pg.query(`select * from public.complete_draft_execution($1, 1, true, '{}'::jsonb)`, [d.id]),
+      ),
+    ).toMatch(/tentativo/);
+    expect(await capo.drafts.get(d.id)).toMatchObject({ status: 'approved' });
+    const done = await capo.drafts.markExecuted(d.id, { ok: true, executionResult: {}, attempt: 2 });
+    expect(done.status).toBe('executed');
+  });
+
+  it('rilascio della presa in carico senza consumare il tentativo (la run non è partita)', async () => {
+    const d = await newDraft();
+    await capo.drafts.decide(d.id, { status: 'approved' });
+    expect((await capo.drafts.claimExecution(d.id))?.executionAttempts).toBe(1);
+    // un tentativo diverso non rilascia
+    expect(await capo.drafts.releaseExecution(d.id, 2)).toBe(false);
+    expect(await capo.drafts.releaseExecution(d.id, 1)).toBe(true);
+    expect(await capo.drafts.get(d.id)).toMatchObject({
+      status: 'approved',
+      executionAttempts: 0,
+      executionLeaseUntil: null,
+    });
+    // già rilasciata: niente da rilasciare; si riprende dal tentativo 1
+    expect(await capo.drafts.releaseExecution(d.id, 1)).toBe(false);
+    expect((await capo.drafts.claimExecution(d.id))?.executionAttempts).toBe(1);
+  });
+
+  it('lock morbido atomico: con due persone insieme lo prende una sola', async () => {
+    const d = await newDraft();
+    const results = await Promise.allSettled([capo.drafts.lock(d.id, 60), manager.drafts.lock(d.id, 60)]);
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    const owner = (await capo.drafts.get(d.id))?.lockedBy;
+    const winner = results[0]?.status === 'fulfilled' ? capo : manager;
+    await winner.drafts.unlock(d.id);
+    expect([U.giovanni, U.socio]).toContain(owner);
+    expect(await errorOf(capo.drafts.lock('00000000-0000-4000-8000-00000000dead', 60))).toMatch(
+      /non trovata/,
+    );
   });
 
   it('lock morbido sulle bozze: il secondo utente è bloccato finché dura il lock', async () => {
@@ -468,5 +577,147 @@ describe('agenti e prompt (estensione)', () => {
     expect(await errorOf(operatore.agents.upsertFromManifest(WS, clark.manifest))).toMatch(
       /row-level security|nessuna riga/i,
     );
+  });
+});
+
+describe('contratti promossi nel DataStore', () => {
+  it('settori del cliente: setSectors sostituisce le assegnazioni, listSectors le legge', async () => {
+    const before = await capo.clientExtras.listSectors(CLIENT);
+    const sectors = (
+      await root.db.pg.query<{ id: string; slug: string }>(
+        `select id, slug from sectors where workspace_id = $1 and slug in ('fitness', 'estetica')`,
+        [WS],
+      )
+    ).rows;
+    const id = (slug: string) => sectors.find((s) => s.slug === slug)!.id;
+    const after = await capo.clientExtras.setSectors(CLIENT, [
+      { sectorId: id('fitness'), confidence: 0.92, isPrimary: true, source: 'agent', confirmed: true },
+      { sectorId: id('estetica'), confidence: 0.4, isPrimary: false, source: 'agent', confirmed: false },
+    ]);
+    expect(after.map((s) => [s.slug, s.isPrimary, s.confirmed]).sort()).toEqual([
+      ['estetica', false, false],
+      ['fitness', true, true],
+    ]);
+    // un operatore non riscrive la classificazione (solo Capo o Manager assegnato)
+    expect(await errorOf(operatore.clientExtras.setSectors(CLIENT, []))).toMatch(
+      /permess|row-level|nessuna/i,
+    );
+    await capo.clientExtras.setSectors(
+      CLIENT,
+      before.map((s) => ({
+        sectorId: s.sectorId,
+        confidence: s.confidence,
+        isPrimary: s.isPrimary,
+        source: 'person' as const,
+        confirmed: s.confirmed,
+      })),
+    );
+  });
+
+  it('memoria: elenco delle voci scadute ancora attive (per archiviarle)', async () => {
+    const e = await capo.memory.write({
+      workspaceId: WS,
+      scope: 'team',
+      clientId: null,
+      sectorId: null,
+      agentSlug: null,
+      title: 'Promo di dicembre',
+      body: 'Valida fino al 10 dicembre.',
+      author: { type: 'person', userId: U.giovanni },
+      runId: null,
+      confidence: 1,
+      expiresAt: '2026-12-10T00:00:00.000Z',
+      tags: [],
+    });
+    const expired = await capo.memory.listExpiredActive(WS, new Date('2026-12-19T00:00:00Z'));
+    expect(expired.map((x) => x.id)).toContain(e.id);
+    expect(
+      (await capo.memory.listExpiredActive(WS, new Date('2026-12-01T00:00:00Z'))).map((x) => x.id),
+    ).not.toContain(e.id);
+  });
+
+  it('feedback di una run (comprese le sue bozze)', async () => {
+    const run = await operatore.runs.create({
+      workspaceId: WS,
+      agentSlug: 'clark-kent',
+      clientId: CLIENT,
+      automationId: null,
+      chainRunId: null,
+      jobId: null,
+      status: 'succeeded',
+      input: {},
+      launchedBy: U.operatore,
+      deviceId: null,
+      promptVersionId: null,
+      modelUsage: [],
+      costEstimatedEur: 0,
+      costActualEur: null,
+      score: null,
+      attempts: 1,
+      error: null,
+      startedAt: null,
+      finishedAt: null,
+      durationMs: null,
+    });
+    const d = await newDraft({ runId: run.id });
+    await capo.learning.addFeedback({
+      workspaceId: WS,
+      runId: null,
+      draftId: d.id,
+      type: 'vote',
+      value: 5,
+      diff: null,
+      reason: null,
+      kpi: null,
+      givenBy: U.giovanni,
+    });
+    await capo.learning.addFeedback({
+      workspaceId: WS,
+      runId: run.id,
+      draftId: null,
+      type: 'process',
+      value: 2,
+      diff: null,
+      reason: 'tentativi',
+      kpi: null,
+      givenBy: null,
+    });
+    const list = await capo.learning.listFeedback(run.id);
+    expect(list.map((f) => f.type).sort()).toEqual(['process', 'vote']);
+  });
+});
+
+describe('allineamenti con il frontend', () => {
+  it('lezioni: proposta → attiva o ritirata; una ritirata non torna attiva (anche dal DB)', async () => {
+    const l = await operatore.learning.proposeLesson({
+      workspaceId: WS,
+      scope: 'team',
+      clientId: null,
+      sectorId: null,
+      agentSlug: null,
+      text: 'Nelle risposte alle recensioni cita il nome dello staff',
+      evidence: [],
+      proposedBy: { type: 'agent', agentSlug: 'alfred' },
+    });
+    expect((await capo.learning.decideLesson(l.id, 'active')).status).toBe('active');
+    expect((await capo.learning.decideLesson(l.id, 'retired')).status).toBe('retired');
+    expect(await errorOf(capo.learning.decideLesson(l.id, 'active'))).toMatch(/non ammesso/);
+    expect(
+      await errorOf(
+        root.db.asUser(U.giovanni, (tx) =>
+          tx.query(`update lessons set status = 'proposed' where id = $1`, [l.id]),
+        ),
+      ),
+    ).toMatch(/non ammesso/);
+  });
+
+  it('bozza approvata con modifiche: il diff unificato lo calcola il DataStore se non arriva', async () => {
+    const d = await newDraft();
+    const edited = await capo.drafts.decide(d.id, {
+      status: 'edited',
+      payload: { testo: 'Grazie di cuore!' },
+    });
+    expect(edited.diff).toMatch(/^--- originale\n\+\+\+ modificato\n@@/);
+    expect(edited.diff).toContain('+  "testo": "Grazie di cuore!"');
   });
 });

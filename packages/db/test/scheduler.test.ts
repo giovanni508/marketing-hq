@@ -360,3 +360,29 @@ describe('scheduler: heartbeat di sistema', () => {
     expect(await sched('2027-03-01T10:06:00.000Z').ensureHeartbeat(WS)).toBe(true);
   });
 });
+
+describe('scheduler: ambito dichiarato nel manifest', () => {
+  it("un'automazione con scope workspace crea un solo job di workspace, non uno per cliente", async () => {
+    await w.root.db.pg.query(`delete from job_queue`);
+    await w.capo.clients.setAgentEnabled(CLIENT, 'clark-kent', true);
+    const scoped = (): AgentManifest[] =>
+      manifests().map((m) =>
+        m.id === 'clark-kent'
+          ? {
+              ...m,
+              automations: m.automations.map((a) =>
+                a.id === 'clark-kent.risposta-recensioni' ? { ...a, scope: 'workspace' as const } : a,
+              ),
+            }
+          : m,
+      );
+    const r = await new Scheduler({
+      store: w.capo,
+      manifests: scoped,
+      now: () => new Date('2026-12-28T08:00:30.000Z'),
+    }).tick(WS);
+    expect(r.enqueued.map((e) => [e.automationId, e.clientId])).toEqual([
+      ['clark-kent.risposta-recensioni', null],
+    ]);
+  });
+});

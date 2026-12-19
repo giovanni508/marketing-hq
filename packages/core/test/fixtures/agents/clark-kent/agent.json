@@ -14,36 +14,68 @@
     "escalation": "opus",
     "light": "haiku"
   },
-  "options": { "type": "object", "properties": { "tono": { "type": "string" } } },
-  "requires": { "mcp": ["ghl"], "optionalMcp": ["google-drive"] },
-  "memory": { "scopes": ["client", "sector", "team", "agent"] },
-  "output": { "folder": "06_Report" },
+  "options": {
+    "type": "object",
+    "properties": {
+      "tono": {
+        "type": "string"
+      }
+    }
+  },
+  "requires": {
+    "mcp": ["ghl"],
+    "optionalMcp": ["google-drive"]
+  },
+  "memory": {
+    "scopes": ["client", "sector", "team", "agent"]
+  },
+  "output": {
+    "folder": "06_Report"
+  },
   "actions": [
     {
       "id": "rispondi-recensione",
       "name": "Rispondi a una recensione",
       "level": "action",
       "connector": "ghl",
-      "publishes": true
+      "publishes": true,
+      "operation": "ghl.replyToReview"
+    },
+    {
+      "id": "richiesta-recensione",
+      "name": "Richiesta di recensione",
+      "level": "action",
+      "connector": "ghl",
+      "operation": "ghl.sendReviewRequest"
     }
   ],
   "automations": [
     {
       "id": "clark-kent.risposta-recensioni",
       "name": "Risposta alle nuove recensioni",
-      "trigger": { "type": "schedule", "cron": "0 9 * * *", "timezone": "Europe/Rome" },
+      "trigger": {
+        "type": "schedule",
+        "cron": "0 9 * * *",
+        "timezone": "Europe/Rome"
+      },
       "tools": ["ghl"],
       "level": "action",
       "actionId": "rispondi-recensione",
       "outputFolder": "06_Report",
-      "options": { "tono": "caldo e professionale", "soglia_alert_stelle": 3 },
+      "options": {
+        "tono": "caldo e professionale",
+        "soglia_alert_stelle": 3
+      },
       "phase1": "active",
       "defaultEnabled": true
     },
     {
       "id": "clark-kent.richieste-recensione",
       "name": "Richieste di recensione dopo l'appuntamento",
-      "trigger": { "type": "event", "event": "ghl.appointment_completed" },
+      "trigger": {
+        "type": "event",
+        "event": "ghl.appointment_completed"
+      },
       "tools": ["ghl"],
       "level": "draft",
       "phase1": "coming_soon"
@@ -51,7 +83,10 @@
     {
       "id": "clark-kent.report-settimanale",
       "name": "Report reputazione",
-      "trigger": { "type": "schedule", "cron": "0 17 * * 5" },
+      "trigger": {
+        "type": "schedule",
+        "cron": "0 17 * * 5"
+      },
       "tools": ["ghl"],
       "level": "read",
       "phase1": "coming_soon"
@@ -59,12 +94,23 @@
   ],
   "eval": {
     "rubric": [
-      { "id": "tono-brand", "label": "Aderenza al tono del brand" },
-      { "id": "empatia", "label": "Empatia e cortesia" },
-      { "id": "italiano", "label": "Italiano corretto e naturale" }
+      {
+        "id": "tono-brand",
+        "label": "Aderenza al tono del brand"
+      },
+      {
+        "id": "empatia",
+        "label": "Empatia e cortesia"
+      },
+      {
+        "id": "italiano",
+        "label": "Italiano corretto e naturale"
+      }
     ],
     "minScore": 4.5,
     "maxAttempts": 3
   },
-  "cost": { "maxPerRunEur": 0.5 }
+  "cost": {
+    "maxPerRunEur": 0.5
+  }
 }

@@ -4,7 +4,8 @@
  */
 
 import type { ActivityEvent, CostEntry } from './activity.ts';
-import type { Client, ClientAgentToggle, ClientAutomationOverride } from './client.ts';
+import type { AgentManifest } from './agent.ts';
+import type { Client, ClientAccount, ClientAgentToggle, ClientAutomationOverride } from './client.ts';
 import type { ConnectorLight, Id, JsonObject, JsonValue, MemberRole, ModelTier } from './common.ts';
 import type { ConnectorStatus } from './connector.ts';
 import type { Draft, DraftStatus, Feedback } from './draft.ts';
@@ -36,7 +37,15 @@ export interface ClaudeRunRequest {
   /** Tool consentiti dal manifest (nomi Claude Code / MCP). */
   allowedTools: string[];
   cwd: string;
+  /** Strumenti negati in questa run (in più a quelli sempre negati dall'esecutore), es. le scritture MCP. */
+  disallowedTools?: string[];
   maxTurns?: number;
+  /**
+   * Guardia delle azioni: l'esecutore installa l'hook `hq-action-guard` (PreToolUse e SessionStart) con queste
+   * regole. Ogni strumento MCP non concesso è negato; la sola scrittura ammessa è quella della bozza approvata,
+   * identica. `logFile` è il log delle decisioni che il runner legge.
+   */
+  actionGuard?: { policyFile: string; logFile: string };
   /** Etichette per log e costi. */
   meta: { runId: Id; agentSlug: string; phase: 'draft' | 'critique' | 'escalation' | 'light' };
 }
@@ -52,6 +61,11 @@ export type ClaudeStreamEvent =
 /** Esegue Claude Code. Implementazioni: `LocalCliExecutor` (CLI locale), `FakeExecutor` (test). */
 export interface ClaudeExecutor {
   readonly kind: 'local-cli' | 'fake' | (string & {});
+  /**
+   * L'esecutore sa installare la guardia delle azioni (`ClaudeRunRequest.actionGuard`). Senza, il runner non
+   * concede mai uno strumento di scrittura (si fallisce chiusi).
+   */
+  readonly supportsActionGuard?: boolean;
   status(): Promise<ClaudeStatus>;
   run(request: ClaudeRunRequest, signal?: AbortSignal): AsyncIterable<ClaudeStreamEvent>;
 }
@@ -106,6 +120,38 @@ export interface DriveClient {
   }): Promise<DriveLink>;
   /** Verifica chi del team ha accesso alla cartella. */
   checkAccess(folderId: string, emails: string[]): Promise<Array<{ email: string; hasAccess: boolean }>>;
+}
+
+/** Scrittura di un output di un agente su Drive (implementazione: `driveOutputWriter` di @hq/drive). */
+export interface AgentOutputWriteInput {
+  workspaceId: Id;
+  /** Null = output di workspace (es. briefing su più clienti), nella cartella Drive del workspace. */
+  clientId: Id | null;
+  /** Radice Drive del cliente o del workspace. */
+  rootFolderId: string;
+  agentSlug: string;
+  title: string;
+  content: string;
+  /** Cartella logica dichiarata, es. "06_Report/Briefing" (le cartelle mensili ricevono la sottocartella AAAA-MM). */
+  folder: string;
+  extension: 'md' | 'html' | 'json' | 'csv';
+  runId: Id | null;
+  draftId?: Id | null;
+  date?: Date;
+  /** Fuso del nome e della sottocartella mensile (default Europe/Rome). */
+  timeZone?: string;
+}
+
+export interface AgentOutputWriter {
+  write(input: AgentOutputWriteInput): Promise<DriveLink>;
+}
+
+/**
+ * Collegamento Meta attuale nel Claude Code di chi lancia (il connettore lavora su un solo ad account per volta,
+ * docs/CONNETTORI.md §1.4). Si legge prima di ogni run che usa Meta, per confrontarlo con il cliente.
+ */
+export interface MetaConnectionProbe {
+  current(): Promise<{ adAccountId: string | null; pageId: string | null } | null>;
 }
 
 // ---------------------------------------------------------------------------
@@ -179,7 +225,51 @@ export interface GhlPort {
     since: string;
   }): Promise<Array<{ id: string; name: string; source: string | null; createdAt: string }>>;
   /** Azione reale: richiesta di recensione a un contatto. */
-  sendReviewRequest(input: { locationId: string; contactId: string; draftId: Id }): Promise<void>;
+  /** Richiesta di recensione: canale (es. sms, email, whatsapp) e testo sono quelli della bozza approvata. */
+  sendReviewRequest(input: {
+    locationId: string;
+    contactId: string;
+    channel: string;
+    text: string;
+    draftId: Id;
+  }): Promise<void>;
+}
+
+// ---------------------------------------------------------------------------
+// Regola di spesa (una sola: `decideSpend` di @hq/costs, iniettata nel gate come `costsSpendPolicy`)
+// ---------------------------------------------------------------------------
+
+export type SpendKind = 'image' | 'video' | 'audio' | 'speech' | 'other';
+
+export interface SpendPolicyInput {
+  kind: SpendKind;
+  /** Stima in euro; null = non stimabile (serve sempre conferma). */
+  estimatedEur: number | null;
+  /** La stima poggia su prezzi non confermati: si confronta con il tetto con un margine. */
+  unverified?: boolean;
+  /** Tetto mensile del workspace: è il vincolo (default 0 € = ogni spesa chiede conferma). */
+  workspaceCapEur: number;
+  /** Speso nel mese (fuso di Roma) da tutte le persone sull'account dell'agenzia. */
+  spentThisMonthEur: number;
+  /** Sotto-tetto facoltativo del cliente: null = vale solo quello del workspace. */
+  clientCapEur?: number | null;
+  spentThisMonthClientEur?: number;
+  /** Tetto per run dal manifest dell'agente. */
+  maxPerRunEur?: number | null;
+  spentInRunEur?: number;
+}
+
+export interface SpendPolicyDecision {
+  mode: 'autonomous' | 'confirm';
+  /** Motivi in italiano, mostrati accanto all'importo nella richiesta di conferma. */
+  reasons: string[];
+  exceedsCap: boolean;
+  comparedEur: number | null;
+}
+
+/** Regola di spesa. Il core non ne ha una sua: la riceve (fallisce chiusa se manca). */
+export interface SpendPolicy {
+  decide(input: SpendPolicyInput): SpendPolicyDecision;
 }
 
 // ---------------------------------------------------------------------------
@@ -259,10 +349,26 @@ export interface DraftRepository {
       reason?: string;
     },
   ): Promise<Draft>;
+  /**
+   * Presa in carico atomica dell'esecuzione (RPC `claim_draft_execution`): restituisce la bozza solo se è
+   * approvata (o fallita, per un nuovo tentativo), nessun'altra esecuzione è in corso e restano tentativi.
+   * Altrimenti null. Due computer insieme: uno solo la prende.
+   */
+  claimExecution(draftId: Id, leaseSeconds?: number): Promise<Draft | null>;
+  /**
+   * Esito dell'esecuzione presa in carico (RPC `complete_draft_execution`). `attempt` è `executionAttempts`
+   * della bozza restituita da `claimExecution`: si chiude solo la propria presa in carico (un tentativo in
+   * ritardo, dopo che un altro ha ripreso la bozza, è rifiutato).
+   */
   markExecuted(
     draftId: Id,
-    result: { ok: boolean; executionResult: JsonValue; driveLinks?: DriveLink[] },
+    result: { ok: boolean; executionResult: JsonValue; driveLinks?: DriveLink[]; attempt: number },
   ): Promise<Draft>;
+  /**
+   * Rilascia la presa in carico del tentativo `attempt` senza consumarlo (RPC `release_draft_execution`):
+   * solo quando l'esecuzione non è partita. False se la presa in carico non è più quella.
+   */
+  releaseExecution(draftId: Id, attempt: number): Promise<boolean>;
   lock(draftId: Id, seconds: number): Promise<Draft>;
   unlock(draftId: Id): Promise<Draft>;
 }
@@ -283,10 +389,14 @@ export interface JobQueueRepository {
     targetDeviceId?: Id | null;
     dedupeKey?: string | null;
   }): Promise<Job | null>;
+  /** Un job (per seguire lo stato di un lancio). */
+  get(jobId: Id): Promise<Job | null>;
   /** `claim_job`: atomico, mai lo stesso job a due computer. */
   claim(deviceId: Id, capabilities: string[], leaseSeconds?: number): Promise<Job | null>;
   /** `heartbeat`: rinnova i lease del computer; restituisce quanti job ha esteso. */
   heartbeat(deviceId: Id, leaseSeconds?: number): Promise<number>;
+  /** `heartbeat_jobs`: come `heartbeat`, ma restituisce gli id rinnovati (un job annullato non c'è più). */
+  heartbeatJobs(deviceId: Id, leaseSeconds?: number): Promise<Id[]>;
   start(jobId: Id, deviceId: Id, runId?: Id | null): Promise<Job>;
   complete(jobId: Id, deviceId: Id, result?: JsonValue): Promise<Job>;
   fail(jobId: Id, deviceId: Id, error: string, retryInSeconds?: number): Promise<Job>;
@@ -301,6 +411,8 @@ export interface MemoryRepository {
   append(entryId: Id, markdown: string): Promise<MemoryEntry>;
   link(input: Omit<MemoryLink, 'createdAt'>): Promise<MemoryLink>;
   archive(entryId: Id): Promise<MemoryEntry>;
+  /** Voci attive con scadenza passata (per l'archiviazione periodica). */
+  listExpiredActive(workspaceId: Id, now: Date): Promise<MemoryEntry[]>;
 }
 
 export interface LearningRepository {
@@ -313,6 +425,8 @@ export interface LearningRepository {
     workspaceId: Id,
     filter?: { status?: Lesson['status']; agentSlug?: string; clientId?: Id },
   ): Promise<Lesson[]>;
+  /** Feedback di una run: quelli sulla run e quelli sulle sue bozze (per la valutazione di Alfred). */
+  listFeedback(runId: Id): Promise<Feedback[]>;
 }
 
 export interface CollaborationRepository {
@@ -329,11 +443,14 @@ export interface CollaborationRepository {
 
 export interface CostRepository {
   record(input: Omit<CostEntry, 'id' | 'createdAt'>): Promise<CostEntry>;
-  /** Somma del mese (tutte le persone, account dell'agenzia inclusi). */
+  /**
+   * Somma del mese (tutte le persone, account dell'agenzia inclusi). `timeZone` decide i confini del mese
+   * (default Europe/Rome): va passato lo stesso fuso con cui si è calcolato `month`.
+   */
   monthTotalEur(
     workspaceId: Id,
     month: string,
-    options?: { clientId?: Id; service?: string },
+    options?: { clientId?: Id; service?: string; timeZone?: string },
   ): Promise<number>;
 }
 
@@ -344,6 +461,85 @@ export interface SocialRepository {
   transition(planId: Id, to: SocialPlanStatus, notes?: string): Promise<SocialPlan>;
   listPosts(planId: Id): Promise<SocialPost[]>;
   upsertPost(input: Omit<SocialPost, 'id' | 'createdAt' | 'updatedAt'>): Promise<SocialPost>;
+}
+
+// ---------------------------------------------------------------------------
+// Agenti installati, account e settori dei clienti, lettura dei piani social
+// (prima erano estensioni locali del backend in store/extensions.ts)
+// ---------------------------------------------------------------------------
+
+export interface InstalledAgent {
+  workspaceId: Id;
+  slug: string;
+  version: string;
+  phase1: 'active' | 'coming_soon';
+  enabled: boolean;
+  activePromptVersionId: Id | null;
+}
+
+export interface PromptVersionRow {
+  id: Id;
+  workspaceId: Id;
+  agentSlug: string;
+  version: number;
+  body: string;
+  origin: 'manual' | 'proposed';
+  createdAt: string;
+}
+
+export interface AgentRepository {
+  /** Crea o aggiorna la riga `agents` dal manifest (solo Capo o service). */
+  upsertFromManifest(workspaceId: Id, manifest: AgentManifest): Promise<InstalledAgent>;
+  list(workspaceId: Id): Promise<InstalledAgent[]>;
+  get(workspaceId: Id, slug: string): Promise<InstalledAgent | null>;
+  /** Prompt attivo (versione puntata da `agents.active_prompt_version_id`). */
+  getActivePrompt(workspaceId: Id, slug: string): Promise<PromptVersionRow | null>;
+  listPromptVersions(workspaceId: Id, slug: string): Promise<PromptVersionRow[]>;
+  /** Rende attiva una versione esistente. */
+  activatePromptVersion(workspaceId: Id, agentSlug: string, promptVersionId: Id): Promise<void>;
+  /** Registra una nuova versione e la rende attiva. */
+  addPromptVersion(input: {
+    workspaceId: Id;
+    agentSlug: string;
+    body: string;
+    origin: 'manual' | 'proposed';
+  }): Promise<PromptVersionRow>;
+}
+
+export interface ClientSectorRef {
+  sectorId: Id;
+  slug: string;
+  confidence: number;
+  isPrimary: boolean;
+  confirmed: boolean;
+}
+
+/** Assegnazione di un settore a un cliente (classificazione di Alfred o scelta di una persona). */
+export interface ClientSectorAssignment {
+  sectorId: Id;
+  confidence: number;
+  isPrimary: boolean;
+  source: 'agent' | 'person';
+  confirmed: boolean;
+}
+
+export interface ClientExtrasRepository {
+  listAccounts(clientId: Id): Promise<ClientAccount[]>;
+  listSectors(clientId: Id): Promise<ClientSectorRef[]>;
+  /** Sostituisce i settori del cliente in un colpo solo (RPC `set_client_sectors`, Capo o Manager assegnato). */
+  setSectors(clientId: Id, sectors: ClientSectorAssignment[]): Promise<ClientSectorRef[]>;
+  /** Ruolo e assegnazione di una persona rispetto a un cliente (serve al gate per chi ha approvato). */
+  memberAccess(
+    workspaceId: Id,
+    userId: Id,
+    clientId: Id | null,
+  ): Promise<{ role: MemberRole; isAssigned: boolean } | null>;
+}
+
+export interface SocialReader {
+  getPlan(planId: Id): Promise<SocialPlan | null>;
+  listPlans(clientId: Id): Promise<SocialPlan[]>;
+  latestVersion(planId: Id): Promise<SocialPlanVersion | null>;
 }
 
 /** Punto d'accesso unico ai dati condivisi. */
@@ -358,4 +554,7 @@ export interface DataStore {
   collaboration: CollaborationRepository;
   costs: CostRepository;
   social: SocialRepository;
+  agents: AgentRepository;
+  clientExtras: ClientExtrasRepository;
+  socialReader: SocialReader;
 }

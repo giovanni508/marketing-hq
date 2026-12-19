@@ -55,6 +55,7 @@
       "description": "Risposta pubblica a un commento su Facebook o Instagram.",
       "level": "action",
       "connector": "meta-ads",
+      "mcpTool": "meta_ads_write",
       "publishes": true
     },
     {
@@ -68,7 +69,8 @@
       "name": "Moderazione di un commento",
       "description": "Nasconde (di preferenza) o elimina spam e offese, con motivazione.",
       "level": "action",
-      "connector": "meta-ads"
+      "connector": "meta-ads",
+      "mcpTool": "meta_ads_write"
     },
     {
       "id": "concept-reel",
@@ -81,6 +83,7 @@
       "name": "Produzione dei reel approvati",
       "description": "Script, shot list e montaggio; ogni video chiede conferma con il costo.",
       "level": "spend",
+      "socialStage": "production",
       "connector": "muapi",
       "cost": {
         "service": "muapi",
@@ -181,7 +184,8 @@
       "actionId": "produzione-reel",
       "options": {},
       "phase1": "coming_soon",
-      "defaultEnabled": false
+      "defaultEnabled": false,
+      "socialStage": "production"
     },
     {
       "id": "kara-danvers.report-community",

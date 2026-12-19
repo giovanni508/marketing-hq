@@ -8,6 +8,8 @@ export interface JobHandlerContext {
   userId: Id;
   /** Scatta con lo Stop, con l'annullamento del job o se il lease è andato perso. */
   signal: AbortSignal;
+  /** Collega al job la run appena nata (`job_queue.run_id`), così chi ha lanciato la vede. */
+  attachRun?: (runId: Id) => Promise<void>;
 }
 
 export type JobHandler = (job: Job, ctx: JobHandlerContext) => Promise<JsonValue | undefined>;
@@ -111,11 +113,13 @@ export class Worker {
     const lease = this.o.leaseSeconds ?? DEFAULT_LEASE_SECONDS;
     const every = this.o.heartbeatEveryMs ?? Math.max(1000, (lease * 1000) / 3);
     let leaseLost = false;
+    // Il heartbeat restituisce gli id rinnovati: se questo job non c'è (annullato o lease perso), si ferma
+    // solo lui, anche quando sullo stesso computer girano altri job.
     const hb = setInterval(() => {
       queue
-        .heartbeat(deviceId, lease)
-        .then((n) => {
-          if (n === 0) {
+        .heartbeatJobs(deviceId, lease)
+        .then((ids) => {
+          if (!ids.includes(job.id)) {
             leaseLost = true;
             controller.abort();
           }
@@ -135,6 +139,9 @@ export class Worker {
         deviceId,
         userId: this.o.userId,
         signal: controller.signal,
+        attachRun: async (runId) => {
+          await queue.start(job.id, deviceId, runId);
+        },
       });
       if (leaseLost) return null; // job annullato o lease perso: non si completa
       return await queue.complete(job.id, deviceId, result ?? null);

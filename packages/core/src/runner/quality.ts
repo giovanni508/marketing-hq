@@ -138,8 +138,17 @@ export interface QualityCycleParams {
   }): Promise<string>;
   /** Fa valutare la consegna al revisore. Restituisce il testo della risposta. */
   critique(input: { attempt: number; model: ModelTier; deliverable: string }): Promise<string>;
+  /**
+   * Controllo della consegna prima del revisore (formato `hq-output/1`, manifest, autocritica). Con problemi il
+   * tentativo è bocciato senza chiamare il revisore e la revisione li riceve; con `skipCritique` la consegna
+   * passa senza revisore (es. status "blocked" o "nothing_to_do": nessuna bozza arriva al Capo).
+   */
+  inspect?(text: string): { issues: string[]; skipCritique?: boolean };
   onAttempt?(record: AttemptRecord): void | Promise<void>;
 }
+
+/** Criterio fittizio con cui si segnala una consegna non valida (formato o manifest). */
+export const FORMAT_CRITERION = 'formato-consegna';
 
 /**
  * Ciclo di qualità: bozza → autocritica con la rubrica → revisione.
@@ -157,7 +166,25 @@ export async function runQualityCycle(p: QualityCycleParams): Promise<QualityRes
     const text = await p.draft({ attempt, phase, model, revision });
     last = text;
 
-    if (p.models.critique === null) {
+    const inspected = p.inspect?.(text);
+    if (inspected && inspected.issues.length > 0) {
+      const rec: AttemptRecord = {
+        attempt,
+        phase,
+        model,
+        text,
+        scores: null,
+        issues: inspected.issues,
+        failed: [FORMAT_CRITERION],
+        passed: false,
+      };
+      attempts.push(rec);
+      await p.onAttempt?.(rec);
+      revision = { previous: text, scores: {}, issues: inspected.issues, attempt: attempt + 1 };
+      continue;
+    }
+
+    if (p.models.critique === null || inspected?.skipCritique) {
       const rec: AttemptRecord = {
         attempt,
         phase,

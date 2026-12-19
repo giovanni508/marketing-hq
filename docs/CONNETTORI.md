@@ -56,7 +56,7 @@ Capacità per area. Le operazioni sono tra parentesi; L = lettura, S = scrittura
 | Nascondere o eliminare commenti (Kara Danvers) | ❌ | Come sopra | Moderazione manuale da Business Suite; filtri automatici di Meta (parole bloccate) configurati una volta dal team |
 | Messaggi diretti (Kara Danvers, Steve Rogers) | ❌ | Messenger: `pages_messaging`. Instagram: `instagram_manage_messages`. Finestra standard di 24 ore; tag `HUMAN_AGENT` fino a 7 giorni per risposte manuali | **Conversazioni di GHL**, se Facebook e Instagram sono collegati alla Location del cliente: leggere e rispondere con `send-a-new-message` (da verificare per canale). Altrimenti bozza in Caverna e invio manuale |
 | Lead dai moduli istantanei (Charles Xavier, Bruce Banner) | ✅ in lettura | `leads_retrieval`, `pages_manage_ads` (da verificare) | Di norma arrivano già in GHL tramite l'integrazione Facebook della Location |
-| Policy pubblicitarie (Tony Stark) | — | — | Controllo nel prompt e nel revisore; regole in `playbooks/salute-benessere/fitness/cose-da-evitare.md` |
+| Policy pubblicitarie (Tony Stark) | — | — | Controllo nel prompt e nel revisore; regole in `playbooks/salute-e-benessere/fitness/cose-da-evitare.md` |
 
 ### 1.3 Policy Meta rilevanti per il pilota fitness
 
@@ -148,6 +148,20 @@ I nomi esatti degli scope non confermati dalla documentazione letta vanno contro
 4. **Ricontrollare** a gennaio:
    - API Reputation v3 nel connettore GHL;
    - commenti e Instagram nel connettore Meta.
+
+## 5. Cataloghi di ElevenLabs, Higgsfield e MuAPI (strumenti che scrivono o spendono)
+
+_Verifica del 19/12/2026, fatta dall'architetto (`review/integrazione`). Nomi letti dal catalogo degli strumenti dei connettori collegati al Claude Code di Giovanni, senza chiamarne nessuno. Servono solo a **negare**: nelle run questi connettori non concedono letture; la guardia delle azioni (`hq-action-guard`) nega comunque ogni strumento MCP non elencato._
+
+- **Nomi dei server** (`claude mcp list`): "claude.ai Higgsfield" (strumenti `mcp__claude_ai_Higgsfield__…`); ElevenLabs compare come connettore "ElevenLabs". I connettori di claude.ai non compaiono con `--strict-mcp-config` né con `--setting-sources ""`.
+- **Higgsfield**, oltre agli strumenti Meta Ads del §1.1 (`meta_ads_write`, `meta_ads_connect`, serviti dallo stesso server):
+  - spendono crediti: `generate_image`, `generate_video`, `generate_audio`, `generate_3d`, le versioni `_batch`, `execute_preset`, `upscale_image`, `upscale_video`, `remove_background`, `outpaint_image`, `reframe`, `voice_change`, `separate_stems`, `motion_control`, `ai_influencer_generate`, `ads_studio_generate`, `create_voice`, `canvas_run`, `editing_room_render_timeline`, `gpu_generate`, `gpu_rent`, `gpu_job_start`, `gpu_rental_generate`;
+  - pubblicano o modificano: `publish_project`, `publish_website`, `deploy_website`, `delete_project`, `share_project`, `tiktok_prepare_publish`.
+- **ElevenLabs**:
+  - spendono crediti: `creative_generate_image`, `creative_generate_video`, `creative_generate_speech`, `creative_edit_image`, `creative_transcribe_audio`, `creative_generate_in_flow`, `creative_design_voice`, `creative_run_app`, `creative_run_flow_nodes`, `agents_outbound_call` (telefonata), `agents_submit_batch_call`;
+  - scrivono: `creative_save_designed_voice`, `agents_create`, `agents_update`, `agents_delete`, `agents_publish_draft`, `agents_create_phone_number`, `agents_create_webhook`, `voices_clone_in_browser`.
+- **MuAPI**: si usa con `muapi-cli` (skill `muapi-generazione-controllata`), non con un server MCP con catalogo verificato: nel registro nessuno strumento, quindi nessuno concesso.
+- Gli elenchi sono parziali per scelta (i cataloghi hanno centinaia di strumenti): la sicurezza non dipende da loro ma dalla guardia, che nega tutto ciò che non è una lettura concessa o la scrittura approvata.
 
 ## Fonti
 

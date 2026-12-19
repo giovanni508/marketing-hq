@@ -229,3 +229,58 @@ describe('registry: sincronizzazione e versioni del prompt', () => {
     expect(sha256('a')).toBe('ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb');
   });
 });
+
+describe('file .claude/agents con gli strumenti del registro connettori', () => {
+  it('solo letture MCP nel frontmatter, mai lo strumento che scrive', () => {
+    const { agents } = loadManifests(FIXTURES);
+    const clark = agents.find((a) => a.manifest.id === 'clark-kent')!;
+    const text = renderClaudeAgentFile(
+      clark.manifest,
+      clark.prompt,
+      {},
+      {},
+      {
+        ghl: {
+          serverNames: ['ghl'],
+          readTools: ['list_locations', 'describe_operation'],
+          writeTools: ['execute_operation'],
+        },
+      },
+    );
+    const tools = /^tools: (.*)$/m.exec(text)?.[1] ?? '';
+    expect(tools).toContain('mcp__ghl__describe_operation');
+    expect(tools).not.toContain('execute_operation');
+  });
+});
+
+describe('playbook: layout playbooks/<settore>/<sottosettore>/', () => {
+  it('trova il playbook del sottosettore dentro la cartella del settore', async () => {
+    const { FsPlaybookProvider } = await import('../src/index.ts');
+    const dir = mkdtempSync(join(tmpdir(), 'hq-pb-'));
+    mkdirSync(join(dir, 'salute-e-benessere', 'fitness'), { recursive: true });
+    writeFileSync(join(dir, 'salute-e-benessere', 'fitness', 'profilo.md'), '# Fitness');
+    writeFileSync(join(dir, 'salute-e-benessere', 'settore.md'), '# Settore');
+    const p = new FsPlaybookProvider(dir);
+    expect((await p.load('fitness')).map((f) => f.name)).toEqual(['profilo.md']);
+    expect((await p.load('salute-e-benessere')).map((f) => f.name)).toEqual(['settore.md']);
+    expect(await p.load('..')).toEqual([]);
+  });
+
+  it('il playbook del repository sta sotto lo slug del settore della tassonomia', () => {
+    const root = fileURLToPath(new URL('../../../playbooks/', import.meta.url));
+    expect(existsSync(join(root, 'salute-e-benessere', 'fitness', 'profilo.md'))).toBe(true);
+  });
+});
+
+describe('registry: cartelle di servizio', () => {
+  it('salta le cartelle che iniziano con "_" o "." (es. agents/_shared) anche se contengono un agent.json', () => {
+    const { agentsDir } = setup();
+    mkdirSync(join(agentsDir, '_shared'));
+    writeFileSync(join(agentsDir, '_shared', 'agent.json'), '{ non json');
+    mkdirSync(join(agentsDir, '.bozza'));
+    writeFileSync(join(agentsDir, '.bozza', 'agent.json'), '{}');
+    const { agents, problems } = loadManifests(agentsDir);
+    expect(problems).toEqual([]);
+    expect(agents.map((a) => a.manifest.id)).toEqual(['clark-kent', 'tony-stark']);
+  });
+});

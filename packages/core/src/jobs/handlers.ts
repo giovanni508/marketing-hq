@@ -8,7 +8,12 @@ import { type JobHandler, JobSkipped } from './worker.ts';
 export function createRunnerHandler(runner: Runner): JobHandler {
   return async (job, ctx) => {
     if (!job.agentSlug) throw new Error('job senza agente');
-    const payload = job.payload as { options?: Record<string, never>; instructions?: string };
+    const payload = job.payload as {
+      options?: Record<string, never>;
+      instructions?: string;
+      approvedDraftId?: string;
+    };
+    let attached: Promise<void> = Promise.resolve();
     try {
       const result = await runner.launch({
         workspaceId: job.workspaceId,
@@ -20,8 +25,13 @@ export function createRunnerHandler(runner: Runner): JobHandler {
         launchedBy: job.source === 'manual' ? (job.createdBy ?? ctx.userId) : null,
         deviceId: ctx.deviceId,
         jobId: job.id,
+        approvedDraftId: typeof payload.approvedDraftId === 'string' ? payload.approvedDraftId : null,
         signal: ctx.signal,
+        onStart: (run) => {
+          attached = ctx.attachRun?.(run.id).catch(() => undefined) ?? Promise.resolve();
+        },
       });
+      await attached;
       // Una run bocciata dal controllo qualità si segnala, ma non si ritenta (brucerebbe quota inutilmente).
       if (result.outcome === 'failed') throw new Error(result.run.error ?? 'run fallita');
       return { runId: result.run.id, outcome: result.outcome, draftId: result.draft?.id ?? null };

@@ -169,6 +169,36 @@ describe('Automazioni nei manifest', () => {
     }
   });
 
+  it('le automazioni di workspace lo dichiarano nel manifest (scope)', () => {
+    const scope = (slug: string, id: string) => get(slug).automations.find((a) => a.id === id)?.scope;
+    for (const id of ['victor-stone.health-check', 'victor-stone.report-connessioni'])
+      expect(scope('victor-stone', id), id).toBe('workspace');
+    for (const id of ['alfred.lezioni-notturne', 'alfred.versioni-prompt-ab'])
+      expect(scope('alfred', id), id).toBe('workspace');
+    // briefing e riepilogo coprono tutti i clienti del workspace: un job per workspace, non uno per cliente
+    for (const id of ['charles-xavier.briefing-mattino', 'charles-xavier.riepilogo-settimanale'])
+      expect(scope('charles-xavier', id), id).toBe('workspace');
+    expect(scope('charles-xavier', 'charles-xavier.avviso-nuovi-materiali') ?? 'client').toBe('client');
+    expect(scope('clark-kent', 'clark-kent.risposta-recensioni') ?? 'client').toBe('client');
+  });
+
+  it('il flusso social dichiara la fase nel manifest (piano → produzione → pubblicazione), non nelle opzioni', () => {
+    const stage = (slug: string, id: string) => get(slug).automations.find((a) => a.id === id)?.socialStage;
+    expect(stage('wanda-maximoff', 'wanda-maximoff.piano-editoriale')).toBe('plan');
+    expect(stage('wanda-maximoff', 'wanda-maximoff.visual-e-caption')).toBe('production');
+    expect(stage('wanda-maximoff', 'wanda-maximoff.pubblicazione-fb-ig')).toBe('publish');
+    expect(stage('kara-danvers', 'kara-danvers.produzione-reel')).toBe('production');
+    const action = (slug: string, id: string) => get(slug).actions.find((a) => a.id === id)?.socialStage;
+    expect(action('wanda-maximoff', 'pubblica-post')).toBe('publish');
+    expect(action('wanda-maximoff', 'visual-e-caption')).toBe('production');
+    expect(action('kara-danvers', 'produzione-reel')).toBe('production');
+    // nessuna opzione "socialStage" con cui chi lancia possa scegliere la fase
+    for (const m of manifests.values()) {
+      expect(Object.keys(m.options.properties), m.id).not.toContain('socialStage');
+      for (const a of m.automations) expect(Object.keys(a.options), a.id).not.toContain('socialStage');
+    }
+  });
+
   it('le bozze delle fixture usano azioni dichiarate nei manifest, con lo stesso livello', () => {
     for (const d of drafts) {
       const action = get(d.agentSlug).actions.find((x) => x.id === d.actionId);
@@ -270,7 +300,7 @@ describe('Rubriche ed evals dei pilota', () => {
 });
 
 describe('Playbook fitness', () => {
-  const base = join(ROOT, 'playbooks', 'salute-benessere', 'fitness');
+  const base = join(ROOT, 'playbooks', 'salute-e-benessere', 'fitness');
 
   it('contiene i file del playbook di settore', () => {
     for (const f of ['profilo.md', 'benchmark.json', 'hook-vincenti.md', 'cose-da-evitare.md'])
