@@ -45,6 +45,7 @@ Formato: data · decisione · motivo · alternative scartate.
 33. **Indicatore "al lavoro"** = thinking-orbs (MIT), solo dove qualcosa succede davvero (azioni in corso, agente al lavoro) e sempre con il testo accanto.
 34. **Opzioni degli agenti**: i manifest non ci sono ancora, quindi `option-schemas.ts` contiene gli JSON Schema di Tony Stark, Clark Kent e Charles Xavier (gli altri hanno uno schema generico); il form è generato dallo schema (`SchemaForm`).
 35. **Lint**: `apps/web` e `packages/ui` hanno un `biome.json` annidato per abilitare le direttive Tailwind nei CSS (il `biome.json` radice non si tocca).
+56. **Stile di Kai v2 approvato da Giovanni** (2026-12-19) · si producono gli altri personaggi della Fase 1: Nilo (Recensioni), Mira (Briefing), Orso (Apprendimento) completi e animati; ritratti per gli altri 15 (Teo, Lin, Sole, Pia, Gus, Rio, Vera, Eco, Dario, Nina, Ada, Bit, Iris, Bruno, Zeno) · ogni personaggio è un design originale con nome proprio e una lista esplicita di tratti da evitare dei personaggi omonimi · lavoro su Opus (escalation già registrata per il 3D), branch `feat/3d-personaggi`.
 
 ## 2026-12-19
 

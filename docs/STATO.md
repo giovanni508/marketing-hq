@@ -23,23 +23,23 @@ _Ultimo aggiornamento: 2026-12-18, sessione principale (coordinamento, Opus)_
 | Subagent | Modello | Branch | Compito | Stato |
 |---|---|---|---|---|
 | architetto | Opus | `main` | Monorepo, contratti, schema, RLS, seed | ✅ fatto (`8dcc91e`, 67 test verdi) |
-| architetto (integrazione) | Opus | `feat/integrazione` (worktree) | Merge di `feat/backend-moduli`, contratti in coda, punti del revisore, merge di `main` | ✅ fatto, in attesa di revisione (non unito su `main`) |
 | artista-3d | Sonnet | `feat/3d` | Kai (postazione Annunci) + Caverna, v1 | ✅ unito su `main` (rubrica 4,0–4,5: sotto soglia) |
-| artista-3d (escalation) | **Opus** | `feat/3d-v2` | Kai v2 "più anime" (rubrica ≥ 4,5) + Caverna arricchita | ✅ unito su `main`; attende l'ok di Giovanni |
+| artista-3d (escalation) | **Opus** | `feat/3d-v2` | Kai v2 "più anime" (rubrica ≥ 4,5) + Caverna arricchita | ✅ unito su `main`, stile approvato |
+| artista-3d (personaggi) | **Opus** | `feat/3d-personaggi` (worktree) | Nilo, Mira, Orso completi; 15 ritratti; colori delle postazioni dal catalogo; tavole del team | 🔨 al lavoro |
 | backend (core) | Sonnet | `feat/backend` | DataStore, registry, runner, executor, gate, coda, scheduler, porte finte | ✅ revisionato (8 correzioni del revisore) e unito su `main` (`63a6fbf`) |
 | backend (moduli) | Sonnet | `feat/backend-moduli` | Drive, memoria + MCP hq-memory, learning, taxonomy, connettori, costi | ✅ revisionato (3 correzioni); entra su `main` tramite `feat/integrazione` |
-| architetto (integrazione) | Opus | `feat/integrazione` (worktree) | Merge dei moduli, regola di spesa unica, tetto per workspace, `hq-output/1`, esecuzione idempotente, contratti in coda | 🔨 al lavoro |
+| architetto (integrazione) | Opus | `feat/integrazione` → `review/integrazione` | Merge dei moduli, regola di spesa unica, tetto per workspace, `hq-output/1`, esecuzione idempotente, contratti 1.1.0, `AgentLauncher` | 🔨 secondo giro: hook `PreToolUse` che lega la chiamata MCP alla bozza approvata (merge bloccato dal revisore) |
 | frontend | Sonnet | `feat/frontend` | La Caverna, UI v1 su dati finti (tutte le schermate dello Step 7, screenshot 1440/390) | ✅ revisionato (4 correzioni) e unito su `main` (`3378e57`) |
-| frontend (3D) | Sonnet | `feat/frontend-3d` (worktree) | GLB di Kai e Caverna nella scena, animazioni dallo stato, fallback 2D dai render, opzioni dai manifest veri | 🔨 al lavoro |
+| frontend (3D) | Sonnet | `feat/frontend-3d` | GLB di Kai e Caverna nella scena, animazioni dallo stato, fallback 2D dai render, opzioni dai manifest veri, bug del QA | ✅ unito su `main` (`e1f0f5a`): 231 test, build ok |
 | prompt-engineer | Opus | `feat/prompts` | 19 manifest, prompt, rubriche, evals, ghl-builder, CONNETTORI.md | ✅ revisionato e unito su `main` (`12db1f2`) |
 | qa | Sonnet (escalation da Haiku: bug da ragionare) | — | Test nel browser del frontend | ✅ fatto: nessun bug bloccante, 3 minori girati a `feat/frontend-3d` |
-| revisore | Opus | — | Revisione e merge | ✅ `feat/prompts`, `feat/backend`, `feat/backend-moduli`, `feat/frontend` |
+| revisore | Opus | — | Revisione e merge | ✅ `feat/prompts`, `feat/backend`, `feat/backend-moduli`, `feat/frontend` · 🔨 `feat/integrazione` |
 | documentazione | Haiku | — | README, changelog | 🕒 a fine fase |
 
 ## Blocchi
 
 - Credenziali Supabase, Google, GHL e dati del cliente pilota: vedi `docs/DOMANDE.md`. Nel frattempo si usano servizi simulati.
-- Stile 3D: render v1 in `docs/DOMANDE.md`, in attesa dell'approvazione di Giovanni. Gli altri personaggi non si producono.
+- ✅ Stile 3D approvato (Kai v2): in produzione gli altri personaggi.
 - Escalation registrata: Kai v1 (Sonnet) sotto 4,5 su capelli, deformazioni, ombre e aspetto anime → rifinitura su Opus.
 
 ## Cosa i connettori non permettono (da docs/CONNETTORI.md)
@@ -100,6 +100,6 @@ _Chiuse nel blocco di integrazione (`feat/integrazione`, decisioni 36–55)._
 ## Prossimo passo esatto (aggiornato)
 
 1. Rientro di `feat/integrazione` → revisione → merge su `main`.
-2. Rientro di `feat/frontend` → QA nel browser (desktop e telefono) → revisione → merge.
-3. Collegare il frontend al backend (DataSource su PgliteDataStore in modalità simulata) e i GLB di Kai e della Caverna alla scena 3D.
+2. ✅ Frontend unito, con QA e revisione; ✅ GLB di Kai e della Caverna nella scena 3D.
+3. Collegare il frontend al backend: `BackendDataSource` su PgliteDataStore in modalità simulata, con il nuovo contratto di lancio (job in coda).
 4. Rientro della v2 "più anime" di Kai → render a Giovanni per l'ok finale sullo stile.

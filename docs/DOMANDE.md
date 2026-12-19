@@ -76,7 +76,7 @@ Tre piccoli cambi di design fatti per eliminare le compenetrazioni del tablet: b
 
 **Domande:**
 1. ✅ Risposta di Giovanni: **"più anime"**. La v2 su Opus segue questa direzione (decisione 27).
-   **🎨 Approvi la v2?** Con il tuo ok produco gli altri personaggi della Fase 1 (Clark Kent, Charles Xavier, Alfred completi; ritratti per gli altri 15), sempre originali.
+   ✅ **v2 approvata da Giovanni** ("Vai"): in produzione gli altri personaggi originali (decisione 56).
 2. Vuoi i personaggi più "anime" (occhi più grandi, linee più spesse, ombre a due toni nette) o va bene questa via di mezzo più pulita?
 3. 🟡 I colori delle 18 postazioni degli altri agenti li ha scelti l'artista in `assets/3d/shared/stations.json`. Vanno bene?
 4. 🟡 I personaggi 3D devono avere solo nomi originali (es. "Kai") e mostrare il nome dell'agente solo come etichetta della postazione? Default: sì.
