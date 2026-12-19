@@ -12,7 +12,7 @@ import {
 } from '../contracts/index.ts';
 import { DEFAULT_DISALLOWED_TOOLS } from '../executor/local-cli.ts';
 import { type ActionGuardFiles, createActionGuard, guardStarted, readGuardLog } from '../guard/files.ts';
-import type { ActionGuardPolicy } from '../guard/policy.ts';
+import type { ActionGuardPolicy, GuardLogEntry } from '../guard/policy.ts';
 import type { HqStore } from '../store/extensions.ts';
 import {
   buildChatReplyPrompt,
@@ -99,6 +99,8 @@ export interface GeneratedChatReply {
   reply: AgentChatReply;
   usage: ChatReplyUsage;
   request: ClaudeRunRequest;
+  /** Log della guardia della chiamata (partenza della sessione; nessuna chiamata di strumento attesa). */
+  guardLog: GuardLogEntry[];
 }
 
 /**
@@ -179,7 +181,8 @@ export async function generateChatReply(input: GenerateChatReplyInput): Promise<
       if (timedOut) throw new ChatReplyError('timeout', 'risposta non arrivata in tempo');
       throw new ChatReplyError('executor', `chiamata non riuscita: ${(e as Error).message}`);
     }
-    if (!guardStarted(readGuardLog(guard.logFile)))
+    const guardLog = readGuardLog(guard.logFile);
+    if (!guardStarted(guardLog))
       throw new ChatReplyError(
         'guard_inactive',
         "la guardia non risulta partita (hook disattivati?): risposta scartata, non si può garantire l'assenza di strumenti",
@@ -188,7 +191,7 @@ export async function generateChatReply(input: GenerateChatReplyInput): Promise<
     const reply = parseChatReply(finalText || texts.join('\n'));
     if (!reply)
       throw new ChatReplyError('invalid_output', 'la risposta non è un JSON {kind, text} valido: scartata');
-    return { reply, usage, request };
+    return { reply, usage, request, guardLog };
   } finally {
     clearTimeout(timer);
     await guard?.cleanup().catch(() => {
