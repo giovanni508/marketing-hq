@@ -37,6 +37,10 @@ const STATUS: Record<Draft['status'], { label: string; color: string }> = {
   failed: { label: 'Esecuzione fallita', color: '#f2706f' },
 };
 
+/** Telefono: Modifica e Rifiuta diventano quadrati con icona sopra e parola sotto, così "Approva" ha lo spazio che serve. */
+const SIDE_BTN =
+  'max-md:h-12 max-md:w-[4.5rem] max-md:flex-col max-md:gap-0.5 max-md:px-1 max-md:text-[11px]';
+
 export default function ApprovazioniPage() {
   const { workspaceId, session } = useApp();
   const q = useQuery(workspaceId, ['drafts', 'presence'], (d) => d.listDrafts(workspaceId as string), [
@@ -84,89 +88,101 @@ export default function ApprovazioniPage() {
 
   return (
     <>
-      <PageTitle
-        title="Approvazioni"
-        subtitle="Niente di reale parte senza il tuo ok. Ogni decisione resta nello storico e insegna qualcosa agli agenti."
-        color="#f1b855"
-      />
+      {/* telefono: con una bozza aperta titolo e filtri lasciano lo spazio alla bozza (c'è "Tutte le bozze" per tornare) */}
+      <div className={current && !wide ? 'max-md:hidden' : ''}>
+        <PageTitle
+          title="Approvazioni"
+          subtitle="Niente di reale parte senza il tuo ok. Ogni decisione resta nello storico e insegna qualcosa agli agenti."
+          color="#f1b855"
+        />
+      </div>
       <Boundary
         q={q}
         errorTitle="Non riesco a caricare le approvazioni"
         skeleton={<SkeletonRows n={4} h="h-24" />}
       >
         {() => (
-          <Tabs
-            label="Filtro approvazioni"
-            value={filter}
-            onValueChange={(v) => {
-              setFilter(v);
-              setSel(null);
-            }}
-            tabs={[
-              { value: 'attesa', label: 'In attesa', count: pendingCount },
-              { value: 'decise', label: 'Decise' },
-              { value: 'tutte', label: 'Tutte' },
-            ]}
+          <div
+            data-detail={current && !wide ? 'true' : 'false'}
+            className="max-md:data-[detail=true]:[&_[role=tablist]]:hidden"
           >
-            {list.length === 0 ? (
-              <EmptyState
-                title={filter === 'attesa' ? 'Niente in attesa' : 'Niente da mostrare'}
-                description={
-                  filter === 'attesa'
-                    ? 'Gli agenti non hanno consegne che aspettano te. Quando ne arriverà una, la vedrai qui e nella consolle della Caverna.'
-                    : 'Non ci sono ancora decisioni in questa vista.'
-                }
-              />
-            ) : (
-              <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)]">
-                <ul
-                  className={`flex flex-col gap-2 ${current && !wide ? 'hidden' : ''}`}
-                  aria-label="Elenco delle bozze"
-                >
-                  {list.map((v) => (
-                    <li key={v.draft.id}>
-                      <button
-                        type="button"
-                        onClick={() => setSel(v.draft.id)}
-                        aria-current={current?.draft.id === v.draft.id}
-                        className="ink-panel-flat flex w-full items-start gap-3 p-3 text-left transition-colors hover:bg-surface-2 aria-[current=true]:border-signal aria-[current=true]:bg-surface-2"
-                      >
-                        <AgentAvatar name={v.agent.name} color={v.agent.color} size={36} />
-                        <span className="min-w-0 flex-1">
-                          <span className="line-clamp-2 text-sm font-semibold leading-snug">
-                            {v.draft.title}
+            <Tabs
+              label="Filtro approvazioni"
+              value={filter}
+              onValueChange={(v) => {
+                setFilter(v);
+                setSel(null);
+              }}
+              tabs={[
+                { value: 'attesa', label: 'In attesa', count: pendingCount },
+                { value: 'decise', label: 'Decise' },
+                { value: 'tutte', label: 'Tutte' },
+              ]}
+            >
+              {list.length === 0 ? (
+                <EmptyState
+                  title={filter === 'attesa' ? 'Niente in attesa' : 'Niente da mostrare'}
+                  description={
+                    filter === 'attesa'
+                      ? 'Gli agenti non hanno consegne che aspettano te. Quando ne arriverà una, la vedrai qui e nella consolle della Caverna.'
+                      : 'Non ci sono ancora decisioni in questa vista.'
+                  }
+                />
+              ) : (
+                <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)]">
+                  <ul
+                    className={`flex flex-col gap-2 ${current && !wide ? 'hidden' : ''}`}
+                    aria-label="Elenco delle bozze"
+                  >
+                    {list.map((v) => (
+                      <li key={v.draft.id}>
+                        <button
+                          type="button"
+                          onClick={() => setSel(v.draft.id)}
+                          aria-current={current?.draft.id === v.draft.id}
+                          className="ink-panel-flat flex w-full items-start gap-3 p-3 text-left transition-colors hover:bg-surface-2 aria-[current=true]:border-signal aria-[current=true]:bg-surface-2"
+                        >
+                          <AgentAvatar name={v.agent.name} color={v.agent.color} size={36} />
+                          <span className="min-w-0 flex-1">
+                            <span className="line-clamp-2 text-sm font-semibold leading-snug">
+                              {v.draft.title}
+                            </span>
+                            <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-text-dim">
+                              {v.agent.name}
+                              {v.client ? ` · ${v.client.name}` : ''}
+                            </span>
+                            <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                              <Badge color={STATUS[v.draft.status].color}>
+                                {STATUS[v.draft.status].label}
+                              </Badge>
+                              {v.draft.requiresCapo ? <Badge color="#f1b855">Solo Capo</Badge> : null}
+                              {v.draft.estimatedCostEur ? (
+                                <Badge color="#f2706f">{eur(v.draft.estimatedCostEur)}</Badge>
+                              ) : null}
+                              {v.lockedByName ? (
+                                <Badge color="#86bbea">{v.lockedByName} modifica</Badge>
+                              ) : null}
+                            </span>
                           </span>
-                          <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-text-dim">
-                            {v.agent.name}
-                            {v.client ? ` · ${v.client.name}` : ''}
-                          </span>
-                          <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                            <Badge color={STATUS[v.draft.status].color}>{STATUS[v.draft.status].label}</Badge>
-                            {v.draft.requiresCapo ? <Badge color="#f1b855">Solo Capo</Badge> : null}
-                            {v.draft.estimatedCostEur ? (
-                              <Badge color="#f2706f">{eur(v.draft.estimatedCostEur)}</Badge>
-                            ) : null}
-                            {v.lockedByName ? <Badge color="#86bbea">{v.lockedByName} modifica</Badge> : null}
-                          </span>
-                        </span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-                {current ? (
-                  <Detail
-                    key={current.draft.id}
-                    v={current}
-                    onBack={wide ? undefined : () => setSel(null)}
-                    onPlanApproved={() => {
-                      setFilter('decise');
-                      setSel(current.draft.id);
-                    }}
-                  />
-                ) : null}
-              </div>
-            )}
-          </Tabs>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                  {current ? (
+                    <Detail
+                      key={current.draft.id}
+                      v={current}
+                      onBack={wide ? undefined : () => setSel(null)}
+                      onPlanApproved={() => {
+                        setFilter('decise');
+                        setSel(current.draft.id);
+                      }}
+                    />
+                  ) : null}
+                </div>
+              )}
+            </Tabs>
+          </div>
         )}
       </Boundary>
     </>
@@ -522,22 +538,26 @@ function Detail({
   const disabledAll = !v.canDecide || locked || busy != null;
 
   return (
-    <Panel className="min-w-0 overflow-hidden" tone>
-      <div className="relative border-b-2 border-ink p-4 sm:p-5">
+    <Panel
+      className="min-w-0 overflow-hidden max-md:flex max-md:flex-col max-md:gap-5 max-md:overflow-visible max-md:px-4 max-md:pb-4 sm:max-md:px-5 sm:max-md:pb-5"
+      tone
+    >
+      {/* telefono: il corpo sta senza contenitore (contents), la barra fissa sale fin dove inizia la scheda */}
+      <div className="relative border-b-2 border-ink p-4 sm:p-5 max-md:-mx-4 sm:max-md:-mx-5">
         {d.requiresCapo ? <SpeedLines color="#f1b855" x="96%" y="0%" /> : null}
         {onBack ? (
           <button
             type="button"
             onClick={onBack}
-            className="relative mb-3 inline-flex items-center gap-1.5 text-sm text-text-dim hover:text-text"
+            className="relative mb-3 inline-flex h-11 items-center gap-1.5 text-sm text-text-dim hover:text-text"
           >
             <ArrowLeft size={15} aria-hidden /> Tutte le bozze
           </button>
         ) : null}
-        <div className="relative flex items-start gap-3">
+        <div className="relative flex flex-wrap items-start gap-3">
           <AgentAvatar name={v.agent.name} color={v.agent.color} size={48} />
-          <div className="min-w-0 flex-1">
-            <h2 className="font-display text-xl leading-snug sm:text-2xl">{d.title}</h2>
+          <div className="min-w-0 flex-1 basis-40">
+            <h2 className="break-words font-display text-xl leading-snug sm:text-2xl">{d.title}</h2>
             <p className="mt-1 text-sm text-text-dim">
               {v.agent.name}
               {v.client ? ` · ${v.client.name}` : ''} · {relTime(d.createdAt, now)}
@@ -550,7 +570,7 @@ function Detail({
             </p>
           </div>
           {d.estimatedCostEur ? (
-            <div className="relative shrink-0 rounded-ink border-2 border-ink bg-[#2a1517] px-3 py-2 text-right">
+            <div className="relative shrink-0 rounded-ink border-2 border-ink bg-[#2a1517] px-3 py-2 text-right max-md:flex max-md:w-full max-md:items-baseline max-md:justify-between">
               <p className="text-[11px] text-[#ffb4b3]">Spesa stimata</p>
               <p className="num text-2xl font-semibold text-[#ffd0cf]">{eur(d.estimatedCostEur)}</p>
             </div>
@@ -558,7 +578,7 @@ function Detail({
         </div>
       </div>
 
-      <div className="flex flex-col gap-5 p-4 sm:p-5">
+      <div className="flex flex-col gap-5 p-4 sm:p-5 max-md:contents">
         {locked ? (
           <p
             role="status"
@@ -623,7 +643,7 @@ function Detail({
                   Differenze rispetto all&rsquo;originale
                 </p>
                 <p
-                  className="max-h-52 overflow-auto whitespace-pre-wrap rounded-ink border border-line bg-cave-deep p-3 font-mono text-[13px] leading-relaxed"
+                  className="max-h-52 overflow-auto whitespace-pre-wrap break-words rounded-ink border border-line bg-cave-deep p-3 font-mono text-[13px] leading-relaxed"
                   aria-live="polite"
                 >
                   {changed ? (
@@ -757,7 +777,11 @@ function Detail({
         </section>
 
         {pending && mode !== 'edit' ? (
-          <section aria-label="Decisione" className="flex flex-col gap-3 border-t-2 border-ink pt-4">
+          <section
+            aria-label="Decisione"
+            // telefono: tutta la zona di decisione (anche il perché i pulsanti sono spenti) resta in basso sopra la navigazione
+            className="flex flex-col gap-3 border-t-2 border-ink pt-4 max-md:sticky max-md:bottom-[var(--nav-h)] max-md:z-20 max-md:-mx-4 max-md:max-h-[55dvh] max-md:gap-2 max-md:overflow-y-auto max-md:bg-surface-1 max-md:px-4 max-md:py-2.5 max-md:shadow-[0_-8px_16px_-8px_rgb(0_0_0/0.6)] sm:max-md:-mx-5 sm:max-md:px-5"
+          >
             {mode === 'reject' ? (
               <div className="flex flex-col gap-2.5">
                 <label htmlFor="motivo" className="text-sm font-medium">
@@ -784,25 +808,43 @@ function Detail({
                 </div>
               </div>
             ) : (
-              <div className="flex flex-wrap items-center gap-2">
+              // telefono: la barra delle azioni resta in basso, sopra la barra di navigazione, raggiungibile col pollice
+              <div className="flex flex-wrap items-center gap-2 max-md:flex-nowrap">
                 <Button
                   variant="primary"
                   size="lg"
+                  className="max-md:min-w-0 max-md:flex-1 max-md:px-3"
                   disabled={disabledAll}
                   aria-describedby={!v.canDecide ? 'perche-no' : undefined}
                   onClick={() => void run('approve')}
                 >
                   {busy === 'approve' ? <WorkOrb /> : <ThumbsUp size={18} weight="fill" aria-hidden />}
-                  {busy === 'approve'
-                    ? 'Approvo…'
-                    : d.estimatedCostEur
-                      ? `Approva la spesa di ${eur(d.estimatedCostEur)}`
-                      : 'Approva'}
+                  {busy === 'approve' ? (
+                    'Approvo…'
+                  ) : d.estimatedCostEur ? (
+                    <>
+                      <span className="max-md:hidden">Approva la spesa di {eur(d.estimatedCostEur)}</span>
+                      <span className="truncate md:hidden">Approva {eur(d.estimatedCostEur)}</span>
+                    </>
+                  ) : (
+                    'Approva'
+                  )}
                 </Button>
-                <Button size="lg" disabled={disabledAll} onClick={() => void startEdit()}>
+                <Button
+                  size="lg"
+                  className={SIDE_BTN}
+                  disabled={disabledAll}
+                  onClick={() => void startEdit()}
+                >
                   <Pencil size={18} aria-hidden /> Modifica
                 </Button>
-                <Button variant="danger" size="lg" disabled={disabledAll} onClick={() => setMode('reject')}>
+                <Button
+                  variant="danger"
+                  size="lg"
+                  className={SIDE_BTN}
+                  disabled={disabledAll}
+                  onClick={() => setMode('reject')}
+                >
                   <ThumbsDown size={18} aria-hidden /> Rifiuta
                 </Button>
               </div>
@@ -820,7 +862,7 @@ function Detail({
               </p>
             ) : null}
             {!v.canDecide ? (
-              <p id="perche-no" className="flex items-center gap-2 text-sm text-text-dim">
+              <p id="perche-no" className="flex items-center gap-2 text-sm text-text-dim max-md:order-first">
                 <Lock size={15} aria-hidden /> {v.cannotDecideReason}
               </p>
             ) : null}
@@ -844,7 +886,7 @@ function Detail({
                 aria-label={`${n} su 5`}
                 disabled={!canVote}
                 onClick={() => void vote(n)}
-                className="grid h-10 w-10 place-items-center rounded-ink text-text-faint transition-colors hover:text-signal disabled:cursor-not-allowed disabled:hover:text-text-faint aria-checked:text-signal"
+                className="grid h-11 w-11 place-items-center rounded-ink text-text-faint transition-colors hover:text-signal disabled:cursor-not-allowed disabled:hover:text-text-faint aria-checked:text-signal"
               >
                 <Star size={22} weight={v.vote != null && n <= v.vote ? 'fill' : 'regular'} aria-hidden />
               </button>

@@ -1,8 +1,8 @@
 'use client';
 
 import type { ChatChannelKey, ChatMessage, ChatWorkProposal } from '@hq/core/browser';
-import { Badge, Button, cn, EmptyState, ErrorState, Skeleton } from '@hq/ui';
-import { ArrowDown, At, ChatsCircle, Hash } from '@phosphor-icons/react';
+import { Badge, Button, cn, EmptyState, ErrorState, Sheet, Skeleton } from '@hq/ui';
+import { ArrowDown, At, CaretDown, ChatsCircle, Hash } from '@phosphor-icons/react';
 import Link from 'next/link';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useToast } from '@/components/toast';
@@ -78,9 +78,11 @@ export function ChatView() {
     );
 
   return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[17rem_minmax(0,1fr)]">
+    <div className="chat-fit -mx-4 -mb-[calc(6rem+env(safe-area-inset-bottom))] -mt-5 grid grid-cols-1 gap-4 sm:-mx-6 md:mx-0 md:mb-0 md:mt-0 md:h-auto lg:grid-cols-[17rem_minmax(0,1fr)]">
       <ChannelList list={list} current={current.channel.key} onChoose={choose} />
       <Conversation
+        list={list}
+        onChoose={choose}
         key={current.channel.key}
         workspaceId={workspaceId as Id}
         view={current}
@@ -108,7 +110,7 @@ function ChannelList({
   const nameOf = (id: Id | null) =>
     id ? clients.data?.find((c) => c.client.id === id)?.client.name : undefined;
   return (
-    <nav aria-label="Canali della chat" className="min-w-0">
+    <nav aria-label="Canali della chat" className="min-w-0 max-md:hidden">
       <ul className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-2 sm:-mx-6 sm:px-6 lg:mx-0 lg:flex-col lg:overflow-visible lg:px-0 lg:pb-0">
         {list.map((c) => {
           const on = c.channel.key === current;
@@ -172,7 +174,11 @@ function Conversation({
   view,
   me,
   canWrite,
+  list,
+  onChoose,
 }: {
+  list: ChatChannelView[];
+  onChoose: (k: ChatChannelKey) => void;
   workspaceId: Id;
   view: ChatChannelView;
   me: Id | null;
@@ -303,11 +309,12 @@ function Conversation({
   return (
     <section
       aria-label={`Conversazione ${view.channel.label}`}
-      className="ink-panel flex h-[calc(100dvh-16.5rem)] min-h-[26rem] min-w-0 flex-col md:h-[calc(100dvh-16rem)] lg:min-h-[32rem]"
+      className="ink-panel flex h-[calc(100dvh-16rem)] min-h-[26rem] min-w-0 flex-col max-md:h-full max-md:min-h-0 max-md:rounded-none max-md:border-x-0 max-md:border-t-0 max-md:shadow-none lg:min-h-[32rem]"
     >
-      <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b-2 border-ink px-4 py-3">
-        <ChatsCircle size={22} weight="duotone" aria-hidden className="text-signal" />
-        <div className="min-w-0 flex-1">
+      <header className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b-2 border-ink px-4 py-3 max-md:flex-nowrap max-md:py-2">
+        <ChatsCircle size={22} weight="duotone" aria-hidden className="text-signal max-md:hidden" />
+        <ChannelPicker list={list} current={view.channel.key} onChoose={onChoose} />
+        <div className="min-w-0 flex-1 max-md:sr-only">
           <h2 className="truncate font-display text-lg leading-tight">{view.channel.label}</h2>
           <p className="truncate text-xs text-text-dim">
             {clientId ? (
@@ -425,7 +432,13 @@ function Conversation({
         ) : null}
       </div>
 
-      <footer className="border-t-2 border-ink px-3 pb-1 pt-3 sm:px-4">
+      <footer
+        className="border-t-2 border-ink px-3 pb-1 pt-3 max-md:bg-surface-1 max-md:pb-2 max-md:pt-2 sm:px-4"
+        onFocusCapture={() => {
+          // con la tastiera la lista si accorcia: resto sull'ultimo messaggio se ci ero
+          if (stick.current) window.setTimeout(() => scrollToEnd(false), 280);
+        }}
+      >
         {canWrite ? (
           <Composer
             channelLabel={view.channel.label}
@@ -467,5 +480,107 @@ function FragmentRow({ day, children }: { day: string | null; children: React.Re
       ) : null}
       {children}
     </>
+  );
+}
+
+// ------------------------------------------------------------ menu dei canali (telefono)
+function ChannelPicker({
+  list,
+  current,
+  onChoose,
+}: {
+  list: ChatChannelView[];
+  current: ChatChannelKey;
+  onChoose: (k: ChatChannelKey) => void;
+}) {
+  const { workspaceId } = useApp();
+  const [open, setOpen] = useState(false);
+  const clients = useQuery(workspaceId, ['clients'], (d) => d.listClients(workspaceId as string), [
+    workspaceId,
+  ]);
+  const cur = list.find((c) => c.channel.key === current);
+  const others = list.filter((c) => c.channel.key !== current);
+  const unread = others.reduce((n, c) => n + c.unread, 0);
+  const mentions = others.reduce((n, c) => n + c.mentions, 0);
+  const nameOf = (c: ChatChannelView) =>
+    c.channel.clientId
+      ? clients.data?.find((x) => x.client.id === c.channel.clientId)?.client.name
+      : 'Tutta la squadra';
+  return (
+    <div className="min-w-0 flex-1 md:hidden">
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        aria-haspopup="dialog"
+        className="flex h-11 w-full items-center gap-2 rounded-ink border-2 border-ink bg-surface-2 px-3 text-left"
+      >
+        <Hash size={18} weight="bold" aria-hidden className="shrink-0 text-signal" />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-semibold leading-tight">{cur?.channel.slug}</span>
+          <span className="block truncate text-[11px] leading-tight text-text-dim">
+            {cur ? nameOf(cur) : ''}
+          </span>
+        </span>
+        {unread > 0 ? (
+          <span
+            className={cn(
+              'num grid h-5 min-w-5 place-items-center rounded-full border-2 border-ink px-1 text-[10px] font-bold',
+              mentions > 0 ? 'bg-bad text-cave' : 'bg-signal text-signal-ink',
+            )}
+          >
+            {unread}
+            <span className="sr-only"> non letti negli altri canali</span>
+          </span>
+        ) : null}
+        <CaretDown size={14} aria-hidden className="shrink-0 text-text-dim" />
+        <span className="sr-only">Cambia canale</span>
+      </button>
+      <Sheet open={open} onOpenChange={setOpen} title="Canali" side="bottom">
+        <ul className="flex flex-col gap-2">
+          {list.map((c) => {
+            const on = c.channel.key === current;
+            return (
+              <li key={c.channel.key}>
+                <button
+                  type="button"
+                  aria-current={on ? 'true' : undefined}
+                  onClick={() => {
+                    onChoose(c.channel.key);
+                    setOpen(false);
+                  }}
+                  className={cn(
+                    'ink-panel-flat flex min-h-14 w-full items-center gap-2.5 px-3 py-2 text-left',
+                    on && 'border-signal bg-surface-2',
+                  )}
+                >
+                  <Hash size={18} aria-hidden className={on ? 'text-signal' : 'text-text-faint'} />
+                  <span className="min-w-0 flex-1">
+                    <span
+                      className={cn('block truncate text-sm', c.unread > 0 ? 'font-bold' : 'font-semibold')}
+                    >
+                      {c.channel.slug}
+                    </span>
+                    <span className="block truncate text-xs text-text-dim">{nameOf(c)}</span>
+                  </span>
+                  {c.mentions > 0 ? (
+                    <span className="num inline-flex h-5 min-w-5 items-center justify-center gap-0.5 rounded-full border-2 border-ink bg-bad px-1 text-[10px] font-bold text-cave">
+                      <At size={10} weight="bold" aria-hidden />
+                      {c.mentions}
+                      <span className="sr-only"> {c.mentions === 1 ? 'menzione' : 'menzioni'}</span>
+                    </span>
+                  ) : null}
+                  {c.unread > 0 ? (
+                    <span className="num grid h-5 min-w-5 place-items-center rounded-full border-2 border-ink bg-signal px-1 text-[10px] font-bold text-signal-ink">
+                      {c.unread}
+                      <span className="sr-only"> non letti</span>
+                    </span>
+                  ) : null}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </Sheet>
+    </div>
   );
 }

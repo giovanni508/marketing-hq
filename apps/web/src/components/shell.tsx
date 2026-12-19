@@ -8,6 +8,7 @@ import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { useDataSource, useQuery } from '@/data/provider';
 import { useApp } from '@/lib/app-context';
 import { ROLE_LABEL } from '@/lib/fmt';
+import { useKeyboardFit } from '@/lib/use-keyboard-fit';
 import { useUnreadTotal } from './chat/use-chat';
 import { Logo } from './logo';
 import { NAV } from './nav';
@@ -17,6 +18,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { workspaceId, clientId } = useApp();
   const ds = useDataSource();
+  useKeyboardFit();
 
   // presenza: dove sto guardando
   useEffect(() => {
@@ -38,7 +40,7 @@ export function Shell({ children }: { children: ReactNode }) {
           <main
             id="contenuto"
             tabIndex={-1}
-            className="mx-auto w-full max-w-[1500px] flex-1 px-4 pb-28 pt-5 sm:px-6 md:pb-16 lg:px-8"
+            className="mx-auto w-full max-w-[1500px] flex-1 px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-5 sm:px-6 md:pb-16 lg:px-8"
           >
             {children}
           </main>
@@ -122,6 +124,7 @@ function MobileNav() {
     <>
       <nav
         aria-label="Principale"
+        data-mobile-nav
         className="glass fixed inset-x-0 bottom-0 z-30 grid grid-cols-6 border-t-2 border-ink pb-[env(safe-area-inset-bottom)] md:hidden"
       >
         {primary.map((n) => {
@@ -201,7 +204,7 @@ function TopBar() {
     workspaceId,
   ]);
   return (
-    <header className="sticky top-10 z-20 flex h-14 items-center gap-2 border-b-2 border-ink bg-cave/90 px-4 backdrop-blur-sm sm:gap-3 sm:px-6 md:top-0 lg:px-8">
+    <header className="sticky top-[calc(2.75rem+env(safe-area-inset-top))] z-20 flex h-14 items-center gap-2 border-b-2 border-ink bg-cave/90 px-4 backdrop-blur-sm sm:gap-3 sm:px-6 md:top-0 lg:px-8">
       <Details
         align="start"
         label="Cambia workspace"
@@ -258,7 +261,10 @@ function TopBar() {
           align="end"
           label="Menu persona"
           trigger={
-            <button type="button" className="flex items-center gap-2 rounded-full">
+            <button
+              type="button"
+              className="flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full"
+            >
               <PersonAvatar
                 name={session?.displayName ?? '?'}
                 color={session?.avatarColor}

@@ -26,7 +26,7 @@ export function StatusBar() {
   return (
     <nav
       aria-label="Stato dei servizi"
-      className="glass z-30 flex h-10 items-center gap-1 border-ink px-2 max-md:sticky max-md:top-0 max-md:order-first max-md:border-b-2 md:fixed md:inset-x-0 md:bottom-0 md:h-9 md:border-t-2 md:px-4"
+      className="glass z-30 flex h-10 items-center gap-1 border-ink px-2 max-md:sticky max-md:top-0 max-md:order-first max-md:h-[calc(2.75rem+env(safe-area-inset-top))] max-md:border-b-2 max-md:pt-[env(safe-area-inset-top)] md:fixed md:inset-x-0 md:bottom-0 md:h-9 md:border-t-2 md:px-4"
     >
       <span className="mr-2 hidden text-[11px] font-semibold text-text-faint lg:inline">Servizi</span>
       <ul className="flex flex-1 items-center justify-between gap-0.5 md:justify-start md:gap-1">
@@ -69,7 +69,7 @@ function Lamp({
         <button
           type="button"
           data-compact
-          className="flex h-9 min-w-9 items-center justify-center gap-1.5 rounded-ink px-1.5 text-[11px] font-medium text-text-dim transition-colors hover:bg-surface-2 hover:text-text"
+          className="flex h-9 min-w-9 max-md:h-11 max-md:min-w-11 items-center justify-center gap-1.5 rounded-ink px-1.5 text-[11px] font-medium text-text-dim transition-colors hover:bg-surface-2 hover:text-text"
         >
           <StatusLight light={loading ? 'grey' : light} size={9} />
           <span className="hidden sm:inline">{label}</span>

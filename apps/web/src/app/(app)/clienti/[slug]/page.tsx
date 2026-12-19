@@ -69,7 +69,7 @@ export default function ClienteDetail() {
                   href={d.client.website}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 text-sm text-text-dim underline-offset-4 hover:text-text hover:underline"
+                  className="inline-flex items-center gap-1.5 text-sm text-text-dim underline-offset-4 max-md:min-h-11 hover:text-text hover:underline"
                 >
                   Sito del cliente <ArrowSquareOut size={14} aria-hidden />
                 </a>
@@ -202,7 +202,7 @@ function DrivePanel({ d, onChange }: { d: ClientDetail; onChange: () => void }) 
                 href={root.url}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex h-9 items-center gap-2 rounded-ink border-2 border-ink bg-signal px-3 text-sm font-semibold text-signal-ink shadow-ink-sm hover:bg-[#f6c973]"
+                className="inline-flex h-9 items-center gap-2 rounded-ink border-2 border-ink bg-signal max-md:h-11 px-3 text-sm font-semibold text-signal-ink shadow-ink-sm hover:bg-[#f6c973]"
               >
                 Apri in Drive <ArrowSquareOut size={15} aria-hidden />
               </a>
@@ -368,7 +368,10 @@ function PeoplePanel({ d }: { d: ClientDetail }) {
       <PanelHeader
         title="Persone assegnate"
         aside={
-          <Link href="/team" className="underline underline-offset-4 hover:text-text">
+          <Link
+            href="/team"
+            className="inline-flex items-center underline underline-offset-4 hover:text-text max-md:min-h-11 max-md:min-w-11 max-md:justify-end"
+          >
             Gestisci
           </Link>
         }

@@ -505,7 +505,7 @@ function FolderTemplatePanel({ t }: { t: TeamSnapshot }) {
                     })),
                   )
                 }
-                className="grid h-8 w-8 place-items-center rounded-ink text-text-dim hover:bg-surface-2 hover:text-text disabled:opacity-30"
+                className="grid h-8 w-8 place-items-center rounded-ink text-text-dim max-md:h-11 max-md:w-11 hover:bg-surface-2 hover:text-text disabled:opacity-30"
               >
                 <Plus size={14} aria-hidden />
               </button>
@@ -514,7 +514,7 @@ function FolderTemplatePanel({ t }: { t: TeamSnapshot }) {
                 disabled={!t.canManage}
                 aria-label={`Elimina ${n.name} dal template`}
                 onClick={() => setNodes((s) => update(s, p, () => null))}
-                className="grid h-8 w-8 place-items-center rounded-ink text-text-dim hover:bg-surface-2 hover:text-bad disabled:opacity-30"
+                className="grid h-8 w-8 place-items-center rounded-ink text-text-dim max-md:h-11 max-md:w-11 hover:bg-surface-2 hover:text-bad disabled:opacity-30"
               >
                 <Trash size={14} aria-hidden />
               </button>

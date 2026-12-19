@@ -55,11 +55,16 @@ export function WallTiles({ wall }: { wall: WallMetrics }) {
     { label: 'Costi AI oggi', value: eur(wall.aiCostTodayEur), sub: 'equivalente API', color: '#c855f1' },
   ];
   return (
-    <section aria-label="Parete schermi" className="grid grid-cols-2 gap-2.5 min-[820px]:grid-cols-5">
+    <section
+      aria-label="Parete schermi"
+      // telefono: striscia compatta che scorre di lato (i numeri restano a portata, senza occupare lo schermo)
+      className="grid grid-cols-2 gap-2.5 min-[820px]:grid-cols-5 max-md:-mx-4 sm:max-md:-mx-6 max-md:flex max-md:snap-x max-md:snap-proximity max-md:gap-2 max-md:overflow-x-auto max-md:overscroll-x-contain max-md:px-4 sm:max-md:px-6 max-md:pb-1 max-md:[scrollbar-width:none]"
+      data-allow-scroll-x
+    >
       {tiles.map((t) => (
         <div
           key={t.label}
-          className="relative overflow-hidden rounded-ink border-2 border-ink bg-cave-deep px-3.5 py-2.5 shadow-[inset_0_0_0_1px_var(--color-line)]"
+          className="relative overflow-hidden rounded-ink border-2 border-ink bg-cave-deep px-3.5 py-2.5 shadow-[inset_0_0_0_1px_var(--color-line)] max-md:w-[8.75rem] max-md:shrink-0 max-md:snap-start max-md:px-3 max-md:py-2"
           style={{ ['--c' as string]: t.color }}
         >
           <span aria-hidden className="absolute inset-x-0 top-0 h-[3px]" style={{ background: t.color }} />
@@ -69,11 +74,11 @@ export function WallTiles({ wall }: { wall: WallMetrics }) {
             style={{ backgroundImage: 'repeating-linear-gradient(0deg, #fff 0 1px, transparent 1px 3px)' }}
           />
           <p className="text-[11px] font-medium text-text-dim">{t.label}</p>
-          <p className="num mt-0.5 text-xl font-semibold leading-tight text-text">{t.value}</p>
+          <p className="num mt-0.5 text-xl font-semibold leading-tight text-text max-md:text-lg">{t.value}</p>
           <p className="truncate text-[11px] text-text-faint">{t.sub}</p>
         </div>
       ))}
-      <div className="relative col-span-2 overflow-hidden rounded-ink border-2 border-ink bg-cave-deep px-3.5 py-2.5 shadow-[inset_0_0_0_1px_var(--color-line)] min-[820px]:col-span-1">
+      <div className="relative col-span-2 overflow-hidden rounded-ink border-2 border-ink bg-cave-deep px-3.5 py-2.5 shadow-[inset_0_0_0_1px_var(--color-line)] min-[820px]:col-span-1 max-md:w-[10.5rem] max-md:shrink-0 max-md:snap-start max-md:px-3 max-md:py-2">
         <span aria-hidden className="absolute inset-x-0 top-0 h-[3px] bg-ok" />
         <p className="text-[11px] font-medium text-text-dim">Salute connettori</p>
         <ul className="mt-1.5 flex items-center gap-3">
@@ -164,7 +169,7 @@ export function Console({ snap }: { snap: CaveSnapshot }) {
               <span className="shrink-0 rounded-ink bg-signal px-1.5 py-0.5 text-[11px] font-bold text-signal-ink">
                 Obiettivo del giorno
               </span>
-              <span className="min-w-0 text-text @2xl:truncate" title={snap.dailyGoal}>
+              <span className="min-w-0 text-text max-md:line-clamp-2 @2xl:truncate" title={snap.dailyGoal}>
                 {snap.dailyGoal}
               </span>
             </p>
@@ -224,7 +229,8 @@ export function Console({ snap }: { snap: CaveSnapshot }) {
 }
 
 // ------------------------------------------------------------ scheda postazione
-export function StationCard({ s, off, onClose }: { s: AgentStation; off: boolean; onClose: () => void }) {
+/** `onClose` assente = la scheda sta in un foglio che ha già il suo "Chiudi" (telefono). */
+export function StationCard({ s, off, onClose }: { s: AgentStation; off: boolean; onClose?: () => void }) {
   const now = useNow();
   const e = s.entry;
   return (
@@ -243,13 +249,15 @@ export function StationCard({ s, off, onClose }: { s: AgentStation; off: boolean
             {e.role} · {e.station.label}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={onClose}
-          className="rounded-ink border border-line px-2 py-1 text-xs text-text-dim hover:text-text"
-        >
-          Vista d&rsquo;insieme
-        </button>
+        {onClose ? (
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-ink border border-line px-2 py-1 text-xs text-text-dim hover:text-text"
+          >
+            Vista d&rsquo;insieme
+          </button>
+        ) : null}
       </div>
       {s.message ? (
         <Balloon className="mt-3 text-xs @max-2xl:hidden" accent={e.color}>
@@ -282,7 +290,7 @@ export function StationCard({ s, off, onClose }: { s: AgentStation; off: boolean
       <div className="mt-3.5 flex gap-2">
         <Link
           href={`/agenti/${e.slug}`}
-          className="inline-flex h-9 flex-1 items-center justify-center gap-2 rounded-ink border-2 border-ink px-3 text-sm font-semibold text-cave shadow-ink-sm hover:brightness-110"
+          className="inline-flex h-9 flex-1 items-center justify-center gap-2 rounded-ink border-2 border-ink px-3 text-sm font-semibold max-md:h-11 text-cave shadow-ink-sm hover:brightness-110"
           style={{ background: e.color }}
         >
           Apri la postazione <ArrowRight size={15} aria-hidden />
