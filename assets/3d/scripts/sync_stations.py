@@ -30,7 +30,8 @@ def _unesc(s):
 
 def parse_catalog(path=CATALOG):
     src = open(path, encoding="utf-8").read()
-    body = src[src.index("AGENT_CATALOG"):]
+    # dal catalogo con gli eroi (contratti 1.2) le voci stanno in `const ENTRIES`; AGENT_CATALOG le rimappa piu' sotto
+    body = src[src.index("const ENTRIES" if "const ENTRIES" in src else "AGENT_CATALOG"):]
     out = {}
     for blk in re.split(r"\n  \{", body)[1:]:
         g = lambda pat: (re.search(pat, blk) or [None, None])[1]

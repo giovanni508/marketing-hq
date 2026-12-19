@@ -57,7 +57,7 @@ class Sheet:
         s.eevee.taa_render_samples = 16
         cd = bpy.data.cameras.new("cam")
         cd.type = "ORTHO"
-        cd.ortho_scale = w * U
+        cd.ortho_scale = max(w, h) * U   # la scala ortografica vale sul lato piu' lungo (tavole verticali)
         cd.clip_start, cd.clip_end = 0.01, 100
         cam = bpy.data.objects.new("cam", cd)
         s.collection.objects.link(cam)
