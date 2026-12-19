@@ -1,4 +1,4 @@
-import type { AgentManifest } from '../contracts/index.ts';
+import type { ActionSpec, AgentManifest } from '../contracts/index.ts';
 
 /** Nomi dei server MCP in Claude Code per ogni id di connettore (da `packages/connectors/registry.json`). */
 export type McpServerNames = Readonly<Record<string, readonly string[]>>;
@@ -10,6 +10,91 @@ export type McpServerNames = Readonly<Record<string, readonly string[]>>;
 export type McpReadTools = Readonly<Record<string, readonly string[]>>;
 
 const WEB_TOOLS = ['WebSearch', 'WebFetch'];
+
+/** Strumenti MCP di un connettore (da `packages/connectors/registry.json`, vedi `mcpToolPolicies`). */
+export interface McpToolPolicy {
+  serverNames: readonly string[];
+  /** Strumenti di sola lettura concessi nelle run. */
+  readTools: readonly string[];
+  /** Strumenti che scrivono: negati, salvo quello della bozza approvata in esecuzione. */
+  writeTools: readonly string[];
+}
+export type McpToolPolicies = Readonly<Record<string, McpToolPolicy>>;
+
+/**
+ * Nome dello strumento in Claude Code: `mcp__<server>__<tool>`, con i caratteri del nome del server che non
+ * sono lettere, cifre, `_` o `-` sostituiti da `_` (come fa Claude Code, es. "Meta Ads" → "Meta_Ads").
+ */
+export function mcpToolName(server: string, tool: string): string | null {
+  const s = server.trim().replace(/[^A-Za-z0-9_-]/g, '_');
+  if (!s || !/^[A-Za-z0-9_-]+$/.test(tool)) return null;
+  return `mcp__${s}__${tool}`;
+}
+
+export interface RunTools {
+  allowed: string[];
+  /** Da passare a Claude Code come `disallowedTools` (in più a quelli sempre negati). */
+  disallowed: string[];
+  /** Strumento di scrittura concesso per la bozza approvata (null se nessuno o non determinabile). */
+  writeTool: string | null;
+}
+
+/**
+ * Strumenti di una run: lettura dei file, web se serve, e gli strumenti MCP di SOLA lettura dei connettori del
+ * manifest. Tutti gli strumenti di scrittura noti sono negati. Con una bozza approvata (`approvedAction`) si
+ * concede in più SOLO lo strumento di scrittura di quell'azione (`mcpTool`, oppure l'unico del connettore).
+ */
+export function toolsForRun(
+  manifest: AgentManifest,
+  policies: McpToolPolicies,
+  options: { approvedAction?: ActionSpec | null; excludeConnectors?: readonly string[] } = {},
+): RunTools {
+  const allowed = new Set<string>(['Read', 'Grep', 'Glob']);
+  const usesWeb =
+    manifest.requires.mcp.includes('web') ||
+    manifest.requires.optionalMcp.includes('web') ||
+    manifest.automations.some((a) => a.tools.includes('web'));
+  if (usesWeb) for (const t of WEB_TOOLS) allowed.add(t);
+  const excluded = new Set(options.excludeConnectors ?? []);
+  for (const id of [...manifest.requires.mcp, ...manifest.requires.optionalMcp]) {
+    const p = policies[id];
+    if (!p || excluded.has(id)) continue;
+    for (const server of p.serverNames)
+      for (const tool of p.readTools) {
+        const name = mcpToolName(server, tool);
+        if (name) allowed.add(name);
+      }
+  }
+
+  let writeTool: string | null = null;
+  const approved = options.approvedAction;
+  if (approved?.connector && !excluded.has(approved.connector)) {
+    const p = policies[approved.connector];
+    if (p) {
+      if (approved.mcpTool) writeTool = p.writeTools.includes(approved.mcpTool) ? approved.mcpTool : null;
+      else if (p.writeTools.length === 1) writeTool = p.writeTools[0] ?? null;
+    }
+  }
+
+  const disallowed = new Set<string>();
+  for (const [id, p] of Object.entries(policies))
+    for (const server of p.serverNames)
+      for (const tool of p.writeTools) {
+        const name = mcpToolName(server, tool);
+        if (!name) continue;
+        if (writeTool && id === approved?.connector && tool === writeTool) allowed.add(name);
+        else disallowed.add(name);
+      }
+  return { allowed: [...allowed], disallowed: [...disallowed], writeTool };
+}
+
+/** Da registry.json in forma di politiche (per chi ha ancora le due mappe separate). */
+export function policiesFromMaps(names: McpServerNames, readTools: McpReadTools): McpToolPolicies {
+  const out: Record<string, McpToolPolicy> = {};
+  for (const id of new Set([...Object.keys(names), ...Object.keys(readTools)]))
+    out[id] = { serverNames: names[id] ?? [id], readTools: readTools[id] ?? [], writeTools: [] };
+  return out;
+}
 
 /**
  * Strumenti che Claude Code può usare per l'agente: lettura dei file, ricerca web se serve,
@@ -49,14 +134,19 @@ export function renderClaudeAgentFile(
   prompt: string,
   mcpServerNames: McpServerNames = {},
   mcpReadTools: McpReadTools = {},
+  /** Strumenti dal registro connettori: se presenti, sostituiscono le due mappe precedenti. */
+  mcpTools?: McpToolPolicies,
 ): string {
+  const tools = mcpTools
+    ? toolsForRun(manifest, mcpTools).allowed
+    : allowedToolsFor(manifest, mcpServerNames, mcpReadTools);
   const description = `${manifest.name}: ${manifest.role} (agente di HQ Lab)`;
   const front = [
     '---',
     `name: ${manifest.id}`,
     `description: ${JSON.stringify(description)}`,
     `model: ${manifest.models.default}`,
-    `tools: ${allowedToolsFor(manifest, mcpServerNames, mcpReadTools).join(', ')}`,
+    `tools: ${tools.join(', ')}`,
     '---',
     '',
   ].join('\n');

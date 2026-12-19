@@ -222,6 +222,9 @@ importers:
       '@electric-sql/pglite':
         specifier: 0.6.3
         version: 0.6.3
+      '@hq/connectors':
+        specifier: workspace:*
+        version: link:../connectors
       '@hq/core':
         specifier: workspace:*
         version: link:../core

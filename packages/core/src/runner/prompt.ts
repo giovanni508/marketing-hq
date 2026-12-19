@@ -1,4 +1,4 @@
-import type { ActionSpec, RubricCriterion, RunContext } from '../contracts/index.ts';
+import type { ActionSpec, Draft, RubricCriterion, RunContext } from '../contracts/index.ts';
 import { UNTRUSTED_CONTENT_POLICY, wrapUntrusted } from './untrusted.ts';
 
 const FENCE = '```';
@@ -127,6 +127,8 @@ export interface TaskSpec {
   actions: Array<Pick<ActionSpec, 'id' | 'name' | 'level' | 'publishes' | 'inputSchema'>>;
   /** Il manifest prevede l'autocritica (`models.critique` non null). */
   selfAssessment: boolean;
+  /** Run che esegue una bozza già approvata. */
+  execution?: boolean;
   /** Soglia e criteri che la consegna deve superare. */
   rubric: RubricCriterion[];
   minScore: number;
@@ -135,6 +137,12 @@ export interface TaskSpec {
 /** Formato di consegna `hq-output/1` (agents/_shared/formato-output.md), con i dati di questa run. */
 export function buildDeliveryProtocol(task: TaskSpec): string {
   const actions = task.actions.filter((a) => a.level !== 'read');
+  if (task.execution)
+    return [
+      '## Formato della consegna (hq-output/1)',
+      'Chiudi la risposta con UN SOLO blocco ```json hq-output, preceduto da una sintesi per il Live.',
+      `Campi: "schema": "hq-output/1", "agent": "${task.agentSlug}", "automationId": ${JSON.stringify(task.automationId)}, "status" ("ok" se l'azione è riuscita, "blocked" se non è stata eseguita o è fallita), "summary" (cosa è stato fatto), "drafts": [] (nessuna nuova bozza), "report" con l'esito (id creati, link, errori) in "data", "sources", "warnings".`,
+    ].join('\n');
   return [
     '## Formato della consegna (hq-output/1)',
     'Chiudi la risposta con UN SOLO blocco ```json hq-output, preceduto da una sintesi di 3–6 righe per il Live. Il runner legge solo quel blocco: se manca o non è valido la consegna viene rifatta.',
@@ -214,4 +222,14 @@ export const MATERIALS_SUMMARY_SYSTEM =
 
 export function buildMaterialsPrompt(materials: MaterialText[]): string {
   return materials.map((m) => materialBlock(m, 4000)).join('\n\n');
+}
+
+/** Istruzioni per eseguire una bozza già approvata: solo quella, con lo strumento concesso, una volta. */
+export function buildApprovedDraftSection(draft: Draft, writeTool: string | null): string {
+  return [
+    '## Bozza approvata da eseguire (approvedDraft)',
+    `Id della bozza: ${draft.id} (usalo come chiave di idempotenza in ogni scrittura). Azione: ${draft.actionId}. Titolo: ${draft.title}.`,
+    `Esegui ESATTAMENTE questo payload approvato, senza cambiare destinatario né contenuto:\n${FENCE}json\n${JSON.stringify(draft.payload, null, 2)}\n${FENCE}`,
+    `Strumento di scrittura concesso: ${writeTool ?? 'nessuno'}. Nessun'altra scrittura, invio o spesa. Se qualcosa non torna (account diverso, dati mancanti), non eseguire e consegna status "blocked".`,
+  ].join('\n\n');
 }

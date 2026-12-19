@@ -16,6 +16,7 @@ import type {
   Id,
   JsonObject,
   JsonValue,
+  MetaConnectionProbe,
   ModelPhase,
   ModelTier,
   ModelUsage,
@@ -25,13 +26,20 @@ import type {
 } from '../contracts/index.ts';
 import { DEFAULT_TIME_ZONE } from '../defaults/time.ts';
 import { ActionGate } from '../gate/gate.ts';
-import { allowedToolsFor, type McpReadTools, type McpServerNames } from '../registry/claude-agent-file.ts';
+import {
+  type McpReadTools,
+  type McpServerNames,
+  type McpToolPolicies,
+  policiesFromMaps,
+  toolsForRun,
+} from '../registry/claude-agent-file.ts';
 import type { LoadedAgent } from '../registry/manifests.ts';
 import { assertSocialStage, SocialFlowError, type SocialStage } from '../social/flow.ts';
 import type { HqStore } from '../store/extensions.ts';
 import { composeRunContext, type PlaybookProvider } from './context.ts';
 import { checkAgentOutput, parseHqOutput } from './output.ts';
 import {
+  buildApprovedDraftSection,
   buildCritiquePrompt,
   buildDraftPrompt,
   buildMaterialsPrompt,
@@ -65,6 +73,13 @@ export interface RunnerDeps {
    * scrive, invia, pubblica o spende. Un connettore senza elenco non è disponibile nella run.
    */
   mcpReadTools?: McpReadTools;
+  /**
+   * Strumenti MCP per connettore da `packages/connectors/registry.json` (`mcpToolPolicies()`): letture concesse,
+   * scritture negate (`disallowedTools`). Se presente, sostituisce `mcpServerNames` e `mcpReadTools`.
+   */
+  mcpTools?: McpToolPolicies;
+  /** Verifica del collegamento Meta prima di ogni run che usa Meta. Senza, gli strumenti Meta sono esclusi. */
+  metaConnection?: MetaConnectionProbe;
   /** Cartella di lavoro dei processi Claude Code (default: cwd). */
   cwd?: string;
   /** Cambio USD → EUR per il costo (virtuale) riportato da Claude Code. */
@@ -87,6 +102,11 @@ export interface LaunchRequest {
   launchedBy: Id | null;
   deviceId: Id | null;
   jobId?: Id | null;
+  /**
+   * Esegue una bozza approvata (azione reale via MCP): la run riceve solo lo strumento di scrittura di quella
+   * bozza, la prende in carico (mai due esecuzioni) e ne registra l'esito.
+   */
+  approvedDraftId?: Id | null;
   signal?: AbortSignal;
   /** Chiamata appena la run esiste (serve alla UI per mostrare "Live" e per lo Stop). */
   onStart?: (run: Run) => void;
@@ -113,7 +133,10 @@ export class RunnerRefusal extends Error {
     | 'agent_not_active'
     | 'agent_off_for_client'
     | 'automation_unknown'
-    | 'no_client';
+    | 'no_client'
+    | 'meta_account_mismatch'
+    | 'draft_not_executable'
+    | 'no_write_tool';
   constructor(code: RunnerRefusal['code'], message: string) {
     super(message);
     this.name = 'RunnerRefusal';
@@ -192,7 +215,32 @@ export class Runner {
           `automazione "${req.automationId}" non nel manifest di ${manifest.name}`,
         );
     }
-    const actionId = req.actionId ?? automation?.actionId ?? null;
+    // Esecuzione di una bozza approvata: stessa bozza, stesso agente, cliente e workspace; gate prima di tutto.
+    let approved: Draft | null = null;
+    let approvedAction: ActionSpec | null = null;
+    if (req.approvedDraftId) {
+      approved = await store.drafts.get(req.approvedDraftId);
+      approvedAction = manifest.actions.find((a) => a.id === approved?.actionId) ?? null;
+      if (
+        !approved ||
+        !approvedAction ||
+        approved.agentSlug !== manifest.id ||
+        approved.clientId !== req.clientId ||
+        approved.workspaceId !== req.workspaceId
+      )
+        throw new RunnerRefusal(
+          'draft_not_executable',
+          'la bozza da eseguire non esiste o non è di questo agente, cliente e workspace',
+        );
+      await this.gate.assertAllowed({
+        workspaceId: req.workspaceId,
+        agentSlug: manifest.id,
+        clientId: req.clientId,
+        action: { id: approvedAction.id, level: approvedAction.level, publishes: approvedAction.publishes },
+        draftId: approved.id,
+      });
+    }
+    const actionId = approved?.actionId ?? req.actionId ?? automation?.actionId ?? null;
     const action: ActionSpec | null = actionId
       ? (manifest.actions.find((a) => a.id === actionId) ?? null)
       : null;
@@ -214,6 +262,34 @@ export class Runner {
       });
     }
 
+    // Strumenti: solo letture (e, per una bozza approvata, il suo solo strumento di scrittura). Meta solo se il
+    // collegamento attuale corrisponde all'ad account del cliente.
+    const meta = await this.checkMeta(manifest, req.clientId);
+    let tools: { allowed: string[]; disallowed: string[]; writeTool: string | null };
+    if (this.d.mcpTools) {
+      tools = toolsForRun(manifest, this.d.mcpTools, {
+        approvedAction,
+        excludeConnectors: meta.exclude,
+      });
+    } else {
+      const legacy = policiesFromMaps(this.d.mcpServerNames ?? {}, this.d.mcpReadTools ?? {});
+      tools = toolsForRun(manifest, legacy, { approvedAction, excludeConnectors: meta.exclude });
+    }
+    if (approved && !tools.writeTool)
+      throw new RunnerRefusal(
+        'no_write_tool',
+        `nessuno strumento MCP di scrittura noto per "${approvedAction?.id}" (${approvedAction?.connector ?? 'senza connettore'}): l'azione non si esegue da una run`,
+      );
+    if (approved) {
+      const claimed = await store.drafts.claimExecution(approved.id);
+      if (!claimed)
+        throw new RunnerRefusal(
+          'draft_not_executable',
+          "un'altra esecuzione di questa bozza è in corso o i tentativi sono finiti: non si duplica",
+        );
+      approved = claimed;
+    }
+
     // Prompt attivo (può essere una versione promossa da Alfred) o prompt di base del file.
     const active = await store.agents.getActivePrompt(req.workspaceId, manifest.id);
     const prompt = active?.body ?? loaded.prompt;
@@ -227,7 +303,12 @@ export class Runner {
       chainRunId: null,
       jobId: req.jobId ?? null,
       status: 'running',
-      input: { options: opts, instructions: req.instructions ?? null, actionId },
+      input: {
+        options: opts,
+        instructions: req.instructions ?? null,
+        actionId,
+        approvedDraftId: approved?.id ?? null,
+      },
       launchedBy: req.launchedBy,
       deviceId: req.deviceId,
       promptVersionId: active?.id ?? null,
@@ -273,6 +354,34 @@ export class Runner {
       }
     };
 
+    // Esito della bozza approvata in esecuzione: si registra una volta sola, anche se la run fallisce.
+    let approvedDone = false;
+    const completeApproved = async (ok: boolean, result: JsonValue): Promise<void> => {
+      if (!approved || approvedDone) return;
+      approvedDone = true;
+      try {
+        await store.drafts.markExecuted(approved.id, { ok, executionResult: result });
+        await this.publish('draft.executed', req.workspaceId, actor, {
+          draftId: approved.id,
+          runId: approved.runId,
+          agentSlug: manifest.id,
+          clientId: req.clientId,
+          ok,
+          driveLinks: [],
+        });
+        await this.activity(
+          req,
+          approved.id,
+          'draft.executed',
+          ok ? `Azione eseguita: ${approved.title}` : `Azione non riuscita: ${approved.title}`,
+          actor,
+          'draft',
+        );
+      } catch (e) {
+        await emit('error', `Esito della bozza non registrato: ${(e as Error).message}`);
+      }
+    };
+
     const usage: UsageAcc[] = [];
     let costUsd = 0;
     let quality: QualityResult | null = null;
@@ -297,7 +406,7 @@ export class Runner {
         `Contesto composto: ${ctx.memory.length} voci di memoria, ${ctx.lessons.length} lezioni, ${ctx.driveMaterials.length} materiali, ${ctx.playbooks.length} playbook`,
       );
 
-      const tools = allowedToolsFor(manifest, this.d.mcpServerNames, this.d.mcpReadTools);
+      if (meta.note) await emit('log', meta.note);
       const system = buildSystemPrompt(ctx);
 
       const runPhase = async (input: {
@@ -308,6 +417,7 @@ export class Runner {
         tools: string[];
         label: string;
       }): Promise<string> => {
+        const disallowedTools = tools.disallowed;
         if (signal.aborted) throw new Error('run interrotta (Stop)');
         await emit('phase', `${input.label} (${input.model})`, { phase: input.phase, model: input.model });
         await this.publish('run.progress', req.workspaceId, actor, {
@@ -321,6 +431,7 @@ export class Runner {
           systemPrompt: input.system,
           model: input.model,
           allowedTools: input.tools,
+          disallowedTools,
           cwd: this.d.cwd ?? process.cwd(),
           meta: { runId: run.id, agentSlug: manifest.id, phase: input.phase },
         };
@@ -383,8 +494,16 @@ export class Runner {
       const contextMarkdown = renderContext(ctx, materials, summary);
       const rules = effectiveQualityRules(manifest.eval);
       const task: TaskSpec = {
-        title: automation?.name ?? action?.name ?? `Lancio manuale di ${manifest.name}`,
-        instructions: req.instructions,
+        title: approved
+          ? `Esecuzione della bozza approvata: ${approved.title}`
+          : (automation?.name ?? action?.name ?? `Lancio manuale di ${manifest.name}`),
+        instructions: [
+          req.instructions,
+          approved ? buildApprovedDraftSection(approved, tools.writeTool) : null,
+        ]
+          .filter(Boolean)
+          .join('\n\n'),
+        execution: Boolean(approved),
         level,
         agentSlug: manifest.id,
         automationId: automation?.id ?? null,
@@ -396,14 +515,20 @@ export class Runner {
       const inspect = (text: string) => {
         const parsed = parseHqOutput(text);
         if ('issues' in parsed) return { issues: parsed.issues };
-        const issues = checkAgentOutput(parsed.output, { manifest, automationId: automation?.id ?? null });
-        return { issues, skipCritique: parsed.output.status !== 'ok' };
+        const issues = checkAgentOutput(parsed.output, {
+          manifest,
+          automationId: automation?.id ?? null,
+          execution: Boolean(approved),
+        });
+        // sull'esecuzione di una bozza già approvata non c'è revisore: l'esito è un fatto, non una consegna
+        return { issues, skipCritique: parsed.output.status !== 'ok' || Boolean(approved) };
       };
 
       quality = await runQualityCycle({
         rubric: manifest.eval.rubric,
         minScore: rules.minScore,
-        maxAttempts: rules.maxAttempts,
+        // l'esecuzione non si ripete: un solo tentativo (un nuovo tentativo è una nuova presa in carico)
+        maxAttempts: approved ? 1 : rules.maxAttempts,
         models: manifest.models,
         inspect,
         draft: ({ attempt, phase, model, revision }) =>
@@ -412,7 +537,7 @@ export class Runner {
             model,
             system,
             prompt: buildDraftPrompt(contextMarkdown, task, revision),
-            tools,
+            tools: tools.allowed,
             label: attempt === 1 ? 'Bozza' : `Revisione (tentativo ${attempt})`,
           }),
         critique: ({ attempt, model, deliverable }) =>
@@ -460,6 +585,7 @@ export class Runner {
           usage: usageList,
           costEur,
         });
+        await completeApproved(false, { errore: msg });
         await this.publish('run.failed', req.workspaceId, actor, { ...baseRef, error: msg });
         await this.activity(
           req,
@@ -476,6 +602,18 @@ export class Runner {
       if (!('output' in parsed)) throw new Error(`consegna non valida: ${parsed.issues.join('; ')}`);
       const output = parsed.output;
       const delivered = await this.deliver({ req, ctx, manifest, run, output, emit, actor });
+      await completeApproved(
+        output.status === 'ok',
+        JSON.parse(
+          JSON.stringify({
+            status: output.status,
+            summary: output.summary,
+            data: output.report?.data ?? null,
+            sources: output.sources,
+            runId: run.id,
+          }),
+        ) as JsonValue,
+      );
 
       const blocked = output.status === 'blocked';
       const finalRun = await this.finish(run, startedAt, {
@@ -513,6 +651,7 @@ export class Runner {
       const cancelled = signal.aborted;
       const message = cancelled ? 'Run interrotta con Stop' : (e as Error).message;
       await emit('error', message);
+      await completeApproved(false, { errore: message });
       const failedRun = await this.finish(run, startedAt, {
         status: cancelled ? 'cancelled' : 'failed',
         error: message,
@@ -537,6 +676,44 @@ export class Runner {
     } finally {
       this.active.delete(run.id);
     }
+  }
+
+  /**
+   * Il connettore Meta lavora su un solo ad account per volta: prima della run si confronta il collegamento
+   * attuale con gli ad account agganciati al cliente. Se Meta è obbligatorio e non corrisponde, la run non parte;
+   * se è facoltativo, o il collegamento non si può verificare, gli strumenti Meta restano fuori dalla run.
+   */
+  private async checkMeta(
+    manifest: LoadedAgent['manifest'],
+    clientId: Id | null,
+  ): Promise<{ exclude: string[]; note: string | null }> {
+    const required = manifest.requires.mcp.includes('meta-ads');
+    if (!required && !manifest.requires.optionalMcp.includes('meta-ads')) return { exclude: [], note: null };
+    if (!clientId)
+      return {
+        exclude: ['meta-ads'],
+        note: 'Run senza cliente: strumenti Meta esclusi (nessun ad account da verificare).',
+      };
+    if (!this.d.metaConnection)
+      return {
+        exclude: ['meta-ads'],
+        note: 'Collegamento Meta non verificato: strumenti Meta esclusi dalla run.',
+      };
+    const norm = (s: string) => s.trim().toLowerCase().replace(/^act_/, '');
+    const linked = (await this.d.store.clientExtras.listAccounts(clientId))
+      .filter((a) => a.service === 'meta-ads' && a.kind === 'ad_account')
+      .map((a) => a.externalId);
+    let current: { adAccountId: string | null } | null = null;
+    try {
+      current = await this.d.metaConnection.current();
+    } catch {
+      current = null;
+    }
+    if (current?.adAccountId && linked.some((x) => norm(x) === norm(current.adAccountId as string)))
+      return { exclude: [], note: null };
+    const msg = `Il collegamento Meta attuale (${current?.adAccountId ?? 'nessuno'}) non è l'ad account del cliente (${linked.join(', ') || 'nessuno agganciato'}): cambia il collegamento, con approvazione, prima di lanciare.`;
+    if (required) throw new RunnerRefusal('meta_account_mismatch', msg);
+    return { exclude: ['meta-ads'], note: msg };
   }
 
   // ---------------------------------------------------------------------------

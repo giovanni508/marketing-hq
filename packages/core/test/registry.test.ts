@@ -229,3 +229,26 @@ describe('registry: sincronizzazione e versioni del prompt', () => {
     expect(sha256('a')).toBe('ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb');
   });
 });
+
+describe('file .claude/agents con gli strumenti del registro connettori', () => {
+  it('solo letture MCP nel frontmatter, mai lo strumento che scrive', () => {
+    const { agents } = loadManifests(FIXTURES);
+    const clark = agents.find((a) => a.manifest.id === 'clark-kent')!;
+    const text = renderClaudeAgentFile(
+      clark.manifest,
+      clark.prompt,
+      {},
+      {},
+      {
+        ghl: {
+          serverNames: ['ghl'],
+          readTools: ['list_locations', 'describe_operation'],
+          writeTools: ['execute_operation'],
+        },
+      },
+    );
+    const tools = /^tools: (.*)$/m.exec(text)?.[1] ?? '';
+    expect(tools).toContain('mcp__ghl__describe_operation');
+    expect(tools).not.toContain('execute_operation');
+  });
+});

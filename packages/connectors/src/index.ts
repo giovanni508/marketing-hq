@@ -40,4 +40,4 @@ export {
   parseMcpList,
   parseMcpListLine,
 } from './mcp-list.ts';
-export { CONNECTOR_REGISTRY, getConnector, STATUS_BAR_CONNECTORS } from './registry.ts';
+export { CONNECTOR_REGISTRY, getConnector, mcpToolPolicies, STATUS_BAR_CONNECTORS } from './registry.ts';

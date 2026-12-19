@@ -1,4 +1,4 @@
-import { ConnectorSpec } from '@hq/core';
+import { ConnectorSpec, type McpToolPolicies } from '@hq/core';
 import { z } from 'zod';
 import raw from '../registry.json' with { type: 'json' };
 
@@ -12,4 +12,18 @@ export const STATUS_BAR_CONNECTORS = CONNECTOR_REGISTRY.filter((c) => c.statusBa
 
 export function getConnector(id: string): ConnectorSpec | undefined {
   return CONNECTOR_REGISTRY.find((c) => c.id === id);
+}
+
+/** Strumenti MCP per connettore: server, letture concesse nelle run, scritture negate (vedi `toolsForRun`). */
+export function mcpToolPolicies(registry: readonly ConnectorSpec[] = CONNECTOR_REGISTRY): McpToolPolicies {
+  const out: Record<string, McpToolPolicies[string]> = {};
+  for (const c of registry) {
+    if (!c.mcp) continue;
+    out[c.id] = {
+      serverNames: c.mcp.serverNames,
+      readTools: c.mcp.readTools ?? [],
+      writeTools: c.mcp.writeTools ?? [],
+    };
+  }
+  return out;
 }

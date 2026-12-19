@@ -231,3 +231,11 @@ describe('FakeExecutor', () => {
     await expect(p).rejects.toThrow(/Stop/);
   });
 });
+
+describe('buildClaudeArgs: strumenti negati della run', () => {
+  it('somma i disallowedTools della richiesta a quelli fissi', () => {
+    const args = buildClaudeArgs({ ...request, disallowedTools: ['mcp__ghl__execute_operation'] });
+    const denied = args[args.indexOf('--disallowedTools') + 1]?.split(',') ?? [];
+    expect(denied).toEqual(expect.arrayContaining(['Bash', 'mcp__ghl__execute_operation']));
+  });
+});

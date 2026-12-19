@@ -58,7 +58,12 @@ export function buildClaudeArgs(request: ClaudeRunRequest, options: LocalCliExec
   if (options.disableSlashCommands !== false) args.push('--disable-slash-commands');
   if (request.systemPrompt.trim()) args.push('--append-system-prompt', request.systemPrompt);
   if (request.allowedTools.length > 0) args.push('--allowedTools', request.allowedTools.join(','));
-  const denied = options.disallowedTools ?? DEFAULT_DISALLOWED_TOOLS;
+  const denied = [
+    ...new Set([
+      ...(options.disallowedTools ?? DEFAULT_DISALLOWED_TOOLS),
+      ...(request.disallowedTools ?? []),
+    ]),
+  ];
   if (denied.length > 0) args.push('--disallowedTools', denied.join(','));
   args.push('--no-session-persistence');
   return args;

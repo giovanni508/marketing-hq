@@ -24,7 +24,11 @@
     "name": "Memoria HQ",
     "service": "HQ Lab",
     "ownership": "app",
-    "mcp": { "serverNames": ["hq-memory"] },
+    "mcp": {
+      "serverNames": ["hq-memory"],
+      "readTools": ["memory_search", "memory_read"],
+      "writeTools": ["memory_write", "memory_append", "memory_link", "lesson_propose"]
+    },
     "test": { "tool": "memory_search", "args": { "text": "ping", "limit": 1 } },
     "statusBar": true
   },
@@ -43,7 +47,11 @@
     "name": "GoHighLevel",
     "service": "GoHighLevel",
     "ownership": "personal",
-    "mcp": { "serverNames": ["ghl", "gohighlevel", "CRM"] },
+    "mcp": {
+      "serverNames": ["ghl", "gohighlevel", "CRM"],
+      "readTools": ["list_locations", "search_operations", "describe_operation"],
+      "writeTools": ["execute_operation"]
+    },
     "test": null,
     "statusBar": true
   },
@@ -52,7 +60,11 @@
     "name": "Meta Ads",
     "service": "Meta",
     "ownership": "personal",
-    "mcp": { "serverNames": ["meta-ads", "meta_ads", "Meta Ads"] },
+    "mcp": {
+      "serverNames": ["meta-ads", "meta_ads", "Meta Ads"],
+      "readTools": ["meta_ads_tools", "meta_ads_read"],
+      "writeTools": ["meta_ads_write", "meta_ads_connect"]
+    },
     "test": null,
     "statusBar": true
   },

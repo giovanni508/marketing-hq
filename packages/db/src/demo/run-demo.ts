@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { mcpToolPolicies } from '@hq/connectors';
 import {
   ActionGate,
   AgentRegistry,
@@ -193,6 +194,7 @@ export async function runDemo(options: DemoOptions = {}): Promise<DemoResult> {
     agents: registry,
     playbooks: new FsPlaybookProvider(join(REPO_ROOT, 'playbooks')),
     outputWriter: driveOutputWriter({ drive, store: operatore.clients }),
+    mcpTools: mcpToolPolicies(),
   });
   const deviceId = (
     await root.db.pg.query<{ id: string }>('select id from devices where user_id = $1', [U.operatore])

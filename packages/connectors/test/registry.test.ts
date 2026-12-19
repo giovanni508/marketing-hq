@@ -1,6 +1,6 @@
 import { AGENT_CATALOG, AUTOMATION_CATALOG, PSEUDO_TOOLS } from '@hq/core';
 import { describe, expect, it } from 'vitest';
-import { CONNECTOR_REGISTRY, STATUS_BAR_CONNECTORS } from '../src/index.ts';
+import { CONNECTOR_REGISTRY, mcpToolPolicies, STATUS_BAR_CONNECTORS } from '../src/index.ts';
 
 describe('registro connettori', () => {
   it('id unici e barra di stato come da Step 7', () => {
@@ -34,5 +34,24 @@ describe('registro connettori', () => {
         expect(ids.has(c), `${a.slug}: ${c}`).toBe(true);
     for (const a of AUTOMATION_CATALOG)
       for (const t of a.tools) expect(ids.has(t), `${a.id}: ${t}`).toBe(true);
+  });
+});
+
+describe('strumenti MCP di sola lettura (registry.json)', () => {
+  it('GHL e Meta: solo letture nei readTools, le scritture separate', () => {
+    const p = mcpToolPolicies();
+    expect(p.ghl?.readTools).toEqual(['list_locations', 'search_operations', 'describe_operation']);
+    expect(p.ghl?.writeTools).toEqual(['execute_operation']);
+    expect(p['meta-ads']?.readTools).toEqual(['meta_ads_tools', 'meta_ads_read']);
+    expect(p['meta-ads']?.writeTools).toContain('meta_ads_write');
+    expect(p['hq-memory']?.readTools).toEqual(['memory_search', 'memory_read']);
+    for (const policy of Object.values(p))
+      for (const t of policy.readTools) expect(policy.writeTools, t).not.toContain(t);
+  });
+
+  it('un connettore senza elenco certo non concede strumenti', () => {
+    const p = mcpToolPolicies();
+    for (const id of ['gmail', 'google-calendar', 'higgsfield', 'muapi', 'elevenlabs'])
+      expect(p[id]?.readTools ?? [], id).toEqual([]);
   });
 });

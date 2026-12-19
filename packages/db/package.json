@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@electric-sql/pglite": "0.6.3",
+    "@hq/connectors": "workspace:*",
     "@hq/core": "workspace:*",
     "@hq/drive": "workspace:*",
     "@supabase/supabase-js": "2.120.1",

@@ -105,6 +105,8 @@ export interface OutputCheckContext {
   manifest: AgentManifest;
   /** Automazione della run (null per un lancio manuale senza automazione). */
   automationId: string | null;
+  /** Run che esegue una bozza già approvata: nessuna nuova bozza, l'autocritica non serve. */
+  execution?: boolean;
 }
 
 /**
@@ -122,6 +124,10 @@ export function checkAgentOutput(output: AgentRunOutput, ctx: OutputCheckContext
     );
   if (output.status !== 'ok' && output.drafts.length > 0)
     issues.push(`con status "${output.status}" non ci sono bozze: vanno solo con status "ok"`);
+  if (ctx.execution && output.drafts.length > 0)
+    issues.push(
+      "l'esecuzione di una bozza approvata non crea nuove bozze: riporta l'esito in summary e report",
+    );
   if (output.status === 'needs_input' && output.questions.length === 0)
     issues.push('status "needs_input" senza domande in "questions"');
 
@@ -161,7 +167,7 @@ export function checkAgentOutput(output: AgentRunOutput, ctx: OutputCheckContext
     issues.push('le bozze di spesa richiedono costEstimate (servizio, unità, quantità, euro, modello)');
 
   // Autocritica: obbligatoria sulle consegne "ok", salvo gli agenti che nel manifest non la prevedono.
-  if (output.status === 'ok' && manifest.models.critique !== null) {
+  if (output.status === 'ok' && manifest.models.critique !== null && !ctx.execution) {
     if (!output.selfAssessment)
       issues.push("manca l'autocritica (selfAssessment): una consegna senza punteggio non passa");
     else

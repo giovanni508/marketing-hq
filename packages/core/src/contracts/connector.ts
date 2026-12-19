@@ -24,6 +24,13 @@ export const ConnectorSpec = z.object({
       serverNames: z.array(z.string().min(1)).min(1),
       /** Comando suggerito per `claude mcp add` (senza credenziali). */
       addCommand: z.string().optional(),
+      /**
+       * Strumenti di SOLA lettura (nomi senza prefisso), concessi nelle run che producono bozze. Solo nomi certi
+       * (docs/CONNETTORI.md, skill ghl-builder): un connettore senza elenco non concede strumenti.
+       */
+      readTools: z.array(z.string().regex(/^[A-Za-z0-9_-]+$/)).optional(),
+      /** Strumenti che scrivono, inviano, pubblicano o spendono: negati nelle run, salvo quello della bozza approvata. */
+      writeTools: z.array(z.string().regex(/^[A-Za-z0-9_-]+$/)).optional(),
     })
     .nullable(),
   /** Chiamata innocua usata per il test (Victor Stone). */

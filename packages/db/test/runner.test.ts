@@ -1,3 +1,4 @@
+import { mcpToolPolicies } from '@hq/connectors';
 import {
   type AgentRunOutputInput,
   ApprovedActionExecutor,
@@ -719,5 +720,89 @@ describe('Esecuzione delle bozze approvate: mai doppia, ritentabile', () => {
     const refused = [a, b].find((x) => x.status === 'rejected') as PromiseRejectedResult;
     expect(refused.reason.code).toBe('draft_not_claimed');
     expect(keys).toEqual([draft!.id, draft!.id]);
+  });
+});
+
+describe('Runner: strumenti MCP dal registro dei connettori', () => {
+  const policies = mcpToolPolicies();
+  const tonyOut = renderHqOutput({
+    schema: 'hq-output/1',
+    agent: 'tony-stark',
+    automationId: null,
+    status: 'nothing_to_do',
+    summary: 'Nessun annuncio da preparare',
+  });
+  const tonyRunner = (executor: FakeExecutor, extra: Record<string, unknown> = {}) =>
+    makeRunner(executor, { mcpReadTools: undefined, mcpTools: policies, ...extra });
+  const launchTony = (runner: Runner) => launch(runner, { agentSlug: 'tony-stark', automationId: null });
+
+  it('collegamento Meta diverso dall’ad account del cliente: la run non parte', async () => {
+    const executor = new FakeExecutor(responder([GOOD], undefined, [tonyOut]));
+    const err = await launchTony(
+      tonyRunner(executor, {
+        metaConnection: { current: async () => ({ adAccountId: 'act_999', pageId: null }) },
+      }),
+    ).catch((e) => e);
+    expect(err).toBeInstanceOf(RunnerRefusal);
+    expect(err.code).toBe('meta_account_mismatch');
+    expect(executor.calls).toHaveLength(0);
+  });
+
+  it('collegamento Meta verificato: letture Meta concesse, scritture negate', async () => {
+    const executor = new FakeExecutor(responder([GOOD], undefined, [tonyOut]));
+    const r = await launchTony(
+      tonyRunner(executor, {
+        metaConnection: { current: async () => ({ adAccountId: 'demo_001', pageId: null }) },
+      }),
+    );
+    expect(r.outcome).toBe('delivered');
+    const call = executor.calls[0]!;
+    expect(call.allowedTools).toContain('mcp__meta-ads__meta_ads_read');
+    expect(call.allowedTools.some((t) => t.includes('meta_ads_write'))).toBe(false);
+    expect(call.disallowedTools).toEqual(expect.arrayContaining(['mcp__meta-ads__meta_ads_write']));
+  });
+
+  it('collegamento Meta non verificabile: niente strumenti Meta nella run', async () => {
+    const executor = new FakeExecutor(responder([GOOD], undefined, [tonyOut]));
+    await launchTony(tonyRunner(executor));
+    expect(executor.calls[0]!.allowedTools.some((t) => t.includes('meta_ads'))).toBe(false);
+  });
+
+  it('con approvedDraft si concede solo lo strumento di scrittura della bozza, che si esegue una volta', async () => {
+    const { draft } = await launch(makeRunner(new FakeExecutor(responder([GOOD]))));
+    const run = (executor: FakeExecutor) =>
+      launch(tonyRunner(executor), { automationId: null, approvedDraftId: draft!.id });
+    const execOut = renderHqOutput({
+      schema: 'hq-output/1',
+      agent: 'clark-kent',
+      automationId: null,
+      status: 'ok',
+      summary: 'Risposta pubblicata',
+      report: { title: 'Esito', folder: null, format: 'md', content: 'Pubblicata', data: { id: 'ghl_1' } },
+    });
+    // in attesa di approvazione: non parte
+    const pending = new FakeExecutor(responder([GOOD], undefined, [execOut]));
+    expect((await run(pending).catch((e) => e)).code).toBe('draft_not_approved');
+    expect(pending.calls).toHaveLength(0);
+
+    await w.capo.drafts.decide(draft!.id, { status: 'approved' });
+    const executor = new FakeExecutor(responder([GOOD], undefined, [execOut]));
+    const r = await run(executor);
+    expect(r.outcome).toBe('delivered');
+    expect(executor.calls.map((c) => c.meta.phase)).toEqual(['draft']); // nessun revisore sull'esecuzione
+    const call = executor.calls[0]!;
+    expect(call.allowedTools).toContain('mcp__ghl__execute_operation');
+    expect(call.disallowedTools).not.toContain('mcp__ghl__execute_operation');
+    expect(call.disallowedTools).toContain('mcp__meta-ads__meta_ads_write');
+    expect(call.prompt).toContain(draft!.id);
+    expect(call.prompt).toContain('rev_002');
+    expect(await w.capo.drafts.get(draft!.id)).toMatchObject({
+      status: 'executed',
+      executionResult: { summary: 'Risposta pubblicata' },
+    });
+    // eseguita: non si ripete
+    const again = new FakeExecutor(responder([GOOD], undefined, [execOut]));
+    expect((await run(again).catch((e) => e)).code).toBe('draft_already_executed');
+    expect(again.calls).toHaveLength(0);
   });
 });

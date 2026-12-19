@@ -36,6 +36,8 @@ export interface ClaudeRunRequest {
   /** Tool consentiti dal manifest (nomi Claude Code / MCP). */
   allowedTools: string[];
   cwd: string;
+  /** Strumenti negati in questa run (in più a quelli sempre negati dall'esecutore), es. le scritture MCP. */
+  disallowedTools?: string[];
   maxTurns?: number;
   /** Etichette per log e costi. */
   meta: { runId: Id; agentSlug: string; phase: 'draft' | 'critique' | 'escalation' | 'light' };
@@ -130,6 +132,14 @@ export interface AgentOutputWriteInput {
 
 export interface AgentOutputWriter {
   write(input: AgentOutputWriteInput): Promise<DriveLink>;
+}
+
+/**
+ * Collegamento Meta attuale nel Claude Code di chi lancia (il connettore lavora su un solo ad account per volta,
+ * docs/CONNETTORI.md §1.4). Si legge prima di ogni run che usa Meta, per confrontarlo con il cliente.
+ */
+export interface MetaConnectionProbe {
+  current(): Promise<{ adAccountId: string | null; pageId: string | null } | null>;
 }
 
 // ---------------------------------------------------------------------------
