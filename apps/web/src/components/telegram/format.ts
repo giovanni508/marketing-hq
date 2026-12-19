@@ -31,7 +31,7 @@ export function tmeDisplay(url: string): string {
   return url.replace(/^https:\/\//, '');
 }
 
-const APP_PATH = /^\/[a-z0-9\-/]*(?:\?[A-Za-z0-9=&_-]*)?$/;
+const APP_PATH = /^\/(?!\/)[a-z0-9\-/]*(?:\?[A-Za-z0-9=&_-]*)?$/;
 
 export type ButtonKind =
   | { kind: 'action'; callbackData: string }

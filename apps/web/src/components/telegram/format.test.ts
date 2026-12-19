@@ -49,6 +49,7 @@ describe('link: solo il bot su t.me e l’app', () => {
       'blocked',
     );
     expect(classifyButton({ text: 'x', callbackData: null, url: '//evil.example' }).kind).toBe('blocked');
+    expect(classifyButton({ text: 'x', callbackData: null, url: '//evilhost/live' }).kind).toBe('blocked');
     expect(
       classifyButton({ text: 'x', callbackData: null, url: 'https://t.me/HqLabSalesBot?startgroup=ab' }).kind,
     ).toBe('tme');
