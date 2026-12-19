@@ -37,6 +37,22 @@ describe('copia locale delle modifiche alle bozze', () => {
     expect([...s.m.keys()]).toEqual(['hq.draft-edit.u1.d2']);
   });
 
+  it('le copie con la chiave vecchia (senza persona) si tolgono, anche per le bozze in attesa', () => {
+    const s = memory();
+    s.setItem('hq.draft-edit.d1', 'copia di chi ha usato il browser prima');
+    s.setItem('hq.draft-edit.d2', 'altra copia vecchia');
+    writeSaved('u1', 'd1', 'mia', s);
+    clearDecidedSaved(
+      'u1',
+      [
+        { id: 'd1', status: 'pending' },
+        { id: 'd2', status: 'approved' },
+      ],
+      s,
+    );
+    expect([...s.m.keys()]).toEqual(['hq.draft-edit.u1.d1']);
+  });
+
   it('senza storage non si rompe nulla', () => {
     expect(() => writeSaved('u1', 'd1', 'x', null)).not.toThrow();
     expect(readSaved('u1', 'd1', null)).toBeNull();

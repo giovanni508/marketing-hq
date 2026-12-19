@@ -4,6 +4,7 @@ import {
   ExpectedAgencyAccount,
   FolderTemplate,
   Id,
+  IsoDateTime,
   JsonObject,
   JsonValue,
   LessonStatus,
@@ -85,7 +86,8 @@ export const RPC_ARGS = {
   markDraftDone: z.tuple([Id, Id]),
   voteDraft: z.tuple([Id, Id, z.number().int().min(1).max(5)]),
   lockDraft: z.tuple([Id, Id, z.boolean()]),
-  updateDraftPayload: z.tuple([Id, Id, DraftPayload, z.string().max(64).nullish()]),
+  // `expectedUpdatedAt`: una data ISO (quella della bozza aperta), non testo libero passato al database
+  updateDraftPayload: z.tuple([Id, Id, DraftPayload, IsoDateTime.nullish()]),
   listChatChannels: z.tuple([Id]),
   listChatMessages: z.tuple([
     Id,

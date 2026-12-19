@@ -1,4 +1,10 @@
-import { DEMO_USER_IDS, type Draft, PILOT_CLIENT_ID, WORKSPACE_IDS } from '@hq/core';
+import {
+  DEMO_USER_IDS,
+  type Draft,
+  PILOT_CLIENT_ID,
+  updateDraftPayload as updateDraftPayloadCore,
+  WORKSPACE_IDS,
+} from '@hq/core';
 import { f } from '@hq/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DataError, type DraftView } from '../src/data/types.ts';
@@ -167,6 +173,16 @@ describe('salva bozza e ordini a Zeno (livello server)', () => {
     );
     // argomenti malformati: validati prima di arrivare allo store
     expect((await rejects(capo.call('updateDraftPayload', [WS, 'non-un-uuid', {}]))).code).toBe('invalid');
+    // la data attesa è una data ISO: testo libero non arriva al database (prima: errore di sintassi di Postgres)
+    const badTs = await rejects(capo.call('updateDraftPayload', [WS, d.id, sms('Ciao!', 'Ciao!'), 'ieri']));
+    expect(badTs.code).toBe('invalid');
+    expect(badTs.message).toMatch(/argomento 3/);
+    // una data vecchia è un conflitto ("cambiata nel frattempo"), non una sovrascrittura
+    const stale = await rejects(
+      capo.call('updateDraftPayload', [WS, d.id, sms('Ciao!', 'Ciao!'), '2020-01-01T00:00:00.000Z']),
+    );
+    expect(stale.code).toBe('conflict');
+    expect(await testoOf(d.id)).toBe('Ciao Sara');
     // rilasciato il lock, l'altro può salvare; una bozza decisa non si modifica più
     await call(capo, 'lockDraft', WS, d.id, false);
     await call(manager, 'updateDraftPayload', WS, d.id, sms('Ciao Sara, grazie', 'Ciao Sara, grazie'));
@@ -212,6 +228,67 @@ describe('salva bozza e ordini a Zeno (livello server)', () => {
     }>(capo, 'orderToFury', WS, { text: 'prepara un piano per gennaio', clientId: PILOT_CLIENT_ID });
     expect(on.launch?.job.agentSlug).toBe('nick-fury');
     expect(on.launch?.job.clientId).toBe(PILOT_CLIENT_ID);
+  }, 30_000);
+
+  it('updateDraftPayload: spese e pubblicazioni le salva solo il Capo (anche nel DB, non solo nella UI)', async () => {
+    // spese: il Manager non salva (le approva solo il Capo)
+    const spend = await rt.service.drafts.create({
+      ...(await mkDraft(WS, PILOT_CLIENT_ID, 'x')),
+      agentSlug: 'tony-stark',
+      actionId: 'creativita-statiche',
+      level: 'spend',
+    } as never);
+    expect((await rejects(call(manager, 'updateDraftPayload', WS, spend.id, { a: 1 }))).code).toBe(
+      'forbidden',
+    );
+    // pubblicazioni: il Manager non salva né dal server né passando dal core con la sua identità (lo ferma il DB)
+    const pub = await rt.service.drafts.create({
+      ...(await mkDraft(WS, PILOT_CLIENT_ID, 'Ciao Anna')),
+      isPublication: true,
+    } as never);
+    expect((await rejects(call(manager, 'updateDraftPayload', WS, pub.id, sms('Ciao!', 'Ciao!')))).code).toBe(
+      'forbidden',
+    );
+    await expect(
+      updateDraftPayloadCore(
+        { store: rt.userStore(U.socio), agents: rt.registry },
+        pub.id,
+        sms('Ciao!', 'Ciao!'),
+      ),
+    ).rejects.toThrow(/solo il Capo/);
+    expect(await testoOf(pub.id)).toBe('Ciao Anna');
+  }, 30_000);
+
+  it('updateSettings: la proprietaria della casella la sceglie solo il Capo, tra chi opera nel workspace', async () => {
+    const set = (s: BackendService, ws: string, who: string | null) =>
+      call(s, 'updateSettings', ws, { mailboxOwnerUserId: who });
+    expect((await rejects(set(manager, WS, U.socio))).code).toBe('forbidden');
+    expect((await rejects(set(viewer, GV, U.ospite))).code).toBe('forbidden');
+    // un Viewer, qualcuno che non è membro, un membro di un altro workspace: no
+    for (const who of [U.ospite, '00000000-0000-4000-8000-0000000000ff'])
+      expect((await rejects(set(capo, WS, who))).code).toBe('invalid');
+    expect((await rejects(set(capo, GV, U.operatore))).code).toBe('invalid');
+    expect((await rt.service.workspaces.getSettings(WS)).mailboxOwnerUserId ?? null).toBeNull();
+    await set(capo, WS, U.socio);
+    expect((await rt.service.workspaces.getSettings(WS)).mailboxOwnerUserId).toBe(U.socio);
+    await set(capo, WS, null);
+  }, 30_000);
+
+  it('"Lancia il passo N" forzato via RPC: un\'automazione in arrivo non parte, il Viewer non lancia', async () => {
+    await call(capo, 'setClientAgent', WS, PILOT_CLIENT_ID, 'giovanni', true);
+    const launch = (s: BackendService, agentSlug: string, automationId: string) =>
+      call(s, 'launchAgent', WS, { agentSlug, clientId: PILOT_CLIENT_ID, automationId });
+    expect((await rejects(launch(capo, 'giovanni', 'giovanni.montaggio-funnel'))).message).toMatch(
+      /in arrivo/,
+    );
+    // un'automazione di un altro agente non si fa passare per quella dell'agente indicato
+    expect((await rejects(launch(capo, 'clark-kent', 'giovanni.montaggio-funnel'))).message).toMatch(
+      /non nel manifest/,
+    );
+    expect((await rejects(launch(viewer, 'bruce-wayne', 'bruce-wayne.analisi-gap-opportunita'))).code).toBe(
+      'blocked',
+    );
+    await call(capo, 'setClientAgent', WS, PILOT_CLIENT_ID, 'giovanni', false);
   }, 30_000);
 
   it('markChatRead: avvisa solo le sessioni della persona, non il workspace', async () => {

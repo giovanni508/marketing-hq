@@ -43,11 +43,21 @@ export function writeSaved(
   }
 }
 
+/** Chiave della versione precedente (`hq.draft-edit.<draftId>`, senza persona): la leggeva chiunque usasse il browser. */
+const legacyKey = (draftId: string) => `${PREFIX}${draftId}`;
+
 /** Toglie le copie locali delle bozze già decise (da me o da altri) e quelle senza persona (chiave vecchia). */
 export function clearDecidedSaved(
   userId: string,
   drafts: readonly { id: string; status: string }[],
   store: Store | null = browserStore(),
 ): void {
-  for (const d of drafts) if (d.status !== 'pending') writeSaved(userId, d.id, null, store);
+  for (const d of drafts) {
+    if (d.status !== 'pending') writeSaved(userId, d.id, null, store);
+    try {
+      store?.removeItem(legacyKey(d.id));
+    } catch {
+      /* storage non disponibile */
+    }
+  }
 }

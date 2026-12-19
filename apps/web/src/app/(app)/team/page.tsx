@@ -404,11 +404,14 @@ function Settings({ t }: { t: TeamSnapshot }) {
               aria-describedby={describedBy}
             >
               <option value="">Non indicata</option>
-              {t.members.map((m) => (
-                <option key={m.member.userId} value={m.member.userId}>
-                  {m.member.displayName}
-                </option>
-              ))}
+              {/* il database accetta solo chi opera nel workspace (non Viewer) */}
+              {t.members
+                .filter((m) => m.member.role !== 'viewer' || m.member.userId === mailbox)
+                .map((m) => (
+                  <option key={m.member.userId} value={m.member.userId}>
+                    {m.member.displayName}
+                  </option>
+                ))}
             </Select>
           )}
         </Field>
