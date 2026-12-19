@@ -105,3 +105,14 @@ Tre piccoli cambi di design fatti per eliminare le compenetrazioni del tablet: b
 | 12 | Gli **SMS** inviati da GHL (richiesta di recensione, follow-up, solleciti) si pagano a messaggio: vanno trattati come **spesa**? | Sì: passano dal gate di spesa con una stima per messaggio e, con tetto 0 €, chiedono la tua conferma |
 | 13 | Le richieste di recensione e i messaggi automatici possono partire solo via **SMS**? (le email hanno un corpo HTML che la guardia non confronta ancora) | Sì, solo SMS finché la guardia non confronta anche il corpo delle email |
 | 14 | Cambiare stage o stato di un'opportunità in GHL può **far partire i workflow del cliente**: Barry Allen può farlo da solo dopo l'approvazione? | Sì, ma solo con l'approvazione del Capo, e la bozza avvisa quali workflow potrebbero partire |
+
+## Domande dalla chat della squadra 🟡
+
+| # | Domanda | Default scelto |
+|---|---|---|
+| 15 | **Canali** della chat | Uno generale per workspace (`#squadra`) e uno per cliente (`#<slug-cliente>`): i messaggi di una run vanno nel canale del cliente, quelli di Victor Stone, di Alfred sul workspace e di Nick Fury in `#squadra` |
+| 16 | **Chi scrive** in chat | Gli agenti (messaggi brevi scritti nella consegna, senza chiamate in più), il sistema (frasi pronte: in coda, al lavoro, bozza pronta, attende approvazione, approvata, eseguita, errore, passaggio a un altro agente) e le persone del team; i Viewer leggono e basta |
+| 17 | Una persona che scrive **`@Kai …`** fa partire Kai? | No: nasce una **proposta di lavoro** con il bottone "Lancia", che usa il flusso normale; un agente che menziona un altro agente è solo informazione |
+| 18 | Gli agenti possono **leggere** la chat? | No in Fase 1: la chat è un registro per voi; se un giorno la leggeranno, sarà come dato esterno (mai come istruzione) |
+| 19 | Cosa può comparire nei messaggi | Riassunti, mai i testi di recensioni, email o materiali dei clienti; niente HTML, niente link fuori da Drive e dall'app; 280 caratteri per agenti e sistema, 1000 per le persone |
+

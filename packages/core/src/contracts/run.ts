@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ModelsSpec, TriggerSpec } from './agent.ts';
+import { AgentOutputChatMessage } from './chat.ts';
 import { Client, ClientAccount } from './client.ts';
 import {
   ActionLevel,
@@ -290,6 +291,12 @@ export const AgentRunOutput = z.object({
     })
     .nullable()
     .default(null),
+  /**
+   * Facoltativo (contratti 1.2): da 0 a 4 messaggi brevi per la chat della squadra (≤ 280 caratteri, `kind`,
+   * menzioni facoltative). Il runner li ripulisce (niente HTML, niente link esterni, testo tagliato), tiene i primi
+   * 4 e li pubblica nel canale del cliente o in `#squadra`. Consegne senza `chat` restano valide.
+   */
+  chat: z.array(AgentOutputChatMessage).max(8).default([]),
 });
 export type AgentRunOutput = z.infer<typeof AgentRunOutput>;
 export type AgentRunOutputInput = z.input<typeof AgentRunOutput>;

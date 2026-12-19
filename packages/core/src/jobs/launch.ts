@@ -2,6 +2,7 @@ import {
   type AgentLaunchRequest,
   type AgentLaunchResult,
   type Id,
+  type Job,
   type JsonObject,
   launchStateOf,
 } from '../contracts/index.ts';
@@ -16,6 +17,8 @@ export const FURY_SLUG = 'nick-fury';
 export interface AgentLauncherDeps {
   store: Pick<HqStore, 'clients' | 'jobs' | 'runs'>;
   agents: { get(slug: string): LoadedAgent | undefined };
+  /** Chat della squadra: "<eroe> è in coda" appena il lancio diventa un job (facoltativo, mai bloccante). */
+  narrator?: { jobQueued(job: Job): Promise<unknown> };
 }
 
 /**
@@ -77,6 +80,9 @@ export class AgentLauncher {
       targetDeviceId: req.targetDeviceId ?? null,
     });
     if (!job) throw new Error('lancio non accodato');
+    await this.d.narrator?.jobQueued(job).catch(() => {
+      /* la chat è solo un racconto: il lancio è già in coda */
+    });
     void launchedBy; // chi lancia lo registra il DB (created_by = auth.uid())
     return { job, run: null, state: 'queued' };
   }

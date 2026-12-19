@@ -3,6 +3,8 @@ import type { ExecFn } from '@hq/connectors/node';
 import { mcpServerNamesFromCli } from '@hq/connectors/node';
 import {
   ActionGate,
+  ChatNarrator,
+  ChatService,
   type ClaudeExecutor,
   createDefaultHandlers,
   type DataStore,
@@ -45,6 +47,13 @@ export interface LocalRuntimeOptions {
   exec?: ExecFn;
   /** Disattiva il controllo della versione del CLI (solo per esecutori finti nei test). */
   skipCliCheck?: boolean;
+  /**
+   * Chat della squadra: il narratore si iscrive al bus e racconta gli eventi in chat (default: sì). `false` lo lascia
+   * scollegato (resta `runtime.chatNarrator`, da collegare con `attach`).
+   */
+  chatNarrator?: boolean;
+  /** Host dell'app ammessi nei link della chat (oltre a Drive e Documenti Google). */
+  chatAllowedHosts?: string[];
 }
 
 export interface LocalRuntime {
@@ -52,6 +61,12 @@ export interface LocalRuntime {
   gate: ActionGate;
   executor: ClaudeExecutor;
   bus: EventBus;
+  /** Chat della squadra della persona di questo computer (post, list, markRead, unreadCounts, channels). */
+  chat: ChatService;
+  /** Narratore degli eventi in chat (già collegato al bus, salvo `chatNarrator: false`). */
+  chatNarrator: ChatNarrator;
+  /** Scollega il narratore dal bus (a fine vita dell'app). */
+  detachChatNarrator(): void;
   /** Listino per ricalcolare il costo delle bozze di spesa: da passare anche a `decideDraft` e `ApprovedActionExecutor`. */
   spendPricer: SpendPricer;
   /** Versione di Claude Code verificata (lancia `ClaudeVersionError` se manca o è troppo vecchio). */
@@ -66,7 +81,8 @@ export interface LocalRuntime {
  * - nomi reali dei server MCP da `claude mcp list` (cache 10 minuti) per negare le scritture con i nomi veri;
  * - strumenti MCP dal registro dei connettori (anche i server che servono strumenti senza essere il connettore);
  * - scrittura degli output su Drive;
- * - controllo della versione minima di Claude Code (2.1.295) prima di ogni esecuzione, con un messaggio chiaro.
+ * - controllo della versione minima di Claude Code (2.1.295) prima di ogni esecuzione, con un messaggio chiaro;
+ * - chat della squadra: messaggi `chat` delle consegne e narratore degli eventi (contratti 1.2).
  */
 export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
   const bus = options.bus ?? new InMemoryEventBus();
@@ -75,8 +91,17 @@ export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
   const checkClaude = options.skipCliCheck
     ? async () => 'non controllata'
     : claudeVersionCheck(options.exec ? { exec: options.exec } : {});
+  const chat = new ChatService({
+    store: options.store,
+    bus,
+    ...(options.chatAllowedHosts ? { allowedHosts: options.chatAllowedHosts } : {}),
+    ...(options.now ? { now: options.now } : {}),
+  });
+  const chatNarrator = new ChatNarrator({ chat, store: options.store, agents: options.agents });
+  let detach = options.chatNarrator === false ? () => {} : chatNarrator.attach(bus);
   const runner = new Runner({
     store: options.store,
+    chat,
     executor,
     drive: options.drive,
     bus,
@@ -104,6 +129,12 @@ export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
     gate,
     executor,
     bus,
+    chat,
+    chatNarrator,
+    detachChatNarrator: () => {
+      detach();
+      detach = () => {};
+    },
     spendPricer: listinoSpendPricer,
     checkClaude,
     handlers: (o = {}) =>

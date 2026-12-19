@@ -158,6 +158,7 @@ export function buildDeliveryProtocol(task: TaskSpec): string {
       '## Formato della consegna (hq-output/1)',
       'Chiudi la risposta con UN SOLO blocco ```json hq-output, preceduto da una sintesi per il Live.',
       `Campi: "schema": "hq-output/1", "agent": "${task.agentSlug}", "automationId": ${JSON.stringify(task.automationId)}, "status" ("ok" se l'azione è riuscita, "blocked" se non è stata eseguita o è fallita), "summary" (cosa è stato fatto), "drafts": [] (nessuna nuova bozza), "report" con l'esito (id creati, link, errori) in "data", "sources", "warnings".`,
+      'Facoltativo: "chat", da 0 a 4 messaggi brevi per la chat della squadra ({"kind": "status|handoff|question|result|alert", "text" ≤ 280 caratteri, "mentions": ["slug o nome dell\'eroe"]}). Racconta cosa hai fatto in prima persona e riassumi: mai copiare testi di clienti (recensioni, email, materiali), niente HTML né link fuori da Drive.',
     ].join('\n');
   return [
     '## Formato della consegna (hq-output/1)',
@@ -178,6 +179,7 @@ export function buildDeliveryProtocol(task: TaskSpec): string {
       ? `"selfAssessment" è obbligatorio con status "ok": un voto da 1 a 5 per OGNI criterio della rubrica (${task.rubric.map((c) => c.id).join(', ')}).`
       : 'Il manifest non prevede autocritica: "selfAssessment" può essere null.',
     'Con status diverso da "ok" niente bozze: spiega in "summary" (e in "questions" se serve una scelta del Capo).',
+    'Facoltativo: "chat", da 0 a 4 messaggi brevi per la chat della squadra ({"kind": "status|handoff|question|result|alert", "text" ≤ 280 caratteri, "mentions": ["slug o nome dell\'eroe"]}). Racconta cosa hai fatto in prima persona e riassumi: mai copiare testi di clienti (recensioni, email, materiali), niente HTML né link fuori da Drive.',
   ].join('\n');
 }
 

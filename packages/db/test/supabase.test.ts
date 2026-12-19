@@ -313,6 +313,7 @@ describe('tipi', () => {
     expectTypeOf(store.drafts.decide).returns.resolves.toHaveProperty('status');
     expect(Object.keys(store).sort()).toEqual([
       'agents',
+      'chat',
       'clientExtras',
       'clients',
       'collaboration',
@@ -325,6 +326,132 @@ describe('tipi', () => {
       'social',
       'socialReader',
       'workspaces',
+    ]);
+  });
+});
+
+const chatRow = {
+  id: '00000000-0000-4000-8000-00000000c4a7',
+  workspace_id: WS,
+  client_id: CLIENT,
+  channel: `cliente:${CLIENT}`,
+  author_type: 'agent',
+  author_user_id: null,
+  author_agent_slug: 'clark-kent',
+  author_name: 'Nilo',
+  kind: 'result',
+  text: 'Risposta pronta',
+  mentions: [{ type: 'agent', agentSlug: 'tony-stark', label: '@Kai' }],
+  proposals: [],
+  run_id: null,
+  draft_id: null,
+  reply_to: null,
+  dedupe_key: 'run:x:chat:1',
+  created_at: '2026-12-19T08:00:00.123456+00:00',
+};
+
+describe('SupabaseDataStore: chat', () => {
+  it('agenti e sistema passano dalla RPC post_chat_message; un doppione restituisce null', async () => {
+    let answer: unknown = [chatRow];
+    const { client, calls } = mockClient(() => ({ data: answer }));
+    const store = new SupabaseDataStore(client);
+    const input = {
+      workspaceId: WS,
+      clientId: CLIENT,
+      author: { type: 'agent' as const, agentSlug: 'clark-kent' },
+      authorName: 'Nilo',
+      kind: 'result' as const,
+      text: 'Risposta pronta',
+      mentions: [{ type: 'agent' as const, agentSlug: 'tony-stark', label: '@Kai' }],
+      dedupeKey: 'run:x:chat:1',
+    };
+    const m = await store.chat.postAuthored(input);
+    expect(m).toMatchObject({
+      author: { type: 'agent', agentSlug: 'clark-kent' },
+      createdAt: '2026-12-19T08:00:00.123Z',
+      mentions: [{ label: '@Kai' }],
+    });
+    expect(calls[0]?.fn).toBe('post_chat_message');
+    expect(opsOf(calls[0]!, 'args')[0]?.[1]).toMatchObject({
+      p_author_type: 'agent',
+      p_agent_slug: 'clark-kent',
+      p_kind: 'result',
+      p_mentions: input.mentions,
+      p_dedupe_key: 'run:x:chat:1',
+    });
+    answer = [];
+    expect(await store.chat.postAuthored(input)).toBeNull();
+  });
+
+  it('le persone scrivono nella tabella; pagine, letti e non letti dalle RPC', async () => {
+    const { client, calls } = mockClient((c) => {
+      if (c.table === 'chat_messages')
+        return {
+          data: [
+            {
+              ...chatRow,
+              author_type: 'person',
+              author_user_id: USER,
+              author_agent_slug: null,
+              kind: 'human',
+              dedupe_key: null,
+            },
+          ],
+        };
+      if (c.fn === 'list_chat_messages') return { data: [chatRow] };
+      if (c.fn === 'mark_chat_read')
+        return {
+          data: [
+            {
+              id: chatRow.id,
+              workspace_id: WS,
+              user_id: USER,
+              client_id: null,
+              channel: 'squadra',
+              last_read_at: '2026-12-19T08:00:00+00:00',
+            },
+          ],
+        };
+      return {
+        data: [
+          {
+            channel: 'squadra',
+            client_id: null,
+            unread: '3',
+            mentions: 1,
+            last_message_at: '2026-12-19T08:00:00+00:00',
+          },
+        ],
+      };
+    });
+    const store = new SupabaseDataStore(client);
+    const mine = await store.chat.postAsPerson({ workspaceId: WS, clientId: CLIENT, text: 'ciao' });
+    expect(mine.author).toEqual({ type: 'person', userId: USER });
+    const ins = opsOf(calls[0]!, 'insert')[0]![1] as Array<Record<string, unknown>>;
+    expect(ins[0]).toMatchObject({
+      author_type: 'person',
+      author_user_id: USER,
+      kind: 'human',
+      mentions: [],
+      proposals: [],
+    });
+    expect(ins[0]).not.toHaveProperty('channel');
+    expect((await store.chat.list(WS, 'squadra', { limit: 10 }))[0]?.id).toBe(chatRow.id);
+    expect(opsOf(calls[1]!, 'args')[0]?.[1]).toEqual({
+      p_workspace_id: WS,
+      p_channel: 'squadra',
+      p_before: null,
+      p_limit: 10,
+    });
+    expect((await store.chat.markRead(WS, 'squadra')).channel).toBe('squadra');
+    expect(await store.chat.unreadCounts(WS)).toEqual([
+      {
+        channel: 'squadra',
+        clientId: null,
+        unread: 3,
+        mentions: 1,
+        lastMessageAt: '2026-12-19T08:00:00.000Z',
+      },
     ]);
   });
 });
@@ -364,5 +491,34 @@ describe('ponte Realtime', () => {
     expect(got.map((x) => x.id)).toEqual([e.id]);
     off();
     expect(m.removed()).toBe(1);
+  });
+
+  it('i messaggi di chat viaggiano come evento chat.message_posted tra i computer', async () => {
+    const m = mockRealtime();
+    const bridge = createSupabaseRealtimeBridge(m.client, WS);
+    const got: HqEvent[] = [];
+    bridge.onReceive((e) => void got.push(e));
+    const message = {
+      id: chatRow.id,
+      workspaceId: WS,
+      channel: `cliente:${CLIENT}`,
+      clientId: CLIENT,
+      author: { type: 'agent' as const, agentSlug: 'clark-kent' },
+      authorName: 'Nilo',
+      kind: 'result' as const,
+      text: 'Risposta pronta',
+      mentions: [],
+      proposals: [],
+      runId: null,
+      draftId: null,
+      replyTo: null,
+      dedupeKey: null,
+      createdAt: '2026-12-19T08:00:00.000Z',
+    };
+    const e = makeEvent('chat.message_posted', WS, { type: 'agent', agentSlug: 'clark-kent' }, { message });
+    m.deliver(JSON.parse(JSON.stringify(e)));
+    m.deliver({ ...e, payload: { message: { ...message, text: '' } } });
+    expect(got).toHaveLength(1);
+    expect(got[0]?.type).toBe('chat.message_posted');
   });
 });

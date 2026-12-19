@@ -1,28 +1,30 @@
 import { makeEvent } from '../bus/event-bus.ts';
-import type {
-  ActionLevel,
-  ActionSpec,
-  AgentOutputWriter,
-  AgentRunOutput,
-  AutomationSpec,
-  ClaudeExecutor,
-  ClaudeRunRequest,
-  Draft,
-  DriveClient,
-  DriveLink,
-  EventBus,
-  HqEventOf,
-  HqEventType,
-  Id,
-  JsonObject,
-  JsonValue,
-  MetaConnectionProbe,
-  ModelPhase,
-  ModelTier,
-  ModelUsage,
-  Run,
-  RunContext,
-  RunEvent,
+import type { ChatService } from '../chat/service.ts';
+import {
+  type ActionLevel,
+  type ActionSpec,
+  type AgentOutputWriter,
+  type AgentRunOutput,
+  type AutomationSpec,
+  CHAT_MESSAGES_PER_RUN_MAX,
+  type ClaudeExecutor,
+  type ClaudeRunRequest,
+  type Draft,
+  type DriveClient,
+  type DriveLink,
+  type EventBus,
+  type HqEventOf,
+  type HqEventType,
+  type Id,
+  type JsonObject,
+  type JsonValue,
+  type MetaConnectionProbe,
+  type ModelPhase,
+  type ModelTier,
+  type ModelUsage,
+  type Run,
+  type RunContext,
+  type RunEvent,
 } from '../contracts/index.ts';
 import { DEFAULT_TIME_ZONE } from '../defaults/time.ts';
 import { ActionGate } from '../gate/gate.ts';
@@ -126,6 +128,11 @@ export interface RunnerDeps {
    * Default 3600 (il massimo ammesso da `claim_draft_execution`).
    */
   executionLeaseSeconds?: number;
+  /**
+   * Chat della squadra (contratti 1.2): i messaggi `chat` della consegna si pubblicano come messaggi dell'agente,
+   * ripuliti (niente HTML, link esterni o testi dei clienti copiati) e al massimo 4. Senza, si ignorano.
+   */
+  chat?: Pick<ChatService, 'postAgent'>;
   now?: () => Date;
 }
 
@@ -641,6 +648,15 @@ export class Runner {
     };
 
     const usage: UsageAcc[] = [];
+    // Testi esterni letti nella run (risultati degli strumenti, materiali, istruzioni e opzioni del lancio): un messaggio di
+    // chat che li copia si scarta.
+    const externalTexts: string[] = [];
+    let externalChars = 0;
+    const rememberExternal = (text: string) => {
+      if (!this.d.chat || externalChars > 400_000 || text.trim() === '') return;
+      externalTexts.push(text);
+      externalChars += text.length;
+    };
     let costUsd = 0;
     let quality: QualityResult | null = null;
 
@@ -735,6 +751,7 @@ export class Runner {
                   ? inspectToolResult(ev.content, ev.isError)
                   : ({ kind: ev.isError ? 'error' : 'ok', definite: false, reason: '' } as ToolResultVerdict);
                 if (writeCalls.has(ev.toolUseId)) writeVerdicts.set(ev.toolUseId, verdict);
+                rememberExternal(ev.content);
                 const failed = verdict.kind === 'error';
                 await emit(
                   'tool_result',
@@ -792,6 +809,13 @@ export class Runner {
         ? { materials: [], summary: null }
         : await this.prepareMaterials(ctx, runPhase);
 
+      for (const m of materials) rememberExternal(m.text);
+      // anche le istruzioni di chi lancia (spesso un'email o una recensione incollata), le opzioni e il riassunto dei materiali
+      if (!approved) {
+        if (req.instructions) rememberExternal(req.instructions);
+        if (Object.keys(opts).length > 0) rememberExternal(JSON.stringify(opts));
+        if (summary) rememberExternal(summary);
+      }
       const contextMarkdown = approved ? renderExecutionContext(ctx) : renderContext(ctx, materials, summary);
       const rules = effectiveQualityRules(manifest.eval);
       const task: TaskSpec = {
@@ -904,6 +928,7 @@ export class Runner {
       if (!('output' in parsed)) throw new Error(`consegna non valida: ${parsed.issues.join('; ')}`);
       const output = parsed.output;
       const delivered = await this.deliver({ req, ctx, manifest, run, output, emit, actor });
+      await this.postChat(req, manifest.id, run.id, output, emit, externalTexts);
       await completeApproved(
         output.status === 'ok',
         JSON.parse(
@@ -1086,6 +1111,51 @@ export class Runner {
       await this.d.bus.publish(makeEvent(type, workspaceId, actor, payload, this.now()));
     } catch {
       /* un sottoscrittore difettoso non deve fermare la run */
+    }
+  }
+
+  /**
+   * Messaggi `chat` della consegna nel canale della run (cliente o `#squadra`): i primi 4, ripuliti, con chiave
+   * anti-doppione per run. Un messaggio che copia un testo esterno si scarta (lo dice il Live). Mai bloccante.
+   */
+  private async postChat(
+    req: LaunchRequest,
+    agentSlug: string,
+    runId: Id,
+    output: AgentRunOutput,
+    emit: (kind: RunEvent['kind'], message: string, data?: JsonValue | null) => Promise<void>,
+    externalTexts: readonly string[],
+  ): Promise<void> {
+    const chat = this.d.chat;
+    if (!chat || output.chat.length === 0) return;
+    const kept = output.chat.slice(0, CHAT_MESSAGES_PER_RUN_MAX);
+    if (output.chat.length > kept.length)
+      await emit('log', `Chat: tenuti i primi ${kept.length} messaggi su ${output.chat.length}.`);
+    for (const [i, m] of kept.entries()) {
+      try {
+        const out = await chat.postAgent({
+          workspaceId: req.workspaceId,
+          clientId: req.clientId,
+          agentSlug,
+          kind: m.kind,
+          text: m.text,
+          mentions: m.mentions,
+          runId,
+          dedupeKey: `run:${runId}:chat:${i + 1}`,
+          externalTexts,
+        });
+        if (out.status === 'rejected')
+          await emit(
+            'log',
+            out.reason === 'copied_external'
+              ? `Chat: messaggio ${i + 1} scartato perché copia un testo esterno (va riassunto, non citato).`
+              : `Chat: messaggio ${i + 1} vuoto dopo la ripulitura.`,
+          );
+        else if (out.changes.length > 0)
+          await emit('log', `Chat: messaggio ${i + 1} ripulito (${out.changes.join(', ')}).`);
+      } catch (e) {
+        await emit('log', `Chat: messaggio ${i + 1} non pubblicato: ${(e as Error).message}`);
+      }
     }
   }
 

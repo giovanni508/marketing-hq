@@ -1,5 +1,6 @@
 import type {
   AgentManifest,
+  ChatRepository,
   ClientAccount,
   ClientRepository,
   CollaborationRepository,
@@ -29,6 +30,9 @@ import {
   authorToColumns,
   mapAccount,
   mapActivity,
+  mapChatMessage,
+  mapChatRead,
+  mapChatUnread,
   mapClient,
   mapConnectorStatus,
   mapCost,
@@ -948,6 +952,98 @@ function socialReader(g: Gateway): HqStore['socialReader'] {
   };
 }
 
+function chat(g: Gateway): ChatRepository {
+  return {
+    async postAsPerson(input) {
+      const userId = await requireUser(g, 'messaggio in chat');
+      const row: Row = {
+        workspace_id: input.workspaceId,
+        client_id: input.clientId,
+        author_type: 'person',
+        author_user_id: userId,
+        // il nome vero lo scrive il DB (members.display_name)
+        author_name: 'Persona',
+        kind: 'human',
+        text: input.text,
+        mentions: input.mentions ?? [],
+        proposals: input.proposals ?? [],
+        run_id: input.runId ?? null,
+        draft_id: input.draftId ?? null,
+        reply_to: input.replyTo ?? null,
+      };
+      return mapChatMessage(first(await g.insert('chat_messages', row), 'messaggio'));
+    },
+    async postAuthored(input) {
+      const row = await g.rpc(
+        'post_chat_message',
+        {
+          p_workspace_id: input.workspaceId,
+          p_client_id: input.clientId,
+          p_author_type: input.author.type,
+          p_agent_slug: input.author.type === 'agent' ? input.author.agentSlug : null,
+          p_author_name: input.authorName,
+          p_kind: input.kind,
+          p_text: input.text,
+          p_mentions: input.mentions ?? [],
+          p_run_id: input.runId ?? null,
+          p_draft_id: input.draftId ?? null,
+          p_reply_to: input.replyTo ?? null,
+          p_dedupe_key: input.dedupeKey ?? null,
+        },
+        'row',
+        {
+          json: ['p_mentions'],
+          casts: {
+            p_workspace_id: 'uuid',
+            p_client_id: 'uuid',
+            p_author_type: 'public.actor_type',
+            p_kind: 'public.chat_message_kind',
+            p_run_id: 'uuid',
+            p_draft_id: 'uuid',
+            p_reply_to: 'uuid',
+            p_mentions: 'jsonb',
+          },
+        },
+      );
+      return row ? mapChatMessage(row as Row) : null;
+    },
+    async list(workspaceId, channel, options = {}) {
+      const rows = (await g.rpc(
+        'list_chat_messages',
+        {
+          p_workspace_id: workspaceId,
+          p_channel: channel,
+          p_before: options.beforeId ?? null,
+          p_limit: options.limit ?? 50,
+        },
+        'rows',
+        { casts: { p_workspace_id: 'uuid', p_before: 'uuid', p_limit: 'integer' } },
+      )) as Row[];
+      return rows.map(mapChatMessage);
+    },
+    async get(messageId) {
+      const row = await getOne(g, 'chat_messages', [f.eq('id', messageId)]);
+      return row ? mapChatMessage(row) : null;
+    },
+    async markRead(workspaceId, channel, upToMessageId) {
+      const row = await g.rpc(
+        'mark_chat_read',
+        { p_workspace_id: workspaceId, p_channel: channel, p_message_id: upToMessageId ?? null },
+        'row',
+        { casts: { p_workspace_id: 'uuid', p_message_id: 'uuid' } },
+      );
+      if (!row) throw new HqStoreError('segna letto: nessuna riga restituita', 'P0002');
+      return mapChatRead(row as Row);
+    },
+    async unreadCounts(workspaceId) {
+      const rows = (await g.rpc('chat_unread_counts', { p_workspace_id: workspaceId }, 'rows', {
+        casts: { p_workspace_id: 'uuid' },
+      })) as Row[];
+      return rows.map(mapChatUnread);
+    },
+  };
+}
+
 /** Costruisce il DataStore completo sopra un gateway (SQL o PostgREST). */
 export function createStore(g: Gateway): HqStore {
   return {
@@ -964,5 +1060,6 @@ export function createStore(g: Gateway): HqStore {
     agents: agents(g),
     clientExtras: clientExtras(g),
     socialReader: socialReader(g),
+    chat: chat(g),
   };
 }

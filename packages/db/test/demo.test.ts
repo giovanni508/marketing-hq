@@ -15,5 +15,13 @@ describe('demo da riga di comando', () => {
     expect(r.secondExecutionBlocked).toContain('già stata eseguita');
     expect(r.unlinkedAccountBlocked).toContain('non è agganciato a questo cliente');
     expect(lines.join('\n')).toContain('Demo completata.');
+    // chat della run: narratore (al lavoro, rilettura, bozza pronta, approvata, eseguita) e messaggi della consegna
+    expect(r.chat[0]).toMatch(/^Nilo \[status\]: Eccomi: mi prendo cura di/);
+    expect(r.chat).toContain(
+      'Nilo [handoff]: @Kai un cliente trova la sala pesi affollata la sera: un annuncio sui corsi del mattino?',
+    );
+    expect(r.chat.some((l) => l.startsWith('HQ [status]: Giovanni ha approvato'))).toBe(true);
+    expect(r.chat.some((l) => l.startsWith('HQ [result]: Eseguita:'))).toBe(true);
+    expect(r.chat.join('\n')).not.toMatch(/due settimane per avere una risposta/);
   });
 });

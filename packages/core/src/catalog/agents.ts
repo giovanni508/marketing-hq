@@ -7,9 +7,23 @@ import type { Phase1Status } from '../contracts/common.ts';
  * poi i manifest devono restare coerenti con questi valori (test in @hq/core).
  * Colori: palette distinta, contrasto ≥ 4.5:1 sul fondo della Caverna (#0B0F14).
  */
+/** Tono dei messaggi di chat di un eroe (frasi pronte del narratore in `packages/core/src/chat/phrases.ts`). */
+export type HeroTone = 'energico' | 'caloroso' | 'ordinato' | 'riflessivo' | 'tecnico' | 'concreto';
+
+/** Eroe originale della postazione (decisione 96): il nome che compare in Caverna e in chat. */
+export interface AgentHero {
+  /** Nome dell'eroe originale, es. "Kai" (mai il nome del supereroe omonimo). */
+  name: string;
+  tone: HeroTone;
+  /** Voce in breve, per chi scrive i prompt e la UI. */
+  voice: string;
+}
+
 export interface AgentCatalogEntry {
   slug: string;
   name: string;
+  /** Eroe originale e tono in chat (contratti 1.2). */
+  hero: AgentHero;
   role: string;
   color: string;
   station: { slug: string; label: string };
@@ -39,6 +53,7 @@ export const AGENT_CATALOG: readonly AgentCatalogEntry[] = [
   {
     slug: 'bruce-wayne',
     name: 'Bruce Wayne',
+    hero: { name: 'Teo', tone: 'riflessivo', voice: 'attento e investigativo, nota i dettagli' },
     role: 'Analisi concorrenza',
     color: '#A8B3C2',
     station: { slug: 'osservatorio', label: 'Osservatorio' },
@@ -52,6 +67,7 @@ export const AGENT_CATALOG: readonly AgentCatalogEntry[] = [
   {
     slug: 'tony-stark',
     name: 'Tony Stark',
+    hero: { name: 'Kai', tone: 'energico', voice: 'creativo ed energico, pieno di idee' },
     role: 'Annunci e creatività',
     color: '#E63946',
     station: { slug: 'officina', label: 'Officina' },
@@ -65,6 +81,7 @@ export const AGENT_CATALOG: readonly AgentCatalogEntry[] = [
   {
     slug: 'clark-kent',
     name: 'Clark Kent',
+    hero: { name: 'Nilo', tone: 'caloroso', voice: 'caloroso e gentile, mette le persone al centro' },
     role: 'Recensioni',
     color: '#5577F1',
     station: { slug: 'redazione', label: 'Redazione' },
@@ -78,6 +95,7 @@ export const AGENT_CATALOG: readonly AgentCatalogEntry[] = [
   {
     slug: 'peter-parker',
     name: 'Peter Parker',
+    hero: { name: 'Lin', tone: 'energico', voice: 'curioso e veloce, ama il web' },
     role: 'Sito e SEO',
     color: '#86EADB',
     station: { slug: 'laboratorio-web', label: 'Laboratorio web' },
@@ -91,6 +109,7 @@ export const AGENT_CATALOG: readonly AgentCatalogEntry[] = [
   {
     slug: 'wanda-maximoff',
     name: 'Wanda Maximoff',
+    hero: { name: 'Sole', tone: 'energico', voice: 'solare e creativa' },
     role: 'Social e piano editoriale',
     color: '#F155E9',
     station: { slug: 'studio-social', label: 'Studio social' },
@@ -104,6 +123,7 @@ export const AGENT_CATALOG: readonly AgentCatalogEntry[] = [
   {
     slug: 'kara-danvers',
     name: 'Kara Danvers',
+    hero: { name: 'Pia', tone: 'caloroso', voice: 'socievole, vicina alla community' },
     role: 'Community e reel',
     color: '#EA86C5',
     station: { slug: 'piazza', label: 'Piazza' },
@@ -117,6 +137,7 @@ export const AGENT_CATALOG: readonly AgentCatalogEntry[] = [
   {
     slug: 'bruce-banner',
     name: 'Bruce Banner',
+    hero: { name: 'Gus', tone: 'tecnico', voice: 'calmo, parla con i numeri' },
     role: 'KPI e redditività',
     color: '#65F155',
     station: { slug: 'sala-numeri', label: 'Sala numeri' },
@@ -130,6 +151,7 @@ export const AGENT_CATALOG: readonly AgentCatalogEntry[] = [
   {
     slug: 'steve-rogers',
     name: 'Steve Rogers',
+    hero: { name: 'Rio', tone: 'caloroso', voice: 'disponibile e affidabile' },
     role: 'Assistenza clienti',
     color: '#86BBEA',
     station: { slug: 'sportello', label: 'Sportello' },
@@ -143,6 +165,7 @@ export const AGENT_CATALOG: readonly AgentCatalogEntry[] = [
   {
     slug: 'natasha-romanoff',
     name: 'Natasha Romanoff',
+    hero: { name: 'Vera', tone: 'ordinato', voice: 'precisa e discreta' },
     role: 'Preventivi e fatture',
     color: '#F15587',
     station: { slug: 'cassaforte', label: 'Cassaforte' },
@@ -156,6 +179,7 @@ export const AGENT_CATALOG: readonly AgentCatalogEntry[] = [
   {
     slug: 'dinah-lance',
     name: 'Dinah Lance',
+    hero: { name: 'Eco', tone: 'caloroso', voice: 'espressiva, attenta al tono di voce' },
     role: 'Voce',
     color: '#A66FF4',
     station: { slug: 'studio-voce', label: 'Studio voce' },
@@ -169,6 +193,7 @@ export const AGENT_CATALOG: readonly AgentCatalogEntry[] = [
   {
     slug: 'charles-xavier',
     name: 'Charles Xavier',
+    hero: { name: 'Mira', tone: 'ordinato', voice: 'ordinata e mattiniera' },
     role: 'Briefing',
     color: '#EAE586',
     station: { slug: 'sala-briefing', label: 'Sala briefing' },
@@ -182,6 +207,7 @@ export const AGENT_CATALOG: readonly AgentCatalogEntry[] = [
   {
     slug: 'oliver-queen',
     name: 'Oliver Queen',
+    hero: { name: 'Dario', tone: 'concreto', voice: 'mirato, va dritto al punto' },
     role: 'Budget annunci',
     color: '#C8F155',
     station: { slug: 'plancia-budget', label: 'Plancia budget' },
@@ -195,6 +221,7 @@ export const AGENT_CATALOG: readonly AgentCatalogEntry[] = [
   {
     slug: 'barry-allen',
     name: 'Barry Allen',
+    hero: { name: 'Nina', tone: 'concreto', voice: 'rapida e pratica' },
     role: 'Lavori d\u2019ufficio',
     color: '#F1B855',
     station: { slug: 'ufficio', label: 'Ufficio' },
@@ -208,6 +235,7 @@ export const AGENT_CATALOG: readonly AgentCatalogEntry[] = [
   {
     slug: 'diana-prince',
     name: 'Diana Prince',
+    hero: { name: 'Ada', tone: 'ordinato', voice: 'gentile e precisa con le parole' },
     role: 'Traduzioni',
     color: '#9086EA',
     station: { slug: 'biblioteca-lingue', label: 'Biblioteca delle lingue' },
@@ -221,6 +249,7 @@ export const AGENT_CATALOG: readonly AgentCatalogEntry[] = [
   {
     slug: 'victor-stone',
     name: 'Victor Stone',
+    hero: { name: 'Bit', tone: 'tecnico', voice: 'tecnico e asciutto' },
     role: 'Connessioni',
     color: '#55DAF1',
     station: { slug: 'sala-macchine', label: 'Sala macchine' },
@@ -234,6 +263,7 @@ export const AGENT_CATALOG: readonly AgentCatalogEntry[] = [
   {
     slug: 'stephen-strange',
     name: 'Stephen Strange',
+    hero: { name: 'Iris', tone: 'riflessivo', voice: 'metodica, ragiona per passaggi' },
     role: 'Landing, funnel ed email',
     color: '#CF86EA',
     station: { slug: 'atelier-funnel', label: 'Atelier funnel' },
@@ -247,6 +277,7 @@ export const AGENT_CATALOG: readonly AgentCatalogEntry[] = [
   {
     slug: 'giovanni',
     name: 'Giovanni',
+    hero: { name: 'Bruno', tone: 'concreto', voice: 'costruttore concreto' },
     role: 'Costruttore GHL',
     color: '#EAA586',
     station: { slug: 'cantiere-ghl', label: 'Cantiere GHL' },
@@ -260,6 +291,7 @@ export const AGENT_CATALOG: readonly AgentCatalogEntry[] = [
   {
     slug: 'nick-fury',
     name: 'Nick Fury',
+    hero: { name: 'Zeno', tone: 'concreto', voice: 'regista sintetico, coordina la squadra' },
     role: 'Orchestratore',
     color: '#DDE3EA',
     station: { slug: 'ponte-di-comando', label: 'Ponte di comando' },
@@ -273,6 +305,7 @@ export const AGENT_CATALOG: readonly AgentCatalogEntry[] = [
   {
     slug: 'alfred',
     name: 'Alfred',
+    hero: { name: 'Orso', tone: 'riflessivo', voice: 'riflessivo, impara da ogni run' },
     role: 'Apprendimento e classificazione',
     color: '#55F1A8',
     station: { slug: 'archivio', label: 'Archivio' },
@@ -291,6 +324,11 @@ const bySlug = new Map(AGENT_CATALOG.map((a) => [a.slug, a]));
 
 export function getAgent(slug: string): AgentCatalogEntry | undefined {
   return bySlug.get(slug);
+}
+
+/** Nome dell'eroe di un agente ("Kai"); per uno slug sconosciuto, lo slug stesso. */
+export function heroNameOf(slug: string): string {
+  return bySlug.get(slug)?.hero.name ?? slug;
 }
 
 /** Agenti attivi in Fase 1 (gli altri sono visibili e spenti, "in arrivo"). */
