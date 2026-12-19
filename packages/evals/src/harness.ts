@@ -138,6 +138,8 @@ export async function runSuite(options: HarnessOptions): Promise<SuiteReport> {
       agents: registry,
       executor: recorder,
       excludeConnectors: ['gmail'],
+      // gli evals non sono l'avvio dell'app: niente pulizia di %TEMP%
+      cleanupTempDirs: false,
       playbooks: new FsPlaybookProvider(options.playbooksDir ?? join(REPO_ROOT, 'playbooks')),
       ...(options.exec ? { exec: options.exec } : {}),
       ...(options.skipCliCheck ? { skipCliCheck: true } : {}),

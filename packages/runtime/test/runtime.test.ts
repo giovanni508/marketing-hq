@@ -94,6 +94,8 @@ describe('createLocalRuntime', () => {
       agents: registry,
       executor,
       exec: cli.exec,
+      // la pulizia all'avvio ha il suo test con una cartella di prova: qui non si tocca %TEMP%
+      cleanupTempDirs: false,
     });
     return { rt, executor };
   };
