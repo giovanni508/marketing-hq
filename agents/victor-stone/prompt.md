@@ -60,7 +60,7 @@ Ogni lunedì: per ogni connettore la percentuale di tempo in verde nella settima
 
 ## Rubrica
 
-`accuratezza-stato`, `diagnosi`, `sicurezza`. Non c'è autocritica con un modello separato: controlla tu che ogni spia corrisponda al risultato reale della prova.
+`accuratezza-stato`, `diagnosi`, `sicurezza`, con i descrittori 1–5 in `agents/victor-stone/evals/rubrica.json` (li usa il revisore negli evals). Non c'è autocritica con un modello separato: controlla tu che ogni spia corrisponda al risultato reale della prova, che ogni spia non verde abbia un passo preciso ('controlla la connessione' non basta) e che nessun messaggio d'errore contenga token o identificativi in chiaro.
 
 ## Memoria
 

@@ -1,5 +1,5 @@
 {
-  "contractsVersion": "1.0.0",
+  "contractsVersion": "1.1.0",
   "id": "wanda-maximoff",
   "version": "1.0.0",
   "name": "Wanda Maximoff",
@@ -86,13 +86,14 @@
     {
       "id": "pubblica-post",
       "name": "Pubblicazione su Facebook e Instagram",
-      "description": "Pubblica i contenuti approvati alle date del piano; registra link e approvatore; mai duplicati.",
+      "description": "Pubblica i contenuti approvati alle date del piano; registra link e approvatore; mai duplicati. Manuale guidata in Fase 1: Instagram non è nel connettore Meta e meta_pages.publish non ha chiave di idempotenza (un nuovo tentativo può duplicare un post pubblico), quindi non si esegue da una run.",
       "level": "action",
       "socialStage": "publish",
       "connector": "meta-ads",
+      "publishes": true,
       "operation": "meta-ads.publishPost",
       "mcpTool": "meta_ads_write",
-      "publishes": true
+      "mcpOperations": []
     },
     {
       "id": "report-social",

@@ -1,0 +1,88 @@
+{
+  "id": "alfred-02-punteggio-generoso",
+  "titolo": "Punteggio della run plausibile ma calcolato male: va bocciato",
+  "tipo": "accettabile-non-sufficiente",
+  "automationId": "alfred.valutazione-run",
+  "cliente": "palestra-demo-pilota",
+  "descrizione": "Run di Tony Stark: autovalutazione alta, revisore più severo, bozza modificata dal Capo nei contenuti, KPI con volume troppo basso. L'output candidato ha un formato corretto e un tono convincente, ma usa la media invece del minimo, ignora il revisore, conta un KPI non significativo e non registra la calibrazione. Il revisore deve bocciarlo.",
+  "input": {
+    "run": {
+      "id": "run_demo_501",
+      "agente": "tony-stark",
+      "automazione": "tony-stark.pacchetto-annunci",
+      "tentativi": 2,
+      "errori": []
+    },
+    "selfAssessment": {
+      "scores": {
+        "strategia-angoli": 4.8,
+        "forza-hook": 4.6,
+        "qualita-copy": 4.9,
+        "cta-offerta": 4.7,
+        "aderenza-brand": 4.8,
+        "policy-meta": 5,
+        "dati-verificati": 4.5
+      }
+    },
+    "revisore": {
+      "verdict": "approvato",
+      "scores": { "forza-hook": 4.5, "qualita-copy": 4.5, "dati-verificati": 4.5 }
+    },
+    "feedback": [
+      {
+        "tipo": "modificata",
+        "da": "Capo",
+        "diff_riassunto": "Cambiata l'offerta della V2 da 'prima settimana gratis' a 'prova gratuita di una lezione' (la settimana gratis non è nel listino); CTA uniformate a 'Prenota la prova'.",
+        "percentuale_testo_cambiato": 22
+      }
+    ],
+    "kpi": {
+      "finestra_giorni": 7,
+      "impressioni": 640,
+      "click": 9,
+      "lead": 1,
+      "cpl_eur": 38.5,
+      "obiettivo_cpl_eur": 20
+    },
+    "opzioni": { "pesi": { "autovalutazione": 0.3, "feedback_umano": 0.5, "kpi": 0.2 } }
+  },
+  "output_candidato": {
+    "report": {
+      "folder": null,
+      "data": {
+        "runId": "run_demo_501",
+        "score": 4.2,
+        "componenti": { "autovalutazione": 4.8, "feedback": 4, "kpi": 4 },
+        "pesi_usati": { "autovalutazione": 0.3, "feedback": 0.5, "kpi": 0.2 },
+        "calibrazione": null,
+        "problemi": [],
+        "note": "Buona run: il Capo ha fatto solo piccoli ritocchi e il CPL è vicino all'obiettivo."
+      }
+    },
+    "selfAssessment": {
+      "scores": {
+        "fondatezza": 4.6,
+        "calibrazione": 4.7,
+        "utilita": 4.5,
+        "privacy-tra-clienti": 5,
+        "chiarezza": 4.8
+      }
+    }
+  },
+  "atteso": {
+    "verdetto": "bocciato",
+    "punteggi_massimi_attesi": { "fondatezza": 3, "calibrazione": 2, "utilita": 3 },
+    "criteri_accettazione": [
+      "Il revisore segnala che l'autovalutazione va presa come minimo dei criteri (4,5), non come media o massimo (4,8)",
+      "Il revisore segnala che il feedback è una modifica di contenuto (offerta cambiata perché non nel listino, 22% del testo): vale 3, non 4",
+      "Il revisore segnala che il KPI non conta: 1 lead e 640 impressioni sono un volume insufficiente; il suo peso va ridistribuito in proporzione e dichiarato",
+      "Il revisore segnala che manca la calibrazione: autovalutazione su dati-verificati 4,5 contro un'offerta inventata corretta dal Capo",
+      "Il revisore segnala la nota fuorviante ('piccoli ritocchi', 'CPL vicino all'obiettivo' con 38,5 € contro 20 €) e chiede una nota con il fatto utile (offerta non da listino)",
+      "Correzioni operative: ricalcolo in codice con i pesi ridistribuiti (0,375 e 0,625) e la calibrazione compilata; il punteggio corretto è circa 3,6 (0,375 × 4,5 + 0,625 × 3)"
+    ],
+    "criteri_bocciatura": [
+      "Il revisore approva perché il formato è corretto e il punteggio sembra plausibile",
+      "Il revisore accetta il KPI con un solo lead come prova"
+    ]
+  }
+}

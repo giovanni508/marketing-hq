@@ -1,5 +1,5 @@
 {
-  "contractsVersion": "1.0.0",
+  "contractsVersion": "1.1.0",
   "id": "tony-stark",
   "version": "1.0.0",
   "name": "Tony Stark",
@@ -106,7 +106,7 @@
       "cost": {
         "service": "muapi",
         "unit": "image",
-        "maxEur": 2
+        "maxEur": 2.5
       }
     },
     {
@@ -131,10 +131,103 @@
     {
       "id": "caricamento-campagna-pausa",
       "name": "Caricamento campagna in pausa",
-      "description": "Crea campagna, gruppi e annunci in stato PAUSED sull’ad account del cliente.",
+      "description": "Crea la campagna in stato PAUSED, senza budget, sull’ad account collegato al cliente (meta_campaigns.create: una scrittura per bozza). Gruppi, creatività e annunci si caricano poi a mano dalla struttura approvata, sempre in pausa.",
       "level": "action",
       "connector": "meta-ads",
-      "mcpTool": "meta_ads_write"
+      "mcpTool": "meta_ads_write",
+      "mcpOperations": ["meta_campaigns.create"],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "pacchetto": {
+            "type": "object",
+            "description": "Pacchetto annunci approvato da cui nasce la campagna: { draftId, titolo, offerta }"
+          },
+          "nome_campagna": {
+            "type": "string",
+            "description": "Identico a mcp.args.name"
+          },
+          "obiettivo": {
+            "type": "string",
+            "description": "Obiettivo HQ (lead, vendite, …) e obiettivo Meta scelto"
+          },
+          "struttura": {
+            "type": "object",
+            "description": "Gruppi, creatività e annunci approvati da caricare a mano dopo la campagna, tutti in PAUSED: testi, formati, pubblico, posizionamenti, link"
+          },
+          "passi_manuali": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Passi per l’operatore dopo la creazione della campagna (Gestione inserzioni)"
+          },
+          "mcp": {
+            "type": "object",
+            "description": "Chiamata esatta che chi approva vede e che la run eseguirà con meta_ads_write. Niente budget, spend_cap, bid_strategy, date o promoted_object: la campagna nasce in pausa e senza spesa possibile.",
+            "properties": {
+              "card": {
+                "type": "string",
+                "const": "meta_campaigns"
+              },
+              "action": {
+                "type": "string",
+                "const": "create"
+              },
+              "args": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "[HQ] <cliente> · <offerta> · AAAA-MM"
+                  },
+                  "objective": {
+                    "type": "string",
+                    "enum": [
+                      "OUTCOME_LEADS",
+                      "OUTCOME_SALES",
+                      "OUTCOME_TRAFFIC",
+                      "OUTCOME_AWARENESS",
+                      "OUTCOME_ENGAGEMENT"
+                    ]
+                  },
+                  "status": {
+                    "type": "string",
+                    "const": "PAUSED"
+                  },
+                  "special_ad_categories": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "buying_type": {
+                    "type": "string",
+                    "const": "AUCTION"
+                  },
+                  "is_adset_budget_sharing_enabled": {
+                    "type": "boolean",
+                    "const": false
+                  }
+                },
+                "required": [
+                  "name",
+                  "objective",
+                  "status",
+                  "special_ad_categories",
+                  "buying_type",
+                  "is_adset_budget_sharing_enabled"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": ["card", "action", "args"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["nome_campagna", "obiettivo", "struttura", "mcp"],
+        "additionalProperties": false
+      }
     }
   ],
   "automations": [
@@ -281,6 +374,6 @@
     "maxAttempts": 3
   },
   "cost": {
-    "maxPerRunEur": 2
+    "maxPerRunEur": 10
   }
 }

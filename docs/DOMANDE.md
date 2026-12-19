@@ -95,3 +95,11 @@ Tre piccoli cambi di design fatti per eliminare le compenetrazioni del tablet: b
 |---|---|---|
 | 10 | Manager e Operatore possono lavorare su **tutti** i clienti del workspace o solo su quelli **assegnati**? | Tutti leggono tutto il workspace; Manager e Operatore scrivono, lanciano e approvano solo sui clienti assegnati (si cambia in `private.can_operate`) |
 | 11 | Orari delle automazioni "ogni giorno" e "settimanale" senza orario nel catalogo | Default scelti dall'architetto nel catalogo delle automazioni, modificabili dalla UI |
+
+## Domande dai prompt eseguibili 🟡
+
+| # | Domanda | Default scelto |
+|---|---|---|
+| 12 | Gli **SMS** inviati da GHL (richiesta di recensione, follow-up, solleciti) si pagano a messaggio: vanno trattati come **spesa**? | Sì: passano dal gate di spesa con una stima per messaggio e, con tetto 0 €, chiedono la tua conferma |
+| 13 | Le richieste di recensione e i messaggi automatici possono partire solo via **SMS**? (le email hanno un corpo HTML che la guardia non confronta ancora) | Sì, solo SMS finché la guardia non confronta anche il corpo delle email |
+| 14 | Cambiare stage o stato di un'opportunità in GHL può **far partire i workflow del cliente**: Barry Allen può farlo da solo dopo l'approvazione? | Sì, ma solo con l'approvazione del Capo, e la bozza avvisa quali workflow potrebbero partire |

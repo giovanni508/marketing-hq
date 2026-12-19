@@ -1,5 +1,5 @@
 {
-  "contractsVersion": "1.0.0",
+  "contractsVersion": "1.1.0",
   "id": "kara-danvers",
   "version": "1.0.0",
   "name": "Kara Danvers",
@@ -29,8 +29,9 @@
     "type": "object",
     "properties": {
       "risposte_automatiche": {
-        "type": "array",
         "title": "Casi con risposta automatica abilitata dal Capo",
+        "description": "Bozze approvabili in blocco, mai pubblicate senza ok: solo complimenti brevi senza istruzioni, link, @menzioni o richieste di sconti, prezzi o codici; la risposta è un ringraziamento senza offerte né link.",
+        "type": "array",
         "items": {
           "type": "string",
           "enum": ["ringraziamento-commento-positivo"]
@@ -52,11 +53,39 @@
     {
       "id": "rispondi-commento",
       "name": "Risposta a un commento",
-      "description": "Risposta pubblica a un commento su Facebook o Instagram.",
+      "description": "Risposta pubblica a un commento su Facebook o Instagram. Manuale guidata: il connettore Meta non espone ancora i commenti, quindi non si esegue da una run; l’operatore la pubblica da Meta Business Suite e conferma in Caverna.",
       "level": "action",
       "connector": "meta-ads",
+      "publishes": true,
       "mcpTool": "meta_ads_write",
-      "publishes": true
+      "mcpOperations": [],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "commento": {
+            "type": "object",
+            "description": "Id, piattaforma, post, autore (nome pubblico), estratto"
+          },
+          "risposta": {
+            "type": "string"
+          },
+          "risposta_automatica": {
+            "type": "boolean",
+            "description": "true solo per i casi abilitati dal Capo e ammessi dalle regole del prompt"
+          },
+          "motivo_esclusione_automatica": {
+            "type": "string"
+          },
+          "istruzioni_operatore": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": ["commento", "risposta", "risposta_automatica"],
+        "additionalProperties": false
+      }
     },
     {
       "id": "bozza-risposta-dm",
@@ -67,10 +96,11 @@
     {
       "id": "modera-commento",
       "name": "Moderazione di un commento",
-      "description": "Nasconde (di preferenza) o elimina spam e offese, con motivazione.",
+      "description": "Nasconde (di preferenza) o elimina spam e offese, con motivazione. Manuale guidata: il connettore Meta non espone ancora nascondi/elimina commento, quindi non si esegue da una run.",
       "level": "action",
       "connector": "meta-ads",
-      "mcpTool": "meta_ads_write"
+      "mcpTool": "meta_ads_write",
+      "mcpOperations": []
     },
     {
       "id": "concept-reel",

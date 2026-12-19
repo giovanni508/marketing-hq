@@ -1,5 +1,5 @@
 {
-  "contractsVersion": "1.0.0",
+  "contractsVersion": "1.1.0",
   "id": "giovanni",
   "version": "1.0.0",
   "name": "Giovanni",
@@ -54,37 +54,179 @@
     {
       "id": "monta-email",
       "name": "Montaggio di email e template",
-      "description": "Crea i template nel builder GHL dai design approvati di Stephen Strange.",
+      "description": "Crea un template email nel builder GHL (create-email-template, uno per bozza) dai design approvati di Stephen Strange. Il template non invia nulla.",
       "level": "action",
-      "connector": "ghl"
+      "connector": "ghl",
+      "mcpTool": "execute_operation",
+      "mcpOperations": ["create-email-template"],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "origine": {
+            "type": "object",
+            "description": "Bozza approvata di Stephen Strange da cui nasce il template"
+          },
+          "anteprima": {
+            "type": "string",
+            "description": "Oggetto, preview text e riassunto del contenuto per chi approva"
+          },
+          "mcp": {
+            "type": "object",
+            "description": "Chiamata esatta che chi approva vede e che la run eseguirà con execute_operation (GHL). Merge field in Handlebars ({{contact.first_name}}, {{default contact.first_name \"ciao\"}}): la sintassi Liquid blocca l’invio.",
+            "properties": {
+              "operationId": {
+                "type": "string",
+                "const": "create-email-template"
+              },
+              "params": {
+                "type": "object",
+                "properties": {
+                  "body": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "description": "[HQ] <nome>"
+                      },
+                      "editorType": {
+                        "type": "string",
+                        "enum": ["html", "builder", "text"]
+                      },
+                      "editorContent": {
+                        "description": "HTML o testo approvato, oppure JSON del builder"
+                      },
+                      "subjectLine": {
+                        "type": "string"
+                      },
+                      "previewText": {
+                        "type": "string"
+                      },
+                      "fromName": {
+                        "type": "string"
+                      },
+                      "fromEmail": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["name", "editorType"],
+                    "additionalProperties": false
+                  }
+                },
+                "required": ["body"],
+                "additionalProperties": false
+              },
+              "locationId": {
+                "type": "string",
+                "description": "Solo se il cliente ha più Location GHL agganciate: quella di destinazione. Con una sola Location ometterlo."
+              }
+            },
+            "required": ["operationId", "params"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["origine", "mcp"],
+        "additionalProperties": false
+      }
     },
     {
       "id": "crea-workflow-bozza",
       "name": "Workflow in stato bozza",
-      "description": "Crea o duplica workflow in stato bozza con prefisso [HQ].",
+      "description": "Crea un workflow [HQ] dalla definizione approvata (create-workflow, uno per bozza): GHL lo crea sempre in bozza. La chiave di idempotenza non deduplica i workflow: prima di un nuovo tentativo si cerca per nome.",
       "level": "action",
-      "connector": "ghl"
+      "connector": "ghl",
+      "mcpTool": "execute_operation",
+      "mcpOperations": ["create-workflow"],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "riepilogo": {
+            "type": "string",
+            "description": "Logica del workflow in parole semplici, per chi approva"
+          },
+          "origine": {
+            "type": "object",
+            "description": "Bozza o richiesta da cui nasce (catena di Nick Fury, design, brief)"
+          },
+          "mcp": {
+            "type": "object",
+            "description": "Chiamata esatta che chi approva vede e che la run eseguirà con execute_operation (GHL). Definizione completa, già validata in lettura con validate-workflow-definition quando possibile.",
+            "properties": {
+              "operationId": {
+                "type": "string",
+                "const": "create-workflow"
+              },
+              "params": {
+                "type": "object",
+                "properties": {
+                  "body": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "description": "[HQ] <nome>"
+                      },
+                      "source": {
+                        "type": "object"
+                      },
+                      "triggers": {
+                        "type": "array"
+                      },
+                      "actions": {
+                        "type": "array"
+                      },
+                      "edges": {
+                        "type": "array"
+                      },
+                      "settings": {
+                        "type": "object"
+                      },
+                      "folderName": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["name", "source", "triggers", "actions", "edges"],
+                    "additionalProperties": false
+                  }
+                },
+                "required": ["body"],
+                "additionalProperties": false
+              },
+              "locationId": {
+                "type": "string",
+                "description": "Solo se il cliente ha più Location GHL agganciate: quella di destinazione. Con una sola Location ometterlo."
+              }
+            },
+            "required": ["operationId", "params"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["riepilogo", "mcp"],
+        "additionalProperties": false
+      }
     },
     {
       "id": "configura-crm",
       "name": "Pipeline, tag, campi e smart list",
-      "description": "Crea pipeline, stage, tag e campi personalizzati; smart list con istruzioni manuali.",
+      "description": "Crea pipeline, stage, tag e campi personalizzati; smart list con istruzioni manuali. Manuale guidata: servono più scritture per bozza e la guardia ne ammette una, quindi non si esegue da una run.",
       "level": "action",
-      "connector": "ghl"
+      "connector": "ghl",
+      "mcpOperations": []
     },
     {
       "id": "monta-funnel",
       "name": "Montaggio di funnel e pagine",
-      "description": "Monta funnel e pagine dai design approvati (istruzioni manuali dove l’API non arriva).",
+      "description": "Monta funnel e pagine dai design approvati. Manuale guidata: il connettore GHL non crea funnel né pagine, quindi non si esegue da una run.",
       "level": "action",
-      "connector": "ghl"
+      "connector": "ghl",
+      "mcpOperations": []
     },
     {
       "id": "form-calendari",
       "name": "Form, survey e calendari",
-      "description": "Crea calendari e notifiche; form e survey con istruzioni manuali.",
+      "description": "Calendari, notifiche, form e survey. Manuale guidata: form e survey non si creano via API e i calendari richiedono più scritture, quindi non si esegue da una run.",
       "level": "action",
-      "connector": "ghl"
+      "connector": "ghl",
+      "mcpOperations": []
     },
     {
       "id": "report-test",
@@ -95,10 +237,71 @@
     {
       "id": "attiva-pubblica",
       "name": "Attivazione e pubblicazione",
-      "description": "Pubblica workflow e funnel testati; da qui partono messaggi reali.",
+      "description": "Pubblica un workflow testato (update-workflow-status con status published, uno per bozza); da qui partono messaggi reali. I funnel si pubblicano a mano.",
       "level": "action",
       "connector": "ghl",
-      "publishes": true
+      "publishes": true,
+      "mcpTool": "execute_operation",
+      "mcpOperations": ["update-workflow-status"],
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "workflow": {
+            "type": "object",
+            "description": "Id, nome, cosa fa, chi raggiunge"
+          },
+          "test": {
+            "type": "object",
+            "description": "Esito del test end-to-end approvato, con data"
+          },
+          "mcp": {
+            "type": "object",
+            "description": "Chiamata esatta che chi approva vede e che la run eseguirà con execute_operation (GHL). Un workflow per bozza.",
+            "properties": {
+              "operationId": {
+                "type": "string",
+                "const": "update-workflow-status"
+              },
+              "params": {
+                "type": "object",
+                "properties": {
+                  "path": {
+                    "type": "object",
+                    "properties": {
+                      "workflowId": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["workflowId"],
+                    "additionalProperties": false
+                  },
+                  "body": {
+                    "type": "object",
+                    "properties": {
+                      "status": {
+                        "type": "string",
+                        "const": "published"
+                      }
+                    },
+                    "required": ["status"],
+                    "additionalProperties": false
+                  }
+                },
+                "required": ["path", "body"],
+                "additionalProperties": false
+              },
+              "locationId": {
+                "type": "string",
+                "description": "Solo se il cliente ha più Location GHL agganciate: quella di destinazione. Con una sola Location ometterlo."
+              }
+            },
+            "required": ["operationId", "params"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["workflow", "test", "mcp"],
+        "additionalProperties": false
+      }
     }
   ],
   "automations": [

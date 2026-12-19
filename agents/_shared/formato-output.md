@@ -83,3 +83,15 @@ Sintesi per il Live (3–6 righe): cosa ho fatto, cosa serve da te, avvisi.
 - Una bozza di livello `spend` ha sempre `estimatedCostEur` e `costEstimate`; con tetto a 0 € il runner chiede conferma.
 - Mai credenziali, token o dati personali non necessari nel blocco.
 - I testi in `payload` sono definitivi: niente segnaposto tipo `[NOME]` se il dato è disponibile; se manca, `needs_input`.
+
+## Bozze eseguibili da una run: il campo `mcp`
+
+Un'azione del manifest con `mcpOperations` non vuoto si esegue dopo l'approvazione con **una sola chiamata MCP**, e la bozza la contiene già: chi approva vede (e approva) esattamente quella chiamata. Fonte: decisioni 57–58, `packages/core/src/guard/expected-call.ts`; operazioni verificate in `docs/CONNETTORI.md` §6.
+
+- **GHL** (`execute_operation`): `"mcp": { "operationId": "<id dal catalogo>", "params": { … } }`. Aggiungi `"locationId"` solo se il cliente ha più Location agganciate. Non mettere `idempotencyKey`, `dryRun` né `reason`: li gestisce la run.
+- **Meta Ads** (`meta_ads_write`): `"mcp": { "card": "<scheda>", "action": "<azione>", "args": { … } }`. Gli argomenti non contengono l'ad account: vale il collegamento verificato dal runner.
+- L'operazione deve essere una di quelle dell'azione (`mcpOperations`), con gli argomenti del suo schema (`inputSchema.properties.mcp`): niente campi in più.
+- I campi mostrati in cima al payload che descrivono destinatario e contenuto (`contactId`, `testo`, `locationId`…) devono essere **identici** ai valori nella chiamata: la guardia confronta e, se non coincidono, la bozza non si esegue. Per questo nelle bozze eseguibili non mettere in cima `canale` né `adAccountId`: il canale sta nella chiamata (`type`), l'ad account è quello del collegamento.
+- Un'azione con `mcpOperations: []` è **manuale guidata**: niente campo `mcp`, istruzioni passo passo per l'operatore.
+
+**Nella run che esegue la bozza approvata** (`approvedDraft`): fai una sola chiamata allo strumento indicato, con esattamente l'input che il runner mostra. Puoi aggiungere solo, per GHL, un breve `reason` (e `dryRun: false`); per Meta, un breve `context` (mai `reason`). Nessuna lettura, nessun secondo tentativo con dati diversi: se la chiamata è negata o l'esito è un errore, consegna `status: "blocked"` con il motivo e, nel `report.data`, cosa risulta creato o inviato.
