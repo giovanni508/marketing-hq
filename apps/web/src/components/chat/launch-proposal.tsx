@@ -9,10 +9,18 @@ import { useDataSource, useQuery } from '@/data/provider';
 import { DataError, type Id, liveIdOf } from '@/data/types';
 import { agentOf } from '@/lib/chat';
 
+export interface LaunchTarget {
+  /** Automazione da lanciare (passo di un piano); senza, parte l'azione manuale predefinita della postazione. */
+  automationId: string;
+  automationName: string;
+}
+
 /**
  * Passo di conferma di una proposta di lavoro nata da una menzione. Non lancia nulla da solo: mostra cosa partirebbe
  * (agente, cliente, istruzioni), gli eventuali blocchi del lancio normale e aspetta il clic su "Lancia".
  * Il lancio è lo stesso della postazione dell'agente (`launchAgent`: stessi controlli, stesse opzioni salvate).
+ * Serve anche ai passi del piano di Zeno: con `automation` il lancio è quello di quell'automazione e `description`
+ * dice da dove arriva la proposta.
  */
 export function LaunchProposalSheet({
   workspaceId,
@@ -20,12 +28,16 @@ export function LaunchProposalSheet({
   clientName,
   onClose,
   onLaunched,
+  automation,
+  description = 'Dalla chat non parte nulla da solo: conferma qui e si apre il Live.',
 }: {
   workspaceId: Id;
   proposal: ChatWorkProposal | null;
   clientName: string | null;
   onClose: () => void;
   onLaunched: () => void;
+  automation?: LaunchTarget | null;
+  description?: string;
 }) {
   return (
     <Sheet
@@ -38,7 +50,7 @@ export function LaunchProposalSheet({
           ? `Lanciare ${agentOf(proposal.agentSlug)?.hero.name ?? 'un agente'}?`
           : 'Lanciare un agente?'
       }
-      description="Dalla chat non parte nulla da solo: conferma qui e si apre il Live."
+      description={description}
       side="right"
     >
       {proposal ? (
@@ -48,6 +60,7 @@ export function LaunchProposalSheet({
           clientName={clientName}
           onClose={onClose}
           onLaunched={onLaunched}
+          automation={automation ?? null}
         />
       ) : null}
     </Sheet>
@@ -61,12 +74,14 @@ function ProposalBody({
   clientName,
   onClose,
   onLaunched,
+  automation,
 }: {
   workspaceId: Id;
   proposal: ChatWorkProposal;
   clientName: string | null;
   onClose: () => void;
   onLaunched: () => void;
+  automation: LaunchTarget | null;
 }) {
   const ds = useDataSource();
   const router = useRouter();
@@ -90,6 +105,7 @@ function ProposalBody({
       const res = await ds.launchAgent(workspaceId, {
         agentSlug: proposal.agentSlug,
         clientId: proposal.clientId,
+        ...(automation ? { automationId: automation.automationId } : {}),
         ...(proposal.text.trim() ? { instructions: proposal.text.trim() } : {}),
       });
       toast(`${entry?.hero.name ?? 'L’agente'} è partito: lo segui in Live.`, 'ok');
@@ -119,6 +135,12 @@ function ProposalBody({
             </div>
           </div>
           <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-sm">
+            {automation ? (
+              <>
+                <dt className="text-text-faint">Automazione</dt>
+                <dd>{automation.automationName}</dd>
+              </>
+            ) : null}
             <dt className="text-text-faint">Cliente</dt>
             <dd>{clientName ?? 'Nessuno (workspace)'}</dd>
             <dt className="text-text-faint">Istruzioni</dt>

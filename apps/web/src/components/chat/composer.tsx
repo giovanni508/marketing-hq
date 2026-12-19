@@ -28,13 +28,15 @@ export function mentionables(people: { displayName: string }[]): Mentionable[] {
       color: a.color,
       agentName: a.name,
     }));
-  const firsts = people.map((p) => p.displayName.split(/\s+/)[0]?.toLowerCase());
+  const firsts = people.map((p) => fold(p.displayName.split(/\s+/)[0] ?? ''));
   const persons = people.map<Mentionable>((p) => {
     const first = p.displayName.split(/\s+/)[0] ?? p.displayName;
-    const unique = firsts.filter((f) => f === first.toLowerCase()).length === 1;
+    const unique = firsts.filter((f) => f === fold(first)).length === 1;
     return {
       kind: 'person',
-      token: unique ? first : p.displayName.replace(/\s+/g, ''),
+      // niente apostrofi nel token (D'Angelo diventa @DAngelo): il server li ignora nel confronto dei nomi, ma si
+      // fermerebbe al primo apostrofo e la menzione non verrebbe riconosciuta
+      token: tokenOf(unique ? first : p.displayName),
       name: p.displayName,
       detail: 'Persona del team',
       color: '#86bbea',
@@ -47,12 +49,16 @@ const fold = (s: string) =>
   s
     .normalize('NFD')
     .replace(/\p{M}+/gu, '')
+    .replace(/['\u2019]/g, '')
     .toLowerCase();
 
+/** Testo da inserire dopo la `@`: senza spazi né apostrofi. */
+const tokenOf = (name: string) => name.replace(/[\s'\u2019]+/g, '');
+
 /** La parola `@xxx` che finisce sul cursore, se c'è. */
-function activeMention(value: string, caret: number): { from: number; query: string } | null {
+export function activeMention(value: string, caret: number): { from: number; query: string } | null {
   const upto = value.slice(0, caret);
-  const m = /(?:^|[\s(])@([\p{L}\p{N}_.-]*)$/u.exec(upto);
+  const m = /(?:^|[\s(])@([\p{L}\p{N}_.'\u2019-]*)$/u.exec(upto);
   if (!m) return null;
   const query = m[1] ?? '';
   return { from: caret - query.length - 1, query };

@@ -3,6 +3,7 @@ import {
   AGENT_CATALOG,
   type AgentCatalogEntry,
   type AgentLaunchResult,
+  assertDraftPayload,
   type ChatChannelKey,
   type ChatMessage,
   ChatMessageRejected,
@@ -14,7 +15,9 @@ import {
   checkDraftSemantics,
   Device,
   type Draft,
+  DraftPayloadError,
   decideDraft,
+  diffPayloads,
   Feedback,
   folderTemplatePaths,
   type HqStore,
@@ -28,9 +31,11 @@ import {
   makeEvent,
   PRESENCE_ONLINE_SECONDS,
   parseDriveFolderUrl,
+  payloadCoherenceIssue,
   type Run,
   RunEvent,
   RunnerRefusal,
+  reconcileEditedPayload,
   romeMonth,
   SectorNode,
   type WorkspaceSettings,
@@ -435,17 +440,32 @@ export class BackendService {
     const me = this.me();
     const c = await this.ctx(ws);
     if (c.role === 'viewer') throw new DataError('forbidden', 'Il ruolo Viewer è di sola lettura.');
-    const client = order.clientId ? await this.store.clients.get(order.clientId) : null;
-    const text = client ? `[Cliente: ${client.name}] ${order.text}` : order.text;
+    const zeno = catalogOf('nick-fury')?.hero.name ?? 'Zeno';
+    // Zeno prepara piani per un cliente alla volta: senza cliente non c'è nulla da pianificare né un interruttore da controllare
+    if (!order.clientId)
+      return {
+        reply: `${zeno} lavora su un cliente alla volta: scegli un cliente dal selettore in alto e riscrivi l'ordine.`,
+        launch: null,
+      };
+    const client = await this.store.clients.get(order.clientId);
+    if (!client || client.workspaceId !== ws)
+      return { reply: 'Non trovo questo cliente: scegline uno dal selettore in alto.', launch: null };
+    const text = order.text;
     const device = await this.myDevice(ws);
     const launcher = this.rt.launcher(me);
     try {
-      const launch = await launcher.orderToFury({ workspaceId: ws, clientId: null, text }, me);
+      const launch = await launcher.orderToFury({ workspaceId: ws, clientId: client.id, text }, me);
+      this.emit(ws, 'agents', 'runs');
       return {
         reply: "Ricevuto. Ho passato l'ordine a Nick Fury: è in coda, lo trovi in Live.",
         launch,
       };
     } catch (e) {
+      if (e instanceof RunnerRefusal && e.code === 'agent_off_for_client')
+        return {
+          reply: `${zeno} è spento per ${client.name}: accendilo dalla scheda del cliente (sezione Agenti) e riscrivi l'ordine.`,
+          launch: null,
+        };
       if (!(e instanceof RunnerRefusal && e.code === 'agent_not_active')) {
         return {
           reply: e instanceof Error ? e.message : 'Non sono riuscito a passare l’ordine.',
@@ -472,7 +492,7 @@ export class BackendService {
         {
           workspaceId: ws,
           agentSlug: hit[1],
-          clientId: order.clientId,
+          clientId: client.id,
           instructions: order.text,
           targetDeviceId: device?.id ?? null,
         },
@@ -1094,8 +1114,14 @@ export class BackendService {
         draftId,
         input,
       );
-    if (decision.action === 'approve') d = await decide({ status: 'approved' });
-    else if (decision.action === 'reject') {
+    if (decision.action === 'approve') {
+      d = await decide({ status: 'approved' });
+      // una modifica salvata prima (senza approvare) resta un segnale di apprendimento: la versione approvata non è quella dell'agente
+      if (d.originalPayload != null && d.diff) {
+        fb = 'edited';
+        verb = 'approvato (con la modifica salvata)';
+      }
+    } else if (decision.action === 'reject') {
       d = await decide({ status: 'rejected', reason: decision.reason.trim() });
       verb = 'rifiutato';
       fb = 'rejected';
@@ -1271,6 +1297,81 @@ export class BackendService {
     this.emit(ws, 'drafts', 'presence');
   }
 
+  /**
+   * "Salva" senza approvare: aggiorna il contenuto di una bozza in attesa e tiene il lock di chi la sta modificando
+   * (lo rinnova, non lo rilascia). Stessi controlli di una decisione: chi non può decidere (Viewer, Operatore, cliente
+   * non assegnato, spesa o pubblicazione senza il Capo) non salva; un'altra persona che la sta modificando blocca.
+   * In attesa dell'operazione dedicata del DataStore (`DraftRepository.updatePayload`) scrive come la persona: le RLS
+   * e la guardia del database lasciano cambiare il payload solo alle bozze in attesa.
+   */
+  updateDraftPayload(ws: Id, draftId: Id, payload: unknown): Promise<DraftView> {
+    return this.rt.serial(`draft:${draftId}`, () => this.updateDraftPayloadNow(ws, draftId, payload));
+  }
+
+  private async updateDraftPayloadNow(ws: Id, draftId: Id, rawPayload: unknown): Promise<DraftView> {
+    const c = await this.ctx(ws);
+    const me = this.me();
+    const d0 = await this.store.drafts.get(draftId);
+    if (!d0 || d0.workspaceId !== ws) throw new DataError('not_found', 'Bozza non trovata.');
+    const extra = await this.draftExtra(ws);
+    const v = this.draftView(d0, c, extra);
+    if (!v.canDecide)
+      throw new DataError('forbidden', v.cannotDecideReason ?? 'Non puoi modificare questa bozza.');
+    if (d0.status !== 'pending')
+      throw new DataError('conflict', 'Questa bozza è già stata decisa: il contenuto non si modifica.');
+    if (v.lockedByOther) throw new DataError('conflict', `${v.lockedByName} sta modificando questa bozza.`);
+
+    // chi modifica il testo mostrato non può lasciare la chiamata annidata (mcp) con un altro testo
+    this.assertMcpConsistent(rawPayload);
+    const r = reconcileEditedPayload(d0.payload, rawPayload);
+    if (r.issue)
+      throw new DataError(
+        'invalid',
+        `La modifica rende incoerente ciò che si approva con la chiamata che si eseguirebbe: ${r.issue}`,
+      );
+    const payload = r.payload as Draft['payload'];
+    const incoherent = payloadCoherenceIssue(payload);
+    if (incoherent) throw new DataError('invalid', incoherent);
+    const action = this.rt.registry.get(d0.agentSlug)?.manifest.actions.find((a) => a.id === d0.actionId);
+    if (!action)
+      throw new DataError('invalid', `Azione "${d0.actionId}" non nel manifest di ${d0.agentSlug}.`);
+    try {
+      assertDraftPayload(action, payload, 'approvazione', {
+        estimatedCostEur: d0.estimatedCostEur,
+        pricer: listinoSpendPricer,
+      });
+    } catch (e) {
+      if (e instanceof DraftPayloadError) throw new DataError('invalid', e.message);
+      throw e;
+    }
+
+    // il lock: se è mio lo rinnovo, se è libero lo prendo (chi salva sta modificando); non lo rilascio mai
+    const dev = await this.myDevice(ws);
+    const collab = new Collaboration(this.store, { workspaceId: ws, userId: me, deviceId: dev?.id ?? null });
+    try {
+      if (d0.lockedBy === me && d0.lockedUntil && new Date(d0.lockedUntil).getTime() > Date.now())
+        await collab.renewEditing(draftId);
+      else await collab.beginEditing(draftId);
+    } catch (e) {
+      const who = await collab.whoIsEditing(draftId);
+      if (who && who.userId !== me)
+        throw new DataError('conflict', `${who.displayName} sta modificando questa bozza.`);
+      throw e;
+    }
+
+    const original = d0.originalPayload ?? d0.payload;
+    const rows = await this.gw.update('drafts', [f.eq('id', draftId), f.eq('status', 'pending')], {
+      payload,
+      original_payload: original,
+      diff: diffPayloads(original, payload).unified || null,
+    });
+    if (rows.length === 0)
+      throw new DataError('conflict', 'La bozza è stata decisa nel frattempo: il contenuto non si modifica.');
+    this.emit(ws, 'drafts', 'wall');
+    const fresh = (await this.store.drafts.get(draftId)) as Draft;
+    return this.draftView(fresh, c, extra);
+  }
+
   // ------------------------------------------------------------ Live
   async listRuns(ws: Id): Promise<RunView[]> {
     const c = await this.ctx(ws);
@@ -1423,6 +1524,8 @@ export class BackendService {
     await this.ctx(ws);
     await this.chatChannel(ws, channel);
     await this.rt.chatFor(this.me()).markRead(ws, channel, upToMessageId ?? null);
+    // un "letto" cambia solo i contatori di chi legge: avvisa le sessioni della persona, non tutto il workspace
+    this.rt.hub.topicsFor(this.me(), ws, 'chatRead');
   }
 
   // ------------------------------------------------------------ Connessioni e costi

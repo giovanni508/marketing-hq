@@ -61,6 +61,8 @@ const SP = WORKSPACE_IDS.salesProcess;
 const WORKSPACES: readonly Id[] = [WORKSPACE_IDS.salesProcess, WORKSPACE_IDS.giovanni];
 
 const READS = /^(list|get|search|read|unread|monthTotal|memberAccess|dbSize|latest|find)/;
+/** Scritture che non cambiano nulla per gli altri: un "letto" avvisa solo la persona (`Hub.topicsFor`), non il workspace. */
+const QUIET_WRITES = new Set(['chat.markRead']);
 /** Cosa ricaricano le schermate quando un repository scrive (le chiamate senza workspace si propagano a tutti). */
 const REPO_TOPICS: Record<string, Topic[]> = {
   runs: ['runs', 'agents', 'wall'],
@@ -72,7 +74,7 @@ const REPO_TOPICS: Record<string, Topic[]> = {
   learning: ['memory'],
   clients: ['clients', 'agents'],
   workspaces: ['settings'],
-  // la chat: ogni messaggio (o "letto") ricarica canali, conversazioni, non letti e fumetti della Caverna
+  // la chat: ogni messaggio ricarica canali, conversazioni, non letti e fumetti della Caverna (il "letto" è silenzioso)
   chat: ['chat'],
 };
 
@@ -97,7 +99,7 @@ export function observeStore<T extends HqStore>(store: T, hub: Hub): T {
             hub.runEvent((out as { workspaceId: string }).workspaceId, out as Parameters<Hub['runEvent']>[1]);
           // l'avviso va al workspace della riga scritta quando lo si conosce; `'*'` (solo nomi di argomenti, nessun
           // dato) resta per le scritture che non restituiscono una riga
-          if (!READS.test(prop) && REPO_TOPICS[name])
+          if (!READS.test(prop) && !QUIET_WRITES.has(`${name}.${prop}`) && REPO_TOPICS[name])
             hub.topics(workspaceOf(out), ...(REPO_TOPICS[name] as Topic[]));
           return out;
         };

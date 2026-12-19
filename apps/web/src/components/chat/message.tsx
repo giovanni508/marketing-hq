@@ -207,6 +207,7 @@ export function MessageRow({ m, me, grouped, launched, onLaunch, compact }: Mess
         grouped ? 'mt-1' : 'mt-4',
       )}
       data-kind={m.kind}
+      data-message-id={m.id}
     >
       {avatar}
       <div className={cn('min-w-0 max-w-[min(34rem,100%)] flex-1', human && 'flex flex-col items-end')}>
@@ -253,7 +254,11 @@ export function MessageRow({ m, me, grouped, launched, onLaunch, compact }: Mess
 /** Messaggio del sistema ("HQ"): una riga centrata, sobria. */
 function SystemLine({ m, me }: { m: ChatMessage; me: Id | null }) {
   return (
-    <li className="mt-3 flex items-center gap-3 text-xs text-text-dim" data-kind={m.kind}>
+    <li
+      className="mt-3 flex items-center gap-3 text-xs text-text-dim"
+      data-kind={m.kind}
+      data-message-id={m.id}
+    >
       <span aria-hidden className="hatch h-px flex-1 bg-line" />
       <p className="max-w-[34rem] text-center [overflow-wrap:anywhere]">
         <span className="sr-only">HQ, {clockTime(m.createdAt)}: </span>

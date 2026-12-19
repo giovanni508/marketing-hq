@@ -3,7 +3,12 @@ import type { Topic } from '../src/data/source.ts';
 
 /** Messaggio che il server manda al browser (SSE). */
 export type HubMessage =
-  | { kind: 'topics'; workspaceId: string; topics: Topic[] }
+  | {
+      kind: 'topics';
+      workspaceId: string;
+      topics: Topic[] /** Solo per le sessioni di questa persona. */;
+      userId?: string;
+    }
   | { kind: 'run_event'; workspaceId: string; event: RunEvent };
 
 export type HubListener = (message: HubMessage) => void;
@@ -34,6 +39,11 @@ export class Hub {
       this.pending.clear();
       for (const [ws, ts] of batch) this.send({ kind: 'topics', workspaceId: ws, topics: [...ts] });
     }, 40);
+  }
+
+  /** Come `topics`, ma l'avviso arriva solo alle sessioni della persona indicata (es. i suoi contatori dei non letti). */
+  topicsFor(userId: string, workspaceId: string, ...topics: Topic[]): void {
+    this.send({ kind: 'topics', workspaceId, topics, userId });
   }
 
   runEvent(workspaceId: string, event: RunEvent): void {

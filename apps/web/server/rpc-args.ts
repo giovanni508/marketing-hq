@@ -44,6 +44,9 @@ const DraftDecision = z.discriminatedUnion('action', [
   z.object({ action: z.literal('edit'), payload: JsonValue }),
 ]);
 
+/** Contenuto di una bozza salvata a mano: un valore JSON, con un tetto alla dimensione. */
+const DraftPayload = JsonValue.refine((v) => JSON.stringify(v).length <= 200_000, 'contenuto troppo grande');
+
 export const RPC_ARGS = {
   getSession: z.tuple([]),
   signIn: z.tuple([
@@ -78,6 +81,7 @@ export const RPC_ARGS = {
   markDraftDone: z.tuple([Id, Id]),
   voteDraft: z.tuple([Id, Id, z.number().int().min(1).max(5)]),
   lockDraft: z.tuple([Id, Id, z.boolean()]),
+  updateDraftPayload: z.tuple([Id, Id, DraftPayload]),
   listChatChannels: z.tuple([Id]),
   listChatMessages: z.tuple([
     Id,

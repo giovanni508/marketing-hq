@@ -16,6 +16,7 @@ import { LaunchProposalSheet } from './launch-proposal';
 import { MessageRow } from './message';
 import { Typing } from './typing';
 import { useChatChannels, useConversation, useTypingAgents } from './use-chat';
+import { useMarkVisibleRead } from './use-visible-read';
 
 const CHANNEL_QUERY = 'canale';
 
@@ -260,22 +261,8 @@ function Conversation({
     return () => io.disconnect();
   }, [hasMore, loading, loadOlder]);
 
-  // segno letto fino all'ultimo messaggio visibile (solo a scheda in primo piano)
-  const lastId = conv.messages[conv.messages.length - 1]?.id ?? null;
-  const marked = useRef<string | null>(null);
-  useEffect(() => {
-    if (!lastId || marked.current === lastId) return;
-    const mark = () => {
-      if (document.visibilityState === 'hidden' || marked.current === lastId) return;
-      marked.current = lastId;
-      void ds.markChatRead(workspaceId, key, lastId).catch(() => {
-        marked.current = null;
-      });
-    };
-    mark();
-    document.addEventListener('visibilitychange', mark);
-    return () => document.removeEventListener('visibilitychange', mark);
-  }, [ds, workspaceId, key, lastId]);
+  // segno letto solo ciò che si vede (fino al messaggio più recente visibile, a scheda in primo piano)
+  useMarkVisibleRead({ ds, workspaceId, channel: key, scroller, messages: conv.messages });
 
   const send = async (text: string): Promise<boolean> => {
     setSending(true);

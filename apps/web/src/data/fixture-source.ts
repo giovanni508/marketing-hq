@@ -30,6 +30,7 @@ import {
   folderTemplatePaths,
   type Job,
   type JsonObject,
+  type JsonValue,
   type Lesson,
   type Member,
   type MemberRole,
@@ -1094,6 +1095,22 @@ export class FixtureDataSource implements DataSource {
   async orderToFury(wsId: Id, order: Order): Promise<OrderReply> {
     await sleep(500);
     const ws = this.ws(wsId);
+    const zeno = AGENT_CATALOG.find((x) => x.slug === 'nick-fury')?.hero.name ?? 'Zeno';
+    // come il server: Zeno lavora su un cliente alla volta e deve essere acceso per quel cliente
+    if (!order.clientId)
+      return {
+        reply: `${zeno} lavora su un cliente alla volta: scegli un cliente dal selettore in alto e riscrivi l'ordine.`,
+        launch: null,
+      };
+    const target = ws.clients.find((x) => x.id === order.clientId);
+    if (!target)
+      return { reply: 'Non trovo questo cliente: scegline uno dal selettore in alto.', launch: null };
+    const off = ws.toggles.find((x) => x.clientId === target.id && x.agentSlug === 'nick-fury');
+    if (off && !off.enabled)
+      return {
+        reply: `${zeno} è spento per ${target.name}: accendilo dalla scheda del cliente (sezione Agenti) e riscrivi l'ordine.`,
+        launch: null,
+      };
     const text = order.text.toLowerCase();
     const route: [RegExp, string][] = [
       [/recension|review/, 'clark-kent'],
@@ -1110,7 +1127,7 @@ export class FixtureDataSource implements DataSource {
       };
     const slug = hit[1];
     const agent = AGENT_CATALOG.find((a) => a.slug === slug);
-    const clientId = order.clientId ?? (ws.id === SP ? PILOT_CLIENT_ID : null);
+    const clientId = target.id;
     try {
       const launch = await this.launchAgent(wsId, { agentSlug: slug, clientId });
       return {
@@ -1671,8 +1688,11 @@ export class FixtureDataSource implements DataSource {
     d.updatedAt = n;
     d.lockedBy = null;
     d.lockedUntil = null;
-    if (decision.action === 'approve') d.status = 'approved';
-    else if (decision.action === 'reject') {
+    if (decision.action === 'approve') {
+      d.status = 'approved';
+      // una modifica salvata prima resta un segnale di apprendimento
+      if (d.originalPayload != null && d.diff) fbType = 'edited';
+    } else if (decision.action === 'reject') {
       d.status = 'rejected';
       d.decisionReason = decision.reason.trim();
       verb = 'rifiutato';
@@ -1780,6 +1800,29 @@ export class FixtureDataSource implements DataSource {
       createdAt: this.now().toISOString(),
     });
     this.emit(wsId, 'drafts', 'memory');
+  }
+
+  async updateDraftPayload(wsId: Id, draftId: Id, payload: JsonValue): Promise<DraftView> {
+    await sleep(200);
+    const ws = this.ws(wsId);
+    const d = ws.drafts.find((x) => x.id === draftId);
+    if (!d) throw new DataError('not_found', 'Bozza non trovata.');
+    const v = this.draftView(ws, d);
+    if (!v.canDecide)
+      throw new DataError('forbidden', v.cannotDecideReason ?? 'Non puoi modificare questa bozza.');
+    if (d.status !== 'pending')
+      throw new DataError('conflict', 'Questa bozza è già stata decisa: il contenuto non si modifica.');
+    if (v.lockedByOther) throw new DataError('conflict', `${v.lockedByName} sta modificando questa bozza.`);
+    const me = this.me().userId;
+    d.originalPayload = d.originalPayload ?? d.payload;
+    d.payload = payload;
+    d.diff = diffPayloads(d.originalPayload, d.payload).unified || null;
+    d.updatedAt = this.now().toISOString();
+    // chi salva sta modificando: il lock si tiene (e si rinnova)
+    d.lockedBy = me;
+    d.lockedUntil = ts(this.now().getTime() + DRAFT_LOCK_SECONDS * 1000);
+    this.emit(wsId, 'drafts');
+    return this.draftView(ws, d);
   }
 
   async lockDraft(wsId: Id, draftId: Id, locked: boolean): Promise<void> {
@@ -1920,7 +1963,8 @@ export class FixtureDataSource implements DataSource {
     const ws = this.ws(wsId);
     this.roleIn(ws);
     this.chat(ws).markRead(this.me().userId, channel, upToMessageId ?? null, this.now().getTime());
-    this.emit(wsId, 'chat');
+    // un "letto" cambia solo i contatori di chi legge: niente avviso alle conversazioni e ai fumetti
+    this.emit(wsId, 'chatRead');
   }
 
   // ------------------------------------------------------------ Connessioni e costi

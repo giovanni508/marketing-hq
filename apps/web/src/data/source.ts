@@ -5,6 +5,7 @@ import type {
   ChatMessage,
   Client,
   JsonObject,
+  JsonValue,
   Lesson,
   MemberRole,
   MemoryEntry,
@@ -46,7 +47,9 @@ export type Topic =
   | 'clients'
   | 'settings'
   | 'memory'
-  | 'chat';
+  | 'chat'
+  /** I contatori dei non letti della persona collegata (un "letto" non avvisa gli altri). */
+  | 'chatRead';
 
 /**
  * Unico punto di accesso ai dati per la UI.
@@ -116,6 +119,11 @@ export interface DataSource {
   /** Azione manuale (`mcpOperations: []`) fatta a mano: chiude la bozza approvata come eseguita. */
   markDraftDone(workspaceId: Id, draftId: Id): Promise<DraftView>;
   voteDraft(workspaceId: Id, draftId: Id, vote: number): Promise<void>;
+  /**
+   * "Salva" senza approvare: aggiorna il contenuto di una bozza in attesa (stessi controlli di una decisione: chi non
+   * può decidere non salva, un altro che la sta modificando blocca) e tiene il lock di chi salva. Non cambia lo stato.
+   */
+  updateDraftPayload(workspaceId: Id, draftId: Id, payload: JsonValue): Promise<DraftView>;
   /** Lock morbido "Michele sta modificando": dura `DRAFT_LOCK_SECONDS` (90 s), va rinnovato mentre si scrive. */
   lockDraft(workspaceId: Id, draftId: Id, locked: boolean): Promise<void>;
 

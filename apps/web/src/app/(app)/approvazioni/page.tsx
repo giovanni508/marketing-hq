@@ -1,6 +1,6 @@
 'use client';
 
-import type { Draft } from '@hq/core/browser';
+import type { Draft, JsonValue } from '@hq/core/browser';
 import {
   AgentAvatar,
   Badge,
@@ -19,11 +19,14 @@ import { useEffect, useMemo, useState } from 'react';
 import { Boundary, LevelBadge, SkeletonRows } from '@/components/common';
 import { useToast } from '@/components/toast';
 import { WorkOrb } from '@/components/work-orb';
+import { ZenoPlan } from '@/components/zeno-plan';
 import { useDataSource, useQuery } from '@/data/provider';
-import type { DraftView } from '@/data/types';
+import { DataError, type DraftView } from '@/data/types';
 import { useApp } from '@/lib/app-context';
+import { clearDecidedSaved, readSaved, writeSaved } from '@/lib/draft-saved';
 import { dateTime, eur, relTime } from '@/lib/fmt';
 import { useMediaQuery, useNow } from '@/lib/hooks';
+import { isZenoPlan } from '@/lib/zeno-plan';
 
 const STATUS: Record<Draft['status'], { label: string; color: string }> = {
   pending: { label: 'In attesa', color: '#f1b855' },
@@ -35,13 +38,23 @@ const STATUS: Record<Draft['status'], { label: string; color: string }> = {
 };
 
 export default function ApprovazioniPage() {
-  const { workspaceId } = useApp();
+  const { workspaceId, session } = useApp();
   const q = useQuery(workspaceId, ['drafts', 'presence'], (d) => d.listDrafts(workspaceId as string), [
     workspaceId,
   ]);
   const [filter, setFilter] = useState('attesa');
   const [sel, setSel] = useState<string | null>(null);
   const wide = useMediaQuery('(min-width: 1024px)');
+
+  // una bozza decisa (da me o da altri) non ha più bisogno della copia locale della modifica
+  const userId = session?.userId ?? null;
+  useEffect(() => {
+    if (userId && q.data)
+      clearDecidedSaved(
+        userId,
+        q.data.map((v) => v.draft),
+      );
+  }, [userId, q.data]);
 
   // collegamento dalla chat: `?bozza=<id>` apre quella bozza (nel filtro giusto)
   const [deep, setDeep] = useState<string | null>(null);
@@ -337,53 +350,39 @@ function Preview({ draft, color }: { draft: Draft; color: string }) {
 }
 
 // ------------------------------------------------------------ dettaglio e decisioni
-/**
- * "Salva" senza approvare: il DataStore non ha ancora un'operazione per aggiornare il contenuto di una bozza in
- * attesa (solo `decide`), quindi la modifica resta sul browser di chi la scrive finché non approva o annulla.
- */
-const savedKey = (draftId: string) => `hq.draft-edit.${draftId}`;
-function readSaved(draftId: string): string | null {
-  try {
-    return window.localStorage.getItem(savedKey(draftId));
-  } catch {
-    return null;
-  }
-}
-function writeSaved(draftId: string, text: string | null) {
-  try {
-    if (text == null) window.localStorage.removeItem(savedKey(draftId));
-    else window.localStorage.setItem(savedKey(draftId), text);
-  } catch {
-    /* storage non disponibile: la modifica resta solo nella pagina */
-  }
-}
-
 function Detail({ v, onBack }: { v: DraftView; onBack?: () => void }) {
   const ds = useDataSource();
   const toast = useToast();
   const now = useNow();
-  const { workspaceId, role } = useApp();
+  const { workspaceId, role, session } = useApp();
+  const userId = session?.userId ?? null;
   const canVote = role != null && role !== 'viewer';
   const d = v.draft;
   const [mode, setMode] = useState<'view' | 'edit' | 'reject'>('view');
   const [text, setText] = useState(() => editableOf(d.payload));
-  const [hasSaved, setHasSaved] = useState(false);
+  // copia solo locale: esiste se il server non rispondeva al "Salva"
+  const [hasLocal, setHasLocal] = useState(false);
   const [reason, setReason] = useState('');
-  const [busy, setBusy] = useState<null | 'approve' | 'edit' | 'reject' | 'done'>(null);
+  const [busy, setBusy] = useState<null | 'approve' | 'edit' | 'reject' | 'done' | 'save'>(null);
   const [err, setErr] = useState<string | null>(null);
   const pending = d.status === 'pending';
-  const original = editableOf(d.payload);
+  // `original` è ciò che ha scritto l'agente; `current` è la versione sulla bozza (con l'eventuale modifica già salvata)
+  const original = editableOf(d.originalPayload ?? d.payload);
+  const current = editableOf(d.payload);
   const parts = useMemo(() => diffWords(original, text), [original, text]);
+  const dirty = text !== current;
   const changed = text !== original;
+  const savedOnServer = pending && d.originalPayload != null && current !== original;
 
-  // una modifica salvata prima (senza approvare) si riprende quando si riapre la bozza
+  // una copia locale (salvata quando il server non rispondeva) si riprende quando si riapre la bozza
   useEffect(() => {
-    const saved = readSaved(d.id);
+    if (!userId) return;
+    const saved = pending ? readSaved(userId, d.id) : null;
     if (saved != null && saved !== editableOf(d.payload)) {
       setText(saved);
-      setHasSaved(true);
-    }
-  }, [d.id, d.payload]);
+      setHasLocal(true);
+    } else if (!pending) writeSaved(userId, d.id, null);
+  }, [userId, d.id, d.payload, pending]);
 
   useEffect(() => {
     return () => {
@@ -417,9 +416,9 @@ function Detail({ v, onBack }: { v: DraftView; onBack?: () => void }) {
           throw new Error('Il testo non è un JSON valido: controlla virgole e virgolette.');
         }
         await ds.decideDraft(workspaceId, d.id, { action: 'edit', payload });
-        writeSaved(d.id, null);
-        setHasSaved(false);
       }
+      if (userId) writeSaved(userId, d.id, null);
+      setHasLocal(false);
       toast(
         kind === 'approve'
           ? 'Approvata. Alfred ne prende nota.'
@@ -431,6 +430,35 @@ function Detail({ v, onBack }: { v: DraftView; onBack?: () => void }) {
       setMode('view');
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Decisione non riuscita.');
+    } finally {
+      setBusy(null);
+    }
+  }
+  /** "Salva" senza approvare: la modifica va sulla bozza (la vedono tutti) e il blocco resta a chi scrive. */
+  async function save() {
+    if (!workspaceId) return;
+    setBusy('save');
+    setErr(null);
+    let payload: unknown;
+    try {
+      payload = payloadFrom(d.payload, text);
+    } catch {
+      setBusy(null);
+      setErr('Il testo non è un JSON valido: controlla virgole e virgolette.');
+      return;
+    }
+    try {
+      await ds.updateDraftPayload(workspaceId, d.id, payload as JsonValue);
+      if (userId) writeSaved(userId, d.id, null);
+      setHasLocal(false);
+      toast('Modifica salvata sulla bozza: resta in attesa di approvazione.', 'ok');
+    } catch (e) {
+      if (e instanceof DataError && e.code === 'offline' && userId) {
+        // il server non risponde: la modifica non si perde, resta su questo browser finché si riesce a salvare
+        writeSaved(userId, d.id, text);
+        setHasLocal(true);
+        toast('Il server non risponde: modifica tenuta solo sul tuo browser. Riprova a salvare.', 'error');
+      } else setErr(e instanceof Error ? e.message : 'Salvataggio non riuscito.');
     } finally {
       setBusy(null);
     }
@@ -606,37 +634,40 @@ function Detail({ v, onBack }: { v: DraftView; onBack?: () => void }) {
                   {busy === 'edit' ? <WorkOrb /> : null}
                   {busy === 'edit' ? 'Salvo…' : 'Salva e approva'}
                 </Button>
-                <Button
-                  variant="secondary"
-                  disabled={!changed || busy != null}
-                  onClick={() => {
-                    writeSaved(d.id, text);
-                    setHasSaved(true);
-                    toast('Modifica salvata sul tuo browser: la bozza resta in attesa.', 'ok');
-                  }}
-                >
-                  Salva sul browser
+                <Button variant="secondary" disabled={!dirty || busy != null} onClick={() => void save()}>
+                  {busy === 'save' ? <WorkOrb /> : null}
+                  {busy === 'save' ? 'Salvo…' : 'Salva'}
                 </Button>
                 <Button
                   variant="ghost"
+                  disabled={busy != null}
                   onClick={() => {
                     setMode('view');
-                    setText(original);
-                    writeSaved(d.id, null);
-                    setHasSaved(false);
+                    setText(current);
+                    if (userId) writeSaved(userId, d.id, null);
+                    setHasLocal(false);
                   }}
                 >
                   Annulla
                 </Button>
               </div>
               <p className="text-xs text-text-faint">
-                «Salva sul browser» tiene la modifica solo qui, senza approvare né inviarla al server; «Salva
-                e approva» la rende definitiva.
+                «Salva» tiene la modifica sulla bozza senza approvarla (la vedono tutti e il blocco resta
+                tuo); «Salva e approva» la rende definitiva.
               </p>
             </div>
           ) : (
             <>
-              <Preview draft={d} color={v.agent.color} />
+              {isZenoPlan(d) && workspaceId ? (
+                <ZenoPlan
+                  draft={d}
+                  workspaceId={workspaceId}
+                  clientName={v.client?.name ?? null}
+                  role={role}
+                />
+              ) : (
+                <Preview draft={d} color={v.agent.color} />
+              )}
               <McpCall draft={d} />
               {v.executionMode === 'manual' ? (
                 <ManualSteps v={v} busy={busy === 'done'} onDone={() => void markDone()} />
@@ -749,10 +780,16 @@ function Detail({ v, onBack }: { v: DraftView; onBack?: () => void }) {
                 </Button>
               </div>
             )}
-            {hasSaved && mode === 'view' && pending ? (
+            {savedOnServer && mode === 'view' ? (
               <p className="text-sm text-text-dim" role="status">
-                Hai una modifica salvata sul tuo browser: premi «Modifica» per riprenderla. «Approva» approva
-                la versione originale.
+                Questa bozza ha una modifica salvata e non ancora approvata: «Approva» approva la versione
+                salvata, «Modifica» la riprende.
+              </p>
+            ) : null}
+            {hasLocal && mode === 'view' && pending ? (
+              <p className="text-sm text-warn" role="status">
+                Hai una modifica tenuta solo su questo browser (il server non rispondeva): premi «Modifica» e
+                poi «Salva» per metterla sulla bozza.
               </p>
             ) : null}
             {!v.canDecide ? (

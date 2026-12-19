@@ -180,8 +180,10 @@ export async function handleEvents(req: Request, opts: { recheckMs?: number } = 
       send('ready', { workspaces: [...mine] });
       off = rt.hub.subscribe((m) => {
         if (m.workspaceId !== '*' && !mine.has(m.workspaceId)) return;
-        if (m.kind === 'topics') send('topics', { workspaceId: m.workspaceId, topics: m.topics });
-        else send('run_event', m.event);
+        if (m.kind === 'topics') {
+          if (m.userId && m.userId !== uid) return;
+          send('topics', { workspaceId: m.workspaceId, topics: m.topics });
+        } else send('run_event', m.event);
       });
       timers.push(setInterval(() => write(': ping\n\n'), 15_000));
       timers.push(

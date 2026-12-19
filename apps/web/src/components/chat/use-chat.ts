@@ -9,9 +9,12 @@ import { agentOf } from '@/lib/chat';
 
 /** Canali con non letti e menzioni (si ricarica a ogni messaggio e a ogni "letto"). */
 export function useChatChannels(workspaceId: Id | null) {
-  return useQuery(workspaceId, ['chat', 'clients'], (d) => d.listChatChannels(workspaceId as string), [
+  return useQuery(
     workspaceId,
-  ]);
+    ['chat', 'chatRead', 'clients'],
+    (d) => d.listChatChannels(workspaceId as string),
+    [workspaceId],
+  );
 }
 
 /** Totale dei non letti (voce "Chat" del menu). Un errore non rompe il menu: conta zero. */
