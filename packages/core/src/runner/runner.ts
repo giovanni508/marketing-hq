@@ -17,6 +17,8 @@ import {
   type HqEventOf,
   type HqEventType,
   type Id,
+  isActionActive,
+  isAutomationActive,
   type JsonObject,
   type JsonValue,
   type MetaConnectionProbe,
@@ -50,7 +52,7 @@ import { assertSocialStage, SocialFlowError, type SocialStage } from '../social/
 import type { HqStore } from '../store/extensions.ts';
 import { composeRunContext, type PlaybookProvider } from './context.ts';
 import { assertDraftPayload } from './draft-payload.ts';
-import { checkAgentOutput, isActionOpenInPhase1, parseHqOutput } from './output.ts';
+import { checkAgentOutput, parseHqOutput } from './output.ts';
 import {
   buildApprovedDraftSection,
   buildCritiquePrompt,
@@ -60,8 +62,10 @@ import {
   CRITIQUE_SYSTEM,
   MATERIALS_SUMMARY_SYSTEM,
   type MaterialText,
+  REVIEW_DATA_LIMITS,
   renderContext,
   renderExecutionContext,
+  reviewDataClipped,
   type TaskSpec,
 } from './prompt.ts';
 import { effectiveQualityRules, FORMAT_CRITERION, type QualityResult, runQualityCycle } from './quality.ts';
@@ -192,6 +196,7 @@ export class RunnerRefusal extends Error {
     | 'agent_off_for_client'
     | 'automation_unknown'
     | 'automation_not_active'
+    | 'action_not_active'
     | 'no_client'
     | 'meta_account_mismatch'
     | 'draft_not_executable'
@@ -205,17 +210,26 @@ export class RunnerRefusal extends Error {
 }
 
 /**
- * Un'automazione reale o di spesa "in arrivo" non si lancia, nemmeno a mano, anche se l'agente è attivo
- * (decisione 116b: la seconda ondata è attiva solo nelle automazioni di lettura e bozza). Le automazioni in arrivo
- * di lettura o bozza non toccano nulla fuori da HQ: restano lanciabili a mano come prima.
+ * Fase 1 (decisioni 119 e 120, una sola regola per lanciatore, Runner, scheduler ed evals): un'automazione si lancia
+ * solo se agente e automazione sono `active` nel manifest (`isAutomationActive`). Un'automazione "in arrivo" è
+ * rifiutata a qualunque livello: per `action`/`spend` toccherebbe il mondo reale; per `read`/`draft` non ha ancora
+ * rubrica ed evals validati, la UI la mostra "in arrivo" e lo scheduler non la programma (niente stato "spenta ma
+ * lanciabile a mano").
  */
 export function assertAutomationLaunchable(manifest: AgentManifest, automation: AutomationSpec): void {
-  if (automation.phase1 === 'active') return;
-  if (automation.level === 'action' || automation.level === 'spend')
-    throw new RunnerRefusal(
-      'automation_not_active',
-      `${manifest.name}: l'automazione "${automation.id}" è "in arrivo" (${automation.level === 'spend' ? 'spesa' : 'azione reale'}), non attiva in Fase 1`,
-    );
+  if (isAutomationActive(manifest, automation)) return;
+  throw new RunnerRefusal(
+    'automation_not_active',
+    `l'automazione "${automation.name}" di ${manifest.name} è "in arrivo" in Fase 1 (${
+      automation.level === 'spend'
+        ? 'spesa'
+        : automation.level === 'action'
+          ? 'azione reale'
+          : automation.level === 'draft'
+            ? 'bozza'
+            : 'lettura'
+    }): non si può lanciare`,
+  );
 }
 
 interface UsageAcc {
@@ -292,6 +306,11 @@ export class Runner {
         );
       assertAutomationLaunchable(manifest, automation);
     }
+    if (req.actionId && !isActionActive(manifest, req.actionId))
+      throw new RunnerRefusal(
+        'action_not_active',
+        `l'azione "${req.actionId}" di ${manifest.name} non è attiva in Fase 1: non si può lanciare`,
+      );
     // Esecuzione di una bozza approvata: stessa bozza, stesso agente, cliente e workspace; gate prima di tutto.
     let approved: Draft | null = null;
     let approvedAction: ActionSpec | null = null;
@@ -309,10 +328,10 @@ export class Runner {
           'draft_not_executable',
           'la bozza da eseguire non esiste o non è di questo agente, cliente e workspace',
         );
-      if (!isActionOpenInPhase1(manifest, approvedAction.id))
+      if (!isActionActive(manifest, approvedAction.id))
         throw new RunnerRefusal(
-          'automation_not_active',
-          `"${approvedAction.id}" appartiene a un'automazione in arrivo, non attiva in Fase 1: la bozza non si esegue`,
+          'action_not_active',
+          `l'azione "${approvedAction.name}" di ${manifest.name} non è attiva in Fase 1: la bozza non si esegue`,
         );
       // schema completo dell'azione, anche dentro `mcp` (es. status "PAUSED"): si fallisce chiusi prima di tutto
       try {
@@ -729,6 +748,8 @@ export class Runner {
         prompt: string;
         tools: string[];
         label: string;
+        /** Riceve il testo di ogni risultato di strumento (per mostrarlo poi al revisore). */
+        onToolResult?: (content: string) => void;
       }): Promise<string> => {
         const disallowedTools = tools.disallowed;
         if (signal.aborted) throw new Error('run interrotta (Stop)');
@@ -774,6 +795,7 @@ export class Runner {
                   : ({ kind: ev.isError ? 'error' : 'ok', definite: false, reason: '' } as ToolResultVerdict);
                 if (writeCalls.has(ev.toolUseId)) writeVerdicts.set(ev.toolUseId, verdict);
                 rememberExternal(ev.content);
+                input.onToolResult?.(ev.content);
                 const failed = verdict.kind === 'error';
                 await emit(
                   'tool_result',
@@ -854,13 +876,16 @@ export class Runner {
         level,
         agentSlug: manifest.id,
         automationId: automation?.id ?? null,
-        actions: manifest.actions,
+        // nel protocollo di consegna solo le azioni attive in Fase 1 (le altre farebbero rifare la consegna)
+        actions: manifest.actions.filter((a) => isActionActive(manifest, a.id)),
         selfAssessment: manifest.models.critique !== null,
         rubric: manifest.eval.rubric,
         minScore: rules.minScore,
+        rubricLevels: loaded.rubric ?? null,
       };
+      const parseOpts = { manifest };
       const inspect = (text: string) => {
-        const parsed = parseHqOutput(text);
+        const parsed = parseHqOutput(text, parseOpts);
         if ('issues' in parsed) return { issues: parsed.issues };
         const issues = checkAgentOutput(parsed.output, {
           manifest,
@@ -872,9 +897,26 @@ export class Runner {
         return { issues, skipCritique: parsed.output.status !== 'ok' || Boolean(approved) };
       };
 
+      // Revisore interno informato (decisione 118): rubrica con i descrittori dei livelli e gli stessi dati che ha visto
+      // l'agente (contesto, istruzioni del lancio, risultati degli strumenti di tutti i tentativi), sempre come dato.
+      const draftToolResults: string[] = [];
+      const seenToolResults = new Set<string>();
+      const collectToolResult = (content: string) => {
+        if (content.trim() === '' || seenToolResults.has(content)) return;
+        seenToolResults.add(content);
+        draftToolResults.push(content);
+      };
+      const reviewData = {
+        context: contextMarkdown,
+        instructions: approved ? '' : (req.instructions ?? ''),
+        toolResults: draftToolResults,
+      };
+
+      let clipNoted = false;
       quality = await runQualityCycle({
         rubric: manifest.eval.rubric,
         minScore: rules.minScore,
+        maxDeliverableChars: REVIEW_DATA_LIMITS.deliverable,
         // l'esecuzione non si ripete: un solo tentativo (un nuovo tentativo è una nuova presa in carico)
         maxAttempts: approved ? 1 : rules.maxAttempts,
         models: manifest.models,
@@ -887,16 +929,25 @@ export class Runner {
             prompt: buildDraftPrompt(contextMarkdown, task, revision),
             tools: allowedTools,
             label: attempt === 1 ? 'Bozza' : `Revisione (tentativo ${attempt})`,
+            onToolResult: collectToolResult,
           }),
-        critique: ({ attempt, model, deliverable }) =>
-          runPhase({
+        critique: async ({ attempt, model, deliverable }) => {
+          const clipped = reviewDataClipped(reviewData);
+          if (clipped.length > 0 && !clipNoted) {
+            clipNoted = true;
+            await emit('log', `Il revisore interno vede i dati della run tagliati: ${clipped.join('; ')}`, {
+              clipped,
+            });
+          }
+          return runPhase({
             phase: 'critique',
             model,
             system: CRITIQUE_SYSTEM,
-            prompt: buildCritiquePrompt(task, deliverable),
+            prompt: buildCritiquePrompt(task, deliverable, { data: reviewData }),
             tools: [],
             label: `Autocritica con la rubrica (tentativo ${attempt})`,
-          }),
+          });
+        },
         onAttempt: async (rec) => {
           await emit(
             'score',
@@ -907,6 +958,7 @@ export class Runner {
               attempt: rec.attempt,
               scores: rec.scores,
               issues: rec.issues,
+              evidence: rec.evidence ?? {},
               model: rec.model,
               passed: rec.passed,
             },
@@ -924,7 +976,13 @@ export class Runner {
           : '';
         const msg = `Qualità insufficiente dopo ${attempts} tentativi (criteri sotto ${rules.minScore}: ${quality.failedCriteria.join(', ')}). Nessuna consegna al Capo: serve un intervento sul prompt o sui materiali.${lastIssues}`;
         await emit('error', msg, {
-          attempts: quality.attempts.map((a) => ({ attempt: a.attempt, scores: a.scores, issues: a.issues })),
+          attempts: quality.attempts.map((a) => ({
+            attempt: a.attempt,
+            model: a.model,
+            scores: a.scores,
+            evidence: a.evidence ?? {},
+            issues: a.issues,
+          })),
         });
         const failedRun = await this.finish(run, startedAt, {
           status: 'failed',
@@ -946,9 +1004,10 @@ export class Runner {
       }
 
       // Consegna hq-output/1: già validata dal ciclo di qualità.
-      const parsed = parseHqOutput(quality.text);
+      const parsed = parseHqOutput(quality.text, parseOpts);
       if (!('output' in parsed)) throw new Error(`consegna non valida: ${parsed.issues.join('; ')}`);
       const output = parsed.output;
+      for (const note of parsed.notes ?? []) await emit('log', note);
       const delivered = await this.deliver({ req, ctx, manifest, run, output, emit, actor });
       await this.postChat(req, manifest.id, run.id, output, emit, externalTexts);
       await completeApproved(

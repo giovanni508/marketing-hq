@@ -5,6 +5,7 @@ import {
   type DriveLink,
   type EventBus,
   type Id,
+  isActionActive,
   type JsonValue,
   MAX_EXECUTION_ATTEMPTS,
 } from '../contracts/index.ts';
@@ -78,6 +79,13 @@ export class ApprovedActionExecutor {
     const action = agent?.manifest.actions.find((a) => a.id === draft.actionId);
     if (!agent || !action)
       throw new Error(`azione "${draft.actionId}" non nel manifest di ${draft.agentSlug}`);
+    // Fase 1: un'azione usata solo da automazioni "in arrivo" non si esegue, nemmeno con una bozza approvata
+    if (!isActionActive(agent.manifest, action.id))
+      throw new GateError({
+        allowed: false,
+        code: 'action_not_active',
+        reason: `l'azione "${action.name}" di ${agent.manifest.name} non è attiva in Fase 1: la bozza non si esegue`,
+      });
 
     // schema completo dell'azione sul payload approvato: fallisce chiuso, prima del gate e della presa in carico
     assertDraftPayload(action, draft.payload, 'esecuzione', {

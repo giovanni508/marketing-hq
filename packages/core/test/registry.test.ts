@@ -121,6 +121,32 @@ describe('manifest', () => {
     expect(msgs).toContain('manca prompt.md');
   });
 
+  it('legge i descrittori dei livelli di evals/rubrica.json; senza file nessuna rubrica, file sbagliato segnalato', () => {
+    const { agentsDir } = setup();
+    expect(loadManifests(agentsDir).agents[0]?.rubric).toBeUndefined();
+    const m = JSON.parse(readFileSync(join(agentsDir, 'clark-kent', 'agent.json'), 'utf8')) as {
+      eval: { rubric: Array<{ id: string }> };
+    };
+    const criteri = Object.fromEntries(
+      m.eval.rubric.map((c) => [c.id, { '1': `pessimo ${c.id}`, '5': `eccellente ${c.id}` }]),
+    );
+    mkdirSync(join(agentsDir, 'clark-kent', 'evals'));
+    const file = join(agentsDir, 'clark-kent', 'evals', 'rubrica.json');
+    writeFileSync(file, JSON.stringify({ agente: 'clark-kent', soglia: 4.5, nota: 'nota', criteri }));
+    const loaded = loadManifests(agentsDir);
+    expect(loaded.problems).toEqual([]);
+    const first = m.eval.rubric[0]?.id as string;
+    expect(loaded.agents[0]?.rubric?.criteri[first]?.['5']).toBe(`eccellente ${first}`);
+    expect(loaded.agents[0]?.rubric?.nota).toBe('nota');
+
+    const { [first]: _tolto, ...meno } = criteri;
+    writeFileSync(file, JSON.stringify({ agente: 'clark-kent', soglia: 4.5, criteri: meno }));
+    const wrong = loadManifests(agentsDir);
+    expect(wrong.agents.map((a) => a.manifest.id)).toContain('clark-kent');
+    expect(wrong.agents[0]?.rubric).toBeUndefined();
+    expect(wrong.problems.map((x) => x.message).join('\n')).toMatch(/rubrica\.json: criteri/);
+  });
+
   it('una cartella agents inesistente non è un errore', () => {
     expect(loadManifests(join(tmpdir(), 'non-esiste-hq'))).toEqual({ agents: [], problems: [] });
   });

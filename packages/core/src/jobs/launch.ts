@@ -58,6 +58,7 @@ export class AgentLauncher {
         'automation_unknown',
         `automazione "${req.automationId}" non nel manifest di ${manifest.name}`,
       );
+    // Fase 1 (decisioni 119 e 120): un'automazione "in arrivo" non si accoda; il Runner la rifiuta comunque
     if (automation) assertAutomationLaunchable(manifest, automation);
 
     const payload: JsonObject = {};

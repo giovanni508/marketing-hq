@@ -158,7 +158,8 @@ describe('lancio: accoda il job e restituisce lo stato "in coda"', () => {
     await w.capo.drafts.decide(d.id, { status: 'approved' });
     const exec = await runner.launch({ ...base, automationId: null, approvedDraftId: d.id }).catch((e) => e);
     expect(exec).toBeInstanceOf(RunnerRefusal);
-    expect(exec.code).toBe('automation_not_active');
+    // l'azione è chiusa perché solo automazioni in arrivo la usano (isActionActive): codice dell'azione
+    expect(exec.code).toBe('action_not_active');
     expect(executor.calls).toHaveLength(0);
     expect(await w.capo.drafts.get(d.id)).toMatchObject({ status: 'approved', executionAttempts: 0 });
   });

@@ -149,6 +149,19 @@ export const RubricCriterion = z.object({
 });
 export type RubricCriterion = z.infer<typeof RubricCriterion>;
 
+/**
+ * Descrittori dei livelli 1–5 della rubrica (`agents/<slug>/evals/rubrica.json`, contratti 1.3): li usano il
+ * revisore interno del runner (fase `critique`) e l'evaluatore degli evals, così giudicano con la stessa scala.
+ * `criteri` ha per chiave l'id del criterio del manifest e per valore i descrittori ("1".."5").
+ */
+export const AgentRubricFile = z.object({
+  agente: z.string(),
+  soglia: z.number().min(1).max(5),
+  nota: z.string().optional(),
+  criteri: z.record(z.string(), z.record(z.string(), z.string())),
+});
+export type AgentRubricFile = z.infer<typeof AgentRubricFile>;
+
 /** Soglia minima su ogni criterio perché una consegna arrivi al Capo. */
 export const MIN_RUBRIC_SCORE = 4.5;
 /** Tentativi massimi del ciclo bozza → autocritica → revisione. */
@@ -233,3 +246,26 @@ export const AgentManifest = z
   });
 export type AgentManifest = z.infer<typeof AgentManifest>;
 export type AgentManifestInput = z.input<typeof AgentManifest>;
+
+/** Un'automazione si lancia in Fase 1 solo se l'agente e l'automazione sono `active` nel manifest. */
+export function isAutomationActive(
+  manifest: Pick<AgentManifest, 'phase1'>,
+  automation: Pick<AutomationSpec, 'phase1'> | null | undefined,
+): boolean {
+  return manifest.phase1 === 'active' && automation?.phase1 === 'active';
+}
+
+/**
+ * Un'azione è attiva in Fase 1 se l'agente è attivo e almeno un'automazione attiva la usa (`actionId`); un'azione
+ * che nessuna automazione dichiara segue l'agente. Un'azione usata solo da automazioni "in arrivo" (es. gli SMS di
+ * `natasha-romanoff.solleciti-insoluti`) non si lancia, non diventa bozza e non si esegue.
+ */
+export function isActionActive(
+  manifest: Pick<AgentManifest, 'phase1' | 'actions' | 'automations'>,
+  actionId: string,
+): boolean {
+  if (manifest.phase1 !== 'active') return false;
+  if (!manifest.actions.some((a) => a.id === actionId)) return false;
+  const users = manifest.automations.filter((a) => a.actionId === actionId);
+  return users.length === 0 || users.some((a) => a.phase1 === 'active');
+}

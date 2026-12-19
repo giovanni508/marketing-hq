@@ -50,9 +50,9 @@ describe('Catalogo agenti', () => {
     expect(get('oliver-queen')).toMatchObject({ draft: 'sonnet', critique: 'opus' });
   });
 
-  it('in Fase 1 sono attivi solo i 3 pilota più Victor Stone e Alfred', () => {
-    expect([...PHASE1_ACTIVE_AGENTS].sort()).toEqual(
-      ['alfred', 'charles-xavier', 'clark-kent', 'tony-stark', 'victor-stone'].sort(),
+  it('in Fase 1 sono attivi almeno i 3 pilota più Victor Stone e Alfred (lo stato viene dai manifest)', () => {
+    expect(PHASE1_ACTIVE_AGENTS).toEqual(
+      expect.arrayContaining(['alfred', 'charles-xavier', 'clark-kent', 'tony-stark', 'victor-stone']),
     );
   });
 });
@@ -77,9 +77,9 @@ describe('Catalogo automazioni', () => {
       ).toBe(true);
   });
 
-  it('attive in Fase 1: le ★ più 73 e 75 di Alfred', () => {
+  it('attive in Fase 1: almeno le ★ più 73 e 75 di Alfred (lo stato viene dai manifest)', () => {
     const active = AUTOMATION_CATALOG.filter((a) => a.phase1 === 'active').map((a) => a.number);
-    expect(active).toEqual([5, 6, 7, 8, 9, 42, 43, 44, 45, 54, 55, 56, 71, 73, 75]);
+    expect(active).toEqual(expect.arrayContaining([5, 6, 7, 8, 9, 42, 43, 44, 45, 54, 55, 56, 71, 73, 75]));
   });
 
   it('i trigger after_approval puntano ad automazioni esistenti', () => {

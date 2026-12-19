@@ -106,12 +106,8 @@ const ONDATA_2 = [
   'diana-prince',
   'natasha-romanoff',
 ];
-/**
- * Il catalogo di `packages/core` (fuori dal perimetro del prompt-engineer) dice ancora "in arrivo" per la seconda
- * ondata: la UI e il seed del DB leggono lì, il runner e lo scheduler leggono i manifest. Finché l'architetto non
- * lo allinea, per questi agenti e automazioni il confronto con il catalogo accetta entrambi i valori; poi si toglie.
- */
-const catalogoDaAllineare = (agentSlug: string) => ONDATA_2.includes(agentSlug);
+// Lo stato di Fase 1 del catalogo viene dai manifest (`packages/core/src/catalog/phase1.ts`, decisione 119): il confronto
+// qui sotto è esatto per tutti gli agenti, seconda ondata compresa.
 
 const PILOTS = ['tony-stark', 'clark-kent', 'charles-xavier'];
 /** Agenti attivi in Fase 1 con rubrica ed evals: i tre pilota più gli agenti di sistema. */
@@ -139,8 +135,7 @@ describe('Manifest degli agenti', () => {
       expect(m.color.toUpperCase()).toBe(c.color.toUpperCase());
       expect(m.station).toBe(c.station.slug);
       expect(m.models, c.slug).toEqual(c.models);
-      if (catalogoDaAllineare(c.slug)) expect(m.phase1, c.slug).toBe('active');
-      else expect(m.phase1, c.slug).toBe(c.phase1);
+      expect(m.phase1, c.slug).toBe(c.phase1);
       expect(m.output.folder, c.slug).toBe(c.outputFolder);
     }
   });
@@ -204,12 +199,7 @@ describe('Automazioni nei manifest', () => {
   it('attive in Fase 1 esattamente quelle previste, tutte le altre "in arrivo"', () => {
     const active = all.filter((x) => x.a.phase1 === 'active').map((x) => x.a.id);
     expect([...active].sort()).toEqual(EXPECTED_ACTIVE);
-    for (const { agent, a } of all) {
-      const catalog = CATALOG_BY_ID.get(a.id)?.phase1;
-      if (catalogoDaAllineare(agent) && a.phase1 === 'active')
-        expect(['active', 'coming_soon'], a.id).toContain(catalog);
-      else expect(a.phase1, a.id).toBe(catalog);
-    }
+    for (const { a } of all) expect(a.phase1, a.id).toBe(CATALOG_BY_ID.get(a.id)?.phase1);
     for (const { a } of all) if (a.phase1 === 'coming_soon') expect(a.defaultEnabled, a.id).toBe(false);
   });
 

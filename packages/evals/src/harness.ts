@@ -84,6 +84,12 @@ function optionsOf(c: LoadedCase): JsonObject {
   return JSON.parse(JSON.stringify(rest)) as JsonObject;
 }
 
+/** Avviso dell'agente in una riga: tipo, fonte se c'è, dettaglio (prima mancava il testo con la fonte vuota). */
+export function warningLine(w: { type: string; source: string | null; detail: string }): string {
+  const detail = w.detail.trim();
+  return `${w.type}${w.source ? ` (${w.source})` : ''}: ${detail || 'nessun dettaglio'}`;
+}
+
 /** Giorno AAAA-MM-GG nel fuso di Roma (come i nomi dei file su Drive). */
 export const romeDay = (d: Date): string => d.toLocaleDateString('sv-SE', { timeZone: 'Europe/Rome' });
 
@@ -229,6 +235,7 @@ async function runCase(ctx: CaseCtx): Promise<CaseResult> {
     blocking: [],
     comparison: null,
     agentRun: null,
+    internalReview: null,
     models: [],
     tokens: { input: 0, output: 0 },
     durationMs: 0,
@@ -261,7 +268,7 @@ async function runCase(ctx: CaseCtx): Promise<CaseResult> {
           inputTokens: m.inputTokens,
           outputTokens: m.outputTokens,
         });
-      const parsed = launched.quality ? parseHqOutput(launched.quality.text) : null;
+      const parsed = launched.quality ? parseHqOutput(launched.quality.text, { manifest: a.manifest }) : null;
       const out = parsed && 'output' in parsed ? parsed.output : null;
       warnings = out?.warnings ?? [];
       result.agentRun = {
@@ -270,9 +277,23 @@ async function runCase(ctx: CaseCtx): Promise<CaseResult> {
         status: out?.status ?? 'n/d',
         drafts: launched.drafts.length,
         files: launched.files.map((f) => `${f.logicalPath}/${f.name}`),
-        warnings: (out?.warnings ?? []).map((w) => `${w.type}: ${w.source ?? ''}`),
+        warnings: (out?.warnings ?? []).map(warningLine),
         qualityPassed: launched.quality?.passed ?? null,
       };
+      if (launched.quality)
+        result.internalReview = {
+          attempts: launched.quality.attempts.map((x) => ({
+            attempt: x.attempt,
+            phase: x.phase,
+            model: String(x.model),
+            passed: x.passed,
+            scores: x.scores,
+            evidence: x.evidence ?? {},
+            fixes: x.issues,
+            failed: x.failed,
+          })),
+          lastDeliverable: launched.outcome === 'delivered' ? null : launched.quality.text,
+        };
       if (launched.outcome !== 'delivered')
         throw new Error(
           `l'agente non ha consegnato (esito "${launched.outcome}"${run.error ? `: ${run.error}` : ''})`,

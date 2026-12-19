@@ -229,17 +229,28 @@ describe('Runner: consegna', () => {
 
   it('un lancio di sola lettura non crea bozze; un lancio senza cartella Drive collegata non fallisce', async () => {
     const report = out({
-      automationId: 'clark-kent.report-settimanale',
+      automationId: 'clark-kent.report-manuale',
       drafts: [],
       summary: 'Reputazione stabile',
       report: { title: 'Report reputazione', folder: null, format: 'md', content: '# Report\nStabile.' },
     });
     const executor = new FakeExecutor(responder([GOOD], undefined, [report]));
-    const result = await launch(makeRunner(executor), { automationId: 'clark-kent.report-settimanale' });
-    // l'automazione è "coming_soon" ma il lancio manuale di un'automazione del manifest è consentito
+    const result = await launch(makeRunner(executor), { automationId: 'clark-kent.report-manuale' });
     expect(result.outcome).toBe('delivered');
     expect(result.draft).toBeNull();
     expect(result.run.status).toBe('succeeded');
+  });
+});
+
+describe('Runner: Fase 1', () => {
+  it('un’automazione "in arrivo" non parte nemmeno con un lancio manuale: nessuna run, nessuna chiamata a Claude', async () => {
+    const executor = new FakeExecutor(responder([GOOD]));
+    const err = await launch(makeRunner(executor), { automationId: 'clark-kent.report-settimanale' }).catch(
+      (e) => e,
+    );
+    expect(err).toBeInstanceOf(RunnerRefusal);
+    expect(err.code).toBe('automation_not_active');
+    expect(executor.calls).toHaveLength(0);
   });
 });
 
@@ -657,7 +668,7 @@ describe('Runner: formato di consegna hq-output/1', () => {
     w.drive.createRoot('HQ Sales Process', '1WorkspaceRootFolder0000');
     await w.capo.workspaces.updateSettings(WS, { driveRootFolderId: '1WorkspaceRootFolder0000' });
     const report = out({
-      automationId: 'clark-kent.report-settimanale',
+      automationId: 'clark-kent.report-manuale',
       drafts: [],
       summary: 'Briefing pronto',
       report: {
@@ -669,7 +680,7 @@ describe('Runner: formato di consegna hq-output/1', () => {
     });
     const r = await launch(makeRunner(new FakeExecutor(responder([GOOD], undefined, [report]))), {
       clientId: null,
-      automationId: 'clark-kent.report-settimanale',
+      automationId: 'clark-kent.report-manuale',
     });
     expect(r.outcome).toBe('delivered');
     expect(r.files).toHaveLength(1);

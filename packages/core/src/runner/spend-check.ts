@@ -241,6 +241,41 @@ const EXTRACTORS: Record<string, (p: Record<string, unknown>, action: ActionSpec
   },
 };
 
+/**
+ * Servizio, modello e quantità di una bozza di spesa letti dal payload (stesse regole dei controlli sul costo), nell'unità
+ * dell'azione (`cost.unit`): servono a ricavare un `costEstimate` incompleto. Null se l'azione non ha estrattore,
+ * se le voci usano servizi o modelli diversi o se l'unità non è ricavabile.
+ */
+export function spendQuantity(
+  action: Pick<ActionSpec, 'id' | 'cost'>,
+  payload: JsonValue,
+): { service: string | null; model: string | null; quantity: number } | null {
+  const extract = EXTRACTORS[action.id];
+  const unit = action.cost?.unit;
+  if (!extract || !unit || !isObj(payload)) return null;
+  const voices = extract(payload, action as ActionSpec).voices.filter((v) => v.model !== null);
+  if (voices.length === 0) return null;
+  const services = new Set(voices.map((v) => v.service).filter(Boolean));
+  const models = new Set(voices.map((v) => v.model).filter(Boolean));
+  const per = (v: Voice): number | null => {
+    if (unit === 'image') return v.kind === 'image' ? (v.count ?? 1) : null;
+    if (unit === 'video_second') return v.kind === 'video' ? (v.durationSeconds ?? null) : null;
+    if (unit === 'character') return v.kind === 'speech' ? (v.characters ?? null) : null;
+    return null;
+  };
+  let quantity = 0;
+  for (const v of voices) {
+    const q = per(v);
+    if (q == null || !Number.isFinite(q)) return null;
+    quantity += q;
+  }
+  return {
+    service: services.size === 1 ? ([...services][0] as string) : null,
+    model: models.size === 1 ? ([...models][0] as string) : null,
+    quantity,
+  };
+}
+
 /** Azioni con controlli sul contenuto (per i test e la documentazione). */
 export const SEMANTIC_ACTIONS = ['ribilanciamento-budget', ...Object.keys(EXTRACTORS)] as const;
 
