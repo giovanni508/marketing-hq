@@ -18,7 +18,8 @@ CELL_W, CELL_H = 760, 1040
 def shots(tmp):
     out = {}
     for cid in CAST:
-        cfg = json.load(open(os.path.join(ROOT, "characters", f"{cid}.json"), encoding="utf-8"))
+        import charcfg
+        cfg = charcfg.load(cid)
         scn = rc.open_character(cid)
         rc.stage(scn, CELL_W, CELL_H, bg_hex="#ECEAF0", line_px=4.0, use_freestyle=True, cid=cid, samples=32)
         dur = bpy.data.actions["celebrate"].frame_range[1] / 30.0

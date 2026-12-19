@@ -49,7 +49,8 @@ def characters_by_agent():
     cdir = os.path.join(ROOT, "characters")
     for f in sorted(os.listdir(cdir)):
         if f.endswith(".json"):
-            c = json.load(open(os.path.join(cdir, f), encoding="utf-8"))
+            import charcfg
+            c = charcfg.load(os.path.splitext(f)[0])
             res[c["agent"]] = dict(id=c["id"], name=c["name"], tier=c.get("tier", "full"))
     return res
 
