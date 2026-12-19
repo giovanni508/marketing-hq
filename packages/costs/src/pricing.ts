@@ -1,3 +1,4 @@
+import type { SpendPricer } from '@hq/core';
 import raw from '../data/pricelist.json' with { type: 'json' };
 
 export type GenerationKind = 'image' | 'video' | 'audio' | 'speech' | 'message';
@@ -134,3 +135,20 @@ export function estimateCost(req: GenerationRequest, list: PriceList = PRICE_LIS
     listedKind: entry.kind,
   };
 }
+
+/**
+ * Listino per il controllo delle bozze di spesa del core (`SpendPricer`): ricalcola il costo da modello e quantità.
+ * `eur: null` se il modello non è nel listino o è a crediti (Higgsfield): la stima è sconosciuta e serve la conferma
+ * del Capo.
+ */
+export const listinoSpendPricer: SpendPricer = (q) => {
+  const est = estimateCost({
+    service: q.service,
+    model: q.model,
+    kind: q.kind,
+    ...(q.count !== undefined ? { count: q.count } : {}),
+    ...(q.durationSeconds !== undefined ? { durationSeconds: q.durationSeconds } : {}),
+    ...(q.characters !== undefined ? { characters: q.characters } : {}),
+  });
+  return { eur: est.costEur, unverified: est.needsVerification };
+};

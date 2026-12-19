@@ -1,0 +1,80 @@
+{
+  "id": "dario",
+  "name": "Dario",
+  "title": "Dario — Budget annunci",
+  "subtitle": "supereroe originale",
+  "agent": "oliver-queen",
+  "station": "station_13",
+  "tier": "portrait",
+  "color": "#C8F155",
+  "skin": "#EBC3A2",
+  "face": {
+    "lash_flicks": 0,
+    "lash_scale": 0.8,
+    "brow_th": 1.25
+  },
+  "eyes": {
+    "iris": "#3A6A9A",
+    "iris_glow": "#8CC4F2",
+    "pupil": "#0E1A28",
+    "sclera": "#F8F3EC"
+  },
+  "hair": {
+    "style": "rt_top_knot",
+    "color": "#6E3426",
+    "accent": "#8E4A36",
+    "ring": "#A05A40"
+  },
+  "hero": {
+    "main": "#C8F155",
+    "secondary": "#2F6FD6",
+    "cream": "#FAFDF0",
+    "glow": "#A8D4FF",
+    "dark": "#22304A",
+    "emblem_z": 0.492
+  },
+  "emblem": "mixer_fader",
+  "gloves": {
+    "color": "#22304A"
+  },
+  "outfit": {
+    "top": {
+      "type": "hero_suit"
+    },
+    "bottom": {
+      "type": "hero_suit_legs",
+      "covers_legs": true
+    },
+    "shoes": {
+      "type": "hero_boot"
+    },
+    "extras": [
+      {
+        "type": "utility_belt"
+      },
+      {
+        "type": "gauntlets"
+      }
+    ]
+  },
+  "headwear": [],
+  "prop": {
+    "type": "rt_holo_piggy",
+    "hand": "R"
+  },
+  "pose": "hold_R",
+  "expression": {
+    "happy": 0.35
+  },
+  "chips": [
+    "salvadanaio olografico",
+    "chignon alto",
+    "emblema cursori"
+  ],
+  "avoid": [
+    "arco e frecce",
+    "cappuccio verde",
+    "pizzetto",
+    "mascherina verde"
+  ]
+}

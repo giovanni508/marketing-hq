@@ -1,0 +1,87 @@
+{
+  "id": "vera",
+  "name": "Vera",
+  "title": "Vera — Preventivi e fatture",
+  "subtitle": "supereroe originale",
+  "agent": "natasha-romanoff",
+  "station": "station_11",
+  "tier": "portrait",
+  "color": "#F15587",
+  "skin": "#F1CDB5",
+  "face": {
+    "lash_scale": 1.0
+  },
+  "eyes": {
+    "iris": "#4E7A5A",
+    "iris_glow": "#9FD8A8",
+    "pupil": "#14261A",
+    "sclera": "#F8F3EC"
+  },
+  "hair": {
+    "style": "rt_bob",
+    "color": "#2D3557",
+    "accent": "#4A5584",
+    "shadow_tint": [
+      0.62,
+      0.58,
+      0.86
+    ],
+    "ring": "#5A6699"
+  },
+  "hero": {
+    "main": "#F15587",
+    "secondary": "#F3E3C3",
+    "cream": "#FFF7EC",
+    "glow": "#FFE9B8",
+    "dark": "#3A2430",
+    "emblem_z": 0.492
+  },
+  "emblem": "receipt_check",
+  "gloves": {
+    "color": "#3A2430"
+  },
+  "outfit": {
+    "top": {
+      "type": "hero_suit"
+    },
+    "bottom": {
+      "type": "hero_suit_legs",
+      "covers_legs": true
+    },
+    "shoes": {
+      "type": "hero_boot"
+    },
+    "extras": [
+      {
+        "type": "utility_belt"
+      },
+      {
+        "type": "gauntlets"
+      }
+    ]
+  },
+  "headwear": [
+    {
+      "type": "rt_pen_ear"
+    }
+  ],
+  "prop": {
+    "type": "rt_holo_invoice",
+    "hand": "L"
+  },
+  "pose": "hold_L",
+  "expression": {
+    "happy": 0.35
+  },
+  "chips": [
+    "penna",
+    "fattura olografica",
+    "emblema ricevuta"
+  ],
+  "avoid": [
+    "capelli rossi",
+    "tuta nera aderente",
+    "clessidre",
+    "manganelli"
+  ]
+}

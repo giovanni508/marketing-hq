@@ -10,7 +10,7 @@ import { useToast } from '../toast';
 import { Cave2D } from './cave-2d';
 import { Console, Feed, StationCard, TeamOnline, WallTiles } from './hud';
 import { buildSlots } from './layout';
-import { REASON_TEXT, useCaveMode } from './use-cave-mode';
+import { QUALITY_LABEL, type QualityPref, REASON_TEXT, useCaveMode, useCaveQuality } from './use-cave-mode';
 
 const CaveScene = dynamic(() => import('./cave-scene'), {
   ssr: false,
@@ -23,6 +23,7 @@ export function CaveView() {
   const { workspaceId, clientId } = useApp();
   const toast = useToast();
   const { state: modeState, choose, fallback } = useCaveMode();
+  const q3d = useCaveQuality();
   const phone = useMediaQuery('(max-width: 767px)');
   const [selected, setSelected] = useState<string | null>(null);
   const q = useQuery(
@@ -44,12 +45,12 @@ export function CaveView() {
         aria-busy="true"
         aria-label="Caricamento della Caverna"
       >
-        <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-5">
+        <div className="grid grid-cols-2 gap-2.5 min-[820px]:grid-cols-5">
           {[0, 1, 2, 3, 4].map((i) => (
             <Skeleton key={i} className="h-[74px]" />
           ))}
         </div>
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="grid grid-cols-1 gap-4 min-[1360px]:grid-cols-[minmax(0,1fr)_340px]">
           <Skeleton className="h-[560px]" />
           <Skeleton className="h-[560px]" />
         </div>
@@ -71,10 +72,11 @@ export function CaveView() {
   return (
     <div className="flex flex-col gap-4">
       <WallTiles wall={snap.wall} />
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+      {/* sotto i 1360 px la colonna del team va sotto la scena: tra ~1000 e ~1200 px la scena ha tutta la larghezza */}
+      <div className="grid grid-cols-1 gap-4 min-[1360px]:grid-cols-[minmax(0,1fr)_340px]">
         <div className="min-w-0">
           {mode === '3d' ? (
-            <div className="relative isolate h-[clamp(520px,calc(100dvh-20.5rem),800px)] overflow-hidden rounded-ink border-2 border-ink bg-cave-deep shadow-ink">
+            <div className="@container relative isolate h-[clamp(500px,calc(100dvh-20.5rem),800px)] overflow-hidden rounded-ink border-2 border-ink bg-cave-deep shadow-ink">
               <CaveScene
                 stations={snap.stations}
                 offForClient={off}
@@ -82,15 +84,18 @@ export function CaveView() {
                 selected={selected}
                 onSelect={setSelected}
                 wall={snap.wall}
+                quality={q3d.quality}
+                onDecline={q3d.pref === 'auto' ? q3d.decline : undefined}
                 onSlow={
-                  modeState.forced
+                  modeState.forced || q3d.pref !== 'auto'
                     ? undefined
                     : () => {
                         fallback('lento');
                         toast('Il 3D andava a scatti: sono passato alla vista 2D.', 'info');
                       }
                 }
-                onLost={() => fallback('webgl')}
+                onLost={() => fallback('perso')}
+                onError={() => fallback('scena')}
               />
               <ul className="sr-only" aria-label="Postazioni">
                 {slots.map((s) => {
@@ -105,12 +110,12 @@ export function CaveView() {
                 })}
               </ul>
               <div className="pointer-events-none absolute inset-x-3 bottom-3 z-10 flex flex-col items-center gap-2 sm:inset-x-4 sm:bottom-4">
-                <div className="pointer-events-auto w-full max-w-3xl">
+                <div className="pointer-events-auto w-full max-w-4xl">
                   <Console snap={snap} />
                 </div>
               </div>
               {card ? (
-                <div className="absolute right-3 top-3 z-10 w-[min(24rem,calc(100%-1.5rem))] sm:right-4 sm:top-4">
+                <div className="absolute right-3 top-3 z-10 w-[clamp(15.5rem,46cqw,24rem)] sm:right-4 sm:top-4">
                   {card}
                 </div>
               ) : null}
@@ -129,7 +134,7 @@ export function CaveView() {
               />
             </div>
           ) : (
-            <div className="relative h-[clamp(520px,calc(100dvh-20.5rem),800px)]">
+            <div className="@container relative h-[clamp(500px,calc(100dvh-20.5rem),800px)]">
               <Cave2D
                 variant="ring"
                 stations={snap.stations}
@@ -139,12 +144,12 @@ export function CaveView() {
                 onSelect={setSelected}
               >
                 <div className="absolute inset-x-3 bottom-3 z-10 flex justify-center sm:inset-x-4 sm:bottom-4">
-                  <div className="w-full max-w-3xl">
+                  <div className="w-full max-w-4xl">
                     <Console snap={snap} />
                   </div>
                 </div>
                 {card ? (
-                  <div className="absolute right-3 top-3 z-10 w-[min(24rem,calc(100%-1.5rem))] sm:right-4 sm:top-4">
+                  <div className="absolute right-3 top-3 z-10 w-[clamp(15.5rem,46cqw,24rem)] sm:right-4 sm:top-4">
                     {card}
                   </div>
                 ) : null}
@@ -157,16 +162,36 @@ export function CaveView() {
                 {reason ?? 'Vista 3D: clicca una postazione per avvicinarti.'} Al centro i tre agenti attivi,
                 ai lati quelli di sistema; le postazioni oscurate sono in arrivo o spente per il cliente.
               </span>
-              <Button size="sm" variant="ghost" onClick={() => choose(mode === '3d' ? '2d' : '3d')}>
-                {mode === '3d' ? 'Passa alla vista 2D' : 'Prova la vista 3D'}
-              </Button>
+              <div className="flex items-center gap-2">
+                {mode === '3d' ? (
+                  <label className="flex items-center gap-1.5">
+                    <span>Qualità 3D</span>
+                    <select
+                      value={q3d.pref}
+                      onChange={(e) => q3d.choose(e.target.value as QualityPref)}
+                      className="h-8 rounded-ink border-2 border-ink bg-cave-deep px-2 text-xs text-text"
+                    >
+                      {(['auto', 'alta', 'media', 'bassa'] as const).map((k) => (
+                        <option key={k} value={k}>
+                          {k === 'auto'
+                            ? `${QUALITY_LABEL.auto} (${QUALITY_LABEL[q3d.quality]})`
+                            : QUALITY_LABEL[k]}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ) : null}
+                <Button size="sm" variant="ghost" onClick={() => choose(mode === '3d' ? '2d' : '3d')}>
+                  {mode === '3d' ? 'Passa alla vista 2D' : 'Prova la vista 3D'}
+                </Button>
+              </div>
             </div>
           ) : null}
         </div>
-        <div className="flex min-h-0 flex-col gap-4 lg:max-h-[calc(clamp(520px,calc(100dvh-20.5rem),800px)+2rem)]">
+        <div className="grid min-h-0 grid-cols-1 gap-4 sm:grid-cols-2 min-[1360px]:flex min-[1360px]:max-h-[calc(clamp(500px,calc(100dvh-20.5rem),800px)+2rem)] min-[1360px]:flex-col">
           <TeamOnline team={snap.team} />
           <div className="flex min-h-0 flex-1">
-            <div className="flex min-h-0 w-full flex-col [&>section]:min-h-0 [&>section]:flex-1">
+            <div className="flex max-h-80 min-h-0 w-full flex-col min-[1360px]:max-h-none [&>section]:min-h-0 [&>section]:flex-1">
               <Feed feed={snap.feed} />
             </div>
           </div>

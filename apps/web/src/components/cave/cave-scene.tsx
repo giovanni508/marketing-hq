@@ -1,14 +1,18 @@
 'use client';
 
-import { Html, PerformanceMonitor, Sparkles, useGLTF } from '@react-three/drei';
+import { Html, PerformanceMonitor, Sparkles, useGLTF, useTexture } from '@react-three/drei';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { Bloom, EffectComposer, ToneMapping } from '@react-three/postprocessing';
+import { ToneMappingMode } from 'postprocessing';
 import { Component, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
+import caveParams from '@/data/generated/cave-params.json' with { type: 'json' };
 import stationMap from '@/data/generated/stations.json' with { type: 'json' };
 import type { AgentAnimState, AgentStation, WallMetrics } from '@/data/types';
 import { useAssetExists } from '@/lib/hooks';
 import { GlbAgent } from './agent-glb';
+import { createCaveEnvironment } from './environment';
 import {
   createLiveScreen,
   type LiveScreen,
@@ -20,7 +24,8 @@ import {
   paintStation,
   quadAspect,
 } from './screens';
-import { convertMaterials, createToonMaterial, disposeAll, mergeStatic } from './toon';
+import { convertMaterials, createToonMaterial, disposeAll, mergeByMaterial } from './toon';
+import type { Quality } from './use-cave-mode';
 
 /**
  * Caverna 3D (React Three Fiber) sul contratto di assets/3d/README.md:
@@ -29,12 +34,30 @@ import { convertMaterials, createToonMaterial, disposeAll, mergeStatic } from '.
  *    (copiato da `pnpm --filter @hq/web sync-assets`).
  *  - `public/models/agents/<slug>.glb`: personaggio con clip `idle`, `working`, `talking`, `waiting`, `celebrate`, `error`.
  *    Senza GLB (tutti tranne Kai/Tony Stark) resta il segnaposto chibi.
- * Nessuna luce dinamica: i materiali toon calcolano la luce "disegnata" nello shader.
+ * Caverna v3 realistica: materiali PBR del GLB (niente toon), luce diffusa gia' cotta nella lightmap (seconda UV),
+ * environment map generata in locale, nebbia esponenziale, bloom sugli emissivi, FX additivi regolabili per livello di
+ * qualita'. Personaggi in cel shading con contorni e rim acqua: nessuna luce dinamica, la luce "disegnata" e' nello shader.
  */
 
 type StationNumbers = Record<string, { n: string; color: string; label: string }>;
 const NUMBERS = stationMap as StationNumbers;
-const FOG = '#161A33';
+const FOG = caveParams.fog.color;
+const FOG_DENSITY = caveParams.fog.density;
+/** Il GLB porta i neon a emissive_strength 6 (HDR); in tempo reale, con bloom e tone mapping ACES, un po' meno. */
+const NEON_GAIN = 0.75;
+
+/**
+ * Profili di qualita' (README 3D: bloom e FX additivi sono i costi principali oltre al fill-rate).
+ * `fxLight` scala i coni dei fari e la foschia (0 = nascosti), `fxHolo` tiene o toglie gli ologrammi del globo e del terreno.
+ */
+export const QUALITY_PROFILE: Record<
+  Quality,
+  { dpr: [number, number]; bloom: boolean; msaa: number; fxLight: number; fxHolo: boolean; sparkles: number }
+> = {
+  alta: { dpr: [1, 1.5], bloom: true, msaa: 4, fxLight: 1, fxHolo: true, sparkles: 40 },
+  media: { dpr: [1, 1.25], bloom: false, msaa: 0, fxLight: 0.55, fxHolo: true, sparkles: 0 },
+  bassa: { dpr: [1, 1], bloom: false, msaa: 0, fxLight: 0, fxHolo: true, sparkles: 0 },
+};
 
 interface SceneProps {
   stations: AgentStation[];
@@ -43,9 +66,15 @@ interface SceneProps {
   selected: string | null;
   onSelect: (slug: string | null) => void;
   wall: WallMetrics;
-  /** Chiamata se il dispositivo è troppo lento: la pagina passa al 2D. */
+  quality: Quality;
+  /** Gli fps calano: scendere di un livello di qualità. Risponde `false` se non c'è più un livello sotto. */
+  onDecline?: () => boolean;
+  /** Già al livello più basso e ancora a scatti: la pagina passa al 2D. */
   onSlow?: () => void;
+  /** Contesto WebGL perso e non tornato. */
   onLost?: () => void;
+  /** La scena non si è caricata (GLB mancante o errore di rendering): non è un problema di WebGL. */
+  onError?: () => void;
 }
 
 class Boundary extends Component<{ onError: () => void; children: ReactNode }, { failed: boolean }> {
@@ -62,42 +91,104 @@ class Boundary extends Component<{ onError: () => void; children: ReactNode }, {
 }
 
 export default function CaveScene(props: SceneProps) {
+  const prof = QUALITY_PROFILE[props.quality];
+  const mounted = useRef(performance.now());
+  const lowWindows = useRef(0);
   return (
     // `isolate`: le etichette HTML (drei Html, z-index fino a 20) restano in questo contesto di
     // impilamento, sotto la consolle, la scheda della postazione e l'intestazione fissa.
-    // `flat`: nessun tone mapping, i colori restano quelli dei materiali toon di Blender.
+    // Tone mapping ACES (nel composer quando c'e' il bloom, sul renderer altrimenti): stesso aspetto nei due casi.
     <Canvas
       className="!absolute inset-0 isolate"
-      dpr={[1, 1.5]}
-      flat
-      camera={{ fov: 49, position: [0, 7.6, 15.5], near: 0.3, far: 70 }}
-      gl={{ antialias: true, powerPreference: 'high-performance' }}
-      onCreated={({ gl, scene }) => {
-        const w = window as unknown as { __hqGl?: THREE.WebGLRenderer; __hqScene?: THREE.Scene };
+      dpr={prof.dpr}
+      camera={{ fov: 49, position: [0, 7.6, 15.5], near: 0.3, far: 90 }}
+      gl={{
+        antialias: true,
+        powerPreference: 'high-performance',
+        toneMapping: THREE.ACESFilmicToneMapping,
+        toneMappingExposure: 1.18,
+      }}
+      onCreated={({ gl, scene, camera }) => {
+        // appigli per le misure e per i test con Playwright (scripts/eroi-shots.mjs)
+        const w = window as unknown as {
+          __hqGl?: THREE.WebGLRenderer;
+          __hqScene?: THREE.Scene;
+          __hqCam?: THREE.Camera;
+          __hqAnchors?: Map<string, Pose>;
+        };
         w.__hqGl = gl;
         w.__hqScene = scene;
+        w.__hqCam = camera;
+        w.__hqAnchors = anchorPoses;
+        // Contesto perso: three lo ripristina da solo se il browser lo restituisce. Si passa al 2D solo se non torna
+        // entro qualche secondo (prima il 2D scattava al primo evento, anche transitorio).
+        let timer: ReturnType<typeof setTimeout> | undefined;
         gl.domElement.addEventListener('webglcontextlost', (e) => {
           e.preventDefault();
-          props.onLost?.();
+          timer = setTimeout(() => props.onLost?.(), 3500);
         });
+        gl.domElement.addEventListener('webglcontextrestored', () => clearTimeout(timer));
       }}
       onPointerMissed={() => props.onSelect(null)}
     >
-      {props.onSlow ? <PerformanceMonitor flipflops={3} onFallback={props.onSlow} /> : null}
+      {props.onDecline || props.onSlow ? (
+        <PerformanceMonitor
+          bounds={() => [28, 400]}
+          onDecline={() => {
+            // i primi secondi includono compilazione degli shader e decodifica: non contano
+            if (performance.now() - mounted.current < 6000) return;
+            if (props.onDecline?.()) {
+              lowWindows.current = 0;
+              return;
+            }
+            lowWindows.current += 1;
+            if (lowWindows.current >= 2) props.onSlow?.();
+          }}
+        />
+      ) : null}
       <color attach="background" args={['#0a0c1c']} />
-      <fogExp2 attach="fog" args={[FOG, 0.012]} />
+      <fogExp2 attach="fog" args={[FOG, FOG_DENSITY]} />
+      <ambientLight intensity={0.05} />
       <CameraRig {...props} />
-      <Boundary onError={() => props.onLost?.()}>
+      <Boundary onError={() => props.onError?.()}>
         <Suspense fallback={null}>
+          <CaveEnvironment intensity={0.32} />
           <CaveWorld {...props} />
         </Suspense>
       </Boundary>
+      {prof.bloom ? (
+        <EffectComposer multisampling={prof.msaa} enableNormalPass={false}>
+          <Bloom
+            mipmapBlur
+            luminanceThreshold={caveParams.bloom.threshold}
+            luminanceSmoothing={0.2}
+            intensity={caveParams.bloom.strength * 0.8}
+            radius={caveParams.bloom.radius}
+          />
+          <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
+        </EffectComposer>
+      ) : null}
     </Canvas>
   );
 }
 
+/** Environment map locale (PMREM) per i riflessi; si rilascia con la scena. */
+function CaveEnvironment({ intensity }: { intensity: number }) {
+  const { gl, scene } = useThree();
+  useEffect(() => {
+    const tex = createCaveEnvironment(gl);
+    scene.environment = tex;
+    scene.environmentIntensity = intensity;
+    return () => {
+      scene.environment = null;
+      tex.dispose();
+    };
+  }, [gl, scene, intensity]);
+  return null;
+}
+
 // ------------------------------------------------------------ camera
-const OVERVIEW = { pos: new THREE.Vector3(0, 5.4, 11.2), look: new THREE.Vector3(0, 1.5, -5) };
+const OVERVIEW = { pos: new THREE.Vector3(0, 7.6, 15.5), look: new THREE.Vector3(0, 2.2, -4) };
 type Pose = { pos: THREE.Vector3; fwd: THREE.Vector3 };
 /** Posizioni delle ancore nel mondo, condivise tra scena e camera. */
 const anchorPoses = new Map<string, Pose>();
@@ -159,20 +250,41 @@ interface ScreenSet {
 }
 
 function CaveWorld(props: SceneProps) {
-  const { stations, offForClient, approvals, selected, onSelect, wall } = props;
+  const { stations, offForClient, approvals, selected, onSelect, wall, quality } = props;
+  const prof = QUALITY_PROFILE[quality];
   const gltf = useGLTF('/models/cave.glb');
+  const lightmap = useTexture('/models/cave_lightmap.webp');
   const cave = useMemo(() => {
     const scene = cloneSkinned(gltf.scene);
-    const conv = convertMaterials(scene, { space: 'world' });
-    // schermi, neon e FX delle postazioni restano separati (l'app li anima); il resto si unisce per materiale
-    const dynamic = (n: string) =>
-      n.startsWith('screen_') || n.startsWith('neon_station_') || n.startsWith('fx_station_');
-    mergeStatic(scene, dynamic);
+    // materiali PBR del loader (clonati), niente toon; lightmap sulla seconda UV, AO gia' nel GLB
+    const conv = convertMaterials(scene, { space: 'world', realistic: true });
+    lightmap.flipY = false;
+    lightmap.colorSpace = THREE.SRGBColorSpace;
+    lightmap.channel = 1;
+    lightmap.anisotropy = 4;
+    lightmap.needsUpdate = true;
+    for (const m of conv.created) {
+      const mm = m as THREE.MeshStandardMaterial;
+      if ((mm.userData as { kind?: string }).kind !== 'pbr') continue;
+      mm.lightMap = lightmap;
+      // report.json: lightMapIntensity = lightmap_scale * PI
+      mm.lightMapIntensity = caveParams.lightmapScale * Math.PI;
+      mm.aoMapIntensity = 0.5;
+      mm.needsUpdate = true;
+    }
+    // una draw call per materiale (le primitive multi-materiale del GLB si spezzano e si riuniscono)
+    mergeByMaterial(scene);
     scene.updateMatrixWorld(true);
     const meshByMat = new Map<string, THREE.Mesh>();
+    const fxLight: THREE.Mesh[] = [];
+    const fxHolo: THREE.Mesh[] = [];
     scene.traverse((o) => {
       const m = o as THREE.Mesh;
-      if (m.isMesh && !Array.isArray(m.material)) meshByMat.set(m.material.name, m);
+      if (!m.isMesh || Array.isArray(m.material)) return;
+      const name = m.material.name;
+      meshByMat.set(name, m);
+      if ((m.material.userData as { kind?: string }).kind !== 'additive') return;
+      (name.startsWith('fx_holo') ? fxHolo : fxLight).push(m);
     });
     const anchors = new Map<string, { pos: THREE.Vector3; quat: THREE.Quaternion }>();
     for (const [slug, v] of Object.entries(NUMBERS)) {
@@ -188,8 +300,8 @@ function CaveWorld(props: SceneProps) {
         fwd: new THREE.Vector3(0, 0, 1).applyQuaternion(quat).setY(0).normalize(),
       });
     }
-    return { scene, mats: conv.byName, created: conv.created, meshByMat, anchors };
-  }, [gltf.scene]);
+    return { scene, mats: conv.byName, created: conv.created, meshByMat, anchors, fxLight, fxHolo };
+  }, [gltf.scene, lightmap]);
   useEffect(() => () => disposeAll(cave.created), [cave]);
 
   // schermi dinamici
@@ -197,11 +309,13 @@ function CaveWorld(props: SceneProps) {
   useEffect(() => {
     const mk = (name: string, w: number): LiveScreen | null => {
       const mesh = cave.meshByMat.get(name);
-      const mat = cave.mats.get(name) as THREE.MeshBasicMaterial | undefined;
+      const mat = cave.mats.get(name) as THREE.MeshStandardMaterial | undefined;
       if (!mesh || !mat) return null;
       const s = createLiveScreen(w, Math.round(w / quadAspect(mesh)));
-      mat.map = s.tex;
-      mat.color.set(0xffffff);
+      // schermo emissivo PBR: la canvas va sull'`emissiveMap` (il bloom prende le parti chiare)
+      mat.emissiveMap = s.tex;
+      mat.emissive.set(0xffffff);
+      mat.emissiveIntensity = 0.85;
       mat.needsUpdate = true;
       return s;
     };
@@ -286,24 +400,38 @@ function CaveWorld(props: SceneProps) {
       const mode = stationMode(st);
       const s = set.station.get(n);
       if (s) paintStation(s, st, mode, 0);
-      const neon = cave.mats.get(`neon_station_${n}`) as THREE.MeshBasicMaterial | undefined;
+      const neon = cave.mats.get(`neon_station_${n}`) as THREE.MeshStandardMaterial | undefined;
       if (neon) {
-        neon.userData.baseColor = neon.userData.baseColor ?? neon.color.clone();
-        const base = neon.userData.baseColor as THREE.Color;
-        neon.color.copy(base).multiplyScalar(mode === 'on' ? 1 : 0.22);
+        neon.userData.baseEmissive = neon.userData.baseEmissive ?? neon.emissiveIntensity;
+        neon.emissiveIntensity = (neon.userData.baseEmissive as number) * (mode === 'on' ? NEON_GAIN : 0.18);
       }
       const fx = cave.mats.get(`fx_station_${n}`) as THREE.MeshBasicMaterial | undefined;
       if (fx) {
         fx.userData.baseOpacity = fx.userData.baseOpacity ?? fx.opacity;
         const base = fx.userData.baseOpacity as number;
-        fx.opacity = mode === 'on' ? base : 0;
+        fx.opacity = mode === 'on' ? base * prof.fxLight : 0;
       }
     }
     if (set.kpi) paintKpiWall(set.kpi, wall, 0);
     if (set.console) paintConsole(set.console, approvals, 0);
     if (set.left) paintConsoleSide(set.left, wall, 'left', 0);
     if (set.right) paintConsoleSide(set.right, wall, 'right', 0);
-  }, [version, cave]);
+  }, [version, cave, prof.fxLight]);
+
+  // livello di qualita': coni dei fari e foschia (scalati o nascosti), ologrammi del globo e del terreno
+  useEffect(() => {
+    for (const m of cave.fxLight) {
+      const mat = m.material as THREE.MeshBasicMaterial;
+      if (mat.name.startsWith('fx_station_')) {
+        m.visible = prof.fxLight > 0;
+        continue;
+      }
+      mat.userData.baseOpacity = mat.userData.baseOpacity ?? mat.opacity;
+      mat.opacity = (mat.userData.baseOpacity as number) * prof.fxLight;
+      m.visible = prof.fxLight > 0;
+    }
+    for (const m of cave.fxHolo) m.visible = prof.fxHolo;
+  }, [cave, prof.fxLight, prof.fxHolo]);
 
   useEffect(() => {
     requestAnimationFrame(() => performance.mark('hq-cave-ready'));
@@ -329,15 +457,17 @@ function CaveWorld(props: SceneProps) {
           />
         );
       })}
-      <Sparkles
-        count={40}
-        scale={[22, 8, 22]}
-        size={2}
-        speed={0.2}
-        opacity={0.35}
-        color="#9fb4ff"
-        position={[0, 4, -2]}
-      />
+      {prof.sparkles > 0 ? (
+        <Sparkles
+          count={prof.sparkles}
+          scale={[22, 8, 22]}
+          size={2}
+          speed={0.2}
+          opacity={0.35}
+          color="#9fb4ff"
+          position={[0, 4, -2]}
+        />
+      ) : null}
     </>
   );
 }

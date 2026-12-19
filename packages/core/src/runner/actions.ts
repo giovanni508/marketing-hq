@@ -12,6 +12,7 @@ import { ActionGate, GateError } from '../gate/gate.ts';
 import type { LoadedAgent } from '../registry/manifests.ts';
 import type { HqStore } from '../store/extensions.ts';
 import { assertDraftPayload } from './draft-payload.ts';
+import type { SpendPricer } from './spend-check.ts';
 import { connectorIsIdempotent } from './write-outcome.ts';
 
 /** Esegue un'azione reale (con le porte già protette dal gate). Restituisce il risultato da registrare. */
@@ -49,6 +50,8 @@ export interface ApprovedActionExecutorDeps {
    * non si riprende, diventa "da verificare".
    */
   nonIdempotentActions?: readonly string[];
+  /** Listino per ricalcolare il costo delle bozze di spesa prima dell'esecuzione (senza: stima sconosciuta). */
+  spendPricer?: SpendPricer;
   now?: () => Date;
 }
 
@@ -77,7 +80,10 @@ export class ApprovedActionExecutor {
       throw new Error(`azione "${draft.actionId}" non nel manifest di ${draft.agentSlug}`);
 
     // schema completo dell'azione sul payload approvato: fallisce chiuso, prima del gate e della presa in carico
-    assertDraftPayload(action, draft.payload, 'esecuzione');
+    assertDraftPayload(action, draft.payload, 'esecuzione', {
+      estimatedCostEur: draft.estimatedCostEur,
+      pricer: this.d.spendPricer,
+    });
     await this.gate.assertAllowed({
       workspaceId: draft.workspaceId,
       agentSlug: draft.agentSlug,

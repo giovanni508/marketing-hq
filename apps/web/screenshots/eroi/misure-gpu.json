@@ -1,0 +1,89 @@
+{
+  "alta": {
+    "fps": 232.9,
+    "calls": 330,
+    "triangles": 107278,
+    "textures": 160,
+    "geometries": 284,
+    "programs": 27,
+    "readyMs": 2124,
+    "kb": {
+      "glb": 2559,
+      "lightmap": 339,
+      "draco": 74,
+      "js": 665,
+      "file": [
+        {
+          "name": "models/cave.glb",
+          "kb": 2068
+        },
+        {
+          "name": "models/cave_lightmap.webp",
+          "kb": 339
+        },
+        {
+          "name": "agents/tony-stark.glb",
+          "kb": 491
+        }
+      ]
+    }
+  },
+  "media": {
+    "fps": 227.9,
+    "calls": 312,
+    "triangles": 107261,
+    "textures": 143,
+    "geometries": 282,
+    "programs": 22,
+    "readyMs": 1708,
+    "kb": {
+      "glb": 2559,
+      "lightmap": 339,
+      "draco": 74,
+      "js": 665,
+      "file": [
+        {
+          "name": "models/cave.glb",
+          "kb": 2068
+        },
+        {
+          "name": "models/cave_lightmap.webp",
+          "kb": 339
+        },
+        {
+          "name": "agents/tony-stark.glb",
+          "kb": 491
+        }
+      ]
+    }
+  },
+  "bassa": {
+    "fps": 231.7,
+    "calls": 266,
+    "triangles": 98405,
+    "textures": 143,
+    "geometries": 259,
+    "programs": 22,
+    "readyMs": 1550,
+    "kb": {
+      "glb": 2559,
+      "lightmap": 339,
+      "draco": 74,
+      "js": 665,
+      "file": [
+        {
+          "name": "models/cave.glb",
+          "kb": 2068
+        },
+        {
+          "name": "models/cave_lightmap.webp",
+          "kb": 339
+        },
+        {
+          "name": "agents/tony-stark.glb",
+          "kb": 491
+        }
+      ]
+    }
+  }
+}

@@ -6,92 +6,92 @@
   },
   "clark-kent": {
     "n": "02",
-    "color": "#3A86FF",
+    "color": "#5577F1",
     "label": "Recensioni"
   },
   "charles-xavier": {
     "n": "03",
-    "color": "#8338EC",
+    "color": "#EAE586",
     "label": "Briefing"
   },
   "alfred": {
     "n": "04",
-    "color": "#FFBE0B",
-    "label": "Apprendimento"
+    "color": "#55F1A8",
+    "label": "Apprendimento e classificazione"
   },
   "bruce-wayne": {
     "n": "05",
-    "color": "#5C677D",
-    "label": "Concorrenza"
+    "color": "#A8B3C2",
+    "label": "Analisi concorrenza"
   },
   "peter-parker": {
     "n": "06",
-    "color": "#FB5607",
+    "color": "#86EADB",
     "label": "Sito e SEO"
   },
   "wanda-maximoff": {
     "n": "07",
-    "color": "#FF006E",
+    "color": "#F155E9",
     "label": "Social e piano editoriale"
   },
   "kara-danvers": {
     "n": "08",
-    "color": "#00B4D8",
+    "color": "#EA86C5",
     "label": "Community e reel"
   },
   "bruce-banner": {
     "n": "09",
-    "color": "#38B000",
+    "color": "#65F155",
     "label": "KPI e redditività"
   },
   "steve-rogers": {
     "n": "10",
-    "color": "#4361EE",
-    "label": "Assistenza"
+    "color": "#86BBEA",
+    "label": "Assistenza clienti"
   },
   "natasha-romanoff": {
     "n": "11",
-    "color": "#C9184A",
+    "color": "#F15587",
     "label": "Preventivi e fatture"
   },
   "dinah-lance": {
     "n": "12",
-    "color": "#B5179E",
+    "color": "#A66FF4",
     "label": "Voce"
   },
   "oliver-queen": {
     "n": "13",
-    "color": "#2D9C5A",
-    "label": "Budget ads"
+    "color": "#C8F155",
+    "label": "Budget annunci"
   },
   "barry-allen": {
     "n": "14",
-    "color": "#FFD60A",
-    "label": "Ufficio"
+    "color": "#F1B855",
+    "label": "Lavori d’ufficio"
   },
   "diana-prince": {
     "n": "15",
-    "color": "#E85D04",
+    "color": "#9086EA",
     "label": "Traduzioni"
   },
   "victor-stone": {
     "n": "16",
-    "color": "#2EC4B6",
+    "color": "#55DAF1",
     "label": "Connessioni"
   },
   "stephen-strange": {
     "n": "17",
-    "color": "#7209B7",
+    "color": "#CF86EA",
     "label": "Landing, funnel ed email"
   },
   "giovanni": {
     "n": "18",
-    "color": "#F48C06",
+    "color": "#EAA586",
     "label": "Costruttore GHL"
   },
   "nick-fury": {
     "n": "19",
-    "color": "#9AA5B1",
+    "color": "#DDE3EA",
     "label": "Orchestratore"
   }
 }

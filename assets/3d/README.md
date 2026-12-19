@@ -139,3 +139,62 @@ acciaio spazzolato, pannellatura sci-fi con bulloni e feritoie, grigliato, stris
 rumore spettrale (FFT) e motivi su griglie periodiche, semi fissi. Ogni set: colore base (sRGB), metallic-roughness
 (layout glTF) e normal map OpenGL. Le varianti di colore (antracite, grigio, corallo, giallo industriale) sono il
 `baseColorFactor`: le stesse immagini servono a più materiali. UV in metri reali (`shared/envpbr.py`).
+
+## Ritratti
+Direzione approvata da Giovanni (decisione 80): **chibi in tuta da eroe**, stesso stile, fondo e inquadratura di Kai.
+15 supereroi ORIGINALI, uno per postazione, ognuno con modello fino a mezzo busto (in realtà costruito intero) sulla
+base riggata comune, capelli, tuta nel colore dell'agente con un secondo colore d'accento, emblema del ruolo e oggetto
+di ruolo. Nessun costume, simbolo, maschera, elmo, palette o tratto riconoscibile di supereroi esistenti: ogni JSON ha
+l'elenco `avoid` di ciò che è stato evitato apposta; gli emblemi sono forme geometriche nuove, mai lettere.
+
+| Post. | Agente | Eroe | Tuta (colore · accento) | Sagoma | Oggetto di ruolo | Emblema |
+|---|---|---|---|---|---|---|
+| 05 | bruce-wayne | **Teo** · Analisi concorrenza | argento · blu notte | ciuffo spazzato, monocolo ribaltabile sulla tempia | binocolo olografico | lente di cannocchiale |
+| 06 | peter-parker | **Lin** · Sito e SEO | acqua · grafite | capelli spettinati con ciocca acqua, cuffie al collo | laptop olografico | lente su griglia |
+| 07 | wanda-maximoff | **Sole** · Social | magenta · menta | coda laterale alta | smartphone su gimbal | calendario con scintilla |
+| 08 | kara-danvers | **Pia** · Community e reel | rosa · turchese | due codini bassi, fermaglio | ring light | anello di fumetti di chat |
+| 09 | bruce-banner | **Gus** · KPI | grigio · verde | capelli a punte, visiera verde da contabile | calcolatrice olografica | istogramma |
+| 10 | steve-rogers | **Rio** · Assistenza | azzurro · arancio | ciuffo alto (pompadour), cuffietta con microfono | campanello da banco | cuffia con onda |
+| 11 | natasha-romanoff | **Vera** · Preventivi e fatture | rosa antico · crema | caschetto blu notte con frangia, penna dietro l'orecchio | fattura olografica | ricevuta con spunta |
+| 12 | dinah-lance | **Eco** · Voce | viola · giallo | capelli lunghi a onde, cuffie da studio | microfono | onda sonora |
+| 13 | oliver-queen | **Dario** · Budget | lime · blu | nodo alto sulla testa | salvadanaio olografico | cursori da mixer |
+| 14 | barry-allen | **Nina** · Ufficio | ambra · blu | grande afro puff con fascia | cartelline e spillatrice | cartellina con spunta |
+| 15 | diana-prince | **Ada** · Traduzioni | indaco · corallo | treccia laterale argento, occhiali tondi (niente bracciali) | dizionari | due fumetti con "alfabeti" inventati |
+| 16 | victor-stone | **Bit** · Connessioni | ciano · arancio | berretto a maglia con pompon | bobina di cavo e tester | spina-connettore |
+| 17 | stephen-strange | **Iris** · Landing, funnel ed email | lilla · oro chiaro | caschetto mosso rosa, basco | pennello e busta olografica | imbuto con busta |
+| 18 | giovanni | **Bruno** · Costruttore GHL | pesca · grafite | caschetto da cantiere con visiera e luce | cassetta di blocchi-workflow | blocchi collegati |
+| 19 | nick-fury | **Zeno** · Orchestratore | bianco ghiaccio · indaco | criniera da direttore d'orchestra | bacchetta con scia di nodi | rete di nodi |
+
+Tavola della squadra (Kai + 15, con il controllo a 64 px): `out/team/team_ritratti.png`.
+
+### Ricostruire
+```
+"C:/Program Files/Blender Foundation/Blender 5.2/blender.exe" -b -P assets/3d/scripts/portrait_build_all.py
+"C:/Program Files/Blender Foundation/Blender 5.2/blender.exe" -b -P assets/3d/scripts/portrait_build_all.py -- teo lin
+```
+~15-25 s a ritratto (modello + render), poi la tavola. Fasi singole (`-b --factory-startup -P script.py -- <id>`):
+`portrait_build.py` (modello), `portrait_render.py` (`--quick` = render ridotti, senza card), `portrait_team.py`.
+
+### File
+- `characters/ritratti/<id>.json`: colori (`color` = agente, `hero.main/secondary/cream/glow/dark`), pelle, occhi,
+  volto, capelli (`hair.style` = `rt_*`), `emblem`, `headwear`, `prop`, `pose`, `expression`, `chips` della card, `avoid`.
+- `scripts/portrait_build.py`: stessa costruzione di `build_character.py` (riusa base, materiali, tuta e cintura di
+  `hero.py`) con i pezzi nuovi; l'emblema di `hero.top_hero_suit` viene sostituito da quello del ruolo.
+- `scripts/portrait_hair.py`: 15 acconciature `rt_*` con gli stessi pezzi dei capelli di Kai e Nilo (calotta + ciocche
+  lenticolari, normali miste guscio/sezione, angel ring) più ciocche libere, code, treccia, chignon, afro puff.
+- `scripts/portrait_gear.py` + `portrait_emblems.py`: copricapi e accessori della testa (monocolo, cuffie, cuffietta,
+  visiera, caschetto, berretto, basco, occhiali, fermaglio, fascia, penna) e i 15 emblemi a strati (niente facce
+  complanari sovrapposte: niente linee Freestyle spurie).
+- `scripts/portrait_props.py`: pose del ritratto e oggetti di ruolo. Ogni oggetto ha un osso `prop_L`/`prop_R` figlio
+  della mano (come il tablet di Kai v2): il rig lo porta in qualunque posa. Gli ologrammi usano lo stesso linguaggio
+  dell'ologramma da polso di Kai (proiettore sopra il pugno, fascio additivo, pannelli con schermate solo grafiche).
+- `scripts/portrait_render.py`, `portrait_team.py`, `portrait_build_all.py`.
+- `out/ritratti/<id>/`: `<id>.blend` (modello riggato, texture impacchettate), `avatar_1024.png`, `card.png` (1200×720,
+  come Kai: al posto delle clip le chip del personaggio), `viste.png` (fronte, 3/4, profilo, retro nella posa del
+  ritratto), `report.json` (triangoli, ossa, mesh, materiali), `render_qa.json` (linee spurie tolte: 0 = pulito).
+
+### Da personaggio-ritratto a personaggio intero
+Il modello è già intero (gambe, stivali, cintura) e usa l'armatura comune (26 ossa, più `prop_L`/`prop_R` per l'oggetto), le 11 shape key del
+volto e la tuta di `hero.py`. Per portarlo al livello di Kai mancano: le clip (un set in `anim_*.py` per l'oggetto
+di ruolo), `check_clips`, l'export GLB e il model sheet. La posa del ritratto è salvata nell'armatura
+(`portrait_pose`) e nel JSON (`pose`), non come clip.

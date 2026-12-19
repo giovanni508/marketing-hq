@@ -7,8 +7,10 @@ import {
   Collaboration,
   CostEntry,
   canDecideDraft,
+  checkDraftSemantics,
   Device,
   type Draft,
+  decideDraft,
   Feedback,
   folderTemplatePaths,
   type HqStore,
@@ -28,7 +30,7 @@ import {
   SectorNode,
   type WorkspaceSettings,
 } from '@hq/core';
-import { costsSpendPolicy } from '@hq/costs';
+import { costsSpendPolicy, listinoSpendPricer } from '@hq/costs';
 import { f } from '@hq/db';
 import type { PgGateway } from '@hq/db/pglite';
 import { ensureClientFolderStructure, resolveClientRootFolder } from '@hq/drive';
@@ -986,9 +988,20 @@ export class BackendService {
           : 'simulated';
     let spend: DraftView['spend'] = null;
     if (d.level === 'spend' && extra.spend) {
+      // anteprima coerente con il gate che deciderà all'esecuzione: tipo di spesa dall'unità dell'azione (i video
+      // chiedono sempre conferma) e stima "non stimabile" se il listino non conosce il modello del payload
+      const unit = action?.cost?.unit;
+      const kind = unit === 'video_second' ? 'video' : unit === 'character' ? 'speech' : 'image';
+      const unknown =
+        !action ||
+        checkDraftSemantics(action, d.payload, {
+          stage: 'approvazione',
+          estimatedCostEur: d.estimatedCostEur,
+          pricer: listinoSpendPricer,
+        }).costUnknown;
       const dec = costsSpendPolicy.decide({
-        kind: 'image',
-        estimatedEur: d.estimatedCostEur,
+        kind,
+        estimatedEur: unknown ? null : d.estimatedCostEur,
         unverified: true,
         workspaceCapEur: extra.spend.capEur,
         spentThisMonthEur: extra.spend.spentMonthEur,
@@ -1064,14 +1077,22 @@ export class BackendService {
     let d: Draft;
     let verb = 'approvato';
     let fb: 'approved_first_try' | 'edited' | 'rejected' = 'approved_first_try';
-    if (decision.action === 'approve') d = await this.store.drafts.decide(draftId, { status: 'approved' });
+    // `decideDraft` del core: schema dell'azione, controlli di contenuto (tetto di spesa, stima salvata, conteggi,
+    // ribilanciamento) e pacchetto collegato, con il listino; il rifiuto passa sempre
+    const decide = (input: Parameters<HqStore['drafts']['decide']>[1]) =>
+      decideDraft(
+        { store: this.store, agents: this.rt.registry, spendPricer: listinoSpendPricer },
+        draftId,
+        input,
+      );
+    if (decision.action === 'approve') d = await decide({ status: 'approved' });
     else if (decision.action === 'reject') {
-      d = await this.store.drafts.decide(draftId, { status: 'rejected', reason: decision.reason.trim() });
+      d = await decide({ status: 'rejected', reason: decision.reason.trim() });
       verb = 'rifiutato';
       fb = 'rejected';
     } else {
       // il diff unificato lo calcola il DataStore
-      d = await this.store.drafts.decide(draftId, {
+      d = await decide({
         status: 'edited',
         payload: decision.payload as Draft['payload'],
       });

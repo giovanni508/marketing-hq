@@ -140,7 +140,7 @@ export interface TaskSpec {
   agentSlug: string;
   automationId: string | null;
   /** Azioni del manifest che possono diventare bozze, con livello, pubblicazione e schema del payload. */
-  actions: Array<Pick<ActionSpec, 'id' | 'name' | 'level' | 'publishes' | 'inputSchema'>>;
+  actions: Array<Pick<ActionSpec, 'id' | 'name' | 'level' | 'publishes' | 'inputSchema' | 'cost'>>;
   /** Il manifest prevede l'autocritica (`models.critique` non null). */
   selfAssessment: boolean;
   /** Run che esegue una bozza già approvata. */
@@ -170,7 +170,7 @@ export function buildDeliveryProtocol(task: TaskSpec): string {
       ? `Azioni ammesse nelle bozze:\n${actions
           .map(
             (a) =>
-              `- ${a.id} (${a.name}): level "${a.level}", isPublication ${a.publishes}${a.level === 'spend' ? ', estimatedCostEur obbligatorio e costEstimate compilato' : ''}${a.inputSchema ? `; payload: ${JSON.stringify(a.inputSchema)}` : ''}`,
+              `- ${a.id} (${a.name}): level "${a.level}", isPublication ${a.publishes}${a.level === 'spend' ? `, estimatedCostEur obbligatorio e costEstimate compilato${a.cost ? ` (costo totale della bozza sotto ${a.cost.maxEur} €: somma dei costi per voce, ricalcolata dal sistema; i conteggi dichiarati devono tornare)` : ''}` : ''}${a.inputSchema ? `; payload: ${JSON.stringify(a.inputSchema)}` : ''}`,
           )
           .join('\n')}`
       : 'Nessuna azione del manifest produce bozze: "drafts" resta vuoto.',

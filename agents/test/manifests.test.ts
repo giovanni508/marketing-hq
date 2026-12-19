@@ -226,7 +226,10 @@ describe('Automazioni nei manifest', () => {
     for (const d of approvable) {
       const action = get(d.agentSlug).actions.find((x) => x.id === d.actionId);
       if (!action) throw new Error(`${d.agentSlug}.${d.actionId}: azione mancante`);
-      expect(draftPayloadIssues(action, d.payload), `${d.id} (${d.agentSlug}.${d.actionId})`).toEqual([]);
+      expect(
+        draftPayloadIssues(action, d.payload, { estimatedCostEur: d.estimatedCostEur }),
+        `${d.id} (${d.agentSlug}.${d.actionId})`,
+      ).toEqual([]);
     }
   });
 });

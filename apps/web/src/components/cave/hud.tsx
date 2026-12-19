@@ -55,7 +55,7 @@ export function WallTiles({ wall }: { wall: WallMetrics }) {
     { label: 'Costi AI oggi', value: eur(wall.aiCostTodayEur), sub: 'equivalente API', color: '#c855f1' },
   ];
   return (
-    <section aria-label="Parete schermi" className="grid grid-cols-2 gap-2.5 lg:grid-cols-5">
+    <section aria-label="Parete schermi" className="grid grid-cols-2 gap-2.5 min-[820px]:grid-cols-5">
       {tiles.map((t) => (
         <div
           key={t.label}
@@ -73,7 +73,7 @@ export function WallTiles({ wall }: { wall: WallMetrics }) {
           <p className="truncate text-[11px] text-text-faint">{t.sub}</p>
         </div>
       ))}
-      <div className="relative col-span-2 overflow-hidden rounded-ink border-2 border-ink bg-cave-deep px-3.5 py-2.5 shadow-[inset_0_0_0_1px_var(--color-line)] lg:col-span-1">
+      <div className="relative col-span-2 overflow-hidden rounded-ink border-2 border-ink bg-cave-deep px-3.5 py-2.5 shadow-[inset_0_0_0_1px_var(--color-line)] min-[820px]:col-span-1">
         <span aria-hidden className="absolute inset-x-0 top-0 h-[3px] bg-ok" />
         <p className="text-[11px] font-medium text-text-dim">Salute connettori</p>
         <ul className="mt-1.5 flex items-center gap-3">
@@ -121,94 +121,103 @@ export function Console({ snap }: { snap: CaveSnapshot }) {
     }
   }
 
+  // Layout a contenitore (`@container`): la consolle si adatta alla larghezza della scena, non dello schermo.
+  // Tra ~1000 e ~1200 px la scena e' stretta: li' la consolle e' una barra bassa (un rigo di obiettivo + il campo
+  // dell'ordine) invece di un riquadro alto che copriva meta' Caverna.
   return (
-    <section
-      aria-label="Consolle del Capo"
-      className="glass relative overflow-hidden rounded-ink border-2 border-ink p-3 shadow-ink sm:p-4"
-    >
-      <SpeedLines color="#f1b855" x="12%" y="50%" />
-      <div className="relative grid gap-3 md:grid-cols-[auto_minmax(0,1fr)] md:items-stretch md:gap-4">
-        <Link
-          href="/approvazioni"
-          className="group flex items-center gap-3 rounded-ink border-2 border-ink bg-surface-2 px-4 py-2.5 transition-colors hover:bg-surface-3 md:flex-col md:items-start md:justify-center md:gap-0.5"
-          aria-label={`Approvazioni in attesa per te: ${n}. Apri`}
-        >
-          <span
-            className="relative grid h-14 min-w-14 place-items-center rounded-ink border-2 border-ink bg-signal px-2 font-display text-3xl text-signal-ink"
-            style={{ ['--pulse' as string]: '#f1b855' }}
+    <div className="@container w-full">
+      <section
+        aria-label="Consolle del Capo"
+        className="glass relative overflow-hidden rounded-ink border-2 border-ink p-2.5 shadow-ink @xl:p-3"
+      >
+        <SpeedLines color="#f1b855" x="10%" y="50%" />
+        <div className="relative grid gap-2 @2xl:grid-cols-[auto_minmax(0,1fr)] @2xl:items-center @2xl:gap-3">
+          <Link
+            href="/approvazioni"
+            className="group flex items-center gap-2.5 rounded-ink border-2 border-ink bg-surface-2 py-1.5 pl-1.5 pr-3 transition-colors hover:bg-surface-3"
+            aria-label={`Approvazioni in attesa per te: ${n}. Apri`}
           >
-            {n > 0 ? <span aria-hidden className="absolute inset-0 animate-pulse-ring rounded-ink" /> : null}
-            <span className="num relative">{n}</span>
-          </span>
-          <span className="text-sm font-semibold leading-tight md:mt-2">
-            Approvazioni per te
-            <span className="block text-xs font-normal text-text-dim">
-              {snap.approvalsTotal} in attesa nel workspace
-            </span>
-          </span>
-          <ArrowRight
-            size={16}
-            className="ml-auto transition-transform group-hover:translate-x-1 md:hidden"
-            aria-hidden
-          />
-        </Link>
-
-        <div className="flex min-w-0 flex-col gap-2.5">
-          <p className="text-sm">
-            <span className="mr-2 rounded-ink bg-signal px-1.5 py-0.5 text-[11px] font-bold text-signal-ink">
-              Obiettivo del giorno
-            </span>
-            <span className="text-text">{snap.dailyGoal}</span>
-          </p>
-          <form
-            className="flex gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void send();
-            }}
-          >
-            <label htmlFor="ordine" className="sr-only">
-              Ordina a Nick Fury
-            </label>
-            <input
-              id="ordine"
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              disabled={!canOrder || state === 'busy'}
-              placeholder={
-                canOrder
-                  ? 'Ordina a Nick Fury: es. "rispondi alle recensioni di oggi"'
-                  : 'Il ruolo Viewer non può dare ordini'
-              }
-              className="h-10 min-w-0 flex-1 rounded-ink border-2 border-ink bg-cave-deep px-3 text-sm text-text shadow-[inset_0_0_0_1px_var(--color-line)] placeholder:text-text-faint disabled:opacity-60"
-            />
-            <Button
-              type="submit"
-              variant="primary"
-              disabled={!canOrder || state === 'busy' || !text.trim()}
-              aria-label="Invia l'ordine a Nick Fury"
+            <span
+              className="relative grid h-10 min-w-10 place-items-center rounded-ink border-2 border-ink bg-signal px-1.5 font-display text-2xl text-signal-ink"
+              style={{ ['--pulse' as string]: '#f1b855' }}
             >
-              {state === 'busy' ? <WorkOrb /> : <PaperPlaneTilt size={18} weight="fill" aria-hidden />}
-              <span className="hidden sm:inline">{state === 'busy' ? 'Ordine in corso' : 'Ordina'}</span>
-            </Button>
-          </form>
-          {state === 'busy' ? (
-            <Balloon think tail={false} className="self-start text-xs">
-              Nick Fury sta pensando…
-            </Balloon>
-          ) : reply ? (
-            <Balloon className="mb-2 self-start text-xs" accent="#a8b3c2">
-              {reply.text}{' '}
-              {reply.liveId ? (
-                <Link href={`/live/${reply.liveId}`} className="font-semibold underline underline-offset-2">
-                  Guarda in Live
-                </Link>
+              {n > 0 ? (
+                <span aria-hidden className="absolute inset-0 animate-pulse-ring rounded-ink" />
               ) : null}
-            </Balloon>
-          ) : null}
+              <span className="num relative">{n}</span>
+            </span>
+            <span className="text-sm font-semibold leading-tight">
+              Approvazioni per te
+              <span className="block text-xs font-normal text-text-dim">
+                {snap.approvalsTotal} in attesa nel workspace
+              </span>
+            </span>
+            <ArrowRight
+              size={16}
+              className="ml-auto transition-transform group-hover:translate-x-1 @2xl:hidden"
+              aria-hidden
+            />
+          </Link>
+
+          <div className="flex min-w-0 flex-col gap-1.5">
+            <p className="flex min-w-0 items-baseline gap-2 text-sm">
+              <span className="shrink-0 rounded-ink bg-signal px-1.5 py-0.5 text-[11px] font-bold text-signal-ink">
+                Obiettivo del giorno
+              </span>
+              <span className="min-w-0 text-text @2xl:truncate" title={snap.dailyGoal}>
+                {snap.dailyGoal}
+              </span>
+            </p>
+            <form
+              className="flex gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void send();
+              }}
+            >
+              <label htmlFor="ordine" className="sr-only">
+                Ordina a Nick Fury
+              </label>
+              <input
+                id="ordine"
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                disabled={!canOrder || state === 'busy'}
+                placeholder={
+                  canOrder
+                    ? 'Ordina a Nick Fury: es. "rispondi alle recensioni di oggi"'
+                    : 'Il ruolo Viewer non può dare ordini'
+                }
+                className="h-10 min-w-0 flex-1 rounded-ink border-2 border-ink bg-cave-deep px-3 text-sm text-text shadow-[inset_0_0_0_1px_var(--color-line)] placeholder:text-text-faint disabled:opacity-60"
+              />
+              <Button
+                type="submit"
+                variant="primary"
+                disabled={!canOrder || state === 'busy' || !text.trim()}
+                aria-label="Invia l'ordine a Nick Fury"
+              >
+                {state === 'busy' ? <WorkOrb /> : <PaperPlaneTilt size={18} weight="fill" aria-hidden />}
+                <span className="hidden @md:inline">{state === 'busy' ? 'Ordine in corso' : 'Ordina'}</span>
+              </Button>
+            </form>
+            {state === 'busy' ? (
+              <Balloon think tail={false} className="self-start text-xs">
+                Nick Fury sta pensando…
+              </Balloon>
+            ) : reply ? (
+              <Balloon className="mb-1 self-start text-xs" accent="#a8b3c2">
+                {reply.text}{' '}
+                {reply.liveId ? (
+                  <Link href={`/live/${reply.liveId}`} className="font-semibold underline underline-offset-2">
+                    Guarda in Live
+                  </Link>
+                ) : null}
+              </Balloon>
+            ) : null}
+          </div>
         </div>
-      </div>
-    </section>
+      </section>
+    </div>
   );
 }
 
@@ -241,7 +250,7 @@ export function StationCard({ s, off, onClose }: { s: AgentStation; off: boolean
         </button>
       </div>
       {s.message ? (
-        <Balloon className="mt-3 text-xs" accent={e.color}>
+        <Balloon className="mt-3 text-xs @max-2xl:hidden" accent={e.color}>
           {s.message}
         </Balloon>
       ) : null}
@@ -263,7 +272,7 @@ export function StationCard({ s, off, onClose }: { s: AgentStation; off: boolean
         </div>
       ) : null}
       {s.lastDelivery ? (
-        <p className="mt-2.5 text-xs text-text-dim">
+        <p className="mt-2.5 text-xs text-text-dim @max-2xl:hidden">
           Ultima consegna: <span className="text-text">{s.lastDelivery.title}</span>,{' '}
           {relTime(s.lastDelivery.at, now)}
         </p>

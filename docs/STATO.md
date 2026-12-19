@@ -26,7 +26,10 @@ _Ultimo aggiornamento: 2026-12-19, architetto (revisione dell'integrazione, `rev
 | artista-3d | Sonnet | `feat/3d` | Kai (postazione Annunci) + Caverna, v1 | ✅ unito su `main` (rubrica 4,0–4,5: sotto soglia) |
 | artista-3d (escalation) | **Opus** | `feat/3d-v2` | Kai v2 "più anime" (rubrica ≥ 4,5) + Caverna arricchita | ✅ unito su `main`, stile approvato |
 | artista-3d (personaggi) | **Opus** | `feat/3d-personaggi` | Colori delle postazioni dal catalogo, pipeline generalizzata, Nilo e Mira (vecchio stile, Mira WIP `a59e4ae`) | ⏸️ fermato per il cambio di stile (decisione 80); con gli script di `a59e4ae` Nilo supera il budget (15.051 triangoli) |
-| artista-3d (eroi) | **Opus** | `feat/3d-eroi` | Kai supereroe originale (rubrica ≥ 4,5, aspetto da supereroe 4,5) + Caverna sci-fi realistica (PBR, luce cotta con Cycles) | ✅ unito su `main`; attende l'ok di Giovanni; l'app va adeguata ai materiali realistici (README 3D) |
+| artista-3d (eroi) | **Opus** | `feat/3d-eroi` | Kai supereroe originale (rubrica ≥ 4,5, aspetto da supereroe 4,5) + Caverna sci-fi realistica (PBR, luce cotta con Cycles) | ✅ unito su `main`; **approvato da Giovanni** |
+| artista-3d (eroi completi) | Opus | `feat/3d-eroi-completi` (worktree) | Nilo, Mira, Orso da eroi originali, completi e animati | 🔨 al lavoro |
+| artista-3d (ritratti) | Opus | `feat/3d-eroi-ritratti` | 15 ritratti da eroi originali (Teo, Lin, Sole, Pia, Gus, Rio, Vera, Eco, Dario, Nina, Ada, Bit, Iris, Bruno, Zeno), modelli interi senza clip | ✅ unito su `main` (`f3d7766`), avatar nell'app (`f3f0490`); da fare più avanti: clip, GLB e model sheet per completarli |
+| frontend (eroi) | Sonnet | `feat/frontend-eroi` | Caverna realistica nell'app (PBR, lightmap, env map, bloom, nebbia), Kai eroe, qualità adattiva a 3 livelli, consolle compatta sotto 1360 px, sync pronto per gli altri eroi | ✅ unito su `main` (`87fd5e6`); controllato a vista dalla sessione principale, senza revisore (solo UI 3D); da mettere a punto luminosità e saturazione dei neon con Giovanni |
 | backend (core) | Sonnet | `feat/backend` | DataStore, registry, runner, executor, gate, coda, scheduler, porte finte | ✅ revisionato (8 correzioni del revisore) e unito su `main` (`63a6fbf`) |
 | backend (moduli) | Sonnet | `feat/backend-moduli` | Drive, memoria + MCP hq-memory, learning, taxonomy, connettori, costi | ✅ revisionato (3 correzioni); entra su `main` tramite `feat/integrazione` |
 | architetto (integrazione) | Opus | `feat/integrazione` → `review/integrazione-2` | Merge dei moduli, regola di spesa unica, tetto per workspace, `hq-output/1`, esecuzione idempotente, contratti 1.1, `AgentLauncher`, guardia `hq-action-guard` | ✅ due giri di revisione (3+3 correzioni del revisore) e unito su `main` |
@@ -40,7 +43,7 @@ _Ultimo aggiornamento: 2026-12-19, architetto (revisione dell'integrazione, `rev
 | backend (2) | Sonnet | `feat/backend-2` → `review/backend-2` | Validazione completa delle bozze (Ajv strict), "da verificare" per Meta, errori nei risultati, impostazioni delle run, `@hq/runtime`, job di pubblicazione dei post | ✅ revisionato (4 correzioni) e unito su `main` (`fa7b02b`) |
 | backend (3) | Sonnet | `feat/backend-3` → `review/backend-3` | Conferma di spesa SMS legata a chi lancia, ripresa delle pubblicazioni senza doppioni, idempotenza ricavata lato server, segmenti SMS, schemi chiusi, test instabile | ✅ revisionato (5 correzioni) e unito su `main` (`5e32bfb`) |
 | prompt-engineer (3) | Opus | `feat/prompts-3` → `review/prompts-3` | `inputSchema` chiusi per le 14 azioni `action`/`spend`, esempi nei prompt, consenso per la voce clonata, stima dei video dalle clip | ✅ revisionato (4 correzioni) e unito su `main` (`28b6d6e`) |
-| backend (4) | Sonnet | `feat/backend-4` | Ribilanciamento ±50% calcolato da prima/dopo, totale delle spese ricalcolato con il listino sotto `cost.maxEur`, conteggi ricalcolati, pacchetto approvato prima delle creatività | ✅ fatto (`d40e55f`), in revisione (il revisore collega anche l'approvazione dell'app a `decideDraft`) |
+| backend (4) | Sonnet | `feat/backend-4` → `review/backend-4` | Ribilanciamento ±50% calcolato da prima/dopo, totale delle spese ricalcolato con il listino sotto `cost.maxEur`, conteggi ricalcolati, pacchetto approvato prima delle creatività | ✅ revisionato (decisione 97, 5 correzioni, approvazione dell'app collegata a `decideDraft`) e unito su `main` |
 | documentazione | Haiku | — | README, changelog | 🕒 a fine fase |
 
 ## Blocchi
@@ -115,6 +118,15 @@ _Chiuse nel blocco di integrazione (`feat/integrazione`, decisioni 36–55)._
 - ✅ Schema chiuso di `crea-workflow-bozza`, schema di `pubblica-post` di Wanda, schema assente che fallisce chiuso fuori dalle run (86). **Da fare (prompt-engineer)**: schema per le 14 azioni `action`/`spend` che ne sono prive (elenco nella decisione 86), altrimenti non si approvano.
 - ✅ Elenco dei plugin riletto prima di ogni run di esecuzione (87); ✅ avvisi di lint; ✅ test instabile spiegato e reso deterministico (88).
 
+### Controlli di contenuto sulle bozze (`feat/backend-4`, decisioni 90–95)
+
+- ✅ `ribilanciamento-budget`: variazione reale ±50%, `prima_eur` > 0, percentuale e variazione netta ricalcolate (91).
+- ✅ Spese con voci di costo: costo ricalcolato col listino (o somma delle voci), conteggi ricalcolati, totale sotto `cost.maxEur`; alla creazione la bozza fuori tetto si fa rifare, poi non si approva né si esegue (92, 93).
+- ✅ `creativita-statiche` e `script-video-ads` solo con pacchetto annunci approvato (94); spesa simulata delle immagini dal `servizio`/`modello` del payload (95).
+- ✅ `BackendService.decideDraftNow` approva con `decideDraft` e il listino; anteprima della spesa coerente con il gate (96). Chi crea un runner reale usa `createLocalRuntime` (il listino è già passato).
+- **Per il prompt-engineer**: rendere obbligatorio `pacchetto` negli schemi di `creativita-statiche` e `script-video-ads` (oggi omettendolo il controllo della 94 non scatta).
+- **Per il prompt-engineer**: dire agli agenti di spesa che il totale si ricalcola e che `estimatedCostEur` deve essere la somma dei costi per voce (la riga generica nel prompt del runner lo dice già).
+
 ### Da adeguare nel frontend (dal blocco di integrazione)
 
 - `launchAgent` → `AgentLaunchResult` (job in coda, run facoltativa); `orderToFury` → `{ reply, launch }` (decisione 52).
@@ -135,6 +147,11 @@ _Chiuse nel blocco di integrazione (`feat/integrazione`, decisioni 36–55)._
 - Dal vivo, con il motore simulato, da `main`: `pnpm --filter @hq/web dev` (solo `127.0.0.1:3100`); configurazione `.claude/launch.json` → `hq-lab-anteprima`. `next start` richiede `HQ_MODE=simulated` esplicito. `pnpm --filter @hq/web sim:reset` azzera i dati demo (solo a server spento).
 - Corretto il 2026-12-19: la pagina `/workspace` non era mai entrata in git per una regola troppo larga del `.gitignore` (`workspace/` → `/workspace/`), commit `77563ae`.
 - Da sistemare nel frontend: tra ~1000 e 1200 px di larghezza la consolle copre metà della scena 3D; nel pannello browser dell'app la scena passa al 2D ("WebGL non disponibile") dopo il primo clic.
+
+## Aperti per il prossimo giro del prompt-engineer
+
+- `pacchetto` obbligatorio negli schemi di `tony-stark.creativita-statiche` e `script-video-ads` (oggi omettendolo il controllo "pacchetto approvato" non scatta), con un riferimento per id e non per titolo.
+- Porte protette (`bindDraft`) per le bozze di spesa senza stima né listino: oggi nessuna azione di spesa passa da lì.
 
 ## ⏸️ RIPRESA DOPO IL LIMITE DI UTILIZZO (2026-12-19, limite azzerato alle 3:40 ora di Roma)
 

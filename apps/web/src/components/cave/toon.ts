@@ -2,8 +2,12 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /**
- * Materiali del contratto 3D (assets/3d/README.md, v2).
+ * Materiali del contratto 3D (assets/3d/README.md, v3 "eroi").
  * Ogni materiale del GLB porta `extras.kind`:
+ *  - Caverna (`realistic: true`): `pbr`, `neon`, `lamp`, `glass`, `screen` restano `MeshStandardMaterial` (clonati dal
+ *    loader, niente toon); `additive` come sotto. La lightmap e i parametri li imposta `applyCaveLighting`.
+ *  - Personaggi: `glass` (visiera) e `hologram` (display da polso) sono `MeshBasicMaterial` trasparenti; `unlit` con
+ *    `extras.glow` e' luce (esce dal toon e passa nel bloom).
  *  - `toon`: due toni con bordo netto. Il colore d'ombra è `extras.shade_hex` e la soglia `extras.toon_threshold` (N·L).
  *    Si parte da `MeshToonMaterial` (skinning, morph target, nebbia) e se ne sostituisce il blocco di illuminazione:
  *    nessuna luce di scena, quindi nessun costo per luce e nessun cambio di aspetto con il numero di luci.
@@ -17,7 +21,20 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
  */
 
 export interface MatExtras {
-  kind?: 'toon' | 'unlit' | 'screen' | 'additive' | 'outline';
+  kind?:
+    | 'toon'
+    | 'unlit'
+    | 'screen'
+    | 'additive'
+    | 'outline'
+    | 'pbr'
+    | 'neon'
+    | 'lamp'
+    | 'glass'
+    | 'hologram';
+  /** `unlit` che emette luce: filo luminoso, lenti dei gadget, punta del pennello. */
+  glow?: boolean;
+  opacity?: number;
   base_hex?: string;
   shade_hex?: string;
   lit_hex?: string;
@@ -44,7 +61,12 @@ export interface ToonOptions {
   side?: THREE.Side;
   /** Bordo luminoso sottile (rim light) nella tinta del materiale. */
   rim?: number;
+  /** Luce di bordo additiva (acqua) che stacca il personaggio dallo sfondo realistico; 0 = spenta. */
+  rimGlow?: number;
 }
+
+/** Acqua del filo luminoso di Kai: stesso colore del rim nei render Blender. */
+export const RIM_AQUA = new THREE.Color('#5CE6E0');
 
 export function createToonMaterial(o: ToonOptions): THREE.MeshToonMaterial {
   const lit = new THREE.Color(o.lit);
@@ -67,6 +89,7 @@ export function createToonMaterial(o: ToonOptions): THREE.MeshToonMaterial {
     uWorld: { value: o.space === 'world' ? 1 : 0 },
     uRim: { value: o.rim ?? 0.0 },
     uRimColor: { value: lit.clone().lerp(new THREE.Color(1, 1, 1), 0.35) },
+    uRimGlow: { value: RIM_AQUA.clone().multiplyScalar(o.rimGlow ?? 0) },
   };
   mat.userData.toonUniforms = uniforms;
   mat.onBeforeCompile = (shader) => {
@@ -80,7 +103,8 @@ uniform float uThreshold;
 uniform vec3 uLight;
 uniform float uWorld;
 uniform float uRim;
-uniform vec3 uRimColor;`,
+uniform vec3 uRimColor;
+uniform vec3 uRimGlow;`,
       )
       .replace('#include <lights_fragment_begin>', '')
       .replace('#include <lights_fragment_maps>', '')
@@ -92,11 +116,12 @@ float toonLit = step(uThreshold, dot(normal, toonL));
 vec3 toonCol = diffuseColor.rgb * mix(uShade, vec3(1.0), toonLit);
 float toonRim = step(0.72, 1.0 - saturate(dot(normal, normalize(vViewPosition))));
 toonCol = mix(toonCol, uRimColor * diffuseColor.rgb * 1.15, toonRim * uRim * toonLit);
+toonCol += uRimGlow * toonRim;
 vec3 outgoingLight = toonCol + totalEmissiveRadiance;`,
       );
   };
   // chiave di cache: la modifica del shader è la stessa per tutti i materiali toon
-  mat.customProgramCacheKey = () => 'hq-toon-v2';
+  mat.customProgramCacheKey = () => 'hq-toon-v3';
   return mat;
 }
 
@@ -108,7 +133,6 @@ export function createUnlitMaterial(
     color,
     map: opts.map ?? null,
     side: opts.side ?? THREE.DoubleSide,
-    toneMapped: false,
     fog: false,
   });
   if (opts.polygonOffsetUnits) {
@@ -128,7 +152,6 @@ export function createAdditiveMaterial(color: THREE.ColorRepresentation, intensi
     depthWrite: false,
     side: THREE.DoubleSide,
     opacity: intensity,
-    toneMapped: false,
     fog: false,
   });
 }
@@ -166,7 +189,14 @@ interface ConvertOptions {
   space: LightSpace;
   /** Per i personaggi: patch del volto con `polygonOffset`. */
   faceOffsets?: boolean;
+  /** Per la Caverna v3: i materiali PBR del GLB restano standard (niente toon). */
+  realistic?: boolean;
 }
+
+/** Quanto si moltiplica il colore dei materiali `glow` perche' superino la soglia del bloom (> 1 in HDR). */
+const GLOW_BOOST = 2.4;
+/** Intensita' del rim acqua dei personaggi sul fondo realistico. */
+const RIM_GLOW = 0.32;
 
 const srgb = (hex: string | undefined, fallback: THREE.Color) =>
   hex ? new THREE.Color(hex) : fallback.clone();
@@ -188,6 +218,16 @@ export function convertMaterials(root: THREE.Object3D, opts: ConvertOptions): Co
     if (hit) return hit;
     const x = (old.userData ?? {}) as MatExtras;
     let m: THREE.Material;
+    if (opts.realistic && x.kind !== 'additive') {
+      // Caverna: il materiale del loader e' gia' PBR; si clona per poterlo regolare senza toccare la cache di useGLTF
+      m = old.clone();
+      m.name = old.name;
+      m.userData = { ...old.userData, converted: true };
+      cache.set(old, m);
+      created.push(m);
+      byName.set(old.name, m);
+      return m;
+    }
     switch (x.kind) {
       case 'toon': {
         const lit = srgb(x.lit_hex ?? x.base_hex, old.color);
@@ -200,6 +240,7 @@ export function convertMaterials(root: THREE.Object3D, opts: ConvertOptions): Co
           map: old.map,
           side: old.side,
           rim: opts.space === 'camera' ? 0.5 : 0,
+          rimGlow: opts.space === 'camera' ? RIM_GLOW : 0,
         });
         if (opts.faceOffsets && old.name in FACE_LAYER) {
           m.polygonOffset = true;
@@ -211,8 +252,32 @@ export function convertMaterials(root: THREE.Object3D, opts: ConvertOptions): Co
       case 'unlit': {
         const layer = opts.faceOffsets ? (FACE_LAYER[old.name] ?? -2) : 0;
         m = createUnlitMaterial(old.color, { map: old.map, polygonOffsetUnits: layer });
+        if (x.glow) (m as THREE.MeshBasicMaterial).color.multiplyScalar(GLOW_BOOST);
         break;
       }
+      case 'glass': {
+        // visiera: lente trasparente che lascia vedere gli occhi
+        m = new THREE.MeshBasicMaterial({
+          color: old.color,
+          transparent: true,
+          opacity: x.opacity ?? 0.4,
+          depthWrite: false,
+          side: THREE.FrontSide,
+        });
+        if (x.glow) (m as THREE.MeshBasicMaterial).color.multiplyScalar(GLOW_BOOST);
+        break;
+      }
+      case 'hologram':
+        // display da polso: la `map` del GLB (storyboard su nero) in somma alla scena; l'app puo' sostituirla
+        m = new THREE.MeshBasicMaterial({
+          color: new THREE.Color(1.5, 1.5, 1.5),
+          map: old.map ?? old.emissiveMap,
+          transparent: true,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+        });
+        break;
       case 'screen':
         m = createUnlitMaterial(new THREE.Color(1, 1, 1), { map: old.map ?? old.emissiveMap });
         if (!(old.map ?? old.emissiveMap)) (m as THREE.MeshBasicMaterial).color.copy(old.color);
@@ -226,7 +291,6 @@ export function convertMaterials(root: THREE.Object3D, opts: ConvertOptions): Co
         m = new THREE.MeshBasicMaterial({
           color: srgb(x.base_hex, old.color),
           side: THREE.FrontSide,
-          toneMapped: false,
           fog: false,
         });
         break;
@@ -237,6 +301,7 @@ export function convertMaterials(root: THREE.Object3D, opts: ConvertOptions): Co
           space: opts.space,
           map: old.map,
           side: old.side,
+          rimGlow: opts.space === 'camera' ? RIM_GLOW : 0,
         });
     }
     m.name = old.name;
@@ -252,6 +317,8 @@ export function convertMaterials(root: THREE.Object3D, opts: ConvertOptions): Co
     mesh.material = Array.isArray(mesh.material) ? next : (next[0] as THREE.Material);
     const kind = (olds[0]?.userData as MatExtras | undefined)?.kind;
     if (kind === 'additive') mesh.renderOrder = 10;
+    if (kind === 'hologram') mesh.renderOrder = 9;
+    if (kind === 'glass') mesh.renderOrder = 5;
     if (kind === 'outline') mesh.renderOrder = -1;
     // le mesh si scartano dal frustum culling solo se skinned (la bounding sphere della posa di riposo non basta)
     if ((mesh as THREE.SkinnedMesh).isSkinnedMesh) mesh.frustumCulled = false;
@@ -263,25 +330,69 @@ export function disposeAll(list: THREE.Material[]) {
   for (const m of list) m.dispose();
 }
 
+/** Estrae da una geometria indicizzata i triangoli di un gruppo, riportando solo i vertici usati. */
+function subGeometry(geo: THREE.BufferGeometry, start: number, count: number): THREE.BufferGeometry | null {
+  const index = geo.index;
+  if (!index) return null;
+  const remap = new Map<number, number>();
+  const ids: number[] = [];
+  const idx = new Uint32Array(count);
+  for (let i = 0; i < count; i++) {
+    const v = index.getX(start + i);
+    let r = remap.get(v);
+    if (r === undefined) {
+      r = ids.length;
+      remap.set(v, r);
+      ids.push(v);
+    }
+    idx[i] = r;
+  }
+  const out = new THREE.BufferGeometry();
+  for (const [name, attr] of Object.entries(geo.attributes)) {
+    const a = attr as THREE.BufferAttribute;
+    const size = a.itemSize;
+    const Ctor = a.array.constructor as new (n: number) => ArrayLike<number> & { [i: number]: number };
+    const arr = new Ctor(ids.length * size);
+    for (let i = 0; i < ids.length; i++) {
+      const id = ids[i] as number;
+      for (let c = 0; c < size; c++) arr[i * size + c] = a.getComponent(id, c);
+    }
+    out.setAttribute(name, new THREE.BufferAttribute(arr as never, size, a.normalized));
+  }
+  out.setIndex(new THREE.BufferAttribute(idx, 1));
+  return out;
+}
+
 /**
- * Unisce le mesh statiche che condividono lo stesso materiale (una draw call per materiale invece di una per primitiva).
- * Si lasciano separate le mesh dei materiali elencati in `keep` (schermi, neon e FX per postazione, che l'app anima).
- * Le normali personalizzate si copiano così come sono.
+ * Unisce in una sola mesh tutte le parti statiche che condividono lo stesso materiale, anche quelle che nel GLB sono
+ * primitive di mesh multi-materiale (la Caverna v3 e' fatta cosi': ~400 primitive diventano ~110 draw call).
+ * Le geometrie si portano in coordinate del mondo; schermi, neon ed FX hanno materiali propri, quindi restano mesh
+ * distinte e l'app puo' ancora animarle. Le normali e le UV (anche la seconda, della lightmap) si copiano cosi' come sono.
  */
-export function mergeStatic(root: THREE.Object3D, keep: (materialName: string) => boolean): number {
+export function mergeByMaterial(root: THREE.Object3D): number {
   root.updateMatrixWorld(true);
   const groups = new Map<string, { mat: THREE.Material; geos: THREE.BufferGeometry[]; order: number }>();
   const used: THREE.Mesh[] = [];
   root.traverse((o) => {
     const m = o as THREE.Mesh;
-    if (!m.isMesh || (m as THREE.SkinnedMesh).isSkinnedMesh || Array.isArray(m.material)) return;
-    if (keep(m.material.name) || m.morphTargetDictionary) return;
-    const g = m.geometry.clone();
-    g.applyMatrix4(m.matrixWorld);
-    const sig = `${m.material.uuid}|${Object.keys(g.attributes).sort().join(',')}|${g.index ? 'i' : 'n'}`;
-    const entry = groups.get(sig) ?? { mat: m.material, geos: [], order: m.renderOrder };
-    entry.geos.push(g);
-    groups.set(sig, entry);
+    if (!m.isMesh || (m as THREE.SkinnedMesh).isSkinnedMesh || m.morphTargetDictionary) return;
+    const geo = m.geometry;
+    const mats = Array.isArray(m.material) ? m.material : [m.material];
+    const parts = Array.isArray(m.material)
+      ? geo.groups
+      : [{ start: 0, count: geo.index ? geo.index.count : 0, materialIndex: 0 }];
+    if (!geo.index) return;
+    for (const part of parts) {
+      const mat = mats[part.materialIndex ?? 0];
+      if (!mat) continue;
+      const g = subGeometry(geo, part.start, part.count);
+      if (!g) continue;
+      g.applyMatrix4(m.matrixWorld);
+      const sig = `${mat.uuid}|${Object.keys(g.attributes).sort().join(',')}`;
+      const entry = groups.get(sig) ?? { mat, geos: [], order: m.renderOrder };
+      entry.geos.push(g);
+      groups.set(sig, entry);
+    }
     used.push(m);
   });
   for (const m of used) m.removeFromParent();
@@ -292,7 +403,8 @@ export function mergeStatic(root: THREE.Object3D, keep: (materialName: string) =
     if (!g) continue;
     const mesh = new THREE.Mesh(g, mat);
     mesh.name = `merged_${sig.split('|')[0]?.slice(0, 6)}_${mat.name}`;
-    mesh.renderOrder = order;
+    const kind = (mat.userData as MatExtras | undefined)?.kind;
+    mesh.renderOrder = kind === 'additive' ? 10 : kind === 'hologram' ? 9 : kind === 'glass' ? 5 : order;
     root.add(mesh);
     merged++;
   }

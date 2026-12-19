@@ -1,0 +1,83 @@
+{
+  "id": "lin",
+  "name": "Lin",
+  "title": "Lin — Sito e SEO",
+  "subtitle": "supereroe originale",
+  "agent": "peter-parker",
+  "station": "station_06",
+  "tier": "portrait",
+  "color": "#86EADB",
+  "skin": "#F3D2B8",
+  "face": {
+    "lash_flicks": 1,
+    "lash_scale": 0.85
+  },
+  "eyes": {
+    "iris": "#5B6B7A",
+    "iris_glow": "#9FE6D8",
+    "pupil": "#1A2228",
+    "sclera": "#F8F3EC"
+  },
+  "hair": {
+    "style": "rt_messy",
+    "color": "#2E2830",
+    "accent": "#86EADB",
+    "ring": "#5E5566"
+  },
+  "hero": {
+    "main": "#86EADB",
+    "secondary": "#3A3F4A",
+    "cream": "#F1F6F5",
+    "glow": "#D6FFF6",
+    "dark": "#2A2E36",
+    "emblem_z": 0.492
+  },
+  "emblem": "lens_grid",
+  "gloves": {
+    "color": "#3A3F4A"
+  },
+  "outfit": {
+    "top": {
+      "type": "hero_suit"
+    },
+    "bottom": {
+      "type": "hero_suit_legs",
+      "covers_legs": true
+    },
+    "shoes": {
+      "type": "hero_boot"
+    },
+    "extras": [
+      {
+        "type": "utility_belt"
+      },
+      {
+        "type": "gauntlets"
+      }
+    ]
+  },
+  "headwear": [
+    {
+      "type": "rt_neck_headphones"
+    }
+  ],
+  "prop": {
+    "type": "rt_holo_laptop",
+    "hand": "R"
+  },
+  "pose": "hold_R",
+  "expression": {
+    "happy": 0.35
+  },
+  "chips": [
+    "laptop olografico",
+    "cuffie",
+    "emblema lente su griglia"
+  ],
+  "avoid": [
+    "ragni",
+    "ragnatele",
+    "maschera integrale con lenti",
+    "rosso-blu"
+  ]
+}

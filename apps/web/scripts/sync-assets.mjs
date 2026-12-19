@@ -1,12 +1,21 @@
 // Sincronizza gli asset 3D e i manifest degli agenti dentro apps/web. Ripetibile: `pnpm --filter @hq/web sync-assets`.
 //  - assets/3d/out/cave/cave.glb            -> public/models/cave.glb
-//  - assets/3d/out/kai/kai.glb              -> public/models/agents/tony-stark.glb (Kai = personaggio della postazione 01)
+//  - assets/3d/out/cave/cave_lightmap.webp  -> public/models/cave_lightmap.webp (+ parametri del report in src/data/generated/cave-params.json)
+//  - assets/3d/out/<id>/<id>.glb            -> public/models/agents/<slug>.glb (slug dall'`agent` di assets/3d/characters/<id>.json)
 //  - three/examples/jsm/libs/draco/gltf     -> public/draco/   (decoder servito in locale, niente CDN)
 //  - render di fallback della Caverna       -> public/images/ (PNG + WebP + AVIF)
-//  - avatar_1024.png di Kai                 -> public/images/agents/tony-stark.{webp,avif,png}
+//  - avatar_1024.png (out/<id>/ o out/ritratti/<nome>/) -> public/images/agents/<slug>.{webp,avif,png} + packages/ui/src/portraits.json
 //  - assets/3d/shared/stations.json         -> src/data/generated/stations.json (slug -> numero postazione)
 //  - agents/*/agent.json                    -> src/data/generated/agent-manifests.json (opzioni e automazioni)
-import { copyFileSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
@@ -25,9 +34,98 @@ const copy = (from, to) => {
   console.log(`copiato  ${to.replace(web, '.')}  (${kb(to)})`);
 };
 
-// --- modelli
+// --- modelli: Caverna (GLB + lightmap + parametri del report)
 copy(join(out3d, 'cave', 'cave.glb'), join(pub, 'models', 'cave.glb'));
-copy(join(out3d, 'kai', 'kai.glb'), join(pub, 'models', 'agents', 'tony-stark.glb'));
+copy(join(out3d, 'cave', 'cave_lightmap.webp'), join(pub, 'models', 'cave_lightmap.webp'));
+const caveReport = JSON.parse(readFileSync(join(out3d, 'cave', 'report.json'), 'utf8'));
+const caveParams = {
+  version: caveReport.version,
+  lightmapScale: caveReport.lightmap.lightmap_scale,
+  lightmapSize: caveReport.lightmap.lightmap_size,
+  fog: { color: caveReport.fog.color, density: caveReport.fog.density },
+  bloom: {
+    threshold: caveReport.bloom.threshold,
+    strength: caveReport.bloom.strength,
+    radius: caveReport.bloom.radius,
+  },
+  camera: caveReport.recommended_camera,
+  triangles: caveReport.triangles,
+};
+mkdirSync(gen, { recursive: true });
+writeFileSync(join(gen, 'cave-params.json'), `${JSON.stringify(caveParams, null, 2)}\n`);
+console.log(`scritto  src/data/generated/cave-params.json (lightmap x${caveParams.lightmapScale})`);
+
+// --- personaggi: `assets/3d/characters/<id>.json` dice a quale agente (slug) appartiene ogni personaggio.
+//  - GLB:    out/<id>/<id>.glb                      -> public/models/agents/<slug>.glb
+//  - avatar: out/<id>/avatar_1024.png, oppure out/ritratti/<nome>/avatar_1024.png (chi ha solo il ritratto)
+// Di default si prendono i personaggi nello stile da eroe (campo `hero` nel JSON) e quelli che hanno solo il
+// ritratto; i personaggi ancora nello stile v2 (Nilo) restano fuori finche' lo stile non e' approvato: `--tutti`.
+const all = process.argv.includes('--tutti');
+const slugify = (x) =>
+  String(x)
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+const charDir = join(root, 'assets', '3d', 'characters');
+const stationsJson = JSON.parse(readFileSync(join(root, 'assets', '3d', 'shared', 'stations.json'), 'utf8'));
+/** id/nome del personaggio (minuscolo, senza accenti) -> slug dell'agente */
+const slugOfChar = new Map();
+for (const s of stationsJson.stations) {
+  for (const k of [s.character_id, s.character, s.agent]) if (k) slugOfChar.set(slugify(k), s.agent);
+}
+const characters = [];
+for (const f of readdirSync(charDir).filter((x) => x.endsWith('.json'))) {
+  const c = JSON.parse(readFileSync(join(charDir, f), 'utf8'));
+  if (!c.id || !c.agent) continue;
+  slugOfChar.set(slugify(c.id), c.agent);
+  if (c.name) slugOfChar.set(slugify(c.name), c.agent);
+  characters.push({ id: c.id, slug: c.agent, hero: !!c.hero });
+}
+// I ritratti (solo avatar, nessun GLB) hanno la configurazione in characters/ritratti/<nome>.json.
+const ritrCharDir = join(charDir, 'ritratti');
+if (existsSync(ritrCharDir)) {
+  for (const f of readdirSync(ritrCharDir).filter((x) => x.endsWith('.json'))) {
+    const c = JSON.parse(readFileSync(join(ritrCharDir, f), 'utf8'));
+    if (!c.agent) continue;
+    for (const k of [c.id, c.name, f.replace(/\.json$/, '')]) if (k) slugOfChar.set(slugify(k), c.agent);
+  }
+}
+const portraits = new Set();
+const done = new Set();
+const avatarJobs = [];
+for (const c of characters) {
+  const glb = join(out3d, c.id, `${c.id}.glb`);
+  const wanted = c.hero || all;
+  if (!existsSync(glb)) continue;
+  if (!wanted) {
+    console.log(
+      `salto    ${c.id} (${c.slug}): stile v2, in attesa di approvazione (usa --tutti per includerlo)`,
+    );
+    continue;
+  }
+  copy(glb, join(pub, 'models', 'agents', `${c.slug}.glb`));
+  done.add(c.slug);
+  const av = join(out3d, c.id, 'avatar_1024.png');
+  if (existsSync(av)) {
+    avatarJobs.push([av, c.slug]);
+    portraits.add(c.slug);
+  }
+}
+const ritrDir = join(out3d, 'ritratti');
+if (existsSync(ritrDir)) {
+  for (const d of readdirSync(ritrDir)) {
+    const slug = slugOfChar.get(slugify(d));
+    const av = join(ritrDir, d, 'avatar_1024.png');
+    if (!slug || portraits.has(slug) || !existsSync(av)) {
+      if (!slug) console.log(`salto    ritratti/${d}: nome non presente in stations.json ne' in characters/`);
+      continue;
+    }
+    avatarJobs.push([av, slug]);
+    portraits.add(slug);
+  }
+}
 
 // --- decoder Draco (stessa versione di three)
 const dracoSrc = join(web, 'node_modules', 'three', 'examples', 'jsm', 'libs', 'draco', 'gltf');
@@ -56,7 +154,19 @@ const img = async (from, name, width, opts = {}) => {
 };
 await img(join(out3d, 'cave', 'cave_fallback_desktop.png'), 'cave_fallback_desktop', 1920, { palette: true });
 await img(join(out3d, 'cave', 'cave_fallback_mobile.png'), 'cave_fallback_mobile', 1080, { palette: true });
-await img(join(out3d, 'kai', 'avatar_1024.png'), 'agents/tony-stark', 256, { webpQ: 88, avifQ: 62 });
+for (const [av, slug] of avatarJobs) await img(av, `agents/${slug}`, 256, { webpQ: 88, avifQ: 62 });
+
+// elenco degli agenti con ritratto: lo legge AgentAvatar (packages/ui) per scegliere tra ritratto e busto SVG
+const uiPortraits = join(root, 'packages', 'ui', 'src', 'portraits.json');
+// stesso formato che darebbe Biome (una riga se sta nei 110 caratteri, altrimenti uno per riga)
+const plist = [...portraits].sort();
+const oneLine = `[${plist.map((x) => `"${x}"`).join(', ')}]`;
+writeFileSync(
+  uiPortraits,
+  `${oneLine.length <= 110 ? oneLine : `[\n${plist.map((x) => `  "${x}"`).join(',\n')}\n]`}\n`,
+);
+console.log(`scritto  packages/ui/src/portraits.json (${[...portraits].sort().join(', ')})`);
+if (done.size === 0) console.log('attenzione: nessun GLB di personaggio copiato');
 
 // --- mappa slug -> numero postazione
 const st = JSON.parse(readFileSync(join(root, 'assets', '3d', 'shared', 'stations.json'), 'utf8'));
