@@ -319,11 +319,12 @@ def hair_quiff(ctx, cfg):
             f = 1 - (abs(x) / 0.085) ** 2
             pts = bezier(root, root + Vector((x * 0.1, -0.055, 0.085 + 0.02 * f)), Vector((x * 1.10, -0.085 + 0.02 * (1 - f), 1.10 + 0.075 * f)),
                          Vector((x * 1.25, 0.11, 1.10 + 0.035 * f)), 9)
-            free_strand(bm, pn, pts, 0.064 + 0.010 * f, 0.040, taper=1.0, belly=0.5, n_shell=2)
+            # seconda ondata: ciocche piu' strette e alternate col colore d'accento (di fronte non e' piu' un blocco)
+            free_strand(bm, pn, pts, 0.050 + 0.008 * f, 0.040, mat=i % 2, taper=1.0, belly=0.5, n_shell=2)
         # ciuffetto che ricade sulla fronte (rompe il blocco e da' carattere)
         r0 = sp(-8, 46, 1.06)
         free_strand(bm, pn, bezier(r0, r0 + Vector((0, -0.05, 0.05)), r0 + Vector((-0.02, -0.07, 0.02)), r0 + Vector((-0.03, -0.065, -0.03)), 6),
-                    0.026, 0.014, taper=1.1, n_shell=1)
+                    0.026, 0.014, mat=1, taper=1.1, n_shell=1)
         ob = geo.make_object("hair_quiff", bm, ctx["coll"], mats)
         rig.assign_all(ob, "head")
         return [ob]

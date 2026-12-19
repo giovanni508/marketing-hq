@@ -39,7 +39,17 @@ def all_ids():
 
 
 def build(cid):
+    """Ritratto: out/ritratti/<id>/<id>.blend + report.json."""
     cfg = load_cfg(cid)
+    out_dir = os.path.join(OUT_DIR, cid)
+    os.makedirs(out_dir, exist_ok=True)
+    build_model(cfg, os.path.join(out_dir, f"{cid}.blend"), report_dir=out_dir)
+
+
+def build_model(cfg, path, report_dir=None):
+    """Costruisce il modello riggato di `cfg` e lo salva in `path`. Usato dai ritratti e (seconda ondata) dai
+    personaggi completi nati da un ritratto (build_character.py: characters/<id>.json con `base`)."""
+    cid = cfg["id"]
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scn = bpy.context.scene
     scn.unit_settings.system = "METRIC"
@@ -106,15 +116,28 @@ def build(cid):
         rig.clean_weights(ob)
         rig.bind(ob, arm)
     # contorni a inverted hull (per il tempo reale; nei render si usa Freestyle), come Kai
-    outs = []
     special = {"head": 0.0060, "hair": 0.0055}
     special.update(ctx["outline_special"])
     skip = {"stylus", "neck", "torso", "L_arm_skin", "R_arm_skin"} | ctx["outline_skip"]
-    for ob in meshes:
-        if ob.name.endswith("_outline") or ob.name in skip or ob.users_collection[0] == c_face:
-            continue
-        outs.append(outline.make_outline(ob, special.get(ob.name, pal["outline_thickness_world"]), M["ink"], c_out,
-                                         decimate=cfg.get("outline_decimate", 0.25)))
+    hulls = [ob for ob in meshes if not (ob.name.endswith("_outline") or ob.name in skip or ob.users_collection[0] == c_face)]
+
+    def make_outs(ratio):
+        return [outline.make_outline(ob, special.get(ob.name, pal["outline_thickness_world"]), M["ink"], c_out, decimate=ratio)
+                for ob in hulls]
+    ratio = cfg.get("outline_decimate", 0.25)
+    outs = make_outs(ratio)
+    # personaggi completi: il contorno si adatta al budget del GLB (`tri_budget`, triangoli totali)
+    if cfg.get("tri_budget"):
+        body = sum(geo.tri_count(o_) for o_ in bpy.data.objects if o_.type == "MESH" and not o_.get("is_outline"))
+        for _ in range(8):
+            cur = sum(geo.tri_count(o_) for o_ in outs)
+            if body + cur <= cfg["tri_budget"]:
+                break
+            ratio *= max(0.3, (cfg["tri_budget"] - body) / cur) * 0.95
+            for o_ in outs:
+                bpy.data.meshes.remove(o_.data)
+            outs = make_outs(ratio)
+        arm["outline_ratio"] = round(ratio, 4)
     bpy.ops.object.select_all(action="DESELECT")
     for o_ in outs:
         o_.select_set(True)
@@ -126,9 +149,8 @@ def build(cid):
     arm["character"] = cid
     arm["tier"] = cfg.get("tier", "portrait")
     arm["portrait_pose"] = json.dumps(cfg.get("pose", {}))
-    out_dir = os.path.join(OUT_DIR, cid)
-    os.makedirs(out_dir, exist_ok=True)
-    path = os.path.join(out_dir, f"{cid}.blend")
+    # ossa degli oggetti di ruolo (figlie fisse della mano): check_clips ne misura la deriva della presa
+    arm["grip_bones"] = [b.name for b in arm.data.bones if b.name in ("prop_L", "prop_R")]
     bpy.ops.file.pack_all()
     bpy.ops.wm.save_as_mainfile(filepath=path, compress=True)
     n = sum(geo.tri_count(o_) for o_ in bpy.data.objects if o_.type == "MESH" and not o_.name.endswith("_outline"))
@@ -136,8 +158,9 @@ def build(cid):
     rep = dict(id=cid, name=cfg["name"], agent=cfg["agent"], station=cfg["station"], tris_no_outline=n, tris_total=n2,
                bones=len(arm.data.bones), meshes=sorted(o_.name for o_ in bpy.data.objects if o_.type == "MESH"),
                materials=sorted(m.name for m in bpy.data.materials if m.users))
-    with open(os.path.join(out_dir, "report.json"), "w", encoding="utf-8") as f:
-        json.dump(rep, f, indent=2, ensure_ascii=False)
+    if report_dir:
+        with open(os.path.join(report_dir, "report.json"), "w", encoding="utf-8") as f:
+            json.dump(rep, f, indent=2, ensure_ascii=False)
     print(f"[portrait_build] {cid}: tri senza contorni={n}, totale={n2} -> {path}")
 
 

@@ -9,7 +9,8 @@ import anim_sets
 
 ROOT = os.path.dirname(HERE)
 cid = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else "kai"
-cfg = json.load(open(os.path.join(ROOT, "characters", f"{cid}.json"), encoding="utf-8"))
+import charcfg
+cfg = charcfg.load(cid)
 path = os.path.join(ROOT, "blender", f"{cid}.blend")
 bpy.ops.wm.open_mainfile(filepath=path)
 arm = bpy.data.objects[f"ARM_{cid}"]

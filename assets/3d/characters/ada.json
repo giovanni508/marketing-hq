@@ -1,0 +1,55 @@
+{
+  "id": "ada",
+  "base": "ritratti/ada.json",
+  "tier": "full",
+  "_nota": "Personaggio completo (seconda ondata): design, colori, emblema, oggetto e `avoid` vengono dal ritratto (campo base, scripts/charcfg.py); qui solo i campi del personaggio intero.",
+  "animations": "hero_ada",
+  "check_ignore": [],
+  "contacts": [],
+  "outline_decimate": 0.18,
+  "strip_times": {
+    "idle": 0.8,
+    "working": 2.2,
+    "talking": 0.7,
+    "waiting": 2.4,
+    "celebrate": 2.3,
+    "error": 0.4
+  },
+  "palette": [
+    [
+      "Pelle",
+      "#F5D9C6"
+    ],
+    [
+      "Capelli argento",
+      "#D5CDE6"
+    ],
+    [
+      "Tuta  ·  colore agente",
+      "#9086EA"
+    ],
+    [
+      "Accento corallo",
+      "#FF7A6B"
+    ],
+    [
+      "Avorio",
+      "#FBF9FF"
+    ],
+    [
+      "Pagine",
+      "#FBF4E4"
+    ],
+    [
+      "Occhi",
+      "#6A5AA8"
+    ]
+  ],
+  "sheet_note": "Treccia laterale argento, occhiali tondi\ncorallo, tuta indaco e corallo, due\ndizionari, emblema a due fumetti.",
+  "expr_labels": [
+    "Felice",
+    "Concentrata",
+    "Sorpresa / errore"
+  ],
+  "tri_budget": 14900
+}

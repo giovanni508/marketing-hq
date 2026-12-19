@@ -1,0 +1,281 @@
+{
+  "triangles_total": 14441,
+  "triangles_outline": 2744,
+  "triangles_without_outline": 11697,
+  "file_bytes": 1028896,
+  "clips": [
+    "idle",
+    "working",
+    "talking",
+    "waiting",
+    "celebrate",
+    "error"
+  ],
+  "morph_targets": [
+    {
+      "mesh": "iris_face",
+      "targets": [
+        "happy",
+        "focused",
+        "surprised",
+        "worried",
+        "blink",
+        "viseme_A",
+        "viseme_O",
+        "viseme_closed",
+        "look_L",
+        "look_R",
+        "look_up"
+      ]
+    }
+  ],
+  "nodes": 59,
+  "meshes": 30,
+  "materials": [
+    "iris_suit_dark",
+    "iris_suit_trim",
+    "iris_glow",
+    "iris_c_9A5FB3",
+    "iris_cream",
+    "iris_emb_dark",
+    "iris_suit",
+    "iris_hair",
+    "iris_skin",
+    "fx_iris_holo_beam",
+    "iris_holo_mail",
+    "iris_holo_line",
+    "iris_face_sclera",
+    "iris_face_iris",
+    "iris_face_iris_top",
+    "iris_face_iris_glow",
+    "iris_face_pupil",
+    "iris_face_hl",
+    "iris_face_lash",
+    "iris_face_brow",
+    "iris_face_blush",
+    "iris_face_blush_line",
+    "iris_face_nose",
+    "iris_face_mouth",
+    "iris_face_tongue",
+    "iris_face_hair_shadow",
+    "mat_outline_ink",
+    "iris_glove"
+  ],
+  "draco": true,
+  "clip_durations": {
+    "idle": 3.2,
+    "working": 3.4,
+    "talking": 2.4,
+    "waiting": 4,
+    "celebrate": 2.4,
+    "error": 2.6
+  },
+  "height_m_rest_pose": 1.179,
+  "min_z": -0.004,
+  "bones": 28,
+  "bone_names": [
+    "root",
+    "hips",
+    "spine_01",
+    "spine_02",
+    "neck",
+    "head",
+    "hair_ahoge_01",
+    "hair_ahoge_02",
+    "hair_side_L",
+    "hair_side_R",
+    "hair_back",
+    "prop_head_R",
+    "L_clavicle",
+    "L_arm_upper",
+    "L_arm_lower",
+    "L_hand",
+    "prop_L",
+    "R_clavicle",
+    "R_arm_upper",
+    "R_arm_lower",
+    "R_hand",
+    "prop_R",
+    "L_leg_upper",
+    "L_leg_lower",
+    "L_foot",
+    "R_leg_upper",
+    "R_leg_lower",
+    "R_foot"
+  ],
+  "source": "assets/3d/blender/iris.blend",
+  "budget_triangles_max": 15000,
+  "budget_ok": true,
+  "version": "v3-eroe",
+  "loop_clips": [
+    "idle",
+    "working",
+    "talking",
+    "waiting",
+    "error"
+  ],
+  "material_kinds": {
+    "fx_iris_holo_beam": "additive",
+    "iris_c_9A5FB3": "toon",
+    "iris_cream": "toon",
+    "iris_emb_dark": "toon",
+    "iris_face_blush": "unlit",
+    "iris_face_blush_line": "unlit",
+    "iris_face_brow": "unlit",
+    "iris_face_hair_shadow": "unlit",
+    "iris_face_hl": "unlit",
+    "iris_face_iris": "unlit",
+    "iris_face_iris_glow": "unlit",
+    "iris_face_iris_top": "unlit",
+    "iris_face_lash": "unlit",
+    "iris_face_mouth": "unlit",
+    "iris_face_nose": "unlit",
+    "iris_face_pupil": "unlit",
+    "iris_face_sclera": "unlit",
+    "iris_face_tongue": "unlit",
+    "iris_glove": "toon",
+    "iris_glow": "unlit",
+    "iris_hair": "toon",
+    "iris_hair_accent": "toon",
+    "iris_holo_line": "unlit",
+    "iris_holo_mail": "hologram_solid",
+    "iris_skin": "toon",
+    "iris_suit": "toon",
+    "iris_suit_dark": "toon",
+    "iris_suit_trim": "toon",
+    "mat_outline_ink": "outline"
+  },
+  "once_clips": [
+    "celebrate"
+  ],
+  "glow_materials": [
+    "iris_glow",
+    "iris_holo_line"
+  ],
+  "toon": {
+    "iris_c_9A5FB3": {
+      "kind": "toon",
+      "base": "#9A5FB3",
+      "shade": "#8B51A5",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "iris_cream": {
+      "kind": "toon",
+      "base": "#FFFAF0",
+      "shade": "#E7D8DE",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "iris_emb_dark": {
+      "kind": "toon",
+      "base": "#3A2A44",
+      "shade": "#2B1E43",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "iris_glove": {
+      "kind": "toon",
+      "base": "#3A2A44",
+      "shade": "#2B1E43",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "iris_hair": {
+      "kind": "toon",
+      "base": "#E8B4A8",
+      "shade": "#CB9198",
+      "steps": 2,
+      "threshold": 0.1,
+      "texture": "iris_hair_ring"
+    },
+    "iris_hair_accent": {
+      "kind": "toon",
+      "base": "#F2D27A",
+      "shade": "#C98E64",
+      "steps": 2,
+      "threshold": 0.1,
+      "texture": null
+    },
+    "iris_skin": {
+      "kind": "toon",
+      "base": "#F2CDB8",
+      "shade": "#DBA594",
+      "steps": 2,
+      "threshold": -0.05,
+      "texture": null
+    },
+    "iris_suit": {
+      "kind": "toon",
+      "base": "#CF86EA",
+      "shade": "#B05DC3",
+      "steps": 2,
+      "threshold": 0.05,
+      "texture": null
+    },
+    "iris_suit_dark": {
+      "kind": "toon",
+      "base": "#E9C35C",
+      "shade": "#B4965B",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "iris_suit_trim": {
+      "kind": "toon",
+      "base": "#EDD07F",
+      "shade": "#B7A07E",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    }
+  },
+  "clip_check": {
+    "ok": true,
+    "pairs_checked": 274,
+    "frames": "tutti (passo 1)",
+    "intersections": {
+      "celebrate": {},
+      "error": {},
+      "idle": {},
+      "talking": {},
+      "waiting": {},
+      "working": {}
+    },
+    "stylus_grip_max_drift_mm": 0.0
+  },
+  "rubric": {
+    "scala": "1-5, soglia 4,5 su ogni voce (autovalutazione su model_sheet, avatar, card, animazioni, team_ondata2)",
+    "giri_di_autovalutazione": 3,
+    "v3_eroe": {
+      "silhouette": 4.7,
+      "occhi": 4.7,
+      "capelli": 4.6,
+      "deformazioni": 4.6,
+      "contorni": 4.5,
+      "ombre_a_gradino": 4.6,
+      "anime_cel_shading": 4.6,
+      "originalita": 4.8,
+      "aspetto_da_supereroe": 4.6
+    },
+    "note": {
+      "aspetto_da_supereroe": "tuta lilla e oro chiaro con polsini a fascia, emblema imbuto con busta, busta olografica oro e pennello; celebrate: pennello alzato come una torcia e busta mostrata accanto alla testa",
+      "originalita": "basco e caschetto rosa; niente mantello a collo alto, amuleti, pizzetto, tunica blu; i gesti sono pennellate dritte (V dell'imbuto) e tocchi sul sigillo: mai cerchi tracciati in aria",
+      "deformazioni": "0 compenetrazioni su tutte le coppie: la V passa sotto il sigillo, i tocchi al sigillo staccati di 14 mm, il pennello resta nella presa del ritratto (fk sulla spalla, gomito e polso fissi)",
+      "contorni": "Freestyle pulito; inverted hull nel budget"
+    },
+    "giri": [
+      "1: pennello che entrava nella busta e nel sigillo, braccio alzato in celebrate dentro i capelli -> V sotto il sigillo, braccio alzato piu' in fuori",
+      "2: busta di lavoro irraggiungibile per il braccio corto -> busta davanti al petto e spalle in avanti come Nilo che scrive",
+      "3: in celebrate il pennello penzolava dal pugno -> la mano lo orienta verso il cielo"
+    ],
+    "difetti_residui": [
+      "nel working il braccio destro passa davanti al mento mentre dipinge",
+      "talking ha un gesto piccolo (la mano del pennello resta nella presa del ritratto)"
+    ]
+  }
+}

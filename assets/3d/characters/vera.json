@@ -1,0 +1,53 @@
+{
+  "id": "vera",
+  "base": "ritratti/vera.json",
+  "tier": "full",
+  "_nota": "Personaggio completo (seconda ondata): design, colori, emblema, oggetto e `avoid` vengono dal ritratto (campo base, scripts/charcfg.py); qui solo i campi del personaggio intero.",
+  "animations": "hero_vera",
+  "check_ignore": [
+    "holo_beam_L"
+  ],
+  "contacts": [],
+  "outline_decimate": 0.18,
+  "strip_times": {
+    "idle": 0.8,
+    "working": 2.0,
+    "talking": 0.6,
+    "waiting": 2.4,
+    "celebrate": 2.3,
+    "error": 0.4
+  },
+  "palette": [
+    [
+      "Pelle",
+      "#F1CDB5"
+    ],
+    [
+      "Capelli blu notte",
+      "#2D3557"
+    ],
+    [
+      "Tuta  ·  colore agente",
+      "#F15587"
+    ],
+    [
+      "Accento crema",
+      "#F3E3C3"
+    ],
+    [
+      "Luce dell'ologramma",
+      "#FFE9B8"
+    ],
+    [
+      "Occhi",
+      "#4E7A5A"
+    ]
+  ],
+  "sheet_note": "Caschetto blu notte con frangia, penna\ndietro l'orecchio, tuta rosa antico e crema,\nfattura olografica, emblema ricevuta.",
+  "expr_labels": [
+    "Felice",
+    "Concentrata",
+    "Sorpresa / errore"
+  ],
+  "tri_budget": 14900
+}

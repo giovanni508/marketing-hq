@@ -92,7 +92,8 @@ def compose(cid, cfg, files):
 
 if __name__ == "__main__":
     cid = sys.argv[sys.argv.index("--") + 1] if "--" in sys.argv else "kai"
-    cfg = json.load(open(os.path.join(ROOT, "characters", f"{cid}.json"), encoding="utf-8"))
+    import charcfg
+    cfg = charcfg.load(cid)
     tmp = os.path.join(ROOT, "out", cid, "_tmp")
     os.makedirs(tmp, exist_ok=True)
     files = shots(cid, tmp)

@@ -70,7 +70,11 @@
   ],
   "prop": {
     "type": "rt_brush_envelope",
-    "hand": "L"
+    "hand": "L",
+    "holo": "#F7CF5A",
+    "holo_opacity": 0.62,
+    "holo_strength": 1.6,
+    "holo_line": "#B07A10"
   },
   "pose": [
     "hold_L",

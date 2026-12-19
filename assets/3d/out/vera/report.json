@@ -1,0 +1,269 @@
+{
+  "triangles_total": 13774,
+  "triangles_outline": 2499,
+  "triangles_without_outline": 11275,
+  "file_bytes": 1007204,
+  "clips": [
+    "idle",
+    "working",
+    "talking",
+    "waiting",
+    "celebrate",
+    "error"
+  ],
+  "morph_targets": [
+    {
+      "mesh": "vera_face",
+      "targets": [
+        "happy",
+        "focused",
+        "surprised",
+        "worried",
+        "blink",
+        "viseme_A",
+        "viseme_O",
+        "viseme_closed",
+        "look_L",
+        "look_R",
+        "look_up"
+      ]
+    }
+  ],
+  "nodes": 57,
+  "meshes": 29,
+  "materials": [
+    "vera_suit_dark",
+    "vera_suit_trim",
+    "vera_glow",
+    "vera_emb_dark",
+    "vera_cream",
+    "vera_suit",
+    "vera_hair",
+    "vera_skin",
+    "fx_vera_holo_beam",
+    "screen_vera_holo",
+    "vera_holo_line",
+    "vera_glove",
+    "vera_face_sclera",
+    "vera_face_iris",
+    "vera_face_iris_top",
+    "vera_face_iris_glow",
+    "vera_face_pupil",
+    "vera_face_hl",
+    "vera_face_lash",
+    "vera_face_brow",
+    "vera_face_blush",
+    "vera_face_blush_line",
+    "vera_face_nose",
+    "vera_face_mouth",
+    "vera_face_tongue",
+    "vera_face_hair_shadow",
+    "mat_outline_ink"
+  ],
+  "draco": true,
+  "clip_durations": {
+    "idle": 3.2,
+    "working": 3.4,
+    "talking": 2.4,
+    "waiting": 4,
+    "celebrate": 2.4,
+    "error": 2.6
+  },
+  "height_m_rest_pose": 1.126,
+  "min_z": -0.004,
+  "bones": 27,
+  "bone_names": [
+    "root",
+    "hips",
+    "spine_01",
+    "spine_02",
+    "neck",
+    "head",
+    "hair_ahoge_01",
+    "hair_ahoge_02",
+    "hair_side_L",
+    "hair_side_R",
+    "hair_back",
+    "prop_head_R",
+    "L_clavicle",
+    "L_arm_upper",
+    "L_arm_lower",
+    "L_hand",
+    "prop_L",
+    "R_clavicle",
+    "R_arm_upper",
+    "R_arm_lower",
+    "R_hand",
+    "L_leg_upper",
+    "L_leg_lower",
+    "L_foot",
+    "R_leg_upper",
+    "R_leg_lower",
+    "R_foot"
+  ],
+  "source": "assets/3d/blender/vera.blend",
+  "budget_triangles_max": 15000,
+  "budget_ok": true,
+  "version": "v3-eroe",
+  "loop_clips": [
+    "idle",
+    "working",
+    "talking",
+    "waiting",
+    "error"
+  ],
+  "material_kinds": {
+    "fx_vera_holo_beam": "additive",
+    "mat_outline_ink": "outline",
+    "screen_vera_holo": "hologram",
+    "vera_cream": "toon",
+    "vera_emb_dark": "toon",
+    "vera_face_blush": "unlit",
+    "vera_face_blush_line": "unlit",
+    "vera_face_brow": "unlit",
+    "vera_face_hair_shadow": "unlit",
+    "vera_face_hl": "unlit",
+    "vera_face_iris": "unlit",
+    "vera_face_iris_glow": "unlit",
+    "vera_face_iris_top": "unlit",
+    "vera_face_lash": "unlit",
+    "vera_face_mouth": "unlit",
+    "vera_face_nose": "unlit",
+    "vera_face_pupil": "unlit",
+    "vera_face_sclera": "unlit",
+    "vera_face_tongue": "unlit",
+    "vera_glove": "toon",
+    "vera_glow": "unlit",
+    "vera_hair": "toon",
+    "vera_hair_accent": "toon",
+    "vera_holo_line": "unlit",
+    "vera_skin": "toon",
+    "vera_suit": "toon",
+    "vera_suit_dark": "toon",
+    "vera_suit_trim": "toon"
+  },
+  "once_clips": [
+    "celebrate"
+  ],
+  "glow_materials": [
+    "vera_glow",
+    "vera_holo_line"
+  ],
+  "toon": {
+    "vera_cream": {
+      "kind": "toon",
+      "base": "#FFF7EC",
+      "shade": "#E7D6DA",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "vera_emb_dark": {
+      "kind": "toon",
+      "base": "#3A2430",
+      "shade": "#2B192F",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "vera_glove": {
+      "kind": "toon",
+      "base": "#3A2430",
+      "shade": "#2B192F",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "vera_hair": {
+      "kind": "toon",
+      "base": "#2D3557",
+      "shade": "#222751",
+      "steps": 2,
+      "threshold": 0.1,
+      "texture": "vera_hair_ring"
+    },
+    "vera_hair_accent": {
+      "kind": "toon",
+      "base": "#4A5584",
+      "shade": "#3C376D",
+      "steps": 2,
+      "threshold": 0.1,
+      "texture": null
+    },
+    "vera_skin": {
+      "kind": "toon",
+      "base": "#F1CDB5",
+      "shade": "#DAA592",
+      "steps": 2,
+      "threshold": -0.05,
+      "texture": null
+    },
+    "vera_suit": {
+      "kind": "toon",
+      "base": "#F15587",
+      "shade": "#CE3A6F",
+      "steps": 2,
+      "threshold": 0.05,
+      "texture": null
+    },
+    "vera_suit_dark": {
+      "kind": "toon",
+      "base": "#F3E3C3",
+      "shade": "#BCAFC1",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "vera_suit_trim": {
+      "kind": "toon",
+      "base": "#F5E9D0",
+      "shade": "#BDB4CE",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    }
+  },
+  "clip_check": {
+    "ok": true,
+    "pairs_checked": 252,
+    "frames": "tutti (passo 1)",
+    "intersections": {
+      "celebrate": {},
+      "error": {},
+      "idle": {},
+      "talking": {},
+      "waiting": {},
+      "working": {}
+    },
+    "stylus_grip_max_drift_mm": 0.0
+  },
+  "rubric": {
+    "scala": "1-5, soglia 4,5 su ogni voce (autovalutazione su model_sheet, avatar, card, animazioni, team_ondata2)",
+    "giri_di_autovalutazione": 3,
+    "v3_eroe": {
+      "silhouette": 4.6,
+      "occhi": 4.7,
+      "capelli": 4.6,
+      "deformazioni": 4.6,
+      "contorni": 4.5,
+      "ombre_a_gradino": 4.6,
+      "anime_cel_shading": 4.6,
+      "originalita": 4.8,
+      "aspetto_da_supereroe": 4.5
+    },
+    "note": {
+      "aspetto_da_supereroe": "tuta rosa antico e crema, caschetto blu notte con penna dietro l'orecchio, emblema ricevuta con spunta, fattura olografica; celebrate col pugno sul fianco e la fattura approvata alzata",
+      "originalita": "niente capelli rossi, tuta nera aderente, clessidre o manganelli; nessun atterraggio acrobatico accovacciato",
+      "deformazioni": "0 compenetrazioni su tutte le coppie: fattura davanti al petto con le spalle in avanti, punta del guanto a 8 mm dalle righe; nel sussulto le ciocche del caschetto sono smorzate (prima entravano nella guancia)",
+      "contorni": "Freestyle pulito; inverted hull nel budget"
+    },
+    "giri": [
+      "1: fattura irraggiungibile, mano e manica dentro il pannello -> pannello davanti al petto, inclinato verso la mano destra",
+      "2: caschetto che entrava nella guancia nel sussulto -> testa che scuote meno e ciocche smorzate",
+      "3: ologramma troppo tenue (correzione del ritratto) -> fondo rosa pieno, righe chiare, spunta bianca"
+    ],
+    "difetti_residui": [
+      "a figura intera la fattura olografica resta piccola: le righe si leggono solo da vicino"
+    ]
+  }
+}

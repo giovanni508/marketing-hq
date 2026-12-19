@@ -1,0 +1,268 @@
+{
+  "triangles_total": 14470,
+  "triangles_outline": 2414,
+  "triangles_without_outline": 12056,
+  "file_bytes": 1008808,
+  "clips": [
+    "idle",
+    "working",
+    "talking",
+    "waiting",
+    "celebrate",
+    "error"
+  ],
+  "morph_targets": [
+    {
+      "mesh": "sole_face",
+      "targets": [
+        "happy",
+        "focused",
+        "surprised",
+        "worried",
+        "blink",
+        "viseme_A",
+        "viseme_O",
+        "viseme_closed",
+        "look_L",
+        "look_R",
+        "look_up"
+      ]
+    }
+  ],
+  "nodes": 54,
+  "meshes": 26,
+  "materials": [
+    "sole_suit_dark",
+    "sole_suit_trim",
+    "sole_glow",
+    "sole_cream",
+    "sole_suit",
+    "sole_emb_dark",
+    "sole_hair",
+    "sole_hair_accent",
+    "sole_skin",
+    "sole_glove",
+    "sole_phone_screen",
+    "sole_phone_screen2",
+    "sole_face_sclera",
+    "sole_face_iris",
+    "sole_face_iris_top",
+    "sole_face_iris_glow",
+    "sole_face_pupil",
+    "sole_face_hl",
+    "sole_face_lash",
+    "sole_face_brow",
+    "sole_face_blush",
+    "sole_face_blush_line",
+    "sole_face_nose",
+    "sole_face_mouth",
+    "sole_face_tongue",
+    "sole_face_hair_shadow",
+    "mat_outline_ink"
+  ],
+  "draco": true,
+  "clip_durations": {
+    "idle": 3.2,
+    "working": 3.4,
+    "talking": 2.4,
+    "waiting": 4,
+    "celebrate": 2.4,
+    "error": 2.6
+  },
+  "height_m_rest_pose": 1.115,
+  "min_z": -0.004,
+  "bones": 27,
+  "bone_names": [
+    "root",
+    "hips",
+    "spine_01",
+    "spine_02",
+    "neck",
+    "head",
+    "hair_ahoge_01",
+    "hair_ahoge_02",
+    "hair_side_L",
+    "hair_side_R",
+    "hair_back",
+    "prop_head_R",
+    "L_clavicle",
+    "L_arm_upper",
+    "L_arm_lower",
+    "L_hand",
+    "R_clavicle",
+    "R_arm_upper",
+    "R_arm_lower",
+    "R_hand",
+    "prop_R",
+    "L_leg_upper",
+    "L_leg_lower",
+    "L_foot",
+    "R_leg_upper",
+    "R_leg_lower",
+    "R_foot"
+  ],
+  "source": "assets/3d/blender/sole.blend",
+  "budget_triangles_max": 15000,
+  "budget_ok": true,
+  "version": "v3-eroe",
+  "loop_clips": [
+    "idle",
+    "working",
+    "talking",
+    "waiting",
+    "error"
+  ],
+  "material_kinds": {
+    "mat_outline_ink": "outline",
+    "sole_cream": "toon",
+    "sole_emb_dark": "toon",
+    "sole_face_blush": "unlit",
+    "sole_face_blush_line": "unlit",
+    "sole_face_brow": "unlit",
+    "sole_face_hair_shadow": "unlit",
+    "sole_face_hl": "unlit",
+    "sole_face_iris": "unlit",
+    "sole_face_iris_glow": "unlit",
+    "sole_face_iris_top": "unlit",
+    "sole_face_lash": "unlit",
+    "sole_face_mouth": "unlit",
+    "sole_face_nose": "unlit",
+    "sole_face_pupil": "unlit",
+    "sole_face_sclera": "unlit",
+    "sole_face_tongue": "unlit",
+    "sole_glove": "toon",
+    "sole_glow": "unlit",
+    "sole_hair": "toon",
+    "sole_hair_accent": "toon",
+    "sole_phone_screen": "unlit",
+    "sole_phone_screen2": "unlit",
+    "sole_skin": "toon",
+    "sole_suit": "toon",
+    "sole_suit_dark": "toon",
+    "sole_suit_trim": "toon"
+  },
+  "once_clips": [
+    "celebrate"
+  ],
+  "glow_materials": [
+    "sole_glow",
+    "sole_phone_screen"
+  ],
+  "toon": {
+    "sole_cream": {
+      "kind": "toon",
+      "base": "#FFF3FB",
+      "shade": "#E7D2E8",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "sole_emb_dark": {
+      "kind": "toon",
+      "base": "#3B1F3A",
+      "shade": "#2B1539",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "sole_glove": {
+      "kind": "toon",
+      "base": "#3B1F3A",
+      "shade": "#2B1539",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "sole_hair": {
+      "kind": "toon",
+      "base": "#4B2A22",
+      "shade": "#3B1B1B",
+      "steps": 2,
+      "threshold": 0.1,
+      "texture": "sole_hair_ring"
+    },
+    "sole_hair_accent": {
+      "kind": "toon",
+      "base": "#7FE8C0",
+      "shade": "#699D9F",
+      "steps": 2,
+      "threshold": 0.1,
+      "texture": null
+    },
+    "sole_skin": {
+      "kind": "toon",
+      "base": "#E0AC85",
+      "shade": "#CB8A6A",
+      "steps": 2,
+      "threshold": -0.05,
+      "texture": null
+    },
+    "sole_suit": {
+      "kind": "toon",
+      "base": "#F155E9",
+      "shade": "#CE3AC2",
+      "steps": 2,
+      "threshold": 0.05,
+      "texture": null
+    },
+    "sole_suit_dark": {
+      "kind": "toon",
+      "base": "#5FD9B0",
+      "shade": "#48A7AE",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "sole_suit_trim": {
+      "kind": "toon",
+      "base": "#82E1C1",
+      "shade": "#63AEBF",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    }
+  },
+  "clip_check": {
+    "ok": true,
+    "pairs_checked": 207,
+    "frames": "tutti (passo 1)",
+    "intersections": {
+      "celebrate": {},
+      "error": {},
+      "idle": {},
+      "talking": {},
+      "waiting": {},
+      "working": {}
+    },
+    "stylus_grip_max_drift_mm": 0.0
+  },
+  "rubric": {
+    "scala": "1-5, soglia 4,5 su ogni voce (autovalutazione su model_sheet, avatar, card, animazioni, team_ondata2)",
+    "giri_di_autovalutazione": 3,
+    "v3_eroe": {
+      "silhouette": 4.7,
+      "occhi": 4.7,
+      "capelli": 4.7,
+      "deformazioni": 4.5,
+      "contorni": 4.5,
+      "ombre_a_gradino": 4.6,
+      "anime_cel_shading": 4.6,
+      "originalita": 4.7,
+      "aspetto_da_supereroe": 4.5
+    },
+    "note": {
+      "aspetto_da_supereroe": "tuta magenta e menta, emblema calendario con scintilla, coda laterale alta; celebrate col pugno sul fianco e lo smartphone sul gimbal alzato in alto",
+      "originalita": "nessun diadema o copricapo, nessun cappotto rosso, nessun effetto magico rosso: le mani non lanciano nulla, gesticolano mentre parla al telefono",
+      "deformazioni": "0 compenetrazioni su tutte le coppie; impugnatura del gimbal accorciata dentro il pugno (prima entrava nel polso), presa nel vlog decisa dal polso (sempre raggiungibile)",
+      "contorni": "Freestyle pulito; inverted hull nel budget"
+    },
+    "giri": [
+      "1: toccava lo schermo col telefono all'altezza del viso: il braccio sinistro attraversava la faccia -> clip ripensata come vlog",
+      "2: telefono in orizzontale davanti alla pancia, impacciato -> gimbal a braccio teso alla sua destra, il telefono resta stabile mentre la mano scorre",
+      "3: impugnatura che entrava nel polso -> accorciata (anche nel ritratto, ricostruito)"
+    ],
+    "difetti_residui": [
+      "nella posa di riposo il telefono resta accanto alla guancia come nel ritratto approvato e nelle espressioni del model sheet si vede ai margini"
+    ]
+  }
+}
