@@ -2,6 +2,7 @@ import {
   type ActivityEvent,
   AGENT_CATALOG,
   type AgentCatalogEntry,
+  type AgentLaunchResult,
   Client,
   type ClientAccount,
   ClientAgentToggle,
@@ -15,11 +16,14 @@ import {
   DEFAULT_TAXONOMY,
   DEMO_USER_IDS,
   type Device,
+  DRAFT_LOCK_SECONDS,
   type Draft,
   type DriveFileEntry,
   type DriveFolder,
+  diffPayloads,
   type Feedback,
   folderTemplatePaths,
+  type Job,
   type JsonObject,
   type Lesson,
   type Member,
@@ -639,7 +643,7 @@ export class FixtureDataSource implements DataSource {
         else if (op) op.lastSeenAt = sim - 5 * 60_000;
         const d = ws.drafts.find((x) => x.id === F.fid('draft:tony:pacchetto'));
         if (d?.lockedBy === U.socio) {
-          if (t < 240) d.lockedUntil = ts(sim + 2 * 60_000);
+          if (t < 240) d.lockedUntil = ts(sim + DRAFT_LOCK_SECONDS * 1000);
           else {
             d.lockedBy = null;
             d.lockedUntil = null;
@@ -919,21 +923,21 @@ export class FixtureDataSource implements DataSource {
       return {
         reply:
           'Ricevuto. Non ho un agente attivo per questo compito in Fase 1: lo annoto e lo riprendo quando la squadra sarà completa.',
-        runId: null,
+        launch: null,
       };
     const slug = hit[1];
     const agent = AGENT_CATALOG.find((a) => a.slug === slug);
     const clientId = order.clientId ?? (ws.id === SP ? PILOT_CLIENT_ID : null);
     try {
-      const run = await this.launchAgent(wsId, { agentSlug: slug, clientId });
+      const launch = await this.launchAgent(wsId, { agentSlug: slug, clientId });
       return {
         reply: `Ricevuto. Ho passato l'ordine a ${agent?.name}: sta già lavorando, lo trovi in Live.`,
-        runId: run.id,
+        launch,
       };
     } catch (e) {
       return {
         reply: `Ci ho provato con ${agent?.name}, ma non posso lanciarlo. ${e instanceof Error ? e.message : ''}`,
-        runId: null,
+        launch: null,
       };
     }
   }
@@ -1322,7 +1326,7 @@ export class FixtureDataSource implements DataSource {
   async launchAgent(
     wsId: Id,
     input: { agentSlug: string; clientId: Id | null; automationId?: string },
-  ): Promise<Run> {
+  ): Promise<AgentLaunchResult> {
     await sleep(300);
     const ws = this.ws(wsId);
     const entry = AGENT_CATALOG.find((a) => a.slug === input.agentSlug);
@@ -1333,6 +1337,7 @@ export class FixtureDataSource implements DataSource {
     const errs = Object.values(validateOptions(opt.schema, ws.optionValues.get(entry.slug) ?? opt.values));
     if (errs.length) throw new DataError('invalid', `Opzioni non valide: ${errs[0]}`);
     const n = this.now().toISOString();
+    const jobId = uuid();
     const run: Run = {
       id: uuid(),
       workspaceId: wsId,
@@ -1341,7 +1346,7 @@ export class FixtureDataSource implements DataSource {
       automationId:
         input.automationId ?? automationsOf(entry.slug).find((a) => a.trigger.type === 'manual')?.id ?? null,
       chainRunId: null,
-      jobId: null,
+      jobId: jobId,
       status: 'running',
       input: ws.optionValues.get(entry.slug) ?? optionsFor(entry.slug).values,
       launchedBy: this.me().userId,
@@ -1382,7 +1387,36 @@ export class FixtureDataSource implements DataSource {
       subject: { type: 'run', id: run.id },
     });
     this.emit(wsId, 'agents', 'runs');
-    return run;
+    // Nelle fixture il job è già preso dal computer dell'ufficio (nel backend resta "in coda" finché non lo prende uno).
+    const job: Job = {
+      id: jobId,
+      workspaceId: wsId,
+      clientId: input.clientId,
+      kind: 'agent_run',
+      agentSlug: entry.slug,
+      automationId: run.automationId,
+      payload: {},
+      status: 'running',
+      priority: 10,
+      runAt: n,
+      attempts: 1,
+      maxAttempts: 3,
+      requiredCapabilities: ['claude'],
+      targetDeviceId: null,
+      source: 'manual',
+      dedupeKey: null,
+      claimedBy: F.DEVICE_IDS.pcUfficio,
+      claimedAt: n,
+      leaseUntil: null,
+      lastError: null,
+      result: null,
+      runId: run.id,
+      createdBy: this.me().userId,
+      createdAt: n,
+      updatedAt: n,
+      completedAt: null,
+    };
+    return { job, run, state: 'running' };
   }
 
   // ------------------------------------------------------------ Approvazioni
@@ -1462,7 +1496,7 @@ export class FixtureDataSource implements DataSource {
     } else {
       d.originalPayload = d.payload;
       d.payload = decision.payload as Draft['payload'];
-      d.diff = `${JSON.stringify(d.originalPayload, null, 2)}\n---\n${JSON.stringify(d.payload, null, 2)}`;
+      d.diff = diffPayloads(d.originalPayload, d.payload).unified || null;
       d.status = 'edited';
       verb = 'modificato e approvato';
       fbType = 'edited';
@@ -1506,6 +1540,20 @@ export class FixtureDataSource implements DataSource {
     return this.draftView(ws, d);
   }
 
+  async markDraftDone(wsId: Id, draftId: Id): Promise<DraftView> {
+    await sleep(200);
+    const ws = this.ws(wsId);
+    const d = ws.drafts.find((x) => x.id === draftId);
+    if (!d) throw new DataError('not_found', 'Bozza non trovata.');
+    if (d.status !== 'approved' && d.status !== 'edited')
+      throw new DataError('conflict', 'La bozza non è approvata o è già stata chiusa.');
+    d.status = 'executed';
+    d.executedAt = this.now().toISOString();
+    d.executionResult = { manuale: true };
+    this.emit(wsId, 'drafts');
+    return this.draftView(ws, d);
+  }
+
   async voteDraft(wsId: Id, draftId: Id, vote: number): Promise<void> {
     await sleep(150);
     const ws = this.ws(wsId);
@@ -1541,7 +1589,7 @@ export class FixtureDataSource implements DataSource {
     if (locked && v.lockedByOther)
       throw new DataError('conflict', `${v.lockedByName} sta modificando questa bozza.`);
     d.lockedBy = locked ? me : null;
-    d.lockedUntil = locked ? ts(this.now().getTime() + 5 * 60_000) : null;
+    d.lockedUntil = locked ? ts(this.now().getTime() + DRAFT_LOCK_SECONDS * 1000) : null;
     const p = ws.presence.get(me);
     if (p) p.editingDraftId = locked ? draftId : null;
     this.emit(wsId, 'drafts', 'presence');
@@ -1771,6 +1819,11 @@ export class FixtureDataSource implements DataSource {
       throw new DataError('forbidden', 'Solo Capo e Manager decidono le lezioni.');
     const l = ws.lessons.find((x) => x.id === lessonId);
     if (!l) throw new DataError('not_found', 'Lezione non trovata.');
+    if (l.status === 'retired')
+      throw new DataError(
+        'conflict',
+        'Una lezione ritirata non si riattiva: se serve, Alfred la propone di nuovo.',
+      );
     l.status = status;
     l.decidedBy = this.me().userId;
     l.decidedAt = this.now().toISOString();

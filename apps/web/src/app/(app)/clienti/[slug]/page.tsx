@@ -37,7 +37,7 @@ import { WorkOrb } from '@/components/work-orb';
 import { useDataSource, useQuery } from '@/data/provider';
 import type { ClientAgentRow, ClientDetail } from '@/data/types';
 import { useApp } from '@/lib/app-context';
-import { dateShort, relTime } from '@/lib/fmt';
+import { dateShort, eur, relTime } from '@/lib/fmt';
 import { useNow } from '@/lib/hooks';
 
 export default function ClienteDetail() {
@@ -81,6 +81,11 @@ export default function ClienteDetail() {
             ) : (
               <Badge color="#5fd38d">Attivo</Badge>
             )}
+            <Badge>
+              {d.client.monthlySpendCapEur == null
+                ? 'Nessun sotto-tetto di spesa: vale quello del workspace'
+                : `Sotto-tetto di spesa ${eur(d.client.monthlySpendCapEur)} al mese`}
+            </Badge>
             {d.sectors.map((s) => (
               <Badge key={s.sector.id} color={s.isPrimary ? '#86eadb' : undefined}>
                 {s.sector.name} · {Math.round(s.confidence * 100)}%
