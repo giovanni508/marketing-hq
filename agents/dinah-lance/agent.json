@@ -15,8 +15,8 @@
     "light": "haiku"
   },
   "requires": {
-    "mcp": ["elevenlabs"],
-    "optionalMcp": ["ghl"]
+    "mcp": [],
+    "optionalMcp": ["elevenlabs", "ghl"]
   },
   "memory": {
     "scopes": ["client", "sector", "team", "agent"],

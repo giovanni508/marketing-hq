@@ -8,6 +8,8 @@ import type {
   JsonObject,
   Unsubscribe,
 } from '../contracts/index.ts';
+import { DEFAULT_TIME_ZONE } from '../defaults/time.ts';
+import { ensureMonthlySocialPlan, socialPlanPeriod } from '../social/flow.ts';
 import type { HqStore } from '../store/extensions.ts';
 
 /** Connettori che un computer deve avere funzionanti per eseguire l'automazione (gli altri "strumenti" sono pseudo-strumenti). */
@@ -40,6 +42,18 @@ export function requiredCapabilitiesFor(tools: readonly string[], mandatory?: re
 }
 
 /**
+ * Connettori che leggono una casella personale (decisione 130): un job che li richiede va solo ai computer della
+ * proprietaria della casella (`WorkspaceSettings.mailboxOwnerUserId`, `Job.targetUserId`), mai a qualunque computer
+ * che li abbia collegati. Senza proprietaria il job non si mette in coda.
+ */
+export const MAILBOX_CONNECTORS: readonly string[] = ['gmail'];
+
+/** True se un job con queste capacità legge una casella personale. */
+export function needsMailboxOwner(requiredCapabilities: readonly string[]): boolean {
+  return requiredCapabilities.some((c) => MAILBOX_CONNECTORS.includes(c));
+}
+
+/**
  * Elenco storico delle automazioni di workspace, prima che il manifest dichiarasse `scope`. Resta come
  * riferimento: lo scheduler legge `AutomationSpec.scope` (i manifest di Victor Stone e Alfred lo dichiarano).
  */
@@ -61,7 +75,17 @@ export interface TriggerEvent {
 export interface SkippedAutomation {
   automationId: string;
   clientId: Id | null;
-  reason: 'agent_off' | 'automation_off' | 'duplicate' | 'no_clients' | 'self_event' | 'filter';
+  reason:
+    | 'agent_off'
+    | 'automation_off'
+    | 'duplicate'
+    | 'no_clients'
+    | 'self_event'
+    | 'filter'
+    /** Il job legge una casella personale (Gmail) e il Capo non ha indicato di chi è (decisione 130). */
+    | 'no_mailbox_owner'
+    /** Il piano social del mese esiste ma è già oltre la fase "plan" (decisione 134): non si rifà. */
+    | 'social_plan_not_ready';
 }
 
 export interface ScheduleReport {
@@ -70,7 +94,7 @@ export interface ScheduleReport {
 }
 
 export interface SchedulerDeps {
-  store: Pick<HqStore, 'clients' | 'jobs' | 'drafts'>;
+  store: Pick<HqStore, 'clients' | 'jobs' | 'drafts' | 'workspaces' | 'social' | 'socialReader'>;
   /** Manifest degli agenti installati (di solito `registry.list().map(a => a.manifest)`). */
   manifests: () => AgentManifest[];
   now?: () => Date;
@@ -174,6 +198,17 @@ export class Scheduler {
     priority: number,
   ): Promise<ScheduleReport> {
     const report = empty();
+    const requiredCapabilities = requiredCapabilitiesFor(automation.tools, manifest.requires.mcp);
+    // casella personale: solo i computer della proprietaria; senza proprietaria nessun job (si fallisce chiusi)
+    let targetUserId: Id | null = null;
+    if (clientIds.length > 0 && needsMailboxOwner(requiredCapabilities)) {
+      targetUserId = (await this.d.store.workspaces.getSettings(workspaceId)).mailboxOwnerUserId ?? null;
+      if (!targetUserId) {
+        for (const clientId of clientIds)
+          report.skipped.push({ automationId: automation.id, clientId, reason: 'no_mailbox_owner' });
+        return report;
+      }
+    }
     for (const clientId of clientIds) {
       const dedupeKey = `${keyPrefix}:${automation.id}:${clientId ?? 'workspace'}`;
       const job = await this.d.store.jobs.enqueue({
@@ -185,7 +220,8 @@ export class Scheduler {
         automationId: automation.id,
         payload,
         priority,
-        requiredCapabilities: requiredCapabilitiesFor(automation.tools, manifest.requires.mcp),
+        requiredCapabilities,
+        ...(targetUserId ? { targetUserId } : {}),
         dedupeKey,
       });
       if (job) report.enqueued.push({ automationId: automation.id, clientId, jobId: job.id, dedupeKey });
@@ -218,6 +254,44 @@ export class Scheduler {
       const targets: Array<Id | null> = scoped(automation) ? (on.length > 0 ? [null] : []) : on;
       if (targets.length === 0 && on.length === 0 && skipped.length === 0)
         report.skipped.push({ automationId: automation.id, clientId: null, reason: 'no_clients' });
+      const payload: JsonObject = {
+        options: automation.options,
+        fireTime: fire.toISOString(),
+        trigger: 'schedule',
+      };
+      // Fase social "plan" (Sole, #26): la bozza del piano del mese si crea prima del job, così la run ha il suo
+      // socialPlanId; un job per cliente, ciascuno col suo piano (decisione 134).
+      if (automation.socialStage === 'plan') {
+        const timeZone =
+          (await this.d.store.workspaces.getSettings(workspaceId)).timezone ?? DEFAULT_TIME_ZONE;
+        const period = socialPlanPeriod(automation.options, fire, timeZone);
+        for (const clientId of targets) {
+          if (!clientId) continue; // un piano social è sempre di un cliente
+          const ensured = await ensureMonthlySocialPlan(this.d.store, { workspaceId, clientId, period });
+          if (!ensured.ok) {
+            report.skipped.push({ automationId: automation.id, clientId, reason: 'social_plan_not_ready' });
+            continue;
+          }
+          report = merge(
+            report,
+            await this.enqueueFor(
+              workspaceId,
+              manifest,
+              automation,
+              [clientId],
+              `schedule:${fire.toISOString()}`,
+              {
+                ...payload,
+                options: { ...automation.options, socialPlanId: ensured.plan.id },
+                socialPlanPeriod: period,
+              },
+              'schedule',
+              0,
+            ),
+          );
+        }
+        continue;
+      }
       report = merge(
         report,
         await this.enqueueFor(
@@ -226,7 +300,7 @@ export class Scheduler {
           automation,
           targets,
           `schedule:${fire.toISOString()}`,
-          { options: automation.options, fireTime: fire.toISOString(), trigger: 'schedule' },
+          payload,
           'schedule',
           0,
         ),
@@ -235,15 +309,48 @@ export class Scheduler {
     return report;
   }
 
+  /**
+   * `draft.approved` arriva anche da altri computer (ponte Realtime) e lo può trasmettere qualunque membro: agente,
+   * azione e cliente si leggono dal DB (bozza esistente, del workspace, già decisa), mai dal payload dell'evento.
+   * Null se la bozza non esiste, non è visibile o non è approvata: nessuna automazione parte.
+   */
+  private async verifiedDraftApproval(event: TriggerEvent): Promise<TriggerEvent | null> {
+    const draftId = event.payload.draftId;
+    if (typeof draftId !== 'string') return null;
+    const draft = await this.d.store.drafts.get(draftId).catch(() => null);
+    if (!draft || draft.workspaceId !== event.workspaceId) return null;
+    if (!['approved', 'edited', 'executed', 'failed'].includes(draft.status)) return null;
+    return {
+      ...event,
+      clientId: draft.clientId,
+      payload: {
+        draftId: draft.id,
+        runId: draft.runId,
+        agentSlug: draft.agentSlug,
+        actionId: draft.actionId,
+        clientId: draft.clientId,
+        edited: draft.status === 'edited' || event.payload.edited === true,
+      },
+    };
+  }
+
   /** Un evento (interno o esterno) fa partire le automazioni con quel trigger, per i clienti con l'agente acceso. */
-  async handleEvent(event: TriggerEvent): Promise<ScheduleReport> {
+  async handleEvent(input: TriggerEvent): Promise<ScheduleReport> {
     let report = empty();
+    const listening = this.activeAutomations().some(
+      ({ automation: a }) => a.trigger.type === 'event' && a.trigger.event === input.name,
+    );
+    if (!listening) return report;
+    const event = input.name === 'draft.approved' ? await this.verifiedDraftApproval(input) : input;
+    if (!event) return report;
     const cache = new Map<Id, { toggles: Map<string, boolean>; overrides: Map<string, boolean> }>();
     for (const { manifest, automation } of this.activeAutomations()) {
       const trigger = automation.trigger;
       if (trigger.type !== 'event' || trigger.event !== event.name) continue;
-      if (event.payload.agentSlug === manifest.id) {
-        // Un agente non si innesca con i propri eventi (es. la valutazione di Alfred non rivaluta sé stessa).
+      // Un agente non si innesca con i propri eventi (es. la valutazione di Alfred non rivaluta sé stessa), salvo che il
+      // filtro del trigger lo chieda esplicitamente: il glossario di Ada parte dopo le traduzioni di Ada (#41), e
+      // essendo una lettura non produce bozze che lo farebbero ripartire.
+      if (event.payload.agentSlug === manifest.id && trigger.filter?.agentSlug !== manifest.id) {
         report.skipped.push({ automationId: automation.id, clientId: event.clientId, reason: 'self_event' });
         continue;
       }
@@ -267,7 +374,9 @@ export class Scheduler {
           manifest,
           automation,
           targets,
-          `event:${event.id}`,
+          // una bozza si approva una volta: la chiave è la bozza, non l'id dell'evento (un evento ripetuto con un
+          // id nuovo, anche dal ponte Realtime, non rifà il lavoro)
+          event.name === 'draft.approved' ? `draft.approved:${event.payload.draftId}` : `event:${event.id}`,
           {
             options: automation.options,
             event: event.name,

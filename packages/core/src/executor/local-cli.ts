@@ -12,6 +12,7 @@ import type {
 import { ACTION_GUARD_SCRIPT } from '../guard/files.ts';
 import { resolveSpawnTarget } from './spawn-command.ts';
 import { newParseState, parseStreamLine } from './stream-json.ts';
+import { markRunDirActive, markRunDirDone } from './temp-cleanup.ts';
 
 export interface LocalCliExecutorOptions {
   /** Eseguibile del CLI (default: `HQ_CLAUDE_BIN` oppure `claude` nel PATH). */
@@ -360,7 +361,10 @@ export class LocalCliExecutor implements ClaudeExecutor {
     // %TEMP% del profilo, che eredita i permessi del solo utente); i file sono in sola lettura (0400: su Windows
     // l'attributo "sola lettura"): le impostazioni con la guardia non si modificano durante la run.
     const tmp = mkdtempSync(join(tmpdir(), 'hq-run-'));
+    // run in corso: la pulizia all'avvio di un altro runtime nello stesso processo non la tocca
+    markRunDirActive(tmp);
     const cleanup = () => {
+      markRunDirDone(tmp);
       try {
         // Su Windows un file ancora aperto dal processo che si sta chiudendo dà EBUSY/EPERM: qualche tentativo.
         rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });

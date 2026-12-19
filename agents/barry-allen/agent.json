@@ -255,7 +255,7 @@
       "actionId": "triage-inbox",
       "options": {},
       "phase1": "active",
-      "defaultEnabled": false,
+      "defaultEnabled": true,
       "scope": "workspace"
     },
     {

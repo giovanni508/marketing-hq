@@ -50,6 +50,12 @@ export interface RunTools {
    * passare solo la guardia delle azioni (hook PreToolUse), e solo se identica alla bozza approvata.
    */
   writeToolNames: string[];
+  /**
+   * Nomi completi degli strumenti che scrivono ma che la guardia lascia passare solo per letture verificate
+   * (`options.guardedReads`, es. `execute_operation` di GHL con le sole operazioni GET). Non sono in `allowed` né in
+   * `disallowed`: ogni chiamata la decide l'hook.
+   */
+  guardedReadNames: string[];
 }
 
 /**
@@ -88,6 +94,12 @@ export function toolsForRun(
     approvedAction?: ActionSpec | null;
     excludeConnectors?: readonly string[];
     realServerNames?: readonly string[];
+    /**
+     * Strumenti di scrittura da lasciare alla guardia per le sole letture (connettore → nomi senza prefisso). Solo
+     * nelle run senza bozza approvata e solo per i connettori del manifest non esclusi; la regola delle letture la
+     * scrive il runner nella policy della guardia (es. `ghlReads`).
+     */
+    guardedReads?: Readonly<Record<string, readonly string[]>>;
   } = {},
 ): RunTools {
   const real = options.realServerNames ?? [];
@@ -145,6 +157,28 @@ export function toolsForRun(
         if (name) disallowed.add(name);
       }
     }
+  // 3) letture guardate: lo strumento non si nega (lo decide l'hook chiamata per chiamata), ma nemmeno si concede
+  const guardedReadNames = new Set<string>();
+  const declared = new Set([...manifest.requires.mcp, ...manifest.requires.optionalMcp]);
+  if (!approved)
+    for (const [id, guardedTools] of Object.entries(options.guardedReads ?? {})) {
+      const p = policies[id];
+      if (!p || excluded.has(id) || !declared.has(id)) continue;
+      for (const server of serversOf(p, real))
+        for (const tool of guardedTools) {
+          if (!p.writeTools.includes(tool)) continue; // solo strumenti noti del connettore
+          const name = mcpToolName(server, tool);
+          if (name) guardedReadNames.add(name);
+        }
+    }
+  // uno strumento che spende resta negato anche se qualcuno lo elencasse come lettura guardata
+  for (const p of Object.values(policies))
+    for (const server of serversOf(p, real))
+      for (const tool of p.spendTools ?? []) {
+        const name = mcpToolName(server, tool);
+        if (name) guardedReadNames.delete(name);
+      }
+  for (const n of guardedReadNames) disallowed.delete(n);
   for (const n of disallowed) writeToolNames.delete(n);
   for (const n of [...allowed]) if (disallowed.has(n)) allowed.delete(n);
   return {
@@ -152,6 +186,7 @@ export function toolsForRun(
     disallowed: [...disallowed],
     writeTool,
     writeToolNames: [...writeToolNames],
+    guardedReadNames: [...guardedReadNames],
   };
 }
 

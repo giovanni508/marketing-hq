@@ -34,7 +34,7 @@ Generata dai manifest (`agents/*/agent.json`) e verificata da un test: se il con
 |---|---|---|---|---|
 | `alfred.valutazione-run` | Lettura | Orso | evento `run.finished` | nessuna, 0 € |
 | `alfred.classificazione-settore` | Bozza | Orso | evento `client.created` | bozza da approvare, 0 € |
-| `barry-allen.triage-inbox` | Bozza | Nina | programmata (workspace) | bozza da approvare, 0 € · spenta di default |
+| `barry-allen.triage-inbox` | Bozza | Nina | programmata (workspace) | bozza da approvare, 0 € |
 | `barry-allen.verbale-riunione` | Bozza | Nina | su richiesta | bozza da approvare, 0 € |
 | `bruce-banner.report-mensile-kpi` | Bozza | Gus | programmata | bozza da approvare, 0 € |
 | `bruce-banner.redditivita-cliente-servizio` | Bozza | Gus | programmata | bozza da approvare, 0 € |
@@ -51,9 +51,9 @@ Generata dai manifest (`agents/*/agent.json`) e verificata da un test: se il con
 | `clark-kent.report-reputazione` | Bozza | Nilo | programmata | bozza da approvare, 0 € |
 | `diana-prince.traduzione-campagne` | Bozza | Ada | su richiesta | bozza da approvare, 0 € |
 | `diana-prince.localizzazione-sito` | Bozza | Ada | su richiesta | bozza da approvare, 0 € |
-| `diana-prince.aggiornamento-glossario` | Lettura | Ada | evento `draft.approved` | nessuna, 0 € · spenta di default |
+| `diana-prince.aggiornamento-glossario` | Lettura | Ada | evento `draft.approved` | nessuna, 0 € |
 | `dinah-lance.agente-vocale` | Bozza | Eco | su richiesta | bozza da approvare, 0 € |
-| `giovanni.audit-account` | Lettura | Bruno | programmata | nessuna, 0 € · spenta di default |
+| `giovanni.audit-account` | Lettura | Bruno | programmata | nessuna, 0 € |
 | `kara-danvers.messaggi-diretti` | Bozza | Pia | programmata | bozza da approvare, 0 € · spenta di default |
 | `kara-danvers.trend-concept-reel` | Bozza | Pia | programmata | bozza da approvare, 0 € |
 | `kara-danvers.report-community` | Bozza | Pia | programmata | bozza da approvare, 0 € · spenta di default |

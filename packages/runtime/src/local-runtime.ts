@@ -6,6 +6,7 @@ import {
   ChatNarrator,
   ChatService,
   type ClaudeExecutor,
+  cleanupStaleRunDirs,
   createDefaultHandlers,
   type DataStore,
   type DriveClient,
@@ -21,6 +22,8 @@ import {
   type PlaybookProvider,
   Runner,
   type SpendPricer,
+  type StaleRunDirsOptions,
+  type StaleRunDirsReport,
 } from '@hq/core';
 import { costsSpendPolicy, estimateCost, listinoSpendPricer } from '@hq/costs';
 import { driveOutputWriter } from '@hq/drive';
@@ -54,6 +57,13 @@ export interface LocalRuntimeOptions {
   chatNarrator?: boolean;
   /** Host dell'app ammessi nei link della chat (oltre a Drive e Documenti Google). */
   chatAllowedHosts?: string[];
+  /** Connettori mai concessi alle run di questo runtime (es. negli evals `['gmail']`). */
+  excludeConnectors?: readonly string[];
+  /**
+   * Pulizia all'avvio delle cartelle temporanee `hq-run-*` / `hq-guard-*` rimaste da run interrotte (default: sì,
+   * più vecchie di 6 ore, solo dell'utente, mai di run in corso). `false` la salta (test, evals).
+   */
+  cleanupTempDirs?: boolean | StaleRunDirsOptions;
 }
 
 export interface LocalRuntime {
@@ -71,6 +81,8 @@ export interface LocalRuntime {
   spendPricer: SpendPricer;
   /** Versione di Claude Code verificata (lancia `ClaudeVersionError` se manca o è troppo vecchio). */
   checkClaude(): Promise<string>;
+  /** Esito della pulizia all'avvio delle cartelle temporanee rimaste (null se disattivata). Non fallisce mai. */
+  tempCleanup: Promise<StaleRunDirsReport | null>;
   /** Handler dei job per il `Worker`: agent_run, automation, heartbeat e, se c'è la porta Meta, publish. */
   handlers(options?: { agentSlug?: string; actionId?: string }): Partial<Record<JobKind, JobHandler>>;
 }
@@ -86,6 +98,12 @@ export interface LocalRuntime {
  */
 export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
   const bus = options.bus ?? new InMemoryEventBus();
+  const tempCleanup =
+    options.cleanupTempDirs === false
+      ? Promise.resolve(null)
+      : cleanupStaleRunDirs(typeof options.cleanupTempDirs === 'object' ? options.cleanupTempDirs : {}).catch(
+          (e: unknown) => ({ removed: [], kept: [], errors: [{ dir: '', error: (e as Error).message }] }),
+        );
   const executor = options.executor ?? new LocalCliExecutor(options.executorOptions);
   const gate = new ActionGate(options.store, { spendPolicy: costsSpendPolicy });
   const checkClaude = options.skipCliCheck
@@ -120,6 +138,7 @@ export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
       await checkClaude();
     },
     ...(options.metaConnection ? { metaConnection: options.metaConnection } : {}),
+    ...(options.excludeConnectors ? { excludeConnectors: options.excludeConnectors } : {}),
     ...(options.cwd ? { cwd: options.cwd } : {}),
     ...(options.usdToEur !== undefined ? { usdToEur: options.usdToEur } : {}),
     ...(options.now ? { now: options.now } : {}),
@@ -136,6 +155,7 @@ export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
       detach = () => {};
     },
     spendPricer: listinoSpendPricer,
+    tempCleanup,
     checkClaude,
     handlers: (o = {}) =>
       createDefaultHandlers({

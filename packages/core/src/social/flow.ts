@@ -6,6 +6,7 @@ import {
   type SocialPlan,
   type SocialPlanStatus,
 } from '../contracts/index.ts';
+import { DEFAULT_TIME_ZONE, romeMonth } from '../defaults/time.ts';
 import type { HqStore } from '../store/extensions.ts';
 
 /**
@@ -94,4 +95,60 @@ export class SocialFlow {
     assertSocialTransition(plan.status, to);
     return this.store.social.transition(planId, to, notes);
   }
+}
+
+/** Mese `AAAA-MM` successivo. */
+export function nextMonth(month: string): string {
+  const m = /^(\d{4})-(\d{2})$/.exec(month);
+  if (!m) throw new Error(`mese non valido: ${month} (atteso AAAA-MM)`);
+  const y = Number(m[1]);
+  const mo = Number(m[2]);
+  return mo === 12 ? `${y + 1}-01` : `${y}-${String(mo + 1).padStart(2, '0')}`;
+}
+
+/**
+ * Mese del piano editoriale di una run programmata: con l'opzione `periodo: "mese successivo"` (Sole, il 24 del
+ * mese) il mese dopo quello dello scatto, altrimenti quello dello scatto. Sempre nel fuso del workspace.
+ */
+export function socialPlanPeriod(
+  options: Record<string, unknown> | undefined,
+  at: Date,
+  timeZone: string = DEFAULT_TIME_ZONE,
+): string {
+  const month = romeMonth(at, timeZone);
+  return options?.periodo === 'mese successivo' ? nextMonth(month) : month;
+}
+
+export type EnsureSocialPlanResult =
+  | { ok: true; plan: SocialPlan; created: boolean }
+  | { ok: false; plan: SocialPlan; reason: 'stage_not_ready' };
+
+/**
+ * Bozza del piano editoriale del mese per un cliente (decisione 134): la trova o la crea in stato `draft`, mai due per
+ * lo stesso mese e cliente (vincolo `unique (client_id, period)` del DB; se due computer la creano insieme, il
+ * secondo rilegge quella del primo). Se il piano del mese esiste ma è già oltre la fase "plan" (es. approvato dal
+ * cliente), non si rifà: `ok: false`.
+ */
+export async function ensureMonthlySocialPlan(
+  store: Pick<HqStore, 'social' | 'socialReader'>,
+  input: { workspaceId: Id; clientId: Id; period: string },
+): Promise<EnsureSocialPlanResult> {
+  const find = async () =>
+    (await store.socialReader.listPlans(input.clientId)).find(
+      (p) => p.period === input.period && p.workspaceId === input.workspaceId,
+    ) ?? null;
+  let plan = await find();
+  let created = false;
+  if (!plan) {
+    try {
+      plan = await store.social.createPlan(input);
+      created = true;
+    } catch (e) {
+      plan = await find();
+      if (!plan) throw e;
+    }
+  }
+  if (!SOCIAL_STAGE_STATUSES.plan.includes(plan.status))
+    return { ok: false, plan, reason: 'stage_not_ready' };
+  return { ok: true, plan, created };
 }

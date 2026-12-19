@@ -3,6 +3,7 @@ import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { markRunDirActive, markRunDirDone } from '../executor/temp-cleanup.ts';
 import { GUARD_FILES } from './hook.ts';
 import type { ActionGuardPolicy, GuardLogEntry } from './policy.ts';
 
@@ -27,6 +28,7 @@ export async function createActionGuard(
   baseDir = tmpdir(),
 ): Promise<ActionGuardFiles> {
   const dir = await mkdtemp(join(baseDir, 'hq-guard-'));
+  markRunDirActive(dir);
   try {
     await chmod(dir, 0o700);
     const policyFile = join(dir, GUARD_FILES.policy);
@@ -36,9 +38,13 @@ export async function createActionGuard(
       dir,
       policyFile,
       logFile: join(dir, GUARD_FILES.log),
-      cleanup: () => rm(dir, { recursive: true, force: true }),
+      cleanup: () => {
+        markRunDirDone(dir);
+        return rm(dir, { recursive: true, force: true });
+      },
     };
   } catch (e) {
+    markRunDirDone(dir);
     await rm(dir, { recursive: true, force: true });
     throw e;
   }

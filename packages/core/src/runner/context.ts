@@ -14,6 +14,7 @@ import {
 } from '../contracts/index.ts';
 import { DEFAULT_TIME_ZONE, romeMonth } from '../defaults/time.ts';
 import type { HqStore } from '../store/extensions.ts';
+import { composeTeamState, isOrchestrator } from './team-state.ts';
 
 /** Fornisce i file del playbook di un settore (`playbooks/<settore>/*.md`). */
 export interface PlaybookProvider {
@@ -78,6 +79,11 @@ export interface ComposeParams {
    * playbook né materiali Drive: sono contenuti che possono arrivare dall'esterno e non servono a eseguire.
    */
   execution?: boolean;
+  /**
+   * Manifest degli agenti installati: se l'agente è l'orchestratore (`isOrchestrator`), il contesto riceve lo stato
+   * della squadra (`RunContext.team`). Senza, niente stato della squadra.
+   */
+  teamManifests?: readonly AgentManifest[] | null;
 }
 
 export interface ComposeDeps {
@@ -218,6 +224,16 @@ export async function composeRunContext(deps: ComposeDeps, params: ComposeParams
       )
     : undefined;
 
+  const team =
+    !params.execution && params.teamManifests && isOrchestrator(manifest)
+      ? await composeTeamState(store, {
+          workspaceId: params.workspaceId,
+          clientId: params.clientId,
+          manifests: params.teamManifests,
+          now,
+        })
+      : null;
+
   const options: JsonObject = {
     ...schemaDefaults(manifest),
     ...(params.automation?.options ?? {}),
@@ -251,6 +267,7 @@ export async function composeRunContext(deps: ComposeDeps, params: ComposeParams
       clientMonthlyCapEur: clientCap,
       spentThisMonthEur: spent,
     },
+    ...(team ? { team } : {}),
     untrustedContentPolicy: 'data-only',
     createdAt: now.toISOString(),
   });
