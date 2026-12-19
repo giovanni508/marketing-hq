@@ -16,7 +16,7 @@ _Ultimo aggiornamento: 2026-12-19, architetto (revisione dell'integrazione, `rev
 | Supabase CLI / Docker                                   | ❌ assenti → Postgres simulato con PGlite                                                          |
 | MCP Meta Ads, Higgsfield, Google Drive, Calendar, Gmail | ✅ collegati (non usati: nessuna azione reale)                                                     |
 | MCP CRM (GHL), Asana                                    | ⚠️ da autenticare (vedi DOMANDE.md, punto C)                                                       |
-| MCP GitHub                                              | ❌ non si è avviato (errore di autorizzazione)                                                     |
+| GitHub | ✅ `origin` = github.com/giovanni508/marketing-hq (account giovanni508), push dopo ogni merge |
 
 ## Team di sviluppo
 
