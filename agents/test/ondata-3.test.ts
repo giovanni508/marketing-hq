@@ -456,6 +456,32 @@ describe('Terza ondata: regole specifiche del ruolo', () => {
     expect(rows.length).toBe(activeAutomations.size);
   });
 
+  it('Zeno: nella tabella anche "spenta di default", il job di workspace e il tetto delle spese coincidono con i manifest', () => {
+    const t = promptOf('nick-fury');
+    const start = t.indexOf('## Automazioni attive in Fase 1');
+    const section = t.slice(start, t.indexOf('\n## ', start + 5));
+    const byId = new Map(allManifests.flatMap((m) => m.automations.map((a) => [a.id, { m, a }] as const)));
+    const eur = (n: number) => (Number.isInteger(n) ? `${n} €` : `${n.toFixed(2).replace('.', ',')} €`);
+    const rows = [
+      ...section.matchAll(/^\| `([a-z0-9-]+\.[a-z0-9-]+)` \|([^|]+)\|([^|]+)\|([^|]+)\|([^|]+)\|$/gm),
+    ];
+    expect(rows.length).toBe(activeAutomations.size);
+    for (const [, id, , , avvio, gate] of rows as unknown as string[][]) {
+      const entry = byId.get(id as string);
+      expect(entry, id).toBeTruthy();
+      const { m, a } = entry as NonNullable<typeof entry>;
+      expect((gate as string).includes('spenta di default'), `${id}: spenta di default`).toBe(
+        !a.defaultEnabled,
+      );
+      expect((avvio as string).includes('(workspace)'), `${id}: workspace`).toBe(a.scope === 'workspace');
+      if (a.level === 'spend') {
+        const cap = m.actions.find((x) => x.id === a.actionId)?.cost?.maxEur;
+        expect(cap, id).toBeTypeOf('number');
+        expect(gate, id).toContain(`al massimo ${eur(cap as number)}`);
+      }
+    }
+  });
+
   it('Zeno: piano verificabile, mai lanciare, solo automazioni attive, costo massimo dai tetti', () => {
     const t = promptOf('nick-fury');
     expect(t).toMatch(/\*\*Non lanci nulla\*\*/);
