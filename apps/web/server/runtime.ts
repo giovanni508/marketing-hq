@@ -31,6 +31,7 @@ import {
   PILOT_CLIENT_ID,
   Runner,
   TRANSCRIBER_CAPABILITY,
+  type VoiceTranscriber,
   WORKSPACE_IDS,
   Worker,
 } from '@hq/core';
@@ -38,11 +39,13 @@ import { CostLedger, costsSpendPolicy, listinoSpendPricer } from '@hq/costs';
 import type { PgliteDataStore } from '@hq/db/pglite';
 import { PgGateway, PgliteDataStore as PgliteStoreClass } from '@hq/db/pglite';
 import { driveOutputWriter, ensureClientFolderStructure, LocalFsDrive, writeAgentOutput } from '@hq/drive';
+import { transcriberFromEnv } from '@hq/runtime/whisper';
 import type { Topic } from '../src/data/source.ts';
 import { createFakeResponder, imageEstimate, videoEstimate } from './fake-claude.ts';
 import { Hub } from './hub.ts';
 import { openSimDb, repoRoot } from './sim-db.ts';
 import { createPersonActions } from './telegram/person-actions.ts';
+import { type RealTelegramOptions, realTelegramFromEnv } from './telegram/real.ts';
 import { createTelegramServer, type TelegramServer } from './telegram/server.ts';
 
 export interface RuntimeOptions {
@@ -63,12 +66,23 @@ export interface RuntimeOptions {
    * Bot Telegram simulato: ogni quanto svuotare la coda (default 1 s) e lanciare `telegram_sweep` (default 60 s);
    * `false` = a mano (test). `appUrl` è `HQ_APP_URL` (default `http://localhost:3100`).
    */
-  telegram?: { drainMs?: number | false; sweepMs?: number | false; appUrl?: string | null };
+  telegram?: {
+    drainMs?: number | false;
+    sweepMs?: number | false;
+    appUrl?: string | null;
+    /**
+     * Bot Telegram VERO con il long polling (`HQ_TELEGRAM=real` + `TELEGRAM_BOT_TOKEN`, vedi `getRuntime`). Il telefono
+     * simulato non c'è e il trascrittore di default è `off` (mai il finto: inventerebbe testo).
+     */
+    real?: RealTelegramOptions;
+  };
   /**
    * Trascrittore dei vocali di Telegram sui computer simulati: `fake` (default in simulazione, o `HQ_TRANSCRIBER`) lo
-   * dichiara con la capacità `transcriber`; `off` no (i vocali ricevono "scrivilo con /ordine"). Mai servizi a pagamento.
+   * dichiara con la capacità `transcriber`; `off` no (i vocali ricevono "scrivilo con /ordine"); `whisper` usa
+   * whisper.cpp in locale (`HQ_WHISPER_BIN`, `HQ_WHISPER_MODEL`, `HQ_FFMPEG_BIN`); oppure un trascrittore già pronto
+   * (test). Con il bot vero il default è `off` e `fake` non è ammesso. Mai servizi a pagamento.
    */
-  transcriber?: 'fake' | 'off';
+  transcriber?: 'fake' | 'off' | 'whisper' | VoiceTranscriber;
 }
 
 /** Il Capo, per le operazioni di preparazione. */
@@ -512,8 +526,7 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
     }
     return r;
   };
-  const transcriberMode = options.transcriber ?? (process.env.HQ_TRANSCRIBER === 'off' ? 'off' : 'fake');
-  const transcriber = transcriberMode === 'fake' ? new FakeVoiceTranscriber() : null;
+  const transcriber = pickTranscriber(options.transcriber, options.telegram?.real !== undefined);
   // il bot è creato dopo `rt` (agisce come le persone passando dal servizio): i worker lo raggiungono quando serve
   let telegram: TelegramServer | null = null;
   const tg = (): TelegramServer => {
@@ -652,7 +665,7 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
     },
     async close() {
       for (const w of workers) w.stop();
-      telegram?.close();
+      await telegram?.stop();
       await Promise.all(repliers.map((r) => r.idle()));
       bus.close();
       await sim.db.close();
@@ -662,15 +675,48 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
     db: sim.db,
     hub,
     actions: createPersonActions(rt),
-    appUrl:
-      options.telegram?.appUrl === undefined
-        ? (process.env.HQ_APP_URL ?? 'http://localhost:3100')
-        : options.telegram.appUrl,
+    appUrl: options.telegram?.appUrl === undefined ? appUrlFromEnv(process.env) : options.telegram.appUrl,
+    ...(options.telegram?.real ? { real: options.telegram.real } : {}),
     ...(options.telegram?.drainMs !== undefined ? { drainMs: options.telegram.drainMs } : {}),
     ...(options.telegram?.sweepMs !== undefined ? { sweepMs: options.telegram.sweepMs } : {}),
     onLog: (line) => console.warn('[hq]', line),
   });
   return rt;
+}
+
+/** `HQ_APP_URL`; vuoto o spazi (come lascia `.env.example` copiato) = il default locale. */
+export const appUrlFromEnv = (env: Record<string, string | undefined>): string =>
+  env.HQ_APP_URL?.trim() || 'http://localhost:3100';
+
+/**
+ * Trascrittore dei vocali. Con il bot vero il default è `off`: il finto restituisce testo inventato e farebbe partire
+ * ordini che nessuno ha detto. Con `whisper` ma senza programma o modello configurati: `off` e un avviso.
+ */
+export function pickTranscriber(
+  requested: RuntimeOptions['transcriber'] | undefined,
+  realBot: boolean,
+  env: Record<string, string | undefined> = process.env,
+  warn: (line: string) => void = (l) => console.warn('[hq]', l),
+): VoiceTranscriber | null {
+  if (requested && typeof requested === 'object') return requested;
+  const mode = (requested ?? env.HQ_TRANSCRIBER ?? '').trim().toLowerCase();
+  if (mode === 'fake') {
+    if (!realBot) return new FakeVoiceTranscriber();
+    warn(
+      'HQ_TRANSCRIBER=fake non è ammesso con il bot vero (inventerebbe il testo): vocali spenti, si scrive con /ordine',
+    );
+    return null;
+  }
+  if (mode === 'whisper' || mode === 'whisper-cpp') {
+    const t = transcriberFromEnv({ ...env, HQ_TRANSCRIBER: 'whisper-cpp' });
+    if (!t)
+      warn(
+        'HQ_TRANSCRIBER=whisper ma mancano HQ_WHISPER_BIN o HQ_WHISPER_MODEL: vocali spenti, si scrive con /ordine',
+      );
+    return t;
+  }
+  if (mode === 'off') return null;
+  return realBot ? null : new FakeVoiceTranscriber();
 }
 
 /**
@@ -698,6 +744,9 @@ export function getRuntime(options?: RuntimeOptions): Promise<Runtime> {
       stateFile: process.env.HQ_PERSIST === '0' ? null : undefined,
       llmDelayMs: process.env.HQ_LLM_DELAY_MS ? Number(process.env.HQ_LLM_DELAY_MS) : undefined,
       pollMs: process.env.HQ_POLL_MS ? Number(process.env.HQ_POLL_MS) : undefined,
+      ...(options?.telegram || !realTelegramFromEnv(process.env)
+        ? {}
+        : { telegram: { real: realTelegramFromEnv(process.env) as RealTelegramOptions } }),
       ...options,
     }).catch((e) => {
       g[KEY] = undefined;

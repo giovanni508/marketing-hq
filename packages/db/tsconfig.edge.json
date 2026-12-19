@@ -1,0 +1,5 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": { "paths": { "@hq/core": ["../core/src/edge.ts"] } },
+  "files": ["src/store/telegram.ts", "src/store/supabase-gateway.ts"]
+}

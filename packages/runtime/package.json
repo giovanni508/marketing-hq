@@ -5,7 +5,8 @@
   "type": "module",
   "description": "Costruzione reale del Runner lato Node (app e CLI): gate di spesa, server MCP, versione minima di Claude Code",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./whisper": "./src/whisper-cpp.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",

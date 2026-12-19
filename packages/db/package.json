@@ -10,7 +10,7 @@
     "./pglite": "./src/pglite.ts"
   },
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.edge.json",
     "test": "vitest run --passWithNoTests",
     "seed:gen": "node src/seed/cli.ts",
     "demo": "node src/demo/cli.ts",

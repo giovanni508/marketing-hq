@@ -77,6 +77,8 @@ export function PhoneView() {
               title="Il telefono c’è solo in modalità simulata"
               description="Con il bot vero si scrive da Telegram. Qui, in simulazione, si prova tutto senza un telefono vero e senza token."
             />
+          ) : d.phone.realBot ? (
+            <RealBotPanel bot={d.phone.realBot} transcriberOnline={d.phone.transcriberOnline} />
           ) : (
             <Phone
               phone={d.phone}
@@ -91,6 +93,50 @@ export function PhoneView() {
         }
       </Boundary>
     </>
+  );
+}
+
+/** Con il bot vero il telefono simulato non c'è: si scrive da Telegram. Qui solo lo stato della connessione. */
+function RealBotPanel({
+  bot,
+  transcriberOnline,
+}: {
+  bot: NonNullable<TelegramPhoneSnapshot['realBot']>;
+  transcriberOnline: boolean;
+}) {
+  if (bot.state !== 'active')
+    return (
+      <EmptyState
+        title={
+          bot.state === 'connecting' ? 'Sto collegando il bot Telegram…' : 'Il bot Telegram vero non è attivo'
+        }
+        description={
+          bot.problem ??
+          'Un momento: chiedo a Telegram chi è il bot. Se non cambia, guarda i messaggi nel terminale dell’anteprima.'
+        }
+      />
+    );
+  return (
+    <Panel>
+      <PanelHeader title="Bot vero attivo" />
+      <div className="space-y-2 p-4 text-sm">
+        <p>
+          Usa Telegram sul telefono: scrivi a{' '}
+          <a
+            className="font-semibold underline"
+            href={`https://t.me/${bot.botUsername}`}
+            target="_blank"
+            rel="noreferrer"
+          >
+            @{bot.botUsername}
+          </a>
+          . Il collegamento delle persone e dei gruppi si fa da Team e dalla scheda cliente.
+        </p>
+        <p className="text-text-dim">
+          Vocali: {transcriberOnline ? 'attivi (whisper.cpp sul computer)' : 'spenti: scrivi con /ordine'}.
+        </p>
+      </div>
+    </Panel>
   );
 }
 

@@ -213,3 +213,16 @@ export async function handleEvents(req: Request, opts: { recheckMs?: number } = 
     },
   });
 }
+
+/**
+ * Avvio anticipato (`src/instrumentation.ts`): con il bot Telegram vero il runtime deve partire subito, perché il long
+ * polling riceve i messaggi anche se nessuno ha ancora aperto l'app. Senza `HQ_TELEGRAM=real` non fa nulla.
+ */
+export async function warmUp(env: NodeJS.ProcessEnv = process.env): Promise<void> {
+  if (!isSimulatedMode(env) || env.HQ_TELEGRAM?.trim().toLowerCase() !== 'real') return;
+  try {
+    await getRuntime();
+  } catch (e) {
+    console.warn('[hq] avvio del runtime non riuscito:', toDataError(e).message);
+  }
+}
