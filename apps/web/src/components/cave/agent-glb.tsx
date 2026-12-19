@@ -38,7 +38,7 @@ interface Props {
 export function GlbAgent({ url, state, lookAtCamera = true }: Props) {
   const gltf = useGLTF(url);
   const root = useRef<THREE.Group>(null);
-  const { scene, created, faces } = useMemo(() => {
+  const { scene, created, faces, holos } = useMemo(() => {
     const sc = cloneSkinned(gltf.scene);
     const conv = convertMaterials(sc, { space: 'camera', faceOffsets: true });
     const fs: THREE.Mesh[] = [];
@@ -46,7 +46,12 @@ export function GlbAgent({ url, state, lookAtCamera = true }: Props) {
       const m = o as THREE.Mesh;
       if (m.isMesh && m.morphTargetDictionary && 'blink' in m.morphTargetDictionary) fs.push(m);
     });
-    return { scene: sc, created: conv.created, faces: fs };
+    // display olografico da polso (materiale `hologram`): la luce ne segue lo stato
+    const hs = conv.created.filter(
+      (m): m is THREE.MeshBasicMaterial => (m.userData as { kind?: string }).kind === 'hologram',
+    );
+    for (const h of hs) h.userData.baseColor = h.color.clone();
+    return { scene: sc, created: conv.created, faces: fs, holos: hs };
   }, [gltf.scene]);
   useEffect(() => () => disposeAll(created), [created]);
 
@@ -84,6 +89,24 @@ export function GlbAgent({ url, state, lookAtCamera = true }: Props) {
   const blink = useRef({ next: 1 + Math.random() * 3, t: -1 });
   const tmp = useMemo(() => new THREE.Vector3(), []);
   const lookW = useRef({ L: 0, R: 0, up: 0 });
+
+  // ologramma: respira mentre lavora, tremola in errore, si ferma quando attende; sotto prefers-reduced-motion resta fisso
+  useFrame(({ clock }) => {
+    if (!holos.length) return;
+    const t = clock.elapsedTime;
+    const reduce =
+      typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const k = reduce
+      ? 1
+      : state === 'working'
+        ? 1 + Math.sin(t * 7) * 0.12
+        : state === 'error'
+          ? (Math.sin(t * 43) > 0.55 ? 0.25 : 1) * (0.7 + Math.random() * 0.3)
+          : state === 'waiting'
+            ? 1 + Math.sin(t * 3) * 0.2
+            : 1;
+    for (const h of holos) h.color.copy(h.userData.baseColor as THREE.Color).multiplyScalar(k);
+  });
 
   // dopo il mixer: sovrappone le espressioni (massimo tra clip e stato)
   useFrame(({ camera, clock }, dt) => {
