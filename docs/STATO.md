@@ -180,6 +180,10 @@ Aperti: canale Realtime `hq:<workspace>` da rendere privato (policy su `realtime
 
 **Ordine di ripresa:** riprendere i tre subagent (in questa sessione con SendMessage, in una nuova sessione rilanciandoli con questi punti) → merge di `feat/backend-2` e `feat/frontend-backend` dopo revisione → Step 9 (evals dei pilota, giro end-to-end simulato, controllo a larghezza telefono) → README e documentazione (subagent `documentazione`, Haiku) → test con Giovanni sui collegamenti reali (vedi `docs/DOMANDE.md`).
 
+## Correzione `ENAMETOOLONG` (`fix/prompt-stdin`, backend, 2026-12-19)
+
+✅ Corretta la causa degli errori `spawn ENAMETOOLONG` degli evals reali (Tony Stark, Clark Kent): il system prompt e le impostazioni passavano come argomenti; ora vanno da file (`--append-system-prompt-file`, `--settings <file>`) e il prompt da stdin, senza `shell: true` (decisione 111). Provato dal vivo con haiku e ~60.000 caratteri. Da rifare il giro di evals reali per i 4 agenti falliti (Tony, Clark, e Charles, Victor, Alfred restano da vedere a parte).
+
 ## Prossimo passo esatto (aggiornato)
 
 1. Revisione di `review/integrazione` (secondo giro: guardia delle azioni) → merge su `main`.

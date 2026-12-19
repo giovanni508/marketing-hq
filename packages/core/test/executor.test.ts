@@ -326,6 +326,9 @@ describe('isolamento delle run da plugin e hook personali', () => {
   it("l'esecutore legge i plugin installati e li spegne in ogni run; se non riesce a elencarli la run non parte", async () => {
     const dump = `
       const a = process.argv.slice(2);
+      // le impostazioni arrivano da file: il finto CLI le legge e le mostra in linea
+      const si = process.argv.indexOf('--settings');
+      if (si > 0) process.argv[si + 1] = readFileSync(process.argv[si + 1], 'utf8');
       if (a[0] === 'plugin') { console.log(JSON.stringify([{ id: 'superpowers@claude-plugins-official' }, { id: 'x@synced' }])); process.exit(0); }
       ${STREAM_SCRIPT}`;
     const cli = fakeCli(dump);
