@@ -72,6 +72,14 @@ const REPO_TOPICS: Record<string, Topic[]> = {
   workspaces: ['settings'],
 };
 
+const workspaceOf = (row: unknown): string => {
+  const ws =
+    row && typeof row === 'object' && !Array.isArray(row)
+      ? (row as { workspaceId?: unknown }).workspaceId
+      : null;
+  return typeof ws === 'string' && ws.length > 0 ? ws : '*';
+};
+
 /** Avvolge uno store: ogni scrittura avvisa il browser (SSE); gli eventi della run viaggiano interi. */
 export function observeStore<T extends HqStore>(store: T, hub: Hub): T {
   const wrapRepo = (name: string, repo: object): object =>
@@ -83,7 +91,10 @@ export function observeStore<T extends HqStore>(store: T, hub: Hub): T {
           const out = await (v as (...a: unknown[]) => unknown).apply(target, args);
           if (name === 'runs' && prop === 'appendEvent')
             hub.runEvent((out as { workspaceId: string }).workspaceId, out as Parameters<Hub['runEvent']>[1]);
-          if (!READS.test(prop) && REPO_TOPICS[name]) hub.topics('*', ...(REPO_TOPICS[name] as Topic[]));
+          // l'avviso va al workspace della riga scritta quando lo si conosce; `'*'` (solo nomi di argomenti, nessun
+          // dato) resta per le scritture che non restituiscono una riga
+          if (!READS.test(prop) && REPO_TOPICS[name])
+            hub.topics(workspaceOf(out), ...(REPO_TOPICS[name] as Topic[]));
           return out;
         };
       },

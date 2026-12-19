@@ -1,4 +1,5 @@
 import { DEMO_USER_IDS, WORKSPACE_IDS } from '@hq/core';
+import { f } from '@hq/db';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { handleEvents, handleRpc } from './backend.ts';
 import { getRuntime, type Runtime } from './runtime.ts';
@@ -98,5 +99,47 @@ describe('route /api/hq (identità demo e richieste)', () => {
   it('il workspace personale del Capo non è visibile agli altri', async () => {
     const r = await handleRpc(rpc('listClients', [WORKSPACE_IDS.giovanni], { uid: U.socio }));
     expect(r.status).toBe(403);
+  });
+  it('SSE: nessun evento di un workspace a chi non ne è membro; chi ne esce smette di riceverli', async () => {
+    const SP = WORKSPACE_IDS.salesProcess;
+    const ctl = new AbortController();
+    const res = await handleEvents(
+      new Request(`${BASE}/api/hq/events`, { headers: { cookie: `hq_uid=${U.socio}` }, signal: ctl.signal }),
+      { recheckMs: 25 },
+    );
+    expect(res.status).toBe(200);
+    const reader = (res.body as ReadableStream<Uint8Array>).getReader();
+    const dec = new TextDecoder();
+    let buf = '';
+    const pump = (async () => {
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) return;
+        buf += dec.decode(value);
+      }
+    })();
+    const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    rt.hub.runEvent(WORKSPACE_IDS.giovanni, { id: 'evento-segreto' } as never);
+    rt.hub.topics(WORKSPACE_IDS.giovanni, 'drafts');
+    rt.hub.runEvent(SP, { id: 'evento-visibile' } as never);
+    await sleep(120);
+    expect(buf).toContain('evento-visibile');
+    expect(buf).not.toContain('evento-segreto');
+    expect(buf).not.toContain(WORKSPACE_IDS.giovanni);
+
+    // il Socio esce dal workspace: al controllo successivo il flusso non porta più nulla e si chiude
+    await rt.gateway(null).delete('members', [f.eq('workspace_id', SP), f.eq('user_id', U.socio)]);
+    await Promise.race([pump, sleep(2_000)]);
+    rt.hub.runEvent(SP, { id: 'evento-dopo-uscita' } as never);
+    await sleep(60);
+    expect(buf).not.toContain('evento-dopo-uscita');
+    expect(rt.hub.size).toBe(0);
+    ctl.abort();
+
+    // e senza workspace non si riapre
+    const again = await handleEvents(
+      new Request(`${BASE}/api/hq/events`, { headers: { cookie: `hq_uid=${U.socio}` } }),
+    );
+    expect(again.status).toBe(403);
   });
 });

@@ -121,8 +121,12 @@ export async function handleRpc(req: Request): Promise<Response> {
   }
 }
 
-/** Flusso SSE: gli argomenti che cambiano e gli eventi delle run, solo per i workspace di cui la persona fa parte. */
-export async function handleEvents(req: Request): Promise<Response> {
+/**
+ * Flusso SSE: gli argomenti che cambiano e gli eventi delle run, solo per i workspace di cui la persona fa parte.
+ * L'appartenenza si rilegge (come la persona, RLS) ogni `recheckMs`: chi esce da un workspace smette di riceverne
+ * gli eventi, e se non ne ha più nessuno il flusso si chiude.
+ */
+export async function handleEvents(req: Request, opts: { recheckMs?: number } = {}): Promise<Response> {
   if (!isSimulatedMode()) return notSimulated();
   let rt: Runtime;
   try {
@@ -132,46 +136,70 @@ export async function handleEvents(req: Request): Promise<Response> {
   }
   const uid = userOf(req);
   if (!uid) return json({ error: { code: 'forbidden', message: 'Accedi per continuare.' } }, { status: 403 });
-  const mine = new Set((await rt.userStore(uid).workspaces.listMine()).map((w) => w.id));
+  const store = rt.userStore(uid);
+  const membership = async (): Promise<Set<string>> =>
+    new Set((await store.workspaces.listMine()).map((w) => w.id));
+  let mine = await membership();
+  if (mine.size === 0)
+    return json(
+      { error: { code: 'forbidden', message: 'Non fai parte di nessun workspace.' } },
+      { status: 403 },
+    );
   const enc = new TextEncoder();
   let off: (() => void) | null = null;
-  let beat: ReturnType<typeof setInterval> | null = null;
+  const timers: ReturnType<typeof setInterval>[] = [];
+  let closed = false;
+  const stop = () => {
+    closed = true;
+    off?.();
+    off = null;
+    for (const t of timers) clearInterval(t);
+  };
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
-      const send = (event: string, data: unknown) => {
+      const write = (chunk: string) => {
+        if (closed) return;
         try {
-          controller.enqueue(enc.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
+          controller.enqueue(enc.encode(chunk));
         } catch {
           /* connessione già chiusa */
         }
       };
-      controller.enqueue(enc.encode('retry: 2000\n\n'));
+      const send = (event: string, data: unknown) =>
+        write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+      const close = () => {
+        if (closed) return;
+        stop();
+        try {
+          controller.close();
+        } catch {
+          /* già chiuso */
+        }
+      };
+      write('retry: 2000\n\n');
       send('ready', { workspaces: [...mine] });
       off = rt.hub.subscribe((m) => {
         if (m.workspaceId !== '*' && !mine.has(m.workspaceId)) return;
         if (m.kind === 'topics') send('topics', { workspaceId: m.workspaceId, topics: m.topics });
         else send('run_event', m.event);
       });
-      beat = setInterval(() => {
-        try {
-          controller.enqueue(enc.encode(': ping\n\n'));
-        } catch {
-          /* chiusa */
-        }
-      }, 15_000);
-      req.signal.addEventListener('abort', () => {
-        off?.();
-        if (beat) clearInterval(beat);
-        try {
-          controller.close();
-        } catch {
-          /* già chiuso */
-        }
-      });
+      timers.push(setInterval(() => write(': ping\n\n'), 15_000));
+      timers.push(
+        setInterval(() => {
+          membership()
+            .then((now) => {
+              mine = now;
+              if (now.size === 0) close();
+            })
+            .catch(() => {
+              /* lettura non riuscita: si riprova al giro dopo */
+            });
+        }, opts.recheckMs ?? 15_000),
+      );
+      req.signal.addEventListener('abort', close);
     },
     cancel() {
-      off?.();
-      if (beat) clearInterval(beat);
+      stop();
     },
   });
   return new Response(stream, {
