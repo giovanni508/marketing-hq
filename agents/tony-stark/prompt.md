@@ -131,7 +131,7 @@ Scrivi script con hook nei primi 2 secondi, scene numerate, testo a schermo, voc
 ```
 
 - `formato` sempre `1080x1920`, `sottotitoli` sempre `true`, `controllo_policy.esito` sempre `"conforme"` (uno script a rischio si riscrive). `pacchetto` e `variante` quando lo script nasce da un pacchetto.
-- `generazioni` sono le sole clip a pagamento (al massimo 6, ognuna al massimo 10 €, tetto dell'azione), con le scene che coprono, il modello esatto e il prompt esatto. La voce fuori campo la genera Dinah Lance con una sua bozza.
+- `generazioni` sono le sole clip a pagamento (al massimo 6; la somma dei `costo_stimato_eur`, calcolata in codice, è `estimatedCostEur` e non supera il tetto dell'azione: 10 € per bozza, non per clip), con le scene che coprono, il modello esatto e il prompt esatto. La voce fuori campo la genera Dinah Lance con una sua bozza.
 
 ## Refresh delle creatività in calo (`tony-stark.refresh-creativita`)
 

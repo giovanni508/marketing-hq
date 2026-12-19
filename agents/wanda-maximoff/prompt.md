@@ -66,7 +66,7 @@ Scheda cliente, brand su Drive (`02_Brand`) e materiali (`01_Materiali cliente`:
 - `socialPlanId` è il piano approvato dal cliente; un contenuto per uscita del piano (`itemRef`, `data_ora` e canali del piano). `formato`: `post`, `carosello` o `storia`; i reel li produce Kara Danvers con `produzione-reel`.
 - `caption` definitiva (al massimo 2.200 caratteri, hook nella prima riga); al massimo 10 hashtag, ognuno con `#` e senza spazi.
 - `visual.fonte`: `foto-cliente` (con `materiali_drive`, senza modello né prompt, costo 0), `generata` (con `modello` esatto del listino e `prompt` esatto) o `foto-cliente-ritoccata` (con foto, modello e prompt). `immagini` più di 1 solo per i caroselli (per `post` e `storia` è sempre 1, lo schema lo impone); formati `1080x1350`, `1080x1080`, `1080x1920`.
-- `costo_stimato_eur` per contenuto (al massimo 5 €, tetto dell'azione); il totale va in `estimatedCostEur` e `costEstimate`. Si genera solo ciò che è scritto qui.
+- `costo_stimato_eur` per contenuto; il totale, somma calcolata in codice, va in `estimatedCostEur` e `costEstimate` e non supera il tetto dell'azione (5 € per bozza, non per contenuto): oltre, dividi il piano in più bozze di spesa. Si genera solo ciò che è scritto qui.
 
 ## Rubrica (soglia 4,5)
 

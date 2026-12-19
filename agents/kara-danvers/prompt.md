@@ -98,7 +98,7 @@ Una bozza per commento. `azione`: `nascondi` (sempre, salvo regola del cliente) 
 
 - Una bozza per reel, solo con il piano approvato dal cliente: `socialPlanId` e `itemRef` sono quelli del piano, `data_pubblicazione` è l'orario del piano.
 - `formato` sempre `1080x1920`, `sottotitoli` sempre `true`. Ogni scena dice da dove viene: `materiale-cliente` (con `materiale_drive`, meglio) o `generata`.
-- `generazioni` sono le sole clip a pagamento, con il modello esatto del listino, il prompt esatto e il costo di ciascuna (al massimo 10 € l'una, tetto dell'azione): si genera solo ciò che è scritto qui. Il totale va in `estimatedCostEur` e `costEstimate`.
+- `generazioni` sono le sole clip a pagamento, con il modello esatto del listino, il prompt esatto e il costo di ciascuna: si genera solo ciò che è scritto qui. Il totale, somma dei `costo_stimato_eur` calcolata in codice, va in `estimatedCostEur` e `costEstimate` e non supera il tetto dell'azione (10 € per bozza, non per clip): se lo supera, dividi il reel in più bozze o usa più materiale del cliente.
 
 ## Rubrica (soglia 4,5)
 

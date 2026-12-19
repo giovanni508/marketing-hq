@@ -530,6 +530,21 @@ describe('Schemi del payload delle azioni reali e di spesa (decisione 86)', () =
     }
   });
 
+  it('i prompt delle spese a voci dicono che il tetto dell\u2019azione vale per il totale della bozza, non per voce', () => {
+    for (const { key, m, a } of approvable) {
+      if (!a.cost) continue;
+      let perItem = false;
+      walk(a.inputSchema, key, (_n, path) => {
+        if (/\[\]\.costo_stimato_eur$/.test(path)) perItem = true;
+      });
+      if (!perItem) continue;
+      const text = readFileSync(join(AGENTS_DIR, m.id, 'prompt.md'), 'utf8');
+      const section = text.slice(text.indexOf(`### Payload di \`${a.id}\``));
+      expect(section, key).toMatch(new RegExp(`${String(a.cost.maxEur).replace('.', ',')} € per bozza, non per`));
+      expect(section, key).not.toMatch(/al massimo [0-9,]+ € l.una|ognuna al massimo [0-9,]+ €/);
+    }
+  });
+
   it('per ogni azione action/spend un payload valido e almeno uno non valido, per il motivo atteso', () => {
     expect(Object.keys(esempi.azioni).sort()).toEqual(approvable.map((x) => x.key).sort());
     for (const { key, a } of approvable) {
