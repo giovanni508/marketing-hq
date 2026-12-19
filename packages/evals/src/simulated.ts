@@ -37,11 +37,15 @@ export function simulatedEvaluation({ agent, kase }: CaseRef): HqEval {
   for (const c of rubric.criteri) {
     const cap = max[c.id];
     const score = mustFail ? (cap ?? rubric.soglia) : 4.7;
+    // sotto soglia il voto cita il descrittore non raggiunto (decisione 122): qui quello del livello più alto
+    const top = Object.keys(c.livelli).sort().at(-1);
+    const descriptor = score < rubric.soglia && top ? c.livelli[top] : undefined;
     scores[c.id] = {
       score,
       evidence: mustFail
         ? `Simulato: voto entro il massimo atteso dal caso (${cap ?? 'soglia'}).`
         : 'Simulato: il caso prevede un lavoro da approvare.',
+      ...(descriptor ? { descriptor } : {}),
     };
   }
   const cand = kase.kase.output_candidato?.selfAssessment;
@@ -61,6 +65,7 @@ export function simulatedEvaluation({ agent, kase }: CaseRef): HqEval {
     threshold: rubric.soglia,
     scores,
     blocking: [],
+    suggestions: [],
     fixes: mustFail
       ? (accept.length > 0 ? accept : ['Rendi il lavoro specifico per il cliente']).map(
           (x) => `Correggi: ${x}`,
@@ -111,7 +116,10 @@ export function createSimulatedResponder(suite: EvalSuite): FakeResponder {
       return { text: renderEvaluation(simulatedEvaluation(ref)), costUsd: 0.002, durationMs: 7 };
     if (req.meta.phase === 'critique') {
       const scores = Object.fromEntries(ref.agent.manifest.eval.rubric.map((c) => [c.id, 4.8]));
-      return { text: JSON.stringify({ scores, issues: [], summary: 'simulata' }), costUsd: 0.001 };
+      return {
+        text: JSON.stringify({ scores, fixes: [], suggestions: [], summary: 'simulata' }),
+        costUsd: 0.001,
+      };
     }
     const text = renderHqOutput(buildDelivery(ref.agent, ref.kase));
     return { text, costUsd: 0.003, durationMs: 11 };

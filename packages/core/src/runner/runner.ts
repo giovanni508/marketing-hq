@@ -935,6 +935,8 @@ export class Runner {
         // l'esecuzione non si ripete: un solo tentativo (un nuovo tentativo è una nuova presa in carico)
         maxAttempts: approved ? 1 : rules.maxAttempts,
         models: manifest.models,
+        // con i descrittori dei livelli ogni voto sotto soglia ne cita uno (decisione 122)
+        rubricLevels: loaded.rubric ?? null,
         inspect,
         draft: ({ attempt, phase, model, revision }) =>
           runPhase({
@@ -967,7 +969,7 @@ export class Runner {
                 });
               },
             }),
-        critique: async ({ attempt, model, deliverable }) => {
+        critique: async ({ attempt, model, deliverable, previousFixes, retry }) => {
           const clipped = reviewDataClipped(reviewData);
           if (clipped.length > 0 && !clipNoted) {
             clipNoted = true;
@@ -979,16 +981,22 @@ export class Runner {
             phase: 'critique',
             model,
             system: CRITIQUE_SYSTEM,
-            prompt: buildCritiquePrompt(task, deliverable, { data: reviewData }),
+            prompt: buildCritiquePrompt(task, deliverable, {
+              data: reviewData,
+              ...(previousFixes ? { previousFixes } : {}),
+              ...(retry ? { retry } : {}),
+            }),
             tools: [],
-            label: `Autocritica con la rubrica (tentativo ${attempt})`,
+            label: retry
+              ? `Autocritica con la rubrica, nuovo giudizio su ${retry.criteria.map((c) => c.id).join(', ')} (tentativo ${attempt})`
+              : `Autocritica con la rubrica (tentativo ${attempt})`,
           });
         },
         onAttempt: async (rec) => {
           await emit(
             'score',
             rec.scores
-              ? `Tentativo ${rec.attempt}: ${rec.passed ? 'superato' : `bocciato (${rec.failed.join(', ')})`}`
+              ? `Tentativo ${rec.attempt}: ${rec.passed ? 'superato' : `bocciato (${[...rec.failed, ...(rec.unjudged ?? []).map((id) => `${id} senza giudizio valido`)].join(', ')})`}`
               : `Tentativo ${rec.attempt}: nessuna autocritica prevista dal manifest`,
             {
               attempt: rec.attempt,
@@ -998,6 +1006,8 @@ export class Runner {
               model: rec.model,
               passed: rec.passed,
               ...(rec.formatRepair ? { formatRepair: rec.formatRepair } : {}),
+              ...(rec.suggestions ? { suggestions: rec.suggestions } : {}),
+              ...(rec.unjudged ? { unjudged: rec.unjudged } : {}),
             },
           );
         },
@@ -1011,7 +1021,10 @@ export class Runner {
         const lastIssues = quality.failedCriteria.includes(FORMAT_CRITERION)
           ? ` Problemi della consegna: ${clip((quality.attempts.at(-1)?.issues ?? []).join('; '), 800)}`
           : '';
-        const msg = `Qualità insufficiente dopo ${attempts} tentativi (criteri sotto ${rules.minScore}: ${quality.failedCriteria.join(', ')}). Nessuna consegna al Capo: serve un intervento sul prompt o sui materiali.${lastIssues}`;
+        const unjudged = quality.unjudgedCriteria?.length
+          ? `; senza un giudizio valido del revisore: ${quality.unjudgedCriteria.join(', ')}`
+          : '';
+        const msg = `Qualità insufficiente dopo ${attempts} tentativi (criteri sotto ${rules.minScore}: ${quality.failedCriteria.join(', ') || 'nessuno'}${unjudged}). Nessuna consegna al Capo: serve un intervento sul prompt o sui materiali.${lastIssues}`;
         await emit('error', msg, {
           attempts: quality.attempts.map((a) => ({
             attempt: a.attempt,
@@ -1019,6 +1032,8 @@ export class Runner {
             scores: a.scores,
             evidence: a.evidence ?? {},
             issues: a.issues,
+            ...(a.suggestions ? { suggestions: a.suggestions } : {}),
+            ...(a.unjudged ? { unjudged: a.unjudged } : {}),
           })),
         });
         const failedRun = await this.finish(run, startedAt, {

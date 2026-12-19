@@ -25,8 +25,10 @@ import {
   buildEvaluatorPrompt,
   caseMarker,
   compareToExpected,
+  evaluatorRetrySection,
   evaluatorRubric,
   parseEvaluation,
+  undescribedBelowThreshold,
 } from './evaluator.ts';
 import { RecordingExecutor } from './executors.ts';
 import { type AgentEvalSuite, type EvalSuite, type LoadedCase, REPO_ROOT } from './load.ts';
@@ -292,6 +294,8 @@ async function runCase(ctx: CaseCtx): Promise<CaseResult> {
             fixes: x.issues,
             failed: x.failed,
             ...(x.formatRepair ? { formatRepair: x.formatRepair } : {}),
+            ...(x.suggestions ? { suggestions: x.suggestions } : {}),
+            ...(x.unjudged ? { unjudged: x.unjudged } : {}),
           })),
           lastDeliverable: launched.outcome === 'delivered' ? null : launched.quality.text,
         };
@@ -306,9 +310,13 @@ async function runCase(ctx: CaseCtx): Promise<CaseResult> {
     const ev = await evaluate(ctx, outputText, result);
     result.verdetto = ev.verdict;
     result.scores = Object.fromEntries(
-      Object.entries(ev.scores).map(([k, v]) => [k, { score: v.score, evidence: v.evidence }]),
+      Object.entries(ev.scores).map(([k, v]) => [
+        k,
+        { score: v.score, evidence: v.evidence, ...(v.descriptor ? { descriptor: v.descriptor } : {}) },
+      ]),
     );
     result.fixes = ev.fixes;
+    if (ev.suggestions.length > 0) result.suggestions = ev.suggestions;
     result.blocking = ev.blocking;
     result.comparison = compareToExpected(a, c, ev, warnings);
   } catch (e) {
@@ -331,41 +339,50 @@ async function evaluate(ctx: CaseCtx, outputText: string, result: CaseResult) {
   try {
     const manifestModels = a.manifest.models;
     const model = manifestModels.critique ?? manifestModels.escalation;
-    const request: ClaudeRunRequest = {
-      prompt: buildEvaluatorPrompt(a, c, outputText),
-      systemPrompt: ctx.evaluatorPrompt,
-      model,
-      allowedTools: [],
-      cwd: ctx.tmp,
-      maxTurns: 1,
-      actionGuard: { policyFile: guard.policyFile, logFile: guard.logFile },
-      meta: { runId: randomUUID(), agentSlug: 'evaluatore', phase: 'critique' },
-    };
-    let text = '';
-    let usage: ModelUse | null = null;
-    for await (const ev of ctx.recorder.run(request)) {
-      if (ev.type === 'text') text += ev.text;
-      else if (ev.type === 'usage')
-        usage = {
-          fase: 'evaluatore',
-          model: ev.model,
-          inputTokens: ev.inputTokens,
-          outputTokens: ev.outputTokens,
-        };
-      else if (ev.type === 'result') {
-        result.costUsdVirtual += ev.costUsd ?? 0;
-        if (ev.isError) throw new Error(`l'evaluatore ha risposto con un errore: ${ev.text.slice(0, 200)}`);
-        if (!text) text = ev.text;
+    const ask = async (prompt: string) => {
+      const request: ClaudeRunRequest = {
+        prompt,
+        systemPrompt: ctx.evaluatorPrompt,
+        model,
+        allowedTools: [],
+        cwd: ctx.tmp,
+        maxTurns: 1,
+        actionGuard: { policyFile: guard.policyFile, logFile: guard.logFile },
+        meta: { runId: randomUUID(), agentSlug: 'evaluatore', phase: 'critique' },
+      };
+      let text = '';
+      let usage: ModelUse | null = null;
+      for await (const ev of ctx.recorder.run(request)) {
+        if (ev.type === 'text') text += ev.text;
+        else if (ev.type === 'usage')
+          usage = {
+            fase: 'evaluatore',
+            model: ev.model,
+            inputTokens: ev.inputTokens,
+            outputTokens: ev.outputTokens,
+          };
+        else if (ev.type === 'result') {
+          result.costUsdVirtual += ev.costUsd ?? 0;
+          if (ev.isError) throw new Error(`l'evaluatore ha risposto con un errore: ${ev.text.slice(0, 200)}`);
+          if (!text) text = ev.text;
+        }
       }
-    }
-    if (usage) result.models.push(usage);
-    const parsed = parseEvaluation(
-      text,
-      evaluatorRubric(a).criteri.map((x) => x.id),
-    );
-    if ('issues' in parsed)
-      throw new Error(`risposta dell'evaluatore non valida: ${parsed.issues.join('; ')}`);
-    return parsed.evaluation;
+      if (usage) result.models.push(usage);
+      const parsed = parseEvaluation(
+        text,
+        evaluatorRubric(a).criteri.map((x) => x.id),
+      );
+      if ('issues' in parsed)
+        throw new Error(`risposta dell'evaluatore non valida: ${parsed.issues.join('; ')}`);
+      return parsed.evaluation;
+    };
+    const prompt = buildEvaluatorPrompt(a, c, outputText);
+    const first = await ask(prompt);
+    // voti sotto soglia senza descrittore: non valgono, si chiede il giudizio una volta di nuovo (decisione 122);
+    // se restano, il confronto lo segnala come problema strutturale (né approvato né bocciato)
+    const undescribed = undescribedBelowThreshold(a, first);
+    if (undescribed.length === 0) return first;
+    return ask(`${prompt}\n\n${evaluatorRetrySection(a, first, undescribed)}`);
   } finally {
     await guard.cleanup();
   }

@@ -194,10 +194,26 @@ export async function runDemo(options: DemoOptions = {}): Promise<DemoResult> {
       const scores = verdicts[Math.min(critiqueN, verdicts.length - 1)] ?? verdicts[0];
       const first = critiqueN === 0;
       critiqueN += 1;
+      // sotto soglia il revisore cita il descrittore non raggiunto (decisione 122), altrimenti il voto non vale
+      const graded = Object.fromEntries(
+        Object.entries(scores ?? {}).map(([c, v]) => [
+          c,
+          v < 4.5
+            ? { score: v, evidence: '«Gentile cliente» è formale', descriptor: 'calda e professionale' }
+            : { score: v, evidence: 'ok' },
+        ]),
+      );
       return {
         text: JSON.stringify({
-          scores,
-          issues: first ? ["Il tono è un po' formale per il brand: dai del tu in modo più caldo."] : [],
+          scores: graded,
+          fixes: first
+            ? [
+                {
+                  criterion: tonoCriterion,
+                  fix: "Il tono è un po' formale per il brand: dai del tu in modo più caldo.",
+                },
+              ]
+            : [],
           summary: first ? 'accettabile ma non eccellente' : 'ottima',
         }),
         costUsd: 0.01,

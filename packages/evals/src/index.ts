@@ -4,8 +4,10 @@ export {
   CASE_MARKER_RE,
   caseMarker,
   compareToExpected,
+  evaluatorRetrySection,
   evaluatorRubric,
   parseEvaluation,
+  undescribedBelowThreshold,
   verdictMatches,
 } from './evaluator.ts';
 export { DryRunExecutor, describeCommand, RecordingExecutor } from './executors.ts';

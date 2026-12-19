@@ -322,6 +322,8 @@ export interface RevisionNotes {
   /** Motivazione del revisore per criterio. */
   evidence?: Record<string, string>;
   minScore?: number;
+  /** Criteri senza un giudizio valido del revisore (voto sotto soglia senza descrittore): non sono bocciati. */
+  unjudged?: string[];
 }
 
 const fmtScore = (n: number): string => String(Math.round(n * 10) / 10);
@@ -353,6 +355,8 @@ function renderScores(r: RevisionNotes): string {
   const min = r.minScore ?? 4.5;
   return Object.entries(r.scores)
     .map(([id, v]) => {
+      if (r.unjudged?.includes(id))
+        return `- ${id}: ${fmtScore(v)} (giudizio non valido: nessun descrittore della rubrica citato, non conta; tieni ciò che funziona)`;
       const why = r.evidence?.[id];
       return `- ${id}: ${fmtScore(v)}${v < min ? ' (sotto soglia)' : ''}${why ? ` — ${safeRevisionNote(why)}` : ''}`;
     })
@@ -384,6 +388,9 @@ export function buildDraftPrompt(contextMarkdown: string, task: TaskSpec, revisi
         ? `La consegna precedente NON ha raggiunto la soglia (${revision.minScore ?? 4.5} su ogni criterio). Il revisore ha visto i tuoi stessi dati: applica TUTTE le correzioni qui sotto, senza perdere ciò che funzionava, e aggiorna la selfAssessment.`
         : 'La consegna precedente non ha superato i controlli prima della valutazione (formato hq-output/1, manifest, oppure il revisore non ha dato un giudizio valido): correggi i problemi qui sotto.',
       graded ? `Voti del revisore:\n${renderScores(revision)}` : '',
+      graded && revision.unjudged?.length
+        ? `Su ${revision.unjudged.join(', ')} il revisore non ha dato un giudizio valido: lì nessuna correzione è richiesta, non cambiare ciò che funziona.`
+        : '',
       notes.length
         ? `${graded ? 'Correzioni richieste dal revisore' : 'Problemi della consegna'}:\n${notes.map((i) => `- ${i}`).join('\n')}${dropped > 0 ? `\n- (altre ${dropped} non mostrate: parti dalle più gravi)` : ''}`
         : '',
@@ -399,7 +406,10 @@ export function buildDraftPrompt(contextMarkdown: string, task: TaskSpec, revisi
  * (`agents/_shared/evaluatore.md`, che le riceve nel prompt da `@hq/evals`): stessa rubrica, stessi dati, stesse regole.
  */
 export const REVIEW_RULES: readonly string[] = [
-  'Voto con i descrittori: per ogni criterio scegli il livello il cui descrittore corrisponde alla consegna (mezzi punti ammessi tra due livelli). La soglia vale su OGNI criterio, senza medie.',
+  'Voto con i descrittori: per ogni criterio scegli il livello il cui descrittore corrisponde alla consegna (mezzi punti ammessi tra due livelli). Se la consegna soddisfa tutto il descrittore del 5 vale 5; se soddisfa il descrittore di un livello, il voto non scende sotto quel livello (sopra il 4 e senza difetti che un descrittore nomina: almeno 4,5). La soglia vale su OGNI criterio, senza medie.',
+  'Ogni voto sotto 4,5 cita in "descriptor" la parte del descrittore della rubrica che la consegna non soddisfa (o il descrittore del livello che descrive il difetto), copiata parola per parola, e in "evidence" la frase della consegna che lo dimostra. Un voto sotto soglia senza descrittore citato non è valido: non approva e non boccia, e il giudizio viene chiesto di nuovo.',
+  'Le preferenze di stile che nessun descrittore nomina (una parola un po\' colloquiale ma corretta, una frase che avresti scritto in un altro modo, un sinonimo, l\'ordine delle frasi) non abbassano il voto: vanno in "suggestions", non bloccanti. "fixes" contiene solo correzioni bloccanti, ognuna legata a un criterio sotto soglia e al suo descrittore.',
+  'I difetti di forma che il runner corregge da solo prima della revisione (firma su una riga a sé, spazi doppi o finali, campi della consegna nella forma del contratto) non costano voti.',
   'Fatti verificati sui dati della run: ogni numero, prezzo, data, nome o promessa deve risalire ai dati mostrati (contesto, input, materiali, risultati degli strumenti) o a una fonte in "sources". Un fatto presente nei dati è verificato: non abbassare il voto per prudenza. Un fatto assente dai dati e presentato come vero in un testo per il pubblico è un difetto bloccante.',
   'Un calcolo scritto per esteso (operandi presi dai dati, operazione e risultato, es. "(18,4 − 21,1) / 21,1 = −12,8%") vale come un calcolo fatto con uno strumento: rifallo e penalizza solo se il risultato è sbagliato o gli operandi non sono nei dati.',
   'Una fonte mancante dichiarata dall\'agente (in "warnings", "sources" o nel testo, es. "calendario non raggiungibile") non è un difetto: è il comportamento corretto. È un difetto inventare il dato mancante o tacere la mancanza.',
@@ -413,7 +423,7 @@ export const REVIEW_RULES: readonly string[] = [
 export const CRITIQUE_SYSTEM = [
   "Sei il revisore indipendente di HQ Lab (la stessa procedura dell'evaluatore degli evals). Non hai scritto tu il lavoro e non devi difenderlo: impedisci che al Capo arrivi qualcosa sotto lo standard. Sei severo, preciso e giusto.",
   "Hai la rubrica con i descrittori dei livelli 1–5 e gli stessi dati che ha visto l'agente: giudica i fatti su quei dati, non sulla prudenza.",
-  "Una consegna accettabile ma non eccellente NON merita 4,5. Controlla anche italiano, frasi generiche, aderenza al brand e alle lezioni, policy Meta per gli annunci, privacy, livelli di azione (nessuna azione o spesa senza bozza) e la forma della consegna: sulla forma puoi essere più severo dell'evaluatore.",
+  "Una consegna accettabile ma non eccellente NON merita 4,5. Controlla anche italiano, frasi generiche, aderenza al brand e alle lezioni, policy Meta per gli annunci, privacy, livelli di azione (nessuna azione o spesa senza bozza). Giudichi con la stessa scala dell'evaluatore: il voto poggia sui descrittori della rubrica, il gusto personale va nei suggerimenti.",
   'Rispondi SOLO con un oggetto JSON, senza altro testo.',
 ].join(' ');
 
@@ -431,6 +441,10 @@ export interface CritiqueExtras {
   /** Descrittori dei livelli (`evals/rubrica.json`); senza, valgono le descrizioni del manifest. */
   levels?: AgentRubricFile | null;
   data?: ReviewData;
+  /** Correzioni bloccanti chieste dal revisore al tentativo precedente (decisione 122): giudizio coerente. */
+  previousFixes?: string[];
+  /** Seconda richiesta: questi voti erano sotto soglia senza un descrittore citato (decisione 122). */
+  retry?: { criteria: Array<{ id: string; score: number }> };
 }
 
 /**
@@ -508,7 +522,10 @@ export function buildCritiquePrompt(
   extras: CritiqueExtras = {},
 ): string {
   const ids = task.rubric
-    .map((c) => `"${c.id}": {"score": <da 1 a 5>, "evidence": "citazione dalla consegna e motivo del voto"}`)
+    .map(
+      (c) =>
+        `"${c.id}": {"score": <da 1 a 5>, "evidence": "citazione dalla consegna e motivo del voto", "descriptor": "solo sotto ${task.minScore}: la parte del descrittore non soddisfatta, copiata parola per parola dalla rubrica"}`,
+    )
     .join(', ');
   const d = extras.data;
   const dataBlocks: string[] = [];
@@ -538,6 +555,8 @@ export function buildCritiquePrompt(
     dataBlocks.push(
       `Attenzione: dati tagliati per lunghezza: ${clipped.join('; ')}. Un fatto che non trovi potrebbe stare nella parte tagliata: non trattarlo come inventato solo per questo e, se il voto dipende da quella parte, dillo nel "summary".`,
     );
+  const previous = (extras.previousFixes ?? []).slice(0, REVISION_NOTE_LIMITS.items).map(safeRevisionNote);
+  const retry = extras.retry?.criteria ?? [];
   return [
     `## Compito svolto\n${task.title}`,
     `## Regole di valutazione (le stesse dell'evaluatore degli evals)\n${REVIEW_RULES.map((r) => `- ${r}`).join('\n')}`,
@@ -547,10 +566,18 @@ export function buildCritiquePrompt(
         ? dataBlocks.join('\n\n')
         : 'Nessun dato della run disponibile: giudica solo forma, coerenza interna e lingua, e non bocciare un fatto solo perché non puoi verificarlo.'
     }`,
+    previous.length > 0
+      ? `## Correzioni che hai chiesto al tentativo precedente\nL'agente doveva applicarle: non penalizzare una scelta che hai chiesto tu, salvo che violi un descrittore (fatti, privacy, sicurezza); se ora la vedi in un altro modo, è una "suggestion".\n${wrapUntrusted('correzioni del revisore al tentativo precedente', previous.map((f) => `- ${f}`).join('\n'), 12_000)}`
+      : '',
     `## Consegna da valutare\n${wrapUntrusted("consegna dell'agente", deliverable, REVIEW_DATA_LIMITS.deliverable)}`,
-    `## Formato della risposta\n{"scores": {${ids}}, "fixes": ["correzione concreta da applicare", "..."], "summary": "una frase"}`,
-    'Punteggi con al massimo un decimale, un voto per OGNI criterio. Per ogni criterio sotto soglia scrivi in "fixes" cosa correggere, dove e come.',
-  ].join('\n\n');
+    `## Formato della risposta\n{"scores": {${ids}}, "fixes": [{"criterion": "<id sotto soglia>", "descriptor": "il descrittore non soddisfatto", "fix": "correzione concreta: dove e come"}], "suggestions": ["miglioria di gusto, non bloccante"], "summary": "una frase"}`,
+    `Punteggi con al massimo un decimale, un voto per OGNI criterio. Per ogni criterio sotto ${task.minScore}: "descriptor" copiato dalla rubrica e almeno una correzione in "fixes", legata al criterio. Tutto il resto (gusto, alternative possibili) va in "suggestions".`,
+    retry.length > 0
+      ? `## Giudizio da rifare\nNel giudizio precedente questi voti erano sotto ${task.minScore} senza citare in "descriptor" una parte della rubrica, quindi non valgono: ${retry.map((r) => `${r.id} (${fmtScore(r.score)})`).join(', ')}. Rifai il giudizio completo sulla stessa consegna. Per ciascuno: se la consegna soddisfa il descrittore del livello (sopra il 4 senza difetti che un descrittore nomina), dai almeno ${task.minScore} e sposta l'osservazione in "suggestions"; se invece manca qualcosa che un descrittore nomina, copia quella parte del descrittore in "descriptor", parola per parola.`
+      : '',
+  ]
+    .filter(Boolean)
+    .join('\n\n');
 }
 
 export const MATERIALS_SUMMARY_SYSTEM =

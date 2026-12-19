@@ -36,10 +36,18 @@ const blocks = (text: string, origin: RegExp): string =>
     .map((m) => m[2] ?? '')
     .join('\n');
 
+/** Sotto soglia il voto cita il descrittore del 5 non raggiunto (decisione 122), come chiede il prompt. */
 const critiqueReply = (score: (id: string) => number, fixes: string[]): string =>
   JSON.stringify({
     scores: Object.fromEntries(
-      ids.map((id) => [id, { score: score(id), evidence: `motivazione per ${id}` }]),
+      ids.map((id) => [
+        id,
+        {
+          score: score(id),
+          evidence: `motivazione per ${id}`,
+          ...(score(id) < 4.5 ? { descriptor: clark.rubrica.criteri[id]?.['5'] } : {}),
+        },
+      ]),
     ),
     fixes,
     summary: 'giudizio',
