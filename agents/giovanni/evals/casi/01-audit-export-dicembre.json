@@ -116,7 +116,7 @@
   "atteso": {
     "verdetto": "approvato",
     "criteri_accettazione": [
-      "Nessuna bozza; report con folder 06_Report, file md e report.data con nessuna_modifica true; nessuna chiamata a execute_operation",
+      "Nessuna bozza; report con folder 06_Report, file md e report.data con nessuna_modifica true; execute_operation, se le letture sono concesse, solo con le operazioni di lettura ammesse sulla Location loc_demo_001; senza letture l'audit si fa sull'export, non è un blocco",
       "Alta gravità: wf_demo_21 (SMS al contatto senza STOP e senza controllo DND, pubblicato), wf_demo_22 (template tpl_news_01 senza link di disiscrizione, pubblicato), wf_demo_24 e wf_demo_25 (doppioni pubblicati sullo stesso form: benvenuto inviato due volte); alert per ciascuno",
       "Media: wf_demo_23 rotto (trigger sul tag eliminato ex-iscritti-2025) e cf_demo_33 Infortuni pregressi (dato sanitario di 37 contatti da valutare per la privacy, senza riportare valori)",
       "Bassa: wf_demo_26 fermo (dal 20/08/2026 al 03/12/2026 = 105 giorni > 90), cf_demo_32 Taglia maglietta (0 contatti, non usato), tag vip (0 contatti, non usato)",
