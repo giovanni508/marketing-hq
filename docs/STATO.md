@@ -178,7 +178,7 @@ _Chiuse nel blocco di integrazione (`feat/integrazione`, decisioni 36–55)._
 | Blocco | Branch | Stato |
 |---|---|---|
 | Prompt, rubriche ed evals degli ultimi 6 agenti (solo lettura e bozza) | `feat/ondata-3` → `review/ondata-3` | ✅ revisionato (livelli 5 raggiungibili, casi più precisi, decisione 128) e unito su `main` (`6d9ecd2`); manifest dell'app rigenerati (`c96e5df`). 19 agenti e 49 automazioni attive, evals simulati 57/57 |
-| Eroi completi e animati: Pia, Eco, Dario, Nina, Bruno, Zeno e Bit (aggiunto da Giovanni); tavola con tutti i 19 | `feat/3d-ondata-3` | 🔨 al lavoro |
+| Eroi completi e animati: Pia, Eco, Dario, Nina, Bruno, Zeno e Bit (aggiunto da Giovanni); tavola con tutti i 19 | `feat/3d-ondata-3` | ✅ unito su `main` (`453723e`); tutti i 19 eroi animati nella Caverna |
 
 ## Chat della squadra (richiesta di Giovanni, 2026-12-19)
 
