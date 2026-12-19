@@ -14,6 +14,7 @@ from shared import geo, rig, toon, outline
 from shared.toon import toon_material, flat_material, ink_material, shade
 import build_base as base
 import styles
+import hero  # v3: registra tuta, mantello, visore, ologramma da polso (look da eroe)
 
 ROOT = os.path.dirname(HERE)
 
@@ -127,10 +128,12 @@ def build(cid):
     c_rig = mk(f"COL_{cid}_rig", c_main)
     M, pal = make_materials(cfg)
     mat, flat = material_factory(cid, M, pal)
-    ctx = dict(coll=c_mesh, mats=M, cfg=cfg, mat=mat, flat=flat, outline_skip=set(), outline_special={},
+    ctx = dict(coll=c_mesh, face_coll=c_face, mats=M, cfg=cfg, mat=mat, flat=flat, outline_skip=set(), outline_special={},
                tint=dict(cloth=(0.72, 0.64, 0.84), dark=(0.58, 0.58, 0.96), light=(0.80, 0.74, 0.86),
                          accent=(0.68, 0.48, 0.70), metal=(0.60, 0.60, 0.80)))
 
+    if cfg.get("gloves"):
+        ctx["hand_mat"] = mat("glove", cfg["gloves"]["color"], (0.56, 0.56, 0.98), lit=1.5)
     import props
     extra = props.extra_bones(cfg) + styles.extra_bones(cfg)
     arm = rig.create_armature(c_rig, name=f"ARM_{cid}", extra_bones=extra)

@@ -1103,8 +1103,12 @@ def extra_bones(cfg):
     for hw in cfg.get("headwear", []):
         if hw["type"] in HEADWEAR_BONES:
             out += HEADWEAR_BONES[hw["type"]](cfg, hw)
+    for ex in cfg.get("outfit", {}).get("extras", []):
+        if ex["type"] in EXTRAS_BONES:
+            out += EXTRAS_BONES[ex["type"]](cfg, ex)
     return out
 
 
 HAIR_BONES = {}
 HEADWEAR_BONES = {}
+EXTRAS_BONES = {}  # v3 (eroi): ossa degli accessori (es. mantello `cape_asym`)

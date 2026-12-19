@@ -5,7 +5,8 @@ piedi piantati); cambiano la recitazione e l'uso dell'oggetto di ruolo.
 - notepad_stamp   Nilo: blocco note a fumetto + penna-timbro a stella
 - mug_newspaper   Mira: tazza fumante + giornale arrotolato con grafici + evidenziatore
 - card_drawer     Orso: schedario a cassetto luminoso + scheda in mano + occhiali sulla fronte
-- portrait        ritratti: solo `idle` (respiro, oggetto in mano), da completare in futuro"""
+- portrait        ritratti: solo `idle` (respiro, oggetto in mano), da completare in futuro
+- hero_holo       Kai eroe (v3): ologramma da polso + pennello di luce + mantello (anim_hero.py)"""
 import math
 from mathutils import Vector, Quaternion, Matrix, Euler
 import animations as A
@@ -311,6 +312,10 @@ NILO = ClipSet({
 
 
 SETS = {"notepad_stamp": NILO}
+
+# v3 (eroi): Kai supereroe con ologramma da polso e mantello (anim_hero.py)
+from anim_hero import HERO as _HERO
+SETS["hero_holo"] = _HERO
 
 
 def clip_set(cfg):

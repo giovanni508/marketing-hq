@@ -59,15 +59,16 @@ def structural(a, b, cid):
         limb = [n for n in (a, b) if n.startswith(side + "_")]
         if len(limb) == 2:
             kinds = {n[2:] for n in limb}
-            if kinds <= {"hand", "sleeve", "arm_skin"} or kinds <= {"pants_leg", "leg_skin", "sock", "shoe", "boot", "shorts_leg"}:
+            if kinds <= {"hand", "sleeve", "arm_skin", "cuff"} or kinds <= {"pants_leg", "leg_skin", "sock", "shoe", "boot", "shorts_leg", "suit_leg"}:
                 return True
     return False
 
 
-def auto_pairs(arm, cid):
-    """v3 (tutti i personaggi tranne Kai): controlla TUTTE le coppie di mesh, escluse quelle che si toccano gia'
-    nella posa di riposo (contatti voluti: mano-oggetto, capi sovrapposti, capelli-testa)."""
-    meshes = [o for o in bpy.data.objects if o.type == "MESH" and not o.name.endswith("_outline")]
+def auto_pairs(arm, cid, ignore=()):
+    """v3 (tutti i personaggi tranne Kai v2): controlla TUTTE le coppie di mesh, escluse quelle che si toccano gia'
+    nella posa di riposo (contatti voluti: mano-oggetto, capi sovrapposti, capelli-testa). `ignore`: mesh non
+    fisiche (es. il fascio di luce dell'ologramma, characters/<id>.json -> "check_ignore")."""
+    meshes = [o for o in bpy.data.objects if o.type == "MESH" and not o.name.endswith("_outline") and o.name not in ignore]
     arm.data.pose_position = "REST"
     bpy.context.view_layer.update()
     dg = bpy.context.evaluated_depsgraph_get()
@@ -100,7 +101,7 @@ def run(cid, step=1):
     if cfg.get("animations", "standard") == "standard":
         pairs = PAIRS
     else:
-        pairs, rest = auto_pairs(arm, cid)
+        pairs, rest = auto_pairs(arm, cid, set(cfg.get("check_ignore", [])))
     names = {n for p in pairs for n in p}
     obs = {n: bpy.data.objects[n] for n in names if n in bpy.data.objects}
     grip_bones = list(arm.get("grip_bones", ["stylus"]))

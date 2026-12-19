@@ -47,7 +47,8 @@ def compose(cid, cfg, files):
     # fascia colore agente
     sh.rect(0, 0, 36, H, col)
     sh.text(cfg["title"], 90, 70, 118, ink, bold=True)
-    sh.text(f"MODEL SHEET  ·  chibi 2,5 teste  ·  postazione {cfg['station']}  ·  agente {cfg['agent']}", 94, 205, 42, "#5A5470")
+    sub = f"  ·  {cfg['subtitle']}" if cfg.get("subtitle") else ""
+    sh.text(f"MODEL SHEET  ·  chibi 2,5 teste{sub}  ·  postazione {cfg['station']}  ·  agente {cfg['agent']}", 94, 205, 42, "#5A5470")
     # tre viste (720x960)
     xs = [90, 850, 1610]
     labels = ["FRONTE", "PROFILO", "RETRO"]
