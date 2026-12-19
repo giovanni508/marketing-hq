@@ -87,3 +87,36 @@ describe("payload della bozza contro lo schema completo dell'azione (anche dentr
     expect(JSON.stringify(bad)).toMatch(/schema|status/);
   });
 });
+
+describe('schema chiuso: errori dello schema e riferimenti esterni falliscono chiusi', () => {
+  const act = (inputSchema: Record<string, unknown>) =>
+    ({ id: 'x', inputSchema }) as unknown as Pick<ActionSpec, 'id' | 'inputSchema'>;
+
+  it('una parola chiave scritta male non apre lo schema: il payload è rifiutato', () => {
+    const typo = act({
+      type: 'object',
+      properties: { status: { const: 'PAUSED' } },
+      additionalProperites: false,
+    });
+    const issues = checkPayload(typo, { status: 'PAUSED', daily_budget: 9000 });
+    expect(issues.join('\n')).toMatch(/schema dell'azione non valido/);
+  });
+
+  it('un $ref esterno non si carica: il payload è rifiutato', () => {
+    const ext = act({ type: 'object', properties: { a: { $ref: 'https://example.com/schema.json' } } });
+    expect(checkPayload(ext, { a: 1 }).join('\n')).toMatch(/schema dell'azione non valido/);
+  });
+
+  it('nessuna coercizione dei tipi: "5" non è un numero', () => {
+    const num = act({ type: 'object', properties: { n: { type: 'number' } } });
+    expect(checkPayload(num, { n: '5' }).length).toBeGreaterThan(0);
+  });
+
+  it('due schemi con lo stesso $id (manifest ricaricati) si validano ciascuno con i propri vincoli', () => {
+    const a = act({ $id: 'hq:stesso', type: 'object', properties: { s: { const: 'A' } } });
+    const b = act({ $id: 'hq:stesso', type: 'object', properties: { s: { const: 'B' } } });
+    expect(checkPayload(a, { s: 'A' })).toEqual([]);
+    expect(checkPayload(b, { s: 'B' })).toEqual([]);
+    expect(checkPayload(b, { s: 'A' }).join('\n')).toMatch(/s: must be equal to constant/);
+  });
+});

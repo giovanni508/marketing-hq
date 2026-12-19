@@ -8,17 +8,24 @@ import type { JsonValue } from '../contracts/index.ts';
  * dentro il campo `mcp` annidato (es. `status: "PAUSED"`, solo `type: "SMS"`). Non entra nel punto d'ingresso
  * per il browser (`@hq/core/browser`).
  */
-// `strict: false`: gli schemi dei manifest possono avere parole chiave descrittive; i vincoli restano tutti applicati.
-// Un `format` sconosciuto si ignora (ajv-formats copre quelli standard); il resto è sempre verificato.
-const ajv = new Ajv({ allErrors: true, strict: false, allowUnionTypes: true });
-(addFormats as unknown as (a: Ajv) => void)(ajv);
+// `strict: true`: una parola chiave sconosciuta o scritta male (es. "additionalProperites") renderebbe lo schema
+// più permissivo senza che nessuno se ne accorga; in modalità strict lo schema non compila e la validazione
+// fallisce chiusa. Le parole chiave descrittive standard (title, description, examples, default) sono ammesse.
+// Nessun `$ref` esterno si carica (manca `loadSchema`), nessuna coercizione di tipi, nessun default applicato.
+// Un'istanza per schema: un `$id` ripetuto (manifest ricaricati, due azioni con lo stesso id) non fa fallire le
+// compilazioni successive, e uno schema non può riferirsi (`$ref`) a quello di un'altra azione.
+function newAjv(): Ajv {
+  const ajv = new Ajv({ allErrors: true, strict: true, allowUnionTypes: true });
+  (addFormats as unknown as (a: Ajv) => void)(ajv);
+  return ajv;
+}
 
 const compiled = new WeakMap<object, ValidateFunction>();
 
 function validatorFor(schema: object): ValidateFunction {
   let v = compiled.get(schema);
   if (!v) {
-    v = ajv.compile(schema);
+    v = newAjv().compile(schema);
     compiled.set(schema, v);
   }
   return v;
