@@ -21,6 +21,7 @@ export function mcpToolPolicies(registry: readonly ConnectorSpec[] = CONNECTOR_R
     if (!c.mcp) continue;
     out[c.id] = {
       serverNames: c.mcp.serverNames,
+      ...(c.mcp.toolServerNames ? { toolServerNames: c.mcp.toolServerNames } : {}),
       readTools: c.mcp.readTools ?? [],
       writeTools: c.mcp.writeTools ?? [],
       spendTools: c.mcp.spendTools ?? [],

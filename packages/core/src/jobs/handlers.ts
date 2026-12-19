@@ -12,6 +12,7 @@ export function createRunnerHandler(runner: Runner): JobHandler {
       options?: Record<string, never>;
       instructions?: string;
       approvedDraftId?: string;
+      spendConfirmedBy?: string;
     };
     let attached: Promise<void> = Promise.resolve();
     try {
@@ -26,6 +27,11 @@ export function createRunnerHandler(runner: Runner): JobHandler {
         deviceId: ctx.deviceId,
         jobId: job.id,
         approvedDraftId: typeof payload.approvedDraftId === 'string' ? payload.approvedDraftId : null,
+        // la conferma di spesa vale solo se il Capo che la dà è chi ha messo il job in coda (il Runner ne verifica il ruolo)
+        spendConfirmedBy:
+          typeof payload.spendConfirmedBy === 'string' && payload.spendConfirmedBy === job.createdBy
+            ? payload.spendConfirmedBy
+            : null,
         signal: ctx.signal,
         onStart: (run) => {
           attached = ctx.attachRun?.(run.id).catch(() => undefined) ?? Promise.resolve();

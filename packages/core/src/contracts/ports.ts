@@ -239,7 +239,8 @@ export interface GhlPort {
 // Regola di spesa (una sola: `decideSpend` di @hq/costs, iniettata nel gate come `costsSpendPolicy`)
 // ---------------------------------------------------------------------------
 
-export type SpendKind = 'image' | 'video' | 'audio' | 'speech' | 'other';
+/** `message`: messaggi a pagamento (SMS di GHL, a segmento). */
+export type SpendKind = 'image' | 'video' | 'audio' | 'speech' | 'message' | 'other';
 
 export interface SpendPolicyInput {
   kind: SpendKind;

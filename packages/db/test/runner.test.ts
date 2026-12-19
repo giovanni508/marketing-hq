@@ -9,6 +9,7 @@ import {
   FsPlaybookProvider,
   GateError,
   type JsonObject,
+  type JsonSchemaObject,
   Runner,
   RunnerRefusal,
   renderHqOutput,
@@ -1194,7 +1195,7 @@ describe('Esecuzione di una scrittura Meta (senza idempotenza): esito da verific
     return d.id;
   };
   // vincoli dentro `mcp` annidato, come negli schemi dei manifest eseguibili: la pagina non pubblica subito (published false)
-  const SCHEMA = {
+  const SCHEMA: JsonSchemaObject = {
     type: 'object',
     required: ['mcp'],
     additionalProperties: false,
@@ -1425,5 +1426,123 @@ describe('Esecuzione di una scrittura Meta (senza idempotenza): esito da verific
     expect((await decideDraft({ store: w.capo, agents }, d.id, { status: 'approved' })).status).toBe(
       'approved',
     );
+  });
+});
+
+describe('Esecuzione di SMS (a pagamento): gate di spesa con conferma del Capo', () => {
+  const policies = mcpToolPolicies();
+  const TEXT = 'Ciao Giulia, ci lasci una recensione? Per non ricevere più SMS rispondi STOP';
+  const mcp = {
+    operationId: 'send-a-new-message',
+    params: { body: { type: 'SMS', contactId: 'c_1', message: TEXT } },
+  };
+  const smsDraft = async () => {
+    const d = await w.operatore.drafts.create({
+      workspaceId: WS,
+      runId: null,
+      clientId: CLIENT,
+      agentSlug: 'clark-kent',
+      actionId: 'richiesta-recensione',
+      level: 'action',
+      isPublication: false,
+      title: 'SMS a Giulia',
+      rationale: '',
+      estimatedImpact: null,
+      estimatedCostEur: null,
+      payload: { contactId: 'c_1', testo: TEXT, mcp },
+      originalPayload: null,
+      diff: null,
+      status: 'pending',
+      decisionReason: null,
+      createdBy: U.operatore,
+      executedAt: null,
+      executionResult: null,
+      driveLinks: [],
+      lockedBy: null,
+      lockedUntil: null,
+    } as never);
+    await w.capo.drafts.decide(d.id, { status: 'approved' });
+    return d.id;
+  };
+  const agents = {
+    get: (slug: string) => {
+      const a = w.registry.get(slug);
+      if (!a || slug !== 'clark-kent') return a;
+      const actions = a.manifest.actions.map((x) =>
+        x.id === 'richiesta-recensione' ? { ...x, mcpOperations: ['send-a-new-message'] } : x,
+      );
+      return { ...a, manifest: { ...a.manifest, actions } };
+    },
+  };
+  const out = renderHqOutput({
+    schema: 'hq-output/1',
+    agent: 'clark-kent',
+    automationId: null,
+    status: 'ok',
+    summary: 'SMS inviato',
+    report: { title: 'Esito', folder: null, format: 'md', content: 'Esito', data: {} },
+  });
+  const sender = (id: string) =>
+    new FakeExecutor({
+      responder: () => ({
+        text: out,
+        events: [
+          {
+            type: 'tool_use' as const,
+            id: 'tu_s',
+            name: 'mcp__ghl__execute_operation',
+            input: { ...mcp, locationId: 'loc_demo_001', idempotencyKey: id } as JsonObject,
+          },
+          { type: 'tool_result' as const, toolUseId: 'tu_s', isError: false, content: '{"messageId":"m1"}' },
+        ],
+      }),
+    });
+  const run = (executor: FakeExecutor, id: string, extra: Record<string, unknown> = {}, over = {}) =>
+    makeRunner(executor, { mcpReadTools: undefined, mcpTools: policies, agents, ...extra }).launch({
+      workspaceId: WS,
+      agentSlug: 'clark-kent',
+      clientId: CLIENT,
+      automationId: null,
+      launchedBy: U.operatore,
+      deviceId: DEVICE.operatore,
+      approvedDraftId: id,
+      ...over,
+    });
+
+  it('senza conferma del Capo l’invio non parte e nessun tentativo è consumato; una conferma di chi non è Capo no', async () => {
+    const id = await smsDraft();
+    const executor = sender(id);
+    const err = await run(executor, id).catch((e) => e);
+    expect(err).toBeInstanceOf(RunnerRefusal);
+    expect(err.code).toBe('spend_confirmation_required');
+    expect(err.message).toMatch(/SMS è una spesa/);
+    const notCapo = await run(executor, id, {}, { spendConfirmedBy: U.operatore }).catch((e) => e);
+    expect(notCapo.code).toBe('spend_confirmation_required');
+    expect(notCapo.message).toMatch(/solo il Capo/);
+    expect(executor.calls).toHaveLength(0);
+    expect(await w.capo.drafts.get(id)).toMatchObject({ status: 'approved', executionAttempts: 0 });
+  });
+
+  it('con la conferma del Capo l’SMS parte e la spesa (stima dal listino, da verificare) entra nel registro costi', async () => {
+    const id = await smsDraft();
+    const r = await run(
+      sender(id),
+      id,
+      { messageCost: () => ({ eur: 0.0475, unverified: true }) },
+      { spendConfirmedBy: U.giovanni },
+    );
+    expect(r.outcome).toBe('delivered');
+    expect(await w.capo.drafts.get(id)).toMatchObject({ status: 'executed' });
+    const rows = (
+      await w.root.db.pg.query<{
+        service: string;
+        units: string;
+        confirmed_by: string;
+        cost_unknown: boolean;
+      }>(`select service, units, confirmed_by, cost_unknown from cost_ledger where draft_id = $1`, [id])
+    ).rows;
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ service: 'ghl', confirmed_by: U.giovanni, cost_unknown: false });
+    expect(Number(rows[0]?.units)).toBe(1);
   });
 });

@@ -1,4 +1,5 @@
 import type { ActionSpec, Draft, Id, JsonValue } from '../contracts/index.ts';
+import { payloadCoherenceIssue, reconcileEditedPayload } from '../guard/expected-call.ts';
 import type { LoadedAgent } from '../registry/manifests.ts';
 import type { HqStore } from '../store/extensions.ts';
 import { checkPayload } from './output.ts';
@@ -42,8 +43,9 @@ export function assertDraftPayload(
 export async function decideDraft(
   deps: { store: HqStore; agents: { get(slug: string): LoadedAgent | undefined } },
   draftId: Id,
-  decision: Parameters<HqStore['drafts']['decide']>[1],
+  decisionInput: Parameters<HqStore['drafts']['decide']>[1],
 ): Promise<Draft> {
+  let decision = decisionInput;
   if (decision.status !== 'rejected') {
     const draft = await deps.store.drafts.get(draftId);
     if (!draft) throw new Error(`bozza ${draftId} non trovata`);
@@ -52,7 +54,21 @@ export async function decideDraft(
       throw new DraftPayloadError('approvazione', [
         `azione "${draft.actionId}" non nel manifest di ${draft.agentSlug}`,
       ]);
-    assertDraftPayload(action, decision.payload ?? draft.payload, 'approvazione');
+    let payload: JsonValue = decision.payload ?? draft.payload;
+    if (decision.status === 'edited' && decision.payload !== undefined) {
+      // chi approva modifica il testo mostrato: la chiamata annidata (mcp) si riallinea, o la modifica si rifiuta
+      const r = reconcileEditedPayload(draft.payload, decision.payload);
+      if (r.issue)
+        throw new DraftPayloadError('approvazione', [
+          `la modifica rende incoerente ciò che vedi con la chiamata che si eseguirebbe: ${r.issue}`,
+        ]);
+      payload = r.payload as JsonValue;
+      decision = { ...decision, payload };
+    } else {
+      const issue = payloadCoherenceIssue(payload);
+      if (issue) throw new DraftPayloadError('approvazione', [issue]);
+    }
+    assertDraftPayload(action, payload, 'approvazione');
   }
   return deps.store.drafts.decide(draftId, decision);
 }

@@ -62,6 +62,7 @@ import {
   type TaskSpec,
 } from './prompt.ts';
 import { effectiveQualityRules, FORMAT_CRITERION, type QualityResult, runQualityCycle } from './quality.ts';
+import { smsSendOf } from './sms.ts';
 import { inspectToolResult, type ToolResultVerdict } from './tool-result.ts';
 import { assessWrite, connectorIsIdempotent } from './write-outcome.ts';
 
@@ -97,6 +98,11 @@ export interface RunnerDeps {
    * in ogni caso la guardia delle azioni nega ogni strumento MCP non concesso.
    */
   mcpServerList?: () => Promise<readonly string[]>;
+  /**
+   * Stima del costo dei messaggi a pagamento (SMS di GHL, a segmento) dal listino (`estimateCost` di @hq/costs).
+   * Senza, la stima è ignota e ogni invio chiede la conferma del Capo (si fallisce chiusi).
+   */
+  messageCost?: (q: { service: 'ghl'; segments: number }) => { eur: number | null; unverified: boolean };
   /** Verifica del collegamento Meta prima di ogni run che usa Meta. Senza, gli strumenti Meta sono esclusi. */
   metaConnection?: MetaConnectionProbe;
   /** Cartella di lavoro dei processi Claude Code (default: cwd). */
@@ -135,6 +141,11 @@ export interface LaunchRequest {
    * bozza, la prende in carico (mai due esecuzioni) e ne registra l'esito.
    */
   approvedDraftId?: Id | null;
+  /**
+   * Il Capo che conferma la spesa di un'esecuzione a pagamento (SMS): con il tetto mensile a 0 € l'invio parte
+   * solo con questa conferma. Deve essere il Capo del workspace (verificato).
+   */
+  spendConfirmedBy?: Id | null;
   signal?: AbortSignal;
   /** Chiamata appena la run esiste (serve alla UI per mostrare "Live" e per lo Stop). */
   onStart?: (run: Run) => void;
@@ -164,6 +175,7 @@ export class RunnerRefusal extends Error {
     | 'no_client'
     | 'meta_account_mismatch'
     | 'draft_not_executable'
+    | 'spend_confirmation_required'
     | 'no_write_tool';
   constructor(code: RunnerRefusal['code'], message: string) {
     super(message);
@@ -340,6 +352,44 @@ export class Runner {
       if (!built.ok) throw refuse(`chiamata non verificabile (${built.reason})`);
       expected = built.call;
     }
+    // SMS: si pagano a messaggio. Stima dal listino ("da verificare") e gate di spesa: con tetto 0 € serve la
+    // conferma del Capo, prima della presa in carico (nessun tentativo consumato).
+    const sms = approved && expected ? smsSendOf(expected) : null;
+    let smsSpend: { segments: number; eur: number | null; confirmedBy: Id | null } | null = null;
+    if (sms) {
+      const est = this.d.messageCost?.({ service: 'ghl', segments: sms.segments }) ?? {
+        eur: null,
+        unverified: true,
+      };
+      let confirmedBy: Id | null = null;
+      if (req.spendConfirmedBy) {
+        const who = await store.clientExtras.memberAccess(
+          req.workspaceId,
+          req.spendConfirmedBy,
+          req.clientId,
+        );
+        if (who?.role !== 'capo')
+          throw new RunnerRefusal(
+            'spend_confirmation_required',
+            'la spesa degli SMS la conferma solo il Capo',
+          );
+        confirmedBy = req.spendConfirmedBy;
+      }
+      const decision = await this.gate.authorizeSpend({
+        workspaceId: req.workspaceId,
+        clientId: req.clientId,
+        kind: 'message',
+        estimatedEur: est.eur,
+        unverified: est.unverified,
+        confirmedBy,
+      });
+      if (!decision.allowed)
+        throw new RunnerRefusal(
+          'spend_confirmation_required',
+          `l'invio di ${sms.segments} SMS è una spesa: ${decision.reason}. Serve la conferma del Capo`,
+        );
+      smsSpend = { segments: sms.segments, eur: est.eur, confirmedBy };
+    }
     // nelle esecuzioni nessuna lettura: la chiamata è già nella bozza approvata
     const allowedTools = approved ? [] : tools.allowed;
     let attempt = 0;
@@ -495,6 +545,27 @@ export class Runner {
           attempt,
           ...(proof.unverified ? { unverified: { note: proof.note ?? 'esito non confermato' } } : {}),
         });
+        if (ok && smsSpend)
+          await store.costs
+            .record({
+              workspaceId: req.workspaceId,
+              runId: run.id,
+              draftId: approved.id,
+              clientId: req.clientId,
+              service: 'ghl',
+              model: 'sms',
+              units: smsSpend.segments,
+              unit: 'message',
+              costEstimatedEur: smsSpend.eur ?? 0,
+              costActualEur: null,
+              userId: req.launchedBy,
+              accountLabel: null,
+              confirmedBy: smsSpend.confirmedBy,
+              ...(smsSpend.eur == null ? { costUnknown: true } : {}),
+            })
+            .catch(() => {
+              /* il registro costi non deve cambiare l'esito: l'invio è avvenuto */
+            });
         if (proof.unverified)
           await this.activity(
             req,
