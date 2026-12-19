@@ -148,6 +148,13 @@ _Chiuse nel blocco di integrazione (`feat/integrazione`, decisioni 36–55)._
 - Corretto il 2026-12-19: la pagina `/workspace` non era mai entrata in git per una regola troppo larga del `.gitignore` (`workspace/` → `/workspace/`), commit `77563ae`.
 - Da sistemare nel frontend: tra ~1000 e 1200 px di larghezza la consolle copre metà della scena 3D; nel pannello browser dell'app la scena passa al 2D ("WebGL non disponibile") dopo il primo clic.
 
+## Aperti per il prossimo giro del frontend (dallo Step 9)
+
+- A 390 px: nomi troncati nelle schede di Live ("Clar…") e nei file della scheda cliente; selettore cliente che taglia il testo; "1 clienti assegnati" in Team; "Giovanni ." in "In arrivo".
+- Editor delle bozze: manca un semplice "Salva" accanto a "Salva e approva".
+- Dati demo: solo il computer di Giovanni ha Meta Ads, quindi l'Operatore non può lanciare Tony Stark (comportamento corretto, ma il giro lo fa fare al Capo).
+- ✅ Corretto in `580e026`: i job richiedevano anche i connettori facoltativi (il briefing di Charles Xavier restava in coda).
+
 ## Aperti per il prossimo giro del prompt-engineer
 
 - `pacchetto` obbligatorio negli schemi di `tony-stark.creativita-statiche` e `script-video-ads` (oggi omettendolo il controllo "pacchetto approvato" non scatta), con un riferimento per id e non per titolo.
@@ -169,3 +176,17 @@ _Chiuse nel blocco di integrazione (`feat/integrazione`, decisioni 36–55)._
 2. ✅ Frontend unito, con QA e revisione; ✅ GLB di Kai e della Caverna nella scena 3D.
 3. Collegare il frontend al backend: `BackendDataSource` su PgliteDataStore in modalità simulata, con il nuovo contratto di lancio (job in coda).
 4. Rientro della v2 "più anime" di Kai → render a Giovanni per l'ok finale sullo stile.
+
+## Step 9 · Test e traguardo (`feat/step9`, backend)
+
+**Cosa funziona**
+- `pnpm evals` (pacchetto `@hq/evals`): 15 casi dei 5 agenti attivi (3 per agente: standard, "accettabile ma non abbastanza", injection) nel Runner del core, poi l'evaluatore indipendente, poi il confronto con l'atteso. Modo simulato 15/15 (cablaggio, non qualità), report in `docs/evals/`. Modo reale solo con `--confermo-consumo`; verificato solo con `--dry-run` (33 comandi costruiti, nessuno lanciato). 24 test + 1 "bug noto" (`it.fails`).
+- Giro simulato `apps/web/scripts/giro-step9.mjs` (porta 3197, app avviata e fermata per PID): lancio di Tony Stark, run vista in tempo reale dal Manager, modifica del pacchetto con blocco visibile al Capo, spesa approvata dal Capo, file in `03_Marketing/Ads Meta/`; risposta di Clark approvata e "Segna come fatto", riepilogo in `06_Report/AAAA-MM/`; 20 schermate a 390 px senza scorrimento orizzontale né testo tagliato (screenshot in `apps/web/screenshots/step9/`).
+
+**Cosa manca / difetti aperti**
+- BUG core: i job richiedono anche i connettori facoltativi (`requiredCapabilitiesFor(automation.tools)`): il briefing di Charles Xavier non parte mai con i computer demo (manca Google Calendar). Test: `packages/evals/test/bug-capacita.test.ts`. Il percorso `06_Report/Briefing/AAAA-MM/` è comunque verificato negli evals (Runner + Drive in memoria).
+- Dati demo: solo il PC di Giovanni ha Meta Ads, quindi l'Operatore non può lanciare Tony Stark (blocco corretto e spiegato). Il giro lo fa partire dal Capo.
+- UI: l'editor ha solo "Salva e approva" (nessun "Salva" senza approvare); a 390 px i nomi nelle schede Live ("Clar…") e i nomi dei file nella scheda cliente sono troncati, il selettore cliente taglia il testo, "1 clienti assegnati" (plurale), "Giovanni ." in "In arrivo".
+- Evals reali non eseguiti (serve l'ok di Giovanni): la qualità vera degli agenti è ancora da misurare.
+
+**Limiti gratuiti**: nessun servizio esterno usato (PGlite, Drive in memoria/locale, Claude finto). **Costi a consumo spesi: 0 €.**

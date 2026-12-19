@@ -26,9 +26,17 @@ const DEVICE_CONNECTORS = new Set([
   'hq-memory',
 ]);
 
-/** Capacità richieste dal computer per un'automazione: `claude` più i connettori usati. */
-export function requiredCapabilitiesFor(tools: readonly string[]): string[] {
-  return ['claude', ...new Set(tools.filter((t) => DEVICE_CONNECTORS.has(t)))];
+/**
+ * Capacità richieste dal computer per un'automazione: `claude` più i connettori usati.
+ * Con `mandatory` (i `requires.mcp` del manifest) si chiedono solo i connettori obbligatori: quelli facoltativi
+ * (`requires.optionalMcp`) non devono lasciare un job in coda per sempre su computer che non li hanno.
+ */
+export function requiredCapabilitiesFor(tools: readonly string[], mandatory?: readonly string[]): string[] {
+  const allowed = mandatory ? new Set(mandatory) : null;
+  return [
+    'claude',
+    ...new Set(tools.filter((t) => DEVICE_CONNECTORS.has(t) && (!allowed || allowed.has(t)))),
+  ];
 }
 
 /**
@@ -177,7 +185,7 @@ export class Scheduler {
         automationId: automation.id,
         payload,
         priority,
-        requiredCapabilities: requiredCapabilitiesFor(automation.tools),
+        requiredCapabilities: requiredCapabilitiesFor(automation.tools, manifest.requires.mcp),
         dedupeKey,
       });
       if (job) report.enqueued.push({ automationId: automation.id, clientId, jobId: job.id, dedupeKey });
