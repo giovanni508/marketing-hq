@@ -148,6 +148,16 @@ _Chiuse nel blocco di integrazione (`feat/integrazione`, decisioni 36–55)._
 - Corretto il 2026-12-19: la pagina `/workspace` non era mai entrata in git per una regola troppo larga del `.gitignore` (`workspace/` → `/workspace/`), commit `77563ae`.
 - Da sistemare nel frontend: tra ~1000 e 1200 px di larghezza la consolle copre metà della scena 3D; nel pannello browser dell'app la scena passa al 2D ("WebGL non disponibile") dopo il primo clic.
 
+## Chat della squadra (richiesta di Giovanni, 2026-12-19)
+
+| Blocco | Branch | Stato |
+|---|---|---|
+| Backend (contratti 1.2.0, `chat_messages`, narratore, filtri) | `feat/chat-backend` → `review/chat-backend` | ✅ revisionato (12 correzioni, decisione 110) e unito su `main` (`7e9a988`) |
+| Voce degli agenti (sezione "Chat della squadra" nei 19 prompt) | `feat/chat-prompts` | ✅ unito su `main` (`9118fd4`) |
+| Interfaccia (pagina Chat, pannello e fumetti nella Caverna, correzioni a 390 px) | `feat/chat-frontend` | 🔨 al lavoro |
+
+Aperti: canale Realtime `hq:<workspace>` da rendere privato (policy su `realtime.messages`); chi opera su un cliente può ancora pubblicare via RPC un messaggio "di agente" con testo suo (tracciato in `posted_by`); il filtro delle copie non ferma parafrasi o copie spezzate.
+
 ## Aperti per il prossimo giro del frontend (dallo Step 9)
 
 - A 390 px: nomi troncati nelle schede di Live ("Clar…") e nei file della scheda cliente; selettore cliente che taglia il testo; "1 clienti assegnati" in Team; "Giovanni ." in "In arrivo".
