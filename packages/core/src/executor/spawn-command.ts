@@ -1,5 +1,8 @@
 import { existsSync, statSync } from 'node:fs';
-import { delimiter, extname, join } from 'node:path';
+import { win32 } from 'node:path';
+
+// Solo per Windows (anche quando i test lo simulano su un altro sistema).
+const { delimiter, extname, isAbsolute, join } = win32;
 
 /** Come lanciare un eseguibile: sempre senza shell, argomenti come array. */
 export interface SpawnTarget {
@@ -20,10 +23,19 @@ function isFile(path: string): boolean {
   }
 }
 
+/** Cartelle del PATH utilizzabili: solo percorsi assoluti (una voce relativa dipenderebbe dalla cartella corrente). */
+function pathDirs(env: NodeJS.ProcessEnv): string[] {
+  return (env.PATH ?? env.Path ?? '')
+    .split(delimiter)
+    .map((d) => d.trim().replace(/^"(.*)"$/, '$1'))
+    .filter((d) => d.length > 0 && isAbsolute(d));
+}
+
 /**
- * Su Windows `spawn('claude')` senza shell trova solo `claude.exe`. Per un nome senza percorso cerca nel PATH,
- * prima `.exe`/`.com` (eseguibili veri), poi `.cmd`/`.bat` (shim di npm). Altrove, o se non trova nulla,
- * restituisce il comando com'è (se manca, `spawn` darà ENOENT come sempre).
+ * Su Windows `spawn('claude')` senza shell trova solo `claude.exe`. Per un nome senza percorso cerca nel PATH
+ * (solo voci assolute), prima `.exe`/`.com` (eseguibili veri), poi `.cmd`/`.bat` (shim di npm); un nome che ha già
+ * l'estensione (`claude.cmd`) si cerca così com'è. Altrove, o se non trova nulla, restituisce il comando com'è
+ * (se manca, `spawn` darà ENOENT come sempre).
  */
 export function findExecutable(
   command: string,
@@ -31,11 +43,12 @@ export function findExecutable(
   env: NodeJS.ProcessEnv = process.env,
 ): string {
   if (platform !== 'win32') return command;
-  if (/[\\/]/.test(command) || extname(command)) return command;
-  const dirs = (env.PATH ?? env.Path ?? '').split(delimiter).filter(Boolean);
-  for (const ext of ['.exe', '.com', '.cmd', '.bat']) {
+  if (/[\\/]/.test(command)) return command;
+  const dirs = pathDirs(env);
+  const names = extname(command) ? [command] : ['.exe', '.com', '.cmd', '.bat'].map((e) => command + e);
+  for (const name of names) {
     for (const dir of dirs) {
-      const candidate = join(dir, command + ext);
+      const candidate = join(dir, name);
       if (isFile(candidate)) return candidate;
     }
   }
@@ -43,13 +56,25 @@ export function findExecutable(
 }
 
 /**
+ * Un argomento tra virgolette per la riga di comando di Windows (regole di `CommandLineToArgvW`, usate da Node e
+ * dal runtime C): dentro le virgolette solo le barre rovesciate *prima di una virgoletta* contano, quindi quelle
+ * finali si raddoppiano, altrimenti `"C:\dir\"` chiuderebbe l'argomento più avanti e un argomento successivo con
+ * spazi ne diventerebbe più d'uno. Le virgolette interne sono già rifiutate (`CMD_UNSAFE`).
+ */
+function quoteWindowsArg(arg: string): string {
+  return `"${arg.replace(/(\\+)$/, '$1$1')}"`;
+}
+
+/**
  * Prepara `spawn` senza shell (`shell: true` è vietato: niente iniezione di argomenti, nessun `DEP0190`).
  * - Eseguibile vero (`.exe`, qualunque cosa su Linux e macOS): gli argomenti passano com'erano, come array.
  * - Su Windows, shim `.cmd`/`.bat` (da Node 18.20/20.12 `spawn` li rifiuta con EINVAL): si usa
- *   `cmd.exe /d /s /c "<comando> "<arg>" ..."` con `windowsVerbatimArguments`, ogni argomento tra virgolette.
- *   Dentro le virgolette `& | < > ^ ( )` sono letterali; `"`, `%`, `!` e a capo non si possono proteggere:
- *   un argomento che li contiene è rifiutato (errore, non si lancia niente). Gli argomenti di HQ Lab sono
- *   flag corti e percorsi di file: il prompt e le impostazioni non passano mai dalla riga di comando.
+ *   `cmd.exe /d /s /c "<comando> "<arg>" ..."` con `windowsVerbatimArguments`, ogni argomento tra virgolette
+ *   (barre rovesciate finali raddoppiate). Dentro le virgolette `& | < > ^ ( )` e gli spazi sono letterali;
+ *   `"`, `%`, `!` e a capo non si possono proteggere: un argomento che li contiene è rifiutato (errore, non si
+ *   lancia niente). Lo shim deve avere un percorso assoluto: un nome nudo `cmd.exe` lo cercherebbe prima nella
+ *   cartella di lavoro della run. Gli argomenti di HQ Lab sono flag corti e percorsi di file: il prompt e le
+ *   impostazioni non passano mai dalla riga di comando.
  */
 export function resolveSpawnTarget(
   command: string,
@@ -59,13 +84,22 @@ export function resolveSpawnTarget(
 ): SpawnTarget {
   const file = findExecutable(command, platform, env);
   if (platform !== 'win32' || !/\.(cmd|bat)$/i.test(file)) return { file, args: [...args] };
+  if (!isAbsolute(file) || /^[\\/](?![\\/])/.test(file))
+    throw Object.assign(
+      new Error(`${command} non trovato nel PATH (uno shim .cmd/.bat serve con percorso assoluto)`),
+      {
+        code: 'ENOENT',
+      },
+    );
   for (const part of [file, ...args]) {
     if (CMD_UNSAFE.test(part))
       throw new Error('argomento non sicuro per cmd.exe (virgolette, %, ! o a capo): lancio rifiutato');
   }
-  const line = [file, ...args].map((a) => `"${a}"`).join(' ');
+  const line = [`"${file}"`, ...args.map(quoteWindowsArg)].join(' ');
+  const comspec = env.ComSpec ?? env.COMSPEC;
   return {
-    file: env.ComSpec || 'cmd.exe',
+    file:
+      comspec && isAbsolute(comspec) ? comspec : join(env.SystemRoot ?? 'C:\\Windows', 'System32', 'cmd.exe'),
     args: ['/d', '/s', '/c', `"${line}"`],
     windowsVerbatimArguments: true,
   };

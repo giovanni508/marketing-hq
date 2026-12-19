@@ -1,10 +1,11 @@
+import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { ClaudeRunRequest, ClaudeStreamEvent } from '../src/index.ts';
-import { LocalCliExecutor, resolveSpawnTarget } from '../src/index.ts';
+import { findExecutable, LocalCliExecutor, resolveSpawnTarget } from '../src/index.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -153,4 +154,62 @@ describe('resolveSpawnTarget', () => {
       expect(() => resolveSpawnTarget('C:\\npm\\claude.cmd', ['-p', bad], 'win32', {})).toThrow(/non sicuro/);
     }
   });
+});
+
+describe('resolveSpawnTarget: revisione', () => {
+  it('le barre rovesciate finali si raddoppiano: un argomento successivo con spazi non diventa un flag', () => {
+    const t = resolveSpawnTarget(
+      'C:\\npm\\claude.cmd',
+      ['C:\\dir\\', ' --dangerously-skip-permissions '],
+      'win32',
+      {
+        ComSpec: 'C:\\Windows\\System32\\cmd.exe',
+      },
+    );
+    expect(t.args[3]).toBe('""C:\\npm\\claude.cmd" "C:\\dir\\\\" " --dangerously-skip-permissions ""');
+  });
+
+  it('uno shim senza percorso assoluto è rifiutato (cmd.exe lo cercherebbe nella cartella della run)', () => {
+    expect(() => resolveSpawnTarget('claude.cmd', ['-p'], 'win32', { PATH: '' })).toThrow(/non trovato/);
+    expect(() => resolveSpawnTarget('bin\\claude.cmd', ['-p'], 'win32', {})).toThrow(/non trovato/);
+  });
+
+  it('le voci relative del PATH non si usano; quelle tra virgolette sì', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'hq-path-'));
+    writeFileSync(join(dir, 'finto-cli.cmd'), '@echo off\r\n');
+    expect(findExecutable('finto-cli', 'win32', { PATH: `.;${relative(process.cwd(), dir)}` })).toBe(
+      'finto-cli',
+    );
+    if (process.platform === 'win32')
+      expect(findExecutable('finto-cli', 'win32', { PATH: `"${dir}"` }).toLowerCase()).toBe(
+        join(dir, 'finto-cli.cmd').toLowerCase(),
+      );
+  });
+
+  it.skipIf(process.platform !== 'win32')(
+    'dal vivo: uno shim .cmd riceve intatti metacaratteri, spazi e barre finali, senza eseguire altro',
+    () => {
+      const dir = mkdtempSync(join(tmpdir(), 'hq shim '));
+      writeFileSync(join(dir, 'argv.cjs'), 'console.log(JSON.stringify(process.argv.slice(2)));');
+      writeFileSync(join(dir, 'finto.cmd'), '@ECHO off\r\nSETLOCAL\r\nnode "%~dp0\\argv.cjs" %*\r\n');
+      const args = [
+        'a&b',
+        'c|d',
+        '(e)',
+        'f^g',
+        '<h>',
+        'x & echo INIETTATO',
+        'C:\\dir\\',
+        ' --flag ',
+        'fine\\\\',
+        '',
+      ];
+      const t = resolveSpawnTarget(join(dir, 'finto.cmd'), args);
+      const r = spawnSync(t.file, t.args, {
+        windowsVerbatimArguments: t.windowsVerbatimArguments,
+        encoding: 'utf8',
+      });
+      expect(JSON.parse(r.stdout.trim())).toEqual(args);
+    },
+  );
 });
