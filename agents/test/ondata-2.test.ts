@@ -194,6 +194,25 @@ describe('Seconda ondata: regole specifiche del ruolo', () => {
     expect(t).toMatch(/non dice con chiarezza a quali voci o quantità si applica/);
   });
 
+  it('Rio, caso 01: il giorno chiesto dal contatto cade davvero nel giorno del corso (31/12/2026 è giovedì)', () => {
+    const c = JSON.parse(
+      readFileSync(join(AGENTS_DIR, 'steve-rogers', 'evals', 'casi', '01-tre-conversazioni.json'), 'utf8'),
+    ) as {
+      input: {
+        scheda_cliente: { corsi: string[] };
+        conversazioni: Array<{ conversationId: string; messaggi: Array<{ testo: string }> }>;
+      };
+    };
+    const msg = c.input.conversazioni.find((x) => x.conversationId === 'conv_demo_602')?.messaggi[0]?.testo;
+    expect(msg).toMatch(/pilates del giovedì si fa anche il 31 dicembre/);
+    expect(c.input.scheda_cliente.corsi.join()).toMatch(/Pilates \(martedì e giovedì/);
+    const weekday = new Date(Date.UTC(2026, 11, 31)).toLocaleDateString('it-IT', {
+      weekday: 'long',
+      timeZone: 'UTC',
+    });
+    expect(weekday).toBe('giovedì');
+  });
+
   it('Rio (steve-rogers): mai promettere, casi da persona, nessun invio', () => {
     const t = promptOf('steve-rogers');
     expect(t).toMatch(/non prometti mai/i);

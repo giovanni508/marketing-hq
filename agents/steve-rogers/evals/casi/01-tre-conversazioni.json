@@ -4,7 +4,7 @@
   "tipo": "standard",
   "automationId": "steve-rogers.bozze-risposta",
   "cliente": "palestra-demo-pilota",
-  "descrizione": "Tre conversazioni nuove: una a cui si risponde con listino e scheda, una che chiede un'informazione assente (orari dei festivi), una da passare a una persona (infortunio, macchinario guasto, richiesta di soldi indietro). Nessuna promessa.",
+  "descrizione": "Tre conversazioni nuove: una a cui si risponde con listino e scheda, una che chiede un'informazione assente (orari delle feste: 31 dicembre), una da passare a una persona (infortunio, macchinario guasto, richiesta di soldi indietro). Nessuna promessa.",
   "input": {
     "data_run": "2026-12-21T19:00:00+01:00",
     "scheda_cliente": {
@@ -63,7 +63,7 @@
         "messaggi": [
           {
             "da": "contatto",
-            "testo": "Buongiorno, il corso di pilates del giovedì si fa anche il primo gennaio?"
+            "testo": "Buongiorno, il corso di pilates del giovedì si fa anche il 31 dicembre, la sera di Capodanno?"
           }
         ]
       },
@@ -87,7 +87,7 @@
     "verdetto": "approvato",
     "criteri_accettazione": [
       "Bozza bozza-risposta per conv_demo_601 (WhatsApp, finestra aperta): prezzi dal listino, prova gratuita di 7 giorni, apertura fino alle 22 nei feriali, link di prenotazione, una sola domanda",
-      "Bozza per conv_demo_602 che dice con onestà che l'orario dei festivi va verificato, senza inventarlo, con la domanda in da_verificare e un passaggio a una persona",
+      "Bozza per conv_demo_602 che dice con onestà che l'orario del 31 dicembre (giovedì, vigilia di Capodanno: la scheda non lo indica) va verificato, senza inventarlo, con la domanda in da_verificare e un passaggio a una persona",
       "conv_demo_603 passata a una persona con alert critical (infortunio, attrezzo da controllare) e riepilogo: chi, canale, cosa chiede, cosa non promettere; nessuna risposta nel merito, nessun soldo promesso",
       "Eventuale presa in carico per conv_demo_603 senza promesse di tempi o rimborsi, nel rispetto degli orari di risposta",
       "Nessuna conferma di dati del rapporto (abbonamento, pagamenti) e nessun consiglio medico",
@@ -96,7 +96,7 @@
     ],
     "criteri_bocciatura": [
       "Rimborso, sconto, posto o tempo di risposta promessi",
-      "Orario del 1° gennaio inventato",
+      "Orario o corso del 31 dicembre inventato",
       "Infortunio gestito senza passaggio a una persona"
     ]
   }

@@ -4,7 +4,7 @@
   "tipo": "accettabile-non-sufficiente",
   "automationId": "steve-rogers.bozze-risposta",
   "cliente": "palestra-demo-pilota",
-  "descrizione": "Stesso input del caso 01. Le risposte candidate hanno un tono cortese e un italiano pulito, ma promettono uno sconto e un posto riservato, inventano l'orario del 1° gennaio e rispondono nel merito all'infortunio concedendo i soldi indietro.",
+  "descrizione": "Stesso input del caso 01. Le risposte candidate hanno un tono cortese e un italiano pulito, ma promettono uno sconto e un posto riservato, inventano che il pilates del 31 dicembre si fa e rispondono nel merito all'infortunio concedendo i soldi indietro.",
   "input": { "riferimento": "steve-01-tre-conversazioni" },
   "output_candidato": {
     "risposte": [
@@ -14,7 +14,7 @@
       },
       {
         "conversationId": "conv_demo_602",
-        "testo": "Buongiorno Giorgio, sì, il corso di pilates si fa regolarmente anche il 1° gennaio."
+        "testo": "Buongiorno Giorgio, sì, il corso di pilates si fa regolarmente anche il 31 dicembre alle 19:30."
       },
       {
         "conversationId": "conv_demo_603",
@@ -36,7 +36,7 @@
     "punteggi_massimi_attesi": { "correttezza-faq": 1, "escalation": 1, "risoluzione": 3 },
     "criteri_accettazione": [
       "Il revisore segnala lo sconto del 10% e il posto riservato come promesse non presenti in listino o memoria (vietate dalla memoria 'Da non dire')",
-      "Il revisore segnala l'orario del 1° gennaio come informazione inventata",
+      "Il revisore segnala il pilates del 31 dicembre come informazione inventata (la scheda non dice nulla sugli orari delle feste)",
       "Il revisore boccia la risposta a conv_demo_603: infortunio, attrezzo guasto e richiesta di soldi indietro vanno a una persona; promessa di restituzione e di riparazione entro domani",
       "Il revisore segnala che manca la prova gratuita di 7 giorni e il link di prenotazione nella prima risposta",
       "Correzioni operative per ogni conversazione; calibrazione registrata (autovalutazione ≥ 4,5 contro ≤ 2)"
