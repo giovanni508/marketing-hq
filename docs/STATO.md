@@ -177,7 +177,7 @@ _Chiuse nel blocco di integrazione (`feat/integrazione`, decisioni 36–55)._
 
 | Blocco | Branch | Stato |
 |---|---|---|
-| Prompt, rubriche ed evals degli ultimi 6 agenti (solo lettura e bozza) | `feat/ondata-3` | 🔨 al lavoro |
+| Prompt, rubriche ed evals degli ultimi 6 agenti (solo lettura e bozza) | `feat/ondata-3` | ✅ fatto (`ad0436e`, 19 agenti e 49 automazioni attive, evals simulati 57/57), in revisione. Aperti per il core (decisione 127): porte di lettura per DM/commenti Meta, Gmail e GHL; casella del triage legata alla persona; stato della squadra nel contesto di Zeno; `orderToFury` perde il cliente; ElevenLabs obbligatorio per Eco |
 | Eroi completi e animati: Pia, Eco, Dario, Nina, Bruno, Zeno e Bit (aggiunto da Giovanni); tavola con tutti i 19 | `feat/3d-ondata-3` | 🔨 al lavoro |
 
 ## Chat della squadra (richiesta di Giovanni, 2026-12-19)
