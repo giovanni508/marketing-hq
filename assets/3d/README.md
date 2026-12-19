@@ -1,16 +1,19 @@
 # HQ Lab · Asset 3D (Blender)
 
 Tutto è generato da script Python `bpy` (Blender 5.2 LTS), senza servizi a pagamento.
-**Versione v3 "eroi"**, approvata da Giovanni (decisione 80: "chibi in tuta da eroe", Caverna realistica). Quattro
+**Versione v3 "eroi"**, approvata da Giovanni (decisione 80: "chibi in tuta da eroe", Caverna realistica). Dodici
 personaggi completi (rig, 11 morph, 6 clip, GLB, model sheet, avatar, card, striscia animazioni): **Kai**, **Nilo**,
-**Mira** e **Orso**; gli altri 15 eroi sono per ora ritratti (sezione Ritratti). Tavola dei quattro completi:
-`out/team/team_completi.png`. La vecchia configurazione v2 di Nilo è in `characters/_archivio/nilo_v2.json`.
+**Mira**, **Orso** e, dalla seconda ondata, **Teo**, **Iris**, **Sole**, **Gus**, **Rio**, **Lin**, **Ada**, **Vera**;
+gli altri 7 eroi sono per ora ritratti (sezione Ritratti). Tavole: `out/team/team_completi.png` (i primi quattro) e
+`out/team/team_ondata2.png` (gli otto della seconda ondata). La vecchia configurazione v2 di Nilo è in
+`characters/_archivio/nilo_v2.json`.
 
 ## Ricostruire tutto
 ```
 "C:/Program Files/Blender Foundation/Blender 5.2/blender.exe" -b -P assets/3d/scripts/build_all.py
 ```
-Ogni fase gira in un processo Blender separato. Personaggi ~40 s l'uno, poi la tavola `render_team.py`; Caverna ~6 min (bake con Cycles + 4 render
+Ogni fase gira in un processo Blender separato. Personaggi ~40 s l'uno, poi le tavole `render_team.py` (e
+`render_team.py -- ondata2`); Caverna ~6 min (bake con Cycles + 4 render
 Cycles: con GPU NVIDIA usa OptiX, senza GPU funziona ma è molto più lenta). Un solo personaggio:
 `... -P assets/3d/scripts/build_all.py -- kai` (la Caverna viene comunque ricostruita in coda).
 Fasi singole (tutte con `-b --factory-startup -P script.py -- <id>`): `build_character`, `build_animations`,
@@ -29,9 +32,10 @@ assets/3d/
 │                  # envgeo.py, envpbr.py (ambiente con UV in metri), pbr.py (texture PBR procedurali)
 ├── shared/        # palette.json, stations.json (colori dal catalogo degli agenti)
 ├── characters/    # kai.json, nilo.json, mira.json, orso.json (eroi v3); _archivio/ (kai_v2, nilo_v2: non costruiti)
+│                  # teo, iris, sole, gus, rio, lin, ada, vera .json (seconda ondata: `base` = il loro ritratto)
 │                  # ritratti/ (15 ritratti, vedi sotto)
-└── out/           # kai/, nilo/, mira/, orso/ (GLB, model sheet, avatar, card, animazioni, report, clip_check)
-                   # team/ (team_completi.png, team_ritratti.png)
+└── out/           # <id>/ dei 12 completi (GLB, model sheet, avatar, card, animazioni, report, clip_check)
+                   # team/ (team_completi.png, team_ondata2.png, team_ritratti.png)
                    # cave/ (cave.glb, cave_lightmap.webp, render, cave_realtime_preview.png, report.json)
 ```
 
@@ -96,6 +100,49 @@ Pezzi nuovi in `hero.py`: `hero.panels` (`sides` Kai, `waist` Nilo, `shoulders` 
 `sleeve_cap`, `bulk`, `boot` (materiali degli stivali), emblemi `speech_star` / `sunrise` / `drawer_spark` (più
 `viewfinder` di Kai, invariato), extra `scarf_long`, `rain_capelet`, `pocket_belt`, headwear `beanie_lamp`,
 `goggles_up`. In `styles.py`: capelli `long_braids` + `sun_clip` (ripresi dal WIP di Mira) e `messy_beanie`.
+
+## Seconda ondata: Teo, Iris, Sole, Gus, Rio, Lin, Ada, Vera (v3)
+Gli otto ritratti diventano personaggi completi **senza cambiare design**: `characters/<id>.json` contiene solo
+`"base": "ritratti/<id>.json"` e i campi del personaggio intero (clip, palette e nota del model sheet, controllo
+delle clip, `tri_budget`); `scripts/charcfg.py` fonde i due file e tutti gli script lo usano (colori, emblema, oggetto
+di ruolo ed elenco `avoid` restano in un solo posto). `build_character.py` delega a `portrait_build.build_model`
+(stesso modello del ritratto, salvato in `blender/<id>.blend`); il contorno a inverted hull si decima quanto serve per
+stare nel budget del GLB (rapporto salvato sull'armatura, `outline_ratio`). Le clip stanno in `scripts/anim_wave2.py`
+(set `hero_<id>`).
+
+- **L'oggetto segue la mano**: resta sull'osso fisso `prop_L`/`prop_R` figlio della mano (deriva della presa 0 mm).
+  `hold` rimette la mano nella posa del ritratto rispetto al busto (`spine_02`), con spostamento e rotazione;
+  `work_hold`/`work_wrist` portano l'oggetto davanti al petto per lavorarci (spalle in avanti come Nilo che scrive);
+  l'altra mano lavora con la **punta reale del guanto** (`touch_surface`: polso lungo la normale della superficie,
+  qualche millimetro di gioco).
+- Clip comuni parametrizzate (`Hero`): `idle`, `talking`, `waiting`, `error` (sussulto, mano libera aperta),
+  `celebrate` (salto, atterraggio **in piedi** a gambe larghe, un solo pugno sul fianco, oggetto mostrato in alto);
+  `working` è propria di ognuno. `post()` smorza le ciocche (caschetto di Vera) o lega per un attimo la treccia di Ada
+  al busto mentre scuote la testa.
+- `avoid` rispettato anche nella recitazione: niente atterraggi accovacciati con la mano a terra, braccia a X, due mani
+  sui fianchi, gesti a dita piegate, cerchi tracciati in aria, pugni che schiacciano, oggetti alzati come scudi.
+
+| | working | celebrate (posa finale) | GLB | coppie controllate |
+|---|---|---|---|---|
+| Teo · 05 | perlustra col binocolo di luce, mette a fuoco con due colpetti sull'anello dell'obiettivo | pugno sul fianco, binocolo accanto alla testa | 14.904 tri, 0,96 MB | 226 |
+| Iris · 17 | dipinge l'imbuto sulla busta di luce (V dritta), due tocchi al sigillo | pennello alzato come una torcia, busta in alto | 14.441 tri, 0,98 MB | 274 |
+| Sole · 07 | reel in stile vlog: gimbal a braccio teso, parla al telefono gesticolando | pugno sul fianco, telefono in alto | 14.470 tri, 0,96 MB | 207 |
+| Gus · 09 | batte sei tasti della calcolatrice di luce, preme "=", controlla e annuisce | pugno sul fianco, calcolatrice in alto | 14.635 tri, 0,95 MB | 297 |
+| Rio · 10 | due colpetti al campanello, parla nel microfono, invita ad accomodarsi | pugno sul fianco, campanello alzato come un trofeo | 14.027 tri, 0,93 MB | 201 |
+| Lin · 06 | laptop di luce girato di lato, batte sulla tastiera, legge la pagina | pugno sul fianco, pagina in alto | 14.871 tri, 0,96 MB | 274 |
+| Ada · 15 | gira i dizionari per leggerne il dorso, li avvicina e legge (la treccia davanti alla spalla sinistra lascia tranquillo il braccio sinistro) | un solo pugno sul fianco, dizionari in alto | 14.015 tri, 0,95 MB | 167 |
+| Vera · 11 | spunta le sei righe della fattura di luce e firma con una spunta grande | pugno sul fianco, fattura in alto | 13.774 tri, 0,96 MB | 252 |
+
+Tutti: 0 compenetrazioni in tutti i fotogrammi delle 6 clip (`check_clips.py`, modalità automatica), 27 ossa (Iris 28:
+pennello e busta), altezza ~1,13 m, rubrica ≥ 4,5 su ogni voce in `out/<id>/report.json → rubric` (giri e difetti
+residui inclusi). Postazioni collegate in `shared/stations.json` (`character`/`character_id`, rigenerato da
+`sync_stations.py`): 05 Teo, 06 Lin, 07 Sole, 09 Gus, 10 Rio, 11 Vera, 15 Ada, 17 Iris (stessi numeri dei ritratti
+e del catalogo degli agenti; 20-24 restano libere).
+
+**Contratto con l'app**: lo stesso di nilo/mira/orso.glb qui sotto. Ossa in più: `prop_L` e/o `prop_R` (figlie fisse
+della mano, nessuna chiave). Materiali: `hologram` (`screen_<id>_holo`: calcolatrice di Gus, laptop di Lin, fattura di
+Vera), `hologram_solid` (binocolo di Teo, busta di Iris: `MeshBasicMaterial` trasparente, `extras.opacity`), `additive`
+(`holo_beam_*`, alpha in `COLOR_0`), luce `unlit` + `glow` (lenti dei proiettori, schermo del telefono di Sole).
 
 ## Contratto con l'app (React Three Fiber)
 **nilo.glb, mira.glb, orso.glb**: stesso contratto di kai.glb qui sotto (metri, Y su, origine ai piedi, guarda +Z,
@@ -214,7 +261,14 @@ l'elenco `avoid` di ciò che è stato evitato apposta; gli emblemi sono forme ge
 | 18 | giovanni | **Bruno** · Costruttore GHL | pesca · grafite | caschetto da cantiere con visiera e luce | cassetta di blocchi-workflow | blocchi collegati |
 | 19 | nick-fury | **Zeno** · Orchestratore | bianco ghiaccio · indaco | criniera da direttore d'orchestra | bacchetta con scia di nodi | rete di nodi |
 
-Tavola della squadra (Kai + 15, con il controllo a 64 px): `out/team/team_ritratti.png`.
+Tavola della squadra (Kai + 15, con il controllo a 64 px): `out/team/team_ritratti.png`. Teo, Lin, Sole, Gus, Rio,
+Vera, Ada e Iris sono ora anche personaggi completi (sezione Seconda ondata): il ritratto resta la fonte del design.
+
+Correzioni (seconda ondata): ciuffo di Rio a ciocche strette alternate col colore d'accento (di fronte non è più un
+blocco scuro); busta di Iris oro chiaro al 62% e fattura di Vera "boost" (fondo pieno, righe chiare, spunta bianca):
+gli ologrammi si leggono anche su fondo chiaro; caschetto di Bruno con una costola bassa nel colore del guscio solo
+dalla sommità al retro (prima una fascia grafite dalla visiera alla nuca che da piccolo sembrava un manico);
+impugnatura del gimbal di Sole che finisce dentro il pugno.
 
 ### Ricostruire
 ```
@@ -243,6 +297,7 @@ Tavola della squadra (Kai + 15, con il controllo a 64 px): `out/team/team_ritrat
   ritratto), `report.json` (triangoli, ossa, mesh, materiali), `render_qa.json` (linee spurie tolte: 0 = pulito).
 
 ### Da personaggio-ritratto a personaggio intero
+Fatto per la seconda ondata (vedi sopra): basta `characters/<id>.json` con `base` e un set di clip in `anim_wave2.py`.
 Il modello è già intero (gambe, stivali, cintura) e usa l'armatura comune (26 ossa, più `prop_L`/`prop_R` per l'oggetto), le 11 shape key del
 volto e la tuta di `hero.py`. Per portarlo al livello di Kai mancano: le clip (un set in `anim_*.py` per l'oggetto
 di ruolo), `check_clips`, l'export GLB e il model sheet. La posa del ritratto è salvata nell'armatura

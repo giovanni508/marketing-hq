@@ -152,8 +152,8 @@ _Chiuse nel blocco di integrazione (`feat/integrazione`, decisioni 36–55)._
 
 | Blocco | Branch | Stato |
 |---|---|---|
-| Prompt completi, rubriche ed evals di 8 agenti (solo lettura e bozza) | `feat/ondata-2` | ✅ pronto da rivedere (decisioni 114–116; catalogo del core da allineare) |
-| Eroi completi e animati: Teo, Iris, Sole, Gus, Rio, Lin, Ada, Vera | `feat/3d-ondata-2` | 🔨 al lavoro |
+| Prompt completi, rubriche ed evals di 8 agenti (solo lettura e bozza) | `feat/ondata-2` → `review/ondata-2` | ✅ revisionato (decisione 117): automazioni reali e di spesa in arrivo bloccate anche nel runner (`automation_not_active`), convenzione di Vera e caso 01 di Rio chiariti, stima di costo dei candidati agli evals; da unire su `main`. Restano: catalogo del core da allineare (116a), glossario di Ada e piano di Sole (116c, 116e) |
+| Eroi completi e animati: Teo, Iris, Sole, Gus, Rio, Lin, Ada, Vera | `feat/3d-ondata-2` | ✅ unito su `main` (`98dda83`), GLB nella Caverna (`b1326b2`); ritratti di Rio, Iris, Vera, Bruno corretti |
 | Bug `ENAMETOOLONG` (prompt via stdin, system prompt e impostazioni da file, niente shell) | `fix/prompt-stdin` → `review/prompt-stdin` | ✅ revisionato (escape degli argomenti, file della run in sola lettura) e unito su `main` (`cc69051`) |
 | Correzioni ai prompt di Charles, Alfred, Victor dagli evals reali | `feat/prompts-evals` | ✅ unito su `main` (`ecdbce3`); rubrica di Charles chiarita, soglia invariata; revisione rimandata al confronto con gli evals reali |
 | Secondo giro di evals reali | — | ✅ fatto: 7/15 (Victor 3/3; negli altri il revisore interno boccia tutto per 3 tentativi). 4,6 M token in / 226 k out, 35 min |

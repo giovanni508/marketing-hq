@@ -1,0 +1,57 @@
+{
+  "id": "gus",
+  "base": "ritratti/gus.json",
+  "tier": "full",
+  "_nota": "Personaggio completo (seconda ondata): design, colori, emblema, oggetto e `avoid` vengono dal ritratto (campo base, scripts/charcfg.py); qui solo i campi del personaggio intero.",
+  "animations": "hero_gus",
+  "check_ignore": [
+    "holo_beam_L"
+  ],
+  "contacts": [],
+  "outline_decimate": 0.18,
+  "strip_times": {
+    "idle": 0.8,
+    "working": 1.0,
+    "talking": 0.6,
+    "waiting": 2.4,
+    "celebrate": 2.3,
+    "error": 0.4
+  },
+  "palette": [
+    [
+      "Pelle",
+      "#E8BE9B"
+    ],
+    [
+      "Capelli",
+      "#5A4030"
+    ],
+    [
+      "Tuta grigia",
+      "#8E959E"
+    ],
+    [
+      "Pannelli grafite",
+      "#3E444C"
+    ],
+    [
+      "Colore agente  ·  visiera",
+      "#3FD94F"
+    ],
+    [
+      "Luce verde",
+      "#7DFF6A"
+    ],
+    [
+      "Occhi",
+      "#6B4A2E"
+    ]
+  ],
+  "sheet_note": "Capelli a punte, visiera verde da contabile,\ntuta grigia con luce verde, calcolatrice\nolografica, emblema istogramma.",
+  "expr_labels": [
+    "Felice",
+    "Concentrato",
+    "Sorpreso / errore"
+  ],
+  "tri_budget": 14900
+}

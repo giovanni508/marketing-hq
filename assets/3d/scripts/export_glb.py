@@ -141,7 +141,8 @@ def export(cid):
     st["budget_triangles_max"] = 15000
     st["budget_ok"] = st["triangles_total"] <= 15000
     cfgp = os.path.join(ROOT, "characters", f"{cid}.json")
-    cfg = json.load(open(cfgp, encoding="utf-8")) if os.path.exists(cfgp) else {}
+    import charcfg
+    cfg = charcfg.load(cid) if os.path.exists(cfgp) else {}
     st["version"] = "v3-eroe" if cfg.get("hero") else "v2"
     st["loop_clips"] = ["idle", "working", "talking", "waiting", "error"]
     st["material_kinds"] = {m.name: m.get("kind") for m in bpy.data.materials if m.get("kind")}

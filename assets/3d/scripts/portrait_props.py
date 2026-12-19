@@ -83,6 +83,8 @@ def frame(ctx, cfg, hand, offset, yaw=0.0, tilt=0.0, roll=0.0):
     for pb in arm.pose.bones:
         pb.rotation_quaternion = (1, 0, 0, 0)
     bpy.context.view_layer.update()
+    # sistema locale dell'oggetto (riposo), per le clip: animations.item_world(rg, "prop_<mano>", p_locale)
+    arm[f"prop_{hand}_to_rest"] = [to_rest[i][j] for i in range(4) for j in range(4)]
     return to_rest
 
 
@@ -198,11 +200,17 @@ def emitter(ctx, cfg, hand, M_local_to_rest, z=0.030, r=0.026, beam_to=None):
     return out
 
 
-def ui_image(name, kind, glow_hex, accent_hex, w=360, h=480):
+def ui_image(name, kind, glow_hex, accent_hex, w=360, h=480, boost=False):
     """Schermate olografiche (fondo nero = trasparente in additivo): pagina web, calcolatrice, fattura, busta.
-    Solo forme: barre, riquadri, cerchi, spunte. Nessun testo."""
+    Solo forme: barre, riquadri, cerchi, spunte. Nessun testo.
+    boost: fondo pieno nel colore dell'agente (scurito), righe nel colore della luce, accenti bianchi: il pannello
+    si legge anche su fondi chiari (seconda ondata: fattura di Vera, prima troppo tenue)."""
     g = np.array(hex_to_rgb(glow_hex)) ** (1 / 2.2)
     acc = np.array(hex_to_rgb(accent_hex)) ** (1 / 2.2)
+    bg = g * 0.12
+    if boost:
+        bg = acc * 0.50
+        acc = np.array((1.0, 1.0, 1.0))
     a = np.zeros((h, w, 3), dtype=np.float32)
     yy, xx = np.mgrid[:h, :w]
 
@@ -225,8 +233,8 @@ def ui_image(name, kind, glow_hex, accent_hex, w=360, h=480):
             x = int(x0 + (x1 - x0) * i / n)
             y = int(y0 + (y1 - y0) * i / n)
             a[max(0, y - t):y + t, max(0, x - t):x + t] = col
-    rect(0, 0, w, h, g * 0.12)
-    frame_(4, 4, w - 4, h - 4, g, 5)
+    rect(0, 0, w, h, bg)
+    frame_(4, 4, w - 4, h - 4, g, 9 if boost else 5)
     if kind == "web":
         rect(20, 22, w - 20, 62, g * 0.55)
         disc(44, 42, 10, acc)
@@ -273,10 +281,17 @@ def ui_image(name, kind, glow_hex, accent_hex, w=360, h=480):
     return props.np_image(name, np.clip(a, 0, 1))
 
 
-def holo_panel(ctx, cfg, M, bone, kind, w, h, z, tilt=12.0, name="holo_panel", cy=0.0):
+def holo_panel(ctx, cfg, M, bone, kind, w, h, z, tilt=12.0, name="holo_panel", cy=0.0, boost=False):
     """Pannello olografico con schermata (quad UV 0-1, faccia verso lo spettatore), inclinato all'indietro."""
-    img = ui_image(f"{cfg['id']}_holo_{kind}", kind, cfg["hero"]["glow"], cfg["color"])
+    img = ui_image(f"{cfg['id']}_holo_{kind}", kind, cfg["hero"]["glow"], cfg["color"], boost=boost)
     mscr = hero.holo_material(ctx, img)
+    if boost:
+        # copertura piena (alpha = luminanza x 3,2) ed emissione piu' forte: stesso materiale `hologram` nel GLB
+        for n in mscr.node_tree.nodes:
+            if n.type == "MATH":
+                n.inputs[1].default_value = 3.2
+            elif n.type == "EMISSION":
+                n.inputs["Strength"].default_value = 1.9
     bm = bmesh.new()
     uv = bm.loops.layers.uv.new("UVMap")
     t = math.radians(tilt)
@@ -394,7 +409,7 @@ def build_holo_calculator(ctx, cfg):
 def build_holo_invoice(ctx, cfg):
     p, hand, bone = _p(cfg)
     M = _M(ctx, cfg, hand, (0.0, -0.03, 0.0), yaw=-8)
-    scr, pts = holo_panel(ctx, cfg, M, bone, "invoice", 0.110, 0.148, 0.055, tilt=8)
+    scr, pts = holo_panel(ctx, cfg, M, bone, "invoice", 0.110, 0.148, 0.055, tilt=8, boost=p.get("holo_boost", False))
     beam = [tuple(pts[0]), tuple(pts[1]), (0.0, 0.03, 0.06)]
     return {"meshes": scr + emitter(ctx, cfg, hand, M, beam_to=beam)}
 
@@ -437,8 +452,10 @@ def build_brush_envelope(ctx, cfg):
     p, hand, bone = _p(cfg)
     M = _M(ctx, cfg, hand, (0.0, -0.03, 0.0), yaw=10)
     glow = cfg["hero"]["glow"]
-    m_holo = holo_material(ctx, "mail", glow, opacity=0.32)
-    m_line = holo_line_mat(ctx, glow)
+    # seconda ondata: colore e opacita' dal JSON (prima l'avorio al 32% spariva sul fondo chiaro)
+    m_holo = holo_material(ctx, "mail", p.get("holo", glow), opacity=p.get("holo_opacity", 0.32),
+                           strength=p.get("holo_strength", 1.4))
+    m_line = holo_line_mat(ctx, p.get("holo_line", glow))
     bm = bmesh.new()
     zc, W, H_, T = 0.090, 0.130, 0.086, 0.014
     box(bm, Vector((0, 0, zc)), (W, T, H_), 0)
@@ -463,6 +480,7 @@ def build_brush_envelope(ctx, cfg):
     geo.tube(bm, [a + ax * 0.120, a + ax * 0.146], [0.0068, 0.0072], seg=10, caps=("none", "none"), mat=1)
     geo.tube(bm, [a + ax * 0.146, a + ax * 0.160, a + ax * 0.178, a + ax * 0.192], [0.0070, 0.0085, 0.0060, 0.0012], seg=10,
              caps=("none", "none"), mat=2)
+    ctx["arm"]["brush_tip_local"] = tuple(a + ax * 0.192)
     brush = finish(ctx, bm, "brush", [color_mat(ctx, "dark"), hero.M_(ctx, "suit_dark"), hero.M_(ctx, "suit")], "prop_R", M2,
                    lines=0.0024)
     return {"meshes": out + [brush]}
@@ -478,7 +496,8 @@ def build_gimbal_phone(ctx, cfg):
     m_scr["glow"] = True
     m_scr2 = ctx["flat"]("phone_screen2", cfg["hero"]["cream"], strength=1.0)
     bm = bmesh.new()
-    geo.tube(bm, [Vector((0, 0, -0.050)), Vector((0, 0, 0.040)), Vector((0, 0, 0.080))], [0.016, 0.017, 0.015], seg=12,
+    # impugnatura che finisce dentro il pugno (seconda ondata: prima sporgeva 5 cm sotto e nelle clip entrava nel polso)
+    geo.tube(bm, [Vector((0, 0, -0.012)), Vector((0, 0, 0.040)), Vector((0, 0, 0.080))], [0.016, 0.017, 0.015], seg=12,
              caps=("round", "none"), mat=0)
     geo.cubesphere(bm, Vector((0, -0.016, 0.060)), (0.006, 0.004, 0.006), res=2, mat=1)
     m1 = Vector((0, 0, 0.096))

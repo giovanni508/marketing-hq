@@ -21,8 +21,8 @@ ROOT = os.path.dirname(HERE)
 
 
 def load_cfg(cid):
-    with open(os.path.join(ROOT, "characters", f"{cid}.json"), encoding="utf-8") as f:
-        return json.load(f)
+    import charcfg
+    return charcfg.load(cid)
 
 
 def ring_hex_of(h):
@@ -113,6 +113,13 @@ def material_factory(cid, M, pal):
 
 def build(cid):
     cfg = load_cfg(cid)
+    if cfg.get("base"):
+        # seconda ondata: personaggio completo nato da un ritratto, stesso modello (portrait_build.build_model)
+        import portrait_build
+        out = os.path.join(ROOT, "blender", f"{cid}.blend")
+        portrait_build.build_model(cfg, out)
+        print(f"[build_character] {cid}: da ritratto -> {out}")
+        return
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scn = bpy.context.scene
     scn.unit_settings.system = "METRIC"

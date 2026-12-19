@@ -109,7 +109,8 @@ def run(cid, step=1):
     arm = bpy.data.objects[f"ARM_{cid}"]
     for tr in arm.animation_data.nla_tracks:
         tr.mute = True
-    cfg = json.load(open(os.path.join(ROOT, "characters", f"{cid}.json"), encoding="utf-8"))
+    import charcfg
+    cfg = charcfg.load(cid)
     rest = None
     std = set(__import__("shared.rig", fromlist=["bone_table"]).bone_table())
     for o in bpy.data.objects:

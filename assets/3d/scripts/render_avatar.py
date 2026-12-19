@@ -23,7 +23,8 @@ def set_expr(cid, name, v=1.0):
 
 
 def run(cid):
-    cfg = json.load(open(os.path.join(ROOT, "characters", f"{cid}.json"), encoding="utf-8"))
+    import charcfg
+    cfg = charcfg.load(cid)
     out = os.path.join(ROOT, "out", cid)
     tmp = os.path.join(out, "_tmp")
     os.makedirs(tmp, exist_ok=True)

@@ -1,0 +1,57 @@
+{
+  "id": "lin",
+  "base": "ritratti/lin.json",
+  "tier": "full",
+  "_nota": "Personaggio completo (seconda ondata): design, colori, emblema, oggetto e `avoid` vengono dal ritratto (campo base, scripts/charcfg.py); qui solo i campi del personaggio intero.",
+  "animations": "hero_lin",
+  "check_ignore": [
+    "holo_beam_R"
+  ],
+  "contacts": [],
+  "outline_decimate": 0.18,
+  "strip_times": {
+    "idle": 0.8,
+    "working": 1.0,
+    "talking": 0.6,
+    "waiting": 2.4,
+    "celebrate": 2.3,
+    "error": 0.4
+  },
+  "palette": [
+    [
+      "Pelle",
+      "#F3D2B8"
+    ],
+    [
+      "Capelli",
+      "#2E2830"
+    ],
+    [
+      "Ciocca  ·  colore agente",
+      "#86EADB"
+    ],
+    [
+      "Tuta  ·  colore agente",
+      "#86EADB"
+    ],
+    [
+      "Pannelli grafite",
+      "#3A3F4A"
+    ],
+    [
+      "Luce dell'ologramma",
+      "#D6FFF6"
+    ],
+    [
+      "Occhi",
+      "#5B6B7A"
+    ]
+  ],
+  "sheet_note": "Capelli spettinati con ciocca acqua, cuffie\nal collo, tuta acqua e grafite, laptop\nolografico, emblema lente su griglia.",
+  "expr_labels": [
+    "Felice",
+    "Concentrata",
+    "Sorpresa / errore"
+  ],
+  "tri_budget": 14900
+}

@@ -77,7 +77,11 @@ for (const s of stationsJson.stations) {
 }
 const characters = [];
 for (const f of readdirSync(charDir).filter((x) => x.endsWith('.json'))) {
-  const c = JSON.parse(readFileSync(join(charDir, f), 'utf8'));
+  let c = JSON.parse(readFileSync(join(charDir, f), 'utf8'));
+  // Personaggi completi della seconda ondata: design e `agent` stanno nel ritratto indicato da `base`.
+  if (typeof c.base === 'string' && existsSync(join(charDir, c.base))) {
+    c = { ...JSON.parse(readFileSync(join(charDir, c.base), 'utf8')), ...c };
+  }
   if (!c.id || !c.agent) continue;
   slugOfChar.set(slugify(c.id), c.agent);
   if (c.name) slugOfChar.set(slugify(c.name), c.agent);

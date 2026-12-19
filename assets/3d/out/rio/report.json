@@ -1,0 +1,271 @@
+{
+  "triangles_total": 14027,
+  "triangles_outline": 2459,
+  "triangles_without_outline": 11568,
+  "file_bytes": 976124,
+  "clips": [
+    "idle",
+    "working",
+    "talking",
+    "waiting",
+    "celebrate",
+    "error"
+  ],
+  "morph_targets": [
+    {
+      "mesh": "rio_face",
+      "targets": [
+        "happy",
+        "focused",
+        "surprised",
+        "worried",
+        "blink",
+        "viseme_A",
+        "viseme_O",
+        "viseme_closed",
+        "look_L",
+        "look_R",
+        "look_up"
+      ]
+    }
+  ],
+  "nodes": 54,
+  "meshes": 26,
+  "materials": [
+    "rio_suit_dark",
+    "rio_suit_trim",
+    "rio_glow",
+    "rio_emb_dark",
+    "rio_bell_dome",
+    "rio_cream",
+    "rio_suit",
+    "rio_hair",
+    "rio_hair_accent",
+    "rio_skin",
+    "rio_glove",
+    "rio_face_sclera",
+    "rio_face_iris",
+    "rio_face_iris_top",
+    "rio_face_iris_glow",
+    "rio_face_pupil",
+    "rio_face_hl",
+    "rio_face_lash",
+    "rio_face_brow",
+    "rio_face_blush",
+    "rio_face_blush_line",
+    "rio_face_nose",
+    "rio_face_mouth",
+    "rio_face_tongue",
+    "mat_outline_ink"
+  ],
+  "draco": true,
+  "clip_durations": {
+    "idle": 3.2,
+    "working": 3,
+    "talking": 2.4,
+    "waiting": 4,
+    "celebrate": 2.4,
+    "error": 2.6
+  },
+  "height_m_rest_pose": 1.126,
+  "min_z": -0.004,
+  "bones": 27,
+  "bone_names": [
+    "root",
+    "hips",
+    "spine_01",
+    "spine_02",
+    "neck",
+    "head",
+    "hair_ahoge_01",
+    "hair_ahoge_02",
+    "hair_side_L",
+    "hair_side_R",
+    "hair_back",
+    "prop_head_R",
+    "L_clavicle",
+    "L_arm_upper",
+    "L_arm_lower",
+    "L_hand",
+    "R_clavicle",
+    "R_arm_upper",
+    "R_arm_lower",
+    "R_hand",
+    "prop_R",
+    "L_leg_upper",
+    "L_leg_lower",
+    "L_foot",
+    "R_leg_upper",
+    "R_leg_lower",
+    "R_foot"
+  ],
+  "source": "assets/3d/blender/rio.blend",
+  "budget_triangles_max": 15000,
+  "budget_ok": true,
+  "version": "v3-eroe",
+  "loop_clips": [
+    "idle",
+    "working",
+    "talking",
+    "waiting",
+    "error"
+  ],
+  "material_kinds": {
+    "mat_outline_ink": "outline",
+    "rio_bell_dome": "toon",
+    "rio_cream": "toon",
+    "rio_emb_dark": "toon",
+    "rio_face_blush": "unlit",
+    "rio_face_blush_line": "unlit",
+    "rio_face_brow": "unlit",
+    "rio_face_hl": "unlit",
+    "rio_face_iris": "unlit",
+    "rio_face_iris_glow": "unlit",
+    "rio_face_iris_top": "unlit",
+    "rio_face_lash": "unlit",
+    "rio_face_mouth": "unlit",
+    "rio_face_nose": "unlit",
+    "rio_face_pupil": "unlit",
+    "rio_face_sclera": "unlit",
+    "rio_face_tongue": "unlit",
+    "rio_glove": "toon",
+    "rio_glow": "unlit",
+    "rio_hair": "toon",
+    "rio_hair_accent": "toon",
+    "rio_skin": "toon",
+    "rio_suit": "toon",
+    "rio_suit_dark": "toon",
+    "rio_suit_trim": "toon"
+  },
+  "once_clips": [
+    "celebrate"
+  ],
+  "glow_materials": [
+    "rio_glow"
+  ],
+  "toon": {
+    "rio_bell_dome": {
+      "kind": "toon",
+      "base": "#F28C38",
+      "shade": "#CF6B2E",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "rio_cream": {
+      "kind": "toon",
+      "base": "#F3F8FD",
+      "shade": "#DCD6EA",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "rio_emb_dark": {
+      "kind": "toon",
+      "base": "#26303D",
+      "shade": "#1B233C",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "rio_glove": {
+      "kind": "toon",
+      "base": "#26303D",
+      "shade": "#1B233C",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "rio_hair": {
+      "kind": "toon",
+      "base": "#1E1B22",
+      "shade": "#13101D",
+      "steps": 2,
+      "threshold": 0.1,
+      "texture": "rio_hair_ring"
+    },
+    "rio_hair_accent": {
+      "kind": "toon",
+      "base": "#4C4658",
+      "shade": "#3E2D48",
+      "steps": 2,
+      "threshold": 0.1,
+      "texture": null
+    },
+    "rio_skin": {
+      "kind": "toon",
+      "base": "#9C6644",
+      "shade": "#8D5135",
+      "steps": 2,
+      "threshold": -0.05,
+      "texture": null
+    },
+    "rio_suit": {
+      "kind": "toon",
+      "base": "#86BBEA",
+      "shade": "#7283C3",
+      "steps": 2,
+      "threshold": 0.05,
+      "texture": null
+    },
+    "rio_suit_dark": {
+      "kind": "toon",
+      "base": "#F28C38",
+      "shade": "#BB6B37",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    },
+    "rio_suit_trim": {
+      "kind": "toon",
+      "base": "#F4A563",
+      "shade": "#BD7F62",
+      "steps": 2,
+      "threshold": 0.0,
+      "texture": null
+    }
+  },
+  "clip_check": {
+    "ok": true,
+    "pairs_checked": 201,
+    "frames": "tutti (passo 1)",
+    "intersections": {
+      "celebrate": {},
+      "error": {},
+      "idle": {},
+      "talking": {},
+      "waiting": {},
+      "working": {}
+    },
+    "stylus_grip_max_drift_mm": 0.0
+  },
+  "rubric": {
+    "scala": "1-5, soglia 4,5 su ogni voce (autovalutazione su model_sheet, avatar, card, animazioni, team_ondata2)",
+    "giri_di_autovalutazione": 3,
+    "v3_eroe": {
+      "silhouette": 4.7,
+      "occhi": 4.7,
+      "capelli": 4.5,
+      "deformazioni": 4.6,
+      "contorni": 4.5,
+      "ombre_a_gradino": 4.6,
+      "anime_cel_shading": 4.6,
+      "originalita": 4.7,
+      "aspetto_da_supereroe": 4.6
+    },
+    "note": {
+      "aspetto_da_supereroe": "tuta azzurra e arancio, cuffietta con microfono, emblema cuffia con onda; celebrate: pugno sul fianco e campanello alzato accanto alla testa come un trofeo",
+      "originalita": "niente scudo tondo (il campanello non e' mai alzato davanti al corpo come uno scudo), stelle, righe bianco-rosse, elmo con ali o lettere",
+      "capelli": "pompadour a ciocche strette alternate col colore d'accento: di fronte non e' piu' un blocco scuro",
+      "deformazioni": "0 compenetrazioni su tutte le coppie: colpetto al campanello quasi orizzontale (l'avambraccio passava davanti al microfono), polso del campanello alto sopra la cintura"
+    },
+    "giri": [
+      "1: braccio sinistro che non arrivava al campanello e passava davanti al microfono -> campanello davanti al petto deciso dal polso",
+      "2: avambraccio contro il microfono della cuffietta -> colpetto da davanti-sinistra quasi orizzontale",
+      "3: polsino destro sulla cintura -> polso del campanello piu' alto"
+    ],
+    "difetti_residui": [
+      "nella vista di profilo il ciuffo resta una massa scura (il colore dei capelli e' quello approvato)"
+    ]
+  }
+}
