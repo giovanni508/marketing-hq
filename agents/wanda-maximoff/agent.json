@@ -81,6 +81,208 @@
         "service": "muapi",
         "unit": "image",
         "maxEur": 5
+      },
+      "inputSchema": {
+        "type": "object",
+        "description": "Visual e caption definitivi del piano approvato dal cliente, con le generazioni a pagamento",
+        "properties": {
+          "socialPlanId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "Piano editoriale approvato dal cliente",
+            "pattern": "^[A-Za-z0-9_.:-]+$"
+          },
+          "servizio": {
+            "type": "string",
+            "enum": ["muapi", "higgsfield"],
+            "description": "Connettore che genera e addebita"
+          },
+          "contenuti": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "itemRef": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100,
+                  "description": "Uscita del piano",
+                  "pattern": "^[A-Za-z0-9_.:-]+$"
+                },
+                "data_ora": {
+                  "type": "string",
+                  "format": "date-time",
+                  "description": "Data e ora del piano (ISO 8601)"
+                },
+                "canali": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": ["facebook", "instagram"]
+                  },
+                  "minItems": 1,
+                  "maxItems": 2,
+                  "uniqueItems": true
+                },
+                "formato": {
+                  "type": "string",
+                  "enum": ["post", "carosello", "storia"],
+                  "description": "I reel li produce Kara Danvers"
+                },
+                "caption": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 2200,
+                  "description": "Caption definitiva, con l’hook nella prima riga"
+                },
+                "hashtag": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 101,
+                    "pattern": "^#[^\\s#]+$"
+                  },
+                  "minItems": 1,
+                  "maxItems": 10,
+                  "uniqueItems": true
+                },
+                "visual": {
+                  "type": "object",
+                  "properties": {
+                    "fonte": {
+                      "type": "string",
+                      "enum": ["foto-cliente", "generata", "foto-cliente-ritoccata"]
+                    },
+                    "formato": {
+                      "type": "string",
+                      "enum": ["1080x1350", "1080x1920", "1080x1080"]
+                    },
+                    "immagini": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 10,
+                      "description": "Più di una solo per i caroselli"
+                    },
+                    "materiali_drive": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 500,
+                        "description": "File su Drive: percorso logico \"drive://<cartella>/<file>\" o link Google Drive",
+                        "pattern": "^(drive://[0-9]{2}_|https://(drive|docs)\\.google\\.com/)\\S"
+                      },
+                      "minItems": 1,
+                      "maxItems": 10,
+                      "description": "Foto del cliente usate"
+                    },
+                    "modello": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 100,
+                      "description": "Modello esatto del listino (es. \"flux-kontext-pro-t2i\"): mai \"migliore disponibile\"",
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+                    },
+                    "prompt": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 2000,
+                      "description": "Prompt esatto della generazione o del ritocco"
+                    }
+                  },
+                  "required": ["fonte", "formato", "immagini"],
+                  "additionalProperties": false,
+                  "allOf": [
+                    {
+                      "if": {
+                        "properties": {
+                          "fonte": {
+                            "const": "foto-cliente"
+                          }
+                        },
+                        "required": ["fonte"]
+                      },
+                      "then": {
+                        "properties": {
+                          "materiali_drive": true
+                        },
+                        "required": ["materiali_drive"],
+                        "not": {
+                          "anyOf": [
+                            {
+                              "properties": {
+                                "modello": true
+                              },
+                              "required": ["modello"]
+                            },
+                            {
+                              "properties": {
+                                "prompt": true
+                              },
+                              "required": ["prompt"]
+                            }
+                          ]
+                        }
+                      },
+                      "else": {
+                        "properties": {
+                          "modello": true,
+                          "prompt": true
+                        },
+                        "required": ["modello", "prompt"]
+                      }
+                    },
+                    {
+                      "if": {
+                        "properties": {
+                          "fonte": {
+                            "const": "foto-cliente-ritoccata"
+                          }
+                        },
+                        "required": ["fonte"]
+                      },
+                      "then": {
+                        "properties": {
+                          "materiali_drive": true
+                        },
+                        "required": ["materiali_drive"]
+                      }
+                    }
+                  ]
+                },
+                "costo_stimato_eur": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 5,
+                  "description": "0 se usa solo foto del cliente"
+                }
+              },
+              "required": [
+                "itemRef",
+                "data_ora",
+                "canali",
+                "formato",
+                "caption",
+                "visual",
+                "costo_stimato_eur"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 60,
+            "description": "Un contenuto per uscita del piano: anteprima post per post"
+          },
+          "fonte_prezzi": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "description": "Da dove vengono i prezzi unitari (listino @hq/costs con data, o preventivo del tool)"
+          }
+        },
+        "required": ["socialPlanId", "servizio", "contenuti", "fonte_prezzi"],
+        "additionalProperties": false
       }
     },
     {

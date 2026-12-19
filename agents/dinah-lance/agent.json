@@ -51,6 +51,124 @@
         "service": "elevenlabs",
         "unit": "character",
         "maxEur": 1
+      },
+      "inputSchema": {
+        "type": "object",
+        "description": "Generazione di un voiceover con ElevenLabs (spesa a caratteri)",
+        "properties": {
+          "uso": {
+            "type": "string",
+            "enum": ["annuncio-meta", "video-ads", "reel", "video-sito", "altro"]
+          },
+          "riferimento": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "description": "Da dove viene lo script (es. bozza script-video-ads di Tony Stark)"
+          },
+          "voce": {
+            "type": "object",
+            "properties": {
+              "voice_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40,
+                "description": "Id della voce ElevenLabs (dalle opzioni o dalla memoria del cliente)",
+                "pattern": "^[A-Za-z0-9]{10,40}$"
+              },
+              "nome": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100,
+                "description": "Nome della voce, per chi approva"
+              },
+              "origine": {
+                "type": "string",
+                "enum": ["libreria-elevenlabs", "voce-del-cliente-con-consenso"],
+                "description": "Una voce clonata si usa solo con il consenso scritto della persona, documentato in memoria"
+              }
+            },
+            "required": ["voice_id", "nome", "origine"],
+            "additionalProperties": false
+          },
+          "modello": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "description": "Modello ElevenLabs esatto (es. \"eleven_multilingual_v2\")",
+            "pattern": "^eleven_[a-z0-9_]+$"
+          },
+          "lingua": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2,
+            "description": "Lingua ISO 639-1 (default \"it\")",
+            "pattern": "^[a-z]{2}$"
+          },
+          "script": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 5000,
+            "description": "Testo esatto che verrà sintetizzato: numeri scritti come si pronunciano"
+          },
+          "caratteri": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5000,
+            "description": "Caratteri dello script, contati in codice: sono l’unità di costo"
+          },
+          "durata_stimata_secondi": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 360,
+            "description": "Circa 150 parole al minuto"
+          },
+          "durata_massima_secondi": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 360,
+            "description": "Durata massima del formato richiesto"
+          },
+          "pronunce": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "termine": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                "come_si_dice": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100
+                }
+              },
+              "required": ["termine", "come_si_dice"],
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 30,
+            "description": "Nomi e marchi con la pronuncia, già resa nello script"
+          },
+          "formato_audio": {
+            "type": "string",
+            "enum": ["mp3", "wav"]
+          }
+        },
+        "required": [
+          "uso",
+          "voce",
+          "modello",
+          "lingua",
+          "script",
+          "caratteri",
+          "durata_stimata_secondi",
+          "durata_massima_secondi",
+          "formato_audio"
+        ],
+        "additionalProperties": false
       }
     },
     {
@@ -63,6 +181,137 @@
         "service": "elevenlabs",
         "unit": "character",
         "maxEur": 1
+      },
+      "inputSchema": {
+        "type": "object",
+        "description": "Generazione dei vocali per i lead (spesa). L’invio via GHL è una seconda bozza da approvare.",
+        "properties": {
+          "voce": {
+            "type": "object",
+            "properties": {
+              "voice_id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40,
+                "description": "Id della voce ElevenLabs (dalle opzioni o dalla memoria del cliente)",
+                "pattern": "^[A-Za-z0-9]{10,40}$"
+              },
+              "nome": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100,
+                "description": "Nome della voce, per chi approva"
+              },
+              "origine": {
+                "type": "string",
+                "enum": ["libreria-elevenlabs", "voce-del-cliente-con-consenso"],
+                "description": "Una voce clonata si usa solo con il consenso scritto della persona, documentato in memoria"
+              }
+            },
+            "required": ["voice_id", "nome", "origine"],
+            "additionalProperties": false
+          },
+          "modello": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "description": "Modello ElevenLabs esatto (es. \"eleven_multilingual_v2\")",
+            "pattern": "^eleven_[a-z0-9_]+$"
+          },
+          "lingua": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2,
+            "description": "Lingua ISO 639-1 (default \"it\")",
+            "pattern": "^[a-z]{2}$"
+          },
+          "vocali": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "contactId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64,
+                  "description": "Id del contatto GHL",
+                  "pattern": "^[A-Za-z0-9_-]+$"
+                },
+                "nome": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80,
+                  "description": "Nome con cui il vocale saluta il lead"
+                },
+                "servizio": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 150,
+                  "description": "Servizio di interesse, dai dati del lead"
+                },
+                "consenso": {
+                  "type": "object",
+                  "properties": {
+                    "canale": {
+                      "type": "string",
+                      "enum": ["whatsapp", "sms"],
+                      "description": "Canale con cui verrà inviato, con la seconda approvazione"
+                    },
+                    "verificato": {
+                      "type": "boolean",
+                      "const": true,
+                      "description": "Solo contatti con consenso a quel canale e senza DND"
+                    },
+                    "fonte": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200,
+                      "description": "Campo o evento GHL che prova il consenso"
+                    }
+                  },
+                  "required": ["canale", "verificato", "fonte"],
+                  "additionalProperties": false
+                },
+                "testo": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1000,
+                  "description": "Testo esatto del vocale"
+                },
+                "caratteri": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 1000
+                },
+                "durata_stimata_secondi": {
+                  "type": "number",
+                  "minimum": 1,
+                  "maximum": 60
+                }
+              },
+              "required": [
+                "contactId",
+                "nome",
+                "servizio",
+                "consenso",
+                "testo",
+                "caratteri",
+                "durata_stimata_secondi"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 20
+          },
+          "caratteri_totali": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20000,
+            "description": "Somma dei caratteri, calcolata in codice"
+          }
+        },
+        "required": ["voce", "modello", "lingua", "vocali", "caratteri_totali"],
+        "additionalProperties": false
       }
     },
     {

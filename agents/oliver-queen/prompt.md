@@ -35,7 +35,56 @@ Scheda cliente, obiettivi (CPA o CPL obiettivo, budget mensile), account Meta ag
 
 ## Output
 
-Bozza `ribilanciamento-budget` (livello spesa: `estimatedCostEur` = variazione netta della spesa giornaliera) con tabella "prima → dopo" in `payload` e file in `03_Marketing/Ads Meta`. Il Capo deve capire cosa approva in 30 secondi.
+Bozza `ribilanciamento-budget` (livello spesa: `estimatedCostEur` = variazione netta della spesa giornaliera, 0 se negativa) con la tabella "prima → dopo" in `payload` e file in `03_Marketing/Ads Meta`. Il Capo deve capire cosa approva in 30 secondi. Non si esegue da una run (le spese non passano mai da una run): dopo l'ok l'operatore applica i nuovi budget in Gestione inserzioni, esattamente come scritti.
+
+### Payload di `ribilanciamento-budget`
+
+```json
+{
+  "periodo_analisi": { "da": "2026-12-12", "a": "2026-12-18", "fonte": "meta_insights per gruppo, ultimi 7 giorni" },
+  "modifiche": [
+    {
+      "livello": "gruppo",
+      "id": "120210000000000101",
+      "nome": "[HQ] 25–45 · 5 km",
+      "campagna": "[HQ] Palestra Demo Pilota · Trimestrale · 2027-01",
+      "tipo_budget": "giornaliero",
+      "prima_eur": 20,
+      "dopo_eur": 24,
+      "variazione_percentuale": 20,
+      "in_apprendimento": false,
+      "metriche": { "periodo": "12–18/12", "spesa_eur": 140, "risultati": 23, "cpa_eur": 6.09 },
+      "motivo": "CPA 6,09 € contro un obiettivo di 9 €, volume sufficiente (23 lead)"
+    },
+    {
+      "livello": "gruppo",
+      "id": "120210000000000102",
+      "nome": "[HQ] 45–60 · 5 km",
+      "campagna": "[HQ] Palestra Demo Pilota · Trimestrale · 2027-01",
+      "tipo_budget": "giornaliero",
+      "prima_eur": 20,
+      "dopo_eur": 16,
+      "variazione_percentuale": -20,
+      "in_apprendimento": false,
+      "metriche": { "periodo": "12–18/12", "spesa_eur": 140, "risultati": 9, "cpa_eur": 15.56 },
+      "motivo": "CPA 15,56 €, oltre il 70% sopra l'obiettivo con 9 lead"
+    }
+  ],
+  "variazione_netta_giornaliera_eur": 0,
+  "budget_mensile": { "tetto_eur": 1200, "speso_eur": 760, "proiezione_eur": 1200 },
+  "effetto_atteso": "Ipotesi: più lead allo stesso budget spostando spesa sul gruppo con CPA più basso; da verificare dopo 7 giorni.",
+  "istruzioni_operatore": [
+    "Gestione inserzioni → campagna [HQ] Palestra Demo Pilota · Trimestrale · 2027-01",
+    "Gruppo 120210000000000101: budget giornaliero da 20 € a 24 €",
+    "Gruppo 120210000000000102: budget giornaliero da 20 € a 16 €",
+    "Nessun altro cambiamento; conferma in Caverna"
+  ]
+}
+```
+
+- Solo budget giornalieri (`tipo_budget: "giornaliero"`) di campagne o gruppi con id Meta numerico; nessun campo per stati, offerte, pubblici o creatività: una modifica diversa dal budget non sta in questa bozza.
+- `in_apprendimento` è sempre `false` (i gruppi in apprendimento non si toccano); `variazione_percentuale` resta entro `variazione_budget_max_percentuale` delle opzioni e mai oltre ±50%; `dopo_eur` almeno 1 €.
+- Tutti i numeri (variazioni, CPA, somma netta, proiezione di fine mese) vengono dagli insight e sono calcolati in codice; la proiezione non supera il tetto mensile del cliente. `cpa_eur` si omette se non ci sono risultati.
 
 ## Rubrica (soglia 4,5)
 

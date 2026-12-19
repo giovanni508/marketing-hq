@@ -56,7 +56,240 @@
       "description": "Fattura in GHL Payments, da creare a mano in stato bozza: il catalogo del connettore non garantisce che create-invoice crei una bozza non inviata, quindi non si esegue da una run.",
       "level": "action",
       "connector": "ghl",
-      "mcpOperations": []
+      "mcpOperations": [],
+      "inputSchema": {
+        "type": "object",
+        "description": "Fattura da creare a mano in GHL Payments, in stato bozza e senza invio",
+        "properties": {
+          "destinatario": {
+            "type": "object",
+            "properties": {
+              "contactId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "description": "Id del contatto GHL",
+                "pattern": "^[A-Za-z0-9_-]+$"
+              },
+              "ragione_sociale": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "description": "Nome e cognome o ragione sociale"
+              },
+              "email": {
+                "type": "string",
+                "format": "email",
+                "maxLength": 254
+              },
+              "partita_iva": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 13,
+                "pattern": "^(IT)?[0-9]{11}$"
+              },
+              "codice_fiscale": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 16,
+                "pattern": "^([A-Z0-9]{16}|[0-9]{11})$"
+              },
+              "indirizzo": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300
+              }
+            },
+            "required": ["contactId", "ragione_sociale"],
+            "additionalProperties": false
+          },
+          "voci": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "descrizione": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300
+                },
+                "quantita": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "maximum": 10000
+                },
+                "prezzo_unitario_eur": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1000000,
+                  "description": "Dal listino o da condizioni approvate dal Capo"
+                },
+                "sconto_percentuale": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "maximum": 100
+                },
+                "motivo_sconto": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "aliquota_iva": {
+                  "type": "number",
+                  "enum": [0, 4, 5, 10, 22]
+                },
+                "natura_esenzione": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4,
+                  "description": "Natura IVA (N1–N7) con aliquota 0: da confermare con il Capo",
+                  "pattern": "^N[1-7](\\.[0-9])?$"
+                },
+                "fonte": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200,
+                  "description": "Voce del listino o condizione in memoria"
+                }
+              },
+              "required": ["descrizione", "quantita", "prezzo_unitario_eur", "aliquota_iva", "fonte"],
+              "additionalProperties": false,
+              "allOf": [
+                {
+                  "if": {
+                    "properties": {
+                      "sconto_percentuale": true
+                    },
+                    "required": ["sconto_percentuale"]
+                  },
+                  "then": {
+                    "properties": {
+                      "motivo_sconto": true
+                    },
+                    "required": ["motivo_sconto"]
+                  },
+                  "else": {
+                    "not": {
+                      "properties": {
+                        "motivo_sconto": true
+                      },
+                      "required": ["motivo_sconto"]
+                    }
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "aliquota_iva": {
+                        "const": 0
+                      }
+                    },
+                    "required": ["aliquota_iva"]
+                  },
+                  "then": {
+                    "properties": {
+                      "natura_esenzione": true
+                    },
+                    "required": ["natura_esenzione"]
+                  },
+                  "else": {
+                    "not": {
+                      "properties": {
+                        "natura_esenzione": true
+                      },
+                      "required": ["natura_esenzione"]
+                    }
+                  }
+                }
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 50
+          },
+          "imponibile_eur": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10000000,
+            "description": "Calcolato in codice, arrotondato al centesimo"
+          },
+          "iva_eur": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10000000,
+            "description": "Calcolata in codice"
+          },
+          "totale_eur": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10000000,
+            "description": "Calcolato in codice"
+          },
+          "valuta": {
+            "type": "string",
+            "const": "EUR"
+          },
+          "data_emissione": {
+            "type": "string",
+            "format": "date"
+          },
+          "scadenza": {
+            "type": "string",
+            "format": "date"
+          },
+          "condizioni_pagamento": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "stato": {
+            "type": "string",
+            "const": "bozza",
+            "description": "La fattura si crea in stato bozza"
+          },
+          "invio_al_cliente": {
+            "type": "boolean",
+            "const": false,
+            "description": "L’invio è una conferma separata"
+          },
+          "dubbi_fiscali": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 400
+            },
+            "minItems": 1,
+            "maxItems": 10,
+            "description": "Regimi particolari da far decidere al Capo"
+          },
+          "istruzioni_operatore": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 400
+            },
+            "minItems": 1,
+            "maxItems": 20,
+            "description": "Passi numerati per chi esegue a mano, nell’ordine, con dove cliccare e cosa incollare"
+          }
+        },
+        "required": [
+          "destinatario",
+          "voci",
+          "imponibile_eur",
+          "iva_eur",
+          "totale_eur",
+          "valuta",
+          "data_emissione",
+          "scadenza",
+          "condizioni_pagamento",
+          "stato",
+          "invio_al_cliente",
+          "istruzioni_operatore"
+        ],
+        "additionalProperties": false
+      }
     },
     {
       "id": "sollecito",

@@ -20,6 +20,8 @@ import {
   toolsForRun,
 } from '@hq/core';
 import { drafts } from '@hq/core/fixtures';
+import { Ajv } from 'ajv';
+import addFormats from 'ajv-formats';
 import { describe, expect, it } from 'vitest';
 
 const AGENTS_DIR = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -368,6 +370,201 @@ describe('Bozze eseguibili da una run (campo mcp, mcpOperations)', () => {
       });
       expect(refused.ok, at).toBe(false);
     }
+  });
+});
+
+describe('Schemi del payload delle azioni reali e di spesa (decisione 86)', () => {
+  type Node = { [k: string]: unknown };
+  // Come packages/core/src/runner/payload-schema.ts: Ajv strict con i formati, uno schema per istanza.
+  const compile = (schema: object) => {
+    const ajv = new Ajv({ allErrors: true, strict: true, allowUnionTypes: true });
+    (addFormats as unknown as (a: Ajv) => void)(ajv);
+    return ajv.compile(schema);
+  };
+  /** Le 14 azioni action/spend senza schema elencate nella decisione 86 (docs/DECISIONI.md). */
+  const DECISIONE_86 = [
+    'barry-allen.ordina-file-drive',
+    'dinah-lance.voiceover',
+    'dinah-lance.vocali-lead',
+    'giovanni.configura-crm',
+    'giovanni.monta-funnel',
+    'giovanni.form-calendari',
+    'kara-danvers.modera-commento',
+    'kara-danvers.produzione-reel',
+    'natasha-romanoff.bozza-fattura',
+    'oliver-queen.ribilanciamento-budget',
+    'peter-parker.pubblica-post-google',
+    'tony-stark.creativita-statiche',
+    'tony-stark.script-video-ads',
+    'wanda-maximoff.visual-e-caption',
+  ];
+  const all = [...manifests.values()].flatMap((m) =>
+    m.actions.map((a) => ({ key: `${m.id}.${a.id}`, m, a })),
+  );
+  const approvable = all.filter(({ a }) => a.level === 'action' || a.level === 'spend');
+  const actionOf = (key: string) => {
+    const x = all.find((y) => y.key === key);
+    if (!x) throw new Error(`azione mancante: ${key}`);
+    return x.a;
+  };
+
+  /** Visita ogni sottoschema (proprietà, elementi, condizioni, combinazioni) con il suo percorso. */
+  const walk = (node: unknown, path: string, visit: (n: Node, path: string) => void): void => {
+    if (typeof node !== 'object' || node === null || Array.isArray(node)) return;
+    const n = node as Node;
+    visit(n, path);
+    for (const [k, v] of Object.entries((n.properties as Record<string, unknown>) ?? {}))
+      walk(v, `${path}.${k}`, visit);
+    if (n.items) walk(n.items, `${path}[]`, visit);
+    for (const k of ['if', 'then', 'else', 'not']) if (n[k]) walk(n[k], `${path}(${k})`, visit);
+    for (const k of ['allOf', 'anyOf', 'oneOf'])
+      for (const [i, s] of ((n[k] as unknown[]) ?? []).entries()) walk(s, `${path}(${k}${i})`, visit);
+  };
+
+  const esempi = readJson(join(AGENTS_DIR, 'test', 'payload-azioni.json')) as {
+    azioni: Record<
+      string,
+      {
+        valido?: Record<string, JsonValue>;
+        valido_da?: 'bozze-eseguibili';
+        validi_extra?: Array<{ motivo: string; payload: Record<string, JsonValue> }>;
+        non_validi: Array<{
+          motivo: string;
+          errore: string;
+          payload?: JsonValue;
+          modifica?: Array<{ percorso: string; valore?: JsonValue; rimuovi?: true }>;
+        }>;
+      }
+    >;
+  };
+  const eseguibili = (
+    readJson(join(AGENTS_DIR, 'test', 'bozze-eseguibili.json')) as {
+      esempi: Record<string, Record<string, JsonValue>>;
+    }
+  ).esempi;
+  const validOf = (key: string): Record<string, JsonValue> => {
+    const e = esempi.azioni[key];
+    const v = e?.valido_da === 'bozze-eseguibili' ? eseguibili[key] : e?.valido;
+    if (!v) throw new Error(`${key}: nessun payload valido`);
+    return v;
+  };
+  /** Copia del payload valido con le modifiche applicate (percorsi "a.b.c"; gli oggetti intermedi mancanti si creano). */
+  const mutate = (
+    base: Record<string, JsonValue>,
+    changes: Array<{ percorso: string; valore?: JsonValue; rimuovi?: true }>,
+  ): JsonValue => {
+    const out = structuredClone(base) as Record<string, JsonValue>;
+    for (const c of changes) {
+      const keys = c.percorso.split('.');
+      const last = keys.pop() as string;
+      let cur = out as Record<string, JsonValue>;
+      for (const k of keys) {
+        if (typeof cur[k] !== 'object' || cur[k] === null) cur[k] = {};
+        cur = cur[k] as Record<string, JsonValue>;
+      }
+      if (c.rimuovi) delete cur[last];
+      else cur[last] = c.valore as JsonValue;
+    }
+    return out;
+  };
+
+  it('le 14 azioni della decisione 86 sono ancora action o spend nei manifest', () => {
+    for (const key of DECISIONE_86) expect(['action', 'spend'], key).toContain(actionOf(key).level);
+  });
+
+  it('ogni azione action/spend ha un inputSchema oggetto e chiuso alla radice', () => {
+    for (const { key, a } of approvable) {
+      expect(a.inputSchema, `${key}: senza schema non si approva (decisione 86)`).toBeDefined();
+      expect(a.inputSchema?.type, key).toBe('object');
+      expect(a.inputSchema?.additionalProperties, key).toBe(false);
+    }
+  });
+
+  it('ogni inputSchema dei manifest compila con Ajv in modalità strict (con i formati)', () => {
+    for (const { key, a } of all) {
+      if (!a.inputSchema) continue;
+      expect(() => compile(a.inputSchema as object), key).not.toThrow();
+    }
+  });
+
+  it('gli schemi della decisione 86 sono chiusi e limitati a ogni livello', () => {
+    for (const key of DECISIONE_86) {
+      walk(actionOf(key).inputSchema, key, (n, path) => {
+        if (n.type === 'object') {
+          expect(n.properties, `${path}: oggetto senza proprietà dichiarate`).toBeDefined();
+          expect(n.additionalProperties, `${path}: campi liberi ammessi`).toBe(false);
+        }
+        if (n.type === 'string')
+          expect(
+            ['maxLength', 'enum', 'const', 'format'].some((k) => k in n),
+            `${path}: testo senza limite, enum o formato`,
+          ).toBe(true);
+        if (n.type === 'array') {
+          expect(n.items, `${path}: elementi non descritti`).toBeDefined();
+          expect(n.maxItems, `${path}: elenco senza limite`).toBeDefined();
+        }
+        if (n.type === 'number' || n.type === 'integer')
+          expect('maximum' in n || 'enum' in n || 'const' in n, `${path}: numero senza massimo`).toBe(true);
+      });
+    }
+  });
+
+  it('le spese non superano il tetto dell’azione voce per voce', () => {
+    for (const { key, a } of approvable) {
+      if (!a.cost) continue;
+      walk(a.inputSchema, key, (n, path) => {
+        if (/costo_stimato_eur$/.test(path))
+          expect(n.maximum as number, path).toBeLessThanOrEqual(a.cost?.maxEur as number);
+      });
+    }
+  });
+
+  it('per ogni azione action/spend un payload valido e almeno uno non valido, per il motivo atteso', () => {
+    expect(Object.keys(esempi.azioni).sort()).toEqual(approvable.map((x) => x.key).sort());
+    for (const { key, a } of approvable) {
+      const e = esempi.azioni[key];
+      expect(e, key).toBeDefined();
+      if (!e) continue;
+      expect(checkPayload(a, validOf(key)), `${key}: valido`).toEqual([]);
+      for (const x of e.validi_extra ?? [])
+        expect(checkPayload(a, x.payload), `${key}: ${x.motivo}`).toEqual([]);
+      expect(e.non_validi.length, key).toBeGreaterThanOrEqual(1);
+      for (const x of e.non_validi) {
+        const payload = x.payload ?? mutate(validOf(key), x.modifica ?? []);
+        const issues = checkPayload(a, payload).join('\n');
+        expect(issues, `${key}: ${x.motivo} deve essere rifiutato`).not.toBe('');
+        expect(issues, `${key}: ${x.motivo}`).toContain(x.errore);
+      }
+    }
+  });
+
+  it('gli esempi "Payload di" nei prompt rispettano lo schema dell’azione', () => {
+    const covered = new Set<string>();
+    for (const [slug, m] of manifests) {
+      const text = readFileSync(join(AGENTS_DIR, slug, 'prompt.md'), 'utf8');
+      for (const match of text.matchAll(/### Payload di `([a-z0-9-]+)`\s*\n+```json\n([\s\S]*?)\n```/g)) {
+        const key = `${slug}.${match[1]}`;
+        const action = m.actions.find((a) => a.id === match[1]);
+        expect(action, key).toBeDefined();
+        if (!action) continue;
+        expect(action.inputSchema, `${key}: esempio nel prompt ma nessuno schema`).toBeDefined();
+        expect(checkPayload(action, JSON.parse(match[2] as string) as JsonValue), key).toEqual([]);
+        covered.add(key);
+      }
+    }
+    // ogni azione della decisione 86 ha nel prompt l'esempio esatto da produrre
+    for (const key of DECISIONE_86)
+      expect(covered.has(key), `${key}: manca "### Payload di" nel prompt`).toBe(true);
+  });
+
+  it('pacchetto-annunci accetta l’offerta come testo (frontend simulato) e come oggetto (prompt)', () => {
+    const pack = actionOf('tony-stark.pacchetto-annunci');
+    const varianti = [{ id: 'v1', hook: 'h', copy: 'c', cta: 'Prenota' }];
+    expect(
+      checkPayload(pack, { varianti, obiettivo: 'lead', offerta: 'Prova gratuita di 7 giorni' }),
+    ).toEqual([]);
+    expect(checkPayload(pack, { varianti, offerta: { nome: 'Trimestrale', fonte: 'listino' } })).toEqual([]);
+    expect(checkPayload(pack, { varianti, offerta: { nome: 'Trimestrale' } }).join('\n')).toMatch(/offerta/);
   });
 });
 

@@ -42,7 +42,7 @@ I file finali vanno in `03_Marketing/Ads Meta`, con il nome che aggiunge il runn
 5. **Progetta il test**: quale variabile isola il pacchetto (angolo, hook o formato), metrica primaria coerente con l'obiettivo (CPL per i lead, CTR in uscita per il traffico), durata minima prima di giudicare. Niente previsioni numeriche inventate: se citi un benchmark, viene dal playbook o dalla memoria e lo marchi "da verificare" se lo è.
 6. **Controllo policy** di ogni variante (sezione sotto). Se una variante è a rischio, riscrivila; non consegnarla con un avviso.
 7. **Autocritica** con la rubrica (sotto). Rifai le parti sotto 4,5. Massimo 3 tentativi.
-8. **Consegna**: una bozza `pacchetto-annunci` con il payload descritto sotto e un file `md` per Drive ("Pacchetto annunci <nome offerta>") leggibile dal cliente: tabella delle varianti e brief visivi. Se `includi_creativita` è vero, aggiungi una seconda bozza `creativita-statiche` con la stima dei costi (vedi sotto), che parte solo dopo l'approvazione.
+8. **Consegna**: una bozza `pacchetto-annunci` con il payload descritto sotto e un file `md` per Drive ("Pacchetto annunci <nome offerta>") leggibile dal cliente: tabella delle varianti e brief visivi. Se `includi_creativita` è vero, aggiungi una seconda bozza `creativita-statiche` con la stima dei costi e `pacchetto.stato: "in-approvazione"` (vedi sotto), che parte solo dopo l'approvazione del pacchetto.
 
 ### Payload di `pacchetto-annunci`
 
@@ -78,11 +78,60 @@ I file finali vanno in `03_Marketing/Ads Meta`, con il nome che aggiunge il runn
 2. Scegli il modello di immagine di **qualità più alta** disponibile sul connettore (Higgsfield o MuAPI) per i formati richiesti: 1080×1350 (4:5) per il feed, 1080×1920 (9:16) per Storie e Reel, 1080×1080 quando serve il quadrato. Se il modello non offre un formato (es. 4:5), genera al rapporto più vicino con margine e indica il ritaglio.
 3. **Prima di generare** compila `costEstimate` (servizio, modello, numero di immagini, costo unitario e totale presi dal listino del servizio o dal preventivo del tool, mai inventati) e crea la bozza di livello spesa con `estimatedCostEur`. Con tetto a 0 € serve sempre la conferma del Capo; con un tetto impostato le immagini possono partire in autonomia entro il tetto per run (`cost.maxPerRunEur`) e il residuo del mese.
    Il tetto per run è **10 €** (`cost.maxPerRunEur`): copre il caso peggiore del listino di `@hq/costs` (`packages/costs/data/pricelist.json`, prezzi pubblici del 19/12/2026, tutti "da verificare", quindi con margine 1,25 e cambio 0,95): 18 immagini (6 varianti × 3 formati) al modello più caro, 0,065 USD → circa 0,08 € l'una, 1,39 € in tutto, 2,08 € con una rigenerazione ogni due immagini (tetto dell'azione 2,5 €); un video di 15 s in 3 clip al modello più caro (1,20 USD a generazione → circa 1,43 € l'una), 4,27 €, 8,55 € con una rigenerazione per clip (tetto dell'azione 10 €). Il tetto non autorizza nulla da solo: con il tetto mensile a 0 € ogni generazione chiede conferma, i video la chiedono sempre e il gate la chiede comunque se la stima supera il residuo della run. Rifai il conto in codice con il listino del momento: se la stima supera il tetto, dividi il lavoro in più bozze di spesa.
-4. Dopo la generazione **controlla ogni immagine a vista**: mani e volti deformati, testo storpiato, loghi sbagliati, oggetti fuori posto, palette fuori brand, testo nelle fasce coperte dall'interfaccia, elementi che violano le policy. Se un'immagine ha difetti, rigenera solo quella (con nuova stima se supera il preventivo approvato). Allega l'esito del controllo nel payload (`controllo_visivo` per immagine).
+4. Dopo la generazione **controlla ogni immagine a vista**: mani e volti deformati, testo storpiato, loghi sbagliati, oggetti fuori posto, palette fuori brand, testo nelle fasce coperte dall'interfaccia, elementi che violano le policy. Se un'immagine ha difetti, rigenera solo quella (con nuova stima se supera il preventivo approvato). L'esito del controllo, immagine per immagine, va nel risultato della generazione (`report.data`), non nella bozza approvata: il payload approvato non cambia dopo l'ok.
+
+### Payload di `creativita-statiche`
+
+```json
+{
+  "idVarianti": ["V1", "V2", "V3"],
+  "formati": ["1080x1350", "1080x1920"],
+  "immagini": 6,
+  "servizio": "muapi",
+  "modello": "flux-kontext-pro-t2i",
+  "pacchetto": { "titolo": "Pacchetto annunci Trimestrale gennaio", "stato": "approvato", "draftId": "drf_demo_301" },
+  "fonte_prezzi": "@hq/costs pricelist.json del 19/12/2026 (da verificare): flux-kontext-pro-t2i 0,03 USD, margine 1,25, cambio 0,95"
+}
+```
+
+- Si genera **solo** `idVarianti` × `formati`, con i brief visivi delle varianti come sono nel pacchetto approvato (concept, testo in immagine, materiale Drive): chi approva la spesa approva quelle immagini, non altre. Una variante da cambiare torna nel pacchetto, non nella bozza di spesa.
+- `idVarianti`: gli id del pacchetto (al massimo 6, senza ripetizioni). `formati`: `1080x1350`, `1080x1920` o `1080x1080` (se il modello non ha il formato, generi al rapporto più vicino e scrivi il ritaglio nel `rationale`). `immagini` è il prodotto varianti × formati, calcolato in codice (al massimo 18).
+- `servizio`: `muapi` o `higgsfield`. `modello` è il nome esatto del listino (mai "migliore disponibile": se l'opzione lo dice, scegli tu il modello di qualità più alta e scrivi il nome). Il costo totale va in `estimatedCostEur` e `costEstimate`, con la fonte dei prezzi in `fonte_prezzi`.
+- `pacchetto`: `stato` `approvato` con il `draftId` della bozza approvata, oppure `in-approvazione` quando la bozza nasce insieme al pacchetto (`includi_creativita`): in quel caso si approva dopo il pacchetto.
 
 ## Script e video ads (`tony-stark.script-video-ads`, spesa)
 
-Scrivi script con hook nei primi 2 secondi, scene numerate, testo a schermo, voce fuori campo (se serve, da passare a Dinah Lance), durata (default 15 s), formato 9:16, sottotitoli sempre presenti. La generazione video **richiede sempre conferma**, qualunque sia il tetto: consegna script e storyboard come bozza con `costEstimate` e fermati.
+Scrivi script con hook nei primi 2 secondi, scene numerate, testo a schermo, voce fuori campo (se serve, da passare a Dinah Lance), durata (default 15 s), formato 9:16, sottotitoli sempre presenti. Controlla lo script con le policy (sezione sotto): se è a rischio riscrivilo, non consegnarlo. La generazione video **richiede sempre conferma**, qualunque sia il tetto: consegna script e storyboard come bozza con `costEstimate` e fermati.
+
+### Payload di `script-video-ads`
+
+```json
+{
+  "pacchetto": { "titolo": "Pacchetto annunci Trimestrale gennaio", "stato": "approvato", "draftId": "drf_demo_301" },
+  "variante": "V1",
+  "durata_secondi": 15,
+  "formato": "1080x1920",
+  "hook": "Scontrino che esce dalla cassa con scritto \"129 € · 3 mesi\", voce: \"Tre mesi. Centoventinove euro.\"",
+  "scene": [
+    { "numero": 1, "durata_secondi": 2, "visivo": "Primo piano dello scontrino", "testo_a_schermo": "129 € · 3 mesi", "voce": "Tre mesi. Centoventinove euro." },
+    { "numero": 2, "durata_secondi": 8, "visivo": "Sala pesi la sera, persone che si allenano di spalle", "testo_a_schermo": "Aperta fino alle 22", "voce": "Sala pesi aperta fino alle ventidue, corsi ogni giorno." },
+    { "numero": 3, "durata_secondi": 5, "visivo": "Ingresso con logo", "testo_a_schermo": "Senza vincoli", "voce": "Senza vincoli. Prenota la prova." }
+  ],
+  "voce_fuori_campo": "Tre mesi. Centoventinove euro. Sala pesi aperta fino alle ventidue, corsi ogni giorno. Senza vincoli. Prenota la prova.",
+  "sottotitoli": true,
+  "cta": { "testo": "Prenota la prova", "cta_meta": "BOOK_NOW" },
+  "controllo_policy": { "esito": "conforme", "note": "Nessun attributo personale, nessun prima/dopo; prezzo dal listino" },
+  "servizio": "muapi",
+  "generazioni": [
+    { "scene": [1], "modello": "kling-v2.1-standard-i2v", "prompt": "Close-up of a receipt printing, shallow depth of field, warm light", "durata_secondi": 5, "costo_stimato_eur": 0.27 },
+    { "scene": [2, 3], "modello": "kling-v2.1-standard-i2v", "prompt": "Evening gym, people training seen from behind, slow pan to the entrance", "durata_secondi": 10, "immagine_di_partenza": "drive://01_Materiali cliente/foto/sala-pesi-sera.jpg", "costo_stimato_eur": 0.27 }
+  ],
+  "fonte_prezzi": "@hq/costs pricelist.json del 19/12/2026 (da verificare): kling-v2.1-standard-i2v 0,225 USD a generazione"
+}
+```
+
+- `formato` sempre `1080x1920`, `sottotitoli` sempre `true`, `controllo_policy.esito` sempre `"conforme"` (uno script a rischio si riscrive). `pacchetto` e `variante` quando lo script nasce da un pacchetto.
+- `generazioni` sono le sole clip a pagamento (al massimo 6, ognuna al massimo 10 €, tetto dell'azione), con le scene che coprono, il modello esatto e il prompt esatto. La voce fuori campo la genera Dinah Lance con una sua bozza.
 
 ## Refresh delle creatività in calo (`tony-stark.refresh-creativita`)
 

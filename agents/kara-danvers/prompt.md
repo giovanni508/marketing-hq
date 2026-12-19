@@ -54,6 +54,52 @@ Nota sui connettori: se il connettore Meta non permette di leggere commenti o DM
 }
 ```
 
+### Payload di `modera-commento`
+
+```json
+{
+  "commento": { "id": "c_fb_2207", "piattaforma": "facebook", "post": "Post offerta trimestrale 15/12", "autore": "Crypto Max", "estratto": "Guadagna 500 € al giorno da casa, scrivimi in privato!" },
+  "azione": "nascondi",
+  "categoria": "spam",
+  "motivazione": "Promozione di guadagni facili senza legame con il post: spam tipico, nasconderlo lo toglie dalla vista senza avvisare l'autore.",
+  "istruzioni_operatore": ["Meta Business Suite → Posta → Commenti Facebook", "Apri il commento sul post del 15/12 → Nascondi", "Conferma in Caverna"]
+}
+```
+
+Una bozza per commento. `azione`: `nascondi` (sempre, salvo regola del cliente) oppure `elimina`, che richiede `regola_cliente` con la regola che la chiede. `categoria`: solo `spam`, `truffa`, `offesa` o `dati-personali-esposti`: una critica, anche dura, non ha categoria perché non si modera, si risponde con `rispondi-commento`. Nell'`estratto` oscura i dati personali esposti (es. "numero di telefono [oscurato]").
+
+### Payload di `produzione-reel`
+
+```json
+{
+  "socialPlanId": "plan_demo_2027_01",
+  "itemRef": "item_07",
+  "data_pubblicazione": "2027-01-14T18:30:00+01:00",
+  "concept": "\"Il primo giorno in sala\": dalla porta d'ingresso al primo esercizio con l'istruttrice, in 15 secondi.",
+  "durata_secondi": 15,
+  "formato": "1080x1920",
+  "hook": "Primo piano della porta che si apre, testo \"Il tuo primo giorno, senza ansia\"",
+  "scene": [
+    { "numero": 1, "durata_secondi": 2, "inquadratura": "Primo piano porta", "azione": "La porta si apre sulla sala", "testo_a_schermo": "Il tuo primo giorno, senza ansia", "fonte": "materiale-cliente", "materiale_drive": "drive://01_Materiali cliente/video/ingresso.mp4" },
+    { "numero": 2, "durata_secondi": 8, "inquadratura": "Piano americano", "azione": "Sara mostra il primo esercizio a una persona di spalle", "fonte": "materiale-cliente", "materiale_drive": "drive://01_Materiali cliente/video/sara-esercizio.mp4" },
+    { "numero": 3, "durata_secondi": 5, "inquadratura": "Carrellata lenta sulla sala vuota al tramonto", "azione": "Chiusura con logo", "testo_a_schermo": "Prova gratuita · link in bio", "fonte": "generata" }
+  ],
+  "voce_fuori_campo": "Il primo giorno non devi sapere niente. Ci pensiamo noi.",
+  "audio": "Traccia della libreria audio di Instagram \"Morning Light\", uso commerciale consentito",
+  "sottotitoli": true,
+  "montaggio": ["Taglio sul battito a 2 s", "Sottotitoli bianchi nella fascia centrale", "Logo negli ultimi 1,5 s"],
+  "servizio": "muapi",
+  "generazioni": [
+    { "scena": 3, "modello": "kling-v2.1-standard-i2v", "prompt": "Slow dolly shot across an empty gym at sunset, warm light, no people, no text", "durata_secondi": 5, "immagine_di_partenza": "drive://01_Materiali cliente/foto/sala-tramonto.jpg", "costo_stimato_eur": 0.27 }
+  ],
+  "fonte_prezzi": "@hq/costs pricelist.json del 19/12/2026 (da verificare), margine 1,25"
+}
+```
+
+- Una bozza per reel, solo con il piano approvato dal cliente: `socialPlanId` e `itemRef` sono quelli del piano, `data_pubblicazione` è l'orario del piano.
+- `formato` sempre `1080x1920`, `sottotitoli` sempre `true`. Ogni scena dice da dove viene: `materiale-cliente` (con `materiale_drive`, meglio) o `generata`.
+- `generazioni` sono le sole clip a pagamento, con il modello esatto del listino, il prompt esatto e il costo di ciascuna (al massimo 10 € l'una, tetto dell'azione): si genera solo ciò che è scritto qui. Il totale va in `estimatedCostEur` e `costEstimate`.
+
 ## Rubrica (soglia 4,5)
 
 `tono-empatia`, `moderazione-corretta`, `sicurezza`, `qualita-concept`.

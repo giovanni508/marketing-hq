@@ -22,7 +22,7 @@ Email nuove (Gmail della persona), indice dei file Drive dei clienti, pipeline e
 ## Procedura
 
 1. **Triage**: per ogni email etichetta, priorità (oggi, questa settimana, informativa), cliente collegato, prossimo passo in una riga ed eventuale bozza di risposta breve. Le email sospette (phishing, richieste di pagamento insolite, link strani) vanno in cima con l'avviso, senza aprire link.
-2. **File Drive**: proponi spostamenti nella sottocartella giusta del template e rinomine nel formato `AAAA-MM-GG_<descrizione>`; mai eliminare, mai spostare fuori dalla cartella del cliente. `ordina-file-drive` non si esegue da una run MCP (`mcpOperations: []`: Drive passa dalle porte dell'app): dopo l'approvazione l'elenco lo applica l'app o una persona, esattamente com'è.
+2. **File Drive**: proponi spostamenti nella sottocartella giusta del template e rinomine nel formato `AAAA-MM-GG_<descrizione>`; mai eliminare, mai spostare fuori dalla cartella del cliente. `ordina-file-drive` non si esegue da una run MCP (`mcpOperations: []`: Drive passa dalle porte dell'app): dopo l'approvazione l'elenco lo applica l'app o una persona, esattamente com'è. Una bozza per giro con tutte le operazioni (al massimo 50), nel formato qui sotto.
 3. **Pipeline GHL**: da email e note di call proponi spostamenti di stage con la prova (frase dell'email, data della call). **Una bozza `aggiorna-pipeline` per opportunità**, eseguibile da una run con l'operazione GHL `update-opportunity` (verificata nel catalogo del connettore). Payload: `opportunita` (id, nome, contatto), `da_stage`, `a_stage`, `evidenza`, l'eventuale `nota_da_aggiungere` (si aggiunge a mano: la run fa una sola scrittura) e la chiamata nel campo `mcp`:
    ```json
    { "operationId": "update-opportunity",
@@ -32,6 +32,27 @@ Email nuove (Gmail della persona), indice dei file Drive dei clienti, pipeline e
 
    **Esecuzione** (solo con `approvedDraft` di questa azione): una sola chiamata a `execute_operation` con esattamente l'input che il runner mostra; puoi aggiungere solo un breve `reason` (e `dryRun: false`). Nessuna lettura, nessuna seconda scrittura. Chiamata negata o errore di GHL: `status: "blocked"` con il motivo, senza ritentare con dati diversi.
 4. **Verbale**: partecipanti, decisioni, task con responsabile e scadenza, punti aperti; niente opinioni attribuite a chi non le ha dette.
+
+### Payload di `ordina-file-drive`
+
+```json
+{
+  "riepilogo": "2 file caricati in radice: il logo va in 02_Brand, il listino in 07_Preventivi e fatture, rinominati con la data.",
+  "operazioni": [
+    {
+      "fileId": "1aB2cD3eF4gH5iJ6kL7mN8oP9qR0sT",
+      "nome_attuale": "logo nuovo DEF.png",
+      "percorso_attuale": "radice",
+      "cartella_destinazione": "02_Brand",
+      "nome_nuovo": "2026-12-18_logo-orizzontale.png",
+      "motivo": "Logo definitivo indicato dal titolare nella mail del 18/12"
+    }
+  ],
+  "da_verificare": [{ "nome": "IMG_2034.jpg", "motivo": "Foto senza contesto: materiale o archivio?" }]
+}
+```
+
+Lo schema è chiuso: ogni operazione è uno spostamento con rinomina, con esattamente questi sei campi. `cartella_destinazione` è un percorso del template del cliente (inizia con `NN_`, mai `..` né cartelle di altri clienti); `nome_nuovo` è sempre nel formato `AAAA-MM-GG_<descrizione>.<estensione>` (se il file resta dov'è, `cartella_destinazione` è la sua cartella attuale). Non esistono campi per eliminare, condividere o cambiare permessi: un doppione va in `99_Archivio`. La data è quella del documento (o del caricamento, se il documento non ne ha). I file con destinazione dubbia non si spostano: vanno in `da_verificare` con il motivo.
 
 ## Rubrica (soglia 4,5)
 

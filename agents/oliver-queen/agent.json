@@ -48,7 +48,192 @@
       "name": "Ribilanciamento del budget",
       "description": "Spostamento di budget tra campagne e gruppi con importi esatti.",
       "level": "spend",
-      "connector": "meta-ads"
+      "connector": "meta-ads",
+      "inputSchema": {
+        "type": "object",
+        "description": "Nuovi budget giornalieri esatti per campagne e gruppi Meta: si applicano a mano, esattamente così",
+        "properties": {
+          "periodo_analisi": {
+            "type": "object",
+            "properties": {
+              "da": {
+                "type": "string",
+                "format": "date"
+              },
+              "a": {
+                "type": "string",
+                "format": "date"
+              },
+              "fonte": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "description": "Insight Meta usati"
+              }
+            },
+            "required": ["da", "a", "fonte"],
+            "additionalProperties": false
+          },
+          "modifiche": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "livello": {
+                  "type": "string",
+                  "enum": ["campagna", "gruppo"]
+                },
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 30,
+                  "description": "Id Meta della campagna o del gruppo",
+                  "pattern": "^[0-9]{6,30}$"
+                },
+                "nome": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200
+                },
+                "campagna": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200,
+                  "description": "Campagna di appartenenza (per un gruppo) o la campagna stessa"
+                },
+                "tipo_budget": {
+                  "type": "string",
+                  "const": "giornaliero"
+                },
+                "prima_eur": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 100000
+                },
+                "dopo_eur": {
+                  "type": "number",
+                  "minimum": 1,
+                  "maximum": 100000
+                },
+                "variazione_percentuale": {
+                  "type": "number",
+                  "minimum": -50,
+                  "maximum": 50,
+                  "description": "Entro variazione_budget_max_percentuale delle opzioni"
+                },
+                "in_apprendimento": {
+                  "type": "boolean",
+                  "const": false,
+                  "description": "I gruppi in apprendimento non si toccano"
+                },
+                "metriche": {
+                  "type": "object",
+                  "properties": {
+                    "periodo": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 100
+                    },
+                    "spesa_eur": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 1000000
+                    },
+                    "risultati": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 1000000
+                    },
+                    "cpa_eur": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 100000
+                    }
+                  },
+                  "required": ["periodo", "spesa_eur", "risultati"],
+                  "additionalProperties": false
+                },
+                "motivo": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 500
+                }
+              },
+              "required": [
+                "livello",
+                "id",
+                "nome",
+                "campagna",
+                "tipo_budget",
+                "prima_eur",
+                "dopo_eur",
+                "variazione_percentuale",
+                "in_apprendimento",
+                "metriche",
+                "motivo"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 20
+          },
+          "variazione_netta_giornaliera_eur": {
+            "type": "number",
+            "minimum": -100000,
+            "maximum": 100000,
+            "description": "Somma di dopo − prima, calcolata in codice"
+          },
+          "budget_mensile": {
+            "type": "object",
+            "properties": {
+              "tetto_eur": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 10000000
+              },
+              "speso_eur": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 10000000
+              },
+              "proiezione_eur": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 10000000,
+                "description": "Spesa a fine mese con i nuovi budget, calcolata in codice"
+              }
+            },
+            "required": ["tetto_eur", "speso_eur", "proiezione_eur"],
+            "additionalProperties": false
+          },
+          "effetto_atteso": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600,
+            "description": "Ipotesi dichiarata come tale, senza numeri inventati"
+          },
+          "istruzioni_operatore": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 400
+            },
+            "minItems": 1,
+            "maxItems": 20,
+            "description": "Passi in Gestione inserzioni per applicare i nuovi budget, uno per riga"
+          }
+        },
+        "required": [
+          "periodo_analisi",
+          "modifiche",
+          "variazione_netta_giornaliera_eur",
+          "budget_mensile",
+          "effetto_atteso",
+          "istruzioni_operatore"
+        ],
+        "additionalProperties": false
+      }
     },
     {
       "id": "pausa-annunci",

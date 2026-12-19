@@ -52,7 +52,102 @@
       "description": "Sposta e rinomina file secondo il template; mai eliminare. Non si esegue da una run MCP: Drive passa dalle porte dell’app (DriveClient) o da una persona.",
       "level": "action",
       "connector": "google-drive",
-      "mcpOperations": []
+      "mcpOperations": [],
+      "inputSchema": {
+        "type": "object",
+        "description": "Ordinamento dei file Drive del cliente: si applica esattamente com’è approvato",
+        "properties": {
+          "riepilogo": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600,
+            "description": "Quanti file, da dove a dove e perché, in una o due frasi"
+          },
+          "operazioni": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "fileId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 200,
+                  "description": "Id del file su Google Drive",
+                  "pattern": "^[A-Za-z0-9_-]{10,200}$"
+                },
+                "nome_attuale": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 255
+                },
+                "percorso_attuale": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 500,
+                  "description": "Cartella attuale dentro la cartella del cliente (\"radice\" se è in cima)",
+                  "pattern": "^(?![/\\\\])(?!.*\\.\\.)"
+                },
+                "cartella_destinazione": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300,
+                  "description": "Sottocartella del template cartelle del cliente (es. \"02_Brand\")",
+                  "pattern": "^[0-9]{2}_[^/\\\\]+(/[^/\\\\.][^/\\\\]*)*$"
+                },
+                "nome_nuovo": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 255,
+                  "description": "Nome finale nel formato AAAA-MM-GG_<descrizione>, estensione compresa",
+                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}_[^/\\\\]+$"
+                },
+                "motivo": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300
+                }
+              },
+              "required": [
+                "fileId",
+                "nome_attuale",
+                "percorso_attuale",
+                "cartella_destinazione",
+                "nome_nuovo",
+                "motivo"
+              ],
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 50,
+            "description": "Solo spostamenti e rinomine dentro la cartella del cliente: nessuna eliminazione, nessuna condivisione"
+          },
+          "da_verificare": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "nome": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 255
+                },
+                "motivo": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300
+                }
+              },
+              "required": ["nome", "motivo"],
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 50,
+            "description": "File che non tocchi perché la destinazione è dubbia: decide una persona"
+          }
+        },
+        "required": ["riepilogo", "operazioni"],
+        "additionalProperties": false
+      }
     },
     {
       "id": "aggiorna-pipeline",

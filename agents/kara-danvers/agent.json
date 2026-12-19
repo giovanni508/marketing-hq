@@ -100,7 +100,97 @@
       "level": "action",
       "connector": "meta-ads",
       "mcpTool": "meta_ads_write",
-      "mcpOperations": []
+      "mcpOperations": [],
+      "inputSchema": {
+        "type": "object",
+        "description": "Moderazione manuale di un commento da Meta Business Suite",
+        "properties": {
+          "commento": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100,
+                "description": "Id del commento su Meta",
+                "pattern": "^[A-Za-z0-9_.:-]+$"
+              },
+              "piattaforma": {
+                "type": "string",
+                "enum": ["facebook", "instagram"]
+              },
+              "post": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "description": "Post o reel su cui è scritto"
+              },
+              "autore": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100,
+                "description": "Nome pubblico"
+              },
+              "estratto": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500,
+                "description": "Testo del commento (con i dati personali oscurati)"
+              }
+            },
+            "required": ["id", "piattaforma", "post", "estratto"],
+            "additionalProperties": false
+          },
+          "azione": {
+            "type": "string",
+            "enum": ["nascondi", "elimina"],
+            "description": "\"nascondi\" è la preferita; \"elimina\" solo per regola del cliente"
+          },
+          "categoria": {
+            "type": "string",
+            "enum": ["spam", "truffa", "offesa", "dati-personali-esposti"],
+            "description": "Le critiche legittime non si moderano: si rispondono"
+          },
+          "motivazione": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "regola_cliente": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "description": "Regola del cliente che chiede l’eliminazione (obbligatoria con \"elimina\")"
+          },
+          "istruzioni_operatore": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 400
+            },
+            "minItems": 1,
+            "maxItems": 10,
+            "description": "Passi numerati per chi esegue a mano, nell’ordine, con dove cliccare e cosa incollare"
+          }
+        },
+        "required": ["commento", "azione", "categoria", "motivazione", "istruzioni_operatore"],
+        "additionalProperties": false,
+        "if": {
+          "properties": {
+            "azione": {
+              "const": "elimina"
+            }
+          },
+          "required": ["azione"]
+        },
+        "then": {
+          "properties": {
+            "regola_cliente": true
+          },
+          "required": ["regola_cliente"]
+        }
+      }
     },
     {
       "id": "concept-reel",
@@ -119,6 +209,219 @@
         "service": "muapi",
         "unit": "video_second",
         "maxEur": 10
+      },
+      "inputSchema": {
+        "type": "object",
+        "description": "Produzione di un reel del piano approvato dal cliente: script, scene e generazioni video a pagamento",
+        "properties": {
+          "socialPlanId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "Piano editoriale approvato dal cliente",
+            "pattern": "^[A-Za-z0-9_.:-]+$"
+          },
+          "itemRef": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "Uscita del piano a cui appartiene il reel",
+            "pattern": "^[A-Za-z0-9_.:-]+$"
+          },
+          "data_pubblicazione": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Data e ora del piano (ISO 8601)"
+          },
+          "concept": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 600,
+            "description": "Concept approvato nel piano"
+          },
+          "durata_secondi": {
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 90
+          },
+          "formato": {
+            "type": "string",
+            "const": "1080x1920",
+            "description": "Reel verticale 9:16"
+          },
+          "hook": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Cosa si vede e si legge nei primi 2 secondi"
+          },
+          "scene": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "numero": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 30
+                },
+                "durata_secondi": {
+                  "type": "number",
+                  "minimum": 0.5,
+                  "maximum": 30
+                },
+                "inquadratura": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 300
+                },
+                "azione": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 500
+                },
+                "testo_a_schermo": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 120
+                },
+                "fonte": {
+                  "type": "string",
+                  "enum": ["materiale-cliente", "generata"]
+                },
+                "materiale_drive": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 500,
+                  "description": "File su Drive: percorso logico \"drive://<cartella>/<file>\" o link Google Drive",
+                  "pattern": "^(drive://[0-9]{2}_|https://(drive|docs)\\.google\\.com/)\\S"
+                }
+              },
+              "required": ["numero", "durata_secondi", "inquadratura", "azione", "fonte"],
+              "additionalProperties": false,
+              "if": {
+                "properties": {
+                  "fonte": {
+                    "const": "materiale-cliente"
+                  }
+                },
+                "required": ["fonte"]
+              },
+              "then": {
+                "properties": {
+                  "materiale_drive": true
+                },
+                "required": ["materiale_drive"]
+              }
+            },
+            "minItems": 1,
+            "maxItems": 30
+          },
+          "voce_fuori_campo": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "description": "Testo da passare a Dinah Lance, se serve"
+          },
+          "audio": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Musica o audio di tendenza, con la licenza d’uso"
+          },
+          "sottotitoli": {
+            "type": "boolean",
+            "const": true,
+            "description": "Sempre presenti"
+          },
+          "montaggio": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 300
+            },
+            "minItems": 1,
+            "maxItems": 20,
+            "description": "Piano di montaggio, un passo per riga"
+          },
+          "servizio": {
+            "type": "string",
+            "enum": ["muapi", "higgsfield"],
+            "description": "Connettore che genera e addebita"
+          },
+          "generazioni": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "scena": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 30
+                },
+                "modello": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100,
+                  "description": "Modello esatto del listino (es. \"flux-kontext-pro-t2i\"): mai \"migliore disponibile\"",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+                },
+                "prompt": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 2000,
+                  "description": "Prompt esatto della generazione"
+                },
+                "durata_secondi": {
+                  "type": "number",
+                  "minimum": 1,
+                  "maximum": 15
+                },
+                "immagine_di_partenza": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 500,
+                  "description": "File su Drive: percorso logico \"drive://<cartella>/<file>\" o link Google Drive",
+                  "pattern": "^(drive://[0-9]{2}_|https://(drive|docs)\\.google\\.com/)\\S"
+                },
+                "costo_stimato_eur": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 10
+                }
+              },
+              "required": ["scena", "modello", "prompt", "durata_secondi", "costo_stimato_eur"],
+              "additionalProperties": false
+            },
+            "minItems": 1,
+            "maxItems": 10,
+            "description": "Le sole generazioni a pagamento: una per clip"
+          },
+          "fonte_prezzi": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "description": "Da dove vengono i prezzi unitari (listino @hq/costs con data, o preventivo del tool)"
+          }
+        },
+        "required": [
+          "socialPlanId",
+          "itemRef",
+          "data_pubblicazione",
+          "concept",
+          "durata_secondi",
+          "formato",
+          "hook",
+          "scene",
+          "audio",
+          "sottotitoli",
+          "montaggio",
+          "servizio",
+          "generazioni",
+          "fonte_prezzi"
+        ],
+        "additionalProperties": false
       }
     },
     {

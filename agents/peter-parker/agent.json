@@ -68,7 +68,174 @@
       "level": "action",
       "connector": "google-business",
       "publishes": true,
-      "mcpOperations": []
+      "mcpOperations": [],
+      "inputSchema": {
+        "type": "object",
+        "description": "Post sulla scheda Google Business Profile del cliente, pubblicato a mano dopo l’ok del Capo",
+        "properties": {
+          "scheda": {
+            "type": "object",
+            "properties": {
+              "nome": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "description": "Nome dell’attività sulla scheda Google del cliente"
+              },
+              "link": {
+                "type": "string",
+                "format": "uri",
+                "maxLength": 500,
+                "pattern": "^https://"
+              }
+            },
+            "required": ["nome"],
+            "additionalProperties": false
+          },
+          "tipo": {
+            "type": "string",
+            "enum": ["novita", "offerta", "evento"]
+          },
+          "testo": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1500,
+            "description": "Testo definitivo (ideale 150–300 caratteri)"
+          },
+          "cta": {
+            "type": "object",
+            "description": "Pulsante del post: con CALL nessun link, con gli altri il link è obbligatorio",
+            "properties": {
+              "tipo": {
+                "type": "string",
+                "enum": ["BOOK", "ORDER", "SHOP", "LEARN_MORE", "SIGN_UP", "CALL"]
+              },
+              "url": {
+                "type": "string",
+                "format": "uri",
+                "maxLength": 500,
+                "pattern": "^https://"
+              }
+            },
+            "required": ["tipo"],
+            "additionalProperties": false,
+            "if": {
+              "properties": {
+                "tipo": {
+                  "const": "CALL"
+                }
+              },
+              "required": ["tipo"]
+            },
+            "then": {
+              "not": {
+                "properties": {
+                  "url": true
+                },
+                "required": ["url"]
+              }
+            },
+            "else": {
+              "properties": {
+                "url": true
+              },
+              "required": ["url"]
+            }
+          },
+          "immagine": {
+            "type": "object",
+            "properties": {
+              "file": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500,
+                "description": "File su Drive: percorso logico \"drive://<cartella>/<file>\" o link Google Drive",
+                "pattern": "^(drive://[0-9]{2}_|https://(drive|docs)\\.google\\.com/)\\S"
+              },
+              "descrizione": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "description": "Cosa mostra, per chi approva"
+              }
+            },
+            "required": ["file", "descrizione"],
+            "additionalProperties": false
+          },
+          "periodo": {
+            "type": "object",
+            "description": "Obbligatorio per offerte ed eventi, assente per le novità",
+            "properties": {
+              "titolo": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 58
+              },
+              "inizio": {
+                "type": "string",
+                "format": "date"
+              },
+              "fine": {
+                "type": "string",
+                "format": "date"
+              },
+              "codice_offerta": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 50
+              },
+              "condizioni": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              }
+            },
+            "required": ["titolo", "inizio", "fine"],
+            "additionalProperties": false
+          },
+          "fonte": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300,
+            "description": "Da dove vengono l’informazione o l’offerta (listino, scheda cliente)"
+          },
+          "istruzioni_operatore": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 400
+            },
+            "minItems": 1,
+            "maxItems": 10,
+            "description": "Passi numerati per chi esegue a mano, nell’ordine, con dove cliccare e cosa incollare"
+          }
+        },
+        "required": ["scheda", "tipo", "testo", "cta", "immagine", "fonte", "istruzioni_operatore"],
+        "additionalProperties": false,
+        "if": {
+          "properties": {
+            "tipo": {
+              "enum": ["offerta", "evento"]
+            }
+          },
+          "required": ["tipo"]
+        },
+        "then": {
+          "properties": {
+            "periodo": true
+          },
+          "required": ["periodo"]
+        },
+        "else": {
+          "not": {
+            "properties": {
+              "periodo": true
+            },
+            "required": ["periodo"]
+          }
+        }
+      }
     }
   ],
   "automations": [
