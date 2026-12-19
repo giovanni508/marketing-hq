@@ -34,13 +34,14 @@ const ATTIVE_ONDATA_3 = [
   'nick-fury.onboarding-cliente',
 ].sort();
 
-/** Attive ma spente di default: la run non ha ancora una fonte dei dati (DM, commenti, Gmail, export GHL). */
-const SPENTE_DI_DEFAULT = [
-  'kara-danvers.messaggi-diretti',
-  'kara-danvers.report-community',
-  'barry-allen.triage-inbox',
-  'giovanni.audit-account',
-];
+/**
+ * Attive ma spente di default: la run non ha ancora una fonte dei dati (DM e commenti: il connettore Meta non li
+ * legge). Triage di Nina (letture Gmail sulla casella della proprietaria) e audit di Bruno (letture GHL GET con la
+ * guardia) sono accesi di default dalla chiusura della Fase 1 (decisioni 129 e 130).
+ */
+const SPENTE_DI_DEFAULT = ['kara-danvers.messaggi-diretti', 'kara-danvers.report-community'];
+/** Accese di default dalla chiusura della Fase 1: la fonte dei dati ora esiste. */
+const ACCESE_ALLA_CHIUSURA = ['barry-allen.triage-inbox', 'giovanni.audit-account'];
 
 const promptOf = (slug: string) => readFileSync(join(AGENTS_DIR, slug, 'prompt.md'), 'utf8');
 const manifestOf = (slug: string) =>
@@ -124,6 +125,10 @@ describe('Terza ondata: perimetro di Fase 1', () => {
         expect(a.defaultEnabled, a.id).toBe(!SPENTE_DI_DEFAULT.includes(a.id));
     const triage = manifestOf('barry-allen').automations.find((a) => a.id === 'barry-allen.triage-inbox');
     expect(triage?.scope).toBe('workspace');
+    for (const id of ACCESE_ALLA_CHIUSURA) {
+      const [slug] = id.split('.') as [string];
+      expect(manifestOf(slug).automations.find((a) => a.id === id)?.defaultEnabled, id).toBe(true);
+    }
     for (const id of SPENTE_DI_DEFAULT) {
       const [slug] = id.split('.') as [string];
       expect(promptOf(slug), id).toMatch(/spenta di default/);
@@ -141,7 +146,9 @@ describe('Terza ondata: perimetro di Fase 1', () => {
   it('requires.mcp: solo i connettori del catalogo; cartelle di output nel template', () => {
     const req = (slug: string) => manifestOf(slug).requires;
     expect(req('kara-danvers').mcp).toEqual(['meta-ads']);
-    expect(req('dinah-lance').mcp).toEqual(['elevenlabs']);
+    // ElevenLabs facoltativo (decisione 132): la configurazione dell'agente vocale (#38) non lo usa
+    expect(req('dinah-lance').mcp).toEqual([]);
+    expect(req('dinah-lance').optionalMcp).toContain('elevenlabs');
     expect(req('oliver-queen').mcp).toEqual(['meta-ads']);
     expect(req('barry-allen').mcp).toEqual(['gmail']);
     expect(req('giovanni').mcp).toEqual(['ghl']);

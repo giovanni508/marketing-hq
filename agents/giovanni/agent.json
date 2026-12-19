@@ -1140,7 +1140,7 @@
       "outputFolder": "06_Report",
       "options": {},
       "phase1": "active",
-      "defaultEnabled": false
+      "defaultEnabled": true
     }
   ],
   "eval": {
