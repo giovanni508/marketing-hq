@@ -9,7 +9,8 @@
 --   morbido; original_payload = l'originale dell'agente, fissato dal DB alla prima modifica (non falsificabile).
 --   Vale anche per "Salva e approva" (decisione edited).
 -- * update_draft_payload: aggiornamento atomico con controllo di concorrenza facoltativo (updated_at atteso, al
---   millisecondo): nessuna riga se la bozza non è più in attesa o è cambiata nel frattempo.
+--   millisecondo): nessuna riga se la bozza non è più in attesa o è cambiata nel frattempo; il lock morbido (prenderlo,
+--   rinnovarlo, lasciarlo) non cambia updated_at delle bozze.
 -- =============================================================================
 
 create or replace function private.drafts_guard() returns trigger
@@ -138,6 +139,27 @@ begin
 end;
 $$;
 
+-- updated_at delle bozze: cambia solo se cambia qualcosa oltre al lock morbido. lock_draft e unlock_draft (anche i
+-- rinnovi del lock di chi sta modificando) non rendono "cambiata" la bozza che una persona ha aperto: il controllo di
+-- concorrenza di update_draft_payload scatta solo per contenuto, stato ed esecuzione.
+create function private.drafts_set_updated_at() returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  -- requires_capo è generata (in un trigger BEFORE vale null in new): deriva da level e is_publication, confrontati
+  if (to_jsonb(new) - array['locked_by', 'locked_until', 'updated_at', 'requires_capo'])
+     is distinct from (to_jsonb(old) - array['locked_by', 'locked_until', 'updated_at', 'requires_capo']) then
+    new.updated_at := now();
+  else
+    new.updated_at := old.updated_at;
+  end if;
+  return new;
+end;
+$$;
+drop trigger set_updated_at on public.drafts;
+create trigger set_updated_at before update on public.drafts
+  for each row execute function private.drafts_set_updated_at();
 
 create function public.update_draft_payload(
   p_draft_id uuid,

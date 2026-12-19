@@ -129,6 +129,24 @@ describe('DraftRepository.updatePayload: chi può salvare', () => {
     ).toMatchObject({ testo: 'Seconda' });
   });
 
+  it('concorrenza: il proprio lock (e i rinnovi) non rendono "cambiata" la bozza aperta; una modifica altrui sì', async () => {
+    const d = await pending(smsPayload());
+    const locked = await w.manager.drafts.lock(d.id, 90);
+    await w.manager.drafts.lock(d.id, 90); // rinnovo
+    expect(locked.updatedAt).toBe(d.updatedAt);
+    const saved = await w.manager.drafts.updatePayload(d.id, smsPayload('Con il lock'), {
+      expectedUpdatedAt: d.updatedAt,
+    });
+    expect(saved.payload).toMatchObject({ testo: 'Con il lock' });
+    await w.manager.drafts.unlock(d.id);
+    // il Capo aveva aperto la bozza prima del salvataggio del Manager: il suo salvataggio non la sovrascrive
+    expect(
+      await errorOf(
+        w.capo.drafts.updatePayload(d.id, smsPayload('Capo'), { expectedUpdatedAt: d.updatedAt }),
+      ),
+    ).toMatch(/cambiata nel frattempo/);
+  });
+
   it('una bozza decisa non si modifica più', async () => {
     const d = await pending(smsPayload());
     await w.capo.drafts.decide(d.id, { status: 'rejected', reason: 'no' });
