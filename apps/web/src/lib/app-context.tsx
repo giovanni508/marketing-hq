@@ -78,6 +78,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [ds],
   );
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `attempt` rilancia il caricamento dopo "Riprova"
   useEffect(() => {
     let off = false;
     setLoadError(null);

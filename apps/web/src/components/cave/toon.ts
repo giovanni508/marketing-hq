@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /**
  * Materiali del contratto 3D (assets/3d/README.md, v2).
@@ -11,7 +12,7 @@ import * as THREE from 'three';
  *  - `unlit`: `MeshBasicMaterial` (occhi, bocca, neon).
  *  - `screen`: `MeshBasicMaterial` con la texture dell'app (canvas) o quella del GLB.
  *  - `additive`: coni di luce e foschia (`MeshBasicMaterial` additivo, alpha nel colore di vertice).
- *  - `outline`: contorno a guscio già nel GLB (`BackSide`), non se ne aggiunge un secondo.
+ *  - `outline`: contorno a guscio già nel GLB (`FrontSide`: il guscio è già invertito), non se ne aggiunge un secondo.
  * Le normali personalizzate del GLB non si ricalcolano mai.
  */
 
@@ -220,9 +221,11 @@ export function convertMaterials(root: THREE.Object3D, opts: ConvertOptions): Co
         m = createAdditiveMaterial(old.color, x.intensity ?? 0.5);
         break;
       case 'outline':
+        // il guscio nel GLB ha già il verso dei triangoli invertito: in three si disegna con FrontSide
+        // (con BackSide il contorno copre il personaggio; verificato a schermo)
         m = new THREE.MeshBasicMaterial({
           color: srgb(x.base_hex, old.color),
-          side: THREE.BackSide,
+          side: THREE.FrontSide,
           toneMapped: false,
           fog: false,
         });
@@ -258,4 +261,40 @@ export function convertMaterials(root: THREE.Object3D, opts: ConvertOptions): Co
 
 export function disposeAll(list: THREE.Material[]) {
   for (const m of list) m.dispose();
+}
+
+/**
+ * Unisce le mesh statiche che condividono lo stesso materiale (una draw call per materiale invece di una per primitiva).
+ * Si lasciano separate le mesh dei materiali elencati in `keep` (schermi, neon e FX per postazione, che l'app anima).
+ * Le normali personalizzate si copiano così come sono.
+ */
+export function mergeStatic(root: THREE.Object3D, keep: (materialName: string) => boolean): number {
+  root.updateMatrixWorld(true);
+  const groups = new Map<string, { mat: THREE.Material; geos: THREE.BufferGeometry[]; order: number }>();
+  const used: THREE.Mesh[] = [];
+  root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || (m as THREE.SkinnedMesh).isSkinnedMesh || Array.isArray(m.material)) return;
+    if (keep(m.material.name) || m.morphTargetDictionary) return;
+    const g = m.geometry.clone();
+    g.applyMatrix4(m.matrixWorld);
+    const sig = `${m.material.uuid}|${Object.keys(g.attributes).sort().join(',')}|${g.index ? 'i' : 'n'}`;
+    const entry = groups.get(sig) ?? { mat: m.material, geos: [], order: m.renderOrder };
+    entry.geos.push(g);
+    groups.set(sig, entry);
+    used.push(m);
+  });
+  for (const m of used) m.removeFromParent();
+  let merged = 0;
+  for (const [sig, { mat, geos, order }] of groups) {
+    const g = mergeGeometries(geos, false);
+    for (const x of geos) x.dispose();
+    if (!g) continue;
+    const mesh = new THREE.Mesh(g, mat);
+    mesh.name = `merged_${sig.split('|')[0]?.slice(0, 6)}_${mat.name}`;
+    mesh.renderOrder = order;
+    root.add(mesh);
+    merged++;
+  }
+  return merged;
 }

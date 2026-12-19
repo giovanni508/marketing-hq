@@ -1,37 +1,40 @@
 'use client';
 
-import { Html, Outlines, PerformanceMonitor, Sparkles, useAnimations, useGLTF } from '@react-three/drei';
+import { Html, PerformanceMonitor, Sparkles, useGLTF } from '@react-three/drei';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Component, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
+import stationMap from '@/data/generated/stations.json' with { type: 'json' };
 import type { AgentAnimState, AgentStation, WallMetrics } from '@/data/types';
 import { useAssetExists } from '@/lib/hooks';
-import { buildSlots, RING_RADIUS, type Slot } from './layout';
+import { GlbAgent } from './agent-glb';
+import {
+  createLiveScreen,
+  type LiveScreen,
+  paintArchive,
+  paintConsole,
+  paintConsoleSide,
+  paintKpiWall,
+  paintMaps,
+  paintStation,
+  quadAspect,
+} from './screens';
+import { convertMaterials, createToonMaterial, disposeAll, mergeStatic } from './toon';
 
 /**
- * Caverna 3D (React Three Fiber).
- * Punti di aggancio per il lavoro di Blender:
- *  - `public/models/cave.glb`: ambiente; se contiene nodi `station_<slug>` (es. `station_tony-stark`) la postazione si posiziona lì,
- *    altrimenti sull'anello procedurale. Il nodo `console` e i nodi `screen_*` sono facoltativi.
+ * Caverna 3D (React Three Fiber) sul contratto di assets/3d/README.md:
+ *  - `public/models/cave.glb`: ambiente con postazioni `station_01…24`, ancore `anchor_station_XX`, schermi `screen_*`,
+ *    FX additivi e neon. Lo slug dell'agente → numero postazione viene da `assets/3d/shared/stations.json`
+ *    (copiato da `pnpm --filter @hq/web sync-assets`).
  *  - `public/models/agents/<slug>.glb`: personaggio con clip `idle`, `working`, `talking`, `waiting`, `celebrate`, `error`.
- *    Se il file non c'è, si usa il segnaposto chibi procedurale.
- * Materiali: `MeshToonMaterial` a 3 toni + contorno a inchiostro (inverted hull).
+ *    Senza GLB (tutti tranne Kai/Tony Stark) resta il segnaposto chibi.
+ * Nessuna luce dinamica: i materiali toon calcolano la luce "disegnata" nello shader.
  */
 
-const INK = '#04060a';
-
-function useToonGradient() {
-  const tex = useMemo(() => {
-    const t = new THREE.DataTexture(new Uint8Array([70, 160, 255]), 3, 1, THREE.RedFormat);
-    t.minFilter = THREE.NearestFilter;
-    t.magFilter = THREE.NearestFilter;
-    t.needsUpdate = true;
-    return t;
-  }, []);
-  useEffect(() => () => tex.dispose(), [tex]);
-  return tex;
-}
+type StationNumbers = Record<string, { n: string; color: string; label: string }>;
+const NUMBERS = stationMap as StationNumbers;
+const FOG = '#161A33';
 
 interface SceneProps {
   stations: AgentStation[];
@@ -45,16 +48,34 @@ interface SceneProps {
   onLost?: () => void;
 }
 
+class Boundary extends Component<{ onError: () => void; children: ReactNode }, { failed: boolean }> {
+  override state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  override componentDidCatch() {
+    this.props.onError();
+  }
+  override render() {
+    return this.state.failed ? null : this.props.children;
+  }
+}
+
 export default function CaveScene(props: SceneProps) {
   return (
     // `isolate`: le etichette HTML (drei Html, z-index fino a 20) restano in questo contesto di
     // impilamento, sotto la consolle, la scheda della postazione e l'intestazione fissa.
+    // `flat`: nessun tone mapping, i colori restano quelli dei materiali toon di Blender.
     <Canvas
       className="!absolute inset-0 isolate"
-      dpr={[1, 1.6]}
-      camera={{ fov: 42, position: [0, 9, 17], near: 0.1, far: 80 }}
+      dpr={[1, 1.5]}
+      flat
+      camera={{ fov: 49, position: [0, 7.6, 15.5], near: 0.3, far: 70 }}
       gl={{ antialias: true, powerPreference: 'high-performance' }}
-      onCreated={({ gl }) => {
+      onCreated={({ gl, scene }) => {
+        const w = window as unknown as { __hqGl?: THREE.WebGLRenderer; __hqScene?: THREE.Scene };
+        w.__hqGl = gl;
+        w.__hqScene = scene;
         gl.domElement.addEventListener('webglcontextlost', (e) => {
           e.preventDefault();
           props.onLost?.();
@@ -63,89 +84,56 @@ export default function CaveScene(props: SceneProps) {
       onPointerMissed={() => props.onSelect(null)}
     >
       {props.onSlow ? <PerformanceMonitor flipflops={3} onFallback={props.onSlow} /> : null}
-      <Content {...props} />
+      <color attach="background" args={['#0a0c1c']} />
+      <fogExp2 attach="fog" args={[FOG, 0.012]} />
+      <CameraRig {...props} />
+      <Boundary onError={() => props.onLost?.()}>
+        <Suspense fallback={null}>
+          <CaveWorld {...props} />
+        </Suspense>
+      </Boundary>
     </Canvas>
   );
 }
 
-function Content({ stations, offForClient, approvals, selected, onSelect, wall }: SceneProps) {
-  const grad = useToonGradient();
-  const slots = useMemo(() => buildSlots(stations), [stations]);
-  const caveGlb = useAssetExists('/models/cave.glb');
-  const [anchors, setAnchors] = useState<Record<string, { x: number; z: number; rotY: number }>>({});
-  const sel = slots.find((s) => s.slug === selected) ?? null;
-  const selAnchor = sel ? (anchors[sel.slug] ?? { x: sel.x, z: sel.z, rotY: -sel.angle }) : null;
-
-  return (
-    <>
-      <color attach="background" args={['#070a0e']} />
-      <fog attach="fog" args={['#070a0e', 16, 40]} />
-      <ambientLight intensity={0.7} />
-      <hemisphereLight args={['#6f8fb8', '#0b0f14', 0.55]} />
-      <directionalLight position={[6, 12, 8]} intensity={1.25} />
-      <CameraRig target={selAnchor} />
-      {caveGlb ? (
-        <Suspense fallback={null}>
-          <CaveGlb grad={grad} onAnchors={setAnchors} />
-        </Suspense>
-      ) : (
-        <ProceduralCave grad={grad} />
-      )}
-      <Wall wall={wall} />
-      <ConsoleCore grad={grad} approvals={approvals} />
-      {slots.map((slot) => {
-        const st = stations.find((s) => s.entry.slug === slot.slug) as AgentStation;
-        const a = anchors[slot.slug];
-        return (
-          <Station
-            key={slot.slug}
-            slot={slot}
-            station={st}
-            grad={grad}
-            x={a?.x ?? slot.x}
-            z={a?.z ?? slot.z}
-            rotY={a?.rotY ?? -slot.angle}
-            off={!st.available || offForClient.includes(slot.slug)}
-            offClient={offForClient.includes(slot.slug)}
-            selected={selected === slot.slug}
-            onSelect={onSelect}
-          />
-        );
-      })}
-      <Sparkles
-        count={70}
-        scale={[20, 7, 20]}
-        size={2.2}
-        speed={0.25}
-        opacity={0.5}
-        color="#f1b855"
-        position={[0, 3, 0]}
-      />
-    </>
-  );
-}
-
 // ------------------------------------------------------------ camera
-const OVERVIEW = { pos: new THREE.Vector3(0, 7.4, 13.2), look: new THREE.Vector3(0, 1.5, -3.2) };
+const OVERVIEW = { pos: new THREE.Vector3(0, 5.4, 11.2), look: new THREE.Vector3(0, 1.5, -5) };
+type Pose = { pos: THREE.Vector3; fwd: THREE.Vector3 };
+/** Posizioni delle ancore nel mondo, condivise tra scena e camera. */
+const anchorPoses = new Map<string, Pose>();
 
-function CameraRig({ target }: { target: { x: number; z: number; rotY: number } | null }) {
-  const { camera, pointer } = useThree();
+function CameraRig({ selected }: SceneProps) {
+  const { camera, pointer, size } = useThree();
   const look = useRef(OVERVIEW.look.clone());
   const desiredPos = useMemo(() => new THREE.Vector3(), []);
   const desiredLook = useMemo(() => new THREE.Vector3(), []);
+  const right = useMemo(() => new THREE.Vector3(), []);
   useFrame((_, dt) => {
-    if (target) {
-      // la camera si mette davanti all'agente, tra l'agente e il centro, un po' in alto
-      const fx = Math.sin(target.rotY);
-      const fz = Math.cos(target.rotY);
-      desiredPos.set(target.x + fx * 4.2 + fz * 1.7, 3.3, target.z + fz * 4.2 - fx * 1.7);
-      desiredLook.set(target.x, 1.25, target.z);
+    const cam = camera as THREE.PerspectiveCamera;
+    // campo orizzontale almeno come un 16:9: sugli schermi più quadrati si allarga il verticale
+    const fov =
+      2 * Math.atan(Math.tan((49 * Math.PI) / 360) * Math.max(1, 1.78 / (size.width / size.height)) ** 0.6);
+    const f = (fov * 180) / Math.PI;
+    if (Math.abs(cam.fov - f) > 0.01) {
+      cam.fov = f;
+      cam.updateProjectionMatrix();
+    }
+    const pose = selected ? anchorPoses.get(selected) : undefined;
+    if (pose) {
+      // davanti alla postazione, verso il centro; il personaggio resta nella metà sinistra (la scheda sta in alto a destra)
+      desiredPos.copy(pose.pos).addScaledVector(pose.fwd, 3.5);
+      desiredPos.y = 2.3;
+      desiredLook.copy(pose.pos);
+      desiredLook.y = -0.05;
+      right.set(pose.fwd.z, 0, -pose.fwd.x).normalize();
+      desiredLook.addScaledVector(right, 1.15);
     } else {
       desiredPos.copy(OVERVIEW.pos);
       desiredLook.copy(OVERVIEW.look);
     }
-    desiredPos.x += pointer.x * 0.7;
-    desiredPos.y += pointer.y * 0.3;
+    const par = pose ? 0.25 : 0.6;
+    desiredPos.x += pointer.x * par;
+    desiredPos.y += pointer.y * par * 0.4;
     const k = 2.6;
     camera.position.x = THREE.MathUtils.damp(camera.position.x, desiredPos.x, k, dt);
     camera.position.y = THREE.MathUtils.damp(camera.position.y, desiredPos.y, k, dt);
@@ -158,334 +146,270 @@ function CameraRig({ target }: { target: { x: number; z: number; rotY: number } 
   return null;
 }
 
-// ------------------------------------------------------------ ambiente
-function ProceduralCave({ grad }: { grad: THREE.Texture }) {
-  return (
-    <group>
-      <mesh rotation-x={-Math.PI / 2} position-y={-0.02}>
-        <circleGeometry args={[12.5, 64]} />
-        <meshToonMaterial color="#121a24" gradientMap={grad} />
-      </mesh>
-      <mesh rotation-x={-Math.PI / 2} position-y={0.005}>
-        <ringGeometry args={[RING_RADIUS - 1.5, RING_RADIUS + 1.5, 96]} />
-        <meshToonMaterial color="#17212c" gradientMap={grad} />
-      </mesh>
-      {[RING_RADIUS - 1.5, RING_RADIUS + 1.5, 3.2].map((r) => (
-        <mesh key={r} rotation-x={-Math.PI / 2} position-y={0.012}>
-          <torusGeometry args={[r, 0.035, 6, 128]} />
-          <meshBasicMaterial color="#f1b855" transparent opacity={0.35} />
-        </mesh>
-      ))}
-      {/* parete di roccia dietro la parete schermi */}
-      <mesh position={[0, 4, -14.5]}>
-        <boxGeometry args={[34, 12, 1]} />
-        <meshToonMaterial color="#0f161f" gradientMap={grad} />
-      </mesh>
-      {[-1, 1].map((s) => (
-        <mesh key={s} position={[s * 15, 3.5, -4]} rotation-y={s * -0.6}>
-          <boxGeometry args={[1.2, 9, 22]} />
-          <meshToonMaterial color="#0c121a" gradientMap={grad} />
-        </mesh>
-      ))}
-    </group>
-  );
+// ------------------------------------------------------------ mondo
+interface ScreenSet {
+  kpi: LiveScreen | null;
+  console: LiveScreen | null;
+  left: LiveScreen | null;
+  right: LiveScreen | null;
+  maps: LiveScreen | null;
+  mapsWall: LiveScreen | null;
+  archive: LiveScreen | null;
+  station: Map<string, LiveScreen>;
 }
 
-function CaveGlb({
-  grad,
-  onAnchors,
-}: {
-  grad: THREE.Texture;
-  onAnchors: (a: Record<string, { x: number; z: number; rotY: number }>) => void;
-}) {
+function CaveWorld(props: SceneProps) {
+  const { stations, offForClient, approvals, selected, onSelect, wall } = props;
   const gltf = useGLTF('/models/cave.glb');
-  const scene = useMemo(() => toonify(cloneSkinned(gltf.scene), grad, false), [gltf.scene, grad]);
-  useEffect(() => () => disposeToon(scene), [scene]);
-  useEffect(() => {
-    const out: Record<string, { x: number; z: number; rotY: number }> = {};
+  const cave = useMemo(() => {
+    const scene = cloneSkinned(gltf.scene);
+    const conv = convertMaterials(scene, { space: 'world' });
+    // schermi, neon e FX delle postazioni restano separati (l'app li anima); il resto si unisce per materiale
+    const dynamic = (n: string) =>
+      n.startsWith('screen_') || n.startsWith('neon_station_') || n.startsWith('fx_station_');
+    mergeStatic(scene, dynamic);
+    scene.updateMatrixWorld(true);
+    const meshByMat = new Map<string, THREE.Mesh>();
     scene.traverse((o) => {
-      if (o.name.startsWith('station_')) {
-        const p = new THREE.Vector3();
-        o.getWorldPosition(p);
-        const q = new THREE.Quaternion();
-        o.getWorldQuaternion(q);
-        out[o.name.slice('station_'.length)] = {
-          x: p.x,
-          z: p.z,
-          rotY: new THREE.Euler().setFromQuaternion(q, 'YXZ').y,
-        };
-      }
+      const m = o as THREE.Mesh;
+      if (m.isMesh && !Array.isArray(m.material)) meshByMat.set(m.material.name, m);
     });
-    onAnchors(out);
-  }, [scene, onAnchors]);
-  return <primitive object={scene} />;
-}
-
-/**
- * Sostituisce i materiali del GLB con toon a 3 toni (+ contorno a scafo inverso sulle mesh rigide).
- * Le mesh si raccolgono prima di modificarle: aggiungere lo scafo durante `traverse` lo farebbe visitare
- * a sua volta, con uno scafo dello scafo all'infinito. I materiali creati qui si rilasciano con `disposeToon`
- * (geometrie e texture restano alla cache di `useGLTF`).
- */
-function toonify(root: THREE.Object3D, grad: THREE.Texture, outline: boolean) {
-  const meshes: THREE.Mesh[] = [];
-  root.traverse((o) => {
-    if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh);
-  });
-  const created: THREE.Material[] = [];
-  for (const m of meshes) {
-    const old = (Array.isArray(m.material) ? m.material[0] : m.material) as THREE.MeshStandardMaterial;
-    const toon = new THREE.MeshToonMaterial({
-      color: old?.color ?? '#888',
-      map: old?.map ?? null,
-      gradientMap: grad,
-      emissive: old?.emissive ?? '#000',
-      emissiveMap: old?.emissiveMap ?? null,
-    });
-    m.material = toon;
-    created.push(toon);
-    if (outline && !(m as THREE.SkinnedMesh).isSkinnedMesh) {
-      const ink = new THREE.MeshBasicMaterial({ color: INK, side: THREE.BackSide });
-      created.push(ink);
-      const hull = new THREE.Mesh(m.geometry, ink);
-      hull.scale.setScalar(1.035);
-      m.add(hull);
+    const anchors = new Map<string, { pos: THREE.Vector3; quat: THREE.Quaternion }>();
+    for (const [slug, v] of Object.entries(NUMBERS)) {
+      const a = scene.getObjectByName(`anchor_station_${v.n}`);
+      if (!a) continue;
+      const pos = new THREE.Vector3();
+      const quat = new THREE.Quaternion();
+      a.getWorldPosition(pos);
+      a.getWorldQuaternion(quat);
+      anchors.set(slug, { pos, quat });
+      anchorPoses.set(slug, {
+        pos,
+        fwd: new THREE.Vector3(0, 0, 1).applyQuaternion(quat).setY(0).normalize(),
+      });
     }
-  }
-  root.userData.toonMaterials = created;
-  return root;
-}
+    return { scene, mats: conv.byName, created: conv.created, meshByMat, anchors };
+  }, [gltf.scene]);
+  useEffect(() => () => disposeAll(cave.created), [cave]);
 
-function disposeToon(root: THREE.Object3D) {
-  for (const m of (root.userData.toonMaterials ?? []) as THREE.Material[]) m.dispose();
-}
+  // schermi dinamici
+  const screens = useRef<ScreenSet | null>(null);
+  useEffect(() => {
+    const mk = (name: string, w: number): LiveScreen | null => {
+      const mesh = cave.meshByMat.get(name);
+      const mat = cave.mats.get(name) as THREE.MeshBasicMaterial | undefined;
+      if (!mesh || !mat) return null;
+      const s = createLiveScreen(w, Math.round(w / quadAspect(mesh)));
+      mat.map = s.tex;
+      mat.color.set(0xffffff);
+      mat.needsUpdate = true;
+      return s;
+    };
+    const set: ScreenSet = {
+      kpi: mk('screen_kpi_wall', 2048),
+      console: mk('screen_console', 640),
+      left: mk('screen_console_left', 416),
+      right: mk('screen_console_right', 416),
+      maps: mk('screen_maps', 480),
+      mapsWall: mk('screen_maps_wall', 480),
+      archive: mk('screen_archive', 416),
+      station: new Map(),
+    };
+    for (const v of Object.values(NUMBERS)) {
+      const s = mk(`screen_station_${v.n}`, 384);
+      if (s) set.station.set(v.n, s);
+    }
+    screens.current = set;
+    if (set.maps) paintMaps(set.maps, 0);
+    if (set.mapsWall) paintMaps(set.mapsWall, 0, true);
+    if (set.archive) paintArchive(set.archive);
+    const all = [
+      set.kpi,
+      set.console,
+      set.left,
+      set.right,
+      set.maps,
+      set.mapsWall,
+      set.archive,
+      ...set.station.values(),
+    ];
+    return () => {
+      screens.current = null;
+      for (const s of all) s?.tex.dispose();
+    };
+  }, [cave]);
 
-// ------------------------------------------------------------ parete schermi
-function makeScreen(label: string, value: string, sub: string, color: string) {
-  const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 288;
-  const g = c.getContext('2d') as CanvasRenderingContext2D;
-  g.fillStyle = '#080c11';
-  g.fillRect(0, 0, 512, 288);
-  g.fillStyle = color;
-  g.globalAlpha = 0.14;
-  g.fillRect(0, 0, 512, 288);
-  g.globalAlpha = 1;
-  g.fillStyle = color;
-  g.fillRect(0, 0, 512, 12);
-  g.font = '600 30px system-ui, sans-serif';
-  g.fillStyle = '#a2b0c3';
-  g.fillText(label, 28, 70);
-  g.font = '700 84px ui-monospace, monospace';
-  g.fillStyle = '#e8edf4';
-  g.fillText(value, 28, 170);
-  g.font = '500 28px system-ui, sans-serif';
-  g.fillStyle = color;
-  g.fillText(sub, 28, 230);
-  g.globalAlpha = 0.07;
-  g.fillStyle = '#fff';
-  for (let y = 0; y < 288; y += 4) g.fillRect(0, y, 512, 1);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
+  const live = useRef({ stations, offForClient, approvals, wall });
+  live.current = { stations, offForClient, approvals, wall };
+  const last = useRef({ slow: 0, fast: 0 });
+  const [version, setVersion] = useState(0);
+  // ridisegna gli schermi statici quando cambiano i dati
+  // biome-ignore lint/correctness/useExhaustiveDependencies: il segnale di aggiornamento è proprio il cambio dei dati
+  useEffect(() => setVersion((v) => v + 1), [stations, offForClient, approvals, wall]);
 
-function Wall({ wall }: { wall: WallMetrics }) {
-  const items = useMemo(
-    () => [
-      {
-        l: 'Spesa ads oggi',
-        v: `${Math.round(wall.adsSpendTodayEur)} €`,
-        s: `${wall.adsSpendDeltaPct}% su ieri`,
-        c: '#f15555',
-      },
-      { l: 'Lead nuovi', v: String(wall.newLeads), s: `+${wall.leadsDelta} su ieri`, c: '#5fd38d' },
-      {
-        l: 'Recensioni',
-        v: `${wall.reviews.newCount} nuove`,
-        s: `media ${wall.reviews.average.toFixed(1)}`,
-        c: '#5577f1',
-      },
-      { l: 'Costi AI oggi', v: `${wall.aiCostTodayEur.toFixed(1)} €`, s: 'equivalente API', c: '#c855f1' },
-      {
-        l: 'Connettori',
-        v: `${wall.connectors.green} ok`,
-        s: `${wall.connectors.yellow + wall.connectors.red} da vedere`,
-        c: '#f1b855',
-      },
-    ],
-    [wall],
-  );
-  const textures = useMemo(() => items.map((i) => makeScreen(i.l, i.v, i.s, i.c)), [items]);
-  useEffect(
-    () => () => {
-      for (const t of textures) t.dispose();
-    },
-    [textures],
-  );
-  return (
-    <group position={[0, 5.2, -13.6]}>
-      {items.map((it, i) => (
-        <group key={it.l} position={[(i - 2) * 4.5, 0, Math.abs(i - 2) * 0.5]} rotation-y={(2 - i) * 0.17}>
-          <mesh>
-            <boxGeometry args={[4.1, 2.45, 0.2]} />
-            <meshBasicMaterial color="#04060a" />
-          </mesh>
-          <mesh position-z={0.11}>
-            <planeGeometry args={[3.85, 2.17]} />
-            <meshBasicMaterial map={textures[i]} toneMapped={false} />
-          </mesh>
-        </group>
-      ))}
-    </group>
-  );
-}
+  const stationMode = (st: AgentStation) =>
+    !st.available ? 'soon' : offForClient.includes(st.entry.slug) ? 'client-off' : 'on';
 
-// ------------------------------------------------------------ consolle del capo
-function ConsoleCore({ grad, approvals }: { grad: THREE.Texture; approvals: number }) {
-  const holo = useRef<THREE.Mesh>(null);
-  const ring = useRef<THREE.Mesh>(null);
   useFrame(({ clock }) => {
+    const set = screens.current;
+    if (!set) return;
     const t = clock.elapsedTime;
-    if (holo.current) {
-      holo.current.rotation.y = t * 0.6;
-      holo.current.rotation.x = t * 0.3;
+    const L = live.current;
+    // ~8 volte al secondo: schermi delle postazioni al lavoro
+    if (t - last.current.fast > 0.125) {
+      last.current.fast = t;
+      for (const st of L.stations) {
+        const n = NUMBERS[st.entry.slug]?.n;
+        const s = n ? set.station.get(n) : undefined;
+        if (s && st.state === 'working' && stationMode2(st, L.offForClient) === 'on')
+          paintStation(s, st, 'on', t);
+      }
     }
-    if (ring.current && approvals > 0) ring.current.scale.setScalar(1 + (Math.sin(t * 3) * 0.5 + 0.5) * 0.18);
+    // una volta al secondo: parete KPI, consolle (impulso delle approvazioni)
+    if (t - last.current.slow > 1) {
+      last.current.slow = t;
+      if (set.kpi) paintKpiWall(set.kpi, L.wall, t);
+      if (set.console) paintConsole(set.console, L.approvals, t);
+      if (set.left) paintConsoleSide(set.left, L.wall, 'left', t);
+      if (set.right) paintConsoleSide(set.right, L.wall, 'right', t);
+    }
   });
+
+  // schermi non animati delle postazioni, neon e FX per le postazioni spente
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `version` forza il ridisegno
+  useEffect(() => {
+    const set = screens.current;
+    if (!set) return;
+    for (const st of stations) {
+      const n = NUMBERS[st.entry.slug]?.n;
+      if (!n) continue;
+      const mode = stationMode(st);
+      const s = set.station.get(n);
+      if (s) paintStation(s, st, mode, 0);
+      const neon = cave.mats.get(`neon_station_${n}`) as THREE.MeshBasicMaterial | undefined;
+      if (neon) {
+        neon.userData.baseColor = neon.userData.baseColor ?? neon.color.clone();
+        const base = neon.userData.baseColor as THREE.Color;
+        neon.color.copy(base).multiplyScalar(mode === 'on' ? 1 : 0.22);
+      }
+      const fx = cave.mats.get(`fx_station_${n}`) as THREE.MeshBasicMaterial | undefined;
+      if (fx) {
+        fx.userData.baseOpacity = fx.userData.baseOpacity ?? fx.opacity;
+        const base = fx.userData.baseOpacity as number;
+        fx.opacity = mode === 'on' ? base : 0;
+      }
+    }
+    if (set.kpi) paintKpiWall(set.kpi, wall, 0);
+    if (set.console) paintConsole(set.console, approvals, 0);
+    if (set.left) paintConsoleSide(set.left, wall, 'left', 0);
+    if (set.right) paintConsoleSide(set.right, wall, 'right', 0);
+  }, [version, cave]);
+
+  useEffect(() => {
+    requestAnimationFrame(() => performance.mark('hq-cave-ready'));
+  }, []);
+
   return (
-    <group position={[0, 0, 0]}>
-      <mesh position-y={0.2}>
-        <cylinderGeometry args={[1.7, 1.9, 0.4, 6]} />
-        <meshToonMaterial color="#202d3c" gradientMap={grad} />
-        <Outlines thickness={0.04} color={INK} />
-      </mesh>
-      <mesh position={[0, 0.65, 0.5]} rotation-x={-0.4}>
-        <boxGeometry args={[1.8, 0.14, 0.9]} />
-        <meshToonMaterial color="#17212c" gradientMap={grad} />
-        <Outlines thickness={0.03} color={INK} />
-      </mesh>
-      <mesh ref={ring} position-y={0.45} rotation-x={-Math.PI / 2}>
-        <torusGeometry args={[1.45, 0.05, 8, 48]} />
-        <meshBasicMaterial color="#f1b855" />
-      </mesh>
-      <mesh ref={holo} position-y={2}>
-        <icosahedronGeometry args={[0.55, 0]} />
-        <meshBasicMaterial color="#f1b855" wireframe />
-      </mesh>
-      <pointLight position={[0, 2, 0]} intensity={approvals > 0 ? 14 : 6} distance={9} color="#f1b855" />
-    </group>
+    <>
+      <primitive object={cave.scene} />
+      {stations.map((st) => {
+        const a = cave.anchors.get(st.entry.slug);
+        if (!a) return null;
+        const off = stationMode(st) !== 'on';
+        return (
+          <Spot
+            key={st.entry.slug}
+            station={st}
+            pos={a.pos}
+            quat={a.quat}
+            off={off}
+            offClient={offForClient.includes(st.entry.slug)}
+            selected={selected === st.entry.slug}
+            onSelect={onSelect}
+          />
+        );
+      })}
+      <Sparkles
+        count={40}
+        scale={[22, 8, 22]}
+        size={2}
+        speed={0.2}
+        opacity={0.35}
+        color="#9fb4ff"
+        position={[0, 4, -2]}
+      />
+    </>
   );
 }
+
+const stationMode2 = (st: AgentStation, offForClient: string[]) =>
+  !st.available ? 'soon' : offForClient.includes(st.entry.slug) ? 'client-off' : 'on';
 
 // ------------------------------------------------------------ postazione
-const SKIN = '#f3e3d0';
-
-function Station({
-  slot,
+function Spot({
   station,
-  grad,
-  x,
-  z,
-  rotY,
+  pos,
+  quat,
   off,
   offClient,
   selected,
   onSelect,
 }: {
-  slot: Slot;
   station: AgentStation;
-  grad: THREE.Texture;
-  x: number;
-  z: number;
-  rotY: number;
+  pos: THREE.Vector3;
+  quat: THREE.Quaternion;
   off: boolean;
   offClient: boolean;
   selected: boolean;
   onSelect: (slug: string | null) => void;
 }) {
   const e = station.entry;
+  const lit = !off;
   const glbUrl = `/models/agents/${e.slug}.glb`;
   const hasGlb = useAssetExists(glbUrl);
   const [hover, setHover] = useState(false);
   // le etichette HTML (drei Html) si montano dopo il primo render: evita la gara di montaggio dei root React interni
   const [labelReady, setLabelReady] = useState(false);
   useEffect(() => {
-    const t = setTimeout(() => setLabelReady(true), 120);
+    const t = setTimeout(() => setLabelReady(true), 150);
     return () => clearTimeout(t);
   }, []);
-  const screenMat = useRef<THREE.MeshBasicMaterial>(null);
-  const lit = !off;
-  const pilot = slot.tier === 'pilot';
-  const scale = pilot ? 1.18 : 1;
-
+  const ring = useRef<THREE.Mesh>(null);
   useFrame(({ clock }) => {
-    const m = screenMat.current;
-    if (!m) return;
-    const t = clock.elapsedTime;
-    const base = lit ? (station.state === 'working' ? 0.75 + Math.sin(t * 9) * 0.12 : 0.62) : 0.12;
-    m.opacity = base;
+    const r = ring.current;
+    if (!r) return;
+    // l'anello della postazione si disegna solo se selezionata o sotto il puntatore
+    r.visible = selected || hover;
+    (r.material as THREE.MeshBasicMaterial).opacity = selected
+      ? 0.75 + Math.sin(clock.elapsedTime * 4) * 0.2
+      : 0.55;
   });
-
+  const showLabel = lit && hover && !selected;
   return (
-    <group position={[x, 0, z]} rotation-y={rotY} scale={scale}>
-      {/* base luminosa */}
-      <mesh rotation-x={-Math.PI / 2} position-y={0.02}>
-        <ringGeometry args={[1.05, 1.28, 40]} />
-        <meshBasicMaterial color={e.color} transparent opacity={lit ? (selected ? 0.95 : 0.55) : 0.1} />
-      </mesh>
-      {/* scrivania */}
-      <mesh position={[0, 0.42, 0.98]}>
-        <boxGeometry args={[1.9, 0.84, 0.7]} />
-        <meshToonMaterial color={lit ? '#202d3c' : '#141b24'} gradientMap={grad} />
-        <Outlines thickness={0.03} color={INK} />
-      </mesh>
-      <mesh position={[0, 0.86, 0.98]}>
-        <boxGeometry args={[1.94, 0.05, 0.74]} />
-        <meshToonMaterial
-          color={lit ? e.color : '#2b3b4e'}
-          gradientMap={grad}
-          emissive={e.color}
-          emissiveIntensity={lit ? 0.25 : 0}
-        />
-      </mesh>
-      {/* schermo */}
-      <group position={[0, 1.2, 1.12]} rotation-x={-0.22}>
-        <mesh>
-          <boxGeometry args={[1.3, 0.62, 0.07]} />
-          <meshToonMaterial color="#0b0f14" gradientMap={grad} />
-          <Outlines thickness={0.025} color={INK} />
-        </mesh>
-        <mesh position-z={0.045}>
-          <planeGeometry args={[1.16, 0.5]} />
-          <meshBasicMaterial ref={screenMat} color={e.color} transparent opacity={0.6} toneMapped={false} />
-        </mesh>
-      </group>
-      {lit ? (
-        <pointLight
-          position={[0, 1.6, 1.6]}
-          intensity={station.state === 'idle' ? 3 : 7}
-          distance={5}
+    <group position={pos} quaternion={quat}>
+      <mesh ref={ring} visible={false} rotation-x={-Math.PI / 2} position={[0, 0.07, 0.15]}>
+        <ringGeometry args={[0.85, 1.0, 40]} />
+        <meshBasicMaterial
           color={e.color}
+          transparent
+          opacity={0}
+          depthWrite={false}
+          toneMapped={false}
+          fog={false}
         />
-      ) : null}
-
-      {/* personaggio */}
-      <group position={[0, 0, 0]}>
-        {hasGlb && lit ? (
-          <Suspense fallback={<PlaceholderAgent color={e.color} state={station.state} grad={grad} lit />}>
-            <GlbAgent url={glbUrl} state={station.state} grad={grad} />
-          </Suspense>
-        ) : (
-          <PlaceholderAgent color={e.color} state={station.state} grad={grad} lit={lit} />
-        )}
-      </group>
-
-      {/* area cliccabile (mesh di R3F, non un elemento DOM: l'alternativa da tastiera sono i pulsanti nascosti in CaveView) */}
+      </mesh>
+      {hasGlb && lit ? (
+        <Suspense fallback={<PlaceholderAgent color={e.color} state={station.state} lit />}>
+          <GlbAgent url={glbUrl} state={station.state} />
+        </Suspense>
+      ) : (
+        <PlaceholderAgent color={e.color} state={station.state} lit={lit} />
+      )}
+      {/* area cliccabile (mesh di R3F; l'alternativa da tastiera sono i pulsanti nascosti in CaveView) */}
       {/* biome-ignore lint/a11y/noStaticElementInteractions: mesh Three.js */}
       <mesh
-        position={[0, 1.2, 0.5]}
+        visible={false}
+        position={[0, 0.85, 0.45]}
         onClick={(ev) => {
           ev.stopPropagation();
           onSelect(selected ? null : e.slug);
@@ -500,18 +424,16 @@ function Station({
           document.body.style.cursor = '';
         }}
       >
-        <boxGeometry args={[2.3, 2.6, 1.8]} />
+        <boxGeometry args={[1.5, 1.9, 1.4]} />
         <meshBasicMaterial transparent opacity={0} depthWrite={false} />
       </mesh>
-
-      {labelReady ? (
-        <Html position={[0, 2.75, 0.4]} center zIndexRange={[20, 0]} style={{ pointerEvents: 'none' }}>
+      {labelReady && showLabel ? (
+        <Html position={[0, 2.25, 0.1]} center zIndexRange={[20, 0]} style={{ pointerEvents: 'none' }}>
           <Label
-            name={lit || pilot || hover || selected ? e.name : (e.name.split(' ')[0] ?? e.name)}
+            name={e.name}
             color={e.color}
-            lit={lit}
             hover={hover || selected}
-            sub={!station.available ? 'in arrivo' : offClient ? 'spento per il cliente' : pilot ? e.role : ''}
+            sub={!station.available ? 'in arrivo' : offClient ? 'spento per il cliente' : e.role}
           />
         </Html>
       ) : null}
@@ -519,64 +441,57 @@ function Station({
   );
 }
 
-function Label({
-  name,
-  color,
-  lit,
-  hover,
-  sub,
-}: {
-  name: string;
-  color: string;
-  lit: boolean;
-  hover: boolean;
-  sub: string;
-}): ReactNode {
+function Label({ name, color, hover, sub }: { name: string; color: string; hover: boolean; sub: string }) {
   return (
     <div
       style={{
-        font: `600 ${lit ? 12 : 10}px Geist Variable, system-ui, sans-serif`,
-        opacity: lit || hover ? 1 : 0.72,
-        color: lit ? color : '#8496ad',
-        background: 'rgba(11,15,20,.82)',
+        font: '600 12px Geist Variable, system-ui, sans-serif',
+        color,
+        background: 'rgba(11,15,20,.84)',
         border: '2px solid #04060a',
         borderRadius: 3,
-        padding: lit ? '2px 7px' : '1px 5px',
+        padding: '2px 7px',
         whiteSpace: 'nowrap',
         textAlign: 'center',
-        transform: hover ? 'scale(1.12)' : undefined,
+        transform: hover ? 'scale(1.1)' : undefined,
         transition: 'transform .2s',
-        boxShadow: lit ? `0 0 12px -2px ${color}88` : 'none',
+        boxShadow: `0 0 12px -2px ${color}88`,
       }}
     >
       {name}
-      {sub && (lit || hover) ? (
+      {sub && hover ? (
         <span style={{ display: 'block', font: '500 10px system-ui', color: '#a2b0c3' }}>{sub}</span>
       ) : null}
     </div>
   );
 }
 
-/** Segnaposto chibi: capsula + sfera, toon + contorno. Sostituito dal GLB `agents/<slug>.glb` se presente. */
-function PlaceholderAgent({
-  color,
-  state,
-  grad,
-  lit,
-}: {
-  color: string;
-  state: AgentAnimState;
-  grad: THREE.Texture;
-  lit: boolean;
-}) {
+// ------------------------------------------------------------ segnaposto
+const SKIN = '#f3c9a5';
+const SKIN_SHADE = '#dca285';
+const INK = '#261B30';
+
+/** Segnaposto chibi per gli agenti senza GLB: capsula + sfera con lo stesso toon dei personaggi. */
+function PlaceholderAgent({ color, state, lit }: { color: string; state: AgentAnimState; lit: boolean }) {
   const root = useRef<THREE.Group>(null);
   const head = useRef<THREE.Group>(null);
   const armL = useRef<THREE.Group>(null);
   const armR = useRef<THREE.Group>(null);
-  const body = lit ? color : '#1d2631';
-  const skin = lit ? SKIN : '#222c38';
-  const hair = lit ? new THREE.Color(color).multiplyScalar(0.55).getStyle() : '#18202a';
   const phase = useMemo(() => Math.random() * 6, []);
+  const mats = useMemo(() => {
+    const c = new THREE.Color(lit ? color : '#232b3b');
+    const mk = (hex: THREE.ColorRepresentation, shade: THREE.ColorRepresentation) =>
+      createToonMaterial({ lit: hex, shade, space: 'camera', rim: lit ? 0.4 : 0 });
+    const hair = c.clone().multiplyScalar(0.55);
+    return {
+      body: mk(c, c.clone().multiplyScalar(0.68)),
+      skin: mk(lit ? SKIN : '#2c3547', lit ? SKIN_SHADE : '#222a3a'),
+      hair: mk(hair, hair.clone().multiplyScalar(0.7)),
+      ink: new THREE.MeshBasicMaterial({ color: INK, side: THREE.BackSide, toneMapped: false, fog: false }),
+      eye: new THREE.MeshBasicMaterial({ color: INK, toneMapped: false }),
+    };
+  }, [color, lit]);
+  useEffect(() => () => disposeAll(Object.values(mats)), [mats]);
 
   useFrame(({ clock }) => {
     const t = clock.elapsedTime + phase;
@@ -609,103 +524,94 @@ function PlaceholderAgent({
       case 'waiting':
         aR.rotation.z = -2.7 + Math.sin(t * 6) * 0.35;
         h.rotation.z = Math.sin(t * 2) * 0.1;
-        r.position.y = Math.sin(t * 2) * 0.015;
         break;
       case 'celebrate':
-        r.position.y = Math.abs(Math.sin(t * 5)) * 0.4;
+        r.position.y = Math.abs(Math.sin(t * 5)) * 0.3;
         aL.rotation.z = 2.6;
         aR.rotation.z = -2.6;
-        r.rotation.y = Math.sin(t * 3) * 0.4;
         break;
       case 'error':
-        r.position.x = Math.sin(t * 40) * 0.025;
+        r.position.x = Math.sin(t * 40) * 0.02;
         h.rotation.x = 0.35;
-        aL.rotation.x = -0.4;
-        aR.rotation.x = -0.4;
         break;
     }
   });
 
-  const mat = (c: string, emissive?: string) => (
-    <meshToonMaterial
-      color={c}
-      gradientMap={grad}
-      emissive={emissive ?? '#000'}
-      emissiveIntensity={emissive ? 0.45 : 0}
-    />
-  );
-  const err = state === 'error' && lit ? '#7a1010' : undefined;
+  // scala come Kai (1,13 m): le proporzioni sono quelle del segnaposto originale ridotte
+  const S = 0.62;
   return (
-    <group ref={root} position={[0, 0, 0.05]}>
-      <mesh position-y={0.82}>
-        <capsuleGeometry args={[0.3, 0.5, 6, 14]} />
-        {mat(body, err)}
-        {lit ? <Outlines thickness={0.03} color={INK} /> : null}
-      </mesh>
+    <group ref={root} scale={S}>
+      <Shell
+        geom={<capsuleGeometry args={[0.3, 0.5, 4, 10]} />}
+        mat={mats.body}
+        ink={mats.ink}
+        at={[0, 0.82, 0]}
+        outline={lit}
+      />
       <group ref={armL} position={[-0.38, 1.05, 0]}>
-        <mesh position-y={-0.22}>
-          <capsuleGeometry args={[0.09, 0.3, 4, 8]} />
-          {mat(body)}
-          {lit ? <Outlines thickness={0.02} color={INK} /> : null}
-        </mesh>
+        <Shell
+          geom={<capsuleGeometry args={[0.09, 0.3, 3, 6]} />}
+          mat={mats.body}
+          ink={mats.ink}
+          at={[0, -0.22, 0]}
+          outline={lit}
+        />
       </group>
       <group ref={armR} position={[0.38, 1.05, 0]}>
-        <mesh position-y={-0.22}>
-          <capsuleGeometry args={[0.09, 0.3, 4, 8]} />
-          {mat(body)}
-          {lit ? <Outlines thickness={0.02} color={INK} /> : null}
-        </mesh>
+        <Shell
+          geom={<capsuleGeometry args={[0.09, 0.3, 3, 6]} />}
+          mat={mats.body}
+          ink={mats.ink}
+          at={[0, -0.22, 0]}
+          outline={lit}
+        />
       </group>
       <group ref={head} position-y={1.62}>
-        <mesh>
-          <sphereGeometry args={[0.4, 24, 18]} />
-          {mat(skin)}
-          {lit ? <Outlines thickness={0.03} color={INK} /> : null}
-        </mesh>
-        <mesh position={[0, 0.06, -0.02]} rotation-x={-0.25}>
-          <sphereGeometry args={[0.43, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.55]} />
-          {mat(hair)}
-          {lit ? <Outlines thickness={0.025} color={INK} /> : null}
-        </mesh>
-        {[-0.14, 0.14].map((ex) => (
-          <group key={ex} position={[ex, -0.02, 0.35]}>
-            <mesh>
-              <sphereGeometry args={[0.055, 10, 8]} />
-              <meshBasicMaterial color={lit ? INK : '#0b0f14'} />
+        <Shell
+          geom={<sphereGeometry args={[0.4, 16, 12]} />}
+          mat={mats.skin}
+          ink={mats.ink}
+          at={[0, 0, 0]}
+          outline={lit}
+        />
+        {lit ? (
+          <>
+            <mesh position={[0, 0.06, -0.02]} rotation-x={-0.25} material={mats.hair}>
+              <sphereGeometry args={[0.43, 16, 10, 0, Math.PI * 2, 0, Math.PI * 0.55]} />
             </mesh>
-            {lit ? (
-              <mesh position={[0.02, 0.025, 0.04]}>
-                <sphereGeometry args={[0.018, 6, 6]} />
-                <meshBasicMaterial color="#fff" />
+            {[-0.14, 0.14].map((ex) => (
+              <mesh key={ex} position={[ex, -0.02, 0.36]} material={mats.eye}>
+                <sphereGeometry args={[0.055, 8, 6]} />
               </mesh>
-            ) : null}
-          </group>
-        ))}
+            ))}
+          </>
+        ) : null}
       </group>
     </group>
   );
 }
 
-function GlbAgent({ url, state, grad }: { url: string; state: AgentAnimState; grad: THREE.Texture }) {
-  const gltf = useGLTF(url);
-  const root = useRef<THREE.Group>(null);
-  const scene = useMemo(() => toonify(cloneSkinned(gltf.scene), grad, true), [gltf.scene, grad]);
-  useEffect(() => () => disposeToon(scene), [scene]);
-  const { actions, names } = useAnimations(gltf.animations, root);
-  useEffect(() => {
-    const pick = (s: AgentAnimState) =>
-      names.find((n) => n.toLowerCase().endsWith(s)) ?? names.find((n) => n.toLowerCase().endsWith('idle'));
-    const name = pick(state);
-    const next = name ? actions[name] : undefined;
-    if (!next) return;
-    next.reset().fadeIn(0.35).play();
-    return () => {
-      next.fadeOut(0.35);
-    };
-  }, [state, actions, names]);
+function Shell({
+  geom,
+  mat,
+  ink,
+  at,
+  outline,
+}: {
+  geom: ReactNode;
+  mat: THREE.Material;
+  ink: THREE.Material;
+  at: [number, number, number];
+  outline: boolean;
+}) {
   return (
-    <group ref={root}>
-      <primitive object={scene} />
+    <group position={at}>
+      <mesh material={mat}>{geom}</mesh>
+      {outline ? (
+        <mesh material={ink} scale={1.07}>
+          {geom}
+        </mesh>
+      ) : null}
     </group>
   );
 }
