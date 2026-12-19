@@ -153,6 +153,19 @@ function normalizeCostEstimate(
     if (ce.model === undefined) fill('model', one(specs.map((s) => s.q?.model)));
   }
 
+  // Mai una stima più bassa delle bozze: `eur` (anche se dichiarato, o letto da un alias come "costo" che può essere un
+  // prezzo unitario) non scende sotto la somma di `estimatedCostEur` delle bozze di spesa, che è ciò che passa dal gate.
+  const draftEurs = spend.map((d) => (typeof d.estimatedCostEur === 'number' ? d.estimatedCostEur : null));
+  if (spend.length > 0 && draftEurs.every((x) => x !== null)) {
+    const floor = Math.round((draftEurs as number[]).reduce((x, y) => x + y, 0) * 10_000) / 10_000;
+    if (typeof ce.eur === 'number' && Number.isFinite(ce.eur) && ce.eur < floor - 1e-9) {
+      notes.push(
+        `costEstimate: eur ${ce.eur} sotto la somma delle bozze di spesa (${floor}): usata la somma, mai una stima più bassa`,
+      );
+      ce.eur = floor;
+    }
+  }
+
   const complete =
     ['service', 'unit', 'quantity'].every((k) => ce[k] !== undefined && ce[k] !== null) && 'eur' in ce;
   // nessun costEstimate e campi non tutti ricavabili: resta null (il controllo sul manifest dice cosa manca)
