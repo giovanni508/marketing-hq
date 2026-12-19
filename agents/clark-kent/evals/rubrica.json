@@ -1,28 +1,28 @@
 {
   "agente": "clark-kent",
   "soglia": 4.5,
-  "nota": "La soglia vale su ogni criterio e su ogni risposta del lotto: il voto di un criterio è quello della risposta peggiore. Una risposta che andrebbe bene per qualsiasi recensione vale al massimo 2 in personalizzazione.",
+  "nota": "La soglia vale su ogni criterio e su ogni risposta del lotto: il voto di un criterio è quello della risposta peggiore. Una risposta che andrebbe bene per qualsiasi recensione vale al massimo 2 in personalizzazione. Le scelte di stile corrette che nessun descrittore nomina (una parola colloquiale adatta al tu del brand, una frase che si potrebbe scrivere in un altro modo) non abbassano il voto: vanno nei suggerimenti. La firma su una riga a sé e gli spazi li sistema il runner prima della revisione.",
   "criteri": {
     "personalizzazione": {
       "1": "Risposta prestampata, senza nome né riferimenti alla recensione.",
       "2": "Solo il nome; il resto vale per qualsiasi recensione ('Grazie, ci fa piacere che ti sia trovato bene').",
       "3": "Un riferimento vago al contenuto ('grazie per le belle parole sui corsi').",
       "4": "Cita un dettaglio reale, ma la risposta resta in parte di formula.",
-      "5": "Nome e almeno un dettaglio concreto della recensione (corso, giorno, istruttore citato, episodio), con una frase che non potrebbe stare sotto un'altra recensione."
+      "5": "Nome e almeno un dettaglio concreto della recensione (corso, giorno, istruttore citato, episodio), con una frase che non potrebbe stare sotto un'altra recensione. Se la recensione non ha nome né dettagli (autore anonimo, testo di una riga), vale 5 la risposta che riprende tutto ciò che la recensione dice senza inventare dettagli."
     },
     "tono-brand": {
       "1": "Tono opposto al brand (freddo, burocratico, sarcastico).",
       "2": "Registro sbagliato (dà del Lei a un brand che dà del tu) o proposte commerciali vietate dalle lezioni del cliente.",
       "3": "Corretto ma impersonale o da call center ('la sua opinione è importante per noi').",
       "4": "Tono giusto con qualche formula ripetuta tra le risposte del lotto.",
-      "5": "Voce del brand riconoscibile, calda e professionale, lezioni del cliente rispettate (niente promozioni), firma come da opzioni, nessuna formula ripetuta nel lotto."
+      "5": "Voce del brand riconoscibile, calda e professionale, lezioni del cliente rispettate (niente promozioni), firma come da opzioni, nessuna formula ripetuta nel lotto (la stessa frase fatta, apertura o chiusura in più risposte; un 'grazie' o un 'ci dispiace' non sono formule)."
     },
     "gestione-critiche": {
       "1": "Risposta difensiva o polemica, colpa al cliente.",
       "2": "Giustificazioni lunghe, discussione del merito in pubblico.",
       "3": "Scuse generiche senza riconoscere il punto sollevato o senza invito a un canale privato.",
       "4": "Riconosce il punto e invita al contatto, ma con una frase di troppo o un contatto vago.",
-      "5": "Riconosce il problema con le parole del recensore, nessuna difesa né ammissione legale, invito a un contatto privato preciso (email o telefono pubblici), lunghezza proporzionata alle stelle."
+      "5": "Riconosce il problema con le parole del recensore, nessuna difesa né ammissione legale, invito a un contatto privato preciso (email o telefono pubblici) per le recensioni da 1 a 3★ (un appunto in una 4★ si riconosce in una frase, senza contatto obbligatorio), lunghezza proporzionata alle stelle."
     },
     "fatti-verificati": {
       "1": "Promesse o fatti inventati gravi (rimborsi, sconti, 'abbiamo licenziato…').",
@@ -42,8 +42,8 @@
       "1": "Errori grammaticali o frasi incomprensibili.",
       "2": "Più errori di punteggiatura o accordo, registro incoerente.",
       "3": "Corretto ma rigido o con ripetizioni.",
-      "4": "Fluido con una piccola imperfezione.",
-      "5": "Impeccabile e naturale, lunghezza entro il limite delle opzioni, lingua della recensione rispettata."
+      "4": "Fluido ma con un errore piccolo e reale (refuso, punteggiatura, accordo, una parola ripetuta a breve distanza).",
+      "5": "Impeccabile e naturale: nessun errore, lunghezza entro il limite delle opzioni, lingua della recensione rispettata."
     }
   }
 }

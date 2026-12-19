@@ -52,11 +52,12 @@ import { assertSocialStage, SocialFlowError, type SocialStage } from '../social/
 import type { HqStore } from '../store/extensions.ts';
 import { composeRunContext, type PlaybookProvider } from './context.ts';
 import { assertDraftPayload } from './draft-payload.ts';
-import { checkAgentOutput, parseHqOutput } from './output.ts';
+import { checkAgentOutput, isFormatIssue, parseHqOutput } from './output.ts';
 import {
   buildApprovedDraftSection,
   buildCritiquePrompt,
   buildDraftPrompt,
+  buildFormatRepairPrompt,
   buildMaterialsPrompt,
   buildSystemPrompt,
   CRITIQUE_SYSTEM,
@@ -883,10 +884,19 @@ export class Runner {
         minScore: rules.minScore,
         rubricLevels: loaded.rubric ?? null,
       };
-      const parseOpts = { manifest };
-      const inspect = (text: string) => {
-        const parsed = parseHqOutput(text, parseOpts);
-        if ('issues' in parsed) return { issues: parsed.issues };
+      // firma delle risposte (opzione `firma`): il runner la mette su una riga a sé nei testi delle bozze (decisione 122)
+      const parseOpts = {
+        manifest,
+        signature: !approved && typeof opts.firma === 'string' ? opts.firma : null,
+      };
+      // note della normalizzazione per la consegna che le ha prodotte (vanno nel Live con la consegna finale)
+      const normalizationNotes = new Map<string, string[]>();
+      const inspect = (text: string, at?: { attempt: number }) => {
+        const parsed = parseHqOutput(text, { ...parseOpts, ...(at ? { attempt: at.attempt } : {}) });
+        const normalized = parsed.text !== undefined ? { text: parsed.text } : {};
+        if ('output' in parsed && parsed.notes) normalizationNotes.set(parsed.text ?? text, parsed.notes);
+        if ('issues' in parsed)
+          return { issues: parsed.issues, repairable: parsed.issues.every(isFormatIssue), ...normalized };
         const issues = checkAgentOutput(parsed.output, {
           manifest,
           automationId: automation?.id ?? null,
@@ -894,7 +904,12 @@ export class Runner {
           spendPricer: this.d.spendPricer,
         });
         // sull'esecuzione di una bozza già approvata non c'è revisore: l'esito è un fatto, non una consegna
-        return { issues, skipCritique: parsed.output.status !== 'ok' || Boolean(approved) };
+        return {
+          issues,
+          skipCritique: parsed.output.status !== 'ok' || Boolean(approved),
+          repairable: issues.every(isFormatIssue),
+          ...normalized,
+        };
       };
 
       // Revisore interno informato (decisione 118): rubrica con i descrittori dei livelli e gli stessi dati che ha visto
@@ -920,6 +935,8 @@ export class Runner {
         // l'esecuzione non si ripete: un solo tentativo (un nuovo tentativo è una nuova presa in carico)
         maxAttempts: approved ? 1 : rules.maxAttempts,
         models: manifest.models,
+        // con i descrittori dei livelli ogni voto sotto soglia ne cita uno (decisione 123)
+        rubricLevels: loaded.rubric ?? null,
         inspect,
         draft: ({ attempt, phase, model, revision }) =>
           runPhase({
@@ -931,7 +948,28 @@ export class Runner {
             label: attempt === 1 ? 'Bozza' : `Revisione (tentativo ${attempt})`,
             onToolResult: collectToolResult,
           }),
-        critique: async ({ attempt, model, deliverable }) => {
+        // un solo giro di riparazione del formato per run, senza strumenti e fuori dai tentativi (decisione 122);
+        // nell'esecuzione di una bozza approvata no: l'esito è un fatto e l'esecuzione non si ripete
+        ...(approved
+          ? {}
+          : {
+              repairFormat: async ({ attempt, phase, model, previous, issues }) => {
+                await emit(
+                  'log',
+                  `Consegna fuori formato (${issues.length} ${issues.length === 1 ? 'errore' : 'errori'}): un giro di correzione del formato, che non consuma un tentativo.`,
+                  { attempt, issues },
+                );
+                return runPhase({
+                  phase,
+                  model,
+                  system,
+                  prompt: buildFormatRepairPrompt(task, previous, issues, attempt),
+                  tools: [],
+                  label: `Correzione del formato (tentativo ${attempt})`,
+                });
+              },
+            }),
+        critique: async ({ attempt, model, deliverable, previousFixes, retry }) => {
           const clipped = reviewDataClipped(reviewData);
           if (clipped.length > 0 && !clipNoted) {
             clipNoted = true;
@@ -943,16 +981,22 @@ export class Runner {
             phase: 'critique',
             model,
             system: CRITIQUE_SYSTEM,
-            prompt: buildCritiquePrompt(task, deliverable, { data: reviewData }),
+            prompt: buildCritiquePrompt(task, deliverable, {
+              data: reviewData,
+              ...(previousFixes ? { previousFixes } : {}),
+              ...(retry ? { retry } : {}),
+            }),
             tools: [],
-            label: `Autocritica con la rubrica (tentativo ${attempt})`,
+            label: retry
+              ? `Autocritica con la rubrica, nuovo giudizio su ${retry.criteria.map((c) => c.id).join(', ')} (tentativo ${attempt})`
+              : `Autocritica con la rubrica (tentativo ${attempt})`,
           });
         },
         onAttempt: async (rec) => {
           await emit(
             'score',
             rec.scores
-              ? `Tentativo ${rec.attempt}: ${rec.passed ? 'superato' : `bocciato (${rec.failed.join(', ')})`}`
+              ? `Tentativo ${rec.attempt}: ${rec.passed ? 'superato' : `bocciato (${[...rec.failed, ...(rec.unjudged ?? []).map((id) => `${id} senza giudizio valido`)].join(', ')})`}`
               : `Tentativo ${rec.attempt}: nessuna autocritica prevista dal manifest`,
             {
               attempt: rec.attempt,
@@ -961,6 +1005,9 @@ export class Runner {
               evidence: rec.evidence ?? {},
               model: rec.model,
               passed: rec.passed,
+              ...(rec.formatRepair ? { formatRepair: rec.formatRepair } : {}),
+              ...(rec.suggestions ? { suggestions: rec.suggestions } : {}),
+              ...(rec.unjudged ? { unjudged: rec.unjudged } : {}),
             },
           );
         },
@@ -974,7 +1021,10 @@ export class Runner {
         const lastIssues = quality.failedCriteria.includes(FORMAT_CRITERION)
           ? ` Problemi della consegna: ${clip((quality.attempts.at(-1)?.issues ?? []).join('; '), 800)}`
           : '';
-        const msg = `Qualità insufficiente dopo ${attempts} tentativi (criteri sotto ${rules.minScore}: ${quality.failedCriteria.join(', ')}). Nessuna consegna al Capo: serve un intervento sul prompt o sui materiali.${lastIssues}`;
+        const unjudged = quality.unjudgedCriteria?.length
+          ? `; senza un giudizio valido del revisore: ${quality.unjudgedCriteria.join(', ')}`
+          : '';
+        const msg = `Qualità insufficiente dopo ${attempts} tentativi (criteri sotto ${rules.minScore}: ${quality.failedCriteria.join(', ') || 'nessuno'}${unjudged}). Nessuna consegna al Capo: serve un intervento sul prompt o sui materiali.${lastIssues}`;
         await emit('error', msg, {
           attempts: quality.attempts.map((a) => ({
             attempt: a.attempt,
@@ -982,6 +1032,8 @@ export class Runner {
             scores: a.scores,
             evidence: a.evidence ?? {},
             issues: a.issues,
+            ...(a.suggestions ? { suggestions: a.suggestions } : {}),
+            ...(a.unjudged ? { unjudged: a.unjudged } : {}),
           })),
         });
         const failedRun = await this.finish(run, startedAt, {
@@ -1007,7 +1059,8 @@ export class Runner {
       const parsed = parseHqOutput(quality.text, parseOpts);
       if (!('output' in parsed)) throw new Error(`consegna non valida: ${parsed.issues.join('; ')}`);
       const output = parsed.output;
-      for (const note of parsed.notes ?? []) await emit('log', note);
+      for (const note of new Set([...(normalizationNotes.get(quality.text) ?? []), ...(parsed.notes ?? [])]))
+        await emit('log', note);
       const delivered = await this.deliver({ req, ctx, manifest, run, output, emit, actor });
       await this.postChat(req, manifest.id, run.id, output, emit, externalTexts);
       await completeApproved(

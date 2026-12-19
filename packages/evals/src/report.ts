@@ -20,7 +20,10 @@ function internalReviewSection(rev: InternalReview, show: boolean): string[] {
   for (const a of rev.attempts) {
     const voti = a.scores
       ? Object.entries(a.scores)
-          .map(([id, v]) => `${id} ${fmt(v)}${a.failed.includes(id) ? ' ✗' : ''}`)
+          .map(
+            ([id, v]) =>
+              `${id} ${fmt(v)}${a.failed.includes(id) ? ' ✗' : a.unjudged?.includes(id) ? ' ? (senza descrittore)' : ''}`,
+          )
           .join(', ')
       : a.failed.length > 0
         ? `nessun voto (${a.failed.join(', ')})`
@@ -28,8 +31,13 @@ function internalReviewSection(rev: InternalReview, show: boolean): string[] {
     lines.push(
       `- Tentativo ${a.attempt} (${a.phase}, ${a.model}): **${a.passed ? 'superato' : 'bocciato'}** · ${voti}`,
     );
+    if (a.formatRepair)
+      lines.push(
+        `  - Correzione del formato (non consuma un tentativo): ${a.formatRepair.fixed ? 'riuscita' : 'non riuscita'} · ${cell(a.formatRepair.issues.join('; '))}`,
+      );
     for (const [id, why] of Object.entries(a.evidence)) lines.push(`  - ${id}: ${cell(why)}`);
     for (const f of a.fixes) lines.push(`  - Correzione: ${cell(f)}`);
+    for (const f of a.suggestions ?? []) lines.push(`  - Suggerimento (non bloccante): ${cell(f)}`);
   }
   if (rev.lastDeliverable !== null)
     lines.push(
@@ -75,10 +83,15 @@ function caseSection(r: CaseResult): string {
     lines.push('', '| Criterio | Voto | Prova |', '| --- | ---: | --- |');
     for (const id of ids) {
       const s = r.scores[id];
-      if (s) lines.push(`| ${id} | ${fmt(s.score)} | ${cell(s.evidence)} |`);
+      if (s)
+        lines.push(
+          `| ${id} | ${fmt(s.score)} | ${cell(s.evidence)}${s.descriptor ? ` · descrittore: ${cell(s.descriptor)}` : ''} |`,
+        );
     }
   }
   if (r.fixes.length > 0) lines.push('', 'Correzioni richieste:', ...r.fixes.map((f) => `- ${f}`));
+  if (r.suggestions?.length)
+    lines.push('', 'Suggerimenti (non bloccanti):', ...r.suggestions.map((f) => `- ${f}`));
   // i tentativi del revisore interno si mostrano quando c'è stata almeno una bocciatura
   if (r.internalReview)
     lines.push(
