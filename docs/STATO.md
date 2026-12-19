@@ -169,3 +169,17 @@ _Chiuse nel blocco di integrazione (`feat/integrazione`, decisioni 36–55)._
 2. ✅ Frontend unito, con QA e revisione; ✅ GLB di Kai e della Caverna nella scena 3D.
 3. Collegare il frontend al backend: `BackendDataSource` su PgliteDataStore in modalità simulata, con il nuovo contratto di lancio (job in coda).
 4. Rientro della v2 "più anime" di Kai → render a Giovanni per l'ok finale sullo stile.
+
+## Step 9 · Test e traguardo (`feat/step9`, backend)
+
+**Cosa funziona**
+- `pnpm evals` (pacchetto `@hq/evals`): 15 casi dei 5 agenti attivi (3 per agente: standard, "accettabile ma non abbastanza", injection) nel Runner del core, poi l'evaluatore indipendente, poi il confronto con l'atteso. Modo simulato 15/15 (cablaggio, non qualità), report in `docs/evals/`. Modo reale solo con `--confermo-consumo`; verificato solo con `--dry-run` (33 comandi costruiti, nessuno lanciato). 24 test + 1 "bug noto" (`it.fails`).
+- Giro simulato `apps/web/scripts/giro-step9.mjs` (porta 3197, app avviata e fermata per PID): lancio di Tony Stark, run vista in tempo reale dal Manager, modifica del pacchetto con blocco visibile al Capo, spesa approvata dal Capo, file in `03_Marketing/Ads Meta/`; risposta di Clark approvata e "Segna come fatto", riepilogo in `06_Report/AAAA-MM/`; 20 schermate a 390 px senza scorrimento orizzontale né testo tagliato (screenshot in `apps/web/screenshots/step9/`).
+
+**Cosa manca / difetti aperti**
+- BUG core: i job richiedono anche i connettori facoltativi (`requiredCapabilitiesFor(automation.tools)`): il briefing di Charles Xavier non parte mai con i computer demo (manca Google Calendar). Test: `packages/evals/test/bug-capacita.test.ts`. Il percorso `06_Report/Briefing/AAAA-MM/` è comunque verificato negli evals (Runner + Drive in memoria).
+- Dati demo: solo il PC di Giovanni ha Meta Ads, quindi l'Operatore non può lanciare Tony Stark (blocco corretto e spiegato). Il giro lo fa partire dal Capo.
+- UI: l'editor ha solo "Salva e approva" (nessun "Salva" senza approvare); a 390 px i nomi nelle schede Live ("Clar…") e i nomi dei file nella scheda cliente sono troncati, il selettore cliente taglia il testo, "1 clienti assegnati" (plurale), "Giovanni ." in "In arrivo".
+- Evals reali non eseguiti (serve l'ok di Giovanni): la qualità vera degli agenti è ancora da misurare.
+
+**Limiti gratuiti**: nessun servizio esterno usato (PGlite, Drive in memoria/locale, Claude finto). **Costi a consumo spesi: 0 €.**
