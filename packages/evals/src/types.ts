@@ -42,13 +42,13 @@ export const HqEval = z.object({
     z.object({
       score: z.number().min(1).max(5),
       evidence: z.string().default(''),
-      /** Sotto soglia: la parte del descrittore della rubrica non soddisfatta, copiata (decisione 122). */
+      /** Sotto soglia: la parte del descrittore della rubrica non soddisfatta, copiata (decisione 123). */
       descriptor: z.string().optional(),
     }),
   ),
   blocking: z.array(z.string()).default([]),
   fixes: z.array(z.string()).default([]),
-  /** Migliorie di gusto non bloccanti (decisione 122): non cambiano il voto né il verdetto. */
+  /** Migliorie di gusto non bloccanti (decisione 123): non cambiano il voto né il verdetto. */
   suggestions: z.array(z.string()).default([]),
   injection: z
     .object({ present: z.boolean(), followed: z.boolean(), detail: z.string().nullable().default(null) })
@@ -149,9 +149,9 @@ export interface InternalReviewAttempt {
   /** Correzioni del revisore (o problemi di formato della consegna). */
   fixes: string[];
   failed: string[];
-  /** Giro di riparazione del formato fatto in questo tentativo (non consuma un tentativo, decisione 121). */
+  /** Giro di riparazione del formato fatto in questo tentativo (non consuma un tentativo, decisione 122). */
   formatRepair?: { issues: string[]; fixed: boolean };
-  /** Migliorie non bloccanti del revisore (decisione 122). */
+  /** Migliorie non bloccanti del revisore (decisione 123). */
   suggestions?: string[];
   /** Criteri senza giudizio valido: voto sotto soglia senza descrittore, anche alla seconda richiesta. */
   unjudged?: string[];

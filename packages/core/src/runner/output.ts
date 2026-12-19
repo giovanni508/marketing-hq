@@ -198,7 +198,7 @@ function normalizeCostEstimate(
 }
 
 // ---------------------------------------------------------------------------
-// Normalizzazione sicura della forma (terzo giro di evals reali, decisione 121)
+// Normalizzazione sicura della forma (terzo giro di evals reali, decisione 122)
 // ---------------------------------------------------------------------------
 
 /** Primo valore stringa non vuoto tra le chiavi indicate. */
@@ -567,7 +567,7 @@ function normalizeDraftTexts(
 }
 
 /**
- * Normalizza in codice ciò che si ricava senza ambiguità (decisione 121): `costEstimate` (decisione 118), fonti come
+ * Normalizza in codice ciò che si ricava senza ambiguità (decisione 122): `costEstimate` (decisione 118), fonti come
  * stringhe, autovalutazione (tentativo dal runner, voti per criterio in un'altra forma), livelli di memoria in
  * italiano e campi con nomi alternativi, avvisi senza `detail`, domande e alert in forma libera, firma su una riga a
  * sé. Bozze, azioni, livelli, payload (salvo la firma) e costi non si correggono: se sbagliati, la consegna si rifà.
@@ -583,7 +583,7 @@ function normalizeDelivery(raw: Record<string, unknown>, opts: ParseHqOutputOpti
  * Un problema della consegna è "di forma" se si corregge senza i dati della run: blocco mancante, multiplo o non JSON,
  * campi accessori nella forma sbagliata, autovalutazione senza voti. Bozze (`drafts.*`), costi (`costEstimate`),
  * payload, azioni e livelli no: servono contesto, listino e manifest, quindi restano un tentativo di qualità
- * completo (decisione 121). Solo una consegna con SOLO problemi di forma va al giro di riparazione.
+ * completo (decisione 122). Solo una consegna con SOLO problemi di forma va al giro di riparazione.
  */
 export function isFormatIssue(issue: string): boolean {
   if (/^hq-output: /.test(issue)) return !/^hq-output: (drafts|costEstimate)\b/.test(issue);

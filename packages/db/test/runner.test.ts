@@ -601,7 +601,7 @@ describe('Runner: formato di consegna hq-output/1', () => {
     );
     const r = await launch(makeRunner(executor));
     expect(r.outcome).toBe('delivered');
-    // decisione 121: la riparazione del formato non è un tentativo di qualità
+    // decisione 122: la riparazione del formato non è un tentativo di qualità
     expect(r.run.attempts).toBe(1);
     expect(executor.calls.filter((c) => c.meta.phase === 'critique')).toHaveLength(1);
     const repair = executor.calls.filter((c) => c.meta.phase === 'draft')[1]!;

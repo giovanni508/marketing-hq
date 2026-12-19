@@ -36,7 +36,7 @@ const blocks = (text: string, origin: RegExp): string =>
     .map((m) => m[2] ?? '')
     .join('\n');
 
-/** Sotto soglia il voto cita il descrittore del 5 non raggiunto (decisione 122), come chiede il prompt. */
+/** Sotto soglia il voto cita il descrittore del 5 non raggiunto (decisione 123), come chiede il prompt. */
 const critiqueReply = (score: (id: string) => number, fixes: string[]): string =>
   JSON.stringify({
     scores: Object.fromEntries(

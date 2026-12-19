@@ -34,7 +34,7 @@ export interface Critique {
   /** Motivazione del voto per criterio (formato `{"score", "evidence"}`, lo stesso dell'evaluatore). */
   evidence: Record<string, string>;
   /**
-   * Migliorie non bloccanti (decisione 122): `suggestions` della risposta, più le correzioni legate a un criterio
+   * Migliorie non bloccanti (decisione 123): `suggestions` della risposta, più le correzioni legate a un criterio
    * sopra soglia o senza un giudizio valido. Non fanno bocciare e non tornano all'agente come correzioni.
    */
   suggestions: string[];
@@ -63,7 +63,7 @@ const comparable = (s: string): string =>
     .trim();
 
 /**
- * La citazione riprende la rubrica (decisione 122)? Valida se, tolti un eventuale "5:" / "livello 3 —" davanti e le
+ * La citazione riprende la rubrica (decisione 123)? Valida se, tolti un eventuale "5:" / "livello 3 —" davanti e le
  * virgolette, ogni pezzo (separato da "…") di almeno 2 parole è un brano testuale di uno dei testi di `pool`, e almeno
  * un pezzo ha 3 parole o più. Una parafrasi o una parola sola non valgono: il voto deve poggiare su un descrittore.
  */
@@ -143,7 +143,7 @@ export function extractJsonObject(text: string): unknown | null {
  * (`"tono": {"score": 4.5, "evidence": "…", "descriptor": "…"}`, come il blocco `hq-eval` dell'evaluatore), le
  * correzioni in `fixes` (stringhe o `{"criterion", "descriptor", "fix"}`) e/o `issues`, le migliorie non bloccanti in
  * `suggestions`. Restituisce null se manca un criterio o il formato è sbagliato. Con i descrittori dei livelli
- * (`opts.levels`), un voto sotto `opts.minScore` senza un descrittore citato finisce in `invalid` (decisione 122).
+ * (`opts.levels`), un voto sotto `opts.minScore` senza un descrittore citato finisce in `invalid` (decisione 123).
  */
 export function parseCritique(
   text: string,
@@ -219,7 +219,7 @@ export function parseCritique(
 }
 
 /**
- * Seconda richiesta di giudizio (decisione 122): conta solo sui criteri `retried` (voti sotto soglia senza
+ * Seconda richiesta di giudizio (decisione 123): conta solo sui criteri `retried` (voti sotto soglia senza
  * descrittore). Su ogni altro criterio la prima risposta aveva già un giudizio valido e non si perde: vale la seconda
  * solo se è a sua volta valida e non più alta (più severa o uguale). Così la seconda richiesta, che chiede "almeno la
  * soglia se il descrittore è soddisfatto", non può alzare sopra soglia un voto che boccia con il descrittore citato.
@@ -292,7 +292,7 @@ export interface AttemptRecord {
    * gli errori di partenza e se la consegna riparata ha superato i controlli.
    */
   formatRepair?: { issues: string[]; fixed: boolean };
-  /** Migliorie non bloccanti del revisore (decisione 122). */
+  /** Migliorie non bloccanti del revisore (decisione 123). */
   suggestions?: string[];
   /** Criteri senza un giudizio valido (voto sotto soglia senza descrittore anche dopo la seconda richiesta). */
   unjudged?: string[];
@@ -338,7 +338,7 @@ export interface QualityCycleParams {
   }): Promise<string>;
   /**
    * Descrittori dei livelli (`rubrica.json`): con questi ogni voto sotto soglia deve citarne uno, altrimenti il giudizio
-   * su quel criterio non vale e si chiede una volta di nuovo (decisione 122).
+   * su quel criterio non vale e si chiede una volta di nuovo (decisione 123).
    */
   rubricLevels?: AgentRubricFile | null;
   /**
@@ -352,7 +352,7 @@ export interface QualityCycleParams {
     ctx: { attempt: number },
   ): { issues: string[]; skipCritique?: boolean; text?: string; repairable?: boolean };
   /**
-   * Un solo giro di riparazione del formato per run (decisione 121): se la consegna non supera `inspect`, l'agente
+   * Un solo giro di riparazione del formato per run (decisione 122): se la consegna non supera `inspect`, l'agente
    * riceve gli errori esatti e la rifà solo nella forma, senza nuova autocritica; il giro non consuma un tentativo.
    * Solo se `inspect` dice `repairable` (tutti problemi di forma: bozze, payload, costi e azioni restano un tentativo
    * completo). Se la consegna riparata non passa ancora, il tentativo è bocciato sul formato come prima.
@@ -468,7 +468,7 @@ export async function runQualityCycle(p: QualityCycleParams): Promise<QualityRes
       ...(previousFixes ? { previousFixes } : {}),
     };
     let critique = parse(await p.critique(ask));
-    // un voto sotto soglia senza descrittore non vale: si chiede il giudizio una seconda volta (decisione 122)
+    // un voto sotto soglia senza descrittore non vale: si chiede il giudizio una seconda volta (decisione 123)
     let critiqueRetried = false;
     if (critique && critique.invalid.length > 0) {
       critiqueRetried = true;

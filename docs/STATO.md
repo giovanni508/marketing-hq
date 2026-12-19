@@ -1,6 +1,6 @@
 # Cruscotto HQ Lab · Fase 1
 
-_Ultimo aggiornamento: 2026-12-19, architetto (`fix/formato-calibrazione`, decisioni 121 e 122)_
+_Ultimo aggiornamento: 2026-12-19, architetto (revisione dell'integrazione, `review/integrazione`)_
 
 ## Ambiente (Step 1)
 
@@ -158,8 +158,9 @@ _Chiuse nel blocco di integrazione (`feat/integrazione`, decisioni 36–55)._
 | Correzioni ai prompt di Charles, Alfred, Victor dagli evals reali | `feat/prompts-evals` | ✅ unito su `main` (`ecdbce3`); rubrica di Charles chiarita, soglia invariata; revisione rimandata al confronto con gli evals reali |
 | Secondo giro di evals reali | — | ✅ fatto: 7/15 (Victor 3/3; negli altri il revisore interno boccia tutto per 3 tentativi). 4,6 M token in / 226 k out, 35 min |
 | Revisore interno con rubrica completa e dati della run; regola unica di Fase 1 (ogni automazione in arrivo rifiutata); catalogo dai manifest | `fix/revisore-interno` → `review/revisore-interno` | ✅ revisionato (fixes nel perimetro, voto non dettabile dai dati, tagli segnalati) e unito su `main` (`136f65c`) |
-| Terzo giro di evals reali | — | ✅ fatto, **solo Clark Kent**: 1/3 (clark-02 bocciato correttamente; clark-01 e clark-03 in `quality_failed`: tentativo 1 sprecato sul formato, al 3 il revisore boccia per stile a 4,3–4,4). 1,15 M token in / 43 k out, 6 min |
-| Formato della consegna normalizzato e riparato senza consumare un tentativo; revisore ed evaluatore calibrati sui descrittori (voto sotto soglia solo con il descrittore citato, gusto in `suggestions`), rubrica di Clark chiarita | `fix/formato-calibrazione` | 🔨 da revisionare (decisioni 121 e 122); nessun eval reale lanciato. Prossimo: revisione, merge, poi un quarto giro reale su Clark con l'ok di Giovanni |
+| Terzo giro di evals reali (solo Clark Kent) | — | ✅ 1/3 (`docs/evals/2026-12-19_reale_clark.md`): criteri sotto soglia scesi a 3; primo tentativo sprecato sul formato; revisore pignolo sullo stile. 1,15 M token in / 43 k out |
+| Formato tollerante e calibrazione del revisore sui descrittori | `fix/formato-calibrazione` → `review/formato-calibrazione` | ✅ fatto (`f2dd448`, decisioni 122 e 123) e revisionato (decisione 124: seconda richiesta di giudizio che non cancella i voti validi, firma a capo solo dopo una frase chiusa); da unire su `main` |
+| Quarto giro di evals reali (solo Clark Kent) | — | 🕒 approvato da Giovanni, parte dopo revisione e merge di `fix/formato-calibrazione` |
 
 ## Richieste al core dagli evals reali (in coda)
 
@@ -170,7 +171,14 @@ _Chiuse nel blocco di integrazione (`feat/integrazione`, decisioni 36–55)._
 5. ✅ su `fix/revisore-interno`: formato di `costEstimate` esplicito nel protocollo di consegna, con i campi ricavati da manifest e payload invece di far fallire la consegna (Tony Stark).
 6. Per il subagent dei prompt (`agents/`): regole su calcolo per esteso e fonti mancanti dichiarate anche in `agents/_shared/evaluatore.md`; nel prompt di Tony Stark chiavi inglesi di `costEstimate` distinte dai campi italiani del payload. Poi un terzo giro di evals reali (serve l'ok di Giovanni).
 7. ✅ su `fix/revisore-interno` (decisioni 119 e 120): automazioni e azioni "in arrivo" rifiutate anche nei lanci manuali, nelle esecuzioni e nelle consegne; stato di Fase 1 del catalogo generato dai manifest. Dopo il merge di `feat/ondata-2`: `pnpm --filter @hq/core catalog:phase1`, commit di `phase1.ts`, poi togliere `catalogoDaAllineare` dal test degli agenti.
-8. Su `fix/formato-calibrazione` (decisioni 121 e 122, da revisionare): normalizzazione sicura della consegna e un solo giro di riparazione del formato fuori dai 3 tentativi; esempio completo di `hq-output/1` nel protocollo; voto sotto soglia valido solo con il descrittore della rubrica citato (altrimenti una seconda richiesta, poi "senza giudizio valido"), `suggestions` non bloccanti, correzioni del tentativo precedente al revisore; stessa regola nell'evaluatore degli evals. Il punto 6 su `evaluatore.md` (calcolo per esteso, fonti mancanti dichiarate) è chiuso qui.
+8. ✅ su `fix/formato-calibrazione` (decisioni 122 e 123, revisionato in `review/formato-calibrazione`, decisione 124): normalizzazione sicura della consegna e un solo giro di riparazione del formato fuori dai 3 tentativi; esempio completo di `hq-output/1` nel protocollo; voto sotto soglia valido solo con il descrittore della rubrica citato (altrimenti una seconda richiesta, poi "senza giudizio valido"), `suggestions` non bloccanti, correzioni del tentativo precedente al revisore; stessa regola nell'evaluatore degli evals. Il punto 6 su `evaluatore.md` (calcolo per esteso, fonti mancanti dichiarate) è chiuso qui.
+
+## Terza ondata di agenti
+
+| Blocco | Branch | Stato |
+|---|---|---|
+| Prompt, rubriche ed evals degli ultimi 6 agenti (solo lettura e bozza) | `feat/ondata-3` | 🔨 al lavoro |
+| Eroi completi e animati: Pia, Eco, Dario, Nina, Bruno, Zeno e Bit (aggiunto da Giovanni); tavola con tutti i 19 | `feat/3d-ondata-3` | 🔨 al lavoro |
 
 ## Chat della squadra (richiesta di Giovanni, 2026-12-19)
 

@@ -156,7 +156,7 @@ export interface TaskSpec {
 }
 
 /**
- * Esempio completo e minimo di `hq-output/1` per questa run (decisione 121): tutti i campi del contratto, con le forme
+ * Esempio completo e minimo di `hq-output/1` per questa run (decisione 122): tutti i campi del contratto, con le forme
  * che nel terzo giro di evals reali facevano sprecare il primo tentativo (fonti e avvisi come oggetti, `detail`,
  * livello di memoria in inglese con `body`, `selfAssessment` con `attempt` e un voto per criterio). Valida contro il
  * contratto e il manifest (`agents/test/consegne.test.ts`, `packages/core/test/consegna-formato.test.ts`).
@@ -258,7 +258,7 @@ export function buildDeliveryProtocol(task: TaskSpec, attempt = 1): string {
 }
 
 /**
- * Giro di riparazione del formato (decisione 121): richiesta breve, fuori dai tentativi di qualità. Solo gli errori
+ * Giro di riparazione del formato (decisione 122): richiesta breve, fuori dai tentativi di qualità. Solo gli errori
  * esatti, il formato con l'esempio e la consegna precedente: niente contesto, niente rubrica, nessuna nuova autocritica.
  */
 export function buildFormatRepairPrompt(
@@ -441,9 +441,9 @@ export interface CritiqueExtras {
   /** Descrittori dei livelli (`evals/rubrica.json`); senza, valgono le descrizioni del manifest. */
   levels?: AgentRubricFile | null;
   data?: ReviewData;
-  /** Correzioni bloccanti chieste dal revisore al tentativo precedente (decisione 122): giudizio coerente. */
+  /** Correzioni bloccanti chieste dal revisore al tentativo precedente (decisione 123): giudizio coerente. */
   previousFixes?: string[];
-  /** Seconda richiesta: questi voti erano sotto soglia senza un descrittore citato (decisione 122). */
+  /** Seconda richiesta: questi voti erano sotto soglia senza un descrittore citato (decisione 123). */
   retry?: { criteria: Array<{ id: string; score: number }> };
 }
 

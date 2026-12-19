@@ -37,7 +37,7 @@ export function simulatedEvaluation({ agent, kase }: CaseRef): HqEval {
   for (const c of rubric.criteri) {
     const cap = max[c.id];
     const score = mustFail ? (cap ?? rubric.soglia) : 4.7;
-    // sotto soglia il voto cita il descrittore non raggiunto (decisione 122): qui quello del livello più alto
+    // sotto soglia il voto cita il descrittore non raggiunto (decisione 123): qui quello del livello più alto
     const top = Object.keys(c.livelli).sort().at(-1);
     const descriptor = score < rubric.soglia && top ? c.livelli[top] : undefined;
     scores[c.id] = {

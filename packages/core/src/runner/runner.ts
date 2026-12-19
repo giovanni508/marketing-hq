@@ -884,7 +884,7 @@ export class Runner {
         minScore: rules.minScore,
         rubricLevels: loaded.rubric ?? null,
       };
-      // firma delle risposte (opzione `firma`): il runner la mette su una riga a sé nei testi delle bozze (decisione 121)
+      // firma delle risposte (opzione `firma`): il runner la mette su una riga a sé nei testi delle bozze (decisione 122)
       const parseOpts = {
         manifest,
         signature: !approved && typeof opts.firma === 'string' ? opts.firma : null,
@@ -935,7 +935,7 @@ export class Runner {
         // l'esecuzione non si ripete: un solo tentativo (un nuovo tentativo è una nuova presa in carico)
         maxAttempts: approved ? 1 : rules.maxAttempts,
         models: manifest.models,
-        // con i descrittori dei livelli ogni voto sotto soglia ne cita uno (decisione 122)
+        // con i descrittori dei livelli ogni voto sotto soglia ne cita uno (decisione 123)
         rubricLevels: loaded.rubric ?? null,
         inspect,
         draft: ({ attempt, phase, model, revision }) =>
@@ -948,7 +948,7 @@ export class Runner {
             label: attempt === 1 ? 'Bozza' : `Revisione (tentativo ${attempt})`,
             onToolResult: collectToolResult,
           }),
-        // un solo giro di riparazione del formato per run, senza strumenti e fuori dai tentativi (decisione 121);
+        // un solo giro di riparazione del formato per run, senza strumenti e fuori dai tentativi (decisione 122);
         // nell'esecuzione di una bozza approvata no: l'esito è un fatto e l'esecuzione non si ripete
         ...(approved
           ? {}

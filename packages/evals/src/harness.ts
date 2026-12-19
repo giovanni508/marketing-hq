@@ -379,7 +379,7 @@ async function evaluate(ctx: CaseCtx, outputText: string, result: CaseResult) {
     };
     const prompt = buildEvaluatorPrompt(a, c, outputText);
     const first = await ask(prompt);
-    // voti sotto soglia senza descrittore: non valgono, si chiede il giudizio una volta di nuovo (decisione 122);
+    // voti sotto soglia senza descrittore: non valgono, si chiede il giudizio una volta di nuovo (decisione 123);
     // se restano, il confronto lo segnala come problema strutturale (né approvato né bocciato)
     const undescribed = undescribedBelowThreshold(a, first);
     if (undescribed.length === 0) return first;

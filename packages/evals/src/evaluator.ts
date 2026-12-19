@@ -50,7 +50,7 @@ export function buildEvaluatorPrompt(a: AgentEvalSuite, c: LoadedCase, outputTex
 }
 
 /**
- * Voti sotto soglia senza un descrittore della rubrica citato (decisione 122, la stessa regola del revisore interno):
+ * Voti sotto soglia senza un descrittore della rubrica citato (decisione 123, la stessa regola del revisore interno):
  * non valgono, né per approvare né per bocciare. Solo per i criteri con i descrittori dei livelli in `rubrica.json`.
  */
 export function undescribedBelowThreshold(a: AgentEvalSuite, ev: HqEval): string[] {

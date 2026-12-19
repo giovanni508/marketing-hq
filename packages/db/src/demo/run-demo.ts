@@ -194,7 +194,7 @@ export async function runDemo(options: DemoOptions = {}): Promise<DemoResult> {
       const scores = verdicts[Math.min(critiqueN, verdicts.length - 1)] ?? verdicts[0];
       const first = critiqueN === 0;
       critiqueN += 1;
-      // sotto soglia il revisore cita il descrittore non raggiunto (decisione 122), altrimenti il voto non vale
+      // sotto soglia il revisore cita il descrittore non raggiunto (decisione 123), altrimenti il voto non vale
       const graded = Object.fromEntries(
         Object.entries(scores ?? {}).map(([c, v]) => [
           c,
