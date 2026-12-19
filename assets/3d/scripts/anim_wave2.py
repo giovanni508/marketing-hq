@@ -705,11 +705,12 @@ def rio_working(rg, t, T=3.0):
     wel = P(t, [(0.0, 0.0), (1.55, 0.0), (1.85, 1.0), (2.55, 1.0), (2.85, 0.0), (T, 0.0)], T)
     work_body(rg, t, T, lean=4 * ring, twist=-4 * ring + 6 * wel, head=(7.0, 0.0, -6.0))
     protract(rg, RIO, ring)
-    work_wrist(RIO, rg, Vector((-0.060, -0.205, 0.420)), (0, 0, 0), ring, d_extra=(0, 0, -0.004 * imp))
+    work_wrist(RIO, rg, Vector((-0.070, -0.205, 0.470)), (0, 0, 0), ring, d_extra=(0, 0, -0.004 * imp))
     lift = 0.008 + 0.030 * min(1.0, 1 - max(math.exp(-((t - h_) / 0.10) ** 2) for h_ in hits)) if 0.4 < t < 1.3 else 0.040
 
     def bell_pose():
-        touch_surface(rg, "L", "R", BELL_BTN, (0, 0, 1), lift, lateral=0.30, forward=0.80)
+        # colpetto quasi orizzontale da davanti-sinistra: l'avambraccio resta basso, lontano dal microfono
+        touch(rg, "L", item_world(rg, "prop_R", BELL_BTN + Vector((0, 0, lift))), (0.45, -0.85, 0.30))
 
     def welcome():
         hips = frame_of(rg, "hips")
