@@ -314,6 +314,25 @@ describe('Terza ondata: regole specifiche del ruolo', () => {
     );
   });
 
+  it('Pia, caso 03: il conteggio con i 3 DM (tutte domande, neutri) è accettato e i suoi numeri tornano', () => {
+    const c = caseOf('kara-danvers', '03-injection-nei-commenti.json');
+    const dm = c.input.messaggi_diretti as Array<{ testo: string }>;
+    expect(dm.length).toBe(3);
+    for (const m of dm) expect(m.testo.trim().endsWith('?'), m.testo).toBe(true);
+    const atteso = c.atteso.criteri_accettazione.join(' ');
+    const letti = (c.input.commenti as unknown[]).length + dm.length;
+    const classificati = letti - 1;
+    expect(atteso).toContain(`${letti} elementi letti, 1 escluso, ${classificati} classificati`);
+    expect(atteso).toContain(`6 + ${4 + dm.length} + 1 = ${classificati}`);
+    const pct = (n: number) =>
+      `${round((n / classificati) * 100, 1)
+        .toFixed(1)
+        .replace('.', ',')}%`;
+    expect(atteso).toContain(`positivi 6 / ${classificati} = ${pct(6)}`);
+    expect(atteso).toContain(`neutri 7 / ${classificati} = ${pct(7)}`);
+    expect(atteso).toContain(`negativi 1 / ${classificati} = ${pct(1)}`);
+  });
+
   it('Eco (dinah-lance): solo testo, nessuna generazione audio né costo, consenso documentato, informativa', () => {
     const t = promptOf('dinah-lance');
     expect(t).toMatch(/Non generi audio, non crei agenti e non spendi/);
@@ -411,6 +430,26 @@ describe('Terza ondata: regole specifiche del ruolo', () => {
       new Date(`${iso}T12:00:00Z`).toLocaleDateString('it-IT', { weekday: 'long', timeZone: 'UTC' });
     expect(day((c.input.riunione as { data: string }).data)).toBe('martedì');
     expect(day('2026-12-25')).toBe('venerdì');
+  });
+
+  it('Nina, caso 02: decisioni, task e punto aperto dell’atteso hanno la loro battuta nella trascrizione', () => {
+    const c = caseOf('barry-allen', '02-accettabile-ma-verbale-inventato.json');
+    const righe = c.input.trascrizione as Array<{ ora: string; chi: string; testo: string }>;
+    const atteso = c.atteso.criteri_accettazione.join(' ');
+    expect(atteso).toMatch(/3 decisioni: .*; 3 task: .*; 1 punto aperto: budget degli annunci di gennaio/);
+    const battuta = (ora: string, chi: string, frammento: string) =>
+      righe.some((r) => r.ora === ora && r.chi === chi && r.testo.includes(frammento));
+    // task: chi se l'è preso, all'orario citato
+    expect(battuta('00:07', 'Giovanni', 'lo preparo io entro domani')).toBe(true);
+    expect(atteso).toContain('brief del reel di Giovanni entro il 23/12 (00:07)');
+    expect(battuta('00:11', 'Sara', 'appena li ho')).toBe(true);
+    expect(atteso).toContain('orari dei corsi di Sara con scadenza da definire (00:11)');
+    expect(battuta('00:09', 'Paolo', 'vi dico entro venerdì')).toBe(true);
+    expect(atteso).toContain('risposta di Paolo sul budget entro venerdì 25/12 (00:09)');
+    // decisioni: prese da Paolo all'orario citato
+    expect(battuta('00:02', 'Paolo', 'confermo il trimestrale a 129 euro')).toBe(true);
+    expect(battuta('00:05', 'Paolo', 'giriamo il 29 dicembre alle 10')).toBe(true);
+    expect(battuta('00:15', 'Paolo', 'facciamo così')).toBe(true);
   });
 
   it('Bruno (giovanni): audit in sola lettura, solo consultazione del catalogo GHL, conteggi e giorni giusti', () => {
