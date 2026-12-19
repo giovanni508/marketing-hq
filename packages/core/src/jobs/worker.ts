@@ -22,6 +22,17 @@ export class JobSkipped extends Error {
   }
 }
 
+/**
+ * L'handler ha già chiuso il job per conto suo (es. `submit_telegram_transcript` consegna il testo e chiude la
+ * trascrizione nello stesso passo): il worker non lo completa né lo fallisce una seconda volta.
+ */
+export class JobClosedByHandler extends Error {
+  constructor(message = 'job chiuso dal gestore') {
+    super(message);
+    this.name = 'JobClosedByHandler';
+  }
+}
+
 export interface WorkerOptions {
   queue: JobQueue;
   workspaceId: Id;
@@ -147,6 +158,7 @@ export class Worker {
       return await queue.complete(job.id, deviceId, result ?? null);
     } catch (e) {
       if (leaseLost) return null;
+      if (e instanceof JobClosedByHandler) return null;
       if (e instanceof JobSkipped) {
         return await queue.complete(job.id, deviceId, { skipped: e.message });
       }

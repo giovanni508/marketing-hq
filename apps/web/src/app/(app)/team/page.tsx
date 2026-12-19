@@ -23,6 +23,7 @@ import { Plus, Trash } from '@phosphor-icons/react';
 import { useEffect, useState } from 'react';
 import { Boundary, SkeletonRows } from '@/components/common';
 import { DataSourcePanel } from '@/components/data-source-panel';
+import { TeamTelegram } from '@/components/telegram/team-telegram';
 import { useToast } from '@/components/toast';
 import { WorkOrb } from '@/components/work-orb';
 import { useDataSource, useQuery } from '@/data/provider';
@@ -57,6 +58,7 @@ export default function TeamPage() {
               </p>
             ) : null}
             <Members t={t} />
+            <TeamTelegram isCapo={t.canManage} />
             <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
               <Settings t={t} />
               <FolderTemplatePanel t={t} />

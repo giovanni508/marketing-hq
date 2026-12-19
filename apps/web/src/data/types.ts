@@ -26,6 +26,8 @@ import type {
   Run,
   RunEvent,
   SectorNode,
+  TelegramCodeKind,
+  TelegramGroupNotify,
   Workspace,
   WorkspaceSettings,
 } from '@hq/core/browser';
@@ -371,3 +373,124 @@ export interface ChatPage {
 
 /** Quanti messaggi per pagina (il backend ne accetta al massimo 200). */
 export const CHAT_PAGE_SIZE = 30;
+
+// ---- Bot Telegram (contratti 1.6, docs/TELEGRAM.md) ----
+
+/** Il mio collegamento a Telegram nel workspace. */
+export interface TelegramLinkView {
+  linked: boolean;
+  telegramUsername: string | null;
+  telegramFirstName: string | null;
+  linkedAt: string | null;
+  /** Nome del bot senza `@` (null se il bot non è configurato: la UI dice come attivarlo). */
+  botUsername: string | null;
+  /** Posso generare un codice (non Viewer). */
+  canLink: boolean;
+}
+
+/** Codice appena generato: si mostra una volta sola, scade in 15 minuti. */
+export interface TelegramCodeView {
+  kind: TelegramCodeKind;
+  code: string;
+  expiresAt: string;
+  /**
+   * Link pronto: `https://t.me/<bot>?start=<codice>` (persona, chat privata) o `https://t.me/<bot>?startgroup=<codice>`
+   * (gruppo: aggiunge il bot e manda il codice). Null se il bot non è configurato.
+   */
+  deepLink: string | null;
+  /** Comando da scrivere a mano: `/start <codice>` o `/collega <codice>`. */
+  command: string;
+}
+
+/** Collegamento di un membro (pagina Team): il Capo li vede tutti, gli altri solo il proprio. */
+export interface TelegramMemberLinkView {
+  userId: Id;
+  displayName: string;
+  telegramUsername: string | null;
+  linkedAt: string;
+  lastSeenAt: string | null;
+  /** Il proprio, o il Capo per chiunque (telefono perso). */
+  canUnlink: boolean;
+}
+
+/** Gruppo (o topic) legato a un cliente. */
+export interface TelegramGroupView {
+  id: Id;
+  clientId: Id;
+  clientName: string;
+  title: string | null;
+  /** Topic di un supergruppo (non tutto il gruppo). */
+  isTopic: boolean;
+  notify: TelegramGroupNotify;
+  ordersPerHour: number;
+  linkedByName: string | null;
+  linkedAt: string;
+  /** Capo, o Manager assegnato al cliente: scollega e cambia le impostazioni. */
+  canManage: boolean;
+}
+
+/** Pulsante di un messaggio del bot nel telefono simulato. */
+export interface TelegramSimButton {
+  text: string;
+  /** `hq:<token>` per i pulsanti di azione; null per i link. */
+  callbackData: string | null;
+  url: string | null;
+}
+
+/** Messaggio nel telefono simulato (Fase 1: nessun Telegram vero). */
+export interface TelegramSimMessage {
+  messageId: number;
+  from: { kind: 'bot' } | { kind: 'person'; name: string; me: boolean };
+  text: string | null;
+  /** Vocale finto: durata (il testo trascritto lo decide chi lo manda, come farebbe whisper). */
+  voiceSeconds: number | null;
+  buttons: TelegramSimButton[][];
+  replyToMessageId: number | null;
+  forwarded: boolean;
+  sentAt: string;
+  editedAt: string | null;
+}
+
+/** Chat del telefono simulato: la privata con il bot e i gruppi finti. */
+export interface TelegramSimChat {
+  chatId: number;
+  type: 'private' | 'group' | 'supergroup';
+  title: string;
+  /** Topic (supergruppi con i Topic); null = tutto il gruppo. */
+  threadId: number | null;
+  /** Cliente legato (null = non legato). */
+  linkedClientId: Id | null;
+  messages: TelegramSimMessage[];
+}
+
+/** Il telefono simulato della persona collegata all'app (un account Telegram finto per ogni persona del seed). */
+export interface TelegramPhoneSnapshot {
+  botUsername: string;
+  me: { telegramUserId: number; firstName: string };
+  chats: TelegramSimChat[];
+  /** Un computer del workspace ha il trascrittore (finto) acceso: i vocali diventano proposte. */
+  transcriberOnline: boolean;
+  /**
+   * Solo dopo `simulateTelegramPress`: il testo che Telegram mostrerebbe come avviso al tocco ("Scaduto.", "Già usato.",
+   * "Non è tuo.", …); null se il bot risponde in silenzio.
+   */
+  toast?: string | null;
+}
+
+/** Cosa manda il telefono simulato: un testo (anche inoltrato o in risposta) o un vocale finto. */
+export type TelegramSimInput =
+  | {
+      chatId: number;
+      threadId?: number | null;
+      text: string;
+      replyToMessageId?: number | null;
+      /** Simula un messaggio inoltrato (`forward_origin`): non diventa mai un ordine. */
+      forwarded?: boolean;
+    }
+  | {
+      chatId: number;
+      threadId?: number | null;
+      voice: { seconds: number; transcript: string };
+      /** Simula un vocale inoltrato (`forward_origin`): non diventa mai un ordine. */
+      forwarded?: boolean;
+    };

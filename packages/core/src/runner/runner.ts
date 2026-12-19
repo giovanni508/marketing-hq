@@ -224,7 +224,9 @@ export class RunnerRefusal extends Error {
     | 'spend_confirmation_required'
     | 'no_write_tool'
     /** La run legge una casella personale (Gmail) ma non gira sul computer della proprietaria (decisione 130). */
-    | 'mailbox_owner_missing';
+    | 'mailbox_owner_missing'
+    /** La chiave anti-doppione del lancio è già di un altro job (altra persona, agente o cliente). */
+    | 'launch_key_taken';
   constructor(code: RunnerRefusal['code'], message: string) {
     super(message);
     this.name = 'RunnerRefusal';

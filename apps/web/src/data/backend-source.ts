@@ -33,6 +33,13 @@ import {
   type RunView,
   type Session,
   type TeamSnapshot,
+  type TelegramCodeView,
+  type TelegramGroupView,
+  type TelegramLinkView,
+  type TelegramMemberLinkView,
+  type TelegramPhoneSnapshot,
+  type TelegramSimChat,
+  type TelegramSimInput,
   type WorkspaceMembership,
 } from './types.ts';
 
@@ -382,5 +389,56 @@ export class BackendDataSource implements DataSource {
     patch: Partial<Omit<WorkspaceSettings, 'workspaceId' | 'updatedAt'>>,
   ): Promise<WorkspaceSettings> {
     return this.rpc('updateSettings', ws, patch);
+  }
+
+  // ------------------------------------------------------------ Bot Telegram (contratti 1.6, docs/TELEGRAM.md)
+  // Collegamenti e gruppi passano dalla sessione della persona (RLS); il telefono simulato manda Update finti al bot
+  // del livello server (nessun Telegram vero). Tempo reale: argomento `telegram`.
+  getMyTelegramLink(ws: Id): Promise<TelegramLinkView> {
+    return this.rpc('getMyTelegramLink', ws);
+  }
+  createTelegramUserCode(ws: Id): Promise<TelegramCodeView> {
+    return this.rpc('createTelegramUserCode', ws);
+  }
+  async unlinkMyTelegram(ws: Id): Promise<void> {
+    await this.rpc('unlinkMyTelegram', ws);
+  }
+  listTelegramLinks(ws: Id): Promise<TelegramMemberLinkView[]> {
+    return this.rpc('listTelegramLinks', ws);
+  }
+  async unlinkTelegramMember(ws: Id, userId: Id): Promise<void> {
+    await this.rpc('unlinkTelegramMember', ws, userId);
+  }
+  createTelegramGroupCode(ws: Id, clientId: Id): Promise<TelegramCodeView> {
+    return this.rpc('createTelegramGroupCode', ws, clientId);
+  }
+  listTelegramGroups(ws: Id, clientId?: Id | null): Promise<TelegramGroupView[]> {
+    return this.rpc('listTelegramGroups', ws, clientId ?? null);
+  }
+  async unlinkTelegramGroup(ws: Id, groupId: Id): Promise<void> {
+    await this.rpc('unlinkTelegramGroup', ws, groupId);
+  }
+  updateTelegramGroup(
+    ws: Id,
+    groupId: Id,
+    patch: { notify?: TelegramGroupView['notify']; ordersPerHour?: number },
+  ): Promise<TelegramGroupView> {
+    return this.rpc('updateTelegramGroup', ws, groupId, patch);
+  }
+  getTelegramPhone(ws: Id, asUserId?: Id): Promise<TelegramPhoneSnapshot> {
+    return this.rpc('getTelegramPhone', ws, asUserId ?? null);
+  }
+  simulateTelegramNewGroup(ws: Id, input: { title: string; forum?: boolean }): Promise<TelegramSimChat> {
+    return this.rpc('simulateTelegramNewGroup', ws, input);
+  }
+  simulateTelegramSend(ws: Id, input: TelegramSimInput, asUserId?: Id): Promise<TelegramPhoneSnapshot> {
+    return this.rpc('simulateTelegramSend', ws, input, asUserId ?? null);
+  }
+  simulateTelegramPress(
+    ws: Id,
+    input: { chatId: number; messageId: number; callbackData: string },
+    asUserId?: Id,
+  ): Promise<TelegramPhoneSnapshot> {
+    return this.rpc('simulateTelegramPress', ws, input, asUserId ?? null);
   }
 }

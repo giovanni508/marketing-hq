@@ -483,6 +483,13 @@ function jobs(g: Gateway): JobQueueRepository {
       const row = await getOne(g, 'job_queue', [f.eq('id', jobId)]);
       return row ? mapJob(row) : null;
     },
+    async findByDedupeKey(workspaceId, dedupeKey) {
+      const row = await getOne(g, 'job_queue', [
+        f.eq('workspace_id', workspaceId),
+        f.eq('dedupe_key', dedupeKey),
+      ]);
+      return row ? mapJob(row) : null;
+    },
     async claim(deviceId, capabilities, leaseSeconds = 300) {
       const rows = (await g.rpc(
         'claim_job',

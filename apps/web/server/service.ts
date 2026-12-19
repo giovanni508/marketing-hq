@@ -33,6 +33,8 @@ import {
   RunnerRefusal,
   romeMonth,
   SectorNode,
+  type TelegramGroupRow,
+  type TelegramIssuedCode,
   updateDraftPayload as updateDraftPayloadCore,
   type WorkspaceSettings,
 } from '@hq/core';
@@ -71,6 +73,13 @@ import {
   type RunView,
   type Session,
   type TeamSnapshot,
+  type TelegramCodeView,
+  type TelegramGroupView,
+  type TelegramLinkView,
+  type TelegramMemberLinkView,
+  type TelegramPhoneSnapshot,
+  type TelegramSimChat,
+  type TelegramSimInput,
   type UsageRow,
   type WorkspaceMembership,
 } from '../src/data/types.ts';
@@ -1805,5 +1814,211 @@ export class BackendService {
     );
     this.emit(ws, 'settings', 'wall', 'activity');
     return s;
+  }
+  // ------------------------------------------------------------ Bot Telegram (contratti 1.6, docs/TELEGRAM.md)
+  // Lato delle persone: sessione della persona (RLS e controlli nelle funzioni del DB). Il bot vero e proprio vive in
+  // `./telegram/` e agisce COME la persona passando da qui (`orderForTelegram`, `decideDraft`).
+
+  private tg() {
+    return this.rt.telegram;
+  }
+  private tgRepo() {
+    return this.tg().repoFor(this.me());
+  }
+  private codeView(c: TelegramIssuedCode): TelegramCodeView {
+    const bot = this.tg().botUsername;
+    return {
+      kind: c.kind,
+      code: c.code,
+      expiresAt: c.expiresAt,
+      deepLink: `https://t.me/${bot}?${c.kind === 'user' ? 'start' : 'startgroup'}=${c.code}`,
+      command: c.kind === 'user' ? `/start ${c.code}` : `/collega ${c.code}`,
+    };
+  }
+  private groupView(g: TelegramGroupRow, c: Ctx): TelegramGroupView {
+    return {
+      id: g.id,
+      clientId: g.clientId,
+      clientName: g.clientName,
+      title: g.title,
+      isTopic: g.messageThreadId !== null,
+      notify: g.notify,
+      ordersPerHour: g.ordersPerHour,
+      linkedByName: g.linkedByName,
+      linkedAt: g.linkedAt,
+      canManage: c.role === 'capo' || (c.role === 'manager' && this.assigned(c, g.clientId)),
+    };
+  }
+
+  async getMyTelegramLink(ws: Id): Promise<TelegramLinkView> {
+    const c = await this.ctx(ws);
+    const link = await this.tgRepo().getMyLink(ws);
+    return {
+      linked: link !== null,
+      telegramUsername: link?.telegramUsername ?? null,
+      telegramFirstName: link?.telegramFirstName ?? null,
+      linkedAt: link?.linkedAt ?? null,
+      botUsername: this.tg().botUsername,
+      canLink: c.role !== 'viewer',
+    };
+  }
+
+  async createTelegramUserCode(ws: Id): Promise<TelegramCodeView> {
+    const c = await this.ctx(ws);
+    if (c.role === 'viewer')
+      throw new DataError(
+        'forbidden',
+        'Il ruolo Viewer non collega Telegram: dal bot non potrebbe fare nulla.',
+      );
+    const code = await this.tgRepo().createUserCode(ws);
+    this.tg().changed();
+    return this.codeView(code);
+  }
+
+  async unlinkMyTelegram(ws: Id): Promise<void> {
+    await this.ctx(ws);
+    await this.tgRepo().unlinkUser(ws, this.me());
+    this.tg().changed();
+  }
+
+  async listTelegramLinks(ws: Id): Promise<TelegramMemberLinkView[]> {
+    const c = await this.ctx(ws);
+    const links = await this.tgRepo().listLinks(ws);
+    return links.map((l) => ({
+      userId: l.userId,
+      displayName: this.nameOf(c, l.userId),
+      telegramUsername: l.telegramUsername,
+      linkedAt: l.linkedAt,
+      lastSeenAt: l.lastSeenAt,
+      canUnlink: l.userId === this.userId || c.role === 'capo',
+    }));
+  }
+
+  async unlinkTelegramMember(ws: Id, userId: Id): Promise<void> {
+    await this.ctx(ws);
+    await this.tgRepo().unlinkUser(ws, userId);
+    this.tg().changed();
+  }
+
+  async createTelegramGroupCode(ws: Id, clientId: Id): Promise<TelegramCodeView> {
+    await this.ctx(ws);
+    const client = await this.store.clients.get(clientId);
+    if (!client || client.workspaceId !== ws) throw new DataError('not_found', 'Cliente non trovato.');
+    const code = await this.tgRepo().createGroupCode(clientId);
+    return this.codeView(code);
+  }
+
+  async listTelegramGroups(ws: Id, clientId?: Id | null): Promise<TelegramGroupView[]> {
+    const c = await this.ctx(ws);
+    const rows = await this.tgRepo().listGroups(ws, { clientId: clientId ?? null });
+    return rows.map((g) => this.groupView(g, c));
+  }
+
+  async unlinkTelegramGroup(ws: Id, groupId: Id): Promise<void> {
+    await this.ctx(ws);
+    const mine = (await this.tgRepo().listGroups(ws)).find((g) => g.id === groupId);
+    if (!mine) throw new DataError('not_found', 'Gruppo non trovato.');
+    await this.tgRepo().unlinkGroup(groupId);
+    // l'avviso "Gruppo scollegato" è già in coda (lo mette la funzione del DB)
+    this.tg().changed();
+    await this.tg().drain();
+  }
+
+  async updateTelegramGroup(
+    ws: Id,
+    groupId: Id,
+    patch: { notify?: TelegramGroupView['notify']; ordersPerHour?: number },
+  ): Promise<TelegramGroupView> {
+    const c = await this.ctx(ws);
+    const mine = (await this.tgRepo().listGroups(ws)).find((g) => g.id === groupId);
+    if (!mine) throw new DataError('not_found', 'Gruppo non trovato.');
+    await this.tgRepo().updateGroup(groupId, patch);
+    const fresh = (await this.tgRepo().listGroups(ws)).find((g) => g.id === groupId) as TelegramGroupRow;
+    this.tg().changed();
+    return this.groupView(fresh, c);
+  }
+
+  /**
+   * Ordine a Zeno da Telegram (dopo "Vai"), COME la persona che ha premuto: stessi controlli di `orderToFury` della
+   * consolle, con la chiave anti-doppione `telegram:order:<proposta>`. Non è un metodo del browser (non è in `RPC_ARGS`).
+   */
+  async orderForTelegram(
+    ws: Id,
+    order: { clientId: Id; text: string; dedupeKey: string },
+  ): Promise<{ ok: true; jobId: Id } | { ok: false; reason: string }> {
+    const me = this.me();
+    const c = await this.ctx(ws);
+    if (c.role === 'viewer') return { ok: false, reason: 'Il ruolo Viewer è di sola lettura.' };
+    const client = await this.store.clients.get(order.clientId);
+    if (!client || client.workspaceId !== ws) return { ok: false, reason: 'Cliente non trovato.' };
+    if (c.role !== 'capo' && !this.assigned(c, order.clientId))
+      return { ok: false, reason: 'Non sei assegnato a questo cliente.' };
+    try {
+      // sul computer di chi ha premuto Vai: la run nasce con le sue RLS (`launched_by`), un altro computer la rifiuterebbe
+      const device = await this.myDevice(ws);
+      const launch = await this.rt.launcher(me).orderToFury(
+        {
+          workspaceId: ws,
+          clientId: order.clientId,
+          text: order.text,
+          dedupeKey: order.dedupeKey,
+          targetDeviceId: device?.id ?? null,
+        },
+        me,
+      );
+      this.emit(ws, 'agents', 'runs');
+      return { ok: true, jobId: launch.job.id };
+    } catch (e) {
+      return { ok: false, reason: e instanceof Error ? e.message : 'Non sono riuscito a passare l’ordine.' };
+    }
+  }
+
+  // --- telefono simulato (solo modalità simulata: questo servizio esiste solo lì) ---
+
+  /** Persona con il cui account finto si usa il telefono: la propria, o un altro membro del workspace. */
+  private async phoneUser(ws: Id, asUserId?: Id): Promise<Id> {
+    const c = await this.ctx(ws);
+    if (!asUserId || asUserId === this.userId) return this.me();
+    if (!c.members.some((m) => m.userId === asUserId))
+      throw new DataError('forbidden', 'Questa persona non fa parte del workspace.');
+    return asUserId;
+  }
+
+  async getTelegramPhone(ws: Id, asUserId?: Id): Promise<TelegramPhoneSnapshot> {
+    const uid = await this.phoneUser(ws, asUserId);
+    return this.tg().phone.snapshot(ws, uid);
+  }
+
+  async simulateTelegramNewGroup(
+    ws: Id,
+    input: { title: string; forum?: boolean },
+  ): Promise<TelegramSimChat> {
+    await this.phoneUser(ws);
+    const chat = this.tg().phone.newGroup(ws, input);
+    this.tg().changed();
+    return chat;
+  }
+
+  async simulateTelegramSend(ws: Id, input: TelegramSimInput, asUserId?: Id): Promise<TelegramPhoneSnapshot> {
+    const uid = await this.phoneUser(ws, asUserId);
+    const tg = this.tg();
+    await tg.phone.send(ws, uid, input);
+    await tg.drain();
+    tg.changed();
+    return tg.phone.snapshot(ws, uid);
+  }
+
+  async simulateTelegramPress(
+    ws: Id,
+    input: { chatId: number; messageId: number; callbackData: string },
+    asUserId?: Id,
+  ): Promise<TelegramPhoneSnapshot> {
+    const uid = await this.phoneUser(ws, asUserId);
+    const tg = this.tg();
+    const queryId = await tg.phone.press(ws, uid, input);
+    // la risposta al tocco parte per prima: il testo (Scaduto, Già usato, Non è tuo…) torna a chi ha premuto
+    await tg.drain();
+    tg.changed();
+    return { ...(await tg.phone.snapshot(ws, uid)), toast: tg.phone.toastOf(queryId) };
   }
 }

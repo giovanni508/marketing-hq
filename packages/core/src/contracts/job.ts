@@ -13,6 +13,8 @@ export const JobKind = z.enum([
   'heartbeat',
   'learning',
   'publish',
+  /** Trascrizione di un vocale di Telegram (contratti 1.6): solo computer con la capacità `transcriber`. */
+  'transcription',
 ]);
 export type JobKind = z.infer<typeof JobKind>;
 
@@ -87,6 +89,12 @@ export const AgentLaunchRequest = z.object({
   approvedDraftId: Id.nullable().optional(),
   /** Computer che deve eseguirlo (default: il primo con i connettori richiesti; la UI di solito indica il proprio). */
   targetDeviceId: Id.nullable().optional(),
+  /**
+   * Chiave anti-doppione del job (contratti 1.6): un secondo lancio con la stessa chiave non accoda un altro job ma
+   * restituisce quello esistente. La usa l'ordine da Telegram (`telegram:order:<proposta>`), così un "Vai" ripetuto o
+   * ripreso dopo un'interruzione non lancia Zeno due volte.
+   */
+  dedupeKey: z.string().min(1).max(200).nullable().optional(),
 });
 export type AgentLaunchRequest = z.infer<typeof AgentLaunchRequest>;
 

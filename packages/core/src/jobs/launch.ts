@@ -95,12 +95,33 @@ export class AgentLauncher {
       requiredCapabilities,
       targetDeviceId: targetUserId ? null : (req.targetDeviceId ?? null),
       ...(targetUserId ? { targetUserId } : {}),
+      dedupeKey: req.dedupeKey ?? null,
     });
+    if (!job && req.dedupeKey) {
+      // stesso lancio già accodato (es. "Vai" ripetuto da Telegram): si restituisce quello, nessun secondo job
+      const existing = await this.d.store.jobs.findByDedupeKey(req.workspaceId, req.dedupeKey);
+      if (existing) {
+        // si riusa solo il lancio che è davvero lo stesso: stessa persona, agente, automazione e cliente. Una chiave
+        // occupata da un altro (es. un job inserito da un membro con la chiave di una proposta altrui) è un errore,
+        // mai un ordine "adottato" a nome di chi preme Vai.
+        const same =
+          existing.createdBy === launchedBy &&
+          existing.agentSlug === manifest.id &&
+          (existing.automationId ?? null) === (automation?.id ?? null) &&
+          (existing.clientId ?? null) === (req.clientId ?? null);
+        if (!same)
+          throw new RunnerRefusal(
+            'launch_key_taken',
+            "la chiave di questo lancio è già usata da un altro job: rimanda l'ordine",
+          );
+        return this.refresh(existing.id);
+      }
+    }
     if (!job) throw new Error('lancio non accodato');
     await this.d.narrator?.jobQueued(job).catch(() => {
       /* la chat è solo un racconto: il lancio è già in coda */
     });
-    void launchedBy; // chi lancia lo registra il DB (created_by = auth.uid())
+    // chi lancia lo registra il DB (created_by = auth.uid())
     return { job, run: null, state: 'queued' };
   }
 
@@ -112,7 +133,14 @@ export class AgentLauncher {
    * ordina.
    */
   async orderToFury(
-    order: { workspaceId: Id; clientId: Id | null; text: string },
+    order: {
+      workspaceId: Id;
+      clientId: Id | null;
+      text: string;
+      dedupeKey?: string | null;
+      /** Il computer di chi ordina: la run nasce con le sue RLS (`launched_by`), un altro computer la rifiuterebbe. */
+      targetDeviceId?: Id | null;
+    },
     launchedBy: Id,
   ): Promise<AgentLaunchResult> {
     const request = {
@@ -121,6 +149,9 @@ export class AgentLauncher {
       clientId: order.clientId,
       automationId: FURY_ORDER_AUTOMATION,
       instructions: order.text,
+      // ordine da Telegram: `telegram:order:<proposta>` (decisione 143), un secondo "Vai" non lancia due volte
+      dedupeKey: order.dedupeKey ?? null,
+      ...(order.targetDeviceId ? { targetDeviceId: order.targetDeviceId } : {}),
     };
     try {
       return await this.launch(request, launchedBy);
