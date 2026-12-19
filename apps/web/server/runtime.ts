@@ -36,6 +36,7 @@ import {
   Worker,
 } from '@hq/core';
 import { CostLedger, costsSpendPolicy, listinoSpendPricer } from '@hq/costs';
+import { createDictationRepository } from '@hq/db';
 import type { PgliteDataStore } from '@hq/db/pglite';
 import { PgGateway, PgliteDataStore as PgliteStoreClass } from '@hq/db/pglite';
 import { driveOutputWriter, ensureClientFolderStructure, LocalFsDrive, writeAgentOutput } from '@hq/drive';
@@ -158,6 +159,8 @@ export interface Runtime {
   readonly service: PgliteDataStore;
   readonly gateway: (userId: string | null) => PgGateway;
   readonly hub: Hub;
+  /** Trascrittore dei vocali (Telegram e dettatura dall'app): null = spento; `kind` dice se è il finto. */
+  readonly transcriber: VoiceTranscriber | null;
   readonly bus: EventBus;
   readonly registry: AgentRegistry;
   /** Chat della squadra: il narratore (collegato al bus) scrive col ruolo service, le persone passano da `chatFor`. */
@@ -577,7 +580,8 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
             ? {
                 transcription: createTranscriptionHandler({
                   transcriber,
-                  audio: { get: (path) => tg().audio.get(path) },
+                  audio: { get: (path) => tg().audio.get(path), remove: (path) => tg().audio.remove(path) },
+                  dictation: createDictationRepository(new PgGateway(sim.db, d.user_id)),
                   repo: {
                     submitTranscript: (...a) =>
                       tg()
@@ -617,6 +621,7 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
     service,
     gateway: (userId) => new PgGateway(sim.db, userId),
     hub,
+    transcriber,
     bus,
     registry,
     chatNarrator,

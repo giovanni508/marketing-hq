@@ -62,6 +62,18 @@ export const RPC_ARGS = {
   listMemberships: z.tuple([]),
   setPresence: z.tuple([Id, z.object({ clientId: Id.nullable(), view: Text(200) })]),
   getCave: z.tuple([Id, Id.nullable()]),
+  getDictationStatus: z.tuple([Id]),
+  startDictation: z.tuple([
+    Id,
+    z.object({
+      // fino a 2 MB di audio in base64 (limite ricontrollato sui byte decodificati, in `checkDictationAudio`)
+      audioBase64: z.string().min(16).max(2_800_000),
+      mimeType: Text(64),
+      seconds: z.number().min(0).max(130),
+    }),
+  ]),
+  pollDictation: z.tuple([Id, Id]),
+  cancelDictation: z.tuple([Id, Id]),
   orderToFury: z.tuple([Id, z.object({ text: Text(4000).min(1), clientId: Id.nullable() })]),
   getMyRole: z.tuple([Id]),
   listClients: z.tuple([Id]),

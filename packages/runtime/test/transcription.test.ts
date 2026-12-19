@@ -121,6 +121,52 @@ describe('WhisperCppTranscriber (con un exec finto)', () => {
   });
 });
 
+describe("formati della dettatura dall'app (MediaRecorder)", () => {
+  const base = { bin: '/w/whisper-cli', model: '/w/ggml-small.bin' };
+  const run = async (mimeType: string) => {
+    const tmp = mkdtempSync(join(tmpdir(), 'hq-whisper-fmt-'));
+    const calls: string[][] = [];
+    const exec: ExecFileFn = async (file, args) => {
+      calls.push([file, ...args]);
+      if (file === base.bin) writeFileSync(`${args[args.indexOf('-of') + 1]}.txt`, 'ok');
+      return { stdout: '', stderr: '' };
+    };
+    const t = new WhisperCppTranscriber({ ...base, exec, tmpDir: tmp });
+    const out = await t.transcribe({
+      audio: new Uint8Array([1, 2, 3]),
+      mimeType,
+      durationSeconds: 5,
+      language: 'it',
+    });
+    return { out, ffmpeg: calls[0]!, left: readdirSync(tmp) };
+  };
+
+  it.each([
+    ['audio/webm', 'webm'],
+    ['audio/webm;codecs=opus', 'webm'],
+    ['audio/mp4', 'mov'],
+    ['audio/ogg;codecs=opus', 'ogg'],
+  ])(
+    "%s: ffmpeg con formato d'ingresso esplicito (%s), solo file locali, al massimo 120 s",
+    async (mime, fmt) => {
+      const { out, ffmpeg, left } = await run(mime);
+      expect(out.text).toBe('ok');
+      const a = ffmpeg.slice(1);
+      expect(a[a.indexOf('-f') + 1]).toBe(fmt);
+      expect(a[a.indexOf('-protocol_whitelist') + 1]).toBe('file');
+      expect(a.indexOf('-protocol_whitelist')).toBeLessThan(a.indexOf('-i'));
+      expect(a.indexOf('-f')).toBeLessThan(a.indexOf('-i'));
+      expect(a[a.indexOf('-t') + 1]).toBe('120');
+      expect(left).toEqual([]);
+    },
+  );
+
+  it('un formato non in elenco non arriva a ffmpeg', async () => {
+    for (const mime of ['audio/aac', 'video/webm', 'application/octet-stream', ''])
+      await expect(run(mime), mime).rejects.toThrow(/formato audio non supportato/);
+  });
+});
+
 describe('createLocalRuntime e la trascrizione', () => {
   let store: PgliteDataStore;
   beforeAll(async () => {

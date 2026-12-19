@@ -62,6 +62,10 @@ import {
   type CostsSnapshot,
   type CostView,
   DataError,
+  type DictationAvailability,
+  type DictationInput,
+  type DictationPoll,
+  type DictationStart,
   type DraftDecision,
   type DraftView,
   jobIdOfQueuedRun,
@@ -84,6 +88,7 @@ import {
   type WorkspaceMembership,
 } from '../src/data/types.ts';
 import { validateOptions } from '../src/lib/options.ts';
+import { cancelDictation, dictationAvailability, pollDictation, startDictation } from './dictation.ts';
 import { isRpcMethod, parseRpcArgs, type RpcMethod } from './rpc-args.ts';
 import type { Runtime } from './runtime.ts';
 import type { SimPhone } from './telegram/sim-phone.ts';
@@ -440,6 +445,24 @@ export class BackendService {
           : 'Nessun obiettivo impostato per oggi.',
       offForClient,
     };
+  }
+
+  // --- dettatura degli ordini (microfono della casella ordini): logica in ./dictation.ts ---
+  async getDictationStatus(ws: Id): Promise<DictationAvailability> {
+    const c = await this.ctx(ws);
+    return dictationAvailability(this.rt, ws, c.role);
+  }
+  async startDictation(ws: Id, input: DictationInput): Promise<DictationStart> {
+    const c = await this.ctx(ws);
+    return startDictation(this.rt, this.me(), ws, c.role, input);
+  }
+  async pollDictation(ws: Id, id: Id): Promise<DictationPoll> {
+    await this.ctx(ws);
+    return pollDictation(this.rt, this.me(), id);
+  }
+  async cancelDictation(ws: Id, id: Id): Promise<void> {
+    await this.ctx(ws);
+    await cancelDictation(this.rt, this.me(), id);
   }
 
   /** Ordine scritto nella consolle: a Nick Fury; finché Fury è "in arrivo" lo smista una regola semplice. */

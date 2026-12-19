@@ -71,6 +71,10 @@ import {
   type CostsSnapshot,
   type CostView,
   DataError,
+  type DictationAvailability,
+  type DictationInput,
+  type DictationPoll,
+  type DictationStart,
   type DraftDecision,
   type DraftView,
   type Id,
@@ -1211,6 +1215,23 @@ export class FixtureDataSource implements DataSource {
         : [],
     };
   }
+
+  // Dettatura: la demo senza server non ha il computer che trascrive, e il finto non deve inventare testo
+  async getDictationStatus(_wsId: Id): Promise<DictationAvailability> {
+    return {
+      state: 'off',
+      reason:
+        'La dettatura funziona solo con il server (modalità simulata o reale), non nella demo del browser.',
+      maxSeconds: 120,
+    };
+  }
+  async startDictation(_wsId: Id, _input: DictationInput): Promise<DictationStart> {
+    throw new DataError('blocked', 'La dettatura non è disponibile nella demo senza server.');
+  }
+  async pollDictation(_wsId: Id, _id: Id): Promise<DictationPoll> {
+    return { status: 'failed', message: 'La dettatura non è disponibile nella demo senza server.' };
+  }
+  async cancelDictation(_wsId: Id, _id: Id): Promise<void> {}
 
   async orderToFury(wsId: Id, order: Order): Promise<OrderReply> {
     await sleep(500);

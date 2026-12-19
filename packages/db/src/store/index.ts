@@ -1,3 +1,4 @@
+export * from './dictation.ts';
 export * from './gateway.ts';
 export * from './repositories.ts';
 export * from './supabase-client.ts';

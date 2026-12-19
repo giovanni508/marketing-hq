@@ -4,7 +4,7 @@ import type { ActivityEvent } from '@hq/core/browser';
 import { AgentAvatar, Badge, Balloon, Button, Meter, PersonAvatar, SpeedLines, StatusLight } from '@hq/ui';
 import { ArrowRight, PaperPlaneTilt, Star } from '@phosphor-icons/react';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useDataSource } from '@/data/provider';
 import {
   type AgentAnimState,
@@ -18,6 +18,7 @@ import { useApp } from '@/lib/app-context';
 import { eur, num, relTime } from '@/lib/fmt';
 import { useNow } from '@/lib/hooks';
 import { WorkOrb } from '../work-orb';
+import { DictationStatus, MicButton, useDictation, useDictationAvailability } from './dictation';
 
 export const STATE_LABEL: Record<AgentAnimState, string> = {
   idle: 'In pausa',
@@ -106,6 +107,32 @@ export function Console({ snap }: { snap: CaveSnapshot }) {
   const [reply, setReply] = useState<{ text: string; liveId: string | null } | null>(null);
   const canOrder = role !== 'viewer';
   const n = snap.approvalsForMe;
+  // microfono: il testo trascritto va SOLO nella casella (si rilegge e si corregge); l'invio resta alla persona
+  const box = useRef<HTMLTextAreaElement>(null);
+  const availability = useDictationAvailability(canOrder ? workspaceId : null);
+  const [dictNote, setDictNote] = useState<string | null>(null);
+  const [dictReady, setDictReady] = useState(false);
+  const [showReason, setShowReason] = useState(false);
+  const dictation = useDictation(
+    workspaceId,
+    canOrder && !!availability && availability.state !== 'off',
+    (t, note) => {
+      setText((cur) => (cur.trim() ? `${cur.trimEnd()} ${t}` : t));
+      setDictNote(note);
+      setDictReady(true);
+      setReply(null);
+      requestAnimationFrame(() => {
+        const el = box.current;
+        if (!el) return;
+        el.focus();
+        el.setSelectionRange(el.value.length, el.value.length);
+      });
+    },
+  );
+  const dictating =
+    dictation.ui.phase === 'starting' ||
+    dictation.ui.phase === 'recording' ||
+    dictation.ui.phase === 'transcribing';
 
   async function send() {
     const t = text.trim();
@@ -174,7 +201,7 @@ export function Console({ snap }: { snap: CaveSnapshot }) {
               </span>
             </p>
             <form
-              className="flex gap-2"
+              className="flex items-end gap-2"
               onSubmit={(e) => {
                 e.preventDefault();
                 void send();
@@ -183,10 +210,23 @@ export function Console({ snap }: { snap: CaveSnapshot }) {
               <label htmlFor="ordine" className="sr-only">
                 Ordina a Zeno (Nick Fury)
               </label>
-              <input
+              <textarea
                 id="ordine"
+                ref={box}
+                rows={1}
                 value={text}
-                onChange={(e) => setText(e.target.value)}
+                onChange={(e) => {
+                  setText(e.target.value);
+                  setDictReady(false);
+                  setDictNote(null);
+                }}
+                onKeyDown={(e) => {
+                  // Invio invia, Maiusc+Invio va a capo (la casella cresce per rileggere un testo dettato)
+                  if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    e.currentTarget.form?.requestSubmit();
+                  }
+                }}
                 disabled={!canOrder || state === 'busy'}
                 placeholder={
                   !canOrder
@@ -195,18 +235,35 @@ export function Console({ snap }: { snap: CaveSnapshot }) {
                       ? 'Ordina a Zeno: es. "prepara il piano per gennaio"'
                       : 'Scegli un cliente in alto per ordinare a Zeno'
                 }
-                className="h-10 min-w-0 flex-1 rounded-ink border-2 border-ink bg-cave-deep px-3 text-sm text-text shadow-[inset_0_0_0_1px_var(--color-line)] placeholder:text-text-faint disabled:opacity-60"
+                className="field-sizing-content max-h-40 min-h-11 min-w-0 flex-1 resize-none rounded-ink border-2 border-ink bg-cave-deep px-3 py-2 text-sm text-text shadow-[inset_0_0_0_1px_var(--color-line)] placeholder:text-text-faint disabled:opacity-60"
               />
+              {canOrder ? (
+                <MicButton
+                  availability={availability}
+                  dictation={dictation}
+                  onBlockedTap={() => setShowReason(true)}
+                />
+              ) : null}
               <Button
                 type="submit"
                 variant="primary"
-                disabled={!canOrder || state === 'busy' || !text.trim()}
+                disabled={!canOrder || state === 'busy' || dictating || !text.trim()}
                 aria-label="Invia l'ordine a Zeno"
               >
                 {state === 'busy' ? <WorkOrb /> : <PaperPlaneTilt size={18} weight="fill" aria-hidden />}
                 <span className="hidden @md:inline">{state === 'busy' ? 'Ordine in corso' : 'Ordina'}</span>
               </Button>
             </form>
+            {canOrder ? (
+              <DictationStatus
+                ui={dictation.ui}
+                availability={availability}
+                showReason={showReason}
+                note={dictNote}
+                ready={dictReady}
+                onCancel={dictation.cancel}
+              />
+            ) : null}
             {state === 'busy' ? (
               <Balloon think tail={false} className="self-start text-xs">
                 Zeno sta pensando…
