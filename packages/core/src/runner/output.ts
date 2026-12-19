@@ -7,6 +7,7 @@ import {
   type JsonValue,
 } from '../contracts/index.ts';
 import { validateAgainstSchema } from './payload-schema.ts';
+import { checkDraftSemantics, type SpendPricer } from './spend-check.ts';
 
 /**
  * Formato di consegna unico `hq-output/1` (agents/_shared/formato-output.md): un solo blocco
@@ -118,6 +119,8 @@ export interface OutputCheckContext {
   automationId: string | null;
   /** Run che esegue una bozza già approvata: nessuna nuova bozza, l'autocritica non serve. */
   execution?: boolean;
+  /** Listino per ricalcolare il costo delle bozze di spesa (senza: stima sconosciuta, vale il tetto dell'azione). */
+  spendPricer?: SpendPricer | undefined;
 }
 
 /**
@@ -172,7 +175,16 @@ export function checkAgentOutput(output: AgentRunOutput, ctx: OutputCheckContext
       spend = true;
       if (d.estimatedCostEur == null) issues.push(`${at}: una bozza di spesa richiede estimatedCostEur`);
     }
-    issues.push(...checkPayload(action, d.payload).map((x) => `${at}: ${x}`));
+    const schemaIssues = checkPayload(action, d.payload);
+    issues.push(...schemaIssues.map((x) => `${at}: ${x}`));
+    if (schemaIssues.length === 0)
+      issues.push(
+        ...checkDraftSemantics(action, d.payload, {
+          stage: 'creazione',
+          estimatedCostEur: d.estimatedCostEur ?? null,
+          pricer: ctx.spendPricer,
+        }).issues.map((x) => `${at}: ${x}`),
+      );
   }
   if (spend && !output.costEstimate)
     issues.push('le bozze di spesa richiedono costEstimate (servizio, unità, quantità, euro, modello)');

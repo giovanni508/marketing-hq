@@ -5,7 +5,7 @@ import { DEMO_USER_IDS, PILOT_CLIENT_ID, WORKSPACE_IDS } from '@hq/core';
 import { f } from '@hq/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DataError, type DraftView } from '../src/data/types.ts';
-import { videoEstimate } from './fake-claude.ts';
+import { imageEstimate, videoEstimate } from './fake-claude.ts';
 import { createRuntime, type Runtime } from './runtime.ts';
 import { BackendService } from './service.ts';
 import { openSimDb } from './sim-db.ts';
@@ -313,6 +313,19 @@ describe('BackendDataSource (livello server, modalità simulata)', () => {
     // a crediti (Higgsfield) la stima non è nota: resta la conferma, mai un importo inventato
     expect(videoEstimate({ ...payload, servizio: 'higgsfield' }).eur).toBeNull();
     expect(() => videoEstimate({ immagini: 3 })).toThrow(/generazioni/);
+
+    // creatività statiche: servizio e modello vengono dal payload, non da un modello fisso
+    const base = { immagini: 4, servizio: 'muapi', modello: 'flux-kontext-pro-t2i' };
+    expect(imageEstimate(base)).toMatchObject({
+      eur: 0.114,
+      images: 4,
+      service: 'muapi',
+      model: 'flux-kontext-pro-t2i',
+    });
+    expect(imageEstimate({ ...base, modello: 'flux-kontext-max-t2i' }).eur).toBe(0.228);
+    expect(imageEstimate({ ...base, modello: 'modello-nuovo' }).eur).toBeNull();
+    expect(imageEstimate({ ...base, servizio: 'higgsfield' }).eur).toBeNull();
+    expect(() => imageEstimate({ immagini: 4 })).toThrow(/servizio/);
 
     const op = rt.userStore(U.operatore);
     const d = await op.drafts.create({

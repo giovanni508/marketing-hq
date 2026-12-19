@@ -27,6 +27,7 @@ export {
   findPrice,
   type GenerationKind,
   type GenerationRequest,
+  listinoSpendPricer,
   PRICE_LIST,
   type PriceEntry,
   type PriceList,

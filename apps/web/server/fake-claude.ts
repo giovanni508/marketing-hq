@@ -23,6 +23,28 @@ export function creativeEstimate(images: number): {
 }
 
 /**
+ * Stima della spesa di `tony-stark.creativita-statiche` dal payload: servizio e modello indicati dalla bozza
+ * (`servizio`, `modello`) e numero di immagini (`immagini`). Modello fuori listino o servizio a crediti (Higgsfield):
+ * stima `null`, la spesa resta da confermare. Senza servizio o modello non si esegue (fallisce chiuso).
+ */
+export function imageEstimate(payload: unknown): {
+  eur: number | null;
+  unverified: boolean;
+  images: number;
+  model: string;
+  service: string;
+} {
+  const p = (payload ?? {}) as { servizio?: unknown; modello?: unknown; immagini?: unknown };
+  const service = typeof p.servizio === 'string' ? p.servizio : '';
+  const model = typeof p.modello === 'string' ? p.modello : '';
+  if (!service || !model)
+    throw new Error('payload di creativita-statiche senza servizio o modello: nessuna spesa');
+  const images = typeof p.immagini === 'number' && p.immagini > 0 ? p.immagini : 1;
+  const est = estimateCost({ service, model, kind: 'image', count: images });
+  return { eur: est.costEur, unverified: est.needsVerification, images, model, service };
+}
+
+/**
  * Stima della spesa di `tony-stark.script-video-ads` dallo schema del payload: una voce di listino per ogni clip
  * in `generazioni` (servizio del payload, modello e durata della clip), sommate. Se una clip non è stimabile
  * (modello fuori listino, Higgsfield a crediti) la stima è `null`: la spesa resta da confermare e il registro la

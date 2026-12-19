@@ -131,4 +131,16 @@ describe('createLocalRuntime', () => {
     expect(rt.handlers()).toHaveProperty('agent_run');
     expect(rt.handlers()).not.toHaveProperty('publish');
   });
+
+  it('espone il listino per ricalcolare il costo delle bozze di spesa (sconosciuto se il modello non è nel listino)', () => {
+    const { rt } = build(fakeCli('2.1.332'));
+    const known = rt.spendPricer({
+      service: 'muapi',
+      model: 'flux-kontext-pro-t2i',
+      kind: 'image',
+      count: 2,
+    });
+    expect(known.eur).toBeCloseTo(2 * 0.03 * 0.95, 4);
+    expect(rt.spendPricer({ service: 'muapi', model: 'boh', kind: 'image', count: 1 }).eur).toBeNull();
+  });
 });
