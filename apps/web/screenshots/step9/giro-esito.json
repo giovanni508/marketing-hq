@@ -1,0 +1,342 @@
+{
+  "data": "2026-12-19T11:09:57.230Z",
+  "base": "http://127.0.0.1:3197",
+  "verifiche": [
+    {
+      "ok": true,
+      "msg": "all’Operatore (PC senza Meta Ads) il lancio di Tony Stark è bloccato con la spiegazione"
+    },
+    {
+      "ok": true,
+      "msg": "il Capo (PC con Meta Ads) lancia Tony Stark sul cliente pilota e arriva al Live"
+    },
+    {
+      "ok": true,
+      "msg": "il Manager vede comparire la run di Tony Stark in Live senza ricaricare"
+    },
+    {
+      "ok": true,
+      "msg": "Tony Stark consegna il pacchetto annunci e la bozza di spesa per le creatività"
+    },
+    {
+      "ok": true,
+      "msg": "il testo del pacchetto nell’editor è modificabile (c’è una CTA da cambiare)"
+    },
+    {
+      "ok": true,
+      "msg": "il Capo vede il blocco del Manager e non può decidere finché sta modificando"
+    },
+    {
+      "ok": true,
+      "msg": "pacchetto annunci in 03_Marketing/Ads Meta: workspace/drive-sim/Palestra Demo Pilota/03_Marketing/Ads Meta/2026-12-19_tony-stark_Pacchetto annunci.md"
+    },
+    {
+      "ok": true,
+      "msg": "6 creatività simulate in 03_Marketing/Ads Meta: workspace/drive-sim/Palestra Demo Pilota/03_Marketing/Ads Meta/2026-12-19_tony-stark_Creatività 1 di 6.svg"
+    },
+    {
+      "ok": true,
+      "msg": "nessun file di Tony Stark fuori da 03_Marketing/Ads Meta"
+    },
+    {
+      "ok": false,
+      "msg": "briefing di Charles Xavier NON salvato: il job resta \"queued\" in coda, richiede [claude, ghl, meta-ads, google-calendar, google-drive] e nessun computer del workspace ha Google Calendar",
+      "bloccante": false
+    },
+    {
+      "ok": true,
+      "msg": "risposta di Clark approvata e segnata come fatta (2 esecuzioni nel feed: spesa e risposta)"
+    },
+    {
+      "ok": true,
+      "msg": "riepilogo di Clark Kent in 06_Report/2026-12: workspace/drive-sim/Palestra Demo Pilota/06_Report/2026-12/2026-12-19_clark-kent_Risposte alle recensioni.md"
+    }
+  ],
+  "difetti": [
+    {
+      "tipo": "verifica-fallita",
+      "dettaglio": "briefing di Charles Xavier NON salvato: il job resta \"queued\" in coda, richiede [claude, ghl, meta-ads, google-calendar, google-drive] e nessun computer del workspace ha Google Calendar"
+    }
+  ],
+  "mobile390": [
+    {
+      "schermata": "01-login",
+      "percorso": "/login",
+      "azione": null,
+      "orizzontale": false,
+      "vw": 390,
+      "scrollWidth": 390,
+      "bodyScrollWidth": 390,
+      "fuoriSchermo": [],
+      "tagliati": [],
+      "troncati": [],
+      "scorrimentoInterno": 0
+    },
+    {
+      "schermata": "02-workspace",
+      "percorso": "/workspace",
+      "azione": null,
+      "orizzontale": false,
+      "vw": 390,
+      "scrollWidth": 390,
+      "bodyScrollWidth": 390,
+      "fuoriSchermo": [],
+      "tagliati": [],
+      "troncati": [],
+      "scorrimentoInterno": 0
+    },
+    {
+      "schermata": "03-onboarding",
+      "percorso": "/onboarding",
+      "azione": "primo-accesso",
+      "orizzontale": false,
+      "vw": 390,
+      "scrollWidth": 390,
+      "bodyScrollWidth": 390,
+      "fuoriSchermo": [],
+      "tagliati": [],
+      "troncati": [],
+      "scorrimentoInterno": 0
+    },
+    {
+      "schermata": "04-caverna-3d",
+      "percorso": "/caverna?vista=3d",
+      "azione": null,
+      "orizzontale": false,
+      "vw": 390,
+      "scrollWidth": 390,
+      "bodyScrollWidth": 390,
+      "fuoriSchermo": [],
+      "tagliati": [],
+      "troncati": [],
+      "scorrimentoInterno": 0
+    },
+    {
+      "schermata": "05-caverna-2d",
+      "percorso": "/caverna?vista=2d",
+      "azione": null,
+      "orizzontale": false,
+      "vw": 390,
+      "scrollWidth": 390,
+      "bodyScrollWidth": 390,
+      "fuoriSchermo": [],
+      "tagliati": [],
+      "troncati": [],
+      "scorrimentoInterno": 0
+    },
+    {
+      "schermata": "06-clienti",
+      "percorso": "/clienti",
+      "azione": null,
+      "orizzontale": false,
+      "vw": 390,
+      "scrollWidth": 390,
+      "bodyScrollWidth": 390,
+      "fuoriSchermo": [],
+      "tagliati": [],
+      "troncati": [],
+      "scorrimentoInterno": 0
+    },
+    {
+      "schermata": "07-cliente",
+      "percorso": "/clienti/palestra-demo-pilota",
+      "azione": null,
+      "orizzontale": false,
+      "vw": 390,
+      "scrollWidth": 390,
+      "bodyScrollWidth": 390,
+      "fuoriSchermo": [],
+      "tagliati": [],
+      "troncati": [
+        "span.block.truncate.font-medium \"2026-12-19_clark-kent_Risposte alle recensioni.md\"",
+        "span.block.truncate.text-xs \"06_Report/2026-12 · caricato da clark-kent · adesso\"",
+        "span.block.truncate.font-medium \"2026-12-19_tony-stark_Creatività 6 di 6.svg\"",
+        "span.block.truncate.text-xs \"03_Marketing/Ads Meta · caricato da tony-stark · 1 min fa\"",
+        "span.block.truncate.font-medium \"2026-12-19_tony-stark_Creatività 5 di 6.svg\"",
+        "span.block.truncate.font-medium \"2026-12-19_tony-stark_Creatività 4 di 6.svg\"",
+        "span.block.truncate.font-medium \"2026-12-19_tony-stark_Creatività 3 di 6.svg\"",
+        "span.block.truncate.font-medium \"2026-12-19_tony-stark_Creatività 2 di 6.svg\""
+      ],
+      "scorrimentoInterno": 0
+    },
+    {
+      "schermata": "08-agenti",
+      "percorso": "/agenti",
+      "azione": null,
+      "orizzontale": false,
+      "vw": 390,
+      "scrollWidth": 390,
+      "bodyScrollWidth": 390,
+      "fuoriSchermo": [],
+      "tagliati": [],
+      "troncati": [
+        "span.block.truncate.text-xs \"Landing, funnel ed email · Atelier funnel\""
+      ],
+      "scorrimentoInterno": 0
+    },
+    {
+      "schermata": "09-agente-tony",
+      "percorso": "/agenti/tony-stark",
+      "azione": null,
+      "orizzontale": false,
+      "vw": 390,
+      "scrollWidth": 390,
+      "bodyScrollWidth": 390,
+      "fuoriSchermo": [],
+      "tagliati": [],
+      "troncati": [],
+      "scorrimentoInterno": 0
+    },
+    {
+      "schermata": "10-agente-charles",
+      "percorso": "/agenti/charles-xavier",
+      "azione": null,
+      "orizzontale": false,
+      "vw": 390,
+      "scrollWidth": 390,
+      "bodyScrollWidth": 390,
+      "fuoriSchermo": [],
+      "tagliati": [],
+      "troncati": [],
+      "scorrimentoInterno": 0
+    },
+    {
+      "schermata": "11-approvazioni",
+      "percorso": "/approvazioni",
+      "azione": null,
+      "orizzontale": false,
+      "vw": 390,
+      "scrollWidth": 390,
+      "bodyScrollWidth": 390,
+      "fuoriSchermo": [],
+      "tagliati": [],
+      "troncati": [],
+      "scorrimentoInterno": 0
+    },
+    {
+      "schermata": "12-approvazione-aperta",
+      "percorso": "/approvazioni",
+      "azione": "apri-bozza",
+      "orizzontale": false,
+      "vw": 390,
+      "scrollWidth": 390,
+      "bodyScrollWidth": 390,
+      "fuoriSchermo": [],
+      "tagliati": [],
+      "troncati": [],
+      "scorrimentoInterno": 0
+    },
+    {
+      "schermata": "13-live",
+      "percorso": "/live",
+      "azione": null,
+      "orizzontale": false,
+      "vw": 390,
+      "scrollWidth": 390,
+      "bodyScrollWidth": 390,
+      "fuoriSchermo": [],
+      "tagliati": [],
+      "troncati": [
+        "span.block.truncate.text-sm \"Clark Kent\"",
+        "span.block.truncate.text-xs \"Palestra Demo Pilota · 1 min fa\"",
+        "span.block.truncate.text-sm \"Tony Stark\""
+      ],
+      "scorrimentoInterno": 6
+    },
+    {
+      "schermata": "14-live-run",
+      "percorso": "/live",
+      "azione": "apri-run",
+      "orizzontale": false,
+      "vw": 390,
+      "scrollWidth": 390,
+      "bodyScrollWidth": 390,
+      "fuoriSchermo": [],
+      "tagliati": [],
+      "troncati": [
+        "span.block.truncate.text-sm \"Clark Kent\"",
+        "span.block.truncate.text-xs \"Palestra Demo Pilota · 1 min fa\"",
+        "span.block.truncate.text-sm \"Tony Stark\""
+      ],
+      "scorrimentoInterno": 6
+    },
+    {
+      "schermata": "15-team",
+      "percorso": "/team",
+      "azione": null,
+      "orizzontale": false,
+      "vw": 390,
+      "scrollWidth": 390,
+      "bodyScrollWidth": 390,
+      "fuoriSchermo": [],
+      "tagliati": [],
+      "troncati": [],
+      "scorrimentoInterno": 0
+    },
+    {
+      "schermata": "16-connessioni",
+      "percorso": "/connessioni",
+      "azione": null,
+      "orizzontale": false,
+      "vw": 390,
+      "scrollWidth": 390,
+      "bodyScrollWidth": 390,
+      "fuoriSchermo": [],
+      "tagliati": [],
+      "troncati": [],
+      "scorrimentoInterno": 0
+    },
+    {
+      "schermata": "17-costi",
+      "percorso": "/costi",
+      "azione": null,
+      "orizzontale": false,
+      "vw": 390,
+      "scrollWidth": 390,
+      "bodyScrollWidth": 390,
+      "fuoriSchermo": [],
+      "tagliati": [],
+      "troncati": [],
+      "scorrimentoInterno": 8
+    },
+    {
+      "schermata": "18-memoria",
+      "percorso": "/memoria",
+      "azione": null,
+      "orizzontale": false,
+      "vw": 390,
+      "scrollWidth": 390,
+      "bodyScrollWidth": 390,
+      "fuoriSchermo": [],
+      "tagliati": [],
+      "troncati": [],
+      "scorrimentoInterno": 0
+    },
+    {
+      "schermata": "19-apprendimento",
+      "percorso": "/apprendimento",
+      "azione": null,
+      "orizzontale": false,
+      "vw": 390,
+      "scrollWidth": 390,
+      "bodyScrollWidth": 390,
+      "fuoriSchermo": [],
+      "tagliati": [],
+      "troncati": [],
+      "scorrimentoInterno": 0
+    },
+    {
+      "schermata": "20-approvazioni-operatore",
+      "percorso": "/approvazioni",
+      "azione": null,
+      "orizzontale": false,
+      "vw": 390,
+      "scrollWidth": 390,
+      "bodyScrollWidth": 390,
+      "fuoriSchermo": [],
+      "tagliati": [],
+      "troncati": [],
+      "scorrimentoInterno": 0
+    }
+  ]
+}

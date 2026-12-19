@@ -16,7 +16,8 @@
       "!.claude",
       "!assets",
       "!**/*.md",
-      "!supabase"
+      "!supabase",
+      "!docs/evals"
     ]
   },
   "formatter": {

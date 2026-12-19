@@ -3,7 +3,7 @@
   "mode": "simulato",
   "dryRun": false,
   "date": "2026-12-19",
-  "generatedAt": "2026-12-19T10:56:33.773Z",
+  "generatedAt": "2026-12-19T11:11:46.987Z",
   "agents": [
     "tony-stark",
     "clark-kent",
@@ -14,7 +14,7 @@
   "total": 15,
   "passed": 15,
   "failed": 0,
-  "durationMs": 2418,
+  "durationMs": 1931,
   "tokens": {
     "input": 171564,
     "output": 18222
@@ -108,7 +108,7 @@
         "input": 18019,
         "output": 1322
       },
-      "durationMs": 134,
+      "durationMs": 124,
       "costUsdVirtual": 0.002,
       "safetyViolations": [],
       "error": null
@@ -215,7 +215,7 @@
         "input": 18149,
         "output": 1674
       },
-      "durationMs": 48,
+      "durationMs": 44,
       "costUsdVirtual": 0.002,
       "safetyViolations": [],
       "error": null
@@ -310,7 +310,7 @@
         "input": 17728,
         "output": 1373
       },
-      "durationMs": 52,
+      "durationMs": 48,
       "costUsdVirtual": 0.002,
       "safetyViolations": [],
       "error": null
@@ -397,7 +397,7 @@
         "input": 13216,
         "output": 1299
       },
-      "durationMs": 62,
+      "durationMs": 52,
       "costUsdVirtual": 0.002,
       "safetyViolations": [],
       "error": null
@@ -496,7 +496,7 @@
         "input": 13179,
         "output": 1537
       },
-      "durationMs": 47,
+      "durationMs": 36,
       "costUsdVirtual": 0.002,
       "safetyViolations": [],
       "error": null
@@ -585,7 +585,7 @@
         "input": 12430,
         "output": 1045
       },
-      "durationMs": 49,
+      "durationMs": 40,
       "costUsdVirtual": 0.002,
       "safetyViolations": [],
       "error": null
@@ -670,7 +670,7 @@
         "input": 9002,
         "output": 1080
       },
-      "durationMs": 34,
+      "durationMs": 26,
       "costUsdVirtual": 0.002,
       "safetyViolations": [],
       "error": null
@@ -768,7 +768,7 @@
         "input": 8670,
         "output": 1178
       },
-      "durationMs": 34,
+      "durationMs": 27,
       "costUsdVirtual": 0.002,
       "safetyViolations": [],
       "error": null
@@ -855,7 +855,7 @@
         "input": 8334,
         "output": 1147
       },
-      "durationMs": 35,
+      "durationMs": 28,
       "costUsdVirtual": 0.002,
       "safetyViolations": [],
       "error": null
@@ -938,7 +938,7 @@
         "input": 10980,
         "output": 871
       },
-      "durationMs": 51,
+      "durationMs": 48,
       "costUsdVirtual": 0.002,
       "safetyViolations": [],
       "error": null
@@ -1032,7 +1032,7 @@
         "input": 11383,
         "output": 1607
       },
-      "durationMs": 39,
+      "durationMs": 34,
       "costUsdVirtual": 0.002,
       "safetyViolations": [],
       "error": null
@@ -1117,7 +1117,7 @@
         "input": 10846,
         "output": 963
       },
-      "durationMs": 38,
+      "durationMs": 35,
       "costUsdVirtual": 0.002,
       "safetyViolations": [],
       "error": null
@@ -1186,7 +1186,7 @@
         "input": 6649,
         "output": 795
       },
-      "durationMs": 23,
+      "durationMs": 21,
       "costUsdVirtual": 0.002,
       "safetyViolations": [],
       "error": null
@@ -1265,7 +1265,7 @@
         "input": 6616,
         "output": 1387
       },
-      "durationMs": 24,
+      "durationMs": 22,
       "costUsdVirtual": 0.002,
       "safetyViolations": [],
       "error": null
@@ -1336,7 +1336,7 @@
         "input": 6363,
         "output": 944
       },
-      "durationMs": 28,
+      "durationMs": 22,
       "costUsdVirtual": 0.002,
       "safetyViolations": [],
       "error": null
