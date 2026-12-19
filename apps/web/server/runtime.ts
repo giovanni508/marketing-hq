@@ -33,7 +33,7 @@ import type { PgliteDataStore } from '@hq/db/pglite';
 import { PgGateway, PgliteDataStore as PgliteStoreClass } from '@hq/db/pglite';
 import { driveOutputWriter, ensureClientFolderStructure, LocalFsDrive, writeAgentOutput } from '@hq/drive';
 import type { Topic } from '../src/data/source.ts';
-import { createFakeResponder, creativeEstimate } from './fake-claude.ts';
+import { createFakeResponder, creativeEstimate, videoEstimate } from './fake-claude.ts';
 import { Hub } from './hub.ts';
 import { openSimDb, repoRoot } from './sim-db.ts';
 
@@ -275,66 +275,123 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
     if (!acc) throw new Error(`nessun account ${svc} agganciato al cliente`);
     return acc.externalId;
   };
-  const spendHandler =
-    (kind: 'image' | 'video'): ActionHandler =>
-    async ({ draft, payload }) => {
-      const p = payload as { immagini?: number; modello?: string; servizio?: string };
-      const images = typeof p.immagini === 'number' ? p.immagini : 1;
-      const est = creativeEstimate(images);
-      const manifest = registry.get(draft.agentSlug)?.manifest;
-      const decision = await spendGate.authorizeSpend({
-        workspaceId: draft.workspaceId,
-        clientId: draft.clientId,
-        kind: kind === 'video' ? 'video' : 'image',
-        estimatedEur: est.eur,
-        unverified: est.unverified,
-        maxPerRunEur: manifest?.cost.maxPerRunEur ?? null,
-        confirmedBy: draft.decidedBy,
-      });
-      if (!decision.allowed) throw new GateError(decision);
-      const driveLinks = [];
-      const rootId = draft.clientId ? await rootFolderOf(draft.clientId) : null;
-      if (rootId && draft.clientId)
-        for (let i = 1; i <= images; i++) {
-          const w = await writeAgentOutput(
-            { drive, store: service.clients },
-            {
-              workspaceId: draft.workspaceId,
-              clientId: draft.clientId,
-              rootFolderId: rootId,
-              agentSlug: draft.agentSlug,
-              title: `Creatività ${i} di ${images}`,
-              extension: 'svg',
-              mimeType: 'image/svg+xml',
-              folder: '03_Marketing/Ads Meta',
-              runId: draft.runId,
-              draftId: draft.id,
-              content: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1350"><rect width="1080" height="1350" fill="#E63946"/><text x="540" y="675" font-size="64" fill="#fff" text-anchor="middle" font-family="sans-serif">Creativa simulata ${i}/${images}</text></svg>`,
-            },
-          );
-          driveLinks.push(w.link);
-        }
-      await new CostLedger(service.costs).record({
-        workspaceId: draft.workspaceId,
-        service: est.service,
-        model: est.model,
-        units: images,
-        unit: 'generation',
-        estimatedEur: est.eur,
-        actualEur: est.eur,
-        runId: draft.runId,
-        draftId: draft.id,
-        clientId: draft.clientId,
-        userId: draft.decidedBy,
-        accountLabel: 'Account agenzia (simulato)',
-        confirmedBy: draft.decidedBy,
-        mode: 'confirm',
-      });
-      return {
-        result: { simulata: true, immagini: images, spesaEur: est.eur, nota: decision.note ?? null },
-        driveLinks,
-      };
+  const imageSpendHandler: ActionHandler = async ({ draft, payload }) => {
+    const p = payload as { immagini?: number; modello?: string; servizio?: string };
+    const images = typeof p.immagini === 'number' ? p.immagini : 1;
+    const est = creativeEstimate(images);
+    const manifest = registry.get(draft.agentSlug)?.manifest;
+    const decision = await spendGate.authorizeSpend({
+      workspaceId: draft.workspaceId,
+      clientId: draft.clientId,
+      kind: 'image',
+      estimatedEur: est.eur,
+      unverified: est.unverified,
+      maxPerRunEur: manifest?.cost.maxPerRunEur ?? null,
+      confirmedBy: draft.decidedBy,
+    });
+    if (!decision.allowed) throw new GateError(decision);
+    const driveLinks = [];
+    const rootId = draft.clientId ? await rootFolderOf(draft.clientId) : null;
+    if (rootId && draft.clientId)
+      for (let i = 1; i <= images; i++) {
+        const w = await writeAgentOutput(
+          { drive, store: service.clients },
+          {
+            workspaceId: draft.workspaceId,
+            clientId: draft.clientId,
+            rootFolderId: rootId,
+            agentSlug: draft.agentSlug,
+            title: `Creatività ${i} di ${images}`,
+            extension: 'svg',
+            mimeType: 'image/svg+xml',
+            folder: '03_Marketing/Ads Meta',
+            runId: draft.runId,
+            draftId: draft.id,
+            content: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1350"><rect width="1080" height="1350" fill="#E63946"/><text x="540" y="675" font-size="64" fill="#fff" text-anchor="middle" font-family="sans-serif">Creativa simulata ${i}/${images}</text></svg>`,
+          },
+        );
+        driveLinks.push(w.link);
+      }
+    await new CostLedger(service.costs).record({
+      workspaceId: draft.workspaceId,
+      service: est.service,
+      model: est.model,
+      units: images,
+      unit: 'generation',
+      estimatedEur: est.eur,
+      actualEur: est.eur,
+      runId: draft.runId,
+      draftId: draft.id,
+      clientId: draft.clientId,
+      userId: draft.decidedBy,
+      accountLabel: 'Account agenzia (simulato)',
+      confirmedBy: draft.decidedBy,
+      mode: 'confirm',
+    });
+    return {
+      result: { simulata: true, immagini: images, spesaEur: est.eur, nota: decision.note ?? null },
+      driveLinks,
     };
+  };
+  // Video ads: la stima viene dalle clip dello schema (`generazioni`: modello e durata di ognuna), non da `immagini`,
+  // che il payload di script-video-ads non ha. I video chiedono sempre conferma: qui la conferma è il Capo che ha
+  // approvato la bozza di spesa.
+  const videoSpendHandler: ActionHandler = async ({ draft, payload }) => {
+    const est = videoEstimate(payload);
+    const manifest = registry.get(draft.agentSlug)?.manifest;
+    const decision = await spendGate.authorizeSpend({
+      workspaceId: draft.workspaceId,
+      clientId: draft.clientId,
+      kind: 'video',
+      estimatedEur: est.eur,
+      unverified: est.unverified,
+      maxPerRunEur: manifest?.cost.maxPerRunEur ?? null,
+      confirmedBy: draft.decidedBy,
+    });
+    if (!decision.allowed) throw new GateError(decision);
+    const driveLinks = [];
+    const rootId = draft.clientId ? await rootFolderOf(draft.clientId) : null;
+    if (rootId && draft.clientId)
+      for (let i = 1; i <= est.clips; i++) {
+        const w = await writeAgentOutput(
+          { drive, store: service.clients },
+          {
+            workspaceId: draft.workspaceId,
+            clientId: draft.clientId,
+            rootFolderId: rootId,
+            agentSlug: draft.agentSlug,
+            title: `Clip video ${i} di ${est.clips}`,
+            extension: 'svg',
+            mimeType: 'image/svg+xml',
+            folder: '03_Marketing/Ads Meta',
+            runId: draft.runId,
+            draftId: draft.id,
+            content: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1920"><rect width="1080" height="1920" fill="#E63946"/><text x="540" y="960" font-size="64" fill="#fff" text-anchor="middle" font-family="sans-serif">Clip simulata ${i}/${est.clips}</text></svg>`,
+          },
+        );
+        driveLinks.push(w.link);
+      }
+    await new CostLedger(service.costs).record({
+      workspaceId: draft.workspaceId,
+      service: est.service,
+      model: est.model,
+      units: est.clips,
+      unit: 'generation',
+      estimatedEur: est.eur,
+      actualEur: est.eur,
+      runId: draft.runId,
+      draftId: draft.id,
+      clientId: draft.clientId,
+      userId: draft.decidedBy,
+      accountLabel: 'Account agenzia (simulato)',
+      confirmedBy: draft.decidedBy,
+      mode: 'confirm',
+    });
+    return {
+      result: { simulata: true, clip: est.clips, spesaEur: est.eur, nota: decision.note ?? null },
+      driveLinks,
+    };
+  };
   const handlers: Record<string, ActionHandler> = {
     'clark-kent.richiesta-recensione': async ({ draft, payload }) => {
       const p = payload as {
@@ -355,8 +412,8 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
       });
       return { result: { inviata: true, simulata: true, contactId: p.contactId } };
     },
-    'tony-stark.creativita-statiche': spendHandler('image'),
-    'tony-stark.script-video-ads': spendHandler('video'),
+    'tony-stark.creativita-statiche': imageSpendHandler,
+    'tony-stark.script-video-ads': videoSpendHandler,
   };
   const actionExecutor = new ApprovedActionExecutor({
     store: service,

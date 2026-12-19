@@ -5,6 +5,7 @@ import { DEMO_USER_IDS, PILOT_CLIENT_ID, WORKSPACE_IDS } from '@hq/core';
 import { f } from '@hq/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DataError, type DraftView } from '../src/data/types.ts';
+import { videoEstimate } from './fake-claude.ts';
 import { createRuntime, type Runtime } from './runtime.ts';
 import { BackendService } from './service.ts';
 import { openSimDb } from './sim-db.ts';
@@ -282,6 +283,71 @@ describe('BackendDataSource (livello server, modalità simulata)', () => {
       payload: mk('Ciao Giulia, grazie!', 'Ciao Giulia, grazie!'),
     });
     expect(['edited', 'executed']).toContain(ok.draft.status);
+  });
+
+  it('video ads: la spesa approvata si stima dalle clip dello schema (generazioni), non da "immagini"', async () => {
+    const clip = (scene: number[], modello: string, durata_secondi: number) => ({
+      scene,
+      modello,
+      prompt: 'Evening gym, people training seen from behind',
+      durata_secondi,
+      costo_stimato_eur: 1.2,
+    });
+    const payload = {
+      durata_secondi: 15,
+      formato: '1080x1920',
+      hook: 'Tre mesi. Centoventinove euro.',
+      scene: [
+        { numero: 1, durata_secondi: 5, visivo: 'Scontrino' },
+        { numero: 2, durata_secondi: 10, visivo: 'Sala pesi la sera' },
+      ],
+      sottotitoli: true,
+      cta: { testo: 'Prenota la prova', cta_meta: 'BOOK_NOW' },
+      controllo_policy: { esito: 'conforme', note: 'Nessun attributo personale' },
+      servizio: 'muapi',
+      generazioni: [clip([1], 'kling-v2.1-standard-i2v', 5), clip([2], 'kling-v2.1-master-t2v', 10)],
+      fonte_prezzi: '@hq/costs pricelist.json (da verificare)',
+    };
+    // listino: 0,225 USD + 1,20 USD a generazione, cambio 0,95
+    expect(videoEstimate(payload)).toMatchObject({ eur: 1.3538, clips: 2, model: null, service: 'muapi' });
+    // a crediti (Higgsfield) la stima non è nota: resta la conferma, mai un importo inventato
+    expect(videoEstimate({ ...payload, servizio: 'higgsfield' }).eur).toBeNull();
+    expect(() => videoEstimate({ immagini: 3 })).toThrow(/generazioni/);
+
+    const op = rt.userStore(U.operatore);
+    const d = await op.drafts.create({
+      workspaceId: WS,
+      runId: null,
+      clientId: PILOT_CLIENT_ID,
+      agentSlug: 'tony-stark',
+      actionId: 'script-video-ads',
+      level: 'spend',
+      isPublication: false,
+      title: 'Video 15 s "Tre mesi a 129 €"',
+      rationale: '',
+      estimatedImpact: null,
+      estimatedCostEur: 1.35,
+      payload,
+      originalPayload: null,
+      diff: null,
+      status: 'pending',
+      decisionReason: null,
+      createdBy: U.operatore,
+      executedAt: null,
+      executionResult: null,
+      driveLinks: [],
+      lockedBy: null,
+      lockedUntil: null,
+    });
+    const ok = await call<DraftView>(capo, 'decideDraft', WS, d.id, { action: 'approve' });
+    expect(ok.draft.status).toBe('executed');
+    expect(ok.draft.driveLinks).toHaveLength(2);
+    expect(ok.draft.executionResult).toMatchObject({ clip: 2, spesaEur: 1.3538 });
+    const costs = await call<{
+      entries: { entry: { draftId: string | null; units: number; costEstimatedEur: number } }[];
+    }>(capo, 'getCosts', WS);
+    const entry = costs.entries.find((e) => e.entry.draftId === d.id)?.entry;
+    expect(entry).toMatchObject({ units: 2, costEstimatedEur: 1.3538 });
   });
 
   it('team, impostazioni e lezioni rispettano ruolo e contratti 1.1', async () => {

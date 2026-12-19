@@ -22,6 +22,44 @@ export function creativeEstimate(images: number): {
   return { eur: est.costEur ?? 0.19, unverified: est.needsVerification, model, service: 'muapi' };
 }
 
+/**
+ * Stima della spesa di `tony-stark.script-video-ads` dallo schema del payload: una voce di listino per ogni clip
+ * in `generazioni` (servizio del payload, modello e durata della clip), sommate. Se una clip non è stimabile
+ * (modello fuori listino, Higgsfield a crediti) la stima è `null`: la spesa resta da confermare e il registro la
+ * segna "costo non noto". Un payload senza `generazioni` non si esegue (fallisce chiuso).
+ */
+export function videoEstimate(payload: unknown): {
+  eur: number | null;
+  unverified: boolean;
+  clips: number;
+  model: string | null;
+  service: string;
+} {
+  const p = (payload ?? {}) as { servizio?: unknown; generazioni?: unknown };
+  const service = typeof p.servizio === 'string' ? p.servizio : '';
+  const clips = Array.isArray(p.generazioni) ? (p.generazioni as Array<Record<string, unknown>>) : [];
+  if (!service || clips.length === 0)
+    throw new Error('payload di script-video-ads senza servizio o generazioni: nessuna spesa');
+  let eur: number | null = 0;
+  let unverified = false;
+  const models = new Set<string>();
+  for (const c of clips) {
+    const model = typeof c.modello === 'string' ? c.modello : '';
+    const seconds = typeof c.durata_secondi === 'number' ? c.durata_secondi : undefined;
+    models.add(model);
+    const est = estimateCost({ service, model, kind: 'video', count: 1, durationSeconds: seconds });
+    unverified ||= est.needsVerification;
+    eur = eur == null || est.costEur == null ? null : eur + est.costEur;
+  }
+  return {
+    eur: eur == null ? null : Math.round(eur * 10_000) / 10_000,
+    unverified,
+    clips: clips.length,
+    model: models.size === 1 ? ([...models][0] ?? null) : null,
+    service,
+  };
+}
+
 const stars = (n: number) => '★'.repeat(n) + '☆'.repeat(5 - n);
 
 /** Risposte di esempio ai tipi di recensione di `sampleReviews`: personalizzate, nel tono del brand, mai promesse non verificabili. */
