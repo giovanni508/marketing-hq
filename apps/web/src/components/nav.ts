@@ -1,5 +1,6 @@
 import {
   Archive,
+  Briefcase,
   Broadcast,
   Buildings,
   ChatsCircle,
@@ -11,6 +12,7 @@ import {
   PlugsConnected,
   Robot,
   SealCheck,
+  Toolbox,
   UsersThree,
 } from '@phosphor-icons/react';
 
@@ -22,6 +24,8 @@ export interface NavItem {
   primary?: boolean;
   /** Solo con il backend simulato (sessione `simulated: true`): fuori dalla simulazione la voce non esiste. */
   simulatedOnly?: boolean;
+  /** Solo per il super admin di piattaforma (`Session.platformAdmin`): la barriera vera sono le RPC, qui si nasconde la voce. */
+  platformAdminOnly?: boolean;
 }
 
 export const NAV: NavItem[] = [
@@ -36,9 +40,18 @@ export const NAV: NavItem[] = [
   { href: '/costi', label: 'Costi', icon: Coins },
   { href: '/memoria', label: 'Memoria', icon: Archive },
   { href: '/apprendimento', label: 'Apprendimento', icon: Flask },
+  { href: '/skill', label: 'Skill', icon: Toolbox },
+  { href: '/agenzie', label: 'Agenzie', icon: Briefcase, platformAdminOnly: true },
   { href: '/telefono', label: 'Telefono', icon: DeviceMobile, simulatedOnly: true },
 ];
 
-/** Le voci del menu per questa sessione: quelle "solo simulazione" si vedono solo se il backend lo dichiara. */
-export const navFor = (session: { simulated?: boolean } | null): NavItem[] =>
-  NAV.filter((n) => !n.simulatedOnly || session?.simulated === true);
+/**
+ * Le voci del menu per questa sessione: quelle "solo simulazione" si vedono solo se il backend lo dichiara, quelle
+ * "solo super admin" solo con `platformAdmin: true`.
+ */
+export const navFor = (session: { simulated?: boolean; platformAdmin?: boolean } | null): NavItem[] =>
+  NAV.filter(
+    (n) =>
+      (!n.simulatedOnly || session?.simulated === true) &&
+      (!n.platformAdminOnly || session?.platformAdmin === true),
+  );

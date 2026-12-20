@@ -47,6 +47,7 @@ import { automationDefault, automationsOf, optionsFor, pruneOptions } from '../s
 import { CONNECTOR_META, connectorName, DEMO_REACH } from '../src/data/connectors-meta.ts';
 import { nextCronRun } from '../src/data/cron.ts';
 import type { Topic } from '../src/data/source.ts';
+import type { ConnectionsMatrix, CreateClientResult, NewClientForm } from '../src/data/types.ts';
 import {
   type AgentAnimState,
   type AgentConnectorNeed,
@@ -90,6 +91,15 @@ import {
 } from '../src/data/types.ts';
 import { validateOptions } from '../src/lib/options.ts';
 import { cancelDictation, dictationAvailability, pollDictation, startDictation } from './dictation.ts';
+import {
+  connectionsFlow,
+  createClientFlow,
+  type GestioneEnv,
+  inviteFlow,
+  listInviteViews,
+  revokeInviteFlow,
+  simDriveLink,
+} from './gestione.ts';
 import { isRpcMethod, parseRpcArgs, type RpcMethod } from './rpc-args.ts';
 import type { Runtime } from './runtime.ts';
 import type { SimPhone } from './telegram/sim-phone.ts';
@@ -1788,8 +1798,7 @@ export class BackendService {
               now - new Date(p.lastSeenAt).getTime() < PRESENCE_ONLINE_SECONDS * 1000,
           ),
       })),
-      // gli inviti passano da Supabase Auth: in modalità simulata non ci sono inviti in sospeso
-      invites: [],
+      invites: await listInviteViews(this.gestione(c), ws),
       settings,
       devices,
       clients: clients.map((x) => ({ id: x.id, name: x.name })),
@@ -1804,12 +1813,42 @@ export class BackendService {
     return c;
   }
 
-  async inviteMember(ws: Id, _email: string, _role: MemberRole): Promise<void> {
-    await this.requireCapo(ws);
-    throw new DataError(
-      'blocked',
-      'Gli inviti passano da Supabase Auth: in modalità simulata il team è quello del seed demo.',
-    );
+  async inviteMember(ws: Id, email: string, role: MemberRole, displayName?: string | null): Promise<void> {
+    await inviteFlow(this.gestione(await this.ctx(ws)), ws, email, role, displayName);
+    this.emit(ws, 'settings');
+  }
+
+  // ------------------------------------------------------------ Gestione: inviti, nuovo cliente, connessioni (F3-F5)
+  async revokeInvite(ws: Id, inviteId: Id): Promise<void> {
+    await revokeInviteFlow(this.gestione(await this.ctx(ws)), ws, inviteId);
+    this.emit(ws, 'settings');
+  }
+
+  async createClient(ws: Id, input: NewClientForm): Promise<CreateClientResult> {
+    const res = await createClientFlow(this.gestione(await this.ctx(ws)), ws, input);
+    this.emit(ws, 'clients', 'agents', 'activity', 'chat');
+    return res;
+  }
+
+  async getConnectionsMatrix(ws: Id, clientId: Id | null): Promise<ConnectionsMatrix> {
+    return connectionsFlow(this.gestione(await this.ctx(ws)), ws, clientId, Date.now());
+  }
+
+  /** Ciò che `gestione.ts` chiede al servizio. Ganci del Drive: simulato (subito); in produzione un job `drive_sync`. */
+  private gestione(ctx: Ctx): GestioneEnv {
+    return {
+      store: this.store,
+      gw: this.gw,
+      userId: this.me(),
+      ctx,
+      drive: {
+        toLink: (raw) => simDriveLink(this.rt.drive, raw),
+        ensureStructure: async (ws, clientId) => {
+          await this.createDriveStructure(ws, clientId);
+          return 'done';
+        },
+      },
+    };
   }
 
   async setMemberRole(ws: Id, userId: Id, role: MemberRole): Promise<void> {

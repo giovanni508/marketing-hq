@@ -18,8 +18,10 @@ import type {
   ChatPage,
   ClientDetail,
   ClientSummary,
+  ConnectionsMatrix,
   ConnectorView,
   CostsSnapshot,
+  CreateClientResult,
   DictationAvailability,
   DictationInput,
   DictationPoll,
@@ -28,6 +30,7 @@ import type {
   DraftView,
   Id,
   LearningSnapshot,
+  NewClientForm,
   Order,
   OrderReply,
   RunEvent,
@@ -114,6 +117,11 @@ export interface DataSource {
   linkDriveFolder(workspaceId: Id, clientId: Id, url: string): Promise<void>;
   /** Crea le sottocartelle mancanti dal template. */
   createDriveStructure(workspaceId: Id, clientId: Id): Promise<void>;
+  /**
+   * "Nuovo cliente" (decisione 221): Capo o Manager (il Manager è assegnato da sé). Stessa RPC `create_client` in
+   * simulazione e in produzione. Dopo: toggle di default degli agenti, canale chat, cartelle Drive (subito o in coda).
+   */
+  createClient(workspaceId: Id, input: NewClientForm): Promise<CreateClientResult>;
 
   // Agenti
   getAgentDetail(workspaceId: Id, agentSlug: string, clientId: Id | null): Promise<AgentDetail>;
@@ -183,6 +191,11 @@ export interface DataSource {
   // Connessioni e costi
   listConnectors(workspaceId: Id): Promise<ConnectorView[]>;
   testConnector(workspaceId: Id, connectorId: Id): Promise<ConnectorView>;
+  /**
+   * Chi della squadra può eseguire ciascun agente (decisione 229): per ogni persona e computer cosa è collegato e,
+   * con un cliente, chi può lanciare cosa adesso. Mai token. `clientId` null = solo la vista per persona.
+   */
+  getConnectionsMatrix(workspaceId: Id, clientId: Id | null): Promise<ConnectionsMatrix>;
   getCosts(workspaceId: Id): Promise<CostsSnapshot>;
 
   // Memoria e apprendimento
@@ -195,7 +208,10 @@ export interface DataSource {
 
   // Team e workspace
   getTeam(workspaceId: Id): Promise<TeamSnapshot>;
-  inviteMember(workspaceId: Id, email: string, role: MemberRole): Promise<void>;
+  /** Il Capo invita un'email con un ruolo (e, se vuole, un nome), solo in questo workspace. Nessuna email parte da HQ. */
+  inviteMember(workspaceId: Id, email: string, role: MemberRole, displayName?: string | null): Promise<void>;
+  /** Il Capo revoca un invito in attesa. */
+  revokeInvite(workspaceId: Id, inviteId: Id): Promise<void>;
   setMemberRole(workspaceId: Id, userId: Id, role: MemberRole): Promise<void>;
   setAssignments(workspaceId: Id, userId: Id, clientIds: Id[]): Promise<void>;
   updateSettings(

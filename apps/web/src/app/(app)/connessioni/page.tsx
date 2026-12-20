@@ -1,15 +1,38 @@
 'use client';
 
-import { Badge, Button, LIGHT_LABEL, PageTitle, Panel, StatusLight } from '@hq/ui';
+import {
+  Badge,
+  Button,
+  EmptyState,
+  Field,
+  LIGHT_LABEL,
+  PageTitle,
+  Panel,
+  PanelHeader,
+  PersonAvatar,
+  Select,
+  StatusLight,
+  TabPanel,
+  Tabs,
+} from '@hq/ui';
 import { CaretDown, Warning } from '@phosphor-icons/react';
-import { useState } from 'react';
+import Link from 'next/link';
+import { useEffect, useState } from 'react';
 import { Boundary, SkeletonRows } from '@/components/common';
 import { useToast } from '@/components/toast';
 import { WorkOrb } from '@/components/work-orb';
 import { useDataSource, useQuery } from '@/data/provider';
-import type { ConnectorView } from '@/data/types';
+import type {
+  ConnectionsAgentRow,
+  ConnectionsPerson,
+  ConnectorView,
+  Light,
+  WhoCanRun,
+  WhoState,
+} from '@/data/types';
 import { useApp } from '@/lib/app-context';
-import { relTime } from '@/lib/fmt';
+import { offFor } from '@/lib/connections-matrix';
+import { ROLE_LABEL, relTime } from '@/lib/fmt';
 import { useNow } from '@/lib/hooks';
 
 const GROUPS: { key: ConnectorView['ownership']; title: string; text: string }[] = [
@@ -27,45 +50,361 @@ const GROUPS: { key: ConnectorView['ownership']; title: string; text: string }[]
 ];
 
 export default function ConnessioniPage() {
+  const [tab, setTab] = useState('servizi');
+  return (
+    <>
+      <PageTitle
+        title="Connessioni"
+        subtitle="Cosa è collegato da ognuno e chi può far partire ogni agente. Da qui non passa mai nessuna password o chiave: ognuno collega i suoi servizi sul proprio computer."
+        color="#86eadb"
+      />
+      <Tabs
+        label="Sezioni delle connessioni"
+        value={tab}
+        onValueChange={setTab}
+        tabs={[
+          { value: 'servizi', label: 'Servizi' },
+          { value: 'persone', label: 'Persone e computer' },
+          { value: 'eseguire', label: 'Chi può eseguire cosa' },
+        ]}
+      >
+        <TabPanel value="servizi" className="outline-none">
+          <ServicesView />
+        </TabPanel>
+        <TabPanel value="persone" className="outline-none">
+          <PeopleView />
+        </TabPanel>
+        <TabPanel value="eseguire" className="outline-none">
+          <WhoView />
+        </TabPanel>
+      </Tabs>
+    </>
+  );
+}
+
+function ServicesView() {
   const { workspaceId } = useApp();
   const q = useQuery(workspaceId, ['connectors'], (d) => d.listConnectors(workspaceId as string), [
     workspaceId,
   ]);
   return (
-    <>
-      <PageTitle
-        title="Connessioni"
-        subtitle="Lo stato di ogni servizio, controllato all'avvio, ogni 15 minuti e prima di ogni run."
-        color="#86eadb"
-      />
-      <Boundary
-        q={q}
-        errorTitle="Non riesco a controllare le connessioni"
-        skeleton={<SkeletonRows n={6} h="h-16" />}
-      >
-        {(list) => (
-          <div className="flex flex-col gap-6">
-            {GROUPS.map((g) => (
-              <section key={g.key} aria-labelledby={`g-${g.key}`}>
-                <h2 id={`g-${g.key}`} className="font-display text-xl">
-                  {g.title}
-                </h2>
-                <p className="mb-2.5 mt-1 max-w-[70ch] text-sm text-text-dim">{g.text}</p>
-                <Panel>
+    <Boundary
+      q={q}
+      errorTitle="Non riesco a controllare le connessioni"
+      skeleton={<SkeletonRows n={6} h="h-16" />}
+    >
+      {(list) => (
+        <div className="flex flex-col gap-6">
+          <p className="max-w-[70ch] text-sm text-text-dim">
+            Lo stato di ogni servizio, controllato all&apos;avvio, ogni 15 minuti e prima di ogni run.
+          </p>
+          {GROUPS.map((g) => (
+            <section key={g.key} aria-labelledby={`g-${g.key}`}>
+              <h2 id={`g-${g.key}`} className="font-display text-xl">
+                {g.title}
+              </h2>
+              <p className="mb-2.5 mt-1 max-w-[70ch] text-sm text-text-dim">{g.text}</p>
+              <Panel>
+                <ul className="flex flex-col divide-y divide-line">
+                  {list
+                    .filter((c) => c.ownership === g.key)
+                    .map((c) => (
+                      <Row key={c.id} c={c} onDone={q.reload} />
+                    ))}
+                </ul>
+              </Panel>
+            </section>
+          ))}
+        </div>
+      )}
+    </Boundary>
+  );
+}
+
+// ------------------------------------------------------------------ persone e computer (decisione 229, 278)
+
+const PLATFORM = { windows: 'Windows', macos: 'Mac', linux: 'Linux' } as const;
+
+/** Rilegge la matrice ogni 30 secondi: "computer acceso" è un fatto di adesso (battito negli ultimi 120 s). */
+function useMatrix(clientId: string | null) {
+  const { workspaceId } = useApp();
+  const q = useQuery(
+    workspaceId,
+    ['connectors', 'presence', 'clients', 'agents'],
+    (d) => d.getConnectionsMatrix(workspaceId as string, clientId),
+    [workspaceId, clientId],
+  );
+  const { reload } = q;
+  useEffect(() => {
+    const t = setInterval(reload, 30_000);
+    return () => clearInterval(t);
+  }, [reload]);
+  return q;
+}
+
+function PeopleView() {
+  const q = useMatrix(null);
+  const now = useNow();
+  return (
+    <Boundary
+      q={q}
+      errorTitle="Non riesco a leggere le connessioni della squadra"
+      skeleton={<SkeletonRows n={4} h="h-28" />}
+    >
+      {(m) => (
+        <Panel>
+          <PanelHeader title="Persone e computer" aside={<span className="num">{m.people.length}</span>} />
+          <ul className="flex flex-col divide-y divide-line px-4">
+            {m.people.map((p) => (
+              <PersonRow key={p.userId} p={p} nowMs={now.getTime()} />
+            ))}
+          </ul>
+        </Panel>
+      )}
+    </Boundary>
+  );
+}
+
+function PersonRow({ p, nowMs }: { p: ConnectionsPerson; nowMs: number }) {
+  const linked = p.connectors.filter((c) => c.light !== 'grey');
+  const missing = p.connectors.filter((c) => c.light === 'grey');
+  return (
+    <li className="grid gap-x-6 gap-y-3 py-4 lg:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]">
+      <div className="flex items-start gap-3">
+        <PersonAvatar name={p.name} color={p.avatarColor} size={36} />
+        <div className="min-w-0">
+          <p className="truncate text-sm font-semibold">{p.name}</p>
+          <p className="text-xs text-text-dim">{ROLE_LABEL[p.role]}</p>
+        </div>
+      </div>
+      <div className="flex min-w-0 flex-col gap-3">
+        <div>
+          <p className="mb-1 text-xs font-semibold text-text-dim">Computer</p>
+          {p.devices.length ? (
+            <ul className="flex flex-col gap-1">
+              {p.devices.map((d) => (
+                <li key={d.id} className="flex flex-wrap items-center gap-x-2 text-sm">
+                  <StatusLight light={d.online ? 'green' : 'grey'} size={10} />
+                  <span>{d.name}</span>
+                  <span className="text-xs text-text-faint">{PLATFORM[d.platform]}</span>
+                  <span className="text-xs text-text-dim">
+                    {d.online ? 'Acceso' : `Spento da ${offFor(d.lastSeenAt, nowMs)}`}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-text-dim">
+              Nessun computer collegato a HQ: serve{' '}
+              <span className="font-mono text-xs">pnpm hq:computer</span> sul suo PC o Mac.
+            </p>
+          )}
+        </div>
+        <div>
+          <p className="mb-1 text-xs font-semibold text-text-dim">Collegato</p>
+          {linked.length ? (
+            <ul className="flex flex-wrap gap-x-4 gap-y-1.5">
+              {linked.map((c) => (
+                <li key={c.id} className="flex items-center gap-1.5 text-sm">
+                  <StatusLight light={c.light} size={9} />
+                  {c.name}
+                  {c.accountLabel ? <span className="text-xs text-text-faint">{c.accountLabel}</span> : null}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-text-dim">Ancora niente.</p>
+          )}
+          {missing.length ? (
+            <p className="mt-1.5 max-w-[70ch] text-xs text-text-faint">
+              Non collegati: {missing.map((c) => c.name).join(', ')}.
+            </p>
+          ) : null}
+        </div>
+      </div>
+    </li>
+  );
+}
+
+// ------------------------------------------------------------------ chi può eseguire cosa
+
+const WHO_UI: Record<WhoState, { light: Light; label: string }> = {
+  ready: { light: 'green', label: 'Può partire adesso' },
+  device_off: { light: 'yellow', label: 'Computer spento' },
+  missing_connectors: { light: 'red', label: 'Manca un connettore' },
+  no_device: { light: 'grey', label: 'Nessun computer' },
+  not_assigned: { light: 'grey', label: 'Non assegnato' },
+  cannot_operate: { light: 'grey', label: 'Sola lettura' },
+};
+
+function WhoView() {
+  const { workspaceId, clientId: appClientId } = useApp();
+  const clients = useQuery(workspaceId, ['clients'], (d) => d.listClients(workspaceId as string), [
+    workspaceId,
+  ]);
+  const [picked, setPicked] = useState<string | null>(null);
+  const list = clients.data ?? [];
+  const current =
+    list.find((c) => c.client.id === picked)?.client.id ??
+    list.find((c) => c.client.id === appClientId)?.client.id ??
+    list[0]?.client.id ??
+    null;
+  return (
+    <Boundary
+      q={clients}
+      errorTitle="Non riesco a caricare i clienti"
+      skeleton={<SkeletonRows n={4} h="h-24" />}
+    >
+      {() =>
+        current == null ? (
+          <EmptyState
+            title="Nessun cliente in questo workspace"
+            description="Qui si vede chi può far partire ogni agente su un cliente: crea prima un cliente."
+            action={
+              <Link href="/clienti" className="text-sm text-text underline underline-offset-4">
+                Vai ai clienti
+              </Link>
+            }
+          />
+        ) : (
+          <div className="flex flex-col gap-4">
+            <div className="max-w-sm">
+              <Field label="Cliente" htmlFor="who-cliente">
+                {({ id }) => (
+                  <Select id={id} value={current} onChange={(e) => setPicked(e.target.value)}>
+                    {list.map((c) => (
+                      <option key={c.client.id} value={c.client.id}>
+                        {c.client.name}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+              </Field>
+            </div>
+            <WhoMatrix clientId={current} />
+          </div>
+        )
+      }
+    </Boundary>
+  );
+}
+
+/** Stati che non dipendono dall'agente: si dicono una volta sola, non su ogni riga. */
+const BLOCKING: WhoState[] = ['cannot_operate', 'not_assigned'];
+
+function WhoMatrix({ clientId }: { clientId: string }) {
+  const q = useMatrix(clientId);
+  return (
+    <Boundary
+      q={q}
+      errorTitle="Non riesco a calcolare chi può eseguire cosa"
+      skeleton={<SkeletonRows n={5} h="h-24" />}
+    >
+      {(m) => {
+        const on = m.agents.filter((a) => a.enabled);
+        const off = m.agents.filter((a) => !a.enabled);
+        const blocked = (m.agents[0]?.people ?? []).filter((w) => BLOCKING.includes(w.state));
+        const client = m.client?.name ?? 'questo cliente';
+        return (
+          <div className="flex flex-col gap-4">
+            <Panel>
+              <PanelHeader
+                title={`Agenti accesi su ${client}`}
+                aside="Parte da un computer acceso, di una persona assegnata, con i connettori richiesti"
+              />
+              {blocked.length ? (
+                <p className="border-b border-line px-4 py-2.5 text-sm text-text-dim">
+                  <span className="text-text">Non possono lanciare agenti su {client}:</span>{' '}
+                  {blocked
+                    .map(
+                      (w) => `${w.name} (${w.state === 'cannot_operate' ? 'sola lettura' : 'non assegnato'})`,
+                    )
+                    .join(', ')}
+                  . Le assegnazioni si cambiano da Team.
+                </p>
+              ) : null}
+              {on.length ? (
+                <ul className="flex flex-col divide-y divide-line">
+                  {on.map((a) => (
+                    <AgentWho key={a.agentSlug} a={a} />
+                  ))}
+                </ul>
+              ) : (
+                <p className="px-4 py-6 text-sm text-text-dim">
+                  Nessun agente è acceso per {client}: si accendono dalla scheda del cliente, sezione Agenti.
+                </p>
+              )}
+            </Panel>
+            {off.length ? (
+              <details className="group">
+                <summary className="flex min-h-11 cursor-pointer select-none items-center gap-2 text-sm text-text-dim hover:text-text">
+                  <CaretDown size={14} className="transition-transform group-open:rotate-180" aria-hidden />
+                  Agenti spenti per questo cliente ({off.length})
+                </summary>
+                <Panel className="mt-2">
                   <ul className="flex flex-col divide-y divide-line">
-                    {list
-                      .filter((c) => c.ownership === g.key)
-                      .map((c) => (
-                        <Row key={c.id} c={c} onDone={q.reload} />
-                      ))}
+                    {off.map((a) => (
+                      <AgentWho key={a.agentSlug} a={a} />
+                    ))}
                   </ul>
                 </Panel>
-              </section>
-            ))}
+              </details>
+            ) : null}
           </div>
-        )}
-      </Boundary>
-    </>
+        );
+      }}
+    </Boundary>
+  );
+}
+
+function AgentWho({ a }: { a: ConnectionsAgentRow }) {
+  const tone: Light = !a.enabled ? 'grey' : a.readyCount > 0 ? 'green' : 'yellow';
+  const people = a.people.filter((w) => !BLOCKING.includes(w.state));
+  return (
+    <li className={`px-4 py-4 ${a.enabled ? '' : 'opacity-75'}`}>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <StatusLight light={tone} size={12} />
+        <h3 className="font-display text-lg leading-tight" style={{ color: a.color }}>
+          {a.heroName}
+        </h3>
+        <span className="text-sm text-text-dim">{a.agentName}</span>
+        {a.required.map((r) => (
+          <Badge key={r.id}>{r.name}</Badge>
+        ))}
+      </div>
+      <p className="mt-1.5 max-w-[75ch] text-sm">{a.summary}</p>
+      {a.clientIssues.map((x) => (
+        <p key={x} className="mt-1 flex max-w-[75ch] items-start gap-1.5 text-sm text-warn">
+          <Warning size={14} className="mt-0.5 shrink-0" aria-hidden />
+          {x}
+        </p>
+      ))}
+      {people.length ? (
+        <ul className="mt-3 grid gap-x-6 gap-y-2.5 md:grid-cols-2">
+          {people.map((w) => (
+            <WhoRow key={w.userId} w={w} />
+          ))}
+        </ul>
+      ) : null}
+    </li>
+  );
+}
+
+function WhoRow({ w }: { w: WhoCanRun }) {
+  const ui = WHO_UI[w.state];
+  return (
+    <li className="flex items-start gap-2.5">
+      <span className="mt-1">
+        <StatusLight light={ui.light} size={10} />
+      </span>
+      <div className="min-w-0">
+        <p className="text-sm">
+          <span className="font-semibold">{w.name}</span>
+          <span className="text-text-dim">: {ui.label}</span>
+        </p>
+        {w.state === 'ready' ? null : <p className="text-xs leading-relaxed text-text-dim">{w.message}</p>}
+      </div>
+    </li>
   );
 }
 

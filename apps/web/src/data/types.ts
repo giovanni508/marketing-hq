@@ -23,6 +23,7 @@ import type {
   MemberRole,
   MemoryEntry,
   ModelTier,
+  NewClientInput,
   Run,
   RunEvent,
   SectorNode,
@@ -66,6 +67,8 @@ export interface Session {
    * servono solo lì (menu "Telefono"); un backend vero lo manda `false` o non lo manda.
    */
   simulated?: boolean;
+  /** Super admin di piattaforma (riga in `private.platform_admins`): vede la pagina Agenzie. Assente = no. */
+  platformAdmin?: boolean;
 }
 
 export interface WorkspaceMembership {
@@ -337,9 +340,21 @@ export interface TeamMember {
   online: boolean;
 }
 
+/** Invito in attesa (decisione 219): lo vede e lo revoca solo il Capo. Nessuna email parte da HQ. */
+export interface InviteView {
+  id: Id;
+  email: string;
+  role: MemberRole;
+  /** Nome con cui la persona comparirà nel team, se il Capo lo ha scritto. */
+  displayName: string | null;
+  invitedByName: string | null;
+  createdAt: string;
+  expiresAt: string;
+}
+
 export interface TeamSnapshot {
   members: TeamMember[];
-  invites: { email: string; role: MemberRole }[];
+  invites: InviteView[];
   settings: WorkspaceSettings;
   devices: Device[];
   clients: { id: Id; name: string }[];
@@ -535,4 +550,84 @@ export interface DictationInput {
   audioBase64: string;
   mimeType: string;
   seconds: number;
+}
+
+// ---- Nuovo cliente (decisioni 221-222, 276) ----
+
+/** Dati del modulo "Nuovo cliente": i campi di `NewClientInput` senza il workspace (lo mette il livello dati). */
+export type NewClientForm = Omit<NewClientInput, 'workspaceId'>;
+
+/**
+ * Esito della creazione. `drive`: `none` = nessuna cartella indicata (si collega dalla scheda); `done` = sottocartelle
+ * create subito (simulazione); `queued` = job `drive_sync` in coda, lo prende un computer con Drive (produzione);
+ * `failed` = il cliente c'è ma le sottocartelle no (si rifanno dalla scheda).
+ */
+export interface CreateClientResult {
+  client: Client;
+  /** Gli agenti accesi di default (il DB li crea alla nascita del cliente), per il riepilogo. */
+  enabledAgents: { slug: string; name: string }[];
+  /** Il canale di chat del cliente esiste da sé (decisione 99). */
+  chatChannel: string;
+  drive: 'none' | 'done' | 'queued' | 'failed';
+}
+
+// ---- Connessioni: chi può eseguire cosa (decisione 229, 278) ----
+
+export type WhoState =
+  /** Può partire adesso: computer acceso, persona che opera sul cliente, connettori richiesti. */
+  | 'ready'
+  /** Ha tutto, ma il suo computer è spento: parte appena lo accende. */
+  | 'device_off'
+  /** Mancano connettori sul suo computer. */
+  | 'missing_connectors'
+  /** Non ha nessun computer collegato a HQ. */
+  | 'no_device'
+  /** Manager o Operatore non assegnato al cliente. */
+  | 'not_assigned'
+  /** Viewer: sola lettura. */
+  | 'cannot_operate';
+
+export interface ConnectionsPerson {
+  userId: Id;
+  name: string;
+  role: MemberRole;
+  avatarColor: string | null;
+  devices: { id: Id; name: string; platform: Device['platform']; online: boolean; lastSeenAt: string }[];
+  /** Cosa è collegato: solo etichetta e spia, mai token né account completi. */
+  connectors: { id: string; name: string; light: Light; accountLabel: string | null }[];
+}
+
+export interface WhoCanRun {
+  userId: Id;
+  name: string;
+  state: WhoState;
+  /** Computer che conta per il giudizio (il più adatto della persona), se ne ha. */
+  deviceName: string | null;
+  /** Connettori richiesti che mancano sul computer scelto. */
+  missing: { id: string; name: string }[];
+  /** Frase chiara per la persona che legge. */
+  message: string;
+}
+
+export interface ConnectionsAgentRow {
+  agentSlug: string;
+  agentName: string;
+  heroName: string;
+  color: string;
+  enabled: boolean;
+  /** Connettori richiesti (oltre a Claude Code). */
+  required: { id: string; name: string }[];
+  /** Problemi del cliente (non delle persone), es. "nessun account Meta Ads agganciato". */
+  clientIssues: string[];
+  people: WhoCanRun[];
+  /** Quante persone potrebbero lanciarlo adesso. */
+  readyCount: number;
+  /** Il riassunto in una frase. */
+  summary: string;
+}
+
+export interface ConnectionsMatrix {
+  client: { id: Id; name: string } | null;
+  people: ConnectionsPerson[];
+  agents: ConnectionsAgentRow[];
 }

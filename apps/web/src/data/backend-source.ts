@@ -19,8 +19,10 @@ import {
   type ChatPage,
   type ClientDetail,
   type ClientSummary,
+  type ConnectionsMatrix,
   type ConnectorView,
   type CostsSnapshot,
+  type CreateClientResult,
   DataError,
   type DataErrorCode,
   type DictationAvailability,
@@ -32,6 +34,7 @@ import {
   type Id,
   jobIdOfQueuedRun,
   type LearningSnapshot,
+  type NewClientForm,
   type Order,
   type OrderReply,
   type RunView,
@@ -394,8 +397,17 @@ export class BackendDataSource implements DataSource {
   getTeam(ws: Id): Promise<TeamSnapshot> {
     return this.rpc('getTeam', ws);
   }
-  inviteMember(ws: Id, email: string, role: MemberRole): Promise<void> {
-    return this.rpc('inviteMember', ws, email, role);
+  inviteMember(ws: Id, email: string, role: MemberRole, displayName?: string | null): Promise<void> {
+    return this.rpc('inviteMember', ws, email, role, displayName ?? null);
+  }
+  revokeInvite(ws: Id, inviteId: Id): Promise<void> {
+    return this.rpc('revokeInvite', ws, inviteId);
+  }
+  createClient(ws: Id, input: NewClientForm): Promise<CreateClientResult> {
+    return this.rpc('createClient', ws, input);
+  }
+  getConnectionsMatrix(ws: Id, clientId: Id | null): Promise<ConnectionsMatrix> {
+    return this.rpc('getConnectionsMatrix', ws, clientId);
   }
   setMemberRole(ws: Id, userId: Id, role: MemberRole): Promise<void> {
     return this.rpc('setMemberRole', ws, userId, role);

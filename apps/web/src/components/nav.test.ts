@@ -3,6 +3,15 @@ import { navFor } from './nav';
 
 const has = (items: { href: string }[]) => items.some((n) => n.href === '/telefono');
 
+describe('menu: voci Skill e Agenzie', () => {
+  it('Skill per tutti, Agenzie solo per il super admin', () => {
+    expect(navFor(null).map((n) => n.href)).toContain('/skill');
+    expect(navFor({}).map((n) => n.href)).not.toContain('/agenzie');
+    expect(navFor({ platformAdmin: false }).map((n) => n.href)).not.toContain('/agenzie');
+    expect(navFor({ platformAdmin: true }).map((n) => n.href)).toContain('/agenzie');
+  });
+});
+
 describe('menu: voce "Telefono" solo con il backend simulato', () => {
   it('simulato: c’è', () => {
     expect(has(navFor({ simulated: true }))).toBe(true);
