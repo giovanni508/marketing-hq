@@ -112,6 +112,9 @@ export function Console({ snap }: { snap: CaveSnapshot }) {
     liveId: string | null;
     offer?: ZenoOffer | null;
     orderText?: string;
+    /** Zeno spento per il cliente: il testo resta nella casella e il messaggio dice dove accenderlo. */
+    zenoOff?: boolean;
+    kept?: boolean;
   } | null>(null);
   const [offerBusy, setOfferBusy] = useState(false);
   const [offerError, setOfferError] = useState<string | null>(null);
@@ -163,10 +166,13 @@ export function Console({ snap }: { snap: CaveSnapshot }) {
         liveId: r.launch ? liveIdOf(r.launch) : null,
         offer: r.offer ?? null,
         orderText: t,
+        zenoOff: !!r.zenoOffFor,
+        kept: !r.launch,
       });
       setOfferError(null);
-      // se nel frattempo è arrivato testo dettato non lo si cancella: resta solo ciò che è stato aggiunto
-      setText((cur) => boxAfterSend(cur, t));
+      // la casella si svuota solo se l'ordine è partito davvero; se nel frattempo è arrivato testo dettato non lo si
+      // cancella: resta solo ciò che è stato aggiunto. Se non è partito, il testo resta e si può correggere o rimandare
+      if (r.launch) setText((cur) => boxAfterSend(cur, t));
     } catch (e) {
       setReply({
         text: e instanceof Error ? e.message : 'Non sono riuscito a passare l\u2019ordine.',
@@ -189,6 +195,8 @@ export function Console({ snap }: { snap: CaveSnapshot }) {
         liveId: r.launch ? liveIdOf(r.launch) : null,
         offer: r.offer ?? null,
         orderText,
+        zenoOff: !!r.zenoOffFor,
+        kept: !r.launch,
       });
       if (r.launch) setText((cur) => (cur.trim() === orderText ? '' : cur));
     } catch (e) {
@@ -321,6 +329,21 @@ export function Console({ snap }: { snap: CaveSnapshot }) {
                     Guarda in Live
                   </Link>
                 ) : null}
+                {reply.kept && !reply.offer ? (
+                  <span className="mt-1 block text-paper-dim">
+                    {reply.zenoOff ? (
+                      <>
+                        Il tuo ordine è ancora nella casella. Se non puoi accenderlo tu, chiedi al Capo o a un
+                        Manager del cliente.{' '}
+                        <Link href="/clienti" className="font-semibold underline underline-offset-2">
+                          Apri i clienti
+                        </Link>
+                      </>
+                    ) : (
+                      'Il tuo ordine è ancora nella casella: puoi correggerlo e rimandarlo.'
+                    )}
+                  </span>
+                ) : null}
                 {reply.offer && reply.orderText ? (
                   <ZenoOfferButton
                     key={reply.offer.clientId}
@@ -329,6 +352,11 @@ export function Console({ snap }: { snap: CaveSnapshot }) {
                     error={offerError}
                     onConfirm={() => void enableZeno(reply.offer as ZenoOffer, reply.orderText as string)}
                   />
+                ) : null}
+                {reply.kept && reply.offer ? (
+                  <span className="mt-1 block text-paper-dim">
+                    Il tuo ordine resta nella casella finché Zeno (Nick Fury) non lo prende.
+                  </span>
                 ) : null}
               </Balloon>
             ) : null}
@@ -474,7 +502,7 @@ export function Feed({ feed, bare }: { feed: ActivityEvent[]; bare?: boolean }) 
       <h2 className={bare ? 'sr-only' : 'mb-2.5 text-sm font-semibold'}>Attività</h2>
       {feed.length === 0 ? (
         <p className="py-4 text-sm text-text-dim">
-          Ancora nessuna attività. Lancia un agente o dai un ordine a Nick Fury.
+          Ancora nessuna attività. Lancia un agente o dai un ordine a Zeno (Nick Fury).
         </p>
       ) : (
         <ol className="flex min-h-0 flex-col gap-2.5 overflow-y-auto pr-1">

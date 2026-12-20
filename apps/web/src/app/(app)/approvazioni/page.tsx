@@ -352,7 +352,10 @@ function Preview({ draft, color }: { draft: Draft; color: string }) {
         </Balloon>
         {typeof p.reviewId === 'string' ? (
           <p className="mt-3 text-xs text-text-faint">
-            Risposta alla recensione {p.reviewId}. Verrà pubblicata solo dopo l&rsquo;approvazione.
+            {(str(p.autore) ?? str(p.nome_contatto))
+              ? `Risposta alla recensione di ${str(p.autore) ?? str(p.nome_contatto)}.`
+              : 'Risposta a una recensione.'}{' '}
+            Verrà pubblicata solo dopo l&rsquo;approvazione.
           </p>
         ) : null}
       </div>
@@ -486,6 +489,8 @@ function Detail({
       if (userId) writeSaved(userId, d.id, null);
       setHasLocal(false);
       toast('Modifica salvata sulla bozza: resta in attesa di approvazione.', 'ok');
+      // salvata: si esce dalla modifica e tornano Approva, Modifica e Rifiuta (il blocco si rilascia da solo)
+      setMode('view');
     } catch (e) {
       if (e instanceof DataError && e.code === 'offline' && userId) {
         // il server non risponde: la modifica non si perde, resta su questo browser finché si riesce a salvare

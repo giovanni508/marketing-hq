@@ -278,8 +278,8 @@ function Phone({
                       {chat.type === 'private'
                         ? `@${snap.botUsername}`
                         : chat.linkedClientId
-                          ? `Gruppo di ${clientNames.get(chat.linkedClientId) ?? 'un cliente'}`
-                          : 'Gruppo non collegato'}
+                          ? `Gruppo del team, cliente ${clientNames.get(chat.linkedClientId) ?? 'collegato'}`
+                          : 'Gruppo del team, non collegato'}
                     </p>
                   </div>
                 </>
@@ -364,8 +364,7 @@ function Phone({
               </Select>
             </div>
             <p>
-              Account Telegram finto di <strong className="font-semibold">{snap.me.firstName}</strong>{' '}
-              <span className="num text-xs text-text-faint">(id {snap.me.telegramUserId})</span>.
+              Account Telegram finto di <strong className="font-semibold">{snap.me.firstName}</strong>.
             </p>
             <p className="text-text-dim">
               {personaLinked

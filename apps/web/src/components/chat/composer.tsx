@@ -64,6 +64,25 @@ export function activeMention(value: string, caret: number): { from: number; que
 }
 
 /**
+ * Le `@parola` che non corrispondono a nessuna persona né agente del workspace. Quella che si sta ancora scrivendo
+ * (sul cursore) conta solo se nessuno inizia così; le altre devono essere un nome intero.
+ */
+export function unknownMentions(value: string, caret: number, all: readonly Mentionable[]): string[] {
+  const out: string[] = [];
+  const re = /(?:^|[\s(])@([\p{L}\p{N}_.'\u2019-]+)/gu;
+  for (const m of value.matchAll(re)) {
+    const word = (m[1] ?? '').replace(/[.'\u2019-]+$/u, '');
+    if (!word) continue;
+    const end = (m.index ?? 0) + m[0].length;
+    const typing = end === caret;
+    const q = fold(word);
+    const known = all.some((o) => (typing ? fold(o.token).startsWith(q) : fold(o.token) === q));
+    if (!known && !out.includes(word)) out.push(word);
+  }
+  return out;
+}
+
+/**
  * Casella di scrittura con suggerimenti `@`: frecce per scegliere, Invio o Tab per inserire, Esc per chiudere.
  * Invio invia, Maiusc+Invio va a capo.
  */
@@ -99,6 +118,7 @@ export function Composer({
       .slice(0, 6);
   }, [all, cur]);
   const open = options.length > 0;
+  const unknown = useMemo(() => unknownMentions(value, caret, all), [value, caret, all]);
   const idx = Math.min(active, Math.max(0, options.length - 1));
 
   const pick = (o: Mentionable) => {
@@ -215,7 +235,7 @@ export function Composer({
           aria-controls={open ? `${id}-list` : undefined}
           aria-activedescendant={open ? `${id}-o${idx}` : undefined}
           aria-autocomplete="list"
-          aria-describedby={`${id}-hint`}
+          aria-describedby={`${id}-hint ${id}-unknown`}
           onChange={(e) => {
             setValue(e.target.value);
             setCaret(e.target.selectionStart);
@@ -235,6 +255,11 @@ export function Composer({
             sola.
           </span>
           {left < 200 ? <span className="num shrink-0">{left}</span> : null}
+        </p>
+        <p id={`${id}-unknown`} role="status" className="text-xs text-warn [&:empty]:hidden">
+          {unknown.length > 0
+            ? `Nessuno si chiama ${unknown.map((u) => `@${u}`).join(', ')} nel workspace: il messaggio parte senza menzionarlo.`
+            : null}
         </p>
       </div>
       <button

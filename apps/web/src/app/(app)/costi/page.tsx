@@ -71,6 +71,10 @@ export default function CostiPage() {
                     <p className="text-sm">
                       Speso questo mese: <span className="num font-semibold">{eur(c.spentMonthEur)}</span>
                     </p>
+                    <p className="max-w-[56ch] text-xs text-text-dim">
+                      Contano solo i servizi a pagamento. L&rsquo;abbonamento Claude non è una spesa in più:
+                      l&rsquo;equivalente API dei modelli (qui accanto) è solo un riferimento.
+                    </p>
                   </div>
                 </Panel>
                 <Panel>
@@ -145,7 +149,7 @@ export default function CostiPage() {
                         ))}
                       </ul>
                     )}
-                    <p className="mt-3 text-xs text-text-faint">
+                    <p className="mt-3 text-xs text-text-dim">
                       Non è una spesa: gli agenti usano l&rsquo;abbonamento Claude di chi li lancia. Serve a
                       confrontare i modelli.
                     </p>

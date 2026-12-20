@@ -1,6 +1,6 @@
 import { mentionDirectoryOf, parseMentions } from '@hq/core/browser';
 import { describe, expect, it } from 'vitest';
-import { activeMention, mentionables } from './composer';
+import { activeMention, mentionables, unknownMentions } from './composer';
 
 describe('menzioni di persone', () => {
   it("il token tiene l'apostrofo (@LucaD'Angelo) e il server lo riconosce", () => {
@@ -26,5 +26,17 @@ describe('menzioni di persone', () => {
     expect(list.filter((m) => m.kind === 'person').map((m) => m.token)).toEqual(["D'Angelo", 'D’Amico']);
     expect(activeMention("ciao @D'An", 10)).toEqual({ from: 5, query: "D'An" });
     expect(activeMention('ciao @D’An', 10)?.query).toBe('D’An');
+  });
+
+  it('una menzione che non corrisponde a nessuno si segnala', () => {
+    const all = mentionables([{ displayName: 'Marta Bianchi' }]);
+    expect(unknownMentions('ciao @Marta e @Kai', 18, all)).toEqual([]);
+    expect(unknownMentions('ciao @Zorro, ci sei?', 20, all)).toEqual(['Zorro']);
+    // quella che sto ancora scrivendo si segnala solo se nessuno inizia così
+    expect(unknownMentions('ciao @Mar', 9, all)).toEqual([]);
+    expect(unknownMentions('ciao @Zo', 8, all)).toEqual(['Zo']);
+    // a parola finita serve il nome intero
+    expect(unknownMentions('ciao @Mar ', 10, all)).toEqual(['Mar']);
+    expect(unknownMentions('scrivimi a mario@example.it', 27, all)).toEqual([]);
   });
 });

@@ -244,6 +244,20 @@ const JOB_STATE: Record<'queued' | 'running' | 'done' | 'failed' | 'cancelled', 
   cancelled: 'fermato',
 };
 
+/**
+ * Due messaggi, due compiti: il messaggio di stato (modificato, non notifica) porta il dettaglio riga per riga; il
+ * messaggio finale (nuovo, notifica) è breve. Un'ultima frase che ripete soltanto lo stato ("Fatto.") non si scrive due
+ * volte nella stessa riga.
+ */
+const GENERIC_LAST_LINE = /^(fatto|finito|concluso|completato|ok|pronto)$/;
+const isGenericLastLine = (line: string, state: string): boolean => {
+  const t = line
+    .toLocaleLowerCase('it')
+    .replace(/[^\p{L}\p{N} ]/gu, '')
+    .trim();
+  return t === state.toLocaleLowerCase('it') || GENERIC_LAST_LINE.test(t);
+};
+
 async function renderStatus(statusMessageId: Id, ctx: RenderContext) {
   const v = await ctx.reader.status(statusMessageId);
   if (!v) return null;
@@ -258,7 +272,8 @@ async function renderStatus(statusMessageId: Id, ctx: RenderContext) {
   const hasZeno = agents.some((a) => a.agentSlug === 'nick-fury');
   if (!hasZeno && v.jobState) lines.push(`${heroNameOf('nick-fury')} · ${JOB_STATE[v.jobState]}`);
   for (const a of agents) {
-    const last = a.lastLine ? cleanLine(a.lastLine, TELEGRAM_STATUS_LINE_MAX) : '';
+    const raw = a.lastLine ? cleanLine(a.lastLine, TELEGRAM_STATUS_LINE_MAX) : '';
+    const last = raw && !isGenericLastLine(raw, AGENT_STATE[a.state]) ? raw : '';
     lines.push(`${cleanLine(a.heroName, 40)} · ${AGENT_STATE[a.state]}${last ? ` — ${last}` : ''}`);
   }
   const link = liveLink(ctx, v.runId);
@@ -278,7 +293,8 @@ async function renderOrderDone(statusMessageId: Id, ctx: RenderContext) {
   let text: string;
   switch (v.jobState) {
     case 'done':
-      text = `Fatto: l'ordine per ${client} è concluso.${toSee > 0 ? ` Bozze da vedere: ${toSee}.` : ''}`;
+      // breve: il dettaglio per agente sta già nel messaggio di stato (che non notifica: questo sì)
+      text = `Ordine concluso per ${client}.${toSee > 0 ? ` Bozze da vedere: ${toSee}.` : ''}`;
       break;
     case 'failed': {
       const why = v.proposal.failureReason ? cleanLine(v.proposal.failureReason, 140) : '';

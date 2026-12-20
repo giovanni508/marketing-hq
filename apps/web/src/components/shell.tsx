@@ -1,7 +1,7 @@
 'use client';
 
 import { Button, Details, PersonAvatar, Select, Sheet } from '@hq/ui';
-import { CaretDown, DotsThreeOutline } from '@phosphor-icons/react';
+import { Buildings, CaretDown, DotsThreeOutline } from '@phosphor-icons/react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
@@ -211,13 +211,15 @@ function TopBar() {
     <header className="sticky top-[calc(2.75rem+env(safe-area-inset-top))] z-20 flex h-14 items-center gap-2 border-b-2 border-ink bg-cave/90 px-4 backdrop-blur-sm sm:gap-3 sm:px-6 md:top-0 lg:px-8">
       <Details
         align="start"
-        label="Cambia workspace"
+        label={`Cambia workspace (ora ${workspace?.name ?? 'nessuno'})`}
         trigger={
           <button
             type="button"
-            className="flex h-9 items-center gap-2 rounded-ink border-2 border-ink bg-surface-2 px-3 text-sm font-semibold hover:bg-surface-3"
+            className="flex h-9 items-center gap-2 rounded-ink border-2 border-ink bg-surface-2 px-3 text-sm font-semibold hover:bg-surface-3 max-sm:h-11 max-sm:px-2.5"
           >
-            <span className="max-w-24 truncate sm:max-w-32">{workspace?.name}</span>
+            {/* telefono: il nome sta nel menu; lo spazio serve al nome del cliente, che si leggeva tagliato */}
+            <Buildings size={18} aria-hidden className="sm:hidden" />
+            <span className="max-w-32 truncate max-sm:hidden">{workspace?.name}</span>
             <CaretDown size={12} aria-hidden />
           </button>
         }
@@ -248,7 +250,7 @@ function TopBar() {
         </label>
         <Select
           id="cliente-attivo"
-          className="h-9 text-xs"
+          className="h-9 text-xs max-sm:h-11"
           value={clientId ?? ''}
           onChange={(e) => setClientId(e.target.value || null)}
         >

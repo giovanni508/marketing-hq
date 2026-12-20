@@ -22,6 +22,8 @@ export interface PushEnv {
   /** L'app è aperta dalla schermata Home (installata). */
   standalone: boolean;
   permission: 'default' | 'granted' | 'denied' | 'unsupported';
+  /** Anteprima di sviluppo: il service worker non si registra (vedi `SwRegister`), quindi le notifiche non partono. */
+  preview?: boolean;
 }
 
 export type PushSupport =
@@ -30,7 +32,12 @@ export type PushSupport =
   /** iPhone/iPad con Safari: serve prima "Aggiungi alla schermata Home" (iOS 16.4+). */
   | { state: 'ios-install' }
   | { state: 'denied' }
-  | { state: 'unsupported' };
+  | { state: 'unsupported' }
+  /** Sviluppo senza `NEXT_PUBLIC_HQ_PUSH_DEV=1`: nessun service worker, le notifiche non si possono attivare. */
+  | { state: 'preview' };
+
+export const PUSH_PREVIEW_MESSAGE =
+  'In questa anteprima le notifiche non sono attive: servono l\u2019app installata o la build di produzione (vedi guida).';
 
 export const isIos = (env: Pick<PushEnv, 'userAgent' | 'platform' | 'maxTouchPoints'>): boolean =>
   /iPad|iPhone|iPod/.test(env.userAgent) || (env.platform === 'MacIntel' && (env.maxTouchPoints ?? 0) > 1);
@@ -38,6 +45,7 @@ export const isIos = (env: Pick<PushEnv, 'userAgent' | 'platform' | 'maxTouchPoi
 export function pushSupport(env: PushEnv): PushSupport {
   // su iOS le API push esistono solo dentro l'app aggiunta alla Home: in Safari mancano e basta
   if (isIos(env) && !env.standalone) return { state: 'ios-install' };
+  if (env.preview) return { state: 'preview' };
   if (!env.hasServiceWorker || !env.hasPushManager || !env.hasNotification) return { state: 'unsupported' };
   if (env.permission === 'denied') return { state: 'denied' };
   return { state: 'ready' };
@@ -54,6 +62,7 @@ export function readPushEnv(): PushEnv {
     hasNotification: 'Notification' in window,
     standalone: window.matchMedia('(display-mode: standalone)').matches || nav.standalone === true,
     permission: 'Notification' in window ? Notification.permission : 'unsupported',
+    preview: process.env.NODE_ENV !== 'production' && process.env.NEXT_PUBLIC_HQ_PUSH_DEV !== '1',
   };
 }
 
@@ -165,8 +174,9 @@ export async function pushStatus(): Promise<PushStatus> {
  * Attiva le notifiche su questo dispositivo. Va chiamata DAL CLIC dell'utente (il permesso si chiede qui, mai prima).
  */
 export async function enablePush(): Promise<PushStatus> {
-  if (pushSupport(readPushEnv()).state !== 'ready')
-    throw new Error('Questo dispositivo non può ricevere notifiche.');
+  const support = pushSupport(readPushEnv());
+  if (support.state === 'preview') throw new Error(PUSH_PREVIEW_MESSAGE);
+  if (support.state !== 'ready') throw new Error('Questo dispositivo non può ricevere notifiche.');
   // prima cosa nel gesto: il permesso (i browser lo concedono solo dentro un clic)
   const permission = await Notification.requestPermission();
   if (permission !== 'granted') throw new Error('Il permesso non è stato dato: le notifiche restano spente.');

@@ -1253,8 +1253,9 @@ export class FixtureDataSource implements DataSource {
       const role = this.roleIn(ws);
       const canEnable = role === 'capo' || (role === 'manager' && this.assigned(ws, target.id));
       return {
-        reply: `${zeno} è spento per ${target.name}: accendilo dalla scheda del cliente (sezione Agenti) e riscrivi l'ordine.`,
+        reply: `${zeno} (Nick Fury) è spento per ${target.name}: va acceso dalla scheda del cliente, sezione Agenti.`,
         launch: null,
+        zenoOffFor: { clientId: target.id, clientName: target.name },
         ...(canEnable
           ? { offer: { kind: 'enable_zeno' as const, clientId: target.id, clientName: target.name } }
           : {}),

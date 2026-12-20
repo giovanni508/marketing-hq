@@ -504,6 +504,9 @@ export class BackendService {
           reply: e instanceof Error ? e.message : 'Non sono riuscito a passare l’ordine.',
           launch: null,
           ...(offer ? { offer } : {}),
+          ...(e instanceof RunnerRefusal && e.code === 'agent_off_for_client' && client
+            ? { zenoOffFor: { clientId: client.id, clientName: client.name } }
+            : {}),
         };
       }
     }

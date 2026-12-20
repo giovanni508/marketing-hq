@@ -1,5 +1,6 @@
 'use client';
 
+import { X } from '@phosphor-icons/react';
 import { createContext, type ReactNode, useCallback, useContext, useState } from 'react';
 
 interface ToastItem {
@@ -13,6 +14,7 @@ export const useToast = () => useContext(Ctx);
 /** Avvisi transitori: area live per gli screen reader, scompaiono da soli. */
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<ToastItem[]>([]);
+  const dismiss = useCallback((id: number) => setItems((s) => s.filter((i) => i.id !== id)), []);
   const push = useCallback((text: string, tone: ToastItem['tone'] = 'info') => {
     const id = Date.now() + Math.random();
     setItems((s) => [...s.slice(-2), { id, text, tone }]);
@@ -23,20 +25,29 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       <div
         aria-live="polite"
-        className="pointer-events-none fixed inset-x-0 bottom-16 z-[60] flex flex-col items-center gap-2 px-4 md:bottom-14"
+        // in alto: in basso coprirebbero i pulsanti di conferma e i campi (es. il motivo di un rifiuto); su desktop a destra
+        className="pointer-events-none fixed inset-x-0 top-16 z-[60] flex flex-col items-center gap-2 px-4 md:left-auto md:right-4 md:items-end"
       >
         {items.map((t) => (
           <div
             key={t.id}
             role={t.tone === 'error' ? 'alert' : 'status'}
-            className="pointer-events-auto max-w-md animate-rise rounded-ink border-2 border-ink px-4 py-2.5 text-sm font-medium shadow-ink"
+            className="pointer-events-auto flex max-w-md animate-rise items-start gap-2 rounded-ink border-2 border-ink py-2.5 pl-4 pr-1.5 text-sm font-medium shadow-ink"
             style={{
               background:
                 t.tone === 'error' ? '#3a1a1d' : t.tone === 'ok' ? '#15301f' : 'var(--color-surface-3)',
               color: t.tone === 'error' ? '#ffb4b3' : t.tone === 'ok' ? '#a8f0c4' : 'var(--color-text)',
             }}
           >
-            {t.text}
+            <span className="min-w-0 flex-1 self-center">{t.text}</span>
+            <button
+              type="button"
+              onClick={() => dismiss(t.id)}
+              aria-label="Chiudi l'avviso"
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-ink opacity-80 hover:opacity-100 max-md:h-11 max-md:w-11"
+            >
+              <X size={16} aria-hidden />
+            </button>
           </div>
         ))}
       </div>

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   deviceLabel,
   isIos,
+  PUSH_PREVIEW_MESSAGE,
   type PushEnv,
   pushSupport,
   unsubscribeThisDevice,
@@ -58,6 +59,10 @@ describe('pushSupport', () => {
     expect(pushSupport(env({ permission: 'denied' }))).toEqual({ state: 'denied' });
     expect(pushSupport(env({ hasPushManager: false }))).toEqual({ state: 'unsupported' });
     expect(pushSupport(env({ hasServiceWorker: false }))).toEqual({ state: 'unsupported' });
+  });
+  it('anteprima di sviluppo: niente service worker, lo dice invece di restare muto', () => {
+    expect(pushSupport(env({ preview: true }))).toEqual({ state: 'preview' });
+    expect(PUSH_PREVIEW_MESSAGE).toMatch(/In questa anteprima le notifiche non sono attive/);
   });
 });
 

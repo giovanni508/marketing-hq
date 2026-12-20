@@ -162,7 +162,10 @@ function MyLink({ link }: { link: TelegramLinkView }) {
         ) : null}
         <p className="text-xs text-text-faint">
           Vuoi provare senza Telegram vero?{' '}
-          <Link href="/telefono" className="underline underline-offset-4 hover:text-text">
+          <Link
+            href="/telefono"
+            className="underline underline-offset-4 hover:text-text max-md:inline-flex max-md:min-h-11 max-md:items-center"
+          >
             Apri il telefono simulato
           </Link>
           .
