@@ -48,6 +48,7 @@ import { CONNECTOR_META, connectorName, DEMO_REACH } from '../src/data/connector
 import { nextCronRun } from '../src/data/cron.ts';
 import type { Topic } from '../src/data/source.ts';
 import {
+  type AgencySummary,
   type AgentAnimState,
   type AgentConnectorNeed,
   type AgentDetail,
@@ -72,11 +73,15 @@ import {
   jobIdOfQueuedRun,
   type LearningSnapshot,
   type Light,
+  type NewAgencyInput,
+  type NewAgencyResult,
   type Order,
   type OrderReply,
+  type PlatformAuditEntry,
   queuedRunId,
   type RunView,
   type Session,
+  type SuspendedAgency,
   type TeamSnapshot,
   type TelegramCodeView,
   type TelegramGroupView,
@@ -89,9 +94,10 @@ import {
   type WorkspaceMembership,
 } from '../src/data/types.ts';
 import { validateOptions } from '../src/lib/options.ts';
+import * as agencies from './agencies.ts';
 import { cancelDictation, dictationAvailability, pollDictation, startDictation } from './dictation.ts';
 import { isRpcMethod, parseRpcArgs, type RpcMethod } from './rpc-args.ts';
-import type { Runtime } from './runtime.ts';
+import { appUrlFromEnv, type Runtime } from './runtime.ts';
 import type { SimPhone } from './telegram/sim-phone.ts';
 import { transcriberIsOnline } from './telegram/sim-phone.ts';
 import { camelRow, numerics, parseRows, toDataError } from './util.ts';
@@ -226,6 +232,7 @@ export class BackendService {
       avatarColor: (m.avatar_color as string | null) ?? null,
       // questo servizio È il simulatore (PGlite, bot e telefono finti): un servizio su Supabase manda false
       simulated: true,
+      platformAdmin: await agencies.amIPlatformAdmin(this.gw),
     };
   }
 
@@ -2121,5 +2128,42 @@ export class BackendService {
     await tg.drain();
     tg.changed();
     return { ...(await phone.snapshot(ws, uid)), toast: phone.toastOf(queryId) };
+  }
+
+  // ------------------------------------------------------------ agenzie (super admin di piattaforma, agencies.ts)
+  listAgencies(): Promise<AgencySummary[]> {
+    return agencies.listAgencies(this.gw);
+  }
+  async createAgency(input: NewAgencyInput): Promise<NewAgencyResult> {
+    const out = await agencies.createAgency(this.gw, input, {
+      displayName: await this.agencyAdminName(),
+      appUrl: appUrlFromEnv(process.env),
+      mailer: agencies.simulatedMailer,
+    });
+    return out;
+  }
+  async setAgencyStatus(ws: Id, status: 'active' | 'suspended', reason: string | null): Promise<void> {
+    await agencies.setAgencyStatus(this.gw, ws, status, reason);
+    this.emit(ws, 'activity', 'settings');
+  }
+  async joinAgency(ws: Id, role: MemberRole): Promise<void> {
+    await agencies.joinAgency(this.gw, ws, role, await this.agencyAdminName());
+    this.emit(ws, 'activity', 'presence', 'settings');
+  }
+  async leaveAgency(ws: Id): Promise<void> {
+    await agencies.leaveAgency(this.gw, ws);
+    this.emit(ws, 'activity', 'presence', 'settings');
+  }
+  listPlatformAudit(): Promise<PlatformAuditEntry[]> {
+    return agencies.listPlatformAudit(this.gw);
+  }
+  listSuspendedAgencies(): Promise<SuspendedAgency[]> {
+    return agencies.listSuspendedAgencies(this.gw);
+  }
+  /** Il nome con cui il super admin compare nelle agenzie: quello di una sua membership, altrimenti l'indirizzo email. */
+  private async agencyAdminName(): Promise<string> {
+    const rows = await this.gw.select('members', { where: [f.eq('user_id', this.me())], limit: 1 });
+    const name = rows[0]?.display_name;
+    return typeof name === 'string' && name ? name : 'Gestore della piattaforma';
   }
 }

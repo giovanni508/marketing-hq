@@ -60,6 +60,21 @@ export const RPC_ARGS = {
     z.object({ method: z.enum(['magic-link', 'google']), email: z.string().min(3).max(320) }),
   ]),
   listMemberships: z.tuple([]),
+  // agenzie (B9): solo il super admin (le RPC del DB ricontrollano auth.uid())
+  listAgencies: z.tuple([]),
+  createAgency: z.tuple([
+    z.object({
+      name: Text(80).min(1),
+      slug: Text(40).optional(),
+      capoEmail: Text(254).optional(),
+      capoName: Text(80).optional(),
+    }),
+  ]),
+  setAgencyStatus: z.tuple([Id, z.enum(['active', 'suspended']), Text(300).nullable()]),
+  joinAgency: z.tuple([Id, MemberRole]),
+  leaveAgency: z.tuple([Id]),
+  listPlatformAudit: z.tuple([]),
+  listSuspendedAgencies: z.tuple([]),
   setPresence: z.tuple([Id, z.object({ clientId: Id.nullable(), view: Text(200) })]),
   getCave: z.tuple([Id, Id.nullable()]),
   getDictationStatus: z.tuple([Id]),

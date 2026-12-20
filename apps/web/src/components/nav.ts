@@ -1,5 +1,6 @@
 import {
   Archive,
+  Bank,
   Broadcast,
   Buildings,
   ChatsCircle,
@@ -22,6 +23,8 @@ export interface NavItem {
   primary?: boolean;
   /** Solo con il backend simulato (sessione `simulated: true`): fuori dalla simulazione la voce non esiste. */
   simulatedOnly?: boolean;
+  /** Solo per il super admin di piattaforma (`Session.platformAdmin`): per gli altri la voce non esiste. */
+  platformOnly?: boolean;
 }
 
 export const NAV: NavItem[] = [
@@ -32,6 +35,7 @@ export const NAV: NavItem[] = [
   { href: '/live', label: 'Live', icon: Broadcast, primary: true },
   { href: '/agenti', label: 'Agenti', icon: Robot },
   { href: '/team', label: 'Team', icon: UsersThree },
+  { href: '/agenzie', label: 'Agenzie', icon: Bank, platformOnly: true },
   { href: '/connessioni', label: 'Connessioni', icon: PlugsConnected },
   { href: '/costi', label: 'Costi', icon: Coins },
   { href: '/memoria', label: 'Memoria', icon: Archive },
@@ -40,5 +44,9 @@ export const NAV: NavItem[] = [
 ];
 
 /** Le voci del menu per questa sessione: quelle "solo simulazione" si vedono solo se il backend lo dichiara. */
-export const navFor = (session: { simulated?: boolean } | null): NavItem[] =>
-  NAV.filter((n) => !n.simulatedOnly || session?.simulated === true);
+export const navFor = (session: { simulated?: boolean; platformAdmin?: boolean } | null): NavItem[] =>
+  NAV.filter(
+    (n) =>
+      (!n.simulatedOnly || session?.simulated === true) &&
+      (!n.platformOnly || session?.platformAdmin === true),
+  );

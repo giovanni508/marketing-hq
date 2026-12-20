@@ -13,6 +13,7 @@ import type {
 } from '@hq/core/browser';
 import type { DataSource, Topic, Unsubscribe } from './source.ts';
 import {
+  type AgencySummary,
   type AgentDetail,
   type CaveSnapshot,
   type ChatChannelView,
@@ -32,10 +33,14 @@ import {
   type Id,
   jobIdOfQueuedRun,
   type LearningSnapshot,
+  type NewAgencyInput,
+  type NewAgencyResult,
   type Order,
   type OrderReply,
+  type PlatformAuditEntry,
   type RunView,
   type Session,
+  type SuspendedAgency,
   type TeamSnapshot,
   type TelegramCodeView,
   type TelegramGroupView,
@@ -237,6 +242,27 @@ export class BackendDataSource implements DataSource {
   }
   listMemberships(): Promise<WorkspaceMembership[]> {
     return this.rpc('listMemberships');
+  }
+  listAgencies(): Promise<AgencySummary[]> {
+    return this.rpc('listAgencies');
+  }
+  createAgency(input: NewAgencyInput): Promise<NewAgencyResult> {
+    return this.rpc('createAgency', input);
+  }
+  setAgencyStatus(ws: Id, status: 'active' | 'suspended', reason: string | null): Promise<void> {
+    return this.rpc('setAgencyStatus', ws, status, reason);
+  }
+  joinAgency(ws: Id, role: MemberRole): Promise<void> {
+    return this.rpc('joinAgency', ws, role);
+  }
+  leaveAgency(ws: Id): Promise<void> {
+    return this.rpc('leaveAgency', ws);
+  }
+  listPlatformAudit(): Promise<PlatformAuditEntry[]> {
+    return this.rpc('listPlatformAudit');
+  }
+  listSuspendedAgencies(): Promise<SuspendedAgency[]> {
+    return this.rpc('listSuspendedAgencies');
   }
   getMyRole(ws: Id): Promise<MemberRole> {
     return this.rpc('getMyRole', ws);
