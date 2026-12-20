@@ -29,6 +29,21 @@ export {
   guardWorkspace,
 } from './computer.ts';
 export { ComputerConfigStore, defaultConfigPath, findAgency } from './config.ts';
+export {
+  DRIVE_CLIENT_MISSING_MESSAGE,
+  type DriveClientSource,
+  type ResolveDriveClientOptions,
+  type ResolvedDriveClient,
+  resolveDriveClient,
+} from './drive-client.ts';
+export {
+  type DriveAgency,
+  type DriveCommandDeps,
+  type DriveLinkState,
+  driveLogin,
+  driveStateOf,
+  driveStatus,
+} from './drive-commands.ts';
 export { createDriveResolver, LEGACY_DRIVE_ACCOUNT } from './drive-for.ts';
 export { createDriveSyncHandler } from './drive-sync.ts';
 export type { ComputerHandlerContext, ComputerHandlerFactory } from './handler-context.ts';

@@ -8,6 +8,7 @@ import { connectGoogleAccount, KeyringTokenStore } from '@hq/drive';
 import { type AuthClientLike, ComputerAuth } from './auth.ts';
 import { browserGuide, detectBrowser, openBrowserProfile } from './browser.ts';
 import { ComputerConfigStore, findAgency } from './config.ts';
+import { type DriveCommandDeps, driveLogin, driveStatus } from './drive-commands.ts';
 import { openSystemUrl } from './open-url.ts';
 import { KeyringSecretStore } from './secrets.ts';
 import {
@@ -27,6 +28,8 @@ import {
  *   abilita <slug> / disabilita <slug>  abilita o toglie un'agenzia su questo computer (file di configurazione locale)
  *   drive login --agenzia <slug>   collega Google Drive per quell'agenzia (un collegamento per agenzia)
  *   drive logout --agenzia <slug>  scollega Drive di quell'agenzia
+ *   drive stato [--agenzia <slug>]  Drive collegato, da collegare o non configurato, per agenzia
+ *             Il client Google è quello che il Capo ha configurato per l'agenzia (Impostazioni); .env.local è il ripiego.
  *   run            (default) resta acceso e prende i job SOLO delle agenzie abilitate
  * Le chiavi Supabase e i client OAuth si leggono da `.env.local` alla radice del repository (docs/PRODUZIONE.md §4.2).
  */
@@ -144,29 +147,41 @@ async function main(argv: string[]): Promise<number> {
     return 0;
   }
   if (command === 'drive') {
-    const { value: agencyRef, rest: driveArgs } = takeOption(rest, '--agenzia');
+    const { value: agencyRef, rest: afterAgency } = takeOption(rest, '--agenzia');
+    const perScript = afterAgency.includes('--per-script');
+    const driveArgs = afterAgency.filter((a) => a !== '--per-script');
     const action = driveArgs[0];
     const w = agencyRef ? findAgency(mineAll, agencyRef) : undefined;
-    auth.stop();
-    if ((action !== 'login' && action !== 'logout') || !w) {
-      out('Uso: pnpm hq:computer drive login --agenzia <slug>  (o logout). Elenco: pnpm hq:computer agenzie');
-      return 2;
-    }
     const tokenStore = await KeyringTokenStore.system();
-    if (action === 'logout') {
-      await tokenStore.clear(w.id);
-      out(`Google Drive scollegato per ${w.name}.`);
-      return 0;
+    const deps: DriveCommandDeps = {
+      store,
+      tokens: tokenStore,
+      fallback: () => googleOauthFromEnv(),
+      connect: (o) => connectGoogleAccount({ ...o, tokenStore, openUrl }),
+      out,
+    };
+    try {
+      if (action === 'stato') {
+        const list = agencyRef ? (w ? [w] : []) : mineAll.filter((x) => local.enabled().includes(x.id));
+        if (agencyRef && !w)
+          out(`Agenzia "${agencyRef}" non trovata tra le tue: usa "pnpm hq:computer agenzie".`);
+        return await driveStatus(deps, list, { perScript });
+      }
+      if ((action !== 'login' && action !== 'logout') || !w) {
+        out(
+          'Uso: pnpm hq:computer drive login --agenzia <slug>  (o logout, o stato). Elenco: pnpm hq:computer agenzie',
+        );
+        return 2;
+      }
+      if (action === 'logout') {
+        await tokenStore.clear(w.id);
+        out(`Google Drive scollegato per ${w.name}.`);
+        return 0;
+      }
+      return await driveLogin(deps, w);
+    } finally {
+      auth.stop();
     }
-    const oauthClient = googleOauthFromEnv();
-    if (!oauthClient) {
-      out('Mancano HQ_GOOGLE_OAUTH_CLIENT_ID e HQ_GOOGLE_OAUTH_CLIENT_SECRET in .env.local.');
-      return 2;
-    }
-    out(`Collego il Google Drive di ${w.name}: scegli l'account Google di QUELL'agenzia.`);
-    await connectGoogleAccount({ ...oauthClient, tokenStore, account: w.id, openUrl });
-    out(`Google Drive collegato per ${w.name} (solo per questa agenzia).`);
-    return 0;
   }
   if (command === 'browser') {
     // browser degli agenti: `browser` (stato e guida), `browser apri <dominio>` (la persona fa gli accessi)

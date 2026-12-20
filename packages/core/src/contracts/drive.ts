@@ -108,3 +108,63 @@ export function outputFileName(date: Date, agentSlug: string, title: string): st
     .replace(/\s+/g, ' ');
   return `${d}_${agentSlug}_${safe}`;
 }
+
+// ---------------------------------------------------------------------------
+// Client OAuth Google di un'agenzia (contratti 1.9, migrazione 20261220002000)
+// ---------------------------------------------------------------------------
+
+/** Fine di ogni ID client Google. */
+export const DRIVE_CLIENT_ID_SUFFIX = '.apps.googleusercontent.com' as const;
+
+/** Lunghezze massime: le stesse del DB (`workspace_drive_clients`). */
+export const DRIVE_CLIENT_ID_MAX = 200;
+export const DRIVE_CLIENT_SECRET_MAX = 120;
+
+/** ID client dell'app "App desktop" di Google Cloud: `<cifre>-<codice>.apps.googleusercontent.com`. */
+export const DriveClientId = z
+  .string()
+  .trim()
+  .max(DRIVE_CLIENT_ID_MAX)
+  .regex(
+    /^[A-Za-z0-9_-]{8,150}\.apps\.googleusercontent\.com$/,
+    'deve finire con .apps.googleusercontent.com',
+  );
+
+/** Client secret: `GOCSPX-…` (per le app desktop Google non è riservato, ma si tratta con cura). */
+export const DriveClientSecret = z
+  .string()
+  .trim()
+  .max(DRIVE_CLIENT_SECRET_MAX)
+  .regex(/^GOCSPX-[A-Za-z0-9_-]{10,100}$/, 'deve cominciare con GOCSPX-');
+
+/** Ciò che il Capo incolla nelle Impostazioni. */
+export const DriveClientInput = z.object({
+  workspaceId: Id,
+  clientId: DriveClientId,
+  clientSecret: DriveClientSecret,
+});
+export type DriveClientInput = z.infer<typeof DriveClientInput>;
+
+/**
+ * Cosa vedono i membri: configurato sì/no e l'ID mascherato. `clientId` intero solo per il Capo; il secret non esce mai
+ * da qui.
+ */
+export const DriveClientStatus = z.object({
+  workspaceId: Id,
+  configured: z.boolean(),
+  clientIdMasked: z.string().nullable(),
+  clientId: z.string().nullable(),
+  updatedAt: IsoDateTime.nullable(),
+});
+export type DriveClientStatus = z.infer<typeof DriveClientStatus>;
+
+/** Valori interi per il computer di chi opera (mai il Viewer). Non vanno mai in log, chat o `connector_status`. */
+export interface DriveClientCredentials {
+  clientId: string;
+  clientSecret: string;
+}
+
+/** Come il DB maschera l'ID client (RPC e fixture devono dare lo stesso testo). */
+export function maskDriveClientId(clientId: string): string {
+  return `${clientId.slice(0, 6)}…apps.googleusercontent.com`;
+}

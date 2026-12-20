@@ -146,6 +146,15 @@ describe('spie dei connettori', () => {
     );
   });
 
+  it("Google Drive: il Capo non ha configurato il client dell'agenzia = grigio, con la frase giusta e senza valori", () => {
+    expect(evaluateConnector(spec('google-drive'), { appAuth: 'not_configured' })).toMatchObject({
+      light: 'grey',
+      reason: 'missing',
+      detail: "Il Capo deve configurare Google Drive dell'agenzia in Impostazioni",
+      blocksRuns: true,
+    });
+  });
+
   it("Google Drive (OAuth dell'app): mancante grigio, scaduto giallo, ok verde", () => {
     expect(evaluateConnector(spec('google-drive'), { appAuth: 'missing' }).light).toBe('grey');
     expect(evaluateConnector(spec('google-drive'), { appAuth: 'needs_auth' }).light).toBe('yellow');

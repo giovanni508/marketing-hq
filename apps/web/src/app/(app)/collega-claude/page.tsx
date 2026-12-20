@@ -16,6 +16,7 @@ import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { CollegaCommand } from '@/components/collega-comando';
 import { Boundary, SkeletonRows } from '@/components/common';
+import { DriveSection } from '@/components/drive-section';
 import { useDataSource, useQuery } from '@/data/provider';
 import { computerDownloadUrl } from '@/data/public-config';
 import type { ConnectionsMatrix, ConnectionsPerson, SkillComputerView, WhoState } from '@/data/types';
@@ -33,6 +34,7 @@ import {
 } from '@/lib/collega-claude';
 import { parseAgenziaSlug } from '@/lib/collega-comando';
 import { offFor } from '@/lib/connections-matrix';
+import { DRIVE_LOGIN_FOLDER, type DriveAgencyRow, driveAgencyRow } from '@/lib/drive-agenzia';
 import { useNow } from '@/lib/hooks';
 import { useConnectionsMatrix } from '@/lib/use-matrix';
 
@@ -90,7 +92,7 @@ function Body({ m, userId }: { m: ConnectionsMatrix; userId: string }) {
   // l'inventario di Claude Code dei miei computer: versione e connettori veri (il proprietario lo vede per intero)
   const skills = useQuery(workspaceId, ['skills'], (d) => d.listSkills(workspaceId as string), [workspaceId]);
   const mine = (skills.data?.computers ?? []).filter((c) => c.userId === userId);
-  const agenciesOf = useAgenciesOfMyComputers(me, workspace?.name ?? null);
+  const { agenciesOf, driveRows } = useMyAgencies(me, workspace?.name ?? null);
   const done = link?.kind === 'linked';
   // via principale: l'installer se è pubblicato, altrimenti il comando da incollare in PowerShell (decisione 359)
   const installer = installerLink(computerDownloadUrl());
@@ -125,6 +127,7 @@ function Body({ m, userId }: { m: ConnectionsMatrix; userId: string }) {
         </div>
         <div className="flex flex-col gap-4">
           <Computers me={me} mine={mine} agenciesOf={agenciesOf} nowMs={now.getTime()} />
+          <DriveSection rows={driveRows} />
           <Connectors me={me} mine={mine} link={link} />
           <Agents agents={agents} hasDevice={(me?.devices.length ?? 0) > 0} />
         </div>
@@ -230,9 +233,10 @@ function commandSteps(agencyName: string, agenzia: string | null): StepItem[] {
       optional: true,
       body: (
         <>
-          Serve per le cartelle dei clienti. Si fa dopo, da PowerShell nella cartella hq-lab:{' '}
-          <Code>pnpm hq:computer drive login --agenzia {agenzia ?? '<agenzia>'}</Code>. Chiedi a chi gestisce
-          HQ Lab il client Google da mettere nel file .env.local.
+          Serve per le cartelle dei clienti. Il client Google lo configura il Capo dell&apos;agenzia in
+          Impostazioni: il comando unico ti chiede alla fine se collegarlo. Oppure dopo, da PowerShell nella
+          cartella <Code>{DRIVE_LOGIN_FOLDER}</Code>:{' '}
+          <Code>pnpm hq:computer drive login --agenzia {agenzia ?? '<agenzia>'}</Code>.
         </>
       ),
     },
@@ -340,38 +344,56 @@ function ExternalLink({ href, children }: { href: string; children: React.ReactN
 // ------------------------------------------------------------------ i miei computer
 
 /**
- * Agenzie per cui ogni mio computer è abilitato: il computer dichiara una riga per agenzia (decisione 326), quindi le
- * cerco, per nome del computer, in tutte le agenzie di cui sono membro. Se una non risponde, resta quella corrente.
+ * Le mie agenzie, lette una volta sola da ciascuna: per ogni mio computer le agenzie dove ha una riga `devices` (il
+ * computer ne dichiara una per agenzia abilitata, decisione 326: la cerco per nome del computer) e, per ognuna, lo stato di
+ * Google Drive (client configurato dal Capo + la mia spia `google-drive`). Se una non risponde, resta quella corrente.
  */
-function useAgenciesOfMyComputers(me: ConnectionsPerson | null, currentName: string | null) {
+function useMyAgencies(me: ConnectionsPerson | null, currentName: string | null) {
   const ds = useDataSource();
   const { memberships, workspaceId, session } = useApp();
   const [out, setOut] = useState<Record<string, string[]>>({});
+  const [driveRows, setDriveRows] = useState<DriveAgencyRow[]>([]);
   const userId = session?.userId;
-  const key = `${workspaceId}|${memberships.map((x) => x.workspace.id).join(',')}`;
+  const key = `${workspaceId}|${memberships.map((x) => `${x.workspace.id}:${x.role}`).join(',')}`;
   // biome-ignore lint/correctness/useExhaustiveDependencies: `key` riassume le agenzie; `me` cambia a ogni battito
   useEffect(() => {
     let alive = true;
     void (async () => {
       const results = await Promise.allSettled(
         memberships.map(async (m) => {
-          const mx = await ds.getConnectionsMatrix(m.workspace.id, null);
-          const p = mx.people.find((x) => x.userId === userId);
-          return { agencyName: m.workspace.name, deviceNames: (p?.devices ?? []).map((d) => d.name) };
+          const [mx, drive] = await Promise.allSettled([
+            ds.getConnectionsMatrix(m.workspace.id, null),
+            m.role === 'viewer' ? Promise.resolve(null) : ds.getDriveClient(m.workspace.id),
+          ]);
+          const p = mx.status === 'fulfilled' ? mx.value.people.find((x) => x.userId === userId) : undefined;
+          const row =
+            m.role === 'viewer'
+              ? null
+              : driveAgencyRow({
+                  workspaceId: m.workspace.id,
+                  name: m.workspace.name,
+                  slug: m.workspace.slug,
+                  configured: drive.status === 'fulfilled' && drive.value ? drive.value.configured : null,
+                  light: p?.connectors.find((c) => c.id === 'google-drive')?.light ?? null,
+                });
+          return { agencyName: m.workspace.name, deviceNames: (p?.devices ?? []).map((d) => d.name), row };
         }),
       );
       if (!alive) return;
-      setOut(agenciesByComputer(results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []))));
+      const ok = results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
+      setOut(agenciesByComputer(ok));
+      setDriveRows(ok.flatMap((r) => (r.row ? [r.row] : [])));
     })();
     return () => {
       alive = false;
     };
   }, [ds, key, userId]);
-  return (deviceName: string): string[] => {
+  const agenciesOf = (deviceName: string): string[] => {
     const found = out[deviceName];
     if (found?.length) return found;
     return me?.devices.some((d) => d.name === deviceName) && currentName ? [currentName] : [];
   };
+  return { agenciesOf, driveRows };
 }
 
 function Computers({

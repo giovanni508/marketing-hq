@@ -23,6 +23,7 @@ import { Copy, Plus, Trash } from '@phosphor-icons/react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Boundary, SkeletonRows } from '@/components/common';
 import { DataSourcePanel } from '@/components/data-source-panel';
+import { DriveClientPanel } from '@/components/drive-client-panel';
 import { PushSettings } from '@/components/push-settings';
 import { TeamTelegram } from '@/components/telegram/team-telegram';
 import { useToast } from '@/components/toast';
@@ -63,6 +64,7 @@ export default function TeamPage() {
             <Members t={t} />
             <PushSettings />
             <TeamTelegram isCapo={t.canManage} />
+            <DriveClientPanel />
             <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
               <Settings t={t} />
               <FolderTemplatePanel t={t} />
