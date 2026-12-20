@@ -16,6 +16,13 @@ import { createClient } from '@supabase/supabase-js';
 import { collectInventory, RunObservation } from '../inventory/index.ts';
 import { createLocalRuntime } from '../local-runtime.ts';
 import { type AuthClientLike, ComputerAuth } from './auth.ts';
+import {
+  browserGuide,
+  browserMcpProvider,
+  createBrowserSupport,
+  detectBrowser,
+  openBrowserProfile,
+} from './browser.ts';
 import { Computer } from './computer.ts';
 import { createComputerExecutor } from './isolation.ts';
 import { KeyringSecretStore, stableMachineId } from './secrets.ts';
@@ -118,6 +125,21 @@ async function main(argv: string[]): Promise<number> {
     auth.stop();
     return 0;
   }
+  if (command === 'browser') {
+    // browser degli agenti: `browser` (stato e guida), `browser apri <dominio>` (la persona fa gli accessi)
+    const mine = await store.workspaces.listMine();
+    for (const w of mine) {
+      const d = detectBrowser(w.id);
+      if (rest[0] === 'apri' && rest[1]) {
+        out(`${w.name}: ${openBrowserProfile(d, rest[1]).message}`);
+        if (mine.length > 1) out("(profilo della prima agenzia; per le altre usa il nome dell'agenzia)");
+        break;
+      }
+      out(`${w.name}: ${browserGuide(d)}`);
+    }
+    auth.stop();
+    return 0;
+  }
   if (command !== 'run') {
     out(`Comando sconosciuto: ${command}`);
     return 2;
@@ -161,12 +183,14 @@ async function main(argv: string[]): Promise<number> {
     realtimeFor: (workspaceId) => createSupabaseRealtimeBridge(client as never, workspaceId),
     createRuntime: (agency) =>
       createLocalRuntime({
+        // browser degli agenti per agenzia: profilo, capacità e screenshot sono di quell'agenzia
+        browser: createBrowserSupport({ workspaceId: agency.workspaceId, drive: agency.drive }),
         store,
         drive: agency.drive ?? noDrive,
         agents: agentsRegistry,
         bus: agency.bus,
         playbooks,
-        executor,
+        executor: createComputerExecutor({ browserMcp: browserMcpProvider(agency.workspaceId) }),
       }),
     healthDeps: (agency) => ({
       claudeStatus: async () => {

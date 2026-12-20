@@ -5,6 +5,13 @@
  * niente dipendenze (solo tipi e `ghl-reads.ts`, anch'esso senza dipendenze), così l'hook parte in fretta e non
  * dipende da altro codice del monorepo.
  */
+import {
+  type BrowserGuardRule,
+  type BrowserGuardState,
+  decideBrowserCall,
+  EMPTY_BROWSER_STATE,
+  isBrowserTool,
+} from './browser-rules.ts';
 import { type GhlReadRule, ghlReadMismatch, isGhlReadRule } from './ghl-reads.ts';
 
 export type GuardJson = string | number | boolean | null | GuardJson[] | { [key: string]: GuardJson };
@@ -41,6 +48,11 @@ export interface ActionGuardPolicy {
    * `GHL_READ_OPERATIONS`, sulla Location del cliente, senza `body`. Assente o null: lo strumento resta negato.
    */
   ghlReads?: GhlReadRule | null;
+  /**
+   * Browser (Playwright MCP locale `hq-browser`, decisioni 256-265): domini ammessi, clic di navigazione e, nelle
+   * esecuzioni, il piano della bozza approvata. Assente o null: ogni strumento del browser è negato.
+   */
+  browser?: BrowserGuardRule | null;
 }
 
 /**
@@ -55,8 +67,10 @@ export interface GuardDecision {
   /** `pass`: nessuna decisione della guardia (vale il sistema dei permessi di Claude Code). */
   decision: GuardDecisionKind;
   /** `write`: candidata a essere la scrittura approvata. */
-  kind: 'read' | 'write' | 'mcp' | 'other';
+  kind: 'read' | 'write' | 'mcp' | 'other' | 'browser';
   reason: string;
+  /** Solo strumenti del browser: passo del piano ammesso e modifiche allo stato della sessione (le applica l'hook). */
+  browser?: { step?: number; state?: Partial<BrowserGuardState> };
 }
 
 /** Riga del log della guardia (JSON per riga), letto dal runner. */
@@ -73,6 +87,8 @@ export interface GuardLogEntry {
    * identico alla chiamata approvata. Per gli strumenti che non sono la scrittura approvata è sempre true.
    */
   matches?: boolean;
+  /** Solo chiamate del browser ammesse da un piano: indice (da 0) del passo del piano. */
+  browserStep?: number;
 }
 
 /** Testo libero ammesso nelle chiavi descrittive (`reason`, `context`). */
@@ -127,6 +143,7 @@ export function writeMismatch(expected: ExpectedWriteCall, input: unknown): stri
 export function decideToolUse(
   policy: ActionGuardPolicy,
   event: { tool_name?: unknown; tool_input?: unknown },
+  browserState: BrowserGuardState = EMPTY_BROWSER_STATE,
 ): GuardDecision {
   const tool = typeof event.tool_name === 'string' ? event.tool_name : '';
   if (!tool) return { decision: 'deny', kind: 'other', reason: 'chiamata senza nome dello strumento' };
@@ -138,6 +155,21 @@ export function decideToolUse(
         reason: `strumento "${tool}" non concesso nell'esecuzione di una bozza approvata (solo la chiamata approvata)`,
       };
     return { decision: 'pass', kind: 'other', reason: 'strumento non MCP' };
+  }
+  if (isBrowserTool(tool)) {
+    if (!policy.browser)
+      return {
+        decision: 'deny',
+        kind: 'browser',
+        reason: 'questa run non ha il browser (non è nel manifest)',
+      };
+    const b = decideBrowserCall(policy.browser, browserState, tool, event.tool_input);
+    return {
+      decision: b.decision,
+      kind: 'browser',
+      reason: b.reason,
+      browser: { ...(b.step !== undefined ? { step: b.step } : {}), ...(b.state ? { state: b.state } : {}) },
+    };
   }
   if (policy.mcpReadTools.includes(tool))
     return { decision: 'pass', kind: 'read', reason: 'lettura concessa alla run' };
@@ -193,6 +225,17 @@ export function parsePolicy(raw: string): ActionGuardPolicy {
     throw new Error('strumenti non MCP non validi');
   if (p.ghlReads !== undefined && p.ghlReads !== null && !isGhlReadRule(p.ghlReads))
     throw new Error('letture GHL non valide');
+  if (p.browser !== undefined && p.browser !== null) {
+    const b = p.browser;
+    if (
+      !isObj(b) ||
+      !Array.isArray(b.domains) ||
+      !b.domains.every((d) => typeof d === 'string') ||
+      typeof b.readClicks !== 'boolean' ||
+      (b.plan !== null && !Array.isArray(b.plan))
+    )
+      throw new Error('regole del browser non valide');
+  }
   if (p.write !== null) {
     const w = p.write;
     if (

@@ -12,7 +12,7 @@ import {
   Panel,
   PanelHeader,
 } from '@hq/ui';
-import { Stop, Warning } from '@phosphor-icons/react';
+import { Globe, Stop, Warning } from '@phosphor-icons/react';
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Boundary, SkeletonRows } from '@/components/common';
@@ -29,6 +29,7 @@ import {
   humanizeLog,
   humanizePhase,
   humanizeTool,
+  isBrowserToolName,
 } from '@/lib/run-event-text';
 
 const STATUS: Record<string, { label: string; color: string }> = {
@@ -282,6 +283,21 @@ function Stream({ view }: { view: RunView }) {
             ) : null}
           </span>
         </div>
+        {live && events.some((e) => e.kind === 'tool_use' && isBrowserToolName(e.message)) ? (
+          <div
+            data-testid="browser-session"
+            className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-ink border border-line bg-surface-2 px-3 py-2 text-xs text-text-dim"
+          >
+            <Globe size={14} aria-hidden />
+            <span>
+              L&rsquo;agente sta usando il browser di questo computer: la finestra è visibile. Chiudere la
+              finestra o premere il pulsante ferma la sessione e la run.
+            </span>
+            <Button size="sm" variant="danger" className="ml-auto" onClick={() => setConfirmStop(true)}>
+              <Stop size={14} weight="fill" aria-hidden /> Ferma la sessione del browser
+            </Button>
+          </div>
+        ) : null}
         <Meter value={progress} max={1} color={v.agent.color} label="Avanzamento stimato della run" />
         <ol
           ref={box}
@@ -344,6 +360,16 @@ function Stream({ view }: { view: RunView }) {
                       {h ? h.text : e.message}
                       {h?.note ? (
                         <span className="mt-0.5 block text-xs font-normal opacity-90">{h.note}</span>
+                      ) : null}
+                      {h?.link ? (
+                        <a
+                          href={h.link.href}
+                          target="_blank"
+                          rel="noreferrer noopener"
+                          className="mt-0.5 block text-xs font-semibold text-signal underline underline-offset-4"
+                        >
+                          {h.link.label}
+                        </a>
                       ) : null}
                       {h?.details ? <Details>{h.details}</Details> : null}
                     </div>

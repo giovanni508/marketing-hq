@@ -3,6 +3,8 @@ import type { ExecFn } from '@hq/connectors/node';
 import { mcpServerNamesFromCli } from '@hq/connectors/node';
 import {
   ActionGate,
+  BROWSER_CAPABILITY,
+  type BrowserRunSupport,
   ChatNarrator,
   ChatReplier,
   ChatService,
@@ -43,6 +45,11 @@ export interface LocalRuntimeOptions {
   agents: { get(slug: string): LoadedAgent | undefined };
   bus?: EventBus;
   playbooks?: PlaybookProvider;
+  /**
+   * Browser degli agenti (decisioni 257-264, `createBrowserSupport`): se `available` le run con `browser` nel manifest
+   * lo ricevono e il computer dichiara la capacità `browser`. Senza: nessun browser.
+   */
+  browser?: BrowserRunSupport;
   /** Esecutore di Claude Code (default: il CLI locale con `claudeCommand`). Nei test: `FakeExecutor`. */
   executor?: ClaudeExecutor;
   executorOptions?: LocalCliExecutorOptions;
@@ -185,6 +192,7 @@ export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
     preflight: async () => {
       await checkClaude();
     },
+    ...(options.browser ? { browser: options.browser } : {}),
     ...(options.metaConnection ? { metaConnection: options.metaConnection } : {}),
     ...(options.excludeConnectors ? { excludeConnectors: options.excludeConnectors } : {}),
     ...(options.cwd ? { cwd: options.cwd } : {}),
@@ -212,7 +220,10 @@ export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
     checkClaude,
     async extraCapabilities() {
       const t = options.transcription?.transcriber;
-      return t && (await t.available().catch(() => false)) ? [TRANSCRIBER_CAPABILITY] : [];
+      return [
+        ...(t && (await t.available().catch(() => false)) ? [TRANSCRIBER_CAPABILITY] : []),
+        ...(options.browser?.available ? [BROWSER_CAPABILITY] : []),
+      ];
     },
     handlers: (o = {}) => ({
       ...createDefaultHandlers({

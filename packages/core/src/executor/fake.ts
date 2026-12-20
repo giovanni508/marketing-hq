@@ -5,7 +5,9 @@ import type {
   ClaudeStatus,
   ClaudeStreamEvent,
 } from '../contracts/ports.ts';
+import { isBrowserTool } from '../guard/browser-rules.ts';
 import { handleGuardEvent } from '../guard/hook.ts';
+import type { FakeBrowserMcp } from './fake-browser.ts';
 
 /** Risposta di una chiamata al FakeExecutor: testo, oppure testo e consumi. */
 export type FakeReply =
@@ -42,6 +44,11 @@ export interface FakeExecutorOptions {
    * (`updatedInput`): la guardia lo vede solo nel PostToolUse, con l'input davvero eseguito.
    */
   rewriteInput?: (name: string, input: JsonValue) => JsonValue;
+  /**
+   * Browser finto (`FakeBrowserMcp`): le chiamate `tool_use` degli strumenti `mcp__hq-browser__*` ammesse dalla
+   * guardia ricevono il risultato del sito finto (con "Page URL"), quelle negate il motivo della guardia.
+   */
+  browser?: FakeBrowserMcp;
 }
 
 /** Nome completo del modello come lo riporta Claude Code, a partire dall'alias. */
@@ -99,7 +106,11 @@ export class FakeExecutor implements ClaudeExecutor {
     if (guard) handleGuardEvent('start', guard.policyFile, { hook_event_name: 'SessionStart' });
     const denied = new Map<string, string>();
     const called = new Map<string, { name: string; input: JsonValue }>();
+    const browser = this.options.browser;
+    const browserIds = new Set<string>();
     for (const ev of r.events ?? []) {
+      // il risultato degli strumenti del browser lo dà il sito finto (quello scritto nella risposta si scarta)
+      if (browser && ev.type === 'tool_result' && browserIds.has(ev.toolUseId)) continue;
       if (guard && ev.type === 'tool_use') {
         let reason: string | null = null;
         try {
@@ -136,6 +147,22 @@ export class FakeExecutor implements ClaudeExecutor {
         continue;
       }
       yield ev;
+      if (browser && ev.type === 'tool_use' && isBrowserTool(ev.name)) {
+        browserIds.add(ev.id);
+        const why = denied.get(ev.id);
+        const res = why === undefined ? browser.call(ev.name, ev.input) : { isError: true, content: why };
+        yield { type: 'tool_result', toolUseId: ev.id, isError: res.isError, content: res.content };
+        if (guard && why === undefined && !res.isError) {
+          const c = called.get(ev.id) as { name: string; input: JsonValue };
+          handleGuardEvent('post', guard.policyFile, {
+            hook_event_name: 'PostToolUse',
+            tool_name: c.name,
+            tool_input: c.input,
+            tool_response: res.content,
+            tool_use_id: ev.id,
+          });
+        }
+      }
     }
     yield { type: 'text', text: r.text };
     yield {

@@ -16,6 +16,7 @@ import {
 import { ArrowLeft, Lock, Pencil, Star, ThumbsDown, ThumbsUp } from '@phosphor-icons/react';
 import { diffWords } from 'diff';
 import { useEffect, useMemo, useState } from 'react';
+import { BrowserPlanSection } from '@/components/browser-plan';
 import { Boundary, LevelBadge, SkeletonRows } from '@/components/common';
 import { useToast } from '@/components/toast';
 import { WorkOrb } from '@/components/work-orb';
@@ -327,6 +328,8 @@ function ManualSteps({ v, onDone, busy }: { v: DraftView; onDone: () => void; bu
 
 function Preview({ draft, color }: { draft: Draft; color: string }) {
   const p = draft.payload as Record<string, unknown> | null;
+  // il piano nel browser ha la sua sezione (BrowserPlanSection): niente JSON grezzo qui
+  if (p && typeof p.browser === 'object' && p.browser !== null) return null;
   if (p && Array.isArray(p.varianti))
     return (
       <ol className="grid gap-3 md:grid-cols-3" aria-label="Varianti">
@@ -721,6 +724,7 @@ function Detail({
                 <Preview draft={d} color={v.agent.color} />
               )}
               <McpCall draft={d} />
+              <BrowserPlanSection draft={d} />
               {v.executionMode === 'manual' ? (
                 <ManualSteps v={v} busy={busy === 'done'} onDone={() => void markDone()} />
               ) : null}

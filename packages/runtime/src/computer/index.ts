@@ -6,6 +6,21 @@ export {
   LoginError,
 } from './auth.ts';
 export {
+  type BrowserDetection,
+  type BrowserEnvironment,
+  browserCapabilities,
+  browserGuide,
+  browserMcpProvider,
+  browserMcpServer,
+  browserProfileDir,
+  browserShotsDir,
+  createBrowserSupport,
+  detectBrowser,
+  findBrowser,
+  openBrowserProfile,
+  resolvePlaywrightMcpCli,
+} from './browser.ts';
+export {
   type AgencyContext,
   Computer,
   type ComputerMachine,
