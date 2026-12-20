@@ -9,6 +9,7 @@ import type {
   ClaudeStatus,
   ClaudeStreamEvent,
 } from '../contracts/ports.ts';
+import { BROWSER_SERVER_NAME } from '../guard/browser-rules.ts';
 import { ACTION_GUARD_SCRIPT } from '../guard/files.ts';
 import { resolveSpawnTarget } from './spawn-command.ts';
 import { newParseState, parseStreamLine } from './stream-json.ts';
@@ -44,6 +45,32 @@ export interface LocalCliExecutorOptions {
   isolatePlugins?: boolean;
   /** Elenco degli id dei plugin installati (default: `claude plugin list --json`). Per i test. */
   listPlugins?: () => Promise<string[]>;
+  /**
+   * Server del browser (Playwright MCP locale, decisione 257) per le run la cui guardia ha il browser: restituisce il
+   * comando del server, che l'esecutore scrive in un file di configurazione nella cartella della run e passa con
+   * `--mcp-config` (si AGGIUNGE ai connettori della persona; niente `--strict-mcp-config`). Senza: nessun browser.
+   * Per le tracce e gli screenshot `dir` è la cartella temporanea della run; un provider può usarne un'altra.
+   */
+  browserMcp?: (ctx: { dir: string; runId: string }) => BrowserMcpServer | null;
+}
+
+/** Definizione del server MCP del browser, nella forma del file `--mcp-config` di Claude Code. */
+export interface BrowserMcpServer {
+  command: string;
+  args: string[];
+  env?: Record<string, string>;
+}
+
+/** La policy della guardia prevede il browser? Illeggibile = no (nessun server in più). */
+function runHasBrowser(request: ClaudeRunRequest): boolean {
+  const file = request.actionGuard?.policyFile;
+  if (!file) return false;
+  try {
+    const policy = JSON.parse(readFileSync(file, 'utf8')) as { browser?: unknown };
+    return typeof policy.browser === 'object' && policy.browser !== null;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -163,6 +190,8 @@ function listArgs(flag: string, items: readonly string[]): string[] {
 export interface ClaudeArgFiles {
   systemPromptFile?: string;
   settingsFile?: string;
+  /** Configurazione del server del browser (`--mcp-config`, in aggiunta ai server della persona). */
+  mcpConfigFile?: string;
 }
 
 /**
@@ -193,6 +222,7 @@ export function buildClaudeArgs(
     };
     args.push('--settings', files.settingsFile ?? JSON.stringify(settings));
   }
+  if (files.mcpConfigFile && !request.noTools) args.push('--mcp-config', files.mcpConfigFile);
   if (options.disableSlashCommands !== false) args.push('--disable-slash-commands');
   if (request.systemPrompt.trim()) {
     const replace = request.systemPromptMode === 'replace';
@@ -262,7 +292,7 @@ export class LocalCliExecutor implements ClaudeExecutor {
     if (this.options.inheritApiKeyEnv) return merged;
     return Object.fromEntries(
       Object.entries(merged).filter(([k]) => k !== 'ANTHROPIC_API_KEY' && k !== 'ANTHROPIC_AUTH_TOKEN'),
-    );
+    ) as NodeJS.ProcessEnv;
   }
 
   private capture(args: string[], timeoutMs = 15_000): Promise<{ code: number | null; stdout: string }> {
@@ -391,6 +421,20 @@ export class LocalCliExecutor implements ClaudeExecutor {
           ...(request.actionGuard ? actionGuardSettings(request.actionGuard, this.options.guardCommand) : {}),
         };
         writeFileSync(files.settingsFile, JSON.stringify(settings), { encoding: 'utf8', mode: 0o400 });
+      }
+      if (this.options.browserMcp && runHasBrowser(request)) {
+        const server = this.options.browserMcp({ dir: tmp, runId: request.meta.runId });
+        if (server) {
+          files.mcpConfigFile = join(tmp, 'browser-mcp.json');
+          writeFileSync(
+            files.mcpConfigFile,
+            JSON.stringify({ mcpServers: { [BROWSER_SERVER_NAME]: server } }),
+            {
+              encoding: 'utf8',
+              mode: 0o400,
+            },
+          );
+        }
       }
       const args = [...this.baseArgs(), ...buildClaudeArgs(request, this.options, isolation, files)];
       const target = resolveSpawnTarget(this.command, args);

@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import * as prod from '../server/prod/backend.ts';
 
 /**
  * Carica il livello server di HQ (`apps/web/server/backend.ts`) con un import a runtime che il bundler non
@@ -13,6 +14,15 @@ export interface Backend {
   handlePush(req: Request): Promise<Response>;
   warmUp(): Promise<void>;
 }
+
+/**
+ * Con `HQ_MODE=supabase` (Vercel) il server è `server/prod`, importato STATICAMENTE: Next lo impacchetta nella funzione
+ * (decisione 215). Con `HQ_MODE=simulated` resta il caricamento a runtime del server simulato; senza, 503 come prima.
+ * `server/prod` non importa mai PGlite né `runtime.ts`.
+ */
+export type ProdBackend = typeof prod;
+export const isProduction = (env: Record<string, string | undefined> = process.env): boolean =>
+  env.HQ_MODE === 'supabase';
 
 const KEY = Symbol.for('hq.web.backend-module');
 type G = typeof globalThis & { [KEY]?: Promise<Backend> };
@@ -47,6 +57,7 @@ export const NO_BACKEND_MESSAGE =
 
 /** Esegue una route del backend; se il backend non si carica risponde JSON 503 invece di una pagina d'errore. */
 export async function withBackend(run: (b: Backend) => Promise<Response>): Promise<Response> {
+  if (isProduction()) return run(prod);
   let backend: Backend;
   try {
     backend = await loadBackend();
@@ -58,4 +69,15 @@ export async function withBackend(run: (b: Backend) => Promise<Response>): Promi
     });
   }
   return run(backend);
+}
+
+/** Route di accesso e token Realtime: esistono solo con `HQ_MODE=supabase`, altrimenti JSON 404. */
+export async function withProd(run: (b: ProdBackend) => Promise<Response>): Promise<Response> {
+  if (isProduction()) return run(prod);
+  return new Response(
+    JSON.stringify({
+      error: { code: 'not_found', message: 'L’accesso con Supabase non è attivo (HQ_MODE=supabase).' },
+    }),
+    { status: 404, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } },
+  );
 }

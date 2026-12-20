@@ -161,6 +161,46 @@ export const runEvents = [
     data: null,
     createdAt: T.now,
   }),
+  // Browser (decisione 264): passi in frasi, senza query né valori; lo screenshot sta nell'archivio del cliente
+  ...(
+    [
+      [
+        'tool_use',
+        'mcp__hq-browser__browser_navigate',
+        { browser: { action: 'navigate', kind: 'navigate', url: 'https://panel.example.com/statistiche' } },
+      ],
+      ['tool_result', 'Pagina letta', null],
+      ['tool_use', 'mcp__hq-browser__browser_snapshot', { browser: { action: 'snapshot', kind: 'read' } }],
+      ['tool_result', 'Pagina letta', null],
+      [
+        'tool_use',
+        'mcp__hq-browser__browser_click',
+        { browser: { action: 'click', kind: 'click', element: 'Recensioni' } },
+      ],
+      ['tool_result', 'Pagina letta', null],
+      [
+        'log',
+        "Screenshot del browser salvato nell'archivio del cliente: 2026-12-20_clark-kent_page-1.png",
+        {
+          browserShot: {
+            name: 'Screenshot della pagina Recensioni',
+            url: 'https://drive.google.com/file/d/demo-screenshot/view',
+          },
+        },
+      ],
+    ] as const
+  ).map(([kind, message, data], i) =>
+    fx(RunEvent, {
+      id: fid(`runevent:clark:browser:${i}`),
+      workspaceId: WS,
+      runId: RUN_IDS.clarkRecensioni,
+      seq: 3 + i,
+      kind,
+      message,
+      data,
+      createdAt: T.now,
+    }),
+  ),
 ];
 
 const draftBase = {

@@ -11,6 +11,7 @@ import {
 } from '@hq/core';
 import { PgliteDataStore } from '@hq/db/pglite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { COMPUTER_HANDLER_FACTORIES } from '../src/computer/handler-registry.ts';
 import { extractFile } from '../src/history-import/extract.ts';
 import {
   buildReaderPrompt,
@@ -377,7 +378,7 @@ describe('import dello storico sul computer (PGlite)', () => {
     const items = await manager().imports.listItems(imp.id);
     expect(items.find((i) => i.name === 'copia.txt')).toBeUndefined(); // il doppione non ha una riga: è solo contato tra i saltati
     expect(items.find((i) => i.name === 'foto.jpg')?.reason).toBe('metadata_only');
-    expect(items.find((i) => i.name === 'chat.txt')?.kind).toBe('document'); // la riga nasce prima della lettura: tipo dall'estensione
+    expect(items.find((i) => i.name === 'chat.txt')?.kind).toBe('whatsapp'); // tipo riconosciuto dal contenuto prima di registrare la riga
 
     // memoria: livello cliente, tag dell'import e dello storico, nessun recapito
     const mem = await memoryOf(imp.id);
@@ -534,5 +535,19 @@ describe('import dello storico sul computer (PGlite)', () => {
       }),
     ).rejects.toThrow(/solo il computer di chi l'ha chiesto/);
     await manager().imports.cancel(imp.id);
+  });
+});
+
+describe('registrazione sul computer', () => {
+  it('COMPUTER_HANDLER_FACTORIES registra anche history_import (senza toccare le altre)', () => {
+    const ctx = {
+      store: {},
+      drive: null,
+      executor: new FakeExecutor(),
+      now: () => new Date(),
+      healthDeps: {},
+    } as never;
+    const kinds = COMPUTER_HANDLER_FACTORIES.flatMap((f) => Object.keys(f(ctx)));
+    expect(kinds).toEqual(expect.arrayContaining(['drive_sync', 'health_check', 'history_import']));
   });
 });

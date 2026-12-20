@@ -1,6 +1,5 @@
 import { DraftPayloadError, GateError, RunnerRefusal } from '@hq/core';
-import { HqStoreError } from '@hq/db';
-import { DriveError } from '@hq/drive';
+import { HqStoreError } from '@hq/db/supabase';
 import type { z } from 'zod';
 import { DataError } from '../src/data/types.ts';
 
@@ -54,8 +53,9 @@ export function toDataError(e: unknown): DataError {
   // payload fuori schema o fuori controlli (tetto di spesa, stima, conteggi): la bozza non si approva così
   if (e instanceof DraftPayloadError) return new DataError('invalid', e.message);
   if (e instanceof GateError) return new DataError(e.needsConfirmation ? 'blocked' : 'forbidden', e.message);
-  if (e instanceof DriveError)
-    return new DataError(e.code === 'not_found' ? 'not_found' : 'invalid', e.message);
+  // `DriveError` di @hq/drive: riconosciuto dal nome, così il server di produzione non importa il pacchetto del Drive
+  if (e instanceof Error && e.name === 'DriveError')
+    return new DataError((e as { code?: string }).code === 'not_found' ? 'not_found' : 'invalid', e.message);
   if (e instanceof HqStoreError) {
     const msg = e.message;
     if (e.code === '42501' || /row-level security|permission denied/i.test(msg))

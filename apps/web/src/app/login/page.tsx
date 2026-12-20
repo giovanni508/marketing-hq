@@ -3,11 +3,12 @@
 import { Button, Field, Input, Panel, PersonAvatar } from '@hq/ui';
 import { motion } from 'motion/react';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AuthShell } from '@/components/auth-shell';
 import { WorkOrb } from '@/components/work-orb';
 import { useApp } from '@/lib/app-context';
 import { useReducedMotion } from '@/lib/hooks';
+import { loginErrorText } from '@/lib/login-errors';
 
 const PERSONAS = [
   { email: 'giovanni@example.com', name: 'Giovanni', role: 'Capo', color: '#F1B855' },
@@ -17,7 +18,8 @@ const PERSONAS = [
 ];
 
 export default function LoginPage() {
-  const { signIn } = useApp();
+  const { signIn, authMode, ready, session } = useApp();
+  const production = authMode === 'supabase';
   const router = useRouter();
   const reduce = useReducedMotion();
   const [email, setEmail] = useState('');
@@ -25,11 +27,29 @@ export default function LoginPage() {
   const [busy, setBusy] = useState<null | 'link' | 'google'>(null);
   const [error, setError] = useState<string | null>(null);
 
+  // errori di ritorno dall'accesso (link scaduto, Google rifiutato…) e sessione già aperta
+  useEffect(() => {
+    const text = loginErrorText(new URLSearchParams(window.location.search).get('errore'));
+    if (text) setError(text);
+  }, []);
+  useEffect(() => {
+    if (production && ready && session) router.replace('/workspace');
+  }, [production, ready, session, router]);
+
   async function enter(method: 'magic-link' | 'google', address: string) {
     setBusy(method === 'google' ? 'google' : 'link');
     setError(null);
     try {
-      await signIn({ method, email: address });
+      const r = await signIn({ method, email: address });
+      if (r.kind === 'redirect') {
+        window.location.assign(r.url);
+        return;
+      }
+      if (r.kind === 'email_sent') {
+        setStep('sent');
+        setBusy(null);
+        return;
+      }
       router.replace('/workspace');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Accesso non riuscito.');
@@ -68,7 +88,9 @@ export default function LoginPage() {
                 return;
               }
               setError(null);
-              setStep('sent');
+              // produzione: il link parte davvero (e si legge "controlla la posta"); demo: si apre dal pulsante
+              if (production) void enter('magic-link', email.trim());
+              else setStep('sent');
             }}
           >
             <Field label="Email di lavoro" error={error}>
@@ -86,8 +108,9 @@ export default function LoginPage() {
                 />
               )}
             </Field>
-            <Button type="submit" variant="primary" size="lg">
-              Invia il link di accesso
+            <Button type="submit" variant="primary" size="lg" disabled={busy != null}>
+              {busy === 'link' ? <WorkOrb /> : null}
+              {busy === 'link' ? 'Mando il link…' : 'Invia il link di accesso'}
             </Button>
           </form>
           <div className="flex items-center gap-3 text-xs text-text-faint">
@@ -98,39 +121,41 @@ export default function LoginPage() {
           <Button
             size="lg"
             disabled={busy != null}
-            onClick={() => void enter('google', email.trim() || 'giovanni@example.com')}
+            onClick={() => void enter('google', production ? '' : email.trim() || 'giovanni@example.com')}
           >
             {busy === 'google' ? <WorkOrb /> : <GoogleMark />}
             {busy === 'google' ? 'Apro Google…' : 'Continua con Google'}
           </Button>
 
-          <Panel flat className="p-4" tone>
-            <p className="text-sm font-semibold">Modalità demo</p>
-            <p className="mt-1 text-xs text-text-dim">
-              Scegli una persona per provare i ruoli: cambiano i permessi su approvazioni, spese e team.
-            </p>
-            <ul className="mt-3 grid gap-2 sm:grid-cols-2">
-              {PERSONAS.map((p) => (
-                <li key={p.email}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEmail(p.email);
-                      setError(null);
-                    }}
-                    className="flex w-full items-center gap-2.5 rounded-ink border-2 border-ink bg-surface-2 p-2 text-left transition-colors hover:bg-surface-3 aria-pressed:border-signal"
-                    aria-pressed={email === p.email}
-                  >
-                    <PersonAvatar name={p.name} color={p.color} size={28} />
-                    <span className="min-w-0 text-xs leading-tight">
-                      <span className="block truncate font-semibold text-text">{p.name}</span>
-                      <span className="text-text-dim">{p.role}</span>
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </Panel>
+          {production ? null : (
+            <Panel flat className="p-4" tone>
+              <p className="text-sm font-semibold">Modalità demo</p>
+              <p className="mt-1 text-xs text-text-dim">
+                Scegli una persona per provare i ruoli: cambiano i permessi su approvazioni, spese e team.
+              </p>
+              <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+                {PERSONAS.map((p) => (
+                  <li key={p.email}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEmail(p.email);
+                        setError(null);
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-ink border-2 border-ink bg-surface-2 p-2 text-left transition-colors hover:bg-surface-3 aria-pressed:border-signal"
+                      aria-pressed={email === p.email}
+                    >
+                      <PersonAvatar name={p.name} color={p.color} size={28} />
+                      <span className="min-w-0 text-xs leading-tight">
+                        <span className="block truncate font-semibold text-text">{p.name}</span>
+                        <span className="text-text-dim">{p.role}</span>
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </Panel>
+          )}
         </motion.div>
       ) : (
         <motion.div
@@ -141,22 +166,30 @@ export default function LoginPage() {
           <Panel tone className="flex flex-col gap-4 p-6">
             <p className="font-display text-xl">Controlla la posta</p>
             <p className="text-sm text-text-dim">
-              Ti ho scritto a <strong className="text-text">{email}</strong>. Il link vale 15 minuti e
-              funziona una volta sola.
+              Ti ho scritto a <strong className="text-text">{email}</strong>. Il link funziona una volta sola.
             </p>
-            <p className="rounded-ink border border-line bg-cave-deep p-3 text-xs text-text-faint">
-              Simulazione: nell&rsquo;app vera il link arriva da Supabase Auth. Qui puoi aprirlo con il
-              pulsante.
-            </p>
+            {production ? (
+              <p className="text-xs text-text-faint">
+                Aprilo dallo stesso telefono o da un altro computer: funziona ovunque. Non lo trovi? Guarda
+                nella posta indesiderata, oppure entra con Google.
+              </p>
+            ) : (
+              <p className="rounded-ink border border-line bg-cave-deep p-3 text-xs text-text-faint">
+                Simulazione: nell&rsquo;app vera il link arriva da Supabase Auth. Qui puoi aprirlo con il
+                pulsante.
+              </p>
+            )}
             <div className="flex flex-wrap gap-2">
-              <Button
-                variant="primary"
-                disabled={busy != null}
-                onClick={() => void enter('magic-link', email.trim())}
-              >
-                {busy ? <WorkOrb /> : null}
-                {busy ? 'Entro…' : 'Apri il link'}
-              </Button>
+              {production ? null : (
+                <Button
+                  variant="primary"
+                  disabled={busy != null}
+                  onClick={() => void enter('magic-link', email.trim())}
+                >
+                  {busy ? <WorkOrb /> : null}
+                  {busy ? 'Entro…' : 'Apri il link'}
+                </Button>
+              )}
               <Button variant="ghost" onClick={() => setStep('form')}>
                 Usa un&rsquo;altra email
               </Button>

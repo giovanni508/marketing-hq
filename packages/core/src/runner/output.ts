@@ -4,9 +4,11 @@ import {
   AgentRunOutput,
   type AgentRunOutputInput,
   HQ_OUTPUT_FENCE,
+  hostAllowed,
   isActionActive,
   type JsonValue,
 } from '../contracts/index.ts';
+import { browserPayloadIssues } from './browser-payload.ts';
 import { validateAgainstSchema } from './payload-schema.ts';
 import { checkDraftSemantics, type SpendPricer, spendQuantity } from './spend-check.ts';
 
@@ -716,6 +718,10 @@ export interface OutputCheckContext {
   execution?: boolean;
   /** Listino per ricalcolare il costo delle bozze di spesa (senza: stima sconosciuta, vale il tetto dell'azione). */
   spendPricer?: SpendPricer | undefined;
+  /** La run ha usato strumenti del browser (guardia): la consegna deve dichiararlo in `browser` (decisione 256). */
+  browserUsed?: boolean;
+  /** Domini ammessi alla run (se ha il browser): quelli dichiarati nella consegna devono starci. */
+  browserDomains?: readonly string[];
 }
 
 /**
@@ -737,6 +743,14 @@ export function checkAgentOutput(output: AgentRunOutput, ctx: OutputCheckContext
     issues.push(
       "l'esecuzione di una bozza approvata non crea nuove bozze: riporta l'esito in summary e report",
     );
+  if (ctx.browserUsed && !output.browser)
+    issues.push(
+      'la run ha usato il browser ma la consegna non lo dichiara: aggiungi "browser" con il motivo (nessun MCP o CLI lo faceva) e i domini visitati',
+    );
+  if (output.browser && ctx.browserDomains)
+    for (const d of output.browser.domains)
+      if (!hostAllowed(d, ctx.browserDomains))
+        issues.push(`il browser dichiarato (${d}) non è tra i domini ammessi alla run`);
   if (output.status === 'needs_input' && output.questions.length === 0)
     issues.push('status "needs_input" senza domande in "questions"');
 
@@ -778,7 +792,9 @@ export function checkAgentOutput(output: AgentRunOutput, ctx: OutputCheckContext
     }
     const schemaIssues = checkPayload(action, d.payload);
     issues.push(...schemaIssues.map((x) => `${at}: ${x}`));
-    if (schemaIssues.length === 0)
+    const browserIssues = browserPayloadIssues(action, d.payload);
+    issues.push(...browserIssues.map((x) => `${at}: ${x}`));
+    if (schemaIssues.length === 0 && browserIssues.length === 0)
       issues.push(
         ...checkDraftSemantics(action, d.payload, {
           stage: 'creazione',

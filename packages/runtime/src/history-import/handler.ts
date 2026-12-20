@@ -18,7 +18,7 @@ import {
 } from '@hq/core';
 import { guessMimeType, type TextExtractors } from '@hq/drive';
 import { chunkText } from './chunk.ts';
-import { extractFile, itemKindOf } from './extract.ts';
+import { extractFile, itemKindOf, itemKindOfContent } from './extract.ts';
 import { sha256Hex } from './fingerprint.ts';
 import { addCounts, type MinimizeResult, minimizePersonalData } from './minimize.ts';
 import { type HistoryChunkReader, HistoryReadError, type ReadMemory } from './reader.ts';
@@ -353,8 +353,8 @@ class ImportRun {
         }
       }
       const name = clean(f.name, 300) || 'senza nome';
-      const kind = itemKindOf(f.name, f.mimeType);
       const bytes = await f.read();
+      const kind = bytes ? itemKindOfContent(f.name, f.mimeType, bytes) : itemKindOf(f.name, f.mimeType);
       if (bytes !== null && bytes.length > HISTORY_IMPORT_LIMITS.maxFileBytes) {
         this.skippedLocal.tooLarge++;
         continue;

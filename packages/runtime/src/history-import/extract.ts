@@ -75,6 +75,21 @@ export function itemKindOf(name: string, mimeType: string | null): ClientImportI
   return 'other';
 }
 
+/** Come `itemKindOf`, ma guarda anche i primi byte: una chat `.txt` è WhatsApp, un `result.json` di Telegram è Telegram. */
+export function itemKindOfContent(
+  name: string,
+  mimeType: string | null,
+  bytes: Uint8Array | null,
+): ClientImportItemKind {
+  const kind = itemKindOf(name, mimeType);
+  if (!bytes || kind !== 'document') return kind;
+  const ext = EXT(name);
+  if (ext === 'txt' || ext === 'log')
+    return looksLikeWhatsApp(decode(bytes.subarray(0, 40_000))) ? 'whatsapp' : kind;
+  if (ext === 'json') return looksLikeTelegram(decode(bytes.subarray(0, 400_000))) ? 'telegram' : kind;
+  return kind;
+}
+
 function decode(bytes: Uint8Array): string {
   if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder('utf-16le').decode(bytes.subarray(2));
   if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder('utf-16be').decode(bytes.subarray(2));

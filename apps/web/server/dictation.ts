@@ -8,7 +8,7 @@ import {
   type Id,
   type MemberRole,
 } from '@hq/core';
-import { createDictationRepository, f } from '@hq/db';
+import { createDictationRepository, f, type Gateway } from '@hq/db/supabase';
 import {
   DataError,
   type DictationAvailability,
@@ -16,7 +16,24 @@ import {
   type DictationPoll,
   type DictationStart,
 } from '../src/data/types.ts';
-import type { Runtime } from './runtime.ts';
+
+/**
+ * Ciò che la dettatura chiede al processo: il trascrittore (`kind: 'fake'` = simulazione), l'archivio dell'audio e un
+ * gateway; `null` è il ruolo di servizio (RPC di avvio e pulizia). Solo il runtime simulato (o un computer) lo ha.
+ */
+export interface DictationRuntime {
+  readonly transcriber: { readonly kind?: string } | null;
+  gateway(userId: string | null): Gateway;
+  readonly audio: {
+    put(input: {
+      workspaceId: string;
+      proposalId: string;
+      audio: Uint8Array;
+      mimeType: string;
+    }): Promise<{ path: string }>;
+    remove(path: string): Promise<void>;
+  };
+}
 
 /**
  * Dettatura dall'app (decisioni 177-179). Il vocale segue il percorso di quelli di Telegram: audio nello Storage
@@ -35,7 +52,7 @@ const PATH_PREFIX = 'dictation';
  * che dichiara `transcriber` ed è stato visto da meno di 2 minuti (in produzione il trascrittore non è del server).
  */
 export async function dictationAvailability(
-  rt: Runtime,
+  rt: DictationRuntime,
   userId: string,
   ws: Id,
   role: MemberRole,
@@ -70,7 +87,7 @@ const decodeBase64 = (s: string): Uint8Array => {
 };
 
 export async function startDictation(
-  rt: Runtime,
+  rt: DictationRuntime,
   userId: string,
   ws: Id,
   role: MemberRole,
@@ -87,7 +104,7 @@ export async function startDictation(
 
   // id e percorso li genera SOLO il server; la RPC è del ruolo di servizio e riceve la persona da qui
   const repo = createDictationRepository(rt.gateway(null));
-  const audioStore = rt.telegram.audio;
+  const audioStore = rt.audio;
   const id = randomUUID();
   const { path } = await audioStore.put({
     workspaceId: `${PATH_PREFIX}/${ws}`,
@@ -127,7 +144,7 @@ export async function startDictation(
  * cancella l'audio, poi la riga: se la cancellazione dell'audio fallisce la riga resta e si riprova al giro dopo.
  */
 export async function sweepDictations(
-  gateway: Runtime['gateway'],
+  gateway: DictationRuntime['gateway'],
   audio: { remove(path: string): Promise<void> },
 ): Promise<number> {
   const repo = createDictationRepository(gateway(null));
@@ -144,11 +161,11 @@ export async function sweepDictations(
 }
 
 /** Esito di una dettatura: si legge una volta sola; l'audio si cancella appena finita. */
-export async function pollDictation(rt: Runtime, userId: string, id: Id): Promise<DictationPoll> {
+export async function pollDictation(rt: DictationRuntime, userId: string, id: Id): Promise<DictationPoll> {
   const state = await createDictationRepository(rt.gateway(userId)).take(id);
   if (!state) return { status: 'failed', message: 'Dettatura non trovata o già ritirata: riprova.' };
   if (state.status === 'transcribing') return { status: 'transcribing' };
-  if (state.storagePath) await rt.telegram.audio.remove(state.storagePath).catch(() => undefined);
+  if (state.storagePath) await rt.audio.remove(state.storagePath).catch(() => undefined);
   if (state.status === 'failed')
     return { status: 'failed', message: state.error ?? 'Non sono riuscito a trascrivere: riprova.' };
   // il testo è un dato: stesso controllo dei caratteri nascosti degli ordini di Telegram prima di mostrarlo
@@ -156,7 +173,7 @@ export async function pollDictation(rt: Runtime, userId: string, id: Id): Promis
   return clean.ok ? { status: 'done', text: clean.text } : { status: 'failed', message: clean.message };
 }
 
-export async function cancelDictation(rt: Runtime, userId: string, id: Id): Promise<void> {
+export async function cancelDictation(rt: DictationRuntime, userId: string, id: Id): Promise<void> {
   const state = await createDictationRepository(rt.gateway(userId)).cancel(id);
-  if (state?.storagePath) await rt.telegram.audio.remove(state.storagePath).catch(() => undefined);
+  if (state?.storagePath) await rt.audio.remove(state.storagePath).catch(() => undefined);
 }

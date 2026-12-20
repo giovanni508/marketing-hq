@@ -7,6 +7,7 @@
 //  - avatar_1024.png (out/<id>/ o out/ritratti/<nome>/) -> public/images/agents/<slug>.{webp,avif,png} + packages/ui/src/portraits.json
 //  - assets/3d/shared/stations.json         -> src/data/generated/stations.json (slug -> numero postazione)
 //  - agents/*/agent.json                    -> src/data/generated/agent-manifests.json (opzioni e automazioni)
+//  - agents/*/agent.json                    -> server/generated/agent-manifests.full.json (manifest completi per il server di produzione)
 import {
   copyFileSync,
   existsSync,
@@ -19,6 +20,7 @@ import {
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
+import { writeFullManifests } from './agent-manifests-full.mjs';
 
 const web = join(dirname(fileURLToPath(import.meta.url)), '..');
 const root = join(web, '..', '..');
@@ -216,3 +218,5 @@ for (const slug of readdirSync(agentsDir).sort()) {
 }
 writeFileSync(join(gen, 'agent-manifests.json'), `${JSON.stringify(manifests, null, 2)}\n`);
 console.log(`scritto  src/data/generated/agent-manifests.json (${Object.keys(manifests).length} agenti)`);
+const full = writeFullManifests(root);
+console.log(`scritto  server/generated/agent-manifests.full.json (${full.count} agenti)`);

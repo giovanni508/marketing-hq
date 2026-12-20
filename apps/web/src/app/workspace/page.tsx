@@ -13,7 +13,7 @@ const BLURB: Record<string, string> = {
 };
 
 export default function WorkspacePage() {
-  const { ready, session, memberships, selectWorkspace, signOut } = useApp();
+  const { ready, session, memberships, suspended, selectWorkspace, signOut } = useApp();
   const router = useRouter();
   useEffect(() => {
     if (ready && !session) router.replace('/login');
@@ -48,8 +48,8 @@ export default function WorkspacePage() {
         ) : memberships.length === 0 ? (
           <li className="sm:col-span-2">
             <EmptyState
-              title="Nessun workspace"
-              description="La tua email non è ancora in nessun workspace. Chiedi al Capo di invitarti."
+              title="Nessun workspace: chiedi al Capo di invitarti"
+              description={`Hai fatto l’accesso come ${session.email}, ma questo indirizzo non è ancora in nessuna agenzia. Chiedi al Capo di invitarti proprio con questa email, poi torna qui. Se hai un altro indirizzo, esci e rientra con quello.`}
             />
           </li>
         ) : (
@@ -82,6 +82,33 @@ export default function WorkspacePage() {
           ))
         )}
       </ul>
+      {ready && session && suspended.length > 0 ? (
+        <ul className="mt-4 grid gap-4 sm:grid-cols-2" aria-label="Agenzie sospese">
+          {suspended.map((s) => (
+            <li key={s.id}>
+              <Panel flat className="flex h-full flex-col gap-2 p-5">
+                <div className="flex items-start justify-between gap-2">
+                  <h2 className="font-display text-2xl">{s.name}</h2>
+                  <span className="rounded-ink border border-bad px-1.5 py-0.5 text-[11px] font-semibold text-bad">
+                    Sospesa
+                  </span>
+                </div>
+                <p className="text-sm text-text-dim">
+                  Agenzia sospesa{s.reason ? `: ${s.reason}` : ''}. I dati restano al sicuro; per riattivarla
+                  scrivi a chi gestisce la piattaforma.
+                </p>
+              </Panel>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {ready && session?.platformAdmin ? (
+        <div className="mt-4">
+          <Button variant="primary" size="sm" onClick={() => router.push('/agenzie')}>
+            Gestisci le agenzie
+          </Button>
+        </div>
+      ) : null}
       <div className="mt-6">
         <Button
           variant="ghost"

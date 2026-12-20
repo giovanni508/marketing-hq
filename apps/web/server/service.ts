@@ -3,6 +3,7 @@ import {
   AGENT_CATALOG,
   type AgentCatalogEntry,
   type AgentLaunchResult,
+  buildWorkspaceCatalog,
   type ChatChannelKey,
   type ChatMessage,
   ChatMessageRejected,
@@ -16,6 +17,7 @@ import {
   checkDraftSemantics,
   DEVICE_ONLINE_SECONDS,
   Device,
+  DICTATION_MAX_SECONDS,
   type Draft,
   decideDraft,
   Feedback,
@@ -29,8 +31,9 @@ import {
   type MemberRole,
   MemoryEntry,
   makeEvent,
+  type NewClientInput,
+  type NewWorkspaceInput,
   PRESENCE_ONLINE_SECONDS,
-  parseDriveFolderUrl,
   type Run,
   RunEvent,
   RunnerRefusal,
@@ -40,17 +43,17 @@ import {
   type TelegramGroupRow,
   type TelegramIssuedCode,
   updateDraftPayload as updateDraftPayloadCore,
+  type Workspace,
   type WorkspaceSettings,
 } from '@hq/core';
 import { costsSpendPolicy, listinoSpendPricer } from '@hq/costs';
-import { f } from '@hq/db';
-import type { PgGateway } from '@hq/db/pglite';
-import { ensureClientFolderStructure, resolveClientRootFolder } from '@hq/drive';
+import { f, type Gateway } from '@hq/db/supabase';
 import { automationDefault, automationsOf, optionsFor, pruneOptions } from '../src/data/agent-manifests.ts';
 import { CONNECTOR_META, connectorName, DEMO_REACH } from '../src/data/connectors-meta.ts';
 import { nextCronRun } from '../src/data/cron.ts';
 import type { Topic } from '../src/data/source.ts';
 import {
+  type AgencySummary,
   type AgentAnimState,
   type AgentConnectorNeed,
   type AgentDetail,
@@ -77,13 +80,17 @@ import {
   jobIdOfQueuedRun,
   type LearningSnapshot,
   type Light,
+  type NewAgencyInput,
+  type NewAgencyResult,
   type Order,
   type OrderReply,
+  type PlatformAuditEntry,
   queuedRunId,
   type RunView,
   type Session,
   type SkillComputerView,
   type SkillsSnapshot,
+  type SuspendedAgency,
   type TeamSnapshot,
   type TelegramCodeView,
   type TelegramGroupView,
@@ -96,11 +103,12 @@ import {
   type WorkspaceMembership,
 } from '../src/data/types.ts';
 import { validateOptions } from '../src/lib/options.ts';
+import * as agencies from './agencies.ts';
+import { appUrlFromEnv } from './app-url.ts';
 import { cancelDictation, dictationAvailability, pollDictation, startDictation } from './dictation.ts';
 import { isRpcMethod, parseRpcArgs, type RpcMethod } from './rpc-args.ts';
-import type { Runtime } from './runtime.ts';
+import type { ServiceRuntime } from './service-runtime.ts';
 import type { SimPhone } from './telegram/sim-phone.ts';
-import { transcriberIsOnline } from './telegram/sim-phone.ts';
 import { camelRow, numerics, parseRows, toDataError } from './util.ts';
 
 const PRICE_EUR_PER_MTOK: Record<'opus' | 'sonnet' | 'haiku', [number, number]> = {
@@ -139,27 +147,40 @@ interface Ctx {
 
 type ConnectorStatuses = Awaited<ReturnType<HqStore['collaboration']['listConnectorStatus']>>;
 
+/** Identità dal token di Supabase Auth (verificato dal server): non è un dato scelto dal browser. */
+export interface SessionIdentity {
+  email: string;
+  name?: string | null;
+  avatarColor?: string | null;
+}
+
 /**
  * Il lato server di `BackendDataSource`: lo stesso insieme di metodi di `DataSource`, ma sulle
  * letture e sulle scritture vere del DataStore. Ogni istanza lavora **come una persona** (`asUser`): le RLS e i
  * trigger di guardia del database valgono davvero. La service role resta nel runtime (worker, esecuzioni).
  */
 export class BackendService {
-  private readonly rt: Runtime;
+  private readonly rt: ServiceRuntime;
   private readonly userId: string | null;
   private readonly store: HqStore;
-  private readonly userGw: PgGateway | null;
+  private readonly userGw: Gateway | null;
+  private readonly identity: SessionIdentity | null;
 
-  constructor(rt: Runtime, userId: string | null) {
+  /**
+   * `identity`: chi è la persona secondo Supabase Auth (email verificata e nome del profilo, dal JWT). Serve a chi non
+   * è ancora membro di nessun workspace: senza una riga in `members` la sessione si descrive con questi dati.
+   */
+  constructor(rt: ServiceRuntime, userId: string | null, identity: SessionIdentity | null = null) {
     this.rt = rt;
     this.userId = userId;
+    this.identity = identity;
     this.store = userId ? rt.userStore(userId) : (null as unknown as HqStore);
-    // `rt.gateway(null)` è il ruolo service: senza una persona non si legge né si scrive nulla
+    // mai un gateway di servizio: senza una persona non si legge né si scrive nulla
     this.userGw = userId ? rt.gateway(userId) : null;
   }
 
   /** Gateway SQL **come la persona** (RLS): senza sessione rifiuta, non ripiega mai sul ruolo service. */
-  private get gw(): PgGateway {
+  private get gw(): Gateway {
     if (!this.userGw) throw new DataError('forbidden', 'Accedi per continuare.');
     return this.userGw;
   }
@@ -182,7 +203,7 @@ export class BackendService {
     return this.userId;
   }
   private emit(ws: Id, ...topics: Topic[]) {
-    this.rt.hub.topics(ws, ...topics);
+    this.rt.notify.topics(ws, ...topics);
   }
 
   private async ctx(ws: Id): Promise<Ctx> {
@@ -235,38 +256,71 @@ export class BackendService {
   // ------------------------------------------------------------ sessione
   async getSession(): Promise<Session | null> {
     if (!this.userId) return null;
-    const rows = await this.rt.gateway(null).select('members', {
-      where: [f.eq('user_id', this.userId)],
-      limit: 1,
-    });
+    // alla prima visita (e a ogni accesso) la persona entra nei workspace che hanno invitato la sua email verificata
+    try {
+      await this.store.workspaces.acceptMyInvites();
+    } catch (e) {
+      console.warn('[hq] inviti non letti:', toDataError(e).message);
+    }
+    const rows = await this.gw.select('members', { where: [f.eq('user_id', this.userId)], limit: 1 });
     const m = rows[0];
-    if (!m) return null;
-    return {
+    const platformAdmin = await this.gw
+      .rpc('am_i_platform_admin', {}, 'scalar')
+      .then((v) => v === true)
+      .catch(() => false);
+    const base = {
       userId: this.userId,
-      displayName: m.display_name as string,
-      email: m.email as string,
-      avatarColor: (m.avatar_color as string | null) ?? null,
-      // questo servizio È il simulatore (PGlite, bot e telefono finti): un servizio su Supabase manda false
-      simulated: true,
+      // questo servizio è il simulatore (PGlite, bot e telefono finti) oppure un servizio su Supabase: lo dice il runtime
+      simulated: this.rt.simulated,
+      platformAdmin,
+    };
+    if (m)
+      return {
+        ...base,
+        displayName: m.display_name as string,
+        email: m.email as string,
+        avatarColor: (m.avatar_color as string | null) ?? null,
+      };
+    // nessuna riga in `members`: né invitata né membro. Resta una sessione valida (serve a dire "chiedi al Capo
+    // di invitarti" con l'email con cui è entrata), senza nessun workspace
+    if (!this.identity) return null;
+    const email = this.identity.email.trim().toLowerCase();
+    return {
+      ...base,
+      displayName: this.identity.name?.trim() || email.split('@')[0] || email,
+      email,
+      avatarColor: this.identity.avatarColor ?? null,
     };
   }
 
-  /** Accesso simulato: l'email deve essere quella di un membro del seed. Nessuna password, nessun invio. */
+  /** Le mie agenzie sospese dal gestore della piattaforma, con il motivo (RPC `my_suspended_workspaces`). */
+  async listSuspendedAgencies(): Promise<SuspendedAgency[]> {
+    this.me();
+    try {
+      const rows = (await this.gw.rpc('my_suspended_workspaces', {}, 'rows')) as Record<string, unknown>[];
+      return rows.map((r) => ({
+        id: r.id as string,
+        name: r.name as string,
+        suspendedAt: r.suspended_at == null ? null : String(r.suspended_at),
+        reason: (r.suspended_reason as string | null) ?? null,
+      }));
+    } catch {
+      return [];
+    }
+  }
+
+  /** Accesso della demo: l'email deve essere quella di un membro del seed. Nessuna password, nessun invio. */
   async signIn(input: { method: 'magic-link' | 'google'; email: string }): Promise<Session> {
-    const email = input.email.trim().toLowerCase();
-    const rows = await this.rt.gateway(null).select('members', { where: [f.eq('email', email)], limit: 1 });
-    const m = rows[0];
+    // in produzione si entra da `/auth/*` (Google o link via email), mai da qui: un'identità scelta dal browser non esiste
+    if (!this.rt.simulated || !this.rt.demoSignIn)
+      throw new DataError('blocked', 'Accedi con Google o con il link via email.');
+    const m = await this.rt.demoSignIn(input.email.trim().toLowerCase());
     if (!m)
       throw new DataError(
         'not_found',
         'Questa email non è stata invitata. Chiedi al Capo di invitarti nel workspace.',
       );
-    return {
-      userId: m.user_id as string,
-      displayName: m.display_name as string,
-      email: m.email as string,
-      avatarColor: (m.avatar_color as string | null) ?? null,
-    };
+    return m;
   }
 
   async listMemberships(): Promise<WorkspaceMembership[]> {
@@ -475,19 +529,31 @@ export class BackendService {
   // --- dettatura degli ordini (microfono della casella ordini): logica in ./dictation.ts ---
   async getDictationStatus(ws: Id): Promise<DictationAvailability> {
     const c = await this.ctx(ws);
-    return dictationAvailability(this.rt, this.me(), ws, c.role);
+    const d = this.rt.dictation;
+    if (!d)
+      return {
+        state: 'off',
+        reason: 'La dettatura non è ancora attiva su questa installazione: scrivi l’ordine.',
+        maxSeconds: DICTATION_MAX_SECONDS,
+      };
+    return dictationAvailability(d, this.me(), ws, c.role);
+  }
+  private dictation() {
+    if (!this.rt.dictation)
+      throw new DataError('blocked', 'La dettatura non è ancora attiva su questa installazione.');
+    return this.rt.dictation;
   }
   async startDictation(ws: Id, input: DictationInput): Promise<DictationStart> {
     const c = await this.ctx(ws);
-    return startDictation(this.rt, this.me(), ws, c.role, input);
+    return startDictation(this.dictation(), this.me(), ws, c.role, input);
   }
   async pollDictation(ws: Id, id: Id): Promise<DictationPoll> {
     await this.ctx(ws);
-    return pollDictation(this.rt, this.me(), id);
+    return pollDictation(this.dictation(), this.me(), id);
   }
   async cancelDictation(ws: Id, id: Id): Promise<void> {
     await this.ctx(ws);
-    await cancelDictation(this.rt, this.me(), id);
+    await cancelDictation(this.dictation(), this.me(), id);
   }
 
   /** Ordine scritto nella consolle: a Nick Fury; finché Fury è "in arrivo" lo smista una regola semplice. */
@@ -767,26 +833,12 @@ export class BackendService {
     return this.setClientAutomation(ws, clientId, slug, automationId, enabled);
   }
 
-  /** Nel Drive simulato si può incollare il link di una cartella già esistente oppure scrivere un nome: la cartella si crea. */
+  /** Salva la cartella radice del cliente: il link (in produzione) o, nel Drive simulato, anche un nome (la cartella si crea). */
   async linkDriveFolder(ws: Id, clientId: Id, input: string): Promise<void> {
     const c = await this.ctx(ws);
     if (!(c.role === 'capo' || (c.role !== 'viewer' && this.assigned(c, clientId))))
       throw new DataError('forbidden', 'Questo cliente non è assegnato a te.');
-    const raw = input.trim();
-    const isLink = parseDriveFolderUrl(raw) != null || /^simdrive_/.test(raw);
-    let folder: Awaited<ReturnType<typeof resolveClientRootFolder>>;
-    if (!isLink && raw.length > 0 && !/[\\/:]/.test(raw)) folder = await this.rt.drive.createSharedRoot(raw);
-    else {
-      if (!isLink)
-        throw new DataError(
-          'invalid',
-          'Il link non sembra quello di una cartella Drive: deve contenere "/folders/" e l’id.',
-        );
-      folder = await resolveClientRootFolder(this.rt.drive, raw);
-      // la radice del Drive simulato non è la cartella di un cliente (la struttura finirebbe in cima al Drive)
-      if (folder.id === this.rt.drive.idForPath(''))
-        throw new DataError('invalid', 'Scegli la cartella del cliente, non la radice del Drive.');
-    }
+    const folder = await this.rt.resolveDriveRoot(input.trim());
     await this.store.clients.upsertDriveFolders([
       { workspaceId: ws, clientId, driveFolderId: folder.id, logicalPath: '', url: folder.url, isRoot: true },
     ]);
@@ -801,6 +853,7 @@ export class BackendService {
     this.emit(ws, 'clients', 'activity');
   }
 
+  /** Sottocartelle del template: subito nel Drive simulato; in produzione un job per un computer con Drive. */
   async createDriveStructure(ws: Id, clientId: Id): Promise<void> {
     const c = await this.ctx(ws);
     if (!(c.role === 'capo' || (c.role !== 'viewer' && this.assigned(c, clientId))))
@@ -808,18 +861,62 @@ export class BackendService {
     const folders = await this.store.clients.listDriveFolders(clientId);
     const root = folders.find((x) => x.isRoot);
     if (!root) throw new DataError('invalid', 'Collega prima la cartella Drive del cliente.');
-    const settings = await this.store.workspaces.getSettings(ws);
-    await ensureClientFolderStructure(
-      { drive: this.rt.drive, store: this.store.clients },
-      {
-        workspaceId: ws,
-        clientId,
-        rootFolderId: root.driveFolderId,
-        template: settings.folderTemplate,
-        actor: { type: 'person', userId: this.me() },
-      },
-    );
-    this.emit(ws, 'clients');
+    await this.rt.driveStructure({
+      workspaceId: ws,
+      clientId,
+      rootFolderId: root.driveFolderId,
+      userId: this.me(),
+    });
+    this.emit(ws, 'clients', 'runs');
+  }
+
+  /**
+   * "Nuovo cliente" (decisione 221): una RPC sola, uguale in simulazione e in produzione. Il link Drive si salva
+   * dalla RPC in produzione; nel Drive simulato (dove si può scrivere anche un nome) si risolve prima e si salva dopo.
+   */
+  async createClient(ws: Id, input: Omit<NewClientInput, 'workspaceId'>): Promise<Client> {
+    const c = await this.ctx(ws);
+    if (c.role !== 'capo' && c.role !== 'manager')
+      throw new DataError('forbidden', 'Solo il Capo o un Manager creano un cliente.');
+    const { driveFolderUrl, ...rest } = input;
+    const drive = driveFolderUrl?.trim() || null;
+    // simulazione: se la cartella non si risolve, non si crea nemmeno il cliente
+    const simRoot = drive && this.rt.simulated ? await this.rt.resolveDriveRoot(drive) : null;
+    const client = await this.store.clients.createNew({
+      ...rest,
+      workspaceId: ws,
+      ...(drive && !this.rt.simulated ? { driveFolderUrl: drive } : {}),
+    });
+    if (simRoot)
+      await this.store.clients.upsertDriveFolders([
+        {
+          workspaceId: ws,
+          clientId: client.id,
+          driveFolderId: simRoot.id,
+          logicalPath: '',
+          url: simRoot.url,
+          isRoot: true,
+        },
+      ]);
+    if (drive) {
+      const root =
+        simRoot?.id ??
+        (await this.store.clients.listDriveFolders(client.id)).find((x) => x.isRoot)?.driveFolderId;
+      if (root)
+        try {
+          await this.rt.driveStructure({
+            workspaceId: ws,
+            clientId: client.id,
+            rootFolderId: root,
+            userId: this.me(),
+          });
+        } catch (err) {
+          // il cliente è creato: la struttura si può chiedere di nuovo dalla scheda
+          console.warn('[hq] struttura Drive non avviata:', toDataError(err).message);
+        }
+    }
+    this.emit(ws, 'clients', 'agents', 'activity', 'runs');
+    return client;
   }
 
   // ------------------------------------------------------------ Agenti
@@ -951,7 +1048,7 @@ export class BackendService {
       station,
       automations,
       optionsSchema: o.schema,
-      optionValues: this.rt.getOptions(ws, slug) ?? o.values,
+      optionValues: (await this.store.agents.getWorkspaceOptions(ws, slug)) ?? o.values,
       runs: runs.slice(0, 12),
       prompt: prompt
         ? { version: `v${prompt.version}`, updatedAt: prompt.createdAt, text: prompt.body }
@@ -976,9 +1073,10 @@ export class BackendService {
     const c = await this.ctx(ws);
     if (c.role === 'viewer')
       throw new DataError('forbidden', 'Il ruolo Viewer non può modificare le opzioni.');
-    // solo agenti del catalogo: lo slug diventa una chiave di `workspace/web-state.json`
+    // solo agenti del catalogo (le opzioni stanno in `agent_options`, per workspace)
     if (!catalogOf(slug)) throw new DataError('not_found', 'Agente non trovato.');
-    this.rt.setOptions(ws, slug, pruneOptions(optionsFor(slug).schema, values));
+    await this.store.agents.setWorkspaceOptions(ws, slug, pruneOptions(optionsFor(slug).schema, values));
+    this.emit(ws, 'agents');
   }
 
   async launchAgent(
@@ -1001,7 +1099,7 @@ export class BackendService {
     const blockers = this.launchBlockers(c, entry, input.clientId, toggleOn, needs);
     if (blockers.length) throw new DataError('blocked', blockers[0] as string);
     const opt = optionsFor(entry.slug);
-    const saved = this.rt.getOptions(ws, entry.slug) ?? opt.values;
+    const saved = (await this.store.agents.getWorkspaceOptions(ws, entry.slug)) ?? opt.values;
     const errs = Object.values(validateOptions(opt.schema, saved));
     if (errs.length) throw new DataError('invalid', `Opzioni non valide: ${errs[0]}`);
 
@@ -1066,7 +1164,7 @@ export class BackendService {
             : 'Le pubblicazioni le approva solo il Capo.';
       else reason = 'Il cliente non è assegnato a te.';
     }
-    const action = this.rt.registry.get(d.agentSlug)?.manifest.actions.find((a) => a.id === d.actionId);
+    const action = this.rt.manifests.get(d.agentSlug)?.manifest.actions.find((a) => a.id === d.actionId);
     const executionMode: NonNullable<DraftView['executionMode']> =
       d.level === 'draft' || d.level === 'read'
         ? 'none'
@@ -1170,7 +1268,7 @@ export class BackendService {
     // ribilanciamento) e pacchetto collegato, con il listino; il rifiuto passa sempre
     const decide = (input: Parameters<HqStore['drafts']['decide']>[1]) =>
       decideDraft(
-        { store: this.store, agents: this.rt.registry, spendPricer: listinoSpendPricer },
+        { store: this.store, agents: this.rt.manifests, spendPricer: listinoSpendPricer },
         draftId,
         input,
       );
@@ -1209,7 +1307,7 @@ export class BackendService {
     try {
       const ref = { draftId: d.id, runId: d.runId, agentSlug: d.agentSlug, clientId: d.clientId };
       const actor = { type: 'person', userId: me } as const;
-      await this.rt.bus.publish(
+      await this.rt.publish(
         d.status === 'rejected'
           ? makeEvent('draft.rejected', ws, actor, { ...ref, decidedBy: me, reason: d.decisionReason ?? '' })
           : makeEvent('draft.approved', ws, actor, { ...ref, decidedBy: me, edited: fb === 'edited' }),
@@ -1410,7 +1508,7 @@ export class BackendService {
     // schema, controlli di spesa e scrittura atomica sono del core; `expectedUpdatedAt` fa emergere "cambiata nel frattempo"
     // (l'updatedAt va letto prima del lock: il lock lo cambia)
     await updateDraftPayloadCore(
-      { store: this.store, agents: this.rt.registry, spendPricer: listinoSpendPricer },
+      { store: this.store, agents: this.rt.manifests, spendPricer: listinoSpendPricer },
       draftId,
       payload as Draft['payload'],
       { expectedUpdatedAt: expected ?? null },
@@ -1479,11 +1577,11 @@ export class BackendService {
       return;
     }
     const run = await this.store.runs.get(runId);
-    // il workspace va controllato: l'arresto in memoria (`rt.stopRun`) non passa dalle RLS
+    // il workspace va controllato: l'arresto in memoria (simulazione) non passa dalle RLS
     if (!run || run.workspaceId !== ws) throw new DataError('not_found', 'Run non trovata.');
     if (!canOperate(run.clientId)) throw new DataError('forbidden', 'Questo cliente non è assegnato a te.');
     if (run.status !== 'running') throw new DataError('conflict', 'La run non è più in corso.');
-    const stopped = this.rt.stopRun(runId);
+    const stopped = await this.rt.stopRun(run, this.me());
     if (!stopped)
       // run rimasta "in corso" dopo un riavvio del server: la si chiude a mano
       await this.store.runs.update(runId, { status: 'cancelled', finishedAt: new Date().toISOString() });
@@ -1573,7 +1671,7 @@ export class BackendService {
     await this.chatChannel(ws, channel);
     await this.rt.chatFor(this.me()).markRead(ws, channel, upToMessageId ?? null);
     // un "letto" cambia solo i contatori di chi legge: avvisa le sessioni della persona, non tutto il workspace
-    this.rt.hub.topicsFor(this.me(), ws, 'chatRead');
+    this.rt.notify.topicsFor(this.me(), ws, 'chatRead');
   }
 
   // ------------------------------------------------------------ Connessioni e costi
@@ -1636,6 +1734,30 @@ export class BackendService {
     if (!CONNECTOR_META.some((m) => m.id === id)) throw new DataError('not_found', 'Connettore non trovato.');
     const me = this.me();
     const dev = await this.myDevice(ws);
+    if (!this.rt.simulated) {
+      // in produzione la prova la fa il computer della persona (job `health_check`): la spia si aggiorna da sola
+      if (!dev)
+        throw new DataError(
+          'blocked',
+          'Nessun computer tuo è collegato a questo workspace: avvia `pnpm hq:computer` sul tuo computer e riprova.',
+        );
+      await this.store.jobs.enqueue({
+        workspaceId: ws,
+        kind: 'health_check',
+        source: 'manual',
+        payload: { connectorId: id },
+        requiredCapabilities: [],
+        targetDeviceId: dev.id,
+        targetUserId: me,
+        maxAttempts: 1,
+      });
+      this.emit(ws, 'runs');
+      const [all, settings] = await Promise.all([
+        this.store.collaboration.listConnectorStatus(ws),
+        this.store.workspaces.getSettings(ws),
+      ]);
+      return this.connectorView(id, c, all, settings);
+    }
     const own = (await this.store.collaboration.listConnectorStatus(ws, { userId: me })).find(
       (s) => s.connectorId === id,
     );
@@ -1810,8 +1932,20 @@ export class BackendService {
               now - new Date(p.lastSeenAt).getTime() < PRESENCE_ONLINE_SECONDS * 1000,
           ),
       })),
-      // gli inviti passano da Supabase Auth: in modalità simulata non ci sono inviti in sospeso
-      invites: [],
+      // gli inviti li vede solo il Capo (RLS); quelli già accettati non servono più
+      invites:
+        c.role === 'capo'
+          ? (await this.store.workspaces.listInvites(ws))
+              .filter((i) => !i.acceptedAt)
+              .map((i) => ({
+                id: i.id,
+                email: i.email,
+                role: i.role,
+                displayName: i.displayName,
+                createdAt: i.createdAt,
+                expiresAt: i.expiresAt,
+              }))
+          : [],
       settings,
       devices,
       clients: clients.map((x) => ({ id: x.id, name: x.name })),
@@ -1826,12 +1960,30 @@ export class BackendService {
     return c;
   }
 
-  async inviteMember(ws: Id, _email: string, _role: MemberRole): Promise<void> {
+  /** Il Capo invita un'email (decisione 219): nessuna email parte da HQ, la persona entra con Google o con il link. */
+  async inviteMember(ws: Id, email: string, role: MemberRole, displayName?: string | null): Promise<void> {
     await this.requireCapo(ws);
-    throw new DataError(
-      'blocked',
-      'Gli inviti passano da Supabase Auth: in modalità simulata il team è quello del seed demo.',
-    );
+    await this.store.workspaces.invite({
+      workspaceId: ws,
+      email: email.trim().toLowerCase(),
+      role,
+      displayName: displayName?.trim() || null,
+    });
+    this.emit(ws, 'settings');
+  }
+
+  async revokeInvite(ws: Id, inviteId: Id): Promise<void> {
+    await this.requireCapo(ws);
+    if (!(await this.store.workspaces.listInvites(ws)).some((i) => i.id === inviteId))
+      throw new DataError('not_found', 'Invito non trovato.');
+    await this.store.workspaces.revokeInvite(inviteId);
+    this.emit(ws, 'settings');
+  }
+
+  /** Nuova agenzia: la crea solo il gestore della piattaforma (la RPC lo verifica); chi crea ne diventa Capo. */
+  async createWorkspace(input: NewWorkspaceInput): Promise<Workspace> {
+    this.me();
+    return this.store.workspaces.create({ ...input, catalog: buildWorkspaceCatalog() });
   }
 
   async setMemberRole(ws: Id, userId: Id, role: MemberRole): Promise<void> {
@@ -1881,6 +2033,12 @@ export class BackendService {
   // `./telegram/` e agisce COME la persona passando da qui (`orderForTelegram`, `decideDraft`).
 
   private tg() {
+    // il bot gira solo sul processo che lo ospita (simulazione, o bot vero sul computer): su Vercel non c'è (§11)
+    if (!this.rt.telegram)
+      throw new DataError(
+        'blocked',
+        'Telegram non è ancora attivo su questa installazione: il bot arriverà con le Edge Function.',
+      );
     return this.rt.telegram;
   }
   private tgRepo() {
@@ -1927,6 +2085,15 @@ export class BackendService {
 
   async getMyTelegramLink(ws: Id): Promise<TelegramLinkView> {
     const c = await this.ctx(ws);
+    if (!this.rt.telegram)
+      return {
+        linked: false,
+        telegramUsername: null,
+        telegramFirstName: null,
+        linkedAt: null,
+        botUsername: null,
+        canLink: false,
+      };
     const link = await this.tgRepo().getMyLink(ws);
     return {
       linked: link !== null,
@@ -1959,6 +2126,7 @@ export class BackendService {
 
   async listTelegramLinks(ws: Id): Promise<TelegramMemberLinkView[]> {
     const c = await this.ctx(ws);
+    if (!this.rt.telegram) return [];
     const links = await this.tgRepo().listLinks(ws);
     return links.map((l) => ({
       userId: l.userId,
@@ -1987,6 +2155,7 @@ export class BackendService {
 
   async listTelegramGroups(ws: Id, clientId?: Id | null): Promise<TelegramGroupView[]> {
     const c = await this.ctx(ws);
+    if (!this.rt.telegram) return [];
     const rows = await this.tgRepo().listGroups(ws, { clientId: clientId ?? null });
     return rows.map((g) => this.groupView(g, c));
   }
@@ -2096,6 +2265,14 @@ export class BackendService {
     return phone;
   }
 
+  /** Un computer del workspace dichiara `transcriber` ed è stato visto da meno di 2 minuti. */
+  private async transcriberOnline(ws: Id): Promise<boolean> {
+    const fresh = Date.now() - 120_000;
+    return (await this.devices(ws)).some(
+      (d) => d.capabilities.includes('transcriber') && new Date(d.lastSeenAt).getTime() > fresh,
+    );
+  }
+
   async getTelegramPhone(ws: Id, asUserId?: Id): Promise<TelegramPhoneSnapshot> {
     const uid = await this.phoneUser(ws, asUserId);
     const real = this.tg().real?.status();
@@ -2104,7 +2281,7 @@ export class BackendService {
         botUsername: real.botUsername ?? '',
         me: { telegramUserId: 0, firstName: '' },
         chats: [],
-        transcriberOnline: await transcriberIsOnline(this.rt.gateway(null), ws, new Date()),
+        transcriberOnline: await this.transcriberOnline(ws),
         realBot: real,
       };
     return this.phone().snapshot(ws, uid);
@@ -2220,6 +2397,12 @@ export class BackendService {
     file: { name: string; mimeType: string; base64: string },
   ): Promise<void> {
     await this.ctx(ws);
+    const uploads = this.rt.importUploads;
+    if (!uploads)
+      throw new DataError(
+        'blocked',
+        'In produzione i file si caricano direttamente nel bucket privato dal browser, non da qui.',
+      );
     const imp = await this.store.imports.get(importId);
     if (!imp || imp.workspaceId !== ws) throw new DataError('not_found', 'Import non trovato.');
     if (imp.createdBy !== this.userId || imp.status !== 'uploading')
@@ -2236,10 +2419,10 @@ export class BackendService {
         'invalid',
         'In simulazione i file sono al massimo 2 MB (in produzione 50 MB per file).',
       );
-    const have = await this.rt.importBucket.list(ws, importId);
+    const have = await uploads.list(ws, importId);
     if (have.reduce((n, f) => n + f.size, 0) + bytes.length > 300 * 1024 * 1024)
       throw new DataError('invalid', 'Oltre 300 MB per import: dividi in più import.');
-    this.rt.importBucket.put(ws, importId, name, bytes, file.mimeType || null);
+    uploads.put(ws, importId, name, bytes, file.mimeType || null);
   }
 
   async startImport(ws: Id, importId: Id): Promise<ClientImport> {
@@ -2253,11 +2436,12 @@ export class BackendService {
     await this.ctx(ws);
     const imp = await this.store.imports.cancel(importId);
     // annullato prima di partire: i file caricati non devono restare
-    if (imp.status === 'cancelled')
-      await this.rt.importBucket.remove(
+    const uploads = this.rt.importUploads;
+    if (imp.status === 'cancelled' && uploads)
+      await uploads.remove(
         ws,
         importId,
-        (await this.rt.importBucket.list(ws, importId)).map((f) => f.name),
+        (await uploads.list(ws, importId)).map((f) => f.name),
       );
     this.emit(ws, 'imports');
     return imp;
@@ -2284,7 +2468,7 @@ export class BackendService {
     }));
     const usedBy: Record<string, string[]> = {};
     for (const entry of AGENT_CATALOG)
-      for (const skill of this.rt.registry.get(entry.slug)?.manifest.skills ?? []) {
+      for (const skill of this.rt.manifests.get(entry.slug)?.manifest.skills ?? []) {
         const list = usedBy[skill] ?? [];
         list.push(entry.name);
         usedBy[skill] = list;
@@ -2296,5 +2480,40 @@ export class BackendService {
       )
       .map(([skill, agents]) => ({ skill, agents }));
     return { computers, usedBy, missing };
+  }
+
+  // ------------------------------------------------------------ agenzie (super admin di piattaforma, agencies.ts)
+  listAgencies(): Promise<AgencySummary[]> {
+    return agencies.listAgencies(this.gw);
+  }
+  async createAgency(input: NewAgencyInput): Promise<NewAgencyResult> {
+    const out = await agencies.createAgency(this.gw, input, {
+      displayName: await this.agencyAdminName(),
+      appUrl: appUrlFromEnv(process.env),
+      // in simulazione il mailer è finto; in produzione l'email parte dall'Edge Function (non ancora: testo da copiare)
+      mailer: this.rt.simulated ? agencies.simulatedMailer : agencies.noMailer,
+    });
+    return out;
+  }
+  async setAgencyStatus(ws: Id, status: 'active' | 'suspended', reason: string | null): Promise<void> {
+    await agencies.setAgencyStatus(this.gw, ws, status, reason);
+    this.emit(ws, 'activity', 'settings');
+  }
+  async joinAgency(ws: Id, role: MemberRole): Promise<void> {
+    await agencies.joinAgency(this.gw, ws, role, await this.agencyAdminName());
+    this.emit(ws, 'activity', 'presence', 'settings');
+  }
+  async leaveAgency(ws: Id): Promise<void> {
+    await agencies.leaveAgency(this.gw, ws);
+    this.emit(ws, 'activity', 'presence', 'settings');
+  }
+  listPlatformAudit(): Promise<PlatformAuditEntry[]> {
+    return agencies.listPlatformAudit(this.gw);
+  }
+  /** Il nome con cui il super admin compare nelle agenzie: quello di una sua membership, altrimenti l'indirizzo email. */
+  private async agencyAdminName(): Promise<string> {
+    const rows = await this.gw.select('members', { where: [f.eq('user_id', this.me())], limit: 1 });
+    const name = rows[0]?.display_name;
+    return typeof name === 'string' && name ? name : 'Gestore della piattaforma';
   }
 }

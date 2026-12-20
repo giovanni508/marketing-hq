@@ -1,0 +1,167 @@
+import { DEMO_USER_IDS, type HqEvent, PILOT_CLIENT_ID, type Run, WORKSPACE_IDS } from '@hq/core';
+import { PgGateway } from '@hq/db/pglite';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { openSimDb, type SimDb } from '../sim-db.ts';
+import { prodConfigFromEnv } from './config.ts';
+import { loadPackagedManifests } from './manifests.ts';
+import { SupabaseServiceRuntime } from './supabase-runtime.ts';
+import { APP_URL, FAKE_ANON, FAKE_URL, fakePostgrest, jwt } from './test-support.ts';
+
+const WS = WORKSPACE_IDS.salesProcess;
+const U = DEMO_USER_IDS;
+const config = { url: FAKE_URL, anonKey: FAKE_ANON, appUrl: APP_URL };
+
+describe('SupabaseServiceRuntime (una per richiesta, come la persona)', () => {
+  let sim: SimDb;
+  const calls: { url: string; init?: RequestInit }[] = [];
+  const make = (uid: string, token: string | null = 'token-persona') =>
+    new SupabaseServiceRuntime({
+      config,
+      client: fakePostgrest(new PgGateway(sim.db, uid), sim.db),
+      accessToken: token,
+      fetch: async (url, init) => {
+        calls.push({ url: String(url), ...(init ? { init } : {}) });
+        return new Response('{}', { status: 200 });
+      },
+    });
+
+  beforeAll(async () => {
+    sim = await openSimDb(null);
+  }, 120_000);
+  afterAll(async () => {
+    await sim.db.close();
+  });
+
+  it('non parte con la service role', () => {
+    for (const key of [jwt({ role: 'service_role' }), 'sb_secret_x'])
+      expect(
+        () =>
+          new SupabaseServiceRuntime({
+            config: { ...config, anonKey: key },
+            client: fakePostgrest(new PgGateway(sim.db, U.giovanni), sim.db),
+            accessToken: null,
+          }),
+      ).toThrow(/service role/i);
+  });
+
+  it('è il servizio vero: non simulato, senza bot, dettatura né azioni eseguite dal server', async () => {
+    const rt = make(U.giovanni);
+    expect(rt.simulated).toBe(false);
+    expect(rt.telegram).toBeUndefined();
+    expect(rt.dictation).toBeUndefined();
+    expect(rt.hasHandler()).toBe(false);
+    await expect(rt.executeDraft()).rejects.toThrow(/computer/);
+  });
+
+  it('i manifest impacchettati nel deploy bastano a lanciare e a decidere (nessun disco di agents/)', () => {
+    const m = loadPackagedManifests();
+    expect(m.size).toBeGreaterThanOrEqual(15);
+    expect(m.get('clark-kent')?.manifest.id).toBe('clark-kent');
+    expect(m.get('inesistente')).toBeUndefined();
+    // un manifest rovinato si scarta senza fermare gli altri
+    const some = loadPackagedManifests({ rotto: { id: 'rotto' } });
+    expect(some.size).toBe(0);
+  });
+
+  it('un evento nato su Vercel va sul canale privato hq:<ws> con il JWT della persona, mai con altre chiavi', async () => {
+    const rt = make(U.giovanni, 'jwt-della-persona');
+    const e = { type: 'draft.approved', workspaceId: WS } as unknown as HqEvent;
+    await rt.publish(e);
+    const c = calls.at(-1);
+    expect(c?.url).toBe(`${FAKE_URL}/realtime/v1/api/broadcast`);
+    const h = c?.init?.headers as Record<string, string>;
+    expect(h.authorization).toBe('Bearer jwt-della-persona');
+    expect(h.apikey).toBe(FAKE_ANON);
+    expect(JSON.parse(c?.init?.body as string).messages[0]).toMatchObject({
+      topic: `hq:${WS}`,
+      event: 'hq-event',
+      private: true,
+    });
+    // senza sessione non trasmette nulla; un errore di rete non rompe la scrittura già fatta
+    const n = calls.length;
+    await make(U.giovanni, null).publish(e);
+    expect(calls.length).toBe(n);
+    const broken = new SupabaseServiceRuntime({
+      config,
+      client: fakePostgrest(new PgGateway(sim.db, U.giovanni), sim.db),
+      accessToken: 't',
+      fetch: async () => {
+        throw new Error('rete giù');
+      },
+    });
+    await expect(broken.publish(e)).resolves.toBeUndefined();
+  });
+
+  it('driveStructure: un solo job drive_sync per cliente, con la capacità google-drive', async () => {
+    const rt = make(U.giovanni);
+    const input = {
+      workspaceId: WS,
+      clientId: PILOT_CLIENT_ID,
+      rootFolderId: 'abcdefghij1',
+      userId: U.giovanni,
+    };
+    const a = await rt.driveStructure(input);
+    const b = await rt.driveStructure(input);
+    expect(a.mode).toBe('queued');
+    expect(b).toEqual(a);
+    const q = await sim.db.pg.query(
+      `select required_capabilities from public.job_queue where kind = 'drive_sync' and client_id = $1`,
+      [PILOT_CLIENT_ID],
+    );
+    expect(q.rows).toEqual([{ required_capabilities: ['google-drive'] }]);
+  });
+
+  it('stopRun annulla il job della run (il computer lo vede con heartbeat_jobs); già concluso = false', async () => {
+    const job = (
+      await sim.db.pg.query<{ id: string }>(
+        `insert into public.job_queue (workspace_id, kind, source, status, payload, created_by, client_id)
+         values ($1, 'agent_run', 'manual', 'running', '{}', $2, $3) returning id`,
+        [WS, U.giovanni, PILOT_CLIENT_ID],
+      )
+    ).rows[0]?.id as string;
+    const rt = make(U.giovanni);
+    expect(await rt.stopRun({ jobId: job } as Run, U.giovanni)).toBe(true);
+    const st = await sim.db.pg.query<{ status: string }>(
+      `select status from public.job_queue where id = $1`,
+      [job],
+    );
+    expect(st.rows[0]?.status).toBe('cancelled');
+    expect(await rt.stopRun({ jobId: job } as Run, U.giovanni)).toBe(false);
+    expect(await rt.stopRun({ jobId: null } as Run, U.giovanni)).toBe(false);
+  });
+
+  it('resolveDriveRoot: solo link https di una cartella Drive', async () => {
+    const rt = make(U.giovanni);
+    expect(
+      await rt.resolveDriveRoot('https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOp?usp=sharing'),
+    ).toMatchObject({
+      id: '1AbCdEfGhIjKlMnOp',
+    });
+    for (const bad of [
+      'Nome',
+      'http://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOp',
+      'https://esempio.example/x',
+    ])
+      await expect(rt.resolveDriveRoot(bad)).rejects.toThrow(/cartella Drive/);
+  });
+
+  it('config: HQ_APP_URL e indirizzi validati', () => {
+    expect(
+      prodConfigFromEnv({
+        NEXT_PUBLIC_SUPABASE_URL: FAKE_URL,
+        NEXT_PUBLIC_SUPABASE_ANON_KEY: FAKE_ANON,
+        HQ_APP_URL: 'https://hq.example.app/',
+      }),
+    ).toMatchObject({
+      ok: true,
+      config: { appUrl: 'https://hq.example.app' },
+    });
+    expect(
+      prodConfigFromEnv({
+        NEXT_PUBLIC_SUPABASE_URL: FAKE_URL,
+        NEXT_PUBLIC_SUPABASE_ANON_KEY: FAKE_ANON,
+        HQ_APP_URL: 'http://hq.example.app',
+      }).ok,
+    ).toBe(false);
+  });
+});

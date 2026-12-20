@@ -1,4 +1,5 @@
 import { DataError } from '../src/data/types.ts';
+import { foreignRequest, json } from './http.ts';
 import { pushAction } from './push/actions.ts';
 import { getRuntime, isSimulatedMode, type Runtime } from './runtime.ts';
 import { BackendService } from './service.ts';
@@ -37,12 +38,6 @@ const cookieHeader = (value: string | null): string =>
     ? `${COOKIE}=${encodeURIComponent(value)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${60 * 60 * 24 * 30}`
     : `${COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
 
-const json = (body: unknown, init: ResponseInit = {}): Response =>
-  new Response(JSON.stringify(body), {
-    ...init,
-    headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...(init.headers ?? {}) },
-  });
-
 const notSimulated = (): Response =>
   json(
     {
@@ -53,27 +48,6 @@ const notSimulated = (): Response =>
     },
     { status: 503 },
   );
-
-/**
- * Le chiamate arrivano solo da `BackendDataSource` (stessa origine, JSON). Un modulo HTML di un altro sito non
- * può mandare `application/json` senza preflight CORS, e un'origine diversa dichiarata si rifiuta.
- */
-function foreignRequest(req: Request): string | null {
-  const type = (req.headers.get('content-type') ?? '').split(';')[0]?.trim().toLowerCase();
-  if (type !== 'application/json') return 'la richiesta deve essere JSON';
-  const origin = req.headers.get('origin');
-  if (origin) {
-    let host: string | null = null;
-    try {
-      host = new URL(origin).host;
-    } catch {
-      /* origine non leggibile */
-    }
-    const allowed = [req.headers.get('host'), req.headers.get('x-forwarded-host'), new URL(req.url).host];
-    if (!host || !allowed.includes(host)) return 'origine non ammessa';
-  }
-  return null;
-}
 
 export async function handleRpc(req: Request): Promise<Response> {
   if (!isSimulatedMode()) return notSimulated();

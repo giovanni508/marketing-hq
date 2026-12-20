@@ -77,3 +77,56 @@ export function assessWrite(input: {
     );
   return { ...base, proven: true, unverified: false, note: null };
 }
+
+/**
+ * Esito di una bozza eseguita nel browser (decisione 261): provata solo se TUTTI i passi del piano sono stati ammessi
+ * dalla guardia e sono riusciti. Con passi con effetti (tutto tranne `open`) già avvenuti o dall'esito ignoto, un
+ * piano interrotto (pagina diversa, errore, Stop) è "da verificare": nessun nuovo tentativo automatico. Se si è
+ * fermato prima di qualunque effetto, non è stata eseguita e si può ritentare.
+ */
+export function assessBrowserPlan(input: {
+  log: readonly GuardLogEntry[];
+  verdicts: ReadonlyMap<string, ToolResultVerdict>;
+  /** Tipi dei passi del piano, nell'ordine. */
+  stepKinds: readonly string[];
+}): WriteAssessment {
+  const allowed = input.log.filter(
+    (e) =>
+      e.event === 'pre_tool_use' &&
+      e.decision === 'allow' &&
+      e.browserStep !== undefined &&
+      e.toolUseId !== undefined,
+  );
+  const done = new Map<number, 'ok' | 'error' | 'unknown'>();
+  for (const e of allowed) {
+    const v = input.verdicts.get(e.toolUseId as string);
+    done.set(
+      e.browserStep as number,
+      !v ? 'unknown' : v.kind === 'ok' ? 'ok' : v.kind === 'error' ? 'error' : 'error',
+    );
+  }
+  const total = input.stepKinds.length;
+  const okCount = [...done.values()].filter((v) => v === 'ok').length;
+  const first = allowed[0]?.toolUseId ?? null;
+  const base = { authorized: allowed.length > 0, toolUseId: first };
+  if (okCount === total && total > 0) return { ...base, proven: true, unverified: false, note: null };
+  const effectful = [...done.entries()].filter(([i, v]) => input.stepKinds[i] !== 'open' && v !== 'error');
+  const stop = input.log.find(
+    (e) =>
+      e.event === 'pre_tool_use' && e.decision === 'deny' && /pagina diversa dal piano/.test(e.reason ?? ''),
+  );
+  const progress = `${okCount} passi su ${total} riusciti${stop ? `, poi ${stop.reason}` : ''}`;
+  if (effectful.length > 0)
+    return {
+      ...base,
+      proven: false,
+      unverified: true,
+      note: `il piano nel browser si è interrotto con passi con effetti già eseguiti o dall'esito ignoto (${progress}): controlla sul sito cosa è avvenuto`,
+    };
+  return {
+    ...base,
+    proven: false,
+    unverified: false,
+    note: `non eseguita: nessun passo con effetti (${progress})`,
+  };
+}

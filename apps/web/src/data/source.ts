@@ -11,9 +11,13 @@ import type {
   Lesson,
   MemberRole,
   MemoryEntry,
+  NewClientInput,
+  NewWorkspaceInput,
+  Workspace,
   WorkspaceSettings,
 } from '@hq/core/browser';
 import type {
+  AgencySummary,
   AgentDetail,
   CaveSnapshot,
   ChatChannelView,
@@ -32,12 +36,17 @@ import type {
   Id,
   ImportUploadFile,
   LearningSnapshot,
+  NewAgencyInput,
+  NewAgencyResult,
   Order,
   OrderReply,
+  PlatformAuditEntry,
   RunEvent,
   RunView,
   Session,
+  SignInResult,
   SkillsSnapshot,
+  SuspendedAgency,
   TeamSnapshot,
   TelegramCodeView,
   TelegramGroupView,
@@ -85,10 +94,27 @@ export interface DataSource {
 
   // Sessione
   getSession(): Promise<Session | null>;
-  /** Simulato: magic link o Google. Il backend usa Supabase Auth. */
-  signIn(input: { method: 'magic-link' | 'google'; email: string }): Promise<Session>;
+  /**
+   * Come si entra: `demo` = persone finte (simulazione o dati dimostrativi), `supabase` = Google e link via email
+   * (produzione: niente persone finte, decisione 220).
+   */
+  readonly authMode: 'demo' | 'supabase';
+  /** Demo: entra subito (`session`). Produzione: `email_sent` (link nella posta) o `redirect` a Google. `email` serve ai link. */
+  signIn(input: { method: 'magic-link' | 'google'; email?: string }): Promise<SignInResult>;
   signOut(): Promise<void>;
   listMemberships(): Promise<WorkspaceMembership[]>;
+  /** Le mie agenzie sospese, con il motivo (non compaiono in `listMemberships`). */
+  listSuspendedAgencies(): Promise<SuspendedAgency[]>;
+
+  // Agenzie: solo il super admin di piattaforma (`Session.platformAdmin`); dati di servizio, mai dati di lavoro
+  listAgencies(): Promise<AgencySummary[]>;
+  /** Senza `capoEmail` l'agenzia è sua (ne diventa Capo); con l'email crea l'agenzia e invita il primo Capo. */
+  createAgency(input: NewAgencyInput): Promise<NewAgencyResult>;
+  setAgencyStatus(workspaceId: Id, status: 'active' | 'suspended', reason: string | null): Promise<void>;
+  /** Entra come membro esplicito (assistenza): resta nel registro e nel feed dell'agenzia. */
+  joinAgency(workspaceId: Id, role: MemberRole): Promise<void>;
+  leaveAgency(workspaceId: Id): Promise<void>;
+  listPlatformAudit(): Promise<PlatformAuditEntry[]>;
 
   // Tempo reale
   subscribe(workspaceId: Id, topic: Topic, listener: () => void): Unsubscribe;
@@ -120,6 +146,8 @@ export interface DataSource {
     automationId: string,
     enabled: boolean,
   ): Promise<void>;
+  /** "Nuovo cliente" (decisione 221): Capo o Manager; la scheda, il settore, gli account e le assegnazioni in una volta. */
+  createClient(workspaceId: Id, input: Omit<NewClientInput, 'workspaceId'>): Promise<Client>;
   linkDriveFolder(workspaceId: Id, clientId: Id, url: string): Promise<void>;
   /** Crea le sottocartelle mancanti dal template. */
   createDriveStructure(workspaceId: Id, clientId: Id): Promise<void>;
@@ -204,7 +232,11 @@ export interface DataSource {
 
   // Team e workspace
   getTeam(workspaceId: Id): Promise<TeamSnapshot>;
-  inviteMember(workspaceId: Id, email: string, role: MemberRole): Promise<void>;
+  /** Il Capo invita un'email (nessuna email parte da HQ: si manda l'indirizzo dell'app). */
+  inviteMember(workspaceId: Id, email: string, role: MemberRole, displayName?: string | null): Promise<void>;
+  revokeInvite(workspaceId: Id, inviteId: Id): Promise<void>;
+  /** Nuova agenzia (solo il gestore della piattaforma): chi crea ne diventa Capo. */
+  createWorkspace(input: NewWorkspaceInput): Promise<Workspace>;
   setMemberRole(workspaceId: Id, userId: Id, role: MemberRole): Promise<void>;
   setAssignments(workspaceId: Id, userId: Id, clientIds: Id[]): Promise<void>;
   updateSettings(

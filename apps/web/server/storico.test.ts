@@ -136,7 +136,7 @@ describe('storico dei clienti e Skill (livello server, simulazione)', () => {
     );
 
     // il bucket non tiene nulla
-    expect(await rt.importBucket.list(WS, imp.id)).toEqual([]);
+    expect(await rt.importUploads.list(WS, imp.id)).toEqual([]);
 
     // cancellare lo storico toglie la memoria
     const purged = await call<{ status: string }>(mgr, 'purgeImport', WS, imp.id);
@@ -156,10 +156,10 @@ describe('storico dei clienti e Skill (livello server, simulazione)', () => {
       mimeType: 'text/plain',
       base64: b64('prezzo 10'),
     });
-    expect(await rt.importBucket.list(WS, imp.id)).toHaveLength(1);
+    expect(await rt.importUploads.list(WS, imp.id)).toHaveLength(1);
     const c = await call<{ status: string }>(mgr, 'cancelImport', WS, imp.id);
     expect(c.status).toBe('cancelled');
-    expect(await rt.importBucket.list(WS, imp.id)).toEqual([]);
+    expect(await rt.importUploads.list(WS, imp.id)).toEqual([]);
   });
 
   it('argomenti non validi sono respinti prima di toccare i dati', async () => {

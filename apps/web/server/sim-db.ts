@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PGlite, type Transaction } from '@electric-sql/pglite';
+import { DEMO_USER_IDS } from '@hq/core';
 import { loadMigrations, SEED_FILES, SUPABASE_DIR } from '@hq/db';
 import type { TestDb } from '@hq/db/pglite';
 
@@ -120,6 +121,13 @@ async function open(dataDir: string | null, release: () => void): Promise<SimDb>
     await pg.exec(readFileSync(join(SUPABASE_DIR, SEED_FILES.base), 'utf8'));
     await pg.exec(readFileSync(join(SUPABASE_DIR, SEED_FILES.demo), 'utf8'));
   }
+  // Nella demo Giovanni è il super admin di piattaforma (in produzione la riga si scrive solo dall'SQL editor).
+  // Idempotente: vale anche per i database simulati creati prima della migrazione dei super admin.
+  await pg.query(
+    `insert into private.platform_admins (user_id, note)
+     select id, 'demo: Giovanni' from auth.users where id = $1 on conflict do nothing`,
+    [DEMO_USER_IDS.giovanni],
+  );
 
   const as = <T>(role: string, claims: Record<string, unknown>, fn: (tx: Transaction) => Promise<T>) =>
     pg.transaction(async (tx) => {
