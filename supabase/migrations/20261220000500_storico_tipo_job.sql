@@ -1,5 +1,5 @@
 -- =============================================================================
--- HQ Lab · Import dello storico · nuovo tipo di job (docs/IMPORT-E-CONNETTORI.md §2, decisione 232)
+-- HQ Lab · Import dello storico · nuovo tipo di job (docs/IMPORT-E-CONNETTORI.md §2, decisione 251)
 --
 -- Da solo in un file: un valore nuovo di un enum non si può usare nella stessa transazione in cui nasce. Le
 -- migrazioni successive lo citano solo dentro corpi di funzione (valutati quando la funzione gira).

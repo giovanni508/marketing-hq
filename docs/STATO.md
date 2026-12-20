@@ -1,6 +1,6 @@
 # Cruscotto HQ Lab · Fase 1
 
-_Ultimo aggiornamento: 2026-12-19, architetto (revisione dell'integrazione, `review/integrazione`)_
+_Ultimo aggiornamento: 2026-12-20, architetto (produzione, `feat/produzione`)_
 
 ## Ambiente (Step 1)
 
@@ -226,9 +226,11 @@ Aperti: ✅ canale Realtime `hq:<workspace>` privato (policy su `realtime.messag
 - `pacchetto` obbligatorio negli schemi di `tony-stark.creativita-statiche` e `script-video-ads` (oggi omettendolo il controllo "pacchetto approvato" non scatta), con un riferimento per id e non per titolo.
 - Porte protette (`bindDraft`) per le bozze di spesa senza stima né listino: oggi nessuna azione di spesa passa da lì.
 
-## Prossimo passo esatto (aggiornato a fine Fase 1)
+## Prossimo passo esatto (aggiornato il 2026-12-20: produzione)
 
-Il lavoro di sviluppo della Fase 1 è finito. Restano i passi che può fare solo Giovanni (dettagli in `docs/DOMANDE.md`):
+**Produzione** (`docs/PRODUZIONE.md`, decisioni 213–240): disegno, contratti 1.8 e migrazioni fatti su `feat/produzione`. Ora: backend B1, B2, B4, B9 e frontend F1–F5, F9 in parallelo (§10), poi i passi di Giovanni del §6 (progetto Supabase in Frankfurt, `pnpm db:bundle` nell'SQL editor, Auth con Google, super admin da SQL, variabili su Vercel, agenzie e primo cliente dall'app, `pnpm hq:computer` sul PC del Capo). Dropbox, storico e Skill: `docs/IMPORT-E-CONNETTORI.md` (B5–B7, F6–F8). Browser: `docs/BROWSER.md` (B10, F10).
+
+Passi di Giovanni rimasti dalla Fase 1 (dettagli in `docs/DOMANDE.md`; i punti 1–2 ora sono nel §6 di `docs/PRODUZIONE.md`):
 
 1. **Supabase**: creare il progetto, mettere le chiavi in `.env.local` (mai la service-role nel client), applicare le migrazioni, **disattivare l'accesso pubblico ai canali Realtime**.
 2. **Google OAuth** per il login e **Drive** (token nel portachiavi di ciascun computer).
@@ -321,3 +323,14 @@ Prossimi miglioramenti proposti: ~~unire le mesh degli eroi per materiale~~ (fat
 - ✅ Bot: "Non partito" con [Accendi Zeno] quando Zeno è spento (e ci sono le condizioni), «Solo il Capo o il Manager del cliente» per gli altri, seconda conferma monouso [Sì] [No], accensione come la persona, la stessa proposta torna con [Vai] [Annulla] nuovi. Simulazione: `BackendService.enableZenoForTelegram` (stesso `setClientAgent` dell'app). Produzione: "fallo dall'app", come gli ordini.
 - ✅ Test: contratti e bot (core), DB (permessi di Operatore, Viewer, non collegato e Manager non assegnato; token monouso; gruppo scollegato; condizioni del pulsante; RPC solo di servizio; secondo fallimento dopo la riproposta), telefono simulato di punta a punta; la demo `pnpm --filter @hq/db demo:telegram` ora passa da Zeno spento → Accendi → Sì → Vai.
 - 🟡 Provato solo con i finti (nessun Telegram vero, nessun browser in questo branch).
+
+## Produzione: Vercel + Supabase (2026-12-20, architetto, `feat/produzione`, decisioni 213–265)
+
+- ✅ Disegno: `docs/PRODUZIONE.md` (architettura, login, nuovo cliente, variabili, schema, passi di Giovanni, connettori per persona, agenzie isolate e super admin, memoria nel cloud, piano) e `docs/IMPORT-E-CONNETTORI.md` (Dropbox, storico dei clienti, sempre Claude Code, sezione Skill).
+- ✅ Contratti **1.8.0** (aggiunte compatibili) e store condiviso (PGlite e Supabase): `clients.createNew`, `workspaces.create/listInvites/invite/revokeInvite/acceptMyInvites`, `agents.get/setWorkspaceOptions`, `imports`, `inventory`, `buildWorkspaceCatalog()`.
+- ✅ Migrazioni `20261220000300_crea_cliente`, `000400_primo_accesso` (super admin, `create_workspace`, inviti, `agent_options`, Realtime, `pg_cron`), `000500_storico_tipo_job`, `000600_storico_cliente`, `000700_skill_computer`, `000800_agenzie_isolate` (sospensione, riferimenti nello stesso workspace, memoria del cliente a Capo e assegnati, funzioni del super admin con registro).
+- ✅ `pnpm db:bundle` → `supabase/dist/schema.sql` per l'SQL editor (mai i seed).
+- ✅ Test: `packages/db/test/produzione.test.ts`, `storico-skill.test.ts`, `agenzie-isolate.test.ts` (ogni tabella, super admin, sospensione, memoria condivisa), `bundle.test.ts`; `packages/core/test/contratti-1-8.test.ts`.
+- 🔴 Buchi trovati: riferimenti tra agenzie con chiavi semplici (chiuso, decisione 236); memoria automatica e cronologia di Claude Code nella cartella del repository durante le run (da chiudere nel runner del computer, B4, decisione 230).
+- ✅ Browser degli agenti (richiesta di Giovanni): disegno `docs/BROWSER.md` (decisioni 256–265), contratti `contracts/browser.ts` e account `web/domain`; da fare B10/F10, da verificare Playwright MCP sul computer di Giovanni.
+- 🟡 Da implementare: server di produzione e route di auth (B1, B2), runner del computer (B4), agenzie (B9, F9), UI di login, tempo reale, nuovo cliente, team e connessioni (F1–F5); Dropbox (B5), storico (B6, F6), Skill (B7, F7). Domande 27–31.

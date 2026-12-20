@@ -102,6 +102,8 @@ export const CLIENT_ACCOUNT_KINDS = [
   { service: 'meta-ads', kind: 'page', label: 'Pagina Facebook' },
   { service: 'meta-ads', kind: 'instagram', label: 'Account Instagram' },
   { service: 'dropbox', kind: 'folder', label: 'Cartella Dropbox' },
+  /** Dominio di un sito del cliente in cui il browser degli agenti può navigare (docs/BROWSER.md). */
+  { service: 'web', kind: 'domain', label: 'Dominio web del cliente' },
 ] as const;
 
 /** Percorso Dropbox di una cartella cliente: assoluto, minuscolo, senza `.`/`..`, `//` o `/` finale. */
@@ -145,7 +147,10 @@ export const NewClientAccount = z
     const valid =
       a.service === 'dropbox'
         ? DropboxFolderPath.safeParse(a.externalId).success
-        : /^[A-Za-z0-9_-]{1,100}$/.test(a.externalId);
+        : a.service === 'web'
+          ? /^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(a.externalId) &&
+            a.externalId.length <= 253
+          : /^[A-Za-z0-9_-]{1,100}$/.test(a.externalId);
     if (!valid) ctx.addIssue({ code: 'custom', message: `id non valido per ${a.service}/${a.kind}` });
   });
 export type NewClientAccount = z.infer<typeof NewClientAccount>;

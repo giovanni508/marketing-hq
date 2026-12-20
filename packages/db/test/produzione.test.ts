@@ -407,3 +407,26 @@ describe('tempo reale senza server in ascolto', () => {
     expect(c?.slug).toBeTruthy();
   });
 });
+
+describe('dominio web del cliente (browser, docs/BROWSER.md)', () => {
+  it('si aggancia un dominio; un indirizzo con schema o maiuscole è rifiutato dal DB', async () => {
+    const c = await capo().clients.createNew({
+      workspaceId: SP,
+      name: 'Cliente con sito',
+      accounts: [{ service: 'web', kind: 'domain', externalId: 'sito-cliente.it' }],
+    });
+    const acc = await capo().clientExtras.listAccounts(c.id);
+    expect(acc.map((a) => `${a.service}/${a.kind}/${a.externalId}`)).toEqual(['web/domain/sito-cliente.it']);
+    for (const externalId of ['https://sito.it', 'Sito.it', 'sito'])
+      expect(
+        await errorOf(
+          root.db.asUser(U.giovanni, (tx) =>
+            tx.query(`select * from public.create_client($1, 'W', p_accounts => $2::jsonb)`, [
+              SP,
+              JSON.stringify([{ service: 'web', kind: 'domain', externalId }]),
+            ]),
+          ),
+        ),
+      ).toMatch(/account non ammesso/);
+  });
+});

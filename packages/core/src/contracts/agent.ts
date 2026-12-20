@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { BrowserDomain, BrowserScope } from './browser.ts';
 import {
   ActionLevel,
   CronExpression,
@@ -100,6 +101,11 @@ export const ActionSpec = z.object({
   socialStage: SocialStageEnum.optional(),
   /** Schema del payload della bozza. */
   inputSchema: JsonSchemaObject.optional(),
+  /**
+   * Azione eseguita nel browser (contratti 1.8, docs/BROWSER.md): il payload porta `browser` (`BrowserPlan`) e la
+   * guardia ammette solo quei passi, nei domini indicati. Livello e approvazioni restano quelli dell'azione.
+   */
+  browser: z.object({ domains: z.array(BrowserDomain).min(1).max(20) }).optional(),
 });
 export type ActionSpec = z.infer<typeof ActionSpec>;
 
@@ -137,6 +143,8 @@ export const AutomationSpec = z.object({
   scope: AutomationScope.optional(),
   /** Fase social (vedi `SocialStageEnum`): la dichiara il manifest, non chi lancia. */
   socialStage: SocialStageEnum.optional(),
+  /** Browser per ciò che nessun connettore fa (contratti 1.8, docs/BROWSER.md). Senza: nessuno strumento browser. */
+  browser: BrowserScope.optional(),
 });
 export type AutomationSpec = z.infer<typeof AutomationSpec>;
 

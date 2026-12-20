@@ -1,5 +1,6 @@
 export * from './activity.ts';
 export * from './agent.ts';
+export * from './browser.ts';
 export * from './chat.ts';
 export * from './client.ts';
 export * from './common.ts';

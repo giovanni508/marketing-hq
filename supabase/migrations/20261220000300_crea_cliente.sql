@@ -1,5 +1,5 @@
 -- =============================================================================
--- HQ Lab · Produzione · Creare un cliente dall'app (docs/PRODUZIONE.md §3, decisioni 213-218)
+-- HQ Lab · Produzione · Creare un cliente dall'app (docs/PRODUZIONE.md §3, decisioni 221-222)
 --
 -- Fino a qui i clienti venivano solo dal seed. `create_client` crea in una sola transazione:
 --   * la scheda (stato `onboarding`, slug ricavato dal nome se non indicato, unico nel workspace);
@@ -65,6 +65,8 @@ as $$
   select case
     when (p_service, p_kind) in (('ghl', 'location'), ('meta-ads', 'ad_account'), ('meta-ads', 'page'), ('meta-ads', 'instagram'))
       then p_external_id ~ '^[A-Za-z0-9_-]{1,100}$'
+    when (p_service, p_kind) = ('web', 'domain')
+      then p_external_id ~ '^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$' and length(p_external_id) <= 253
     when (p_service, p_kind) = ('dropbox', 'folder')
       then p_external_id ~ '^/[^[:cntrl:]]+$'
         and length(p_external_id) <= 500

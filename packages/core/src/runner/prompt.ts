@@ -202,6 +202,7 @@ export function deliveryExample(task: TaskSpec, attempt = 1): Record<string, unk
     sources: [{ label: 'Scheda cliente nel contesto della run', tool: null, url: null, retrievedAt: null }],
     costEstimate: null,
     chat: [],
+    browser: null,
   };
 }
 
@@ -234,6 +235,7 @@ export function buildDeliveryProtocol(task: TaskSpec, attempt = 1): string {
       'Chiudi la risposta con UN SOLO blocco ```json hq-output, preceduto da una sintesi per il Live.',
       `Campi: "schema": "hq-output/1", "agent": "${task.agentSlug}", "automationId": ${JSON.stringify(task.automationId)}, "status" ("ok" se l'azione è riuscita, "blocked" se non è stata eseguita o è fallita), "summary" (cosa è stato fatto), "drafts": [] (nessuna nuova bozza), "report" con l'esito (id creati, link, errori) in "data", "sources", "warnings".`,
       'Facoltativo: "chat", da 0 a 4 messaggi brevi per la chat della squadra ({"kind": "status|handoff|question|result|alert", "text" ≤ 280 caratteri, "mentions": ["slug o nome dell\'eroe"]}). Racconta cosa hai fatto in prima persona e riassumi: mai copiare testi di clienti (recensioni, email, materiali), niente HTML né link fuori da Drive.',
+      'Facoltativo: "browser", null se non hai usato il browser; se l\'hai usato {"reason": "perché nessun connettore o CLI lo faceva", "domains": ["dominio"]}.',
     ].join('\n');
   return [
     '## Formato della consegna (hq-output/1)',
@@ -256,6 +258,7 @@ export function buildDeliveryProtocol(task: TaskSpec, attempt = 1): string {
       : 'Il manifest non prevede autocritica: "selfAssessment" può essere null.',
     'Con status diverso da "ok" niente bozze: spiega in "summary" (e in "questions" se serve una scelta del Capo).',
     'Facoltativo: "chat", da 0 a 4 messaggi brevi per la chat della squadra ({"kind": "status|handoff|question|result|alert", "text" ≤ 280 caratteri, "mentions": ["slug o nome dell\'eroe"]}). Racconta cosa hai fatto in prima persona e riassumi: mai copiare testi di clienti (recensioni, email, materiali), niente HTML né link fuori da Drive.',
+    'Facoltativo: "browser", null se non hai usato il browser; se l\'hai usato {"reason": "perché nessun connettore o CLI lo faceva", "domains": ["dominio"]}.',
     ...deliveryExampleLines(task, attempt),
   ].join('\n');
 }

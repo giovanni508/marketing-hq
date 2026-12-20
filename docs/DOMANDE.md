@@ -128,3 +128,13 @@ Tre piccoli cambi di design fatti per eliminare le compenetrazioni del tablet: b
 | 24 | Un cliente può avere **più gruppi** collegati? | No: uno alla volta (niente avvisi doppi); per spostarlo si scollega prima |
 | 25 | "Apri in Live" dal **telefono**: l'app oggi gira sul computer (`localhost`), il link dal telefono non si apre | Il bot scrive il link come testo; quando l'app avrà un indirizzo `https` diventa un pulsante |
 | 26 | **Trascrittore**: quale computer e quale modello whisper? | Il PC Ufficio (sempre acceso), modello `small` (buon italiano, ~470 MB); `base` se è lento. Solo in produzione |
+
+## Domande dalla produzione 🟡 (`docs/PRODUZIONE.md`, `docs/IMPORT-E-CONNETTORI.md`)
+
+| # | Domanda | Default scelto |
+|---|---|---|
+| 27 | **Vercel Hobby** è "per uso personale e non commerciale": HQ Lab è uno strumento interno dell'agenzia | Si resta su Hobby finché l'uso è interno e leggero; da decidere: Pro (20 $/mese) o un altro hosting (il disegno non cambia) |
+| 28 | La **memoria del cliente** la vedono tutti i membri o solo chi segue il cliente? | Solo Capo e persone assegnate al cliente (decisione 237); run, bozze e chat restano visibili a tutti i membri |
+| 29 | Il **super admin** vede i dati di lavoro delle agenzie di cui non è membro? | No: solo dati di servizio; per entrare si fa membro esplicito, e resta traccia nel feed dell'agenzia |
+| 30 | **Email dei link** di accesso agli altri (non membri dell'organizzazione Supabase) | Si entra con Google; per il link via email serve un SMTP gratuito (Brevo o Resend) impostato da Giovanni |
+| 31 | **Storico**: si importano anche foto, audio e video? | Per ora solo nome e metadati; il testo da documenti, chat ed email |

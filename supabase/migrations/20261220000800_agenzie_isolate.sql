@@ -1,6 +1,6 @@
 -- =============================================================================
 -- HQ Lab · Multi-agenzia: agenzie isolate, super admin di piattaforma, memoria del cliente a chi ci lavora
--- (docs/PRODUZIONE.md §8, decisioni 246-256)
+-- (docs/PRODUZIONE.md §8, decisioni 232-237)
 --
 -- Ogni agenzia è un workspace. Le RLS esistenti leggono già solo i workspace di cui si è membri; qui:
 -- 1. sospensione di un'agenzia (`workspaces.status`): un solo interruttore in `my_workspace_ids`, `role_in` e
@@ -9,10 +9,10 @@
 --    prompt (decisione 16: "per computer e versioni del prompt bastano chiavi semplici") devono puntare a righe dello
 --    stesso workspace (prima un Capo di A poteva scrivere l'id di un computer o di un prompt di B);
 -- 3. memoria del cliente (`memory_entries` con `client_id`) a chi lavora sul cliente: Capo e persone assegnate; la
---    memoria di squadra, di settore e degli agenti a tutti i membri (decisione 254);
+--    memoria di squadra, di settore e degli agenti a tutti i membri (decisione 237);
 -- 4. super admin di piattaforma: elenco delle agenzie con soli dati di servizio, nuova agenzia con l'invito del primo
 --    Capo, sospensione e riattivazione, ingresso esplicito come membro; tutto nel registro `platform_audit`.
---    Il super admin NON legge i dati di lavoro di un'agenzia di cui non è membro (decisione 249).
+--    Il super admin NON legge i dati di lavoro di un'agenzia di cui non è membro (decisione 234).
 -- =============================================================================
 
 -- -----------------------------------------------------------------------------

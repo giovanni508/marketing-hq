@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ModelsSpec, TriggerSpec } from './agent.ts';
+import { AgentBrowserUse } from './browser.ts';
 import { AgentOutputChatMessage } from './chat.ts';
 import { Client, ClientAccount } from './client.ts';
 import {
@@ -344,6 +345,11 @@ export const AgentRunOutput = z.object({
    * 4 e li pubblica nel canale del cliente o in `#squadra`. Consegne senza `chat` restano valide.
    */
   chat: z.array(AgentOutputChatMessage).max(8).default([]),
+  /**
+   * Facoltativo (contratti 1.8, docs/BROWSER.md): se la run ha usato il browser, perché (nessun MCP o CLI lo faceva) e
+   * in quali domini. Il runner rifiuta una consegna che ha usato strumenti del browser senza dichiararlo.
+   */
+  browser: AgentBrowserUse.nullable().optional(),
 });
 export type AgentRunOutput = z.infer<typeof AgentRunOutput>;
 export type AgentRunOutputInput = z.input<typeof AgentRunOutput>;

@@ -1,5 +1,5 @@
 -- =============================================================================
--- HQ Lab · Import dello storico del cliente (docs/IMPORT-E-CONNETTORI.md §2, decisioni 232-240)
+-- HQ Lab · Import dello storico del cliente (docs/IMPORT-E-CONNETTORI.md §2, decisioni 245-251)
 --
 -- Un import = una richiesta di Capo o Manager assegnato ("Importa lo storico di <cliente>") con le sue sorgenti
 -- (file caricati dall'app nel bucket privato `hq-import`, una cartella Drive del cliente, la cartella Dropbox del

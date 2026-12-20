@@ -189,13 +189,22 @@ describe('SqlMemoryRepository su Postgres (PGlite con le migrazioni reali)', () 
     });
     expect(written.found.map((f) => f.id)).toEqual([written.e.id]);
 
-    // il viewer legge ma non scrive
-    const seen = await db.asUser(U.ospite, async (tx) =>
-      svc(new SqlMemoryRepository(tx)).search(
-        agentCtx({ actor: { type: 'person', userId: U.ospite }, agentSlug: null }),
-        { text: 'telefonata' },
-      ),
+    // la memoria del cliente la leggono il Capo e chi è assegnato al cliente (decisione 237): il Viewer non assegnato
+    // non la vede; assegnato, la legge ma non scrive
+    const search = () =>
+      db.asUser(U.ospite, async (tx) =>
+        svc(new SqlMemoryRepository(tx)).search(
+          agentCtx({ actor: { type: 'person', userId: U.ospite }, agentSlug: null }),
+          { text: 'telefonata' },
+        ),
+      );
+    expect(await search()).toHaveLength(0);
+    await db.pg.query(
+      `insert into public.client_assignments (workspace_id, client_id, user_id)
+       select c.workspace_id, c.id, $1 from public.memory_entries m join public.clients c on c.id = m.client_id
+       where m.id = $2`,
+      [U.ospite, written.e.id],
     );
-    expect(seen).toHaveLength(1);
+    expect(await search()).toHaveLength(1);
   });
 });

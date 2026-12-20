@@ -1,6 +1,6 @@
 -- =============================================================================
 -- HQ Lab · Produzione · Primo accesso, inviti, opzioni degli agenti, tempo reale, pulizie programmate
--- (docs/PRODUZIONE.md §2 e §5, decisioni 219-226 e 246)
+-- (docs/PRODUZIONE.md §2 e §5, decisioni 218-219, 223, 226, 233)
 --
 -- 1. Super admin di piattaforma (`private.platform_admins`): ruolo SEPARATO dai ruoli del workspace, assegnato solo
 --    dall'SQL editor (`insert into private.platform_admins (user_id) select id from auth.users where email = '…'`), mai

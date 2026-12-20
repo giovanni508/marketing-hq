@@ -1,11 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import {
+  AgentManifest,
+  AgentRunOutput,
+  BROWSER_EFFECT_WORDS,
+  BROWSER_SENSITIVE_FIELD,
+  BrowserPlan,
+  BrowserScope,
   buildWorkspaceCatalog,
   CLIENT_ACCOUNT_KINDS,
   ClientImportSource,
   CONTRACTS_VERSION,
   DropboxFolderPath,
   historyImportTag,
+  hostAllowed,
   INVENTORY_FORBIDDEN,
   isInsideDropboxFolder,
   JobKind,
@@ -71,5 +78,57 @@ describe('contratti 1.8', () => {
     expect(INVENTORY_FORBIDDEN.test('C:\\Users\\g')).toBe(true);
     expect(INVENTORY_FORBIDDEN.test('superpowers@claude-plugins-official')).toBe(false);
     expect(sanitizeInventoryText('vedi ~/.claude/skills/x/SKILL.md')).toBe('vedi …');
+  });
+
+  it('browser: domini, campi sensibili, pulsanti con effetti, piano e dichiarazione nella consegna', () => {
+    expect(hostAllowed('business.facebook.com', ['business.facebook.com'])).toBe(true);
+    expect(hostAllowed('evil-business.facebook.com.attacker.io', ['business.facebook.com'])).toBe(false);
+    expect(hostAllowed('app.example.com', ['*.example.com'])).toBe(true);
+    expect(hostAllowed('example.com', ['*.example.com'])).toBe(false);
+    expect(hostAllowed('notexample.com', ['*.example.com'])).toBe(false);
+    for (const f of [
+      'Password',
+      'Codice di verifica',
+      'Numero della carta',
+      'CVV',
+      'IBAN',
+      "Carta d'identità",
+    ])
+      expect(BROWSER_SENSITIVE_FIELD.test(f), f).toBe(true);
+    expect(BROWSER_SENSITIVE_FIELD.test('Titolo del post')).toBe(false);
+    for (const b of ['Pubblica', 'Invia', 'Conferma acquisto', 'Elimina campagna', 'Accetto i termini'])
+      expect(BROWSER_EFFECT_WORDS.test(b), b).toBe(true);
+    expect(BROWSER_EFFECT_WORDS.test('Statistiche')).toBe(false);
+    expect(BrowserScope.safeParse({ domains: ['https://x.com'], reason: 'r' }).success).toBe(false);
+    expect(
+      BrowserPlan.safeParse({
+        domain: 'business.facebook.com',
+        effect: 'cambia il budget',
+        steps: [{ kind: 'open', url: 'https://business.facebook.com/adsmanager' }],
+      }).success,
+    ).toBe(true);
+    const out = AgentRunOutput.parse({
+      schema: 'hq-output/1',
+      agent: 'tony-stark',
+      automationId: null,
+      status: 'ok',
+      summary: 'fatto',
+      browser: { reason: 'nessun MCP legge questo pannello', domains: ['business.facebook.com'] },
+    });
+    expect(out.browser?.domains).toEqual(['business.facebook.com']);
+    expect(AgentManifest.shape.automations).toBeDefined();
+  });
+
+  it('account del cliente: dominio web ammesso, forme sbagliate no', () => {
+    const ws = '00000000-0000-4000-8000-000000000002';
+    const ok = (externalId: string) =>
+      NewClientInput.safeParse({
+        workspaceId: ws,
+        name: 'x',
+        accounts: [{ service: 'web', kind: 'domain', externalId }],
+      }).success;
+    expect(ok('pizzeria-ancora.it')).toBe(true);
+    expect(ok('https://pizzeria-ancora.it')).toBe(false);
+    expect(ok('Pizzeria.it')).toBe(false);
   });
 });

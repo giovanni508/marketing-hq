@@ -75,7 +75,8 @@ Sintesi per il Live (3–6 righe): cosa ho fatto, cosa serve da te, avvisi.
   "chat": [                              // FACOLTATIVO (contratti 1.2): da 0 a 4 messaggi brevi per la chat della squadra
     { "kind": "result", "text": "Ho preparato la risposta alla 2★ di un cliente sui tempi di disdetta: tono empatico, invito a sentirci in privato.", "mentions": [] },
     { "kind": "handoff", "text": "@Kai due clienti chiedono dei corsi serali: idea per un annuncio?", "mentions": ["tony-stark"] }
-  ]
+  ],
+  "browser": null                        // FACOLTATIVO (contratti 1.8, docs/BROWSER.md): se hai usato il browser, { "reason": "perché nessun connettore lo faceva", "domains": ["dominio"] }
 }
 ```
 
@@ -121,7 +122,8 @@ Sintesi per il Live (3–6 righe): cosa ho fatto, cosa serve da te, avvisi.
   "warnings": [],
   "sources": [{ "label": "Recensione Google rev_demo_101, fornita nel lotto", "tool": null, "url": null, "retrievedAt": null }],
   "costEstimate": null,
-  "chat": []
+  "chat": [],
+  "browser": null
 }
 ```
 

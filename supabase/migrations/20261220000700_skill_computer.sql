@@ -1,5 +1,5 @@
 -- =============================================================================
--- HQ Lab · Sezione "Skill": cosa c'è su ogni computer della squadra (docs/IMPORT-E-CONNETTORI.md §4, decisioni 241-245)
+-- HQ Lab · Sezione "Skill": cosa c'è su ogni computer della squadra (docs/IMPORT-E-CONNETTORI.md §4, decisioni 252-254)
 --
 -- Ogni runner, insieme al battito del computer, riporta l'inventario di Claude Code di quel computer: versione, skill
 -- (nome, descrizione breve, origine, attiva, vista nelle run), plugin (id, versione, attivo), server MCP (nome e
