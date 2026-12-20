@@ -1,0 +1,29 @@
+{
+  "name": "@hq/computer",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "App desktop del computer di HQ Lab: impacchetta il computer di packages/runtime con Electron (tray, accesso, agenzie, Drive) e produce l'installer Windows",
+  "main": "dist/bundle/main.mjs",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run --passWithNoTests",
+    "bundle": "node scripts/bundle.ts",
+    "stage": "node scripts/stage.ts",
+    "dist:win": "node scripts/dist.ts --win nsis",
+    "dist:win:dir": "node scripts/dist.ts --win dir",
+    "start": "node scripts/bundle.ts && electron ."
+  },
+  "devDependencies": {
+    "@hq/connectors": "workspace:*",
+    "@hq/core": "workspace:*",
+    "@hq/db": "workspace:*",
+    "@hq/drive": "workspace:*",
+    "@hq/runtime": "workspace:*",
+    "@napi-rs/keyring": "2.1.3",
+    "@supabase/supabase-js": "2.120.1",
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0",
+    "esbuild": "0.28.2"
+  }
+}

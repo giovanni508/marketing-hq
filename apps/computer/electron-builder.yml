@@ -1,0 +1,50 @@
+# Installer del computer di HQ Lab. Si costruisce con `pnpm --filter @hq/computer dist:win` (vedi scripts/dist.ts).
+# Nessuna firma del codice e nessuna pubblicazione: l'installer resta in dist/release/.
+appId: it.hqlab.computer
+productName: HQ Lab Computer
+copyright: HQ Lab
+directories:
+  app: dist/stage/app
+  buildResources: dist/stage/build
+  output: dist/release
+extraResources:
+  - from: dist/stage/resources
+    to: .
+  # modulo nativo del portachiavi: Node lo trova risalendo da app.asar a resources/node_modules (fuori dall'asar)
+  - from: dist/stage/app/node_modules
+    to: node_modules
+# Le dipendenze di apps/computer sono tutte di sviluppo (esbuild le incorpora in main.mjs): electron-builder non ha
+# nulla da raccogliere. Il portachiavi nativo, l'unico modulo fuori dal bundle, lo copia scripts/stage.ts (vedi sopra).
+files:
+  - "**/*"
+  - "!node_modules"
+asar: true
+# solo italiano e inglese: toglie ~45 MB di traduzioni di Chromium che qui non servono
+electronLanguages:
+  - it
+  - en-US
+npmRebuild: false
+nodeGypRebuild: false
+buildDependenciesFromSource: false
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  icon: dist/stage/build/icon.ico
+  artifactName: HQ-Lab-Computer-Setup-${version}.${ext}
+nsis:
+  # per utente, senza diritti di amministratore
+  oneClick: true
+  perMachine: false
+  allowElevation: false
+  runAfterFinish: true
+  createDesktopShortcut: false
+  createStartMenuShortcut: true
+  shortcutName: HQ Lab Computer
+  deleteAppDataOnUninstall: false
+# macOS: non si costruisce ancora (nessun certificato), ma la configurazione c'è per non chiudere la strada
+mac:
+  category: public.app-category.productivity
+  target: dmg
+  icon: dist/stage/build/icon.png
+  identity: null

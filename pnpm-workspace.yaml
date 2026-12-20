@@ -2,6 +2,9 @@ packages:
   - "apps/*"
   - "packages/*"
   - "agents"
+allowBuilds:
+  electron-winstaller: false
+  esbuild: true
 minimumReleaseAgeExclude:
   - "@radix-ui/react-accessible-icon@1.2.5"
   - "@radix-ui/react-accordion@1.3.6"
