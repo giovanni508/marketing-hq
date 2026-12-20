@@ -62,7 +62,7 @@ function stepsOf(wanted: string[]): JsonObject[] {
     const a = AUTOMATION_CATALOG.find((x) => x.id === id);
     const agent = AGENT_CATALOG.find((x) => x.slug === a?.agentSlug);
     // solo ciò che esiste ed è attivo; mai spesa o azioni reali in un piano finto
-    if (!a || a.phase1 !== 'active' || agent?.phase1 !== 'active') continue;
+    if (a?.phase1 !== 'active' || agent?.phase1 !== 'active') continue;
     if (a.level === 'spend' || a.level === 'action') continue;
     const n = steps.length + 1;
     steps.push({

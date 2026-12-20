@@ -170,6 +170,11 @@ describe('il bot', () => {
     );
     expect(await t.tap()).toMatchObject({ what: 'zeno_enable_failed' });
     expect(JSON.stringify(t.api.answers.at(-1))).not.toMatch(/AAEhBP0av18/);
+    // un'eccezione non arriva mai a chi ha premuto: frase fissa, il dettaglio solo nel log (e al DB come errore)
+    expect(t.api.answers.at(-1)?.text).toBe("Non sono riuscito ad accenderlo: riprova o fallo dall'app.");
+    expect(t.store.proposals.finishZenoEnable).toHaveBeenLastCalledWith(TOKEN, {
+      error: "Non sono riuscito ad accenderlo: riprova o fallo dall'app.",
+    });
   });
 
   it('[Sì] accettato dall’app ma il DB non ripropone (Zeno ancora spento): non è andata', async () => {
@@ -227,6 +232,18 @@ describe('la resa', () => {
       expect(x?.buttons).toEqual([]);
       expect(x?.text).not.toMatch(/accenderlo da qui/);
     }
+  });
+
+  it('"Partito" non mostra il motivo di un job scaduto dopo il lancio; la nota della pulizia sì', async () => {
+    const launched = (failureReason: string | null) =>
+      renderOutboxItem(outcome, ctx([], proposal({ status: 'launched', failureReason })));
+    expect(
+      (await launched('nessun computer acceso di chi può lavorare su questo cliente: accendilo e rilancia'))
+        ?.text,
+    ).toBe('Partito: Zeno è al lavoro per Palestra Demo.');
+    expect((await launched('lanciato, ma non riesco a seguirlo: guardalo in Live'))?.text).toBe(
+      'Partito: Zeno è al lavoro per Palestra Demo. lanciato, ma non riesco a seguirlo: guardalo in Live',
+    );
   });
 
   it('la seconda conferma: [Sì] [No] per chi ha premuto; niente se la proposta non è più "non partita"', async () => {

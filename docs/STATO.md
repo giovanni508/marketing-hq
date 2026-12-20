@@ -311,10 +311,10 @@ Prossimi miglioramenti proposti: unire le mesh degli eroi per materiale (vista d
 
 - ✅ Job scaduti per mancanza di computer idoneo: `expireUnclaimed` ora gira ogni minuto nel runtime simulato; riga in chat dal sistema, aggiornamento in tempo reale, push a chi lo aveva lanciato (o al Capo) con il tipo «problema», esito nel gruppo Telegram con la ragione (migrazione `20261220000100_telegram_job_scaduto.sql`). Chiude il limite noto delle decisioni 174–176.
 - ✅ «Accendi Zeno per <cliente>» nella casella ordini (solo Capo o Manager assegnato, con conferma, poi rimanda l'ordine). La regola di sicurezza non cambia.
-- ✅ «Accendi Zeno» su Telegram: fatto dall'architetto in `feat/telegram-accendi-zeno` (sezione sotto, decisioni 204–209).
+- ✅ «Accendi Zeno» su Telegram: fatto dall'architetto in `feat/telegram-accendi-zeno` (sezione sotto, decisioni 204–210).
 - ✅ Piano di Zeno nella demo (bozza `catena` con passi del catalogo, decidibile da Telegram con Approva/Rifiuta); vocale del telefono simulato che si svuota; menu «Telefono» solo con il backend simulato; «Apri in Live» come pulsante con `HQ_APP_URL` https pubblico (test di punta a punta).
 
-## [Accendi Zeno] su Telegram (2026-12-20, architetto, `feat/telegram-accendi-zeno`, decisioni 204–209)
+## [Accendi Zeno] su Telegram (2026-12-20, architetto, `feat/telegram-accendi-zeno`, decisioni 204–210)
 
 - ✅ Contratti **1.7.0** (aggiunte compatibili): tipi di pulsante `zeno_enable`, `zeno_enable_confirm`, `zeno_enable_cancel`; `TelegramLaunchRefusal`; avviso `zeno_only_managers`; intento `zeno_enable`; `TelegramPersonActions.enableAgentForClient` e `refusal` nel rifiuto di `orderToFury`; `TelegramBotStore.proposals.finishZenoEnable` e `refusal` in `finishLaunch`. Comunicato al team con il resoconto del branch.
 - ✅ Migrazione `20261220000200_telegram_accendi_zeno.sql`: `check` di `telegram_actions.kind` esteso (vincoli con nome), colonna `telegram_order_proposals.reoffers`, `finish_telegram_order_launch` con `p_refusal`, ramo `zeno_*` in `private.telegram_claim`, nuova `finish_telegram_zeno_enable` (solo ruolo di servizio), chiavi della coda per giro.

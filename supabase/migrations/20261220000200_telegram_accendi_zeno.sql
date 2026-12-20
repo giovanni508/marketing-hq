@@ -11,7 +11,8 @@
 -- Cosa cambia:
 -- * `telegram_actions.kind`: + `zeno_enable`, `zeno_enable_confirm`, `zeno_enable_cancel` (legati alla proposta);
 -- * `telegram_order_proposals.reoffers`: quante volte la proposta è stata riproposta (chiavi della coda per giro; al
---   massimo 3 giri con [Accendi Zeno]);
+--   massimo 3 giri con [Accendi Zeno]); `telegram_actions.proposal_round`: il giro in cui è nato un pulsante `zeno_*`
+--   (un [Sì] di un giro passato non ripropone più);
 -- * `private.telegram_proposal_outcome`: chiave dell'esito per giro (un secondo "Non partito" non va perso);
 -- * `public.finish_telegram_order_launch`: nuovo parametro `p_refusal` (default null, la pulizia lo chiama come prima);
 -- * `private.telegram_claim`: ramo dei pulsanti `zeno_*`;
@@ -51,6 +52,12 @@ alter table public.telegram_order_proposals
   add column reoffers smallint not null default 0 check (reoffers between 0 and 20);
 comment on column public.telegram_order_proposals.reoffers is
   'Quante volte la proposta è tornata in attesa dopo [Accendi Zeno] (chiavi della coda per giro).';
+
+alter table public.telegram_actions
+  add column proposal_round smallint check (proposal_round is null or proposal_round between 0 and 20),
+  add constraint telegram_actions_round_check check (proposal_round is null or kind like 'zeno\_%');
+comment on column public.telegram_actions.proposal_round is
+  'Pulsanti zeno_*: il giro della proposta (reoffers) in cui sono nati. Un [Sì] di un giro passato non ripropone.';
 
 -- -----------------------------------------------------------------------------
 -- 2. Funzioni di supporto
@@ -115,7 +122,8 @@ declare
   v_outbox uuid;
 begin
   select * into p from public.telegram_order_proposals where id = p_proposal_id;
-  if not found or p.status <> 'failed' or p.job_id is not null or p.text is null then
+  -- tetto delle riproposte anche qui (una conferma in ritardo non lo scavalca)
+  if not found or p.status <> 'failed' or p.job_id is not null or p.text is null or p.reoffers >= 3 then
     return;
   end if;
   for r in
@@ -170,6 +178,7 @@ declare
   p public.telegram_order_proposals;
   v_status uuid;
   v_outbox uuid;
+  v_token text;
   g public.telegram_groups;
 begin
   if p_refusal is not null and p_refusal not in ('agent_off_for_client') then
@@ -227,8 +236,9 @@ begin
         || case when p.reoffers > 0 then ':' || p.reoffers::text else '' end
         and o.status = 'queued';
       if v_outbox is not null then
-        perform private.telegram_new_action(p.workspace_id, 'zeno_enable', p.id, null, p.chat_id,
+        v_token := private.telegram_new_action(p.workspace_id, 'zeno_enable', p.id, null, p.chat_id,
           p.message_thread_id, v_outbox, null, false, now() + interval '30 minutes');
+        update public.telegram_actions set proposal_round = p.reoffers where token = v_token;
       end if;
     end if;
   end if;
@@ -306,7 +316,9 @@ begin
     if not private.can_manage_as(p.workspace_id, p.client_id, v_user) then
       return v_base || jsonb_build_object('status', 'not_allowed');
     end if;
-    if p.status <> 'failed' or p.job_id is not null or p.text is null then
+    -- un pulsante di un giro passato (la proposta è già tornata in attesa almeno una volta dopo) non vale più
+    if p.status <> 'failed' or p.job_id is not null or p.text is null or p.reoffers >= 3
+       or a.proposal_round is distinct from p.reoffers then
       return v_base || jsonb_build_object('status', 'stale');
     end if;
     if a.kind = 'zeno_enable' then
@@ -327,6 +339,7 @@ begin
           a.message_thread_id, v_outbox, v_user, false, v_exp);
         perform private.telegram_new_action(a.workspace_id, 'zeno_enable_cancel', p.id, null, a.chat_id,
           a.message_thread_id, v_outbox, v_user, false, v_exp);
+        update public.telegram_actions set proposal_round = p.reoffers where outbox_id = v_outbox;
       end if;
       return v_base || jsonb_build_object('status', 'ok');
     end if;
@@ -443,6 +456,11 @@ begin
   g := private.telegram_group_for(p.chat_id, p.message_thread_id);
   -- gruppo scollegato nel frattempo: niente messaggi (la coda di quella chat è già stata scartata), niente proposta
   if g.id is null or g.id is distinct from p.group_id then
+    return p;
+  end if;
+  -- [Sì] di un giro passato, arrivato in ritardo: la proposta è già stata riproposta (e magari è fallita di nuovo).
+  -- Non si ripropone: la sua conferma l'ha già chiusa la riproposta, il giro nuovo ha il suo [Accendi Zeno].
+  if a.proposal_round is distinct from p.reoffers then
     return p;
   end if;
   v_failed := nullif(btrim(coalesce(p_error, '')), '') is not null

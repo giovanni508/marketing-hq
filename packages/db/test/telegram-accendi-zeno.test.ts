@@ -325,6 +325,64 @@ describe('[Accendi Zeno]: casi limite', () => {
     expect(buttons(msg(messageId))).toEqual(['Accendi Zeno']);
   });
 
+  it('gara A/B: il Sì di B arriva dopo che A ha riproposto e l’ordine è fallito di nuovo: non ripropone', async () => {
+    await setZeno(false);
+    const o = await failedOrder('gara tra due conferme');
+    await press(PEOPLE.giovanni, o.messageId, 'Accendi Zeno');
+    const askA = w.api.lastIn(GROUP.id)!;
+    const yesA = w.api.callbackDataOf(GROUP.id, askA.messageId, 'Sì')!.slice(3);
+    await press(PEOPLE.socio, o.messageId, 'Accendi Zeno');
+    const askB = w.api.lastIn(GROUP.id)!;
+    expect(askA.text).toMatch(/\(Giovanni\)$/);
+    expect(askB.text).toMatch(/\(Socio Demo\)$/);
+    // B preme Sì: il tocco è accettato, ma il server si ferma prima di chiudere (accensione lenta, riavvio…)
+    const yesB = w.api.callbackDataOf(GROUP.id, askB.messageId, 'Sì')!.slice(3);
+    const claimB = await w.botStore.actions.claim(
+      yesB,
+      { chatId: GROUP.id, messageThreadId: null },
+      PEOPLE.socio.id,
+    );
+    expect(claimB.status).toBe('ok');
+    // intanto A preme Sì: riproposta (giro 1); qualcuno rispegne Zeno e il Vai fallisce di nuovo
+    await press(PEOPLE.giovanni, askA.messageId, 'Sì');
+    expect((await prop(o.proposalId)).reoffers).toBe(1);
+    await setZeno(false);
+    await press(PEOPLE.operatore, w.api.lastIn(GROUP.id)!.messageId, 'Vai');
+    expect((await prop(o.proposalId)).status).toBe('failed');
+    // ora arriva la chiusura di B, con Zeno acceso: il suo Sì è del giro 0, non ripropone e non scavalca il giro 1
+    await setZeno(true);
+    const sent = w.api.messages.length;
+    const p = await w.botStore.proposals.finishZenoEnable(yesB, { ok: true });
+    expect(p.status).toBe('failed');
+    expect((await prop(o.proposalId)).reoffers).toBe(1);
+    await w.drain();
+    expect(w.api.messages.length).toBe(sent);
+    expect(await unusedCount('zeno_enable', o.proposalId)).toBe(1);
+
+    // tetto: al terzo giro nessuna riproposta, né dal pulsante né da una conferma in ritardo
+    await w.db.pg.query(`update public.telegram_order_proposals set reoffers = 3 where id = $1`, [
+      o.proposalId,
+    ]);
+    await w.db.pg.query(
+      `update public.telegram_actions set proposal_round = 3 where proposal_id = $1 and kind like 'zeno%'`,
+      [o.proposalId],
+    );
+    const failedMsg = Number((await prop(o.proposalId)).proposal_message_id);
+    await press(PEOPLE.giovanni, failedMsg, 'Accendi Zeno');
+    expect(lastToast()).toBe('Non è più in attesa.');
+    expect((await w.botStore.proposals.finishZenoEnable(yesA, { ok: true })).status).toBe('failed');
+    expect((await prop(o.proposalId)).reoffers).toBe(3);
+    // si torna al giro 1 per i casi successivi
+    await w.db.pg.query(`update public.telegram_order_proposals set reoffers = 1 where id = $1`, [
+      o.proposalId,
+    ]);
+    await w.db.pg.query(
+      `update public.telegram_actions set proposal_round = 1 where proposal_id = $1 and kind like 'zeno%'`,
+      [o.proposalId],
+    );
+    await setZeno(false);
+  });
+
   it('gruppo scollegato: [Accendi Zeno] e il Sì aperto scadono, nulla si accende né si ripropone', async () => {
     const o = (
       await w.db.pg.query<{ id: string; proposal_message_id: string }>(

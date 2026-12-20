@@ -1,6 +1,6 @@
 # HQ Lab da Telegram
 
-Dec 19, 2026 · architetto, branch `feat/telegram` · contratti 1.6.0 · migrazione `20261219001900_telegram.sql` · decisioni 143–156 · bot vero e produzione: sezione 12, decisioni 163–172 · [Accendi Zeno]: sezione 3.3.1, contratti 1.7.0, migrazione `20261220000200_telegram_accendi_zeno.sql`, decisioni 204–209
+Dec 19, 2026 · architetto, branch `feat/telegram` · contratti 1.6.0 · migrazione `20261219001900_telegram.sql` · decisioni 143–156 · bot vero e produzione: sezione 12, decisioni 163–172 · [Accendi Zeno]: sezione 3.3.1, contratti 1.7.0, migrazione `20261220000200_telegram_accendi_zeno.sql`, decisioni 204–210
 
 Giovanni manda un vocale nel gruppo di un cliente ("fai X"), il bot gli chiede conferma, Zeno parte e la squadra lavora in diretta nel gruppo. Questo documento è il disegno per chi implementa: il backend scrive il servizio del bot e il telefono simulato, il frontend le schermate. **In Fase 1 è tutto simulato**: nessun bot vero, nessun token, nessuna chiamata a Telegram. (Dopo la Fase 1 simulata c'è anche il bot vero sul computer di Giovanni con il long polling e la scrittura delle Edge Function: sezione 12, guida in `docs/guide/telegram-bot.md`.)
 
@@ -124,7 +124,7 @@ Gruppo: il messaggio della proposta diventa "Partito: Zeno è al lavoro per Pale
 - **Doppio Vai, server caduto a metà**: il job ha la chiave `telegram:order:<token del Vai>` (il token non si legge con una sessione: decisione 161); `AgentLauncher.launch` con `dedupeKey` restituisce il job esistente; `telegram_sweep` chiude le proposte rimaste `launching` da 2 minuti (job trovato per chiave → `launched`, altrimenti `failed` "rimanda l'ordine").
 - **Messaggi modificati** (`edited_message`) non si chiedono a Telegram: il testo dell'ordine è quello del momento della proposta.
 
-### 3.3.1 Zeno spento per il cliente → [Accendi Zeno] (contratti 1.7, decisioni 204–209)
+### 3.3.1 Zeno spento per il cliente → [Accendi Zeno] (contratti 1.7, decisioni 204–210)
 
 ```
 Operatore preme Vai ─▶ orderToFury come lui ─▶ rifiuto `agent_off_for_client` ("Zeno (Nick Fury) è spento per …")
@@ -153,6 +153,7 @@ Gruppo: conferma → "Zeno acceso per <cliente> da <persona>."; "Non partito" �
 
 - **Chi vede e chi può**: il pulsante è nel messaggio del gruppo, quindi lo vedono tutti; vale solo per chi è collegato ed è Capo o Manager assegnato al cliente, la stessa regola delle RLS di `client_agents` (che restano la vera barriera: l'accensione passa dalla sessione della persona). [Vai] resta di chi ha mandato l'ordine o di un Capo: chi accende Zeno non si prende l'ordine di un altro.
 - **Stessa proposta, non una nuova**: `create_telegram_order` vuole un messaggio sorgente diverso per ogni proposta (`unique (chat_id, source_message_id)`) e conta le proposte nel tetto orario; riproporre la stessa tiene testo, autore e messaggio sorgente, non consuma il tetto e cambia solo i token, quindi la chiave del lancio (`telegram:order:<token del Vai>`) è nuova. Le chiavi della coda sono per giro (`order_outcome:<id>:<stato>:<giro>`, `order_proposal:<id>:<giro>`): un secondo "Non partito" non va perso.
+- **Giri**: ogni pulsante `zeno_*` porta il giro in cui è nato (`proposal_round`); un [Sì] di un giro passato, chiuso in ritardo, non ripropone (decisione 210). Al terzo giro niente più riproposte.
 - **Produzione**: `enableAgentForClient` della Edge Function risponde "fallo dall'app" come gli ordini (sezione 12.2); il [Sì] mostra quel motivo a chi l'ha premuto e la conferma diventa "Zeno non acceso".
 
 ### 3.4 Diretta nel gruppo
@@ -436,6 +437,8 @@ Il flusso dei vocali veri è lo stesso della simulazione: `getFile` + `downloadF
 **Segreto.** `TELEGRAM_BOT_TOKEN` vive solo nell'ambiente del processo di Next. `BotApiTelegram` toglie dal testo di ogni errore il token (anche da solo) e gli URL della Bot API; il formato del token è controllato all'avvio senza riportarlo; lo stato mostrato alla UI (`RealTelegramStatus`) non lo contiene mai. Test: nessun log, risposta RPC o riga del DB lo contiene.
 
 ### 12.2 In produzione: Edge Function (scritte, non provate dal vivo)
+
+**Ordine del deploy**: prima le migrazioni (in particolare `20261220000200_telegram_accendi_zeno.sql`), poi le funzioni. Lo store del bot chiama sempre `finish_telegram_order_launch` con `p_refusal` e usa `finish_telegram_zeno_enable`: funzioni nuove su un DB senza quella migrazione farebbero fallire ogni esito di [Vai] (la proposta resterebbe `launching` fino alla pulizia).
 
 Cartella `supabase/functions/`:
 

@@ -376,10 +376,14 @@ export async function renderOutboxItem(
       const client = cleanLine(v.clientName, 80);
       const who = v.confirmerName ? cleanLine(v.confirmerName, 60) : null;
       switch (v.proposal.status) {
-        case 'launched':
-          return result(
-            `Partito: Zeno è al lavoro per ${client}.${v.proposal.failureReason ? ` ${cleanLine(v.proposal.failureReason, 200)}` : ''}`,
-          );
+        case 'launched': {
+          // solo la nota della pulizia ("lanciato, ma non riesco a seguirlo…"): il motivo di un job scaduto dopo il
+          // lancio (trigger 20261220000100) è dell'esito finale, non di "Partito"
+          const note = v.proposal.failureReason?.startsWith('lanciato, ')
+            ? ` ${cleanLine(v.proposal.failureReason, 200)}`
+            : '';
+          return result(`Partito: Zeno è al lavoro per ${client}.${note}`);
+        }
         case 'cancelled':
           return result(who ? `Annullato da ${who}.` : 'Annullato.');
         case 'expired':

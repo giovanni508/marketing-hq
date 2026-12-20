@@ -107,6 +107,9 @@ const ACTION_NOTICE: Partial<Record<TelegramActionClaim['status'], TelegramNotic
 const hourBucket = (d: Date): string => d.toISOString().slice(0, 13);
 const minuteBucket = (d: Date): string => d.toISOString().slice(0, 16);
 
+/** Risposta a chi ha premuto [Sì] quando l'accensione lancia un'eccezione (il dettaglio va solo nel log). */
+const ZENO_ENABLE_ERROR = "Non sono riuscito ad accenderlo: riprova o fallo dall'app.";
+
 /** Un codice di collegamento è di 20 caratteri esadecimali: altro non può essere valido e non serve chiedere al DB. */
 const CODE_FORMAT = /^[0-9a-f]{20}$/i;
 
@@ -695,9 +698,11 @@ export class TelegramBot {
         agentSlug: TELEGRAM_ZENO_SLUG,
       });
     } catch (e) {
-      const reason = redactSecrets(e instanceof Error ? e.message : String(e));
-      this.log(`accensione di Zeno (proposta ${claim.proposalId}): ${reason}`);
-      r = { ok: false, reason };
+      // il dettaglio di un'eccezione (rete, DB) resta nel log: a chi ha premuto una frase fissa
+      this.log(
+        `accensione di Zeno (proposta ${claim.proposalId}): ${redactSecrets(e instanceof Error ? e.message : String(e))}`,
+      );
+      r = { ok: false, reason: ZENO_ENABLE_ERROR };
     }
     try {
       const p = await store.proposals.finishZenoEnable(token, r.ok ? { ok: true } : { error: r.reason });
