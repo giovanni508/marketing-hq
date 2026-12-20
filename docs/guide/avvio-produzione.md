@@ -1,0 +1,179 @@
+# Mettere HQ Lab in produzione: la guida unica
+
+Questa guida segue l'ordine giusto: Supabase, Vercel, primo accesso, agenzie, il tuo computer, primo cliente. I dettagli e i motivi sono in `docs/PRODUZIONE.md` (§4, §5, §6, §8).
+
+Regole che valgono sempre:
+
+- La chiave **secret / service-role** di Supabase non va mai su Vercel, mai nel computer e mai in chat.
+- I token di Google, Dropbox e Telegram restano nel portachiavi del tuo computer o nei connettori del tuo Claude Code.
+- Claude prepara file e comandi. Gli account, le chiavi e i pulsanti nelle dashboard sono tuoi.
+
+---
+
+## 1. Supabase (una volta)
+
+1. **Nuovo progetto.**
+   - Vai su supabase.com → New project.
+   - Piano: **Free**. Regione: **Central EU (Frankfurt)**.
+   - Salva la password del database nel tuo gestore di password.
+2. **Prendi due valori.** Da Project Settings:
+   - in **Data API** → **Project URL** (`https://<ref>.supabase.co`);
+   - in **API Keys** → **Publishable key** (`sb_publishable_…`). Non serve la secret.
+3. **Schema.**
+   - Sul computer, nella cartella del progetto, lancia:
+
+     ```powershell
+     pnpm db:bundle
+     ```
+
+   - Apri `supabase/dist/schema.sql` e copia tutto. Contiene 43 migrazioni e nessun dato demo.
+   - In Supabase → **SQL Editor** incollalo ed esegui con **Run**.
+4. **Auth: indirizzi.**
+   - Vai in Authentication → URL Configuration.
+   - **Site URL**: l'indirizzo Vercel, per esempio `https://marketing-hq.vercel.app`.
+   - **Redirect URLs**, aggiungine tre:
+     - `https://<il-tuo-indirizzo-vercel>/**`
+     - `http://127.0.0.1:53682/**` (serve al login del computer)
+     - `http://127.0.0.1:3100/**` (sviluppo, facoltativo)
+5. **Auth: Google** (il metodo principale).
+   1. In Google Cloud → APIs & Services → Credentials, crea un client OAuth di tipo **Web application**.
+   2. Come redirect autorizzato metti `https://<ref>.supabase.co/auth/v1/callback`.
+   3. Copia client id e secret in Supabase → Authentication → Providers → **Google**.
+6. **Auth: link via email.**
+   1. In Authentication → Emails → **Magic Link**, sostituisci il link del modello con:
+
+      ```
+      {{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email&email={{ .Email }}
+      ```
+
+   2. Nel testo aggiungi anche il codice: `Codice: {{ .Token }}`. Serve al login del computer.
+   3. Il servizio email incluso in Supabase manda poche email l'ora e solo alla tua squadra Supabase. Per mandare link a Filippo, Michele o Sales Process ti serve un SMTP gratuito (Brevo o Resend), da impostare in Authentication → Emails → SMTP. Con Google invece non serve niente.
+7. **Sicurezza.**
+   - Realtime → Settings: **"Allow public access" spento**.
+   - Storage → Buckets: `telegram-voice` e `hq-import` devono risultare **Private**.
+   - Integrations → **Cron** acceso.
+
+## 2. Vercel
+
+1. Vai in Project → Settings → **Environment Variables**, ambiente **Production**, e aggiungi queste variabili:
+
+   | Variabile | Valore |
+   |---|---|
+   | `HQ_MODE` | `supabase` |
+   | `NEXT_PUBLIC_SUPABASE_URL` | il Project URL del passo 1.2 |
+   | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | la **Publishable key** del passo 1.2 |
+   | `HQ_APP_URL` | l'indirizzo dell'app, per esempio `https://marketing-hq.vercel.app` (obbligatorio) |
+
+2. **Non** impostare `NEXT_PUBLIC_HQ_DATA`, perché accenderebbe la demo.
+3. Non mettere su Vercel la secret di Supabase, il token di Telegram o i segreti di Google.
+4. Se per errore incolli una chiave secret, la build si ferma e lo dice. In quel caso ruota la chiave in Supabase.
+5. **Deployments** → **Redeploy** dell'ultimo deploy.
+
+## 3. Primo accesso e super admin
+
+1. Apri l'app ed entra con Google. Vedrai "Nessun workspace": è normale.
+2. In Supabase → SQL Editor esegui una sola volta, con la tua email:
+
+   ```sql
+   insert into private.platform_admins (user_id)
+   select id from auth.users where email = 'la-tua-email@esempio.it';
+   ```
+
+3. Ricarica l'app: compare la voce **Agenzie**.
+
+## 4. Le due agenzie, separate
+
+1. In **Agenzie** crea "Giovanni" e "Sales Process". Diventi Capo di entrambe.
+2. Se Sales Process deve avere un suo Capo, dalla stessa pagina invitalo con la sua email.
+3. HQ non manda email: copia il testo con l'indirizzo dell'app e mandaglielo tu.
+4. Chi è invitato entra con Google e trova **"Inviti in attesa"**, con Accetta e Rifiuta. Nessuno entra in un'agenzia senza accettare.
+5. Le due agenzie non si vedono tra loro:
+   - una cartella Drive o Dropbox, una Location GHL o un account Meta si agganciano a **un solo** cliente in tutto il sistema;
+   - da super admin vedi solo i dati di servizio delle agenzie di cui non sei membro.
+6. Passi da un'agenzia all'altra con il selettore in alto.
+7. In **Team** di ciascuna agenzia invita le persone (Filippo, Michele…). Anche loro accettano dopo l'accesso.
+
+## 5. Il tuo computer (dove girano gli agenti)
+
+Gli agenti girano solo qui, con **il tuo** Claude Code e i connettori del tuo piano.
+
+1. Aggiorna il progetto:
+
+   ```powershell
+   git pull
+   ```
+
+   ```powershell
+   pnpm install
+   ```
+
+2. Crea `.env.local` nella cartella del progetto. Contiene solo valori pubblici e il client desktop di Google:
+
+   ```
+   SUPABASE_URL=https://<ref>.supabase.co
+   SUPABASE_ANON_KEY=sb_publishable_...
+   HQ_APP_URL=https://marketing-hq.vercel.app
+   HQ_GOOGLE_OAUTH_CLIENT_ID=...
+   HQ_GOOGLE_OAUTH_CLIENT_SECRET=...
+   ```
+
+   Il client Google per Drive è di tipo **Desktop app** (Google Cloud → Credentials) ed è diverso da quello Web del passo 1.5.
+3. Accedi e scegli l'agenzia da abilitare:
+
+   ```powershell
+   pnpm hq:computer login --agenzia giovanni
+   ```
+
+4. Abilita anche l'altra agenzia, se questo computer lavora pure per Sales Process. Lo slug esatto lo vedi con `pnpm hq:computer agenzie`.
+
+   ```powershell
+   pnpm hq:computer abilita sales-process
+   ```
+
+5. Collega Drive, **uno per agenzia**: puoi usare account Google diversi.
+
+   ```powershell
+   pnpm hq:computer drive login --agenzia giovanni
+   ```
+
+   ```powershell
+   pnpm hq:computer drive login --agenzia sales-process
+   ```
+
+6. Accendi il computer e lascialo acceso. Il computer del Capo, al primo avvio, installa manifest e prompt degli agenti.
+
+   ```powershell
+   pnpm hq:computer
+   ```
+
+7. **Dropbox**: collega il connettore Dropbox nel **tuo** Claude Code. Il token resta lì, mai nel database.
+8. **Browser per gli agenti**, facoltativo, per i lavori che nessun connettore copre. Segui `docs/guide/browser-degli-agenti.md`: si installa Playwright MCP con il comando qui sotto e si usa Edge, senza scaricare browser.
+
+   ```powershell
+   pnpm --filter @hq/runtime add @playwright/mcp
+   ```
+
+## 6. Primo cliente
+
+1. In **Clienti** → **Nuovo cliente**: nome, settore e, se ce l'hai, il link alla cartella Drive. Le sottocartelle le crea il tuo computer.
+2. Nella scheda cliente → **Storico**: carica documenti e chat passate, oppure indica la cartella Drive o Dropbox.
+   - Il computer legge tutto e lo salva come **memoria condivisa del cliente**, visibile a chi lavora su quel cliente.
+   - Alla fine ti lascia una bozza di riepilogo da approvare.
+3. Accendi un agente sul cliente. La prima run produce solo **bozze**: niente parte senza la tua approvazione.
+
+---
+
+## Cosa va ancora provato dal vivo
+
+Queste cose si possono verificare solo sul tuo computer e sugli account veri:
+
+- primo `login` con la domanda sull'agenzia;
+- `drive login --agenzia` per ciascuna agenzia;
+- nomi degli strumenti di Dropbox e Playwright MCP sulla versione installata (finché non sono confermati, quelle funzioni restano spente);
+- caricamento dello storico nel bucket `hq-import` vero;
+- modello dell'email di Supabase.
+
+Altro da sapere:
+
+- **Vercel Hobby** è per uso non commerciale. Per un'agenzia serve Vercel Pro (circa 20 $/mese) o un altro host. Decidi tu (`docs/DOMANDE.md`, domanda 27).
+- **Telegram** è un passo a parte, dopo: `docs/TELEGRAM.md` §12.2. Il token del bot va nei segreti delle Edge Function di Supabase, mai in chat.
