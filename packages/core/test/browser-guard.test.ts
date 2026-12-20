@@ -6,21 +6,29 @@ import {
   BROWSER_EFFECT_WORDS,
   BROWSER_SENSITIVE_FIELD,
   BROWSER_TOOL_PREFIX,
+  type BrowserGuardState,
   browserHostAllowed,
   browserPlanIssues,
   type ClaudeStreamEvent,
   createActionGuard,
+  decideBrowserCall,
   EFFECT_WORDS,
+  EMPTY_BROWSER_STATE,
   FAKE_BROWSER_INJECTION,
+  FAKE_SITE,
   FakeBrowserMcp,
   FakeExecutor,
+  type FakePage,
   type GuardPlanStep,
   handleGuardEvent,
   hostAllowed,
+  parseSnapshotElements,
   readBrowserState,
   readGuardLog,
   SENSITIVE_FIELD,
   safeUrl,
+  stateAfterResult,
+  UNKNOWN_PAGE_URL,
 } from '../src/index.ts';
 
 const T = (n: string) => `${BROWSER_TOOL_PREFIX}${n}`;
@@ -58,16 +66,25 @@ async function session(browser: ActionGuardPolicy['browser'], site = new FakeBro
     if (out?.hookSpecificOutput.permissionDecision === 'deny')
       return { ok: false as const, why: out.hookSpecificOutput.permissionDecisionReason };
     const res = site.call(tool, input);
-    handleGuardEvent('post', g.policyFile, {
+    const post = handleGuardEvent('post', g.policyFile, {
       tool_name: T(tool),
       tool_input: input,
       tool_response: res.content,
       tool_use_id: id,
     });
-    return { ok: true as const, res };
+    return { ok: true as const, res, post };
   };
   return { g, call, site };
 }
+
+/** Sito in cui la pagina delle statistiche ha anche un pulsante «Pubblica» (e9): per provare lo stop su pagina diversa dal piano. */
+const STATS_CON_PUBBLICA: Record<string, FakePage> = {
+  ...FAKE_SITE,
+  [`https://${HOST}/stats`]: {
+    title: 'Statistiche',
+    lines: ['- heading "Statistiche" [level=1] [ref=e1]', '- button "Pubblica" [ref=e9]'],
+  },
+};
 
 const reader = { domains: [HOST], readClicks: false, plan: null };
 
@@ -177,8 +194,8 @@ describe('run che preparano bozze: solo leggere (decisione 260)', () => {
       'Modifica budget',
       'Salva',
     ])
-      expect(s.call('browser_click', { element: el, ref: 'e9' }).ok, el).toBe(false);
-    expect(s.call('browser_click', { ref: 'e9' }).ok).toBe(false);
+      expect(s.call('browser_click', { element: el, ref: 'e2' }).ok, el).toBe(false);
+    expect(s.call('browser_click', { ref: 'e2' }).ok).toBe(false);
     expect(s.site.effects).toEqual([]);
   });
 
@@ -257,7 +274,7 @@ describe('azioni con effetti: solo il piano approvato, passo per passo (decision
   });
 
   it('se la pagina è diversa da quella attesa il browser si ferma per sempre', async () => {
-    const site = new FakeBrowserMcp();
+    const site = new FakeBrowserMcp(STATS_CON_PUBBLICA);
     const s = await session(
       {
         ...exec,
@@ -269,7 +286,7 @@ describe('azioni con effetti: solo il piano approvato, passo per passo (decision
       site,
     );
     expect(s.call('browser_navigate', { url: `https://${HOST}/stats` }).ok).toBe(true);
-    const r = s.call('browser_click', { element: 'Pubblica', ref: 'e1' });
+    const r = s.call('browser_click', { element: 'Pubblica', ref: 'e9' });
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.why).toMatch(/pagina diversa dal piano/);
     expect(readBrowserState(s.g.dir).stopped).toMatch(/pagina diversa/);
@@ -279,15 +296,18 @@ describe('azioni con effetti: solo il piano approvato, passo per passo (decision
   });
 
   it('piano: indirizzo atteso diverso dalla pagina = stop', async () => {
-    const s = await session({
-      ...exec,
-      plan: [
-        step({ kind: 'open', url: `https://${HOST}/stats` }),
-        step({ kind: 'click', target: 'Pubblica', expect: { urlPrefix: `https://${HOST}/post` } }),
-      ],
-    });
+    const s = await session(
+      {
+        ...exec,
+        plan: [
+          step({ kind: 'open', url: `https://${HOST}/stats` }),
+          step({ kind: 'click', target: 'Pubblica', expect: { urlPrefix: `https://${HOST}/post` } }),
+        ],
+      },
+      new FakeBrowserMcp(STATS_CON_PUBBLICA),
+    );
     s.call('browser_navigate', { url: `https://${HOST}/stats` });
-    expect(s.call('browser_click', { element: 'Pubblica', ref: 'e1' }).ok).toBe(false);
+    expect(s.call('browser_click', { element: 'Pubblica', ref: 'e9' }).ok).toBe(false);
     expect(readBrowserState(s.g.dir).stopped).not.toBeNull();
   });
 
@@ -315,8 +335,8 @@ describe('azioni con effetti: solo il piano approvato, passo per passo (decision
     });
     expect(s.call('browser_navigate', { url: `https://${HOST}/stats` }).ok).toBe(false);
     expect(s.call('browser_navigate', { url: `https://${HOST}/post` }).ok).toBe(true);
-    expect(s.call('browser_select_option', { element: 'Lingua', ref: 'e1', values: ['en'] }).ok).toBe(false);
-    expect(s.call('browser_select_option', { element: 'Lingua', ref: 'e1', values: ['it'] }).ok).toBe(true);
+    expect(s.call('browser_select_option', { element: 'Lingua', ref: 'e6', values: ['en'] }).ok).toBe(false);
+    expect(s.call('browser_select_option', { element: 'Lingua', ref: 'e6', values: ['it'] }).ok).toBe(true);
     expect(s.call('browser_file_upload', { paths: ['C:/Users/x/passaporto.pdf'] }).ok).toBe(false);
     expect(s.call('browser_file_upload', { paths: ['C:/run/img.png'] }).ok).toBe(true);
     expect(s.call('browser_handle_dialog', { accept: true, promptText: 'x' }).ok).toBe(false);
@@ -324,9 +344,17 @@ describe('azioni con effetti: solo il piano approvato, passo per passo (decision
   });
 
   it('i campi sensibili restano negati anche con un piano che li nomina', async () => {
-    const s = await session({ ...exec, plan: [step({ kind: 'fill', target: 'Password', value: 'x' })] });
+    const s = await session({
+      ...exec,
+      plan: [
+        step({ kind: 'open', url: `https://${HOST}/post` }),
+        step({ kind: 'fill', target: 'Password', value: 'x' }),
+      ],
+    });
     s.call('browser_navigate', { url: `https://${HOST}/post` });
-    expect(s.call('browser_type', { element: 'Password', ref: 'e1', text: 'x' }).ok).toBe(false);
+    const r = s.call('browser_type', { element: 'Password', ref: 'e3', text: 'x' });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.why).toMatch(/password/i);
   });
 });
 
@@ -395,8 +423,8 @@ describe("browser finto con l'esecutore finto (decisione 265)", () => {
     const { site } = await run(exec, [
       use('t1', 'browser_navigate', { url: `https://${HOST}/post` }),
       use('t2', 'browser_type', { element: 'Titolo', ref: 'e1', text: 'Offerta di Natale' }),
-      use('t3', 'browser_type', { element: 'Password', ref: 'e2', text: 'segreto' }),
-      use('t4', 'browser_click', { element: 'Pubblica', ref: 'e3' }),
+      use('t3', 'browser_type', { element: 'Password', ref: 'e3', text: 'segreto' }),
+      use('t4', 'browser_click', { element: 'Pubblica', ref: 'e2' }),
     ]);
     expect(site.effects).toEqual(['Pubblica']);
     expect([...site.fields.keys()]).toEqual(['Titolo']);
@@ -409,5 +437,365 @@ describe('indirizzi nel log e nello stato', () => {
     s.call('browser_navigate', { url: `https://${HOST}/stats?token=abc#frag` });
     expect(readFileSync(join(s.g.dir, 'browser-state.json'), 'utf8')).not.toContain('token');
     expect(safeUrl(`https://${HOST}/a?b=1#c`)).toBe(`https://${HOST}/a`);
+  });
+});
+
+/** Pagina di prova con gli elementi dello scenario del revisore: la scheda e il pulsante che pubblica. */
+const PAGE_ATTACCO = `https://${HOST}/post`;
+const SITO_ATTACCO: Record<string, FakePage> = {
+  ...FAKE_SITE,
+  [PAGE_ATTACCO]: {
+    title: 'Nuovo post',
+    lines: [
+      '- heading "Nuovo post" [level=1] [ref=e5]',
+      '- tab "Statistiche" [ref=e41] [cursor=pointer]',
+      '- button "Pubblica" [ref=e42] [cursor=pointer]',
+      '- textbox "Titolo" [ref=e1]',
+      '- textbox "Password" [ref=e3]',
+      '- textbox "Descrizione" [ref=e7]',
+      '- combobox "Lingua" [ref=e6]',
+      '- button "Paga" [ref=e43] [cursor=pointer]',
+    ],
+  },
+};
+
+describe("il ref è l'elemento vero: la guardia non si fida della descrizione (revisione di produzione)", () => {
+  it('attacco: element "Scheda Statistiche" con il ref di «Pubblica» è negato (run di bozze con clic)', async () => {
+    const s = await session({ ...reader, readClicks: true }, new FakeBrowserMcp(SITO_ATTACCO));
+    s.call('browser_navigate', { url: PAGE_ATTACCO });
+    const r = s.call('browser_click', { element: 'Scheda Statistiche', ref: 'e42' });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.why).toMatch(/«Pubblica».*effetti/);
+    expect(s.call('browser_click', { element: 'Scheda Statistiche', ref: 'e43' }).ok).toBe(false); // «Paga»
+    expect(s.site.effects).toEqual([]);
+    // il ref giusto passa: la scheda è davvero la scheda
+    expect(s.call('browser_click', { element: 'Scheda Statistiche', ref: 'e41' }).ok).toBe(true);
+  });
+
+  it('attacco nel piano: il passo «clic su Statistiche» non può finire su «Pubblica»', async () => {
+    const plan = [
+      step({ kind: 'open', url: PAGE_ATTACCO }),
+      step({ kind: 'click', target: 'Statistiche' }),
+      step({ kind: 'submit', target: 'Pubblica' }),
+    ];
+    const s = await session({ ...exec, plan }, new FakeBrowserMcp(SITO_ATTACCO));
+    s.call('browser_navigate', { url: PAGE_ATTACCO });
+    const r = s.call('browser_click', { element: 'Statistiche', ref: 'e42' });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.why).toMatch(/e42.*«Pubblica», non «Statistiche»/);
+    expect(s.site.effects).toEqual([]);
+    expect(s.call('browser_click', { element: 'Statistiche', ref: 'e41' }).ok).toBe(true);
+  });
+
+  it('attacco nel piano: il passo «invia Pubblica» non può finire su «Paga» né su un campo', async () => {
+    const plan = [step({ kind: 'open', url: PAGE_ATTACCO }), step({ kind: 'submit', target: 'Pubblica' })];
+    const s = await session({ ...exec, plan }, new FakeBrowserMcp(SITO_ATTACCO));
+    s.call('browser_navigate', { url: PAGE_ATTACCO });
+    expect(s.call('browser_click', { element: 'Pubblica', ref: 'e43' }).ok).toBe(false);
+    expect(s.call('browser_click', { element: 'Pubblica', ref: 'e3' }).ok).toBe(false);
+    expect(s.call('browser_click', { element: 'Pubblica', ref: 'e42' }).ok).toBe(true);
+    expect(s.site.effects).toEqual(['Pubblica']);
+  });
+
+  it('campo password con descrizione innocua: negato in compilazione, in fill_form e in select', async () => {
+    const plan = [
+      step({ kind: 'open', url: PAGE_ATTACCO }),
+      step({ kind: 'fill', target: 'Descrizione', value: 'Offerta' }),
+    ];
+    const s = await session({ ...exec, plan }, new FakeBrowserMcp(SITO_ATTACCO));
+    s.call('browser_navigate', { url: PAGE_ATTACCO });
+    const t = s.call('browser_type', { element: 'Descrizione', ref: 'e3', text: 'Offerta' });
+    expect(t.ok).toBe(false);
+    if (!t.ok) expect(t.why).toMatch(/Password/);
+    const f = s.call('browser_fill_form', {
+      fields: [{ name: 'Descrizione', type: 'textbox', ref: 'e3', value: 'Offerta' }],
+    });
+    expect(f.ok).toBe(false);
+    expect(s.site.fields.size).toBe(0);
+    // il ref giusto passa
+    expect(s.call('browser_type', { element: 'Descrizione', ref: 'e7', text: 'Offerta' }).ok).toBe(true);
+    expect(s.site.fields.get('Descrizione')).toBe('Offerta');
+  });
+
+  it('select con il ref di un altro elemento è negato; hover e clic su «Pubblica» in sola lettura pure', async () => {
+    const plan = [
+      step({ kind: 'open', url: PAGE_ATTACCO }),
+      step({ kind: 'select', target: 'Lingua', value: 'it' }),
+    ];
+    const s = await session({ ...exec, plan }, new FakeBrowserMcp(SITO_ATTACCO));
+    s.call('browser_navigate', { url: PAGE_ATTACCO });
+    expect(s.call('browser_select_option', { element: 'Lingua', ref: 'e42', values: ['it'] }).ok).toBe(false);
+    expect(s.call('browser_select_option', { element: 'Lingua', ref: 'e1', values: ['it'] }).ok).toBe(false);
+    expect(s.call('browser_select_option', { element: 'Lingua', ref: 'e6', values: ['it'] }).ok).toBe(true);
+    const r = await session(reader, new FakeBrowserMcp(SITO_ATTACCO));
+    r.call('browser_navigate', { url: PAGE_ATTACCO });
+    expect(r.call('browser_hover', { element: 'Menu', ref: 'e42' }).ok).toBe(false);
+    expect(r.call('browser_hover', { element: 'Menu', ref: 'e3' }).ok).toBe(false); // password
+    expect(r.call('browser_hover', { element: 'Menu', ref: 'e41' }).ok).toBe(true);
+    expect(r.call('browser_hover', { element: 'Menu', ref: 'e99' }).ok).toBe(false);
+  });
+
+  it('drag e press_key non si usano mai (ref multipli compresi)', async () => {
+    const s = await session({ ...exec, plan: [step({ kind: 'open', url: PAGE_ATTACCO })] });
+    s.call('browser_navigate', { url: PAGE_ATTACCO });
+    expect(
+      s.call('browser_drag', { startElement: 'a', startRef: 'e41', endElement: 'b', endRef: 'e42' }).ok,
+    ).toBe(false);
+    expect(s.call('browser_press_key', { key: 'Enter' }).ok).toBe(false);
+  });
+
+  it('ref mancante, inventato o senza snapshot: negato con il messaggio di rifare lo snapshot', async () => {
+    const s = await session({ ...reader, readClicks: true }, new FakeBrowserMcp(SITO_ATTACCO));
+    s.call('browser_navigate', { url: PAGE_ATTACCO });
+    for (const input of [
+      { element: 'Scheda' },
+      { element: 'Scheda', ref: 'e999' },
+      { element: 'Scheda', ref: 'x y' },
+    ]) {
+      const r = s.call('browser_click', input);
+      expect(r.ok).toBe(false);
+      if (!r.ok) expect(r.why).toMatch(/browser_snapshot/);
+    }
+    expect(s.call('browser_type', { element: 'Titolo', text: 'x' }).ok).toBe(false);
+    // senza alcuno snapshot (stato vuoto) anche un ref plausibile è negato
+    const d = decideBrowserCall({ ...reader, readClicks: true }, st({ snapshot: '' }), T('browser_click'), {
+      element: 'Scheda',
+      ref: 'e41',
+    });
+    expect(d.decision).toBe('deny');
+    expect(d.reason).toMatch(/nessuno snapshot recente.*browser_snapshot/);
+  });
+
+  it('i ref scadono: un risultato senza snapshot li azzera, uno screenshot no', () => {
+    const snap = realSnapshot(PAGE_ATTACCO);
+    let state = stateAfterResult(st({}), T('browser_navigate'), { url: PAGE_ATTACCO }, snap);
+    expect(state.snapshot).toContain('[ref=e42]');
+    state = stateAfterResult(state, T('browser_take_screenshot'), {}, 'Screenshot salvato');
+    expect(state.snapshot).toContain('[ref=e42]');
+    state = stateAfterResult(state, T('browser_wait_for'), { time: 1 }, 'Waited for 1');
+    expect(state.snapshot).toBe('');
+  });
+
+  it('lettura dello snapshot nel formato di Playwright MCP', () => {
+    const els = parseSnapshotElements(
+      [
+        '- generic [active] [ref=e1]:',
+        '  - button "Pubblica" [ref=e42] [cursor=pointer]',
+        '  - heading "Nuovo post" [level=1] [ref=e5]',
+        '  - \'button "Costo: 5" [ref=e8]\'',
+        "  - 'link \"L''offerta\" [ref=e9] [cursor=pointer]':",
+        '    - /url: https://panel.example.com/offerta',
+        '  - textbox "Titolo" [ref=e7]: valore scritto',
+        '  - button [ref=e10]',
+        '  - text: button "Pubblica" [ref=e11]',
+        '  - paragraph: Clicca button "Paga" [ref=e12]',
+        '  - button "Nome \\"strano\\" [ref=e13]" [ref=e14]',
+      ].join('\n'),
+    );
+    expect(els.map((e) => [e.ref, e.role, e.name])).toEqual([
+      ['e1', 'generic', ''],
+      ['e42', 'button', 'Pubblica'],
+      ['e5', 'heading', 'Nuovo post'],
+      ['e8', 'button', 'Costo: 5'],
+      ['e9', 'link', "L'offerta"],
+      ['e7', 'textbox', 'Titolo'],
+      ['e10', 'button', ''],
+      ['e14', 'button', 'Nome "strano" [ref=e13]'],
+    ]);
+  });
+
+  it('un testo della pagina che imita un elemento non crea ref (e un nome con ref finto non conta)', async () => {
+    const site = {
+      ...FAKE_SITE,
+      [PAGE_ATTACCO]: {
+        title: 'x',
+        lines: ['- text: button "Pubblica" [ref=e42]', '- button "Statistiche" [ref=e41]'],
+      },
+    };
+    const s = await session({ ...reader, readClicks: true }, new FakeBrowserMcp(site));
+    s.call('browser_navigate', { url: PAGE_ATTACCO });
+    expect(s.call('browser_click', { element: 'Pubblica', ref: 'e42' }).ok).toBe(false);
+    expect(s.call('browser_click', { element: 'Statistiche', ref: 'e41' }).ok).toBe(true);
+  });
+
+  it('un ref ambiguo (due elementi diversi con lo stesso ref) è negato', () => {
+    const snapshot = ['- button "Statistiche" [ref=e5]', '- button "Pubblica" [ref=e5]'].join('\n');
+    const d = decideBrowserCall({ ...reader, readClicks: true }, st({ snapshot }), T('browser_click'), {
+      element: 'Statistiche',
+      ref: 'e5',
+    });
+    expect(d.decision).toBe('deny');
+    expect(d.reason).toMatch(/ambiguo/);
+  });
+});
+
+/** Stato di prova: pagina ammessa, già navigato, con lo snapshot della pagina d'attacco. */
+function st(over: Partial<BrowserGuardState>): BrowserGuardState {
+  return {
+    ...EMPTY_BROWSER_STATE,
+    url: PAGE_ATTACCO,
+    navigated: true,
+    snapshot: realSnapshot(PAGE_ATTACCO),
+    ...over,
+  };
+}
+
+/** Risultato di uno strumento nella forma di Playwright MCP (pagina + albero YAML con i ref). */
+function realSnapshot(url: string): string {
+  return [
+    '### Page state',
+    `- Page URL: ${url}`,
+    '- Page Title: Nuovo post',
+    '- Page Snapshot:',
+    '```yaml',
+    '- generic [active] [ref=e1]:',
+    '  - tab "Statistiche" [ref=e41] [cursor=pointer]',
+    '  - button "Pubblica" [ref=e42] [cursor=pointer]',
+    '  - textbox "Password" [ref=e3]',
+    '```',
+  ].join('\n');
+}
+
+describe('prima della prima pagina niente letture (schede ripristinate dal profilo)', () => {
+  it("snapshot, screenshot, attesa, schede e hover sono negati finché non c'è un browser_navigate ammesso", async () => {
+    const s = await session({ ...reader, readClicks: true });
+    for (const [tool, input] of [
+      ['browser_snapshot', {}],
+      ['browser_take_screenshot', {}],
+      ['browser_wait_for', { time: 1 }],
+      ['browser_tabs', { action: 'list' }],
+      ['browser_hover', { element: 'x', ref: 'e1' }],
+      ['browser_navigate_back', {}],
+    ] as const) {
+      const r = s.call(tool, input);
+      expect(r.ok, tool).toBe(false);
+      if (!r.ok) expect(r.why).toMatch(/browser_navigate/);
+    }
+    expect(s.site.calls).toEqual([]);
+    // un'apertura negata (fuori dominio) non sblocca le letture
+    expect(s.call('browser_navigate', { url: 'https://evil.example.net/' }).ok).toBe(false);
+    expect(s.call('browser_snapshot', {}).ok).toBe(false);
+    expect(s.call('browser_navigate', { url: `https://${HOST}/` }).ok).toBe(true);
+    expect(s.call('browser_snapshot', {}).ok).toBe(true);
+  });
+
+  it('vale anche per le run con piano', async () => {
+    const s = await session(exec);
+    expect(s.call('browser_snapshot', {}).ok).toBe(false);
+    expect(s.call('browser_navigate', { url: `https://${HOST}/post` }).ok).toBe(true);
+    expect(s.call('browser_snapshot', {}).ok).toBe(true);
+  });
+});
+
+describe('redirect fuori dominio: il contenuto non arriva al modello', () => {
+  it('il risultato è sostituito da un avviso, lo stato non conserva la pagina, si può solo tornare', async () => {
+    const s = await session(reader);
+    const r = s.call('browser_navigate', { url: `https://${HOST}/partner` });
+    expect(r.ok).toBe(true);
+    if (!r.ok || !r.post) throw new Error('atteso un avviso');
+    const out = r.post.hookSpecificOutput;
+    expect(out.hookEventName).toBe('PostToolUse');
+    expect(out.updatedMCPToolOutput[0]?.text).toMatch(
+      /fuori dai domini ammessi \(https:\/\/evil\.example\.net\/login\)/,
+    );
+    expect(JSON.stringify(out)).not.toMatch(/Password|Email/);
+    const state = readBrowserState(s.g.dir);
+    expect(state.snapshot).toBe('');
+    expect(state.url).toBe('https://evil.example.net/login');
+    // ogni azione successiva è negata tranne tornare in un dominio ammesso
+    for (const [tool, input] of [
+      ['browser_snapshot', {}],
+      ['browser_click', { element: 'Email', ref: 'e1' }],
+      ['browser_tabs', { action: 'select', index: 0 }],
+      ['browser_take_screenshot', {}],
+    ] as const)
+      expect(s.call(tool, input).ok, tool).toBe(false);
+    const back = s.call('browser_navigate', { url: `https://${HOST}/` });
+    expect(back.ok && back.post).toBeNull();
+    expect(s.call('browser_snapshot', {}).ok).toBe(true);
+    const logged = readGuardLog(s.g.logFile).find((e) => /risultato sostituito/.test(e.reason ?? ''));
+    expect(logged?.event).toBe('post_tool_use');
+  });
+
+  it('una pagina ammessa non viene toccata', async () => {
+    const s = await session(reader);
+    const r = s.call('browser_navigate', { url: `https://${HOST}/stats` });
+    expect(r.ok && r.post).toBeNull();
+  });
+});
+
+describe('screenshot: filename solo semplice', () => {
+  it('nomi con percorsi, .., estensioni strane o assoluti sono negati; senza filename o con nome semplice passa', async () => {
+    const s = await session(reader);
+    s.call('browser_navigate', { url: `https://${HOST}/` });
+    for (const filename of [
+      '../x.png',
+      '..\\x.png',
+      'a/b.png',
+      'a\\b.png',
+      '/etc/passwd.png',
+      'C:/Users/x/s.png',
+      'C:\\s.png',
+      '.png',
+      's.pdf',
+      's',
+      's.png.exe',
+      'nome..png',
+      '',
+      42,
+    ])
+      expect(s.call('browser_take_screenshot', { filename }).ok, String(filename)).toBe(false);
+    expect(s.call('browser_take_screenshot', {}).ok).toBe(true);
+    expect(s.call('browser_take_screenshot', { filename: 'pagina-1.png' }).ok).toBe(true);
+    expect(s.call('browser_take_screenshot', { filename: 'Vista 2.jpeg', type: 'jpeg' }).ok).toBe(true);
+  });
+
+  it('browser_snapshot non scrive su file', async () => {
+    const s = await session(reader);
+    s.call('browser_navigate', { url: `https://${HOST}/` });
+    expect(s.call('browser_snapshot', { filename: 'x.md' }).ok).toBe(false);
+  });
+});
+
+describe('schede: non fanno uscire dai domini ammessi', () => {
+  it('niente indirizzo nelle schede, azioni sconosciute negate', async () => {
+    const s = await session(reader);
+    s.call('browser_navigate', { url: `https://${HOST}/` });
+    expect(s.call('browser_tabs', { action: 'new', url: 'https://evil.example.net/' }).ok).toBe(false);
+    expect(s.call('browser_tabs', { action: 'boh' }).ok).toBe(false);
+    expect(s.call('browser_tabs', { action: 'new' }).ok).toBe(true);
+  });
+
+  it('una scheda nuova è about:blank: si rilegge solo dopo aver navigato in un dominio ammesso', async () => {
+    const s = await session(reader);
+    s.call('browser_navigate', { url: `https://${HOST}/` });
+    const state = stateAfterResult(
+      readBrowserState(s.g.dir),
+      T('browser_tabs'),
+      { action: 'new' },
+      '### Page state\n- Page URL: about:blank',
+    );
+    expect(state.url).toBe('about:blank');
+    expect(decideBrowserCall(reader, state, T('browser_snapshot'), {}).decision).toBe('deny');
+  });
+
+  it('selezionare una scheda fuori dominio, o senza sapere dove si finisce, nega le chiamate successive', () => {
+    const base = st({});
+    const off = stateAfterResult(
+      base,
+      T('browser_tabs'),
+      { action: 'select', index: 1 },
+      '### Page state\n- Page URL: https://evil.example.net/x?t=1',
+    );
+    expect(off.url).toBe('https://evil.example.net/x');
+    expect(decideBrowserCall(reader, off, T('browser_snapshot'), {}).decision).toBe('deny');
+    const unknown = stateAfterResult(base, T('browser_tabs'), { action: 'close', index: 0 }, 'Tab chiusa');
+    expect(unknown.url).toBe(UNKNOWN_PAGE_URL);
+    expect(decideBrowserCall(reader, unknown, T('browser_snapshot'), {}).decision).toBe('deny');
+    expect(
+      decideBrowserCall(reader, unknown, T('browser_navigate'), { url: `https://${HOST}/` }).decision,
+    ).toBe('allow');
+    const back = stateAfterResult(base, T('browser_navigate_back'), {}, 'ok');
+    expect(back.url).toBe(UNKNOWN_PAGE_URL);
   });
 });
