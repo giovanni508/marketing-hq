@@ -133,7 +133,7 @@ describe('browser del computer (decisioni 257-258)', () => {
     expect(support.available).toBe(true);
     const shots = await support.shots?.collect('run_9');
     expect(shots?.map((s) => s.name)).toEqual(['page-1.png']);
-    expect(readdirSync(dir)).toEqual(['note.txt']);
+    expect(readdirSync(dir)).toEqual([]);
     expect(await support.shots?.collect('run_9')).toEqual([]);
     const saved = await support.shots?.save({
       workspaceId: 'ws_1',
@@ -148,6 +148,31 @@ describe('browser del computer (decisioni 257-258)', () => {
     expect(saved?.name).toMatch(/^2026-12-20_tony-stark_.*\.png$/);
     const archive = (await drive.listChildren(clientRoot.id)).find((f) => f.name === '99_Archivio');
     expect(archive).toBeDefined();
+  });
+
+  it('senza Drive gli screenshot si cancellano comunque dal computer e non si consegnano', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'hq-shots-'));
+    tmp.push(root);
+    const dir = browserShotsDir('run_10', root);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'page-1.png'), Buffer.from([1, 2, 3]));
+    writeFileSync(join(dir, 'altro.jpg'), Buffer.from([4]));
+    const d = detectBrowser('ws_1', env({ files: [EDGE, PROFILE], playwrightCli: () => 'C:\\pw\\cli.js' }));
+    const support = createBrowserSupport({ workspaceId: 'ws_1', drive: null, detection: d, shotsRoot: root });
+    expect(await support.shots?.collect('run_10')).toEqual([]);
+    expect(readdirSync(dir)).toEqual([]);
+    await expect(
+      support.shots?.save({
+        workspaceId: 'ws_1',
+        clientId: 'c',
+        rootFolderId: 'r',
+        agentSlug: 'a',
+        runId: 'run_10',
+        name: 'x.png',
+        data: new Uint8Array(1),
+        date: new Date(),
+      }),
+    ).rejects.toThrow(/Drive/);
   });
 
   it('senza browser pronto il supporto dice cosa manca e non salva nulla', () => {

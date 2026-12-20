@@ -68,6 +68,53 @@ describe('memoria dallo storico', () => {
     expect(prompt).not.toContain('## Memoria condivisa');
   });
 
+  it("la memoria che una run scrive dopo aver usato voci dello storico eredita origine:storico e il tag dell'import", async () => {
+    const ex = new FakeExecutor(() =>
+      renderHqOutput({
+        schema: 'hq-output/1',
+        agent: 'clark-kent',
+        automationId: null,
+        status: 'nothing_to_do',
+        summary: 'Niente da fare',
+        memoryWrites: [
+          {
+            scope: 'client',
+            title: 'Voce derivata dalla lettura',
+            body: 'Sintesi nuova',
+            confidence: 0.8,
+            tags: ['tono'],
+          },
+        ],
+      } as never),
+    );
+    await new Runner({
+      store: w.operatore,
+      executor: ex,
+      drive: w.drive,
+      bus: w.bus,
+      agents: w.registry,
+      mcpTools: mcpToolPolicies(),
+    }).launch({
+      workspaceId: WS,
+      agentSlug: 'clark-kent',
+      clientId: CLIENT,
+      instructions: 'Recensioni e risposte: tono storico',
+      launchedBy: U.operatore,
+      deviceId: DEVICE.operatore,
+    });
+    const found = await w.capo.memory.search({
+      workspaceId: WS,
+      text: 'Voce derivata dalla lettura',
+      scopes: ['client'],
+      clientId: CLIENT,
+      includeArchived: false,
+      limit: 10,
+    });
+    const mine = found.find((e) => e.title === 'Voce derivata dalla lettura');
+    expect(mine).toBeDefined();
+    expect(mine?.tags).toEqual(expect.arrayContaining(['tono', ...TAGS]));
+  });
+
   it('chi non è assegnato al cliente non la legge; il Capo e gli assegnati sì', async () => {
     const count = async (s: typeof w.capo) =>
       (

@@ -37,6 +37,8 @@ export interface ImportBucket {
   download(workspaceId: Id, importId: Id, name: string): Promise<Uint8Array>;
   /** Cancella un file; non fallisce se non c'è già più. */
   remove(workspaceId: Id, importId: Id, names: string[]): Promise<void>;
+  /** Cancella TUTTA la cartella dell'import (anche file mai elencati o rimasti da un crash). Non fallisce se è vuota. */
+  removeAll(workspaceId: Id, importId: Id): Promise<number>;
 }
 
 /** Voce di un elenco Dropbox (percorso `path_lower`). */
@@ -57,6 +59,14 @@ export interface DropboxReader {
   listFolder(path: string, signal?: AbortSignal): Promise<DropboxEntry[]>;
   /** Contenuto di un file; `null` se non è leggibile (tipo non supportato dal connettore). */
   readFile(path: string, signal?: AbortSignal): Promise<Uint8Array | null>;
+}
+
+/** Una sorgente non è raggiungibile da questo computer: messaggio fisso, senza nomi di file, mostrabile a tutti. */
+export class SourceUnavailableError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'SourceUnavailableError';
+  }
 }
 
 /** Il connettore Dropbox non è usabile: nomi degli strumenti MCP non ancora verificati, o non collegato. */
@@ -188,11 +198,15 @@ export async function* listSourceFiles(
   for (const s of sources) {
     if (s.kind === 'upload') {
       if (!deps.bucket)
-        throw new Error('i file caricati non si leggono da questo computer (nessun accesso allo Storage)');
+        throw new SourceUnavailableError(
+          'i file caricati non si leggono da questo computer (nessun accesso allo Storage)',
+        );
       yield* listUploadedFiles(deps.bucket, deps.workspaceId, deps.importId);
     } else if (s.kind === 'drive') {
       if (!deps.drive)
-        throw new Error('Collega Google Drive sul tuo computer per leggere la cartella del cliente');
+        throw new SourceUnavailableError(
+          'Collega Google Drive sul tuo computer per leggere la cartella del cliente',
+        );
       yield* listDriveFiles(deps.drive, s.folderId, deps.signal);
     } else {
       if (!deps.dropbox) throw new DropboxUnavailableError();
@@ -232,6 +246,17 @@ export class FakeImportBucket implements ImportBucket {
     for (const n of names) {
       if (this.files.delete(this.key(ws, imp, n))) this.removed.push(n);
     }
+  }
+  async removeAll(ws: Id, imp: Id): Promise<number> {
+    const prefix = `${ws}/${imp}/`;
+    let n = 0;
+    for (const k of [...this.files.keys()]) {
+      if (!k.startsWith(prefix)) continue;
+      this.files.delete(k);
+      this.removed.push(k.slice(prefix.length));
+      n++;
+    }
+    return n;
   }
   /** File ancora presenti per un import. */
   remaining(ws: Id, imp: Id): string[] {

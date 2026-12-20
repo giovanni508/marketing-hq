@@ -25,21 +25,26 @@ import {
   openBrowserProfile,
 } from './browser.ts';
 import { Computer } from './computer.ts';
+import { ComputerConfigStore, findAgency } from './config.ts';
+import { createDriveResolver } from './drive-for.ts';
 import { COMPUTER_HANDLER_FACTORIES } from './handler-registry.ts';
 import { createComputerExecutor } from './isolation.ts';
 import { KeyringSecretStore, stableMachineId } from './secrets.ts';
 
 /**
- * `pnpm hq:computer [login|logout|status|drive|run]`: il computer di una persona.
- *   login [email]  accesso con Google nel browser (default) o con un codice via email se si indica l'indirizzo
+ * `pnpm hq:computer [login|logout|status|agenzie|abilita|disabilita|drive|run]`: il computer di una persona.
+ *   login [email] [--agenzia <slug>]  accesso con Google nel browser (default) o con un codice via email; poi si
+ *                  sceglie l'agenzia da abilitare su questo computer (solo quella)
  *   logout         chiude la sessione e toglie tutto dal portachiavi
- *   status         chi è collegato e quali agenzie vede
- *   drive          collega Google Drive (OAuth desktop) di questa persona
- *   run            (default) resta acceso e prende i job di tutte le agenzie della persona
+ *   status         chi è collegato e quali agenzie vede, e quali sono abilitate
+ *   agenzie        elenco delle agenzie della persona con lo stato (abilitata o no)
+ *   abilita <slug> / disabilita <slug>  abilita o toglie un'agenzia su questo computer (file di configurazione locale)
+ *   drive login --agenzia <slug>   collega Google Drive per quell'agenzia (un collegamento per agenzia)
+ *   drive logout --agenzia <slug>  scollega Drive di quell'agenzia
+ *   run            (default) resta acceso e prende i job SOLO delle agenzie abilitate
  * Le chiavi Supabase e i client OAuth si leggono da `.env.local` alla radice del repository (docs/PRODUZIONE.md §4.2).
  */
 const ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
-const DRIVE_ACCOUNT = 'default';
 
 function openUrl(url: string): Promise<void> {
   const [file, args]: [string, string[]] =
@@ -56,6 +61,13 @@ function openUrl(url: string): Promise<void> {
 function loadEnv(): void {
   const file = join(ROOT, '.env.local');
   if (existsSync(file)) process.loadEnvFile(file);
+}
+
+/** Valore di un'opzione `--nome valore` (e la lista senza di essa). */
+function takeOption(args: string[], name: string): { value: string | undefined; rest: string[] } {
+  const i = args.indexOf(name);
+  if (i < 0) return { value: undefined, rest: args };
+  return { value: args[i + 1], rest: args.filter((_, k) => k !== i && k !== i + 1) };
 }
 
 function out(line: string): void {
@@ -83,8 +95,10 @@ async function main(argv: string[]): Promise<number> {
     out('Uscito: la sessione è stata tolta dal portachiavi.');
     return 0;
   }
+  const local = new ComputerConfigStore();
   if (command === 'login') {
-    const email = rest[0];
+    const { value: agencyRef, rest: loginArgs } = takeOption(rest, '--agenzia');
+    const email = loginArgs[0];
     if (email) {
       await auth.requestEmailCode(email);
       const rl = createInterface({ input: process.stdin, output: process.stdout });
@@ -96,40 +110,95 @@ async function main(argv: string[]): Promise<number> {
       await auth.loginWithGoogle({ openUrl });
     }
     const who = await auth.whoami();
-    out(`Collegato come ${who?.email ?? who?.userId}. Ora lancia: pnpm hq:computer`);
+    out(`Collegato come ${who?.email ?? who?.userId}.`);
+    // primo login: si abilita solo l'agenzia scelta, mai tutte
+    const loginSession = await auth.restore();
+    const loginStore = new SupabaseDataStore(client, loginSession.user.id);
+    const mineNow = await loginStore.workspaces.listMine();
+    let chosen = agencyRef ? findAgency(mineNow, agencyRef) : undefined;
+    if (agencyRef && !chosen)
+      out(`Agenzia "${agencyRef}" non trovata tra le tue: usa "pnpm hq:computer agenzie".`);
+    if (!agencyRef && mineNow.length > 0 && local.enabled().length === 0) {
+      for (const w of mineNow) out(`- ${w.slug}: ${w.name} (${w.role})`);
+      const rl = createInterface({ input: process.stdin, output: process.stdout });
+      const answer = await rl.question(
+        'Quale agenzia abilito su questo computer? (slug, invio per nessuna): ',
+      );
+      rl.close();
+      if (answer.trim()) {
+        chosen = findAgency(mineNow, answer);
+        if (!chosen) out('Non la trovo: nessuna agenzia abilitata. Usa "pnpm hq:computer abilita <slug>".');
+      }
+    }
+    if (chosen) {
+      local.enable(chosen.id);
+      out(`Abilitata su questo computer: ${chosen.name}.`);
+    } else if (local.enabled().length === 0) {
+      out('Nessuna agenzia abilitata: il computer non prenderà job. Usa "pnpm hq:computer abilita <slug>".');
+    }
+    auth.stop();
+    out('Ora lancia: pnpm hq:computer');
+    return 0;
+  }
+
+  const session = await auth.restore();
+  const store = new SupabaseDataStore(client, session.user.id);
+  const mineAll = await store.workspaces.listMine();
+  const stateOf = (id: Id) => (local.enabled().includes(id) ? 'abilitata' : 'NON abilitata');
+  if (command === 'status' || command === 'agenzie') {
+    out(`Collegato come ${session.user.email ?? session.user.id}.`);
+    for (const w of mineAll) out(`- ${w.slug}: ${w.name} (${w.role}) - ${stateOf(w.id)} su questo computer`);
+    if (mineAll.length === 0) out('Nessuna agenzia attiva: chiedi al Capo di invitarti.');
+    auth.stop();
+    return 0;
+  }
+  if (command === 'abilita' || command === 'disabilita') {
+    const w = rest[0] ? findAgency(mineAll, rest[0]) : undefined;
+    auth.stop();
+    if (!w) {
+      out(`Indica l'agenzia (slug): pnpm hq:computer ${command} <slug>. Elenco: pnpm hq:computer agenzie`);
+      return 2;
+    }
+    if (command === 'abilita') {
+      local.enable(w.id);
+      out(
+        `${w.name}: abilitata su questo computer. Collega il suo Drive con: pnpm hq:computer drive login --agenzia ${w.slug}`,
+      );
+    } else {
+      local.disable(w.id);
+      out(`${w.name}: disabilitata, questo computer non prenderà più job lì (riavvia il computer acceso).`);
+    }
     return 0;
   }
   if (command === 'drive') {
+    const { value: agencyRef, rest: driveArgs } = takeOption(rest, '--agenzia');
+    const action = driveArgs[0];
+    const w = agencyRef ? findAgency(mineAll, agencyRef) : undefined;
+    auth.stop();
+    if ((action !== 'login' && action !== 'logout') || !w) {
+      out('Uso: pnpm hq:computer drive login --agenzia <slug>  (o logout). Elenco: pnpm hq:computer agenzie');
+      return 2;
+    }
+    const tokenStore = await KeyringTokenStore.system();
+    if (action === 'logout') {
+      await tokenStore.clear(w.id);
+      out(`Google Drive scollegato per ${w.name}.`);
+      return 0;
+    }
     const clientId = process.env.HQ_GOOGLE_OAUTH_CLIENT_ID;
     const clientSecret = process.env.HQ_GOOGLE_OAUTH_CLIENT_SECRET;
     if (!clientId || !clientSecret) {
       out('Mancano HQ_GOOGLE_OAUTH_CLIENT_ID e HQ_GOOGLE_OAUTH_CLIENT_SECRET in .env.local.');
       return 2;
     }
-    await connectGoogleAccount({
-      clientId,
-      clientSecret,
-      tokenStore: await KeyringTokenStore.system(),
-      account: DRIVE_ACCOUNT,
-      openUrl,
-    });
-    out('Google Drive collegato su questo computer.');
-    return 0;
-  }
-
-  const session = await auth.restore();
-  const store = new SupabaseDataStore(client, session.user.id);
-  if (command === 'status') {
-    const mine = await store.workspaces.listMine();
-    out(`Collegato come ${session.user.email ?? session.user.id}.`);
-    for (const w of mine) out(`- ${w.name} (${w.role})`);
-    if (mine.length === 0) out('Nessuna agenzia attiva: chiedi al Capo di invitarti.');
-    auth.stop();
+    out(`Collego il Google Drive di ${w.name}: scegli l'account Google di QUELL'agenzia.`);
+    await connectGoogleAccount({ clientId, clientSecret, tokenStore, account: w.id, openUrl });
+    out(`Google Drive collegato per ${w.name} (solo per questa agenzia).`);
     return 0;
   }
   if (command === 'browser') {
     // browser degli agenti: `browser` (stato e guida), `browser apri <dominio>` (la persona fa gli accessi)
-    const mine = await store.workspaces.listMine();
+    const mine = mineAll.filter((w) => local.enabled().includes(w.id));
     for (const w of mine) {
       const d = detectBrowser(w.id);
       if (rest[0] === 'apri' && rest[1]) {
@@ -160,19 +229,39 @@ async function main(argv: string[]): Promise<number> {
     const clientSecret = process.env.HQ_GOOGLE_OAUTH_CLIENT_SECRET;
     return clientId && clientSecret ? { clientId, clientSecret } : null;
   };
-  const driveFor = async (): Promise<DriveClient | null> => {
-    const creds = oauth();
-    if (!creds || !(await driveTokens.load(DRIVE_ACCOUNT))) return null;
-    return createGoogleDriveClient({ ...creds, tokenStore: driveTokens, account: DRIVE_ACCOUNT });
-  };
+  let computerRef: Computer | null = null;
+  const drives = createDriveResolver({
+    tokens: driveTokens,
+    oauthConfigured: () => oauth() !== null,
+    create: (account) =>
+      createGoogleDriveClient({
+        ...(oauth() as NonNullable<ReturnType<typeof oauth>>),
+        tokenStore: driveTokens,
+        account,
+      }),
+    servedCount: () => computerRef?.servedCount ?? 0,
+    onLog: (l) => out(`[hq] ${l}`),
+  });
   const noDrive: DriveClient = new Proxy({} as DriveClient, {
     get: () => () =>
-      Promise.reject(new Error('Google Drive non è collegato su questo computer (pnpm hq:computer drive)')),
+      Promise.reject(
+        new Error(
+          'Google Drive non è collegato su questo computer (pnpm hq:computer drive login --agenzia <slug>)',
+        ),
+      ),
   });
 
   const machineId = await stableMachineId(secrets);
   const computer = new Computer({
     store,
+    enabledAgencies: () => local.enabled(),
+    inventoryNeeds: () => {
+      const manifests = agentsRegistry.list().map((a) => a.manifest);
+      return {
+        skills: manifests.flatMap((m) => m.skills ?? []),
+        connectors: manifests.flatMap((m) => [...m.requires.mcp, ...m.requires.optionalMcp]),
+      };
+    },
     userId: session.user.id as Id,
     machine: {
       machineId,
@@ -189,7 +278,7 @@ async function main(argv: string[]): Promise<number> {
         bucket: () => createSupabaseImportBucket(client.storage.from('hq-import') as never),
       }),
     ],
-    driveFor,
+    driveFor: drives.driveFor,
     realtimeFor: (workspaceId) => createSupabaseRealtimeBridge(client as never, workspaceId),
     createRuntime: (agency) =>
       createLocalRuntime({
@@ -208,7 +297,7 @@ async function main(argv: string[]): Promise<number> {
         return { installed: s.installed, loggedIn: s.loggedIn };
       },
       driveAuth: async () =>
-        agency.drive ? 'connected' : (await driveTokens.load(DRIVE_ACCOUNT)) ? 'needs_auth' : 'missing',
+        agency.drive ? 'connected' : (await drives.hasToken(agency.workspaceId)) ? 'needs_auth' : 'missing',
       supabasePing: async () => {
         const t = Date.now();
         const r = await client.from('workspaces').select('id').limit(1);
@@ -219,8 +308,13 @@ async function main(argv: string[]): Promise<number> {
       collectInventory({ projectSkillsDir: join(ROOT, '.claude', 'skills'), observation }),
     onLog: (line) => out(`[hq] ${line}`),
   });
+  computerRef = computer;
+  if (local.enabled().length === 0)
+    out(
+      '[hq] Nessuna agenzia abilitata su questo computer: usa "pnpm hq:computer agenzie" e "pnpm hq:computer abilita <slug>".',
+    );
   await computer.start();
-  out(`Computer acceso per ${computer.agencies.length} agenzia/e. Ctrl+C per fermarlo.`);
+  out(`Computer acceso per ${computer.agencies.length} agenzia/e abilitata/e. Ctrl+C per fermarlo.`);
   await new Promise<void>((resolve) => {
     const stop = () => {
       computer.stop();

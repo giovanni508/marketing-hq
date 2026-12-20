@@ -199,22 +199,25 @@ export function createBrowserSupport(options: {
     missing: browserGuide(d),
   };
   const drive = options.drive;
-  if (d.available && drive)
+  if (d.available)
     support.shots = {
       async collect(runId) {
         const dir = browserShotsDir(runId, options.shotsRoot);
         if (!existsSync(dir)) return [];
         const out: Array<{ name: string; data: Uint8Array }> = [];
-        for (const name of readdirSync(dir)
-          .filter((n) => IMAGE.test(n))
-          .sort()) {
-          const data = readFileSync(join(dir, name));
-          if (data.byteLength <= MAX_SHOT_BYTES) out.push({ name, data: new Uint8Array(data) });
-          rmSync(join(dir, name), { force: true });
+        for (const name of readdirSync(dir).sort()) {
+          const file = join(dir, name);
+          // senza Drive gli screenshot non si consegnano a nessuno: si cancellano comunque dal computer
+          if (drive && IMAGE.test(name)) {
+            const data = readFileSync(file);
+            if (data.byteLength <= MAX_SHOT_BYTES) out.push({ name, data: new Uint8Array(data) });
+          }
+          rmSync(file, { force: true, recursive: true });
         }
         return out;
       },
       async save(i) {
+        if (!drive) throw new Error('Drive del cliente non collegato: screenshot non salvato');
         const ext = /\.jpe?g$/i.test(i.name) ? 'jpg' : 'png';
         const { link } = await writeAgentOutput(
           { drive },

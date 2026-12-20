@@ -224,6 +224,17 @@ export interface LaunchResult {
   files: DriveLink[];
 }
 
+/** Tag `origine:storico` e `storico:<id>` delle voci di memoria nate da un import dello storico. */
+export function historyTagsOf(memory: ReadonlyArray<{ tags: readonly string[] }>): string[] {
+  const out = new Set<string>();
+  for (const m of memory) {
+    if (!m.tags.includes(HISTORY_MEMORY_TAG)) continue;
+    out.add(HISTORY_MEMORY_TAG);
+    for (const t of m.tags) if (t.startsWith('storico:')) out.add(t);
+  }
+  return [...out];
+}
+
 export class RunnerRefusal extends Error {
   readonly code:
     | 'agent_unknown'
@@ -1754,7 +1765,10 @@ export class Runner {
         { questions: output.questions },
       );
 
-    await this.applyMemory(req, manifest, run, output, emit);
+    // se la run ha letto memoria nata dallo storico, quella che scrive ne eredita origine e tag dell'import: resta dato
+    // esterno e si cancella insieme allo storico
+    const inheritedTags = historyTagsOf(ctx.memory);
+    await this.applyMemory(req, manifest, run, output, emit, inheritedTags);
 
     const summary = JSON.parse(
       JSON.stringify({
@@ -1792,6 +1806,7 @@ export class Runner {
     run: Run,
     output: AgentRunOutput,
     emit: (kind: RunEvent['kind'], message: string, data?: JsonValue | null) => Promise<void>,
+    inheritedTags: readonly string[] = [],
   ): Promise<void> {
     const { store } = this.d;
     const writable = manifest.memory.writes ?? manifest.memory.scopes;
@@ -1874,7 +1889,7 @@ export class Runner {
           runId: run.id,
           confidence: m.confidence,
           expiresAt: null,
-          tags: m.tags,
+          tags: [...new Set([...m.tags, ...inheritedTags])],
         });
       } catch (e) {
         await emit('error', `Memoria "${m.title}" non scritta: ${(e as Error).message}`);

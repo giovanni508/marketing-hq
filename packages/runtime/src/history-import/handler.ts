@@ -22,7 +22,14 @@ import { extractFile, itemKindOf, itemKindOfContent } from './extract.ts';
 import { sha256Hex } from './fingerprint.ts';
 import { addCounts, type MinimizeResult, minimizePersonalData } from './minimize.ts';
 import { type HistoryChunkReader, HistoryReadError, type ReadMemory } from './reader.ts';
-import { type DropboxReader, type ImportBucket, listSourceFiles, type SourceFile } from './sources.ts';
+import {
+  type DropboxReader,
+  DropboxUnavailableError,
+  type ImportBucket,
+  listSourceFiles,
+  type SourceFile,
+  SourceUnavailableError,
+} from './sources.ts';
 
 /**
  * Handler del job `history_import` (decisioni 245–251). Gira SOLO sul computer di chi ha chiesto l'import:
@@ -124,12 +131,22 @@ export function createHistoryImportHandler(deps: HistoryImportDeps): JobHandler 
   return async (job, ctx) => {
     const importId = typeof job.payload.importId === 'string' ? job.payload.importId : null;
     if (!importId) throw new JobSkipped('job senza importId');
+    // un job saltato non deve lasciare file nel bucket: si ripulisce la cartella dell'import (solo di chi l'ha chiesto)
+    const sweep = async () => {
+      if (!deps.bucket) return;
+      await deps.bucket.removeAll(job.workspaceId, importId).catch(() => undefined);
+    };
     const imp = await deps.store.imports.get(importId);
-    if (!imp || imp.workspaceId !== job.workspaceId || imp.clientId !== job.clientId)
+    if (!imp || imp.workspaceId !== job.workspaceId || imp.clientId !== job.clientId) {
+      await sweep();
       throw new JobSkipped('import non trovato');
+    }
     if (imp.createdBy !== ctx.userId)
       throw new JobSkipped("l'import lo elabora solo il computer di chi l'ha chiesto");
-    if (imp.status !== 'queued' && imp.status !== 'running') throw new JobSkipped(`import già ${imp.status}`);
+    if (imp.status !== 'queued' && imp.status !== 'running') {
+      await sweep();
+      throw new JobSkipped(`import già ${imp.status}`);
+    }
     return new ImportRun(deps, imp, ctx.userId, ctx.signal).execute();
   };
 }
@@ -230,10 +247,7 @@ class ImportRun {
       if (e instanceof ImportCancelled) outcome = 'cancelled';
       else {
         outcome = 'failed';
-        failure =
-          e instanceof ImportInterrupted
-            ? 'interrotto prima della fine: avvia un nuovo import (i file già letti non si rileggono)'
-            : clean((e as Error).message || 'errore non specificato', 480);
+        failure = this.publicFailure(e);
       }
     }
     await this.settle(outcome, failure);
@@ -243,6 +257,23 @@ class ImportRun {
       chunks: this.queue.reduce((s, q) => s + q.read, 0),
       memoryWritten: this.memoriesWritten,
     };
+  }
+
+  /**
+   * Testo di errore che finisce in `client_imports.error` e in chat (lo leggono tutti i membri): mai nomi di file.
+   * Solo i messaggi fissi del computer passano; il resto resta nel registro locale.
+   */
+  private publicFailure(e: unknown): string {
+    if (e instanceof ImportInterrupted)
+      return 'interrotto prima della fine: avvia un nuovo import (i file già letti non si rileggono)';
+    if (
+      e instanceof ImportFatal ||
+      e instanceof SourceUnavailableError ||
+      e instanceof DropboxUnavailableError
+    )
+      return clean(e.message, 300);
+    this.log(`errore dell'import: ${clean((e as Error).message || 'sconosciuto', 300)}`);
+    return "un file non si è potuto leggere: l'import si è fermato (i dettagli restano sul computer di chi l'ha chiesto)";
   }
 
   /** Chiusura: righe ancora aperte, file nel bucket, cartella temporanea, stato dell'import. Non lancia mai. */
@@ -263,10 +294,15 @@ class ImportRun {
     }
     // file caricati dall'app: nel cloud non devono restare (decisione 247, 294); su Drive se c'è, altrimenti solo sul
     // computer di chi li ha caricati
-    if (this.uploads.length > 0 && this.d.bucket)
-      await this.d.bucket.remove(this.imp.workspaceId, this.imp.id, this.uploads).catch((e: unknown) => {
-        this.log(`file caricati non cancellati dal bucket: ${(e as Error).message}`);
+    // si cancella TUTTA la cartella dell'import, non solo i file elencati: restano fuori i file oltre il limite, quelli
+    // non ancora elencati in un annullamento e ogni avanzo
+    if (this.d.bucket) {
+      await this.d.bucket.removeAll(this.imp.workspaceId, this.imp.id).catch(async (e: unknown) => {
+        this.log(`cartella dell'import non cancellata dal bucket: ${(e as Error).message}`);
+        if (this.uploads.length > 0)
+          await this.d.bucket?.remove(this.imp.workspaceId, this.imp.id, this.uploads).catch(() => undefined);
       });
+    }
     if (this.spool) await rm(this.spool, { recursive: true, force: true }).catch(() => undefined);
     this.spool = null;
     const status = outcome;
@@ -336,11 +372,12 @@ class ImportRun {
     });
     for await (const f of files) {
       await this.checkpoint();
+      // ogni file caricato va nell'elenco da cancellare PRIMA di qualsiasi controllo del limite
+      if (f.source === 'upload') this.uploads.push(f.name);
       if (++seen > HISTORY_IMPORT_LIMITS.maxFilesPerImport) {
         this.skippedLocal.tooMany++;
         continue;
       }
-      if (f.source === 'upload') this.uploads.push(f.name);
       if (f.size > HISTORY_IMPORT_LIMITS.maxFileBytes) {
         this.skippedLocal.tooLarge++;
         continue;
@@ -545,6 +582,28 @@ class ImportRun {
     return lines.join('\n').slice(0, 30_000);
   }
 
+  private summaryNumbers(): {
+    filesFound: number;
+    filesRead: number;
+    filesDiscarded: number;
+    chunksRead: number;
+    memoryWritten: number;
+  } {
+    const filesFound =
+      this.registered.length +
+      this.skippedLocal.tooLarge +
+      this.skippedLocal.tooMany +
+      this.skippedLocal.sourceLimit;
+    const filesRead = this.queue.filter((q) => q.read > 0).length;
+    return {
+      filesFound,
+      filesRead,
+      filesDiscarded: filesFound - filesRead,
+      chunksRead: this.queue.reduce((s, q) => s + q.read, 0),
+      memoryWritten: Math.min(this.memoriesWritten, HISTORY_MEMORY_MAX_PER_IMPORT),
+    };
+  }
+
   private async summarize(): Promise<void> {
     const { store, drive } = this.d;
     const markdown = this.summaryMarkdown();
@@ -587,8 +646,9 @@ class ImportRun {
         if (moved > 0)
           driveNote = `${moved} file caricati spostati su Drive (01_Materiali cliente/Storico/${month}).`;
       } catch (e) {
-        driveNote = `Non ho potuto copiare riepilogo e file su Drive (${clean((e as Error).message, 120)}): gli originali restano sul computer da cui li hai caricati.`;
-        this.log(driveNote);
+        this.log(`Drive: copia non riuscita: ${clean((e as Error).message, 200)}`);
+        driveNote =
+          'Non ho potuto copiare riepilogo e file su Drive: gli originali restano sul computer da cui li hai caricati.';
       }
     } else if (this.uploads.length > 0) {
       driveNote =
@@ -612,7 +672,9 @@ class ImportRun {
         .join(' '),
       estimatedImpact: null,
       estimatedCostEur: null,
-      payload: { kind: 'storico_importato', importId: this.imp.id, markdown },
+      // solo numeri: la bozza la leggono tutti i membri (Viewer compresi); titoli, riassunti e nomi dei file stanno
+      // nel `_riepilogo` su Drive del cliente
+      payload: { kind: 'storico_importato', importId: this.imp.id, ...this.summaryNumbers() },
       originalPayload: null,
       diff: null,
       status: 'pending',

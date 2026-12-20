@@ -399,7 +399,19 @@ describe('import dello storico sul computer (PGlite)', () => {
     const drafts = await manager().drafts.list(SP, { clientId });
     const d = drafts.find((x) => x.actionId === 'riepilogo-storico')!;
     expect(d.level).toBe('draft');
-    expect(JSON.stringify(d.payload)).toContain('Storico importato');
+    expect(d.payload).toMatchObject({
+      kind: 'storico_importato',
+      filesFound: 4,
+      filesRead: 2,
+      memoryWritten: mem.length,
+    });
+    // la bozza la leggono tutti i membri: solo numeri, né titoli delle voci né nomi dei file
+    const payloadJson = JSON.stringify(d.payload) + d.rationale;
+    expect(payloadJson).not.toMatch(/chat\.txt|copia\.txt|foto\.jpg|export\.zip/);
+    for (const m of mem) expect(payloadJson).not.toContain(m.title);
+    expect(Object.keys(d.payload as object).sort()).toEqual(
+      ['chunksRead', 'filesDiscarded', 'filesFound', 'filesRead', 'importId', 'kind', 'memoryWritten'].sort(),
+    );
 
     // cancellare lo storico toglie tutta la memoria con il tag
     await manager().imports.purge(imp.id);

@@ -1,4 +1,5 @@
 export { chunkText } from './chunk.ts';
+export { type CleanupDeps, cleanupStaleImports, STALE_IMPORT_HOURS } from './cleanup.ts';
 export { type ExtractedPart, type Extraction, extractFile, itemKindOf } from './extract.ts';
 export {
   type HistoryImportContext,
@@ -44,6 +45,7 @@ export {
   type ImportBucket,
   listSourceFiles,
   type SourceFile,
+  SourceUnavailableError,
   UnverifiedDropboxReader,
 } from './sources.ts';
 export { createSupabaseImportBucket, type StorageBucketLike } from './storage-bucket.ts';

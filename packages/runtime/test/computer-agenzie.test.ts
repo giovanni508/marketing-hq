@@ -41,6 +41,7 @@ function makeComputer(store: ReturnType<PgliteDataStore['asUser']>, userId: stri
     store,
     userId,
     machine: machine(),
+    enabledAgencies: () => [A, B],
     driveFor: async (ws) => drives.get(ws) ?? null,
     createRuntime: (agency): ComputerRuntime => {
       seenAgencies.push(agency);
