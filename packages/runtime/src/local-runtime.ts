@@ -35,6 +35,8 @@ import {
 import { costsSpendPolicy, estimateCost, listinoSpendPricer } from '@hq/costs';
 import { driveOutputWriter } from '@hq/drive';
 import { claudeVersionCheck } from './claude-version.ts';
+import { createHistoryImportHandler, type HistoryImportDeps } from './history-import/handler.ts';
+import { ClaudeHistoryReader } from './history-import/reader.ts';
 
 export interface LocalRuntimeOptions {
   /** Lo store di chi esegue (la persona di questo computer: le RLS valgono per lei). */
@@ -85,6 +87,11 @@ export interface LocalRuntimeOptions {
    * gestisce il job `transcription`. Mai servizi a pagamento. `audio` legge dallo Storage privato con la sessione di
    * chi esegue; `telegram` consegna il testo (`submit_telegram_transcript`, solo per il job che questo computer tiene).
    */
+  /**
+   * Import dello storico (job `history_import`, decisioni 245-251): senza questa opzione il job non è gestito. Il lettore
+   * di default è Claude Code (`executor`, senza strumenti).
+   */
+  historyImport?: Partial<Omit<HistoryImportDeps, 'store'>>;
   transcription?: {
     transcriber: VoiceTranscriber;
     audio: Pick<VoiceAudioStore, 'get'> & Partial<Pick<VoiceAudioStore, 'remove'>>;
@@ -234,6 +241,17 @@ export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
             }
           : {}),
       }),
+      ...(options.historyImport
+        ? {
+            history_import: createHistoryImportHandler({
+              store: options.store,
+              drive: options.drive,
+              reader: new ClaudeHistoryReader({ executor }),
+              ...(options.now ? { now: options.now } : {}),
+              ...options.historyImport,
+            }),
+          }
+        : {}),
       ...(options.transcription
         ? {
             transcription: createTranscriptionHandler({

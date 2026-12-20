@@ -5,6 +5,7 @@
  * niente dipendenze (solo tipi e `ghl-reads.ts`, anch'esso senza dipendenze), così l'hook parte in fretta e non
  * dipende da altro codice del monorepo.
  */
+import { type DropboxReadRule, dropboxReadMismatch, isDropboxToolName } from './dropbox-scope.ts';
 import { type GhlReadRule, ghlReadMismatch, isGhlReadRule } from './ghl-reads.ts';
 
 export type GuardJson = string | number | boolean | null | GuardJson[] | { [key: string]: GuardJson };
@@ -41,6 +42,11 @@ export interface ActionGuardPolicy {
    * `GHL_READ_OPERATIONS`, sulla Location del cliente, senza `body`. Assente o null: lo strumento resta negato.
    */
   ghlReads?: GhlReadRule | null;
+  /**
+   * Letture Dropbox (decisione 243): gli strumenti di lettura concessi alla run passano solo con percorsi dentro le
+   * cartelle Dropbox agganciate al cliente. Assente o null: ogni strumento di un server Dropbox è negato.
+   */
+  dropboxReads?: DropboxReadRule | null;
 }
 
 /**
@@ -139,6 +145,24 @@ export function decideToolUse(
       };
     return { decision: 'pass', kind: 'other', reason: 'strumento non MCP' };
   }
+  // Dropbox: anche se il registro concede la lettura, vale solo dentro la cartella del cliente; senza regola, mai
+  const dropbox = policy.dropboxReads;
+  if (dropbox?.tools.includes(tool) && policy.mcpReadTools.includes(tool)) {
+    const why = dropboxReadMismatch(dropbox, event.tool_input);
+    if (why)
+      return {
+        decision: 'deny',
+        kind: 'read',
+        reason: `${why}: Dropbox si legge solo dentro la cartella agganciata al cliente`,
+      };
+    return { decision: 'pass', kind: 'read', reason: 'lettura Dropbox dentro la cartella del cliente' };
+  }
+  if (isDropboxToolName(tool) && policy.mcpReadTools.includes(tool))
+    return {
+      decision: 'deny',
+      kind: 'mcp',
+      reason: `strumento Dropbox "${tool}" non concesso: senza una cartella Dropbox agganciata al cliente (e con nomi verificati) Dropbox non si usa`,
+    };
   if (policy.mcpReadTools.includes(tool))
     return { decision: 'pass', kind: 'read', reason: 'lettura concessa alla run' };
   const reads = policy.ghlReads;
@@ -193,6 +217,17 @@ export function parsePolicy(raw: string): ActionGuardPolicy {
     throw new Error('strumenti non MCP non validi');
   if (p.ghlReads !== undefined && p.ghlReads !== null && !isGhlReadRule(p.ghlReads))
     throw new Error('letture GHL non valide');
+  if (p.dropboxReads !== undefined && p.dropboxReads !== null) {
+    const d = p.dropboxReads;
+    if (
+      !isObj(d) ||
+      !Array.isArray(d.tools) ||
+      !d.tools.every((t) => typeof t === 'string') ||
+      !Array.isArray(d.folders) ||
+      !d.folders.every((t) => typeof t === 'string')
+    )
+      throw new Error('letture Dropbox non valide');
+  }
   if (p.write !== null) {
     const w = p.write;
     if (

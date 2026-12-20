@@ -9,6 +9,7 @@ describe('registro connettori', () => {
     expect(STATUS_BAR_CONNECTORS.map((c) => c.id).sort()).toEqual(
       [
         'claude',
+        'dropbox',
         'elevenlabs',
         'ghl',
         'google-drive',

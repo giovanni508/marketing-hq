@@ -252,9 +252,18 @@
     "service": "Dropbox",
     "ownership": "personal",
     "mcp": {
-      "serverNames": ["dropbox", "Dropbox"]
+      "serverNames": ["dropbox", "Dropbox"],
+      "writeTools": [
+        "create_file",
+        "create_folder",
+        "move",
+        "copy",
+        "delete",
+        "create_shared_link",
+        "create_file_request"
+      ]
     },
     "test": null,
-    "statusBar": false
+    "statusBar": true
   }
 ]

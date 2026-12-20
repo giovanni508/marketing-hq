@@ -6,7 +6,8 @@
   "description": "Costruzione reale del Runner lato Node (app e CLI): gate di spesa, server MCP, versione minima di Claude Code",
   "exports": {
     ".": "./src/index.ts",
-    "./whisper": "./src/whisper-cpp.ts"
+    "./whisper": "./src/whisper-cpp.ts",
+    "./history-import": "./src/history-import/index.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
@@ -16,7 +17,8 @@
     "@hq/connectors": "workspace:*",
     "@hq/core": "workspace:*",
     "@hq/costs": "workspace:*",
-    "@hq/drive": "workspace:*"
+    "@hq/drive": "workspace:*",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@hq/db": "workspace:*"

@@ -1,3 +1,4 @@
+export * from './dropbox-scope.ts';
 export * from './expected-call.ts';
 export * from './files.ts';
 export * from './ghl-reads.ts';

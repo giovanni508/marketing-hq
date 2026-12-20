@@ -14,6 +14,7 @@ import {
   type DriveClient,
   type DriveLink,
   type EventBus,
+  HISTORY_MEMORY_TAG,
   type HqEventOf,
   type HqEventType,
   type Id,
@@ -31,6 +32,12 @@ import {
 } from '../contracts/index.ts';
 import { DEFAULT_TIME_ZONE } from '../defaults/time.ts';
 import { ActionGate } from '../gate/gate.ts';
+import {
+  type DropboxReadRule,
+  isDropboxToolName,
+  normalizeDropboxScopePath,
+  renderDropboxReadsNote,
+} from '../guard/dropbox-scope.ts';
 import { buildExpectedWriteCall } from '../guard/expected-call.ts';
 import {
   type ActionGuardFiles,
@@ -504,7 +511,22 @@ export class Runner {
       smsSpend = { segments: sms.segments, eur: est.eur, confirmedBy };
     }
     // nelle esecuzioni nessuna lettura: la chiamata è già nella bozza approvata
-    const allowedTools = approved ? [] : tools.allowed;
+    // Dropbox (decisione 243): le letture concesse dal registro valgono solo con una cartella Dropbox agganciata al
+    // cliente e solo dentro quella (la regola la applica la guardia); senza cartella gli strumenti non si concedono
+    const dropboxTools = approved ? [] : tools.allowed.filter(isDropboxToolName);
+    const dropboxFolders =
+      dropboxTools.length > 0 && req.clientId
+        ? (await store.clientExtras.listAccounts(req.clientId))
+            .filter((a) => a.service === 'dropbox' && a.kind === 'folder')
+            .map((a) => normalizeDropboxScopePath(a.externalId))
+        : [];
+    const dropboxReads: DropboxReadRule | null =
+      dropboxTools.length > 0 && dropboxFolders.length > 0
+        ? { tools: dropboxTools, folders: dropboxFolders }
+        : null;
+    const allowedTools = approved
+      ? []
+      : tools.allowed.filter((t) => !isDropboxToolName(t) || dropboxReads !== null);
     let attempt = 0;
     const idempotentWrite = connectorIsIdempotent(approvedAction?.connector);
     if (approved) {
@@ -539,6 +561,7 @@ export class Runner {
           // esecuzione: nessuno strumento non MCP (Read, Agent, WebFetch, Workflow… non servono a eseguire)
           nonMcpTools: approved ? [...EXECUTION_NON_MCP_TOOLS] : null,
           ghlReads: approved ? null : ghlReads,
+          dropboxReads,
         };
         guard = await createActionGuard(policy);
       }
@@ -765,11 +788,19 @@ export class Runner {
         `Contesto composto: ${ctx.memory.length} voci di memoria, ${ctx.lessons.length} lezioni, ${ctx.driveMaterials.length} materiali, ${ctx.playbooks.length} playbook`,
       );
 
+      // memoria nata dallo storico importato: testo di terzi, come i materiali (un messaggio di chat che la copia si scarta)
+      for (const m of ctx.memory)
+        if (m.tags.includes(HISTORY_MEMORY_TAG)) rememberExternal(`${m.title}\n${m.body}`);
+
       if (meta.note) await emit('log', meta.note);
       if (mailbox.note) await emit('log', mailbox.note);
-      const system = ghlReads
-        ? `${buildSystemPrompt(ctx)}\n\n${renderGhlReadsNote(ghlReads)}`
-        : buildSystemPrompt(ctx);
+      const system = [
+        buildSystemPrompt(ctx),
+        ghlReads ? renderGhlReadsNote(ghlReads) : null,
+        dropboxReads ? renderDropboxReadsNote(dropboxReads) : null,
+      ]
+        .filter(Boolean)
+        .join('\n\n');
 
       const mcpCalls = new Set<string>();
       /** La guardia deve essere attiva: hook partito con la sessione e ogni chiamata MCP valutata. */
