@@ -37,9 +37,11 @@ export function CaveChatPanel({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="truncate text-sm font-semibold">
-          Chat della squadra <span className="font-normal text-text-dim">{label}</span>
+      <div className="flex items-start justify-between gap-2">
+        {/* il nome del canale può essere lungo (#palestra-demo-pilota): va a capo invece di tagliarsi */}
+        <h2 className="min-w-0 text-sm font-semibold leading-snug">
+          Chat della squadra{' '}
+          <span className="font-normal text-text-dim [overflow-wrap:anywhere]">{label}</span>
         </h2>
         <Link
           href={`/chat?canale=${encodeURIComponent(channel)}`}

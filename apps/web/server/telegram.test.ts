@@ -261,7 +261,7 @@ describe('vocale → proposta → Vai → diretta', () => {
     await until(
       async () =>
         botMessages(chatOf(await phone(capo), group.chatId)).some((x) =>
-          /^(Fatto|Non riuscito)/.test(x.text ?? ''),
+          /^(Ordine concluso|Non riuscito)/.test(x.text ?? ''),
         ),
       'fine dell’ordine',
     );

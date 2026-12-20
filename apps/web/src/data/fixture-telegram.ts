@@ -972,7 +972,7 @@ export class FixtureTelegram {
       });
       this.draftReady(k, plain, 'Kai', false);
       this.draftReady(k, spend, 'Kai', true);
-      this.say(k, `Fatto: l’ordine per ${clientName} è concluso. Bozze da vedere: 2.`, live);
+      this.say(k, `Ordine concluso per ${clientName}. Bozze da vedere: 2.`, live);
       this.edit(k, status.messageId, render(), live);
       void byUserId;
     });

@@ -140,7 +140,12 @@ function Members({ t }: { t: TeamSnapshot }) {
                 ))}
               </Select>
             </div>
-            <Button size="sm" disabled={!t.canManage} onClick={() => setEditing(m)}>
+            <Button
+              size="sm"
+              className="w-44 shrink-0 justify-center"
+              disabled={!t.canManage}
+              onClick={() => setEditing(m)}
+            >
               {m.assignedClientIds.length}{' '}
               {m.assignedClientIds.length === 1 ? 'cliente assegnato' : 'clienti assegnati'}
             </Button>
@@ -396,7 +401,7 @@ function Settings({ t }: { t: TeamSnapshot }) {
           hint={
             mailbox
               ? 'Gli agenti di posta lavorano sul computer di questa persona.'
-              : 'Finché non la indichi, Nina non si può lanciare: legge la casella di una persona precisa.'
+              : 'Finché non la indichi, Nina (Barry Allen) non si può lanciare: legge la casella di una persona precisa.'
           }
         >
           {({ id, describedBy }) => (

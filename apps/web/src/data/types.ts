@@ -359,6 +359,8 @@ export interface OrderReply {
    * "Accendi Zeno per <cliente>" (dopo conferma accende e rimanda l'ordine). Assente = nessuna proposta.
    */
   offer?: { kind: 'enable_zeno'; clientId: Id; clientName: string } | null;
+  /** L'ordine non è partito perché Zeno è spento per il cliente (con o senza `offer`): il testo resta nella casella. */
+  zenoOffFor?: { clientId: Id; clientName: string } | null;
 }
 
 // ---- Chat della squadra ----

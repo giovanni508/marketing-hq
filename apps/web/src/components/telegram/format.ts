@@ -75,14 +75,33 @@ export function demoSteps(phone: TelegramPhoneSnapshot, linked: boolean): DemoSt
   const all = phone.chats.flatMap((c) => c.messages);
   const sent = all.filter((m) => m.from.kind === 'person' && m.from.me);
   const bot = all.filter((m) => m.from.kind === 'bot');
-  const done = {
+  // Un passo è fatto solo se la sua azione è riuscita E quelli prima sono fatti: il percorso non salta avanti
+  // (un /ordine scritto prima di collegare persona e gruppo non spunta il passo 4).
+  const launched = bot.some((m) =>
+    // l'ordine è partito: il bot lo dice con "Partito" o, subito, con il messaggio di stato in diretta; se la diretta
+    // è già conclusa lo dice l'esito finale. Non si aspetta la coda dei messaggi finali.
+    /^(Partito\b|Ordine di .+ per |Ordine concluso per |(Non riuscito|Fermato|Chiuso): l.ordine)/.test(
+      m.text ?? '',
+    ),
+  );
+  const own = {
     persona: linked,
     gruppo: groups.length > 0,
     collega: groups.some((c) => c.linkedClientId != null),
-    ordine: sent.some((m) => m.voiceSeconds != null || /^\/ordine\b/i.test(m.text ?? '')),
-    vai: bot.some((m) => /^Partito\b/.test(m.text ?? '')),
+    // l'ordine è "riuscito" quando il bot l'ha capito e ha chiesto conferma (o è già partito)
+    ordine:
+      sent.some((m) => m.voiceSeconds != null || /^\/ordine\b/i.test(m.text ?? '')) &&
+      (launched || bot.some((m) => /^Ho capito\b/.test(m.text ?? ''))),
+    vai: launched,
     bozza: bot.some((m) => /^Bozza pronta\b/.test(m.text ?? '')),
   };
+  const order = ['persona', 'gruppo', 'collega', 'ordine', 'vai', 'bozza'] as const;
+  const done = {} as Record<(typeof order)[number], boolean>;
+  let before = true;
+  for (const id of order) {
+    before = before && own[id];
+    done[id] = before;
+  }
   return [
     {
       id: 'persona',

@@ -12,7 +12,7 @@ import {
   Panel,
   PanelHeader,
 } from '@hq/ui';
-import { Stop } from '@phosphor-icons/react';
+import { Stop, Warning } from '@phosphor-icons/react';
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Boundary, SkeletonRows } from '@/components/common';
@@ -23,6 +23,13 @@ import type { RunView } from '@/data/types';
 import { useApp } from '@/lib/app-context';
 import { duration, relTime, timeOnly } from '@/lib/fmt';
 import { useNow } from '@/lib/hooks';
+import {
+  type HumanEvent,
+  humanizeAgentText,
+  humanizeLog,
+  humanizePhase,
+  humanizeTool,
+} from '@/lib/run-event-text';
 
 const STATUS: Record<string, { label: string; color: string }> = {
   queued: { label: 'In coda', color: '#a2b0c3' },
@@ -60,7 +67,7 @@ export function LiveView({ runId }: { runId: string | null }) {
             return (
               <EmptyState
                 title="Nessuna run ancora"
-                description="Lancia un agente da una postazione o dai un ordine a Nick Fury: la run comparirà qui."
+                description="Lancia un agente da una postazione o dai un ordine a Zeno (Nick Fury): la run comparirà qui."
                 action={
                   <Link
                     href="/agenti"
@@ -125,6 +132,30 @@ function RunList({ runs, current }: { runs: RunView[]; current: string | null })
 }
 
 /** Il messaggio dell'agente chiude con il blocco `hq-output/1`: la sintesi si legge, il JSON si apre a richiesta. */
+function Details({ children, onPaper }: { children: string; onPaper?: boolean }) {
+  return (
+    <details className="mt-2 text-xs">
+      <summary
+        className={`cursor-pointer select-none font-semibold max-md:inline-flex max-md:min-h-11 max-md:items-center ${onPaper ? 'text-paper-dim' : 'text-text-dim'}`}
+      >
+        Dettagli
+      </summary>
+      <pre className="mt-1.5 max-h-60 overflow-auto whitespace-pre-wrap break-words rounded-ink border border-line bg-cave-deep p-2 font-mono text-[11px] text-text-dim">
+        {children}
+      </pre>
+    </details>
+  );
+}
+
+/** Traduzione di un evento in frase semplice; null = si mostra il messaggio com'è. */
+function humanOf(e: RunEvent): HumanEvent | null {
+  if (e.kind === 'text') return humanizeAgentText(e.message);
+  if (e.kind === 'log' || e.kind === 'error') return humanizeLog(e.message, e.data);
+  if (e.kind === 'phase') return humanizePhase(e.message);
+  if (e.kind === 'tool_use' || e.kind === 'tool_result') return humanizeTool(e.kind, e.message, e.data);
+  return null;
+}
+
 function AgentText({ text }: { text: string }) {
   const at = text.search(/```\s*json\s+hq-output/i);
   if (at < 0) return <>{text}</>;
@@ -137,14 +168,8 @@ function AgentText({ text }: { text: string }) {
   return (
     <>
       {head ? <span className="block">{head}</span> : null}
-      <details className="mt-2 text-xs">
-        <summary className="cursor-pointer select-none font-semibold text-text-dim">
-          Consegna strutturata (hq-output/1)
-        </summary>
-        <pre className="mt-1.5 max-h-60 overflow-auto whitespace-pre-wrap break-words rounded-ink border border-line bg-cave-deep p-2 font-mono text-[11px] text-text-dim">
-          {block}
-        </pre>
-      </details>
+      <span className="mt-1.5 block text-xs font-semibold text-paper-dim">Consegna pronta.</span>
+      <Details onPaper>{block}</Details>
     </>
   );
 }
@@ -275,39 +300,58 @@ function Stream({ view }: { view: RunView }) {
                 : 'In attesa del primo evento…'}
             </li>
           ) : null}
-          {events.map((e) => (
-            <li key={e.id} className="flex gap-3 text-sm max-sm:flex-col max-sm:gap-0.5">
-              <span className="num w-[62px] shrink-0 pt-0.5 text-[11px] text-text-faint max-sm:w-auto">
-                {timeOnly(e.createdAt)}
-              </span>
-              <div className="min-w-0 flex-1">
-                {e.kind === 'text' ? (
-                  <Balloon accent={v.agent.color} className="text-[13px]">
-                    <AgentText text={e.message} />
-                  </Balloon>
-                ) : (
-                  <p
-                    className={
-                      e.kind === 'tool_use' || e.kind === 'tool_result'
-                        ? 'font-mono text-xs text-[#86eadb]'
-                        : e.kind === 'error'
-                          ? 'text-bad'
-                          : e.kind === 'score'
-                            ? 'font-medium text-signal'
-                            : e.kind === 'phase'
-                              ? 'font-semibold'
-                              : 'text-text-dim'
-                    }
-                  >
-                    <span className="mr-2 rounded-[2px] bg-surface-2 px-1 py-0.5 text-[10px] font-medium text-text-faint">
-                      {KIND[e.kind]}
-                    </span>
-                    {e.message}
-                  </p>
-                )}
-              </div>
-            </li>
-          ))}
+          {events.map((e) => {
+            const h = humanOf(e);
+            return (
+              <li key={e.id} className="flex gap-3 text-sm max-sm:flex-col max-sm:gap-0.5">
+                <span className="num w-[62px] shrink-0 pt-0.5 text-[11px] text-text-faint max-sm:w-auto">
+                  {timeOnly(e.createdAt)}
+                </span>
+                <div className="min-w-0 flex-1">
+                  {e.kind === 'text' ? (
+                    <Balloon accent={v.agent.color} className="text-[13px]">
+                      {h ? (
+                        <>
+                          {h.text}
+                          {h.details ? <Details onPaper>{h.details}</Details> : null}
+                        </>
+                      ) : (
+                        <AgentText text={e.message} />
+                      )}
+                    </Balloon>
+                  ) : (
+                    <div
+                      className={
+                        e.kind === 'tool_use' || e.kind === 'tool_result'
+                          ? 'font-mono text-xs text-[#86eadb]'
+                          : h?.tone === 'warn'
+                            ? 'font-medium text-warn'
+                            : e.kind === 'error'
+                              ? 'text-bad'
+                              : e.kind === 'score'
+                                ? 'font-medium text-signal'
+                                : e.kind === 'phase'
+                                  ? 'font-semibold'
+                                  : 'text-text-dim'
+                      }
+                    >
+                      <span className="mr-2 rounded-[2px] bg-surface-2 px-1 py-0.5 text-[10px] font-medium text-text-faint">
+                        {KIND[e.kind]}
+                      </span>
+                      {h?.tone === 'warn' ? (
+                        <Warning size={14} weight="fill" aria-hidden className="mr-1 inline align-[-2px]" />
+                      ) : null}
+                      {h ? h.text : e.message}
+                      {h?.note ? (
+                        <span className="mt-0.5 block text-xs font-normal opacity-90">{h.note}</span>
+                      ) : null}
+                      {h?.details ? <Details>{h.details}</Details> : null}
+                    </div>
+                  )}
+                </div>
+              </li>
+            );
+          })}
         </ol>
       </div>
     </Panel>

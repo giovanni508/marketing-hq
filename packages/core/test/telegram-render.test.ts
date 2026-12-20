@@ -203,6 +203,21 @@ describe('messaggio di stato in diretta', () => {
     ]);
   });
 
+  it('un\u2019ultima frase che ripete solo lo stato ("Fatto.") non si scrive due volte', async () => {
+    const r = await renderOutboxItem(
+      item({ intent: { type: 'status', statusMessageId: STATUS_ID } }),
+      ctx({
+        reader: withAgents([
+          { agentSlug: 'nick-fury', heroName: 'Zeno', state: 'done' as const, lastLine: 'Fatto.' },
+          { agentSlug: 'a', heroName: 'Teo', state: 'done' as const, lastLine: 'Report concorrenti pronto.' },
+        ]),
+      }),
+    );
+    expect(r?.text).toContain('\nZeno · fatto\n');
+    expect(r?.text).not.toContain('Zeno · fatto —');
+    expect(r?.text).toContain('Teo · fatto — Report concorrenti pronto.');
+  });
+
   it('il testo uguale al precedente ha lo stesso hash anche se l’orario cambia', async () => {
     const at = (d: string) =>
       renderOutboxItem(
@@ -264,7 +279,7 @@ describe('messaggio di stato in diretta', () => {
           ctx({ reader: withAgents(agents, { jobState, ...over }), appUrl: null }),
         )
       )?.text;
-    expect(await done('done')).toBe("Fatto: l'ordine per Palestra Demo è concluso. Bozze da vedere: 1.");
+    expect(await done('done')).toBe('Ordine concluso per Palestra Demo. Bozze da vedere: 1.');
     expect(await done('failed')).toMatch(
       /^Non riuscito: l'ordine per Palestra Demo non è andato a buon fine/,
     );

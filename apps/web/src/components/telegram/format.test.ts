@@ -118,4 +118,36 @@ describe('percorso della demo', () => {
       false,
     ]);
   });
+
+  it('non salta avanti: un /ordine prima di persona e gruppo non spunta il passo 4', () => {
+    const me = { kind: 'person', name: 'Giovanni', me: true } as const;
+    const priv = {
+      chatId: 1,
+      type: 'private' as const,
+      title: 'HQ Lab',
+      threadId: null,
+      linkedClientId: null,
+      messages: [msg({ messageId: 1, from: me, text: '/ordine prepara il piano' })],
+    };
+    expect(done(phone([priv]), false)).toEqual([false, false, false, false, false, false]);
+  });
+  it('il passo 5 si spunta appena parte l\u2019ordine (messaggio di stato in diretta)', () => {
+    const me = { kind: 'person', name: 'Giovanni', me: true } as const;
+    const group = {
+      chatId: -100,
+      type: 'group' as const,
+      title: 'Palestra',
+      threadId: null,
+      linkedClientId: 'c1',
+      messages: [
+        msg({ messageId: 1, from: me, voiceSeconds: 12 }),
+        msg({ messageId: 2, text: 'Ho capito: «piano». Lo passo a Zeno per Palestra?' }),
+      ],
+    };
+    expect(done(phone([group]), true)).toEqual([true, true, true, true, false, false]);
+    group.messages.push(
+      msg({ messageId: 3, text: 'Ordine di Giovanni per Palestra\n«piano»\n\nZeno · al lavoro' }),
+    );
+    expect(done(phone([group]), true)).toEqual([true, true, true, true, true, false]);
+  });
 });

@@ -352,7 +352,10 @@ function Preview({ draft, color }: { draft: Draft; color: string }) {
         </Balloon>
         {typeof p.reviewId === 'string' ? (
           <p className="mt-3 text-xs text-text-faint">
-            Risposta alla recensione {p.reviewId}. Verrà pubblicata solo dopo l&rsquo;approvazione.
+            {(str(p.autore) ?? str(p.nome_contatto))
+              ? `Risposta alla recensione di ${str(p.autore) ?? str(p.nome_contatto)}.`
+              : 'Risposta a una recensione.'}{' '}
+            Verrà pubblicata solo dopo l&rsquo;approvazione.
           </p>
         ) : null}
       </div>
@@ -468,7 +471,7 @@ function Detail({
       setBusy(null);
     }
   }
-  /** "Salva" senza approvare: la modifica va sulla bozza (la vedono tutti) e il blocco resta a chi scrive. */
+  /** "Salva" senza approvare: la modifica va sulla bozza (la vedono tutti); poi si esce dalla modifica e il blocco si rilascia. */
   async function save() {
     if (!workspaceId) return;
     setBusy('save');
@@ -486,6 +489,8 @@ function Detail({
       if (userId) writeSaved(userId, d.id, null);
       setHasLocal(false);
       toast('Modifica salvata sulla bozza: resta in attesa di approvazione.', 'ok');
+      // salvata: si esce dalla modifica e tornano Approva, Modifica e Rifiuta (il blocco si rilascia da solo)
+      setMode('view');
     } catch (e) {
       if (e instanceof DataError && e.code === 'offline' && userId) {
         // il server non risponde: la modifica non si perde, resta su questo browser finché si riesce a salvare
@@ -694,8 +699,8 @@ function Detail({
                 </Button>
               </div>
               <p className="text-xs text-text-faint">
-                «Salva» tiene la modifica sulla bozza senza approvarla (la vedono tutti e il blocco resta
-                tuo); «Salva e approva» la rende definitiva.
+                «Salva» tiene la modifica sulla bozza senza approvarla (la vedono tutti; poi tornano Approva e
+                Rifiuta); «Salva e approva» la rende definitiva.
               </p>
               {err ? (
                 <p role="alert" className="text-sm text-bad">

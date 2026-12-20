@@ -27,13 +27,16 @@ export function Toggle({
       onCheckedChange={onCheckedChange}
       disabled={disabled}
       aria-label={label}
+      // il bersaglio (la radice) è alto 44 px su telefono; la pista disegnata resta da 24 px al centro
       className={cn(
-        'relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-ink bg-cave-deep transition-colors duration-200 ease-out-quart disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:bg-[var(--tg)]',
+        'group relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center disabled:cursor-not-allowed disabled:opacity-50 max-md:h-11 max-md:w-12 max-md:justify-center',
         className,
       )}
       style={{ ['--tg' as string]: color }}
     >
-      <RxSwitch.Thumb className="block h-4 w-4 translate-x-[3px] rounded-full border-2 border-ink bg-text-dim transition-transform duration-200 ease-out-expo data-[state=checked]:translate-x-[21px] data-[state=checked]:bg-cave" />
+      <span className="relative block h-6 w-11 rounded-full border-2 border-ink bg-cave-deep transition-colors duration-200 ease-out-quart group-data-[state=checked]:bg-[var(--tg)]">
+        <RxSwitch.Thumb className="absolute left-0 top-1/2 block h-4 w-4 -translate-y-1/2 translate-x-[3px] rounded-full border-2 border-ink bg-text-dim transition-transform duration-200 ease-out-expo data-[state=checked]:translate-x-[21px] data-[state=checked]:bg-cave" />
+      </span>
     </RxSwitch.Root>
   );
 }

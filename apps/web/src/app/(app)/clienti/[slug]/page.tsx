@@ -428,7 +428,8 @@ function AgentsSection({ d }: { d: ClientDetail }) {
   return (
     <div className="flex flex-col gap-3">
       <p className="max-w-[70ch] text-sm text-text-dim">
-        Un agente spento non lancia nessuna automazione su questo cliente e Nick Fury non lo usa nelle catene.{' '}
+        Un agente spento non lancia nessuna automazione su questo cliente e Zeno (Nick Fury) non lo usa nelle
+        catene.{' '}
         {d.canToggle
           ? 'Puoi accendere e spegnere con un clic.'
           : 'Solo il Capo e i Manager assegnati al cliente possono cambiare gli interruttori.'}
@@ -448,6 +449,7 @@ function AgentsSection({ d }: { d: ClientDetail }) {
                     style={row.enabled ? { color: e.color } : undefined}
                   >
                     {e.name}
+                    <span className="text-xs font-normal text-text-dim">{e.hero.name}</span>
                     {soon ? <Badge>In arrivo</Badge> : null}
                     {row.enabled && row.warnings.length > 0 ? (
                       <Tip content={`${row.warnings.join(' ')} Colleghi da Connessioni.`}>

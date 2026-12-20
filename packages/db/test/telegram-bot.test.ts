@@ -201,7 +201,7 @@ describe('ordine scritto: proposta, Vai, diretta', () => {
       [jobId],
     );
     await w.drain();
-    expect(lastText(GROUP.id)).toMatch(/^Fatto: l'ordine per .+ è concluso\./);
+    expect(lastText(GROUP.id)).toMatch(/^Ordine concluso per .+\./);
     expect(w.api.messagesIn(GROUP.id).filter((x) => x.text.startsWith('Ordine di '))).toHaveLength(1);
     const final = w.api.messagesIn(GROUP.id).find((x) => x.text.startsWith('Ordine di '))!;
     expect(final.text).toMatch(/Concluso alle \d\d[:.]\d\d/);

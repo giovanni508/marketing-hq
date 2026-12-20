@@ -123,7 +123,7 @@ function Row({ c, onDone }: { c: ConnectorView; onDone: () => void }) {
             aria-expanded={open}
             aria-label={`Dettagli di ${c.name}`}
             onClick={() => setOpen((o) => !o)}
-            className="grid h-8 w-8 place-items-center rounded-ink text-text-dim hover:bg-surface-2 hover:text-text"
+            className="grid h-8 w-8 place-items-center rounded-ink text-text-dim hover:bg-surface-2 hover:text-text max-md:h-11 max-md:w-11"
           >
             <CaretDown size={14} className={`transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden />
           </button>

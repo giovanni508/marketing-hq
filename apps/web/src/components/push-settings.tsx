@@ -8,6 +8,7 @@ import { WorkOrb } from '@/components/work-orb';
 import {
   disablePush,
   enablePush,
+  PUSH_PREVIEW_MESSAGE,
   type PushStatus,
   PushUnavailableError,
   pushStatus,
@@ -102,6 +103,8 @@ export function PushSettings() {
           </Note>
         ) : st && !st.enabled ? (
           <Note>Le notifiche non sono attive su questo server: mancano le chiavi VAPID (vedi la guida).</Note>
+        ) : support?.state === 'preview' ? (
+          <Note id="push-preview">{PUSH_PREVIEW_MESSAGE}</Note>
         ) : support?.state === 'ios-install' ? (
           <Note>
             <strong>Su iPhone e iPad</strong> le notifiche funzionano solo con l&rsquo;app aggiunta alla
@@ -120,7 +123,7 @@ export function PushSettings() {
           </Note>
         ) : null}
 
-        {st?.enabled && support?.state === 'ready' ? (
+        {st?.enabled && (support?.state === 'ready' || support?.state === 'preview') ? (
           <div className="flex flex-wrap items-center gap-2">
             {active ? (
               <>
@@ -140,7 +143,8 @@ export function PushSettings() {
               <Button
                 variant="primary"
                 onClick={() => run(enablePush, 'Notifiche attivate.')}
-                disabled={busy}
+                disabled={busy || support?.state === 'preview'}
+                aria-describedby={support?.state === 'preview' ? 'push-preview' : undefined}
               >
                 {busy ? <WorkOrb /> : null}
                 Attiva le notifiche
@@ -221,9 +225,13 @@ export function PushSettings() {
   );
 }
 
-function Note({ children }: { children: React.ReactNode }) {
+function Note({ children, id }: { children: React.ReactNode; id?: string }) {
   return (
-    <p role="status" className="rounded-ink border border-line bg-surface-2 px-3 py-2 text-sm text-text-dim">
+    <p
+      id={id}
+      role="status"
+      className="rounded-ink border border-line bg-surface-2 px-3 py-2 text-sm text-text-dim"
+    >
       {children}
     </p>
   );
