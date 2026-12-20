@@ -30,12 +30,14 @@ import {
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
+import { CreatedNotice } from '@/components/client-form';
 import { Boundary, LevelBadge, SkeletonRows } from '@/components/common';
 import { HistoryPanel } from '@/components/history-import/history-panel';
 import { MemoryList } from '@/components/memory-list';
 import { ClientTelegram } from '@/components/telegram/client-telegram';
 import { useToast } from '@/components/toast';
 import { WorkOrb } from '@/components/work-orb';
+import { connectorName } from '@/data/connectors-meta';
 import { useDataSource, useQuery } from '@/data/provider';
 import type { ClientAgentRow, ClientDetail } from '@/data/types';
 import { useApp } from '@/lib/app-context';
@@ -95,6 +97,7 @@ export default function ClienteDetail() {
               </Badge>
             ))}
           </p>
+          <CreatedNotice d={d} />
           <Tabs
             label="Sezioni della scheda"
             value={tab}
@@ -327,8 +330,15 @@ function DrivePanel({ d, onChange }: { d: ClientDetail; onChange: () => void }) 
 }
 
 function AccountsPanel({ d }: { d: ClientDetail }) {
-  const names: Record<string, string> = { ghl: 'GoHighLevel', 'meta-ads': 'Meta Ads' };
-  const kinds: Record<string, string> = { location: 'Location', ad_account: 'Ad account' };
+  const names: Record<string, string> = { ghl: 'GoHighLevel', 'meta-ads': 'Meta Ads', web: 'Sito web' };
+  const kinds: Record<string, string> = {
+    location: 'Location',
+    ad_account: 'Ad account',
+    page: 'Pagina',
+    instagram: 'Instagram',
+    folder: 'Cartella',
+    domain: 'Dominio',
+  };
   return (
     <Panel>
       <PanelHeader title="Account agganciati" />
@@ -352,7 +362,7 @@ function AccountsPanel({ d }: { d: ClientDetail }) {
               <li key={a.id} className="flex items-center gap-3 text-sm">
                 <StatusLight light={a.light} />
                 <span className="min-w-0 flex-1">
-                  <span className="block font-medium">{names[a.service] ?? a.service}</span>
+                  <span className="block font-medium">{names[a.service] ?? connectorName(a.service)}</span>
                   <span className="block truncate text-xs text-text-dim">
                     {kinds[a.kind] ?? a.kind}: {a.label ?? a.externalId}
                   </span>

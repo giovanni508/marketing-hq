@@ -45,7 +45,10 @@ export const NAV: NavItem[] = [
   { href: '/telefono', label: 'Telefono', icon: DeviceMobile, simulatedOnly: true },
 ];
 
-/** Le voci del menu per questa sessione: quelle "solo simulazione" si vedono solo se il backend lo dichiara. */
+/**
+ * Le voci del menu per questa sessione: quelle "solo simulazione" si vedono solo se il backend lo dichiara, quelle
+ * "solo super admin" solo con `platformAdmin: true`.
+ */
 export const navFor = (session: { simulated?: boolean; platformAdmin?: boolean } | null): NavItem[] =>
   NAV.filter(
     (n) =>

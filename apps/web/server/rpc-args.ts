@@ -101,6 +101,8 @@ export const RPC_ARGS = {
   setClientAutomation: z.tuple([Id, Id, Slug, Name, z.boolean()]),
   linkDriveFolder: z.tuple([Id, Id, Text(2000)]),
   createDriveStructure: z.tuple([Id, Id]),
+  // "Nuovo cliente" (decisione 276): i campi del contratto, senza il workspace (è il primo argomento)
+  createClient: z.tuple([Id, NewClientInput.omit({ workspaceId: true })]),
   getAgentDetail: z.tuple([Id, Slug, Id.nullable()]),
   saveAgentOptions: z.tuple([Id, Slug, JsonObject]),
   setAutomationEnabled: z.tuple([Id, Id, Slug, Name, z.boolean()]),
@@ -134,6 +136,7 @@ export const RPC_ARGS = {
   stopRun: z.tuple([Id, RunRef]),
   listConnectors: z.tuple([Id]),
   testConnector: z.tuple([Id, Slug]),
+  getConnectionsMatrix: z.tuple([Id, Id.nullable()]),
   getCosts: z.tuple([Id]),
   listMemory: z.tuple([Id, z.object({ text: Text(500).nullish(), scope: MemoryScope.nullish() }).nullish()]),
   getLearning: z.tuple([Id]),
@@ -141,8 +144,6 @@ export const RPC_ARGS = {
   getTeam: z.tuple([Id]),
   inviteMember: z.tuple([Id, z.string().min(3).max(320), MemberRole, z.string().max(80).nullish()]),
   revokeInvite: z.tuple([Id, Id]),
-  // "Nuovo cliente" (decisione 221): il workspace è il primo argomento, il resto lo valida lo stesso schema del DB
-  createClient: z.tuple([Id, NewClientInput.omit({ workspaceId: true })]),
   // nuova agenzia: la RPC controlla che chi chiama sia il gestore della piattaforma
   createWorkspace: z.tuple([NewWorkspaceInput]),
   setMemberRole: z.tuple([Id, Id, MemberRole]),

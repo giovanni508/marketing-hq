@@ -31,7 +31,6 @@ import {
   type MemberRole,
   MemoryEntry,
   makeEvent,
-  type NewClientInput,
   type NewWorkspaceInput,
   PRESENCE_ONLINE_SECONDS,
   type Run,
@@ -52,6 +51,7 @@ import { automationDefault, automationsOf, optionsFor, pruneOptions } from '../s
 import { CONNECTOR_META, connectorName, DEMO_REACH } from '../src/data/connectors-meta.ts';
 import { nextCronRun } from '../src/data/cron.ts';
 import type { Topic } from '../src/data/source.ts';
+import type { ConnectionsMatrix, CreateClientResult, NewClientForm } from '../src/data/types.ts';
 import {
   type AgencySummary,
   type AgentAnimState,
@@ -106,6 +106,14 @@ import { validateOptions } from '../src/lib/options.ts';
 import * as agencies from './agencies.ts';
 import { appUrlFromEnv } from './app-url.ts';
 import { cancelDictation, dictationAvailability, pollDictation, startDictation } from './dictation.ts';
+import {
+  connectionsFlow,
+  createClientFlow,
+  type GestioneEnv,
+  inviteFlow,
+  listInviteViews,
+  revokeInviteFlow,
+} from './gestione.ts';
 import { isRpcMethod, parseRpcArgs, type RpcMethod } from './rpc-args.ts';
 import type { ServiceRuntime } from './service-runtime.ts';
 import type { SimPhone } from './telegram/sim-phone.ts';
@@ -868,55 +876,6 @@ export class BackendService {
       userId: this.me(),
     });
     this.emit(ws, 'clients', 'runs');
-  }
-
-  /**
-   * "Nuovo cliente" (decisione 221): una RPC sola, uguale in simulazione e in produzione. Il link Drive si salva
-   * dalla RPC in produzione; nel Drive simulato (dove si può scrivere anche un nome) si risolve prima e si salva dopo.
-   */
-  async createClient(ws: Id, input: Omit<NewClientInput, 'workspaceId'>): Promise<Client> {
-    const c = await this.ctx(ws);
-    if (c.role !== 'capo' && c.role !== 'manager')
-      throw new DataError('forbidden', 'Solo il Capo o un Manager creano un cliente.');
-    const { driveFolderUrl, ...rest } = input;
-    const drive = driveFolderUrl?.trim() || null;
-    // simulazione: se la cartella non si risolve, non si crea nemmeno il cliente
-    const simRoot = drive && this.rt.simulated ? await this.rt.resolveDriveRoot(drive) : null;
-    const client = await this.store.clients.createNew({
-      ...rest,
-      workspaceId: ws,
-      ...(drive && !this.rt.simulated ? { driveFolderUrl: drive } : {}),
-    });
-    if (simRoot)
-      await this.store.clients.upsertDriveFolders([
-        {
-          workspaceId: ws,
-          clientId: client.id,
-          driveFolderId: simRoot.id,
-          logicalPath: '',
-          url: simRoot.url,
-          isRoot: true,
-        },
-      ]);
-    if (drive) {
-      const root =
-        simRoot?.id ??
-        (await this.store.clients.listDriveFolders(client.id)).find((x) => x.isRoot)?.driveFolderId;
-      if (root)
-        try {
-          await this.rt.driveStructure({
-            workspaceId: ws,
-            clientId: client.id,
-            rootFolderId: root,
-            userId: this.me(),
-          });
-        } catch (err) {
-          // il cliente è creato: la struttura si può chiedere di nuovo dalla scheda
-          console.warn('[hq] struttura Drive non avviata:', toDataError(err).message);
-        }
-    }
-    this.emit(ws, 'clients', 'agents', 'activity', 'runs');
-    return client;
   }
 
   // ------------------------------------------------------------ Agenti
@@ -1932,20 +1891,7 @@ export class BackendService {
               now - new Date(p.lastSeenAt).getTime() < PRESENCE_ONLINE_SECONDS * 1000,
           ),
       })),
-      // gli inviti li vede solo il Capo (RLS); quelli già accettati non servono più
-      invites:
-        c.role === 'capo'
-          ? (await this.store.workspaces.listInvites(ws))
-              .filter((i) => !i.acceptedAt)
-              .map((i) => ({
-                id: i.id,
-                email: i.email,
-                role: i.role,
-                displayName: i.displayName,
-                createdAt: i.createdAt,
-                expiresAt: i.expiresAt,
-              }))
-          : [],
+      invites: await listInviteViews(this.gestione(c), ws),
       settings,
       devices,
       clients: clients.map((x) => ({ id: x.id, name: x.name })),
@@ -1960,23 +1906,8 @@ export class BackendService {
     return c;
   }
 
-  /** Il Capo invita un'email (decisione 219): nessuna email parte da HQ, la persona entra con Google o con il link. */
   async inviteMember(ws: Id, email: string, role: MemberRole, displayName?: string | null): Promise<void> {
-    await this.requireCapo(ws);
-    await this.store.workspaces.invite({
-      workspaceId: ws,
-      email: email.trim().toLowerCase(),
-      role,
-      displayName: displayName?.trim() || null,
-    });
-    this.emit(ws, 'settings');
-  }
-
-  async revokeInvite(ws: Id, inviteId: Id): Promise<void> {
-    await this.requireCapo(ws);
-    if (!(await this.store.workspaces.listInvites(ws)).some((i) => i.id === inviteId))
-      throw new DataError('not_found', 'Invito non trovato.');
-    await this.store.workspaces.revokeInvite(inviteId);
+    await inviteFlow(this.gestione(await this.ctx(ws)), ws, email, role, displayName);
     this.emit(ws, 'settings');
   }
 
@@ -1984,6 +1915,41 @@ export class BackendService {
   async createWorkspace(input: NewWorkspaceInput): Promise<Workspace> {
     this.me();
     return this.store.workspaces.create({ ...input, catalog: buildWorkspaceCatalog() });
+  }
+
+  // ------------------------------------------------------------ Gestione: inviti, nuovo cliente, connessioni (F3-F5)
+  async revokeInvite(ws: Id, inviteId: Id): Promise<void> {
+    await revokeInviteFlow(this.gestione(await this.ctx(ws)), ws, inviteId);
+    this.emit(ws, 'settings');
+  }
+
+  async createClient(ws: Id, input: NewClientForm): Promise<CreateClientResult> {
+    const res = await createClientFlow(this.gestione(await this.ctx(ws)), ws, input);
+    this.emit(ws, 'clients', 'agents', 'activity', 'chat');
+    return res;
+  }
+
+  async getConnectionsMatrix(ws: Id, clientId: Id | null): Promise<ConnectionsMatrix> {
+    return connectionsFlow(this.gestione(await this.ctx(ws)), ws, clientId, Date.now());
+  }
+
+  /** Ciò che `gestione.ts` chiede al servizio. Ganci del Drive: simulato (subito); in produzione un job `drive_sync`. */
+  private gestione(ctx: Ctx): GestioneEnv {
+    return {
+      store: this.store,
+      gw: this.gw,
+      userId: this.me(),
+      ctx,
+      drive: {
+        // simulazione: link o nome (la cartella si crea); produzione: solo un link https di una cartella Drive
+        toLink: async (raw) => (await this.rt.resolveDriveRoot(raw)).url,
+        // simulazione: sottocartelle subito; produzione: job `drive_sync` per un computer con Drive
+        ensureStructure: async (ws, clientId) => {
+          await this.createDriveStructure(ws, clientId);
+          return this.rt.simulated ? 'done' : 'queued';
+        },
+      },
+    };
   }
 
   async setMemberRole(ws: Id, userId: Id, role: MemberRole): Promise<void> {

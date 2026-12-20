@@ -41,7 +41,7 @@ import {
   type Member,
   type MemberRole,
   type MemoryEntry,
-  type NewClientInput,
+  NewClientInput,
   type NewWorkspaceInput,
   PILOT_CLIENT_ID,
   PRESENCE_ONLINE_SECONDS,
@@ -57,6 +57,8 @@ import {
   type WorkspaceSettings,
 } from '@hq/core/browser';
 import * as F from '@hq/core/fixtures';
+import { slugifyName } from '../lib/client-form.ts';
+import { buildConnectionsMatrix } from '../lib/connections-matrix.ts';
 import { checkImportFiles } from '../lib/import-upload.ts';
 import { validateOptions } from '../lib/options.ts';
 import { automationDefault, automationsOf, optionsFor, pruneOptions } from './agent-manifests.ts';
@@ -80,9 +82,11 @@ import {
   type ClientHistoryPanel,
   type ClientImportView,
   type ClientSummary,
+  type ConnectionsMatrix,
   type ConnectorView,
   type CostsSnapshot,
   type CostView,
+  type CreateClientResult,
   DataError,
   type DictationAvailability,
   type DictationInput,
@@ -92,10 +96,12 @@ import {
   type DraftView,
   type Id,
   type ImportUploadFile,
+  type InviteView,
   type LearningSnapshot,
   type Light,
   type NewAgencyInput,
   type NewAgencyResult,
+  type NewClientForm,
   type Order,
   type OrderReply,
   type PlatformAuditEntry,
@@ -296,7 +302,7 @@ interface WsState {
     Id,
     { clientId: Id | null; view: string | null; editingDraftId: Id | null; lastSeenAt: number }
   >;
-  invites: { email: string; role: MemberRole }[];
+  invites: InviteView[];
   optionValues: Map<string, JsonObject>;
   runtime: Map<string, Runtime>;
   sims: RunSim[];
@@ -566,7 +572,17 @@ function buildSalesProcess(): WsState {
         },
       ],
     ]),
-    invites: [{ email: 'nuovo.collega@example.com', role: 'operatore' }],
+    invites: [
+      {
+        id: F.fid('invite:nuovo-collega'),
+        email: 'nuovo.collega@example.com',
+        role: 'operatore',
+        displayName: 'Nuovo Collega',
+        invitedByName: 'Giovanni',
+        createdAt: F.T.yesterday,
+        expiresAt: '2026-12-31T07:00:00.000Z',
+      },
+    ],
     optionValues: new Map(),
     runtime,
     sims: [],
@@ -1745,6 +1761,142 @@ export class FixtureDataSource implements DataSource {
     this.emit(wsId, 'clients');
   }
 
+  /**
+   * "Nuovo cliente" nella demo: le stesse regole della RPC `create_client` (decisione 221). Capo o Manager; il Manager
+   * è assegnato da sé; slug unico (`-2`, `-3`…); account controllati per tipo; cartella Drive e sottocartelle subito.
+   */
+  async createClient(wsId: Id, input: NewClientForm): Promise<CreateClientResult> {
+    await sleep(500);
+    const ws = this.ws(wsId);
+    const role = this.roleIn(ws);
+    if (role !== 'capo' && role !== 'manager')
+      throw new DataError('forbidden', 'Solo il Capo o un Manager può creare un cliente.');
+    const parsed = NewClientInput.safeParse({ ...input, workspaceId: wsId });
+    if (!parsed.success)
+      throw new DataError(
+        'invalid',
+        parsed.error.issues[0]?.message ?? 'I dati del cliente non sono validi.',
+      );
+    const v = parsed.data;
+    const me = this.me().userId;
+    if (role === 'manager' && v.assigneeUserIds?.some((u) => u !== me))
+      throw new DataError('forbidden', 'Solo il Capo può assegnare il cliente ad altre persone.');
+    const assignees = role === 'manager' ? [me] : [...new Set(v.assigneeUserIds ?? [])];
+    if (assignees.some((u) => !this.member(ws, u)))
+      throw new DataError('invalid', 'Si assegnano solo persone del team.');
+    if (v.sectorId && !ws.sectors.some((s) => s.id === v.sectorId))
+      throw new DataError('invalid', 'Settore non trovato in questo workspace.');
+    let slug = v.slug ?? null;
+    if (slug) {
+      if (ws.clients.some((c) => c.slug === slug))
+        throw new DataError('conflict', `Esiste già un cliente con l'indirizzo ${slug}.`);
+    } else {
+      const base = slugifyName(v.name);
+      slug = base;
+      for (let i = 2; ws.clients.some((c) => c.slug === slug); i++)
+        slug = `${base.slice(0, 60 - String(i).length - 1)}-${i}`;
+    }
+    const driveRaw = v.driveFolderUrl?.trim() || null;
+    // nella demo si può anche scrivere un nome: la cartella "si crea"
+    const driveLink =
+      driveRaw && parseDriveFolderUrl(driveRaw) == null && !/[\\/:]/.test(driveRaw)
+        ? `https://drive.google.com/drive/folders/1Demo${uuid().replaceAll('-', '').slice(0, 20)}`
+        : driveRaw;
+    if (driveLink && !parseDriveFolderUrl(driveLink))
+      throw new DataError(
+        'invalid',
+        'Il link non sembra quello di una cartella Drive: deve contenere "/folders/" e l\u2019id.',
+      );
+    const nowIso = this.now().toISOString();
+    const client = Client.parse({
+      id: uuid(),
+      workspaceId: wsId,
+      slug,
+      name: v.name,
+      status: 'onboarding',
+      logoUrl: null,
+      website: v.website ?? null,
+      description: v.notes?.trim() || null,
+      brandVoice: null,
+      services: [],
+      priceList: null,
+      competitors: [],
+      monthlySpendCapEur: null,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    });
+    ws.clients.push(client);
+    ws.toggles.push(...togglesFor(wsId, client.id));
+    if (v.sectorId)
+      ws.clientSectors.push({
+        workspaceId: wsId,
+        clientId: client.id,
+        sectorId: v.sectorId,
+        confidence: 1,
+        source: 'person',
+        confirmed: true,
+        isPrimary: true,
+        createdAt: nowIso,
+      });
+    for (const a of v.accounts)
+      if (
+        !ws.accounts.some(
+          (x) =>
+            x.clientId === client.id &&
+            x.service === a.service &&
+            x.kind === a.kind &&
+            x.externalId === a.externalId,
+        )
+      )
+        ws.accounts.push({
+          id: uuid(),
+          workspaceId: wsId,
+          clientId: client.id,
+          service: a.service,
+          kind: a.kind,
+          externalId: a.externalId,
+          label: a.label ?? null,
+          createdAt: nowIso,
+        });
+    for (const userId of assignees)
+      ws.assignments.push({ workspaceId: wsId, clientId: client.id, userId, createdAt: nowIso });
+    if (driveLink)
+      ws.driveFolders.push({
+        id: uuid(),
+        workspaceId: wsId,
+        clientId: client.id,
+        driveFolderId: parseDriveFolderUrl(driveLink) as string,
+        logicalPath: '',
+        url: driveLink,
+        isRoot: true,
+        createdAt: nowIso,
+      });
+    this.pushActivity(ws, {
+      clientId: client.id,
+      actor: this.personActor(),
+      type: 'client.created',
+      summary: `${this.me().displayName} ha creato il cliente ${client.name}`,
+      subject: { type: 'client', id: client.id },
+    });
+    this.emit(wsId, 'clients', 'agents', 'activity', 'chat');
+    let drive: CreateClientResult['drive'] = 'none';
+    if (driveLink) {
+      await this.createDriveStructure(wsId, client.id);
+      drive = 'done';
+    }
+    return {
+      client,
+      enabledAgents: ws.toggles
+        .filter((t) => t.clientId === client.id && t.enabled)
+        .flatMap((t) => {
+          const a = AGENT_CATALOG.find((x) => x.slug === t.agentSlug);
+          return a ? [{ slug: a.slug, name: a.name }] : [];
+        }),
+      chatChannel: chatChannelKey(client.id),
+      drive,
+    };
+  }
+
   // ------------------------------------------------------------ Agenti
   private launchBlockers(ws: WsState, entry: AgentCatalogEntry, clientId: Id | null): string[] {
     const out: string[] = [];
@@ -2354,6 +2506,44 @@ export class FixtureDataSource implements DataSource {
     return this.connectorView(ws, id);
   }
 
+  async getConnectionsMatrix(wsId: Id, clientId: Id | null): Promise<ConnectionsMatrix> {
+    await this.io('connectors');
+    const ws = this.ws(wsId);
+    this.roleIn(ws);
+    const client = clientId ? ws.clients.find((c) => c.id === clientId) : null;
+    if (clientId && !client) throw new DataError('not_found', 'Cliente non trovato.');
+    const now = this.now();
+    return buildConnectionsMatrix({
+      nowMs: now.getTime(),
+      client: client
+        ? {
+            id: client.id,
+            name: client.name,
+            accountServices: ws.accounts.filter((a) => a.clientId === client.id).map((a) => a.service),
+          }
+        : null,
+      members: ws.members.map((m) => ({
+        userId: m.userId,
+        displayName: m.displayName,
+        role: m.role,
+        avatarColor: m.avatarColor,
+      })),
+      assignedUserIds: ws.assignments.filter((a) => a.clientId === clientId).map((a) => a.userId),
+      // i computer "visti adesso" nelle fixture restano accesi mentre la demo gira (l'orologio simulato avanza)
+      devices: ws.devices.map((d) => ({
+        ...d,
+        lastSeenAt: d.lastSeenAt === F.T.now ? now.toISOString() : d.lastSeenAt,
+      })),
+      statuses: wsId === SP ? F.connectorStatuses : [],
+      agents: AGENT_CATALOG.map((entry) => ({
+        entry,
+        enabled: client
+          ? (ws.toggles.find((t) => t.clientId === client.id && t.agentSlug === entry.slug)?.enabled ?? false)
+          : true,
+      })),
+    });
+  }
+
   async getCosts(wsId: Id): Promise<CostsSnapshot> {
     await this.io('costs');
     const ws = this.ws(wsId);
@@ -2839,7 +3029,7 @@ export class FixtureDataSource implements DataSource {
           member.userId === this.me().userId ||
           sim - (ws.presence.get(member.userId)?.lastSeenAt ?? 0) < PRESENCE_ONLINE_SECONDS * 1000,
       })),
-      invites: ws.invites,
+      invites: this.roleIn(ws) === 'capo' ? ws.invites : [],
       settings: ws.settings,
       devices: ws.devices,
       clients: ws.clients.map((c) => ({ id: c.id, name: c.name })),
@@ -2850,33 +3040,56 @@ export class FixtureDataSource implements DataSource {
     if (this.roleIn(ws) !== 'capo')
       throw new DataError('forbidden', 'Solo il Capo può modificare team e impostazioni.');
   }
-  async revokeInvite(wsId: Id, inviteId: Id): Promise<void> {
-    const ws = this.ws(wsId);
-    this.requireCapo(ws);
-    ws.invites = ws.invites.filter((i) => (i as { id?: Id }).id !== inviteId);
-    this.emit(wsId, 'settings');
-  }
   async createWorkspace(_input: NewWorkspaceInput): Promise<Workspace> {
     throw new DataError('blocked', 'Le agenzie si creano solo con il server di HQ.');
   }
-  // segnaposto: il metodo vero della demo è del pezzo F3 (nuovo cliente)
-  async createClient(_wsId: Id, _input: Omit<NewClientInput, 'workspaceId'>): Promise<Client> {
-    throw new DataError('blocked', 'Nei dati dimostrativi non si possono creare clienti.');
-  }
-  async inviteMember(wsId: Id, email: string, role: MemberRole): Promise<void> {
+  async inviteMember(wsId: Id, email: string, role: MemberRole, displayName?: string | null): Promise<void> {
     await sleep(300);
     const ws = this.ws(wsId);
     this.requireCapo(ws);
     const e = email.trim().toLowerCase();
     if (!/^\S+@\S+\.\S+$/.test(e)) throw new DataError('invalid', 'Inserisci un indirizzo email valido.');
-    if (ws.members.some((m) => m.email === e) || ws.invites.some((i) => i.email === e))
-      throw new DataError('conflict', 'Questa persona è già nel workspace o già invitata.');
-    ws.invites.push({ email: e, role });
+    if (ws.members.some((m) => m.email.toLowerCase() === e))
+      throw new DataError('conflict', 'Questa persona è già nel team.');
+    if (ws.invites.some((i) => i.email === e))
+      throw new DataError(
+        'conflict',
+        'Questa email ha già un invito in attesa: se è scaduto o sbagliato, revocalo e rifallo.',
+      );
+    const name = displayName?.trim() || null;
+    if (name && name.length > 80)
+      throw new DataError('invalid', 'Il nome può essere lungo al massimo 80 caratteri.');
+    const now = this.now();
+    ws.invites.push({
+      id: uuid(),
+      email: e,
+      role,
+      displayName: name,
+      invitedByName: this.me().displayName,
+      createdAt: now.toISOString(),
+      expiresAt: new Date(now.getTime() + 14 * 86_400_000).toISOString(),
+    });
     this.pushActivity(ws, {
       clientId: null,
       actor: this.personActor(),
       type: 'member.invited',
       summary: `${this.me().displayName} ha invitato ${e} come ${role}`,
+      subject: null,
+    });
+    this.emit(wsId, 'settings');
+  }
+  async revokeInvite(wsId: Id, inviteId: Id): Promise<void> {
+    await sleep(200);
+    const ws = this.ws(wsId);
+    this.requireCapo(ws);
+    const inv = ws.invites.find((i) => i.id === inviteId);
+    if (!inv) throw new DataError('not_found', 'Invito non trovato: forse è già stato accettato o revocato.');
+    ws.invites = ws.invites.filter((i) => i.id !== inviteId);
+    this.pushActivity(ws, {
+      clientId: null,
+      actor: this.personActor(),
+      type: 'member.invite_revoked',
+      summary: `${this.me().displayName} ha revocato l\u2019invito a ${inv.email}`,
       subject: null,
     });
     this.emit(wsId, 'settings');

@@ -2,7 +2,6 @@ import type {
   AgentLaunchResult,
   ChatChannelKey,
   ChatMessage,
-  Client,
   ClientImport,
   ClientImportSource,
   JsonObject,
@@ -10,7 +9,6 @@ import type {
   Lesson,
   MemberRole,
   MemoryEntry,
-  NewClientInput,
   NewWorkspaceInput,
   RunEvent,
   SectorNode,
@@ -36,8 +34,10 @@ import {
   type ClientDetail,
   type ClientHistoryPanel,
   type ClientSummary,
+  type ConnectionsMatrix,
   type ConnectorView,
   type CostsSnapshot,
+  type CreateClientResult,
   DataError,
   type DataErrorCode,
   type DictationAvailability,
@@ -52,6 +52,7 @@ import {
   type LearningSnapshot,
   type NewAgencyInput,
   type NewAgencyResult,
+  type NewClientForm,
   type Order,
   type OrderReply,
   type PlatformAuditEntry,
@@ -347,12 +348,6 @@ export class BackendDataSource implements DataSource {
   listSuspendedAgencies(): Promise<SuspendedAgency[]> {
     return this.rpc('listSuspendedAgencies');
   }
-  createClient(ws: Id, input: Omit<NewClientInput, 'workspaceId'>): Promise<Client> {
-    return this.rpc('createClient', ws, input);
-  }
-  revokeInvite(ws: Id, inviteId: Id): Promise<void> {
-    return this.rpc('revokeInvite', ws, inviteId);
-  }
   createWorkspace(input: NewWorkspaceInput): Promise<Workspace> {
     return this.rpc('createWorkspace', input);
   }
@@ -605,6 +600,15 @@ export class BackendDataSource implements DataSource {
   }
   inviteMember(ws: Id, email: string, role: MemberRole, displayName?: string | null): Promise<void> {
     return this.rpc('inviteMember', ws, email, role, displayName ?? null);
+  }
+  revokeInvite(ws: Id, inviteId: Id): Promise<void> {
+    return this.rpc('revokeInvite', ws, inviteId);
+  }
+  createClient(ws: Id, input: NewClientForm): Promise<CreateClientResult> {
+    return this.rpc('createClient', ws, input);
+  }
+  getConnectionsMatrix(ws: Id, clientId: Id | null): Promise<ConnectionsMatrix> {
+    return this.rpc('getConnectionsMatrix', ws, clientId);
   }
   setMemberRole(ws: Id, userId: Id, role: MemberRole): Promise<void> {
     return this.rpc('setMemberRole', ws, userId, role);

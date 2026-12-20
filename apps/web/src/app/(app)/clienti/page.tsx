@@ -1,8 +1,8 @@
 'use client';
 
 import { buildSectorTree } from '@hq/core/browser';
-import { Badge, Button, EmptyState, PageTitle, PersonAvatar, Select, StatusLight } from '@hq/ui';
-import { CaretRight } from '@phosphor-icons/react';
+import { Badge, Button, buttonClass, EmptyState, PageTitle, PersonAvatar, Select, StatusLight } from '@hq/ui';
+import { CaretRight, Plus } from '@phosphor-icons/react';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { Boundary, SkeletonRows } from '@/components/common';
@@ -10,7 +10,15 @@ import { useQuery } from '@/data/provider';
 import { useApp } from '@/lib/app-context';
 
 export default function ClientiPage() {
-  const { workspaceId } = useApp();
+  const { workspaceId, role } = useApp();
+  // il Manager che crea è assegnato da sé (decisione 221); Operatore e Viewer non creano clienti
+  const canCreate = role === 'capo' || role === 'manager';
+  const newClient = (
+    <Link href="/clienti/nuovo" className={buttonClass('primary', 'md', 'max-md:min-h-11')}>
+      <Plus size={16} weight="bold" aria-hidden />
+      Nuovo cliente
+    </Link>
+  );
   const q = useQuery(workspaceId, ['clients', 'settings'], (d) => d.listClients(workspaceId as string), [
     workspaceId,
   ]);
@@ -37,6 +45,7 @@ export default function ClientiPage() {
         title="Clienti"
         subtitle="Ogni cliente ha la sua cartella Drive, i suoi account agganciati e gli agenti accesi."
         color="#86bbea"
+        actions={canCreate ? newClient : undefined}
       />
       <div className="mb-4 grid gap-2.5 sm:grid-cols-[minmax(0,1.2fr)_1fr_1fr_auto]">
         <div>
@@ -101,7 +110,12 @@ export default function ClientiPage() {
           all.length === 0 ? (
             <EmptyState
               title="Nessun cliente in questo workspace"
-              description="I clienti nuovi arrivano con l'onboarding guidato da Nick Fury (prossima fase). Intanto puoi passare al workspace Sales Process."
+              description={
+                canCreate
+                  ? 'Crea il primo cliente: bastano il nome e, se vuoi, il settore. Il resto lo aggiungi dopo.'
+                  : 'Chiedi al Capo o a un Manager di creare il primo cliente: poi ti assegneranno.'
+              }
+              action={canCreate ? newClient : undefined}
             />
           ) : list.length === 0 ? (
             <EmptyState
