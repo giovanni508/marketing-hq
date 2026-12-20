@@ -446,13 +446,18 @@ importers:
       '@hq/costs':
         specifier: workspace:*
         version: link:../costs
-      '@hq/drive':
-        specifier: workspace:*
-        version: link:../drive
-    devDependencies:
       '@hq/db':
         specifier: workspace:*
         version: link:../db
+      '@hq/drive':
+        specifier: workspace:*
+        version: link:../drive
+      '@napi-rs/keyring':
+        specifier: 2.1.3
+        version: 2.1.3
+      '@supabase/supabase-js':
+        specifier: 2.120.1
+        version: 2.120.1
 
   packages/taxonomy:
     dependencies:

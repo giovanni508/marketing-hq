@@ -1,0 +1,322 @@
+import type { HealthDeps } from '@hq/connectors/node';
+import { HealthChecker } from '@hq/connectors/node';
+import {
+  type AgentRegistry,
+  type ClaudeExecutor,
+  type Device,
+  type DriveClient,
+  deviceCapabilities,
+  type EventBus,
+  type HqStore,
+  type Id,
+  InMemoryEventBus,
+  type JobHandler,
+  type JobKind,
+  JobQueue,
+  type MemberRole,
+  type RealtimeBridge,
+  Worker,
+} from '@hq/core';
+import { InventoryReporter, type InventorySnapshot, type InventoryTarget } from '../inventory/index.ts';
+import type { ComputerHandlerContext, ComputerHandlerFactory } from './handler-context.ts';
+import { COMPUTER_HANDLER_FACTORIES } from './handler-registry.ts';
+
+/** Parte di `LocalRuntime` che serve al computer (nei test: una finta). */
+export interface ComputerRuntime {
+  handlers(): Partial<Record<JobKind, JobHandler>>;
+  extraCapabilities(): Promise<string[]>;
+  executor: ClaudeExecutor;
+}
+
+export interface ComputerMachine {
+  /** Identificativo stabile (portachiavi): uguale in tutte le agenzie della persona. */
+  machineId: string;
+  name: string;
+  platform: Device['platform'];
+  appVersion: string;
+}
+
+export interface AgencyContext {
+  workspaceId: Id;
+  workspaceName: string;
+  role: MemberRole;
+  deviceId: Id;
+  bus: EventBus;
+  drive: DriveClient | null;
+}
+
+export interface ComputerOptions {
+  /** Store della persona di questo computer (sessione Supabase: le RLS valgono per lei). */
+  store: HqStore;
+  userId: Id;
+  machine: ComputerMachine;
+  /** Un runtime per agenzia: bus, Drive e connettori di quell'agenzia, mai condivisi con un'altra. */
+  createRuntime: (agency: AgencyContext) => ComputerRuntime;
+  /** Google Drive della persona per quell'agenzia (null = non collegato). */
+  driveFor?: (workspaceId: Id) => Promise<DriveClient | null>;
+  /** Ponte Realtime privato `hq:<workspace>` (default: nessuno). */
+  realtimeFor?: (workspaceId: Id) => RealtimeBridge | undefined;
+  /** Solo il Capo sincronizza manifest e prompt nel DB (gli altri non hanno il permesso). */
+  registry?: Pick<AgentRegistry, 'sync'>;
+  healthDeps?: (agency: AgencyContext) => HealthDeps;
+  /** Inventario di Claude Code (una lettura per giro, una scrittura per riga `devices`). */
+  collectInventory?: () => Promise<InventorySnapshot>;
+  handlerFactories?: readonly ComputerHandlerFactory[];
+  /** Un solo ente di cache per le capacità (il calcolo interroga la CLI): default 60 s. */
+  capabilitiesTtlMs?: number;
+  pollEveryMs?: number;
+  heartbeatEveryMs?: number;
+  /** Battito della riga `devices` (default 60 s: il claim vuole ≤ 120 s). */
+  deviceTouchEveryMs?: number;
+  healthEveryMs?: number;
+  inventoryEveryMs?: number;
+  now?: () => Date;
+  onLog?: (line: string) => void;
+}
+
+interface Unit {
+  agency: AgencyContext;
+  worker: Worker;
+  device: Device;
+  caps: () => Promise<string[]>;
+  timers: Array<ReturnType<typeof setInterval>>;
+}
+
+/** Rifiuta un job che non è dell'agenzia di questa riga `devices` (difesa in più: il claim lo filtra già nel DB). */
+export function guardWorkspace(
+  workspaceId: Id,
+  handlers: Partial<Record<JobKind, JobHandler>>,
+): Partial<Record<JobKind, JobHandler>> {
+  const out: Partial<Record<JobKind, JobHandler>> = {};
+  for (const [kind, h] of Object.entries(handlers) as Array<[JobKind, JobHandler]>) {
+    out[kind] = async (job, ctx) => {
+      if (job.workspaceId !== workspaceId || ctx.workspaceId !== workspaceId)
+        throw new Error("job di un'altra agenzia: rifiutato da questo computer");
+      return h(job, ctx);
+    };
+  }
+  return out;
+}
+
+/**
+ * Il computer di una persona (`pnpm hq:computer`): per ogni agenzia attiva della persona una riga `devices`, un
+ * Worker, i suoi gestori e il suo battito. Ogni job e ogni dato restano nella loro agenzia: bus, Drive, gestori e
+ * capacità sono per agenzia, e il claim lavora sulla riga `devices` di quell'agenzia.
+ */
+export class Computer {
+  private readonly o: ComputerOptions;
+  private readonly units = new Map<Id, Unit>();
+  private reporter: InventoryReporter | null = null;
+  private stopped = true;
+
+  constructor(options: ComputerOptions) {
+    this.o = options;
+  }
+
+  get agencies(): Array<{ workspaceId: Id; deviceId: Id; role: MemberRole }> {
+    return [...this.units.values()].map((u) => ({
+      workspaceId: u.agency.workspaceId,
+      deviceId: u.agency.deviceId,
+      role: u.agency.role,
+    }));
+  }
+
+  workerOf(workspaceId: Id): Worker | undefined {
+    return this.units.get(workspaceId)?.worker;
+  }
+
+  private log(line: string) {
+    this.o.onLog?.(line);
+  }
+
+  /** Registra le righe `devices`, avvia i Worker e i battiti. Si può richiamare `sync()` per le agenzie nuove. */
+  async start(options: { startWorkers?: boolean } = {}): Promise<void> {
+    this.stopped = false;
+    await this.sync(options);
+    if (this.o.collectInventory) {
+      this.reporter = new InventoryReporter({
+        collect: this.o.collectInventory,
+        targets: () => this.inventoryTargets(),
+        ...(this.o.inventoryEveryMs ? { intervalMs: this.o.inventoryEveryMs } : {}),
+        onError: (e) => this.log(`inventario non riportato: ${(e as Error).message}`),
+      });
+      this.reporter.start();
+    }
+  }
+
+  private inventoryTargets(): InventoryTarget[] {
+    return [...this.units.values()].map((u) => ({
+      deviceId: u.device.id,
+      workspaceId: u.agency.workspaceId,
+      inventory: this.o.store.inventory,
+    }));
+  }
+
+  /** Allinea le agenzie alla lista della persona (nuove agenzie: una riga e un Worker; sospese o lasciate: fermate). */
+  async sync(options: { startWorkers?: boolean } = {}): Promise<void> {
+    const mine = await this.o.store.workspaces.listMine();
+    const active = new Set(mine.map((w) => w.id));
+    for (const [id, unit] of this.units) {
+      if (!active.has(id)) {
+        this.teardown(unit);
+        this.units.delete(id);
+        this.log(`agenzia ${unit.agency.workspaceName}: non più attiva per questa persona, computer fermato`);
+      }
+    }
+    for (const w of mine) {
+      if (this.units.has(w.id)) continue;
+      try {
+        this.units.set(w.id, await this.startAgency(w, options.startWorkers !== false));
+      } catch (e) {
+        this.log(`agenzia ${w.name}: avvio non riuscito: ${(e as Error).message}`);
+      }
+    }
+  }
+
+  private async startAgency(
+    w: { id: Id; name: string; role: MemberRole },
+    startWorker: boolean,
+  ): Promise<Unit> {
+    const { store, userId, machine } = this.o;
+    const now = this.o.now ?? (() => new Date());
+    const device = await store.collaboration.registerDevice({
+      workspaceId: w.id,
+      userId,
+      machineId: machine.machineId,
+      name: machine.name,
+      platform: machine.platform,
+      appVersion: machine.appVersion,
+      capabilities: [],
+    });
+    const bridge = this.o.realtimeFor?.(w.id);
+    const bus = new InMemoryEventBus(bridge ? { bridge } : {});
+    const drive = (await this.o.driveFor?.(w.id).catch(() => null)) ?? null;
+    const agency: AgencyContext = {
+      workspaceId: w.id,
+      workspaceName: w.name,
+      role: w.role,
+      deviceId: device.id,
+      bus,
+      drive,
+    };
+    const runtime = this.o.createRuntime(agency);
+    if (w.role === 'capo' && this.o.registry) {
+      await this.o.registry.sync(w.id).catch((e: unknown) => {
+        this.log(`agenzia ${w.name}: sincronizzazione degli agenti non riuscita: ${(e as Error).message}`);
+      });
+    }
+
+    const healthDeps = this.o.healthDeps?.(agency) ?? {};
+    const ctx: ComputerHandlerContext = {
+      workspaceId: w.id,
+      userId,
+      deviceId: device.id,
+      role: w.role,
+      store,
+      bus,
+      drive,
+      executor: runtime.executor,
+      now,
+      healthDeps,
+    };
+    const handlers = guardWorkspace(w.id, {
+      ...runtime.handlers(),
+      ...Object.assign({}, ...(this.o.handlerFactories ?? COMPUTER_HANDLER_FACTORIES).map((f) => f(ctx))),
+    });
+
+    // capacità: `claude` (non per il Viewer: non lancia agenti) + connettori con spia verde/gialla + extra del runtime
+    const ttl = this.o.capabilitiesTtlMs ?? 60_000;
+    let cache: { at: number; value: string[] } | null = null;
+    const caps = async (): Promise<string[]> => {
+      if (cache && Date.now() - cache.at < ttl) return cache.value;
+      const base = await deviceCapabilities({
+        store,
+        workspaceId: w.id,
+        userId,
+        deviceId: device.id,
+        executor: runtime.executor,
+      });
+      const extra = await runtime.extraCapabilities().catch(() => []);
+      const all = [...new Set([...base, ...extra])].filter((c) => !(c === 'claude' && w.role === 'viewer'));
+      cache = { at: Date.now(), value: all };
+      return all;
+    };
+
+    const worker = new Worker({
+      queue: new JobQueue({ jobs: store.jobs, bus }),
+      workspaceId: w.id,
+      deviceId: device.id,
+      userId,
+      capabilities: caps,
+      handlers,
+      pollEveryMs: this.o.pollEveryMs ?? 5000,
+      heartbeatEveryMs: this.o.heartbeatEveryMs ?? 20_000,
+      onError: (e) => this.log(`agenzia ${w.name}: ${(e as Error).message}`),
+    });
+
+    const unit: Unit = { agency, worker, device, caps, timers: [] };
+
+    // spie dei connettori all'avvio e poi periodicamente: alimentano le capacità e le Connessioni
+    const checker = new HealthChecker({ ...healthDeps, store: store.collaboration, bus, now });
+    const check = () => {
+      cache = null;
+      checker
+        .check({ workspaceId: w.id, userId, deviceId: device.id })
+        .catch((e: unknown) =>
+          this.log(`agenzia ${w.name}: controllo dei connettori non riuscito: ${(e as Error).message}`),
+        );
+    };
+    // battito della riga `devices` (il claim considera acceso un computer visto negli ultimi 120 s)
+    const touch = async () => {
+      try {
+        await store.collaboration.registerDevice({
+          workspaceId: w.id,
+          userId,
+          machineId: machine.machineId,
+          name: machine.name,
+          platform: machine.platform,
+          appVersion: machine.appVersion,
+          capabilities: await caps(),
+        });
+      } catch (e) {
+        this.log(`agenzia ${w.name}: battito non riuscito: ${(e as Error).message}`);
+      }
+    };
+    if (startWorker) {
+      await Promise.resolve(checker.check({ workspaceId: w.id, userId, deviceId: device.id })).catch(
+        (e: unknown) =>
+          this.log(`agenzia ${w.name}: controllo dei connettori non riuscito: ${(e as Error).message}`),
+      );
+      cache = null;
+      await touch();
+      // chi ha solo lettura (Viewer) non esegue job: il DB rifiuta il claim, quindi il suo Worker non parte
+      if (w.role !== 'viewer') worker.start();
+      const every = (fn: () => unknown, ms: number) => {
+        const t = setInterval(() => void fn(), ms);
+        t.unref?.();
+        unit.timers.push(t);
+      };
+      every(touch, this.o.deviceTouchEveryMs ?? 60_000);
+      every(check, this.o.healthEveryMs ?? 15 * 60_000);
+    }
+    this.log(`agenzia ${w.name}: computer pronto (${w.role})`);
+    return unit;
+  }
+
+  private teardown(unit: Unit) {
+    unit.worker.stop();
+    for (const t of unit.timers) clearInterval(t);
+  }
+
+  /** Ferma Worker, battiti e inventario. I job in corso tornano in coda alla scadenza del lease. */
+  stop(): void {
+    this.stopped = true;
+    this.reporter?.stop();
+    for (const u of this.units.values()) this.teardown(u);
+    this.units.clear();
+  }
+
+  get isStopped(): boolean {
+    return this.stopped;
+  }
+}
