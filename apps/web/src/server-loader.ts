@@ -28,8 +28,34 @@ function serverDir(): string {
 export function loadBackend(): Promise<Backend> {
   const g = globalThis as G;
   if (!g[KEY]) {
-    const url = pathToFileURL(join(serverDir(), 'backend.ts')).href;
-    g[KEY] = import(/* webpackIgnore: true */ /* turbopackIgnore: true */ url) as Promise<Backend>;
+    const p = (async () => {
+      const url = pathToFileURL(join(serverDir(), 'backend.ts')).href;
+      return (await import(/* webpackIgnore: true */ /* turbopackIgnore: true */ url)) as Backend;
+    })();
+    // un caricamento fallito non resta in memoria: al prossimo tentativo si riprova
+    p.catch(() => {
+      if (g[KEY] === p) g[KEY] = undefined;
+    });
+    g[KEY] = p;
   }
   return g[KEY] as Promise<Backend>;
+}
+
+/** Messaggio per il browser quando in questa installazione il server di HQ non c'è (es. un hosting). */
+export const NO_BACKEND_MESSAGE =
+  "Questa installazione non ha il server di HQ: gira solo sul computer in modalità demo. Per provare l'app online apri l'indirizzo con ?dati=fixture (dati dimostrativi).";
+
+/** Esegue una route del backend; se il backend non si carica risponde JSON 503 invece di una pagina d'errore. */
+export async function withBackend(run: (b: Backend) => Promise<Response>): Promise<Response> {
+  let backend: Backend;
+  try {
+    backend = await loadBackend();
+  } catch (e) {
+    console.error('[hq] server di HQ non disponibile:', (e as Error).message);
+    return new Response(JSON.stringify({ error: { code: 'offline', message: NO_BACKEND_MESSAGE } }), {
+      status: 503,
+      headers: { 'content-type': 'application/json', 'cache-control': 'no-store' },
+    });
+  }
+  return run(backend);
 }

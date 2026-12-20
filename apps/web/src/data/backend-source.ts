@@ -125,7 +125,10 @@ export class BackendDataSource implements DataSource {
     try {
       body = (await res.json()) as typeof body;
     } catch {
-      throw new DataError('offline', 'Risposta del server non valida.');
+      throw new DataError(
+        'offline',
+        `Il server di HQ non ha risposto come previsto (codice ${res.status}). Se stai provando l'app online, apri l'indirizzo con ?dati=fixture per usare i dati dimostrativi.`,
+      );
     }
     if (body.error) throw new DataError(body.error.code, body.error.message);
     return body.result as T;
