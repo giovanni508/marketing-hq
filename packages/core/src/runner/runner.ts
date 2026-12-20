@@ -31,6 +31,7 @@ import {
 } from '../contracts/index.ts';
 import { DEFAULT_TIME_ZONE } from '../defaults/time.ts';
 import { ActionGate } from '../gate/gate.ts';
+import { browserEventData, isBrowserTool, renderBrowserNote } from '../guard/browser-rules.ts';
 import { buildExpectedWriteCall } from '../guard/expected-call.ts';
 import {
   type ActionGuardFiles,
@@ -57,6 +58,7 @@ import {
 import type { LoadedAgent } from '../registry/manifests.ts';
 import { assertSocialStage, SocialFlowError, type SocialStage } from '../social/flow.ts';
 import type { HqStore } from '../store/extensions.ts';
+import { type BrowserRunSupport, browserRuleFor } from './browser-payload.ts';
 import { composeRunContext, type PlaybookProvider } from './context.ts';
 import { assertDraftPayload } from './draft-payload.ts';
 import { checkAgentOutput, isFormatIssue, parseHqOutput } from './output.ts';
@@ -80,7 +82,7 @@ import { effectiveQualityRules, FORMAT_CRITERION, type QualityResult, runQuality
 import { smsSendOf } from './sms.ts';
 import { checkDraftSemantics, type SpendPricer } from './spend-check.ts';
 import { inspectToolResult, type ToolResultVerdict } from './tool-result.ts';
-import { assessWrite, connectorIsIdempotent } from './write-outcome.ts';
+import { assessBrowserPlan, assessWrite, connectorIsIdempotent } from './write-outcome.ts';
 
 export interface RunnerDeps {
   store: HqStore;
@@ -154,6 +156,11 @@ export interface RunnerDeps {
    * ripuliti (niente HTML, link esterni o testi dei clienti copiati) e al massimo 4. Senza, si ignorano.
    */
   chat?: Pick<ChatService, 'postAgent'>;
+  /**
+   * Browser del computer (Playwright MCP locale, decisioni 256-265). Senza, o con `available: false`, nessuna run ha
+   * il browser: un'automazione che lo vuole prosegue senza (e lo dice), un'azione nel browser non si esegue.
+   */
+  browser?: BrowserRunSupport;
   now?: () => Date;
 }
 
@@ -430,9 +437,31 @@ export class Runner {
         ? { tools: tools.guardedReadNames, operationIds: [...GHL_READ_OPERATIONS], locationIds: ghlLocations }
         : null;
 
+    // Browser (decisioni 256-262): domini dell'automazione e del cliente nelle bozze, piano approvato nell'esecuzione.
+    const browserWanted = guarded
+      ? browserRuleFor({
+          approved,
+          approvedAction,
+          automation,
+          clientDomains:
+            req.clientId && (automation?.browser?.clientDomains ?? false) && !approved
+              ? (await store.clientExtras.listAccounts(req.clientId))
+                  .filter((a) => a.service === 'web' && a.kind === 'domain')
+                  .map((a) => a.externalId)
+              : [],
+          support: this.d.browser,
+        })
+      : ({ rule: null, wanted: false } as const);
+    const browserRule = browserWanted.rule;
+    if (approved && browserWanted.wanted && !browserRule)
+      throw new RunnerRefusal(
+        'no_write_tool',
+        `l'azione "${approvedAction?.id}" si esegue nel browser: ${'unavailable' in browserWanted ? browserWanted.unavailable : 'non disponibile'}`,
+      );
+
     // Esecuzione: la scrittura si concede solo se la guardia può verificarla, identica alla bozza approvata.
     let expected: ExpectedWriteCall | null = null;
-    if (approved) {
+    if (approved && !browserRule) {
       const refuse = (why: string) =>
         new RunnerRefusal(
           'no_write_tool',
@@ -539,6 +568,7 @@ export class Runner {
           // esecuzione: nessuno strumento non MCP (Read, Agent, WebFetch, Workflow… non servono a eseguire)
           nonMcpTools: approved ? [...EXECUTION_NON_MCP_TOOLS] : null,
           ghlReads: approved ? null : ghlReads,
+          browser: browserRule,
         };
         guard = await createActionGuard(policy);
       }
@@ -627,11 +657,17 @@ export class Runner {
       if (!approved || approvedDone) return;
       approvedDone = true;
       const proof = guard
-        ? assessWrite({
-            log: readGuardLog(guard.logFile),
-            verdicts: writeVerdicts,
-            idempotent: idempotentWrite,
-          })
+        ? browserRule?.plan
+          ? assessBrowserPlan({
+              log: readGuardLog(guard.logFile),
+              verdicts: writeVerdicts,
+              stepKinds: browserRule.plan.map((s) => s.kind),
+            })
+          : assessWrite({
+              log: readGuardLog(guard.logFile),
+              verdicts: writeVerdicts,
+              idempotent: idempotentWrite,
+            })
         : { proven: false, authorized: false, unverified: false, toolUseId: null, note: null };
       const ok = proof.proven;
       const avviso = ok
@@ -767,9 +803,41 @@ export class Runner {
 
       if (meta.note) await emit('log', meta.note);
       if (mailbox.note) await emit('log', mailbox.note);
-      const system = ghlReads
-        ? `${buildSystemPrompt(ctx)}\n\n${renderGhlReadsNote(ghlReads)}`
-        : buildSystemPrompt(ctx);
+      const system = [
+        buildSystemPrompt(ctx),
+        ghlReads ? renderGhlReadsNote(ghlReads) : null,
+        browserRule ? renderBrowserNote(browserRule) : null,
+        !browserRule && browserWanted.wanted && !approved && 'unavailable' in browserWanted
+          ? `## Browser non disponibile\nQuesta automazione userebbe il browser, ma qui non c'è: ${browserWanted.unavailable}. Se senza non puoi fare il lavoro consegna status "needs_input" e dì alla persona cosa installare o agganciare; non cercare altre strade.`
+          : null,
+      ]
+        .filter(Boolean)
+        .join('\n\n');
+      // chiamate del browser viste in questa run (la consegna deve dichiararle) e screenshot già salvati
+      const browserCalls = new Set<string>();
+      const browserShotsSaved = new Set<string>();
+      const flushBrowserShots = async () => {
+        const shots = this.d.browser?.shots;
+        if (!browserRule || !shots) return;
+        let list: Awaited<ReturnType<typeof shots.collect>> = [];
+        try {
+          list = await shots.collect(run.id);
+        } catch {
+          return; // solo osservabilità
+        }
+        for (const shot of list) {
+          if (browserShotsSaved.has(shot.name)) continue;
+          browserShotsSaved.add(shot.name);
+          const saved = await this.saveBrowserShot({ req, ctx, manifest, run, shot }).catch(() => null);
+          await emit(
+            'log',
+            saved
+              ? `Screenshot del browser salvato nell'archivio del cliente: ${saved.name}`
+              : 'Screenshot del browser non salvato (cartella Drive del cliente non collegata).',
+            saved ? { browserShot: { name: saved.name, url: saved.url } } : null,
+          );
+        }
+      };
 
       const mcpCalls = new Set<string>();
       /** La guardia deve essere attiva: hook partito con la sessione e ogni chiamata MCP valutata. */
@@ -827,9 +895,16 @@ export class Runner {
               await emit('text', ev.text);
               break;
             case 'tool_use':
-              await emit('tool_use', `${ev.name}`, ev.input);
+              // browser: nel Live solo azione, indirizzo senza query e descrizione dell'elemento (mai valori scritti)
+              if (isBrowserTool(ev.name)) browserCalls.add(ev.id);
+              await emit(
+                'tool_use',
+                `${ev.name}`,
+                isBrowserTool(ev.name) ? browserEventData(ev.name, ev.input) : ev.input,
+              );
               assertGuard(null);
-              if (writeNames.has(ev.name)) writeCalls.add(ev.id);
+              if (writeNames.has(ev.name) || (browserRule?.plan && isBrowserTool(ev.name)))
+                writeCalls.add(ev.id);
               if (ev.name.startsWith('mcp__')) mcpCalls.add(ev.id);
               break;
             case 'tool_result':
@@ -844,7 +919,13 @@ export class Runner {
                 const failed = verdict.kind === 'error';
                 await emit(
                   'tool_result',
-                  failed ? `errore${ev.isError ? '' : ' (nel testo)'}: ${ev.content}` : ev.content,
+                  browserCalls.has(ev.toolUseId)
+                    ? failed
+                      ? 'errore del browser'
+                      : 'Pagina letta' // il contenuto delle pagine (dati di terzi) non va nel Live
+                    : failed
+                      ? `errore${ev.isError ? '' : ' (nel testo)'}: ${ev.content}`
+                      : ev.content,
                   {
                     toolUseId: ev.toolUseId,
                     ...(verdict.kind === 'ok' ? {} : { esito: verdict.kind }),
@@ -872,6 +953,7 @@ export class Runner {
           }
         }
         await reportGuard();
+        await flushBrowserShots();
         if (!final) final = collected.join('\n');
         // La durata si attribuisce al primo modello usato nella fase.
         const first = phaseUsage[0];
@@ -946,6 +1028,8 @@ export class Runner {
           automationId: automation?.id ?? null,
           execution: Boolean(approved),
           spendPricer: this.d.spendPricer,
+          browserUsed: browserCalls.size > 0,
+          ...(browserRule ? { browserDomains: browserRule.domains } : {}),
         });
         // sull'esecuzione di una bozza già approvata non c'è revisore: l'esito è un fatto, non una consegna
         return {
@@ -1444,6 +1528,29 @@ export class Runner {
    * costo stimato della voce), file e report su Drive tramite `outputWriter`, avvisi e domande nel feed, memoria e
    * proposte di lezione scritte dal runner. Restituisce l'esito da salvare nella run (senza il contenuto dei file).
    */
+  /** Screenshot del browser nella cartella Drive del cliente (`99_Archivio/Browser/AAAA-MM`). Null se non c'è dove salvarlo. */
+  private async saveBrowserShot(p: {
+    req: LaunchRequest;
+    ctx: RunContext;
+    manifest: LoadedAgent['manifest'];
+    run: Run;
+    shot: { name: string; data: Uint8Array };
+  }): Promise<{ name: string; url: string } | null> {
+    const saver = this.d.browser?.shots;
+    const rootFolderId = p.ctx.client?.driveRootFolderId ?? null;
+    if (!saver || !rootFolderId || !p.req.clientId) return null;
+    return saver.save({
+      workspaceId: p.req.workspaceId,
+      clientId: p.req.clientId,
+      rootFolderId,
+      agentSlug: p.manifest.id,
+      runId: p.run.id,
+      name: p.shot.name,
+      data: p.shot.data,
+      date: this.now(),
+    });
+  }
+
   private async deliver(p: {
     req: LaunchRequest;
     ctx: RunContext;

@@ -2,6 +2,7 @@ import type { ActionSpec, Draft, Id, JsonValue } from '../contracts/index.ts';
 import { payloadCoherenceIssue, reconcileEditedPayload } from '../guard/expected-call.ts';
 import type { LoadedAgent } from '../registry/manifests.ts';
 import type { HqStore } from '../store/extensions.ts';
+import { browserPayloadIssues } from './browser-payload.ts';
 import { checkPayload } from './output.ts';
 import { checkDraftSemantics, type DraftStage, type SpendPricer } from './spend-check.ts';
 
@@ -30,7 +31,7 @@ export interface DraftSpendContext {
 }
 
 export function draftPayloadIssues(
-  action: Pick<ActionSpec, 'id' | 'inputSchema'> & Partial<Pick<ActionSpec, 'level' | 'cost'>>,
+  action: Pick<ActionSpec, 'id' | 'inputSchema'> & Partial<Pick<ActionSpec, 'level' | 'cost' | 'browser'>>,
   payload: JsonValue,
   ctx?: DraftSpendContext & { stage?: DraftStage },
 ): string[] {
@@ -38,7 +39,7 @@ export function draftPayloadIssues(
     return [
       `l'azione "${action.id}" (livello ${action.level}) non ha lo schema del payload (inputSchema): non si approva né si esegue senza`,
     ];
-  const schema = checkPayload(action, payload);
+  const schema = [...checkPayload(action, payload), ...browserPayloadIssues(action, payload)];
   // senza contesto (nessuna stima né listino) i controlli sul costo non hanno cosa confrontare: solo lo schema e il budget
   if (
     schema.length > 0 ||

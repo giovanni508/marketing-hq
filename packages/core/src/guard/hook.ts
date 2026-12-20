@@ -1,5 +1,7 @@
 import { appendFileSync, closeSync, openSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { isBrowserTool, stateAfterResult } from './browser-rules.ts';
+import { updateBrowserState } from './browser-state.ts';
 import {
   decideToolUse,
   type GuardDecision,
@@ -68,6 +70,12 @@ export function handleGuardEvent(
     const tool = typeof event.tool_name === 'string' ? event.tool_name : '';
     const isWrite = Boolean(policy.write?.tools.includes(tool));
     const why = isWrite && policy.write ? writeMismatch(policy.write, event.tool_input) : null;
+    // browser: l'indirizzo della pagina dopo la chiamata (un redirect fuori dominio nega le chiamate successive)
+    if (policy.browser && isBrowserTool(tool))
+      updateBrowserState(dir, (st) => ({
+        state: stateAfterResult(st, tool, event.tool_input, event.tool_response),
+        result: null,
+      }));
     log(dir, {
       at: now.toISOString(),
       event: 'post_tool_use',
@@ -79,7 +87,15 @@ export function handleGuardEvent(
     });
     return null;
   }
-  let d: GuardDecision = decideToolUse(policy, event);
+  const tool = typeof event.tool_name === 'string' ? event.tool_name : '';
+  let d: GuardDecision;
+  if (policy.browser && isBrowserTool(tool))
+    // lettura dello stato e ammissione del passo in un solo blocco: due chiamate insieme non prendono lo stesso passo
+    d = updateBrowserState(dir, (st) => {
+      const dec = decideToolUse(policy, event, st);
+      return { state: { ...st, ...(dec.browser?.state ?? {}) }, result: dec };
+    });
+  else d = decideToolUse(policy, event);
   if (d.decision === 'allow' && d.kind === 'write' && !takeWriteLock(dir, toolUseId))
     d = {
       decision: 'deny',
@@ -94,6 +110,7 @@ export function handleGuardEvent(
     decision: d.decision,
     kind: d.kind,
     reason: d.reason,
+    ...(d.browser?.step !== undefined ? { browserStep: d.browser.step } : {}),
   });
   if (d.decision === 'pass') return null;
   return {
