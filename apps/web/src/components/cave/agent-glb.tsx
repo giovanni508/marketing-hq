@@ -54,13 +54,14 @@ export function GlbAgent({ url, state: dataState, lookAtCamera = true, lod = FUL
   const [forced, setForced] = useState<AgentAnimState | null>(null);
   const state = forced ?? dataState;
   const root = useRef<THREE.Group>(null);
-  const { scene, created, faces, holos, parts, clips } = useMemo(() => {
+  const { scene, created, geos, faces, holos, parts, clips } = useMemo(() => {
     const sc = cloneSkinned(gltf.scene);
     const conv = convertMaterials(sc, { space: 'camera', faceOffsets: true });
     // una mesh (e uno scheletro) per famiglia di shader invece di una per parte; `?merge=off` per i confronti
     const noMerge = new URLSearchParams(window.location.search).get('merge') === 'off';
     const merged = noMerge ? null : mergeSkinnedByShader(sc);
     if (merged) conv.created.push(...merged.created);
+    const geos = merged?.geometries ?? [];
     const fs: THREE.Mesh[] = [];
     sc.traverse((o) => {
       const m = o as THREE.Mesh;
@@ -86,13 +87,24 @@ export function GlbAgent({ url, state: dataState, lookAtCamera = true, lod = FUL
     return {
       scene: sc,
       created: conv.created,
+      geos,
       faces: fs,
       holos: hs,
       parts: ps,
       clips: merged ? pruneClips(gltf.animations, sc) : gltf.animations,
     };
   }, [gltf.scene, gltf.animations]);
-  useEffect(() => () => disposeAll(created), [created]);
+  // R3F non libera i `<primitive>`: materiali, geometrie unite e scheletri clonati si rilasciano qui (smontaggio al cambio cliente)
+  useEffect(
+    () => () => {
+      disposeAll(created);
+      for (const g of geos) g.dispose();
+      scene.traverse((o) => {
+        (o as THREE.SkinnedMesh).skeleton?.dispose();
+      });
+    },
+    [created, geos, scene],
+  );
 
   const { actions, mixer } = useAnimations(clips, root);
   const current = useRef<THREE.AnimationAction | null>(null);

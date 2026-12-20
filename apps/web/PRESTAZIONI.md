@@ -12,6 +12,9 @@ sola `SkinnedMesh` con **un solo scheletro** (prima ogni parte aveva il suo clon
 - restano separati capelli con texture, visiera (`glass`), ologrammi e fasci (`hologram`, `additive`: trasparenti, ordine proprio).
 Ossa, clip, pezzi che compaiono o spariscono (scala dell'osso: fumetti di Pia, rete di Zeno, mixer di Dario...) non cambiano: sono pesi di vertice.
 Il taglio per pixel delle singole parti del LOD non serve piu' (resta il taglio fuori campo e la frequenza ridotta del mixer).
+Memoria (giro dei 6 clienti con `#cliente-attivo`, 5 giri, `renderer.info.memory`): la pulizia ora rilascia anche le geometrie unite e gli scheletri clonati
+(R3F non libera i `<primitive>`). Prima 320 → 497 geometrie dopo 4 giri (+~59 a giro, misura del revisore); ora 261 geometrie e 123 texture identiche dal giro 1 al 5, 3 texture di
+ossa (una per eroe in scena; all'avvio con i 19 erano 19). Le parti non unite usano lo scheletro condiviso dell'eroe.
 Atlante di colori, Draco/meshopt/KTX2: nessun guadagno da aggiungere (colori gia' costanti per vertice, Draco + WebP gia' in uso, 2 texture per eroe): peso invariato.
 
 Misure (`node scripts/eroi-misure.mjs <url> --turni=3 --scene=insieme`, build di produzione, Edge GPU, 1440x900, mediana di 3 turni; grezzi in
@@ -27,8 +30,8 @@ sotto, quindi il "prima" qui e' rimisurato; sopra ~165 fps il fotogramma e' limi
 | Bassa, senza LOD | 1458 → 242 | 64,1 → 167 | 12,5 → 1,9 |
 | Bassa, con LOD | 1093 → 241 | 90,1 → 167 | 6,8 → 1,9 |
 
-Primo piano su una postazione (7 eroi in campo, un turno): 143 / 125 / 107 draw call (alta / media / bassa), 167 fps (era 594 / 575 / 545 draw call). Triangoli invariati
-(~342 k in vista d'insieme), GLB invariati (19 file, ~8,9 MB trasferiti), JS del chunk 3D +1 KB. Il tempo per avere tutti i 19 eroi non peggiora (2,0-2,5 s).
+Primo piano su una postazione (7 eroi in campo, un turno): 143 / 125 / 107 draw call (alta / media / bassa), 167 fps (era 594 / 575 / 545 draw call). Triangoli invariati in qualita' alta
+(~351 k in vista d'insieme; in bassa +14 % circa, 309 k → 332 k con LOD, perche' le mesh unite non si nascondono piu' una per una dal LOD), GLB invariati (19 file, ~8,9 MB trasferiti), JS del chunk 3D +1 KB. Il tempo per avere tutti i 19 eroi non peggiora (2,0-2,5 s).
 Per eroe: da ~70 mesh a ~6 (circa 4 draw call a eroe in piu' rispetto alla Caverna da sola).
 
 Aspetto invariato: `scripts/eroi-confronto.mjs` (stessa camera, pose congelate, `?lod=off`) per Kai, Pia, Zeno e Dario in `idle`, `working`, `celebrate`: nell'area

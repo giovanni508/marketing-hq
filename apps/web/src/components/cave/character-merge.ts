@@ -45,8 +45,7 @@ function classify(m: THREE.SkinnedMesh): Klass | null {
     map?: THREE.Texture | null;
     userData: { toonUniforms?: unknown; kind?: string };
   };
-  if (x.map) return null;
-  if (x.transparent) return null;
+  if (!m.visible || x.map || x.transparent) return null;
   if (x.userData.toonUniforms) return 'toon';
   const kind = x.userData.kind;
   if (kind === 'unlit') return 'unlit';
@@ -59,6 +58,7 @@ function keyOf(m: THREE.SkinnedMesh, klass: Klass): string {
   const mat = m.material as THREE.Material & { color: THREE.Color };
   const morph = m.geometry.morphAttributes.position;
   const bones = m.skeleton.bones.map((b) => b.uuid).join(',');
+  const inverses = m.skeleton.boneInverses.map((e) => e.elements.map(f).join(',')).join(';');
   return [
     klass,
     mat.side,
@@ -68,7 +68,10 @@ function keyOf(m: THREE.SkinnedMesh, klass: Klass): string {
     m.bindMode,
     m.bindMatrix.elements.map(f).join(','),
     bones,
-    morph ? `m${morph.length}${m.geometry.morphTargetsRelative}` : 'n',
+    inverses,
+    morph
+      ? `m${Object.keys(m.morphTargetDictionary ?? {}).join(',')}${m.geometry.morphTargetsRelative}`
+      : 'n',
     m.geometry.index ? 'i' : 'x',
   ].join('|');
 }
@@ -135,7 +138,8 @@ interface ToonU {
  */
 export function mergeSkinnedByShader(root: THREE.Object3D): {
   created: THREE.Material[];
-  removedNames: Set<string>;
+  /** Geometrie nuove (da rilasciare con `dispose()`: R3F non libera i `<primitive>`). */
+  geometries: THREE.BufferGeometry[];
   stats: MergeStats;
 } {
   root.updateMatrixWorld(true);
@@ -158,7 +162,7 @@ export function mergeSkinnedByShader(root: THREE.Object3D): {
     b.meshes.push(m);
   });
   const created: THREE.Material[] = [];
-  const removedNames = new Set<string>();
+  const geometries: THREE.BufferGeometry[] = [];
   for (const key of order) {
     const b = buckets.get(key) as Bucket;
     const first = b.meshes[0] as THREE.SkinnedMesh;
@@ -196,6 +200,7 @@ export function mergeSkinnedByShader(root: THREE.Object3D): {
     mat.name = `merged_${b.klass}`;
     mat.userData = { kind: b.klass, merged: true };
     created.push(mat);
+    geometries.push(g);
     const mesh = new THREE.SkinnedMesh(g, mat);
     mesh.name = first.name;
     mesh.renderOrder = first.renderOrder;
@@ -212,15 +217,28 @@ export function mergeSkinnedByShader(root: THREE.Object3D): {
     for (const m of b.meshes) {
       m.removeFromParent();
       // la geometria originale e' della cache di useGLTF (condivisa con gli altri cloni): non si rilascia
-      if (m !== first) removedNames.add(m.name);
     }
     for (const x of geos) x.dispose();
   }
+  // le parti non unite usano lo scheletro condiviso (stesse ossa e stesse inverse): uno solo da aggiornare per eroe
+  let shared: THREE.Skeleton | null = null;
+  let sharedKey = '';
   let after = 0;
   root.traverse((o) => {
-    if ((o as THREE.SkinnedMesh).isSkinnedMesh) after++;
+    const m = o as THREE.SkinnedMesh;
+    if (!m.isSkinnedMesh) return;
+    after++;
+    const k = m.skeleton.bones.map((b) => b.uuid).join(',');
+    if (!shared) {
+      shared = m.skeleton;
+      sharedKey = k;
+    } else if (m.skeleton !== shared && k === sharedKey) {
+      const old = m.skeleton;
+      m.bind(shared, m.bindMatrix);
+      old.dispose();
+    }
   });
-  return { created, removedNames, stats: { before, after } };
+  return { created, geometries, stats: { before, after } };
 }
 
 /** Toglie dalle clip le tracce che puntano a nodi spariti con l'unione (i morph delle parti fuse nella prima). */

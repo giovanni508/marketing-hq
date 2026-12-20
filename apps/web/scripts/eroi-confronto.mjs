@@ -1,8 +1,8 @@
 // Scatta le immagini per il confronto prima/dopo degli eroi nella Caverna (Playwright, GPU vera).
 //   node scripts/eroi-confronto.mjs <baseUrl> <cartellaDiUscita>
 // Stessa camera, stesso livello (alta), `?lod=off`, pose congelate (mixer fermo a un istante fisso della clip) per quattro
-// eroi (Kai, Pia, Zeno, Dario) in `idle`, `working`, `celebrate`, piu' la vista d'insieme. Le palpebre sono casuali:
-// il confronto numerico (scripts/eroi-confronto.py) lo tiene presente.
+// eroi (Kai, Pia, Zeno, Dario) in `idle`, `working`, `celebrate`, piu' la vista d'insieme.Le palpebre sono casuali (gli occhi chiusi in un
+// fotogramma e aperti nell'altro sono l'unica differenza attesa).
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
