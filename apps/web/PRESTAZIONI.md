@@ -1,5 +1,44 @@
 # Caverna 3D con i 19 eroi: verifica e prestazioni
 
+## Eroi leggeri (unione delle mesh per shader): prima e dopo
+Branch `feat/eroi-leggeri`. I GLB non cambiano: l'unione avviene al caricamento (`character-merge.ts`, chiamato da `agent-glb.tsx`;
+`?merge=off` la spegne per i confronti). Per ogni eroe le mesh skinnate che si disegnano con lo stesso stato di GPU diventano una
+sola `SkinnedMesh` con **un solo scheletro** (prima ogni parte aveva il suo clone dello scheletro, ~70 texture di ossa aggiornate a ogni fotogramma):
+- `toon` senza texture: un materiale (`createMergedToonMaterial`) con colore illuminato nel colore di vertice e rapporto ombra/luce + soglia in `aToon`;
+  stesso calcolo di prima (luce di camera, soglia, rim e rim acqua);
+- `unlit` senza texture (occhi, bocca, fili luminosi) e contorno (`outline`): `MeshBasicMaterial` con colore di vertice;
+- parti con `polygonOffset` diverso (livelli del viso) o `side`/`renderOrder` diversi restano in gruppi separati; viso (morph) fuso nel proprio gruppo,
+  che prende il nome della prima parte (le tracce dei morph delle altre si tolgono dalle clip con `pruneClips`);
+- restano separati capelli con texture, visiera (`glass`), ologrammi e fasci (`hologram`, `additive`: trasparenti, ordine proprio).
+Ossa, clip, pezzi che compaiono o spariscono (scala dell'osso: fumetti di Pia, rete di Zeno, mixer di Dario...) non cambiano: sono pesi di vertice.
+Il taglio per pixel delle singole parti del LOD non serve piu' (resta il taglio fuori campo e la frequenza ridotta del mixer).
+Atlante di colori, Draco/meshopt/KTX2: nessun guadagno da aggiungere (colori gia' costanti per vertice, Draco + WebP gia' in uso, 2 texture per eroe): peso invariato.
+
+Misure (`node scripts/eroi-misure.mjs <url> --turni=3 --scene=insieme`, build di produzione, Edge GPU, 1440x900, mediana di 3 turni; grezzi in
+`screenshots/finale/misure-19-eroi-gpu-prima.json`, `-dopo.json`, `-primo-piano.json`). La macchina e' piu' veloce di quando e' stata scritta la tabella
+sotto, quindi il "prima" qui e' rimisurato; sopra ~165 fps il fotogramma e' limitato dal ritmo dello schermo.
+
+| Vista d'insieme, 19 eroi | Draw call prima → dopo | fps prima → dopo | ms di `render` (JS) prima → dopo |
+| --- | --- | --- | --- |
+| Alta, senza LOD | 1522 → 306 | 64,5 → 156 | n.d. |
+| Alta, con LOD | 1522 → 306 | 75,2 → 164 | n.d. |
+| Media, senza LOD | 1504 → 288 | 64,1 → 167 | 12,9 → 3,1 |
+| Media, con LOD | 1394 → 288 | 80,0 → 167 | 8,7 → 1,8 |
+| Bassa, senza LOD | 1458 → 242 | 64,1 → 167 | 12,5 → 1,9 |
+| Bassa, con LOD | 1093 → 241 | 90,1 → 167 | 6,8 → 1,9 |
+
+Primo piano su una postazione (7 eroi in campo, un turno): 143 / 125 / 107 draw call (alta / media / bassa), 167 fps (era 594 / 575 / 545 draw call). Triangoli invariati
+(~342 k in vista d'insieme), GLB invariati (19 file, ~8,9 MB trasferiti), JS del chunk 3D +1 KB. Il tempo per avere tutti i 19 eroi non peggiora (2,0-2,5 s).
+Per eroe: da ~70 mesh a ~6 (circa 4 draw call a eroe in piu' rispetto alla Caverna da sola).
+
+Aspetto invariato: `scripts/eroi-confronto.mjs` (stessa camera, pose congelate, `?lod=off`) per Kai, Pia, Zeno e Dario in `idle`, `working`, `celebrate`: nell'area
+dell'eroe la differenza prima/dopo e' 0 px sopra la soglia, tranne le palpebre (sbattere casuale: gli occhi chiusi in un fotogramma e aperti nell'altro). Confronti in
+`screenshots/eroi-leggeri/` (riga alta prima, riga bassa dopo). `eroi-verifica.mjs`: 19/19 GLB, clip `working`/`talking`/`celebrate` partono, pezzi di lavoro nascosti fuori da `working`
+(fumetti di Pia visibili nella posa finale di `celebrate`, per disegno), nessun errore in console. Resta solo il warning "THREE.Clock deprecated" di `@react-three/fiber`
+(libreria, non nostro codice: sparira' aggiornando R3F).
+
+Misure precedenti (prima dell'unione delle mesh):
+
 Ultima misura con `node scripts/eroi-misure.mjs <url> --turni=3` su `pnpm build` + `next start` (Edge con GPU vera, ANGLE/d3d11, 1440x900).
 Grezzi e mediane in `screenshots/finale/misure-19-eroi-gpu.json`; verifica dei GLB e delle clip in `screenshots/finale/verifica-eroi.json`
 (`node scripts/eroi-verifica.mjs <url>`, Playwright). Le immagini sono in `screenshots/finale/`.
@@ -53,7 +92,7 @@ collo di bottiglia resta il numero di mesh skinnate. Primo fotogramma (scena pro
 - Con una rete lenta i personaggi arrivano a mano a mano (i segnaposto restano fino al GLB).
 
 ### Ancora da fare, in ordine di resa
-1. **Unire le mesh skinnate di ciascun eroe per shader** (stesso scheletro): ~70 draw call per personaggio diventerebbero ~10 e la vista d'insieme
+1. ~~**Unire le mesh skinnate di ciascun eroe per shader**~~ (fatto, vedi in cima; testo originale) (stesso scheletro): ~70 draw call per personaggio diventerebbero ~10 e la vista d'insieme
    supererebbe i 150 fps. Serve un materiale `toon` con i colori `lit`/`shade` per vertice (oggi sono uniform per materiale) e il controllo a
    schermo che non cambi nulla; restano separati viso (morph), contorno, ologrammi e i livelli del viso con `polygonOffset`.
 2. Caricare prima i personaggi in `working` e i più vicini alla camera, gli altri dopo il primo fotogramma.

@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import type { AgentAnimState } from '@/data/types';
 import { animRate, type CharacterLod, partVisible, pxPerMeter } from './character-lod';
+import { mergeSkinnedByShader, pruneClips } from './character-merge';
 import { convertMaterials, disposeAll } from './toon';
 
 useGLTF.setDecoderPath('/draco/');
@@ -53,9 +54,13 @@ export function GlbAgent({ url, state: dataState, lookAtCamera = true, lod = FUL
   const [forced, setForced] = useState<AgentAnimState | null>(null);
   const state = forced ?? dataState;
   const root = useRef<THREE.Group>(null);
-  const { scene, created, faces, holos, parts } = useMemo(() => {
+  const { scene, created, faces, holos, parts, clips } = useMemo(() => {
     const sc = cloneSkinned(gltf.scene);
     const conv = convertMaterials(sc, { space: 'camera', faceOffsets: true });
+    // una mesh (e uno scheletro) per famiglia di shader invece di una per parte; `?merge=off` per i confronti
+    const noMerge = new URLSearchParams(window.location.search).get('merge') === 'off';
+    const merged = noMerge ? null : mergeSkinnedByShader(sc);
+    if (merged) conv.created.push(...merged.created);
     const fs: THREE.Mesh[] = [];
     sc.traverse((o) => {
       const m = o as THREE.Mesh;
@@ -71,18 +76,25 @@ export function GlbAgent({ url, state: dataState, lookAtCamera = true, lod = FUL
     const ps: Part[] = [];
     sc.traverse((o) => {
       const m = o as THREE.SkinnedMesh;
-      if (!m.isSkinnedMesh || m.morphTargetDictionary) return;
+      if (!m.isSkinnedMesh || m.morphTargetDictionary || m.userData.merged) return;
       const mats = Array.isArray(m.material) ? m.material : [m.material];
       if (mats.some((x) => CULLABLE_SKIP.has((x.userData as { kind?: string }).kind ?? ''))) return;
       if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
       const r = (m.geometry.boundingSphere?.radius ?? 0) * m.matrixWorld.getMaxScaleOnAxis();
       ps.push({ mesh: m, radius: r, shown: true });
     });
-    return { scene: sc, created: conv.created, faces: fs, holos: hs, parts: ps };
-  }, [gltf.scene]);
+    return {
+      scene: sc,
+      created: conv.created,
+      faces: fs,
+      holos: hs,
+      parts: ps,
+      clips: merged ? pruneClips(gltf.animations, sc) : gltf.animations,
+    };
+  }, [gltf.scene, gltf.animations]);
   useEffect(() => () => disposeAll(created), [created]);
 
-  const { actions, mixer } = useAnimations(gltf.animations, root);
+  const { actions, mixer } = useAnimations(clips, root);
   const current = useRef<THREE.AnimationAction | null>(null);
 
   // LOD: fuori campo non si disegna né si anima; da lontano il mixer gira a frequenza ridotta e le parti minuscole si tolgono
@@ -155,11 +167,11 @@ export function GlbAgent({ url, state: dataState, lookAtCamera = true, lod = FUL
       mixer,
       current,
       force: setForced,
-      clips: gltf.animations,
+      clips,
       lod: lodState.current,
     });
     return () => void w.__hqAgents?.delete(slug);
-  }, [url, scene, actions, mixer, gltf.animations]);
+  }, [url, scene, actions, mixer, clips]);
 
   useEffect(() => {
     const next = actions[state] ?? actions.idle;

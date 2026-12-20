@@ -125,6 +125,52 @@ vec3 outgoingLight = toonCol + totalEmissiveRadiance;`,
   return mat;
 }
 
+/** Uniform condivise da tutti i materiali toon "uniti" (stessa luce disegnata, stesso rim): un solo oggetto, nessuna copia. */
+const MERGED_TOON_UNIFORMS = {
+  uLight: { value: CHARACTER_LIGHT.clone() },
+  uRim: { value: 0.5 },
+  uRimGlow: { value: RIM_AQUA.clone().multiplyScalar(0.32) },
+};
+
+/**
+ * Toon con i parametri per vertice: stesso calcolo di `createToonMaterial` (luce di camera, soglia, rim, rim acqua), ma
+ * il colore della parte illuminata e' nel colore di vertice (`color`, lineare), il rapporto ombra/luce e la soglia in
+ * `aToon` (xyz = rapporto per canale, w = soglia N.L). Cosi' parti con colori diversi condividono un materiale e una
+ * draw call. Il rim usa lo stesso colore dei materiali separati: `lit` schiarito del 35 %.
+ */
+export function createMergedToonMaterial(side: THREE.Side): THREE.MeshToonMaterial {
+  const mat = new THREE.MeshToonMaterial({ color: new THREE.Color(1, 1, 1), vertexColors: true, side });
+  mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, MERGED_TOON_UNIFORMS);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute vec4 aToon;\nvarying vec4 vToon;')
+      .replace('#include <color_vertex>', '#include <color_vertex>\nvToon = aToon;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+varying vec4 vToon;
+uniform vec3 uLight;
+uniform float uRim;
+uniform vec3 uRimGlow;`,
+      )
+      .replace('#include <lights_fragment_begin>', '')
+      .replace('#include <lights_fragment_maps>', '')
+      .replace('#include <lights_fragment_end>', '')
+      .replace(
+        'vec3 outgoingLight = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + totalEmissiveRadiance;',
+        `float toonLit = step(vToon.w, dot(normal, uLight));
+vec3 toonCol = diffuseColor.rgb * mix(vToon.rgb, vec3(1.0), toonLit);
+float toonRim = step(0.72, 1.0 - saturate(dot(normal, normalize(vViewPosition))));
+toonCol = mix(toonCol, mix(vColor.rgb, vec3(1.0), 0.35) * diffuseColor.rgb * 1.15, toonRim * uRim * toonLit);
+toonCol += uRimGlow * toonRim;
+vec3 outgoingLight = toonCol + totalEmissiveRadiance;`,
+      );
+  };
+  mat.customProgramCacheKey = () => 'hq-toon-v3-vertex';
+  return mat;
+}
+
 export function createUnlitMaterial(
   color: THREE.ColorRepresentation,
   opts: { map?: THREE.Texture | null; polygonOffsetUnits?: number; side?: THREE.Side } = {},
@@ -305,7 +351,7 @@ export function convertMaterials(root: THREE.Object3D, opts: ConvertOptions): Co
         });
     }
     m.name = old.name;
-    m.userData = { ...old.userData, converted: true };
+    m.userData = { ...old.userData, ...m.userData, converted: true };
     cache.set(old, m);
     created.push(m);
     byName.set(old.name, m);

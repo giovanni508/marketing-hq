@@ -1,0 +1,106 @@
+{
+  "turni": 1,
+  "summary": {
+    "primo-piano|alta|lod": {
+      "turni": 1,
+      "fps": 166.7,
+      "p95ms": 6.5,
+      "renderMs": 0,
+      "calls": 143,
+      "tris": 169079,
+      "partiNascoste": 0,
+      "inView": 7,
+      "primoFotogrammoMs": 1972,
+      "tuttiGli19Ms": 2754,
+      "eroiKb": 8877,
+      "cavernaKb": 2407,
+      "dracoKb": 74,
+      "jsKb": 752
+    },
+    "primo-piano|media|lod": {
+      "turni": 1,
+      "fps": 166.7,
+      "p95ms": 6.7,
+      "renderMs": 1.2,
+      "calls": 125,
+      "tris": 169062,
+      "partiNascoste": 0,
+      "inView": 7,
+      "primoFotogrammoMs": 2100,
+      "tuttiGli19Ms": 3399,
+      "eroiKb": 8877,
+      "cavernaKb": 2407,
+      "dracoKb": 74,
+      "jsKb": 752
+    },
+    "primo-piano|bassa|lod": {
+      "turni": 1,
+      "fps": 169.5,
+      "p95ms": 6.5,
+      "renderMs": 0.8,
+      "calls": 107,
+      "tris": 163230,
+      "partiNascoste": 0,
+      "inView": 7,
+      "primoFotogrammoMs": 1508,
+      "tuttiGli19Ms": 1982,
+      "eroiKb": 8877,
+      "cavernaKb": 2407,
+      "dracoKb": 74,
+      "jsKb": 752
+    }
+  },
+  "grezzi": {
+    "primo-piano|alta|lod": [
+      {
+        "fps": 166.7,
+        "p95ms": 6.5,
+        "renderMs": 0,
+        "calls": 143,
+        "tris": 169079,
+        "inView": 7,
+        "partiNascoste": 0,
+        "readyMs": 1972,
+        "allMs": 2754,
+        "eroiKb": 8877,
+        "cavernaKb": 2407,
+        "dracoKb": 74,
+        "jsKb": 752
+      }
+    ],
+    "primo-piano|media|lod": [
+      {
+        "fps": 166.7,
+        "p95ms": 6.7,
+        "renderMs": 1.2,
+        "calls": 125,
+        "tris": 169062,
+        "inView": 7,
+        "partiNascoste": 0,
+        "readyMs": 2100,
+        "allMs": 3399,
+        "eroiKb": 8877,
+        "cavernaKb": 2407,
+        "dracoKb": 74,
+        "jsKb": 752
+      }
+    ],
+    "primo-piano|bassa|lod": [
+      {
+        "fps": 169.5,
+        "p95ms": 6.5,
+        "renderMs": 0.8,
+        "calls": 107,
+        "tris": 163230,
+        "inView": 7,
+        "partiNascoste": 0,
+        "readyMs": 1508,
+        "allMs": 1982,
+        "eroiKb": 8877,
+        "cavernaKb": 2407,
+        "dracoKb": 74,
+        "jsKb": 752
+      }
+    ]
+  }
+}

@@ -237,7 +237,7 @@ Il lavoro di sviluppo della Fase 1 è finito. Restano i passi che può fare solo
 5. **Meta**: DM e commenti restano spenti finché il connettore non li rende leggibili.
 6. **Prova finale end-to-end con Giovanni** su un cliente vero, tutto in bozza.
 
-Prossimi miglioramenti proposti: unire le mesh degli eroi per materiale (vista d'insieme a 60 fps, vedi `apps/web/PRESTAZIONI.md`); evals reali per i 14 agenti verificati solo in simulazione; risposte in chat generate lato server.
+Prossimi miglioramenti proposti: ~~unire le mesh degli eroi per materiale~~ (fatto su `feat/eroi-leggeri`: 1522 → 306 draw call con i 19 eroi, vedi `apps/web/PRESTAZIONI.md`); evals reali per i 14 agenti verificati solo in simulazione; risposte in chat generate lato server.
 
 ## Step 9 · Test e traguardo (`feat/step9`, backend)
 
