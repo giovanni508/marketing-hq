@@ -557,7 +557,9 @@ function buildSalesProcess(): WsState {
     lessons: structuredClone(F.lessons),
     costs,
     settings: structuredClone(F.workspaceSettings.find((s) => s.workspaceId === SP) as WorkspaceSettings),
-    devices: [...F.devices],
+    // Operatore Demo non ha ancora collegato il suo Claude: nei dati dimostrativi c'è anche chi deve ancora farlo
+    // (avviso nella Caverna e pagina "Collega Claude", decisione 357)
+    devices: F.devices.filter((d) => d.userId !== U.operatore),
     presence: new Map([
       [
         U.giovanni,

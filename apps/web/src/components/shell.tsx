@@ -10,6 +10,7 @@ import { useApp } from '@/lib/app-context';
 import { ROLE_LABEL } from '@/lib/fmt';
 import { useKeyboardFit } from '@/lib/use-keyboard-fit';
 import { useUnreadTotal } from './chat/use-chat';
+import { ClaudeNotice } from './claude-notice';
 import { Logo } from './logo';
 import { navFor } from './nav';
 import { StatusBar } from './status-bar';
@@ -42,6 +43,7 @@ export function Shell({ children }: { children: ReactNode }) {
             tabIndex={-1}
             className="mx-auto w-full max-w-[1500px] flex-1 px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-5 sm:px-6 md:pb-16 lg:px-8"
           >
+            {pathname === '/caverna' ? <ClaudeNotice /> : null}
             {children}
           </main>
         </div>
@@ -65,7 +67,7 @@ function SideNav() {
   const pending = usePendingCount();
   const app = useApp();
   const chat = useUnreadTotal(app.workspaceId);
-  const items = navFor(app.session);
+  const items = navFor(app.session, app.role);
   return (
     <nav
       aria-label="Principale"
@@ -121,7 +123,7 @@ function MobileNav() {
   const app = useApp();
   const chat = useUnreadTotal(app.workspaceId);
   const [more, setMore] = useState(false);
-  const items = navFor(app.session);
+  const items = navFor(app.session, app.role);
   const primary = items.filter((n) => n.primary);
   const rest = items.filter((n) => !n.primary);
   return (

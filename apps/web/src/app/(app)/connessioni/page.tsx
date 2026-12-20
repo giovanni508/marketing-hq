@@ -17,7 +17,7 @@ import {
 } from '@hq/ui';
 import { CaretDown, Warning } from '@phosphor-icons/react';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Boundary, SkeletonRows } from '@/components/common';
 import { useToast } from '@/components/toast';
 import { WorkOrb } from '@/components/work-orb';
@@ -31,9 +31,11 @@ import type {
   WhoState,
 } from '@/data/types';
 import { useApp } from '@/lib/app-context';
+import { claudeLinkOf, claudeTeamSummary } from '@/lib/collega-claude';
 import { offFor } from '@/lib/connections-matrix';
 import { ROLE_LABEL, relTime } from '@/lib/fmt';
 import { useNow } from '@/lib/hooks';
+import { useConnectionsMatrix } from '@/lib/use-matrix';
 
 const GROUPS: { key: ConnectorView['ownership']; title: string; text: string }[] = [
   {
@@ -125,26 +127,10 @@ function ServicesView() {
 
 const PLATFORM = { windows: 'Windows', macos: 'Mac', linux: 'Linux' } as const;
 
-/** Rilegge la matrice ogni 30 secondi: "computer acceso" è un fatto di adesso (battito negli ultimi 120 s). */
-function useMatrix(clientId: string | null) {
-  const { workspaceId } = useApp();
-  const q = useQuery(
-    workspaceId,
-    ['connectors', 'presence', 'clients', 'agents'],
-    (d) => d.getConnectionsMatrix(workspaceId as string, clientId),
-    [workspaceId, clientId],
-  );
-  const { reload } = q;
-  useEffect(() => {
-    const t = setInterval(reload, 30_000);
-    return () => clearInterval(t);
-  }, [reload]);
-  return q;
-}
-
 function PeopleView() {
-  const q = useMatrix(null);
+  const q = useConnectionsMatrix(null);
   const now = useNow();
+  const { role } = useApp();
   return (
     <Boundary
       q={q}
@@ -154,6 +140,7 @@ function PeopleView() {
       {(m) => (
         <Panel>
           <PanelHeader title="Persone e computer" aside={<span className="num">{m.people.length}</span>} />
+          {role === 'capo' ? <ClaudeSummary people={m.people} nowMs={now.getTime()} /> : null}
           <ul className="flex flex-col divide-y divide-line px-4">
             {m.people.map((p) => (
               <PersonRow key={p.userId} p={p} nowMs={now.getTime()} />
@@ -165,9 +152,28 @@ function PeopleView() {
   );
 }
 
+/** Per il Capo: quante persone hanno collegato Claude e a chi mandare il link della pagina "Collega Claude". */
+function ClaudeSummary({ people, nowMs }: { people: ConnectionsPerson[]; nowMs: number }) {
+  const s = claudeTeamSummary(people, nowMs);
+  return (
+    <p
+      className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-4 py-2.5 text-sm text-text-dim"
+      data-testid="claude-riepilogo"
+    >
+      <span className={s.toDo.length ? 'text-text' : undefined}>{s.text}</span>
+      {s.toDo.length ? (
+        <Link href="/collega-claude" className="text-text underline underline-offset-4">
+          Apri la pagina Collega Claude
+        </Link>
+      ) : null}
+    </p>
+  );
+}
+
 function PersonRow({ p, nowMs }: { p: ConnectionsPerson; nowMs: number }) {
   const linked = p.connectors.filter((c) => c.light !== 'grey');
   const missing = p.connectors.filter((c) => c.light === 'grey');
+  const claude = claudeLinkOf(p, nowMs);
   return (
     <li className="grid gap-x-6 gap-y-3 py-4 lg:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]">
       <div className="flex items-start gap-3">
@@ -175,6 +181,11 @@ function PersonRow({ p, nowMs }: { p: ConnectionsPerson; nowMs: number }) {
         <div className="min-w-0">
           <p className="truncate text-sm font-semibold">{p.name}</p>
           <p className="text-xs text-text-dim">{ROLE_LABEL[p.role]}</p>
+          <p className="mt-1.5 flex items-center gap-1.5 text-xs" title={claude.detail}>
+            <StatusLight light={claude.light} size={9} />
+            <span className="text-text-dim">Claude:</span>
+            <span className="font-semibold">{claude.label}</span>
+          </p>
         </div>
       </div>
       <div className="flex min-w-0 flex-col gap-3">
@@ -195,8 +206,11 @@ function PersonRow({ p, nowMs }: { p: ConnectionsPerson; nowMs: number }) {
             </ul>
           ) : (
             <p className="text-sm text-text-dim">
-              Nessun computer collegato a HQ: serve{' '}
-              <span className="font-mono text-xs">pnpm hq:computer</span> sul suo PC o Mac.
+              Nessun computer collegato a HQ: serve l&apos;installer (la pagina{' '}
+              <Link href="/collega-claude" className="text-text underline underline-offset-4">
+                Collega Claude
+              </Link>{' '}
+              spiega come).
             </p>
           )}
         </div>
@@ -293,7 +307,7 @@ function WhoView() {
 const BLOCKING: WhoState[] = ['cannot_operate', 'not_assigned'];
 
 function WhoMatrix({ clientId }: { clientId: string }) {
-  const q = useMatrix(clientId);
+  const q = useConnectionsMatrix(clientId);
   return (
     <Boundary
       q={q}

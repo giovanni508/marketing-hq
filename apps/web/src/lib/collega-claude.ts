@@ -1,0 +1,264 @@
+/**
+ * "Collega con Claude" (decisioni 350-357): logica pura della pagina, dell'avviso nella Caverna e della colonna
+ * "Claude collegato" per il Capo. Parte dai dati che l'app ha già (matrice delle connessioni e inventario dei
+ * computer): niente token, niente account completi, solo nomi, stati e spie.
+ */
+import type { DeviceInventory, MemberRole } from '@hq/core/browser';
+import { connectorName } from '../data/connectors-meta.ts';
+import type { ConnectionsMatrix, ConnectionsPerson, Id, Light, WhoCanRun } from '../data/types.ts';
+import { offFor } from './connections-matrix.ts';
+
+/** Pagina ufficiale per installare Claude Code e collegarlo al proprio piano. */
+export const CLAUDE_CODE_DOCS_URL = 'https://docs.claude.com/en/docs/claude-code/setup';
+/** Dove si collegano i connettori (GHL, Gmail, Meta, Dropbox…) una volta sola. */
+export const CLAUDE_CONNECTORS_URL = 'https://claude.ai/settings/connectors';
+
+export const NO_INSTALLER_TEXT = 'L\u2019installer non è ancora pubblicato: chiedi a chi gestisce HQ Lab.';
+
+/** Link dell'installer: solo un indirizzo https valido; altrimenti il pulsante resta spento. */
+export function installerLink(raw: string | undefined | null): { href: string } | null {
+  const v = raw?.trim();
+  if (!v) return null;
+  try {
+    const u = new URL(v);
+    return u.protocol === 'https:' ? { href: u.toString() } : null;
+  } catch {
+    return null;
+  }
+}
+
+// ------------------------------------------------------------------ stato della connessione di una persona
+
+export type ClaudeLinkKind =
+  /** Computer acceso e Claude Code risponde. */
+  | 'linked'
+  /** Computer acceso ma Claude Code non risponde (non ha fatto l'accesso, o è scaduto). */
+  | 'claude_issue'
+  /** Ha un computer, ma è spento. */
+  | 'off'
+  /** Nessun computer collegato a HQ. */
+  | 'none'
+  /** Viewer: guarda soltanto, non fa girare agenti. */
+  | 'not_needed';
+
+export interface ClaudeLink {
+  kind: ClaudeLinkKind;
+  light: Light;
+  /** Etichetta breve per la colonna. */
+  label: string;
+  /** Frase per chi legge. */
+  detail: string;
+  deviceName: string | null;
+}
+
+/** Il computer da giudicare: prima uno acceso, poi quello visto più di recente. */
+function bestDevice(p: ConnectionsPerson) {
+  return [...p.devices].sort(
+    (a, b) => Number(b.online) - Number(a.online) || b.lastSeenAt.localeCompare(a.lastSeenAt),
+  )[0];
+}
+
+export function claudeLinkOf(p: ConnectionsPerson, nowMs: number): ClaudeLink {
+  if (p.role === 'viewer')
+    return {
+      kind: 'not_needed',
+      light: 'grey',
+      label: 'Non serve',
+      detail: 'Sola lettura: non fa girare agenti.',
+      deviceName: null,
+    };
+  const dev = bestDevice(p);
+  if (!dev)
+    return {
+      kind: 'none',
+      light: 'grey',
+      label: 'Non collegato',
+      detail: 'Nessun computer collegato a HQ: senza un computer gli agenti non possono partire.',
+      deviceName: null,
+    };
+  if (!dev.online)
+    return {
+      kind: 'off',
+      light: 'yellow',
+      label: 'Computer spento',
+      detail: `Il computer «${dev.name}» è spento da ${offFor(dev.lastSeenAt, nowMs)}: gli agenti partono appena lo accende.`,
+      deviceName: dev.name,
+    };
+  const claude = p.connectors.find((c) => c.id === 'claude');
+  if (!claude || claude.light === 'red' || claude.light === 'grey')
+    return {
+      kind: 'claude_issue',
+      light: 'red',
+      label: 'Claude non risponde',
+      detail: `Il computer «${dev.name}» è acceso, ma Claude Code non risponde: va riaperto e collegato al piano.`,
+      deviceName: dev.name,
+    };
+  return {
+    kind: 'linked',
+    light: claude.light,
+    label: 'Collegato',
+    detail: `Claude Code risponde dal computer «${dev.name}».`,
+    deviceName: dev.name,
+  };
+}
+
+/** Riepilogo per il Capo: chi, tra chi può operare, ha Claude collegato. */
+export interface ClaudeTeamSummary {
+  /** Persone che dovrebbero collegarlo (tutti tranne i Viewer). */
+  total: number;
+  linked: number;
+  /** Nomi di chi non ha ancora collegato niente (nessun computer, o Claude che non risponde). */
+  toDo: string[];
+  text: string;
+}
+
+export function claudeTeamSummary(people: ConnectionsPerson[], nowMs: number): ClaudeTeamSummary {
+  const ops = people.filter((p) => p.role !== 'viewer');
+  const states = ops.map((p) => ({ p, s: claudeLinkOf(p, nowMs) }));
+  const linked = states.filter((x) => x.s.kind === 'linked' || x.s.kind === 'off').length;
+  const toDo = states.filter((x) => x.s.kind === 'none' || x.s.kind === 'claude_issue').map((x) => x.p.name);
+  const text =
+    ops.length === 0
+      ? 'Nessuno deve collegare Claude in questo workspace.'
+      : toDo.length === 0
+        ? `Tutti hanno collegato Claude (${linked} su ${ops.length}).`
+        : `${linked} su ${ops.length} hanno collegato Claude. Manca a: ${toDo.join(', ')}.`;
+  return { total: ops.length, linked, toDo, text };
+}
+
+// ------------------------------------------------------------------ avviso nella Caverna
+
+/** Avviso "Collega il tuo Claude": solo a chi può far lavorare gli agenti e non ha nessun computer in HQ. */
+export function needsClaudeNotice(people: ConnectionsPerson[], userId: Id, role: MemberRole | null): boolean {
+  if (!role || role === 'viewer') return false;
+  const me = people.find((p) => p.userId === userId);
+  return me != null && me.devices.length === 0;
+}
+
+// ------------------------------------------------------------------ cosa posso eseguire
+
+export interface MyAgentRow {
+  slug: string;
+  heroName: string;
+  agentName: string;
+  color: string;
+  state: WhoCanRun['state'];
+  message: string;
+  missing: { id: string; name: string }[];
+}
+
+export interface MyAgents {
+  ready: MyAgentRow[];
+  waiting: MyAgentRow[];
+  /** Connettori che mancano almeno a un agente (nomi senza ripetizioni). */
+  missingConnectors: string[];
+}
+
+const joinNames = (xs: string[]): string =>
+  xs.length <= 1 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} e ${xs[xs.length - 1]}`;
+
+/** La frase della matrice è per chi legge la squadra ("Non ha ancora…"): qui si parla alla persona stessa. */
+function secondPerson(w: WhoCanRun): string {
+  switch (w.state) {
+    case 'no_device':
+      return 'Ti serve il computer collegato a HQ: segui i passi di questa pagina.';
+    case 'device_off':
+      return `Il computer «${w.deviceName}» è spento: accendilo e l\u2019agente può partire.`;
+    case 'missing_connectors':
+      return `Manca ${joinNames(w.missing.map((x) => x.name))} sul computer «${w.deviceName}»: collegalo nel tuo account Claude.`;
+    default:
+      return w.message;
+  }
+}
+
+/** Gli agenti dal punto di vista di una persona (matrice senza cliente: nessun filtro di assegnazione). */
+export function myAgents(m: ConnectionsMatrix, userId: Id): MyAgents {
+  const rows: MyAgentRow[] = m.agents.flatMap((a) => {
+    const w = a.people.find((x) => x.userId === userId);
+    return w
+      ? [
+          {
+            slug: a.agentSlug,
+            heroName: a.heroName,
+            agentName: a.agentName,
+            color: a.color,
+            state: w.state,
+            message: secondPerson(w),
+            missing: w.missing,
+          },
+        ]
+      : [];
+  });
+  const missing = new Map<string, string>();
+  for (const r of rows) for (const x of r.missing) missing.set(x.id, x.name);
+  return {
+    ready: rows.filter((r) => r.state === 'ready'),
+    waiting: rows.filter((r) => r.state !== 'ready'),
+    missingConnectors: [...missing.values()],
+  };
+}
+
+// ------------------------------------------------------------------ connettori nel mio Claude
+
+export interface ClaudeConnectorRow {
+  key: string;
+  name: string;
+  light: Light;
+  label: string;
+}
+
+const MCP_LIGHT: Record<DeviceInventory['mcpServers'][number]['status'], { light: Light; label: string }> = {
+  connected: { light: 'green', label: 'Collegato' },
+  needs_auth: { light: 'yellow', label: 'Da autorizzare' },
+  failed: { light: 'red', label: 'Non funziona' },
+  unknown: { light: 'grey', label: 'Sconosciuto' },
+};
+
+/**
+ * Connettori (MCP) che il Claude della persona ha: dall'inventario del computer se c'è (la fonte più fedele), altrimenti
+ * dalle spie che HQ già conosce. Il nome è quello del connettore di HQ quando lo riconosce; mai URL, token o account.
+ */
+export function claudeConnectors(
+  inventory: Pick<DeviceInventory, 'mcpServers'> | null,
+  person: ConnectionsPerson | null,
+): { source: 'inventory' | 'status' | 'none'; rows: ClaudeConnectorRow[] } {
+  if (inventory) {
+    const rows = inventory.mcpServers.map((m) => ({
+      key: `${m.connectorId ?? 'mcp'}:${m.name}`,
+      name: m.connectorId ? connectorName(m.connectorId) : m.name,
+      ...MCP_LIGHT[m.status],
+    }));
+    return { source: 'inventory', rows };
+  }
+  const linked = (person?.connectors ?? []).filter((c) => c.light !== 'grey' && c.id !== 'claude');
+  if (linked.length === 0) return { source: 'none', rows: [] };
+  return {
+    source: 'status',
+    rows: linked.map((c) => ({
+      key: c.id,
+      name: c.name,
+      light: c.light,
+      label:
+        c.light === 'green' ? 'Collegato' : c.light === 'yellow' ? 'Lento o da controllare' : 'Non funziona',
+    })),
+  };
+}
+
+// ------------------------------------------------------------------ agenzie abilitate sul computer
+
+/**
+ * Per ogni nome di computer, le agenzie dove ha una riga `devices` (il computer dichiara un dispositivo per agenzia
+ * abilitata, decisione 326). `perAgency` = i miei computer in ciascuna agenzia di cui sono membro.
+ */
+export function agenciesByComputer(
+  perAgency: { agencyName: string; deviceNames: string[] }[],
+): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const a of perAgency)
+    for (const d of new Set(a.deviceNames)) {
+      const list = out[d] ?? [];
+      if (!list.includes(a.agencyName)) list.push(a.agencyName);
+      out[d] = list;
+    }
+  return out;
+}

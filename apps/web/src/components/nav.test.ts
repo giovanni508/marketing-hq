@@ -40,3 +40,13 @@ describe('menu: voce "Agenzie" solo per il super admin di piattaforma', () => {
     expect(agenzie(null)).toBe(false);
   });
 });
+
+describe('menu: voce "Collega Claude" non per i Viewer', () => {
+  const has = (role?: string | null) => navFor({}, role).some((n) => n.href === '/collega-claude');
+  it('c\u2019è per Capo, Manager, Operatore e senza ruolo noto', () => {
+    for (const r of ['capo', 'manager', 'operatore', null, undefined]) expect(has(r)).toBe(true);
+  });
+  it('per i Viewer non c\u2019è', () => {
+    expect(has('viewer')).toBe(false);
+  });
+});

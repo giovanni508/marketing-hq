@@ -67,6 +67,7 @@ Regole che valgono sempre:
    | `NEXT_PUBLIC_SUPABASE_URL` | il Project URL del passo 1.2 |
    | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | la **Publishable key** del passo 1.2 |
    | `HQ_APP_URL` | l'indirizzo dell'app, per esempio `https://web-two-pi-0s8gckkuip.vercel.app` (obbligatorio) |
+   | `NEXT_PUBLIC_HQ_COMPUTER_DOWNLOAD_URL` | (facoltativa) l'indirizzo `https` dell'installer per Windows, quando l'hai pubblicato: serve al pulsante «Scarica l'installer» della pagina «Collega Claude». Senza, il pulsante resta spento |
 
 2. **Non** impostare `NEXT_PUBLIC_HQ_DATA`, perché accenderebbe la demo.
 3. Non mettere su Vercel la secret di Supabase, il token di Telegram o i segreti di Google.

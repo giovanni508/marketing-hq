@@ -8,6 +8,7 @@ import {
   DeviceMobile,
   Flask,
   type Icon,
+  LinkSimple,
   Mountains,
   PlugsConnected,
   PuzzlePiece,
@@ -26,6 +27,8 @@ export interface NavItem {
   simulatedOnly?: boolean;
   /** Solo per il super admin di piattaforma (`Session.platformAdmin`): per gli altri la voce non esiste. */
   platformOnly?: boolean;
+  /** Non per i Viewer (sola lettura): per loro la voce non esiste. */
+  notForViewer?: boolean;
 }
 
 export const NAV: NavItem[] = [
@@ -37,6 +40,7 @@ export const NAV: NavItem[] = [
   { href: '/agenti', label: 'Agenti', icon: Robot },
   { href: '/team', label: 'Team', icon: UsersThree },
   { href: '/agenzie', label: 'Agenzie', icon: Bank, platformOnly: true },
+  { href: '/collega-claude', label: 'Collega Claude', icon: LinkSimple, notForViewer: true },
   { href: '/connessioni', label: 'Connessioni', icon: PlugsConnected },
   { href: '/skill', label: 'Skill', icon: PuzzlePiece },
   { href: '/costi', label: 'Costi', icon: Coins },
@@ -47,11 +51,15 @@ export const NAV: NavItem[] = [
 
 /**
  * Le voci del menu per questa sessione: quelle "solo simulazione" si vedono solo se il backend lo dichiara, quelle
- * "solo super admin" solo con `platformAdmin: true`.
+ * "solo super admin" solo con `platformAdmin: true`, quelle "non per Viewer" non a chi ha il ruolo `viewer`.
  */
-export const navFor = (session: { simulated?: boolean; platformAdmin?: boolean } | null): NavItem[] =>
+export const navFor = (
+  session: { simulated?: boolean; platformAdmin?: boolean } | null,
+  role?: string | null,
+): NavItem[] =>
   NAV.filter(
     (n) =>
       (!n.simulatedOnly || session?.simulated === true) &&
-      (!n.platformOnly || session?.platformAdmin === true),
+      (!n.platformOnly || session?.platformAdmin === true) &&
+      (!n.notForViewer || role !== 'viewer'),
   );
