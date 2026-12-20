@@ -103,61 +103,51 @@ Regole che valgono sempre:
 
 Gli agenti girano solo qui, con **il tuo** Claude Code e i connettori del tuo piano.
 
-1. Aggiorna il progetto:
+### La via corta: un comando solo (per te e per i colleghi)
+
+1. Installa Claude Code e collegalo al tuo piano (guida ufficiale: `https://docs.claude.com/en/docs/claude-code/setup`).
+2. Apri **PowerShell normale** (Start, scrivi PowerShell, Invio): non come amministratore.
+3. In HQ Lab apri **Collega Claude**, premi **Copia il comando** e incollalo. Ha questa forma:
 
    ```powershell
-   git pull
+   irm https://<il-tuo-indirizzo>/collega.ps1?agenzia=<slug> | iex
    ```
 
-   ```powershell
-   pnpm install
-   ```
+4. Se manca Node.js 24, Git o pnpm, lo script scrive il `winget install …` da lanciare e si ferma. Installa, riapri PowerShell e incolla di nuovo lo stesso comando: non rifà da capo quello che c'è già.
+5. Si apre il browser: entra con Google. Il computer parte da solo a ogni accensione di Windows (log in `%LOCALAPPDATA%\hq-lab\computer.log`).
 
-2. Crea `.env.local` nella cartella del progetto. Contiene solo valori pubblici e il client desktop di Google:
+Lo script scarica HQ Lab in `%USERPROFILE%\hq-lab`, scrive `.env.local` con i soli valori pubblici e lascia le altre righe. Per leggerlo prima apri `/collega.ps1` nel browser. Per fermarlo: `%LOCALAPPDATA%\hq-lab\ferma-computer.cmd`; per non farlo partire più: elimina il collegamento in `shell:startup`. Per aggiornare: incolla di nuovo il comando.
 
-   ```
-   SUPABASE_URL=https://<ref>.supabase.co
-   SUPABASE_ANON_KEY=sb_publishable_...
-   HQ_APP_URL=https://web-two-pi-0s8gckkuip.vercel.app
-   HQ_GOOGLE_OAUTH_CLIENT_ID=...
-   HQ_GOOGLE_OAUTH_CLIENT_SECRET=...
-   ```
+**Cosa resta a mano** (con `pnpm` dentro `%USERPROFILE%\hq-lab`):
 
-   Il client Google per Drive è di tipo **Desktop app** (Google Cloud → Credentials) ed è diverso da quello Web del passo 1.5.
-3. Accedi e scegli l'agenzia da abilitare:
+- il client Google per Drive: aggiungi a `.env.local` `HQ_GOOGLE_OAUTH_CLIENT_ID` e `HQ_GOOGLE_OAUTH_CLIENT_SECRET` (tipo **Desktop app**, diverso da quello Web del passo 1.5), poi:
 
-   ```powershell
-   pnpm hq:computer login --agenzia giovanni
-   ```
+  ```powershell
+  pnpm hq:computer drive login --agenzia giovanni
+  ```
 
-4. Abilita anche l'altra agenzia, se questo computer lavora pure per Sales Process. Lo slug esatto lo vedi con `pnpm hq:computer agenzie`.
+  ```powershell
+  pnpm hq:computer drive login --agenzia sales-process
+  ```
 
-   ```powershell
-   pnpm hq:computer abilita sales-process
-   ```
+- altre agenzie su questo computer (lo slug lo vedi con `pnpm hq:computer agenzie`):
 
-5. Collega Drive, **uno per agenzia**: puoi usare account Google diversi.
+  ```powershell
+  pnpm hq:computer abilita sales-process
+  ```
 
-   ```powershell
-   pnpm hq:computer drive login --agenzia giovanni
-   ```
+- **Dropbox**: collega il connettore nel **tuo** Claude Code. Il token resta lì, mai nel database.
+- **Browser per gli agenti**, facoltativo: segui `docs/guide/browser-degli-agenti.md`.
 
-   ```powershell
-   pnpm hq:computer drive login --agenzia sales-process
-   ```
+### Il Capo, la prima volta
 
-6. Accendi il computer e lascialo acceso. Il computer del Capo, al primo avvio, installa manifest e prompt degli agenti.
+Il computer del Capo, al primo avvio, installa manifest e prompt degli agenti: lo fa da solo appena parte.
 
-   ```powershell
-   pnpm hq:computer
-   ```
+### La via lunga (a mano, se lo script non va)
 
-7. **Dropbox**: collega il connettore Dropbox nel **tuo** Claude Code. Il token resta lì, mai nel database.
-8. **Browser per gli agenti**, facoltativo, per i lavori che nessun connettore copre. Segui `docs/guide/browser-degli-agenti.md`: si installa Playwright MCP con il comando qui sotto e si usa Edge, senza scaricare browser.
-
-   ```powershell
-   pnpm --filter @hq/runtime add @playwright/mcp
-   ```
+1. `git pull` e `pnpm install` nella cartella del progetto.
+2. Crea `.env.local` alla radice con `SUPABASE_URL`, `SUPABASE_ANON_KEY` (publishable), `HQ_APP_URL` e, per Drive, il client Google desktop.
+3. `pnpm hq:computer login --agenzia giovanni`, poi `pnpm hq:computer` e lascialo acceso.
 
 ## 6. Primo cliente
 

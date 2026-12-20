@@ -14,6 +14,7 @@ import {
 import { ArrowSquareOut, CaretDown, DownloadSimple } from '@phosphor-icons/react';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
+import { CollegaCommand } from '@/components/collega-comando';
 import { Boundary, SkeletonRows } from '@/components/common';
 import { useDataSource, useQuery } from '@/data/provider';
 import { computerDownloadUrl } from '@/data/public-config';
@@ -29,8 +30,8 @@ import {
   installerLink,
   type MyAgentRow,
   myAgents,
-  NO_INSTALLER_TEXT,
 } from '@/lib/collega-claude';
+import { parseAgenziaSlug } from '@/lib/collega-comando';
 import { offFor } from '@/lib/connections-matrix';
 import { useNow } from '@/lib/hooks';
 import { useConnectionsMatrix } from '@/lib/use-matrix';
@@ -91,13 +92,36 @@ function Body({ m, userId }: { m: ConnectionsMatrix; userId: string }) {
   const mine = (skills.data?.computers ?? []).filter((c) => c.userId === userId);
   const agenciesOf = useAgenciesOfMyComputers(me, workspace?.name ?? null);
   const done = link?.kind === 'linked';
+  // via principale: l'installer se è pubblicato, altrimenti il comando da incollare in PowerShell (decisione 359)
+  const installer = installerLink(computerDownloadUrl());
+  const agenzia = parseAgenziaSlug(workspace?.slug);
   return (
     <div className="flex flex-col gap-4">
       {link ? <StatusPanel link={link} /> : null}
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
         <div className={`flex flex-col gap-4 ${done ? 'max-lg:order-2' : ''}`}>
-          <Installer />
-          <Steps done={done} agencyName={workspace?.name ?? 'la tua agenzia'} />
+          {installer ? (
+            <>
+              <Installer href={installer.href} />
+              <details className="group">
+                <summary className="flex min-h-11 cursor-pointer select-none items-center gap-2 text-sm text-text-dim hover:text-text">
+                  <CaretDown size={14} aria-hidden className="transition-transform group-open:rotate-180" />
+                  Oppure da PowerShell, con un comando solo
+                </summary>
+                <div className="mt-2">
+                  <CollegaCommand agenzia={agenzia} title="Il comando, da incollare in PowerShell" />
+                </div>
+              </details>
+            </>
+          ) : (
+            <CollegaCommand agenzia={agenzia} />
+          )}
+          <Steps
+            done={done}
+            mode={installer ? 'installer' : 'comando'}
+            agencyName={workspace?.name ?? 'la tua agenzia'}
+            agenzia={agenzia}
+          />
         </div>
         <div className="flex flex-col gap-4">
           <Computers me={me} mine={mine} agenciesOf={agenciesOf} nowMs={now.getTime()} />
@@ -132,33 +156,15 @@ function StatusPanel({ link }: { link: ClaudeLink }) {
 
 // ------------------------------------------------------------------ installer e passi
 
-function Installer() {
-  const url = installerLink(computerDownloadUrl());
+function Installer({ href }: { href: string }) {
   return (
     <Panel>
       <PanelHeader title="Installer per Windows" />
       <div className="flex flex-col items-start gap-2.5 p-4">
-        {url ? (
-          <a href={url.href} className={buttonClass('primary', 'lg', 'max-sm:w-full')} rel="noopener">
-            <DownloadSimple size={20} weight="bold" aria-hidden />
-            Scarica l&apos;installer per Windows
-          </a>
-        ) : (
-          <>
-            <button
-              type="button"
-              disabled
-              aria-describedby="installer-assente"
-              className={buttonClass('primary', 'lg', 'max-sm:w-full')}
-            >
-              <DownloadSimple size={20} weight="bold" aria-hidden />
-              Scarica l&apos;installer per Windows
-            </button>
-            <p id="installer-assente" className="max-w-[60ch] text-sm text-warn">
-              {NO_INSTALLER_TEXT}
-            </p>
-          </>
-        )}
+        <a href={href} className={buttonClass('primary', 'lg', 'max-sm:w-full')} rel="noopener">
+          <DownloadSimple size={20} weight="bold" aria-hidden />
+          Scarica l&apos;installer per Windows
+        </a>
         <p className="max-w-[60ch] text-xs text-text-dim">
           Per ora c&apos;è solo la versione per Windows. Su Mac o Linux chiedi a chi gestisce HQ Lab.
         </p>
@@ -167,8 +173,86 @@ function Installer() {
   );
 }
 
-function Steps({ done, agencyName }: { done: boolean; agencyName: string }) {
-  const items: { title: string; body: React.ReactNode; optional?: boolean }[] = [
+function Steps({
+  done,
+  mode,
+  agencyName,
+  agenzia,
+}: {
+  done: boolean;
+  mode: 'installer' | 'comando';
+  agencyName: string;
+  agenzia: string | null;
+}) {
+  const items = mode === 'installer' ? installerSteps(agencyName) : commandSteps(agencyName, agenzia);
+  return (
+    <Panel>
+      <StepsList done={done} items={items} />
+    </Panel>
+  );
+}
+
+type StepItem = { title: string; body: React.ReactNode; optional?: boolean };
+
+const Code = ({ children }: { children: React.ReactNode }) => (
+  <code className="rounded-sm bg-surface-3 px-1 py-0.5 font-mono text-xs text-text">{children}</code>
+);
+
+function commandSteps(agencyName: string, agenzia: string | null): StepItem[] {
+  return [
+    {
+      title: 'Installa Claude Code e collegalo al tuo piano',
+      body: (
+        <>
+          Serve un piano Claude tuo: gli agenti usano le tue quote.{' '}
+          <ExternalLink href={CLAUDE_CODE_DOCS_URL}>Guida ufficiale di Claude Code</ExternalLink>
+        </>
+      ),
+    },
+    {
+      title: 'Apri PowerShell normale',
+      body: 'Dal menu Start scrivi PowerShell e premi Invio. Non serve «Esegui come amministratore»: in quella finestra il comando si ferma.',
+    },
+    {
+      title: 'Incolla il comando e premi Invio',
+      body: 'Controlla Claude Code, scarica HQ Lab nella cartella hq-lab del tuo utente e lo prepara. Se manca Node.js, Git o pnpm ti scrive il comando da lanciare: poi incolli di nuovo lo stesso comando.',
+    },
+    {
+      title: 'Entra con Google',
+      body: 'Si apre il browser: usa lo stesso account con cui entri in HQ Lab, così il computer sa che sei tu.',
+    },
+    {
+      title: `Il computer lavora per ${agencyName}`,
+      body: 'Un computer lavora solo per le agenzie che abiliti tu: il comando abilita questa. Per un\u2019altra, apri PowerShell nella cartella hq-lab e scrivi pnpm hq:computer agenzie.',
+    },
+    {
+      title: 'Collega Google Drive',
+      optional: true,
+      body: (
+        <>
+          Serve per le cartelle dei clienti. Si fa dopo, da PowerShell nella cartella hq-lab:{' '}
+          <Code>pnpm hq:computer drive login --agenzia {agenzia ?? '<agenzia>'}</Code>. Chiedi a chi gestisce
+          HQ Lab il client Google da mettere nel file .env.local.
+        </>
+      ),
+    },
+    connectorsStep,
+  ];
+}
+
+const connectorsStep: StepItem = {
+  title: 'Collega i connettori nel tuo account Claude',
+  body: (
+    <>
+      GHL, Gmail, Meta, Dropbox e gli altri si collegano una volta sola su claude.ai: il computer li legge da
+      solo, senza password in HQ Lab.{' '}
+      <ExternalLink href={CLAUDE_CONNECTORS_URL}>Apri i connettori di Claude</ExternalLink>
+    </>
+  ),
+};
+
+function installerSteps(agencyName: string): StepItem[] {
+  const items: StepItem[] = [
     {
       title: 'Installa Claude Code e collegalo al tuo piano',
       body: (
@@ -200,48 +284,41 @@ function Steps({ done, agencyName }: { done: boolean; agencyName: string }) {
       optional: true,
       body: 'Serve per le cartelle dei clienti. Si fa dall’installer, quando ti serve.',
     },
-    {
-      title: 'Collega i connettori nel tuo account Claude',
-      body: (
-        <>
-          GHL, Gmail, Meta, Dropbox e gli altri si collegano una volta sola su claude.ai: il computer li legge
-          da solo, senza password in HQ Lab.{' '}
-          <ExternalLink href={CLAUDE_CONNECTORS_URL}>Apri i connettori di Claude</ExternalLink>
-        </>
-      ),
-    },
+    connectorsStep,
   ];
+  return items;
+}
+
+function StepsList({ done, items }: { done: boolean; items: StepItem[] }) {
   return (
-    <Panel>
-      <details open={!done} className="group">
-        <summary className="flex min-h-11 cursor-pointer select-none items-center justify-between gap-3 border-b-2 border-transparent px-4 py-2.5 group-open:border-ink">
-          <h2 className="text-sm font-semibold tracking-tight">I passi, in ordine</h2>
-          <span className="flex items-center gap-1.5 text-xs text-text-dim">
-            <span className="group-open:hidden">{done ? 'Già fatti: apri se ti servono' : 'Apri'}</span>
-            <CaretDown size={14} aria-hidden className="transition-transform group-open:rotate-180" />
-          </span>
-        </summary>
-        <ol className="flex flex-col divide-y divide-line">
-          {items.map((it, i) => (
-            <li key={it.title} className="flex gap-3 px-4 py-3.5">
-              <span
-                aria-hidden
-                className="num grid h-7 w-7 shrink-0 place-items-center rounded-full border-2 border-ink bg-surface-3 text-xs font-bold"
-              >
-                {i + 1}
-              </span>
-              <div className="min-w-0">
-                <h3 className="flex flex-wrap items-center gap-2 text-sm font-semibold">
-                  {it.title}
-                  {it.optional ? <Badge>Facoltativo</Badge> : null}
-                </h3>
-                <p className="mt-1 max-w-[62ch] text-sm leading-relaxed text-text-dim">{it.body}</p>
-              </div>
-            </li>
-          ))}
-        </ol>
-      </details>
-    </Panel>
+    <details open={!done} className="group">
+      <summary className="flex min-h-11 cursor-pointer select-none items-center justify-between gap-3 border-b-2 border-transparent px-4 py-2.5 group-open:border-ink">
+        <h2 className="text-sm font-semibold tracking-tight">I passi, in ordine</h2>
+        <span className="flex items-center gap-1.5 text-xs text-text-dim">
+          <span className="group-open:hidden">{done ? 'Già fatti: apri se ti servono' : 'Apri'}</span>
+          <CaretDown size={14} aria-hidden className="transition-transform group-open:rotate-180" />
+        </span>
+      </summary>
+      <ol className="flex flex-col divide-y divide-line">
+        {items.map((it, i) => (
+          <li key={it.title} className="flex gap-3 px-4 py-3.5">
+            <span
+              aria-hidden
+              className="num grid h-7 w-7 shrink-0 place-items-center rounded-full border-2 border-ink bg-surface-3 text-xs font-bold"
+            >
+              {i + 1}
+            </span>
+            <div className="min-w-0">
+              <h3 className="flex flex-wrap items-center gap-2 text-sm font-semibold">
+                {it.title}
+                {it.optional ? <Badge>Facoltativo</Badge> : null}
+              </h3>
+              <p className="mt-1 max-w-[62ch] text-sm leading-relaxed text-text-dim">{it.body}</p>
+            </div>
+          </li>
+        ))}
+      </ol>
+    </details>
   );
 }
 
