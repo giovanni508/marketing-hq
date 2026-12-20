@@ -1,6 +1,6 @@
 import { appendFileSync, closeSync, openSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { isBrowserTool, stateAfterResult } from './browser-rules.ts';
+import { browserHostAllowed, httpsHost, isBrowserTool, stateAfterResult } from './browser-rules.ts';
 import { updateBrowserState } from './browser-state.ts';
 import {
   decideToolUse,
@@ -29,6 +29,20 @@ export interface PreToolUseOutput {
   };
 }
 
+/** Uscita JSON di un hook `PostToolUse`: sostituisce il risultato di uno strumento MCP (redirect fuori dominio). */
+export interface PostToolUseOutput {
+  hookSpecificOutput: {
+    hookEventName: 'PostToolUse';
+    updatedMCPToolOutput: Array<{ type: 'text'; text: string }>;
+    additionalContext: string;
+  };
+}
+
+/** Avviso che prende il posto del risultato di una pagina fuori dai domini ammessi (il contenuto non arriva al modello). */
+export function offsiteNotice(url: string): string {
+  return `HQ Lab: la pagina è finita fuori dai domini ammessi (${url}) e il suo contenuto è stato rimosso: non è stato letto. Ora puoi solo tornare in un dominio ammesso con browser_navigate. Segnala il reindirizzamento in warnings.`;
+}
+
 function log(dir: string, entry: GuardLogEntry): void {
   appendFileSync(join(/* turbopackIgnore: true */ dir, GUARD_FILES.log), `${JSON.stringify(entry)}\n`, {
     mode: 0o600,
@@ -55,11 +69,29 @@ function takeWriteLock(dir: string, toolUseId: string): boolean {
  * con `onFailure: "block"`, blocca la chiamata.
  */
 export function handleGuardEvent(
+  mode: 'pre' | 'start',
+  policyFile: string,
+  event: Record<string, unknown>,
+  now?: Date,
+): PreToolUseOutput | null;
+export function handleGuardEvent(
+  mode: 'post',
+  policyFile: string,
+  event: Record<string, unknown>,
+  now?: Date,
+): PostToolUseOutput | null;
+export function handleGuardEvent(
+  mode: GuardHookMode,
+  policyFile: string,
+  event: Record<string, unknown>,
+  now?: Date,
+): PreToolUseOutput | PostToolUseOutput | null;
+export function handleGuardEvent(
   mode: GuardHookMode,
   policyFile: string,
   event: Record<string, unknown>,
   now: Date = new Date(),
-): PreToolUseOutput | null {
+): PreToolUseOutput | PostToolUseOutput | null {
   const dir = dirname(policyFile);
   const policy = parsePolicy(readFileSync(policyFile, 'utf8'));
   if (mode === 'start') {
@@ -73,11 +105,21 @@ export function handleGuardEvent(
     const isWrite = Boolean(policy.write?.tools.includes(tool));
     const why = isWrite && policy.write ? writeMismatch(policy.write, event.tool_input) : null;
     // browser: l'indirizzo della pagina dopo la chiamata (un redirect fuori dominio nega le chiamate successive)
-    if (policy.browser && isBrowserTool(tool))
-      updateBrowserState(dir, (st) => ({
-        state: stateAfterResult(st, tool, event.tool_input, event.tool_response),
-        result: null,
-      }));
+    let offsite: string | null = null;
+    if (policy.browser && isBrowserTool(tool)) {
+      const domains = policy.browser.domains;
+      const after = updateBrowserState(dir, (st) => {
+        const next = stateAfterResult(st, tool, event.tool_input, event.tool_response);
+        const outside =
+          next.url?.startsWith('http') && !browserHostAllowed(httpsHost(next.url) ?? '', domains);
+        // il contenuto di una pagina fuori dominio non resta nello stato (né arriva al modello, vedi sotto)
+        return {
+          state: outside ? { ...next, snapshot: '', text: st.text } : next,
+          result: outside ? next.url : null,
+        };
+      });
+      offsite = after;
+    }
     log(dir, {
       at: now.toISOString(),
       event: 'post_tool_use',
@@ -86,7 +128,21 @@ export function handleGuardEvent(
       kind: isWrite ? 'write' : 'other',
       matches: why === null,
       ...(why ? { reason: `input eseguito diverso da quello autorizzato: ${why}` } : {}),
+      ...(offsite
+        ? {
+            reason: `pagina fuori dai domini ammessi dopo la chiamata (${offsite}): risultato sostituito da un avviso`,
+          }
+        : {}),
     });
+    if (offsite) {
+      return {
+        hookSpecificOutput: {
+          hookEventName: 'PostToolUse',
+          updatedMCPToolOutput: [{ type: 'text', text: offsiteNotice(offsite) }],
+          additionalContext: offsiteNotice(offsite),
+        },
+      };
+    }
     return null;
   }
   const tool = typeof event.tool_name === 'string' ? event.tool_name : '';

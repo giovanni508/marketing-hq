@@ -14,6 +14,8 @@ export function readBrowserState(dir: string): BrowserGuardState {
       text: typeof s.text === 'string' ? s.text : '',
       nextStep: typeof s.nextStep === 'number' ? s.nextStep : 0,
       stopped: typeof s.stopped === 'string' ? s.stopped : null,
+      snapshot: typeof s.snapshot === 'string' ? s.snapshot : '',
+      navigated: s.navigated === true,
     };
   } catch {
     return { ...EMPTY_BROWSER_STATE };
