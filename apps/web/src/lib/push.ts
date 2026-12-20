@@ -37,7 +37,7 @@ export type PushSupport =
   | { state: 'preview' };
 
 export const PUSH_PREVIEW_MESSAGE =
-  'In questa anteprima le notifiche non sono attive: servono l\u2019app installata o la build di produzione (vedi guida).';
+  'In questa anteprima le notifiche non sono attive: servono l\u2019app installata, la build di produzione o l\u2019avvio con NEXT_PUBLIC_HQ_PUSH_DEV=1 (vedi guida).';
 
 export const isIos = (env: Pick<PushEnv, 'userAgent' | 'platform' | 'maxTouchPoints'>): boolean =>
   /iPad|iPhone|iPod/.test(env.userAgent) || (env.platform === 'MacIntel' && (env.maxTouchPoints ?? 0) > 1);

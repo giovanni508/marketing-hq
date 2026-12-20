@@ -442,7 +442,11 @@ function Conversation({
         {canWrite ? (
           <Composer
             channelLabel={view.channel.label}
-            people={(team.data?.members ?? []).map((t) => ({ displayName: t.member.displayName }))}
+            people={(team.data?.members ?? []).map((t) => ({
+              displayName: t.member.displayName,
+              userId: t.member.userId,
+              email: t.member.email,
+            }))}
             sending={sending}
             onSend={send}
           />

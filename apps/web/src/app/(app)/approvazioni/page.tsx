@@ -471,7 +471,7 @@ function Detail({
       setBusy(null);
     }
   }
-  /** "Salva" senza approvare: la modifica va sulla bozza (la vedono tutti) e il blocco resta a chi scrive. */
+  /** "Salva" senza approvare: la modifica va sulla bozza (la vedono tutti); poi si esce dalla modifica e il blocco si rilascia. */
   async function save() {
     if (!workspaceId) return;
     setBusy('save');
@@ -699,8 +699,8 @@ function Detail({
                 </Button>
               </div>
               <p className="text-xs text-text-faint">
-                «Salva» tiene la modifica sulla bozza senza approvarla (la vedono tutti e il blocco resta
-                tuo); «Salva e approva» la rende definitiva.
+                «Salva» tiene la modifica sulla bozza senza approvarla (la vedono tutti; poi tornano
+                Approva e Rifiuta); «Salva e approva» la rende definitiva.
               </p>
               {err ? (
                 <p role="alert" className="text-sm text-bad">

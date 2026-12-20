@@ -12,7 +12,7 @@ import {
   Panel,
   PanelHeader,
 } from '@hq/ui';
-import { Stop } from '@phosphor-icons/react';
+import { Stop, Warning } from '@phosphor-icons/react';
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Boundary, SkeletonRows } from '@/components/common';
@@ -324,19 +324,27 @@ function Stream({ view }: { view: RunView }) {
                       className={
                         e.kind === 'tool_use' || e.kind === 'tool_result'
                           ? 'font-mono text-xs text-[#86eadb]'
-                          : e.kind === 'error'
-                            ? 'text-bad'
-                            : e.kind === 'score'
-                              ? 'font-medium text-signal'
-                              : e.kind === 'phase'
-                                ? 'font-semibold'
-                                : 'text-text-dim'
+                          : h?.tone === 'warn'
+                            ? 'font-medium text-warn'
+                            : e.kind === 'error'
+                              ? 'text-bad'
+                              : e.kind === 'score'
+                                ? 'font-medium text-signal'
+                                : e.kind === 'phase'
+                                  ? 'font-semibold'
+                                  : 'text-text-dim'
                       }
                     >
                       <span className="mr-2 rounded-[2px] bg-surface-2 px-1 py-0.5 text-[10px] font-medium text-text-faint">
                         {KIND[e.kind]}
                       </span>
+                      {h?.tone === 'warn' ? (
+                        <Warning size={14} weight="fill" aria-hidden className="mr-1 inline align-[-2px]" />
+                      ) : null}
                       {h ? h.text : e.message}
+                      {h?.note ? (
+                        <span className="mt-0.5 block text-xs font-normal opacity-90">{h.note}</span>
+                      ) : null}
                       {h?.details ? <Details>{h.details}</Details> : null}
                     </div>
                   )}

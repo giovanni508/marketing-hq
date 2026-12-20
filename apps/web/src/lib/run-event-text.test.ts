@@ -32,8 +32,13 @@ describe('testo degli eventi del Live', () => {
   });
   it('non mostra JSON grezzo degli strumenti', () => {
     expect(humanizeTool('tool_result', '{"ok":true}')?.text).toBe('Lo strumento ha risposto.');
-    expect(humanizeTool('tool_use', 'ghl.listReviews', { a: 1 })?.text).toBe(
-      'Uso lo strumento ghl.listReviews',
-    );
+    const use = humanizeTool('tool_use', 'ghl.listReviews', { path: 'C:/Users/x', contactId: 'c1' });
+    expect(use?.text).toBe('Uso lo strumento ghl.listReviews');
+    expect(use?.details).toBeUndefined();
+    const inj = humanizeLog('Avvertenza (prompt_injection): Istruzioni nel testo: ignorate.', {
+      source: 'Recensione rev_1',
+    });
+    expect(inj?.tone).toBe('warn');
+    expect(inj?.note).toContain('Istruzioni');
   });
 });

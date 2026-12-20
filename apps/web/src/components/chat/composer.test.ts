@@ -28,15 +28,33 @@ describe('menzioni di persone', () => {
     expect(activeMention('ciao @D’An', 10)?.query).toBe('D’An');
   });
 
-  it('una menzione che non corrisponde a nessuno si segnala', () => {
-    const all = mentionables([{ displayName: 'Marta Bianchi' }]);
-    expect(unknownMentions('ciao @Marta e @Kai', 18, all)).toEqual([]);
-    expect(unknownMentions('ciao @Zorro, ci sei?', 20, all)).toEqual(['Zorro']);
+  it('una menzione che non corrisponde a nessuno si segnala, con le stesse regole del server', () => {
+    const people = [
+      {
+        userId: '00000000-0000-4000-8000-0000000000b1',
+        displayName: 'Marta Bianchi',
+        email: 'marta.b@example.it',
+      },
+    ];
+    const all = mentionables(people);
+    const dir = mentionDirectoryOf(people);
+    const u = (t: string, caret = t.length + 1) => unknownMentions(t, caret, all, dir);
+    expect(u('ciao @Marta e @Kai ')).toEqual([]);
+    // il server li accetta: nome intero, slug, nome dell'agente, email prima della @, apostrofo
+    for (const ok of [
+      '@MartaBianchi',
+      '@nick-fury',
+      '@NickFury',
+      "@Kai's",
+      '@marta.b',
+      '@Giovanni'.replace('Giovanni', 'Marta'),
+    ])
+      expect(u(`ciao ${ok} ok`), ok).toEqual([]);
+    expect(u('ciao @Zorro, ci sei?')).toEqual(['Zorro']);
     // quella che sto ancora scrivendo si segnala solo se nessuno inizia così
-    expect(unknownMentions('ciao @Mar', 9, all)).toEqual([]);
-    expect(unknownMentions('ciao @Zo', 8, all)).toEqual(['Zo']);
-    // a parola finita serve il nome intero
-    expect(unknownMentions('ciao @Mar ', 10, all)).toEqual(['Mar']);
-    expect(unknownMentions('scrivimi a mario@example.it', 27, all)).toEqual([]);
+    expect(u('ciao @Mar', 9)).toEqual([]);
+    expect(u('ciao @Zo', 8)).toEqual(['Zo']);
+    expect(u('ciao @Mar ')).toEqual(['Mar']);
+    expect(u('scrivimi a mario@example.it')).toEqual([]);
   });
 });

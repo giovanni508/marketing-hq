@@ -320,7 +320,7 @@ Le porte del bot stanno **fuori da `DataStore`**: `DataStore` lavora sempre con 
 | `order_outcome` | Partito: Zeno è al lavoro per <cliente>. · Annullato da <persona>. · Scaduto: rimandalo se serve. · Non partito: <motivo dell'app>. (con Zeno spento: + "Il Capo o il Manager del cliente può accenderlo da qui." [Accendi Zeno]) |
 | `zeno_enable` (1.7) | Accendo Zeno per <cliente>? Poi l'ordine torna qui da confermare. (<persona>) [Sì] [No] · Zeno acceso per <cliente> da <persona>. · Annullato: Zeno resta spento. · Zeno non acceso per <cliente>: riprova o accendilo dall'app. · Non partito: Zeno era spento per <cliente>. Ora è acceso (da <persona>): l'ordine è riproposto qui sotto. |
 | `status` | vedi 3.4 |
-| `order_done` | Fatto: l'ordine per <cliente> è concluso. Bozze da vedere: N. · Non riuscito: <errore breve>. + Apri in Live |
+| `order_done` | Ordine concluso per <cliente>. Bozze da vedere: N. · Non riuscito: <errore breve>. + Apri in Live |
 | `agent_message` | <Eroe> chiede: <testo> · <Eroe> segnala un problema: <testo> (+ Apri in Live) |
 | `draft_ready` | Bozza pronta: <titolo> (<Eroe>). [Apri nell'app] [Approva] [Rifiuta] · per spese e pubblicazioni: "Si approva solo nell'app." |
 | `draft_confirm` | Sicuro di approvare «<titolo>»? [Sì, approva] [Annulla] · Perché rifiuti «<titolo>»? Rispondi a questo messaggio con il motivo. [Annulla] |

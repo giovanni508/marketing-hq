@@ -8,7 +8,13 @@ export interface HumanEvent {
   text: string;
   /** Testo tecnico da mostrare solo a richiesta. */
   details?: string;
+  /** 'warn': da mostrare in colore di avviso, con icona. */
+  tone?: 'warn';
+  /** Riga in più, visibile (non nei Dettagli), per esempio ciò che l'agente ha scritto sull'avvertenza. */
+  note?: string;
 }
+
+const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
 
 const num1 = (n: number) => n.toFixed(1).replace('.', ',');
 const criterion = (id: string) => id.replace(/[-_]+/g, ' ');
@@ -68,9 +74,15 @@ export function humanizeLog(message: string, data?: unknown): HumanEvent | null 
     if (type === 'prompt_injection')
       return {
         text: `Attenzione: ${WARNING_SUBJECT(src)} conteneva istruzioni nascoste, ignorate.`,
+        tone: 'warn',
+        ...(detail?.trim() ? { note: clip(detail.trim().replace(/\s+/g, ' '), 200) } : {}),
         details: message,
       };
-    return { text: `Attenzione: ${detail?.trim() || 'qualcosa nei dati va controllato.'}`, details: message };
+    return {
+      text: `Attenzione: ${clip(detail?.trim() || 'qualcosa nei dati va controllato.', 200)}`,
+      tone: 'warn',
+      details: message,
+    };
   }
   if (/^Chat: messaggio \d+ scartato perch[eé] copia un testo esterno/.test(message))
     return { text: 'Un messaggio di chat è stato tolto perché copiava un testo esterno.', details: message };
@@ -93,11 +105,9 @@ export function humanizeTool(
   data?: unknown,
 ): HumanEvent | null {
   if (kind === 'tool_use') {
-    const details =
-      data && typeof data === 'object' && Object.keys(data).length
-        ? JSON.stringify(data, null, 2)
-        : undefined;
-    return { text: `Uso lo strumento ${message}`, ...(details ? { details } : {}) };
+    // l'input dello strumento (percorsi del computer, URL, dati dei contatti, id interni) non si mostra: lo vedrebbero anche i Viewer
+    void data;
+    return { text: `Uso lo strumento ${message}` };
   }
   const t = message.trim();
   if (t.startsWith('errore')) return { text: 'Lo strumento ha risposto con un errore.', details: message };

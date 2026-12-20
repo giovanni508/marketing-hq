@@ -1,6 +1,12 @@
 'use client';
 
-import { AGENT_CATALOG, CHAT_PERSON_TEXT_MAX } from '@hq/core/browser';
+import {
+  AGENT_CATALOG,
+  CHAT_PERSON_TEXT_MAX,
+  type MentionDirectory,
+  mentionDirectoryOf,
+  parseMentions,
+} from '@hq/core/browser';
 import { AgentAvatar, cn, PersonAvatar } from '@hq/ui';
 import { PaperPlaneRight } from '@phosphor-icons/react';
 import { type KeyboardEvent, useId, useMemo, useRef, useState } from 'react';
@@ -64,19 +70,24 @@ export function activeMention(value: string, caret: number): { from: number; que
 }
 
 /**
- * Le `@parola` che non corrispondono a nessuna persona né agente del workspace. Quella che si sta ancora scrivendo
- * (sul cursore) conta solo se nessuno inizia così; le altre devono essere un nome intero.
+ * Le `@parola` che non corrispondono a nessuna persona né agente. Le parole finite si risolvono con lo stesso codice
+ * del server (nome intero, email prima della @, slug, nome dell'agente, taglio all'apostrofo); quella che si sta ancora
+ * scrivendo (sul cursore) conta solo se nessuno inizia così.
  */
-export function unknownMentions(value: string, caret: number, all: readonly Mentionable[]): string[] {
+const MENTION_TOKEN = /(?<![\p{L}\p{N}_.@])@([\p{L}\p{N}](?:[\p{L}\p{N}_.'\u2019-]*[\p{L}\p{N}])?)/gu;
+export function unknownMentions(
+  value: string,
+  caret: number,
+  all: readonly Mentionable[],
+  dir: MentionDirectory,
+): string[] {
   const out: string[] = [];
-  const re = /(?:^|[\s(])@([\p{L}\p{N}_.'\u2019-]+)/gu;
-  for (const m of value.matchAll(re)) {
-    const word = (m[1] ?? '').replace(/[.'\u2019-]+$/u, '');
-    if (!word) continue;
+  for (const m of value.matchAll(MENTION_TOKEN)) {
+    const word = m[1] ?? '';
     const end = (m.index ?? 0) + m[0].length;
-    const typing = end === caret;
-    const q = fold(word);
-    const known = all.some((o) => (typing ? fold(o.token).startsWith(q) : fold(o.token) === q));
+    const known =
+      parseMentions(m[0], dir).length > 0 ||
+      (end === caret && all.some((o) => fold(o.token).startsWith(fold(word))));
     if (!known && !out.includes(word)) out.push(word);
   }
   return out;
@@ -94,7 +105,7 @@ export function Composer({
   onSend,
 }: {
   channelLabel: string;
-  people: { displayName: string }[];
+  people: { displayName: string; userId?: string; email?: string | null }[];
   disabled?: boolean;
   sending?: boolean;
   onSend: (text: string) => Promise<boolean>;
@@ -118,7 +129,11 @@ export function Composer({
       .slice(0, 6);
   }, [all, cur]);
   const open = options.length > 0;
-  const unknown = useMemo(() => unknownMentions(value, caret, all), [value, caret, all]);
+  const dir = useMemo(
+    () => mentionDirectoryOf(people.map((p) => ({ userId: p.userId ?? p.displayName, ...p }))),
+    [people],
+  );
+  const unknown = useMemo(() => unknownMentions(value, caret, all, dir), [value, caret, all, dir]);
   const idx = Math.min(active, Math.max(0, options.length - 1));
 
   const pick = (o: Mentionable) => {

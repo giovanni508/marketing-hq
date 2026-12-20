@@ -29,7 +29,8 @@ export function ChatList({
       setErr('Dai un nome al gruppo.');
       return;
     }
-    // due gruppi con lo stesso nome nell'elenco non si distinguono: meglio dirlo prima
+    // due gruppi con lo stesso nome nell'elenco non si distinguono: meglio dirlo prima. Solo nella demo (telefono
+    // simulato): il bot vero non cambia, Telegram stesso ammette gruppi con lo stesso nome
     const same = (t: string) => t.trim().toLocaleLowerCase('it') === title.trim().toLocaleLowerCase('it');
     if (chats.some((c) => c.type !== 'private' && same(c.title))) {
       setErr('Esiste già un gruppo con questo nome: scegline un altro, così li distingui.');
