@@ -9,8 +9,11 @@ export interface ProdConfig {
   url: string;
   /** Chiave pubblica (`sb_publishable_…` o la vecchia `anon`). */
   anonKey: string;
-  /** Indirizzo dell'app (`HQ_APP_URL`), senza barra finale; null = quello della richiesta. */
-  appUrl: string | null;
+  /**
+   * Indirizzo pubblico dell'app (`HQ_APP_URL`), senza barra finale. OBBLIGATORIO: gli indirizzi dei link di accesso non si
+   * costruiscono dalla richiesta (l'intestazione Host la può scegliere chi chiama).
+   */
+  appUrl: string;
 }
 
 export type ProdConfigResult = { ok: true; config: ProdConfig } | { ok: false; message: string };
@@ -48,17 +51,21 @@ export function prodConfigFromEnv(env: Record<string, string | undefined> = proc
         'La chiave configurata è la service role: non va mai su Vercel. Usa la chiave pubblica (publishable).',
     };
   }
-  let appUrl: string | null = null;
   const raw = env.HQ_APP_URL?.trim();
-  if (raw) {
-    try {
-      const a = new URL(raw);
-      if (a.protocol !== 'https:' && !(a.protocol === 'http:' && isLocalHost(a.hostname)))
-        return { ok: false, message: 'HQ_APP_URL deve iniziare con https://.' };
-      appUrl = a.origin;
-    } catch {
-      return { ok: false, message: 'HQ_APP_URL non è un indirizzo valido.' };
-    }
+  if (!raw)
+    return {
+      ok: false,
+      message:
+        'Configurazione incompleta: manca HQ_APP_URL, l’indirizzo pubblico dell’app (ad esempio https://hq.tuodominio.it). Senza, i link di accesso non possono essere costruiti in modo sicuro.',
+    };
+  let appUrl: string;
+  try {
+    const a = new URL(raw);
+    if (a.protocol !== 'https:' && !(a.protocol === 'http:' && isLocalHost(a.hostname)))
+      return { ok: false, message: 'HQ_APP_URL deve iniziare con https://.' };
+    appUrl = a.origin;
+  } catch {
+    return { ok: false, message: 'HQ_APP_URL non è un indirizzo valido.' };
   }
   return { ok: true, config: { url: parsed.origin, anonKey, appUrl } };
 }

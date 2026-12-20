@@ -55,6 +55,7 @@ import {
   type NewClientForm,
   type Order,
   type OrderReply,
+  type PendingInvite,
   type PlatformAuditEntry,
   type RunView,
   type Session,
@@ -348,6 +349,15 @@ export class BackendDataSource implements DataSource {
   listSuspendedAgencies(): Promise<SuspendedAgency[]> {
     return this.rpc('listSuspendedAgencies');
   }
+  listMyInvites(): Promise<PendingInvite[]> {
+    return this.rpc('listMyInvites');
+  }
+  acceptInvite(inviteId: Id): Promise<void> {
+    return this.rpc('acceptInvite', inviteId);
+  }
+  declineInvite(inviteId: Id): Promise<void> {
+    return this.rpc('declineInvite', inviteId);
+  }
   createWorkspace(input: NewWorkspaceInput): Promise<Workspace> {
     return this.rpc('createWorkspace', input);
   }
@@ -546,14 +556,25 @@ export class BackendDataSource implements DataSource {
     const problem = checkImportFiles(files);
     if (problem) throw new DataError('invalid', problem);
     const names = storageSafeNames(files.map((f) => f.name));
-    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
     let target: StorageTarget | null = null;
-    if (supabaseUrl && anonKey) {
-      const res = await fetch('/api/hq/realtime-token', { credentials: 'same-origin' }).catch(() => null);
-      const tok = res?.ok ? ((await res.json()) as { accessToken?: string }) : null;
-      if (!tok?.accessToken) throw new DataError('forbidden', 'Sessione scaduta: accedi di nuovo e riprova.');
-      target = { supabaseUrl, anonKey, accessToken: tok.accessToken, workspaceId: ws, importId };
+    if (this.supabase) {
+      // la route risponde `{ result: { accessToken, expiresAt } }` (come tutte le altre), non il token a nudo
+      const res = await fetch('/api/hq/realtime-token', {
+        credentials: 'same-origin',
+        cache: 'no-store',
+      }).catch(() => null);
+      const body = res?.ok
+        ? ((await res.json().catch(() => null)) as { result?: { accessToken?: string } } | null)
+        : null;
+      const accessToken = body?.result?.accessToken;
+      if (!accessToken) throw new DataError('forbidden', 'Sessione scaduta: accedi di nuovo e riprova.');
+      target = {
+        supabaseUrl: this.supabase.url,
+        anonKey: this.supabase.anonKey,
+        accessToken,
+        workspaceId: ws,
+        importId,
+      };
     }
     for (const [i, f] of files.entries()) {
       const name = names[i] as string;

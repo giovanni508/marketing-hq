@@ -78,8 +78,9 @@ insert into supabase_migrations.schema_migrations (version, name) values (${lit(
   const tail = `
 commit;
 
--- Dopo il primo caricamento, una sola volta, con la TUA email (quella con cui entrerai nell'app):
---   insert into private.workspace_founders (email) values ('la-tua-email@esempio.it');
+-- Dopo il primo accesso all'app, una sola volta, con la TUA email (quella con cui sei entrato): ti rende super admin
+-- della piattaforma (crei e sospendi le agenzie). Si fa solo da qui, mai dall'app.
+--   insert into private.platform_admins (user_id) select id from auth.users where email = 'la-tua-email@esempio.it';
 `;
   return { sql: head + body + tail, included: included.map((m) => m.name) };
 }

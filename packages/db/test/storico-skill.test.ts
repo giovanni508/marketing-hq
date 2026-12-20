@@ -176,6 +176,8 @@ describe('import dello storico', () => {
       title: 'Documenti',
       sources: [{ kind: 'drive', folderId: DRIVE_ROOT }],
     });
+    // il computer ha preso il job (lease valido): l'import è davvero in corso
+    expect((await capo().jobs.claim(PC_CAPO, ['claude', 'google-drive']))?.id).toBe(imp.jobId);
     await capo().imports.report(imp.id, { status: 'running', phase: 'collecting' });
     const asked = await manager().imports.cancel(imp.id);
     expect(asked.status).toBe('running');
@@ -236,11 +238,15 @@ describe('inventario dei computer (sezione Skill)', () => {
     mcpServers: [{ name: 'claude.ai Dropbox', connectorId: 'dropbox', status: 'connected' as const }],
   };
 
-  it('ognuno riporta il proprio computer, tutti i membri leggono', async () => {
+  it('ognuno riporta il proprio computer; lo legge intero solo lui e il Capo', async () => {
     const saved = await manager().inventory.report(inventory);
     expect(saved).toMatchObject({ deviceId: PC_SOCIO, userId: U.socio, workspaceId: SP });
     expect(DeviceInventory.parse(saved).skills).toHaveLength(2);
-    expect((await viewer().inventory.list(SP)).map((i) => i.deviceId)).toContain(PC_SOCIO);
+    // la riga completa la leggono il proprietario e il Capo (decisione 319); Viewer e colleghi no
+    expect((await manager().inventory.list(SP)).map((i) => i.deviceId)).toContain(PC_SOCIO);
+    expect((await capo().inventory.list(SP)).map((i) => i.deviceId)).toContain(PC_SOCIO);
+    expect(await viewer().inventory.list(SP)).toEqual([]);
+    expect(await operatore().inventory.list(SP)).toEqual([]);
     expect(await errorOf(capo().inventory.report({ ...inventory }))).toMatch(
       /solo il proprio computer|row-level/,
     );

@@ -100,6 +100,13 @@ describe('SupabaseServiceRuntime (una per richiesta, come la persona)', () => {
       rootFolderId: 'abcdefghij1',
       userId: U.giovanni,
     };
+    // senza radice Drive agganciata la RPC rifiuta (il payload nasce dal DB, non da chi chiama)
+    await expect(rt.driveStructure(input)).rejects.toThrow(/cartella Drive collegata/);
+    await sim.db.pg.query(
+      `insert into public.drive_folders (workspace_id, client_id, drive_folder_id, logical_path, url, is_root)
+       values ($1, $2, 'abcdefghij1', '', 'https://drive.google.com/drive/folders/abcdefghij1', true)`,
+      [WS, PILOT_CLIENT_ID],
+    );
     const a = await rt.driveStructure(input);
     const b = await rt.driveStructure(input);
     expect(a.mode).toBe('queued');
@@ -109,6 +116,21 @@ describe('SupabaseServiceRuntime (una per richiesta, come la persona)', () => {
       [PILOT_CLIENT_ID],
     );
     expect(q.rows).toEqual([{ required_capabilities: ['google-drive'] }]);
+    // e il job porta chi l'ha chiesto (created_by), non un autore vuoto
+    const by = await sim.db.pg.query(
+      `select created_by, source from public.job_queue where kind = 'drive_sync'`,
+    );
+    expect(by.rows).toEqual([{ created_by: U.giovanni, source: 'manual' }]);
+    // inserire un drive_sync a mano dal client non si può più
+    await expect(
+      make(U.giovanni).gateway(U.giovanni).insert('job_queue', {
+        workspace_id: WS,
+        client_id: PILOT_CLIENT_ID,
+        kind: 'drive_sync',
+        source: 'schedule',
+        payload: {},
+      }),
+    ).rejects.toThrow(/row-level security/);
   });
 
   it('stopRun annulla il job della run (il computer lo vede con heartbeat_jobs); già concluso = false', async () => {
@@ -163,5 +185,12 @@ describe('SupabaseServiceRuntime (una per richiesta, come la persona)', () => {
         HQ_APP_URL: 'http://hq.example.app',
       }).ok,
     ).toBe(false);
+    // HQ_APP_URL è obbligatorio (decisione 322): niente indirizzi costruiti dalla richiesta
+    const senza = prodConfigFromEnv({
+      NEXT_PUBLIC_SUPABASE_URL: FAKE_URL,
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: FAKE_ANON,
+    });
+    expect(senza).toMatchObject({ ok: false });
+    expect(senza.ok === false && senza.message).toMatch(/manca HQ_APP_URL/);
   });
 });

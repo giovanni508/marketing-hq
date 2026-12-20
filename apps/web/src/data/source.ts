@@ -42,6 +42,7 @@ import type {
   NewClientForm,
   Order,
   OrderReply,
+  PendingInvite,
   PlatformAuditEntry,
   RunEvent,
   RunView,
@@ -107,6 +108,15 @@ export interface DataSource {
   listMemberships(): Promise<WorkspaceMembership[]>;
   /** Le mie agenzie sospese, con il motivo (non compaiono in `listMemberships`). */
   listSuspendedAgencies(): Promise<SuspendedAgency[]>;
+  /**
+   * Inviti in attesa per la mia email (decisione 311): non si entra in un'agenzia da soli, si accetta o si rifiuta uno
+   * per volta. Solo nome dell'agenzia, ruolo, chi invita e scadenza.
+   */
+  listMyInvites(): Promise<PendingInvite[]>;
+  /** Accetta UN invito (solo se è per la mia email, non scaduto e l'agenzia è attiva): diventa membro. */
+  acceptInvite(inviteId: Id): Promise<void>;
+  /** Rifiuta un invito: sparisce. */
+  declineInvite(inviteId: Id): Promise<void>;
 
   // Agenzie: solo il super admin di piattaforma (`Session.platformAdmin`); dati di servizio, mai dati di lavoro
   listAgencies(): Promise<AgencySummary[]>;

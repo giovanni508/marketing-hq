@@ -79,6 +79,21 @@ export interface SuspendedAgency {
   reason: string | null;
 }
 
+/**
+ * Invito in attesa per la mia email (decisione 311): si vede solo quanto serve a decidere, nessun dato di lavoro. Non si
+ * entra in un'agenzia finché non si accetta.
+ */
+export interface PendingInvite {
+  id: Id;
+  workspaceId: Id;
+  workspaceName: string;
+  role: MemberRole;
+  /** Chi ha invitato (nome nel team, o "Il gestore della piattaforma"). */
+  invitedByName: string | null;
+  createdAt: string;
+  expiresAt: string;
+}
+
 /** Esito dell'accesso: sessione subito (demo), link mandato via email, oppure vai a Google. */
 export type SignInResult =
   { kind: 'session'; session: Session } | { kind: 'email_sent' } | { kind: 'redirect'; url: string };
@@ -669,6 +684,12 @@ export interface SkillComputerView {
   online: boolean;
   /** Ultimo inventario riportato; `null` = il computer non l'ha ancora riportato. */
   inventory: import('@hq/core/browser').DeviceInventory | null;
+  /**
+   * Vista ridotta (decisione 319): l'inventario completo lo leggono solo il proprietario del computer e il Capo. Per
+   * gli altri `inventory` ha solo skill e connettori dichiarati dai manifest degli agenti, e qui c'è il NUMERO del
+   * resto ("altri N"). `null` = si vede tutto.
+   */
+  hidden?: { skills: number; plugins: number; mcpServers: number } | null;
 }
 
 export interface SkillsSnapshot {

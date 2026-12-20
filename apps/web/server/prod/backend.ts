@@ -37,7 +37,8 @@ function setup(
   return { auth: new RequestAuth(req, parsed.config, deps), config: parsed.config, deps };
 }
 
-const baseOf = (req: Request, config: ProdConfig): string => config.appUrl ?? new URL(req.url).origin;
+/** Indirizzi dei link di accesso: sempre `HQ_APP_URL` (obbligatorio in produzione), mai la richiesta. */
+const baseOf = (config: ProdConfig): string => config.appUrl;
 
 function redirect(auth: RequestAuth, to: string, status = 303): Response {
   return auth.seal(new Response(null, { status, headers: { location: to, 'cache-control': 'no-store' } }));
@@ -130,7 +131,7 @@ export async function handleAuthEmail(req: Request, ctx: ProdContext = {}): Prom
     );
   const { error } = await auth.client.auth.signInWithOtp({
     email,
-    options: { emailRedirectTo: `${baseOf(req, config)}/auth/confirm`, shouldCreateUser: true },
+    options: { emailRedirectTo: `${baseOf(config)}/auth/confirm`, shouldCreateUser: true },
   });
   if (error) {
     const limited = error.status === 429 || /rate.?limit/i.test(`${error.code ?? ''} ${error.message}`);
@@ -152,7 +153,18 @@ export async function handleAuthEmail(req: Request, ctx: ProdContext = {}): Prom
   return auth.seal(json({ result: { sent: true } }));
 }
 
-/** `GET /auth/confirm?token_hash=…&type=email` — verifica il link ricevuto via email, poi `/workspace`. */
+const escapeHtml = (v: string): string =>
+  v.replace(
+    /[&<>"']/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] as string,
+  );
+
+/**
+ * `GET /auth/confirm?token_hash=…&type=email[&email=…]` — NON apre la sessione: mostra una pagina con un solo pulsante
+ * (decisione 323). Un link di accesso aperto "da solo" (scanner della posta, anteprime, una pagina dell'attaccante che
+ * porta la vittima su un link dell'attaccante) farebbe entrare la persona nell'account di un altro (login CSRF). Con il
+ * clic e il controllo di origine sul POST, la persona vede con quale email sta entrando e decide.
+ */
 export async function handleAuthConfirm(req: Request, ctx: ProdContext = {}): Promise<Response> {
   const s = setup(req, ctx);
   if (s instanceof Response) return redirectToLogin(req, 'configurazione');
@@ -160,6 +172,57 @@ export async function handleAuthConfirm(req: Request, ctx: ProdContext = {}): Pr
   const q = new URL(req.url).searchParams;
   const tokenHash = q.get('token_hash');
   const type = q.get('type');
+  if (!tokenHash || (type !== 'email' && type !== 'magiclink'))
+    return redirect(auth, loginError('link_non_valido'));
+  const rawEmail = (q.get('email') ?? '').trim().toLowerCase();
+  // l'email nel link serve solo a farla vedere (la verifica dice poi chi è davvero): se non sembra un indirizzo, non si mostra
+  const email = rawEmail.length <= 254 && EMAIL.test(rawEmail) ? rawEmail : null;
+  const who = email ? `<strong>${escapeHtml(email)}</strong>` : 'l’indirizzo a cui hai ricevuto il link';
+  const html = `<!doctype html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex"><title>Entra in HQ Lab</title>
+<style>body{font-family:system-ui,sans-serif;background:#0d1117;color:#e6edf3;display:grid;place-items:center;min-height:100vh;margin:0}
+main{max-width:26rem;padding:2rem}h1{font-size:1.6rem;margin:0 0 .75rem}p{line-height:1.5;color:#9fb0c3}
+button{margin-top:1rem;width:100%;padding:.8rem 1rem;font-size:1rem;font-weight:600;border:2px solid #000;border-radius:6px;background:#f1b855;color:#1a1200;cursor:pointer}</style></head>
+<body><main><h1>Entra in HQ Lab</h1>
+<p>Stai per entrare con ${who}.</p>
+<p>Se non hai chiesto tu questo accesso, chiudi questa pagina: non succede nulla.</p>
+<form method="post" action="/auth/confirm">
+<input type="hidden" name="token_hash" value="${escapeHtml(tokenHash)}"><input type="hidden" name="type" value="${escapeHtml(type)}">
+<button type="submit">Entra</button></form></main></body></html>`;
+  return new Response(html, {
+    status: 200,
+    headers: {
+      'content-type': 'text/html; charset=utf-8',
+      'cache-control': 'no-store',
+      'referrer-policy': 'no-referrer',
+      'x-frame-options': 'DENY',
+      'content-security-policy':
+        "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'",
+    },
+  });
+}
+
+/** `POST /auth/confirm` — il clic sul pulsante: verifica il link e apre la sessione, poi `/workspace`. Solo dalla stessa origine. */
+export async function handleAuthConfirmPost(req: Request, ctx: ProdContext = {}): Promise<Response> {
+  const s = setup(req, ctx);
+  if (s instanceof Response) return redirectToLogin(req, 'configurazione');
+  const { auth } = s;
+  // il modulo parte sempre dalla nostra pagina: l'origine deve esserci ed essere la nostra (niente POST da altri siti)
+  const sameSite = req.headers.get('sec-fetch-site');
+  if (foreignOrigin(req) || (!req.headers.get('origin') && sameSite !== 'same-origin'))
+    return json({ error: { code: 'forbidden', message: 'origine non ammessa' } }, { status: 403 });
+  let tokenHash: string | null = null;
+  let type: string | null = null;
+  try {
+    const form = await req.formData();
+    const t = form.get('token_hash');
+    const k = form.get('type');
+    tokenHash = typeof t === 'string' ? t : null;
+    type = typeof k === 'string' ? k : null;
+  } catch {
+    /* corpo non valido: link non valido */
+  }
   if (!tokenHash || (type !== 'email' && type !== 'magiclink'))
     return redirect(auth, loginError('link_non_valido'));
   const { error } = await auth.client.auth.verifyOtp({ type, token_hash: tokenHash });
@@ -178,7 +241,7 @@ export async function handleAuthGoogle(req: Request, ctx: ProdContext = {}): Pro
   const { auth, config } = s;
   const { data, error } = await auth.client.auth.signInWithOAuth({
     provider: 'google',
-    options: { redirectTo: `${baseOf(req, config)}/auth/callback`, skipBrowserRedirect: true },
+    options: { redirectTo: `${baseOf(config)}/auth/callback`, skipBrowserRedirect: true },
   });
   if (error || !data?.url) return redirect(auth, loginError('accesso_negato'));
   return redirect(auth, data.url, 302);

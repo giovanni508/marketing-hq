@@ -88,5 +88,9 @@ export function purgeWarning(sources: ClientImport['sources']): string {
     sources.some((s) => s.kind === 'drive') ? 'i file della cartella Drive' : null,
     sources.some((s) => s.kind === 'dropbox') ? 'i file della cartella Dropbox' : null,
   ].filter(Boolean);
-  return `Toglie da HQ tutte le voci di memoria nate da questo import e i nomi dei file. Restano dove sono ${where.join(', ')}: li cancella chi gestisce quelle cartelle.`;
+  const summary =
+    sources.length > 0
+      ? ' Il riepilogo che HQ ha scritto su Drive (file «_riepilogo…», cartella 01_Materiali cliente/Storico) resta lì: eliminalo da Drive se non serve.'
+      : '';
+  return `Toglie da HQ tutte le voci di memoria nate da questo import, la bozza di riepilogo in Approvazioni e i nomi dei file. Restano dove sono ${where.join(', ')}: li cancella chi gestisce quelle cartelle.${summary}`;
 }

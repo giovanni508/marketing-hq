@@ -210,24 +210,18 @@ describe('computer con più agenzie', () => {
 
   it('drive_sync ensure_structure: crea le sottocartelle e le registra; un cliente dell’altra agenzia è rifiutato', async () => {
     const g = root.asUser(U.giovanni);
-    const ok = (await g.jobs.enqueue(
-      jobBase(A, {
-        kind: 'drive_sync',
-        clientId: clientA,
-        payload: { action: 'ensure_structure', clientId: clientA },
-        requiredCapabilities: [],
-        dedupeKey: 'ds-ok',
-      }),
-    )) as Job;
-    const bad = (await g.jobs.enqueue(
-      jobBase(A, {
-        kind: 'drive_sync',
-        clientId: null,
-        payload: { action: 'ensure_structure', clientId: clientB },
-        dedupeKey: 'ds-bad',
-        maxAttempts: 1,
-      }),
-    )) as Job;
+    // `drive_sync` non si inserisce più dal client (decisione 313: solo `enqueue_drive_sync`): qui si inseriscono come
+    // farebbe il ruolo di servizio, per provare che il computer rifiuta comunque un payload di un'altra agenzia
+    const rawJob = async (clientId: string | null, payload: object, dedupeKey: string, maxAttempts = 3) =>
+      (
+        await root.db.pg.query<{ id: string }>(
+          `insert into public.job_queue (workspace_id, client_id, kind, source, payload, required_capabilities, dedupe_key, max_attempts, created_by)
+           values ($1, $2, 'drive_sync', 'manual', $3::jsonb, '{}', $4, $5, $6) returning id`,
+          [A, clientId, JSON.stringify(payload), dedupeKey, maxAttempts, U.giovanni],
+        )
+      ).rows[0] as { id: string };
+    const ok = await rawJob(clientA, { action: 'ensure_structure', clientId: clientA }, 'ds-ok');
+    const bad = await rawJob(null, { action: 'ensure_structure', clientId: clientB }, 'ds-bad', 1);
     const { computer } = makeComputer(g, U.giovanni);
     await computer.start({ startWorkers: false });
     try {

@@ -123,12 +123,27 @@ export class SupabaseRealtime {
         }, COALESCE_MS);
       };
       let ch = client.channel(`hq-db:${workspaceId}:${topic}`);
-      for (const table of tablesForTopic(topic))
+      for (const table of tablesForTopic(topic)) {
+        for (const event of ['INSERT', 'UPDATE'] as const)
+          ch = ch.on(
+            'postgres_changes',
+            { event, schema: 'public', table, filter: `workspace_id=eq.${workspaceId}` },
+            fire,
+          );
+        // Gli eventi DELETE di postgres_changes NON passano dalle RLS e non si possono filtrare per workspace (la riga
+        // cancellata porta solo la chiave): arrivano anche le cancellazioni di altre agenzie. Non si usano come dato
+        // (né id né contenuto vengono letti o salvati); se la riga dichiara un altro workspace si ignora, altrimenti si
+        // ricarica soltanto (la ricarica passa dalle RLS) (decisione 325).
         ch = ch.on(
           'postgres_changes',
-          { event: '*', schema: 'public', table, filter: `workspace_id=eq.${workspaceId}` },
-          fire,
+          { event: 'DELETE', schema: 'public', table },
+          (payload: { old?: { workspace_id?: unknown } }) => {
+            const ws = payload?.old?.workspace_id;
+            if (typeof ws === 'string' && ws !== workspaceId) return;
+            fire();
+          },
         );
+      }
       let first = true;
       ch.subscribe((status) => {
         if (status !== 'SUBSCRIBED') return;

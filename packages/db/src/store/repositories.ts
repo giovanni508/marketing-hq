@@ -182,9 +182,13 @@ function workspaces(g: Gateway): WorkspaceRepository {
       const n = await g.delete('workspace_invites', [f.eq('id', inviteId), f.isNull('accepted_at')]);
       if (n === 0) throw new HqStoreError('invito non trovato o già accettato (o permesso negato)', '42501');
     },
+    /**
+     * @deprecated Dall'accettazione esplicita (decisione 311) nessuno entra in un'agenzia da solo: la vecchia RPC non
+     * esiste più e qui non c'è nulla da accettare. Si accetta UN invito con `accept_workspace_invite(id)` (il servizio
+     * web lo chiama dal gateway). Resta nel contratto `WorkspaceRepository` finché l'architetto non lo toglie.
+     */
     async acceptMyInvites() {
-      const rows = (await g.rpc('accept_workspace_invites', {}, 'rows')) as Row[];
-      return rows.filter((r) => r.id != null).map(mapMember);
+      return [];
     },
   };
 }

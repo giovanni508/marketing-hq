@@ -3,7 +3,14 @@
 import type { MemberRole, Workspace } from '@hq/core/browser';
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useDataSource } from '@/data/provider';
-import type { Id, Session, SignInResult, SuspendedAgency, WorkspaceMembership } from '@/data/types';
+import type {
+  Id,
+  PendingInvite,
+  Session,
+  SignInResult,
+  SuspendedAgency,
+  WorkspaceMembership,
+} from '@/data/types';
 import { unsubscribeThisDevice } from '@/lib/push';
 
 interface AppState {
@@ -15,6 +22,10 @@ interface AppState {
   memberships: WorkspaceMembership[];
   /** Agenzie mie sospese dal gestore della piattaforma, con il motivo (non sono in `memberships`). */
   suspended: SuspendedAgency[];
+  /** Inviti in attesa per la mia email: non si entra in un'agenzia finché non si accetta (decisione 311). */
+  invites: PendingInvite[];
+  acceptInvite: (inviteId: Id) => Promise<void>;
+  declineInvite: (inviteId: Id) => Promise<void>;
   /** Come si entra: `demo` (persone finte) o `supabase` (Google e link via email). */
   authMode: 'demo' | 'supabase';
   workspaceId: Id | null;
@@ -59,6 +70,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [memberships, setMemberships] = useState<WorkspaceMembership[]>([]);
   const [suspended, setSuspended] = useState<SuspendedAgency[]>([]);
+  const [invites, setInvites] = useState<PendingInvite[]>([]);
   const [workspaceId, setWorkspaceId] = useState<Id | null>(null);
   const [clientId, setClientIdState] = useState<Id | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -70,15 +82,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (!s) {
         setMemberships([]);
         setSuspended([]);
+        setInvites([]);
         setWorkspaceId(null);
         return;
       }
-      const [ms, sus] = await Promise.all([
+      const [ms, sus, inv] = await Promise.all([
         ds.listMemberships(),
         ds.listSuspendedAgencies().catch(() => [] as SuspendedAgency[]),
+        ds.listMyInvites().catch(() => [] as PendingInvite[]),
       ]);
       setMemberships(ms);
       setSuspended(sus);
+      setInvites(inv);
       const saved = read(WS_KEY);
       const ws =
         ms.find((m) => m.workspace.id === saved)?.workspace.id ??
@@ -115,6 +130,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
       session,
       memberships,
       suspended,
+      invites,
+      acceptInvite: async (inviteId) => {
+        await ds.acceptInvite(inviteId);
+        // la nuova agenzia compare tra le mie: ricarico elenco e inviti (non si entra da sola nel workspace)
+        await load(session);
+      },
+      declineInvite: async (inviteId) => {
+        await ds.declineInvite(inviteId);
+        await load(session);
+      },
       authMode: ds.authMode,
       workspaceId,
       workspace: m?.workspace ?? null,
@@ -142,7 +167,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         await load(null);
       },
     };
-  }, [ready, loadError, session, memberships, suspended, workspaceId, clientId, ds, load]);
+  }, [ready, loadError, session, memberships, suspended, invites, workspaceId, clientId, ds, load]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

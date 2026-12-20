@@ -104,6 +104,7 @@ import {
   type NewClientForm,
   type Order,
   type OrderReply,
+  type PendingInvite,
   type PlatformAuditEntry,
   type RunView,
   type Session,
@@ -1124,6 +1125,66 @@ export class FixtureDataSource implements DataSource {
     return [];
   }
 
+  /** Inviti in attesa per la mia email nelle altre agenzie (decisione 311): non si entra da soli, si accetta o si rifiuta. */
+  private pendingInvitesForMe(): { ws: WsState; invite: InviteView }[] {
+    const me = this.me();
+    const now = this.now().getTime();
+    const out: { ws: WsState; invite: InviteView }[] = [];
+    for (const w of F.workspaces) {
+      const ws = this.ws(w.id);
+      if (this.member(ws, me.userId)) continue;
+      for (const invite of ws.invites)
+        if (invite.email === me.email.trim().toLowerCase() && new Date(invite.expiresAt).getTime() > now)
+          out.push({ ws, invite });
+    }
+    return out;
+  }
+  async listMyInvites(): Promise<PendingInvite[]> {
+    await this.io('memberships');
+    return this.pendingInvitesForMe().map(({ ws, invite }) => ({
+      id: invite.id,
+      workspaceId: ws.id,
+      workspaceName: F.workspaces.find((w) => w.id === ws.id)?.name ?? 'Agenzia',
+      role: invite.role,
+      invitedByName: invite.invitedByName,
+      createdAt: invite.createdAt,
+      expiresAt: invite.expiresAt,
+    }));
+  }
+  async acceptInvite(inviteId: Id): Promise<void> {
+    await sleep(200);
+    const found = this.pendingInvitesForMe().find((x) => x.invite.id === inviteId);
+    if (!found) throw new DataError('not_found', 'Invito non trovato o non più valido.');
+    const me = this.me();
+    const { ws, invite } = found;
+    ws.invites = ws.invites.filter((i) => i.id !== inviteId);
+    ws.members.push({
+      id: uuid(),
+      workspaceId: ws.id,
+      userId: me.userId,
+      role: invite.role,
+      displayName: invite.displayName ?? me.displayName,
+      email: me.email,
+      avatarColor: me.avatarColor ?? null,
+      createdAt: this.now().toISOString(),
+    });
+    this.pushActivity(ws, {
+      clientId: null,
+      actor: this.personActor(),
+      type: 'member.joined',
+      summary: `${me.displayName} è entrato nel workspace come ${invite.role}`,
+      subject: null,
+    });
+    this.emit(ws.id, 'settings', 'presence');
+  }
+  async declineInvite(inviteId: Id): Promise<void> {
+    await sleep(150);
+    const found = this.pendingInvitesForMe().find((x) => x.invite.id === inviteId);
+    if (!found) throw new DataError('not_found', 'Invito non trovato o non più valido.');
+    found.ws.invites = found.ws.invites.filter((i) => i.id !== inviteId);
+    this.emit(found.ws.id, 'settings');
+  }
+
   async signIn(input: { method: 'magic-link' | 'google'; email?: string }): Promise<SignInResult> {
     await sleep(700);
     const email = (input.email ?? '').trim().toLowerCase();
@@ -1163,9 +1224,9 @@ export class FixtureDataSource implements DataSource {
     await this.io('memberships');
     const me = this.me();
     return F.workspaces.flatMap((workspace) => {
-      const mine = F.members.find((m) => m.workspaceId === workspace.id && m.userId === me.userId);
-      if (!mine) return [];
       const s = this.ws(workspace.id);
+      const mine = this.member(s, me.userId);
+      if (!mine) return [];
       return [{ workspace, role: mine.role, memberCount: s.members.length, clientCount: s.clients.length }];
     });
   }
@@ -1276,7 +1337,7 @@ export class FixtureDataSource implements DataSource {
         : {
             email,
             emailSent: false,
-            text: `Ciao! Ti ho creato l'agenzia "${name}" su HQ Lab e ti ho invitato come Capo.\nApri l'app ed entra con questo indirizzo email (${email}): troverai la tua agenzia già pronta.`,
+            text: `Ciao! Ti ho creato l'agenzia "${name}" su HQ Lab e ti ho invitato come Capo.\nApri l'app ed entra con questo indirizzo email (${email}): troverai l'invito: premi «Accetta» e l'agenzia è tua.`,
           },
     };
   }
@@ -2880,7 +2941,10 @@ export class FixtureDataSource implements DataSource {
     const ws = this.ws(wsId);
     const nameOf = (id: Id) => ws.members.find((m) => m.userId === id)?.displayName ?? 'Sistema';
     const sim = this.now().getTime();
+    const meId = this.me().userId;
+    const seeAll = this.roleIn(ws) === 'capo';
     const computers: SkillComputerView[] = ws.devices.map((d, i) => ({
+      hidden: null,
       deviceId: d.id,
       deviceName: d.name,
       userId: d.userId,
@@ -2933,6 +2997,20 @@ export class FixtureDataSource implements DataSource {
     }));
     const giovanni = AGENT_CATALOG.find((a) => a.slug === 'giovanni')?.name ?? 'Giovanni';
     const usedBy = { 'ghl-builder': [giovanni] };
+    // come in produzione (decisione 319): il computer di un collega lo vede per intero solo il Capo; gli altri solo
+    // ciò che i manifest dichiarano (skill `ghl-builder`, connettore `ghl`) e il numero del resto
+    for (const c of computers) {
+      const inv = c.inventory;
+      if (!inv || seeAll || c.userId === meId) continue;
+      const skills = inv.skills.filter((s) => s.name in usedBy);
+      const mcpServers = inv.mcpServers.filter((m) => m.connectorId === 'ghl');
+      c.hidden = {
+        skills: inv.skills.length - skills.length,
+        plugins: inv.plugins.length,
+        mcpServers: inv.mcpServers.length - mcpServers.length,
+      };
+      c.inventory = { ...inv, claudeVersion: null, skills, plugins: [], mcpServers };
+    }
     const missing = computers.some(
       (c) => c.online && c.inventory?.skills.some((s) => s.name === 'ghl-builder' && s.enabled),
     )
