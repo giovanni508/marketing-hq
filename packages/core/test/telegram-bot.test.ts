@@ -35,6 +35,7 @@ function setup(over: Parameters<typeof stubStore>[0] = {}) {
   const actions: TelegramPersonActions = {
     orderToFury: vi.fn(async () => ({ ok: true as const, jobId: 'j' })),
     decideDraft: vi.fn(async () => ({ ok: true as const })),
+    enableAgentForClient: vi.fn(async () => ({ ok: true as const })),
   };
   const bot = new TelegramBot({ store, api, audio, actions, appUrl: 'https://hq.example.test' });
   return { store, api, audio, actions, bot, up: new UpdateFactory() };
@@ -202,7 +203,7 @@ describe('cosa il bot ignora senza toccare il DB oltre all’idempotenza', () =>
       store,
       api: new FakeTelegramApi(),
       audio: new MemoryVoiceAudioStore(),
-      actions: { orderToFury: vi.fn(), decideDraft: vi.fn() },
+      actions: { orderToFury: vi.fn(), decideDraft: vi.fn(), enableAgentForClient: vi.fn() },
       onLog: (l) => lines.push(l),
     });
     const out = await bot.handleUpdate(

@@ -26,6 +26,8 @@ export interface TelegramDemoResult {
   /** Conversazione del gruppo, una riga per messaggio del bot. */
   group: string[];
   launchedBy: string | null;
+  /** Chi ha acceso Zeno dal gruppo ([Accendi Zeno] → Sì), come in app. */
+  zenoEnabledBy: string | null;
   draftStatus: string;
   decidedBy: string | null;
 }
@@ -33,7 +35,8 @@ export interface TelegramDemoResult {
 /**
  * Demo da terminale del bot Telegram (Fase 1, tutto finto: nessun bot vero, nessun token, nessuna rete):
  * collega persona → collega gruppo → vocale finto "prepara le risposte alle recensioni" → trascrizione dal "computer"
- * → Vai → stato in diretta → bozza → Approva (con seconda conferma).
+ * → Vai → Zeno spento per il cliente: "Non partito" → [Accendi Zeno] → Sì → di nuovo Vai → stato in diretta → bozza →
+ * Approva (con seconda conferma).
  */
 export async function runTelegramDemo(
   options: { log?: (line: string) => void } = {},
@@ -48,8 +51,20 @@ export async function runTelegramDemo(
     const botStore = createTelegramBotStore(new PgGateway(db, null));
     const repoFor = (userId: string) => createTelegramRepository(new PgGateway(db, userId));
     let launchedBy: string | null = null;
+    let zenoEnabledBy: string | null = null;
     const actions: TelegramPersonActions = {
       async orderToFury(userId, o) {
+        // come AgentLauncher: con Zeno spento per il cliente l'ordine non parte, e lo si dice
+        const on = await db.pg.query(
+          `select 1 from public.client_agents where client_id = $1 and agent_slug = 'nick-fury' and enabled`,
+          [o.clientId],
+        );
+        if (on.rows.length === 0)
+          return {
+            ok: false,
+            reason: 'Zeno (Nick Fury) è spento per questo cliente: accendilo dalla scheda cliente',
+            refusal: 'agent_off_for_client',
+          };
         // come lo farebbe AgentLauncher: un job accodato DALLA persona, con la chiave anti-doppione
         const r = await db.asUser(userId, (tx) =>
           tx.query<{ id: string }>(
@@ -64,6 +79,12 @@ export async function runTelegramDemo(
       },
       async decideDraft(userId, input) {
         await new PgliteDataStore(db, userId).drafts.decide(input.draftId, { status: 'approved' });
+        return { ok: true };
+      },
+      async enableAgentForClient(userId, input) {
+        // come `setClientAgent` dell'app: sessione della persona, RLS di `client_agents`
+        await new PgliteDataStore(db, userId).clients.setAgentEnabled(input.clientId, input.agentSlug, true);
+        zenoEnabledBy = userId;
         return { ok: true };
       },
     };
@@ -149,10 +170,32 @@ export async function runTelegramDemo(
     if (!proposal) throw new Error('la proposta non è arrivata');
     show('gruppo', GROUP.id);
 
-    log("\n4. Giovanni preme Vai: l'ordine parte COME lui, la diretta si apre");
+    log('\n4. Giovanni preme Vai, ma Zeno è spento per il cliente: "Non partito" con [Accendi Zeno]');
+    await db.pg.query(
+      `update public.client_agents set enabled = false where client_id = $1 and agent_slug = 'nick-fury'`,
+      [CLIENT],
+    );
     await press(proposal.messageId, 'Vai');
+    show('gruppo', GROUP.id);
 
-    log('\n5. Zeno lavora: una bozza di Kai e un messaggio in chat; la diretta si aggiorna');
+    log(
+      '\n5. Accendi Zeno → "Accendo Zeno per …?" → Sì (come Giovanni, come in app): l\'ordine torna con Vai',
+    );
+    await press(proposal.messageId, 'Accendi Zeno');
+    const ask = api
+      .messagesIn(GROUP.id)
+      .filter((m) => m.text.startsWith('Accendo Zeno'))
+      .at(-1);
+    if (!ask) throw new Error('manca la conferma di Accendi Zeno');
+    await press(ask.messageId, 'Sì');
+    const again = api.messagesIn(GROUP.id).at(-1);
+    if (!again?.text.startsWith('Ho capito')) throw new Error("l'ordine non è stato riproposto");
+    show('gruppo', GROUP.id);
+
+    log("\n6. Vai: l'ordine parte COME Giovanni, la diretta si apre");
+    await press(again.messageId, 'Vai');
+
+    log('\n7. Zeno lavora: una bozza di Kai e un messaggio in chat; la diretta si aggiorna');
     await db.pg.query(
       `update public.job_queue set status = 'running' where dedupe_key like 'telegram:order:%'`,
     );
@@ -173,7 +216,7 @@ export async function runTelegramDemo(
     );
     await drain();
 
-    log('\n6. Approva → "Sicuro?" → Sì, approva (decide Giovanni, come in app)');
+    log('\n8. Approva → "Sicuro?" → Sì, approva (decide Giovanni, come in app)');
     const ready = api.messagesIn(GROUP.id).find((m) => m.text.startsWith('Bozza pronta'));
     if (!ready) throw new Error('la bozza non è arrivata');
     await press(ready.messageId, 'Approva');
@@ -203,6 +246,7 @@ export async function runTelegramDemo(
     return {
       group: api.messagesIn(GROUP.id).map((m) => m.text),
       launchedBy,
+      zenoEnabledBy,
       draftStatus: d.status,
       decidedBy: d.decided_by,
     };

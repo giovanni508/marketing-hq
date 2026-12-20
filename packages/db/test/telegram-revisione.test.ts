@@ -136,6 +136,7 @@ describe('B1: la chiave del lancio non si può occupare', () => {
           ).rows[0]!.id,
         }),
         decideDraft: async () => ({ ok: true }),
+        enableAgentForClient: async () => ({ ok: true }),
       },
     });
     const m = w.api.lastIn(GROUP.id)!;
@@ -330,6 +331,7 @@ describe('update ripetibili, migrazioni e 403 dei topic', () => {
       actions: {
         orderToFury: async () => ({ ok: false, reason: 'x' }),
         decideDraft: async () => ({ ok: true }),
+        enableAgentForClient: async () => ({ ok: true }),
       },
     });
     const before = (await proposals()).length;

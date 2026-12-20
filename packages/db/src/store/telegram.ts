@@ -465,7 +465,16 @@ export function createTelegramBotStore(g: Gateway): TelegramBotStoreWithExtras {
             p_proposal_id: proposalId,
             p_job_id: 'jobId' in outcome ? outcome.jobId : null,
             p_error: 'error' in outcome ? outcome.error : null,
+            p_refusal: 'error' in outcome ? (outcome.refusal ?? null) : null,
           },
+          'row',
+        );
+        return parse(TelegramOrderProposal, asObject(r, 'proposta'));
+      },
+      async finishZenoEnable(token, outcome) {
+        const r = await rpc(
+          'finish_telegram_zeno_enable',
+          { p_token: token, p_error: 'error' in outcome ? outcome.error : null },
           'row',
         );
         return parse(TelegramOrderProposal, asObject(r, 'proposta'));

@@ -311,5 +311,13 @@ Prossimi miglioramenti proposti: unire le mesh degli eroi per materiale (vista d
 
 - ✅ Job scaduti per mancanza di computer idoneo: `expireUnclaimed` ora gira ogni minuto nel runtime simulato; riga in chat dal sistema, aggiornamento in tempo reale, push a chi lo aveva lanciato (o al Capo) con il tipo «problema», esito nel gruppo Telegram con la ragione (migrazione `20261220000100_telegram_job_scaduto.sql`). Chiude il limite noto delle decisioni 174–176.
 - ✅ «Accendi Zeno per <cliente>» nella casella ordini (solo Capo o Manager assegnato, con conferma, poi rimanda l'ordine). La regola di sicurezza non cambia.
-- 🔴 «Accendi Zeno» su Telegram: serve un nuovo tipo di azione, cioè una modifica ai contratti 1.6 (decisione 201, con la proposta per l'architetto).
+- ✅ «Accendi Zeno» su Telegram: fatto dall'architetto in `feat/telegram-accendi-zeno` (sezione sotto, decisioni 204–209).
 - ✅ Piano di Zeno nella demo (bozza `catena` con passi del catalogo, decidibile da Telegram con Approva/Rifiuta); vocale del telefono simulato che si svuota; menu «Telefono» solo con il backend simulato; «Apri in Live» come pulsante con `HQ_APP_URL` https pubblico (test di punta a punta).
+
+## [Accendi Zeno] su Telegram (2026-12-20, architetto, `feat/telegram-accendi-zeno`, decisioni 204–209)
+
+- ✅ Contratti **1.7.0** (aggiunte compatibili): tipi di pulsante `zeno_enable`, `zeno_enable_confirm`, `zeno_enable_cancel`; `TelegramLaunchRefusal`; avviso `zeno_only_managers`; intento `zeno_enable`; `TelegramPersonActions.enableAgentForClient` e `refusal` nel rifiuto di `orderToFury`; `TelegramBotStore.proposals.finishZenoEnable` e `refusal` in `finishLaunch`. Comunicato al team con il resoconto del branch.
+- ✅ Migrazione `20261220000200_telegram_accendi_zeno.sql`: `check` di `telegram_actions.kind` esteso (vincoli con nome), colonna `telegram_order_proposals.reoffers`, `finish_telegram_order_launch` con `p_refusal`, ramo `zeno_*` in `private.telegram_claim`, nuova `finish_telegram_zeno_enable` (solo ruolo di servizio), chiavi della coda per giro.
+- ✅ Bot: "Non partito" con [Accendi Zeno] quando Zeno è spento (e ci sono le condizioni), «Solo il Capo o il Manager del cliente» per gli altri, seconda conferma monouso [Sì] [No], accensione come la persona, la stessa proposta torna con [Vai] [Annulla] nuovi. Simulazione: `BackendService.enableZenoForTelegram` (stesso `setClientAgent` dell'app). Produzione: "fallo dall'app", come gli ordini.
+- ✅ Test: contratti e bot (core), DB (permessi di Operatore, Viewer, non collegato e Manager non assegnato; token monouso; gruppo scollegato; condizioni del pulsante; RPC solo di servizio; secondo fallimento dopo la riproposta), telefono simulato di punta a punta; la demo `pnpm --filter @hq/db demo:telegram` ora passa da Zeno spento → Accendi → Sì → Vai.
+- 🟡 Provato solo con i finti (nessun Telegram vero, nessun browser in questo branch).
