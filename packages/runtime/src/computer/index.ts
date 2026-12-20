@@ -44,6 +44,7 @@ export {
   type PurgeOptions,
   purgeClaudeRunHistory,
 } from './isolation.ts';
+export { openSystemUrl } from './open-url.ts';
 export {
   KeyringSecretStore,
   MACHINE_ACCOUNT,
@@ -53,3 +54,14 @@ export {
   type SecretStore,
   stableMachineId,
 } from './secrets.ts';
+export {
+  type ComputerPaths,
+  type ComputerService,
+  type ComputerServiceOptions,
+  type ComputerSupabaseClient,
+  createComputerService,
+  createComputerSupabaseClient,
+  type GoogleOauthClient,
+  googleOauthFromEnv,
+  repositoryPaths,
+} from './service.ts';
