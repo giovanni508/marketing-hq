@@ -56,7 +56,9 @@ export function buildCollegaScript(input: CollegaScriptInput): string {
 #   3. scarica HQ Lab da ${COLLEGA_REPO_URL} nella cartella hq-lab del tuo utente (o la aggiorna)
 #   4. scrive i valori PUBBLICI di collegamento in hq-lab\.env.local, lasciando le altre righe com'erano
 #   5. installa le dipendenze del computer di HQ Lab (pnpm install --frozen-lockfile)
-#   6. ti fa entrare con Google nel browser (pnpm hq:computer login)
+#   6. ti fa entrare con Google nel browser (pnpm hq:computer login) e, se il Capo ha configurato Google Drive per
+#      la tua agenzia, ti chiede se vuoi collegarlo adesso (il client Google lo chiede il computer a HQ: non e' in
+#      questo script)
 #   7. fa partire il computer all'accensione di Windows (collegamento in Esecuzione automatica, nascosto, con un
 #      registro in %LOCALAPPDATA%\hq-lab\computer.log) e lo avvia subito
 #
@@ -288,6 +290,40 @@ export function buildCollegaScript(input: CollegaScriptInput): string {
     }
     if ($code -ne 0) { Stop-Collega 'L''accesso non è andato a buon fine. Incolla di nuovo il comando per riprovare.' }
 
+    # Google Drive: il client Google dell'agenzia lo configura il Capo in HQ e lo chiede il computer (non e' in questo script)
+    Push-Location -LiteralPath $Repo
+    try {
+      $driveState = Get-NativeText 'node' @('packages/runtime/src/computer/cli.ts', 'drive', 'stato', '--per-script')
+    } finally {
+      Pop-Location
+    }
+    $driveLines = @($driveState.Text -split "\r?\n" | Where-Object { $_ -like 'hq-drive|*' })
+    if ($driveState.Code -ne 0 -or $driveLines.Count -eq 0) {
+      Write-Note 'Non riesco a controllare Google Drive adesso. Lo colleghi dopo con: pnpm hq:computer drive login --agenzia <agenzia> (dalla cartella hq-lab).'
+    }
+    foreach ($driveLine in $driveLines) {
+      $f = $driveLine.Trim().Split('|')
+      if ($f.Count -lt 5) { continue }
+      $driveSlug = $f[1]
+      $driveName = $f[2]
+      if ($driveSlug -notmatch '^[a-z0-9-]{1,60}$') { continue }
+      if ($f[4] -eq 'collegato') {
+        Write-Ok ('Google Drive di ' + $driveName + ' è già collegato.')
+      } elseif ($f[3] -ne 'si') {
+        Write-Note ('Google Drive di ' + $driveName + ': il Capo non l''ha ancora configurato (Impostazioni in HQ Lab). Quando lo ha fatto: pnpm hq:computer drive login --agenzia ' + $driveSlug)
+      } else {
+        $answer = Read-Host ('Collegare Google Drive per ' + $driveName + ' adesso? (S/N)')
+        if ($answer -match '^\s*[sSyY]') {
+          Write-Host '  Si apre il browser: scegli l''account Google di QUELL''agenzia.'
+          $driveCode = Invoke-Pnpm ('hq:computer drive login --agenzia ' + $driveSlug)
+          if ($driveCode -eq 0) { Write-Ok ('Google Drive collegato per ' + $driveName + '.') }
+          else { Write-Note ('Google Drive non è stato collegato. Riprova quando vuoi: pnpm hq:computer drive login --agenzia ' + $driveSlug) }
+        } else {
+          Write-Note ('Va bene. Quando vuoi: pnpm hq:computer drive login --agenzia ' + $driveSlug + ' (dalla cartella hq-lab).')
+        }
+      }
+    }
+
     # ---------------------------------------------------------------- 7. partenza automatica
     Write-Step '7/7  Partenza automatica del computer'
     $Data = Join-Path $env:LOCALAPPDATA 'hq-lab'
@@ -365,6 +401,7 @@ pause
     Write-Host ('  - HQ Lab è nella cartella ' + $Repo)
     Write-Host ('  - le impostazioni pubbliche sono in ' + (Join-Path $Repo '.env.local'))
     Write-Host '  - sei entrato con Google (la sessione sta nel portachiavi di Windows, non in un file)'
+    Write-Host '  - Google Drive si collega per agenzia, solo se il Capo lo ha configurato; i token restano nel portachiavi di Windows'
     Write-Host ('  - il computer parte da solo quando accendi Windows; il registro è ' + $LogPath)
     Write-Host ''
     Write-Host 'Come fermarlo o toglierlo:' -ForegroundColor Cyan

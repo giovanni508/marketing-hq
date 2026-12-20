@@ -25,7 +25,15 @@ import type {
 import type { ConnectorLight, Id, JsonObject, JsonValue, MemberRole, ModelTier } from './common.ts';
 import type { ConnectorStatus } from './connector.ts';
 import type { Draft, DraftStatus, Feedback } from './draft.ts';
-import type { DriveFileEntry, DriveFolder, DriveLink, FolderTemplate } from './drive.ts';
+import type {
+  DriveClientCredentials,
+  DriveClientInput,
+  DriveClientStatus,
+  DriveFileEntry,
+  DriveFolder,
+  DriveLink,
+  FolderTemplate,
+} from './drive.ts';
 import type { HqEvent, HqEventOf, HqEventType } from './events.ts';
 import type {
   ClientImport,
@@ -770,6 +778,8 @@ export interface DataStore {
   imports: ClientImportRepository;
   /** Inventario di Claude Code dei computer, per la sezione "Skill" (contratti 1.8). */
   inventory: DeviceInventoryRepository;
+  /** Client OAuth Google dell'agenzia per Drive (contratti 1.9). */
+  driveClients: DriveClientRepository;
 }
 
 /**
@@ -815,6 +825,21 @@ export interface ClientImportRepository {
       error?: string | null;
     },
   ): Promise<ClientImport>;
+}
+
+/**
+ * Client Google "App desktop" di un'agenzia (contratti 1.9, migrazione 20261220002000). Nessuna lettura diretta della
+ * tabella: tutto passa da RPC. Lo scrive solo il Capo; i valori interi li legge solo il computer di chi opera.
+ */
+export interface DriveClientRepository {
+  /** Tutti i membri: configurato sì/no e ID mascherato (il Capo anche l'ID intero, mai il secret). */
+  status(workspaceId: Id): Promise<DriveClientStatus>;
+  /** Solo il Capo (RPC `set_workspace_drive_client`): valida, salva e scrive nel registro. */
+  set(input: DriveClientInput): Promise<DriveClientStatus>;
+  /** Solo il Capo (RPC `clear_workspace_drive_client`). `true` se c'era qualcosa da togliere. */
+  clear(workspaceId: Id): Promise<boolean>;
+  /** Per il computer di chi opera, mai il Viewer (RPC `get_workspace_drive_client`); null se non configurato. */
+  credentials(workspaceId: Id): Promise<DriveClientCredentials | null>;
 }
 
 /** Sezione "Skill" (contratti 1.8): il runner scrive l'inventario del proprio computer, i membri lo leggono. */

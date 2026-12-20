@@ -11,8 +11,10 @@ import {
   ComputerConfigStore,
   createComputerService,
   createComputerSupabaseClient,
+  DRIVE_CLIENT_MISSING_MESSAGE,
   KeyringSecretStore,
   openSystemUrl,
+  resolveDriveClient,
 } from '@hq/runtime/computer';
 import {
   app,
@@ -149,7 +151,17 @@ async function main(): Promise<void> {
       },
       hasDriveToken: async (id) => (await driveTokens.load(id)) !== null,
       connectDrive: async (id, openUrl) => {
-        await connectGoogleAccount({ ...oauth(), tokenStore: driveTokens, account: id, openUrl });
+        // il client Google dell'agenzia (configurato dal Capo) vale più di quello della build: un token si rinnova solo
+        // con il client che l'ha emesso, quindi collegamento e uso devono scegliere nello stesso modo
+        const session = await auth.restore();
+        const resolved = await resolveDriveClient({
+          store: new SupabaseDataStore(client, session.user.id),
+          workspaceId: id,
+          fallback: oauth,
+          onLog: logLine,
+        });
+        if (!resolved) throw new Error(DRIVE_CLIENT_MISSING_MESSAGE);
+        await connectGoogleAccount({ ...resolved.oauth, tokenStore: driveTokens, account: id, openUrl });
       },
       disconnectDrive: (id) => driveTokens.clear(id),
       checkClaude: async () => {

@@ -19,6 +19,7 @@ import {
   Device,
   DICTATION_MAX_SECONDS,
   type Draft,
+  type DriveClientStatus,
   decideDraft,
   Feedback,
   folderTemplatePaths,
@@ -2016,6 +2017,31 @@ export class BackendService {
     this.emit(ws, 'settings', 'wall', 'activity');
     return s;
   }
+  // ------------------------------------------------------------ Google Drive dell'agenzia (decisioni 364-371)
+  // Il client OAuth "App desktop" dell'agenzia: lo scrive solo il Capo, tutti ne vedono lo stato. Il secret non torna mai
+  // al browser; i valori interi li legge solo il computer di chi opera, con la RPC del DB. Stesso codice in simulazione
+  // (PGlite) e in produzione (Supabase): le RPC `*_workspace_drive_client` controllano ruolo e agenzia.
+  async getDriveClient(ws: Id): Promise<DriveClientStatus> {
+    await this.ctx(ws);
+    return this.store.driveClients.status(ws);
+  }
+
+  async setDriveClient(
+    ws: Id,
+    input: { clientId: string; clientSecret: string },
+  ): Promise<DriveClientStatus> {
+    await this.requireCapo(ws);
+    const st = await this.store.driveClients.set({ workspaceId: ws, ...input });
+    this.emit(ws, 'settings', 'activity');
+    return st;
+  }
+
+  async clearDriveClient(ws: Id): Promise<void> {
+    await this.requireCapo(ws);
+    await this.store.driveClients.clear(ws);
+    this.emit(ws, 'settings', 'activity');
+  }
+
   // ------------------------------------------------------------ Bot Telegram (contratti 1.6, docs/TELEGRAM.md)
   // Lato delle persone: sessione della persona (RLS e controlli nelle funzioni del DB). Il bot vero e proprio vive in
   // `./telegram/` e agisce COME la persona passando da qui (`orderForTelegram`, `decideDraft`).

@@ -27,8 +27,10 @@ export interface HealthDeps {
   probe?: (spec: ConnectorSpec) => Promise<ProbeResult | null>;
   /** Stato di Claude Code (porta `ClaudeExecutor.status()` del core). Senza, si deduce dall'esito di `claude mcp list`. */
   claudeStatus?: () => Promise<{ installed: boolean; loggedIn: boolean }>;
-  /** Stato dell'OAuth di Google Drive nell'app. */
-  driveAuth?: () => Promise<'connected' | 'needs_auth' | 'missing'>;
+  /**
+   * Stato dell'OAuth di Google Drive nell'app: `not_configured` = l'agenzia non ha il client Google (lo configura il Capo).
+   */
+  driveAuth?: () => Promise<'connected' | 'needs_auth' | 'missing' | 'not_configured'>;
   /** Raggiungibilità di Supabase (es. un `heartbeat` o una select minima). */
   supabasePing?: () => Promise<ProbeResult>;
   /** Account dell'agenzia attesi per il workspace (impostati dal Capo). Chiave = id connettore. */

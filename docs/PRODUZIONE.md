@@ -1,6 +1,6 @@
 # HQ Lab in produzione: Vercel + Supabase, 0 € di infrastruttura
 
-Dec 20, 2026 · architetto, branch `feat/produzione` · contratti 1.8.0 · migrazioni `20261220000300`–`20261220000800` · decisioni 213–240 (Dropbox, storico, Claude Code e Skill: `docs/IMPORT-E-CONNETTORI.md`, decisioni 241–255; browser degli agenti: `docs/BROWSER.md`, decisioni 256–265)
+Dec 20, 2026 · architetto, branch `feat/produzione` · contratti 1.9.0 · migrazioni `20261220000300`–`20261220002000` · decisioni 213–240 (Dropbox, storico, Claude Code e Skill: `docs/IMPORT-E-CONNETTORI.md`, decisioni 241–255; browser degli agenti: `docs/BROWSER.md`, decisioni 256–265)
 
 Oggi l'app pubblicata su Vercel mostra solo i dati dimostrativi nel browser: il server di HQ (`apps/web/server/`) gira solo con `HQ_MODE=simulated` (PGlite in processo, cookie demo, Claude finto, Drive su disco, worker in processo). Questo documento dice come diventa vera, senza spendere nulla: chi fa cosa, dove gira ogni pezzo, quali chiavi servono e dove stanno, cosa fa Giovanni e in che ordine, e come backend e frontend lo costruiscono in parallelo.
 
@@ -130,7 +130,7 @@ Se per sbaglio `NEXT_PUBLIC_SUPABASE_ANON_KEY` contiene una chiave segreta (JWT 
 | `HQ_APP_URL` | indirizzo dell'app su Vercel | link "Apri in Live" |
 | `HQ_CLAUDE_BIN` | facoltativo, percorso di `claude` | già oggi |
 | `HQ_TRANSCRIBER`, `HQ_WHISPER_BIN`, `HQ_WHISPER_MODEL`, `HQ_FFMPEG_BIN` | facoltativi (vocali) | come oggi (`docs/guide/telegram-bot.md`) |
-| `HQ_GOOGLE_OAUTH_CLIENT_ID`, `HQ_GOOGLE_OAUTH_CLIENT_SECRET` | client OAuth **desktop** per Drive | Google Cloud → Credentials (per le app desktop il "secret" non è riservato: `packages/drive/src/oauth.ts`) |
+| `HQ_GOOGLE_OAUTH_CLIENT_ID`, `HQ_GOOGLE_OAUTH_CLIENT_SECRET` | **ripiego**: client OAuth **desktop** per Drive, usato solo se l'agenzia non ne ha uno suo | Google Cloud → Credentials (per le app desktop il "secret" non è riservato: `packages/drive/src/oauth.ts`). Il client vero lo configura il **Capo di ogni agenzia** in Team e workspace → Google Drive (decisioni 364-371, `docs/guide/google-drive-agenzia.md`) |
 
 La **sessione Supabase** della persona (token di rinnovo) e i **token di Drive e Dropbox** stanno nel portachiavi di sistema (`@napi-rs/keyring`, già usato per Drive: servizi `hq-lab/supabase-session`, `hq-lab/google-drive`), mai in un file.
 
@@ -145,10 +145,12 @@ pnpm hq:computer abilita <slug>                     # abilita (poi riavvia il co
 pnpm hq:computer disabilita <slug>                  # toglie: niente più job lì
 pnpm hq:computer drive login --agenzia <slug>       # collega il Google Drive DI QUELL'agenzia (un collegamento per agenzia)
 pnpm hq:computer drive logout --agenzia <slug>      # lo scollega
+pnpm hq:computer drive stato [--agenzia <slug>]     # collegato, da collegare o non configurato (per agenzia)
 ```
 
 - Se sei in un'agenzia non abilitata, il computer lo dice una volta all'avvio e non prende job lì (nessuna riga `devices`, nessun Worker).
 - Se il computer serve più di un'agenzia, all'avvio scrive: "questo computer lavora per X e Y: i collegamenti Drive e GHL sono separati per agenzia".
+- **Il client Google è per agenzia** (decisioni 364-371): `drive login --agenzia <slug>` e il Drive del computer usano il client che il Capo ha configurato per quell'agenzia (RPC `get_workspace_drive_client`, solo per chi opera); `.env.local` resta come ripiego se l'agenzia non ne ha. Senza né l'uno né l'altro: "Il Capo deve configurare Google Drive dell'agenzia in Impostazioni". Un token si rinnova solo con il client che l'ha emesso: se il Capo cambia il client, ognuno riavvia il computer e rifà `drive login`. I valori del client non finiscono mai in log, chat né `connector_status`; la spia `google-drive` dice solo collegato / scaduto / da collegare / "il Capo deve configurare Google Drive".
 - Il token di Drive si salva nel portachiavi con account = id dell'agenzia. Un vecchio token unico (`default`) si usa solo se il computer serve **una** agenzia, e viene migrato sotto il suo id; con più agenzie non si usa: rifai `drive login --agenzia <slug>` per ciascuna. Dropbox, quando sarà acceso, seguirà la stessa regola.
 - **Limite**: i connettori di Claude Code (GHL, Gmail, Meta Ads…, il piano della persona) sono della persona e non si possono separare per agenzia. L'unica difesa è che i job di un'agenzia girino solo se quell'agenzia è abilitata su quel computer. Chi lavora per due agenzie con lo stesso account GHL/Gmail sa che il connettore è uno.
 - L'inventario (skill, plugin, server MCP) arriva a ogni agenzia ridotto a ciò che chiedono i manifest degli agenti, più un conteggio "altri N" senza nomi.
@@ -200,11 +202,14 @@ Claude **non** entra negli account di Giovanni, non legge e non scrive chiavi, t
 | 8 | Entrare nell'app, **Agenzie** → creare "Sales Process" e "Giovanni" (diventa Capo di entrambe), oppure per un'agenzia di altri: crea e invita il Capo (che dovrà **accettare** l'invito dalla scelta del workspace) | Giovanni | — |
 | 9 | Clienti → **Nuovo cliente** (il primo cliente vero), Team → invitare Filippo e Michele (ognuno accetta il proprio invito dopo l'accesso) | Giovanni | — |
 | 10 | Sul computer: `git pull`, `pnpm install`, `.env.local` (§4.2), `pnpm hq:computer login` (Google nel browser; scegli l'agenzia da abilitare, §4.2), `pnpm hq:computer` (resta acceso). Il computer del Capo per primo: installa manifest e prompt | Giovanni | lanciare i comandi in locale se Giovanni lo chiede, mai inserire le credenziali |
-| 11 | Collegare Drive per agenzia (`pnpm hq:computer drive login --agenzia <slug>`, e Dropbox), accendere un agente sul cliente, prima run in bozza | Giovanni | guidare, leggere i log |
+| 10b | Per ogni agenzia, il **Capo** crea il progetto Google Cloud **Interno** nel Workspace dell'agenzia e incolla ID client e secret in Team e workspace → Google Drive (`docs/guide/google-drive-agenzia.md`); prima serve la migrazione `20261220002000` (`pnpm db:bundle --da 20261220002000`) | Giovanni / ogni Capo | guida passo passo nell'app e in `docs/guide/` |
+| 11 | Collegare Drive per agenzia (`pnpm hq:computer drive login --agenzia <slug>`, o la domanda S/N del comando unico; e Dropbox), accendere un agente sul cliente, prima run in bozza | Giovanni | guidare, leggere i log |
 
 ---
 
 ## 7. Ogni persona collega le sue cose; a chi va un job
+
+**Drive, per agenzia (decisioni 364-371).** Il client OAuth Google "App desktop" è **uno per agenzia** (progetto "Interno" nel Workspace dell'agenzia: gratuito, senza verifica, senza scadenza a 7 giorni). Lo scrive solo il Capo (`set_workspace_drive_client`, registro "Il Capo ha configurato Google Drive"); tutti i membri vedono "configurato sì/no" e l'ID mascherato; i valori interi li dà solo `get_workspace_drive_client` al computer di chi opera (mai il Viewer), solo per la propria agenzia. I token Google restano nel portachiavi di ogni computer: HQ conserva solo il client (non riservato per Google, ma protetto: tabella senza privilegi né policy).
 
 **Decisione 229 — Nessun connettore condiviso con token centrali.** Ogni persona collega sul **proprio** computer, nel **proprio** Claude Code e con il **proprio** piano Claude, i connettori che usa (GHL, Meta, Gmail, Drive, Dropbox, ElevenLabs…). HQ non conserva token di nessun servizio: verifica che i connettori ci siano (`claude mcp list`, spie di Victor Stone in `connector_status`, per persona e computer). `ownership: "agency"` nel registro (ElevenLabs, Higgsfield, MuAPI) vuol dire solo "account atteso dell'agenzia": ognuno lo collega comunque nel proprio Claude Code, e la spia diventa gialla se ha collegato un altro account (`expectedAgencyAccounts`). È già così; lo si scrive qui perché in produzione nulla cambia.
 

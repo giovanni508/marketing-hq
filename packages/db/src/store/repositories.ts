@@ -8,6 +8,8 @@ import type {
   CostRepository,
   DeviceInventoryRepository,
   DraftRepository,
+  DriveClientRepository,
+  DriveClientStatus,
   HqStore,
   Id,
   JobQueueRepository,
@@ -22,6 +24,7 @@ import type {
 import {
   ChatReplyClaimStatus,
   canTransitionLesson,
+  DriveClientInput,
   diffPayloads,
   type LessonStatus,
   monthBoundsUtc,
@@ -1277,6 +1280,52 @@ function imports(g: Gateway): ClientImportRepository {
   };
 }
 
+const isoOf = (v: unknown): string | null =>
+  v == null ? null : (v instanceof Date ? v : new Date(String(v))).toISOString();
+
+/** Client OAuth Google di un'agenzia: solo RPC, mai la tabella (migrazione 20261220002000). */
+function driveClients(g: Gateway): DriveClientRepository {
+  const statusOf = (workspaceId: Id, r: Row | null): DriveClientStatus => ({
+    workspaceId,
+    configured: r?.configured === true,
+    clientIdMasked: typeof r?.client_id_masked === 'string' ? r.client_id_masked : null,
+    clientId: typeof r?.client_id === 'string' ? r.client_id : null,
+    updatedAt: isoOf(r?.updated_at),
+  });
+  const status = async (workspaceId: Id): Promise<DriveClientStatus> =>
+    statusOf(
+      workspaceId,
+      (await g.rpc('workspace_drive_client_status', { p_workspace_id: workspaceId }, 'row')) as Row | null,
+    );
+  return {
+    status,
+    async set(input) {
+      const v = DriveClientInput.parse(input);
+      await g.rpc(
+        'set_workspace_drive_client',
+        { p_workspace_id: v.workspaceId, p_client_id: v.clientId, p_client_secret: v.clientSecret },
+        'row',
+      );
+      // il secret non torna mai indietro: si rilegge lo stato
+      return status(v.workspaceId);
+    },
+    async clear(workspaceId) {
+      return (
+        (await g.rpc('clear_workspace_drive_client', { p_workspace_id: workspaceId }, 'scalar')) === true
+      );
+    },
+    async credentials(workspaceId) {
+      const row = (await g.rpc(
+        'get_workspace_drive_client',
+        { p_workspace_id: workspaceId },
+        'row',
+      )) as Row | null;
+      if (!row || typeof row.client_id !== 'string' || typeof row.client_secret !== 'string') return null;
+      return { clientId: row.client_id, clientSecret: row.client_secret };
+    },
+  };
+}
+
 function inventory(g: Gateway): DeviceInventoryRepository {
   return {
     async report(input) {
@@ -1321,5 +1370,6 @@ export function createStore(g: Gateway): HqStore {
     chat: chat(g),
     imports: imports(g),
     inventory: inventory(g),
+    driveClients: driveClients(g),
   };
 }

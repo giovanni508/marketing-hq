@@ -120,7 +120,7 @@ Lo script scarica HQ Lab in `%USERPROFILE%\hq-lab`, scrive `.env.local` con i so
 
 **Cosa resta a mano** (con `pnpm` dentro `%USERPROFILE%\hq-lab`):
 
-- il client Google per Drive: aggiungi a `.env.local` `HQ_GOOGLE_OAUTH_CLIENT_ID` e `HQ_GOOGLE_OAUTH_CLIENT_SECRET` (tipo **Desktop app**, diverso da quello Web del passo 1.5), poi:
+- **Google Drive**: il client Google lo configura **il Capo di ciascuna agenzia** nell'app (Team e workspace → Google Drive, guida in `docs/guide/google-drive-agenzia.md`: progetto Google Cloud **Interno** nel Workspace dell'agenzia, client «App desktop»). Non serve più scriverlo in `.env.local` (resta solo come ripiego). Poi ognuno collega il proprio Drive: il comando unico te lo chiede alla fine («Collegare Google Drive per … adesso? (S/N)»), oppure a mano:
 
   ```powershell
   pnpm hq:computer drive login --agenzia giovanni
@@ -146,7 +146,7 @@ Il computer del Capo, al primo avvio, installa manifest e prompt degli agenti: l
 ### La via lunga (a mano, se lo script non va)
 
 1. `git pull` e `pnpm install` nella cartella del progetto.
-2. Crea `.env.local` alla radice con `SUPABASE_URL`, `SUPABASE_ANON_KEY` (publishable), `HQ_APP_URL` e, per Drive, il client Google desktop.
+2. Crea `.env.local` alla radice con `SUPABASE_URL`, `SUPABASE_ANON_KEY` (publishable) e `HQ_APP_URL`. Il client Google per Drive lo configura il Capo nell'app; in `.env.local` metti `HQ_GOOGLE_OAUTH_CLIENT_ID` e `HQ_GOOGLE_OAUTH_CLIENT_SECRET` solo come ripiego.
 3. `pnpm hq:computer login --agenzia giovanni`, poi `pnpm hq:computer` e lascialo acceso.
 
 ## 6. Primo cliente
@@ -164,7 +164,8 @@ Il computer del Capo, al primo avvio, installa manifest e prompt degli agenti: l
 Queste cose si possono verificare solo sul tuo computer e sugli account veri:
 
 - primo `login` con la domanda sull'agenzia;
-- `drive login --agenzia` per ciascuna agenzia;
+- il Capo di ciascuna agenzia crea il progetto Google Cloud **Interno** e salva il client in Team e workspace → Google Drive; poi `drive login --agenzia` per ciascuna agenzia (anche dalla domanda S/N del comando unico);
+- aggiornamento dello schema già in produzione: `pnpm db:bundle --da 20261220002000` e incolla il file nell'SQL editor (la migrazione nuova è `20261220002000_drive_client_agenzia.sql`);
 - nomi degli strumenti di Dropbox e Playwright MCP sulla versione installata (finché non sono confermati, quelle funzioni restano spente);
 - caricamento dello storico nel bucket `hq-import` vero;
 - modello dell'email di Supabase.

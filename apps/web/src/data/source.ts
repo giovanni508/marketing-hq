@@ -6,6 +6,7 @@ import type {
   Client,
   ClientImport,
   ClientImportSource,
+  DriveClientStatus,
   JsonObject,
   JsonValue,
   Lesson,
@@ -264,6 +265,17 @@ export interface DataSource {
     workspaceId: Id,
     patch: Partial<Omit<WorkspaceSettings, 'workspaceId' | 'updatedAt'>>,
   ): Promise<WorkspaceSettings>;
+
+  // Google Drive dell'agenzia: il client OAuth "App desktop" (decisioni 364-371; tempo reale: argomenti `settings`, `activity`)
+  /** Tutti i membri: configurato sì/no e ID mascherato (il Capo anche l'ID intero); il secret non torna mai indietro. */
+  getDriveClient(workspaceId: Id): Promise<DriveClientStatus>;
+  /** Solo il Capo: salva ID client e client secret (validati) e scrive nel registro. */
+  setDriveClient(
+    workspaceId: Id,
+    input: { clientId: string; clientSecret: string },
+  ): Promise<DriveClientStatus>;
+  /** Solo il Capo: toglie la configurazione. */
+  clearDriveClient(workspaceId: Id): Promise<void>;
 
   // Storico dei clienti (docs/IMPORT-E-CONNETTORI.md §2; tempo reale: argomento `imports`)
   getClientHistory(workspaceId: Id, clientId: Id): Promise<ClientHistoryPanel>;

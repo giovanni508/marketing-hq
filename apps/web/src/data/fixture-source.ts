@@ -27,6 +27,9 @@ import {
   type Device,
   DRAFT_LOCK_SECONDS,
   type Draft,
+  DriveClientId,
+  DriveClientSecret,
+  type DriveClientStatus,
   type DriveFileEntry,
   type DriveFolder,
   diffPayloads,
@@ -41,6 +44,7 @@ import {
   type Member,
   type MemberRole,
   type MemoryEntry,
+  maskDriveClientId,
   NewClientInput,
   type NewWorkspaceInput,
   PILOT_CLIENT_ID,
@@ -304,6 +308,8 @@ interface WsState {
     { clientId: Id | null; view: string | null; editingDraftId: Id | null; lastSeenAt: number }
   >;
   invites: InviteView[];
+  /** Client OAuth Google dell'agenzia per Drive (il secret resta qui: non esce mai dalla fixture). */
+  driveClient: { clientId: string; clientSecret: string; updatedAt: string } | null;
   optionValues: Map<string, JsonObject>;
   runtime: Map<string, Runtime>;
   sims: RunSim[];
@@ -586,6 +592,7 @@ function buildSalesProcess(): WsState {
         expiresAt: '2026-12-31T07:00:00.000Z',
       },
     ],
+    driveClient: null,
     optionValues: new Map(),
     runtime,
     sims: [],
@@ -619,6 +626,7 @@ function buildGiovanni(): WsState {
       [U.giovanni, { clientId: null, view: 'caverna', editingDraftId: null, lastSeenAt: NOW0 }],
     ]),
     invites: [],
+    driveClient: null,
     optionValues: new Map(),
     runtime: new Map(),
     sims: [],
@@ -3222,6 +3230,70 @@ export class FixtureDataSource implements DataSource {
     });
     this.emit(wsId, 'settings', 'wall');
     return ws.settings;
+  }
+
+  // ------------------------------------------------------------ Google Drive dell'agenzia (decisioni 364-371)
+  private driveClientStatus(ws: WsState): DriveClientStatus {
+    const c = ws.driveClient;
+    return {
+      workspaceId: ws.id,
+      configured: c !== null,
+      clientIdMasked: c ? maskDriveClientId(c.clientId) : null,
+      // l'ID intero solo al Capo; il secret mai
+      clientId: c && this.roleIn(ws) === 'capo' ? c.clientId : null,
+      updatedAt: c?.updatedAt ?? null,
+    };
+  }
+  async getDriveClient(wsId: Id): Promise<DriveClientStatus> {
+    await sleep(120);
+    const ws = this.ws(wsId);
+    this.roleIn(ws);
+    return this.driveClientStatus(ws);
+  }
+  async setDriveClient(
+    wsId: Id,
+    input: { clientId: string; clientSecret: string },
+  ): Promise<DriveClientStatus> {
+    await sleep(250);
+    const ws = this.ws(wsId);
+    if (this.roleIn(ws) !== 'capo')
+      throw new DataError('forbidden', 'Google Drive dell\u2019agenzia lo configura solo il Capo.');
+    const id = DriveClientId.safeParse(input.clientId);
+    if (!id.success)
+      throw new DataError('invalid', 'ID client non valido: deve finire con .apps.googleusercontent.com.');
+    const secret = DriveClientSecret.safeParse(input.clientSecret);
+    if (!secret.success)
+      throw new DataError('invalid', 'Client secret non valido: deve cominciare con GOCSPX-.');
+    ws.driveClient = {
+      clientId: id.data,
+      clientSecret: secret.data,
+      updatedAt: this.now().toISOString(),
+    };
+    this.pushActivity(ws, {
+      clientId: null,
+      actor: this.personActor(),
+      type: 'drive.client_configured',
+      summary: 'Il Capo ha configurato Google Drive',
+      subject: null,
+    });
+    this.emit(wsId, 'settings');
+    return this.driveClientStatus(ws);
+  }
+  async clearDriveClient(wsId: Id): Promise<void> {
+    await sleep(200);
+    const ws = this.ws(wsId);
+    if (this.roleIn(ws) !== 'capo')
+      throw new DataError('forbidden', 'Google Drive dell\u2019agenzia lo configura solo il Capo.');
+    if (!ws.driveClient) return;
+    ws.driveClient = null;
+    this.pushActivity(ws, {
+      clientId: null,
+      actor: this.personActor(),
+      type: 'drive.client_removed',
+      summary: 'Il Capo ha tolto la configurazione di Google Drive',
+      subject: null,
+    });
+    this.emit(wsId, 'settings');
   }
 
   // ------------------------------------------------------------ Bot Telegram (contratti 1.6, docs/TELEGRAM.md)

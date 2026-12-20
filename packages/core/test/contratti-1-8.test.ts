@@ -25,7 +25,7 @@ import {
 /** Contratti 1.8 (docs/PRODUZIONE.md, docs/IMPORT-E-CONNETTORI.md). */
 describe('contratti 1.8', () => {
   it('versione e tipo di job nuovo', () => {
-    expect(CONTRACTS_VERSION).toBe('1.8.0');
+    expect(CONTRACTS_VERSION).toMatch(/^1\.([8-9]|[1-9][0-9])\./); // 1.8 o successiva compatibile
     expect(JobKind.options).toContain('history_import');
   });
 

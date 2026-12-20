@@ -26,7 +26,7 @@ export interface ConnectorObservation {
   /** Stato del Claude Code locale (connettore `claude`). */
   claude?: { installed: boolean; loggedIn: boolean } | undefined;
   /** Stato dell'OAuth gestito dall'app (Google Drive). */
-  appAuth?: 'connected' | 'needs_auth' | 'missing' | undefined;
+  appAuth?: 'connected' | 'needs_auth' | 'missing' | 'not_configured' | undefined;
   /** Account noto per altra via (es. email Google della persona). */
   account?: string | null | undefined;
 }
@@ -105,6 +105,8 @@ export function evaluateConnector(
 
   // OAuth dell'app (Google Drive)
   if (obs.appAuth !== undefined) {
+    if (obs.appAuth === 'not_configured')
+      return result('grey', 'missing', "Il Capo deve configurare Google Drive dell'agenzia in Impostazioni");
     if (obs.appAuth === 'missing') return result('grey', 'missing', 'Google Drive non è collegato');
     if (obs.appAuth === 'needs_auth')
       return result('yellow', 'needs_auth', 'Accesso a Google scaduto: collega di nuovo Drive', { account });

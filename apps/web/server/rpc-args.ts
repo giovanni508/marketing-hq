@@ -1,6 +1,8 @@
 import {
   ChatChannelKey,
   ClientImportSource,
+  DriveClientId,
+  DriveClientSecret,
   Eur,
   ExpectedAgencyAccount,
   FolderTemplate,
@@ -152,6 +154,10 @@ export const RPC_ARGS = {
   setMemberRole: z.tuple([Id, Id, MemberRole]),
   setAssignments: z.tuple([Id, Id, z.array(Id).max(1000)]),
   updateSettings: z.tuple([Id, SettingsPatch]),
+  // Google Drive dell'agenzia (decisioni 364-371): i messaggi di errore di Zod non ripetono mai il valore ricevuto
+  getDriveClient: z.tuple([Id]),
+  setDriveClient: z.tuple([Id, z.object({ clientId: DriveClientId, clientSecret: DriveClientSecret })]),
+  clearDriveClient: z.tuple([Id]),
   // Bot Telegram (docs/TELEGRAM.md): collegamenti, gruppi e telefono simulato
   getMyTelegramLink: z.tuple([Id]),
   createTelegramUserCode: z.tuple([Id]),

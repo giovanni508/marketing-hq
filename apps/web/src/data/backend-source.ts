@@ -4,6 +4,7 @@ import type {
   ChatMessage,
   ClientImport,
   ClientImportSource,
+  DriveClientStatus,
   JsonObject,
   JsonValue,
   Lesson,
@@ -642,6 +643,16 @@ export class BackendDataSource implements DataSource {
     patch: Partial<Omit<WorkspaceSettings, 'workspaceId' | 'updatedAt'>>,
   ): Promise<WorkspaceSettings> {
     return this.rpc('updateSettings', ws, patch);
+  }
+
+  getDriveClient(ws: Id): Promise<DriveClientStatus> {
+    return this.rpc('getDriveClient', ws);
+  }
+  setDriveClient(ws: Id, input: { clientId: string; clientSecret: string }): Promise<DriveClientStatus> {
+    return this.rpc('setDriveClient', ws, input);
+  }
+  async clearDriveClient(ws: Id): Promise<void> {
+    await this.rpc('clearDriveClient', ws);
   }
 
   // ------------------------------------------------------------ Bot Telegram (contratti 1.6, docs/TELEGRAM.md)

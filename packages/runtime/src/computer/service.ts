@@ -17,6 +17,7 @@ import { createLocalRuntime } from '../local-runtime.ts';
 import { browserMcpProvider, createBrowserSupport } from './browser.ts';
 import { Computer } from './computer.ts';
 import type { ComputerConfigStore } from './config.ts';
+import { type GoogleOauthClient, resolveDriveClient } from './drive-client.ts';
 import { createDriveResolver } from './drive-for.ts';
 import { COMPUTER_HANDLER_FACTORIES } from './handler-registry.ts';
 import { createComputerExecutor, type IsolatedExecutorOptions } from './isolation.ts';
@@ -37,11 +38,7 @@ export function createComputerSupabaseClient(config: SupabaseConfig): ComputerSu
   });
 }
 
-/** Client OAuth Google (di tipo "desktop") con cui si collega Drive. */
-export interface GoogleOauthClient {
-  clientId: string;
-  clientSecret: string;
-}
+export type { GoogleOauthClient } from './drive-client.ts';
 
 /** Il client OAuth dalle variabili d'ambiente di `.env.local` (usato da `pnpm hq:computer`). */
 export function googleOauthFromEnv(
@@ -67,6 +64,7 @@ export interface ComputerServiceOptions {
   local: ComputerConfigStore;
   secrets: SecretStore;
   driveTokens: TokenStore;
+  /** Ripiego: il client OAuth di `.env.local` (o della build). Se l'agenzia ne ha uno suo, vale quello. */
   oauth: () => GoogleOauthClient | null;
   paths: ComputerPaths;
   appVersion: string;
@@ -88,6 +86,8 @@ export interface ComputerService {
   /** Problemi di lettura dei manifest degli agenti (per il log). */
   manifestProblems: unknown[];
   hasDriveToken: (workspaceId: Id) => Promise<boolean>;
+  /** Il client OAuth Google dell'agenzia (o il ripiego), per collegare Drive; null = nessuno dei due. */
+  driveClientFor: (workspaceId: Id) => Promise<GoogleOauthClient | null>;
 }
 
 /**
@@ -103,12 +103,15 @@ export async function createComputerService(o: ComputerServiceOptions): Promise<
   const observation = new RunObservation();
   const executor = createComputerExecutor(o.executor);
   let computerRef: Computer | null = null;
+  const clientFor = async (workspaceId: Id): Promise<GoogleOauthClient | null> =>
+    (await resolveDriveClient({ store: o.store, workspaceId, fallback: o.oauth, onLog: log }))?.oauth ?? null;
   const drives = createDriveResolver({
     tokens: o.driveTokens,
-    oauthConfigured: () => o.oauth() !== null,
-    create: (account) =>
+    // il client dell'agenzia (RPC, solo per chi opera) vale più del ripiego di .env.local
+    oauthConfigured: async (workspaceId) => (await clientFor(workspaceId)) !== null,
+    create: async (account) =>
       createGoogleDriveClient({
-        ...(o.oauth() as NonNullable<ReturnType<typeof o.oauth>>),
+        ...((await clientFor(account)) as NonNullable<Awaited<ReturnType<typeof clientFor>>>),
         tokenStore: o.driveTokens,
         account,
       }),
@@ -168,8 +171,8 @@ export async function createComputerService(o: ComputerServiceOptions): Promise<
         const s = await executor.status();
         return { installed: s.installed, loggedIn: s.loggedIn };
       },
-      driveAuth: async () =>
-        agency.drive ? 'connected' : (await drives.hasToken(agency.workspaceId)) ? 'needs_auth' : 'missing',
+      // collegato / scaduto (token o client che non funzionano) / da collegare / il Capo non ha configurato il client
+      driveAuth: () => drives.authState(agency.workspaceId, agency.drive !== null),
       supabasePing: async () => {
         const t = Date.now();
         const r = await client.from('workspaces').select('id').limit(1);
@@ -187,6 +190,7 @@ export async function createComputerService(o: ComputerServiceOptions): Promise<
     registry,
     manifestProblems: loaded.problems,
     hasDriveToken: drives.hasToken,
+    driveClientFor: clientFor,
   };
 }
 

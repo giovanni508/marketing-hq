@@ -39,7 +39,9 @@ describe('script generato', () => {
     expect(s).toContain("$HqAgenzia = 'giovanni'");
     expect(s).toContain("$RepoUrl = 'https://github.com/giovanni508/marketing-hq'");
     expect(s).not.toMatch(/sb_secret_|service_role/i);
-    expect(s).not.toMatch(/Read-Host|-AsSecureString/);
+    // non chiede mai segreti: l'unica domanda e' il S/N su Google Drive (vedi i test di Drive piu' sotto)
+    expect(s).not.toMatch(/-AsSecureString/);
+    expect(s.match(/Read-Host/g)).toHaveLength(1);
   });
   it('senza agenzia lascia vuoto lo slug; con uno slug storto non si genera', () => {
     expect(script({ agenzia: null })).toContain("$HqAgenzia = ''");
@@ -96,6 +98,51 @@ describe('script generato', () => {
     expect(s).not.toMatch(/&\s*winget|Start-Process[^\n]*winget/);
     // non tocca le credenziali di Claude
     expect(s).not.toMatch(/\.claude\\|\.credentials|credentials\.json/i);
+  });
+});
+
+describe('Google Drive nello script (decisioni 364-371)', () => {
+  it('dopo il login chiede il S/N e lancia drive login --agenzia, prima della partenza automatica', () => {
+    const s = script();
+    const order = [
+      'hq:computer login --agenzia',
+      "'drive', 'stato', '--per-script'",
+      "Read-Host ('Collegare Google Drive per ' + $driveName + ' adesso? (S/N)')",
+      "'hq:computer drive login --agenzia ' + $driveSlug",
+      '7/7  Partenza automatica',
+    ];
+    let at = -1;
+    for (const needle of order) {
+      const i = s.indexOf(needle, at + 1);
+      expect(i, needle).toBeGreaterThan(at);
+      at = i;
+    }
+  });
+  it('se il Capo non ha configurato Drive lo dice e continua; se è già collegato non chiede niente', () => {
+    const s = script();
+    expect(s).toContain("il Capo non l''ha ancora configurato");
+    expect(s).toContain("$f[4] -eq 'collegato'");
+    expect(s).toContain("$f[3] -ne 'si'");
+    // una risposta diversa da S/N, o un Drive che non parte, non ferma lo script (solo note, nessun throw)
+    const block = s.slice(s.indexOf('# Google Drive:'), s.indexOf('7/7  Partenza automatica'));
+    expect(block).not.toContain('Stop-Collega');
+    expect(block).not.toMatch(/\bthrow\b/);
+  });
+  it('lo slug letto dal computer si controlla prima di usarlo, e lo script non contiene nessun client Google', () => {
+    const s = script();
+    expect(s).toContain("$driveSlug -notmatch '^[a-z0-9-]{1,60}$'");
+    expect(s).not.toMatch(/GOCSPX|googleusercontent|HQ_GOOGLE_OAUTH|client_secret|clientSecret/i);
+  });
+  it('/collega.ps1 non serve mai le variabili del client Google, anche se ci fossero nell’ambiente', () => {
+    const r = collegaScriptResponse(
+      env({
+        HQ_GOOGLE_OAUTH_CLIENT_ID: '1-abc.apps.googleusercontent.com',
+        HQ_GOOGLE_OAUTH_CLIENT_SECRET: 'GOCSPX-' + 'nonDevoUscire1234',
+      }),
+      'giovanni',
+    );
+    expect(r.status).toBe(200);
+    expect(r.body).not.toMatch(/GOCSPX|googleusercontent/);
   });
 });
 
