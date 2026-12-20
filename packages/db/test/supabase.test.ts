@@ -319,6 +319,8 @@ describe('tipi', () => {
       'collaboration',
       'costs',
       'drafts',
+      'imports',
+      'inventory',
       'jobs',
       'learning',
       'memory',

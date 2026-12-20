@@ -43,6 +43,11 @@ const JSONB_COLUMNS = new Set([
   'mentions',
   'proposals',
   'intent',
+  // contratti 1.8
+  'sources',
+  'skills',
+  'plugins',
+  'mcp_servers',
 ]);
 
 const ident = (name: string): string => {

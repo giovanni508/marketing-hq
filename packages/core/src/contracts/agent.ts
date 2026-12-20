@@ -188,6 +188,11 @@ export const AgentManifest = z
         optionalMcp: z.array(z.string()).default([]),
       })
       .default({ mcp: [], optionalMcp: [] }),
+    /**
+     * Skill di Claude Code che il prompt dell'agente usa (contratti 1.8, sezione "Skill"): solo per mostrarle e per
+     * avvisare se mancano sul computer; non concede strumenti. Facoltativo: i manifest 1.3 restano validi.
+     */
+    skills: z.array(z.string().min(1).max(120)).max(30).optional(),
     memory: z.object({
       /** Livelli letti (in ordine di priorità: cliente → settore → team → agente). */
       scopes: z.array(MemoryScope).min(1),

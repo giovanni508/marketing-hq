@@ -109,3 +109,65 @@ export type Presence = z.infer<typeof Presence>;
 
 /** Una presenza è considerata online se aggiornata negli ultimi N secondi. */
 export const PRESENCE_ONLINE_SECONDS = 60;
+
+// ---------------------------------------------------------------------------
+// Primo accesso e inviti (contratti 1.8, docs/PRODUZIONE.md §2, migrazione 20261220000400)
+// ---------------------------------------------------------------------------
+
+/**
+ * Catalogo con cui nasce un workspace: righe `agents`, tassonomia dei settori e template delle cartelle. Lo costruisce
+ * il server dal codice del deploy (`buildWorkspaceCatalog` del core) e lo passa a `create_workspace`.
+ */
+export const WorkspaceCatalog = z.object({
+  agents: z
+    .array(
+      z.object({
+        slug: Slug,
+        name: z.string().min(1),
+        role: z.string().min(1),
+        color: HexColor,
+        station: z.string().min(1),
+        phase1: z.enum(['active', 'coming_soon']),
+      }),
+    )
+    .min(1)
+    .max(200),
+  sectors: z.array(z.object({ slug: Slug, name: z.string().min(1), parentSlug: Slug.nullable() })).max(500),
+  folderTemplate: FolderTemplate,
+});
+export type WorkspaceCatalog = z.infer<typeof WorkspaceCatalog>;
+
+/** Nuovo workspace: chi lo crea ne diventa Capo (solo un fondatore o chi è già Capo altrove). */
+export const NewWorkspaceInput = z.object({
+  name: z.string().trim().min(1).max(80),
+  slug: Slug.max(40),
+  /** Nome con cui chi crea compare nel workspace. */
+  displayName: z.string().trim().min(1).max(80),
+});
+export type NewWorkspaceInput = z.infer<typeof NewWorkspaceInput>;
+
+/** Invito del Capo (tabella `workspace_invites`): diventa membro chi entra con questa email verificata. */
+export const WorkspaceInvite = z.object({
+  id: Id,
+  workspaceId: Id,
+  email: z.email(),
+  role: MemberRole,
+  displayName: z.string().nullable(),
+  invitedBy: Id.nullable(),
+  createdAt: IsoDateTime,
+  expiresAt: IsoDateTime,
+  acceptedAt: IsoDateTime.nullable(),
+  acceptedBy: Id.nullable(),
+});
+export type WorkspaceInvite = z.infer<typeof WorkspaceInvite>;
+
+export const NewWorkspaceInvite = z.object({
+  workspaceId: Id,
+  email: z.email().max(254),
+  role: MemberRole,
+  displayName: z.string().trim().min(1).max(80).nullable().optional(),
+});
+export type NewWorkspaceInvite = z.infer<typeof NewWorkspaceInvite>;
+
+/** Inviti validi per 14 giorni (il DB non ne accetta oltre 30). */
+export const INVITE_VALID_DAYS = 14;

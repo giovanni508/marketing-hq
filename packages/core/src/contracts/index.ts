@@ -7,6 +7,8 @@ export * from './connector.ts';
 export * from './draft.ts';
 export * from './drive.ts';
 export * from './events.ts';
+export * from './import.ts';
+export * from './inventory.ts';
 export * from './job.ts';
 export * from './memory.ts';
 export * from './plugin.ts';

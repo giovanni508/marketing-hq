@@ -23,6 +23,8 @@ export class PgliteDataStore implements HqStore {
   declare clientExtras: HqStore['clientExtras'];
   declare socialReader: HqStore['socialReader'];
   declare chat: HqStore['chat'];
+  declare imports: HqStore['imports'];
+  declare inventory: HqStore['inventory'];
 
   /** Harness sottostante (superuser per preparare i dati nei test). */
   readonly db: TestDb;

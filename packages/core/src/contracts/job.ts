@@ -15,6 +15,11 @@ export const JobKind = z.enum([
   'publish',
   /** Trascrizione di un vocale di Telegram (contratti 1.6): solo computer con la capacità `transcriber`. */
   'transcription',
+  /**
+   * Import dello storico di un cliente (contratti 1.8, docs/IMPORT-E-CONNETTORI.md §2): lo prende solo il computer di
+   * chi l'ha chiesto (`targetUserId`), con Claude Code e, se servono, Drive o Dropbox. Payload `{ importId }`.
+   */
+  'history_import',
 ]);
 export type JobKind = z.infer<typeof JobKind>;
 

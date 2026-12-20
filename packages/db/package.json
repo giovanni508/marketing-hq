@@ -14,7 +14,8 @@
     "test": "vitest run --passWithNoTests",
     "seed:gen": "node src/seed/cli.ts",
     "demo": "node src/demo/cli.ts",
-    "demo:telegram": "node src/demo/telegram-cli.ts"
+    "demo:telegram": "node src/demo/telegram-cli.ts",
+    "bundle": "node src/bundle/cli.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "0.6.3",

@@ -86,3 +86,88 @@ export type ClientAutomationOverride = z.infer<typeof ClientAutomationOverride>;
 
 /** Agenti accesi di default su un cliente nuovo. */
 export const DEFAULT_ENABLED_AGENTS = ['charles-xavier', 'victor-stone', 'alfred'] as const;
+
+// ---------------------------------------------------------------------------
+// Creare un cliente dall'app (contratti 1.8, docs/PRODUZIONE.md §3, RPC `create_client`)
+// ---------------------------------------------------------------------------
+
+/**
+ * Account che si agganciano alla creazione (stesso elenco di `private.client_account_valid` nella migrazione
+ * `20261220000300`). Per la cartella Dropbox l'id è il percorso minuscolo (`path_lower` di Dropbox): è il perimetro
+ * entro cui gli agenti leggono (docs/IMPORT-E-CONNETTORI.md §1).
+ */
+export const CLIENT_ACCOUNT_KINDS = [
+  { service: 'ghl', kind: 'location', label: 'Location GoHighLevel' },
+  { service: 'meta-ads', kind: 'ad_account', label: 'Ad account Meta' },
+  { service: 'meta-ads', kind: 'page', label: 'Pagina Facebook' },
+  { service: 'meta-ads', kind: 'instagram', label: 'Account Instagram' },
+  { service: 'dropbox', kind: 'folder', label: 'Cartella Dropbox' },
+] as const;
+
+/** Percorso Dropbox di una cartella cliente: assoluto, minuscolo, senza `.`/`..`, `//` o `/` finale. */
+export const DropboxFolderPath = z
+  .string()
+  .min(2)
+  .max(500)
+  .regex(/^\/[^\p{Cc}]+$/u, 'percorso assoluto, es. /clienti/palestra demo')
+  .refine((p) => p === p.toLowerCase(), 'in minuscolo (path_lower di Dropbox)')
+  .refine(
+    (p) => !/(^|\/)\.\.?(\/|$)/.test(p) && !p.includes('//') && !p.endsWith('/'),
+    'percorso non valido',
+  );
+
+/** Normalizza un percorso Dropbox scritto da una persona (spazi ai lati, barre, maiuscole) per il confronto. */
+export function normalizeDropboxPath(input: string): string {
+  const p = `/${input.trim().replace(/\\/g, '/').replace(/^\/+/, '').replace(/\/+$/, '')}`
+    .normalize('NFC')
+    .toLowerCase();
+  return p.replace(/\/{2,}/g, '/');
+}
+
+/** `true` se `path` è la cartella `root` o sta dentro di essa (percorsi già normalizzati). */
+export function isInsideDropboxFolder(root: string, path: string): boolean {
+  return path === root || path.startsWith(`${root}/`);
+}
+
+export const NewClientAccount = z
+  .object({
+    service: z.string().min(1),
+    kind: z.string().min(1),
+    externalId: z.string().min(1).max(500),
+    label: z.string().max(120).nullable().optional(),
+  })
+  .superRefine((a, ctx) => {
+    const ok = CLIENT_ACCOUNT_KINDS.some((k) => k.service === a.service && k.kind === a.kind);
+    if (!ok) {
+      ctx.addIssue({ code: 'custom', message: `account non ammesso: ${a.service}/${a.kind}` });
+      return;
+    }
+    const valid =
+      a.service === 'dropbox'
+        ? DropboxFolderPath.safeParse(a.externalId).success
+        : /^[A-Za-z0-9_-]{1,100}$/.test(a.externalId);
+    if (!valid) ctx.addIssue({ code: 'custom', message: `id non valido per ${a.service}/${a.kind}` });
+  });
+export type NewClientAccount = z.infer<typeof NewClientAccount>;
+
+/** Campi del modulo "Nuovo cliente". Solo `name` è obbligatorio; lo slug, se manca, lo ricava il DB dal nome. */
+export const NewClientInput = z.object({
+  workspaceId: Id,
+  name: z.string().trim().min(1).max(120),
+  slug: Slug.max(60).nullable().optional(),
+  sectorId: Id.nullable().optional(),
+  /** Note libere sul cliente (diventano `description`). */
+  notes: z.string().max(4000).nullable().optional(),
+  website: z
+    .url()
+    .max(500)
+    .refine((u) => /^https?:\/\//.test(u), 'deve iniziare con https://')
+    .nullable()
+    .optional(),
+  accounts: z.array(NewClientAccount).max(10).default([]),
+  /** Link della cartella Drive del cliente (le sottocartelle le crea poi un computer con Drive). */
+  driveFolderUrl: z.string().max(500).nullable().optional(),
+  /** Solo il Capo assegna altre persone; il Manager che crea è assegnato da sé. */
+  assigneeUserIds: z.array(Id).max(50).nullable().optional(),
+});
+export type NewClientInput = z.input<typeof NewClientInput>;

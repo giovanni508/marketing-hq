@@ -11,9 +11,12 @@ import {
   ClientAccount,
   ClientAgentToggle,
   ClientAutomationOverride,
+  ClientImport,
+  ClientImportItem,
   ConnectorStatus,
   CostEntry,
   Device,
+  DeviceInventory,
   Draft,
   DriveFileEntry,
   DriveFolder,
@@ -30,6 +33,7 @@ import {
   SocialPlanVersion,
   SocialPost,
   Workspace,
+  WorkspaceInvite,
   WorkspaceSettings,
 } from '@hq/core';
 import type { z } from 'zod';
@@ -149,6 +153,22 @@ export const mapActivity = (r: Row) =>
     x.subject = r.subject_type && r.subject_id ? { type: r.subject_type, id: r.subject_id } : null;
   });
 export const mapDevice = (r: Row) => parse(Device, r);
+
+// contratti 1.8
+export const mapInvite = (r: Row) => parse(WorkspaceInvite, r);
+export const mapImport = (r: Row) =>
+  parse(ClientImport, r, [
+    'filesTotal',
+    'filesDone',
+    'filesSkipped',
+    'filesFailed',
+    'bytesTotal',
+    'chunksTotal',
+    'chunksDone',
+    'memoryWritten',
+  ]);
+export const mapImportItem = (r: Row) => parse(ClientImportItem, r, ['bytes', 'chunks', 'memoryWritten']);
+export const mapInventory = (r: Row) => parse(DeviceInventory, r);
 
 export const mapChatMessage = (r: Row) =>
   parse(ChatMessage, r, [], (x) => {

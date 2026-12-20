@@ -26,7 +26,7 @@ function msg(extra: Record<string, unknown>) {
 
 describe('contratti 1.6–1.7: bot Telegram', () => {
   it('versione dei contratti', () => {
-    expect(CONTRACTS_VERSION).toBe('1.7.0');
+    expect(CONTRACTS_VERSION).toMatch(/^1\.([7-9]|[1-9][0-9])\./); // 1.7 o successiva compatibile
   });
 
   it('un update reale si valida e i campi sconosciuti si scartano', () => {

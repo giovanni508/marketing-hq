@@ -73,6 +73,10 @@ function memoryAgents(): AgentRepository & { versions: PromptVersionRow[]; activ
       activeId.set(i.agentSlug, row.id);
       return row;
     },
+    async getWorkspaceOptions() {
+      return null;
+    },
+    async setWorkspaceOptions() {},
   };
 }
 

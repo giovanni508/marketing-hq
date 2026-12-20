@@ -2,9 +2,11 @@ import type {
   AgentManifest,
   ChatRepository,
   ClientAccount,
+  ClientImportRepository,
   ClientRepository,
   CollaborationRepository,
   CostRepository,
+  DeviceInventoryRepository,
   DraftRepository,
   HqStore,
   Id,
@@ -23,7 +25,10 @@ import {
   diffPayloads,
   type LessonStatus,
   monthBoundsUtc,
+  NewClientInput,
+  NewWorkspaceInvite,
   reconcileEditedPayload,
+  WorkspaceCatalog,
 } from '@hq/core';
 import { type Filter, f, type Gateway, HqStoreError, type Row } from './gateway.ts';
 import {
@@ -42,7 +47,11 @@ import {
   mapDriveFile,
   mapDriveFolder,
   mapFeedback,
+  mapImport,
+  mapImportItem,
   mapInstalledAgent,
+  mapInventory,
+  mapInvite,
   mapJob,
   mapLesson,
   mapMember,
@@ -142,6 +151,41 @@ function workspaces(g: Gateway): WorkspaceRepository {
     async dbSizeBytes() {
       return Number(await g.rpc('db_size_bytes', {}, 'scalar'));
     },
+    async create(input) {
+      const catalog = WorkspaceCatalog.parse(input.catalog);
+      const row = await g.rpc(
+        'create_workspace',
+        { p_name: input.name, p_slug: input.slug, p_display_name: input.displayName, p_catalog: catalog },
+        'row',
+        { json: ['p_catalog'] },
+      );
+      return mapWorkspace(row as Row);
+    },
+    async listInvites(workspaceId) {
+      const rows = await g.select('workspace_invites', {
+        where: [f.eq('workspace_id', workspaceId)],
+        order: [{ column: 'created_at', desc: true }],
+      });
+      return rows.map(mapInvite);
+    },
+    async invite(input) {
+      const v = NewWorkspaceInvite.parse(input);
+      const rows = await g.insert('workspace_invites', {
+        workspace_id: v.workspaceId,
+        email: v.email.trim().toLowerCase(),
+        role: v.role,
+        display_name: v.displayName ?? null,
+      });
+      return mapInvite(first(rows, 'invito'));
+    },
+    async revokeInvite(inviteId) {
+      const n = await g.delete('workspace_invites', [f.eq('id', inviteId), f.isNull('accepted_at')]);
+      if (n === 0) throw new HqStoreError('invito non trovato o già accettato (o permesso negato)', '42501');
+    },
+    async acceptMyInvites() {
+      const rows = (await g.rpc('accept_workspace_invites', {}, 'rows')) as Row[];
+      return rows.filter((r) => r.id != null).map(mapMember);
+    },
   };
 }
 
@@ -174,6 +218,31 @@ function clients(g: Gateway): ClientRepository {
     },
     async create(input) {
       return mapClient(first(await g.insert('clients', toRow(input)), 'cliente'));
+    },
+    async createNew(input) {
+      const v = NewClientInput.parse(input);
+      const row = await g.rpc(
+        'create_client',
+        {
+          p_workspace_id: v.workspaceId,
+          p_name: v.name,
+          p_slug: v.slug ?? null,
+          p_sector_id: v.sectorId ?? null,
+          p_description: v.notes ?? null,
+          p_website: v.website ?? null,
+          p_accounts: v.accounts.map((a) => ({
+            service: a.service,
+            kind: a.kind,
+            externalId: a.externalId,
+            label: a.label ?? null,
+          })),
+          p_drive_folder_url: v.driveFolderUrl ?? null,
+          p_assignee_ids: v.assigneeUserIds ?? null,
+        },
+        'row',
+        { json: ['p_accounts'], casts: { p_assignee_ids: 'uuid[]' } },
+      );
+      return mapClient(row as Row);
     },
     async update(clientId, patch) {
       return mapClient(await updateOne(g, 'clients', [f.eq('id', clientId)], toRow(patch), 'cliente'));
@@ -894,6 +963,20 @@ function agents(g: Gateway): HqStore['agents'] {
       return rows.map(mapPromptVersion);
     },
     activatePromptVersion: activate,
+    async getWorkspaceOptions(workspaceId, slug) {
+      const row = await getOne(g, 'agent_options', [
+        f.eq('workspace_id', workspaceId),
+        f.eq('agent_slug', slug),
+      ]);
+      return row ? (row.options as Record<string, JsonValue>) : null;
+    },
+    async setWorkspaceOptions(workspaceId, slug, options) {
+      await g.insert(
+        'agent_options',
+        { workspace_id: workspaceId, agent_slug: slug, options },
+        { onConflict: ['workspace_id', 'agent_slug'] },
+      );
+    },
     async addPromptVersion(input) {
       const last = await g.select('prompt_versions', {
         where: [f.eq('workspace_id', input.workspaceId), f.eq('agent_slug', input.agentSlug)],
@@ -1098,6 +1181,124 @@ function chat(g: Gateway): ChatRepository {
 }
 
 /** Costruisce il DataStore completo sopra un gateway (SQL o PostgREST). */
+// -----------------------------------------------------------------------------
+// Contratti 1.8: import dello storico e inventario dei computer
+// -----------------------------------------------------------------------------
+
+function imports(g: Gateway): ClientImportRepository {
+  return {
+    async create(input) {
+      const row = await g.rpc(
+        'create_client_import',
+        { p_client_id: input.clientId, p_title: input.title, p_sources: input.sources },
+        'row',
+        { json: ['p_sources'] },
+      );
+      return mapImport(row as Row);
+    },
+    async start(importId) {
+      return mapImport((await g.rpc('start_client_import', { p_import_id: importId }, 'row')) as Row);
+    },
+    async get(importId) {
+      const row = await getOne(g, 'client_imports', [f.eq('id', importId)]);
+      return row ? mapImport(row) : null;
+    },
+    async list(workspaceId, filter = {}) {
+      const where: Filter[] = [f.eq('workspace_id', workspaceId)];
+      if (filter.clientId) where.push(f.eq('client_id', filter.clientId));
+      const rows = await g.select('client_imports', {
+        where,
+        order: [{ column: 'created_at', desc: true }],
+        limit: filter.limit ?? 50,
+      });
+      return rows.map(mapImport);
+    },
+    async listItems(importId) {
+      const rows = await g.select('client_import_items', {
+        where: [f.eq('import_id', importId)],
+        order: [{ column: 'created_at' }],
+      });
+      return rows.map(mapImportItem);
+    },
+    async cancel(importId) {
+      return mapImport((await g.rpc('cancel_client_import', { p_import_id: importId }, 'row')) as Row);
+    },
+    async purge(importId) {
+      return mapImport((await g.rpc('purge_client_import', { p_import_id: importId }, 'row')) as Row);
+    },
+    async registerItem(input) {
+      const row = await g.rpc(
+        'register_client_import_item',
+        {
+          p_import_id: input.importId,
+          p_source: input.source,
+          p_name: input.name,
+          p_sha256: input.sha256,
+          p_bytes: input.bytes,
+          p_mime_type: input.mimeType ?? null,
+          p_kind: input.kind ?? 'other',
+        },
+        'row',
+      );
+      return mapImportItem(row as Row);
+    },
+    async finishItem(itemId, outcome) {
+      const row = await g.rpc(
+        'finish_client_import_item',
+        {
+          p_item_id: itemId,
+          p_status: outcome.status,
+          p_chunks: outcome.chunks ?? 0,
+          p_memory_written: outcome.memoryWritten ?? 0,
+          p_reason: outcome.reason ?? null,
+        },
+        'row',
+      );
+      return mapImportItem(row as Row);
+    },
+    async report(importId, update) {
+      const row = await g.rpc(
+        'report_client_import',
+        {
+          p_import_id: importId,
+          p_status: update.status,
+          p_phase: update.phase ?? null,
+          p_chunks_total: update.chunksTotal ?? null,
+          p_error: update.error ?? null,
+        },
+        'row',
+      );
+      return mapImport(row as Row);
+    },
+  };
+}
+
+function inventory(g: Gateway): DeviceInventoryRepository {
+  return {
+    async report(input) {
+      const rows = await g.insert(
+        'device_inventory',
+        {
+          device_id: input.deviceId,
+          claude_version: input.claudeVersion,
+          skills: input.skills,
+          plugins: input.plugins,
+          mcp_servers: input.mcpServers,
+        },
+        { onConflict: ['device_id'] },
+      );
+      return mapInventory(first(rows, 'inventario'));
+    },
+    async list(workspaceId) {
+      const rows = await g.select('device_inventory', {
+        where: [f.eq('workspace_id', workspaceId)],
+        order: [{ column: 'reported_at', desc: true }],
+      });
+      return rows.map(mapInventory);
+    },
+  };
+}
+
 export function createStore(g: Gateway): HqStore {
   return {
     workspaces: workspaces(g),
@@ -1114,5 +1315,7 @@ export function createStore(g: Gateway): HqStore {
     clientExtras: clientExtras(g),
     socialReader: socialReader(g),
     chat: chat(g),
+    imports: imports(g),
+    inventory: inventory(g),
   };
 }

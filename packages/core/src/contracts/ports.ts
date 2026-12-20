@@ -15,12 +15,26 @@ import type {
   ChatUnread,
   ChatWorkProposal,
 } from './chat.ts';
-import type { Client, ClientAccount, ClientAgentToggle, ClientAutomationOverride } from './client.ts';
+import type {
+  Client,
+  ClientAccount,
+  ClientAgentToggle,
+  ClientAutomationOverride,
+  NewClientInput,
+} from './client.ts';
 import type { ConnectorLight, Id, JsonObject, JsonValue, MemberRole, ModelTier } from './common.ts';
 import type { ConnectorStatus } from './connector.ts';
 import type { Draft, DraftStatus, Feedback } from './draft.ts';
 import type { DriveFileEntry, DriveFolder, DriveLink, FolderTemplate } from './drive.ts';
 import type { HqEvent, HqEventOf, HqEventType } from './events.ts';
+import type {
+  ClientImport,
+  ClientImportItem,
+  ClientImportItemKind,
+  ClientImportPhase,
+  ClientImportSource,
+} from './import.ts';
+import type { DeviceInventory } from './inventory.ts';
 import type { Job, JobKind, JobSource } from './job.ts';
 import type { Lesson, MemoryEntry, MemoryLink, MemorySearchQuery } from './memory.ts';
 import type { Run, RunEvent } from './run.ts';
@@ -49,7 +63,17 @@ import type {
   TelegramUserLink,
   TranscriptResult,
 } from './telegram.ts';
-import type { Device, Member, Presence, Workspace, WorkspaceSettings } from './workspace.ts';
+import type {
+  Device,
+  Member,
+  NewWorkspaceInput,
+  NewWorkspaceInvite,
+  Presence,
+  Workspace,
+  WorkspaceCatalog,
+  WorkspaceInvite,
+  WorkspaceSettings,
+} from './workspace.ts';
 
 // ---------------------------------------------------------------------------
 // Claude Code
@@ -353,6 +377,18 @@ export interface WorkspaceRepository {
   ): Promise<WorkspaceSettings>;
   listMembers(workspaceId: Id): Promise<Member[]>;
   dbSizeBytes(): Promise<number>;
+  /**
+   * Crea un workspace e ne fa Capo chi chiama (contratti 1.8, RPC `create_workspace`): solo un fondatore (email in
+   * `private.workspace_founders`) o chi è già Capo di un workspace. `catalog` = `buildWorkspaceCatalog()`.
+   */
+  create(input: NewWorkspaceInput & { catalog: WorkspaceCatalog }): Promise<Workspace>;
+  /** Inviti del workspace (solo il Capo li vede: RLS). */
+  listInvites(workspaceId: Id): Promise<WorkspaceInvite[]>;
+  /** Il Capo invita un'email con un ruolo; nessuna email parte da qui (la persona entra con Google o il link). */
+  invite(input: NewWorkspaceInvite): Promise<WorkspaceInvite>;
+  revokeInvite(inviteId: Id): Promise<void>;
+  /** Alla prima visita: entra nei workspace che hanno invitato l'email verificata della sessione. */
+  acceptMyInvites(): Promise<Member[]>;
 }
 
 export interface ClientRepository {
@@ -376,6 +412,12 @@ export interface ClientRepository {
     options?: { logicalPathPrefix?: string; since?: string },
   ): Promise<DriveFileEntry[]>;
   upsertDriveFiles(files: Array<Omit<DriveFileEntry, 'id' | 'indexedAt'>>): Promise<number>;
+  /**
+   * "Nuovo cliente" (contratti 1.8, RPC `create_client`): scheda, settore, account, cartella Drive radice e
+   * assegnazioni in una transazione; solo Capo o Manager (il Manager è assegnato da sé). I toggle degli agenti li crea
+   * il DB (decisione 18). Le sottocartelle Drive no: vedi docs/PRODUZIONE.md §3.
+   */
+  createNew(input: NewClientInput): Promise<Client>;
 }
 
 export interface RunRepository {
@@ -607,6 +649,10 @@ export interface AgentRepository {
     body: string;
     origin: 'manual' | 'proposed';
   }): Promise<PromptVersionRow>;
+  /** Opzioni dell'agente salvate dalla UI per il workspace (tabella `agent_options`, contratti 1.8); null = mai salvate. */
+  getWorkspaceOptions(workspaceId: Id, slug: string): Promise<JsonObject | null>;
+  /** Salva le opzioni (Capo, Manager, Operatore). Valori già validati contro lo schema del manifest. */
+  setWorkspaceOptions(workspaceId: Id, slug: string, options: JsonObject): Promise<void>;
 }
 
 export interface ClientSectorRef {
@@ -720,6 +766,61 @@ export interface DataStore {
   socialReader: SocialReader;
   /** Chat della squadra (contratti 1.2). */
   chat: ChatRepository;
+  /** Import dello storico dei clienti (contratti 1.8). */
+  imports: ClientImportRepository;
+  /** Inventario di Claude Code dei computer, per la sezione "Skill" (contratti 1.8). */
+  inventory: DeviceInventoryRepository;
+}
+
+/**
+ * Import dello storico (contratti 1.8, docs/IMPORT-E-CONNETTORI.md §2). Lato persona: `create`, `start`, `cancel`,
+ * `purge`, letture. Lato computer di chi ha chiesto (stessa sessione): `registerItem`, `finishItem`, `report`.
+ */
+export interface ClientImportRepository {
+  create(input: { clientId: Id; title: string; sources: ClientImportSource[] }): Promise<ClientImport>;
+  /** Dopo il caricamento dei file nel bucket: mette in coda il job per il computer di chi ha chiesto. */
+  start(importId: Id): Promise<ClientImport>;
+  get(importId: Id): Promise<ClientImport | null>;
+  list(workspaceId: Id, filter?: { clientId?: Id; limit?: number }): Promise<ClientImport[]>;
+  /** Nomi dei file: solo Capo e Manager assegnato (RLS); per gli altri un elenco vuoto. */
+  listItems(importId: Id): Promise<ClientImportItem[]>;
+  cancel(importId: Id): Promise<ClientImport>;
+  /** Toglie da HQ memoria (tag `storico:<id>`) e righe dei file di un import chiuso. */
+  purge(importId: Id): Promise<ClientImport>;
+  /** Doppione = riga esistente con `status: 'skipped'` e `reason: 'duplicate'` (non si legge di nuovo). */
+  registerItem(input: {
+    importId: Id;
+    source: 'upload' | 'drive' | 'dropbox';
+    name: string;
+    sha256: string;
+    bytes: number;
+    mimeType?: string | null;
+    kind?: ClientImportItemKind;
+  }): Promise<ClientImportItem>;
+  finishItem(
+    itemId: Id,
+    outcome: {
+      status: 'done' | 'skipped' | 'failed';
+      chunks?: number;
+      memoryWritten?: number;
+      reason?: string | null;
+    },
+  ): Promise<ClientImportItem>;
+  report(
+    importId: Id,
+    update: {
+      status: 'running' | 'done' | 'failed' | 'cancelled';
+      phase?: ClientImportPhase | null;
+      chunksTotal?: number | null;
+      error?: string | null;
+    },
+  ): Promise<ClientImport>;
+}
+
+/** Sezione "Skill" (contratti 1.8): il runner scrive l'inventario del proprio computer, i membri lo leggono. */
+export interface DeviceInventoryRepository {
+  report(input: Omit<DeviceInventory, 'workspaceId' | 'userId' | 'reportedAt'>): Promise<DeviceInventory>;
+  list(workspaceId: Id): Promise<DeviceInventory[]>;
 }
 
 // ---------------------------------------------------------------------------
