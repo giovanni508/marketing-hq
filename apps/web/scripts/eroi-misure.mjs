@@ -134,9 +134,11 @@ async function run(quality, lod, scene) {
   return { ...r, readyMs, allMs, ...w };
 }
 
+// filtri opzionali: --scene=insieme|primo-piano, --quality=alta|media|bassa, --nome=<suffisso del file>
+const arg = (n) => process.argv.find((a) => a.startsWith(`--${n}=`))?.split('=')[1];
 const configs = [];
-for (const scene of ['insieme', 'primo-piano'])
-  for (const quality of ['alta', 'media', 'bassa'])
+for (const scene of ['insieme', 'primo-piano'].filter((s) => !arg('scene') || s === arg('scene')))
+  for (const quality of ['alta', 'media', 'bassa'].filter((q) => !arg('quality') || q === arg('quality')))
     for (const lod of scene === 'insieme' ? [false, true] : [true]) configs.push({ scene, quality, lod });
 const runs = new Map();
 for (let t = 0; t < turni; t++)
@@ -166,7 +168,7 @@ for (const [key, list] of runs) {
     jsKb: m('jsKb'),
   };
 }
-const name = software ? 'misure-19-eroi-cpu.json' : 'misure-19-eroi-gpu.json';
+const name = `misure-19-eroi-${software ? 'cpu' : 'gpu'}${arg('nome') ? `-${arg('nome')}` : ''}.json`;
 writeFileSync(join(out, name), JSON.stringify({ turni, summary, grezzi: Object.fromEntries(runs) }, null, 2));
 console.table(
   Object.fromEntries(
