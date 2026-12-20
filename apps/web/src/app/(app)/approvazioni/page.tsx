@@ -699,8 +699,8 @@ function Detail({
                 </Button>
               </div>
               <p className="text-xs text-text-faint">
-                «Salva» tiene la modifica sulla bozza senza approvarla (la vedono tutti; poi tornano
-                Approva e Rifiuta); «Salva e approva» la rende definitiva.
+                «Salva» tiene la modifica sulla bozza senza approvarla (la vedono tutti; poi tornano Approva e
+                Rifiuta); «Salva e approva» la rende definitiva.
               </p>
               {err ? (
                 <p role="alert" className="text-sm text-bad">
