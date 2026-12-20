@@ -131,6 +131,25 @@ Non vanno su Vercel: `SUPABASE_SERVICE_ROLE_KEY` / `sb_secret_…`, `VAPID_PRIVA
 
 La **sessione Supabase** della persona (token di rinnovo) e i **token di Drive e Dropbox** stanno nel portachiavi di sistema (`@napi-rs/keyring`, già usato per Drive: servizi `hq-lab/supabase-session`, `hq-lab/google-drive`), mai in un file.
 
+#### Agenzie abilitate sul computer e collegamenti per agenzia
+
+Un computer lavora **solo per le agenzie abilitate a mano**: essere membro di un'agenzia non basta, e un'agenzia nuova (o un invito nuovo) non parte da sola. La scelta sta in un file locale senza segreti (`~/.hq-lab/computer.json`, o il percorso in `HQ_COMPUTER_CONFIG`); i token restano nel portachiavi.
+
+```
+pnpm hq:computer login [email] [--agenzia <slug>]   # al primo accesso chiede quale agenzia abilitare (solo quella)
+pnpm hq:computer agenzie                            # elenco con lo stato: abilitata o NON abilitata
+pnpm hq:computer abilita <slug>                     # abilita (poi riavvia il computer acceso)
+pnpm hq:computer disabilita <slug>                  # toglie: niente più job lì
+pnpm hq:computer drive login --agenzia <slug>       # collega il Google Drive DI QUELL'agenzia (un collegamento per agenzia)
+pnpm hq:computer drive logout --agenzia <slug>      # lo scollega
+```
+
+- Se sei in un'agenzia non abilitata, il computer lo dice una volta all'avvio e non prende job lì (nessuna riga `devices`, nessun Worker).
+- Se il computer serve più di un'agenzia, all'avvio scrive: "questo computer lavora per X e Y: i collegamenti Drive e GHL sono separati per agenzia".
+- Il token di Drive si salva nel portachiavi con account = id dell'agenzia. Un vecchio token unico (`default`) si usa solo se il computer serve **una** agenzia, e viene migrato sotto il suo id; con più agenzie non si usa: rifai `drive login --agenzia <slug>` per ciascuna. Dropbox, quando sarà acceso, seguirà la stessa regola.
+- **Limite**: i connettori di Claude Code (GHL, Gmail, Meta Ads…, il piano della persona) sono della persona e non si possono separare per agenzia. L'unica difesa è che i job di un'agenzia girino solo se quell'agenzia è abilitata su quel computer. Chi lavora per due agenzie con lo stesso account GHL/Gmail sa che il connettore è uno.
+- L'inventario (skill, plugin, server MCP) arriva a ogni agenzia ridotto a ciò che chiedono i manifest degli agenti, più un conteggio "altri N" senza nomi.
+
 ### 4.3 Segreti delle Edge Function (Supabase → Edge Functions → Secrets; tutto **dopo**, §11)
 
 | Segreto | Da dove | Note |
@@ -177,8 +196,8 @@ Claude **non** entra negli account di Giovanni, non legge e non scrive chiavi, t
 | 7 | Vercel → Environment Variables (§4.1) → Redeploy | Giovanni | lista di controllo |
 | 8 | Entrare nell'app, **Agenzie** → creare "Sales Process" e "Giovanni" (diventa Capo di entrambe), oppure per un'agenzia di altri: crea e invita il Capo | Giovanni | — |
 | 9 | Clienti → **Nuovo cliente** (il primo cliente vero), Team → invitare Filippo e Michele | Giovanni | — |
-| 10 | Sul computer: `git pull`, `pnpm install`, `.env.local` (§4.2), `pnpm hq:computer login` (Google nel browser), `pnpm hq:computer` (resta acceso). Il computer del Capo per primo: installa manifest e prompt | Giovanni | lanciare i comandi in locale se Giovanni lo chiede, mai inserire le credenziali |
-| 11 | Collegare Drive (e Dropbox) sul computer, accendere un agente sul cliente, prima run in bozza | Giovanni | guidare, leggere i log |
+| 10 | Sul computer: `git pull`, `pnpm install`, `.env.local` (§4.2), `pnpm hq:computer login` (Google nel browser; scegli l'agenzia da abilitare, §4.2), `pnpm hq:computer` (resta acceso). Il computer del Capo per primo: installa manifest e prompt | Giovanni | lanciare i comandi in locale se Giovanni lo chiede, mai inserire le credenziali |
+| 11 | Collegare Drive per agenzia (`pnpm hq:computer drive login --agenzia <slug>`, e Dropbox), accendere un agente sul cliente, prima run in bozza | Giovanni | guidare, leggere i log |
 
 ---
 

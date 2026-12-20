@@ -17,7 +17,13 @@ import {
   type RealtimeBridge,
   Worker,
 } from '@hq/core';
-import { InventoryReporter, type InventorySnapshot, type InventoryTarget } from '../inventory/index.ts';
+import {
+  type InventoryNeeds,
+  InventoryReporter,
+  type InventorySnapshot,
+  type InventoryTarget,
+  scopeInventory,
+} from '../inventory/index.ts';
 import type { ComputerHandlerContext, ComputerHandlerFactory } from './handler-context.ts';
 import { COMPUTER_HANDLER_FACTORIES } from './handler-registry.ts';
 
@@ -52,6 +58,13 @@ export interface ComputerOptions {
   machine: ComputerMachine;
   /** Un runtime per agenzia: bus, Drive e connettori di quell'agenzia, mai condivisi con un'altra. */
   createRuntime: (agency: AgencyContext) => ComputerRuntime;
+  /**
+   * Agenzie abilitate a mano su questo computer (file di configurazione locale). Un'agenzia di cui la persona è
+   * membro ma che non è in questo elenco non parte: nessun Worker, nessuna riga `devices`, nessun job.
+   */
+  enabledAgencies: () => Promise<readonly Id[]> | readonly Id[];
+  /** Skill e connettori richiesti dai manifest: solo questi vanno, con nome, nell'inventario di un'agenzia. */
+  inventoryNeeds?: () => InventoryNeeds;
   /** Google Drive della persona per quell'agenzia (null = non collegato). */
   driveFor?: (workspaceId: Id) => Promise<DriveClient | null>;
   /** Ponte Realtime privato `hq:<workspace>` (default: nessuno). */
@@ -98,8 +111,12 @@ export function guardWorkspace(
   return out;
 }
 
+function joinNames(names: string[]): string {
+  return names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} e ${names.at(-1)}`;
+}
+
 /**
- * Il computer di una persona (`pnpm hq:computer`): per ogni agenzia attiva della persona una riga `devices`, un
+ * Il computer di una persona (`pnpm hq:computer`): per ogni agenzia attiva della persona E abilitata a mano su questo computer una riga `devices`, un
  * Worker, i suoi gestori e il suo battito. Ogni job e ogni dato restano nella loro agenzia: bus, Drive, gestori e
  * capacità sono per agenzia, e il claim lavora sulla riga `devices` di quell'agenzia.
  */
@@ -108,6 +125,9 @@ export class Computer {
   private readonly units = new Map<Id, Unit>();
   private reporter: InventoryReporter | null = null;
   private stopped = true;
+  private served = 0;
+  private readonly warnedNotEnabled = new Set<Id>();
+  private warnedMulti = '';
 
   constructor(options: ComputerOptions) {
     this.o = options;
@@ -123,6 +143,11 @@ export class Computer {
 
   workerOf(workspaceId: Id): Worker | undefined {
     return this.units.get(workspaceId)?.worker;
+  }
+
+  /** Quante agenzie serve ora questo computer (abilitate e di cui la persona è membro). */
+  get servedCount(): number {
+    return this.served;
   }
 
   private log(line: string) {
@@ -149,18 +174,42 @@ export class Computer {
       deviceId: u.device.id,
       workspaceId: u.agency.workspaceId,
       inventory: this.o.store.inventory,
+      scope: (snapshot) =>
+        scopeInventory(snapshot, this.o.inventoryNeeds?.() ?? { skills: [], connectors: [] }),
     }));
   }
 
   /** Allinea le agenzie alla lista della persona (nuove agenzie: una riga e un Worker; sospese o lasciate: fermate). */
   async sync(options: { startWorkers?: boolean } = {}): Promise<void> {
-    const mine = await this.o.store.workspaces.listMine();
+    const all = await this.o.store.workspaces.listMine();
+    const enabled = new Set(await this.o.enabledAgencies());
+    const mine = all.filter((w) => enabled.has(w.id));
+    this.served = mine.length;
+    for (const w of all) {
+      if (enabled.has(w.id) || this.warnedNotEnabled.has(w.id)) continue;
+      this.warnedNotEnabled.add(w.id);
+      this.log(
+        `agenzia ${w.name}: sei un membro ma non è abilitata su questo computer, quindi qui non prende job. Per abilitarla: pnpm hq:computer abilita ${w.slug}`,
+      );
+    }
+    const key = mine
+      .map((w) => w.id)
+      .sort()
+      .join(',');
+    if (mine.length > 1 && key !== this.warnedMulti) {
+      this.warnedMulti = key;
+      this.log(
+        `ATTENZIONE: questo computer lavora per ${joinNames(mine.map((w) => w.name))}: i collegamenti Drive e GHL sono separati per agenzia (i connettori di Claude Code, invece, sono quelli del tuo piano e valgono per tutte).`,
+      );
+    }
     const active = new Set(mine.map((w) => w.id));
     for (const [id, unit] of this.units) {
       if (!active.has(id)) {
         this.teardown(unit);
         this.units.delete(id);
-        this.log(`agenzia ${unit.agency.workspaceName}: non più attiva per questa persona, computer fermato`);
+        this.log(
+          `agenzia ${unit.agency.workspaceName}: non più attiva o abilitata su questo computer, fermato`,
+        );
       }
     }
     for (const w of mine) {

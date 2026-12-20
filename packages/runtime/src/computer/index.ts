@@ -28,6 +28,8 @@ export {
   type ComputerRuntime,
   guardWorkspace,
 } from './computer.ts';
+export { ComputerConfigStore, defaultConfigPath, findAgency } from './config.ts';
+export { createDriveResolver, LEGACY_DRIVE_ACCOUNT } from './drive-for.ts';
 export { createDriveSyncHandler } from './drive-sync.ts';
 export type { ComputerHandlerContext, ComputerHandlerFactory } from './handler-context.ts';
 export { COMPUTER_HANDLER_FACTORIES } from './handler-registry.ts';

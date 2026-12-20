@@ -6,6 +6,8 @@ export interface InventoryTarget {
   workspaceId: Id;
   /** Repository `inventory` dello store della persona (la sessione decide chi scrive: RLS e trigger). */
   inventory: Pick<DeviceInventoryRepository, 'report'>;
+  /** Riduce la fotografia a ciò che quell'agenzia può vedere (default: tutto). */
+  scope?: (snapshot: InventorySnapshot) => InventorySnapshot;
 }
 
 export interface InventoryReporterOptions {
@@ -37,7 +39,7 @@ export class InventoryReporter {
     let done = 0;
     for (const t of this.o.targets()) {
       try {
-        await t.inventory.report({ deviceId: t.deviceId, ...snapshot });
+        await t.inventory.report({ deviceId: t.deviceId, ...(t.scope ? t.scope(snapshot) : snapshot) });
         done++;
       } catch (e) {
         this.o.onError?.(e, t);
