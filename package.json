@@ -21,6 +21,7 @@
   "devDependencies": {
     "@biomejs/biome": "2.6.11",
     "@types/node": "24.19.5",
+    "supabase": "^3.7.0",
     "turbo": "2.11.17",
     "typescript": "7.1.2",
     "vitest": "5.1.2"
