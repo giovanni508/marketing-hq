@@ -12,6 +12,76 @@ export interface HumanEvent {
   tone?: 'warn';
   /** Riga in più, visibile (non nei Dettagli), per esempio ciò che l'agente ha scritto sull'avvertenza. */
   note?: string;
+  /** Collegamento (solo `https://`), per esempio lo screenshot del browser nell'archivio del cliente. */
+  link?: { href: string; label: string };
+}
+
+const BROWSER_PREFIX = 'mcp__hq-browser__';
+
+/** Il nome dello strumento è del browser degli agenti? */
+export const isBrowserToolName = (name: string): boolean => name.startsWith(BROWSER_PREFIX);
+
+interface BrowserEventData {
+  action?: string;
+  url?: string;
+  element?: string;
+}
+const browserData = (data: unknown): BrowserEventData => {
+  const b = data && typeof data === 'object' ? (data as { browser?: unknown }).browser : null;
+  return b && typeof b === 'object' ? (b as BrowserEventData) : {};
+};
+/** Indirizzo per la persona: senza protocollo, query né frammento (possono contenere token). */
+const shownUrl = (url: string | undefined): string => {
+  if (!url) return 'una pagina';
+  try {
+    const u = new URL(url);
+    return `${u.host}${u.pathname === '/' ? '' : u.pathname}`;
+  } catch {
+    return 'una pagina';
+  }
+};
+const quoted = (s: string | undefined): string =>
+  s ? `\u00ab${clip(s.replace(/\s+/g, ' ').trim(), 60)}\u00bb` : 'un elemento';
+
+/**
+ * Passo del browser in una frase (decisione 264): mai i valori scritti, mai la query degli indirizzi, mai l'input
+ * grezzo dello strumento. Nessun campo di password: la persona non li scrive con l'agente.
+ */
+export function humanizeBrowserStep(data: unknown): string {
+  const b = browserData(data);
+  switch (b.action) {
+    case 'navigate':
+      return `Apro ${shownUrl(b.url)}`;
+    case 'navigate_back':
+      return 'Torno alla pagina precedente';
+    case 'snapshot':
+      return 'Leggo la pagina';
+    case 'take_screenshot':
+      return 'Faccio uno screenshot della pagina';
+    case 'hover':
+      return `Passo sopra ${quoted(b.element)}`;
+    case 'click':
+      return `Clicco ${quoted(b.element)}`;
+    case 'type':
+    case 'fill_form':
+      return `Compilo ${quoted(b.element)} con il valore approvato`;
+    case 'select_option':
+      return `Scelgo il valore approvato in ${quoted(b.element)}`;
+    case 'file_upload':
+      return 'Carico il file approvato';
+    case 'handle_dialog':
+      return 'Rispondo al messaggio della pagina';
+    case 'press_key':
+      return 'Premo un tasto';
+    case 'wait_for':
+      return 'Aspetto che la pagina sia pronta';
+    case 'tabs':
+      return 'Cambio scheda';
+    case 'close':
+      return 'Chiudo il browser';
+    default:
+      return 'Uso il browser';
+  }
 }
 
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
@@ -84,6 +154,26 @@ export function humanizeLog(message: string, data?: unknown): HumanEvent | null 
       details: message,
     };
   }
+  const shot =
+    data && typeof data === 'object'
+      ? (data as { browserShot?: { name?: unknown; url?: unknown } }).browserShot
+      : null;
+  if (shot && typeof shot.url === 'string' && /^https:\/\//.test(shot.url))
+    return {
+      text: 'Screenshot del browser salvato nell\u2019archivio del cliente.',
+      link: { href: shot.url, label: typeof shot.name === 'string' ? shot.name : 'Apri lo screenshot' },
+    };
+  const guard = /^Guardia: (consentito|negato) mcp__hq-browser__(\w+): (.*)$/s.exec(message);
+  if (guard) {
+    const denied = guard[1] === 'negato';
+    return {
+      text: denied
+        ? `Il browser ha negato un passo (${guard[2]?.replace(/^browser_/, '').replace(/_/g, ' ')}): ${clip((guard[3] ?? '').trim(), 220)}`
+        : `Passo del browser ammesso dalla guardia: ${clip((guard[3] ?? '').trim(), 160)}`,
+      ...(denied ? { tone: 'warn' as const } : {}),
+      details: message,
+    };
+  }
   if (/^Chat: messaggio \d+ scartato perch[eé] copia un testo esterno/.test(message))
     return { text: 'Un messaggio di chat è stato tolto perché copiava un testo esterno.', details: message };
   if (/^Chat: messaggio \d+ vuoto dopo la ripulitura/.test(message))
@@ -104,6 +194,10 @@ export function humanizeTool(
   message: string,
   data?: unknown,
 ): HumanEvent | null {
+  if (isBrowserToolName(message)) return { text: humanizeBrowserStep(data) };
+  if (kind === 'tool_result' && message === 'Pagina letta') return { text: 'La pagina ha risposto.' };
+  if (kind === 'tool_result' && message === 'errore del browser')
+    return { text: 'Il browser ha risposto con un errore.', tone: 'warn' };
   if (kind === 'tool_use') {
     // l'input dello strumento (percorsi del computer, URL, dati dei contatti, id interni) non si mostra: lo vedrebbero anche i Viewer
     void data;

@@ -752,8 +752,13 @@ export class Runner {
     const reportGuard = async () => {
       if (!guard) return;
       const log = readGuardLog(guard.logFile);
+      // le letture del browser ammesse non si ripetono nel Live (c'è già il passo): restano le negate e i passi del piano
       for (const e of log.slice(guardSeen))
-        if (e.event === 'pre_tool_use' && e.decision !== 'pass')
+        if (
+          e.event === 'pre_tool_use' &&
+          e.decision !== 'pass' &&
+          !(e.kind === 'browser' && e.decision === 'allow' && e.browserStep === undefined)
+        )
           await emit(
             'log',
             `Guardia: ${e.decision === 'allow' ? 'consentito' : 'negato'} ${e.tool}: ${e.reason}`,
