@@ -11,7 +11,7 @@ import { ROLE_LABEL } from '@/lib/fmt';
 import { useKeyboardFit } from '@/lib/use-keyboard-fit';
 import { useUnreadTotal } from './chat/use-chat';
 import { Logo } from './logo';
-import { NAV } from './nav';
+import { navFor } from './nav';
 import { StatusBar } from './status-bar';
 
 export function Shell({ children }: { children: ReactNode }) {
@@ -63,7 +63,9 @@ function usePendingCount() {
 function SideNav() {
   const pathname = usePathname();
   const pending = usePendingCount();
-  const chat = useUnreadTotal(useApp().workspaceId);
+  const app = useApp();
+  const chat = useUnreadTotal(app.workspaceId);
+  const items = navFor(app.session);
   return (
     <nav
       aria-label="Principale"
@@ -76,7 +78,7 @@ function SideNav() {
       >
         <Logo />
       </Link>
-      {NAV.map((n) => {
+      {items.map((n) => {
         const on = pathname === n.href || pathname.startsWith(`${n.href}/`);
         const Icon = n.icon;
         return (
@@ -116,10 +118,12 @@ function SideNav() {
 function MobileNav() {
   const pathname = usePathname();
   const pending = usePendingCount();
-  const chat = useUnreadTotal(useApp().workspaceId);
+  const app = useApp();
+  const chat = useUnreadTotal(app.workspaceId);
   const [more, setMore] = useState(false);
-  const primary = NAV.filter((n) => n.primary);
-  const rest = NAV.filter((n) => !n.primary);
+  const items = navFor(app.session);
+  const primary = items.filter((n) => n.primary);
+  const rest = items.filter((n) => !n.primary);
   return (
     <>
       <nav

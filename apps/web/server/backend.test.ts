@@ -58,6 +58,8 @@ describe('route /api/hq (identità demo e richieste)', () => {
   it('con HQ_MODE=simulated il cookie demo identifica la persona e signIn lo imposta', async () => {
     const s = await body(await handleRpc(rpc('getSession', [], { uid: U.giovanni })));
     expect((s.result as { displayName: string }).displayName).toBe('Giovanni');
+    // il flag che decide se il menu mostra "Telefono" (solo il simulatore lo manda true)
+    expect((s.result as { simulated?: boolean }).simulated).toBe(true);
     const res = await handleRpc(rpc('signIn', [{ method: 'google', email: 'socio.demo@example.com' }]));
     expect(res.status).toBe(200);
     expect(res.headers.get('set-cookie')).toContain(`hq_uid=${U.socio}`);

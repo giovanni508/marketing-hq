@@ -6,6 +6,7 @@ Ti avvisa quando:
 
 1. una **bozza aspetta la tua decisione** (il Capo; il Manager assegnato solo per le bozze che non sono spese o pubblicazioni);
 2. un **agente ti fa una domanda o segnala un problema** in chat (chi opera su quel cliente);
+   (rientra qui anche un **lavoro che non è partito** perché nessun computer idoneo era acceso: lo ricevi se lo avevi lanciato tu, oppure, per i lavori programmati, se sei il Capo);
 3. un **ordine a Zeno finisce** (solo a chi lo ha dato);
 4. **qualcuno ti menziona** in chat.
 

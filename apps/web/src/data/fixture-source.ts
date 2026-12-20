@@ -1072,7 +1072,8 @@ export class FixtureDataSource implements DataSource {
       } catch {
         raw = null;
       }
-      this.session = raw ? (JSON.parse(raw) as Session) : null;
+      // la demo senza server è una simulazione (anche se la sessione salvata è di prima del flag)
+      this.session = raw ? { ...(JSON.parse(raw) as Session), simulated: true } : null;
     }
     return this.session;
   }
@@ -1091,6 +1092,7 @@ export class FixtureDataSource implements DataSource {
       displayName: m.displayName,
       email: m.email,
       avatarColor: m.avatarColor,
+      simulated: true,
     };
     try {
       window.localStorage.setItem(SESSION_KEY, JSON.stringify(this.session));
@@ -1247,11 +1249,17 @@ export class FixtureDataSource implements DataSource {
     if (!target)
       return { reply: 'Non trovo questo cliente: scegline uno dal selettore in alto.', launch: null };
     const off = ws.toggles.find((x) => x.clientId === target.id && x.agentSlug === 'nick-fury');
-    if (off && !off.enabled)
+    if (off && !off.enabled) {
+      const role = this.roleIn(ws);
+      const canEnable = role === 'capo' || (role === 'manager' && this.assigned(ws, target.id));
       return {
         reply: `${zeno} è spento per ${target.name}: accendilo dalla scheda del cliente (sezione Agenti) e riscrivi l'ordine.`,
         launch: null,
+        ...(canEnable
+          ? { offer: { kind: 'enable_zeno' as const, clientId: target.id, clientName: target.name } }
+          : {}),
       };
+    }
     const text = order.text.toLowerCase();
     const route: [RegExp, string][] = [
       [/recension|review/, 'clark-kent'],

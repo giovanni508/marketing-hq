@@ -49,6 +49,10 @@ export interface World {
   launches: Array<{ userId: string; clientId: string; text: string; dedupeKey: string; jobId: string }>;
   /** Decisioni sulle bozze fatte "come la persona". */
   decisions: Array<{ userId: string; draftId: string; action: string; reason?: string }>;
+  /** Accensioni di Zeno fatte "come la persona" (riuscite o rifiutate dalle RLS). */
+  enables: Array<{ userId: string; clientId: string; ok: boolean }>;
+  /** D'ora in poi l'accensione "come la persona" è rifiutata con questo motivo (null = di nuovo normale). */
+  refuseEnable(reason: string | null): void;
   repoFor(userId: string): ReturnType<typeof createTelegramRepository>;
   /** Collega una persona al suo account finto (codice dall'app → `/start <codice>` in privato). */
   linkPerson(userId: string, who: FakeSender): Promise<void>;
@@ -69,7 +73,13 @@ export interface World {
   close(): Promise<void>;
 }
 
-export async function createWorld(options: { appUrl?: string | null } = {}): Promise<World> {
+export async function createWorld(
+  options: {
+    appUrl?: string | null;
+    /** Come `AgentLauncher`: con Zeno spento per il cliente l'ordine è rifiutato (`agent_off_for_client`). */
+    zenoCheck?: boolean;
+  } = {},
+): Promise<World> {
   const db = await createTestDb();
   const api = new FakeTelegramApi({ botUsername: 'HqLabSimBot' });
   const audio = new MemoryVoiceAudioStore();
@@ -78,9 +88,23 @@ export async function createWorld(options: { appUrl?: string | null } = {}): Pro
   const botStore = createTelegramBotStore(new PgGateway(db, null));
   const launches: World['launches'] = [];
   const decisions: World['decisions'] = [];
+  const enables: World['enables'] = [];
+  let enableRefusal: string | null = null;
 
   const actions: TelegramPersonActions = {
     async orderToFury(userId, o) {
+      if (options.zenoCheck) {
+        const on = await db.pg.query(
+          `select 1 from public.client_agents where client_id = $1 and agent_slug = 'nick-fury' and enabled`,
+          [o.clientId],
+        );
+        if (on.rows.length === 0)
+          return {
+            ok: false,
+            reason: 'Zeno (Nick Fury) è spento per Palestra Demo: accendilo dalla scheda cliente',
+            refusal: 'agent_off_for_client',
+          };
+      }
       // come lo farebbe `AgentLauncher`: un job accodato DALLA persona (RLS), con la chiave anti-doppione
       const inserted = await db.asUser(userId, (tx) =>
         tx.query<{ id: string }>(
@@ -119,6 +143,18 @@ export async function createWorld(options: { appUrl?: string | null } = {}): Pro
       });
       return { ok: true };
     },
+    async enableAgentForClient(userId, input) {
+      if (enableRefusal) return { ok: false, reason: enableRefusal };
+      // come `setClientAgent` dell'app: la sessione della persona, le RLS di `client_agents` decidono
+      try {
+        await new PgliteDataStore(db, userId).clients.setAgentEnabled(input.clientId, input.agentSlug, true);
+      } catch (e) {
+        enables.push({ userId, clientId: input.clientId, ok: false });
+        return { ok: false, reason: (e as Error).message };
+      }
+      enables.push({ userId, clientId: input.clientId, ok: true });
+      return { ok: true };
+    },
   };
 
   const bot = new TelegramBot({
@@ -140,6 +176,10 @@ export async function createWorld(options: { appUrl?: string | null } = {}): Pro
     botStore,
     launches,
     decisions,
+    enables,
+    refuseEnable(reason) {
+      enableRefusal = reason;
+    },
     repoFor,
     async drain(times = 6) {
       for (let i = 0; i < times; i++) {

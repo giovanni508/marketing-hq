@@ -87,6 +87,35 @@ export class ChatNarrator {
     }
   }
 
+  /**
+   * "Non è partito": un job che nessun computer idoneo ha preso in tempo (chiuso da `expire_unclaimed_jobs`). Una volta
+   * sola per job, nel canale del cliente (o della squadra). Il motivo lo sceglie la frase, mai un testo del job.
+   */
+  async jobExpired(job: Job): Promise<ChatPostOutcome | null> {
+    try {
+      return await this.once(`job:${job.id}:expired`, async (dedupeKey) => {
+        const connectors = (job.lastError ?? '').includes('connettori');
+        const manual = job.source === 'manual' && job.createdBy !== null;
+        return this.d.chat.postSystem({
+          workspaceId: job.workspaceId,
+          clientId: job.clientId,
+          kind: 'alert',
+          text: systemPhrase(connectors ? 'jobExpiredConnectors' : 'jobExpired', {
+            hero: job.agentSlug ? hero(job.agentSlug) : 'Un lavoro',
+            client: await this.forClient(job.clientId),
+            hint: manual
+              ? 'Accendi il computer di chi lo ha lanciato'
+              : 'Accendi il computer di chi è assegnato al cliente (o del Capo)',
+          }),
+          dedupeKey,
+        });
+      });
+    } catch (e) {
+      this.d.onError?.(e, null);
+      return null;
+    }
+  }
+
   private remember(key: string): void {
     if (this.done.has(key)) return;
     this.done.add(key);

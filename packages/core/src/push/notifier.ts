@@ -3,7 +3,14 @@ import type { HqEvent } from '../contracts/events.ts';
 import type { EventBus, Unsubscribe } from '../contracts/ports.ts';
 import { DEFAULT_TIME_ZONE } from '../defaults/time.ts';
 import { FURY_SLUG } from '../jobs/launch.ts';
-import { alertAudience, draftDeciders, inQuietHours, mentionAudience, orderAudience } from './audience.ts';
+import {
+  alertAudience,
+  draftDeciders,
+  inQuietHours,
+  jobExpiredAudience,
+  mentionAudience,
+  orderAudience,
+} from './audience.ts';
 import { buildPushPayload, buildTestPushPayload, KIND_OF_TOPIC, type PushTopic } from './payload.ts';
 import {
   DEFAULT_PUSH_PREFERENCES,
@@ -36,6 +43,8 @@ interface Basis {
   workspaceId: Id;
   clientId: Id | null;
   requiresCapo: boolean;
+  /** Per i lavori non partiti: chi li aveva lanciati (null = nessuno, vanno ai Capi). */
+  launcher?: Id | null;
 }
 
 interface Window {
@@ -58,6 +67,8 @@ function stillEligible(topic: PushTopic, members: PushMember[], userId: Id, b: B
     case 'order_done':
     case 'order_failed':
       return orderAudience(members, userId, b.clientId).includes(userId);
+    case 'job_expired':
+      return jobExpiredAudience(members, b.launcher ?? null, b.clientId).includes(userId);
   }
 }
 
@@ -177,6 +188,28 @@ export class PushNotifier {
     return out;
   }
 
+  /**
+   * Un lavoro chiuso perché nessun computer idoneo lo ha preso (`expire_unclaimed_jobs`): non c'è un evento sul bus,
+   * lo chiama chi chiude i job. Avvisa chi lo aveva lanciato o, senza lanciatore, i Capi. Il contenuto resta generico
+   * (tipo e cliente): mai il nome dell'agente o il motivo del job.
+   */
+  async notifyJobExpired(job: { workspaceId: Id; clientId: Id | null; createdBy: Id | null }): Promise<void> {
+    await this.track(
+      (async () => {
+        const members = await this.d.members(job.workspaceId);
+        const users = jobExpiredAudience(members, job.createdBy, job.clientId);
+        await this.plan(
+          job.workspaceId,
+          job.clientId,
+          new Map(users.map((u) => [u, ['job_expired' as PushTopic]])),
+          { channel: job.clientId ? `cliente:${job.clientId}` : 'squadra' },
+          false,
+          job.createdBy,
+        );
+      })(),
+    );
+  }
+
   /** Quali notifiche nascono da un evento. Gli eventi che non c'entrano si ignorano. */
   async handle(event: HqEvent): Promise<void> {
     switch (event.type) {
@@ -244,9 +277,15 @@ export class PushNotifier {
     candidates: Map<Id, PushTopic[]>,
     target: { draftId?: Id; channel?: string; runId?: Id },
     requiresCapo: boolean,
+    launcher?: Id | null,
   ): Promise<void> {
     if (candidates.size === 0) return;
-    const basis: Basis = { workspaceId, clientId, requiresCapo };
+    const basis: Basis = {
+      workspaceId,
+      clientId,
+      requiresCapo,
+      ...(launcher !== undefined ? { launcher } : {}),
+    };
     const jobs: Promise<void>[] = [];
     const users = [...candidates.keys()];
     const [prefs, subs] = await Promise.all([this.d.preferences(users), this.d.subscriptions(users)]);

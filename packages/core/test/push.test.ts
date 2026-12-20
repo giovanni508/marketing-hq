@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   alertAudience,
   buildPushPayload,
+  DEFAULT_PUSH_PREFERENCES,
   DEMO_USER_IDS,
   draftDeciders,
   FakePushDirectory,
@@ -9,6 +10,7 @@ import {
   InMemoryEventBus,
   inQuietHours,
   isInternalPath,
+  jobExpiredAudience,
   ManualPushClock,
   makeEvent,
   mentionAudience,
@@ -68,6 +70,34 @@ describe('chi riceve cosa', () => {
     expect(orderAudience(members, U.socio, OTHER_CLIENT)).toEqual([]);
     expect(orderAudience(members, U.ospite, null)).toEqual([]);
     expect(orderAudience(members, U.giovanni, OTHER_CLIENT)).toEqual([U.giovanni]);
+  });
+});
+
+describe('lavoro non partito (nessun computer idoneo)', () => {
+  it('a chi lo ha lanciato se può ancora operare sul cliente; altrimenti ai Capi', () => {
+    expect(jobExpiredAudience(members, U.socio, CLIENT)).toEqual([U.socio]);
+    expect(jobExpiredAudience(members, U.operatore, CLIENT)).toEqual([U.operatore]);
+    // senza lanciatore (programmato, di sistema) o con lanciatore fuori dal workspace: il Capo
+    expect(jobExpiredAudience(members, null, CLIENT)).toEqual([U.giovanni]);
+    expect(jobExpiredAudience(members, '00000000-0000-4000-8000-0000000000ff', CLIENT)).toEqual([U.giovanni]);
+    // assegnazione tolta o Viewer: non è più chi può rilanciare, ci pensa il Capo
+    expect(jobExpiredAudience(members, U.socio, OTHER_CLIENT)).toEqual([U.giovanni]);
+    expect(jobExpiredAudience(members, U.ospite, CLIENT)).toEqual([U.giovanni]);
+  });
+
+  it('notifica generica (tipo "problema"), con il canale del cliente; mai agente, motivo o testo del job', () => {
+    const p = buildPushPayload({
+      topic: 'job_expired',
+      clientId: CLIENT,
+      clientName: 'Palestra Demo Pilota',
+      target: { channel: `cliente:${CLIENT}` },
+    });
+    expect(p.kind).toBe('alert');
+    expect(p.body).toBe('Un lavoro non è partito: nessun computer idoneo acceso · Palestra Demo Pilota');
+    expect(p.url).toBe(`/chat?canale=cliente%3A${CLIENT}`);
+    const many = buildPushPayload({ topic: 'job_expired', clientId: null, clientName: null, count: 3 });
+    expect(many.body).toBe('3 lavori non partiti: nessun computer idoneo acceso · Squadra');
+    expect(many.url).toBe('/chat');
   });
 });
 
@@ -313,6 +343,25 @@ const chatEvent = (over: Record<string, unknown>) =>
   );
 
 describe('PushNotifier', () => {
+  it('lavoro non partito: a chi lo aveva lanciato, o al Capo senza lanciatore; rispetta le scelte "problemi"', async () => {
+    const t = setup();
+    await t.notifier.notifyJobExpired({ workspaceId: WS, clientId: CLIENT, createdBy: U.socio });
+    expect(t.to(U.socio)).toHaveLength(1);
+    expect(t.to(U.giovanni)).toHaveLength(0);
+    expect(t.sender.sent[0]?.payload.body).toBe(
+      'Un lavoro non è partito: nessun computer idoneo acceso · Palestra Demo Pilota',
+    );
+    await t.notifier.notifyJobExpired({ workspaceId: WS, clientId: CLIENT, createdBy: null });
+    expect(t.to(U.giovanni)).toHaveLength(2); // due dispositivi
+    expect(t.to(U.operatore)).toHaveLength(0);
+    expect(t.to(U.ospite)).toHaveLength(0);
+    // chi ha spento gli avvisi dei problemi non riceve nemmeno questo
+    const t2 = setup();
+    t2.dir.prefs.set(U.socio, { ...DEFAULT_PUSH_PREFERENCES, alert: false });
+    await t2.notifier.notifyJobExpired({ workspaceId: WS, clientId: CLIENT, createdBy: U.socio });
+    expect(t2.to(U.socio)).toHaveLength(0);
+  });
+
   it('bozza: arriva a Capo e Manager assegnato (ogni dispositivo), non a Operatore e Viewer', async () => {
     const t = setup();
     await t.bus.publish(draftEvent(false));

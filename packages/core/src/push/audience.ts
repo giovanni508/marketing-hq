@@ -60,6 +60,19 @@ export function orderAudience(
     : [];
 }
 
+/**
+ * Lavoro non partito (nessun computer idoneo): chi lo ha lanciato, se è ancora nel workspace e può operare sul cliente;
+ * per i job senza lanciatore (programmati, di sistema) o con lanciatore che non può più operare, i Capi.
+ */
+export function jobExpiredAudience(
+  members: readonly PushMember[],
+  launchedBy: Id | null,
+  clientId: Id | null,
+): Id[] {
+  const launcher = orderAudience(members, launchedBy, clientId);
+  return launcher.length > 0 ? launcher : members.filter((m) => m.role === 'capo').map((m) => m.userId);
+}
+
 /** Ora (0-23) in un fuso. */
 export function hourIn(date: Date, timeZone: string = DEFAULT_TIME_ZONE): number {
   const h = new Intl.DateTimeFormat('en-US', { timeZone, hour: '2-digit', hourCycle: 'h23' })

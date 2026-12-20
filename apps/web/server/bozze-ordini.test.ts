@@ -230,6 +230,34 @@ describe('salva bozza e ordini a Zeno (livello server)', () => {
     expect(on.launch?.job.clientId).toBe(PILOT_CLIENT_ID);
   }, 30_000);
 
+  it('orderToFury: con Zeno spento la proposta "accendi" c\'è solo per chi può accendere (Capo, Manager assegnato)', async () => {
+    type R = {
+      reply: string;
+      launch: unknown;
+      offer?: { kind: string; clientId: string; clientName: string };
+    };
+    const order = { text: 'prepara un piano per gennaio', clientId: PILOT_CLIENT_ID };
+    await call(capo, 'setClientAgent', WS, PILOT_CLIENT_ID, 'nick-fury', false);
+    const c = await call<R>(capo, 'orderToFury', WS, order);
+    expect(c.launch).toBeNull();
+    expect(c.offer).toMatchObject({ kind: 'enable_zeno', clientId: PILOT_CLIENT_ID });
+    expect(c.offer?.clientName).toBeTruthy();
+    const m = await call<R>(manager, 'orderToFury', WS, order);
+    expect(m.offer?.kind).toBe('enable_zeno');
+    const o = await call<R>(operatore, 'orderToFury', WS, order);
+    expect(o.launch).toBeNull();
+    expect(o.reply).toMatch(/è spento per/);
+    expect(o.offer).toBeUndefined();
+    // la regola non cambia: l'Operatore non accende (lo vieta il DB), e Zeno resta spento
+    await rejects(call(operatore, 'setClientAgent', WS, PILOT_CLIENT_ID, 'nick-fury', true));
+    expect((await call<R>(capo, 'orderToFury', WS, order)).launch).toBeNull();
+    // accendendo con la proposta e rimandando, l'ordine parte
+    await call(manager, 'setClientAgent', WS, PILOT_CLIENT_ID, 'nick-fury', true);
+    const on = await call<R>(manager, 'orderToFury', WS, order);
+    expect(on.launch).not.toBeNull();
+    expect(on.offer).toBeUndefined();
+  }, 30_000);
+
   it('updateDraftPayload: spese e pubblicazioni le salva solo il Capo (anche nel DB, non solo nella UI)', async () => {
     // spese: il Manager non salva (le approva solo il Capo)
     const spend = await rt.service.drafts.create({
