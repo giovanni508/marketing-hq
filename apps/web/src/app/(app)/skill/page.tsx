@@ -190,6 +190,21 @@ function SkillBody({ s }: { s: SkillsSnapshot }) {
   );
 }
 
+/** "Altri 7 skill, 2 plugin e 3 connettori non sono mostrati." (solo i conteggi: i nomi restano su quel computer). */
+function hiddenText(h: NonNullable<SkillComputerView['hidden']>): string {
+  const parts = [
+    h.skills > 0 ? `${h.skills} ${h.skills === 1 ? 'altra skill' : 'altre skill'}` : null,
+    h.plugins > 0 ? `${h.plugins} plugin` : null,
+    h.mcpServers > 0
+      ? `${h.mcpServers} ${h.mcpServers === 1 ? 'altro connettore' : 'altri connettori'}`
+      : null,
+  ].filter((x): x is string => x !== null);
+  if (parts.length === 0) return 'Qui vedi solo ciò che serve agli agenti.';
+  const last = parts.pop();
+  const list = parts.length > 0 ? `${parts.join(', ')} e ${last}` : last;
+  return `Altri elementi non mostrati: ${list}.`;
+}
+
 function ComputerCard({ c }: { c: SkillComputerView }) {
   const now = useNow();
   const inv = c.inventory;
@@ -205,27 +220,34 @@ function ComputerCard({ c }: { c: SkillComputerView }) {
         ) : (
           <>
             <p className="text-xs text-text-dim">
-              Claude Code {inv.claudeVersion ?? 'versione sconosciuta'} · aggiornato{' '}
-              {relTime(inv.reportedAt, now)}
+              {c.hidden ? 'Claude Code' : `Claude Code ${inv.claudeVersion ?? 'versione sconosciuta'}`} ·
+              aggiornato {relTime(inv.reportedAt, now)}
             </p>
-            <div>
-              <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-text-faint">Plugin</h3>
-              {inv.plugins.length === 0 ? (
-                <p className="text-xs text-text-dim">Nessun plugin.</p>
-              ) : (
-                <ul className="flex flex-wrap gap-1.5">
-                  {inv.plugins.map((p) => (
-                    <li key={p.name}>
-                      <Badge color={p.enabled ? undefined : '#7a8aa0'}>
-                        {p.name}
-                        {p.version ? ` ${p.version}` : ''}
-                        {p.enabled ? '' : ' · spento'}
-                      </Badge>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
+            {c.hidden ? (
+              <p className="text-xs text-text-dim" data-testid="inventario-nascosto">
+                {hiddenText(c.hidden)} Il computer lo vede per intero solo chi lo usa e il Capo.
+              </p>
+            ) : null}
+            {c.hidden ? null : (
+              <div>
+                <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-text-faint">Plugin</h3>
+                {inv.plugins.length === 0 ? (
+                  <p className="text-xs text-text-dim">Nessun plugin.</p>
+                ) : (
+                  <ul className="flex flex-wrap gap-1.5">
+                    {inv.plugins.map((p) => (
+                      <li key={p.name}>
+                        <Badge color={p.enabled ? undefined : '#7a8aa0'}>
+                          {p.name}
+                          {p.version ? ` ${p.version}` : ''}
+                          {p.enabled ? '' : ' · spento'}
+                        </Badge>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
             <div>
               <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-text-faint">
                 Connettori (server MCP)

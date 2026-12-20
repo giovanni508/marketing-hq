@@ -33,6 +33,25 @@ const manager = () => root.asUser(U.socio);
 const operatore = () => root.asUser(U.operatore);
 const viewer = () => root.asUser(U.ospite);
 
+/** Inviti: si accettano uno per uno (decisione 311), mai da soli. */
+async function myInvites(uid: string) {
+  const r = await root.db.asUser(uid, (tx) =>
+    tx.query<{ id: string; workspace_id: string; workspace_name: string; role: string }>(
+      `select * from public.list_my_invites()`,
+    ),
+  );
+  return r.rows;
+}
+async function acceptInvite(uid: string, id: string) {
+  const r = await root.db.asUser(uid, (tx) =>
+    tx.query<{ workspace_id: string; role: string; display_name: string }>(
+      `select * from public.accept_workspace_invite($1)`,
+      [id],
+    ),
+  );
+  return r.rows[0];
+}
+
 async function count(sql: string, params: unknown[] = []): Promise<number> {
   const r = await root.db.pg.query<{ n: number }>(sql, params);
   return Number(r.rows[0]?.n ?? 0);
@@ -300,12 +319,16 @@ describe('inviti', () => {
     expect((await capo().workspaces.listInvites(SP)).map((i) => i.id)).toContain(inv.id);
     // gli altri ruoli non vedono gli inviti
     expect(await manager().workspaces.listInvites(SP)).toEqual([]);
-    const joined = await root.asUser(ESTRANEO).workspaces.acceptMyInvites();
-    expect(joined).toHaveLength(1);
-    expect(joined[0]).toMatchObject({ workspaceId: SP, role: 'manager', displayName: 'estraneo' });
+    // non entra da solo: prima deve accettare
+    expect((await root.asUser(ESTRANEO).workspaces.listMine()).map((w) => w.id)).not.toContain(SP);
+    const pending = await myInvites(ESTRANEO);
+    expect(pending.map((i) => i.id)).toEqual([inv.id]);
+    const joined = await acceptInvite(ESTRANEO, inv.id);
+    expect(joined).toMatchObject({ workspace_id: SP, role: 'manager', display_name: 'estraneo' });
     expect((await root.asUser(ESTRANEO).workspaces.listMine()).map((w) => w.id)).toContain(SP);
-    // una seconda volta non fa nulla
-    expect(await root.asUser(ESTRANEO).workspaces.acceptMyInvites()).toEqual([]);
+    // una seconda volta: l'invito non c'è più
+    expect(await myInvites(ESTRANEO)).toEqual([]);
+    expect(await errorOf(acceptInvite(ESTRANEO, inv.id))).toMatch(/non trovato o non più valido/);
     // invitare chi è già membro è un errore
     expect(
       await errorOf(
@@ -315,7 +338,7 @@ describe('inviti', () => {
   });
 
   it("usa il nome del profilo Google se l'invito non ne ha uno; scaduti e revocati non valgono", async () => {
-    await capo().workspaces.invite({
+    const perGiovanni = await capo().workspaces.invite({
       workspaceId: WORKSPACE_IDS.giovanni,
       email: 'filippo@agenzia.example',
       role: 'viewer',
@@ -329,9 +352,14 @@ describe('inviti', () => {
       `update public.workspace_invites set expires_at = now() - interval '1 minute' where id = $1`,
       [scaduto.id],
     );
-    const joined = await root.asUser(NUOVO).workspaces.acceptMyInvites();
-    expect(joined.map((m) => [m.workspaceId, m.role, m.displayName])).toEqual([
-      [WORKSPACE_IDS.giovanni, 'viewer', 'Filippo Rossi'],
+    // l'invito scaduto non si vede né si accetta; quello valido sì
+    expect((await myInvites(NUOVO)).map((i) => i.id)).toEqual([perGiovanni.id]);
+    expect(await errorOf(acceptInvite(NUOVO, scaduto.id))).toMatch(/non trovato o non più valido/);
+    const joined = await acceptInvite(NUOVO, perGiovanni.id);
+    expect([joined?.workspace_id, joined?.role, joined?.display_name]).toEqual([
+      WORKSPACE_IDS.giovanni,
+      'viewer',
+      'Filippo Rossi',
     ]);
     const revocato = await capo().workspaces.invite({
       workspaceId: SP,

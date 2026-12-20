@@ -420,7 +420,12 @@ describe('import dello storico sul computer (PGlite)', () => {
 
   it('annullamento a metà: si ferma al primo controllo, righe chiuse, bucket pulito, memoria già scritta resta', async () => {
     const imp = await newUploadImport('Da annullare');
-    await manager().imports.start(imp.id);
+    const started = await manager().imports.start(imp.id);
+    // un computer ha preso il job (lease valido): senza, l'annullamento chiuderebbe subito l'import (decisione 315)
+    await root.db.pg.query(
+      `update public.job_queue set status = 'running', lease_until = now() + interval '1 hour' where id = $1`,
+      [started.jobId],
+    );
     const bucket = new FakeImportBucket();
     for (let i = 0; i < 4; i++)
       bucket.put(SP, imp.id, `nota${i}.txt`, `Nota ${i}: il prezzo del corso ${i} è ${100 + i} euro`);

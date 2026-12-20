@@ -22,8 +22,11 @@ import {
   decideDraft,
   Feedback,
   folderTemplatePaths,
+  HISTORY_IMPORT_LIMITS,
   type HqStore,
   type Id,
+  InventoryMcpServer,
+  InventorySkill,
   type Job,
   type JsonObject,
   type Lesson,
@@ -84,6 +87,7 @@ import {
   type NewAgencyResult,
   type Order,
   type OrderReply,
+  type PendingInvite,
   type PlatformAuditEntry,
   queuedRunId,
   type RunView,
@@ -264,12 +268,7 @@ export class BackendService {
   // ------------------------------------------------------------ sessione
   async getSession(): Promise<Session | null> {
     if (!this.userId) return null;
-    // alla prima visita (e a ogni accesso) la persona entra nei workspace che hanno invitato la sua email verificata
-    try {
-      await this.store.workspaces.acceptMyInvites();
-    } catch (e) {
-      console.warn('[hq] inviti non letti:', toDataError(e).message);
-    }
+    // nessun ingresso automatico: gli inviti si accettano uno per uno (`acceptInvite`, decisione 311)
     const rows = await this.gw.select('members', { where: [f.eq('user_id', this.userId)], limit: 1 });
     const m = rows[0];
     const platformAdmin = await this.gw
@@ -299,6 +298,21 @@ export class BackendService {
       email,
       avatarColor: this.identity.avatarColor ?? null,
     };
+  }
+
+  /** I miei inviti in attesa (solo per la mia email verificata): niente dati di lavoro. */
+  async listMyInvites(): Promise<PendingInvite[]> {
+    this.me();
+    return agencies.listMyInvites(this.gw);
+  }
+  async acceptInvite(inviteId: Id): Promise<void> {
+    this.me();
+    const ws = await agencies.acceptInvite(this.gw, inviteId);
+    this.emit(ws, 'settings', 'presence', 'activity');
+  }
+  async declineInvite(inviteId: Id): Promise<void> {
+    this.me();
+    await agencies.declineInvite(this.gw, inviteId);
   }
 
   /** Le mie agenzie sospese dal gestore della piattaforma, con il motivo (RPC `my_suspended_workspaces`). */
@@ -2394,6 +2408,11 @@ export class BackendService {
         'In simulazione i file sono al massimo 2 MB (in produzione 50 MB per file).',
       );
     const have = await uploads.list(ws, importId);
+    if (have.length >= HISTORY_IMPORT_LIMITS.maxFilesPerImport)
+      throw new DataError(
+        'invalid',
+        `Al massimo ${HISTORY_IMPORT_LIMITS.maxFilesPerImport} file per import.`,
+      );
     if (have.reduce((n, f) => n + f.size, 0) + bytes.length > 300 * 1024 * 1024)
       throw new DataError('invalid', 'Oltre 300 MB per import: dividi in più import.');
     uploads.put(ws, importId, name, bytes, file.mimeType || null);
@@ -2409,14 +2428,9 @@ export class BackendService {
   async cancelImport(ws: Id, importId: Id): Promise<ClientImport> {
     await this.ctx(ws);
     const imp = await this.store.imports.cancel(importId);
-    // annullato prima di partire: i file caricati non devono restare
-    const uploads = this.rt.importUploads;
-    if (imp.status === 'cancelled' && uploads)
-      await uploads.remove(
-        ws,
-        importId,
-        (await uploads.list(ws, importId)).map((f) => f.name),
-      );
+    // annullato (subito): i file caricati non devono restare, né in simulazione né nel bucket di produzione. Se è solo
+    // "annullamento richiesto" li toglie il computer che sta leggendo, a import chiuso.
+    if (imp.status === 'cancelled') await this.clearImportFiles(ws, importId);
     this.emit(ws, 'imports');
     return imp;
   }
@@ -2424,29 +2438,95 @@ export class BackendService {
   async purgeImport(ws: Id, importId: Id): Promise<ClientImport> {
     await this.ctx(ws);
     const imp = await this.store.imports.purge(importId);
-    this.emit(ws, 'imports', 'memory', 'activity');
+    // un import fallito (computer sparito) può aver lasciato file nel bucket: si ripulisce comunque
+    await this.clearImportFiles(ws, importId);
+    this.emit(ws, 'imports', 'memory', 'activity', 'drafts');
     return imp;
+  }
+
+  /** File caricati per un import: tolti dal Drive simulato (simulazione) o dal bucket `hq-import` (produzione). Non blocca mai. */
+  private async clearImportFiles(ws: Id, importId: Id): Promise<void> {
+    try {
+      const sim = this.rt.importUploads;
+      if (sim)
+        await sim.remove(
+          ws,
+          importId,
+          (await sim.list(ws, importId)).map((f) => f.name),
+        );
+      else await this.rt.importBucket?.clear(ws, importId);
+    } catch (e) {
+      console.warn('[hq] file dell’import non cancellati:', (e as Error).message);
+    }
   }
 
   async listSkills(ws: Id): Promise<SkillsSnapshot> {
     const c = await this.ctx(ws);
-    const [devices, inventories] = await Promise.all([this.devices(ws), this.store.inventory.list(ws)]);
-    const now = Date.now();
-    const computers: SkillComputerView[] = devices.map((d) => ({
-      deviceId: d.id,
-      deviceName: d.name,
-      userId: d.userId,
-      userName: this.nameOf(c, d.userId),
-      online: now - new Date(d.lastSeenAt).getTime() < DEVICE_ONLINE_SECONDS * 1000,
-      inventory: inventories.find((i) => i.deviceId === d.id) ?? null,
-    }));
+    // cosa dichiarano i manifest: skill e connettori. Sono gli unici nomi che un collega vede dei computer altrui
     const usedBy: Record<string, string[]> = {};
-    for (const entry of AGENT_CATALOG)
-      for (const skill of this.rt.manifests.get(entry.slug)?.manifest.skills ?? []) {
+    const wanted = new Set<string>();
+    for (const entry of AGENT_CATALOG) {
+      const manifest = this.rt.manifests.get(entry.slug)?.manifest;
+      for (const skill of manifest?.skills ?? []) {
         const list = usedBy[skill] ?? [];
         list.push(entry.name);
         usedBy[skill] = list;
+        wanted.add(skill);
       }
+      for (const mcp of [...(manifest?.requires.mcp ?? []), ...(manifest?.requires.optionalMcp ?? [])])
+        wanted.add(mcp);
+    }
+    // riga completa: la legge solo il proprietario del computer e il Capo (RLS, decisione 319); per gli altri,
+    // la RPC `device_inventory_overview` dà solo ciò che i manifest dichiarano e il NUMERO del resto
+    const [devices, inventories, overview] = await Promise.all([
+      this.devices(ws),
+      this.store.inventory.list(ws),
+      this.gw.rpc(
+        'device_inventory_overview',
+        { p_workspace_id: ws, p_names: [...wanted] },
+        'rows',
+      ) as Promise<Record<string, unknown>[]>,
+    ]);
+    const now = Date.now();
+    const computers: SkillComputerView[] = devices.map((d) => {
+      const base = {
+        deviceId: d.id,
+        deviceName: d.name,
+        userId: d.userId,
+        userName: this.nameOf(c, d.userId),
+        online: now - new Date(d.lastSeenAt).getTime() < DEVICE_ONLINE_SECONDS * 1000,
+      };
+      const full = inventories.find((i) => i.deviceId === d.id);
+      if (full) return { ...base, inventory: full, hidden: null };
+      const row = overview.find((r) => r.device_id === d.id);
+      if (!row) return { ...base, inventory: null, hidden: null };
+      const skills = (Array.isArray(row.skills) ? row.skills : []).flatMap((s) => {
+        const p = InventorySkill.safeParse(s);
+        return p.success ? [p.data] : [];
+      });
+      const mcpServers = (Array.isArray(row.mcp_servers) ? row.mcp_servers : []).flatMap((m) => {
+        const p = InventoryMcpServer.safeParse(m);
+        return p.success ? [p.data] : [];
+      });
+      return {
+        ...base,
+        inventory: {
+          deviceId: d.id,
+          workspaceId: ws,
+          userId: d.userId,
+          claudeVersion: null,
+          skills,
+          plugins: [],
+          mcpServers,
+          reportedAt: new Date(String(row.reported_at)).toISOString(),
+        },
+        hidden: {
+          skills: Number(row.skills_other ?? 0),
+          plugins: Number(row.plugins_other ?? 0),
+          mcpServers: Number(row.mcp_other ?? 0),
+        },
+      };
+    });
     const missing = Object.entries(usedBy)
       .filter(
         ([skill]) =>

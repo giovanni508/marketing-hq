@@ -5,6 +5,7 @@ import type {
   Id,
   NewAgencyInput,
   NewAgencyResult,
+  PendingInvite,
   PlatformAuditEntry,
   SuspendedAgency,
 } from '../src/data/types.ts';
@@ -73,7 +74,7 @@ export async function listAgencies(gw: Gateway): Promise<AgencySummary[]> {
 export function inviteText(agencyName: string, email: string, appUrl: string): string {
   return [
     `Ciao! Ti ho creato l'agenzia "${agencyName}" su HQ Lab e ti ho invitato come Capo.`,
-    `Apri ${appUrl} ed entra con questo indirizzo email (${email}): troverai la tua agenzia già pronta.`,
+    `Apri ${appUrl} ed entra con questo indirizzo email (${email}): troverai l'invito: premi «Accetta» e l'agenzia è tua.`,
     'Da lì potrai invitare il tuo team e creare i tuoi clienti.',
   ].join('\n');
 }
@@ -218,6 +219,36 @@ export async function listPlatformAudit(gw: Gateway, limit = 200): Promise<Platf
       detail,
     };
   });
+}
+
+/** I miei inviti in attesa (RPC `list_my_invites`): solo agenzia, ruolo, chi invita e scadenza. */
+export async function listMyInvites(gw: Gateway): Promise<PendingInvite[]> {
+  const rows = (await gw.rpc('list_my_invites', {}, 'rows')) as Record<string, unknown>[];
+  return rows.map((r) => {
+    const c = camelRow(r);
+    return {
+      id: c.id as Id,
+      workspaceId: c.workspaceId as Id,
+      workspaceName: c.workspaceName as string,
+      role: c.role as MemberRole,
+      invitedByName: (c.invitedByName as string | null) ?? null,
+      createdAt: String(c.createdAt),
+      expiresAt: String(c.expiresAt),
+    };
+  });
+}
+
+/** Accetta UN invito: la RPC controlla email verificata, scadenza e agenzia attiva. Restituisce l'agenzia in cui sono entrato. */
+export async function acceptInvite(gw: Gateway, inviteId: Id): Promise<Id> {
+  const row = (await gw.rpc('accept_workspace_invite', { p_invite_id: inviteId }, 'row')) as Record<
+    string,
+    unknown
+  >;
+  return camelRow(row).workspaceId as Id;
+}
+
+export async function declineInvite(gw: Gateway, inviteId: Id): Promise<void> {
+  await gw.rpc('decline_workspace_invite', { p_invite_id: inviteId }, 'scalar');
 }
 
 /** Le agenzie sospese di cui faccio parte (nome e motivo): sparirebbero senza spiegazione dalla scelta del workspace. */

@@ -47,6 +47,8 @@ export const numerics =
   };
 
 /** Errori dello store e dei moduli → `DataError` con un messaggio in italiano. */
+const RESOURCE_TAKEN = 'Questa risorsa è già collegata a un’altra agenzia o a un altro cliente.';
+
 export function toDataError(e: unknown): DataError {
   if (e instanceof DataError) return e;
   if (e instanceof RunnerRefusal) return new DataError('blocked', e.message);
@@ -58,6 +60,9 @@ export function toDataError(e: unknown): DataError {
     return new DataError((e as { code?: string }).code === 'not_found' ? 'not_found' : 'invalid', e.message);
   if (e instanceof HqStoreError) {
     const msg = e.message;
+    // indici di unicità delle risorse esterne (decisione 312): il testo non dice QUALE agenzia o cliente le ha già
+    if (/(client_accounts|drive_folders)_resource_uniq/.test(msg))
+      return new DataError('conflict', RESOURCE_TAKEN);
     if (e.code === '42501' || /row-level security|permission denied/i.test(msg))
       return new DataError(
         'forbidden',

@@ -106,7 +106,7 @@ export class RequestAuth {
       name: c.name,
       value: c.value ?? '',
     }));
-    this.secure = (config.appUrl ?? new URL(req.url).origin).startsWith('https:');
+    this.secure = config.appUrl.startsWith('https:');
     this.client = deps.authClient(config, {
       getAll: () => this.requestCookies,
       setAll: (cookies, headers) => {

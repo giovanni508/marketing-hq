@@ -73,6 +73,14 @@ export interface ServiceRuntime {
     remove(ws: Id, importId: Id, names: string[]): Promise<void>;
   };
 
+  /**
+   * Bucket privato `hq-import` in produzione (solo lettura dell'elenco e cancellazione, COME la persona: valgono le
+   * policy di Storage). Pulisce tutto ciò che resta di un import (annullato, fallito, cancellato). Assente in simulazione.
+   */
+  readonly importBucket?: {
+    clear(ws: Id, importId: Id): Promise<number>;
+  };
+
   /** Accesso della demo (solo simulazione): trova la persona del seed con questa email. Assente in produzione. */
   demoSignIn?(email: string): Promise<Session | null>;
   /** Bot Telegram del processo (solo simulazione o bot vero locale): in produzione non c'è (`docs/PRODUZIONE.md` §11). */

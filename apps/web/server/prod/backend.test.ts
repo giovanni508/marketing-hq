@@ -6,6 +6,7 @@ import { openSimDb, type SimDb } from '../sim-db.ts';
 import {
   handleAuthCallback,
   handleAuthConfirm,
+  handleAuthConfirmPost,
   handleAuthEmail,
   handleAuthGoogle,
   handleAuthSignout,
@@ -314,7 +315,72 @@ describe('server di produzione (HQ_MODE=supabase) con Auth, PostgREST e Realtime
       auth.rateLimited = false;
       expect((await body(r)).error?.message).toMatch(/Troppi link/);
     });
-    const confirm = (qs: string) => handleAuthConfirm(new Request(`${APP_URL}/auth/confirm?${qs}`), ctx);
+    // il clic sul pulsante della pagina di conferma: POST con la stessa origine (decisione 323)
+    const confirm = (qs: string, extra: Record<string, string> = {}) => {
+      const p = new URLSearchParams(qs);
+      return handleAuthConfirmPost(
+        new Request(`${APP_URL}/auth/confirm`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/x-www-form-urlencoded', origin: APP_URL, ...extra },
+          body: new URLSearchParams({
+            token_hash: p.get('token_hash') ?? '',
+            type: p.get('type') ?? '',
+          }).toString(),
+        }),
+        ctx,
+      );
+    };
+    it('GET /auth/confirm NON apre la sessione: mostra la pagina con il pulsante e l’email (anti login CSRF e scanner)', async () => {
+      auth.otp.set('hash-get', { userId: U.socio });
+      const r = await handleAuthConfirm(
+        new Request(`${APP_URL}/auth/confirm?token_hash=hash-get&type=email&email=Socio.Demo@Example.com`),
+        ctx,
+      );
+      expect(r.status).toBe(200);
+      expect(r.headers.get('content-type')).toMatch(/text\/html/);
+      expect(r.headers.get('x-frame-options')).toBe('DENY');
+      expect(setCookies(r)).toEqual([]);
+      const html = await r.text();
+      expect(html).toContain('<strong>socio.demo@example.com</strong>');
+      expect(html).toContain('method="post" action="/auth/confirm"');
+      expect(html).toContain('name="token_hash" value="hash-get"');
+      // il token non è stato consumato: vale ancora per il clic
+      expect(auth.otp.has('hash-get')).toBe(true);
+      // un'email che non somiglia a un indirizzo non si mostra né si inietta nell'HTML
+      const evil = await handleAuthConfirm(
+        new Request(
+          `${APP_URL}/auth/confirm?token_hash=x&type=email&email=${encodeURIComponent('<script>alert(1)</script>')}`,
+        ),
+        ctx,
+      );
+      const evilHtml = await evil.text();
+      expect(evilHtml).not.toContain('<script>');
+      expect(evilHtml).toContain('l’indirizzo a cui hai ricevuto il link');
+      // link senza token o di un tipo non ammesso: errore leggibile
+      expect(
+        (await handleAuthConfirm(new Request(`${APP_URL}/auth/confirm?type=email`), ctx)).headers.get(
+          'location',
+        ),
+      ).toBe('/login?errore=link_non_valido');
+    });
+    it('POST /auth/confirm solo dalla stessa origine: altri siti o richieste senza origine sono rifiutati', async () => {
+      auth.otp.set('hash-csrf', { userId: U.socio });
+      const body = new URLSearchParams({ token_hash: 'hash-csrf', type: 'email' }).toString();
+      const post = (headers: Record<string, string>) =>
+        handleAuthConfirmPost(
+          new Request(`${APP_URL}/auth/confirm`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/x-www-form-urlencoded', ...headers },
+            body,
+          }),
+          ctx,
+        );
+      expect((await post({ origin: 'https://sito-cattivo.example' })).status).toBe(403);
+      expect((await post({ 'sec-fetch-site': 'cross-site' })).status).toBe(403);
+      expect((await post({})).status).toBe(403); // né origine né "same-origin"
+      expect(auth.otp.has('hash-csrf')).toBe(true);
+      expect((await post({ 'sec-fetch-site': 'same-origin' })).status).toBe(303);
+    });
     it('/auth/confirm con token_hash valido apre la sessione e va su /workspace, con cookie httpOnly', async () => {
       auth.otp.set('hash-ok', { userId: U.socio });
       const r = await confirm('token_hash=hash-ok&type=email&next=https://sito-cattivo.example');
@@ -342,6 +408,36 @@ describe('server di produzione (HQ_MODE=supabase) con Auth, PostgREST e Realtime
       expect((await confirm('token_hash=x&type=recovery')).headers.get('location')).toBe(
         '/login?errore=link_non_valido',
       );
+    });
+  });
+
+  describe('HQ_APP_URL obbligatorio', () => {
+    it('senza HQ_APP_URL: 503 JSON chiaro sulle chiamate e pagina di configurazione sugli accessi, mai indirizzi dalla richiesta', async () => {
+      const c: ProdContext = { env: { ...ENV, HQ_APP_URL: undefined }, deps: ctx.deps };
+      const rpcRes = await handleRpc(
+        new Request(`${APP_URL}/api/hq/rpc`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', host: 'evil.example' },
+          body: JSON.stringify({ method: 'getSession', args: [] }),
+        }),
+        c,
+      );
+      expect(rpcRes.status).toBe(503);
+      expect((await body(rpcRes)).error?.message).toMatch(/manca HQ_APP_URL/);
+      const email = await handleAuthEmail(
+        new Request('https://evil.example/api/hq/auth/email', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', host: 'evil.example' },
+          body: JSON.stringify({ email: 'a@b.it' }),
+        }),
+        c,
+      );
+      expect(email.status).toBe(503);
+      expect(auth.sentLinks.every((l) => !l.emailRedirectTo.includes('evil.example'))).toBe(true);
+      for (const handler of [handleAuthGoogle, handleAuthConfirm, handleAuthCallback])
+        expect((await handler(new Request('https://evil.example/auth/x'), c)).headers.get('location')).toBe(
+          'https://evil.example/login?errore=configurazione',
+        );
     });
   });
 

@@ -80,14 +80,17 @@ describe('Supabase Realtime nel browser', () => {
     rt.watchTopic(WS, 'drafts', reload);
     await tick(5);
     const ch = f.channels[0] as Bound;
-    expect(ch.bindings.map((b) => b.filter.table)).toEqual(['drafts']);
-    expect(ch.bindings[0]?.filter).toMatchObject({
-      event: '*',
-      schema: 'public',
-      filter: `workspace_id=eq.${WS}`,
-    });
+    expect(ch.bindings.map((b) => [b.filter.table, b.filter.event])).toEqual([
+      ['drafts', 'INSERT'],
+      ['drafts', 'UPDATE'],
+      ['drafts', 'DELETE'],
+    ]);
+    expect(ch.bindings[0]?.filter).toMatchObject({ schema: 'public', filter: `workspace_id=eq.${WS}` });
+    expect(ch.bindings[1]?.filter).toMatchObject({ filter: `workspace_id=eq.${WS}` });
+    // i DELETE non si filtrano per workspace (limite di Supabase): non si chiede un filtro che non vale
+    expect(ch.bindings[2]?.filter.filter).toBeUndefined();
     ch.bindings[0]?.cb({});
-    ch.bindings[0]?.cb({});
+    ch.bindings[1]?.cb({});
     await tick(200);
     expect(reload).toHaveBeenCalledTimes(1);
     // dopo una riconnessione si può aver perso qualcosa: si ricarica
@@ -97,6 +100,25 @@ describe('Supabase Realtime nel browser', () => {
     ch.status?.('SUBSCRIBED');
     await tick(200);
     expect(reload).toHaveBeenCalledTimes(2);
+    rt.close();
+  });
+
+  it('DELETE: non filtrati dalle RLS, quindi le cancellazioni di altre agenzie si ignorano e nessun dato viene propagato', async () => {
+    const f = fakeClient();
+    const rt = new SupabaseRealtime({ supabase, fetchImpl: tokenFetch(['t']), createClient: () => f.client });
+    const reload = vi.fn();
+    rt.watchTopic(WS, 'drafts', reload);
+    await tick(5);
+    const del = (f.channels[0] as Bound).bindings[2];
+    del?.cb({ old: { id: 'x', workspace_id: 'un-altra-agenzia' } });
+    await tick(200);
+    expect(reload).not.toHaveBeenCalled();
+    del?.cb({ old: { id: 'y', workspace_id: WS } });
+    del?.cb({ old: { id: 'z' } });
+    await tick(200);
+    // solo un segnale di ricarica (passa dalle RLS): né id né contenuto arrivano a chi ascolta
+    expect(reload).toHaveBeenCalledTimes(1);
+    expect(reload).toHaveBeenCalledWith();
     rt.close();
   });
 

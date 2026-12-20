@@ -15,5 +15,5 @@ writeFileSync(out, sql);
 console.log(`${included.length} migrazioni in ${out}`);
 console.log(`da ${included[0]} a ${included.at(-1)}`);
 console.log(
-  "Incollalo nell'SQL editor di Supabase ed esegui. Poi: insert into private.workspace_founders (email) values ('…');",
+  "Incollalo nell'SQL editor di Supabase ed esegui. Dopo il primo accesso all'app: insert into private.platform_admins (user_id) select id from auth.users where email = '…';",
 );

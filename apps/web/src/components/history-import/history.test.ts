@@ -30,6 +30,9 @@ describe('modello del pannello Storico', () => {
     expect(w).toMatch(/Restano dove sono/);
     expect(w).toMatch(/Drive in 01_Materiali cliente\/Storico/);
     expect(w).toMatch(/cartella Dropbox/);
+    // il riepilogo scritto su Drive e la bozza in Approvazioni: la conferma lo dice chiaramente
+    expect(w).toMatch(/bozza di riepilogo in Approvazioni/);
+    expect(w).toMatch(/«_riepilogo…».*eliminalo da Drive/);
   });
 });
 

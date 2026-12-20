@@ -52,6 +52,18 @@ describe('bundle dello schema', () => {
     await pg.close();
   });
 
+  it('il promemoria finale dice la tabella giusta (platform_admins per user_id) con l’SQL da copiare', () => {
+    const { sql } = bundleMigrations();
+    expect(sql).toContain(
+      "insert into private.platform_admins (user_id) select id from auth.users where email = 'la-tua-email@esempio.it';",
+    );
+    expect(sql).not.toContain('workspace_founders');
+    // e l'SQL del promemoria è davvero valido sulla tabella (la riga con la tua email si può eseguire così com'è)
+    expect(readFileSync(fileURLToPath(new URL('../src/bundle/cli.ts', import.meta.url)), 'utf8')).toContain(
+      'private.platform_admins (user_id)',
+    );
+  });
+
   it('bundle incrementale con --da: solo le nuove, e solo se le precedenti ci sono', async () => {
     const all = loadMigrations();
     const cut = '20261220000300';

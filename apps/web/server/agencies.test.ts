@@ -167,8 +167,16 @@ describe('agenzie e super admin (livello server, simulazione)', () => {
     expect((await rejects(call(admin, 'createAgency', { name: 'Y', capoEmail: 'non-una-email' }))).code).toBe(
       'invalid',
     );
-    // il Capo invitato entra con la sua email e l'agenzia è sua
-    await rt.userStore(NEW_CAPO).workspaces.acceptMyInvites();
+    // il Capo invitato NON entra da solo (decisione 311): vede l'invito e lo accetta
+    expect(await call<unknown[]>(capoNuovo, 'listMemberships')).toEqual([]);
+    await call(capoNuovo, 'getSession');
+    expect(await call<unknown[]>(capoNuovo, 'listMemberships')).toEqual([]);
+    const inviti = await call<
+      { id: string; workspaceName: string; role: string; invitedByName: string | null }[]
+    >(capoNuovo, 'listMyInvites');
+    expect(inviti).toHaveLength(1);
+    expect(inviti[0]).toMatchObject({ workspaceName: 'Agenzia Esterna', role: 'capo' });
+    await call(capoNuovo, 'acceptInvite', inviti[0]?.id);
     const ms = await call<{ workspace: { id: string }; role: string }[]>(capoNuovo, 'listMemberships');
     expect(ms.map((m) => m.workspace.id)).toEqual([esterna.id]);
     expect(ms[0]?.role).toBe('capo');

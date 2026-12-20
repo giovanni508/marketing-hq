@@ -4,6 +4,7 @@ import { Button, EmptyState, Panel, Skeleton } from '@hq/ui';
 import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
 import { AuthShell } from '@/components/auth-shell';
+import { PendingInvites } from '@/components/pending-invites';
 import { useApp } from '@/lib/app-context';
 import { ROLE_HELP, ROLE_LABEL } from '@/lib/fmt';
 
@@ -49,7 +50,7 @@ export default function WorkspacePage() {
           <li className="sm:col-span-2">
             <EmptyState
               title="Nessun workspace: chiedi al Capo di invitarti"
-              description={`Hai fatto l’accesso come ${session.email}, ma questo indirizzo non è ancora in nessuna agenzia. Chiedi al Capo di invitarti proprio con questa email, poi torna qui. Se hai un altro indirizzo, esci e rientra con quello.`}
+              description={`Hai fatto l’accesso come ${session.email}, ma questo indirizzo non è ancora in nessuna agenzia. Se qualcuno ti ha invitato, l’invito compare qui sotto: premi «Accetta» per entrare. Altrimenti chiedi al Capo di invitarti proprio con questa email, poi torna qui. Se hai un altro indirizzo, esci e rientra con quello.`}
             />
           </li>
         ) : (
@@ -82,6 +83,7 @@ export default function WorkspacePage() {
           ))
         )}
       </ul>
+      {ready && session ? <PendingInvites /> : null}
       {ready && session && suspended.length > 0 ? (
         <ul className="mt-4 grid gap-4 sm:grid-cols-2" aria-label="Agenzie sospese">
           {suspended.map((s) => (

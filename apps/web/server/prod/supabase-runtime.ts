@@ -53,6 +53,44 @@ export class SupabaseServiceRuntime implements ServiceRuntime {
     this.manifests = init.manifests ?? packagedManifests();
   }
 
+  /** Bucket `hq-import` con il token della persona (le policy di Storage decidono): elenca e cancella i file di un import. */
+  readonly importBucket: NonNullable<ServiceRuntime['importBucket']> = {
+    clear: async (ws, importId) => {
+      const token = this.init.accessToken;
+      if (!token) return 0;
+      const f = this.init.fetch ?? fetch;
+      const base = `${this.init.config.url}/storage/v1`;
+      const headers = {
+        'content-type': 'application/json',
+        apikey: this.init.config.anonKey,
+        authorization: `Bearer ${token}`,
+      };
+      const prefix = `${ws}/${importId}`;
+      let removed = 0;
+      // fino a 2000 file per import (tetto del DB): a pagine di 1000
+      for (let page = 0; page < 3; page++) {
+        const list = await f(`${base}/object/list/hq-import`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({ prefix, limit: 1000, offset: 0 }),
+        });
+        if (!list.ok) throw new Error(`elenco dei file caricati non riuscito (${list.status})`);
+        const names = ((await list.json()) as Array<{ name?: unknown }>)
+          .map((o) => o.name)
+          .filter((n): n is string => typeof n === 'string' && n.length > 0);
+        if (names.length === 0) break;
+        const del = await f(`${base}/object/hq-import`, {
+          method: 'DELETE',
+          headers,
+          body: JSON.stringify({ prefixes: names.map((n) => `${prefix}/${n}`) }),
+        });
+        if (!del.ok) throw new Error(`cancellazione dei file caricati non riuscita (${del.status})`);
+        removed += names.length;
+      }
+      return removed;
+    },
+  };
+
   userStore(userId: string): HqStore {
     let s = this.stores.get(userId);
     if (!s) {
@@ -121,21 +159,16 @@ export class SupabaseServiceRuntime implements ServiceRuntime {
     rootFolderId: string;
     userId: Id;
   }): Promise<DriveStructureResult> {
-    const jobs = this.userStore(input.userId).jobs;
-    const dedupeKey = `drive_sync:ensure_structure:${input.clientId}`;
-    const job =
-      (await jobs.enqueue({
-        workspaceId: input.workspaceId,
-        kind: 'drive_sync',
-        source: 'manual',
-        clientId: input.clientId,
-        payload: { action: 'ensure_structure', clientId: input.clientId },
-        requiredCapabilities: ['google-drive'],
-        dedupeKey,
-        maxAttempts: 3,
-      })) ?? (await jobs.findByDedupeKey(input.workspaceId, dedupeKey));
-    if (!job) throw new DataError('offline', 'Non sono riuscito a mettere in coda la struttura Drive.');
-    return { mode: 'queued', jobId: job.id };
+    // solo con la RPC (decisione 313): il payload nasce dal DB (cliente e radice già agganciata), non da chi chiama,
+    // e la policy della coda non lascia più inserire un `drive_sync` a mano
+    const jobId = await this.gateway(input.userId).rpc(
+      'enqueue_drive_sync',
+      { p_client_id: input.clientId },
+      'scalar',
+    );
+    if (typeof jobId !== 'string')
+      throw new DataError('offline', 'Non sono riuscito a mettere in coda la struttura Drive.');
+    return { mode: 'queued', jobId };
   }
 
   /** Nessun agente gira qui: fermare una run è annullare il suo job, il computer lo vede con `heartbeat_jobs`. */

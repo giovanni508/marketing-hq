@@ -1,4 +1,8 @@
 import type { NextConfig } from 'next';
+import { assertPublicSupabaseKey, TRACING_EXCLUDES } from './build-checks.mjs';
+
+// la build si ferma se la chiave "pubblica" è in realtà una chiave segreta (finirebbe nel browser)
+assertPublicSupabaseKey(process.env);
 
 /**
  * Su un hosting (Vercel) non c'è il server di HQ: il backend simulato vive sul computer (PGlite, Drive su disco,
@@ -25,6 +29,8 @@ const config: NextConfig = {
   // l'indicatore di sviluppo copre la barra dei connettori negli screenshot
   devIndicators: false,
   experimental: {},
+  // la funzione /api/hq/* non porta con sé i sorgenti della simulazione né i test
+  outputFileTracingExcludes: TRACING_EXCLUDES,
   ...(hostedDemo ? { env: { NEXT_PUBLIC_HQ_DATA: 'fixture' } } : {}),
 };
 
