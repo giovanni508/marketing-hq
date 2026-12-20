@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="it">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:"
+    />
+    <title>HQ Lab Computer</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header>
+      <h1>HQ Lab Computer</h1>
+      <p>Questo programma fa lavorare gli agenti di HQ Lab con il tuo Claude Code. Quattro passi, poi resta nell'area di notifica accanto all'orologio.</p>
+    </header>
+
+    <p id="banner" class="banner" hidden></p>
+
+    <section id="step-claude" class="card">
+      <h2><span class="num">1</span> Claude Code</h2>
+      <p id="claude-text" class="muted">Controllo in corso…</p>
+      <div class="row">
+        <button id="claude-recheck" type="button">Controlla di nuovo</button>
+        <button id="claude-install" type="button" class="secondary" hidden>Apri la pagina di installazione</button>
+      </div>
+      <p id="claude-help" class="muted small" hidden></p>
+    </section>
+
+    <section id="step-login" class="card">
+      <h2><span class="num">2</span> Il tuo accesso</h2>
+      <p id="login-text" class="muted">Non sei ancora collegato.</p>
+      <div class="row">
+        <button id="login" type="button">Entra con Google</button>
+        <button id="logout" type="button" class="secondary" hidden>Esci dall'account</button>
+      </div>
+    </section>
+
+    <section id="step-agencies" class="card">
+      <h2><span class="num">3</span> Le tue agenzie</h2>
+      <p class="muted small">Ogni agenzia si abilita a mano. Una agenzia non abilitata non prende nessun lavoro da questo computer.</p>
+      <ul id="agencies" class="list"></ul>
+      <p id="agencies-empty" class="muted" hidden>Nessuna agenzia attiva: chiedi al Capo di invitarti.</p>
+    </section>
+
+    <section id="step-drive" class="card">
+      <h2><span class="num">4</span> Google Drive</h2>
+      <p class="muted small">Per ogni agenzia abilitata, collega il Drive di quell'agenzia (scegli l'account Google di quell'agenzia).</p>
+      <ul id="drives" class="list"></ul>
+      <p id="drives-empty" class="muted" hidden>Abilita prima un'agenzia.</p>
+    </section>
+
+    <footer>
+      <label class="check"><input id="autostart" type="checkbox" /> Avvia HQ Lab con Windows</label>
+      <div class="row">
+        <button id="open-web" type="button" class="secondary">Apri HQ Lab nel browser</button>
+        <button id="finish" type="button">Fatto: lascia lavorare</button>
+      </div>
+      <p id="status" class="muted small"></p>
+    </footer>
+    <script src="app.js"></script>
+  </body>
+</html>

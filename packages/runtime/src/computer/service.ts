@@ -1,0 +1,200 @@
+import { hostname, platform } from 'node:os';
+import { join } from 'node:path';
+import {
+  AgentRegistry,
+  type ClaudeExecutor,
+  type DriveClient,
+  FsPlaybookProvider,
+  type HqStore,
+  type Id,
+} from '@hq/core';
+import { assertNotServiceRoleKey, createSupabaseRealtimeBridge, type SupabaseConfig } from '@hq/db';
+import { createGoogleDriveClient, type TokenStore } from '@hq/drive';
+import { createClient } from '@supabase/supabase-js';
+import { createSupabaseImportBucket, historyImportFactory } from '../history-import/index.ts';
+import { collectInventory, RunObservation } from '../inventory/index.ts';
+import { createLocalRuntime } from '../local-runtime.ts';
+import { browserMcpProvider, createBrowserSupport } from './browser.ts';
+import { Computer } from './computer.ts';
+import type { ComputerConfigStore } from './config.ts';
+import { createDriveResolver } from './drive-for.ts';
+import { COMPUTER_HANDLER_FACTORIES } from './handler-registry.ts';
+import { createComputerExecutor, type IsolatedExecutorOptions } from './isolation.ts';
+import type { SecretStore } from './secrets.ts';
+import { stableMachineId } from './secrets.ts';
+
+/** Client supabase-js del computer. */
+export type ComputerSupabaseClient = ReturnType<typeof createClient>;
+
+/**
+ * Client Supabase del computer: chiave publishable (mai service role), PKCE, nessun salvataggio automatico (la
+ * sessione sta solo nel portachiavi, come token di rinnovo).
+ */
+export function createComputerSupabaseClient(config: SupabaseConfig): ComputerSupabaseClient {
+  assertNotServiceRoleKey(config.anonKey);
+  return createClient(config.url, config.anonKey, {
+    auth: { flowType: 'pkce', persistSession: false, autoRefreshToken: true, detectSessionInUrl: false },
+  });
+}
+
+/** Client OAuth Google (di tipo "desktop") con cui si collega Drive. */
+export interface GoogleOauthClient {
+  clientId: string;
+  clientSecret: string;
+}
+
+/** Il client OAuth dalle variabili d'ambiente di `.env.local` (usato da `pnpm hq:computer`). */
+export function googleOauthFromEnv(
+  env: Record<string, string | undefined> = process.env,
+): GoogleOauthClient | null {
+  const clientId = env.HQ_GOOGLE_OAUTH_CLIENT_ID;
+  const clientSecret = env.HQ_GOOGLE_OAUTH_CLIENT_SECRET;
+  return clientId && clientSecret ? { clientId, clientSecret } : null;
+}
+
+/** Cartelle di sola lettura da cui il computer legge manifest, prompt, playbook e skill del progetto. */
+export interface ComputerPaths {
+  agentsDir: string;
+  playbooksDir: string;
+  /** Skill di progetto da riportare nell'inventario (nel repository: `.claude/skills`). */
+  projectSkillsDir: string;
+}
+
+export interface ComputerServiceOptions {
+  client: ComputerSupabaseClient;
+  store: HqStore;
+  userId: string;
+  local: ComputerConfigStore;
+  secrets: SecretStore;
+  driveTokens: TokenStore;
+  oauth: () => GoogleOauthClient | null;
+  paths: ComputerPaths;
+  appVersion: string;
+  /** Opzioni dell'esecutore (comando di Claude Code, comando della guardia, ambiente…): default quelle del repository. */
+  executor?: Parameters<typeof createComputerExecutor>[0] & IsolatedExecutorOptions;
+  /** Cosa dire a chi non ha Drive collegato (nel terminale un comando, nell'app un pulsante). */
+  driveHint?: string;
+  /** Nome della macchina nella riga `devices` (default: nome host). */
+  machineName?: string;
+  onLog?: (line: string) => void;
+  /** Una riga `devices` aggiornata (battito della macchina) per l'agenzia indicata. */
+  onHeartbeat?: (info: { workspaceId: Id; at: Date }) => void;
+}
+
+export interface ComputerService {
+  computer: Computer;
+  executor: ClaudeExecutor;
+  registry: AgentRegistry;
+  /** Problemi di lettura dei manifest degli agenti (per il log). */
+  manifestProblems: unknown[];
+  hasDriveToken: (workspaceId: Id) => Promise<boolean>;
+}
+
+/**
+ * Costruisce il computer di una persona: Computer, registro degli agenti, esecutore con Claude Code, Drive per agenzia,
+ * ponte Realtime, inventario. È ciò che fa `pnpm hq:computer run`, riusabile dall'app desktop: stessa logica, nessuna
+ * copia. Non avvia nulla: chi chiama fa `computer.start()`.
+ */
+export async function createComputerService(o: ComputerServiceOptions): Promise<ComputerService> {
+  const log = o.onLog ?? (() => {});
+  const registry = new AgentRegistry({ store: o.store, agentsDir: o.paths.agentsDir });
+  const loaded = registry.load();
+  const playbooks = new FsPlaybookProvider(o.paths.playbooksDir);
+  const observation = new RunObservation();
+  const executor = createComputerExecutor(o.executor);
+  let computerRef: Computer | null = null;
+  const drives = createDriveResolver({
+    tokens: o.driveTokens,
+    oauthConfigured: () => o.oauth() !== null,
+    create: (account) =>
+      createGoogleDriveClient({
+        ...(o.oauth() as NonNullable<ReturnType<typeof o.oauth>>),
+        tokenStore: o.driveTokens,
+        account,
+      }),
+    servedCount: () => computerRef?.servedCount ?? 0,
+    onLog: (l) => log(l),
+  });
+  const hint = o.driveHint ?? 'collega Drive per questa agenzia';
+  const noDrive: DriveClient = new Proxy({} as DriveClient, {
+    get: () => () => Promise.reject(new Error(`Google Drive non è collegato su questo computer (${hint})`)),
+  });
+  const client = o.client;
+  const machineId = await stableMachineId(o.secrets);
+  const computer = new Computer({
+    store: o.store,
+    enabledAgencies: () => o.local.enabled(),
+    inventoryNeeds: () => {
+      const manifests = registry.list().map((a) => a.manifest);
+      return {
+        skills: manifests.flatMap((m) => m.skills ?? []),
+        connectors: manifests.flatMap((m) => [...m.requires.mcp, ...m.requires.optionalMcp]),
+      };
+    },
+    userId: o.userId as Id,
+    machine: {
+      machineId,
+      name: o.machineName ?? hostname(),
+      platform: platform() === 'win32' ? 'windows' : platform() === 'darwin' ? 'macos' : 'linux',
+      appVersion: o.appVersion,
+    },
+    registry,
+    // la fabbrica dello storico dell'elenco, più quella che legge il bucket `hq-import` con la sessione della persona
+    // (client Supabase di questo computer); a parità di tipo di job vince l'ultima
+    handlerFactories: [
+      ...COMPUTER_HANDLER_FACTORIES,
+      historyImportFactory({
+        bucket: () => createSupabaseImportBucket(client.storage.from('hq-import') as never),
+      }),
+    ],
+    driveFor: drives.driveFor,
+    realtimeFor: (workspaceId) => createSupabaseRealtimeBridge(client as never, workspaceId),
+    createRuntime: (agency) =>
+      createLocalRuntime({
+        // browser degli agenti per agenzia: profilo, capacità e screenshot sono di quell'agenzia
+        browser: createBrowserSupport({ workspaceId: agency.workspaceId, drive: agency.drive }),
+        store: o.store,
+        drive: agency.drive ?? noDrive,
+        agents: registry,
+        bus: agency.bus,
+        playbooks,
+        executor: createComputerExecutor({
+          ...o.executor,
+          browserMcp: browserMcpProvider(agency.workspaceId),
+        }),
+      }),
+    healthDeps: (agency) => ({
+      claudeStatus: async () => {
+        const s = await executor.status();
+        return { installed: s.installed, loggedIn: s.loggedIn };
+      },
+      driveAuth: async () =>
+        agency.drive ? 'connected' : (await drives.hasToken(agency.workspaceId)) ? 'needs_auth' : 'missing',
+      supabasePing: async () => {
+        const t = Date.now();
+        const r = await client.from('workspaces').select('id').limit(1);
+        return { ok: !r.error, latencyMs: Date.now() - t, error: r.error?.message ?? null } as never;
+      },
+    }),
+    collectInventory: () => collectInventory({ projectSkillsDir: o.paths.projectSkillsDir, observation }),
+    ...(o.onHeartbeat ? { onHeartbeat: o.onHeartbeat } : {}),
+    onLog: log,
+  });
+  computerRef = computer;
+  return {
+    computer,
+    executor,
+    registry,
+    manifestProblems: loaded.problems,
+    hasDriveToken: drives.hasToken,
+  };
+}
+
+/** Cartelle del repository (per `pnpm hq:computer`): `agents`, `playbooks`, `.claude/skills` alla radice. */
+export function repositoryPaths(root: string): ComputerPaths {
+  return {
+    agentsDir: join(root, 'agents'),
+    playbooksDir: join(root, 'playbooks'),
+    projectSkillsDir: join(root, '.claude', 'skills'),
+  };
+}

@@ -1,0 +1,91 @@
+# Installer Windows del "computer" di HQ Lab (app desktop apps/computer).
+# Non crea release e non pubblica nulla: l'.exe resta come artifact del workflow (dove metterlo lo decide Giovanni).
+# Variabili da impostare in GitHub → Settings → Secrets and variables → Actions (vedi docs/PRODUZIONE.md §12):
+#   Variables: HQ_SUPABASE_URL, HQ_SUPABASE_PUBLISHABLE_KEY, HQ_APP_URL, HQ_GOOGLE_DESKTOP_CLIENT_ID
+#   Secrets:   HQ_GOOGLE_DESKTOP_CLIENT_SECRET   (per un client OAuth "desktop" non è riservato, ma finisce nell'installer)
+# Mai la chiave secret / service-role di Supabase: la build la rifiuta.
+name: Installer computer (Windows)
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "computer-v*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: installer-computer-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Controlla le variabili pubbliche
+        shell: pwsh
+        env:
+          HQ_SUPABASE_URL: ${{ vars.HQ_SUPABASE_URL }}
+          HQ_SUPABASE_PUBLISHABLE_KEY: ${{ vars.HQ_SUPABASE_PUBLISHABLE_KEY }}
+          HQ_APP_URL: ${{ vars.HQ_APP_URL }}
+          HQ_GOOGLE_DESKTOP_CLIENT_ID: ${{ vars.HQ_GOOGLE_DESKTOP_CLIENT_ID }}
+          HQ_GOOGLE_DESKTOP_CLIENT_SECRET: ${{ secrets.HQ_GOOGLE_DESKTOP_CLIENT_SECRET }}
+        run: |
+          $missing = @()
+          foreach ($n in 'HQ_SUPABASE_URL','HQ_SUPABASE_PUBLISHABLE_KEY','HQ_APP_URL','HQ_GOOGLE_DESKTOP_CLIENT_ID','HQ_GOOGLE_DESKTOP_CLIENT_SECRET') {
+            if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($n))) { $missing += $n }
+          }
+          if ($missing.Count -gt 0) {
+            Write-Error "Mancano queste variabili/segreti del repository: $($missing -join ', ')"
+            exit 1
+          }
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Prove dell'app
+        run: |
+          pnpm --filter @hq/runtime test
+          pnpm --filter @hq/computer typecheck
+          pnpm --filter @hq/computer test
+
+      - name: Costruisci l'installer
+        env:
+          SUPABASE_URL: ${{ vars.HQ_SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ vars.HQ_SUPABASE_PUBLISHABLE_KEY }}
+          HQ_APP_URL: ${{ vars.HQ_APP_URL }}
+          HQ_GOOGLE_OAUTH_CLIENT_ID: ${{ vars.HQ_GOOGLE_DESKTOP_CLIENT_ID }}
+          HQ_GOOGLE_OAUTH_CLIENT_SECRET: ${{ secrets.HQ_GOOGLE_DESKTOP_CLIENT_SECRET }}
+          # su un tag computer-v1.2.3 la versione dell'installer è 1.2.3; altrimenti quella di apps/computer/package.json
+          HQ_COMPUTER_VERSION: ${{ startsWith(github.ref_name, 'computer-v') && github.ref_name || '' }}
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: pnpm --filter @hq/computer dist:win
+
+      - name: Prova dell'installazione (senza rete e senza account)
+        shell: pwsh
+        env:
+          HQ_COMPUTER_NO_LOGIN_ITEM: "1"
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'selftest.json'
+          $exe = Join-Path $PWD 'apps/computer/dist/release/win-unpacked/HQ Lab Computer.exe'
+          $p = Start-Process -FilePath $exe -ArgumentList "--self-test=$out" -Wait -PassThru
+          if (Test-Path $out) { Get-Content $out }
+          if ($p.ExitCode -ne 0) { Write-Error "Prova dell'installazione fallita (codice $($p.ExitCode))"; exit 1 }
+
+      - name: Carica l'installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: HQ-Lab-Computer-Setup-windows
+          path: apps/computer/dist/release/HQ-Lab-Computer-Setup-*.exe
+          if-no-files-found: error
+          retention-days: 30

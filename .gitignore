@@ -21,3 +21,6 @@ Thumbs.db
 
 # Edge Function: copia del core generata da supabase/functions/sync-shared.mjs (pnpm edge:sync)
 supabase/functions/_shared/hq/
+
+# App desktop del computer (apps/computer): bundle, cartella di costruzione e installer (tutto sotto dist/)
+apps/computer/dist/

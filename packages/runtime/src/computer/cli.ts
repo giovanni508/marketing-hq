@@ -1,35 +1,21 @@
-import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { hostname, platform } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
-import { AgentRegistry, type ClaudeExecutor, type DriveClient, FsPlaybookProvider, type Id } from '@hq/core';
-import {
-  assertNotServiceRoleKey,
-  createSupabaseRealtimeBridge,
-  SupabaseDataStore,
-  supabaseConfigFromEnv,
-} from '@hq/db';
-import { connectGoogleAccount, createGoogleDriveClient, KeyringTokenStore } from '@hq/drive';
-import { createClient } from '@supabase/supabase-js';
-import { createSupabaseImportBucket, historyImportFactory } from '../history-import/index.ts';
-import { collectInventory, RunObservation } from '../inventory/index.ts';
-import { createLocalRuntime } from '../local-runtime.ts';
+import type { Id } from '@hq/core';
+import { assertNotServiceRoleKey, SupabaseDataStore, supabaseConfigFromEnv } from '@hq/db';
+import { connectGoogleAccount, KeyringTokenStore } from '@hq/drive';
 import { type AuthClientLike, ComputerAuth } from './auth.ts';
-import {
-  browserGuide,
-  browserMcpProvider,
-  createBrowserSupport,
-  detectBrowser,
-  openBrowserProfile,
-} from './browser.ts';
-import { Computer } from './computer.ts';
+import { browserGuide, detectBrowser, openBrowserProfile } from './browser.ts';
 import { ComputerConfigStore, findAgency } from './config.ts';
-import { createDriveResolver } from './drive-for.ts';
-import { COMPUTER_HANDLER_FACTORIES } from './handler-registry.ts';
-import { createComputerExecutor } from './isolation.ts';
-import { KeyringSecretStore, stableMachineId } from './secrets.ts';
+import { openSystemUrl } from './open-url.ts';
+import { KeyringSecretStore } from './secrets.ts';
+import {
+  createComputerService,
+  createComputerSupabaseClient,
+  googleOauthFromEnv,
+  repositoryPaths,
+} from './service.ts';
 
 /**
  * `pnpm hq:computer [login|logout|status|agenzie|abilita|disabilita|drive|run]`: il computer di una persona.
@@ -46,17 +32,7 @@ import { KeyringSecretStore, stableMachineId } from './secrets.ts';
  */
 const ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
 
-function openUrl(url: string): Promise<void> {
-  const [file, args]: [string, string[]] =
-    process.platform === 'win32'
-      ? ['rundll32', ['url.dll,FileProtocolHandler', url]]
-      : process.platform === 'darwin'
-        ? ['open', [url]]
-        : ['xdg-open', [url]];
-  return new Promise((resolve) => {
-    execFile(file, args, { windowsHide: true }, () => resolve());
-  });
-}
+const openUrl = (url: string) => openSystemUrl(url);
 
 function loadEnv(): void {
   const file = join(ROOT, '.env.local');
@@ -84,10 +60,7 @@ async function main(argv: string[]): Promise<number> {
   }
   assertNotServiceRoleKey(config.anonKey);
   const secrets = await KeyringSecretStore.system();
-  // PKCE, nessun salvataggio automatico: la sessione sta solo nel portachiavi (token di rinnovo)
-  const client = createClient(config.url, config.anonKey, {
-    auth: { flowType: 'pkce', persistSession: false, autoRefreshToken: true, detectSessionInUrl: false },
-  });
+  const client = createComputerSupabaseClient(config);
   const auth = new ComputerAuth(client.auth as unknown as AuthClientLike, secrets);
 
   if (command === 'logout') {
@@ -185,14 +158,13 @@ async function main(argv: string[]): Promise<number> {
       out(`Google Drive scollegato per ${w.name}.`);
       return 0;
     }
-    const clientId = process.env.HQ_GOOGLE_OAUTH_CLIENT_ID;
-    const clientSecret = process.env.HQ_GOOGLE_OAUTH_CLIENT_SECRET;
-    if (!clientId || !clientSecret) {
+    const oauthClient = googleOauthFromEnv();
+    if (!oauthClient) {
       out('Mancano HQ_GOOGLE_OAUTH_CLIENT_ID e HQ_GOOGLE_OAUTH_CLIENT_SECRET in .env.local.');
       return 2;
     }
     out(`Collego il Google Drive di ${w.name}: scegli l'account Google di QUELL'agenzia.`);
-    await connectGoogleAccount({ clientId, clientSecret, tokenStore, account: w.id, openUrl });
+    await connectGoogleAccount({ ...oauthClient, tokenStore, account: w.id, openUrl });
     out(`Google Drive collegato per ${w.name} (solo per questa agenzia).`);
     return 0;
   }
@@ -217,98 +189,22 @@ async function main(argv: string[]): Promise<number> {
   }
 
   // --- avvio del computer
-  const agentsRegistry = new AgentRegistry({ store, agentsDir: join(ROOT, 'agents') });
-  const loaded = agentsRegistry.load();
-  for (const p of loaded.problems) out(`manifest non valido: ${JSON.stringify(p)}`);
-  const playbooks = new FsPlaybookProvider(join(ROOT, 'playbooks'));
-  const observation = new RunObservation();
-  const executor: ClaudeExecutor = createComputerExecutor();
   const driveTokens = await KeyringTokenStore.system();
-  const oauth = () => {
-    const clientId = process.env.HQ_GOOGLE_OAUTH_CLIENT_ID;
-    const clientSecret = process.env.HQ_GOOGLE_OAUTH_CLIENT_SECRET;
-    return clientId && clientSecret ? { clientId, clientSecret } : null;
-  };
-  let computerRef: Computer | null = null;
-  const drives = createDriveResolver({
-    tokens: driveTokens,
-    oauthConfigured: () => oauth() !== null,
-    create: (account) =>
-      createGoogleDriveClient({
-        ...(oauth() as NonNullable<ReturnType<typeof oauth>>),
-        tokenStore: driveTokens,
-        account,
-      }),
-    servedCount: () => computerRef?.servedCount ?? 0,
+  const service = await createComputerService({
+    client,
+    store,
+    userId: session.user.id,
+    local,
+    secrets,
+    driveTokens,
+    oauth: () => googleOauthFromEnv(),
+    paths: repositoryPaths(ROOT),
+    appVersion: '0.1.0',
+    driveHint: 'pnpm hq:computer drive login --agenzia <slug>',
     onLog: (l) => out(`[hq] ${l}`),
   });
-  const noDrive: DriveClient = new Proxy({} as DriveClient, {
-    get: () => () =>
-      Promise.reject(
-        new Error(
-          'Google Drive non è collegato su questo computer (pnpm hq:computer drive login --agenzia <slug>)',
-        ),
-      ),
-  });
-
-  const machineId = await stableMachineId(secrets);
-  const computer = new Computer({
-    store,
-    enabledAgencies: () => local.enabled(),
-    inventoryNeeds: () => {
-      const manifests = agentsRegistry.list().map((a) => a.manifest);
-      return {
-        skills: manifests.flatMap((m) => m.skills ?? []),
-        connectors: manifests.flatMap((m) => [...m.requires.mcp, ...m.requires.optionalMcp]),
-      };
-    },
-    userId: session.user.id as Id,
-    machine: {
-      machineId,
-      name: hostname(),
-      platform: platform() === 'win32' ? 'windows' : platform() === 'darwin' ? 'macos' : 'linux',
-      appVersion: '0.1.0',
-    },
-    registry: agentsRegistry,
-    // la fabbrica dello storico dell'elenco, più quella che legge il bucket `hq-import` con la sessione della persona
-    // (client Supabase di questo computer); a parità di tipo di job vince l'ultima
-    handlerFactories: [
-      ...COMPUTER_HANDLER_FACTORIES,
-      historyImportFactory({
-        bucket: () => createSupabaseImportBucket(client.storage.from('hq-import') as never),
-      }),
-    ],
-    driveFor: drives.driveFor,
-    realtimeFor: (workspaceId) => createSupabaseRealtimeBridge(client as never, workspaceId),
-    createRuntime: (agency) =>
-      createLocalRuntime({
-        // browser degli agenti per agenzia: profilo, capacità e screenshot sono di quell'agenzia
-        browser: createBrowserSupport({ workspaceId: agency.workspaceId, drive: agency.drive }),
-        store,
-        drive: agency.drive ?? noDrive,
-        agents: agentsRegistry,
-        bus: agency.bus,
-        playbooks,
-        executor: createComputerExecutor({ browserMcp: browserMcpProvider(agency.workspaceId) }),
-      }),
-    healthDeps: (agency) => ({
-      claudeStatus: async () => {
-        const s = await executor.status();
-        return { installed: s.installed, loggedIn: s.loggedIn };
-      },
-      driveAuth: async () =>
-        agency.drive ? 'connected' : (await drives.hasToken(agency.workspaceId)) ? 'needs_auth' : 'missing',
-      supabasePing: async () => {
-        const t = Date.now();
-        const r = await client.from('workspaces').select('id').limit(1);
-        return { ok: !r.error, latencyMs: Date.now() - t, error: r.error?.message ?? null } as never;
-      },
-    }),
-    collectInventory: () =>
-      collectInventory({ projectSkillsDir: join(ROOT, '.claude', 'skills'), observation }),
-    onLog: (line) => out(`[hq] ${line}`),
-  });
-  computerRef = computer;
+  for (const p of service.manifestProblems) out(`manifest non valido: ${JSON.stringify(p)}`);
+  const computer = service.computer;
   if (local.enabled().length === 0)
     out(
       '[hq] Nessuna agenzia abilitata su questo computer: usa "pnpm hq:computer agenzie" e "pnpm hq:computer abilita <slug>".',

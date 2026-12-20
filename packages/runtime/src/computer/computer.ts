@@ -85,6 +85,8 @@ export interface ComputerOptions {
   inventoryEveryMs?: number;
   now?: () => Date;
   onLog?: (line: string) => void;
+  /** Chiamata a ogni battito della riga `devices` riuscito (l'app desktop lo mostra nella tray). */
+  onHeartbeat?: (info: { workspaceId: Id; at: Date }) => void;
 }
 
 interface Unit {
@@ -327,6 +329,7 @@ export class Computer {
           appVersion: machine.appVersion,
           capabilities: await caps(),
         });
+        this.o.onHeartbeat?.({ workspaceId: w.id, at: now() });
       } catch (e) {
         this.log(`agenzia ${w.name}: battito non riuscito: ${(e as Error).message}`);
       }

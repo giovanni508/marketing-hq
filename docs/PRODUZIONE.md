@@ -352,3 +352,46 @@ Ordine consigliato: B1 e B2 per primi (F1, F2 dipendono dalle risposte del serve
 - **Inviti via email automatici** (`platform-invite`, decisione 240) e un SMTP proprio.
 - **Backup**: il piano gratuito non ha backup scaricabili: `supabase db dump` periodico sul computer di Giovanni.
 - **Pausa del progetto gratuito** dopo 7 giorni senza richieste: il battito dei computer lo tiene sveglio; se tutti restano spenti una settimana, si riattiva dalla dashboard.
+
+---
+
+## 12. Installer Windows del computer (app desktop `apps/computer`)
+
+I colleghi non tecnici non usano `pnpm hq:computer`: installano un programma Windows (`.exe`) senza Node, Git né terminale. Dentro c'è lo **stesso** computer di `packages/runtime` (claim dei job, inventario degli MCP, guardie, isolamento delle run): l'app aggiunge solo icona nella tray, finestra di prima configurazione e partenza automatica. Guida per i colleghi: `docs/guide/installare-il-computer.md`. Decisioni 342-349.
+
+### 12.1 Cosa fa
+
+- **Tray**: icona con stato (grigio non collegato, giallo da guardare, verde tutto a posto) e tooltip con email, agenzie abilitate, ultimo battito, Claude Code trovato o no. Menu: Apri, Abilita agenzie, Collega Drive per agenzia, Avvia con Windows, Esci.
+- **Prima apertura**: finestra in italiano: 1) controllo di `claude` (`HQ_CLAUDE_BIN`, poi PATH, poi i percorsi abituali; `claude --version` e `claude auth status`; se manca apre la pagina ufficiale e **non scarica né esegue nulla**); 2) "Entra con Google" (`ComputerAuth`, browser di sistema, `127.0.0.1:53682`, §4.4); 3) elenco delle agenzie con interruttori (`ComputerConfigStore`, nessuna abilitata da sola, decisioni 326-329); 4) "Collega Drive" per agenzia (`connectGoogleAccount`).
+- **Partenza automatica** all'accesso a Windows (default acceso, si spegne dal menu): `app.setLoginItemSettings`, con l'argomento `--nascosto` (parte nella tray senza finestra dopo la prima configurazione).
+- **File locali** (nessun segreto): `~/.hq-lab/computer.json` (agenzie abilitate, lo stesso della CLI) e `~/.hq-lab/computer-app.json` (partenza automatica, guida completata). Sessione Supabase e token Drive restano nel portachiavi (`@napi-rs/keyring`).
+
+### 12.2 Configurazione dell'installer (valori pubblici, mai nel repository)
+
+Al momento della build `scripts/stage.ts` scrive `config.json` nel pacchetto (`resources/config.json`) con valori che per un'app desktop non sono riservati. Senza tutti i valori la build si ferma; una chiave service-role (JWT con ruolo `service_role` o `sb_secret_…`) viene rifiutata, come fa il runner; all'avvio l'app ricontrolla il file.
+
+| Variabile della build | Variabile/segreto del repository GitHub | Valore |
+|---|---|---|
+| `SUPABASE_URL` | variabile `HQ_SUPABASE_URL` | come §4.1 |
+| `SUPABASE_ANON_KEY` | variabile `HQ_SUPABASE_PUBLISHABLE_KEY` | publishable key (`sb_publishable_…`), mai la secret |
+| `HQ_APP_URL` | variabile `HQ_APP_URL` | indirizzo dell'app su Vercel |
+| `HQ_GOOGLE_OAUTH_CLIENT_ID` | variabile `HQ_GOOGLE_DESKTOP_CLIENT_ID` | client OAuth **desktop** (§4.2) |
+| `HQ_GOOGLE_OAUTH_CLIENT_SECRET` | **segreto** `HQ_GOOGLE_DESKTOP_CLIENT_SECRET` | il "secret" del client desktop (non è riservato, ma finisce nell'installer: leggibile da chi lo installa) |
+
+In locale le stesse variabili si possono mettere nell'ambiente (o in `.env.local` per `pnpm --filter @hq/computer start`, che avvia l'app da sorgenti).
+
+### 12.3 Costruire l'installer
+
+- **Su GitHub**: Actions → "Installer computer (Windows)" → Run workflow, oppure un tag `computer-vX.Y.Z` (la versione dell'installer è X.Y.Z). Gira su `windows-latest`, controlla le variabili, esegue le prove, costruisce l'installer NSIS **per utente** (senza amministratore), lancia l'autoprova `--self-test` (agenti, portachiavi nativo, guardia delle azioni) e carica `HQ-Lab-Computer-Setup-X.Y.Z.exe` come **artifact** (30 giorni). **Non crea release e non pubblica nulla**: dove metterlo lo decide Giovanni.
+- **In locale**: con le variabili nell'ambiente, `pnpm --filter @hq/computer dist:win` (installer in `apps/computer/dist/release/`) oppure `dist:win:dir` (solo la cartella `win-unpacked`, senza NSIS).
+- **Cosa contiene**: il processo principale compilato con esbuild (Electron non legge i `.ts`) in `app.asar`; fuori dall'asar il modulo nativo del portachiavi (`resources/node_modules/@napi-rs`), `resources/config.json` e `resources/hq/` con manifest e prompt degli agenti (`agents/*/agent.json`, `prompt.md`, `evals/rubrica.json`), `playbooks/` e le skill di progetto (`.claude/skills`) che il computer legge dal repository quando gira da sorgenti.
+- **La guardia delle azioni** (hook di Claude Code) e ogni script Node lanciato da Claude Code usano l'eseguibile dell'app con `ELECTRON_RUN_AS_NODE=1`, impostato solo per i processi figli (`guard.mjs` compilato).
+
+### 12.4 Limiti e da sapere
+
+- **Senza firma del codice**: Windows mostra SmartScreen ("Ulteriori informazioni → Esegui comunque"), documentato nella guida. Una firma (certificato a pagamento o Azure Trusted Signing) è l'unico modo per toglierlo.
+- **Nessun aggiornamento automatico**: l'app non scarica nulla da internet. Per aggiornare si reinstalla la versione nuova sopra la vecchia (la configurazione resta).
+- **Browser degli agenti** (Playwright MCP, `docs/guide/browser-degli-agenti.md`): non incluso nell'installer (`@playwright/mcp` non è una dipendenza del repository); le agenzie che lo richiedono vedono la capacità "browser" assente su questi computer.
+- **macOS**: la configurazione `mac` di electron-builder c'è ma non si costruisce (serve un Mac e, per evitare Gatekeeper, un certificato Apple). Il codice è portabile (tray, `setLoginItemSettings`, portachiavi).
+- Dimensione: circa 115 MB (Electron).
+- Provato su questo PC senza account veri: build dell'installer, `--self-test`, finestra e ponte IPC con una configurazione finta. Da provare con Supabase e Google veri: accesso, Drive, un job vero eseguito dal Claude Code del PC, partenza automatica dopo un riavvio, SmartScreen.
