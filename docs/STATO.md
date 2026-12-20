@@ -1,6 +1,6 @@
 # Cruscotto HQ Lab · Fase 1
 
-_Ultimo aggiornamento: 2026-12-20, architetto (produzione, `feat/produzione`)_
+_Ultimo aggiornamento: 2026-12-20, produzione completa e revisionata (decisioni 266–340)_
 
 ## Ambiente (Step 1)
 
@@ -228,7 +228,7 @@ Aperti: ✅ canale Realtime `hq:<workspace>` privato (policy su `realtime.messag
 
 ## Prossimo passo esatto (aggiornato il 2026-12-20: produzione)
 
-**Produzione** (`docs/PRODUZIONE.md`, decisioni 213–240): disegno, contratti 1.8 e migrazioni fatti su `feat/produzione`. Ora: backend B1, B2, B4, B9 e frontend F1–F5, F9 in parallelo (§10), poi i passi di Giovanni del §6 (progetto Supabase in Frankfurt, `pnpm db:bundle` nell'SQL editor, Auth con Google, super admin da SQL, variabili su Vercel, agenzie e primo cliente dall'app, `pnpm hq:computer` sul PC del Capo). Dropbox, storico e Skill: `docs/IMPORT-E-CONNETTORI.md` (B5–B7, F6–F8). Browser: `docs/BROWSER.md` (B10, F10).
+**Produzione** (`docs/PRODUZIONE.md`): costruita, revisionata e corretta (vedi la sezione in fondo). Ora tocca ai passi di Giovanni del §6 (progetto Supabase in Frankfurt, `pnpm db:bundle` nell'SQL editor, Auth con Google, super admin da SQL, variabili su Vercel, agenzie e primo cliente dall'app, `pnpm hq:computer` sul PC del Capo). Dropbox, storico e Skill: `docs/IMPORT-E-CONNETTORI.md` (B5–B7, F6–F8). Browser: `docs/BROWSER.md` (B10, F10).
 
 Passi di Giovanni rimasti dalla Fase 1 (dettagli in `docs/DOMANDE.md`; i punti 1–2 ora sono nel §6 di `docs/PRODUZIONE.md`):
 
@@ -334,3 +334,17 @@ Prossimi miglioramenti proposti: ~~unire le mesh degli eroi per materiale~~ (fat
 - 🔴 Buchi trovati: riferimenti tra agenzie con chiavi semplici (chiuso, decisione 236); memoria automatica e cronologia di Claude Code nella cartella del repository durante le run (da chiudere nel runner del computer, B4, decisione 230).
 - ✅ Browser degli agenti (richiesta di Giovanni): disegno `docs/BROWSER.md` (decisioni 256–265), contratti `contracts/browser.ts` e account `web/domain`; da fare B10/F10, da verificare Playwright MCP sul computer di Giovanni.
 - 🟡 Da implementare: server di produzione e route di auth (B1, B2), runner del computer (B4), agenzie (B9, F9), UI di login, tempo reale, nuovo cliente, team e connessioni (F1–F5); Dropbox (B5), storico (B6, F6), Skill (B7, F7). Domande 27–31.
+
+## Produzione costruita e revisionata (2026-12-20, decisioni 266–340)
+
+- ✅ Server di produzione e accesso (B1, B2), runner del computer e inventario (B4, B7), agenzie e pagina del super admin (B9, F9), Dropbox e storico (B5, B6, F6), pagina Skill (F7), browser degli agenti (B10, F10), nuovo cliente, team e connessioni (F3–F5).
+- ✅ Revisione di sicurezza prima di main, con i bloccanti chiusi:
+  - inviti accettati solo dalla persona, uno per uno (decisione 311);
+  - ogni risorsa esterna (Drive, Dropbox, Location GHL, account Meta) a un solo cliente in tutto il database (312);
+  - job `drive_sync`, `history_import` e `transcription` solo da RPC (313);
+  - ogni agenzia si abilita a mano sul computer, token Drive per agenzia (326–329);
+  - token dello storico letto da `result.accessToken`;
+  - guardia del browser sull'elemento vero (`ref`) e non sulla descrizione (336–340).
+- ✅ Controlli sul ramo unito: typecheck 13/13, lint pulito, test 20/20 (db 549, web 460, core 604, runtime 101), build di `@hq/web`, `pnpm db:bundle` (43 migrazioni, fino a `20261220001800`).
+- 🟡 Da provare sul computer di Giovanni: primo `login` con la scelta dell'agenzia, `drive login --agenzia` per ciascuna agenzia, nomi e formati degli strumenti di Playwright MCP e Dropbox MCP, bucket `hq-import` vero, template dell'email di Supabase.
+- 🟡 Aperti non bloccanti: togliere `acceptMyInvites()` dal contratto (architetto), sweeper del bucket per gli import falliti (Edge Function), `drive_sync` non legato al computer di chi lo chiede, segnale di temporizzazione dei DELETE in Realtime. Domanda 27: Vercel Hobby è per uso non commerciale.
