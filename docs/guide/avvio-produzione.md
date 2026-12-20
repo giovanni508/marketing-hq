@@ -14,7 +14,9 @@ Regole che valgono sempre:
 
 1. **Nuovo progetto.**
    - Vai su supabase.com → New project.
-   - Piano: **Free**. Regione: **Central EU (Frankfurt)**.
+   - Piano: **Free**. Regione: **Central EU (Frankfurt)** (da "Need a specific region?").
+   - GitHub: lascialo vuoto, lo schema si carica dall'SQL Editor.
+   - Data access: **Enable Data API** e **Grant API access to new tables automatically** spuntati; "Enable RLS on new tables automatically" vuoto (le migrazioni attivano già le RLS su ogni tabella).
    - Salva la password del database nel tuo gestore di password.
 2. **Prendi due valori.** Da Project Settings:
    - in **Data API** → **Project URL** (`https://<ref>.supabase.co`);

@@ -253,14 +253,26 @@
     "ownership": "personal",
     "mcp": {
       "serverNames": ["dropbox", "Dropbox"],
+      "readTools": ["list_folder", "search", "fetch", "get_file_metadata"],
       "writeTools": [
         "create_file",
+        "put_file",
         "create_folder",
         "move",
         "copy",
         "delete",
         "create_shared_link",
-        "create_file_request"
+        "create_file_request",
+        "paper_create_document",
+        "paper_apply_markdown",
+        "paper_edit_content",
+        "paper_edit_table",
+        "paper_insert",
+        "paper_insert_image",
+        "paper_comment",
+        "sign_create_signature_request_draft",
+        "sign_send_signature_request_reminders",
+        "sign_cancel_signature_request"
       ]
     },
     "test": null,

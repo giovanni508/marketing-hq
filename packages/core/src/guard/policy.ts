@@ -166,7 +166,7 @@ export function decideToolUse(
   // Dropbox: anche se il registro concede la lettura, vale solo dentro la cartella del cliente; senza regola, mai
   const dropbox = policy.dropboxReads;
   if (dropbox?.tools.includes(tool) && policy.mcpReadTools.includes(tool)) {
-    const why = dropboxReadMismatch(dropbox, event.tool_input);
+    const why = dropboxReadMismatch(dropbox, event.tool_input, tool);
     if (why)
       return {
         decision: 'deny',

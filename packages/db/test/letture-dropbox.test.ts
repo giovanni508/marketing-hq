@@ -12,9 +12,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { CLIENT, createWorld, DEVICE, U, type World, WS } from './world.ts';
 
 /**
- * Dropbox nelle run (decisione 243). I nomi degli strumenti di LETTURA sono ancora "da verificare": il registro vero
- * non ne concede nessuno (primo test). Gli altri provano la guardia con nomi plausibili messi nel registro SOLO qui,
- * come se la verifica con ToolSearch fosse avvenuta.
+ * Dropbox nelle run (decisione 243). I nomi degli strumenti sono verificati (decisione 341): il registro vero concede
+ * quattro letture, ma solo se l'agente dichiara Dropbox e il cliente ha una cartella agganciata. Gli altri test provano
+ * la guardia con un registro di prova sul server "claude.ai Dropbox".
  */
 let w: World;
 beforeAll(async () => {
@@ -111,16 +111,21 @@ const executor = () =>
     };
   });
 
-describe('registro vero: finché i nomi non sono verificati non concede nulla di Dropbox', () => {
-  it('nessuna lettura nel registro, scritture elencate (negate), spia nella barra di stato', () => {
+describe('registro vero: letture verificate, ma niente senza cartella del cliente', () => {
+  it('quattro letture verificate, scritture elencate (negate), spia nella barra di stato', () => {
     const d = CONNECTOR_REGISTRY.find((c) => c.id === 'dropbox');
-    expect(d?.mcp?.readTools ?? []).toEqual([]);
+    expect([...(d?.mcp?.readTools ?? [])].sort()).toEqual([
+      'fetch',
+      'get_file_metadata',
+      'list_folder',
+      'search',
+    ]);
     expect(d?.mcp?.writeTools?.length).toBeGreaterThan(0);
     expect(d?.statusBar).toBe(true);
     expect(d?.ownership).toBe('personal');
   });
 
-  it('con il registro vero una run non riceve nessuno strumento Dropbox', async () => {
+  it('con il registro vero e nessuna cartella agganciata una run non riceve nessuno strumento Dropbox', async () => {
     const ex = executor();
     const r = await launch(runner(ex, mcpToolPolicies()));
     const call = ex.calls[0]!;

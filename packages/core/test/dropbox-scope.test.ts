@@ -5,8 +5,9 @@ import {
   ACTION_GUARD_SCRIPT,
   type ActionGuardPolicy,
   createActionGuard,
-  DROPBOX_READ_TOOL_CANDIDATES,
-  DROPBOX_WRITE_TOOL_CANDIDATES,
+  DROPBOX_READ_TOOLS,
+  DROPBOX_UNGRANTED_READ_TOOLS,
+  DROPBOX_WRITE_TOOLS,
   type DropboxReadRule,
   decideToolUse,
   dropboxPathProblem,
@@ -19,8 +20,8 @@ import {
 } from '../src/index.ts';
 
 /**
- * Perimetro Dropbox (decisione 243). I nomi degli strumenti sono PLAUSIBILI e DA VERIFICARE con ToolSearch: le regole
- * qui sotto non dipendono dai nomi, ma dagli argomenti.
+ * Perimetro Dropbox (decisione 243). Nomi e argomenti degli strumenti verificati sugli schemi del connettore Dropbox
+ * di claude.ai (decisione 341); le regole dipendono comunque dagli argomenti, non dai nomi.
  */
 const ROOT = '/clienti/pizzeria ancora';
 const rule = (over: Partial<DropboxReadRule> = {}): DropboxReadRule => ({
@@ -144,9 +145,86 @@ describe('nomi degli strumenti', () => {
     expect(isDropboxToolName('Read')).toBe(false);
   });
 
-  it('i candidati sono marcati da verificare e le scritture non sono mai tra le letture', () => {
-    for (const w of DROPBOX_WRITE_TOOL_CANDIDATES) expect(DROPBOX_READ_TOOL_CANDIDATES).not.toContain(w);
-    expect(DROPBOX_READ_TOOL_CANDIDATES.length).toBeGreaterThan(5);
+  it('letture concesse, letture non concesse e scritture sono insiemi separati', () => {
+    expect([...DROPBOX_READ_TOOLS].sort()).toEqual(['fetch', 'get_file_metadata', 'list_folder', 'search']);
+    for (const t of [...DROPBOX_WRITE_TOOLS, ...DROPBOX_UNGRANTED_READ_TOOLS])
+      expect(DROPBOX_READ_TOOLS, t).not.toContain(t);
+    for (const w of DROPBOX_WRITE_TOOLS) expect(DROPBOX_UNGRANTED_READ_TOOLS).not.toContain(w);
+  });
+});
+
+/** Le chiamate nella forma vera degli schemi del connettore (decisione 341). */
+describe('Dropbox: argomenti veri del connettore', () => {
+  const fetchTool = 'mcp__claude_ai_Dropbox__fetch';
+  const meta = 'mcp__claude_ai_Dropbox__get_file_metadata';
+  const call = (tool: string | undefined, input: unknown) => dropboxReadMismatch(rule(), input, tool);
+
+  it('list_folder: path, recursive, object_types e max_results ammessi; cursore e radice negati', () => {
+    expect(call('mcp__claude_ai_Dropbox__list_folder', { path: ROOT, recursive: false })).toBeNull();
+    expect(
+      call('mcp__claude_ai_Dropbox__list_folder', {
+        path: `${ROOT}/foto`,
+        recursive: false,
+        object_types: ['file'],
+        max_results: 300,
+      }),
+    ).toBeNull();
+    expect(call('mcp__claude_ai_Dropbox__list_folder', { cursor: 'AAAbase64' })).toMatch(/cursori/);
+    expect(call('mcp__claude_ai_Dropbox__list_folder', { path: '' })).toMatch(/vuoto/);
+    expect(call('mcp__claude_ai_Dropbox__list_folder', { path: '/' })).toMatch(/fuori dalla cartella/);
+  });
+
+  it('search: serve path dentro la cartella; filtri e opzioni del connettore ammessi', () => {
+    expect(
+      call('mcp__claude_ai_Dropbox__search', {
+        query: 'menu',
+        path: ROOT,
+        include_folders: true,
+        search_mode: 'title_only',
+        file_categories: ['PDF'],
+        order_by: 'last_modified',
+        reverse_order: false,
+        filename_only: true,
+        last_modified_after: '2026-01-01T00:00:00Z',
+        max_results: 50,
+      }),
+    ).toBeNull();
+    expect(call('mcp__claude_ai_Dropbox__search', { query: 'menu' })).toMatch(/serve un percorso/);
+    expect(call('mcp__claude_ai_Dropbox__search', { query: 'menu', path: 'ns:123//clienti' })).toMatch(
+      /non assoluto/,
+    );
+  });
+
+  it('fetch: `id` vale come percorso solo per fetch, e solo se assoluto e dentro la cartella', () => {
+    expect(call(fetchTool, { id: `${ROOT}/menu.pdf` })).toBeNull();
+    expect(call(fetchTool, { id: '/clienti/altro/menu.pdf' })).toMatch(/fuori dalla cartella/);
+    expect(call(fetchTool, { id: 'id:AbCd-_12' })).toMatch(/non assoluto/);
+    expect(call(fetchTool, { id: 'ns:123//clienti/pizzeria ancora/menu.pdf' })).toMatch(/non assoluto/);
+    expect(call(fetchTool, { id: `${ROOT}/../altro/menu.pdf` })).not.toBeNull();
+    // per gli altri strumenti `id` resta un identificativo opaco
+    expect(call('mcp__claude_ai_Dropbox__list_folder', { id: `${ROOT}/menu.pdf` })).toMatch(/cursori/);
+    expect(call(undefined, { id: `${ROOT}/menu.pdf` })).toMatch(/cursori/);
+  });
+
+  it('get_file_metadata: path_or_file_id solo come percorso dentro la cartella', () => {
+    expect(call(meta, { path_or_file_id: `${ROOT}/menu.pdf` })).toBeNull();
+    expect(call(meta, { path_or_file_id: 'id:AbCd-_12' })).toMatch(/non assoluto/);
+    expect(call(meta, { path_or_file_id: '/altro' })).toMatch(/fuori dalla cartella/);
+  });
+
+  it('la guardia passa il nome dello strumento: fetch dentro la cartella passa, fuori no', () => {
+    const p: ActionGuardPolicy = {
+      version: 1,
+      draftId: null,
+      mcpReadTools: [fetchTool, meta],
+      write: null,
+      nonMcpTools: null,
+      dropboxReads: rule({ tools: [fetchTool, meta] }),
+    };
+    const ev = (tool: string, input: unknown) => ({ tool_name: tool, tool_input: input });
+    expect(decideToolUse(p, ev(fetchTool, { id: `${ROOT}/menu.pdf` })).decision).toBe('pass');
+    expect(decideToolUse(p, ev(fetchTool, { id: '/clienti/altro/a.pdf' })).decision).toBe('deny');
+    expect(decideToolUse(p, ev(meta, { path_or_file_id: `${ROOT}/a.pdf` })).decision).toBe('pass');
   });
 });
 
@@ -175,7 +253,7 @@ describe('guardia: decideToolUse con Dropbox', () => {
 
   it('le scritture Dropbox restano negate anche con un percorso dentro la cartella', () => {
     const p = policy();
-    for (const t of DROPBOX_WRITE_TOOL_CANDIDATES) {
+    for (const t of DROPBOX_WRITE_TOOLS) {
       const d = decideToolUse(
         p,
         ev(`mcp__claude_ai_Dropbox__${t}`, { path: `${ROOT}/x`, to_path: `${ROOT}/y` }),

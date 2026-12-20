@@ -72,7 +72,7 @@ export class SourceUnavailableError extends Error {
 /** Il connettore Dropbox non è usabile: nomi degli strumenti MCP non ancora verificati, o non collegato. */
 export class DropboxUnavailableError extends Error {
   constructor(
-    message = 'Collega Dropbox sul tuo computer: gli strumenti del connettore non sono ancora verificati',
+    message = "La lettura dello storico da Dropbox non è ancora attiva su questo computer: carica i file dall'app o usa Drive",
   ) {
     super(message);
     this.name = 'DropboxUnavailableError';
@@ -80,8 +80,9 @@ export class DropboxUnavailableError extends Error {
 }
 
 /**
- * Lettore Dropbox di produzione finché i nomi degli strumenti non sono confermati con ToolSearch (docs/IMPORT-E-
- * CONNETTORI.md §1): non legge nulla e dice perché. Non concede niente, come il registro dei connettori.
+ * Lettore Dropbox dello storico finché non c'è un lettore che passa dal Claude Code della persona (i nomi degli
+ * strumenti sono verificati, decisione 341, ma il connettore vive dentro Claude Code e non ha una CLI): non legge
+ * nulla e dice perché. Le run degli agenti invece leggono Dropbox con la guardia (`guard/dropbox-scope.ts`).
  */
 export class UnverifiedDropboxReader implements DropboxReader {
   async listFolder(): Promise<DropboxEntry[]> {

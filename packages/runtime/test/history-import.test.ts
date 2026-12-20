@@ -522,7 +522,7 @@ describe('import dello storico sul computer (PGlite)', () => {
     );
     const failed = (await manager().imports.get(imp2.id))!;
     expect(failed.status).toBe('failed');
-    expect(failed.error).toMatch(/Collega Dropbox/);
+    expect(failed.error).toMatch(/Dropbox non è ancora attiva/);
     await manager().imports.purge(imp2.id);
   });
 

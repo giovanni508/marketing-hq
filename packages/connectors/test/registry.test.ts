@@ -1,4 +1,10 @@
-import { AGENT_CATALOG, AUTOMATION_CATALOG, PSEUDO_TOOLS } from '@hq/core';
+import {
+  AGENT_CATALOG,
+  AUTOMATION_CATALOG,
+  DROPBOX_READ_TOOLS,
+  DROPBOX_WRITE_TOOLS,
+  PSEUDO_TOOLS,
+} from '@hq/core';
 import { describe, expect, it } from 'vitest';
 import { CONNECTOR_REGISTRY, mcpToolPolicies, STATUS_BAR_CONNECTORS } from '../src/index.ts';
 
@@ -88,5 +94,13 @@ describe('strumenti MCP di sola lettura (registry.json)', () => {
       ]),
     );
     for (const t of gmail?.writeTools ?? []) expect(gmail?.readTools, t).not.toContain(t);
+  });
+
+  it('Dropbox: le letture concesse sono quelle verificate della guardia, mai una scrittura (decisione 341)', () => {
+    const dbx = mcpToolPolicies().dropbox;
+    expect(dbx).toBeDefined();
+    expect([...(dbx?.readTools ?? [])].sort()).toEqual([...DROPBOX_READ_TOOLS].sort());
+    expect([...(dbx?.writeTools ?? [])].sort()).toEqual([...DROPBOX_WRITE_TOOLS].sort());
+    for (const w of dbx?.writeTools ?? []) expect(dbx?.readTools).not.toContain(w);
   });
 });
