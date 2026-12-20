@@ -32,17 +32,19 @@ Regole che valgono sempre:
    - In Supabase → **SQL Editor** incollalo ed esegui con **Run**.
 4. **Auth: indirizzi.**
    - Vai in Authentication → URL Configuration.
-   - **Site URL**: l'indirizzo Vercel, per esempio `https://marketing-hq.vercel.app`.
+   - **Site URL**: l'indirizzo Vercel, per esempio `https://web-two-pi-0s8gckkuip.vercel.app`.
    - **Redirect URLs**, aggiungine tre:
      - `https://<il-tuo-indirizzo-vercel>/**`
      - `http://127.0.0.1:53682/**` (serve al login del computer)
      - `http://127.0.0.1:3100/**` (sviluppo, facoltativo)
 5. **Auth: Google** (il metodo principale).
-   1. In Google Cloud → APIs & Services → Credentials, crea un client OAuth di tipo **Web application**.
-   2. Come redirect autorizzato metti `https://<ref>.supabase.co/auth/v1/callback`.
-   3. Copia client id e secret in Supabase → Authentication → Providers → **Google**.
-6. **Auth: link via email.**
-   1. In Authentication → Emails → **Magic Link**, sostituisci il link del modello con:
+   1. In Google Cloud → Google Auth Platform: Branding (nome app, email), Pubblico **Esterno**, e tra i domini autorizzati `<ref>.supabase.co`.
+   2. Client → crea un client di tipo **Applicazione web**, con redirect autorizzato `https://<ref>.supabase.co/auth/v1/callback`.
+   3. Copia client id e secret in Supabase → Authentication → Sign In / Providers → **Google** e attivalo.
+   4. Finché l'app Google è in **Test** (per pubblicarla Google vuole anche home page e pagina privacy), con Google entra solo chi è in Pubblico → **Utenti di prova** (massimo 100): aggiungi lì ogni persona che deve entrare. Basta per l'accesso: la sessione poi la tiene Supabase.
+6. **Auth: link via email** (facoltativo: con Google non serve).
+   0. Supabase lascia modificare i modelli delle email **solo dopo aver impostato un SMTP proprio** (punto 3). Senza, il link dell'email non arriva alla pagina `/auth/confirm` dell'app e l'accesso via email non funziona.
+   1. In Authentication → Emails → **Magic link or OTP** (e anche **Confirm sign up**, che arriva a chi entra la prima volta), sostituisci il link del modello con:
 
       ```
       {{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email&email={{ .Email }}
@@ -64,12 +66,13 @@ Regole che valgono sempre:
    | `HQ_MODE` | `supabase` |
    | `NEXT_PUBLIC_SUPABASE_URL` | il Project URL del passo 1.2 |
    | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | la **Publishable key** del passo 1.2 |
-   | `HQ_APP_URL` | l'indirizzo dell'app, per esempio `https://marketing-hq.vercel.app` (obbligatorio) |
+   | `HQ_APP_URL` | l'indirizzo dell'app, per esempio `https://web-two-pi-0s8gckkuip.vercel.app` (obbligatorio) |
 
 2. **Non** impostare `NEXT_PUBLIC_HQ_DATA`, perché accenderebbe la demo.
 3. Non mettere su Vercel la secret di Supabase, il token di Telegram o i segreti di Google.
 4. Se per errore incolli una chiave secret, la build si ferma e lo dice. In quel caso ruota la chiave in Supabase.
-5. **Deployments** → **Redeploy** dell'ultimo deploy.
+5. Fai ripartire il deploy: **Deployments** → **Redeploy** dell'ultimo deploy (Vercel può chiedere un codice via email), oppure un push qualsiasi su `main`.
+6. Usa il progetto Vercel che ha **Root Directory = `apps/web`** e framework Next.js: un progetto con la radice del repository e il tipo "Other" non costruisce l'app.
 
 ## 3. Primo accesso e super admin
 
