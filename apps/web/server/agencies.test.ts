@@ -33,6 +33,11 @@ interface Agency {
   iAmMember: boolean;
   suspendedReason: string | null;
 }
+function pick(list: Agency[], id: string): Agency {
+  const a = list.find((x) => x.id === id);
+  if (!a) throw new Error(`agenzia ${id} assente dall'elenco`);
+  return a;
+}
 interface Audit {
   action: string;
   workspaceName: string | null;
@@ -107,7 +112,7 @@ describe('agenzie e super admin (livello server, simulazione)', () => {
     const list = await call<Agency[]>(admin, 'listAgencies');
     const names = list.map((a) => a.name).sort();
     expect(names).toEqual(['Giovanni', 'Sales Process']);
-    const sp = list.find((a) => a.id === SP)!;
+    const sp = pick(list, SP);
     expect(sp.status).toBe('active');
     expect(sp.members).toBeGreaterThanOrEqual(4);
     expect(sp.clients).toBeGreaterThan(0);
@@ -124,7 +129,7 @@ describe('agenzie e super admin (livello server, simulazione)', () => {
     expect(r.invite).toBeNull();
     expect(r.agency.slug).toBe('studio-prova');
     const list = await call<Agency[]>(admin, 'listAgencies');
-    const a = list.find((x) => x.id === r.agency.id)!;
+    const a = pick(list, r.agency.id);
     expect(a.iAmMember).toBe(true);
     expect(a.members).toBe(1);
     expect(a.clients).toBe(0);
@@ -155,7 +160,7 @@ describe('agenzie e super admin (livello server, simulazione)', () => {
       email: 'capo@esterna.example',
       agencyName: 'Agenzia Esterna',
     });
-    const a = (await call<Agency[]>(admin, 'listAgencies')).find((x) => x.id === esterna.id)!;
+    const a = pick(await call<Agency[]>(admin, 'listAgencies'), esterna.id);
     expect(a.iAmMember).toBe(false);
     expect(a.members).toBe(0);
     expect(a.pendingInvites).toBe(1);
@@ -197,7 +202,7 @@ describe('agenzie e super admin (livello server, simulazione)', () => {
 
   it('sospensione: ferma tutti i membri, spiega il motivo, la riattivazione ripristina; tutto nel registro', async () => {
     await call(admin, 'setAgencyStatus', esterna.id, 'suspended', 'Fattura non pagata');
-    const a = (await call<Agency[]>(admin, 'listAgencies')).find((x) => x.id === esterna.id)!;
+    const a = pick(await call<Agency[]>(admin, 'listAgencies'), esterna.id);
     expect(a.status).toBe('suspended');
     expect(a.suspendedReason).toBe('Fattura non pagata');
     expect(await call<unknown[]>(capoNuovo, 'listMemberships')).toEqual([]);
@@ -221,7 +226,7 @@ describe('agenzie e super admin (livello server, simulazione)', () => {
 
   it('assistenza: entra come membro esplicito, tracciato nel feed dell’agenzia; poi esce', async () => {
     await call(admin, 'joinAgency', esterna.id, 'viewer');
-    let a = (await call<Agency[]>(admin, 'listAgencies')).find((x) => x.id === esterna.id)!;
+    let a = pick(await call<Agency[]>(admin, 'listAgencies'), esterna.id);
     expect(a.iAmMember).toBe(true);
     // adesso (e solo adesso) legge i clienti, da Viewer
     const clients = await call<{ client: { name: string } }[]>(admin, 'listClients', esterna.id);
@@ -233,7 +238,7 @@ describe('agenzie e super admin (livello server, simulazione)', () => {
     );
     expect(feed.rows[0]?.summary).toMatch(/gestore della piattaforma/i);
     await call(admin, 'leaveAgency', esterna.id);
-    a = (await call<Agency[]>(admin, 'listAgencies')).find((x) => x.id === esterna.id)!;
+    a = pick(await call<Agency[]>(admin, 'listAgencies'), esterna.id);
     expect(a.iAmMember).toBe(false);
     expect((await rejects(call(admin, 'listClients', esterna.id))).code).toBe('forbidden');
   });
