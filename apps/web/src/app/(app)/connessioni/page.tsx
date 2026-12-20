@@ -206,7 +206,7 @@ function PersonRow({ p, nowMs }: { p: ConnectionsPerson; nowMs: number }) {
             </ul>
           ) : (
             <p className="text-sm text-text-dim">
-              Nessun computer collegato a HQ: serve l&apos;installer (la pagina{' '}
+              Nessun computer collegato a HQ: va collegato con un comando solo (la pagina{' '}
               <Link href="/collega-claude" className="text-text underline underline-offset-4">
                 Collega Claude
               </Link>{' '}

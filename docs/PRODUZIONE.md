@@ -121,6 +121,8 @@ Se per sbaglio `NEXT_PUBLIC_SUPABASE_ANON_KEY` contiene una chiave segreta (JWT 
 
 ### 4.2 Computer che fa girare gli agenti (`apps/web/.env.local`, oppure `.env.local` alla radice per `pnpm hq:computer`)
 
+**Via consigliata: il comando `irm <HQ_APP_URL>/collega.ps1?agenzia=<slug> | iex`** (decisioni 358-363), da PowerShell normale: controlla Claude Code, Node >= 24, Git e pnpm (se manca qualcosa stampa i `winget install` e si ferma), clona o aggiorna il repository pubblico in `%USERPROFILE%\hq-lab`, scrive `.env.local` con `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `HQ_APP_URL` (le altre righe restano), installa le dipendenze, fa l'accesso con Google e mette il computer in Esecuzione automatica (log in `%LOCALAPPDATA%\hq-lab\computer.log`). La route `/collega.ps1` serve solo i tre valori pubblici di §4.1 e risponde 500 se la chiave "pubblica" è una service-role. Le variabili sotto si possono anche scrivere a mano.
+
 | Variabile | Valore | Note |
 |---|---|---|
 | `SUPABASE_URL` | come sopra | anche `NEXT_PUBLIC_SUPABASE_URL` è letta (`supabaseConfigFromEnv`, già scritta) |
