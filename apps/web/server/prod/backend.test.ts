@@ -196,7 +196,9 @@ describe('server di produzione (HQ_MODE=supabase) con Auth, PostgREST e Realtime
         c,
       );
       expect(r.status).toBe(200);
-      const client = (await body(r)).result;
+      const created = (await body(r)).result;
+      expect(created.drive).toBe('queued');
+      const client = created.client;
       const jobs = await sim.db.pg.query<{
         kind: string;
         required_capabilities: string[];

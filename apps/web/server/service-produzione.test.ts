@@ -89,14 +89,21 @@ describe('BackendService: pezzi di produzione (B1) sul runtime simulato', () => 
   });
 
   it('nuovo cliente: Capo e Manager sì (il Manager si assegna da sé), Operatore e Viewer no', async () => {
-    const c = await call<{ id: string; slug: string; name: string }>(capo, 'createClient', WS, {
-      name: 'Pizzeria Ancora',
-      notes: 'Pizzeria di quartiere',
-      website: 'https://www.pizzeriaancora.example',
-      accounts: [{ service: 'ghl', kind: 'location', externalId: 'loc_AbC123xyz' }],
-    });
+    const { client: c } = await call<{ client: { id: string; slug: string; name: string } }>(
+      capo,
+      'createClient',
+      WS,
+      {
+        name: 'Pizzeria Ancora',
+        notes: 'Pizzeria di quartiere',
+        website: 'https://www.pizzeriaancora.example',
+        accounts: [{ service: 'ghl', kind: 'location', externalId: 'loc_AbC123xyz' }],
+      },
+    );
     expect(c.slug).toBe('pizzeria-ancora');
-    const dup = await call<{ slug: string }>(manager, 'createClient', WS, { name: 'Pizzeria Ancora' });
+    const { client: dup } = await call<{ client: { slug: string } }>(manager, 'createClient', WS, {
+      name: 'Pizzeria Ancora',
+    });
     expect(dup.slug).toBe('pizzeria-ancora-2');
     // il Manager che crea è assegnato: gestisce subito il cliente appena creato
     const detail = await call<{ client: { id: string }; canManage?: boolean }>(
@@ -131,10 +138,12 @@ describe('BackendService: pezzi di produzione (B1) sul runtime simulato', () => 
     ).toBe('invalid');
     expect(((await call(capo, 'listClients', WS)) as unknown[]).length).toBe(before);
     // in simulazione la cartella con un nome si crea e la struttura nasce subito
-    const c = await call<{ id: string; slug: string }>(capo, 'createClient', WS, {
+    const res = await call<{ client: { id: string }; drive: string }>(capo, 'createClient', WS, {
       name: 'Con Drive',
       driveFolderUrl: 'Cliente Con Drive',
     });
+    expect(res.drive).toBe('done');
+    const c = res.client;
     const folders = await rt.userStore(U.giovanni).clients.listDriveFolders(c.id);
     expect(folders.some((f) => f.isRoot)).toBe(true);
     expect(folders.length).toBeGreaterThan(1);

@@ -1942,11 +1942,19 @@ export class BackendService {
       ctx,
       drive: {
         // simulazione: link o nome (la cartella si crea); produzione: solo un link https di una cartella Drive
-        toLink: async (raw) => (await this.rt.resolveDriveRoot(raw)).url,
-        // simulazione: sottocartelle subito; produzione: job `drive_sync` per un computer con Drive
-        ensureStructure: async (ws, clientId) => {
-          await this.createDriveStructure(ws, clientId);
-          return this.rt.simulated ? 'done' : 'queued';
+        resolve: (raw) => this.rt.resolveDriveRoot(raw),
+        rpcSavesLink: !this.rt.simulated,
+        // simulazione: sottocartelle subito; produzione: job `drive_sync` per un computer con Drive. Il permesso
+        // l'ha già controllato la creazione (Capo, o Manager che si assegna da sé).
+        ensureStructure: async (ws, clientId, rootFolderId) => {
+          const r = await this.rt.driveStructure({
+            workspaceId: ws,
+            clientId,
+            rootFolderId,
+            userId: this.me(),
+          });
+          this.emit(ws, 'runs');
+          return r.mode;
         },
       },
     };

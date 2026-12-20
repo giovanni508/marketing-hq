@@ -7,7 +7,7 @@ import {
   type Member,
   type MemberRole,
 } from '@hq/core';
-import { f, type Gateway } from '@hq/db';
+import { f, type Gateway } from '@hq/db/supabase';
 import {
   type ConnectionsMatrix,
   type CreateClientResult,
@@ -36,10 +36,15 @@ export interface GestioneEnv {
   ctx: GestioneCtx;
   /** Ganci del runtime: in simulazione il Drive su disco, in produzione un job `drive_sync` sul computer. */
   drive: {
-    /** Dal testo scritto nel campo "cartella Drive" al link che il DB sa leggere (`https://…/folders/<id>`). */
-    toLink(raw: string): Promise<string>;
+    /** Dal testo scritto nel campo "cartella Drive" alla cartella radice del cliente (id e link). */
+    resolve(raw: string): Promise<{ id: string; url: string }>;
+    /**
+     * `true` (produzione): il link lo salva la RPC `create_client`. `false` (Drive simulato, dove la cartella può
+     * anche essere un nome appena creato): la radice si salva dopo, con l'id già risolto.
+     */
+    rpcSavesLink: boolean;
     /** Le sottocartelle del template. `done` = fatte adesso, `queued` = job in coda per un computer con Drive. */
-    ensureStructure(workspaceId: Id, clientId: Id): Promise<'done' | 'queued'>;
+    ensureStructure(workspaceId: Id, clientId: Id, rootFolderId: string): Promise<'done' | 'queued'>;
   };
 }
 
@@ -67,7 +72,8 @@ export async function createClientFlow(
     throw new DataError('forbidden', 'Solo il Capo può assegnare il cliente ad altre persone.');
 
   const drive = text(input.driveFolderUrl);
-  const driveLink = drive ? await env.drive.toLink(drive) : null;
+  // se la cartella non si risolve, non si crea nemmeno il cliente
+  const root = drive ? await env.drive.resolve(drive) : null;
   const client = await env.store.clients.createNew({
     ...input,
     workspaceId: ws,
@@ -75,7 +81,7 @@ export async function createClientFlow(
     slug: text(input.slug),
     notes: text(input.notes),
     website: text(input.website),
-    driveFolderUrl: driveLink,
+    driveFolderUrl: root && env.drive.rpcSavesLink ? root.url : null,
   });
 
   const toggles = await env.store.clients.listAgentToggles(client.id);
@@ -87,9 +93,22 @@ export async function createClientFlow(
     });
 
   let driveState: CreateClientResult['drive'] = 'none';
-  if (driveLink) {
+  if (root) {
     try {
-      driveState = await env.drive.ensureStructure(ws, client.id);
+      if (!env.drive.rpcSavesLink)
+        await env.store.clients.upsertDriveFolders([
+          {
+            workspaceId: ws,
+            clientId: client.id,
+            driveFolderId: root.id,
+            logicalPath: '',
+            url: root.url,
+            isRoot: true,
+          },
+        ]);
+      const rootId =
+        (await env.store.clients.listDriveFolders(client.id)).find((x) => x.isRoot)?.driveFolderId ?? root.id;
+      driveState = await env.drive.ensureStructure(ws, client.id, rootId);
     } catch {
       // il cliente c'è già: le cartelle si rifanno dalla scheda ("Crea struttura")
       driveState = 'failed';
