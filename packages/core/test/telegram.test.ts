@@ -24,9 +24,9 @@ function msg(extra: Record<string, unknown>) {
   }).message!;
 }
 
-describe('contratti 1.6: bot Telegram', () => {
+describe('contratti 1.6–1.7: bot Telegram', () => {
   it('versione dei contratti', () => {
-    expect(CONTRACTS_VERSION).toBe('1.6.0');
+    expect(CONTRACTS_VERSION).toBe('1.7.0');
   });
 
   it('un update reale si valida e i campi sconosciuti si scartano', () => {
