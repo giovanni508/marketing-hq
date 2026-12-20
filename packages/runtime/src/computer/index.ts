@@ -1,0 +1,38 @@
+export {
+  type AuthClientLike,
+  type AuthSession,
+  ComputerAuth,
+  LOGIN_CALLBACK_PORT,
+  LoginError,
+} from './auth.ts';
+export {
+  type AgencyContext,
+  Computer,
+  type ComputerMachine,
+  type ComputerOptions,
+  type ComputerRuntime,
+  guardWorkspace,
+} from './computer.ts';
+export { createDriveSyncHandler } from './drive-sync.ts';
+export type { ComputerHandlerContext, ComputerHandlerFactory } from './handler-context.ts';
+export { COMPUTER_HANDLER_FACTORIES } from './handler-registry.ts';
+export { createHealthCheckHandler } from './health-check.ts';
+export {
+  claudeProjectDirName,
+  createComputerExecutor,
+  defaultClaudeHome,
+  IsolatedExecutor,
+  type IsolatedExecutorOptions,
+  NO_AUTO_MEMORY_ENV,
+  type PurgeOptions,
+  purgeClaudeRunHistory,
+} from './isolation.ts';
+export {
+  KeyringSecretStore,
+  MACHINE_ACCOUNT,
+  MemorySecretStore,
+  SESSION_ACCOUNT,
+  SESSION_KEYRING_SERVICE,
+  type SecretStore,
+  stableMachineId,
+} from './secrets.ts';
