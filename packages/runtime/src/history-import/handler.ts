@@ -142,6 +142,8 @@ class ImportRun {
   private spool: string | null = null;
   private removed: MinimizeResult['counts'] = {};
   private memoriesWritten = 0;
+  /** Pezzi totali: si ripassano a ogni `report` (la RPC azzera il valore se non lo riceve). */
+  private chunksTotal: number | null = null;
   private readonly titleIndex = new Map<string, { id: Id; body: string }>();
   private readonly summaries: string[] = [];
   private suspicious = 0;
@@ -216,7 +218,11 @@ class ImportRun {
       });
       await this.readAll();
       await this.checkpoint();
-      this.imp = await store.imports.report(this.imp.id, { status: 'running', phase: 'summarizing' });
+      this.imp = await store.imports.report(this.imp.id, {
+        status: 'running',
+        phase: 'summarizing',
+        chunksTotal: this.chunksTotal,
+      });
       await this.summarize().catch((e: unknown) =>
         this.log(`riepilogo non completo: ${(e as Error).message}`),
       );
@@ -268,6 +274,7 @@ class ImportRun {
       this.imp = await store.imports.report(this.imp.id, {
         status,
         phase: null,
+        chunksTotal: this.chunksTotal,
         ...(status === 'failed' ? { error: failure ?? 'errore non specificato' } : {}),
       });
     } catch (e) {

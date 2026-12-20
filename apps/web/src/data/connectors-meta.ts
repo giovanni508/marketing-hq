@@ -21,6 +21,7 @@ export const STATUS_BAR: readonly { id: string; label: string; ids: string[] }[]
   { id: 'claude', label: 'Claude', ids: ['claude'] },
   { id: 'google-drive', label: 'Google Drive', ids: ['google-drive'] },
   { id: 'supabase', label: 'Supabase', ids: ['supabase'] },
+  { id: 'dropbox', label: 'Dropbox', ids: ['dropbox'] },
   { id: 'ghl', label: 'GHL', ids: ['ghl'] },
   { id: 'meta-ads', label: 'Meta Ads', ids: ['meta-ads'] },
   { id: 'elevenlabs', label: 'ElevenLabs', ids: ['elevenlabs'] },

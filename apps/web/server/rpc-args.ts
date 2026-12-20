@@ -1,5 +1,6 @@
 import {
   ChatChannelKey,
+  ClientImportSource,
   Eur,
   ExpectedAgencyAccount,
   FolderTemplate,
@@ -168,6 +169,22 @@ export const RPC_ARGS = {
     z.object({ chatId: TelegramId, messageId: z.number().int().positive(), callbackData: Text(64).min(1) }),
     Id.nullish(),
   ]),
+  // Storico dei clienti e sezione Skill (docs/IMPORT-E-CONNETTORI.md)
+  getClientHistory: z.tuple([Id, Id]),
+  createImport: z.tuple([
+    Id,
+    Id,
+    z.object({ title: Name, sources: z.array(ClientImportSource).min(1).max(5) }),
+  ]),
+  uploadImportFile: z.tuple([
+    Id,
+    Id,
+    z.object({ name: Text(200).min(1), mimeType: Text(120), base64: z.string().max(2_900_000) }),
+  ]),
+  startImport: z.tuple([Id, Id]),
+  cancelImport: z.tuple([Id, Id]),
+  purgeImport: z.tuple([Id, Id]),
+  listSkills: z.tuple([Id]),
 } as const satisfies Record<string, z.ZodTuple>;
 
 export type RpcMethod = keyof typeof RPC_ARGS;

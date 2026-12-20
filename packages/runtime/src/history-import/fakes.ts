@@ -13,14 +13,21 @@ export class FakeHistoryReader implements HistoryChunkReader {
     index: number,
   ) => HistoryReading | Promise<HistoryReading>;
 
-  constructor(respond?: (input: ReadChunkInput, index: number) => HistoryReading | Promise<HistoryReading>) {
+  private readonly delayMs: number;
+
+  constructor(
+    respond?: (input: ReadChunkInput, index: number) => HistoryReading | Promise<HistoryReading>,
+    options: { delayMs?: number } = {},
+  ) {
     if (respond) this.respond = respond;
+    this.delayMs = options.delayMs ?? 0;
   }
 
   async read(input: ReadChunkInput): Promise<HistoryReading> {
     const index = this.calls.length;
     this.calls.push(input);
     if (input.signal?.aborted) throw new Error('interrotto');
+    if (this.delayMs > 0) await new Promise((r) => setTimeout(r, this.delayMs));
     if (this.respond) return this.respond(input, index);
     const memories = input.text
       .split('\n')

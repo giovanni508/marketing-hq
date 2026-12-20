@@ -536,3 +536,53 @@ export interface DictationInput {
   mimeType: string;
   seconds: number;
 }
+
+// ---------------------------------------------------------------------------
+// Storico dei clienti e sezione "Skill" (docs/IMPORT-E-CONNETTORI.md §2 e §4)
+// ---------------------------------------------------------------------------
+
+/** Un import dello storico con ciò che la persona può vedere. Mai testi di file o chat: solo metadati e contatori. */
+export interface ClientImportView {
+  import: import('@hq/core/browser').ClientImport;
+  /** Nomi dei file: solo Capo e Manager assegnato (RLS); per gli altri `null`. */
+  items: import('@hq/core/browser').ClientImportItem[] | null;
+  requestedByName: string;
+  /** Import in coda: "in attesa del computer di <persona>". */
+  waitingForComputerOf: string | null;
+  canCancel: boolean;
+  canPurge: boolean;
+}
+
+export interface ClientHistoryPanel {
+  imports: ClientImportView[];
+  /** Chi può importare (Capo, o Manager assegnato). */
+  canImport: boolean;
+  /** Cartelle del cliente da cui si può leggere. */
+  sources: { drive: { folderId: string; label: string } | null; dropbox: { path: string } | null };
+}
+
+/** File caricato dal browser per un import (nella simulazione passa dal server; in produzione va direttamente nel bucket). */
+export interface ImportUploadFile {
+  name: string;
+  mimeType: string;
+  size: number;
+  bytes: Uint8Array;
+}
+
+export interface SkillComputerView {
+  deviceId: Id;
+  deviceName: string;
+  userId: Id;
+  userName: string;
+  online: boolean;
+  /** Ultimo inventario riportato; `null` = il computer non l'ha ancora riportato. */
+  inventory: import('@hq/core/browser').DeviceInventory | null;
+}
+
+export interface SkillsSnapshot {
+  computers: SkillComputerView[];
+  /** Per nome di skill: gli agenti (nome) il cui manifest la dichiara. */
+  usedBy: Record<string, string[]>;
+  /** Skill dichiarate da un agente che nessun computer acceso ha. */
+  missing: { skill: string; agents: string[] }[];
+}

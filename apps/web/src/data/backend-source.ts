@@ -2,6 +2,8 @@ import type {
   AgentLaunchResult,
   ChatChannelKey,
   ChatMessage,
+  ClientImport,
+  ClientImportSource,
   JsonObject,
   JsonValue,
   Lesson,
@@ -11,6 +13,13 @@ import type {
   SectorNode,
   WorkspaceSettings,
 } from '@hq/core/browser';
+import {
+  checkImportFiles,
+  type StorageTarget,
+  storageSafeNames,
+  toBase64,
+  uploadToImportBucket,
+} from '../lib/import-upload.ts';
 import type { DataSource, Topic, Unsubscribe } from './source.ts';
 import {
   type AgentDetail,
@@ -18,6 +27,7 @@ import {
   type ChatChannelView,
   type ChatPage,
   type ClientDetail,
+  type ClientHistoryPanel,
   type ClientSummary,
   type ConnectorView,
   type CostsSnapshot,
@@ -30,12 +40,14 @@ import {
   type DraftDecision,
   type DraftView,
   type Id,
+  type ImportUploadFile,
   jobIdOfQueuedRun,
   type LearningSnapshot,
   type Order,
   type OrderReply,
   type RunView,
   type Session,
+  type SkillsSnapshot,
   type TeamSnapshot,
   type TelegramCodeView,
   type TelegramGroupView,
@@ -382,6 +394,70 @@ export class BackendDataSource implements DataSource {
   getCosts(ws: Id): Promise<CostsSnapshot> {
     return this.rpc('getCosts', ws);
   }
+  // ------------------------------------------------------------ storico dei clienti e Skill
+  getClientHistory(ws: Id, clientId: Id): Promise<ClientHistoryPanel> {
+    return this.rpc('getClientHistory', ws, clientId);
+  }
+  createImport(
+    ws: Id,
+    clientId: Id,
+    input: { title: string; sources: ClientImportSource[] },
+  ): Promise<ClientImport> {
+    return this.rpc('createImport', ws, clientId, input);
+  }
+  /**
+   * Produzione (Supabase configurato): il browser carica direttamente nel bucket privato con il token della sessione.
+   * Simulazione: un file alla volta dal server (nessun Storage). Poi avvia l'import.
+   */
+  async uploadImportFiles(
+    ws: Id,
+    importId: Id,
+    files: ImportUploadFile[],
+    onProgress?: (done: number, total: number) => void,
+  ): Promise<ClientImport> {
+    const problem = checkImportFiles(files);
+    if (problem) throw new DataError('invalid', problem);
+    const names = storageSafeNames(files.map((f) => f.name));
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    let target: StorageTarget | null = null;
+    if (supabaseUrl && anonKey) {
+      const res = await fetch('/api/hq/realtime-token', { credentials: 'same-origin' }).catch(() => null);
+      const tok = res?.ok ? ((await res.json()) as { accessToken?: string }) : null;
+      if (!tok?.accessToken) throw new DataError('forbidden', 'Sessione scaduta: accedi di nuovo e riprova.');
+      target = { supabaseUrl, anonKey, accessToken: tok.accessToken, workspaceId: ws, importId };
+    }
+    for (const [i, f] of files.entries()) {
+      const name = names[i] as string;
+      try {
+        if (target) await uploadToImportBucket(target, { name, mimeType: f.mimeType, bytes: f.bytes });
+        else
+          await this.rpc('uploadImportFile', ws, importId, {
+            name,
+            mimeType: f.mimeType,
+            base64: toBase64(f.bytes),
+          });
+      } catch (e) {
+        if (e instanceof DataError) throw e;
+        throw new DataError('offline', e instanceof Error ? e.message : 'Caricamento non riuscito.');
+      }
+      onProgress?.(i + 1, files.length);
+    }
+    return this.startImport(ws, importId);
+  }
+  startImport(ws: Id, importId: Id): Promise<ClientImport> {
+    return this.rpc('startImport', ws, importId);
+  }
+  cancelImport(ws: Id, importId: Id): Promise<ClientImport> {
+    return this.rpc('cancelImport', ws, importId);
+  }
+  purgeImport(ws: Id, importId: Id): Promise<ClientImport> {
+    return this.rpc('purgeImport', ws, importId);
+  }
+  listSkills(ws: Id): Promise<SkillsSnapshot> {
+    return this.rpc('listSkills', ws);
+  }
+
   listMemory(ws: Id, query?: { text?: string; scope?: MemoryEntry['scope'] }): Promise<MemoryEntry[]> {
     return this.rpc('listMemory', ws, query ?? null);
   }

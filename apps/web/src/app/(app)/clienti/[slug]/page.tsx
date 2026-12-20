@@ -31,6 +31,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
 import { Boundary, LevelBadge, SkeletonRows } from '@/components/common';
+import { HistoryPanel } from '@/components/history-import/history-panel';
 import { MemoryList } from '@/components/memory-list';
 import { ClientTelegram } from '@/components/telegram/client-telegram';
 import { useToast } from '@/components/toast';
@@ -102,6 +103,7 @@ export default function ClienteDetail() {
               { value: 'panoramica', label: 'Panoramica' },
               { value: 'agenti', label: 'Agenti', count: d.agents.filter((a) => a.enabled).length },
               { value: 'memoria', label: 'Memoria', count: d.memory.length },
+              { value: 'storico', label: 'Storico' },
             ]}
           >
             <TabPanel value="panoramica" className="outline-none">
@@ -122,6 +124,9 @@ export default function ClienteDetail() {
                 entries={d.memory}
                 empty="Ancora nessuna voce per questo cliente. Compariranno dopo le prime run."
               />
+            </TabPanel>
+            <TabPanel value="storico" className="outline-none">
+              <HistoryPanel clientId={d.client.id} clientName={d.client.name} />
             </TabPanel>
           </Tabs>
         </>

@@ -11,6 +11,9 @@ import {
   ClientAgentToggle,
   type ClientAssignment,
   type ClientAutomationOverride,
+  type ClientImport,
+  type ClientImportItem,
+  type ClientImportSource,
   type ClientSector,
   type CostEntry,
   canDecideDraft,
@@ -20,6 +23,7 @@ import {
   DEFAULT_FOLDER_TEMPLATE,
   DEFAULT_TAXONOMY,
   DEMO_USER_IDS,
+  DEVICE_ONLINE_SECONDS,
   type Device,
   DRAFT_LOCK_SECONDS,
   type Draft,
@@ -28,6 +32,8 @@ import {
   diffPayloads,
   type Feedback,
   folderTemplatePaths,
+  HISTORY_MEMORY_TAG,
+  historyImportTag,
   type Job,
   type JsonObject,
   type JsonValue,
@@ -48,6 +54,7 @@ import {
   type WorkspaceSettings,
 } from '@hq/core/browser';
 import * as F from '@hq/core/fixtures';
+import { checkImportFiles } from '../lib/import-upload.ts';
 import { validateOptions } from '../lib/options.ts';
 import { automationDefault, automationsOf, optionsFor, pruneOptions } from './agent-manifests.ts';
 import { CONNECTOR_META, connectorName, DEMO_REACH } from './connectors-meta.ts';
@@ -66,6 +73,8 @@ import {
   type ChatPage,
   type ClientAgentRow,
   type ClientDetail,
+  type ClientHistoryPanel,
+  type ClientImportView,
   type ClientSummary,
   type ConnectorView,
   type CostsSnapshot,
@@ -78,12 +87,15 @@ import {
   type DraftDecision,
   type DraftView,
   type Id,
+  type ImportUploadFile,
   type LearningSnapshot,
   type Light,
   type Order,
   type OrderReply,
   type RunView,
   type Session,
+  type SkillComputerView,
+  type SkillsSnapshot,
   type TeamSnapshot,
   type TelegramCodeView,
   type TelegramGroupView,
@@ -2228,6 +2240,356 @@ export class FixtureDataSource implements DataSource {
           agentName: AGENT_CATALOG.find((a) => a.slug === d.agentSlug)?.name ?? d.agentSlug,
         })),
     };
+  }
+
+  // ------------------------------------------------------------ Storico dei clienti e Skill (dati dimostrativi)
+  private readonly importStore = new Map<
+    Id,
+    Array<{ imp: ClientImport; items: ClientImportItem[]; files: string[] }>
+  >();
+
+  private importsOf(wsId: Id) {
+    let list = this.importStore.get(wsId);
+    if (!list) {
+      list = [];
+      this.importStore.set(wsId, list);
+    }
+    return list;
+  }
+  private importRec(wsId: Id, importId: Id) {
+    const rec = this.importsOf(wsId).find((r) => r.imp.id === importId);
+    if (!rec) throw new DataError('not_found', 'Import non trovato.');
+    return rec;
+  }
+  private canOperate(ws: WsState, clientId: Id): boolean {
+    const role = this.roleIn(ws);
+    return role === 'capo' || ((role === 'manager' || role === 'operatore') && this.assigned(ws, clientId));
+  }
+  private canManage(ws: WsState, clientId: Id): boolean {
+    const role = this.roleIn(ws);
+    return role === 'capo' || (role === 'manager' && this.assigned(ws, clientId));
+  }
+
+  async getClientHistory(wsId: Id, clientId: Id): Promise<ClientHistoryPanel> {
+    await this.io('imports');
+    const ws = this.ws(wsId);
+    if (!ws.clients.some((c) => c.id === clientId)) throw new DataError('not_found', 'Cliente non trovato.');
+    if (!this.canOperate(ws, clientId))
+      return { imports: [], canImport: false, sources: { drive: null, dropbox: null } };
+    const manage = this.canManage(ws, clientId);
+    const nameOf = (id: Id) => ws.members.find((m) => m.userId === id)?.displayName ?? 'Sistema';
+    const imports = this.importsOf(wsId)
+      .filter((r) => r.imp.clientId === clientId)
+      .sort((a, b) => b.imp.createdAt.localeCompare(a.imp.createdAt))
+      .map((r): ClientImportView => {
+        const open = ['uploading', 'queued', 'running'].includes(r.imp.status);
+        return {
+          import: r.imp,
+          items: manage && r.imp.status !== 'purged' ? r.items : null,
+          requestedByName: nameOf(r.imp.createdBy),
+          waitingForComputerOf: r.imp.status === 'queued' ? nameOf(r.imp.createdBy) : null,
+          canCancel: open && !r.imp.cancelRequestedAt,
+          canPurge: manage && ['done', 'failed', 'cancelled'].includes(r.imp.status),
+        };
+      });
+    const root = ws.driveFolders.find((f) => f.clientId === clientId && f.isRoot);
+    const dbx = ws.accounts.find(
+      (a) => a.clientId === clientId && a.service === 'dropbox' && a.kind === 'folder',
+    );
+    return {
+      imports,
+      canImport: manage,
+      sources: {
+        drive: root ? { folderId: root.driveFolderId, label: 'Cartella Drive del cliente' } : null,
+        dropbox: dbx ? { path: dbx.externalId } : null,
+      },
+    };
+  }
+
+  async createImport(
+    wsId: Id,
+    clientId: Id,
+    input: { title: string; sources: ClientImportSource[] },
+  ): Promise<ClientImport> {
+    await sleep(250);
+    const ws = this.ws(wsId);
+    if (!this.canManage(ws, clientId))
+      throw new DataError('forbidden', 'Importa lo storico solo il Capo o il Manager del cliente.');
+    if (
+      this.importsOf(wsId).some(
+        (r) => r.imp.clientId === clientId && ['uploading', 'queued', 'running'].includes(r.imp.status),
+      )
+    )
+      throw new DataError(
+        'conflict',
+        "C'è già un import in corso per questo cliente: aspetta che finisca o annullalo.",
+      );
+    const now = this.now().toISOString();
+    const imp: ClientImport = {
+      id: crypto.randomUUID(),
+      workspaceId: wsId,
+      clientId,
+      title: input.title.trim(),
+      sources: input.sources,
+      status: 'uploading',
+      phase: null,
+      jobId: null,
+      createdBy: this.me().userId,
+      filesTotal: 0,
+      filesDone: 0,
+      filesSkipped: 0,
+      filesFailed: 0,
+      bytesTotal: 0,
+      chunksTotal: 0,
+      chunksDone: 0,
+      memoryWritten: 0,
+      error: null,
+      cancelRequestedAt: null,
+      cancelRequestedBy: null,
+      purgedAt: null,
+      purgedBy: null,
+      createdAt: now,
+      updatedAt: now,
+      startedAt: null,
+      finishedAt: null,
+    };
+    this.importsOf(wsId).push({ imp, items: [], files: [] });
+    this.emit(wsId, 'imports');
+    if (!input.sources.some((s) => s.kind === 'upload')) return this.startImport(wsId, imp.id);
+    return imp;
+  }
+
+  async uploadImportFiles(
+    wsId: Id,
+    importId: Id,
+    files: ImportUploadFile[],
+    onProgress?: (done: number, total: number) => void,
+  ): Promise<ClientImport> {
+    const problem = checkImportFiles(files);
+    if (problem) throw new DataError('invalid', problem);
+    const rec = this.importRec(wsId, importId);
+    for (const [i, f] of files.entries()) {
+      await sleep(120);
+      rec.files.push(f.name);
+      rec.imp = { ...rec.imp, bytesTotal: rec.imp.bytesTotal + f.size };
+      onProgress?.(i + 1, files.length);
+    }
+    return this.startImport(wsId, importId);
+  }
+
+  private patchImport(wsId: Id, rec: { imp: ClientImport }, patch: Partial<ClientImport>) {
+    rec.imp = { ...rec.imp, ...patch, updatedAt: this.now().toISOString() };
+    this.emit(wsId, 'imports');
+  }
+
+  async startImport(wsId: Id, importId: Id): Promise<ClientImport> {
+    await sleep(200);
+    const ws = this.ws(wsId);
+    const rec = this.importRec(wsId, importId);
+    if (rec.imp.status !== 'uploading') return rec.imp;
+    this.patchImport(wsId, rec, { status: 'queued' });
+    const names =
+      rec.files.length > 0
+        ? rec.files
+        : rec.imp.sources.map((s) => (s.kind === 'drive' ? 'Preventivo 2025.pdf' : 'listino 2025.txt'));
+    const step = (ms: number, fn: () => void) =>
+      setTimeout(() => {
+        if (rec.imp.cancelRequestedAt || rec.imp.status === 'cancelled') return;
+        fn();
+      }, ms);
+    step(1200, () =>
+      this.patchImport(wsId, rec, {
+        status: 'running',
+        phase: 'collecting',
+        startedAt: this.now().toISOString(),
+      }),
+    );
+    step(2400, () => {
+      rec.items = names.map((n, i) => ({
+        id: crypto.randomUUID(),
+        workspaceId: wsId,
+        clientId: rec.imp.clientId,
+        importId,
+        source: rec.imp.sources[0]?.kind ?? 'upload',
+        name: n,
+        sha256: String(i).padStart(64, '0'),
+        bytes: 20_000 + i * 7000,
+        mimeType: null,
+        kind: /\.pdf$/i.test(n) ? 'document' : /whatsapp|chat/i.test(n) ? 'whatsapp' : 'document',
+        status: 'pending',
+        reason: null,
+        chunks: 0,
+        memoryWritten: 0,
+        createdAt: this.now().toISOString(),
+        finishedAt: null,
+      }));
+      this.patchImport(wsId, rec, {
+        phase: 'reading',
+        filesTotal: names.length,
+        chunksTotal: names.length * 2,
+      });
+    });
+    for (const i of names.keys())
+      step(3600 + i * 1500, () => {
+        const it = rec.items[i];
+        if (!it) return;
+        rec.items[i] = {
+          ...it,
+          status: 'done',
+          chunks: 2,
+          memoryWritten: 2,
+          finishedAt: this.now().toISOString(),
+        };
+        this.patchImport(wsId, rec, {
+          filesDone: rec.imp.filesDone + 1,
+          chunksDone: rec.imp.chunksDone + 2,
+          memoryWritten: rec.imp.memoryWritten + 2,
+        });
+      });
+    step(3600 + names.length * 1500, () => this.patchImport(wsId, rec, { phase: 'summarizing' }));
+    step(4600 + names.length * 1500, () => {
+      for (const [i, t] of [
+        'Prezzi e sconti già detti al cliente',
+        'Tono di voce preferito',
+        'Cose da non dire',
+      ].entries())
+        ws.memory.push({
+          id: crypto.randomUUID(),
+          workspaceId: wsId,
+          scope: 'client',
+          clientId: rec.imp.clientId,
+          sectorId: null,
+          agentSlug: null,
+          title: t,
+          body: `Voce di esempio ${i + 1} ricavata dallo storico (dati dimostrativi).`,
+          author: { type: 'agent', agentSlug: 'alfred' },
+          runId: null,
+          confidence: 0.8,
+          expiresAt: null,
+          status: 'active',
+          tags: [historyImportTag(importId), HISTORY_MEMORY_TAG],
+          createdAt: this.now().toISOString(),
+          updatedAt: this.now().toISOString(),
+        });
+      this.patchImport(wsId, rec, {
+        status: 'done',
+        phase: null,
+        finishedAt: this.now().toISOString(),
+        memoryWritten: 3,
+      });
+      this.emit(wsId, 'memory');
+    });
+    return rec.imp;
+  }
+
+  async cancelImport(wsId: Id, importId: Id): Promise<ClientImport> {
+    await sleep(200);
+    const rec = this.importRec(wsId, importId);
+    const now = this.now().toISOString();
+    if (rec.imp.status === 'uploading' || rec.imp.status === 'queued')
+      this.patchImport(wsId, rec, {
+        status: 'cancelled',
+        cancelRequestedAt: now,
+        cancelRequestedBy: this.me().userId,
+        finishedAt: now,
+      });
+    else if (rec.imp.status === 'running') {
+      this.patchImport(wsId, rec, { cancelRequestedAt: now, cancelRequestedBy: this.me().userId });
+      setTimeout(
+        () =>
+          this.patchImport(wsId, rec, {
+            status: 'cancelled',
+            phase: null,
+            finishedAt: this.now().toISOString(),
+          }),
+        1200,
+      );
+    }
+    return rec.imp;
+  }
+
+  async purgeImport(wsId: Id, importId: Id): Promise<ClientImport> {
+    await sleep(250);
+    const ws = this.ws(wsId);
+    const rec = this.importRec(wsId, importId);
+    if (!['done', 'failed', 'cancelled'].includes(rec.imp.status))
+      throw new DataError('conflict', "Prima annulla l'import o aspetta che finisca.");
+    ws.memory = ws.memory.filter((m) => !m.tags.includes(historyImportTag(importId)));
+    rec.items = [];
+    this.patchImport(wsId, rec, {
+      status: 'purged',
+      purgedAt: this.now().toISOString(),
+      purgedBy: this.me().userId,
+      memoryWritten: 0,
+    });
+    this.emit(wsId, 'memory');
+    return rec.imp;
+  }
+
+  async listSkills(wsId: Id): Promise<SkillsSnapshot> {
+    await this.io('skills');
+    const ws = this.ws(wsId);
+    const nameOf = (id: Id) => ws.members.find((m) => m.userId === id)?.displayName ?? 'Sistema';
+    const sim = this.now().getTime();
+    const computers: SkillComputerView[] = ws.devices.map((d, i) => ({
+      deviceId: d.id,
+      deviceName: d.name,
+      userId: d.userId,
+      userName: nameOf(d.userId),
+      online: sim - new Date(d.lastSeenAt).getTime() < DEVICE_ONLINE_SECONDS * 1000 || i === 0,
+      inventory: {
+        deviceId: d.id,
+        workspaceId: wsId,
+        userId: d.userId,
+        claudeVersion: '2.1.301',
+        skills: [
+          {
+            name: 'ghl-builder',
+            description: 'Costruire e verificare funnel, workflow e form su GoHighLevel',
+            origin: 'project',
+            enabled: i === 0,
+            inRuns: i === 0 ? null : false,
+          },
+          {
+            name: 'frontend-design',
+            description: 'Interfacce curate, senza look generico',
+            origin: 'plugin',
+            plugin: 'frontend-design',
+            enabled: true,
+            inRuns: false,
+          },
+          {
+            name: 'pdf',
+            description: 'Leggere e compilare file PDF',
+            origin: 'user',
+            enabled: true,
+            inRuns: i === 0 ? true : null,
+          },
+        ],
+        plugins: [
+          {
+            name: 'frontend-design',
+            marketplace: 'claude-plugins-official',
+            version: '1.2.0',
+            enabled: true,
+          },
+        ],
+        mcpServers: [
+          { name: 'claude.ai Google Drive', connectorId: 'google-drive', status: 'connected' },
+          { name: 'claude.ai Dropbox', connectorId: 'dropbox', status: i === 0 ? 'connected' : 'needs_auth' },
+          { name: 'ghl', connectorId: 'ghl', status: 'connected' },
+        ],
+        reportedAt: this.now().toISOString(),
+      },
+    }));
+    const giovanni = AGENT_CATALOG.find((a) => a.slug === 'giovanni')?.name ?? 'Giovanni';
+    const usedBy = { 'ghl-builder': [giovanni] };
+    const missing = computers.some(
+      (c) => c.online && c.inventory?.skills.some((s) => s.name === 'ghl-builder' && s.enabled),
+    )
+      ? []
+      : [{ skill: 'ghl-builder', agents: [giovanni] }];
+    return { computers, usedBy, missing };
   }
 
   // ------------------------------------------------------------ Memoria e apprendimento

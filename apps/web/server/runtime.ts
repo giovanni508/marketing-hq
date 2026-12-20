@@ -44,6 +44,12 @@ import { createDictationRepository, createPushDirectory, createPushRepository } 
 import type { PgliteDataStore } from '@hq/db/pglite';
 import { PgGateway, PgliteDataStore as PgliteStoreClass } from '@hq/db/pglite';
 import { driveOutputWriter, ensureClientFolderStructure, LocalFsDrive, writeAgentOutput } from '@hq/drive';
+import {
+  createHistoryImportHandler,
+  FakeDropboxReader,
+  FakeHistoryReader,
+  FakeImportBucket,
+} from '@hq/runtime/history-import';
 import { transcriberFromEnv } from '@hq/runtime/whisper';
 import type { Topic } from '../src/data/source.ts';
 import { sweepDictations } from './dictation.ts';
@@ -53,6 +59,7 @@ import { JOB_EXPIRY_SECONDS_DEFAULT, sweepExpiredJobs } from './job-expiry.ts';
 import { WebPushSender } from './push/sender.ts';
 import { loadVapid, type VapidKeys } from './push/vapid.ts';
 import { openSimDb, repoRoot } from './sim-db.ts';
+import { demoInventory } from './sim-inventory.ts';
 import { createPersonActions } from './telegram/person-actions.ts';
 import { type RealTelegramOptions, realTelegramFromEnv } from './telegram/real.ts';
 import { createTelegramServer, type TelegramServer } from './telegram/server.ts';
@@ -144,6 +151,9 @@ const REPO_TOPICS: Record<string, Topic[]> = {
   workspaces: ['settings'],
   // la chat: ogni messaggio ricarica canali, conversazioni, non letti e fumetti della Caverna (il "letto" è silenzioso)
   chat: ['chat'],
+  // storico dei clienti e inventario dei computer (scritture dei computer: avanzamento in tempo reale)
+  imports: ['imports', 'memory', 'drafts', 'activity', 'chat'],
+  inventory: ['skills'],
 };
 
 const workspaceOf = (row: unknown): string => {
@@ -209,6 +219,8 @@ export interface Runtime {
   /** Chat come la persona indicata (RLS: un Viewer non scrive, chi è fuori dal workspace non legge). */
   chatFor(userId: string): ChatService;
   readonly drive: LocalFsDrive;
+  /** Bucket dei file caricati per l'import dello storico (simulazione: in memoria; produzione: Supabase Storage). */
+  readonly importBucket: FakeImportBucket;
   readonly driveDir: string;
   readonly ghl: FakeGhlPort;
   readonly meta: FakeMetaAdsPort;
@@ -634,9 +646,23 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
         [deviceId],
       )
     ).rows[0]?.capabilities ?? [];
+  const importBucket = new FakeImportBucket();
+  const fakeDropbox = new FakeDropboxReader()
+    .add(
+      '/clienti/palestra demo/note/listino 2025.txt',
+      'Listino 2025: abbonamento annuale prezzo 480 euro, offerta di settembre sconto del 10%',
+    )
+    .add(
+      '/clienti/palestra demo/chat/riunione.txt',
+      'Riunione del 2025-09-12: il titolare vuole un tono diretto, senza sconti oltre il 10%',
+    );
   if (options.workers !== false)
     for (const d of deviceRows) {
       const s = userStore(d.user_id);
+      // inventario di Claude Code del computer (in produzione lo riporta il runner; qui uno dimostrativo)
+      void s.inventory
+        .report(demoInventory(d.id, deviceRows.filter((x) => x.user_id === d.user_id).indexOf(d)))
+        .catch(() => undefined);
       const worker = new Worker({
         queue: new JobQueue({ jobs: s.jobs, bus }),
         workspaceId: d.workspace_id,
@@ -657,6 +683,15 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
         ],
         handlers: {
           ...createDefaultHandlers({ runner: runnerFor(d.user_id), store: s }),
+          // import dello storico (B6): sul computer di chi l'ha chiesto, con i finti (nessun Claude vero, nessuna rete)
+          history_import: createHistoryImportHandler({
+            store: s,
+            reader: new FakeHistoryReader(undefined, { delayMs: Math.min(llmDelayMs, 900) }),
+            bucket: importBucket,
+            drive,
+            dropbox: fakeDropbox,
+            chat: chatFor(d.user_id),
+          }),
           ...(transcriber
             ? {
                 transcription: createTranscriptionHandler({
@@ -720,6 +755,7 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
     chatNarrator,
     chatFor,
     drive,
+    importBucket,
     driveDir,
     ghl,
     meta,

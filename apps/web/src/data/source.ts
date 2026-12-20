@@ -4,6 +4,8 @@ import type {
   ChatChannelKey,
   ChatMessage,
   Client,
+  ClientImport,
+  ClientImportSource,
   JsonObject,
   JsonValue,
   Lesson,
@@ -17,6 +19,7 @@ import type {
   ChatChannelView,
   ChatPage,
   ClientDetail,
+  ClientHistoryPanel,
   ClientSummary,
   ConnectorView,
   CostsSnapshot,
@@ -27,12 +30,14 @@ import type {
   DraftDecision,
   DraftView,
   Id,
+  ImportUploadFile,
   LearningSnapshot,
   Order,
   OrderReply,
   RunEvent,
   RunView,
   Session,
+  SkillsSnapshot,
   TeamSnapshot,
   TelegramCodeView,
   TelegramGroupView,
@@ -62,7 +67,11 @@ export type Topic =
   /** I contatori dei non letti della persona collegata (un "letto" non avvisa gli altri). */
   | 'chatRead'
   /** Collegamenti e gruppi Telegram; nel telefono simulato anche i messaggi del bot. */
-  | 'telegram';
+  | 'telegram'
+  /** Import dello storico dei clienti (`client_imports`, `client_import_items`). */
+  | 'imports'
+  /** Inventario di Claude Code dei computer (`device_inventory`). */
+  | 'skills';
 
 /**
  * Unico punto di accesso ai dati per la UI.
@@ -202,6 +211,29 @@ export interface DataSource {
     workspaceId: Id,
     patch: Partial<Omit<WorkspaceSettings, 'workspaceId' | 'updatedAt'>>,
   ): Promise<WorkspaceSettings>;
+
+  // Storico dei clienti (docs/IMPORT-E-CONNETTORI.md §2; tempo reale: argomento `imports`)
+  getClientHistory(workspaceId: Id, clientId: Id): Promise<ClientHistoryPanel>;
+  /** Crea l'import (Capo o Manager assegnato); con sole sorgenti Drive/Dropbox parte subito. */
+  createImport(
+    workspaceId: Id,
+    clientId: Id,
+    input: { title: string; sources: ClientImportSource[] },
+  ): Promise<ClientImport>;
+  /** Carica i file dell'import (simulazione: dal server; produzione: direttamente nel bucket privato) e lo avvia. */
+  uploadImportFiles(
+    workspaceId: Id,
+    importId: Id,
+    files: ImportUploadFile[],
+    onProgress?: (done: number, total: number) => void,
+  ): Promise<ClientImport>;
+  startImport(workspaceId: Id, importId: Id): Promise<ClientImport>;
+  cancelImport(workspaceId: Id, importId: Id): Promise<ClientImport>;
+  /** Toglie da HQ memoria e nomi dei file di un import chiuso. */
+  purgeImport(workspaceId: Id, importId: Id): Promise<ClientImport>;
+
+  // Sezione "Skill": inventario dei computer della squadra, solo metadati (argomento `skills`)
+  listSkills(workspaceId: Id): Promise<SkillsSnapshot>;
 
   // Bot Telegram (contratti 1.6, docs/TELEGRAM.md; tempo reale: argomento `telegram`)
   /** Il mio collegamento nel workspace (e il nome del bot, se configurato). */

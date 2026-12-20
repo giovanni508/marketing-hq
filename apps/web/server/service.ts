@@ -7,11 +7,14 @@ import {
   type ChatMessage,
   ChatMessageRejected,
   type Client,
+  type ClientImport,
+  type ClientImportSource,
   Collaboration,
   CostEntry,
   canDecideDraft,
   chatChannelClientId,
   checkDraftSemantics,
+  DEVICE_ONLINE_SECONDS,
   Device,
   type Draft,
   decideDraft,
@@ -58,6 +61,8 @@ import {
   type ChatPage,
   type ClientAgentRow,
   type ClientDetail,
+  type ClientHistoryPanel,
+  type ClientImportView,
   type ClientSummary,
   type ConnectorView,
   type CostsSnapshot,
@@ -77,6 +82,8 @@ import {
   queuedRunId,
   type RunView,
   type Session,
+  type SkillComputerView,
+  type SkillsSnapshot,
   type TeamSnapshot,
   type TelegramCodeView,
   type TelegramGroupView,
@@ -104,6 +111,21 @@ const PRICE_EUR_PER_MTOK: Record<'opus' | 'sonnet' | 'haiku', [number, number]> 
 const tierOf = (model: string): 'opus' | 'sonnet' | 'haiku' =>
   model.includes('opus') ? 'opus' : model.includes('haiku') ? 'haiku' : 'sonnet';
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+/**
+ * Riga di `memory_entries` → forma del contratto: `confidence` numerica e `author` dalle colonne `author_*` (senza, lo
+ * schema scartava ogni riga e la memoria non compariva mai: serve alla memoria nata dallo storico).
+ */
+const memoryRowFix = (r: Record<string, unknown>): void => {
+  numerics('confidence')(r);
+  if (r.author === undefined)
+    r.author =
+      r.authorType === 'agent'
+        ? { type: 'agent', agentSlug: r.authorAgentSlug }
+        : r.authorType === 'person'
+          ? { type: 'person', userId: r.authorUserId }
+          : { type: 'system' };
+};
+
 const catalogOf = (slug: string): AgentCatalogEntry | undefined => AGENT_CATALOG.find((a) => a.slug === slug);
 
 /** Metodi che il browser può chiamare e i loro argomenti: `./rpc-args.ts`. */
@@ -676,7 +698,7 @@ export class BackendService {
         }),
       };
     });
-    const memory = parseRows(MemoryEntry, memoryRows, numerics('confidence')).filter(
+    const memory = parseRows(MemoryEntry, memoryRows, memoryRowFix).filter(
       (m) => m.clientId === client.id || (m.scope === 'sector' && cs.some((s) => s.sectorId === m.sectorId)),
     );
     return {
@@ -1715,7 +1737,7 @@ export class BackendService {
       order: [{ column: 'updated_at', desc: true }],
     });
     const t = q?.text?.trim().toLowerCase();
-    return parseRows(MemoryEntry, rows, numerics('confidence')).filter(
+    return parseRows(MemoryEntry, rows, memoryRowFix).filter(
       (m) =>
         (!q?.scope || m.scope === q.scope) &&
         (!t || `${m.title} ${m.body} ${m.tags.join(' ')}`.toLowerCase().includes(t)),
@@ -2121,5 +2143,158 @@ export class BackendService {
     await tg.drain();
     tg.changed();
     return { ...(await phone.snapshot(ws, uid)), toast: phone.toastOf(queryId) };
+  }
+
+  // --- storico dei clienti e sezione "Skill" (B6, F6, F7; docs/IMPORT-E-CONNETTORI.md §2 e §4) ---
+
+  /** Chi può operare sul cliente: Capo, o Manager/Operatore assegnato (mai Viewer). */
+  private canOperateOn(c: Ctx, clientId: Id): boolean {
+    return (
+      c.role === 'capo' || ((c.role === 'manager' || c.role === 'operatore') && this.assigned(c, clientId))
+    );
+  }
+  private canManageClient(c: Ctx, clientId: Id): boolean {
+    return c.role === 'capo' || (c.role === 'manager' && this.assigned(c, clientId));
+  }
+
+  async getClientHistory(ws: Id, clientId: Id): Promise<ClientHistoryPanel> {
+    const c = await this.ctx(ws);
+    const client = await this.store.clients.get(clientId);
+    if (!client || client.workspaceId !== ws) throw new DataError('not_found', 'Cliente non trovato.');
+    const manage = this.canManageClient(c, clientId);
+    // lo storico lo vede chi può operare sul cliente (il Viewer e chi non è assegnato no); l'altra agenzia mai (RLS)
+    if (!this.canOperateOn(c, clientId))
+      return { imports: [], canImport: false, sources: { drive: null, dropbox: null } };
+    const [imports, folders, accounts] = await Promise.all([
+      this.store.imports.list(ws, { clientId, limit: 20 }),
+      this.store.clients.listDriveFolders(clientId),
+      this.store.clientExtras.listAccounts(clientId),
+    ]);
+    const views: ClientImportView[] = await Promise.all(
+      imports.map(async (imp) => {
+        const open = imp.status === 'uploading' || imp.status === 'queued' || imp.status === 'running';
+        return {
+          import: imp,
+          items: manage && imp.status !== 'purged' ? await this.store.imports.listItems(imp.id) : null,
+          requestedByName: this.nameOf(c, imp.createdBy),
+          waitingForComputerOf: imp.status === 'queued' ? this.nameOf(c, imp.createdBy) : null,
+          canCancel: open && !imp.cancelRequestedAt && (manage || imp.createdBy === this.userId),
+          canPurge:
+            manage && (imp.status === 'done' || imp.status === 'failed' || imp.status === 'cancelled'),
+        };
+      }),
+    );
+    const root = folders.find((x) => x.isRoot);
+    const dbx = accounts.find((a) => a.service === 'dropbox' && a.kind === 'folder');
+    return {
+      imports: views,
+      canImport: manage,
+      sources: {
+        drive: root ? { folderId: root.driveFolderId, label: 'Cartella Drive del cliente' } : null,
+        dropbox: dbx ? { path: dbx.externalId } : null,
+      },
+    };
+  }
+
+  async createImport(
+    ws: Id,
+    clientId: Id,
+    input: { title: string; sources: ClientImportSource[] },
+  ): Promise<ClientImport> {
+    const c = await this.ctx(ws);
+    if (!this.canManageClient(c, clientId))
+      throw new DataError('forbidden', 'Importa lo storico solo il Capo o il Manager del cliente.');
+    const imp = await this.store.imports.create({
+      clientId,
+      title: input.title.trim(),
+      sources: input.sources,
+    });
+    this.emit(ws, 'imports');
+    return imp;
+  }
+
+  /** Simulazione: un file alla volta (tetto 2 MB). In produzione il browser carica direttamente nel bucket privato. */
+  async uploadImportFile(
+    ws: Id,
+    importId: Id,
+    file: { name: string; mimeType: string; base64: string },
+  ): Promise<void> {
+    await this.ctx(ws);
+    const imp = await this.store.imports.get(importId);
+    if (!imp || imp.workspaceId !== ws) throw new DataError('not_found', 'Import non trovato.');
+    if (imp.createdBy !== this.userId || imp.status !== 'uploading')
+      throw new DataError('forbidden', "Si caricano file solo nel proprio import, prima dell'avvio.");
+    const name = [...file.name]
+      .map((ch) => (ch === '/' || ch === '\\' || ch.charCodeAt(0) < 32 ? '_' : ch))
+      .join('')
+      .trim()
+      .slice(0, 200);
+    if (!name) throw new DataError('invalid', 'Nome del file non valido.');
+    const bytes = new Uint8Array(Buffer.from(file.base64, 'base64'));
+    if (bytes.length > 2 * 1024 * 1024)
+      throw new DataError(
+        'invalid',
+        'In simulazione i file sono al massimo 2 MB (in produzione 50 MB per file).',
+      );
+    const have = await this.rt.importBucket.list(ws, importId);
+    if (have.reduce((n, f) => n + f.size, 0) + bytes.length > 300 * 1024 * 1024)
+      throw new DataError('invalid', 'Oltre 300 MB per import: dividi in più import.');
+    this.rt.importBucket.put(ws, importId, name, bytes, file.mimeType || null);
+  }
+
+  async startImport(ws: Id, importId: Id): Promise<ClientImport> {
+    await this.ctx(ws);
+    const imp = await this.store.imports.start(importId);
+    this.emit(ws, 'imports');
+    return imp;
+  }
+
+  async cancelImport(ws: Id, importId: Id): Promise<ClientImport> {
+    await this.ctx(ws);
+    const imp = await this.store.imports.cancel(importId);
+    // annullato prima di partire: i file caricati non devono restare
+    if (imp.status === 'cancelled')
+      await this.rt.importBucket.remove(
+        ws,
+        importId,
+        (await this.rt.importBucket.list(ws, importId)).map((f) => f.name),
+      );
+    this.emit(ws, 'imports');
+    return imp;
+  }
+
+  async purgeImport(ws: Id, importId: Id): Promise<ClientImport> {
+    await this.ctx(ws);
+    const imp = await this.store.imports.purge(importId);
+    this.emit(ws, 'imports', 'memory', 'activity');
+    return imp;
+  }
+
+  async listSkills(ws: Id): Promise<SkillsSnapshot> {
+    const c = await this.ctx(ws);
+    const [devices, inventories] = await Promise.all([this.devices(ws), this.store.inventory.list(ws)]);
+    const now = Date.now();
+    const computers: SkillComputerView[] = devices.map((d) => ({
+      deviceId: d.id,
+      deviceName: d.name,
+      userId: d.userId,
+      userName: this.nameOf(c, d.userId),
+      online: now - new Date(d.lastSeenAt).getTime() < DEVICE_ONLINE_SECONDS * 1000,
+      inventory: inventories.find((i) => i.deviceId === d.id) ?? null,
+    }));
+    const usedBy: Record<string, string[]> = {};
+    for (const entry of AGENT_CATALOG)
+      for (const skill of this.rt.registry.get(entry.slug)?.manifest.skills ?? []) {
+        const list = usedBy[skill] ?? [];
+        list.push(entry.name);
+        usedBy[skill] = list;
+      }
+    const missing = Object.entries(usedBy)
+      .filter(
+        ([skill]) =>
+          !computers.some((x) => x.online && x.inventory?.skills.some((s) => s.name === skill && s.enabled)),
+      )
+      .map(([skill, agents]) => ({ skill, agents }));
+    return { computers, usedBy, missing };
   }
 }
