@@ -2,15 +2,21 @@ import type {
   AgentLaunchResult,
   ChatChannelKey,
   ChatMessage,
+  Client,
   JsonObject,
   JsonValue,
   Lesson,
   MemberRole,
   MemoryEntry,
+  NewClientInput,
+  NewWorkspaceInput,
   RunEvent,
   SectorNode,
+  Workspace,
   WorkspaceSettings,
 } from '@hq/core/browser';
+import { type PublicSupabase, publicSupabase } from './public-config.ts';
+import { type RealtimeOptions, SupabaseRealtime } from './realtime-supabase.ts';
 import type { DataSource, Topic, Unsubscribe } from './source.ts';
 import {
   type AgentDetail,
@@ -36,6 +42,8 @@ import {
   type OrderReply,
   type RunView,
   type Session,
+  type SignInResult,
+  type SuspendedAgency,
   type TeamSnapshot,
   type TelegramCodeView,
   type TelegramGroupView,
@@ -76,6 +84,11 @@ const PRESENCE_BEAT_MS = 20_000;
  * role nel browser.
  */
 export class BackendDataSource implements DataSource {
+  /** Con Supabase configurato (produzione) il tempo reale è Supabase Realtime e si accede con Google o link via email. */
+  private readonly supabase: PublicSupabase | null;
+  private readonly rt: SupabaseRealtime | null;
+  readonly authMode: 'demo' | 'supabase';
+  private readonly rtWorkspaces = new Map<Id, { refs: number; off: () => void }>();
   private fault: string | null = null;
   private es: EventSource | null = null;
   private connectedOnce = false;
@@ -84,7 +97,13 @@ export class BackendDataSource implements DataSource {
   private presence: { ws: Id; state: { clientId: Id | null; view: string } } | null = null;
   private beat: ReturnType<typeof setInterval> | null = null;
 
-  constructor() {
+  constructor(options: { supabase?: PublicSupabase | null; realtime?: Partial<RealtimeOptions> } = {}) {
+    this.supabase = options.supabase === undefined ? publicSupabase() : options.supabase;
+    this.authMode = this.supabase ? 'supabase' : 'demo';
+    this.rt =
+      this.supabase && typeof window !== 'undefined'
+        ? new SupabaseRealtime({ ...options.realtime, supabase: this.supabase })
+        : null;
     if (typeof window !== 'undefined') {
       const q = new URLSearchParams(window.location.search).get('simulaErrore');
       if (q) this.fault = q;
@@ -100,6 +119,32 @@ export class BackendDataSource implements DataSource {
   }
 
   // ------------------------------------------------------------ trasporto
+  /** POST JSON a una route del server (accesso con il link via email); gli errori sono `DataError`. */
+  private async post<T>(path: string, body: unknown): Promise<T> {
+    let res: Response;
+    try {
+      res = await fetch(path, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+        credentials: 'same-origin',
+      });
+    } catch {
+      throw new DataError(
+        'offline',
+        'Non riesco a raggiungere il server. Controlla la connessione e riprova.',
+      );
+    }
+    let out: { result?: T; error?: { code: DataErrorCode; message: string } };
+    try {
+      out = (await res.json()) as typeof out;
+    } catch {
+      throw new DataError('offline', `Il server di HQ non ha risposto come previsto (codice ${res.status}).`);
+    }
+    if (out.error) throw new DataError(out.error.code, out.error.message);
+    return out.result as T;
+  }
+
   private async rpc<T>(method: string, ...args: unknown[]): Promise<T> {
     const topic = FAULT_TOPIC[method];
     if (this.fault && topic && (this.fault === '1' || this.fault === 'all' || this.fault === topic))
@@ -166,20 +211,59 @@ export class BackendDataSource implements DataSource {
     }
   }
 
+  private notify(ws: Id, topic: Topic): void {
+    for (const l of this.topicListeners.get(`${ws}:${topic}`) ?? []) l();
+  }
+
   subscribe(ws: Id, topic: Topic, listener: () => void): Unsubscribe {
     const key = `${ws}:${topic}`;
     let set = this.topicListeners.get(key);
+    const rt = this.rt;
     if (!set) {
       set = new Set();
       this.topicListeners.set(key, set);
+      if (rt)
+        this.rtTopicOffs.set(
+          key,
+          rt.watchTopic(ws, topic, () => this.notify(ws, topic)),
+        );
     }
     set.add(listener);
-    this.ensureStream();
+    if (rt) this.watchWorkspace(ws);
+    else this.ensureStream();
     return () => {
       set.delete(listener);
-      if (set.size === 0) this.topicListeners.delete(key);
-      this.maybeCloseStream();
+      if (set.size === 0) {
+        this.topicListeners.delete(key);
+        this.rtTopicOffs.get(key)?.();
+        this.rtTopicOffs.delete(key);
+      }
+      if (rt) this.unwatchWorkspace(ws);
+      else this.maybeCloseStream();
     };
+  }
+
+  private readonly rtTopicOffs = new Map<string, () => void>();
+
+  /** Un solo canale privato per workspace, finché c'è almeno una schermata in ascolto. */
+  private watchWorkspace(ws: Id): void {
+    const cur = this.rtWorkspaces.get(ws);
+    if (cur) {
+      cur.refs++;
+      return;
+    }
+    const off = (this.rt as SupabaseRealtime).watchBroadcast(ws, (topics) => {
+      for (const t of topics) this.notify(ws, t);
+    });
+    this.rtWorkspaces.set(ws, { refs: 1, off });
+  }
+  private unwatchWorkspace(ws: Id): void {
+    const cur = this.rtWorkspaces.get(ws);
+    if (!cur) return;
+    if (--cur.refs <= 0) {
+      cur.off();
+      this.rtWorkspaces.delete(ws);
+    }
   }
 
   subscribeRunEvents(ws: Id, runId: Id, onEvent: (e: RunEvent) => void): Unsubscribe {
@@ -200,7 +284,14 @@ export class BackendDataSource implements DataSource {
       this.runListeners.set(runId, set);
     }
     set.add(listener);
-    this.ensureStream();
+    // produzione: `run_events` in Realtime filtrato per run; simulazione: il flusso SSE
+    const offRt =
+      this.rt && !jobIdOfQueuedRun(runId)
+        ? this.rt.watchRunEvents(runId, (e) => {
+            for (const l of this.runListeners.get(runId) ?? []) l(e);
+          })
+        : null;
+    if (!this.rt) this.ensureStream();
     if (jobIdOfQueuedRun(runId)) ready = true;
     else
       void this.rpc<RunEvent[]>('listRunEvents', ws, runId)
@@ -218,7 +309,8 @@ export class BackendDataSource implements DataSource {
       closed = true;
       set.delete(listener);
       if (set.size === 0) this.runListeners.delete(runId);
-      this.maybeCloseStream();
+      offRt?.();
+      if (!this.rt) this.maybeCloseStream();
     };
   }
 
@@ -226,8 +318,27 @@ export class BackendDataSource implements DataSource {
   getSession(): Promise<Session | null> {
     return this.rpc('getSession');
   }
-  signIn(input: { method: 'magic-link' | 'google'; email: string }): Promise<Session> {
-    return this.rpc('signIn', input);
+  async signIn(input: { method: 'magic-link' | 'google'; email?: string }): Promise<SignInResult> {
+    if (this.authMode === 'supabase') {
+      // produzione: Google (vai a `/auth/google`) o link via email; nessuna sessione si crea da qui
+      if (input.method === 'google') return { kind: 'redirect', url: '/auth/google' };
+      await this.post('/api/hq/auth/email', { email: (input.email ?? '').trim() });
+      return { kind: 'email_sent' };
+    }
+    const session = await this.rpc<Session>('signIn', { method: input.method, email: input.email ?? '' });
+    return { kind: 'session', session };
+  }
+  listSuspendedAgencies(): Promise<SuspendedAgency[]> {
+    return this.rpc('listSuspendedAgencies');
+  }
+  createClient(ws: Id, input: Omit<NewClientInput, 'workspaceId'>): Promise<Client> {
+    return this.rpc('createClient', ws, input);
+  }
+  revokeInvite(ws: Id, inviteId: Id): Promise<void> {
+    return this.rpc('revokeInvite', ws, inviteId);
+  }
+  createWorkspace(input: NewWorkspaceInput): Promise<Workspace> {
+    return this.rpc('createWorkspace', input);
   }
   async signOut(): Promise<void> {
     await this.rpc('signOut');
@@ -394,8 +505,8 @@ export class BackendDataSource implements DataSource {
   getTeam(ws: Id): Promise<TeamSnapshot> {
     return this.rpc('getTeam', ws);
   }
-  inviteMember(ws: Id, email: string, role: MemberRole): Promise<void> {
-    return this.rpc('inviteMember', ws, email, role);
+  inviteMember(ws: Id, email: string, role: MemberRole, displayName?: string | null): Promise<void> {
+    return this.rpc('inviteMember', ws, email, role, displayName ?? null);
   }
   setMemberRole(ws: Id, userId: Id, role: MemberRole): Promise<void> {
     return this.rpc('setMemberRole', ws, userId, role);

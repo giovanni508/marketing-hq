@@ -35,6 +35,8 @@ import {
   type Member,
   type MemberRole,
   type MemoryEntry,
+  type NewClientInput,
+  type NewWorkspaceInput,
   PILOT_CLIENT_ID,
   PRESENCE_ONLINE_SECONDS,
   parseDriveFolderUrl,
@@ -45,6 +47,7 @@ import {
   snippet,
   systemPhrase,
   WORKSPACE_IDS,
+  type Workspace,
   type WorkspaceSettings,
 } from '@hq/core/browser';
 import * as F from '@hq/core/fixtures';
@@ -84,6 +87,8 @@ import {
   type OrderReply,
   type RunView,
   type Session,
+  type SignInResult,
+  type SuspendedAgency,
   type TeamSnapshot,
   type TelegramCodeView,
   type TelegramGroupView,
@@ -1078,9 +1083,15 @@ export class FixtureDataSource implements DataSource {
     return this.session;
   }
 
-  async signIn(input: { method: 'magic-link' | 'google'; email: string }): Promise<Session> {
+  readonly authMode = 'demo' as const;
+
+  async listSuspendedAgencies(): Promise<SuspendedAgency[]> {
+    return [];
+  }
+
+  async signIn(input: { method: 'magic-link' | 'google'; email?: string }): Promise<SignInResult> {
     await sleep(700);
-    const email = input.email.trim().toLowerCase();
+    const email = (input.email ?? '').trim().toLowerCase();
     const m = F.members.find((x) => x.email === email);
     if (!m)
       throw new DataError(
@@ -1099,7 +1110,7 @@ export class FixtureDataSource implements DataSource {
     } catch {
       /* storage non disponibile: la sessione resta in memoria */
     }
-    return this.session;
+    return { kind: 'session', session: this.session };
   }
 
   async signOut(): Promise<void> {
@@ -2328,6 +2339,19 @@ export class FixtureDataSource implements DataSource {
   private requireCapo(ws: WsState) {
     if (this.roleIn(ws) !== 'capo')
       throw new DataError('forbidden', 'Solo il Capo può modificare team e impostazioni.');
+  }
+  async revokeInvite(wsId: Id, inviteId: Id): Promise<void> {
+    const ws = this.ws(wsId);
+    this.requireCapo(ws);
+    ws.invites = ws.invites.filter((i) => (i as { id?: Id }).id !== inviteId);
+    this.emit(wsId, 'settings');
+  }
+  async createWorkspace(_input: NewWorkspaceInput): Promise<Workspace> {
+    throw new DataError('blocked', 'Le agenzie si creano solo con il server di HQ.');
+  }
+  // segnaposto: il metodo vero della demo è del pezzo F3 (nuovo cliente)
+  async createClient(_wsId: Id, _input: Omit<NewClientInput, 'workspaceId'>): Promise<Client> {
+    throw new DataError('blocked', 'Nei dati dimostrativi non si possono creare clienti.');
   }
   async inviteMember(wsId: Id, email: string, role: MemberRole): Promise<void> {
     await sleep(300);

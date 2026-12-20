@@ -66,7 +66,21 @@ export interface Session {
    * servono solo lì (menu "Telefono"); un backend vero lo manda `false` o non lo manda.
    */
   simulated?: boolean;
+  /** Super admin di piattaforma (`am_i_platform_admin()`): solo lui vede la pagina "Agenzie". La barriera vera è nelle RPC. */
+  platformAdmin?: boolean;
 }
+
+/** Un'agenzia di cui sono membro ma sospesa: la scelta del workspace spiega perché non c'è. */
+export interface SuspendedAgency {
+  id: Id;
+  name: string;
+  suspendedAt: string | null;
+  reason: string | null;
+}
+
+/** Esito dell'accesso: sessione subito (demo), link mandato via email, oppure vai a Google. */
+export type SignInResult =
+  { kind: 'session'; session: Session } | { kind: 'email_sent' } | { kind: 'redirect'; url: string };
 
 export interface WorkspaceMembership {
   workspace: Workspace;
@@ -339,7 +353,15 @@ export interface TeamMember {
 
 export interface TeamSnapshot {
   members: TeamMember[];
-  invites: { email: string; role: MemberRole }[];
+  invites: {
+    /** Per revocare l'invito (`revokeInvite`); assente nei dati dimostrativi. */
+    id?: Id;
+    email: string;
+    role: MemberRole;
+    displayName?: string | null;
+    createdAt?: string;
+    expiresAt?: string;
+  }[];
   settings: WorkspaceSettings;
   devices: Device[];
   clients: { id: Id; name: string }[];

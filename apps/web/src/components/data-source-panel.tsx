@@ -3,6 +3,7 @@
 import { Panel, PanelHeader } from '@hq/ui';
 import { useEffect, useState } from 'react';
 import { chooseDataMode, DATA_MODE_KEY, type DataMode } from '@/data/provider';
+import { publicSupabase } from '@/data/public-config';
 
 const OPTIONS: { value: DataMode; label: string; help: string }[] = [
   {
@@ -21,6 +22,8 @@ const OPTIONS: { value: DataMode; label: string; help: string }[] = [
 export function DataSourcePanel() {
   const [mode, setMode] = useState<DataMode | null>(null);
   useEffect(() => setMode(chooseDataMode()), []);
+  // in produzione (Supabase configurato) la sorgente è una sola: il pannello non c'è (decisione 220)
+  if (publicSupabase()) return null;
 
   function pick(value: DataMode) {
     try {

@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { mcpToolPolicies } from '@hq/connectors';
@@ -27,12 +27,13 @@ import {
   type Id,
   InMemoryEventBus,
   JobQueue,
-  type JsonObject,
   PILOT_CLIENT_ID,
   type PushClock,
   PushNotifier,
   type PushRepository,
   type PushSender,
+  parseDriveFolderUrl,
+  type Run,
   Runner,
   TRANSCRIBER_CAPABILITY,
   type VoiceTranscriber,
@@ -40,18 +41,26 @@ import {
   Worker,
 } from '@hq/core';
 import { CostLedger, costsSpendPolicy, listinoSpendPricer } from '@hq/costs';
-import { createDictationRepository, createPushDirectory, createPushRepository } from '@hq/db';
+import { createDictationRepository, createPushDirectory, createPushRepository, f } from '@hq/db';
 import type { PgliteDataStore } from '@hq/db/pglite';
 import { PgGateway, PgliteDataStore as PgliteStoreClass } from '@hq/db/pglite';
-import { driveOutputWriter, ensureClientFolderStructure, LocalFsDrive, writeAgentOutput } from '@hq/drive';
+import {
+  driveOutputWriter,
+  ensureClientFolderStructure,
+  LocalFsDrive,
+  resolveClientRootFolder,
+  writeAgentOutput,
+} from '@hq/drive';
 import { transcriberFromEnv } from '@hq/runtime/whisper';
 import type { Topic } from '../src/data/source.ts';
-import { sweepDictations } from './dictation.ts';
+import { DataError } from '../src/data/types.ts';
+import { type DictationRuntime, sweepDictations } from './dictation.ts';
 import { createFakeResponder, imageEstimate, videoEstimate } from './fake-claude.ts';
 import { Hub } from './hub.ts';
 import { JOB_EXPIRY_SECONDS_DEFAULT, sweepExpiredJobs } from './job-expiry.ts';
 import { WebPushSender } from './push/sender.ts';
 import { loadVapid, type VapidKeys } from './push/vapid.ts';
+import type { DriveRoot, DriveStructureResult, ServiceRuntime } from './service-runtime.ts';
 import { openSimDb, repoRoot } from './sim-db.ts';
 import { createPersonActions } from './telegram/person-actions.ts';
 import { type RealTelegramOptions, realTelegramFromEnv } from './telegram/real.ts';
@@ -62,7 +71,7 @@ export interface RuntimeOptions {
   dataDir?: string | null;
   /** Cartella del Drive simulato (default `workspace/drive-sim`); null = cartella temporanea. */
   driveDir?: string | null;
-  /** File con le opzioni degli agenti salvate dalla UI (default `workspace/web-state.json`); null = in memoria. */
+  /** Non più usato: le opzioni degli agenti stanno nella tabella `agent_options` (decisione 223). Resta per compatibilità. */
   stateFile?: string | null;
   agentsDir?: string;
   /** Pausa simulata per ogni chiamata al Claude finto (rende visibile lo streaming in Live). */
@@ -189,7 +198,7 @@ function topicsOfEvent(e: HqEvent): Topic[] {
   return ['activity'];
 }
 
-export interface Runtime {
+export interface Runtime extends ServiceRuntime {
   readonly options: Required<Pick<RuntimeOptions, 'llmDelayMs' | 'pollMs'>>;
   readonly root: PgliteDataStore;
   /** Ruolo service: solo per il lavoro del server (worker, esecuzioni), mai esposto al browser. */
@@ -222,9 +231,7 @@ export interface Runtime {
   /** Esegue (una volta sola) l'azione simulata di una bozza approvata. */
   executeDraft(draftId: Id, executedBy: Id | null): Promise<Draft>;
   hasHandler(agentSlug: string, actionId: string): boolean;
-  stopRun(runId: Id): boolean;
-  getOptions(workspaceId: Id, agentSlug: string): JsonObject | null;
-  setOptions(workspaceId: Id, agentSlug: string, values: JsonObject): void;
+  stopRun(run: Run, userId: Id): Promise<boolean>;
   /**
    * Esegue `fn` in serie con le altre chiamate con la stessa chiave (es. `draft:<id>`): due decisioni o due "segna
    * come fatto" sulla stessa bozza, anche da due schede, non si sovrappongono tra lettura e scrittura.
@@ -243,7 +250,6 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
     options.driveDir === undefined
       ? join(wsDir, 'drive-sim')
       : (options.driveDir ?? mkdtempSync(join(tmpdir(), 'hq-drive-sim-')));
-  const stateFile = options.stateFile === undefined ? join(wsDir, 'web-state.json') : options.stateFile;
   const llmDelayMs = options.llmDelayMs ?? 1800;
   const pollMs = options.pollMs ?? 700;
 
@@ -393,26 +399,6 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
         });
     await sim.db.pg.query(`insert into hq_sim.state (key, value) values ('demo_bootstrap', 'ok')`);
   }
-
-  // --- opzioni degli agenti salvate dalla UI (non hanno una tabella: vedi la richiesta nel report)
-  type OptionsState = Record<string, Record<string, JsonObject>>;
-  let optionsState: OptionsState = {};
-  if (stateFile && existsSync(stateFile)) {
-    try {
-      optionsState =
-        (JSON.parse(readFileSync(stateFile, 'utf8')) as { options?: OptionsState }).options ?? {};
-    } catch {
-      optionsState = {};
-    }
-  }
-  const getOptions = (ws: Id, slug: string): JsonObject | null => optionsState[ws]?.[slug] ?? null;
-  const setOptions = (ws: Id, slug: string, values: JsonObject): void => {
-    optionsState[ws] = { ...(optionsState[ws] ?? {}), [slug]: values };
-    if (stateFile) {
-      mkdirSync(join(stateFile, '..'), { recursive: true });
-      writeFileSync(stateFile, `${JSON.stringify({ options: optionsState }, null, 2)}\n`);
-    }
-  };
 
   // --- Claude finto e porte finte (anche per le risposte in chat: `purpose: 'chat-reply'`)
   const executor = new FakeExecutor({
@@ -740,12 +726,65 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
     },
     executeDraft: (draftId, executedBy) => actionExecutor.execute(draftId, executedBy),
     hasHandler: (slug, action) => `${slug}.${action}` in handlers,
-    stopRun(runId) {
-      for (const r of runners.values()) if (r.stop(runId)) return true;
+    simulated: true,
+    manifests: registry,
+    notify: hub,
+    publish: (event) => bus.publish(event),
+    async resolveDriveRoot(raw): Promise<DriveRoot> {
+      // nel Drive simulato si può incollare il link di una cartella già esistente oppure scrivere un nome: la cartella si crea
+      const isLink = parseDriveFolderUrl(raw) != null || /^simdrive_/.test(raw);
+      let folder: Awaited<ReturnType<typeof resolveClientRootFolder>>;
+      if (!isLink && raw.length > 0 && !/[\\/:]/.test(raw)) folder = await drive.createSharedRoot(raw);
+      else {
+        if (!isLink)
+          throw new DataError(
+            'invalid',
+            'Il link non sembra quello di una cartella Drive: deve contenere "/folders/" e l’id.',
+          );
+        folder = await resolveClientRootFolder(drive, raw);
+        // la radice del Drive simulato non è la cartella di un cliente (la struttura finirebbe in cima al Drive)
+        if (folder.id === drive.idForPath(''))
+          throw new DataError('invalid', 'Scegli la cartella del cliente, non la radice del Drive.');
+      }
+      return { id: folder.id, url: folder.url };
+    },
+    async driveStructure(input): Promise<DriveStructureResult> {
+      const store = userStore(input.userId);
+      const settings = await store.workspaces.getSettings(input.workspaceId);
+      await ensureClientFolderStructure(
+        { drive, store: store.clients },
+        {
+          workspaceId: input.workspaceId,
+          clientId: input.clientId,
+          rootFolderId: input.rootFolderId,
+          template: settings.folderTemplate,
+          actor: { type: 'person', userId: input.userId },
+        },
+      );
+      return { mode: 'done' };
+    },
+    get dictation(): DictationRuntime {
+      return { transcriber, gateway: rt.gateway, audio: tg().audio };
+    },
+    async demoSignIn(email) {
+      const rows = await new PgGateway(sim.db, null).select('members', {
+        where: [f.eq('email', email)],
+        limit: 1,
+      });
+      const m = rows[0];
+      if (!m) return null;
+      return {
+        userId: m.user_id as string,
+        displayName: m.display_name as string,
+        email: m.email as string,
+        avatarColor: (m.avatar_color as string | null) ?? null,
+        simulated: true,
+      };
+    },
+    async stopRun(run) {
+      for (const r of runners.values()) if (r.stop(run.id)) return true;
       return false;
     },
-    getOptions,
-    setOptions,
     serial,
     async idle(timeoutMs = 15_000) {
       const t0 = Date.now();

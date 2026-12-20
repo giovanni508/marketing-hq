@@ -3,7 +3,7 @@
 import type { MemberRole, Workspace } from '@hq/core/browser';
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useDataSource } from '@/data/provider';
-import type { Id, Session, WorkspaceMembership } from '@/data/types';
+import type { Id, Session, SignInResult, SuspendedAgency, WorkspaceMembership } from '@/data/types';
 import { unsubscribeThisDevice } from '@/lib/push';
 
 interface AppState {
@@ -13,6 +13,10 @@ interface AppState {
   retry: () => void;
   session: Session | null;
   memberships: WorkspaceMembership[];
+  /** Agenzie mie sospese dal gestore della piattaforma, con il motivo (non sono in `memberships`). */
+  suspended: SuspendedAgency[];
+  /** Come si entra: `demo` (persone finte) o `supabase` (Google e link via email). */
+  authMode: 'demo' | 'supabase';
   workspaceId: Id | null;
   workspace: Workspace | null;
   role: MemberRole | null;
@@ -20,7 +24,7 @@ interface AppState {
   clientId: Id | null;
   setClientId: (id: Id | null) => void;
   selectWorkspace: (id: Id) => void;
-  signIn: (input: { method: 'magic-link' | 'google'; email: string }) => Promise<Session>;
+  signIn: (input: { method: 'magic-link' | 'google'; email?: string }) => Promise<SignInResult>;
   signOut: () => Promise<void>;
 }
 
@@ -54,6 +58,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
   const [session, setSession] = useState<Session | null>(null);
   const [memberships, setMemberships] = useState<WorkspaceMembership[]>([]);
+  const [suspended, setSuspended] = useState<SuspendedAgency[]>([]);
   const [workspaceId, setWorkspaceId] = useState<Id | null>(null);
   const [clientId, setClientIdState] = useState<Id | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -64,11 +69,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setSession(s);
       if (!s) {
         setMemberships([]);
+        setSuspended([]);
         setWorkspaceId(null);
         return;
       }
-      const ms = await ds.listMemberships();
+      const [ms, sus] = await Promise.all([
+        ds.listMemberships(),
+        ds.listSuspendedAgencies().catch(() => [] as SuspendedAgency[]),
+      ]);
       setMemberships(ms);
+      setSuspended(sus);
       const saved = read(WS_KEY);
       const ws =
         ms.find((m) => m.workspace.id === saved)?.workspace.id ??
@@ -104,6 +114,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       retry: () => setAttempt((n) => n + 1),
       session,
       memberships,
+      suspended,
+      authMode: ds.authMode,
       workspaceId,
       workspace: m?.workspace ?? null,
       role: m?.role ?? null,
@@ -118,9 +130,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setClientIdState(read(clientKey(id)));
       },
       signIn: async (input) => {
-        const s = await ds.signIn(input);
-        await load(s);
-        return s;
+        const r = await ds.signIn(input);
+        if (r.kind === 'session') await load(r.session);
+        return r;
       },
       signOut: async () => {
         // il telefono smette di ricevere avvisi di questa persona (prima di perdere la sessione)
@@ -130,7 +142,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         await load(null);
       },
     };
-  }, [ready, loadError, session, memberships, workspaceId, clientId, ds, load]);
+  }, [ready, loadError, session, memberships, suspended, workspaceId, clientId, ds, load]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

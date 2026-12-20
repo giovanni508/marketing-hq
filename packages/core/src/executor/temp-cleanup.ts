@@ -67,7 +67,7 @@ export async function cleanupStaleRunDirs(options: StaleRunDirsOptions = {}): Pr
   const report: StaleRunDirsReport = { removed: [], kept: [], errors: [] };
   let names: string[];
   try {
-    names = await readdir(base);
+    names = await readdir(/* turbopackIgnore: true */ base);
   } catch (e) {
     report.errors.push({ dir: base, error: (e as Error).message });
     return report;

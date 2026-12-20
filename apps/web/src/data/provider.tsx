@@ -12,6 +12,7 @@ import {
 } from 'react';
 import { BackendDataSource } from './backend-source.ts';
 import { FixtureDataSource } from './fixture-source.ts';
+import { publicSupabase } from './public-config.ts';
 import type { DataSource, Topic } from './source.ts';
 import type { Id } from './types.ts';
 
@@ -26,6 +27,9 @@ export const DATA_MODE_KEY = 'hq.data';
  * pagina Team → Impostazioni.
  */
 export function chooseDataMode(): DataMode {
+  // con Supabase configurato (produzione) i dati sono sempre quelli veri: né `?dati=fixture` né la scelta salvata
+  // né la demo automatica valgono (decisione 220)
+  if (publicSupabase()) return 'backend';
   if (typeof window !== 'undefined') {
     try {
       const q = new URLSearchParams(window.location.search).get('dati');

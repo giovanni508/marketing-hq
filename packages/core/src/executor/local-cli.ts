@@ -262,7 +262,7 @@ export class LocalCliExecutor implements ClaudeExecutor {
     if (this.options.inheritApiKeyEnv) return merged;
     return Object.fromEntries(
       Object.entries(merged).filter(([k]) => k !== 'ANTHROPIC_API_KEY' && k !== 'ANTHROPIC_AUTH_TOKEN'),
-    );
+    ) as NodeJS.ProcessEnv;
   }
 
   private capture(args: string[], timeoutMs = 15_000): Promise<{ code: number | null; stdout: string }> {

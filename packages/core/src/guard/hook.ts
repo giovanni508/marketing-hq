@@ -28,13 +28,15 @@ export interface PreToolUseOutput {
 }
 
 function log(dir: string, entry: GuardLogEntry): void {
-  appendFileSync(join(dir, GUARD_FILES.log), `${JSON.stringify(entry)}\n`, { mode: 0o600 });
+  appendFileSync(join(/* turbopackIgnore: true */ dir, GUARD_FILES.log), `${JSON.stringify(entry)}\n`, {
+    mode: 0o600,
+  });
 }
 
 /** Prima scrittura autorizzata della bozza: true se questa chiamata ha creato il blocco (atomico). */
 function takeWriteLock(dir: string, toolUseId: string): boolean {
   try {
-    const fd = openSync(join(dir, GUARD_FILES.writeLock), 'wx', 0o600);
+    const fd = openSync(join(/* turbopackIgnore: true */ dir, GUARD_FILES.writeLock), 'wx', 0o600);
     appendFileSync(fd, toolUseId);
     closeSync(fd);
     return true;
