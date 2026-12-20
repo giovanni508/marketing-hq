@@ -1,6 +1,6 @@
 # HQ Lab da Telegram
 
-Dec 19, 2026 · architetto, branch `feat/telegram` · contratti 1.6.0 · migrazione `20261219001900_telegram.sql` · decisioni 143–156 · bot vero e produzione: sezione 12, decisioni 163–172
+Dec 19, 2026 · architetto, branch `feat/telegram` · contratti 1.6.0 · migrazione `20261219001900_telegram.sql` · decisioni 143–156 · bot vero e produzione: sezione 12, decisioni 163–172 · [Accendi Zeno]: sezione 3.3.1, contratti 1.7.0, migrazione `20261220000200_telegram_accendi_zeno.sql`, decisioni 204–210
 
 Giovanni manda un vocale nel gruppo di un cliente ("fai X"), il bot gli chiede conferma, Zeno parte e la squadra lavora in diretta nel gruppo. Questo documento è il disegno per chi implementa: il backend scrive il servizio del bot e il telefono simulato, il frontend le schermate. **In Fase 1 è tutto simulato**: nessun bot vero, nessun token, nessuna chiamata a Telegram. (Dopo la Fase 1 simulata c'è anche il bot vero sul computer di Giovanni con il long polling e la scrittura delle Edge Function: sezione 12, guida in `docs/guide/telegram-bot.md`.)
 
@@ -45,7 +45,7 @@ Regole, alla lettera:
 3. **Server fidato.** Solo il server fidato usa il ruolo di servizio e solo lì si agisce "come" una persona. In produzione è la Edge Function; in Fase 1 il livello server di Next (`apps/web/server`), che già fa da server fidato in modalità simulata, con un trasporto Telegram finto in memoria.
 4. **Le RPC del bot non sono chiamabili dai membri** (`revoke … from authenticated`): un membro non può consumare codici, creare proposte, premere pulsanti o svuotare la coda a nome di altri. Le RPC per la UI seguono i ruoli (RLS e controlli nelle funzioni).
 5. **Ogni pressione si ricontrolla al momento**: persona collegata, ruolo attuale, assegnazione al cliente, proposta o bozza ancora in attesa, pulsante non scaduto e non usato (consumo atomico). Un pulsante non si consuma mai per chi non è autorizzato.
-6. **Agire come la persona.** Dopo [Vai] o "Sì, approva" il server chiama le stesse funzioni dell'app con l'identità di chi ha premuto (`TelegramPersonActions`): stesse RLS, stessi trigger (`drafts_guard`, policy di `job_queue`), stessi controlli del core (`AgentLauncher.orderToFury`, `decideDraft`). Telegram non aggiunge poteri: li restringe (niente spese né pubblicazioni).
+6. **Agire come la persona.** Dopo [Vai], "Sì, approva" o il [Sì] di [Accendi Zeno] il server chiama le stesse funzioni dell'app con l'identità di chi ha premuto (`TelegramPersonActions`): stesse RLS, stessi trigger (`drafts_guard`, policy di `job_queue` e `client_agents`), stessi controlli del core (`AgentLauncher.orderToFury`, `decideDraft`, `setClientAgent`). Telegram non aggiunge poteri: li restringe (niente spese né pubblicazioni; da qui si accende solo Zeno e non si spegne nulla).
 7. **Un telefono perso non spende e non pubblica.** Dal gruppo si decidono solo bozze con `requiresCapo = false`, con seconda conferma; il Capo scollega l'account di chiunque dall'app (`unlink_telegram_user`) e i pulsanti riservati a quella persona scadono subito.
 
 ## 3. Flussi
@@ -123,6 +123,38 @@ Gruppo: il messaggio della proposta diventa "Partito: Zeno è al lavoro per Pale
 - **Chi preme Vai** è la persona come cui parte l'ordine: chi l'ha mandato, oppure un Capo che se ne assume la responsabilità.
 - **Doppio Vai, server caduto a metà**: il job ha la chiave `telegram:order:<token del Vai>` (il token non si legge con una sessione: decisione 161); `AgentLauncher.launch` con `dedupeKey` restituisce il job esistente; `telegram_sweep` chiude le proposte rimaste `launching` da 2 minuti (job trovato per chiave → `launched`, altrimenti `failed` "rimanda l'ordine").
 - **Messaggi modificati** (`edited_message`) non si chiedono a Telegram: il testo dell'ordine è quello del momento della proposta.
+
+### 3.3.1 Zeno spento per il cliente → [Accendi Zeno] (contratti 1.7, decisioni 204–210)
+
+```
+Operatore preme Vai ─▶ orderToFury come lui ─▶ rifiuto `agent_off_for_client` ("Zeno (Nick Fury) è spento per …")
+  bot ─▶ finish_telegram_order_launch(proposta, null, motivo, 'agent_off_for_client')
+         `failed` + "Non partito"; il DB aggiunge [Accendi Zeno] (pulsante `zeno_enable`, 30 min, per chiunque) solo se:
+         Zeno è davvero spento per il cliente, il gruppo è ancora legato, almeno un Capo o Manager assegnato è
+         collegato a Telegram, la proposta non è già stata riproposta 3 volte
+Gruppo: "Non partito: <motivo>\nIl Capo o il Manager del cliente può accenderlo da qui."  [Accendi Zeno]
+Chiunque preme Accendi ─▶ claim_telegram_action: collegato? Capo o Manager assegnato (can_manage_as, ricontrollato)?
+         no → "Solo il Capo o il Manager del cliente." (nulla si consuma)
+         Zeno già acceso (dall'app) → riproposta subito, senza conferma
+         sì → seconda conferma per chi ha premuto (una aperta per persona, 5 min, monouso):
+Gruppo: "Accendo Zeno per <cliente>? Poi l'ordine torna qui da confermare. (<persona>)"  [Sì] [No]
+[No] → "Annullato: Zeno resta spento."      [Sì] di un altro → "Non è tuo."
+[Sì] ─▶ claim (consuma Sì e No, ricontrolla ruolo, gruppo legato, proposta ancora `failed`)
+  bot ─▶ TelegramPersonActions.enableAgentForClient(userId, {ws, clientId della proposta, agentSlug: 'nick-fury'})
+         come la persona: lo stesso setClientAgent dell'app (RLS di client_agents, feed attività)
+  bot ─▶ finish_telegram_zeno_enable(token del Sì, errore | null)
+         Zeno davvero acceso nel DB → la STESSA proposta torna `pending` (+30 min, reoffers + 1), Vai/Annulla
+         vecchi cancellati, [Vai] [Annulla] nuovi (token nuovi = chiave di lancio nuova), tutti i `zeno_*` consumati
+         altrimenti → "Zeno non acceso per <cliente>: riprova o accendilo dall'app." ([Accendi Zeno] resta valido)
+Gruppo: conferma → "Zeno acceso per <cliente> da <persona>."; "Non partito" → "… Ora è acceso (da <persona>): l'ordine è
+        riproposto qui sotto." (senza pulsanti); messaggio nuovo "Ho capito: «…». Lo passo a Zeno per <cliente>?" [Vai] [Annulla]
+[Vai] di chi aveva mandato l'ordine (o di un Capo) → parte come sempre
+```
+
+- **Chi vede e chi può**: il pulsante è nel messaggio del gruppo, quindi lo vedono tutti; vale solo per chi è collegato ed è Capo o Manager assegnato al cliente, la stessa regola delle RLS di `client_agents` (che restano la vera barriera: l'accensione passa dalla sessione della persona). [Vai] resta di chi ha mandato l'ordine o di un Capo: chi accende Zeno non si prende l'ordine di un altro.
+- **Stessa proposta, non una nuova**: `create_telegram_order` vuole un messaggio sorgente diverso per ogni proposta (`unique (chat_id, source_message_id)`) e conta le proposte nel tetto orario; riproporre la stessa tiene testo, autore e messaggio sorgente, non consuma il tetto e cambia solo i token, quindi la chiave del lancio (`telegram:order:<token del Vai>`) è nuova. Le chiavi della coda sono per giro (`order_outcome:<id>:<stato>:<giro>`, `order_proposal:<id>:<giro>`): un secondo "Non partito" non va perso.
+- **Giri**: ogni pulsante `zeno_*` porta il giro in cui è nato (`proposal_round`); un [Sì] di un giro passato, chiuso in ritardo, non ripropone (decisione 210). Al terzo giro niente più riproposte.
+- **Produzione**: `enableAgentForClient` della Edge Function risponde "fallo dall'app" come gli ordini (sezione 12.2); il [Sì] mostra quel motivo a chi l'ha premuto e la conferma diventa "Zeno non acceso".
 
 ### 3.4 Diretta nel gruppo
 
@@ -233,12 +265,15 @@ In Realtime: `telegram_groups` e `telegram_user_links` (la UI si aggiorna quando
 | `start_telegram_transcription(proposalId, storagePath, mime)` | `{status: ok \| no_transcriber \| stale, jobId}` |
 | `claim_telegram_action(token, chat, thread, tgUser)` | `TelegramActionClaim` (atomico; monouso dove serve) |
 | `claim_telegram_reply(chat, thread, replyToMessageId, tgUser)` | idem, per il motivo di un rifiuto |
-| `finish_telegram_order_launch(proposalId, jobId \| null, error)` | proposta `launched` (+ diretta) o `failed`; idempotente |
+| `finish_telegram_order_launch(proposalId, jobId \| null, error, refusal)` | proposta `launched` (+ diretta) o `failed`; con `refusal = 'agent_off_for_client'` e le condizioni di 3.3.1, [Accendi Zeno] sul "Non partito"; idempotente |
+| `finish_telegram_zeno_enable(token, error)` | dopo [Sì] e l'accensione come la persona: ricontrolla che Zeno sia acceso e ripropone la stessa proposta con [Vai] [Annulla] nuovi; altrimenti chiude la conferma con "non acceso" (1.7) |
 | `claim_telegram_outbox(limit, leaseSeconds)` | messaggi da mandare ora, con il ritmo per chat e un lease |
 | `complete_telegram_outbox(outboxId, result, textHash)` | esito (`TelegramDeliveryResult`): lega id dei messaggi a pulsanti, proposta e diretta |
 | `telegram_sweep()` | scadenze, lanci interrotti, trascrizioni ferme (10 min), dirette oltre 3 h, pulizia (7 giorni) |
 
-## 6. Contratti e porte (`@hq/core`, 1.6.0)
+## 6. Contratti e porte (`@hq/core`, 1.6.0; 1.7.0 per [Accendi Zeno])
+
+- **1.7.0** (aggiunte compatibili, decisione 204): `TelegramActionKind` + `zeno_enable`, `zeno_enable_confirm`, `zeno_enable_cancel` (i due ultimi in `TELEGRAM_SINGLE_USE_ACTIONS`); `TELEGRAM_ZENO_SLUG`; `TelegramLaunchRefusal` (`agent_off_for_client`); `TelegramNotice` + `zeno_only_managers`; `TelegramOutboxIntent` + `zeno_enable` (`step`: `ask` | `enabled` | `cancelled` | `failed` | `offer_closed`); `TelegramPersonActions.orderToFury` restituisce anche `refusal`, nuovo `enableAgentForClient`; `TelegramBotStore.proposals.finishLaunch` accetta `refusal`, nuovo `finishZenoEnable`.
 
 - `contracts/telegram.ts`: limiti (`TELEGRAM_*`), `TelegramUpdate` (sottoinsieme validato: `message` con text, voice, chat, from, `message_thread_id`, `is_topic_message`, `forward_origin`, `via_bot`, `sender_chat`, `reply_to_message`, `migrate_to_chat_id`; `callback_query`; `my_chat_member`), funzioni pure `telegramThreadOf`, `parseTelegramCommand`, `isNeverAnOrder`, `orderTextOf`, `telegramCallbackData`/`parseTelegramCallbackData`, righe del DB, `TelegramOutboxIntent` (unione discriminata: `order_proposal`, `order_outcome`, `status`, `order_done`, `agent_message`, `draft_ready`, `draft_confirm`, `draft_outcome`, `notice`, `callback_answer`), `TelegramNotice` (avvisi a testo fisso), `TelegramSendMessage`/`TelegramEditMessageText`/`TelegramButton`, `TelegramApiError`, `TranscriptionJobPayload`, `TranscriptResult`, `TRANSCRIBER_CAPABILITY`.
 - `contracts/job.ts`: `JobKind` + `transcription`; `AgentLaunchRequest.dedupeKey`. `JobQueueRepository.findByDedupeKey`; `AgentLauncher.launch` con `dedupeKey` restituisce il job già accodato; `orderToFury` accetta `dedupeKey` (fatto in questo branch, con test).
@@ -268,8 +303,10 @@ interface TelegramBotStore {       // solo ruolo di servizio
   updates, contacts, links, groups, proposals, actions, statusMessages, views: TelegramRenderReader, outbox, sweep()
 }
 interface TelegramPersonActions {  // agire COME la persona (stessi controlli dell'app)
-  orderToFury(userId, { workspaceId, clientId, text, dedupeKey }): Promise<{ ok: true; jobId } | { ok: false; reason }>;
+  orderToFury(userId, { workspaceId, clientId, text, dedupeKey })
+    : Promise<{ ok: true; jobId } | { ok: false; reason; refusal?: 'agent_off_for_client' }>;
   decideDraft(userId, { workspaceId, draftId, decision }): Promise<{ ok: true } | { ok: false; reason }>;
+  enableAgentForClient(userId, { workspaceId, clientId, agentSlug: 'nick-fury' }): Promise<{ ok: true } | { ok: false; reason }>; // 1.7
 }
 ```
 
@@ -280,7 +317,8 @@ Le porte del bot stanno **fuori da `DataStore`**: `DataStore` lavora sempre con 
 | Intento / avviso | Testo |
 | --- | --- |
 | `order_proposal` | Ho capito: «<testo>». Lo passo a Zeno per <cliente>? [Vai] [Annulla] |
-| `order_outcome` | Partito: Zeno è al lavoro per <cliente>. · Annullato da <persona>. · Scaduto: rimandalo se serve. · Non partito: <motivo dell'app>. |
+| `order_outcome` | Partito: Zeno è al lavoro per <cliente>. · Annullato da <persona>. · Scaduto: rimandalo se serve. · Non partito: <motivo dell'app>. (con Zeno spento: + "Il Capo o il Manager del cliente può accenderlo da qui." [Accendi Zeno]) |
+| `zeno_enable` (1.7) | Accendo Zeno per <cliente>? Poi l'ordine torna qui da confermare. (<persona>) [Sì] [No] · Zeno acceso per <cliente> da <persona>. · Annullato: Zeno resta spento. · Zeno non acceso per <cliente>: riprova o accendilo dall'app. · Non partito: Zeno era spento per <cliente>. Ora è acceso (da <persona>): l'ordine è riproposto qui sotto. |
 | `status` | vedi 3.4 |
 | `order_done` | Fatto: l'ordine per <cliente> è concluso. Bozze da vedere: N. · Non riuscito: <errore breve>. + Apri in Live |
 | `agent_message` | <Eroe> chiede: <testo> · <Eroe> segnala un problema: <testo> (+ Apri in Live) |
@@ -295,7 +333,7 @@ Le porte del bot stanno **fuori da `DataStore`**: `DataStore` lavora sempre con 
 | `not_allowed` | Non hai il ruolo per farlo. |
 | `orders_rate_limited`, `order_too_long`, `order_empty`, `voice_too_long` | Troppi ordini nell'ultima ora per questo gruppo. · Ordine troppo lungo (max 1000 caratteri). · Scrivi cosa fare dopo /ordine. · Vocale troppo lungo (max 2 minuti). |
 | `no_transcriber`, `transcription_failed` | Non posso ascoltare i vocali adesso: scrivilo con /ordine … · Non sono riuscito a capire il vocale: scrivilo con /ordine … |
-| `action_*`, `only_in_app` | (risposta al tocco) Scaduto. · Già usato. · Non è tuo. · Non è più in attesa. · Si approva solo nell'app. |
+| `action_*`, `only_in_app`, `zeno_only_managers` | (risposta al tocco) Scaduto. · Già usato. · Non è tuo. · Non è più in attesa. · Si approva solo nell'app. · Solo il Capo o il Manager del cliente. |
 
 I nomi (cliente, persona, eroe) e i titoli vengono dal DB al momento dell'invio; testo dell'ordine e righe della chat sono già limitati e ripuliti (niente `<`, `>`, link, email). Un messaggio non supera 3500 caratteri.
 
@@ -311,7 +349,8 @@ I nomi (cliente, persona, eroe) e i titoli vengono dal DB al momento dell'invio;
 | Testo dell'ordine | 1000 caratteri | idem, `submit_telegram_transcript` |
 | Vocale | 120 s, 2 MB | idem, server |
 | Proposta e [Vai] | 30 min | `telegram_sweep` |
-| Seconda conferma | 5 min | `private.telegram_claim` |
+| Seconda conferma (bozze e [Accendi Zeno]) | 5 min | `private.telegram_claim` |
+| [Accendi Zeno] | 30 min dal "Non partito"; al massimo 3 riproposte per ordine | `finish_telegram_order_launch` |
 | Pulsanti delle bozze | 72 h, e comunque finché la bozza è in attesa | trigger |
 | Diretta | 3 h | `finish_telegram_order_launch`, `telegram_sweep` |
 | Ritmo per chat | 1 alla volta, 1 s tra invii, 3 s tra modifiche, 18/min | `claim_telegram_outbox` |
@@ -326,7 +365,7 @@ I nomi (cliente, persona, eroe) e i titoli vengono dal DB al momento dell'invio;
 | Ricezione degli update | il telefono simulato chiama il server di Next, che costruisce `TelegramUpdate` validi (update_id crescenti) | webhook → Edge Function `telegram-webhook`, header segreto verificato a tempo costante, 200 subito |
 | Trasporto | `FakeTelegramApi` in memoria (messaggi, modifiche, pulsanti, file finti) | `BotApiTelegram` (HTTPS `api.telegram.org`), token dai segreti |
 | Server fidato | `apps/web/server` con il ruolo di servizio della PGlite | Edge Function con `SUPABASE_SERVICE_ROLE_KEY` |
-| Agire come la persona | `new BackendService(runtime, userId)` (`orderToFury`, `decideDraft`) | connessione Postgres diretta (`SUPABASE_DB_URL`) con `set local role authenticated` + claim della persona, `AgentLauncher` con i manifest impacchettati, `decideDraft` del core |
+| Agire come la persona | `new BackendService(runtime, userId)` (`orderToFury`, `decideDraft`, `enableZenoForTelegram`) | connessione Postgres diretta (`SUPABASE_DB_URL`) con `set local role authenticated` + claim della persona, `AgentLauncher` con i manifest impacchettati, `decideDraft` del core |
 | Svuotare la coda e scadenze | intervallo nel runtime (ogni 1 s la coda, ogni 60 s `telegram_sweep`) | Edge Function `telegram-outbox` chiamata da pg_cron + pg_net ogni minuto e dopo ogni webhook (e da un Database Webhook su `telegram_outbox`) |
 | Audio | `MemoryVoiceAudioStore` | Storage privato `telegram-voice` |
 | Trascrizione | **job `transcription` vero**, preso dal computer simulato che dichiara `transcriber`, con `FakeVoiceTranscriber` | job preso da un computer con whisper.cpp |
@@ -399,6 +438,8 @@ Il flusso dei vocali veri è lo stesso della simulazione: `getFile` + `downloadF
 
 ### 12.2 In produzione: Edge Function (scritte, non provate dal vivo)
 
+**Ordine del deploy**: prima le migrazioni (in particolare `20261220000200_telegram_accendi_zeno.sql`), poi le funzioni. Lo store del bot chiama sempre `finish_telegram_order_launch` con `p_refusal` e usa `finish_telegram_zeno_enable`: funzioni nuove su un DB senza quella migrazione farebbero fallire ogni esito di [Vai] (la proposta resterebbe `launching` fino alla pulizia).
+
 Cartella `supabase/functions/`:
 
 | File | Cosa fa |
@@ -423,7 +464,7 @@ Cartella `supabase/functions/`:
 
 **Cosa manca in produzione** (e perché il comportamento di oggi è sicuro):
 
-- **Agire come la persona.** `TelegramPersonActions` (`orderToFury`, `decideDraft`) richiede in Deno una connessione Postgres diretta (`SUPABASE_DB_URL`) con `set local role authenticated` e i claim della persona, i manifest degli agenti impacchettati e `AgentLauncher` con uno `HqStore` su quella connessione. Non è scritto. `_shared/person-actions.ts` risponde sempre "fallo dall'app": il bot in produzione collega persone e gruppi, riceve ordini e vocali, mostra la proposta e consuma il tocco su Vai, ma l'ordine diventa "Non partito: da Telegram, in produzione, questa azione non è ancora attiva" e le bozze non si approvano dal gruppo. Nessun potere in più, solo in meno.
+- **Agire come la persona.** `TelegramPersonActions` (`orderToFury`, `decideDraft`, `enableAgentForClient`) richiede in Deno una connessione Postgres diretta (`SUPABASE_DB_URL`) con `set local role authenticated` e i claim della persona, i manifest degli agenti impacchettati e `AgentLauncher` con uno `HqStore` su quella connessione. Non è scritto. `_shared/person-actions.ts` risponde sempre "fallo dall'app": il bot in produzione collega persone e gruppi, riceve ordini e vocali, mostra la proposta e consuma il tocco su Vai, ma l'ordine diventa "Non partito: da Telegram, in produzione, questa azione non è ancora attiva" e le bozze non si approvano dal gruppo; il [Sì] di [Accendi Zeno] risponde lo stesso motivo e Zeno si accende dall'app (in produzione il pulsante non compare comunque: compare solo con il rifiuto `agent_off_for_client`, e lì l'ordine non arriva mai al controllo di Zeno). Nessun potere in più, solo in meno.
 - **pg_cron + pg_net: l'SQL non è scritto.** Manca la migrazione (o lo script) che programma `cron.schedule('telegram-outbox', '* * * * *', …)` con `net.http_post` verso `…/functions/v1/telegram-outbox` e l'intestazione `Authorization: Bearer <TELEGRAM_OUTBOX_SECRET>`. Il segreto non va scritto in chiaro nel comando schedulato (finirebbe in `cron.job`): va tenuto in **Supabase Vault** (`vault.create_secret`) e letto da `vault.decrypted_secrets` al momento della chiamata, con lo stesso valore messo in `supabase secrets set`. Anche l'eventuale Database Webhook su `telegram_outbox` è da configurare.
 - **Le RPC con `SupabaseGateway` + ruolo di servizio non sono mai state provate su un Supabase vero.** Lo store del bot è provato su PGlite (`PgGateway`) e `SupabaseGateway` solo con un client finto: il comportamento di `supabase-js` con la chiave di servizio (`auth.getSession()` senza sessione, conversione dei tipi, `bigint` come testo, `rpc` che restituisce righe o scalari) può riservare sorprese al primo avvio vero. Va provato su un progetto Supabase di prova prima di fidarsene.
 - **Provare le funzioni in Deno.** Qui non c'è Deno: l'import map, `Deno.serve` e `EdgeRuntime.waitUntil` non sono stati eseguiti. La logica è provata con Vitest (webhook, outbox, copia del core, tipi dello store contro `edge.ts`).

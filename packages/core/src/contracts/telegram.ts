@@ -2,7 +2,8 @@ import { z } from 'zod';
 import { Id, IsoDateTime, MemberRole } from './common.ts';
 
 /**
- * Bot Telegram (contratti 1.6, decisioni 143 e seguenti, disegno in `docs/TELEGRAM.md`).
+ * Bot Telegram (contratti 1.6, decisioni 143 e seguenti, disegno in `docs/TELEGRAM.md`; 1.7: [Accendi Zeno] sotto un
+ * ordine non partito perché Zeno è spento per il cliente, decisioni 204 e seguenti).
  *
  * Un bot per installazione, un gruppo (o un topic di un supergruppo) per cliente, interno all'agenzia. Le persone si
  * collegano con un codice monouso; nel gruppo legato un vocale o `/ordine …` di una persona che opera sul cliente
@@ -58,6 +59,11 @@ export const TELEGRAM_CALLBACK_DATA_MAX_BYTES = 64;
 export const TELEGRAM_CALLBACK_PREFIX = 'hq:' as const;
 /** Testo massimo del motivo di un rifiuto scritto su Telegram. */
 export const TELEGRAM_REJECT_REASON_MAX = 1000;
+/**
+ * L'unico agente che si accende da Telegram (contratti 1.7, decisione 204): Zeno (Nick Fury), quando un ordine del
+ * gruppo non parte perché è spento per il cliente. Nessun altro agente si accende o si spegne dal gruppo.
+ */
+export const TELEGRAM_ZENO_SLUG = 'nick-fury' as const;
 
 // ---------------------------------------------------------------------------
 // Identificativi
@@ -426,7 +432,14 @@ export type TelegramOrderProposal = z.infer<typeof TelegramOrderProposal>;
  *   ognuno che preme riceve la propria seconda conferma; decadono quando la bozza è decisa);
  * - `draft_approve_confirm`: [Sì, approva] della seconda conferma (monouso, solo per chi ha premuto Approva);
  * - `draft_reject_reason`: attesa del motivo del rifiuto, che arriva come RISPOSTA al messaggio del bot (monouso);
- * - `draft_confirm_cancel`: [Annulla] della seconda conferma.
+ * - `draft_confirm_cancel`: [Annulla] della seconda conferma;
+ * - `zeno_enable` (1.7): [Accendi Zeno] sotto "Non partito" quando Zeno è spento per il cliente. Lo vede tutto il
+ *   gruppo, ma vale solo per una persona collegata che sia Capo o Manager assegnato al cliente (ricontrollato alla
+ *   pressione); NON monouso come Approva: ognuno riceve la propria seconda conferma; decade quando l'ordine è
+ *   riproposto o dopo `TELEGRAM_PROPOSAL_TTL_MINUTES`;
+ * - `zeno_enable_confirm` (1.7): [Sì] di "Accendo Zeno per <cliente>?" (monouso, solo per chi ha premuto, ricontrollato);
+ * - `zeno_enable_cancel` (1.7): [No] della stessa conferma (monouso, solo per chi ha premuto).
+ * Tutti i `zeno_*` sono legati alla proposta (`proposalId`), come `order_*`.
  */
 export const TelegramActionKind = z.enum([
   'order_go',
@@ -436,6 +449,9 @@ export const TelegramActionKind = z.enum([
   'draft_approve_confirm',
   'draft_reject_reason',
   'draft_confirm_cancel',
+  'zeno_enable',
+  'zeno_enable_confirm',
+  'zeno_enable_cancel',
 ]);
 export type TelegramActionKind = z.infer<typeof TelegramActionKind>;
 
@@ -446,7 +462,17 @@ export const TELEGRAM_SINGLE_USE_ACTIONS: readonly TelegramActionKind[] = [
   'draft_approve_confirm',
   'draft_reject_reason',
   'draft_confirm_cancel',
+  'zeno_enable_confirm',
+  'zeno_enable_cancel',
 ];
+
+/**
+ * Perché un lancio come la persona è stato rifiutato, quando il bot può offrire un rimedio (1.7). Solo
+ * `agent_off_for_client` (Zeno spento per il cliente): con questo motivo, e se il DB conferma che Zeno è davvero spento,
+ * "Non partito" porta il pulsante [Accendi Zeno]. Gli altri rifiuti restano solo testo.
+ */
+export const TelegramLaunchRefusal = z.enum(['agent_off_for_client']);
+export type TelegramLaunchRefusal = z.infer<typeof TelegramLaunchRefusal>;
 
 /** Pulsante (tabella `telegram_actions`; nessun accesso diretto: solo le RPC del bot). */
 export const TelegramAction = z.object({
@@ -604,6 +630,8 @@ export const TelegramNotice = z.enum([
   'action_stale',
   /** Questo pulsante si usa solo nell'app (bozze di spesa o pubblicazione). */
   'only_in_app',
+  /** [Accendi Zeno] premuto da chi non è collegato o non è Capo o Manager assegnato al cliente (1.7). */
+  'zeno_only_managers',
 ]);
 export type TelegramNotice = z.infer<typeof TelegramNotice>;
 
@@ -634,6 +662,18 @@ export const TelegramOutboxIntent = z.discriminatedUnion('type', [
   }),
   /** Modifica del messaggio della bozza dopo la decisione (da Telegram o dall'app): esito, niente pulsanti. */
   z.object({ type: z.literal('draft_outcome'), draftId: Id }),
+  /**
+   * Accensione di Zeno da Telegram (1.7). `ask`: seconda conferma per chi ha premuto [Accendi Zeno] ("Accendo Zeno per
+   * <cliente>?" [Sì] [No], `forUserId` = chi ha premuto); `enabled` | `cancelled` | `failed`: modifica di quella
+   * conferma, senza pulsanti; `offer_closed`: modifica del "Non partito" quando l'ordine è riproposto (toglie
+   * [Accendi Zeno]). Il nuovo [Vai] [Annulla] è un `order_proposal` normale.
+   */
+  z.object({
+    type: z.literal('zeno_enable'),
+    proposalId: Id,
+    step: z.enum(['ask', 'enabled', 'cancelled', 'failed', 'offer_closed']),
+    forUserId: Id.nullable(),
+  }),
   /** Avviso a testo fisso. `clientId`/`userId` solo per comporre il nome dal DB. */
   z.object({
     type: z.literal('notice'),

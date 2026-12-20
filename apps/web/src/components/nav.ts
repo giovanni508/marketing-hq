@@ -20,6 +20,8 @@ export interface NavItem {
   icon: Icon;
   /** Compare nella barra in basso su telefono. */
   primary?: boolean;
+  /** Solo con il backend simulato (sessione `simulated: true`): fuori dalla simulazione la voce non esiste. */
+  simulatedOnly?: boolean;
 }
 
 export const NAV: NavItem[] = [
@@ -34,5 +36,9 @@ export const NAV: NavItem[] = [
   { href: '/costi', label: 'Costi', icon: Coins },
   { href: '/memoria', label: 'Memoria', icon: Archive },
   { href: '/apprendimento', label: 'Apprendimento', icon: Flask },
-  { href: '/telefono', label: 'Telefono', icon: DeviceMobile },
+  { href: '/telefono', label: 'Telefono', icon: DeviceMobile, simulatedOnly: true },
 ];
+
+/** Le voci del menu per questa sessione: quelle "solo simulazione" si vedono solo se il backend lo dichiara. */
+export const navFor = (session: { simulated?: boolean } | null): NavItem[] =>
+  NAV.filter((n) => !n.simulatedOnly || session?.simulated === true);

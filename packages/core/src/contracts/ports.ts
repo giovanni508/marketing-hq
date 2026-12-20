@@ -26,6 +26,7 @@ import type { Lesson, MemoryEntry, MemoryLink, MemorySearchQuery } from './memor
 import type { Run, RunEvent } from './run.ts';
 import type { SocialPlan, SocialPlanStatus, SocialPlanVersion, SocialPost } from './social.ts';
 import type {
+  TELEGRAM_ZENO_SLUG,
   TelegramActionClaim,
   TelegramActionKind,
   TelegramActionToken,
@@ -37,6 +38,7 @@ import type {
   TelegramGroupNotify,
   TelegramId,
   TelegramIssuedCode,
+  TelegramLaunchRefusal,
   TelegramNotice,
   TelegramOrderCreateStatus,
   TelegramOrderProposal,
@@ -877,16 +879,30 @@ export interface TelegramRenderReader {
 
 /**
  * Ciò che il bot fa COME la persona collegata che ha premuto, con gli stessi controlli dell'app (RLS, trigger, core).
- * Fase 1: `new BackendService(runtime, userId)` (`orderToFury`, `decideDraft`). Produzione: nella Edge Function, una
- * connessione Postgres diretta (`SUPABASE_DB_URL`) con `set local role authenticated` e i claim della persona (come
- * fa PostgREST e come `asUser` dei test), più `AgentLauncher` con i manifest impacchettati e `decideDraft` del core.
+ * Fase 1: `new BackendService(runtime, userId)` (`orderToFury`, `decideDraft`, `enableZenoForTelegram`). Produzione:
+ * nella Edge Function, una connessione Postgres diretta (`SUPABASE_DB_URL`) con `set local role authenticated` e i
+ * claim della persona (come fa PostgREST e come `asUser` dei test), più `AgentLauncher` con i manifest impacchettati e
+ * `decideDraft` del core.
  */
 export interface TelegramPersonActions {
-  /** Ordine a Zeno per il cliente del gruppo; `dedupeKey` = `telegram:order:<proposta>`. Rifiuti come testo per il gruppo. */
+  /**
+   * Ordine a Zeno per il cliente del gruppo; `dedupeKey` = `telegram:order:<token del Vai>`. Rifiuti come testo per il
+   * gruppo; con `refusal: 'agent_off_for_client'` (1.7) il rifiuto è "Zeno spento per il cliente" e il bot può offrire
+   * [Accendi Zeno] (il DB ricontrolla che Zeno sia davvero spento).
+   */
   orderToFury(
     userId: Id,
     order: { workspaceId: Id; clientId: Id; text: string; dedupeKey: string },
-  ): Promise<{ ok: true; jobId: Id } | { ok: false; reason: string }>;
+  ): Promise<{ ok: true; jobId: Id } | { ok: false; reason: string; refusal?: TelegramLaunchRefusal }>;
+  /**
+   * Accende un agente per un cliente COME la persona (1.7), con gli stessi controlli dell'app: Capo, o Manager assegnato
+   * al cliente (RLS di `client_agents`, che restano la vera barriera). Da Telegram solo Zeno (`TELEGRAM_ZENO_SLUG`),
+   * dopo [Accendi Zeno] e [Sì]. Accenderlo se è già acceso non è un errore. Mai spegnere da qui.
+   */
+  enableAgentForClient(
+    userId: Id,
+    input: { workspaceId: Id; clientId: Id; agentSlug: typeof TELEGRAM_ZENO_SLUG },
+  ): Promise<{ ok: true } | { ok: false; reason: string }>;
   /** Decisione di una bozza (mai di spesa o pubblicazione: lo verificano RPC, app e DB). */
   decideDraft(
     userId: Id,
@@ -979,9 +995,25 @@ export interface TelegramBotStore {
     ): Promise<{ status: 'ok' | 'no_transcriber' | 'stale'; jobId: Id | null }>;
     /**
      * RPC `finish_telegram_order_launch`: dopo `orderToFury` come la persona, registra il job (proposta `launched`,
-     * messaggio di stato in diretta, esito nel gruppo) o il motivo del rifiuto (`failed`).
+     * messaggio di stato in diretta, esito nel gruppo) o il motivo del rifiuto (`failed`). Con `refusal:
+     * 'agent_off_for_client'` (1.7) il "Non partito" porta [Accendi Zeno] se il DB conferma che Zeno è spento per il
+     * cliente, il gruppo è ancora legato e almeno un Capo o Manager assegnato al cliente è collegato a Telegram.
      */
-    finishLaunch(proposalId: Id, outcome: { jobId: Id } | { error: string }): Promise<TelegramOrderProposal>;
+    finishLaunch(
+      proposalId: Id,
+      outcome: { jobId: Id } | { error: string; refusal?: TelegramLaunchRefusal | null },
+    ): Promise<TelegramOrderProposal>;
+    /**
+     * RPC `finish_telegram_zeno_enable` (1.7): dopo [Sì] (`token` = il pulsante `zeno_enable_confirm` appena consumato)
+     * e `enableAgentForClient` come la persona. Con `ok` e Zeno davvero acceso nel DB: la stessa proposta torna
+     * `pending` con [Vai] [Annulla] nuovi (token nuovi, quindi chiave di lancio nuova), il "Non partito" perde il
+     * pulsante e la conferma dice "acceso". Altrimenti la conferma dice "non acceso" e [Accendi Zeno] resta valido.
+     * Idempotente: una seconda chiamata (o una proposta già riproposta da un altro) non ripropone due volte.
+     */
+    finishZenoEnable(
+      token: TelegramActionToken,
+      outcome: { ok: true } | { error: string },
+    ): Promise<TelegramOrderProposal>;
     get(proposalId: Id): Promise<TelegramOrderProposal | null>;
   };
   actions: {

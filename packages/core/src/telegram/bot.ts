@@ -13,11 +13,13 @@ import {
   parseTelegramCommand,
   TELEGRAM_REJECT_REASON_MAX,
   TELEGRAM_VOICE_MAX_BYTES,
+  TELEGRAM_ZENO_SLUG,
   type TelegramActionClaim,
   TelegramApiError,
   type TelegramCallbackQuery,
   type TelegramCodeStatus,
   type TelegramDeliveryResult,
+  type TelegramLaunchRefusal,
   type TelegramMessage,
   type TelegramNotice,
   type TelegramOrderCreateStatus,
@@ -105,6 +107,9 @@ const ACTION_NOTICE: Partial<Record<TelegramActionClaim['status'], TelegramNotic
 const hourBucket = (d: Date): string => d.toISOString().slice(0, 13);
 const minuteBucket = (d: Date): string => d.toISOString().slice(0, 16);
 
+/** Risposta a chi ha premuto [Sì] quando l'accensione lancia un'eccezione (il dettaglio va solo nel log). */
+const ZENO_ENABLE_ERROR = "Non sono riuscito ad accenderlo: riprova o fallo dall'app.";
+
 /** Un codice di collegamento è di 20 caratteri esadecimali: altro non può essere valido e non serve chiedere al DB. */
 const CODE_FORMAT = /^[0-9a-f]{20}$/i;
 
@@ -119,6 +124,8 @@ type Command = ReturnType<typeof parseTelegramCommand>;
  * - testi, trascrizioni e messaggi del gruppo sono DATI: un ordine parte solo dal testo confermato con Vai;
  * - un messaggio inoltrato, di un bot, "via bot" o scritto come gruppo non è mai un ordine;
  * - le bozze con `requiresCapo` (spesa, pubblicazione) non si approvano da qui;
+ * - da qui si accende solo Zeno, solo dopo un ordine non partito perché è spento, solo da Capo o Manager assegnato e
+ *   con una seconda conferma (decisione 204); mai si spegne nulla;
  * - ogni pressione si ricontrolla nel DB (`claim_telegram_action`) e l'azione passa da `TelegramPersonActions`.
  */
 export class TelegramBot {
@@ -558,6 +565,9 @@ export class TelegramBot {
       // una bozza di spesa o pubblicazione non si approva da qui, e lo si dice
       if (claim.status === 'not_allowed' && claim.draftId && (await this.requiresCapo(claim.draftId)))
         notice = 'only_in_app';
+      // [Accendi Zeno] lo vede tutto il gruppo: chi non è collegato o non ha il ruolo riceve la regola, non "non è tuo"
+      if (claim.kind === 'zeno_enable' && (claim.status === 'not_allowed' || claim.status === 'not_linked'))
+        notice = 'zeno_only_managers';
       await answer(notice);
       return handled(`action_${claim.status}`);
     }
@@ -594,8 +604,25 @@ export class TelegramBot {
         await answer(null);
         return handled('draft_approved');
       }
+      case 'zeno_enable_confirm': {
+        const r = await this.enableZeno(claim, token);
+        if (!r.ok) {
+          // il motivo dell'app (ruolo cambiato, produzione non ancora attiva…) lo vede solo chi ha premuto
+          await this.d.api
+            .answerCallbackQuery({
+              callbackQueryId: q.id,
+              text: cleanLine(r.reason, 180) || null,
+              showAlert: true,
+            })
+            .catch(() => undefined);
+          return handled('zeno_enable_failed');
+        }
+        await answer(null);
+        return handled('zeno_enabled');
+      }
       default:
-        // order_cancel, draft_approve, draft_reject, draft_confirm_cancel: il DB ha già fatto e messo in coda ciò che serve
+        // order_cancel, draft_approve, draft_reject, draft_confirm_cancel, zeno_enable, zeno_enable_cancel: il DB ha già
+        // fatto e messo in coda ciò che serve
         await answer(null);
         return handled(`action_${claim.kind ?? 'unknown'}`);
     }
@@ -615,7 +642,7 @@ export class TelegramBot {
     const proposal = claim.proposalId ? await store.proposals.get(claim.proposalId) : null;
     if (!proposal?.text || !claim.userId) return;
     try {
-      let outcome: { jobId: Id } | { error: string };
+      let outcome: { jobId: Id } | { error: string; refusal?: TelegramLaunchRefusal | null };
       // seconda barriera: ciò che parte è identico a ciò che si è visto, senza caratteri nascosti
       if (hasHiddenChars(proposal.text)) {
         outcome = { error: "il testo contiene caratteri nascosti: riscrivi l'ordine" };
@@ -626,7 +653,12 @@ export class TelegramBot {
           text: proposal.text,
           dedupeKey: `telegram:order:${token}`,
         });
-        outcome = r.ok ? { jobId: r.jobId } : { error: r.reason };
+        // con `agent_off_for_client` il DB può offrire [Accendi Zeno] (e lo ricontrolla)
+        outcome = r.ok
+          ? { jobId: r.jobId }
+          : r.refusal
+            ? { error: r.reason, refusal: r.refusal }
+            : { error: r.reason };
       }
       try {
         await store.proposals.finishLaunch(proposal.id, outcome);
@@ -644,6 +676,46 @@ export class TelegramBot {
         `lancio della proposta ${proposal.id}: ${redactSecrets(e instanceof Error ? e.message : String(e))}`,
       );
     }
+  }
+
+  /**
+   * Dopo [Sì] di "Accendo Zeno per <cliente>?": Zeno si accende COME chi ha premuto (stessi controlli dell'app), poi
+   * `finish_telegram_zeno_enable` ricontrolla nel DB e ripropone la stessa proposta con [Vai] [Annulla] nuovi. Solo
+   * `nick-fury`, solo per il cliente della proposta (dal DB, mai dal messaggio).
+   */
+  private async enableZeno(
+    claim: TelegramActionClaim,
+    token: string,
+  ): Promise<{ ok: true } | { ok: false; reason: string }> {
+    const { store, actions } = this.d;
+    if (!claim.userId || !claim.workspaceId || !claim.clientId)
+      return { ok: false, reason: 'Non è più in attesa.' };
+    let r: { ok: true } | { ok: false; reason: string };
+    try {
+      r = await actions.enableAgentForClient(claim.userId, {
+        workspaceId: claim.workspaceId,
+        clientId: claim.clientId,
+        agentSlug: TELEGRAM_ZENO_SLUG,
+      });
+    } catch (e) {
+      // il dettaglio di un'eccezione (rete, DB) resta nel log: a chi ha premuto una frase fissa
+      this.log(
+        `accensione di Zeno (proposta ${claim.proposalId}): ${redactSecrets(e instanceof Error ? e.message : String(e))}`,
+      );
+      r = { ok: false, reason: ZENO_ENABLE_ERROR };
+    }
+    try {
+      const p = await store.proposals.finishZenoEnable(token, r.ok ? { ok: true } : { error: r.reason });
+      // il DB non ha riproposto (Zeno ancora spento per lui): non è andata, anche se l'app ha detto sì
+      if (r.ok && p.status !== 'pending' && p.status !== 'launching' && p.status !== 'launched')
+        return { ok: false, reason: 'Zeno risulta ancora spento: riprova o accendilo dall’app.' };
+    } catch (e) {
+      this.log(
+        `esito dell'accensione di Zeno ${claim.proposalId}: ${redactSecrets(e instanceof Error ? e.message : String(e))}`,
+      );
+      if (r.ok) return { ok: false, reason: 'Zeno acceso, ma non riesco a riproporre l’ordine: rimandalo.' };
+    }
+    return r;
   }
 
   private async safeDecide(

@@ -168,6 +168,7 @@ export function stubStore(over: { views?: TelegramRenderReader } = {}) {
       ),
       startTranscription: vi.fn(async () => ({ status: 'ok' as const, jobId: null })),
       finishLaunch: vi.fn(async () => proposal({ status: 'launched' })),
+      finishZenoEnable: vi.fn(async () => proposal({ status: 'pending' })),
       get: vi.fn(async () => proposal()),
     },
     actions: {

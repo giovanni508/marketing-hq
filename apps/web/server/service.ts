@@ -33,6 +33,7 @@ import {
   RunnerRefusal,
   romeMonth,
   SectorNode,
+  TELEGRAM_ZENO_SLUG,
   type TelegramGroupRow,
   type TelegramIssuedCode,
   updateDraftPayload as updateDraftPayloadCore,
@@ -223,6 +224,8 @@ export class BackendService {
       displayName: m.display_name as string,
       email: m.email as string,
       avatarColor: (m.avatar_color as string | null) ?? null,
+      // questo servizio È il simulatore (PGlite, bot e telefono finti): un servizio su Supabase manda false
+      simulated: true,
     };
   }
 
@@ -491,9 +494,17 @@ export class BackendService {
       };
     } catch (e) {
       if (!(e instanceof RunnerRefusal && e.code === 'agent_not_active')) {
+        // Zeno spento per il cliente: la regola resta, ma chi può accenderlo (come il DB: Capo o Manager assegnato)
+        // riceve una proposta, che il browser mostra come pulsante con conferma
+        const canEnable = c.role === 'capo' || (c.role === 'manager' && this.assigned(c, order.clientId));
+        const offer =
+          e instanceof RunnerRefusal && e.code === 'agent_off_for_client' && client && canEnable
+            ? ({ kind: 'enable_zeno', clientId: client.id, clientName: client.name } as const)
+            : null;
         return {
           reply: e instanceof Error ? e.message : 'Non sono riuscito a passare l’ordine.',
           launch: null,
+          ...(offer ? { offer } : {}),
         };
       }
     }
@@ -1986,7 +1997,7 @@ export class BackendService {
   async orderForTelegram(
     ws: Id,
     order: { clientId: Id; text: string; dedupeKey: string },
-  ): Promise<{ ok: true; jobId: Id } | { ok: false; reason: string }> {
+  ): Promise<{ ok: true; jobId: Id } | { ok: false; reason: string; refusal?: 'agent_off_for_client' }> {
     const me = this.me();
     const c = await this.ctx(ws);
     if (c.role === 'viewer') return { ok: false, reason: 'Il ruolo Viewer è di sola lettura.' };
@@ -2010,7 +2021,31 @@ export class BackendService {
       this.emit(ws, 'agents', 'runs');
       return { ok: true, jobId: launch.job.id };
     } catch (e) {
-      return { ok: false, reason: e instanceof Error ? e.message : 'Non sono riuscito a passare l’ordine.' };
+      const reason = e instanceof Error ? e.message : 'Non sono riuscito a passare l’ordine.';
+      // Zeno spento per il cliente: il bot può offrire [Accendi Zeno] (decisione 204; il DB lo ricontrolla)
+      if (e instanceof RunnerRefusal && e.code === 'agent_off_for_client')
+        return { ok: false, reason, refusal: 'agent_off_for_client' };
+      return { ok: false, reason };
+    }
+  }
+
+  /**
+   * Accende Zeno per un cliente da Telegram (dopo [Accendi Zeno] e [Sì]), COME la persona: lo stesso `setClientAgent`
+   * di "Accendi Zeno per <cliente>" nella casella ordini (decisione 200), con il ruolo controllato prima (Capo, o
+   * Manager assegnato) e le RLS di `client_agents` come vera barriera. Solo Zeno, mai spegnere. Non è un metodo del
+   * browser (non è in `RPC_ARGS`).
+   */
+  async enableZenoForTelegram(ws: Id, clientId: Id): Promise<{ ok: true } | { ok: false; reason: string }> {
+    const c = await this.ctx(ws);
+    const client = await this.store.clients.get(clientId);
+    if (!client || client.workspaceId !== ws) return { ok: false, reason: 'Cliente non trovato.' };
+    if (!(c.role === 'capo' || (c.role === 'manager' && this.assigned(c, clientId))))
+      return { ok: false, reason: 'Solo il Capo o il Manager del cliente.' };
+    try {
+      await this.setClientAgent(ws, clientId, TELEGRAM_ZENO_SLUG, true);
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, reason: e instanceof DataError ? e.message : toDataError(e).message };
     }
   }
 

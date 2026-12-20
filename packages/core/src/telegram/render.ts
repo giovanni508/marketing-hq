@@ -221,6 +221,8 @@ export function noticeText(
       return 'Non è più in attesa.';
     case 'only_in_app':
       return "Si approva solo nell'app.";
+    case 'zeno_only_managers':
+      return 'Solo il Capo o il Manager del cliente.';
   }
 }
 
@@ -297,6 +299,50 @@ async function renderOrderDone(statusMessageId: Id, ctx: RenderContext) {
 }
 
 // ---------------------------------------------------------------------------
+// [Accendi Zeno] (contratti 1.7, decisione 204)
+// ---------------------------------------------------------------------------
+
+async function renderZenoEnable(
+  item: TelegramOutboxItem,
+  intent: Extract<TelegramOutboxItem['intent'], { type: 'zeno_enable' }>,
+  ctx: RenderContext,
+): Promise<RenderedMessage | null> {
+  const r = ctx.reader;
+  const v = await r.proposal(intent.proposalId);
+  if (!v) return null;
+  const client = cleanLine(v.clientName, 80);
+  const name =
+    intent.forUserId && item.workspaceId ? await r.personName(item.workspaceId, intent.forUserId) : null;
+  const who = name ? cleanLine(name, 60) : '';
+  switch (intent.step) {
+    case 'ask': {
+      // la conferma ha senso solo finché l'ordine è "non partito" (se un altro l'ha già acceso, non si manda)
+      if (item.method !== 'send' || v.proposal.status !== 'failed') return null;
+      const actions = await r.actionsOf(item.id);
+      const yes = find(actions, 'zeno_enable_confirm');
+      const no = find(actions, 'zeno_enable_cancel');
+      const row: TelegramButton[] = [];
+      if (yes) row.push({ kind: 'callback', text: 'Sì', data: telegramCallbackData(yes.token) });
+      if (no) row.push({ kind: 'callback', text: 'No', data: telegramCallbackData(no.token) });
+      return result(
+        `Accendo Zeno per ${client}? Poi l'ordine torna qui da confermare.${who ? ` (${who})` : ''}`,
+        row.length ? [row] : [],
+      );
+    }
+    case 'enabled':
+      return result(`Zeno acceso per ${client}${who ? ` da ${who}` : ''}.`);
+    case 'cancelled':
+      return result('Annullato: Zeno resta spento.');
+    case 'failed':
+      return result(`Zeno non acceso per ${client}: riprova o accendilo dall'app.`);
+    case 'offer_closed':
+      return result(
+        `Non partito: Zeno era spento per ${client}. Ora è acceso${who ? ` (da ${who})` : ''}: l'ordine è riproposto qui sotto.`,
+      );
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Resa di un elemento della coda
 // ---------------------------------------------------------------------------
 
@@ -330,20 +376,33 @@ export async function renderOutboxItem(
       const client = cleanLine(v.clientName, 80);
       const who = v.confirmerName ? cleanLine(v.confirmerName, 60) : null;
       switch (v.proposal.status) {
-        case 'launched':
-          return result(
-            `Partito: Zeno è al lavoro per ${client}.${v.proposal.failureReason ? ` ${cleanLine(v.proposal.failureReason, 200)}` : ''}`,
-          );
+        case 'launched': {
+          // solo la nota della pulizia ("lanciato, ma non riesco a seguirlo…"): il motivo di un job scaduto dopo il
+          // lancio (trigger 20261220000100) è dell'esito finale, non di "Partito"
+          const note = v.proposal.failureReason?.startsWith('lanciato, ')
+            ? ` ${cleanLine(v.proposal.failureReason, 200)}`
+            : '';
+          return result(`Partito: Zeno è al lavoro per ${client}.${note}`);
+        }
         case 'cancelled':
           return result(who ? `Annullato da ${who}.` : 'Annullato.');
         case 'expired':
           return result('Scaduto: rimandalo se serve.');
-        case 'failed':
-          return result(`Non partito: ${cleanLine(v.proposal.failureReason ?? 'lancio non riuscito', 300)}`);
+        case 'failed': {
+          const text = `Non partito: ${cleanLine(v.proposal.failureReason ?? 'lancio non riuscito', 300)}`;
+          // Zeno spento per il cliente: [Accendi Zeno] se il DB l'ha legato a questo messaggio (decisione 204)
+          const enable = find(await r.actionsOf(item.id), 'zeno_enable');
+          if (!enable || Date.parse(enable.expiresAt) <= ctx.now().getTime()) return result(text);
+          return result(`${text}\nIl Capo o il Manager del cliente può accenderlo da qui.`, [
+            [{ kind: 'callback', text: 'Accendi Zeno', data: telegramCallbackData(enable.token) }],
+          ]);
+        }
         default:
           return null;
       }
     }
+    case 'zeno_enable':
+      return renderZenoEnable(item, intent, ctx);
     case 'status':
       return renderStatus(intent.statusMessageId, ctx);
     case 'order_done':
