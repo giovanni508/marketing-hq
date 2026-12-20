@@ -19,6 +19,8 @@ const SKIP_DIRS = new Set([
   'coverage',
   '.vercel',
   'workspace',
+  // copie di lavoro temporanee degli agenti (.claude/worktrees): non fanno parte del repository
+  '.claude',
 ]);
 const CODE_EXT = new Set(['.ts', '.tsx', '.mts', '.cts', '.js', '.mjs', '.cjs', '.json', '.sql']);
 
