@@ -144,7 +144,8 @@ describe('server di produzione (HQ_MODE=supabase) con Auth, PostgREST e Realtime
     it('con la sessione di Giovanni: sessione vera (non simulata) e workspace letti con le RLS', async () => {
       const c = cookieOf(U.giovanni);
       const s = (await body(await rpc('getSession', [], c))).result;
-      expect(s).toMatchObject({ email: 'giovanni@example.com', simulated: false, platformAdmin: false });
+      // il DB della prova è quello della demo, dove Giovanni è il gestore della piattaforma (decisione 289)
+      expect(s).toMatchObject({ email: 'giovanni@example.com', simulated: false, platformAdmin: true });
       const ms = (await body(await rpc('listMemberships', [], c))).result as {
         workspace: { id: string };
         role: string;

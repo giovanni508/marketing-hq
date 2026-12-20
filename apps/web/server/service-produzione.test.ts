@@ -39,7 +39,9 @@ describe('BackendService: pezzi di produzione (B1) sul runtime simulato', () => 
   it('la sessione dice che è il simulatore e se è il gestore della piattaforma (letto come la persona)', async () => {
     const s = await call<Session>(capo, 'getSession');
     expect(s.simulated).toBe(true);
-    expect(s.platformAdmin).toBe(false);
+    // nella demo Giovanni (il Capo) è anche il gestore della piattaforma (sim-db, decisione 289); il Manager no
+    expect(s.platformAdmin).toBe(true);
+    expect((await call<Session>(manager, 'getSession')).platformAdmin).toBe(false);
   });
 
   it('senza riga in `members` la sessione si descrive con l’identità di Auth: nessun workspace, nessun dato', async () => {
@@ -158,7 +160,7 @@ describe('BackendService: pezzi di produzione (B1) sul runtime simulato', () => 
 
   it('nuova agenzia: la RPC la riserva al gestore della piattaforma', async () => {
     const e = await rejects(
-      call(capo, 'createWorkspace', { name: 'Abusiva', slug: 'abusiva', displayName: 'Giovanni' }),
+      call(manager, 'createWorkspace', { name: 'Abusiva', slug: 'abusiva', displayName: 'Socio' }),
     );
     expect(['forbidden', 'invalid', 'conflict']).toContain(e.code);
   });

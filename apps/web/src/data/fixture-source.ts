@@ -59,6 +59,7 @@ import { agentEntry, chatChannelsOf, FixtureChat } from './fixture-chat.ts';
 import { FixtureTelegram } from './fixture-telegram.ts';
 import type { DataSource, Topic, Unsubscribe } from './source.ts';
 import {
+  type AgencySummary,
   type AgentAnimState,
   type AgentConnectorNeed,
   type AgentDetail,
@@ -83,8 +84,11 @@ import {
   type Id,
   type LearningSnapshot,
   type Light,
+  type NewAgencyInput,
+  type NewAgencyResult,
   type Order,
   type OrderReply,
+  type PlatformAuditEntry,
   type RunView,
   type Session,
   type SignInResult,
@@ -628,6 +632,8 @@ export class FixtureDataSource implements DataSource {
   private session: Session | null | undefined;
   private readonly testedLights = new Map<string, Light>();
   private readonly chats = new Map<Id, FixtureChat>();
+  private agencyList: AgencySummary[] | null = null;
+  private readonly agencyAudit: PlatformAuditEntry[] = [];
 
   constructor() {
     if (typeof window !== 'undefined') {
@@ -1079,6 +1085,7 @@ export class FixtureDataSource implements DataSource {
       }
       // la demo senza server è una simulazione (anche se la sessione salvata è di prima del flag)
       this.session = raw ? { ...(JSON.parse(raw) as Session), simulated: true } : null;
+      if (this.session) this.session.platformAdmin = this.session.userId === DEMO_USER_IDS.giovanni;
     }
     return this.session;
   }
@@ -1104,6 +1111,8 @@ export class FixtureDataSource implements DataSource {
       email: m.email,
       avatarColor: m.avatarColor,
       simulated: true,
+      // Giovanni è il super admin della piattaforma (in produzione una riga scritta dall'SQL editor)
+      platformAdmin: m.userId === DEMO_USER_IDS.giovanni,
     };
     try {
       window.localStorage.setItem(SESSION_KEY, JSON.stringify(this.session));
@@ -1133,6 +1142,145 @@ export class FixtureDataSource implements DataSource {
     });
   }
 
+  // ------------------------------------------------------------ agenzie (super admin, solo dati di servizio)
+  private requireAdmin(): Session {
+    const me = this.me();
+    if (me.userId !== DEMO_USER_IDS.giovanni)
+      throw new DataError('forbidden', 'Solo il gestore della piattaforma può farlo.');
+    return me;
+  }
+  private agencies(): AgencySummary[] {
+    if (!this.agencyList) {
+      const nowIso = new Date().toISOString();
+      this.agencyList = F.workspaces.map((w) => {
+        const s = this.ws(w.id);
+        return {
+          id: w.id,
+          slug: w.slug,
+          name: w.name,
+          status: 'active' as const,
+          createdAt: w.createdAt,
+          suspendedAt: null,
+          suspendedReason: null,
+          members: s.members.length,
+          clients: s.clients.length,
+          pendingInvites: 0,
+          capoEmails: s.members.filter((m) => m.role === 'capo').map((m) => m.email),
+          lastSignInAt: nowIso,
+          lastActivityAt: nowIso,
+          devicesOnline: 1,
+          iAmMember: s.members.some((m) => m.userId === DEMO_USER_IDS.giovanni),
+        };
+      });
+    }
+    return this.agencyList;
+  }
+  private audit(
+    action: PlatformAuditEntry['action'],
+    a: AgencySummary,
+    extra: Partial<PlatformAuditEntry> = {},
+  ) {
+    this.agencyAudit.unshift({
+      id: uuid(),
+      at: new Date().toISOString(),
+      action,
+      actorUserId: this.me().userId,
+      workspaceId: a.id,
+      workspaceName: a.name,
+      targetEmail: null,
+      detail: {},
+      ...extra,
+    });
+  }
+  private agencyOf(id: Id): AgencySummary {
+    const a = this.agencies().find((x) => x.id === id);
+    if (!a) throw new DataError('not_found', 'Agenzia non trovata.');
+    return a;
+  }
+  async listAgencies(): Promise<AgencySummary[]> {
+    this.requireAdmin();
+    await this.io('agencies');
+    return this.agencies().map((a) => ({ ...a }));
+  }
+  async createAgency(input: NewAgencyInput): Promise<NewAgencyResult> {
+    this.requireAdmin();
+    const name = input.name.trim();
+    if (!name || name.length > 80) throw new DataError('invalid', 'Il nome va da 1 a 80 caratteri.');
+    const slug = (
+      input.slug?.trim() ||
+      name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+    ).slice(0, 40);
+    if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug))
+      throw new DataError('invalid', 'Indirizzo non valido: solo lettere minuscole, numeri e trattini.');
+    if (this.agencies().some((a) => a.slug === slug))
+      throw new DataError('conflict', `Esiste già un'agenzia con l'indirizzo ${slug}.`);
+    const email = input.capoEmail?.trim().toLowerCase() ?? '';
+    if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))
+      throw new DataError('invalid', 'L’email del Capo non è valida.');
+    const mine = !email;
+    const a: AgencySummary = {
+      id: uuid(),
+      slug,
+      name,
+      status: 'active',
+      createdAt: new Date().toISOString(),
+      suspendedAt: null,
+      suspendedReason: null,
+      members: mine ? 1 : 0,
+      clients: 0,
+      pendingInvites: mine ? 0 : 1,
+      capoEmails: mine ? [this.me().email] : [],
+      lastSignInAt: null,
+      lastActivityAt: new Date().toISOString(),
+      devicesOnline: 0,
+      iAmMember: mine,
+    };
+    this.agencies().push(a);
+    this.audit('workspace.created', a, { detail: { slug, name } });
+    if (!mine) this.audit('capo.invited', a, { targetEmail: email });
+    return {
+      agency: { id: a.id, slug, name },
+      invite: mine
+        ? null
+        : {
+            email,
+            emailSent: false,
+            text: `Ciao! Ti ho creato l'agenzia "${name}" su HQ Lab e ti ho invitato come Capo.\nApri l'app ed entra con questo indirizzo email (${email}): troverai la tua agenzia già pronta.`,
+          },
+    };
+  }
+  async setAgencyStatus(ws: Id, status: 'active' | 'suspended', reason: string | null): Promise<void> {
+    this.requireAdmin();
+    const a = this.agencyOf(ws);
+    a.status = status;
+    a.suspendedAt = status === 'suspended' ? new Date().toISOString() : null;
+    a.suspendedReason = status === 'suspended' ? reason?.trim() || null : null;
+    this.audit(status === 'suspended' ? 'workspace.suspended' : 'workspace.reactivated', a, {
+      detail: { reason: a.suspendedReason },
+    });
+  }
+  async joinAgency(ws: Id, role: MemberRole): Promise<void> {
+    this.requireAdmin();
+    const a = this.agencyOf(ws);
+    if (!a.iAmMember) a.members += 1;
+    a.iAmMember = true;
+    this.audit('workspace.joined', a, { detail: { role } });
+  }
+  async leaveAgency(ws: Id): Promise<void> {
+    this.requireAdmin();
+    const a = this.agencyOf(ws);
+    if (a.iAmMember) a.members -= 1;
+    a.iAmMember = false;
+    this.audit('workspace.left', a);
+  }
+  async listPlatformAudit(): Promise<PlatformAuditEntry[]> {
+    this.requireAdmin();
+    this.agencies();
+    return this.agencyAudit.map((e) => ({ ...e }));
+  }
   async getMyRole(ws: Id): Promise<MemberRole> {
     return this.roleIn(this.ws(ws));
   }

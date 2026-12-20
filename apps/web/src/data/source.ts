@@ -15,6 +15,7 @@ import type {
   WorkspaceSettings,
 } from '@hq/core/browser';
 import type {
+  AgencySummary,
   AgentDetail,
   CaveSnapshot,
   ChatChannelView,
@@ -31,8 +32,11 @@ import type {
   DraftView,
   Id,
   LearningSnapshot,
+  NewAgencyInput,
+  NewAgencyResult,
   Order,
   OrderReply,
+  PlatformAuditEntry,
   RunEvent,
   RunView,
   Session,
@@ -92,6 +96,16 @@ export interface DataSource {
   listMemberships(): Promise<WorkspaceMembership[]>;
   /** Le mie agenzie sospese, con il motivo (non compaiono in `listMemberships`). */
   listSuspendedAgencies(): Promise<SuspendedAgency[]>;
+
+  // Agenzie: solo il super admin di piattaforma (`Session.platformAdmin`); dati di servizio, mai dati di lavoro
+  listAgencies(): Promise<AgencySummary[]>;
+  /** Senza `capoEmail` l'agenzia è sua (ne diventa Capo); con l'email crea l'agenzia e invita il primo Capo. */
+  createAgency(input: NewAgencyInput): Promise<NewAgencyResult>;
+  setAgencyStatus(workspaceId: Id, status: 'active' | 'suspended', reason: string | null): Promise<void>;
+  /** Entra come membro esplicito (assistenza): resta nel registro e nel feed dell'agenzia. */
+  joinAgency(workspaceId: Id, role: MemberRole): Promise<void>;
+  leaveAgency(workspaceId: Id): Promise<void>;
+  listPlatformAudit(): Promise<PlatformAuditEntry[]>;
 
   // Tempo reale
   subscribe(workspaceId: Id, topic: Topic, listener: () => void): Unsubscribe;

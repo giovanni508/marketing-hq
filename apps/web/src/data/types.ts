@@ -558,3 +558,68 @@ export interface DictationInput {
   mimeType: string;
   seconds: number;
 }
+
+// ---- Agenzie (super admin di piattaforma, docs/PRODUZIONE.md §8) ----
+
+/** Una riga dell'elenco del super admin: SOLO dati di servizio, mai dati di lavoro (decisione 234). */
+export interface AgencySummary {
+  id: Id;
+  slug: string;
+  name: string;
+  status: 'active' | 'suspended';
+  createdAt: string;
+  suspendedAt: string | null;
+  suspendedReason: string | null;
+  members: number;
+  clients: number;
+  pendingInvites: number;
+  capoEmails: string[];
+  lastSignInAt: string | null;
+  lastActivityAt: string | null;
+  devicesOnline: number;
+  /** Il super admin è già membro (è entrato per assistenza, o l'ha creata per sé). */
+  iAmMember: boolean;
+}
+
+export interface NewAgencyInput {
+  name: string;
+  /** Indirizzo (minuscole, numeri, trattini); se manca si ricava dal nome. */
+  slug?: string;
+  /** Vuota o assente = l'agenzia è del super admin, che ne diventa Capo; con un'email si invita il primo Capo. */
+  capoEmail?: string;
+  capoName?: string;
+}
+
+export interface NewAgencyResult {
+  agency: { id: Id; slug: string; name: string };
+  /** Presente solo se si è invitato un Capo: testo pronto da copiare e se l'email è partita da sola. */
+  invite: { email: string; text: string; emailSent: boolean } | null;
+}
+
+export type PlatformAuditAction =
+  | 'workspace.created'
+  | 'workspace.suspended'
+  | 'workspace.reactivated'
+  | 'workspace.joined'
+  | 'workspace.left'
+  | 'capo.invited';
+
+export interface PlatformAuditEntry {
+  id: Id;
+  at: string;
+  action: PlatformAuditAction;
+  actorUserId: Id | null;
+  /** Nome dell'agenzia (se esiste ancora). */
+  workspaceName: string | null;
+  workspaceId: Id | null;
+  targetEmail: string | null;
+  detail: Record<string, unknown>;
+}
+
+/** Un'agenzia di cui sono membro ma sospesa: la scelta del workspace spiega perché non c'è. */
+export interface SuspendedAgency {
+  id: Id;
+  name: string;
+  suspendedAt: string | null;
+  reason: string | null;
+}

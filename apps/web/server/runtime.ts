@@ -54,6 +54,7 @@ import {
 import { transcriberFromEnv } from '@hq/runtime/whisper';
 import type { Topic } from '../src/data/source.ts';
 import { DataError } from '../src/data/types.ts';
+import { appUrlFromEnv } from './app-url.ts';
 import { type DictationRuntime, sweepDictations } from './dictation.ts';
 import { createFakeResponder, imageEstimate, videoEstimate } from './fake-claude.ts';
 import { Hub } from './hub.ts';
@@ -834,9 +835,7 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
   return rt;
 }
 
-/** `HQ_APP_URL`; vuoto o spazi (come lascia `.env.example` copiato) = il default locale. */
-export const appUrlFromEnv = (env: Record<string, string | undefined>): string =>
-  env.HQ_APP_URL?.trim() || 'http://localhost:3100';
+export { appUrlFromEnv };
 
 /**
  * Trascrittore dei vocali. Con il bot vero il default è `off`: il finto restituisce testo inventato e farebbe partire
