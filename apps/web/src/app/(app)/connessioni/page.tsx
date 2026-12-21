@@ -43,7 +43,7 @@ const GROUPS: { key: ConnectorView['ownership']; title: string; text: string }[]
   {
     key: 'personal',
     title: 'Personali',
-    text: 'Ognuno entra con il proprio login: valgono i permessi che hai già in Claude, Drive, Meta Business Manager e GHL.',
+    text: 'Ognuno entra con il proprio login e usa i propri crediti: valgono i permessi che hai già in Claude, Drive, Meta Business Manager e GHL, e il tuo account di ElevenLabs, MuAPI e Higgsfield.',
   },
   {
     key: 'agency',
@@ -107,7 +107,8 @@ function ServicesView() {
           <p className="max-w-[70ch] text-sm text-text-dim">
             Lo stato di ogni servizio, controllato all&apos;avvio, ogni 15 minuti e prima di ogni run.
           </p>
-          {GROUPS.map((g) => (
+          {/* un gruppo senza servizi non si mostra (oggi nessun servizio è dell'agenzia: decisione 410) */}
+          {GROUPS.filter((g) => list.some((c) => c.ownership === g.key)).map((g) => (
             <section key={g.key} aria-labelledby={`g-${g.key}`}>
               <h2 id={`g-${g.key}`} className="font-display text-xl">
                 {g.title}

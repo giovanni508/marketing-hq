@@ -28,10 +28,11 @@ describe('registro connettori', () => {
     );
   });
 
-  it("Higgsfield, MuAPI ed ElevenLabs sono account dell'agenzia; Meta, GHL e Drive personali", () => {
+  it('Higgsfield, MuAPI ed ElevenLabs sono personali come Meta, GHL e Drive: ognuno i suoi crediti (decisione 410)', () => {
     const own = (id: string) => CONNECTOR_REGISTRY.find((c) => c.id === id)?.ownership;
-    for (const id of ['higgsfield', 'muapi', 'elevenlabs']) expect(own(id)).toBe('agency');
-    for (const id of ['meta-ads', 'ghl', 'google-drive', 'claude']) expect(own(id)).toBe('personal');
+    for (const id of ['higgsfield', 'muapi', 'elevenlabs', 'meta-ads', 'ghl', 'google-drive', 'claude'])
+      expect(own(id)).toBe('personal');
+    expect(CONNECTOR_REGISTRY.filter((c) => c.ownership === 'agency')).toEqual([]);
   });
 
   it('ogni connettore citato da catalogo agenti e automazioni esiste nel registro', () => {

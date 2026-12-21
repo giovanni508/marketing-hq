@@ -336,7 +336,7 @@ export interface SpendPolicyInput {
   unverified?: boolean;
   /** Tetto mensile del workspace: è il vincolo (default 0 € = ogni spesa chiede conferma). */
   workspaceCapEur: number;
-  /** Speso nel mese (fuso di Roma) da tutte le persone sull'account dell'agenzia. */
+  /** Speso nel mese (fuso di Roma) da tutte le persone del workspace, ognuna con il suo account (decisione 410). */
   spentThisMonthEur: number;
   /** Sotto-tetto facoltativo del cliente: null = vale solo quello del workspace. */
   clientCapEur?: number | null;
@@ -599,7 +599,7 @@ export interface CollaborationRepository {
 export interface CostRepository {
   record(input: Omit<CostEntry, 'id' | 'createdAt'>): Promise<CostEntry>;
   /**
-   * Somma del mese (tutte le persone, account dell'agenzia inclusi). `timeZone` decide i confini del mese
+   * Somma del mese (tutte le persone, ognuna con il suo account). `timeZone` decide i confini del mese
    * (default Europe/Rome): va passato lo stesso fuso con cui si è calcolato `month`.
    */
   monthTotalEur(

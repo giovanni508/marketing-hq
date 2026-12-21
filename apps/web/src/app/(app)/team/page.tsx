@@ -514,11 +514,6 @@ function Settings({ t }: { t: TeamSnapshot }) {
   const [briefing, setBriefing] = useState(s.briefingTime);
   const [replies, setReplies] = useState(s.chatAgentReplies);
   const [mailbox, setMailbox] = useState(s.mailboxOwnerUserId ?? '');
-  const [accounts, setAccounts] = useState<Record<string, string>>(() =>
-    Object.fromEntries(
-      ['muapi', 'higgsfield', 'elevenlabs'].map((k) => [k, s.expectedAgencyAccounts[k]?.label ?? '']),
-    ),
-  );
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   useEffect(() => setCap(String(s.monthlySpendCapEur)), [s.monthlySpendCapEur]);
@@ -538,11 +533,6 @@ function Settings({ t }: { t: TeamSnapshot }) {
         briefingTime: briefing,
         chatAgentReplies: replies,
         mailboxOwnerUserId: mailbox || null,
-        expectedAgencyAccounts: Object.fromEntries(
-          Object.entries(accounts)
-            .filter(([, v]) => v.trim())
-            .map(([k, v]) => [k, { label: v.trim() }]),
-        ),
       });
       toast('Impostazioni salvate.', 'ok');
     } catch (err) {
@@ -551,14 +541,9 @@ function Settings({ t }: { t: TeamSnapshot }) {
       setBusy(false);
     }
   }
-  const names: Record<string, string> = {
-    muapi: 'MuAPI',
-    higgsfield: 'Higgsfield',
-    elevenlabs: 'ElevenLabs',
-  };
   return (
     <Panel>
-      <PanelHeader title="Spesa, account e computer" />
+      <PanelHeader title="Spesa e computer" />
       <form
         noValidate
         className="flex flex-col gap-4 p-4"
@@ -589,27 +574,6 @@ function Settings({ t }: { t: TeamSnapshot }) {
             />
           )}
         </Field>
-        <fieldset className="flex flex-col gap-3">
-          <legend className="mb-1 text-xs font-medium text-text-dim">
-            Account d&rsquo;agenzia attesi (nome o email)
-          </legend>
-          {Object.keys(accounts).map((k) => (
-            <Field key={k} label={names[k] ?? k}>
-              {({ id }) => (
-                <Input
-                  id={id}
-                  value={accounts[k] ?? ''}
-                  placeholder="Non impostato"
-                  disabled={!t.canManage}
-                  onChange={(e) => setAccounts((a) => ({ ...a, [k]: e.target.value }))}
-                />
-              )}
-            </Field>
-          ))}
-          <p className="text-xs text-text-faint">
-            Se una persona collega un account diverso, la spia in Connessioni diventa gialla.
-          </p>
-        </fieldset>
         <Field
           label="Computer preferito per i job programmati"
           hint="Se è spento, li prende il primo computer del team con l'app aperta."

@@ -196,7 +196,7 @@
     "id": "elevenlabs",
     "name": "ElevenLabs",
     "service": "ElevenLabs",
-    "ownership": "agency",
+    "ownership": "personal",
     "mcp": {
       "serverNames": ["elevenlabs", "ElevenLabs"],
       "readTools": [],
@@ -231,7 +231,7 @@
     "id": "muapi",
     "name": "MuAPI",
     "service": "MuAPI",
-    "ownership": "agency",
+    "ownership": "personal",
     "mcp": {
       "serverNames": ["muapi"],
       "readTools": [],
@@ -245,7 +245,7 @@
     "id": "higgsfield",
     "name": "Higgsfield",
     "service": "Higgsfield",
-    "ownership": "agency",
+    "ownership": "personal",
     "mcp": {
       "serverNames": ["higgsfield", "Higgsfield", "hf"],
       "readTools": [],

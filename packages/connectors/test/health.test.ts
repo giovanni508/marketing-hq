@@ -142,9 +142,10 @@ describe('HealthChecker', () => {
     expect(light('hq-memory')?.light).toBe('green');
     expect(light('ghl')?.light).toBe('green');
     expect(light('meta-ads')).toMatchObject({ light: 'yellow', reason: 'needs_auth' });
+    // Higgsfield è personale (decisione 410): l'account di chi lo collega va bene anche se c'è un "atteso" vecchio
     expect(light('higgsfield')).toMatchObject({
-      light: 'yellow',
-      reason: 'account_mismatch',
+      light: 'green',
+      reason: 'ok',
       accountLabel: 'giovanni@gmail.com',
     });
     expect(light('elevenlabs')?.light).toBe('green');
@@ -243,7 +244,14 @@ describe('HealthChecker', () => {
 
 describe('controllo prima di ogni run', () => {
   it('blocca se manca un connettore obbligatorio o va riautenticato; avvisa sui gialli non bloccanti', async () => {
-    const { checker } = setup();
+    // Higgsfield lento = giallo non bloccante (prima era l'account diverso, ma ora è personale: decisione 410)
+    const { checker } = setup({
+      probe: async (spec) => ({
+        ok: true,
+        latencyMs: spec.id === 'higgsfield' ? 60_000 : 120,
+        account: null,
+      }),
+    });
     const v = await checkBeforeRun(checker, ctx, {
       required: ['ghl', 'meta-ads'],
       optional: ['higgsfield', 'muapi'],

@@ -742,7 +742,6 @@ export class BackendService {
     const out: Record<string, Light> = {};
     for (const meta of CONNECTOR_META) {
       if (meta.ownership === 'app' || meta.id === 'claude') out[meta.id] = 'green';
-      else if (meta.id === 'higgsfield') out[meta.id] = 'grey';
       else out[meta.id] = statuses.find((s) => s.connectorId === meta.id)?.light ?? 'grey';
     }
     return out;
@@ -1713,7 +1712,10 @@ export class BackendService {
     const mine = all.filter((s) => s.userId === this.userId);
     const lights = this.lights(mine);
     const st = mine.find((s) => s.connectorId === id);
-    const expected = settings.expectedAgencyAccounts[id]?.label ?? null;
+    // l'account atteso conta solo per i servizi dell'agenzia (oggi nessuno: ElevenLabs, MuAPI e Higgsfield sono
+    // personali dalla decisione 410, ognuno con i suoi crediti)
+    const expected =
+      meta.ownership === 'agency' ? (settings.expectedAgencyAccounts[id]?.label ?? null) : null;
     const accountLabel = st?.accountLabel ?? null;
     const light = lights[id] ?? 'grey';
     const mismatch = !!expected && !!accountLabel && accountLabel !== expected;
@@ -2873,7 +2875,8 @@ export class BackendService {
 
   async listSkills(ws: Id): Promise<SkillsSnapshot> {
     const c = await this.ctx(ws);
-    // cosa dichiarano i manifest: skill e connettori. Sono gli unici nomi che un collega vede dei computer altrui
+    // cosa dichiarano i manifest: skill e connettori. Dei computer altrui un collega vede tutte le skill (decisione
+    // 430) e, dei connettori, solo questi
     const usedBy: Record<string, string[]> = {};
     const wanted = new Set<string>();
     for (const entry of AGENT_CATALOG) {
@@ -2888,7 +2891,7 @@ export class BackendService {
         wanted.add(mcp);
     }
     // riga completa: la legge solo il proprietario del computer e il Capo (RLS, decisione 319); per gli altri,
-    // la RPC `device_inventory_overview` dà solo ciò che i manifest dichiarano e il NUMERO del resto
+    // la RPC `device_inventory_overview` dà tutte le skill, i connettori che i manifest dichiarano e il NUMERO del resto
     const [devices, inventories, overview] = await Promise.all([
       this.devices(ws),
       this.store.inventory.list(ws),

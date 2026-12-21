@@ -528,7 +528,7 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
       draftId: draft.id,
       clientId: draft.clientId,
       userId: draft.decidedBy,
-      accountLabel: 'Account agenzia (simulato)',
+      accountLabel: 'Account personale (simulato)',
       confirmedBy: draft.decidedBy,
       mode: 'confirm',
     });
@@ -587,7 +587,7 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
       draftId: draft.id,
       clientId: draft.clientId,
       userId: draft.decidedBy,
-      accountLabel: 'Account agenzia (simulato)',
+      accountLabel: 'Account personale (simulato)',
       confirmedBy: draft.decidedBy,
       mode: 'confirm',
     });

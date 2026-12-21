@@ -116,7 +116,7 @@ describe('revisione di produzione (livello server, simulazione)', () => {
     expect(list.map((c) => c.name)).not.toContain('Furto');
   });
 
-  it('Skill: il computer di un collega lo vede per intero solo il Capo; gli altri solo skill dei manifest e "altri N"', async () => {
+  it('Skill: il computer di un collega lo vede per intero solo il Capo; gli altri tutte le skill (decisione 430) e "altri N" per plugin e connettori', async () => {
     await rt.userStore(U.socio).inventory.report({
       deviceId: PC_SOCIO,
       claudeVersion: '2.1.332',
@@ -139,18 +139,18 @@ describe('revisione di produzione (livello server, simulazione)', () => {
       expect(v?.inventory?.skills.map((x) => x.name).sort()).toEqual(['ghl-builder', 'skill-privata']);
       expect(v?.inventory?.plugins).toHaveLength(1);
     }
-    // Operatore e Viewer: solo ciò che i manifest dichiarano, con il numero del resto
+    // Operatore e Viewer: tutte le skill; dei connettori solo quelli dei manifest; plugin e versione nascosti
     for (const id of [U.operatore, U.ospite]) {
       const v = await viewOf(as(id));
       const names = v?.inventory?.skills.map((x) => x.name) ?? [];
-      expect(names).not.toContain('skill-privata');
+      expect(names.sort()).toEqual(['ghl-builder', 'skill-privata']);
       expect(v?.inventory?.plugins).toEqual([]);
       expect(v?.inventory?.claudeVersion).toBeNull();
       expect(v?.inventory?.mcpServers.map((m) => m.name)).not.toContain('mcp-personale');
       expect(v?.hidden?.plugins).toBe(1);
-      expect(v?.hidden?.skills).toBeGreaterThanOrEqual(1);
+      expect(v?.hidden?.skills).toBe(0);
       expect(v?.hidden?.mcpServers).toBeGreaterThanOrEqual(1);
-      expect(JSON.stringify(v)).not.toMatch(/privat|personale/);
+      expect(JSON.stringify(v)).not.toMatch(/plugin-privato|mcp-personale|2\.1\.332/);
     }
     // un estraneo all'agenzia: nulla
     expect((await rejects(call(evil, 'listSkills', SP))).code).toBe('forbidden');

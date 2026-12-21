@@ -236,15 +236,17 @@ function StepMcp({
     <div className="flex flex-col gap-5">
       <h2 className="font-display text-xl">Connettori MCP</h2>
       <div>
-        <p className="mb-2 text-sm font-semibold">Personali: entri con il tuo login</p>
+        <p className="mb-2 text-sm font-semibold">Personali: entri con il tuo login e usi i tuoi crediti</p>
         <ul className="flex flex-col gap-2">{mine.map(row)}</ul>
       </div>
-      <div>
-        <p className="mb-2 text-sm font-semibold">
-          Dell&rsquo;agenzia: lo stesso account per tutto il workspace
-        </p>
-        <ul className="flex flex-col gap-2">{agency.map(row)}</ul>
-      </div>
+      {agency.length > 0 ? (
+        <div>
+          <p className="mb-2 text-sm font-semibold">
+            Dell&rsquo;agenzia: lo stesso account per tutto il workspace
+          </p>
+          <ul className="flex flex-col gap-2">{agency.map(row)}</ul>
+        </div>
+      ) : null}
     </div>
   );
 }

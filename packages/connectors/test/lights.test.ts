@@ -9,6 +9,8 @@ import {
 } from '../src/index.ts';
 
 const spec = (id: string) => getConnector(id) as NonNullable<ReturnType<typeof getConnector>>;
+/** Lo stesso connettore come se fosse dell'agenzia: oggi nessuno lo è (decisione 410), il controllo resta generico. */
+const agencySpec = (id: string) => ({ ...spec(id), ownership: 'agency' as const });
 const srv = (line: string) => parseMcpListLine(line);
 const OK = srv('claude.ai hf: https://x - ✔ Connected');
 const expected = { label: 'Sales Process', email: 'agenzia@salesprocess.it' };
@@ -68,14 +70,26 @@ describe('spie dei connettori', () => {
     ).toBe('green');
   });
 
-  describe("servizi dell'agenzia (Higgsfield, MuAPI, ElevenLabs)", () => {
+  it("Higgsfield, MuAPI ed ElevenLabs sono personali: l'account di chi li collega va bene, qualunque sia", () => {
+    for (const id of ['higgsfield', 'muapi', 'elevenlabs']) {
+      const r = evaluateConnector(
+        spec(id),
+        { server: OK, probe: { ok: true, latencyMs: 200, account: 'giovanni@gmail.com' } },
+        { expectedAccount: expected },
+      );
+      expect(r).toMatchObject({ light: 'green', reason: 'ok', accountLabel: 'giovanni@gmail.com' });
+      expect(r.detail).not.toContain('non verificabile');
+    }
+  });
+
+  describe("servizi dell'agenzia (controllo generico, oggi nessun connettore lo è)", () => {
     const base = (account: string | null): ConnectorObservation => ({
       server: OK,
       probe: { ok: true, latencyMs: 200, account },
     });
 
     it('account diverso da quello atteso = giallo, con i due nomi nel messaggio, non bloccante', () => {
-      const r = evaluateConnector(spec('higgsfield'), base('giovanni@gmail.com'), {
+      const r = evaluateConnector(agencySpec('higgsfield'), base('giovanni@gmail.com'), {
         expectedAccount: expected,
       });
       expect(r).toMatchObject({
@@ -90,11 +104,12 @@ describe('spie dei connettori', () => {
 
     it('account atteso (per nome o e-mail, senza badare alle maiuscole) = verde', () => {
       expect(
-        evaluateConnector(spec('higgsfield'), base('sales process'), { expectedAccount: expected }).light,
+        evaluateConnector(agencySpec('higgsfield'), base('sales process'), { expectedAccount: expected })
+          .light,
       ).toBe('green');
       expect(
         evaluateConnector(
-          spec('elevenlabs'),
+          agencySpec('elevenlabs'),
           {
             server: srv('ElevenLabs: https://x - ✔ Connected'),
             probe: { ok: true, latencyMs: 1, account: 'AGENZIA@salesprocess.it' },
@@ -105,8 +120,8 @@ describe('spie dei connettori', () => {
     });
 
     it('nessun account atteso impostato: nessun controllo; account non rilevabile: verde ma annotato', () => {
-      expect(evaluateConnector(spec('higgsfield'), base('chiunque')).light).toBe('green');
-      const r = evaluateConnector(spec('higgsfield'), base(null), { expectedAccount: expected });
+      expect(evaluateConnector(agencySpec('higgsfield'), base('chiunque')).light).toBe('green');
+      const r = evaluateConnector(agencySpec('higgsfield'), base(null), { expectedAccount: expected });
       expect(r.light).toBe('green');
       expect(r.detail).toContain('non verificabile');
     });
@@ -126,7 +141,7 @@ describe('spie dei connettori', () => {
     it("la mancata riautenticazione ha la precedenza sull'account", () => {
       expect(
         evaluateConnector(
-          spec('muapi'),
+          agencySpec('muapi'),
           { server: srv('muapi: https://x - ! Needs authentication'), probe: null },
           { expectedAccount: expected },
         ).reason,

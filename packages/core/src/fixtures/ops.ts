@@ -133,7 +133,7 @@ export const connectorStatuses = (
     ['ghl', 'green', 'Location demo', 420, null],
     ['meta-ads', 'green', 'Business Manager demo', 380, null],
     ['elevenlabs', 'grey', null, null, 'Non collegato'],
-    ['muapi', 'green', 'Account agenzia', 210, null],
+    ['muapi', 'green', 'Account di Giovanni', 210, null],
     ['hq-memory', 'green', null, 12, null],
   ] as const
 ).map(([connectorId, light, accountLabel, latencyMs, detail]) =>

@@ -78,8 +78,9 @@ export function buildSkillItems(snap: SkillsSnapshot): SkillItem[] {
       if (!c.inventory) return { ...base, state: 'unknown', inRuns: null };
       const s = c.inventory.skills.find((x) => x.name === name);
       if (!s) {
-        // Vista ridotta: del computer si vedono solo le skill degli agenti, il resto non si può dire.
-        const state = c.hidden && usedBy.length === 0 ? 'unknown' : 'missing';
+        // Vista ridotta con skill nascoste (app su un database senza la migrazione della decisione 430): del computer
+        // si vedono solo le skill degli agenti, il resto non si può dire. Con l'elenco intero, assente = manca.
+        const state = c.hidden && c.hidden.skills > 0 && usedBy.length === 0 ? 'unknown' : 'missing';
         return { ...base, state, inRuns: null };
       }
       description ??= s.description;

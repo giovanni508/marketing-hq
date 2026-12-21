@@ -631,7 +631,7 @@ describe('inventario dei computer: riga completa a proprietario e Capo', () => {
     ],
   };
 
-  it('lo leggono il proprietario e il Capo; gli altri solo skill e connettori dei manifest, con il numero del resto', async () => {
+  it('lo leggono il proprietario e il Capo; gli altri tutte le skill (decisione 430), i connettori dei manifest e il numero del resto', async () => {
     await manager().inventory.report(inventory);
     expect((await manager().inventory.list(SP)).map((i) => i.deviceId)).toEqual([PC_SOCIO]);
     expect((await capo().inventory.list(SP)).map((i) => i.deviceId)).toEqual([PC_SOCIO]);
@@ -646,12 +646,15 @@ describe('inventario dei computer: riga completa a proprietario e Capo', () => {
         plugins_other: number;
       }>(uid, `select * from public.device_inventory_overview($1, $2)`, [SP, ['ghl-builder', 'ghl']]);
       expect(row?.device_id).toBe(PC_SOCIO);
-      expect(row?.skills.map((s) => s.name)).toEqual(['ghl-builder']);
-      expect(row?.skills_other).toBe(1);
+      // le skill si elencano tutte, con descrizione breve, origine e stato (mai i contenuti)
+      expect(row?.skills.map((s) => s.name)).toEqual(['ghl-builder', 'skill-di-michele']);
+      expect(row?.skills[1]).toMatchObject({ description: 'Roba sua', origin: 'user', enabled: true });
+      expect(row?.skills_other).toBe(0);
+      // plugin, server MCP non dichiarati e versione di Claude Code restano nascosti
       expect(row?.mcp_servers.map((s) => s.name)).toEqual(['ghl']);
       expect(row?.mcp_other).toBe(1);
       expect(row?.plugins_other).toBe(1);
-      expect(JSON.stringify(row)).not.toMatch(/di-michele|personale|2\.1\.332/);
+      expect(JSON.stringify(row)).not.toMatch(/plugin-personale|server-mcp-personale|2\.1\.332/);
     }
     // un estraneo all'agenzia non ottiene nulla
     expect(

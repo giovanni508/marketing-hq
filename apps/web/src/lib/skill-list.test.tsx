@@ -101,6 +101,19 @@ describe('elenco skill: righe', () => {
     const it2 = buildSkillItems({ ...hid, usedBy: { 'ghl-builder': ['Kai'], altra: [] } });
     expect(it2.find((s) => s.name === 'altra')?.computers[0]?.state).toBe('unknown');
   });
+  it('elenco intero (decisione 430): nessuna skill nascosta, quindi una skill assente manca davvero', () => {
+    const full: SkillsSnapshot = {
+      ...snap,
+      computers: [
+        {
+          ...(snap.computers[1] as SkillsSnapshot['computers'][0]),
+          hidden: { skills: 0, plugins: 2, mcpServers: 1 },
+        },
+      ],
+      usedBy: { 'ghl-builder': ['Kai'], altra: [] },
+    };
+    expect(buildSkillItems(full).find((s) => s.name === 'altra')?.computers[0]?.state).toBe('missing');
+  });
 });
 
 describe('elenco skill: filtri e ordine', () => {

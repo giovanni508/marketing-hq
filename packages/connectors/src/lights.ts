@@ -77,7 +77,7 @@ export interface EvaluateOptions {
 /**
  * Spia di un connettore:
  * - verde: funziona;
- * - giallo: da riautenticare, lento, oppure (servizi dell'agenzia) account diverso da quello atteso;
+ * - giallo: da riautenticare, lento, oppure (servizi dell'agenzia: oggi nessuno, decisione 410) account diverso da quello atteso;
  * - rosso: in errore;
  * - grigio: non collegato.
  */

@@ -3,8 +3,9 @@ import { ConnectorLight, Id, IsoDateTime, Slug } from './common.ts';
 
 /**
  * Chi collega il servizio:
- * - personal: ognuno il proprio account (Claude, Meta Ads, GHL, Google Drive);
- * - agency: un unico account dell'agenzia per workspace (Higgsfield, MuAPI, ElevenLabs);
+ * - personal: ognuno il proprio account e i propri crediti (Claude, Meta Ads, GHL, Google Drive, e dalla decisione 410
+ *   anche Higgsfield, MuAPI ed ElevenLabs);
+ * - agency: un unico account dell'agenzia per workspace, con l'account atteso impostato dal Capo (oggi nessuno);
  * - app: infrastruttura dell'app (Supabase, hq-memory).
  */
 export const ConnectorOwnership = z.enum(['personal', 'agency', 'app']);

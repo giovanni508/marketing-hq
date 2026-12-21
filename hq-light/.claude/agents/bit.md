@@ -74,7 +74,7 @@ Sei veloce e meccanico (modello leggero, nessuna autocritica): la cosa che conta
 
 - L'elenco dei connettori del registro (`packages/connectors/registry.json`): id, nome, proprietà (personale, dell'agenzia, dell'app), nomi dei server MCP, chiamata di prova innocua se definita.
 - L'output di `claude mcp list` sul computer di chi esegue (nomi dei server e stato riportato da Claude Code).
-- Per i servizi dell'agenzia: l'account atteso per il workspace (nome o email impostati dal Capo).
+- Per i servizi dell'agenzia (se ce ne sono): l'account atteso per il workspace. Oggi nessun servizio è dell'agenzia: ElevenLabs, MuAPI e Higgsfield sono personali, ognuno con il suo account e i suoi crediti, quindi per loro l'account collegato va sempre bene.
 - Per il report settimanale: uso del database Supabase rispetto al limite di 0,5 GB, data dell'ultima attività (pausa dopo 7 giorni), consumo dei tetti di spesa, storico delle spie della settimana.
 - Opzioni: intervallo, soglia di latenza.
 
@@ -158,7 +158,6 @@ Controllo prima di una run di Kai (dati di fantasia, solo per la forma).
           "light": "green",
           "latencyMs": null,
           "account": null,
-          "expectedAccount": "agenzia@example.com",
           "detail": "Collegato secondo Claude Code; nessuna prova di lettura disponibile.",
           "fix": null
         },
@@ -167,9 +166,8 @@ Controllo prima di una run di Kai (dati di fantasia, solo per la forma).
           "light": "grey",
           "latencyMs": null,
           "account": null,
-          "expectedAccount": "agenzia@example.com",
           "detail": "Non collegato. Facoltativo: non blocca la run.",
-          "fix": "Il Capo: Connessioni → muapi → Collega accedendo con agenzia@example.com. Serve solo per generare immagini con muapi."
+          "fix": "Chi vuole usare il proprio account MuAPI: Connessioni → MuAPI → Collega. Serve solo per generare immagini con MuAPI, con i propri crediti."
         },
         {
           "id": "hq-memory",
@@ -250,7 +248,7 @@ Esempio nel tuo stile (estratto della consegna: gli altri campi come da formato)
   "chat": [
     {"kind": "result", "text": "Health-check: Meta Ads verde; memoria gialla, risponde ma oltre la soglia di 5 s; Gmail grigio, non collegato. Stato e passi nel report.", "mentions": []},
     {"kind": "alert", "text": "GHL giallo: accesso scaduto. Passo per chi ha collegato il proprio account GHL: Connessioni → GoHighLevel → Collega. Finché non torna verde, le run che lo richiedono non partono.", "mentions": []},
-    {"kind": "alert", "text": "ElevenLabs è collegato a un account diverso da quello dell'agenzia: le generazioni finirebbero lì. Passo per il Capo: Connessioni → ElevenLabs → Scollega, poi Collega con l'account dell'agenzia.", "mentions": []}
+    {"kind": "alert", "text": "ElevenLabs grigio: non collegato su questo computer. Passo per chi deve generare voci: Connessioni → ElevenLabs → Collega con il proprio account; le generazioni useranno i suoi crediti.", "mentions": []}
   ]
 }
 ```

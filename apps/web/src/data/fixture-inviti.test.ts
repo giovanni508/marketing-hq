@@ -40,7 +40,7 @@ describe('inviti nella demo', { timeout: 60_000 }, () => {
     expect((await ds.listMemberships()).map((m) => m.workspace.id)).toEqual([SP]);
   });
 
-  it('Skill: il computer di un collega lo vede per intero solo il Capo (come in produzione)', async () => {
+  it('Skill: il computer di un collega lo vede per intero solo il Capo; le skill le vedono tutti (decisione 430)', async () => {
     const ds = new FixtureDataSource();
     await ds.signIn({ method: 'google', email: 'giovanni@example.com' });
     const capoView = await ds.listSkills(SP);
@@ -52,7 +52,9 @@ describe('inviti nella demo', { timeout: 60_000 }, () => {
     for (const c of others) {
       expect(c.hidden).not.toBeNull();
       expect(c.inventory?.plugins).toEqual([]);
-      expect(c.inventory?.skills.map((s) => s.name)).toEqual(['ghl-builder']);
+      expect(c.inventory?.claudeVersion).toBeNull();
+      expect(c.hidden?.skills).toBe(0);
+      expect(c.inventory?.skills.map((s) => s.name)).toEqual(['ghl-builder', 'frontend-design', 'pdf']);
     }
   });
 });

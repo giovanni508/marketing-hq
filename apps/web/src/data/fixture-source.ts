@@ -599,7 +599,7 @@ function buildSalesProcess(): WsState {
       costEstimatedEur: eur,
       costActualEur: eur,
       userId,
-      accountLabel: 'Account agenzia',
+      accountLabel: 'Account personale',
       confirmedBy: U.giovanni,
       createdAt: ts(NOW0 + hoursAgo * 3_600_000),
     })),
@@ -2868,7 +2868,8 @@ export class FixtureDataSource implements DataSource {
     const lights = this.connectorLights();
     const me = this.me().userId;
     const st = me === U.giovanni ? F.connectorStatuses.find((c) => c.connectorId === id) : undefined;
-    const expected = ws.settings.expectedAgencyAccounts[id]?.label ?? null;
+    const expected =
+      meta.ownership === 'agency' ? (ws.settings.expectedAgencyAccounts[id]?.label ?? null) : null;
     const accountLabel =
       (id === 'claude' ? this.claudeLabels.get(me) : undefined) ?? st?.accountLabel ?? null;
     const light = lights[id] ?? 'grey';
@@ -3912,19 +3913,18 @@ export class FixtureDataSource implements DataSource {
     }));
     const giovanni = AGENT_CATALOG.find((a) => a.slug === 'giovanni')?.name ?? 'Giovanni';
     const usedBy = { 'ghl-builder': [giovanni] };
-    // come in produzione (decisione 319): il computer di un collega lo vede per intero solo il Capo; gli altri solo
-    // ciò che i manifest dichiarano (skill `ghl-builder`, connettore `ghl`) e il numero del resto
+    // come in produzione (decisioni 319 e 430): il computer di un collega lo vede per intero solo il Capo; gli altri
+    // vedono tutte le skill, i connettori che i manifest dichiarano (`ghl`) e il numero del resto
     for (const c of computers) {
       const inv = c.inventory;
       if (!inv || seeAll || c.userId === meId) continue;
-      const skills = inv.skills.filter((s) => s.name in usedBy);
       const mcpServers = inv.mcpServers.filter((m) => m.connectorId === 'ghl');
       c.hidden = {
-        skills: inv.skills.length - skills.length,
+        skills: 0,
         plugins: inv.plugins.length,
         mcpServers: inv.mcpServers.length - mcpServers.length,
       };
-      c.inventory = { ...inv, claudeVersion: null, skills, plugins: [], mcpServers };
+      c.inventory = { ...inv, claudeVersion: null, plugins: [], mcpServers };
     }
     const missing = computers.some(
       (c) => c.online && c.inventory?.skills.some((s) => s.name === 'ghl-builder' && s.enabled),
