@@ -171,23 +171,11 @@ In alternativa, Giovanni rifà il comando Collega Claude.
 
 ## 7. Lavoro in corso al momento del passaggio
 
-**Ramo `feat/account-claude`:** un subagente l'ha avviato da `main` `8138e8c`, probabilmente nel worktree `.claude/worktrees/agent-ab89716f2191b0142`. Obiettivo: fare tutto dall'app, senza terminale.
-- l'account Claude di ogni PC visibile in Collega Claude, Connessioni e nell'icona;
-- il pulsante "Cambia account Claude" (`claude auth logout` + `claude auth login` sul PC, link e campo per il codice nell'app);
-- il pulsante "Autorizza" sui connettori gialli (indirizzo `https://claude.ai/api/organizations/<orgId>/mcp/start-auth/<id>?product_surface=cli`);
-- la spia di Memoria HQ corretta;
-- migrazioni da `20261220002500` e decisioni 401-408.
+**Ramo `feat/account-claude`** (su GitHub; worktree locale `.claude/worktrees/agent-ab89716f2191b0142`): **interrotto a metà, NON unito, NON applicato**. Obiettivo: fare tutto dall'app, senza terminale — account Claude di ogni PC visibile (Collega Claude, Connessioni, icona), pulsante "Cambia account Claude" (`claude auth logout` + `claude auth login` sul PC, link e campo per il codice nell'app), "Autorizza" sui connettori gialli (indirizzo `https://claude.ai/api/organizations/<orgId>/mcp/start-auth/<id>?product_surface=cli`), spia di Memoria HQ corretta; decisioni 401-408.
+- `0dabdd5` **parte computer e database, finita con i suoi test**: `packages/connectors` (`claude-auth`, `mcp-auth.ts`, `memory-probe.ts`), `packages/runtime/src/computer` (`claude-account.ts`, `claude-health.ts`, `account-state.ts`, modifiche a `computer.ts`/`service.ts`), `packages/db/src/store/claude-login.ts`, migrazione **`supabase/migrations/20261220002500_account_claude.sql`** (NON ancora applicata su Supabase), decisioni 401-408.
+- `c39a071` **parte app a metà** (salvata così com'era quando la sessione è stata fermata): `apps/web/server/{rpc-args,runtime,service,sim-inventory,sim-claude-login,account-claude.test}.ts`, `apps/web/src/data/{source,types,backend-source,fixture-source}.ts`, `apps/web/src/lib/account-claude.ts`, `packages/core/src/fixtures/ops.ts`, `packages/runtime/package.json`. Mancano di sicuro le pagine (`/collega-claude`, `/connessioni`), la voce nell'icona `scripts/windows/hq-tray.ps1` (UTF-8 con BOM) e la verifica completa.
 
-**Cosa fare con questo ramo**
-- Se è finito, cioè c'è un commit sul ramo:
-  1. controlla il diff;
-  2. unisci in `review/produzione`;
-  3. fai i controlli del §3;
-  4. applica le migrazioni (§4);
-  5. fai il push;
-  6. aggiorna il PC (§5);
-  7. avvisa Giovanni.
-- Se non c'è niente o è a metà: rifallo partendo da questa descrizione.
+**Cosa fare:** riparti da questo ramo (`git switch feat/account-claude`), leggi le decisioni 401-408 nel suo `docs/DECISIONI.md`, completa la parte app e l'icona, fai TUTTI i controlli del §3 (anche il parser di PowerShell sull'icona e sullo script generato), poi: merge in `review/produzione` → `pnpm db:bundle --da 20261220002500` e applicazione su Supabase (§4) → push → aggiornamento del PC (§5) → avvisa Giovanni. Non unirlo così com'è.
 
 ## 8. Da fare e da provare dal vivo (in ordine di utilità)
 
