@@ -35,7 +35,18 @@ import {
  */
 const ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
 
-const openUrl = (url: string) => openSystemUrl(url);
+/**
+ * Apre la pagina di Google nel browser predefinito e stampa anche l'indirizzo: se il browser predefinito è un profilo
+ * Chrome con un altro account, la persona copia l'indirizzo nel profilo giusto (il ritorno è su 127.0.0.1, vale da
+ * qualunque browser di questo PC). L'indirizzo non contiene segreti: state e PKCE challenge sono pubblici.
+ */
+const openUrl = (url: string) => {
+  out(
+    "Se si è aperto il Chrome con l'account sbagliato, chiudi quella scheda e incolla questo indirizzo nel Chrome giusto (entro 5 minuti):",
+  );
+  out(url);
+  return openSystemUrl(url);
+};
 
 /**
  * Codice di uscita quando l'account collegato non è membro di nessuna agenzia attiva (di solito: nel browser era
