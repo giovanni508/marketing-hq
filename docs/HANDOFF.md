@@ -83,7 +83,7 @@ pnpm --filter @hq/web build
 
 **Supabase**
 - Progetto "HQ Lab", ref **`ddupjwtqjybrwoytrfcv`**, eu-north-1, piano Free.
-- **47 migrazioni** applicate, fino a `20261220002400_rileva_account.sql`.
+- **48 migrazioni** applicate, fino a `20261220002500_account_claude.sql` (applicata da Giovanni il 2026-12-21 incollando il file nell'editor SQL; verificata dalla sessione temporanea via REST con la chiave pubblica: 3 tabelle e 6 RPC presenti, anon respinto).
 - **Come applicare quelle nuove**:
   1. Lancia `pnpm db:bundle --da <prima versione nuova>`: produce `supabase/dist/schema.sql` con solo le nuove.
   2. Applicale con l'editor SQL di Supabase dal browser. Il file è troppo grande per digitarlo: nella pagina aggiungi via JS un `<input type=file>`, caricaci il file con lo strumento di upload e copia il testo nell'editor Monaco (`monaco.editor.getEditors()[0].getModel().setValue(...)`).
@@ -171,11 +171,7 @@ In alternativa, Giovanni rifà il comando Collega Claude.
 
 ## 7. Lavoro in corso (aggiornato dalla sessione temporanea, vedi §9)
 
-**Ramo `feat/account-claude`: FINITO e controllato, NON ancora unito in `review/produzione` né online.** Worktree `.claude/worktrees/agent-ab89716f2191b0142` (risulta "locked" dalla sessione originale: è normale). Commit da `8138e8c`: `0dabdd5` (motore), `c39a071` (app a metà, salvata quando Giovanni ha premuto Stop), `8ffff3c` (correzione: login senza logout prima), `8dcd877` (pagine e icona), `0c47a3b` (decisioni 401-408, formattazione, test RLS), `82f57cd` (merge di `review/produzione` per avere questo file) e il commit di questo file.
-- Decisioni **401-408** in `DECISIONI.md`.
-- Controlli §3 passati il 2026-12-21: typecheck 14/14, lint "Found 2 infos", test tutti verdi (history-import e un test web vanno in timeout solo a PC carico: da soli passano), build ok.
-- **Migrazione `20261220002500_account_claude.sql` NON ancora applicata su Supabase**: la sessione temporanea non ha Claude in Chrome. File pronto: `C:\Users\UTENTE\Desktop\migrazione-account-claude.sql` (= `pnpm db:bundle --da 20261220002500`; è in una transazione e registra la versione in `supabase_migrations.schema_migrations`).
-- Passi che restano, in ordine: 1) applicare la migrazione (§4) e verificare (`select count(*) from supabase_migrations.schema_migrations` → 48; tabelle `claude_login_sessions`, `claude_login_codes`, `connector_auth_links` con RLS; RPC `enqueue_claude_account_switch`); 2) unire in `review/produzione`, `git branch -f main HEAD`, push di main e review/produzione; 3) aggiornare il PC (§5); 4) provare dal vivo (decisione 408).
+**Ramo `feat/account-claude`: UNITO in `review/produzione` (`5afa564`) e portato online il 2026-12-21.** Decisioni **401-408**. Migrazione `20261220002500` applicata (48 in totale). Controlli §3 verdi. Resta: aggiornare il PC di Giovanni (§5) e provare dal vivo (decisione 408: `claude auth login` da collegato, `claude mcp get` con l'id `mcpsrv_…`, Autorizza, spia di Memoria HQ verde, riga nell'icona).
 
 **Ramo `feat/ux-feedback` (in corso, subagente in background della sessione temporanea):** richiesta di Giovanni del 2026-12-21: «interazioni molto più chiare, sembra che le cose si blocchino». Contenuto: invio ottimistico in chat e "sta scrivendo" ben visibile, processi attivi per ogni cliente, stato "in corso" sui pulsanti. Parte da `main`, decisioni da **411**, non tocca i file del ramo account-claude, non fa merge né push. Quando finisce va rivisto, controllato (§3) e unito **dopo** `feat/account-claude`.
 
@@ -203,4 +199,4 @@ Una sessione di Claude Code (in VS Code) ha sostituito per qualche ora quella or
 | 2026-12-21 13:20 | Completate pagine (Collega Claude, Connessioni), «Autorizza», icona (riga account + «Cambia account Claude…»), test | `8dcd877` | — |
 | 2026-12-21 13:22 | Avviato subagente UX su `feat/ux-feedback` (richiesta di Giovanni) | — | in corso |
 | 2026-12-21 13:24 | Decisioni 401-408, controlli §3 verdi, file della migrazione sul Desktop | `0c47a3b` | migrazione da applicare (senza Chrome qui), poi merge e push |
-
+| 2026-12-21 13:40 | Giovanni ha applicato la migrazione `20261220002500` (48 in totale); verificata via REST. Unito `feat/account-claude` in `review/produzione`, controllo segreti 0, push di main e review/produzione | `5afa564` | aggiornare il PC, provare dal vivo |
