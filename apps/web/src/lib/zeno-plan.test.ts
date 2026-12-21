@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { isZenoPlan, launchGate, planSteps, stepInstructions } from './zeno-plan';
+import type { PlanRunView } from '../data/types.ts';
+import {
+  isZenoPlan,
+  launchGate,
+  planStatusLine,
+  planSteps,
+  planStepTitle,
+  stepInstructions,
+} from './zeno-plan';
 
 const step = (n: number, agente: string, automationId: string, extra: Record<string, unknown> = {}) => ({
   n,
@@ -76,5 +84,41 @@ describe('piano di Zeno: quando si lancia', () => {
     expect(launchGate('approved', 'viewer').ok).toBe(false);
     for (const st of ['approved', 'edited', 'executed'] as const)
       expect(launchGate(st, 'operatore').ok).toBe(true);
+  });
+});
+
+describe('piano di Zeno in sequenza: come si legge lo stato', () => {
+  const st = (n: number, state: PlanRunView['steps'][number]['state'], pending = 0) => ({
+    position: n - 1,
+    n,
+    agentSlug: 'bruce-wayne',
+    automationId: 'bruce-wayne.analisi-gap-opportunita',
+    title: `Teo: passo ${n}`,
+    state,
+    reason: null,
+    launchable: true,
+    liveId: null,
+    drafts: Array.from({ length: pending }, (_, i) => ({
+      id: `d${n}${i}`,
+      title: 'Bozza',
+      status: 'pending' as const,
+    })),
+  });
+  it('in corso dice a che passo è; finito conta le bozze da approvare; fallito dice perché', () => {
+    expect(planStatusLine({ status: 'running', error: null, steps: [st(1, 'done'), st(2, 'running')] })).toBe(
+      'Il piano è in corso: ora tocca al passo 2.',
+    );
+    expect(
+      planStatusLine({ status: 'awaiting_approval', error: null, steps: [st(1, 'awaiting_approval', 2)] }),
+    ).toBe('Piano finito: 2 bozze aspettano la tua approvazione.');
+    expect(planStatusLine({ status: 'done', error: null, steps: [st(1, 'done')] })).toBe(
+      'Piano finito: niente da approvare.',
+    );
+    expect(planStatusLine({ status: 'failed', error: 'Passo 1 non riuscito: Meta giù', steps: [] })).toBe(
+      'Passo 1 non riuscito: Meta giù',
+    );
+  });
+  it('il titolo di un passo è eroe e automazione', () => {
+    expect(planStepTitle({ hero: 'Teo', automationName: 'Analisi dei gap' })).toBe('Teo: Analisi dei gap');
   });
 });

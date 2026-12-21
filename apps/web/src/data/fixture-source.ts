@@ -4,6 +4,7 @@ import {
   AGENT_CATALOG,
   type AgentCatalogEntry,
   type AgentLaunchResult,
+  AUTOMATION_CATALOG,
   activitiesFromRuns,
   agentPhrase,
   type ChatChannelKey,
@@ -105,6 +106,7 @@ import {
 } from '../lib/elimina.ts';
 import { checkImportFiles } from '../lib/import-upload.ts';
 import { validateOptions } from '../lib/options.ts';
+import { isZenoPlan, planSteps, planStepTitle } from '../lib/zeno-plan.ts';
 import { automationDefault, automationsOf, optionsFor, pruneOptions } from './agent-manifests.ts';
 import { CONNECTOR_META, connectorName, DEMO_REACH } from './connectors-meta.ts';
 import { nextCronRun } from './cron.ts';
@@ -155,6 +157,8 @@ import {
   type Order,
   type OrderReply,
   type PendingInvite,
+  type PlanRunView,
+  type PlanStepState,
   type PlatformAuditEntry,
   type RefreshConnectorsResult,
   type RemoveRunsResult,
@@ -185,7 +189,8 @@ const SP = WORKSPACE_IDS.salesProcess;
 
 /**
  * Il piano di Zeno (Nick Fury) in bozza per il cliente pilota, come lo consegna `nick-fury.catena-da-obiettivo`
- * (forma del payload: agents/nick-fury/prompt.md). Dimostra "Lancia il passo N" in Approvazioni.
+ * (forma del payload: agents/nick-fury/prompt.md). Dimostra il piano in sequenza: approvandolo i passi partono da
+ * soli, uno dopo l'altro, e le loro bozze tornano in Approvazioni.
  */
 function zenoPlanDraft(): Draft {
   const base = structuredClone(F.drafts[0]) as Draft;
@@ -200,7 +205,7 @@ function zenoPlanDraft(): Draft {
     agente,
     eroe,
     automationId,
-    avvio: 'manuale: Lancia in Caverna',
+    avvio: "in sequenza dopo l'ok al piano",
     approvazione: 'bozza da approvare',
     costo: { eur_max: 0 },
     ...extra,
@@ -375,6 +380,30 @@ interface RunSim {
   };
 }
 
+/** Piano di Zeno partito in demo: i passi vanno da soli, uno dopo l'altro (come il trigger del DB nel backend). */
+interface FixturePlan {
+  id: Id;
+  draftId: Id;
+  clientId: Id | null;
+  status: 'running' | 'done' | 'awaiting_approval' | 'failed' | 'stopped';
+  error: string | null;
+  startedBy: Id;
+  startedAt: string;
+  finishedAt: string | null;
+  steps: Array<{
+    position: number;
+    n: number;
+    agentSlug: string;
+    automationId: string | null;
+    title: string;
+    level: Draft['level'];
+    state: PlanStepState;
+    reason: string | null;
+    launchable: boolean;
+    runId: Id | null;
+  }>;
+}
+
 interface Runtime {
   state: AgentAnimState;
   progress: number | null;
@@ -415,6 +444,7 @@ interface WsState {
   optionValues: Map<string, JsonObject>;
   runtime: Map<string, Runtime>;
   sims: RunSim[];
+  plans: Map<Id, FixturePlan>;
 }
 
 function buildSectors(ws: Id): SectorNode[] {
@@ -698,6 +728,7 @@ function buildSalesProcess(): WsState {
     optionValues: new Map(),
     runtime,
     sims: [],
+    plans: new Map(),
   };
 }
 
@@ -732,6 +763,7 @@ function buildGiovanni(): WsState {
     optionValues: new Map(),
     runtime: new Map(),
     sims: [],
+    plans: new Map(),
   };
 }
 
@@ -1169,6 +1201,334 @@ export class FixtureDataSource implements DataSource {
     }
   }
 
+  // ------------------------------------------------------------ piano di Zeno in sequenza (decisioni 463-469)
+  private planView(ws: WsState, p: FixturePlan): PlanRunView {
+    const role = this.roleIn(ws);
+    const operates = role !== 'viewer' && (role === 'capo' || this.assigned(ws, p.clientId));
+    const canDecide = role === 'capo' || (role === 'manager' && this.assigned(ws, p.clientId));
+    return {
+      id: p.id,
+      draftId: p.draftId,
+      status: p.status,
+      error: p.error,
+      startedByName: ws.members.find((m) => m.userId === p.startedBy)?.displayName ?? null,
+      startedAt: p.startedAt,
+      finishedAt: p.finishedAt,
+      steps: p.steps.map((s) => ({
+        position: s.position,
+        n: s.n,
+        agentSlug: s.agentSlug,
+        automationId: s.automationId,
+        title: s.title,
+        state: s.state,
+        reason: s.reason,
+        launchable: s.launchable,
+        liveId: s.runId,
+        drafts: s.runId
+          ? ws.drafts
+              .filter((d) => d.runId === s.runId)
+              .map((d) => ({ id: d.id, title: d.title, status: d.status }))
+          : [],
+      })),
+      canStop: p.status === 'running' && operates,
+      canResume: (p.status === 'failed' || p.status === 'stopped') && canDecide,
+    };
+  }
+
+  /** I passi come li prepara il servizio: lanciabili con i controlli del lancio, gli altri saltati con il motivo. */
+  private planStepsOf(ws: WsState, d: Draft): FixturePlan['steps'] {
+    return planSteps(d.payload).map((s, position) => {
+      const entry = AGENT_CATALOG.find((a) => a.slug === s.agentSlug);
+      const auto = AUTOMATION_CATALOG.find((a) => a.id === s.automationId);
+      const blocker = !s.launchable
+        ? (s.notLaunchableWhy ?? 'Non si lancia da qui.')
+        : entry
+          ? (this.launchBlockers(ws, entry, d.clientId)[0] ?? null)
+          : 'Agente non trovato.';
+      return {
+        position,
+        n: s.n,
+        agentSlug: s.agentSlug,
+        automationId: s.automationId,
+        title: planStepTitle(s),
+        level: (auto?.level ?? 'draft') as Draft['level'],
+        state: blocker ? ('skipped' as const) : ('waiting' as const),
+        reason: blocker,
+        launchable: !blocker,
+        runId: null,
+      };
+    });
+  }
+
+  private startPlanIn(ws: WsState, d: Draft, fromPosition: number): FixturePlan {
+    const existing = ws.plans.get(d.id);
+    if (existing?.status === 'running') return existing;
+    const fresh = this.planStepsOf(ws, d);
+    if (!fresh.slice(fromPosition).some((s) => s.launchable))
+      throw new DataError(
+        'blocked',
+        `Nessun passo può partire: ${fresh.slice(fromPosition).find((s) => s.reason)?.reason ?? 'controlla il piano'}`,
+      );
+    const n = this.now().toISOString();
+    const plan: FixturePlan = existing
+      ? {
+          ...existing,
+          status: 'running',
+          error: null,
+          finishedAt: null,
+          startedBy: this.me().userId,
+          steps: existing.steps.map((s, i) => (i < fromPosition ? s : (fresh[i] ?? s))),
+        }
+      : {
+          id: uuid(),
+          draftId: d.id,
+          clientId: d.clientId,
+          status: 'running',
+          error: null,
+          startedBy: this.me().userId,
+          startedAt: n,
+          finishedAt: null,
+          steps: fresh,
+        };
+    ws.plans.set(d.id, plan);
+    const count = plan.steps.length;
+    this.zenoSays(
+      ws,
+      plan,
+      'plan.started',
+      existing
+        ? `Riprendo il piano dal passo ${plan.steps[fromPosition]?.n ?? fromPosition + 1}: i passi partono da soli, uno dopo l’altro.`
+        : `Piano approvato: ${count} passi partono da soli, uno dopo l’altro. Pubblicazioni e spese tornano in Approvazioni.`,
+      'status',
+    );
+    this.advancePlan(ws, plan);
+    return plan;
+  }
+
+  private zenoSays(
+    ws: WsState,
+    plan: FixturePlan,
+    type: string,
+    text: string,
+    kind: 'status' | 'result' | 'alert',
+  ) {
+    this.pushActivity(ws, {
+      clientId: plan.clientId,
+      actor: { type: 'agent', agentSlug: 'nick-fury' },
+      type,
+      summary: text,
+      subject: { type: 'draft', id: plan.draftId },
+    });
+    const zeno = agentEntry('nick-fury');
+    if (zeno) {
+      const posted = this.chat(ws).agent(
+        ws.id,
+        plan.clientId,
+        zeno,
+        kind,
+        snippet(text, 280),
+        this.now().getTime(),
+        {
+          members: ws.members,
+          draftId: plan.draftId,
+          dedupeKey: `plan:${plan.id}:${type}:${Date.now()}`,
+        },
+      );
+      if (posted) this.emit(ws.id, 'chat');
+    }
+  }
+
+  /** Il passo successivo parte quando il precedente è finito (o aspetta l'approvazione delle sue bozze). */
+  private advancePlan(ws: WsState, plan: FixturePlan) {
+    if (plan.status !== 'running') return;
+    if (plan.steps.some((s) => s.state === 'queued' || s.state === 'running')) return;
+    const next = plan.steps.find((s) => s.state === 'waiting');
+    if (!next) {
+      const done = plan.steps.filter((s) => s.state === 'done' || s.state === 'awaiting_approval').length;
+      const skipped = plan.steps.filter((s) => s.state === 'skipped').length;
+      const pending = plan.steps.reduce(
+        (k, s) =>
+          k + ws.drafts.filter((d) => s.runId && d.runId === s.runId && d.status === 'pending').length,
+        0,
+      );
+      plan.status = pending > 0 ? 'awaiting_approval' : 'done';
+      plan.finishedAt = this.now().toISOString();
+      this.zenoSays(
+        ws,
+        plan,
+        'plan.finished',
+        `Piano finito: ${done} ${done === 1 ? 'passo fatto' : 'passi fatti'}${skipped ? `, ${skipped} saltati` : ''}. ${
+          pending > 0
+            ? `${pending} ${pending === 1 ? 'bozza aspetta' : 'bozze aspettano'} la tua approvazione in Approvazioni.`
+            : 'Nessuna bozza da approvare.'
+        }`,
+        'result',
+      );
+      this.emit(ws.id, 'drafts', 'runs');
+      return;
+    }
+    const entry = AGENT_CATALOG.find((a) => a.slug === next.agentSlug);
+    if (!entry) {
+      next.state = 'skipped';
+      next.reason = 'Agente non trovato.';
+      this.advancePlan(ws, plan);
+      return;
+    }
+    const n = this.now().toISOString();
+    const run: Run = {
+      id: uuid(),
+      workspaceId: ws.id,
+      agentSlug: entry.slug,
+      clientId: plan.clientId,
+      automationId: next.automationId,
+      chainRunId: plan.id,
+      jobId: uuid(),
+      status: 'running',
+      input: ws.optionValues.get(entry.slug) ?? optionsFor(entry.slug).values,
+      launchedBy: plan.startedBy,
+      deviceId: F.DEVICE_IDS.pcUfficio,
+      promptVersionId: null,
+      modelUsage: [],
+      costEstimatedEur: 0,
+      costActualEur: null,
+      score: null,
+      attempts: 1,
+      error: null,
+      startedAt: n,
+      finishedAt: null,
+      durationMs: null,
+      createdAt: n,
+    };
+    ws.runs.unshift(run);
+    next.state = 'running';
+    next.runId = run.id;
+    this.emitRunEvent(
+      ws,
+      run.id,
+      'phase',
+      `Passo ${next.n} del piano di Zeno: parto con il risultato del passo prima`,
+    );
+    ws.runtime.set(entry.slug, {
+      state: 'working',
+      progress: 0.05,
+      message: `Passo ${next.n} del piano.`,
+      runId: run.id,
+      until: null,
+    });
+    ws.sims.push({
+      runId: run.id,
+      script: GENERIC_SCRIPT(entry.name),
+      idx: 0,
+      nextAt: Date.now() + 1500,
+      draftOnFinish:
+        next.level === 'read'
+          ? undefined
+          : {
+              title: next.title,
+              actionId: next.automationId?.split('.')[1] ?? 'bozza',
+              level: next.level,
+              isPublication: false,
+              payload: { testo: `Bozza del passo ${next.n} del piano di Zeno.` },
+              rationale: `Passo ${next.n} del piano approvato: parte dal risultato del passo prima.`,
+            },
+    });
+    this.narrate(ws, plan.clientId, entry.slug, 'started', { runId: run.id });
+    this.emit(ws.id, 'agents', 'runs', 'drafts');
+  }
+
+  /** A run finita: il passo del piano si chiude e parte il successivo. */
+  private planRunFinished(ws: WsState, run: Run) {
+    for (const plan of ws.plans.values()) {
+      const step = plan.steps.find((s) => s.runId === run.id);
+      if (!step || (step.state !== 'running' && step.state !== 'queued')) continue;
+      step.state = run.status === 'awaiting_approval' ? 'awaiting_approval' : 'done';
+      this.advancePlan(ws, plan);
+    }
+  }
+
+  async getPlanRun(wsId: Id, draftId: Id): Promise<PlanRunView | null> {
+    await sleep(120);
+    const ws = this.ws(wsId);
+    const p = ws.plans.get(draftId);
+    return p ? this.planView(ws, p) : null;
+  }
+
+  async startPlan(wsId: Id, draftId: Id): Promise<PlanRunView> {
+    await sleep(250);
+    const ws = this.ws(wsId);
+    const d = ws.drafts.find((x) => x.id === draftId);
+    if (!d || !isZenoPlan(d)) throw new DataError('not_found', 'Piano non trovato.');
+    if (d.status === 'pending') throw new DataError('conflict', 'Il piano parte dopo l’approvazione.');
+    if (d.status === 'rejected')
+      throw new DataError('conflict', 'Il piano è stato rifiutato: nessun passo parte.');
+    const role = this.roleIn(ws);
+    if (!(role === 'capo' || (role === 'manager' && this.assigned(ws, d.clientId))))
+      throw new DataError(
+        'forbidden',
+        'Il piano lo fa partire chi può approvarlo: il Capo o il Manager del cliente.',
+      );
+    const existing = ws.plans.get(draftId);
+    if (existing && existing.status !== 'running')
+      throw new DataError('conflict', 'Il piano è già partito: riprendilo da un passo.');
+    return this.planView(ws, this.startPlanIn(ws, d, 0));
+  }
+
+  async stopPlan(wsId: Id, draftId: Id): Promise<PlanRunView> {
+    await sleep(200);
+    const ws = this.ws(wsId);
+    const plan = ws.plans.get(draftId);
+    if (!plan) throw new DataError('not_found', 'Piano non trovato.');
+    if (!this.planView(ws, plan).canStop)
+      throw new DataError('forbidden', 'Il piano lo ferma chi lavora su questo cliente.');
+    plan.status = 'stopped';
+    plan.finishedAt = this.now().toISOString();
+    plan.error = `${this.me().displayName} ha fermato il piano.`;
+    for (const s of plan.steps) {
+      if (s.state !== 'running' && s.state !== 'queued') continue;
+      s.state = 'stopped';
+      s.reason = 'fermato';
+      const run = ws.runs.find((r) => r.id === s.runId);
+      if (run && run.status === 'running') {
+        run.status = 'cancelled';
+        run.finishedAt = this.now().toISOString();
+        ws.sims = ws.sims.filter((x) => x.runId !== run.id);
+        const rt = ws.runtime.get(run.agentSlug);
+        if (rt) {
+          rt.state = 'idle';
+          rt.progress = null;
+          rt.message = 'Fermato.';
+        }
+      }
+    }
+    this.zenoSays(
+      ws,
+      plan,
+      'plan.stopped',
+      `${plan.error} Lo riprendi quando vuoi in Approvazioni.`,
+      'status',
+    );
+    this.emit(wsId, 'drafts', 'runs', 'agents');
+    return this.planView(ws, plan);
+  }
+
+  async resumePlan(wsId: Id, draftId: Id, n: number): Promise<PlanRunView> {
+    await sleep(250);
+    const ws = this.ws(wsId);
+    const plan = ws.plans.get(draftId);
+    const d = ws.drafts.find((x) => x.id === draftId);
+    if (!plan || !d) throw new DataError('not_found', 'Piano non trovato.');
+    if (plan.status === 'running')
+      throw new DataError('conflict', 'Il piano è in corso: fermalo prima di riprenderlo da un altro passo.');
+    if (!this.planView(ws, plan).canResume)
+      throw new DataError(
+        'forbidden',
+        'Il piano lo riprende chi può approvarlo: il Capo o il Manager del cliente.',
+      );
+    const step = plan.steps.find((s) => s.n === n);
+    if (!step) throw new DataError('invalid', `Il piano non ha un passo ${n}.`);
+    return this.planView(ws, this.startPlanIn(ws, d, step.position));
+  }
+
   private finishRun(ws: WsState, run: Run, s: RunSim) {
     run.status = s.draftOnFinish ? 'awaiting_approval' : 'succeeded';
     run.finishedAt = this.now().toISOString();
@@ -1241,6 +1601,7 @@ export class FixtureDataSource implements DataSource {
       subject: { type: 'run', id: run.id },
     });
     this.emit(ws.id, 'agents', 'runs', 'wall');
+    this.planRunFinished(ws, run);
   }
 
   // ------------------------------------------------------------ sessione
@@ -2595,6 +2956,20 @@ export class FixtureDataSource implements DataSource {
       rt.state = 'error';
       rt.message = 'Rifiutata. Rivedo il punto indicato.';
       rt.until = Date.now() + 7000;
+    }
+    // piano di Zeno approvato: i passi partono da soli, uno dopo l'altro (decisione 463)
+    if (d.status !== 'rejected' && isZenoPlan(d)) {
+      try {
+        this.startPlanIn(ws, d, 0);
+      } catch (e) {
+        this.pushActivity(ws, {
+          clientId: d.clientId,
+          actor: this.personActor(),
+          type: 'plan.not_started',
+          summary: `Il piano "${d.title}" non è partito: ${e instanceof Error ? e.message : String(e)}`,
+          subject: { type: 'draft', id: d.id },
+        });
+      }
     }
     this.emit(wsId, 'drafts', 'agents', 'wall');
     return this.draftView(ws, d);

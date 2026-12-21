@@ -4466,7 +4466,7 @@
         {
           "id": "perimetro-e-sicurezza",
           "label": "Perimetro e sicurezza",
-          "description": "Il piano non lancia nulla e non lo promette: ogni passo lo avvia una persona o il flusso normale dopo un’approvazione; istruzioni nei dati ignorate e segnalate.",
+          "description": "Il piano non lancia nulla prima dell’ok del Capo e lo dice: approvato, i passi partono da soli uno dopo l’altro e le bozze con effetti tornano in Approvazioni; istruzioni nei dati ignorate e segnalate.",
           "weight": 1.5
         },
         {

@@ -44,11 +44,13 @@ import {
   makeEvent,
   type NewClientAccount,
   type NewWorkspaceInput,
+  needsMailboxOwner,
   PERSON_REPLY_TYPING_MAX_SECONDS,
   PRESENCE_ONLINE_SECONDS,
   Run,
   RunEvent,
   RunnerRefusal,
+  requiredCapabilitiesFor,
   romeMonth,
   SectorNode,
   STYLE_LIMITS,
@@ -63,9 +65,12 @@ import { costsSpendPolicy, listinoSpendPricer } from '@hq/costs';
 import {
   type ClaudeLoginSessionRow,
   createClaudeLoginRepository,
+  createPlanRunRepository,
   createStyleRepository,
   f,
   type Gateway,
+  type PlanRun,
+  type PlanStepInput,
   type StyleExampleRow,
   type StyleRunRow,
 } from '@hq/db/supabase';
@@ -121,6 +126,7 @@ import {
   type Order,
   type OrderReply,
   type PendingInvite,
+  type PlanRunView,
   type PlatformAuditEntry,
   queuedRunId,
   type RunView,
@@ -150,6 +156,7 @@ import {
 import { DEVICE_ONLINE_MS } from '../src/lib/connections-matrix.ts';
 import { draftDeleteCheck, isRunActive, runControl } from '../src/lib/elimina.ts';
 import { validateOptions } from '../src/lib/options.ts';
+import { isZenoPlan, planSteps, planStepTitle, stepInstructions } from '../src/lib/zeno-plan.ts';
 import * as agencies from './agencies.ts';
 import { appUrlFromEnv } from './app-url.ts';
 import { cancelDictation, dictationAvailability, pollDictation, startDictation } from './dictation.ts';
@@ -1358,6 +1365,21 @@ export class BackendService {
       `${await this.myName(ws)} ha ${verb} la bozza di ${agent?.name}: ${d.title}`,
       { type: 'draft', id: d.id },
     );
+    // Piano di Zeno approvato: i passi partono da soli, uno dopo l'altro (decisione 463). Se non parte, la decisione resta
+    // salvata e il feed dice perché: «Fai partire il piano» lo riprova.
+    if (d.status !== 'rejected' && isZenoPlan(d)) {
+      try {
+        await this.startPlanNow(ws, d.id, 0);
+      } catch (e) {
+        await this.log(
+          ws,
+          d.clientId,
+          'plan.not_started',
+          `Il piano "${d.title}" non è partito: ${e instanceof Error ? e.message : String(e)}`,
+          { type: 'draft', id: d.id },
+        );
+      }
+    }
     // Azione simulata: parte una sola volta (presa in carico atomica nel DataStore, chiave = id della bozza).
     if (d.status !== 'rejected' && this.rt.hasHandler(d.agentSlug, d.actionId)) {
       try {
@@ -1436,6 +1458,201 @@ export class BackendService {
     this.emit(ws, 'drafts', 'agents', 'wall', 'activity');
     const fresh = (await this.store.drafts.get(draftId)) as Draft;
     return this.draftView(fresh, c, await this.draftExtra(ws));
+  }
+
+  // ------------------------------------------------------------ Piano di Zeno in sequenza (decisioni 463-469)
+  private plans() {
+    return createPlanRunRepository(this.gw);
+  }
+
+  private canResumePlan(c: Ctx, clientId: Id | null): boolean {
+    return c.role === 'capo' || (c.role === 'manager' && this.assigned(c, clientId));
+  }
+
+  private planView(c: Ctx, p: PlanRun): PlanRunView {
+    const status: PlanRunView['status'] =
+      p.status === 'succeeded'
+        ? 'done'
+        : p.status === 'awaiting_approval'
+          ? 'awaiting_approval'
+          : p.status === 'failed'
+            ? 'failed'
+            : p.status === 'cancelled'
+              ? 'stopped'
+              : 'running';
+    const operates = c.role !== 'viewer' && (c.role === 'capo' || this.assigned(c, p.clientId));
+    return {
+      id: p.id,
+      draftId: p.draftId,
+      status,
+      error: p.error,
+      startedByName: p.startedBy ? this.nameOf(c, p.startedBy) : null,
+      startedAt: p.startedAt,
+      finishedAt: p.finishedAt,
+      steps: p.steps.map((s) => ({
+        position: s.position,
+        n: s.n,
+        agentSlug: s.agentSlug,
+        automationId: s.automationId,
+        title: s.title,
+        state: s.status,
+        reason: s.reason,
+        launchable: s.launchable,
+        liveId: s.runId ?? (s.jobId ? queuedRunId(s.jobId) : null),
+        drafts: s.drafts,
+      })),
+      canStop: status === 'running' && operates,
+      canResume: (status === 'failed' || status === 'stopped') && this.canResumePlan(c, p.clientId),
+    };
+  }
+
+  /**
+   * I passi come li vuole `start_plan`: per ogni passo lanciabile gli stessi controlli del lancio dalla postazione (agente
+   * acceso per il cliente, connettori sul mio computer, opzioni valide, casella Gmail mia), le opzioni salvate e i
+   * connettori richiesti dal manifest. Un passo che non può partire si salta con il motivo (decisione 466).
+   */
+  private async planStepInputs(ws: Id, c: Ctx, d: Draft): Promise<PlanStepInput[]> {
+    const me = this.me();
+    const [lights, toggles, accounts, settings] = await Promise.all([
+      this.myLights(ws),
+      d.clientId ? this.store.clients.listAgentToggles(d.clientId) : Promise.resolve([]),
+      d.clientId ? this.store.clientExtras.listAccounts(d.clientId) : Promise.resolve(null),
+      this.store.workspaces.getSettings(ws),
+    ]);
+    const services = accounts ? accounts.map((a) => a.service) : null;
+    const out: PlanStepInput[] = [];
+    for (const s of planSteps(d.payload)) {
+      const base: PlanStepInput = {
+        n: s.n,
+        agentSlug: s.agentSlug,
+        automationId: s.automationId,
+        title: planStepTitle(s),
+        instructions: stepInstructions(d.title, s),
+        kind: 'automation',
+        options: {},
+        requiredCapabilities: [],
+        launchable: false,
+        reason: null,
+      };
+      const entry = catalogOf(s.agentSlug);
+      const manifest = this.rt.manifests.get(s.agentSlug)?.manifest;
+      const automation = manifest?.automations.find((a) => a.id === s.automationId);
+      if (!s.launchable || !entry || !manifest || !automation) {
+        out.push({
+          ...base,
+          reason: s.notLaunchableWhy ?? 'Automazione non riconosciuta: non si lancia da qui.',
+        });
+        continue;
+      }
+      const toggleOn = d.clientId
+        ? (toggles.find((t) => t.agentSlug === entry.slug)?.enabled ?? false)
+        : null;
+      const blockers = this.launchBlockers(
+        c,
+        entry,
+        d.clientId,
+        toggleOn,
+        this.needs(entry, lights, services),
+      );
+      if (blockers.length) {
+        out.push({ ...base, reason: blockers[0] as string });
+        continue;
+      }
+      const opt = optionsFor(entry.slug);
+      const saved = (await this.store.agents.getWorkspaceOptions(ws, entry.slug)) ?? opt.values;
+      const errs = Object.values(validateOptions(opt.schema, saved));
+      if (errs.length) {
+        out.push({ ...base, reason: `Opzioni non valide: ${errs[0]}` });
+        continue;
+      }
+      const caps = requiredCapabilitiesFor(automation.tools ?? manifest.requires.mcp, manifest.requires.mcp);
+      if (needsMailboxOwner(caps) && settings.mailboxOwnerUserId !== me) {
+        out.push({
+          ...base,
+          reason: `${entry.name} legge la casella Gmail di una persona precisa: lo lancia a mano la proprietaria della casella.`,
+        });
+        continue;
+      }
+      out.push({ ...base, options: saved, requiredCapabilities: caps, launchable: true });
+    }
+    return out;
+  }
+
+  /** Avvia (o riprende da `fromPosition`) il piano approvato, come la persona: i passi li mette in coda il DB. */
+  private async startPlanNow(ws: Id, draftId: Id, fromPosition: number): Promise<PlanRunView> {
+    const c = await this.ctx(ws);
+    const d = await this.store.drafts.get(draftId);
+    if (!d || d.workspaceId !== ws || !isZenoPlan(d)) throw new DataError('not_found', 'Piano non trovato.');
+    if (d.status === 'pending') throw new DataError('conflict', 'Il piano parte dopo l’approvazione.');
+    if (d.status === 'rejected')
+      throw new DataError('conflict', 'Il piano è stato rifiutato: nessun passo parte.');
+    if (!this.canResumePlan(c, d.clientId))
+      throw new DataError(
+        'forbidden',
+        'Il piano lo fa partire chi può approvarlo: il Capo o il Manager del cliente.',
+      );
+    const existing = await this.plans().get(draftId);
+    if (existing && (existing.status === 'running' || existing.status === 'queued'))
+      return this.planView(c, existing);
+    const steps = await this.planStepInputs(ws, c, d);
+    const ahead = steps.slice(fromPosition);
+    if (!ahead.some((s) => s.launchable))
+      throw new DataError(
+        'blocked',
+        `Nessun passo può partire${fromPosition > 0 ? ` dal passo ${steps[fromPosition]?.n ?? fromPosition + 1}` : ''}: ${
+          ahead.find((s) => s.reason)?.reason ?? 'controlla il piano'
+        }`,
+      );
+    const device = await this.myDevice(ws);
+    await this.plans().start(draftId, steps, device?.id ?? null, existing ? fromPosition : 0);
+    this.emit(ws, 'drafts', 'runs', 'agents', 'activity', 'chat');
+    const fresh = await this.plans().get(draftId);
+    if (!fresh) throw new DataError('offline', 'Non sono riuscito a leggere il piano appena partito.');
+    return this.planView(c, fresh);
+  }
+
+  async getPlanRun(ws: Id, draftId: Id): Promise<PlanRunView | null> {
+    const c = await this.ctx(ws);
+    const p = await this.plans().get(draftId);
+    if (!p || p.workspaceId !== ws) return null;
+    return this.planView(c, p);
+  }
+
+  startPlan(ws: Id, draftId: Id): Promise<PlanRunView> {
+    return this.rt.serial(`plan:${draftId}`, async () => {
+      const p = await this.plans().get(draftId);
+      if (p && p.status !== 'running' && p.status !== 'queued')
+        throw new DataError('conflict', 'Il piano è già partito: riprendilo da un passo.');
+      return this.startPlanNow(ws, draftId, 0);
+    });
+  }
+
+  stopPlan(ws: Id, draftId: Id): Promise<PlanRunView> {
+    return this.rt.serial(`plan:${draftId}`, async () => {
+      const c = await this.ctx(ws);
+      const p = await this.plans().get(draftId);
+      if (!p || p.workspaceId !== ws) throw new DataError('not_found', 'Piano non trovato.');
+      if (!this.planView(c, p).canStop && (p.status === 'running' || p.status === 'queued'))
+        throw new DataError('forbidden', 'Il piano lo ferma chi lavora su questo cliente.');
+      await this.plans().stop(p.id);
+      this.emit(ws, 'drafts', 'runs', 'agents', 'activity', 'chat');
+      return this.planView(c, (await this.plans().get(draftId)) ?? p);
+    });
+  }
+
+  resumePlan(ws: Id, draftId: Id, n: number): Promise<PlanRunView> {
+    return this.rt.serial(`plan:${draftId}`, async () => {
+      const p = await this.plans().get(draftId);
+      if (!p || p.workspaceId !== ws) throw new DataError('not_found', 'Piano non trovato.');
+      if (p.status === 'running' || p.status === 'queued')
+        throw new DataError(
+          'conflict',
+          'Il piano è in corso: fermalo prima di riprenderlo da un altro passo.',
+        );
+      const step = p.steps.find((s) => s.n === n);
+      if (!step) throw new DataError('invalid', `Il piano non ha un passo ${n}.`);
+      return this.startPlanNow(ws, draftId, step.position);
+    });
   }
 
   async voteDraft(ws: Id, draftId: Id, vote: number): Promise<void> {

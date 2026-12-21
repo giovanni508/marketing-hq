@@ -84,6 +84,8 @@ export interface ComposeParams {
    * della squadra (`RunContext.team`). Senza, niente stato della squadra.
    */
   teamManifests?: readonly AgentManifest[] | null;
+  /** Passo di un piano di Zeno in sequenza (decisione 464): il contesto dice da quale piano arriva la run. */
+  chainRunId?: Id | null;
 }
 
 export interface ComposeDeps {
@@ -253,7 +255,9 @@ export async function composeRunContext(deps: ComposeDeps, params: ComposeParams
       models: manifest.models,
     },
     automationId: params.automation?.id ?? null,
-    trigger: params.automation?.trigger ?? { type: 'manual' },
+    trigger: params.chainRunId
+      ? { type: 'chain', chainRunId: params.chainRunId }
+      : (params.automation?.trigger ?? { type: 'manual' }),
     client,
     playbooks,
     memory,

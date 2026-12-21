@@ -155,6 +155,10 @@ export const RPC_ARGS = {
   listDrafts: z.tuple([Id]),
   decideDraft: z.tuple([Id, Id, DraftDecision]),
   markDraftDone: z.tuple([Id, Id]),
+  getPlanRun: z.tuple([Id, Id]),
+  startPlan: z.tuple([Id, Id]),
+  stopPlan: z.tuple([Id, Id]),
+  resumePlan: z.tuple([Id, Id, z.number().int().min(0).max(99)]),
   voteDraft: z.tuple([Id, Id, z.number().int().min(1).max(5)]),
   lockDraft: z.tuple([Id, Id, z.boolean()]),
   // al massimo 200 bozze e 100 run per chiamata: gli stessi tetti di `delete_drafts` e `hide_runs`
