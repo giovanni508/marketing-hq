@@ -183,9 +183,49 @@ function listArgs(flag: string, items: readonly string[]): string[] {
 }
 
 /**
+ * Lunghezza massima della riga di comando su Windows (`CreateProcess`): oltre, `spawn` fallisce con ENAMETOOLONG.
+ * Gli elenchi degli strumenti di una run arrivano a 50.000-100.000 caratteri (ogni strumento che scrive o spende,
+ * negato con tutti i nomi del suo server): per questo vanno nel file `--settings`, non sulla riga di comando.
+ */
+export const WINDOWS_COMMAND_LINE_MAX = 32_767;
+
+/** Strumenti negati alla run: quelli sempre negati più quelli della richiesta, senza doppioni. */
+function deniedTools(request: ClaudeRunRequest, options: LocalCliExecutorOptions): string[] {
+  return [
+    ...new Set([
+      ...(options.disallowedTools ?? DEFAULT_DISALLOWED_TOOLS),
+      ...(request.disallowedTools ?? []),
+    ]),
+  ];
+}
+
+/**
+ * Impostazioni della run, scritte nel file passato con `--settings`: isolamento dai plugin, guardia delle azioni e
+ * **permessi** (`allow` = strumenti concessi, `deny` = negati). Le regole sono le stesse di `--allowedTools` e
+ * `--disallowedTools`, ma da file la riga di comando resta corta (ENAMETOOLONG su Windows, decisione 445).
+ */
+export function runSettings(
+  request: ClaudeRunRequest,
+  options: LocalCliExecutorOptions = {},
+  isolation: RunIsolation | null = null,
+): Record<string, unknown> {
+  const allow = request.noTools ? [] : [...request.allowedTools];
+  return {
+    ...(isolation ?? {}),
+    ...(request.actionGuard ? actionGuardSettings(request.actionGuard, options.guardCommand) : {}),
+    permissions: { ...(allow.length > 0 ? { allow } : {}), deny: deniedTools(request, options) },
+  };
+}
+
+/** Lunghezza della riga di comando che Windows riceverà (argomenti tra virgolette e separati da spazi). */
+export function commandLineLength(file: string, args: readonly string[]): number {
+  return [file, ...args].reduce((n, a) => n + a.length + 3, 0);
+}
+
+/**
  * File che sostituiscono i flag lunghi: il CLI li legge da disco, la riga di comando resta corta (il limite di
  * Windows è ~32.767 caratteri, ~8.191 con cmd.exe). Verificati con Claude Code 2.1.332: `--append-system-prompt-file`
- * e `--settings <file>` esistono.
+ * e `--settings <file>` esistono. Con `settingsFile` gli elenchi degli strumenti stanno nel file (`runSettings`).
  */
 export interface ClaudeArgFiles {
   systemPromptFile?: string;
@@ -195,9 +235,10 @@ export interface ClaudeArgFiles {
 }
 
 /**
- * Costruisce gli argomenti del CLI. Esportata per i test. Senza `files` il system prompt e le impostazioni
- * sono in linea (solo per i test); `LocalCliExecutor` li passa sempre da file. Il prompt della run non è mai
- * un argomento: va su stdin.
+ * Costruisce gli argomenti del CLI. Esportata per i test. Senza `files` il system prompt, le impostazioni e gli
+ * elenchi degli strumenti sono in linea (solo per i test); `LocalCliExecutor` li passa sempre da file: con
+ * `files.settingsFile` concessi e negati sono in quel file (`runSettings`) e sulla riga restano solo i divieti di
+ * base, corti, come seconda difesa. Il prompt della run non è mai un argomento: va su stdin.
  */
 export function buildClaudeArgs(
   request: ClaudeRunRequest,
@@ -215,12 +256,14 @@ export function buildClaudeArgs(
   // le regole e gli hook di progetto e locali della cartella di lavoro non valgono per le run. Le regole
   // "consenti" personali non aggirano i divieti: deny vince su allow e la guardia nega ogni MCP non concesso.
   args.push('--setting-sources', 'user');
-  if (request.actionGuard || isolation) {
+  const fromFile = files.settingsFile !== undefined;
+  if (files.settingsFile) args.push('--settings', files.settingsFile);
+  else if (request.actionGuard || isolation) {
     const settings = {
       ...(isolation ?? {}),
       ...(request.actionGuard ? actionGuardSettings(request.actionGuard, options.guardCommand) : {}),
     };
-    args.push('--settings', files.settingsFile ?? JSON.stringify(settings));
+    args.push('--settings', JSON.stringify(settings));
   }
   if (files.mcpConfigFile && !request.noTools) args.push('--mcp-config', files.mcpConfigFile);
   if (options.disableSlashCommands !== false) args.push('--disable-slash-commands');
@@ -233,13 +276,12 @@ export function buildClaudeArgs(
   if (request.noTools) {
     // nessuno strumento integrato e nessun server MCP (nessuna `--mcp-config`): restano i divieti e la guardia
     args.push('--tools', '', '--strict-mcp-config');
-  } else if (request.allowedTools.length > 0) args.push(...listArgs('--allowedTools', request.allowedTools));
-  const denied = [
-    ...new Set([
-      ...(options.disallowedTools ?? DEFAULT_DISALLOWED_TOOLS),
-      ...(request.disallowedTools ?? []),
-    ]),
-  ];
+  } else if (!fromFile && request.allowedTools.length > 0)
+    args.push(...listArgs('--allowedTools', request.allowedTools));
+  // da file: sulla riga solo i divieti di base (corti), il resto è in `permissions.deny` del file
+  const denied = fromFile
+    ? [...(options.disallowedTools ?? DEFAULT_DISALLOWED_TOOLS)]
+    : deniedTools(request, options);
   if (denied.length > 0) args.push(...listArgs('--disallowedTools', denied));
   args.push('--no-session-persistence');
   return args;
@@ -414,14 +456,12 @@ export class LocalCliExecutor implements ClaudeExecutor {
         files.systemPromptFile = join(tmp, 'system-prompt.txt');
         writeFileSync(files.systemPromptFile, request.systemPrompt, { encoding: 'utf8', mode: 0o400 });
       }
-      if (request.actionGuard || isolation) {
-        files.settingsFile = join(tmp, 'settings.json');
-        const settings = {
-          ...(isolation ?? {}),
-          ...(request.actionGuard ? actionGuardSettings(request.actionGuard, this.options.guardCommand) : {}),
-        };
-        writeFileSync(files.settingsFile, JSON.stringify(settings), { encoding: 'utf8', mode: 0o400 });
-      }
+      // sempre: dentro ci sono anche gli strumenti concessi e negati (decisione 445)
+      files.settingsFile = join(tmp, 'settings.json');
+      writeFileSync(files.settingsFile, JSON.stringify(runSettings(request, this.options, isolation)), {
+        encoding: 'utf8',
+        mode: 0o400,
+      });
       if (this.options.browserMcp && runHasBrowser(request)) {
         const server = this.options.browserMcp({ dir: tmp, runId: request.meta.runId });
         if (server) {
@@ -438,6 +478,11 @@ export class LocalCliExecutor implements ClaudeExecutor {
       }
       const args = [...this.baseArgs(), ...buildClaudeArgs(request, this.options, isolation, files)];
       const target = resolveSpawnTarget(this.command, args);
+      const length = commandLineLength(target.file, target.args);
+      if (process.platform === 'win32' && length > WINDOWS_COMMAND_LINE_MAX)
+        throw new Error(
+          `comando di Claude Code troppo lungo per Windows (${length} caratteri, massimo ${WINDOWS_COMMAND_LINE_MAX}): run non avviata`,
+        );
       child = spawn(target.file, target.args, {
         cwd: request.cwd,
         env: this.env(),

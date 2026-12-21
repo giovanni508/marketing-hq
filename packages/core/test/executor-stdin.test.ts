@@ -49,6 +49,10 @@ const report = {
   systemPromptLength: spf ? readFileSync(spf, 'utf8').length : 0,
   settingsFile: st,
   settingsOk: st ? Boolean(JSON.parse(readFileSync(st, 'utf8')).hooks) : null,
+  totalArgs: args.reduce((n, a) => n + a.length + 3, 0),
+  hasAllowedFlag: args.includes('--allowedTools'),
+  allowCount: st ? (JSON.parse(readFileSync(st, 'utf8')).permissions?.allow ?? []).length : 0,
+  denyCount: st ? (JSON.parse(readFileSync(st, 'utf8')).permissions?.deny ?? []).length : 0,
 };
 const out = (o) => console.log(JSON.stringify(o));
 out({ type: 'assistant', message: { model: 'm', content: [{ type: 'text', text: JSON.stringify(report) }], usage: { input_tokens: 1, output_tokens: 1 } } });
@@ -91,6 +95,25 @@ describe('LocalCliExecutor: prompt da stdin, flag lunghi da file', () => {
     expect(r.hasInlineSystemPrompt).toBe(false);
     expect(r.systemPromptLength).toBe(150_003);
     expect(r.settingsOk).toBe(true);
+  });
+
+  it('elenchi di strumenti enormi (come quelli veri) vanno nel file delle impostazioni: riga sotto il limite di Windows', async () => {
+    // ENAMETOOLONG (decisione 445): 900 concessi e 1.200 negati da ~45 caratteri = oltre 90.000 caratteri in linea
+    const ex = new LocalCliExecutor(fakeCli(REPORT_SCRIPT));
+    const name = (k: string, i: number) => `mcp__claude_ai_Server_Lungo_${k}__strumento_numero_${i}`;
+    const r = reportOf(
+      await collect(
+        ex.run({
+          ...baseRequest,
+          allowedTools: Array.from({ length: 900 }, (_, i) => name('lettura', i)),
+          disallowedTools: Array.from({ length: 1200 }, (_, i) => name('scrittura', i)),
+        }),
+      ),
+    );
+    expect(r.totalArgs as number).toBeLessThan(4_000);
+    expect(r.hasAllowedFlag).toBe(false);
+    expect(r.allowCount).toBe(900);
+    expect(r.denyCount as number).toBeGreaterThanOrEqual(1200);
   });
 
   it('i file temporanei della run si cancellano a fine run', async () => {
