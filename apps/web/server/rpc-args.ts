@@ -17,6 +17,8 @@ import {
   NewClientAccount,
   NewClientInput,
   NewWorkspaceInput,
+  STYLE_EXAMPLE_KINDS,
+  STYLE_LIMITS,
   TelegramGroupNotify,
   TelegramId,
   TimeOfDay,
@@ -34,6 +36,23 @@ const Name = z.string().min(1).max(120);
 /** Una run vera (uuid) oppure un lancio ancora in coda (`job_<uuid>`). */
 const RunRef = z.union([Id, z.string().regex(/^job_[0-9a-f-]{36}$/i, 'id della run non valido')]);
 const Text = (max: number) => z.string().max(max);
+/** Nuovo esempio di stile (decisione 431): i controlli veri (URL pubblico, tetti) li rifà il DB. */
+const NewStyleExample = z.object({
+  kind: z.enum(STYLE_EXAMPLE_KINDS),
+  title: Text(STYLE_LIMITS.maxTitle).min(1),
+  note: Text(STYLE_LIMITS.maxNote).nullish(),
+  source: z.discriminatedUnion('type', [
+    z.object({ type: z.literal('link'), url: Text(STYLE_LIMITS.maxUrl).min(1) }),
+    z.object({ type: z.literal('testo'), content: Text(STYLE_LIMITS.maxContentChars).min(1) }),
+    z.object({
+      type: z.literal('file'),
+      fileName: Text(200).min(1),
+      mimeType: Text(120),
+      size: z.number().int().min(0).max(STYLE_LIMITS.maxFileBytes),
+      content: Text(STYLE_LIMITS.maxContentChars).nullish(),
+    }),
+  ]),
+});
 
 const SettingsPatch = z
   .object({
@@ -232,6 +251,17 @@ export const RPC_ARGS = {
   cancelImport: z.tuple([Id, Id]),
   purgeImport: z.tuple([Id, Id]),
   listSkills: z.tuple([Id]),
+  // «Stile e lavori già fatti» (decisioni 431-438)
+  getClientStyle: z.tuple([Id, Id]),
+  addStyleExample: z.tuple([Id, Id, NewStyleExample]),
+  uploadStyleFile: z.tuple([
+    Id,
+    Id,
+    z.object({ name: Text(200).min(1), mimeType: Text(120), base64: z.string().max(2_900_000) }),
+  ]),
+  removeStyleExample: z.tuple([Id, Id]),
+  startStyleGuide: z.tuple([Id, Id, z.object({ readGhl: z.boolean() })]),
+  cancelStyleGuide: z.tuple([Id, Id]),
 } as const satisfies Record<string, z.ZodTuple>;
 
 export type RpcMethod = keyof typeof RPC_ARGS;

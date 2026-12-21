@@ -15,3 +15,4 @@ export * from './guard/browser-rules.ts';
 export * from './push/endpoint.ts';
 export * from './push/paths.ts';
 export * from './push/types.ts';
+export * from './style/index.ts';

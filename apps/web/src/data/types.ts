@@ -687,6 +687,72 @@ export interface ImportUploadFile {
   bytes: Uint8Array;
 }
 
+// ---------------------------------------------------------------------------
+// «Stile e lavori già fatti» del cliente (decisioni 431-438)
+// ---------------------------------------------------------------------------
+
+/** Un esempio di lavoro già fatto (landing, email, altro). Il testo completo non viaggia: solo un'anteprima. */
+export interface StyleExampleView {
+  id: Id;
+  kind: import('@hq/core/browser').StyleExampleKind;
+  origin: import('@hq/core/browser').StyleExampleOrigin;
+  title: string;
+  note: string | null;
+  url: string | null;
+  /** Prime righe del testo (incollato, letto da un file o da GHL), senza HTML; `null` se non c'è testo. */
+  preview: string | null;
+  fileName: string | null;
+  fileBytes: number | null;
+  createdByName: string;
+  createdAt: string;
+  canRemove: boolean;
+}
+
+export interface StyleRunView {
+  id: Id;
+  phase: import('@hq/core/browser').StyleRunPhase;
+  readGhl: boolean;
+  examplesTotal: number;
+  examplesRead: number;
+  ghlStatus: import('@hq/core/browser').StyleGhlStatus | null;
+  ghlFound: number;
+  error: string | null;
+  requestedByName: string;
+  /** In coda: "in attesa del computer di <persona>". */
+  waitingForComputerOf: string | null;
+  cancelRequested: boolean;
+  canCancel: boolean;
+  createdAt: string;
+  updatedAt: string;
+  finishedAt: string | null;
+}
+
+export interface ClientStylePanel {
+  examples: StyleExampleView[];
+  /** L'ultima preparazione della guida (aperta o chiusa), o `null`. */
+  run: StyleRunView | null;
+  /** La guida attiva nella memoria del cliente (Markdown), o `null`. */
+  guide: { title: string; body: string; updatedAt: string } | null;
+  /** Aggiunge esempi: Capo, o Manager/Operatore assegnato. */
+  canAdd: boolean;
+  /** Prepara la guida e chiede la lettura da GHL: Capo, o Manager assegnato. */
+  canManage: boolean;
+  /** Il cliente ha una Location GoHighLevel collegata. */
+  hasGhlLocation: boolean;
+  maxExamples: number;
+}
+
+/** Nuovo esempio dalla scheda. Un file di testo/HTML/.eml arriva come `content`; PDF e immagini come `file` (bucket). */
+export interface NewStyleExampleInput {
+  kind: import('@hq/core/browser').StyleExampleKind;
+  title: string;
+  note?: string | null;
+  source:
+    | { type: 'link'; url: string }
+    | { type: 'testo'; content: string }
+    | { type: 'file'; fileName: string; mimeType: string; size: number; content?: string | null };
+}
+
 export interface SkillComputerView {
   deviceId: Id;
   deviceName: string;

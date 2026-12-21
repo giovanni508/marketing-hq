@@ -48,6 +48,7 @@ import {
   createPersonRepliesRepository,
   createPushDirectory,
   createPushRepository,
+  createStyleRepository,
   f,
 } from '@hq/db';
 import type { PgliteDataStore } from '@hq/db/pglite';
@@ -67,6 +68,13 @@ import {
   FakeHistoryReader,
   FakeImportBucket,
 } from '@hq/runtime/history-import';
+import {
+  createStyleGuideHandler,
+  FakePageFetcher,
+  FakeStyleGhlReader,
+  FakeStyleWriter,
+  withStyleGuide,
+} from '@hq/runtime/style-guide';
 import { transcriberFromEnv } from '@hq/runtime/whisper';
 import type { Topic } from '../src/data/source.ts';
 import { DataError } from '../src/data/types.ts';
@@ -176,6 +184,12 @@ const REPO_TOPICS: Record<string, Topic[]> = {
   imports: ['imports', 'memory', 'drafts', 'activity', 'chat'],
   inventory: ['skills'],
 };
+
+/** La «pagina pubblica» che il lettore finto restituisce per i link degli esempi in simulazione (nessuna rete). */
+const SIM_STYLE_PAGE = `<html><head><title>Landing dimostrativa</title>
+<style>h1{font-family:Montserrat,sans-serif;color:#1d3557}.btn{background:#e4572e;color:#ffffff}</style></head>
+<body><h1>Allenati senza vincoli</h1><p>Prima settimana gratis, coach dedicato, orari flessibili.</p>
+<a class="btn" href="#">Prenota la prova gratuita</a></body></html>`;
 
 const workspaceOf = (row: unknown): string => {
   const ws =
@@ -662,6 +676,24 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
       )
     ).rows[0]?.capabilities ?? [];
   const importBucket = new FakeImportBucket();
+  const simStyleRepo = (userId: string) => {
+    const repo = createStyleRepository(new PgGateway(sim.db, userId));
+    const notify = async <T extends { workspaceId: string }>(p: Promise<T>): Promise<T> => {
+      const row = await p;
+      hub.topics(row.workspaceId, 'style', 'memory', 'activity');
+      return row;
+    };
+    return {
+      getRun: repo.getRun,
+      listExamples: repo.listExamples,
+      report: (id: string, input: Parameters<typeof repo.report>[1]) => notify(repo.report(id, input)),
+      reportGhl: (
+        id: string,
+        status: Parameters<typeof repo.reportGhl>[1],
+        ex: Parameters<typeof repo.reportGhl>[2],
+      ) => notify(repo.reportGhl(id, status, ex)),
+    };
+  };
   const fakeDropbox = new FakeDropboxReader()
     .add(
       '/clienti/palestra demo/note/listino 2025.txt',
@@ -699,14 +731,27 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
         handlers: {
           ...createDefaultHandlers({ runner: runnerFor(d.user_id), store: s }),
           // import dello storico (B6): sul computer di chi l'ha chiesto, con i finti (nessun Claude vero, nessuna rete)
-          history_import: createHistoryImportHandler({
-            store: s,
-            reader: new FakeHistoryReader(undefined, { delayMs: Math.min(llmDelayMs, 900) }),
-            bucket: importBucket,
-            drive,
-            dropbox: fakeDropbox,
-            chat: chatFor(d.user_id),
-          }),
+          history_import: withStyleGuide(
+            createHistoryImportHandler({
+              store: s,
+              reader: new FakeHistoryReader(undefined, { delayMs: Math.min(llmDelayMs, 900) }),
+              bucket: importBucket,
+              drive,
+              dropbox: fakeDropbox,
+              chat: chatFor(d.user_id),
+            }),
+            // guida di stile del cliente (decisioni 431-438): stesso gestore del computer vero, con GHL, pagine e Claude
+            // finti (nessuna rete, nessuna chiamata a GoHighLevel). Ogni avanzamento ricarica la sezione «Stile».
+            createStyleGuideHandler({
+              repo: simStyleRepo(d.user_id),
+              store: s,
+              writer: new FakeStyleWriter(Math.min(llmDelayMs, 1500)),
+              fetcher: new FakePageFetcher({}, SIM_STYLE_PAGE),
+              ghl: new FakeStyleGhlReader(undefined, Math.min(llmDelayMs, 1200)),
+              bucket: importBucket,
+              pollMs: Math.min(pollMs, 500),
+            }),
+          ),
           // rilevamento degli account GHL e Meta: sul computer di chi l'ha chiesto, con account di esempio (nessun Claude vero)
           // cambio dell'account Claude dall'app (decisioni 401-408): stesso gestore del computer vero, con un processo di accesso finto
           health_check: async (job): Promise<Record<string, string>> => {

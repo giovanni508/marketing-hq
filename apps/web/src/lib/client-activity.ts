@@ -1,10 +1,11 @@
-import type { ClientImportView, RunView } from '@/data/types';
+import { isStyleRunOpen } from '@hq/core/browser';
+import type { ClientImportView, RunView, StyleRunView } from '@/data/types';
 import { duration } from '@/lib/fmt';
 
 /** Un processo che sta girando (o aspetta il suo turno) per un cliente. */
 export interface ClientProcess {
   id: string;
-  kind: 'run' | 'import';
+  kind: 'run' | 'import' | 'style';
   /** `working`: sta girando; `waiting`: in coda, aspetta un computer. */
   state: 'working' | 'waiting';
   /** Chi lavora, es. "Kai" (per un import: "Storico"). */
@@ -69,6 +70,30 @@ export function importProcesses(imports: readonly ClientImportView[]): ClientPro
     });
   }
   return out;
+}
+
+/** La guida di stile in preparazione (decisioni 431-438), come processo. */
+export function styleProcesses(run: StyleRunView | null | undefined): ClientProcess[] {
+  if (!run || !isStyleRunOpen(run.phase)) return [];
+  return [
+    {
+      id: `style-${run.id}`,
+      kind: 'style',
+      state: run.phase === 'in_coda' ? 'waiting' : 'working',
+      who: 'Guida di stile',
+      what:
+        run.phase === 'in_coda'
+          ? `in coda${run.waitingForComputerOf ? `, aspetta il computer di ${run.waitingForComputerOf}` : ''}`
+          : run.phase === 'leggo_ghl'
+            ? 'sta leggendo il lavoro già fatto su GoHighLevel'
+            : run.phase === 'leggo_esempi'
+              ? 'sta leggendo gli esempi'
+              : 'sta scrivendo la guida',
+      color: null,
+      since: run.createdAt,
+      href: null,
+    },
+  ];
 }
 
 /** "da 40 s", "da 2 min": da quanto dura (mai negativo, orologi diversi). */

@@ -40,6 +40,7 @@ import {
   type ClaudeLoginView,
   type ClientDetail,
   type ClientHistoryPanel,
+  type ClientStylePanel,
   type ClientSummary,
   type ConnectionsMatrix,
   type ConnectorAuthLink,
@@ -61,6 +62,7 @@ import {
   type NewAgencyInput,
   type NewAgencyResult,
   type NewClientForm,
+  type NewStyleExampleInput,
   type Order,
   type OrderReply,
   type PendingInvite,
@@ -70,6 +72,8 @@ import {
   type Session,
   type SignInResult,
   type SkillsSnapshot,
+  type StyleExampleView,
+  type StyleRunView,
   type SuspendedAgency,
   type TeamSnapshot,
   type TelegramCodeView,
@@ -587,26 +591,7 @@ export class BackendDataSource implements DataSource {
     const problem = checkImportFiles(files);
     if (problem) throw new DataError('invalid', problem);
     const names = storageSafeNames(files.map((f) => f.name));
-    let target: StorageTarget | null = null;
-    if (this.supabase) {
-      // la route risponde `{ result: { accessToken, expiresAt } }` (come tutte le altre), non il token a nudo
-      const res = await fetch('/api/hq/realtime-token', {
-        credentials: 'same-origin',
-        cache: 'no-store',
-      }).catch(() => null);
-      const body = res?.ok
-        ? ((await res.json().catch(() => null)) as { result?: { accessToken?: string } } | null)
-        : null;
-      const accessToken = body?.result?.accessToken;
-      if (!accessToken) throw new DataError('forbidden', 'Sessione scaduta: accedi di nuovo e riprova.');
-      target = {
-        supabaseUrl: this.supabase.url,
-        anonKey: this.supabase.anonKey,
-        accessToken,
-        workspaceId: ws,
-        importId,
-      };
-    }
+    const target = await this.storageTarget(ws, importId);
     for (const [i, f] of files.entries()) {
       const name = names[i] as string;
       try {
@@ -633,6 +618,69 @@ export class BackendDataSource implements DataSource {
   }
   purgeImport(ws: Id, importId: Id): Promise<ClientImport> {
     return this.rpc('purgeImport', ws, importId);
+  }
+  /** Produzione: dove caricare direttamente nel bucket privato `hq-import` (token della sessione). Simulazione: `null`. */
+  private async storageTarget(ws: Id, folderId: Id): Promise<StorageTarget | null> {
+    if (!this.supabase) return null;
+    // la route risponde `{ result: { accessToken, expiresAt } }` (come tutte le altre), non il token a nudo
+    const res = await fetch('/api/hq/realtime-token', {
+      credentials: 'same-origin',
+      cache: 'no-store',
+    }).catch(() => null);
+    const body = res?.ok
+      ? ((await res.json().catch(() => null)) as { result?: { accessToken?: string } } | null)
+      : null;
+    const accessToken = body?.result?.accessToken;
+    if (!accessToken) throw new DataError('forbidden', 'Sessione scaduta: accedi di nuovo e riprova.');
+    return {
+      supabaseUrl: this.supabase.url,
+      anonKey: this.supabase.anonKey,
+      accessToken,
+      workspaceId: ws,
+      importId: folderId,
+    };
+  }
+  // ------------------------------------------------------------ stile e lavori già fatti (decisioni 431-438)
+  getClientStyle(ws: Id, clientId: Id): Promise<ClientStylePanel> {
+    return this.rpc('getClientStyle', ws, clientId);
+  }
+  /** PDF e immagini: prima l'esempio (il DB controlla permessi e tetti), poi il file nel bucket; se fallisce, via l'esempio. */
+  async addStyleExample(
+    ws: Id,
+    clientId: Id,
+    input: NewStyleExampleInput,
+    file?: ImportUploadFile | null,
+  ): Promise<StyleExampleView> {
+    const src = input.source;
+    const name = src.type === 'file' ? (storageSafeNames([src.fileName])[0] as string) : null;
+    const clean: NewStyleExampleInput =
+      src.type === 'file' && name ? { ...input, source: { ...src, fileName: name } } : input;
+    const ex: StyleExampleView = await this.rpc('addStyleExample', ws, clientId, clean);
+    if (!file || src.type !== 'file' || src.content || !name) return ex;
+    try {
+      const target = await this.storageTarget(ws, ex.id);
+      if (target) await uploadToImportBucket(target, { name, mimeType: file.mimeType, bytes: file.bytes });
+      else
+        await this.rpc('uploadStyleFile', ws, ex.id, {
+          name,
+          mimeType: file.mimeType,
+          base64: toBase64(file.bytes),
+        });
+    } catch (e) {
+      await this.removeStyleExample(ws, ex.id).catch(() => undefined);
+      if (e instanceof DataError) throw e;
+      throw new DataError('offline', e instanceof Error ? e.message : 'Caricamento non riuscito.');
+    }
+    return ex;
+  }
+  async removeStyleExample(ws: Id, exampleId: Id): Promise<void> {
+    await this.rpc('removeStyleExample', ws, exampleId);
+  }
+  startStyleGuide(ws: Id, clientId: Id, input: { readGhl: boolean }): Promise<StyleRunView> {
+    return this.rpc('startStyleGuide', ws, clientId, input);
+  }
+  cancelStyleGuide(ws: Id, runId: Id): Promise<StyleRunView> {
+    return this.rpc('cancelStyleGuide', ws, runId);
   }
   listSkills(ws: Id): Promise<SkillsSnapshot> {
     return this.rpc('listSkills', ws);
