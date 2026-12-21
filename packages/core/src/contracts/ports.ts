@@ -3,6 +3,7 @@
  * (HQ_MODE=simulated): il core dipende solo da queste interfacce.
  */
 
+import type { AccountDiscovery, AccountDiscoveryReport, DiscoveryHintsInput } from './account-discovery.ts';
 import type { ActivityEvent, CostEntry } from './activity.ts';
 import type { AgentManifest } from './agent.ts';
 import type {
@@ -20,6 +21,7 @@ import type {
   ClientAccount,
   ClientAgentToggle,
   ClientAutomationOverride,
+  NewClientAccount,
   NewClientInput,
 } from './client.ts';
 import type { ConnectorLight, Id, JsonObject, JsonValue, MemberRole, ModelTier } from './common.ts';
@@ -682,6 +684,11 @@ export interface ClientSectorAssignment {
 
 export interface ClientExtrasRepository {
   listAccounts(clientId: Id): Promise<ClientAccount[]>;
+  /**
+   * Aggancia un account esterno a un cliente esistente (RPC `link_client_account`, Capo o Manager assegnato; contratti
+   * 1.10). Una risorsa già collegata a un altro cliente dà l'errore leggibile di sempre, senza dire di chi è.
+   */
+  linkAccount(clientId: Id, account: NewClientAccount): Promise<ClientAccount>;
   listSectors(clientId: Id): Promise<ClientSectorRef[]>;
   /** Sostituisce i settori del cliente in un colpo solo (RPC `set_client_sectors`, Capo o Manager assegnato). */
   setSectors(clientId: Id, sectors: ClientSectorAssignment[]): Promise<ClientSectorRef[]>;
@@ -780,6 +787,8 @@ export interface DataStore {
   inventory: DeviceInventoryRepository;
   /** Client OAuth Google dell'agenzia per Drive (contratti 1.9). */
   driveClients: DriveClientRepository;
+  /** Rilevamento degli account GHL e Meta di un cliente (contratti 1.10). */
+  accountDiscoveries: AccountDiscoveryRepository;
 }
 
 /**
@@ -825,6 +834,23 @@ export interface ClientImportRepository {
       error?: string | null;
     },
   ): Promise<ClientImport>;
+}
+
+/**
+ * Rilevamento degli account GHL e Meta (contratti 1.10, migrazione 20261220002400). Lato persona: `enqueue`, `get`,
+ * `cancel`. Lato computer di chi ha chiesto (stessa sessione): `report`. Lo leggono solo chi l'ha chiesto e il Capo.
+ */
+export interface AccountDiscoveryRepository {
+  /** Capo o Manager (con un cliente: assegnato): accoda il job per il computer di chi chiede e annulla la ricerca precedente. */
+  enqueue(input: {
+    workspaceId: Id;
+    clientId: Id | null;
+    hints: DiscoveryHintsInput;
+  }): Promise<AccountDiscovery>;
+  get(discoveryId: Id): Promise<AccountDiscovery | null>;
+  cancel(discoveryId: Id): Promise<AccountDiscovery>;
+  /** Il computer di chi ha chiesto: fase e risultati (ogni risultato è validato anche dal DB). */
+  report(discoveryId: Id, update: AccountDiscoveryReport): Promise<AccountDiscovery>;
 }
 
 /**

@@ -312,6 +312,7 @@ describe('tipi', () => {
     expectTypeOf(store.jobs.claim).parameter(0).toBeString();
     expectTypeOf(store.drafts.decide).returns.resolves.toHaveProperty('status');
     expect(Object.keys(store).sort()).toEqual([
+      'accountDiscoveries',
       'agents',
       'chat',
       'clientExtras',

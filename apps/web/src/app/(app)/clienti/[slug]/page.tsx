@@ -30,6 +30,7 @@ import {
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
+import { AccountDiscoveryPanel } from '@/components/account-discovery';
 import { CreatedNotice } from '@/components/client-form';
 import { Boundary, LevelBadge, SkeletonRows } from '@/components/common';
 import { HistoryPanel } from '@/components/history-import/history-panel';
@@ -40,6 +41,7 @@ import { WorkOrb } from '@/components/work-orb';
 import { connectorName } from '@/data/connectors-meta';
 import { useDataSource, useQuery } from '@/data/provider';
 import type { ClientAgentRow, ClientDetail } from '@/data/types';
+import { canDetectAccounts } from '@/lib/account-discovery';
 import { useApp } from '@/lib/app-context';
 import { dateShort, eur, relTime } from '@/lib/fmt';
 import { useNow } from '@/lib/hooks';
@@ -330,6 +332,8 @@ function DrivePanel({ d, onChange }: { d: ClientDetail; onChange: () => void }) 
 }
 
 function AccountsPanel({ d }: { d: ClientDetail }) {
+  const { workspaceId, role } = useApp();
+  const canDetect = canDetectAccounts(role) && d.canToggle && workspaceId != null;
   const names: Record<string, string> = { ghl: 'GoHighLevel', 'meta-ads': 'Meta Ads', web: 'Sito web' };
   const kinds: Record<string, string> = {
     location: 'Location',
@@ -372,6 +376,18 @@ function AccountsPanel({ d }: { d: ClientDetail }) {
             ))}
           </ul>
         )}
+        {canDetect && workspaceId ? (
+          <div className="mt-4">
+            <AccountDiscoveryPanel
+              workspaceId={workspaceId}
+              mode="scheda"
+              clientId={d.client.id}
+              name={d.client.name}
+              website={d.client.website}
+              linked={d.accounts}
+            />
+          </div>
+        ) : null}
       </div>
     </Panel>
   );

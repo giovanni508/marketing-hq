@@ -1,3 +1,4 @@
+export * from './accounts/index.ts';
 export * from './bus/index.ts';
 export * from './catalog/index.ts';
 export * from './chat/index.ts';

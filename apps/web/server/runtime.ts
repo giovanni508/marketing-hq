@@ -58,6 +58,7 @@ import {
   resolveClientRootFolder,
   writeAgentOutput,
 } from '@hq/drive';
+import { createAccountDiscoveryHandler, FakeAccountSearcher } from '@hq/runtime/account-discovery';
 import {
   createHistoryImportHandler,
   FakeDropboxReader,
@@ -702,6 +703,11 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
             drive,
             dropbox: fakeDropbox,
             chat: chatFor(d.user_id),
+          }),
+          // rilevamento degli account GHL e Meta: sul computer di chi l'ha chiesto, con account di esempio (nessun Claude vero)
+          account_discovery: createAccountDiscoveryHandler({
+            store: s,
+            searcher: new FakeAccountSearcher({ delayMs: Math.min(llmDelayMs, 1200) }),
           }),
           ...(transcriber
             ? {

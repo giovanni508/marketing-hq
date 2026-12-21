@@ -170,6 +170,17 @@ export function explainCreateError(message: string): { field: ClientFormField; m
             : 'Questo codice non è valido: solo lettere, numeri, trattino e sottolineatura.',
       };
   }
+  // una Location o un account Meta già collegati ad altri (decisione 312): il testo non dice di chi sono
+  if (/Questa Location è già collegata/i.test(m))
+    return {
+      field: 'ghlLocation',
+      message: 'Questa Location è già collegata a un altro cliente: scegline un\u2019altra.',
+    };
+  if (/Questo account Meta è già collegata/i.test(m))
+    return {
+      field: 'metaAdAccount',
+      message: 'Questo account Meta è già collegato a un altro cliente: scegline un altro.',
+    };
   if (/solo il capo assegna/i.test(m))
     return { field: 'assignees', message: 'Solo il Capo può assegnare il cliente ad altre persone.' };
   if (/solo il capo o un manager|permesso negato|row-level|Solo il Capo o/i.test(m))

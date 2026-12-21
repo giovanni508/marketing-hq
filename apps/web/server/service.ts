@@ -1,4 +1,5 @@
 import {
+  type AccountDiscovery,
   type ActivityEvent,
   AGENT_CATALOG,
   type AgentCatalogEntry,
@@ -8,6 +9,7 @@ import {
   type ChatMessage,
   ChatMessageRejected,
   type Client,
+  type ClientAccount,
   type ClientImport,
   type ClientImportSource,
   Collaboration,
@@ -18,6 +20,7 @@ import {
   DEVICE_ONLINE_SECONDS,
   Device,
   DICTATION_MAX_SECONDS,
+  type DiscoveryHintsInput,
   type Draft,
   type DriveClientStatus,
   decideDraft,
@@ -35,6 +38,7 @@ import {
   type MemberRole,
   MemoryEntry,
   makeEvent,
+  type NewClientAccount,
   type NewWorkspaceInput,
   PERSON_REPLY_TYPING_MAX_SECONDS,
   PRESENCE_ONLINE_SECONDS,
@@ -2033,6 +2037,42 @@ export class BackendService {
     const res = await createClientFlow(this.gestione(await this.ctx(ws)), ws, input);
     this.emit(ws, 'clients', 'agents', 'activity', 'chat');
     return res;
+  }
+
+  // ------------------------------------------------------------ Rilevamento account GHL e Meta (decisioni 390-397)
+  // La ricerca la fa il computer di chi chiede (job `account_discovery`, Claude Code in sola lettura); qui solo la
+  // richiesta e la lettura dello stato. Ruoli e agenzia li controllano le RPC del DB (stesso codice in simulazione e produzione).
+  async startAccountDiscovery(
+    ws: Id,
+    input: { clientId: Id | null; hints: DiscoveryHintsInput },
+  ): Promise<AccountDiscovery> {
+    await this.ctx(ws);
+    return this.store.accountDiscoveries.enqueue({
+      workspaceId: ws,
+      clientId: input.clientId,
+      hints: input.hints,
+    });
+  }
+
+  async getAccountDiscovery(ws: Id, discoveryId: Id): Promise<AccountDiscovery> {
+    await this.ctx(ws);
+    const d = await this.store.accountDiscoveries.get(discoveryId);
+    if (!d || d.workspaceId !== ws) throw new DataError('not_found', 'Ricerca non trovata.');
+    return d;
+  }
+
+  async cancelAccountDiscovery(ws: Id, discoveryId: Id): Promise<AccountDiscovery> {
+    await this.getAccountDiscovery(ws, discoveryId);
+    return this.store.accountDiscoveries.cancel(discoveryId);
+  }
+
+  async linkClientAccount(ws: Id, clientId: Id, account: NewClientAccount): Promise<ClientAccount> {
+    await this.ctx(ws);
+    const client = await this.store.clients.get(clientId);
+    if (!client || client.workspaceId !== ws) throw new DataError('not_found', 'Cliente non trovato.');
+    const row = await this.store.clientExtras.linkAccount(clientId, account);
+    this.emit(ws, 'clients', 'agents', 'connectors', 'activity');
+    return row;
   }
 
   async getConnectionsMatrix(ws: Id, clientId: Id | null): Promise<ConnectionsMatrix> {

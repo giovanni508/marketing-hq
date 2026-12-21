@@ -19,6 +19,7 @@ import { ArrowLeft, CaretRight } from '@phosphor-icons/react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { AccountDiscoveryPanel } from '@/components/account-discovery';
 import { Boundary, SkeletonRows } from '@/components/common';
 import { useToast } from '@/components/toast';
 import { WorkOrb } from '@/components/work-orb';
@@ -274,6 +275,20 @@ export function ClientForm() {
             <Panel>
               <PanelHeader title="Collegamenti ai servizi" aside="Facoltativi, si aggiungono anche dopo" />
               <div className="grid gap-x-4 gap-y-3 p-4 sm:grid-cols-2">
+                {workspaceId ? (
+                  <div className="sm:col-span-2">
+                    <AccountDiscoveryPanel
+                      workspaceId={workspaceId}
+                      mode="form"
+                      clientId={null}
+                      name={v.name}
+                      website={v.website}
+                      onPick={(service, c) =>
+                        set(service === 'ghl' ? 'ghlLocation' : 'metaAdAccount', c?.externalId ?? '')
+                      }
+                    />
+                  </div>
+                ) : null}
                 <div className="flex flex-col gap-1">
                   <Field label="Location GoHighLevel" htmlFor={fid('ghlLocation')} error={errors.ghlLocation}>
                     {({ id, describedBy, invalid }) => (
