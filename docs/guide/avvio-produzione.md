@@ -114,9 +114,9 @@ Gli agenti girano solo qui, con **il tuo** Claude Code e i connettori del tuo pi
    ```
 
 4. Se manca Node.js 24, Git o pnpm, lo script scrive il `winget install …` da lanciare e si ferma. Installa, riapri PowerShell e incolla di nuovo lo stesso comando: non rifà da capo quello che c'è già.
-5. Si apre il browser: entra con Google. Il computer parte da solo a ogni accensione di Windows (log in `%LOCALAPPDATA%\hq-lab\computer.log`).
+5. Si apre il browser: entra con Google. Il computer parte da solo a ogni accensione di Windows, con una **piccola icona in basso a destra** (se non la vedi, clicca la freccia `^` accanto all'orologio; log in `%LOCALAPPDATA%\hq-lab\computer.log`).
 
-Lo script scarica HQ Lab in `%USERPROFILE%\hq-lab`, scrive `.env.local` con i soli valori pubblici e lascia le altre righe. Per leggerlo prima apri `/collega.ps1` nel browser. Per fermarlo: `%LOCALAPPDATA%\hq-lab\ferma-computer.cmd`; per non farlo partire più: elimina il collegamento in `shell:startup`. Per aggiornare: incolla di nuovo il comando.
+Lo script scarica HQ Lab in `%USERPROFILE%\hq-lab`, scrive `.env.local` con i soli valori pubblici e lascia le altre righe. Per leggerlo prima apri `/collega.ps1` nel browser. **Per fermarlo: icona in basso a destra → clic destro → Esci** (chiude il computer e tutti i suoi processi e toglie l'icona). Dall'icona puoi anche aprire HQ Lab e il registro, riavviarlo e togliere o rimettere la spunta a «Avvia all'accensione del PC». Se l'icona non si vede: `%LOCALAPPDATA%\hq-lab\ferma-computer.cmd`. Con l'icona rossa («Entra con l'account giusto») rifai il comando Collega Claude scegliendo l'account con cui entri nell'app. Per aggiornare: incolla di nuovo il comando.
 
 **Cosa resta a mano** (con `pnpm` dentro `%USERPROFILE%\hq-lab`):
 

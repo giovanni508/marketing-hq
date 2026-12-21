@@ -130,7 +130,8 @@ export function CollegaCommandView({
         <p className="max-w-[62ch] text-xs leading-relaxed text-text-dim">
           Lo script è testo semplice, che puoi leggere. Non chiede password e non installa niente da solo: se
           manca Node.js, Git o pnpm ti scrive il comando da lanciare e si ferma. Lo puoi rilanciare quando
-          vuoi per aggiornare. Per ora è solo per Windows: su Mac o Linux chiedi a chi gestisce HQ Lab.
+          vuoi per aggiornare. Il computer lavora con un’icona in basso a destra: clic destro e «Esci» lo
+          chiude. Per ora è solo per Windows: su Mac o Linux chiedi a chi gestisce HQ Lab.
         </p>
       </div>
     </Panel>
