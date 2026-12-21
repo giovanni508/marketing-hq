@@ -31,6 +31,7 @@ import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
 import { AccountDiscoveryPanel } from '@/components/account-discovery';
+import { ClientActivityPanel } from '@/components/client-activity';
 import { CreatedNotice } from '@/components/client-form';
 import { Boundary, LevelBadge, SkeletonRows } from '@/components/common';
 import { HistoryPanel } from '@/components/history-import/history-panel';
@@ -100,6 +101,7 @@ export default function ClienteDetail() {
             ))}
           </p>
           <CreatedNotice d={d} />
+          <ClientActivityPanel workspaceId={workspaceId} clientId={d.client.id} />
           <Tabs
             label="Sezioni della scheda"
             value={tab}
@@ -469,6 +471,7 @@ function AgentsSection({ d }: { d: ClientDetail }) {
     setPending(row.entry.slug);
     try {
       await ds.setClientAgent(workspaceId, d.client.id, row.entry.slug, enabled);
+      toast(`${row.entry.hero.name} ${enabled ? 'acceso' : 'spento'} per ${d.client.name}.`, 'ok');
     } catch (e) {
       toast(e instanceof Error ? e.message : 'Cambio non riuscito.', 'error');
     } finally {

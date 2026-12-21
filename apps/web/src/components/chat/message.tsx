@@ -72,6 +72,8 @@ export interface MessageProps {
   replyTarget?: ChatMessage | null;
   /** Nota discreta sotto il messaggio (es. "nessun computer acceso"). */
   note?: React.ReactNode;
+  /** Non ancora arrivato sul server: più tenue finché non è inviato. */
+  pending?: boolean;
 }
 
 /**
@@ -97,7 +99,17 @@ export function ReplyHint({ m, target }: { m: ChatMessage; target?: ChatMessage 
 }
 
 /** Un messaggio come una vignetta: avatar, nome dell'eroe, balloon col contorno a inchiostro. */
-export function MessageRow({ m, me, grouped, launched, onLaunch, compact, replyTarget, note }: MessageProps) {
+export function MessageRow({
+  m,
+  me,
+  grouped,
+  launched,
+  onLaunch,
+  compact,
+  replyTarget,
+  note,
+  pending,
+}: MessageProps) {
   const sp = speakerOf(m);
   if (sp.type === 'system') return <SystemLine m={m} me={me} />;
   const human = m.kind === 'human';
@@ -231,6 +243,7 @@ export function MessageRow({ m, me, grouped, launched, onLaunch, compact, replyT
         'flex gap-2.5 motion-safe:animate-rise',
         mine || human ? 'flex-row-reverse' : '',
         grouped ? 'mt-1' : 'mt-4',
+        pending && 'opacity-70',
       )}
       data-kind={m.kind}
       data-message-id={m.id}

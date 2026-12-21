@@ -1,8 +1,8 @@
 'use client';
 
-import { Button, Details, PersonAvatar, Select, Sheet } from '@hq/ui';
+import { Button, Details, PersonAvatar, Select, Sheet, Spinner } from '@hq/ui';
 import { Buildings, CaretDown, DotsThreeOutline } from '@phosphor-icons/react';
-import Link from 'next/link';
+import Link, { useLinkStatus } from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { useDataSource, useQuery } from '@/data/provider';
@@ -14,6 +14,23 @@ import { ClaudeNotice } from './claude-notice';
 import { Logo } from './logo';
 import { navFor } from './nav';
 import { StatusBar } from './status-bar';
+
+/**
+ * Dentro un `Link`: mentre la schermata nuova si prepara compare un anello sopra l'icona, dopo un attimo (la
+ * navigazione veloce non lampeggia). Dice "ho sentito il clic" anche quando la pagina ci mette un po'.
+ */
+function NavPending() {
+  const { pending } = useLinkStatus();
+  return (
+    <span
+      aria-hidden
+      data-pending={pending ? '' : undefined}
+      className="pointer-events-none absolute inset-0 grid place-items-center rounded-ink bg-cave-deep/70 text-signal opacity-0 transition-opacity delay-150 duration-150 data-[pending]:opacity-100"
+    >
+      <Spinner size={16} />
+    </span>
+  );
+}
 
 export function Shell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
@@ -91,6 +108,7 @@ function SideNav() {
             title={n.label}
             className="group relative flex h-10 items-center justify-center gap-3 rounded-ink border-2 border-transparent px-2.5 text-sm font-medium text-text-dim transition-colors hover:bg-surface-2 hover:text-text aria-[current=page]:border-ink aria-[current=page]:bg-surface-3 aria-[current=page]:text-text lg:justify-start"
           >
+            <NavPending />
             <Icon size={20} weight={on ? 'fill' : 'regular'} aria-hidden />
             <span className="hidden lg:inline">{n.label}</span>
             {n.href === '/approvazioni' && pending > 0 ? (
@@ -143,6 +161,7 @@ function MobileNav() {
               aria-current={on ? 'page' : undefined}
               className="relative flex h-14 min-w-0 flex-col items-center justify-center gap-0.5 text-[10px] font-medium text-text-dim aria-[current=page]:text-signal"
             >
+              <NavPending />
               <Icon size={22} weight={on ? 'fill' : 'regular'} aria-hidden />
               {n.label}
               {n.href === '/approvazioni' && pending > 0 ? (

@@ -24,12 +24,45 @@ export function buttonClass(variant: Variant = 'secondary', size: Size = 'md', c
   return cn(base, variants[variant], sizes[size], className);
 }
 
+/** Anello che gira (a movimento ridotto resta fermo: il testo accanto dice già che è in corso). */
+export function Spinner({ size = 14, className }: { size?: number; className?: string }) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        'inline-block shrink-0 rounded-full border-2 border-current border-r-transparent motion-safe:animate-spin',
+        className,
+      )}
+      style={{ width: size, height: size }}
+    />
+  );
+}
+
+/**
+ * `busy`: l'azione è partita e sta lavorando. Il pulsante resta leggibile (non sbiadisce come uno spento), mostra un
+ * anello che gira, non accetta altri clic e lo dice agli screen reader (`aria-busy`).
+ */
 export function Button({
   variant = 'secondary',
   size = 'md',
   className,
   type = 'button',
+  busy,
+  disabled,
+  children,
+  'aria-busy': ariaBusy,
   ...props
-}: ComponentProps<'button'> & { variant?: Variant; size?: Size }) {
-  return <button type={type} className={buttonClass(variant, size, className)} {...props} />;
+}: ComponentProps<'button'> & { variant?: Variant; size?: Size; busy?: boolean }) {
+  return (
+    <button
+      type={type}
+      className={cn(buttonClass(variant, size, className), busy && 'disabled:opacity-100 cursor-progress')}
+      disabled={disabled || busy}
+      aria-busy={busy || ariaBusy}
+      {...props}
+    >
+      {busy ? <Spinner size={size === 'sm' ? 12 : 14} /> : null}
+      {children}
+    </button>
+  );
 }

@@ -56,7 +56,7 @@ export function ZenoOfferView({
       {asking ? (
         <>
           <span className="text-xs font-semibold">{zenoOfferQuestion(offer)}</span>
-          <Button type="button" variant="primary" disabled={busy} onClick={onConfirm}>
+          <Button type="button" variant="primary" busy={busy} onClick={onConfirm}>
             {busy ? 'Un momento…' : 'Sì, accendi e rimanda'}
           </Button>
           <Button type="button" variant="ghost" disabled={busy} onClick={onCancel}>

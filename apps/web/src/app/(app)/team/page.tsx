@@ -111,12 +111,18 @@ function Members({ t }: { t: TeamSnapshot }) {
       setBusy(false);
     }
   }
+  const [roleBusy, setRoleBusy] = useState<string | null>(null);
   async function changeRole(userId: string, r: MemberRole) {
     if (!workspaceId) return;
+    setRoleBusy(userId);
     try {
       await ds.setMemberRole(workspaceId, userId, r);
+      const who = t.members.find((m) => m.member.userId === userId)?.member.displayName ?? 'La persona';
+      toast(`${who} ora è ${ROLE_LABEL[r]}.`, 'ok');
     } catch (e) {
       toast(e instanceof Error ? e.message : 'Cambio non riuscito.', 'error');
+    } finally {
+      setRoleBusy(null);
     }
   }
 
@@ -143,7 +149,8 @@ function Members({ t }: { t: TeamSnapshot }) {
               <Select
                 id={`ruolo-${m.member.id}`}
                 value={m.member.role}
-                disabled={!t.canManage}
+                disabled={!t.canManage || roleBusy === m.member.userId}
+                aria-busy={roleBusy === m.member.userId}
                 onChange={(e) => void changeRole(m.member.userId, e.target.value as MemberRole)}
                 className="h-9 text-xs"
               >

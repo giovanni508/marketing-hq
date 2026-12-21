@@ -188,6 +188,11 @@ export interface PersonReplyActivity {
   typing: AgentCatalogEntry[];
   /** Messaggi di `me` senza risposta né computer che l'abbia presa in carico, oltre i ~20 secondi. */
   noComputer: ReadonlySet<Id>;
+  /**
+   * Miei messaggi appena inviati (meno di 20 s) che nessun computer ha ancora preso in carico: lo stato tra "inviato"
+   * e "sta scrivendo". Senza questo, i primi secondi sembrano un blocco.
+   */
+  waiting: ReadonlySet<Id>;
 }
 
 /**
@@ -202,9 +207,16 @@ export function personReplyActivity(input: {
   nowMs: number;
 }): PersonReplyActivity {
   const { messages, state, me, nowMs } = input;
-  if (!state) return { typing: [], noComputer: new Set() };
   const answered = new Set(messages.filter((m) => m.replyTo).map((m) => m.replyTo as Id));
-  const claimed = new Set(state.claimed);
+  const claimed = new Set(state?.claimed ?? []);
+  const waiting = new Set<Id>();
+  for (const m of messages) {
+    if (m.author.type !== 'person' || m.author.userId !== me || m.kind !== 'human') continue;
+    const age = nowMs - new Date(m.createdAt).getTime();
+    if (age < 0 || age >= PERSON_REPLY_NO_COMPUTER_AFTER_MS) continue;
+    if (!claimed.has(m.id) && !answered.has(m.id)) waiting.add(m.id);
+  }
+  if (!state) return { typing: [], noComputer: new Set(), waiting };
   // una risposta già in chat non è più "in preparazione" (il DB potrebbe averla appena pubblicata)
   const published = new Set(
     messages.filter((m) => m.dedupeKey?.startsWith('reply:')).map((m) => m.dedupeKey as string),
@@ -221,7 +233,7 @@ export function personReplyActivity(input: {
     if (claimed.has(m.id) || answered.has(m.id)) continue;
     noComputer.add(m.id);
   }
-  return { typing, noComputer };
+  return { typing, noComputer, waiting };
 }
 
 /**
@@ -270,14 +282,22 @@ export function usePersonReplyActivity(
       !messages.some((r) => r.replyTo === m.id),
   );
   const busy = watching || (state?.key === key && state.value.typing.length > 0);
+  // nei primi secondi dopo l'invio si guarda più spesso: "sta scrivendo" deve comparire appena c'è una prenotazione
+  const fresh = messages.some(
+    (m) =>
+      m.author.type === 'person' &&
+      nowMs - new Date(m.createdAt).getTime() < PERSON_REPLY_NO_COMPUTER_AFTER_MS &&
+      !messages.some((r) => r.replyTo === m.id),
+  );
+  const everyMs = fresh ? 1200 : 3000;
   useEffect(() => {
     if (!busy) return;
     const t = setInterval(() => {
       setTick((x) => x + 1);
       void fetchState();
-    }, 3000);
+    }, everyMs);
     return () => clearInterval(t);
-  }, [busy, fetchState]);
+  }, [busy, everyMs, fetchState]);
 
   // il giro da 3 s rinnova la schermata anche senza nuovi dati: la nota compare dopo 20 s
   return personReplyActivity({

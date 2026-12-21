@@ -8,7 +8,7 @@ import { useQuery } from '@/data/provider';
 import type { Id } from '@/data/types';
 import { agentOf, channelOfClient, clockTime, speakerOf } from '@/lib/chat';
 import { ReplyHint, RichText } from './message';
-import { NoComputerNote, Typing } from './typing';
+import { NoComputerNote, Typing, WaitingNote } from './typing';
 import { useConversation, usePersonReplyActivity, useTypingAgents } from './use-chat';
 
 const SHOWN = 6;
@@ -133,7 +133,11 @@ export function CaveChatPanel({
                   <p className="line-clamp-3 break-words [overflow-wrap:anywhere]">
                     <RichText text={m.text} mentions={m.mentions} me={me} onLight={m.kind === 'result'} />
                   </p>
-                  {replies.noComputer.has(m.id) ? <NoComputerNote compact /> : null}
+                  {replies.noComputer.has(m.id) ? (
+                    <NoComputerNote compact />
+                  ) : replies.waiting.has(m.id) ? (
+                    <WaitingNote compact />
+                  ) : null}
                 </div>
               </li>
             );
