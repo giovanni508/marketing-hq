@@ -36,6 +36,7 @@ import {
   MemoryEntry,
   makeEvent,
   type NewWorkspaceInput,
+  PERSON_REPLY_TYPING_MAX_SECONDS,
   PRESENCE_ONLINE_SECONDS,
   type Run,
   RunEvent,
@@ -56,6 +57,7 @@ import { CONNECTOR_META, connectorName, DEMO_REACH } from '../src/data/connector
 import { nextCronRun } from '../src/data/cron.ts';
 import type { Topic } from '../src/data/source.ts';
 import type {
+  ChatReplyStateView,
   ConnectionsMatrix,
   CreateClientResult,
   NewClientForm,
@@ -1626,6 +1628,23 @@ export class BackendService {
       .list(ws, channel, { beforeId: options?.beforeId ?? null, limit: limit + 1 });
     const hasMore = rows.length > limit;
     return { messages: hasMore ? rows.slice(rows.length - limit) : rows, hasMore };
+  }
+
+  /**
+   * Risposte degli agenti ai messaggi delle persone (decisioni 382-389): "sta scrivendo" = prenotata e non ancora
+   * pubblicata (e non da più di PERSON_REPLY_TYPING_MAX_SECONDS: una chiamata ferma non resta appesa); `claimed` = i
+   * messaggi presi in carico da un computer (se un messaggio non c'è dopo ~20 s, l'app dice che nessun computer è acceso).
+   */
+  async getChatReplyState(ws: Id, channel: ChatChannelKey): Promise<ChatReplyStateView> {
+    await this.ctx(ws);
+    await this.chatChannel(ws, channel);
+    const rows = await this.rt.personRepliesFor(this.me()).state(ws, channel);
+    return {
+      typing: rows
+        .filter((r) => !r.replied && r.ageSeconds <= PERSON_REPLY_TYPING_MAX_SECONDS)
+        .map((r) => ({ messageId: r.messageId, agentSlug: r.agentSlug })),
+      claimed: [...new Set(rows.map((r) => r.messageId))],
+    };
   }
 
   async postChatMessage(

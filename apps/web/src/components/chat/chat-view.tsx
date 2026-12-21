@@ -14,8 +14,8 @@ import { useNow, useReducedMotion } from '@/lib/hooks';
 import { Composer } from './composer';
 import { LaunchProposalSheet } from './launch-proposal';
 import { MessageRow } from './message';
-import { Typing } from './typing';
-import { useChatChannels, useConversation, useTypingAgents } from './use-chat';
+import { NoComputerNote, Typing } from './typing';
+import { useChatChannels, useConversation, usePersonReplyActivity, useTypingAgents } from './use-chat';
 import { useMarkVisibleRead } from './use-visible-read';
 
 const CHANNEL_QUERY = 'canale';
@@ -191,7 +191,13 @@ function Conversation({
   const key = view.channel.key;
   const clientId = view.channel.clientId;
   const conv = useConversation(workspaceId, key);
-  const typing = useTypingAgents(workspaceId, clientId);
+  const runTyping = useTypingAgents(workspaceId, clientId);
+  const replies = usePersonReplyActivity(workspaceId, key, conv.messages, me);
+  // chi lavora in una run e chi sta preparando una risposta a una persona: un solo indicatore, senza doppioni
+  const typing = useMemo(
+    () => [...runTyping, ...replies.typing.filter((a) => !runTyping.some((r) => r.slug === a.slug))],
+    [runTyping, replies.typing],
+  );
   const team = useQuery(workspaceId, [], (d) => d.getTeam(workspaceId), [workspaceId]);
   const clients = useQuery(workspaceId, ['clients'], (d) => d.listClients(workspaceId), [workspaceId]);
   const clientName = clientId
@@ -410,6 +416,7 @@ function Conversation({
                     launched={launched}
                     onLaunch={(msg, p) => setProposal({ m: msg, p })}
                     replyTarget={m.replyTo ? (byId.get(m.replyTo) ?? null) : null}
+                    note={replies.noComputer.has(m.id) ? <NoComputerNote /> : null}
                   />
                 </FragmentRow>
               ))}

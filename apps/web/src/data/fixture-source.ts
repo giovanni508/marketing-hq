@@ -3,6 +3,7 @@ import {
   AGENT_CATALOG,
   type AgentCatalogEntry,
   type AgentLaunchResult,
+  activitiesFromRuns,
   agentPhrase,
   type ChatChannelKey,
   type ChatMessage,
@@ -19,6 +20,7 @@ import {
   canDecideDraft,
   chatChannelClientId,
   chatChannelKey,
+  chatReplyKey,
   DEFAULT_ENABLED_AGENTS,
   DEFAULT_FOLDER_TEMPLATE,
   DEFAULT_TAXONOMY,
@@ -34,6 +36,7 @@ import {
   type DriveFolder,
   diffPayloads,
   type Feedback,
+  factsFor,
   folderTemplatePaths,
   HISTORY_MEMORY_TAG,
   historyImportTag,
@@ -53,7 +56,9 @@ import {
   type Run,
   type RunEvent,
   type SectorNode,
+  samplePersonReply,
   sectorId,
+  selectPersonReplyAgents,
   snippet,
   systemPhrase,
   WORKSPACE_IDS,
@@ -82,6 +87,7 @@ import {
   CHAT_PAGE_SIZE,
   type ChatChannelView,
   type ChatPage,
+  type ChatReplyStateView,
   type ClientAgentRow,
   type ClientDetail,
   type ClientHistoryPanel,
@@ -676,6 +682,11 @@ export class FixtureDataSource implements DataSource {
   private readonly refreshing = new Map<string, { startedAt: string; until: number }>();
   private readonly checkedAt = new Map<string, string>();
   private readonly chats = new Map<Id, FixtureChat>();
+  /** Risposte degli agenti alle persone (simulazione): messaggi presi in carico e risposte in preparazione. */
+  private readonly personReplies = new Map<
+    Id,
+    { claimed: Set<Id>; typing: Array<{ messageId: Id; agentSlug: string; channel: ChatChannelKey }> }
+  >();
   private agencyList: AgencySummary[] | null = null;
   private readonly agencyAudit: PlatformAuditEntry[] = [];
 
@@ -2516,7 +2527,71 @@ export class FixtureDataSource implements DataSource {
       options?.replyTo ?? null,
     );
     this.emit(wsId, 'chat');
+    this.simulatePersonReplies(ws, m);
     return m;
+  }
+
+  async getChatReplyState(wsId: Id, channel: ChatChannelKey): Promise<ChatReplyStateView> {
+    await this.io('chat');
+    const ws = this.ws(wsId);
+    this.roleIn(ws);
+    const st = this.personReplies.get(wsId);
+    return {
+      typing: (st?.typing ?? [])
+        .filter((t) => t.channel === channel)
+        .map(({ messageId, agentSlug }) => ({ messageId, agentSlug })),
+      claimed: [...(st?.claimed ?? [])],
+    };
+  }
+
+  /**
+   * Come il computer vero (decisioni 382-389): sceglie chi risponde con la stessa funzione del core, dai dati delle
+   * run della fixture; "sta scrivendo" per qualche secondo, poi la risposta d'esempio nella voce dell'eroe (Claude
+   * finto, nessun consumo) come messaggio dell'agente, in risposta al messaggio.
+   */
+  private simulatePersonReplies(ws: WsState, m: ChatMessage): void {
+    const now = this.now();
+    const enabled = new Set(
+      ws.toggles.filter((t) => t.clientId === m.clientId && t.enabled).map((t) => t.agentSlug),
+    );
+    const eligible = AGENT_CATALOG.filter(
+      (a) => a.phase1 === 'active' && (m.clientId === null || enabled.has(a.slug)),
+    ).map((a) => a.slug);
+    const activities = activitiesFromRuns(ws.runs, new Map(ws.clients.map((c) => [c.id, c.name] as const)));
+    const { agents } = selectPersonReplyAgents({ message: m, eligible, activities, now });
+    if (agents.length === 0) return;
+    let st = this.personReplies.get(ws.id);
+    if (!st) {
+      st = { claimed: new Set(), typing: [] };
+      this.personReplies.set(ws.id, st);
+    }
+    const state = st;
+    state.claimed.add(m.id);
+    agents.forEach((slug, i) => {
+      state.typing.push({ messageId: m.id, agentSlug: slug, channel: m.channel });
+      const entry = AGENT_CATALOG.find((a) => a.slug === slug);
+      const reply = samplePersonReply(slug, factsFor(slug, activities, m.clientId, now), m);
+      setTimeout(
+        () => {
+          state.typing = state.typing.filter((t) => !(t.messageId === m.id && t.agentSlug === slug));
+          if (entry)
+            this.chat(ws).add({
+              workspaceId: ws.id,
+              clientId: m.clientId,
+              author: { type: 'agent', agentSlug: slug },
+              authorName: entry.hero.name,
+              kind: reply.kind,
+              text: reply.text,
+              replyTo: m.id,
+              dedupeKey: chatReplyKey(m.id, slug),
+              at: this.now().getTime(),
+            });
+          this.emit(ws.id, 'chat');
+        },
+        2200 + i * 1600,
+      );
+    });
+    this.emit(ws.id, 'chat');
   }
 
   async markChatRead(wsId: Id, channel: ChatChannelKey, upToMessageId?: Id | null): Promise<void> {

@@ -1,3 +1,4 @@
+export * from './chat-person-replies.ts';
 export * from './dictation.ts';
 export * from './gateway.ts';
 export * from './push.ts';

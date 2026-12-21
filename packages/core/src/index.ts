@@ -2,6 +2,7 @@ export * from './bus/index.ts';
 export * from './catalog/index.ts';
 export * from './chat/index.ts';
 // risposte tra agenti: solo Node (guardia, file temporanei), fuori da `browser.ts`
+export * from './chat/person-replier.ts';
 export * from './chat/replier.ts';
 export * from './collab/index.ts';
 export * from './contracts/index.ts';

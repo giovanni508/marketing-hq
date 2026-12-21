@@ -22,6 +22,7 @@ import type {
   CaveSnapshot,
   ChatChannelView,
   ChatPage,
+  ChatReplyStateView,
   ClientDetail,
   ClientHistoryPanel,
   ClientSummary,
@@ -224,6 +225,8 @@ export interface DataSource {
     channel: ChatChannelKey,
     options?: { beforeId?: Id | null; limit?: number },
   ): Promise<ChatPage>;
+  /** Risposte degli agenti ai messaggi delle persone: chi sta scrivendo e quali messaggi sono stati presi in carico. */
+  getChatReplyState(workspaceId: Id, channel: ChatChannelKey): Promise<ChatReplyStateView>;
   /** Messaggio di una persona (non Viewer). Una menzione di agente crea solo una proposta: non lancia nulla. */
   postChatMessage(
     workspaceId: Id,

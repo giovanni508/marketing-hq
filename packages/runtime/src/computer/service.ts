@@ -8,13 +8,19 @@ import {
   type HqStore,
   type Id,
 } from '@hq/core';
-import { assertNotServiceRoleKey, createSupabaseRealtimeBridge, type SupabaseConfig } from '@hq/db';
+import {
+  assertNotServiceRoleKey,
+  createSupabaseRealtimeBridge,
+  type SupabaseConfig,
+  SupabaseGateway,
+} from '@hq/db';
 import { createGoogleDriveClient, type TokenStore } from '@hq/drive';
 import { createClient } from '@supabase/supabase-js';
 import { createSupabaseImportBucket, historyImportFactory } from '../history-import/index.ts';
 import { collectInventory, RunObservation } from '../inventory/index.ts';
 import { createLocalRuntime } from '../local-runtime.ts';
 import { browserMcpProvider, createBrowserSupport } from './browser.ts';
+import { createPersonReplyRunner } from './chat-person-replies.ts';
 import { Computer } from './computer.ts';
 import type { ComputerConfigStore } from './config.ts';
 import { type GoogleOauthClient, resolveDriveClient } from './drive-client.ts';
@@ -170,6 +176,17 @@ export async function createComputerService(o: ComputerServiceOptions): Promise<
           ...o.executor,
           browserMcp: browserMcpProvider(agency.workspaceId),
         }),
+      }),
+    // gli agenti rispondono alle persone nella chat (decisioni 382-389), con la sessione della persona del computer
+    personReplies: (agency, runtime) =>
+      createPersonReplyRunner({
+        gateway: new SupabaseGateway(client as never, o.userId),
+        store: o.store,
+        userId: o.userId as Id,
+        agency,
+        agents: registry,
+        executor: runtime.executor,
+        onLog: log,
       }),
     healthDeps: (agency) => ({
       claudeStatus: async () => {

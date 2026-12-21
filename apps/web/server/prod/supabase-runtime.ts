@@ -2,14 +2,17 @@ import {
   AgentLauncher,
   ChatService,
   type Draft,
+  type EventBus,
   type HqEvent,
   type HqStore,
   type Id,
+  type PersonRepliesRepository,
   parseDriveFolderUrl,
   type Run,
 } from '@hq/core';
 import {
   assertNotServiceRoleKey,
+  createPersonRepliesRepository,
   type Gateway,
   HqStoreError,
   type SupabaseClientLike,
@@ -138,8 +141,22 @@ export class SupabaseServiceRuntime implements ServiceRuntime {
     }
   }
 
+  /**
+   * Chat della persona. Il messaggio pubblicato diventa l'evento `chat.message_posted` sul canale privato dell'agenzia
+   * (`publish`): è l'avviso con cui il computer di una persona accesa fa rispondere gli agenti (decisioni 382-389).
+   * Il bus qui è solo l'uscita: su Vercel nessuno ascolta, e l'avviso non è fonte di verità (il computer rilegge il DB).
+   */
+  personRepliesFor(userId: string): PersonRepliesRepository {
+    return createPersonRepliesRepository(this.gateway(userId));
+  }
+
   chatFor(userId: string): ChatService {
-    return new ChatService({ store: this.userStore(userId) });
+    const bus: EventBus = {
+      publish: (event) => this.publish(event),
+      subscribe: () => () => {},
+      subscribeAll: () => () => {},
+    };
+    return new ChatService({ store: this.userStore(userId), bus });
   }
 
   async resolveDriveRoot(raw: string): Promise<DriveRoot> {

@@ -72,6 +72,11 @@ export interface ComputerOptions {
   /** Solo il Capo sincronizza manifest e prompt nel DB (gli altri non hanno il permesso). */
   registry?: Pick<AgentRegistry, 'sync'>;
   healthDeps?: (agency: AgencyContext) => HealthDeps;
+  /** Risposte degli agenti alle persone (decisioni 382-389): un ascoltatore per agenzia, avviato e fermato col Worker. */
+  personReplies?: (
+    agency: AgencyContext,
+    runtime: ComputerRuntime,
+  ) => { start(): void; stop(): void } | undefined;
   /** Inventario di Claude Code (una lettura per giro, una scrittura per riga `devices`). */
   collectInventory?: () => Promise<InventorySnapshot>;
   handlerFactories?: readonly ComputerHandlerFactory[];
@@ -105,6 +110,7 @@ interface Unit {
   timers: Array<ReturnType<typeof setInterval>>;
   /** Stesso controllo dei connettori dell'avvio e del giro periodico (scrive `connector_status`). */
   check: () => Promise<void>;
+  personReplies?: { start(): void; stop(): void };
 }
 
 /** Rifiuta un job che non è dell'agenzia di questa riga `devices` (difesa in più: il claim lo filtra già nel DB). */
@@ -393,6 +399,11 @@ export class Computer {
       };
       every(touch, this.o.deviceTouchEveryMs ?? 60_000);
       every(check, this.o.healthEveryMs ?? 15 * 60_000);
+      const personReplies = this.o.personReplies?.(agency, runtime);
+      if (personReplies) {
+        unit.personReplies = personReplies;
+        personReplies.start();
+      }
     }
     this.log(`agenzia ${w.name}: computer pronto (${w.role})`);
     return unit;
@@ -400,6 +411,7 @@ export class Computer {
 
   private teardown(unit: Unit) {
     unit.worker.stop();
+    unit.personReplies?.stop();
     for (const t of unit.timers) clearInterval(t);
   }
 

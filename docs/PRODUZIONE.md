@@ -406,3 +406,15 @@ In locale le stesse variabili si possono mettere nell'ambiente (o in `.env.local
 - **macOS**: la configurazione `mac` di electron-builder c'è ma non si costruisce (serve un Mac e, per evitare Gatekeeper, un certificato Apple). Il codice è portabile (tray, `setLoginItemSettings`, portachiavi).
 - Dimensione: circa 115 MB (Electron).
 - Provato su questo PC senza account veri: build dell'installer, `--self-test`, finestra e ponte IPC con una configurazione finta. Da provare con Supabase e Google veri: accesso, Drive, un job vero eseguito dal Claude Code del PC, partenza automatica dopo un riavvio, SmartScreen.
+
+## Chat: gli agenti rispondono alle persone (decisioni 382-389)
+
+Su Vercel non c'è Claude: un messaggio scritto da una persona nella chat (`#squadra` o il canale di un cliente) finisce nel DB e, dal server, l'evento `chat.message_posted` va sul canale privato `hq:<agenzia>`. Rispondono gli agenti dal **computer di una persona acceso**, con il suo piano Claude (modello leggero, nessuno strumento):
+
+- il computer ascolta l'evento (e rilegge il messaggio dal DB), controlla ogni 15 secondi i messaggi senza risposta e, **all'accensione**, risponde a quelli degli ultimi 30 minuti ancora senza risposta;
+- **un solo computer** risponde: prenotazione atomica `claim_person_chat_replies` (tabella `chat_reply_claims`, nessuna tabella nuova); il computer dell'autore parte subito, gli altri dopo 5 secondi;
+- chi risponde: gli agenti menzionati (max 3); nel canale di un cliente chi ci lavora o è acceso su quel cliente (max 2); in `#squadra` chi lavora o ha lavorato oggi (1-3), altrimenti Zeno;
+- interruttore `chat_agent_replies`, tetto orario `chat_replies_per_hour` e nuovo `chat_person_replies_per_hour` (default 30) per workspace; le risposte non ne fanno partire altre;
+- l'app mostra «sta scrivendo…» mentre la risposta si prepara (`chat_person_reply_state`) e, se dopo ~20 secondi nessun computer l'ha presa in carico, la nota «Gli agenti risponderanno appena un computer della squadra è acceso.»;
+- migrazione: `20261220002100_chat_risposte_persone.sql` (bundle: `pnpm db:bundle --da 20261220002100`).
+
