@@ -2139,6 +2139,7 @@
       "mcp": ["ghl"],
       "optionalMcp": []
     },
+    "skills": ["ghl-builder"],
     "memory": {
       "scopes": ["client", "sector", "team", "agent"],
       "writes": ["client", "agent"]

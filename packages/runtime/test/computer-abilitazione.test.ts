@@ -13,7 +13,11 @@ import {
   findAgency,
   LEGACY_DRIVE_ACCOUNT,
 } from '../src/computer/index.ts';
-import { type InventorySnapshot, scopeInventory } from '../src/inventory/index.ts';
+import {
+  INVENTORY_SKILLS_MAX_BYTES,
+  type InventorySnapshot,
+  scopeInventory,
+} from '../src/inventory/index.ts';
 
 const U = DEMO_USER_IDS;
 const A = WORKSPACE_IDS.salesProcess;
@@ -126,7 +130,7 @@ describe('abilitazione delle agenzie sul computer', () => {
     computer.stop();
   });
 
-  it('inventario: ogni agenzia riceve solo skill e connettori dei manifest, più il conteggio "altri N"', async () => {
+  it('inventario: ogni agenzia riceve tutte le skill (decisione 446); plugin e connettori solo dei manifest, più "altri N"', async () => {
     const logs: string[] = [];
     const { computer } = build([A], logs);
     await computer.start({ startWorkers: false });
@@ -141,11 +145,10 @@ describe('abilitazione delle agenzie sul computer', () => {
        join public.devices d on d.id = i.device_id where d.machine_id = 'm-abil' and d.workspace_id = '${A}'`,
     );
     const json = JSON.stringify(r.rows);
-    expect(json).toContain('ghl-builder');
-    expect(json).not.toContain('cliente-rossi-srl');
+    expect(r.rows[0]?.skills.map((s) => s.name).sort()).toEqual(['cliente-rossi-srl', 'ghl-builder']);
     expect(json).not.toContain('plugin-privato');
     expect(json).not.toContain('dominio-cliente-altra-agenzia');
-    expect(r.rows[0]?.skills.map((s) => s.name)).toContain('altre 1');
+    expect(json).not.toMatch(/altre \d/);
     expect(r.rows[0]?.plugins.map((s) => s.name)).toContain('altri 1');
     expect(r.rows[0]?.mcp_servers.map((s) => s.name)).toContain('altri 1');
   });
@@ -171,14 +174,39 @@ describe('scopeInventory', () => {
     ],
     mcpServers: [],
   };
-  it('tiene il plugin solo se una skill richiesta viene da lui; senza bisogni solo conteggi', () => {
+  it('tutte le skill con il loro nome; il plugin solo se una skill richiesta viene da lui; senza bisogni plugin contati', () => {
     const a = scopeInventory(snap, { skills: ['Brainstorming'], connectors: [] });
-    expect(a.skills.map((s) => s.name)).toEqual(['brainstorming', 'altre 1']);
+    expect(a.skills.map((s) => s.name)).toEqual(['brainstorming', 'x']);
     expect(a.plugins.map((s) => s.name)).toEqual(['sp', 'altri 1']);
     const b = scopeInventory(snap, { skills: [], connectors: [] });
-    expect(b.skills.map((s) => s.name)).toEqual(['altre 2']);
+    expect(b.skills.map((s) => s.name)).toEqual(['brainstorming', 'x']);
     expect(b.plugins.map((s) => s.name)).toEqual(['altri 2']);
     expect(b.mcpServers).toEqual([]);
+  });
+  it('salta un nome che il database rifiuterebbe; con un inventario enorme toglie le descrizioni non usate dagli agenti', () => {
+    const odd = scopeInventory(
+      {
+        ...snap,
+        skills: [
+          ...snap.skills,
+          { name: 'mario@example.com', description: null, origin: 'user', enabled: true, inRuns: null },
+        ],
+      },
+      { skills: [], connectors: [] },
+    );
+    expect(odd.skills.map((s) => s.name)).toEqual(['brainstorming', 'x']);
+    const many = Array.from({ length: 900 }, (_, i) => ({
+      name: `skill-${i}`,
+      description: 'd'.repeat(200),
+      origin: 'user' as const,
+      enabled: true,
+      inRuns: null,
+    }));
+    const big = scopeInventory({ ...snap, skills: [...many] }, { skills: ['skill-3'], connectors: [] });
+    expect(big.skills).toHaveLength(900);
+    expect(big.skills.find((s) => s.name === 'skill-3')?.description).toHaveLength(200);
+    expect(big.skills.filter((s) => s.description !== null)).toHaveLength(1);
+    expect(JSON.stringify(big.skills).length).toBeLessThan(INVENTORY_SKILLS_MAX_BYTES);
   });
 });
 
