@@ -1,41 +1,114 @@
 'use client';
 
 import { Dialog, Popover, Switch as RxSwitch, Tabs as RxTabs, Tooltip as RxTooltip } from 'radix-ui';
-import { type ComponentProps, type ReactNode, useId } from 'react';
+import { type ComponentProps, type ReactNode, useEffect, useId, useReducer, useRef } from 'react';
 import { cn } from '../cn.ts';
+import {
+  bounceAnimation,
+  isPromiseLike,
+  shownChecked,
+  TOGGLE_GRACE_MS,
+  TOGGLE_IDLE,
+  toggleReducer,
+} from '../toggle-state.ts';
+import { Spinner } from './button.tsx';
 
-/** Interruttore on/off con colore dell'agente. */
+/**
+ * Interruttore on/off con colore dell'agente (decisione 441).
+ *
+ * Si sposta subito al clic, con l'animazione, anche se il salvataggio è ancora in corso (ottimistico). Il gestore
+ * `onCheckedChange` può restituire una promessa: finché non è risolta il pallino mostra un anello che gira (fermo con
+ * movimento ridotto), l'interruttore NON sbiadisce e altri clic non contano. Promessa rifiutata o risolta a `false`:
+ * torna indietro con un piccolo scatto (il messaggio lo dà chi chiama). Riuscita: resta dov'è finché `checked` non
+ * arriva uguale (al più `TOGGLE_GRACE_MS`, poi vince il dato vero). Se `checked` cambia per mano di altri (tempo
+ * reale) l'interruttore si sposta da solo. `busy`: salva qualcun altro (per esempio «Accendi tutti»).
+ */
 export function Toggle({
   checked,
   onCheckedChange,
   disabled,
+  busy,
   color = 'var(--color-signal)',
   label,
   className,
 }: {
   checked: boolean;
-  onCheckedChange?: (v: boolean) => void;
+  /** Può restituire una promessa (si aspetta); `false`, o promessa risolta a `false` o rifiutata: torna indietro. */
+  onCheckedChange?: (v: boolean) => unknown;
   disabled?: boolean;
+  /** Sta salvando da fuori: anello sul pallino, niente clic, non sbiadisce. */
+  busy?: boolean;
   color?: string;
   /** Nome accessibile (obbligatorio: l'interruttore non ha testo). */
   label: string;
   className?: string;
 }) {
+  const [s, dispatch] = useReducer(toggleReducer, TOGGLE_IDLE);
+  const inFlight = useRef(false);
+  const saving = s.saving || !!busy;
+  const shown = shownChecked(s, checked);
+  const nope = bounceAnimation(s.bounce);
+
+  // i dati veri arrivati (dal salvataggio, dalla rilettura o dal tempo reale) prendono il posto di quelli ottimistici
+  useEffect(() => {
+    if (!s.saving) dispatch({ type: 'sync', checked });
+  }, [checked, s.saving]);
+  // salvataggio riuscito ma i dati non arrivano: dopo un po' vince quello che dice il server
+  useEffect(() => {
+    if (s.settledAt === null) return;
+    const t = setTimeout(() => dispatch({ type: 'expire', at: Date.now() }), TOGGLE_GRACE_MS);
+    return () => clearTimeout(t);
+  }, [s.settledAt]);
+
+  function change(v: boolean) {
+    if (saving || inFlight.current || !onCheckedChange) return;
+    inFlight.current = true;
+    dispatch({ type: 'click', value: v });
+    const settle = (ok: unknown) => {
+      inFlight.current = false;
+      dispatch(ok === false ? { type: 'failed' } : { type: 'saved', at: Date.now() });
+    };
+    let r: ReturnType<typeof onCheckedChange>;
+    try {
+      r = onCheckedChange(v);
+    } catch {
+      settle(false);
+      return;
+    }
+    if (isPromiseLike(r)) r.then(settle, () => settle(false));
+    else settle(r);
+  }
+
   return (
     <RxSwitch.Root
-      checked={checked}
-      onCheckedChange={onCheckedChange}
+      checked={shown}
+      onCheckedChange={change}
       disabled={disabled}
       aria-label={label}
+      aria-busy={saving || undefined}
+      data-saving={saving ? '' : undefined}
       // il bersaglio (la radice) è alto 44 px su telefono; la pista disegnata resta da 24 px al centro
       className={cn(
-        'group relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center disabled:cursor-not-allowed disabled:opacity-50 max-md:h-11 max-md:w-12 max-md:justify-center',
+        'group relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center disabled:cursor-not-allowed disabled:opacity-50 data-[saving]:cursor-progress max-md:h-11 max-md:w-12 max-md:justify-center',
         className,
       )}
       style={{ ['--tg' as string]: color }}
     >
-      <span className="relative block h-6 w-11 rounded-full border-2 border-ink bg-cave-deep transition-colors duration-200 ease-out-quart group-data-[state=checked]:bg-[var(--tg)]">
-        <RxSwitch.Thumb className="absolute left-0 top-1/2 block h-4 w-4 -translate-y-1/2 translate-x-[3px] rounded-full border-2 border-ink bg-text-dim transition-transform duration-200 ease-out-expo data-[state=checked]:translate-x-[21px] data-[state=checked]:bg-cave" />
+      <span
+        className={cn(
+          'relative block h-6 w-11 rounded-full border-2 border-ink bg-cave-deep transition-colors duration-200 ease-out-quart group-data-[state=checked]:bg-[var(--tg)]',
+          nope === 'a' && 'animate-toggle-nope-a',
+          nope === 'b' && 'animate-toggle-nope-b',
+        )}
+      >
+        <RxSwitch.Thumb className="absolute left-0 top-1/2 block h-4 w-4 -translate-y-1/2 translate-x-[3px] rounded-full border-2 border-ink bg-text-dim transition-[translate,background-color] duration-200 ease-out-expo data-[state=checked]:translate-x-[21px] data-[state=checked]:bg-cave">
+          {saving ? (
+            <Spinner
+              size={10}
+              className="absolute inset-0 m-auto text-ink group-data-[state=checked]:text-[var(--tg)]"
+            />
+          ) : null}
+        </RxSwitch.Thumb>
       </span>
     </RxSwitch.Root>
   );

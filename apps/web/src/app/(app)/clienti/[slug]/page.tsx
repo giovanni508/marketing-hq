@@ -47,6 +47,15 @@ import { canDetectAccounts } from '@/lib/account-discovery';
 import { useApp } from '@/lib/app-context';
 import { dateShort, eur, relTime } from '@/lib/fmt';
 import { useNow } from '@/lib/hooks';
+import {
+  type BulkSwitch,
+  bulkBusy,
+  bulkDone,
+  bulkShown,
+  saveSwitch,
+  startBulk,
+  switchFailedText,
+} from '@/lib/interruttori';
 
 export default function ClienteDetail() {
   const { slug } = useParams<{ slug: string }>();
@@ -126,7 +135,7 @@ export default function ClienteDetail() {
               </div>
             </TabPanel>
             <TabPanel value="agenti" className="outline-none">
-              <AgentsSection d={d} />
+              <AgentsSection d={d} refresh={q.refresh} />
             </TabPanel>
             <TabPanel value="memoria" className="outline-none">
               <MemoryList
@@ -436,31 +445,40 @@ function PeoplePanel({ d }: { d: ClientDetail }) {
 }
 
 // ------------------------------------------------------------ Agenti
-function AgentsSection({ d }: { d: ClientDetail }) {
+function AgentsSection({ d, refresh }: { d: ClientDetail; refresh: () => Promise<boolean> }) {
   const ds = useDataSource();
   const { workspaceId } = useApp();
   const toast = useToast();
   const [open, setOpen] = useState<string | null>(null);
-  const [pending, setPending] = useState<string | null>(null);
-  const [bulk, setBulk] = useState<'on' | 'off' | null>(null);
+  const [bulk, setBulk] = useState<BulkSwitch | null>(null);
   const allOn = d.agents.every((r) => r.enabled);
   const allOff = d.agents.every((r) => !r.enabled);
 
-  /** Accende o spegne in un clic tutti gli agenti di questo cliente (solo quelli da cambiare, uno dopo l'altro). */
+  /**
+   * Accende o spegne in un clic tutti gli agenti di questo cliente (solo quelli da cambiare, uno dopo l'altro). Gli
+   * interruttori si spostano subito e girano finché il loro salvataggio non finisce (decisione 443).
+   */
   async function setAll(enabled: boolean) {
     if (!workspaceId || bulk) return;
     const todo = d.agents.filter((r) => r.enabled !== enabled);
     if (todo.length === 0) return;
-    setBulk(enabled ? 'on' : 'off');
+    setBulk(
+      startBulk(
+        enabled,
+        todo.map((r) => r.entry.slug),
+      ),
+    );
     let failed = 0;
     for (const row of todo) {
+      let ok = true;
       try {
         await ds.setClientAgent(workspaceId, d.client.id, row.entry.slug, enabled);
       } catch {
+        ok = false;
         failed++;
       }
+      setBulk((b) => (b ? bulkDone(b, row.entry.slug, ok) : b));
     }
-    setBulk(null);
     if (failed > 0) toast(`${failed} agenti su ${todo.length} non sono cambiati: riprova.`, 'error');
     else
       toast(
@@ -469,27 +487,33 @@ function AgentsSection({ d }: { d: ClientDetail }) {
           : `Spenti tutti gli agenti per ${d.client.name}.`,
         'ok',
       );
+    await refresh();
+    setBulk(null);
   }
 
-  async function toggleAgent(row: ClientAgentRow, enabled: boolean) {
-    if (!workspaceId) return;
-    setPending(row.entry.slug);
-    try {
-      await ds.setClientAgent(workspaceId, d.client.id, row.entry.slug, enabled);
-      toast(`${row.entry.hero.name} ${enabled ? 'acceso' : 'spento'} per ${d.client.name}.`, 'ok');
-    } catch (e) {
-      toast(e instanceof Error ? e.message : 'Cambio non riuscito.', 'error');
-    } finally {
-      setPending(null);
-    }
+  function toggleAgent(row: ClientAgentRow, enabled: boolean): Promise<boolean> {
+    const ws = workspaceId;
+    if (!ws) return Promise.resolve(false);
+    return saveSwitch({
+      save: () => ds.setClientAgent(ws, d.client.id, row.entry.slug, enabled),
+      refresh,
+      onSaved: () =>
+        toast(`${row.entry.hero.name} ${enabled ? 'acceso' : 'spento'} per ${d.client.name}.`, 'ok'),
+      onError: (e) =>
+        toast(
+          switchFailedText({ name: row.entry.hero.name, wanted: enabled, forWhom: d.client.name }, e),
+          'error',
+        ),
+    });
   }
-  async function toggleAuto(row: ClientAgentRow, id: string, enabled: boolean) {
-    if (!workspaceId) return;
-    try {
-      await ds.setClientAutomation(workspaceId, d.client.id, row.entry.slug, id, enabled);
-    } catch (e) {
-      toast(e instanceof Error ? e.message : 'Cambio non riuscito.', 'error');
-    }
+  function toggleAuto(row: ClientAgentRow, name: string, id: string, enabled: boolean): Promise<boolean> {
+    const ws = workspaceId;
+    if (!ws) return Promise.resolve(false);
+    return saveSwitch({
+      save: () => ds.setClientAutomation(ws, d.client.id, row.entry.slug, id, enabled),
+      refresh,
+      onError: (e) => toast(switchFailedText({ name, wanted: enabled, feminine: true }, e), 'error'),
+    });
   }
 
   return (
@@ -517,7 +541,7 @@ function AgentsSection({ d }: { d: ClientDetail }) {
           {bulk ? (
             <span className="inline-flex items-center gap-2 text-xs text-text-dim" role="status">
               <WorkOrb />
-              {bulk === 'on' ? 'Accendo gli agenti…' : 'Spengo gli agenti…'}
+              {bulk.enabled ? 'Accendo gli agenti…' : 'Spengo gli agenti…'}
             </span>
           ) : null}
         </div>
@@ -556,7 +580,6 @@ function AgentsSection({ d }: { d: ClientDetail }) {
                     {row.updatedByName ? ` · cambiato da ${row.updatedByName}` : ''}
                   </p>
                 </div>
-                {pending === e.slug ? <WorkOrb /> : null}
                 <Tip
                   content={
                     d.canToggle
@@ -569,10 +592,11 @@ function AgentsSection({ d }: { d: ClientDetail }) {
                   <span>
                     <Toggle
                       label={`${e.name}: ${row.enabled ? 'acceso' : 'spento'} per ${d.client.name}`}
-                      checked={row.enabled}
-                      disabled={!d.canToggle || pending === e.slug || bulk != null}
+                      checked={bulkShown(bulk, e.slug, row.enabled)}
+                      busy={bulkBusy(bulk, e.slug)}
+                      disabled={!d.canToggle}
                       color={e.color}
-                      onCheckedChange={(v) => void toggleAgent(row, v)}
+                      onCheckedChange={(v) => toggleAgent(row, v)}
                     />
                   </span>
                 </Tip>
@@ -582,7 +606,7 @@ function AgentsSection({ d }: { d: ClientDetail }) {
                   aria-controls={`auto-${e.slug}`}
                   aria-label={`Automazioni di ${e.name}`}
                   onClick={() => setOpen(expanded ? null : e.slug)}
-                  className="grid h-9 w-9 place-items-center rounded-ink border-2 border-ink bg-surface-2 text-text-dim hover:text-text"
+                  className="grid h-9 w-9 place-items-center rounded-ink border-2 border-ink bg-surface-2 text-text-dim hover:text-text max-md:h-11 max-md:w-11"
                 >
                   <CaretDown
                     size={16}
@@ -612,7 +636,7 @@ function AgentsSection({ d }: { d: ClientDetail }) {
                           checked={a.enabled && row.enabled}
                           disabled={!d.canToggle || !row.enabled || a.automation.phase1 !== 'active'}
                           color={e.color}
-                          onCheckedChange={(v) => void toggleAuto(row, a.automation.id, v)}
+                          onCheckedChange={(v) => toggleAuto(row, a.automation.name, a.automation.id, v)}
                         />
                       </li>
                     ))}

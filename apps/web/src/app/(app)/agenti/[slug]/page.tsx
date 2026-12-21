@@ -28,6 +28,7 @@ import { type AgentDetail, liveIdOf } from '@/data/types';
 import { useApp } from '@/lib/app-context';
 import { dateTime, duration, eur, num, PHASE_LABEL, relTime, TIER_LABEL } from '@/lib/fmt';
 import { useNow } from '@/lib/hooks';
+import { saveSwitch, switchFailedText } from '@/lib/interruttori';
 
 const RUN_STATUS: Record<string, { label: string; color: string }> = {
   queued: { label: 'In coda', color: '#a2b0c3' },
@@ -53,12 +54,12 @@ export default function PostazionePage() {
       errorTitle="Non riesco ad aprire la postazione"
       skeleton={<SkeletonRows n={3} h="h-40" />}
     >
-      {(d) => <Postazione d={d} />}
+      {(d) => <Postazione d={d} refresh={q.refresh} />}
     </Boundary>
   );
 }
 
-function Postazione({ d }: { d: AgentDetail }) {
+function Postazione({ d, refresh }: { d: AgentDetail; refresh: () => Promise<boolean> }) {
   const e = d.station.entry;
   const ds = useDataSource();
   const router = useRouter();
@@ -194,7 +195,7 @@ function Postazione({ d }: { d: AgentDetail }) {
         </div>
 
         <div className="flex min-w-0 flex-col gap-4">
-          <AutomationsPanel d={d} />
+          <AutomationsPanel d={d} refresh={refresh} />
           <Panel>
             <PanelHeader title="Punteggio e consumo per modello" />
             <div className="flex flex-col gap-4 p-4">
@@ -320,7 +321,7 @@ function OptionsPanel({ d }: { d: AgentDetail }) {
   );
 }
 
-function AutomationsPanel({ d }: { d: AgentDetail }) {
+function AutomationsPanel({ d, refresh }: { d: AgentDetail; refresh: () => Promise<boolean> }) {
   const ds = useDataSource();
   const toast = useToast();
   const now = useNow();
@@ -369,13 +370,17 @@ function AutomationsPanel({ d }: { d: AgentDetail }) {
               checked={!!a.enabledForClient}
               color={e.color}
               disabled={!clientId || !can || a.automation.phase1 !== 'active' || !d.automations.length}
-              onCheckedChange={async (v) => {
-                if (!workspaceId || !clientId) return;
-                try {
-                  await ds.setAutomationEnabled(workspaceId, clientId, e.slug, a.automation.id, v);
-                } catch (err) {
-                  toast(err instanceof Error ? err.message : 'Cambio non riuscito.', 'error');
-                }
+              onCheckedChange={(v) => {
+                if (!workspaceId || !clientId) return false;
+                return saveSwitch({
+                  save: () => ds.setAutomationEnabled(workspaceId, clientId, e.slug, a.automation.id, v),
+                  refresh,
+                  onError: (err) =>
+                    toast(
+                      switchFailedText({ name: a.automation.name, wanted: v, feminine: true }, err),
+                      'error',
+                    ),
+                });
               }}
             />
           </li>

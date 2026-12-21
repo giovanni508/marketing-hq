@@ -11,6 +11,7 @@ import {
   useState,
 } from 'react';
 import { RefreshBus } from '../lib/aggiorna-pagina.ts';
+import { LatestRead } from '../lib/ultima-lettura.ts';
 import { BackendDataSource } from './backend-source.ts';
 import { FixtureDataSource } from './fixture-source.ts';
 import { publicSupabase } from './public-config.ts';
@@ -83,6 +84,11 @@ export interface Query<T> {
   loading: boolean;
   /** Ricarica mostrando lo stato di caricamento. */
   reload: () => void;
+  /**
+   * Rilegge in silenzio (niente caricamento, e se la rete cade restano i dati che ci sono); true se la lettura è
+   * riuscita. Serve dopo un salvataggio, per allineare subito la pagina (decisione 442).
+   */
+  refresh: () => Promise<boolean>;
 }
 
 /**
@@ -102,7 +108,8 @@ export function useQuery<T>(
   });
   const fetchRef = useRef(fetcher);
   fetchRef.current = fetcher;
-  const seq = useRef(0);
+  // letture accavallate (rilettura dopo un salvataggio + tempo reale): vale l'ultima partita (decisione 442)
+  const [seq] = useState(() => new LatestRead());
   const topicKey = topics.join(',');
   const depKey = JSON.stringify(deps);
 
@@ -110,24 +117,24 @@ export function useQuery<T>(
   const run = useCallback(
     // `keepOnError`: una rilettura di "Aggiorna" che fallisce lascia i dati che ci sono (niente pagina d'errore per un
     // attimo di rete); restituisce false se la lettura non è riuscita
-    async (silent: boolean, keepOnError = false): Promise<boolean> => {
-      const n = ++seq.current;
+    (silent: boolean, keepOnError = false): Promise<boolean> => {
       if (!silent) setState((s) => ({ ...s, loading: true, error: null }));
-      try {
-        const data = await fetchRef.current(ds);
-        if (n === seq.current) setState({ data, error: null, loading: false });
-        return true;
-      } catch (e) {
-        if (n === seq.current)
-          setState((s) =>
-            keepOnError && s.data !== undefined
-              ? { ...s, loading: false }
-              : { ...s, error: e instanceof Error ? e : new Error(String(e)), loading: false },
-          );
-        return false;
-      }
+      return seq.run(
+        () => fetchRef.current(ds),
+        (r) => {
+          if (r.ok) setState({ data: r.data, error: null, loading: false });
+          else {
+            const e = r.error;
+            setState((s) =>
+              keepOnError && s.data !== undefined
+                ? { ...s, loading: false }
+                : { ...s, error: e instanceof Error ? e : new Error(String(e)), loading: false },
+            );
+          }
+        },
+      );
     },
-    [ds, depKey],
+    [ds, depKey, seq],
   );
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: topicKey sostituisce topics
@@ -136,10 +143,10 @@ export function useQuery<T>(
     if (!workspaceId) return;
     const offs = topics.map((t) => ds.subscribe(workspaceId, t, () => void run(true)));
     return () => {
-      seq.current++;
+      seq.cancel();
       for (const off of offs) off();
     };
-  }, [ds, workspaceId, topicKey, run]);
+  }, [ds, workspaceId, topicKey, run, seq]);
 
   const bus = useContext(RefreshCtx);
   useEffect(() => {
@@ -149,5 +156,5 @@ export function useQuery<T>(
     });
   }, [bus, run]);
 
-  return { ...state, reload: () => void run(false) };
+  return { ...state, reload: () => void run(false), refresh: () => run(true, true) };
 }
