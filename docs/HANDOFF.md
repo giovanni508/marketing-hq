@@ -15,7 +15,7 @@ Documenti di riferimento, tutti in `docs/`:
 |---|---|
 | `ARCHITETTURA.md`, `AUTOMAZIONI.md` | Il disegno di partenza |
 | `PRODUZIONE.md` | Come gira in produzione: Vercel + Supabase + il "computer" di ogni persona |
-| `DECISIONI.md` | Il registro di tutte le decisioni, **1-409, 411-429 e 431-438**: libere la **410**, la **430** e dalla **439** in poi |
+| `DECISIONI.md` | Il registro di tutte le decisioni, **1-409, 411-429 e 431-439**: libere la **410**, la **430** e dalla **440** in poi |
 | `STATO.md` | Il cruscotto (aggiornato fino alla produzione; gli ultimi giorni sono in questo file) |
 | `DOMANDE.md` | Domande aperte per Giovanni |
 | `guide/avvio-produzione.md` | La guida passo per passo che usa Giovanni |
@@ -225,3 +225,4 @@ Una sessione di Claude Code (in VS Code) ha sostituito per qualche ora quella or
 | 2026-12-21 15:00 | Giovanni ha applicato `20261220002600_stile_cliente.sql` (49 in totale); verificata via REST: 2 tabelle e 6 RPC, anon respinto. Push di main e review/produzione | vedi git log | aggiornare il PC; provare la scheda Stile dal vivo |
 | 2026-12-21 15:40 | Giovanni ha rilanciato lo script di collegamento: Drive di Focus-in rifiutato (org_internal). Causa vista nell'indirizzo: Focus-in ha il client 206988 di Sales Process. Il computer HQ era fermo (icona chiusa con «Esci» alle 14:21): lo riavvia il passo 7 dello script | — | Drive Sales Process con giovanni.giordano@; client giusto in Focus-in; Cambia account Claude |
 | 2026-12-21 15:40 | PC: computer acceso alle 15:38 con il codice `5d8a38a` (scheda Stile compresa), 2 agenzie pronte. **Drive di Sales Process collegato**; Focus-in da collegare (client sbagliato, vedi §4). Claude Code ancora `salesprocess@salesprocess.it`. Dall'icona.log: Giovanni ha cliccato «Avvia all'accensione del PC» (alle 14:21 e alle 15:38) credendo che accendesse il computer, e così ha **tolto l'avvio automatico**. Da migliorare: la voce di menu è ambigua | — | riattivare l'avvio automatico; rinominare la voce |
+| 2026-12-21 16:00 | Pulsante «Aggiorna» in Collega Claude (decisione 439): rilegge tutta la pagina senza ricaricare il browser, e da sola ogni 30 s. Meccanismo `RefreshScope`/`RefreshBus` riusabile. Corretto: Drive/agenzie letti una volta sola; griglia che sforava sul telefono. Provato nel browser in demo (15 letture al clic, 390 px). Solo web: niente da portare nella light | vedi git log | — |

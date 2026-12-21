@@ -16,10 +16,11 @@ import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { AuthorizeConnector, ChangeClaudeAccount, useAuthLinks } from '@/components/account-claude';
 import { AutoRefreshOnOpen, RefreshConnectors, useRefreshConnectors } from '@/components/aggiorna-connettori';
+import { PageRefresh } from '@/components/aggiorna-pagina';
 import { CollegaCommand } from '@/components/collega-comando';
 import { Boundary, SkeletonRows } from '@/components/common';
 import { DriveSection } from '@/components/drive-section';
-import { useDataSource, useQuery } from '@/data/provider';
+import { RefreshScope, useDataSource, useQuery, useRefreshBus } from '@/data/provider';
 import { computerDownloadUrl } from '@/data/public-config';
 import type { ConnectionsMatrix, ConnectionsPerson, SkillComputerView, WhoState } from '@/data/types';
 import { claudeOfPerson } from '@/lib/account-claude';
@@ -52,8 +53,19 @@ const HEADLINE: Record<ClaudeLink['kind'], string> = {
   not_needed: 'Sei in sola lettura: non serve collegare Claude.',
 };
 
-/** Pagina "Collega con Claude" (decisioni 350-357): stato della mia connessione, installer e passi. */
+/**
+ * Pagina "Collega con Claude" (decisioni 350-357): stato della mia connessione, installer e passi. Tutto dentro
+ * `RefreshScope`: il pulsante "Aggiorna" (decisione 439) rilegge ogni dato della pagina senza ricaricare il browser.
+ */
 export default function CollegaClaudePage() {
+  return (
+    <RefreshScope>
+      <CollegaClaude />
+    </RefreshScope>
+  );
+}
+
+function CollegaClaude() {
   const { session, role } = useApp();
   const q = useConnectionsMatrix(null);
   return (
@@ -62,6 +74,7 @@ export default function CollegaClaudePage() {
         title="Collega Claude"
         subtitle="Gli agenti lavorano con il tuo Claude Code, sul tuo computer: HQ non esegue Claude per te. Si collega una volta sola."
         color="#86bbea"
+        actions={role === 'viewer' ? null : <PageRefresh />}
       />
       {role === 'viewer' ? (
         <EmptyState
@@ -104,7 +117,7 @@ function Body({ m, userId, reload }: { m: ConnectionsMatrix; userId: string; rel
     <div className="flex flex-col gap-4">
       <AutoRefreshOnOpen me={me} reload={reload} />
       {link ? <StatusPanel link={link} /> : null}
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
         <div className={`flex flex-col gap-4 ${done ? 'max-lg:order-2' : ''}`}>
           {installer ? (
             <>
@@ -367,10 +380,12 @@ function useMyAgencies(me: ConnectionsPerson | null, currentName: string | null)
   const [driveRows, setDriveRows] = useState<DriveAgencyRow[]>([]);
   const userId = session?.userId;
   const key = `${workspaceId}|${memberships.map((x) => `${x.workspace.id}:${x.role}`).join(',')}`;
+  const bus = useRefreshBus();
+  // si rilegge all'apertura e con "Aggiorna" (decisione 439): prima Drive restava com'era fino al ricaricamento
   // biome-ignore lint/correctness/useExhaustiveDependencies: `key` riassume le agenzie; `me` cambia a ogni battito
   useEffect(() => {
     let alive = true;
-    void (async () => {
+    const load = async () => {
       const results = await Promise.allSettled(
         memberships.map(async (m) => {
           const [mx, drive] = await Promise.allSettled([
@@ -393,13 +408,17 @@ function useMyAgencies(me: ConnectionsPerson | null, currentName: string | null)
       );
       if (!alive) return;
       const ok = results.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
+      if (results.length > 0 && ok.length === 0) throw new Error('agenzie non lette');
       setOut(agenciesByComputer(ok));
       setDriveRows(ok.flatMap((r) => (r.row ? [r.row] : [])));
-    })();
+    };
+    void load().catch(() => {});
+    const off = bus?.add(load);
     return () => {
       alive = false;
+      off?.();
     };
-  }, [ds, key, userId]);
+  }, [ds, key, userId, bus]);
   const agenciesOf = (deviceName: string): string[] => {
     const found = out[deviceName];
     if (found?.length) return found;

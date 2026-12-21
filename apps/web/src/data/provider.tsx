@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { RefreshBus } from '../lib/aggiorna-pagina.ts';
 import { BackendDataSource } from './backend-source.ts';
 import { FixtureDataSource } from './fixture-source.ts';
 import { publicSupabase } from './public-config.ts';
@@ -17,6 +18,22 @@ import type { DataSource, Topic } from './source.ts';
 import type { Id } from './types.ts';
 
 const Ctx = createContext<DataSource | null>(null);
+
+/**
+ * Ambito di "Aggiorna" (decisione 439): ogni `useQuery` qui dentro si iscrive al bus, così il pulsante della pagina
+ * rilegge tutto insieme senza ricaricare il browser. Fuori da un ambito `useQuery` funziona come sempre.
+ */
+const RefreshCtx = createContext<RefreshBus | null>(null);
+
+export function RefreshScope({ children }: { children: ReactNode }) {
+  const bus = useMemo(() => new RefreshBus(), []);
+  return <RefreshCtx.Provider value={bus}>{children}</RefreshCtx.Provider>;
+}
+
+/** Il bus dell'ambito (null fuori da `RefreshScope`). */
+export function useRefreshBus(): RefreshBus | null {
+  return useContext(RefreshCtx);
+}
 
 export type DataMode = 'backend' | 'fixture';
 export const DATA_MODE_KEY = 'hq.data';
@@ -91,15 +108,23 @@ export function useQuery<T>(
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: depKey serializza le dipendenze passate dal chiamante
   const run = useCallback(
-    async (silent: boolean) => {
+    // `keepOnError`: una rilettura di "Aggiorna" che fallisce lascia i dati che ci sono (niente pagina d'errore per un
+    // attimo di rete); restituisce false se la lettura non è riuscita
+    async (silent: boolean, keepOnError = false): Promise<boolean> => {
       const n = ++seq.current;
       if (!silent) setState((s) => ({ ...s, loading: true, error: null }));
       try {
         const data = await fetchRef.current(ds);
         if (n === seq.current) setState({ data, error: null, loading: false });
+        return true;
       } catch (e) {
         if (n === seq.current)
-          setState((s) => ({ ...s, error: e instanceof Error ? e : new Error(String(e)), loading: false }));
+          setState((s) =>
+            keepOnError && s.data !== undefined
+              ? { ...s, loading: false }
+              : { ...s, error: e instanceof Error ? e : new Error(String(e)), loading: false },
+          );
+        return false;
       }
     },
     [ds, depKey],
@@ -115,6 +140,14 @@ export function useQuery<T>(
       for (const off of offs) off();
     };
   }, [ds, workspaceId, topicKey, run]);
+
+  const bus = useContext(RefreshCtx);
+  useEffect(() => {
+    if (!bus) return;
+    return bus.add(async () => {
+      if (!(await run(true, true))) throw new Error('rilettura non riuscita');
+    });
+  }, [bus, run]);
 
   return { ...state, reload: () => void run(false) };
 }

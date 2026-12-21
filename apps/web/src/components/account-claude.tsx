@@ -4,7 +4,7 @@ import { Button, buttonClass, Input, StatusLight } from '@hq/ui';
 import { ArrowSquareOut, CheckCircle, Key, UserSwitch, Warning } from '@phosphor-icons/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { WorkOrb } from '@/components/work-orb';
-import { useDataSource, useQuery } from '@/data/provider';
+import { useDataSource, useQuery, useRefreshBus } from '@/data/provider';
 import type { ClaudeLoginView, ConnectionsPerson, ConnectorAuthLink } from '@/data/types';
 import {
   AUTH_RECHECK_DELAY_MS,
@@ -80,6 +80,8 @@ export function useClaudeLogin(onFinished: () => void) {
   useEffect(() => {
     void load();
   }, [load]);
+  const bus = useRefreshBus();
+  useEffect(() => bus?.add(load), [bus, load]);
 
   const open = view ? isLoginOpen(view.phase) : false;
   useEffect(() => {
