@@ -1,7 +1,7 @@
 import { DEMO_USER_IDS, WORKSPACE_IDS } from '@hq/core';
 import { PgGateway } from '@hq/db/pglite';
 import type { Gateway } from '@hq/db/supabase';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { openSimDb, type SimDb } from '../sim-db.ts';
 import {
   handleAuthCallback,
@@ -509,6 +509,99 @@ describe('server di produzione (HQ_MODE=supabase) con Auth, PostgREST e Realtime
         ctx,
       );
       expect((await body(r)).result.enabled).toBe(false);
+    });
+  });
+
+  describe('Aggiorna i connettori (refreshMyConnectors, decisione 377)', () => {
+    const jobs = async () =>
+      (
+        await sim.db.pg.query<{
+          id: string;
+          payload: Record<string, unknown>;
+          target_user_id: string | null;
+          status: string;
+        }>(
+          `select id, payload, target_user_id, status from public.job_queue
+           where kind = 'health_check' and workspace_id = $1 and created_by = $2 order by created_at`,
+          [WS, U.giovanni],
+        )
+      ).rows;
+    const myDevice = (seen: string | null) =>
+      sim.db.pg.query(
+        seen === null
+          ? `delete from public.devices where user_id = $1 and workspace_id = $2`
+          : `update public.devices set last_seen_at = ${seen} where user_id = $1 and workspace_id = $2`,
+        [U.giovanni, WS],
+      );
+    beforeAll(async () => {
+      const has = await sim.db.pg.query(
+        `select 1 from public.devices where user_id = $1 and workspace_id = $2`,
+        [U.giovanni, WS],
+      );
+      expect(has.rows.length).toBeGreaterThan(0);
+    });
+    const clean = () =>
+      sim.db.pg.query(`delete from public.job_queue where kind = 'health_check' and workspace_id = $1`, [WS]);
+    // anche i controlli lasciati da altri test (es. "Testa") contano come "già in coda": si parte da zero
+    beforeEach(clean);
+    afterEach(clean);
+
+    it('accoda UN job health_check senza connectorId per il mio computer; una seconda richiesta non ne accoda altri', async () => {
+      await myDevice('now()');
+      const c = cookieOf(U.giovanni);
+      const first = await body(await rpc('refreshMyConnectors', [WS], c));
+      expect(first.result.state).toBe('queued');
+      expect(Date.parse(first.result.startedAt)).not.toBeNaN();
+      const rows = await jobs();
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.payload).toEqual({});
+      expect(rows[0]?.target_user_id).toBe(U.giovanni);
+      // doppioni: in coda o in corso, non ne accoda un altro
+      const second = await body(await rpc('refreshMyConnectors', [WS], c));
+      expect(second.result.state).toBe('already_running');
+      expect(await jobs()).toHaveLength(1);
+      await sim.db.pg.query(`update public.job_queue set status = 'running' where id = $1`, [rows[0]?.id]);
+      expect((await body(await rpc('refreshMyConnectors', [WS], c))).result.state).toBe('already_running');
+      expect(await jobs()).toHaveLength(1);
+      // finito: se ne può accodare un altro
+      await sim.db.pg.query(`update public.job_queue set status = 'succeeded' where id = $1`, [rows[0]?.id]);
+      expect((await body(await rpc('refreshMyConnectors', [WS], c))).result.state).toBe('queued');
+      expect(await jobs()).toHaveLength(2);
+    });
+
+    it('un controllo rimasto in coda da più di 10 minuti (nessun computer lo ha preso) non blocca il nuovo', async () => {
+      await myDevice('now()');
+      const c = cookieOf(U.giovanni);
+      await rpc('refreshMyConnectors', [WS], c);
+      await sim.db.pg.query(
+        `update public.job_queue set created_at = now() - interval '11 minutes' where kind = 'health_check' and workspace_id = $1`,
+        [WS],
+      );
+      expect((await body(await rpc('refreshMyConnectors', [WS], c))).result.state).toBe('queued');
+      expect(await jobs()).toHaveLength(2);
+    });
+
+    it('computer spento o non collegato: errore leggibile, nessun job; Viewer: negato', async () => {
+      const c = cookieOf(U.giovanni);
+      await myDevice(`now() - interval '1 hour'`);
+      const off = await body(await rpc('refreshMyConnectors', [WS], c));
+      expect(off.error?.code).toBe('blocked');
+      expect(off.error?.message).toMatch(/spento/);
+      expect(await jobs()).toHaveLength(0);
+      const viewer = await body(await rpc('refreshMyConnectors', [WS], cookieOf(U.ospite)));
+      expect(viewer.error?.code).toBe('forbidden');
+      // ultimo: senza computer (il database di prova non si usa più dopo questo)
+      await myDevice(null);
+      const none = await body(await rpc('refreshMyConnectors', [WS], c));
+      expect(none.error?.code).toBe('blocked');
+      expect(none.error?.message).toMatch(/Nessun computer tuo/);
+      expect(await jobs()).toHaveLength(0);
+    });
+
+    it('argomenti non validi: rifiutati', async () => {
+      const c = cookieOf(U.giovanni);
+      expect((await rpc('refreshMyConnectors', [], c)).status).toBe(400);
+      expect((await rpc('refreshMyConnectors', ['non-un-id'], c)).status).toBe(400);
     });
   });
 });

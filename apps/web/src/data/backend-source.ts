@@ -58,6 +58,7 @@ import {
   type OrderReply,
   type PendingInvite,
   type PlatformAuditEntry,
+  type RefreshConnectorsResult,
   type RunView,
   type Session,
   type SignInResult,
@@ -529,6 +530,9 @@ export class BackendDataSource implements DataSource {
   }
   testConnector(ws: Id, id: Id): Promise<ConnectorView> {
     return this.rpc('testConnector', ws, id);
+  }
+  refreshMyConnectors(ws: Id): Promise<RefreshConnectorsResult> {
+    return this.rpc('refreshMyConnectors', ws);
   }
   getCosts(ws: Id): Promise<CostsSnapshot> {
     return this.rpc('getCosts', ws);

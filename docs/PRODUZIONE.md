@@ -222,6 +222,9 @@ Claude **non** entra negli account di Giovanni, non legge e non scrive chiavi, t
 
 **Pagina Connessioni** (pezzo F5): per ogni persona e computer cosa è collegato e con che stato (mai token, mai account completi: etichetta e spia); per il cliente scelto, per ogni agente acceso, **chi della squadra può eseguirlo**: "Per lanciare Kai (Tony Stark) su Pizzeria Ancora serve qualcuno assegnato con Meta Ads collegato: Socio (spento da 2 ore)". Si calcola con le stesse regole del claim (`private.job_eligible_device_online` e `can_operate_as`) da `devices`, `connector_status`, `client_assignments`, `members`; nessuna tabella nuova.
 
+
+**Aggiornare i connettori (decisioni 376-381).** Il computer ricontrolla i connettori del tuo Claude Code all'avvio e poi ogni 15 minuti (`HQ_HEALTH_EVERY_MIN` in `.env.local` per cambiarlo, minimo 5). A mano: pulsante **Aggiorna i connettori** in «Collega Claude» e in «Connessioni» (scheda «Persone e computer», la tua riga: accoda un `health_check` senza `connectorId`, uno solo alla volta per il tuo computer), oppure voce **Aggiorna i connettori** dell'icona (file segnale `%LOCALAPPDATA%\hq-lab\aggiorna-connettori`, controllato ogni 10 secondi). All'apertura di quelle due pagine il controllo parte da solo se l'ultimo ha più di 10 minuti. Meta Ads ufficiale (`claude.ai META` o `claude.ai https://mcp.facebook.com/ads`) è riconosciuto dal registro; le sue scritture `ads_*` non si eseguono da una run.
+
 ---
 
 ## 8. Agenzie isolate e super admin di piattaforma

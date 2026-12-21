@@ -10,6 +10,7 @@ import { browserGuide, detectBrowser, openBrowserProfile } from './browser.ts';
 import { ComputerConfigStore, findAgency } from './config.ts';
 import { type DriveCommandDeps, driveLogin, driveStatus } from './drive-commands.ts';
 import { openSystemUrl } from './open-url.ts';
+import { createRefreshSignal, defaultRefreshSignalPath, healthEveryMsFromEnv } from './refresh-signal.ts';
 import { KeyringSecretStore } from './secrets.ts';
 import {
   createComputerService,
@@ -241,6 +242,9 @@ async function main(argv: string[]): Promise<number> {
   }
 
   // --- avvio del computer
+  // controllo dei connettori: ogni 15 minuti, o `HQ_HEALTH_EVERY_MIN` di .env.local (minimo 5); più il file segnale
+  // dell'icona ("Aggiorna i connettori"), che si guarda ogni 10 secondi
+  const healthEveryMs = healthEveryMsFromEnv();
   const driveTokens = await KeyringTokenStore.system();
   const service = await createComputerService({
     client,
@@ -253,8 +257,14 @@ async function main(argv: string[]): Promise<number> {
     paths: repositoryPaths(ROOT),
     appVersion: '0.1.0',
     driveHint: 'pnpm hq:computer drive login --agenzia <slug>',
+    healthEveryMs,
+    refreshSignal: createRefreshSignal(defaultRefreshSignalPath()),
     onLog: (l) => out(`[hq] ${l}`),
   });
+  if (healthEveryMs !== 15 * 60_000)
+    out(
+      `[hq] controllo dei connettori ogni ${Math.round(healthEveryMs / 60_000)} minuti (HQ_HEALTH_EVERY_MIN).`,
+    );
   for (const p of service.manifestProblems) out(`manifest non valido: ${JSON.stringify(p)}`);
   const computer = service.computer;
   if (local.enabled().length === 0)

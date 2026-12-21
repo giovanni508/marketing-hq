@@ -688,6 +688,25 @@ describe('BackendDataSource (livello server, modalità simulata)', () => {
     );
     expect((await rejects(call(capo, 'testConnector', WS, 'connettore-inventato'))).code).toBe('not_found');
   });
+  it('Aggiorna i connettori in simulazione: riscrive subito le mie spie; Viewer negato', async () => {
+    const matrix = async () =>
+      (
+        await call<{ people: { userId: string; lastCheckedAt: string | null }[] }>(
+          capo,
+          'getConnectionsMatrix',
+          WS,
+          null,
+        )
+      ).people;
+    const before = (await matrix()).find((p) => p.userId === U.giovanni)?.lastCheckedAt ?? null;
+    await new Promise((r) => setTimeout(r, 20));
+    const r = await call<{ state: string; startedAt: string }>(capo, 'refreshMyConnectors', WS);
+    expect(r.state).toBe('queued');
+    const after = (await matrix()).find((p) => p.userId === U.giovanni)?.lastCheckedAt;
+    expect(after).toBeTruthy();
+    expect(after).not.toBe(before);
+    expect((await rejects(call(viewer, 'refreshMyConnectors', WS))).code).toBe('forbidden');
+  });
   it('Drive simulato: nessun percorso fuori dalla cartella, né la radice come cartella di un cliente', async () => {
     const id = (rel: string) => `simdrive_${Buffer.from(`p:${rel}`, 'utf8').toString('base64url')}`;
     const before = files(rt.driveDir).length;

@@ -61,6 +61,7 @@ import {
   type WorkspaceSettings,
 } from '@hq/core/browser';
 import * as F from '@hq/core/fixtures';
+import { NO_COMPUTER_MESSAGE, VIEWER_MESSAGE } from '../lib/aggiorna-connettori.ts';
 import { slugifyName } from '../lib/client-form.ts';
 import { buildConnectionsMatrix } from '../lib/connections-matrix.ts';
 import { checkImportFiles } from '../lib/import-upload.ts';
@@ -110,6 +111,7 @@ import {
   type OrderReply,
   type PendingInvite,
   type PlatformAuditEntry,
+  type RefreshConnectorsResult,
   type RunView,
   type Session,
   type SignInResult,
@@ -670,6 +672,9 @@ export class FixtureDataSource implements DataSource {
   private fault: string | null = null;
   private session: Session | null | undefined;
   private readonly testedLights = new Map<string, Light>();
+  /** "Aggiorna i connettori": controllo in corso e ora dell'ultimo controllo, per agenzia e persona (`ws|utente`). */
+  private readonly refreshing = new Map<string, { startedAt: string; until: number }>();
+  private readonly checkedAt = new Map<string, string>();
   private readonly chats = new Map<Id, FixtureChat>();
   private agencyList: AgencySummary[] | null = null;
   private readonly agencyAudit: PlatformAuditEntry[] = [];
@@ -2577,6 +2582,26 @@ export class FixtureDataSource implements DataSource {
     return this.connectorView(ws, id);
   }
 
+  /** Demo: un finto computer risponde dopo qualche secondo (nel DB vero è il job `health_check` del computer). */
+  async refreshMyConnectors(wsId: Id): Promise<RefreshConnectorsResult> {
+    await this.io('connectors');
+    const ws = this.ws(wsId);
+    const me = this.me();
+    if (this.roleIn(ws) === 'viewer') throw new DataError('forbidden', VIEWER_MESSAGE);
+    if (!ws.devices.some((d) => d.userId === me.userId)) throw new DataError('blocked', NO_COMPUTER_MESSAGE);
+    const key = `${wsId}|${me.userId}`;
+    const open = this.refreshing.get(key);
+    if (open && Date.now() < open.until) return { state: 'already_running', startedAt: open.startedAt };
+    const startedAt = this.now().toISOString();
+    this.refreshing.set(key, { startedAt, until: Date.now() + 4000 });
+    setTimeout(() => {
+      this.checkedAt.set(key, this.now().toISOString());
+      this.refreshing.delete(key);
+      this.emit(wsId, 'connectors', 'wall');
+    }, 3000);
+    return { state: 'queued', startedAt };
+  }
+
   async getConnectionsMatrix(wsId: Id, clientId: Id | null): Promise<ConnectionsMatrix> {
     await this.io('connectors');
     const ws = this.ws(wsId);
@@ -2584,7 +2609,7 @@ export class FixtureDataSource implements DataSource {
     const client = clientId ? ws.clients.find((c) => c.id === clientId) : null;
     if (clientId && !client) throw new DataError('not_found', 'Cliente non trovato.');
     const now = this.now();
-    return buildConnectionsMatrix({
+    const matrix = buildConnectionsMatrix({
       nowMs: now.getTime(),
       client: client
         ? {
@@ -2613,6 +2638,14 @@ export class FixtureDataSource implements DataSource {
           : true,
       })),
     });
+    // l'ultimo "Aggiorna i connettori" riuscito in questa sessione vale come ora dell'ultimo controllo
+    return {
+      ...matrix,
+      people: matrix.people.map((p) => {
+        const t = this.checkedAt.get(`${wsId}|${p.userId}`);
+        return t ? { ...p, lastCheckedAt: t } : p;
+      }),
+    };
   }
 
   async getCosts(wsId: Id): Promise<CostsSnapshot> {

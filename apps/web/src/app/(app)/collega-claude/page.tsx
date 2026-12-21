@@ -14,6 +14,7 @@ import {
 import { ArrowSquareOut, CaretDown, DownloadSimple } from '@phosphor-icons/react';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
+import { AutoRefreshOnOpen, RefreshConnectors } from '@/components/aggiorna-connettori';
 import { CollegaCommand } from '@/components/collega-comando';
 import { Boundary, SkeletonRows } from '@/components/common';
 import { DriveSection } from '@/components/drive-section';
@@ -76,14 +77,14 @@ export default function CollegaClaudePage() {
           errorTitle="Non riesco a leggere lo stato del tuo computer"
           skeleton={<SkeletonRows n={3} h="h-32" />}
         >
-          {(m) => <Body m={m} userId={session?.userId ?? ''} />}
+          {(m) => <Body m={m} userId={session?.userId ?? ''} reload={q.reload} />}
         </Boundary>
       )}
     </>
   );
 }
 
-function Body({ m, userId }: { m: ConnectionsMatrix; userId: string }) {
+function Body({ m, userId, reload }: { m: ConnectionsMatrix; userId: string; reload: () => void }) {
   const now = useNow();
   const me = m.people.find((p) => p.userId === userId) ?? null;
   const link = me ? claudeLinkOf(me, now.getTime()) : null;
@@ -99,6 +100,7 @@ function Body({ m, userId }: { m: ConnectionsMatrix; userId: string }) {
   const agenzia = parseAgenziaSlug(workspace?.slug);
   return (
     <div className="flex flex-col gap-4">
+      <AutoRefreshOnOpen me={me} reload={reload} />
       {link ? <StatusPanel link={link} /> : null}
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
         <div className={`flex flex-col gap-4 ${done ? 'max-lg:order-2' : ''}`}>
@@ -128,7 +130,7 @@ function Body({ m, userId }: { m: ConnectionsMatrix; userId: string }) {
         <div className="flex flex-col gap-4">
           <Computers me={me} mine={mine} agenciesOf={agenciesOf} nowMs={now.getTime()} />
           <DriveSection rows={driveRows} />
-          <Connectors me={me} mine={mine} link={link} />
+          <Connectors me={me} mine={mine} link={link} reload={reload} />
           <Agents agents={agents} hasDevice={(me?.devices.length ?? 0) > 0} />
         </div>
       </div>
@@ -456,10 +458,12 @@ function Connectors({
   me,
   mine,
   link,
+  reload,
 }: {
   me: ConnectionsPerson | null;
   mine: SkillComputerView[];
   link: ClaudeLink | null;
+  reload: () => void;
 }) {
   // il computer di cui parliamo: quello che conta per lo stato, altrimenti il primo con un inventario
   const best = me?.devices.find((d) => d.name === link?.deviceName);
@@ -472,6 +476,9 @@ function Connectors({
         title="Connettori nel tuo Claude"
         aside={source === 'inventory' ? 'Letti dal tuo computer' : undefined}
       />
+      <div className="border-b border-line px-4 py-3">
+        <RefreshConnectors me={me} reload={reload} />
+      </div>
       {rows.length === 0 ? (
         <p className="p-4 text-sm text-text-dim">
           Ancora nessun connettore. Si collegano su claude.ai e compaiono qui dopo il prossimo controllo del

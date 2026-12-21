@@ -81,7 +81,15 @@ export interface ComputerOptions {
   heartbeatEveryMs?: number;
   /** Battito della riga `devices` (default 60 s: il claim vuole ≤ 120 s). */
   deviceTouchEveryMs?: number;
+  /** Ogni quanto ricontrollare i connettori da soli (default 15 minuti; `HQ_HEALTH_EVERY_MIN` in `cli.ts`). */
   healthEveryMs?: number;
+  /**
+   * "Aggiorna i connettori" dall'icona (decisione 379): ogni `refreshSignalEveryMs` si chiama questa funzione, che
+   * consuma il file segnale e dice se c'era. Se sì, il controllo dei connettori si rifà subito per tutte le agenzie.
+   */
+  refreshSignal?: () => boolean | Promise<boolean>;
+  /** Ogni quanto guardare il file segnale (default 10 s). */
+  refreshSignalEveryMs?: number;
   inventoryEveryMs?: number;
   now?: () => Date;
   onLog?: (line: string) => void;
@@ -95,6 +103,8 @@ interface Unit {
   device: Device;
   caps: () => Promise<string[]>;
   timers: Array<ReturnType<typeof setInterval>>;
+  /** Stesso controllo dei connettori dell'avvio e del giro periodico (scrive `connector_status`). */
+  check: () => Promise<void>;
 }
 
 /** Rifiuta un job che non è dell'agenzia di questa riga `devices` (difesa in più: il claim lo filtra già nel DB). */
@@ -126,6 +136,8 @@ export class Computer {
   private readonly o: ComputerOptions;
   private readonly units = new Map<Id, Unit>();
   private reporter: InventoryReporter | null = null;
+  private signalTimer: ReturnType<typeof setInterval> | null = null;
+  private signalBusy = false;
   private stopped = true;
   private served = 0;
   private readonly warnedNotEnabled = new Set<Id>();
@@ -160,6 +172,11 @@ export class Computer {
   async start(options: { startWorkers?: boolean } = {}): Promise<void> {
     this.stopped = false;
     await this.sync(options);
+    if (this.o.refreshSignal && options.startWorkers !== false && !this.signalTimer) {
+      const t = setInterval(() => void this.pollRefreshSignal(), this.o.refreshSignalEveryMs ?? 10_000);
+      t.unref?.();
+      this.signalTimer = t;
+    }
     if (this.o.collectInventory) {
       this.reporter = new InventoryReporter({
         collect: this.o.collectInventory,
@@ -169,6 +186,34 @@ export class Computer {
       });
       this.reporter.start();
     }
+  }
+
+  /**
+   * Un giro del file segnale: se c'è (lo cancella), rifà il controllo dei connettori per tutte le agenzie attive,
+   * con lo stesso `check` dell'avvio. Restituisce true se il controllo è partito. Un giro non si sovrappone al
+   * precedente.
+   */
+  async pollRefreshSignal(): Promise<boolean> {
+    if (!this.o.refreshSignal || this.stopped || this.signalBusy) return false;
+    this.signalBusy = true;
+    try {
+      if (!(await this.o.refreshSignal())) return false;
+      this.log("controllo dei connettori richiesto dall'icona");
+      await this.refreshConnectors();
+      return true;
+    } catch (e) {
+      this.log(`segnale di aggiornamento dei connettori non gestito: ${(e as Error).message}`);
+      return false;
+    } finally {
+      this.signalBusy = false;
+    }
+  }
+
+  /** Rifà subito il controllo dei connettori in ogni agenzia attiva (tutte in parallelo). */
+  async refreshConnectors(): Promise<number> {
+    const units = [...this.units.values()];
+    await Promise.all(units.map((u) => u.check()));
+    return units.length;
   }
 
   private inventoryTargets(): InventoryTarget[] {
@@ -305,18 +350,20 @@ export class Computer {
       onError: (e) => this.log(`agenzia ${w.name}: ${(e as Error).message}`),
     });
 
-    const unit: Unit = { agency, worker, device, caps, timers: [] };
-
     // spie dei connettori all'avvio e poi periodicamente: alimentano le capacità e le Connessioni
     const checker = new HealthChecker({ ...healthDeps, store: store.collaboration, bus, now });
-    const check = () => {
+    const check = async (): Promise<void> => {
       cache = null;
-      checker
-        .check({ workspaceId: w.id, userId, deviceId: device.id })
-        .catch((e: unknown) =>
-          this.log(`agenzia ${w.name}: controllo dei connettori non riuscito: ${(e as Error).message}`),
-        );
+      try {
+        await checker.check({ workspaceId: w.id, userId, deviceId: device.id });
+      } catch (e) {
+        this.log(`agenzia ${w.name}: controllo dei connettori non riuscito: ${(e as Error).message}`);
+      } finally {
+        // le capacità dipendono dalle spie appena scritte: la prossima richiesta le ricalcola
+        cache = null;
+      }
     };
+    const unit: Unit = { agency, worker, device, caps, timers: [], check };
     // battito della riga `devices` (il claim considera acceso un computer visto negli ultimi 120 s)
     const touch = async () => {
       try {
@@ -335,11 +382,7 @@ export class Computer {
       }
     };
     if (startWorker) {
-      await Promise.resolve(checker.check({ workspaceId: w.id, userId, deviceId: device.id })).catch(
-        (e: unknown) =>
-          this.log(`agenzia ${w.name}: controllo dei connettori non riuscito: ${(e as Error).message}`),
-      );
-      cache = null;
+      await check();
       await touch();
       // chi ha solo lettura (Viewer) non esegue job: il DB rifiuta il claim, quindi il suo Worker non parte
       if (w.role !== 'viewer') worker.start();
@@ -363,6 +406,8 @@ export class Computer {
   /** Ferma Worker, battiti e inventario. I job in corso tornano in coda alla scadenza del lease. */
   stop(): void {
     this.stopped = true;
+    if (this.signalTimer) clearInterval(this.signalTimer);
+    this.signalTimer = null;
     this.reporter?.stop();
     for (const u of this.units.values()) this.teardown(u);
     this.units.clear();

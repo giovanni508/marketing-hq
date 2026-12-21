@@ -55,7 +55,12 @@ import { automationDefault, automationsOf, optionsFor, pruneOptions } from '../s
 import { CONNECTOR_META, connectorName, DEMO_REACH } from '../src/data/connectors-meta.ts';
 import { nextCronRun } from '../src/data/cron.ts';
 import type { Topic } from '../src/data/source.ts';
-import type { ConnectionsMatrix, CreateClientResult, NewClientForm } from '../src/data/types.ts';
+import type {
+  ConnectionsMatrix,
+  CreateClientResult,
+  NewClientForm,
+  RefreshConnectorsResult,
+} from '../src/data/types.ts';
 import {
   type AgencySummary,
   type AgentAnimState,
@@ -107,6 +112,13 @@ import {
   type UsageRow,
   type WorkspaceMembership,
 } from '../src/data/types.ts';
+import {
+  COMPUTER_OFF_MESSAGE,
+  isLiveRefreshJob,
+  NO_COMPUTER_MESSAGE,
+  VIEWER_MESSAGE,
+} from '../src/lib/aggiorna-connettori.ts';
+import { DEVICE_ONLINE_MS } from '../src/lib/connections-matrix.ts';
 import { validateOptions } from '../src/lib/options.ts';
 import * as agencies from './agencies.ts';
 import { appUrlFromEnv } from './app-url.ts';
@@ -1752,6 +1764,66 @@ export class BackendService {
       this.store.workspaces.getSettings(ws),
     ]);
     return this.connectorView(id, c, all, settings);
+  }
+
+  /**
+   * "Aggiorna i connettori" (decisione 377): UN job `health_check` senza `connectorId` per il mio computer, che ricontrolla
+   * tutto il mio Claude Code. Se ce n'è già uno in coda o in corso (e non vecchio) non ne accoda un altro.
+   */
+  async refreshMyConnectors(ws: Id): Promise<RefreshConnectorsResult> {
+    const c = await this.ctx(ws);
+    if (c.role === 'viewer') throw new DataError('forbidden', VIEWER_MESSAGE);
+    const me = this.me();
+    const nowMs = Date.now();
+    // il computer della persona in questa agenzia: il visto più di recente
+    const dev = (await this.devices(ws))
+      .filter((d) => d.userId === this.userId)
+      .sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt))[0];
+    if (!dev) throw new DataError('blocked', NO_COMPUTER_MESSAGE);
+    if (this.rt.simulated) {
+      // simulazione: nessun computer vero, le spie si riscrivono subito (stessa luce, ora nuova)
+      for (const s of await this.store.collaboration.listConnectorStatus(ws, { userId: me }))
+        await this.store.collaboration.upsertConnectorStatus({
+          workspaceId: ws,
+          userId: me,
+          deviceId: s.deviceId ?? dev.id,
+          connectorId: s.connectorId,
+          light: s.light,
+          accountLabel: s.accountLabel,
+          latencyMs: s.latencyMs,
+          detail: s.detail,
+        });
+      this.emit(ws, 'connectors', 'wall');
+      return { state: 'queued', startedAt: new Date(nowMs).toISOString() };
+    }
+    if (nowMs - new Date(dev.lastSeenAt).getTime() > DEVICE_ONLINE_MS)
+      throw new DataError('blocked', COMPUTER_OFF_MESSAGE);
+    const open = await this.gw.select('job_queue', {
+      where: [
+        f.eq('workspace_id', ws),
+        f.eq('kind', 'health_check'),
+        f.eq('target_device_id', dev.id),
+        f.in('status', ['queued', 'claimed', 'running']),
+      ],
+      order: [{ column: 'created_at', desc: true }],
+      limit: 20,
+    });
+    const live = open
+      .map((r) => ({ status: String(r.status), createdAt: new Date(r.created_at as string).toISOString() }))
+      .find((j) => isLiveRefreshJob(j, nowMs));
+    if (live) return { state: 'already_running', startedAt: live.createdAt };
+    const job = await this.store.jobs.enqueue({
+      workspaceId: ws,
+      kind: 'health_check',
+      source: 'manual',
+      payload: {},
+      requiredCapabilities: [],
+      targetDeviceId: dev.id,
+      targetUserId: me,
+      maxAttempts: 1,
+    });
+    this.emit(ws, 'runs');
+    return { state: 'queued', startedAt: job?.createdAt ?? new Date(nowMs).toISOString() };
   }
 
   async getCosts(ws: Id): Promise<CostsSnapshot> {

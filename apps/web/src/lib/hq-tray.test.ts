@@ -73,7 +73,14 @@ describe('scripts/windows/hq-tray.ps1', () => {
     expect(tray).toMatch(/\$script:Attempts -gt \$Delays\.Count[\s\S]*State = 'fermo'[\s\S]*ShowBalloonTip/);
   });
   it('il menu ha le voci richieste', () => {
-    for (const voce of ['Apri HQ Lab', 'Apri il registro', 'Riavvia', "Avvia all'accensione del PC", 'Esci'])
+    for (const voce of [
+      'Apri HQ Lab',
+      'Apri il registro',
+      'Aggiorna i connettori',
+      'Riavvia',
+      "Avvia all'accensione del PC",
+      'Esci',
+    ])
       expect(tray).toContain(voce);
     expect(tray).toContain('$script:MiStatus.Enabled = $false');
     expect(tray).toContain('ShowBalloonTip(4000');
@@ -112,7 +119,36 @@ describe('scripts/windows/hq-tray.ps1', () => {
     expect(tray).not.toMatch(
       /SUPABASE_ANON_KEY|SERVICE_ROLE|ANON|Write-Host|\.credentials|credentials\.json|\.claude\\/i,
     );
-    expect(tray.match(/HQ_[A-Z_]+/g)?.filter((v) => v !== 'HQ_APP_URL')).toEqual([]);
+    // l'unica altra variabile è il percorso del file segnale per «Aggiorna i connettori» (non è un segreto)
+    expect(
+      tray.match(/HQ_[A-Z_]+/g)?.filter((v) => v !== 'HQ_APP_URL' && v !== 'HQ_REFRESH_SIGNAL_FILE'),
+    ).toEqual([]);
+  });
+  it('«Aggiorna i connettori»: voce di menu che crea il file segnale letto dal computer, con il fumetto', () => {
+    expect(tray).toContain("ToolStripMenuItem('Aggiorna i connettori')");
+    expect(tray).toContain("$SignalPath = Join-Path $DataDir 'aggiorna-connettori'");
+    // il file segnale è vuoto: nessun dato passa da lì
+    expect(tray).toMatch(/WriteAllText\(\$SignalPath, ''/);
+    expect(tray).toContain("'Controllo dei connettori avviato'");
+    // il computer sa dove guardare anche con un -DataDir diverso
+    expect(tray).toContain("$psi.EnvironmentVariables['HQ_REFRESH_SIGNAL_FILE'] = $SignalPath");
+    expect(tray).toMatch(/\$script:MiRefresh\.Add_Click\(\{[^\n]*Request-ConnectorRefresh/);
+    // a computer non ancora acceso non crea il file: lo dice
+    const fn = tray.slice(
+      tray.indexOf('function Request-ConnectorRefresh'),
+      tray.indexOf('# ---------------------------------------------------------------- avvio automatico'),
+    );
+    expect(fn).toMatch(
+      /\$script:State -ne 'acceso'[\s\S]*non è ancora acceso[\s\S]*return[\s\S]*WriteAllText/,
+    );
+    // lo stesso nome e la stessa variabile li usa il computer (refresh-signal.ts)
+    const sig = readFileSync(
+      new URL('../../../../packages/runtime/src/computer/refresh-signal.ts', import.meta.url),
+      'utf8',
+    );
+    expect(sig).toContain("REFRESH_SIGNAL_NAME = 'aggiorna-connettori'");
+    expect(sig).toContain('HQ_REFRESH_SIGNAL_FILE');
+    expect(sig).toContain("'hq-lab'");
   });
   it("l'icona del repository esiste ed è un vero .ico", () => {
     const ico = readFileSync(ICO_PATH);

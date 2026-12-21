@@ -30,7 +30,13 @@ export interface MatrixInput {
   /** Persone assegnate al cliente. */
   assignedUserIds: Id[];
   devices: Pick<Device, 'id' | 'userId' | 'name' | 'platform' | 'capabilities' | 'lastSeenAt'>[];
-  statuses: { userId: Id; connectorId: string; light: Light; accountLabel: string | null }[];
+  statuses: {
+    userId: Id;
+    connectorId: string;
+    light: Light;
+    accountLabel: string | null;
+    lastCheckedAt?: string | null;
+  }[];
   agents: { entry: AgentCatalogEntry; enabled: boolean }[];
 }
 
@@ -47,6 +53,16 @@ export function offFor(lastSeenAt: string, nowMs: number): string {
 
 const joinNames = (xs: string[]): string =>
   xs.length <= 1 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} e ${xs[xs.length - 1]}`;
+
+/** La più recente tra le ore di controllo delle spie di una persona (null se nessuna). */
+function latestCheck(rows: { lastCheckedAt?: string | null }[]): string | null {
+  let best: string | null = null;
+  for (const r of rows) {
+    const t = r.lastCheckedAt;
+    if (t && (best === null || new Date(t).getTime() > new Date(best).getTime())) best = t;
+  }
+  return best;
+}
 
 /** Connettori che una persona mostra: quelli di sistema (app) no, `claude` sì (senza Claude Code nulla parte). */
 const personalConnectors = () => CONNECTOR_META.filter((c) => c.ownership !== 'app' || c.id === 'hq-memory');
@@ -75,6 +91,7 @@ export function buildConnectionsMatrix(input: MatrixInput): ConnectionsMatrix {
         const light: Light = st?.light ?? (caps.has(c.id) ? 'green' : 'grey');
         return { id: c.id, name: c.name, light, accountLabel: st?.accountLabel ?? null };
       }),
+      lastCheckedAt: latestCheck(input.statuses.filter((s) => s.userId === m.userId)),
     };
   });
 

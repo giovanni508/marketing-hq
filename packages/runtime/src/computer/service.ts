@@ -75,6 +75,11 @@ export interface ComputerServiceOptions {
   /** Nome della macchina nella riga `devices` (default: nome host). */
   machineName?: string;
   onLog?: (line: string) => void;
+  /** Ogni quanto ricontrollare i connettori (default 15 minuti): `healthEveryMsFromEnv()` legge `HQ_HEALTH_EVERY_MIN`. */
+  healthEveryMs?: number;
+  /** File segnale dell'icona "Aggiorna i connettori" (vedi `createRefreshSignal`); senza, nessun controllo a richiesta. */
+  refreshSignal?: () => boolean | Promise<boolean>;
+  refreshSignalEveryMs?: number;
   /** Una riga `devices` aggiornata (battito della macchina) per l'agenzia indicata. */
   onHeartbeat?: (info: { workspaceId: Id; at: Date }) => void;
 }
@@ -181,6 +186,9 @@ export async function createComputerService(o: ComputerServiceOptions): Promise<
     }),
     collectInventory: () => collectInventory({ projectSkillsDir: o.paths.projectSkillsDir, observation }),
     ...(o.onHeartbeat ? { onHeartbeat: o.onHeartbeat } : {}),
+    ...(o.healthEveryMs ? { healthEveryMs: o.healthEveryMs } : {}),
+    ...(o.refreshSignal ? { refreshSignal: o.refreshSignal } : {}),
+    ...(o.refreshSignalEveryMs ? { refreshSignalEveryMs: o.refreshSignalEveryMs } : {}),
     onLog: log,
   });
   computerRef = computer;
