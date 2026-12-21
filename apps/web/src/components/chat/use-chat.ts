@@ -1,10 +1,17 @@
 'use client';
 
-import type { AgentCatalogEntry, ChatChannelKey, ChatMessage, ChatMessageKind } from '@hq/core/browser';
+import {
+  type AgentCatalogEntry,
+  type ChatChannelKey,
+  type ChatMessage,
+  type ChatMessageKind,
+  PERSON_REPLY_NO_COMPUTER_AFTER_MS,
+  PERSON_REPLY_RECOVER_MINUTES,
+} from '@hq/core/browser';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useDataSource, useQuery } from '@/data/provider';
 import type { DataSource } from '@/data/source';
-import type { ChatChannelView, Id } from '@/data/types';
+import type { ChatChannelView, ChatReplyStateView, Id } from '@/data/types';
 import { agentOf } from '@/lib/chat';
 
 /** Canali con non letti e menzioni (si ricarica a ogni messaggio e a ogni "letto"). */
@@ -171,6 +178,114 @@ export function useTypingAgents(workspaceId: Id | null, clientId: Id | null): Ag
     }
     return out;
   }, [q.data, clientId]);
+}
+
+/** Messaggi di una persona che aspettano ancora una risposta (finestra di controllo dell'app: 5 minuti). */
+const REPLY_WATCH_MS = 5 * 60_000;
+
+export interface PersonReplyActivity {
+  /** Agenti che stanno preparando una risposta a un messaggio di una persona. */
+  typing: AgentCatalogEntry[];
+  /** Messaggi di `me` senza risposta né computer che l'abbia presa in carico, oltre i ~20 secondi. */
+  noComputer: ReadonlySet<Id>;
+}
+
+/**
+ * Funzione pura (provata): dallo stato delle prenotazioni e dai messaggi del canale, chi sta scrivendo e dove
+ * mostrare la nota "nessun computer acceso". La nota compare solo sui MIEI messaggi, dopo 20 s senza prenotazione né
+ * risposta, e solo finché un computer potrebbe ancora recuperarli (30 minuti).
+ */
+export function personReplyActivity(input: {
+  messages: readonly ChatMessage[];
+  state: ChatReplyStateView | null;
+  me: Id | null;
+  nowMs: number;
+}): PersonReplyActivity {
+  const { messages, state, me, nowMs } = input;
+  if (!state) return { typing: [], noComputer: new Set() };
+  const answered = new Set(messages.filter((m) => m.replyTo).map((m) => m.replyTo as Id));
+  const claimed = new Set(state.claimed);
+  // una risposta già in chat non è più "in preparazione" (il DB potrebbe averla appena pubblicata)
+  const published = new Set(
+    messages.filter((m) => m.dedupeKey?.startsWith('reply:')).map((m) => m.dedupeKey as string),
+  );
+  const typing = state.typing
+    .filter((t) => !published.has(`reply:${t.messageId.toLowerCase()}:${t.agentSlug}`))
+    .map((t) => agentOf(t.agentSlug))
+    .filter((a, i, all): a is AgentCatalogEntry => a !== undefined && all.indexOf(a) === i);
+  const noComputer = new Set<Id>();
+  for (const m of messages) {
+    if (m.author.type !== 'person' || m.author.userId !== me || m.kind !== 'human') continue;
+    const age = nowMs - new Date(m.createdAt).getTime();
+    if (age < PERSON_REPLY_NO_COMPUTER_AFTER_MS || age > PERSON_REPLY_RECOVER_MINUTES * 60_000) continue;
+    if (claimed.has(m.id) || answered.has(m.id)) continue;
+    noComputer.add(m.id);
+  }
+  return { typing, noComputer };
+}
+
+/**
+ * Risposte degli agenti alle persone nel canale: legge lo stato delle prenotazioni (a ogni avviso di chat e ogni 3 s
+ * finché c'è un messaggio recente senza risposta) e lo confronta con i messaggi.
+ */
+export function usePersonReplyActivity(
+  workspaceId: Id | null,
+  channel: ChatChannelKey | null,
+  messages: readonly ChatMessage[],
+  me: Id | null,
+): PersonReplyActivity {
+  const ds = useDataSource();
+  const [state, setState] = useState<{ key: string; value: ChatReplyStateView } | null>(null);
+  const [, setTick] = useState(0);
+  const key = workspaceId && channel ? `${workspaceId}|${channel}` : '';
+  const seq = useRef(0);
+
+  const fetchState = useCallback(async () => {
+    if (!workspaceId || !channel) return;
+    const n = ++seq.current;
+    try {
+      const value = await ds.getChatReplyState(workspaceId, channel);
+      if (n === seq.current) setState({ key, value });
+    } catch {
+      /* l'indicatore è un di più: se lo stato non risponde non si mostra nulla */
+    }
+  }, [ds, workspaceId, channel, key]);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `key` identifica workspace e canale
+  useEffect(() => {
+    if (!workspaceId || !channel) return;
+    void fetchState();
+    const off = ds.subscribe(workspaceId, 'chat', () => void fetchState());
+    return () => {
+      seq.current++;
+      off();
+    };
+  }, [ds, key, fetchState]);
+
+  const nowMs = ds.now().getTime();
+  const watching = messages.some(
+    (m) =>
+      m.author.type === 'person' &&
+      nowMs - new Date(m.createdAt).getTime() < REPLY_WATCH_MS &&
+      !messages.some((r) => r.replyTo === m.id),
+  );
+  const busy = watching || (state?.key === key && state.value.typing.length > 0);
+  useEffect(() => {
+    if (!busy) return;
+    const t = setInterval(() => {
+      setTick((x) => x + 1);
+      void fetchState();
+    }, 3000);
+    return () => clearInterval(t);
+  }, [busy, fetchState]);
+
+  // il giro da 3 s rinnova la schermata anche senza nuovi dati: la nota compare dopo 20 s
+  return personReplyActivity({
+    messages,
+    state: state?.key === key ? state.value : null,
+    me,
+    nowMs: ds.now().getTime(),
+  });
 }
 
 /** Un fumetto sopra la testa di un eroe: l'ultimo messaggio che ha scritto, per qualche secondo. */

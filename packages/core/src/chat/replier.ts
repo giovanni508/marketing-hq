@@ -14,6 +14,7 @@ import { DEFAULT_DISALLOWED_TOOLS } from '../executor/local-cli.ts';
 import { type ActionGuardFiles, createActionGuard, guardStarted, readGuardLog } from '../guard/files.ts';
 import type { ActionGuardPolicy, GuardLogEntry } from '../guard/policy.ts';
 import type { HqStore } from '../store/extensions.ts';
+import { buildPersonReplyPrompt } from './person-replies.ts';
 import {
   buildChatReplyPrompt,
   CHAT_REPLY_CONTEXT_LINES,
@@ -93,6 +94,11 @@ export interface GenerateChatReplyInput {
   timeoutMs?: number;
   /** Cartella base delle cartelle temporanee (default quella del sistema). */
   tmpDir?: string;
+  /**
+   * Risposta a una PERSONA (decisioni 382-389): prompt dedicato, con i fatti veri sul lavoro dell'agente dentro
+   * `<dati_esterni>`. Stessa guardia, nessuno strumento, stesso modello leggero.
+   */
+  personReply?: { facts: readonly string[]; others?: readonly string[]; channelLabel: string };
 }
 
 export interface GeneratedChatReply {
@@ -114,13 +120,16 @@ export async function generateChatReply(input: GenerateChatReplyInput): Promise<
       'no_guard',
       `l'esecutore "${input.executor.kind}" non installa la guardia: nessuna risposta (non si può garantire che non usi strumenti)`,
     );
-  const { system, prompt } = buildChatReplyPrompt({
+  const base = {
     agentSlug: input.agentSlug,
     ...(input.agentName ? { agentName: input.agentName } : {}),
     ...(input.role ? { role: input.role } : {}),
     message: input.message,
     context: input.context ?? [],
-  });
+  };
+  const { system, prompt } = input.personReply
+    ? buildPersonReplyPrompt({ ...base, ...input.personReply })
+    : buildChatReplyPrompt(base);
   let guard: ActionGuardFiles | null = null;
   const controller = new AbortController();
   let timedOut = false;
@@ -396,6 +405,28 @@ export class ChatReplier {
       return { agentSlug, status: 'skipped', reason: claim };
     }
 
+    return this.generateAndPost(message, agentSlug);
+  }
+
+  /**
+   * Risposta a una PERSONA già prenotata dal chiamante (`PersonReplier`, RPC `claim_person_chat_replies`): genera con
+   * il prompt per le persone e pubblica come messaggio dell'agente, in risposta al messaggio. Non prenota di nuovo e
+   * non tocca interruttore e tetti (li ha applicati il DB alla prenotazione).
+   */
+  replyToPerson(
+    message: ChatMessage,
+    agentSlug: string,
+    personReply: NonNullable<GenerateChatReplyInput['personReply']>,
+  ): Promise<ChatReplyOutcome> {
+    return this.generateAndPost(message, agentSlug, personReply);
+  }
+
+  private async generateAndPost(
+    message: ChatMessage,
+    agentSlug: string,
+    personReply?: GenerateChatReplyInput['personReply'],
+  ): Promise<ChatReplyOutcome> {
+    const who = `${heroNameOf(agentSlug)} (${agentSlug})`;
     const manifest = this.d.agents.get(agentSlug)?.manifest;
     let generated: GeneratedChatReply;
     let contextTexts: string[] = [];
@@ -413,6 +444,7 @@ export class ChatReplier {
         agentSlug,
         ...(manifest ? { agentName: manifest.name, role: manifest.role, model: manifest.models.light } : {}),
         message,
+        ...(personReply ? { personReply } : {}),
         context: context
           .filter((c) => c.id !== message.id && c.createdAt <= message.createdAt)
           .slice(-Math.min(this.d.contextLines ?? CHAT_REPLY_CONTEXT_LINES, CONTEXT_LINES_MAX)),

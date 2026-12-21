@@ -8,6 +8,7 @@ import {
   type HqStore,
   renderHqOutput,
   sampleChatReply,
+  sampleFromPersonPrompt,
   sampleReviews,
 } from '@hq/core';
 import { estimateCost } from '@hq/costs';
@@ -129,6 +130,9 @@ export function createFakeResponder(deps: {
 
     // risposta in chat di un agente menzionato (contratti 1.5): frase d'esempio nella voce dell'eroe, nessun consumo
     if (req.meta.purpose === 'chat-reply') {
+      // risposta a una PERSONA (decisioni 382-389): dice solo ciò che risulta dai fatti veri passati nel prompt
+      const person = sampleFromPersonPrompt(manifest.id, req.prompt);
+      if (person) return { text: JSON.stringify(person), costUsd: 0.0008 };
       const incoming = /\(da [^,]{1,80}, tipo (handoff|question)\):/.exec(req.prompt)?.[1] ?? 'handoff';
       return {
         text: JSON.stringify(sampleChatReply(manifest.id, incoming as 'handoff' | 'question')),

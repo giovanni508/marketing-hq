@@ -1,5 +1,6 @@
 'use client';
 
+import { PERSON_REPLY_NO_COMPUTER_NOTE } from '@hq/core/browser';
 import { AgentAvatar, cn } from '@hq/ui';
 import { WorkOrb } from '@/components/work-orb';
 
@@ -29,5 +30,18 @@ export function Typing({
         <span>{text}</span>
       </div>
     </div>
+  );
+}
+
+/** Sotto il messaggio di una persona, se nessun computer ha preso in carico la risposta dopo ~20 secondi. */
+export function NoComputerNote({ compact }: { compact?: boolean }) {
+  return (
+    <p
+      role="status"
+      data-testid="chat-no-computer"
+      className={cn('mt-1 text-text-faint', compact ? 'text-[10px]' : 'text-[11px]')}
+    >
+      {PERSON_REPLY_NO_COMPUTER_NOTE}
+    </p>
   );
 }

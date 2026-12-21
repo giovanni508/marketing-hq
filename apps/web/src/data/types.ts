@@ -425,6 +425,17 @@ export interface ChatPage {
   hasMore: boolean;
 }
 
+/**
+ * Stato delle risposte degli agenti ai messaggi delle persone in un canale (decisioni 382-389): chi sta scrivendo e
+ * quali messaggi hanno già una risposta prenotata da un computer.
+ */
+export interface ChatReplyStateView {
+  /** Risposte prenotate e non ancora pubblicate: "sta scrivendo…". */
+  typing: Array<{ messageId: Id; agentSlug: string }>;
+  /** Messaggi di persone con una prenotazione (da un computer acceso), anche se la risposta è già in chat. */
+  claimed: Id[];
+}
+
 /** Quanti messaggi per pagina (il backend ne accetta al massimo 200). */
 export const CHAT_PAGE_SIZE = 30;
 

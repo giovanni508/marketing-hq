@@ -8,8 +8,8 @@ import { useQuery } from '@/data/provider';
 import type { Id } from '@/data/types';
 import { agentOf, channelOfClient, clockTime, speakerOf } from '@/lib/chat';
 import { ReplyHint, RichText } from './message';
-import { Typing } from './typing';
-import { useConversation, useTypingAgents } from './use-chat';
+import { NoComputerNote, Typing } from './typing';
+import { useConversation, usePersonReplyActivity, useTypingAgents } from './use-chat';
 
 const SHOWN = 6;
 
@@ -28,7 +28,12 @@ export function CaveChatPanel({
 }) {
   const channel = channelOfClient(clientId);
   const conv = useConversation(workspaceId, channel);
-  const typing = useTypingAgents(workspaceId, clientId);
+  const runTyping = useTypingAgents(workspaceId, clientId);
+  const replies = usePersonReplyActivity(workspaceId, channel, conv.messages, me);
+  const typing = useMemo(
+    () => [...runTyping, ...replies.typing.filter((a) => !runTyping.some((r) => r.slug === a.slug))],
+    [runTyping, replies.typing],
+  );
   const clients = useQuery(workspaceId, ['clients'], (d) => d.listClients(workspaceId), [workspaceId]);
   const label = clientId
     ? `#${clients.data?.find((c) => c.client.id === clientId)?.client.slug ?? 'cliente'}`
@@ -128,6 +133,7 @@ export function CaveChatPanel({
                   <p className="line-clamp-3 break-words [overflow-wrap:anywhere]">
                     <RichText text={m.text} mentions={m.mentions} me={me} onLight={m.kind === 'result'} />
                   </p>
+                  {replies.noComputer.has(m.id) ? <NoComputerNote compact /> : null}
                 </div>
               </li>
             );

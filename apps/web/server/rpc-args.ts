@@ -133,6 +133,7 @@ export const RPC_ARGS = {
     ChatChannelKey,
     z.object({ beforeId: Id.nullish(), limit: z.number().int().min(1).max(100).nullish() }).nullish(),
   ]),
+  getChatReplyState: z.tuple([Id, ChatChannelKey]),
   postChatMessage: z.tuple([Id, ChatChannelKey, Text(4000), z.object({ replyTo: Id.nullish() }).nullish()]),
   markChatRead: z.tuple([Id, ChatChannelKey, Id.nullish()]),
   listRuns: z.tuple([Id]),

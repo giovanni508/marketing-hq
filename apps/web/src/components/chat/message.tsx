@@ -70,6 +70,8 @@ export interface MessageProps {
   compact?: boolean;
   /** Il messaggio a cui questo risponde, se è tra quelli caricati (le risposte tra agenti portano `replyTo`). */
   replyTarget?: ChatMessage | null;
+  /** Nota discreta sotto il messaggio (es. "nessun computer acceso"). */
+  note?: React.ReactNode;
 }
 
 /**
@@ -95,7 +97,7 @@ export function ReplyHint({ m, target }: { m: ChatMessage; target?: ChatMessage 
 }
 
 /** Un messaggio come una vignetta: avatar, nome dell'eroe, balloon col contorno a inchiostro. */
-export function MessageRow({ m, me, grouped, launched, onLaunch, compact, replyTarget }: MessageProps) {
+export function MessageRow({ m, me, grouped, launched, onLaunch, compact, replyTarget, note }: MessageProps) {
   const sp = speakerOf(m);
   if (sp.type === 'system') return <SystemLine m={m} me={me} />;
   const human = m.kind === 'human';
@@ -249,6 +251,7 @@ export function MessageRow({ m, me, grouped, launched, onLaunch, compact, replyT
           {balloon}
         </div>
         {links}
+        {note}
         {proposals.length > 0 && !compact ? (
           <div className={cn('mt-2 flex flex-col gap-1.5', human && 'items-end')}>
             {proposals.map((p) => {

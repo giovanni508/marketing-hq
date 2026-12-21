@@ -27,6 +27,7 @@ import {
   type Id,
   InMemoryEventBus,
   JobQueue,
+  PersonReplier,
   PILOT_CLIENT_ID,
   type PushClock,
   PushNotifier,
@@ -41,7 +42,13 @@ import {
   Worker,
 } from '@hq/core';
 import { CostLedger, costsSpendPolicy, listinoSpendPricer } from '@hq/costs';
-import { createDictationRepository, createPushDirectory, createPushRepository, f } from '@hq/db';
+import {
+  createDictationRepository,
+  createPersonRepliesRepository,
+  createPushDirectory,
+  createPushRepository,
+  f,
+} from '@hq/db';
 import type { PgliteDataStore } from '@hq/db/pglite';
 import { PgGateway, PgliteDataStore as PgliteStoreClass } from '@hq/db/pglite';
 import {
@@ -346,8 +353,8 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
 
   // risposte tra agenti (contratti 1.5): sul "computer" che ha pubblicato il messaggio, con il Claude finto (frasi
   // d'esempio nella voce dell'eroe, nessun consumo); interruttore e tetti del workspace nel DB
-  const repliers: ChatReplier[] = [];
-  const attachReplies = (chat: ChatService, store: HqStore): void => {
+  const repliers: Array<{ idle(): Promise<void> }> = [];
+  const attachReplies = (chat: ChatService, store: HqStore): ChatReplier => {
     const r = new ChatReplier({
       chat,
       store,
@@ -358,13 +365,30 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
     });
     r.attach();
     repliers.push(r);
+    return r;
   };
   const chats = new Map<string, ChatService>();
   const chatFor = (userId: string): ChatService => {
     let c = chats.get(userId);
     if (!c) {
       c = new ChatService({ store: userStore(userId), bus });
-      attachReplies(c, userStore(userId));
+      const replier = attachReplies(c, userStore(userId));
+      // risposte alle PERSONE (decisioni 382-389): il "computer" è quello di chi scrive (Claude finto, nessun consumo);
+      // stessa prenotazione atomica nel DB, stessi tetti, stessa scelta di chi risponde
+      const person = new PersonReplier({
+        userId,
+        repo: createPersonRepliesRepository(new PgGateway(sim.db, userId)),
+        replier,
+        store: userStore(userId),
+        agents: registry,
+        executor,
+        onLog: (line) => console.warn('[hq]', line),
+      });
+      repliers.push(person);
+      bus.subscribe('chat.message_posted', (e) => {
+        const m = e.payload.message;
+        if (m.author.type === 'person' && m.author.userId === userId) person.schedule(m);
+      });
       chats.set(userId, c);
     }
     return c;
@@ -741,6 +765,7 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
     registry,
     chatNarrator,
     chatFor,
+    personRepliesFor: (userId) => createPersonRepliesRepository(new PgGateway(sim.db, userId)),
     drive,
     importUploads: importBucket,
     driveDir,

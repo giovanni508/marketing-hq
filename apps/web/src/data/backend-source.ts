@@ -32,6 +32,7 @@ import {
   type CaveSnapshot,
   type ChatChannelView,
   type ChatPage,
+  type ChatReplyStateView,
   type ClientDetail,
   type ClientHistoryPanel,
   type ClientSummary,
@@ -92,6 +93,7 @@ const FAULT_TOPIC: Record<string, string> = {
   getTeam: 'team',
   listChatChannels: 'chat',
   listChatMessages: 'chat',
+  getChatReplyState: 'chat',
 };
 
 const PRESENCE_BEAT_MS = 20_000;
@@ -503,6 +505,9 @@ export class BackendDataSource implements DataSource {
     options?: { beforeId?: Id | null; limit?: number },
   ): Promise<ChatPage> {
     return this.rpc('listChatMessages', ws, channel, options ?? null);
+  }
+  getChatReplyState(ws: Id, channel: ChatChannelKey): Promise<ChatReplyStateView> {
+    return this.rpc('getChatReplyState', ws, channel);
   }
   postChatMessage(
     ws: Id,

@@ -1,4 +1,14 @@
-import type { AgentLauncher, ChatService, Draft, HqEvent, HqStore, Id, LoadedAgent, Run } from '@hq/core';
+import type {
+  AgentLauncher,
+  ChatService,
+  Draft,
+  HqEvent,
+  HqStore,
+  Id,
+  LoadedAgent,
+  PersonRepliesRepository,
+  Run,
+} from '@hq/core';
 import type { Gateway } from '@hq/db/supabase';
 import type { Topic } from '../src/data/source.ts';
 import type { Session } from '../src/data/types.ts';
@@ -44,6 +54,8 @@ export interface ServiceRuntime {
   publish(event: HqEvent): Promise<void>;
   /** Chat della squadra come la persona. */
   chatFor(userId: string): ChatService;
+  /** Prenotazioni delle risposte degli agenti alle persone (come la persona: RLS), per l'indicatore "sta scrivendo". */
+  personRepliesFor(userId: string): PersonRepliesRepository;
 
   /** Cosa la persona ha incollato come cartella Drive del cliente (link o, in simulazione, un nome). */
   resolveDriveRoot(raw: string): Promise<DriveRoot>;
