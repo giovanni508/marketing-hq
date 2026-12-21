@@ -2508,6 +2508,9 @@ export class FixtureDataSource implements DataSource {
     d.updatedAt = n;
     d.lockedBy = null;
     d.lockedUntil = null;
+    // l'esito su Drive lo scrive il computer di chi decide (decisione 448): in demo non c'è, resta «da scrivere»
+    d.outcomeDue = true;
+    d.outcomeFileAt = null;
     if (decision.action === 'approve') {
       d.status = 'approved';
       // una modifica salvata prima resta un segnale di apprendimento

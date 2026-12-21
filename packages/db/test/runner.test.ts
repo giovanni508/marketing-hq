@@ -5,6 +5,7 @@ import {
   type AgentRunOutputInput,
   ApprovedActionExecutor,
   DraftPayloadError,
+  type DriveLink,
   decideDraft,
   FakeExecutor,
   type FakeReply,
@@ -189,13 +190,30 @@ describe('Runner: consegna', () => {
       payload: { reviewId: 'rev_002' },
     });
 
-    // file su Drive nella cartella indicata, sottocartella AAAA-MM (fuso di Roma), con il nome standard
-    expect(result.files).toHaveLength(1);
-    expect(result.files[0]?.logicalPath).toMatch(/^06_Report\/\d{4}-\d{2}$/);
-    expect(result.files[0]?.name).toMatch(/^\d{4}-\d{2}-\d{2}_clark-kent_Risposte recensioni\.md$/);
-    expect(w.drive.contentOf(result.files[0]!.fileId)).toContain('Grazie Chiara');
-    expect(result.draft?.driveLinks.map((l) => l.fileId)).toEqual([result.files[0]!.fileId]);
-    expect(result.run.output).toMatchObject({ status: 'ok', summary: '1 risposta pronta' });
+    // file su Drive nella cartella indicata, sottocartella AAAA-MM (fuso di Roma), con il nome standard: il file della
+    // bozza, la sua scheda (decisione 447) e il resoconto della run senza report (decisione 449)
+    expect(result.files).toHaveLength(3);
+    const [file, sheet, recap] = result.files as [DriveLink, DriveLink, DriveLink];
+    expect(file.logicalPath).toMatch(/^06_Report\/\d{4}-\d{2}$/);
+    expect(file.name).toMatch(/^\d{4}-\d{2}-\d{2}_clark-kent_Risposte recensioni\.md$/);
+    expect(w.drive.contentOf(file.fileId)).toContain('Grazie Chiara');
+    expect(sheet.logicalPath).toBe(file.logicalPath);
+    expect(sheet.name).toMatch(/^\d{4}-\d{2}-\d{2}_clark-kent_Bozza – Risposta a Chiara L\.\.md$/);
+    const sheetText = w.drive.contentOf(sheet.fileId) ?? '';
+    expect(sheetText).toContain('# Bozza: Risposta a Chiara L.');
+    expect(sheetText).toContain('- Cliente: Palestra Demo Pilota');
+    expect(sheetText).toContain('pubblicazione (la approva solo il Capo)');
+    expect(sheetText).toContain('**reviewId**: rev_002');
+    expect(sheetText).toContain(file.url);
+    expect(recap.name).toMatch(/_clark-kent_Resoconto – .+\.md$/);
+    expect(w.drive.contentOf(recap.fileId)).toContain('1 risposta pronta');
+    // la scheda per prima, poi i file preparati dall'agente
+    expect(result.draft?.driveLinks.map((l) => l.fileId)).toEqual([sheet.fileId, file.fileId]);
+    expect(result.run.output).toMatchObject({
+      status: 'ok',
+      summary: '1 risposta pronta',
+      drive: { saved: 3, notSaved: [], reason: null, skipped: null },
+    });
     const indexed = await w.operatore.clients.listDriveFiles(CLIENT, { logicalPathPrefix: '06_Report/' });
     expect(indexed.some((f) => f.runId === result.run.id)).toBe(true);
 
@@ -239,6 +257,41 @@ describe('Runner: consegna', () => {
     expect(result.outcome).toBe('delivered');
     expect(result.draft).toBeNull();
     expect(result.run.status).toBe('succeeded');
+    // report senza cartella (decisione 449): va nella cartella dell'agente su Drive e resta leggibile anche in HQ
+    expect(result.files).toHaveLength(1);
+    expect(result.files[0]?.logicalPath).toMatch(/^06_Report\/\d{4}-\d{2}$/);
+    expect(result.files[0]?.name).toMatch(/_clark-kent_Report reputazione\.md$/);
+    expect(result.run.output).toMatchObject({
+      report: { content: '# Report\nStabile.', link: { fileId: result.files[0]?.fileId } },
+      drive: { saved: 1, notSaved: [] },
+    });
+  });
+
+  it('Drive non disponibile: la run va avanti, la bozza nasce senza link e la run dice cosa non è stato salvato', async () => {
+    const executor = new FakeExecutor(responder([GOOD]));
+    const senzaWriter = await launch(makeRunner(executor, { outputWriter: undefined }));
+    expect(senzaWriter.outcome).toBe('delivered');
+    expect(senzaWriter.draft?.driveLinks).toEqual([]);
+    expect(senzaWriter.run.output).toMatchObject({
+      drive: {
+        saved: 0,
+        notSaved: [
+          'Risposte recensioni',
+          'Bozza – Risposta a Chiara L.',
+          expect.stringMatching(/^Resoconto – /),
+        ],
+        reason: 'no_writer',
+      },
+    });
+    const rotto = await launch(
+      makeRunner(new FakeExecutor(responder([GOOD])), {
+        outputWriter: { write: () => Promise.reject(new Error('quota di Drive superata')) },
+      }),
+    );
+    expect(rotto.outcome).toBe('delivered');
+    expect(rotto.run.output).toMatchObject({
+      drive: { saved: 0, reason: 'error', error: 'quota di Drive superata' },
+    });
   });
 });
 

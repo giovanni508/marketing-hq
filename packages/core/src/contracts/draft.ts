@@ -68,6 +68,13 @@ export const Draft = z.object({
   executedAt: IsoDateTime.nullable(),
   executionResult: JsonValue.nullable(),
   driveLinks: z.array(DriveLink).default([]),
+  /**
+   * Esito su Drive (decisioni 447-452): `outcomeDue` lo mette il DB quando la bozza viene decisa; `outcomeFileAt` è
+   * quando il computer di chi ha deciso ha scritto il file dell'esito (il link è in `driveLinks`). Assenti sulle bozze
+   * precedenti: nessun esito dovuto.
+   */
+  outcomeDue: z.boolean().optional(),
+  outcomeFileAt: IsoDateTime.nullable().optional(),
   /** Tentativi di esecuzione fatti (presa in carico compresa). Assente sulle bozze precedenti = 0. */
   executionAttempts: z.number().int().nonnegative().optional(),
   /** Fino a quando l'esecuzione in corso tiene la bozza (null = nessuna esecuzione in corso). */

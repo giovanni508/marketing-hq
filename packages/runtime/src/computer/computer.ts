@@ -79,6 +79,14 @@ export interface ComputerOptions {
     runtime: ComputerRuntime,
   ) => { start(): void; stop(): void } | undefined;
   /**
+   * Esiti delle bozze su Drive (decisioni 448 e 450): un servizio per agenzia, avviato e fermato col Worker. Scrive il
+   * file dell'esito delle bozze decise dalla persona di questo computer.
+   */
+  draftOutcomes?: (
+    agency: AgencyContext,
+    runtime: ComputerRuntime,
+  ) => { start(): void; stop(): void } | undefined;
+  /**
    * "Cambia account Claude" dall'app (decisioni 401-408): come si parla al DB, come si avvia `claude auth login` e come si
    * legge l'account. Senza, l'azione `switch_claude_account` del job `health_check` è rifiutata.
    */
@@ -121,6 +129,7 @@ interface Unit {
   /** Stesso controllo dei connettori dell'avvio e del giro periodico (scrive `connector_status`). */
   check: () => Promise<void>;
   personReplies?: { start(): void; stop(): void };
+  draftOutcomes?: { start(): void; stop(): void };
 }
 
 /** Rifiuta un job che non è dell'agenzia di questa riga `devices` (difesa in più: il claim lo filtra già nel DB). */
@@ -449,6 +458,11 @@ export class Computer {
         unit.personReplies = personReplies;
         personReplies.start();
       }
+      const draftOutcomes = this.o.draftOutcomes?.(agency, runtime);
+      if (draftOutcomes) {
+        unit.draftOutcomes = draftOutcomes;
+        draftOutcomes.start();
+      }
     }
     this.log(`agenzia ${w.name}: computer pronto (${w.role})`);
     return unit;
@@ -491,6 +505,7 @@ export class Computer {
   private teardown(unit: Unit) {
     unit.worker.stop();
     unit.personReplies?.stop();
+    unit.draftOutcomes?.stop();
     for (const t of unit.timers) clearInterval(t);
   }
 

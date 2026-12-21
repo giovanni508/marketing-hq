@@ -69,6 +69,14 @@ import { STYLE_GUIDE_TAG } from '../style/limits.ts';
 import { type BrowserRunSupport, browserRuleFor } from './browser-payload.ts';
 import { composeRunContext, type PlaybookProvider } from './context.ts';
 import { assertDraftPayload } from './draft-payload.ts';
+import {
+  type DriveMissReason,
+  draftSheetMarkdown,
+  isQuietFrequentRun,
+  outputFolderFor,
+  type RunDriveSummary,
+  runRecapMarkdown,
+} from './drive-records.ts';
 import { checkAgentOutput, isFormatIssue, parseHqOutput } from './output.ts';
 import {
   buildApprovedDraftSection,
@@ -1235,7 +1243,7 @@ export class Runner {
       const output = parsed.output;
       for (const note of new Set([...(normalizationNotes.get(quality.text) ?? []), ...(parsed.notes ?? [])]))
         await emit('log', note);
-      const delivered = await this.deliver({ req, ctx, manifest, run, output, emit, actor });
+      const delivered = await this.deliver({ req, ctx, manifest, automation, run, output, emit, actor });
       await this.postChat(req, manifest.id, run.id, output, emit, externalTexts);
       await completeApproved(
         output.status === 'ok',
@@ -1601,14 +1609,25 @@ export class Runner {
     req: LaunchRequest;
     ctx: RunContext;
     manifest: LoadedAgent['manifest'];
+    automation: AutomationSpec | null;
     run: Run;
     output: AgentRunOutput;
     emit: (kind: RunEvent['kind'], message: string, data?: JsonValue | null) => Promise<void>;
     actor: { type: 'person'; userId: Id } | { type: 'agent'; agentSlug: string };
   }): Promise<{ drafts: Draft[]; files: DriveLink[]; summary: JsonObject }> {
-    const { req, ctx, manifest, run, output, emit, actor } = p;
+    const { req, ctx, manifest, automation, run, output, emit, actor } = p;
     const { store } = this.d;
     const files: DriveLink[] = [];
+    // ogni output e ogni bozza lasciano un file su Drive (decisioni 447-452); se non si può, la run va avanti e
+    // l'app mostra l'avviso rosso (summary.drive)
+    const drive: RunDriveSummary = { saved: 0, notSaved: [], reason: null, error: null, skipped: null };
+    const missed = (title: string, reason: DriveMissReason, error: string | null = null) => {
+      drive.notSaved.push(title);
+      drive.reason ??= reason;
+      if (error && !drive.error) drive.error = error;
+    };
+    const defaultFolder = outputFolderFor(manifest, automation);
+    const clientName = ctx.client?.profile.name ?? null;
 
     let rootFolderId = ctx.client?.driveRootFolderId ?? null;
     let timeZone: string = DEFAULT_TIME_ZONE;
@@ -1626,10 +1645,12 @@ export class Runner {
       content: string;
     }): Promise<DriveLink | null> => {
       if (!this.d.outputWriter) {
+        missed(f.title, 'no_writer');
         await emit('log', `Nessuna scrittura su Drive configurata: "${f.title}" resta solo in HQ.`);
         return null;
       }
       if (!rootFolderId) {
+        missed(f.title, 'no_folder');
         await emit(
           'log',
           `Cartella Drive ${req.clientId ? 'del cliente' : 'del workspace'} non collegata: "${f.title}" resta solo in HQ.`,
@@ -1651,8 +1672,10 @@ export class Runner {
           timeZone,
         });
         files.push(link);
+        drive.saved++;
         return link;
       } catch (e) {
+        missed(f.title, 'error', clip((e as Error).message, 300));
         await emit('error', `Salvataggio su Drive non riuscito: ${(e as Error).message}`);
         return null;
       }
@@ -1680,6 +1703,28 @@ export class Runner {
         const link = await write(f);
         if (link) links.push(link);
       }
+      // scheda della bozza (decisione 447): accanto ai suoi file, altrimenti nella cartella degli output
+      const sheet = await write({
+        folder: d.files[0]?.folder ?? defaultFolder,
+        title: `Bozza – ${clip(d.title, 120)}`,
+        format: 'md',
+        content: draftSheetMarkdown({
+          title: d.title,
+          agentName: manifest.name,
+          clientName,
+          actionName: action.name,
+          level: action.level,
+          isPublication: action.publishes,
+          rationale,
+          estimatedImpact: d.estimatedImpact,
+          estimatedCostEur,
+          payload: d.payload,
+          files: links,
+          createdAt: this.now(),
+          timeZone,
+        }),
+      });
+      if (sheet) links.unshift(sheet);
       const draft = await store.drafts.create({
         workspaceId: req.workspaceId,
         runId: run.id,
@@ -1724,16 +1769,39 @@ export class Runner {
       );
     }
 
+    // report e resoconto (decisione 449): il report va nella sua cartella o in quella degli output; una run riuscita
+    // senza report lascia un resoconto. Le run di controllo frequenti senza novità non scrivono nulla.
+    const quiet = isQuietFrequentRun({ automation, drafts: drafts.length, alerts: output.alerts.length });
     let reportLink: DriveLink | null = null;
-    if (output.report?.folder) {
+    if (output.report && (output.report.folder || !quiet)) {
       const r = output.report;
       reportLink = await write({
-        folder: r.folder as string,
+        folder: r.folder ?? defaultFolder,
         title: r.title,
         format: r.format,
         content: r.content,
       });
+    } else if (!output.report && output.status === 'ok' && !quiet) {
+      const what = clip(`Resoconto – ${automation?.name ?? `Lavoro di ${manifest.name}`}`, 150);
+      reportLink = await write({
+        folder: defaultFolder,
+        title: what,
+        format: 'md',
+        content: runRecapMarkdown({
+          agentName: manifest.name,
+          clientName,
+          what,
+          summary: output.summary,
+          alerts: output.alerts,
+          questions: output.questions,
+          sources: output.sources.map((s) => (s.url ? `${s.label} (${s.url})` : s.label)),
+          drafts: drafts.map((d) => ({ title: d.title, link: d.driveLinks[0] ?? null })),
+          at: this.now(),
+          timeZone,
+        }),
+      });
     }
+    if (quiet && !output.report?.folder) drive.skipped = 'quiet';
 
     for (const a of output.alerts)
       await this.activity(
@@ -1782,8 +1850,9 @@ export class Runner {
               title: output.report.title,
               folder: output.report.folder,
               format: output.report.format,
-              // il contenuto resta in HQ solo se non va su Drive
-              content: reportLink ? null : output.report.content,
+              // il contenuto resta in HQ se non va su Drive o se l'agente non gli ha dato una cartella (lo si legge
+              // nella run come prima; la copia su Drive è in più)
+              content: reportLink && output.report.folder ? null : output.report.content,
               data: output.report.data,
               link: reportLink,
             }
@@ -1796,6 +1865,7 @@ export class Runner {
         selfAssessment: output.selfAssessment,
         draftIds: drafts.map((d) => d.id),
         files: files.map((f) => ({ name: f.name, url: f.url, logicalPath: f.logicalPath })),
+        drive,
       }),
     ) as JsonObject;
     return { drafts, files, summary };

@@ -16,6 +16,7 @@ import { Globe, Stop, Warning } from '@phosphor-icons/react';
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Boundary, SkeletonRows } from '@/components/common';
+import { RunDriveBox } from '@/components/drive-trace';
 import { useToast } from '@/components/toast';
 import { WorkOrb } from '@/components/work-orb';
 import { useDataSource, useQuery } from '@/data/provider';
@@ -379,6 +380,7 @@ function Stream({ view }: { view: RunView }) {
             );
           })}
         </ol>
+        {!live && run.output ? <RunDriveBox output={run.output} hasClient={v.client != null} /> : null}
       </div>
     </Panel>
   );

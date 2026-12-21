@@ -19,12 +19,13 @@ import {
 import {
   assertNotServiceRoleKey,
   createClaudeLoginRepository,
+  createDraftOutcomeRepository,
   createStyleRepository,
   createSupabaseRealtimeBridge,
   type SupabaseConfig,
   SupabaseGateway,
 } from '@hq/db';
-import { createGoogleDriveClient, type TokenStore } from '@hq/drive';
+import { createGoogleDriveClient, driveOutputWriter, type TokenStore } from '@hq/drive';
 import { createClient } from '@supabase/supabase-js';
 import { createSupabaseImportBucket, historyImportFactory } from '../history-import/index.ts';
 import { collectInventory, RunObservation } from '../inventory/index.ts';
@@ -37,6 +38,7 @@ import { claudeLogout, type SpawnLogin, spawnClaudeLogin } from './claude-accoun
 import { createClaudeHealth } from './claude-health.ts';
 import { Computer } from './computer.ts';
 import type { ComputerConfigStore } from './config.ts';
+import { createDraftOutcomeSync } from './draft-outcomes.ts';
 import { type GoogleOauthClient, resolveDriveClient } from './drive-client.ts';
 import { createDriveResolver } from './drive-for.ts';
 import { COMPUTER_HANDLER_FACTORIES } from './handler-registry.ts';
@@ -245,6 +247,16 @@ export async function createComputerService(o: ComputerServiceOptions): Promise<
         agency,
         agents: registry,
         executor: runtime.executor,
+        onLog: log,
+      }),
+    // esiti delle bozze su Drive (decisioni 448 e 450): con la sessione della persona, sul Drive di quell'agenzia
+    draftOutcomes: (agency) =>
+      createDraftOutcomeSync({
+        repo: createDraftOutcomeRepository(new SupabaseGateway(client as never, o.userId)),
+        store: o.store,
+        agency,
+        agents: registry,
+        writer: agency.drive ? driveOutputWriter({ drive: agency.drive, store: o.store.clients }) : null,
         onLog: log,
       }),
     healthDeps: (agency) => ({

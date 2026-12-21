@@ -18,6 +18,7 @@ import { diffWords } from 'diff';
 import { useEffect, useMemo, useState } from 'react';
 import { BrowserPlanSection } from '@/components/browser-plan';
 import { Boundary, LevelBadge, SkeletonRows } from '@/components/common';
+import { DraftDriveSection } from '@/components/drive-trace';
 import { useToast } from '@/components/toast';
 import { WorkOrb } from '@/components/work-orb';
 import { ZenoPlan } from '@/components/zeno-plan';
@@ -735,9 +736,6 @@ function Detail({
               {d.status === 'executed'
                 ? `Azione eseguita (simulata)${d.executedAt ? ` il ${dateTime(d.executedAt)}` : ''}: una sola volta, con l'id della bozza come chiave di idempotenza.`
                 : 'L\u2019esecuzione simulata non è riuscita: si può ritentare (al massimo 3 tentativi in tutto).'}
-              {d.driveLinks.length
-                ? ` File salvati su Drive: ${d.driveLinks.map((l) => l.name).join(', ')}.`
-                : ''}
             </p>
           ) : null}
           {d.diff && d.status === 'edited' ? (
@@ -784,6 +782,8 @@ function Detail({
             </ol>
           </div>
         </section>
+
+        <DraftDriveSection draft={d} deciderName={v.decidedByName} />
 
         {pending && mode !== 'edit' ? (
           <section

@@ -2,6 +2,7 @@ export * from './actions.ts';
 export * from './browser-payload.ts';
 export * from './context.ts';
 export * from './draft-payload.ts';
+export * from './drive-records.ts';
 export * from './output.ts';
 export * from './prompt.ts';
 export * from './quality.ts';

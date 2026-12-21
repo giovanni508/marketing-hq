@@ -280,7 +280,16 @@ export const drafts = [
     },
     status: 'pending',
     createdBy: U.operatore,
-    driveLinks: [],
+    // la scheda della bozza su Drive (decisione 447)
+    driveLinks: [
+      {
+        fileId: '1DemoFileSchedaTony0000',
+        name: '2026-12-18_tony-stark_Bozza – 3 creatività statiche 1080×1350.md',
+        url: 'https://drive.google.com/file/d/1DemoFileSchedaTony0000/view',
+        mimeType: 'text/markdown',
+        logicalPath: '03_Marketing/Ads Meta',
+      },
+    ],
     createdAt: T.noon,
     updatedAt: T.noon,
   }),
@@ -300,7 +309,25 @@ export const drafts = [
     createdBy: U.operatore,
     decidedBy: U.giovanni,
     decidedAt: T.midMorning,
-    driveLinks: [],
+    // scheda della bozza ed esito della decisione su Drive (decisioni 447-448)
+    driveLinks: [
+      {
+        fileId: '1DemoFileSchedaMarta000',
+        name: '2026-12-18_clark-kent_Bozza – Risposta alla recensione 5★ di Marta.md',
+        url: 'https://drive.google.com/file/d/1DemoFileSchedaMarta000/view',
+        mimeType: 'text/markdown',
+        logicalPath: '06_Report/2026-12',
+      },
+      {
+        fileId: '1DemoFileEsitoMarta0000',
+        name: '2026-12-18_clark-kent_Esito – Risposta alla recensione 5★ di Marta.md',
+        url: 'https://drive.google.com/file/d/1DemoFileEsitoMarta0000/view',
+        mimeType: 'text/markdown',
+        logicalPath: '06_Report/2026-12',
+      },
+    ],
+    outcomeDue: true,
+    outcomeFileAt: T.midMorning,
     createdAt: T.morning,
     updatedAt: T.midMorning,
   }),
