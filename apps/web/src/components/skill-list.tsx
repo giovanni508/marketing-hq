@@ -1,0 +1,331 @@
+'use client';
+
+import { Badge, Button, EmptyState, Select, Sheet } from '@hq/ui';
+import { CaretDown, Funnel, MagnifyingGlass } from '@phosphor-icons/react';
+import { useId, useState } from 'react';
+import type { SkillsSnapshot } from '@/data/types';
+import {
+  activeFilterCount,
+  buildSkillItems,
+  countText,
+  EMPTY_QUERY,
+  filterSkills,
+  ORIGIN_TEXT,
+  originText,
+  PRESENCE_TEXT,
+  type SkillItem,
+  type SkillQuery,
+  type SkillStatus,
+  STATUS_TEXT,
+  skillAgents,
+} from '@/lib/skill-list';
+
+const STATUS_COLOR: Record<SkillStatus, string | undefined> = {
+  ok: '#5fd38d',
+  partial: '#f1b855',
+  nowhere: '#f2706f',
+};
+
+/** Elenco preciso delle skill con ricerca e filtri. `query` e `onQuery` li governa la pagina (indirizzo condivisibile). */
+export function SkillList({
+  snap,
+  query,
+  onQuery,
+}: {
+  snap: SkillsSnapshot;
+  query: SkillQuery;
+  onQuery: (q: SkillQuery) => void;
+}) {
+  const [sheet, setSheet] = useState(false);
+  const items = buildSkillItems(snap);
+  const shown = filterSkills(items, query);
+  const n = activeFilterCount(query);
+  const set = (p: Partial<SkillQuery>) => onQuery({ ...query, ...p });
+  const reset = () => onQuery({ ...EMPTY_QUERY, ordine: query.ordine });
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-end gap-2">
+        <SearchField value={query.q} onChange={(q) => set({ q })} />
+        <Button
+          variant="secondary"
+          className="min-h-11 md:hidden"
+          onClick={() => setSheet(true)}
+          aria-label={n > 0 ? `Filtri, ${n} attivi` : 'Filtri'}
+        >
+          <Funnel size={16} aria-hidden /> Filtri{n > 0 ? ` (${n})` : ''}
+        </Button>
+        <div className="hidden w-full md:block">
+          <FilterFields prefix="d" snap={snap} items={items} query={query} set={set} />
+        </div>
+      </div>
+      <Sheet
+        open={sheet}
+        onOpenChange={setSheet}
+        title="Filtri delle skill"
+        description="Scegli cosa vedere. Si applicano subito."
+        side="bottom"
+      >
+        <FilterFields prefix="m" snap={snap} items={items} query={query} set={set} stacked />
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-sm text-text-dim" aria-live="polite">
+            {countText(shown.length, items.length)}
+          </p>
+          <Button className="min-h-11" onClick={() => setSheet(false)}>
+            Mostra
+          </Button>
+        </div>
+      </Sheet>
+      <div className="flex min-h-11 flex-wrap items-center justify-between gap-2">
+        <p className="text-sm font-medium" aria-live="polite" data-testid="skill-conteggio">
+          {countText(shown.length, items.length)}
+        </p>
+        {n > 0 ? (
+          <Button variant="ghost" className="min-h-11" onClick={reset}>
+            Azzera filtri
+          </Button>
+        ) : null}
+      </div>
+      {shown.length === 0 ? (
+        <EmptyState
+          title="Nessuna skill con questi filtri"
+          description="Prova a togliere un filtro o a cercare con meno parole."
+          action={
+            n > 0 ? (
+              <Button variant="secondary" className="min-h-11" onClick={reset}>
+                Azzera filtri
+              </Button>
+            ) : undefined
+          }
+        />
+      ) : (
+        <ul className="flex flex-col gap-2" data-testid="skill-elenco">
+          {shown.map((s) => (
+            <SkillRowView key={s.name} s={s} total={snap.computers.length} />
+          ))}
+        </ul>
+      )}
+      <p className="text-xs text-text-faint">
+        Dove c&apos;è scritto «non verificato» il computer non ha ancora visto la skill nell&apos;avvio di una
+        run: non si presume che gli agenti la usino.
+      </p>
+    </div>
+  );
+}
+
+function SearchField({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const id = useId();
+  return (
+    <div className="min-w-0 flex-1 basis-56">
+      <label htmlFor={id} className="mb-1 block text-xs font-medium text-text-dim">
+        Cerca per nome o descrizione
+      </label>
+      <div className="relative">
+        <MagnifyingGlass
+          size={16}
+          aria-hidden
+          className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-text-faint"
+        />
+        <input
+          id={id}
+          type="search"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder="es. pdf, funnel, email"
+          autoComplete="off"
+          className="h-11 w-full rounded-ink border-2 border-ink bg-cave-deep pl-9 pr-3 text-sm placeholder:text-text-faint"
+        />
+      </div>
+    </div>
+  );
+}
+
+function FilterFields({
+  prefix,
+  snap,
+  items,
+  query,
+  set,
+  stacked = false,
+}: {
+  prefix: string;
+  snap: SkillsSnapshot;
+  items: SkillItem[];
+  query: SkillQuery;
+  set: (p: Partial<SkillQuery>) => void;
+  stacked?: boolean;
+}) {
+  const f = (k: string) => `skill-${prefix}-${k}`;
+  const field = (id: string, label: string, el: React.ReactNode) => (
+    <div className="min-w-0">
+      <label htmlFor={id} className="mb-1 block text-xs font-medium text-text-dim">
+        {label}
+      </label>
+      {el}
+    </div>
+  );
+  return (
+    <div className={stacked ? 'flex flex-col gap-3' : 'grid grid-cols-2 gap-3 lg:grid-cols-5'}>
+      {field(
+        f('origine'),
+        'Origine',
+        <Select
+          id={f('origine')}
+          className="min-h-11 w-full"
+          value={query.origine}
+          onChange={(e) => set({ origine: e.target.value as SkillQuery['origine'] })}
+        >
+          <option value="">Tutte</option>
+          {Object.entries(ORIGIN_TEXT).map(([k, v]) => (
+            <option key={k} value={k}>
+              {v}
+            </option>
+          ))}
+        </Select>,
+      )}
+      {field(
+        f('agente'),
+        'Usata da',
+        <Select
+          id={f('agente')}
+          className="min-h-11 w-full"
+          value={query.agente}
+          onChange={(e) => set({ agente: e.target.value })}
+        >
+          <option value="">Tutti gli agenti</option>
+          {skillAgents(items).map((a) => (
+            <option key={a} value={a}>
+              {a}
+            </option>
+          ))}
+        </Select>,
+      )}
+      {field(
+        f('pc'),
+        'Computer o persona',
+        <Select
+          id={f('pc')}
+          className="min-h-11 w-full"
+          value={query.pc}
+          onChange={(e) => set({ pc: e.target.value })}
+        >
+          <option value="">Tutti i computer</option>
+          {snap.computers
+            .filter((c) => c.inventory)
+            .map((c) => (
+              <option key={c.deviceId} value={c.deviceId}>
+                {c.userName} · {c.deviceName}
+              </option>
+            ))}
+        </Select>,
+      )}
+      {field(
+        f('stato'),
+        'Stato',
+        <Select
+          id={f('stato')}
+          className="min-h-11 w-full"
+          value={query.stato}
+          onChange={(e) => set({ stato: e.target.value as SkillQuery['stato'] })}
+        >
+          <option value="">Tutti</option>
+          <option value="ok">{STATUS_TEXT.ok}</option>
+          <option value="partial">Mancanti su qualche computer</option>
+          <option value="nowhere">{STATUS_TEXT.nowhere}</option>
+        </Select>,
+      )}
+      {field(
+        f('ordine'),
+        'Ordina per',
+        <Select
+          id={f('ordine')}
+          className="min-h-11 w-full"
+          value={query.ordine}
+          onChange={(e) => set({ ordine: e.target.value as SkillQuery['ordine'] })}
+        >
+          <option value="nome">Nome</option>
+          <option value="usate">Più usate dagli agenti</option>
+        </Select>,
+      )}
+    </div>
+  );
+}
+
+function SkillRowView({ s, total }: { s: SkillItem; total: number }) {
+  const [open, setOpen] = useState(false);
+  const panel = useId();
+  return (
+    <li className="rounded-ink border-2 border-ink bg-surface-1">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={panel}
+        onClick={() => setOpen((v) => !v)}
+        className="flex min-h-11 w-full items-start gap-3 p-3 text-left"
+      >
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="break-words text-sm font-semibold">{s.name}</span>
+            {s.version ? <span className="text-xs text-text-faint">v{s.version}</span> : null}
+            <Badge>{originText(s.origin, s.plugin)}</Badge>
+            <Badge color={STATUS_COLOR[s.status]}>{STATUS_TEXT[s.status]}</Badge>
+          </div>
+          <p className="mt-1 break-words text-xs text-text-dim">
+            {s.description ?? 'Dichiarata da un agente, ma nessun computer l\u2019ha riportata.'}
+          </p>
+          <p className="mt-1 break-words text-xs text-text-faint">
+            {s.usedBy.length > 0 ? `Usata da ${s.usedBy.join(', ')}` : 'Nessun agente la dichiara'}
+            {' · '}
+            {s.knownOn > 0 ? `attiva su ${s.activeOn} di ${total} computer` : 'su nessun computer'}
+          </p>
+        </div>
+        <CaretDown
+          size={16}
+          aria-hidden
+          className={`mt-1 shrink-0 text-text-dim transition-transform duration-200 motion-reduce:transition-none ${
+            open ? 'rotate-180' : ''
+          }`}
+        />
+      </button>
+      {open ? (
+        <div id={panel} className="flex flex-col gap-3 border-t border-line p-3 text-sm">
+          <section>
+            <h3 className="text-xs font-semibold text-text-faint">Descrizione</h3>
+            <p className="mt-0.5 break-words">{s.description ?? 'Nessuna descrizione disponibile.'}</p>
+          </section>
+          <section>
+            <h3 className="text-xs font-semibold text-text-faint">Dove si trova</h3>
+            <ul className="mt-1 flex flex-col gap-1">
+              {s.computers.map((c) => (
+                <li
+                  key={c.deviceId}
+                  className="flex flex-wrap items-baseline justify-between gap-x-3 text-xs"
+                >
+                  <span className="break-words">
+                    {c.userName} · {c.deviceName}
+                  </span>
+                  <span className={c.state === 'active' ? '' : 'text-text-faint'}>
+                    {PRESENCE_TEXT[c.state]}
+                    {c.state === 'active' ? presenceNote(c.inRuns) : ''}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </section>
+          <section>
+            <h3 className="text-xs font-semibold text-text-faint">Agenti che la usano</h3>
+            <p className="mt-0.5 break-words">
+              {s.usedBy.length > 0 ? s.usedBy.join(', ') : 'Nessun agente la dichiara nel suo manifest.'}
+            </p>
+          </section>
+        </div>
+      ) : null}
+    </li>
+  );
+}
+
+function presenceNote(inRuns: boolean | null): string {
+  if (inRuns === true) return ', vista nelle run';
+  if (inRuns === false) return ', non negli agenti';
+  return ', negli agenti non verificato';
+}

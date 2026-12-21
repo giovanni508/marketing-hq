@@ -1,22 +1,18 @@
 'use client';
 
-import { Badge, EmptyState, PageTitle, Panel, PanelHeader, Select } from '@hq/ui';
+import { Badge, EmptyState, PageTitle, Panel, PanelHeader } from '@hq/ui';
 import { Warning } from '@phosphor-icons/react';
-import { useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { Suspense, useState } from 'react';
 import { Boundary, SkeletonRows } from '@/components/common';
-import {
-  agentsOf,
-  cellText,
-  MCP_STATUS_LABEL,
-  ORIGIN_LABEL,
-  type SkillFilters,
-  skillRows,
-} from '@/components/history-import/skill-model';
+import { MCP_STATUS_LABEL } from '@/components/history-import/skill-model';
+import { SkillList } from '@/components/skill-list';
 import { useQuery } from '@/data/provider';
 import type { SkillComputerView, SkillsSnapshot } from '@/data/types';
 import { useApp } from '@/lib/app-context';
 import { relTime } from '@/lib/fmt';
 import { useNow } from '@/lib/hooks';
+import { parseSkillQuery, type SkillQuery, skillQueryString } from '@/lib/skill-list';
 
 /** Sezione "Skill" (docs/IMPORT-E-CONNETTORI.md §4): cosa c'è su ogni computer della squadra, solo metadati. */
 export default function SkillPage() {
@@ -26,19 +22,32 @@ export default function SkillPage() {
     <>
       <PageTitle
         title="Skill"
-        subtitle="Cosa hanno installato i computer della squadra nel loro Claude Code: skill, plugin e connettori. Solo nomi e stati, mai i contenuti."
+        subtitle="Ogni skill dei computer della squadra: cos'è, da dove viene, chi la usa e dove manca. Solo nomi e stati, mai i contenuti."
         color="#cf86ea"
       />
       <Boundary q={q} errorTitle="Non riesco a leggere le skill" skeleton={<SkeletonRows n={3} h="h-32" />}>
-        {(s) => <SkillBody s={s} />}
+        {(s) => (
+          <Suspense fallback={<SkeletonRows n={3} h="h-32" />}>
+            <SkillBody s={s} />
+          </Suspense>
+        )}
       </Boundary>
     </>
   );
 }
 
 function SkillBody({ s }: { s: SkillsSnapshot }) {
-  const [f, setF] = useState<SkillFilters>({ origin: '', agent: '', text: '' });
-  const rows = skillRows(s, f);
+  const params = useSearchParams();
+  const [query, setQuery] = useState<SkillQuery>(() => parseSkillQuery(params));
+  // I filtri stanno nell'indirizzo, così si possono condividere: si aggiorna senza ricaricare né riempire la cronologia.
+  const onQuery = (q: SkillQuery) => {
+    setQuery(q);
+    window.history.replaceState(
+      window.history.state,
+      '',
+      `${window.location.pathname}${skillQueryString(q)}`,
+    );
+  };
   const reported = s.computers.filter((c) => c.inventory);
   return (
     <div className="flex flex-col gap-4">
@@ -70,113 +79,9 @@ function SkillBody({ s }: { s: SkillsSnapshot }) {
       ) : (
         <>
           <Panel>
-            <PanelHeader title="Skill per computer" />
-            <div className="flex flex-wrap items-end gap-3 p-4">
-              <div className="w-full sm:w-56">
-                <label htmlFor="skill-cerca" className="mb-1 block text-xs font-medium text-text-dim">
-                  Cerca
-                </label>
-                <input
-                  id="skill-cerca"
-                  type="search"
-                  value={f.text}
-                  onChange={(e) => setF({ ...f, text: e.target.value })}
-                  placeholder="nome o descrizione"
-                  className="h-10 w-full rounded-ink border-2 border-ink bg-cave-deep px-3 text-sm placeholder:text-text-faint"
-                />
-              </div>
-              <div>
-                <label htmlFor="skill-origine" className="mb-1 block text-xs font-medium text-text-dim">
-                  Origine
-                </label>
-                <Select
-                  id="skill-origine"
-                  value={f.origin}
-                  onChange={(e) => setF({ ...f, origin: e.target.value as SkillFilters['origin'] })}
-                >
-                  <option value="">Tutte</option>
-                  {Object.entries(ORIGIN_LABEL).map(([k, v]) => (
-                    <option key={k} value={k}>
-                      {v}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-              <div>
-                <label htmlFor="skill-agente" className="mb-1 block text-xs font-medium text-text-dim">
-                  Usata da
-                </label>
-                <Select
-                  id="skill-agente"
-                  value={f.agent}
-                  onChange={(e) => setF({ ...f, agent: e.target.value })}
-                >
-                  <option value="">Tutti gli agenti</option>
-                  {agentsOf(s).map((a) => (
-                    <option key={a} value={a}>
-                      {a}
-                    </option>
-                  ))}
-                </Select>
-              </div>
-            </div>
-            <div className="overflow-x-auto px-4 pb-4">
-              {rows.length === 0 ? (
-                <p className="py-4 text-sm text-text-dim">Nessuna skill con questi filtri.</p>
-              ) : (
-                <table className="w-full min-w-[40rem] border-collapse text-left text-sm">
-                  <caption className="sr-only">Skill installate, per computer</caption>
-                  <thead>
-                    <tr className="border-b-2 border-ink text-xs text-text-dim">
-                      <th scope="col" className="py-2 pr-3 font-medium">
-                        Skill
-                      </th>
-                      <th scope="col" className="py-2 pr-3 font-medium">
-                        Usata da
-                      </th>
-                      {s.computers.map((c) => (
-                        <th key={c.deviceId} scope="col" className="py-2 pr-3 font-medium">
-                          {c.userName}
-                          <span className="block text-[11px] font-normal text-text-faint">
-                            {c.deviceName}
-                          </span>
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {rows.map((r) => (
-                      <tr key={r.name} className="border-b border-line align-top">
-                        <th scope="row" className="py-2.5 pr-3 font-medium">
-                          {r.name}
-                          <span className="mt-0.5 block text-xs font-normal text-text-dim">
-                            {r.description ?? 'Dichiarata da un agente, non trovata nei computer'}
-                          </span>
-                          <Badge className="mt-1">{ORIGIN_LABEL[r.origin]}</Badge>
-                        </th>
-                        <td className="py-2.5 pr-3 text-xs text-text-dim">
-                          {r.usedBy.length > 0 ? r.usedBy.join(', ') : '—'}
-                        </td>
-                        {s.computers.map((c) => {
-                          const cell = r.perComputer[c.deviceId] ?? null;
-                          return (
-                            <td
-                              key={c.deviceId}
-                              className={`py-2.5 pr-3 text-xs ${cell?.enabled ? '' : 'text-text-faint'}`}
-                            >
-                              {cellText(cell)}
-                            </td>
-                          );
-                        })}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-              <p className="mt-3 text-xs text-text-faint">
-                «Non verificato» vuol dire che il computer non ha ancora visto la skill nell&apos;avvio di una
-                run: non si presume che gli agenti la usino.
-              </p>
+            <PanelHeader title="Elenco delle skill" />
+            <div className="p-4">
+              <SkillList snap={s} query={query} onQuery={onQuery} />
             </div>
           </Panel>
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
