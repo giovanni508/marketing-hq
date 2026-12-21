@@ -127,7 +127,7 @@ export const jobs = [
 /** Spie della barra di stato per Giovanni sul PC Ufficio. */
 export const connectorStatuses = (
   [
-    ['claude', 'green', 'Giovanni (abbonamento personale)', 180, null],
+    ['claude', 'green', 'giovanni@salesprocess.example · Max · Sales Process', 180, null],
     ['google-drive', 'yellow', 'giovanni@example.com', 950, 'Risposta lenta'],
     ['supabase', 'green', null, 60, 'Simulato (PGlite)'],
     ['ghl', 'green', 'Location demo', 420, null],

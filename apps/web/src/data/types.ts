@@ -766,6 +766,36 @@ export interface RefreshConnectorsResult {
   startedAt: string;
 }
 
+/**
+ * Cambio dell'account Claude di un computer, dall'app (decisioni 401-408). Solo ciò che serve a mostrarlo: fase, indirizzo
+ * pubblico di claude.ai e "serve il codice". Il codice incollato non torna mai indietro.
+ */
+export type ClaudeLoginPhase =
+  'in_coda' | 'avvio' | 'attesa_browser' | 'attesa_codice' | 'verifica' | 'fatto' | 'errore' | 'annullato';
+
+export interface ClaudeLoginView {
+  id: Id;
+  phase: ClaudeLoginPhase;
+  /** `https://claude.ai/oauth/authorize…`: pubblico, scade in pochi minuti. */
+  loginUrl: string | null;
+  /** Claude Code ha chiesto "Paste code here": l'app mostra il campo del codice. */
+  needsCode: boolean;
+  /** Il codice è stato incollato e il computer non l'ha ancora preso. */
+  codePending: boolean;
+  /** Frase per la persona (esito o cosa fare). */
+  message: string | null;
+  createdAt: string;
+  expiresAt: string;
+  finishedAt: string | null;
+}
+
+/** Indirizzo con cui autorizzare un connettore di claude.ai (vale per il MIO Claude Code); `url` null = ripiego con le istruzioni. */
+export interface ConnectorAuthLink {
+  serverName: string;
+  connectorId: string | null;
+  url: string | null;
+}
+
 export interface WhoCanRun {
   userId: Id;
   name: string;

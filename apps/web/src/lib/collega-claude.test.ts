@@ -210,6 +210,12 @@ describe('connettori nel mio Claude', () => {
       ['mio-server', 'green'],
       ['GoHighLevel', 'red'],
     ]);
+    // «Autorizza» solo sui connettori da autorizzare, con il nome del server per trovare l'indirizzo
+    expect(r.rows.map((x) => [x.serverName, x.needsAuth])).toEqual([
+      ['claude.ai Dropbox', true],
+      ['mio-server', false],
+      ['ghl', false],
+    ]);
   });
   it('senza inventario: le spie che HQ conosce, senza Claude e senza i grigi', () => {
     const p = person(matrix(), 'capo');

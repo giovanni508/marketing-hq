@@ -15,7 +15,7 @@ Documenti di riferimento, tutti in `docs/`:
 |---|---|
 | `ARCHITETTURA.md`, `AUTOMAZIONI.md` | Il disegno di partenza |
 | `PRODUZIONE.md` | Come gira in produzione: Vercel + Supabase + il "computer" di ogni persona |
-| `DECISIONI.md` | Il registro di tutte le decisioni, **1-400**: la prossima è la **401** |
+| `DECISIONI.md` | Il registro di tutte le decisioni, **1-408**: la prossima libera è la **411** (409-410 libere, 411+ al ramo UX) |
 | `STATO.md` | Il cruscotto (aggiornato fino alla produzione; gli ultimi giorni sono in questo file) |
 | `DOMANDE.md` | Domande aperte per Giovanni |
 | `guide/avvio-produzione.md` | La guida passo per passo che usa Giovanni |
@@ -169,13 +169,15 @@ In alternativa, Giovanni rifà il comando Collega Claude.
 5. **Mai far scrivere `/logout` a Giovanni in un terminale.** Ha scollegato Claude Code e fermato gli agenti. Per rientrare: `claude auth login`.
 6. **Registro dell'icona.** Il computer acceso tiene `computer.log` aperto, quindi l'icona scrive anche in `icona.log`.
 
-## 7. Lavoro in corso al momento del passaggio
+## 7. Lavoro in corso (aggiornato dalla sessione temporanea, vedi §9)
 
-**Ramo `feat/account-claude`** (su GitHub; worktree locale `.claude/worktrees/agent-ab89716f2191b0142`): **interrotto a metà, NON unito, NON applicato**. Obiettivo: fare tutto dall'app, senza terminale — account Claude di ogni PC visibile (Collega Claude, Connessioni, icona), pulsante "Cambia account Claude" (`claude auth logout` + `claude auth login` sul PC, link e campo per il codice nell'app), "Autorizza" sui connettori gialli (indirizzo `https://claude.ai/api/organizations/<orgId>/mcp/start-auth/<id>?product_surface=cli`), spia di Memoria HQ corretta; decisioni 401-408.
-- `0dabdd5` **parte computer e database, finita con i suoi test**: `packages/connectors` (`claude-auth`, `mcp-auth.ts`, `memory-probe.ts`), `packages/runtime/src/computer` (`claude-account.ts`, `claude-health.ts`, `account-state.ts`, modifiche a `computer.ts`/`service.ts`), `packages/db/src/store/claude-login.ts`, migrazione **`supabase/migrations/20261220002500_account_claude.sql`** (NON ancora applicata su Supabase), decisioni 401-408.
-- `c39a071` **parte app a metà** (salvata così com'era quando la sessione è stata fermata): `apps/web/server/{rpc-args,runtime,service,sim-inventory,sim-claude-login,account-claude.test}.ts`, `apps/web/src/data/{source,types,backend-source,fixture-source}.ts`, `apps/web/src/lib/account-claude.ts`, `packages/core/src/fixtures/ops.ts`, `packages/runtime/package.json`. Mancano di sicuro le pagine (`/collega-claude`, `/connessioni`), la voce nell'icona `scripts/windows/hq-tray.ps1` (UTF-8 con BOM) e la verifica completa.
+**Ramo `feat/account-claude`: FINITO e controllato, NON ancora unito in `review/produzione` né online.** Worktree `.claude/worktrees/agent-ab89716f2191b0142` (risulta "locked" dalla sessione originale: è normale). Commit da `8138e8c`: `0dabdd5` (motore), `c39a071` (app a metà, salvata quando Giovanni ha premuto Stop), `8ffff3c` (correzione: login senza logout prima), `8dcd877` (pagine e icona), `0c47a3b` (decisioni 401-408, formattazione, test RLS), `82f57cd` (merge di `review/produzione` per avere questo file) e il commit di questo file.
+- Decisioni **401-408** in `DECISIONI.md`.
+- Controlli §3 passati il 2026-12-21: typecheck 14/14, lint "Found 2 infos", test tutti verdi (history-import e un test web vanno in timeout solo a PC carico: da soli passano), build ok.
+- **Migrazione `20261220002500_account_claude.sql` NON ancora applicata su Supabase**: la sessione temporanea non ha Claude in Chrome. File pronto: `C:\Users\UTENTE\Desktop\migrazione-account-claude.sql` (= `pnpm db:bundle --da 20261220002500`; è in una transazione e registra la versione in `supabase_migrations.schema_migrations`).
+- Passi che restano, in ordine: 1) applicare la migrazione (§4) e verificare (`select count(*) from supabase_migrations.schema_migrations` → 48; tabelle `claude_login_sessions`, `claude_login_codes`, `connector_auth_links` con RLS; RPC `enqueue_claude_account_switch`); 2) unire in `review/produzione`, `git branch -f main HEAD`, push di main e review/produzione; 3) aggiornare il PC (§5); 4) provare dal vivo (decisione 408).
 
-**Cosa fare:** riparti da questo ramo (`git switch feat/account-claude`), leggi le decisioni 401-408 nel suo `docs/DECISIONI.md`, completa la parte app e l'icona, fai TUTTI i controlli del §3 (anche il parser di PowerShell sull'icona e sullo script generato), poi: merge in `review/produzione` → `pnpm db:bundle --da 20261220002500` e applicazione su Supabase (§4) → push → aggiornamento del PC (§5) → avvisa Giovanni. Non unirlo così com'è.
+**Ramo `feat/ux-feedback` (in corso, subagente in background della sessione temporanea):** richiesta di Giovanni del 2026-12-21: «interazioni molto più chiare, sembra che le cose si blocchino». Contenuto: invio ottimistico in chat e "sta scrivendo" ben visibile, processi attivi per ogni cliente, stato "in corso" sui pulsanti. Parte da `main`, decisioni da **411**, non tocca i file del ramo account-claude, non fa merge né push. Quando finisce va rivisto, controllato (§3) e unito **dopo** `feat/account-claude`.
 
 ## 8. Da fare e da provare dal vivo (in ordine di utilità)
 
@@ -189,3 +191,16 @@ In alternativa, Giovanni rifà il comando Collega Claude.
 8. **Installer Windows** (`apps/computer`, Electron): è pronto ma accantonato. Servirebbero 5 variabili su GitHub Actions e una release pubblica, che richiede l'ok di Giovanni.
 9. **SMTP** (Brevo o Resend): per l'accesso via email e per modificare i modelli delle email di Supabase.
 10. **Browser degli agenti:** Playwright MCP non è ancora installato sul PC. Vedi `guide/browser-degli-agenti.md`.
+
+## 9. Diario della sessione temporanea
+
+Una sessione di Claude Code (in VS Code) ha sostituito per qualche ora quella originale, rimasta senza limiti. Una riga per modifica.
+
+| Data e ora | Cosa | Commit | Aperto |
+|---|---|---|---|
+| 2026-12-21 13:04 | Trovato il subagente della sessione originale ancora al lavoro su `feat/account-claude` (il processo 42704 è la sessione originale stessa: non va chiuso). Giovanni ha premuto Stop; il lavoro a metà è stato salvato in `c39a071` | `0dabdd5`, `c39a071` | — |
+| 2026-12-21 13:13 | Rivisto il motore: sicurezza buona. Corretto: il cambio account faceva `claude auth logout` prima del login (se falliva il PC restava scollegato). Ora login diretto, logout solo se Claude Code dice "già collegato" | `8ffff3c` | provare dal vivo cosa stampa `claude auth login` da collegato |
+| 2026-12-21 13:20 | Completate pagine (Collega Claude, Connessioni), «Autorizza», icona (riga account + «Cambia account Claude…»), test | `8dcd877` | — |
+| 2026-12-21 13:22 | Avviato subagente UX su `feat/ux-feedback` (richiesta di Giovanni) | — | in corso |
+| 2026-12-21 13:24 | Decisioni 401-408, controlli §3 verdi, file della migrazione sul Desktop | `0c47a3b` | migrazione da applicare (senza Chrome qui), poi merge e push |
+

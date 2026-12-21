@@ -24,6 +24,7 @@ import {
   type InventoryTarget,
   scopeInventory,
 } from '../inventory/index.ts';
+import { type AccountSwitchGate, type ClaudeAccountContext, SWITCH_REFUSAL_RUNS } from './claude-account.ts';
 import type { ComputerHandlerContext, ComputerHandlerFactory } from './handler-context.ts';
 import { COMPUTER_HANDLER_FACTORIES } from './handler-registry.ts';
 
@@ -77,6 +78,15 @@ export interface ComputerOptions {
     agency: AgencyContext,
     runtime: ComputerRuntime,
   ) => { start(): void; stop(): void } | undefined;
+  /**
+   * "Cambia account Claude" dall'app (decisioni 401-408): come si parla al DB, come si avvia `claude auth login` e come si
+   * legge l'account. Senza, l'azione `switch_claude_account` del job `health_check` è rifiutata.
+   */
+  claudeAccount?: Pick<ClaudeAccountContext, 'spawnLogin' | 'logout' | 'readAccount'> & {
+    port: (agency: AgencyContext) => ClaudeAccountContext['port'];
+    timeoutMs?: number;
+    pollEveryMs?: number;
+  };
   /** Inventario di Claude Code (una lettura per giro, una scrittura per riga `devices`). */
   collectInventory?: () => Promise<InventorySnapshot>;
   handlerFactories?: readonly ComputerHandlerFactory[];
@@ -129,6 +139,16 @@ export function guardWorkspace(
   return out;
 }
 
+/** Tipi di job che fanno lavorare Claude Code: finché ce n'è uno in corso non si può cambiare l'account di questo computer. */
+const CLAUDE_BUSY_KINDS: readonly JobKind[] = [
+  'agent_run',
+  'automation',
+  'learning',
+  'publish',
+  'history_import',
+  'account_discovery',
+];
+
 function joinNames(names: string[]): string {
   return names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} e ${names.at(-1)}`;
 }
@@ -148,6 +168,23 @@ export class Computer {
   private served = 0;
   private readonly warnedNotEnabled = new Set<Id>();
   private warnedMulti = '';
+  /** Job di Claude Code in corso su questo computer (tutte le agenzie): il cambio di account aspetta che finiscano. */
+  private claudeBusy = 0;
+  /** Cambio di account in corso: i Worker non prendono job che richiedono `claude`. */
+  private switching = false;
+
+  /** Guardia del cambio di account: rifiuta con una frase chiara se ci sono run in corso o un altro cambio. */
+  readonly accountGate: AccountSwitchGate = {
+    begin: () => {
+      if (this.switching) return 'Un cambio di account è già in corso su questo computer.';
+      if (this.claudeBusy > 0) return SWITCH_REFUSAL_RUNS;
+      this.switching = true;
+      return null;
+    },
+    end: () => {
+      this.switching = false;
+    },
+  };
 
   constructor(options: ComputerOptions) {
     this.o = options;
@@ -320,11 +357,14 @@ export class Computer {
       executor: runtime.executor,
       now,
       healthDeps,
+      ...(this.o.claudeAccount ? { claudeAccount: this.claudeAccountFor(agency) } : {}),
     };
-    const handlers = guardWorkspace(w.id, {
-      ...runtime.handlers(),
-      ...Object.assign({}, ...(this.o.handlerFactories ?? COMPUTER_HANDLER_FACTORIES).map((f) => f(ctx))),
-    });
+    const handlers = this.trackBusy(
+      guardWorkspace(w.id, {
+        ...runtime.handlers(),
+        ...Object.assign({}, ...(this.o.handlerFactories ?? COMPUTER_HANDLER_FACTORIES).map((f) => f(ctx))),
+      }),
+    );
 
     // capacità: `claude` (non per il Viewer: non lancia agenti) + connettori con spia verde/gialla + extra del runtime
     const ttl = this.o.capabilitiesTtlMs ?? 60_000;
@@ -343,13 +383,18 @@ export class Computer {
       cache = { at: Date.now(), value: all };
       return all;
     };
+    const capsNow = async (): Promise<string[]> => {
+      const all = await caps();
+      // durante il cambio di account nessun job che richiede Claude parte su questo computer
+      return this.switching ? all.filter((x) => x !== 'claude') : all;
+    };
 
     const worker = new Worker({
       queue: new JobQueue({ jobs: store.jobs, bus }),
       workspaceId: w.id,
       deviceId: device.id,
       userId,
-      capabilities: caps,
+      capabilities: capsNow,
       handlers,
       pollEveryMs: this.o.pollEveryMs ?? 5000,
       heartbeatEveryMs: this.o.heartbeatEveryMs ?? 20_000,
@@ -380,7 +425,7 @@ export class Computer {
           name: machine.name,
           platform: machine.platform,
           appVersion: machine.appVersion,
-          capabilities: await caps(),
+          capabilities: await capsNow(),
         });
         this.o.onHeartbeat?.({ workspaceId: w.id, at: now() });
       } catch (e) {
@@ -407,6 +452,40 @@ export class Computer {
     }
     this.log(`agenzia ${w.name}: computer pronto (${w.role})`);
     return unit;
+  }
+
+  /** Contesto del cambio di account per un'agenzia (porta DB di quell'agenzia, guardia e controllo dei connettori del computer). */
+  private claudeAccountFor(agency: AgencyContext): ClaudeAccountContext {
+    const o = this.o.claudeAccount as NonNullable<ComputerOptions['claudeAccount']>;
+    return {
+      port: o.port(agency),
+      spawnLogin: o.spawnLogin,
+      logout: o.logout,
+      readAccount: o.readAccount,
+      gate: this.accountGate,
+      refresh: () => this.refreshConnectors(),
+      ...(o.timeoutMs ? { timeoutMs: o.timeoutMs } : {}),
+      ...(o.pollEveryMs ? { pollEveryMs: o.pollEveryMs } : {}),
+      onLog: (l) => this.log(`agenzia ${agency.workspaceName}: ${l}`),
+    };
+  }
+
+  /** Conta i job di Claude Code in corso (qualunque agenzia): serve alla guardia del cambio di account. */
+  private trackBusy(handlers: Partial<Record<JobKind, JobHandler>>): Partial<Record<JobKind, JobHandler>> {
+    const out: Partial<Record<JobKind, JobHandler>> = { ...handlers };
+    for (const kind of CLAUDE_BUSY_KINDS) {
+      const h = handlers[kind];
+      if (!h) continue;
+      out[kind] = async (job, ctx) => {
+        this.claudeBusy++;
+        try {
+          return await h(job, ctx);
+        } finally {
+          this.claudeBusy--;
+        }
+      };
+    }
+    return out;
   }
 
   private teardown(unit: Unit) {

@@ -44,6 +44,12 @@ export function demoInventory(
       { name: 'claude.ai Google Drive', connectorId: 'google-drive', status: 'connected' },
       { name: 'claude.ai Dropbox', connectorId: 'dropbox', status: first ? 'connected' : 'needs_auth' },
       { name: 'ghl', connectorId: 'ghl', status: 'connected' },
+      ...(first
+        ? [
+            { name: 'claude.ai Gmail', connectorId: 'gmail', status: 'needs_auth' as const },
+            { name: 'claude.ai Asana', connectorId: 'asana', status: 'needs_auth' as const },
+          ]
+        : []),
     ],
   };
 }

@@ -55,7 +55,7 @@ import {
   type WorkspaceSettings,
 } from '@hq/core';
 import { costsSpendPolicy, listinoSpendPricer } from '@hq/costs';
-import { f, type Gateway } from '@hq/db/supabase';
+import { type ClaudeLoginSessionRow, createClaudeLoginRepository, f, type Gateway } from '@hq/db/supabase';
 import { automationDefault, automationsOf, optionsFor, pruneOptions } from '../src/data/agent-manifests.ts';
 import { CONNECTOR_META, connectorName, DEMO_REACH } from '../src/data/connectors-meta.ts';
 import { nextCronRun } from '../src/data/cron.ts';
@@ -77,11 +77,13 @@ import {
   CHAT_PAGE_SIZE,
   type ChatChannelView,
   type ChatPage,
+  type ClaudeLoginView,
   type ClientAgentRow,
   type ClientDetail,
   type ClientHistoryPanel,
   type ClientImportView,
   type ClientSummary,
+  type ConnectorAuthLink,
   type ConnectorView,
   type CostsSnapshot,
   type CostView,
@@ -1847,6 +1849,72 @@ export class BackendService {
     });
     this.emit(ws, 'runs');
     return { state: 'queued', startedAt: job?.createdAt ?? new Date(nowMs).toISOString() };
+  }
+
+  // ------------------------------------------------------------ Account Claude del computer (decisioni 401-408)
+  // Il computer di chi chiede esce dall'account e rifà l'accesso (`claude auth logout/login`); qui solo la richiesta, la
+  // lettura della sessione e il codice incollato. Ruoli e proprietà li controllano le RPC del DB (stesso codice in
+  // simulazione e in produzione). Il codice non torna mai indietro: solo dal DB al computer, e si cancella.
+  private claudeLoginView(r: ClaudeLoginSessionRow): ClaudeLoginView {
+    return {
+      id: r.id,
+      phase: r.phase,
+      loginUrl: r.loginUrl,
+      needsCode: r.needsCode,
+      codePending: r.codePending,
+      message: r.message,
+      createdAt: r.createdAt,
+      expiresAt: r.expiresAt,
+      finishedAt: r.finishedAt,
+    };
+  }
+
+  async startClaudeAccountSwitch(ws: Id): Promise<ClaudeLoginView> {
+    const c = await this.ctx(ws);
+    if (c.role === 'viewer') throw new DataError('forbidden', VIEWER_MESSAGE);
+    if (this.rt.simulated) {
+      // simulazione: il "computer" è un Worker sul server; il suo battito si rinnova qui (in produzione lo fa il computer vero)
+      const dev = await this.myDevice(ws);
+      if (dev)
+        await this.store.collaboration.registerDevice({
+          workspaceId: ws,
+          userId: dev.userId,
+          machineId: dev.machineId,
+          name: dev.name,
+          platform: dev.platform,
+          appVersion: dev.appVersion,
+          capabilities: dev.capabilities,
+        });
+    }
+    const row = await createClaudeLoginRepository(this.gw).enqueue(ws);
+    this.emit(ws, 'runs');
+    return this.claudeLoginView(row);
+  }
+
+  async getClaudeAccountSwitch(ws: Id): Promise<ClaudeLoginView | null> {
+    await this.ctx(ws);
+    const row = await createClaudeLoginRepository(this.gw).latest(ws);
+    return row ? this.claudeLoginView(row) : null;
+  }
+
+  async submitClaudeLoginCode(ws: Id, sessionId: Id, code: string): Promise<ClaudeLoginView> {
+    await this.ctx(ws);
+    const row = await createClaudeLoginRepository(this.gw).submitCode(sessionId, code);
+    if (row.workspaceId !== ws) throw new DataError('not_found', 'Accesso non trovato.');
+    return this.claudeLoginView(row);
+  }
+
+  async cancelClaudeAccountSwitch(ws: Id, sessionId: Id): Promise<ClaudeLoginView> {
+    await this.ctx(ws);
+    const row = await createClaudeLoginRepository(this.gw).cancel(sessionId);
+    if (row.workspaceId !== ws) throw new DataError('not_found', 'Accesso non trovato.');
+    this.emit(ws, 'runs');
+    return this.claudeLoginView(row);
+  }
+
+  async listConnectorAuthLinks(ws: Id): Promise<ConnectorAuthLink[]> {
+    await this.ctx(ws);
+    return (await createClaudeLoginRepository(this.gw).listAuthLinks(ws)).map((l) => ({ ...l }));
   }
 
   async getCosts(ws: Id): Promise<CostsSnapshot> {

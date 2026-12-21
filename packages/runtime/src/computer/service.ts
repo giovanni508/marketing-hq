@@ -1,6 +1,14 @@
 import { hostname, platform } from 'node:os';
 import { join } from 'node:path';
 import {
+  type ExecFn,
+  type MemoryServerSpec,
+  memoryServerSpec,
+  type ProbeResult,
+  probeMemoryServer,
+  readClaudeAccount,
+} from '@hq/connectors/node';
+import {
   AgentRegistry,
   type ClaudeExecutor,
   type DriveClient,
@@ -10,6 +18,7 @@ import {
 } from '@hq/core';
 import {
   assertNotServiceRoleKey,
+  createClaudeLoginRepository,
   createSupabaseRealtimeBridge,
   type SupabaseConfig,
   SupabaseGateway,
@@ -19,8 +28,11 @@ import { createClient } from '@supabase/supabase-js';
 import { createSupabaseImportBucket, historyImportFactory } from '../history-import/index.ts';
 import { collectInventory, RunObservation } from '../inventory/index.ts';
 import { createLocalRuntime } from '../local-runtime.ts';
+import { defaultAccountStatePath } from './account-state.ts';
 import { browserMcpProvider, createBrowserSupport } from './browser.ts';
 import { createPersonReplyRunner } from './chat-person-replies.ts';
+import { claudeLogout, type SpawnLogin, spawnClaudeLogin } from './claude-account.ts';
+import { createClaudeHealth } from './claude-health.ts';
 import { Computer } from './computer.ts';
 import type { ComputerConfigStore } from './config.ts';
 import { type GoogleOauthClient, resolveDriveClient } from './drive-client.ts';
@@ -88,6 +100,15 @@ export interface ComputerServiceOptions {
   refreshSignalEveryMs?: number;
   /** Una riga `devices` aggiornata (battito della macchina) per l'agenzia indicata. */
   onHeartbeat?: (info: { workspaceId: Id; at: Date }) => void;
+  /**
+   * Dove sta il server della Memoria HQ (decisione 406): la spia lo prova avviandolo in locale. `undefined` = la cartella
+   * del repository non c'è (app installata): la spia resta "non ancora controllata". `pnpm hq:computer` lo passa da `repositoryPaths`.
+   */
+  memoryServer?: MemoryServerSpec | undefined;
+  /** File con la riga "Claude: email (piano)" per l'icona; `null` = non scriverlo. Default: `defaultAccountStatePath()`. */
+  accountStateFile?: string | null;
+  /** Claude Code della persona (solo per le prove: comando di stato/uscita e processo di accesso finti). */
+  claudeCli?: { exec?: ExecFn; spawnLogin?: SpawnLogin };
 }
 
 export interface ComputerService {
@@ -129,6 +150,28 @@ export async function createComputerService(o: ComputerServiceOptions): Promise<
     servedCount: () => computerRef?.servedCount ?? 0,
     onLog: (l) => log(l),
   });
+  const stateFile = o.accountStateFile === undefined ? defaultAccountStatePath() : o.accountStateFile;
+  const cliExec = o.claudeCli?.exec;
+  const loginRepo = createClaudeLoginRepository(new SupabaseGateway(o.client as never, o.userId));
+  const claudeHealth = createClaudeHealth({
+    exec: cliExec,
+    stateFile,
+    fallbackStatus: async () => {
+      const st = await executor.status();
+      return { installed: st.installed, loggedIn: st.loggedIn };
+    },
+    reportLinks: (ws, dev, links) => loginRepo.reportAuthLinks(ws, dev, links),
+  });
+  // la prova del server della memoria avvia un processo: non a ogni controllo prima di un Lancia, ma al massimo ogni 2 minuti
+  let memoryCache: { at: number; value: ProbeResult } | null = null;
+  const memoryProbe = o.memoryServer
+    ? async (): Promise<ProbeResult> => {
+        if (memoryCache && Date.now() - memoryCache.at < 120_000) return memoryCache.value;
+        const value = await probeMemoryServer({ spec: o.memoryServer as MemoryServerSpec });
+        memoryCache = { at: Date.now(), value };
+        return value;
+      }
+    : undefined;
   const hint = o.driveHint ?? 'collega Drive per questa agenzia';
   const noDrive: DriveClient = new Proxy({} as DriveClient, {
     get: () => () => Promise.reject(new Error(`Google Drive non è collegato su questo computer (${hint})`)),
@@ -161,6 +204,15 @@ export async function createComputerService(o: ComputerServiceOptions): Promise<
         bucket: () => createSupabaseImportBucket(client.storage.from('hq-import') as never),
       }),
     ],
+    claudeAccount: {
+      port: () => ({
+        report: (id, input) => loginRepo.report(id, input as never),
+        takeCode: (id) => loginRepo.takeCode(id),
+      }),
+      spawnLogin: o.claudeCli?.spawnLogin ?? (() => spawnClaudeLogin()),
+      logout: () => claudeLogout(cliExec),
+      readAccount: () => readClaudeAccount(cliExec),
+    },
     driveFor: drives.driveFor,
     realtimeFor: (workspaceId) => createSupabaseRealtimeBridge(client as never, workspaceId),
     createRuntime: (agency) =>
@@ -189,11 +241,8 @@ export async function createComputerService(o: ComputerServiceOptions): Promise<
         onLog: log,
       }),
     healthDeps: (agency) => ({
-      claudeStatus: async () => {
-        const s = await executor.status();
-        return { installed: s.installed, loggedIn: s.loggedIn };
-      },
-      // collegato / scaduto (token o client che non funzionano) / da collegare / il Capo non ha configurato il client
+      ...claudeHealth,
+      ...(memoryProbe ? { memoryProbe } : {}),
       driveAuth: () => drives.authState(agency.workspaceId, agency.drive !== null),
       supabasePing: async () => {
         const t = Date.now();
@@ -220,6 +269,11 @@ export async function createComputerService(o: ComputerServiceOptions): Promise<
 }
 
 /** Cartelle del repository (per `pnpm hq:computer`): `agents`, `playbooks`, `.claude/skills` alla radice. */
+/** Il server della Memoria HQ nel repository (per la spia): `HQ_MEMORY_MCP_ENTRY`, `dist/mcp.js` o `src/mcp.ts`. */
+export function repositoryMemoryServer(root: string): MemoryServerSpec {
+  return memoryServerSpec(root);
+}
+
 export function repositoryPaths(root: string): ComputerPaths {
   return {
     agentsDir: join(root, 'agents'),

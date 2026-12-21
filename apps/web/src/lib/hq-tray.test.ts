@@ -119,10 +119,9 @@ describe('scripts/windows/hq-tray.ps1', () => {
     expect(tray).not.toMatch(
       /SUPABASE_ANON_KEY|SERVICE_ROLE|ANON|Write-Host|\.credentials|credentials\.json|\.claude\\/i,
     );
-    // l'unica altra variabile è il percorso del file segnale per «Aggiorna i connettori» (non è un segreto)
-    expect(
-      tray.match(/HQ_[A-Z_]+/g)?.filter((v) => v !== 'HQ_APP_URL' && v !== 'HQ_REFRESH_SIGNAL_FILE'),
-    ).toEqual([]);
+    // le sole altre variabili sono percorsi di file (non segreti): segnale «Aggiorna i connettori» e riga dell'account
+    const allowed = ['HQ_APP_URL', 'HQ_REFRESH_SIGNAL_FILE', 'HQ_ACCOUNT_STATE_FILE'];
+    expect(tray.match(/HQ_[A-Z_]+/g)?.filter((v) => !allowed.includes(v))).toEqual([]);
   });
   it('«Aggiorna i connettori»: voce di menu che crea il file segnale letto dal computer, con il fumetto', () => {
     expect(tray).toContain("ToolStripMenuItem('Aggiorna i connettori')");
@@ -149,6 +148,26 @@ describe('scripts/windows/hq-tray.ps1', () => {
     expect(sig).toContain("REFRESH_SIGNAL_NAME = 'aggiorna-connettori'");
     expect(sig).toContain('HQ_REFRESH_SIGNAL_FILE');
     expect(sig).toContain("'hq-lab'");
+  });
+  it('account Claude del PC nel menu e «Cambia account Claude…» che apre la pagina Collega Claude (decisione 407)', () => {
+    expect(tray).toContain("$AccountPath = Join-Path $DataDir 'claude-account.txt'");
+    // il computer scrive la riga dove l'icona la cerca, anche con un -DataDir diverso
+    expect(tray).toContain("$psi.EnvironmentVariables['HQ_ACCOUNT_STATE_FILE'] = $AccountPath");
+    expect(tray).toContain("ToolStripMenuItem('Cambia account Claude...')");
+    expect(tray).toMatch(/\$script:MiSwitch\.Add_Click\(\{[\s\S]*?'\/collega-claude'/);
+    // si accetta solo una riga che comincia con "Claude:", senza caratteri di controllo
+    const fn = tray.slice(
+      tray.indexOf('function Get-ClaudeAccountLine'),
+      tray.indexOf('function Limit-Text'),
+    );
+    expect(fn).toContain("StartsWith('Claude:')");
+    expect(fn).toMatch(/-replace '\[\\x00-\\x1f\\x7f\]\+'/);
+    const st = readFileSync(
+      new URL('../../../../packages/runtime/src/computer/account-state.ts', import.meta.url),
+      'utf8',
+    );
+    expect(st).toContain("ACCOUNT_STATE_NAME = 'claude-account.txt'");
+    expect(st).toContain('HQ_ACCOUNT_STATE_FILE');
   });
   it("l'icona del repository esiste ed è un vero .ico", () => {
     const ico = readFileSync(ICO_PATH);

@@ -14,13 +14,15 @@ import {
 import { ArrowSquareOut, CaretDown, DownloadSimple } from '@phosphor-icons/react';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
-import { AutoRefreshOnOpen, RefreshConnectors } from '@/components/aggiorna-connettori';
+import { AuthorizeConnector, ChangeClaudeAccount, useAuthLinks } from '@/components/account-claude';
+import { AutoRefreshOnOpen, RefreshConnectors, useRefreshConnectors } from '@/components/aggiorna-connettori';
 import { CollegaCommand } from '@/components/collega-comando';
 import { Boundary, SkeletonRows } from '@/components/common';
 import { DriveSection } from '@/components/drive-section';
 import { useDataSource, useQuery } from '@/data/provider';
 import { computerDownloadUrl } from '@/data/public-config';
 import type { ConnectionsMatrix, ConnectionsPerson, SkillComputerView, WhoState } from '@/data/types';
+import { claudeOfPerson } from '@/lib/account-claude';
 import { useApp } from '@/lib/app-context';
 import {
   agenciesByComputer,
@@ -128,6 +130,14 @@ function Body({ m, userId, reload }: { m: ConnectionsMatrix; userId: string; rel
           />
         </div>
         <div className="flex flex-col gap-4">
+          {me && me.devices.length > 0 ? (
+            <Panel>
+              <PanelHeader title="Account Claude di questo PC" aside="Quello che usano gli agenti" />
+              <div className="p-4">
+                <ChangeClaudeAccount me={me} reload={reload} />
+              </div>
+            </Panel>
+          ) : null}
           <Computers me={me} mine={mine} agenciesOf={agenciesOf} nowMs={now.getTime()} />
           <DriveSection rows={driveRows} />
           <Connectors me={me} mine={mine} link={link} reload={reload} />
@@ -470,6 +480,13 @@ function Connectors({
   const inv =
     mine.find((c) => c.deviceId === best?.id)?.inventory ?? mine.find((c) => c.inventory)?.inventory ?? null;
   const { source, rows } = claudeConnectors(inv, me);
+  const links = useAuthLinks();
+  const refresh = useRefreshConnectors(me, reload);
+  const email = claudeOfPerson(me).email;
+  const recheck = () => {
+    links.reload();
+    void refresh.run();
+  };
   return (
     <Panel>
       <PanelHeader
@@ -487,10 +504,20 @@ function Connectors({
       ) : (
         <ul className="grid gap-x-6 gap-y-2 p-4 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
           {rows.map((r) => (
-            <li key={r.key} className="flex items-center gap-2 text-sm">
+            <li key={r.key} className="flex flex-wrap items-center gap-2 text-sm">
               <StatusLight light={r.light} size={10} />
               <span className="min-w-0 truncate">{r.name}</span>
               <span className="ml-auto shrink-0 text-xs text-text-dim">{r.label}</span>
+              {r.needsAuth ? (
+                <AuthorizeConnector
+                  name={r.name}
+                  serverName={r.serverName}
+                  connectorId={r.connectorId}
+                  email={email}
+                  links={links.data ?? []}
+                  onRecheck={recheck}
+                />
+              ) : null}
             </li>
           ))}
         </ul>

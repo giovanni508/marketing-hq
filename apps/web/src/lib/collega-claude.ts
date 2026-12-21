@@ -205,6 +205,11 @@ export interface ClaudeConnectorRow {
   name: string;
   light: Light;
   label: string;
+  /** Nome del server in `claude mcp list` (solo dall'inventario): serve a trovare l'indirizzo "Autorizza". */
+  serverName: string | null;
+  connectorId: string | null;
+  /** Da autorizzare in claude.ai: l'app mostra «Autorizza» (decisioni 401-408). */
+  needsAuth: boolean;
 }
 
 const MCP_LIGHT: Record<DeviceInventory['mcpServers'][number]['status'], { light: Light; label: string }> = {
@@ -227,6 +232,9 @@ export function claudeConnectors(
       key: `${m.connectorId ?? 'mcp'}:${m.name}`,
       name: m.connectorId ? connectorName(m.connectorId) : m.name,
       ...MCP_LIGHT[m.status],
+      serverName: m.name,
+      connectorId: m.connectorId ?? null,
+      needsAuth: m.status === 'needs_auth',
     }));
     return { source: 'inventory', rows };
   }
@@ -240,6 +248,9 @@ export function claudeConnectors(
       light: c.light,
       label:
         c.light === 'green' ? 'Collegato' : c.light === 'yellow' ? 'Lento o da controllare' : 'Non funziona',
+      serverName: null,
+      connectorId: c.id,
+      needsAuth: false,
     })),
   };
 }

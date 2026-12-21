@@ -62,6 +62,7 @@ New-Item -ItemType Directory -Force -Path $DataDir | Out-Null
 $LogPath = Join-Path $DataDir 'computer.log'
 $SignalPath = Join-Path $DataDir 'aggiorna-connettori'
 $TrayLogPath = Join-Path $DataDir 'icona.log'
+$AccountPath = Join-Path $DataDir 'claude-account.txt'
 $LnkPath = Join-Path $StartupDir 'HQ Lab - computer.lnk'
 $TrayPs1 = Join-Path $PSScriptRoot 'hq-tray.ps1'
 $PowerShellExe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
@@ -285,6 +286,7 @@ function Start-HqComputer {
   $psi.CreateNoWindow = $true
   $psi.EnvironmentVariables['Path'] = (Join-Path $DataDir 'bin') + ';' + $env:Path
   $psi.EnvironmentVariables['HQ_REFRESH_SIGNAL_FILE'] = $SignalPath
+  $psi.EnvironmentVariables['HQ_ACCOUNT_STATE_FILE'] = $AccountPath
   try {
     $script:Proc = [System.Diagnostics.Process]::Start($psi)
     $script:StartedAt = Get-Date
@@ -400,6 +402,18 @@ function Get-AppUrl {
   return $null
 }
 
+# Account Claude di questo PC (decisione 407): una riga che scrive il computer a ogni controllo dei connettori, per
+# esempio "Claude: ada@studio.example (Pro)". Solo e-mail e piano: mai token. Se manca, la voce non si mostra.
+function Get-ClaudeAccountLine {
+  try {
+    if (-not (Test-Path -LiteralPath $AccountPath)) { return '' }
+    $line = [System.IO.File]::ReadAllText($AccountPath, (New-Object System.Text.UTF8Encoding $false))
+    $line = ($line -replace '[\x00-\x1f\x7f]+', ' ').Trim()
+    if (-not $line.StartsWith('Claude:')) { return '' }
+    return (Limit-Text $line 90)
+  } catch { return '' }
+}
+
 # ---------------------------------------------------------------- icona e menu
 function Limit-Text {
   param([string]$Text, [int]$Max)
@@ -499,6 +513,10 @@ $script:MiStatus.Enabled = $false
 $script:MiAgencies = New-Object System.Windows.Forms.ToolStripMenuItem('Agenzie')
 $script:MiAgencies.Enabled = $false
 $script:MiAgencies.Visible = $false
+$script:MiClaude = New-Object System.Windows.Forms.ToolStripMenuItem('Claude')
+$script:MiClaude.Enabled = $false
+$script:MiClaude.Visible = $false
+$script:MiSwitch = New-Object System.Windows.Forms.ToolStripMenuItem('Cambia account Claude...')
 $miApp = New-Object System.Windows.Forms.ToolStripMenuItem('Apri HQ Lab')
 $miLog = New-Object System.Windows.Forms.ToolStripMenuItem('Apri il registro')
 $script:MiRefresh = New-Object System.Windows.Forms.ToolStripMenuItem('Aggiorna i connettori')
@@ -509,10 +527,12 @@ $script:MiAuto = New-Object System.Windows.Forms.ToolStripMenuItem("Avvia all'ac
 $script:MiExit = New-Object System.Windows.Forms.ToolStripMenuItem('Esci')
 [void]$menu.Items.Add($script:MiStatus)
 [void]$menu.Items.Add($script:MiAgencies)
+[void]$menu.Items.Add($script:MiClaude)
 [void]$menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
 [void]$menu.Items.Add($miApp)
 [void]$menu.Items.Add($miLog)
 [void]$menu.Items.Add($script:MiRefresh)
+[void]$menu.Items.Add($script:MiSwitch)
 [void]$menu.Items.Add($script:MiStart)
 [void]$menu.Items.Add($script:MiStop)
 [void]$menu.Items.Add($miRestart)
@@ -524,6 +544,10 @@ $menu.Add_Opening({
   try {
     $script:MiAuto.Checked = (Test-Autostart)
     $script:MiApp.Enabled = [bool](Get-AppUrl)
+    $script:MiSwitch.Enabled = [bool](Get-AppUrl)
+    $acc = Get-ClaudeAccountLine
+    $script:MiClaude.Text = $acc
+    $script:MiClaude.Visible = [bool]$acc
     $script:MiRefresh.Enabled = ($script:State -eq 'acceso' -and $script:Phase -eq 'pronto')
     $running = [bool]($script:Proc) -or $script:State -eq 'riavvio'
     $script:MiStop.Visible = $running
@@ -539,6 +563,10 @@ $miLog.Add_Click({
     if (-not (Test-Path -LiteralPath $LogPath)) { [System.IO.File]::WriteAllText($LogPath, '', (New-Object System.Text.UTF8Encoding $false)) }
     Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\notepad.exe') -ArgumentList ('"' + $LogPath + '"')
   } catch { }
+})
+# "Cambia account Claude": si fa dall'app (pagina Collega Claude), che chiede al computer di aprire l'accesso a claude.ai
+$script:MiSwitch.Add_Click({
+  try { $u = Get-AppUrl; if ($u) { Start-Process ($u.TrimEnd('/') + '/collega-claude') } } catch { Write-Log ('[tray] non riesco ad aprire HQ Lab: ' + $_.Exception.Message) }
 })
 $script:MiRefresh.Add_Click({ try { Request-ConnectorRefresh } catch { Write-Log ('[tray] errore nell''aggiornamento dei connettori: ' + $_.Exception.Message) } })
 $miRestart.Add_Click({ try { Restart-ByHand } catch { Write-Log ('[tray] errore nel riavvio: ' + $_.Exception.Message) } })

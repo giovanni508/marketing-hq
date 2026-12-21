@@ -37,10 +37,12 @@ import {
   type ChatChannelView,
   type ChatPage,
   type ChatReplyStateView,
+  type ClaudeLoginView,
   type ClientDetail,
   type ClientHistoryPanel,
   type ClientSummary,
   type ConnectionsMatrix,
+  type ConnectorAuthLink,
   type ConnectorView,
   type CostsSnapshot,
   type CreateClientResult,
@@ -542,6 +544,21 @@ export class BackendDataSource implements DataSource {
   }
   refreshMyConnectors(ws: Id): Promise<RefreshConnectorsResult> {
     return this.rpc('refreshMyConnectors', ws);
+  }
+  startClaudeAccountSwitch(ws: Id): Promise<ClaudeLoginView> {
+    return this.rpc('startClaudeAccountSwitch', ws);
+  }
+  getClaudeAccountSwitch(ws: Id): Promise<ClaudeLoginView | null> {
+    return this.rpc('getClaudeAccountSwitch', ws);
+  }
+  submitClaudeLoginCode(ws: Id, sessionId: Id, code: string): Promise<ClaudeLoginView> {
+    return this.rpc('submitClaudeLoginCode', ws, sessionId, code);
+  }
+  cancelClaudeAccountSwitch(ws: Id, sessionId: Id): Promise<ClaudeLoginView> {
+    return this.rpc('cancelClaudeAccountSwitch', ws, sessionId);
+  }
+  listConnectorAuthLinks(ws: Id): Promise<ConnectorAuthLink[]> {
+    return this.rpc('listConnectorAuthLinks', ws);
   }
   getCosts(ws: Id): Promise<CostsSnapshot> {
     return this.rpc('getCosts', ws);

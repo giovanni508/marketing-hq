@@ -134,15 +134,44 @@ describe('spie dei connettori', () => {
     });
   });
 
-  it('Claude Code: assente = grigio, senza login = giallo, pronto = verde', () => {
+  it("Claude Code: assente = grigio, senza account = rosso, pronto = verde con l'account", () => {
     expect(evaluateConnector(spec('claude'), { claude: { installed: false, loggedIn: false } }).light).toBe(
       'grey',
     );
     expect(evaluateConnector(spec('claude'), { claude: { installed: true, loggedIn: false } })).toMatchObject(
-      { light: 'yellow', blocksRuns: true },
+      {
+        light: 'red',
+        blocksRuns: true,
+        detail: 'Claude Code non è collegato a nessun account',
+      },
     );
     expect(evaluateConnector(spec('claude'), { claude: { installed: true, loggedIn: true } }).light).toBe(
       'green',
+    );
+    expect(
+      evaluateConnector(spec('claude'), {
+        claude: { installed: true, loggedIn: true, accountLabel: 'ada@example.com · Pro · Studio Ada' },
+      }),
+    ).toMatchObject({ light: 'green', accountLabel: 'ada@example.com · Pro · Studio Ada' });
+  });
+
+  it('Memoria HQ: conta la prova locale, mai `claude mcp list`', () => {
+    const mem = spec('hq-memory');
+    // anche con un server "hq-memory" connesso in claude mcp list, senza prova non si dice verde
+    expect(evaluateConnector(mem, { server: srv('hq-memory: node mcp.js - ✔ Connected') })).toMatchObject({
+      light: 'grey',
+      reason: 'not_checked',
+    });
+    expect(evaluateConnector(mem, { probe: { ok: true, latencyMs: 4200 } })).toMatchObject({
+      light: 'green',
+      latencyMs: 4200,
+    });
+    expect(
+      evaluateConnector(mem, { probe: { ok: false, latencyMs: null, error: 'il server non parte' } }),
+    ).toMatchObject({ light: 'red', reason: 'failed', detail: 'Memoria HQ: il server non parte' });
+    // senza server in claude mcp list ma con la prova riuscita: verde (non dice più "non è collegato in Claude Code")
+    expect(evaluateConnector(mem, { server: null, probe: { ok: true, latencyMs: 10 } }).detail).not.toMatch(
+      /Claude Code/,
     );
   });
 

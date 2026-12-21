@@ -24,7 +24,7 @@ export interface ConnectorObservation {
   server?: McpServerEntry | null | undefined;
   probe?: ProbeResult | null | undefined;
   /** Stato del Claude Code locale (connettore `claude`). */
-  claude?: { installed: boolean; loggedIn: boolean } | undefined;
+  claude?: { installed: boolean; loggedIn: boolean; accountLabel?: string | null | undefined } | undefined;
   /** Stato dell'OAuth gestito dall'app (Google Drive). */
   appAuth?: 'connected' | 'needs_auth' | 'missing' | 'not_configured' | undefined;
   /** Account noto per altra via (es. email Google della persona). */
@@ -95,12 +95,19 @@ export function evaluateConnector(
   if (spec.id === 'claude') {
     if (!obs.claude?.installed) return result('grey', 'missing', 'Claude Code non è installato');
     if (!obs.claude.loggedIn)
-      return result(
-        'yellow',
-        'needs_auth',
-        "Claude Code non ha fatto l'accesso: esegui il login dal terminale",
-      );
-    return result('green', 'ok', 'Claude Code pronto', { account });
+      return result('red', 'needs_auth', 'Claude Code non è collegato a nessun account');
+    return result('green', 'ok', 'Claude Code pronto', { account: obs.claude.accountLabel ?? account });
+  }
+
+  // Memoria HQ: non è un connettore di claude.ai (HQ avvia il suo server da sé), quindi non si cerca in `claude mcp list`:
+  // conta la prova locale (il server si avvia e risponde a `initialize`)
+  if (spec.id === 'hq-memory') {
+    if (!probe) return result('grey', 'not_checked', 'Memoria HQ: non ancora controllata su questo computer');
+    if (!probe.ok)
+      return result('red', 'failed', `Memoria HQ: ${probe.error ?? 'il server locale non risponde'}`);
+    return result('green', 'ok', 'Memoria HQ pronta: il server locale si avvia e risponde', {
+      latencyMs: latency,
+    });
   }
 
   // OAuth dell'app (Google Drive)

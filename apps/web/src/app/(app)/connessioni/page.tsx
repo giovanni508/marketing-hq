@@ -18,6 +18,7 @@ import {
 import { CaretDown, Warning } from '@phosphor-icons/react';
 import Link from 'next/link';
 import { useState } from 'react';
+import { ChangeClaudeAccount, ClaudeAccountLine } from '@/components/account-claude';
 import { AutoRefreshOnOpen, RefreshConnectors } from '@/components/aggiorna-connettori';
 import { Boundary, SkeletonRows } from '@/components/common';
 import { useToast } from '@/components/toast';
@@ -208,6 +209,11 @@ function PersonRow({
             <span className="text-text-dim">Claude:</span>
             <span className="font-semibold">{claude.label}</span>
           </p>
+          {p.role !== 'viewer' && p.devices.length ? (
+            <div className="mt-1">
+              <ClaudeAccountLine person={p} compact />
+            </div>
+          ) : null}
         </div>
       </div>
       <div className="flex min-w-0 flex-col gap-3">
@@ -237,6 +243,7 @@ function PersonRow({
           )}
         </div>
         {mine ? <RefreshConnectors me={p} reload={reload} /> : null}
+        {mine && p.devices.length ? <ChangeClaudeAccount me={p} reload={reload} showLine={false} /> : null}
         <div>
           <p className="mb-1 text-xs font-semibold text-text-dim">Collegato</p>
           {linked.length ? (

@@ -17,6 +17,7 @@ import {
   type ClientImportItem,
   type ClientImportSource,
   type ClientSector,
+  type ConnectorStatus,
   type CostEntry,
   canDecideDraft,
   chatChannelClientId,
@@ -76,7 +77,8 @@ import {
   type WorkspaceSettings,
 } from '@hq/core/browser';
 import * as F from '@hq/core/fixtures';
-import { NO_COMPUTER_MESSAGE, VIEWER_MESSAGE } from '../lib/aggiorna-connettori.ts';
+import { isLoginOpen, loginCodeProblem, normalizeLoginCode } from '../lib/account-claude.ts';
+import { COMPUTER_OFF_MESSAGE, NO_COMPUTER_MESSAGE, VIEWER_MESSAGE } from '../lib/aggiorna-connettori.ts';
 import { slugifyName } from '../lib/client-form.ts';
 import { buildConnectionsMatrix } from '../lib/connections-matrix.ts';
 import { checkImportFiles } from '../lib/import-upload.ts';
@@ -98,12 +100,14 @@ import {
   type ChatChannelView,
   type ChatPage,
   type ChatReplyStateView,
+  type ClaudeLoginView,
   type ClientAgentRow,
   type ClientDetail,
   type ClientHistoryPanel,
   type ClientImportView,
   type ClientSummary,
   type ConnectionsMatrix,
+  type ConnectorAuthLink,
   type ConnectorView,
   type CostsSnapshot,
   type CostView,
@@ -706,6 +710,15 @@ export class FixtureDataSource implements DataSource {
   >();
   /** Durata simulata di ogni passo della ricerca (ms); le prove la accorciano. */
   discoveryStepMs = 900;
+  /** Cambio account Claude (simulato): una sessione per persona; il "computer" avanza da solo e il browser "completa" dopo ~9 passi. */
+  private readonly claudeLogins = new Map<
+    Id,
+    { v: ClaudeLoginView; timers: ReturnType<typeof setTimeout>[]; ws: Id }
+  >();
+  /** L'account Claude mostrato dopo un cambio (per persona). */
+  private readonly claudeLabels = new Map<Id, string>();
+  /** Durata simulata di ogni passo del cambio account (ms); le prove la accorciano. */
+  claudeStepMs = 900;
   /** Prova: i servizi che nella simulazione non sono collegati o chiedono di nuovo l'accesso. */
   discoveryStatus: Partial<Record<DiscoveryService, 'not_connected' | 'needs_auth' | 'error'>> = {};
 
@@ -2787,7 +2800,8 @@ export class FixtureDataSource implements DataSource {
     const me = this.me().userId;
     const st = me === U.giovanni ? F.connectorStatuses.find((c) => c.connectorId === id) : undefined;
     const expected = ws.settings.expectedAgencyAccounts[id]?.label ?? null;
-    const accountLabel = st?.accountLabel ?? null;
+    const accountLabel =
+      (id === 'claude' ? this.claudeLabels.get(me) : undefined) ?? st?.accountLabel ?? null;
     const light = lights[id] ?? 'grey';
     const mismatch = !!expected && !!accountLabel && accountLabel !== expected;
     const tested = this.testedLights.has(id);
@@ -2855,6 +2869,209 @@ export class FixtureDataSource implements DataSource {
     return { state: 'queued', startedAt };
   }
 
+  /** Spie della demo: quelle del seed, più l'account Claude dei colleghi (il Capo li vede tutti) e un cambio appena fatto. */
+  private demoStatuses(ws: WsState): ConnectorStatus[] {
+    const base = F.connectorStatuses.map((s) =>
+      s.connectorId === 'claude' && this.claudeLabels.has(s.userId)
+        ? { ...s, accountLabel: this.claudeLabels.get(s.userId) ?? s.accountLabel }
+        : s,
+    );
+    const mates: Array<[Id, string]> = [
+      [U.socio, 'socio@salesprocess.example · Pro · Sales Process'],
+      [U.operatore, 'operatore@salesprocess.example · Team · Sales Process'],
+    ];
+    const extra = mates.flatMap(([userId, label]) => {
+      const dev = ws.devices.find((d) => d.userId === userId);
+      return dev
+        ? [
+            {
+              workspaceId: ws.id,
+              userId,
+              deviceId: dev.id,
+              connectorId: 'claude',
+              light: 'green' as const,
+              accountLabel: this.claudeLabels.get(userId) ?? label,
+              latencyMs: 200,
+              detail: null,
+              lastCheckedAt: F.T.noon,
+            },
+          ]
+        : [];
+    });
+    return [...base, ...extra];
+  }
+
+  // ------------------------------------------------------------ Account Claude del computer (decisioni 401-408)
+  private claudeRec(wsId: Id) {
+    const rec = this.claudeLogins.get(this.me().userId);
+    return rec && rec.ws === wsId ? rec : null;
+  }
+  private patchClaudeLogin(rec: { v: ClaudeLoginView }, patch: Partial<ClaudeLoginView>, wsId: Id) {
+    if (!isLoginOpen(rec.v.phase)) return;
+    rec.v = { ...rec.v, ...patch };
+    this.emit(wsId, 'connectors', 'wall');
+  }
+
+  /** Stesse regole della RPC: non Viewer, serve un computer; una sola sessione aperta (la nuova ritira la vecchia). */
+  async startClaudeAccountSwitch(wsId: Id): Promise<ClaudeLoginView> {
+    await sleep(150);
+    const ws = this.ws(wsId);
+    const me = this.me();
+    if (this.roleIn(ws) === 'viewer') throw new DataError('forbidden', VIEWER_MESSAGE);
+    const dev = ws.devices.find((d) => d.userId === me.userId);
+    if (!dev) throw new DataError('blocked', NO_COMPUTER_MESSAGE);
+    if (
+      this.now().getTime() - new Date(dev.lastSeenAt).getTime() > DEVICE_ONLINE_SECONDS * 1000 &&
+      dev.lastSeenAt !== F.T.now
+    )
+      throw new DataError('blocked', COMPUTER_OFF_MESSAGE);
+    const prev = this.claudeLogins.get(me.userId);
+    if (prev) {
+      for (const t of prev.timers) clearTimeout(t);
+      if (isLoginOpen(prev.v.phase))
+        prev.v = { ...prev.v, phase: 'annullato', finishedAt: this.now().toISOString(), codePending: false };
+    }
+    const nowIso = this.now().toISOString();
+    const rec = {
+      ws: wsId,
+      timers: [] as ReturnType<typeof setTimeout>[],
+      v: {
+        id: uuid(),
+        phase: 'in_coda',
+        loginUrl: null,
+        needsCode: false,
+        codePending: false,
+        message: null,
+        createdAt: nowIso,
+        expiresAt: new Date(this.now().getTime() + 10 * 60_000).toISOString(),
+        finishedAt: null,
+      } as ClaudeLoginView,
+    };
+    this.claudeLogins.set(me.userId, rec);
+    const step = this.claudeStepMs;
+    const at = (n: number, fn: () => void) => rec.timers.push(setTimeout(fn, n * step));
+    const finish = () => {
+      if (!isLoginOpen(rec.v.phase)) return;
+      const label = 'nuovo.account@studio-demo.example · Max · Studio Demo';
+      this.claudeLabels.set(me.userId, label);
+      rec.v = {
+        ...rec.v,
+        phase: 'fatto',
+        message: `Ora gli agenti usano ${label}.`,
+        codePending: false,
+        needsCode: false,
+        finishedAt: this.now().toISOString(),
+      };
+      this.checkedAt.set(`${wsId}|${me.userId}`, this.now().toISOString());
+      this.emit(wsId, 'connectors', 'wall');
+    };
+    at(1, () =>
+      this.patchClaudeLogin(rec, { phase: 'avvio', message: 'Apro l\u2019accesso a claude.ai…' }, wsId),
+    );
+    at(2, () =>
+      this.patchClaudeLogin(
+        rec,
+        {
+          phase: 'attesa_codice',
+          needsCode: true,
+          loginUrl:
+            'https://claude.ai/oauth/authorize?code=true&client_id=demo&response_type=code&state=demo',
+          message: 'Se claude.ai ti mostra un codice, incollalo qui sotto.',
+        },
+        wsId,
+      ),
+    );
+    // il browser "completa" da solo se nessuno incolla un codice (nella demo non c'è un browser vero)
+    at(10, finish);
+    this.emit(wsId, 'connectors', 'wall');
+    return rec.v;
+  }
+
+  async getClaudeAccountSwitch(wsId: Id): Promise<ClaudeLoginView | null> {
+    await sleep(40);
+    this.roleIn(this.ws(wsId));
+    return this.claudeRec(wsId)?.v ?? null;
+  }
+
+  async submitClaudeLoginCode(wsId: Id, sessionId: Id, code: string): Promise<ClaudeLoginView> {
+    await sleep(100);
+    this.roleIn(this.ws(wsId));
+    const rec = this.claudeRec(wsId);
+    if (!rec || rec.v.id !== sessionId)
+      throw new DataError(
+        'forbidden',
+        'Permesso negato: il codice lo incolla solo chi ha chiesto il cambio di account.',
+      );
+    if (!isLoginOpen(rec.v.phase) || rec.v.phase === 'in_coda' || rec.v.phase === 'verifica')
+      throw new DataError(
+        'blocked',
+        'Questo accesso non è più in corso: ricomincia da «Cambia account Claude».',
+      );
+    const problem = loginCodeProblem(code);
+    if (problem) throw new DataError('invalid', problem);
+    void normalizeLoginCode(code); // il codice non si conserva: nella demo basta che sia valido
+    for (const t of rec.timers) clearTimeout(t);
+    rec.timers = [];
+    rec.v = { ...rec.v, codePending: true };
+    const step = this.claudeStepMs;
+    rec.timers.push(
+      setTimeout(
+        () =>
+          this.patchClaudeLogin(
+            rec,
+            { codePending: false, phase: 'verifica', message: 'Controllo il nuovo account…' },
+            wsId,
+          ),
+        step,
+      ),
+      setTimeout(() => {
+        if (!isLoginOpen(rec.v.phase)) return;
+        const label = 'nuovo.account@studio-demo.example · Max · Studio Demo';
+        this.claudeLabels.set(this.me().userId, label);
+        rec.v = {
+          ...rec.v,
+          phase: 'fatto',
+          message: `Ora gli agenti usano ${label}.`,
+          needsCode: false,
+          finishedAt: this.now().toISOString(),
+        };
+        this.checkedAt.set(`${wsId}|${this.me().userId}`, this.now().toISOString());
+        this.emit(wsId, 'connectors', 'wall');
+      }, step * 2),
+    );
+    return rec.v;
+  }
+
+  async cancelClaudeAccountSwitch(wsId: Id, sessionId: Id): Promise<ClaudeLoginView> {
+    await sleep(60);
+    this.roleIn(this.ws(wsId));
+    const rec = this.claudeRec(wsId);
+    if (!rec || rec.v.id !== sessionId)
+      throw new DataError('forbidden', 'Permesso negato: annulla solo chi ha chiesto il cambio di account.');
+    for (const t of rec.timers) clearTimeout(t);
+    if (isLoginOpen(rec.v.phase))
+      rec.v = { ...rec.v, phase: 'annullato', finishedAt: this.now().toISOString(), codePending: false };
+    this.emit(wsId, 'connectors', 'wall');
+    return rec.v;
+  }
+
+  /** Demo: due connettori di claude.ai da autorizzare sul mio computer, uno con l'indirizzo e uno senza (ripiego). */
+  async listConnectorAuthLinks(wsId: Id): Promise<ConnectorAuthLink[]> {
+    await sleep(40);
+    const ws = this.ws(wsId);
+    this.roleIn(ws);
+    const me = this.me().userId;
+    if (!ws.devices.some((d) => d.userId === me)) return [];
+    return [
+      {
+        serverName: 'claude.ai Gmail',
+        connectorId: 'gmail',
+        url: 'https://claude.ai/api/organizations/11111111-2222-4333-8444-555555555555/mcp/start-auth/mcpsrv_01DemoGmail7x?product_surface=cli',
+      },
+      { serverName: 'claude.ai Asana', connectorId: 'asana', url: null },
+    ];
+  }
+
   async getConnectionsMatrix(wsId: Id, clientId: Id | null): Promise<ConnectionsMatrix> {
     await this.io('connectors');
     const ws = this.ws(wsId);
@@ -2883,7 +3100,7 @@ export class FixtureDataSource implements DataSource {
         ...d,
         lastSeenAt: d.lastSeenAt === F.T.now ? now.toISOString() : d.lastSeenAt,
       })),
-      statuses: wsId === SP ? F.connectorStatuses : [],
+      statuses: wsId === SP ? this.demoStatuses(ws) : [],
       agents: AGENT_CATALOG.map((entry) => ({
         entry,
         enabled: client
@@ -3287,6 +3504,12 @@ export class FixtureDataSource implements DataSource {
           { name: 'claude.ai Google Drive', connectorId: 'google-drive', status: 'connected' },
           { name: 'claude.ai Dropbox', connectorId: 'dropbox', status: i === 0 ? 'connected' : 'needs_auth' },
           { name: 'ghl', connectorId: 'ghl', status: 'connected' },
+          ...(i === 0
+            ? [
+                { name: 'claude.ai Gmail', connectorId: 'gmail', status: 'needs_auth' as const },
+                { name: 'claude.ai Asana', connectorId: 'asana', status: 'needs_auth' as const },
+              ]
+            : []),
         ],
         reportedAt: this.now().toISOString(),
       },
