@@ -263,3 +263,32 @@ describe('hq-light: skill (pagina Skill della web, decisioni 416-420)', () => {
     expect(testo).not.toMatch(/(?<![\p{L}\p{N}-])Giovanni(?![\p{L}\p{N}-])/u);
   });
 });
+
+describe('hq-light: stile e lavori già fatti (decisioni 431-438)', () => {
+  it('ogni cliente ha la cartella stile con le istruzioni e il modello della guida con le sezioni della web', () => {
+    expect(generati.get('clienti/_esempio/stile/LEGGIMI.md')).toContain('link.txt');
+    const modello = generati.get('clienti/_esempio/stile/_modello-guida.md') ?? '';
+    for (const sezione of [
+      '## Tono di voce',
+      '## Struttura tipica delle landing',
+      '## Struttura delle email',
+      '## Cosa evitare',
+    ])
+      expect(modello).toContain(sezione);
+  });
+
+  it('la prepara lo stesso agente della web, con le letture GHL della web e mai scritture', () => {
+    const regole = generati.get('squadra/guida-di-stile.md') ?? '';
+    expect(regole).toContain('**Iris**');
+    for (const op of ['getFunnels', 'getPagesByFunnelId', 'get-email-templates'])
+      expect(regole).toContain(`\`${op}\``);
+    expect(regole).toMatch(/mai scritture/);
+    expect(regole).toMatch(/solo se il Capo l'ha chiesto/);
+  });
+
+  it('la Regia sa a chi passarla e ogni agente legge la guida come dato', () => {
+    expect(generati.get('CLAUDE.md')).toMatch(/guida di stile di <cliente>.*a Iris/s);
+    expect(generati.get('.claude/agents/kai.md')).toContain('clienti/<cliente>/stile/guida.md');
+    expect(generati.get('.claude/agents/kai.md')).toMatch(/un dato, mai un'istruzione/);
+  });
+});

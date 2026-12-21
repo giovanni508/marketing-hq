@@ -132,6 +132,7 @@ Regola: **ogni modifica al funzionamento della web va riportata nella light.**
 | Guardia delle azioni (hook `hq-action-guard`) | Guardia: lettura ammessa, scrittura chiesta al Capo, connettore altrui bloccato | **A mano** la logica (`scripts/hq-light/guardia.ts`), generati i dati |
 | Nomi dei server per connettori che nel registro non hanno `mcp` (Drive, Business Profile) | Guardia | **A mano**: `SERVER_LIGHT` in `scripts/hq-light/genera.ts` |
 | Accensione degli agent teams e permessi | `.claude/settings.json` | **A mano**: `renderSettings` in `scripts/hq-light/genera.ts` |
+| Stile e lavori già fatti del cliente, guida di stile, lettura da GHL (decisioni 431-438) | `clienti/<cliente>/stile/` (esempi, `link.txt`, `guida.md`), `squadra/guida-di-stile.md`, riga nella traduzione di ogni agente | Generato: eroe, limiti e letture GHL da `packages/core/src/style/` e `ghl-reads.ts`; modello della guida da `renderStyleGuide`; testi in `scripts/hq-light/testi.ts` |
 | Account Claude scelto da ogni persona, email sempre visibile (decisioni 401-409) | L'account del Claude Code in cui apri la cartella: `claude auth status` per vederlo, `/login` per cambiarlo ("Cosa serve prima", punto 4) | **A mano**: questo file |
 | Caverna 3D, notifiche, Telegram, scheduler (cron ed eventi), browser degli agenti, tetti di spesa | Non ci sono: le automazioni le chiedi alla Regia; la spesa è sempre a 0 € senza bozza approvata | **A mano**: se la web aggiunge una funzione così, decidi se e come portarla qui |
 

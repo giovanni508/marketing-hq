@@ -12,6 +12,7 @@ export function ConfirmButton({
   onConfirm,
   disabled,
   ariaLabel,
+  className,
 }: {
   label: string;
   question: string;
@@ -19,6 +20,8 @@ export function ConfirmButton({
   onConfirm: () => Promise<void>;
   disabled?: boolean;
   ariaLabel?: string;
+  /** Classi in più per i pulsanti (per esempio l'altezza da 44 px sul telefono). */
+  className?: string;
 }) {
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -29,6 +32,7 @@ export function ConfirmButton({
         variant="danger"
         disabled={disabled}
         aria-label={ariaLabel}
+        className={className}
         onClick={() => setAsking(true)}
       >
         {label}
@@ -41,6 +45,7 @@ export function ConfirmButton({
         size="sm"
         variant="danger"
         disabled={busy}
+        className={className}
         onClick={async () => {
           setBusy(true);
           try {
@@ -54,7 +59,13 @@ export function ConfirmButton({
         {busy ? <WorkOrb /> : null}
         {confirmLabel}
       </Button>
-      <Button size="sm" variant="ghost" disabled={busy} onClick={() => setAsking(false)}>
+      <Button
+        size="sm"
+        variant="ghost"
+        disabled={busy}
+        className={className}
+        onClick={() => setAsking(false)}
+      >
         No
       </Button>
     </span>

@@ -65,6 +65,7 @@ import {
 import type { LoadedAgent } from '../registry/manifests.ts';
 import { assertSocialStage, SocialFlowError, type SocialStage } from '../social/flow.ts';
 import type { HqStore } from '../store/extensions.ts';
+import { STYLE_GUIDE_TAG } from '../style/limits.ts';
 import { type BrowserRunSupport, browserRuleFor } from './browser-payload.ts';
 import { composeRunContext, type PlaybookProvider } from './context.ts';
 import { assertDraftPayload } from './draft-payload.ts';
@@ -842,7 +843,8 @@ export class Runner {
 
       // memoria nata dallo storico importato: testo di terzi, come i materiali (un messaggio di chat che la copia si scarta)
       for (const m of ctx.memory)
-        if (m.tags.includes(HISTORY_MEMORY_TAG)) rememberExternal(`${m.title}\n${m.body}`);
+        if (m.tags.includes(HISTORY_MEMORY_TAG) || m.tags.includes(STYLE_GUIDE_TAG))
+          rememberExternal(`${m.title}\n${m.body}`);
 
       if (meta.note) await emit('log', meta.note);
       if (mailbox.note) await emit('log', mailbox.note);

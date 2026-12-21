@@ -19,6 +19,7 @@ import {
 import {
   assertNotServiceRoleKey,
   createClaudeLoginRepository,
+  createStyleRepository,
   createSupabaseRealtimeBridge,
   type SupabaseConfig,
   SupabaseGateway,
@@ -28,6 +29,7 @@ import { createClient } from '@supabase/supabase-js';
 import { createSupabaseImportBucket, historyImportFactory } from '../history-import/index.ts';
 import { collectInventory, RunObservation } from '../inventory/index.ts';
 import { createLocalRuntime } from '../local-runtime.ts';
+import { styleGuideFactory } from '../style-guide/factory.ts';
 import { defaultAccountStatePath } from './account-state.ts';
 import { browserMcpProvider, createBrowserSupport } from './browser.ts';
 import { createPersonReplyRunner } from './chat-person-replies.ts';
@@ -202,6 +204,11 @@ export async function createComputerService(o: ComputerServiceOptions): Promise<
       ...COMPUTER_HANDLER_FACTORIES,
       historyImportFactory({
         bucket: () => createSupabaseImportBucket(client.storage.from('hq-import') as never),
+        // guida di stile del cliente (decisioni 431-438): stesso job, stesso bucket, repository con la sessione della persona
+        styleGuide: styleGuideFactory({
+          repo: () => createStyleRepository(new SupabaseGateway(client as never, o.userId)),
+          log,
+        }),
       }),
     ],
     claudeAccount: {

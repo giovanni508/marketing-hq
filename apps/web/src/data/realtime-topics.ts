@@ -38,6 +38,8 @@ export const TABLE_TOPICS: Readonly<Record<string, readonly Topic[]>> = {
   client_imports: ['clients', 'imports', 'memory'],
   client_import_items: ['imports'],
   device_inventory: ['connectors', 'skills'],
+  client_style_examples: ['style'],
+  client_style_runs: ['style', 'memory'],
 };
 
 /** Le tabelle da ascoltare perché una schermata riceva l'argomento. */

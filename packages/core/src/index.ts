@@ -19,4 +19,5 @@ export * from './registry/index.ts';
 export * from './runner/index.ts';
 export * from './social/index.ts';
 export type * from './store/extensions.ts';
+export * from './style/index.ts';
 export * from './telegram/index.ts';

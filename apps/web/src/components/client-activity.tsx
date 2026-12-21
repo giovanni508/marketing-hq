@@ -13,6 +13,7 @@ import {
   importProcesses,
   processesByClient,
   sinceText,
+  styleProcesses,
 } from '@/lib/client-activity';
 import { useNow } from '@/lib/hooks';
 
@@ -49,8 +50,16 @@ export function ClientActivityPanel({ workspaceId, clientId }: { workspaceId: Id
     (d) => d.getClientHistory(workspaceId as string, clientId),
     [workspaceId, clientId],
   );
+  const style = useQuery(workspaceId, ['style'], (d) => d.getClientStyle(workspaceId as string, clientId), [
+    workspaceId,
+    clientId,
+  ]);
   const now = useNow();
-  const list = [...(all.get(clientId) ?? []), ...importProcesses(history.data?.imports ?? [])];
+  const list = [
+    ...(all.get(clientId) ?? []),
+    ...importProcesses(history.data?.imports ?? []),
+    ...styleProcesses(style.data?.run),
+  ];
   // a riposo: una riga sola e discreta, per non rubare spazio (soprattutto sul telefono)
   if (list.length === 0)
     return (

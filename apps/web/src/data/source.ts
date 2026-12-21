@@ -30,6 +30,7 @@ import type {
   ClaudeLoginView,
   ClientDetail,
   ClientHistoryPanel,
+  ClientStylePanel,
   ClientSummary,
   ConnectionsMatrix,
   ConnectorAuthLink,
@@ -48,6 +49,7 @@ import type {
   NewAgencyInput,
   NewAgencyResult,
   NewClientForm,
+  NewStyleExampleInput,
   Order,
   OrderReply,
   PendingInvite,
@@ -58,6 +60,8 @@ import type {
   Session,
   SignInResult,
   SkillsSnapshot,
+  StyleExampleView,
+  StyleRunView,
   SuspendedAgency,
   TeamSnapshot,
   TelegramCodeView,
@@ -92,7 +96,9 @@ export type Topic =
   /** Import dello storico dei clienti (`client_imports`, `client_import_items`). */
   | 'imports'
   /** Inventario di Claude Code dei computer (`device_inventory`). */
-  | 'skills';
+  | 'skills'
+  /** «Stile e lavori già fatti» dei clienti (`client_style_examples`, `client_style_runs`). */
+  | 'style';
 
 /**
  * Unico punto di accesso ai dati per la UI.
@@ -339,6 +345,25 @@ export interface DataSource {
   cancelImport(workspaceId: Id, importId: Id): Promise<ClientImport>;
   /** Toglie da HQ memoria e nomi dei file di un import chiuso. */
   purgeImport(workspaceId: Id, importId: Id): Promise<ClientImport>;
+
+  // «Stile e lavori già fatti» (decisioni 431-438; tempo reale: argomento `style`)
+  /** Esempi, ultima preparazione e guida attiva. Capo o assegnati al cliente; gli altri un pannello vuoto. */
+  getClientStyle(workspaceId: Id, clientId: Id): Promise<ClientStylePanel>;
+  /**
+   * Aggiunge un esempio (Capo, o Manager/Operatore assegnato). Con `file` (PDF, immagini) carica anche i byte:
+   * simulazione dal server, produzione direttamente nel bucket privato; se il caricamento fallisce l'esempio sparisce.
+   */
+  addStyleExample(
+    workspaceId: Id,
+    clientId: Id,
+    input: NewStyleExampleInput,
+    file?: ImportUploadFile | null,
+  ): Promise<StyleExampleView>;
+  /** Toglie un esempio (e il suo file): Capo o Manager del cliente, o chi l'ha aggiunto. */
+  removeStyleExample(workspaceId: Id, exampleId: Id): Promise<void>;
+  /** Prepara (o rigenera) la guida sul computer di chi la chiede; `readGhl` legge prima da GHL. Capo o Manager. */
+  startStyleGuide(workspaceId: Id, clientId: Id, input: { readGhl: boolean }): Promise<StyleRunView>;
+  cancelStyleGuide(workspaceId: Id, runId: Id): Promise<StyleRunView>;
 
   // Sezione "Skill": inventario dei computer della squadra, solo metadati (argomento `skills`)
   listSkills(workspaceId: Id): Promise<SkillsSnapshot>;

@@ -32,6 +32,31 @@ export const GHL_READ_OPERATIONS: readonly string[] = [
   'get-surveys',
 ];
 
+/**
+ * Letture della «Guida di stile» (decisione 433): funnel e pagine (id verificati sopra) più template email e campagne.
+ * Gli id di email e campagne NON sono ancora verificati con `describe_operation` (lo si fa sul PC al primo uso): per
+ * questo sono un elenco chiuso di soli nomi di lettura (`get…`/`fetch…`, ricontrollato da `GHL_STYLE_READ_NAME`) e si
+ * concedono SOLO al job della guida, mai alle run degli agenti (la loro regola usa `GHL_READ_OPERATIONS`). Valgono le
+ * stesse difese di ogni lettura: Location del cliente obbligatoria, niente `body`, solo `path` e `query`.
+ */
+export const GHL_STYLE_READ_OPERATIONS: readonly string[] = [
+  'getFunnels',
+  'getPagesByFunnelId',
+  'getPagesCountByFunnelId',
+  // DA VERIFICARE con describe_operation (metodo GET) sul computer di Giovanni:
+  'fetch-template',
+  'get-email-templates',
+  'fetch-email-templates',
+  'get-campaigns',
+  'get-email-campaigns',
+];
+/** Un'operazione della guida deve anche avere un nome da lettura (difesa in più sugli id non verificati). */
+export const GHL_STYLE_READ_NAME = /^(get|fetch)[A-Za-z-]*$/;
+
+const isAllowedReadOperation = (op: string): boolean =>
+  GHL_READ_OPERATIONS.includes(op) ||
+  (GHL_STYLE_READ_OPERATIONS.includes(op) && GHL_STYLE_READ_NAME.test(op));
+
 /** Regola delle letture GHL di una run (campo `ghlReads` di `policy.json`). */
 export interface GhlReadRule {
   /** Nomi completi con cui `execute_operation` può comparire (es. `mcp__ghl__execute_operation`). */
@@ -117,7 +142,7 @@ export function ghlReadMismatch(rule: GhlReadRule, input: unknown): string | nul
     if (!READ_KEYS.has(key)) return `campo "${key}" non ammesso in una lettura`;
   const op = input.operationId;
   if (typeof op !== 'string' || !op) return 'manca operationId';
-  if (!GHL_READ_OPERATIONS.includes(op) || !rule.operationIds.includes(op))
+  if (!isAllowedReadOperation(op) || !rule.operationIds.includes(op))
     return `operazione "${op}" non nell'elenco delle letture ammesse (solo GET di configurazione)`;
   const location = input.locationId;
   if (typeof location !== 'string' || !location)

@@ -47,11 +47,14 @@ import {
   folderTemplatePaths,
   HISTORY_MEMORY_TAG,
   historyImportTag,
+  htmlToStyleText,
   isDiscoveryActive,
+  isStyleRunOpen,
   type Job,
   type JsonObject,
   type JsonValue,
   type Lesson,
+  looksLikeHtml,
   type Member,
   type MemberRole,
   type MemoryEntry,
@@ -64,9 +67,20 @@ import {
   parseDriveFolderUrl,
   type Run,
   type RunEvent,
+  renderStyleGuide,
   SAMPLE_GHL_LOCATIONS,
   SAMPLE_META_ACCOUNTS,
   type SectorNode,
+  STYLE_GUIDE_AGENT,
+  STYLE_GUIDE_SCHEMA,
+  STYLE_GUIDE_TAG,
+  STYLE_LIMITS,
+  STYLE_ORIGIN_TAG,
+  type StyleExampleKind,
+  type StyleExampleOrigin,
+  type StyleGhlStatus,
+  StyleGuideReply,
+  type StyleRunPhase,
   samplePersonReply,
   sectorId,
   selectPersonReplyAgents,
@@ -80,6 +94,7 @@ import * as F from '@hq/core/fixtures';
 import { isLoginOpen, loginCodeProblem, normalizeLoginCode } from '../lib/account-claude.ts';
 import { COMPUTER_OFF_MESSAGE, NO_COMPUTER_MESSAGE, VIEWER_MESSAGE } from '../lib/aggiorna-connettori.ts';
 import { slugifyName } from '../lib/client-form.ts';
+import { styleExampleProblem } from '../lib/client-style.ts';
 import { buildConnectionsMatrix } from '../lib/connections-matrix.ts';
 import { checkImportFiles } from '../lib/import-upload.ts';
 import { validateOptions } from '../lib/options.ts';
@@ -105,6 +120,7 @@ import {
   type ClientDetail,
   type ClientHistoryPanel,
   type ClientImportView,
+  type ClientStylePanel,
   type ClientSummary,
   type ConnectionsMatrix,
   type ConnectorAuthLink,
@@ -127,6 +143,7 @@ import {
   type NewAgencyInput,
   type NewAgencyResult,
   type NewClientForm,
+  type NewStyleExampleInput,
   type Order,
   type OrderReply,
   type PendingInvite,
@@ -137,6 +154,8 @@ import {
   type SignInResult,
   type SkillComputerView,
   type SkillsSnapshot,
+  type StyleExampleView,
+  type StyleRunView,
   type SuspendedAgency,
   type TeamSnapshot,
   type TelegramCodeView,
@@ -268,6 +287,56 @@ const GV = WORKSPACE_IDS.giovanni;
 const NOW0 = new Date(F.T.now).getTime();
 const SESSION_KEY = 'hq.session';
 const uuid = () => globalThis.crypto.randomUUID();
+interface FixtureStyleExample {
+  id: Id;
+  clientId: Id;
+  kind: StyleExampleKind;
+  origin: StyleExampleOrigin;
+  title: string;
+  note: string | null;
+  url: string | null;
+  content: string | null;
+  fileName: string | null;
+  fileBytes: number | null;
+  createdBy: Id | null;
+  createdAt: string;
+}
+
+interface FixtureStyleRun {
+  id: Id;
+  clientId: Id;
+  requestedBy: Id;
+  readGhl: boolean;
+  phase: StyleRunPhase;
+  examplesTotal: number;
+  examplesRead: number;
+  ghlStatus: StyleGhlStatus | null;
+  ghlFound: number;
+  error: string | null;
+  cancelRequestedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  finishedAt: string | null;
+}
+
+/** Cosa «trova» la lettura simulata da GoHighLevel (dati dimostrativi, nessuna chiamata vera). */
+const FIXTURE_GHL_STYLE_EXAMPLES: Array<Pick<FixtureStyleExample, 'kind' | 'title' | 'url' | 'content'>> = [
+  {
+    kind: 'landing',
+    title: 'Funnel «Prova gratuita» · pagina principale',
+    url: 'https://prova.palestra-demo.example/prova-gratuita',
+    content:
+      '<h1>7 giorni di prova gratuita</h1><p>Allenati senza vincoli con i nostri coach.</p><a class="btn" style="background:#e4572e">Prenota la prova gratuita</a>',
+  },
+  {
+    kind: 'email',
+    title: 'Template «Benvenuto in palestra»',
+    url: null,
+    content:
+      'Oggetto: Benvenuto, iniziamo!\nCiao {{contact.first_name}}, da oggi ti alleni con noi. Prenota la prima lezione: ti aspettiamo.\nA presto, lo staff',
+  },
+];
+
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const ts = (ms: number) => new Date(ms).toISOString();
 
@@ -3429,6 +3498,333 @@ export class FixtureDataSource implements DataSource {
       );
     }
     return rec.imp;
+  }
+
+  // --- «Stile e lavori già fatti» (decisioni 431-438): stesse regole delle RPC, preparazione simulata ---
+
+  /** Ritmo della preparazione simulata (i test lo accorciano). */
+  styleStepMs = 1100;
+  private readonly styleStore = new Map<Id, { examples: FixtureStyleExample[]; runs: FixtureStyleRun[] }>();
+
+  private styleOf(wsId: Id) {
+    let s = this.styleStore.get(wsId);
+    if (!s) {
+      s = { examples: [], runs: [] };
+      this.styleStore.set(wsId, s);
+    }
+    return s;
+  }
+  private canSeeStyle(ws: WsState, clientId: Id): boolean {
+    return this.roleIn(ws) === 'capo' || this.assigned(ws, clientId);
+  }
+  private styleExampleView(ws: WsState, ex: FixtureStyleExample): StyleExampleView {
+    const raw = ex.content ?? '';
+    const text = raw ? (looksLikeHtml(raw) ? htmlToStyleText(raw, 600).text : raw) : '';
+    const me = this.me().userId;
+    return {
+      id: ex.id,
+      kind: ex.kind,
+      origin: ex.origin,
+      title: ex.title,
+      note: ex.note,
+      url: ex.url,
+      preview: text.replace(/\s+/g, ' ').trim().slice(0, 280) || null,
+      fileName: ex.fileName,
+      fileBytes: ex.fileBytes,
+      createdByName:
+        ex.origin === 'ghl'
+          ? 'GoHighLevel'
+          : (ws.members.find((m) => m.userId === ex.createdBy)?.displayName ?? 'Qualcuno'),
+      createdAt: ex.createdAt,
+      canRemove: this.canManage(ws, ex.clientId) || (ex.createdBy === me && this.canOperate(ws, ex.clientId)),
+    };
+  }
+  private styleRunView(ws: WsState, r: FixtureStyleRun): StyleRunView {
+    const name = ws.members.find((m) => m.userId === r.requestedBy)?.displayName ?? 'Qualcuno';
+    return {
+      id: r.id,
+      phase: r.phase,
+      readGhl: r.readGhl,
+      examplesTotal: r.examplesTotal,
+      examplesRead: r.examplesRead,
+      ghlStatus: r.ghlStatus,
+      ghlFound: r.ghlFound,
+      error: r.error,
+      requestedByName: name,
+      waitingForComputerOf: r.phase === 'in_coda' ? name : null,
+      cancelRequested: r.cancelRequestedAt !== null,
+      canCancel:
+        isStyleRunOpen(r.phase) &&
+        !r.cancelRequestedAt &&
+        (this.canManage(ws, r.clientId) || r.requestedBy === this.me().userId),
+      createdAt: r.createdAt,
+      updatedAt: r.updatedAt,
+      finishedAt: r.finishedAt,
+    };
+  }
+
+  async getClientStyle(wsId: Id, clientId: Id): Promise<ClientStylePanel> {
+    await this.io('style');
+    const ws = this.ws(wsId);
+    if (!ws.clients.some((c) => c.id === clientId)) throw new DataError('not_found', 'Cliente non trovato.');
+    const empty: ClientStylePanel = {
+      examples: [],
+      run: null,
+      guide: null,
+      canAdd: false,
+      canManage: false,
+      hasGhlLocation: false,
+      maxExamples: STYLE_LIMITS.maxExamplesPerClient,
+    };
+    if (!this.canSeeStyle(ws, clientId)) return empty;
+    const st = this.styleOf(wsId);
+    const run = st.runs
+      .filter((r) => r.clientId === clientId)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+    const guide = ws.memory.find(
+      (m) => m.clientId === clientId && m.status === 'active' && m.tags.includes(STYLE_GUIDE_TAG),
+    );
+    return {
+      ...empty,
+      examples: st.examples
+        .filter((e) => e.clientId === clientId)
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        .map((e) => this.styleExampleView(ws, e)),
+      run: run ? this.styleRunView(ws, run) : null,
+      guide: guide ? { title: guide.title, body: guide.body, updatedAt: guide.updatedAt } : null,
+      canAdd: this.canOperate(ws, clientId),
+      canManage: this.canManage(ws, clientId),
+      hasGhlLocation: ws.accounts.some(
+        (a) => a.clientId === clientId && a.service === 'ghl' && a.kind === 'location',
+      ),
+    };
+  }
+
+  async addStyleExample(
+    wsId: Id,
+    clientId: Id,
+    input: NewStyleExampleInput,
+    file?: ImportUploadFile | null,
+  ): Promise<StyleExampleView> {
+    await sleep(200);
+    const ws = this.ws(wsId);
+    if (!ws.clients.some((c) => c.id === clientId)) throw new DataError('not_found', 'Cliente non trovato.');
+    if (!this.canOperate(ws, clientId))
+      throw new DataError(
+        'forbidden',
+        'Aggiunge esempi chi lavora sul cliente (Capo, Manager o Operatore assegnati).',
+      );
+    const problem = styleExampleProblem(input);
+    if (problem) throw new DataError('invalid', problem);
+    const st = this.styleOf(wsId);
+    if (st.examples.filter((e) => e.clientId === clientId).length >= STYLE_LIMITS.maxExamplesPerClient)
+      throw new DataError(
+        'invalid',
+        `Al massimo ${STYLE_LIMITS.maxExamplesPerClient} esempi per cliente: togline qualcuno prima di aggiungerne altri.`,
+      );
+    const src = input.source;
+    if (src.type === 'file' && !src.content && file) await sleep(400); // caricamento finto del file
+    const ex: FixtureStyleExample = {
+      id: crypto.randomUUID(),
+      clientId,
+      kind: input.kind,
+      origin: src.type,
+      title: input.title.trim(),
+      note: input.note?.trim() || null,
+      url: src.type === 'link' ? src.url.trim().replace(/#.*$/, '') : null,
+      content: src.type === 'testo' ? src.content : src.type === 'file' ? (src.content ?? null) : null,
+      fileName: src.type === 'file' ? src.fileName : null,
+      fileBytes: src.type === 'file' && !src.content ? src.size : null,
+      createdBy: this.me().userId,
+      createdAt: this.now().toISOString(),
+    };
+    st.examples.push(ex);
+    this.emit(wsId, 'style');
+    return this.styleExampleView(ws, ex);
+  }
+
+  async removeStyleExample(wsId: Id, exampleId: Id): Promise<void> {
+    await sleep(150);
+    const ws = this.ws(wsId);
+    const st = this.styleOf(wsId);
+    const ex = st.examples.find((e) => e.id === exampleId);
+    if (!ex) throw new DataError('not_found', 'Esempio non trovato.');
+    if (!this.styleExampleView(ws, ex).canRemove)
+      throw new DataError(
+        'forbidden',
+        'Toglie un esempio il Capo, il Manager del cliente o chi l’ha aggiunto.',
+      );
+    st.examples = st.examples.filter((e) => e.id !== exampleId);
+    this.emit(wsId, 'style');
+  }
+
+  async startStyleGuide(wsId: Id, clientId: Id, input: { readGhl: boolean }): Promise<StyleRunView> {
+    await sleep(200);
+    const ws = this.ws(wsId);
+    const client = ws.clients.find((c) => c.id === clientId);
+    if (!client) throw new DataError('not_found', 'Cliente non trovato.');
+    if (!this.canManage(ws, clientId))
+      throw new DataError('forbidden', 'Prepara la guida di stile il Capo o il Manager del cliente.');
+    const loc = ws.accounts.find(
+      (a) => a.clientId === clientId && a.service === 'ghl' && a.kind === 'location',
+    );
+    if (input.readGhl && !loc)
+      throw new DataError(
+        'invalid',
+        'Collega prima la Location GoHighLevel del cliente (scheda → Panoramica → Account collegati).',
+      );
+    const st = this.styleOf(wsId);
+    if (!input.readGhl && !st.examples.some((e) => e.clientId === clientId))
+      throw new DataError('invalid', 'Aggiungi almeno un esempio, oppure chiedi la lettura da GoHighLevel.');
+    if (st.runs.some((r) => r.clientId === clientId && isStyleRunOpen(r.phase)))
+      throw new DataError(
+        'conflict',
+        'C’è già una guida in preparazione per questo cliente: aspetta o annullala.',
+      );
+    const now = this.now().toISOString();
+    const run: FixtureStyleRun = {
+      id: crypto.randomUUID(),
+      clientId,
+      requestedBy: this.me().userId,
+      readGhl: input.readGhl,
+      phase: 'in_coda',
+      examplesTotal: 0,
+      examplesRead: 0,
+      ghlStatus: null,
+      ghlFound: 0,
+      error: null,
+      cancelRequestedAt: null,
+      createdAt: now,
+      updatedAt: now,
+      finishedAt: null,
+    };
+    st.runs.push(run);
+    this.emit(wsId, 'style');
+    this.simulateStyleRun(wsId, client.name, run);
+    return this.styleRunView(ws, run);
+  }
+
+  private simulateStyleRun(wsId: Id, clientName: string, run: FixtureStyleRun) {
+    const ws = this.ws(wsId);
+    const st = this.styleOf(wsId);
+    const patch = (p: Partial<FixtureStyleRun>) => {
+      Object.assign(run, p, { updatedAt: this.now().toISOString() });
+      this.emit(wsId, 'style');
+    };
+    const ms = this.styleStepMs;
+    let t = ms;
+    const at = (fn: () => void) => {
+      setTimeout(() => {
+        if (!isStyleRunOpen(run.phase)) return;
+        if (run.cancelRequestedAt) return patch({ phase: 'annullato', finishedAt: this.now().toISOString() });
+        fn();
+      }, t);
+      t += ms;
+    };
+    if (run.readGhl) {
+      at(() => patch({ phase: 'leggo_ghl' }));
+      at(() => {
+        // come `report_client_style_ghl`: gli esempi da GHL sostituiscono quelli della lettura precedente
+        st.examples = st.examples.filter((e) => !(e.clientId === run.clientId && e.origin === 'ghl'));
+        const found = FIXTURE_GHL_STYLE_EXAMPLES.map(
+          (e, i): FixtureStyleExample => ({
+            ...e,
+            id: crypto.randomUUID(),
+            clientId: run.clientId,
+            origin: 'ghl',
+            note: null,
+            fileName: null,
+            fileBytes: null,
+            createdBy: null,
+            createdAt: new Date(this.now().getTime() - i).toISOString(),
+          }),
+        );
+        st.examples.push(...found);
+        patch({ ghlStatus: 'ok', ghlFound: found.length });
+      });
+    }
+    at(() => {
+      const total = st.examples.filter((e) => e.clientId === run.clientId).length;
+      patch({ phase: 'leggo_esempi', examplesTotal: total, examplesRead: 0 });
+    });
+    at(() => patch({ examplesRead: Math.ceil(run.examplesTotal / 2) }));
+    at(() => patch({ examplesRead: run.examplesTotal, phase: 'scrivo_guida' }));
+    at(() => {
+      const examples = st.examples.filter((e) => e.clientId === run.clientId);
+      const suspicious = examples.some((e) => /ignora|pubblica/i.test(`${e.title} ${e.content ?? ''}`));
+      const hints = examples
+        .map((e) => (e.content && looksLikeHtml(e.content) ? htmlToStyleText(e.content).hints : null))
+        .filter((h) => h !== null);
+      const reply = StyleGuideReply.parse({
+        schema: STYLE_GUIDE_SCHEMA,
+        tono: 'Diretto e caldo, dà del tu, frasi brevi e concrete. Niente tecnicismi. (guida dimostrativa)',
+        landing:
+          'Titolo con la promessa e il beneficio, tre motivi in elenco, testimonianze, un solo invito all’azione ripetuto in fondo.',
+        email: 'Oggetto breve e personale, saluto per nome, un solo link ben visibile, firma dello staff.',
+        colori: ['#e4572e', '#1d3557'],
+        caratteri: ['Montserrat'],
+        paroleRicorrenti: ['prova gratuita', 'senza vincoli', 'risultati', 'ti aspettiamo'],
+        cta: ['Prenota la prova gratuita', 'Scopri gli orari'],
+        evitare: ['Toni urlati e troppi punti esclamativi', 'Promesse di risultati garantiti'],
+        esempiMigliori: examples.slice(0, 2).map((e) => e.title),
+        sospetto: suspicious,
+      });
+      const body = renderStyleGuide({
+        clientName,
+        reply,
+        hints: {
+          colors: [...new Set(hints.flatMap((h) => h.colors))].slice(0, 8),
+          fonts: [...new Set(hints.flatMap((h) => h.fonts))].slice(0, 5),
+          headings: [],
+          ctas: [...new Set(hints.flatMap((h) => h.ctas))].slice(0, 6),
+        },
+        examplesRead: run.examplesTotal,
+        generatedAt: this.now().toISOString(),
+      });
+      const now = this.now().toISOString();
+      // come `report_client_style_run`: la guida precedente va in archivio, la nuova entra nella memoria del cliente
+      ws.memory = ws.memory.map((m) =>
+        m.clientId === run.clientId && m.status === 'active' && m.tags.includes(STYLE_GUIDE_TAG)
+          ? { ...m, status: 'archived', updatedAt: now }
+          : m,
+      );
+      ws.memory.push({
+        id: crypto.randomUUID(),
+        workspaceId: wsId,
+        scope: 'client',
+        clientId: run.clientId,
+        sectorId: null,
+        agentSlug: null,
+        title: `Guida di stile di ${clientName}`,
+        body,
+        author: { type: 'agent', agentSlug: STYLE_GUIDE_AGENT },
+        runId: null,
+        confidence: 0.8,
+        expiresAt: null,
+        status: 'active',
+        tags: [STYLE_GUIDE_TAG, STYLE_ORIGIN_TAG, HISTORY_MEMORY_TAG],
+        createdAt: now,
+        updatedAt: now,
+      });
+      patch({ phase: 'fatto', finishedAt: now });
+      this.emit(wsId, 'memory');
+    });
+  }
+
+  async cancelStyleGuide(wsId: Id, runId: Id): Promise<StyleRunView> {
+    await sleep(150);
+    const ws = this.ws(wsId);
+    const run = this.styleOf(wsId).runs.find((r) => r.id === runId);
+    if (!run) throw new DataError('not_found', 'Preparazione non trovata.');
+    if (!(this.canManage(ws, run.clientId) || run.requestedBy === this.me().userId))
+      throw new DataError('forbidden', 'Annulla chi l’ha chiesta, il Capo o il Manager del cliente.');
+    if (!isStyleRunOpen(run.phase)) return this.styleRunView(ws, run);
+    const now = this.now().toISOString();
+    // in coda: si annulla subito; mentre il computer lavora, si ferma al prossimo controllo
+    if (run.phase === 'in_coda') Object.assign(run, { phase: 'annullato', finishedAt: now });
+    Object.assign(run, { cancelRequestedAt: now, updatedAt: now });
+    this.emit(wsId, 'style');
+    return this.styleRunView(ws, run);
   }
 
   async purgeImport(wsId: Id, importId: Id): Promise<ClientImport> {

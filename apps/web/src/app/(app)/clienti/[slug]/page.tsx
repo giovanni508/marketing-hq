@@ -33,6 +33,7 @@ import { useState } from 'react';
 import { AccountDiscoveryPanel } from '@/components/account-discovery';
 import { ClientActivityPanel } from '@/components/client-activity';
 import { CreatedNotice } from '@/components/client-form';
+import { ClientStyleSection } from '@/components/client-style';
 import { Boundary, LevelBadge, SkeletonRows } from '@/components/common';
 import { HistoryPanel } from '@/components/history-import/history-panel';
 import { MemoryList } from '@/components/memory-list';
@@ -110,6 +111,7 @@ export default function ClienteDetail() {
               { value: 'panoramica', label: 'Panoramica' },
               { value: 'agenti', label: 'Agenti', count: d.agents.filter((a) => a.enabled).length },
               { value: 'memoria', label: 'Memoria', count: d.memory.length },
+              { value: 'stile', label: 'Stile' },
               { value: 'storico', label: 'Storico' },
             ]}
           >
@@ -131,6 +133,9 @@ export default function ClienteDetail() {
                 entries={d.memory}
                 empty="Ancora nessuna voce per questo cliente. Compariranno dopo le prime run."
               />
+            </TabPanel>
+            <TabPanel value="stile" className="outline-none">
+              <ClientStyleSection clientId={d.client.id} clientName={d.client.name} />
             </TabPanel>
             <TabPanel value="storico" className="outline-none">
               <HistoryPanel clientId={d.client.id} clientName={d.client.name} />

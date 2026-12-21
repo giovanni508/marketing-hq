@@ -1,4 +1,6 @@
+import type { HealthDeps } from '@hq/connectors/node';
 import type { ClaudeExecutor, DriveClient, HqStore, JobHandler, JobKind } from '@hq/core';
+import { withStyleGuide } from '../style-guide/dispatch.ts';
 import { cleanupStaleImports } from './cleanup.ts';
 import { createHistoryImportHandler, type HistoryImportDeps } from './handler.ts';
 import { ClaudeHistoryReader } from './reader.ts';
@@ -13,6 +15,8 @@ export interface HistoryImportContext {
   /** Agenzia e persona di questo computer (se noti): servono alla pulizia del bucket all'avvio. */
   workspaceId?: string;
   userId?: string;
+  /** Controllo dei connettori di questo computer (serve alla guida di stile per trovare il connettore GHL). */
+  healthDeps?: HealthDeps;
 }
 
 export interface HistoryImportFactoryOptions {
@@ -21,6 +25,11 @@ export interface HistoryImportFactoryOptions {
   /** Dropbox via MCP; default `UnverifiedDropboxReader` (nomi degli strumenti da verificare: non legge nulla). */
   dropbox?: (ctx: HistoryImportContext) => DropboxReader | null;
   overrides?: Partial<HistoryImportDeps>;
+  /**
+   * Gestore della guida di stile (job `history_import` con `payload.mode = 'stile'`, decisioni 431-438), con il bucket di
+   * questa fabbrica. Assente = su questo computer la guida non si prepara (il job fallisce con un messaggio chiaro).
+   */
+  styleGuide?: (ctx: HistoryImportContext, bucket: ImportBucket | null) => JobHandler | null;
 }
 
 /**
@@ -39,16 +48,15 @@ export function historyImportFactory(options: HistoryImportFactoryOptions = {}) 
         userId: ctx.userId,
         now: ctx.now,
       });
-    return {
-      history_import: createHistoryImportHandler({
-        store: ctx.store,
-        reader: new ClaudeHistoryReader({ executor: ctx.executor }),
-        drive: ctx.drive,
-        bucket,
-        dropbox: options.dropbox ? options.dropbox(ctx) : new UnverifiedDropboxReader(),
-        now: ctx.now,
-        ...options.overrides,
-      }),
-    };
+    const history = createHistoryImportHandler({
+      store: ctx.store,
+      reader: new ClaudeHistoryReader({ executor: ctx.executor }),
+      drive: ctx.drive,
+      bucket,
+      dropbox: options.dropbox ? options.dropbox(ctx) : new UnverifiedDropboxReader(),
+      now: ctx.now,
+      ...options.overrides,
+    });
+    return { history_import: withStyleGuide(history, options.styleGuide?.(ctx, bucket) ?? null) };
   };
 }

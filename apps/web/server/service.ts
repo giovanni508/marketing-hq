@@ -17,6 +17,7 @@ import {
   canDecideDraft,
   chatChannelClientId,
   checkDraftSemantics,
+  checkPublicUrl,
   DEVICE_ONLINE_SECONDS,
   Device,
   DICTATION_MAX_SECONDS,
@@ -28,12 +29,15 @@ import {
   folderTemplatePaths,
   HISTORY_IMPORT_LIMITS,
   type HqStore,
+  htmlToStyleText,
   type Id,
   InventoryMcpServer,
   InventorySkill,
+  isStyleRunOpen,
   type Job,
   type JsonObject,
   type Lesson,
+  looksLikeHtml,
   type Member,
   type MemberRole,
   MemoryEntry,
@@ -47,6 +51,7 @@ import {
   RunnerRefusal,
   romeMonth,
   SectorNode,
+  STYLE_LIMITS,
   TELEGRAM_ZENO_SLUG,
   type TelegramGroupRow,
   type TelegramIssuedCode,
@@ -55,7 +60,15 @@ import {
   type WorkspaceSettings,
 } from '@hq/core';
 import { costsSpendPolicy, listinoSpendPricer } from '@hq/costs';
-import { type ClaudeLoginSessionRow, createClaudeLoginRepository, f, type Gateway } from '@hq/db/supabase';
+import {
+  type ClaudeLoginSessionRow,
+  createClaudeLoginRepository,
+  createStyleRepository,
+  f,
+  type Gateway,
+  type StyleExampleRow,
+  type StyleRunRow,
+} from '@hq/db/supabase';
 import { automationDefault, automationsOf, optionsFor, pruneOptions } from '../src/data/agent-manifests.ts';
 import { CONNECTOR_META, connectorName, DEMO_REACH } from '../src/data/connectors-meta.ts';
 import { nextCronRun } from '../src/data/cron.ts';
@@ -82,6 +95,7 @@ import {
   type ClientDetail,
   type ClientHistoryPanel,
   type ClientImportView,
+  type ClientStylePanel,
   type ClientSummary,
   type ConnectorAuthLink,
   type ConnectorView,
@@ -99,6 +113,7 @@ import {
   type Light,
   type NewAgencyInput,
   type NewAgencyResult,
+  type NewStyleExampleInput,
   type Order,
   type OrderReply,
   type PendingInvite,
@@ -108,6 +123,8 @@ import {
   type Session,
   type SkillComputerView,
   type SkillsSnapshot,
+  type StyleExampleView,
+  type StyleRunView,
   type SuspendedAgency,
   type TeamSnapshot,
   type TelegramCodeView,
@@ -2683,6 +2700,175 @@ export class BackendService {
     } catch (e) {
       console.warn('[hq] file dell’import non cancellati:', (e as Error).message);
     }
+  }
+
+  // --- «Stile e lavori già fatti» (decisioni 431-438): esempi, lettura da GHL e guida di stile del cliente ---
+
+  private styleRepo() {
+    return createStyleRepository(this.gw);
+  }
+
+  private styleExampleView(c: Ctx, ex: StyleExampleRow): StyleExampleView {
+    const raw = ex.content ?? '';
+    const text = raw ? (looksLikeHtml(raw) ? htmlToStyleText(raw, 600).text : raw) : '';
+    const preview = text.replace(/\s+/g, ' ').trim().slice(0, 280);
+    return {
+      id: ex.id,
+      kind: ex.kind,
+      origin: ex.origin,
+      title: ex.title,
+      note: ex.note,
+      url: ex.url,
+      preview: preview || null,
+      fileName: ex.fileName,
+      fileBytes: ex.fileBytes,
+      createdByName: ex.origin === 'ghl' ? 'GoHighLevel' : this.nameOf(c, ex.createdBy),
+      createdAt: ex.createdAt,
+      canRemove:
+        this.canManageClient(c, ex.clientId) ||
+        (ex.createdBy === this.userId && this.canOperateOn(c, ex.clientId)),
+    };
+  }
+
+  private styleRunView(c: Ctx, r: StyleRunRow): StyleRunView {
+    const open = isStyleRunOpen(r.phase);
+    return {
+      id: r.id,
+      phase: r.phase,
+      readGhl: r.readGhl,
+      examplesTotal: r.examplesTotal,
+      examplesRead: r.examplesRead,
+      ghlStatus: r.ghlStatus,
+      ghlFound: r.ghlFound,
+      error: r.error,
+      requestedByName: this.nameOf(c, r.requestedBy),
+      waitingForComputerOf: r.phase === 'in_coda' ? this.nameOf(c, r.requestedBy) : null,
+      cancelRequested: r.cancelRequestedAt !== null,
+      canCancel:
+        open &&
+        !r.cancelRequestedAt &&
+        (this.canManageClient(c, r.clientId) || r.requestedBy === this.userId),
+      createdAt: r.createdAt,
+      updatedAt: r.updatedAt,
+      finishedAt: r.finishedAt,
+    };
+  }
+
+  async getClientStyle(ws: Id, clientId: Id): Promise<ClientStylePanel> {
+    const c = await this.ctx(ws);
+    const client = await this.store.clients.get(clientId);
+    if (!client || client.workspaceId !== ws) throw new DataError('not_found', 'Cliente non trovato.');
+    const empty: ClientStylePanel = {
+      examples: [],
+      run: null,
+      guide: null,
+      canAdd: false,
+      canManage: false,
+      hasGhlLocation: false,
+      maxExamples: STYLE_LIMITS.maxExamplesPerClient,
+    };
+    // la sezione la vede il Capo o chi è assegnato al cliente (anche il Viewer, in sola lettura); l'altra agenzia mai
+    if (c.role !== 'capo' && !this.assigned(c, clientId)) return empty;
+    const repo = this.styleRepo();
+    const [examples, run, guide, accounts] = await Promise.all([
+      repo.listExamples(clientId),
+      repo.latestRun(clientId),
+      repo.currentGuide(clientId),
+      this.store.clientExtras.listAccounts(clientId),
+    ]);
+    return {
+      ...empty,
+      examples: examples.map((ex) => this.styleExampleView(c, ex)),
+      run: run ? this.styleRunView(c, run) : null,
+      guide: guide ? { title: guide.title, body: guide.body, updatedAt: guide.updatedAt } : null,
+      canAdd: this.canOperateOn(c, clientId),
+      canManage: this.canManageClient(c, clientId),
+      hasGhlLocation: accounts.some((a) => a.service === 'ghl' && a.kind === 'location'),
+    };
+  }
+
+  /** Il file (PDF, immagine) di un esempio si carica a parte: `uploadStyleFile` (simulazione) o il bucket (produzione). */
+  async addStyleExample(ws: Id, clientId: Id, input: NewStyleExampleInput): Promise<StyleExampleView> {
+    const c = await this.ctx(ws);
+    const client = await this.store.clients.get(clientId);
+    if (!client || client.workspaceId !== ws) throw new DataError('not_found', 'Cliente non trovato.');
+    const src = input.source;
+    // il DB ricontrolla; qui si toglie il frammento (#…) e si spiega meglio cosa non va nell'indirizzo
+    const link = src.type === 'link' ? checkPublicUrl(src.url.trim()) : null;
+    if (link && !link.ok) throw new DataError('invalid', link.reason);
+    const row = await this.styleRepo().addExample({
+      clientId,
+      kind: input.kind,
+      origin: src.type,
+      title: input.title.trim(),
+      note: input.note?.trim() || null,
+      url: link?.ok ? link.url : null,
+      content: src.type === 'testo' ? src.content : src.type === 'file' ? (src.content ?? null) : null,
+      fileName: src.type === 'file' ? src.fileName : null,
+      fileBytes: src.type === 'file' && !src.content ? src.size : null,
+      mimeType: src.type === 'file' ? src.mimeType || null : null,
+    });
+    this.emit(ws, 'style', 'activity');
+    return this.styleExampleView(c, row);
+  }
+
+  /** Simulazione: il file di un esempio appena aggiunto (tetto 2 MB). In produzione va direttamente nel bucket privato. */
+  async uploadStyleFile(
+    ws: Id,
+    exampleId: Id,
+    file: { name: string; mimeType: string; base64: string },
+  ): Promise<void> {
+    await this.ctx(ws);
+    const uploads = this.rt.importUploads;
+    if (!uploads)
+      throw new DataError(
+        'blocked',
+        'In produzione i file si caricano direttamente nel bucket privato dal browser, non da qui.',
+      );
+    const ex = await this.styleRepo().getExample(exampleId);
+    if (!ex || ex.workspaceId !== ws) throw new DataError('not_found', 'Esempio non trovato.');
+    // come le policy del bucket: solo nel proprio esempio di tipo file, appena aggiunto, con lo stesso nome
+    if (
+      ex.origin !== 'file' ||
+      ex.content !== null ||
+      ex.createdBy !== this.userId ||
+      ex.fileName !== file.name ||
+      Date.now() - Date.parse(ex.createdAt) > 60 * 60 * 1000
+    )
+      throw new DataError('forbidden', 'Si carica il file solo nel proprio esempio appena aggiunto.');
+    if ((await uploads.list(ws, exampleId)).length > 0)
+      throw new DataError('conflict', 'Il file di questo esempio è già stato caricato.');
+    const bytes = new Uint8Array(Buffer.from(file.base64, 'base64'));
+    if (bytes.length === 0 || bytes.length > 2 * 1024 * 1024)
+      throw new DataError(
+        'invalid',
+        'In simulazione i file sono al massimo 2 MB (in produzione 20 MB per esempio).',
+      );
+    uploads.put(ws, exampleId, file.name, bytes, file.mimeType || null);
+  }
+
+  async removeStyleExample(ws: Id, exampleId: Id): Promise<void> {
+    await this.ctx(ws);
+    const row = await this.styleRepo().removeExample(exampleId);
+    if (row.workspaceId !== ws) throw new DataError('not_found', 'Esempio non trovato.');
+    if (row.origin === 'file' && !row.content) await this.clearImportFiles(ws, row.id);
+    this.emit(ws, 'style');
+  }
+
+  async startStyleGuide(ws: Id, clientId: Id, input: { readGhl: boolean }): Promise<StyleRunView> {
+    const c = await this.ctx(ws);
+    const run = await this.styleRepo().enqueue(clientId, input.readGhl);
+    if (run.workspaceId !== ws) throw new DataError('not_found', 'Cliente non trovato.');
+    this.emit(ws, 'style', 'runs');
+    return this.styleRunView(c, run);
+  }
+
+  async cancelStyleGuide(ws: Id, runId: Id): Promise<StyleRunView> {
+    const c = await this.ctx(ws);
+    const run = await this.styleRepo().cancel(runId);
+    if (run.workspaceId !== ws) throw new DataError('not_found', 'Preparazione non trovata.');
+    this.emit(ws, 'style', 'runs');
+    return this.styleRunView(c, run);
   }
 
   async listSkills(ws: Id): Promise<SkillsSnapshot> {
