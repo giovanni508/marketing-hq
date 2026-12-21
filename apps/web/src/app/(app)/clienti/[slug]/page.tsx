@@ -419,6 +419,34 @@ function AgentsSection({ d }: { d: ClientDetail }) {
   const toast = useToast();
   const [open, setOpen] = useState<string | null>(null);
   const [pending, setPending] = useState<string | null>(null);
+  const [bulk, setBulk] = useState<'on' | 'off' | null>(null);
+  const allOn = d.agents.every((r) => r.enabled);
+  const allOff = d.agents.every((r) => !r.enabled);
+
+  /** Accende o spegne in un clic tutti gli agenti di questo cliente (solo quelli da cambiare, uno dopo l'altro). */
+  async function setAll(enabled: boolean) {
+    if (!workspaceId || bulk) return;
+    const todo = d.agents.filter((r) => r.enabled !== enabled);
+    if (todo.length === 0) return;
+    setBulk(enabled ? 'on' : 'off');
+    let failed = 0;
+    for (const row of todo) {
+      try {
+        await ds.setClientAgent(workspaceId, d.client.id, row.entry.slug, enabled);
+      } catch {
+        failed++;
+      }
+    }
+    setBulk(null);
+    if (failed > 0) toast(`${failed} agenti su ${todo.length} non sono cambiati: riprova.`, 'error');
+    else
+      toast(
+        enabled
+          ? `Accesi tutti gli agenti per ${d.client.name}.`
+          : `Spenti tutti gli agenti per ${d.client.name}.`,
+        'ok',
+      );
+  }
 
   async function toggleAgent(row: ClientAgentRow, enabled: boolean) {
     if (!workspaceId) return;
@@ -449,6 +477,27 @@ function AgentsSection({ d }: { d: ClientDetail }) {
           ? 'Puoi accendere e spegnere con un clic.'
           : 'Solo il Capo e i Manager assegnati al cliente possono cambiare gli interruttori.'}
       </p>
+      {d.canToggle ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            size="sm"
+            variant="primary"
+            onClick={() => void setAll(true)}
+            disabled={bulk != null || allOn}
+          >
+            Accendi tutti
+          </Button>
+          <Button size="sm" onClick={() => void setAll(false)} disabled={bulk != null || allOff}>
+            Spegni tutti
+          </Button>
+          {bulk ? (
+            <span className="inline-flex items-center gap-2 text-xs text-text-dim" role="status">
+              <WorkOrb />
+              {bulk === 'on' ? 'Accendo gli agenti…' : 'Spengo gli agenti…'}
+            </span>
+          ) : null}
+        </div>
+      ) : null}
       <ul className="flex flex-col gap-2">
         {d.agents.map((row) => {
           const e = row.entry;
@@ -497,7 +546,7 @@ function AgentsSection({ d }: { d: ClientDetail }) {
                     <Toggle
                       label={`${e.name}: ${row.enabled ? 'acceso' : 'spento'} per ${d.client.name}`}
                       checked={row.enabled}
-                      disabled={!d.canToggle || pending === e.slug}
+                      disabled={!d.canToggle || pending === e.slug || bulk != null}
                       color={e.color}
                       onCheckedChange={(v) => void toggleAgent(row, v)}
                     />
