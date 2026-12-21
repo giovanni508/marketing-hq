@@ -1,4 +1,5 @@
 import {
+  type AccountDiscovery,
   type ActivityEvent,
   AGENT_CATALOG,
   type AgentCatalogEntry,
@@ -25,6 +26,10 @@ import {
   DEMO_USER_IDS,
   DEVICE_ONLINE_SECONDS,
   type Device,
+  DiscoveryHints,
+  type DiscoveryHintsInput,
+  type DiscoveryService,
+  type DiscoveryServiceResult,
   DRAFT_LOCK_SECONDS,
   type Draft,
   DriveClientId,
@@ -34,9 +39,11 @@ import {
   type DriveFolder,
   diffPayloads,
   type Feedback,
+  finalizeServiceResult,
   folderTemplatePaths,
   HISTORY_MEMORY_TAG,
   historyImportTag,
+  isDiscoveryActive,
   type Job,
   type JsonObject,
   type JsonValue,
@@ -45,6 +52,7 @@ import {
   type MemberRole,
   type MemoryEntry,
   maskDriveClientId,
+  NewClientAccount,
   NewClientInput,
   type NewWorkspaceInput,
   PILOT_CLIENT_ID,
@@ -52,6 +60,8 @@ import {
   parseDriveFolderUrl,
   type Run,
   type RunEvent,
+  SAMPLE_GHL_LOCATIONS,
+  SAMPLE_META_ACCOUNTS,
   type SectorNode,
   sectorId,
   snippet,
@@ -673,6 +683,15 @@ export class FixtureDataSource implements DataSource {
   private readonly chats = new Map<Id, FixtureChat>();
   private agencyList: AgencySummary[] | null = null;
   private readonly agencyAudit: PlatformAuditEntry[] = [];
+  /** Ricerche di account (simulate): fase e risultato avanzano da sole, come farebbe il computer di chi chiede. */
+  private readonly discoveries = new Map<
+    Id,
+    { d: AccountDiscovery; by: Id; timers: ReturnType<typeof setTimeout>[] }
+  >();
+  /** Durata simulata di ogni passo della ricerca (ms); le prove la accorciano. */
+  discoveryStepMs = 900;
+  /** Prova: i servizi che nella simulazione non sono collegati o chiedono di nuovo l'accesso. */
+  discoveryStatus: Partial<Record<DiscoveryService, 'not_connected' | 'needs_auth' | 'error'>> = {};
 
   constructor() {
     if (typeof window !== 'undefined') {
@@ -1966,6 +1985,165 @@ export class FixtureDataSource implements DataSource {
       chatChannel: chatChannelKey(client.id),
       drive,
     };
+  }
+
+  // ------------------------------------------------------------ Rilevamento account GHL e Meta (decisioni 390-397)
+  /** Stesse regole della RPC `enqueue_account_discovery`: Capo o Manager (con un cliente: lo segue). Account di esempio. */
+  async startAccountDiscovery(
+    wsId: Id,
+    input: { clientId: Id | null; hints: DiscoveryHintsInput },
+  ): Promise<AccountDiscovery> {
+    await sleep(150);
+    const ws = this.ws(wsId);
+    const role = this.roleIn(ws);
+    if (role !== 'capo' && role !== 'manager')
+      throw new DataError('forbidden', 'Solo il Capo o un Manager rileva gli account di un cliente.');
+    if (input.clientId && !ws.clients.some((c) => c.id === input.clientId))
+      throw new DataError('forbidden', 'Puoi rilevare gli account solo di un cliente che segui.');
+    if (input.clientId && !this.canManage(ws, input.clientId))
+      throw new DataError('forbidden', 'Puoi rilevare gli account solo di un cliente che segui.');
+    const hints = DiscoveryHints.safeParse(input.hints);
+    if (!hints.success)
+      throw new DataError('invalid', hints.error.issues[0]?.message ?? 'Scrivi almeno il nome del cliente.');
+    const me = this.me().userId;
+    // una sola ricerca aperta per persona: la nuova ritira la precedente
+    for (const rec of this.discoveries.values())
+      if (rec.by === me && isDiscoveryActive(rec.d.phase)) this.closeDiscovery(rec, 'annullato');
+    const nowIso = this.now().toISOString();
+    const rec = {
+      by: me,
+      timers: [] as ReturnType<typeof setTimeout>[],
+      d: {
+        id: uuid(),
+        workspaceId: wsId,
+        clientId: input.clientId,
+        requestedBy: me,
+        hints: hints.data,
+        phase: 'in_coda',
+        ghl: null,
+        meta: null,
+        error: null,
+        jobId: uuid(),
+        cancelRequestedAt: null,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+        finishedAt: null,
+      } as AccountDiscovery,
+    };
+    this.discoveries.set(rec.d.id, rec);
+    const step = this.discoveryStepMs;
+    const at = (ms: number, fn: () => void) => rec.timers.push(setTimeout(fn, ms));
+    const results: Record<DiscoveryService, DiscoveryServiceResult | null> = { ghl: null, meta: null };
+    const find = (service: DiscoveryService): DiscoveryServiceResult => {
+      const status = this.discoveryStatus[service] ?? 'ok';
+      return finalizeServiceResult(service, rec.d.hints, {
+        status,
+        candidates:
+          status === 'ok' ? [...(service === 'ghl' ? SAMPLE_GHL_LOCATIONS : SAMPLE_META_ACCOUNTS)] : [],
+      });
+    };
+    const move = (phase: AccountDiscovery['phase']) => {
+      if (!isDiscoveryActive(rec.d.phase)) return;
+      rec.d = {
+        ...rec.d,
+        phase,
+        ghl: results.ghl,
+        meta: results.meta,
+        updatedAt: this.now().toISOString(),
+        finishedAt: phase === 'fatto' ? this.now().toISOString() : null,
+      };
+    };
+    at(step / 2, () => move('cerco_ghl'));
+    at(step / 2 + step, () => {
+      results.ghl = find('ghl');
+      move('cerco_meta');
+    });
+    at(step / 2 + 2 * step, () => {
+      results.meta = find('meta');
+      move('fatto');
+    });
+    return rec.d;
+  }
+
+  private closeDiscovery(
+    rec: { d: AccountDiscovery; timers: ReturnType<typeof setTimeout>[] },
+    phase: 'annullato',
+  ) {
+    for (const t of rec.timers) clearTimeout(t);
+    const nowIso = this.now().toISOString();
+    rec.d = { ...rec.d, phase, cancelRequestedAt: nowIso, finishedAt: nowIso, updatedAt: nowIso };
+  }
+
+  async getAccountDiscovery(wsId: Id, discoveryId: Id): Promise<AccountDiscovery> {
+    await sleep(60);
+    const rec = this.discoveries.get(discoveryId);
+    const ws = this.ws(wsId);
+    // lo leggono solo chi l'ha chiesta e il Capo
+    if (!rec || rec.d.workspaceId !== wsId || (rec.by !== this.me().userId && this.roleIn(ws) !== 'capo'))
+      throw new DataError('not_found', 'Ricerca non trovata.');
+    return rec.d;
+  }
+
+  async cancelAccountDiscovery(wsId: Id, discoveryId: Id): Promise<AccountDiscovery> {
+    const rec = this.discoveries.get(discoveryId);
+    if (!rec || rec.d.workspaceId !== wsId || rec.by !== this.me().userId)
+      throw new DataError('forbidden', "Annulla la ricerca solo chi l'ha chiesta.");
+    if (isDiscoveryActive(rec.d.phase)) this.closeDiscovery(rec, 'annullato');
+    return rec.d;
+  }
+
+  /** Come la RPC `link_client_account`: solo GHL e Meta, una Location per cliente, risorse uniche in tutto il database. */
+  async linkClientAccount(wsId: Id, clientId: Id, account: NewClientAccount): Promise<ClientAccount> {
+    await sleep(250);
+    const ws = this.ws(wsId);
+    const client = ws.clients.find((c) => c.id === clientId);
+    if (!client) throw new DataError('not_found', 'Cliente non trovato.');
+    if (!this.canManage(ws, clientId))
+      throw new DataError('forbidden', 'Collegano gli account solo il Capo o il Manager del cliente.');
+    const a = NewClientAccount.safeParse(account);
+    if (!a.success || (a.data.service !== 'ghl' && a.data.service !== 'meta-ads'))
+      throw new DataError('invalid', 'Account non ammesso o ID non valido.');
+    const v = a.data;
+    const same = (x: ClientAccount) =>
+      x.service === v.service &&
+      x.kind === v.kind &&
+      x.externalId.toLowerCase() === v.externalId.toLowerCase();
+    const mine = ws.accounts.find((x) => x.clientId === clientId && same(x));
+    if (mine) return mine;
+    // l'errore leggibile di sempre: non dice di chi è la risorsa
+    for (const id of [SP, GV]) {
+      if (this.ws(id).accounts.some((x) => x.clientId !== clientId && same(x)))
+        throw new DataError(
+          'conflict',
+          `${v.service === 'ghl' ? 'Questa Location' : 'Questo account Meta'} è già collegata a un'altra agenzia o a un altro cliente`,
+        );
+    }
+    if (
+      v.service === 'ghl' &&
+      v.kind === 'location' &&
+      ws.accounts.some((x) => x.clientId === clientId && x.service === 'ghl' && x.kind === 'location')
+    )
+      throw new DataError('invalid', 'Questo cliente ha già una Location GoHighLevel collegata.');
+    const row: ClientAccount = {
+      id: uuid(),
+      workspaceId: wsId,
+      clientId,
+      service: v.service,
+      kind: v.kind,
+      externalId: v.externalId,
+      label: v.label ?? null,
+      createdAt: this.now().toISOString(),
+    };
+    ws.accounts.push(row);
+    this.pushActivity(ws, {
+      clientId,
+      actor: this.personActor(),
+      type: 'client.account_linked',
+      summary: `${this.me().displayName} ha collegato ${v.service === 'ghl' ? 'la Location GoHighLevel' : "l'account Meta"} a ${client.name}`,
+      subject: { type: 'client', id: clientId },
+    });
+    this.emit(wsId, 'clients', 'agents', 'connectors', 'activity');
+    return row;
   }
 
   // ------------------------------------------------------------ Agenti

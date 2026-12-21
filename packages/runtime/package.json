@@ -8,6 +8,7 @@
     ".": "./src/index.ts",
     "./whisper": "./src/whisper-cpp.ts",
     "./history-import": "./src/history-import/index.ts",
+    "./account-discovery": "./src/account-discovery/index.ts",
     "./computer": "./src/computer/index.ts",
     "./inventory": "./src/inventory/index.ts"
   },

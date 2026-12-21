@@ -101,3 +101,16 @@ describe('explainCreateError', () => {
     expect(explainCreateError('qualcosa di strano').message).toBe('qualcosa di strano');
   });
 });
+
+describe('explainCreateError: account scelti dal rilevamento ma già di altri', () => {
+  it('Location e account Meta già collegati: errore sul campo, senza dire di chi sono', () => {
+    const g = explainCreateError("Questa Location è già collegata a un'altra agenzia o a un altro cliente");
+    expect(g.field).toBe('ghlLocation');
+    expect(g.message).toMatch(/già collegata a un altro cliente/);
+    const m = explainCreateError(
+      "Questo account Meta è già collegata a un'altra agenzia o a un altro cliente",
+    );
+    expect(m.field).toBe('metaAdAccount');
+    expect(m.message).toMatch(/già collegato a un altro cliente/);
+  });
+});

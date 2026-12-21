@@ -152,6 +152,7 @@ Il computer del Capo, al primo avvio, installa manifest e prompt degli agenti: l
 ## 6. Primo cliente
 
 1. In **Clienti** → **Nuovo cliente**: nome, settore e, se ce l'hai, il link alla cartella Drive. Le sottocartelle le crea il tuo computer.
+   - Premi **Rileva account da GHL e Meta** (nei collegamenti ai servizi): il tuo computer, con i connettori del tuo Claude, cerca in sola lettura la Location GHL e l'account Meta del cliente (circa un minuto, c'è l'indicatore e puoi annullare). Scegli l'account giusto per ogni servizio (o «nessuno»): il codice va nel campo e si salva con il cliente. Serve il computer acceso e GHL e Meta collegati in claude.ai; se un connettore manca, l'altro funziona comunque. Per un cliente già creato lo stesso pulsante è nella scheda, con «Collega».
 2. Nella scheda cliente → **Storico**: carica documenti e chat passate, oppure indica la cartella Drive o Dropbox.
    - Il computer legge tutto e lo salva come **memoria condivisa del cliente**, visibile a chi lavora su quel cliente.
    - Alla fine ti lascia una bozza di riepilogo da approvare.

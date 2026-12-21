@@ -5,6 +5,7 @@
  * Si possono aggiungere altri moduli puri (es. gate e collab del backend); il test `browser.test.ts` lo verifica.
  * La chat (`ChatService`, narratore, ripulitura, menzioni) è pura: la UI la usa da qui.
  */
+export * from './accounts/index.ts';
 export * from './catalog/index.ts';
 export * from './chat/index.ts';
 export * from './contracts/index.ts';

@@ -1,17 +1,21 @@
 import type {
+  AccountDiscovery,
   ActivityEvent,
   AgentLaunchResult,
   ChatChannelKey,
   ChatMessage,
   Client,
+  ClientAccount,
   ClientImport,
   ClientImportSource,
+  DiscoveryHintsInput,
   DriveClientStatus,
   JsonObject,
   JsonValue,
   Lesson,
   MemberRole,
   MemoryEntry,
+  NewClientAccount,
   NewWorkspaceInput,
   Workspace,
   WorkspaceSettings,
@@ -167,6 +171,20 @@ export interface DataSource {
    * simulazione e in produzione. Dopo: toggle di default degli agenti, canale chat, cartelle Drive (subito o in coda).
    */
   createClient(workspaceId: Id, input: NewClientForm): Promise<CreateClientResult>;
+  /**
+   * Rileva gli account GHL e Meta di un cliente (decisioni 390-397): Capo o Manager. La ricerca la fa il computer di chi
+   * chiede, con il suo Claude e in sola lettura; una nuova richiesta ritira la precedente. `clientId` null = cliente
+   * ancora da creare (modulo "Nuovo cliente"). Il risultato si segue con `getAccountDiscovery` (polling leggero).
+   */
+  startAccountDiscovery(
+    workspaceId: Id,
+    input: { clientId: Id | null; hints: DiscoveryHintsInput },
+  ): Promise<AccountDiscovery>;
+  /** Fase e candidati di una ricerca: solo chi l'ha chiesta e il Capo. */
+  getAccountDiscovery(workspaceId: Id, discoveryId: Id): Promise<AccountDiscovery>;
+  cancelAccountDiscovery(workspaceId: Id, discoveryId: Id): Promise<AccountDiscovery>;
+  /** Aggancia un account (Location GHL o ad account Meta) a un cliente già creato: Capo o Manager assegnato. */
+  linkClientAccount(workspaceId: Id, clientId: Id, account: NewClientAccount): Promise<ClientAccount>;
 
   // Agenti
   getAgentDetail(workspaceId: Id, agentSlug: string, clientId: Id | null): Promise<AgentDetail>;

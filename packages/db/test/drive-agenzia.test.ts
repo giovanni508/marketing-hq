@@ -279,11 +279,12 @@ describe('isolamento tra agenzie', () => {
 });
 
 describe('bundle incrementale', () => {
-  it('--da 20261220002000 contiene solo la migrazione nuova', () => {
+  it('--da 20261220002000 parte dalla migrazione nuova (e porta solo quelle successive)', () => {
     const { sql: text, included } = bundleMigrations({ from: '20261220002000' });
-    expect(included).toEqual(['20261220002000_drive_client_agenzia.sql']);
+    expect(included[0]).toBe('20261220002000_drive_client_agenzia.sql');
+    expect(included.every((f) => f >= '20261220002000')).toBe(true);
     expect(text).toContain('workspace_drive_clients');
-    expect(text.match(/^-- \d{14}_/gm)).toEqual(['-- 20261220002000_']);
+    expect(text.match(/^-- \d{14}_/gm)?.[0]).toBe('-- 20261220002000_');
     expect(text).not.toContain('create table public.workspaces');
   });
 });

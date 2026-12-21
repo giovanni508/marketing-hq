@@ -1,4 +1,5 @@
 import type {
+  AccountDiscoveryRepository,
   AgentManifest,
   ChatRepository,
   ClientAccount,
@@ -22,12 +23,15 @@ import type {
   WorkspaceRepository,
 } from '@hq/core';
 import {
+  AccountDiscoveryReport,
   ChatReplyClaimStatus,
   canTransitionLesson,
+  DiscoveryHints,
   DriveClientInput,
   diffPayloads,
   type LessonStatus,
   monthBoundsUtc,
+  NewClientAccount,
   NewClientInput,
   NewWorkspaceInvite,
   reconcileEditedPayload,
@@ -46,6 +50,7 @@ import {
   mapConnectorStatus,
   mapCost,
   mapDevice,
+  mapDiscovery,
   mapDraft,
   mapDriveFile,
   mapDriveFolder,
@@ -1008,6 +1013,21 @@ function agents(g: Gateway): HqStore['agents'] {
 
 function clientExtras(g: Gateway): HqStore['clientExtras'] {
   return {
+    async linkAccount(clientId, account): Promise<ClientAccount> {
+      const a = NewClientAccount.parse(account);
+      const row = await g.rpc(
+        'link_client_account',
+        {
+          p_client_id: clientId,
+          p_service: a.service,
+          p_kind: a.kind,
+          p_external_id: a.externalId,
+          p_label: a.label ?? null,
+        },
+        'row',
+      );
+      return mapAccount(row as Row);
+    },
     async listAccounts(clientId): Promise<ClientAccount[]> {
       return (await g.select('client_accounts', { where: [f.eq('client_id', clientId)] })).map(mapAccount);
     },
@@ -1326,6 +1346,45 @@ function driveClients(g: Gateway): DriveClientRepository {
   };
 }
 
+/** Rilevamento degli account GHL e Meta: solo RPC e lettura con RLS (migrazione 20261220002400). */
+function accountDiscoveries(g: Gateway): AccountDiscoveryRepository {
+  return {
+    async enqueue(input) {
+      const hints = DiscoveryHints.parse(input.hints);
+      const row = await g.rpc(
+        'enqueue_account_discovery',
+        { p_workspace_id: input.workspaceId, p_client_id: input.clientId, p_hints: hints },
+        'row',
+        { json: ['p_hints'] },
+      );
+      return mapDiscovery(row as Row);
+    },
+    async get(discoveryId) {
+      const row = await getOne(g, 'account_discoveries', [f.eq('id', discoveryId)]);
+      return row ? mapDiscovery(row) : null;
+    },
+    async cancel(discoveryId) {
+      return mapDiscovery((await g.rpc('cancel_account_discovery', { p_id: discoveryId }, 'row')) as Row);
+    },
+    async report(discoveryId, update) {
+      const u = AccountDiscoveryReport.parse(update);
+      const row = await g.rpc(
+        'report_account_discovery',
+        {
+          p_id: discoveryId,
+          p_phase: u.phase,
+          p_ghl: u.ghl ?? null,
+          p_meta: u.meta ?? null,
+          p_error: u.error ?? null,
+        },
+        'row',
+        { json: ['p_ghl', 'p_meta'] },
+      );
+      return mapDiscovery(row as Row);
+    },
+  };
+}
+
 function inventory(g: Gateway): DeviceInventoryRepository {
   return {
     async report(input) {
@@ -1371,5 +1430,6 @@ export function createStore(g: Gateway): HqStore {
     imports: imports(g),
     inventory: inventory(g),
     driveClients: driveClients(g),
+    accountDiscoveries: accountDiscoveries(g),
   };
 }

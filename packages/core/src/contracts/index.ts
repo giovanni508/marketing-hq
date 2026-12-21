@@ -1,3 +1,4 @@
+export * from './account-discovery.ts';
 export * from './activity.ts';
 export * from './agent.ts';
 export * from './browser.ts';

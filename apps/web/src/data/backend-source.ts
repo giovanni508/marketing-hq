@@ -1,15 +1,19 @@
 import type {
+  AccountDiscovery,
   AgentLaunchResult,
   ChatChannelKey,
   ChatMessage,
+  ClientAccount,
   ClientImport,
   ClientImportSource,
+  DiscoveryHintsInput,
   DriveClientStatus,
   JsonObject,
   JsonValue,
   Lesson,
   MemberRole,
   MemoryEntry,
+  NewClientAccount,
   NewWorkspaceInput,
   RunEvent,
   SectorNode,
@@ -628,6 +632,21 @@ export class BackendDataSource implements DataSource {
   }
   createClient(ws: Id, input: NewClientForm): Promise<CreateClientResult> {
     return this.rpc('createClient', ws, input);
+  }
+  startAccountDiscovery(
+    ws: Id,
+    input: { clientId: Id | null; hints: DiscoveryHintsInput },
+  ): Promise<AccountDiscovery> {
+    return this.rpc('startAccountDiscovery', ws, input);
+  }
+  getAccountDiscovery(ws: Id, discoveryId: Id): Promise<AccountDiscovery> {
+    return this.rpc('getAccountDiscovery', ws, discoveryId);
+  }
+  cancelAccountDiscovery(ws: Id, discoveryId: Id): Promise<AccountDiscovery> {
+    return this.rpc('cancelAccountDiscovery', ws, discoveryId);
+  }
+  linkClientAccount(ws: Id, clientId: Id, account: NewClientAccount): Promise<ClientAccount> {
+    return this.rpc('linkClientAccount', ws, clientId, account);
   }
   getConnectionsMatrix(ws: Id, clientId: Id | null): Promise<ConnectionsMatrix> {
     return this.rpc('getConnectionsMatrix', ws, clientId);

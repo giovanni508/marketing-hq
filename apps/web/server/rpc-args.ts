@@ -1,6 +1,7 @@
 import {
   ChatChannelKey,
   ClientImportSource,
+  DiscoveryHints,
   DriveClientId,
   DriveClientSecret,
   Eur,
@@ -13,6 +14,7 @@ import {
   LessonStatus,
   MemberRole,
   MemoryScope,
+  NewClientAccount,
   NewClientInput,
   NewWorkspaceInput,
   TelegramGroupNotify,
@@ -108,6 +110,11 @@ export const RPC_ARGS = {
   createDriveStructure: z.tuple([Id, Id]),
   // "Nuovo cliente" (decisione 276): i campi del contratto, senza il workspace (è il primo argomento)
   createClient: z.tuple([Id, NewClientInput.omit({ workspaceId: true })]),
+  // rilevamento degli account GHL e Meta (decisioni 390-397)
+  startAccountDiscovery: z.tuple([Id, z.object({ clientId: Id.nullable(), hints: DiscoveryHints })]),
+  getAccountDiscovery: z.tuple([Id, Id]),
+  cancelAccountDiscovery: z.tuple([Id, Id]),
+  linkClientAccount: z.tuple([Id, Id, NewClientAccount]),
   getAgentDetail: z.tuple([Id, Slug, Id.nullable()]),
   saveAgentOptions: z.tuple([Id, Slug, JsonObject]),
   setAutomationEnabled: z.tuple([Id, Id, Slug, Name, z.boolean()]),

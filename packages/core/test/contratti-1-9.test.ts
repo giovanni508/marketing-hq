@@ -15,7 +15,7 @@ describe('contratti 1.9', () => {
   const WS = '00000000-0000-4000-8000-000000000002';
 
   it('versione compatibile con i moduli che dichiarano 1.8', () => {
-    expect(CONTRACTS_VERSION).toBe('1.9.0');
+    expect(CONTRACTS_VERSION).toMatch(/^1\.(9|[1-9][0-9])\./);
     expect(isContractsVersionSupported('1.8', CONTRACTS_VERSION)).toBe(true);
   });
 

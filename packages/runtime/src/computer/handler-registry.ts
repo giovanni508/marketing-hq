@@ -1,3 +1,4 @@
+import { accountDiscoveryFactory } from '../account-discovery/factory.ts';
 import { historyImportFactory } from '../history-import/factory.ts';
 import { createDriveSyncHandler } from './drive-sync.ts';
 import type { ComputerHandlerFactory } from './handler-context.ts';
@@ -14,4 +15,6 @@ export const COMPUTER_HANDLER_FACTORIES: ComputerHandlerFactory[] = [
   // import dello storico (B6): senza accesso allo Storage le sorgenti `upload` falliscono con un messaggio; `cli.ts`
   // lo sostituisce con la versione che legge il bucket `hq-import` con la sessione della persona
   historyImportFactory(),
+  // rilevamento degli account GHL e Meta (decisioni 390-397): Claude Code in sola lettura, solo per chi l'ha chiesto
+  accountDiscoveryFactory(),
 ];

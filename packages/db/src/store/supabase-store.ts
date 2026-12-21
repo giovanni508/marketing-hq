@@ -25,6 +25,7 @@ export class SupabaseDataStore implements HqStore {
   declare imports: HqStore['imports'];
   declare inventory: HqStore['inventory'];
   declare driveClients: HqStore['driveClients'];
+  declare accountDiscoveries: HqStore['accountDiscoveries'];
 
   /**
    * @param client client creato con `createSupabaseClient` (chiave anon). Un client con la service role è rifiutato.

@@ -1,5 +1,6 @@
 import type { InstalledAgent, PromptVersionRow } from '@hq/core';
 import {
+  AccountDiscovery,
   ActivityEvent,
   type Actor,
   ChatMention,
@@ -168,6 +169,7 @@ export const mapImport = (r: Row) =>
     'memoryWritten',
   ]);
 export const mapImportItem = (r: Row) => parse(ClientImportItem, r, ['bytes', 'chunks', 'memoryWritten']);
+export const mapDiscovery = (r: Row) => parse(AccountDiscovery, r);
 export const mapInventory = (r: Row) => parse(DeviceInventory, r);
 
 export const mapChatMessage = (r: Row) =>

@@ -20,6 +20,11 @@ export const JobKind = z.enum([
    * chi l'ha chiesto (`targetUserId`), con Claude Code e, se servono, Drive o Dropbox. Payload `{ importId }`.
    */
   'history_import',
+  /**
+   * Rilevamento degli account GHL e Meta di un cliente (contratti 1.10, decisioni 390-397): lo prende solo il computer
+   * di chi l'ha chiesto (`targetUserId`), con Claude Code in sola lettura. Payload `{ discoveryId }`.
+   */
+  'account_discovery',
 ]);
 export type JobKind = z.infer<typeof JobKind>;
 
