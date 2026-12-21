@@ -657,11 +657,41 @@ function scritturaBozza(evento, ambiente) {
   return null;
 }
 
-/** Terminale: solo il comando di aggiornamento, solo per la madre, solo in un clone. */
+const NOME_BOZZA = '[A-Za-z0-9][A-Za-z0-9._-]{0,150}\\.md';
+const ELIMINA_BASH = new RegExp('^rm (?:-f )?--((?: "bozze/' + NOME_BOZZA + '")+)$');
+
+/** Eliminare bozze (decisione 476): null se il comando non è un'eliminazione di bozze. */
+function eliminaBozze(evento, comando, ambiente) {
+  if (evento.tool_name !== 'Bash') return null;
+  const m = ELIMINA_BASH.exec(comando);
+  if (!m) return null;
+  const nomi = [...m[1].matchAll(/"bozze\/([^"]+)"/g)].map((x) => x[1]);
+  if (nomi.length > 50) return esito('deny', 'HQ Light: al massimo 50 bozze per comando.');
+  const base = resolve(ambiente.cartella(evento), 'bozze');
+  for (const nome of nomi) {
+    if (nome.startsWith('_') || nome === 'LEGGIMI.md')
+      return esito('deny', 'HQ Light: ' + nome + ' non è una bozza: resta.');
+    const testo = ambiente.file(join(base, nome));
+    if (testo == null) return esito('deny', 'HQ Light: la bozza ' + nome + ' non esiste.');
+    const f = campiBozza(testo);
+    if (norm(f.stato ?? '') === 'approvata' && (f.eseguita_il ?? '') === '')
+      return esito(
+        'deny',
+        'HQ Light: la bozza ' +
+          nome +
+          " è approvata e non ancora eseguita: un agente potrebbe eseguirla adesso. Fermalo, scrivi «stato: annullata», poi eliminala.",
+      );
+  }
+  return esito('allow', 'HQ Light: eliminazione di bozze chiesta dal Capo (i file su Drive restano).');
+}
+
+/** Terminale: l'aggiornamento (in un clone) e l'eliminazione di bozze, solo per la madre. */
 function terminale(evento, dati, ambiente) {
   if (typeof evento.agent_type === 'string' && evento.agent_type)
     return esito('deny', 'HQ Light: i compagni di squadra non usano il terminale.');
   const comando = String(evento.tool_input?.command ?? '').trim();
+  const elimina = eliminaBozze(evento, comando, ambiente);
+  if (elimina) return elimina;
   if (comando !== dati.aggiornamento)
     return esito('deny', "HQ Light: il terminale serve solo per l'aggiornamento (" + dati.aggiornamento + ').');
   if (!ambiente.clone(evento))

@@ -17,6 +17,8 @@ export interface ClientProcess {
   since: string;
   /** Dove guardare da vicino (Live), se esiste. */
   href: string | null;
+  /** Solo per le run: la persona la può fermare (Capo; Manager e Operatore le proprie e i clienti assegnati). */
+  canStop?: boolean;
 }
 
 /** Processi attivi per cliente, ricavati dalle run (in coda o in corso). Le run senza cliente non compaiono. */
@@ -39,6 +41,7 @@ export function processesByClient(runs: readonly RunView[]): Map<string, ClientP
       color: v.agent.color,
       since: working ? (v.run.startedAt ?? v.run.createdAt) : v.run.createdAt,
       href: `/live/${v.run.id}`,
+      canStop: v.canStop ?? false,
     });
     out.set(id, list);
   }
@@ -101,6 +104,10 @@ export function sinceText(sinceIso: string, now: Date): string {
   const ms = Math.max(0, now.getTime() - new Date(sinceIso).getTime());
   return ms < 10_000 ? 'da pochi secondi' : `da ${duration(Math.round(ms / 10_000) * 10_000)}`;
 }
+
+/** Quante run di questa lista la persona può fermare (per «Ferma tutto»). */
+export const stoppableCount = (list: readonly ClientProcess[] | undefined): number =>
+  (list ?? []).filter((p) => p.kind === 'run' && p.canStop).length;
 
 /** Riga breve per la lista clienti: "Kai al lavoro", "2 processi in corso". */
 export function activitySummary(list: readonly ClientProcess[]): string {

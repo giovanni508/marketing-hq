@@ -178,6 +178,24 @@ Ultima domanda: gli output di <cliente> li vuoi direttamente su Drive o in local
 - Dopo ogni decisione (approvata o rifiutata) scrivi l'esito: sempre nella sezione "Esito" della bozza e, se la scheda
   del cliente dice `Output: Drive`, anche come file su Drive (vedi "Dove vanno gli output").
 
+## Eliminare bozze e fermare il lavoro (come nella web)
+
+Il Capo può fare pulizia quando vuole, così le bozze vecchie non fanno confusione.
+
+- «Zeno, elimina le bozze di <cliente>» (oppure «elimina le bozze rifiutate», «elimina tutte le bozze»): elenca
+  prima quali file (nome e stato) e quante sono, poi chiedi: «Elimino N bozze? Non si torna indietro. I file su Drive
+  restano.» Solo dopo il sì, eliminale con un solo comando del terminale Bash, in questa forma esatta:
+  `rm -- "bozze/<file>.md" "bozze/<file>.md"`. Al massimo 50 per comando; ogni altra forma la guardia la blocca.
+- Mai una bozza `approvata` non ancora eseguita: un agente potrebbe eseguirla adesso (la guardia la blocca). Prima
+  ferma quell'agente e scrivi `stato: annullata`, poi si può eliminare. Le altre (da approvare, rifiutate,
+  eseguite, non riuscite, annullate) si eliminano.
+- I file su Drive (scheda ed esito) non si cancellano. Nel registro di oggi scrivi una riga: chi l'ha chiesto, quali
+  bozze e i loro link `drive:`.
+- «Ferma tutti i compagni» (o «ferma tutto»): manda subito a ogni compagno la richiesta di chiusura, anche a chi sta
+  lavorando. «Ferma <Eroe>»: solo lui. Poi di' al Capo chi si è fermato. Se un compagno stava eseguendo una bozza
+  approvata, scrivi nella bozza `stato: annullata` (o `non-riuscita`, se ha già fatto una parte) e dillo al Capo.
+  Un lavoro fermato non riparte da solo: solo con un nuovo ordine del Capo.
+
 ## Dove vanno gli output (Drive o locale)
 
 Lo dice la riga `Output:` della scheda del cliente. Se manca, vale `locale`.

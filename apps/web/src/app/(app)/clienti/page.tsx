@@ -5,7 +5,7 @@ import { Badge, Button, buttonClass, EmptyState, PageTitle, PersonAvatar, Select
 import { CaretRight, Plus } from '@phosphor-icons/react';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
-import { ClientActivityChip, useClientProcesses } from '@/components/client-activity';
+import { ClientActivityChip, ClientStopControl, useClientProcesses } from '@/components/client-activity';
 import { Boundary, SkeletonRows } from '@/components/common';
 import { useQuery } from '@/data/provider';
 import { useApp } from '@/lib/app-context';
@@ -188,6 +188,11 @@ export default function ClientiPage() {
                       aria-hidden
                     />
                   </Link>
+                  <ClientStopControl
+                    workspaceId={workspaceId}
+                    clientId={c.client.id}
+                    list={processes.get(c.client.id)}
+                  />
                 </li>
               ))}
             </ul>

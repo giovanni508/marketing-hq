@@ -14,14 +14,17 @@ import {
 } from '@hq/ui';
 import { Globe, Stop, Warning } from '@phosphor-icons/react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Boundary, SkeletonRows } from '@/components/common';
 import { RunDriveBox } from '@/components/drive-trace';
+import { RemoveRunsControl, StopAllControl } from '@/components/elimina';
 import { useToast } from '@/components/toast';
 import { WorkOrb } from '@/components/work-orb';
 import { useDataSource, useQuery } from '@/data/provider';
 import type { RunView } from '@/data/types';
 import { useApp } from '@/lib/app-context';
+import { isRunActive, stoppableRuns } from '@/lib/elimina';
 import { duration, relTime, timeOnly } from '@/lib/fmt';
 import { useNow } from '@/lib/hooks';
 import {
@@ -60,7 +63,7 @@ export function LiveView({ runId }: { runId: string | null }) {
     <>
       <PageTitle
         title="Live"
-        subtitle="Gli eventi di una run mentre accadono. Puoi fermarla in qualsiasi momento."
+        subtitle="Gli eventi di una run mentre accadono. Puoi fermarla o toglierla dalla lista in qualsiasi momento."
         color="#5fd38d"
       />
       <Boundary q={q} errorTitle="Non riesco a caricare le run" skeleton={<SkeletonRows n={4} h="h-20" />}>
@@ -85,11 +88,27 @@ export function LiveView({ runId }: { runId: string | null }) {
             runs.find((r) => r.run.id === runId || (runId != null && runId === `job_${r.jobId}`)) ??
             runs.find((r) => r.run.status === 'running') ??
             runs[0];
+          // Ferma tutto e pulizia della lista (decisioni 472-474): solo ciò che la persona può toccare
+          const stoppable = stoppableRuns(runs);
+          const finished = runs.filter((r) => r.canRemove && !isRunActive(r.run)).map((r) => r.run.id);
           return (
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,300px)_minmax(0,1fr)]">
-              <RunList runs={runs} current={chosen?.run.id ?? null} />
-              {chosen ? <Stream key={chosen.run.id} view={chosen} /> : null}
-            </div>
+            <>
+              {stoppable.length || finished.length ? (
+                <div className="mb-3 flex flex-wrap items-center gap-2" data-testid="live-actions">
+                  <StopAllControl workspaceId={workspaceId} count={stoppable.length} />
+                  <RemoveRunsControl
+                    workspaceId={workspaceId}
+                    runIds={finished}
+                    label={`Togli le finite (${finished.length})`}
+                    confirmText={`Tolgo ${finished.length === 1 ? '1 run finita' : `${finished.length} run finite`} dalla lista? Costi e storico restano.`}
+                  />
+                </div>
+              ) : null}
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,300px)_minmax(0,1fr)]">
+                <RunList runs={runs} current={chosen?.run.id ?? null} />
+                {chosen ? <Stream key={chosen.run.id} view={chosen} /> : null}
+              </div>
+            </>
           );
         }}
       </Boundary>
@@ -178,6 +197,7 @@ function AgentText({ text }: { text: string }) {
 
 function Stream({ view }: { view: RunView }) {
   const ds = useDataSource();
+  const router = useRouter();
   const toast = useToast();
   const { workspaceId } = useApp();
   const [events, setEvents] = useState<RunEvent[]>([]);
@@ -194,6 +214,10 @@ function Stream({ view }: { view: RunView }) {
   const v = detail.data ?? view;
   const run = v.run;
   const live = run.status === 'running';
+  const active = isRunActive(run);
+  // i permessi vengono dalla lista (la vista di dettaglio li ha uguali); senza, si mostra come prima
+  const canStop = (v.canStop ?? view.canStop ?? true) && active;
+  const canRemove = v.canRemove ?? view.canRemove ?? false;
 
   useEffect(() => {
     if (!workspaceId) return;
@@ -219,7 +243,10 @@ function Stream({ view }: { view: RunView }) {
     setStopping(true);
     try {
       await ds.stopRun(workspaceId, run.id);
-      toast('Run fermata.', 'ok');
+      toast(
+        run.status === 'queued' ? 'Lancio annullato.' : 'Run fermata. Il computer smette e non riparte.',
+        'ok',
+      );
     } catch (e) {
       toast(e instanceof Error ? e.message : 'Non sono riuscito a fermarla.', 'error');
     } finally {
@@ -256,25 +283,60 @@ function Stream({ view }: { view: RunView }) {
           {run.durationMs ? <span>durata {duration(run.durationMs)}</span> : null}
           {run.score ? <span>punteggio {run.score.toFixed(1).replace('.', ',')}/5</span> : null}
           {run.error ? <span className="text-bad">{run.error}</span> : null}
-          <span className="ml-auto flex items-center gap-2">
-            {live ? (
+          <span className="ml-auto flex flex-wrap items-center gap-2">
+            {canStop ? (
               confirmStop ? (
                 <>
-                  <span className="text-text">Fermare la run?</span>
-                  <Button size="sm" variant="danger" onClick={stop} disabled={stopping}>
+                  <span className="text-text">{live ? 'Fermare la run?' : 'Annullare il lancio?'}</span>
+                  <Button
+                    size="sm"
+                    variant="danger"
+                    className="max-md:h-11"
+                    onClick={stop}
+                    disabled={stopping}
+                  >
                     {stopping ? <WorkOrb /> : null}
                     Sì, ferma
                   </Button>
-                  <Button size="sm" variant="ghost" onClick={() => setConfirmStop(false)}>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="max-md:h-11"
+                    onClick={() => setConfirmStop(false)}
+                  >
                     No
                   </Button>
                 </>
               ) : (
-                <Button size="sm" variant="danger" onClick={() => setConfirmStop(true)}>
-                  <Stop size={14} weight="fill" aria-hidden /> Stop
-                </Button>
+                <>
+                  <Button
+                    size="sm"
+                    variant="danger"
+                    className="max-md:h-11"
+                    onClick={() => setConfirmStop(true)}
+                  >
+                    <Stop size={14} weight="fill" aria-hidden /> {live ? 'Stop' : 'Annulla'}
+                  </Button>
+                  <RemoveRunsControl
+                    workspaceId={workspaceId}
+                    runIds={[run.id]}
+                    label="Ferma ed elimina"
+                    confirmText="Fermo la run e la tolgo dalla lista? Costi e storico restano."
+                    onDone={() => router.replace('/live')}
+                  />
+                </>
               )
-            ) : run.status === 'awaiting_approval' ? (
+            ) : null}
+            {!active && canRemove ? (
+              <RemoveRunsControl
+                workspaceId={workspaceId}
+                runIds={[run.id]}
+                label="Elimina dalla lista"
+                confirmText="Tolgo questa run dalla lista? Costi e storico restano."
+                onDone={() => router.replace('/live')}
+              />
+            ) : null}
+            {run.status === 'awaiting_approval' ? (
               <Link
                 href="/approvazioni"
                 className="inline-flex items-center font-semibold text-signal underline underline-offset-4 max-md:min-h-11"

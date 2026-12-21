@@ -13,12 +13,22 @@ import {
   Tabs,
   Textarea,
 } from '@hq/ui';
-import { ArrowLeft, Lock, Pencil, Star, ThumbsDown, ThumbsUp } from '@phosphor-icons/react';
+import {
+  ArrowLeft,
+  CheckSquare,
+  Lock,
+  Pencil,
+  Star,
+  ThumbsDown,
+  ThumbsUp,
+  Trash,
+} from '@phosphor-icons/react';
 import { diffWords } from 'diff';
 import { useEffect, useMemo, useState } from 'react';
 import { BrowserPlanSection } from '@/components/browser-plan';
 import { Boundary, LevelBadge, SkeletonRows } from '@/components/common';
 import { DraftDriveSection } from '@/components/drive-trace';
+import { BulkDeleteBar, DeleteAllPanel, DraftDeleteRow, useDeleteDrafts } from '@/components/elimina';
 import { useToast } from '@/components/toast';
 import { WorkOrb } from '@/components/work-orb';
 import { ZenoPlan } from '@/components/zeno-plan';
@@ -26,6 +36,7 @@ import { useDataSource, useQuery } from '@/data/provider';
 import { DataError, type DraftView } from '@/data/types';
 import { useApp } from '@/lib/app-context';
 import { clearDecidedSaved, readSaved, writeSaved } from '@/lib/draft-saved';
+import type { DraftFilter } from '@/lib/elimina';
 import { dateTime, eur, relTime } from '@/lib/fmt';
 import { useMediaQuery, useNow } from '@/lib/hooks';
 import { isZenoPlan } from '@/lib/zeno-plan';
@@ -44,13 +55,34 @@ const SIDE_BTN =
   'max-md:h-12 max-md:w-[4.5rem] max-md:flex-col max-md:gap-0.5 max-md:px-1 max-md:text-[11px]';
 
 export default function ApprovazioniPage() {
-  const { workspaceId, session } = useApp();
+  const { workspaceId, session, role } = useApp();
   const q = useQuery(workspaceId, ['drafts', 'presence'], (d) => d.listDrafts(workspaceId as string), [
     workspaceId,
   ]);
   const [filter, setFilter] = useState('attesa');
   const [sel, setSel] = useState<string | null>(null);
   const wide = useMediaQuery('(min-width: 1024px)');
+  // Eliminare (decisioni 470-471): selezione multipla, «Elimina tutte» con filtro, sempre con conferma
+  const canDeleteSome = role === 'capo' || role === 'manager';
+  const [selecting, setSelecting] = useState(false);
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  const [confirmBulk, setConfirmBulk] = useState(false);
+  const [showAll, setShowAll] = useState(false);
+  const [allFilter, setAllFilter] = useState<DraftFilter>({ clientId: '', agentSlug: '' });
+  const [confirmAll, setConfirmAll] = useState(false);
+  const del = useDeleteDrafts(workspaceId);
+  const togglePick = (id: string) =>
+    setPicked((s) => {
+      const n = new Set(s);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+  const stopSelecting = () => {
+    setSelecting(false);
+    setPicked(new Set());
+    setConfirmBulk(false);
+  };
 
   // una bozza decisa (da me o da altri) non ha più bisogno della copia locale della modifica
   const userId = session?.userId ?? null;
@@ -85,7 +117,19 @@ export default function ApprovazioniPage() {
         ? all.filter((d) => d.draft.status !== 'pending')
         : all;
   }, [q.data, filter]);
-  const current = list.find((d) => d.draft.id === sel) ?? (wide ? list[0] : undefined) ?? null;
+  // in selezione, al telefono, l'elenco resta a tutto schermo
+  const current =
+    selecting && !wide
+      ? null
+      : (list.find((d) => d.draft.id === sel) ?? (wide ? list[0] : undefined) ?? null);
+  const pickedInList = list.filter((v) => picked.has(v.draft.id) && v.canDelete).map((v) => v.draft.id);
+  async function deleteIds(ids: string[], after: () => void) {
+    const ok = await del.run(ids);
+    if (ok) {
+      if (sel && ids.includes(sel)) setSel(null);
+      after();
+    }
+  }
   const pendingCount = (q.data ?? []).filter((d) => d.draft.status === 'pending').length;
 
   return (
@@ -114,6 +158,8 @@ export default function ApprovazioniPage() {
               onValueChange={(v) => {
                 setFilter(v);
                 setSel(null);
+                setPicked(new Set());
+                setConfirmAll(false);
               }}
               tabs={[
                 { value: 'attesa', label: 'In attesa', count: pendingCount },
@@ -121,6 +167,72 @@ export default function ApprovazioniPage() {
                 { value: 'tutte', label: 'Tutte' },
               ]}
             >
+              {canDeleteSome && list.length > 0 && !(current && !wide) ? (
+                <div className="mb-3 flex flex-wrap items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant={selecting ? 'secondary' : 'ghost'}
+                    className="max-md:h-11"
+                    aria-pressed={selecting}
+                    onClick={() => {
+                      if (selecting) stopSelecting();
+                      else {
+                        setSelecting(true);
+                        setShowAll(false);
+                      }
+                    }}
+                  >
+                    <CheckSquare size={15} aria-hidden /> {selecting ? 'Esci dalla selezione' : 'Seleziona'}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="danger"
+                    className="max-md:h-11"
+                    aria-expanded={showAll}
+                    onClick={() => {
+                      setShowAll((x) => !x);
+                      setConfirmAll(false);
+                      stopSelecting();
+                    }}
+                  >
+                    <Trash size={15} aria-hidden /> Elimina tutte…
+                  </Button>
+                </div>
+              ) : null}
+              {showAll && canDeleteSome && list.length > 0 ? (
+                <DeleteAllPanel
+                  views={list}
+                  filter={allFilter}
+                  onFilter={(f) => {
+                    setAllFilter(f);
+                    setConfirmAll(false);
+                  }}
+                  confirming={confirmAll}
+                  busy={del.busy}
+                  onAsk={() => setConfirmAll(true)}
+                  onCancelConfirm={() => setConfirmAll(false)}
+                  onClose={() => {
+                    setShowAll(false);
+                    setConfirmAll(false);
+                  }}
+                  onConfirm={() =>
+                    void deleteIds(
+                      list
+                        .filter(
+                          (v) =>
+                            v.canDelete &&
+                            (!allFilter.clientId || v.draft.clientId === allFilter.clientId) &&
+                            (!allFilter.agentSlug || v.draft.agentSlug === allFilter.agentSlug),
+                        )
+                        .map((v) => v.draft.id),
+                      () => {
+                        setConfirmAll(false);
+                        setShowAll(false);
+                      },
+                    )
+                  }
+                />
+              ) : null}
               {list.length === 0 ? (
                 <EmptyState
                   title={filter === 'attesa' ? 'Niente in attesa' : 'Niente da mostrare'}
@@ -138,35 +250,35 @@ export default function ApprovazioniPage() {
                   >
                     {list.map((v) => (
                       <li key={v.draft.id}>
-                        <button
-                          type="button"
-                          onClick={() => setSel(v.draft.id)}
-                          aria-current={current?.draft.id === v.draft.id}
-                          className="ink-panel-flat flex w-full items-start gap-3 p-3 text-left transition-colors hover:bg-surface-2 aria-[current=true]:border-signal aria-[current=true]:bg-surface-2"
-                        >
-                          <AgentAvatar name={v.agent.name} color={v.agent.color} size={36} />
-                          <span className="min-w-0 flex-1">
-                            <span className="line-clamp-2 text-sm font-semibold leading-snug">
-                              {v.draft.title}
-                            </span>
-                            <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-text-dim">
-                              {v.agent.name}
-                              {v.client ? ` · ${v.client.name}` : ''}
-                            </span>
-                            <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                              <Badge color={STATUS[v.draft.status].color}>
-                                {STATUS[v.draft.status].label}
-                              </Badge>
-                              {v.draft.requiresCapo ? <Badge color="#f1b855">Solo Capo</Badge> : null}
-                              {v.draft.estimatedCostEur ? (
-                                <Badge color="#f2706f">{eur(v.draft.estimatedCostEur)}</Badge>
-                              ) : null}
-                              {v.lockedByName ? (
-                                <Badge color="#86bbea">{v.lockedByName} modifica</Badge>
-                              ) : null}
-                            </span>
-                          </span>
-                        </button>
+                        {selecting ? (
+                          <label
+                            className={`ink-panel-flat flex w-full items-start gap-3 p-3 text-left transition-colors has-[:checked]:border-signal has-[:checked]:bg-surface-2 ${v.canDelete ? 'cursor-pointer hover:bg-surface-2' : 'opacity-70'}`}
+                          >
+                            <input
+                              type="checkbox"
+                              className="mt-2 h-5 w-5 shrink-0 accent-[#f2706f]"
+                              checked={picked.has(v.draft.id)}
+                              disabled={!v.canDelete}
+                              onChange={() => togglePick(v.draft.id)}
+                              aria-describedby={v.canDelete ? undefined : `no-del-${v.draft.id}`}
+                            />
+                            <DraftRow v={v} />
+                            {!v.canDelete && v.cannotDeleteReason ? (
+                              <span id={`no-del-${v.draft.id}`} className="sr-only">
+                                {v.cannotDeleteReason}
+                              </span>
+                            ) : null}
+                          </label>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setSel(v.draft.id)}
+                            aria-current={current?.draft.id === v.draft.id}
+                            className="ink-panel-flat flex w-full items-start gap-3 p-3 text-left transition-colors hover:bg-surface-2 aria-[current=true]:border-signal aria-[current=true]:bg-surface-2"
+                          >
+                            <DraftRow v={v} />
+                          </button>
+                        )}
                       </li>
                     ))}
                   </ul>
@@ -175,6 +287,7 @@ export default function ApprovazioniPage() {
                       key={current.draft.id}
                       v={current}
                       onBack={wide ? undefined : () => setSel(null)}
+                      onDeleted={() => setSel(null)}
                       onPlanApproved={() => {
                         setFilter('decise');
                         setSel(current.draft.id);
@@ -183,10 +296,43 @@ export default function ApprovazioniPage() {
                   ) : null}
                 </div>
               )}
+              {selecting && list.length > 0 ? (
+                <BulkDeleteBar
+                  count={pickedInList.length}
+                  confirming={confirmBulk}
+                  busy={del.busy}
+                  onDelete={() => setConfirmBulk(true)}
+                  onCancelConfirm={() => setConfirmBulk(false)}
+                  onExit={stopSelecting}
+                  onConfirm={() => void deleteIds(pickedInList, stopSelecting)}
+                />
+              ) : null}
             </Tabs>
           </div>
         )}
       </Boundary>
+    </>
+  );
+}
+
+/** Riga dell'elenco: agente, titolo, cliente e stato. */
+function DraftRow({ v }: { v: DraftView }) {
+  return (
+    <>
+      <AgentAvatar name={v.agent.name} color={v.agent.color} size={36} />
+      <span className="min-w-0 flex-1">
+        <span className="line-clamp-2 text-sm font-semibold leading-snug">{v.draft.title}</span>
+        <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-text-dim">
+          {v.agent.name}
+          {v.client ? ` · ${v.client.name}` : ''}
+        </span>
+        <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
+          <Badge color={STATUS[v.draft.status].color}>{STATUS[v.draft.status].label}</Badge>
+          {v.draft.requiresCapo ? <Badge color="#f1b855">Solo Capo</Badge> : null}
+          {v.draft.estimatedCostEur ? <Badge color="#f2706f">{eur(v.draft.estimatedCostEur)}</Badge> : null}
+          {v.lockedByName ? <Badge color="#86bbea">{v.lockedByName} modifica</Badge> : null}
+        </span>
+      </span>
     </>
   );
 }
@@ -385,9 +531,12 @@ function Detail({
   v,
   onBack,
   onPlanApproved,
+  onDeleted,
 }: {
   v: DraftView;
   onBack?: () => void;
+  /** La bozza è stata eliminata: si torna all'elenco. */
+  onDeleted?: () => void;
   /** Un piano di Zeno approvato esce da "In attesa": si resta sul piano, tra le decise, per lanciarne i passi. */
   onPlanApproved?: () => void;
 }) {
@@ -406,6 +555,8 @@ function Detail({
   const [busy, setBusy] = useState<null | 'approve' | 'edit' | 'reject' | 'done' | 'save'>(null);
   const [err, setErr] = useState<string | null>(null);
   const pending = d.status === 'pending';
+  const del = useDeleteDrafts(workspaceId);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   // `original` è ciò che ha scritto l'agente; `current` è la versione sulla bozza (con l'eventuale modifica già salvata)
   const original = editableOf(d.originalPayload ?? d.payload);
   const current = editableOf(d.payload);
@@ -903,6 +1054,22 @@ function Detail({
           </div>
           {v.vote ? <span className="text-xs text-text-faint">Il tuo voto: {v.vote}/5</span> : null}
         </section>
+
+        {(role === 'capo' || role === 'manager') && mode === 'view' ? (
+          <DraftDeleteRow
+            v={v}
+            confirming={confirmDelete}
+            busy={del.busy}
+            onAsk={() => setConfirmDelete(true)}
+            onCancel={() => setConfirmDelete(false)}
+            onConfirm={() =>
+              void del.run([d.id]).then((ok) => {
+                setConfirmDelete(false);
+                if (ok) onDeleted?.();
+              })
+            }
+          />
+        ) : null}
       </div>
     </Panel>
   );
