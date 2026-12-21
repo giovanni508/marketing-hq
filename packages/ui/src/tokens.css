@@ -51,6 +51,9 @@
   --animate-kinetic: kinetic 900ms var(--ease-out-expo) both;
   --animate-pulse-ring: pulse-ring 1.8s var(--ease-out-quart) infinite;
   --animate-rise: rise 420ms var(--ease-out-expo) both;
+  /* interruttore che torna indietro dopo un salvataggio fallito (due nomi uguali: cambiando nome l'animazione riparte) */
+  --animate-toggle-nope-a: toggle-nope-a 380ms var(--ease-out-quart);
+  --animate-toggle-nope-b: toggle-nope-b 380ms var(--ease-out-quart);
 }
 
 @keyframes kinetic {
@@ -88,6 +91,42 @@
   }
   to {
     background-position: -200% 0;
+  }
+}
+@keyframes toggle-nope-a {
+  0%,
+  100% {
+    transform: none;
+  }
+  20% {
+    transform: translateX(-3px);
+  }
+  45% {
+    transform: translateX(3px);
+  }
+  70% {
+    transform: translateX(-2px);
+  }
+  85% {
+    transform: translateX(1px);
+  }
+}
+@keyframes toggle-nope-b {
+  0%,
+  100% {
+    transform: none;
+  }
+  20% {
+    transform: translateX(-3px);
+  }
+  45% {
+    transform: translateX(3px);
+  }
+  70% {
+    transform: translateX(-2px);
+  }
+  85% {
+    transform: translateX(1px);
   }
 }
 @keyframes spin-slow {

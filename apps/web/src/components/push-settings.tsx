@@ -2,9 +2,10 @@
 
 import { PUSH_KIND_LABEL, type PushKind, type PushPreferences } from '@hq/core/browser';
 import { Badge, Button, Panel, PanelHeader, Select, StatusLight, Toggle } from '@hq/ui';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useToast } from '@/components/toast';
 import { WorkOrb } from '@/components/work-orb';
+import { reasonOf, saveSwitch } from '@/lib/interruttori';
 import {
   disablePush,
   enablePush,
@@ -77,6 +78,23 @@ export function PushSettings() {
       const next = await setPushPreferences(patch);
       return next;
     });
+  // Gli interruttori si spostano subito e salvano senza bloccare (e sbiadire) il resto (decisione 442). Se ne partono
+  // due di fila vale la risposta dell'ultimo (contiene anche il primo); se fallisce si rilegge lo stato vero.
+  const prefSeq = useRef(0);
+  const savePref = (patch: Partial<PushPreferences>): Promise<boolean> => {
+    const n = ++prefSeq.current;
+    setErr(null);
+    return saveSwitch({
+      save: async () => {
+        const next = await setPushPreferences(patch);
+        if (n === prefSeq.current) setSt(next);
+      },
+      onError: (e) => {
+        setErr(`Non ho salvato la scelta. ${reasonOf(e)}`);
+        void refresh();
+      },
+    });
+  };
 
   return (
     <Panel>
@@ -170,7 +188,11 @@ export function PushSettings() {
             {KINDS.map((k) => (
               <div key={k} className="flex min-h-11 items-center justify-between gap-3 text-sm">
                 <span>{PUSH_KIND_LABEL[k]}</span>
-                <Toggle label={PUSH_KIND_LABEL[k]} checked={p[k]} onCheckedChange={(v) => save({ [k]: v })} />
+                <Toggle
+                  label={PUSH_KIND_LABEL[k]}
+                  checked={p[k]}
+                  onCheckedChange={(v) => savePref({ [k]: v })}
+                />
               </div>
             ))}
             <div className="mt-1 flex flex-col gap-2 border-t border-line pt-3">
@@ -179,7 +201,7 @@ export function PushSettings() {
                 <Toggle
                   label="Silenzio notturno"
                   checked={p.quietEnabled}
-                  onCheckedChange={(v) => save({ quietEnabled: v })}
+                  onCheckedChange={(v) => savePref({ quietEnabled: v })}
                 />
               </div>
               {p.quietEnabled ? (

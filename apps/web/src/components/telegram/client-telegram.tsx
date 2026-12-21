@@ -11,6 +11,7 @@ import { useDataSource, useQuery } from '@/data/provider';
 import type { Id, TelegramCodeView, TelegramGroupView } from '@/data/types';
 import { useApp } from '@/lib/app-context';
 import { dateTime } from '@/lib/fmt';
+import { reasonOf, saveSwitch } from '@/lib/interruttori';
 import { CodeCard } from './code-card';
 import { forgetCode, rememberCode } from './code-store';
 import { ConfirmButton } from './confirm-button';
@@ -57,7 +58,7 @@ export function ClientTelegram({ clientId, canManage }: { clientId: Id; canManag
       >
         {({ group, mine }) =>
           group ? (
-            <Linked group={group} />
+            <Linked group={group} refresh={q.refresh} />
           ) : (
             <NotLinked
               clientId={clientId}
@@ -176,30 +177,43 @@ function NotLinked({
   );
 }
 
-function Linked({ group }: { group: TelegramGroupView }) {
+function Linked({ group, refresh }: { group: TelegramGroupView; refresh: () => Promise<boolean> }) {
   const ds = useDataSource();
   const toast = useToast();
   const { workspaceId } = useApp();
   const [cap, setCap] = useState(String(group.ordersPerHour));
   const [capErr, setCapErr] = useState<string | null>(null);
-  const [busy, setBusy] = useState<null | 'cap' | 'notify'>(null);
+  const [busy, setBusy] = useState(false);
   useEffect(() => setCap(String(group.ordersPerHour)), [group.ordersPerHour]);
   const can = group.canManage;
 
-  async function patch(
-    p: { notify?: TelegramGroupView['notify']; ordersPerHour?: number },
-    k: 'cap' | 'notify',
-  ) {
+  async function saveOrders(ordersPerHour: number) {
     if (!workspaceId) return;
-    setBusy(k);
+    setBusy(true);
     try {
-      await ds.updateTelegramGroup(workspaceId, group.id, p);
+      await ds.updateTelegramGroup(workspaceId, group.id, { ordersPerHour });
       toast('Impostazioni del gruppo salvate.', 'ok');
+      await refresh();
     } catch (e) {
       toast(e instanceof Error ? e.message : 'Salvataggio non riuscito.', 'error');
     } finally {
-      setBusy(null);
+      setBusy(false);
     }
+  }
+  /** L'interruttore degli avvisi: si sposta subito, salva, rilegge (decisione 442). */
+  function setNotify(all: boolean): Promise<boolean> {
+    const ws = workspaceId;
+    if (!ws) return Promise.resolve(false);
+    return saveSwitch({
+      save: () => ds.updateTelegramGroup(ws, group.id, { notify: all ? 'all' : 'orders' }),
+      refresh,
+      onSaved: () =>
+        toast(
+          all ? 'Il gruppo riceverà ogni avviso.' : 'Il gruppo riceverà avvisi solo con un ordine in corso.',
+          'ok',
+        ),
+      onError: (e) => toast(`Gli avvisi del gruppo non sono cambiati. ${reasonOf(e)}`, 'error'),
+    });
   }
   function saveCap() {
     const n = Number(cap);
@@ -208,7 +222,7 @@ function Linked({ group }: { group: TelegramGroupView }) {
       return;
     }
     setCapErr(null);
-    void patch({ ordersPerHour: n }, 'cap');
+    void saveOrders(n);
   }
   async function unlink() {
     if (!workspaceId) return;
@@ -247,8 +261,8 @@ function Linked({ group }: { group: TelegramGroupView }) {
         <Toggle
           label="Avvisi anche senza ordini in corso"
           checked={group.notify === 'all'}
-          disabled={!can || busy === 'notify'}
-          onCheckedChange={(v) => void patch({ notify: v ? 'all' : 'orders' }, 'notify')}
+          disabled={!can}
+          onCheckedChange={setNotify}
         />
       </div>
 
@@ -279,12 +293,8 @@ function Linked({ group }: { group: TelegramGroupView }) {
           )}
         </Field>
         <div className="pt-[22px]">
-          <Button
-            type="submit"
-            size="md"
-            disabled={!can || busy === 'cap' || cap === String(group.ordersPerHour)}
-          >
-            {busy === 'cap' ? <WorkOrb /> : null}
+          <Button type="submit" size="md" disabled={!can || busy || cap === String(group.ordersPerHour)}>
+            {busy ? <WorkOrb /> : null}
             Salva il tetto
           </Button>
         </div>
