@@ -13,17 +13,17 @@ bloccata, anche per la Regia. Uno strumento che il registro non elenca è tratta
 |---|---|---|---|
 | Google Drive (`google-drive`) | 0 | 0 | Gus, Vera, Mira, Nina, Zeno, Orso |
 | GoHighLevel (`ghl`) | 3 | 1 | Nilo, Gus, Rio, Vera, Eco, Mira, Nina, Iris, Bruno |
-| Meta Ads (`meta-ads`) | 66 | 55 | Teo, Kai, Sole, Pia, Gus, Mira, Dario |
+| Meta Ads (`meta-ads`) | 64 | 50 | Teo, Kai, Sole, Pia, Gus, Mira, Dario |
 | ElevenLabs (`elevenlabs`) | 0 | 8 | Eco |
 | MuAPI (`muapi`) | 0 | 0 | Kai, Sole, Pia |
-| Higgsfield (`higgsfield`) | 0 | 8 | Kai, Sole, Pia |
+| Higgsfield (`higgsfield`) | 0 | 10 | Kai, Sole, Pia |
 | Gmail (`gmail`) | 10 | 23 | Mira, Nina |
 | Google Calendar (`google-calendar`) | 0 | 0 | Mira |
 | Google Business Profile (`google-business`) | 0 | 0 | Nilo |
 | Asana (`asana`) | 0 | 0 | nessuno |
 | Dropbox (`dropbox`) | 4 | 18 | nessuno |
 
-Letture GoHighLevel ammesse con `execute_operation`: `get-workflow-definition`, `get-workflow-log-statistics`, `get-workflow-step-types`, `getFunnels`, `getPagesByFunnelId`, `getPagesCountByFunnelId`, `get-custom-fields`, `get-pipelines`, `get-forms`, `get-surveys`.
+Letture GoHighLevel ammesse con `execute_operation`: `get-workflow-definition`, `get-workflow-log-statistics`, `get-workflow-step-types`, `getFunnels`, `getPagesByFunnelId`, `getPagesCountByFunnelId`, `get-custom-fields`, `get-pipelines`, `get-forms`, `get-surveys`, `get-workflow`, `get-location-tags`, `list-email-templates`, `get-email-template`, `get-calendars`.
 Ogni altra operazione GHL è una scrittura.
 
 Google Drive: ogni agente, anche chi non ha il connettore, può salvare gli output nella cartella del cliente

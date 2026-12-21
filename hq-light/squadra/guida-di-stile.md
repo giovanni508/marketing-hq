@@ -13,8 +13,8 @@ Come la scheda "Stile" della web. La prepara **Iris** quando la Regia glielo chi
    o pagine con password.
 3. GoHighLevel, **solo se il Capo l'ha chiesto** (vale anche il suo sì alla domanda sul CRM nell'onboarding), sulla
    Location scritta nella scheda e su nessun'altra:
-   - funnel e pagine: `getFunnels`, `getPagesByFunnelId`, `getPagesCountByFunnelId` (letture che la guardia lascia passare);
-   - template email e campagne: `fetch-template`, `get-email-templates`, `fetch-email-templates`, `get-campaigns`, `get-email-campaigns` (nomi ancora da verificare: finché non sono tra le letture della web
+   - funnel e pagine: `getFunnels`, `getPagesByFunnelId`, `getPagesCountByFunnelId`, `list-email-templates`, `get-email-template` (letture che la guardia lascia passare);
+   - template email e campagne: `list-email-campaigns`, `get-email-campaign` (nomi ancora da verificare: finché non sono tra le letture della web
      la guardia li blocca; non insistere, scrivilo nella guida e lavora con funnel e pagine);
    - mai scritture, mai `body`. Salva al massimo 20 esempi letti come file in `stile/`, con nome
      `ghl-<tipo>-<nome>.md` (sostituiscono quelli della lettura precedente).

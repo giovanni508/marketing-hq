@@ -29,5 +29,8 @@
 # Chat della squadra (la Regia la crea da chat-squadra.modello.md)
 /chat-squadra.md
 
+# Browser della light: profilo con i tuoi accessi e screenshot (mai nel repository)
+/.browser/
+
 # Permessi scelti da te in Claude Code ("non chiedere più")
 /.claude/settings.local.json
