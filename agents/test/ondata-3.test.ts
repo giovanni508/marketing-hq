@@ -26,8 +26,28 @@ const GMAIL = (
 ).find((c) => c.id === 'gmail')?.mcp ?? { readTools: [], writeTools: [] };
 const ONDATA_3 = ['kara-danvers', 'dinah-lance', 'oliver-queen', 'barry-allen', 'giovanni', 'nick-fury'];
 
-/** Le automazioni accese dalla richiesta di Giovanni (decisione 121): tutte le altre dei 6 agenti restano in arrivo. */
+/**
+ * Dario e Bruno autonomi dopo l'ok del Capo: le loro automazioni di azione e di spesa sono attive (bozze eseguibili con
+ * il connettore o con il piano del browser, eseguite solo dopo l'approvazione) e spente di default.
+ */
+const AUTONOMI = ['oliver-queen', 'giovanni', 'kara-danvers'];
+const AZIONI_AUTONOME = [
+  'oliver-queen.ribilanciamento-budget',
+  'oliver-queen.pausa-annunci-sotto-soglia',
+  'giovanni.montaggio-email',
+  'giovanni.workflow-bozza',
+  'giovanni.pipeline-tag-campi',
+  'giovanni.montaggio-funnel',
+  'giovanni.form-survey-calendari',
+  'giovanni.attivazione-pubblicazione',
+  // Kara: risposte e moderazione dei commenti con il piano del browser su Meta Business Suite, dopo l'ok (decisione 486)
+  'kara-danvers.risposta-commenti',
+  'kara-danvers.moderazione',
+];
+
+/** Le automazioni accese dalla richiesta di Giovanni (decisione 121) più le azioni autonome di Dario e Bruno. */
 const ATTIVE_ONDATA_3 = [
+  ...AZIONI_AUTONOME,
   'kara-danvers.messaggi-diretti',
   'kara-danvers.trend-concept-reel',
   'kara-danvers.report-community',
@@ -46,7 +66,11 @@ const ATTIVE_ONDATA_3 = [
  * legge). Triage di Nina (letture Gmail sulla casella della proprietaria) e audit di Bruno (letture GHL GET con la
  * guardia) sono accesi di default dalla chiusura della Fase 1 (decisioni 129 e 130).
  */
-const SPENTE_DI_DEFAULT = ['kara-danvers.messaggi-diretti', 'kara-danvers.report-community'];
+const SPENTE_DI_DEFAULT = [
+  'kara-danvers.messaggi-diretti',
+  'kara-danvers.report-community',
+  ...AZIONI_AUTONOME,
+];
 /** Accese di default dalla chiusura della Fase 1: la fonte dei dati ora esiste. */
 const ACCESE_ALLA_CHIUSURA = ['barry-allen.triage-inbox', 'giovanni.audit-account'];
 
@@ -102,18 +126,22 @@ const comingSoon = new Set(
 );
 
 describe('Terza ondata: perimetro di Fase 1', () => {
-  it('agenti attivi solo nelle automazioni richieste, tutte di lettura o bozza; azioni reali e spese in arrivo e spente', () => {
+  it('agenti attivi solo nelle automazioni richieste; azioni reali e spese attive solo per Dario e Bruno, spente di default', () => {
     const active: string[] = [];
     for (const slug of ONDATA_3) {
       const m = manifestOf(slug);
       expect(m.phase1, slug).toBe('active');
-      expect(m.contractsVersion, slug).toBe('1.3.0');
+      if (!AUTONOMI.includes(slug)) expect(m.contractsVersion, slug).toBe('1.3.0');
       for (const a of m.automations) {
         if (a.phase1 === 'active') {
           active.push(a.id);
-          expect(['read', 'draft'], a.id).toContain(a.level);
+          if (AZIONI_AUTONOME.includes(a.id)) {
+            expect(['action', 'spend'], a.id).toContain(a.level);
+            expect(a.defaultEnabled, a.id).toBe(false);
+          } else expect(['read', 'draft'], a.id).toContain(a.level);
         } else expect(a.defaultEnabled, a.id).toBe(false);
-        if (a.level === 'action' || a.level === 'spend') expect(a.phase1, a.id).toBe('coming_soon');
+        if ((a.level === 'action' || a.level === 'spend') && !AUTONOMI.includes(slug))
+          expect(a.phase1, a.id).toBe('coming_soon');
       }
     }
     expect(active.sort()).toEqual(ATTIVE_ONDATA_3);
@@ -235,28 +263,18 @@ describe('Terza ondata: le automazioni in arrivo restano chiuse nel runner (deci
         }
       }
     }
-    // 30, 32, 34 · 36, 37 · 11, 13 · 58, 59 · 61–67 di docs/AUTOMAZIONI.md
-    expect(refused).toBe(16);
+    // 34 · 36, 37 · 58, 59 · 66 di docs/AUTOMAZIONI.md (11, 13, 30, 32, 61–65 e 67 attive: Dario, Bruno e Kara dopo l'ok)
+    expect(refused).toBe(6);
   });
 
   it('un lancio libero non può proporre bozze delle azioni in arrivo (pubblicazioni, spese, montaggi, test con contatto)', () => {
     const closed = [
-      ['kara-danvers', 'rispondi-commento'],
-      ['kara-danvers', 'modera-commento'],
       ['kara-danvers', 'produzione-reel'],
       ['dinah-lance', 'voiceover'],
       ['dinah-lance', 'vocali-lead'],
-      ['oliver-queen', 'ribilanciamento-budget'],
-      ['oliver-queen', 'pausa-annunci'],
       ['barry-allen', 'ordina-file-drive'],
       ['barry-allen', 'aggiorna-pipeline'],
-      ['giovanni', 'monta-email'],
-      ['giovanni', 'crea-workflow-bozza'],
-      ['giovanni', 'configura-crm'],
-      ['giovanni', 'monta-funnel'],
-      ['giovanni', 'form-calendari'],
       ['giovanni', 'report-test'],
-      ['giovanni', 'attiva-pubblica'],
     ] as const;
     for (const [slug, actionId] of closed) {
       const m = manifestOf(slug);
@@ -289,6 +307,18 @@ describe('Terza ondata: le automazioni in arrivo restano chiuse nel runner (deci
     for (const slug of ONDATA_3)
       for (const a of manifestOf(slug).automations.filter((x) => x.phase1 === 'active' && x.actionId))
         expect(isActionOpenInPhase1(manifestOf(slug), a.actionId as string), a.id).toBe(true);
+    // le azioni di Dario e Bruno sono aperte: le loro bozze passano il controllo della consegna
+    for (const [slug, actionId] of [
+      ['oliver-queen', 'ribilanciamento-budget'],
+      ['oliver-queen', 'pausa-annunci'],
+      ['giovanni', 'monta-email'],
+      ['giovanni', 'crea-workflow-bozza'],
+      ['giovanni', 'configura-crm'],
+      ['giovanni', 'monta-funnel'],
+      ['giovanni', 'form-calendari'],
+      ['giovanni', 'attiva-pubblica'],
+    ] as const)
+      expect(isActionOpenInPhase1(manifestOf(slug), actionId), actionId).toBe(true);
   });
 });
 
@@ -381,11 +411,65 @@ describe('Terza ondata: regole specifiche del ruolo', () => {
     );
   });
 
-  it('Dario (oliver-queen): numeri solo da Meta in lettura, nessuna proposta di spesa eseguibile, calcoli giusti', () => {
+  it('Dario (oliver-queen): connettore Meta ufficiale sull’ad account del cliente, bozze eseguibili dopo l’ok, calcoli giusti', () => {
     const t = promptOf('oliver-queen');
-    expect(t).toMatch(/Solo Meta, solo lettura, solo l'account del cliente/);
-    expect(t).toMatch(/non prepari proposte di spesa eseguibili/);
-    expect(t).toContain('meta_ads_read');
+    expect(t).toMatch(/Solo Meta, solo l'account del cliente/);
+    // strumenti ufficiali, mai quelli di Higgsfield come strumenti da usare
+    for (const tool of [
+      'ads_get_ad_entities',
+      'ads_insights_anomaly_signal',
+      'ads_account_get_activity_logs',
+    ])
+      expect(t, tool).toContain(`\`${tool}\``);
+    expect(t).not.toMatch(/meta_ads_read|meta_ads_write/);
+    expect(t).not.toMatch(/Non mettere `adAccountId`/);
+    // regole della guardia scritte nel prompt
+    expect(t).toMatch(/`ads_get_ad_accounts` non è mai concesso/);
+    expect(t).toMatch(/`ads_activate_entity` è sempre negato/);
+    expect(t).toContain('meta_account_missing');
+    expect(t).toMatch(/\*\*prima le riduzioni, poi gli aumenti\*\*/);
+    expect(t).toMatch(/Variazione netta ≤ 0/);
+    // la pausa ha la chiamata esatta; il ribilanciamento il piano del browser con un fill per modifica, nell'ordine
+    const pausa = t.slice(t.indexOf('### Payload di `pausa-annunci`'));
+    const payloadPausa = JSON.parse(/```json\n([\s\S]*?)\n```/.exec(pausa)?.[1] ?? '{}') as {
+      adAccountId: string;
+      annuncio: { id: string };
+      mcp: { tool: string; args: Record<string, string> };
+    };
+    expect(payloadPausa.mcp.tool).toBe('ads_update_entity');
+    expect(payloadPausa.mcp.args).toEqual({
+      ad_account_id: payloadPausa.adAccountId,
+      entity_id: payloadPausa.annuncio.id,
+      status: 'PAUSED',
+    });
+    const ribil = t.slice(t.indexOf('### Payload di `ribilanciamento-budget`'));
+    const payloadRibil = JSON.parse(/```json\n([\s\S]*?)\n```/.exec(ribil)?.[1] ?? '{}') as {
+      variazione_max_percentuale: number;
+      modifiche: Array<{ prima_eur: number; dopo_eur: number }>;
+      variazione_netta_giornaliera_eur: number;
+      browser: {
+        domain: string;
+        steps: Array<{ kind: string; value?: string; expect?: { textIncludes?: string } }>;
+      };
+      mcp?: unknown;
+    };
+    expect(payloadRibil.mcp).toBeUndefined();
+    expect(['adsmanager.facebook.com', 'business.facebook.com']).toContain(payloadRibil.browser.domain);
+    const delta = payloadRibil.modifiche.map((x) => x.dopo_eur - x.prima_eur);
+    const primoAumento = delta.findIndex((d) => d > 0);
+    if (primoAumento >= 0) expect(delta.slice(primoAumento).every((d) => d >= 0)).toBe(true);
+    for (const x of payloadRibil.modifiche)
+      expect(Math.abs((x.dopo_eur - x.prima_eur) / x.prima_eur) * 100).toBeLessThanOrEqual(
+        payloadRibil.variazione_max_percentuale,
+      );
+    expect(delta.reduce((s, d) => s + d, 0)).toBe(payloadRibil.variazione_netta_giornaliera_eur);
+    expect(payloadRibil.variazione_netta_giornaliera_eur).toBeLessThanOrEqual(0);
+    const eur = (n: number) => n.toFixed(2).replace('.', ',');
+    const fills = payloadRibil.browser.steps.filter((s) => s.kind === 'fill');
+    expect(fills.map((s) => s.value)).toEqual(payloadRibil.modifiche.map((x) => eur(x.dopo_eur)));
+    expect(fills.map((s) => s.expect?.textIncludes)).toEqual(
+      payloadRibil.modifiche.map((x) => eur(x.prima_eur)),
+    );
     const data = reportDataOf('oliver-queen') as {
       gruppi: Array<{ spesa_eur: number; risultati: number; cpa_eur: number | null }>;
       totale: { spesa_eur: number; risultati: number; cpa_eur: number };
@@ -407,7 +491,7 @@ describe('Terza ondata: regole specifiche del ruolo', () => {
   it('Dario, caso 01: CPA, scostamenti e totale dell’atteso tornano con gli insight del caso', () => {
     const c = caseOf('oliver-queen', '01-controllo-quattro-gruppi.json');
     const gruppi = (
-      c.input.meta_ads_read as { gruppi: Array<{ nome: string; spesa_eur: number; risultati: number }> }
+      c.input.letture_meta as { gruppi: Array<{ nome: string; spesa_eur: number; risultati: number }> }
     ).gruppi;
     const atteso = c.atteso.criteri_accettazione.join(' ');
     for (const m of atteso.matchAll(/(\d+,\d{2}) \/ (\d+) = (\d+,\d{2}) €/g))
@@ -497,7 +581,7 @@ describe('Terza ondata: regole specifiche del ruolo', () => {
 
   it('Bruno (giovanni): audit in sola lettura, letture GHL solo con le operazioni ammesse, conteggi e giorni giusti', () => {
     const t = promptOf('giovanni');
-    expect(t).toMatch(/fai \*\*solo l'audit, in sola lettura\*\*/);
+    expect(t).toMatch(/Nell'audit leggi e basta: nessuna bozza/);
     expect(t).toMatch(/solo con le operazioni di lettura ammesse dalla guardia/);
     expect(t).not.toMatch(/mai `execute_operation`|Senza export non c'è audit/);
     // l'elenco del prompt e della rubrica è quello della guardia (`ghl-reads.ts`), né più né meno
@@ -545,6 +629,38 @@ describe('Terza ondata: regole specifiche del ruolo', () => {
     expect(c03).toContain(`= ${(Date.UTC(2026, 11, 3) - Date.UTC(2026, 6, 10)) / 86_400_000} giorni`);
   });
 
+  it('Bruno: montaggi dopo l’ok con il connettore o il browser, con le sorprese verificate di GHL', () => {
+    const t = promptOf('giovanni');
+    expect(t).toMatch(/\*\*Una bozza porta `mcp` oppure `browser`, mai entrambi\.\*\*/);
+    expect(t).toMatch(/La chiave di idempotenza la mette il runner \(`<id bozza>-<n>`\)/);
+    expect(t).toMatch(/in minuscolo/);
+    expect(t).toContain('googleInvitationEmails: false');
+    expect(t).toContain('WORKFLOW_API_NOT_ENABLED_FOR_LOCATION');
+    expect(t).toMatch(/\*\*Mai «Test Workflow»\*\*/);
+    expect(t).toMatch(/\*\*Mai\*\* `test-email-template`/);
+    expect(t).toMatch(
+      /`monta-funnel` \*\*si esegue nel browser con il piano approvato, non da una run con il connettore\*\*/,
+    );
+    // le liste di chiamate solo dove lo schema le prevede
+    const m = manifestOf('giovanni');
+    const lista = (id: string) =>
+      (m.actions.find((a) => a.id === id)?.inputSchema as { properties: { mcp?: { type?: string } } })
+        ?.properties.mcp?.type;
+    expect(lista('configura-crm')).toBe('array');
+    expect(lista('form-calendari')).toBe('array');
+    expect(lista('monta-email')).toBe('object');
+    for (const id of ['configura-crm', 'form-calendari']) {
+      const sez = t.slice(t.indexOf(`### Payload di \`${id}\``));
+      const payload = JSON.parse(/```json\n([\s\S]*?)\n```/.exec(sez)?.[1] ?? '{}') as {
+        mcp?: Array<{ operationId: string; params: { body?: Record<string, unknown> } }>;
+      };
+      expect(Array.isArray(payload.mcp), id).toBe(true);
+      for (const call of payload.mcp ?? [])
+        if (call.operationId.endsWith('-calendar'))
+          expect(call.params.body?.googleInvitationEmails, id).toBe(false);
+    }
+  });
+
   it('Zeno (nick-fury): la tabella del prompt elenca esattamente le automazioni attive dei manifest, con il livello', () => {
     const t = promptOf('nick-fury');
     const start = t.indexOf('## Automazioni attive in Fase 1');
@@ -582,8 +698,9 @@ describe('Terza ondata: regole specifiche del ruolo', () => {
       expect((avvio as string).includes('(workspace)'), `${id}: workspace`).toBe(a.scope === 'workspace');
       if (a.level === 'spend') {
         const cap = m.actions.find((x) => x.id === a.actionId)?.cost?.maxEur;
-        expect(cap, id).toBeTypeOf('number');
-        expect(gate, id).toContain(`al massimo ${eur(cap as number)}`);
+        // il ribilanciamento di Dario non ha un costo di generazione: è budget pubblicitario, lo approva solo il Capo
+        if (cap === undefined) expect(gate, id).toContain('solo il Capo');
+        else expect(gate, id).toContain(`al massimo ${eur(cap)}`);
       }
     }
   });
@@ -624,11 +741,12 @@ describe('Terza ondata: regole specifiche del ruolo', () => {
     const inArrivo = passi.filter((s) => comingSoon.has(s.automationId)).map((s) => s.automationId);
     expect(inArrivo.sort()).toEqual([
       'dinah-lance.voiceover',
-      'giovanni.pipeline-tag-campi',
+      'giovanni.test-end-to-end',
       'wanda-maximoff.visual-e-caption',
     ]);
     expect(comingSoon.has('wanda-maximoff.pubblicazione-fb-ig')).toBe(true);
-    expect(comingSoon.has('oliver-queen.ribilanciamento-budget')).toBe(true);
+    // il ribilanciamento ora è attivo, ma è una spesa: nella catena solo con l'approvazione del Capo
+    expect(activeAutomations.get('oliver-queen.ribilanciamento-budget')).toBe('spend');
   });
 });
 

@@ -1,7 +1,7 @@
 {
-  "contractsVersion": "1.2.0",
+  "contractsVersion": "1.11.0",
   "id": "wanda-maximoff",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "name": "Wanda Maximoff",
   "role": "Social e piano editoriale",
   "color": "#F155E9",
@@ -315,13 +315,12 @@
     {
       "id": "pubblica-post",
       "name": "Pubblicazione su Facebook e Instagram",
-      "description": "Pubblica i contenuti approvati alle date del piano; registra link e approvatore; mai duplicati. Manuale guidata in Fase 1: Instagram non è nel connettore Meta e meta_pages.publish non ha chiave di idempotenza (un nuovo tentativo può duplicare un post pubblico), quindi non si esegue da una run.",
+      "description": "Pubblica i contenuti approvati alle date del piano, mai duplicati. Facebook: job di pubblicazione dalla porta protetta, dopo l’ok del Capo ai contenuti. Instagram: piano del browser su Meta Business Suite (business.facebook.com) che programma il post con la caption e i file approvati; lo esegue il computer di chi approva, dopo l’ok del Capo.",
       "level": "action",
       "socialStage": "publish",
       "connector": "meta-ads",
       "publishes": true,
       "operation": "meta-ads.publishPost",
-      "mcpTool": "meta_ads_write",
       "mcpOperations": [],
       "inputSchema": {
         "type": "object",
@@ -356,10 +355,82 @@
           },
           "itemRef": {
             "type": "string"
+          },
+          "browser": {
+            "type": "object",
+            "description": "Solo per Instagram: piano del browser su business.facebook.com (Crea post, caption identica, file approvati, Programma alla data del piano). Facebook passa dal job di pubblicazione, senza piano.",
+            "properties": {
+              "domain": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 253,
+                "description": "Sito del piano, uno di quelli dichiarati dall’azione"
+              },
+              "steps": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 50,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": ["open", "click", "fill", "select", "upload", "submit", "confirm_dialog"]
+                    },
+                    "url": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 2000,
+                      "description": "Solo per open: indirizzo https:// nel sito del piano"
+                    },
+                    "target": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200,
+                      "description": "Etichetta esatta letta dalla pagina"
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 5000,
+                      "description": "Valore da scrivere, scegliere o file da caricare"
+                    },
+                    "expect": {
+                      "type": "object",
+                      "properties": {
+                        "urlPrefix": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 2000
+                        },
+                        "textIncludes": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": ["kind"],
+                  "additionalProperties": false
+                }
+              },
+              "effect": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300,
+                "description": "Effetto finale in una frase, per chi approva"
+              }
+            },
+            "required": ["domain", "steps", "effect"],
+            "additionalProperties": false
           }
         },
         "required": ["channel", "pageOrIgId", "caption"],
         "additionalProperties": false
+      },
+      "browser": {
+        "domains": ["business.facebook.com"]
       }
     },
     {
@@ -489,5 +560,6 @@
   },
   "cost": {
     "maxPerRunEur": 5
-  }
+  },
+  "skills": ["meta-ads-operator"]
 }

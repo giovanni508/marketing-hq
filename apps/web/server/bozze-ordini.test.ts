@@ -306,11 +306,11 @@ describe('salva bozza e ordini a Zeno (livello server)', () => {
     await call(capo, 'setClientAgent', WS, PILOT_CLIENT_ID, 'giovanni', true);
     const launch = (s: BackendService, agentSlug: string, automationId: string) =>
       call(s, 'launchAgent', WS, { agentSlug, clientId: PILOT_CLIENT_ID, automationId });
-    expect((await rejects(launch(capo, 'giovanni', 'giovanni.montaggio-funnel'))).message).toMatch(
+    expect((await rejects(launch(capo, 'giovanni', 'giovanni.test-end-to-end'))).message).toMatch(
       /in arrivo/,
     );
     // un'automazione di un altro agente non si fa passare per quella dell'agente indicato
-    expect((await rejects(launch(capo, 'clark-kent', 'giovanni.montaggio-funnel'))).message).toMatch(
+    expect((await rejects(launch(capo, 'clark-kent', 'giovanni.test-end-to-end'))).message).toMatch(
       /non nel manifest/,
     );
     expect((await rejects(launch(viewer, 'bruce-wayne', 'bruce-wayne.analisi-gap-opportunita'))).code).toBe(

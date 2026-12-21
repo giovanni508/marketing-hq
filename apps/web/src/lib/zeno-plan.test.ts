@@ -18,7 +18,7 @@ describe('piano di Zeno: passi', () => {
     const steps = planSteps({
       passi: [
         step(1, 'bruce-wayne', 'bruce-wayne.analisi-gap-opportunita'),
-        step(2, 'giovanni', 'giovanni.montaggio-funnel'),
+        step(2, 'giovanni', 'giovanni.test-end-to-end'),
         step(3, 'bruce-wayne', 'inventata.automazione'),
         step(4, 'tony-stark', 'bruce-wayne.analisi-gap-opportunita'),
       ],

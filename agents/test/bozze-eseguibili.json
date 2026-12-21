@@ -1,12 +1,25 @@
 {
   "nota": "Un esempio di payload per ogni azione eseguibile da una run (mcpOperations non vuoto). Il test lo valida contro lo schema dell'azione e lo passa a buildExpectedWriteCall: la guardia deve poter ricavare la chiamata, identica. Dati finti del cliente pilota.",
   "account": [
-    { "service": "ghl", "kind": "location", "externalId": "loc_demo_001" },
-    { "service": "meta-ads", "kind": "ad_account", "externalId": "act_demo_001" },
-    { "service": "meta-ads", "kind": "page", "externalId": "page_demo_001" }
+    {
+      "service": "ghl",
+      "kind": "location",
+      "externalId": "loc_demo_001"
+    },
+    {
+      "service": "meta-ads",
+      "kind": "ad_account",
+      "externalId": "act_demo_001"
+    },
+    {
+      "service": "meta-ads",
+      "kind": "page",
+      "externalId": "page_demo_001"
+    }
   ],
   "esempi": {
     "tony-stark.caricamento-campagna-pausa": {
+      "adAccountId": "act_demo_001",
       "pacchetto": {
         "draftId": "drf_demo_301",
         "titolo": "Pacchetto annunci Trimestrale gennaio",
@@ -41,13 +54,13 @@
         "Non attivare nulla: l'attivazione è una decisione di spesa del Capo"
       ],
       "mcp": {
-        "card": "meta_campaigns",
-        "action": "create",
+        "tool": "ads_create_campaign",
         "args": {
+          "ad_account_id": "act_demo_001",
           "name": "[HQ] Palestra Demo Pilota · Trimestrale · 2027-01",
           "objective": "OUTCOME_LEADS",
           "status": "PAUSED",
-          "special_ad_categories": ["NONE"],
+          "special_ad_categories": [],
           "buying_type": "AUCTION",
           "is_adset_budget_sharing_enabled": false
         }
@@ -132,19 +145,29 @@
       }
     },
     "barry-allen.aggiorna-pipeline": {
-      "opportunita": { "id": "opp_demo_55", "nome": "Marco · Trimestrale", "contatto": "c_demo_207" },
+      "opportunita": {
+        "id": "opp_demo_55",
+        "nome": "Marco · Trimestrale",
+        "contatto": "c_demo_207"
+      },
       "da_stage": "Nuovo lead",
       "a_stage": "Prova prenotata",
       "evidenza": "Appuntamento 'Prova gratuita' creato il 19/12 per il 22/12 (calendario Prove)",
       "mcp": {
         "operationId": "update-opportunity",
         "params": {
-          "path": { "id": "opp_demo_55" },
-          "body": { "pipelineId": "pipe_demo_1", "pipelineStageId": "stage_demo_prova" }
+          "path": {
+            "id": "opp_demo_55"
+          },
+          "body": {
+            "pipelineId": "pipe_demo_1",
+            "pipelineStageId": "stage_demo_prova"
+          }
         }
       }
     },
     "oliver-queen.pausa-annunci": {
+      "adAccountId": "act_demo_001",
       "annuncio": {
         "id": "120210000000000001",
         "nome": "[HQ] V2 · prova senza rischio",
@@ -158,16 +181,26 @@
         "periodo": "ultimi 7 giorni",
         "fonte": "meta_insights.get"
       },
-      "soglia": { "cpa_max_eur": 18, "conversioni_minime": 3 },
+      "soglia": {
+        "cpa_max_eur": 18,
+        "conversioni_minime": 3
+      },
       "motivazione": "CPA 31,40 € contro un obiettivo di 18 € con 3 conversioni nel periodo; le altre varianti del gruppo stanno sotto 15 €.",
       "mcp": {
-        "card": "meta_ads",
-        "action": "update",
-        "args": { "id": "120210000000000001", "status": "PAUSED" }
+        "tool": "ads_update_entity",
+        "args": {
+          "ad_account_id": "act_demo_001",
+          "entity_id": "120210000000000001",
+          "status": "PAUSED"
+        }
       }
     },
     "giovanni.monta-email": {
-      "origine": { "draftId": "drf_demo_410", "agente": "stephen-strange", "titolo": "Email di benvenuto" },
+      "origine": {
+        "draftId": "drf_demo_410",
+        "agente": "stephen-strange",
+        "titolo": "Email di benvenuto"
+      },
       "anteprima": "Oggetto: Benvenuta in Palestra Demo · Preview: la tua prima settimana, passo per passo",
       "mcp": {
         "operationId": "create-email-template",
@@ -184,24 +217,50 @@
     },
     "giovanni.crea-workflow-bozza": {
       "riepilogo": "Quando un lead compila il modulo Prova, riceve un SMS di conferma e il tag lead-prova.",
-      "origine": { "richiesta": "Catena di Nick Fury del 19/12" },
+      "origine": {
+        "richiesta": "Catena di Nick Fury del 19/12"
+      },
       "mcp": {
         "operationId": "create-workflow",
         "params": {
           "body": {
             "name": "[HQ] Conferma prova gratuita",
-            "source": { "system": "hq-lab" },
-            "triggers": [{ "type": "form_submitted", "name": "Modulo Prova" }],
+            "source": {
+              "system": "hq-lab"
+            },
+            "triggers": [
+              {
+                "type": "form_submitted",
+                "name": "Modulo Prova"
+              }
+            ],
             "actions": [
               {
                 "id": "sms-conferma",
                 "type": "sms",
-                "attributes": { "body": "Ciao {{contact.first_name}}, la tua prova è confermata!" }
+                "attributes": {
+                  "body": "Ciao {{contact.first_name}}, la tua prova è confermata!"
+                }
               },
-              { "id": "tag-lead-prova", "type": "add_contact_tag", "attributes": { "tags": ["lead-prova"] } }
+              {
+                "id": "tag-lead-prova",
+                "type": "add_contact_tag",
+                "attributes": {
+                  "tags": ["lead-prova"]
+                }
+              }
             ],
-            "edges": [{ "from": "sms-conferma", "to": "tag-lead-prova" }],
-            "settings": { "allowReEntry": false, "stopOnResponse": false, "timezone": "contact" }
+            "edges": [
+              {
+                "from": "sms-conferma",
+                "to": "tag-lead-prova"
+              }
+            ],
+            "settings": {
+              "allowReEntry": false,
+              "stopOnResponse": false,
+              "timezone": "contact"
+            }
           }
         }
       }
@@ -212,11 +271,116 @@
         "nome": "[HQ] Conferma prova gratuita",
         "cosa_fa": "SMS di conferma e tag dopo il modulo Prova"
       },
-      "test": { "esito": "superato", "data": "2026-12-19", "bozza": "drf_demo_455" },
+      "test": {
+        "esito": "superato",
+        "data": "2026-12-19",
+        "bozza": "drf_demo_455"
+      },
       "mcp": {
         "operationId": "update-workflow-status",
-        "params": { "path": { "workflowId": "wf_demo_77" }, "body": { "status": "published" } }
+        "params": {
+          "path": {
+            "workflowId": "wf_demo_77"
+          },
+          "body": {
+            "status": "published"
+          }
+        }
       }
+    },
+    "giovanni.configura-crm": {
+      "riepilogo": "Pipeline [HQ] Prove gratuite con 4 stage e due tag per i lead della prova.",
+      "origine": {
+        "tipo": "richiesta-capo",
+        "riferimento": "Richiesta del Capo: CRM per le prove gratuite"
+      },
+      "controllo_duplicati": "Nessuna pipeline o tag con lo stesso nome nei dati GHL del contesto",
+      "verifica": ["La pipeline [HQ] Prove gratuite ha 4 stage nell’ordine", "I tag ci sono, in minuscolo"],
+      "pipeline": [
+        {
+          "nome": "[HQ] Prove gratuite",
+          "stage": ["Nuovo", "Contattato", "Prova fissata", "Iscritto"]
+        }
+      ],
+      "tag": ["[HQ] lead-prova", "[HQ] prova-fatta"],
+      "mcp": [
+        {
+          "operationId": "create-pipeline",
+          "params": {
+            "body": {
+              "name": "[HQ] Prove gratuite",
+              "stages": [
+                {
+                  "name": "Nuovo",
+                  "position": 0
+                },
+                {
+                  "name": "Contattato",
+                  "position": 1
+                },
+                {
+                  "name": "Prova fissata",
+                  "position": 2
+                },
+                {
+                  "name": "Iscritto",
+                  "position": 3
+                }
+              ]
+            }
+          }
+        },
+        {
+          "operationId": "create-tag",
+          "params": {
+            "body": {
+              "name": "[hq] lead-prova"
+            }
+          }
+        },
+        {
+          "operationId": "create-tag",
+          "params": {
+            "body": {
+              "name": "[hq] prova-fatta"
+            }
+          }
+        }
+      ]
+    },
+    "giovanni.form-calendari": {
+      "riepilogo": "Calendario [HQ] Prova gratuita da 45 minuti, spento finché il Capo non lo attiva.",
+      "origine": {
+        "tipo": "richiesta-capo",
+        "riferimento": "Richiesta del Capo: calendario per le prove"
+      },
+      "controllo_duplicati": "Nessun calendario con lo stesso nome nei dati GHL del contesto",
+      "verifica": ["Il calendario è spento", "Nessun invito Google"],
+      "calendari": [
+        {
+          "nome": "[HQ] Prova gratuita",
+          "tipo": "personale",
+          "durata_minuti": 45,
+          "disponibilita": "Lun-ven 9-13 e 15-20",
+          "assegnatari": ["Reception"],
+          "collegato_a_pagina_pubblica": false
+        }
+      ],
+      "mcp": [
+        {
+          "operationId": "create-calendar",
+          "params": {
+            "body": {
+              "name": "[HQ] Prova gratuita",
+              "calendarType": "personal",
+              "slotDuration": 45,
+              "slotDurationUnit": "mins",
+              "isActive": false,
+              "googleInvitationEmails": false
+            }
+          }
+        }
+      ]
     }
   }
 }

@@ -1,7 +1,7 @@
 {
-  "contractsVersion": "1.1.0",
+  "contractsVersion": "1.11.0",
   "id": "tony-stark",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "name": "Tony Stark",
   "role": "Annunci e creatività",
   "color": "#E63946",
@@ -573,11 +573,11 @@
     {
       "id": "caricamento-campagna-pausa",
       "name": "Caricamento campagna in pausa",
-      "description": "Crea la campagna in stato PAUSED, senza budget, sull’ad account collegato al cliente (meta_campaigns.create: una scrittura per bozza). Gruppi, creatività e annunci si caricano poi a mano dalla struttura approvata, sempre in pausa.",
+      "description": "Carica la campagna in pausa sull’ad account del cliente. Con il connettore Meta ufficiale crea solo la campagna (ads_create_campaign, status PAUSED, senza budget). Con il piano del browser su Gestione inserzioni carica il pacchetto intero: campagna, gruppi, creatività e annunci, tutto in pausa. Mai attivare: l’attivazione è una spesa del Capo.",
       "level": "action",
       "connector": "meta-ads",
-      "mcpTool": "meta_ads_write",
-      "mcpOperations": ["meta_campaigns.create"],
+      "mcpTool": "ads_create_campaign",
+      "mcpOperations": ["ads_create_campaign"],
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -587,7 +587,7 @@
           },
           "nome_campagna": {
             "type": "string",
-            "description": "Identico a mcp.args.name"
+            "description": "Identico a mcp.args.name; inizia con [HQ]"
           },
           "obiettivo": {
             "type": "string",
@@ -595,30 +595,31 @@
           },
           "struttura": {
             "type": "object",
-            "description": "Gruppi, creatività e annunci approvati da caricare a mano dopo la campagna, tutti in PAUSED: testi, formati, pubblico, posizionamenti, link"
+            "description": "Gruppi, creatività e annunci approvati, tutti in pausa: testi, formati, pubblico, posizionamenti, link. Con il connettore si caricano poi con un piano del browser; con il piano del browser sono i passi stessi."
           },
           "passi_manuali": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "Passi per l’operatore dopo la creazione della campagna (Gestione inserzioni)"
+            "description": "Passi per chi controlla in Gestione inserzioni (facoltativi)"
           },
           "mcp": {
             "type": "object",
-            "description": "Chiamata esatta che chi approva vede e che la run eseguirà con meta_ads_write. Niente budget, spend_cap, bid_strategy, date o promoted_object: la campagna nasce in pausa e senza spesa possibile.",
+            "description": "Chiamata esatta che chi approva vede e che la run eseguirà con ads_create_campaign del connettore Meta ufficiale. Solo ad account del cliente, nome, obiettivo, status PAUSED: niente budget, spend_cap, bid_strategy, date o promoted_object.",
             "properties": {
-              "card": {
+              "tool": {
                 "type": "string",
-                "const": "meta_campaigns"
-              },
-              "action": {
-                "type": "string",
-                "const": "create"
+                "const": "ads_create_campaign"
               },
               "args": {
                 "type": "object",
                 "properties": {
+                  "ad_account_id": {
+                    "type": "string",
+                    "pattern": "^act_[A-Za-z0-9_]{3,40}$",
+                    "maxLength": 44
+                  },
                   "name": {
                     "type": "string",
                     "description": "[HQ] <cliente> · <offerta> · AAAA-MM"
@@ -652,23 +653,94 @@
                     "const": false
                   }
                 },
-                "required": [
-                  "name",
-                  "objective",
-                  "status",
-                  "special_ad_categories",
-                  "buying_type",
-                  "is_adset_budget_sharing_enabled"
-                ],
+                "required": ["ad_account_id", "name", "objective", "status", "special_ad_categories"],
                 "additionalProperties": false
               }
             },
-            "required": ["card", "action", "args"],
+            "required": ["tool", "args"],
+            "additionalProperties": false
+          },
+          "adAccountId": {
+            "type": "string",
+            "pattern": "^act_[A-Za-z0-9_]{3,40}$",
+            "description": "Ad account del cliente (act_…), lo stesso agganciato nella scheda cliente",
+            "maxLength": 44
+          },
+          "browser": {
+            "type": "object",
+            "description": "Piano del browser su adsmanager.facebook.com (in alternativa a mcp): campagna, gruppi e annunci in pausa, caricamento delle creatività approvate; mai passi che attivano o promuovono.",
+            "properties": {
+              "domain": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 253,
+                "description": "Sito del piano, uno di quelli dichiarati dall’azione"
+              },
+              "steps": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 50,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": ["open", "click", "fill", "select", "upload", "submit", "confirm_dialog"]
+                    },
+                    "url": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 2000,
+                      "description": "Solo per open: indirizzo https:// nel sito del piano"
+                    },
+                    "target": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200,
+                      "description": "Etichetta esatta letta dalla pagina"
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 5000,
+                      "description": "Valore da scrivere, scegliere o file da caricare"
+                    },
+                    "expect": {
+                      "type": "object",
+                      "properties": {
+                        "urlPrefix": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 2000
+                        },
+                        "textIncludes": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": ["kind"],
+                  "additionalProperties": false
+                }
+              },
+              "effect": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300,
+                "description": "Effetto finale in una frase, per chi approva"
+              }
+            },
+            "required": ["domain", "steps", "effect"],
             "additionalProperties": false
           }
         },
-        "required": ["nome_campagna", "obiettivo", "struttura", "mcp"],
+        "required": ["adAccountId", "nome_campagna", "obiettivo", "struttura"],
         "additionalProperties": false
+      },
+      "browser": {
+        "domains": ["adsmanager.facebook.com", "business.facebook.com"]
       }
     }
   ],
@@ -764,7 +836,13 @@
         "prefisso_nome": "[HQ]"
       },
       "phase1": "active",
-      "defaultEnabled": true
+      "defaultEnabled": true,
+      "browser": {
+        "domains": ["adsmanager.facebook.com", "business.facebook.com"],
+        "clientDomains": false,
+        "readClicks": true,
+        "reason": "Leggere in Gestione inserzioni campagne e nomi già presenti, per non creare doppioni (sola lettura)."
+      }
     }
   ],
   "eval": {
@@ -817,5 +895,6 @@
   },
   "cost": {
     "maxPerRunEur": 10
-  }
+  },
+  "skills": ["meta-ads-operator"]
 }

@@ -1,7 +1,7 @@
 {
-  "contractsVersion": "1.3.0",
+  "contractsVersion": "1.11.0",
   "id": "kara-danvers",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "name": "Kara Danvers",
   "role": "Community e reel",
   "color": "#EA86C5",
@@ -53,11 +53,10 @@
     {
       "id": "rispondi-commento",
       "name": "Risposta a un commento",
-      "description": "Risposta pubblica a un commento su Facebook o Instagram. Manuale guidata: il connettore Meta non espone ancora i commenti, quindi non si esegue da una run; l’operatore la pubblica da Meta Business Suite e conferma in Caverna.",
+      "description": "Risposta pubblica a un commento su Facebook o Instagram. Il connettore Meta non espone i commenti: dopo l’ok del Capo la run la scrive con il piano del browser su Meta Business Suite (business.facebook.com), con il testo identico a quello approvato. Senza piano resta manuale guidata.",
       "level": "action",
       "connector": "meta-ads",
       "publishes": true,
-      "mcpTool": "meta_ads_write",
       "mcpOperations": [],
       "inputSchema": {
         "type": "object",
@@ -81,10 +80,82 @@
             "items": {
               "type": "string"
             }
+          },
+          "browser": {
+            "type": "object",
+            "description": "Piano del browser su business.facebook.com: apre la Posta in arrivo dei commenti, trova il commento, scrive la risposta identica a \"risposta\", invia.",
+            "properties": {
+              "domain": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 253,
+                "description": "Sito del piano, uno di quelli dichiarati dall’azione"
+              },
+              "steps": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 50,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": ["open", "click", "fill", "select", "upload", "submit", "confirm_dialog"]
+                    },
+                    "url": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 2000,
+                      "description": "Solo per open: indirizzo https:// nel sito del piano"
+                    },
+                    "target": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200,
+                      "description": "Etichetta esatta letta dalla pagina"
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 5000,
+                      "description": "Valore da scrivere, scegliere o file da caricare"
+                    },
+                    "expect": {
+                      "type": "object",
+                      "properties": {
+                        "urlPrefix": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 2000
+                        },
+                        "textIncludes": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": ["kind"],
+                  "additionalProperties": false
+                }
+              },
+              "effect": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300,
+                "description": "Effetto finale in una frase, per chi approva"
+              }
+            },
+            "required": ["domain", "steps", "effect"],
+            "additionalProperties": false
           }
         },
         "required": ["commento", "risposta", "risposta_automatica"],
         "additionalProperties": false
+      },
+      "browser": {
+        "domains": ["business.facebook.com"]
       }
     },
     {
@@ -96,14 +167,13 @@
     {
       "id": "modera-commento",
       "name": "Moderazione di un commento",
-      "description": "Nasconde (di preferenza) o elimina spam e offese, con motivazione. Manuale guidata: il connettore Meta non espone ancora nascondi/elimina commento, quindi non si esegue da una run.",
+      "description": "Nasconde (di preferenza) o elimina spam e offese, con motivazione. Il connettore Meta non espone nascondi/elimina: dopo l’ok la run lo fa con il piano del browser su Meta Business Suite (business.facebook.com). Senza piano resta manuale guidata.",
       "level": "action",
       "connector": "meta-ads",
-      "mcpTool": "meta_ads_write",
       "mcpOperations": [],
       "inputSchema": {
         "type": "object",
-        "description": "Moderazione manuale di un commento da Meta Business Suite",
+        "description": "Moderazione di un commento da Meta Business Suite (a mano o con il piano del browser)",
         "properties": {
           "commento": {
             "type": "object",
@@ -172,9 +242,78 @@
             "minItems": 1,
             "maxItems": 10,
             "description": "Passi numerati per chi esegue a mano, nell’ordine, con dove cliccare e cosa incollare"
+          },
+          "browser": {
+            "type": "object",
+            "description": "Piano del browser su business.facebook.com: trova il commento e lo nasconde (o lo elimina, solo per regola del cliente). Mai altri commenti.",
+            "properties": {
+              "domain": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 253,
+                "description": "Sito del piano, uno di quelli dichiarati dall’azione"
+              },
+              "steps": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 50,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": ["open", "click", "fill", "select", "upload", "submit", "confirm_dialog"]
+                    },
+                    "url": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 2000,
+                      "description": "Solo per open: indirizzo https:// nel sito del piano"
+                    },
+                    "target": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200,
+                      "description": "Etichetta esatta letta dalla pagina"
+                    },
+                    "value": {
+                      "type": "string",
+                      "maxLength": 5000,
+                      "description": "Valore da scrivere, scegliere o file da caricare"
+                    },
+                    "expect": {
+                      "type": "object",
+                      "properties": {
+                        "urlPrefix": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 2000
+                        },
+                        "textIncludes": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        }
+                      },
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": ["kind"],
+                  "additionalProperties": false
+                }
+              },
+              "effect": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300,
+                "description": "Effetto finale in una frase, per chi approva"
+              }
+            },
+            "required": ["domain", "steps", "effect"],
+            "additionalProperties": false
           }
         },
-        "required": ["commento", "azione", "categoria", "motivazione", "istruzioni_operatore"],
+        "required": ["commento", "azione", "categoria", "motivazione"],
         "additionalProperties": false,
         "if": {
           "properties": {
@@ -190,6 +329,9 @@
           },
           "required": ["regola_cliente"]
         }
+      },
+      "browser": {
+        "domains": ["business.facebook.com"]
       }
     },
     {
@@ -447,8 +589,14 @@
       "options": {
         "max_commenti_per_run": 30
       },
-      "phase1": "coming_soon",
-      "defaultEnabled": false
+      "phase1": "active",
+      "defaultEnabled": false,
+      "browser": {
+        "domains": ["business.facebook.com"],
+        "clientDomains": false,
+        "readClicks": true,
+        "reason": "Il connettore Meta non espone i commenti: si leggono in Meta Business Suite (sola lettura, nessun invio)."
+      }
     },
     {
       "id": "kara-danvers.messaggi-diretti",
@@ -483,8 +631,14 @@
       "options": {
         "azione_preferita": "nascondi"
       },
-      "phase1": "coming_soon",
-      "defaultEnabled": false
+      "phase1": "active",
+      "defaultEnabled": false,
+      "browser": {
+        "domains": ["business.facebook.com"],
+        "clientDomains": false,
+        "readClicks": true,
+        "reason": "Il connettore Meta non espone i commenti: si leggono in Meta Business Suite (sola lettura, nessun invio)."
+      }
     },
     {
       "id": "kara-danvers.trend-concept-reel",
@@ -570,5 +724,6 @@
   },
   "cost": {
     "maxPerRunEur": 10
-  }
+  },
+  "skills": ["meta-ads-operator"]
 }
