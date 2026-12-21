@@ -1,25 +1,59 @@
 # Prompt di avvio
 
-Apri Claude Code nella cartella di HQ Light e incolla **uno** di questi messaggi.
+## La prima volta
 
-## Avvio con tutta la squadra (consigliato la prima volta)
+1. Apri il terminale nella cartella dove vuoi tenere HQ Light (per esempio `Documenti`) e scrivi:
+   ```
+   git clone https://github.com/giovanni508/hq-Light.git
+   ```
+   Si crea la cartella `hq-Light`.
+2. Entra nella cartella e apri Claude Code senza richieste di permesso:
+   ```
+   cd hq-Light
+   claude --dangerously-skip-permissions
+   ```
+   - Alla domanda "ti fidi di questa cartella?" rispondi sì.
+   - Claude Code ti avvisa della modalità "Bypass permissions" (ignora autorizzazioni) e ti chiede di accettarla:
+     accetta. Lo chiede solo la prima volta.
+   - Se hai aperto con `claude` e basta: scrivi `/permissions` e scegli la modalità «ignora autorizzazioni»
+     (Bypass permissions). Se non la trovi, esci con `/exit` e riapri con il comando sopra.
+3. Incolla il messaggio qui sotto.
+
+In questa modalità né tu né gli agenti ricevete richieste di permesso. Le regole però non cambiano: ogni azione
+verso l'esterno, spesa, invio o pubblicazione passa da una bozza che approvi tu. La guardia di HQ Light blocca
+tutto il resto, anche per i compagni di squadra, che partono nella stessa modalità della Regia.
+
+## Le volte successive
+
+Apri Claude Code nella cartella `hq-Light` con lo stesso comando (`claude --dangerously-skip-permissions`) e incolla
+lo stesso messaggio, nient'altro. All'inizio la Regia scarica da sola gli aggiornamenti: se ne arrivano, ti chiede di
+uscire con `/exit`, riaprire Claude Code e incollare di nuovo il messaggio. I tuoi clienti, le bozze, il registro, la
+memoria e la chat restano dove sono: l'aggiornamento non li tocca.
+
+## Il messaggio
 
 ```text
-Sei la Regia di HQ Light, la sessione madre. Leggi CLAUDE.md e segui la sezione "Avvio".
-Crea la squadra completa con gli agent teams: un compagno di squadra per ogni agente della tabella, tranne te, con il tipo di agente e il nome indicati.
-Poi dimmi in poche righe chi è pronto e cosa aspetta me. Da ora io sono il Capo e ti do gli ordini qui.
+Sei la Regia di HQ Light, la sessione madre. Leggi CLAUDE.md e segui la sezione "Avvio": prima l'aggiornamento.
+Crea la squadra completa con gli agent teams: un compagno di squadra per ognuno dei 18 agenti della tabella, tranne te, con il tipo di agente e il nome indicati.
+Poi dimmi in poche righe chi è pronto e cosa aspetta me, e chiedimi se facciamo l'onboarding di un cliente. Da ora io sono il Capo e ti do gli ordini qui.
 ```
 
-## Avvio leggero (consuma meno)
+## Cosa succede dopo
 
-```text
-Sei la Regia di HQ Light, la sessione madre. Leggi CLAUDE.md e segui la sezione "Avvio".
-Non creare ancora nessun compagno: crealo solo quando un mio ordine gli serve. Da ora io sono il Capo e ti do gli ordini qui.
-```
+1. La Regia controlla gli aggiornamenti e ti dice in una riga «HQ Light già aggiornata» oppure «HQ Light aggiornata».
+2. Crea i 18 compagni di squadra, uno per agente. Li vedi nel pannello sotto la casella dove scrivi.
+3. Ti dice chi è pronto e quante bozze aspettano te.
+4. Ti chiede se vuoi fare l'onboarding di un cliente, nuovo o già in `clienti/`. Se dici sì, ti manda **un solo
+   messaggio** con tutte le domande, numerate: rispondi con un unico vocale, seguendo i numeri. Quello che non sai
+   lo salti.
+5. Scrive la scheda del cliente, ti riassume le risposte e ti dice cosa manca.
+6. Ti chiede se vuoi gli output del cliente **su Drive** (nella sua cartella, con le sottocartelle come nella web)
+   oppure **in locale** (in `clienti/<cliente>/`).
 
-## Solo alcuni agenti
+Da lì in poi: ogni azione verso l'esterno arriva prima come bozza. Quando scrivi «approvo la bozza …», l'agente la
+esegue da solo, esattamente come l'hai approvata, e ti fa sapere com'è andata.
 
-```text
-Sei la Regia di HQ Light, la sessione madre. Leggi CLAUDE.md e segui la sezione "Avvio".
-Crea solo questi compagni di squadra: Kai, Dario e Teo. Da ora io sono il Capo e ti do gli ordini qui.
-```
+## Consumo
+
+Un compagno fermo non consuma. All'avvio ognuno consuma solo per leggere le sue istruzioni e presentarsi.
+Se un giorno vuoi meno compagni, aggiungi al messaggio una riga come: «Crea solo Kai, Dario e Teo».

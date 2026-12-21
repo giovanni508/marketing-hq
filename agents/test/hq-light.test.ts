@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -6,8 +7,13 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { PERSON_REPLY_STYLE } from '../../packages/core/src/chat/person-replies.ts';
 import {
   CARTELLE_GENERATE,
+  COMANDO_AGGIORNAMENTO,
+  datoLocale,
   FILE_SCRITTI_A_MANO,
   generaHqLight,
+  MATCHER_GUARDIA,
+  REPO_LIGHT,
+  TERMINALE_NEGATO,
   VARIABILE_AGENT_TEAMS,
 } from '../../scripts/hq-light/genera.ts';
 import type { DatiGuardia } from '../../scripts/hq-light/guardia.ts';
@@ -22,10 +28,12 @@ const LIGHT = join(ROOT, 'hq-light');
 
 const generati = generaHqLight(ROOT);
 
+/** File di hq-light/ senza i dati locali del Capo (clienti, bozze, registro, memoria, chat: ignorati da git). */
 function tuttiIFile(dir: string): string[] {
   return readdirSync(dir, { recursive: true, withFileTypes: true })
     .filter((d) => d.isFile())
-    .map((d) => relative(LIGHT, join(d.parentPath, d.name)).split(sep).join('/'));
+    .map((d) => relative(LIGHT, join(d.parentPath, d.name)).split(sep).join('/'))
+    .filter((p) => !datoLocale(p));
 }
 
 const leggi = (p: string): string => readFileSync(join(LIGHT, p), 'utf8');
@@ -142,12 +150,27 @@ describe('hq-light: sessione madre, impostazioni e regole', () => {
   it('settings.json: agent teams accesi, shell e credenziali negate, guardia sugli MCP', () => {
     const s = JSON.parse(generati.get('.claude/settings.json') ?? '{}');
     expect(s.env[VARIABILE_AGENT_TEAMS]).toBe('1');
-    expect(s.permissions.disableBypassPermissionsMode).toBe('disable');
-    for (const d of ['Bash', 'PowerShell', 'Read(~/.claude/**)', 'Read(**/.env)', 'Edit(./.claude/**)'])
+    // modalità senza autorizzazioni (462): niente blocco della modalità; bypassPermissions qui sarebbe ignorato
+    expect(s.permissions.disableBypassPermissionsMode).toBeUndefined();
+    expect(s.permissions.defaultMode).not.toBe('bypassPermissions');
+    for (const d of [
+      'NotebookEdit',
+      'Read(~/.claude/**)',
+      'Read(**/.env)',
+      'Edit(./.claude/**)',
+      'Edit(./.git/**)',
+      ...TERMINALE_NEGATO,
+    ])
       expect(s.permissions.deny).toContain(d);
+    // il terminale lo nega la guardia (un deny qui vincerebbe anche sull'aggiornamento)
+    expect(s.permissions.allow).toEqual([`Bash(${COMANDO_AGGIORNAMENTO})`]);
     const hook = s.hooks.PreToolUse[0];
-    expect(hook.matcher).toBe('mcp__.*');
+    expect(hook.matcher).toBe(MATCHER_GUARDIA);
+    for (const t of ['mcp__claude_ai_GHL__list_locations', 'Bash', 'PowerShell', 'Write', 'Edit'])
+      expect(new RegExp(`^(?:${hook.matcher})$`).test(t), t).toBe(true);
     expect(hook.hooks[0].args[0]).toBe(`${'$'}{CLAUDE_PROJECT_DIR}/.claude/hooks/guardia.mjs`);
+    // se la guardia non parte, la chiamata è bloccata: senza autorizzazioni è l'unica rete
+    expect(hook.hooks[0].onFailure).toBe('block');
     expect(generati.has('.claude/hooks/guardia.mjs')).toBe(true);
   });
 
@@ -158,7 +181,8 @@ describe('hq-light: sessione madre, impostazioni e regole', () => {
       'bozze/_modello.md',
       'registro/LEGGIMI.md',
       'memoria/LEGGIMI.md',
-      'chat-squadra.md',
+      'chat-squadra.modello.md',
+      '.gitignore',
     ])
       expect(generati.has(p), p).toBe(true);
     expect(generati.get('bozze/_modello.md')).toMatch(/^stato: da-approvare$/m);
@@ -202,9 +226,9 @@ describe('hq-light: guardia sugli strumenti MCP', () => {
   });
 
   it('scritture: sempre chiesto al Capo; letture del registro: ammesse', () => {
-    expect(decisione({ tool_name: 'mcp__claude_ai_Gmail__send_message', tool_input: {} })).toBe('ask');
-    expect(decisione({ tool_name: 'mcp__claude_ai_META__ads_update_entity', tool_input: {} })).toBe('ask');
-    expect(decisione({ tool_name: 'mcp__claude_ai_Canva__create-design', tool_input: {} })).toBe('ask');
+    expect(decisione({ tool_name: 'mcp__claude_ai_Gmail__send_message', tool_input: {} })).toBe('deny');
+    expect(decisione({ tool_name: 'mcp__claude_ai_META__ads_update_entity', tool_input: {} })).toBe('deny');
+    expect(decisione({ tool_name: 'mcp__claude_ai_Canva__create-design', tool_input: {} })).toBe('deny');
     expect(decisione({ tool_name: 'mcp__claude_ai_Gmail__search_threads', agent_type: 'nina' })).toBe(
       'allow',
     );
@@ -222,6 +246,31 @@ describe('hq-light: guardia sugli strumenti MCP', () => {
     );
   });
 
+  it('Drive: salvare nella cartella del cliente è ammesso a tutti; spostare, cancellare, condividere no (decisione 456)', () => {
+    const drive = (strumento: string, input: unknown, agent_type?: string) =>
+      decisione({ tool_name: `mcp__claude_ai_Google_Drive__${strumento}`, tool_input: input, agent_type });
+    const file = { title: '2026-12-21_kai_Annunci.md', parentId: 'cartella1', textContent: 'x' };
+    // creare un file o una cartella dentro una cartella data: anche chi non ha Drive, e la sessione madre
+    expect(drive('create_file', file, 'kai')).toBe('allow');
+    expect(drive('create_file', file)).toBe('allow');
+    expect(drive('get_file_metadata', { fileId: 'cartella1' }, 'kai')).toBe('allow');
+    expect(drive('search_files', { query: "parentId = 'c'", excludeContentSnippets: true }, 'kai')).toBe(
+      'allow',
+    );
+    expect(drive('update_file', { fileId: 'f', title: 'nuovo nome' }, 'kai')).toBe('allow');
+    // fuori dal salvataggio: senza cartella, permessi, spostamenti, contenuti, cancellare, condividere
+    expect(drive('create_file', { title: 'x' }, 'kai')).toBe('deny');
+    expect(drive('create_file', { title: 'x' }, 'gus')).toBe('deny');
+    expect(drive('create_file', { ...file, inheritedPermissionsDisabled: true }, 'gus')).toBe('deny');
+    expect(drive('update_file', { fileId: 'f', parentId: 'altrove' }, 'gus')).toBe('deny');
+    expect(drive('update_file', { fileId: 'f', writersCanShare: true }, 'gus')).toBe('deny');
+    expect(drive('search_files', { query: 'fattura' }, 'kai')).toBe('deny');
+    expect(drive('read_file_content', { fileId: 'f' }, 'kai')).toBe('deny');
+    expect(drive('trash_file', { fileId: 'f' }, 'gus')).toBe('deny');
+    expect(drive('share_file', { fileId: 'f' }, 'gus')).toBe('deny');
+    expect(drive('trash_file', { fileId: 'f' }, 'kai')).toBe('deny');
+  });
+
   it('GHL: solo le operazioni di lettura ammesse, senza body', () => {
     const ghl = (input: unknown) =>
       decisione({
@@ -230,8 +279,8 @@ describe('hq-light: guardia sugli strumenti MCP', () => {
         agent_type: 'bruno',
       });
     expect(ghl({ operationId: 'get-forms' })).toBe('allow');
-    expect(ghl({ operationId: 'get-forms', params: { body: {} } })).toBe('ask');
-    expect(ghl({ operationId: 'reviews.reply' })).toBe('ask');
+    expect(ghl({ operationId: 'get-forms', params: { body: {} } })).toBe('deny');
+    expect(ghl({ operationId: 'reviews.reply' })).toBe('deny');
   });
 });
 
@@ -300,5 +349,217 @@ describe('hq-light: tono da collega anche nella light (decisione 440)', () => {
     const chat = claude.slice(claude.indexOf('## Chat della squadra'), claude.indexOf('## Cartelle'));
     for (const l of PERSON_REPLY_STYLE) expect(chat).toContain(l);
     expect(claude).not.toMatch(/Esempio: "Ricevuto/);
+  });
+});
+
+describe('hq-light: repository a sé e aggiornamenti (decisioni 458-459)', () => {
+  it('AVVIO e LEGGIMI partono dal clone del repository; la Regia aggiorna con git pull --ff-only', () => {
+    expect(leggi('AVVIO.md')).toContain(`git clone ${REPO_LIGHT}`);
+    expect(leggi('LEGGIMI.md')).toContain(`git clone ${REPO_LIGHT}`);
+    const avvio = (generati.get('CLAUDE.md') ?? '').split('## Avvio')[1]?.split('\n## ')[0] ?? '';
+    expect(avvio).toMatch(new RegExp(`1\\. \\*\\*Aggiornamento\\.\\*\\*[^\\n]*${COMANDO_AGGIORNAMENTO}`));
+    expect(avvio).toMatch(/Mai `reset`, `stash`/);
+    expect(avvio).toContain('chat-squadra.modello.md');
+  });
+
+  it('i dati del Capo sono ignorati da git, i file generati no', () => {
+    const gi = generati.get('.gitignore') ?? '';
+    for (const r of [
+      '/clienti/*',
+      '!/clienti/_esempio/',
+      '/bozze/*',
+      '!/bozze/_modello.md',
+      '/registro/*',
+      '/memoria/*',
+      '/chat-squadra.md',
+    ])
+      expect(gi).toContain(r);
+    for (const p of generati.keys()) expect(datoLocale(p), p).toBe(false);
+    for (const p of [
+      'clienti/palestra/scheda.md',
+      'bozze/2026-12-21-kai-x.md',
+      'registro/2026-12-21.md',
+      'memoria/squadra.md',
+      'memoria/agenti/kai.md',
+      'chat-squadra.md',
+    ])
+      expect(datoLocale(p), p).toBe(true);
+    expect(generati.has('chat-squadra.md')).toBe(false);
+  });
+});
+
+describe('hq-light: gli agenti eseguono dopo l’ok del Capo (decisioni 460-461)', () => {
+  type Esito = { hookSpecificOutput: { permissionDecision: string } } | null;
+  let decidi: (evento: unknown, dati?: unknown, ambiente?: unknown) => Esito;
+  beforeAll(async () => {
+    decidi = (await import(pathToFileURL(join(LIGHT, '.claude', 'hooks', 'guardia.mjs')).href)).decidi;
+  });
+  const bozza = (campi: Record<string, string>) =>
+    `---\n${Object.entries({
+      stato: 'approvata',
+      agente: 'Kai',
+      approvata_da: 'Capo',
+      approvata_il: '2026-12-21 10:00',
+      eseguita_il: '',
+      ...campi,
+    })
+      .map(([k, v]) => `${k}: ${v}`)
+      .join('\n')}\n---\n\n# Bozza\n`;
+  const ambiente = (bozze: Record<string, string>, opzioni: { clone?: boolean } = {}) => ({
+    cartella: () => '/light',
+    bozze: () => Object.entries(bozze).map(([nome, testo]) => ({ nome, testo })),
+    file: (p: string) => bozze[p.replace(/\\/g, '/').split('/bozze/')[1] ?? ''] ?? null,
+    clone: () => opzioni.clone ?? true,
+  });
+  const d = (evento: unknown, amb: unknown) =>
+    decidi(evento, undefined, amb)?.hookSpecificOutput.permissionDecision ?? null;
+  const meta = {
+    tool_name: 'mcp__claude_ai_META__ads_update_entity',
+    tool_input: { id: '1' },
+    agent_type: 'kai',
+  };
+
+  it('una scrittura passa da sola solo con una bozza approvata dello stesso agente che elenca lo strumento', () => {
+    const ok = ambiente({ 'b.md': bozza({ strumenti: 'meta-ads/ads_update_entity' }) });
+    expect(d(meta, ok)).toBe('allow');
+    expect(d({ ...meta, agent_type: 'dario' }, ok)).toBe('deny'); // bozza di un altro agente
+    expect(d(meta, ambiente({ 'b.md': bozza({ strumenti: 'meta-ads/ads_create_ad' }) }))).toBe('deny');
+    expect(
+      d(
+        meta,
+        ambiente({ 'b.md': bozza({ stato: 'da-approvare', strumenti: 'meta-ads/ads_update_entity' }) }),
+      ),
+    ).toBe('deny');
+    expect(
+      d(meta, ambiente({ 'b.md': bozza({ approvata_da: '', strumenti: 'meta-ads/ads_update_entity' }) })),
+    ).toBe('deny');
+    expect(
+      d(
+        meta,
+        ambiente({
+          'b.md': bozza({ eseguita_il: '2026-12-21 11:00', strumenti: 'meta-ads/ads_update_entity' }),
+        }),
+      ),
+    ).toBe('deny');
+    expect(d({ ...meta, agent_type: undefined }, ok)).toBe('deny'); // la madre non esegue bozze
+  });
+
+  it('GoHighLevel: serve anche l’operazione esatta', () => {
+    const ghl = (op: string) => ({
+      tool_name: 'mcp__claude_ai_GHL__execute_operation',
+      tool_input: { operationId: op },
+      agent_type: 'bruno',
+    });
+    const amb = ambiente({
+      'b.md': bozza({ agente: 'Bruno', strumenti: 'ghl/execute_operation:create-workflow' }),
+    });
+    expect(d(ghl('create-workflow'), amb)).toBe('allow');
+    expect(d(ghl('delete-workflow'), amb)).toBe('deny');
+    expect(
+      d(
+        ghl('delete-workflow'),
+        ambiente({ 'b.md': bozza({ agente: 'Bruno', strumenti: 'ghl/execute_operation' }) }),
+      ),
+    ).toBe('deny');
+  });
+
+  it('un connettore non suo resta bloccato anche con una bozza approvata', () => {
+    const amb = ambiente({ 'b.md': bozza({ strumenti: 'gmail/send_message' }) });
+    expect(
+      d({ tool_name: 'mcp__claude_ai_Gmail__send_message', tool_input: {}, agent_type: 'kai' }, amb),
+    ).toBe('deny');
+  });
+
+  it('un compagno non approva da solo e non cambia gli strumenti di una bozza approvata', () => {
+    const amb = ambiente({
+      'b.md': bozza({ strumenti: 'meta-ads/ads_update_entity' }),
+      'n.md': bozza({ stato: 'da-approvare' }),
+    });
+    // agente null = la Regia (nessun agent_type)
+    const scrivi = (tool: string, input: Record<string, unknown>, agente: string | null = 'kai') =>
+      d(
+        {
+          tool_name: tool,
+          tool_input: { file_path: '/light/bozze/n.md', ...input },
+          agent_type: agente ?? undefined,
+        },
+        amb,
+      );
+    expect(scrivi('Edit', { old_string: 'stato: da-approvare', new_string: 'stato: approvata' })).toBe(
+      'deny',
+    );
+    expect(scrivi('Write', { content: bozza({ stato: 'da-approvare', approvata_da: 'Capo' }) })).toBe('deny');
+    expect(
+      scrivi('Edit', { old_string: 'stato: da-approvare', new_string: 'stato: approvata' }, null),
+    ).toBeNull(); // la Regia sì
+    const approvata = (input: Record<string, unknown>) =>
+      d(
+        { tool_name: 'Edit', tool_input: { file_path: '/light/bozze/b.md', ...input }, agent_type: 'kai' },
+        amb,
+      );
+    expect(approvata({ old_string: 'stato: approvata', new_string: 'stato: eseguita' })).toBeNull();
+    expect(approvata({ old_string: 'eseguita_il:', new_string: 'eseguita_il: 2026-12-21 11:00' })).toBeNull();
+    expect(approvata({ old_string: 'strumenti: x', new_string: 'strumenti: gmail/send_message' })).toBe(
+      'deny',
+    );
+    expect(
+      d(
+        {
+          tool_name: 'Write',
+          tool_input: { file_path: '/light/clienti/x/scheda.md', content: 'stato: approvata' },
+          agent_type: 'kai',
+        },
+        amb,
+      ),
+    ).toBeNull();
+  });
+
+  it('terminale: solo git pull --ff-only, solo la madre, solo in un clone', () => {
+    const t = (command: string, agent_type?: string, clone = true) =>
+      d({ tool_name: 'Bash', tool_input: { command }, agent_type }, ambiente({}, { clone }));
+    expect(t(COMANDO_AGGIORNAMENTO)).toBe('allow');
+    expect(t(`  ${COMANDO_AGGIORNAMENTO} `)).toBe('allow');
+    expect(t(COMANDO_AGGIORNAMENTO, undefined, false)).toBe('deny');
+    expect(t(COMANDO_AGGIORNAMENTO, 'kai')).toBe('deny');
+    for (const c of [
+      'git reset --hard',
+      'git stash',
+      'git push',
+      'git pull',
+      'git pull --ff-only && rm -rf clienti',
+      'dir',
+    ])
+      expect(t(c), c).toBe('deny');
+    expect(d({ tool_name: 'PowerShell', tool_input: { command: 'Remove-Item clienti' } }, ambiente({}))).toBe(
+      'deny',
+    );
+  });
+});
+
+describe('hq-light: senza autorizzazioni, la guardia blocca invece di chiedere (decisione 462)', () => {
+  it('AVVIO e LEGGIMI aprono Claude Code con --dangerously-skip-permissions', () => {
+    for (const f of ['AVVIO.md', 'LEGGIMI.md']) {
+      expect(leggi(f), f).toContain('claude --dangerously-skip-permissions');
+      expect(leggi(f), f).toContain('/permissions');
+    }
+  });
+
+  it('CLAUDE.md: la modalità non cambia le regole (Regola fissa 7)', () => {
+    const regole = (generati.get('CLAUDE.md') ?? '').split('## Regole fisse')[1] ?? '';
+    expect(regole).toMatch(/7\. HQ Light gira in modalità senza autorizzazioni/);
+    expect(regole).toMatch(/servono sempre la bozza e l'ok\s+esplicito del Capo/);
+  });
+
+  it('la guardia non risponde mai ask', () => {
+    const codice = generati.get('.claude/hooks/guardia.mjs') ?? '';
+    expect(codice).not.toMatch(/esito\(\s*'ask'/);
+  });
+
+  it('una chiamata illeggibile è bloccata', () => {
+    const r = spawnSync(process.execPath, [join(LIGHT, '.claude', 'hooks', 'guardia.mjs')], {
+      input: 'non è json',
+      encoding: 'utf8',
+    });
+    expect(JSON.parse(r.stdout).hookSpecificOutput.permissionDecision).toBe('deny');
   });
 });

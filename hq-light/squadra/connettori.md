@@ -3,8 +3,11 @@
 # Connettori
 
 Dal registro della versione web (`packages/connectors/registry.json`). La guardia (`.claude/hooks/guardia.mjs`)
-lascia passare le letture conosciute, chiede il permesso al Capo per ogni scrittura e blocca un agente che usa un
-connettore che non è suo. Gli strumenti di un connettore che il registro non elenca seguono i normali permessi.
+lascia passare le letture conosciute e blocca un agente che usa un connettore che non è suo. Una scrittura passa da
+sola solo se è di un agente che ha una bozza approvata dal Capo e non ancora eseguita con quello strumento nel campo
+`strumenti:` (`connettore/strumento`; per GoHighLevel `ghl/execute_operation:<operationId>`); ogni altra scrittura è
+bloccata, anche per la Regia. Uno strumento che il registro non elenca è trattato come scrittura se il nome lo dice
+(send, publish, create, update, delete…); gli altri passano.
 
 | Connettore | Strumenti di lettura | Strumenti di scrittura | Chi lo usa |
 |---|---|---|---|
@@ -22,3 +25,7 @@ connettore che non è suo. Gli strumenti di un connettore che il registro non el
 
 Letture GoHighLevel ammesse con `execute_operation`: `get-workflow-definition`, `get-workflow-log-statistics`, `get-workflow-step-types`, `getFunnels`, `getPagesByFunnelId`, `getPagesCountByFunnelId`, `get-custom-fields`, `get-pipelines`, `get-forms`, `get-surveys`.
 Ogni altra operazione GHL è una scrittura.
+
+Google Drive: ogni agente, anche chi non ha il connettore, può salvare gli output nella cartella del cliente
+(`CLAUDE.md`, "Dove vanno gli output"). La guardia lascia passare senza chiedere: `create_file` con `parentId` (senza cambiare i permessi), `update_file` solo con `fileId`, `title`, `description`, `etag`, `get_file_metadata` e `search_files` con `excludeContentSnippets: true`. Cancellare, spostare, condividere o cambiare permessi resta
+una scrittura: passa solo con una bozza approvata dal Capo.

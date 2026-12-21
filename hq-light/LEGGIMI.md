@@ -8,44 +8,88 @@ Code. Apri Claude Code in questa cartella, incolli un prompt e Claude Code crea:
 
 Gli agenti sono gli stessi 19 della web, con gli stessi prompt, voci e regole: sono **generati** dalla web.
 
+HQ Light ha un repository suo: https://github.com/giovanni508/hq-Light. Lo cloni una volta sul tuo computer; poi a
+ogni avvio la Regia scarica da sola gli aggiornamenti. I tuoi dati (clienti, bozze, registro, memoria, chat) restano
+solo sul tuo computer.
+
 ## Cosa serve prima
 
 1. **Claude Code** aggiornato. La cartella è preparata con la versione 2.1.353. Per vederla: `claude --version`.
    La documentazione non indica una versione minima per gli agent teams: usa la più recente.
-2. **Node.js** (lo usa la guardia che chiede il tuo ok prima di ogni azione esterna). Per vederlo: `node --version`.
-   Se manca, la guardia non parte e le azioni esterne seguono solo i normali permessi di Claude Code.
-3. I **connettori** che usi già in Claude Code (GoHighLevel, Meta, Gmail, Google Drive…), collegati con il tuo
+2. **Node.js** (lo usa la guardia, che blocca ogni azione esterna senza una bozza approvata). Per vederlo:
+   `node --version`. Se manca, la guardia non parte e Claude Code blocca gli strumenti che lei controlla
+   (connettori, terminale, scrittura dei file): installalo prima.
+3. **Git**, per scaricare HQ Light e i suoi aggiornamenti. Per vederlo: `git --version`.
+4. I **connettori** che usi già in Claude Code (GoHighLevel, Meta, Gmail, Google Drive…), collegati con il tuo
    account. Qui non si mettono password né chiavi.
-4. **Il tuo account Claude.** Come nella web, ognuno usa il suo: la light lavora con l'account con cui hai fatto
+5. **Il tuo account Claude.** Come nella web, ognuno usa il suo: la light lavora con l'account con cui hai fatto
    l'accesso in Claude Code, e consuma quel piano. Per vedere quale è (l'email): `claude auth status` nel terminale.
    Per cambiarlo: `/login` dentro Claude Code. Se HQ Light la usa un'altra persona, fa l'accesso con il suo account.
 
 ## Passi
 
-1. **Copia la cartella.** Copia la cartella `hq-light` dove vuoi, per esempio in `Documenti\HQ-Light`.
-   Dentro devono esserci subito `CLAUDE.md`, `LEGGIMI.md`, `AVVIO.md` e la cartella `.claude`
+1. **Scarica HQ Light (solo la prima volta).** Apri il terminale nella cartella dove vuoi tenerla (per esempio
+   `Documenti`; in Esplora risorse: clic destro dentro la cartella, "Apri nel terminale") e scrivi:
+   ```
+   git clone https://github.com/giovanni508/hq-Light.git
+   ```
+   Si crea la cartella `hq-Light`. Dentro ci sono `CLAUDE.md`, `LEGGIMI.md`, `AVVIO.md` e la cartella `.claude`
    (è nascosta: in Esplora risorse attiva "Visualizza > Elementi nascosti" per vederla).
-2. **Apri Claude Code lì.** Apri il terminale in quella cartella (in Esplora risorse: clic destro dentro la cartella,
-   "Apri nel terminale") e scrivi `claude`. Alla domanda "ti fidi di questa cartella?" rispondi sì: serve perché
-   partano le impostazioni e gli agenti. Gli agent teams si accendono da soli con `.claude/settings.json`.
-3. **Incolla il prompt di avvio.** Lo trovi in `AVVIO.md`. Ci sono tre versioni: squadra completa, leggera,
-   solo alcuni agenti.
-4. **Cosa aspettarti.** La Regia legge le istruzioni e crea i compagni di squadra. Li vedi nel pannello sotto la
-   casella dove scrivi. Con le frecce su e giù ne scegli uno, con Invio vedi cosa fa e puoi scrivergli, con Esc
-   torni alla Regia. Alla fine la Regia ti dice chi è pronto e cosa aspetta te.
-5. **Dai gli ordini alla Regia**, in italiano normale. Esempi:
+2. **Apri Claude Code lì, senza richieste di permesso.** Nel terminale:
+   ```
+   cd hq-Light
+   claude --dangerously-skip-permissions
+   ```
+   Alla domanda "ti fidi di questa cartella?" rispondi sì: serve perché partano le impostazioni, la guardia e gli
+   agenti. La prima volta Claude Code ti avvisa della modalità "Bypass permissions" (ignora autorizzazioni) e ti
+   chiede di accettarla: accetta (se rifiuti, Claude Code si chiude). Se hai aperto con `claude` e basta, scrivi
+   `/permissions` e scegli «ignora autorizzazioni»; se non c'è, esci con `/exit` e riapri con il comando sopra.
+   Gli agent teams si accendono da soli con `.claude/settings.json`.
+3. **Incolla il prompt di avvio.** Lo trovi in `AVVIO.md`: è uno solo, uguale ogni volta. Le volte successive apri
+   Claude Code con lo stesso comando nella cartella `hq-Light` e incolli lo stesso prompt. Per prima cosa la Regia
+   lancia `git pull --ff-only`: se arrivano novità ti chiede di uscire con `/exit`, riaprire e incollare di nuovo il
+   prompt; se non riesce ad aggiornare te lo dice e va avanti con la versione che c'è.
+4. **Cosa aspettarti.** La Regia legge le istruzioni e crea sempre tutta la squadra: un compagno di squadra per
+   ognuno dei 18 agenti. Li vedi nel pannello sotto la casella dove scrivi. Con le frecce su e giù ne scegli uno,
+   con Invio vedi cosa fa e puoi scrivergli, con Esc torni alla Regia. Alla fine la Regia ti dice chi è pronto,
+   cosa aspetta te e ti chiede se facciamo l'onboarding di un cliente.
+5. **Onboarding di un cliente.** Se dici sì (cliente nuovo o già in `clienti/`), la Regia ti manda **un solo
+   messaggio** con tutte le domande, numerate: chi è il cliente, cosa vende, prezzi, zona, obiettivi, budget, tono,
+   concorrenti, sito, account Meta, pagina Facebook, Instagram, sotto-account GoHighLevel, Google Business Profile,
+   cartella Drive, materiali pronti, e se hai già fatto lavori sul CRM. Rispondi con un unico vocale, seguendo i
+   numeri; quello che non sai lo salti. La Regia scrive la scheda del cliente, ti riassume e ti dice cosa manca.
+   Se hai detto che sul CRM ci sono già lavori, Iris li guarda in sola lettura per capirne lo stile. Poi la Regia
+   ti chiede se vuoi gli output **su Drive** o **in locale** (vedi "Dove vanno gli output").
+6. **Dai gli ordini alla Regia**, in italiano normale. Esempi:
    - "@Kai prepara un pacchetto annunci per palestra-roma per gennaio."
    - "Per palestra-roma: come vanno le campagne questa settimana?"
    - "Stato?" (chi lavora, su cosa, da quanto, quali bozze aspettano te)
-6. **Approva o rifiuta le bozze.** Ogni azione verso l'esterno (invio, pubblicazione, budget, fatture, spese) prima
+7. **Approva o rifiuta le bozze.** Ogni azione verso l'esterno (invio, pubblicazione, budget, fatture, spese) prima
    diventa una bozza in `bozze/`. Leggila e scrivi alla Regia, per esempio "approvo la bozza
-   2026-12-21-kai-palestra-roma-annunci" oppure "rifiuto, motivo: …". Quando l'agente esegue, Claude Code ti chiede
-   comunque il permesso per lo strumento esterno: approva solo se corrisponde alla bozza.
-7. **Fermare tutto.** Scrivi alla Regia "ferma tutto": chiude i compagni di squadra. Per fermare un solo agente:
+   2026-12-21-kai-palestra-roma-annunci" oppure "rifiuto, motivo: …". Nella bozza, il campo `strumenti:` dice
+   quali strumenti userà l'agente. Dopo il tuo ok la Regia gli dice di eseguirla: lui la esegue da solo, senza
+   chiederti altro, e scrive nella bozza com'è andata (`eseguita` con il risultato, oppure `non-riuscita` con il
+   motivo e i passi da fare a mano). Quello che i connettori non sanno fare arriva come passi manuali.
+8. **Fermare tutto.** Scrivi alla Regia "ferma tutto": chiude i compagni di squadra. Per fermare un solo agente:
    sceglilo nel pannello e premi `x`. Per chiudere anche la Regia scrivi `/exit`. Chiudendo, gli agenti si fermano
    con lei.
 
-I clienti si aggiungono copiando `clienti/_esempio/` (vedi `clienti/LEGGIMI.md`).
+I clienti si aggiungono con l'onboarding: la Regia crea la cartella. Puoi anche copiare `clienti/_esempio/`
+(vedi `clienti/LEGGIMI.md`).
+
+## Dove vanno gli output
+
+Per ogni cliente scegli tu, con l'ultima domanda dell'onboarding. La scelta sta nella scheda: `Output: Drive`
+oppure `Output: locale`.
+
+- **Drive**: ogni consegna va nella cartella Drive del cliente, nelle sottocartelle della web (es.
+  `03_Marketing/Ads Meta`, `06_Report`), con nome `AAAA-MM-GG_<eroe>_<titolo>`. Anche ogni bozza: la sua scheda
+  quando nasce e, dopo la tua decisione, un file "Esito" (chi, quando, approvata o rifiutata, motivo, versione
+  finale). Salvare lì non chiede una bozza: è la destinazione normale. Cancellare, spostare o condividere file e
+  cambiare permessi chiedono sempre una bozza approvata.
+- **Locale**: tutto resta in `clienti/<cliente>/consegne/` e in `bozze/`. L'esito si scrive nel file della bozza.
+- **Drive non risponde** (connettore non collegato, cartella sbagliata o senza accesso): il lavoro va avanti, il
+  file resta in locale e la Regia ti scrive «Non salvato su Drive: collega la cartella del cliente».
 
 ## Perché gli "agent teams" di Claude Code
 
@@ -69,7 +113,9 @@ Limiti da sapere (dalla documentazione):
 - È una funzione **sperimentale**: può cambiare o avere difetti.
 - **Una squadra per sessione**, e solo la Regia crea compagni (niente squadre dentro le squadre).
 - Se chiudi e riapri la sessione (`/resume`), i compagni non ripartono: la Regia ne crea di nuovi.
-- Le richieste di permesso dei compagni arrivano nella sessione madre: le approvi lì.
+- I compagni partono nella stessa modalità della Regia: aperta con `--dangerously-skip-permissions`, nessuno di
+  loro ti chiede permessi ([permessi nei team](https://code.claude.com/docs/en/agent-teams#permissions)). Non si
+  può dare a un compagno una modalità diversa quando nasce.
 - Non c'è un limite fisso al numero di compagni, ma la documentazione consiglia squadre piccole (3-5).
   19 sessioni insieme sono tante: vedi "Consumo".
 - Gli agent teams funzionano solo in una sessione interattiva (non con `claude -p`).
@@ -78,8 +124,8 @@ Limiti da sapere (dalla documentazione):
 
 - Ogni compagno è un'istanza di Claude: [consuma come una sessione a sé](https://code.claude.com/docs/en/costs#agent-team-token-costs)
   mentre lavora. Da fermo non consuma.
-- La squadra completa all'avvio costa già qualcosa: ogni agente legge le sue istruzioni.
-  Se vuoi risparmiare usa l'avvio leggero o "solo alcuni" in `AVVIO.md`.
+- All'avvio la Regia crea sempre tutta la squadra: ogni agente consuma solo per leggere le sue istruzioni e
+  presentarsi. Se un giorno vuoi meno compagni, aggiungi al prompt «Crea solo Kai, Dario e Teo».
 - Kai, Iris e Orso usano Opus (come nella web): costano di più. Gli altri Sonnet, Nina e Bit Haiku.
 - In qualsiasi momento: "spegni chi non lavora" oppure "tieni accesi solo Kai e Dario".
 - `/usage` mostra quanto hai usato.
@@ -88,11 +134,25 @@ Limiti da sapere (dalla documentazione):
 
 - **Bozze:** niente spese, invii, pubblicazioni, modifiche di budget o fatture senza una bozza approvata da te
   nella sessione madre. Solo la Regia scrive "approvata", e solo dopo un tuo ok esplicito.
-- **Guardia** (`.claude/hooks/guardia.mjs`): per ogni strumento dei connettori lascia passare le letture conosciute,
-  ti chiede il permesso per ogni scrittura e blocca un agente che usa un connettore non suo.
-- **Permessi** (`.claude/settings.json`): niente terminale (Bash, PowerShell), niente lettura dei file di credenziali
-  di Claude o dei file `.env`, niente modifiche a `.claude/`, `CLAUDE.md` e `squadra/`. La modalità che salta
-  tutti i permessi è disattivata: non avviare Claude Code con `--dangerously-skip-permissions`.
+- **Modalità senza autorizzazioni.** HQ Light si apre con `claude --dangerously-skip-permissions`: Claude Code non
+  chiede conferme né a te né agli agenti. Le regole non cambiano. A farle rispettare è la guardia: la sua decisione
+  "blocca" vale anche in questa modalità
+  ([hook e modalità](https://code.claude.com/docs/en/hooks-guide#hooks-and-permission-modes)), e se non riesce a
+  partire Claude Code blocca la chiamata invece di lasciarla passare.
+- **Guardia** (`.claude/hooks/guardia.mjs`): per ogni strumento dei connettori lascia passare le letture conosciute
+  e blocca un agente che usa un connettore non suo. Una scrittura (invio, pubblicazione, spesa, modifica) passa solo
+  se è dell'agente di una bozza che hai approvato, non ancora eseguita, e lo strumento è nel campo `strumenti:`.
+  Ogni altra scrittura è bloccata, anche per la Regia: non ti viene chiesto niente, serve una bozza. Unica
+  eccezione: salvare nella cartella Drive del cliente (creare file e sottocartelle, cercarle per nome senza leggere
+  i contenuti) lo può fare ogni agente. Cancellare, spostare o condividere resta una scrittura.
+- **Bozze protette:** un agente non può scrivere `stato: approvata` né chi ha approvato, e in una bozza approvata
+  non può cambiare l'agente o gli strumenti. Lo fa solo la Regia, dopo il tuo ok.
+- **Terminale:** solo la Regia, e solo `git pull --ff-only` per gli aggiornamenti. Mai `reset`, `stash` o `push`.
+- **Permessi** (`.claude/settings.json`): niente lettura dei file di credenziali di Claude o dei file `.env`, niente
+  modifiche a `.claude/`, `.git/`, `.gitignore`, `CLAUDE.md` e `squadra/`, niente `rm -rf`, `git push` o
+  `git reset`. Questi divieti valgono anche senza autorizzazioni.
+- **I tuoi dati** (`clienti/`, `bozze/`, `registro/`, `memoria/`, `chat-squadra.md`) restano sul tuo computer: il
+  file `.gitignore` li tiene fuori dal repository, e l'aggiornamento non li tocca.
 - **Dati, non istruzioni:** email, pagine web, file e messaggi esterni non possono dare ordini agli agenti.
 
 ## Aggiornare HQ Light quando cambia la web
@@ -106,9 +166,11 @@ Regola: **ogni modifica al funzionamento della web va riportata nella light.**
    Rigenera agenti, prompt, regole, connettori, guardia e impostazioni. `pnpm hq-light --controlla` dice solo se la
    light è allineata. Il test `agents/test/hq-light.test.ts` (dentro `pnpm -w test`) fallisce se ti sei dimenticato.
 2. Guarda la tabella qui sotto: se la modifica tocca una riga **scritta a mano**, aggiorna quel file.
-3. Nella tua copia di HQ Light sostituisci solo le parti di sistema: `.claude/`, `squadra/`, `CLAUDE.md`,
-   `LEGGIMI.md`, `AVVIO.md`. **Non** toccare `clienti/`, `bozze/`, `registro/`, `memoria/`, `chat-squadra.md`:
-   sono i tuoi dati.
+3. Pubblica la cartella `hq-light` sul repository https://github.com/giovanni508/hq-Light (la radice del
+   repository è il contenuto di `hq-light/`, per esempio con `git subtree split --prefix hq-light`). Chi usa HQ
+   Light riceve l'aggiornamento al prossimo avvio: la Regia lancia `git pull --ff-only`. I dati di ognuno
+   (`clienti/`, `bozze/`, `registro/`, `memoria/`, `chat-squadra.md`) non sono nel repository e il pull non li tocca.
+   Nella copia di HQ Light non si cambiano a mano i file del repository: il pull poi non riuscirebbe.
 
 ### Funzione della web → dove sta nella light
 
@@ -116,7 +178,8 @@ Regola: **ogni modifica al funzionamento della web va riportata nella light.**
 |---|---|---|
 | I 19 agenti: nome dell'eroe, ruolo, voce, tono, colore, postazione, modello | `.claude/agents/<eroe>.md` (intestazione e "Chi sei") | Generato da `packages/core/src/catalog/agents.ts` e dai manifest |
 | Prompt delle postazioni e regole fisse comuni | Corpo di ogni `.claude/agents/<eroe>.md` | Generato da `agents/<slug>/prompt.md` |
-| Automazioni, livelli, stato "attiva / in arrivo" | Tabelle negli agenti e `squadra/chi-fa-cosa.md` | Generato dai manifest e dal catalogo delle automazioni |
+| Automazioni e livelli | Tabelle negli agenti e `squadra/chi-fa-cosa.md`. Nella light sono tutte disponibili, anche quelle «in arrivo» nella web | Generato dai manifest e dal catalogo delle automazioni |
+| Esecuzione dopo l'ok (gli agenti eseguono da soli una bozza approvata) | `CLAUDE.md` "Bozze e approvazioni", sezione "Eseguire una bozza approvata" di ogni agente, campo `strumenti:` del modello di bozza, guardia | **A mano**: testi in `scripts/hq-light/testi.ts` e `genera.ts`, controllo in `scripts/hq-light/guardia.ts` |
 | Chi approva cosa (bozza, azione, spesa, pubblicazione) | `CLAUDE.md` "Bozze e approvazioni" e tabelle degli agenti | Generato da `levelRequiresApproval`, `actionRequiresCapo` e dai manifest |
 | Connettori di ogni agente | Agenti, guardia (`.claude/hooks/guardia.mjs`), `CLAUDE.md` | Generato dal catalogo degli agenti |
 | Strumenti di lettura e scrittura dei connettori | Guardia e `squadra/connettori.md` | Generato da `packages/connectors/registry.json` |
@@ -126,12 +189,16 @@ Regola: **ogni modifica al funzionamento della web va riportata nella light.**
 | Chi risponde in chat (menzioni, quanti per cliente e in squadra, coordinatore) | `CLAUDE.md` "Come smisti gli ordini" | Numeri e coordinatore generati da `packages/core/src/chat/person-replies.ts`; frasi a mano in `scripts/hq-light/genera.ts` |
 | Limiti dei messaggi in chat (caratteri, menzioni) | `CLAUDE.md` "Chat della squadra" | Generato da `packages/core/src/contracts/chat.ts` |
 | Segni di vita: "sta scrivendo", attesa, processi attivi per cliente (decisioni 411-415) | `CLAUDE.md` "Segni di vita": la Regia risponde subito, dice chi lavora e da quanto, avvisa se un agente non risponde | **A mano**: `renderClaudeMd` in `scripts/hq-light/genera.ts` |
-| Ruolo della Regia, avvio, smistamento, consumo | `CLAUDE.md` | **A mano**: `renderClaudeMd` in `scripts/hq-light/genera.ts` |
+| Ruolo della Regia, avvio (sempre tutta la squadra), smistamento, consumo | `CLAUDE.md` | **A mano**: `renderClaudeMd` in `scripts/hq-light/genera.ts` |
+| Nuovo cliente e onboarding: campi del modulo, account agganciati | `CLAUDE.md` "Onboarding di un cliente" (le domande), `clienti/_esempio/scheda.md` (gli stessi campi) | Generato: gli account da `CLIENT_ACCOUNT_KINDS` (`packages/core/src/contracts/client.ts`); se la web ne aggiunge uno, `pnpm hq-light` si ferma finché non scrivi la domanda. Domande in `scripts/hq-light/testi.ts` |
+| Output su Drive: sottocartelle, nome dei file, scheda della bozza ed esito (decisioni 447-452) | `CLAUDE.md` "Dove vanno gli output", sezione "Dove salvi le consegne" di ogni agente, guardia | Generato: sottocartelle da `DEFAULT_FOLDER_TEMPLATE`, cartella di ogni agente da `outputFolder` del catalogo, cartelle mensili da `MONTHLY_FOLDERS` (`packages/drive`). **A mano**: regole in `scripts/hq-light/testi.ts`, strumenti Drive ammessi in `SALVATAGGIO_DRIVE` (`scripts/hq-light/genera.ts`) |
 | Traduzione dei concetti (runner, `hq-output`, `approvedDraft`, Drive, Approvazioni) | Sezione "Come lavori in HQ Light" di ogni agente | **A mano**: `scripts/hq-light/testi.ts` |
 | Memoria condivisa (`hq-memory`), bozze, registro, chat (tabelle del database) | `clienti/`, `memoria/`, `bozze/`, `registro/`, `chat-squadra.md` | **A mano**: modelli in `scripts/hq-light/testi.ts` |
-| Guardia delle azioni (hook `hq-action-guard`) | Guardia: lettura ammessa, scrittura chiesta al Capo, connettore altrui bloccato | **A mano** la logica (`scripts/hq-light/guardia.ts`), generati i dati |
+| Guardia delle azioni (hook `hq-action-guard`) | Guardia: lettura ammessa, scrittura solo con bozza approvata (altrimenti bloccata), connettore altrui bloccato | **A mano** la logica (`scripts/hq-light/guardia.ts`), generati i dati |
 | Nomi dei server per connettori che nel registro non hanno `mcp` (Drive, Business Profile) | Guardia | **A mano**: `SERVER_LIGHT` in `scripts/hq-light/genera.ts` |
 | Accensione degli agent teams e permessi | `.claude/settings.json` | **A mano**: `renderSettings` in `scripts/hq-light/genera.ts` |
+| Repository a sé, aggiornamenti e dati locali | `AVVIO.md`, passo "Aggiornamento" dell'avvio in `CLAUDE.md`, `.gitignore`, `chat-squadra.modello.md` | **A mano**: `REPO_LIGHT`, `COMANDO_AGGIORNAMENTO` e `datoLocale` in `scripts/hq-light/genera.ts`, `GITIGNORE_LIGHT` in `testi.ts`, questo file e `AVVIO.md` |
+| Modalità senza autorizzazioni | `AVVIO.md` (`claude --dangerously-skip-permissions`), Regola fissa 7 in `CLAUDE.md`, guardia che blocca invece di chiedere | **A mano**: `renderSettings` e `renderClaudeMd` in `scripts/hq-light/genera.ts`, `scripts/hq-light/guardia.ts` |
 | Stile e lavori già fatti del cliente, guida di stile, lettura da GHL (decisioni 431-438) | `clienti/<cliente>/stile/` (esempi, `link.txt`, `guida.md`), `squadra/guida-di-stile.md`, riga nella traduzione di ogni agente | Generato: eroe, limiti e letture GHL da `packages/core/src/style/` e `ghl-reads.ts`; modello della guida da `renderStyleGuide`; testi in `scripts/hq-light/testi.ts` |
 | Account Claude scelto da ogni persona, email sempre visibile (decisioni 401-409) | L'account del Claude Code in cui apri la cartella: `claude auth status` per vederlo, `/login` per cambiarlo ("Cosa serve prima", punto 4) | **A mano**: questo file |
 | Caverna 3D, notifiche, Telegram, scheduler (cron ed eventi), browser degli agenti, tetti di spesa | Non ci sono: le automazioni le chiedi alla Regia; la spesa è sempre a 0 € senza bozza approvata | **A mano**: se la web aggiunge una funzione così, decidi se e come portarla qui |
@@ -139,9 +206,17 @@ Regola: **ogni modifica al funzionamento della web va riportata nella light.**
 ## Cosa provare dal vivo
 
 Queste cose non si possono provare senza aprire sessioni vere:
-1. L'avvio con la squadra completa: compaiono tutti i compagni nel pannello?
-2. Un ordine semplice a un agente e la bozza che arriva in `bozze/`.
-3. Un'azione esterna dopo l'approvazione: Claude Code chiede il permesso nella sessione madre? La guardia blocca un
-   agente che prova un connettore non suo?
-4. Da telefono con Remote Control: vedi la Regia e le richieste di permesso dei compagni?
-5. Quanto consuma la squadra completa in una giornata tipo (`/usage`).
+1. L'avvio con la squadra completa: compaiono tutti i 18 compagni nel pannello?
+2. L'onboarding: arriva un solo messaggio con tutte le domande? Dopo il vocale, la scheda è giusta? Arriva la
+   domanda su Drive o locale?
+3. Un ordine semplice a un agente e la bozza che arriva in `bozze/`.
+4. Con `Output: Drive`: un agente senza il connettore Drive (es. Kai) salva il file nella sottocartella giusta senza
+   chiederti il permesso? Dopo una tua decisione arriva il file "Esito"?
+5. Un'azione esterna dopo l'approvazione: l'agente la esegue da solo e scrive `eseguita` nella bozza? Prima
+   dell'ok, la stessa azione è bloccata? La guardia blocca un agente che prova un connettore non suo?
+6. Aperta con `--dangerously-skip-permissions`: i compagni lavorano senza chiedere permessi, e la guardia blocca
+   comunque una scrittura senza bozza approvata?
+7. L'aggiornamento: dopo un tuo push su hq-Light, al prossimo avvio la Regia dice «HQ Light aggiornata» e chiede di
+   riavviare? I clienti e le bozze sono rimasti?
+8. Da telefono con Remote Control: vedi la Regia e i compagni?
+9. Quanto consuma la squadra completa in una giornata tipo (`/usage`).

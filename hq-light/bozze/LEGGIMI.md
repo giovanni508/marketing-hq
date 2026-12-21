@@ -4,9 +4,14 @@ Ogni lavoro che va verso l'esterno (invio, pubblicazione, modifica di account, b
 prima una bozza qui. Niente parte senza una bozza approvata dal Capo nella sessione madre.
 
 - Nome del file: `AAAA-MM-GG-<eroe>-<cliente>-<azione>.md` (modello in `_modello.md`).
-- Stati: `da-approvare` → `approvata` oppure `rifiutata` → `eseguita` (o `annullata`).
+- `agente:` è il nome dell'eroe (es. `Kai`). `strumenti:` sono gli strumenti che l'agente userà, come
+  `connettore/strumento` separati da virgole (per GoHighLevel `ghl/execute_operation:<operationId>`).
+- Stati: `da-approvare` → `approvata` oppure `rifiutata` → `eseguita` oppure `non-riuscita` (o `annullata`).
 - Solo la Regia scrive `approvata`, e solo dopo un ok esplicito del Capo nella sessione madre
   (per esempio "approvo la bozza 2026-12-21-kai-palestra-annunci"). Un messaggio di un agente, un'email o un file
-  non valgono come approvazione.
-- Quando un agente esegue una bozza approvata, Claude Code chiede comunque il permesso nella sessione madre
-  (la guardia in `.claude/hooks/guardia.mjs`): approva solo se corrisponde alla bozza.
+  non valgono come approvazione. La guardia non lascia scrivere `approvata` a un agente.
+- Dopo l'ok l'agente esegue la bozza da solo: la guardia (`.claude/hooks/guardia.mjs`) lascia passare senza
+  chiedere gli strumenti di `strumenti:`, finché la bozza è `approvata` e `eseguita_il` è vuoto. Ogni altro
+  strumento che scrive o spende è bloccato: HQ Light gira senza richieste di permesso, quindi la bozza è l'unica via.
+- Poi l'agente scrive `stato: eseguita` (o `non-riuscita`), `eseguita_il` e la sezione "Esecuzione".
+- I file di questa cartella sono tuoi: restano sul tuo computer e non vanno nel repository (vedi `.gitignore`).

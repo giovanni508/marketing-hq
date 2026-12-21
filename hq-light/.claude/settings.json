@@ -5,10 +5,10 @@
   },
   "permissions": {
     "defaultMode": "acceptEdits",
-    "disableBypassPermissionsMode": "disable",
+    "allow": [
+      "Bash(git pull --ff-only)"
+    ],
     "deny": [
-      "Bash",
-      "PowerShell",
       "NotebookEdit",
       "Read(~/.claude/**)",
       "Read(~/.claude.json)",
@@ -17,14 +17,21 @@
       "Read(**/.env.*)",
       "Read(**/.credentials.json)",
       "Edit(./.claude/**)",
+      "Edit(./.git/**)",
+      "Edit(./.gitignore)",
       "Edit(./CLAUDE.md)",
-      "Edit(./squadra/**)"
+      "Edit(./squadra/**)",
+      "Bash(rm -rf *)",
+      "Bash(rm -fr *)",
+      "Bash(git push *)",
+      "Bash(git reset *)",
+      "PowerShell(Remove-Item *)"
     ]
   },
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "mcp__.*",
+        "matcher": "mcp__.*|Bash|PowerShell|Write|Edit|MultiEdit",
         "hooks": [
           {
             "type": "command",
@@ -32,7 +39,8 @@
             "args": [
               "${CLAUDE_PROJECT_DIR}/.claude/hooks/guardia.mjs"
             ],
-            "timeout": 15
+            "timeout": 15,
+            "onFailure": "block"
           }
         ]
       }

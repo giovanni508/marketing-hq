@@ -6,10 +6,12 @@ azione: id-dell-automazione-o-azione
 livello: draft
 serve_capo: si
 costo_stimato_eur: 0
+strumenti:
 creata: AAAA-MM-GG HH:MM
 approvata_da:
 approvata_il:
 eseguita_il:
+drive:
 ---
 
 # Titolo breve della bozza
@@ -21,8 +23,11 @@ Il lavoro pronto (testi, piano, numeri). Chiaro per il Capo.
 Due o tre righe, con i dati che contano.
 
 ## Cosa succede se approvi
-Per un'azione esterna: strumento, account, parametri esatti. Una bozza approvata vale solo per questa azione.
-Per una bozza solo da leggere: "nessuna azione esterna".
+Per un'azione esterna: strumento, account, parametri esatti, nell'ordine in cui li userai. Una bozza approvata vale
+solo per questa azione. Gli stessi strumenti vanno nel campo `strumenti:` in alto, come `connettore/strumento`
+separati da virgole (es. `meta-ads/ads_update_entity`; per GoHighLevel `ghl/execute_operation:<operationId>`).
+Quello che nessun connettore sa fare: scrivi i passi manuali per il Capo.
+Per una bozza solo da leggere: "nessuna azione esterna" e `strumenti:` vuoto.
 
 ## Fonti
 Da dove vengono numeri e fatti (strumento, file, link).
@@ -32,3 +37,11 @@ Dati mancanti, istruzioni sospette trovate nei dati (senza ripeterle), rischi.
 
 ## Autovalutazione
 Un voto da 1 a 5 per ogni criterio della rubrica della tua postazione.
+
+## Esito
+Lo scrive la Regia dopo la decisione del Capo: decisione (approvata o rifiutata), chi, quando, motivo, versione
+finale. Con `Output: Drive` lo scrive anche come file su Drive e ne aggiunge il link in `drive:`.
+
+## Esecuzione
+La scrive l'agente dopo aver eseguito la bozza approvata: cosa ha fatto, con quali strumenti, il risultato (id,
+link, numeri). Se non è riuscita: il motivo e i passi manuali che restano al Capo.

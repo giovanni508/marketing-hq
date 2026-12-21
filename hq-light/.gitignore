@@ -1,0 +1,33 @@
+# HQ Light: i tuoi dati restano sul tuo computer (decisione 459).
+# Non vanno nel repository e l'aggiornamento (git pull) non li tocca mai.
+# Restano nel repository solo i LEGGIMI, i modelli e la cartella _esempio.
+
+# Clienti: schede, memorie, consegne, stile
+/clienti/*
+!/clienti/LEGGIMI.md
+!/clienti/_esempio/
+
+# Bozze
+/bozze/*
+!/bozze/LEGGIMI.md
+!/bozze/_modello.md
+
+# Registro
+/registro/*
+!/registro/LEGGIMI.md
+
+# Memoria di settore, di squadra e degli agenti
+/memoria/*
+!/memoria/LEGGIMI.md
+!/memoria/settori/
+/memoria/settori/*
+!/memoria/settori/.gitkeep
+!/memoria/agenti/
+/memoria/agenti/*
+!/memoria/agenti/.gitkeep
+
+# Chat della squadra (la Regia la crea da chat-squadra.modello.md)
+/chat-squadra.md
+
+# Permessi scelti da te in Claude Code ("non chiedere più")
+/.claude/settings.local.json
