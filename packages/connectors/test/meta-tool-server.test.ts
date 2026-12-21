@@ -3,11 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { findServerFor, getConnector, mcpToolPolicies, parseMcpList } from '../src/index.ts';
 
 /**
- * Gli strumenti `meta_ads_*` sono serviti dal server "claude.ai Higgsfield" (docs/CONNETTORI.md §1.1), che la voce
- * `meta-ads` del registro non elenca tra i suoi server: `toolServerNames` li fa contare per i nomi degli strumenti
- * senza cambiare le spie.
+ * Decisione 481: Meta passa dal connettore ufficiale (`ads_*`). Gli strumenti `meta_ads_*` del server "claude.ai
+ * Higgsfield" non sono più del connettore `meta-ads`: stanno tra le scritture di `higgsfield`, sempre negate.
  */
-describe('meta-ads: strumenti serviti dal server Higgsfield', () => {
+describe('meta-ads: connettore ufficiale separato da Higgsfield', () => {
   const policies = mcpToolPolicies();
   const manifest = {
     requires: { mcp: ['meta-ads'], optionalMcp: [] },
@@ -17,45 +16,44 @@ describe('meta-ads: strumenti serviti dal server Higgsfield', () => {
     id: 'pausa-annunci',
     level: 'action',
     connector: 'meta-ads',
-    mcpTool: 'meta_ads_write',
+    mcpTool: 'ads_update_entity',
   } as unknown as ActionSpec;
 
-  it('le letture Meta sono concesse anche sul server Higgsfield; le altre sue funzioni (spese) no', () => {
+  it('le letture Meta sono quelle ufficiali; meta_ads_* di Higgsfield mai concessi; ads_get_ad_accounts mai nelle run', () => {
     const t = toolsForRun(manifest, policies, {});
-    expect(t.allowed).toEqual(
-      expect.arrayContaining([
-        'mcp__meta-ads__meta_ads_read',
-        'mcp__claude_ai_Higgsfield__meta_ads_read',
-        'mcp__claude_ai_Higgsfield__meta_ads_tools',
-      ]),
-    );
-    expect(t.allowed.some((n) => n.includes('Higgsfield') && /generate_|publish_/.test(n))).toBe(false);
+    expect(t.allowed).toContain('mcp__meta-ads__ads_get_ad_entities');
+    expect(t.allowed.some((n) => /meta_ads_(read|tools|write)$/.test(n))).toBe(false);
+    expect(t.allowed.some((n) => n.endsWith('__ads_get_ad_accounts'))).toBe(false);
     expect(t.disallowed).toEqual(
       expect.arrayContaining([
         'mcp__claude_ai_Higgsfield__meta_ads_write',
+        'mcp__claude_ai_Higgsfield__meta_ads_read',
         'mcp__claude_ai_Higgsfield__generate_video',
       ]),
     );
   });
 
-  it('con la bozza approvata la scrittura Meta passa sul server Higgsfield (solo dalla guardia); le spese restano negate', () => {
+  it('con la bozza approvata passa solo lo strumento ufficiale della bozza (dalla guardia); le spese restano negate', () => {
     const t = toolsForRun(manifest, policies, {
       approvedAction: action,
-      realServerNames: ['claude.ai Higgsfield'],
+      realServerNames: ['claude.ai META'],
     });
-    expect(t.writeToolNames).toEqual(
-      expect.arrayContaining(['mcp__meta-ads__meta_ads_write', 'mcp__claude_ai_Higgsfield__meta_ads_write']),
-    );
-    expect(t.disallowed).not.toContain('mcp__claude_ai_Higgsfield__meta_ads_write');
-    // le altre scritture e le spese dello stesso server restano negate; meta_ads_connect (login) pure
+    expect(t.writeTool).toBe('ads_update_entity');
+    expect(t.writeToolNames).toContain('mcp__meta-ads__ads_update_entity');
+    expect(t.allowed).not.toContain('mcp__meta-ads__ads_update_entity');
     expect(t.disallowed).toEqual(
       expect.arrayContaining([
-        'mcp__claude_ai_Higgsfield__generate_video',
-        'mcp__claude_ai_Higgsfield__meta_ads_connect',
-        'mcp__claude_ai_Higgsfield__publish_project',
+        'mcp__meta-ads__ads_activate_entity',
+        'mcp__claude_ai_Higgsfield__meta_ads_write',
       ]),
     );
-    expect(t.allowed).not.toContain('mcp__claude_ai_Higgsfield__meta_ads_write');
+  });
+
+  it('il vecchio strumento di Higgsfield non è una scrittura del connettore Meta', () => {
+    const t = toolsForRun(manifest, policies, {
+      approvedAction: { ...action, mcpTool: 'meta_ads_write' } as ActionSpec,
+    });
+    expect(t.writeTool ?? null).toBeNull();
   });
 
   it('le spie non cambiano: il server Higgsfield non è un collegamento "Meta Ads"', () => {

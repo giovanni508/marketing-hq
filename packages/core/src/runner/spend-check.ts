@@ -62,6 +62,12 @@ export function budgetRebalanceIssues(payload: JsonValue): string[] {
   const issues: string[] = [];
   const changes = arr(payload.modifiche);
   let net = 0;
+  // variazione massima del cliente (opzione variazione_budget_max_percentuale, default 20), mai oltre ±50%
+  const clientMax = num(payload.variazione_max_percentuale);
+  const maxPercent =
+    clientMax != null ? Math.min(clientMax, MAX_BUDGET_CHANGE_PERCENT) : MAX_BUDGET_CHANGE_PERCENT;
+  const executable = isObj(payload.browser);
+  let increased = false;
   for (const [i, raw] of changes.entries()) {
     const at = `modifica ${i + 1}${isObj(raw) && str(raw.nome) ? ` ("${str(raw.nome)}")` : ''}`;
     if (!isObj(raw)) {
@@ -83,10 +89,14 @@ export function budgetRebalanceIssues(payload: JsonValue): string[] {
       continue;
     }
     const real = ((after - before) / before) * 100;
-    if (Math.abs(real) > MAX_BUDGET_CHANGE_PERCENT + 1e-9)
+    if (Math.abs(real) > maxPercent + 1e-9)
       issues.push(
-        `${at}: la variazione reale da ${fmt(before)} € a ${fmt(after)} € è ${fmt(real)}%, oltre il limite di ±${MAX_BUDGET_CHANGE_PERCENT}%`,
+        `${at}: la variazione reale da ${fmt(before)} € a ${fmt(after)} € è ${fmt(real)}%, oltre il limite di ±${fmt(maxPercent)}%`,
       );
+    // prima le riduzioni, poi gli aumenti: una run interrotta a metà ha solo abbassato la spesa (decisione 483)
+    if (after > before) increased = true;
+    else if (after < before && increased && executable)
+      issues.push(`${at}: le riduzioni vanno prima degli aumenti (questa riduzione viene dopo un aumento)`);
     if (Math.abs(real - declared) > PERCENT_TOLERANCE + 1e-9)
       issues.push(
         `${at}: variazione_percentuale dichiarata ${fmt(declared)}% ma da ${fmt(before)} € a ${fmt(after)} € è ${fmt(real)}% (ricalcolata in codice)`,
@@ -98,6 +108,58 @@ export function budgetRebalanceIssues(payload: JsonValue): string[] {
     issues.push(
       `variazione_netta_giornaliera_eur dichiarata ${fmt(declaredNet)} € ma la somma delle modifiche è ${fmt(net)} € (ricalcolata in codice)`,
     );
+  if (executable) issues.push(...rebalancePlanIssues(payload, changes));
+  else if (arr(payload.istruzioni_operatore).length === 0)
+    issues.push('senza piano del browser servono le istruzioni per l’operatore (istruzioni_operatore)');
+  return issues;
+}
+
+/** Importo scritto nel piano ("24,00", "24.00", "24"): numero, o null. */
+function parseEuro(v: unknown): number | null {
+  if (typeof v !== 'string') return null;
+  const t = v.trim().replace(/\s|€/g, '');
+  if (!/^[0-9]{1,6}([.,][0-9]{1,2})?$/.test(t)) return null;
+  return Number(t.replace(',', '.'));
+}
+
+/**
+ * Ribilanciamento eseguibile nel browser (decisioni 482-483): account e valuta dichiarati, variazione massima del
+ * cliente, e un passo `fill` per modifica, nello stesso ordine, con il nuovo importo in euro e il valore attuale atteso
+ * sulla pagina: così il piano cambia esattamente gli importi che il Capo approva, e si ferma se qualcuno li ha cambiati.
+ */
+function rebalancePlanIssues(payload: Record<string, unknown>, changes: unknown[]): string[] {
+  const issues: string[] = [];
+  if (typeof payload.adAccountId !== 'string' || !/^act_[A-Za-z0-9_]{3,40}$/.test(payload.adAccountId))
+    issues.push('piano del browser: serve adAccountId (act_…) dell’ad account del cliente');
+  if (payload.valuta !== 'EUR') issues.push('piano del browser: si esegue solo con valuta "EUR" dichiarata');
+  if (num(payload.variazione_max_percentuale) == null)
+    issues.push('piano del browser: serve variazione_max_percentuale (opzione del cliente, default 20)');
+  const plan = isObj(payload.browser) ? payload.browser : {};
+  const fills = arr(plan.steps).filter((x) => isObj(x) && x.kind === 'fill') as Array<
+    Record<string, unknown>
+  >;
+  if (fills.length !== changes.length) {
+    issues.push(
+      `piano del browser: ${fills.length} passi "fill" per ${changes.length} modifiche (ne serve uno per modifica, nello stesso ordine)`,
+    );
+    return issues;
+  }
+  for (const [i, raw] of changes.entries()) {
+    if (!isObj(raw)) continue;
+    const fill = fills[i] as Record<string, unknown>;
+    const after = num(raw.dopo_eur);
+    const before = num(raw.prima_eur);
+    const written = parseEuro(fill.value);
+    if (after == null || written == null || Math.abs(written - after) > MONEY_TOLERANCE + 1e-9)
+      issues.push(
+        `piano del browser, modifica ${i + 1}: il passo "fill" scrive ${String(fill.value)} ma dopo_eur è ${after == null ? '?' : fmt(after)} €`,
+      );
+    const seen = isObj(fill.expect) ? parseEuro(fill.expect.textIncludes) : null;
+    if (before != null && (seen == null || Math.abs(seen - before) > MONEY_TOLERANCE + 1e-9))
+      issues.push(
+        `piano del browser, modifica ${i + 1}: expect.textIncludes del passo "fill" deve essere il budget attuale (${fmt(before)})`,
+      );
+  }
   return issues;
 }
 
@@ -276,6 +338,54 @@ export function spendQuantity(
   };
 }
 
+/** Domini Meta dei piani del browser (Gestione inserzioni, Meta Business Suite). */
+const META_BROWSER_DOMAINS = ['adsmanager.facebook.com', 'business.facebook.com'];
+/** Elementi che accendono la spesa: mai in un piano del browser su Meta (decisione 484). */
+const META_ACTIVATION =
+  /(\battiv|riattiv|\bactivat|\bturn on\b|\baccend|boost|metti in evidenza|in evidenza|promuov|sponsorizz|aumenta (il )?budget)/i;
+
+/**
+ * Piani del browser su Meta (decisione 484): nessun passo clicca, sceglie o scrive su un elemento che attiva una
+ * campagna, un gruppo o un annuncio, o che promuove un post; attivare è una spesa e resta del Capo, a mano. La
+ * campagna di Tony nasce in pausa: l'effetto lo dice, e un passo imposta lo stato "In pausa" o spegne l'interruttore.
+ */
+export function metaBrowserPlanIssues(actionId: string, payload: JsonValue): string[] {
+  if (!isObj(payload) || !isObj(payload.browser)) return [];
+  const plan = payload.browser;
+  if (typeof plan.domain !== 'string' || !META_BROWSER_DOMAINS.includes(plan.domain)) return [];
+  const issues: string[] = [];
+  const steps = (Array.isArray(plan.steps) ? (plan.steps as unknown[]) : []).filter(isObj);
+  for (const [i, s] of steps.entries()) {
+    const text = `${typeof s.target === 'string' ? s.target : ''} ${typeof s.value === 'string' && s.kind !== 'fill' ? s.value : ''}`;
+    if (s.kind !== 'open' && s.kind !== 'fill' && META_ACTIVATION.test(text))
+      issues.push(
+        `passo ${i + 1} del browser: «${text.trim()}» attiva o promuove: è una spesa, la fa solo il Capo a mano`,
+      );
+  }
+  const fills = steps.filter((s) => s.kind === 'fill').map((s) => s.value);
+  if (actionId === 'pubblica-post') {
+    // Facebook passa dal job di pubblicazione (decisione 73): il piano del browser è solo per Instagram
+    if (payload.channel !== 'instagram')
+      issues.push('piano del browser: solo per Instagram; Facebook si pubblica dal job di pubblicazione');
+    if (!fills.includes(payload.caption))
+      issues.push('piano del browser: la caption scritta deve essere identica a quella approvata');
+  }
+  if (actionId === 'rispondi-commento' && !fills.includes(payload.risposta))
+    issues.push('piano del browser: la risposta scritta deve essere identica a quella approvata');
+  if (actionId === 'modera-commento' && payload.azione !== 'elimina')
+    for (const [i, s] of steps.entries())
+      if (s.kind !== 'open' && /elimin|delete|cancell/i.test(`${s.target ?? ''}`))
+        issues.push(`passo ${i + 1} del browser: la bozza dice "nascondi", il piano elimina`);
+  if (actionId === 'caricamento-campagna-pausa') {
+    const effect = typeof plan.effect === 'string' ? plan.effect : '';
+    if (!/pausa/i.test(effect))
+      issues.push('piano del browser: l\u2019effetto deve dire che tutto nasce in pausa');
+    if (!steps.some((s) => /pausa|paused|disattivat|spent/i.test(`${s.target ?? ''} ${s.value ?? ''}`)))
+      issues.push('piano del browser: manca il passo che lascia campagna, gruppi e annunci in pausa');
+  }
+  return issues;
+}
+
 /** Azioni con controlli sul contenuto (per i test e la documentazione). */
 export const SEMANTIC_ACTIONS = ['ribilanciamento-budget', ...Object.keys(EXTRACTORS)] as const;
 
@@ -288,7 +398,7 @@ export function checkDraftSemantics(
   payload: JsonValue,
   opts: DraftSemanticsOptions,
 ): DraftSemantics {
-  const issues: string[] = [];
+  const issues: string[] = metaBrowserPlanIssues(action.id, payload);
   if (action.id === 'ribilanciamento-budget') {
     issues.push(...budgetRebalanceIssues(payload));
     return { issues, costEur: null, costUnknown: false };

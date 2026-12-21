@@ -467,6 +467,12 @@ export interface DraftRepository {
     options?: { idempotent?: boolean },
   ): Promise<Draft | null>;
   /**
+   * Esecuzione dopo l'ok (RPC `enqueue_draft_execution`, contratti 1.11, decisione 477): un job `agent_run` con
+   * `approvedDraftId` per una bozza approvata con `mcp` o `browser`, una volta sola (chiave `execute:<id>`), solo da chi
+   * può approvarla. Restituisce l'id del job (lo stesso se c'era già). Assente negli store senza database.
+   */
+  enqueueExecution?(draftId: Id, capabilities: readonly string[]): Promise<Id>;
+  /**
    * Esito dell'esecuzione presa in carico (RPC `complete_draft_execution`). `attempt` è `executionAttempts`
    * della bozza restituita da `claimExecution`: si chiude solo la propria presa in carico (un tentativo in
    * ritardo, dopo che un altro ha ripreso la bozza, è rifiutato).

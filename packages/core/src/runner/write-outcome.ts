@@ -37,7 +37,10 @@ export function assessWrite(input: {
   log: readonly GuardLogEntry[];
   verdicts: ReadonlyMap<string, ToolResultVerdict>;
   idempotent: boolean;
+  /** Chiamate approvate della bozza (decisione 478): con più di una vale `assessWrites`. Default 1. */
+  expected?: number;
 }): WriteAssessment {
+  if ((input.expected ?? 1) > 1) return assessWrites({ ...input, expected: input.expected ?? 1 });
   const authorized = input.log.filter(
     (e) => e.event === 'pre_tool_use' && e.decision === 'allow' && e.kind === 'write' && e.toolUseId,
   );
@@ -128,5 +131,50 @@ export function assessBrowserPlan(input: {
     proven: false,
     unverified: false,
     note: `non eseguita: nessun passo con effetti (${progress})`,
+  };
+}
+
+/**
+ * Esito di una bozza con più chiamate approvate, in ordine (decisione 478): provata solo se TUTTE sono state
+ * autorizzate, sono riuscite e sono state eseguite identiche. Se una parte è avvenuta (o ha un esito ignoto) e il
+ * resto no, la bozza è "da verificare": un nuovo tentativo ripeterebbe le prime. Se la prima è stata rifiutata in modo
+ * certo e nessun'altra è partita, non è stata eseguita e si può ritentare.
+ */
+export function assessWrites(input: {
+  log: readonly GuardLogEntry[];
+  verdicts: ReadonlyMap<string, ToolResultVerdict>;
+  idempotent: boolean;
+  expected: number;
+}): WriteAssessment {
+  const authorized = input.log.filter(
+    (e) => e.event === 'pre_tool_use' && e.decision === 'allow' && e.kind === 'write' && e.toolUseId,
+  );
+  const first = authorized[0]?.toolUseId ?? null;
+  if (!first) return { proven: false, authorized: false, unverified: false, toolUseId: null, note: null };
+  const states = authorized.map((e) => {
+    const id = e.toolUseId as string;
+    const one = assessWrite({
+      log: input.log.filter((x) => x.toolUseId === id),
+      verdicts: input.verdicts,
+      idempotent: input.idempotent,
+    });
+    return { id, one };
+  });
+  const ok = states.filter((x) => x.one.proven).length;
+  const base = { authorized: true, toolUseId: first };
+  if (ok === input.expected && states.length === input.expected)
+    return { ...base, proven: true, unverified: false, note: null };
+  const progress = `${ok} chiamate su ${input.expected} riuscite`;
+  const happened = states.some((x) => x.one.proven || x.one.unverified);
+  if (!happened) {
+    // niente è avvenuto (rifiuti certi o, con idempotenza, esiti da ritentare con le stesse chiavi)
+    const why = states.find((x) => x.one.note)?.one.note ?? 'esito negativo';
+    return { ...base, proven: false, unverified: false, note: `${progress}: ${why}` };
+  }
+  return {
+    ...base,
+    proven: false,
+    unverified: true,
+    note: `esecuzione parziale (${progress}): le prime chiamate sono avvenute o hanno un esito ignoto e le altre no. Controlla sul servizio cosa è stato creato prima di ritentare`,
   };
 }

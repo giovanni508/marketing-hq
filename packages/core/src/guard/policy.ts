@@ -15,11 +15,12 @@ import {
 } from './browser-rules.ts';
 import { type DropboxReadRule, dropboxReadMismatch, isDropboxToolName } from './dropbox-scope.ts';
 import { type GhlReadRule, ghlReadMismatch, isGhlReadRule } from './ghl-reads.ts';
+import { isMetaScopeRule, type MetaScopeRule, metaScopeMismatch } from './meta-scope.ts';
 
 export type GuardJson = string | number | boolean | null | GuardJson[] | { [key: string]: GuardJson };
 export type GuardJsonObject = { [key: string]: GuardJson };
 
-/** La sola chiamata di scrittura consentita nella run: quella della bozza approvata. */
+/** Una chiamata di scrittura consentita nella run: quella (o una di quelle, in ordine) della bozza approvata. */
 export interface ExpectedWriteCall {
   /** Nomi completi con cui lo strumento può comparire (es. `mcp__ghl__execute_operation`, `mcp__claude_ai_CRM__…`). */
   tools: string[];
@@ -38,8 +39,18 @@ export interface ActionGuardPolicy {
   draftId: string | null;
   /** Strumenti MCP di lettura concessi alla run (nomi completi). Ogni altro strumento MCP è negato. */
   mcpReadTools: string[];
-  /** La chiamata di scrittura approvata, o null: nessuna scrittura. */
+  /** La chiamata di scrittura approvata, o null: nessuna scrittura. Con `writes` è la prima della lista. */
   write: ExpectedWriteCall | null;
+  /**
+   * Più chiamate di scrittura approvate, in ordine (decisione 478): ognuna è ammessa una sola volta e solo dopo la
+   * precedente. Assente o vuota: vale `write` da sola.
+   */
+  writes?: ExpectedWriteCall[] | null;
+  /**
+   * Letture Meta con il connettore ufficiale (decisione 481): ogni chiamata `ads_*` concessa deve contenere un ad
+   * account del cliente. Assente o null: nessuna regola (gli strumenti `ads_*` non si concedono).
+   */
+  metaScope?: MetaScopeRule | null;
   /**
    * Strumenti non MCP ammessi. Assente o null: passano al sistema dei permessi (run che producono bozze). Un
    * elenco: ogni altro strumento non MCP è negato (run di esecuzione: niente Read, Agent, WebFetch, Workflow…).
@@ -98,6 +109,20 @@ export interface GuardLogEntry {
   browserStep?: number;
 }
 
+/** Chiamate di scrittura approvate della run, nell'ordine (lista vuota: nessuna scrittura). */
+export function expectedWrites(policy: Pick<ActionGuardPolicy, 'write' | 'writes'>): ExpectedWriteCall[] {
+  if (policy.writes && policy.writes.length > 0) return policy.writes;
+  return policy.write ? [policy.write] : [];
+}
+
+/** Lo strumento è quello di una delle scritture approvate. */
+export function isApprovedWriteTool(
+  policy: Pick<ActionGuardPolicy, 'write' | 'writes'>,
+  tool: string,
+): boolean {
+  return expectedWrites(policy).some((w) => w.tools.includes(tool));
+}
+
 /** Testo libero ammesso nelle chiavi descrittive (`reason`, `context`). */
 export const FREE_TEXT_MAX = 500;
 
@@ -145,12 +170,14 @@ export function writeMismatch(expected: ExpectedWriteCall, input: unknown): stri
  * Decide una chiamata di strumento. Gli strumenti MCP sono negati per default: passano solo le letture concesse
  * e la scrittura identica alla bozza approvata (la regola non dipende dai nomi dei server: un server sconosciuto
  * o con un nome diverso dal registro è negato). Gli strumenti non MCP passano al sistema dei permessi.
- * Il limite di una sola scrittura per bozza lo applica l'hook (file di blocco), non questa funzione.
+ * `writesDone`: scritture approvate già ammesse in questa run (le conta l'hook con i file di blocco): si ammette solo
+ * la successiva, una volta sola. Il blocco atomico di ogni posto lo prende l'hook, non questa funzione.
  */
 export function decideToolUse(
   policy: ActionGuardPolicy,
   event: { tool_name?: unknown; tool_input?: unknown },
   browserState: BrowserGuardState = EMPTY_BROWSER_STATE,
+  writesDone = 0,
 ): GuardDecision {
   const tool = typeof event.tool_name === 'string' ? event.tool_name : '';
   if (!tool) return { decision: 'deny', kind: 'other', reason: 'chiamata senza nome dello strumento' };
@@ -196,10 +223,22 @@ export function decideToolUse(
       browser: { ...(b.step !== undefined ? { step: b.step } : {}), ...(b.state ? { state: b.state } : {}) },
     };
   }
+  // Meta ufficiale: la lettura concessa vale solo sull'ad account del cliente, chiamata per chiamata
+  const meta = policy.metaScope;
+  if (meta?.tools.includes(tool) && policy.mcpReadTools.includes(tool)) {
+    const why = metaScopeMismatch(meta, event.tool_input, tool);
+    if (why)
+      return {
+        decision: 'deny',
+        kind: 'read',
+        reason: `${why}: Meta si legge solo sull'account del cliente`,
+      };
+    return { decision: 'pass', kind: 'read', reason: "lettura Meta sull'ad account del cliente" };
+  }
   if (policy.mcpReadTools.includes(tool))
     return { decision: 'pass', kind: 'read', reason: 'lettura concessa alla run' };
   const reads = policy.ghlReads;
-  if (reads?.tools.includes(tool) && !policy.write?.tools.includes(tool)) {
+  if (reads?.tools.includes(tool) && !isApprovedWriteTool(policy, tool)) {
     const why = ghlReadMismatch(reads, event.tool_input);
     if (why)
       return {
@@ -214,19 +253,41 @@ export function decideToolUse(
       reason: 'lettura GHL ammessa (operazione GET, Location del cliente)',
     };
   }
-  const write = policy.write;
-  if (write?.tools.includes(tool)) {
-    const why = writeMismatch(write, event.tool_input);
-    if (why)
+  const writes = expectedWrites(policy);
+  if (writes.some((w) => w.tools.includes(tool))) {
+    const total = writes.length;
+    if (writesDone >= total)
       return {
         decision: 'deny',
         kind: 'write',
-        reason: `${why}: si esegue solo la bozza approvata, identica (bozza ${policy.draftId})`,
+        reason:
+          total === 1
+            ? 'la bozza approvata consente una sola chiamata di scrittura, già fatta in questa run'
+            : `le ${total} chiamate approvate della bozza sono già state fatte in questa run`,
       };
+    const next = writes[writesDone] as ExpectedWriteCall;
+    const why = next.tools.includes(tool)
+      ? writeMismatch(next, event.tool_input)
+      : 'strumento diverso da quello della chiamata approvata';
+    if (why) {
+      const later = writes
+        .slice(writesDone + 1)
+        .some((w) => w.tools.includes(tool) && writeMismatch(w, event.tool_input) === null);
+      return {
+        decision: 'deny',
+        kind: 'write',
+        reason: later
+          ? `chiamata fuori ordine: prima va fatta la chiamata ${writesDone + 1} di ${total} (bozza ${policy.draftId})`
+          : `${why}: si esegue solo la bozza approvata, identica (bozza ${policy.draftId}${total > 1 ? `, chiamata ${writesDone + 1} di ${total}` : ''})`,
+      };
+    }
     return {
       decision: 'allow',
       kind: 'write',
-      reason: `chiamata identica alla bozza approvata ${policy.draftId}`,
+      reason:
+        total > 1
+          ? `chiamata ${writesDone + 1} di ${total} identica alla bozza approvata ${policy.draftId}`
+          : `chiamata identica alla bozza approvata ${policy.draftId}`,
     };
   }
   return {
@@ -272,17 +333,21 @@ export function parsePolicy(raw: string): ActionGuardPolicy {
     )
       throw new Error('regole del browser non valide');
   }
-  if (p.write !== null) {
-    const w = p.write;
-    if (
-      !isObj(w) ||
-      !Array.isArray(w.tools) ||
-      !w.tools.every((t) => typeof t === 'string') ||
-      !isObj(w.input) ||
-      !isObj(w.optional) ||
-      !Array.isArray(w.freeText)
-    )
-      throw new Error('scrittura approvata non valida');
-  }
+  const validWrite = (w: unknown) =>
+    isObj(w) &&
+    Array.isArray(w.tools) &&
+    w.tools.every((t) => typeof t === 'string') &&
+    isObj(w.input) &&
+    isObj(w.optional) &&
+    Array.isArray(w.freeText);
+  if (p.write !== null && !validWrite(p.write)) throw new Error('scrittura approvata non valida');
+  if (
+    p.writes !== undefined &&
+    p.writes !== null &&
+    (!Array.isArray(p.writes) || !p.writes.every(validWrite))
+  )
+    throw new Error('scritture approvate non valide');
+  if (p.metaScope !== undefined && p.metaScope !== null && !isMetaScopeRule(p.metaScope))
+    throw new Error('regola Meta non valida');
   return p as unknown as ActionGuardPolicy;
 }

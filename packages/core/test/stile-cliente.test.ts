@@ -186,7 +186,7 @@ describe('letture GHL della guida', () => {
   it('solo nomi di lettura, e le run degli agenti non le ricevono', () => {
     for (const op of GHL_STYLE_READ_OPERATIONS) expect(op, op).toMatch(GHL_STYLE_READ_NAME);
     const agentRule = { ...rule, operationIds: [...GHL_READ_OPERATIONS] };
-    expect(ghlReadMismatch(agentRule, { operationId: 'fetch-template', locationId: LOC })).toMatch(
+    expect(ghlReadMismatch(agentRule, { operationId: 'list-email-campaigns', locationId: LOC })).toMatch(
       /non nell'elenco/,
     );
   });
@@ -200,7 +200,7 @@ describe('letture GHL della guida', () => {
         params: { query: { funnelId: 'f1' } },
       }),
     ).toBeNull();
-    expect(ghlReadMismatch(rule, { operationId: 'fetch-template', locationId: LOC })).toBeNull();
+    expect(ghlReadMismatch(rule, { operationId: 'list-email-templates', locationId: LOC })).toBeNull();
     expect(ghlReadMismatch(rule, { operationId: 'create-email-template', locationId: LOC })).toMatch(
       /non nell'elenco/,
     );

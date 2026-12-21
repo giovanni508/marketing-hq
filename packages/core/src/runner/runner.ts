@@ -53,6 +53,13 @@ import {
   type GhlReadRule,
   renderGhlReadsNote,
 } from '../guard/ghl-reads.ts';
+import {
+  META_ACCOUNT_FIELDS,
+  META_ACCOUNT_FREE_TOOLS,
+  type MetaScopeRule,
+  normMetaAccount,
+  renderMetaScopeNote,
+} from '../guard/meta-scope.ts';
 import { type ActionGuardPolicy, EXECUTION_NON_MCP_TOOLS, type ExpectedWriteCall } from '../guard/policy.ts';
 import { MAILBOX_CONNECTORS } from '../jobs/scheduler.ts';
 import {
@@ -95,6 +102,7 @@ import {
   type TaskSpec,
 } from './prompt.ts';
 import { effectiveQualityRules, FORMAT_CRITERION, type QualityResult, runQualityCycle } from './quality.ts';
+import { renderSkillsSection, type SkillSource } from './skills.ts';
 import { smsSendOf } from './sms.ts';
 import { checkDraftSemantics, type SpendPricer } from './spend-check.ts';
 import { inspectToolResult, type ToolResultVerdict } from './tool-result.ts';
@@ -155,8 +163,16 @@ export interface RunnerDeps {
    * durante una valutazione). Si sommano alle esclusioni di ogni run.
    */
   excludeConnectors?: readonly string[];
-  /** Verifica del collegamento Meta prima di ogni run che usa Meta. Senza, gli strumenti Meta sono esclusi. */
+  /**
+   * Sonda del collegamento singolo del vecchio connettore Meta di Higgsfield (decisione 47). Il connettore UFFICIALE
+   * (`meta-ads`, strumenti `ads_*`) non la usa: lo controlla la guardia chiamata per chiamata (`metaScope`, decisione 481).
+   */
   metaConnection?: MetaConnectionProbe;
+  /**
+   * Skill di progetto (`.claude/skills`): il testo di `SKILL.md` delle skill del manifest entra nel prompt di sistema
+   * (decisione 479), perché le run partono con `--disable-slash-commands`. Senza, nessuna skill nel prompt.
+   */
+  skills?: SkillSource;
   /** Cartella di lavoro dei processi Claude Code (default: cwd). */
   cwd?: string;
   /** Cambio USD → EUR per il costo (virtuale) riportato da Claude Code. */
@@ -254,6 +270,8 @@ export class RunnerRefusal extends Error {
     | 'action_not_active'
     | 'no_client'
     | 'meta_account_mismatch'
+    /** Meta obbligatorio ma il cliente non ha un ad account agganciato (decisione 481). */
+    | 'meta_account_missing'
     | 'draft_not_executable'
     | 'spend_confirmation_required'
     | 'no_write_tool'
@@ -445,6 +463,30 @@ export class Runner {
     const policies =
       this.d.mcpTools ?? policiesFromMaps(this.d.mcpServerNames ?? {}, this.d.mcpReadTools ?? {});
     const guarded = this.d.executor.supportsActionGuard === true;
+    // Meta ufficiale: l'account si controlla chiamata per chiamata nella guardia; senza guardia, niente Meta
+    if (!guarded && meta.adAccounts.length > 0 && !excludeConnectors.includes('meta-ads'))
+      excludeConnectors.push('meta-ads');
+    // Spesa approvata (decisione 480): prima di tutto, conferma del Capo e gate di spesa. Solo allora la run può avere
+    // lo strumento di scrittura o il piano del browser di una bozza di livello `spend`.
+    let spendConfirmedBy: Id | null = null;
+    if (approved && approvedAction?.level === 'spend') {
+      spendConfirmedBy = await this.confirmSpendBy(req, 'la spesa');
+      if (!spendConfirmedBy)
+        throw new RunnerRefusal(
+          'spend_confirmation_required',
+          'una spesa approvata si esegue solo con la conferma del Capo che l’ha approvata',
+        );
+      const decision = await this.gate.authorizeSpend({
+        workspaceId: req.workspaceId,
+        clientId: req.clientId,
+        kind: 'other',
+        estimatedEur: approved.estimatedCostEur ?? null,
+        unverified: true,
+        confirmedBy: spendConfirmedBy,
+      });
+      if (!decision.allowed)
+        throw new RunnerRefusal('spend_confirmation_required', `spesa non autorizzata: ${decision.reason}`);
+    }
     // Letture GHL (execute_operation solo con operazioni GET, sulla Location del cliente): solo nelle run che
     // producono bozze, con la guardia attiva e un cliente con almeno una Location agganciata.
     const ghlLocations =
@@ -457,8 +499,22 @@ export class Runner {
       approvedAction,
       excludeConnectors,
       realServerNames,
+      spendApproved: spendConfirmedBy !== null,
       ...(ghlLocations.length > 0 ? { guardedReads: { ghl: [GHL_READ_TOOL] } } : {}),
     });
+    // Letture Meta del connettore ufficiale: solo con gli ad account del cliente, chiamata per chiamata (guardia)
+    const metaTools = approved ? [] : (tools.readsByConnector['meta-ads'] ?? []);
+    const metaScope: MetaScopeRule | null =
+      guarded && metaTools.length > 0 && meta.adAccounts.length > 0
+        ? {
+            tools: metaTools,
+            adAccountIds: meta.adAccounts,
+            accountFields: [...META_ACCOUNT_FIELDS],
+            accountFree: [...META_ACCOUNT_FREE_TOOLS],
+          }
+        : null;
+    if (!metaScope && metaTools.length > 0)
+      tools.allowed = tools.allowed.filter((t) => !metaTools.includes(t));
     const ghlReads: GhlReadRule | null =
       tools.guardedReadNames.length > 0
         ? { tools: tools.guardedReadNames, operationIds: [...GHL_READ_OPERATIONS], locationIds: ghlLocations }
@@ -488,6 +544,7 @@ export class Runner {
 
     // Esecuzione: la scrittura si concede solo se la guardia può verificarla, identica alla bozza approvata.
     let expected: ExpectedWriteCall | null = null;
+    let expectedCalls: ExpectedWriteCall[] = [];
     if (approved && !browserRule) {
       const refuse = (why: string) =>
         new RunnerRefusal(
@@ -507,9 +564,13 @@ export class Runner {
         writeTool: tools.writeTool,
         toolNames: tools.writeToolNames,
         accounts,
+        metaBudgetUnitVerified:
+          approvedAction?.connector != null &&
+          policies[approvedAction.connector]?.budgetUnitVerified === true,
       });
       if (!built.ok) throw refuse(`chiamata non verificabile (${built.reason})`);
       expected = built.call;
+      expectedCalls = built.calls;
     }
     // SMS: si pagano a messaggio. Stima dal listino ("da verificare") e gate di spesa: con tetto 0 € serve la
     // conferma del Capo, prima della presa in carico (nessun tentativo consumato).
@@ -520,30 +581,8 @@ export class Runner {
         eur: null,
         unverified: true,
       };
-      let confirmedBy: Id | null = null;
-      if (req.spendConfirmedBy) {
-        // lancio diretto: conferma solo di chi lancia (non basta indicare l'id del Capo); nei job la conferma è
-        // legata a chi li ha messi in coda: si rilegge il job (un id di job qualunque non basta)
-        const sameAsLauncher = req.launchedBy
-          ? req.spendConfirmedBy === req.launchedBy
-          : req.jobId != null && (await spendConfirmedByJob(store, req, req.spendConfirmedBy));
-        if (!sameAsLauncher)
-          throw new RunnerRefusal(
-            'spend_confirmation_required',
-            'la spesa degli SMS la conferma solo chi lancia, e deve essere il Capo',
-          );
-        const who = await store.clientExtras.memberAccess(
-          req.workspaceId,
-          req.spendConfirmedBy,
-          req.clientId,
-        );
-        if (who?.role !== 'capo')
-          throw new RunnerRefusal(
-            'spend_confirmation_required',
-            'la spesa degli SMS la conferma solo il Capo',
-          );
-        confirmedBy = req.spendConfirmedBy;
-      }
+      const confirmedBy: Id | null =
+        spendConfirmedBy ?? (await this.confirmSpendBy(req, 'la spesa degli SMS'));
       const decision = await this.gate.authorizeSpend({
         workspaceId: req.workspaceId,
         clientId: req.clientId,
@@ -607,6 +646,8 @@ export class Runner {
           draftId: approved?.id ?? null,
           mcpReadTools: allowedTools.filter((t) => t.startsWith('mcp__')),
           write: expected,
+          ...(expectedCalls.length > 1 ? { writes: expectedCalls } : {}),
+          metaScope,
           // esecuzione: nessuno strumento non MCP (Read, Agent, WebFetch, Workflow… non servono a eseguire)
           nonMcpTools: approved ? [...EXECUTION_NON_MCP_TOOLS] : null,
           ghlReads: approved ? null : ghlReads,
@@ -710,6 +751,7 @@ export class Runner {
               log: readGuardLog(guard.logFile),
               verdicts: writeVerdicts,
               idempotent: idempotentWrite,
+              expected: Math.max(1, expectedCalls.length),
             })
         : { proven: false, authorized: false, unverified: false, toolUseId: null, note: null };
       const ok = proof.proven;
@@ -781,7 +823,9 @@ export class Runner {
           req,
           approved.id,
           'draft.executed',
-          ok ? `Azione eseguita: ${approved.title}` : `Azione non riuscita: ${approved.title}`,
+          ok
+            ? `Azione eseguita: ${approved.title}`
+            : `Azione non riuscita: ${approved.title}${failureReason(proof.note, runResult)}`,
           actor,
           'draft',
         );
@@ -854,11 +898,18 @@ export class Runner {
         if (m.tags.includes(HISTORY_MEMORY_TAG) || m.tags.includes(STYLE_GUIDE_TAG))
           rememberExternal(`${m.title}\n${m.body}`);
 
+      const skills = await renderSkillsSection(manifest.skills, this.d.skills);
       if (meta.note) await emit('log', meta.note);
+      if (skills.missing.length > 0)
+        await emit('log', `Skill del manifest non trovate su questo computer: ${skills.missing.join(', ')}.`);
+      if (skills.clipped.length > 0)
+        await emit('log', `Skill tagliate per stare nel limite del prompt: ${skills.clipped.join(', ')}.`);
       if (mailbox.note) await emit('log', mailbox.note);
       const system = [
         buildSystemPrompt(ctx),
         ghlReads ? renderGhlReadsNote(ghlReads) : null,
+        metaScope ? renderMetaScopeNote(metaScope) : null,
+        skills.text,
         dropboxReads ? renderDropboxReadsNote(dropboxReads) : null,
         browserRule ? renderBrowserNote(browserRule) : null,
         !browserRule && browserWanted.wanted && !approved && 'unavailable' in browserWanted
@@ -1363,37 +1414,57 @@ export class Runner {
     return { exclude: declared, note: `Gmail escluso dalla run: ${why}.` };
   }
 
+  /**
+   * Meta con il connettore UFFICIALE (decisione 481): la persona vede tutti gli ad account a cui ha accesso, quindi non
+   * c'è un collegamento da confrontare prima della run. Servono gli ad account agganciati al cliente: la guardia
+   * (`metaScope`) ammette solo le chiamate che li contengono. Senza nessun ad account, Meta obbligatorio = run rifiutata
+   * (`meta_account_missing`), facoltativo = escluso.
+   */
   private async checkMeta(
     manifest: LoadedAgent['manifest'],
     clientId: Id | null,
-  ): Promise<{ exclude: string[]; note: string | null }> {
+  ): Promise<{ exclude: string[]; note: string | null; adAccounts: string[] }> {
     const required = manifest.requires.mcp.includes('meta-ads');
-    if (!required && !manifest.requires.optionalMcp.includes('meta-ads')) return { exclude: [], note: null };
+    if (!required && !manifest.requires.optionalMcp.includes('meta-ads'))
+      return { exclude: [], note: null, adAccounts: [] };
     if (!clientId)
       return {
         exclude: ['meta-ads'],
-        note: 'Run senza cliente: strumenti Meta esclusi (nessun ad account da verificare).',
+        note: 'Run senza cliente: strumenti Meta esclusi (nessun ad account del cliente).',
+        adAccounts: [],
       };
-    if (!this.d.metaConnection)
-      return {
-        exclude: ['meta-ads'],
-        note: 'Collegamento Meta non verificato: strumenti Meta esclusi dalla run.',
-      };
-    const norm = (s: string) => s.trim().toLowerCase().replace(/^act_/, '');
     const linked = (await this.d.store.clientExtras.listAccounts(clientId))
       .filter((a) => a.service === 'meta-ads' && a.kind === 'ad_account')
-      .map((a) => a.externalId);
-    let current: { adAccountId: string | null } | null = null;
-    try {
-      current = await this.d.metaConnection.current();
-    } catch {
-      current = null;
-    }
-    if (current?.adAccountId && linked.some((x) => norm(x) === norm(current.adAccountId as string)))
-      return { exclude: [], note: null };
-    const msg = `Il collegamento Meta attuale (${current?.adAccountId ?? 'nessuno'}) non è l'ad account del cliente (${linked.join(', ') || 'nessuno agganciato'}): cambia il collegamento, con approvazione, prima di lanciare.`;
-    if (required) throw new RunnerRefusal('meta_account_mismatch', msg);
-    return { exclude: ['meta-ads'], note: msg };
+      .map((a) => normMetaAccount(a.externalId))
+      .filter((a) => a !== '');
+    if (linked.length > 0) return { exclude: [], note: null, adAccounts: [...new Set(linked)] };
+    const msg = `${manifest.name} lavora su Meta ma il cliente non ha un ad account agganciato: aggancia l'ad account al cliente (Rileva account) e rilancia.`;
+    if (required) throw new RunnerRefusal('meta_account_missing', msg);
+    return { exclude: ['meta-ads'], note: msg, adAccounts: [] };
+  }
+
+  /**
+   * Conferma di spesa (SMS e bozze di livello `spend`): vale solo se a darla è chi lancia (lancio diretto) o chi ha
+   * messo in coda il job (si rilegge il job), e deve essere il Capo. Null se la richiesta non porta una conferma.
+   */
+  private async confirmSpendBy(req: LaunchRequest, what: string): Promise<Id | null> {
+    if (!req.spendConfirmedBy) return null;
+    const sameAsLauncher = req.launchedBy
+      ? req.spendConfirmedBy === req.launchedBy
+      : req.jobId != null && (await spendConfirmedByJob(this.d.store, req, req.spendConfirmedBy));
+    if (!sameAsLauncher)
+      throw new RunnerRefusal(
+        'spend_confirmation_required',
+        `${what} la conferma solo chi lancia, e deve essere il Capo`,
+      );
+    const who = await this.d.store.clientExtras.memberAccess(
+      req.workspaceId,
+      req.spendConfirmedBy,
+      req.clientId,
+    );
+    if (who?.role !== 'capo')
+      throw new RunnerRefusal('spend_confirmation_required', `${what} la conferma solo il Capo`);
+    return req.spendConfirmedBy;
   }
 
   // ---------------------------------------------------------------------------
@@ -2010,4 +2081,16 @@ async function spendConfirmedByJob(
     p.spendConfirmedBy === confirmedBy &&
     (p.approvedDraftId ?? null) === (req.approvedDraftId ?? null)
   );
+}
+
+/** Motivo breve dell'esito negativo per il feed (« : motivo»), dalla prova o dall'errore della run. */
+function failureReason(note: string | null, runResult: JsonValue): string {
+  const fromRun =
+    runResult && typeof runResult === 'object' && !Array.isArray(runResult)
+      ? ((runResult as Record<string, unknown>).errore ?? (runResult as Record<string, unknown>).summary)
+      : null;
+  const why = note ?? (typeof fromRun === 'string' ? fromRun : null);
+  if (!why) return '';
+  const t = why.replace(/\s+/g, ' ').trim();
+  return `. Motivo: ${t.length > 300 ? `${t.slice(0, 300)}…` : t}`;
 }

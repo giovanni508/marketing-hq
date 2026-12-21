@@ -5,4 +5,5 @@ export * from './expected-call.ts';
 export * from './files.ts';
 export * from './ghl-reads.ts';
 export * from './hook.ts';
+export * from './meta-scope.ts';
 export * from './policy.ts';

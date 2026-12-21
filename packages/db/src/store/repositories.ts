@@ -424,6 +424,15 @@ function drafts(g: Gateway): DraftRepository {
       )) as Row[];
       return rows[0] ? mapDraft(rows[0]) : null;
     },
+    async enqueueExecution(draftId, capabilities) {
+      const id = await g.rpc(
+        'enqueue_draft_execution',
+        { p_draft_id: draftId, p_capabilities: [...capabilities] },
+        'scalar',
+      );
+      if (typeof id !== 'string') throw new HqStoreError('esecuzione non messa in coda', 'P0001');
+      return id;
+    },
     async confirmExecutionOutcome(draftId, outcome, note) {
       const row = await g.rpc(
         'confirm_draft_execution_outcome',

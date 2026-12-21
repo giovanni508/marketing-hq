@@ -16,7 +16,10 @@
  *   possono essere POST) e, per i contatti, dati personali;
  * - `get-workflow-logs`, `get-forms-submissions`, `get-surveys-submissions`, `get-calendar-events`,
  *   `get-appointment`: contengono dati personali dei contatti (log per contatto, invii, appuntamenti);
- * - elenco dei tag e dei workflow: nessun id di lettura verificato nel catalogo.
+ * Aggiunte il 21/12/2026 dopo `describe_operation` ed esecuzione su un sotto-account di prova (decisione 485): elenco
+ * dei workflow `get-workflow` (GET v1, funziona anche senza la beta «Workflow API»), tag `get-location-tags`, template
+ * email `list-email-templates` e `get-email-template`, calendari `get-calendars`. Le letture in POST con un corpo
+ * (`validate-workflow-definition`, `search-workflows`, `search-contacts-advanced`) restano scritture per la guardia.
  * Un id che sparisce dal catalogo fa solo fallire la chiamata; uno nuovo si aggiunge qui dopo `describe_operation`.
  */
 export const GHL_READ_OPERATIONS: readonly string[] = [
@@ -30,12 +33,18 @@ export const GHL_READ_OPERATIONS: readonly string[] = [
   'get-pipelines',
   'get-forms',
   'get-surveys',
+  'get-workflow',
+  'get-location-tags',
+  'list-email-templates',
+  'get-email-template',
+  'get-calendars',
 ];
 
 /**
- * Letture della «Guida di stile» (decisione 433): funnel e pagine (id verificati sopra) più template email e campagne.
- * Gli id di email e campagne NON sono ancora verificati con `describe_operation` (lo si fa sul PC al primo uso): per
- * questo sono un elenco chiuso di soli nomi di lettura (`get…`/`fetch…`, ricontrollato da `GHL_STYLE_READ_NAME`) e si
+ * Letture della «Guida di stile» (decisione 433): funnel e pagine più template email e campagne. I nomi veri dei
+ * template sono `list-email-templates` e `get-email-template` (verificati il 21/12/2026, decisione 485); quelli delle
+ * campagne `list-email-campaigns` e `get-email-campaign` seguono la stessa forma nel catalogo. Elenco chiuso di soli
+ * nomi di lettura (`get…`/`fetch…`/`list…`, ricontrollato da `GHL_STYLE_READ_NAME`) che si
  * concedono SOLO al job della guida, mai alle run degli agenti (la loro regola usa `GHL_READ_OPERATIONS`). Valgono le
  * stesse difese di ogni lettura: Location del cliente obbligatoria, niente `body`, solo `path` e `query`.
  */
@@ -43,15 +52,13 @@ export const GHL_STYLE_READ_OPERATIONS: readonly string[] = [
   'getFunnels',
   'getPagesByFunnelId',
   'getPagesCountByFunnelId',
-  // DA VERIFICARE con describe_operation (metodo GET) sul computer di Giovanni:
-  'fetch-template',
-  'get-email-templates',
-  'fetch-email-templates',
-  'get-campaigns',
-  'get-email-campaigns',
+  'list-email-templates',
+  'get-email-template',
+  'list-email-campaigns',
+  'get-email-campaign',
 ];
 /** Un'operazione della guida deve anche avere un nome da lettura (difesa in più sugli id non verificati). */
-export const GHL_STYLE_READ_NAME = /^(get|fetch)[A-Za-z-]*$/;
+export const GHL_STYLE_READ_NAME = /^(get|fetch|list)[A-Za-z-]*$/;
 
 const isAllowedReadOperation = (op: string): boolean =>
   GHL_READ_OPERATIONS.includes(op) ||

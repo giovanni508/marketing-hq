@@ -25,6 +25,7 @@ export function mcpToolPolicies(registry: readonly ConnectorSpec[] = CONNECTOR_R
       readTools: c.mcp.readTools ?? [],
       writeTools: c.mcp.writeTools ?? [],
       spendTools: c.mcp.spendTools ?? [],
+      ...(c.mcp.budgetUnit ? { budgetUnitVerified: c.mcp.budgetUnit.verified } : {}),
     };
   }
   return out;

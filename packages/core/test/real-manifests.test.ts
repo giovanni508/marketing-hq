@@ -160,15 +160,15 @@ describe('GHL: workflow e opportunità', () => {
 });
 
 describe('id nella chiamata = id mostrato a chi approva', () => {
-  const cases: Array<[string, string, string]> = [
-    ['oliver-queen.pausa-annunci', 'mcp.args', 'id'],
-    ['giovanni.attiva-pubblica', 'mcp.params.path', 'workflowId'],
-    ['barry-allen.aggiorna-pipeline', 'mcp.params.path', 'id'],
+  const cases: Array<[string, string, string, string]> = [
+    ['oliver-queen.pausa-annunci', 'mcp.args', 'entity_id', '120210000000009999'],
+    ['giovanni.attiva-pubblica', 'mcp.params.path', 'workflowId', 'id_di_un_altro_oggetto'],
+    ['barry-allen.aggiorna-pipeline', 'mcp.params.path', 'id', 'id_di_un_altro_oggetto'],
   ];
-  for (const [key, path, field] of cases)
+  for (const [key, path, field, other] of cases)
     it(`${key}: ${path}.${field}`, () => {
       const p = clone(EX.esempi[key]) as Record<string, unknown>;
-      at(p, path)[field] = 'id_di_un_altro_oggetto';
+      at(p, path)[field] = other;
       const r = build(key, p);
       expect(r.ok).toBe(false);
       expect(JSON.stringify(r)).toMatch(/id .*diverso|id .*mostrato/i);

@@ -50,8 +50,20 @@ describe('strumenti MCP di sola lettura (registry.json)', () => {
     const p = mcpToolPolicies();
     expect(p.ghl?.readTools).toEqual(['list_locations', 'search_operations', 'describe_operation']);
     expect(p.ghl?.writeTools).toEqual(['execute_operation']);
-    expect(p['meta-ads']?.readTools).toEqual(expect.arrayContaining(['meta_ads_tools', 'meta_ads_read']));
-    expect(p['meta-ads']?.writeTools).toContain('meta_ads_write');
+    expect(p['meta-ads']?.readTools).toEqual(
+      expect.arrayContaining(['ads_get_ad_entities', 'ads_get_ad_accounts']),
+    );
+    expect(p['meta-ads']?.writeTools).toEqual(
+      expect.arrayContaining(['ads_update_entity', 'ads_create_campaign']),
+    );
+    expect(p['meta-ads']?.spendTools).toEqual(expect.arrayContaining(['ads_activate_entity']));
+    // decisione 481: niente meta_ads_* (Higgsfield) nel connettore ufficiale; unità del budget non verificata
+    expect(
+      [...(p['meta-ads']?.readTools ?? []), ...(p['meta-ads']?.writeTools ?? [])].some((t) =>
+        t.startsWith('meta_ads'),
+      ),
+    ).toBe(false);
+    expect(p['meta-ads']?.budgetUnitVerified).toBe(false);
     expect(p['hq-memory']?.readTools).toEqual(['memory_search', 'memory_read']);
     for (const policy of Object.values(p))
       for (const t of policy.readTools) expect(policy.writeTools, t).not.toContain(t);
@@ -68,7 +80,9 @@ describe('strumenti MCP di sola lettura (registry.json)', () => {
     // MuAPI non ha un server MCP con un catalogo certo: nessuno strumento elencato, nessuno concesso
     expect(p.muapi).toMatchObject({ readTools: [], writeTools: [], spendTools: [] });
     // gli strumenti Meta serviti dal server di Higgsfield (docs/CONNETTORI.md §1.1) sono negati anche lì
-    expect(p.higgsfield?.writeTools).toContain('meta_ads_write');
+    expect(p.higgsfield?.writeTools).toEqual(
+      expect.arrayContaining(['meta_ads_write', 'meta_ads_read', 'meta_ads_tools']),
+    );
   });
 
   it('un connettore senza elenco certo non concede strumenti', () => {

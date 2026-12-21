@@ -1,4 +1,8 @@
 import type { ActionSpec, AgentManifest, McpToolPolicies, McpToolPolicy } from '../contracts/index.ts';
+import { META_NEVER_IN_RUNS } from '../guard/meta-scope.ts';
+
+/** Letture del registro mai concesse alle run degli agenti, per connettore (decisione 481). */
+const NEVER_IN_RUNS: Readonly<Record<string, readonly string[]>> = { 'meta-ads': META_NEVER_IN_RUNS };
 
 /** Nomi dei server MCP in Claude Code per ogni id di connettore (da `packages/connectors/registry.json`). */
 export type McpServerNames = Readonly<Record<string, readonly string[]>>;
@@ -56,6 +60,8 @@ export interface RunTools {
    * `disallowed`: ogni chiamata la decide l'hook.
    */
   guardedReadNames: string[];
+  /** Letture concesse (nomi completi) per connettore: serve alle regole per chiamata (es. `metaScope`). */
+  readsByConnector: Record<string, string[]>;
 }
 
 /**
@@ -100,6 +106,11 @@ export function toolsForRun(
      * scrive il runner nella policy della guardia (es. `ghlReads`).
      */
     guardedReads?: Readonly<Record<string, readonly string[]>>;
+    /**
+     * Spesa approvata dal Capo con il gate di spesa passato (lo verifica il runner prima): solo allora un'azione di
+     * livello `spend` può avere lo strumento di scrittura (decisione 480). Senza, le spese non passano da una run.
+     */
+    spendApproved?: boolean;
   } = {},
 ): RunTools {
   const real = options.realServerNames ?? [];
@@ -110,20 +121,30 @@ export function toolsForRun(
     manifest.automations.some((a) => a.tools.includes('web'));
   if (usesWeb) for (const t of WEB_TOOLS) allowed.add(t);
   const excluded = new Set(options.excludeConnectors ?? []);
+  const readsByConnector: Record<string, string[]> = {};
   for (const id of [...manifest.requires.mcp, ...manifest.requires.optionalMcp]) {
     const p = policies[id];
     if (!p || excluded.has(id)) continue;
+    const never = NEVER_IN_RUNS[id] ?? [];
+    const names = new Set<string>();
     for (const server of serversOf(p, real))
       for (const tool of p.readTools) {
+        if (never.includes(tool)) continue;
         const name = mcpToolName(server, tool);
-        if (name) allowed.add(name);
+        if (name) {
+          allowed.add(name);
+          names.add(name);
+        }
       }
+    readsByConnector[id] = [...names];
   }
 
   let writeTool: string | null = null;
   const approved = options.approvedAction;
-  // le spese non passano mai da una run: solo le azioni (livello action) possono avere lo strumento di scrittura
-  if (approved?.connector && approved.level === 'action' && !excluded.has(approved.connector)) {
+  // le spese passano da una run solo con l'ok del Capo e il gate di spesa già passati (`spendApproved`)
+  const levelOk =
+    approved?.level === 'action' || (approved?.level === 'spend' && options.spendApproved === true);
+  if (approved?.connector && levelOk && !excluded.has(approved.connector)) {
     const p = policies[approved.connector];
     if (p) {
       if (approved.mcpTool) writeTool = p.writeTools.includes(approved.mcpTool) ? approved.mcpTool : null;
@@ -181,7 +202,10 @@ export function toolsForRun(
   for (const n of guardedReadNames) disallowed.delete(n);
   for (const n of disallowed) writeToolNames.delete(n);
   for (const n of [...allowed]) if (disallowed.has(n)) allowed.delete(n);
+  for (const id of Object.keys(readsByConnector))
+    readsByConnector[id] = (readsByConnector[id] ?? []).filter((n) => allowed.has(n));
   return {
+    readsByConnector,
     allowed: [...allowed],
     disallowed: [...disallowed],
     writeTool,

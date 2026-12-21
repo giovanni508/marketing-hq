@@ -100,13 +100,10 @@ describe('Meta Ads ufficiale: letture e scritture', () => {
   } as unknown as AgentManifest;
   const REAL = ['claude.ai META', 'claude.ai https://mcp.facebook.com/ads'];
 
-  it('letture e scritture sono disgiunte; gli strumenti di Higgsfield restano dove erano', () => {
-    expect(p.readTools).toEqual(
-      expect.arrayContaining(['meta_ads_tools', 'meta_ads_read', 'ads_get_ad_accounts']),
-    );
-    expect(p.writeTools).toEqual(
-      expect.arrayContaining(['meta_ads_write', 'meta_ads_connect', 'offer_report']),
-    );
+  it('letture e scritture sono disgiunte; gli strumenti di Higgsfield stanno nel suo connettore (decisione 481)', () => {
+    expect(p.readTools).toEqual(expect.arrayContaining(['ads_get_ad_accounts', 'ads_get_ad_entities']));
+    expect(p.writeTools).toEqual(expect.arrayContaining(['ads_update_entity', 'ads_create_campaign']));
+    expect([...p.readTools, ...p.writeTools].some((t) => t.startsWith('meta_ads'))).toBe(false);
     expect(p.readTools.length).toBeGreaterThanOrEqual(64);
     for (const t of p.readTools) expect(p.writeTools, t).not.toContain(t);
     expect(new Set(p.readTools).size).toBe(p.readTools.length);
@@ -122,21 +119,22 @@ describe('Meta Ads ufficiale: letture e scritture', () => {
     ))
       expect(p.readTools).not.toContain(t);
     const hf = mcpToolPolicies().higgsfield;
-    expect(hf?.writeTools).toEqual(expect.arrayContaining(['meta_ads_write', 'meta_ads_connect']));
+    expect(hf?.writeTools).toEqual(
+      expect.arrayContaining(['meta_ads_write', 'meta_ads_connect', 'meta_ads_read', 'meta_ads_tools']),
+    );
     expect(hf?.spendTools).toEqual(expect.arrayContaining(['generate_image', 'ads_studio_generate']));
-    expect(p.toolServerNames).toEqual(['claude.ai Higgsfield', 'claude.ai hf']);
+    expect(p.toolServerNames ?? []).toEqual([]);
   });
 
-  it('una run di sola lettura concede le letture su entrambi i server e nega ogni scrittura', () => {
+  it('una run di sola lettura concede le letture ufficiali e nega ogni scrittura; mai ads_get_ad_accounts', () => {
     const t = toolsForRun(manifest, mcpToolPolicies(), { realServerNames: REAL });
     expect(t.allowed).toEqual(
       expect.arrayContaining([
-        'mcp__claude_ai_META__ads_get_ad_accounts',
         'mcp__claude_ai_META__ads_insights_performance_trend',
         'mcp__claude_ai_https_mcp_facebook_com_ads__ads_get_ad_entities',
-        'mcp__meta-ads__meta_ads_read',
       ]),
     );
+    expect(t.allowed.some((n) => n.endsWith('__ads_get_ad_accounts'))).toBe(false);
     for (const w of p.writeTools) {
       for (const s of ['claude.ai META', 'claude.ai https://mcp.facebook.com/ads']) {
         const n = mcpToolName(s, w) as string;
@@ -149,15 +147,17 @@ describe('Meta Ads ufficiale: letture e scritture', () => {
       expect.arrayContaining([
         'mcp__claude_ai_Higgsfield__generate_video',
         'mcp__claude_ai_Higgsfield__meta_ads_write',
+        'mcp__claude_ai_Higgsfield__meta_ads_read',
       ]),
     );
   });
 });
 
 /**
- * Le spese (budget, attivazione) restano fuori dalle run: questi strumenti non hanno una forma verificabile per la
- * guardia (`SHAPES` ha solo `execute_operation` e `meta_ads_write`), quindi nemmeno con una bozza approvata la
- * guardia costruisce la chiamata attesa e la run non può eseguirli.
+ * Le spese restano fuori dalle run: `ads_activate_entity`, `ads_boost_ig_post` e `ads_apply_recommendation` sono
+ * spese nel registro (mai concesse). Le altre scritture passano solo dalla guardia con la chiamata attesa: le forme
+ * verificabili sono `ads_update_entity` (solo PAUSED; budget spento finché l'unità non è verificata) e
+ * `ads_create_campaign` (in pausa, senza budget), decisioni 481-484.
  */
 describe('Meta Ads ufficiale: azioni che possono spendere', () => {
   const SPENDING = [
@@ -180,14 +180,25 @@ describe('Meta Ads ufficiale: azioni che possono spendere', () => {
   const REAL = ['claude.ai META', 'claude.ai https://mcp.facebook.com/ads'];
   const policies = mcpToolPolicies();
 
-  it('sono scritture note del connettore', () => {
-    for (const t of SPENDING) expect(policies['meta-ads']?.writeTools, t).toContain(t);
+  // attivazione, boost e raccomandazioni sono spese (decisione 481): mai nemmeno con una bozza di livello azione
+  const SPEND_ONLY = ['ads_activate_entity', 'ads_boost_ig_post', 'ads_apply_recommendation'];
+  it('sono scritture o spese note del connettore', () => {
+    for (const t of SPENDING)
+      expect(
+        SPEND_ONLY.includes(t) ? policies['meta-ads']?.spendTools : policies['meta-ads']?.writeTools,
+        t,
+      ).toContain(t);
   });
 
   it('con la bozza approvata lo strumento non è mai pre-autorizzato: lo decide solo la guardia', () => {
     for (const tool of SPENDING) {
       const t = toolsForRun(manifest, policies, { approvedAction: action(tool), realServerNames: REAL });
       const name = mcpToolName('claude.ai META', tool) as string;
+      if (SPEND_ONLY.includes(tool)) {
+        expect(t.writeTool ?? null, tool).toBeNull();
+        expect(t.disallowed, tool).toContain(name);
+        continue;
+      }
       expect(t.writeTool, tool).toBe(tool);
       expect(t.allowed, tool).not.toContain(name);
       expect(t.writeToolNames, tool).toContain(name);

@@ -271,7 +271,7 @@ export interface DraftView {
    * Come si esegue l'azione dopo l'approvazione: `mcp` = la run esegue la chiamata approvata, `manual` = da fare a
    * mano (`mcpOperations: []` nel manifest), `simulated` = azione simulata dell'app (spese, porte finte), `none` = nessuna azione.
    */
-  executionMode?: 'mcp' | 'manual' | 'simulated' | 'none';
+  executionMode?: 'mcp' | 'browser' | 'manual' | 'simulated' | 'none';
   /** "Segna come fatto": solo per le azioni manuali approvate e solo per chi può approvarle. */
   canMarkDone?: boolean;
   /** Solo per le bozze di spesa: cosa dice la regola di spesa (tetto del workspace, speso, conferma richiesta). */
