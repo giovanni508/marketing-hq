@@ -224,3 +224,35 @@ describe('esecuzione dopo l’ok: chi può', () => {
     ).toBe(true);
   });
 });
+
+describe('esecuzione dopo l’ok e bozze eliminate (decisioni 470-477)', () => {
+  const elimina = (uid: string, ids: string[]) =>
+    sql<{ draft_id: string; deleted: boolean; reason: string | null }>(
+      uid,
+      `select * from public.delete_drafts($1, $2::uuid[])`,
+      [SP, ids],
+    );
+  const statoJob = (job: string) =>
+    admin<{ status: string; last_error: string | null }>(
+      `select status, last_error from public.job_queue where id = $1`,
+      [job],
+    ).then((r) => r[0]);
+
+  it('eliminare una bozza approvata annulla la sua esecuzione in coda', async () => {
+    const id = await draft({});
+    const job = await enqueue(U.giovanni, id);
+    const [r] = await elimina(U.giovanni, [id]);
+    expect(r).toMatchObject({ draft_id: id, deleted: true });
+    expect(await statoJob(job)).toEqual({ status: 'cancelled', last_error: 'bozza eliminata' });
+  });
+
+  it('mai mentre un computer la sta eseguendo: la bozza resta e il job continua', async () => {
+    const id = await draft({});
+    const job = await enqueue(U.giovanni, id);
+    await admin(`update public.job_queue set status = 'running' where id = $1`, [job]);
+    expect(await errorOf(elimina(U.giovanni, [id]))).toMatch(/in esecuzione adesso/);
+    const rimasta = await admin(`select id from public.drafts where id = $1`, [id]);
+    expect(rimasta).toHaveLength(1);
+    expect((await statoJob(job))?.status).toBe('running');
+  });
+});

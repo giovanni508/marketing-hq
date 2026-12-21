@@ -24,7 +24,7 @@ async function rejects(p: Promise<unknown>): Promise<DataError> {
 
 const PASSI = [
   { n: 1, agente: 'bruce-wayne', eroe: 'Teo', automationId: 'bruce-wayne.analisi-gap-opportunita' },
-  { n: 2, agente: 'giovanni', eroe: 'Bruno', automationId: 'giovanni.montaggio-funnel' },
+  { n: 2, agente: 'giovanni', eroe: 'Bruno', automationId: 'giovanni.test-end-to-end' },
   { n: 3, agente: 'bruce-wayne', eroe: 'Teo', automationId: 'bruce-wayne.analisi-gap-opportunita' },
 ];
 

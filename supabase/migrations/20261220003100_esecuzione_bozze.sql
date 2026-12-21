@@ -96,3 +96,35 @@ grant execute on function public.enqueue_draft_execution(uuid, text[]) to authen
 
 comment on function public.enqueue_draft_execution(uuid, text[]) is
   'Esecuzione dopo l''ok (decisione 477): un job agent_run con approvedDraftId per bozza approvata, una volta sola.';
+
+-- -----------------------------------------------------------------------------
+-- Bozza eliminata (decisioni 470-476) con l'esecuzione già in coda: il job dell'esecuzione cita la bozza con
+-- `approvedDraftId` (non `draftId`, che `delete_drafts` già annulla). Prima di eliminare la bozza:
+--   * un job di esecuzione in coda o preso in carico si annulla;
+--   * se un computer la sta eseguendo adesso (job `running`), l'eliminazione si ferma con il motivo.
+-- -----------------------------------------------------------------------------
+create function private.drafts_cancel_execution_on_delete() returns trigger
+language plpgsql security definer
+set search_path = ''
+as $$
+begin
+  if exists (
+    select 1 from public.job_queue j
+    where j.workspace_id = old.workspace_id and j.status = 'running'
+      and j.payload ->> 'approvedDraftId' = old.id::text
+  ) then
+    raise exception 'la bozza «%» è in esecuzione adesso: aspetta che finisca, poi potrai eliminarla', old.title
+      using errcode = '55000';
+  end if;
+  update public.job_queue j
+  set status = 'cancelled', completed_at = now(), lease_until = null, last_error = 'bozza eliminata'
+  where j.workspace_id = old.workspace_id and j.status in ('queued', 'claimed')
+    and j.payload ->> 'approvedDraftId' = old.id::text;
+  return old;
+end;
+$$;
+
+create trigger drafts_cancel_execution_on_delete before delete on public.drafts
+  for each row execute function private.drafts_cancel_execution_on_delete();
+
+revoke all on function private.drafts_cancel_execution_on_delete() from public, anon, authenticated;
