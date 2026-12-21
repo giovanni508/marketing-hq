@@ -16,7 +16,8 @@
     "db:bundle": "pnpm --filter @hq/db bundle",
     "evals": "pnpm --filter @hq/evals evals",
     "edge:sync": "node supabase/functions/sync-shared.mjs",
-    "hq:computer": "node packages/runtime/src/computer/cli.ts"
+    "hq:computer": "node packages/runtime/src/computer/cli.ts",
+    "hq-light": "node scripts/genera-hq-light.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.11",

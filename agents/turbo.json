@@ -3,7 +3,16 @@
   "extends": ["//"],
   "tasks": {
     "test": {
-      "inputs": ["**/*.json", "**/*.md", "test/**", "../playbooks/**", "../packages/core/src/**"]
+      "inputs": [
+        "**/*.json",
+        "**/*.md",
+        "test/**",
+        "../playbooks/**",
+        "../packages/core/src/**",
+        "../packages/connectors/registry.json",
+        "../scripts/hq-light/**",
+        "../hq-light/**"
+      ]
     }
   }
 }
