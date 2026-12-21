@@ -39,7 +39,7 @@ indicato e dagli come nome lo stesso tipo (es. `kai`), così il Capo lo ritrova 
 | Zeno (sei tu) | `zeno` | Orchestratore | sonnet | Google Drive | 2/2 |
 | Orso | `orso` | Apprendimento e classificazione | opus | Google Drive | 2/4 |
 
-Cosa fa ognuno, automazione per automazione: `squadra/chi-fa-cosa.md`. Connettori: `squadra/connettori.md`.
+Cosa fa ognuno, automazione per automazione: `squadra/chi-fa-cosa.md`. Connettori: `squadra/connettori.md`. Skill: `squadra/skill.md`.
 
 ## Avvio (quando il Capo incolla il prompt di avvio)
 

@@ -9,8 +9,8 @@
  * Funzioni pure: nessuna scrittura su disco (la fa `scripts/genera-hq-light.ts`). Il test di allineamento
  * (`agents/test/hq-light.test.ts`) confronta questo output con i file in `hq-light/`.
  */
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join, relative, sep } from 'node:path';
 import { AGENT_CATALOG, type AgentCatalogEntry } from '../../packages/core/src/catalog/agents.ts';
 import { AUTOMATION_CATALOG } from '../../packages/core/src/catalog/automations.ts';
 import {
@@ -42,7 +42,12 @@ import {
 export const FILE_SCRITTI_A_MANO: readonly string[] = ['LEGGIMI.md', 'AVVIO.md'];
 
 /** Cartelle interamente generate: un file in più qui dentro è un file vecchio da togliere. */
-export const CARTELLE_GENERATE: readonly string[] = ['.claude/agents', '.claude/hooks', 'squadra'];
+export const CARTELLE_GENERATE: readonly string[] = [
+  '.claude/agents',
+  '.claude/hooks',
+  '.claude/skills',
+  'squadra',
+];
 
 /** Variabile d'ambiente che accende gli agent teams di Claude Code (sperimentali). */
 export const VARIABILE_AGENT_TEAMS = 'CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS';
@@ -97,6 +102,8 @@ interface Manifest {
   models: { default: string };
   actions: ManifestAction[];
   automations: ManifestAutomation[];
+  /** Skill che l'agente usa (come `manifest.skills` della web). */
+  skills?: string[];
   eval?: { rubric: Array<{ id: string; label: string; description: string }>; minScore: number };
 }
 
@@ -174,6 +181,12 @@ export function promptConEroi(agente: AgenteLight, tutti: readonly AgenteLight[]
   let t = agente.prompt;
   t = t.replace(new RegExp(`^# ${escapeRe(entry.name)} ·`, 'm'), `# ${entry.hero.name} ·`);
   t = t.replace(new RegExp(`\\*\\*${escapeRe(entry.name)}\\*\\*`, 'g'), `**${entry.hero.name}**`);
+  return nomiConEroi(t, tutti).trim();
+}
+
+/** Nomi completi delle postazioni (quelli con uno spazio, più "Alfred") → nomi degli eroi. */
+function nomiConEroi(testo: string, tutti: readonly AgenteLight[]): string {
+  let t = testo;
   for (const altro of tutti) {
     const nome = altro.entry.name;
     if (!nome.includes(' ') && nome !== 'Alfred') continue;
@@ -182,7 +195,7 @@ export function promptConEroi(agente: AgenteLight, tutti: readonly AgenteLight[]
       altro.entry.hero.name,
     );
   }
-  return t.trim();
+  return t;
 }
 
 const LIVELLO: Record<ActionLevel, string> = {
@@ -354,7 +367,7 @@ indicato e dagli come nome lo stesso tipo (es. \`kai\`), così il Capo lo ritrov
 
 ${squadraTabella(agenti, registro)}
 
-Cosa fa ognuno, automazione per automazione: \`squadra/chi-fa-cosa.md\`. Connettori: \`squadra/connettori.md\`.
+Cosa fa ognuno, automazione per automazione: \`squadra/chi-fa-cosa.md\`. Connettori: \`squadra/connettori.md\`. Skill: \`squadra/skill.md\`.
 
 ## Avvio (quando il Capo incolla il prompt di avvio)
 
@@ -538,6 +551,94 @@ export function renderSettings(): string {
   return `${JSON.stringify(settings, null, 2)}\n`;
 }
 
+// ---- Skill (pagina Skill della web, decisioni 416-420) ----
+
+/** Una skill di progetto della web (`.claude/skills/<nome>/`), copiata nella light. */
+export interface SkillLight {
+  nome: string;
+  descrizione: string;
+  /** File della skill: percorso relativo a `.claude/skills/` con `/` → contenuto (LF). */
+  file: Map<string, string>;
+}
+
+/** Skill di progetto della web: le stesse che il computer della web vede nella cartella del progetto. */
+export function caricaSkill(repoRoot: string): SkillLight[] {
+  const base = join(repoRoot, '.claude', 'skills');
+  if (!existsSync(base)) return [];
+  return readdirSync(base, { withFileTypes: true })
+    .filter((d) => d.isDirectory() && existsSync(join(base, d.name, 'SKILL.md')))
+    .map((d) => d.name)
+    .sort()
+    .map((cartella) => {
+      const file = new Map<string, string>();
+      const dir = join(base, cartella);
+      const voci = readdirSync(dir, { recursive: true, withFileTypes: true })
+        .filter((v) => v.isFile())
+        .map((v) => relative(dir, join(v.parentPath, v.name)).split(sep).join('/'))
+        .sort();
+      for (const rel of voci)
+        file.set(
+          `${cartella}/${rel}`,
+          readFileSync(join(dir, rel), 'utf8')
+            .replace(/^\uFEFF/, '')
+            .replace(/\r\n/g, '\n'),
+        );
+      const testa = /^---\n([\s\S]*?)\n---/.exec(file.get(`${cartella}/SKILL.md`) ?? '')?.[1] ?? '';
+      const campo = (k: string) => new RegExp(`^${k}:\\s*(.*)$`, 'm').exec(testa)?.[1]?.trim() ?? '';
+      return { nome: campo('name') || cartella, descrizione: campo('description'), file };
+    });
+}
+
+/**
+ * Testo di una skill per la light: i nomi delle postazioni della web diventano i nomi degli eroi. Nelle skill
+ * "Giovanni" è sempre il costruttore GHL (il titolare lì è "il Capo"), quindi diventa il suo eroe.
+ */
+export function skillConEroi(testo: string, tutti: readonly AgenteLight[]): string {
+  const ghl = tutti.find((a) => a.entry.slug === 'giovanni');
+  const t = ghl ? testo.replace(/(?<![\p{L}\p{N}-])Giovanni(?![\p{L}\p{N}-])/gu, ghl.entry.hero.name) : testo;
+  return nomiConEroi(t, tutti);
+}
+
+/** Chi usa una skill: chi la dichiara nel manifest (come la web) o la cita nel prompt. */
+export function agentiDellaSkill(nome: string, agenti: readonly AgenteLight[]): AgenteLight[] {
+  return agenti.filter((a) => (a.manifest.skills ?? []).includes(nome) || a.prompt.includes(`\`${nome}\``));
+}
+
+export function renderSkill(agenti: readonly AgenteLight[], skill: readonly SkillLight[]): string {
+  const nomi = new Set(skill.map((s) => s.nome));
+  const righe = skill.map((s) => {
+    const chi = agentiDellaSkill(s.nome, agenti).map((a) => a.entry.hero.name);
+    const breve = s.descrizione.length > 160 ? `${s.descrizione.slice(0, 157).trimEnd()}…` : s.descrizione;
+    return `| \`${s.nome}\` | Di progetto | ${chi.join(', ') || 'nessuno'} | Nella cartella | ${skillConEroi(breve, agenti).replace(/\|/g, '\\|')} |`;
+  });
+  const dichiarate = [...new Set(agenti.flatMap((a) => a.manifest.skills ?? []))]
+    .filter((n) => !nomi.has(n))
+    .sort();
+  for (const n of dichiarate) {
+    const chi = agentiDellaSkill(n, agenti).map((a) => a.entry.hero.name);
+    righe.push(
+      `| \`${n}\` | Da installare | ${chi.join(', ')} | Non nella cartella | Va installata nel Claude Code del Capo (tua o di un plugin) |`,
+    );
+  }
+  return `<!-- ${AVVISO_GENERATO} -->
+
+# Skill
+
+Lo stesso elenco della pagina Skill della web: nome, origine, chi la usa, dove si trova.
+Le skill di progetto sono copiate in \`.claude/skills/\`: ogni sessione della squadra le vede da sola.
+
+| Skill | Origine | Chi la usa | Dove | A cosa serve |
+|---|---|---|---|---|
+${righe.join('\n')}
+
+Oltre a queste, ogni sessione vede le skill del Claude Code del Capo (le sue e quelle dei plugin), come la web le
+vede sul computer. Per sapere quali ci sono, chiedi a Zeno: "quali skill vedi?". Per cercare una skill: nome o
+parola nella descrizione, come la ricerca della pagina Skill.
+
+Se un agente deve usare una skill che non trova, si ferma e lo dice al Capo: non inventa le regole che mancano.
+`;
+}
+
 /** Tutti i file generati di `hq-light/` (percorso relativo con `/` → contenuto, fine riga LF). */
 export function generaHqLight(repoRoot: string): Map<string, string> {
   if (!existsSync(join(repoRoot, 'agents'))) throw new Error(`cartella agents/ non trovata in ${repoRoot}`);
@@ -550,6 +651,10 @@ export function generaHqLight(repoRoot: string): Map<string, string> {
   out.set('.claude/hooks/guardia.mjs', renderGuardia(datiGuardia(agenti, registro), AVVISO_GENERATO));
   out.set('squadra/chi-fa-cosa.md', renderChiFaCosa(agenti));
   out.set('squadra/connettori.md', renderConnettori(agenti, registro));
+  const skill = caricaSkill(repoRoot);
+  for (const s of skill)
+    for (const [rel, testo] of s.file) out.set(`.claude/skills/${rel}`, skillConEroi(testo, agenti));
+  out.set('squadra/skill.md', renderSkill(agenti, skill));
   out.set('bozze/LEGGIMI.md', LEGGIMI_BOZZE);
   out.set('bozze/_modello.md', MODELLO_BOZZA);
   out.set('registro/LEGGIMI.md', LEGGIMI_REGISTRO);

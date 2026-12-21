@@ -117,6 +117,7 @@ Regola: **ogni modifica al funzionamento della web va riportata nella light.**
 | Chi approva cosa (bozza, azione, spesa, pubblicazione) | `CLAUDE.md` "Bozze e approvazioni" e tabelle degli agenti | Generato da `levelRequiresApproval`, `actionRequiresCapo` e dai manifest |
 | Connettori di ogni agente | Agenti, guardia (`.claude/hooks/guardia.mjs`), `CLAUDE.md` | Generato dal catalogo degli agenti |
 | Strumenti di lettura e scrittura dei connettori | Guardia e `squadra/connettori.md` | Generato da `packages/connectors/registry.json` |
+| Skill di progetto e chi le usa (pagina Skill) | `.claude/skills/` e `squadra/skill.md` | Copiate da `.claude/skills/` della web; chi le usa dai manifest (`skills`) e dai prompt |
 | Letture GoHighLevel ammesse | Guardia | Generato da `GHL_READ_OPERATIONS` (`packages/core/src/guard/ghl-reads.ts`) |
 | Strumenti sempre negati, file di credenziali | `.claude/settings.json`, `disallowedTools` degli agenti | Generato da `DEFAULT_DISALLOWED_TOOLS` (`packages/core/src/executor/local-cli.ts`) |
 | Chi risponde in chat (menzioni, quanti per cliente e in squadra, coordinatore) | `CLAUDE.md` "Come smisti gli ordini" | Numeri e coordinatore generati da `packages/core/src/chat/person-replies.ts`; frasi a mano in `scripts/hq-light/genera.ts` |

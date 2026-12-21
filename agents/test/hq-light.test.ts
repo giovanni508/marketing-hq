@@ -233,3 +233,33 @@ describe('hq-light: guardia sugli strumenti MCP', () => {
     expect(ghl({ operationId: 'reviews.reply' })).toBe('ask');
   });
 });
+
+describe('hq-light: skill (pagina Skill della web, decisioni 416-420)', () => {
+  const skillWeb = readdirSync(join(ROOT, '.claude', 'skills'), { withFileTypes: true })
+    .filter((d) => d.isDirectory() && existsSync(join(ROOT, '.claude', 'skills', d.name, 'SKILL.md')))
+    .map((d) => d.name);
+
+  it('ogni skill di progetto della web è copiata nella light, con tutti i suoi file', () => {
+    expect(skillWeb.length).toBeGreaterThan(0);
+    for (const nome of skillWeb) {
+      const dir = join(ROOT, '.claude', 'skills', nome);
+      const file = readdirSync(dir, { recursive: true, withFileTypes: true })
+        .filter((d) => d.isFile())
+        .map((d) => relative(dir, join(d.parentPath, d.name)).split(sep).join('/'));
+      for (const f of file) expect(generati.has(`.claude/skills/${nome}/${f}`), `${nome}/${f}`).toBe(true);
+    }
+  });
+
+  it('squadra/skill.md elenca ogni skill con chi la usa, e CLAUDE.md lo cita', () => {
+    const elenco = generati.get('squadra/skill.md') ?? '';
+    for (const nome of skillWeb) expect(elenco).toContain(`| \`${nome}\` |`);
+    expect(elenco).toMatch(/\| `ghl-builder` \| Di progetto \| Bruno \|/);
+    expect(generati.get('CLAUDE.md')).toContain('`squadra/skill.md`');
+  });
+
+  it('nelle skill copiate il costruttore GHL è Bruno', () => {
+    const testo = generati.get('.claude/skills/ghl-builder/SKILL.md') ?? '';
+    expect(testo).toContain("l'agente Bruno");
+    expect(testo).not.toMatch(/(?<![\p{L}\p{N}-])Giovanni(?![\p{L}\p{N}-])/u);
+  });
+});
