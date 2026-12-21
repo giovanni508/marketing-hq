@@ -10,6 +10,10 @@
 #   powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "<repository>\scripts\windows\hq-tray.ps1"
 # Sta nel repository: si aggiorna con git pull. Solo Windows PowerShell 5.1, senza installare niente e senza amministratore.
 #
+# "Aggiorna i connettori" (menu): l'icona non parla con il database. Crea il file %LOCALAPPDATA%\hq-lab\aggiorna-connettori
+# (vuoto) e il computer, che lo guarda ogni 10 secondi, lo cancella e rifa' subito il controllo dei connettori in tutte
+# le agenzie attive. Il percorso arriva al computer con la variabile HQ_REFRESH_SIGNAL_FILE (nessun dato, nessun segreto).
+#
 # Non legge e non stampa token o chiavi (dal file .env.local legge solo HQ_APP_URL, per aprire l'app) e non tocca le
 # credenziali di Claude. Il file e' salvato in UTF-8 con BOM: serve a PowerShell 5.1 per leggere le lettere accentate.
 #
@@ -50,6 +54,7 @@ if (-not $DataDir) { $DataDir = Join-Path $env:LOCALAPPDATA 'hq-lab' }
 if (-not $StartupDir) { $StartupDir = [Environment]::GetFolderPath('Startup') }
 New-Item -ItemType Directory -Force -Path $DataDir | Out-Null
 $LogPath = Join-Path $DataDir 'computer.log'
+$SignalPath = Join-Path $DataDir 'aggiorna-connettori'
 $LnkPath = Join-Path $StartupDir 'HQ Lab - computer.lnk'
 $TrayPs1 = Join-Path $PSScriptRoot 'hq-tray.ps1'
 $PowerShellExe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
@@ -232,6 +237,7 @@ function Start-HqComputer {
   $psi.UseShellExecute = $false
   $psi.CreateNoWindow = $true
   $psi.EnvironmentVariables['Path'] = (Join-Path $DataDir 'bin') + ';' + $env:Path
+  $psi.EnvironmentVariables['HQ_REFRESH_SIGNAL_FILE'] = $SignalPath
   try {
     $script:Proc = [System.Diagnostics.Process]::Start($psi)
     $script:StartedAt = Get-Date
@@ -274,6 +280,18 @@ function Restart-ByHand {
   Write-Log '[tray] riavvio richiesto dal menu'
   Start-HqComputer
   Update-Ui
+}
+
+# Chiede al computer di rifare subito il controllo dei connettori: crea il file segnale, lo cancella il computer.
+function Request-ConnectorRefresh {
+  if ($script:State -ne 'acceso' -or $script:Phase -ne 'pronto') {
+    Write-Log '[tray] aggiornamento dei connettori non richiesto: il computer non è ancora acceso'
+    $script:Notify.ShowBalloonTip(4000, 'HQ Lab', 'Il computer di HQ Lab non è ancora acceso: riprova tra qualche secondo.', [System.Windows.Forms.ToolTipIcon]::Warning)
+    return
+  }
+  [System.IO.File]::WriteAllText($SignalPath, '', (New-Object System.Text.UTF8Encoding $false))
+  Write-Log '[tray] aggiornamento dei connettori richiesto dal menu'
+  $script:Notify.ShowBalloonTip(4000, 'HQ Lab', 'Controllo dei connettori avviato', [System.Windows.Forms.ToolTipIcon]::Info)
 }
 
 # ---------------------------------------------------------------- avvio automatico
@@ -409,6 +427,7 @@ $script:MiAgencies.Enabled = $false
 $script:MiAgencies.Visible = $false
 $miApp = New-Object System.Windows.Forms.ToolStripMenuItem('Apri HQ Lab')
 $miLog = New-Object System.Windows.Forms.ToolStripMenuItem('Apri il registro')
+$script:MiRefresh = New-Object System.Windows.Forms.ToolStripMenuItem('Aggiorna i connettori')
 $miRestart = New-Object System.Windows.Forms.ToolStripMenuItem('Riavvia')
 $script:MiAuto = New-Object System.Windows.Forms.ToolStripMenuItem("Avvia all'accensione del PC")
 $script:MiExit = New-Object System.Windows.Forms.ToolStripMenuItem('Esci')
@@ -417,6 +436,7 @@ $script:MiExit = New-Object System.Windows.Forms.ToolStripMenuItem('Esci')
 [void]$menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
 [void]$menu.Items.Add($miApp)
 [void]$menu.Items.Add($miLog)
+[void]$menu.Items.Add($script:MiRefresh)
 [void]$menu.Items.Add($miRestart)
 [void]$menu.Items.Add($script:MiAuto)
 [void]$menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
@@ -426,6 +446,7 @@ $menu.Add_Opening({
   try {
     $script:MiAuto.Checked = (Test-Autostart)
     $script:MiApp.Enabled = [bool](Get-AppUrl)
+    $script:MiRefresh.Enabled = ($script:State -eq 'acceso' -and $script:Phase -eq 'pronto')
   } catch { }
 })
 $script:MiApp = $miApp
@@ -438,6 +459,7 @@ $miLog.Add_Click({
     Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\notepad.exe') -ArgumentList ('"' + $LogPath + '"')
   } catch { }
 })
+$script:MiRefresh.Add_Click({ try { Request-ConnectorRefresh } catch { Write-Log ('[tray] errore nell''aggiornamento dei connettori: ' + $_.Exception.Message) } })
 $miRestart.Add_Click({ try { Restart-ByHand } catch { Write-Log ('[tray] errore nel riavvio: ' + $_.Exception.Message) } })
 $script:MiAuto.Add_Click({
   try {

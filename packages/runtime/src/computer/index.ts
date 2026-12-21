@@ -48,7 +48,7 @@ export { createDriveResolver, LEGACY_DRIVE_ACCOUNT } from './drive-for.ts';
 export { createDriveSyncHandler } from './drive-sync.ts';
 export type { ComputerHandlerContext, ComputerHandlerFactory } from './handler-context.ts';
 export { COMPUTER_HANDLER_FACTORIES } from './handler-registry.ts';
-export { createHealthCheckHandler } from './health-check.ts';
+export { connectorIdOf, createHealthCheckHandler } from './health-check.ts';
 export {
   claudeProjectDirName,
   createComputerExecutor,
@@ -60,6 +60,17 @@ export {
   purgeClaudeRunHistory,
 } from './isolation.ts';
 export { openSystemUrl } from './open-url.ts';
+export {
+  createRefreshSignal,
+  defaultRefreshSignalPath,
+  HEALTH_EVERY_MIN_DEFAULT,
+  HEALTH_EVERY_MIN_MIN,
+  healthEveryMsFromEnv,
+  REFRESH_SIGNAL_EVERY_MS,
+  REFRESH_SIGNAL_NAME,
+  type SignalFs,
+  writeRefreshSignal,
+} from './refresh-signal.ts';
 export {
   KeyringSecretStore,
   MACHINE_ACCOUNT,

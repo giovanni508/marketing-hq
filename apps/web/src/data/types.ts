@@ -743,6 +743,16 @@ export interface ConnectionsPerson {
   devices: { id: Id; name: string; platform: Device['platform']; online: boolean; lastSeenAt: string }[];
   /** Cosa è collegato: solo etichetta e spia, mai token né account completi. */
   connectors: { id: string; name: string; light: Light; accountLabel: string | null }[];
+  /** Ora dell'ultimo controllo dei connettori di questa persona (la più recente delle sue spie); null = mai. */
+  lastCheckedAt: string | null;
+}
+
+/** Esito di "Aggiorna i connettori" (decisione 377). */
+export interface RefreshConnectorsResult {
+  /** `queued`: ho accodato il controllo; `already_running`: ce n'era già uno in coda o in corso per il tuo computer. */
+  state: 'queued' | 'already_running';
+  /** Da quando il controllo è in coda (ISO). */
+  startedAt: string;
 }
 
 export interface WhoCanRun {

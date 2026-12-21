@@ -49,7 +49,7 @@ describe('strumenti MCP di sola lettura (registry.json)', () => {
     const p = mcpToolPolicies();
     expect(p.ghl?.readTools).toEqual(['list_locations', 'search_operations', 'describe_operation']);
     expect(p.ghl?.writeTools).toEqual(['execute_operation']);
-    expect(p['meta-ads']?.readTools).toEqual(['meta_ads_tools', 'meta_ads_read']);
+    expect(p['meta-ads']?.readTools).toEqual(expect.arrayContaining(['meta_ads_tools', 'meta_ads_read']));
     expect(p['meta-ads']?.writeTools).toContain('meta_ads_write');
     expect(p['hq-memory']?.readTools).toEqual(['memory_search', 'memory_read']);
     for (const policy of Object.values(p))

@@ -18,6 +18,7 @@ import {
 import { CaretDown, Warning } from '@phosphor-icons/react';
 import Link from 'next/link';
 import { useState } from 'react';
+import { AutoRefreshOnOpen, RefreshConnectors } from '@/components/aggiorna-connettori';
 import { Boundary, SkeletonRows } from '@/components/common';
 import { useToast } from '@/components/toast';
 import { WorkOrb } from '@/components/work-orb';
@@ -53,8 +54,13 @@ const GROUPS: { key: ConnectorView['ownership']; title: string; text: string }[]
 
 export default function ConnessioniPage() {
   const [tab, setTab] = useState('servizi');
+  // controllo automatico all'apertura della pagina (qualunque scheda), se l'ultimo ha più di 10 minuti
+  const { session } = useApp();
+  const mx = useConnectionsMatrix(null);
+  const me = mx.data?.people.find((p) => p.userId === session?.userId) ?? null;
   return (
     <>
+      <AutoRefreshOnOpen me={me} reload={mx.reload} />
       <PageTitle
         title="Connessioni"
         subtitle="Cosa è collegato da ognuno e chi può far partire ogni agente. Da qui non passa mai nessuna password o chiave: ognuno collega i suoi servizi sul proprio computer."
@@ -130,7 +136,7 @@ const PLATFORM = { windows: 'Windows', macos: 'Mac', linux: 'Linux' } as const;
 function PeopleView() {
   const q = useConnectionsMatrix(null);
   const now = useNow();
-  const { role } = useApp();
+  const { role, session } = useApp();
   return (
     <Boundary
       q={q}
@@ -143,7 +149,13 @@ function PeopleView() {
           {role === 'capo' ? <ClaudeSummary people={m.people} nowMs={now.getTime()} /> : null}
           <ul className="flex flex-col divide-y divide-line px-4">
             {m.people.map((p) => (
-              <PersonRow key={p.userId} p={p} nowMs={now.getTime()} />
+              <PersonRow
+                key={p.userId}
+                p={p}
+                nowMs={now.getTime()}
+                mine={p.userId === session?.userId}
+                reload={q.reload}
+              />
             ))}
           </ul>
         </Panel>
@@ -170,7 +182,17 @@ function ClaudeSummary({ people, nowMs }: { people: ConnectionsPerson[]; nowMs: 
   );
 }
 
-function PersonRow({ p, nowMs }: { p: ConnectionsPerson; nowMs: number }) {
+function PersonRow({
+  p,
+  nowMs,
+  mine,
+  reload,
+}: {
+  p: ConnectionsPerson;
+  nowMs: number;
+  mine: boolean;
+  reload: () => void;
+}) {
   const linked = p.connectors.filter((c) => c.light !== 'grey');
   const missing = p.connectors.filter((c) => c.light === 'grey');
   const claude = claudeLinkOf(p, nowMs);
@@ -214,6 +236,7 @@ function PersonRow({ p, nowMs }: { p: ConnectionsPerson; nowMs: number }) {
             </p>
           )}
         </div>
+        {mine ? <RefreshConnectors me={p} reload={reload} /> : null}
         <div>
           <p className="mb-1 text-xs font-semibold text-text-dim">Collegato</p>
           {linked.length ? (

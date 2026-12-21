@@ -216,6 +216,7 @@ export async function connectionsFlow(
       connectorId: s.connectorId,
       light: s.light,
       accountLabel: s.accountLabel,
+      lastCheckedAt: s.lastCheckedAt,
     })),
     agents: AGENT_CATALOG.map((entry) => ({
       entry,

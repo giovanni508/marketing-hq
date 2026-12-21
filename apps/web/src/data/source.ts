@@ -45,6 +45,7 @@ import type {
   OrderReply,
   PendingInvite,
   PlatformAuditEntry,
+  RefreshConnectorsResult,
   RunEvent,
   RunView,
   Session,
@@ -236,6 +237,12 @@ export interface DataSource {
   // Connessioni e costi
   listConnectors(workspaceId: Id): Promise<ConnectorView[]>;
   testConnector(workspaceId: Id, connectorId: Id): Promise<ConnectorView>;
+  /**
+   * "Aggiorna i connettori" (decisione 377): accoda UN job `health_check` per tutti i connettori del MIO computer in
+   * questa agenzia (senza `connectorId`). Se ce n'è già uno in coda o in corso per il mio computer non ne accoda un
+   * altro. Errore leggibile se non ho un computer collegato (o è spento) o se sono in sola lettura.
+   */
+  refreshMyConnectors(workspaceId: Id): Promise<RefreshConnectorsResult>;
   /**
    * Chi della squadra può eseguire ciascun agente (decisione 229): per ogni persona e computer cosa è collegato e,
    * con un cliente, chi può lanciare cosa adesso. Mai token. `clientId` null = solo la vista per persona.
