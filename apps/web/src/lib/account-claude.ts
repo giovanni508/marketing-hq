@@ -8,6 +8,7 @@ import type {
   ClaudeLoginView,
   ConnectionsPerson,
   ConnectorAuthLink,
+  ConnectorView,
   Light,
 } from '../data/types.ts';
 
@@ -90,6 +91,35 @@ export function claudeOfPerson(p: ConnectionsPerson | null): PersonClaude {
   if (!c) return { light: 'grey', line: null, email: null, problem: null };
   if (c.light === 'red' && !line) return { light: 'red', line: null, email: null, problem: NOT_LINKED_TEXT };
   return { light: c.light, line, email: parts?.email ?? null, problem: null };
+}
+
+/**
+ * L'account Claude del MIO computer per la barra di stato, dalla spia `claude` di `listConnectors` (che è già la mia).
+ * `email` null = il computer non l'ha ancora riportata (o Claude Code non è collegato).
+ */
+export interface MyClaudeChip {
+  light: Light;
+  email: string | null;
+  /** "email · piano · organizzazione" completa, per il suggerimento. */
+  line: string | null;
+  text: string;
+}
+export function myClaudeChip(list: readonly ConnectorView[] | null | undefined): MyClaudeChip {
+  const c = list?.find((x) => x.id === 'claude');
+  if (!c) return { light: 'grey', email: null, line: null, text: 'Claude: controllo…' };
+  const parts = accountParts(c.accountLabel);
+  const line = accountLine(c.accountLabel);
+  if (parts?.email) return { light: c.light, email: parts.email, line, text: `Claude: ${parts.email}` };
+  if (c.light === 'grey')
+    return { light: 'grey', email: null, line: null, text: 'Claude: nessun computer collegato' };
+  if (c.light === 'red')
+    return { light: 'red', email: null, line: null, text: `Claude: ${NOT_LINKED_TEXT.toLowerCase()}` };
+  return {
+    light: c.light,
+    email: null,
+    line,
+    text: line ? `Claude: ${line}` : 'Claude: account non ancora riportato',
+  };
 }
 
 // ------------------------------------------------------------------ la sessione di cambio account

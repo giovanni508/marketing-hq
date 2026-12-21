@@ -7,6 +7,7 @@ import { useState } from 'react';
 import { STATUS_BAR } from '@/data/connectors-meta';
 import { useDataSource, useQuery } from '@/data/provider';
 import type { ConnectorView } from '@/data/types';
+import { type MyClaudeChip, myClaudeChip } from '@/lib/account-claude';
 import { useApp } from '@/lib/app-context';
 import { relTime } from '@/lib/fmt';
 import { useNow } from '@/lib/hooks';
@@ -25,6 +26,7 @@ export function StatusBar() {
   const q = useQuery(workspaceId, ['connectors'], (d) => d.listConnectors(workspaceId as string), [
     workspaceId,
   ]);
+  const claude = myClaudeChip(q.data);
   return (
     <nav
       aria-label="Stato dei servizi"
@@ -32,6 +34,7 @@ export function StatusBar() {
     >
       <span className="mr-2 hidden text-[11px] font-semibold text-text-faint lg:inline">Servizi</span>
       <PhoneSummary
+        claude={claude}
         loading={!q.data}
         rows={STATUS_BAR.map((s) => {
           const items = (q.data ?? []).filter((c) => s.ids.includes(c.id));
@@ -49,7 +52,38 @@ export function StatusBar() {
           );
         })}
       </ul>
+      <ClaudeChip claude={claude} />
     </nav>
+  );
+}
+
+/**
+ * L'account Claude con cui lavorano gli agenti sul MIO computer, sempre visibile (richiesta di Giovanni: «è molto
+ * importante per avere chiarezza»). Porta a Collega Claude, dove si cambia.
+ */
+export function ClaudeChip({ claude }: { claude: MyClaudeChip }) {
+  return (
+    <Link
+      href="/collega-claude"
+      title={
+        claude.line
+          ? `Account Claude di questo computer: ${claude.line}. Clic per cambiarlo`
+          : 'Apri Collega Claude'
+      }
+      data-testid="barra-account-claude"
+      className="ml-auto hidden h-7 min-w-0 max-w-[22rem] items-center gap-1.5 rounded-ink border border-line px-2 text-[11px] font-medium text-text-dim hover:bg-surface-2 hover:text-text md:flex"
+    >
+      <StatusLight light={claude.light} size={8} />
+      <span className="min-w-0 truncate">
+        {claude.email ? (
+          <>
+            Claude: <span className="font-semibold text-text">{claude.email}</span>
+          </>
+        ) : (
+          claude.text
+        )}
+      </span>
+    </Link>
   );
 }
 
@@ -57,9 +91,11 @@ export function StatusBar() {
 function PhoneSummary({
   rows,
   loading,
+  claude,
 }: {
   rows: { id: string; label: string; light: Light }[];
   loading: boolean;
+  claude: MyClaudeChip;
 }) {
   const worst = loading ? 'grey' : combine(rows.map((r) => ({ light: r.light }) as ConnectorView));
   const bad = rows.filter((r) => r.light === 'red' || r.light === 'yellow').length;
@@ -90,6 +126,22 @@ function PhoneSummary({
           </button>
         }
       >
+        <Link
+          href="/collega-claude"
+          className="mb-3 flex min-h-11 items-center gap-2 rounded-ink border border-line px-2.5 text-sm"
+          data-testid="barra-account-claude-telefono"
+        >
+          <StatusLight light={claude.light} size={9} />
+          <span className="min-w-0 flex-1 truncate">
+            {claude.email ? (
+              <>
+                Account Claude: <span className="font-semibold">{claude.email}</span>
+              </>
+            ) : (
+              claude.text
+            )}
+          </span>
+        </Link>
         <p className="mb-2 font-semibold">Stato dei servizi</p>
         <ul className="flex flex-col">
           {rows.map((r) => (

@@ -15,7 +15,7 @@ Documenti di riferimento, tutti in `docs/`:
 |---|---|
 | `ARCHITETTURA.md`, `AUTOMAZIONI.md` | Il disegno di partenza |
 | `PRODUZIONE.md` | Come gira in produzione: Vercel + Supabase + il "computer" di ogni persona |
-| `DECISIONI.md` | Il registro di tutte le decisioni, **1-408 e 411-415** (409-410 non usate): la prossima libera è la **416**; da **421** le usa il ramo `feat/hq-light` |
+| `DECISIONI.md` | Il registro di tutte le decisioni, **1-409 e 411-415**: libera la **410**; 416-420 al ramo `feat/skill-filtri`, 421-430 a `feat/hq-light`, 431+ a `feat/stile-cliente` |
 | `STATO.md` | Il cruscotto (aggiornato fino alla produzione; gli ultimi giorni sono in questo file) |
 | `DOMANDE.md` | Domande aperte per Giovanni |
 | `guide/avvio-produzione.md` | La guida passo per passo che usa Giovanni |
@@ -212,3 +212,4 @@ Una sessione di Claude Code (in VS Code) ha sostituito per qualche ora quella or
 | 2026-12-21 13:50 | PC aggiornato a `7a76899` (pull, icona e computer riavviati, 2 agenzie pronte). Scoperta: Claude Code del PC risulta `salesprocess@salesprocess.it` (Team), non `giovanni.giordano@` | — | chiedere a Giovanni quale account vuole |
 | 2026-12-21 14:20 | Rivisto e unito `feat/ux-feedback` (conflitto solo in DECISIONI.md, tenute entrambe le serie). Trovato e corretto un test del DB (`migrations.test.ts`) che non conosceva `claude_login_codes`: era rotto su main da `5afa564`. Controlli §3 tutti verdi (test 21/21) | merge + fix | provare la chat dal vivo |
 | 2026-12-21 14:35 | Avviati due subagenti: `feat/skill-filtri` e `feat/stile-cliente`. Deciso da Giovanni: l'account Claude di ogni PC lo collega chi lo usa dal pannello | — | in corso |
+| 2026-12-21 14:50 | L'e-mail dell'account Claude sempre visibile nella barra di stato (computer) e nella tendina dei servizi (telefono), decisione 409. Solo interfaccia web: niente da riportare nella light | vedi git log | — |
