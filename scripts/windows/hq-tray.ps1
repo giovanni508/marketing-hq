@@ -25,6 +25,11 @@
 #   -Command <comando>      SOLO PER PROVA: lancia questo comando (via cmd /c) al posto del computer di HQ Lab
 #   -ProvaEsciDopo <sec>    SOLO PER PROVA: dopo tanti secondi preme da solo la voce Esci del menu
 #   -ProvaStatoFile <file>  SOLO PER PROVA: scrive in questo file lo stato corrente (una riga, aggiornata ogni 2 secondi)
+#   -ProvaAzioni <elenco>   SOLO PER PROVA: preme da solo le voci del menu, es. "riavvia@8;ferma@16;avvia@24;esci@32"
+#                           (voce@secondi dall'avvio; voci: riavvia, ferma, avvia, aggiorna, esci)
+#
+# Menu: Ferma (spegne il computer, l'icona resta grigia e NON riparte da sola), Avvia (lo riaccende), Riavvia
+# (ferma tutto l'albero dei processi, aspetta che sia davvero chiuso e riparte), Esci (chiude anche l'icona).
 # =====================================================================
 param(
   [string]$Repo = '',
@@ -33,7 +38,8 @@ param(
   [string]$MutexName = 'Local\HqLabComputerTray',
   [string]$Command = '',
   [int]$ProvaEsciDopo = 0,
-  [string]$ProvaStatoFile = ''
+  [string]$ProvaStatoFile = '',
+  [string]$ProvaAzioni = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -55,6 +61,7 @@ if (-not $StartupDir) { $StartupDir = [Environment]::GetFolderPath('Startup') }
 New-Item -ItemType Directory -Force -Path $DataDir | Out-Null
 $LogPath = Join-Path $DataDir 'computer.log'
 $SignalPath = Join-Path $DataDir 'aggiorna-connettori'
+$TrayLogPath = Join-Path $DataDir 'icona.log'
 $LnkPath = Join-Path $StartupDir 'HQ Lab - computer.lnk'
 $TrayPs1 = Join-Path $PSScriptRoot 'hq-tray.ps1'
 $PowerShellExe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
@@ -104,9 +111,10 @@ $Icons = @{
   fermo        = New-StateIcon ([System.Drawing.Color]::FromArgb(140, 140, 140))
   senzaagenzie = New-StateIcon ([System.Drawing.Color]::FromArgb(214, 48, 49))
 }
+$Icons['spento'] = $Icons['fermo']
 
 # ---------------------------------------------------------------- stato
-$script:State = 'riavvio'        # acceso | riavvio | fermo | senzaagenzie
+$script:State = 'riavvio'        # acceso | riavvio | fermo | senzaagenzie | spento (fermato da te dal menu)
 $script:Phase = 'avvio'          # avvio (il computer sta partendo) | pronto
 $script:Proc = $null
 $script:Stopping = $false
@@ -124,7 +132,16 @@ function Write-Log {
   param([string]$Text)
   try {
     $line = '[' + (Get-Date -Format 'dd/MM/yyyy HH:mm:ss') + '] ' + $Text + [Environment]::NewLine
-    [System.IO.File]::AppendAllText($LogPath, $line, (New-Object System.Text.UTF8Encoding $false))
+    # il computer acceso tiene aperto il registro (redirezione di cmd): si scrive condividendo il file, altrimenti
+    # le righe dell'icona andrebbero perse mentre il computer gira
+    $bytes = (New-Object System.Text.UTF8Encoding $false).GetBytes($line)
+    # sempre nel registro dell'icona (nessuno lo tiene aperto); nel registro del computer quando si può
+    foreach ($target in @($TrayLogPath, $LogPath)) {
+      try {
+        $fs = New-Object System.IO.FileStream($target, [System.IO.FileMode]::Append, [System.IO.FileAccess]::Write, [System.IO.FileShare]::ReadWrite)
+        try { $fs.Write($bytes, 0, $bytes.Length) } finally { $fs.Dispose() }
+      } catch { }
+    }
   } catch { }
 }
 
@@ -196,12 +213,42 @@ function Invoke-Taskkill {
   } catch { }
 }
 
-# Ferma il computer e tutto l'albero dei suoi processi (cmd, node, claude...).
+# Tutti i discendenti di un processo (figli, nipoti...), letti PRIMA di fermarlo: se taskkill /T non li prende tutti,
+# si fermano uno per uno (altrimenti un node rimasto vivo tiene occupato il registro e il riavvio non riparte).
+function Get-Descendants {
+  param([int]$RootId)
+  $all = @()
+  try { $all = @(Get-CimInstance Win32_Process -Property ProcessId, ParentProcessId -ErrorAction Stop) } catch { return @() }
+  $out = New-Object System.Collections.Generic.List[int]
+  $queue = New-Object System.Collections.Generic.Queue[int]
+  $queue.Enqueue($RootId)
+  while ($queue.Count -gt 0) {
+    $cur = $queue.Dequeue()
+    foreach ($p in $all) {
+      if ([int]$p.ParentProcessId -eq $cur -and [int]$p.ProcessId -ne $cur -and -not $out.Contains([int]$p.ProcessId)) {
+        $out.Add([int]$p.ProcessId)
+        $queue.Enqueue([int]$p.ProcessId)
+      }
+    }
+  }
+  return $out.ToArray()
+}
+
+# Ferma il computer e tutto l'albero dei suoi processi (cmd, node, claude...) e aspetta che siano davvero chiusi.
 function Stop-HqComputer {
-  if ($script:Proc) {
-    $id = $script:Proc.Id
-    Invoke-Taskkill -ProcessId $id
-    try { [void]$script:Proc.WaitForExit(5000) } catch { }
+  if (-not $script:Proc) { return }
+  $id = $script:Proc.Id
+  $kids = @(Get-Descendants -RootId $id)
+  Invoke-Taskkill -ProcessId $id
+  try { [void]$script:Proc.WaitForExit(5000) } catch { }
+  foreach ($k in $kids) {
+    Stop-Process -Id $k -Force -ErrorAction SilentlyContinue
+  }
+  $until = (Get-Date).AddSeconds(10)
+  while ((Get-Date) -lt $until) {
+    $alive = @($kids | Where-Object { Get-Process -Id $_ -ErrorAction SilentlyContinue })
+    if ($alive.Count -eq 0) { break }
+    Start-Sleep -Milliseconds 250
   }
 }
 
@@ -272,12 +319,36 @@ function Register-Exit {
 }
 
 function Restart-ByHand {
+  Write-Log '[tray] riavvio richiesto dal menu'
   $script:Stopping = $true
-  Stop-HqComputer
-  $script:Stopping = $false
+  try { Stop-HqComputer } finally { $script:Stopping = $false }
   $script:Proc = $null
   $script:Attempts = 0
-  Write-Log '[tray] riavvio richiesto dal menu'
+  $script:StopReason = ''
+  Start-HqComputer
+  Update-Ui
+  $script:Notify.ShowBalloonTip(3000, 'HQ Lab', 'Riavvio del computer di HQ Lab', [System.Windows.Forms.ToolTipIcon]::Info)
+}
+
+# Ferma dal menu: il computer si spegne, l'icona resta (grigia) e non riparte da sola finché non premi Avvia.
+function Stop-ByHand {
+  Write-Log '[tray] fermato dal menu (Ferma)'
+  $script:Stopping = $true
+  try { Stop-HqComputer } finally { $script:Stopping = $false }
+  $script:Proc = $null
+  $script:Attempts = 0
+  $script:StopReason = ''
+  $script:State = 'spento'
+  Update-Ui
+  $script:Notify.ShowBalloonTip(3000, 'HQ Lab', 'Computer di HQ Lab fermato: gli agenti non lavorano su questo PC. Avvia per riaccenderlo.', [System.Windows.Forms.ToolTipIcon]::Info)
+}
+
+function Start-ByHand {
+  if ($script:Proc -and -not $script:Proc.HasExited) { return }
+  Write-Log '[tray] avvio richiesto dal menu (Avvia)'
+  $script:Proc = $null
+  $script:Attempts = 0
+  $script:StopReason = ''
   Start-HqComputer
   Update-Ui
 }
@@ -357,6 +428,9 @@ function Get-StatusTexts {
       $t = 'HQ Lab: si è fermato, riparto tra ' + $sec + ' s (tentativo ' + $script:Attempts + ' di ' + $Delays.Count + ')'
       return @{ Menu = $t; Tip = (Limit-Text ('HQ Lab: riavvio tra ' + $sec + ' s') 63); Agencies = '' }
     }
+    'spento' {
+      return @{ Menu = 'HQ Lab: fermato da te (Avvia per riaccenderlo)'; Tip = 'HQ Lab: fermato (Avvia dal menu per riaccenderlo)'; Agencies = '' }
+    }
     'senzaagenzie' {
       return @{ Menu = "Entra con l'account giusto: rifai il comando Collega Claude"; Tip = (Limit-Text "HQ Lab: entra con l'account giusto (Collega Claude)" 63); Agencies = '' }
     }
@@ -383,7 +457,7 @@ function Update-Ui {
     try {
       $pidText = ''
       if ($script:Proc) { $pidText = [string]$script:Proc.Id }
-      $line = $script:State + '|' + $t.Tip + '|visibile=' + $script:Notify.Visible + '|pid=' + $pidText + '|avvioauto=' + (Test-Autostart)
+      $line = $script:State + '|' + $t.Tip + '|visibile=' + $script:Notify.Visible + '|pid=' + $pidText + '|avvioauto=' + (Test-Autostart) + '|ora=' + (Get-Date -Format 'HH:mm:ss')
       [System.IO.File]::WriteAllText($ProvaStatoFile, $line, (New-Object System.Text.UTF8Encoding $false))
     } catch { }
   }
@@ -429,6 +503,8 @@ $miApp = New-Object System.Windows.Forms.ToolStripMenuItem('Apri HQ Lab')
 $miLog = New-Object System.Windows.Forms.ToolStripMenuItem('Apri il registro')
 $script:MiRefresh = New-Object System.Windows.Forms.ToolStripMenuItem('Aggiorna i connettori')
 $miRestart = New-Object System.Windows.Forms.ToolStripMenuItem('Riavvia')
+$script:MiStop = New-Object System.Windows.Forms.ToolStripMenuItem('Ferma il computer')
+$script:MiStart = New-Object System.Windows.Forms.ToolStripMenuItem('Avvia il computer')
 $script:MiAuto = New-Object System.Windows.Forms.ToolStripMenuItem("Avvia all'accensione del PC")
 $script:MiExit = New-Object System.Windows.Forms.ToolStripMenuItem('Esci')
 [void]$menu.Items.Add($script:MiStatus)
@@ -437,6 +513,8 @@ $script:MiExit = New-Object System.Windows.Forms.ToolStripMenuItem('Esci')
 [void]$menu.Items.Add($miApp)
 [void]$menu.Items.Add($miLog)
 [void]$menu.Items.Add($script:MiRefresh)
+[void]$menu.Items.Add($script:MiStart)
+[void]$menu.Items.Add($script:MiStop)
 [void]$menu.Items.Add($miRestart)
 [void]$menu.Items.Add($script:MiAuto)
 [void]$menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator))
@@ -447,6 +525,9 @@ $menu.Add_Opening({
     $script:MiAuto.Checked = (Test-Autostart)
     $script:MiApp.Enabled = [bool](Get-AppUrl)
     $script:MiRefresh.Enabled = ($script:State -eq 'acceso' -and $script:Phase -eq 'pronto')
+    $running = [bool]($script:Proc) -or $script:State -eq 'riavvio'
+    $script:MiStop.Visible = $running
+    $script:MiStart.Visible = -not $running
   } catch { }
 })
 $script:MiApp = $miApp
@@ -461,6 +542,9 @@ $miLog.Add_Click({
 })
 $script:MiRefresh.Add_Click({ try { Request-ConnectorRefresh } catch { Write-Log ('[tray] errore nell''aggiornamento dei connettori: ' + $_.Exception.Message) } })
 $miRestart.Add_Click({ try { Restart-ByHand } catch { Write-Log ('[tray] errore nel riavvio: ' + $_.Exception.Message) } })
+$script:MiStop.Add_Click({ try { Stop-ByHand } catch { Write-Log ('[tray] errore nel fermare il computer: ' + $_.Exception.Message) } })
+$script:MiStart.Add_Click({ try { Start-ByHand } catch { Write-Log ('[tray] errore nell''avvio: ' + $_.Exception.Message) } })
+$script:MiRestart = $miRestart
 $script:MiAuto.Add_Click({
   try {
     $want = -not (Test-Autostart)
@@ -498,6 +582,32 @@ try {
   Update-Ui
   $script:Notify.ShowBalloonTip(4000, 'HQ Lab', 'Il computer di HQ Lab è acceso. Lo trovi qui, in basso a destra: da qui lo chiudi quando vuoi.', [System.Windows.Forms.ToolTipIcon]::Info)
   $script:Timer.Start()
+  if ($ProvaAzioni) {
+    # SOLO PER PROVA: un timer per voce (voce nel Tag), che preme la voce del menu come un clic vero
+    $script:ProvaTimers = New-Object System.Collections.Generic.List[object]
+    foreach ($passo in ($ProvaAzioni -split ';')) {
+      $parts = $passo.Trim() -split '@'
+      if ($parts.Count -ne 2) { continue }
+      $pt = New-Object System.Windows.Forms.Timer
+      $pt.Interval = [Math]::Max(1, [int]$parts[1]) * 1000
+      $pt.Tag = $parts[0].Trim()
+      $pt.Add_Tick({
+        param($sender, $e)
+        $sender.Stop()
+        $voce = [string]$sender.Tag
+        Write-Log ('[tray] prova: ' + $voce)
+        switch ($voce) {
+          'riavvia' { $script:MiRestart.PerformClick() }
+          'ferma' { $script:MiStop.PerformClick() }
+          'avvia' { $script:MiStart.PerformClick() }
+          'aggiorna' { $script:MiRefresh.PerformClick() }
+          'esci' { $script:MiExit.PerformClick() }
+        }
+      })
+      $script:ProvaTimers.Add($pt)
+      $pt.Start()
+    }
+  }
   if ($ProvaEsciDopo -gt 0) {
     $script:ProvaTimer = New-Object System.Windows.Forms.Timer
     $script:ProvaTimer.Interval = $ProvaEsciDopo * 1000

@@ -220,7 +220,7 @@ function commandSteps(agencyName: string, agenzia: string | null): StepItem[] {
     },
     {
       title: 'Incolla il comando e premi Invio',
-      body: 'Controlla Claude Code, scarica HQ Lab nella cartella hq-lab del tuo utente e lo prepara. Se manca Node.js, Git o pnpm ti scrive il comando da lanciare: poi incolli di nuovo lo stesso comando. Alla fine HQ Lab resta acceso con una piccola icona in basso a destra (se non la vedi, clicca la freccia accanto all\u2019orologio): da lì lo chiudi quando vuoi, con clic destro e «Esci».',
+      body: 'Controlla Claude Code, scarica HQ Lab nella cartella hq-lab del tuo utente e lo prepara. Se manca Node.js, Git o pnpm ti scrive il comando da lanciare: poi incolli di nuovo lo stesso comando. Alla fine HQ Lab resta acceso con una piccola icona in basso a destra (se non la vedi, clicca la freccia accanto all\u2019orologio): con clic destro lo fermi («Ferma il computer»), lo riaccendi («Avvia il computer»), lo riavvii («Riavvia») o chiudi tutto («Esci»).',
     },
     {
       title: 'Entra con Google',
