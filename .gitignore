@@ -24,3 +24,6 @@ supabase/functions/_shared/hq/
 
 # App desktop del computer (apps/computer): bundle, cartella di costruzione e installer (tutto sotto dist/)
 apps/computer/dist/
+
+# file di lavoro della CLI di Supabase
+supabase/.temp/
