@@ -143,7 +143,7 @@ Gli agenti girano sul PC con il **Claude Code della persona**, cioè con il suo 
 **Stato attuale**
 - Il computer è entrato come **giovanni@focusinagency.it**, cioè l'utente HQ. Ha le agenzie focus-in e sales-process abilitate ed è acceso.
 - **Claude Code del PC:** il 2026-12-21 alle 13:50 la riga dell'icona (`%LOCALAPPDATA%\hq-lab\claude-account.txt`, decisione 407) dice **`salesprocess@salesprocess.it` (Team)**. Prima questo file diceva `giovanni.giordano@salesprocess.it`, piano Team dell'organizzazione SalesProcessItalia: **da chiarire con Giovanni** quale vuole (ora si cambia dall'app: Collega Claude → Cambia account Claude).
-- **Codice sul PC:** `%USERPROFILE%\hq-lab` a `7a76899` (con account-claude), icona e computer riavviati alle 13:49, entrambe le agenzie pronte.
+- **Codice sul PC:** `%USERPROFILE%\hq-lab` a `3cde6d3` (pull alle 14:25). Il computer in esecuzione è quello riavviato alle 13:49 su `7a76899`: tra i due cambiano solo app web e test, quindi non serve riavviarlo. Entrambe le agenzie pronte.
 - Spie verdi: Claude, Supabase, GHL, Meta Ads, Gmail, Dropbox, ElevenLabs, Higgsfield, Asana, Calendar.
 - Spie grigie: Google Drive dell'agenzia (da collegare con `pnpm hq:computer drive login --agenzia <slug>`), Memoria HQ (la spia è sbagliata, si corregge nel lavoro in corso) e MuAPI.
 
