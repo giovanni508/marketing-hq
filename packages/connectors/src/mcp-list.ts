@@ -24,7 +24,12 @@ export interface McpServerEntry {
 // biome-ignore lint/suspicious/noControlCharactersInRegex: sequenze ANSI dei colori del terminale
 const ANSI = /\u001b\[[0-9;?]*[ -/]*[@-~]/g;
 
-const STATUS_RE = /^(?<symbol>[✔✓✗✘✕×!⚠?•○●◌x])\s*(?<text>.+)$/u;
+/**
+ * Stato dopo " - ": un simbolo (uno qualunque) e il testo. Il simbolo NON è affidabile: senza console (il computer acceso
+ * dall'icona gira senza finestra) Windows sostituisce ✔ con √ e altri simboli con "?". Decide il testo; il simbolo
+ * serve solo se il testo non dice niente.
+ */
+const STATUS_RE = /^(?<symbol>[^\p{L}\p{N}\s])\s*(?<text>\p{L}.*)$/u;
 
 function stateOf(symbol: string, text: string): McpServerState {
   const t = text.toLowerCase();
@@ -32,7 +37,7 @@ function stateOf(symbol: string, text: string): McpServerState {
   if (/fail|error|unreachable|refused|timed? ?out|disconnected|not connected/.test(t)) return 'failed';
   if (/connected|^ok\b|healthy|ready/.test(t) && !/not connected|disconnected/.test(t)) return 'connected';
   if (!symbol) return 'unknown';
-  if ('✔✓'.includes(symbol)) return 'connected';
+  if ('✔✓√'.includes(symbol)) return 'connected';
   if ('✗✘✕×x'.includes(symbol)) return 'failed';
   if (symbol === '!' || symbol === '⚠') return 'needs_auth';
   return 'unknown';

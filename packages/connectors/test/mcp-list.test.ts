@@ -68,4 +68,24 @@ describe('parser di `claude mcp list`', () => {
       ]).map((e) => e.state),
     ).toEqual(['connected', 'needs_auth', 'unknown']);
   });
+
+  it("senza console (computer acceso dall'icona) Windows scrive √ al posto di ✔: conta il testo, non il simbolo", () => {
+    const out = [
+      'Checking MCP server health…',
+      '',
+      'claude.ai Gmail: https://gmailmcp.googleapis.com/mcp/v1 - √ Connected',
+      'claude.ai https://mcp.facebook.com/ads: https://mcp.facebook.com/ads - √ Connected',
+      'claude.ai CRM: https://services.leadconnectorhq.com/mcp/anthropic/v2 - ! Needs authentication',
+      'plugin:x:y: https://example.invalid/mcp (HTTP) - ? Failed to connect',
+      'hq-memory: node mcp.js - • Connected',
+    ].join('\r\n');
+    const s = parseMcpList(out);
+    expect(s.map((x) => [x.name, x.state])).toEqual([
+      ['claude.ai Gmail', 'connected'],
+      ['claude.ai https://mcp.facebook.com/ads', 'connected'],
+      ['claude.ai CRM', 'needs_auth'],
+      ['plugin:x:y', 'failed'],
+      ['hq-memory', 'connected'],
+    ]);
+  });
 });
