@@ -15,7 +15,7 @@ Documenti di riferimento, tutti in `docs/`:
 |---|---|
 | `ARCHITETTURA.md`, `AUTOMAZIONI.md` | Il disegno di partenza |
 | `PRODUZIONE.md` | Come gira in produzione: Vercel + Supabase + il "computer" di ogni persona |
-| `DECISIONI.md` | Il registro di tutte le decisioni, **1-409 e 411-429**: libere la **410** e la **430**; 431+ al ramo `feat/stile-cliente` |
+| `DECISIONI.md` | Il registro di tutte le decisioni, **1-409, 411-429 e 431-438**: libere la **410**, la **430** e dalla **439** in poi |
 | `STATO.md` | Il cruscotto (aggiornato fino alla produzione; gli ultimi giorni sono in questo file) |
 | `DOMANDE.md` | Domande aperte per Giovanni |
 | `guide/avvio-produzione.md` | La guida passo per passo che usa Giovanni |
@@ -84,7 +84,7 @@ pnpm --filter @hq/web build
 
 **Supabase**
 - Progetto "HQ Lab", ref **`ddupjwtqjybrwoytrfcv`**, eu-north-1, piano Free.
-- **48 migrazioni** applicate, fino a `20261220002500_account_claude.sql` (applicata da Giovanni il 2026-12-21 incollando il file nell'editor SQL; verificata dalla sessione temporanea via REST con la chiave pubblica: 3 tabelle e 6 RPC presenti, anon respinto).
+- **49 migrazioni** applicate, fino a `20261220002600_stile_cliente.sql` (le ultime due, `20261220002500_account_claude.sql` e `20261220002600_stile_cliente.sql`, applicate da Giovanni il 2026-12-21 incollando il file di `pnpm db:bundle --da <versione>` nell'editor SQL; verificate dalla sessione temporanea via REST con la chiave pubblica di `%USERPROFILE%\hq-lab\.env.local` (`SUPABASE_URL`, `SUPABASE_ANON_KEY`): tabelle e RPC presenti, anon respinto con 401 42501; una RPC inesistente dà 404 PGRST202).
 - **Come applicare quelle nuove**:
   1. Lancia `pnpm db:bundle --da <prima versione nuova>`: produce `supabase/dist/schema.sql` con solo le nuove.
   2. Applicale con l'editor SQL di Supabase dal browser. Il file è troppo grande per digitarlo: nella pagina aggiungi via JS un `<input type=file>`, caricaci il file con lo strumento di upload e copia il testo nell'editor Monaco (`monaco.editor.getEditors()[0].getModel().setValue(...)`).
@@ -181,22 +181,23 @@ In alternativa, Giovanni rifà il comando Collega Claude.
 
 **Ramo `feat/skill-filtri`: UNITO il 2026-12-21** (`106d9f4`, merge `25e796a`, decisioni 416-420). Pagina `/skill`: una riga per skill con origine, computer, agenti che la usano, stato; ricerca, filtri (origine, agente, computer, stato), ordinamento, filtri nell'indirizzo, telefono. Riportato nella light (decisione 429): skill di progetto copiate in `hq-light/.claude/skills/` ed elenco in `hq-light/squadra/skill.md`. Vista nel browser il 2026-12-21 in demo locale (computer e telefono): ricerca, `?q=` nell'indirizzo, Azzera filtri, dettaglio per computer, filtri dietro un pulsante sul telefono, niente scorrimento laterale.
 
-**Ramo `feat/stile-cliente` (in corso, subagente):** richiesta di Giovanni: «per ogni cliente una sezione dove inserire landing page ed email già fatte, oppure chiedergli di controllare da GHL il lavoro già fatto, così si fa un'idea dello stile». Sezione «Stile e lavori già fatti» nella scheda cliente: esempi (link, file, testo), «Leggi da GHL il lavoro già fatto» (sola lettura, connettore di chi chiede, come 390-397), «Guida di stile del cliente» nella memoria del cliente. Probabile migrazione nuova da `20261220002600`. Decisioni da **431**. Va riportato anche nella light.
+**Ramo `feat/stile-cliente`: UNITO e online il 2026-12-21** (`f86ddb4`, merge `836374a`, decisioni 431-438, migrazione `20261220002600` applicata). Scheda cliente → **Stile**: esempi (link pubblico, testo incollato, file: HTML/.eml/testo letti nel browser, PDF e immagini nel bucket `hq-import`), «Leggi da GHL il lavoro già fatto» (sola lettura, Location del cliente, guardia `ghlReads`), «Prepara la guida di stile» (job `history_import` con `payload.mode='stile'` sul computer di chi chiede; la scrive `stephen-strange` in una chiamata senza strumenti; finisce nella memoria del cliente con tag `stile:guida`, letta dagli agenti come dato). Nella revisione corretto un bug vero: la lettura delle pagine pubbliche sul computer falliva sempre con Node 20+ (`lookup` senza la forma `{ all: true }`, «Invalid IP address: undefined»); ora `pinnedLookup` con test su una richiesta vera. Nella light: `clienti/<cliente>/stile/`, `squadra/guida-di-stile.md` (Iris). Da provare dal vivo: i nomi veri delle operazioni GHL per template email e campagne (`describe_operation`), funnel e pagine su una Location vera, un PDF caricato, una pagina pubblica letta dal PC.
 
 ## 8. Da fare e da provare dal vivo (in ordine di utilità)
 
 1. Provare **la chat**: Giovanni scrive "ciao come state" nella chat della squadra e devono rispondere 1-3 agenti con "sta scrivendo…" (decisioni 382-389). Non è ancora provato dal vivo.
 2. Provare **"Rileva account da GHL e Meta"** nel nuovo cliente (decisioni 390-397). Non è ancora provato dal vivo.
 3. Provare **HQ Light**: copiare `hq-light/` in un'altra cartella, aprire Claude Code lì, incollare il prompt di `AVVIO.md`. Deve nascere la madre Zeno e una sessione per agente (decisione 428).
-4. Provare **Cambia account Claude** dal vivo dal pannello `/collega-claude` (decisione 408). Nel demo locale il flusso si vede bene (link, codice, Annulla, tempo); manca la prova con il PC vero.
-5. **Primo cliente vero:** lo crea Giovanni dall'app.
-6. **Drive per agenzia:** verificare l'ID del client in Team per ciascuna agenzia, poi `drive login --agenzia` con l'account giusto (Focus-in con `@focusinagency.it`, Sales Process con `@salesprocess.it`).
-7. **Test instabile** `@hq/evals` "giro completo simulato": alzare il timeout o capire la lentezza.
-8. **Domanda 27 di `DOMANDE.md`:** Vercel Hobby è per uso non commerciale. Serve una decisione di Giovanni.
-9. **App Google HQ-LAB:** per uscire dalla modalità Test servono home page e privacy. Oggi va aggiunto ogni utente a mano.
-10. **Installer Windows** (`apps/computer`, Electron): è pronto ma accantonato. Servirebbero 5 variabili su GitHub Actions e una release pubblica, che richiede l'ok di Giovanni.
-11. **SMTP** (Brevo o Resend): per l'accesso via email e per modificare i modelli delle email di Supabase.
-12. **Browser degli agenti:** Playwright MCP non è ancora installato sul PC. Vedi `guide/browser-degli-agenti.md`.
+4. Provare la scheda **Stile** di un cliente vero: un esempio da link, uno da PDF, «Leggi da GHL», «Prepara la guida» (decisione 438).
+5. Provare **Cambia account Claude** dal vivo dal pannello `/collega-claude` (decisione 408). Nel demo locale il flusso si vede bene (link, codice, Annulla, tempo); manca la prova con il PC vero.
+6. **Primo cliente vero:** lo crea Giovanni dall'app.
+7. **Drive per agenzia:** verificare l'ID del client in Team per ciascuna agenzia, poi `drive login --agenzia` con l'account giusto (Focus-in con `@focusinagency.it`, Sales Process con `@salesprocess.it`).
+8. **Test instabile** `@hq/evals` "giro completo simulato": alzare il timeout o capire la lentezza.
+9. **Domanda 27 di `DOMANDE.md`:** Vercel Hobby è per uso non commerciale. Serve una decisione di Giovanni.
+10. **App Google HQ-LAB:** per uscire dalla modalità Test servono home page e privacy. Oggi va aggiunto ogni utente a mano.
+11. **Installer Windows** (`apps/computer`, Electron): è pronto ma accantonato. Servirebbero 5 variabili su GitHub Actions e una release pubblica, che richiede l'ok di Giovanni.
+12. **SMTP** (Brevo o Resend): per l'accesso via email e per modificare i modelli delle email di Supabase.
+13. **Browser degli agenti:** Playwright MCP non è ancora installato sul PC. Vedi `guide/browser-degli-agenti.md`.
 
 ## 9. Diario della sessione temporanea
 
@@ -220,3 +221,5 @@ Una sessione di Claude Code (in VS Code) ha sostituito per qualche ora quella or
 | 2026-12-21 14:10 | Skill nella light (decisione 429): la light citava `ghl-builder` senza contenerla. Ora `pnpm hq-light` copia `.claude/skills/` e scrive `squadra/skill.md`; nomi della web → eroi. 3 test nuovi | vedi git log | in attesa di `feat/stile-cliente` |
 | 2026-12-21 14:35 | Controllo nel browser (`playwright-cli`, installato con `npm install -g @playwright/cli`) dell'app in demo locale: pagina Skill, barra con l'account Claude, «Cambia account Claude» simulato: tutto ok. Trovato: `ghl-builder` risultava «Nessun agente la dichiara» → dichiarata nel manifest del costruttore GHL. Nota: in locale `.env.local` ha le chiavi di Supabase vero e il browser apre l'accesso vero; per il demo lanciare `pnpm dev` con `NEXT_PUBLIC_SUPABASE_URL=` e `NEXT_PUBLIC_SUPABASE_ANON_KEY=` vuote | vedi git log | — |
 | 2026-12-21 14:45 | Light: aggiunto in `hq-light/LEGGIMI.md` l'equivalente dell'account Claude scelto da ogni persona (decisioni 401-409): `claude auth status` per vedere l'email, `/login` per cambiarlo; riga nella tabella web → light. `pnpm hq-light --controlla` allineata | vedi git log | stile-cliente da riportare (`clienti/<cliente>/stile/`) |
+| 2026-12-21 14:50 | Rivisto `feat/stile-cliente`: migrazione sicura (scritture solo da RPC, anti-SSRF anche nel DB, parte dello storico del bucket identica), guardia GHL estesa solo al job della guida. Trovato e corretto il bug di `lookup` con Node 24 (provato su una pagina vera). Unito, riportato nella light (3 test nuovi), controlli §3 verdi (`evals` instabile, da solo 52/52) | `836374a` | — |
+| 2026-12-21 15:00 | Giovanni ha applicato `20261220002600_stile_cliente.sql` (49 in totale); verificata via REST: 2 tabelle e 6 RPC, anon respinto. Push di main e review/produzione | vedi git log | aggiornare il PC; provare la scheda Stile dal vivo |
