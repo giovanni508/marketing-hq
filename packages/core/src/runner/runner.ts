@@ -204,6 +204,11 @@ export interface LaunchRequest {
   deviceUserId?: Id | null;
   jobId?: Id | null;
   /**
+   * Piano di Zeno da cui nasce il lancio (passo di un piano in sequenza, decisione 464). Il DB lo ricava comunque dal
+   * job (`runs.chain_run_id`); qui serve al contesto della run (`trigger: chain`).
+   */
+  chainRunId?: Id | null;
+  /**
    * Esegue una bozza approvata (azione reale via MCP): la run riceve solo lo strumento di scrittura di quella
    * bozza, la prende in carico (mai due esecuzioni) e ne registra l'esito.
    */
@@ -622,7 +627,7 @@ export class Runner {
         agentSlug: manifest.id,
         clientId: req.clientId,
         automationId: automation?.id ?? null,
-        chainRunId: null,
+        chainRunId: req.chainRunId ?? null,
         jobId: req.jobId ?? null,
         status: 'running',
         input: {
@@ -842,6 +847,7 @@ export class Runner {
           // esecuzione: niente memoria, lezioni, playbook o materiali (contenuti non fidati)
           execution: Boolean(approved),
           teamManifests: this.d.agents.list?.().map((a) => a.manifest) ?? null,
+          chainRunId: req.chainRunId ?? null,
         },
       );
       await emit(

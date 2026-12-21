@@ -179,6 +179,12 @@ export default function ApprovazioniPage() {
                         setFilter('decise');
                         setSel(current.draft.id);
                       }}
+                      onOpenDraft={(id) => {
+                        const target = q.data?.find((x) => x.draft.id === id);
+                        if (!target) return;
+                        setFilter(target.draft.status === 'pending' ? 'attesa' : 'decise');
+                        setSel(id);
+                      }}
                     />
                   ) : null}
                 </div>
@@ -385,11 +391,14 @@ function Detail({
   v,
   onBack,
   onPlanApproved,
+  onOpenDraft,
 }: {
   v: DraftView;
   onBack?: () => void;
-  /** Un piano di Zeno approvato esce da "In attesa": si resta sul piano, tra le decise, per lanciarne i passi. */
+  /** Un piano di Zeno approvato esce da "In attesa": si resta sul piano, tra le decise, per seguirne i passi. */
   onPlanApproved?: () => void;
+  /** Apre una bozza prodotta da un passo del piano. */
+  onOpenDraft?: (draftId: string) => void;
 }) {
   const ds = useDataSource();
   const toast = useToast();
@@ -720,6 +729,7 @@ function Detail({
                   workspaceId={workspaceId}
                   clientName={v.client?.name ?? null}
                   role={role}
+                  onOpenDraft={onOpenDraft}
                 />
               ) : (
                 <Preview draft={d} color={v.agent.color} />

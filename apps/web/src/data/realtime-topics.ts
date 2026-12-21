@@ -40,6 +40,9 @@ export const TABLE_TOPICS: Readonly<Record<string, readonly Topic[]>> = {
   device_inventory: ['connectors', 'skills'],
   client_style_examples: ['style'],
   client_style_runs: ['style', 'memory'],
+  // piano di Zeno in sequenza (migrazione 002900): la scheda del piano (che ascolta anche le bozze) e il Live
+  chain_runs: ['runs'],
+  chain_run_steps: ['runs'],
 };
 
 /** Le tabelle da ascoltare perché una schermata riceva l'argomento. */

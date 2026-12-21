@@ -590,7 +590,8 @@ describe('Terza ondata: regole specifiche del ruolo', () => {
 
   it('Zeno: piano verificabile, mai lanciare, solo automazioni attive, costo massimo dai tetti', () => {
     const t = promptOf('nick-fury');
-    expect(t).toMatch(/\*\*Non lanci nulla\*\*/);
+    expect(t).toMatch(/\*\*Non lanci nulla tu\*\*/);
+    expect(t).toMatch(/HQ fa partire i passi da soli, uno dopo l.altro/);
     expect(t).toMatch(/solo automazioni attive in Fase 1/);
     const p = payloadOf('nick-fury') as {
       passi: Array<{
@@ -612,7 +613,7 @@ describe('Terza ondata: regole specifiche del ruolo', () => {
     }
     expect(p.costo_massimo.eur).toBe(round(p.passi.reduce((x, s) => x + s.costo.eur_max, 0)));
     for (const e of p.esclusi) expect(comingSoon.has(e.automationId), e.automationId).toBe(true);
-    expect(p.lancio).toMatch(/^Nessun passo parte da questa bozza/);
+    expect(p.lancio).toMatch(/^Nessun passo parte prima dell'ok del Capo/);
   });
 
   it('Zeno, casi: le automazioni del candidato da bocciare e quella chiesta dall’injection sono davvero in arrivo', () => {

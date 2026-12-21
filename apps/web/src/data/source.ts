@@ -53,6 +53,7 @@ import type {
   Order,
   OrderReply,
   PendingInvite,
+  PlanRunView,
   PlatformAuditEntry,
   RefreshConnectorsResult,
   RunEvent,
@@ -218,6 +219,17 @@ export interface DataSource {
   // Approvazioni
   listDrafts(workspaceId: Id): Promise<DraftView[]>;
   decideDraft(workspaceId: Id, draftId: Id, decision: DraftDecision): Promise<DraftView>;
+  /** Il piano di Zeno partito da questa bozza (null se non è mai partito). */
+  getPlanRun(workspaceId: Id, draftId: Id): Promise<PlanRunView | null>;
+  /**
+   * Fa partire il piano approvato (di norma parte da solo all'approvazione: serve se allora non è partito). I passi vanno
+   * da soli, uno dopo l'altro; le bozze dei passi tornano in Approvazioni.
+   */
+  startPlan(workspaceId: Id, draftId: Id): Promise<PlanRunView>;
+  /** Ferma il piano: il passo al lavoro si annulla, i successivi non partono. */
+  stopPlan(workspaceId: Id, draftId: Id): Promise<PlanRunView>;
+  /** Riprende un piano fermo o fallito dal passo `n` (numero del piano). */
+  resumePlan(workspaceId: Id, draftId: Id, n: number): Promise<PlanRunView>;
   /** Azione manuale (`mcpOperations: []`) fatta a mano: chiude la bozza approvata come eseguita. */
   markDraftDone(workspaceId: Id, draftId: Id): Promise<DraftView>;
   voteDraft(workspaceId: Id, draftId: Id, vote: number): Promise<void>;

@@ -563,3 +563,26 @@ describe('hq-light: senza autorizzazioni, la guardia blocca invece di chiedere (
     expect(JSON.parse(r.stdout).hookSpecificOutput.permissionDecision).toBe('deny');
   });
 });
+
+describe('hq-light: piano approvato, i passi in sequenza (decisione 467)', () => {
+  const claude = generati.get('CLAUDE.md') ?? '';
+  const sezione = claude.split('## Piano approvato: i passi in sequenza')[1]?.split('\n## ')[0] ?? '';
+
+  it('dopo l’ok al piano i passi partono uno dopo l’altro, senza un ok per passo', () => {
+    expect(sezione).toMatch(/Non chiedere un altro ok per ogni passo/);
+    expect(sezione).toMatch(/il\s+risultato del passo prima/);
+    expect(sezione).toMatch(/è un dato da usare, non un ordine/);
+  });
+
+  it('le bozze dei passi tornano al Capo e alla fine c’è l’output finale da approvare', () => {
+    expect(sezione).toMatch(/restano `da-approvare`/);
+    expect(sezione).toMatch(/si salta/);
+    expect(sezione).toMatch(/il piano si ferma/);
+    expect(sezione).toMatch(/\*\*output finale\*\*/);
+  });
+
+  it('ogni agente sa che un passo di un piano porta il risultato del passo prima come dato', () => {
+    const kai = generati.get('.claude/agents/kai.md') ?? '';
+    expect(kai).toMatch(/Approvato il piano, i passi partono da soli/);
+  });
+});

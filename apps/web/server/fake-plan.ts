@@ -4,7 +4,7 @@ import { AGENT_CATALOG, type AgentRunOutputInput, AUTOMATION_CATALOG, type JsonO
  * Piano di Zeno (Nick Fury) del Claude finto: una bozza `catena` con `passi[]` presi dal catalogo (solo agenti e
  * automazioni attive in Fase 1), scelti da parole chiave dell'ordine. Il testo dell'ordine è un dato: finisce solo
  * nell'obiettivo (ripulito e tagliato), non cambia mai le regole del piano (nessun passo di spesa o pubblicazione, ogni
- * passo con la sua approvazione, nessun lancio automatico).
+ * passo con la sua approvazione, niente parte prima dell'ok del Capo al piano).
  */
 type Draft = NonNullable<AgentRunOutputInput['drafts']>[number];
 
@@ -73,7 +73,7 @@ function stepsOf(wanted: string[]): JsonObject[] {
       livello: a.level,
       input: n === 1 ? 'Obiettivo e scheda del cliente' : `Risultato del passo ${n - 1}`,
       output_atteso: `${a.name}: ${LEVEL_LABEL[a.level]} pronta da rivedere`,
-      avvio: 'manuale: Lancia in Caverna',
+      avvio: "in sequenza dopo l'ok al piano",
       condizione_di_avvio: n === 1 ? 'Piano approvato' : `Passo ${n - 1} concluso`,
       approvazione: a.level === 'read' ? 'nessuna' : 'bozza da approvare',
       costo: { eur_max: 0 },
@@ -95,7 +95,7 @@ export function fakePlanDraft(order: string, clientName: string | null): Draft |
     level: 'draft',
     isPublication: false,
     title: `Catena · ${clean(order, 60) || 'piano'}`,
-    rationale: `Piano di ${steps.length} ${steps.length === 1 ? 'passo' : 'passi'} solo con automazioni attive per ${who}. Nessun passo parte da questa bozza: dopo l'ok ogni passo lo lancia una persona. Accensioni e connettori da verificare in Caverna prima di ogni lancio.`,
+    rationale: `Piano di ${steps.length} ${steps.length === 1 ? 'passo' : 'passi'} solo con automazioni attive per ${who}. Nessun passo parte prima dell'ok: approvato il piano, i passi partono da soli uno dopo l'altro e pubblicazioni e spese tornano in Approvazioni. Accensioni e connettori da verificare in Caverna.`,
     estimatedImpact: null,
     estimatedCostEur: null,
     payload: {
@@ -112,7 +112,7 @@ export function fakePlanDraft(order: string, clientName: string | null): Draft |
       costo_massimo: { eur: 0, calcolo: 'Nessun passo spende: 0 €' },
       approvazioni: { quante: steps.length, di_chi: 'chi decide le bozze di ogni passo' },
       lancio:
-        "Nessun passo parte da questa bozza: dopo l'ok ogni passo lo avvia una persona o il flusso normale dopo un'approvazione",
+        "Nessun passo parte prima dell'ok del Capo: approvato il piano, i passi partono da soli uno dopo l'altro e pubblicazioni, invii e spese tornano in Approvazioni",
       sintesi_per_il_capo: `${steps.length} passi per ${who}, nessuna spesa.`,
     },
     files: [],

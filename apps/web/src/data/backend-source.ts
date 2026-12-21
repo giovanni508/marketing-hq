@@ -66,6 +66,7 @@ import {
   type Order,
   type OrderReply,
   type PendingInvite,
+  type PlanRunView,
   type PlatformAuditEntry,
   type RefreshConnectorsResult,
   type RunView,
@@ -489,6 +490,18 @@ export class BackendDataSource implements DataSource {
   }
   decideDraft(ws: Id, draftId: Id, decision: DraftDecision): Promise<DraftView> {
     return this.rpc('decideDraft', ws, draftId, decision);
+  }
+  getPlanRun(ws: Id, draftId: Id): Promise<PlanRunView | null> {
+    return this.rpc('getPlanRun', ws, draftId);
+  }
+  startPlan(ws: Id, draftId: Id): Promise<PlanRunView> {
+    return this.rpc('startPlan', ws, draftId);
+  }
+  stopPlan(ws: Id, draftId: Id): Promise<PlanRunView> {
+    return this.rpc('stopPlan', ws, draftId);
+  }
+  resumePlan(ws: Id, draftId: Id, n: number): Promise<PlanRunView> {
+    return this.rpc('resumePlan', ws, draftId, n);
   }
   markDraftDone(ws: Id, draftId: Id): Promise<DraftView> {
     return this.rpc('markDraftDone', ws, draftId);

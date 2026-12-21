@@ -1,6 +1,10 @@
 import { AGENT_CATALOG, AUTOMATION_CATALOG, type Draft } from '@hq/core/browser';
+import type { PlanRunView, PlanStepState } from '../data/types.ts';
 
-/** Piano di Zeno (Nick Fury) in bozza: i passi che il Capo approva e che poi le persone lanciano uno a uno. */
+/**
+ * Piano di Zeno (Nick Fury) in bozza: i passi che il Capo approva. All'approvazione partono da soli, uno dopo l'altro
+ * (decisioni 463-469); le bozze dei passi tornano in Approvazioni.
+ */
 export const ZENO_SLUG = 'nick-fury';
 
 export interface PlanStep {
@@ -76,6 +80,42 @@ export function planSteps(payload: unknown): PlanStep[] {
   return out;
 }
 
+/** Titolo breve di un passo (eroe e automazione), come lo mostrano la scheda del piano e il feed. */
+export function planStepTitle(step: Pick<PlanStep, 'hero' | 'automationName'>): string {
+  return `${step.hero}: ${step.automationName}`.slice(0, 200);
+}
+
+/** Come si legge lo stato di un passo del piano in corso. */
+export const STEP_STATE_LABEL: Record<PlanStepState, string> = {
+  waiting: 'Aspetta il suo turno',
+  queued: 'In coda',
+  running: 'Al lavoro',
+  done: 'Fatto',
+  awaiting_approval: 'Bozza da approvare',
+  skipped: 'Saltato',
+  failed: 'Non riuscito',
+  stopped: 'Fermato',
+};
+
+/** Una riga sullo stato del piano intero. */
+export function planStatusLine(run: Pick<PlanRunView, 'status' | 'error' | 'steps'>): string {
+  const pending = run.steps.reduce((n, s) => n + s.drafts.filter((d) => d.status === 'pending').length, 0);
+  switch (run.status) {
+    case 'running': {
+      const at = run.steps.find((s) => s.state === 'queued' || s.state === 'running');
+      return at ? `Il piano è in corso: ora tocca al passo ${at.n}.` : 'Il piano è in corso.';
+    }
+    case 'awaiting_approval':
+      return `Piano finito: ${pending === 1 ? '1 bozza aspetta' : `${pending} bozze aspettano`} la tua approvazione.`;
+    case 'done':
+      return 'Piano finito: niente da approvare.';
+    case 'failed':
+      return run.error ?? 'Il piano si è fermato per un errore.';
+    case 'stopped':
+      return run.error ?? 'Il piano è fermo.';
+  }
+}
+
 /** Istruzioni per il lancio di un passo: dicono all'agente da quale piano nasce, restano sotto il tetto dell'RPC (1000). */
 export function stepInstructions(planTitle: string, step: PlanStep): string {
   const head = `Passo ${step.n} del piano "${planTitle}".`;
@@ -88,7 +128,7 @@ export function stepInstructions(planTitle: string, step: PlanStep): string {
   return text.length > 1000 ? `${text.slice(0, 999)}…` : text;
 }
 
-/** Quando il pulsante di un passo è disponibile: solo a piano approvato, e solo a chi può lanciare. */
+/** Quando il lancio a mano di un passo (scorciatoia) è disponibile: solo a piano approvato, e solo a chi può lanciare. */
 export function launchGate(
   status: Draft['status'],
   role: string | null,

@@ -14,7 +14,10 @@ export function createRunnerHandler(runner: Runner): JobHandler {
       instructions?: string;
       approvedDraftId?: string;
       spendConfirmedBy?: string;
+      /** Passo di un piano di Zeno in sequenza (lo scrive il DB, `private.plan_advance`). */
+      chain?: { chainRunId?: unknown };
     };
+    const chainRunId = typeof payload.chain?.chainRunId === 'string' ? payload.chain.chainRunId : null;
     let attached: Promise<void> = Promise.resolve();
     try {
       const result = await runner.launch({
@@ -28,6 +31,7 @@ export function createRunnerHandler(runner: Runner): JobHandler {
         deviceId: ctx.deviceId,
         deviceUserId: ctx.userId,
         jobId: job.id,
+        chainRunId,
         approvedDraftId: typeof payload.approvedDraftId === 'string' ? payload.approvedDraftId : null,
         // la conferma di spesa vale solo se il Capo che la dà è chi ha messo il job in coda (il Runner ne verifica il ruolo)
         spendConfirmedBy:

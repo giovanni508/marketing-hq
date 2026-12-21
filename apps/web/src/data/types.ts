@@ -283,6 +283,38 @@ export interface DraftView {
   } | null;
 }
 
+/** Stato di un passo del piano di Zeno in sequenza (decisione 465). */
+export type PlanStepState =
+  'waiting' | 'queued' | 'running' | 'done' | 'awaiting_approval' | 'skipped' | 'failed' | 'stopped';
+
+/** Un piano di Zeno partito dopo l'approvazione: i passi vanno da soli, uno dopo l'altro (decisioni 463-469). */
+export interface PlanRunView {
+  id: Id;
+  draftId: Id;
+  /** In corso, finito (con o senza bozze da approvare), fallito o fermato. */
+  status: 'running' | 'done' | 'awaiting_approval' | 'failed' | 'stopped';
+  error: string | null;
+  startedByName: string | null;
+  startedAt: string | null;
+  finishedAt: string | null;
+  steps: Array<{
+    position: number;
+    n: number;
+    agentSlug: string;
+    automationId: string | null;
+    title: string;
+    state: PlanStepState;
+    reason: string | null;
+    launchable: boolean;
+    /** Dove seguire il passo nel Live: la run, o il job ancora in coda. */
+    liveId: Id | null;
+    drafts: Array<{ id: Id; title: string; status: Draft['status'] }>;
+  }>;
+  /** Chi guarda può fermarlo (chi lavora sul cliente) o riprenderlo (chi può approvare il piano). */
+  canStop: boolean;
+  canResume: boolean;
+}
+
 export type DraftDecision =
   { action: 'approve' } | { action: 'reject'; reason: string } | { action: 'edit'; payload: unknown };
 
