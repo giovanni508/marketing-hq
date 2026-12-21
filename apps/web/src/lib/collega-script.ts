@@ -288,6 +288,12 @@ export function buildCollegaScript(input: CollegaScriptInput): string {
       Write-Host '  Si apre il browser: entra con lo stesso account Google con cui entri in HQ Lab.'
       $code = Invoke-Pnpm 'hq:computer login'
     }
+    if ($code -eq 3) {
+      # account senza agenzie (di solito era aperto un altro account Google nel browser): si toglie la sessione,
+      # così al prossimo tentativo Google mostra di nuovo la scelta dell'account
+      [void](Invoke-Pnpm 'hq:computer logout' -Quiet)
+      Stop-Collega 'L''account Google con cui sei entrato non è in nessuna agenzia di HQ Lab. Incolla di nuovo il comando e, quando Google chiede l''account, scegli quello con cui entri nell''app (o chiedi al Capo di invitare questo indirizzo).'
+    }
     if ($code -ne 0) { Stop-Collega 'L''accesso non è andato a buon fine. Incolla di nuovo il comando per riprovare.' }
 
     # Google Drive: il client Google dell'agenzia lo configura il Capo in HQ e lo chiede il computer (non e' in questo script)

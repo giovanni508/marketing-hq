@@ -34,6 +34,7 @@ function fakeAuth(over: Partial<AuthClientLike> = {}) {
     },
     async signInWithOAuth({ options }) {
       calls.push(`oauth:${options.redirectTo}`);
+      calls.push(`prompt:${options.queryParams?.prompt ?? ''}`);
       return { data: { url: 'https://progetto.supabase.co/auth/v1/authorize?provider=google' }, error: null };
     },
     async exchangeCodeForSession(code) {
@@ -95,6 +96,8 @@ describe('login del computer', () => {
     });
     expect(s.refresh_token).toBe('refresh-2');
     expect(f.calls).toContain('exchange:buono');
+    // Google chiede sempre quale account usare: non prende quello già aperto nel browser
+    expect(f.calls).toContain('prompt:select_account');
     expect(await secrets.get(SESSION_ACCOUNT)).toContain('refresh-2');
   });
 

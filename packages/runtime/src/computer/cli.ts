@@ -37,6 +37,20 @@ const ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
 
 const openUrl = (url: string) => openSystemUrl(url);
 
+/**
+ * Codice di uscita quando l'account collegato non è membro di nessuna agenzia attiva (di solito: nel browser era
+ * aperto un altro account Google). Lo script `/collega.ps1` lo riconosce e rifà l'accesso.
+ */
+const NO_AGENCY_EXIT = 3;
+
+function noAgencyText(who: string): string {
+  return [
+    `Sei entrato come ${who}, che non è in nessuna agenzia di HQ Lab.`,
+    "Rifai l'accesso con lo stesso account Google con cui entri nell'app (pnpm hq:computer logout, poi pnpm hq:computer login),",
+    'oppure chiedi al Capo di invitare questo indirizzo.',
+  ].join('\n');
+}
+
 function loadEnv(): void {
   const file = join(ROOT, '.env.local');
   if (existsSync(file)) process.loadEnvFile(file);
@@ -91,6 +105,11 @@ async function main(argv: string[]): Promise<number> {
     const loginSession = await auth.restore();
     const loginStore = new SupabaseDataStore(client, loginSession.user.id);
     const mineNow = await loginStore.workspaces.listMine();
+    if (mineNow.length === 0) {
+      out(noAgencyText(who?.email ?? who?.userId ?? ''));
+      auth.stop();
+      return NO_AGENCY_EXIT;
+    }
     let chosen = agencyRef ? findAgency(mineNow, agencyRef) : undefined;
     if (agencyRef && !chosen)
       out(`Agenzia "${agencyRef}" non trovata tra le tue: usa "pnpm hq:computer agenzie".`);
@@ -124,13 +143,20 @@ async function main(argv: string[]): Promise<number> {
   if (command === 'status' || command === 'agenzie') {
     out(`Collegato come ${session.user.email ?? session.user.id}.`);
     for (const w of mineAll) out(`- ${w.slug}: ${w.name} (${w.role}) - ${stateOf(w.id)} su questo computer`);
-    if (mineAll.length === 0) out('Nessuna agenzia attiva: chiedi al Capo di invitarti.');
     auth.stop();
+    if (mineAll.length === 0) {
+      out(noAgencyText(session.user.email ?? session.user.id));
+      return NO_AGENCY_EXIT;
+    }
     return 0;
   }
   if (command === 'abilita' || command === 'disabilita') {
     const w = rest[0] ? findAgency(mineAll, rest[0]) : undefined;
     auth.stop();
+    if (mineAll.length === 0) {
+      out(noAgencyText(session.user.email ?? session.user.id));
+      return NO_AGENCY_EXIT;
+    }
     if (!w) {
       out(`Indica l'agenzia (slug): pnpm hq:computer ${command} <slug>. Elenco: pnpm hq:computer agenzie`);
       return 2;

@@ -23,7 +23,7 @@ export interface AuthClientLike {
   verifyOtp(args: { email: string; token: string; type: 'email' }): AuthResult;
   signInWithOAuth(args: {
     provider: 'google';
-    options: { redirectTo: string; skipBrowserRedirect: true };
+    options: { redirectTo: string; skipBrowserRedirect: true; queryParams?: Record<string, string> };
   }): AuthResult;
   exchangeCodeForSession(code: string): AuthResult;
   refreshSession(args: { refresh_token: string }): AuthResult;
@@ -155,7 +155,9 @@ export class ComputerAuth {
       const redirectTo = `http://127.0.0.1:${port}/?state=${state}`;
       const start = await this.auth.signInWithOAuth({
         provider: 'google',
-        options: { redirectTo, skipBrowserRedirect: true },
+        // `select_account`: Google mostra sempre la scelta dell'account, invece di usare quello già aperto nel
+        // browser (che può essere un altro account, di un'altra agenzia)
+        options: { redirectTo, skipBrowserRedirect: true, queryParams: { prompt: 'select_account' } },
       });
       if (start.error || !start.data.url)
         throw new LoginError(`avvio di Google non riuscito: ${start.error?.message ?? 'nessun indirizzo'}`);

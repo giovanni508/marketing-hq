@@ -61,7 +61,7 @@
     "service": "Meta",
     "ownership": "personal",
     "mcp": {
-      "serverNames": ["meta-ads", "meta_ads", "Meta Ads"],
+      "serverNames": ["meta-ads", "meta_ads", "Meta Ads", "https://mcp.facebook.com/ads"],
       "toolServerNames": ["claude.ai Higgsfield", "claude.ai hf"],
       "readTools": ["meta_ads_tools", "meta_ads_read"],
       "writeTools": ["meta_ads_write", "meta_ads_connect"]
