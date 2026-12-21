@@ -59,8 +59,9 @@ export function buildCollegaScript(input: CollegaScriptInput): string {
 #   6. ti fa entrare con Google nel browser (pnpm hq:computer login) e, se il Capo ha configurato Google Drive per
 #      la tua agenzia, ti chiede se vuoi collegarlo adesso (il client Google lo chiede il computer a HQ: non e' in
 #      questo script)
-#   7. fa partire il computer all'accensione di Windows (collegamento in Esecuzione automatica, nascosto, con un
-#      registro in %LOCALAPPDATA%\hq-lab\computer.log) e lo avvia subito
+#   7. fa partire il computer all'accensione di Windows con una piccola icona in basso a destra (scripts\windows\hq-tray.ps1
+#      del repository, collegamento in Esecuzione automatica, nessuna finestra, registro in
+#      %LOCALAPPDATA%\hq-lab\computer.log) e lo avvia subito; dall'icona lo chiudi quando vuoi (Esci)
 #
 # Non chiede e non stampa mai password, token o chiavi. Non tocca le credenziali di Claude.
 # Non serve essere amministratore: anzi, in una finestra da amministratore si ferma.
@@ -143,12 +144,18 @@ export function buildCollegaScript(input: CollegaScriptInput): string {
     [System.IO.File]::WriteAllText($Path, $t, (New-Object System.Text.UTF8Encoding $false))
   }
 
-  # Ferma il computer avviato da questo programma (solo il suo: non tocca altre copie di HQ Lab).
+  # Ferma il computer avviato da questo programma (l'icona di HQ Lab e il vecchio avvio con avvia-computer.cmd) con tutto
+  # l'albero dei suoi processi. Non tocca un pnpm hq:computer lanciato a mano: cerca solo questi percorsi precisi.
   function Stop-HqComputer {
-    param([string]$CmdPath)
+    param([string[]]$Patterns)
     $ErrorActionPreference = 'Continue'
     $found = @(Get-CimInstance Win32_Process | Where-Object {
-      $_.CommandLine -and ($_.CommandLine.IndexOf($CmdPath, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) -and ($_.ProcessId -ne $PID)
+      $cl = $_.CommandLine
+      $hit = $false
+      if ($cl -and ($_.ProcessId -ne $PID)) {
+        foreach ($pat in $Patterns) { if ($cl.IndexOf($pat, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) { $hit = $true } }
+      }
+      $hit
     })
     foreach ($p in $found) { & taskkill /PID $p.ProcessId /T /F 2>&1 | Out-Null }
     return $found.Count
@@ -331,52 +338,42 @@ export function buildCollegaScript(input: CollegaScriptInput): string {
     }
 
     # ---------------------------------------------------------------- 7. partenza automatica
-    Write-Step '7/7  Partenza automatica del computer'
+    Write-Step '7/7  Partenza automatica del computer, con l''icona in basso a destra'
     $Data = Join-Path $env:LOCALAPPDATA 'hq-lab'
     New-Item -ItemType Directory -Force -Path $Data | Out-Null
-    $CmdPath = Join-Path $Data 'avvia-computer.cmd'
-    $VbsPath = Join-Path $Data 'avvia-computer.vbs'
+    $TrayPs1 = Join-Path $Repo 'scripts\windows\hq-tray.ps1'
+    if (-not (Test-Path -LiteralPath $TrayPs1)) {
+      Stop-Collega ('Non trovo ' + $TrayPs1 + ': il repository scaricato è troppo vecchio. Incolla di nuovo il comando.')
+    }
+    $PowerShellExe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    $TrayArgs = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $TrayPs1 + '"'
+    $OldCmd = Join-Path $Data 'avvia-computer.cmd'
+    $OldVbs = Join-Path $Data 'avvia-computer.vbs'
     $StopPs1 = Join-Path $Data 'ferma-computer.ps1'
     $StopCmd = Join-Path $Data 'ferma-computer.cmd'
     $LogPath = Join-Path $Data 'computer.log'
 
-    $cmdText = @'
-@echo off
-rem HQ Lab: avvia il computer di HQ Lab. Lo lancia Esecuzione automatica di Windows (tramite avvia-computer.vbs).
-set "HQDIR=%LOCALAPPDATA%\hq-lab"
-set "LOG=%HQDIR%\computer.log"
-set "PATH=%HQDIR%\bin;%PATH%"
-if not exist "%HQDIR%" mkdir "%HQDIR%"
-for %%A in ("%LOG%") do if exist "%%~fA" if %%~zA GTR 5000000 move /y "%LOG%" "%LOG%.old" >nul
-cd /d "%USERPROFILE%\hq-lab" || exit /b 1
-echo [%date% %time%] avvio >> "%LOG%"
-call pnpm hq:computer >> "%LOG%" 2>&1
-echo [%date% %time%] computer fermo (codice %errorlevel%) >> "%LOG%"
-'@
-    $vbsText = @'
-' HQ Lab: lancia avvia-computer.cmd senza finestra.
-Set fso = CreateObject("Scripting.FileSystemObject")
-Set sh = CreateObject("WScript.Shell")
-dir = fso.GetParentFolderName(WScript.ScriptFullName)
-sh.Run """" & dir & "\avvia-computer.cmd" & """", 0, False
-'@
     $stopPs1Text = @'
-# HQ Lab: ferma il computer di HQ Lab avviato da avvia-computer.cmd (non tocca altre copie di HQ Lab).
-$cmdPath = Join-Path $PSScriptRoot 'avvia-computer.cmd'
+# HQ Lab: chiude l'icona di HQ Lab e il computer (con tutti i suoi processi). Non tocca altre copie di HQ Lab.
+$trayPs1 = Join-Path $env:USERPROFILE 'hq-lab\scripts\windows\hq-tray.ps1'
+$oldCmd = Join-Path $PSScriptRoot 'avvia-computer.cmd'
 $found = @(Get-CimInstance Win32_Process | Where-Object {
-  $_.CommandLine -and ($_.CommandLine.IndexOf($cmdPath, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) -and ($_.ProcessId -ne $PID)
+  $cl = $_.CommandLine
+  $cl -and ($_.ProcessId -ne $PID) -and (($cl.IndexOf($trayPs1, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) -or ($cl.IndexOf($oldCmd, [System.StringComparison]::OrdinalIgnoreCase) -ge 0))
 })
 foreach ($p in $found) { & taskkill /PID $p.ProcessId /T /F 2>&1 | Out-Null }
-if ($found.Count -gt 0) { Write-Host 'Computer di HQ Lab fermato. Riparte al prossimo avvio di Windows.' } else { Write-Host 'Il computer di HQ Lab non era acceso.' }
+if ($found.Count -gt 0) { Write-Host 'HQ Lab fermato. Riparte al prossimo avvio di Windows (o dal collegamento Esecuzione automatica).' } else { Write-Host 'HQ Lab non era acceso.' }
 '@
     $stopCmdText = @'
 @echo off
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0ferma-computer.ps1"
 pause
 '@
-    $null = Stop-HqComputer -CmdPath $CmdPath
-    Write-TextFile -Path $CmdPath -Text $cmdText -Crlf $true
-    Write-TextFile -Path $VbsPath -Text $vbsText -Crlf $true
+    # prima di avviare il nuovo si ferma quello vecchio avviato da questo script (icona o vecchio avvio nascosto)
+    $null = Stop-HqComputer -Patterns @($TrayPs1, $OldCmd)
+    # i file del vecchio avvio non servono più: l'avvio passa tutto dall'icona (se non ci sono, nessun errore)
+    Remove-Item -LiteralPath $OldCmd -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $OldVbs -Force -ErrorAction SilentlyContinue
     Write-TextFile -Path $StopPs1 -Text $stopPs1Text -Crlf $true
     Write-TextFile -Path $StopCmd -Text $stopCmdText -Crlf $true
 
@@ -384,21 +381,23 @@ pause
     $LnkPath = Join-Path $startupDir 'HQ Lab - computer.lnk'
     $shell = New-Object -ComObject WScript.Shell
     $lnk = $shell.CreateShortcut($LnkPath)
-    $lnk.TargetPath = (Join-Path $env:SystemRoot 'System32\wscript.exe')
-    $lnk.Arguments = '"' + $VbsPath + '"'
-    $lnk.WorkingDirectory = $Data
+    $lnk.TargetPath = $PowerShellExe
+    $lnk.Arguments = $TrayArgs
+    $lnk.WorkingDirectory = $Repo
     $lnk.WindowStyle = 7
-    $lnk.Description = 'Avvia il computer di HQ Lab (nascosto).'
+    $icoPath = Join-Path $Repo 'scripts\windows\hq-lab.ico'
+    if (Test-Path -LiteralPath $icoPath) { $lnk.IconLocation = $icoPath }
+    $lnk.Description = 'Avvia HQ Lab (icona in basso a destra).'
     $lnk.Save()
-    Write-Ok ('Collegamento creato in Esecuzione automatica: ' + $LnkPath)
+    Write-Ok ('Collegamento creato (o aggiornato) in Esecuzione automatica: ' + $LnkPath)
 
-    Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\wscript.exe') -ArgumentList ('"' + $VbsPath + '"')
+    Start-Process -FilePath $PowerShellExe -ArgumentList $TrayArgs -WindowStyle Hidden
     Start-Sleep -Seconds 6
-    $running = @(Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -and ($_.CommandLine.IndexOf($CmdPath, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) }).Count
+    $running = @(Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -and ($_.CommandLine.IndexOf($TrayPs1, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) }).Count
     if ($running -gt 0) {
-      Write-Ok 'Il computer di HQ Lab è acceso (lavora in silenzio, senza finestra).'
+      Write-Ok 'HQ Lab è acceso: trovi l''icona in basso a destra (se non la vedi, clicca la freccia ^ accanto all''orologio).'
     } else {
-      Write-Note ('Non vedo il computer acceso: guarda il registro ' + $LogPath + ' per capire perché.')
+      Write-Note ('Non vedo HQ Lab acceso: guarda il registro ' + $LogPath + ' per capire perché.')
     }
 
     # ---------------------------------------------------------------- riepilogo
@@ -408,14 +407,16 @@ pause
     Write-Host ('  - le impostazioni pubbliche sono in ' + (Join-Path $Repo '.env.local'))
     Write-Host '  - sei entrato con Google (la sessione sta nel portachiavi di Windows, non in un file)'
     Write-Host '  - Google Drive si collega per agenzia, solo se il Capo lo ha configurato; i token restano nel portachiavi di Windows'
-    Write-Host ('  - il computer parte da solo quando accendi Windows; il registro è ' + $LogPath)
+    Write-Host ('  - il computer parte da solo quando accendi Windows, con una piccola icona in basso a destra; il registro è ' + $LogPath)
     Write-Host ''
     Write-Host 'Come fermarlo o toglierlo:' -ForegroundColor Cyan
-    Write-Host ('  - fermarlo adesso: doppio clic su ' + $StopCmd)
-    Write-Host ('  - non farlo partire più all''accensione: elimina il collegamento ' + $LnkPath + ' (apri la cartella con Win+R, shell:startup)')
+    Write-Host '  - dall''icona in basso a destra: clic destro, Esci (ferma il computer e toglie l''icona)'
+    Write-Host ('  - se non vedi l''icona: doppio clic su ' + $StopCmd)
+    Write-Host '  - non farlo partire più all''accensione: dall''icona togli la spunta a "Avvia all''accensione del PC"'
     Write-Host ('  - uscire da HQ Lab su questo computer: dalla cartella ' + $Repo + ' lancia pnpm hq:computer logout')
     Write-Host '  - aggiornare: incolla di nuovo lo stesso comando'
     Write-Host ''
+    Write-Host 'Trovi HQ Lab nell''icona in basso a destra; da lì puoi chiuderlo quando vuoi.'
     Write-Host 'Torna su HQ Lab: tra un minuto la pagina Collega Claude ti mostra il computer collegato.'
   } catch {
     Write-Host ''

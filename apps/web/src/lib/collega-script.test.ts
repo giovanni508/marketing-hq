@@ -101,6 +101,57 @@ describe('script generato', () => {
   });
 });
 
+describe("avvio dall'icona (decisioni 372-375)", () => {
+  const TRAY_ARGS = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "';
+  it("l'avvio automatico e quello immediato passano da hq-tray.ps1, non più da .cmd/.vbs/wscript", () => {
+    const s = script();
+    expect(s).toContain("$TrayPs1 = Join-Path $Repo 'scripts\\windows\\hq-tray.ps1'");
+    expect(s).toContain(`$TrayArgs = '${TRAY_ARGS}' + $TrayPs1 + '"'`);
+    expect(s).toContain('$lnk.TargetPath = $PowerShellExe');
+    expect(s).toContain('$lnk.Arguments = $TrayArgs');
+    expect(s).toContain('Start-Process -FilePath $PowerShellExe -ArgumentList $TrayArgs -WindowStyle Hidden');
+    expect(s).not.toMatch(/wscript\.exe|\.vbs.*Write-TextFile/i);
+    expect(s).not.toContain('pnpm hq:computer >>');
+    // i file vecchi non si scrivono più: si cancellano soltanto
+    expect(s).not.toMatch(/Write-TextFile -Path \$(CmdPath|VbsPath|OldCmd|OldVbs)/);
+    expect(s).toContain('Remove-Item -LiteralPath $OldCmd -Force -ErrorAction SilentlyContinue');
+    expect(s).toContain('Remove-Item -LiteralPath $OldVbs -Force -ErrorAction SilentlyContinue');
+  });
+  it('è idempotente: ferma prima la vecchia istanza dello script (icona o vecchio avvio), mai un pnpm lanciato a mano', () => {
+    const s = script();
+    const stop = s.indexOf('$null = Stop-HqComputer -Patterns @($TrayPs1, $OldCmd)');
+    expect(stop).toBeGreaterThan(0);
+    expect(stop).toBeLessThan(s.indexOf('$lnk.Save()'));
+    expect(s.indexOf('$lnk.Save()')).toBeLessThan(s.indexOf('Start-Process -FilePath $PowerShellExe'));
+    // lo stop cerca solo i percorsi precisi dello script (e chiude l'albero), non "node" o "pnpm"
+    expect(s).toContain('taskkill /PID $p.ProcessId /T /F');
+    expect(s).not.toMatch(/Stop-Process\s+-Name|Get-Process\s+(node|pnpm)/i);
+    // lo stesso collegamento (stesso nome) viene riscritto: nessun doppione e nessun vecchio collegamento a wscript
+    expect(s.match(/HQ Lab - computer\.lnk/g)).toHaveLength(1);
+  });
+  it('ferma-computer.cmd resta e ferma anche il tray (albero intero)', () => {
+    const s = script();
+    expect(s).toContain("$stopCmdText = @'");
+    expect(s).toContain('ferma-computer.ps1');
+    const stopPs1 = s.slice(s.indexOf("$stopPs1Text = @'"), s.indexOf("$stopCmdText = @'"));
+    expect(stopPs1).toContain('hq-lab\\scripts\\windows\\hq-tray.ps1');
+    expect(stopPs1).toContain('taskkill /PID $p.ProcessId /T /F');
+  });
+  it("dice dove sta l'icona e come chiuderla", () => {
+    const s = script();
+    expect(s).toContain("Trovi HQ Lab nell''icona in basso a destra; da lì puoi chiuderlo quando vuoi.");
+    expect(s).toContain('clic destro, Esci');
+  });
+  it('non mette segreti nel collegamento né nel comando di avvio', () => {
+    const s = script();
+    const step7 = s.slice(
+      s.indexOf('7/7  Partenza automatica'),
+      s.indexOf('# ---------------------------------------------------------------- riepilogo'),
+    );
+    expect(step7).not.toMatch(/ANON_KEY|HqAnonKey|SUPABASE|token|password/i);
+  });
+});
+
 describe('Google Drive nello script (decisioni 364-371)', () => {
   it('dopo il login chiede il S/N e lancia drive login --agenzia, prima della partenza automatica', () => {
     const s = script();

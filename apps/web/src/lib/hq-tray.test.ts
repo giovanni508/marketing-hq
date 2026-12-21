@@ -1,0 +1,122 @@
+import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { buildCollegaScript } from './collega-script';
+
+const TRAY_PATH = new URL('../../../../scripts/windows/hq-tray.ps1', import.meta.url);
+const tray = readFileSync(TRAY_PATH, 'utf8');
+const ICO_PATH = new URL('../../../../scripts/windows/hq-lab.ico', import.meta.url);
+
+const powershellAvailable = (() => {
+  if (process.platform !== 'win32') return false;
+  const r = spawnSync('powershell.exe', ['-NoProfile', '-Command', 'exit 0'], { timeout: 20000 });
+  return r.status === 0;
+})();
+
+/** Errori di sintassi trovati dal parser di Windows PowerShell (lo stesso di chi lancia lo script). */
+function parseErrors(source: string): string[] {
+  const r = spawnSync(
+    'powershell.exe',
+    [
+      '-NoProfile',
+      '-NonInteractive',
+      '-Command',
+      "$src = [Console]::In.ReadToEnd(); $t = $null; $e = $null; [void][System.Management.Automation.Language.Parser]::ParseInput($src, [ref]$t, [ref]$e); $e | ForEach-Object { $_.Message + ' (riga ' + $_.Extent.StartLineNumber + ')' }",
+    ],
+    { input: source, encoding: 'utf8', timeout: 60000 },
+  );
+  expect(r.status).toBe(0);
+  return r.stdout
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+}
+
+describe('scripts/windows/hq-tray.ps1', () => {
+  it.runIf(powershellAvailable)('non ha errori di sintassi per il parser di PowerShell', () => {
+    expect(parseErrors(tray.replace(/^\uFEFF/, ''))).toEqual([]);
+  });
+  it.runIf(powershellAvailable)('lo script generato da /collega.ps1 non ha errori di sintassi', () => {
+    const generated = buildCollegaScript({
+      supabaseUrl: 'https://abcdefgh.supabase.co',
+      anonKey: 'sb_publishable_AbCdEf123456',
+      appUrl: 'https://hq.example.it',
+      agenzia: 'giovanni',
+    });
+    expect(parseErrors(generated)).toEqual([]);
+  });
+
+  it('è salvato in UTF-8 con BOM (PowerShell 5.1 legge così le lettere accentate) e con fine riga LF', () => {
+    const bytes = readFileSync(TRAY_PATH);
+    expect([...bytes.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+    expect(tray).not.toContain('\r');
+  });
+  it("un'icona sola: mutex con nome, e la seconda istanza esce senza fare niente", () => {
+    expect(tray).toMatch(/New-Object System\.Threading\.Mutex\(\$true, \$MutexName, \[ref\]\$createdNew\)/);
+    expect(tray).toContain("[string]$MutexName = 'Local\\HqLabComputerTray'");
+    expect(tray).toMatch(/if \(-not \$createdNew\) \{[^}]*return/);
+  });
+  it("Esci e la chiusura fermano tutto l'albero dei processi con taskkill /T", () => {
+    expect(tray).toContain("$psi.Arguments = '/PID ' + $ProcessId + ' /T /F'");
+    expect(tray).toMatch(/function Exit-Tray[\s\S]*Stop-HqComputer[\s\S]*ExitThread/);
+    // anche se qualcosa va storto, il computer non resta acceso senza icona
+    expect(tray).toMatch(/\} finally \{[\s\S]*Stop-HqComputer/);
+  });
+  it('il codice 3 (account senza agenzie) non fa riavviare in loop e dice cosa fare', () => {
+    expect(tray).toContain('$NoAgencyExit = 3');
+    const exit = tray.slice(tray.indexOf('function Register-Exit'), tray.indexOf('function Restart-ByHand'));
+    expect(exit).toMatch(/if \(\$Code -eq \$NoAgencyExit\) \{[\s\S]*?senzaagenzie[\s\S]*?return\s*\}/);
+    expect(tray).toContain("Entra con l'account giusto: rifai il comando Collega Claude");
+  });
+  it('riavvia con attese crescenti e un numero massimo di tentativi, poi resta fermo con un avviso', () => {
+    expect(tray).toContain('$Delays = @(5, 15, 30, 60, 120)');
+    expect(tray).toMatch(/\$script:Attempts -gt \$Delays\.Count[\s\S]*State = 'fermo'[\s\S]*ShowBalloonTip/);
+  });
+  it('il menu ha le voci richieste', () => {
+    for (const voce of ['Apri HQ Lab', 'Apri il registro', 'Riavvia', "Avvia all'accensione del PC", 'Esci'])
+      expect(tray).toContain(voce);
+    expect(tray).toContain('$script:MiStatus.Enabled = $false');
+    expect(tray).toContain('ShowBalloonTip(4000');
+  });
+  it('legge il computer.log e riconosce «Computer acceso per N agenzia/e»', () => {
+    expect(tray).toContain("'Computer acceso per (\\d+) agenzia'");
+    expect(tray).toContain("'agenzia (.+?): computer pronto \\('");
+    // le righe vere del computer (cli.ts/computer.ts) corrispondono ai due pattern
+    const cli = readFileSync(
+      new URL('../../../../packages/runtime/src/computer/cli.ts', import.meta.url),
+      'utf8',
+    );
+    expect(cli).toContain('Computer acceso per $' + '{computer.agencies.length} agenzia/e');
+    expect(cli).toContain('const NO_AGENCY_EXIT = 3');
+    const computer = readFileSync(
+      new URL('../../../../packages/runtime/src/computer/computer.ts', import.meta.url),
+      'utf8',
+    );
+    expect(computer).toContain('agenzia $' + '{w.name}: computer pronto ($' + '{w.role})');
+  });
+  it('avvia il computer nascosto, nella cartella del repository, con il registro e la rotazione', () => {
+    expect(tray).toContain("$CliRel = 'packages\\runtime\\src\\computer\\cli.ts'");
+    expect(tray).toContain('$psi.CreateNoWindow = $true');
+    expect(tray).toContain('$psi.WorkingDirectory = $Repo');
+    expect(tray).toContain("$DataDir = Join-Path $env:LOCALAPPDATA 'hq-lab'");
+    expect(tray).toContain("'computer.log'");
+    expect(tray).toContain("($LogPath + '.old')");
+  });
+  it('il collegamento in Esecuzione automatica ha gli stessi argomenti dello script Collega Claude', () => {
+    expect(tray).toContain(
+      "'-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"' + $TrayPs1 + '\"'",
+    );
+    expect(tray).toContain("'HQ Lab - computer.lnk'");
+  });
+  it('non legge né stampa token o chiavi: da .env.local prende solo HQ_APP_URL', () => {
+    expect(tray).not.toMatch(
+      /SUPABASE_ANON_KEY|SERVICE_ROLE|ANON|Write-Host|\.credentials|credentials\.json|\.claude\\/i,
+    );
+    expect(tray.match(/HQ_[A-Z_]+/g)?.filter((v) => v !== 'HQ_APP_URL')).toEqual([]);
+  });
+  it("l'icona del repository esiste ed è un vero .ico", () => {
+    const ico = readFileSync(ICO_PATH);
+    expect([...ico.subarray(0, 4)]).toEqual([0, 0, 1, 0]);
+    expect(ico.readUInt16LE(4)).toBeGreaterThanOrEqual(3);
+  });
+});
