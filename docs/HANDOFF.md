@@ -142,7 +142,7 @@ Gli agenti girano sul PC con il **Claude Code della persona**, cioè con il suo 
 
 **Stato attuale**
 - Il computer è entrato come **giovanni@focusinagency.it**, cioè l'utente HQ. Ha le agenzie focus-in e sales-process abilitate ed è acceso.
-- **Claude Code del PC:** il 2026-12-21 alle 13:50 la riga dell'icona (`%LOCALAPPDATA%\hq-lab\claude-account.txt`, decisione 407) dice **`salesprocess@salesprocess.it` (Team)**. Prima questo file diceva `giovanni.giordano@salesprocess.it`. **Deciso da Giovanni (2026-12-21):** l'account Claude di ogni PC lo sceglie chi lo usa, dall'app (Collega Claude → Cambia account Claude); HQ Lab sarà usato da altre persone e ognuno collega il suo. Non cambiarlo tu.
+- **Claude Code del PC:** il 2026-12-21 alle 13:50 la riga dell'icona (`%LOCALAPPDATA%\hq-lab\claude-account.txt`, decisione 407) dice **`salesprocess@salesprocess.it` (Team)**. Prima questo file diceva `giovanni.giordano@salesprocess.it`, piano Team dell'organizzazione SalesProcessItalia: **da chiarire con Giovanni** quale vuole (ora si cambia dall'app: Collega Claude → Cambia account Claude).
 - **Codice sul PC:** `%USERPROFILE%\hq-lab` a `3cde6d3` (pull alle 14:25). Il computer in esecuzione è quello riavviato alle 13:49 su `7a76899`: tra i due cambiano solo app web e test, quindi non serve riavviarlo. Entrambe le agenzie pronte.
 - Spie verdi: Claude, Supabase, GHL, Meta Ads, Gmail, Dropbox, ElevenLabs, Higgsfield, Asana, Calendar.
 - Spie grigie: Google Drive dell'agenzia (da collegare con `pnpm hq:computer drive login --agenzia <slug>`), Memoria HQ (la spia è sbagliata, si corregge nel lavoro in corso) e MuAPI.
@@ -179,10 +179,6 @@ In alternativa, Giovanni rifà il comando Collega Claude.
 
 **Ramo `feat/hq-light` (in corso, subagente in background della sessione temporanea):** richiesta di Giovanni del 2026-12-21: una versione che gira solo dentro Claude Code. Giovanni copia la cartella `hq-light/` in un'altra cartella, apre Claude Code lì e incolla un prompt di avvio; Claude Code crea una **sessione madre** (dove lui dà gli ordini da Capo) e una sessione per ogni agente, tutte contemporanee. Meccanismo da verificare sulla documentazione (probabilmente gli "agent teams" di Claude Code). Agenti e regole **generati dalle stesse fonti della web** con un test di allineamento (vedi regola in §2). Decisioni da **421**. Non fa merge né push.
 
-**Ramo `feat/skill-filtri` (in corso, subagente):** richiesta di Giovanni: «nel pannello delle skill vorrei che fossero listate in modo molto preciso e anche filtrabili». Pagina `/skill`: una riga per skill con origine, computer, agenti che la usano, stato; ricerca, filtri (origine, agente, computer, stato), ordinamento, filtri nell'URL, telefono. Decisioni **416-420**. Niente contratti né migrazioni.
-
-**Ramo `feat/stile-cliente` (in corso, subagente):** richiesta di Giovanni: «per ogni cliente una sezione dove inserire landing page ed email già fatte, oppure chiedergli di controllare da GHL il lavoro già fatto, così si fa un'idea dello stile». Sezione «Stile e lavori già fatti» nella scheda cliente: esempi (link, file, testo), «Leggi da GHL il lavoro già fatto» (sola lettura, connettore di chi chiede, come 390-397), «Guida di stile del cliente» nella memoria del cliente. Probabile migrazione nuova da `20261220002600`. Decisioni da **431**. Va riportato anche nella light.
-
 ## 8. Da fare e da provare dal vivo (in ordine di utilità)
 
 1. Provare **la chat**: Giovanni scrive "ciao come state" nella chat della squadra e devono rispondere 1-3 agenti con "sta scrivendo…" (decisioni 382-389). Non è ancora provato dal vivo.
@@ -211,4 +207,3 @@ Una sessione di Claude Code (in VS Code) ha sostituito per qualche ora quella or
 | 2026-12-21 13:45 | Avviato subagente HQ Light su `feat/hq-light`; nuova regola permanente "la light segue la web" (in §2 e nella memoria) | — | in corso |
 | 2026-12-21 13:50 | PC aggiornato a `7a76899` (pull, icona e computer riavviati, 2 agenzie pronte). Scoperta: Claude Code del PC risulta `salesprocess@salesprocess.it` (Team), non `giovanni.giordano@` | — | chiedere a Giovanni quale account vuole |
 | 2026-12-21 14:20 | Rivisto e unito `feat/ux-feedback` (conflitto solo in DECISIONI.md, tenute entrambe le serie). Trovato e corretto un test del DB (`migrations.test.ts`) che non conosceva `claude_login_codes`: era rotto su main da `5afa564`. Controlli §3 tutti verdi (test 21/21) | merge + fix | provare la chat dal vivo |
-| 2026-12-21 14:35 | Avviati due subagenti: `feat/skill-filtri` e `feat/stile-cliente`. Deciso da Giovanni: l'account Claude di ogni PC lo collega chi lo usa dal pannello | — | in corso |
