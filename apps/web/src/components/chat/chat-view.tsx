@@ -14,7 +14,7 @@ import { useNow, useReducedMotion } from '@/lib/hooks';
 import { Composer } from './composer';
 import { LaunchProposalSheet } from './launch-proposal';
 import { MessageRow } from './message';
-import { NoComputerNote, Typing } from './typing';
+import { NoComputerNote, SendStatus, Typing, WaitingNote } from './typing';
 import { useChatChannels, useConversation, usePersonReplyActivity, useTypingAgents } from './use-chat';
 import { useMarkVisibleRead } from './use-visible-read';
 
@@ -210,7 +210,8 @@ function Conversation({
   const lastCount = useRef(0);
   const lastTop = useRef<{ h: number; first: string | null } | null>(null);
   const [fresh, setFresh] = useState(false);
-  const [sending, setSending] = useState(false);
+  // messaggi appena scritti: si vedono subito, prima della risposta del server
+  const [outbox, setOutbox] = useState<{ id: string; text: string; failed: boolean; at: string }[]>([]);
   const [proposal, setProposal] = useState<{ m: ChatMessage; p: ChatWorkProposal } | null>(null);
   const [launched, setLaunched] = useState<ReadonlySet<string>>(new Set());
 
@@ -276,20 +277,54 @@ function Conversation({
   // segno letto solo ciò che si vede (fino al messaggio più recente visibile, a scheda in primo piano)
   useMarkVisibleRead({ ds, workspaceId, channel: key, scroller, messages: conv.messages });
 
-  const send = async (text: string): Promise<boolean> => {
-    setSending(true);
+  const deliver = async (id: string, text: string) => {
+    setOutbox((o) => o.map((x) => (x.id === id ? { ...x, failed: false } : x)));
     try {
       const m = await ds.postChatMessage(workspaceId, key, text);
       conv.append(m);
-      stick.current = true;
-      return true;
+      setOutbox((o) => o.filter((x) => x.id !== id));
     } catch (e) {
+      setOutbox((o) => o.map((x) => (x.id === id ? { ...x, failed: true } : x)));
       toast(e instanceof Error ? e.message : 'Non sono riuscito a inviare il messaggio.', 'error');
-      return false;
-    } finally {
-      setSending(false);
     }
   };
+  // la casella si svuota subito e il messaggio compare in chat con "Invio…": mai un'attesa senza segni di vita
+  const send = async (text: string): Promise<boolean> => {
+    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    setOutbox((o) => [...o, { id, text, failed: false, at: new Date().toISOString() }]);
+    stick.current = true;
+    void deliver(id, text);
+    return true;
+  };
+
+  const meName = team.data?.members.find((t) => t.member.userId === me)?.member.displayName ?? 'Tu';
+  const outRows = outbox.map((x) => ({
+    ...x,
+    m: {
+      id: `outbox-${x.id}`,
+      workspaceId,
+      channel: key,
+      clientId,
+      author: { type: 'person', userId: me ?? '' },
+      authorName: meName,
+      kind: 'human',
+      text: x.text,
+      mentions: [],
+      proposals: [],
+      runId: null,
+      draftId: null,
+      replyTo: null,
+      dedupeKey: null,
+      createdAt: x.at,
+    } as ChatMessage,
+  }));
+
+  // un messaggio nuovo in coda, o "sta scrivendo" che compare: se ero in fondo resto in fondo
+  const bottomSig = `${outbox.length}|${typing.map((a) => a.slug).join(',')}|${replies.waiting.size}`;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `bottomSig` riassume cosa è comparso in fondo
+  useEffect(() => {
+    if (stick.current) scrollToEnd(true);
+  }, [bottomSig, scrollToEnd]);
 
   const byId = useMemo(() => new Map(conv.messages.map((x) => [x.id, x])), [conv.messages]);
   const rows = useMemo(() => {
@@ -378,7 +413,7 @@ function Conversation({
                 </div>
               ))}
             </div>
-          ) : conv.messages.length === 0 ? (
+          ) : conv.messages.length === 0 && outbox.length === 0 ? (
             <EmptyState
               className="mt-4"
               glyph={<ChatsCircle size={36} weight="duotone" aria-hidden />}
@@ -416,9 +451,33 @@ function Conversation({
                     launched={launched}
                     onLaunch={(msg, p) => setProposal({ m: msg, p })}
                     replyTarget={m.replyTo ? (byId.get(m.replyTo) ?? null) : null}
-                    note={replies.noComputer.has(m.id) ? <NoComputerNote /> : null}
+                    note={
+                      replies.noComputer.has(m.id) ? (
+                        <NoComputerNote />
+                      ) : replies.waiting.has(m.id) ? (
+                        <WaitingNote />
+                      ) : null
+                    }
                   />
                 </FragmentRow>
+              ))}
+              {outRows.map((x) => (
+                <MessageRow
+                  key={x.m.id}
+                  m={x.m}
+                  me={me}
+                  grouped={false}
+                  launched={launched}
+                  onLaunch={() => {}}
+                  pending={!x.failed}
+                  note={
+                    <SendStatus
+                      failed={x.failed}
+                      onRetry={() => void deliver(x.id, x.text)}
+                      onDiscard={() => setOutbox((o) => o.filter((y) => y.id !== x.id))}
+                    />
+                  }
+                />
               ))}
             </ol>
           )}
@@ -454,7 +513,6 @@ function Conversation({
               userId: t.member.userId,
               email: t.member.email,
             }))}
-            sending={sending}
             onSend={send}
           />
         ) : (

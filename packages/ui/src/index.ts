@@ -1,7 +1,7 @@
 export { cn } from './cn.ts';
 export { AgentAvatar, PersonAvatar } from './components/avatar.tsx';
 export { Balloon, Onomatopoeia, SpeedLines } from './components/balloon.tsx';
-export { Button, buttonClass } from './components/button.tsx';
+export { Button, buttonClass, Spinner } from './components/button.tsx';
 export {
   Details,
   Field,

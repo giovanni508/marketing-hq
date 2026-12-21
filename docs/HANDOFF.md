@@ -15,7 +15,7 @@ Documenti di riferimento, tutti in `docs/`:
 |---|---|
 | `ARCHITETTURA.md`, `AUTOMAZIONI.md` | Il disegno di partenza |
 | `PRODUZIONE.md` | Come gira in produzione: Vercel + Supabase + il "computer" di ogni persona |
-| `DECISIONI.md` | Il registro di tutte le decisioni, **1-408**: la prossima libera è la **411** (409-410 libere, 411+ al ramo UX) |
+| `DECISIONI.md` | Il registro di tutte le decisioni, **1-408 e 411-415** (409-410 non usate): la prossima libera è la **416**; da **421** le usa il ramo `feat/hq-light` |
 | `STATO.md` | Il cruscotto (aggiornato fino alla produzione; gli ultimi giorni sono in questo file) |
 | `DOMANDE.md` | Domande aperte per Giovanni |
 | `guide/avvio-produzione.md` | La guida passo per passo che usa Giovanni |
@@ -175,7 +175,7 @@ In alternativa, Giovanni rifà il comando Collega Claude.
 
 **Ramo `feat/account-claude`: UNITO in `review/produzione` (`5afa564`) e portato online il 2026-12-21.** Decisioni **401-408**. Migrazione `20261220002500` applicata (48 in totale). Controlli §3 verdi. Resta: aggiornare il PC di Giovanni (§5) e provare dal vivo (decisione 408: `claude auth login` da collegato, `claude mcp get` con l'id `mcpsrv_…`, Autorizza, spia di Memoria HQ verde, riga nell'icona).
 
-**Ramo `feat/ux-feedback` (in corso, subagente in background della sessione temporanea):** richiesta di Giovanni del 2026-12-21: «interazioni molto più chiare, sembra che le cose si blocchino». Contenuto: invio ottimistico in chat e "sta scrivendo" ben visibile, processi attivi per ogni cliente, stato "in corso" sui pulsanti. Parte da `main`, decisioni da **411**, non tocca i file del ramo account-claude, non fa merge né push. Quando finisce va rivisto, controllato (§3) e unito **dopo** `feat/account-claude`.
+**Ramo `feat/ux-feedback`: UNITO e online il 2026-12-21** (commit `2a00b37`, decisioni 411-415). Chat: invio ottimistico con «Invio…», Riprova/Elimina se fallisce, «Inviato. Cerco chi può rispondere…» nei primi 20 s, lettura ogni 1,2 s, scorrimento in fondo quando compare «sta scrivendo». Lista clienti: pillola «Nilo al lavoro»/«2 processi attivi». Scheda cliente: pannello «Cosa sta girando adesso». Anello sulla voce di menu durante il cambio pagina, `loading.tsx`, `Button busy` in `@hq/ui`. Solo interfaccia web: nella light non c'è un'interfaccia, il principio («segni di vita subito») è stato passato al ramo light. Da provare dal vivo: la chat vera con il computer acceso; non viste a schermo: lo stato «Non inviato» e il movimento ridotto.
 
 **Ramo `feat/hq-light` (in corso, subagente in background della sessione temporanea):** richiesta di Giovanni del 2026-12-21: una versione che gira solo dentro Claude Code. Giovanni copia la cartella `hq-light/` in un'altra cartella, apre Claude Code lì e incolla un prompt di avvio; Claude Code crea una **sessione madre** (dove lui dà gli ordini da Capo) e una sessione per ogni agente, tutte contemporanee. Meccanismo da verificare sulla documentazione (probabilmente gli "agent teams" di Claude Code). Agenti e regole **generati dalle stesse fonti della web** con un test di allineamento (vedi regola in §2). Decisioni da **421**. Non fa merge né push.
 
@@ -206,3 +206,4 @@ Una sessione di Claude Code (in VS Code) ha sostituito per qualche ora quella or
 | 2026-12-21 13:40 | Giovanni ha applicato la migrazione `20261220002500` (48 in totale); verificata via REST. Unito `feat/account-claude` in `review/produzione`, controllo segreti 0, push di main e review/produzione | `5afa564` | aggiornare il PC, provare dal vivo |
 | 2026-12-21 13:45 | Avviato subagente HQ Light su `feat/hq-light`; nuova regola permanente "la light segue la web" (in §2 e nella memoria) | — | in corso |
 | 2026-12-21 13:50 | PC aggiornato a `7a76899` (pull, icona e computer riavviati, 2 agenzie pronte). Scoperta: Claude Code del PC risulta `salesprocess@salesprocess.it` (Team), non `giovanni.giordano@` | — | chiedere a Giovanni quale account vuole |
+| 2026-12-21 14:20 | Rivisto e unito `feat/ux-feedback` (conflitto solo in DECISIONI.md, tenute entrambe le serie). Trovato e corretto un test del DB (`migrations.test.ts`) che non conosceva `claude_login_codes`: era rotto su main da `5afa564`. Controlli §3 tutti verdi (test 21/21) | merge + fix | provare la chat dal vivo |

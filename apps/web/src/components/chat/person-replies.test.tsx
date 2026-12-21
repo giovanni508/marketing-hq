@@ -2,7 +2,7 @@ import type { ChatMessage } from '@hq/core/browser';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { MessageRow } from './message';
-import { NoComputerNote, Typing } from './typing';
+import { NoComputerNote, SendStatus, Typing, WaitingNote } from './typing';
 import { personReplyActivity } from './use-chat';
 
 const ME = '00000000-0000-4000-8000-0000000000a1';
@@ -107,5 +107,40 @@ describe('chat: risposte alle persone nell’app', () => {
     expect(html).toContain('data-testid="chat-no-computer"');
     expect(html).toContain('Gli agenti risponderanno appena un computer della squadra è acceso.');
     expect(html.indexOf('ciao come state')).toBeLessThan(html.indexOf('chat-no-computer'));
+  });
+});
+
+describe('chat: dopo l’invio non c’è mai un vuoto', () => {
+  const open = { typing: [], claimed: [] as string[] };
+  const waiting = (age: number, state: typeof open | null = open, over: Partial<ChatMessage> = {}) =>
+    personReplyActivity({ messages: [person(M1, age, over)], state, me: ME, nowMs: NOW }).waiting.has(M1);
+
+  it('"In attesa" nei primi 20 secondi, finché nessun computer prenota né risponde', () => {
+    expect(waiting(1)).toBe(true);
+    expect(waiting(19)).toBe(true);
+    expect(waiting(21)).toBe(false); // da qui parla la nota "nessun computer"
+    expect(waiting(5, { typing: [], claimed: [M1] })).toBe(false); // preso in carico: ora "sta scrivendo"
+    expect(waiting(5, open, { author: { type: 'person', userId: 'altro' } })).toBe(false);
+    expect(waiting(5, null)).toBe(true); // anche prima che lo stato si carichi
+  });
+
+  it('i testi: attesa, invio in corso, invio non riuscito con Riprova', () => {
+    expect(renderToStaticMarkup(<WaitingNote />)).toContain('Cerco chi può rispondere');
+    const sending = renderToStaticMarkup(<SendStatus failed={false} onRetry={vi.fn()} onDiscard={vi.fn()} />);
+    expect(sending).toContain('Invio…');
+    const failed = renderToStaticMarkup(<SendStatus failed onRetry={vi.fn()} onDiscard={vi.fn()} />);
+    expect(failed).toContain('Non inviato');
+    expect(failed).toContain('Riprova');
+    expect(failed).toContain('Elimina');
+  });
+
+  it('"sta scrivendo" ha i puntini animati, che a movimento ridotto restano fermi', () => {
+    const html = renderToStaticMarkup(
+      <Typing
+        agents={[{ slug: 'clark-kent', name: 'Clark Kent', color: '#86bbea', hero: { name: 'Nilo' } }]}
+      />,
+    );
+    expect(html).toContain('Nilo sta scrivendo');
+    expect(html).toContain('motion-safe:animate-pulse');
   });
 });

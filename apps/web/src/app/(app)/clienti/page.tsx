@@ -5,6 +5,7 @@ import { Badge, Button, buttonClass, EmptyState, PageTitle, PersonAvatar, Select
 import { CaretRight, Plus } from '@phosphor-icons/react';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
+import { ClientActivityChip, useClientProcesses } from '@/components/client-activity';
 import { Boundary, SkeletonRows } from '@/components/common';
 import { useQuery } from '@/data/provider';
 import { useApp } from '@/lib/app-context';
@@ -24,6 +25,7 @@ export default function ClientiPage() {
   ]);
   const sectors = useQuery(workspaceId, [], (d) => d.listSectors(workspaceId as string), [workspaceId]);
   const team = useQuery(workspaceId, ['settings'], (d) => d.getTeam(workspaceId as string), [workspaceId]);
+  const processes = useClientProcesses(workspaceId);
   const [sector, setSector] = useState('');
   const [person, setPerson] = useState('');
   const [text, setText] = useState('');
@@ -142,6 +144,7 @@ export default function ClientiPage() {
                           <span>Settore da definire</span>
                         )}
                       </p>
+                      <ClientActivityChip list={processes.get(c.client.id)} />
                     </div>
                     <div className="flex items-center gap-1.5">
                       {c.assignees.length ? (
