@@ -1,4 +1,11 @@
 export {
+  ACCOUNT_STATE_NAME,
+  type AccountStateFs,
+  accountStateLine,
+  defaultAccountStatePath,
+  writeAccountState,
+} from './account-state.ts';
+export {
   type AuthClientLike,
   type AuthSession,
   ComputerAuth,
@@ -20,6 +27,22 @@ export {
   openBrowserProfile,
   resolvePlaywrightMcpCli,
 } from './browser.ts';
+export {
+  type AccountSwitchGate,
+  asksForCode,
+  type ClaudeAccountContext,
+  type ClaudeLoginPort,
+  claudeLogout,
+  findLoginUrl,
+  LOGIN_TIMEOUT_MS,
+  type LoginProcess,
+  type LoginSessionState,
+  runClaudeAccountSwitch,
+  type SpawnLogin,
+  SWITCH_ACTION,
+  SWITCH_REFUSAL_RUNS,
+  spawnClaudeLogin,
+} from './claude-account.ts';
 export {
   type AgencyContext,
   Computer,
@@ -89,5 +112,6 @@ export {
   createComputerSupabaseClient,
   type GoogleOauthClient,
   googleOauthFromEnv,
+  repositoryMemoryServer,
   repositoryPaths,
 } from './service.ts';

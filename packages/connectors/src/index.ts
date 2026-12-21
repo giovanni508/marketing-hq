@@ -5,6 +5,11 @@
  */
 
 export {
+  type ClaudeAccount,
+  claudeAccountLabel,
+  parseAuthStatus,
+} from './claude-auth.ts';
+export {
   accountMatches,
   type ConnectorObservation,
   type EvaluatedLight,
@@ -23,6 +28,12 @@ export {
   serverNamesFor,
   unclaimedServers,
 } from './mapping.ts';
+export {
+  buildStartAuthUrl,
+  findMcpServerId,
+  isClaudeAiServerName,
+  START_AUTH_URL_RE,
+} from './mcp-auth.ts';
 export {
   fromRawServers,
   type McpServerEntry,

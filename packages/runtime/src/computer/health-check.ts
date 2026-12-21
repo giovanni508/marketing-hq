@@ -1,5 +1,6 @@
 import { HealthChecker } from '@hq/connectors/node';
 import type { JobHandler } from '@hq/core';
+import { runClaudeAccountSwitch, SWITCH_ACTION } from './claude-account.ts';
 import type { ComputerHandlerContext } from './handler-context.ts';
 
 /** Id del connettore dal payload del job: assente (o non valido) = tutti i connettori del computer. */
@@ -15,7 +16,15 @@ export function connectorIdOf(payload: unknown): string | null {
  * ("Aggiorna i connettori", decisione 377).
  */
 export function createHealthCheckHandler(ctx: ComputerHandlerContext): JobHandler {
-  return async (job) => {
+  return async (job): Promise<Record<string, string | number>> => {
+    // azioni (non "controlla"): le crea solo una RPC del DB, mai un insert diretto
+    const action = (job.payload as { action?: unknown }).action;
+    if (action !== undefined) {
+      if (action !== SWITCH_ACTION) throw new Error('azione non riconosciuta dal computer');
+      if (!ctx.claudeAccount) throw new Error("questo computer non sa cambiare account Claude dall'app");
+      const r = await runClaudeAccountSwitch(job, ctx.userId, ctx.claudeAccount);
+      return { esito: r.outcome };
+    }
     const checker = new HealthChecker({
       ...ctx.healthDeps,
       store: ctx.store.collaboration,

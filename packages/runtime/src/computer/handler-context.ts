@@ -11,6 +11,8 @@ import type {
 } from '@hq/core';
 
 /** Ciò che un gestore di job sul computer riceve: tutto già legato a UNA agenzia e alla persona del computer. */
+import type { ClaudeAccountContext } from './claude-account.ts';
+
 export interface ComputerHandlerContext {
   workspaceId: Id;
   userId: Id;
@@ -26,6 +28,8 @@ export interface ComputerHandlerContext {
   now: () => Date;
   /** Controllo dei connettori (`claude mcp list`, Drive, ping a Supabase) con le dipendenze di questo computer. */
   healthDeps: HealthDeps;
+  /** Cambio dell'account Claude di questo computer, dall'app (decisioni 401-408); assente = l'azione è rifiutata. */
+  claudeAccount?: ClaudeAccountContext;
 }
 
 export type ComputerHandlerFactory = (ctx: ComputerHandlerContext) => Partial<Record<JobKind, JobHandler>>;

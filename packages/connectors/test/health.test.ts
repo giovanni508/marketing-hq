@@ -45,6 +45,7 @@ function setup(overrides: Partial<ConstructorParameters<typeof HealthChecker>[0]
     driveAuth: async () => 'connected',
     supabasePing: async () => ({ ok: true, latencyMs: 40 }),
     claudeStatus: async () => ({ installed: true, loggedIn: true }),
+    memoryProbe: async () => ({ ok: true, latencyMs: 30 }),
     expectedAccounts: () => ({ higgsfield: { label: 'Sales Process', email: 'agenzia@salesprocess.it' } }),
     store: {
       upsertConnectorStatus: async (s) => {
@@ -60,6 +61,77 @@ function setup(overrides: Partial<ConstructorParameters<typeof HealthChecker>[0]
 }
 
 describe('HealthChecker', () => {
+  it("scrive l'account di Claude come accountLabel e dice rosso se non è collegato", async () => {
+    const a = setup({
+      claudeStatus: async () => ({
+        installed: true,
+        loggedIn: true,
+        accountLabel: 'ada@x.example · Pro · Studio Ada',
+      }),
+    });
+    await a.checker.check(ctx, ['claude']);
+    expect(a.saved.find((s) => s.connectorId === 'claude')).toMatchObject({
+      light: 'green',
+      accountLabel: 'ada@x.example · Pro · Studio Ada',
+    });
+    const b = setup({ claudeStatus: async () => ({ installed: true, loggedIn: false }) });
+    await b.checker.check(ctx, ['claude']);
+    expect(b.saved.find((s) => s.connectorId === 'claude')).toMatchObject({
+      light: 'red',
+      accountLabel: null,
+      detail: 'Claude Code non è collegato a nessun account',
+    });
+  });
+
+  it('Memoria HQ: verde/rossa dalla prova locale, senza leggere claude mcp list', async () => {
+    const down = setup({
+      mcpList: async () => 'Checking...\n',
+      memoryProbe: async () => ({
+        ok: false,
+        latencyMs: null,
+        error: 'il server della memoria non parte: EPERM',
+      }),
+    });
+    const r = await down.checker.check(ctx, ['hq-memory']);
+    expect(r.connectors[0]).toMatchObject({
+      light: 'red',
+      detail: 'Memoria HQ: il server della memoria non parte: EPERM',
+    });
+    expect(down.calls.mcpList).toBe(0);
+    const up = setup({ mcpList: async () => 'Checking...\n' });
+    expect((await up.checker.check(ctx, ['hq-memory'])).connectors[0]?.light).toBe('green');
+    const none = setup({ memoryProbe: undefined as never });
+    expect((await none.checker.check(ctx, ['hq-memory'])).connectors[0]).toMatchObject({ light: 'grey' });
+  });
+
+  it('segnala i connettori claude.ai da autorizzare (anche vuoto) solo se claude mcp list ha risposto', async () => {
+    const seen: Array<Array<{ serverName: string; connectorId: string | null }>> = [];
+    const a = setup({ onNeedsAuth: async (s) => void seen.push(s) });
+    await a.checker.check(ctx);
+    expect(seen[0]).toEqual([{ serverName: 'claude.ai Meta Ads', connectorId: 'meta-ads' }]);
+    const b = setup({
+      mcpList: async () => 'claude.ai CRM: https://x - ✔ Connected\n',
+      onNeedsAuth: async (s) => void seen.push(s),
+    });
+    await b.checker.check(ctx);
+    expect(seen[1]).toEqual([]);
+    const c = setup({
+      mcpList: async () => {
+        throw new Error('timeout');
+      },
+      onNeedsAuth: async (s) => void seen.push(s),
+    });
+    await c.checker.check(ctx);
+    expect(seen).toHaveLength(2);
+    // un errore nel gancio non ferma il controllo
+    const d = setup({
+      onNeedsAuth: async () => {
+        throw new Error('db giù');
+      },
+    });
+    expect((await d.checker.check(ctx)).connectors.length).toBeGreaterThan(5);
+  });
+
   it('controlla tutti i connettori del registro e calcola le spie', async () => {
     const { checker } = setup();
     const r = await checker.check(ctx);

@@ -15,6 +15,7 @@ import {
   type ProbeResult,
 } from './lights.ts';
 import { findServerFor } from './mapping.ts';
+import { isClaudeAiServerName } from './mcp-auth.ts';
 import { type McpServerEntry, parseMcpList } from './mcp-list.ts';
 import { CONNECTOR_REGISTRY } from './registry.ts';
 
@@ -26,7 +27,23 @@ export interface HealthDeps {
   /** Chiamata innocua di test per un connettore (Victor Stone, via Claude Code). Assente = nessun test oltre allo stato MCP. */
   probe?: (spec: ConnectorSpec) => Promise<ProbeResult | null>;
   /** Stato di Claude Code (porta `ClaudeExecutor.status()` del core). Senza, si deduce dall'esito di `claude mcp list`. */
-  claudeStatus?: () => Promise<{ installed: boolean; loggedIn: boolean }>;
+  claudeStatus?: () => Promise<{
+    installed: boolean;
+    loggedIn: boolean;
+    /** "email · piano · organizzazione" da `claude auth status` (solo campi pubblici): diventa l'`accountLabel` della spia. */
+    accountLabel?: string | null;
+  }>;
+  /**
+   * Dopo ogni lettura riuscita di `claude mcp list`: i connettori di claude.ai da autorizzare (stato "Needs authentication"),
+   * con il connettore di HQ a cui corrispondono. Serve a preparare il pulsante "Autorizza" (indirizzo di autorizzazione).
+   * Si chiama anche con l'elenco vuoto (così i vecchi indirizzi spariscono). Gli errori non fermano il controllo.
+   */
+  onNeedsAuth?: (
+    servers: Array<{ serverName: string; connectorId: string | null }>,
+    ctx: HealthContext,
+  ) => Promise<void>;
+  /** Prova locale del server della Memoria HQ (`probeMemoryServer`). Assente = spia "non ancora controllata". */
+  memoryProbe?: () => Promise<ProbeResult>;
   /**
    * Stato dell'OAuth di Google Drive nell'app: `not_configured` = l'agenzia non ha il client Google (lo configura il Capo).
    */
@@ -93,12 +110,13 @@ export class HealthChecker {
   private async run(ctx: HealthContext, only?: readonly string[]): Promise<HealthReport> {
     const now = this.deps.now ?? (() => new Date());
     const specs = this.registry.filter((s) => !only || only.includes(s.id));
-    const needsMcp = specs.some((s) => s.mcp || s.id === 'google-drive');
+    const needsMcp = specs.some((s) => (s.mcp && s.id !== 'hq-memory') || s.id === 'google-drive');
 
     let servers: McpServerEntry[] = [];
     let claudeInstalled = true;
     let mcpListError: string | null = null;
-    if (needsMcp || specs.some((s) => s.id === 'claude')) {
+    const ran = needsMcp || specs.some((s) => s.id === 'claude');
+    if (ran) {
       try {
         const out = await (this.deps.mcpList ?? (() => runClaudeMcpList(this.deps.exec)))();
         servers = parseMcpList(out);
@@ -108,9 +126,26 @@ export class HealthChecker {
       }
     }
     // senza una fonte esplicita, Claude è "pronto" se `claude mcp list` ha risposto
-    let claude = { installed: claudeInstalled, loggedIn: claudeInstalled && mcpListError === null };
+    let claude: { installed: boolean; loggedIn: boolean; accountLabel?: string | null } = {
+      installed: claudeInstalled,
+      loggedIn: claudeInstalled && mcpListError === null,
+    };
     if (this.deps.claudeStatus && specs.some((s) => s.id === 'claude'))
       claude = await this.deps.claudeStatus();
+
+    if (this.deps.onNeedsAuth && ran && mcpListError === null) {
+      const needing = servers
+        .filter((s) => s.state === 'needs_auth' && isClaudeAiServerName(s.name))
+        .map((s) => ({
+          serverName: s.name,
+          connectorId: this.registry.find((spec) => findServerFor(spec, [s]) !== null)?.id ?? null,
+        }));
+      try {
+        await this.deps.onNeedsAuth(needing, ctx);
+      } catch {
+        // il pulsante "Autorizza" ripiega sulle istruzioni: la spia non dipende da questo
+      }
+    }
 
     const expected = (await this.deps.expectedAccounts?.()) ?? {};
     const previous = new Map<string, ConnectorLight>(this.last);
@@ -128,6 +163,7 @@ export class HealthChecker {
         obs.appAuth = (await this.deps.driveAuth?.()) ?? 'missing';
         obs.server = findServerFor(spec, servers);
       } else if (spec.id === 'supabase') obs.probe = (await this.deps.supabasePing?.()) ?? null;
+      else if (spec.id === 'hq-memory') obs.probe = await this.safeMemoryProbe();
       else {
         obs.server = findServerFor(spec, servers);
         if (obs.server?.state === 'connected' && this.deps.probe) obs.probe = await this.safeProbe(spec);
@@ -173,6 +209,15 @@ export class HealthChecker {
         });
     }
     return { checkedAt, connectors: out, claudeInstalled, mcpListError };
+  }
+
+  private async safeMemoryProbe(): Promise<ProbeResult | null> {
+    if (!this.deps.memoryProbe) return null;
+    try {
+      return await this.deps.memoryProbe();
+    } catch (e) {
+      return { ok: false, latencyMs: null, error: (e as Error).message };
+    }
   }
 
   private async safeProbe(spec: ConnectorSpec): Promise<ProbeResult | null> {

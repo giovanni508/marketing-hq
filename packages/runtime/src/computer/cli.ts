@@ -16,6 +16,7 @@ import {
   createComputerService,
   createComputerSupabaseClient,
   googleOauthFromEnv,
+  repositoryMemoryServer,
   repositoryPaths,
 } from './service.ts';
 
@@ -255,6 +256,7 @@ async function main(argv: string[]): Promise<number> {
     driveTokens,
     oauth: () => googleOauthFromEnv(),
     paths: repositoryPaths(ROOT),
+    memoryServer: repositoryMemoryServer(ROOT),
     appVersion: '0.1.0',
     driveHint: 'pnpm hq:computer drive login --agenzia <slug>',
     healthEveryMs,
