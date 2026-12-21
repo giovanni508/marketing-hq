@@ -43,6 +43,7 @@ import {
 } from '@hq/core';
 import { CostLedger, costsSpendPolicy, listinoSpendPricer } from '@hq/costs';
 import {
+  createClaudeLoginRepository,
   createDictationRepository,
   createPersonRepliesRepository,
   createPushDirectory,
@@ -59,6 +60,7 @@ import {
   writeAgentOutput,
 } from '@hq/drive';
 import { createAccountDiscoveryHandler, FakeAccountSearcher } from '@hq/runtime/account-discovery';
+import { runClaudeAccountSwitch, SWITCH_ACTION } from '@hq/runtime/claude-account';
 import {
   createHistoryImportHandler,
   FakeDropboxReader,
@@ -77,6 +79,7 @@ import { WebPushSender } from './push/sender.ts';
 import { loadVapid, type VapidKeys } from './push/vapid.ts';
 import type { DriveRoot, DriveStructureResult, ServiceRuntime } from './service-runtime.ts';
 import { openSimDb, repoRoot } from './sim-db.ts';
+import { SIM_ACCOUNT, SIM_ACCOUNT_LABEL, SimLoginProcess } from './sim-claude-login.ts';
 import { demoInventory } from './sim-inventory.ts';
 import { createPersonActions } from './telegram/person-actions.ts';
 import { type RealTelegramOptions, realTelegramFromEnv } from './telegram/real.ts';
@@ -705,6 +708,40 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
             chat: chatFor(d.user_id),
           }),
           // rilevamento degli account GHL e Meta: sul computer di chi l'ha chiesto, con account di esempio (nessun Claude vero)
+          // cambio dell'account Claude dall'app (decisioni 401-408): stesso gestore del computer vero, con un processo di accesso finto
+          health_check: async (job) => {
+            if ((job.payload as { action?: unknown }).action !== SWITCH_ACTION) return { controllo: 'simulato' };
+            const repo = createClaudeLoginRepository(new PgGateway(sim.db, d.user_id));
+            const r = await runClaudeAccountSwitch(job, d.user_id, {
+              port: {
+                report: (id, input) => repo.report(id, input as never),
+                takeCode: (id) => repo.takeCode(id),
+              },
+              spawnLogin: () => new SimLoginProcess(),
+              logout: async () => {},
+              readAccount: async () => ({
+                installed: true,
+                account: { loggedIn: true, orgId: null, ...SIM_ACCOUNT },
+              }),
+              gate: { begin: () => null, end: () => {} },
+              refresh: async () => {
+                for (const st of await s.collaboration.listConnectorStatus(d.workspace_id, { userId: d.user_id }))
+                  if (st.connectorId === 'claude')
+                    await s.collaboration.upsertConnectorStatus({
+                      workspaceId: st.workspaceId,
+                      userId: st.userId,
+                      deviceId: st.deviceId,
+                      connectorId: 'claude',
+                      light: 'green',
+                      accountLabel: SIM_ACCOUNT_LABEL,
+                      latencyMs: st.latencyMs,
+                      detail: 'Claude Code pronto',
+                    });
+              },
+              pollEveryMs: 400,
+            });
+            return { esito: r.outcome };
+          },
           account_discovery: createAccountDiscoveryHandler({
             store: s,
             searcher: new FakeAccountSearcher({ delayMs: Math.min(llmDelayMs, 1200) }),

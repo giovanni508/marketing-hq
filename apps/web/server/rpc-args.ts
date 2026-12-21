@@ -115,6 +115,12 @@ export const RPC_ARGS = {
   getAccountDiscovery: z.tuple([Id, Id]),
   cancelAccountDiscovery: z.tuple([Id, Id]),
   linkClientAccount: z.tuple([Id, Id, NewClientAccount]),
+  // account Claude del computer e indirizzi "Autorizza" (decisioni 401-408); il codice è breve e senza spazi (ricontrollato dal DB)
+  startClaudeAccountSwitch: z.tuple([Id]),
+  getClaudeAccountSwitch: z.tuple([Id]),
+  submitClaudeLoginCode: z.tuple([Id, Id, z.string().min(6).max(400)]),
+  cancelClaudeAccountSwitch: z.tuple([Id, Id]),
+  listConnectorAuthLinks: z.tuple([Id]),
   getAgentDetail: z.tuple([Id, Slug, Id.nullable()]),
   saveAgentOptions: z.tuple([Id, Slug, JsonObject]),
   setAutomationEnabled: z.tuple([Id, Id, Slug, Name, z.boolean()]),

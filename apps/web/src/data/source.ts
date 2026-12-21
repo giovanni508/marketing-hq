@@ -26,11 +26,13 @@ import type {
   CaveSnapshot,
   ChatChannelView,
   ChatPage,
+  ClaudeLoginView,
   ChatReplyStateView,
   ClientDetail,
   ClientHistoryPanel,
   ClientSummary,
   ConnectionsMatrix,
+  ConnectorAuthLink,
   ConnectorView,
   CostsSnapshot,
   CreateClientResult,
@@ -264,6 +266,19 @@ export interface DataSource {
    * altro. Errore leggibile se non ho un computer collegato (o è spento) o se sono in sola lettura.
    */
   refreshMyConnectors(workspaceId: Id): Promise<RefreshConnectorsResult>;
+  /**
+   * "Cambia account Claude" (decisioni 401-408): accoda, per il MIO computer, il cambio dell'account di Claude Code.
+   * Il computer esce dall'account attuale e riporta l'indirizzo di accesso di claude.ai. Errore chiaro se il computer è
+   * spento. Una sola sessione aperta per persona: la nuova ritira la precedente.
+   */
+  startClaudeAccountSwitch(workspaceId: Id): Promise<ClaudeLoginView>;
+  /** La mia ultima sessione di cambio account in questa agenzia (null = mai fatto). Polling leggero finché è aperta. */
+  getClaudeAccountSwitch(workspaceId: Id): Promise<ClaudeLoginView | null>;
+  /** Il codice che claude.ai mostra: passa solo dal DB al computer e si cancella appena usato. */
+  submitClaudeLoginCode(workspaceId: Id, sessionId: Id, code: string): Promise<ClaudeLoginView>;
+  cancelClaudeAccountSwitch(workspaceId: Id, sessionId: Id): Promise<ClaudeLoginView>;
+  /** Indirizzi "Autorizza" dei miei connettori di claude.ai da autorizzare (solo i miei). */
+  listConnectorAuthLinks(workspaceId: Id): Promise<ConnectorAuthLink[]>;
   /**
    * Chi della squadra può eseguire ciascun agente (decisione 229): per ogni persona e computer cosa è collegato e,
    * con un cliente, chi può lanciare cosa adesso. Mai token. `clientId` null = solo la vista per persona.
