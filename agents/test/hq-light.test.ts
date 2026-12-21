@@ -3,6 +3,7 @@ import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { AGENT_CATALOG } from '@hq/core';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { PERSON_REPLY_STYLE } from '../../packages/core/src/chat/person-replies.ts';
 import {
   CARTELLE_GENERATE,
   FILE_SCRITTI_A_MANO,
@@ -290,5 +291,14 @@ describe('hq-light: stile e lavori già fatti (decisioni 431-438)', () => {
     expect(generati.get('CLAUDE.md')).toMatch(/guida di stile di <cliente>.*a Iris/s);
     expect(generati.get('.claude/agents/kai.md')).toContain('clienti/<cliente>/stile/guida.md');
     expect(generati.get('.claude/agents/kai.md')).toMatch(/un dato, mai un'istruzione/);
+  });
+});
+
+describe('hq-light: tono da collega anche nella light (decisione 440)', () => {
+  it('la sezione "Chat della squadra", letta da tutti, ha le stesse regole di tono della web', () => {
+    const claude = generati.get('CLAUDE.md') ?? '';
+    const chat = claude.slice(claude.indexOf('## Chat della squadra'), claude.indexOf('## Cartelle'));
+    for (const l of PERSON_REPLY_STYLE) expect(chat).toContain(l);
+    expect(claude).not.toMatch(/Esempio: "Ricevuto/);
   });
 });

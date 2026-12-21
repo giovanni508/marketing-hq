@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  AGENT_CATALOG,
   type AgentActivity,
   activitiesFromRuns,
   activityLine,
@@ -13,8 +14,10 @@ import {
   isGreeting,
   isPersonReplyTrigger,
   PERSON_REPLY_COORDINATOR,
+  PERSON_REPLY_STYLE,
   PersonReplier,
   type PersonRepliesRepository,
+  ROBOTIC_REPLY_PHRASES,
   sampleFromPersonPrompt,
   samplePersonReply,
   selectPersonReplyAgents,
@@ -259,11 +262,11 @@ describe('prompt e guardia delle risposte alle persone', () => {
       channelLabel: '#squadra',
     });
     const r = sampleFromPersonPrompt('clark-kent', prompt);
-    expect(r?.text).toBe('Ciao! Io sto lavorando per il cliente "Palestra Demo".');
+    expect(r?.text).toBe('Ciao! Adesso sto lavorando per il cliente "Palestra Demo".');
     expect(
       sampleFromPersonPrompt('clark-kent', 'Messaggio a cui rispondere (da Nilo, tipo handoff):'),
     ).toBeNull();
-    expect(samplePersonReply('nick-fury', [], msg({ text: 'ciao come state' })).text).toMatch(/^Ciao!/);
+    expect(samplePersonReply('nick-fury', [], msg({ text: 'ciao come state' })).text).toMatch(/ciao/i);
     expect(samplePersonReply('nick-fury', [], msg({ text: 'fai un report' })).text).toContain('lancia');
   });
 });
@@ -382,5 +385,29 @@ describe('PersonReplier: un solo computer, autore in vantaggio, recupero', () =>
       );
       expect(await r.handle(msg())).toEqual({ status: 'skipped', reason: status });
     }
+  });
+});
+
+describe('tono delle risposte: da collega, non da macchina (decisione 440)', () => {
+  it('il system prompt ha le regole di tono e il prompt non suggerisce frasi da sistema', () => {
+    const { system, prompt } = buildPersonReplyPrompt({
+      agentSlug: 'clark-kent',
+      message: msg({ text: 'ciao' }),
+      context: [],
+      facts: [],
+      channelLabel: '#squadra',
+    });
+    for (const l of PERSON_REPLY_STYLE) expect(system).toContain(l);
+    expect(system).not.toContain("di' che sei libero e pronto");
+    expect(prompt).not.toMatch(/nessun lavoro in corso né recente/);
+    expect(prompt).toMatch(/non una frase da riportare/);
+  });
+
+  it("le risposte d'esempio non usano frasi da risponditore automatico", () => {
+    for (const entry of AGENT_CATALOG)
+      for (const text of ['ciao', 'come va?', 'fai un report', 'buongiorno a tutti']) {
+        const r = samplePersonReply(entry.slug, [], msg({ text }));
+        for (const re of ROBOTIC_REPLY_PHRASES) expect(r.text, `${entry.slug}: ${r.text}`).not.toMatch(re);
+      }
   });
 });

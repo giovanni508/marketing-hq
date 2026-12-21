@@ -18,6 +18,7 @@ import {
   PERSON_REPLY_MAX_CLIENT,
   PERSON_REPLY_MAX_MENTIONED,
   PERSON_REPLY_MAX_SQUAD,
+  PERSON_REPLY_STYLE,
 } from '../../packages/core/src/chat/person-replies.ts';
 import { actionRequiresCapo } from '../../packages/core/src/contracts/agent.ts';
 import { CHAT_AGENT_TEXT_MAX, CHAT_MENTIONS_MAX } from '../../packages/core/src/contracts/chat.ts';
@@ -388,7 +389,7 @@ Guida di stile di un cliente: \`squadra/guida-di-stile.md\`.
 ## Segni di vita (il Capo non deve mai pensare che sia tutto bloccato)
 
 - A ogni ordine del Capo rispondi **subito**, prima di lavorare, con una riga: cosa hai capito e a chi lo passi.
-  Esempio: "Ricevuto: lo passo a Nilo e Kai. Ti aggiorno appena finiscono."
+  Esempio: "Ok, ci pensano Nilo e Kai: ti scrivo appena finiscono."
 - Quando passi un compito, segna l'ora. Quando il Capo chiede "stato" (o "chi lavora?"), rispondi con una riga per
   agente al lavoro: chi, su quale cliente, cosa, da quanti minuti. Poi le bozze che aspettano lui.
 - Quando un agente finisce, dillo subito al Capo in una o due righe, anche se il lavoro non è completo.
@@ -419,6 +420,10 @@ Guida di stile di un cliente: \`squadra/guida-di-stile.md\`.
 
 ## Chat della squadra
 
+Come scrivi al Capo e in chat (uguale alla web):
+${PERSON_REPLY_STYLE.map((l) => `- ${l}`).join('\n')}
+
+Regole del file della chat:
 - File: \`chat-squadra.md\`. Una riga per messaggio, in fondo: \`- AAAA-MM-GG HH:MM · Eroe [tipo] testo\`.
 - Tipi: result (cosa è stato fatto), handoff (un'informazione per un altro agente, con \`@Eroe\`), question, alert, status.
 - Al massimo ${CHAT_AGENT_TEXT_MAX} caratteri e ${CHAT_MENTIONS_MAX} menzioni per messaggio. Menzionare non avvia nessun lavoro: lo decide la Regia.

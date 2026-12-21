@@ -15,7 +15,7 @@ Documenti di riferimento, tutti in `docs/`:
 |---|---|
 | `ARCHITETTURA.md`, `AUTOMAZIONI.md` | Il disegno di partenza |
 | `PRODUZIONE.md` | Come gira in produzione: Vercel + Supabase + il "computer" di ogni persona |
-| `DECISIONI.md` | Il registro di tutte le decisioni, **1-409, 411-429 e 431-439**: libere la **410**, la **430** e dalla **440** in poi |
+| `DECISIONI.md` | Il registro di tutte le decisioni, **1-409, 411-429 e 431-440**: libere la **410** e la **430**; **441+** al ramo `feat/interruttori` (subagente in corso) |
 | `STATO.md` | Il cruscotto (aggiornato fino alla produzione; gli ultimi giorni sono in questo file) |
 | `DOMANDE.md` | Domande aperte per Giovanni |
 | `guide/avvio-produzione.md` | La guida passo per passo che usa Giovanni |
@@ -226,3 +226,4 @@ Una sessione di Claude Code (in VS Code) ha sostituito per qualche ora quella or
 | 2026-12-21 15:40 | Giovanni ha rilanciato lo script di collegamento: Drive di Focus-in rifiutato (org_internal). Causa vista nell'indirizzo: Focus-in ha il client 206988 di Sales Process. Il computer HQ era fermo (icona chiusa con «Esci» alle 14:21): lo riavvia il passo 7 dello script | — | Drive Sales Process con giovanni.giordano@; client giusto in Focus-in; Cambia account Claude |
 | 2026-12-21 15:40 | PC: computer acceso alle 15:38 con il codice `5d8a38a` (scheda Stile compresa), 2 agenzie pronte. **Drive di Sales Process collegato**; Focus-in da collegare (client sbagliato, vedi §4). Claude Code ancora `salesprocess@salesprocess.it`. Dall'icona.log: Giovanni ha cliccato «Avvia all'accensione del PC» (alle 14:21 e alle 15:38) credendo che accendesse il computer, e così ha **tolto l'avvio automatico**. Da migliorare: la voce di menu è ambigua | — | riattivare l'avvio automatico; rinominare la voce |
 | 2026-12-21 16:00 | Pulsante «Aggiorna» in Collega Claude (decisione 439): rilegge tutta la pagina senza ricaricare il browser, e da sola ogni 30 s. Meccanismo `RefreshScope`/`RefreshBus` riusabile. Corretto: Drive/agenzie letti una volta sola; griglia che sforava sul telefono. Provato nel browser in demo (15 letture al clic, 390 px). Solo web: niente da portare nella light | vedi git log | — |
+| 2026-12-21 16:20 | Risposte in chat più umane (decisione 440): via le frasi da sistema dal prompt, regole di tono `PERSON_REPLY_STYLE` uguali nella light. Avviato subagente `feat/interruttori` (interruttori che si spostano subito, animati e in tempo reale; decisioni 441+). Controlli verdi (`evals` da solo 52/52) | vedi git log | riavviare il computer HQ per il tono nuovo; rivedere `feat/interruttori` |
