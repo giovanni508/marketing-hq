@@ -12,7 +12,9 @@ import { type Job, resolveSpawnTarget } from '@hq/core';
  * Cambio dell'account Claude di QUESTO computer, dall'app (decisioni 401-408). Il job è un `health_check` con
  * `payload.action = 'switch_claude_account'` creato solo dalla RPC `enqueue_claude_account_switch`. Il computer:
  *   1. rifiuta se ci sono run in corso o un altro cambio (non si toglie l'account sotto i piedi di un agente);
- *   2. `claude auth logout`, poi `claude auth login` (apre il browser DEL PC);
+ *   2. `claude auth login` (apre il browser DEL PC) SENZA uscire prima dall'account attuale: se l'accesso fallisce o si
+ *      annulla, gli agenti restano con l'account di prima. Solo se Claude Code rifiuta perché già collegato si fa
+ *      `claude auth logout` e si riprova una volta;
  *   3. riporta all'app SOLO l'indirizzo `https://claude.ai/oauth/authorize…` che il comando stampa (pubblico, scade) e se
  *      chiede "Paste code here": il codice incollato dalla persona arriva dal DB, passa allo stdin del processo e si
  *      cancella (il DB lo cancella nel consegnarlo; qui non si conserva né si scrive mai nei log);
@@ -91,7 +93,7 @@ export function spawnClaudeLogin(env: NodeJS.ProcessEnv = process.env): LoginPro
   };
 }
 
-/** `claude auth logout`. Un errore (già scollegato) non ferma il cambio; solo Claude Code assente sì. */
+/** `claude auth logout`, solo come ripiego (vedi sopra). Un errore (già scollegato) non ferma il cambio; solo Claude Code assente sì. */
 export async function claudeLogout(exec: ExecFn = defaultExec): Promise<void> {
   try {
     await exec(claudeBin(), ['auth', 'logout'], { timeoutMs: 30_000 });
@@ -126,6 +128,8 @@ export interface ClaudeAccountContext {
 const ANSI = /\u001b\[[0-9;?]*[ -/]*[@-~]/g;
 const URL_RE = /https:\/\/(?:claude\.ai|claude\.com)\/oauth\/authorize\?[^\s"'<>]+/;
 const PASTE_RE = /paste\s+(?:the\s+)?code/i;
+/** Claude Code che rifiuta un nuovo accesso perché c'è già un account collegato. */
+const ALREADY_RE = /already\s+(?:logged|signed)\s+in|already\s+authenticated|log\s*out\s+first/i;
 
 /** Indirizzo di accesso nell'output (con i ritorni a capo e i colori tolti), o null. Solo claude.ai/claude.com. */
 export function findLoginUrl(output: string): string | null {
@@ -180,86 +184,115 @@ export async function runClaudeAccountSwitch(
     log('cambio account Claude: rifiutato (lavori in corso o altro cambio aperto)');
     return { outcome: 'refused' };
   }
-  let proc: LoginProcess | null = null;
+  // il processo di accesso in corso (in un oggetto: lo assegna la funzione `attempt`)
+  const live: { proc: LoginProcess | null } = { proc: null };
   try {
-    const start = await safeReport({ phase: 'avvio', message: "Esco dall'account attuale…" });
+    const start = await safeReport({ phase: 'avvio', message: 'Apro l\u2019accesso a claude.ai…' });
     if (start?.phase !== 'avvio') return { outcome: start?.phase === 'annullato' ? 'cancelled' : 'failed' };
-    try {
-      await c.logout();
-    } catch (e) {
-      await safeReport({ phase: 'errore', message: (e as Error).message });
+    // Claude Code deve esserci. NON si esce dall'account attuale: se l'accesso nuovo fallisce o viene annullato, gli
+    // agenti continuano con quello di prima (lezione: un PC scollegato ferma tutto).
+    const before = await c.readAccount();
+    if (!before.installed) {
+      await safeReport({ phase: 'errore', message: 'Claude Code non è installato su questo computer' });
       return { outcome: 'failed' };
     }
 
-    proc = c.spawnLogin();
-    let buf = '';
-    let url: string | null = null;
-    let askedCode = false;
-    let exited: { code: number | null } | null = null;
-    proc.onOutput((chunk) => {
-      buf = (buf + chunk).slice(-8000);
-    });
-    proc.onExit((code) => {
-      exited = { code };
-    });
     const deadline = now() + timeoutMs;
     let phase = 'avvio';
-    log('cambio account Claude: accesso avviato, in attesa della persona nel browser');
+    let url: string | null = null;
+    let askedCode = false;
 
-    for (;;) {
-      const foundUrl = findLoginUrl(buf);
-      const wantsCode = asksForCode(buf);
-      let changed = false;
-      if (foundUrl && foundUrl !== url) {
-        url = foundUrl;
-        changed = true;
-      }
-      if (wantsCode && !askedCode) {
-        askedCode = true;
-        changed = true;
-      }
-      if (changed) {
-        phase = askedCode ? 'attesa_codice' : 'attesa_browser';
-        const msg = askedCode
-          ? 'Se claude.ai ti mostra un codice, incollalo qui sotto.'
-          : 'Si è aperta la pagina di claude.ai sul PC: entra con l\u2019account che vuoi far usare agli agenti.';
-        const st = await safeReport({ phase, url, needsCode: askedCode, message: msg });
-        if (st?.phase === 'annullato') {
-          proc.kill();
-          log('cambio account Claude: annullato dalla persona');
-          return { outcome: 'cancelled' };
+    /** Un giro di `claude auth login`: finisce quando il processo esce, la persona annulla o scade il tempo. */
+    const attempt = async (): Promise<
+      { kind: 'exited'; code: number | null; output: string; sawUrl: boolean } | { kind: 'cancelled' | 'timeout' }
+    > => {
+      const p = c.spawnLogin();
+      live.proc = p;
+      let buf = '';
+      let sawUrl = false;
+      let exited: { code: number | null } | null = null;
+      p.onOutput((chunk) => {
+        buf = (buf + chunk).slice(-8000);
+      });
+      p.onExit((code) => {
+        exited = { code };
+      });
+      for (;;) {
+        const foundUrl = findLoginUrl(buf);
+        const wantsCode = asksForCode(buf);
+        let changed = false;
+        if (foundUrl) sawUrl = true;
+        if (foundUrl && foundUrl !== url) {
+          url = foundUrl;
+          changed = true;
+        }
+        if (wantsCode && !askedCode) {
+          askedCode = true;
+          changed = true;
+        }
+        if (changed) {
+          phase = askedCode ? 'attesa_codice' : 'attesa_browser';
+          const msg = askedCode
+            ? 'Se claude.ai ti mostra un codice, incollalo qui sotto.'
+            : 'Si è aperta la pagina di claude.ai sul PC: entra con l\u2019account che vuoi far usare agli agenti.';
+          const st = await safeReport({ phase, url, needsCode: askedCode, message: msg });
+          if (st?.phase === 'annullato') {
+            p.kill();
+            return { kind: 'cancelled' };
+          }
+        }
+        if (exited) return { kind: 'exited', code: (exited as { code: number | null }).code, output: buf, sawUrl };
+        if (now() >= deadline) {
+          p.kill();
+          return { kind: 'timeout' };
+        }
+        await sleep(pollMs);
+        // un giro dopo l'altro: tengo viva la sessione, vedo se la persona ha annullato o incollato il codice
+        const st = await safeReport({ phase });
+        if (st?.phase === 'annullato' || st?.phase === 'errore' || st?.phase === 'fatto') {
+          p.kill();
+          return { kind: 'cancelled' };
+        }
+        if (st?.codePending) {
+          let code = await c.port.takeCode(sessionId).catch(() => null);
+          if (code) {
+            p.writeStdin(`${code}\n`);
+            code = null; // monouso: non si conserva
+            log('cambio account Claude: codice consegnato a Claude Code');
+          }
         }
       }
-      if (exited) break;
-      if (now() >= deadline) {
-        proc.kill();
-        await safeReport({
-          phase: 'errore',
-          message:
-            'Sono passati 10 minuti senza che l\u2019accesso fosse completato: riprova da «Cambia account Claude».',
-        });
-        log('cambio account Claude: tempo scaduto');
-        return { outcome: 'timeout' };
+    };
+
+    log('cambio account Claude: accesso avviato, in attesa della persona nel browser');
+    let res = await attempt();
+    // Claude Code rifiuta un nuovo accesso finché è collegato: solo allora si esce dall'account e si riprova (una volta)
+    if (res.kind === 'exited' && res.code !== 0 && !res.sawUrl && ALREADY_RE.test(res.output.replace(ANSI, ''))) {
+      log('cambio account Claude: Claude Code chiede di uscire prima, esco e riprovo');
+      await safeReport({ phase: 'avvio', message: 'Esco dall\u2019account attuale e riapro l\u2019accesso…' });
+      try {
+        await c.logout();
+      } catch (e) {
+        await safeReport({ phase: 'errore', message: (e as Error).message });
+        return { outcome: 'failed' };
       }
-      await sleep(pollMs);
-      // un giro dopo l'altro: tengo viva la sessione, vedo se la persona ha annullato o incollato il codice
-      const st = await safeReport({ phase });
-      if (st?.phase === 'annullato' || st?.phase === 'errore' || st?.phase === 'fatto') {
-        proc.kill();
-        log("cambio account Claude: sessione chiusa dall'app");
-        return { outcome: 'cancelled' };
-      }
-      if (st?.codePending) {
-        let code = await c.port.takeCode(sessionId).catch(() => null);
-        if (code) {
-          proc.writeStdin(`${code}\n`);
-          code = null; // monouso: non si conserva
-          log('cambio account Claude: codice consegnato a Claude Code');
-        }
-      }
+      res = await attempt();
+    }
+    if (res.kind === 'cancelled') {
+      log('cambio account Claude: annullato dalla persona');
+      return { outcome: 'cancelled' };
+    }
+    if (res.kind !== 'exited') {
+      await safeReport({
+        phase: 'errore',
+        message:
+          'Sono passati 10 minuti senza che l\u2019accesso fosse completato: riprova da «Cambia account Claude».',
+      });
+      log('cambio account Claude: tempo scaduto');
+      return { outcome: 'timeout' };
     }
 
-    const code = (exited as { code: number | null } | null)?.code ?? null;
+    const code = res.code;
     await safeReport({ phase: 'verifica', message: 'Controllo il nuovo account…' });
     const after = await c.readAccount();
     if (code === 0 && after.account?.loggedIn) {
@@ -271,18 +304,19 @@ export async function runClaudeAccountSwitch(
       log('cambio account Claude: fatto');
       return { outcome: 'done' };
     }
+    const stillLinked = after.account?.loggedIn ? ' Claude Code resta collegato all\u2019account di prima.' : '';
     await safeReport({
       phase: 'errore',
       message:
         code === 0
           ? 'L\u2019accesso si è chiuso ma Claude Code non risulta collegato: riprova da «Cambia account Claude».'
-          : `L\u2019accesso non è andato a buon fine${code == null ? '' : ` (codice ${code})`}. Riprova da «Cambia account Claude».`,
+          : `L\u2019accesso non è andato a buon fine${code == null ? '' : ` (codice ${code})`}.${stillLinked} Riprova da «Cambia account Claude».`,
     });
     log(`cambio account Claude: non riuscito (uscita ${code ?? '?'})`);
     return { outcome: 'failed' };
   } finally {
     try {
-      proc?.kill();
+      live.proc?.kill();
     } catch {
       /* già chiuso */
     }

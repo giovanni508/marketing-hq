@@ -2958,7 +2958,7 @@ export class FixtureDataSource implements DataSource {
       this.checkedAt.set(`${wsId}|${me.userId}`, this.now().toISOString());
       this.emit(wsId, 'connectors', 'wall');
     };
-    at(1, () => this.patchClaudeLogin(rec, { phase: 'avvio', message: 'Esco dall\u2019account attuale…' }, wsId));
+    at(1, () => this.patchClaudeLogin(rec, { phase: 'avvio', message: 'Apro l\u2019accesso a claude.ai…' }, wsId));
     at(2, () =>
       this.patchClaudeLogin(
         rec,

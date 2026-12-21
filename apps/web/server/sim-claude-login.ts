@@ -20,7 +20,9 @@ export class SimLoginProcess implements LoginProcess {
   private readonly timers: ReturnType<typeof setTimeout>[] = [];
   private done = false;
   /** I codici che arrivano allo stdin non si conservano: si conta solo che ne sia arrivato uno. */
-  constructor(private readonly browserDoneMs = 12_000) {
+  private readonly browserDoneMs: number;
+  constructor(browserDoneMs = 12_000) {
+    this.browserDoneMs = browserDoneMs;
     this.timers.push(
       setTimeout(
         () =>

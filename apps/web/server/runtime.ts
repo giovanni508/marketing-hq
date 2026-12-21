@@ -709,7 +709,7 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
           }),
           // rilevamento degli account GHL e Meta: sul computer di chi l'ha chiesto, con account di esempio (nessun Claude vero)
           // cambio dell'account Claude dall'app (decisioni 401-408): stesso gestore del computer vero, con un processo di accesso finto
-          health_check: async (job) => {
+          health_check: async (job): Promise<Record<string, string>> => {
             if ((job.payload as { action?: unknown }).action !== SWITCH_ACTION) return { controllo: 'simulato' };
             const repo = createClaudeLoginRepository(new PgGateway(sim.db, d.user_id));
             const r = await runClaudeAccountSwitch(job, d.user_id, {

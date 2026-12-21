@@ -29,8 +29,9 @@ export const BROWSER_WARNING =
 export const MOBILE_LOGIN_NOTE =
   'L\u2019accesso si apre sul PC: fallo quando sei davanti al computer. Se il browser giusto è un altro, usa il link «Apri la pagina di accesso».';
 export const NOT_LINKED_TEXT = 'Claude Code non è collegato a nessun account';
+/** Il computer non esce dall'account prima di entrare nel nuovo: annullare non lascia Claude Code scollegato. */
 export const SWITCH_LOST_ACCOUNT_NOTE =
-  'Se annulli adesso, Claude Code resta senza account: rifai «Cambia account Claude» per ricollegarlo.';
+  'Claude Code resta con l\u2019account di prima: lo vedi nella spia di Claude. Puoi riprovare quando vuoi.';
 
 /** Il codice di claude.ai: lettere, numeri e pochi simboli, senza spazi (lo ricontrolla anche il DB). */
 export const LOGIN_CODE_RE = /^[A-Za-z0-9._~#:/+=-]{6,400}$/;
@@ -105,7 +106,7 @@ export function loginHeadline(v: ClaudeLoginView, nowMs: number): LoginHeadline 
         : { tone: 'wait', title: 'Avviso il tuo computer…', text: 'Di solito ci vogliono pochi secondi.' };
     }
     case 'avvio':
-      return { tone: 'wait', title: 'Esco dall\u2019account attuale…', text: v.message ?? 'Un attimo.' };
+      return { tone: 'wait', title: 'Apro l\u2019accesso a claude.ai…', text: v.message ?? 'Un attimo.' };
     case 'attesa_browser':
     case 'attesa_codice':
       return {

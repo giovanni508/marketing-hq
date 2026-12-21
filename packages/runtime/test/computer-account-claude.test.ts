@@ -180,7 +180,7 @@ describe('cambio account Claude: computer + coda + DB', () => {
       const fin = await repo().latest(A);
       expect(fin).toMatchObject({ phase: 'fatto', codePending: false });
       expect(fin?.message).toBe('Ora gli agenti usano nuova@studio.example · Max · Studio Nuovo.');
-      expect(cli).toEqual(['logout', 'login', 'status']);
+      expect(cli).toEqual(['status', 'login', 'status']);
       // alla fine il computer ha rifatto il controllo: la spia `claude` dice il nuovo account, in tutte le agenzie
       expect(await labelOf(A)).toMatchObject({
         light: 'green',

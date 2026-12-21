@@ -95,7 +95,7 @@ function setup(
     port,
     spawnLogin: () => {
       calls.push('spawn');
-      return proc;
+      return s.proc;
     },
     logout: async () => {
       calls.push('logout');
@@ -152,7 +152,7 @@ describe("lettura dell'output di `claude auth login`", () => {
 });
 
 describe('cambio account Claude: il computer', () => {
-  it('flusso normale: logout, login, indirizzo riportato, uscita 0, nuovo account, controllo connettori', async () => {
+  it('flusso normale: login SENZA logout, indirizzo riportato, uscita 0, nuovo account, controllo connettori', async () => {
     const s = setup({
       script: (tick, w) => {
         if (tick === 0) w.proc.say(`Opening browser...\nIf the browser didn't open, visit: ${URL1}\n`);
@@ -161,8 +161,8 @@ describe('cambio account Claude: il computer', () => {
     });
     const r = await runClaudeAccountSwitch(job(), U, s.c);
     expect(r.outcome).toBe('done');
-    // ordine: guardia, logout PRIMA del login, poi lettura dell'account, fine guardia, controllo connettori
-    expect(s.calls).toEqual(['begin', 'logout', 'spawn', 'read', 'end', 'refresh']);
+    // ordine: guardia, Claude Code c'è?, login (mai logout: se fallisce resta l'account di prima), nuovo account, fine
+    expect(s.calls).toEqual(['begin', 'read', 'spawn', 'read', 'end', 'refresh']);
     const urlReport = s.reports.find((x) => x.url);
     expect(urlReport).toMatchObject({ phase: 'attesa_browser', url: URL1, needsCode: false });
     expect(urlReport?.message).toMatch(/Si è aperta la pagina di claude\.ai sul PC/);
@@ -272,8 +272,8 @@ describe('cambio account Claude: il computer', () => {
     expect(s.reports.at(-1)?.message).toMatch(/non risulta collegato/);
   });
 
-  it('Claude Code non installato: il logout fallisce con un messaggio chiaro e il login non parte', async () => {
-    const s = setup({ logoutError: new Error('Claude Code non è installato su questo computer') });
+  it('Claude Code non installato: messaggio chiaro, il login non parte', async () => {
+    const s = setup({ account: { installed: false, account: null } });
     const r = await runClaudeAccountSwitch(job(), U, s.c);
     expect(r.outcome).toBe('failed');
     expect(s.calls).not.toContain('spawn');
@@ -299,6 +299,36 @@ describe('cambio account Claude: il computer', () => {
       /sessione non valida/,
     );
     expect(s.calls).toEqual([]);
+  });
+
+  it('Claude Code rifiuta perché già collegato: solo allora logout e un secondo tentativo', async () => {
+    const s = setup({
+      script: (tick, w) => {
+        if (tick === 0) {
+          w.proc.say('You are already logged in. Run claude auth logout first.');
+          w.proc.exit(1);
+          w.proc = new FakeLogin();
+        }
+        if (tick === 1) w.proc.say(`visit: ${URL1}`);
+        if (tick === 3) w.proc.exit(0);
+      },
+    });
+    const r = await runClaudeAccountSwitch(job(), U, s.c);
+    expect(r.outcome).toBe('done');
+    expect(s.calls).toEqual(['begin', 'read', 'spawn', 'logout', 'spawn', 'read', 'end', 'refresh']);
+  });
+
+  it('il login fallisce per altri motivi: nessun logout, resta l\u2019account di prima', async () => {
+    const s = setup({
+      script: (tick, w) => {
+        if (tick === 0) w.proc.say(`visit: ${URL1}`);
+        if (tick === 1) w.proc.exit(1);
+      },
+    });
+    const r = await runClaudeAccountSwitch(job(), U, s.c);
+    expect(r.outcome).toBe('failed');
+    expect(s.calls).not.toContain('logout');
+    expect(s.reports.at(-1)?.message).toMatch(/resta collegato all\u2019account di prima/);
   });
 
   it('sessione già chiusa o annullata prima di partire: niente logout', async () => {
