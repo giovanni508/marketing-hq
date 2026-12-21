@@ -46,7 +46,7 @@ import {
   type NewWorkspaceInput,
   PERSON_REPLY_TYPING_MAX_SECONDS,
   PRESENCE_ONLINE_SECONDS,
-  type Run,
+  Run,
   RunEvent,
   RunnerRefusal,
   romeMonth,
@@ -77,8 +77,12 @@ import type {
   ChatReplyStateView,
   ConnectionsMatrix,
   CreateClientResult,
+  DeleteDraftsResult,
   NewClientForm,
   RefreshConnectorsResult,
+  RemoveRunsResult,
+  SkippedItem,
+  StopAllResult,
 } from '../src/data/types.ts';
 import {
   type AgencySummary,
@@ -144,6 +148,7 @@ import {
   VIEWER_MESSAGE,
 } from '../src/lib/aggiorna-connettori.ts';
 import { DEVICE_ONLINE_MS } from '../src/lib/connections-matrix.ts';
+import { draftDeleteCheck, isRunActive, runControl } from '../src/lib/elimina.ts';
 import { validateOptions } from '../src/lib/options.ts';
 import * as agencies from './agencies.ts';
 import { appUrlFromEnv } from './app-url.ts';
@@ -977,21 +982,40 @@ export class BackendService {
     };
   }
 
-  private async runViews(ws: Id, c: Ctx, limit = 60): Promise<RunView[]> {
-    const [runs, jobs, clients, devices] = await Promise.all([
-      this.store.runs.list(ws, { limit }),
-      this.queuedJobs(ws),
-      this.store.clients.list(ws),
-      this.devices(ws),
-    ]);
-    const viewOf = (run: Run): RunView => ({
+  /** Le run tolte dalla lista (`hide_runs`, decisione 472): restano nel DB, solo la lista non le mostra. */
+  private async visibleRuns(ws: Id, limit: number): Promise<Run[]> {
+    const rows = await this.gw.select('runs', {
+      where: [f.eq('workspace_id', ws), f.isNull('hidden_at')],
+      order: [{ column: 'created_at', desc: true }],
+      limit,
+    });
+    return parseRows(
+      Run,
+      rows,
+      numerics('costEstimatedEur', 'costActualEur', 'score', 'attempts', 'durationMs'),
+    );
+  }
+
+  private runViewOf(c: Ctx, run: Run, clients: Client[], devices: Device[]): RunView {
+    return {
       run,
       agent: catalogOf(run.agentSlug) as AgentCatalogEntry,
       client: clients.find((x) => x.id === run.clientId) ?? null,
       launcherName: run.launchedBy ? this.nameOf(c, run.launchedBy) : 'Programmata',
       deviceName: devices.find((d) => d.id === run.deviceId)?.name ?? null,
       jobId: run.jobId,
-    });
+      ...runControl(c.role, run, this.assigned(c, run.clientId), this.userId),
+    };
+  }
+
+  private async runViews(ws: Id, c: Ctx, limit = 60): Promise<RunView[]> {
+    const [runs, jobs, clients, devices] = await Promise.all([
+      this.visibleRuns(ws, limit),
+      this.queuedJobs(ws),
+      this.store.clients.list(ws),
+      this.devices(ws),
+    ]);
+    const viewOf = (run: Run): RunView => this.runViewOf(c, run, clients, devices);
     const queued = jobs
       .filter((j) => !j.runId && j.agentSlug && catalogOf(j.agentSlug))
       .map((j): RunView => viewOf(this.queuedRun(j)));
@@ -1222,6 +1246,7 @@ export class BackendService {
         executionMode === 'manual' &&
         (d.status === 'approved' || d.status === 'edited' || d.status === 'failed') &&
         canDecide,
+      ...draftDeleteCheck(c.role, d, this.assigned(c, d.clientId), new Date()),
     };
   }
 
@@ -1466,6 +1491,49 @@ export class BackendService {
   }
 
   /**
+   * "Elimina" (decisioni 470-471): una sola RPC come la persona, `delete_drafts`, che rifà tutti i controlli (chi può,
+   * mai una bozza in esecuzione, isolamento tra agenzie), annulla i job in coda e i messaggi Telegram che la citano e
+   * scrive nel feed chi ha eliminato cosa, con i link Drive (i file su Drive restano).
+   */
+  async deleteDrafts(ws: Id, draftIds: Id[]): Promise<DeleteDraftsResult> {
+    const c = await this.ctx(ws);
+    if (c.role !== 'capo' && c.role !== 'manager')
+      throw new DataError(
+        'forbidden',
+        c.role === 'viewer' ? VIEWER_MESSAGE : 'Le bozze le elimina il Capo, o il Manager sui suoi clienti.',
+      );
+    const rows = (await this.gw.rpc(
+      'delete_drafts',
+      { p_workspace_id: ws, p_ids: [...new Set(draftIds)] },
+      'rows',
+      { casts: { p_ids: 'uuid[]' } },
+    )) as Array<{ draft_id: string; deleted: boolean; reason: string | null }>;
+    const kept = rows.filter((r) => !r.deleted);
+    const titles = new Map<string, string>();
+    if (kept.length) {
+      const left = await this.gw.select('drafts', {
+        where: [
+          f.eq('workspace_id', ws),
+          f.in(
+            'id',
+            kept.map((r) => r.draft_id),
+          ),
+        ],
+      });
+      for (const r of left) titles.set(r.id as string, r.title as string);
+    }
+    this.emit(ws, 'drafts', 'agents', 'wall', 'activity', 'runs', 'chat');
+    return {
+      deleted: rows.length - kept.length,
+      skipped: kept.map((r) => ({
+        id: r.draft_id,
+        label: titles.get(r.draft_id) ?? 'Bozza',
+        reason: r.reason ?? 'Non si può eliminare.',
+      })),
+    };
+  }
+
+  /**
    * "Salva" senza approvare: aggiorna il contenuto di una bozza in attesa e tiene il lock di chi la sta modificando
    * (lo rinnova, non lo rilascia). Stessi controlli di una decisione: chi non può decidere (Viewer, Operatore, cliente
    * non assegnato, spesa o pubblicazione senza il Capo) non salva; un'altra persona che la sta modificando blocca.
@@ -1551,14 +1619,7 @@ export class BackendService {
     const run = await this.store.runs.get(id);
     if (!run || run.workspaceId !== ws) throw new DataError('not_found', 'Run non trovata.');
     const [clients, devices] = await Promise.all([this.store.clients.list(ws), this.devices(ws)]);
-    return {
-      run,
-      agent: catalogOf(run.agentSlug) as AgentCatalogEntry,
-      client: clients.find((x) => x.id === run.clientId) ?? null,
-      launcherName: run.launchedBy ? this.nameOf(c, run.launchedBy) : 'Programmata',
-      deviceName: devices.find((d) => d.id === run.deviceId)?.name ?? null,
-      jobId: run.jobId,
-    };
+    return this.runViewOf(c, run, clients, devices);
   }
 
   async listRunEvents(ws: Id, runId: Id): Promise<RunEvent[]> {
@@ -1573,37 +1634,179 @@ export class BackendService {
 
   async stopRun(ws: Id, runId: Id): Promise<void> {
     const c = await this.ctx(ws);
+    const stopped = await this.stopOne(ws, c, runId);
+    if (stopped.kind === 'run') {
+      const agent = catalogOf(stopped.agentSlug);
+      await this.log(
+        ws,
+        stopped.clientId,
+        'run.cancelled',
+        `${await this.myName(ws)} ha fermato la run di ${agent?.name}`,
+        { type: 'run', id: stopped.id },
+      );
+    }
+    this.emit(ws, 'runs', 'agents', 'activity');
+  }
+
+  /**
+   * Ferma una run (o annulla un lancio ancora in coda) senza scrivere nel feed. Chi può: come `private.can_operate`
+   * (il Capo, oppure chi ha il cliente assegnato o una run senza cliente), più chi l'ha lanciata. Dopo lo Stop il job
+   * si annulla anche qui (best effort): il computer lo vede con `heartbeat_jobs`, smette, e il job non torna in coda.
+   */
+  private async stopOne(
+    ws: Id,
+    c: Ctx,
+    runId: Id,
+  ): Promise<{ kind: 'job' | 'run'; id: Id; agentSlug: string; clientId: Id | null }> {
     if (c.role === 'viewer') throw new DataError('forbidden', 'Il ruolo Viewer non può fermare le run.');
-    // come `private.can_operate`: il Capo, oppure chi ha il cliente assegnato (o una run senza cliente)
-    const canOperate = (clientId: Id | null) => c.role === 'capo' || this.assigned(c, clientId);
+    const canOperate = (clientId: Id | null, launchedBy: Id | null) =>
+      runControl(c.role, { status: 'running', clientId, launchedBy }, this.assigned(c, clientId), this.userId)
+        .canStop;
     const jobId = jobIdOfQueuedRun(runId);
     if (jobId) {
       const job = await this.store.jobs.get(jobId);
       if (!job || job.workspaceId !== ws) throw new DataError('not_found', 'Run non trovata.');
-      if (job.runId) return this.stopRun(ws, job.runId);
-      if (!canOperate(job.clientId)) throw new DataError('forbidden', 'Questo cliente non è assegnato a te.');
+      if (job.runId) return this.stopOne(ws, c, job.runId);
+      if (!canOperate(job.clientId, job.createdBy))
+        throw new DataError('forbidden', 'Questo cliente non è assegnato a te.');
+      if (job.status !== 'queued' && job.status !== 'claimed' && job.status !== 'running')
+        throw new DataError('conflict', 'Il lancio non è più in coda.');
       await this.store.jobs.cancel(jobId);
-      this.emit(ws, 'runs', 'agents');
-      return;
+      return { kind: 'job', id: runId, agentSlug: job.agentSlug ?? '', clientId: job.clientId };
     }
     const run = await this.store.runs.get(runId);
     // il workspace va controllato: l'arresto in memoria (simulazione) non passa dalle RLS
     if (!run || run.workspaceId !== ws) throw new DataError('not_found', 'Run non trovata.');
-    if (!canOperate(run.clientId)) throw new DataError('forbidden', 'Questo cliente non è assegnato a te.');
-    if (run.status !== 'running') throw new DataError('conflict', 'La run non è più in corso.');
-    const stopped = await this.rt.stopRun(run, this.me());
+    if (!canOperate(run.clientId, run.launchedBy))
+      throw new DataError('forbidden', 'Questo cliente non è assegnato a te.');
+    if (!isRunActive(run)) throw new DataError('conflict', 'La run non è più in corso.');
+    const stopped = run.status === 'running' ? await this.rt.stopRun(run, this.me()) : false;
+    if (run.jobId) {
+      // il job non deve riprendere: annullato anche quando l'arresto è avvenuto in memoria (simulazione)
+      const job = await this.store.jobs.get(run.jobId);
+      if (job && (job.status === 'queued' || job.status === 'claimed' || job.status === 'running'))
+        await this.store.jobs.cancel(run.jobId).catch(() => undefined);
+    }
     if (!stopped)
-      // run rimasta "in corso" dopo un riavvio del server: la si chiude a mano
+      // run rimasta "in corso" dopo un riavvio del server, o mai partita: la si chiude a mano
       await this.store.runs.update(runId, { status: 'cancelled', finishedAt: new Date().toISOString() });
-    const agent = catalogOf(run.agentSlug);
-    await this.log(
-      ws,
-      run.clientId,
-      'run.cancelled',
-      `${await this.myName(ws)} ha fermato la run di ${agent?.name}`,
-      { type: 'run', id: runId },
+    return { kind: 'run', id: runId, agentSlug: run.agentSlug, clientId: run.clientId };
+  }
+
+  /**
+   * "Ferma ed elimina" (decisioni 472-473): le run attive si fermano (`stopOne`), poi tutte si tolgono dalla lista con
+   * `hide_runs` (il DB rifà i controlli: chi può, mai una run ancora in corso). Un lancio in coda annullato sparisce da
+   * solo. Le run restano nel DB: costi ed eventi non si perdono.
+   */
+  async removeRuns(ws: Id, runIds: Id[]): Promise<RemoveRunsResult> {
+    const c = await this.ctx(ws);
+    if (c.role === 'viewer') throw new DataError('forbidden', VIEWER_MESSAGE);
+    const skipped: SkippedItem[] = [];
+    const toHide: Id[] = [];
+    const labels = new Map<Id, string>();
+    let stopped = 0;
+    for (const id of [...new Set(runIds)]) {
+      const jobId = jobIdOfQueuedRun(id);
+      let realId: Id | null = id;
+      let label = 'la run';
+      let active = false;
+      if (jobId) {
+        const job = await this.store.jobs.get(jobId);
+        if (!job || job.workspaceId !== ws) {
+          skipped.push({ id, label, reason: 'Run non trovata.' });
+          continue;
+        }
+        label = catalogOf(job.agentSlug ?? '')?.name ?? label;
+        realId = job.runId;
+        active = job.status === 'queued' || job.status === 'claimed' || job.status === 'running';
+      } else {
+        const run = await this.store.runs.get(id);
+        if (!run || run.workspaceId !== ws) {
+          skipped.push({ id, label, reason: 'Run non trovata.' });
+          continue;
+        }
+        label = catalogOf(run.agentSlug)?.name ?? label;
+        active = isRunActive(run);
+      }
+      if (active) {
+        try {
+          await this.stopOne(ws, c, id);
+          stopped += 1;
+        } catch (e) {
+          skipped.push({
+            id,
+            label,
+            reason: e instanceof Error ? e.message : 'Non sono riuscito a fermarla.',
+          });
+          continue;
+        }
+      }
+      if (realId) {
+        toHide.push(realId);
+        labels.set(realId, label);
+      }
+    }
+    let removed = 0;
+    if (toHide.length) {
+      const rows = (await this.gw.rpc('hide_runs', { p_workspace_id: ws, p_ids: toHide }, 'rows', {
+        casts: { p_ids: 'uuid[]' },
+      })) as Array<{ run_id: string; hidden: boolean; reason: string | null }>;
+      for (const r of rows) {
+        if (r.hidden) removed += 1;
+        else
+          skipped.push({
+            id: r.run_id,
+            label: labels.get(r.run_id) ?? 'la run',
+            reason: r.reason ?? 'Non si può togliere.',
+          });
+      }
+    }
+    if (stopped)
+      await this.log(
+        ws,
+        null,
+        'run.cancelled',
+        `${await this.myName(ws)} ha fermato ${stopped === 1 ? '1 run' : `${stopped} run`} per toglierle dalla lista`,
+        null,
+      );
+    this.emit(ws, 'runs', 'agents', 'activity', 'wall', 'clients');
+    return { stopped, removed, skipped };
+  }
+
+  /** "Ferma tutto" (decisione 474): ogni run in coda o in corso che posso fermare, anche solo di un cliente. */
+  async stopAllRuns(ws: Id, options?: { clientId?: Id | null } | null): Promise<StopAllResult> {
+    const c = await this.ctx(ws);
+    if (c.role === 'viewer') throw new DataError('forbidden', 'Il ruolo Viewer non può fermare le run.');
+    const clientId = options?.clientId ?? null;
+    const views = (await this.runViews(ws, c, 200)).filter(
+      (v) => v.canStop && isRunActive(v.run) && (clientId == null || v.run.clientId === clientId),
     );
-    this.emit(ws, 'runs', 'agents', 'activity');
+    const skipped: SkippedItem[] = [];
+    let stopped = 0;
+    for (const v of views) {
+      try {
+        await this.stopOne(ws, c, v.run.id);
+        stopped += 1;
+      } catch (e) {
+        skipped.push({
+          id: v.run.id,
+          label: v.agent.name,
+          reason: e instanceof Error ? e.message : 'Non sono riuscito a fermarla.',
+        });
+      }
+    }
+    if (stopped) {
+      const client = clientId ? views.find((v) => v.client)?.client?.name : null;
+      await this.log(
+        ws,
+        clientId,
+        'run.stopped_all',
+        `${await this.myName(ws)} ha fermato tutto${client ? ` su ${client}` : ''}: ${stopped === 1 ? '1 run' : `${stopped} run`}`,
+        null,
+      );
+    }
+    this.emit(ws, 'runs', 'agents', 'activity', 'wall', 'clients');
+    return { stopped, skipped };
   }
 
   // ------------------------------------------------------------ Chat della squadra

@@ -707,6 +707,124 @@ describe('BackendDataSource (livello server, modalità simulata)', () => {
     expect(after).not.toBe(before);
     expect((await rejects(call(viewer, 'refreshMyConnectors', WS))).code).toBe('forbidden');
   });
+  it('Elimina bozze (decisioni 470-471): come chi decide, mai in esecuzione, feed con chi e cosa', async () => {
+    const mk = (title: string, level: 'action' | 'spend' = 'action') =>
+      rt.service.drafts.create({
+        workspaceId: WS,
+        runId: null,
+        clientId: PILOT_CLIENT_ID,
+        agentSlug: 'clark-kent',
+        actionId: 'richiesta-recensione',
+        level,
+        isPublication: false,
+        title,
+        rationale: '',
+        estimatedImpact: null,
+        estimatedCostEur: null,
+        payload: { testo: title },
+        originalPayload: null,
+        diff: null,
+        status: 'pending',
+        decisionReason: null,
+        createdBy: U.operatore,
+        executedAt: null,
+        executionResult: null,
+        driveLinks: [],
+        lockedBy: null,
+        lockedUntil: null,
+      });
+    const a = await mk('Da eliminare (Manager)');
+    const spesa = await mk('Spesa da eliminare', 'spend');
+    const views = await call<DraftView[]>(manager, 'listDrafts', WS);
+    expect(views.find((v) => v.draft.id === a.id)?.canDelete).toBe(true);
+    expect(views.find((v) => v.draft.id === spesa.id)?.cannotDeleteReason).toBe(
+      'Le spese le elimina solo il Capo.',
+    );
+    expect((await rejects(call(operatore, 'deleteDrafts', WS, [a.id]))).code).toBe('forbidden');
+    expect((await rejects(call(viewer, 'deleteDrafts', WS, [a.id]))).code).toBe('forbidden');
+    expect((await rejects(call(capo, 'deleteDrafts', WS, []))).code).toBe('invalid');
+    const r = await call<{ deleted: number; skipped: { label: string; reason: string }[] }>(
+      manager,
+      'deleteDrafts',
+      WS,
+      [a.id, spesa.id],
+    );
+    expect(r.deleted).toBe(1);
+    expect(r.skipped).toEqual([
+      { id: spesa.id, label: 'Spesa da eliminare', reason: 'Le spese le elimina solo il Capo.' },
+    ]);
+    expect(await rt.service.drafts.get(a.id)).toBeNull();
+    // in esecuzione: resta anche per il Capo
+    const svc = rt.gateway(null);
+    await svc.update('drafts', [f.eq('id', spesa.id)], {
+      execution_lease_until: new Date(Date.now() + 60_000).toISOString(),
+    });
+    const blocked = await call<{ deleted: number; skipped: { reason: string }[] }>(capo, 'deleteDrafts', WS, [
+      spesa.id,
+    ]);
+    expect(blocked.deleted).toBe(0);
+    expect(blocked.skipped[0]?.reason).toMatch(/in esecuzione/);
+    await svc.update('drafts', [f.eq('id', spesa.id)], { execution_lease_until: null });
+    expect((await call<{ deleted: number }>(capo, 'deleteDrafts', WS, [spesa.id])).deleted).toBe(1);
+    const feed = await svc.select('activity_feed', {
+      where: [f.eq('workspace_id', WS), f.eq('type', 'draft.deleted')],
+    });
+    expect(feed.map((x) => x.summary)).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/ha eliminato la bozza di .*: Da eliminare \(Manager\)$/),
+      ]),
+    );
+  });
+
+  it('Ferma tutto e Ferma ed elimina (decisioni 472-474): il job non riparte, la run resta nel DB', async () => {
+    const svc = rt.gateway(null);
+    const [job] = await svc.insert('job_queue', {
+      workspace_id: WS,
+      client_id: PILOT_CLIENT_ID,
+      kind: 'agent_run',
+      agent_slug: 'clark-kent',
+      status: 'running',
+      source: 'manual',
+      created_by: U.giovanni,
+    });
+    const jobId = (job as { id: string }).id;
+    const [run] = await svc.insert('runs', {
+      workspace_id: WS,
+      client_id: PILOT_CLIENT_ID,
+      agent_slug: 'clark-kent',
+      status: 'running',
+      launched_by: U.giovanni,
+      job_id: jobId,
+      cost_estimated_eur: 0.3,
+      started_at: new Date().toISOString(),
+    });
+    const runId = (run as { id: string }).id;
+    const views = await call<{ run: { id: string }; canStop?: boolean; canRemove?: boolean }[]>(
+      viewer,
+      'listRuns',
+      WS,
+    );
+    expect(views.find((v) => v.run.id === runId)).toMatchObject({ canStop: false, canRemove: false });
+    expect((await rejects(call(viewer, 'stopAllRuns', WS, null))).code).toBe('forbidden');
+    expect((await rejects(call(viewer, 'removeRuns', WS, [runId]))).code).toBe('forbidden');
+    const stop = await call<{ stopped: number }>(capo, 'stopAllRuns', WS, { clientId: PILOT_CLIENT_ID });
+    expect(stop.stopped).toBeGreaterThanOrEqual(1);
+    const [j] = await svc.select('job_queue', { where: [f.eq('id', jobId)] });
+    expect(j?.status).toBe('cancelled');
+    expect((await rt.service.runs.get(runId))?.status).toBe('cancelled');
+    const rem = await call<{ stopped: number; removed: number }>(capo, 'removeRuns', WS, [runId]);
+    expect(rem).toEqual({ stopped: 0, removed: 1, skipped: [] });
+    expect((await call<{ run: { id: string } }[]>(capo, 'listRuns', WS)).map((v) => v.run.id)).not.toContain(
+      runId,
+    );
+    // nel DB c'è ancora, con i suoi costi
+    expect((await rt.service.runs.get(runId))?.costEstimatedEur).toBe(0.3);
+    const feed = await svc.select('activity_feed', {
+      where: [f.eq('workspace_id', WS), f.in('type', ['run.stopped_all', 'run.removed'])],
+    });
+    expect(feed.map((x) => x.type)).toEqual(expect.arrayContaining(['run.stopped_all', 'run.removed']));
+  });
+
   it('Drive simulato: nessun percorso fuori dalla cartella, né la radice come cartella di un cliente', async () => {
     const id = (rel: string) => `simdrive_${Buffer.from(`p:${rel}`, 'utf8').toString('base64url')}`;
     const before = files(rt.driveDir).length;

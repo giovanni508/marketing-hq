@@ -274,6 +274,12 @@ export interface DraftView {
   executionMode?: 'mcp' | 'manual' | 'simulated' | 'none';
   /** "Segna come fatto": solo per le azioni manuali approvate e solo per chi può approvarle. */
   canMarkDone?: boolean;
+  /**
+   * "Elimina" (decisione 470): chi può decidere la bozza (Capo; Manager sui clienti assegnati, non spese e
+   * pubblicazioni), mai mentre è in esecuzione. `cannotDeleteReason` dice perché no.
+   */
+  canDelete?: boolean;
+  cannotDeleteReason?: string | null;
   /** Solo per le bozze di spesa: cosa dice la regola di spesa (tetto del workspace, speso, conferma richiesta). */
   spend?: {
     capEur: number;
@@ -294,6 +300,12 @@ export interface RunView {
   deviceName: string | null;
   /** Job della coda da cui nasce la run. Se la run non esiste ancora (`run.status === 'queued'`) l'id della run è `job_<jobId>`. */
   jobId?: Id | null;
+  /**
+   * Fermare ed eliminare (decisioni 473-474): Capo tutto; Manager e Operatore le proprie run e quelle dei clienti
+   * assegnati (come `stopRun`); Viewer mai. `canStop` vale solo per una run in coda o in corso.
+   */
+  canStop?: boolean;
+  canRemove?: boolean;
 }
 
 /** Id di una "run" che è ancora solo un job in coda (la run vera nasce quando un computer prende il job). */
@@ -822,6 +834,33 @@ export interface ConnectionsPerson {
   connectors: { id: string; name: string; light: Light; accountLabel: string | null }[];
   /** Ora dell'ultimo controllo dei connettori di questa persona (la più recente delle sue spie); null = mai. */
   lastCheckedAt: string | null;
+}
+
+/** Una cosa che non si è potuta eliminare o fermare, con il motivo in parole semplici. */
+export interface SkippedItem {
+  id: Id;
+  /** Titolo della bozza o nome dell'agente della run. */
+  label: string;
+  reason: string;
+}
+
+/** Esito di "Elimina" sulle bozze (decisione 470). */
+export interface DeleteDraftsResult {
+  deleted: number;
+  skipped: SkippedItem[];
+}
+
+/** Esito di "Ferma ed elimina" sulle run (decisione 472): le attive si fermano, le finite si tolgono dalla lista. */
+export interface RemoveRunsResult {
+  stopped: number;
+  removed: number;
+  skipped: SkippedItem[];
+}
+
+/** Esito di "Ferma tutto" (decisione 474). */
+export interface StopAllResult {
+  stopped: number;
+  skipped: SkippedItem[];
 }
 
 /** Esito di "Aggiorna i connettori" (decisione 377). */

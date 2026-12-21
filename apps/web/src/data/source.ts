@@ -37,6 +37,7 @@ import type {
   ConnectorView,
   CostsSnapshot,
   CreateClientResult,
+  DeleteDraftsResult,
   DictationAvailability,
   DictationInput,
   DictationPoll,
@@ -55,11 +56,13 @@ import type {
   PendingInvite,
   PlatformAuditEntry,
   RefreshConnectorsResult,
+  RemoveRunsResult,
   RunEvent,
   RunView,
   Session,
   SignInResult,
   SkillsSnapshot,
+  StopAllResult,
   StyleExampleView,
   StyleRunView,
   SuspendedAgency,
@@ -234,6 +237,13 @@ export interface DataSource {
   ): Promise<DraftView>;
   /** Lock morbido "Michele sta modificando": dura `DRAFT_LOCK_SECONDS` (90 s), va rinnovato mentre si scrive. */
   lockDraft(workspaceId: Id, draftId: Id, locked: boolean): Promise<void>;
+  /**
+   * "Elimina" (decisioni 470-471): toglie davvero le bozze indicate, in attesa o già decise (al massimo
+   * `DRAFT_DELETE_MAX` per chiamata). Capo tutte; Manager quelle dei clienti assegnati, mai spese e pubblicazioni
+   * (come chi decide). Mai una bozza in esecuzione. Quelle rimaste tornano in `skipped` con il motivo. I file su Drive
+   * restano; feed: chi ha eliminato cosa, con i link.
+   */
+  deleteDrafts(workspaceId: Id, draftIds: Id[]): Promise<DeleteDraftsResult>;
 
   // Live
   listRuns(workspaceId: Id): Promise<RunView[]>;
@@ -241,6 +251,14 @@ export interface DataSource {
   /** Restituisce gli eventi già avvenuti e poi quelli nuovi, man mano. */
   subscribeRunEvents(workspaceId: Id, runId: Id, onEvent: (e: RunEvent) => void): Unsubscribe;
   stopRun(workspaceId: Id, runId: Id): Promise<void>;
+  /**
+   * "Ferma ed elimina" (decisioni 472-473): le run in coda o in corso si fermano (come `stopRun`, il computer smette e
+   * il job non riparte), quelle finite si tolgono dalla lista. Restano nel DB: costi, eventi e memoria non si perdono.
+   * Al massimo `RUN_REMOVE_MAX` per chiamata. Capo tutte; Manager e Operatore le proprie e i clienti assegnati.
+   */
+  removeRuns(workspaceId: Id, runIds: Id[]): Promise<RemoveRunsResult>;
+  /** "Ferma tutto" (decisione 474): ferma ogni run in coda o in corso che posso fermare (o solo quelle di un cliente). */
+  stopAllRuns(workspaceId: Id, options?: { clientId?: Id | null }): Promise<StopAllResult>;
 
   // Chat della squadra (tempo reale: argomento `chat`)
   /** `#squadra` e un canale per cliente visibile, con non letti e menzioni della persona collegata. */

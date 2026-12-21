@@ -536,6 +536,76 @@ describe('hq-light: gli agenti eseguono dopo l’ok del Capo (decisioni 460-461)
   });
 });
 
+describe('hq-light: eliminare bozze e fermare il lavoro, come nella web (decisione 476)', () => {
+  type Esito = {
+    hookSpecificOutput: { permissionDecision: string; permissionDecisionReason: string };
+  } | null;
+  let decidi: (evento: unknown, dati?: unknown, ambiente?: unknown) => Esito;
+  beforeAll(async () => {
+    decidi = (await import(pathToFileURL(join(LIGHT, '.claude', 'hooks', 'guardia.mjs')).href)).decidi;
+  });
+  const bozza = (stato: string, eseguita = '') =>
+    `---\nstato: ${stato}\nagente: Kai\napprovata_da: Capo\neseguita_il: ${eseguita}\n---\n\n# Bozza\n`;
+  const FILE: Record<string, string> = {
+    'a.md': bozza('da-approvare'),
+    'b.md': bozza('rifiutata'),
+    'c.md': bozza('approvata'),
+    'd.md': bozza('approvata', '2026-12-21 11:00'),
+    'LEGGIMI.md': '# Bozze',
+  };
+  const ambiente = {
+    cartella: () => '/light',
+    bozze: () => [],
+    file: (p: string) => FILE[p.replace(/\\/g, '/').split('/bozze/')[1] ?? ''] ?? null,
+    clone: () => true,
+  };
+  const t = (command: string, tool = 'Bash', agent_type?: string) =>
+    decidi({ tool_name: tool, tool_input: { command }, agent_type }, undefined, ambiente)
+      ?.hookSpecificOutput ?? null;
+
+  it('la madre elimina bozze vere, in una sola forma e solo in Bash', () => {
+    expect(t('rm -- "bozze/a.md" "bozze/b.md"')?.permissionDecision).toBe('allow');
+    expect(t('rm -f -- "bozze/d.md"')?.permissionDecision).toBe('allow');
+    // in PowerShell Remove-Item lo vietano anche le impostazioni
+    expect(t('rm -- "bozze/a.md"', 'PowerShell')?.permissionDecision).toBe('deny');
+    expect(t('Remove-Item -LiteralPath "bozze/a.md"', 'PowerShell')?.permissionDecision).toBe('deny');
+  });
+
+  it('mai una bozza approvata non ancora eseguita, né file che non sono bozze o non esistono', () => {
+    const c = t('rm -- "bozze/a.md" "bozze/c.md"');
+    expect(c?.permissionDecision).toBe('deny');
+    expect(c?.permissionDecisionReason).toMatch(/annullata/);
+    expect(t('rm -- "bozze/LEGGIMI.md"')?.permissionDecision).toBe('deny');
+    expect(t('rm -- "bozze/_modello.md"')?.permissionDecision).toBe('deny');
+    expect(t('rm -- "bozze/zeta.md"')?.permissionDecision).toBe('deny');
+  });
+
+  it('niente altro: percorsi fuori da bozze/, comandi in coda, compagni', () => {
+    for (const c of [
+      'rm -- "bozze/../clienti/x.md"',
+      'rm -- "clienti/a.md"',
+      'rm -rf bozze',
+      'rm -- "bozze/a.md"; rm -rf clienti',
+      'rm -- "bozze/a.md" && git push',
+      'rm -- bozze/a.md',
+      'rm -- "bozze/*.md"',
+    ])
+      expect(t(c)?.permissionDecision, c).toBe('deny');
+    expect(t('rm -- "bozze/a.md"', 'Bash', 'kai')?.permissionDecision).toBe('deny');
+    const tanti = Array.from({ length: 51 }, () => '"bozze/a.md"').join(' ');
+    expect(t(`rm -- ${tanti}`)?.permissionDecision).toBe('deny');
+  });
+
+  it('CLAUDE.md e bozze/LEGGIMI.md spiegano come si fa pulizia e come si ferma tutto', () => {
+    const claude = generati.get('CLAUDE.md') ?? '';
+    expect(claude).toContain('## Eliminare bozze e fermare il lavoro');
+    expect(claude).toContain('Elimino N bozze? Non si torna indietro. I file su Drive');
+    expect(claude).toContain('rm -- "bozze/<file>.md"');
+    expect(claude).toMatch(/Ferma tutti i compagni/);
+    expect(leggi('bozze/LEGGIMI.md')).toMatch(/elimina le bozze di palestra-roma/);
+  });
+});
+
 describe('hq-light: senza autorizzazioni, la guardia blocca invece di chiedere (decisione 462)', () => {
   it('AVVIO e LEGGIMI aprono Claude Code con --dangerously-skip-permissions', () => {
     for (const f of ['AVVIO.md', 'LEGGIMI.md']) {

@@ -49,6 +49,7 @@ import {
   type CreateClientResult,
   DataError,
   type DataErrorCode,
+  type DeleteDraftsResult,
   type DictationAvailability,
   type DictationInput,
   type DictationPoll,
@@ -68,10 +69,12 @@ import {
   type PendingInvite,
   type PlatformAuditEntry,
   type RefreshConnectorsResult,
+  type RemoveRunsResult,
   type RunView,
   type Session,
   type SignInResult,
   type SkillsSnapshot,
+  type StopAllResult,
   type StyleExampleView,
   type StyleRunView,
   type SuspendedAgency,
@@ -507,6 +510,9 @@ export class BackendDataSource implements DataSource {
   lockDraft(ws: Id, draftId: Id, locked: boolean): Promise<void> {
     return this.rpc('lockDraft', ws, draftId, locked);
   }
+  deleteDrafts(ws: Id, draftIds: Id[]): Promise<DeleteDraftsResult> {
+    return this.rpc('deleteDrafts', ws, draftIds);
+  }
   listChatChannels(ws: Id): Promise<ChatChannelView[]> {
     return this.rpc('listChatChannels', ws);
   }
@@ -539,6 +545,12 @@ export class BackendDataSource implements DataSource {
   }
   stopRun(ws: Id, runId: Id): Promise<void> {
     return this.rpc('stopRun', ws, runId);
+  }
+  removeRuns(ws: Id, runIds: Id[]): Promise<RemoveRunsResult> {
+    return this.rpc('removeRuns', ws, runIds);
+  }
+  stopAllRuns(ws: Id, options?: { clientId?: Id | null }): Promise<StopAllResult> {
+    return this.rpc('stopAllRuns', ws, options ?? null);
   }
   listConnectors(ws: Id): Promise<ConnectorView[]> {
     return this.rpc('listConnectors', ws);

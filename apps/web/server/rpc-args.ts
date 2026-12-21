@@ -157,6 +157,8 @@ export const RPC_ARGS = {
   markDraftDone: z.tuple([Id, Id]),
   voteDraft: z.tuple([Id, Id, z.number().int().min(1).max(5)]),
   lockDraft: z.tuple([Id, Id, z.boolean()]),
+  // al massimo 200 bozze e 100 run per chiamata: gli stessi tetti di `delete_drafts` e `hide_runs`
+  deleteDrafts: z.tuple([Id, z.array(Id).min(1).max(200)]),
   // `expectedUpdatedAt`: una data ISO (quella della bozza aperta), non testo libero passato al database
   updateDraftPayload: z.tuple([Id, Id, DraftPayload, IsoDateTime.nullish()]),
   listChatChannels: z.tuple([Id]),
@@ -172,6 +174,8 @@ export const RPC_ARGS = {
   getRun: z.tuple([Id, RunRef]),
   listRunEvents: z.tuple([Id, RunRef]),
   stopRun: z.tuple([Id, RunRef]),
+  removeRuns: z.tuple([Id, z.array(RunRef).min(1).max(100)]),
+  stopAllRuns: z.tuple([Id, z.object({ clientId: Id.nullish() }).nullish()]),
   listConnectors: z.tuple([Id]),
   testConnector: z.tuple([Id, Slug]),
   refreshMyConnectors: z.tuple([Id]),

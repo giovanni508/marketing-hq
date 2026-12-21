@@ -4,6 +4,7 @@ import { Panel } from '@hq/ui';
 import { ArrowRight } from '@phosphor-icons/react';
 import Link from 'next/link';
 import { useMemo } from 'react';
+import { StopAllControl, StopOneControl } from '@/components/elimina';
 import { WorkOrb } from '@/components/work-orb';
 import { useQuery } from '@/data/provider';
 import type { Id } from '@/data/types';
@@ -13,6 +14,7 @@ import {
   importProcesses,
   processesByClient,
   sinceText,
+  stoppableCount,
   styleProcesses,
 } from '@/lib/client-activity';
 import { useNow } from '@/lib/hooks';
@@ -38,6 +40,28 @@ export function ClientActivityChip({ list }: { list: readonly ClientProcess[] | 
       <WorkOrb size={20} state={working ? 'working' : 'breathing'} color={lead?.color ?? undefined} />
       <span className="truncate">{text}</span>
     </p>
+  );
+}
+
+/**
+ * Nella lista clienti, fuori dal link della scheda: «Ferma» per tutte le run del cliente che posso fermare
+ * (decisione 474), con conferma.
+ */
+export function ClientStopControl({
+  workspaceId,
+  clientId,
+  list,
+}: {
+  workspaceId: Id | null;
+  clientId: Id;
+  list: readonly ClientProcess[] | undefined;
+}) {
+  const n = stoppableCount(list);
+  if (n === 0) return null;
+  return (
+    <div className="mt-1.5 flex justify-end" data-testid="client-stop">
+      <StopAllControl workspaceId={workspaceId} count={n} clientId={clientId} label="Ferma" />
+    </div>
   );
 }
 
@@ -67,9 +91,15 @@ export function ClientActivityPanel({ workspaceId, clientId }: { workspaceId: Id
         Niente in corso per questo cliente.
       </p>
     );
+  const stoppable = stoppableCount(list);
   return (
     <Panel className="mb-5 p-3.5" data-testid="client-activity-panel">
-      <h2 className="mb-2 text-sm font-semibold">Cosa sta girando adesso</h2>
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-sm font-semibold">Cosa sta girando adesso</h2>
+        {stoppable > 1 ? (
+          <StopAllControl workspaceId={workspaceId} count={stoppable} clientId={clientId} />
+        ) : null}
+      </div>
       <ul className="flex flex-col gap-2" aria-live="polite">
         {list.map((p) => (
           <li key={p.id} className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -94,6 +124,7 @@ export function ClientActivityPanel({ workspaceId, clientId }: { workspaceId: Id
                 Guarda in Live <ArrowRight size={12} weight="bold" aria-hidden />
               </Link>
             ) : null}
+            {p.kind === 'run' && p.canStop ? <StopOneControl workspaceId={workspaceId} runId={p.id} /> : null}
           </li>
         ))}
       </ul>

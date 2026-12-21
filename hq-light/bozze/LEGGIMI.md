@@ -14,4 +14,6 @@ prima una bozza qui. Niente parte senza una bozza approvata dal Capo nella sessi
   chiedere gli strumenti di `strumenti:`, finché la bozza è `approvata` e `eseguita_il` è vuoto. Ogni altro
   strumento che scrive o spende è bloccato: HQ Light gira senza richieste di permesso, quindi la bozza è l'unica via.
 - Poi l'agente scrive `stato: eseguita` (o `non-riuscita`), `eseguita_il` e la sezione "Esecuzione".
+- Per fare pulizia chiedi alla Regia, per esempio "elimina le bozze di palestra-roma": ti dice quali e quante e
+  aspetta il tuo sì. Mai una bozza approvata e non ancora eseguita. I file su Drive restano.
 - I file di questa cartella sono tuoi: restano sul tuo computer e non vanno nel repository (vedi `.gitignore`).

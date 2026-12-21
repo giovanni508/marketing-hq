@@ -96,6 +96,13 @@ import { COMPUTER_OFF_MESSAGE, NO_COMPUTER_MESSAGE, VIEWER_MESSAGE } from '../li
 import { slugifyName } from '../lib/client-form.ts';
 import { styleExampleProblem } from '../lib/client-style.ts';
 import { buildConnectionsMatrix } from '../lib/connections-matrix.ts';
+import {
+  DRAFT_DELETE_MAX,
+  draftDeleteCheck,
+  isRunActive,
+  RUN_REMOVE_MAX,
+  runControl,
+} from '../lib/elimina.ts';
 import { checkImportFiles } from '../lib/import-upload.ts';
 import { validateOptions } from '../lib/options.ts';
 import { automationDefault, automationsOf, optionsFor, pruneOptions } from './agent-manifests.ts';
@@ -129,6 +136,7 @@ import {
   type CostView,
   type CreateClientResult,
   DataError,
+  type DeleteDraftsResult,
   type DictationAvailability,
   type DictationInput,
   type DictationPoll,
@@ -149,11 +157,14 @@ import {
   type PendingInvite,
   type PlatformAuditEntry,
   type RefreshConnectorsResult,
+  type RemoveRunsResult,
   type RunView,
   type Session,
   type SignInResult,
   type SkillComputerView,
   type SkillsSnapshot,
+  type SkippedItem,
+  type StopAllResult,
   type StyleExampleView,
   type StyleRunView,
   type SuspendedAgency,
@@ -788,6 +799,8 @@ export class FixtureDataSource implements DataSource {
   private readonly claudeLabels = new Map<Id, string>();
   /** Durata simulata di ogni passo del cambio account (ms); le prove la accorciano. */
   claudeStepMs = 900;
+  /** Run tolte dalla lista ("Ferma ed elimina", decisione 472): restano nei dati (costi), la lista non le mostra. */
+  private readonly hiddenRuns = new Set<Id>();
   /** Prova: i servizi che nella simulazione non sono collegati o chiedono di nuovo l'accesso. */
   discoveryStatus: Partial<Record<DiscoveryService, 'not_connected' | 'needs_auth' | 'error'>> = {};
 
@@ -2472,6 +2485,7 @@ export class FixtureDataSource implements DataSource {
       cannotDecideReason: reason,
       vote:
         ws.feedback.find((f) => f.draftId === d.id && f.type === 'vote' && f.givenBy === me)?.value ?? null,
+      ...draftDeleteCheck(role, d, this.assigned(ws, d.clientId), this.now()),
     };
   }
 
@@ -2674,15 +2688,85 @@ export class FixtureDataSource implements DataSource {
     this.emit(wsId, 'drafts', 'presence');
   }
 
+  /**
+   * "Elimina" (decisioni 470-471): come `delete_drafts`. Capo tutte; Manager sui clienti assegnati, non spese e
+   * pubblicazioni; mai in esecuzione. Con la bozza se ne vanno voti e feedback; i file su Drive restano (nel feed).
+   */
+  async deleteDrafts(wsId: Id, draftIds: Id[]): Promise<DeleteDraftsResult> {
+    await sleep(250);
+    const ws = this.ws(wsId);
+    const role = this.roleIn(ws);
+    if (role !== 'capo' && role !== 'manager')
+      throw new DataError(
+        'forbidden',
+        role === 'viewer' ? VIEWER_MESSAGE : 'Le bozze le elimina il Capo, o il Manager sui suoi clienti.',
+      );
+    const ids = [...new Set(draftIds)];
+    if (ids.length > DRAFT_DELETE_MAX)
+      throw new DataError('invalid', `Troppe bozze in una volta: al massimo ${DRAFT_DELETE_MAX}.`);
+    const skipped: SkippedItem[] = [];
+    const done: Draft[] = [];
+    for (const id of ids) {
+      const d = ws.drafts.find((x) => x.id === id);
+      if (!d) {
+        skipped.push({ id, label: 'Bozza', reason: 'Bozza non trovata.' });
+        continue;
+      }
+      const check = draftDeleteCheck(role, d, this.assigned(ws, d.clientId), this.now());
+      if (!check.canDelete) {
+        skipped.push({ id, label: d.title, reason: check.cannotDeleteReason ?? 'Non si può eliminare.' });
+        continue;
+      }
+      done.push(d);
+    }
+    if (done.length) {
+      const gone = new Set(done.map((d) => d.id));
+      ws.drafts = ws.drafts.filter((d) => !gone.has(d.id));
+      ws.feedback = ws.feedback.filter((f) => !f.draftId || !gone.has(f.draftId));
+      for (const f of ws.driveFiles) if (f.draftId && gone.has(f.draftId)) f.draftId = null;
+      for (const c of ws.costs) if (c.draftId && gone.has(c.draftId)) c.draftId = null;
+      const first = done[0] as Draft;
+      const clients = new Set(done.map((d) => d.clientId));
+      const agent = AGENT_CATALOG.find((a) => a.slug === first.agentSlug);
+      this.pushActivity(ws, {
+        clientId: clients.size === 1 ? first.clientId : null,
+        actor: this.personActor(),
+        type: 'draft.deleted',
+        summary:
+          done.length === 1
+            ? `${this.me().displayName} ha eliminato la bozza di ${agent?.name ?? first.agentSlug}: ${first.title}`
+            : `${this.me().displayName} ha eliminato ${done.length} bozze`,
+        subject: done.length === 1 ? { type: 'draft', id: first.id } : null,
+        payload: {
+          drafts: done.map((d) => ({
+            id: d.id,
+            title: d.title,
+            agentSlug: d.agentSlug,
+            clientId: d.clientId,
+            status: d.status,
+            driveLinks: d.driveLinks,
+          })),
+          driveFilesKept: true,
+        } as unknown as ActivityEvent['payload'],
+      });
+    }
+    this.emit(wsId, 'drafts', 'agents', 'wall', 'activity');
+    return { deleted: done.length, skipped };
+  }
+
   // ------------------------------------------------------------ Live
   private runViews(ws: WsState): RunView[] {
+    const role = this.roleIn(ws);
+    const me = this.me().userId;
     return ws.runs
+      .filter((run) => !this.hiddenRuns.has(run.id))
       .map((run) => ({
         run,
         agent: AGENT_CATALOG.find((a) => a.slug === run.agentSlug) as AgentCatalogEntry,
         client: ws.clients.find((c) => c.id === run.clientId) ?? null,
         launcherName: run.launchedBy ? this.nameOf(ws, run.launchedBy) : 'Programmata',
         deviceName: ws.devices.find((d) => d.id === run.deviceId)?.name ?? null,
+        ...runControl(role, run, this.assigned(ws, run.clientId), me),
       }))
       .sort((a, b) => b.run.createdAt.localeCompare(a.run.createdAt));
   }
@@ -2713,10 +2797,26 @@ export class FixtureDataSource implements DataSource {
   async stopRun(wsId: Id, runId: Id): Promise<void> {
     await sleep(250);
     const ws = this.ws(wsId);
-    if (this.roleIn(ws) === 'viewer')
-      throw new DataError('forbidden', 'Il ruolo Viewer non può fermare le run.');
+    const run = this.stopOne(ws, runId);
+    this.pushActivity(ws, {
+      clientId: run.clientId,
+      actor: this.personActor(),
+      type: 'run.cancelled',
+      summary: `${this.me().displayName} ha fermato la run di ${AGENT_CATALOG.find((a) => a.slug === run.agentSlug)?.name}`,
+      subject: { type: 'run', id: runId },
+    });
+    this.emit(wsId, 'agents', 'runs');
+  }
+
+  /** Ferma una run in coda o in corso (senza feed): stesse regole di `stopRun` del servizio. */
+  private stopOne(ws: WsState, runId: Id): Run {
+    const role = this.roleIn(ws);
+    if (role === 'viewer') throw new DataError('forbidden', 'Il ruolo Viewer non può fermare le run.');
     const run = ws.runs.find((r) => r.id === runId);
-    if (run?.status !== 'running') throw new DataError('conflict', 'La run non è più in corso.');
+    if (!run || this.hiddenRuns.has(run.id)) throw new DataError('not_found', 'Run non trovata.');
+    if (!runControl(role, run, this.assigned(ws, run.clientId), this.me().userId).canRemove)
+      throw new DataError('forbidden', 'Questo cliente non è assegnato a te.');
+    if (!isRunActive(run)) throw new DataError('conflict', 'La run non è più in corso.');
     run.status = 'cancelled';
     run.finishedAt = this.now().toISOString();
     ws.sims = ws.sims.filter((s) => s.runId !== runId);
@@ -2729,14 +2829,80 @@ export class FixtureDataSource implements DataSource {
         message: 'Fermato. Aspetto istruzioni.',
         until: null,
       });
-    this.pushActivity(ws, {
-      clientId: run.clientId,
-      actor: this.personActor(),
-      type: 'run.cancelled',
-      summary: `${this.me().displayName} ha fermato la run di ${AGENT_CATALOG.find((a) => a.slug === run.agentSlug)?.name}`,
-      subject: { type: 'run', id: runId },
-    });
-    this.emit(wsId, 'agents', 'runs');
+    return run;
+  }
+
+  /** "Ferma ed elimina" (decisione 472): le attive si fermano, poi tutte si tolgono dalla lista (restano nei dati). */
+  async removeRuns(wsId: Id, runIds: Id[]): Promise<RemoveRunsResult> {
+    await sleep(250);
+    const ws = this.ws(wsId);
+    const role = this.roleIn(ws);
+    if (role === 'viewer') throw new DataError('forbidden', VIEWER_MESSAGE);
+    const ids = [...new Set(runIds)];
+    if (ids.length > RUN_REMOVE_MAX)
+      throw new DataError('invalid', `Troppe run in una volta: al massimo ${RUN_REMOVE_MAX}.`);
+    const skipped: SkippedItem[] = [];
+    const removedRuns: Run[] = [];
+    let stopped = 0;
+    for (const id of ids) {
+      const run = ws.runs.find((r) => r.id === id);
+      if (!run || this.hiddenRuns.has(id)) {
+        skipped.push({ id, label: 'la run', reason: 'Run non trovata.' });
+        continue;
+      }
+      const label = AGENT_CATALOG.find((a) => a.slug === run.agentSlug)?.name ?? 'la run';
+      if (!runControl(role, run, this.assigned(ws, run.clientId), this.me().userId).canRemove) {
+        skipped.push({ id, label, reason: 'Il cliente non è assegnato a te.' });
+        continue;
+      }
+      if (isRunActive(run)) {
+        this.stopOne(ws, id);
+        stopped += 1;
+      }
+      this.hiddenRuns.add(id);
+      removedRuns.push(run);
+    }
+    if (removedRuns.length) {
+      const first = removedRuns[0] as Run;
+      const clients = new Set(removedRuns.map((r) => r.clientId));
+      this.pushActivity(ws, {
+        clientId: clients.size === 1 ? first.clientId : null,
+        actor: this.personActor(),
+        type: 'run.removed',
+        summary:
+          removedRuns.length === 1
+            ? `${this.me().displayName} ha tolto dalla lista la run di ${AGENT_CATALOG.find((a) => a.slug === first.agentSlug)?.name}`
+            : `${this.me().displayName} ha tolto dalla lista ${removedRuns.length} run`,
+        subject: removedRuns.length === 1 ? { type: 'run', id: first.id } : null,
+      });
+    }
+    this.emit(wsId, 'agents', 'runs', 'activity');
+    return { stopped, removed: removedRuns.length, skipped };
+  }
+
+  /** "Ferma tutto" (decisione 474): le run attive che posso fermare, anche di un solo cliente. */
+  async stopAllRuns(wsId: Id, options?: { clientId?: Id | null }): Promise<StopAllResult> {
+    await sleep(250);
+    const ws = this.ws(wsId);
+    if (this.roleIn(ws) === 'viewer')
+      throw new DataError('forbidden', 'Il ruolo Viewer non può fermare le run.');
+    const clientId = options?.clientId ?? null;
+    const views = this.runViews(ws).filter(
+      (v) => v.canStop && isRunActive(v.run) && (clientId == null || v.run.clientId === clientId),
+    );
+    for (const v of views) this.stopOne(ws, v.run.id);
+    if (views.length) {
+      const client = clientId ? ws.clients.find((c) => c.id === clientId)?.name : null;
+      this.pushActivity(ws, {
+        clientId,
+        actor: this.personActor(),
+        type: 'run.stopped_all',
+        summary: `${this.me().displayName} ha fermato tutto${client ? ` su ${client}` : ''}: ${views.length === 1 ? '1 run' : `${views.length} run`}`,
+        subject: null,
+      });
+    }
+    this.emit(wsId, 'agents', 'runs', 'activity');
+    return { stopped: views.length, skipped: [] };
   }
 
   // ------------------------------------------------------------ Chat della squadra
