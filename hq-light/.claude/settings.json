@@ -3,6 +3,9 @@
   "env": {
     "CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS": "1"
   },
+  "enabledMcpjsonServers": [
+    "hq-browser"
+  ],
   "permissions": {
     "defaultMode": "acceptEdits",
     "allow": [
@@ -16,9 +19,12 @@
       "Read(**/.env)",
       "Read(**/.env.*)",
       "Read(**/.credentials.json)",
+      "Read(./.browser/**)",
+      "Edit(./.browser/**)",
       "Edit(./.claude/**)",
       "Edit(./.git/**)",
       "Edit(./.gitignore)",
+      "Edit(./.mcp.json)",
       "Edit(./CLAUDE.md)",
       "Edit(./squadra/**)",
       "Bash(rm -rf *)",

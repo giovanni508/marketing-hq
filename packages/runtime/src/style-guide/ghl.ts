@@ -115,7 +115,7 @@ export function buildStyleGhlPrompt(
     `Operazioni di lettura ammesse con execute_operation: ${GHL_STYLE_READ_OPERATIONS.map((o) => `\`${o}\``).join(', ')}. Se una non esiste nel catalogo, usa \`search_operations\` solo per conferma e passa oltre (non provarne altre).`,
     '',
     '1. Elenca i funnel e i siti (`getFunnels`), poi le pagine dei funnel principali (`getPagesByFunnelId`, al massimo 5 funnel).',
-    "2. Elenca i template email (prima `fetch-template`; se non esiste prova le altre operazioni email dell'elenco) e prendine il testo.",
+    '2. Elenca i template email con `list-email-templates` (query `limit` al massimo 20, `offset`), poi `get-email-template` per il testo dei principali.',
     '3. Restituisci il JSON con gli esempi.',
     '',
     wrapUntrusted(

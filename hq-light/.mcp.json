@@ -1,0 +1,19 @@
+{
+  "mcpServers": {
+    "hq-browser": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@playwright/mcp@latest",
+        "--browser",
+        "msedge",
+        "--user-data-dir",
+        "./.browser/profilo",
+        "--output-dir",
+        "./.browser/screenshot",
+        "--allowed-origins",
+        "https://adsmanager.facebook.com;https://app.gohighlevel.com;https://business.facebook.com"
+      ]
+    }
+  }
+}

@@ -25,6 +25,8 @@ import {
   type Draft,
   type DriveClientStatus,
   decideDraft,
+  draftExecutionMode,
+  executionCapabilities,
   Feedback,
   folderTemplatePaths,
   HISTORY_IMPORT_LIMITS,
@@ -1206,14 +1208,8 @@ export class BackendService {
       else reason = 'Il cliente non è assegnato a te.';
     }
     const action = this.rt.manifests.get(d.agentSlug)?.manifest.actions.find((a) => a.id === d.actionId);
-    const executionMode: NonNullable<DraftView['executionMode']> =
-      d.level === 'draft' || d.level === 'read'
-        ? 'none'
-        : Array.isArray(action?.mcpOperations)
-          ? action.mcpOperations.length === 0
-            ? 'manual'
-            : 'mcp'
-          : 'simulated';
+    // chiamata del connettore o piano del browser: la esegue una run dopo l'ok; altrimenti passi a mano (decisione 477)
+    const executionMode: NonNullable<DraftView['executionMode']> = draftExecutionMode(action, d);
     let spend: DraftView['spend'] = null;
     if (d.level === 'spend' && extra.spend) {
       // anteprima coerente con il gate che deciderà all'esecuzione: tipo di spesa dall'unità dell'azione (i video
@@ -1380,8 +1376,16 @@ export class BackendService {
         );
       }
     }
+    // Esecuzione dopo l'ok (decisione 477): una bozza con la chiamata o il piano mette in coda una run, una volta
+    // sola; la prende un computer di chi approva (job manuale) e il runner la esegue con la guardia.
+    if (
+      d.status !== 'rejected' &&
+      !this.rt.simulated &&
+      (v.executionMode === 'mcp' || v.executionMode === 'browser')
+    )
+      await this.enqueueExecution(ws, d, v.executionMode);
     // Azione simulata: parte una sola volta (presa in carico atomica nel DataStore, chiave = id della bozza).
-    if (d.status !== 'rejected' && this.rt.hasHandler(d.agentSlug, d.actionId)) {
+    else if (d.status !== 'rejected' && this.rt.hasHandler(d.agentSlug, d.actionId)) {
       try {
         await this.rt.executeDraft(d.id, me);
       } catch (e) {
@@ -1397,6 +1401,30 @@ export class BackendService {
     this.emit(ws, 'drafts', 'agents', 'wall', 'activity', 'memory', 'clients');
     const fresh = (await this.store.drafts.get(draftId)) as Draft;
     return this.draftView(fresh, c, await this.draftExtra(ws));
+  }
+
+  /** Mette in coda la run che esegue la bozza approvata (RPC `enqueue_draft_execution`); un errore va nel feed. */
+  private async enqueueExecution(ws: Id, d: Draft, mode: 'mcp' | 'browser'): Promise<void> {
+    const action = this.rt.manifests.get(d.agentSlug)?.manifest.actions.find((a) => a.id === d.actionId);
+    try {
+      if (!this.store.drafts.enqueueExecution) throw new Error('esecuzione non disponibile su questo server');
+      await this.store.drafts.enqueueExecution(d.id, executionCapabilities(action, mode));
+      await this.log(
+        ws,
+        d.clientId,
+        'draft.execution_queued',
+        `Esecuzione in coda: "${d.title}". La fa il tuo computer appena è acceso, ${mode === 'browser' ? 'con il browser' : 'con il connettore'}.`,
+        { type: 'draft', id: d.id },
+      );
+    } catch (e) {
+      await this.log(
+        ws,
+        d.clientId,
+        'draft.execution_failed',
+        `Esecuzione non messa in coda per "${d.title}": ${e instanceof Error ? e.message : String(e)}`,
+        { type: 'draft', id: d.id },
+      );
+    }
   }
 
   /**

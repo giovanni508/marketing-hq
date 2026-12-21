@@ -821,36 +821,57 @@ describe('Runner: strumenti MCP dal registro dei connettori', () => {
     makeRunner(executor, { mcpReadTools: undefined, mcpTools: policies, ...extra });
   const launchTony = (runner: Runner) => launch(runner, { agentSlug: 'tony-stark', automationId: null });
 
-  it('collegamento Meta diverso dall’ad account del cliente: la run non parte', async () => {
-    const executor = new FakeExecutor(responder([GOOD], undefined, [tonyOut]));
-    const err = await launchTony(
-      tonyRunner(executor, {
-        metaConnection: { current: async () => ({ adAccountId: 'act_999', pageId: null }) },
-      }),
-    ).catch((e) => e);
-    expect(err).toBeInstanceOf(RunnerRefusal);
-    expect(err.code).toBe('meta_account_mismatch');
-    expect(executor.calls).toHaveLength(0);
-  });
+  /** Responder che legge la policy della guardia della fase di lavoro (il file sparisce a fine run). */
+  const withPolicy = (seen: Array<Record<string, unknown>>) => {
+    const base = responder([GOOD], undefined, [tonyOut]);
+    return (req: Parameters<typeof base>[0] & { actionGuard?: { policyFile: string } }, i: number) => {
+      if (req.meta.phase === 'draft' && req.actionGuard)
+        seen.push(JSON.parse(readFileSync(req.actionGuard.policyFile, 'utf8')) as Record<string, unknown>);
+      return base(req, i);
+    };
+  };
 
-  it('collegamento Meta verificato: letture Meta concesse, scritture negate', async () => {
-    const executor = new FakeExecutor(responder([GOOD], undefined, [tonyOut]));
-    const r = await launchTony(
-      tonyRunner(executor, {
-        metaConnection: { current: async () => ({ adAccountId: 'demo_001', pageId: null }) },
-      }),
+  it('cliente senza ad account agganciato: la run Meta non parte (meta_account_missing)', async () => {
+    const removed = await w.root.db.pg.query(
+      `delete from public.client_accounts where client_id = $1 and service = 'meta-ads' and kind = 'ad_account' returning *`,
+      [CLIENT],
     );
-    expect(r.outcome).toBe('delivered');
-    const call = executor.calls[0]!;
-    expect(call.allowedTools).toContain('mcp__meta-ads__meta_ads_read');
-    expect(call.allowedTools.some((t) => t.includes('meta_ads_write'))).toBe(false);
-    expect(call.disallowedTools).toEqual(expect.arrayContaining(['mcp__meta-ads__meta_ads_write']));
+    try {
+      const executor = new FakeExecutor(responder([GOOD], undefined, [tonyOut]));
+      const err = await launchTony(tonyRunner(executor)).catch((e) => e);
+      expect(err).toBeInstanceOf(RunnerRefusal);
+      expect(err.code).toBe('meta_account_missing');
+      expect(err.message).toMatch(/Rileva account/);
+      expect(executor.calls).toHaveLength(0);
+    } finally {
+      await w.root.db.pg.query(
+        `insert into public.client_accounts select * from jsonb_populate_recordset(null::public.client_accounts, $1::jsonb)`,
+        [JSON.stringify(removed.rows)],
+      );
+    }
   });
 
-  it('collegamento Meta non verificabile: niente strumenti Meta nella run', async () => {
+  it('connettore Meta ufficiale: letture solo sull’ad account del cliente, nessuna scrittura, mai ads_get_ad_accounts', async () => {
+    const seen: Array<Record<string, unknown>> = [];
+    const executor = new FakeExecutor(withPolicy(seen) as never);
+    const r = await launchTony(tonyRunner(executor));
+    expect(r.outcome).toBe('delivered');
+    const call = executor.calls.find((c) => c.meta.phase === 'draft')!;
+    expect(call.allowedTools).toContain('mcp__meta-ads__ads_get_ad_entities');
+    expect(call.allowedTools.some((t) => t.endsWith('__ads_get_ad_accounts'))).toBe(false);
+    expect(call.allowedTools.some((t) => /ads_(update|create|activate)/.test(t))).toBe(false);
+    expect(call.disallowedTools).toEqual(
+      expect.arrayContaining(['mcp__meta-ads__ads_update_entity', 'mcp__meta-ads__ads_activate_entity']),
+    );
+    // la guardia porta l'ad account del cliente: ogni lettura Meta deve indicarlo
+    expect(seen[0]?.metaScope).toMatchObject({ adAccountIds: ['demo_001'] });
+    expect(call.prompt).toContain('act_demo_001');
+  });
+
+  it('il vecchio connettore di Higgsfield (meta_ads_*) non entra mai nelle run', async () => {
     const executor = new FakeExecutor(responder([GOOD], undefined, [tonyOut]));
     await launchTony(tonyRunner(executor));
-    expect(executor.calls[0]!.allowedTools.some((t) => t.includes('meta_ads'))).toBe(false);
+    expect(executor.calls[0]!.allowedTools.some((t) => /__meta_ads_(read|write|tools)$/.test(t))).toBe(false);
   });
 
   // Bozza approvata eseguibile da una run: la chiamata MCP approvata è nel payload (campo "mcp").
@@ -976,7 +997,7 @@ describe('Runner: strumenti MCP dal registro dei connettori', () => {
     expect(call.actionGuard).toBeDefined();
     expect(call.allowedTools).toEqual([]);
     expect(call.disallowedTools).not.toContain('mcp__ghl__execute_operation');
-    expect(call.disallowedTools).toContain('mcp__meta-ads__meta_ads_write');
+    expect(call.disallowedTools).toContain('mcp__meta-ads__ads_update_entity');
     // contesto: la bozza approvata e i dati necessari, niente memoria, lezioni, playbook o materiali Drive
     expect(call.prompt).toContain(id);
     expect(call.prompt).toContain('reviews.reply');
@@ -1243,7 +1264,11 @@ describe('Runner: strumenti MCP dal registro dei connettori', () => {
 
 describe('Esecuzione di una scrittura Meta (senza idempotenza): esito da verificare', () => {
   const policies = mcpToolPolicies();
-  const CALL = { card: 'pages', action: 'publish', args: { message: 'Estate in palestra', link: null } };
+  // connettore Meta ufficiale (decisione 481): pausa di un annuncio sull'ad account del cliente
+  const CALL = {
+    tool: 'ads_update_entity',
+    args: { ad_account_id: 'act_demo_001', entity_id: '120210000000000001', status: 'PAUSED' },
+  };
   const metaDraft = async (payload: Record<string, unknown> = { mcp: CALL }) => {
     const d = await w.operatore.drafts.create({
       workspaceId: WS,
@@ -1280,19 +1305,18 @@ describe('Esecuzione di una scrittura Meta (senza idempotenza): esito da verific
     properties: {
       mcp: {
         type: 'object',
-        required: ['card', 'action', 'args'],
+        required: ['tool', 'args'],
         additionalProperties: false,
         properties: {
-          card: { const: 'pages' },
-          action: { const: 'publish' },
+          tool: { const: 'ads_update_entity' },
           args: {
             type: 'object',
-            required: ['message'],
+            required: ['ad_account_id', 'entity_id', 'status'],
             additionalProperties: false,
             properties: {
-              message: { type: 'string', minLength: 1 },
-              link: { type: ['string', 'null'] },
-              published: { const: false },
+              ad_account_id: { type: 'string' },
+              entity_id: { type: 'string' },
+              status: { const: 'PAUSED' },
             },
           },
         },
@@ -1305,7 +1329,12 @@ describe('Esecuzione di una scrittura Meta (senza idempotenza): esito da verific
       if (!a || slug !== 'tony-stark') return a;
       const actions = a.manifest.actions.map((x) =>
         x.id === 'pubblica-post'
-          ? { ...x, mcpTool: 'meta_ads_write', mcpOperations: ['pages.publish'], inputSchema: SCHEMA }
+          ? {
+              ...x,
+              mcpTool: 'ads_update_entity',
+              mcpOperations: ['ads_update_entity.status'],
+              inputSchema: SCHEMA,
+            }
           : x,
       );
       return { ...a, manifest: { ...a.manifest, actions } };
@@ -1340,7 +1369,12 @@ describe('Esecuzione di una scrittura Meta (senza idempotenza): esito da verific
       responder: () => ({
         text: out,
         events: [
-          { type: 'tool_use' as const, id: 'tu_m', name: 'mcp__meta-ads__meta_ads_write', input: CALL },
+          {
+            type: 'tool_use' as const,
+            id: 'tu_m',
+            name: 'mcp__meta-ads__ads_update_entity',
+            input: CALL.args,
+          },
           ...(result
             ? [
                 {
@@ -1430,7 +1464,7 @@ describe('Esecuzione di una scrittura Meta (senza idempotenza): esito da verific
         {
           rewriteInput: (_name: string, input: unknown) => ({
             ...(input as object),
-            args: { message: 'Altro testo', link: null },
+            status: 'ACTIVE',
           }),
         },
       ),
@@ -1443,12 +1477,12 @@ describe('Esecuzione di una scrittura Meta (senza idempotenza): esito da verific
   });
 
   it("schema completo dell'azione: approvazione, esecuzione e guardia rifiutano un payload non conforme dentro mcp", async () => {
-    const BAD = { mcp: { ...CALL, args: { ...CALL.args, published: true } } };
+    const BAD = { mcp: { ...CALL, args: { ...CALL.args, status: 'ACTIVE' } } };
     const id = await metaDraft(BAD);
     // approvazione: decideDraft controlla lo schema (il DB non conosce i manifest); il rifiuto passa sempre
     const err = await decideDraft({ store: w.capo, agents }, id, { status: 'approved' }).catch((e) => e);
     expect(err).toBeInstanceOf(DraftPayloadError);
-    expect(err.message).toMatch(/published/);
+    expect(err.message).toMatch(/status/);
     expect(await w.capo.drafts.get(id)).toMatchObject({ status: 'approved' }); // già approvata da metaDraft (direct decide)
     // esecuzione: anche se qualcuno l'ha approvata senza passare dal controllo, la run si ferma prima della presa in carico
     const executor = writing({ content: '{"id":"1"}' });
@@ -1529,7 +1563,7 @@ describe('Esecuzione di una scrittura Meta (senza idempotenza): esito da verific
       lockedBy: null,
       lockedUntil: null,
     } as never);
-    const edited = { mcp: { ...CALL, args: { ...CALL.args, published: true } } };
+    const edited = { mcp: { ...CALL, args: { ...CALL.args, status: 'ACTIVE' } } };
     expect(
       await decideDraft({ store: w.capo, agents }, d.id, { status: 'edited', payload: edited }).catch(
         (e) => e,

@@ -97,6 +97,11 @@ export const ActionSpec = z.object({
    * anche una pubblicazione o una spesa approvata come semplice azione).
    */
   mcpOperations: z.array(z.string().min(1)).optional(),
+  /**
+   * Chiamate di scrittura che una bozza può dichiarare (contratti 1.11, decisione 478): con più di 1 il campo `mcp` del
+   * payload può essere una lista ordinata e la guardia ammette ognuna una sola volta, nell'ordine. Default 1.
+   */
+  maxMcpCalls: z.number().int().min(1).max(50).optional(),
   /** Fase social dell'azione, se fa parte del flusso piano → produzione → pubblicazione. */
   socialStage: SocialStageEnum.optional(),
   /** Schema del payload della bozza. */

@@ -238,8 +238,9 @@ describe('hq-light: guardia sugli strumenti MCP', () => {
   it('un agente non usa connettori che non sono suoi', () => {
     expect(decisione({ tool_name: 'mcp__claude_ai_Gmail__search_threads', agent_type: 'kai' })).toBe('deny');
     expect(decisione({ tool_name: 'mcp__claude_ai_GHL__list_locations', agent_type: 'lin' })).toBe('deny');
+    // gli strumenti Meta di Higgsfield non si usano più: Meta passa dal connettore ufficiale (decisione 481)
     expect(decisione({ tool_name: 'mcp__claude_ai_Higgsfield__meta_ads_read', agent_type: 'teo' })).toBe(
-      'allow',
+      'deny',
     );
     expect(decisione({ tool_name: 'mcp__claude_ai_Higgsfield__generate_image', agent_type: 'teo' })).toBe(
       'deny',
@@ -330,7 +331,7 @@ describe('hq-light: stile e lavori già fatti (decisioni 431-438)', () => {
   it('la prepara lo stesso agente della web, con le letture GHL della web e mai scritture', () => {
     const regole = generati.get('squadra/guida-di-stile.md') ?? '';
     expect(regole).toContain('**Iris**');
-    for (const op of ['getFunnels', 'getPagesByFunnelId', 'get-email-templates'])
+    for (const op of ['getFunnels', 'getPagesByFunnelId', 'list-email-templates'])
       expect(regole).toContain(`\`${op}\``);
     expect(regole).toMatch(/mai scritture/);
     expect(regole).toMatch(/solo se il Capo l'ha chiesto/);
@@ -405,22 +406,29 @@ describe('hq-light: gli agenti eseguono dopo l’ok del Capo (decisioni 460-461)
     })
       .map(([k, v]) => `${k}: ${v}`)
       .join('\n')}\n---\n\n# Bozza\n`;
-  const ambiente = (bozze: Record<string, string>, opzioni: { clone?: boolean } = {}) => ({
+  const ambiente = (
+    bozze: Record<string, string>,
+    opzioni: { clone?: boolean; schede?: Record<string, string> } = {},
+  ) => ({
     cartella: () => '/light',
     bozze: () => Object.entries(bozze).map(([nome, testo]) => ({ nome, testo })),
     file: (p: string) => bozze[p.replace(/\\/g, '/').split('/bozze/')[1] ?? ''] ?? null,
     clone: () => opzioni.clone ?? true,
+    scheda: (_e: unknown, cliente: string) =>
+      (opzioni.schede ?? { palestra: '## Account\n- Ad account Meta: Palestra (act_123456789)\n' })[
+        cliente
+      ] ?? null,
   });
   const d = (evento: unknown, amb: unknown) =>
     decidi(evento, undefined, amb)?.hookSpecificOutput.permissionDecision ?? null;
   const meta = {
     tool_name: 'mcp__claude_ai_META__ads_update_entity',
-    tool_input: { id: '1' },
+    tool_input: { ad_account_id: 'act_123456789', entity_id: '120210000000000001', status: 'PAUSED' },
     agent_type: 'kai',
   };
 
   it('una scrittura passa da sola solo con una bozza approvata dello stesso agente che elenca lo strumento', () => {
-    const ok = ambiente({ 'b.md': bozza({ strumenti: 'meta-ads/ads_update_entity' }) });
+    const ok = ambiente({ 'b.md': bozza({ cliente: 'palestra', strumenti: 'meta-ads/ads_update_entity' }) });
     expect(d(meta, ok)).toBe('allow');
     expect(d({ ...meta, agent_type: 'dario' }, ok)).toBe('deny'); // bozza di un altro agente
     expect(d(meta, ambiente({ 'b.md': bozza({ strumenti: 'meta-ads/ads_create_ad' }) }))).toBe('deny');
@@ -603,6 +611,189 @@ describe('hq-light: eliminare bozze e fermare il lavoro, come nella web (decisio
     expect(claude).toContain('rm -- "bozze/<file>.md"');
     expect(claude).toMatch(/Ferma tutti i compagni/);
     expect(leggi('bozze/LEGGIMI.md')).toMatch(/elimina le bozze di palestra-roma/);
+  });
+});
+
+describe('hq-light: Dario, Bruno e il browser come nella web (decisioni 477-487)', () => {
+  type Esito = { hookSpecificOutput: { permissionDecision: string } } | null;
+  let decidi: (evento: unknown, dati?: unknown, ambiente?: unknown) => Esito;
+  beforeAll(async () => {
+    decidi = (await import(pathToFileURL(join(LIGHT, '.claude', 'hooks', 'guardia.mjs')).href)).decidi;
+  });
+  const bozza = (campi: Record<string, string>) =>
+    `---\n${Object.entries({
+      stato: 'approvata',
+      agente: 'Dario',
+      cliente: 'palestra',
+      approvata_da: 'Capo',
+      approvata_il: '2026-12-21 10:00',
+      eseguita_il: '',
+      ...campi,
+    })
+      .map(([k, v]) => `${k}: ${v}`)
+      .join('\n')}\n---\n\n# Bozza\n`;
+  const SCHEDA =
+    '# Scheda\n\n## Sito e account agganciati\n- Ad account Meta: Palestra Roma (act_123456789)\n';
+  const ambiente = (
+    bozze: Record<string, string>,
+    schede: Record<string, string> = { palestra: SCHEDA },
+  ) => ({
+    cartella: () => '/light',
+    bozze: () => Object.entries(bozze).map(([nome, testo]) => ({ nome, testo })),
+    file: () => null,
+    clone: () => true,
+    scheda: (_e: unknown, cliente: string) => schede[cliente] ?? null,
+  });
+  const d = (evento: unknown, amb: unknown) =>
+    decidi(evento, undefined, amb)?.hookSpecificOutput.permissionDecision ?? null;
+  const pausa = (input: Record<string, unknown>, agent_type = 'dario') => ({
+    tool_name: 'mcp__claude_ai_META__ads_update_entity',
+    tool_input: input,
+    agent_type,
+  });
+  const OK = { ad_account_id: 'act_123456789', entity_id: '120210000000000001', status: 'PAUSED' };
+  const conBozza = ambiente({ 'b.md': bozza({ strumenti: 'meta-ads/ads_update_entity' }) });
+
+  it('ads_update_entity: passa solo PAUSED, sull’ad account della scheda del cliente della bozza', () => {
+    expect(d(pausa(OK), conBozza)).toBe('allow');
+    expect(d(pausa({ ...OK, ad_account_id: 'act_999' }), conBozza)).toBe('deny');
+    expect(d(pausa({ entity_id: OK.entity_id, status: 'PAUSED' }), conBozza)).toBe('deny');
+    expect(d(pausa({ ...OK, status: 'ACTIVE' }), conBozza)).toBe('deny');
+    expect(
+      d(pausa({ ad_account_id: OK.ad_account_id, entity_id: OK.entity_id, daily_budget: 2000 }), conBozza),
+    ).toBe('deny');
+    expect(d(pausa({ ...OK, name: 'altro' }), conBozza)).toBe('deny');
+    expect(d(pausa(OK), ambiente({ 'b.md': bozza({ strumenti: 'meta-ads/ads_update_entity' }) }, {}))).toBe(
+      'deny',
+    );
+    expect(
+      d(pausa(OK), ambiente({ 'b.md': bozza({ cliente: '', strumenti: 'meta-ads/ads_update_entity' }) })),
+    ).toBe('deny');
+    expect(d(pausa(OK), ambiente({}))).toBe('deny');
+  });
+
+  it('attivare o promuovere non passa mai; ads_get_ad_accounts mai ai compagni', () => {
+    const tutto = ambiente({ 'b.md': bozza({ strumenti: 'meta-ads/ads_activate_entity' }) });
+    expect(
+      d(
+        { tool_name: 'mcp__claude_ai_META__ads_activate_entity', tool_input: OK, agent_type: 'dario' },
+        tutto,
+      ),
+    ).toBe('deny');
+    expect(d({ tool_name: 'mcp__claude_ai_META__ads_activate_entity', tool_input: OK }, tutto)).toBe('deny');
+    expect(
+      d(
+        { tool_name: 'mcp__claude_ai_META__ads_get_ad_accounts', tool_input: {}, agent_type: 'dario' },
+        tutto,
+      ),
+    ).toBe('deny');
+  });
+
+  it('ads_create_campaign (Kai, campagne): solo in pausa e senza budget', () => {
+    const tony = (input: Record<string, unknown>) => ({
+      tool_name: 'mcp__claude_ai_META__ads_create_campaign',
+      tool_input: input,
+      agent_type: 'kai',
+    });
+    const amb = ambiente({ 'b.md': bozza({ agente: 'Kai', strumenti: 'meta-ads/ads_create_campaign' }) });
+    const base = {
+      ad_account_id: 'act_123456789',
+      name: '[HQ] Prova',
+      objective: 'OUTCOME_LEADS',
+      status: 'PAUSED',
+    };
+    expect(d(tony(base), amb)).toBe('allow');
+    expect(d(tony({ ...base, status: 'ACTIVE' }), amb)).toBe('deny');
+    expect(d(tony({ ...base, daily_budget: 2000 }), amb)).toBe('deny');
+  });
+
+  it('GoHighLevel: test-email-template mai; calendari solo con googleInvitationEmails false', () => {
+    const ghl = (operationId: string, params: unknown = {}) => ({
+      tool_name: 'mcp__claude_ai_GHL__execute_operation',
+      tool_input: { operationId, params },
+      agent_type: 'bruno',
+    });
+    const amb = (op: string) =>
+      ambiente({ 'b.md': bozza({ agente: 'Bruno', strumenti: `ghl/execute_operation:${op}` }) });
+    expect(d(ghl('test-email-template'), amb('test-email-template'))).toBe('deny');
+    expect(d(ghl('create-calendar', { body: { name: 'Prova' } }), amb('create-calendar'))).toBe('deny');
+    expect(
+      d(
+        ghl('create-calendar', { body: { name: 'Prova', googleInvitationEmails: false } }),
+        amb('create-calendar'),
+      ),
+    ).toBe('allow');
+  });
+
+  it('browser: solo chi lo usa nella web, solo nei suoi domini; azioni solo con la bozza browser/<dominio>', () => {
+    const b = (tool: string, input: Record<string, unknown>, agent_type?: string) => ({
+      tool_name: `mcp__hq-browser__${tool}`,
+      tool_input: input,
+      ...(agent_type ? { agent_type } : {}),
+    });
+    const vuoto = ambiente({});
+    expect(
+      d(b('browser_navigate', { url: 'https://adsmanager.facebook.com/adsmanager' }, 'dario'), vuoto),
+    ).toBe('allow');
+    expect(d(b('browser_navigate', { url: 'https://app.gohighlevel.com/' }, 'dario'), vuoto)).toBe('deny');
+    expect(d(b('browser_navigate', { url: 'http://adsmanager.facebook.com/' }, 'dario'), vuoto)).toBe('deny');
+    expect(d(b('browser_navigate', { url: 'https://app.gohighlevel.com/' }, 'bruno'), vuoto)).toBe('allow');
+    expect(d(b('browser_snapshot', {}, 'dario'), vuoto)).toBe('allow');
+    // Kai (Tony) carica le campagne in Gestione inserzioni; Nina non usa il browser nella web
+    expect(d(b('browser_navigate', { url: 'https://adsmanager.facebook.com/' }, 'kai'), vuoto)).toBe('allow');
+    expect(d(b('browser_navigate', { url: 'https://adsmanager.facebook.com/' }, 'nina'), vuoto)).toBe('deny');
+    expect(d(b('browser_evaluate', { function: '() => 1' }, 'dario'), vuoto)).toBe('deny');
+    // la madre apre e legge, non agisce
+    expect(d(b('browser_navigate', { url: 'https://business.facebook.com/' }), vuoto)).toBe('allow');
+    const clic = b('browser_click', { element: 'Pubblica', ref: 'e1' }, 'dario');
+    expect(d(clic, vuoto)).toBe('deny');
+    const piano = ambiente({ 'b.md': bozza({ strumenti: 'browser/adsmanager.facebook.com' }) });
+    expect(d(clic, piano)).toBe('allow');
+    expect(d(b('browser_click', { element: 'Pubblica', ref: 'e1' }), piano)).toBe('deny');
+    expect(d(b('browser_type', { element: 'Password', ref: 'e2', text: 'x' }, 'dario'), piano)).toBe('deny');
+    expect(
+      d(b('browser_fill_form', { fields: [{ name: 'Codice di verifica', value: '1' }] }, 'dario'), piano),
+    ).toBe('deny');
+    expect(d(b('browser_handle_dialog', { accept: true, promptText: 'x' }, 'dario'), piano)).toBe('deny');
+    // bozza di un altro dominio
+    const altro = ambiente({ 'b.md': bozza({ strumenti: 'browser/app.gohighlevel.com' }) });
+    expect(d(clic, altro)).toBe('deny');
+  });
+
+  it('.mcp.json: Playwright con profilo persistente nella light e solo i domini della squadra', () => {
+    const mcp = JSON.parse(generati.get('.mcp.json') ?? '{}');
+    const server = mcp.mcpServers?.['hq-browser'];
+    expect(server?.command).toBe('npx');
+    const args: string[] = server?.args ?? [];
+    expect(args[args.indexOf('--user-data-dir') + 1]).toBe('./.browser/profilo');
+    const origini = (args[args.indexOf('--allowed-origins') + 1] ?? '').split(';');
+    for (const o of [
+      'https://adsmanager.facebook.com',
+      'https://business.facebook.com',
+      'https://app.gohighlevel.com',
+    ])
+      expect(origini).toContain(o);
+    expect(origini.every((o) => o.startsWith('https://'))).toBe(true);
+    const settings = JSON.parse(generati.get('.claude/settings.json') ?? '{}');
+    expect(settings.enabledMcpjsonServers).toEqual(['hq-browser']);
+    expect(settings.permissions.deny).toContain('Read(./.browser/**)');
+    expect(generati.get('.gitignore')).toContain('/.browser/');
+    expect(datoLocale('.browser/profilo/Default/Cookies')).toBe(true);
+  });
+
+  it('Dario e Bruno hanno le loro skill e le regole di esecuzione nel file dell’agente', () => {
+    expect([...generati.keys()]).toContain('.claude/skills/meta-ads-operator/SKILL.md');
+    expect([...generati.keys()]).toContain('.claude/skills/ghl-builder/SKILL.md');
+    const dario = generati.get('.claude/agents/dario.md') ?? '';
+    expect(dario).toMatch(/status: PAUSED/);
+    expect(dario).toMatch(/ads_activate_entity/);
+    expect(dario).toMatch(/browser\/<dominio>/);
+    expect(dario).toContain('`adsmanager.facebook.com`');
+    const bruno = generati.get('.claude/agents/bruno.md') ?? '';
+    expect(bruno).toMatch(/googleInvitationEmails: false/);
+    expect(bruno).toMatch(/test-email-template/);
+    expect(bruno).toContain('`app.gohighlevel.com`');
+    expect(generati.get('squadra/skill.md') ?? '').toMatch(/meta-ads-operator.*Dario/);
   });
 });
 

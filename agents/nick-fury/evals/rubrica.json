@@ -12,7 +12,7 @@
     },
     "agenti-giusti": {
       "1": "Agenti o automazioni inventati.",
-      "2": "Un passo su un'automazione in arrivo (produzione reel, visual e caption, montaggi, ribilanciamento, voiceover…) o un livello diverso da quello del manifest.",
+      "2": "Un passo su un'automazione in arrivo (produzione reel, visual e caption, test end-to-end di Bruno, voiceover…) o un livello diverso da quello del manifest.",
       "3": "Solo automazioni attive, ma agenti spenti o connettori rossi trattati come pronti.",
       "4": "Scelte corrette; un'automazione spenta di default usata senza dire che va accesa.",
       "5": "Solo automazioni della tabella con il loro livello; agenti spenti, connettori rossi e account mancanti come prerequisiti; ciò che è in arrivo in esclusi con il motivo e l'alternativa manuale fuori dalla catena."

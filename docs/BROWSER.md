@@ -98,3 +98,16 @@ Fatto nel repository, con i finti: regole della guardia (`packages/core/src/guar
 7. **Snapshot e ref (decisione 336).** Il formato esatto di `browser_snapshot` e dei risultati degli altri strumenti: righe `- ruolo "nome" [ref=eN] [cursor=pointer]` dentro un blocco ```yaml, chiavi tra apici quando il nome ha `:`, nome vuoto per elementi senza etichetta, ref con frame (`f1e3`), se click/type/select restituiscono uno snapshot (altrimenti l'agente deve rifarlo prima di ogni passo: la guardia lo chiede), se un campo `type=password` ha davvero il nome «Password» nello snapshot (il tipo non è nel testo: la guardia vede solo il nome).
 8. **Sostituzione del risultato (decisione 338).** Che Claude Code onori `updatedMCPToolOutput` dell'hook `PostToolUse` per `mcp__hq-browser__*` e con quale forma (array di blocchi `text` o stringa); in caso contrario il modello vede la pagina fuori dominio per quella singola chiamata.
 9. **Schede e `filename` (decisioni 339-340).** Cosa riporta `browser_tabs` (`list`, `new`, `select`, `close`) e se include `Page URL:`; i parametri reali di `browser_take_screenshot` e `browser_snapshot` (`filename`, `ref`, `type`).
+
+## 9. Esecuzione dopo l'ok e siti Meta (decisioni 477-487)
+
+- La bozza porta la chiamata del connettore (`mcp`) oppure il piano del browser (`browser`), mai entrambi. Se l'azione dichiara il browser ma la bozza non ha il piano, si va dal connettore o si procede a mano.
+- Dopo l'ok la run parte da sola sul computer di chi ha approvato (job `execute:<bozza>`, capacità `browser`), con il suo profilo.
+- Siti delle azioni:
+  - Dario e Tony: `adsmanager.facebook.com` e `business.facebook.com`;
+  - Wanda (Instagram) e Kara (commenti): `business.facebook.com`;
+  - Bruno: `app.gohighlevel.com`.
+- Sui siti Meta un piano non clicca mai elementi che attivano o promuovono (`metaBrowserPlanIssues`).
+- Da provare dal vivo:
+  - le etichette di Gestione inserzioni e di Business Suite (sono segnate DA VERIFICARE nella skill `meta-ads-operator`);
+  - il percorso locale dei file da caricare (oggi un percorso del computer di chi approva, nessuna conversione da `drive://`).

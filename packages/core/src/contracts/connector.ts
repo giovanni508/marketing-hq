@@ -44,6 +44,12 @@ export const ConnectorSpec = z.object({
        * approvata (le spese passano dal gate di spesa, non da una run). Solo nomi certi (docs/CONNETTORI.md).
        */
       spendTools: z.array(z.string().regex(/^[A-Za-z0-9_-]+$/)).optional(),
+      /**
+       * Unità del budget nelle scritture del connettore (contratti 1.11, decisione 482): `minor` = centesimi della valuta
+       * dell'account, `major` = euro. Finché `verified` è falso la guardia nega ogni scrittura di budget via connettore
+       * (il budget si cambia con il piano del browser). Si accende solo dopo la prova dal vivo.
+       */
+      budgetUnit: z.object({ unit: z.enum(['minor', 'major']), verified: z.boolean() }).optional(),
     })
     .nullable(),
   /** Chiamata innocua usata per il test (Victor Stone). */
@@ -84,5 +90,7 @@ export interface McpToolPolicy {
   writeTools: readonly string[];
   /** Strumenti che spendono: sempre negati nelle run. */
   spendTools?: readonly string[];
+  /** Unità del budget verificata dal vivo (`ConnectorSpec.mcp.budgetUnit`): senza, nessun budget via connettore. */
+  budgetUnitVerified?: boolean;
 }
 export type McpToolPolicies = Readonly<Record<string, McpToolPolicy>>;

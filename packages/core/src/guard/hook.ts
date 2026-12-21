@@ -1,11 +1,13 @@
-import { appendFileSync, closeSync, openSync, readFileSync } from 'node:fs';
+import { appendFileSync, closeSync, existsSync, openSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { browserHostAllowed, httpsHost, isBrowserTool, stateAfterResult } from './browser-rules.ts';
 import { updateBrowserState } from './browser-state.ts';
 import {
   decideToolUse,
+  expectedWrites,
   type GuardDecision,
   type GuardLogEntry,
+  isApprovedWriteTool,
   parsePolicy,
   writeMismatch,
 } from './policy.ts';
@@ -14,9 +16,34 @@ import {
 export const GUARD_FILES = {
   policy: 'policy.json',
   log: 'guard.log',
-  /** Creato in modo esclusivo alla prima scrittura autorizzata: la seconda è negata. */
+  /**
+   * Creato in modo esclusivo alla prima scrittura autorizzata. Con più chiamate approvate (decisione 478) ogni posto ha
+   * il suo file (`write.lock`, poi `write.2.lock`, `write.3.lock`…): ognuno si prende una volta sola, nell'ordine.
+   */
   writeLock: 'write.lock',
 } as const;
+
+/** File di blocco del posto `index` (da 0) delle scritture approvate. */
+export function writeLockFile(index: number): string {
+  return index === 0 ? GUARD_FILES.writeLock : `write.${index + 1}.lock`;
+}
+
+/** Scritture approvate già prese in questa run (posti consecutivi dal primo). */
+export function writesTaken(dir: string, max: number): number {
+  let n = 0;
+  while (n < max && existsSync(join(/* turbopackIgnore: true */ dir, writeLockFile(n)))) n++;
+  return n;
+}
+
+/** Posto (da 0) preso dalla chiamata `toolUseId`, o -1. */
+function slotOf(dir: string, toolUseId: string, max: number): number {
+  for (let i = 0; i < max; i++) {
+    const f = join(/* turbopackIgnore: true */ dir, writeLockFile(i));
+    if (!existsSync(f)) return -1;
+    if (readFileSync(f, 'utf8') === toolUseId) return i;
+  }
+  return -1;
+}
 
 export type GuardHookMode = 'pre' | 'post' | 'start';
 
@@ -49,10 +76,10 @@ function log(dir: string, entry: GuardLogEntry): void {
   });
 }
 
-/** Prima scrittura autorizzata della bozza: true se questa chiamata ha creato il blocco (atomico). */
-function takeWriteLock(dir: string, toolUseId: string): boolean {
+/** Posto `index` delle scritture autorizzate: true se questa chiamata ha creato il blocco (atomico). */
+function takeWriteLock(dir: string, toolUseId: string, index = 0): boolean {
   try {
-    const fd = openSync(join(/* turbopackIgnore: true */ dir, GUARD_FILES.writeLock), 'wx', 0o600);
+    const fd = openSync(join(/* turbopackIgnore: true */ dir, writeLockFile(index)), 'wx', 0o600);
     appendFileSync(fd, toolUseId);
     closeSync(fd);
     return true;
@@ -102,8 +129,17 @@ export function handleGuardEvent(
   if (mode === 'post') {
     // PostToolUse: l'input ESEGUITO (dopo tutti gli hook, anche di altre fonti) deve essere la chiamata approvata.
     const tool = typeof event.tool_name === 'string' ? event.tool_name : '';
-    const isWrite = Boolean(policy.write?.tools.includes(tool));
-    const why = isWrite && policy.write ? writeMismatch(policy.write, event.tool_input) : null;
+    const isWrite = isApprovedWriteTool(policy, tool);
+    const writes = expectedWrites(policy);
+    let why: string | null = null;
+    if (isWrite) {
+      // l'input eseguito si confronta con la chiamata approvata del posto che questa chiamata ha preso
+      const slot = slotOf(dir, toolUseId, writes.length);
+      const expected = slot >= 0 ? writes[slot] : writes.length === 1 ? writes[0] : undefined;
+      why = expected
+        ? writeMismatch(expected, event.tool_input)
+        : 'chiamata di scrittura senza un posto autorizzato';
+    }
     // browser: l'indirizzo della pagina dopo la chiamata (un redirect fuori dominio nega le chiamate successive)
     let offsite: string | null = null;
     if (policy.browser && isBrowserTool(tool)) {
@@ -153,13 +189,20 @@ export function handleGuardEvent(
       const dec = decideToolUse(policy, event, st);
       return { state: { ...st, ...(dec.browser?.state ?? {}) }, result: dec };
     });
-  else d = decideToolUse(policy, event);
-  if (d.decision === 'allow' && d.kind === 'write' && !takeWriteLock(dir, toolUseId))
-    d = {
-      decision: 'deny',
-      kind: 'write',
-      reason: 'la bozza approvata consente una sola chiamata di scrittura, già fatta in questa run',
-    };
+  else {
+    const total = expectedWrites(policy).length;
+    const done = total > 0 ? writesTaken(dir, total) : 0;
+    d = decideToolUse(policy, event, undefined, done);
+    if (d.decision === 'allow' && d.kind === 'write' && !takeWriteLock(dir, toolUseId, done))
+      d = {
+        decision: 'deny',
+        kind: 'write',
+        reason:
+          total > 1
+            ? `la chiamata ${done + 1} di ${total} della bozza approvata è già stata presa da un'altra chiamata`
+            : 'la bozza approvata consente una sola chiamata di scrittura, già fatta in questa run',
+      };
+  }
   log(dir, {
     at: now.toISOString(),
     event: 'pre_tool_use',

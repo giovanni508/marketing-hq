@@ -30,6 +30,22 @@
  * - una lettura del registro: `allow` (niente richieste inutili);
  * - tutto il resto: nessuna decisione (vale il normale sistema dei permessi; in `bypassPermissions` passa).
  *
+ * Regole in più sulle scritture con bozza (decisioni 481-486, allineate alla web):
+ * - Meta Ads: gli strumenti di spesa del registro (`ads_activate_entity`, boost, raccomandazioni) sempre `deny`;
+ *   `ads_get_ad_accounts` mai ai compagni. Ogni scrittura con bozza porta l'ad account della scheda del cliente della
+ *   bozza (`clienti/<cliente>/scheda.md`, riga «Ad account Meta»), e nessun altro. `ads_update_entity`: un solo id,
+ *   una sola modifica, solo `status: PAUSED` (il budget via connettore resta spento finché l'unità non è verificata:
+ *   si cambia con il browser). `ads_create_campaign`: solo `status: PAUSED` e nessun campo di budget o di spesa;
+ * - GoHighLevel: `test-email-template` sempre `deny`; calendari solo con `googleInvitationEmails: false`.
+ *
+ * Browser (Playwright MCP della light, server `hq-browser`): solo i compagni che nella web hanno il browser, solo nei
+ * loro domini. Aprire pagine (https, dominio ammesso), leggerle e fare screenshot: `allow`. Cliccare, scrivere,
+ * scegliere, caricare file, rispondere ai dialoghi: solo con una bozza approvata dello stesso agente che elenca
+ * `browser/<dominio>`. Mai campi di password, codici, pagamenti o documenti (li scrive solo la persona), mai
+ * JavaScript, rete o console. La madre apre e legge le pagine dei domini della squadra (per esempio per far entrare il
+ * Capo), senza azioni. La guardia non ha memoria: con la bozza approvata il compagno agisce in tutto il dominio,
+ * quindi la bozza scrive i passi esatti e l'agente esegue solo quelli.
+ *
  * Nelle impostazioni la guardia ha `onFailure: "block"`: se non parte (niente Node, file mancante, errore, tempo
  * scaduto), la chiamata è bloccata invece di passare.
  */
@@ -65,8 +81,55 @@ export interface DatiSalvataggioDrive {
   cerca: string[];
 }
 
+/** Regole Meta Ads della light (dalle stesse costanti della web). */
+export interface DatiMeta {
+  /** Id del connettore nel registro ("meta-ads"). */
+  connettore: string;
+  /** Riga della scheda cliente con l'ad account (es. "Ad account Meta"). */
+  campoScheda: string;
+  /** Campi dell'input che indicano l'ad account (a qualsiasi profondità). */
+  campiAccount: string[];
+  /** Campi dell'id dell'oggetto in `ads_update_entity`. */
+  campiId: string[];
+  /** Campi del tipo di oggetto ammessi accanto all'id. */
+  campiTipo: string[];
+  /** Strumenti di spesa: sempre negati nella light (attivare è una decisione del Capo, a mano). */
+  spesa: string[];
+  /** Strumenti mai usati dai compagni. */
+  maiAiCompagni: string[];
+  /** Campi di budget o di spesa mai ammessi alla creazione di una campagna. */
+  campiSpesa: string[];
+}
+
+/** Regole GoHighLevel della light. */
+export interface DatiGhl {
+  /** Operazioni mai eseguite, nemmeno con bozza. */
+  mai: string[];
+  /** Operazioni che vogliono `params.body.googleInvitationEmails === false`. */
+  calendari: string[];
+}
+
+/** Browser della light: Playwright MCP locale, con profilo persistente nella cartella della light. */
+export interface DatiBrowser {
+  /** Nome del server nel `.mcp.json` della light (normalizzato). */
+  server: string;
+  /** Tipo di agente → domini ammessi (dai manifest della web). */
+  domini: Record<string, string[]>;
+  /** Strumenti per aprire pagine. */
+  apri: string[];
+  /** Strumenti di sola lettura o attesa. */
+  leggi: string[];
+  /** Strumenti con effetti: solo con bozza approvata `browser/<dominio>`. */
+  agisci: string[];
+  /** Campi sensibili (sorgente della regex della web). */
+  sensibili: string;
+}
+
 export interface DatiGuardia {
   connettori: DatiConnettore[];
+  meta: DatiMeta;
+  ghl: DatiGhl;
+  browser: DatiBrowser;
   /** Chiave: nome del tipo di agente (es. "kai"). */
   agenti: Record<string, DatiAgente>;
   /** Operazioni GHL di sola lettura ammesse con `execute_operation`. */
@@ -165,6 +228,15 @@ export const AMBIENTE = {
   clone(evento) {
     return existsSync(join(cartella(evento), '.git'));
   },
+  /** La scheda del cliente (clienti/<cliente>/scheda.md), o null. */
+  scheda(evento, cliente) {
+    if (!/^[a-z0-9][a-z0-9_-]{0,80}$/i.test(String(cliente))) return null;
+    try {
+      return readFileSync(join(cartella(evento), 'clienti', cliente, 'scheda.md'), 'utf8');
+    } catch {
+      return null;
+    }
+  },
 };
 
 /** Campi dell'intestazione di una bozza (tra le due righe ---). */
@@ -179,7 +251,10 @@ export function campiBozza(testo) {
   return out;
 }
 
-/** La bozza approvata e non ancora eseguita di questo agente che elenca questo strumento (null se non c'è). */
+/**
+ * La bozza approvata e non ancora eseguita di questo agente che elenca questo strumento (null se non c'è):
+ * { nome, campi }.
+ */
 export function bozzaApprovata(agente, validi, strumento, input, evento, ambiente) {
   for (const b of ambiente.bozze(evento)) {
     const f = campiBozza(b.testo);
@@ -189,7 +264,7 @@ export function bozzaApprovata(agente, validi, strumento, input, evento, ambient
       const m = /^([a-z0-9-]+)\/([^:\s]+)(?::(\S+))?$/i.exec(voce.trim());
       if (!m || m[2] !== strumento || !validi.some((c) => c.id === m[1])) continue;
       if (m[1] === 'ghl' && strumento === 'execute_operation' && (!m[3] || input?.operationId !== m[3])) continue;
-      return b.nome;
+      return { nome: b.nome, campi: f };
     }
   }
   return null;
@@ -252,6 +327,147 @@ function eliminaBozze(evento, comando, ambiente) {
   return esito('allow', 'HQ Light: eliminazione di bozze chiesta dal Capo (i file su Drive restano).');
 }
 
+const oggetto = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : null);
+
+/** Valori dei campi indicati, a qualsiasi profondità dell'input. */
+function valoriCampi(input, campi, out = [], profondita = 0) {
+  if (profondita > 8 || input === null || typeof input !== 'object') return out;
+  for (const [k, v] of Object.entries(input)) {
+    if (campi.includes(k)) out.push(v);
+    if (v && typeof v === 'object') valoriCampi(v, campi, out, profondita + 1);
+  }
+  return out;
+}
+
+const normAct = (s) => String(s).trim().toLowerCase().replace(/^act_/, '');
+
+/** Ad account (act_…) scritti nella riga della scheda cliente, normalizzati. */
+export function accountScheda(testo, campo) {
+  const out = [];
+  for (const riga of String(testo ?? '').split(/\r?\n/)) {
+    const m = /^\s*[-*]\s*([^:]+):(.*)$/.exec(riga);
+    if (!m || m[1].trim().toLowerCase() !== String(campo).toLowerCase()) continue;
+    for (const a of m[2].matchAll(/act_[A-Za-z0-9_]+/g)) out.push(normAct(a[0]));
+  }
+  return out;
+}
+
+/** Scrittura Meta con bozza approvata: il motivo del rifiuto, o null se va bene. */
+function controlloMeta(strumento, input, bozza, evento, dati, ambiente) {
+  const m = dati.meta;
+  const i = oggetto(input) ?? {};
+  const cliente = String(bozza.campi.cliente ?? '').trim();
+  if (!cliente) return 'la bozza non indica il cliente (cliente:), quindi non si sa quale ad account usare';
+  const ammessi = accountScheda(ambiente.scheda(evento, cliente), m.campoScheda);
+  if (ammessi.length === 0)
+    return 'nella scheda di ' + cliente + ' manca l\'ad account Meta (riga «' + m.campoScheda + '», act_…)';
+  const valori = valoriCampi(i, m.campiAccount);
+  if (valori.length === 0) return 'manca l\'ad account nella chiamata (ad_account_id = act_…)';
+  for (const v of valori)
+    if (typeof v !== 'string' || !ammessi.includes(normAct(v)))
+      return 'l\'ad account ' + String(v) + ' non è quello della scheda di ' + cliente;
+  if (valoriCampi(i, m.campiSpesa).length > 0)
+    return 'niente budget o spesa via connettore: l\'unità non è verificata. Il budget si cambia con il browser (campo in euro)';
+  for (const st of valoriCampi(i, ['status', 'configured_status']))
+    if (st !== 'PAUSED') return 'via connettore si crea o si mette solo in pausa (status: PAUSED): attivare è del Capo';
+  if (strumento === 'ads_update_entity') {
+    const chiavi = Object.keys(i);
+    const id = chiavi.filter((k) => m.campiId.includes(k));
+    const resto = chiavi.filter((k) => !m.campiAccount.includes(k) && !m.campiId.includes(k) && !m.campiTipo.includes(k));
+    if (id.length !== 1) return 'ads_update_entity: serve l\'id di un solo oggetto';
+    if (resto.length !== 1 || resto[0] !== 'status' || i.status !== 'PAUSED')
+      return 'ads_update_entity: solo status PAUSED, nient\'altro (il budget si cambia con il browser)';
+  }
+  if (strumento === 'ads_create_campaign' && i.status !== 'PAUSED')
+    return 'la campagna nasce solo in pausa (status: PAUSED)';
+  return null;
+}
+
+/** Scrittura GoHighLevel con bozza approvata: il motivo del rifiuto, o null. */
+function controlloGhl(input, dati) {
+  const i = oggetto(input) ?? {};
+  if (dati.ghl.calendari.includes(i.operationId)) {
+    const body = oggetto(oggetto(i.params)?.body);
+    if (!body || body.googleInvitationEmails !== false)
+      return i.operationId + ': serve googleInvitationEmails: false nel body (niente inviti Google ai clienti)';
+  }
+  return null;
+}
+
+function hostDi(url) {
+  try {
+    const u = new URL(String(url));
+    if (u.protocol !== 'https:' || u.username || u.password) return null;
+    return u.hostname.toLowerCase().replace(/\.$/, '');
+  } catch {
+    return null;
+  }
+}
+
+const hostAmmesso = (host, domini) =>
+  domini.some((d) => (d.startsWith('*.') ? host.endsWith(d.slice(1)) && host.length > d.length - 1 : host === d));
+
+/** Etichette dei campi toccati da una chiamata del browser (per i campi sensibili). */
+function etichette(input) {
+  const out = [];
+  if (typeof input.element === 'string') out.push(input.element);
+  if (typeof input.name === 'string') out.push(input.name);
+  if (Array.isArray(input.fields))
+    for (const f of input.fields) if (f && typeof f.name === 'string') out.push(f.name);
+  return out;
+}
+
+/** Browser della light (Playwright MCP, profilo persistente): domini dei manifest, azioni solo con bozza. */
+function browser(evento, strumento, dati, ambiente) {
+  const b = dati.browser;
+  const tipo = typeof evento.agent_type === 'string' && evento.agent_type ? norm(evento.agent_type) : '';
+  const agente = tipo ? dati.agenti[tipo] : undefined;
+  const domini = tipo ? (b.domini[tipo] ?? []) : [...new Set(Object.values(b.domini).flat())];
+  const input = oggetto(evento.tool_input) ?? {};
+  if (domini.length === 0)
+    return esito('deny', 'HQ Light: ' + (agente?.eroe ?? 'questo agente') + ' non usa il browser. Chiedi alla Regia.');
+  if (b.apri.includes(strumento)) {
+    if (strumento === 'browser_navigate') {
+      const host = hostDi(input.url);
+      if (!host || !hostAmmesso(host, domini))
+        return esito('deny', 'HQ Light: nel browser solo pagine https di ' + domini.join(', ') + '.');
+    }
+    return esito('allow', 'HQ Light: pagina di un dominio ammesso.');
+  }
+  if (b.leggi.includes(strumento)) return esito('allow', 'HQ Light: lettura della pagina.');
+  if (!b.agisci.includes(strumento))
+    return esito('deny', 'HQ Light: ' + strumento + ' non si usa (niente JavaScript, rete, console o installazioni).');
+  if (!agente)
+    return esito(
+      'deny',
+      'HQ Light: la Regia nel browser apre e legge soltanto. Le azioni le fa l\'agente della bozza approvata.',
+    );
+  const sensibile = new RegExp(b.sensibili, 'i');
+  const file = Array.isArray(input.paths) ? input.paths.map(String) : [];
+  if (etichette(input).some((t) => sensibile.test(t)) || file.some((p) => sensibile.test(p)))
+    return esito(
+      'deny',
+      'HQ Light: password, codici, pagamenti e documenti li scrive solo la persona, nella finestra del browser. Fermati e chiedi al Capo di farlo.',
+    );
+  if (strumento === 'browser_handle_dialog' && (input.accept !== true || input.promptText !== undefined))
+    return esito('deny', 'HQ Light: nei dialoghi si accetta soltanto, senza testo.');
+  for (const host of domini) {
+    if (host.startsWith('*.')) continue;
+    const bozza = bozzaApprovata(agente, [{ id: 'browser' }], host, input, evento, ambiente);
+    if (bozza)
+      return esito(
+        'allow',
+        'HQ Light: passo del piano della bozza approvata (bozze/' + bozza.nome + '). Esegui solo i passi scritti lì, nell\'ordine.',
+      );
+  }
+  return esito(
+    'deny',
+    'HQ Light: bloccata. Nel browser clicchi, scrivi o carichi file solo con una tua bozza approvata dal Capo che elenca browser/<dominio> in strumenti (' +
+      domini.join(', ') +
+      ').',
+  );
+}
+
 /** Terminale: l'aggiornamento (in un clone) e l'eliminazione di bozze, solo per la madre. */
 function terminale(evento, dati, ambiente) {
   if (typeof evento.agent_type === 'string' && evento.agent_type)
@@ -279,6 +495,7 @@ export function decidi(evento, dati = DATI, ambiente = AMBIENTE) {
   const parti = tool.split('__');
   const server = parti[1] ?? '';
   const strumento = parti.slice(2).join('__');
+  if (dati.browser && norm(server) === dati.browser.server) return browser(evento, strumento, dati, ambiente);
   const connettori = connettoriDi(server, strumento, dati);
   if (salvataggioDrive(connettori, strumento, evento.tool_input, dati))
     return esito(
@@ -302,17 +519,34 @@ export function decidi(evento, dati = DATI, ambiente = AMBIENTE) {
             : ' Chiedi alla Regia di passare il compito a chi ce l\'ha.'),
       );
   }
+  const meta = Boolean(dati.meta) && validi.some((c) => c.id === dati.meta.connettore);
+  if (meta && dati.meta.spesa.includes(strumento))
+    return esito(
+      'deny',
+      'HQ Light: ' + strumento + ' è una spesa (attiva o promuove): non si esegue mai da qui. Lo fa il Capo in Gestione inserzioni.',
+    );
+  if (meta && agente && dati.meta.maiAiCompagni.includes(strumento))
+    return esito('deny', 'HQ Light: ' + strumento + ' non serve: usa l\'ad account scritto nella scheda del cliente.');
   const ghl = validi.some((c) => c.id === 'ghl') && strumento === 'execute_operation';
+  if (ghl && dati.ghl && dati.ghl.mai.includes(evento.tool_input?.operationId))
+    return esito('deny', 'HQ Light: ' + evento.tool_input.operationId + ' non si usa mai (manda email vere).');
   const scrittura = ghl
     ? !letturaGhl(evento.tool_input, dati)
     : validi.some((c) => c.scritture.includes(strumento)) || SCRIVE.test(strumento) || SCRIVE.test(strumento.toLowerCase());
   if (scrittura && agente) {
     const bozza = bozzaApprovata(agente, validi, strumento, evento.tool_input, evento, ambiente);
-    if (bozza)
+    if (bozza) {
+      const motivo = meta
+        ? controlloMeta(strumento, evento.tool_input, bozza, evento, dati, ambiente)
+        : ghl
+          ? controlloGhl(evento.tool_input, dati)
+          : null;
+      if (motivo) return esito('deny', 'HQ Light: bloccata. ' + motivo + '. La bozza resta da eseguire: dillo alla Regia.');
       return esito(
         'allow',
-        'HQ Light: esecuzione della bozza approvata dal Capo (bozze/' + bozza + '). Esegui solo quello che c\'è scritto.',
+        'HQ Light: esecuzione della bozza approvata dal Capo (bozze/' + bozza.nome + '). Esegui solo quello che c\'è scritto.',
       );
+    }
   }
   if (scrittura)
     return esito(

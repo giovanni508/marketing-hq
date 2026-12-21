@@ -29,8 +29,13 @@ export function browserPayloadIssues(
   payload: JsonValue,
 ): string[] {
   const has = asObj(payload)?.browser !== undefined;
+  // una bozza eseguibile porta la chiamata del connettore oppure il piano del browser, mai entrambi (decisione 477)
+  if (has && asObj(payload)?.mcp !== undefined)
+    return ['la bozza porta sia la chiamata mcp sia il piano del browser: scegline uno'];
   if (!action.browser)
     return has ? [`l'azione "${action.id}" non è eseguibile nel browser: niente payload.browser`] : [];
+  // senza piano la bozza va dal connettore (mcp) o resta manuale guidata: il browser è una delle vie (decisione 484)
+  if (!has) return [];
   const parsed = parseBrowserPlan(payload);
   if ('issues' in parsed) return parsed.issues;
   const { domain } = parsed.plan;
@@ -91,6 +96,9 @@ export function browserRuleFor(i: BrowserRuleInput): BrowserRuleResult {
     'Playwright MCP e un browser (Edge o Chrome) non sono disponibili su questo computer';
   if (i.approved) {
     if (!i.approvedAction?.browser) return { rule: null, wanted: false };
+    // la modalità la sceglie il payload: con la chiamata `mcp` e senza piano si va sul connettore
+    const p = asObj(i.approved.payload);
+    if (p?.browser === undefined && p?.mcp !== undefined) return { rule: null, wanted: false };
     if (!i.support?.available) return { rule: null, wanted: true, unavailable: missing };
     const parsed = parseBrowserPlan(i.approved.payload);
     if ('issues' in parsed) return { rule: null, wanted: true, unavailable: parsed.issues.join('; ') };

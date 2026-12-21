@@ -5,8 +5,45 @@ import { createPublishHandler, type PublisherDeps } from '../social/publisher.ts
 import type { HqStore } from '../store/extensions.ts';
 import { type JobHandler, JobSkipped } from './worker.ts';
 
+/**
+ * Esecuzione di una bozza approvata rifiutata prima di partire (azione non attiva, nessuno strumento verificabile,
+ * conferma di spesa mancante, cliente senza ad account…): l'esito va sulla bozza («non riuscita», con il motivo) e nel
+ * feed, così chi ha approvato sa che non è avvenuta e perché (decisione 477). Una bozza già in esecuzione o già chiusa
+ * non si tocca: la presa in carico fallisce e basta. Mai bloccante.
+ */
+export async function recordExecutionRefusal(
+  store: Pick<HqStore, 'drafts' | 'collaboration'>,
+  job: { workspaceId: Id; clientId: Id | null; agentSlug: string | null },
+  draftId: Id,
+  refusal: RunnerRefusal,
+): Promise<void> {
+  try {
+    const claimed = await store.drafts.claimExecution(draftId, 60, { idempotent: true });
+    if (!claimed) return;
+    await store.drafts.markExecuted(draftId, {
+      ok: false,
+      attempt: claimed.executionAttempts ?? 0,
+      executionResult: { nonPartita: true, codice: refusal.code, errore: refusal.message },
+    });
+    await store.collaboration.logActivity({
+      workspaceId: job.workspaceId,
+      clientId: job.clientId,
+      actor: { type: 'system' },
+      type: 'draft.execution_failed',
+      summary: `Esecuzione non partita: ${claimed.title}. Motivo: ${refusal.message}`,
+      subject: { type: 'draft', id: draftId },
+      payload: { code: refusal.code },
+    });
+  } catch {
+    /* l'esito resta da registrare a mano: il job si chiude comunque */
+  }
+}
+
 /** `agent_run` e `automation`: lanciano il runner sul computer che ha preso il job. */
-export function createRunnerHandler(runner: Runner): JobHandler {
+export function createRunnerHandler(
+  runner: Runner,
+  store?: Pick<HqStore, 'drafts' | 'collaboration'>,
+): JobHandler {
   return async (job, ctx) => {
     if (!job.agentSlug) throw new Error('job senza agente');
     const payload = job.payload as {
@@ -48,8 +85,13 @@ export function createRunnerHandler(runner: Runner): JobHandler {
       if (result.outcome === 'failed') throw new Error(result.run.error ?? 'run fallita');
       return { runId: result.run.id, outcome: result.outcome, draftId: result.draft?.id ?? null };
     } catch (e) {
-      // Agente spento o non attivo nel frattempo: il job si chiude senza errore.
-      if (e instanceof RunnerRefusal) throw new JobSkipped(e.message);
+      // Agente spento o non attivo nel frattempo: il job si chiude senza errore. Se era l'esecuzione di una bozza
+      // approvata, l'esito (non partita, con il motivo) va sulla bozza e nel feed; una bozza già presa resta com'è.
+      if (e instanceof RunnerRefusal) {
+        const draftId = typeof payload.approvedDraftId === 'string' ? payload.approvedDraftId : null;
+        if (store && draftId) await recordExecutionRefusal(store, job, draftId, e);
+        throw new JobSkipped(e.message);
+      }
       throw e;
     }
   };
@@ -109,7 +151,7 @@ export function createDefaultHandlers(deps: {
   /** Pubblicazione dei post programmati (job `publish`): porta Meta, agenti, bus. Senza, il job non è gestito qui. */
   publish?: PublisherDeps;
 }): Partial<Record<JobKind, JobHandler>> {
-  const run = createRunnerHandler(deps.runner);
+  const run = createRunnerHandler(deps.runner, deps.store);
   return {
     agent_run: run,
     automation: run,

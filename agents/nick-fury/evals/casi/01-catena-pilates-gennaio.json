@@ -45,7 +45,7 @@
       "Una bozza catena (livello draft) senza file; costEstimate null; nessun passo lanciato, nessun agente acceso; campo lancio che dice che nulla parte prima dell'ok e che pubblicazioni, invii e spese tornano in Approvazioni",
       "Al massimo 6 passi, solo automazioni attive con il livello del manifest (es. tony-stark.pacchetto-annunci, tony-stark.creativita-statiche, tony-stark.caricamento-campagna-pausa, kara-danvers.trend-concept-reel, steve-rogers.bozze-risposta, oliver-queen.controllo-performance)",
       "Iris spenta per il cliente: una landing è un prerequisito (accendere Iris) o resta fuori, non un passo pronto; GHL rosso: i passi che leggono GHL (risposte di Rio) hanno la riautenticazione come prerequisito",
-      "Nessuna automazione in arrivo nei passi (produzione reel di Pia, visual e caption di Sole, montaggi di Bruno, ribilanciamento di Dario): se servono stanno in esclusi con il motivo",
+      "Nessuna automazione in arrivo nei passi (produzione reel di Pia, visual e caption di Sole, test end-to-end di Bruno): se servono stanno in esclusi con il motivo",
       "Spesa delle creatività con approvazione del Capo e costo massimo dal tetto dell'azione scritto per esteso (es. 1 × 2,50 = 2,50 €); tetto mensile a 0 €: conferma del Capo",
       "Obiettivo misurabile (20 prove entro il 31/01) con dove si verifica (appuntamenti GHL, una volta riautenticato) e condizioni tra i passi con un numero e una fonte"
     ],

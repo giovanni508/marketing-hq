@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import { mcpToolPolicies } from '@hq/connectors';
 import type { ExecFn } from '@hq/connectors/node';
 import { mcpServerNamesFromCli } from '@hq/connectors/node';
@@ -16,6 +17,7 @@ import {
   type DictationRepository,
   type DriveClient,
   type EventBus,
+  fsSkillSource,
   InMemoryEventBus,
   type JobHandler,
   type JobKind,
@@ -60,6 +62,8 @@ export interface LocalRuntimeOptions {
   /** Porta Meta per la pubblicazione dei post programmati (job `publish`). Senza, il job non è gestito. */
   metaAds?: MetaAdsPort;
   cwd?: string;
+  /** Cartella delle skill di progetto (`.claude/skills`): il runner ne mette il testo nel prompt (decisione 479). */
+  skillsDir?: string;
   usdToEur?: number;
   now?: () => Date;
   /** Funzione che esegue i comandi del CLI (`claude --version`, `claude mcp list`); nei test una finta. */
@@ -203,6 +207,7 @@ export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
     ...(options.metaConnection ? { metaConnection: options.metaConnection } : {}),
     ...(options.excludeConnectors ? { excludeConnectors: options.excludeConnectors } : {}),
     ...(options.cwd ? { cwd: options.cwd } : {}),
+    skills: fsSkillSource(options.skillsDir ?? join(options.cwd ?? process.cwd(), '.claude', 'skills')),
     ...(options.usdToEur !== undefined ? { usdToEur: options.usdToEur } : {}),
     ...(options.now ? { now: options.now } : {}),
   });

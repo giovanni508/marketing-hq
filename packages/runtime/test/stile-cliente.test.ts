@@ -86,7 +86,7 @@ describe('GHL in sola lettura: strumenti e guardia', () => {
         params: { query: { funnelId: 'f1' } },
       }).decision,
     ).toBe('allow');
-    expect(call(EXEC, { operationId: 'fetch-template', locationId: LOC }).decision).toBe('allow');
+    expect(call(EXEC, { operationId: 'list-email-templates', locationId: LOC }).decision).toBe('allow');
   });
 
   it('scritture, altre operazioni, altre Location, body, Bash e file no', () => {

@@ -26,7 +26,9 @@ Due o tre righe, con i dati che contano.
 Per un'azione esterna: strumento, account, parametri esatti, nell'ordine in cui li userai. Una bozza approvata vale
 solo per questa azione. Gli stessi strumenti vanno nel campo `strumenti:` in alto, come `connettore/strumento`
 separati da virgole (es. `meta-ads/ads_update_entity`; per GoHighLevel `ghl/execute_operation:<operationId>`).
-Quello che nessun connettore sa fare: scrivi i passi manuali per il Capo.
+Per il browser: `browser/<dominio>` (es. `browser/adsmanager.facebook.com`) e qui i passi numerati, ognuno con
+la pagina, l'etichetta esatta del campo o del pulsante e il valore.
+Quello che né i connettori né il tuo browser sanno fare: scrivi i passi manuali per il Capo.
 Per una bozza solo da leggere: "nessuna azione esterna" e `strumenti:` vuoto.
 
 ## Fonti

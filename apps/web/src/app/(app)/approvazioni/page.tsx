@@ -892,11 +892,23 @@ function Detail({
               ) : null}
             </>
           )}
+          {(d.status === 'approved' || d.status === 'edited') &&
+          (v.executionMode === 'mcp' || v.executionMode === 'browser') ? (
+            <p className="mt-3 rounded-ink border border-line bg-cave-deep p-3 text-xs text-text-dim">
+              Approvata. La esegue da sola il computer di chi l&rsquo;ha approvata, appena è acceso,{' '}
+              {v.executionMode === 'browser' ? 'con il browser' : 'con il connettore'}. L&rsquo;esito arriva
+              qui e nel feed.
+            </p>
+          ) : null}
           {(d.status === 'executed' || d.status === 'failed') && v.executionMode !== 'manual' ? (
             <p className="mt-3 rounded-ink border border-line bg-cave-deep p-3 text-xs text-text-dim">
-              {d.status === 'executed'
-                ? `Azione eseguita (simulata)${d.executedAt ? ` il ${dateTime(d.executedAt)}` : ''}: una sola volta, con l'id della bozza come chiave di idempotenza.`
-                : 'L\u2019esecuzione simulata non è riuscita: si può ritentare (al massimo 3 tentativi in tutto).'}
+              {v.executionMode === 'mcp' || v.executionMode === 'browser'
+                ? d.status === 'executed'
+                  ? `Azione eseguita${d.executedAt ? ` il ${dateTime(d.executedAt)}` : ''}, una volta sola.`
+                  : 'L\u2019esecuzione non è riuscita. Il motivo è nel feed.'
+                : d.status === 'executed'
+                  ? `Azione eseguita (simulata)${d.executedAt ? ` il ${dateTime(d.executedAt)}` : ''}: una sola volta, con l'id della bozza come chiave di idempotenza.`
+                  : 'L\u2019esecuzione simulata non è riuscita: si può ritentare (al massimo 3 tentativi in tutto).'}
             </p>
           ) : null}
           {d.diff && d.status === 'edited' ? (

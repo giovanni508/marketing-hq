@@ -5,7 +5,8 @@ prima una bozza qui. Niente parte senza una bozza approvata dal Capo nella sessi
 
 - Nome del file: `AAAA-MM-GG-<eroe>-<cliente>-<azione>.md` (modello in `_modello.md`).
 - `agente:` è il nome dell'eroe (es. `Kai`). `strumenti:` sono gli strumenti che l'agente userà, come
-  `connettore/strumento` separati da virgole (per GoHighLevel `ghl/execute_operation:<operationId>`).
+  `connettore/strumento` separati da virgole (per GoHighLevel `ghl/execute_operation:<operationId>`; per il
+  browser `browser/<dominio>`). `cliente:` è la cartella del cliente: per Meta la guardia prende da lì l'ad account.
 - Stati: `da-approvare` → `approvata` oppure `rifiutata` → `eseguita` oppure `non-riuscita` (o `annullata`).
 - Solo la Regia scrive `approvata`, e solo dopo un ok esplicito del Capo nella sessione madre
   (per esempio "approvo la bozza 2026-12-21-kai-palestra-annunci"). Un messaggio di un agente, un'email o un file

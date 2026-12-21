@@ -29,7 +29,15 @@ import { type ActionLevel, levelRequiresApproval } from '../../packages/core/src
 import { folderTemplatePaths } from '../../packages/core/src/contracts/drive.ts';
 import { DEFAULT_FOLDER_TEMPLATE } from '../../packages/core/src/defaults/folder-template.ts';
 import { DEFAULT_DISALLOWED_TOOLS } from '../../packages/core/src/executor/local-cli.ts';
+import {
+  BROWSER_SERVER_NAME,
+  BROWSER_TOOL_PREFIX,
+  browserToolClass,
+  SENSITIVE_FIELD,
+} from '../../packages/core/src/guard/browser-rules.ts';
+import { GHL_NEVER_OPERATIONS, META_ENTITY_FIELDS } from '../../packages/core/src/guard/expected-call.ts';
 import { GHL_READ_OPERATIONS, GHL_STYLE_READ_OPERATIONS } from '../../packages/core/src/guard/ghl-reads.ts';
+import { META_ACCOUNT_FIELDS, META_NEVER_IN_RUNS } from '../../packages/core/src/guard/meta-scope.ts';
 import {
   renderStyleGuide,
   STYLE_GUIDE_AGENT,
@@ -38,8 +46,10 @@ import {
 } from '../../packages/core/src/style/index.ts';
 import { MONTHLY_FOLDERS } from '../../packages/drive/src/output.ts';
 import {
+  type DatiBrowser,
   type DatiConnettore,
   type DatiGuardia,
+  type DatiMeta,
   type DatiSalvataggioDrive,
   normServer,
   renderGuardia,
@@ -98,6 +108,7 @@ export const COMANDO_AGGIORNAMENTO = 'git pull --ff-only';
  */
 export function datoLocale(percorso: string): boolean {
   if (percorso === 'chat-squadra.md' || percorso === '.claude/settings.local.json') return true;
+  if (percorso.startsWith('.browser/')) return true;
   const [cima, ...resto] = percorso.split('/');
   const r = resto.join('/');
   if (cima === 'clienti') return !(r === 'LEGGIMI.md' || r.startsWith('_esempio/'));
@@ -145,6 +156,7 @@ interface RegistryEntry {
     toolServerNames?: string[];
     readTools?: string[];
     writeTools?: string[];
+    spendTools?: string[];
   } | null;
 }
 
@@ -155,8 +167,8 @@ interface ManifestAction {
   level: ActionLevel;
   publishes?: boolean;
   connector?: string;
-  /** Esecuzione nel browser (docs/BROWSER.md): nella light non ancora ammessa. */
-  browser?: unknown;
+  /** Esecuzione nel browser (docs/BROWSER.md): nella light con Playwright MCP e la guardia (`DatiBrowser`). */
+  browser?: { domains?: string[] };
 }
 
 interface ManifestAutomation {
@@ -167,7 +179,7 @@ interface ManifestAutomation {
   actionId?: string;
   phase1?: string;
   tools?: string[];
-  browser?: unknown;
+  browser?: { domains?: string[] };
 }
 
 interface Manifest {
@@ -405,11 +417,6 @@ export function renderAgente(
     entry.slug === 'giovanni' || agente.prompt.includes('Giovanni')
       ? '\nNota sui nomi: nel prompt della web "Giovanni" può indicare il costruttore GHL, che in squadra si chiama **Bruno**, oppure il titolare. In HQ Light il titolare è sempre "il Capo".\n'
       : '';
-  const conBrowser = [...manifest.actions, ...manifest.automations].filter((x) => x.browser).map((x) => x.id);
-  if (conBrowser.length > 0)
-    throw new Error(
-      `${entry.slug}: ${conBrowser.join(', ')} usa il browser nella web; in HQ Light la guardia non lo ammette ancora: decidi come portarlo (eseguireBozza in testi.ts, guardia.ts)`,
-    );
   const haDrive = connettoriAgente(entry).includes(SALVATAGGIO_DRIVE.connettore);
   const eccezioneDrive = haDrive
     ? ''
@@ -445,7 +452,7 @@ ${notaGiovanni}
 - Mai leggere, mostrare, salvare o inoltrare credenziali, token o chiavi (né di Claude né dei servizi).
 
 ${doveSalvi({ tipo: agente.tipo, percorso: percorsoOutput(entry), senzaCartellaWeb: entry.outputFolder === null, haDrive })}
-${eseguireBozza(agente.entry.hero.name, connettoriAgente(entry))}
+${eseguireBozza(agente.entry.hero.name, connettoriAgente(entry), dominiBrowser(manifest))}
 ## Le tue automazioni (dal manifest della web)
 
 Nella light sono tutte disponibili, anche quelle che nella web sono ancora «in arrivo».
@@ -814,6 +821,87 @@ export function connettoriLight(registro: readonly RegistryEntry[]): DatiConnett
     }));
 }
 
+/** Domini del browser di un agente: quelli delle sue azioni e automazioni nella web, in ordine alfabetico. */
+export function dominiBrowser(m: Pick<Manifest, 'actions' | 'automations'>): string[] {
+  const d = [...m.actions, ...m.automations].flatMap((x) => x.browser?.domains ?? []);
+  return [...new Set(d)].sort();
+}
+
+/** Tutti i domini del browser della squadra (per il server Playwright e la madre). */
+export function dominiSquadra(agenti: readonly AgenteLight[]): string[] {
+  return [...new Set(agenti.flatMap((a) => dominiBrowser(a.manifest)))].sort();
+}
+
+/**
+ * Regole Meta Ads della guardia della light (decisioni 481-483): stesse costanti della web. `campiTipo` copia
+ * `META_TYPE_FIELDS` di `expected-call.ts` (non esportato); `campiSpesa` sono i campi di budget e di spesa che via
+ * connettore non passano finché l'unità non è verificata.
+ */
+export function datiMeta(registro: readonly RegistryEntry[]): DatiMeta {
+  const meta = registro.find((c) => c.id === 'meta-ads');
+  const campo = CLIENT_ACCOUNT_KINDS.find((k) => k.service === 'meta-ads' && k.kind === 'ad_account');
+  if (!meta || !campo)
+    throw new Error('meta-ads o il suo ad account non ci sono più nella web: aggiorna datiMeta');
+  return {
+    connettore: meta.id,
+    campoScheda: campo.label,
+    campiAccount: [...META_ACCOUNT_FIELDS],
+    campiId: [...META_ENTITY_FIELDS],
+    campiTipo: ['entity_type'],
+    spesa: [...(meta.mcp?.spendTools ?? [])],
+    maiAiCompagni: [...META_NEVER_IN_RUNS],
+    campiSpesa: [
+      'daily_budget',
+      'lifetime_budget',
+      'spend_cap',
+      'daily_spend_cap',
+      'lifetime_spend_cap',
+      'bid_amount',
+      'bid_cap',
+      'budget',
+    ],
+  };
+}
+
+/**
+ * Strumenti di Playwright MCP per la guardia della light, classificati con le regole della web
+ * (`browserToolClass`): ciò che la web non conosce è negato.
+ */
+const STRUMENTI_BROWSER = [
+  'browser_navigate',
+  'browser_navigate_back',
+  'browser_snapshot',
+  'browser_take_screenshot',
+  'browser_wait_for',
+  'browser_tabs',
+  'browser_close',
+  'browser_hover',
+  'browser_click',
+  'browser_type',
+  'browser_fill_form',
+  'browser_select_option',
+  'browser_file_upload',
+  'browser_handle_dialog',
+  'browser_press_key',
+];
+
+export function datiBrowser(agenti: readonly AgenteLight[]): DatiBrowser {
+  const classe = (t: string) => browserToolClass(`${BROWSER_TOOL_PREFIX}${t}`);
+  const domini: Record<string, string[]> = {};
+  for (const a of agenti) {
+    const d = dominiBrowser(a.manifest);
+    if (d.length > 0) domini[a.tipo] = d;
+  }
+  return {
+    server: normServer(BROWSER_SERVER_NAME),
+    domini,
+    apri: STRUMENTI_BROWSER.filter((t) => classe(t) === 'navigate'),
+    leggi: STRUMENTI_BROWSER.filter((t) => ['read', 'wait', 'tabs', 'close'].includes(classe(t))),
+    agisci: STRUMENTI_BROWSER.filter((t) => ['click', 'write'].includes(classe(t))),
+    sensibili: SENSITIVE_FIELD.source,
+  };
+}
+
 export function datiGuardia(agenti: readonly AgenteLight[], registro: readonly RegistryEntry[]): DatiGuardia {
   const agentiDati: DatiGuardia['agenti'] = {};
   for (const a of agenti)
@@ -824,11 +912,55 @@ export function datiGuardia(agenti: readonly AgenteLight[], registro: readonly R
     };
   return {
     connettori: connettoriLight(registro),
+    meta: datiMeta(registro),
+    ghl: { mai: [...GHL_NEVER_OPERATIONS], calendari: ['create-calendar', 'update-calendar'] },
+    browser: datiBrowser(agenti),
     agenti: agentiDati,
     letturaGhl: [...GHL_READ_OPERATIONS],
     salvataggioDrive: SALVATAGGIO_DRIVE,
     aggiornamento: COMANDO_AGGIORNAMENTO,
   };
+}
+
+/** Cartella del browser della light: profilo persistente e screenshot. Dato locale, ignorato da git. */
+export const CARTELLA_BROWSER = '.browser';
+
+/**
+ * Pacchetto di Playwright MCP avviato con `npx` (decisione 487). DA VERIFICARE sul computer del Capo: fissare la
+ * versione provata al posto di `latest` e controllare i nomi dei flag (`--allowed-origins`, `--user-data-dir`).
+ */
+export const PACCHETTO_PLAYWRIGHT = '@playwright/mcp@latest';
+
+/**
+ * `.mcp.json` della light: Playwright MCP con il nome della web (`hq-browser`), finestra visibile, Edge, profilo
+ * persistente in `.browser/profilo` (il Capo entra una volta negli account; password e codici li scrive solo lui),
+ * solo i domini della squadra (`--allowed-origins`). La guardia ricontrolla domini e azioni a ogni chiamata.
+ */
+export function renderMcp(agenti: readonly AgenteLight[]): string {
+  const origini = dominiSquadra(agenti)
+    .filter((d) => !d.startsWith('*.'))
+    .map((d) => `https://${d}`);
+  const mcp = {
+    mcpServers: {
+      [BROWSER_SERVER_NAME]: {
+        command: 'npx',
+        args: [
+          '-y',
+          PACCHETTO_PLAYWRIGHT,
+          '--browser',
+          'msedge',
+          '--user-data-dir',
+          `./${CARTELLA_BROWSER}/profilo`,
+          '--output-dir',
+          `./${CARTELLA_BROWSER}/screenshot`,
+          '--allowed-origins',
+          origini.join(';'),
+        ],
+      },
+    },
+  };
+  return `${JSON.stringify(mcp, null, 2)}
+`;
 }
 
 /** Strumenti del terminale: negati ai compagni; alla madre la guardia ammette solo `COMANDO_AGGIORNAMENTO`. */
@@ -864,6 +996,8 @@ export function renderSettings(): string {
   const settings = {
     $schema: 'https://json.schemastore.org/claude-code-settings.json',
     env: { [VARIABILE_AGENT_TEAMS]: '1' },
+    // il browser della light (`.mcp.json`) si accende senza chiedere: lo controlla la guardia
+    enabledMcpjsonServers: [BROWSER_SERVER_NAME],
     permissions: {
       defaultMode: 'acceptEdits',
       allow: [`Bash(${COMANDO_AGGIORNAMENTO})`],
@@ -871,9 +1005,12 @@ export function renderSettings(): string {
         ...strumentiNegatiAgente().filter((t) => t !== 'Agent' && !TERMINALE.includes(t)),
         ...credenziali,
         'Read(**/.credentials.json)',
+        `Read(./${CARTELLA_BROWSER}/**)`,
+        `Edit(./${CARTELLA_BROWSER}/**)`,
         'Edit(./.claude/**)',
         'Edit(./.git/**)',
         'Edit(./.gitignore)',
+        'Edit(./.mcp.json)',
         'Edit(./CLAUDE.md)',
         'Edit(./squadra/**)',
         ...TERMINALE_NEGATO,
@@ -1071,6 +1208,7 @@ export function generaHqLight(repoRoot: string): Map<string, string> {
   out.set('CLAUDE.md', renderClaudeMd(agenti, registro));
   for (const a of agenti) out.set(`.claude/agents/${a.tipo}.md`, renderAgente(a, agenti, registro));
   out.set('.claude/settings.json', renderSettings());
+  out.set('.mcp.json', renderMcp(agenti));
   out.set('.claude/hooks/guardia.mjs', renderGuardia(datiGuardia(agenti, registro), AVVISO_GENERATO));
   out.set('squadra/chi-fa-cosa.md', renderChiFaCosa(agenti));
   out.set('squadra/connettori.md', renderConnettori(agenti, registro));

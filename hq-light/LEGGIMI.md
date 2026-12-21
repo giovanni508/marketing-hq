@@ -22,7 +22,11 @@ solo sul tuo computer.
 3. **Git**, per scaricare HQ Light e i suoi aggiornamenti. Per vederlo: `git --version`.
 4. I **connettori** che usi già in Claude Code (GoHighLevel, Meta, Gmail, Google Drive…), collegati con il tuo
    account. Qui non si mettono password né chiavi.
-5. **Il tuo account Claude.** Come nella web, ognuno usa il suo: la light lavora con l'account con cui hai fatto
+5. **Microsoft Edge**, per il browser degli agenti che lo usano nella web (Dario su Gestione inserzioni e Business
+   Suite, Bruno su GoHighLevel). Lo avvia Playwright (`.mcp.json`, server `hq-browser`) con `npx`, quindi la prima
+   volta scarica il pacchetto. Il profilo resta in `.browser/` sul tuo computer: entri tu una volta negli account,
+   password e codici li scrivi solo tu.
+6. **Il tuo account Claude.** Come nella web, ognuno usa il suo: la light lavora con l'account con cui hai fatto
    l'accesso in Claude Code, e consuma quel piano. Per vedere quale è (l'email): `claude auth status` nel terminale.
    Per cambiarlo: `/login` dentro Claude Code. Se HQ Light la usa un'altra persona, fa l'accesso con il suo account.
 
@@ -147,6 +151,12 @@ Limiti da sapere (dalla documentazione):
   i contenuti) lo può fare ogni agente. Cancellare, spostare o condividere resta una scrittura.
 - **Bozze protette:** un agente non può scrivere `stato: approvata` né chi ha approvato, e in una bozza approvata
   non può cambiare l'agente o gli strumenti. Lo fa solo la Regia, dopo il tuo ok.
+- **Browser** (`hq-browser`): solo gli agenti che lo usano nella web, solo nei loro domini. Aprire e leggere le
+  pagine sì; cliccare, scrivere o caricare file solo con una bozza approvata che elenca `browser/<dominio>` e i
+  passi. Mai campi di password, codici, pagamenti o documenti, mai JavaScript. La Regia apre e legge soltanto.
+- **Meta:** attivare o promuovere annunci non passa mai (lo fai tu). Mettere in pausa passa solo con lo stato
+  `PAUSED` sull'ad account scritto nella scheda del cliente. Il budget via connettore è bloccato: si cambia nel
+  browser, con la bozza.
 - **Terminale:** solo la Regia, e solo `git pull --ff-only` per gli aggiornamenti. Mai `reset`, `stash` o `push`.
 - **Permessi** (`.claude/settings.json`): niente lettura dei file di credenziali di Claude o dei file `.env`, niente
   modifiche a `.claude/`, `.git/`, `.gitignore`, `CLAUDE.md` e `squadra/`, niente `rm -rf`, `git push` o
@@ -200,8 +210,10 @@ Regola: **ogni modifica al funzionamento della web va riportata nella light.**
 | Repository a sé, aggiornamenti e dati locali | `AVVIO.md`, passo "Aggiornamento" dell'avvio in `CLAUDE.md`, `.gitignore`, `chat-squadra.modello.md` | **A mano**: `REPO_LIGHT`, `COMANDO_AGGIORNAMENTO` e `datoLocale` in `scripts/hq-light/genera.ts`, `GITIGNORE_LIGHT` in `testi.ts`, questo file e `AVVIO.md` |
 | Modalità senza autorizzazioni | `AVVIO.md` (`claude --dangerously-skip-permissions`), Regola fissa 7 in `CLAUDE.md`, guardia che blocca invece di chiedere | **A mano**: `renderSettings` e `renderClaudeMd` in `scripts/hq-light/genera.ts`, `scripts/hq-light/guardia.ts` |
 | Stile e lavori già fatti del cliente, guida di stile, lettura da GHL (decisioni 431-438) | `clienti/<cliente>/stile/` (esempi, `link.txt`, `guida.md`), `squadra/guida-di-stile.md`, riga nella traduzione di ogni agente | Generato: eroe, limiti e letture GHL da `packages/core/src/style/` e `ghl-reads.ts`; modello della guida da `renderStyleGuide`; testi in `scripts/hq-light/testi.ts` |
-| Account Claude scelto da ogni persona, email sempre visibile (decisioni 401-409) | L'account del Claude Code in cui apri la cartella: `claude auth status` per vederlo, `/login` per cambiarlo ("Cosa serve prima", punto 4) | **A mano**: questo file |
-| Caverna 3D, notifiche, Telegram, scheduler (cron ed eventi), browser degli agenti, tetti di spesa | Non ci sono: le automazioni le chiedi alla Regia; la spesa è sempre a 0 € senza bozza approvata | **A mano**: se la web aggiunge una funzione così, decidi se e come portarla qui |
+| Account Claude scelto da ogni persona, email sempre visibile (decisioni 401-409) | L'account del Claude Code in cui apri la cartella: `claude auth status` per vederlo, `/login` per cambiarlo ("Cosa serve prima", punto 6) | **A mano**: questo file |
+| Browser degli agenti (Playwright, piano del browser nella bozza) | `.mcp.json` (`hq-browser`), guardia, sezione "Eseguire una bozza approvata" | Generato: domini da `browser.domains` dei manifest, strumenti da `browser-rules.ts`. **A mano**: `renderMcp` in `genera.ts` (versione di Playwright), regole in `guardia.ts` |
+| Regole Meta e GoHighLevel della guardia (solo PAUSED, niente budget né attivazione, `test-email-template` mai, calendari senza inviti) | Guardia e sezione "Eseguire una bozza approvata" | Generato da `meta-scope.ts`, `expected-call.ts` e dal registro (strumenti di spesa); testi in `testi.ts` |
+| Caverna 3D, notifiche, Telegram, scheduler (cron ed eventi), tetti di spesa | Non ci sono: le automazioni le chiedi alla Regia; la spesa è sempre a 0 € senza bozza approvata | **A mano**: se la web aggiunge una funzione così, decidi se e come portarla qui |
 
 ## Cosa provare dal vivo
 
@@ -218,5 +230,8 @@ Queste cose non si possono provare senza aprire sessioni vere:
    comunque una scrittura senza bozza approvata?
 7. L'aggiornamento: dopo un tuo push su hq-Light, al prossimo avvio la Regia dice «HQ Light aggiornata» e chiede di
    riavviare? I clienti e le bozze sono rimasti?
-8. Da telefono con Remote Control: vedi la Regia e i compagni?
-9. Quanto consuma la squadra completa in una giornata tipo (`/usage`).
+8. Il browser: si apre Edge con il profilo di `.browser/`? Entrando tu una volta, Dario legge Gestione inserzioni?
+   Con una bozza approvata `browser/adsmanager.facebook.com` esegue i passi, e senza viene bloccato? I nomi dei
+   flag di Playwright (`--allowed-origins`, `--user-data-dir`) vanno bene con la versione scaricata?
+9. Da telefono con Remote Control: vedi la Regia e i compagni?
+10. Quanto consuma la squadra completa in una giornata tipo (`/usage`).

@@ -78,6 +78,13 @@ function availabilityOf(s: McpServerEntry | null, viaHiggsfield = false): Connec
   return { state, serverName: s.name, ...(viaHiggsfield ? { viaHiggsfield: true } : {}) };
 }
 
+/**
+ * Server di Higgsfield che servono anche gli strumenti `meta_ads_*` (docs/CONNETTORI.md §1.1). Solo per la ricerca
+ * degli account in sola lettura, se il connettore Meta ufficiale manca: nelle run `meta_ads_*` è sempre negato
+ * (decisione 481).
+ */
+const HIGGSFIELD_SERVER_NAMES: readonly string[] = ['claude.ai Higgsfield', 'claude.ai hf'];
+
 /** Quali server MCP corrispondono a GHL e Meta, dall'elenco di `claude mcp list`. */
 export function discoveryAvailability(servers: McpServerEntry[]): DiscoveryAvailability {
   const spec = ghlSpec();
@@ -87,7 +94,7 @@ export function discoveryAvailability(servers: McpServerEntry[]): DiscoveryAvail
   );
   const official = servers.filter((s) => wanted.has(normalizeServerName(s.name)));
   const bestOfficial = [...official].sort((a, b) => rank(a) - rank(b))[0] ?? null;
-  const hfNames = new Set((metaSpec()?.mcp?.toolServerNames ?? []).map(normalizeServerName));
+  const hfNames = new Set(HIGGSFIELD_SERVER_NAMES.map(normalizeServerName));
   const hf = servers.filter((s) => hfNames.has(normalizeServerName(s.name)));
   const bestHf = [...hf].sort((a, b) => rank(a) - rank(b))[0] ?? null;
   // il connettore ufficiale se collegato; altrimenti Higgsfield se collegato; altrimenti il "meno peggio"
@@ -138,13 +145,17 @@ export function discoveryTools(service: DiscoveryService, avail: ConnectorAvaila
     if (!spec?.mcp) continue;
     const servers = [
       ...spec.mcp.serverNames,
-      ...(spec.mcp.toolServerNames ?? []),
-      ...(spec.id === 'meta-ads' ? META_EXTRA_SERVER_NAMES : []),
+      ...(spec.id === 'meta-ads' ? [...HIGGSFIELD_SERVER_NAMES, ...META_EXTRA_SERVER_NAMES] : []),
       ...(avail.serverName ? [avail.serverName] : []),
     ];
+    // con Meta anche le scritture di Higgsfield (meta_ads_write…): il registro le tiene nel suo connettore (decisione 481)
+    const hfWrites =
+      spec.id === 'meta-ads'
+        ? (CONNECTOR_REGISTRY.find((c) => c.id === 'higgsfield')?.mcp?.writeTools ?? [])
+        : [];
     for (const s of servers)
       for (const v of mcpServerVariants(s))
-        for (const t of [...(spec.mcp.writeTools ?? []), ...(spec.mcp.spendTools ?? [])]) {
+        for (const t of [...(spec.mcp.writeTools ?? []), ...(spec.mcp.spendTools ?? []), ...hfWrites]) {
           const n = mcpToolName(v, t);
           if (n && !read.includes(n)) denied.add(n);
         }

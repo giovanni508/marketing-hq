@@ -41,7 +41,7 @@ const read = (over: Record<string, unknown> = {}) => ({
 
 describe('letture GHL: elenco chiuso', () => {
   it('solo operazioni GET di configurazione, nessuna scrittura né dati personali dei contatti', () => {
-    for (const op of GHL_READ_OPERATIONS) expect(op, op).toMatch(/^get/);
+    for (const op of GHL_READ_OPERATIONS) expect(op, op).toMatch(/^(get|list)/);
     for (const op of [
       'send-a-new-message',
       'create-workflow',
