@@ -3,7 +3,13 @@
  * dalle fixture e dai test. Nessun token e nessun dato che non sia già pubblico: e-mail, piano e organizzazione di
  * `claude auth status`, indirizzi di claude.ai.
  */
-import type { ClaudeLoginPhase, ClaudeLoginView, ConnectionsPerson, ConnectorAuthLink, Light } from '../data/types.ts';
+import type {
+  ClaudeLoginPhase,
+  ClaudeLoginView,
+  ConnectionsPerson,
+  ConnectorAuthLink,
+  Light,
+} from '../data/types.ts';
 
 export const CLAUDE_CONNECTORS_URL = 'https://claude.ai/settings/connectors';
 
@@ -41,7 +47,8 @@ export function normalizeLoginCode(raw: string): string {
 export function loginCodeProblem(raw: string): string | null {
   const c = normalizeLoginCode(raw);
   if (!c) return 'Incolla il codice che claude.ai ti mostra.';
-  if (!LOGIN_CODE_RE.test(c)) return 'Il codice non sembra giusto: copialo per intero dalla pagina di claude.ai.';
+  if (!LOGIN_CODE_RE.test(c))
+    return 'Il codice non sembra giusto: copialo per intero dalla pagina di claude.ai.';
   return null;
 }
 

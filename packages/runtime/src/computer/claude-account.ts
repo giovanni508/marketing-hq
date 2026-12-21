@@ -204,7 +204,8 @@ export async function runClaudeAccountSwitch(
 
     /** Un giro di `claude auth login`: finisce quando il processo esce, la persona annulla o scade il tempo. */
     const attempt = async (): Promise<
-      { kind: 'exited'; code: number | null; output: string; sawUrl: boolean } | { kind: 'cancelled' | 'timeout' }
+      | { kind: 'exited'; code: number | null; output: string; sawUrl: boolean }
+      | { kind: 'cancelled' | 'timeout' }
     > => {
       const p = c.spawnLogin();
       live.proc = p;
@@ -241,7 +242,8 @@ export async function runClaudeAccountSwitch(
             return { kind: 'cancelled' };
           }
         }
-        if (exited) return { kind: 'exited', code: (exited as { code: number | null }).code, output: buf, sawUrl };
+        if (exited)
+          return { kind: 'exited', code: (exited as { code: number | null }).code, output: buf, sawUrl };
         if (now() >= deadline) {
           p.kill();
           return { kind: 'timeout' };
@@ -267,9 +269,17 @@ export async function runClaudeAccountSwitch(
     log('cambio account Claude: accesso avviato, in attesa della persona nel browser');
     let res = await attempt();
     // Claude Code rifiuta un nuovo accesso finché è collegato: solo allora si esce dall'account e si riprova (una volta)
-    if (res.kind === 'exited' && res.code !== 0 && !res.sawUrl && ALREADY_RE.test(res.output.replace(ANSI, ''))) {
+    if (
+      res.kind === 'exited' &&
+      res.code !== 0 &&
+      !res.sawUrl &&
+      ALREADY_RE.test(res.output.replace(ANSI, ''))
+    ) {
       log('cambio account Claude: Claude Code chiede di uscire prima, esco e riprovo');
-      await safeReport({ phase: 'avvio', message: 'Esco dall\u2019account attuale e riapro l\u2019accesso…' });
+      await safeReport({
+        phase: 'avvio',
+        message: 'Esco dall\u2019account attuale e riapro l\u2019accesso…',
+      });
       try {
         await c.logout();
       } catch (e) {
@@ -304,7 +314,9 @@ export async function runClaudeAccountSwitch(
       log('cambio account Claude: fatto');
       return { outcome: 'done' };
     }
-    const stillLinked = after.account?.loggedIn ? ' Claude Code resta collegato all\u2019account di prima.' : '';
+    const stillLinked = after.account?.loggedIn
+      ? ' Claude Code resta collegato all\u2019account di prima.'
+      : '';
     await safeReport({
       phase: 'errore',
       message:

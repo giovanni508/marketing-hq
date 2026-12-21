@@ -5,7 +5,8 @@ import { AuthorizeConnector, ClaudeLoginProgress } from './account-claude';
 
 const NOW = Date.parse('2026-12-21T10:00:00.000Z');
 const LOGIN_URL = 'https://claude.ai/oauth/authorize?code=true&client_id=prova&state=st1';
-const AUTH_URL = 'https://claude.ai/api/organizations/org-12345678/mcp/start-auth/mcpsrv_abc123XYZ?product_surface=cli';
+const AUTH_URL =
+  'https://claude.ai/api/organizations/org-12345678/mcp/start-auth/mcpsrv_abc123XYZ?product_surface=cli';
 
 const v = (over: Partial<ClaudeLoginView> = {}): ClaudeLoginView => ({
   id: '11111111-2222-4333-8444-555555555555',
@@ -21,7 +22,13 @@ const v = (over: Partial<ClaudeLoginView> = {}): ClaudeLoginView => ({
 });
 const progress = (over: Partial<ClaudeLoginView> = {}) =>
   renderToStaticMarkup(
-    <ClaudeLoginProgress view={v(over)} nowMs={NOW} busy={false} onSubmitCode={() => {}} onCancel={() => {}} />,
+    <ClaudeLoginProgress
+      view={v(over)}
+      nowMs={NOW}
+      busy={false}
+      onSubmitCode={() => {}}
+      onCancel={() => {}}
+    />,
   );
 
 describe('cambio account Claude: avanzamento', () => {
@@ -51,17 +58,29 @@ describe('cambio account Claude: avanzamento', () => {
   });
 
   it('fatto, annullato, errore: niente Annulla, il messaggio giusto', () => {
-    const done = progress({ phase: 'fatto', message: 'Ora gli agenti usano ada@studio.example · Max.', finishedAt: new Date(NOW).toISOString() });
+    const done = progress({
+      phase: 'fatto',
+      message: 'Ora gli agenti usano ada@studio.example · Max.',
+      finishedAt: new Date(NOW).toISOString(),
+    });
     expect(done).toContain('Ora gli agenti usano ada@studio.example');
     expect(done).not.toContain('Annulla');
     const cancelled = progress({ phase: 'annullato', finishedAt: new Date(NOW).toISOString() });
     expect(cancelled).toContain('resta con l\u2019account di prima');
-    const err = progress({ phase: 'errore', message: 'Sono passati 10 minuti', finishedAt: new Date(NOW).toISOString() });
+    const err = progress({
+      phase: 'errore',
+      message: 'Sono passati 10 minuti',
+      finishedAt: new Date(NOW).toISOString(),
+    });
     expect(err).toContain('Sono passati 10 minuti');
   });
 
   it('in coda da tanto: dice che il computer è probabilmente spento', () => {
-    const html = progress({ phase: 'in_coda', loginUrl: null, createdAt: new Date(NOW - 60_000).toISOString() });
+    const html = progress({
+      phase: 'in_coda',
+      loginUrl: null,
+      createdAt: new Date(NOW - 60_000).toISOString(),
+    });
     expect(html).toContain('probabilmente è spento');
   });
 });
@@ -85,7 +104,10 @@ describe('«Autorizza» sui connettori', () => {
     expect(html).toContain('Autorizza Gmail');
   });
   it('senza indirizzo (o con uno strano): pulsante che apre le istruzioni, nessun link inventato', () => {
-    for (const links of [[], [{ serverName: 'claude.ai Gmail', connectorId: 'gmail', url: 'https://evil.example/x' }]]) {
+    for (const links of [
+      [],
+      [{ serverName: 'claude.ai Gmail', connectorId: 'gmail', url: 'https://evil.example/x' }],
+    ]) {
       const html = render(links);
       expect(html).toContain('Autorizza Gmail');
       expect(html).not.toContain('evil.example');

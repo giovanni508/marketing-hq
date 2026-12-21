@@ -77,8 +77,8 @@ import {
   type WorkspaceSettings,
 } from '@hq/core/browser';
 import * as F from '@hq/core/fixtures';
-import { COMPUTER_OFF_MESSAGE, NO_COMPUTER_MESSAGE, VIEWER_MESSAGE } from '../lib/aggiorna-connettori.ts';
 import { isLoginOpen, loginCodeProblem, normalizeLoginCode } from '../lib/account-claude.ts';
+import { COMPUTER_OFF_MESSAGE, NO_COMPUTER_MESSAGE, VIEWER_MESSAGE } from '../lib/aggiorna-connettori.ts';
 import { slugifyName } from '../lib/client-form.ts';
 import { buildConnectionsMatrix } from '../lib/connections-matrix.ts';
 import { checkImportFiles } from '../lib/import-upload.ts';
@@ -711,7 +711,10 @@ export class FixtureDataSource implements DataSource {
   /** Durata simulata di ogni passo della ricerca (ms); le prove la accorciano. */
   discoveryStepMs = 900;
   /** Cambio account Claude (simulato): una sessione per persona; il "computer" avanza da solo e il browser "completa" dopo ~9 passi. */
-  private readonly claudeLogins = new Map<Id, { v: ClaudeLoginView; timers: ReturnType<typeof setTimeout>[]; ws: Id }>();
+  private readonly claudeLogins = new Map<
+    Id,
+    { v: ClaudeLoginView; timers: ReturnType<typeof setTimeout>[]; ws: Id }
+  >();
   /** L'account Claude mostrato dopo un cambio (per persona). */
   private readonly claudeLabels = new Map<Id, string>();
   /** Durata simulata di ogni passo del cambio account (ms); le prove la accorciano. */
@@ -2797,7 +2800,8 @@ export class FixtureDataSource implements DataSource {
     const me = this.me().userId;
     const st = me === U.giovanni ? F.connectorStatuses.find((c) => c.connectorId === id) : undefined;
     const expected = ws.settings.expectedAgencyAccounts[id]?.label ?? null;
-    const accountLabel = (id === 'claude' ? this.claudeLabels.get(me) : undefined) ?? st?.accountLabel ?? null;
+    const accountLabel =
+      (id === 'claude' ? this.claudeLabels.get(me) : undefined) ?? st?.accountLabel ?? null;
     const light = lights[id] ?? 'grey';
     const mismatch = !!expected && !!accountLabel && accountLabel !== expected;
     const tested = this.testedLights.has(id);
@@ -2916,7 +2920,10 @@ export class FixtureDataSource implements DataSource {
     if (this.roleIn(ws) === 'viewer') throw new DataError('forbidden', VIEWER_MESSAGE);
     const dev = ws.devices.find((d) => d.userId === me.userId);
     if (!dev) throw new DataError('blocked', NO_COMPUTER_MESSAGE);
-    if (this.now().getTime() - new Date(dev.lastSeenAt).getTime() > DEVICE_ONLINE_SECONDS * 1000 && dev.lastSeenAt !== F.T.now)
+    if (
+      this.now().getTime() - new Date(dev.lastSeenAt).getTime() > DEVICE_ONLINE_SECONDS * 1000 &&
+      dev.lastSeenAt !== F.T.now
+    )
       throw new DataError('blocked', COMPUTER_OFF_MESSAGE);
     const prev = this.claudeLogins.get(me.userId);
     if (prev) {
@@ -2958,7 +2965,9 @@ export class FixtureDataSource implements DataSource {
       this.checkedAt.set(`${wsId}|${me.userId}`, this.now().toISOString());
       this.emit(wsId, 'connectors', 'wall');
     };
-    at(1, () => this.patchClaudeLogin(rec, { phase: 'avvio', message: 'Apro l\u2019accesso a claude.ai…' }, wsId));
+    at(1, () =>
+      this.patchClaudeLogin(rec, { phase: 'avvio', message: 'Apro l\u2019accesso a claude.ai…' }, wsId),
+    );
     at(2, () =>
       this.patchClaudeLogin(
         rec,
@@ -2988,9 +2997,16 @@ export class FixtureDataSource implements DataSource {
     await sleep(100);
     this.roleIn(this.ws(wsId));
     const rec = this.claudeRec(wsId);
-    if (!rec || rec.v.id !== sessionId) throw new DataError('forbidden', 'Permesso negato: il codice lo incolla solo chi ha chiesto il cambio di account.');
+    if (!rec || rec.v.id !== sessionId)
+      throw new DataError(
+        'forbidden',
+        'Permesso negato: il codice lo incolla solo chi ha chiesto il cambio di account.',
+      );
     if (!isLoginOpen(rec.v.phase) || rec.v.phase === 'in_coda' || rec.v.phase === 'verifica')
-      throw new DataError('blocked', 'Questo accesso non è più in corso: ricomincia da «Cambia account Claude».');
+      throw new DataError(
+        'blocked',
+        'Questo accesso non è più in corso: ricomincia da «Cambia account Claude».',
+      );
     const problem = loginCodeProblem(code);
     if (problem) throw new DataError('invalid', problem);
     void normalizeLoginCode(code); // il codice non si conserva: nella demo basta che sia valido
@@ -2999,12 +3015,26 @@ export class FixtureDataSource implements DataSource {
     rec.v = { ...rec.v, codePending: true };
     const step = this.claudeStepMs;
     rec.timers.push(
-      setTimeout(() => this.patchClaudeLogin(rec, { codePending: false, phase: 'verifica', message: 'Controllo il nuovo account…' }, wsId), step),
+      setTimeout(
+        () =>
+          this.patchClaudeLogin(
+            rec,
+            { codePending: false, phase: 'verifica', message: 'Controllo il nuovo account…' },
+            wsId,
+          ),
+        step,
+      ),
       setTimeout(() => {
         if (!isLoginOpen(rec.v.phase)) return;
         const label = 'nuovo.account@studio-demo.example · Max · Studio Demo';
         this.claudeLabels.set(this.me().userId, label);
-        rec.v = { ...rec.v, phase: 'fatto', message: `Ora gli agenti usano ${label}.`, needsCode: false, finishedAt: this.now().toISOString() };
+        rec.v = {
+          ...rec.v,
+          phase: 'fatto',
+          message: `Ora gli agenti usano ${label}.`,
+          needsCode: false,
+          finishedAt: this.now().toISOString(),
+        };
         this.checkedAt.set(`${wsId}|${this.me().userId}`, this.now().toISOString());
         this.emit(wsId, 'connectors', 'wall');
       }, step * 2),
@@ -3016,7 +3046,8 @@ export class FixtureDataSource implements DataSource {
     await sleep(60);
     this.roleIn(this.ws(wsId));
     const rec = this.claudeRec(wsId);
-    if (!rec || rec.v.id !== sessionId) throw new DataError('forbidden', 'Permesso negato: annulla solo chi ha chiesto il cambio di account.');
+    if (!rec || rec.v.id !== sessionId)
+      throw new DataError('forbidden', 'Permesso negato: annulla solo chi ha chiesto il cambio di account.');
     for (const t of rec.timers) clearTimeout(t);
     if (isLoginOpen(rec.v.phase))
       rec.v = { ...rec.v, phase: 'annullato', finishedAt: this.now().toISOString(), codePending: false };

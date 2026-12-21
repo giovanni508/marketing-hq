@@ -156,7 +156,10 @@ describe('scripts/windows/hq-tray.ps1', () => {
     expect(tray).toContain("ToolStripMenuItem('Cambia account Claude...')");
     expect(tray).toMatch(/\$script:MiSwitch\.Add_Click\(\{[\s\S]*?'\/collega-claude'/);
     // si accetta solo una riga che comincia con "Claude:", senza caratteri di controllo
-    const fn = tray.slice(tray.indexOf('function Get-ClaudeAccountLine'), tray.indexOf('function Limit-Text'));
+    const fn = tray.slice(
+      tray.indexOf('function Get-ClaudeAccountLine'),
+      tray.indexOf('function Limit-Text'),
+    );
     expect(fn).toContain("StartsWith('Claude:')");
     expect(fn).toMatch(/-replace '\[\\x00-\\x1f\\x7f\]\+'/);
     const st = readFileSync(

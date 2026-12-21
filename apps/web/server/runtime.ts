@@ -78,8 +78,8 @@ import { JOB_EXPIRY_SECONDS_DEFAULT, sweepExpiredJobs } from './job-expiry.ts';
 import { WebPushSender } from './push/sender.ts';
 import { loadVapid, type VapidKeys } from './push/vapid.ts';
 import type { DriveRoot, DriveStructureResult, ServiceRuntime } from './service-runtime.ts';
-import { openSimDb, repoRoot } from './sim-db.ts';
 import { SIM_ACCOUNT, SIM_ACCOUNT_LABEL, SimLoginProcess } from './sim-claude-login.ts';
+import { openSimDb, repoRoot } from './sim-db.ts';
 import { demoInventory } from './sim-inventory.ts';
 import { createPersonActions } from './telegram/person-actions.ts';
 import { type RealTelegramOptions, realTelegramFromEnv } from './telegram/real.ts';
@@ -710,7 +710,8 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
           // rilevamento degli account GHL e Meta: sul computer di chi l'ha chiesto, con account di esempio (nessun Claude vero)
           // cambio dell'account Claude dall'app (decisioni 401-408): stesso gestore del computer vero, con un processo di accesso finto
           health_check: async (job): Promise<Record<string, string>> => {
-            if ((job.payload as { action?: unknown }).action !== SWITCH_ACTION) return { controllo: 'simulato' };
+            if ((job.payload as { action?: unknown }).action !== SWITCH_ACTION)
+              return { controllo: 'simulato' };
             const repo = createClaudeLoginRepository(new PgGateway(sim.db, d.user_id));
             const r = await runClaudeAccountSwitch(job, d.user_id, {
               port: {
@@ -725,7 +726,9 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
               }),
               gate: { begin: () => null, end: () => {} },
               refresh: async () => {
-                for (const st of await s.collaboration.listConnectorStatus(d.workspace_id, { userId: d.user_id }))
+                for (const st of await s.collaboration.listConnectorStatus(d.workspace_id, {
+                  userId: d.user_id,
+                }))
                   if (st.connectorId === 'claude')
                     await s.collaboration.upsertConnectorStatus({
                       workspaceId: st.workspaceId,

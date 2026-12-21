@@ -771,14 +771,7 @@ export interface RefreshConnectorsResult {
  * pubblico di claude.ai e "serve il codice". Il codice incollato non torna mai indietro.
  */
 export type ClaudeLoginPhase =
-  | 'in_coda'
-  | 'avvio'
-  | 'attesa_browser'
-  | 'attesa_codice'
-  | 'verifica'
-  | 'fatto'
-  | 'errore'
-  | 'annullato';
+  'in_coda' | 'avvio' | 'attesa_browser' | 'attesa_codice' | 'verifica' | 'fatto' | 'errore' | 'annullato';
 
 export interface ClaudeLoginView {
   id: Id;

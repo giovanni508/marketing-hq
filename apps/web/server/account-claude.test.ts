@@ -1,5 +1,5 @@
-import { createClaudeLoginRepository } from '@hq/db';
 import { DEMO_USER_IDS, WORKSPACE_IDS } from '@hq/core';
+import { createClaudeLoginRepository } from '@hq/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { ClaudeLoginView, ConnectorAuthLink, ConnectorView, DataError } from '../src/data/types.ts';
 import { createRuntime, type Runtime } from './runtime.ts';
@@ -23,7 +23,10 @@ describe('account Claude (livello server, simulazione)', () => {
   let rt: Runtime;
   const as = (id: string) => new BackendService(rt, id);
   const call = <T>(s: BackendService, m: string, ...a: unknown[]) => s.call(m, a) as Promise<T>;
-  const until = async (s: BackendService, ok: (v: ClaudeLoginView | null) => boolean): Promise<ClaudeLoginView | null> => {
+  const until = async (
+    s: BackendService,
+    ok: (v: ClaudeLoginView | null) => boolean,
+  ): Promise<ClaudeLoginView | null> => {
     for (let i = 0; i < 400; i++) {
       const v = await call<ClaudeLoginView | null>(s, 'getClaudeAccountSwitch', WS);
       if (ok(v)) return v;
@@ -56,7 +59,9 @@ describe('account Claude (livello server, simulazione)', () => {
     expect(JSON.stringify(done)).not.toContain('Zq9mKt');
     // sparito dal DB
     expect(
-      (await rt.gateway(U.socio).select('claude_login_sessions', {})).some((r) => JSON.stringify(r).includes('Zq9mKt')),
+      (await rt.gateway(U.socio).select('claude_login_sessions', {})).some((r) =>
+        JSON.stringify(r).includes('Zq9mKt'),
+      ),
     ).toBe(false);
     // la spia `claude` della persona dice il nuovo account
     const list = await call<ConnectorView[]>(me, 'listConnectors', WS);
@@ -80,17 +85,19 @@ describe('account Claude (livello server, simulazione)', () => {
     const me = as(U.giovanni);
     const s = await call<ClaudeLoginView>(me, 'startClaudeAccountSwitch', WS);
     await until(me, (v) => v?.phase === 'attesa_codice');
-    expect((await rejects(call(me, 'submitClaudeLoginCode', WS, s.id, 'con spazi dentro 1234'))).message).toMatch(
-      /non sembra giusto/,
-    );
+    expect(
+      (await rejects(call(me, 'submitClaudeLoginCode', WS, s.id, 'con spazi dentro 1234'))).message,
+    ).toMatch(/non sembra giusto/);
     const c = await call<ClaudeLoginView>(me, 'cancelClaudeAccountSwitch', WS, s.id);
     expect(c.phase).toBe('annullato');
     expect((await until(me, (v) => v?.phase === 'annullato'))?.finishedAt).not.toBeNull();
     // un codice a sessione chiusa non si accetta
-    expect((await rejects(call(me, 'submitClaudeLoginCode', WS, s.id, CODE))).message).toMatch(/non è più in corso/);
+    expect((await rejects(call(me, 'submitClaudeLoginCode', WS, s.id, CODE))).message).toMatch(
+      /non è più in corso/,
+    );
   }, 30_000);
 
-  it('un\'altra richiesta ritira la precedente', async () => {
+  it("un'altra richiesta ritira la precedente", async () => {
     const me = as(U.socio);
     const a = await call<ClaudeLoginView>(me, 'startClaudeAccountSwitch', WS);
     const b = await call<ClaudeLoginView>(me, 'startClaudeAccountSwitch', WS);
@@ -103,7 +110,8 @@ describe('account Claude (livello server, simulazione)', () => {
   it('indirizzi "Autorizza": solo i miei', async () => {
     expect(await call<ConnectorAuthLink[]>(as(U.socio), 'listConnectorAuthLinks', WS)).toEqual([]);
     const dev = (await rt.gateway(U.socio).select('devices', {})).find((d) => d.user_id === U.socio);
-    const url = 'https://claude.ai/api/organizations/11111111-2222-4333-8444-555555555555/mcp/start-auth/mcpsrv_01AbCdEf2GhIjKl?product_surface=cli';
+    const url =
+      'https://claude.ai/api/organizations/11111111-2222-4333-8444-555555555555/mcp/start-auth/mcpsrv_01AbCdEf2GhIjKl?product_surface=cli';
     await createClaudeLoginRepository(rt.gateway(U.socio)).reportAuthLinks(WS, dev?.id as string, [
       { serverName: 'claude.ai CRM', connectorId: 'ghl', url },
     ]);
@@ -116,6 +124,9 @@ describe('account Claude (livello server, simulazione)', () => {
   it('argomenti validati: sessione non id, codice troppo corto', async () => {
     const me = as(U.socio);
     expect((await rejects(call(me, 'submitClaudeLoginCode', WS, 'x', CODE))).code).toBe('invalid');
-    expect((await rejects(call(me, 'submitClaudeLoginCode', WS, '00000000-0000-4000-8000-000000000001', 'ab'))).code).toBe('invalid');
+    expect(
+      (await rejects(call(me, 'submitClaudeLoginCode', WS, '00000000-0000-4000-8000-000000000001', 'ab')))
+        .code,
+    ).toBe('invalid');
   });
 });

@@ -56,4 +56,3 @@ export class SimLoginProcess implements LoginProcess {
     for (const cb of this.exits) cb(code);
   }
 }
-

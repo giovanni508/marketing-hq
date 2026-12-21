@@ -34,7 +34,13 @@ import { useApp } from '@/lib/app-context';
 
 // ------------------------------------------------------------------ riga dell'account
 
-export function ClaudeAccountLine({ person, compact = false }: { person: ConnectionsPerson; compact?: boolean }) {
+export function ClaudeAccountLine({
+  person,
+  compact = false,
+}: {
+  person: ConnectionsPerson;
+  compact?: boolean;
+}) {
   const c = claudeOfPerson(person);
   const text = c.line ?? c.problem ?? 'Account non ancora riportato dal computer';
   return (
@@ -92,20 +98,17 @@ export function useClaudeLogin(onFinished: () => void) {
     lastPhase.current = ph;
   }, [view?.phase, onFinished]);
 
-  const act = useCallback(
-    async (fn: () => Promise<ClaudeLoginView>, fallback: string) => {
-      setBusy(true);
-      setError(null);
-      try {
-        setView(await fn());
-      } catch (e) {
-        setError(e instanceof Error ? e.message : fallback);
-      } finally {
-        setBusy(false);
-      }
-    },
-    [],
-  );
+  const act = useCallback(async (fn: () => Promise<ClaudeLoginView>, fallback: string) => {
+    setBusy(true);
+    setError(null);
+    try {
+      setView(await fn());
+    } catch (e) {
+      setError(e instanceof Error ? e.message : fallback);
+    } finally {
+      setBusy(false);
+    }
+  }, []);
 
   return {
     view,
@@ -114,7 +117,10 @@ export function useClaudeLogin(onFinished: () => void) {
     nowMs: ds.now().getTime(),
     start: () =>
       workspaceId
-        ? act(() => ds.startClaudeAccountSwitch(workspaceId), 'Non sono riuscito ad avviare il cambio di account.')
+        ? act(
+            () => ds.startClaudeAccountSwitch(workspaceId),
+            'Non sono riuscito ad avviare il cambio di account.',
+          )
         : Promise.resolve(),
     submit: (code: string) =>
       workspaceId && view
@@ -268,8 +274,8 @@ export function ChangeClaudeAccount({
         confirm ? (
           <div className="flex flex-col gap-2 rounded-ink border border-line bg-cave-deep p-3">
             <p className="max-w-[62ch] text-sm">
-              Sul tuo PC si apre claude.ai: entra con l&apos;account che vuoi far usare agli agenti. Finché non hai
-              finito, gli agenti continuano con l&apos;account di adesso.
+              Sul tuo PC si apre claude.ai: entra con l&apos;account che vuoi far usare agli agenti. Finché
+              non hai finito, gli agenti continuano con l&apos;account di adesso.
             </p>
             <div className="flex flex-wrap gap-2">
               <Button

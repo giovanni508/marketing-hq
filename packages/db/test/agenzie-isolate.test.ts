@@ -18,7 +18,14 @@ const PC_B = '00000000-0000-4000-8000-0000000000d9';
 const ADMIN = '00000000-0000-4000-8000-0000000000e1';
 
 /** Tabelle senza `workspace_id`: per persona (RLS sull'utente) o la tabella dei workspace stessa. */
-const PER_PERSON = new Set(['workspaces', 'push_subscriptions', 'push_preferences', 'platform_audit']);
+// claude_login_codes: codice monouso legato alla sessione (che ha workspace_id), nessuna policy di lettura (decisione 402)
+const PER_PERSON = new Set([
+  'workspaces',
+  'push_subscriptions',
+  'push_preferences',
+  'platform_audit',
+  'claude_login_codes',
+]);
 
 let root: PgliteDataStore;
 let clientB: string;

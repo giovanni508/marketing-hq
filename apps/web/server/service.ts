@@ -55,12 +55,7 @@ import {
   type WorkspaceSettings,
 } from '@hq/core';
 import { costsSpendPolicy, listinoSpendPricer } from '@hq/costs';
-import {
-  type ClaudeLoginSessionRow,
-  createClaudeLoginRepository,
-  f,
-  type Gateway,
-} from '@hq/db/supabase';
+import { type ClaudeLoginSessionRow, createClaudeLoginRepository, f, type Gateway } from '@hq/db/supabase';
 import { automationDefault, automationsOf, optionsFor, pruneOptions } from '../src/data/agent-manifests.ts';
 import { CONNECTOR_META, connectorName, DEMO_REACH } from '../src/data/connectors-meta.ts';
 import { nextCronRun } from '../src/data/cron.ts';
@@ -82,12 +77,12 @@ import {
   CHAT_PAGE_SIZE,
   type ChatChannelView,
   type ChatPage,
+  type ClaudeLoginView,
   type ClientAgentRow,
   type ClientDetail,
   type ClientHistoryPanel,
   type ClientImportView,
   type ClientSummary,
-  type ClaudeLoginView,
   type ConnectorAuthLink,
   type ConnectorView,
   type CostsSnapshot,
