@@ -8,6 +8,7 @@ export interface DemoSearch {
   page: string;
   /** Il risultato dello strumento WebSearch, nel formato vero. */
   content: string;
+  links: Array<{ title: string; url: string }>;
 }
 
 export function demoSearch(slug: string): DemoSearch {
@@ -20,6 +21,7 @@ export function demoSearch(slug: string): DemoSearch {
     query: topic,
     page: 'https://palestra-vicina.example/prova',
     content: `Web search results for query: "${topic}"\n\nLinks: ${JSON.stringify(links)}`,
+    links,
   };
 }
 

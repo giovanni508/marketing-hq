@@ -7,6 +7,7 @@ import Link from 'next/link';
 import type { CSSProperties } from 'react';
 import type { Id } from '@/data/types';
 import { agentOf, clockTime, KIND_LABEL, mentionsMe, type Segment, segmentsOf, speakerOf } from '@/lib/chat';
+import { inkOf } from '@/lib/ink';
 
 /** Testo con le menzioni evidenziate e cliccabili (agente → postazione, persona → Team). */
 export function RichText({
@@ -28,7 +29,9 @@ export function RichText({
         const m = s.mention;
         const mine = m.type === 'person' && m.userId === me;
         const color =
-          m.type === 'agent' ? (agentOf(m.agentSlug)?.color ?? 'var(--color-info)') : 'var(--color-signal)';
+          m.type === 'agent'
+            ? inkOf(agentOf(m.agentSlug)?.color ?? 'var(--color-info)')
+            : 'var(--color-signal)';
         const cls = cn(
           'mention rounded-[6px] px-1 py-px font-semibold no-underline underline-offset-2 hover:underline',
           mine && 'ring-1 ring-signal',
@@ -133,7 +136,7 @@ export function MessageRow({
     <div className={cn('mb-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5', human && 'justify-end')}>
       <span
         className={cn('font-display leading-none', dense ? 'text-[13.5px]' : 'text-[15px]')}
-        style={{ color: sp.color }}
+        style={{ color: inkOf(sp.color) }}
       >
         {sp.name}
       </span>
@@ -180,7 +183,7 @@ export function MessageRow({
           <p className="mt-2 flex items-center gap-2 border-t border-line pt-2 text-xs text-text">
             <ArrowRight size={16} weight="bold" aria-hidden style={{ color: targetEntry.color }} />
             <AgentAvatar name={targetEntry.name} color={targetEntry.color} size={22} />
-            <span className="font-semibold" style={{ color: targetEntry.color }}>
+            <span className="font-semibold" style={{ color: inkOf(targetEntry.color) }}>
               {targetEntry.hero.name}
             </span>
             <span className="text-text-faint">prende il testimone</span>

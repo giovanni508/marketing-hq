@@ -20,7 +20,15 @@ export interface RunSource {
   host: string | null;
   tool: string | null;
   retrievedAt: string | null;
+  /** Com'è arrivata nell'elenco, quando non è una citazione dell'agente. */
+  note: string | null;
 }
+
+/** Le voci aggiunte dal sistema lo dicono nel titolo (decisione 492): qui diventano una nota a parte. */
+const ADDED: ReadonlyArray<[prefix: string, note: string]> = [
+  ["Pagina letta nella run, non citata dall'agente: ", 'letta, non citata'],
+  ['Risultato di ricerca web, pagina non aperta: ', 'trovata, non aperta'],
+];
 
 export interface LiveSource extends RunSource {
   /** Vero se la pagina è stata aperta; falso se è solo comparsa tra i risultati di una ricerca. */
@@ -40,7 +48,9 @@ export function runSources(output: unknown): RunSource[] {
     const s: Record<string, unknown> = isObj(item) ? item : { label: item };
     const rawLabel = text(s.label, 300);
     const url = publicUrl(s.url) ?? (rawLabel ? (urlsInText(rawLabel)[0] ?? null) : null);
-    const label = (rawLabel ? cleanSourceText(rawLabel) : '') || (url ? pageName(url) : '');
+    const added = ADDED.find(([prefix]) => rawLabel?.startsWith(prefix));
+    const own = added ? (rawLabel as string).slice(added[0].length) : rawLabel;
+    const label = (own ? cleanSourceText(own) : '') || (url ? pageName(url) : '');
     if (!label) continue;
     const key = url ? `url ${urlKey(url)}` : `testo ${label.toLowerCase()}`;
     if (out.has(key)) continue;
@@ -50,6 +60,7 @@ export function runSources(output: unknown): RunSource[] {
       host: url ? sourceHost(url) : null,
       tool: text(s.tool, 200),
       retrievedAt: text(s.retrievedAt, 40),
+      note: added?.[1] ?? null,
     });
   }
   return [...out.values()];
@@ -71,7 +82,15 @@ export function sourcesOfEvents(
     const key = urlKey(url) as string;
     const old = out.get(key);
     if (old && (old.opened || !opened)) return;
-    out.set(key, { label: pageName(url), url, host: sourceHost(url), tool, retrievedAt: at, opened });
+    out.set(key, {
+      label: pageName(url),
+      url,
+      host: sourceHost(url),
+      tool,
+      retrievedAt: at,
+      note: null,
+      opened,
+    });
   };
   for (const ev of events) {
     if (!isObj(ev.data)) continue;

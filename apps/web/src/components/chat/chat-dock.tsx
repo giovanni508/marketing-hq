@@ -10,7 +10,7 @@ import { useDock } from '@/components/shell/dock-context';
 import { useQuery } from '@/data/provider';
 import type { ChatChannelView, Id } from '@/data/types';
 import { useApp } from '@/lib/app-context';
-import { channelOfClient } from '@/lib/chat';
+import { defaultChannel } from '@/lib/chat';
 import { Composer } from './composer';
 import { Conversation } from './conversation';
 import { OrderAnswer, OrderBox } from './order-box';
@@ -31,8 +31,8 @@ export function ChatDock() {
   const order = useOrder();
   // un canale scelto a mano vale finché non si cambia cliente in alto
   const [picked, setPicked] = useState<{ client: Id | null; key: ChatChannelKey } | null>(null);
-  const wanted = picked && picked.client === clientId ? picked.key : channelOfClient(clientId);
   const list = channels.data ?? [];
+  const wanted = picked && picked.client === clientId ? picked.key : defaultChannel(list, clientId);
   const current = list.find((c) => c.channel.key === wanted) ?? list[0];
   const unread = list.reduce((n, c) => n + c.unread, 0);
   const mentions = list.reduce((n, c) => n + c.mentions, 0);

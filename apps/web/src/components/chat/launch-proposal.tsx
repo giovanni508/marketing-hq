@@ -8,6 +8,7 @@ import { useToast } from '@/components/toast';
 import { useDataSource, useQuery } from '@/data/provider';
 import { DataError, type Id, liveIdOf } from '@/data/types';
 import { agentOf } from '@/lib/chat';
+import { inkOf } from '@/lib/ink';
 
 export interface LaunchTarget {
   /** Automazione da lanciare (passo di un piano); senza, parte l'azione manuale predefinita della postazione. */
@@ -126,7 +127,7 @@ function ProposalBody({
           <div className="flex items-center gap-3">
             <AgentAvatar name={entry.name} color={entry.color} size={52} />
             <div className="min-w-0">
-              <p className="font-display text-lg leading-tight" style={{ color: entry.color }}>
+              <p className="font-display text-lg leading-tight" style={{ color: inkOf(entry.color) }}>
                 {entry.hero.name}
               </p>
               <p className="text-xs text-text-dim">

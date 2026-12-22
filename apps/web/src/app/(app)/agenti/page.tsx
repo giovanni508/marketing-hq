@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useQuery } from '@/data/provider';
 import type { AgentStation } from '@/data/types';
 import { useApp } from '@/lib/app-context';
+import { inkOf } from '@/lib/ink';
 
 /** I 19 agenti divisi per quello che fanno: si cerca il lavoro, non il nome. */
 const TEAMS: { title: string; hint: string; slugs: string[] }[] = [
@@ -110,7 +111,7 @@ function AgentTile({ a, s, off }: { a: AgentCatalogEntry; s: AgentStation | unde
         <span className="min-w-0 flex-1">
           <span className="flex flex-wrap items-baseline gap-x-2">
             <span className="font-display text-[16px] leading-tight text-text">{a.name}</span>
-            <span className="text-xs font-semibold" style={{ color: a.color }}>
+            <span className="text-xs font-semibold" style={{ color: inkOf(a.color) }}>
               {a.hero.name}
             </span>
           </span>

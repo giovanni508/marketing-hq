@@ -110,7 +110,7 @@ describe('il banco di un agente al lavoro', () => {
     const search = ev(
       8,
       'tool_result',
-      'Web search results for query: "x"\n\nLinks: [{"title":"T","url":"https://guida.example/prova?utm=1"}]',
+      'Web search results for query: "x"\n\nLinks: [{"title":"T","url":"https://guida.example/prova?utm_source=x"}]',
       { toolUseId: 's' },
     );
     const fetch = ev(9, 'tool_use', 'WebFetch', { url: 'https://www.sito.example/pagina?token=abc' });
@@ -119,6 +119,42 @@ describe('il banco di un agente al lavoro', () => {
     expect(v.benches[0]?.sources).toEqual([
       { url: 'https://guida.example/prova', label: 'guida.example/prova' },
       { url: 'https://www.sito.example/pagina', label: 'sito.example/pagina' },
+    ]);
+  });
+
+  it('cerca: valgono le pagine annotate dal computer; quella che non si è aperta non è una fonte', () => {
+    const web = ev(8, 'tool_result', 'contenuto', {
+      toolUseId: 's',
+      web: [
+        { url: 'https://guida.example/prova?id=7', via: 'search' },
+        { url: 'http://192.168.1.4/interno', via: 'fetch' },
+      ],
+    });
+    const open = ev(9, 'tool_use', 'WebFetch', { url: 'https://chiuso.example/a' });
+    const failed = ev(10, 'tool_result', 'errore', { webFailed: ['https://chiuso.example/a'] });
+    const events = [PHASE, web, open, failed];
+    const expected = [{ url: 'https://guida.example/prova?id=7', label: 'guida.example/prova' }];
+    expect(officinaView(input({ events })).benches[0]?.sources).toEqual(expected);
+    // lo stesso dopo l'alleggerimento fatto dal server
+    expect(officinaView(input({ events: events.map(slimRunEvent) })).benches[0]?.sources).toEqual(expected);
+  });
+
+  it('il testo dal vivo non ripete ciò che è già una riga', () => {
+    const live = {
+      workspaceId: WS,
+      runId: RUN,
+      phase: 'draft',
+      attempt: 1,
+      at: at(9),
+      state: 'scrive',
+      text: 'Controllo lo schema di consegna prima di comporre la bozza. Ora scrivo gli angoli.',
+      doing: null,
+      artifact: null,
+    } as unknown as RunLive;
+    const v = officinaView(input({ events: [PHASE, NOTE], live: [live] }));
+    expect(v.talk.map((l) => l.text)).toEqual([
+      'Controllo lo schema di consegna prima di comporre la bozza.',
+      'Ora scrivo gli angoli.',
     ]);
   });
 
@@ -216,6 +252,38 @@ describe('coda, consegne e conversazione', () => {
     expect(v.benches).toEqual([]);
     expect(v.waiting.map((w) => w.kind)).toEqual(['coda', 'approvazione']);
     expect(v.finished.map((f) => [f.runId, f.summary, f.files.length])).toEqual([['r3', 'Fatto.', 1]]);
+  });
+
+  it('un passo che ha fatto una domanda sta davanti a tutti, con la domanda e il passo da cui riprendere', () => {
+    const plan = {
+      id: 'p1',
+      draftId: 'd1',
+      status: 'needs_input',
+      clientId: CLIENT,
+      startedAt: at(0),
+      finishedAt: at(9),
+      steps: [
+        { n: 1, agentSlug: 'bruce-wayne', title: 'Analisi', state: 'done', liveId: 'r1' },
+        {
+          n: 2,
+          agentSlug: 'stephen-strange',
+          title: 'Landing',
+          state: 'needs_input',
+          liveId: 'r2',
+          question: 'Quale prezzo metto?',
+        },
+        { n: 3, agentSlug: 'tony-stark', title: 'Annunci', state: 'waiting', liveId: null },
+      ],
+    } as unknown as PlanRunView;
+    const v = officinaView(input({ runs: [view({ status: 'queued' }, 'job_1')], plans: [plan] }));
+    expect(v.waiting.map((w) => w.kind)).toEqual(['risposta', 'coda']);
+    expect(v.waiting[0]).toMatchObject({
+      question: 'Quale prezzo metto?',
+      stepN: 2,
+      planDraftId: 'd1',
+      agentSlug: 'stephen-strange',
+      clientName: 'Palestra Demo',
+    });
   });
 
   it('i messaggi della chat entrano in ordine di tempo, con a chi parlano', () => {

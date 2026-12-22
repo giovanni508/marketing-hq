@@ -10,13 +10,17 @@ import {
   heroNameOf,
   type JsonValue,
   liveText,
+  publicUrl,
   type RunEvent,
   type RunLive,
   readLiveDelivery,
+  sourceHost,
+  urlKey,
 } from '@hq/core/browser';
 import { automationsOf } from '../data/agent-manifests.ts';
 import type { PlanRunView, RunView } from '../data/types.ts';
 import { humanizeBrowserStep, humanizeLog, isBrowserToolName } from './run-event-text.ts';
+import { runSources } from './run-sources.ts';
 
 export type BenchStep = 'capisce' | 'cerca' | 'costruisce' | 'rivede' | 'consegna';
 
@@ -31,6 +35,8 @@ export const BENCH_STEPS: ReadonlyArray<{ key: BenchStep; label: string }> = [
 export interface SourceLink {
   label: string;
   url: string;
+  /** Es. «letta, non citata»: la pagina l'ha aggiunta il sistema. */
+  note?: string | null;
 }
 
 export interface BenchPlan {
@@ -65,9 +71,14 @@ export interface Bench {
   building: { kind: 'html' | 'testo' | 'browser'; name: string; content: string; complete: boolean } | null;
   sources: SourceLink[];
   plan: BenchPlan | null;
+  /** Chi guarda può fermarlo (null se non si sa: decide il server). */
+  canStop: boolean | null;
 }
 
-/** Chi aspetta: un lancio in coda, un passo del piano in attesa del suo turno, una consegna da approvare. */
+/**
+ * Chi aspetta: un lancio in coda, un passo del piano in attesa del suo turno, una consegna da approvare, un passo che
+ * ha fatto una domanda e tiene fermo il piano finché non si risponde.
+ */
 export interface Waiting {
   id: string;
   runId: string | null;
@@ -75,9 +86,12 @@ export interface Waiting {
   clientId: string | null;
   clientName: string | null;
   title: string;
-  kind: 'coda' | 'turno' | 'approvazione';
+  kind: 'coda' | 'turno' | 'approvazione' | 'risposta';
   since: string | null;
   planDraftId: string | null;
+  /** Solo per `risposta`: cosa chiede l'agente e il numero del passo da cui riprendere. */
+  question: string | null;
+  stepN: number | null;
   drafts: Array<{ id: string; title: string }>;
   sources: SourceLink[];
 }
@@ -116,7 +130,7 @@ export interface TalkLine {
 }
 
 export interface OfficinaInput {
-  runs: ReadonlyArray<Pick<RunView, 'run' | 'client'>>;
+  runs: ReadonlyArray<Pick<RunView, 'run' | 'client' | 'canStop'>>;
   events: ReadonlyArray<RunEvent>;
   /** L'ultimo messaggio dal vivo di ogni run. */
   live: ReadonlyArray<RunLive>;
@@ -168,12 +182,23 @@ const lastSentence = (text: string): string =>
     140,
   );
 
+/** Il testo dal vivo riparte dall'inizio della fase: si toglie ciò che nella conversazione è già una riga. */
+function unsaid(text: string, talk: readonly TalkLine[]): string {
+  const said = talk.findLast((l) => l.who.kind === 'agente' && text.includes(l.text))?.text;
+  const rest = said ? text.slice(text.lastIndexOf(said) + said.length).trim() : text;
+  return rest.length > 400 ? `…${rest.slice(-399).trimStart()}` : rest;
+}
+
 /** La prosa di un blocco di testo dell'agente: ciò che sta prima della consegna, mai JSON. */
 function proseOf(message: string): string {
   const at = message.search(/```\s*json/i);
   const head = (at < 0 ? message : message.slice(0, at)).trim();
   return head.startsWith('{') || head.startsWith('[') ? '' : safeText(head);
 }
+
+/** Il nome di un file su Drive senza data e agente davanti: quelli si vedono già. */
+export const fileLabel = (name: string): string =>
+  clip(name.replace(/^\d{4}-\d{2}-\d{2}_[a-z0-9-]+_/, '').trim(), 120);
 
 /** Indirizzo pubblico da mostrare come fonte: solo http(s), senza credenziali, query, frammento o segmenti opachi. */
 export function publicSourceUrl(raw: unknown): string | null {
@@ -193,9 +218,12 @@ export function publicSourceUrl(raw: unknown): string | null {
   return opaque || u.pathname === '/' ? u.origin : `${u.origin}${u.pathname}`;
 }
 
+/** Indirizzo di una pagina vista durante il lavoro: pulito come le fonti della consegna, mai di una rete interna. */
+const seenUrl = (raw: unknown): string | null => (publicSourceUrl(raw) ? publicUrl(raw) : null);
+
 const sourceOf = (url: string): SourceLink => ({
   url,
-  label: clip(url.replace(/^https?:\/\/(www\.)?/, ''), 70),
+  label: clip((url.split('?')[0] ?? url).replace(/^https?:\/\/(www\.)?/, ''), 70),
 });
 
 const obj = (v: unknown): Record<string, unknown> =>
@@ -211,7 +239,16 @@ function searchLinks(e: Pick<RunEvent, 'message' | 'data'>): string[] {
   const found = e.message.startsWith(SEARCH_PREFIX)
     ? [...e.message.matchAll(/"url"\s*:\s*"(https?:[^"\\]+)"/g)].map((m) => m[1] as string)
     : [];
-  return [...kept, ...found].flatMap((u) => publicSourceUrl(u) ?? []);
+  return [...kept, ...found].flatMap((u) => seenUrl(u) ?? []);
+}
+
+/** Le pagine che il computer ha annotato sul risultato di uno strumento (decisione 493): aperte, trovate, fallite. */
+function webOf(e: Pick<RunEvent, 'data'>): { seen: string[]; failed: string[] } {
+  const d = obj(e.data);
+  return {
+    seen: list(d.web).flatMap((p) => seenUrl(obj(p).url) ?? []),
+    failed: list(d.webFailed).flatMap((u) => seenUrl(u) ?? []),
+  };
 }
 
 /**
@@ -221,12 +258,13 @@ function searchLinks(e: Pick<RunEvent, 'message' | 'data'>): string[] {
 export function slimRunEvent(e: RunEvent): RunEvent {
   if (e.kind === 'tool_use') {
     if (isBrowserToolName(e.message)) return e;
-    const url = e.message === 'WebFetch' ? publicSourceUrl(obj(e.data).url) : null;
+    const url = e.message === 'WebFetch' ? seenUrl(obj(e.data).url) : null;
     return { ...e, data: url ? { url } : null };
   }
   if (e.kind === 'tool_result') {
     const d = obj(e.data);
     const links = searchLinks(e).slice(0, SOURCES_MAX);
+    const web = webOf(e);
     const message = e.message.startsWith('errore')
       ? e.message === 'errore del browser'
         ? e.message
@@ -238,6 +276,12 @@ export function slimRunEvent(e: RunEvent): RunEvent {
     if (typeof d.toolUseId === 'string') data.toolUseId = d.toolUseId;
     if (typeof d.esito === 'string') data.esito = d.esito;
     if (links.length) data.links = links;
+    if (web.seen.length)
+      data.web = list(d.web).flatMap((p) => {
+        const url = seenUrl(obj(p).url);
+        return url ? [{ url, via: str(obj(p).via) }] : [];
+      });
+    if (web.failed.length) data.webFailed = web.failed;
     return { ...e, message, data };
   }
   return e;
@@ -280,9 +324,14 @@ function readRun(slug: string, events: RunEvent[]): RunStory {
   let revision = false;
   const seenSources = new Set<string>();
   const addSource = (url: string) => {
-    if (seenSources.has(url) || s.sources.length >= SOURCES_MAX) return;
-    seenSources.add(url);
+    const key = urlKey(url) ?? url;
+    if (seenSources.has(key) || s.sources.length >= SOURCES_MAX) return;
+    seenSources.add(key);
     s.sources.push(sourceOf(url));
+  };
+  const dropSource = (url: string) => {
+    const key = urlKey(url) ?? url;
+    if (seenSources.delete(key)) s.sources = s.sources.filter((x) => (urlKey(x.url) ?? x.url) !== key);
   };
   const line = (e: RunEvent, suffix: string, l: Omit<TalkLine, 'id' | 'at' | 'runId' | 'live'>) => {
     if (l.text) s.talk.push({ id: `e:${e.id}${suffix}`, at: e.createdAt, runId: e.runId, live: false, ...l });
@@ -308,6 +357,8 @@ function readRun(slug: string, events: RunEvent[]): RunStory {
           s.phaseLine = 'Il revisore sta rileggendo la bozza.';
         } else if (phase === 'light') {
           s.phaseLine = 'Sto riassumendo i materiali.';
+        } else if (/^Fonti mancanti/.test(e.message)) {
+          s.phaseLine = 'Sto indicando le fonti che ho usato.';
         } else if (revision || /^Correzione/.test(e.message)) {
           s.step = 'costruisce';
           s.phaseLine = 'Sto correggendo la bozza.';
@@ -335,12 +386,14 @@ function readRun(slug: string, events: RunEvent[]): RunStory {
         s.said = '';
         if (WEB_OR_DATA(e.message) && s.step === 'capisce') s.step = 'cerca';
         s.browser = isBrowserToolName(e.message) ? humanizeBrowserStep(e.data) : null;
-        const url = e.message === 'WebFetch' ? publicSourceUrl(d.url) : null;
+        const url = e.message === 'WebFetch' ? seenUrl(d.url) : null;
         if (url) addSource(url);
         break;
       }
       case 'tool_result': {
-        for (const url of searchLinks(e)) addSource(url);
+        const web = webOf(e);
+        for (const url of web.failed) dropSource(url);
+        for (const url of [...web.seen, ...searchLinks(e)]) addSource(url);
         break;
       }
       case 'score': {
@@ -369,17 +422,24 @@ function readRun(slug: string, events: RunEvent[]): RunStory {
           line(e, '', { who: sistema, to: null, text: `Bozza pronta: «${title}».`, tone: 'bene' });
         } else if (str(file.name)) {
           const url = httpsUrl(file.url);
-          if (url) s.files.push({ name: str(file.name), url });
+          if (url) s.files.push({ name: fileLabel(str(file.name)), url });
           s.step = 'consegna';
           line(e, '', {
             who: sistema,
             to: null,
-            text: `File salvato su Drive: ${safeText(str(file.name), 120)}.`,
+            text: `Salvato su Drive: ${fileLabel(str(file.name))}`,
             tone: 'bene',
           });
         } else if (e.message.startsWith('Avvertenza (')) {
           const h = humanizeLog(e.message, e.data);
           if (h) line(e, '', { who: sistema, to: null, text: safeText(h.text, 240), tone: 'attenzione' });
+        } else if (e.message.startsWith('La consegna non cita')) {
+          line(e, '', {
+            who: sistema,
+            to: null,
+            text: 'Mancano le fonti: le chiedo prima di andare avanti.',
+            tone: 'attenzione',
+          });
         } else if (e.message.startsWith('Guardia: negato')) {
           line(e, '', {
             who: sistema,
@@ -449,16 +509,24 @@ function planStepOf(plans: ReadonlyArray<PlanRunView>, runId: string) {
   return null;
 }
 
+/** Le fonti citate nella consegna: titolo della pagina e sito. */
 const outputSources = (output: unknown): SourceLink[] =>
-  list(obj(output).sources).flatMap((s) => {
-    const url = publicSourceUrl(obj(s).url);
-    return url ? [{ url, label: safeText(str(obj(s).label), 90) || sourceOf(url).label }] : [];
-  });
+  runSources(output).flatMap((s) =>
+    s.url
+      ? [
+          {
+            url: s.url,
+            label: clip(safeText(s.label, 90) || (sourceHost(s.url) ?? sourceOf(s.url).label), 90),
+            ...(s.note ? { note: s.note } : {}),
+          },
+        ]
+      : [],
+  );
 
 const outputFiles = (output: unknown): Array<{ name: string; url: string }> =>
   list(obj(output).files).flatMap((f) => {
     const url = httpsUrl(obj(f).url);
-    return url ? [{ name: str(obj(f).name), url }] : [];
+    return url ? [{ name: fileLabel(str(obj(f).name)), url }] : [];
   });
 
 const uniqueBy = <T>(items: T[], key: (t: T) => string): T[] => [
@@ -526,6 +594,8 @@ export function officinaView(input: OfficinaInput): OfficinaView {
         kind: 'coda',
         since: run.createdAt,
         planDraftId: inPlan?.plan.draftId ?? null,
+        question: null,
+        stepN: null,
         drafts: [],
         sources: [],
       });
@@ -536,10 +606,11 @@ export function officinaView(input: OfficinaInput): OfficinaView {
     if (!running && romeDay(endedAt) !== today) continue;
     const story = readRun(run.agentSlug, byRun.get(run.id) ?? []);
     talk.push(...story.talk);
-    const sources = uniqueBy([...story.sources, ...outputSources(run.output)], (s) => s.url).slice(
-      0,
-      SOURCES_MAX,
-    );
+    // a lavoro finito contano le fonti citate (hanno il titolo); prima, le pagine viste
+    const sources = uniqueBy(
+      [...story.sources, ...outputSources(run.output)],
+      (s) => urlKey(s.url) ?? s.url,
+    ).slice(0, SOURCES_MAX);
     if (run.status === 'awaiting_approval') {
       waiting.push({
         id: `run:${run.id}`,
@@ -548,6 +619,8 @@ export function officinaView(input: OfficinaInput): OfficinaView {
         kind: 'approvazione',
         since: run.finishedAt,
         planDraftId: inPlan?.plan.draftId ?? null,
+        question: null,
+        stepN: null,
         drafts: story.drafts,
         sources,
       });
@@ -623,6 +696,7 @@ export function officinaView(input: OfficinaInput): OfficinaView {
       building,
       sources,
       plan: inPlan?.plan ?? null,
+      canStop: view.canStop ?? null,
     });
 
     if (quietStep) {
@@ -637,7 +711,10 @@ export function officinaView(input: OfficinaInput): OfficinaView {
         live: false,
       });
     } else if (fresh && fresh.state === 'scrive') {
-      const text = safeText(liveText(readLiveDelivery(fresh.text).text || fresh.text), 400);
+      const text = unsaid(
+        safeText(liveText(readLiveDelivery(fresh.text).text || fresh.text), 2000),
+        story.talk,
+      );
       if (text)
         talk.push({
           id: `live:${run.id}`,
@@ -652,10 +729,31 @@ export function officinaView(input: OfficinaInput): OfficinaView {
     }
   }
 
-  // i passi dei piani in corso che aspettano il loro turno
+  // i passi dei piani: chi ha fatto una domanda tiene fermo il piano, gli altri aspettano il loro turno
   for (const plan of input.plans) {
-    if (plan.status !== 'running') continue;
     const clientName = input.runs.find((r) => r.client?.id === plan.clientId)?.client?.name ?? null;
+    const asking =
+      plan.status === 'needs_input' ? plan.steps.findLast((s) => s.state === 'needs_input') : null;
+    if (asking)
+      waiting.unshift({
+        id: `ask:${plan.id}:${asking.n}`,
+        runId: asking.liveId,
+        agentSlug: asking.agentSlug,
+        clientId: plan.clientId,
+        clientName,
+        title: asking.title,
+        kind: 'risposta',
+        since: plan.finishedAt,
+        planDraftId: plan.draftId,
+        question: safeText(
+          asking.question ?? asking.reason ?? 'Serve una tua risposta per andare avanti.',
+          1000,
+        ),
+        stepN: asking.n,
+        drafts: [],
+        sources: [],
+      });
+    if (plan.status !== 'running') continue;
     plan.steps.forEach((step, i) => {
       if (step.state !== 'waiting') return;
       waiting.push({
@@ -668,6 +766,8 @@ export function officinaView(input: OfficinaInput): OfficinaView {
         kind: 'turno',
         since: plan.startedAt,
         planDraftId: plan.draftId,
+        question: null,
+        stepN: null,
         drafts: [],
         sources: [],
       });

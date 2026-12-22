@@ -1844,8 +1844,14 @@ export class BackendService {
 
   async listPlanRuns(ws: Id): Promise<PlanRunView[]> {
     const c = await this.ctx(ws);
-    const since = new Date(Date.now() - 24 * 3600_000).toISOString();
-    return (await this.plans().list(ws, since)).map((p) => this.planView(c, p));
+    // chi aspetta una risposta resta in vista una settimana; gli altri piani finiti, un giorno
+    const day = 24 * 3600_000;
+    const since = new Date(Date.now() - 7 * day).toISOString();
+    return (await this.plans().list(ws, since))
+      .map((p) => this.planView(c, p))
+      .filter(
+        (p) => p.status === 'needs_input' || !p.finishedAt || Date.now() - Date.parse(p.finishedAt) < day,
+      );
   }
 
   startPlan(ws: Id, draftId: Id): Promise<PlanRunView> {

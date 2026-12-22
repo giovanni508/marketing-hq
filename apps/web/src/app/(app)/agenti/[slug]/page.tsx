@@ -28,6 +28,7 @@ import { type AgentDetail, liveIdOf } from '@/data/types';
 import { useApp } from '@/lib/app-context';
 import { dateTime, duration, eur, num, PHASE_LABEL, relTime, TIER_LABEL } from '@/lib/fmt';
 import { useNow } from '@/lib/hooks';
+import { inkOf } from '@/lib/ink';
 import { saveSwitch, switchFailedText } from '@/lib/interruttori';
 import { RUN_STATUS } from '@/lib/run-status';
 
@@ -97,7 +98,7 @@ function Postazione({ d, refresh }: { d: AgentDetail; refresh: () => Promise<boo
           <div className="min-w-0 flex-1 basis-52">
             <h1 className="font-display text-[1.7rem] leading-[1.08] text-text sm:text-[2.1rem]">{e.name}</h1>
             <p className="mt-1.5 text-sm text-text-dim">
-              {e.role}. In chat si chiama <span style={{ color: e.color }}>{e.hero.name}</span>.
+              {e.role}. In chat si chiama <span style={{ color: inkOf(e.color) }}>{e.hero.name}</span>.
             </p>
           </div>
           <div className="flex items-center gap-2 max-sm:w-full">
@@ -227,7 +228,7 @@ function Postazione({ d, refresh }: { d: AgentDetail; refresh: () => Promise<boo
             <PanelHeader title="Voto e consumo" />
             <div className="flex flex-col gap-4 p-4">
               <p className="flex items-baseline gap-2.5">
-                <span className="num font-display text-4xl" style={{ color: e.color }}>
+                <span className="num font-display text-4xl" style={{ color: inkOf(e.color) }}>
                   {d.score.average != null ? num(d.score.average, 1) : 'n.d.'}
                 </span>
                 <span className="text-sm text-text-dim">

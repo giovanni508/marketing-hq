@@ -10,6 +10,7 @@ import {
 import { AgentAvatar, cn, PersonAvatar } from '@hq/ui';
 import { PaperPlaneRight } from '@phosphor-icons/react';
 import { type KeyboardEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { inkOf } from '@/lib/ink';
 
 export interface Mentionable {
   kind: 'agent' | 'person';
@@ -255,7 +256,7 @@ export function Composer({
                 <PersonAvatar name={o.name} size={30} />
               )}
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-semibold" style={{ color: o.color }}>
+                <span className="block truncate text-sm font-semibold" style={{ color: inkOf(o.color) }}>
                   @{o.token}
                 </span>
                 <span className="block truncate text-xs text-text-dim">{o.detail}</span>

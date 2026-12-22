@@ -96,12 +96,25 @@ export function officinaResponder(
       : `La consegna per ${name} è pronta: ve la lascio qui sotto.`;
     const at = r.text.indexOf('```json hq-output');
     if (at < 0) return r;
-    let text = `${prose}\n\n${r.text.slice(at)}`;
-    const parsed = slug === 'stephen-strange' ? parseHqOutput(r.text) : null;
-    if (parsed && 'output' in parsed)
-      text = renderHqOutput(
+    const all = { ...r, events: [...(r.events ?? []), ...events] };
+    const parsed = parseHqOutput(r.text);
+    if (!('output' in parsed)) return { ...all, text: `${prose}\n\n${r.text.slice(at)}` };
+    // chi ha cercato sul web cita le pagine, come chiede il formato delle consegne
+    const sources = req.allowedTools.includes('WebSearch')
+      ? demoSearch(slug).links.map((l) => ({
+          label: l.title,
+          tool: 'WebSearch',
+          url: l.url,
+          retrievedAt: null,
+        }))
+      : [];
+    const output = { ...parsed.output, sources: [...parsed.output.sources, ...sources] };
+    if (slug !== 'stephen-strange') return { ...all, text: renderHqOutput(output, prose) };
+    return {
+      ...all,
+      text: renderHqOutput(
         {
-          ...parsed.output,
+          ...output,
           report: null,
           drafts: [
             {
@@ -125,7 +138,7 @@ export function officinaResponder(
           ],
         },
         prose,
-      );
-    return { ...r, events: [...(r.events ?? []), ...events], text };
+      ),
+    };
   };
 }

@@ -42,7 +42,7 @@ export interface AgentCatalogEntry {
 }
 
 /** Sfondo di riferimento della Caverna per il contrasto dei colori. */
-export const CAVE_BACKGROUND = '#0B0F14';
+export const CAVE_BACKGROUND = '#0A0C1C';
 
 const m = (draft: 'opus' | 'sonnet' | 'haiku', critique: 'opus' | 'sonnet' | 'haiku' | null): ModelsSpec => ({
   default: draft,

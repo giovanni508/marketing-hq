@@ -12,6 +12,7 @@ import caveParams from '@/data/generated/cave-params.json' with { type: 'json' }
 import stationMap from '@/data/generated/stations.json' with { type: 'json' };
 import type { AgentAnimState, AgentStation, WallMetrics } from '@/data/types';
 import { useAssetExists } from '@/lib/hooks';
+import { inkOf } from '@/lib/ink';
 import { GlbAgent } from './agent-glb';
 import type { CharacterLod } from './character-lod';
 import { createCaveEnvironment } from './environment';
@@ -727,7 +728,7 @@ function Spot({
                 fontWeight: bubble.kind === 'result' ? 600 : 450,
               }}
             >
-              <span className="mb-0.5 block text-[11px] font-semibold" style={{ color: e.color }}>
+              <span className="mb-0.5 block text-[11px] font-semibold" style={{ color: inkOf(e.color) }}>
                 {e.hero.name}
               </span>
               <span className="line-clamp-4 [overflow-wrap:anywhere]">{bubble.text}</span>

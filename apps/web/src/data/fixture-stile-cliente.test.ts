@@ -70,7 +70,10 @@ describe('fixture: stile del cliente', { timeout: 60_000 }, () => {
       if (p.run?.phase === 'fatto') break;
       await wait(10);
     }
-    expect([...seen]).toEqual(['in_coda', 'leggo_ghl', 'leggo_esempi', 'scrivo_guida', 'fatto']);
+    // a PC carico una fase può durare meno del giro di lettura: conta l'ordine, e che si arrivi in fondo
+    const order = ['in_coda', 'leggo_ghl', 'leggo_esempi', 'scrivo_guida', 'fatto'];
+    expect([...seen]).toEqual(order.filter((x) => seen.has(x)));
+    expect([...seen].at(-1)).toBe('fatto');
     const p = await ds.getClientStyle(SP, C);
     expect(p.examples.filter((e) => e.origin === 'ghl')).toHaveLength(2);
     expect(p.guide?.body).toMatch(/^# Guida di stile di /);

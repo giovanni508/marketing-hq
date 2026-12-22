@@ -19,6 +19,25 @@ export const agentOf = (slug: string): AgentCatalogEntry | undefined => bySlug.g
 export const channelOfClient = (clientId: Id | null): ChatChannelKey => chatChannelKey(clientId);
 export const SQUADRA: ChatChannelKey = CHAT_WORKSPACE_CHANNEL;
 
+/**
+ * Il canale da aprire da soli: quello del cliente scelto, o `#squadra`. Se in `#squadra` non ha mai scritto nessuno si
+ * apre il canale dove si è parlato per ultimo: gli agenti lavorano quasi sempre nei canali dei clienti.
+ */
+export function defaultChannel(
+  list: ReadonlyArray<{ channel: { key: ChatChannelKey }; lastMessageAt: string | null }>,
+  clientId: Id | null,
+): ChatChannelKey {
+  if (clientId) return channelOfClient(clientId);
+  if (list.find((c) => c.channel.key === SQUADRA)?.lastMessageAt) return SQUADRA;
+  const lively = list
+    .filter((c) => c.lastMessageAt)
+    .reduce<(typeof list)[number] | null>(
+      (a, c) => (!a || (c.lastMessageAt ?? '') > (a.lastMessageAt ?? '') ? c : a),
+      null,
+    );
+  return lively?.channel.key ?? SQUADRA;
+}
+
 export interface Speaker {
   type: 'agent' | 'person' | 'system';
   /** Nome in evidenza: l'eroe ("Nilo"), la persona o "HQ". */

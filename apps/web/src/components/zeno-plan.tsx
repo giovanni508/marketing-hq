@@ -11,6 +11,7 @@ import { useDataSource, useQuery } from '@/data/provider';
 import { DataError, type PlanRunView, type PlanStepState } from '@/data/types';
 import { agentOf } from '@/lib/chat';
 import { eur } from '@/lib/fmt';
+import { inkOf } from '@/lib/ink';
 import {
   launchGate,
   type PlanStep,
@@ -197,7 +198,7 @@ export function ZenoPlan({
               <div className="min-w-0">
                 <p className="flex flex-wrap items-center gap-2 text-sm font-semibold leading-snug">
                   {entry ? <AgentAvatar name={entry.name} color={entry.color} size={22} /> : null}
-                  <span style={entry ? { color: entry.color } : undefined}>{s.hero}</span>
+                  <span style={entry ? { color: inkOf(entry.color) } : undefined}>{s.hero}</span>
                   <span className="font-normal text-text-dim">{s.automationName}</span>
                   {state ? <Badge color={STATE_COLOR[state]}>{STEP_STATE_LABEL[state]}</Badge> : null}
                 </p>
