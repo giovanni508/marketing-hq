@@ -21,6 +21,7 @@ import { useQuery } from '@/data/provider';
 import type { ClientSummary, DraftView, Id } from '@/data/types';
 import { useApp } from '@/lib/app-context';
 import type { ClientProcess } from '@/lib/client-activity';
+import { CLIENT_STATUS_LABEL } from '@/lib/fmt';
 import { ClientMark } from './_ui';
 
 /** Sotto questo numero di clienti cercare e filtrare è solo rumore. */
@@ -309,7 +310,7 @@ function ClientRow({
             {c.enabledAgents === 1 ? 'agente acceso' : 'agenti accesi'}
           </p>
           <div className="mt-1.5 flex flex-wrap items-center gap-2 empty:hidden">
-            {c.client.status === 'onboarding' ? <Badge>In onboarding</Badge> : null}
+            {c.client.status === 'active' ? null : <Badge>{CLIENT_STATUS_LABEL[c.client.status]}</Badge>}
             {c.assignees.length ? (
               <span className="flex min-w-0 items-center gap-2 text-[13px] text-text-dim">
                 <span aria-hidden className="flex shrink-0 gap-1">

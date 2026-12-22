@@ -103,6 +103,93 @@ describe('profilo del cliente', () => {
   }, 30_000);
 });
 
+describe('dati di base del cliente', () => {
+  type Detail = {
+    client: {
+      slug: string;
+      name: string;
+      website: string | null;
+      description: string | null;
+      status: string;
+    };
+    sectors: { sector: { id: string }; isPrimary: boolean; confirmed: boolean }[];
+  };
+  const detail = async (slug: string) => call<Detail>(capo, 'getClientDetail', WS, slug);
+
+  it('si correggono dopo la creazione; l’indirizzo della scheda e i campi non indicati restano', async () => {
+    const sectors = await call<{ id: string }[]>(capo, 'listSectors', WS);
+    const [a, b] = sectors.map((s) => s.id) as [string, string];
+    const { client } = await call<{ client: { id: string; slug: string } }>(capo, 'createClient', WS, {
+      name: 'Bar Sbagliato Demo',
+      sectorId: a,
+      notes: 'Colazioni',
+    });
+    await call(capo, 'updateClient', WS, client.id, {
+      name: 'Bar Giusto Demo',
+      website: 'https://bar.example',
+      status: 'paused',
+    });
+    let d = await detail(client.slug);
+    expect(d.client).toMatchObject({
+      name: 'Bar Giusto Demo',
+      slug: 'bar-sbagliato-demo',
+      website: 'https://bar.example',
+      description: 'Colazioni',
+      status: 'paused',
+    });
+    expect(d.sectors.map((s) => s.sector.id)).toEqual([a]);
+
+    await call(capo, 'updateClient', WS, client.id, { sectorId: b, notes: '  ', website: null });
+    d = await detail(client.slug);
+    expect(d.sectors).toEqual([
+      expect.objectContaining({
+        sector: expect.objectContaining({ id: b }),
+        isPrimary: true,
+        confirmed: true,
+      }),
+    ]);
+    expect(d.client).toMatchObject({ description: null, website: null, name: 'Bar Giusto Demo' });
+
+    await call(capo, 'updateClient', WS, client.id, { sectorId: null });
+    expect((await detail(client.slug)).sectors).toEqual([]);
+  }, 30_000);
+
+  it('un settore secondario resta quando cambia quello principale', async () => {
+    const [a, b, c] = (await call<{ id: string }[]>(capo, 'listSectors', WS)).map((s) => s.id) as string[];
+    const { client } = await call<{ client: { id: string; slug: string } }>(capo, 'createClient', WS, {
+      name: 'Due Settori Demo',
+    });
+    await rt.userStore(U.giovanni).clientExtras.setSectors(client.id, [
+      { sectorId: a as string, confidence: 0.9, isPrimary: true, source: 'agent', confirmed: false },
+      { sectorId: b as string, confidence: 0.7, isPrimary: false, source: 'agent', confirmed: false },
+    ]);
+    await call(capo, 'updateClient', WS, client.id, { sectorId: c });
+    const ids = (await detail(client.slug)).sectors.map((s) => [s.sector.id, s.isPrimary]);
+    expect(ids).toHaveLength(2);
+    expect(ids).toEqual(
+      expect.arrayContaining([
+        [c, true],
+        [b, false],
+      ]),
+    );
+  }, 30_000);
+
+  it('non li cambia chi non gestisce il cliente, e i valori sbagliati si fermano', async () => {
+    const name = { name: 'Rinominato' };
+    expect(await code(call(operatore, 'updateClient', WS, PILOT_CLIENT_ID, name))).toBe('forbidden');
+    for (const bad of [
+      { name: ' ' },
+      { website: 'javascript:alert(1)' },
+      { status: 'archived' },
+      { slug: 'altro' },
+      { sectorId: '00000000-0000-4000-8000-00000000ffff' },
+    ])
+      expect(await code(call(capo, 'updateClient', WS, PILOT_CLIENT_ID, bad)), JSON.stringify(bad)).toBe(
+        'invalid',
+      );
+  }, 30_000);
+});
+
 describe('opzioni per cliente', () => {
   it('l’offerta di un cliente non finisce nel lavoro di un altro', async () => {
     const other = await call<{ client: { id: string } }>(capo, 'createClient', WS, { name: 'Altro Demo' });

@@ -3,8 +3,14 @@
  * Stesse regole del DB (`create_client`) e dei contratti (`NewClientInput`): il modulo le controlla prima, così la
  * persona vede l'errore accanto al campo; il DB resta l'ultima difesa e i suoi errori si traducono qui.
  */
-import { DropboxFolderPath, normalizeDropboxPath, parseDriveFolderUrl } from '@hq/core/browser';
-import type { NewClientForm } from '../data/types.ts';
+import {
+  type ClientDetailsPatch,
+  DropboxFolderPath,
+  type EditableClientStatus,
+  normalizeDropboxPath,
+  parseDriveFolderUrl,
+} from '@hq/core/browser';
+import type { ClientDetail, NewClientForm } from '../data/types.ts';
 
 export interface ClientFormValues {
   name: string;
@@ -65,14 +71,90 @@ const EXTERNAL_ID = /^[A-Za-z0-9_-]{1,100}$/;
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const RESERVED_SLUG = 'nuovo';
 
+/** «palestrafit.it» → «https://palestrafit.it»: chi scrive un sito raramente mette https. */
+export function fullUrl(site: string): string {
+  const s = site.trim();
+  return !s || /^[a-z][a-z0-9+.-]*:/i.test(s) ? s : `https://${s}`;
+}
+
+const nameError = (name: string): string | undefined =>
+  !name
+    ? 'Scrivi il nome del cliente.'
+    : name.length > 120
+      ? 'Il nome può essere lungo al massimo 120 caratteri.'
+      : undefined;
+
+const notesError = (notes: string): string | undefined =>
+  notes.length > 4000 ? 'Le note sono troppo lunghe (massimo 4.000 caratteri).' : undefined;
+
+/** `url` già completo (`fullUrl`). */
+function websiteError(url: string): string | undefined {
+  if (!url) return undefined;
+  let ok = /^https?:\/\/\S+$/.test(url) && url.length <= 500;
+  if (ok)
+    try {
+      ok = new URL(url).hostname.includes('.');
+    } catch {
+      ok = false;
+    }
+  return ok ? undefined : 'Controlla l\u2019indirizzo del sito, per esempio www.pizzeria-ancora.it';
+}
+
+// ---- Dati del cliente già creato (decisione 542)
+
+export interface ClientDetailsValues {
+  name: string;
+  sectorId: string;
+  website: string;
+  notes: string;
+  status: string;
+}
+
+export const detailsOf = (d: Pick<ClientDetail, 'client' | 'sectors'>): ClientDetailsValues => ({
+  name: d.client.name,
+  sectorId: (d.sectors.find((s) => s.isPrimary) ?? d.sectors[0])?.sector.id ?? '',
+  website: d.client.website ?? '',
+  notes: d.client.description ?? '',
+  status: d.client.status,
+});
+
+/** Solo ciò che è cambiato: chi corregge il nome non riscrive le note che un altro sta aggiornando. */
+export function clientDetailsPatch(
+  before: ClientDetailsValues,
+  v: ClientDetailsValues,
+): { patch: ClientDetailsPatch; errors: Partial<Record<keyof ClientDetailsValues, string>> } {
+  const errors: Partial<Record<keyof ClientDetailsValues, string>> = {};
+  const patch: ClientDetailsPatch = {};
+  const name = v.name.trim();
+  const website = fullUrl(v.website);
+  if (name !== before.name) {
+    const e = nameError(name);
+    if (e) errors.name = e;
+    else patch.name = name;
+  }
+  if (website !== before.website) {
+    const e = websiteError(website);
+    if (e) errors.website = e;
+    else patch.website = website || null;
+  }
+  if (v.notes.trim() !== before.notes) {
+    const e = notesError(v.notes);
+    if (e) errors.notes = e;
+    else patch.notes = v.notes.trim() || null;
+  }
+  if (v.sectorId !== before.sectorId) patch.sectorId = v.sectorId || null;
+  if (v.status !== before.status) patch.status = v.status as EditableClientStatus;
+  return { patch, errors };
+}
+
 export function validateClientForm(
   v: ClientFormValues,
   opts: { takenSlugs?: string[]; canAssign: boolean },
 ): { input: NewClientForm | null; errors: ClientFormErrors } {
   const errors: ClientFormErrors = {};
   const name = v.name.trim();
-  if (!name) errors.name = 'Scrivi il nome del cliente.';
-  else if (name.length > 120) errors.name = 'Il nome può essere lungo al massimo 120 caratteri.';
+  const badName = nameError(name);
+  if (badName) errors.name = badName;
 
   const slug = v.slug.trim();
   if (slug) {
@@ -84,20 +166,12 @@ export function validateClientForm(
   if (!errors.slug && name && (slug || slugifyName(name)) === RESERVED_SLUG)
     errors.slug = '«nuovo» è riservato dall\u2019app: scrivi un altro indirizzo (per esempio nuovo-cliente).';
 
-  const website = v.website.trim();
-  if (website) {
-    let ok = /^https?:\/\/\S+$/.test(website);
-    if (ok)
-      try {
-        new URL(website);
-      } catch {
-        ok = false;
-      }
-    if (!ok || website.length > 500)
-      errors.website = 'Scrivi l\u2019indirizzo intero, che inizia con https://';
-  }
+  const website = fullUrl(v.website);
+  const badWebsite = websiteError(website);
+  if (badWebsite) errors.website = badWebsite;
 
-  if (v.notes.length > 4000) errors.notes = 'Le note sono troppo lunghe (massimo 4.000 caratteri).';
+  const badNotes = notesError(v.notes);
+  if (badNotes) errors.notes = badNotes;
 
   const accounts: NonNullable<NewClientForm['accounts']> = [];
   for (const a of ACCOUNT_FIELDS) {

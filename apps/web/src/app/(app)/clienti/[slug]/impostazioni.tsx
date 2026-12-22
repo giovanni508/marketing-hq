@@ -4,6 +4,7 @@ import { Badge, Button, Field, Input, Panel, PanelHeader, PersonAvatar, StatusLi
 import { ArrowSquareOut, Warning } from '@phosphor-icons/react';
 import Link from 'next/link';
 import { useState } from 'react';
+import { ClientDetailsPanel } from '@/components/client-details';
 import { ClientTelegram } from '@/components/telegram/client-telegram';
 import { useToast } from '@/components/toast';
 import { WorkOrb } from '@/components/work-orb';
@@ -12,17 +13,20 @@ import type { ClientDetail } from '@/data/types';
 import { useApp } from '@/lib/app-context';
 import { eur, ROLE_LABEL } from '@/lib/fmt';
 
-/** Le cose che si toccano di rado: cartella Drive, persone, gruppo Telegram, tetto di spesa. */
-export function Impostazioni({ d, onChange }: { d: ClientDetail; onChange: () => void }) {
+/** Le cose che si toccano di rado: dati di base, cartella Drive, persone, gruppo Telegram, tetto di spesa. */
+export function Impostazioni({
+  d,
+  onChange,
+  refresh,
+}: {
+  d: ClientDetail;
+  onChange: () => void;
+  refresh: () => Promise<boolean>;
+}) {
   return (
     <div className="flex flex-col gap-4">
-      {/* «Modifica» porta qui: chi cerca nome o sito deve saperlo subito, non dopo averli cercati */}
-      {d.canEdit ? (
-        <p className="max-w-[70ch] text-sm text-text-dim">
-          Qui trovi cartella Drive, persone e gruppo Telegram. Nome, settore, sito e note per ora si scrivono
-          solo quando crei il cliente.
-        </p>
-      ) : null}
+      {/* «Modifica» porta qui: nome e sito sono la prima cosa che si cerca. Li cambia chi gestisce il cliente */}
+      {d.canToggle ? <ClientDetailsPanel d={d} refresh={refresh} /> : null}
       <div className="grid grid-cols-1 items-start gap-4 @3xl:grid-cols-2">
         <DrivePanel d={d} onChange={onChange} />
         <div className="flex min-w-0 flex-col gap-4">

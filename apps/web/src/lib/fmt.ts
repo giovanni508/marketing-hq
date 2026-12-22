@@ -67,6 +67,12 @@ export const ROLE_HELP = {
   operatore: 'Lancia agenti e prepara bozze',
   viewer: 'Sola lettura',
 } as const;
+export const CLIENT_STATUS_LABEL = {
+  onboarding: 'In onboarding',
+  active: 'Attivo',
+  paused: 'In pausa',
+  archived: 'Archiviato',
+} as const;
 export const LEVEL_LABEL = {
   read: 'Lettura',
   draft: 'Bozza',

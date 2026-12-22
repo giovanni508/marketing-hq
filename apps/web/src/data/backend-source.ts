@@ -5,6 +5,7 @@ import type {
   ChatMessage,
   ClaudeCodeEvent,
   ClientAccount,
+  ClientDetailsPatch,
   ClientImport,
   ClientImportSource,
   ClientProfilePatch,
@@ -582,6 +583,9 @@ export class BackendDataSource implements DataSource {
   }
   updateClientProfile(ws: Id, clientId: Id, patch: ClientProfilePatch): Promise<ClientProfileView> {
     return this.rpc('updateClientProfile', ws, clientId, patch);
+  }
+  updateClient(ws: Id, clientId: Id, patch: ClientDetailsPatch): Promise<void> {
+    return this.rpc('updateClient', ws, clientId, patch);
   }
   setAutomationEnabled(
     ws: Id,

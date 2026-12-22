@@ -1,6 +1,7 @@
 import {
   AGENT_CATALOG,
   type Client,
+  ClientDetailsPatch,
   ClientProfilePatch,
   type Device,
   type HqStore,
@@ -154,6 +155,48 @@ export async function writeClientProfile(
   );
   if (changed.length > 0) await createClientProfileRepository(env.gw).save(clientId, fields);
   return changed;
+}
+
+// ------------------------------------------------------------------ Dati di base del cliente (decisione 542)
+
+const DETAIL_LABELS: Record<keyof ClientDetailsPatch, string> = {
+  name: 'nome',
+  sectorId: 'settore',
+  notes: 'note',
+  website: 'sito',
+  status: 'stato',
+};
+
+/** Scrive i soli campi indicati, come la persona. Il settore scelto diventa quello principale: gli altri restano. */
+export async function writeClientDetails(
+  env: Pick<GestioneEnv, 'gw' | 'store'>,
+  clientId: Id,
+  patch: ClientDetailsPatch,
+): Promise<string[]> {
+  const p = ClientDetailsPatch.parse(patch);
+  const repo = createClientProfileRepository(env.gw);
+  if (p.sectorId !== undefined) {
+    const others = (await repo.sectors(clientId)).filter((s) => !s.isPrimary && s.sectorId !== p.sectorId);
+    await env.store.clientExtras.setSectors(
+      clientId,
+      p.sectorId
+        ? [
+            { sectorId: p.sectorId, confidence: 1, isPrimary: true, source: 'person', confirmed: true },
+            ...others,
+          ]
+        : [],
+    );
+  }
+  const row = {
+    ...(p.name !== undefined ? { name: p.name } : {}),
+    ...(p.website !== undefined ? { website: p.website } : {}),
+    ...(p.notes !== undefined ? { description: text(p.notes) } : {}),
+    ...(p.status !== undefined ? { status: p.status } : {}),
+  };
+  if (Object.keys(row).length > 0) await repo.saveDetails(clientId, row);
+  return (Object.keys(DETAIL_LABELS) as (keyof ClientDetailsPatch)[]).flatMap((k) =>
+    p[k] === undefined ? [] : [DETAIL_LABELS[k]],
+  );
 }
 
 // ------------------------------------------------------------------ Inviti (decisione 219, 277)

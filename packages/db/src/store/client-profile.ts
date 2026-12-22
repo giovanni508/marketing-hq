@@ -1,7 +1,9 @@
 import {
+  type Client,
   ClientOffer,
   type ClientOffersReader,
   type ClientProfileFields,
+  type ClientSectorAssignment,
   type Id,
   type JsonObject,
 } from '@hq/core';
@@ -15,6 +17,13 @@ import { toRow } from './mappers.ts';
 export interface ClientProfileRepository extends ClientOffersReader {
   /** Scrive le sole voci indicate, in una volta: o cambiano tutte o nessuna. */
   save(clientId: Id, fields: ClientProfileFields): Promise<void>;
+  /** Nome, sito, note e stato (decisione 542): Capo o Manager del cliente. */
+  saveDetails(
+    clientId: Id,
+    fields: Partial<Pick<Client, 'name' | 'website' | 'description' | 'status'>>,
+  ): Promise<void>;
+  /** I settori del cliente come si riscrivono, compresa la fonte: serve per cambiarne uno e tenere gli altri. */
+  sectors(clientId: Id): Promise<ClientSectorAssignment[]>;
   agentOptions(clientId: Id, agentSlug: string): Promise<JsonObject | null>;
   setAgentOptions(workspaceId: Id, clientId: Id, agentSlug: string, options: JsonObject): Promise<void>;
 }
@@ -37,6 +46,21 @@ export function createClientProfileRepository(g: Gateway): ClientProfileReposito
           'il profilo di un cliente lo cambia il Capo o il Manager del cliente',
           '42501',
         );
+    },
+    async saveDetails(clientId, fields) {
+      const rows = await g.update('clients', [f.eq('id', clientId)], toRow(fields));
+      if (rows.length === 0)
+        throw new HqStoreError('i dati di un cliente li cambia il Capo o il Manager del cliente', '42501');
+    },
+    async sectors(clientId) {
+      const rows = await g.select('client_sectors', { where: [f.eq('client_id', clientId)] });
+      return rows.map((r) => ({
+        sectorId: r.sector_id as string,
+        confidence: Number(r.confidence),
+        isPrimary: r.is_primary === true,
+        source: r.source as ClientSectorAssignment['source'],
+        confirmed: r.confirmed === true,
+      }));
     },
     async agentOptions(clientId, agentSlug) {
       const [row] = await g.select('client_agent_options', {

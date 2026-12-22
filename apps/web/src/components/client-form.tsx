@@ -1,6 +1,6 @@
 'use client';
 
-import { AGENT_CATALOG, buildSectorTree, DEFAULT_ENABLED_AGENTS } from '@hq/core/browser';
+import { AGENT_CATALOG, DEFAULT_ENABLED_AGENTS } from '@hq/core/browser';
 import {
   Balloon,
   Button,
@@ -19,6 +19,7 @@ import { useRouter } from 'next/navigation';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { AccountDiscoveryPanel } from '@/components/account-discovery';
 import { Boundary, SkeletonRows } from '@/components/common';
+import { SectorOptions } from '@/components/sector-options';
 import { useToast } from '@/components/toast';
 import { WorkOrb } from '@/components/work-orb';
 import { useDataSource, useQuery } from '@/data/provider';
@@ -122,7 +123,6 @@ export function ClientForm() {
   ]);
   const sectors = useQuery(workspaceId, [], (d) => d.listSectors(workspaceId as string), [workspaceId]);
   const team = useQuery(workspaceId, ['settings'], (d) => d.getTeam(workspaceId as string), [workspaceId]);
-  const tree = useMemo(() => buildSectorTree(sectors.data ?? []), [sectors.data]);
   const taken = useMemo(() => (clients.data ?? []).map((c) => c.client.slug), [clients.data]);
 
   const canCreate = role === 'capo' || role === 'manager';
@@ -253,17 +253,7 @@ export function ClientForm() {
                     aria-invalid={invalid}
                     onChange={(e) => set('sectorId', e.target.value)}
                   >
-                    <option value="">Da definire</option>
-                    {tree.map((root) => (
-                      <optgroup key={root.id} label={root.name}>
-                        <option value={root.id}>{root.name} (in generale)</option>
-                        {root.children.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.name}
-                          </option>
-                        ))}
-                      </optgroup>
-                    ))}
+                    <SectorOptions sectors={sectors.data ?? []} />
                   </Select>
                 )}
               </Field>

@@ -13,6 +13,7 @@ import {
   type ClaudeCodeSession,
   type Client,
   type ClientAccount,
+  type ClientDetailsPatch,
   type ClientImport,
   type ClientImportSource,
   type ClientProfilePatch,
@@ -188,6 +189,7 @@ import {
   inviteFlow,
   listInviteViews,
   revokeInviteFlow,
+  writeClientDetails,
   writeClientProfile,
 } from './gestione.ts';
 import { isRpcMethod, parseRpcArgs, type RpcMethod } from './rpc-args.ts';
@@ -1239,6 +1241,27 @@ export class BackendService {
       this.emit(ws, 'clients', 'activity');
     }
     return this.getClientProfile(ws, clientId);
+  }
+
+  /** Nome, settore, sito, note e stato (decisione 542). L'indirizzo della scheda resta quello di prima. */
+  async updateClient(ws: Id, clientId: Id, patch: ClientDetailsPatch): Promise<void> {
+    const c = await this.ctx(ws);
+    const client = await this.clientOf(ws, clientId);
+    if (!(c.role === 'capo' || (c.role === 'manager' && this.assigned(c, clientId))))
+      throw new DataError('forbidden', 'I dati del cliente li cambia il Capo o il Manager del cliente.');
+    if (patch.sectorId && !(await this.listSectors(ws)).some((s) => s.id === patch.sectorId))
+      throw new DataError('invalid', 'Settore non trovato in questo workspace.');
+    const changed = await writeClientDetails({ gw: this.gw, store: this.store }, clientId, patch);
+    if (changed.length === 0) return;
+    await this.log(
+      ws,
+      clientId,
+      'client.updated',
+      `${await this.myName(ws)} ha aggiornato ${client.name}: ${changed.join(', ')}`,
+      { type: 'client', id: clientId },
+    );
+    // il nome del cliente è anche il titolo del suo canale di chat
+    this.emit(ws, 'clients', 'agents', 'activity', 'chat');
   }
 
   async launchAgent(

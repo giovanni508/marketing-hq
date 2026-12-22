@@ -1,5 +1,6 @@
 import {
   ChatChannelKey,
+  ClientDetailsPatch,
   ClientImportSource,
   ClientProfilePatch,
   DiscoveryHints,
@@ -141,6 +142,7 @@ export const RPC_ARGS = {
   ]),
   getClientProfile: z.tuple([Id, Id]),
   updateClientProfile: z.tuple([Id, Id, ClientProfilePatch]),
+  updateClient: z.tuple([Id, Id, ClientDetailsPatch]),
   // rilevamento degli account GHL e Meta (decisioni 390-397)
   startAccountDiscovery: z.tuple([Id, z.object({ clientId: Id.nullable(), hints: DiscoveryHints })]),
   getAccountDiscovery: z.tuple([Id, Id]),

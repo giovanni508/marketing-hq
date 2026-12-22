@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { EMPTY_CLIENT_FORM, explainCreateError, slugifyName, validateClientForm } from './client-form';
+import {
+  clientDetailsPatch,
+  EMPTY_CLIENT_FORM,
+  explainCreateError,
+  slugifyName,
+  validateClientForm,
+} from './client-form';
 
 const form = (over: Partial<typeof EMPTY_CLIENT_FORM>) => ({ ...EMPTY_CLIENT_FORM, ...over });
 
@@ -68,13 +74,20 @@ describe('validateClientForm', () => {
       { service: 'dropbox', kind: 'folder', externalId: '/clienti/palestra demo' },
     ]);
   });
-  it('id con spazi, percorso Dropbox con .., sito senza https, link Drive senza /folders/', () => {
+  it('il sito si completa con https://, e un testo che non è un sito si ferma', () => {
+    const site = (website: string) => validateClientForm(form({ name: 'X', website }), { canAssign: false });
+    expect(site(' www.sito.it ').input?.website).toBe('https://www.sito.it');
+    expect(site('http://sito.it/chi-siamo').input?.website).toBe('http://sito.it/chi-siamo');
+    for (const bad of ['sito', 'due parole.it', 'javascript:alert(1)', 'ftp://sito.it'])
+      expect(site(bad).errors.website, bad).toMatch(/Controlla/);
+  });
+  it('id con spazi, percorso Dropbox con .., sito inventato, link Drive senza /folders/', () => {
     const r = validateClientForm(
       form({
         name: 'X',
         ghlLocation: 'due parole',
         dropboxFolder: '/clienti/../altro',
-        website: 'www.sito.it',
+        website: 'non ce l\u2019ho',
         driveFolder: 'https://drive.google.com/file/d/xyz',
       }),
       { canAssign: false },
@@ -85,6 +98,32 @@ describe('validateClientForm', () => {
     const v = form({ name: 'X', assigneeUserIds: ['u1'] });
     expect(validateClientForm(v, { canAssign: true }).input?.assigneeUserIds).toEqual(['u1']);
     expect(validateClientForm(v, { canAssign: false }).input?.assigneeUserIds).toBeNull();
+  });
+});
+
+describe('dati del cliente già creato', () => {
+  const before = {
+    name: 'Bar Uno',
+    sectorId: 's1',
+    website: 'https://bar.it',
+    notes: 'Colazioni',
+    status: 'active',
+  };
+  it('manda solo ciò che è cambiato', () => {
+    expect(clientDetailsPatch(before, { ...before })).toEqual({ patch: {}, errors: {} });
+    expect(clientDetailsPatch(before, { ...before, name: ' Bar Due ', website: 'bar.it' })).toEqual({
+      patch: { name: 'Bar Due' },
+      errors: {},
+    });
+    expect(
+      clientDetailsPatch(before, { ...before, sectorId: '', website: '', notes: ' ', status: 'paused' })
+        .patch,
+    ).toEqual({ sectorId: null, website: null, notes: null, status: 'paused' });
+  });
+  it('nome vuoto o sito sbagliato: errore sul campo, niente da salvare per quel campo', () => {
+    const r = clientDetailsPatch(before, { ...before, name: ' ', website: 'boh' });
+    expect(r.patch).toEqual({});
+    expect(Object.keys(r.errors).sort()).toEqual(['name', 'website']);
   });
 });
 

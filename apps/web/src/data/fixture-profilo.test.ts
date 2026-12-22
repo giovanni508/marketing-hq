@@ -32,6 +32,22 @@ describe('profilo e opzioni per cliente nella demo', () => {
     expect((await capo.getAgentDetail(SP, 'clark-kent', null)).optionValues.firma).not.toBe('Del cliente');
   }, 20_000);
 
+  it('nome, settore, sito e stato si correggono dopo la creazione', async () => {
+    const capo = await as('giovanni@example.com');
+    const { client } = await capo.createClient(SP, { name: 'Errore Demo' });
+    const [sector] = await capo.listSectors(SP);
+    await capo.updateClient(SP, client.id, {
+      name: 'Giusto Demo',
+      website: 'https://giusto.example',
+      sectorId: sector?.id,
+      status: 'paused',
+    });
+    const d = await capo.getClientDetail(SP, client.slug);
+    expect(d.client).toMatchObject({ name: 'Giusto Demo', slug: 'errore-demo', status: 'paused' });
+    expect(d.sectors.map((s) => s.sector.id)).toEqual([sector?.id]);
+    await expect(capo.updateClient(SP, client.id, { name: '' })).rejects.toBeInstanceOf(DataError);
+  }, 20_000);
+
   it('un profilo sbagliato si dice prima di creare il cliente, in italiano', async () => {
     const capo = await as('giovanni@example.com');
     const before = (await capo.listClients(SP)).length;

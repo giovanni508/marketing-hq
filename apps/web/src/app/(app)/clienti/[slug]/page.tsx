@@ -16,6 +16,7 @@ import { useQuery } from '@/data/provider';
 import { type ClientDetail, DataError } from '@/data/types';
 import { useApp } from '@/lib/app-context';
 import { channelOfClient } from '@/lib/chat';
+import { CLIENT_STATUS_LABEL } from '@/lib/fmt';
 import { useMediaQuery } from '@/lib/hooks';
 import { ClientMark, ClientPageSkeleton } from '../_ui';
 import { AgentsSection } from './agenti';
@@ -125,7 +126,7 @@ function Scheda({
             <HistoryPanel clientId={d.client.id} clientName={d.client.name} />
           </TabPanel>
           <TabPanel value="impostazioni" className="rounded-card">
-            <Impostazioni d={d} onChange={reload} />
+            <Impostazioni d={d} onChange={reload} refresh={refresh} />
           </TabPanel>
         </Tabs>
       </div>
@@ -170,8 +171,8 @@ function Header({ d, onTab }: { d: ClientDetail; onTab: (t: string) => void }) {
             <p className="mt-1.5 line-clamp-3 max-w-[60ch] text-sm text-text-dim">{c.description}</p>
           ) : null}
           <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-text-dim">
-            <Badge color={c.status === 'onboarding' ? undefined : 'var(--color-ok)'}>
-              {c.status === 'onboarding' ? 'In onboarding' : 'Attivo'}
+            <Badge color={c.status === 'active' ? 'var(--color-ok)' : undefined}>
+              {CLIENT_STATUS_LABEL[c.status]}
             </Badge>
             {d.sectors.length === 0 ? <span>Settore da definire</span> : null}
             {d.sectors.map((s) => (

@@ -8,6 +8,7 @@ import {
   type ClientProfileView,
   type JsonObject,
 } from '@hq/core/browser';
+import { fullUrl } from './client-form.ts';
 
 export type ProfileField = 'brandVoice' | 'services' | 'priceList' | 'offers' | 'competitors';
 export const PROFILE_FIELDS: readonly ProfileField[] = [
@@ -155,12 +156,6 @@ export function pricesPatch(rows: readonly PriceRow[]): ProfileResult {
     entries.push([key, untouched ? (r.raw as JsonObject[string]) : value]);
   }
   return check({ priceList: entries.length ? Object.fromEntries(entries) : null });
-}
-
-/** «palestrafit.it» → «https://palestrafit.it». */
-export function fullUrl(site: string): string {
-  const s = site.trim();
-  return !s || /^[a-z][a-z0-9+.-]*:/i.test(s) ? s : `https://${s}`;
 }
 
 export function competitorsPatch(rows: readonly CompetitorRow[]): ProfileResult {

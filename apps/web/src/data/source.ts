@@ -7,6 +7,7 @@ import type {
   ClaudeCodeEvent,
   Client,
   ClientAccount,
+  ClientDetailsPatch,
   ClientImport,
   ClientImportSource,
   ClientProfilePatch,
@@ -252,6 +253,8 @@ export interface DataSource {
   getClientProfile(workspaceId: Id, clientId: Id): Promise<ClientProfileView>;
   /** Capo o Manager del cliente; i campi assenti restano come sono. */
   updateClientProfile(workspaceId: Id, clientId: Id, patch: ClientProfilePatch): Promise<ClientProfileView>;
+  /** Nome, settore, sito, note e stato: Capo o Manager del cliente (decisione 542). */
+  updateClient(workspaceId: Id, clientId: Id, patch: ClientDetailsPatch): Promise<void>;
   setAutomationEnabled(
     workspaceId: Id,
     clientId: Id,

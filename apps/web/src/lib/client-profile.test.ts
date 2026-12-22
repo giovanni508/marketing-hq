@@ -1,8 +1,8 @@
 import type { ClientProfileView } from '@hq/core/browser';
 import { describe, expect, it } from 'vitest';
+import { fullUrl } from './client-form.ts';
 import {
   competitorsPatch,
-  fullUrl,
   isEmptyField,
   newOfferRow,
   newPriceRow,

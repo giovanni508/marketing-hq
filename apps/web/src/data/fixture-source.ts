@@ -18,6 +18,7 @@ import {
   ClientAgentToggle,
   type ClientAssignment,
   type ClientAutomationOverride,
+  ClientDetailsPatch,
   type ClientImport,
   type ClientImportItem,
   type ClientImportSource,
@@ -3080,6 +3081,52 @@ export class FixtureDataSource implements DataSource {
     });
     this.emit(wsId, 'clients', 'activity');
     return this.getClientProfile(wsId, clientId);
+  }
+
+  async updateClient(wsId: Id, clientId: Id, patch: ClientDetailsPatch): Promise<void> {
+    await sleep(250);
+    const ws = this.ws(wsId);
+    const c = ws.clients.find((x) => x.id === clientId);
+    if (!c) throw new DataError('not_found', 'Cliente non trovato.');
+    if (!this.canEditClient(ws, clientId))
+      throw new DataError('forbidden', 'I dati del cliente li cambia il Capo o il Manager del cliente.');
+    const parsed = ClientDetailsPatch.safeParse(patch);
+    if (!parsed.success)
+      throw new DataError(
+        'invalid',
+        parsed.error.issues[0]?.message ?? 'I dati del cliente non sono validi.',
+      );
+    const { sectorId, notes, ...fields } = parsed.data;
+    if (sectorId && !ws.sectors.some((s) => s.id === sectorId))
+      throw new DataError('invalid', 'Settore non trovato in questo workspace.');
+    const nowIso = this.now().toISOString();
+    if (sectorId !== undefined) {
+      ws.clientSectors = ws.clientSectors.filter(
+        (s) => s.clientId !== clientId || (sectorId !== null && !s.isPrimary && s.sectorId !== sectorId),
+      );
+      if (sectorId)
+        ws.clientSectors.push({
+          workspaceId: wsId,
+          clientId,
+          sectorId,
+          confidence: 1,
+          source: 'person',
+          confirmed: true,
+          isPrimary: true,
+          createdAt: nowIso,
+        });
+    }
+    Object.assign(c, fields, notes === undefined ? {} : { description: notes?.trim() || null }, {
+      updatedAt: nowIso,
+    });
+    this.pushActivity(ws, {
+      clientId,
+      actor: this.personActor(),
+      type: 'client.updated',
+      summary: `${this.me().displayName} ha aggiornato i dati di ${c.name}`,
+      subject: { type: 'client', id: clientId },
+    });
+    this.emit(wsId, 'clients', 'agents', 'activity', 'chat');
   }
 
   async saveAgentOptions(wsId: Id, slug: string, values: JsonObject, clientId?: Id | null): Promise<void> {
