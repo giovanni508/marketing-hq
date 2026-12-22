@@ -1,3 +1,4 @@
+import type { Draft } from '@hq/core/browser';
 import type { DraftView, Id } from '@/data/types';
 import { followUpText } from '@/lib/lavori-automatici';
 import { isZenoPlan } from '@/lib/zeno-plan';
@@ -59,6 +60,12 @@ export function whatHappens(v: DraftView): string {
   return next ? `${own} ${next}` : own;
 }
 
+/** I passi per chi esegue a mano, se l'agente li ha scritti. */
+export function manualSteps(d: Pick<Draft, 'payload'>): string[] {
+  const steps = (d.payload as Record<string, unknown> | null)?.istruzioni_operatore;
+  return Array.isArray(steps) ? steps.map(String) : [];
+}
+
 const ONLY_SAVED = 'Con il tuo ok resta salvata: non parte niente verso l’esterno.';
 
 function ownEffect(v: DraftView): string {
@@ -70,7 +77,9 @@ function ownEffect(v: DraftView): string {
     case 'browser':
       return 'Con il tuo ok l’agente lo fa nel browser del tuo computer, una volta sola.';
     case 'manual':
-      return 'Dopo l’ok va fatto a mano: i passi sono scritti qui sopra.';
+      return manualSteps(v.draft).length > 0
+        ? 'Dopo l’ok va fatto a mano: i passi sono scritti qui sopra.'
+        : 'Dopo l’ok va fatto a mano: HQ non lo fa ancora da solo.';
     case 'simulated':
       return v.draft.level === 'spend'
         ? 'Con il tuo ok parte la generazione e la spesa entra nel registro.'

@@ -1,6 +1,7 @@
 'use client';
 
 import { Badge, cn, Panel, PanelHeader, Toggle } from '@hq/ui';
+import { CaretDown } from '@phosphor-icons/react';
 import Link from 'next/link';
 import { Boundary, SkeletonRows } from '@/components/common';
 import { useToast } from '@/components/toast';
@@ -101,8 +102,13 @@ export function AutomationsPanelView({
           <div>
             <ItemList items={o.items.slice(0, SHOWN)} />
             {rest.length > 0 ? (
-              <details>
-                <summary className="flex min-h-11 cursor-pointer items-center text-text-dim hover:text-text">
+              <details className="group">
+                <summary className="flex min-h-11 w-fit cursor-pointer select-none items-center gap-2 text-text-dim hover:text-text">
+                  <CaretDown
+                    size={13}
+                    aria-hidden
+                    className="transition-transform group-open:rotate-180 motion-reduce:transition-none"
+                  />
                   {rest.length === 1 ? 'Un altro lavoro' : `Altri ${rest.length} lavori`}
                 </summary>
                 <ItemList items={rest} />

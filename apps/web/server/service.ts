@@ -1458,7 +1458,10 @@ export class BackendService {
     }
     const action = this.rt.manifests.get(d.agentSlug)?.manifest.actions.find((a) => a.id === d.actionId);
     // chiamata del connettore o piano del browser: la esegue una run dopo l'ok; altrimenti passi a mano (decisione 477)
-    const executionMode: NonNullable<DraftView['executionMode']> = draftExecutionMode(action, d);
+    const declared = draftExecutionMode(action, d);
+    // fuori dalla demo nessuno esegue da solo un'azione senza vie dichiarate (immagini, video): va fatta a mano
+    const executionMode: NonNullable<DraftView['executionMode']> =
+      declared === 'simulated' && !this.rt.simulated ? 'manual' : declared;
     let spend: DraftView['spend'] = null;
     if (d.level === 'spend' && extra.spend) {
       // anteprima coerente con il gate che deciderà all'esecuzione: tipo di spesa dall'unità dell'azione (i video

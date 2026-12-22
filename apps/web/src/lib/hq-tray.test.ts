@@ -172,7 +172,8 @@ describe('scripts/windows/hq-tray.ps1', () => {
         // finché è accesa la cartella è in uso, e Windows non la lascia togliere
         if (existsSync(join(dir, 'finestra')) && alive(pid('finestra'))) process.kill(pid('finestra'));
         await vi.waitUntil(() => !['computer', 'figlio', 'finestra'].some((n) => alive(pid(n))));
-        rmSync(dir, { recursive: true, force: true });
+        // appena chiusi, Windows la libera con un attimo di ritardo
+        rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
       }
     },
     40_000,

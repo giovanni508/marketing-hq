@@ -7,6 +7,7 @@ import {
   decidedText,
   draftsOf,
   isInTab,
+  manualSteps,
   nextAfter,
   tabOf,
   toDoByHand,
@@ -150,5 +151,60 @@ describe('cosa succede con l’ok', () => {
     expect(whatHappens(view('a', { executionMode: 'browser' }))).toMatch(/browser/);
     expect(whatHappens(view('a', { executionMode: 'manual' }))).toMatch(/a mano/);
     expect(whatHappens(view('a'))).toMatch(/non parte niente/);
+  });
+
+  it('a mano: dice dove sono i passi, o che HQ non lo fa ancora', () => {
+    const steps = view('a', {
+      executionMode: 'manual',
+      draft: { payload: { istruzioni_operatore: ['Apri Business Suite', 'Incolla il testo'] } },
+    });
+    expect(manualSteps(steps.draft)).toEqual(['Apri Business Suite', 'Incolla il testo']);
+    expect(whatHappens(steps)).toBe('Dopo l’ok va fatto a mano: i passi sono scritti qui sopra.');
+
+    const images = view('b', {
+      executionMode: 'manual',
+      draft: { level: 'spend', payload: { formati: [] } },
+    });
+    expect(manualSteps(images.draft)).toEqual([]);
+    expect(whatHappens(images)).toBe('Dopo l’ok va fatto a mano: HQ non lo fa ancora da solo.');
+    // una bozza senza dati, o con passi scritti male, non rompe la pagina
+    expect(manualSteps({ payload: null } as never)).toEqual([]);
+    expect(manualSteps({ payload: { istruzioni_operatore: 'uno' } } as never)).toEqual([]);
+  });
+});
+
+describe('dopo l’ok può partire un altro agente', () => {
+  const kai = {
+    agentSlug: 'tony-stark',
+    automationId: 'tony-stark.caricamento-campagna-pausa',
+    name: 'Caricamento campagna in pausa',
+    missing: null,
+  };
+  const pack = (over: Partial<DraftView> = {}) => view('p', { followUps: [kai], ...over });
+
+  it('lo dice prima di premere, e non scrive più che non parte niente', () => {
+    expect(whatHappens(pack())).toBe('Subito dopo parte Kai: caricamento campagna in pausa.');
+    expect(whatHappens(pack({ executionMode: 'mcp' }))).toBe(
+      'Con il tuo ok parte da sola dal tuo computer, una volta sola. Subito dopo parte Kai: caricamento campagna in pausa.',
+    );
+  });
+
+  it('lo ripete dopo la decisione, ma non se la bozza è rifiutata', () => {
+    expect(decidedText('approve', pack())).toBe(
+      'Approvata. Subito dopo parte Kai: caricamento campagna in pausa.',
+    );
+    expect(decidedText('edit', pack())).toBe(
+      'Modifica salvata e approvata. Subito dopo parte Kai: caricamento campagna in pausa.',
+    );
+    expect(decidedText('approve', pack({ executionMode: 'manual' }))).toBe(
+      'Approvata. Ora va fatta a mano: la trovi in «Da fare». Subito dopo parte Kai: caricamento campagna in pausa.',
+    );
+    expect(decidedText('reject', pack())).toBe('Rifiutata, con il tuo motivo.');
+  });
+
+  it('se al cliente manca l’account dice che resta fermo e perché', () => {
+    expect(whatHappens(pack({ followUps: [{ ...kai, missing: 'meta-ads' }] }))).toBe(
+      'Dopo toccherebbe a Kai (caricamento campagna in pausa), ma al cliente manca l’account Meta.',
+    );
   });
 });

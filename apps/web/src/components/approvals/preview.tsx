@@ -5,7 +5,7 @@ import { Balloon, Button, cn } from '@hq/ui';
 import type { DraftView } from '@/data/types';
 import { callsOf } from '@/lib/calls';
 import { alignEdit, editProblem } from '@/lib/payload-edit';
-import { toDoByHand } from './logic';
+import { manualSteps, toDoByHand } from './logic';
 import { Part, PayloadView } from './payload';
 import { Variants } from './variants';
 
@@ -101,9 +101,7 @@ export function McpCall({ draft }: { draft: Draft }) {
 /** Azione manuale (`mcpOperations: []`): istruzioni dal payload e, a bozza approvata, "Segna come fatto". */
 export function ManualSteps({ v, onDone, busy }: { v: DraftView; onDone: () => void; busy: boolean }) {
   const p = v.draft.payload as Record<string, unknown> | null;
-  const steps = Array.isArray(p?.istruzioni_operatore)
-    ? ((p?.istruzioni_operatore ?? []) as unknown[]).map(String)
-    : [];
+  const steps = manualSteps(v.draft);
   const risks = Array.isArray(p?.rischi) ? ((p?.rischi ?? []) as unknown[]).map(String) : [];
   const decided = v.draft.status === 'approved' || v.draft.status === 'edited';
   const mine = toDoByHand(v);
@@ -122,7 +120,9 @@ export function ManualSteps({ v, onDone, busy }: { v: DraftView; onDone: () => v
             ? 'Adesso tocca a te: va fatta a mano'
             : 'Da fare a mano, dopo l’ok'}
       </h3>
-      <p className="mt-0.5 text-[13px] text-text-dim">Nessuno strumento può farlo da solo. Si fa così:</p>
+      {steps.length ? (
+        <p className="mt-0.5 text-[13px] text-text-dim">Nessuno strumento può farlo da solo. Si fa così:</p>
+      ) : null}
       {steps.length ? (
         <ol className="mt-2.5 flex flex-col gap-1.5 text-sm">
           {steps.map((x, i) => (
@@ -133,7 +133,11 @@ export function ManualSteps({ v, onDone, busy }: { v: DraftView; onDone: () => v
           ))}
         </ol>
       ) : (
-        <p className="mt-2 text-sm text-text-dim">L&rsquo;agente non ha scritto i passi.</p>
+        <p className="mt-1 text-sm text-text-dim">
+          {v.draft.level === 'spend'
+            ? 'HQ oggi non crea immagini e video da solo. Generali con il servizio e il modello scritti nella bozza, poi caricali nella cartella Drive del cliente.'
+            : 'L’agente non ha scritto i passi.'}
+        </p>
       )}
       {risks.length ? (
         <ul className="mt-2.5 list-disc pl-5 text-[13px] text-bad-text">

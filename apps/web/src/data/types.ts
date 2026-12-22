@@ -232,7 +232,7 @@ export interface StartingDraft {
 }
 
 export interface AutomationRow {
-  automation: AutomationCatalogEntry & { startsFrom?: string[] };
+  automation: AutomationCatalogEntry & { startsFrom?: string[]; builtin?: boolean };
   /** Con un cliente selezionato: stato effettivo per quel cliente. */
   enabledForClient: boolean | null;
   lastRun: Run | null;
