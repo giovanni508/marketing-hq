@@ -19,6 +19,7 @@ import type {
   MemoryEntry,
   NewClientAccount,
   NewWorkspaceInput,
+  RunLive,
   Workspace,
   WorkspaceSettings,
 } from '@hq/core/browser';
@@ -45,6 +46,7 @@ import type {
   DictationPoll,
   DictationStart,
   DraftDecision,
+  DraftFileView,
   DraftView,
   Id,
   ImportUploadFile,
@@ -81,6 +83,16 @@ import type {
 } from './types.ts';
 
 export type Unsubscribe = () => void;
+
+/** Cosa riceve chi ascolta l'Officina. I messaggi `live` sono testo non controllato: si mostrano come testo semplice. */
+export interface OfficinaListener {
+  event(e: RunEvent): void;
+  live(l: RunLive): void;
+  resync(): void;
+}
+
+export const OFFICINA_MAX_RUNS = 40;
+export const OFFICINA_MAX_EVENTS = 400;
 
 /** Argomenti in tempo reale (Supabase Realtime sulle tabelle corrispondenti). */
 export type Topic =
@@ -243,6 +255,8 @@ export interface DataSource {
   decideDraft(workspaceId: Id, draftId: Id, decision: DraftDecision): Promise<DraftView>;
   /** Il piano di Zeno partito da questa bozza (null se non è mai partito). */
   getPlanRun(workspaceId: Id, draftId: Id): Promise<PlanRunView | null>;
+  /** File di testo della bozza, in ordine (vuoto per le bozze senza file o più vecchie dell'Officina). */
+  getDraftFiles(workspaceId: Id, draftId: Id): Promise<DraftFileView[]>;
   /**
    * Fa partire il piano approvato (di norma parte da solo all'approvazione: serve se allora non è partito). I passi vanno
    * da soli, uno dopo l'altro; le bozze dei passi tornano in Approvazioni.
@@ -282,6 +296,20 @@ export interface DataSource {
   /** Restituisce gli eventi già avvenuti e poi quelli nuovi, man mano. */
   subscribeRunEvents(workspaceId: Id, runId: Id, onEvent: (e: RunEvent) => void): Unsubscribe;
   stopRun(workspaceId: Id, runId: Id): Promise<void>;
+
+  // Officina (decisione 506): un solo ascolto per agenzia, contato per riferimenti
+  /**
+   * Eventi di tutte le run dell'agenzia e messaggi dal vivo. `resync` chiede di rileggere lo storico: all'aggancio e
+   * dopo una caduta di rete. Senza storico: quello si legge con `listRunEventsOf`.
+   */
+  subscribeOfficina(workspaceId: Id, on: OfficinaListener): Unsubscribe;
+  /**
+   * Gli eventi di più run (al massimo `OFFICINA_MAX_RUNS`, gli ultimi `OFFICINA_MAX_EVENTS` di ciascuna, in ordine),
+   * senza input né risultati grezzi degli strumenti.
+   */
+  listRunEventsOf(workspaceId: Id, runIds: Id[]): Promise<RunEvent[]>;
+  /** I piani di Zeno in corso, in coda e finiti nelle ultime 24 ore. */
+  listPlanRuns(workspaceId: Id): Promise<PlanRunView[]>;
   /**
    * "Ferma ed elimina" (decisioni 472-473): le run in coda o in corso si fermano (come `stopRun`, il computer smette e
    * il job non riparte), quelle finite si tolgono dalla lista. Restano nel DB: costi, eventi e memoria non si perdono.

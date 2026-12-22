@@ -22,6 +22,7 @@ import type {
   Workspace,
   WorkspaceSettings,
 } from '@hq/core/browser';
+import { RunLive } from '@hq/core/browser';
 import {
   checkImportFiles,
   type StorageTarget,
@@ -31,7 +32,7 @@ import {
 } from '../lib/import-upload.ts';
 import { type PublicSupabase, publicSupabase } from './public-config.ts';
 import { type RealtimeOptions, SupabaseRealtime } from './realtime-supabase.ts';
-import type { DataSource, Topic, Unsubscribe } from './source.ts';
+import type { DataSource, OfficinaListener, Topic, Unsubscribe } from './source.ts';
 import {
   type AgencySummary,
   type AgentDetail,
@@ -57,6 +58,7 @@ import {
   type DictationPoll,
   type DictationStart,
   type DraftDecision,
+  type DraftFileView,
   type DraftView,
   type Id,
   type ImportUploadFile,
@@ -133,6 +135,10 @@ export class BackendDataSource implements DataSource {
   private connectedOnce = false;
   private readonly topicListeners = new Map<string, Set<() => void>>();
   private readonly runListeners = new Map<Id, Set<(e: RunEvent) => void>>();
+  /** Produzione: un solo canale Realtime per run, anche se la guardano in più (chiuso quando se ne va l'ultimo). */
+  private readonly rtRuns = new Map<Id, { off: () => void; refetch: Set<() => void> }>();
+  /** Officina: chi ascolta, per agenzia; in produzione un solo canale degli eventi per agenzia. */
+  private readonly officina = new Map<Id, { listeners: Set<OfficinaListener>; off: (() => void) | null }>();
   private presence: { ws: Id; state: { clientId: Id | null; view: string } } | null = null;
   private beat: ReturnType<typeof setInterval> | null = null;
 
@@ -224,6 +230,8 @@ export class BackendDataSource implements DataSource {
     const es = new EventSource('/api/hq/events', { withCredentials: true });
     this.es = es;
     es.addEventListener('ready', () => {
+      // l'Officina rilegge lo storico a ogni aggancio: tra la prima lettura e l'apertura del flusso si può aver perso
+      for (const entry of this.officina.values()) for (const l of entry.listeners) l.resync();
       // dopo una riconnessione si ricarica tutto: nel frattempo si può aver perso qualche avviso
       if (this.connectedOnce) for (const set of this.topicListeners.values()) for (const l of set) l();
       this.connectedOnce = true;
@@ -239,11 +247,24 @@ export class BackendDataSource implements DataSource {
     es.addEventListener('run_event', (ev) => {
       const e = JSON.parse((ev as MessageEvent<string>).data) as RunEvent;
       for (const l of this.runListeners.get(e.runId) ?? []) l(e);
+      for (const l of this.officina.get(e.workspaceId)?.listeners ?? []) l.event(e);
+    });
+    es.addEventListener('run_live', (ev) => {
+      const m = JSON.parse((ev as MessageEvent<string>).data) as { workspaceId: string; live: unknown };
+      this.deliverLive(m.workspaceId, m.live);
     });
   }
 
+  /** I messaggi dal vivo può mandarli chiunque operi nell'agenzia: si validano sempre (decisione 502). */
+  private deliverLive(ws: Id, payload: unknown): void {
+    const entry = this.officina.get(ws);
+    if (!entry) return;
+    const live = RunLive.safeParse(payload);
+    if (live.success) for (const l of entry.listeners) l.live(live.data);
+  }
+
   private maybeCloseStream() {
-    if (this.topicListeners.size === 0 && this.runListeners.size === 0) {
+    if (this.topicListeners.size === 0 && this.runListeners.size === 0 && this.officina.size === 0) {
       this.es?.close();
       this.es = null;
       this.connectedOnce = false;
@@ -291,9 +312,18 @@ export class BackendDataSource implements DataSource {
       cur.refs++;
       return;
     }
-    const off = (this.rt as SupabaseRealtime).watchBroadcast(ws, (topics) => {
-      for (const t of topics) this.notify(ws, t);
-    });
+    const off = (this.rt as SupabaseRealtime).watchBroadcast(
+      ws,
+      (topics) => {
+        for (const t of topics) this.notify(ws, t);
+      },
+      {
+        live: (payload) => this.deliverLive(ws, payload),
+        resync: () => {
+          for (const l of this.officina.get(ws)?.listeners ?? []) l.resync();
+        },
+      },
+    );
     this.rtWorkspaces.set(ws, { refs: 1, off });
   }
   private unwatchWorkspace(ws: Id): void {
@@ -323,17 +353,9 @@ export class BackendDataSource implements DataSource {
       this.runListeners.set(runId, set);
     }
     set.add(listener);
-    // produzione: `run_events` in Realtime filtrato per run; simulazione: il flusso SSE
-    const offRt =
-      this.rt && !jobIdOfQueuedRun(runId)
-        ? this.rt.watchRunEvents(runId, (e) => {
-            for (const l of this.runListeners.get(runId) ?? []) l(e);
-          })
-        : null;
-    if (!this.rt) this.ensureStream();
-    if (jobIdOfQueuedRun(runId)) ready = true;
-    else
-      void this.rpc<RunEvent[]>('listRunEvents', ws, runId)
+    const queued = jobIdOfQueuedRun(runId) !== null;
+    const history = () =>
+      this.rpc<RunEvent[]>('listRunEvents', ws, runId)
         .then((past) => {
           for (const e of past) deliver(e);
         })
@@ -344,13 +366,84 @@ export class BackendDataSource implements DataSource {
           ready = true;
           for (const e of buffer.splice(0)) deliver(e);
         });
+    // produzione: `run_events` in Realtime filtrato per run; simulazione: il flusso SSE
+    let shared = this.rt && !queued ? this.rtRuns.get(runId) : undefined;
+    if (this.rt && !queued && !shared) {
+      const refetch = new Set<() => void>();
+      shared = {
+        refetch,
+        off: this.rt.watchRunEvents(
+          runId,
+          (e) => {
+            for (const l of this.runListeners.get(runId) ?? []) l(e);
+          },
+          // a canale agganciato (anche dopo una caduta) si rilegge: ciò che è passato nel frattempo non si perde
+          () => {
+            for (const r of refetch) r();
+          },
+        ),
+      };
+      this.rtRuns.set(runId, shared);
+    }
+    const again = () => void history();
+    shared?.refetch.add(again);
+    if (!this.rt) this.ensureStream();
+    if (queued) ready = true;
+    else void history();
     return () => {
       closed = true;
       set.delete(listener);
       if (set.size === 0) this.runListeners.delete(runId);
-      offRt?.();
+      const entry = this.rtRuns.get(runId);
+      entry?.refetch.delete(again);
+      if (entry && set.size === 0) {
+        entry.off();
+        this.rtRuns.delete(runId);
+      }
       if (!this.rt) this.maybeCloseStream();
     };
+  }
+
+  // ------------------------------------------------------------ Officina (decisione 506)
+  subscribeOfficina(ws: Id, on: OfficinaListener): Unsubscribe {
+    let entry = this.officina.get(ws);
+    if (!entry) {
+      const listeners = new Set<OfficinaListener>();
+      entry = { listeners, off: null };
+      this.officina.set(ws, entry);
+      if (this.rt)
+        entry.off = this.rt.watchWorkspaceRunEvents(
+          ws,
+          (e) => {
+            for (const l of listeners) l.event(e);
+          },
+          () => {
+            for (const l of listeners) l.resync();
+          },
+        );
+    }
+    const mine = entry;
+    mine.listeners.add(on);
+    if (this.rt) this.watchWorkspace(ws);
+    else this.ensureStream();
+    let done = false;
+    return () => {
+      if (done) return;
+      done = true;
+      mine.listeners.delete(on);
+      if (mine.listeners.size === 0) {
+        mine.off?.();
+        this.officina.delete(ws);
+      }
+      if (this.rt) this.unwatchWorkspace(ws);
+      else this.maybeCloseStream();
+    };
+  }
+  listRunEventsOf(ws: Id, runIds: Id[]): Promise<RunEvent[]> {
+    return runIds.length ? this.rpc('listRunEventsOf', ws, runIds) : Promise.resolve([]);
+  }
+  listPlanRuns(ws: Id): Promise<PlanRunView[]> {
+    return this.rpc('listPlanRuns', ws);
   }
 
   // ------------------------------------------------------------ sessione
@@ -508,6 +601,9 @@ export class BackendDataSource implements DataSource {
   }
   decideDraft(ws: Id, draftId: Id, decision: DraftDecision): Promise<DraftView> {
     return this.rpc('decideDraft', ws, draftId, decision);
+  }
+  getDraftFiles(ws: Id, draftId: Id): Promise<DraftFileView[]> {
+    return this.rpc('getDraftFiles', ws, draftId);
   }
   getPlanRun(ws: Id, draftId: Id): Promise<PlanRunView | null> {
     return this.rpc('getPlanRun', ws, draftId);

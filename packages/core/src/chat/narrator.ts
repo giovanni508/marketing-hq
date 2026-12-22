@@ -271,9 +271,10 @@ export class ChatNarrator {
     const p = e.payload;
     const run = await this.runOf(e.workspaceId, p);
     if (!run) return null;
-    // passaggio di consegne: la run nasce dall'approvazione di una bozza di un altro agente
+    // passaggio di consegne: la run nasce dall'approvazione di una bozza di un altro agente, o è il passo di un piano
     if (run.jobId) {
       const job = await this.d.store.jobs.get(run.jobId).catch(() => null);
+      if (job) await this.planHandoff(e.workspaceId, run, job);
       const fromDraftId = typeof job?.payload.draftId === 'string' ? job.payload.draftId : null;
       if (job?.source === 'after_approval' && fromDraftId) {
         const prev = await this.d.store.drafts.get(fromDraftId).catch(() => null);
@@ -311,6 +312,42 @@ export class ChatNarrator {
               client: await this.forClient(run.clientId),
             }),
         runId: run.id,
+        dedupeKey,
+      }),
+    );
+  }
+
+  /**
+   * Parte il passo di un piano (decisione 504): l'agente del passo prima passa la palla in chat, menzionando il
+   * successivo, che risponde (una chiamata leggera, dentro i tetti delle risposte). Il messaggio porta la run di chi
+   * scrive (il DB lo pretende); run e agente precedenti si rileggono dal DB, mai dal payload.
+   */
+  private async planHandoff(workspaceId: Id, run: Run, job: Job): Promise<void> {
+    const chain = job.payload.chain as { previous?: { runId?: unknown } | null } | undefined;
+    const prevRunId = chain?.previous?.runId;
+    if (typeof prevRunId !== 'string' || !run.chainRunId) return;
+    const prev = await this.d.store.runs.get(prevRunId).catch(() => null);
+    if (
+      !prev ||
+      prev.workspaceId !== workspaceId ||
+      prev.clientId !== run.clientId ||
+      prev.chainRunId !== run.chainRunId ||
+      prev.agentSlug === run.agentSlug
+    )
+      return;
+    // chiave per coppia di passi: un nuovo tentativo dello stesso passo non ripassa la palla
+    await this.once(`run:${prev.id}:handoff:${run.agentSlug}`, (dedupeKey) =>
+      this.d.chat.postAgent({
+        workspaceId,
+        clientId: run.clientId,
+        agentSlug: prev.agentSlug,
+        kind: 'handoff',
+        text: agentPhrase(toneOf(prev.agentSlug), 'handoff', {
+          next: `@${hero(run.agentSlug)}`,
+          task: this.taskName(run.agentSlug, run.automationId),
+        }),
+        mentions: [run.agentSlug],
+        runId: prev.id,
         dedupeKey,
       }),
     );

@@ -80,6 +80,8 @@ export interface PlanRunRepository {
   stop(planId: string): Promise<void>;
   /** Il piano nato da una bozza, con i passi e le bozze dei passi; null se non è mai partito (o non si vede). */
   get(draftId: string): Promise<PlanRun | null>;
+  /** I piani di un'agenzia in coda o in corso, e quelli finiti da `since`. */
+  list(workspaceId: string, since: string): Promise<PlanRun[]>;
 }
 
 const iso = (v: unknown): string | null =>
@@ -87,6 +89,55 @@ const iso = (v: unknown): string | null =>
 const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
 
 export function createPlanRunRepository(g: Gateway): PlanRunRepository {
+  /** Passi e bozze di più piani con due letture sole. */
+  const withSteps = async (plans: Row[]): Promise<PlanRun[]> => {
+    if (plans.length === 0) return [];
+    const allSteps = await g.select('chain_run_steps', {
+      where: [
+        f.in(
+          'chain_run_id',
+          plans.map((p) => p.id),
+        ),
+      ],
+      order: [{ column: 'position' }],
+    });
+    const runIds = allSteps.map((s) => s.run_id).filter((x): x is string => typeof x === 'string');
+    const drafts: Row[] = runIds.length
+      ? await g.select('drafts', { where: [f.in('run_id', runIds)], order: [{ column: 'created_at' }] })
+      : [];
+    return plans.map((plan) => ({
+      id: plan.id as string,
+      workspaceId: plan.workspace_id as string,
+      clientId: str(plan.client_id),
+      draftId: plan.plan_draft_id as string,
+      status: plan.status as RunStatus,
+      error: str(plan.error),
+      startedBy: str(plan.started_by),
+      startedAt: iso(plan.started_at),
+      finishedAt: iso(plan.finished_at),
+      steps: allSteps
+        .filter((s) => s.chain_run_id === plan.id)
+        .map((s) => ({
+          position: Number(s.position),
+          n: Number(s.n),
+          agentSlug: s.agent_slug as string,
+          automationId: str(s.automation_id),
+          title: s.title as string,
+          status: s.status as PlanStepStatus,
+          reason: str(s.reason),
+          question: str(s.question),
+          launchable: s.launchable === true,
+          attempt: Number(s.attempt ?? 0),
+          jobId: str(s.job_id),
+          runId: str(s.run_id),
+          startedAt: iso(s.started_at),
+          finishedAt: iso(s.finished_at),
+          drafts: drafts
+            .filter((d) => s.run_id != null && d.run_id === s.run_id)
+            .map((d) => ({ id: d.id as string, title: d.title as string, status: d.status as DraftStatus })),
+        })),
+    }));
+  };
   return {
     async start(draftId, steps, deviceId, fromPosition = 0) {
       const id = await g.rpc(
@@ -122,49 +173,17 @@ export function createPlanRunRepository(g: Gateway): PlanRunRepository {
       await g.rpc('stop_plan', { p_chain_run_id: planId }, 'scalar', { casts: { p_chain_run_id: 'uuid' } });
     },
     async get(draftId) {
-      const [plan] = await g.select('chain_runs', { where: [f.eq('plan_draft_id', draftId)], limit: 1 });
-      if (!plan) return null;
-      const steps = await g.select('chain_run_steps', {
-        where: [f.eq('chain_run_id', plan.id)],
-        order: [{ column: 'position' }],
-      });
-      const runIds = steps.map((s) => s.run_id).filter((x): x is string => typeof x === 'string');
-      const drafts: Row[] = runIds.length
-        ? await g.select('drafts', {
-            where: [f.in('run_id', runIds)],
-            order: [{ column: 'created_at' }],
-          })
-        : [];
-      return {
-        id: plan.id as string,
-        workspaceId: plan.workspace_id as string,
-        clientId: str(plan.client_id),
-        draftId: plan.plan_draft_id as string,
-        status: plan.status as RunStatus,
-        error: str(plan.error),
-        startedBy: str(plan.started_by),
-        startedAt: iso(plan.started_at),
-        finishedAt: iso(plan.finished_at),
-        steps: steps.map((s) => ({
-          position: Number(s.position),
-          n: Number(s.n),
-          agentSlug: s.agent_slug as string,
-          automationId: str(s.automation_id),
-          title: s.title as string,
-          status: s.status as PlanStepStatus,
-          reason: str(s.reason),
-          question: str(s.question),
-          launchable: s.launchable === true,
-          attempt: Number(s.attempt ?? 0),
-          jobId: str(s.job_id),
-          runId: str(s.run_id),
-          startedAt: iso(s.started_at),
-          finishedAt: iso(s.finished_at),
-          drafts: drafts
-            .filter((d) => s.run_id != null && d.run_id === s.run_id)
-            .map((d) => ({ id: d.id as string, title: d.title as string, status: d.status as DraftStatus })),
-        })),
-      };
+      const plans = await g.select('chain_runs', { where: [f.eq('plan_draft_id', draftId)], limit: 1 });
+      return (await withSteps(plans))[0] ?? null;
+    },
+    async list(workspaceId, since) {
+      const base = [f.eq('workspace_id', workspaceId), f.notNull('plan_draft_id')];
+      const order = [{ column: 'started_at', desc: true }];
+      const [open, ended] = await Promise.all([
+        g.select('chain_runs', { where: [...base, f.in('status', ['queued', 'running'])], order, limit: 20 }),
+        g.select('chain_runs', { where: [...base, f.gte('finished_at', since)], order, limit: 20 }),
+      ]);
+      return withSteps([...new Map([...open, ...ended].map((p) => [p.id as string, p])).values()]);
     },
   };
 }

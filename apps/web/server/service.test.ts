@@ -62,6 +62,78 @@ describe('BackendDataSource (livello server, modalità simulata)', () => {
     expect(inv.code).toBe('not_found');
   });
 
+  it('Caverna: chi lavora mostra la fase vera e l’ultima frase, non un calcolo sul tempo', async () => {
+    const run = await rt.root.runs.create({
+      workspaceId: WS,
+      agentSlug: 'alfred',
+      clientId: null,
+      automationId: null,
+      chainRunId: null,
+      jobId: null,
+      status: 'running',
+      input: {},
+      launchedBy: null,
+      deviceId: null,
+      promptVersionId: null,
+      modelUsage: [],
+      costEstimatedEur: 0,
+      costActualEur: null,
+      score: null,
+      attempts: 1,
+      error: null,
+      startedAt: new Date(Date.now() - 3_600_000).toISOString(),
+      finishedAt: null,
+      durationMs: null,
+    });
+    const add = (seq: number, kind: 'phase' | 'text', message: string, data: { phase: string } | null) =>
+      rt.root.runs.appendEvent({ workspaceId: WS, runId: run.id, seq, kind, message, data });
+    await add(0, 'phase', 'Bozza (opus)', { phase: 'draft' });
+    await add(1, 'text', 'Rileggo il playbook del settore.', null);
+    const cave = await call<{ stations: { entry: { slug: string }; progress: number; message: string }[] }>(
+      capo,
+      'getCave',
+      WS,
+      null,
+    );
+    expect(cave.stations.find((s) => s.entry.slug === 'alfred')).toMatchObject({
+      progress: 0.2,
+      message: 'Rileggo il playbook del settore.',
+    });
+    await rt.root.runs.update(run.id, { status: 'cancelled' });
+  });
+
+  it('getDraftFiles: i file della bozza per chi è membro, mai per chi non lo è', async () => {
+    const draft = await rt.root.drafts.create({
+      workspaceId: WS,
+      runId: null,
+      clientId: PILOT_CLIENT_ID,
+      agentSlug: 'clark-kent',
+      actionId: 'rispondi-recensione',
+      level: 'draft',
+      isPublication: false,
+      title: 'Con anteprima',
+      rationale: '',
+      estimatedImpact: null,
+      estimatedCostEur: null,
+      payload: {},
+      originalPayload: null,
+      diff: null,
+      status: 'pending',
+      decisionReason: null,
+      createdBy: null,
+      executedAt: null,
+      executionResult: null,
+      driveLinks: [],
+      lockedBy: null,
+      lockedUntil: null,
+    });
+    const file = { name: 'a.html', mime: 'text/html' as const, content: '<p>ciao</p>', position: 0 };
+    await rt.root.draftFiles?.add(WS, draft.id, [file]);
+    expect(await call(viewer, 'getDraftFiles', WS, draft.id)).toEqual([file]);
+    await rejects(call(new BackendService(rt, null), 'getDraftFiles', WS, draft.id));
+    await rt.root.db.pg.query('delete from public.drafts where id = $1', [draft.id]);
+  });
+
   it('RPC: solo metodi in lista bianca, argomenti validati con Zod, nessun ripiego sul ruolo service', async () => {
     // metodi interni, del prototipo o dello store: mai raggiungibili per nome
     for (const m of [

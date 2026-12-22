@@ -292,6 +292,18 @@ export interface DraftView {
   } | null;
 }
 
+/**
+ * File di testo di una bozza, per l'anteprima prima di approvare (decisione 505). `content` è testo scritto
+ * dall'agente: un `text/html` si mostra solo in un iframe isolato (`sandbox` senza script né stessa origine).
+ */
+export interface DraftFileView {
+  name: string;
+  mime: 'text/html' | 'text/markdown' | 'text/plain' | 'text/csv' | 'application/json';
+  content: string;
+  position: number;
+}
+export type DraftFile = DraftFileView;
+
 /** Stato di un passo del piano di Zeno in sequenza (decisione 465). */
 export type PlanStepState =
   | 'waiting'
@@ -309,6 +321,7 @@ export type PlanStepState =
 export interface PlanRunView {
   id: Id;
   draftId: Id;
+  clientId: Id | null;
   /** In corso, finito (con o senza bozze da approvare), fallito o fermato. */
   status: 'running' | 'done' | 'awaiting_approval' | 'needs_input' | 'failed' | 'stopped';
   error: string | null;
@@ -328,6 +341,11 @@ export interface PlanRunView {
     launchable: boolean;
     /** Dove seguire il passo nel Live: la run, o il job ancora in coda. */
     liveId: Id | null;
+    /** Quando il passo è stato messo in coda (non quando il computer l'ha preso) e quando è finito. */
+    startedAt: string | null;
+    finishedAt: string | null;
+    /** Quante volte è stato rimesso in coda da «Riprendi»; 0 alla prima. */
+    attempt: number;
     drafts: Array<{ id: Id; title: string; status: Draft['status'] }>;
   }>;
   /** Chi guarda può fermarlo (chi lavora sul cliente) o riprenderlo (chi può approvare il piano). */

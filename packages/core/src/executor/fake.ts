@@ -8,6 +8,7 @@ import type {
 import { isBrowserTool } from '../guard/browser-rules.ts';
 import { handleGuardEvent } from '../guard/hook.ts';
 import type { FakeBrowserMcp } from './fake-browser.ts';
+import type { ClaudeLiveRequest } from './live.ts';
 
 /** Risposta di una chiamata al FakeExecutor: testo, oppure testo e consumi. */
 export type FakeReply =
@@ -31,6 +32,11 @@ export interface FakeExecutorOptions {
   responder?: FakeResponder;
   /** Ritardo simulato per chiamata (ms), utile per provare lo Stop. */
   delayMs?: number;
+  /**
+   * Pausa tra un evento e l'altro (ms), per la simulazione che si deve muovere. Con una richiesta in ascolto dal vivo
+   * (`onLive`) il testo arriva anche a pezzi. 0 (default): tutto in una volta, come prima.
+   */
+  eventDelayMs?: number;
   status?: Partial<ClaudeStatus>;
   /**
    * Guardia delle azioni (`request.actionGuard`): `simulate` (default) fa quello che fa Claude Code con l'hook
@@ -50,6 +56,23 @@ export interface FakeExecutorOptions {
    */
   browser?: FakeBrowserMcp;
 }
+
+/** In quanti pezzi arriva un testo nella simulazione dal vivo. */
+const LIVE_CHUNKS = 12;
+
+const pause = (ms: number, signal?: AbortSignal): Promise<void> =>
+  new Promise<void>((resolve, reject) => {
+    if (signal?.aborted) return reject(new Error('run interrotta (Stop)'));
+    const onAbort = () => {
+      clearTimeout(t);
+      reject(new Error('run interrotta (Stop)'));
+    };
+    const t = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
 
 /** Nome completo del modello come lo riporta Claude Code, a partire dall'alias. */
 export const FAKE_MODEL_NAMES: Record<string, string> = {
@@ -84,19 +107,20 @@ export class FakeExecutor implements ClaudeExecutor {
     const index = this.calls.length;
     this.calls.push(request);
     if (signal?.aborted) throw new Error('run interrotta (Stop)');
-    if (this.options.delayMs) {
-      await new Promise<void>((resolve, reject) => {
-        const t = setTimeout(resolve, this.options.delayMs);
-        signal?.addEventListener(
-          'abort',
-          () => {
-            clearTimeout(t);
-            reject(new Error('run interrotta (Stop)'));
-          },
-          { once: true },
-        );
-      });
-    }
+    if (this.options.delayMs) await pause(this.options.delayMs, signal);
+    const step = this.options.eventDelayMs ?? 0;
+    const onLive = step > 0 ? (request as ClaudeLiveRequest).onLive : undefined;
+    onLive?.({ type: 'block', block: 'thinking' });
+    /** Il testo a pezzi, come `--include-partial-messages`. */
+    const speak = async (text: string) => {
+      if (!onLive) return;
+      onLive({ type: 'block', block: 'text' });
+      const size = Math.max(40, Math.ceil(text.length / LIVE_CHUNKS));
+      for (let at = 0; at < text.length; at += size) {
+        onLive({ type: 'text_delta', text: text.slice(at, at + size) });
+        await pause(step, signal);
+      }
+    };
     const reply = this.options.responder
       ? await this.options.responder(request, index)
       : `Risposta simulata (${request.meta.phase}) di ${request.meta.agentSlug}.`;
@@ -146,6 +170,13 @@ export class FakeExecutor implements ClaudeExecutor {
         yield { ...ev, isError: true, content: denied.get(ev.toolUseId) as string };
         continue;
       }
+      if (step > 0) {
+        if (ev.type === 'text') await speak(ev.text);
+        else {
+          if (ev.type === 'tool_use') onLive?.({ type: 'block', block: 'tool_use', tool: ev.name });
+          await pause(step, signal);
+        }
+      }
       yield ev;
       if (browser && ev.type === 'tool_use' && isBrowserTool(ev.name)) {
         browserIds.add(ev.id);
@@ -164,6 +195,7 @@ export class FakeExecutor implements ClaudeExecutor {
         }
       }
     }
+    if (step > 0) await speak(r.text);
     yield { type: 'text', text: r.text };
     yield {
       type: 'usage',

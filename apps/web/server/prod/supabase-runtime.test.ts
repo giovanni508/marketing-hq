@@ -193,4 +193,27 @@ describe('SupabaseServiceRuntime (una per richiesta, come la persona)', () => {
     expect(senza).toMatchObject({ ok: false });
     expect(senza.ok === false && senza.message).toMatch(/manca HQ_APP_URL/);
   });
+
+  it('un lancio fatto da Vercel scrive la riga «è in coda» in chat, a nome di chi lancia', async () => {
+    const rt = make(U.giovanni);
+    await sim.db.pg.query(
+      `insert into public.client_agents (workspace_id, client_id, agent_slug, enabled)
+       values ($1, $2, 'clark-kent', true) on conflict (client_id, agent_slug) do update set enabled = true`,
+      [WS, PILOT_CLIENT_ID],
+    );
+    const { job } = await rt.launcher(U.giovanni).launch(
+      {
+        workspaceId: WS,
+        agentSlug: 'clark-kent',
+        clientId: PILOT_CLIENT_ID,
+        automationId: 'clark-kent.risposta-recensioni',
+      },
+      U.giovanni,
+    );
+    const said = await sim.db.pg.query<{ text: string; author_type: string }>(
+      'select text, author_type from public.chat_messages where dedupe_key = $1',
+      [`job:${job?.id}:queued`],
+    );
+    expect(said.rows).toEqual([{ text: expect.stringContaining('è in coda'), author_type: 'system' }]);
+  });
 });

@@ -321,6 +321,7 @@ describe('tipi', () => {
       'clients',
       'collaboration',
       'costs',
+      'draftFiles',
       'drafts',
       'driveClients',
       'imports',
@@ -497,6 +498,31 @@ describe('ponte Realtime', () => {
     expect(got.map((x) => x.id)).toEqual([e.id]);
     off();
     expect(m.removed()).toBe(1);
+  });
+
+  it('il racconto dal vivo va con un secondo nome di evento, validato e sotto il limite di un broadcast', async () => {
+    const m = mockRealtime();
+    const bridge = createSupabaseRealtimeBridge(m.client, WS);
+    const live = {
+      runId: USER,
+      agentSlug: 'clark-kent',
+      clientId: CLIENT,
+      phase: 'draft' as const,
+      attempt: 1,
+      state: 'scrive' as const,
+      text: 'Scrivo.',
+      doing: null,
+      chars: 7,
+      artifact: { kind: 'html' as const, name: 'a.html', content: '\u0001'.repeat(60_000), complete: true },
+      at: '2026-12-22T10:00:00.000Z',
+    };
+    await bridge.publish(live, WS);
+    await bridge.publish({ ...live, text: 'x'.repeat(401) }, WS);
+    expect(m.sent).toHaveLength(1);
+    const sent = m.sent[0] as { event: string; payload: typeof live };
+    expect(sent.event).toBe('hq-run-live');
+    expect(new TextEncoder().encode(JSON.stringify(sent.payload)).length).toBeLessThanOrEqual(200_000);
+    expect(sent.payload.artifact.complete).toBe(false);
   });
 
   it('i messaggi di chat viaggiano come evento chat.message_posted tra i computer', async () => {

@@ -19,6 +19,7 @@ export * from './push/index.ts';
 export * from './registry/index.ts';
 export * from './runner/index.ts';
 export * from './social/index.ts';
+export * from './store/draft-files.ts';
 export type * from './store/extensions.ts';
 export * from './style/index.ts';
 export * from './telegram/index.ts';

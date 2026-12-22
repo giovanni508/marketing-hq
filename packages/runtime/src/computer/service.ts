@@ -232,6 +232,7 @@ export async function createComputerService(o: ComputerServiceOptions): Promise<
         drive: agency.drive ?? noDrive,
         agents: registry,
         bus: agency.bus,
+        ...(agency.live ? { live: agency.live } : {}),
         playbooks,
         executor: createComputerExecutor({
           ...o.executor,

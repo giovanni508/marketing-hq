@@ -1,4 +1,4 @@
-import { WORKSPACE_IDS } from '@hq/core';
+import { ChatNarrator, ChatService, makeEvent, WORKSPACE_IDS } from '@hq/core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PgGateway } from '../src/pglite.ts';
 import { createPlanRunRepository, type PlanStepInput } from '../src/store/plan-runs.ts';
@@ -356,5 +356,53 @@ describe('agenzie isolate', () => {
     expect(await errorOf(repo(U.socio).stop(plan))).toContain('non trovato');
     expect(await repo(U.socio).get(row!.id)).toBeNull();
     expect((await repo(U.giovanni).get(row!.id))?.id).toBe(plan);
+  });
+});
+
+describe('il passo che parte riceve la palla (decisione 504)', () => {
+  it("l'agente del passo prima scrive l'handoff con la sua run e menziona il successivo, una volta sola", async () => {
+    const id = await approvedPlan('Passaggio');
+    const plan = await repo(U.giovanni).start(id, steps(), DEVICE.pcUfficio);
+    const run1 = await work((await stepRows(plan))[0]!.job_id!, {
+      status: 'succeeded',
+      summary: 'gap trovati',
+    });
+    const job2 = (await stepRows(plan))[1]!.job_id!;
+    await claim(job2);
+    const [run2] = await asUser<{ id: string }>(
+      U.giovanni,
+      `insert into public.runs (workspace_id, agent_slug, client_id, automation_id, job_id, status, launched_by, device_id)
+       values ($1, 'tony-stark', $2, 'tony-stark.pacchetto-annunci', $3, 'running', $4, $5) returning id`,
+      [WS, CLIENT, job2, U.giovanni, DEVICE.pcUfficio],
+    );
+    const chat = new ChatService({ store: w.capo, bus: w.bus });
+    const heard: string[] = [];
+    chat.onAgentMessage((m) => void heard.push(m.kind));
+    const narrator = new ChatNarrator({ chat, store: w.capo });
+    const started = makeEvent(
+      'run.started',
+      WS,
+      { type: 'system' },
+      {
+        runId: run2!.id,
+        agentSlug: 'tony-stark',
+        clientId: CLIENT,
+        automationId: 'tony-stark.pacchetto-annunci',
+        deviceId: DEVICE.pcUfficio,
+      },
+    );
+    await narrator.handle(started);
+    await new ChatNarrator({ chat, store: w.capo }).handle(started);
+    const said = await admin<{ author_agent_slug: string; run_id: string; text: string; mentions: unknown }>(
+      `select author_agent_slug, run_id, text, mentions from public.chat_messages where kind = 'handoff' and run_id = $1`,
+      [run1],
+    );
+    expect(said).toHaveLength(1);
+    expect(said[0]).toMatchObject({
+      author_agent_slug: 'bruce-wayne',
+      mentions: [{ type: 'agent', agentSlug: 'tony-stark' }],
+    });
+    expect(heard).toContain('handoff');
+    await repo(U.giovanni).stop(plan);
   });
 });

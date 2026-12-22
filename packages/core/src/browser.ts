@@ -19,4 +19,7 @@ export * from './push/types.ts';
 export * from './runner/drive-records.ts';
 export * from './runner/web-research.ts';
 export * from './runner/sms.ts';
+// testo dal vivo e della consegna: funzioni pure (Officina, decisione 507)
+export * from './runner/live-delivery.ts';
+export * from './runner/station.ts';
 export * from './style/index.ts';

@@ -10,7 +10,6 @@ import {
   type AutomationSpec,
   CHAT_MESSAGES_PER_RUN_MAX,
   type ClaudeExecutor,
-  type ClaudeRunRequest,
   type Draft,
   type DriveClient,
   type DriveLink,
@@ -32,6 +31,7 @@ import {
   type RunEvent,
 } from '../contracts/index.ts';
 import { DEFAULT_TIME_ZONE, zonedDay } from '../defaults/time.ts';
+import { CLAUDE_REFUSAL_TEXT, type ClaudeLiveRequest } from '../executor/live.ts';
 import { ActionGate } from '../gate/gate.ts';
 import { browserEventData, isBrowserTool, renderBrowserNote } from '../guard/browser-rules.ts';
 import {
@@ -80,6 +80,7 @@ import {
   SocialFlowError,
   type SocialStage,
 } from '../social/flow.ts';
+import { draftFilesOf } from '../store/draft-files.ts';
 import type { HqStore } from '../store/extensions.ts';
 import { STYLE_GUIDE_TAG } from '../style/limits.ts';
 import { type BrowserRunSupport, browserRuleFor } from './browser-payload.ts';
@@ -95,6 +96,7 @@ import {
   sourceLines,
   withSourcesSection,
 } from './drive-records.ts';
+import { LiveFeed, type RunLivePublisher } from './live-feed.ts';
 import { checkAgentOutput, isFormatIssue, parseHqOutput, replaceSources } from './output.ts';
 import { loadPreviousSteps, type PreviousStepRef, renderPreviousSteps } from './previous-steps.ts';
 import {
@@ -203,6 +205,10 @@ export interface RunnerDeps {
    * ripuliti (niente HTML, link esterni o testi dei clienti copiati) e al massimo 4. Senza, si ignorano.
    */
   chat?: Pick<ChatService, 'postAgent'>;
+  /** Racconto dal vivo della run (Officina, decisione 502). Senza, il CLI parte senza il testo parziale. */
+  live?: RunLivePublisher;
+  /** Ogni quanto al massimo si pubblica dal vivo (default 2,5 s); la simulazione lo accorcia. */
+  liveEveryMs?: number;
   /**
    * Browser del computer (Playwright MCP locale, decisioni 256-265). Senza, o con `available: false`, nessuna run ha
    * il browser: un'automazione che lo vuole prosegue senza (e lo dice), un'azione nel browser non si esegue.
@@ -881,6 +887,15 @@ export class Runner {
       guardSeen = log.length;
     };
 
+    const feed = this.d.live
+      ? new LiveFeed({
+          publisher: this.d.live,
+          ...(this.d.liveEveryMs !== undefined ? { everyMs: this.d.liveEveryMs } : {}),
+          workspaceId: req.workspaceId,
+          ...baseRef,
+          now: () => this.now(),
+        })
+      : null;
     const usage: UsageAcc[] = [];
     // Testi esterni letti nella run (risultati degli strumenti, materiali, istruzioni e opzioni del lancio): un messaggio di
     // chat che li copia si scarta.
@@ -993,6 +1008,7 @@ export class Runner {
         prompt: string;
         tools: string[];
         label: string;
+        attempt?: number;
         /** Riceve il testo di ogni risultato di strumento (per mostrarlo poi al revisore). */
         onToolResult?: (content: string) => void;
       }): Promise<string> => {
@@ -1005,7 +1021,9 @@ export class Runner {
           message: input.label,
           percent: null,
         });
-        const request: ClaudeRunRequest = {
+        feed?.startPhase(input.phase, input.attempt ?? 1);
+        const request: ClaudeLiveRequest = {
+          ...(feed ? { onLive: (s) => feed.signal(s) } : {}),
           prompt: input.prompt,
           systemPrompt: input.system,
           model: input.model,
@@ -1024,9 +1042,11 @@ export class Runner {
           switch (ev.type) {
             case 'text':
               collected.push(ev.text);
+              feed?.text(ev.text);
               await emit('text', ev.text);
               break;
             case 'tool_use':
+              feed?.toolUse(ev.name);
               // browser: nel Live solo azione, indirizzo senza query e descrizione dell'elemento (mai valori scritti)
               if (isBrowserTool(ev.name)) browserCalls.add(ev.id);
               web.use(ev);
@@ -1041,6 +1061,7 @@ export class Runner {
               if (ev.name.startsWith('mcp__')) mcpCalls.add(ev.id);
               break;
             case 'tool_result':
+              feed?.toolResult();
               {
                 // Gli strumenti MCP possono rispondere con un errore nel testo senza `is_error`: si legge anche quello.
                 const verdict = mcpCalls.has(ev.toolUseId)
@@ -1070,6 +1091,10 @@ export class Runner {
                 );
               }
               if (mcpCalls.has(ev.toolUseId)) assertGuard(ev.toolUseId);
+              // la decisione della guardia va nel Live appena la chiamata torna, non a fine fase (decisione 500)
+              await reportGuard().catch(() => {
+                /* solo osservabilità */
+              });
               break;
             case 'usage':
               phaseUsage.push({
@@ -1085,6 +1110,14 @@ export class Runner {
               final = ev.text;
               phaseCost = ev.costUsd ?? 0;
               phaseDuration = ev.durationMs;
+              if (ev.isError && ev.text === CLAUDE_REFUSAL_TEXT) {
+                // il consumo è avvenuto: resta nei costi della run
+                usage.push(...phaseUsage);
+                costUsd += phaseCost;
+                throw new Error(
+                  `${CLAUDE_REFUSAL_TEXT} durante la fase «${input.label}». La run si chiude qui: lo stesso testo non si ritenta.`,
+                );
+              }
               if (ev.isError) throw new Error(ev.text || 'Claude Code ha restituito un errore');
               break;
           }
@@ -1279,6 +1312,7 @@ export class Runner {
             prompt: buildDraftPrompt(contextMarkdown, task, revision),
             tools: allowedTools,
             label: attempt === 1 ? 'Bozza' : `Revisione (tentativo ${attempt})`,
+            attempt,
             onToolResult: collectToolResult,
           }),
         // un solo giro di riparazione del formato per run, senza strumenti e fuori dai tentativi (decisione 122);
@@ -1300,6 +1334,7 @@ export class Runner {
                   prompt: buildFormatRepairPrompt(task, previous, issues, attempt),
                   tools: [],
                   label: `Correzione del formato (tentativo ${attempt})`,
+                  attempt,
                 });
               },
             }),
@@ -1321,6 +1356,7 @@ export class Runner {
               ...(retry ? { retry } : {}),
             }),
             tools: [],
+            attempt,
             label: retry
               ? `Autocritica con la rubrica, nuovo giudizio su ${retry.criteria.map((c) => c.id).join(', ')} (tentativo ${attempt})`
               : `Autocritica con la rubrica (tentativo ${attempt})`,
@@ -1339,6 +1375,8 @@ export class Runner {
               evidence: rec.evidence ?? {},
               model: rec.model,
               passed: rec.passed,
+              // la frase del revisore: la sua voce nella conversazione dell'Officina (decisione 500)
+              ...(rec.summary ? { summary: clip(rec.summary, 600) } : {}),
               ...(rec.formatRepair ? { formatRepair: rec.formatRepair } : {}),
               ...(rec.suggestions ? { suggestions: rec.suggestions } : {}),
               ...(rec.unjudged ? { unjudged: rec.unjudged } : {}),
@@ -1482,6 +1520,7 @@ export class Runner {
         files: [],
       };
     } finally {
+      feed?.close();
       this.active.delete(run.id);
       await guard?.cleanup().catch(() => {
         /* cartella temporanea: la ripulisce il sistema */
@@ -1711,6 +1750,26 @@ export class Runner {
     }
   }
 
+  /** Copia in HQ dei file di testo della bozza (decisione 505): un errore non fa fallire la consegna. */
+  private async saveDraftFiles(
+    workspaceId: Id,
+    draftId: Id,
+    files: AgentRunOutput['drafts'][number]['files'],
+    emit: (kind: RunEvent['kind'], message: string, data?: JsonValue | null) => Promise<void>,
+  ): Promise<void> {
+    const repo = this.d.store.draftFiles;
+    if (!repo || files.length === 0) return;
+    const { rows, skipped } = draftFilesOf(files);
+    if (skipped.length > 0)
+      await emit('log', `File troppo grandi per l'anteprima in HQ: ${skipped.join(', ')}.`);
+    if (rows.length === 0) return;
+    try {
+      await repo.add(workspaceId, draftId, rows);
+    } catch (e) {
+      await emit('log', `Anteprima dei file non salvata in HQ: ${clip((e as Error).message, 300)}`);
+    }
+  }
+
   private async startSummary(req: LaunchRequest, agentName: string): Promise<string> {
     if (!req.launchedBy) return `${agentName} è partito in automatico`;
     try {
@@ -1878,6 +1937,9 @@ export class Runner {
         });
         files.push(link);
         drive.saved++;
+        await emit('log', `File salvato su Drive: ${link.name}`, {
+          driveFile: { name: link.name, url: link.url },
+        });
         return link;
       } catch (e) {
         missed(f.title, 'error', clip((e as Error).message, 300));
@@ -1957,6 +2019,10 @@ export class Runner {
         lockedUntil: null,
       });
       drafts.push(draft);
+      await this.saveDraftFiles(req.workspaceId, draft.id, d.files, emit);
+      await emit('log', `Bozza creata: «${draft.title}»`, {
+        draft: { id: draft.id, title: draft.title, actionId: draft.actionId, level: draft.level },
+      });
       await this.publish('draft.created', req.workspaceId, actor, {
         draftId: draft.id,
         runId: run.id,

@@ -1,3 +1,4 @@
+import type { RunLive } from '@hq/core/browser';
 import {
   type AccountDiscovery,
   type ActivityEvent,
@@ -110,6 +111,7 @@ import {
   runControl,
 } from '../lib/elimina.ts';
 import { checkImportFiles } from '../lib/import-upload.ts';
+import { slimRunEvent } from '../lib/officina.ts';
 import { validateOptions } from '../lib/options.ts';
 import { isZenoPlan, planSteps, planStepTitle } from '../lib/zeno-plan.ts';
 import { automationDefault, automationsOf, optionsFor, pruneOptions } from './agent-manifests.ts';
@@ -117,7 +119,15 @@ import { CONNECTOR_META, connectorName, DEMO_REACH } from './connectors-meta.ts'
 import { nextCronRun } from './cron.ts';
 import { agentEntry, chatChannelsOf, FixtureChat } from './fixture-chat.ts';
 import { FixtureTelegram } from './fixture-telegram.ts';
-import type { DataSource, Topic, Unsubscribe } from './source.ts';
+import { demoLanding, demoSearch } from './officina-demo.ts';
+import {
+  type DataSource,
+  OFFICINA_MAX_EVENTS,
+  OFFICINA_MAX_RUNS,
+  type OfficinaListener,
+  type Topic,
+  type Unsubscribe,
+} from './source.ts';
 import {
   type AgencySummary,
   type AgentAnimState,
@@ -149,6 +159,7 @@ import {
   type DictationPoll,
   type DictationStart,
   type DraftDecision,
+  type DraftFileView,
   type DraftView,
   type Id,
   type ImportUploadFile,
@@ -370,9 +381,24 @@ const PRICE_EUR_PER_MTOK: Record<'opus' | 'sonnet' | 'haiku', [number, number]> 
 const tierOf = (model: string): 'opus' | 'sonnet' | 'haiku' =>
   model.includes('opus') ? 'opus' : model.includes('haiku') ? 'haiku' : 'sonnet';
 
+/** Un passo della simulazione: un evento salvato, oppure un messaggio dal vivo (mai salvato). */
+interface ScriptStep {
+  kind?: RunEvent['kind'];
+  message?: string;
+  data?: RunEvent['data'];
+  live?: {
+    state: RunLive['state'];
+    phase?: RunLive['phase'];
+    attempt?: number;
+    text?: string;
+    doing?: string;
+    artifact?: RunLive['artifact'];
+  };
+}
+
 interface RunSim {
   runId: Id;
-  script: { kind: RunEvent['kind']; message: string; data?: RunEvent['data'] }[];
+  script: ScriptStep[];
   idx: number;
   nextAt: number;
   draftOnFinish?: {
@@ -382,6 +408,7 @@ interface RunSim {
     isPublication: boolean;
     payload: Draft['payload'];
     rationale: string;
+    files?: DraftFileView[];
   };
 }
 
@@ -406,6 +433,9 @@ interface FixturePlan {
     reason: string | null;
     launchable: boolean;
     runId: Id | null;
+    startedAt: string | null;
+    finishedAt: string | null;
+    attempt: number;
   }>;
 }
 
@@ -797,21 +827,92 @@ const CLARK_SCRIPT: RunSim['script'] = [
   { kind: 'text', message: 'Ho creato 3 bozze in Approvazioni: servono il tuo ok per pubblicare.' },
 ];
 
+const phase = (label: string, id: 'draft' | 'critique'): ScriptStep => ({
+  kind: 'phase',
+  message: label,
+  data: { phase: id },
+});
+const tool = (name: string, input: RunEvent['data'], result: string): ScriptStep[] => [
+  { kind: 'tool_use', message: name, data: input },
+  { kind: 'tool_result', message: result, data: { toolUseId: name } },
+];
+const score = (attempt: number, passed: boolean, summary: string, issues: string[] = []): ScriptStep => ({
+  kind: 'score',
+  message: `Tentativo ${attempt}: ${passed ? 'superato' : 'bocciato'}`,
+  data: { attempt, passed, summary, issues, minimo: passed ? 4.6 : 4.1 },
+});
+
+/** Ricerca con fonti, come la racconta il Runner vero. */
+const research = (slug: string): ScriptStep[] => {
+  const found = demoSearch(slug);
+  return [
+    { kind: 'text', message: 'Cerco prima come si presentano gli altri, per non dire le stesse cose.' },
+    { live: { state: 'usa_strumento', doing: 'sta cercando sul web' } },
+    ...tool('WebSearch', { query: found.query }, found.content),
+    ...tool('WebFetch', { url: found.page }, 'Pagina di esempio (simulata).'),
+  ];
+};
+
 const GENERIC_SCRIPT = (name: string): RunSim['script'] => [
-  { kind: 'phase', message: 'Leggo la scheda cliente e la memoria' },
-  { kind: 'tool_use', message: 'hq-memory.memory_search', data: { limite: 5 } },
-  { kind: 'text', message: `${name}: carico i materiali dalla cartella Drive del cliente.` },
-  { kind: 'phase', message: 'Preparo la bozza' },
-  { kind: 'text', message: 'Prima versione completata, passo all\u2019autocritica.' },
-  { kind: 'score', message: 'Rubrica: tutti i criteri sopra 4,5', data: { minimo: 4.6 } },
+  phase('Bozza (opus)', 'draft'),
+  ...research(name),
+  { kind: 'text', message: 'Ho quello che mi serve: ora scrivo.' },
+  { live: { state: 'scrive', text: 'Metto in fila i punti principali.', doing: 'sta scrivendo la bozza' } },
+  phase('Autocritica con la rubrica (tentativo 1) (opus)', 'critique'),
+  score(1, true, 'Chiara e concreta: può passare.'),
   { kind: 'text', message: 'Consegna pronta.' },
 ];
+
+/** La landing di Stephen: si compone dal vivo, il revisore chiede una correzione, poi passa. */
+const LANDING_SCRIPT = (client: string): RunSim['script'] => {
+  const compose = (attempt: number, part: number): ScriptStep => {
+    const full = demoLanding(client, attempt > 1);
+    return {
+      live: {
+        state: 'scrive',
+        attempt,
+        doing: 'sta scrivendo il file «Landing»',
+        artifact: {
+          kind: 'html',
+          name: 'Landing.html',
+          content: full.slice(0, Math.ceil(full.length * part)),
+          complete: part === 1,
+        },
+      },
+    };
+  };
+  return [
+    phase('Bozza (opus)', 'draft'),
+    ...research('stephen-strange'),
+    { kind: 'text', message: 'Ho quello che mi serve: ora compongo la pagina.' },
+    compose(1, 0.35),
+    compose(1, 0.7),
+    compose(1, 1),
+    phase('Autocritica con la rubrica (tentativo 1) (opus)', 'critique'),
+    { live: { state: 'ragiona', phase: 'critique', doing: 'sta rileggendo la bozza con la rubrica' } },
+    score(1, false, 'Quasi pronta: il titolo va riscritto prima che passi.', [
+      'Il titolo parla di noi: fallo partire dal problema di chi legge.',
+    ]),
+    phase('Revisione (tentativo 2) (opus)', 'draft'),
+    compose(2, 0.5),
+    compose(2, 1),
+    {
+      kind: 'text',
+      message: 'Ho riscritto il titolo come chiesto dal revisore.\n\n```json hq-output\n{}\n```',
+    },
+    phase('Autocritica con la rubrica (tentativo 2) (opus)', 'critique'),
+    score(2, true, 'Ora il titolo parte dal problema di chi legge: può passare.'),
+  ];
+};
 
 export class FixtureDataSource implements DataSource {
   private readonly started = Date.now();
   private readonly states = new Map<Id, WsState>();
   private readonly listeners = new Map<string, Set<() => void>>();
   private readonly runListeners = new Map<Id, Set<(e: RunEvent) => void>>();
+  private readonly officina = new Map<Id, Set<OfficinaListener>>();
+  private readonly officinaPlayed = new Set<Id>();
+  private readonly draftFiles = new Map<Id, DraftFileView[]>();
   private ticker: ReturnType<typeof setInterval> | null = null;
   private fault: string | null = null;
   private session: Session | null | undefined;
@@ -1148,6 +1249,105 @@ export class FixtureDataSource implements DataSource {
     };
     ws.runEvents.push(e);
     for (const l of this.runListeners.get(runId) ?? []) l(e);
+    for (const l of this.officina.get(ws.id) ?? []) l.event(e);
+  }
+
+  private emitLive(ws: WsState, run: Run, live: NonNullable<ScriptStep['live']>) {
+    const l: RunLive = {
+      runId: run.id,
+      agentSlug: run.agentSlug,
+      clientId: run.clientId,
+      phase: live.phase ?? 'draft',
+      attempt: live.attempt ?? 1,
+      state: live.state,
+      text: live.text ?? '',
+      doing: live.doing ?? null,
+      chars: (live.text ?? '').length + (live.artifact?.content.length ?? 0),
+      artifact: live.artifact ?? null,
+      at: this.now().toISOString(),
+    };
+    for (const listener of this.officina.get(ws.id) ?? []) listener.live(l);
+  }
+
+  // ------------------------------------------------------------ Officina (decisioni 506-508)
+  subscribeOfficina(wsId: Id, on: OfficinaListener): Unsubscribe {
+    const ws = this.ws(wsId);
+    let set = this.officina.get(wsId);
+    if (!set) {
+      set = new Set();
+      this.officina.set(wsId, set);
+    }
+    set.add(on);
+    this.ensureTicker();
+    // nella demo aperta nel browser parte un piano di due passi, così c'è qualcosa da guardare
+    if (typeof window !== 'undefined') this.playOfficinaDemo(wsId);
+    let done = false;
+    queueMicrotask(() => {
+      if (!done && ws) on.resync();
+    });
+    return () => {
+      done = true;
+      set.delete(on);
+    };
+  }
+
+  /** Il piano dimostrativo dell'Officina (una volta sola per agenzia): landing di Stephen, poi Kai. */
+  playOfficinaDemo(wsId: Id): void {
+    if (wsId !== SP || this.officinaPlayed.has(wsId)) return;
+    this.officinaPlayed.add(wsId);
+    const ws = this.ws(wsId);
+    const draftId = F.fid('draft:officina:demo');
+    const step = (position: number, agentSlug: string, automationId: string, title: string) => ({
+      position,
+      n: position + 1,
+      agentSlug,
+      automationId,
+      title,
+      level: 'draft' as Draft['level'],
+      state: 'waiting' as const,
+      reason: null,
+      launchable: true,
+      runId: null,
+      startedAt: null,
+      finishedAt: null,
+      attempt: 0,
+    });
+    const plan: FixturePlan = {
+      id: uuid(),
+      draftId,
+      clientId: PILOT_CLIENT_ID,
+      status: 'running',
+      error: null,
+      startedBy: U.giovanni,
+      startedAt: this.now().toISOString(),
+      finishedAt: null,
+      steps: [
+        step(0, 'stephen-strange', 'stephen-strange.landing-page', 'Landing della prova gratuita'),
+        step(1, 'tony-stark', 'tony-stark.pacchetto-annunci', 'Annunci che portano alla landing'),
+      ],
+    };
+    ws.plans.set(draftId, plan);
+    this.advancePlan(ws, plan);
+  }
+
+  async listRunEventsOf(wsId: Id, runIds: Id[]): Promise<RunEvent[]> {
+    await sleep(120);
+    const events = this.ws(wsId).runEvents;
+    return runIds.slice(0, OFFICINA_MAX_RUNS).flatMap((id) =>
+      events
+        .filter((e) => e.runId === id)
+        .slice(-OFFICINA_MAX_EVENTS)
+        .map(slimRunEvent),
+    );
+  }
+
+  async listPlanRuns(wsId: Id): Promise<PlanRunView[]> {
+    await sleep(120);
+    const ws = this.ws(wsId);
+    const since = this.now().getTime() - 24 * 3600_000;
+    return [...ws.plans.values()]
+      .filter((p) => p.status === 'running' || (p.finishedAt && Date.parse(p.finishedAt) >= since))
+      .map((p) => this.planView(ws, p));
   }
 
   private tick() {
@@ -1189,15 +1389,18 @@ export class FixtureDataSource implements DataSource {
         }
         const step = s.script[s.idx];
         if (step) {
-          this.emitRunEvent(ws, s.runId, step.kind, step.message, step.data ?? null);
+          if (step.live) this.emitLive(ws, run, step.live);
+          if (step.kind) this.emitRunEvent(ws, s.runId, step.kind, step.message ?? '', step.data ?? null);
           s.idx += 1;
           if (s.idx === 4) this.narrate(ws, run.clientId, run.agentSlug, 'critique', { runId: run.id });
-          s.nextAt = nowMs + 2600;
+          s.nextAt = nowMs + 1400;
           const rt = ws.runtime.get(run.agentSlug);
           if (rt) {
             rt.progress = Math.min(0.97, 0.3 + (s.idx / s.script.length) * 0.67);
             rt.state = step.kind === 'text' && s.idx % 3 === 0 ? 'talking' : 'working';
-            rt.message = step.message;
+            // mai il risultato o il nome grezzo di uno strumento nella Caverna
+            if (step.kind === 'text' || step.kind === 'phase')
+              rt.message = (step.message ?? rt.message ?? '').split('```')[0]?.trim() ?? null;
           }
           this.emit(ws.id, 'agents', 'runs');
         } else this.finishRun(ws, run, s);
@@ -1221,6 +1424,7 @@ export class FixtureDataSource implements DataSource {
     return {
       id: p.id,
       draftId: p.draftId,
+      clientId: p.clientId,
       status: p.status,
       error: p.error,
       startedByName: ws.members.find((m) => m.userId === p.startedBy)?.displayName ?? null,
@@ -1237,6 +1441,9 @@ export class FixtureDataSource implements DataSource {
         question: null,
         launchable: s.launchable,
         liveId: s.runId,
+        startedAt: s.startedAt,
+        finishedAt: s.finishedAt,
+        attempt: s.attempt,
         drafts: s.runId
           ? ws.drafts
               .filter((d) => d.runId === s.runId)
@@ -1269,6 +1476,9 @@ export class FixtureDataSource implements DataSource {
         reason: blocker,
         launchable: !blocker,
         runId: null,
+        startedAt: null,
+        finishedAt: null,
+        attempt: 0,
       };
     });
   }
@@ -1415,6 +1625,8 @@ export class FixtureDataSource implements DataSource {
     ws.runs.unshift(run);
     next.state = 'running';
     next.runId = run.id;
+    next.startedAt = n;
+    next.finishedAt = null;
     this.emitRunEvent(
       ws,
       run.id,
@@ -1428,9 +1640,13 @@ export class FixtureDataSource implements DataSource {
       runId: run.id,
       until: null,
     });
+    const previous = plan.steps.filter((s) => s.position < next.position && s.runId).at(-1);
+    if (previous) this.passBall(ws, plan, previous, entry, next.title, run.id);
+    const clientName = ws.clients.find((c) => c.id === plan.clientId)?.name ?? 'il cliente';
+    const landing = entry.slug === 'stephen-strange';
     ws.sims.push({
       runId: run.id,
-      script: GENERIC_SCRIPT(entry.name),
+      script: landing ? LANDING_SCRIPT(clientName) : GENERIC_SCRIPT(entry.name),
       idx: 0,
       nextAt: Date.now() + 1500,
       draftOnFinish:
@@ -1443,10 +1659,50 @@ export class FixtureDataSource implements DataSource {
               isPublication: false,
               payload: { testo: `Bozza del passo ${next.n} del piano di Zeno.` },
               rationale: `Passo ${next.n} del piano approvato: parte dal risultato del passo prima.`,
+              ...(landing
+                ? {
+                    files: [
+                      {
+                        name: 'Landing.html',
+                        mime: 'text/html' as const,
+                        content: demoLanding(clientName, true),
+                        position: 0,
+                      },
+                    ],
+                  }
+                : {}),
             },
     });
     this.narrate(ws, plan.clientId, entry.slug, 'started', { runId: run.id });
     this.emit(ws.id, 'agents', 'runs', 'drafts');
+  }
+
+  /** Il passo prima saluta e il successivo risponde, come il narratore vero (decisione 504). */
+  private passBall(
+    ws: WsState,
+    plan: FixturePlan,
+    previous: FixturePlan['steps'][number],
+    next: AgentCatalogEntry,
+    title: string,
+    runId: Id,
+  ) {
+    const from = agentEntry(previous.agentSlug);
+    if (!from) return;
+    const say = (
+      who: AgentCatalogEntry,
+      kind: 'handoff' | 'status',
+      text: string,
+      of: Id | null,
+      key: string,
+    ) =>
+      this.chat(ws).agent(ws.id, plan.clientId, who, kind, snippet(text, 280), this.now().getTime(), {
+        members: ws.members,
+        runId: of,
+        dedupeKey: `${key}:${runId}`,
+      });
+    say(from, 'handoff', `@${next.hero.name} passo la palla: tocca a ${title}.`, previous.runId, 'handoff');
+    say(next, 'status', `Ricevuta, ${from.hero.name}: parto da quello che mi hai lasciato.`, runId, 'reply');
+    this.emit(ws.id, 'chat');
   }
 
   /** A run finita: il passo del piano si chiude e parte il successivo. */
@@ -1455,8 +1711,14 @@ export class FixtureDataSource implements DataSource {
       const step = plan.steps.find((s) => s.runId === run.id);
       if (!step || (step.state !== 'running' && step.state !== 'queued')) continue;
       step.state = run.status === 'awaiting_approval' ? 'awaiting_approval' : 'done';
+      step.finishedAt = run.finishedAt;
       this.advancePlan(ws, plan);
     }
+  }
+
+  async getDraftFiles(wsId: Id, draftId: Id): Promise<DraftFileView[]> {
+    const known = this.ws(wsId).drafts.some((d) => d.id === draftId);
+    return known ? (this.draftFiles.get(draftId) ?? []) : [];
   }
 
   async getPlanRun(wsId: Id, draftId: Id): Promise<PlanRunView | null> {
@@ -1592,6 +1854,10 @@ export class FixtureDataSource implements DataSource {
         lockedUntil: null,
         createdAt: n,
         updatedAt: n,
+      });
+      if (d.files) this.draftFiles.set(newDraftId, d.files);
+      this.emitRunEvent(ws, run.id, 'log', `Bozza in Approvazioni: ${d.title}`, {
+        draft: { id: newDraftId, title: d.title, actionId: d.actionId, level: d.level },
       });
       this.emit(ws.id, 'drafts');
     }

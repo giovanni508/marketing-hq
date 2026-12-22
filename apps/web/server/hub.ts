@@ -1,4 +1,4 @@
-import type { RunEvent } from '@hq/core';
+import type { RunEvent, RunLive } from '@hq/core';
 import type { Topic } from '../src/data/source.ts';
 
 /** Messaggio che il server manda al browser (SSE). */
@@ -9,7 +9,8 @@ export type HubMessage =
       topics: Topic[] /** Solo per le sessioni di questa persona. */;
       userId?: string;
     }
-  | { kind: 'run_event'; workspaceId: string; event: RunEvent };
+  | { kind: 'run_event'; workspaceId: string; event: RunEvent }
+  | { kind: 'run_live'; workspaceId: string; live: RunLive };
 
 export type HubListener = (message: HubMessage) => void;
 
@@ -48,6 +49,11 @@ export class Hub {
 
   runEvent(workspaceId: string, event: RunEvent): void {
     this.send({ kind: 'run_event', workspaceId, event });
+  }
+
+  /** Testo dal vivo di una run (Officina): passa e non si salva. */
+  runLive(workspaceId: string, live: RunLive): void {
+    this.send({ kind: 'run_live', workspaceId, live });
   }
 
   get size(): number {

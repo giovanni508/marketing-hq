@@ -16,6 +16,7 @@ export * from './memory.ts';
 export * from './plugin.ts';
 export type * from './ports.ts';
 export * from './run.ts';
+export * from './run-live.ts';
 export * from './social.ts';
 export * from './taxonomy.ts';
 export * from './telegram.ts';

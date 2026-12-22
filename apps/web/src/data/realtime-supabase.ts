@@ -28,6 +28,9 @@ export interface RealtimeOptions {
 }
 
 const BROADCAST_EVENT = 'hq-event';
+/** Racconto dal vivo delle run (decisione 502): stesso canale privato, secondo nome di evento. */
+const LIVE_EVENT = 'hq-run-live';
+const RETRY_MS = 10_000;
 const REFRESH_MARGIN_MS = 60_000;
 const COALESCE_MS = 120;
 
@@ -50,6 +53,9 @@ export class SupabaseRealtime {
   private client: Promise<RealtimeClientLike | null> | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private closed = false;
+  private seq = 0;
+  /** Canali in uscita, per nome: finché non se ne sono andati `channel(nome)` restituirebbe quello vecchio. */
+  private readonly leaving = new Map<string, Promise<unknown>>();
 
   constructor(opts: RealtimeOptions) {
     this.opts = opts;
@@ -158,11 +164,20 @@ export class SupabaseRealtime {
     });
   }
 
-  /** Eventi del bus dei computer sul canale privato `hq:<workspace>`: servono solo a ricaricare (decisione 110). */
-  watchBroadcast(workspaceId: string, onTopics: (topics: Topic[]) => void): () => void {
+  /**
+   * Il canale privato `hq:<workspace>`: gli eventi del bus dei computer (servono solo a ricaricare, decisione 110) e, se
+   * richiesti, i messaggi dal vivo delle run (li valida chi li riceve). Uno solo per agenzia.
+   */
+  watchBroadcast(
+    workspaceId: string,
+    onTopics: (topics: Topic[]) => void,
+    extra: { live?: (payload: unknown) => void; resync?: () => void } = {},
+  ): () => void {
+    const name = `hq:${workspaceId}`;
     return this.open(async (client) => {
-      const ch = client
-        .channel(`hq:${workspaceId}`, { config: { private: true } })
+      await this.leaving.get(name);
+      let ch = client
+        .channel(name, { config: { private: true } })
         .on(
           'broadcast',
           { event: BROADCAST_EVENT },
@@ -172,40 +187,90 @@ export class SupabaseRealtime {
             onTopics(topicsOfEventType(p.type));
           },
         );
-      ch.subscribe();
-      return () => void client.removeChannel(ch);
+      const { live, resync } = extra;
+      if (live)
+        ch = ch.on('broadcast', { event: LIVE_EVENT }, (message: { payload?: unknown }) => {
+          live(message.payload);
+        });
+      let first = true;
+      ch.subscribe((status) => {
+        if (status !== 'SUBSCRIBED') return;
+        if (!first) resync?.();
+        first = false;
+      });
+      return () => {
+        const gone = Promise.resolve(client.removeChannel(ch)).catch(() => undefined);
+        this.leaving.set(name, gone);
+        void gone.then(() => {
+          if (this.leaving.get(name) === gone) this.leaving.delete(name);
+        });
+      };
     });
   }
 
-  /** Gli eventi di una run (Live): inserimenti in `run_events` filtrati per `run_id`. */
-  watchRunEvents(runId: string, onEvent: (e: RunEvent) => void): () => void {
+  /**
+   * Gli eventi di una run (Live): inserimenti in `run_events` filtrati per `run_id`. `onReady` a ogni aggancio del
+   * canale: lì chi ascolta rilegge lo storico. Il nome è unico per non riprendere un canale che si sta chiudendo.
+   */
+  watchRunEvents(runId: string, onEvent: (e: RunEvent) => void, onReady?: () => void): () => void {
+    return this.watchInserts(`hq-run:${runId}`, `run_id=eq.${runId}`, onEvent, onReady);
+  }
+
+  /** Gli eventi di tutte le run dell'agenzia (Officina, decisione 506): li filtrano le RLS. */
+  watchWorkspaceRunEvents(
+    workspaceId: string,
+    onEvent: (e: RunEvent) => void,
+    onReady?: () => void,
+  ): () => void {
+    return this.watchInserts(`hq-runs:${workspaceId}`, `workspace_id=eq.${workspaceId}`, onEvent, onReady);
+  }
+
+  private watchInserts(
+    name: string,
+    filter: string,
+    onEvent: (e: RunEvent) => void,
+    onReady?: () => void,
+  ): () => void {
     return this.open(async (client) => {
+      this.seq += 1;
       const ch = client
-        .channel(`hq-run:${runId}`)
+        .channel(`${name}:${this.seq}`)
         .on(
           'postgres_changes',
-          { event: 'INSERT', schema: 'public', table: 'run_events', filter: `run_id=eq.${runId}` },
+          { event: 'INSERT', schema: 'public', table: 'run_events', filter },
           (payload: { new?: Record<string, unknown> }) => {
             const e = payload.new ? runEventOfRow(payload.new) : null;
             if (e) onEvent(e);
           },
         );
-      ch.subscribe();
+      ch.subscribe((status) => {
+        if (status === 'SUBSCRIBED') onReady?.();
+      });
       return () => void client.removeChannel(ch);
     });
   }
 
+  /** Apre un ascolto; se il token non arriva (rete giù) riprova finché qualcuno lo vuole ancora. */
   private open(setup: (client: RealtimeClientLike) => Promise<() => void>): () => void {
     let off: (() => void) | null = null;
     let stopped = false;
-    void this.ensure().then(async (client) => {
-      if (!client || stopped) return;
-      const undo = await setup(client);
-      if (stopped) undo();
-      else off = undo;
-    });
+    let retry: ReturnType<typeof setTimeout> | null = null;
+    const attempt = (wait: number) => {
+      void this.ensure().then(async (client) => {
+        if (stopped) return;
+        if (!client) {
+          if (!this.closed) retry = setTimeout(() => attempt(Math.min(wait * 2, 6 * RETRY_MS)), wait);
+          return;
+        }
+        const undo = await setup(client);
+        if (stopped) undo();
+        else off = undo;
+      });
+    };
+    attempt(RETRY_MS);
     return () => {
       stopped = true;
+      if (retry) clearTimeout(retry);
       off?.();
       off = null;
     };

@@ -56,8 +56,10 @@ import {
   Run,
   RunEvent,
   RunnerRefusal,
+  type RunStationStatus,
   requiredCapabilitiesFor,
   romeMonth,
+  runStationStatus,
   SectorNode,
   STYLE_LIMITS,
   TELEGRAM_ZENO_SLUG,
@@ -84,12 +86,13 @@ import {
 import { automationDefault, automationsOf, optionsFor, pruneOptions } from '../src/data/agent-manifests.ts';
 import { CONNECTOR_META, connectorName, DEMO_REACH } from '../src/data/connectors-meta.ts';
 import { nextCronRun } from '../src/data/cron.ts';
-import type { Topic } from '../src/data/source.ts';
+import { OFFICINA_MAX_EVENTS, OFFICINA_MAX_RUNS, type Topic } from '../src/data/source.ts';
 import type {
   ChatReplyStateView,
   ConnectionsMatrix,
   CreateClientResult,
   DeleteDraftsResult,
+  DraftFileView,
   NewClientForm,
   RefreshConnectorsResult,
   RemoveRunsResult,
@@ -162,6 +165,7 @@ import {
 } from '../src/lib/aggiorna-connettori.ts';
 import { DEVICE_ONLINE_MS } from '../src/lib/connections-matrix.ts';
 import { draftDeleteCheck, isRunActive, runControl } from '../src/lib/elimina.ts';
+import { slimRunEvent } from '../src/lib/officina.ts';
 import { validateOptions } from '../src/lib/options.ts';
 import { draftSms } from '../src/lib/sms.ts';
 import { isZenoPlan, planSteps, planStepTitle, stepInstructions } from '../src/lib/zeno-plan.ts';
@@ -472,6 +476,7 @@ export class BackendService {
     jobs: Job[],
     drafts: Draft[],
     now: number,
+    progressOf: ReadonlyMap<Id, RunStationStatus> = new Map(),
   ): Map<string, Omit<AgentStation, 'entry' | 'available'>> {
     const out = new Map<string, Omit<AgentStation, 'entry' | 'available'>>();
     for (const e of AGENT_CATALOG) {
@@ -500,10 +505,10 @@ export class BackendService {
       let message: string | null = null;
       let runId: Id | null = null;
       if (live) {
-        const elapsed = now - new Date(live.startedAt ?? live.createdAt).getTime();
+        const real = progressOf.get(live.id) ?? runStationStatus([]);
         state = 'working';
-        progress = Math.min(0.92, 0.12 + elapsed / 14_000);
-        message = 'Sto lavorando alla consegna…';
+        progress = real.progress;
+        message = real.message;
         runId = live.id;
       } else if (queued) {
         state = 'waiting';
@@ -534,13 +539,30 @@ export class BackendService {
     return out;
   }
 
+  /** Fase e ultima frase delle run in corso, dai loro eventi (una lettura per run accesa, di solito una o due). */
+  private async liveProgress(ws: Id, runs: Run[]): Promise<Map<Id, RunStationStatus>> {
+    const running = runs.filter((r) => r.status === 'running');
+    const entries = await Promise.all(
+      running.map(async (r) => {
+        const rows = await this.gw.select('run_events', {
+          where: [f.eq('workspace_id', ws), f.eq('run_id', r.id), f.in('kind', ['phase', 'text', 'score'])],
+          order: [{ column: 'seq' }],
+        });
+        return [r.id, runStationStatus(parseRows(RunEvent, rows))] as const;
+      }),
+    );
+    return new Map(entries);
+  }
+
   private async stationOf(ws: Id, entry: AgentCatalogEntry): Promise<AgentStation> {
     const [runs, jobs, drafts] = await Promise.all([
       this.store.runs.list(ws, { limit: 80 }),
       this.queuedJobs(ws),
       this.store.drafts.list(ws),
     ]);
-    const s = this.stations(runs, jobs, drafts, Date.now()).get(entry.slug);
+    const s = this.stations(runs, jobs, drafts, Date.now(), await this.liveProgress(ws, runs)).get(
+      entry.slug,
+    );
     return { entry, available: entry.phase1 === 'active', ...(s as NonNullable<typeof s>) };
   }
 
@@ -557,7 +579,7 @@ export class BackendService {
       this.store.collaboration.listActivity(ws, { limit: 14 }),
       this.store.collaboration.listConnectorStatus(ws, { userId: this.me() }),
     ]);
-    const st = this.stations(runs, jobs, drafts, now);
+    const st = this.stations(runs, jobs, drafts, now, await this.liveProgress(ws, runs));
     const team = c.members.map((member) => {
       const mine = presence
         .filter((p) => p.userId === member.userId)
@@ -1663,6 +1685,7 @@ export class BackendService {
     return {
       id: p.id,
       draftId: p.draftId,
+      clientId: p.clientId,
       status,
       error: p.error,
       startedByName: p.startedBy ? this.nameOf(c, p.startedBy) : null,
@@ -1679,6 +1702,9 @@ export class BackendService {
         question: s.question,
         launchable: s.launchable,
         liveId: s.runId ?? (s.jobId ? queuedRunId(s.jobId) : null),
+        startedAt: s.startedAt,
+        finishedAt: s.finishedAt,
+        attempt: s.attempt,
         drafts: s.drafts,
       })),
       canStop: status === 'running' && operates,
@@ -1797,11 +1823,22 @@ export class BackendService {
     return this.planView(c, fresh);
   }
 
+  async getDraftFiles(ws: Id, draftId: Id): Promise<DraftFileView[]> {
+    await this.ctx(ws);
+    return (await this.store.draftFiles?.list(ws, draftId)) ?? [];
+  }
+
   async getPlanRun(ws: Id, draftId: Id): Promise<PlanRunView | null> {
     const c = await this.ctx(ws);
     const p = await this.plans().get(draftId);
     if (!p || p.workspaceId !== ws) return null;
     return this.planView(c, p);
+  }
+
+  async listPlanRuns(ws: Id): Promise<PlanRunView[]> {
+    const c = await this.ctx(ws);
+    const since = new Date(Date.now() - 24 * 3600_000).toISOString();
+    return (await this.plans().list(ws, since)).map((p) => this.planView(c, p));
   }
 
   startPlan(ws: Id, draftId: Id): Promise<PlanRunView> {
@@ -2033,6 +2070,23 @@ export class BackendService {
       order: [{ column: 'seq' }],
     });
     return parseRows(RunEvent, rows);
+  }
+
+  /** Officina (decisione 506): gli ultimi eventi di più run, senza input né risultati grezzi degli strumenti. */
+  async listRunEventsOf(ws: Id, runIds: Id[]): Promise<RunEvent[]> {
+    await this.ctx(ws);
+    const ids = [...new Set(runIds.filter((id) => !jobIdOfQueuedRun(id)))].slice(0, OFFICINA_MAX_RUNS);
+    const perRun = await Promise.all(
+      ids.map(async (id) => {
+        const rows = await this.gw.select('run_events', {
+          where: [f.eq('workspace_id', ws), f.eq('run_id', id)],
+          order: [{ column: 'seq', desc: true }],
+          limit: OFFICINA_MAX_EVENTS,
+        });
+        return parseRows(RunEvent, rows).reverse().map(slimRunEvent);
+      }),
+    );
+    return perRun.flat();
   }
 
   async stopRun(ws: Id, runId: Id): Promise<void> {
