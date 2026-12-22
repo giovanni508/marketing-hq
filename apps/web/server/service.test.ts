@@ -647,6 +647,8 @@ describe('BackendDataSource (livello server, modalità simulata)', () => {
       evidence: [],
       proposedBy: { type: 'agent', agentSlug: 'alfred' },
     });
+    // valgono per tutta l’agenzia: il Manager le legge, le decide il Capo (come nel database)
+    expect((await rejects(call(manager, 'decideLesson', WS, l.id, 'active'))).code).toBe('forbidden');
     await call(capo, 'decideLesson', WS, l.id, 'retired');
     expect((await rejects(call(capo, 'decideLesson', WS, l.id, 'active'))).code).toBe('conflict');
   });

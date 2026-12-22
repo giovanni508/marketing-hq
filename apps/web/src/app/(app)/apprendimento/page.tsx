@@ -29,7 +29,8 @@ export default function ApprendimentoPage() {
     workspaceId,
   ]);
   const names = namesOf(clients.data ?? []);
-  const can = role === 'capo' || role === 'manager';
+  // come nel database: le regole valgono per tutta l’agenzia, quindi le decide solo il Capo
+  const can = role === 'capo';
 
   async function decide(x: Lesson, status: Lesson['status']) {
     if (!workspaceId) return;

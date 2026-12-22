@@ -2780,8 +2780,8 @@ export class BackendService {
 
   async decideLesson(ws: Id, lessonId: Id, status: Lesson['status']): Promise<void> {
     const c = await this.ctx(ws);
-    if (c.role !== 'capo' && c.role !== 'manager')
-      throw new DataError('forbidden', 'Solo Capo e Manager decidono le lezioni.');
+    // la stessa regola del database (RLS su `lessons`): valgono per tutta l’agenzia
+    if (c.role !== 'capo') throw new DataError('forbidden', 'Le regole degli agenti le decide il Capo.');
     if (status === 'proposed') throw new DataError('invalid', 'Una lezione si può solo attivare o ritirare.');
     const lesson = (await this.store.learning.listLessons(ws)).find((l) => l.id === lessonId);
     if (!lesson) throw new DataError('not_found', 'Lezione non trovata.');

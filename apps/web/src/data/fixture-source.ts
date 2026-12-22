@@ -5096,8 +5096,7 @@ export class FixtureDataSource implements DataSource {
     await sleep(200);
     const ws = this.ws(wsId);
     const role = this.roleIn(ws);
-    if (role !== 'capo' && role !== 'manager')
-      throw new DataError('forbidden', 'Solo Capo e Manager decidono le lezioni.');
+    if (role !== 'capo') throw new DataError('forbidden', 'Le regole degli agenti le decide il Capo.');
     const l = ws.lessons.find((x) => x.id === lessonId);
     if (!l) throw new DataError('not_found', 'Lezione non trovata.');
     if (l.status === 'retired')

@@ -49,6 +49,20 @@ export const numerics =
 /** Errori dello store e dei moduli → `DataError` con un messaggio in italiano. */
 const RESOURCE_TAKEN = 'Questa risorsa è già collegata a un’altra agenzia o a un altro cliente.';
 
+/** Frasi del motore del database (sempre in inglese): i nostri controlli e le nostre funzioni parlano italiano. */
+const DB_ENGINE =
+  /^(?:column|relation|function|operator|type|schema|table|sequence|constraint|index|syntax error|invalid|null value|duplicate key|insert or update|update or delete|new row|value (?:too|out)|canceling|deadlock|could not|connection|json object|cannot|there is no|numeric field|date\/time|division by|more than|missing|infinite recursion|out of|remaining|terminating|server closed|query|statement|stack depth|unterminated|malformed|structure of|record)\b/i;
+const NETWORK =
+  /fetch failed|failed to fetch|econn|enotfound|etimedout|eai_again|socket hang up|network|timed? ?out/i;
+
+/** Il messaggio da mostrare: quello del motore non aiuta nessuno, al suo posto c’è cosa fare e un codice da riferire. */
+function readable(msg: string, code?: string | null): string {
+  if (/^duplicate key/i.test(msg)) return 'C’è già una voce uguale: controlla l’elenco prima di riprovare.';
+  if (!DB_ENGINE.test(msg)) return msg;
+  console.error('[hq] errore del database:', code ?? '', msg);
+  return `Il database non ha accettato la richiesta${code ? ` (codice ${code})` : ''}. Riprova; se succede ancora, segnalalo al Capo.`;
+}
+
 export function toDataError(e: unknown): DataError {
   if (e instanceof DataError) return e;
   if (e instanceof RunnerRefusal) return new DataError('blocked', e.message);
@@ -70,11 +84,16 @@ export function toDataError(e: unknown): DataError {
           ? 'Il tuo ruolo non permette questa operazione su questo cliente.'
           : msg,
       );
-    if (e.code === 'P0002' || /non trovat/i.test(msg)) return new DataError('not_found', msg);
-    if (e.code === '23505' || e.code === '40001') return new DataError('conflict', msg);
+    if (e.code === 'P0002' || /non trovat/i.test(msg))
+      return new DataError('not_found', readable(msg, e.code));
+    if (e.code === '23505' || e.code === '40001') return new DataError('conflict', readable(msg, e.code));
     if (e.code === 'P0001') return new DataError('conflict', msg);
-    return new DataError('invalid', msg);
+    return new DataError('invalid', readable(msg, e.code));
   }
   const msg = e instanceof Error ? e.message : String(e);
-  return new DataError('offline', msg);
+  if (NETWORK.test(msg)) {
+    console.error('[hq] rete:', msg);
+    return new DataError('offline', 'Non riesco a raggiungere i dati. Riprova tra qualche secondo.');
+  }
+  return new DataError('offline', readable(msg, (e as { code?: string } | null)?.code));
 }

@@ -120,7 +120,7 @@ export function Proposals({
           >
             Scarta
           </Button>
-          {!can ? <span className="text-sm text-text-dim">Decidono Capo e Manager.</span> : null}
+          {!can ? <span className="text-sm text-text-dim">Decide il Capo.</span> : null}
         </div>
       </div>
     </section>
