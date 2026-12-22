@@ -11,9 +11,11 @@ import {
   newParseState,
   parsePartialJson,
   parseStreamLine,
+  plainLine,
   publicText,
   RunLive,
   readLiveDelivery,
+  replyProse,
   wellFormed,
 } from '../src/index.ts';
 
@@ -591,5 +593,47 @@ describe('cosa esce dal computer di chi lavora', () => {
     expect(told('{"dryRun":true,"wouldExecute":{"to":"mario@studio.example"}}')).toBe(
       'anteprima (dryRun): nessuna esecuzione',
     );
+  });
+});
+
+describe('una frase da mostrare', () => {
+  it('è testo semplice: via titoli, elenchi ed enfasi; parole, hashtag e punti restano', () => {
+    expect(
+      plainLine(
+        '## Novità\n- uno\n- **due**\n\n> nota di _Mario_ su piano_editoriale con #offerta e [guida](un indirizzo)',
+      ),
+    ).toBe('Novità · uno · due nota di Mario su piano_editoriale con #offerta e guida');
+    expect(plainLine('- solo uno')).toBe('solo uno');
+    expect(plainLine('Costa 3 euro, non 5.')).toBe('Costa 3 euro, non 5.');
+  });
+
+  it('sono solo le parole della risposta: niente consegne, codice o JSON senza recinto', () => {
+    expect(replyProse('Ecco.\n{"drafts":[{"title":"Segreta"}]}').trim()).toBe('Ecco.');
+    expect(replyProse('Prima.\n```html\n<h1>x</h1>\n```\nDopo.').split('\n').filter(Boolean)).toEqual([
+      'Prima.',
+      'Dopo.',
+    ]);
+    expect(replyProse('Ecco: ```json hq-output {"a":1}```').trim()).toBe('Ecco:');
+    // la riga salvata può finire a metà di un blocco
+    expect(replyProse('Preparo.\n```json hq-output\n{"drafts":[{"ti…').trim()).toBe('Preparo.');
+    expect(replyProse('{"scores":{"hook":4}}')).toBe('');
+  });
+
+  it('si ricava in fretta anche da testi ostili', () => {
+    const long = 100_000;
+    for (const s of [
+      '['.repeat(long),
+      '[a]('.repeat(long / 4),
+      `a${'_'.repeat(long)}b`,
+      '`'.repeat(long),
+      '\n- '.repeat(long / 3),
+      '\n{ '.repeat(long / 3),
+      '```\n'.repeat(long / 4),
+      ' '.repeat(long),
+    ]) {
+      const t = performance.now();
+      plainLine(replyProse(s));
+      expect(performance.now() - t).toBeLessThan(500);
+    }
   });
 });

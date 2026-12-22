@@ -11,6 +11,25 @@ export const cutText = (s: string, max: number): string => {
   return s.slice(0, last >= 0xd800 && last <= 0xdbff ? max - 1 : max);
 };
 
+const inWord = (c: string | undefined): boolean => c !== undefined && /[\p{L}\p{N}]/u.test(c);
+
+/**
+ * Una frase su una riga sola, senza segni di Markdown: un elenco diventa «uno · due»; restano gli hashtag e i trattini
+ * bassi dentro le parole. Tempo lineare anche su testi ostili.
+ */
+export const plainLine = (text: string): string =>
+  text
+    .replace(/\[([^[\]]*)\]\([^()\n]{0,300}\)/g, '$1')
+    .replace(/(^|\n)[ \t]*(?:#{1,6}|>)[ \t]+/g, '$1')
+    .replace(/(^|\n)[ \t]*[-*+][ \t]+/g, '$1· ')
+    .replace(/[*`]+/g, '')
+    .replace(/_+/g, (m, at: number, all: string) =>
+      inWord(all[at - 1]) && inWord(all[at + m.length]) ? m : '',
+    )
+    .replace(/\s+/g, ' ')
+    .replace(/^ ?· /, '')
+    .trim();
+
 /** La punteggiatura che chiude la frase resta, anche attaccata a ciò che si toglie. */
 const CLOSING = /[.,;:!?)\]]+$/;
 const HIDDEN: ReadonlyArray<readonly [RegExp, string]> = [

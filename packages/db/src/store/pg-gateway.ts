@@ -116,7 +116,8 @@ export class PgGateway implements Gateway {
 
   async select(table: string, options: SelectOptions = {}): Promise<Row[]> {
     const params: unknown[] = [];
-    let sql = `select * from public.${ident(table)}${buildWhere(options.where, params)}`;
+    const columns = options.columns?.length ? options.columns.map(ident).join(', ') : '*';
+    let sql = `select ${columns} from public.${ident(table)}${buildWhere(options.where, params)}`;
     if (options.order?.length)
       sql += ` order by ${options.order.map((o) => `${ident(o.column)}${o.desc ? ' desc' : ''}`).join(', ')}`;
     if (options.limit != null) sql += ` limit ${Math.max(0, Math.floor(options.limit))}`;

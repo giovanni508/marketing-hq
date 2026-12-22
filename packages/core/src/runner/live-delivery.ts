@@ -1,7 +1,7 @@
 import { HQ_OUTPUT_FENCE } from '../contracts/run.ts';
 import { RUN_LIVE_LIMITS, type RunLiveArtifact } from '../contracts/run-live.ts';
 import { draftFileName } from '../store/draft-files.ts';
-import { cutText, publicText, wellFormed } from '../text.ts';
+import { cutText, plainLine, publicText, wellFormed } from '../text.ts';
 import { parsePartialJson } from './partial-json.ts';
 
 /**
@@ -37,12 +37,7 @@ const list = (v: unknown): Obj[] => (Array.isArray(v) ? v.filter(isObj) : []);
 export function liveText(prose: string, max: number = RUN_LIVE_LIMITS.text): string {
   const cut = prose.length > max * 4;
   // la finestra può cominciare in mezzo a un indirizzo: la prima parola, tagliata, non si tiene
-  const plain = publicText(wellFormed(cut ? prose.slice(-max * 4).replace(/^\S+/, '') : prose))
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/(^|\n)[ \t]*(#{1,6}|>|[-*+])[ \t]+/g, '$1')
-    .replace(/[*_`]+/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
+  const plain = plainLine(publicText(wellFormed(cut ? prose.slice(-max * 4).replace(/^\S+/, '') : prose)));
   if (plain.length <= max) return plain;
   const tail = plain.slice(-(max - 1));
   const space = tail.indexOf(' ');
@@ -96,6 +91,13 @@ function splitBlocks(full: string): {
   if (open) close(full.length);
   else prose.push(full.slice(from));
   return { prose: prose.join('\n'), deliveries, json, open: speaking };
+}
+
+/** Solo le parole di una risposta: senza blocchi recintati, consegne né JSON scritto senza recinto. */
+export function replyProse(full: string): string {
+  const { prose } = splitBlocks(full);
+  const at = prose.search(BARE_JSON);
+  return (at < 0 ? prose : prose.slice(0, at)).split(/```\s*json/i, 1)[0] as string;
 }
 
 const clip = (s: string, n: number): string => (s.length > n ? `${cutText(s, n - 1)}…` : s);

@@ -3531,6 +3531,13 @@ export class FixtureDataSource implements DataSource {
         launcherName: run.launchedBy ? this.nameOf(ws, run.launchedBy) : 'Programmata',
         deviceName: ws.devices.find((d) => d.id === run.deviceId)?.name ?? null,
         ...runControl(role, run, this.assigned(ws, run.clientId), me),
+        ...(run.status === 'awaiting_approval'
+          ? {
+              pendingDrafts: ws.drafts
+                .filter((d) => d.runId === run.id && d.status === 'pending')
+                .map((d) => ({ id: d.id, title: d.title })),
+            }
+          : {}),
       }))
       .sort((a, b) => b.run.createdAt.localeCompare(a.run.createdAt));
   }

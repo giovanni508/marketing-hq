@@ -1,19 +1,24 @@
 /**
  * La funzione che racconta l'Officina (decisione 507): da run, eventi, messaggi dal vivo, chat e piani ricava i banchi
- * di lavoro e la conversazione. È pura: stesso ingresso, stessa uscita, senza orologi né rete.
+ * di lavoro e la conversazione. È pura: stessi fatti, in qualunque ordine arrivino, stessa uscita; senza orologi né rete.
  *
  * Regole: mai input o risultati grezzi degli strumenti (decisione 212); dal revisore si usa `score.data`, non il suo
- * JSON; dell'agente la prosa prima della consegna; ogni riga ha un id stabile, così la lista non salta.
+ * JSON; dell'agente la prosa prima della consegna; ogni riga ha un id stabile, così la lista non salta; una cosa si dice
+ * una volta sola (ciò che racconta la chat non lo ripete il sistema); niente frasi che non si possono sapere.
  */
 import {
   type ChatMessage,
+  cutText,
   heroNameOf,
   type JsonValue,
   liveText,
+  plainLine,
+  publicText,
   publicUrl,
   type RunEvent,
   type RunLive,
   readLiveDelivery,
+  replyProse,
   sourceHost,
   urlKey,
 } from '@hq/core/browser';
@@ -130,70 +135,109 @@ export interface TalkLine {
 }
 
 export interface OfficinaInput {
-  runs: ReadonlyArray<Pick<RunView, 'run' | 'client' | 'canStop'>>;
+  runs: ReadonlyArray<Pick<RunView, 'run' | 'client' | 'canStop' | 'pendingDrafts'>>;
   events: ReadonlyArray<RunEvent>;
-  /** L'ultimo messaggio dal vivo di ogni run. */
+  /** L'ultimo messaggio dal vivo di ogni run; `at` è l'ora di arrivo, sull'orologio di `now`. */
   live: ReadonlyArray<RunLive>;
   messages: ReadonlyArray<ChatMessage>;
   plans: ReadonlyArray<PlanRunView>;
   now: Date | string;
+  /**
+   * Per ogni run, quando è arrivata l'ultima novità sull'orologio di `now`. Senza, il silenzio si misura dagli orari del
+   * database, che con un orologio del computer sbagliato non tornano.
+   */
+  heard?: Readonly<Record<string, string>>;
 }
 
 export interface OfficinaView {
   benches: Bench[];
   waiting: Waiting[];
   finished: Finished[];
-  /** In ordine di tempo, al massimo `TALK_MAX` (le più recenti). */
+  /** In ordine di tempo, al massimo `TALK_MAX` (le più recenti); in fondo ciò che succede adesso. */
   talk: TalkLine[];
 }
 
 export const TALK_MAX = 200;
 export const QUIET_SECONDS = [30, 60, 120] as const;
+/** Chi scrive manda parole ogni 2,5 secondi: dopo 8 di silenzio «sta scrivendo» non è più vero. */
+const WRITING_FRESH_MS = 8_000;
+/** Chi ragiona, usa uno strumento o aspetta Claude può tacere di più. */
 const LIVE_FRESH_MS = 30_000;
-/** Il database e il browser hanno orologi diversi: un evento di poco "più nuovo" non spegne il dal vivo. */
-const CLOCK_SKEW_MS = 5_000;
+/** Quanto si aspetta che una notizia la dia la chat, prima di scriverla come riga del sistema. */
+const CHAT_FIRST_MS = 10_000;
 const SOURCES_MAX = 20;
 
 // ------------------------------------------------------------------ testo sicuro
-const clip = (s: string, n: number): string => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
+const clip = (s: string, n: number): string => (s.length > n ? `${cutText(s, n - 1).trimEnd()}…` : s);
 
-/** Toglie da una frase del modello indirizzi, percorsi del computer, email e cellulari. */
+/** Caratteri che non si vedono o che girano il verso della scrittura; non l'unione delle emoji. */
+const UNSEEN = /(?!\s|\u200d|[\u{e0020}-\u{e007f}])[\p{Cc}\p{Cf}]/gu;
+/** Oltre, una frase non serve più a chi legge: si guarda solo l'inizio. */
+const SAFE_WINDOW = 8_000;
+
+/** Toglie da una frase del modello indirizzi, percorsi del computer, contatti e codici: una riga di testo semplice. */
 export function safeText(text: string, max = 600): string {
-  const clean = text
-    .replace(/\bhttps?:\/\/[^\s)»"”]+/gi, 'un indirizzo')
-    .replace(/\b[A-Za-z]:[\\/][^\s»"”]+/g, 'un file')
-    .replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, 'un indirizzo email')
-    .replace(/(?<![\w.])(?:[\w.-]+\/)+[\w.-]+\.[A-Za-z]\w{0,4}\b/g, 'un file')
-    .replace(/(?<![\w/])(?:\/[\w.@-]+){2,}\/?/g, 'un file')
-    .replace(/\+\d{2}[\d .]{7,}\d|\b3\d{2}[ .]?\d{6,7}\b/g, 'un numero')
-    .replace(/[*_`#]+/g, '')
-    .replace(/[ \t]+/g, ' ')
-    .replace(/\s*\n\s*/g, ' ')
-    .trim();
-  return clip(clean, max);
+  let head = text;
+  if (text.length > SAFE_WINDOW) {
+    // l'ultima parola, tagliata, non si tiene: potrebbe essere mezzo indirizzo
+    let end = SAFE_WINDOW;
+    while (end > 0 && !/\s/.test(text[end] as string)) end--;
+    head = cutText(text, end || SAFE_WINDOW);
+  }
+  return clip(plainLine(publicText(head.replace(UNSEEN, ''))), max);
 }
 
-const lastSentence = (text: string): string =>
-  safeText(
-    text
-      .split(/(?<=[.!?…])\s+/)
-      .filter(Boolean)
-      .at(-1) ?? '',
-    140,
-  );
-
-/** Il testo dal vivo riparte dall'inizio della fase: si toglie ciò che nella conversazione è già una riga. */
-function unsaid(text: string, talk: readonly TalkLine[]): string {
-  const said = talk.findLast((l) => l.who.kind === 'agente' && text.includes(l.text))?.text;
-  const rest = said ? text.slice(text.lastIndexOf(said) + said.length).trim() : text;
-  return rest.length > 400 ? `…${rest.slice(-399).trimStart()}` : rest;
+/** L'ultima frase detta, dalla fine del testo. */
+function lastSentence(text: string): string {
+  const tail = text.length > 1200 ? text.slice(-1200).replace(/^\S+/, '') : text;
+  const sentences = safeText(tail, 1200).split(/(?<=[.!?…])\s+/);
+  return clip(sentences.filter(Boolean).at(-1) ?? '', 140);
 }
 
-/** La prosa di un blocco di testo dell'agente: ciò che sta prima della consegna, mai JSON. */
-function proseOf(message: string): string {
-  const at = message.search(/```\s*json/i);
-  const head = (at < 0 ? message : message.slice(0, at)).trim();
-  return head.startsWith('{') || head.startsWith('[') ? '' : safeText(head);
+/** Le parole di un blocco di testo dell'agente, senza consegna né codice. */
+interface Prose {
+  line: string;
+  last: string;
+  /** Le ultime parole, scritte come nel testo dal vivo. */
+  tail: string;
+}
+/** Gli eventi non cambiano: la prosa di ognuno si ripulisce una volta sola. */
+const proses = new WeakMap<RunEvent, Prose>();
+function proseOf(e: RunEvent): Prose {
+  let p = proses.get(e);
+  if (!p) {
+    const words = replyProse(e.message);
+    p = { line: safeText(words), last: lastSentence(words), tail: liveText(words) };
+    proses.set(e, p);
+  }
+  return p;
+}
+
+/** Solo lettere e cifre, e dove finisce ognuna: spazi, punti ed elenchi cambiano tra una riga e il dal vivo. */
+function letters(s: string): { text: string; ends: number[] } {
+  let text = '';
+  const ends: number[] = [];
+  for (const m of s.matchAll(/[\p{L}\p{N}]/gu)) {
+    text += m[0];
+    while (ends.length < text.length) ends.push(m.index + m[0].length);
+  }
+  return { text, ends };
+}
+
+/**
+ * Il testo dal vivo riparte dall'inizio della fase: si toglie ciò che nella conversazione è già una riga. `told` sono
+ * le parole salvate della fase in corso e di quella prima (un messaggio può arrivare a cavallo).
+ */
+function unsaid(live: string, told: readonly [string, string]): string {
+  const words = letters(live);
+  const [now, before] = told.map((t) => letters(t).text) as [string, string];
+  if (now.includes(words.text) || before.includes(words.text)) return '';
+  const last = now.slice(-60);
+  if (!last) return live;
+  // una frase corta può ricomparire dentro le parole nuove: vale la prima volta che c'è
+  const at = last.length < 20 ? words.text.indexOf(last) : words.text.lastIndexOf(last);
+  if (at < 0) return live;
+  return live.slice(words.ends[at + last.length - 1]).replace(/^[\s.,;:!?…·»”")]+/, '');
 }
 
 /** Il nome di un file su Drive senza data e agente davanti: quelli si vedono già. */
@@ -292,8 +336,12 @@ export function slimRunEvent(e: RunEvent): RunEvent {
 interface RunStory {
   step: BenchStep;
   attempt: number;
+  /** A che punto è (vedi `rankOf`): un messaggio dal vivo rimasto indietro non vale più. */
+  rank: number;
   /** Ultima frase dell'agente nella fase in corso. */
   said: string;
+  /** Le ultime parole salvate della fase in corso e di quella prima, per non ripeterle dal vivo. */
+  told: [string, string];
   phaseLine: string;
   lastAt: string | null;
   browser: string | null;
@@ -301,18 +349,27 @@ interface RunStory {
   drafts: Array<{ id: string; title: string }>;
   files: Array<{ name: string; url: string }>;
   talk: TalkLine[];
+  /** Le righe che può dire anche la chat: bozza pronta (con il suo id) ed errore che chiude la run. */
+  ready: Map<string, string>;
+  closing: string | null;
 }
+
+/** L'ordine delle fasi: materiali, bozza e autocritica del tentativo 1, poi del 2… */
+const rankOf = (phase: string, attempt: number): number =>
+  attempt * 2 + (phase === 'critique' ? 1 : phase === 'light' ? -1 : 0);
 
 const WEB_OR_DATA = (tool: string): boolean =>
   tool === 'WebSearch' || tool === 'WebFetch' || tool.startsWith('mcp__');
 
 const httpsUrl = (v: unknown): string | null => (/^https:\/\//.test(str(v)) ? str(v) : null);
 
-function readRun(slug: string, events: RunEvent[]): RunStory {
+function readRun(slug: string, events: RunEvent[], executing = false): RunStory {
   const s: RunStory = {
     step: 'capisce',
     attempt: 1,
+    rank: 0,
     said: '',
+    told: ['', ''],
     phaseLine: 'Sto leggendo la richiesta e il contesto.',
     lastAt: null,
     browser: null,
@@ -320,6 +377,8 @@ function readRun(slug: string, events: RunEvent[]): RunStory {
     drafts: [],
     files: [],
     talk: [],
+    ready: new Map(),
+    closing: null,
   };
   let phase = '';
   let revision = false;
@@ -344,12 +403,14 @@ function readRun(slug: string, events: RunEvent[]): RunStory {
   for (const e of events) {
     s.lastAt = e.createdAt;
     const d = obj(e.data);
-    const attempt = /\(tentativo (\d+)\)/.exec(e.message);
     switch (e.kind) {
       case 'phase': {
+        const attempt = /\(tentativo (\d+)\)/.exec(e.message);
         if (attempt) s.attempt = Math.max(s.attempt, Number(attempt[1]));
         if (e.message.includes(': completata')) break;
         phase = str(d.phase);
+        s.rank = rankOf(phase, attempt ? Number(attempt[1]) : 1);
+        s.told = ['', s.told[0]];
         revision = /^Revisione/.test(e.message);
         s.said = '';
         s.browser = null;
@@ -364,7 +425,7 @@ function readRun(slug: string, events: RunEvent[]): RunStory {
           s.step = 'costruisce';
           s.phaseLine = 'Sto correggendo la bozza.';
         } else if (phase) {
-          s.phaseLine = 'Sto preparando la bozza.';
+          s.phaseLine = executing ? 'Sto eseguendo ciò che è stato approvato.' : 'Sto preparando la bozza.';
         }
         break;
       }
@@ -372,13 +433,14 @@ function readRun(slug: string, events: RunEvent[]): RunStory {
         if (phase === 'critique' || phase === 'light') break;
         const writing = /```\s*json\s+hq-output/i.test(e.message);
         if (writing) s.step = 'costruisce';
-        const prose = proseOf(e.message);
-        if (!prose) break;
-        s.said = lastSentence(prose);
+        const prose = proseOf(e);
+        if (!prose.line) break;
+        s.said = prose.last;
+        s.told[0] = `${s.told[0]} ${prose.tail}`.slice(-1000).trim();
         line(e, '', {
           who: agente,
           to: revision && writing ? 'Revisore' : null,
-          text: prose,
+          text: prose.line,
           tone: 'normale',
         });
         break;
@@ -411,14 +473,18 @@ function readRun(slug: string, events: RunEvent[]): RunStory {
         s.step = passed ? 'consegna' : 'costruisce';
         s.phaseLine = passed ? 'Sto preparando la consegna.' : 'Sto correggendo la bozza.';
         s.said = '';
+        // il giudizio chiude l'autocritica: quel che dice ancora il dal vivo è già superato
+        s.rank = rankOf('draft', s.attempt + 1);
         break;
       }
       case 'log': {
         const draft = obj(d.draft);
         const file = obj(d.driveFile);
         if (str(draft.id)) {
+          if (s.ready.has(str(draft.id))) break;
           const title = safeText(str(draft.title), 160);
           s.drafts.push({ id: str(draft.id), title });
+          s.ready.set(str(draft.id), `e:${e.id}`);
           s.step = 'consegna';
           line(e, '', { who: sistema, to: null, text: `Bozza pronta: «${title}».`, tone: 'bene' });
         } else if (str(file.name)) {
@@ -457,6 +523,7 @@ function readRun(slug: string, events: RunEvent[]): RunStory {
           /^(Qualità insufficiente|Un controllo di sicurezza|Run interrotta|Salvataggio su Drive)/.test(
             e.message,
           );
+        s.closing = `e:${e.id}`;
         line(e, '', {
           who: sistema,
           to: null,
@@ -474,14 +541,36 @@ function readRun(slug: string, events: RunEvent[]): RunStory {
 const capital = (s: string): string => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
 const sentence = (s: string): string => (s && !/[.!?…]$/.test(s) ? `${s}.` : s);
 
+/** Da quanto non arriva niente, a scatti: la frase non cambia a ogni ricalcolo. */
 const duration = (seconds: number): string =>
-  seconds >= 120 ? `${Math.floor(seconds / 60)} minuti` : seconds >= 60 ? 'un minuto' : `${seconds} secondi`;
+  seconds >= 7200
+    ? `${Math.floor(seconds / 3600)} ore`
+    : seconds >= 120
+      ? `${Math.floor(seconds / 60)} minuti`
+      : seconds >= 60
+        ? 'un minuto'
+        : `${QUIET_SECONDS[0]} secondi`;
 
-const romeDay = (iso: string): string =>
-  new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' }).format(new Date(iso));
+const ROME = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome' });
+/** Il giorno di Roma cambia solo allo scoccare di un'ora: si calcola una volta per ora. */
+const days = new Map<number, string>();
+function romeDay(iso: string): string {
+  const hour = Math.floor(Date.parse(iso) / 3_600_000);
+  if (Number.isNaN(hour)) return '';
+  let day = days.get(hour);
+  if (!day) {
+    day = ROME.format(hour * 3_600_000);
+    days.set(hour, day);
+  }
+  return day;
+}
+
+/** Una run nata dall'ok a una bozza: esegue ciò che è stato approvato, non prepara niente di nuovo. */
+const executes = (view: Pick<RunView, 'run'>): boolean => str(obj(view.run.input).approvedDraftId) !== '';
 
 function titleOf(view: Pick<RunView, 'run'>, planTitle: string | null): string {
   if (planTitle) return planTitle;
+  if (executes(view)) return 'Esecuzione della bozza approvata';
   const { run } = view;
   const automation = run.automationId
     ? automationsOf(run.agentSlug).find((a) => a.id === run.automationId)
@@ -534,6 +623,32 @@ const uniqueBy = <T>(items: T[], key: (t: T) => string): T[] => [
   ...new Map(items.map((i) => [key(i), i])).values(),
 ];
 
+const order = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+/** Senza doppioni e sempre nello stesso ordine (ora, poi id), comunque siano arrivati. */
+const inOrder = <T>(items: ReadonlyArray<T>, at: (t: T) => string, id: (t: T) => string): T[] =>
+  uniqueBy([...items], id)
+    .map((item) => ({ item, t: Date.parse(at(item)) || 0, id: id(item) }))
+    .sort((a, b) => a.t - b.t || order(a.id, b.id))
+    .map((x) => x.item);
+
+/** Gli eventi di ogni run, in ordine e senza doppioni. */
+function eventsByRun(events: ReadonlyArray<RunEvent>): Map<string, RunEvent[]> {
+  const byRun = new Map<string, RunEvent[]>();
+  for (const e of events) {
+    const l = byRun.get(e.runId);
+    if (l) l.push(e);
+    else byRun.set(e.runId, [e]);
+  }
+  for (const [id, l] of byRun) {
+    l.sort((a, b) => a.seq - b.seq || order(a.id, b.id));
+    byRun.set(
+      id,
+      l.filter((e, i) => e.id !== l[i - 1]?.id),
+    );
+  }
+  return byRun;
+}
+
 function chatLine(m: ChatMessage): TalkLine {
   const mention = m.mentions[0];
   const to = mention
@@ -558,28 +673,59 @@ function chatLine(m: ChatMessage): TalkLine {
   };
 }
 
+/** Le notizie che la chat ha già dato: bozze annunciate dal loro agente, run chiuse da un errore o da uno Stop. */
+function chatNews(messages: readonly ChatMessage[]): { drafts: Set<string>; ended: Set<string> } {
+  const drafts = new Set<string>();
+  const ended = new Set<string>();
+  for (const m of messages) {
+    if (m.draftId && m.kind === 'result' && m.author.type === 'agent') drafts.add(m.draftId);
+    if (m.runId && m.author.type !== 'person' && (m.kind === 'alert' || m.author.type === 'system'))
+      ended.add(m.runId);
+  }
+  return { drafts, ended };
+}
+
 export function officinaView(input: OfficinaInput): OfficinaView {
   const nowMs = new Date(input.now).getTime();
   const today = romeDay(new Date(nowMs).toISOString());
 
-  const byRun = new Map<string, RunEvent[]>();
-  for (const e of uniqueBy([...input.events], (e) => e.id)) {
-    const l = byRun.get(e.runId);
-    if (l) l.push(e);
-    else byRun.set(e.runId, [e]);
-  }
-  for (const l of byRun.values()) l.sort((a, b) => a.seq - b.seq);
-  const liveOf = new Map(input.live.map((l) => [l.runId, l]));
+  const byRun = eventsByRun(input.events);
+  // un messaggio per run: il più recente
+  const liveOf = new Map(
+    inOrder(
+      input.live,
+      (l) => l.at,
+      (l) => `${l.runId} ${l.at} ${l.chars}`,
+    ).map((l) => [l.runId, l]),
+  );
+  const messages = inOrder(
+    input.messages,
+    (m) => m.createdAt,
+    (m) => m.id,
+  );
+  const plans = inOrder(
+    input.plans,
+    (p) => p.startedAt ?? '',
+    (p) => p.id,
+  );
+  const runs = inOrder(
+    input.runs,
+    (r) => r.run.createdAt,
+    (r) => r.run.id,
+  );
 
   const benches: Bench[] = [];
   const waiting: Waiting[] = [];
   const finished: Finished[] = [];
-  const talk: TalkLine[] = input.messages.filter((m) => romeDay(m.createdAt) === today).map(chatLine);
+  const talk: TalkLine[] = messages.filter((m) => romeDay(m.createdAt) === today).map(chatLine);
+  /** Ciò che succede adesso: sempre dopo le righe salvate. */
+  const nowTalk: TalkLine[] = [];
+  const inChat = chatNews(messages);
+  const recent = (l: TalkLine): boolean => nowMs - Date.parse(l.at) < CHAT_FIRST_MS;
 
-  const runs = [...input.runs].sort((a, b) => a.run.createdAt.localeCompare(b.run.createdAt));
   for (const view of runs) {
     const { run, client } = view;
-    const inPlan = planStepOf(input.plans, run.id);
+    const inPlan = planStepOf(plans, run.id);
     const title = titleOf(view, inPlan?.title ?? null);
     const who = {
       agentSlug: run.agentSlug,
@@ -604,15 +750,30 @@ export function officinaView(input: OfficinaInput): OfficinaView {
     }
     const running = run.status === 'running';
     const endedAt = run.finishedAt ?? run.createdAt;
-    if (!running && romeDay(endedAt) !== today) continue;
-    const story = readRun(run.agentSlug, byRun.get(run.id) ?? []);
-    talk.push(...story.talk);
+    const endedToday = !running && romeDay(endedAt) === today;
+    // una run resta «in attesa di approvazione» anche quando le sue bozze sono decise: contano quelle da decidere
+    const pending = run.status === 'awaiting_approval' ? view.pendingDrafts : undefined;
+    if (!running && !endedToday && !pending?.length) continue;
+    const story = readRun(run.agentSlug, byRun.get(run.id) ?? [], executes(view));
+    if (running || endedToday) {
+      // una notizia che dà la chat non si ripete; se la chat tace, dopo un momento la dice il sistema
+      const news = new Map([...story.ready].map(([draftId, id]) => [id, inChat.drafts.has(draftId)]));
+      const ended = run.status === 'failed' || run.status === 'cancelled';
+      if (story.closing) news.set(story.closing, ended && inChat.ended.has(run.id));
+      talk.push(
+        ...story.talk.filter((l) => {
+          const told = news.get(l.id);
+          return told === undefined || (!told && !recent(l));
+        }),
+      );
+    }
+    if (pending?.length) story.drafts = pending.map((d) => ({ id: d.id, title: safeText(d.title, 160) }));
     // a lavoro finito contano le fonti citate (hanno il titolo); prima, le pagine viste
     const sources = uniqueBy(
       [...story.sources, ...outputSources(run.output)],
       (s) => urlKey(s.url) ?? s.url,
     ).slice(0, SOURCES_MAX);
-    if (run.status === 'awaiting_approval') {
+    if (run.status === 'awaiting_approval' && pending?.length !== 0) {
       waiting.push({
         id: `run:${run.id}`,
         runId: run.id,
@@ -627,11 +788,11 @@ export function officinaView(input: OfficinaInput): OfficinaView {
       });
       continue;
     }
-    if (run.status === 'succeeded' || run.status === 'failed' || run.status === 'cancelled') {
+    if (!running) {
       finished.push({
         runId: run.id,
         ...who,
-        status: run.status,
+        status: run.status === 'failed' || run.status === 'cancelled' ? run.status : 'succeeded',
         finishedAt: endedAt,
         summary: safeText(str(obj(run.output).summary), 280) || null,
         drafts: story.drafts,
@@ -644,16 +805,18 @@ export function officinaView(input: OfficinaInput): OfficinaView {
     // ------------------------------------------------ al lavoro
     const startedAt = run.startedAt ?? run.createdAt;
     const live = liveOf.get(run.id);
-    // un messaggio dal vivo vale finché è fresco e non è superato da un evento salvato
+    // un messaggio dal vivo vale finché è fresco e finché una fase salvata non lo supera (niente confronti tra orologi)
     const fresh =
       live &&
-      nowMs - Date.parse(live.at) < LIVE_FRESH_MS &&
-      (!story.lastAt || Date.parse(story.lastAt) - Date.parse(live.at) <= CLOCK_SKEW_MS)
+      nowMs - Date.parse(live.at) < (live.state === 'scrive' ? WRITING_FRESH_MS : LIVE_FRESH_MS) &&
+      rankOf(live.phase, live.attempt) >= story.rank
         ? live
         : null;
-    const lastAt = [story.lastAt, live?.at ?? null, startedAt]
-      .filter((x): x is string => !!x)
-      .reduce((a, b) => (Date.parse(a) >= Date.parse(b) ? a : b));
+    const lastAt =
+      input.heard?.[run.id] ??
+      [story.lastAt, live?.at ?? null, startedAt]
+        .filter((x): x is string => !!x)
+        .reduce((a, b) => (Date.parse(a) >= Date.parse(b) ? a : b));
     const quiet = Math.floor((nowMs - Date.parse(lastAt)) / 1000);
 
     let step = story.step;
@@ -671,7 +834,8 @@ export function officinaView(input: OfficinaInput): OfficinaView {
     const spoken = fresh ? lastSentence(fresh.text) : '';
     const quietStep = [...QUIET_SECONDS].reverse().find((s) => quiet >= s);
     let now: string;
-    if (quietStep) now = `Ci sto ancora lavorando: nessuna novità da ${duration(quietStep)}.`;
+    // il computer può essersi spento: si dice solo ciò che si sa
+    if (quietStep) now = `Nessuna novità da ${duration(quiet)}: il lavoro risulta ancora aperto.`;
     else if (fresh?.state === 'attende') now = 'Claude è occupato: riprovo tra poco.';
     else if (fresh?.doing) now = sentence(capital(safeText(fresh.doing, 160)));
     else if (spoken && fresh?.phase !== 'critique') now = spoken;
@@ -680,7 +844,7 @@ export function officinaView(input: OfficinaInput): OfficinaView {
     // l'anteprima resta anche se il messaggio non è più fresco
     const artifact = live?.artifact ?? null;
     const building: Bench['building'] = artifact
-      ? { ...artifact }
+      ? { ...artifact, name: safeText(artifact.name, 120) || 'file' }
       : story.browser
         ? { kind: 'browser', name: 'Browser', content: story.browser, complete: false }
         : null;
@@ -689,7 +853,8 @@ export function officinaView(input: OfficinaInput): OfficinaView {
       runId: run.id,
       ...who,
       startedAt,
-      attempt: Math.max(story.attempt, fresh?.attempt ?? 1, run.attempts || 1),
+      // il dal vivo può precedere le righe salvate di un tentativo, non di più
+      attempt: Math.max(story.attempt, Math.min(fresh?.attempt ?? 1, story.attempt + 1), run.attempts || 1),
       step,
       steps: BENCH_STEPS.map((s, i) => ({ ...s, state: i < at ? 'fatto' : i === at ? 'ora' : 'dopo' })),
       now,
@@ -701,23 +866,20 @@ export function officinaView(input: OfficinaInput): OfficinaView {
     });
 
     if (quietStep) {
-      talk.push({
+      nowTalk.push({
         id: `wait:${run.id}`,
         at: new Date(Date.parse(lastAt) + quietStep * 1000).toISOString(),
         runId: run.id,
         who: { kind: 'sistema' },
         to: null,
-        text: `${heroNameOf(run.agentSlug)} sta ancora lavorando: nessuna novità da ${duration(quietStep)}.`,
+        text: `${heroNameOf(run.agentSlug)}: nessuna novità da ${duration(quiet)}, il lavoro risulta ancora aperto.`,
         tone: 'fatica',
         live: false,
       });
-    } else if (fresh && fresh.state === 'scrive') {
-      const text = unsaid(
-        safeText(liveText(readLiveDelivery(fresh.text).text || fresh.text), 2000),
-        story.talk,
-      );
+    } else if (fresh && fresh.state === 'scrive' && fresh.phase !== 'light') {
+      const text = safeText(unsaid(readLiveDelivery(fresh.text).text, story.told), 400);
       if (text)
-        talk.push({
+        nowTalk.push({
           id: `live:${run.id}`,
           at: fresh.at,
           runId: run.id,
@@ -731,7 +893,7 @@ export function officinaView(input: OfficinaInput): OfficinaView {
   }
 
   // i passi dei piani: chi ha fatto una domanda tiene fermo il piano, gli altri aspettano il loro turno
-  for (const plan of input.plans) {
+  for (const plan of plans) {
     const clientName = input.runs.find((r) => r.client?.id === plan.clientId)?.client?.name ?? null;
     const asking =
       plan.status === 'needs_input' ? plan.steps.findLast((s) => s.state === 'needs_input') : null;
@@ -775,7 +937,18 @@ export function officinaView(input: OfficinaInput): OfficinaView {
     });
   }
 
-  finished.sort((a, b) => b.finishedAt.localeCompare(a.finishedAt));
-  talk.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
-  return { benches, waiting, finished, talk: talk.slice(-TALK_MAX) };
+  const lines = talk
+    .map((line) => ({ line, t: Date.parse(line.at) }))
+    .sort((a, b) => a.t - b.t)
+    .map((x) => x.line);
+  return {
+    benches,
+    waiting,
+    finished: inOrder(
+      finished,
+      (f) => f.finishedAt,
+      (f) => f.runId,
+    ).reverse(),
+    talk: [...lines, ...nowTalk].slice(-TALK_MAX),
+  };
 }

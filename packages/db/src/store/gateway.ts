@@ -27,6 +27,8 @@ export const f = {
 };
 
 export interface SelectOptions {
+  /** Solo queste colonne (senza: tutte). Serve quando la riga porta un contenuto grande che non si guarda. */
+  columns?: string[];
   where?: Filter[];
   order?: Array<{ column: string; desc?: boolean }>;
   limit?: number;
