@@ -60,6 +60,7 @@ export function groupMemory(list: MemoryEntry[], names: Names): MemoryGroup[] {
 const flat = (parts: Inline[]) => parts.map((p) => p.text).join('');
 function line(b: Block): string {
   if (b.t === 'elenco') return b.items.map((i) => flat(i.text)).join(', ');
+  if (b.t === 'voci') return b.items.map((i) => `${i.label}: ${flat(i.text)}`).join(', ');
   if (b.t === 'tabella') return [b.head, ...b.rows].map((r) => r.map(flat).join(', ')).join('; ');
   if (b.t === 'linea') return '';
   return b.t === 'codice' ? b.text : flat(b.text);

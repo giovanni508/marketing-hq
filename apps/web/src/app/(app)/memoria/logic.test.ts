@@ -34,5 +34,6 @@ describe('memoria', () => {
     ).toBe('Dare del tu. Aggiunta del 2026-12-19 (Clark Kent) Regole: niente sconti, frasi brevi');
     expect(preview('parola '.repeat(500)).length).toBeLessThanOrEqual(221);
     expect(preview('')).toBe('');
+    expect(preview('**Tono:** caldo\n**Orari:** 9-18')).toBe('Tono: caldo, Orari: 9-18');
   });
 });
