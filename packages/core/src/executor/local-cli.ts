@@ -2,7 +2,6 @@ import { type ChildProcess, type ChildProcessWithoutNullStreams, spawn } from 'n
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createInterface } from 'node:readline';
 import type {
   ClaudeExecutor,
   ClaudeRunRequest,
@@ -546,13 +545,22 @@ export class LocalCliExecutor implements ClaudeExecutor {
     });
     child.stdin.end(request.prompt);
 
-    const rl = createInterface({ input: child.stdout });
-    rl.on('line', (line) => {
+    const read = (line: string) => {
       for (const ev of parseStreamLine(line, state, live)) {
         if (ev.type === 'result') sawResult = true;
         queue.push(ev);
       }
       notify();
+    };
+    // Si divide solo su «a capo»: `readline` di Node spezza anche su U+2028 e U+2029, che nel JSON di una riga
+    // possono stare dentro un testo, e il risultato andrebbe perso.
+    let tail = '';
+    child.stdout.setEncoding('utf8');
+    child.stdout.on('data', (chunk: string) => {
+      const lines = chunk.split('\n');
+      lines[0] = tail + lines[0];
+      tail = lines.pop() as string;
+      for (const line of lines) read(line);
     });
     child.on('error', (e) => {
       failure = e;
@@ -560,7 +568,9 @@ export class LocalCliExecutor implements ClaudeExecutor {
       notify();
     });
     child.on('close', (code) => {
-      rl.close();
+      // ultima riga senza «a capo»
+      read(tail);
+      tail = '';
       // Anche qui: se il consumatore ha smesso di leggere prima che il processo finisse, la pulizia del `finally`
       // può trovare i file ancora aperti (Windows).
       cleanup();
