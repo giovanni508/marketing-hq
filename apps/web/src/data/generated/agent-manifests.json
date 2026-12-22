@@ -39,6 +39,7 @@
         "level": "read",
         "phase1": "active",
         "defaultEnabled": true,
+        "builtin": false,
         "outputFolder": null,
         "options": {
           "pesi": {
@@ -63,6 +64,7 @@
         "level": "draft",
         "phase1": "coming_soon",
         "defaultEnabled": false,
+        "builtin": false,
         "outputFolder": null,
         "options": {}
       },
@@ -81,6 +83,7 @@
         "level": "draft",
         "phase1": "active",
         "defaultEnabled": true,
+        "builtin": false,
         "outputFolder": null,
         "options": {
           "soglia_auto": 0.8
@@ -101,6 +104,7 @@
         "level": "draft",
         "phase1": "coming_soon",
         "defaultEnabled": false,
+        "builtin": false,
         "outputFolder": null,
         "options": {
           "quota_test_ab": 0.5
@@ -152,6 +156,7 @@
         "level": "draft",
         "phase1": "active",
         "defaultEnabled": true,
+        "builtin": false,
         "outputFolder": null,
         "options": {}
       },
@@ -170,6 +175,7 @@
         "level": "action",
         "phase1": "coming_soon",
         "defaultEnabled": false,
+        "builtin": false,
         "outputFolder": null,
         "options": {}
       },
@@ -189,6 +195,7 @@
         "level": "action",
         "phase1": "coming_soon",
         "defaultEnabled": false,
+        "builtin": false,
         "outputFolder": null,
         "options": {}
       },
@@ -205,6 +212,7 @@
         "level": "draft",
         "phase1": "active",
         "defaultEnabled": true,
+        "builtin": false,
         "outputFolder": "06_Report",
         "options": {}
       }
@@ -257,6 +265,7 @@
         "level": "draft",
         "phase1": "active",
         "defaultEnabled": true,
+        "builtin": false,
         "outputFolder": "06_Report",
         "options": {}
       },
@@ -276,6 +285,7 @@
         "level": "draft",
         "phase1": "active",
         "defaultEnabled": true,
+        "builtin": false,
         "outputFolder": "06_Report",
         "options": {}
       },
@@ -295,6 +305,7 @@
         "level": "read",
         "phase1": "coming_soon",
         "defaultEnabled": false,
+        "builtin": false,
         "outputFolder": "06_Report",
         "options": {}
       },
@@ -314,6 +325,7 @@
         "level": "read",
         "phase1": "active",
         "defaultEnabled": true,
+        "builtin": false,
         "outputFolder": "06_Report",
         "options": {
           "calo_percentuale_alert": 20
@@ -370,6 +382,7 @@
         "level": "draft",
         "phase1": "active",
         "defaultEnabled": true,
+        "builtin": false,
         "outputFolder": "03_Marketing/Analisi concorrenza",
         "options": {
           "max_competitor": 5
@@ -390,6 +403,7 @@
         "level": "read",
         "phase1": "active",
         "defaultEnabled": false,
+        "builtin": false,
         "outputFolder": "03_Marketing/Analisi concorrenza",
         "options": {
           "soglia_nuovi_annunci_alert": 3
@@ -410,6 +424,7 @@
         "level": "draft",
         "phase1": "coming_soon",
         "defaultEnabled": false,
+        "builtin": false,
         "outputFolder": "03_Marketing/Analisi concorrenza",
         "options": {}
       },
@@ -427,6 +442,7 @@
         "level": "draft",
         "phase1": "active",
         "defaultEnabled": true,
+        "builtin": false,
         "outputFolder": "03_Marketing/Analisi concorrenza",
         "options": {}
       }
@@ -508,6 +524,7 @@
         "level": "read",
         "phase1": "active",
         "defaultEnabled": true,
+        "builtin": false,
         "outputFolder": "06_Report/Briefing",
         "options": {
           "max_priorita": 5,
@@ -529,6 +546,7 @@
         "level": "draft",
         "phase1": "active",
         "defaultEnabled": true,
+        "builtin": false,
         "outputFolder": "06_Report",
         "options": {}
       },
@@ -547,6 +565,7 @@
         "level": "read",
         "phase1": "active",
         "defaultEnabled": true,
+        "builtin": false,
         "outputFolder": "06_Report/Briefing",
         "options": {
           "cartelle": [
@@ -623,6 +642,7 @@
         "level": "action",
         "phase1": "active",
         "defaultEnabled": true,
+        "builtin": false,
         "outputFolder": "06_Report",
         "options": {
           "tono": "caldo e professionale",
@@ -645,6 +665,7 @@
         "level": "read",
         "phase1": "active",
         "defaultEnabled": true,
+        "builtin": false,
         "outputFolder": "06_Report",
         "options": {
           "soglia_alert_stelle": 2,
@@ -665,6 +686,7 @@
         "level": "action",
         "phase1": "active",
         "defaultEnabled": false,
+        "builtin": false,
         "outputFolder": "06_Report",
         "options": {
           "attesa_ore_dopo_appuntamento": 2,
@@ -688,6 +710,7 @@
         "level": "draft",
         "phase1": "active",
         "defaultEnabled": true,
+        "builtin": false,
         "outputFolder": "06_Report",
         "options": {}
       }
@@ -735,6 +758,7 @@
         "level": "draft",
         "phase1": "active",
         "defaultEnabled": true,
+        "builtin": false,
         "outputFolder": "03_Marketing",
         "options": {}
       },
@@ -751,6 +775,7 @@
         "level": "draft",
         "phase1": "active",
         "defaultEnabled": true,
+        "builtin": false,
         "outputFolder": "05_Sito e SEO",
         "options": {}
       },
@@ -771,6 +796,7 @@
         "level": "read",
         "phase1": "active",
         "defaultEnabled": true,
+        "builtin": false,
         "outputFolder": "03_Marketing",
         "options": {}
       }
@@ -809,6 +835,7 @@
         "level": "spend",
         "phase1": "coming_soon",
         "defaultEnabled": false,
+        "builtin": false,
         "outputFolder": "08_Audio e voce",
         "options": {}
       },
@@ -826,6 +853,7 @@
         "level": "spend",
         "phase1": "coming_soon",
         "defaultEnabled": false,
+        "builtin": false,
         "outputFolder": "08_Audio e voce",
         "options": {}
       },
@@ -842,6 +870,7 @@
         "level": "draft",
         "phase1": "active",
         "defaultEnabled": true,
+        "builtin": false,
         "outputFolder": "08_Audio e voce",
         "options": {}
       }
@@ -900,6 +929,7 @@
         "level": "action",
         "phase1": "active",
         "defaultEnabled": false,
+        "builtin": false,
         "outputFolder": null,
         "options": {}
       },
@@ -916,6 +946,7 @@
         "level": "action",
         "phase1": "active",
         "defaultEnabled": false,
+        "builtin": false,
         "outputFolder": null,
         "options": {}
       },
@@ -932,6 +963,7 @@
         "level": "action",
         "phase1": "active",
         "defaultEnabled": false,
+        "builtin": false,
         "outputFolder": null,
         "options": {}
       },
@@ -949,6 +981,7 @@
         "level": "action",
         "phase1": "active",
         "defaultEnabled": false,
+        "builtin": false,
         "outputFolder": null,
         "options": {}
       },
@@ -965,6 +998,7 @@
         "level": "action",
         "phase1": "active",
         "defaultEnabled": false,
+        "builtin": false,
         "outputFolder": null,
         "options": {}
       },
@@ -982,6 +1016,7 @@
         "level": "draft",
         "phase1": "coming_soon",
         "defaultEnabled": false,
+        "builtin": false,
         "outputFolder": "06_Report",
         "options": {
           "rimuovi_contatto_di_prova": true
@@ -1001,6 +1036,7 @@
         "level": "action",
         "phase1": "active",
         "defaultEnabled": false,
+        "builtin": false,
         "outputFolder": null,
         "options": {}
       },
@@ -1019,6 +1055,7 @@
         "level": "read",
         "phase1": "active",
         "defaultEnabled": true,
+        "builtin": false,
         "outputFolder": "06_Report",
         "options": {}
       }
@@ -1071,6 +1108,7 @@
         "level": "action",
         "phase1": "active",
         "defaultEnabled": false,
+        "builtin": false,
         "outputFolder": "04_Social",
         "options": {
           "max_commenti_per_run": 30
@@ -1086,11 +1124,13 @@
           "timezone": "Europe/Rome"
         },
         "tools": [
+          "ghl",
           "meta-ads"
         ],
         "level": "draft",
         "phase1": "active",
         "defaultEnabled": false,
+        "builtin": false,
         "outputFolder": "04_Social",
         "options": {
           "finestra_ore": 24
@@ -1111,6 +1151,7 @@
         "level": "action",
         "phase1": "active",
         "defaultEnabled": false,
+        "builtin": false,
         "outputFolder": "04_Social",
         "options": {
           "azione_preferita": "nascondi"
@@ -1132,6 +1173,7 @@
         "level": "draft",
         "phase1": "active",
         "defaultEnabled": true,
+        "builtin": false,
         "outputFolder": "04_Social",
         "options": {}
       },
@@ -1150,6 +1192,7 @@
         "level": "spend",
         "phase1": "coming_soon",
         "defaultEnabled": false,
+        "builtin": false,
         "outputFolder": "04_Social",
         "options": {}
       },
@@ -1163,12 +1206,14 @@
           "timezone": "Europe/Rome"
         },
         "tools": [
+          "ghl",
           "meta-ads",
           "hq-memory"
         ],
         "level": "draft",
         "phase1": "active",
         "defaultEnabled": false,
+        "builtin": false,
         "outputFolder": "06_Report",
         "options": {}
       }
@@ -1214,6 +1259,7 @@
         "level": "draft",
         "phase1": "active",
         "defaultEnabled": true,
+        "builtin": false,
         "outputFolder": "07_Preventivi e fatture",
         "options": {}
       },
@@ -1230,6 +1276,7 @@
         "level": "action",
         "phase1": "coming_soon",
         "defaultEnabled": false,
+        "builtin": false,
         "outputFolder": "07_Preventivi e fatture",
         "options": {}
       },
@@ -1248,6 +1295,7 @@
         "level": "action",
         "phase1": "coming_soon",
         "defaultEnabled": false,
+        "builtin": false,
         "outputFolder": "07_Preventivi e fatture",
         "options": {
           "giorni_dopo_scadenza": 7
@@ -1268,6 +1316,7 @@
         "level": "read",
         "phase1": "active",
         "defaultEnabled": true,
+        "builtin": false,
         "outputFolder": "07_Preventivi e fatture",
         "options": {}
       }
@@ -1304,6 +1353,7 @@
         "level": "draft",
         "phase1": "active",
         "defaultEnabled": true,
+        "builtin": false,
         "outputFolder": null,
         "options": {}
       },
@@ -1322,6 +1372,7 @@
         "level": "draft",
         "phase1": "active",
         "defaultEnabled": true,
+        "builtin": false,
         "outputFolder": null,
         "options": {}
       }
@@ -1372,6 +1423,7 @@
         "level": "read",
         "phase1": "active",
         "defaultEnabled": true,
+        "builtin": false,
         "outputFolder": "03_Marketing/Ads Meta",
         "options": {}
       },
@@ -1390,6 +1442,7 @@
         "level": "spend",
         "phase1": "active",
         "defaultEnabled": false,
+        "builtin": false,
         "outputFolder": "03_Marketing/Ads Meta",
         "options": {}
       },
@@ -1408,6 +1461,7 @@
         "level": "read",
         "phase1": "active",
         "defaultEnabled": true,
+        "builtin": false,
         "outputFolder": "03_Marketing/Ads Meta",
         "options": {
           "spesa_ferma_ore": 6,
@@ -1428,6 +1482,7 @@
         "level": "action",
         "phase1": "active",
         "defaultEnabled": false,
+        "builtin": false,
         "outputFolder": "03_Marketing/Ads Meta",
         "options": {}
       }
@@ -1480,6 +1535,7 @@
         "level": "draft",
         "phase1": "active",
         "defaultEnabled": true,
+        "builtin": false,
         "outputFolder": "05_Sito e SEO",
         "options": {}
       },
@@ -1498,6 +1554,7 @@
         "level": "draft",
         "phase1": "active",
         "defaultEnabled": true,
+        "builtin": false,
         "outputFolder": "05_Sito e SEO",
         "options": {
           "articoli_al_mese": 4
@@ -1518,6 +1575,7 @@
         "level": "action",
         "phase1": "coming_soon",
         "defaultEnabled": false,
+        "builtin": false,
         "outputFolder": "05_Sito e SEO",
         "options": {}
       },
@@ -1536,6 +1594,7 @@
         "level": "read",
         "phase1": "active",
         "defaultEnabled": false,
+        "builtin": false,
         "outputFolder": "05_Sito e SEO",
         "options": {
           "soglia_calo_posizioni": 5
@@ -1600,6 +1659,7 @@
         "level": "draft",
         "phase1": "active",
         "defaultEnabled": true,
+        "builtin": false,
         "outputFolder": "05_Sito e SEO",
         "options": {}
       },
@@ -1617,6 +1677,7 @@
         "level": "draft",
         "phase1": "active",
         "defaultEnabled": true,
+        "builtin": false,
         "outputFolder": "05_Sito e SEO",
         "options": {}
       },
@@ -1634,6 +1695,7 @@
         "level": "draft",
         "phase1": "active",
         "defaultEnabled": true,
+        "builtin": false,
         "outputFolder": "03_Marketing/Strategie",
         "options": {}
       },
@@ -1650,6 +1712,7 @@
         "level": "draft",
         "phase1": "active",
         "defaultEnabled": true,
+        "builtin": false,
         "outputFolder": "05_Sito e SEO",
         "options": {}
       }
@@ -1712,6 +1775,7 @@
         "level": "draft",
         "phase1": "active",
         "defaultEnabled": true,
+        "builtin": false,
         "outputFolder": null,
         "options": {}
       },
@@ -1730,6 +1794,7 @@
         "level": "read",
         "phase1": "active",
         "defaultEnabled": true,
+        "builtin": false,
         "outputFolder": null,
         "options": {
           "etichette": [
@@ -1755,6 +1820,7 @@
         "level": "action",
         "phase1": "coming_soon",
         "defaultEnabled": false,
+        "builtin": false,
         "outputFolder": null,
         "options": {
           "giorni_senza_risposta": 2,
@@ -1775,6 +1841,7 @@
         "level": "read",
         "phase1": "active",
         "defaultEnabled": true,
+        "builtin": false,
         "outputFolder": null,
         "options": {}
       }
@@ -1865,6 +1932,7 @@
         "level": "draft",
         "phase1": "active",
         "defaultEnabled": true,
+        "builtin": false,
         "outputFolder": "03_Marketing/Ads Meta",
         "options": {
           "numero_varianti": 3,
@@ -1885,6 +1953,7 @@
         "level": "spend",
         "phase1": "active",
         "defaultEnabled": true,
+        "builtin": false,
         "outputFolder": "03_Marketing/Ads Meta",
         "options": {
           "formati": [
@@ -1908,6 +1977,7 @@
         "level": "spend",
         "phase1": "active",
         "defaultEnabled": true,
+        "builtin": false,
         "outputFolder": "03_Marketing/Ads Meta",
         "options": {
           "durata_secondi": 15,
@@ -1928,6 +1998,7 @@
         "level": "draft",
         "phase1": "active",
         "defaultEnabled": true,
+        "builtin": false,
         "outputFolder": "03_Marketing/Ads Meta",
         "options": {
           "calo_ctr_percentuale": 25,
@@ -1949,6 +2020,7 @@
         "level": "action",
         "phase1": "active",
         "defaultEnabled": true,
+        "builtin": false,
         "outputFolder": "03_Marketing/Ads Meta",
         "options": {
           "stato_iniziale": "PAUSED",
@@ -1998,6 +2070,7 @@
         "level": "read",
         "phase1": "active",
         "defaultEnabled": true,
+        "builtin": false,
         "outputFolder": "06_Report",
         "options": {
           "anche_all_avvio": true,
@@ -2022,6 +2095,7 @@
         "level": "read",
         "phase1": "coming_soon",
         "defaultEnabled": false,
+        "builtin": false,
         "outputFolder": "06_Report",
         "options": {
           "soglia_db_percentuale": 80
@@ -2099,6 +2173,7 @@
         "level": "draft",
         "phase1": "active",
         "defaultEnabled": true,
+        "builtin": false,
         "outputFolder": "04_Social/Piani editoriali",
         "options": {
           "periodo": "mese successivo"
@@ -2119,6 +2194,7 @@
         "level": "spend",
         "phase1": "coming_soon",
         "defaultEnabled": false,
+        "builtin": false,
         "outputFolder": "04_Social",
         "options": {}
       },
@@ -2136,6 +2212,7 @@
         "level": "action",
         "phase1": "coming_soon",
         "defaultEnabled": false,
+        "builtin": false,
         "outputFolder": "04_Social",
         "options": {
           "tentativi_max": 3,
@@ -2157,6 +2234,7 @@
         "level": "draft",
         "phase1": "active",
         "defaultEnabled": true,
+        "builtin": false,
         "outputFolder": "06_Report",
         "options": {}
       }

@@ -23,6 +23,7 @@ interface ManifestAutomation {
   level: ActionLevel;
   phase1: Phase1Status;
   defaultEnabled: boolean;
+  builtin: boolean;
   outputFolder: string | null;
   options: JsonObject;
 }
@@ -64,6 +65,8 @@ export function pruneOptions(schema: JsonSchemaObject, values: JsonObject): Json
 
 export interface AutomationView extends AutomationCatalogEntry {
   defaultEnabled: boolean;
+  /** La fa il computer HQ per conto suo, senza agenti: va sempre, anche con i lavori a orario spenti. */
+  builtin: boolean;
   outputFolder: string | null;
   options: JsonObject;
 }
@@ -81,6 +84,7 @@ export function automationsOf(slug: string): AutomationView[] {
     level: a.level,
     phase1: a.phase1,
     defaultEnabled: a.defaultEnabled,
+    builtin: a.builtin,
     outputFolder: a.outputFolder,
     options: a.options,
   }));

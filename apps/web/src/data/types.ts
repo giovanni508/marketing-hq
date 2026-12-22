@@ -215,6 +215,8 @@ export interface ClientDetail {
   agents: ClientAgentRow[];
   /** Toggle di agenti e automazioni: Capo, oppure Manager assegnato al cliente. */
   canToggle: boolean;
+  /** I lavori a orario dell'agenzia sono accesi (decisione 551): da spenti, gli interruttori qui valgono per dopo. */
+  automationsOn: boolean;
   /** Scritture sul cliente (es. cartella Drive): Capo, oppure Manager e Operatore assegnati. */
   canEdit: boolean;
 }
@@ -256,6 +258,8 @@ export interface AgentDetail {
   canEditOptions: boolean;
   /** Interruttori delle automazioni per il cliente selezionato (false senza cliente). */
   canToggle: boolean;
+  /** I lavori a orario dell'agenzia sono accesi (decisione 551). */
+  automationsOn: boolean;
 }
 
 // ---- Approvazioni e Live ----
@@ -285,6 +289,8 @@ export interface DraftView {
    */
   canDelete?: boolean;
   cannotDeleteReason?: string | null;
+  /** Lavori che partono da soli dopo l'ok (decisione 551); solo per le bozze da decidere. */
+  followUps?: DraftFollowUp[];
   /** SMS che la bozza invierà: segmenti e stima dal listino (null = prezzo non a listino). */
   messageCost?: { segments: number; eur: number | null; unverified: boolean } | null;
   /** Per le bozze di spesa e per gli SMS: cosa dice la regola di spesa (tetto del workspace, speso, conferma richiesta). */
@@ -294,6 +300,14 @@ export interface DraftView {
     mode: 'autonomous' | 'confirm';
     reasons: string[];
   } | null;
+}
+
+export interface DraftFollowUp {
+  agentSlug: string;
+  automationId: string;
+  name: string;
+  /** Servizio che manca al cliente (`ghl`, `meta-ads`): finché non c'è, il lavoro non parte. */
+  missing: string | null;
 }
 
 /**
@@ -484,6 +498,26 @@ export interface TeamSnapshot {
   settings: WorkspaceSettings;
   devices: Device[];
   clients: { id: Id; name: string }[];
+  canManage: boolean;
+}
+
+/** Lavori a orario dell'agenzia (decisione 551): l'interruttore e quanto farebbero con gli agenti accesi adesso. */
+export interface AutomationsOverview {
+  /** Da quando sono accesi; null = spenti (ciò che segue un ok parte comunque). */
+  onSince: string | null;
+  /** Quanti lavori in una settimana. */
+  perWeek: number;
+  /** Dal più frequente. */
+  items: Array<{
+    agentSlug: string;
+    automationId: string;
+    name: string;
+    when: string;
+    /** Per quanti clienti (1 per un lavoro di tutta l'agenzia). */
+    clients: number;
+    perWeek: number;
+  }>;
+  /** Solo il Capo accende e spegne. */
   canManage: boolean;
 }
 

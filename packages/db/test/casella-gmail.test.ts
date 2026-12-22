@@ -10,7 +10,7 @@ import {
   Scheduler,
 } from '@hq/core';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { CLIENT, createWorld, DEVICE, errorOf, U, type World, WS } from './world.ts';
+import { CLIENT, createWorld, DEVICE, errorOf, switchOnSchedule, U, type World, WS } from './world.ts';
 
 /**
  * Di chi è la casella Gmail (decisione 130): i job che richiedono Gmail vanno ai computer della proprietaria indicata
@@ -19,6 +19,7 @@ import { CLIENT, createWorld, DEVICE, errorOf, U, type World, WS } from './world
 let w: World;
 beforeAll(async () => {
   w = await createWorld();
+  await switchOnSchedule(w);
   await w.capo.clients.setAgentEnabled(CLIENT, 'clark-kent', true);
 });
 afterAll(async () => {

@@ -26,6 +26,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Boundary, SkeletonRows } from '@/components/common';
 import { DataSourcePanel } from '@/components/data-source-panel';
 import { DriveClientPanel } from '@/components/drive-client-panel';
+import { AutomationsPanel } from '@/components/lavori-automatici';
 import { PushSettings } from '@/components/push-settings';
 import { ConfirmButton } from '@/components/telegram/confirm-button';
 import { TeamTelegram } from '@/components/telegram/team-telegram';
@@ -49,10 +50,11 @@ const SECTIONS = [
 export default function TeamPage() {
   const { workspaceId, workspace } = useApp();
   const [tab, setTab] = useState('persone');
-  // `/team#avvisi` e `/team#agenzia` aprono direttamente quella scheda; `#google-drive` il suo riquadro in Agenzia
+  // `/team#avvisi` e `/team#agenzia` aprono direttamente quella scheda; `#google-drive` e `#lavori-a-orario` i loro
+  // riquadri in Agenzia
   useEffect(() => {
     const asked = window.location.hash.slice(1);
-    if (asked === 'google-drive') setTab('agenzia');
+    if (asked === 'google-drive' || asked === 'lavori-a-orario') setTab('agenzia');
     else if (SECTIONS.some((x) => x.value === asked)) setTab(asked);
   }, []);
   const q = useQuery(
@@ -83,6 +85,7 @@ export default function TeamPage() {
               <TeamTelegram isCapo={t.canManage} />
             </TabPanel>
             <TabPanel value="agenzia" forceMount className={panel}>
+              <AutomationsPanel />
               <div className="grid grid-cols-1 items-start gap-4 @4xl:grid-cols-2">
                 {t.canManage ? <Settings t={t} onChanged={q.refresh} /> : <SettingsFacts t={t} />}
                 <FolderTemplatePanel t={t} onChanged={q.refresh} />
@@ -689,7 +692,7 @@ function Settings({ t, onChanged }: { t: TeamSnapshot; onChanged: Changed }) {
           )}
         </Field>
         <Field
-          label="Computer preferito per i job programmati"
+          label="Computer preferito per i lavori a orario"
           hint="Se è spento, li prende il primo computer del team con l'app aperta."
         >
           {({ id, describedBy }) => (
@@ -735,7 +738,11 @@ function Settings({ t, onChanged }: { t: TeamSnapshot; onChanged: Changed }) {
             </Select>
           )}
         </Field>
-        <Field label="Orario del briefing" error={errors.briefing}>
+        <Field
+          label="Orario del briefing"
+          error={errors.briefing}
+          hint="Quando Mira manda il briefing del mattino, nei giorni feriali. Serve che i lavori a orario siano accesi."
+        >
           {({ id, describedBy, invalid }) => (
             <Input
               ref={briefingRef}
@@ -773,7 +780,7 @@ function SettingsFacts({ t }: { t: TeamSnapshot }) {
   const facts = [
     ['Tetto di spesa mensile', eur(s.monthlySpendCapEur)],
     [
-      'Computer preferito per i job programmati',
+      'Computer preferito per i lavori a orario',
       t.devices.find((d) => d.id === s.preferredDeviceId)?.name ?? 'Il primo computer online',
     ],
     [

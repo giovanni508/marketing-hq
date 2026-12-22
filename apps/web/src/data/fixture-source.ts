@@ -94,6 +94,7 @@ import {
   StyleGuideReply,
   type StyleRunPhase,
   samplePersonReply,
+  scheduleOf,
   sectorId,
   selectPersonReplyAgents,
   snippet,
@@ -124,7 +125,7 @@ import { validateOptions } from '../lib/options.ts';
 import { isZenoPlan, planSteps, planStepTitle } from '../lib/zeno-plan.ts';
 import { automationDefault, automationsOf, optionsFor, pruneOptions } from './agent-manifests.ts';
 import { CONNECTOR_META, connectorName, DEMO_REACH } from './connectors-meta.ts';
-import { nextCronRun } from './cron.ts';
+import { cronRunsPerWeek, nextCronRun } from './cron.ts';
 import { agentEntry, chatChannelsOf, FixtureChat } from './fixture-chat.ts';
 import { FixtureTelegram } from './fixture-telegram.ts';
 import { demoLanding, demoSearch } from './officina-demo.ts';
@@ -142,6 +143,7 @@ import {
   type AgentConnectorNeed,
   type AgentDetail,
   type AgentStation,
+  type AutomationsOverview,
   type CaveSnapshot,
   CHAT_PAGE_SIZE,
   type ChatChannelView,
@@ -2499,6 +2501,7 @@ export class FixtureDataSource implements DataSource {
       agents,
       canToggle,
       canEdit,
+      automationsOn: !!ws.settings.automationsOnSince,
     };
   }
 
@@ -2969,8 +2972,10 @@ export class FixtureDataSource implements DataSource {
         : null;
       const eff = clientId ? (agentOn ? (o ? o.enabled : automationDefault(automation)) : false) : null;
       const next =
-        automation.trigger.type === 'schedule' && automation.phase1 === 'active'
-          ? nextCronRun(automation.trigger.cron, sim)
+        automation.trigger.type === 'schedule' &&
+        automation.phase1 === 'active' &&
+        (ws.settings.automationsOnSince || automation.builtin)
+          ? nextCronRun(scheduleOf(automation.trigger, ws.settings).cron, sim)
           : null;
       return {
         automation,
@@ -3023,6 +3028,7 @@ export class FixtureDataSource implements DataSource {
       connectors: this.needs(ws, entry, clientId),
       launchBlockers: this.launchBlockers(ws, entry, clientId),
       canEditOptions: this.roleIn(ws) !== 'viewer',
+      automationsOn: !!ws.settings.automationsOnSince,
       canToggle:
         !!clientId &&
         (this.roleIn(ws) === 'capo' || (this.roleIn(ws) === 'manager' && this.assigned(ws, clientId))),
@@ -5292,6 +5298,50 @@ export class FixtureDataSource implements DataSource {
     });
     this.emit(wsId, 'settings', 'wall');
     return ws.settings;
+  }
+
+  // ------------------------------------------------------------ Lavori a orario (decisione 551)
+  async getAutomations(wsId: Id): Promise<AutomationsOverview> {
+    await this.io('team');
+    const ws = this.ws(wsId);
+    const now = this.now();
+    const clients = ws.clients.filter((c) => c.status === 'active' || c.status === 'onboarding');
+    const items = AGENT_CATALOG.flatMap((entry) =>
+      automationsOf(entry.slug).flatMap((a) => {
+        if (a.trigger.type !== 'schedule' || a.phase1 !== 'active' || a.builtin) return [];
+        const on = clients.filter(
+          (c) =>
+            ws.toggles.some((t) => t.clientId === c.id && t.agentSlug === entry.slug && t.enabled) &&
+            (ws.overrides.find((o) => o.clientId === c.id && o.automationId === a.id)?.enabled ??
+              automationDefault(a)),
+        ).length;
+        if (on === 0) return [];
+        const perWeek = cronRunsPerWeek(scheduleOf(a.trigger, ws.settings).cron, now) * on;
+        return [
+          { agentSlug: entry.slug, automationId: a.id, name: a.name, when: a.when, clients: on, perWeek },
+        ];
+      }),
+    ).sort((a, b) => b.perWeek - a.perWeek);
+    return {
+      onSince: ws.settings.automationsOnSince ?? null,
+      perWeek: items.reduce((n, i) => n + i.perWeek, 0),
+      items,
+      canManage: this.roleIn(ws) === 'capo',
+    };
+  }
+  async setAutomations(wsId: Id, on: boolean): Promise<void> {
+    await sleep(250);
+    const ws = this.ws(wsId);
+    this.requireCapo(ws);
+    ws.settings = { ...ws.settings, automationsOnSince: on ? this.now().toISOString() : null };
+    this.pushActivity(ws, {
+      clientId: null,
+      actor: this.personActor(),
+      type: 'automations.toggled',
+      summary: `${this.me().displayName} ha ${on ? 'acceso' : 'spento'} i lavori a orario`,
+      subject: null,
+    });
+    this.emit(wsId, 'settings', 'agents', 'clients', 'activity');
   }
 
   // ------------------------------------------------------------ Google Drive dell'agenzia (decisioni 364-371)

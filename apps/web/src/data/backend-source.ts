@@ -38,6 +38,7 @@ import type { DataSource, OfficinaListener, Topic, Unsubscribe } from './source.
 import {
   type AgencySummary,
   type AgentDetail,
+  type AutomationsOverview,
   type CaveSnapshot,
   type ChatChannelView,
   type ChatPage,
@@ -896,6 +897,12 @@ export class BackendDataSource implements DataSource {
     patch: Partial<Omit<WorkspaceSettings, 'workspaceId' | 'updatedAt'>>,
   ): Promise<WorkspaceSettings> {
     return this.rpc('updateSettings', ws, patch);
+  }
+  getAutomations(ws: Id): Promise<AutomationsOverview> {
+    return this.rpc('getAutomations', ws);
+  }
+  async setAutomations(ws: Id, on: boolean): Promise<void> {
+    await this.rpc('setAutomations', ws, on);
   }
 
   getDriveClient(ws: Id): Promise<DriveClientStatus> {

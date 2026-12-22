@@ -1,0 +1,77 @@
+import { AGENT_CATALOG } from '@hq/core/browser';
+import type { AutomationsOverview, DraftFollowUp } from '../data/types.ts';
+
+export const heroOf = (slug: string): string => AGENT_CATALOG.find((a) => a.slug === slug)?.hero.name ?? slug;
+const lower = (s: string): string => s.charAt(0).toLowerCase() + s.slice(1);
+
+/** Cosa manca al cliente, con l'articolo: «al cliente manca …». */
+export function missingAccountText(service: string): string {
+  if (service === 'ghl') return 'la Location di GoHighLevel';
+  if (service === 'meta-ads') return 'l’account Meta';
+  return service ? `l’account di ${service}` : 'un account';
+}
+
+/** Cosa parte da solo dopo l'ok, detto prima di premere. Vuoto se non parte niente. */
+export function followUpText(list: readonly DraftFollowUp[] | undefined): string {
+  const go = (list ?? []).filter((f) => !f.missing);
+  const stuck = (list ?? []).filter((f) => f.missing);
+  const out: string[] = [];
+  const [one] = go;
+  if (go.length === 1 && one) out.push(`Subito dopo parte ${heroOf(one.agentSlug)}: ${lower(one.name)}.`);
+  else if (go.length > 1)
+    out.push(
+      `Subito dopo partono ${go.map((f) => `${heroOf(f.agentSlug)} (${lower(f.name)})`).join(' e ')}.`,
+    );
+  for (const f of stuck)
+    out.push(
+      `Dopo toccherebbe a ${heroOf(f.agentSlug)} (${lower(f.name)}), ma al cliente manca ${missingAccountText(f.missing as string)}.`,
+    );
+  return out.join(' ');
+}
+
+const rounded = (n: number): number => (n > 0 && n < 1 ? 1 : Math.round(n));
+
+/** Quanto lavoro fanno in una settimana gli orari di adesso. */
+export function loadText(o: Pick<AutomationsOverview, 'perWeek' | 'items' | 'onSince'>): string {
+  if (o.items.length === 0)
+    return o.onSince
+      ? 'Per ora non parte niente: nessun agente acceso ha un lavoro a orario.'
+      : 'Nessun agente acceso ha un lavoro a orario: accendendoli non parte ancora niente.';
+  const n = rounded(o.perWeek);
+  const jobs = n === 1 ? 'circa 1 lavoro' : `circa ${n} lavori`;
+  return o.onSince
+    ? `Con gli agenti accesi adesso fanno ${jobs} a settimana.`
+    : `Con gli agenti accesi adesso farebbero ${jobs} a settimana.`;
+}
+
+/** Quante volte, detto come lo direbbe una persona: «5 a settimana», «1 al mese». */
+export function frequencyText(perWeek: number): string {
+  if (perWeek >= 0.9) return `${Math.round(perWeek)} a settimana`;
+  const perMonth = Math.max(1, Math.round(perWeek * 4));
+  return `${perMonth} al mese`;
+}
+
+/** Quando parte la prossima volta un lavoro, per la pagina dell'agente. */
+export function nextText(
+  a: { nextRunAt: string | null; automation: { trigger: { type: string } } },
+  automationsOn: boolean,
+  format: (iso: string) => string,
+): string {
+  if (a.nextRunAt) return format(a.nextRunAt);
+  switch (a.automation.trigger.type) {
+    case 'schedule':
+      return automationsOn ? 'non pianificata' : 'quando accendi i lavori a orario';
+    case 'event':
+      return 'quando succede';
+    case 'after_approval':
+      return 'subito dopo l’ok alla bozza che la precede';
+    default:
+      return 'a richiesta';
+  }
+}
+
+/** Un lavoro che aspetta l'interruttore dell'agenzia: a orario, attivo, e non fatto dal computer per conto suo. */
+export const waitsForSwitch = (a: {
+  automation: { trigger: { type: string }; phase1: string; builtin?: boolean };
+}): boolean =>
+  a.automation.trigger.type === 'schedule' && a.automation.phase1 === 'active' && !a.automation.builtin;

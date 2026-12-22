@@ -61,6 +61,10 @@ export async function createWorld(): Promise<World> {
   };
 }
 
+/** Lavori a orario accesi per l'agenzia (decisione 551): senza, dello scheduler parte solo ciò che segue un ok. */
+export const switchOnSchedule = (w: World, since = '2026-12-01T00:00:00.000Z') =>
+  w.capo.workspaces.updateSettings(WS, { automationsOnSince: since });
+
 export const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
 export const errorOf = async (p: Promise<unknown>): Promise<string> => {

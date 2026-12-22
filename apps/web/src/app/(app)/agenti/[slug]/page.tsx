@@ -20,6 +20,7 @@ import { useState } from 'react';
 import { STATE_LABEL } from '@/components/cave/hud';
 import { Boundary, LevelBadge, SkeletonRows } from '@/components/common';
 import { LaunchSheet } from '@/components/launch-sheet';
+import { AutomationsOff } from '@/components/lavori-automatici';
 import { SchemaForm, validateOptions } from '@/components/schema-form';
 import { useDock } from '@/components/shell/dock-context';
 import { useToast } from '@/components/toast';
@@ -31,6 +32,7 @@ import { dateTime, duration, eur, num, PHASE_LABEL, relTime, TIER_LABEL } from '
 import { useNow } from '@/lib/hooks';
 import { inkOf } from '@/lib/ink';
 import { saveSwitch, switchFailedText } from '@/lib/interruttori';
+import { nextText, waitsForSwitch } from '@/lib/lavori-automatici';
 import { RUN_STATUS } from '@/lib/run-status';
 
 export default function PostazionePage() {
@@ -38,7 +40,7 @@ export default function PostazionePage() {
   const { workspaceId, clientId } = useApp();
   const q = useQuery(
     workspaceId,
-    ['agents', 'runs', 'clients', 'connectors', 'drafts'],
+    ['agents', 'runs', 'clients', 'connectors', 'drafts', 'settings'],
     (d) => d.getAgentDetail(workspaceId as string, slug, clientId),
     [workspaceId, slug, clientId],
   );
@@ -396,6 +398,9 @@ function AutomationsPanel({
           </span>
         }
       />
+      {d.automationsOn || !d.automations.some(waitsForSwitch) ? null : (
+        <AutomationsOff className="px-4 pt-3" />
+      )}
       <ul className="flex flex-col divide-y divide-line px-4">
         {d.automations.map((a) => (
           <li key={a.automation.id} className="flex items-start gap-3 py-3">
@@ -411,14 +416,7 @@ function AutomationsPanel({
                 {a.lastRun
                   ? `${relTime(a.lastRun.createdAt, now)} (${RUN_STATUS[a.lastRun.status].label.toLowerCase()})`
                   : 'mai'}
-                . Prossima:{' '}
-                {a.nextRunAt
-                  ? dateTime(a.nextRunAt)
-                  : a.automation.trigger.type === 'schedule'
-                    ? 'non pianificata'
-                    : a.automation.trigger.type === 'event'
-                      ? 'su evento'
-                      : 'a richiesta'}
+                . Prossima: {nextText(a, d.automationsOn, dateTime)}
               </p>
             </div>
             <Toggle

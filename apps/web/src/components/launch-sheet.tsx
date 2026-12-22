@@ -113,9 +113,7 @@ export function LaunchForm({ d, onClose }: { d: AgentDetail; onClose: () => void
               <span className="min-w-0 flex-1">
                 <span className="block font-medium">{a.name}</span>
                 {a.trigger.type === 'manual' ? null : (
-                  <span className="mt-0.5 block text-xs text-text-dim">
-                    Di solito parte da solo: {a.when}
-                  </span>
+                  <span className="mt-0.5 block text-xs text-text-dim">Può partire da solo: {a.when}</span>
                 )}
               </span>
               <LevelBadge level={a.level} />

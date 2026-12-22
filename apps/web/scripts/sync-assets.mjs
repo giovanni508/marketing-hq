@@ -222,6 +222,7 @@ for (const slug of readdirSync(agentsDir).sort()) {
       level: a.level,
       phase1: a.phase1 ?? 'coming_soon',
       defaultEnabled: a.defaultEnabled ?? false,
+      builtin: a.builtin ?? false,
       outputFolder: a.outputFolder ?? m.output?.folder ?? null,
       options: a.options ?? {},
     })),

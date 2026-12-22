@@ -10,7 +10,7 @@ import {
   socialPlanPeriod,
 } from '@hq/core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { CLIENT, createWorld, DEVICE, U, type World, WS } from './world.ts';
+import { CLIENT, createWorld, DEVICE, switchOnSchedule, U, type World, WS } from './world.ts';
 
 /**
  * Piano social di Sole (#26, decisione 134): lo scheduler crea la bozza del piano del mese (`social_plans` in
@@ -23,6 +23,7 @@ let w: World;
 let real: AgentRegistry;
 beforeAll(async () => {
   w = await createWorld();
+  await switchOnSchedule(w);
   real = new AgentRegistry({ store: w.capo, agentsDir: REAL_AGENTS });
   await real.sync(WS);
   await w.capo.clients.setAgentEnabled(CLIENT, 'wanda-maximoff', true);

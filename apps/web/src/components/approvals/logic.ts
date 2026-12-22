@@ -1,4 +1,5 @@
 import type { DraftView, Id } from '@/data/types';
+import { followUpText } from '@/lib/lavori-automatici';
 import { isZenoPlan } from '@/lib/zeno-plan';
 
 export type DraftTab = 'attesa' | 'fare' | 'decise' | 'tutte';
@@ -49,8 +50,18 @@ export function bulkBlock(v: DraftView): string | null {
   return null;
 }
 
-/** Cosa succede premendo «Approva», detto prima di premerlo. */
+/** Cosa succede premendo «Approva», detto prima di premerlo: la bozza, e poi ciò che parte da solo (decisione 551). */
 export function whatHappens(v: DraftView): string {
+  const next = followUpText(v.followUps);
+  const own = ownEffect(v);
+  // «non parte niente» sarebbe falso, se dopo parte qualcuno
+  if (next && own === ONLY_SAVED) return next;
+  return next ? `${own} ${next}` : own;
+}
+
+const ONLY_SAVED = 'Con il tuo ok resta salvata: non parte niente verso l’esterno.';
+
+function ownEffect(v: DraftView): string {
   if (isZenoPlan(v.draft))
     return 'I passi partono da soli, uno dopo l’altro. Pubblicazioni e spese tornano qui.';
   switch (v.executionMode) {
@@ -65,7 +76,7 @@ export function whatHappens(v: DraftView): string {
         ? 'Con il tuo ok parte la generazione e la spesa entra nel registro.'
         : 'Con il tuo ok parte subito.';
     default:
-      return 'Con il tuo ok resta salvata: non parte niente verso l’esterno.';
+      return ONLY_SAVED;
   }
 }
 
@@ -74,12 +85,12 @@ const DO_IT = 'Ora va fatta a mano: la trovi in «Da fare».';
 /** Il messaggio dopo la decisione: se resta un passo a mano lo dice, e dice dove trovarlo. */
 export function decidedText(
   kind: 'approve' | 'edit' | 'reject',
-  v: Pick<DraftView, 'executionMode'>,
+  v: Pick<DraftView, 'executionMode' | 'followUps'>,
 ): string {
   if (kind === 'reject') return 'Rifiutata, con il tuo motivo.';
-  const hand = v.executionMode === 'manual';
-  if (kind === 'edit') return `Modifica salvata e approvata.${hand ? ` ${DO_IT}` : ''}`;
-  return `Approvata. ${hand ? DO_IT : 'Alfred ne prende nota.'}`;
+  const next = [v.executionMode === 'manual' ? DO_IT : '', followUpText(v.followUps)].filter(Boolean);
+  if (kind === 'edit') return ['Modifica salvata e approvata.', ...next].join(' ');
+  return ['Approvata.', ...(next.length > 0 ? next : ['Alfred ne prende nota.'])].join(' ');
 }
 
 const consegne = (n: number) => (n === 1 ? '1 consegna' : `${n} consegne`);

@@ -1,6 +1,7 @@
 import type {
   AgentManifest,
   AutomationSpec,
+  Draft,
   EventBus,
   HqEvent,
   Id,
@@ -11,14 +12,21 @@ import type {
 import { DEFAULT_TIME_ZONE } from '../defaults/time.ts';
 import { ensureMonthlySocialPlan, socialPlanPeriod } from '../social/flow.ts';
 import type { HqStore } from '../store/extensions.ts';
-import { followsDraft, type PlanStepRef, planCovers } from './after-approval.ts';
+import {
+  approvalSource,
+  followsDraft,
+  matchesSource,
+  type PlanStepRef,
+  planCovers,
+} from './after-approval.ts';
 import {
   type AutomationClientState,
   type AutomationStateReader,
   missingAccountFor,
   storeStateReader,
 } from './automation-state.ts';
-import { firesPerWeek, lastFireOf, scheduleOf } from './schedule-window.ts';
+import { scheduleOf } from './schedule-spec.ts';
+import { firesPerWeek, lastFireOf } from './schedule-window.ts';
 
 /** Connettori che un computer deve avere funzionanti per eseguire l'automazione (gli altri "strumenti" sono pseudo-strumenti). */
 const DEVICE_CONNECTORS = new Set([
@@ -127,6 +135,15 @@ export interface AutomationLoad {
   perWeek: number;
 }
 
+/** Un lavoro che parte da solo dopo l'ok a una bozza. */
+export interface FollowUp {
+  agentSlug: string;
+  automationId: string;
+  name: string;
+  /** Servizio che manca al cliente: finché non c'è, il lavoro non parte. */
+  missing: string | null;
+}
+
 export interface SchedulerDeps {
   store: Pick<
     HqStore,
@@ -170,6 +187,8 @@ const MAX_FIRE_ERRORS = 5;
 
 /** Eventi che seguono un ok esplicito di una persona: contano anche con i lavori automatici spenti. */
 const AFTER_OK = new Set(['draft.approved']);
+/** Stati di una bozza che una persona ha approvato. */
+const APPROVED = new Set(['approved', 'edited', 'executed', 'failed']);
 
 /** Stato dei clienti letto una volta sola per giro. */
 type StateCache = Map<Id | null, Promise<AutomationClientState[]>>;
@@ -446,28 +465,71 @@ export class Scheduler {
   }
 
   /**
-   * `draft.approved` arriva anche da altri computer (ponte Realtime) e lo può trasmettere qualunque membro: agente,
-   * azione e cliente si leggono dal DB (bozza esistente, del workspace, già decisa), mai dal payload dell'evento.
-   * Null se la bozza non esiste, non è visibile o non è approvata: nessuna automazione parte.
+   * Gli eventi arrivano anche da altri computer (ponte Realtime) e li può trasmettere chiunque operi nell'agenzia: agente,
+   * azione e cliente si leggono dal DB, mai dal payload (decisione 110). Null se nel DB non risulta: non parte niente.
+   * La chiave è ciò che è successo (la bozza, il cliente, la run), non l'id dell'evento: ripetuto con un id nuovo non rifà
+   * il lavoro.
    */
-  private async verifiedDraftApproval(event: TriggerEvent): Promise<TriggerEvent | null> {
-    const draftId = event.payload.draftId;
-    if (typeof draftId !== 'string') return null;
-    const draft = await this.d.store.drafts.get(draftId).catch(() => null);
-    if (!draft || draft.workspaceId !== event.workspaceId) return null;
-    if (!['approved', 'edited', 'executed', 'failed'].includes(draft.status)) return null;
-    return {
-      ...event,
-      clientId: draft.clientId,
-      payload: {
-        draftId: draft.id,
-        runId: draft.runId,
-        agentSlug: draft.agentSlug,
-        actionId: draft.actionId,
-        clientId: draft.clientId,
-        edited: draft.status === 'edited' || event.payload.edited === true,
-      },
+  private async verified(event: TriggerEvent): Promise<{ event: TriggerEvent; key: string } | null> {
+    const { store } = this.d;
+    const idOf = (field: string): Id | null => {
+      const v = event.payload[field];
+      return typeof v === 'string' ? v : null;
     };
+    const ours = <T extends { workspaceId: Id }>(row: T | null): T | null =>
+      row && row.workspaceId === event.workspaceId ? row : null;
+    if (event.name === 'draft.approved') {
+      const id = idOf('draftId');
+      const draft = id ? ours(await store.drafts.get(id).catch(() => null)) : null;
+      if (!draft || !APPROVED.has(draft.status)) return null;
+      return {
+        key: `draft.approved:${draft.id}`,
+        event: {
+          ...event,
+          clientId: draft.clientId,
+          payload: {
+            draftId: draft.id,
+            runId: draft.runId,
+            agentSlug: draft.agentSlug,
+            actionId: draft.actionId,
+            clientId: draft.clientId,
+            edited: draft.status === 'edited' || event.payload.edited === true,
+          },
+        },
+      };
+    }
+    if (event.name === 'client.created') {
+      const id = idOf('clientId');
+      const client = id ? ours(await store.clients.get(id).catch(() => null)) : null;
+      if (!client) return null;
+      return {
+        key: `client.created:${client.id}`,
+        event: {
+          ...event,
+          clientId: client.id,
+          payload: {
+            clientId: client.id,
+            name: client.name,
+            // chi crea il cliente di solito ne sceglie anche il settore: la classificazione serve solo se manca
+            hasSector: (await store.clientExtras.listSectors(client.id)).length > 0,
+          },
+        },
+      };
+    }
+    if (event.name === 'run.finished') {
+      const id = idOf('runId');
+      const run = id ? ours(await store.runs.get(id).catch(() => null)) : null;
+      if (!run?.finishedAt) return null;
+      return {
+        key: `run.finished:${run.id}`,
+        event: {
+          ...event,
+          clientId: run.clientId,
+          payload: { runId: run.id, agentSlug: run.agentSlug, clientId: run.clientId, status: run.status },
+        },
+      };
+    }
+    return { event, key: `event:${event.id}` };
   }
 
   /** Un evento (interno o esterno) fa partire le automazioni con quel trigger, per i clienti con l'agente acceso. */
@@ -479,8 +541,9 @@ export class Scheduler {
     if (!listening) return report;
     if (!AFTER_OK.has(input.name) && !(await this.settingsOf(input.workspaceId)).automationsOnSince)
       return { ...report, off: true };
-    const event = input.name === 'draft.approved' ? await this.verifiedDraftApproval(input) : input;
-    if (!event) return report;
+    const known = await this.verified(input);
+    if (!known) return report;
+    const { event, key } = known;
     const cache: StateCache = new Map();
     for (const { manifest, automation } of this.activeAutomations()) {
       const trigger = automation.trigger;
@@ -514,9 +577,7 @@ export class Scheduler {
           manifest,
           automation,
           targets,
-          // una bozza si approva una volta: la chiave è la bozza, non l'id dell'evento (un evento ripetuto con un
-          // id nuovo, anche dal ponte Realtime, non rifà il lavoro)
-          event.name === 'draft.approved' ? `draft.approved:${event.payload.draftId}` : `event:${event.id}`,
+          key,
           {
             options: automation.options,
             event: event.name,
@@ -584,6 +645,51 @@ export class Scheduler {
     return report;
   }
 
+  /**
+   * Cosa parte da solo approvando ciascuna di queste bozze, detto a chi decide prima di premere. Le bozze da cui non
+   * parte niente non compaiono; ciò che fa già il piano da cui nascono nemmeno.
+   */
+  async followUps(
+    workspaceId: Id,
+    drafts: ReadonlyArray<Pick<Draft, 'id' | 'runId' | 'clientId' | 'agentSlug' | 'actionId'>>,
+  ): Promise<Map<Id, FollowUp[]>> {
+    const out = new Map<Id, FollowUp[]>();
+    const after = this.activeAutomations().flatMap((x) => {
+      const source = x.automation.builtin ? null : approvalSource(x.automation);
+      return source ? [{ ...x, source }] : [];
+    });
+    const work = drafts
+      .map((draft) => ({ draft, next: after.filter((x) => matchesSource(x.source, draft)) }))
+      .filter((w) => w.draft.clientId !== null && w.next.length > 0);
+    if (work.length === 0) return out;
+    const states = new Map((await this.states(workspaceId)).map((s) => [s.clientId, s]));
+    for (const { draft, next } of work) {
+      const state = states.get(draft.clientId as Id);
+      const on = next.filter(
+        (x) => state?.agents.get(x.manifest.id) === true && this.isOnFor(state, x.automation),
+      );
+      if (!state || on.length === 0) continue;
+      const steps = await this.planStepsOf(draft.runId);
+      const list = on
+        .filter(
+          (x) =>
+            !planCovers(steps, {
+              agentSlug: x.manifest.id,
+              automationId: x.automation.id,
+              afterRunId: draft.runId,
+            }),
+        )
+        .map((x) => ({
+          agentSlug: x.manifest.id,
+          automationId: x.automation.id,
+          name: x.automation.name,
+          missing: missingAccountFor(x.manifest, x.automation, state),
+        }));
+      if (list.length > 0) out.set(draft.id, list);
+    }
+    return out;
+  }
+
   private async planStepsOf(runId: Id | null): Promise<readonly PlanStepRef[]> {
     if (!runId || !this.d.planSteps) return [];
     const chainRunId = (await this.d.store.runs.get(runId))?.chainRunId;
@@ -606,11 +712,7 @@ export class Scheduler {
     });
     if (e.type === 'draft.approved') {
       const draft = await this.d.store.drafts.get(e.payload.draftId);
-      if (
-        draft &&
-        draft.workspaceId === e.workspaceId &&
-        ['approved', 'edited', 'executed', 'failed'].includes(draft.status)
-      )
+      if (draft && draft.workspaceId === e.workspaceId && APPROVED.has(draft.status))
         report = merge(
           report,
           await this.handleDraftApproved({

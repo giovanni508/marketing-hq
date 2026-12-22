@@ -37,6 +37,7 @@ import {
   Feedback,
   folderTemplatePaths,
   HISTORY_IMPORT_LIMITS,
+  type HqEvent,
   type HqStore,
   htmlToStyleText,
   type Id,
@@ -55,6 +56,7 @@ import {
   type NewClientAccount,
   type NewWorkspaceInput,
   needsMailboxOwner,
+  nextFireOf,
   PERSON_REPLY_TYPING_MAX_SECONDS,
   PRESENCE_ONLINE_SECONDS,
   Run,
@@ -65,8 +67,11 @@ import {
   requiredCapabilitiesFor,
   romeMonth,
   runStationStatus,
+  type ScheduleReport,
+  Scheduler,
   SectorNode,
   STYLE_LIMITS,
+  scheduleOf,
   TELEGRAM_ZENO_SLUG,
   type TelegramGroupRow,
   type TelegramIssuedCode,
@@ -77,10 +82,12 @@ import {
 import { costsSpendPolicy, estimateCost, listinoSpendPricer } from '@hq/costs';
 import {
   type ClaudeLoginSessionRow,
+  createAutomationStateReader,
   createClaudeCodeRepository,
   createClaudeLoginRepository,
   createClientProfileRepository,
   createPlanRunRepository,
+  createPlanStepsReader,
   createStyleRepository,
   f,
   type Gateway,
@@ -91,7 +98,6 @@ import {
 } from '@hq/db/supabase';
 import { automationDefault, automationsOf, optionsFor, pruneOptions } from '../src/data/agent-manifests.ts';
 import { CONNECTOR_META, connectorName, DEMO_REACH } from '../src/data/connectors-meta.ts';
-import { nextCronRun } from '../src/data/cron.ts';
 import { OFFICINA_MAX_EVENTS, OFFICINA_MAX_RUNS, type Topic } from '../src/data/source.ts';
 import type {
   ChatReplyStateView,
@@ -113,6 +119,7 @@ import {
   type AgentConnectorNeed,
   type AgentDetail,
   type AgentStation,
+  type AutomationsOverview,
   type CaveSnapshot,
   CHAT_PAGE_SIZE,
   type ChatChannelView,
@@ -134,6 +141,7 @@ import {
   type DictationPoll,
   type DictationStart,
   type DraftDecision,
+  type DraftFollowUp,
   type DraftView,
   jobIdOfQueuedRun,
   type LearningSnapshot,
@@ -175,6 +183,7 @@ import { isClaudeCodeOfToday } from '../src/lib/claude-code.ts';
 import { DEVICE_ONLINE_MS } from '../src/lib/connections-matrix.ts';
 import { draftDeleteCheck, isRunActive, runControl } from '../src/lib/elimina.ts';
 import { defaultJob } from '../src/lib/launch.ts';
+import { missingAccountText } from '../src/lib/lavori-automatici.ts';
 import { slimRunEvent } from '../src/lib/officina.ts';
 import { validateOptions } from '../src/lib/options.ts';
 import { alignEdit, editProblem } from '../src/lib/payload-edit.ts';
@@ -351,6 +360,57 @@ export class BackendService {
   private async myName(ws: Id): Promise<string> {
     const m = (await this.store.workspaces.listMembers(ws)).find((x) => x.userId === this.userId);
     return m?.displayName ?? 'Qualcuno';
+  }
+
+  /** Lavori che partono da soli (decisione 551), con i permessi della persona: in coda finisce solo ciò che può fare. */
+  private scheduler(): Scheduler {
+    return new Scheduler({
+      store: this.store,
+      manifests: () => AGENT_CATALOG.flatMap((a) => this.rt.manifests.get(a.slug)?.manifest ?? []),
+      states: createAutomationStateReader(this.gw),
+      planSteps: createPlanStepsReader(this.gw),
+    });
+  }
+
+  /**
+   * Fa partire ciò che segue un evento, subito e anche a computer spenti: resta in coda per il primo che si accende. Il
+   * feed dice cosa è partito o cosa manca al cliente; un errore qui non annulla ciò che la persona ha appena fatto.
+   */
+  private async startAfter(ws: Id, e: HqEvent, after: string, subject: ActivityEvent['subject']) {
+    let report: ScheduleReport;
+    try {
+      report = await this.scheduler().onEvent(e);
+    } catch (err) {
+      report = {
+        enqueued: [],
+        skipped: [],
+        errors: [{ automationId: '', message: err instanceof Error ? err.message : String(err) }],
+      };
+    }
+    const who = (slug: string) => catalogOf(slug)?.hero.name ?? slug;
+    const job = (id: string) => {
+      const slug = id.split('.')[0] ?? '';
+      return `${who(slug)} (${automationsOf(slug).find((a) => a.id === id)?.name ?? id})`;
+    };
+    for (const q of report.enqueued)
+      await this.log(ws, q.clientId, 'automation.queued', `${after} parte ${job(q.automationId)}.`, subject);
+    for (const x of report.skipped)
+      if (x.reason === 'no_account')
+        await this.log(
+          ws,
+          x.clientId,
+          'automation.not_started',
+          `${after} doveva partire ${job(x.automationId)}, ma al cliente manca ${missingAccountText(x.service ?? '')}.`,
+          subject,
+        );
+    for (const x of report.errors)
+      await this.log(
+        ws,
+        null,
+        'automation.not_started',
+        `${after} ${x.automationId ? `doveva partire ${job(x.automationId)}, ma` : 'un lavoro'} non è andato in coda: ${x.message}`,
+        subject,
+      );
   }
 
   // ------------------------------------------------------------ sessione
@@ -920,6 +980,7 @@ export class BackendService {
       agents,
       canToggle,
       canEdit,
+      automationsOn: !!settings.automationsOnSince,
     };
   }
 
@@ -1088,7 +1149,7 @@ export class BackendService {
     const c = await this.ctx(ws);
     const entry = catalogOf(slug);
     if (!entry) throw new DataError('not_found', 'Agente non trovato.');
-    const [views, lights, toggles, overrides, accounts, prompt, station] = await Promise.all([
+    const [views, lights, toggles, overrides, accounts, prompt, station, settings] = await Promise.all([
       this.runViews(ws, c, 80),
       this.myLights(ws),
       clientId ? this.store.clients.listAgentToggles(clientId) : Promise.resolve([]),
@@ -1096,7 +1157,9 @@ export class BackendService {
       clientId ? this.store.clientExtras.listAccounts(clientId) : Promise.resolve(null),
       this.store.agents.getActivePrompt(ws, slug),
       this.stationOf(ws, entry),
+      this.store.workspaces.getSettings(ws),
     ]);
+    const automationsOn = !!settings.automationsOnSince;
     const runs = views.filter((r) => r.run.agentSlug === slug);
     const real = runs.filter((r) => r.run.status !== 'queued');
     const agentOn = clientId ? (toggles.find((t) => t.agentSlug === slug)?.enabled ?? false) : null;
@@ -1105,8 +1168,10 @@ export class BackendService {
       const o = clientId ? overrides.find((x) => x.automationId === automation.id) : null;
       const eff = clientId ? (agentOn ? (o ? o.enabled : automationDefault(automation)) : false) : null;
       const next =
-        automation.trigger.type === 'schedule' && automation.phase1 === 'active'
-          ? nextCronRun(automation.trigger.cron, now)
+        automation.trigger.type === 'schedule' &&
+        automation.phase1 === 'active' &&
+        (automationsOn || automation.builtin)
+          ? nextFireOf(scheduleOf(automation.trigger, settings), now)
           : null;
       return {
         automation,
@@ -1163,6 +1228,7 @@ export class BackendService {
       launchBlockers: this.launchBlockers(c, entry, clientId, agentOn, needs),
       canEditOptions: c.role !== 'viewer',
       canToggle: !!clientId && (c.role === 'capo' || (c.role === 'manager' && this.assigned(c, clientId))),
+      automationsOn,
     };
   }
 
@@ -1439,9 +1505,19 @@ export class BackendService {
   async listDrafts(ws: Id): Promise<DraftView[]> {
     const c = await this.ctx(ws);
     const [drafts, extra] = await Promise.all([this.store.drafts.list(ws), this.draftExtra(ws)]);
+    // un dato in più per chi decide: se non si legge, le bozze si vedono lo stesso
+    const next = await this.scheduler()
+      .followUps(
+        ws,
+        drafts.filter((d) => d.status === 'pending'),
+      )
+      .catch(() => new Map<Id, DraftFollowUp[]>());
     const order = { pending: 0, edited: 1, approved: 1, failed: 1, rejected: 2, executed: 2 } as const;
     return drafts
-      .map((d) => this.draftView(d, c, extra))
+      .map((d) => {
+        const followUps = next.get(d.id);
+        return { ...this.draftView(d, c, extra), ...(followUps ? { followUps } : {}) };
+      })
       .sort(
         (a, b) =>
           order[a.draft.status] - order[b.draft.status] || b.draft.createdAt.localeCompare(a.draft.createdAt),
@@ -1547,14 +1623,14 @@ export class BackendService {
       givenBy: me,
     });
     // Il bus racconta la decisione (la chat della squadra scrive "approvata" o "rifiutata"): fino a qui nessuno la pubblicava.
+    const ref = { draftId: d.id, runId: d.runId, agentSlug: d.agentSlug, clientId: d.clientId };
+    const actor = { type: 'person', userId: me } as const;
+    const decided =
+      d.status === 'rejected'
+        ? makeEvent('draft.rejected', ws, actor, { ...ref, decidedBy: me, reason: d.decisionReason ?? '' })
+        : makeEvent('draft.approved', ws, actor, { ...ref, decidedBy: me, edited: fb === 'edited' });
     try {
-      const ref = { draftId: d.id, runId: d.runId, agentSlug: d.agentSlug, clientId: d.clientId };
-      const actor = { type: 'person', userId: me } as const;
-      await this.rt.publish(
-        d.status === 'rejected'
-          ? makeEvent('draft.rejected', ws, actor, { ...ref, decidedBy: me, reason: d.decisionReason ?? '' })
-          : makeEvent('draft.approved', ws, actor, { ...ref, decidedBy: me, edited: fb === 'edited' }),
-      );
+      await this.rt.publish(decided);
     } catch {
       /* il racconto in chat non blocca la decisione, già salvata */
     }
@@ -1566,6 +1642,8 @@ export class BackendService {
       `${await this.myName(ws)} ha ${verb} la bozza di ${agent?.name}: ${d.title}`,
       { type: 'draft', id: d.id },
     );
+    if (d.status !== 'rejected')
+      await this.startAfter(ws, decided, `Dopo l’ok a «${d.title}»`, { type: 'draft', id: d.id });
     // Piano di Zeno approvato: i passi partono da soli, uno dopo l'altro (decisione 463). Se non parte, la decisione resta
     // salvata e il feed dice perché: «Fai partire il piano» lo riprova.
     if (d.status !== 'rejected' && isZenoPlan(d)) {
@@ -2880,6 +2958,15 @@ export class BackendService {
 
   async createClient(ws: Id, input: NewClientForm): Promise<CreateClientResult> {
     const res = await createClientFlow(this.gestione(await this.ctx(ws)), ws, input);
+    const { id, name } = res.client;
+    const created = makeEvent(
+      'client.created',
+      ws,
+      { type: 'person', userId: this.me() },
+      { clientId: id, name },
+    );
+    await this.rt.publish(created).catch(() => {});
+    await this.startAfter(ws, created, `Con il nuovo cliente ${name}`, { type: 'client', id });
     this.emit(ws, 'clients', 'agents', 'activity', 'chat');
     return res;
   }
@@ -3081,6 +3168,62 @@ export class BackendService {
     this.emit(ws, 'settings', 'wall', 'activity');
     return s;
   }
+
+  // ------------------------------------------------------------ Lavori a orario (decisione 551)
+  async getAutomations(ws: Id): Promise<AutomationsOverview> {
+    const c = await this.ctx(ws);
+    const [settings, load] = await Promise.all([
+      this.store.workspaces.getSettings(ws),
+      this.scheduler().weeklyLoad(ws),
+    ]);
+    return {
+      onSince: settings.automationsOnSince ?? null,
+      perWeek: load.perWeek,
+      items: load.items.map((i) => ({
+        ...i,
+        when: automationsOf(i.agentSlug).find((a) => a.id === i.automationId)?.when ?? '',
+      })),
+      canManage: c.role === 'capo',
+    };
+  }
+
+  async setAutomations(ws: Id, on: boolean): Promise<void> {
+    await this.requireCapo(ws);
+    const { automationsOnSince } = await this.store.workspaces.getSettings(ws);
+    if (!!automationsOnSince === on) return;
+    // l'ora la dà il server: ciò che era in programma prima di adesso non si recupera
+    await this.store.workspaces.updateSettings(ws, {
+      automationsOnSince: on ? new Date().toISOString() : null,
+    });
+    let dropped = 0;
+    if (!on) {
+      const queued = await this.gw.select('job_queue', {
+        columns: ['id'],
+        where: [
+          f.eq('workspace_id', ws),
+          f.eq('status', 'queued'),
+          f.eq('kind', 'automation'),
+          f.eq('source', 'schedule'),
+        ],
+      });
+      for (const j of queued)
+        await this.store.jobs.cancel(j.id as string).then(
+          () => dropped++,
+          () => {
+            /* preso da un computer proprio adesso: finisce il suo lavoro */
+          },
+        );
+    }
+    await this.log(
+      ws,
+      null,
+      'automations.toggled',
+      `${await this.myName(ws)} ha ${on ? 'acceso' : 'spento'} i lavori a orario${dropped ? ` (annullati ${dropped} in attesa)` : ''}`,
+      null,
+    );
+    this.emit(ws, 'settings', 'agents', 'clients', 'runs', 'activity');
+  }
+
   // ------------------------------------------------------------ Google Drive dell'agenzia (decisioni 364-371)
   // Il client OAuth "App desktop" dell'agenzia: lo scrive solo il Capo, tutti ne vedono lo stato. Il secret non torna mai
   // al browser; i valori interi li legge solo il computer di chi opera, con la RPC del DB. Stesso codice in simulazione

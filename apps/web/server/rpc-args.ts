@@ -227,6 +227,8 @@ export const RPC_ARGS = {
   setMemberRole: z.tuple([Id, Id, MemberRole]),
   setAssignments: z.tuple([Id, Id, z.array(Id).max(1000)]),
   updateSettings: z.tuple([Id, SettingsPatch]),
+  getAutomations: z.tuple([Id]),
+  setAutomations: z.tuple([Id, z.boolean()]),
   // Google Drive dell'agenzia (decisioni 364-371): i messaggi di errore di Zod non ripetono mai il valore ricevuto
   getDriveClient: z.tuple([Id]),
   setDriveClient: z.tuple([Id, z.object({ clientId: DriveClientId, clientSecret: DriveClientSecret })]),

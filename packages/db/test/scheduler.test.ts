@@ -1,10 +1,13 @@
-import { type AgentManifest, makeEvent, Scheduler } from '@hq/core';
+import { type AgentManifest, makeEvent, Scheduler, storeStateReader } from '@hq/core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { CLIENT, createWorld, U, type World, WS } from './world.ts';
+import { PgGateway } from '../src/pglite.ts';
+import { createAutomationStateReader } from '../src/store/index.ts';
+import { CLIENT, createWorld, switchOnSchedule, U, type World, WS } from './world.ts';
 
 let w: World;
 beforeAll(async () => {
   w = await createWorld();
+  await switchOnSchedule(w);
 });
 afterAll(async () => {
   await w.close();
@@ -106,19 +109,25 @@ describe('scheduler: orari', () => {
     expect(all).not.toContain('clark-kent.report-settimanale');
   });
 
-  it('fuso Europe/Rome: in estate 09:00 locale sono le 07:00 UTC; fuori finestra non parte', async () => {
+  it('fuso Europe/Rome: in estate 09:00 locale sono le 07:00 UTC; prima non parte', async () => {
+    const early = sched('2027-07-15T06:58:00.000Z'); // 8:58 a Roma: quello di ieri è troppo vecchio
+    expect((await early.tick(WS)).enqueued).toEqual([]);
     const summer = sched('2027-07-15T07:02:00.000Z');
     expect((await summer.tick(WS)).enqueued.map((e) => e.automationId)).toContain(
       'clark-kent.risposta-recensioni',
     );
-    const wrongHour = sched('2027-07-16T08:02:00.000Z'); // 10:02 a Roma
-    expect((await wrongHour.tick(WS)).enqueued).toEqual([]);
   });
 
-  it('un orario mancato da poco parte lo stesso (finestra di recupero), da troppo no', async () => {
-    const late = await sched('2026-12-30T08:10:00.000Z').tick(WS); // 10 minuti dopo
+  it('un lavoro del mattino si recupera in giornata, non il giorno dopo', async () => {
+    const late = await sched('2026-12-30T18:00:00.000Z').tick(WS); // computer acceso alle 19:00
     expect(late.enqueued).toHaveLength(1);
-    const tooLate = await sched('2026-12-31T08:40:00.000Z').tick(WS); // 40 minuti dopo
+    const job = await w.capo.jobs.get(late.enqueued[0]?.jobId as string);
+    // serve fino al prossimo: chi lo prende dopo lo salta
+    expect(job?.payload).toMatchObject({
+      fireTime: '2026-12-30T08:00:00.000Z',
+      validUntil: '2026-12-31T08:00:00.000Z',
+    });
+    const tooLate = await sched('2026-12-31T21:30:00.000Z').tick(WS); // più di mezza giornata dopo
     expect(tooLate.enqueued).toEqual([]);
   });
 
@@ -126,6 +135,202 @@ describe('scheduler: orari', () => {
     await w.capo.clients.update(CLIENT, { status: 'paused' });
     const r = await sched('2027-01-04T08:00:20.000Z').tick(WS);
     expect(r.enqueued).toEqual([]);
+    await w.capo.clients.update(CLIENT, { status: 'active' });
+  });
+
+  it('al cliente manca l’account del servizio: non parte e dice quale', async () => {
+    const [ghl] = (await w.capo.clientExtras.listAccounts(CLIENT)).filter((a) => a.service === 'ghl');
+    await w.root.db.pg.query(`delete from client_accounts where id = $1`, [ghl?.id]);
+    const r = await sched('2027-01-05T08:00:20.000Z').tick(WS);
+    expect(r.enqueued).toEqual([]);
+    expect(r.skipped).toContainEqual({
+      automationId: 'clark-kent.risposta-recensioni',
+      clientId: CLIENT,
+      reason: 'no_account',
+      service: 'ghl',
+    });
+    await w.root.db.pg.query(
+      `insert into client_accounts (workspace_id, client_id, service, kind, external_id) values ($1, $2, 'ghl', 'location', $3)`,
+      [WS, CLIENT, ghl?.externalId],
+    );
+    // stesso orario, un altro computer: adesso l'account c'è
+    expect((await sched('2027-01-05T08:05:00.000Z').tick(WS)).enqueued).toHaveLength(1);
+  });
+
+  it('una automazione che il computer fa da sé (builtin) non passa mai dagli agenti', async () => {
+    const builtin = (): AgentManifest[] =>
+      manifests().map((m) => ({ ...m, automations: m.automations.map((a) => ({ ...a, builtin: true })) }));
+    const s = new Scheduler({
+      store: w.capo,
+      manifests: builtin,
+      now: () => new Date('2027-01-06T08:00:20.000Z'),
+    });
+    expect(await s.tick(WS)).toEqual({ enqueued: [], skipped: [], errors: [] });
+    expect((await s.weeklyLoad(WS)).items).toEqual([]);
+  });
+
+  it('l’orario del briefing è quello scelto in Team, i giorni restano quelli del lavoro', async () => {
+    const briefing = (): AgentManifest[] =>
+      manifests().map((m) => ({
+        ...m,
+        automations: m.automations.map((a) =>
+          a.id === 'clark-kent.risposta-recensioni'
+            ? { ...a, trigger: { ...a.trigger, cron: '0 8 * * 1-5', at: 'briefing' } as never }
+            : a,
+        ),
+      }));
+    const at = (iso: string) =>
+      new Scheduler({ store: w.capo, manifests: briefing, now: () => new Date(iso) }).tick(WS);
+    await w.capo.workspaces.updateSettings(WS, { briefingTime: '07:30' });
+    const r = await at('2027-01-07T06:31:00.000Z'); // giovedì, 7:31 a Roma
+    expect(r.enqueued.map((e) => e.dedupeKey)).toEqual([
+      `schedule:2027-01-07T06:30:00.000Z:clark-kent.risposta-recensioni:${CLIENT}`,
+    ]);
+    // sabato no
+    expect((await at('2027-01-09T06:31:00.000Z')).enqueued).toEqual([]);
+    await w.capo.workspaces.updateSettings(WS, { briefingTime: '08:00' });
+  });
+});
+
+describe("scheduler: l'interruttore dell'agenzia (decisione 551)", () => {
+  afterAll(() => switchOnSchedule(w));
+
+  it('spento (com’è alla nascita): nessun orario e nessun evento, e si vede che è spento', async () => {
+    await w.capo.workspaces.updateSettings(WS, { automationsOnSince: null });
+    const s = sched('2027-02-01T08:00:20.000Z');
+    expect(await s.tick(WS)).toEqual({ enqueued: [], skipped: [], errors: [], off: true });
+  });
+
+  it('acceso alle 9:05: il lavoro delle 9:00 di oggi non si recupera, quello di domani parte', async () => {
+    await switchOnSchedule(w, '2027-02-01T08:05:00.000Z');
+    const s = sched('2027-02-01T08:06:00.000Z');
+    expect(await s.tick(WS)).toEqual({ enqueued: [], skipped: [], errors: [] });
+    expect((await sched('2027-02-02T08:01:00.000Z').tick(WS)).enqueued).toHaveLength(1);
+  });
+
+  it('spento un attimo prima che scatti un orario: non parte, anche se il computer lo ricordava acceso', async () => {
+    let now = new Date('2027-02-03T07:59:00.000Z');
+    const s = new Scheduler({ store: w.capo, manifests, now: () => now });
+    expect((await s.tick(WS)).off).toBeUndefined(); // letto e tenuto a mente
+    await w.capo.workspaces.updateSettings(WS, { automationsOnSince: null });
+    now = new Date('2027-02-03T08:00:30.000Z');
+    expect(await s.tick(WS)).toEqual({ enqueued: [], skipped: [], errors: [], off: true });
+  });
+
+  it('ogni orario si tratta una volta sola: ai giri dopo non si rilegge il database', async () => {
+    await switchOnSchedule(w);
+    let reads = 0;
+    const s = new Scheduler({
+      store: w.capo,
+      manifests,
+      now: () => new Date('2027-02-04T08:01:00.000Z'),
+      states: async (ws, only) => {
+        reads++;
+        return storeStateReader(w.capo)(ws, only);
+      },
+    });
+    expect((await s.tick(WS)).enqueued).toHaveLength(1);
+    await s.tick(WS);
+    await s.tick(WS);
+    expect(reads).toBe(1);
+  });
+
+  it('un errore passeggero si riprova al giro dopo; dopo cinque di fila si aspetta l’orario successivo', async () => {
+    let broken = true;
+    let reads = 0;
+    const s = new Scheduler({
+      store: w.capo,
+      manifests,
+      now: () => new Date('2027-02-05T08:01:00.000Z'),
+      states: async (ws, only) => {
+        reads++;
+        if (broken) throw new Error('rete assente');
+        return storeStateReader(w.capo)(ws, only);
+      },
+    });
+    expect((await s.tick(WS)).errors).toEqual([
+      { automationId: 'clark-kent.risposta-recensioni', message: 'rete assente' },
+    ]);
+    broken = false;
+    expect((await s.tick(WS)).enqueued).toHaveLength(1);
+    // sempre rotto: cinque tentativi, poi basta
+    broken = true;
+    reads = 0;
+    const tired = new Scheduler({
+      store: w.capo,
+      manifests,
+      now: () => new Date('2027-02-06T08:01:00.000Z'),
+      states: async () => {
+        reads++;
+        throw new Error('rete assente');
+      },
+    });
+    for (let i = 0; i < 8; i++) await tired.tick(WS);
+    expect(reads).toBe(5);
+  });
+
+  it('chi non può lavorare su quel cliente non lo mette in coda: ci pensa il computer di un altro', async () => {
+    const other = new Scheduler({
+      store: w.operatore,
+      manifests,
+      now: () => new Date('2027-02-07T08:01:00.000Z'),
+    });
+    await w.root.db.pg.query(`delete from client_assignments where client_id = $1 and user_id = $2`, [
+      CLIENT,
+      U.operatore,
+    ]);
+    const r = await other.tick(WS);
+    expect(r.enqueued).toEqual([]);
+    expect(r.errors).toEqual([]);
+    expect(r.skipped).toContainEqual({
+      automationId: 'clark-kent.risposta-recensioni',
+      clientId: CLIENT,
+      reason: 'not_allowed',
+    });
+    expect((await sched('2027-02-07T08:02:00.000Z').tick(WS)).enqueued).toHaveLength(1);
+    await w.root.db.pg.query(
+      `insert into client_assignments (workspace_id, client_id, user_id) values ($1, $2, $3) on conflict do nothing`,
+      [WS, CLIENT, U.operatore],
+    );
+  });
+
+  it('quanto farebbe in una settimana, prima di accendere', async () => {
+    await w.capo.workspaces.updateSettings(WS, { automationsOnSince: null });
+    const load = await sched('2027-02-08T10:00:00.000Z').weeklyLoad(WS);
+    expect(load.items).toEqual([
+      {
+        agentSlug: 'clark-kent',
+        automationId: 'clark-kent.risposta-recensioni',
+        name: 'Risposta alle nuove recensioni',
+        clients: 1,
+        perWeek: 7,
+      },
+    ]);
+    expect(load.perWeek).toBe(7);
+    await switchOnSchedule(w);
+  });
+});
+
+describe('stato dei clienti in poche letture', () => {
+  it('il database dà lo stesso stato delle letture una per una', async () => {
+    const g = new PgGateway(w.root.db, U.giovanni);
+    const fast = createAutomationStateReader(g);
+    const slow = storeStateReader(w.capo);
+    const plain = (s: Awaited<ReturnType<typeof fast>>) =>
+      s
+        .map((x) => ({
+          clientId: x.clientId,
+          agents: [...x.agents].sort(),
+          overrides: [...x.overrides].sort(),
+          accounts: x.accounts.map((a) => `${a.service}/${a.kind}`).sort(),
+        }))
+        .sort((a, b) => a.clientId.localeCompare(b.clientId));
+    expect(plain(await fast(WS))).toEqual(plain(await slow(WS)));
+    expect(plain(await fast(WS, CLIENT))).toEqual(plain(await slow(WS, CLIENT)));
+    expect(await fast(WS, CLIENT)).toHaveLength(1);
+    await w.capo.clients.update(CLIENT, { status: 'paused' });
+    expect(await fast(WS, CLIENT)).toEqual([]);
+    expect(await slow(WS, CLIENT)).toEqual([]);
     await w.capo.clients.update(CLIENT, { status: 'active' });
   });
 });

@@ -42,3 +42,11 @@ export function nextCronRun(cron: string, from: Date): Date | null {
   }
   return null;
 }
+
+/** Quante volte parte in una settimana, in media sulle prossime quattro (solo per i dati di prova). */
+export function cronRunsPerWeek(cron: string, from: Date): number {
+  const end = from.getTime() + 28 * 24 * 3_600_000;
+  let n = 0;
+  for (let at = nextCronRun(cron, from); at && at.getTime() <= end; at = nextCronRun(cron, at)) n += 1;
+  return n / 4;
+}

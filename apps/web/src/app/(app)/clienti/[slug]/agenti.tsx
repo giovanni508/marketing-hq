@@ -5,6 +5,7 @@ import { CaretDown } from '@phosphor-icons/react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { LevelBadge } from '@/components/common';
+import { AutomationsOff } from '@/components/lavori-automatici';
 import { useToast } from '@/components/toast';
 import { WorkOrb } from '@/components/work-orb';
 import { useDataSource } from '@/data/provider';
@@ -98,6 +99,7 @@ export function AgentsSection({ d, refresh }: { d: ClientDetail; refresh: () => 
         Un agente spento non lavora per questo cliente, nemmeno nelle catene di Zeno (Nick Fury).{' '}
         {d.canToggle ? null : 'Solo il Capo e i Manager assegnati possono cambiare gli interruttori.'}
       </p>
+      {d.automationsOn ? null : <AutomationsOff />}
       {d.canToggle ? (
         <div className="flex flex-wrap items-center gap-2">
           <Button
