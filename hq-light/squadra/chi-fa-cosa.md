@@ -30,7 +30,7 @@ Le automazioni programmate o su evento in HQ Light non partono da sole: le chied
 | Id | Automazione | Quando (nella web) | Livello | Prima di eseguire |
 |---|---|---|---|---|
 | `clark-kent.risposta-recensioni` | Risposta alle nuove recensioni | Ogni giorno | Azione reale | Bozza + ok esplicito del Capo (spesa o pubblicazione) |
-| `clark-kent.alert-recensione-negativa` | Alert recensione negativa | Ogni ora | Lettura | Nessuna |
+| `clark-kent.alert-recensione-negativa` | Alert recensione negativa | Ogni giorno alle 11, alle 15 e alle 19 | Lettura | Nessuna |
 | `clark-kent.richiesta-recensioni` | Richiesta recensioni ai clienti soddisfatti | Dopo vendita o appuntamento | Azione reale | Bozza + ok esplicito del Capo |
 | `clark-kent.report-reputazione` | Report reputazione | Mensile | Bozza | Bozza da far leggere al Capo |
 
@@ -56,9 +56,9 @@ Le automazioni programmate o su evento in HQ Light non partono da sole: le chied
 
 | Id | Automazione | Quando (nella web) | Livello | Prima di eseguire |
 |---|---|---|---|---|
-| `kara-danvers.risposta-commenti` | Risposta ai commenti su Facebook e Instagram | Ogni ora | Azione reale | Bozza + ok esplicito del Capo (spesa o pubblicazione) |
-| `kara-danvers.messaggi-diretti` | Gestione dei messaggi diretti | Ogni ora | Bozza | Bozza da far leggere al Capo |
-| `kara-danvers.moderazione` | Moderazione di spam e commenti offensivi | Ogni ora | Azione reale | Bozza + ok esplicito del Capo |
+| `kara-danvers.risposta-commenti` | Risposta ai commenti su Facebook e Instagram | Ogni due ore, dalle 9 alle 19 | Azione reale | Bozza + ok esplicito del Capo (spesa o pubblicazione) |
+| `kara-danvers.messaggi-diretti` | Gestione dei messaggi diretti | Ogni due ore, dalle 9 alle 19 | Bozza | Bozza da far leggere al Capo |
+| `kara-danvers.moderazione` | Moderazione di spam e commenti offensivi | Ogni due ore, dalle 9 alle 19 | Azione reale | Bozza + ok esplicito del Capo |
 | `kara-danvers.trend-concept-reel` | Trend e concept dei reel per il piano | Settimanale | Bozza | Bozza da far leggere al Capo |
 | `kara-danvers.produzione-reel` | Script, shot list e montaggio dei reel approvati | Dopo approvazione del piano | Spesa | Bozza + ok esplicito del Capo (spesa o pubblicazione) |
 | `kara-danvers.report-community` | Report community: sentiment e domande ricorrenti | Settimanale | Bozza | Bozza da far leggere al Capo |
@@ -76,8 +76,8 @@ Le automazioni programmate o su evento in HQ Light non partono da sole: le chied
 
 | Id | Automazione | Quando (nella web) | Livello | Prima di eseguire |
 |---|---|---|---|---|
-| `steve-rogers.bozze-risposta` | Bozze di risposta su email e WhatsApp | Ogni ora | Bozza | Bozza da far leggere al Capo |
-| `steve-rogers.classificazione-conversazioni` | Classificazione e priorità delle conversazioni | Ogni ora | Lettura | Nessuna |
+| `steve-rogers.bozze-risposta` | Bozze di risposta su email e WhatsApp | Giorni feriali, ogni due ore dalle 9 alle 17 | Bozza | Bozza da far leggere al Capo |
+| `steve-rogers.classificazione-conversazioni` | Classificazione e priorità delle conversazioni | Giorni feriali alle 8:30 | Lettura | Nessuna |
 | `steve-rogers.follow-up-lead` | Follow-up dei lead senza risposta | Ogni giorno | Azione reale | Bozza + ok esplicito del Capo |
 | `steve-rogers.passaggio-umano` | Passaggio a un umano con riepilogo | Quando serve | Lettura | Nessuna |
 
@@ -102,9 +102,9 @@ Le automazioni programmate o su evento in HQ Light non partono da sole: le chied
 
 | Id | Automazione | Quando (nella web) | Livello | Prima di eseguire |
 |---|---|---|---|---|
-| `charles-xavier.briefing-mattino` | Briefing del mattino per ogni persona | Giorni feriali 8:00 | Lettura | Nessuna |
+| `charles-xavier.briefing-mattino` | Briefing del mattino per ogni persona | Giorni feriali, all’orario del briefing scelto in Team | Lettura | Nessuna |
 | `charles-xavier.riepilogo-settimanale` | Riepilogo settimanale per il capo | Venerdì 17:00 | Bozza | Bozza da far leggere al Capo |
-| `charles-xavier.avviso-nuovi-materiali` | Avviso nuovi materiali su Drive | Ogni ora | Lettura | Nessuna |
+| `charles-xavier.avviso-nuovi-materiali` | Avviso nuovi materiali su Drive | Giorni feriali alle 12 e alle 17 | Lettura | Nessuna |
 
 ## Dario (`dario`) · Budget annunci
 
@@ -112,7 +112,7 @@ Le automazioni programmate o su evento in HQ Light non partono da sole: le chied
 |---|---|---|---|---|
 | `oliver-queen.controllo-performance` | Controllo performance campagne | Ogni giorno 9:00 | Lettura | Nessuna |
 | `oliver-queen.ribilanciamento-budget` | Proposta di ribilanciamento budget | Ogni giorno | Spesa | Bozza + ok esplicito del Capo (spesa o pubblicazione) |
-| `oliver-queen.alert-anomalie` | Alert anomalie (CPA fuori soglia, spesa ferma) | Ogni ora | Lettura | Nessuna |
+| `oliver-queen.alert-anomalie` | Alert anomalie (CPA fuori soglia, spesa ferma) | Ogni giorno alle 11, alle 15 e alle 19 | Lettura | Nessuna |
 | `oliver-queen.pausa-annunci-sotto-soglia` | Pausa degli annunci sotto soglia | Dopo approvazione | Azione reale | Bozza + ok esplicito del Capo |
 
 ## Nina (`nina`) · Lavori d’ufficio
@@ -174,5 +174,5 @@ Le automazioni programmate o su evento in HQ Light non partono da sole: le chied
 |---|---|---|---|---|
 | `alfred.valutazione-run` | Valutazione e punteggio di ogni run | Dopo ogni run | Lettura | Nessuna |
 | `alfred.lezioni-notturne` | Lezioni da approvazioni, modifiche e KPI | Ogni notte | Bozza | Bozza da far leggere al Capo |
-| `alfred.classificazione-settore` | Classificazione del cliente per settore | Alla creazione del cliente | Bozza | Bozza da far leggere al Capo |
+| `alfred.classificazione-settore` | Classificazione del cliente per settore | Alla creazione di un cliente senza settore | Bozza | Bozza da far leggere al Capo |
 | `alfred.versioni-prompt-ab` | Nuove versioni dei prompt e test A/B | Settimanale | Bozza | Bozza da far leggere al Capo |

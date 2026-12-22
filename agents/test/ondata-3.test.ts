@@ -28,7 +28,8 @@ const ONDATA_3 = ['kara-danvers', 'dinah-lance', 'oliver-queen', 'barry-allen', 
 
 /**
  * Dario e Bruno autonomi dopo l'ok del Capo: le loro automazioni di azione e di spesa sono attive (bozze eseguibili con
- * il connettore o con il piano del browser, eseguite solo dopo l'approvazione) e spente di default.
+ * il connettore o con il piano del browser, eseguite solo dopo l'approvazione). Spente di default, tranne quelle che
+ * seguono l'ok a una bozza di un altro agente.
  */
 const AUTONOMI = ['oliver-queen', 'giovanni', 'kara-danvers'];
 const AZIONI_AUTONOME = [
@@ -44,6 +45,8 @@ const AZIONI_AUTONOME = [
   'kara-danvers.risposta-commenti',
   'kara-danvers.moderazione',
 ];
+/** Il lavoro che viene dopo l'ok ai testi e ai design di Iris parte da solo: prepara un'altra bozza (decisione 551). */
+const DOPO_L_OK = ['giovanni.montaggio-email', 'giovanni.montaggio-funnel'];
 
 /** Le automazioni accese dalla richiesta di Giovanni (decisione 121) più le azioni autonome di Dario e Bruno. */
 const ATTIVE_ONDATA_3 = [
@@ -69,7 +72,7 @@ const ATTIVE_ONDATA_3 = [
 const SPENTE_DI_DEFAULT = [
   'kara-danvers.messaggi-diretti',
   'kara-danvers.report-community',
-  ...AZIONI_AUTONOME,
+  ...AZIONI_AUTONOME.filter((id) => !DOPO_L_OK.includes(id)),
 ];
 /** Accese di default dalla chiusura della Fase 1: la fonte dei dati ora esiste. */
 const ACCESE_ALLA_CHIUSURA = ['barry-allen.triage-inbox', 'giovanni.audit-account'];
@@ -126,7 +129,7 @@ const comingSoon = new Set(
 );
 
 describe('Terza ondata: perimetro di Fase 1', () => {
-  it('agenti attivi solo nelle automazioni richieste; azioni reali e spese attive solo per Dario e Bruno, spente di default', () => {
+  it('agenti attivi solo nelle automazioni richieste; azioni reali e spese attive solo per Dario e Bruno, spente di default se non seguono un ok', () => {
     const active: string[] = [];
     for (const slug of ONDATA_3) {
       const m = manifestOf(slug);
@@ -137,7 +140,7 @@ describe('Terza ondata: perimetro di Fase 1', () => {
           active.push(a.id);
           if (AZIONI_AUTONOME.includes(a.id)) {
             expect(['action', 'spend'], a.id).toContain(a.level);
-            expect(a.defaultEnabled, a.id).toBe(false);
+            expect(a.defaultEnabled, a.id).toBe(DOPO_L_OK.includes(a.id));
           } else expect(['read', 'draft'], a.id).toContain(a.level);
         } else expect(a.defaultEnabled, a.id).toBe(false);
         if ((a.level === 'action' || a.level === 'spend') && !AUTONOMI.includes(slug))
@@ -796,7 +799,7 @@ describe('Terza ondata: livelli 5 raggiungibili in ogni automazione attiva (deci
     }
   });
 
-  it('i flussi accesi di default senza quei requisiti hanno il loro 5 (onboarding di Zeno, alert orari di Dario)', () => {
+  it('i flussi accesi di default senza quei requisiti hanno il loro 5 (onboarding di Zeno, alert di Dario)', () => {
     for (const id of ['nick-fury.onboarding-cliente', 'oliver-queen.alert-anomalie']) {
       const [slug] = id.split('.') as [string];
       expect(manifestOf(slug).automations.find((a) => a.id === id)?.defaultEnabled, id).toBe(true);

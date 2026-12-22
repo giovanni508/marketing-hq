@@ -238,11 +238,11 @@ const MESSAGE_MAX = 3000;
 const cut = (s        , max        ) => (s.length > max ? `${s.slice(0, max)}… [tagliato]` : s);
 const masked = (s        ) => minimizePersonalData(s).text;
 
-/** Il testo di un messaggio, senza HTML. */
+/** Il testo di un messaggio, senza HTML. Un blocco di stile mai chiuso arriva in fondo al testo, come nei browser. */
 function plainText(s        )         {
   if (!/<[a-z!/]/i.test(s)) return s;
   return s
-    .replace(/<(style|script|head)\b[\s\S]*?<\/\1\s*>/gi, ' ')
+    .replace(/<(style|script|title)\b[\s\S]*?(?:<\/\1\s*>|$)/gi, ' ')
     .replace(/<br\s*\/?>|<\/(?:p|div|li|tr|h[1-6])\s*>/gi, '\n')
     .replace(/<[^<>]*>/g, ' ')
     .replace(/&nbsp;/gi, ' ')
@@ -251,8 +251,7 @@ function plainText(s        )         {
     .replace(/&quot;/gi, '"')
     .replace(/&#0?39;/g, "'")
     .replace(/&amp;/gi, '&')
-    .replace(/[ \t]+/g, ' ')
-    .replace(/\s*\n\s*/g, '\n')
+    .replace(/\s+/g, (spaces) => (spaces.includes('\n') ? '\n' : ' '))
     .trim();
 }
 

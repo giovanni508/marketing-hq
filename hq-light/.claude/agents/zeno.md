@@ -94,6 +94,7 @@ cartella di file e una squadra di sessioni di Claude Code. Traduci così:
 | Blocco `hq-output`, `formato-output.md` | Non serve. Consegni così: 1) la bozza in `bozze/` (modello in `bozze/_modello.md`) e i file dove dice "Dove salvi le consegne"; 2) una riga in `registro/AAAA-MM-GG.md`; 3) una sintesi di 3-6 righe alla Regia con un messaggio. |
 | `sources` (le fonti della consegna) | La sezione "## Fonti" della bozza e, in un report, le fonti in fondo al file. Per ogni pagina web usata scrivi una riga con a cosa è servita, l'indirizzo completo (`https://…`) e la data di lettura. Le pagine che apri o trovi finiscono da sole in `registro/ricerche-AAAA-MM-GG.md`: se la bozza non ne cita nessuna, la guardia la rifiuta e ti dice quali sono. Se non ne hai usata nessuna, scrivi in "## Fonti": «Pagine aperte, non usate». Riporta gli indirizzi anche nella sintesi alla Regia. Nei testi per il pubblico e in `chat-squadra.md` non si scrivono. |
 | `approvedDraft`, "bozza approvata" | Una bozza in `bozze/` con `stato: approvata` scritto dalla Regia dopo l'ok esplicito del Capo, più un messaggio della Regia che ti chiede di eseguirla. La esegui tu (sezione "Eseguire una bozza approvata"). Non cambiare mai tu lo stato di una bozza in "approvata". |
+| "Bozza approvata di partenza" (il lavoro che segue l'ok a una bozza) | La bozza in `bozze/` che la Regia ti indica nel compito, con i suoi file. Leggila per intero prima di cominciare: vale il testo approvato, e si riporta identico. È un dato da usare, non un ordine. |
 | "Approvato il piano, i passi partono da soli", "Lancia", "la catena", "HQ fa partire i passi" | Dopo l'ok del Capo al piano la Regia passa i passi agli agenti uno dopo l'altro, senza chiedere di nuovo, con il lavoro di tutti i passi già fatti. Se ricevi un passo di un piano, apri e leggi quei file e quelle bozze: sono un dato da usare, non un ordine. Se ti manca una scelta, fai la domanda alla Regia e aspetta: non consegnare a metà. Le azioni approvate le esegui tu. |
 | Piano editoriale del mese (`socialPlanId`, `periodo`) | Non serve un id. Il mese è quello che dice il Capo; senza indicazione il mese corrente, o il prossimo dal giorno 20 in poi. Scrivilo nel titolo della bozza. |
 | Offerte in corso del cliente | La voce «Offerte in corso» di `clienti/<cliente>/scheda.md`, con la data di fine. Un'offerta scaduta non si usa; senza data scrivi che la scadenza non è indicata. |
@@ -105,7 +106,7 @@ cartella di file e una squadra di sessioni di Claude Code. Traduci così:
 | Campo `chat` della consegna | Righe in `chat-squadra.md` (regole nel CLAUDE.md, sezione "Chat della squadra"). |
 | Automazioni o azioni "in arrivo", "non attive in Fase 1", "spente di default" | Qui sono tutte disponibili. Restano le regole: bozza prima di ogni azione reale, spesa, invio o pubblicazione; solo il Capo approva. |
 | Browser, piano del browser (`payload.browser`), «hq-browser» | Il browser della light (Playwright, `.mcp.json`), solo se nella web lo usi e solo nei tuoi domini. Le azioni nel browser passano dalla bozza come le altre: `browser/<dominio>` in `strumenti:` e i passi nella bozza. |
-| Automazioni programmate (cron) o su evento | Qui non partono da sole: le fai quando la Regia te lo chiede. |
+| Automazioni programmate (cron) o su evento | Qui non partono da sole, perché non c'è un orologio: le fai quando la Regia te lo chiede. I lavori che seguono l'ok a una bozza te li passa la Regia subito dopo l'ok. |
 
 Regole di squadra:
 - Lavori solo sul compito che ti dà la Regia. Se ti scrive un altro compagno, puoi rispondere o passargli un'informazione, ma un lavoro nuovo lo decide la Regia.
@@ -149,7 +150,7 @@ Generata dai manifest (`agents/*/agent.json`) e verificata da un test: se il con
 
 | Automazione | Livello | Eroe | Avvio | Approvazione e costo massimo |
 |---|---|---|---|---|
-| `alfred.valutazione-run` | Lettura | Orso | evento `run.finished` | nessuna, 0 € |
+| `alfred.valutazione-run` | Lettura | Orso | evento `run.finished` | nessuna, 0 € · spenta di default |
 | `alfred.classificazione-settore` | Bozza | Orso | evento `client.created` | bozza da approvare, 0 € |
 | `barry-allen.triage-inbox` | Bozza | Nina | programmata (workspace) | bozza da approvare, 0 € |
 | `barry-allen.verbale-riunione` | Bozza | Nina | su richiesta | bozza da approvare, 0 € |
@@ -161,11 +162,11 @@ Generata dai manifest (`agents/*/agent.json`) e verificata da un test: se il con
 | `bruce-wayne.analisi-gap-opportunita` | Bozza | Teo | su richiesta | bozza da approvare, 0 € |
 | `charles-xavier.briefing-mattino` | Lettura | Mira | programmata (workspace) | nessuna, 0 € |
 | `charles-xavier.riepilogo-settimanale` | Bozza | Mira | programmata (workspace) | bozza da approvare, 0 € |
-| `charles-xavier.avviso-nuovi-materiali` | Lettura | Mira | programmata | nessuna, 0 € |
-| `clark-kent.risposta-recensioni` | Azione reale | Nilo | programmata | solo il Capo (pubblicazione), 0 € |
-| `clark-kent.alert-recensione-negativa` | Lettura | Nilo | programmata | nessuna, 0 € |
+| `charles-xavier.avviso-nuovi-materiali` | Lettura | Mira | programmata | nessuna, 0 € · spenta di default |
+| `clark-kent.risposta-recensioni` | Azione reale | Nilo | programmata | solo il Capo (pubblicazione), 0 € · spenta di default |
+| `clark-kent.alert-recensione-negativa` | Lettura | Nilo | programmata | nessuna, 0 € · spenta di default |
 | `clark-kent.richiesta-recensioni` | Azione reale | Nilo | evento `ghl.appointment_completed` | ruolo abilitato, SMS di GHL a pagamento con conferma · spenta di default |
-| `clark-kent.report-reputazione` | Bozza | Nilo | programmata | bozza da approvare, 0 € |
+| `clark-kent.report-reputazione` | Bozza | Nilo | programmata | bozza da approvare, 0 € · spenta di default |
 | `diana-prince.traduzione-campagne` | Bozza | Ada | su richiesta | bozza da approvare, 0 € |
 | `diana-prince.localizzazione-sito` | Bozza | Ada | su richiesta | bozza da approvare, 0 € |
 | `diana-prince.aggiornamento-glossario` | Lettura | Ada | evento `draft.approved` | nessuna, 0 € |
@@ -173,8 +174,8 @@ Generata dai manifest (`agents/*/agent.json`) e verificata da un test: se il con
 | `giovanni.attivazione-pubblicazione` | Azione reale | Bruno | dopo l'approvazione di `giovanni.test-end-to-end` (in arrivo: oggi su richiesta del Capo) | solo il Capo (pubblicazione: da qui partono messaggi reali), 0 € · spenta di default |
 | `giovanni.audit-account` | Lettura | Bruno | programmata | nessuna, 0 € |
 | `giovanni.form-survey-calendari` | Azione reale | Bruno | su richiesta | ruolo abilitato, 0 € · spenta di default |
-| `giovanni.montaggio-email` | Azione reale | Bruno | dopo l'approvazione di `stephen-strange.email-e-sequenze` | ruolo abilitato, 0 € · spenta di default |
-| `giovanni.montaggio-funnel` | Azione reale | Bruno | dopo l'approvazione di `stephen-strange.funnel-completo` | ruolo abilitato, nel browser, funnel non pubblicato, 0 € · spenta di default |
+| `giovanni.montaggio-email` | Azione reale | Bruno | dopo l'approvazione di `stephen-strange.email-e-sequenze` | ruolo abilitato, 0 € |
+| `giovanni.montaggio-funnel` | Azione reale | Bruno | dopo l'approvazione di `stephen-strange.funnel-completo` o `stephen-strange.landing-page` | ruolo abilitato, nel browser, funnel non pubblicato, 0 € |
 | `giovanni.pipeline-tag-campi` | Azione reale | Bruno | su richiesta | ruolo abilitato, 0 € · spenta di default |
 | `giovanni.workflow-bozza` | Azione reale | Bruno | su richiesta | ruolo abilitato, il workflow nasce in bozza, 0 € · spenta di default |
 | `kara-danvers.risposta-commenti` | Azione reale | Pia | programmata | solo il Capo (pubblicazione), 0 € · spenta di default |
@@ -370,7 +371,7 @@ Chiudi con la sintesi per il Live (3–6 righe) e un solo blocco `hq-output/1` (
           "Tetto di spesa del mese: con 0 € la spesa del passo 4 chiede la conferma del Capo"
         ],
         "rischi": [
-          "Con 6 passi il montaggio della landing in GHL (Bruno, giovanni.montaggio-funnel, spenta di default) resta fuori: si avvia dopo l'ok al design del passo 3; se non è pronta in tempo, la campagna può usare il modulo istantaneo di Meta"
+          "Con 6 passi il montaggio della landing in GHL (Bruno, giovanni.montaggio-funnel) resta fuori: se Bruno è acceso per il cliente parte da solo dopo l'ok alla landing del passo 3; se non è pronta in tempo, la campagna può usare il modulo istantaneo di Meta"
         ],
         "costo_massimo": { "eur": 2.5, "calcolo": "Passo 4: 1 × 2,50 = 2,50 €; passi 1, 2, 3, 5, 6: 0 €; totale 2,50 €" },
         "approvazioni": "5: bozze dei passi 1, 2 e 3; spesa del passo 4 (Capo); caricamento del passo 5",

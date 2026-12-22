@@ -284,6 +284,34 @@ describe('risposta ridotta', () => {
     });
   });
 
+  it('un messaggio lunghissimo, anche scritto per rallentare, si riduce subito', () => {
+    // se l'hook scade, l'agente legge la risposta intera: il tempo deve crescere come il testo, non col suo quadrato
+    const n = 200_000;
+    const testi = [
+      'a'.repeat(n),
+      'a.'.repeat(n / 2),
+      `via${' '.repeat(n)}`,
+      `<p>vat${'\r'.repeat(n)}</p>`,
+      '<style'.repeat(n / 6),
+      '<br '.repeat(n / 4),
+      `<p>${'\r'.repeat(n)}</p>`,
+      'via a '.repeat(n / 6),
+      '@'.repeat(n),
+      'a@a.'.repeat(n / 4),
+      '3 '.repeat(n / 2),
+    ];
+    for (const body of testi) {
+      const da = performance.now();
+      const out = reduceGhlResponse(
+        'get-message',
+        [{ type: 'text', text: JSON.stringify({ message: { id: 'm1', body } }) }],
+        { names: false },
+      );
+      expect(performance.now() - da, body.slice(0, 12)).toBeLessThan(1500);
+      expect(JSON.parse(out ?? '{}').data.message.id).toBe('m1');
+    }
+  });
+
   it('messaggi: senza HTML e senza recapiti, la domanda resta', () => {
     const text = reduced(
       'get-messages',

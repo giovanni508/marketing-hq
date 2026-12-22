@@ -24,6 +24,7 @@ import {
 } from '../../packages/core/src/chat/person-replies.ts';
 import {
   AgentManifest,
+  type AutomationSpec,
   actionRequiresCapo,
   type GhlReadsSpec,
 } from '../../packages/core/src/contracts/agent.ts';
@@ -54,6 +55,7 @@ import {
 } from '../../packages/core/src/guard/ghl-reads.ts';
 import { GHL_REDUCED_OPERATIONS } from '../../packages/core/src/guard/ghl-reduce.ts';
 import { META_ACCOUNT_FIELDS, META_NEVER_IN_RUNS } from '../../packages/core/src/guard/meta-scope.ts';
+import { approvalSources } from '../../packages/core/src/jobs/after-approval.ts';
 import { FINISH_WORK_RULES } from '../../packages/core/src/runner/finish-work.ts';
 import { ghlReadsFor } from '../../packages/core/src/runner/ghl-scope.ts';
 import {
@@ -195,13 +197,13 @@ interface ManifestAction {
   browser?: { domains?: string[] };
 }
 
-interface ManifestAutomation {
+interface ManifestAutomation extends Pick<AutomationSpec, 'trigger' | 'startsFrom'> {
   id: string;
   name: string;
-  trigger: { type: string; event?: string; cron?: string; of?: string };
   level: ActionLevel;
   actionId?: string;
   phase1?: string;
+  defaultEnabled?: boolean;
   tools?: string[];
   browser?: { domains?: string[] };
   /** Istruzioni di questa automazione: nella web il Runner le mette nel messaggio che assegna il lavoro. */
@@ -335,8 +337,30 @@ function quando(a: ManifestAutomation): string {
         .map((of) => `\`${of}\``)
         .join(' o ')}`;
     default:
-      return 'Su richiesta';
+      return a.startsFrom
+        ? `Su richiesta, da una bozza approvata tra ${a.startsFrom.map((x) => `\`${x}\``).join(', ')}`
+        : 'Su richiesta';
   }
+}
+
+/**
+ * I lavori che nella web partono da soli dopo l'ok a una bozza (decisione 552): qui li fa partire la Regia. Solo quelli
+ * accesi di base nella web, uno per riga.
+ */
+export function dopoApprovazione(agenti: readonly AgenteLight[]): string[] {
+  const bozza = (slug: string | null, azione: string | null): string => {
+    const di = agenti.find((a) => a.entry.slug === slug);
+    const nome = di?.manifest.actions.find((x) => x.id === azione)?.name;
+    if (!di) throw new Error(`bozza di partenza sconosciuta: ${slug}.${azione}`);
+    return nome ? `«${nome}» di ${di.entry.hero.name}` : `una bozza di ${di.entry.hero.name}`;
+  };
+  return agenti.flatMap((a) =>
+    a.manifest.automations
+      .filter((x) => x.phase1 === 'active' && x.defaultEnabled)
+      .map((x) => ({ x, da: approvalSources(x).map((s) => bozza(s.agentSlug, s.actionId)) }))
+      .filter(({ da }) => da.length > 0)
+      .map(({ x, da }) => `dopo ${da.join(' o ')}: ${a.entry.hero.name} fa «${x.name}» (\`${x.id}\`)`),
+  );
 }
 
 /** Cosa serve prima di eseguire un'automazione (dai livelli dei contratti e dall'azione del manifest). */
@@ -749,6 +773,14 @@ l'altro. Non chiedere un altro ok per ogni passo.
   permesso al Capo, serve una bozza (nuova o corretta) da approvare. Quando finisce, l'agente scrive nella bozza
   \`stato: eseguita\` (con il risultato) oppure
   \`stato: non-riuscita\` (con il motivo e i passi manuali): riportalo al Capo in una o due righe.
+- **Dopo l'ok parte il lavoro che ne dipende**, come nella web, senza che il Capo lo chieda:
+${dopoApprovazione(agenti)
+  .map((r) => `  - ${r}`)
+  .join('\n')}
+  Passalo subito a quell'agente. Scrivigli il cliente, il nome della bozza approvata in \`bozze/\` e i suoi file: li legge
+  per intero e riporta i testi approvati identici. Di' al Capo una riga: «Parto con <lavoro>: lo prepara <Eroe>.» Il nuovo
+  lavoro finisce con una sua bozza, che torna al Capo: niente si pubblica o si carica senza un altro ok. Non farlo partire
+  se manca l'account che serve (dillo al Capo) o se quel lavoro è già un passo del piano in corso.
 - Se il Capo cambia qualcosa prima di approvare, fai correggere la bozza all'agente e approvala solo dopo.
 - Bozza rifiutata: scrivi \`stato: rifiutata\` e il motivo del Capo, poi avvisa l'agente.
 - Dopo ogni decisione (approvata o rifiutata) scrivi l'esito: sempre nella sezione "Esito" della bozza e, se la scheda

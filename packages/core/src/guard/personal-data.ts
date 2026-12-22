@@ -17,10 +17,15 @@ export interface MinimizeResult {
   total: number;
 }
 
+/**
+ * Tempo proporzionale alla lunghezza del testo, anche se è scritto apposta per rallentare: l'hook che toglie i recapiti
+ * ha un tempo massimo, e se scade passa la risposta intera. Quindi un'email si cerca solo dall'inizio della parola, e gli
+ * spazi in mezzo a una regola hanno un massimo.
+ */
 const RULES: ReadonlyArray<{ kind: PersonalDataKind; re: RegExp; to: string }> = [
   {
     kind: 'email',
-    re: /[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.[\p{L}]{2,}/giu,
+    re: /(?<![\p{L}\p{N}._%+-])[\p{L}\p{N}._%+-]+@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)*\.[\p{L}]{2,}/giu,
     to: '[email]',
   },
   // link: restano il dominio, non il percorso né la query (token, link condivisi, reimpostazioni di password)
@@ -33,7 +38,7 @@ const RULES: ReadonlyArray<{ kind: PersonalDataKind; re: RegExp; to: string }> =
   },
   {
     kind: 'partita iva',
-    re: /\b(?:p\.?\s?iva|partita\s+iva|vat)\s*[:.]?\s*(?:IT)?\s?\d{11}\b/gi,
+    re: /\b(?:p\.?\s?iva|partita\s{1,20}iva|vat)\s{0,20}[:.]?\s{0,20}(?:IT)?\s?\d{11}\b/gi,
     to: '[partita iva]',
   },
   { kind: 'carta', re: /(?<![\d])(?:\d{4}[ -]){3}\d{4}(?![\d])/g, to: '[carta]' },
@@ -43,7 +48,7 @@ const RULES: ReadonlyArray<{ kind: PersonalDataKind; re: RegExp; to: string }> =
   { kind: 'telefono', re: /(?<![\d/.-])0\d{1,3}[\s./-]?\d{4,8}(?![\d])/g, to: '[telefono]' },
   {
     kind: 'indirizzo',
-    re: /\b(?:via|viale|v\.le|piazza|p\.zza|piazzale|corso|c\.so|largo|vicolo|strada|lungomare|lungotevere|contrada|localit[àa])\s+[\p{L}0-9'’. -]{2,50}?,?\s+(?:n\.?\s?|civico\s)?\d{1,4}\s?[A-Za-z]?(?![\p{L}\d])/giu,
+    re: /\b(?:via|viale|v\.le|piazza|p\.zza|piazzale|corso|c\.so|largo|vicolo|strada|lungomare|lungotevere|contrada|localit[àa])\s{1,20}[\p{L}0-9'’. -]{2,50}?,?\s{1,20}(?:n\.?\s?|civico\s)?\d{1,4}\s?[A-Za-z]?(?![\p{L}\d])/giu,
     to: '[indirizzo]',
   },
 ];

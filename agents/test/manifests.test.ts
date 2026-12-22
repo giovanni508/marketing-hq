@@ -12,12 +12,15 @@ import {
   DEFAULT_FOLDER_TEMPLATE,
   type Draft,
   draftPayloadIssues,
+  draftSources,
+  firesPerWeek,
   folderTemplatePaths,
   isContractsVersionSupported,
   type JsonValue,
   levelRequiresApproval,
   type McpToolPolicies,
   MIN_RUBRIC_SCORE,
+  scheduleOf,
   toolsForRun,
 } from '@hq/core';
 import { drafts } from '@hq/core/fixtures';
@@ -247,6 +250,47 @@ describe('Automazioni nei manifest', () => {
         if (x.level === 'spend' && x.connector !== 'meta-ads')
           expect(x.cost, `${m.id}.${x.id}`).toBeDefined();
     }
+  });
+
+  it('le bozze da cui parte un lavoro (trigger e startsFrom) esistono e si approvano', () => {
+    let trovate = 0;
+    for (const { a } of all)
+      for (const s of draftSources(a)) {
+        trovate += 1;
+        const m = get(s.agentSlug as string);
+        // un evento `draft.approved` può valere per ogni bozza di quell'agente
+        if (s.actionId === null) continue;
+        expect(
+          [...m.actions.map((x) => x.id), ...m.automations.map((x) => x.id.split('.')[1])],
+          `${a.id} ← ${s.agentSlug}.${s.actionId}`,
+        ).toContain(s.actionId);
+      }
+    expect(trovate).toBeGreaterThan(15);
+    // chi parte da solo dopo l'ok non ha bisogno di dirlo due volte
+    for (const { a } of all) if (a.startsFrom) expect(a.trigger.type, a.id).toBe('manual');
+  });
+
+  it('i lavori a orario non bruciano il limite di Claude (decisione 551)', () => {
+    const settimana = (a: (typeof all)[number]['a']) => {
+      // quelli di sistema (health check) non chiamano Claude
+      if (a.trigger.type !== 'schedule' || a.builtin) return 0;
+      return firesPerWeek(scheduleOf(a.trigger, null), new Date('2027-01-04T00:00:00Z'));
+    };
+    for (const { a } of all) expect(settimana(a), a.id).toBeLessThanOrEqual(42);
+    const accesi = all.filter(({ a }) => a.phase1 === 'active' && a.defaultEnabled);
+    const totale = accesi.reduce((n, { a }) => n + settimana(a), 0);
+    // oggi sono 81: circa 12 al giorno per un cliente con tutta la squadra accesa
+    expect(totale).toBeLessThanOrEqual(90);
+  });
+
+  it('Orso classifica il settore solo quando il cliente non ce l’ha ancora', () => {
+    expect(get('alfred').automations.find((a) => a.id === 'alfred.classificazione-settore')?.trigger).toEqual(
+      {
+        type: 'event',
+        event: 'client.created',
+        filter: { hasSector: false },
+      },
+    );
   });
 
   it('le automazioni di workspace lo dichiarano nel manifest (scope)', () => {

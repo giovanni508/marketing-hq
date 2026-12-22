@@ -236,6 +236,15 @@ l'altro. Non chiedere un altro ok per ogni passo.
   permesso al Capo, serve una bozza (nuova o corretta) da approvare. Quando finisce, l'agente scrive nella bozza
   `stato: eseguita` (con il risultato) oppure
   `stato: non-riuscita` (con il motivo e i passi manuali): riportalo al Capo in una o due righe.
+- **Dopo l'ok parte il lavoro che ne dipende**, come nella web, senza che il Capo lo chieda:
+  - dopo «Pacchetto annunci» di Kai: Kai fa «Caricamento campagna in pausa» (`tony-stark.caricamento-campagna-pausa`)
+  - dopo una bozza di Ada: Ada fa «Aggiornamento del glossario del cliente» (`diana-prince.aggiornamento-glossario`)
+  - dopo «Email e sequenze» di Iris: Bruno fa «Montaggio di email e template nel builder GHL» (`giovanni.montaggio-email`)
+  - dopo «Funnel completo» di Iris o «Landing page» di Iris: Bruno fa «Montaggio di funnel e pagine dai design approvati» (`giovanni.montaggio-funnel`)
+  Passalo subito a quell'agente. Scrivigli il cliente, il nome della bozza approvata in `bozze/` e i suoi file: li legge
+  per intero e riporta i testi approvati identici. Di' al Capo una riga: «Parto con <lavoro>: lo prepara <Eroe>.» Il nuovo
+  lavoro finisce con una sua bozza, che torna al Capo: niente si pubblica o si carica senza un altro ok. Non farlo partire
+  se manca l'account che serve (dillo al Capo) o se quel lavoro è già un passo del piano in corso.
 - Se il Capo cambia qualcosa prima di approvare, fai correggere la bozza all'agente e approvala solo dopo.
 - Bozza rifiutata: scrivi `stato: rifiutata` e il motivo del Capo, poi avvisa l'agente.
 - Dopo ogni decisione (approvata o rifiutata) scrivi l'esito: sempre nella sezione "Esito" della bozza e, se la scheda
