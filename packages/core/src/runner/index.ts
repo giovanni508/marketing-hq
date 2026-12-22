@@ -5,6 +5,7 @@ export * from './draft-payload.ts';
 export * from './drive-records.ts';
 export * from './execution-mode.ts';
 export * from './output.ts';
+export * from './previous-steps.ts';
 export * from './prompt.ts';
 export * from './quality.ts';
 export * from './runner.ts';

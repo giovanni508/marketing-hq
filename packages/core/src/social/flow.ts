@@ -119,6 +119,31 @@ export function socialPlanPeriod(
   return options?.periodo === 'mese successivo' ? nextMonth(month) : month;
 }
 
+/** Dal giorno 20 un piano chiesto a mano (o da un piano di Zeno) è quello del mese dopo (decisione 530). */
+export const SOCIAL_NEXT_MONTH_FROM_DAY = 20;
+
+/** La scelta esplicita di chi lancia: `mese` o `periodo` "AAAA-MM", "mese corrente" o "mese successivo". */
+export function chosenSocialPeriod(
+  options: Record<string, unknown> | undefined,
+  at: Date,
+  timeZone: string = DEFAULT_TIME_ZONE,
+): string | null {
+  for (const v of [options?.mese, options?.periodo]) {
+    if (typeof v !== 'string') continue;
+    if (/^\d{4}-(0[1-9]|1[0-2])$/.test(v)) return v;
+    if (v === 'mese corrente') return romeMonth(at, timeZone);
+    if (v === 'mese successivo') return nextMonth(romeMonth(at, timeZone));
+  }
+  return null;
+}
+
+/** Mese del piano senza una scelta: il corrente, o il prossimo dal giorno 20 in poi (nel fuso del workspace). */
+export function defaultSocialPeriod(at: Date, timeZone: string = DEFAULT_TIME_ZONE): string {
+  const day = Number(new Intl.DateTimeFormat('en-GB', { timeZone, day: 'numeric' }).format(at));
+  const month = romeMonth(at, timeZone);
+  return day >= SOCIAL_NEXT_MONTH_FROM_DAY ? nextMonth(month) : month;
+}
+
 export type EnsureSocialPlanResult =
   | { ok: true; plan: SocialPlan; created: boolean }
   | { ok: false; plan: SocialPlan; reason: 'stage_not_ready' };

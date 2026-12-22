@@ -8,6 +8,7 @@
 export * from './accounts/index.ts';
 export * from './catalog/index.ts';
 export * from './chat/index.ts';
+export * from './clients/index.ts';
 export * from './contracts/index.ts';
 export * from './defaults/index.ts';
 export * from './diff/index.ts';

@@ -256,3 +256,25 @@ describe('esecuzione dopo l’ok e bozze eliminate (decisioni 470-477)', () => {
     expect((await statoJob(job))?.status).toBe('running');
   });
 });
+
+describe('conferma di spesa di un SMS (decisione 534)', () => {
+  const enqueueSms = async (uid: string, confirm: boolean) => {
+    const id = await draft({ agent: 'clark-kent', action: 'richiesta-recensione' });
+    const rows = await sql<{ id: string }>(
+      uid,
+      `select public.enqueue_draft_execution($1, $2::text[], $3) as id`,
+      [id, ['ghl'], confirm],
+    );
+    const [job] = await admin<{ payload: { spendConfirmedBy?: string } }>(
+      `select payload from public.job_queue where id = $1`,
+      [rows[0]?.id],
+    );
+    return job?.payload.spendConfirmedBy ?? null;
+  };
+
+  it('la porta nel job solo il Capo che ha visto il costo', async () => {
+    expect(await enqueueSms(U.giovanni, true)).toBe(U.giovanni);
+    expect(await enqueueSms(U.giovanni, false)).toBeNull();
+    expect(await enqueueSms(U.socio, true)).toBeNull();
+  });
+});

@@ -1,3 +1,4 @@
+import type { ClientOffer } from '../clients/profile.ts';
 import { HISTORY_MEMORY_TAG } from '../contracts/import.ts';
 import type { ActionSpec, AgentRubricFile, Draft, RubricCriterion, RunContext } from '../contracts/index.ts';
 import type { ExpectedWriteCall } from '../guard/policy.ts';
@@ -33,11 +34,21 @@ function bullet(label: string, value: string | null | undefined): string {
   return value ? `- ${label}: ${value}` : '';
 }
 
+/** Un'offerta in una riga, con la data di fine (in italiano: finisce nei testi). */
+function offerLine(o: ClientOffer): string {
+  const end = o.endsOn
+    ? `valida fino al ${o.endsOn.split('-').reverse().join('/')}`
+    : 'senza scadenza indicata';
+  return `  - ${[o.title, o.price, o.details, end].filter(Boolean).join(' · ')}`;
+}
+
 /** Rende il contesto in Markdown. I contenuti che vengono dall'esterno (materiali Drive) sono sempre racchiusi come dati. */
 export function renderContext(
   ctx: RunContext,
   materials: MaterialText[],
   materialsSummary: string | null,
+  /** Offerte del cliente ancora valide (`clients.offers`, decisione 532). */
+  offers: readonly ClientOffer[] = [],
 ): string {
   const parts: string[] = [];
 
@@ -52,7 +63,10 @@ export function renderContext(
         bullet('Tono di voce del brand', c.brandVoice),
         c.services.length ? `- Servizi: ${c.services.join(', ')}` : '',
         c.priceList ? `- Listino: ${JSON.stringify(c.priceList)}` : '',
-        c.competitors.length ? `- Concorrenti: ${c.competitors.map((x) => x.name).join(', ')}` : '',
+        c.competitors.length
+          ? `- Concorrenti: ${c.competitors.map((x) => (x.website ? `${x.name} (${x.website})` : x.name)).join(', ')}`
+          : '',
+        offers.length ? `- Offerte in corso:\n${offers.map(offerLine).join('\n')}` : '',
         ctx.client.sectorSlugs.length ? `- Settori: ${ctx.client.sectorSlugs.join(', ')}` : '',
         ctx.client.accounts.length
           ? `- Account agganciati: ${ctx.client.accounts.map((a) => `${a.service}/${a.kind}=${a.externalId}`).join('; ')} (usa SOLO questi)`
