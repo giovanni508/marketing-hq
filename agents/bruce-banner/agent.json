@@ -1,7 +1,7 @@
 {
-  "contractsVersion": "1.2.0",
+  "contractsVersion": "1.13.0",
   "id": "bruce-banner",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "name": "Bruce Banner",
   "role": "KPI e redditività",
   "color": "#65F155",
@@ -73,6 +73,7 @@
         "timezone": "Europe/Rome"
       },
       "tools": ["meta-ads", "ghl", "google-drive"],
+      "ghlReads": { "groups": ["leads", "deals", "appointments", "payments"] },
       "level": "draft",
       "outputFolder": "06_Report",
       "actionId": "report-mensile-kpi",
@@ -90,6 +91,7 @@
         "timezone": "Europe/Rome"
       },
       "tools": ["ghl", "meta-ads"],
+      "ghlReads": { "groups": ["leads", "deals", "appointments", "payments"] },
       "level": "draft",
       "outputFolder": "06_Report",
       "actionId": "redditivita",
@@ -107,6 +109,7 @@
         "timezone": "Europe/Rome"
       },
       "tools": ["ghl", "meta-ads"],
+      "ghlReads": { "groups": ["leads", "deals", "appointments", "payments"] },
       "level": "read",
       "outputFolder": "06_Report",
       "options": {},
@@ -123,6 +126,7 @@
         "timezone": "Europe/Rome"
       },
       "tools": ["meta-ads", "ghl"],
+      "ghlReads": { "groups": ["leads", "deals", "appointments"] },
       "level": "read",
       "options": {
         "calo_percentuale_alert": 20

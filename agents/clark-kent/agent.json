@@ -1,7 +1,7 @@
 {
-  "contractsVersion": "1.1.0",
+  "contractsVersion": "1.13.0",
   "id": "clark-kent",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": "Clark Kent",
   "role": "Recensioni",
   "color": "#5577F1",
@@ -257,6 +257,7 @@
         "event": "ghl.appointment_completed"
       },
       "tools": ["ghl"],
+      "ghlReads": { "groups": ["appointments", "conversations", "contact"], "names": true },
       "level": "action",
       "actionId": "richiesta-recensione",
       "options": {

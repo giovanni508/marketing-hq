@@ -517,7 +517,7 @@ describe('cosa legge un lavoro', () => {
     expect(money).not.toMatch(/count-contacts|search-conversation/);
     const people = renderGhlReadsNote(rule(['leads', 'contact'], { names: true }));
     expect(people).toMatch(/`body` solo per le due ricerche/);
-    expect(people).toContain('nome di battesimo');
+    expect(people).toContain('un nome solo se chi legge ne ha bisogno');
     expect(people).not.toContain('e anche i nomi');
     // l'esempio di filtro che l'agente copia passa davvero dalla guardia
     const example = JSON.parse(/`(\{"filters".*?\})`/.exec(people)?.[1] ?? '{}');

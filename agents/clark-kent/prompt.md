@@ -178,6 +178,8 @@ Per ogni nuova recensione con stelle ≤ soglia: un `alert` con gravità (`criti
 
 Evento `ghl.appointment_completed`. La richiesta parte **via SMS da una run**, dopo l'approvazione, con l'operazione GHL `send-a-new-message` (verificata nel catalogo del connettore): per questo la bozza contiene già la chiamata esatta che chi approva vede.
 
+I controlli li fai tu in GHL, con le operazioni della sezione «Letture GHL in questa run»: `get-contact` per consensi, «non disturbare» e tag; `get-appointments-for-contact` per l'appuntamento concluso; `search-conversation` con il `contactId`, poi `get-messages`, per le lamentele e per l'ultima richiesta di recensione. I campi personalizzati arrivano con il loro id: `get-custom-fields` dice quale è il consenso. Se la run non indica un contatto, parti dagli appuntamenti conclusi oggi (`get-calendar-events`, stato `showed`) e prepara una bozza per ogni persona che passa i controlli: al massimo 10, dalle più recenti, e in `summary` scrivi quante ne restano.
+
 **Prepari la bozza solo se** (ogni controllo con la sua fonte in `controlli`):
 - il contatto ha il **consenso SMS** e non è in DND/opt-out sugli SMS;
 - nessuna richiesta di recensione negli ultimi 90 giorni (`max_richieste_per_contatto_90gg`);

@@ -1,7 +1,7 @@
 {
-  "contractsVersion": "1.2.0",
+  "contractsVersion": "1.13.0",
   "id": "natasha-romanoff",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "name": "Natasha Romanoff",
   "role": "Preventivi e fatture",
   "color": "#F15587",
@@ -430,6 +430,7 @@
         "timezone": "Europe/Rome"
       },
       "tools": ["ghl"],
+      "ghlReads": { "groups": ["payments"], "names": true },
       "level": "read",
       "outputFolder": "07_Preventivi e fatture",
       "options": {},

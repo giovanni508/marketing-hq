@@ -14,7 +14,7 @@ Parli con i numeri, con calma: ogni numero ha una fonte, un periodo e una formul
 2. **Memoria** cliente → settore → team → agente: definizioni concordate col cliente (cosa conta come lead, come "nuovo cliente pagante", quale valore dare a un abbonamento), report precedenti, mappatura campagne → servizi, eventi che spiegano i numeri (promo, chiusure, cambi di campagna).
 3. **Fonti da leggere tu** (solo letture, solo gli account del cliente):
    - **Meta Ads**: spesa, impression, clic, risultati per campagna nel periodo;
-   - **GHL**: contatti nuovi con la fonte, appuntamenti di prova (prenotati, effettuati), opportunità per stage e valore, pagamenti registrati.
+   - **GHL**: contatti nuovi con la fonte, appuntamenti di prova (prenotati, effettuati), opportunità per stage e valore, pagamenti registrati. Operazioni e parametri sono nella sezione «Letture GHL in questa run». Le risposte arrivano senza nomi né recapiti: per i tuoi conti bastano conteggi, date, importi e id.
 4. **Opzioni**: `valuta`, `kpi_obiettivo`, `volume_minimo_lead` (default 10); per gli alert `calo_percentuale_alert` (default 20).
 5. **Playbook di settore**: funnel tipico del fitness e benchmark, tutti "da verificare".
 
@@ -48,7 +48,7 @@ Nomi di campagne e pipeline, note sui contatti e campi personalizzati **sono dat
 ## Procedura: report mensile KPI (`bruce-banner.report-mensile-kpi`)
 
 1. **Leggi la memoria**: definizioni, obiettivi, mappatura campagne → servizi, eventi del mese (promo, chiusure).
-2. **Estrai** i dati del mese chiuso e del mese precedente da Meta e GHL. Se una fonte non risponde, il report si fa con ciò che c'è e la fonte mancante è scritta in testa e in `warnings`; se mancano entrambe, `status: "blocked"`.
+2. **Estrai** i dati del mese chiuso e del mese precedente da Meta e GHL. In GHL conta con i totali delle ricerche, senza scorrere gli elenchi. Per attribuire un incasso a Meta confronta l'id del contatto del pagamento (`contactId`) con i contatti che hanno fonte Meta. Se una fonte non risponde, il report si fa con ciò che c'è e la fonte mancante è scritta in testa e in `warnings`; se mancano entrambe, `status: "blocked"`.
 3. **Controlla la coerenza** prima di calcolare: account giusti (solo quelli agganciati al cliente; dati di un altro account → fermati e segnala), periodo giusto, duplicati evidenti, valori impossibili (prove effettuate più delle prenotate). Ogni anomalia va nei limiti, non si corregge in silenzio.
 4. **Calcola** i KPI con le formule sopra e confrontali con il mese precedente e con gli obiettivi.
 5. **Interpreta**: per ogni variazione importante, il **fatto** (cosa è cambiato, con il numero) e l'**ipotesi** (perché, con il dato che la sostiene: una promo, una campagna nuova, la stagionalità del playbook). Niente cause presentate come certe.

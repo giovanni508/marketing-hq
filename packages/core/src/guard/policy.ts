@@ -14,7 +14,7 @@ import {
   isBrowserTool,
 } from './browser-rules.ts';
 import { type DropboxReadRule, dropboxReadMismatch, isDropboxToolName } from './dropbox-scope.ts';
-import { type GhlReadRule, ghlReadMismatch, isGhlReadRule } from './ghl-reads.ts';
+import { type GhlReadRule, ghlReadMismatch, isGhlPersonalRead, isGhlReadRule } from './ghl-reads.ts';
 import { isMetaScopeRule, type MetaScopeRule, metaScopeMismatch } from './meta-scope.ts';
 
 export type GuardJson = string | number | boolean | null | GuardJson[] | { [key: string]: GuardJson };
@@ -251,7 +251,11 @@ export function decideToolUse(
     return {
       decision: 'allow',
       kind: 'read',
-      reason: 'lettura GHL ammessa (operazione in elenco, Location del cliente)',
+      reason: `lettura GHL ammessa (operazione in elenco, Location del cliente)${
+        isGhlPersonalRead((event.tool_input as { operationId?: unknown }).operationId)
+          ? ': i dati arrivano senza telefoni, email e indirizzi'
+          : ''
+      }`,
     };
   }
   const writes = expectedWrites(policy);

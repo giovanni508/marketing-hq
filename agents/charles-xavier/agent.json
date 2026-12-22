@@ -1,7 +1,7 @@
 {
-  "contractsVersion": "1.0.0",
+  "contractsVersion": "1.13.0",
   "id": "charles-xavier",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": "Charles Xavier",
   "role": "Briefing",
   "color": "#EAE586",
@@ -83,6 +83,7 @@
         "timezone": "Europe/Rome"
       },
       "tools": ["ghl", "meta-ads", "google-calendar", "google-drive"],
+      "ghlReads": { "groups": ["leads", "deals", "appointments", "conversations"], "names": true },
       "level": "read",
       "outputFolder": "06_Report/Briefing",
       "actionId": "briefing-mattino",
