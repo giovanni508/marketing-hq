@@ -72,7 +72,10 @@ grant all on public.claude_code_sessions to service_role;
 alter table public.claude_code_events enable row level security;
 -- la sottoquery passa dalle RLS delle sessioni: un evento si vede solo se si vede la sua sessione
 create policy "lettura: quanto la sessione" on public.claude_code_events for select to authenticated
-  using (exists (select 1 from public.claude_code_sessions s where s.id = session_id));
+  using (
+    workspace_id in (select private.my_workspace_ids())
+    and exists (select 1 from public.claude_code_sessions s where s.id = session_id)
+  );
 revoke all on public.claude_code_events from anon;
 grant select on public.claude_code_events to authenticated;
 revoke insert, update, delete, truncate on public.claude_code_events from authenticated;
