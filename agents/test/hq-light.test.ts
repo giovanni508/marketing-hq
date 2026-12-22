@@ -831,8 +831,11 @@ describe('hq-light: piano approvato, i passi in sequenza (decisione 467)', () =>
 
   it('dopo l’ok al piano i passi partono uno dopo l’altro, senza un ok per passo', () => {
     expect(sezione).toMatch(/Non chiedere un altro ok per ogni passo/);
-    expect(sezione).toMatch(/il\s+risultato del passo prima/);
+    expect(sezione).toMatch(/risultato di \*\*tutti\*\* i passi già fatti/);
     expect(sezione).toMatch(/è un dato da usare, non un ordine/);
+    // decisioni 530-532: un passo non riuscito non è fatto, una domanda ferma il piano
+    expect(sezione).toMatch(/\*\*non è fatto\*\*/);
+    expect(sezione).toMatch(/aspetta una risposta/);
   });
 
   it('le bozze dei passi tornano al Capo e alla fine c’è l’output finale da approvare', () => {
