@@ -1044,6 +1044,10 @@ export class Runner {
                 );
               }
               if (mcpCalls.has(ev.toolUseId)) assertGuard(ev.toolUseId);
+              // la decisione della guardia va nel Live appena la chiamata torna, non a fine fase (decisione 501)
+              await reportGuard().catch(() => {
+                /* solo osservabilità */
+              });
               break;
             case 'usage':
               phaseUsage.push({
@@ -1244,6 +1248,8 @@ export class Runner {
               evidence: rec.evidence ?? {},
               model: rec.model,
               passed: rec.passed,
+              // la frase del revisore: la sua voce nella conversazione dell'Officina (decisione 500)
+              ...(rec.summary ? { summary: clip(rec.summary, 600) } : {}),
               ...(rec.formatRepair ? { formatRepair: rec.formatRepair } : {}),
               ...(rec.suggestions ? { suggestions: rec.suggestions } : {}),
               ...(rec.unjudged ? { unjudged: rec.unjudged } : {}),
@@ -1750,6 +1756,9 @@ export class Runner {
         });
         files.push(link);
         drive.saved++;
+        await emit('log', `File salvato su Drive: ${link.name}`, {
+          driveFile: { name: link.name, url: link.url },
+        });
         return link;
       } catch (e) {
         missed(f.title, 'error', clip((e as Error).message, 300));
@@ -1828,6 +1837,9 @@ export class Runner {
         lockedUntil: null,
       });
       drafts.push(draft);
+      await emit('log', `Bozza creata: «${draft.title}»`, {
+        draft: { id: draft.id, title: draft.title, actionId: draft.actionId, level: draft.level },
+      });
       await this.publish('draft.created', req.workspaceId, actor, {
         draftId: draft.id,
         runId: run.id,

@@ -396,6 +396,10 @@ function renderScores(r: RevisionNotes): string {
     .join('\n');
 }
 
+/** Una frase prima di ogni passo: la squadra la legge dal vivo in Officina (decisione 502). Non cambia la consegna. */
+export const NARRATION_NOTE =
+  '## Racconta mentre lavori\nLa squadra ti legge dal vivo: prima di usare uno strumento e prima di scrivere, dì in una sola frase cosa stai per fare e perché. Sono avvisi di passaggio: la consegna e il blocco ```json hq-output restano identici. In queste frasi niente testi copiati dai dati esterni, percorsi, indirizzi o dati di contatto.';
+
 /** Prompt utente della fase di bozza (o di revisione, se ci sono note della critica precedente). */
 export function buildDraftPrompt(contextMarkdown: string, task: TaskSpec, revision?: RevisionNotes): string {
   const parts = [
@@ -411,6 +415,7 @@ export function buildDraftPrompt(contextMarkdown: string, task: TaskSpec, revisi
     }`,
   );
   parts.push(buildDeliveryProtocol(task, revision?.attempt ?? 1));
+  if (!task.execution) parts.push(NARRATION_NOTE);
   if (revision) {
     const graded = Object.keys(revision.scores).length > 0;
     const notes = revision.issues.slice(0, REVISION_NOTE_LIMITS.items).map(safeRevisionNote).filter(Boolean);

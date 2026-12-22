@@ -498,6 +498,7 @@ export async function runQualityCycle(p: QualityCycleParams): Promise<QualityRes
       text,
       scores: critique ? scores : null,
       issues,
+      ...(critique?.summary.trim() ? { summary: critique.summary.trim() } : {}),
       evidence: critique?.evidence ?? {},
       failed,
       passed: critique !== null && failed.length === 0 && unjudged.length === 0,
