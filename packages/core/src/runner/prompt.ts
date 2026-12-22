@@ -2,6 +2,7 @@ import { AGENT_CATALOG } from '../catalog/agents.ts';
 import { CLIENT_PROFILE_LIMITS, type ClientOffer } from '../clients/profile.ts';
 import { HISTORY_MEMORY_TAG } from '../contracts/import.ts';
 import type { ActionSpec, AgentRubricFile, Draft, RubricCriterion, RunContext } from '../contracts/index.ts';
+import { nowInWords } from '../defaults/time.ts';
 import type { ExpectedWriteCall } from '../guard/policy.ts';
 import { STYLE_GUIDE_TAG } from '../style/limits.ts';
 import { renderTeamState } from './team-state.ts';
@@ -63,6 +64,15 @@ function offerLine(o: ClientOffer): string {
   return `  - ${oneLine([o.title, o.price, o.details, end].filter(Boolean).join(' · '))}`;
 }
 
+/** Data e ora della run: senza, l'agente non sa da quanto aspetta una persona né se una fascia oraria è aperta. */
+function nowSection(ctx: RunContext): string[] {
+  if (!ctx.createdAt) return [];
+  return [
+    '## Adesso',
+    `${nowInWords(new Date(ctx.createdAt), ctx.timezone)}. Gli orari che finiscono con «Z» sono in UTC: portali in questo fuso prima di calcolare attese, finestre e scadenze.`,
+  ];
+}
+
 /** Rende il contesto in Markdown. I contenuti che vengono dall'esterno (materiali Drive) sono sempre racchiusi come dati. */
 export function renderContext(
   ctx: RunContext,
@@ -71,7 +81,7 @@ export function renderContext(
   /** Offerte del cliente ancora valide (`clients.offers`, decisione 532). */
   offers: readonly ClientOffer[] = [],
 ): string {
-  const parts: string[] = [];
+  const parts: string[] = nowSection(ctx);
 
   if (ctx.client) {
     const c = ctx.client.profile;
@@ -189,12 +199,16 @@ export function renderContext(
 }
 
 /**
- * Contesto dell'esecuzione di una bozza approvata: solo chi è il cliente e quali account sono agganciati.
+ * Contesto dell'esecuzione di una bozza approvata: che ora è, chi è il cliente e quali account sono agganciati.
  * Niente memoria, lezioni, playbook, materiali, opzioni o budget: l'esecuzione non decide nulla.
  */
 export function renderExecutionContext(ctx: RunContext): string {
-  if (!ctx.client) return '## Cliente\nNessun cliente: esecuzione a livello di workspace.';
+  if (!ctx.client)
+    return [...nowSection(ctx), '## Cliente', 'Nessun cliente: esecuzione a livello di workspace.'].join(
+      '\n',
+    );
   return [
+    ...nowSection(ctx),
     '## Cliente',
     `- Nome: ${ctx.client.profile.name}`,
     ctx.client.accounts.length

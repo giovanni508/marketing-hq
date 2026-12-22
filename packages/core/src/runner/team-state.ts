@@ -146,10 +146,10 @@ export function renderTeamState(team: TeamState): string {
   return [
     '## Stato della squadra (dal DB, al momento del lancio)',
     team.clientId
-      ? 'Accensioni e automazioni accese per il cliente della run. Vale questo, non la tabella del prompt, per sapere cosa è acceso.'
+      ? 'Agenti accesi per il cliente della run e automazioni che per lui partono da sole. Vale questo, non la tabella del prompt, per sapere cosa è acceso. Una che qui non compare si può comunque usare come passo di un piano, se il suo agente è acceso.'
       : 'Run di workspace: su quanti clienti è acceso ogni agente e le automazioni accese di default.',
     '',
-    `| Agente | Eroe | Fase 1 | ${team.clientId ? 'Acceso per il cliente' : 'Acceso su'} | Automazioni accese |`,
+    `| Agente | Eroe | Fase 1 | ${team.clientId ? 'Acceso per il cliente' : 'Acceso su'} | Partono da sole |`,
     '|---|---|---|---|---|',
     ...rows,
     '',

@@ -34,6 +34,8 @@ export interface Richiesta {
   esecuzione: boolean;
   /** Il prompt conteneva il lavoro dei passi precedenti di un piano. */
   conPassiPrecedenti: boolean;
+  /** Il prompt conteneva la bozza approvata da cui parte il lavoro. */
+  conBozzaApprovata: boolean;
 }
 
 export interface Scrittura {
@@ -116,6 +118,7 @@ class Registratore implements ClaudeExecutor {
       siti: sitiIn(request.prompt),
       esecuzione: Boolean(policyOf(request)?.draftId),
       conPassiPrecedenti: request.prompt.includes('Lavoro già fatto nei passi precedenti'),
+      conBozzaApprovata: request.prompt.includes('## Bozza approvata di partenza'),
     };
     this.richieste.push(voce);
     const web = new Map<string, string>();

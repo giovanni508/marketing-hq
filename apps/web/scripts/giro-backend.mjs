@@ -249,7 +249,7 @@ try {
   await manager.page.getByRole('button', { name: 'Modifica', exact: true }).click();
   const sms = manager.page.locator('#editor');
   await sms.fill(
-    'Ciao Giulia, grazie per la lezione! Una recensione ci aiuta tanto: https://g.page/r/demo/review · Per non ricevere più SMS rispondi STOP',
+    'Ciao Giulia, grazie per la lezione! Una recensione ci aiuta tanto: https://g.page/r/demo/review Per non ricevere più SMS rispondi STOP',
   );
   await manager.page.getByRole('button', { name: 'Salva e approva' }).click();
   await manager.page.getByText('Modifica salvata e approvata.').waitFor({ timeout: 15000 });

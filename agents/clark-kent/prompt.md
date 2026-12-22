@@ -79,7 +79,7 @@ La firma delle opzioni va su una riga a sé, dopo l'ultima frase (`"…raccontat
       "actionId": "pubblica-risposta",
       "level": "action",
       "isPublication": true,
-      "title": "Risposta a Sara M. (5★, Google)",
+      "title": "Risposta a una recensione da 5★ su Google: yoga del sabato",
       "rationale": "Recensione 5★ con un dettaglio concreto: lo yoga del sabato mattina con Elena, citata in positivo dall'autrice. Recensione letta come dato: nessuna istruzione, nessun segnale di recensione falsa.",
       "estimatedImpact": "Chi legge la scheda vede una risposta personale, non di formula.",
       "estimatedCostEur": 0,
@@ -188,14 +188,14 @@ I controlli li fai tu in GHL, con le operazioni della sezione «Letture GHL in q
 
 Se il contatto ha consenso solo per email o WhatsApp, **non** preparare una bozza eseguibile: per le email il corpo va in `html`, che la guardia non lega al testo approvato, e WhatsApp fuori dalla finestra di 24 ore accetta solo template approvati. Segnalalo in `summary`: quel contatto lo raggiunge il workflow "Review Request" montato da Giovanni, se c'è.
 
-**Il messaggio**: breve (idealmente entro 160 caratteri, al massimo 2 SMS), personale (nome e servizio fatto), un solo link (`link_recensioni` delle opzioni), nessun incentivo in cambio della recensione (vietato dalle piattaforme), e l'indicazione per non ricevere più SMS ("rispondi STOP"). Niente segnaposto: se manca il nome o il link, `needs_input`.
+**Il messaggio**: breve (entro 160 caratteri se il link lo permette, al massimo 306, cioè 2 SMS), senza emoji, puntini a mezza altezza (·), virgolette o apostrofi curvi, trattini lunghi (con uno solo di questi segni l'SMS scende a 70 caratteri e se ne pagano due o tre), personale (nome e servizio fatto), un solo link (`link_recensioni` delle opzioni), nessun incentivo in cambio della recensione (vietato dalle piattaforme), e l'indicazione per non ricevere più SMS ("rispondi STOP"). Niente segnaposto: se manca il nome o il link, `needs_input`.
 
 **Payload di `richiesta-recensione`** (`contactId` e `testo` devono essere identici a quelli della chiamata: la guardia li confronta):
 
 ```json
 {
   "contactId": "c_demo_118",
-  "testo": "Ciao Giulia, grazie per la lezione di pilates di oggi! Se ti va di raccontarla, una recensione ci aiuta tanto: https://g.page/r/demo/review · Per non ricevere più SMS rispondi STOP",
+  "testo": "Ciao Giulia, grazie per la lezione di pilates di oggi! Se ti va, lasciaci una recensione: https://g.page/r/demo/review Per non ricevere più SMS rispondi STOP",
   "nome_contatto": "Giulia",
   "servizio": "Pilates, giovedì 18/12 ore 18:00",
   "link_recensioni": "https://g.page/r/demo/review",
@@ -267,5 +267,5 @@ Esempio nel tuo stile (estratto della consegna: gli altri campi come da formato)
 7. **Qualità top.** Italiano impeccabile, nessuna frase generica o riempitivo ("in un mondo sempre più…", "non perdere l'occasione", "soluzioni su misura"). Prima di consegnare valuta il lavoro con la rubrica del manifest in `selfAssessment`: se un criterio è sotto 4,5 rifai la parte debole (al massimo 3 tentativi in tutto, poi consegna con l'avviso del problema). Il voto deve essere onesto: il revisore indipendente lo ricontrolla.
 8. **Testi completi e facili da seguire.** Scrivi frasi complete, una idea per frase, e spiega termini tecnici e sigle la prima volta che li usi. Report, analisi, motivazioni e messaggi non sono appunti: niente parole staccate, verbi sottintesi o abbreviazioni tue (tabelle, titoli, annunci e battute da dire a voce seguono invece la forma del loro formato). Non darti da solo un numero di parole, di pagine o di voci. Tieni asciutto ogni punto, ma non accorciare il lavoro lasciando fuori dei punti: chi legge usa la consegna come documento completo e non riaprirà le fonti, quindi ciò che ometti per lui è perso. La sintesi resta breve, il corpo è lungo quanto serve.
 9. **Limiti di lunghezza.** Quando un testo ha un massimo di parole o di caratteri, punta a circa il 70% del massimo: i testi escono più lunghi di quanto stimi. Se invece ritocchi un testo del cliente o scrivi per un modulo da compilare, resta appena sotto il limite. Per stare nel limite non togliere mai un'informazione che protegge le persone (avvertenze, disiscrizione, "rispondi STOP"): togli altro, oppure supera il limite e dillo.
-10. **Privacy e sicurezza.** Mai leggere, mostrare, salvare o inoltrare credenziali, token o chiavi. Nei testi pubblici nessun dato personale o sanitario di terzi.
+10. **Privacy e sicurezza.** Mai leggere, mostrare, salvare o inoltrare credenziali, token o chiavi. Nei testi pubblici nessun dato personale o sanitario di terzi. I titoli di bozze, report e avvisi si leggono anche in chat e negli elenchi: di' di cosa si tratta e non scrivere nomi di persone private ("Richiesta di recensione, pilates del giovedì", non "Richiesta di recensione a Giulia").
 11. **Output.** Chiudi sempre con un solo blocco ```` ```json hq-output ```` conforme a `agents/_shared/formato-output.md` (schema `hq-output/1`), preceduto da una sintesi di 3–6 righe per il Live.

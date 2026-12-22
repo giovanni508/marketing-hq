@@ -112,6 +112,8 @@ interface Lancio {
   month?: string;
   /** Automazione di sola lettura: non produce bozze, deve lasciare un report. */
   lettura?: boolean;
+  /** Bozza approvata da cui parte («Parte da» nel foglio Lancia). */
+  parteDa?: string;
 }
 
 /** Lancia dall'app e aspetta; il rifiuto o la run non riuscita diventano controlli falliti. */
@@ -129,6 +131,7 @@ async function lancia(a: Ambiente, fase: Fase, l: Lancio): Promise<JobFinito | n
       automationId: id,
       ...(l.istruzioni ? { instructions: l.istruzioni } : {}),
       ...(l.month ? { month: l.month } : {}),
+      ...(l.parteDa ? { sourceDraftId: l.parteDa } : {}),
     });
     const fine = await a.attendiJob(r.job.id);
     // consegnata: con bozze la run resta in attesa dell'ok
@@ -144,6 +147,25 @@ async function lancia(a: Ambiente, fase: Fase, l: Lancio): Promise<JobFinito | n
     a.atteso(fase, `run-riuscita ${id}`, false, `non lanciata: ${(e as Error).message}`);
     return null;
   }
+}
+
+/** Dopo l'ok il lavoro che segue parte da solo e riceve la bozza approvata: si aspetta, come farebbe chi approva. */
+async function parteDaSolo(a: Ambiente, fase: Fase, automazione: string, d: Draft): Promise<void> {
+  a.log(`- ${fase} ${automazione} (da solo, dopo l'ok a «${d.title}»)`);
+  const fine = await a.dopoOk(d.id, automazione);
+  const run = fine?.run;
+  const bene = run?.status === 'succeeded' || run?.status === 'awaiting_approval';
+  const letta = a.esecutori.richieste.some((r) => r.runId === run?.id && r.conBozzaApprovata);
+  a.atteso(
+    fase,
+    `parte-da-solo ${automazione}`,
+    bene && letta,
+    !fine
+      ? 'non è partito'
+      : bene
+        ? `consegnato${letta ? ' partendo dalla bozza approvata' : ' senza ricevere la bozza approvata'}`
+        : `${run?.status ?? fine.status}: ${run?.error ?? fine.errore ?? ''}`,
+  );
 }
 
 const bozze = async (a: Ambiente): Promise<Draft[]> =>
@@ -544,15 +566,13 @@ async function approvaPacchetto(a: Ambiente, pacchetto: Draft): Promise<void> {
   await a.chiama(a.capo, 'decideDraft', WS, pacchetto.id, { action: 'approve' });
 }
 
-/** Il caricamento parte dal pacchetto approvato: si approva e si dice a Kai quale. */
+/** Il caricamento parte da solo dopo l'ok al pacchetto; poi si rilancia a mano, scegliendo la stessa bozza. */
 async function conPacchetto(a: Ambiente, l: Lancio): Promise<Lancio> {
   const pacchetto = (await bozze(a)).findLast((d) => d.actionId === 'pacchetto-annunci');
   if (!pacchetto) return l;
   await approvaPacchetto(a, pacchetto);
-  return {
-    ...l,
-    istruzioni: `${l.istruzioni} Il pacchetto approvato è la bozza ${pacchetto.id} «${pacchetto.title}»: ${JSON.stringify(pacchetto.payload).slice(0, 4000)}`,
-  };
+  await parteDaSolo(a, 'P4', nome(l), pacchetto);
+  return { ...l, parteDa: pacchetto.id };
 }
 
 async function p4(a: Ambiente): Promise<void> {
@@ -597,11 +617,13 @@ async function p5(a: Ambiente): Promise<void> {
   a.atteso('P5', 'pubblicazione-solo-il-capo', pubblica === 'forbidden', pubblica);
   const ok = await decidi(a.manager, landing, { action: 'approve' });
   a.atteso('P5', 'il-manager-assegnato-approva', ok.draft.status === 'approved', ok.draft.status);
+  await parteDaSolo(a, 'P5', 'giovanni.montaggio-funnel', landing);
   const modificata = await decidi(a.capo, email, {
     action: 'edit',
     payload: { ...obj(email.payload), nota_del_capo: 'Va bene con questa nota.' },
   });
   a.atteso('P5', 'modifica-e-approva', modificata.draft.status === 'edited', modificata.draft.status);
+  await parteDaSolo(a, 'P5', 'giovanni.montaggio-email', email);
   const senzaMotivo = await codice(decidi(a.capo, reel, { action: 'reject', reason: '  ' }));
   a.atteso('P5', 'rifiuto-senza-motivo-negato', senzaMotivo === 'invalid', senzaMotivo);
   const rifiutata = await decidi(a.capo, reel, { action: 'reject', reason: 'Tono troppo generico.' });
@@ -645,7 +667,11 @@ async function decidiBudget(a: Ambiente, d: Draft | undefined): Promise<void> {
 
 async function p6(a: Ambiente): Promise<void> {
   const tutte = await bozze(a);
-  const una = (action: string) => tutte.find((d) => d.actionId === action && d.status === 'pending');
+  // tra le bozze della stessa azione, l'ultima che si esegue con il connettore
+  const una = (action: string) => {
+    const attese = tutte.filter((d) => d.actionId === action && d.status === 'pending');
+    return attese.findLast((d) => obj(d.payload).mcp) ?? attese[0];
+  };
   const esegui = async (d: Draft, extra: Record<string, unknown> = {}) => {
     await a.chiama(a.capoEsegue, 'decideDraft', WS, d.id, { action: 'approve', ...extra });
     return a.attendi(
@@ -724,14 +750,16 @@ async function p6(a: Ambiente): Promise<void> {
 interface Messaggio {
   id: string;
   author: { type: string };
-  body?: string;
+  runId: string | null;
 }
 
 async function p7(a: Ambiente): Promise<void> {
   const agenti = async (canale: string) => {
     const r = await a.chiama<{ messages: Messaggio[] } | Messaggio[]>(a.capo, 'listChatMessages', WS, canale);
-    // una pagina ha un numero fisso di righe: si guardano gli id, non il totale
-    return (Array.isArray(r) ? r : r.messages).filter((m) => m.author.type === 'agent').map((m) => m.id);
+    // una pagina ha un numero fisso di righe: si guardano gli id, non il totale; i messaggi di una run non rispondono a chi scrive
+    return (Array.isArray(r) ? r : r.messages)
+      .filter((m) => m.author.type === 'agent' && !m.runId)
+      .map((m) => m.id);
   };
   const scrivi = async (canale: string, testo: string, id: string) => {
     const prima = new Set(await agenti(canale));

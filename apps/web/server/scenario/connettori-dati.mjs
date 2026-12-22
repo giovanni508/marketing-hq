@@ -191,7 +191,7 @@ const CONVERSAZIONI = [
       [
         480,
         'outbound',
-        `Ciao ${c.firstName}, grazie per la lezione! Se ti va, lascia una recensione: https://studio-vertice.example/recensione · Per non ricevere più SMS rispondi STOP`,
+        `Ciao ${c.firstName}, grazie per la lezione! Se ti va, lascia una recensione: https://studio-vertice.example/recensione Per non ricevere più SMS rispondi STOP`,
       ],
       [479, 'inbound', 'Volentieri, appena ho un momento. Posso provare anche il pilates?'],
       [478, 'outbound', 'Certo, la prova di pilates è prenotata. A presto!'],

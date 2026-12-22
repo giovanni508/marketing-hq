@@ -287,7 +287,7 @@ function deliverBody(manifest: AgentManifest, info: RunInfo, now: Date): AgentRu
     const action = manifest.actions.find((a) => a.id === 'richiesta-recensione');
     if (!action) throw new Error('azione richiesta-recensione assente nel manifest di Clark Kent');
     const testo =
-      'Ciao Giulia, grazie per la lezione di pilates di oggi! Se ti va di raccontarla, una recensione ci aiuta tanto: https://g.page/r/demo/review · Per non ricevere più SMS rispondi STOP';
+      'Ciao Giulia, grazie per la lezione di pilates di oggi! Se ti va, lasciaci una recensione: https://g.page/r/demo/review Per non ricevere più SMS rispondi STOP';
     return {
       ...base,
       status: 'ok',

@@ -98,6 +98,15 @@ describe('stato della squadra nel contesto di Zeno', () => {
     await w.capo.clients.setAgentEnabled(CLIENT, 'nick-fury', true);
     await w.capo.clients.setAgentEnabled(CLIENT, 'clark-kent', true);
     await w.capo.clients.setAgentEnabled(CLIENT, 'tony-stark', false);
+    // le recensioni di Nilo partono spente: si accendono per il cliente
+    await w.capo.clients.setAutomationOverride({
+      workspaceId: WS,
+      clientId: CLIENT,
+      agentSlug: 'clark-kent',
+      automationId: 'clark-kent.risposta-recensioni',
+      enabled: true,
+      options: {},
+    });
     const prompt = await run('nick-fury', CLIENT, zenoOut(false), FURY_ORDER_AUTOMATION);
     expect(prompt).toContain('## Stato della squadra (dal DB, al momento del lancio)');
     expect(prompt).toMatch(/\| `clark-kent` \| Nilo \| attivo \| sì \| .*`clark-kent\.risposta-recensioni`/);

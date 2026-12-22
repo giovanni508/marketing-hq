@@ -334,7 +334,7 @@ const LAVORI: Readonly<Record<string, (l: Lavoro) => Consegna>> = {
       if (!conSms || contact.dnd || contact.dndSettings?.SMS?.status === 'active' || gia || reclamo)
         return [];
       const servizio = /Prova di ([^:]+)/.exec(e.title ?? '')?.[1] ?? 'prova';
-      const testo = `Ciao ${contact.firstName}, grazie per la lezione di ${servizio} di oggi! Se ti va, lascia una recensione: ${link} · Per non ricevere più SMS rispondi STOP`;
+      const testo = `Ciao ${contact.firstName}, grazie per la lezione di ${servizio} di oggi! Se ti va, lascia una recensione: ${link} Per non ricevere più SMS rispondi STOP`;
       return [
         l.bozza('richiesta-recensione', {
           title: `Richiesta di recensione dopo la lezione di ${servizio} (SMS)`,

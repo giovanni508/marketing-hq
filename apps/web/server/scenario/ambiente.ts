@@ -60,6 +60,8 @@ export interface Ambiente {
   atteso(fase: Fase, id: string, ok: boolean, dettaglio: string): void;
   /** Aspetta che il lavoro finisca (tentativi compresi). */
   attendiJob(jobId: string): Promise<JobFinito>;
+  /** Il lavoro che l'app ha messo in coda da sola dopo l'ok a una bozza; null se non è partito. */
+  dopoOk(draftId: string, automationId: string): Promise<JobFinito | null>;
   /** `scadenzaMs`: per le attese più lunghe di un lavoro singolo. */
   attendi<T>(
     cosa: string,
@@ -250,6 +252,10 @@ export async function apriAmbiente(o: Opzioni): Promise<Ambiente> {
         run: r.run_id ? await rt.service.runs.get(r.run_id) : null,
         errore: r.skipped ?? r.last_error,
       };
+    },
+    async dopoOk(draftId, automationId) {
+      const [r] = await righe(`payload ->> 'draftId' = $1 and automation_id = $2`, [draftId, automationId]);
+      return r ? amb.attendiJob(r.id) : null;
     },
     async raccogli(fase) {
       for (const r of await righe(`kind in ('agent_run', 'automation')`, [])) {

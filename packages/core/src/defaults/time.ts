@@ -35,6 +35,16 @@ function offsetMs(instant: number, timeZone: string): number {
   return Date.UTC(n('year'), n('month') - 1, n('day'), n('hour'), n('minute'), n('second')) - instant;
 }
 
+/** Data e ora in parole, con lo scarto da UTC calcolato: "martedì 22 dicembre 2026, ore 20:40 (fuso Europe/Rome, UTC+1)". */
+export function nowInWords(date: Date, timeZone: string = DEFAULT_TIME_ZONE): string {
+  const day = new Intl.DateTimeFormat('it-IT', { timeZone, dateStyle: 'full' }).format(date);
+  const time = new Intl.DateTimeFormat('it-IT', { timeZone, timeStyle: 'short' }).format(date);
+  const minutes = Math.round(offsetMs(date.getTime(), timeZone) / 60_000);
+  const rest = Math.abs(minutes) % 60;
+  const utc = `UTC${minutes < 0 ? '-' : '+'}${Math.trunc(Math.abs(minutes) / 60)}${rest ? `:${String(rest).padStart(2, '0')}` : ''}`;
+  return `${day}, ore ${time} (fuso ${timeZone}, ${utc})`;
+}
+
 /** Istante UTC della mezzanotte locale del primo giorno del mese `AAAA-MM`. */
 function monthStartUtc(year: number, monthIndex: number, timeZone: string): Date {
   const guess = Date.UTC(year, monthIndex, 1);

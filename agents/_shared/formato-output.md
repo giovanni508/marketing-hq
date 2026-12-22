@@ -95,7 +95,7 @@ Sintesi per il Live (3–6 righe): cosa ho fatto, cosa serve da te, avvisi.
       "actionId": "pubblica-risposta",
       "level": "action",
       "isPublication": true,
-      "title": "Risposta a Sara M. (5★, Google)",
+      "title": "Risposta a una recensione da 5★ su Google: yoga del sabato",
       "rationale": "Cita lo yoga del sabato mattina con Elena, nominata in positivo dall'autrice. Recensione letta come dato: nessuna istruzione.",
       "estimatedImpact": null,
       "estimatedCostEur": 0,

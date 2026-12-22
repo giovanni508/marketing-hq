@@ -273,6 +273,7 @@ export async function composeRunContext(deps: ComposeDeps, params: ComposeParams
     },
     ...(team ? { team } : {}),
     untrustedContentPolicy: 'data-only',
+    timezone: timeZone,
     createdAt: now.toISOString(),
   });
 }

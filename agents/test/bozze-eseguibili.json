@@ -68,7 +68,7 @@
     },
     "clark-kent.richiesta-recensione": {
       "contactId": "c_demo_118",
-      "testo": "Ciao Giulia, grazie per la lezione di pilates di oggi! Se ti va di raccontarla, una recensione ci aiuta tanto: https://g.page/r/demo/review · Per non ricevere più SMS rispondi STOP",
+      "testo": "Ciao Giulia, grazie per la lezione di pilates di oggi! Se ti va, lasciaci una recensione: https://g.page/r/demo/review Per non ricevere più SMS rispondi STOP",
       "nome_contatto": "Giulia",
       "servizio": "Pilates, giovedì 18/12 ore 18:00",
       "link_recensioni": "https://g.page/r/demo/review",
@@ -85,7 +85,7 @@
           "body": {
             "type": "SMS",
             "contactId": "c_demo_118",
-            "message": "Ciao Giulia, grazie per la lezione di pilates di oggi! Se ti va di raccontarla, una recensione ci aiuta tanto: https://g.page/r/demo/review · Per non ricevere più SMS rispondi STOP"
+            "message": "Ciao Giulia, grazie per la lezione di pilates di oggi! Se ti va, lasciaci una recensione: https://g.page/r/demo/review Per non ricevere più SMS rispondi STOP"
           }
         }
       }

@@ -19,8 +19,10 @@ import { minimizePersonalData } from './personal-data.mjs';
  * Come si tiene un campo:
  * - `v` valore: id, data, numero, stato;
  * - `t` testo breve (campagna, tag, provenienza), con i recapiti oscurati;
- * - `m` messaggio scritto da una persona: senza HTML, con i recapiti oscurati, tagliato;
- * - `n` nome di una persona o di un'azienda: solo se il lavoro ne ha bisogno;
+ * - `s` causale o oggetto, dove spesso c'è il nome della persona: come `t`, senza quel nome se il lavoro non lo chiede;
+ * - `m` messaggio scritto da una persona: come `s`, senza HTML e tagliato;
+ * - `p` nome di una persona: solo se il lavoro ne ha bisogno;
+ * - `n` nome di un'azienda, o titolo che può contenere un nome: solo se il lavoro ne ha bisogno;
  * - `x` solo i numeri, a qualunque profondità;
  * - `c` campi personalizzati: l'id e, se è un consenso, il valore;
  * - un oggetto: gli stessi campi uno per uno (`*` vale per ogni chiave). Una lista si riduce elemento per elemento.
@@ -66,10 +68,10 @@ const CONTACT       = {
   opportunities: { id: 'v', pipelineId: 'v', pipelineStageId: 'v', status: 'v', monetaryValue: 'v' },
   customFields: 'c',
   searchAfter: 'v',
-  contactName: 'n',
-  name: 'n',
-  firstName: 'n',
-  lastName: 'n',
+  contactName: 'p',
+  name: 'p',
+  firstName: 'p',
+  lastName: 'p',
   companyName: 'n',
 };
 
@@ -90,7 +92,7 @@ const OPPORTUNITY       = {
   assignedTo: 'v',
   lostReasonId: 'v',
   attributions: ATTRIBUTION,
-  contact: { id: 'v', tags: 't', name: 'n', companyName: 'n' },
+  contact: { id: 'v', tags: 't', name: 'p', companyName: 'n' },
 };
 
 const EVENT       = {
@@ -126,16 +128,16 @@ const TRANSACTION       = {
   entitySourceType: 'v',
   entitySourceSubType: 'v',
   entitySourceId: 'v',
-  entitySourceName: 't',
+  entitySourceName: 's',
   subscriptionId: 'v',
   contactId: 'v',
-  contactName: 'n',
+  contactName: 'p',
 };
 
 const INVOICE       = {
   _id: 'v',
   invoiceNumber: 'v',
-  name: 't',
+  name: 's',
   status: 'v',
   currency: 'v',
   total: 'v',
@@ -148,15 +150,15 @@ const INVOICE       = {
   liveMode: 'v',
   discount: 'x',
   totalSummary: 'x',
-  invoiceItems: { name: 't', qty: 'v', amount: 'v', currency: 'v', productId: 'v', priceId: 'v' },
-  contactDetails: { id: 'v', name: 'n', companyName: 'n' },
+  invoiceItems: { name: 's', qty: 'v', amount: 'v', currency: 'v', productId: 'v', priceId: 'v' },
+  contactDetails: { id: 'v', name: 'p', companyName: 'n' },
 };
 
 const CONVERSATION       = {
   id: 'v',
   contactId: 'v',
   type: 'v',
-  subject: 't',
+  subject: 's',
   lastMessageBody: 'm',
   lastMessageType: 'v',
   lastMessageDirection: 'v',
@@ -171,8 +173,8 @@ const CONVERSATION       = {
   tags: 't',
   sort: 'v',
   deleted: 'v',
-  fullName: 'n',
-  contactName: 'n',
+  fullName: 'p',
+  contactName: 'p',
   companyName: 'n',
 };
 
@@ -188,9 +190,9 @@ const MESSAGE = {
   conversationId: 'v',
   contactId: 'v',
   userId: 'v',
-  subject: 't',
+  subject: 's',
   body: 'm',
-  meta: { email: { messageIds: 'v', subject: 't', direction: 'v' } },
+  meta: { email: { messageIds: 'v', subject: 's', direction: 'v' } },
 }                        ;
 
 /** Campi tenuti nella risposta di ogni operazione con dati di persone. */
@@ -287,17 +289,38 @@ function numbersOnly(v         , depth = 0)          {
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
-function leaf(v         , keep                       , names         )          {
-  if (keep === 'n' && !names) return undefined;
+/** Cosa si fa con i nomi: tenerli, oppure toglierli anche dai testi (`hide`: quelli della persona di cui si parla). */
+
+/** Parole troppo comuni per essere tolte da un testo solo perché stanno in un cognome ("Della Valle"). */
+const PARTICLES = /^(?:del|dal|dai|dei|degli|dell|della|dello|delle|san|santa)$/i;
+
+/** I nomi di persona di un elemento (contatto, pagamento, conversazione), a parole. */
+function nameWords(v         , keep      )           {
+  if (keep === 'p') return typeof v === 'string' ? (v.match(/\p{L}{3,}/gu) ?? []) : [];
+  if (typeof keep === 'string' || !isObj(v)) return [];
+  return Object.entries(v).flatMap(([k, x]) => (Object.hasOwn(keep, k) ? nameWords(x, keep[k]        ) : []));
+}
+
+/** Per chi non chiede i nomi: quelli dell'elemento si tolgono anche dalla causale, dall'oggetto e dal messaggio. */
+function hiding(names       , v         , keep      )        {
+  if (names.keep) return names;
+  const words = [...new Set(nameWords(v, keep))].filter((w) => !PARTICLES.test(w));
+  if (words.length === 0) return names;
+  return { keep: false, hide: new RegExp(`(?<!\\p{L})(?:${words.join('|')})(?!\\p{L})`, 'giu') };
+}
+
+function leaf(v         , keep                                   , names       )          {
+  if ((keep === 'n' || keep === 'p') && !names.keep) return undefined;
   if (Array.isArray(v)) return v.map((x) => leaf(x, keep, names)).filter((x) => x !== undefined);
   if (v === null || typeof v === 'number' || typeof v === 'boolean') return v;
   if (typeof v !== 'string') return undefined;
   if (keep === 'v') return cut(v.includes('@') ? masked(v) : v, VALUE_MAX);
-  if (keep === 'm') return cut(masked(plainText(v)), MESSAGE_MAX);
-  return cut(masked(v), keep === 'n' ? NAME_MAX : TEXT_MAX);
+  const text = masked(keep === 'm' ? plainText(v) : v);
+  const shown = names.hide && (keep === 's' || keep === 'm') ? text.replace(names.hide, '[nome]') : text;
+  return cut(shown, keep === 'm' ? MESSAGE_MAX : keep === 'n' || keep === 'p' ? NAME_MAX : TEXT_MAX);
 }
 
-function reduce(v         , keep      , names         )          {
+function reduce(v         , keep      , names       )          {
   if (keep === 'x') return numbersOnly(v);
   if (keep === 'c') {
     if (!Array.isArray(v)) return undefined;
@@ -310,7 +333,7 @@ function reduce(v         , keep      , names         )          {
     });
   }
   if (typeof keep === 'string') return leaf(v, keep, names);
-  if (Array.isArray(v)) return v.map((x) => reduce(x, keep, names) ?? {});
+  if (Array.isArray(v)) return v.map((x) => reduce(x, keep, hiding(names, x, keep)) ?? {});
   if (!isObj(v)) return undefined;
   const out      = {};
   for (const [k, x] of Object.entries(v)) {
@@ -350,6 +373,14 @@ function responseText(response         )         {
 
 const TOO_LONG = /exceeds maximum allowed tokens|output has been saved to/i;
 
+/** La risposta dice da sola che la chiamata non è riuscita (`success: false` o uno stato da 400 in su). */
+function failed(v         )          {
+  if (!isObj(v)) return false;
+  const inner = isObj(v.data) ? v.data : {};
+  const codes = [v.status, v.statusCode, inner.status, inner.statusCode];
+  return v.success === false || codes.some((c) => typeof c === 'number' && c >= 400);
+}
+
 const LONG_NOTICE =
   'HQ Lab: risposta troppo lunga, non è arrivata. Rifai la stessa lettura con meno elementi per pagina (es. limit 20) o un periodo più breve, e scorri le pagine.';
 const UNREADABLE_NOTICE =
@@ -359,7 +390,9 @@ const UNREADABLE_NOTICE =
 function errorOf(v         )             {
   if (!isObj(v)) return null;
   const inner = isObj(v.data) ? v.data : v;
-  const message = [inner.message, inner.error, v.message, v.error].find((x) => typeof x === 'string');
+  const message = [inner.message, inner.error, v.message, v.error]
+    .map((x) => (Array.isArray(x) ? x.filter((y) => typeof y === 'string').join('; ') : x))
+    .find((x) => typeof x === 'string' && x !== '');
   if (typeof message !== 'string') return null;
   const status = [v.status, inner.statusCode, inner.status].find((x) => typeof x === 'number');
   return {
@@ -389,12 +422,15 @@ export function reduceGhlResponse(
     } catch {
       return TOO_LONG.test(text) ? LONG_NOTICE : UNREADABLE_NOTICE;
     }
+    // un errore si legge come errore: una risposta vuota sembrerebbe «nessun incasso»
+    if (failed(value))
+      return JSON.stringify(errorOf(value) ?? { success: false, error: 'errore senza motivo' });
     const payload = payloadOf(value, keep);
-    if (!payload) {
-      const error = errorOf(value);
-      return error ? JSON.stringify(error) : UNREADABLE_NOTICE;
-    }
-    return JSON.stringify({ operationId, data: reduce(payload, keep, options.names) ?? {} });
+    const names = { keep: options.names, hide: null };
+    const data = payload ? reduce(payload, keep, hiding(names, payload, keep)) : undefined;
+    if (data !== undefined) return JSON.stringify({ operationId, data });
+    const error = errorOf(value);
+    return error ? JSON.stringify(error) : UNREADABLE_NOTICE;
   } catch {
     return UNREADABLE_NOTICE;
   }
