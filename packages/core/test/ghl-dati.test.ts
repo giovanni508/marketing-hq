@@ -284,6 +284,61 @@ describe('risposta ridotta', () => {
     });
   });
 
+  it('chi non chiede i nomi non li legge nemmeno nella causale, nell’oggetto e nei messaggi', () => {
+    const incassi = {
+      data: [
+        { _id: 'tx_1', contactName: 'Giulia Prova', amount: 89, entitySourceName: 'Mensile Giulia Prova' },
+        {
+          _id: 'tx_2',
+          contactName: 'Rosa Della Valle',
+          amount: 45,
+          entitySourceName: 'Lezione della rosa blu',
+        },
+      ],
+      totalCount: 2,
+    };
+    const righe = JSON.parse(reduced('list-transactions', incassi)).data.data;
+    expect(righe[0].entitySourceName).toBe('Mensile [nome] [nome]');
+    // si tolgono solo i nomi di quella riga, non le parole comuni del cognome
+    expect(righe[1].entitySourceName).toBe('Lezione della [nome] blu');
+    expect(reduced('list-transactions', incassi, true)).toContain('Mensile Giulia Prova');
+    const chat = {
+      conversations: [
+        {
+          id: 'cv_1',
+          fullName: 'Giulia Prova',
+          lastMessageBody: 'Sono Giulia, avete posto?',
+          tags: ['prova'],
+        },
+      ],
+      total: 1,
+    };
+    expect(JSON.parse(reduced('search-conversation', chat)).data.conversations[0]).toEqual({
+      id: 'cv_1',
+      lastMessageBody: 'Sono [nome], avete posto?',
+      tags: ['prova'],
+    });
+  });
+
+  it('un errore non sembra mai una risposta vuota', () => {
+    const errori = [
+      ['list-transactions', { success: false, status: 401, data: { message: 'Unauthorized' } }],
+      ['list-transactions', { statusCode: 422, message: ['startAt must be a date', 'limit is wrong'] }],
+      ['get-message', { success: false, status: 404, message: 'Message not found' }],
+      ['get-message', { message: 'Message not found', error: 'Not Found', statusCode: 404 }],
+      ['get-invoice', { success: false }],
+    ] as const;
+    for (const [op, risposta] of errori) {
+      const out = JSON.parse(reduceGhlResponse(op, JSON.stringify(risposta), { names: true }) as string);
+      expect(out, op).toMatchObject({ success: false, error: expect.stringMatching(/\w/) });
+    }
+    // nessun incasso, invece, resta una risposta buona
+    expect(JSON.parse(reduced('list-transactions', { data: [], totalCount: 0 })).data).toEqual({
+      data: [],
+      totalCount: 0,
+    });
+  });
+
   it('un messaggio lunghissimo, anche scritto per rallentare, si riduce subito', () => {
     // se l'hook scade, l'agente legge la risposta intera: il tempo deve crescere come il testo, non col suo quadrato
     const n = 200_000;
