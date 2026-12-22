@@ -33,18 +33,29 @@ export function toolDoing(tool: string): string {
 /**
  * Raccoglie lo stato di una run e lo pubblica al massimo ogni 2,5 s, solo se è cambiato qualcosa, più un messaggio
  * finale. Un errore di trasporto non tocca mai la run.
+ *
+ * Il testo arriva due volte: a pezzi mentre nasce e poi intero. I pezzi valgono finché non arriva il blocco intero, che
+ * li sostituisce; se Claude si interrompe e ricomincia si buttano, altrimenti la mezza consegna resterebbe davanti a
+ * quella buona.
  */
 export class LiveFeed {
   private readonly o: LiveFeedOptions;
   private phase: ModelPhase = 'draft';
   private attempt = 1;
   private state: RunLiveState = 'ragiona';
-  private full = '';
-  private chars = 0;
-  private streamed = false;
-  private tool: string | null = null;
-  /** Ultimo file visto: resta mostrato anche mentre il revisore rilegge. */
-  private artifact: RunLiveArtifact | null = null;
+  /** Blocchi di testo della fase arrivati interi, con la loro lunghezza. */
+  private done = { text: '', chars: 0 };
+  /** Com'era `done` all'inizio della risposta in corso: ci si torna se la risposta viene ritirata. */
+  private before = this.done;
+  /** Pezzi della risposta in corso non ancora arrivati interi. */
+  private partial = '';
+  /** L'esecutore manda i segnali: gli eventi della run, che possono arrivare in ritardo, qui non servono. */
+  private signals = false;
+  private tool = '';
+  /** Strumenti chiamati e non ancora tornati (più ricerche insieme). */
+  private readonly waiting = new Map<string, string>();
+  /** L'ultimo file delle fasi prima: resta mostrato anche mentre il revisore rilegge. */
+  private kept: RunLiveArtifact | null = null;
   private lastKey = '';
   private lastAt: number | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
@@ -55,51 +66,83 @@ export class LiveFeed {
   }
 
   startPhase(phase: ModelPhase, attempt: number): void {
-    this.remember();
+    const { full } = this;
+    if (full) this.kept = readLiveDelivery(full).artifact ?? this.kept;
     this.phase = phase;
     this.attempt = attempt;
+    this.done = { text: '', chars: 0 };
+    this.before = this.done;
+    this.partial = '';
+    this.waiting.clear();
     this.state = 'ragiona';
-    this.full = '';
-    this.chars = 0;
-    this.streamed = false;
-    this.tool = null;
     this.changed();
   }
 
   signal(s: ClaudeLiveSignal): void {
-    if (s.type === 'retry') this.state = 'attende';
-    else if (s.type === 'text_delta') {
-      this.streamed = true;
-      this.write(s.text);
-    } else if (s.block === 'thinking') this.state = 'ragiona';
-    else if (s.block === 'tool_use') {
-      this.state = 'usa_strumento';
-      this.tool = s.tool ?? '';
-    } else {
-      this.state = 'scrive';
-      this.tool = null;
-      if (this.full) this.full += '\n';
-    }
-    this.changed();
+    this.signals = true;
+    this.apply(s);
   }
 
-  /** Un blocco di testo intero: conta solo se i pezzi non sono già arrivati (esecutore senza testo parziale). */
+  // Dagli eventi della run: servono solo con un esecutore che non manda segnali.
   text(block: string): void {
-    if (this.streamed) return;
-    if (this.full) this.full += '\n';
-    this.write(block);
-    this.changed();
+    if (!this.signals) this.apply({ type: 'text', text: block });
   }
 
-  toolUse(name: string): void {
-    this.state = 'usa_strumento';
-    this.tool = name;
-    this.changed();
+  toolUse(tool: string, id: string): void {
+    if (!this.signals) this.apply({ type: 'tool_use', id, tool });
   }
 
-  toolResult(): void {
-    this.state = 'ragiona';
-    this.tool = null;
+  toolResult(id: string): void {
+    if (!this.signals) this.apply({ type: 'tool_result', id });
+  }
+
+  private apply(s: ClaudeLiveSignal): void {
+    switch (s.type) {
+      case 'message':
+        this.partial = '';
+        this.before = this.done;
+        this.waiting.clear();
+        this.state = 'ragiona';
+        break;
+      case 'retry':
+        this.partial = '';
+        if (s.retract) this.done = this.before;
+        this.state = 'attende';
+        break;
+      case 'block':
+        if (s.block === 'thinking') this.state = 'ragiona';
+        else if (s.block === 'tool_use') {
+          this.state = 'usa_strumento';
+          this.tool = s.tool ?? '';
+        } else {
+          this.state = 'scrive';
+          if (this.partial) this.partial += '\n';
+        }
+        break;
+      case 'text_delta':
+        this.state = 'scrive';
+        this.partial += s.text;
+        break;
+      case 'text': {
+        const { text, chars } = this.done;
+        this.state = 'scrive';
+        this.partial = '';
+        this.done = { text: text ? `${text}\n${s.text}` : s.text, chars: chars + s.text.length };
+        break;
+      }
+      case 'tool_use':
+        this.waiting.set(s.id, s.tool);
+        this.state = 'usa_strumento';
+        this.tool = s.tool;
+        break;
+      case 'tool_result': {
+        // torna a ragionare solo quando sono tornati tutti gli strumenti chiamati insieme
+        this.waiting.delete(s.id);
+        const still = [...this.waiting.values()].at(-1);
+        this.state = still === undefined ? 'ragiona' : 'usa_strumento';
+        this.tool = still ?? '';
+      }
+    }
     this.changed();
   }
 
@@ -111,21 +154,16 @@ export class LiveFeed {
     this.closed = true;
   }
 
-  private write(text: string): void {
-    this.state = 'scrive';
-    this.tool = null;
-    this.full += text;
-    this.chars += text.length;
-  }
-
-  private remember(): void {
-    if (this.full) this.artifact = readLiveDelivery(this.full).artifact ?? this.artifact;
+  private get full(): string {
+    const { text } = this.done;
+    return text && this.partial ? `${text}\n${this.partial}` : text + this.partial;
   }
 
   private changed(): void {
     if (this.closed || this.timer) return;
     const every = this.o.everyMs ?? RUN_LIVE_EVERY_MS;
-    const wait = this.lastAt === null ? 0 : this.lastAt + every - Date.now();
+    // mai più di un intervallo, anche se l'orologio del computer è stato spostato indietro
+    const wait = this.lastAt === null ? 0 : Math.min(every, this.lastAt + every - Date.now());
     if (wait <= 0) {
       this.send();
       return;
@@ -145,11 +183,11 @@ export class LiveFeed {
   private send(): void {
     try {
       const read = readLiveDelivery(this.full);
-      this.artifact = read.artifact ?? this.artifact;
-      let doing = read.doing;
-      if (this.state === 'usa_strumento') doing = toolDoing(this.tool ?? '');
+      let doing: string | null = null;
+      if (this.state === 'usa_strumento') doing = toolDoing(this.tool);
       else if (this.phase === 'critique') doing = 'sta rileggendo la bozza con la rubrica';
       else if (this.phase === 'light') doing = 'sta riassumendo i materiali';
+      else if (this.state === 'scrive') doing = read.doing;
       const body = {
         runId: this.o.runId,
         agentSlug: this.o.agentSlug,
@@ -159,8 +197,8 @@ export class LiveFeed {
         state: this.state,
         text: read.text,
         doing,
-        chars: this.chars,
-        artifact: this.artifact,
+        chars: this.done.chars + this.partial.length,
+        artifact: read.artifact ?? this.kept,
       };
       const key = JSON.stringify(body);
       if (key === this.lastKey) return;

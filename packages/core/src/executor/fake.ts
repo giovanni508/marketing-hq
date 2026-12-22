@@ -110,6 +110,7 @@ export class FakeExecutor implements ClaudeExecutor {
     if (this.options.delayMs) await pause(this.options.delayMs, signal);
     const step = this.options.eventDelayMs ?? 0;
     const onLive = step > 0 ? (request as ClaudeLiveRequest).onLive : undefined;
+    onLive?.({ type: 'message' });
     onLive?.({ type: 'block', block: 'thinking' });
     /** Il testo a pezzi, come `--include-partial-messages`. */
     const speak = async (text: string) => {
@@ -120,6 +121,7 @@ export class FakeExecutor implements ClaudeExecutor {
         onLive({ type: 'text_delta', text: text.slice(at, at + size) });
         await pause(step, signal);
       }
+      onLive({ type: 'text', text });
     };
     const reply = this.options.responder
       ? await this.options.responder(request, index)
@@ -167,14 +169,16 @@ export class FakeExecutor implements ClaudeExecutor {
         });
       }
       if (ev.type === 'tool_result' && denied.has(ev.toolUseId)) {
+        onLive?.({ type: 'tool_result', id: ev.toolUseId });
         yield { ...ev, isError: true, content: denied.get(ev.toolUseId) as string };
         continue;
       }
       if (step > 0) {
         if (ev.type === 'text') await speak(ev.text);
         else {
-          if (ev.type === 'tool_use') onLive?.({ type: 'block', block: 'tool_use', tool: ev.name });
+          if (ev.type === 'tool_use') onLive?.({ type: 'tool_use', id: ev.id, tool: ev.name });
           await pause(step, signal);
+          if (ev.type === 'tool_result') onLive?.({ type: 'tool_result', id: ev.toolUseId });
         }
       }
       yield ev;
@@ -182,6 +186,7 @@ export class FakeExecutor implements ClaudeExecutor {
         browserIds.add(ev.id);
         const why = denied.get(ev.id);
         const res = why === undefined ? browser.call(ev.name, ev.input) : { isError: true, content: why };
+        onLive?.({ type: 'tool_result', id: ev.id });
         yield { type: 'tool_result', toolUseId: ev.id, isError: res.isError, content: res.content };
         if (guard && why === undefined && !res.isError) {
           const c = called.get(ev.id) as { name: string; input: JsonValue };

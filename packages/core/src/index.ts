@@ -22,3 +22,4 @@ export * from './store/draft-files.ts';
 export type * from './store/extensions.ts';
 export * from './style/index.ts';
 export * from './telegram/index.ts';
+export * from './text.ts';

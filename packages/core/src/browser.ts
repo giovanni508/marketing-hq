@@ -20,3 +20,4 @@ export * from './runner/drive-records.ts';
 export * from './runner/live-delivery.ts';
 export * from './runner/station.ts';
 export * from './style/index.ts';
+export * from './text.ts';
