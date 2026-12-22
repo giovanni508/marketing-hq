@@ -194,7 +194,7 @@ describe('spie dei connettori', () => {
     expect(evaluateConnector(spec('google-drive'), { appAuth: 'not_configured' })).toMatchObject({
       light: 'grey',
       reason: 'missing',
-      detail: "Il Capo deve configurare Google Drive dell'agenzia in Impostazioni",
+      detail: "Il Capo deve configurare Google Drive dell'agenzia nella pagina Team",
       blocksRuns: true,
     });
   });

@@ -2,7 +2,8 @@
 
 import { Button, Select } from '@hq/ui';
 import { Lock, Stop, ThumbsUp, Trash } from '@phosphor-icons/react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { passFocus } from '@/components/pass-focus';
 import { useToast } from '@/components/toast';
 import { WorkOrb } from '@/components/work-orb';
 import { useDataSource } from '@/data/provider';
@@ -25,7 +26,10 @@ import {
  * al telefono la barra della selezione resta in basso, sopra la navigazione, come in Approvazioni.
  */
 
-/** Conferma in riga: la domanda e due pulsanti. `tone` primary per confermare qualcosa che non cancella. */
+/**
+ * Conferma in riga: la domanda e due pulsanti. `tone` primary per confermare qualcosa che non cancella. Prende il posto
+ * del pulsante premuto: il fuoco passa a «No», e alla fine torna a ciò che riprende quel posto.
+ */
 export function ConfirmDanger({
   text,
   yesLabel,
@@ -41,15 +45,34 @@ export function ConfirmDanger({
   onYes: () => void;
   onNo: () => void;
 }) {
+  const box = useRef<HTMLDivElement>(null);
+  const no = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const parent = box.current?.parentElement;
+    const at = parent && box.current ? [...parent.children].indexOf(box.current) : -1;
+    passFocus(() => no.current);
+    return () =>
+      passFocus(() => {
+        const back = parent?.children[at];
+        return back instanceof HTMLButtonElement ? back : back?.querySelector('button');
+      });
+  }, []);
   return (
-    <div role="alertdialog" aria-label={text} className="flex flex-wrap items-center gap-2">
+    <div ref={box} role="alertdialog" aria-label={text} className="flex flex-wrap items-center gap-2">
       <p className="min-w-0 flex-1 basis-56 text-sm text-text">{text}</p>
       <span className="flex gap-2">
         <Button variant={tone} size="sm" className="max-md:h-11" onClick={onYes} disabled={busy}>
           {busy ? <WorkOrb /> : null}
           {yesLabel}
         </Button>
-        <Button variant="ghost" size="sm" className="max-md:h-11" onClick={onNo} disabled={busy}>
+        <Button
+          ref={no}
+          variant="ghost"
+          size="sm"
+          className="max-md:h-11 max-md:min-w-11"
+          onClick={onNo}
+          disabled={busy}
+        >
           No
         </Button>
       </span>

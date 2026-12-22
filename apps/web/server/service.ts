@@ -804,8 +804,10 @@ export class BackendService {
   private lights(statuses: { connectorId: string; light: Light }[]): Record<string, Light> {
     const out: Record<string, Light> = {};
     for (const meta of CONNECTOR_META) {
-      if (meta.ownership === 'app' || meta.id === 'claude') out[meta.id] = 'green';
-      else out[meta.id] = statuses.find((s) => s.connectorId === meta.id)?.light ?? 'grey';
+      const told = statuses.find((s) => s.connectorId === meta.id)?.light;
+      // Claude: vale quello che dice il computer; senza notizie non si dà per rotto
+      if (meta.ownership === 'app') out[meta.id] = 'green';
+      else out[meta.id] = told ?? (meta.id === 'claude' ? 'green' : 'grey');
     }
     return out;
   }
@@ -2480,7 +2482,7 @@ export class BackendService {
       if (!dev)
         throw new DataError(
           'blocked',
-          'Nessun computer tuo è collegato a questo workspace: avvia `pnpm hq:computer` sul tuo computer e riprova.',
+          'Nessun computer tuo è collegato a questa agenzia: avvia HQ Lab sul tuo computer (pagina Collega Claude) e riprova.',
         );
       await this.store.jobs.enqueue({
         workspaceId: ws,

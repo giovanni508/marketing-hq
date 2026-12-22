@@ -152,7 +152,7 @@ function Loaded({
   }, [items.length, wide, live, tab]);
 
   const facts = [
-    `Lanciato da ${v.launcherName}${v.deviceName ? ` su ${v.deviceName}` : ''}`,
+    `${run.launchedBy ? `Lanciato da ${v.launcherName}` : 'Partito da solo'}${v.deviceName ? ` su ${v.deviceName}` : ''}`,
     run.durationMs ? `durato ${duration(run.durationMs)}` : null,
   ].filter(Boolean);
 

@@ -113,7 +113,11 @@ export function evaluateConnector(
   // OAuth dell'app (Google Drive)
   if (obs.appAuth !== undefined) {
     if (obs.appAuth === 'not_configured')
-      return result('grey', 'missing', "Il Capo deve configurare Google Drive dell'agenzia in Impostazioni");
+      return result(
+        'grey',
+        'missing',
+        "Il Capo deve configurare Google Drive dell'agenzia nella pagina Team",
+      );
     if (obs.appAuth === 'missing') return result('grey', 'missing', 'Google Drive non è collegato');
     if (obs.appAuth === 'needs_auth')
       return result('yellow', 'needs_auth', 'Accesso a Google scaduto: collega di nuovo Drive', { account });

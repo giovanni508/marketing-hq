@@ -48,7 +48,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                     : 'var(--color-text)',
             }}
           >
-            <span className="min-w-0 flex-1 self-center">{t.text}</span>
+            <span className="min-w-0 flex-1 self-center break-words">{t.text}</span>
             <button
               type="button"
               onClick={() => dismiss(t.id)}

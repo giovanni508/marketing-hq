@@ -20,7 +20,10 @@ export const DISCOVERY_SERVICE_NAME: Record<DiscoveryService, string> = {
   ghl: 'GoHighLevel',
   meta: 'Meta Ads',
 };
-const THING: Record<DiscoveryService, string> = { ghl: 'Location', meta: 'account pubblicitari' };
+const THING: Record<DiscoveryService, string> = {
+  ghl: 'le Location',
+  meta: 'gli account pubblicitari',
+};
 
 /** Cosa dire (e cosa fare) per ogni esito di un servizio. Testi pensati per la persona. */
 export function discoveryMessage(
@@ -33,8 +36,8 @@ export function discoveryMessage(
   switch (status) {
     case 'ok':
       return count > 0
-        ? `Ho trovato ${count === 1 ? '1 candidato' : `${count} candidati`} tra le ${THING[service]} a cui hai accesso.`
-        : `Non ho trovato nessuna corrispondenza tra le ${THING[service]} a cui hai accesso: puoi scrivere il codice a mano.`;
+        ? `Ho trovato ${count === 1 ? '1 candidato' : `${count} candidati`} tra ${THING[service]} a cui hai accesso.`
+        : `Non ho trovato nessuna corrispondenza tra ${THING[service]} a cui hai accesso: puoi scrivere il codice a mano.`;
     case 'not_connected':
       return `${name} non è collegato al tuo Claude: in claude.ai apri Impostazioni, Connettori, collega ${name} e riprova. Intanto puoi scrivere il codice a mano.`;
     case 'needs_auth':

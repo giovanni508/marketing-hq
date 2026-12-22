@@ -8,7 +8,7 @@ export interface GoogleOauthClient {
 
 /** Cosa si dice a chi non ha né il client dell'agenzia né quello di ripiego in `.env.local`. */
 export const DRIVE_CLIENT_MISSING_MESSAGE =
-  "Il Capo deve configurare Google Drive dell'agenzia in Impostazioni.";
+  "Il Capo deve configurare Google Drive dell'agenzia nella pagina Team.";
 
 /** Da dove viene il client usato: quello dell'agenzia (preferito) o il ripiego di `.env.local`. */
 export type DriveClientSource = 'agency' | 'env';

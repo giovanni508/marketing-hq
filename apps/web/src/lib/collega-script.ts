@@ -323,7 +323,7 @@ export function buildCollegaScript(input: CollegaScriptInput): string {
       if ($f[4] -eq 'collegato') {
         Write-Ok ('Google Drive di ' + $driveName + ' è già collegato.')
       } elseif ($f[3] -ne 'si') {
-        Write-Note ('Google Drive di ' + $driveName + ': il Capo non l''ha ancora configurato (Impostazioni in HQ Lab). Quando lo ha fatto: pnpm hq:computer drive login --agenzia ' + $driveSlug)
+        Write-Note ('Google Drive di ' + $driveName + ': il Capo non l''ha ancora configurato (pagina Team in HQ Lab). Quando lo ha fatto: pnpm hq:computer drive login --agenzia ' + $driveSlug)
       } else {
         $answer = Read-Host ('Collegare Google Drive per ' + $driveName + ' adesso? (S/N)')
         if ($answer -match '^\s*[sSyY]') {

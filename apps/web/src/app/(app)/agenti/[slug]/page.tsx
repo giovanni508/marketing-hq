@@ -286,7 +286,8 @@ function RunsPanel({ d }: { d: AgentDetail }) {
                       {r.client?.name ?? 'Tutta l’agenzia'}
                     </span>
                     <span className="block text-xs text-text-faint">
-                      {relTime(r.run.createdAt, now)}, chiesto da {r.launcherName}
+                      {relTime(r.run.createdAt, now)},{' '}
+                      {r.run.launchedBy ? `chiesto da ${r.launcherName}` : 'partito da solo'}
                       {r.run.durationMs ? `, durato ${duration(r.run.durationMs)}` : ''}
                     </span>
                   </span>

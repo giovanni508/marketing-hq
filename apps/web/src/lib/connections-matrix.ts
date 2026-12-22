@@ -121,7 +121,7 @@ export function buildConnectionsMatrix(input: MatrixInput): ConnectionsMatrix {
         if (client && m.role !== 'capo' && !input.assignedUserIds.includes(m.userId))
           return mk('not_assigned', `Non è assegnato a ${client.name}: chiedi al Capo di assegnarlo.`);
         if (devs.length === 0)
-          return mk('no_device', 'Non ha ancora collegato un computer a HQ (pnpm hq:computer).');
+          return mk('no_device', 'Non ha ancora collegato un computer: si fa dalla pagina Collega Claude.');
 
         // il computer più adatto: prima quelli con tutte le capacità, poi quelli accesi, poi il più recente
         const scored = devs

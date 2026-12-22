@@ -1,9 +1,15 @@
-const eurFmt = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' });
+const eurFmt = new Intl.NumberFormat('it-IT', {
+  style: 'currency',
+  currency: 'EUR',
+  useGrouping: 'always',
+});
 const eurFmt0 = new Intl.NumberFormat('it-IT', {
   style: 'currency',
   currency: 'EUR',
   maximumFractionDigits: 0,
+  useGrouping: 'always',
 });
+// `useGrouping`: in italiano le migliaia a quattro cifre uscirebbero senza punto («1234 €»)
 export const eur = (n: number) => (Math.abs(n) >= 100 ? eurFmt0 : eurFmt).format(n);
 export const num = (n: number, d = 0) =>
   new Intl.NumberFormat('it-IT', { maximumFractionDigits: d, minimumFractionDigits: d }).format(n);

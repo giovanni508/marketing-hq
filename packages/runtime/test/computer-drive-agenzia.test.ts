@@ -149,7 +149,7 @@ describe('drive login --agenzia', () => {
     const x = deps(U.giovanni, null);
     expect(await driveLogin(x.d, gio)).toBe(2);
     expect(x.connected).toEqual([]);
-    expect(x.out[0]).toBe("Il Capo deve configurare Google Drive dell'agenzia in Impostazioni.");
+    expect(x.out[0]).toBe("Il Capo deve configurare Google Drive dell'agenzia nella pagina Team.");
     expect(DRIVE_CLIENT_MISSING_MESSAGE).toBe(x.out[0]);
     noSecrets(x.out);
   });

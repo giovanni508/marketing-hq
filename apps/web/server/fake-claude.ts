@@ -418,7 +418,7 @@ function deliverBody(manifest: AgentManifest, info: RunInfo, now: Date): AgentRu
         level: spend.level,
         isPublication: false,
         title: `Creatività statiche: ${images} immagini (${varianti.length} varianti × ${formati.length} formati)`,
-        rationale: `Immagini per le tre varianti nei formati ${formati.join(' e ')} con ${est.service}/${est.model}. Stima ${est.eur.toFixed(2)} €${est.unverified ? ' (prezzi del listino da verificare)' : ''}: si approva dopo il pacchetto annunci e la spesa parte solo dopo la conferma del Capo.`,
+        rationale: `Immagini per le tre varianti nei formati ${formati.join(' e ')} con ${est.service}/${est.model}. Stima ${est.eur.toFixed(2).replace('.', ',')} €${est.unverified ? ' (prezzi del listino da verificare)' : ''}: si approva dopo il pacchetto annunci e la spesa parte solo dopo la conferma del Capo.`,
         estimatedImpact: null,
         estimatedCostEur: est.eur,
         payload,
