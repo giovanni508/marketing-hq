@@ -153,7 +153,20 @@ describe('piano editoriale dall’app', () => {
 });
 
 describe('via libera a un SMS (esecuzione vera)', () => {
-  const sms = (): Promise<Draft> =>
+  const payload = (testo: string, mcp = true) => ({
+    contactId: 'c_demo_118',
+    testo,
+    controlli: { consenso_sms: 'sì (GHL)', dnd: 'no', ultima_richiesta_90gg: 'nessuna' },
+    ...(mcp
+      ? {
+          mcp: {
+            operationId: 'send-a-new-message',
+            params: { body: { type: 'SMS', contactId: 'c_demo_118', message: testo } },
+          },
+        }
+      : {}),
+  });
+  const sms = (contenuto: Draft['payload'] = payload('Ciao Giulia')): Promise<Draft> =>
     rt.userStore(U.operatore).drafts.create({
       workspaceId: WS,
       runId: null,
@@ -166,15 +179,7 @@ describe('via libera a un SMS (esecuzione vera)', () => {
       rationale: '',
       estimatedImpact: null,
       estimatedCostEur: null,
-      payload: {
-        contactId: 'c_demo_118',
-        testo: 'Ciao Giulia',
-        controlli: { consenso_sms: 'sì (GHL)', dnd: 'no', ultima_richiesta_90gg: 'nessuna' },
-        mcp: {
-          operationId: 'send-a-new-message',
-          params: { body: { type: 'SMS', contactId: 'c_demo_118', message: 'Ciao Giulia' } },
-        },
-      },
+      payload: contenuto,
       originalPayload: null,
       diff: null,
       status: 'pending',
@@ -186,13 +191,16 @@ describe('via libera a un SMS (esecuzione vera)', () => {
       lockedBy: null,
       lockedUntil: null,
     });
+  const seen = async (id: string) =>
+    (await call<DraftView[]>(capo, 'listDrafts', WS)).find((v) => v.draft.id === id);
+  const execution = (id: string) => jobPayload(`payload ->> 'approvedDraftId' = $1`, [id]);
   // il servizio com'è in produzione: l'esecuzione va in coda invece di essere simulata
   const real = (userId: string) =>
     new BackendService(Object.create(rt, { simulated: { value: false } }) as Runtime, userId);
 
   it('il Capo vede la stima, conferma e il lavoro porta la sua conferma di spesa', async () => {
     const d = await sms();
-    const view = (await call<DraftView[]>(capo, 'listDrafts', WS)).find((v) => v.draft.id === d.id);
+    const view = await seen(d.id);
     expect(view?.messageCost?.segments).toBe(1);
     expect(view?.spend?.mode).toBe('confirm');
     expect(view?.spend?.reasons[0]).toContain('SMS');
@@ -202,12 +210,76 @@ describe('via libera a un SMS (esecuzione vera)', () => {
       'conflict',
     );
     expect(
-      await code(call(real(U.socio), 'decideDraft', WS, d.id, { action: 'approve', confirmCost: true })),
+      await code(
+        call(real(U.socio), 'decideDraft', WS, d.id, {
+          action: 'approve',
+          confirmCost: view?.messageCost,
+        }),
+      ),
     ).toBe('forbidden');
     expect((await rt.service.drafts.get(d.id))?.status).toBe('pending');
 
-    await call(real(U.giovanni), 'decideDraft', WS, d.id, { action: 'approve', confirmCost: true });
-    const payload = await jobPayload(`payload ->> 'approvedDraftId' = $1`, [d.id]);
-    expect(payload?.spendConfirmedBy).toBe(U.giovanni);
+    await call(real(U.giovanni), 'decideDraft', WS, d.id, {
+      action: 'approve',
+      confirmCost: view?.messageCost,
+    });
+    expect((await execution(d.id))?.spendConfirmedBy).toBe(U.giovanni);
+  }, 30_000);
+
+  it('se intanto la bozza è cambiata e costa di più, la conferma di prima non vale', async () => {
+    const lungo = payload(`Ciao Giulia, ${'grazie di essere venuta. '.repeat(9)}`);
+    const d = await sms(lungo);
+    const cost = (await seen(d.id))?.messageCost;
+    expect(cost?.segments).toBe(2);
+    const stale = { segments: 1, eur: cost?.eur == null ? null : cost.eur / 2 };
+    const e = (await call(real(U.giovanni), 'decideDraft', WS, d.id, {
+      action: 'approve',
+      confirmCost: stale,
+    }).catch((x) => x)) as DataError;
+    expect(e.code).toBe('conflict');
+    expect(e.message).toContain('2 segmenti');
+    // un «sì» senza dire a quale costo non basta più
+    expect(
+      await code(call(real(U.giovanni), 'decideDraft', WS, d.id, { action: 'approve', confirmCost: true })),
+    ).toBe('invalid');
+    expect((await rt.service.drafts.get(d.id))?.status).toBe('pending');
+    expect(await execution(d.id)).toBeUndefined();
+  }, 30_000);
+
+  it('«modifica e approva» conta il testo nuovo: se costa di più si salva, si vede il costo e poi si approva', async () => {
+    const d = await sms();
+    const before = (await seen(d.id))?.messageCost;
+    const nuovo = payload(`Ciao Giulia, ${'grazie di essere venuta. '.repeat(9)}`);
+    const e = (await call(real(U.giovanni), 'decideDraft', WS, d.id, {
+      action: 'edit',
+      payload: nuovo,
+      confirmCost: before,
+    }).catch((x) => x)) as DataError;
+    expect(e.code).toBe('conflict');
+    expect(e.message).toMatch(/2 segmenti.*Salva la modifica/);
+    expect((await rt.service.drafts.get(d.id))?.payload).toEqual(d.payload);
+
+    await call(capo, 'updateDraftPayload', WS, d.id, nuovo);
+    const after = (await seen(d.id))?.messageCost;
+    expect(after?.segments).toBe(2);
+    await call(real(U.giovanni), 'decideDraft', WS, d.id, { action: 'approve', confirmCost: after });
+    expect((await execution(d.id))?.spendConfirmedBy).toBe(U.giovanni);
+  }, 30_000);
+
+  it('una modifica che aggiunge l’invio a una bozza manuale non resta approvata senza partire', async () => {
+    const d = await sms(payload('Ciao Giulia', false));
+    expect((await seen(d.id))?.messageCost).toBeNull();
+    const conInvio = payload('Ciao Giulia');
+    expect(
+      await code(call(real(U.giovanni), 'decideDraft', WS, d.id, { action: 'edit', payload: conInvio })),
+    ).toBe('conflict');
+    // il costo lo ha già confermato chi sa quanto costa un segmento: la bozza parte
+    const unit = (await seen((await sms()).id))?.messageCost;
+    await call(real(U.giovanni), 'decideDraft', WS, d.id, {
+      action: 'edit',
+      payload: conInvio,
+      confirmCost: unit,
+    });
+    expect((await execution(d.id))?.spendConfirmedBy).toBe(U.giovanni);
   }, 30_000);
 });

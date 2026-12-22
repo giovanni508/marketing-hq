@@ -72,10 +72,16 @@ const SettingsPatch = z
   // niente default: una patch contiene solo i campi che cambia
   .partial();
 
+/** Il costo che la persona ha visto e conferma: non un semplice «sì», così si confronta con quello di adesso. */
+const SeenMessageCost = z.object({
+  segments: z.number().int().min(1).max(10_000),
+  eur: z.number().min(0).nullable(),
+  unverified: z.boolean().optional(),
+});
 const DraftDecision = z.discriminatedUnion('action', [
-  z.object({ action: z.literal('approve'), confirmCost: z.boolean().optional() }),
+  z.object({ action: z.literal('approve'), confirmCost: SeenMessageCost.optional() }),
   z.object({ action: z.literal('reject'), reason: Text(4000) }),
-  z.object({ action: z.literal('edit'), payload: JsonValue, confirmCost: z.boolean().optional() }),
+  z.object({ action: z.literal('edit'), payload: JsonValue, confirmCost: SeenMessageCost.optional() }),
 ]);
 
 /** Contenuto di una bozza salvata a mano: un valore JSON, con un tetto alla dimensione. */

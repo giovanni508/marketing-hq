@@ -113,7 +113,7 @@ import {
 } from './prompt.ts';
 import { effectiveQualityRules, FORMAT_CRITERION, type QualityResult, runQualityCycle } from './quality.ts';
 import { renderSkillsSection, type SkillSource } from './skills.ts';
-import { smsSendOf } from './sms.ts';
+import { smsSendsOf } from './sms.ts';
 import { checkDraftSemantics, type SpendPricer } from './spend-check.ts';
 import { inspectToolResult, type ToolResultVerdict } from './tool-result.ts';
 import { assessBrowserPlan, assessWrite, connectorIsIdempotent } from './write-outcome.ts';
@@ -593,7 +593,7 @@ export class Runner {
     }
     // SMS: si pagano a messaggio. Stima dal listino ("da verificare") e gate di spesa: con tetto 0 € serve la
     // conferma del Capo, prima della presa in carico (nessun tentativo consumato).
-    const sms = approved && expected ? smsSendOf(expected) : null;
+    const sms = approved ? smsSendsOf(expectedCalls) : null;
     let smsSpend: { segments: number; eur: number | null; confirmedBy: Id | null } | null = null;
     if (sms) {
       const est = this.d.messageCost?.({ service: 'ghl', segments: sms.segments }) ?? {

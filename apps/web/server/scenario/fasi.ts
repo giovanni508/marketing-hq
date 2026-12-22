@@ -431,7 +431,18 @@ async function p6(a: Ambiente): Promise<void> {
       a.atteso('P6', `bozza ${azione}`, false, 'assente (fase P4)');
       continue;
     }
-    const fine = await esegui(d, azione === 'richiesta-recensione' ? { confirmCost: true } : {});
+    // il costo dell'SMS si conferma come nell'app: quello mostrato nella scheda della bozza
+    const vista = (await a.chiama<DraftView[]>(a.capo, 'listDrafts', WS)).find((v) => v.draft.id === d.id);
+    if (azione === 'richiesta-recensione')
+      a.atteso(
+        'P6',
+        'il-capo-vede-il-costo-sms',
+        (vista?.messageCost?.segments ?? 0) > 0 &&
+          (await codice(a.chiama(a.capoEsegue, 'decideDraft', WS, d.id, { action: 'approve' }))) ===
+            'conflict',
+        JSON.stringify(vista?.messageCost ?? null),
+      );
+    const fine = await esegui(d, vista?.messageCost ? { confirmCost: vista.messageCost } : {});
     const mcp = obj(d.payload).mcp;
     const attese = (Array.isArray(mcp) ? mcp : [mcp]).map((c) => obj(c).operationId);
     const fatte = scritte(d).map((s) => obj(s.input).operationId);

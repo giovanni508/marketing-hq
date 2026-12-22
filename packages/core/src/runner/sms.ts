@@ -51,3 +51,14 @@ export function smsSendOf(call: Pick<ExpectedWriteCall, 'input'>): { segments: n
   if (!isObj(body) || typeof body.type !== 'string' || body.type.toUpperCase() !== 'SMS') return null;
   return { segments: smsSegments(typeof body.message === 'string' ? body.message : '') };
 }
+
+/**
+ * Tutti gli SMS di una bozza, che può portare più chiamate: è il conto che vede chi approva e quello che passa dal gate
+ * di spesa. Null se nessuna chiamata invia SMS.
+ */
+export function smsSendsOf(calls: ReadonlyArray<Pick<ExpectedWriteCall, 'input'>>): {
+  segments: number;
+} | null {
+  const segments = calls.reduce((n, c) => n + (smsSendOf(c)?.segments ?? 0), 0);
+  return segments > 0 ? { segments } : null;
+}

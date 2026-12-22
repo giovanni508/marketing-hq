@@ -606,8 +606,8 @@ function Detail({
     setBusy(kind);
     setErr(null);
     try {
-      // SMS: il costo stimato è nel riquadro «Regola di spesa»; approvando lo si conferma
-      const confirmCost = v.messageCost ? true : undefined;
+      // SMS: il costo stimato è nel riquadro «Regola di spesa»; approvando si conferma quello, e solo quello
+      const confirmCost = v.messageCost ?? undefined;
       if (kind === 'approve') await ds.decideDraft(workspaceId, d.id, { action: 'approve', confirmCost });
       else if (kind === 'reject') await ds.decideDraft(workspaceId, d.id, { action: 'reject', reason });
       else {
