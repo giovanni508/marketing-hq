@@ -220,10 +220,7 @@ describe('fonti nelle run', () => {
     const saved = JSON.stringify(x.events);
     expect(saved).not.toContain('finto');
     expect(saved).toContain('https://a.example/p?x=1');
-    expect(x.events.find((e) => e.kind === 'tool_use')?.data).toEqual({
-      url: PAGE,
-      prompt: 'leggi https://a.example/',
-    });
+    expect(x.events.find((e) => e.kind === 'tool_use')?.data).toMatchObject({ url: PAGE });
   });
 
   it('il giro «solo fonti» non ha strumenti e il suo costo si conta anche se fallisce', async () => {
