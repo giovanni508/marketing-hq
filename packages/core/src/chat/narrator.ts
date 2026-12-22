@@ -274,29 +274,9 @@ export class ChatNarrator {
     // passaggio di consegne: la run nasce dall'approvazione di una bozza di un altro agente, o è il passo di un piano
     if (run.jobId) {
       const job = await this.d.store.jobs.get(run.jobId).catch(() => null);
-      if (job) await this.planHandoff(e.workspaceId, run, job);
-      const fromDraftId = typeof job?.payload.draftId === 'string' ? job.payload.draftId : null;
-      if (job?.source === 'after_approval' && fromDraftId) {
-        const prev = await this.d.store.drafts.get(fromDraftId).catch(() => null);
-        if (prev && prev.workspaceId === e.workspaceId && prev.clientId === run.clientId)
-          await this.once(`run:${run.id}:handoff`, (dedupeKey) =>
-            this.d.chat.postAgent({
-              workspaceId: e.workspaceId,
-              clientId: run.clientId,
-              agentSlug: prev.agentSlug,
-              kind: 'handoff',
-              text: agentPhrase(toneOf(prev.agentSlug), 'handoff', {
-                next: `@${hero(run.agentSlug)}`,
-                task: this.taskName(run.agentSlug, run.automationId),
-              }),
-              mentions: [run.agentSlug],
-              runId: run.id,
-              // la bozza da cui nasce il passaggio: il DB verifica che sia dell'agente che scrive
-              draftId: prev.id,
-              dedupeKey,
-            }),
-          );
-      }
+      // un passaggio che non si riesce a scrivere non toglie il messaggio di chi parte
+      if (job)
+        await this.handoff(e.workspaceId, run, job).catch((error: unknown) => this.d.onError?.(error, e));
     }
     const approvedDraftId = typeof run.input.approvedDraftId === 'string' ? run.input.approvedDraftId : null;
     return this.once(`run:${run.id}:started`, async (dedupeKey) =>
@@ -312,6 +292,32 @@ export class ChatNarrator {
               client: await this.forClient(run.clientId),
             }),
         runId: run.id,
+        dedupeKey,
+      }),
+    );
+  }
+
+  /** Chi viene prima passa la palla a chi parte: passo di un piano, oppure catena nata dall'ok a una bozza. */
+  private async handoff(workspaceId: Id, run: Run, job: Job): Promise<void> {
+    await this.planHandoff(workspaceId, run, job);
+    const fromDraftId = typeof job.payload.draftId === 'string' ? job.payload.draftId : null;
+    if (job.source !== 'after_approval' || !fromDraftId) return;
+    const prev = await this.d.store.drafts.get(fromDraftId).catch(() => null);
+    if (!prev || prev.workspaceId !== workspaceId || prev.clientId !== run.clientId) return;
+    await this.once(`run:${run.id}:handoff`, (dedupeKey) =>
+      this.d.chat.postAgent({
+        workspaceId,
+        clientId: run.clientId,
+        agentSlug: prev.agentSlug,
+        kind: 'handoff',
+        text: agentPhrase(toneOf(prev.agentSlug), 'handoff', {
+          next: `@${hero(run.agentSlug)}`,
+          task: this.taskName(run.agentSlug, run.automationId),
+        }),
+        mentions: [run.agentSlug],
+        runId: run.id,
+        // la bozza da cui nasce il passaggio: il DB verifica che sia dell'agente che scrive
+        draftId: prev.id,
         dedupeKey,
       }),
     );

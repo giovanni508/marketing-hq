@@ -36,12 +36,14 @@ describe('stream-json con il testo parziale', () => {
   it('dà i segnali dal vivo senza ragionamento, input degli strumenti né sotto-agenti', () => {
     const { live } = parse(lines);
     expect(live).toEqual([
+      { type: 'message' },
       { type: 'retry' },
       { type: 'block', block: 'thinking' },
       { type: 'block', block: 'tool_use', tool: 'Read' },
       { type: 'block', block: 'text' },
       { type: 'text_delta', text: 'Preparo la ' },
       { type: 'text_delta', text: 'landing.' },
+      { type: 'text', text: 'Preparo la landing.' },
     ]);
     expect(JSON.stringify(live)).not.toContain('riservato');
   });
@@ -137,6 +139,7 @@ describe('consegna che arriva a pezzi', () => {
     const head = 'Ok\n```json hq-output\n{"report":{"title":"Analisi","format":"md","content":"';
     expect(readLiveDelivery(`${head}riga 1\\nriga`)).toEqual({
       text: 'Ok',
+      open: false,
       doing: 'sta scrivendo il report «Analisi»',
       artifact: { kind: 'testo', name: 'Analisi.md', content: 'riga 1\nriga', complete: false },
     });
@@ -181,16 +184,17 @@ describe('LiveFeed', () => {
     vi.advanceTimersByTime(1);
     expect(sent).toHaveLength(2);
     expect(sent[1]).toMatchObject({ state: 'scrive', text: 'Scrivo la bozza.', chars: 16 });
-    // il blocco intero che arriva dopo i pezzi non si conta due volte
+    // il blocco intero che arriva dopo i pezzi non si conta due volte (né come segnale né come evento della run)
+    feed.signal({ type: 'text', text: 'Scrivo la bozza.' });
     feed.text('Scrivo la bozza.');
     vi.advanceTimersByTime(10_000);
     expect(sent).toHaveLength(2);
     feed.signal({ type: 'retry' });
     expect(sent[2]?.state).toBe('attende');
-    feed.toolUse('mcp__ghl__list_reviews');
+    feed.signal({ type: 'tool_use', id: 't1', tool: 'mcp__ghl__list_reviews' });
     feed.close();
     expect(sent[3]).toMatchObject({ state: 'usa_strumento', doing: 'sta consultando un collegamento' });
-    feed.toolResult();
+    feed.signal({ type: 'tool_result', id: 't1' });
     vi.advanceTimersByTime(10_000);
     expect(sent).toHaveLength(4);
     for (const s of sent) expect(() => RunLive.parse(s)).not.toThrow();

@@ -1,4 +1,4 @@
-import { ChatNarrator, ChatService, makeEvent, WORKSPACE_IDS } from '@hq/core';
+import { ChatNarrator, ChatReplier, ChatService, FakeExecutor, makeEvent, WORKSPACE_IDS } from '@hq/core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PgGateway } from '../src/pglite.ts';
 import { createPlanRunRepository, type PlanStepInput } from '../src/store/plan-runs.ts';
@@ -404,5 +404,151 @@ describe('il passo che parte riceve la palla (decisione 504)', () => {
     });
     expect(heard).toContain('handoff');
     await repo(U.giovanni).stop(plan);
+  });
+
+  /** Il passo parte davvero: job preso, run creata, evento `run.started` letto dal narratore. */
+  async function starts(narrator: ChatNarrator, jobId: string): Promise<string> {
+    await claim(jobId);
+    const [run] = await asUser<{ id: string; agent_slug: string; automation_id: string }>(
+      U.giovanni,
+      `insert into public.runs (workspace_id, agent_slug, client_id, automation_id, job_id, status, launched_by, device_id)
+       select workspace_id, agent_slug, client_id, automation_id, id, 'running', $2, $3 from public.job_queue where id = $1
+       returning id, agent_slug, automation_id`,
+      [jobId, U.giovanni, DEVICE.pcUfficio],
+    );
+    await asUser(U.giovanni, `select public.start_job($1, $2, $3)`, [jobId, DEVICE.pcUfficio, run!.id]);
+    await narrator.handle(
+      makeEvent(
+        'run.started',
+        WS,
+        { type: 'system' },
+        {
+          runId: run!.id,
+          agentSlug: run!.agent_slug,
+          clientId: CLIENT,
+          automationId: run!.automation_id,
+          deviceId: DEVICE.pcUfficio,
+        },
+      ),
+    );
+    return run!.id;
+  }
+  async function ends(jobId: string, runId: string, summary = 'fatto'): Promise<void> {
+    await asUser(
+      U.giovanni,
+      `update public.runs set status = 'succeeded', output = $2::jsonb where id = $1`,
+      [runId, JSON.stringify({ summary })],
+    );
+    await asUser(U.giovanni, `select public.complete_job($1, $2, '{}'::jsonb)`, [jobId, DEVICE.pcUfficio]);
+  }
+  const jobOf = async (plan: string, i: number) => (await stepRows(plan))[i]!.job_id!;
+  const handoffs = (runIds: string[]) =>
+    admin<{ author_agent_slug: string; run_id: string; mentions: Array<{ agentSlug: string }> }>(
+      `select author_agent_slug, run_id, mentions from public.chat_messages
+       where kind = 'handoff' and run_id = any($1::uuid[]) order by created_at`,
+      [runIds],
+    ).then((rows) => rows.map((r) => [r.author_agent_slug, r.mentions[0]?.agentSlug]));
+
+  it('passo saltato, piano fermato e ripreso: la palla passa a chi lavora davvero, senza ripetersi', async () => {
+    const id = await approvedPlan('Passaggio con stop');
+    const plan = await repo(U.giovanni).start(id, steps(), DEVICE.pcUfficio);
+    const narrator = new ChatNarrator({
+      chat: new ChatService({ store: w.capo, bus: w.bus }),
+      store: w.capo,
+    });
+    const job1 = await jobOf(plan, 0);
+    const run1 = await starts(narrator, job1);
+    await ends(job1, run1);
+    // il passo 2 parte (Teo passa a Kai), poi il piano si ferma e riprende dallo stesso passo
+    const first2 = await starts(narrator, await jobOf(plan, 1));
+    expect(await handoffs([run1])).toEqual([['bruce-wayne', 'tony-stark']]);
+    await repo(U.giovanni).stop(plan);
+    await admin(`update public.runs set status = 'cancelled' where id = $1`, [first2]);
+    expect(await repo(U.giovanni).start(id, steps(), DEVICE.pcUfficio, 1)).toBe(plan);
+    const job2 = await jobOf(plan, 1);
+    const run2 = await starts(narrator, job2);
+    expect(run2).not.toBe(first2);
+    expect(await handoffs([run1, first2])).toEqual([['bruce-wayne', 'tony-stark']]);
+    await ends(job2, run2);
+    // il passo 3 è saltato: dopo Kai tocca a Stephen, non all'agente saltato
+    const job4 = await jobOf(plan, 3);
+    const run4 = await starts(narrator, job4);
+    expect(await handoffs([run2])).toEqual([['tony-stark', 'stephen-strange']]);
+    await ends(job4, run4);
+    expect(await handoffs([run4])).toEqual([]);
+    expect((await planRow(plan)).status).toBe('succeeded');
+  });
+
+  it('se il passaggio non si può scrivere la partenza si racconta lo stesso', async () => {
+    const id = await approvedPlan('Passaggio rifiutato');
+    const plan = await repo(U.giovanni).start(id, steps(), DEVICE.pcUfficio);
+    const chat = new ChatService({ store: w.capo, bus: w.bus });
+    const errors: string[] = [];
+    const narrator = new ChatNarrator({
+      store: w.capo,
+      chat: {
+        postSystem: (m) => chat.postSystem(m),
+        postAgent: (m) =>
+          m.kind === 'handoff'
+            ? Promise.reject(new Error('un agente scrive solo sulle proprie run'))
+            : chat.postAgent(m),
+      },
+      onError: (e) => void errors.push((e as Error).message),
+    });
+    const job1 = await jobOf(plan, 0);
+    await ends(job1, await starts(narrator, job1));
+    const run2 = await starts(narrator, await jobOf(plan, 1));
+    const told = await admin<{ kind: string }>(`select kind from public.chat_messages where run_id = $1`, [
+      run2,
+    ]);
+    expect(told.map((m) => m.kind)).toEqual(['status']);
+    expect(errors).toEqual(['un agente scrive solo sulle proprie run']);
+    await repo(U.giovanni).stop(plan);
+  });
+
+  it('una risposta sola per passaggio, dentro i tetti, e senza promettere un lancio già avvenuto', async () => {
+    await w.capo.clients.setAgentEnabled(CLIENT, 'tony-stark', true);
+    const id = await approvedPlan('Passaggio con risposta');
+    const plan = await repo(U.giovanni).start(id, steps(), DEVICE.pcUfficio);
+    const chat = new ChatService({ store: w.capo, bus: w.bus });
+    const executor = new FakeExecutor(() => ({
+      text: JSON.stringify({ kind: 'status', text: 'Ricevuto, comincio adesso dagli angoli nuovi.' }),
+    }));
+    const replier = new ChatReplier({ chat, store: w.capo, executor, agents: w.registry, bus: w.bus });
+    const off = replier.attach();
+    const narrator = new ChatNarrator({ chat, store: w.capo });
+    const job1 = await jobOf(plan, 0);
+    const run1 = await starts(narrator, job1);
+    await ends(job1, run1);
+    await starts(narrator, await jobOf(plan, 1));
+    await replier.idle();
+    const answers = () =>
+      admin<{ author_agent_slug: string }>(
+        `select a.author_agent_slug from public.chat_messages a join public.chat_messages q on q.id = a.reply_to
+         where q.run_id = $1 and q.kind = 'handoff'`,
+        [run1],
+      );
+    expect(await answers()).toEqual([{ author_agent_slug: 'tony-stark' }]);
+    expect(executor.calls).toHaveLength(1);
+    expect(executor.calls[0]?.systemPrompt).toContain('Il tuo lavoro è appena partito');
+    // tetto orario raggiunto: la palla passa lo stesso, ma nessuna chiamata a Claude in più
+    await admin(`update public.workspace_settings set chat_replies_per_hour = 1 where workspace_id = $1`, [
+      WS,
+    ]);
+    await repo(U.giovanni).stop(plan);
+    const other = await approvedPlan('Passaggio oltre il tetto');
+    const plan2 = await repo(U.giovanni).start(other, steps(), DEVICE.pcUfficio);
+    const jobA = await jobOf(plan2, 0);
+    const runA = await starts(narrator, jobA);
+    await ends(jobA, runA);
+    await starts(narrator, await jobOf(plan2, 1));
+    await replier.idle();
+    off();
+    expect(await handoffs([runA])).toEqual([['bruce-wayne', 'tony-stark']]);
+    expect(executor.calls).toHaveLength(1);
+    await admin(`update public.workspace_settings set chat_replies_per_hour = 20 where workspace_id = $1`, [
+      WS,
+    ]);
+    await repo(U.giovanni).stop(plan2);
   });
 });

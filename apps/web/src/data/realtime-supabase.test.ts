@@ -215,6 +215,55 @@ describe('Supabase Realtime nel browser', () => {
     rt.close();
   });
 
+  it('un canale che non si lascia aprire non spegne l’ascolto: si riprova', async () => {
+    vi.useFakeTimers();
+    try {
+      const f = fakeClient();
+      const channel = f.client.channel;
+      let broken = true;
+      f.client.channel = (name, options) => {
+        if (broken) throw new Error('cannot add callbacks after subscribe()');
+        return channel(name, options);
+      };
+      const rt = new SupabaseRealtime({
+        supabase,
+        fetchImpl: tokenFetch(['t']),
+        createClient: () => f.client,
+      });
+      rt.watchTopic(WS, 'runs', () => {});
+      await vi.advanceTimersByTimeAsync(10);
+      expect(f.channels).toHaveLength(0);
+      broken = false;
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(f.channels).toHaveLength(1);
+      rt.close();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('una scadenza illeggibile non fa chiedere il token di continuo', async () => {
+    vi.useFakeTimers();
+    try {
+      const f = fakeClient();
+      let asked = 0;
+      const rt = new SupabaseRealtime({
+        supabase,
+        fetchImpl: (async () => {
+          asked += 1;
+          return new Response(JSON.stringify({ result: { accessToken: 't' } }));
+        }) as typeof fetch,
+        createClient: () => f.client,
+      });
+      rt.watchBroadcast(WS, () => {});
+      await vi.advanceTimersByTimeAsync(10 * 60_000);
+      expect(asked).toBeLessThan(15);
+      rt.close();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('chi annulla l’ascolto prima che il client sia pronto non apre il canale', async () => {
     const f = fakeClient();
     const rt = new SupabaseRealtime({ supabase, fetchImpl: tokenFetch(['t']), createClient: () => f.client });

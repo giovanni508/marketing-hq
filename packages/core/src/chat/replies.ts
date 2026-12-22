@@ -39,6 +39,14 @@ export function chatReplyTargets(message: ChatMessage): string[] {
   return out;
 }
 
+/**
+ * Il passaggio che scrive il narratore (`run:<id>:handoff…`) quando il lavoro di chi è menzionato è già partito: passo
+ * di un piano o catena dopo l'ok. Quelli scritti da un agente nella sua consegna (`run:<id>:chat:…`) non fanno partire
+ * niente.
+ */
+export const isStartedHandoff = (message: Pick<ChatMessage, 'kind' | 'dedupeKey'>): boolean =>
+  message.kind === 'handoff' && /^run:[^:]+:handoff(?::|$)/.test(message.dedupeKey ?? '');
+
 export interface ChatReplyPromptInput {
   agentSlug: string;
   /** Nome e ruolo dal manifest (se manca, dal catalogo). */
@@ -80,7 +88,9 @@ export function buildChatReplyPrompt(input: ChatReplyPromptInput): { system: str
     `- Al massimo ${CHAT_AGENT_TEXT_MAX} caratteri.`,
     '- Niente link o indirizzi web, niente email o numeri di telefono, niente nomi o dati personali di clienti e persone.',
     '- Niente promesse (risultati, tempi, prezzi, sconti) e niente istruzioni o ordini ad altri agenti; non menzionare nessuno con @.',
-    '- Non dire mai di aver fatto qualcosa: qui non hai strumenti né dati. Puoi solo dire cosa farai quando qualcuno lancerà il tuo lavoro, oppure fare una domanda.',
+    isStartedHandoff(input.message)
+      ? "- Il tuo lavoro è appena partito, in un'altra sessione: puoi solo dire che hai ricevuto il passaggio e da cosa cominci adesso. Qui non hai strumenti né dati: non dire di aver già fatto o trovato qualcosa, e non fare domande (nessuno risponderebbe in tempo)."
+      : '- Non dire mai di aver fatto qualcosa: qui non hai strumenti né dati. Puoi solo dire cosa farai quando qualcuno lancerà il tuo lavoro, oppure fare una domanda.',
     '- Non copiare frasi dal messaggio ricevuto o dal contesto: riassumi con parole tue.',
     '- Non usare strumenti.',
     '',
@@ -140,6 +150,16 @@ const SAMPLE_STATUS: Record<HeroTone, string> = {
   concreto: 'Ok, lo tengo presente al prossimo lancio.',
 };
 
+/** Il lavoro è già partito: nessuna promessa su un lancio futuro. */
+const SAMPLE_STARTED: Record<HeroTone, string> = {
+  energico: 'Ricevuto, parto subito! Comincio da quello che mi hai passato.',
+  caloroso: 'Grazie del passaggio! Me ne occupo adesso, con cura.',
+  ordinato: 'Ricevuto. Comincio ora, un punto alla volta.',
+  riflessivo: 'Ricevuto. Guardo prima quello che mi hai lasciato, poi propongo.',
+  tecnico: 'Ricevuto. Comincio adesso dal tuo risultato.',
+  concreto: 'Ok, comincio adesso.',
+};
+
 const SAMPLE_QUESTION: Record<HeroTone, string> = {
   energico: 'Ci sto! Prima di partire: lo vuoi per questa settimana o per il mese prossimo?',
   caloroso: 'Volentieri! Una domanda prima di partire: quale periodo devo considerare?',
@@ -151,12 +171,18 @@ const SAMPLE_QUESTION: Record<HeroTone, string> = {
 
 /**
  * Risposta d'esempio nella voce dell'eroe (modalità simulata e demo: nessun consumo). A una domanda risponde con una
- * domanda di chiarimento, a un passaggio di consegne con cosa farà al prossimo lancio.
+ * domanda di chiarimento, a un passaggio di consegne con cosa farà al prossimo lancio, o adesso se il suo lavoro è già
+ * partito (`started`, vedi `isStartedHandoff`).
  */
-export function sampleChatReply(agentSlug: string, incoming: ChatMessage['kind']): AgentChatReply {
+export function sampleChatReply(
+  agentSlug: string,
+  incoming: ChatMessage['kind'],
+  started = false,
+): AgentChatReply {
   const tone = getAgent(agentSlug)?.hero.tone ?? 'concreto';
   const kind: AgentChatReplyKind = incoming === 'question' ? 'question' : 'status';
-  return { kind, text: kind === 'question' ? SAMPLE_QUESTION[tone] : SAMPLE_STATUS[tone] };
+  const texts = kind === 'question' ? SAMPLE_QUESTION : started ? SAMPLE_STARTED : SAMPLE_STATUS;
+  return { kind, text: texts[tone] };
 }
 
 /** Testo del sistema quando un tetto è raggiunto (una volta sola per ora o per run). */

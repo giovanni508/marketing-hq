@@ -294,7 +294,11 @@ export class BackendDataSource implements DataSource {
     set.add(listener);
     if (rt) this.watchWorkspace(ws);
     else this.ensureStream();
+    let done = false;
     return () => {
+      // chiudere due volte non deve togliere il canale a un'altra schermata
+      if (done) return;
+      done = true;
       set.delete(listener);
       if (set.size === 0) {
         this.topicListeners.delete(key);
@@ -394,6 +398,7 @@ export class BackendDataSource implements DataSource {
     if (queued) ready = true;
     else void history();
     return () => {
+      if (closed) return;
       closed = true;
       set.delete(listener);
       if (set.size === 0) this.runListeners.delete(runId);

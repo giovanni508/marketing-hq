@@ -33,7 +33,7 @@ import {
 import { DEFAULT_TIME_ZONE, zonedDay } from '../defaults/time.ts';
 import { CLAUDE_REFUSAL_TEXT, type ClaudeLiveRequest } from '../executor/live.ts';
 import { ActionGate } from '../gate/gate.ts';
-import { browserEventData, isBrowserTool, renderBrowserNote } from '../guard/browser-rules.ts';
+import { isBrowserTool, renderBrowserNote } from '../guard/browser-rules.ts';
 import {
   type DropboxReadRule,
   isDropboxToolName,
@@ -83,6 +83,7 @@ import {
 import { draftFilesOf } from '../store/draft-files.ts';
 import type { HqStore } from '../store/extensions.ts';
 import { STYLE_GUIDE_TAG } from '../style/limits.ts';
+import { cutText, wellFormed } from '../text.ts';
 import { type BrowserRunSupport, browserRuleFor } from './browser-payload.ts';
 import { composeRunContext, type PlaybookProvider } from './context.ts';
 import { assertDraftPayload } from './draft-payload.ts';
@@ -117,6 +118,7 @@ import {
   SOURCES_SYSTEM,
   type TaskSpec,
 } from './prompt.ts';
+import { eventInput, eventResult, webSearchLinks } from './public-event.ts';
 import { effectiveQualityRules, FORMAT_CRITERION, type QualityResult, runQualityCycle } from './quality.ts';
 import { renderSkillsSection, type SkillSource } from './skills.ts';
 import { smsSendsOf } from './sms.ts';
@@ -346,7 +348,7 @@ interface UsageAcc {
   costUsd: number;
 }
 
-const clip = (s: string, n: number): string => (s.length > n ? `${s.slice(0, n)}…` : s);
+const clip = (s: string, n: number): string => (s.length > n ? `${cutText(s, n)}…` : s);
 
 /**
  * Runner: compone il contesto, sceglie il modello per fase, esegue il ciclo di qualità,
@@ -751,7 +753,7 @@ export class Runner {
           runId: run.id,
           seq: seq++,
           kind,
-          message: clip(message, 4000),
+          message: wellFormed(clip(message, 4000)),
           data,
         });
       } catch {
@@ -1046,14 +1048,14 @@ export class Runner {
               await emit('text', ev.text);
               break;
             case 'tool_use':
-              feed?.toolUse(ev.name);
+              feed?.toolUse(ev.name, ev.id);
               // browser: nel Live solo azione, indirizzo senza query e descrizione dell'elemento (mai valori scritti)
               if (isBrowserTool(ev.name)) browserCalls.add(ev.id);
               web.use(ev);
               await emit(
                 'tool_use',
                 `${ev.name}`,
-                isBrowserTool(ev.name) ? browserEventData(ev.name, ev.input) : ev.input,
+                eventInput(ev.name, ev.input), // gli altri input non escono dalla run (decisione 500)
               );
               assertGuard(null);
               if (writeNames.has(ev.name) || (browserRule?.plan && isBrowserTool(ev.name)))
@@ -1061,7 +1063,7 @@ export class Runner {
               if (ev.name.startsWith('mcp__')) mcpCalls.add(ev.id);
               break;
             case 'tool_result':
-              feed?.toolResult();
+              feed?.toolResult(ev.toolUseId);
               {
                 // Gli strumenti MCP possono rispondere con un errore nel testo senza `is_error`: si legge anche quello.
                 const verdict = mcpCalls.has(ev.toolUseId)
@@ -1070,6 +1072,7 @@ export class Runner {
                 if (writeCalls.has(ev.toolUseId)) writeVerdicts.set(ev.toolUseId, verdict);
                 rememberExternal(ev.content);
                 input.onToolResult?.(ev.content);
+                const links = webSearchLinks(ev.content);
                 const failed = verdict.kind === 'error';
                 // pagine viste, già pulite: l'interfaccia le mostra senza leggere l'input grezzo (decisione 493)
                 const seen = web.result(ev, failed, this.now());
@@ -1079,10 +1082,9 @@ export class Runner {
                     ? failed
                       ? 'errore del browser'
                       : 'Pagina letta' // il contenuto delle pagine (dati di terzi) non va nel Live
-                    : failed
-                      ? `errore${ev.isError ? '' : ' (nel testo)'}: ${ev.content}`
-                      : ev.content,
+                    : eventResult(ev.content, verdict, ev.isError),
                   {
+                    ...(links.length ? { links } : {}),
                     toolUseId: ev.toolUseId,
                     ...(verdict.kind === 'ok' ? {} : { esito: verdict.kind }),
                     ...(seen?.pages.length ? { web: seen.pages } : {}),

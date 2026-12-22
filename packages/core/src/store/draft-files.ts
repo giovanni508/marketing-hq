@@ -1,4 +1,5 @@
 import type { Id } from '../contracts/common.ts';
+import { cutText, wellFormed } from '../text.ts';
 
 /**
  * File di testo di una bozza (tabella `draft_files`, decisione 505): contenuto di landing, email, piani, per vederli
@@ -29,6 +30,10 @@ const MIME: Record<string, DraftFileMime> = {
   json: 'application/json',
 };
 
+/** Nome del file con la sua estensione, una volta sola (il titolo può già averla). */
+export const draftFileName = (title: string, format: string): string =>
+  title.toLowerCase().endsWith(`.${format}`) ? title : `${title}.${format}`;
+
 /** Dai file della consegna alle righe da salvare: solo i formati di testo, entro il tetto. */
 export function draftFilesOf(files: ReadonlyArray<{ title: string; format: string; content: string }>): {
   rows: DraftFile[];
@@ -38,12 +43,11 @@ export function draftFilesOf(files: ReadonlyArray<{ title: string; format: strin
   const skipped: string[] = [];
   for (const f of files) {
     const mime = MIME[f.format];
-    const suffix = `.${f.format}`;
-    const name = f.title.toLowerCase().endsWith(suffix) ? f.title : `${f.title}${suffix}`;
+    const name = cutText(draftFileName(wellFormed(f.title), f.format), 200);
+    const content = wellFormed(f.content);
     // Postgres conta i caratteri, non le unità UTF-16
-    if (!mime || [...f.content].length > DRAFT_FILE_MAX_CHARS || f.content.includes('\u0000'))
-      skipped.push(name);
-    else rows.push({ name: name.slice(0, 200), mime, content: f.content, position: rows.length });
+    if (!mime || [...content].length > DRAFT_FILE_MAX_CHARS) skipped.push(name);
+    else rows.push({ name, mime, content, position: rows.length });
   }
   return { rows, skipped };
 }

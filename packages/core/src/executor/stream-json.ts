@@ -13,7 +13,7 @@ export interface StreamParseState {
   text: string[];
   /** Uso per modello visto nei messaggi dell'assistente (usato solo se il riepilogo finale manca). */
   assistantUsage: Map<string, { inputTokens: number; outputTokens: number }>;
-  /** Ultimo `stop_reason` del filo principale (serve a riconoscere un rifiuto). */
+  /** `stop_reason` dell'ultima risposta del filo principale (serve a riconoscere un rifiuto). */
   stopReason: string | null;
 }
 
@@ -38,6 +38,7 @@ function sumInput(u: Obj): number {
 
 /** Una riga `stream_event` del filo principale: solo il tipo di blocco e il testo scritto. */
 function liveSignal(event: Obj): ClaudeLiveSignal | null {
+  if (event.type === 'message_start') return { type: 'message' };
   if (event.type === 'content_block_start' && isObj(event.content_block)) {
     const block = event.content_block;
     if (block.type === 'thinking' || block.type === 'redacted_thinking')
@@ -76,14 +77,24 @@ export function parseStreamLine(
 
   if (json.type === 'stream_event' && main && isObj(json.event)) {
     const e = json.event;
+    if (e.type === 'message_start') state.stopReason = null;
     if (e.type === 'message_delta' && isObj(e.delta) && typeof e.delta.stop_reason === 'string')
       state.stopReason = e.delta.stop_reason;
     const signal = liveSignal(e);
     if (signal) onLive?.(signal);
     return out;
   }
-  if (json.type === 'system' && json.subtype === 'api_retry') {
-    onLive?.({ type: 'retry' });
+  // `scope: "local"` riguarda un sotto-agente: la risposta principale non cambia
+  if (json.type === 'system' && main && json.scope !== 'local') {
+    if (json.subtype === 'api_retry') {
+      onLive?.({ type: 'retry' });
+    } else if (json.subtype === 'model_refusal_fallback') {
+      // rifiutata, ma la riscrive un altro modello: non è (ancora) un rifiuto della run
+      state.stopReason = null;
+      onLive?.({ type: 'retry', retract: true });
+    } else if (json.subtype === 'model_refusal_no_fallback') {
+      state.stopReason = 'refusal';
+    }
     return out;
   }
 
@@ -97,6 +108,7 @@ export function parseStreamLine(
         if (block.type === 'text' && typeof block.text === 'string') {
           state.text.push(block.text);
           out.push({ type: 'text', text: block.text });
+          if (main) onLive?.({ type: 'text', text: block.text });
         } else if (
           block.type === 'tool_use' &&
           typeof block.id === 'string' &&
@@ -108,6 +120,7 @@ export function parseStreamLine(
             name: block.name,
             input: (block.input ?? null) as JsonValue,
           });
+          if (main) onLive?.({ type: 'tool_use', id: block.id, tool: block.name });
         }
       }
     }
@@ -131,6 +144,7 @@ export function parseStreamLine(
           isError: block.is_error === true,
           content: toolResultText(block.content),
         });
+        if (main) onLive?.({ type: 'tool_result', id: block.tool_use_id });
       }
     }
     return out;
@@ -154,15 +168,17 @@ export function parseStreamLine(
       }
     }
     const resultText = typeof json.result === 'string' ? json.result : state.text.join('\n');
+    const failed =
+      json.is_error === true || (typeof json.subtype === 'string' && json.subtype.startsWith('error'));
+    // Il riepilogo può portare un altro motivo di stop (messo dal programma) anche se l'ultima risposta è un rifiuto:
+    // conta solo quando dichiara una risposta riuscita.
     const refused =
-      (typeof json.stop_reason === 'string' ? json.stop_reason : state.stopReason) === 'refusal';
+      json.stop_reason === 'refusal' ||
+      (state.stopReason === 'refusal' && (failed || typeof json.stop_reason !== 'string'));
     out.push({
       type: 'result',
       text: refused ? CLAUDE_REFUSAL_TEXT : resultText,
-      isError:
-        refused ||
-        json.is_error === true ||
-        (typeof json.subtype === 'string' && json.subtype.startsWith('error')),
+      isError: refused || failed,
       durationMs: num(json.duration_ms) || num(json.duration_api_ms),
       costUsd: typeof json.total_cost_usd === 'number' ? json.total_cost_usd : null,
     });

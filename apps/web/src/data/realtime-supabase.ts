@@ -14,25 +14,57 @@ interface ChannelLike {
   on(type: string, filter: Record<string, unknown>, cb: (payload: never) => void): ChannelLike;
   subscribe(cb?: (status: Status, error?: Error) => void): ChannelLike;
 }
+interface ChannelOptions {
+  config: { private?: boolean; postgres_changes_options?: { wait: boolean } };
+}
 export interface RealtimeClientLike {
-  channel(name: string, options?: { config: { private: boolean } }): ChannelLike;
+  channel(name: string, options?: ChannelOptions): ChannelLike;
   removeChannel(channel: ChannelLike): unknown;
   realtime: { setAuth(token?: string | null): unknown };
 }
+/** Il token di adesso, quando il client lo chiede. */
+export type AccessToken = () => Promise<string | null>;
 
 export interface RealtimeOptions {
   supabase: PublicSupabase;
   fetchImpl?: typeof fetch;
   /** Per i test: crea il client al posto di supabase-js. */
-  createClient?: (url: string, key: string) => RealtimeClientLike | Promise<RealtimeClientLike>;
+  createClient?: (
+    url: string,
+    key: string,
+    accessToken: AccessToken,
+  ) => RealtimeClientLike | Promise<RealtimeClientLike>;
+}
+
+interface Token {
+  accessToken: string;
+  expiresAt: number;
 }
 
 const BROADCAST_EVENT = 'hq-event';
 /** Racconto dal vivo delle run (decisione 502): stesso canale privato, secondo nome di evento. */
 const LIVE_EVENT = 'hq-run-live';
+/** Senza token (rete giù, sessione scaduta) si riprova dopo 10 secondi, poi sempre più di rado. */
 const RETRY_MS = 10_000;
+/** Un canale chiuso dal server si riapre dopo un secondo, poi sempre più di rado. */
+const REOPEN_MS = 1_000;
+const RETRY_MAX_MS = 60_000;
 const REFRESH_MARGIN_MS = 60_000;
 const COALESCE_MS = 120;
+
+/**
+ * Il client vero. `accessToken` è indispensabile: senza, supabase-js chiede il token alla SUA sessione (che qui non
+ * c'è) all'apertura, dopo ogni aggancio e a ogni battito, e ci rimette la chiave pubblica. I canali aperti dopo il
+ * primo, e tutti dopo una caduta di rete, entrerebbero da anonimi: niente canale privato e nessuna riga (decisione 506).
+ */
+async function supabaseClient(
+  url: string,
+  key: string,
+  accessToken: AccessToken,
+): Promise<RealtimeClientLike> {
+  const { createClient } = await import('@supabase/supabase-js');
+  return createClient(url, key, { accessToken }) as unknown as RealtimeClientLike;
+}
 
 const camel = (s: string): string => s.replace(/_([a-z0-9])/g, (_m, c: string) => c.toUpperCase());
 const DATE_KEYS = new Set(['createdAt']);
@@ -51,17 +83,21 @@ export function runEventOfRow(row: Record<string, unknown>): RunEvent | null {
 export class SupabaseRealtime {
   private readonly opts: RealtimeOptions;
   private client: Promise<RealtimeClientLike | null> | null = null;
+  private token: Token | null = null;
+  private asking: Promise<Token | null> | null = null;
+  private askedAt = 0;
+  /** Il server ha chiuso o rifiutato un canale: il token può non valere più, qualunque cosa dica l'orologio di qui. */
+  private doubtful = false;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private closed = false;
+  private listening = 0;
   private seq = 0;
-  /** Canali in uscita, per nome: finché non se ne sono andati `channel(nome)` restituirebbe quello vecchio. */
-  private readonly leaving = new Map<string, Promise<unknown>>();
 
   constructor(opts: RealtimeOptions) {
     this.opts = opts;
   }
 
-  private async fetchToken(): Promise<{ accessToken: string; expiresAt: number } | null> {
+  private async fetchToken(): Promise<Token | null> {
     const f = this.opts.fetchImpl ?? fetch;
     const res = await f('/api/hq/realtime-token', { credentials: 'same-origin', cache: 'no-store' });
     if (!res.ok) return null;
@@ -69,26 +105,47 @@ export class SupabaseRealtime {
     const token = body.result?.accessToken;
     if (!token) return null;
     const exp = body.result?.expiresAt;
-    return { accessToken: token, expiresAt: typeof exp === 'number' ? exp : Date.parse(String(exp)) };
+    const at = typeof exp === 'number' ? exp : Date.parse(String(exp));
+    // senza una scadenza leggibile si richiede tra poco, invece di chiederlo di continuo
+    return { accessToken: token, expiresAt: Number.isFinite(at) ? at : Date.now() + 2 * REFRESH_MARGIN_MS };
   }
+
+  /** Una richiesta per volta: canali, battiti e timer chiedono spesso nello stesso istante. */
+  private askToken(): Promise<Token | null> {
+    this.asking ??= this.fetchToken()
+      .then((t) => {
+        if (t) {
+          this.token = t;
+          this.doubtful = false;
+        }
+        return t;
+      })
+      .finally(() => {
+        this.asking = null;
+        this.askedAt = Date.now();
+      });
+    return this.asking;
+  }
+
+  /** Il token della persona; se non se ne può avere uno nuovo resta l'ultimo, mai la chiave pubblica. */
+  private readonly accessToken: AccessToken = async () => {
+    const t = this.token;
+    if (t && !this.doubtful && t.expiresAt - Date.now() > REFRESH_MARGIN_MS) return t.accessToken;
+    const fresh = await this.askToken().catch(() => null);
+    return (fresh ?? this.token)?.accessToken ?? null;
+  };
 
   /** Il client, creato una volta sola; senza sessione (token negato) `null`, e al prossimo uso si riprova. */
   private ensure(): Promise<RealtimeClientLike | null> {
     if (!this.client) {
       const p = (async () => {
-        const t = await this.fetchToken();
+        const t = await this.askToken();
         if (!t) return null;
         const { url, anonKey } = this.opts.supabase;
-        const client = this.opts.createClient
-          ? await this.opts.createClient(url, anonKey)
-          : await (async () => {
-              const { createClient } = await import('@supabase/supabase-js');
-              return createClient(url, anonKey, {
-                auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-              }) as unknown as RealtimeClientLike;
-            })();
+        const client = await (this.opts.createClient ?? supabaseClient)(url, anonKey, this.accessToken);
+        // prima di aprire il primo canale: la richiesta di ingresso parte con il token che c'è in quel momento
         await client.realtime.setAuth(t.accessToken);
-        this.scheduleRefresh(client, t.expiresAt);
+        this.scheduleRefresh(client, t.expiresAt - REFRESH_MARGIN_MS);
         return client;
       })().catch(() => null);
       this.client = p;
@@ -99,35 +156,36 @@ export class SupabaseRealtime {
     return this.client;
   }
 
-  private scheduleRefresh(client: RealtimeClientLike, expiresAt: number): void {
+  private scheduleRefresh(client: RealtimeClientLike, at: number): void {
     if (this.closed) return;
-    const wait = Math.max(5_000, expiresAt - Date.now() - REFRESH_MARGIN_MS);
-    this.timer = setTimeout(async () => {
-      try {
-        const t = await this.fetchToken();
-        if (t) {
-          await client.realtime.setAuth(t.accessToken);
-          this.scheduleRefresh(client, t.expiresAt);
+    this.timer = setTimeout(
+      async () => {
+        this.timer = null;
+        if (this.listening === 0) {
+          // nessuna schermata in ascolto (es. uscita dall'account): si smette, il prossimo ascolto ricomincia da capo
+          this.client = null;
+          this.token = null;
           return;
         }
-      } catch {
-        /* si riprova */
-      }
-      this.scheduleRefresh(client, Date.now() + 2 * REFRESH_MARGIN_MS);
-    }, wait);
+        const t = await this.askToken().catch(() => null);
+        if (t) await client.realtime.setAuth(t.accessToken);
+        this.scheduleRefresh(client, t ? t.expiresAt - REFRESH_MARGIN_MS : Date.now() + REFRESH_MARGIN_MS);
+      },
+      Math.max(5_000, at - Date.now()),
+    );
   }
 
   /** Ascolta le tabelle di un argomento (filtrate per workspace); `onReload` dopo ogni cambiamento e dopo ogni riconnessione. */
   watchTopic(workspaceId: string, topic: Topic, onReload: () => void): () => void {
-    return this.open(async (client) => {
-      let pending: ReturnType<typeof setTimeout> | null = null;
-      const fire = () => {
-        if (pending) return;
-        pending = setTimeout(() => {
-          pending = null;
-          onReload();
-        }, COALESCE_MS);
-      };
+    let pending: ReturnType<typeof setTimeout> | null = null;
+    const fire = () => {
+      if (pending) return;
+      pending = setTimeout(() => {
+        pending = null;
+        onReload();
+      }, COALESCE_MS);
+    };
+    const build = (client: RealtimeClientLike) => {
       let ch = client.channel(`hq-db:${workspaceId}:${topic}`);
       for (const table of tablesForTopic(topic)) {
         for (const event of ['INSERT', 'UPDATE'] as const)
@@ -150,18 +208,17 @@ export class SupabaseRealtime {
           },
         );
       }
-      let first = true;
-      ch.subscribe((status) => {
-        if (status !== 'SUBSCRIBED') return;
-        // dopo una riconnessione si può aver perso qualche avviso
-        if (!first) fire();
-        first = false;
-      });
-      return () => {
-        if (pending) clearTimeout(pending);
-        void client.removeChannel(ch);
-      };
+      return ch;
+    };
+    const stop = this.open(build, (again) => {
+      // dopo una riconnessione si può aver perso qualche avviso
+      if (again) fire();
     });
+    return () => {
+      stop();
+      if (pending) clearTimeout(pending);
+      pending = null;
+    };
   }
 
   /**
@@ -173,11 +230,10 @@ export class SupabaseRealtime {
     onTopics: (topics: Topic[]) => void,
     extra: { live?: (payload: unknown) => void; resync?: () => void } = {},
   ): () => void {
-    const name = `hq:${workspaceId}`;
-    return this.open(async (client) => {
-      await this.leaving.get(name);
-      let ch = client
-        .channel(name, { config: { private: true } })
+    const { live, resync } = extra;
+    const build = (client: RealtimeClientLike) => {
+      const ch = client
+        .channel(`hq:${workspaceId}`, { config: { private: true } })
         .on(
           'broadcast',
           { event: BROADCAST_EVENT },
@@ -187,30 +243,19 @@ export class SupabaseRealtime {
             onTopics(topicsOfEventType(p.type));
           },
         );
-      const { live, resync } = extra;
-      if (live)
-        ch = ch.on('broadcast', { event: LIVE_EVENT }, (message: { payload?: unknown }) => {
-          live(message.payload);
-        });
-      let first = true;
-      ch.subscribe((status) => {
-        if (status !== 'SUBSCRIBED') return;
-        if (!first) resync?.();
-        first = false;
+      if (!live) return ch;
+      return ch.on('broadcast', { event: LIVE_EVENT }, (message: { payload?: unknown }) => {
+        live(message.payload);
       });
-      return () => {
-        const gone = Promise.resolve(client.removeChannel(ch)).catch(() => undefined);
-        this.leaving.set(name, gone);
-        void gone.then(() => {
-          if (this.leaving.get(name) === gone) this.leaving.delete(name);
-        });
-      };
+    };
+    return this.open(build, (again) => {
+      if (again) resync?.();
     });
   }
 
   /**
    * Gli eventi di una run (Live): inserimenti in `run_events` filtrati per `run_id`. `onReady` a ogni aggancio del
-   * canale: lì chi ascolta rilegge lo storico. Il nome è unico per non riprendere un canale che si sta chiudendo.
+   * canale: lì chi ascolta rilegge lo storico. Il nome è unico: più ascolti della stessa run non si pestano i piedi.
    */
   watchRunEvents(runId: string, onEvent: (e: RunEvent) => void, onReady?: () => void): () => void {
     return this.watchInserts(`hq-run:${runId}`, `run_id=eq.${runId}`, onEvent, onReady);
@@ -231,48 +276,92 @@ export class SupabaseRealtime {
     onEvent: (e: RunEvent) => void,
     onReady?: () => void,
   ): () => void {
-    return this.open(async (client) => {
+    const build = (client: RealtimeClientLike) => {
       this.seq += 1;
-      const ch = client
-        .channel(`${name}:${this.seq}`)
-        .on(
-          'postgres_changes',
-          { event: 'INSERT', schema: 'public', table: 'run_events', filter },
-          (payload: { new?: Record<string, unknown> }) => {
-            const e = payload.new ? runEventOfRow(payload.new) : null;
-            if (e) onEvent(e);
-          },
-        );
-      ch.subscribe((status) => {
-        if (status === 'SUBSCRIBED') onReady?.();
-      });
-      return () => void client.removeChannel(ch);
-    });
+      return (
+        client
+          // `wait`: l'aggancio si annuncia quando il database sta davvero ascoltando. Senza, si rileggerebbe lo storico
+          // un attimo prima e le righe scritte in mezzo non arriverebbero né dall'uno né dall'altro.
+          .channel(`${name}:${this.seq}`, { config: { postgres_changes_options: { wait: true } } })
+          .on(
+            'postgres_changes',
+            { event: 'INSERT', schema: 'public', table: 'run_events', filter },
+            (payload: { new?: Record<string, unknown> }) => {
+              const e = payload.new ? runEventOfRow(payload.new) : null;
+              if (e) onEvent(e);
+            },
+          )
+      );
+    };
+    return this.open(build, () => onReady?.());
   }
 
-  /** Apre un ascolto; se il token non arriva (rete giù) riprova finché qualcuno lo vuole ancora. */
-  private open(setup: (client: RealtimeClientLike) => Promise<() => void>): () => void {
-    let off: (() => void) | null = null;
+  /**
+   * Apre un canale e lo tiene aperto finché qualcuno lo vuole. Le cadute di rete le ripara già supabase-js; qui si
+   * riprova quando manca il token, quando il canale non si lascia aprire e quando è il server a chiuderlo (token
+   * scaduto mentre il computer dormiva, troppi messaggi): in quel caso supabase-js non rientra. `onJoined(true)` da
+   * ogni aggancio dopo il primo.
+   */
+  private open(
+    build: (client: RealtimeClientLike) => ChannelLike,
+    onJoined: (again: boolean) => void,
+  ): () => void {
+    let current: { client: RealtimeClientLike; channel: ChannelLike } | null = null;
     let stopped = false;
+    let joined = false;
+    let joinedAt = 0;
+    let wait = 0;
     let retry: ReturnType<typeof setTimeout> | null = null;
-    const attempt = (wait: number) => {
-      void this.ensure().then(async (client) => {
-        if (stopped) return;
-        if (!client) {
-          if (!this.closed) retry = setTimeout(() => attempt(Math.min(wait * 2, 6 * RETRY_MS)), wait);
-          return;
-        }
-        const undo = await setup(client);
-        if (stopped) undo();
-        else off = undo;
-      });
+
+    const later = (first: number) => {
+      if (stopped || this.closed) return;
+      wait = Math.min(Math.max(first, wait * 2), RETRY_MAX_MS);
+      retry = setTimeout(() => void attempt(), wait);
     };
-    attempt(RETRY_MS);
+    const onStatus = (channel: ChannelLike, status: Status) => {
+      if (current?.channel !== channel) return;
+      if (status === 'SUBSCRIBED') {
+        joinedAt = Date.now();
+        onJoined(joined);
+        joined = true;
+        return;
+      }
+      // un rifiuto può ripetersi ogni pochi secondi: il token si richiede al massimo una volta al minuto
+      if (status === 'CLOSED' || Date.now() - this.askedAt > RETRY_MAX_MS) this.doubtful = true;
+      if (status !== 'CLOSED') return;
+      current = null;
+      if (joinedAt && Date.now() - joinedAt > RETRY_MAX_MS) wait = 0;
+      later(REOPEN_MS);
+    };
+    const attempt = async () => {
+      const client = await this.ensure();
+      if (stopped) return;
+      if (!client) {
+        later(RETRY_MS);
+        return;
+      }
+      try {
+        if (this.doubtful) await client.realtime.setAuth(await this.accessToken());
+        if (stopped) return;
+        const channel = build(client);
+        current = { client, channel };
+        channel.subscribe((status) => onStatus(channel, status));
+      } catch {
+        current = null;
+        later(REOPEN_MS);
+      }
+    };
+    this.listening += 1;
+    void attempt();
     return () => {
+      if (stopped) return;
       stopped = true;
+      this.listening -= 1;
       if (retry) clearTimeout(retry);
-      off?.();
-      off = null;
+      // prima si dimentica il canale, poi si chiude: la nostra chiusura non deve sembrare quella del server
+      const c = current;
+      current = null;
+      if (c) void Promise.resolve(c.client.removeChannel(c.channel)).catch(() => undefined);
     };
   }
 

@@ -10,6 +10,7 @@ export * from './output.ts';
 export * from './partial-json.ts';
 export * from './previous-steps.ts';
 export * from './prompt.ts';
+export * from './public-event.ts';
 export * from './quality.ts';
 export * from './runner.ts';
 export * from './skills.ts';

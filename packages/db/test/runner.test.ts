@@ -1217,7 +1217,7 @@ describe('Runner: strumenti MCP dal registro dei connettori', () => {
       expect(d, content).toMatchObject({ status: 'failed', executionUnverifiedAt: null });
       expect(JSON.stringify(d?.executionResult)).not.toMatch(/"prova":\{/);
       const result = (await runEvents(r.run.id)).find((e) => e.kind === 'tool_result');
-      expect(result?.message).toMatch(/^errore \(nel testo\)|^\{"dryRun|^\{"requiresApproval/);
+      expect(result?.message).toMatch(/^errore \(nel testo\)|^anteprima \(dryRun\)|^approvazione o conferma/);
     }
   });
 

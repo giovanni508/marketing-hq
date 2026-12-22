@@ -8,7 +8,15 @@ export interface PartialJson {
   open: Array<string | number> | null;
   /** Percorso del contenitore più interno ancora aperto. */
   at: Array<string | number>;
+  /** Il testo va avanti ma da un certo punto non è più JSON: ciò che segue non si è potuto leggere. */
+  broken: boolean;
 }
+
+/** Oltre questa profondità ci si ferma: una consegna vera non ci arriva, un testo senza senso esaurirebbe lo stack. */
+const MAX_DEPTH = 100;
+/** Inizio di un letterale che può ancora completarsi (`tru`, `-12.`). */
+const LITERAL_START =
+  /^(?:t(?:r(?:ue?)?)?|f(?:a(?:l(?:se?)?)?)?|n(?:u(?:ll?)?)?|-?\d*(?:\.\d*)?(?:[eE][+-]?\d*)?)$/;
 
 const ESCAPES: Record<string, string> = {
   n: '\n',
@@ -81,6 +89,10 @@ export function parsePartialJson(source: string): PartialJson {
   const value = (path: Array<string | number>, parent: Array<string | number>): unknown => {
     space();
     const c = source[i];
+    if (path.length > MAX_DEPTH) {
+      stop(parent);
+      return undefined;
+    }
     if (c === '"') {
       i++;
       const s = string();
@@ -141,5 +153,6 @@ export function parsePartialJson(source: string): PartialJson {
   };
 
   const root = value([], []);
-  return { value: root, open, at };
+  const broken = stopped && i < source.length && !LITERAL_START.test(source.slice(i, i + 40));
+  return { value: root, open, at, broken };
 }
