@@ -15,16 +15,17 @@ import {
 } from '@hq/ui';
 import { ChatCircleDots, Lock, Play } from '@phosphor-icons/react';
 import Link from 'next/link';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { STATE_LABEL } from '@/components/cave/hud';
 import { Boundary, LevelBadge, SkeletonRows } from '@/components/common';
+import { LaunchSheet } from '@/components/launch-sheet';
 import { SchemaForm, validateOptions } from '@/components/schema-form';
 import { useDock } from '@/components/shell/dock-context';
 import { useToast } from '@/components/toast';
 import { WorkOrb } from '@/components/work-orb';
 import { useDataSource, useQuery } from '@/data/provider';
-import { type AgentDetail, liveIdOf } from '@/data/types';
+import type { AgentDetail } from '@/data/types';
 import { useApp } from '@/lib/app-context';
 import { dateTime, duration, eur, num, PHASE_LABEL, relTime, TIER_LABEL } from '@/lib/fmt';
 import { useNow } from '@/lib/hooks';
@@ -54,33 +55,16 @@ export default function PostazionePage() {
 
 function Postazione({ d, refresh }: { d: AgentDetail; refresh: () => Promise<boolean> }) {
   const e = d.station.entry;
-  const ds = useDataSource();
-  const router = useRouter();
-  const toast = useToast();
   const now = useNow();
   const dock = useDock();
   const { workspaceId, clientId } = useApp();
   const [launching, setLaunching] = useState(false);
+  const clients = useQuery(workspaceId, ['clients'], (ds) => ds.listClients(workspaceId as string), [
+    workspaceId,
+  ]);
+  const clientName = clients.data?.find((c) => c.client.id === clientId)?.client.name ?? null;
   const blocked = d.launchBlockers.length > 0;
   const s = d.station;
-
-  async function launch() {
-    if (!workspaceId) return;
-    setLaunching(true);
-    try {
-      const launch = await ds.launchAgent(workspaceId, { agentSlug: e.slug, clientId });
-      toast(
-        launch.state === 'queued'
-          ? `${e.name} è in coda: parte appena un computer con i connettori giusti lo prende.`
-          : `${e.name} è partito.`,
-        'ok',
-      );
-      router.push(`/live/${liveIdOf(launch)}`);
-    } catch (err) {
-      toast(err instanceof Error ? err.message : 'Non riesco a lanciare l\u2019agente.', 'error');
-      setLaunching(false);
-    }
-  }
 
   const state = !s.available ? 'In arrivo' : s.queued ? 'In coda' : STATE_LABEL[s.state];
 
@@ -107,24 +91,16 @@ function Postazione({ d, refresh }: { d: AgentDetail; refresh: () => Promise<boo
               size="lg"
               className="max-sm:flex-1"
               style={{ background: blocked ? undefined : e.color }}
-              disabled={blocked || launching}
+              disabled={blocked}
               aria-describedby={blocked ? 'blocchi' : undefined}
-              onClick={launch}
+              onClick={() => setLaunching(true)}
             >
-              {launching ? (
-                <WorkOrb color="#0a0c1c" />
-              ) : blocked ? (
+              {blocked ? (
                 <Lock size={18} weight="bold" aria-hidden />
               ) : (
                 <Play size={18} weight="fill" aria-hidden />
               )}
-              {launching
-                ? 'Lancio…'
-                : blocked
-                  ? 'Lancia bloccato'
-                  : clientId
-                    ? 'Lancia sul cliente'
-                    : 'Lancia'}
+              {blocked ? 'Lancia bloccato' : clientId ? 'Lancia sul cliente' : 'Lancia'}
             </Button>
             {s.available ? (
               <Button
@@ -195,6 +171,12 @@ function Postazione({ d, refresh }: { d: AgentDetail; refresh: () => Promise<boo
             ) : null}
           </ul>
         ) : null}
+        <LaunchSheet
+          d={d}
+          clientName={clientName}
+          open={launching && !blocked}
+          onClose={() => setLaunching(false)}
+        />
       </header>
 
       <div className="grid grid-cols-1 gap-4 @3xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">

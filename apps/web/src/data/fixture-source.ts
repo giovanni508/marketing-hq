@@ -117,6 +117,7 @@ import {
   runControl,
 } from '../lib/elimina.ts';
 import { checkImportFiles } from '../lib/import-upload.ts';
+import { defaultJob } from '../lib/launch.ts';
 import { slimRunEvent } from '../lib/officina.ts';
 import { validateOptions } from '../lib/options.ts';
 import { isZenoPlan, planSteps, planStepTitle } from '../lib/zeno-plan.ts';
@@ -3127,7 +3128,7 @@ export class FixtureDataSource implements DataSource {
       agentSlug: entry.slug,
       clientId: input.clientId,
       automationId:
-        input.automationId ?? automationsOf(entry.slug).find((a) => a.trigger.type === 'manual')?.id ?? null,
+        input.automationId ?? defaultJob(automationsOf(entry.slug).map((automation) => ({ automation }))),
       chainRunId: null,
       jobId: jobId,
       status: 'running',

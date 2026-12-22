@@ -170,7 +170,7 @@ export const RPC_ARGS = {
       agentSlug: Slug,
       clientId: Id.nullable(),
       automationId: Name.optional(),
-      instructions: Text(1000).optional(),
+      instructions: Text(4000).optional(),
       month: z
         .string()
         .regex(/^\d{4}-(0[1-9]|1[0-2])$/)

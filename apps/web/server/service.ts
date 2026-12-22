@@ -173,6 +173,7 @@ import {
 import { isClaudeCodeOfToday } from '../src/lib/claude-code.ts';
 import { DEVICE_ONLINE_MS } from '../src/lib/connections-matrix.ts';
 import { draftDeleteCheck, isRunActive, runControl } from '../src/lib/elimina.ts';
+import { defaultJob } from '../src/lib/launch.ts';
 import { slimRunEvent } from '../src/lib/officina.ts';
 import { validateOptions } from '../src/lib/options.ts';
 import { draftSms, smsCostCovered, smsCostText } from '../src/lib/sms.ts';
@@ -1274,12 +1275,8 @@ export class BackendService {
     if (errs.length) throw new DataError('invalid', `Opzioni non valide: ${errs[0]}`);
 
     // Senza un'automazione indicata: la prima a richiesta, o la prima attiva che prepara una bozza o un'azione.
-    const autos = automationsOf(entry.slug).filter((a) => a.phase1 === 'active');
     const automationId =
-      input.automationId ??
-      autos.find((a) => a.trigger.type === 'manual')?.id ??
-      autos.find((a) => a.level !== 'read')?.id ??
-      autos[0]?.id;
+      input.automationId ?? defaultJob(automationsOf(entry.slug).map((automation) => ({ automation })));
     // Il job lo prende il computer di chi lancia: la run porta il suo nome, come richiedono le RLS di `runs`.
     const device = await this.myDevice(ws);
     const launch = await this.rt.launcher(me).launch(
@@ -1287,7 +1284,7 @@ export class BackendService {
         workspaceId: ws,
         agentSlug: entry.slug,
         clientId: input.clientId,
-        automationId: automationId ?? null,
+        automationId,
         options: input.month ? { ...saved, mese: input.month } : saved,
         ...(input.instructions?.trim() ? { instructions: input.instructions.trim() } : {}),
         targetDeviceId: device?.id ?? null,

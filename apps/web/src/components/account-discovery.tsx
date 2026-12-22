@@ -298,7 +298,7 @@ export function AccountDiscoveryView(props: {
           onClick={props.onStart}
           disabled={running || props.busy !== null || props.missingName}
           aria-describedby={props.missingName ? 'discovery-missing' : undefined}
-          className="shrink-0 max-md:min-h-11 max-@xl:w-full max-@xl:whitespace-normal"
+          className="shrink-0 max-md:min-h-11 @max-xl:w-full @max-xl:whitespace-normal"
         >
           <MagnifyingGlass size={16} aria-hidden />
           {props.busy === 'starting' ? 'Avvio…' : view.kind === 'idle' ? BUTTON_LABEL : 'Rileva di nuovo'}

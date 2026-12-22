@@ -109,6 +109,10 @@ try {
   await op.page.getByRole('button', { name: /Lancia sul cliente/ }).waitFor();
   await shot(op.page, '01-operatore-postazione-clark');
   await op.page.getByRole('button', { name: /Lancia sul cliente/ }).click();
+  await op.page
+    .getByRole('dialog')
+    .getByRole('button', { name: /^Lancia / })
+    .click();
   await op.page.waitForURL(/\/live\//);
   await op.page.waitForTimeout(700);
   await shot(op.page, '02-live-in-coda');
@@ -262,6 +266,10 @@ try {
     .waitFor({ timeout: 5000 })
     .catch(() => {});
   await capo.page.getByRole('button', { name: /Lancia sul cliente/ }).click();
+  await capo.page
+    .getByRole('dialog')
+    .getByRole('button', { name: /^Lancia / })
+    .click();
   await capo.page.waitForURL(/\/live\//);
   await capo.page.getByText(/bozze pronte in Approvazioni/).waitFor({ timeout: 40000 });
   await shot(capo.page, '12-tony-live-conclusa');

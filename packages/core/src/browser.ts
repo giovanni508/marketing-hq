@@ -23,5 +23,7 @@ export * from './runner/public-event.ts';
 export * from './runner/sms.ts';
 export * from './runner/station.ts';
 export * from './runner/web-research.ts';
+// mese del piano editoriale: la stessa regola di chi lancia (decisione 541)
+export * from './social/flow.ts';
 export * from './style/index.ts';
 export * from './text.ts';

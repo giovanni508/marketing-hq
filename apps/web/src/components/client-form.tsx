@@ -619,10 +619,10 @@ export function ClientForm() {
               </p>
             ) : null}
             <div className="flex shrink-0 items-center justify-end gap-2">
-              <Link href="/clienti" className={buttonClass('ghost', 'lg', 'max-@md:px-4')}>
+              <Link href="/clienti" className={buttonClass('ghost', 'lg', '@max-md:px-4')}>
                 Annulla
               </Link>
-              <Button type="submit" variant="primary" size="lg" disabled={busy} className="max-@md:flex-1">
+              <Button type="submit" variant="primary" size="lg" disabled={busy} className="@max-md:flex-1">
                 {busy ? <WorkOrb /> : null}
                 {busy ? 'Creo il cliente…' : 'Crea il cliente'}
               </Button>

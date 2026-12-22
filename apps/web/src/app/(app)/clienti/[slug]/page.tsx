@@ -208,11 +208,11 @@ function Header({ d, onTab }: { d: ClientDetail; onTab: (t: string) => void }) {
               Lancia un agente
             </Button>
           ) : null}
-          <Button size="lg" className="max-@xl:px-3 max-@xl:text-sm" onClick={openChat}>
+          <Button size="lg" className="@max-xl:px-3 @max-xl:text-sm" onClick={openChat}>
             <ChatCircleDots size={18} aria-hidden />
             Apri la chat
           </Button>
-          <Button size="lg" className="max-@xl:px-3 max-@xl:text-sm" onClick={() => onTab('impostazioni')}>
+          <Button size="lg" className="@max-xl:px-3 @max-xl:text-sm" onClick={() => onTab('impostazioni')}>
             {d.canEdit ? <PencilSimple size={18} aria-hidden /> : <GearSix size={18} aria-hidden />}
             {d.canEdit ? 'Modifica' : 'Impostazioni'}
           </Button>

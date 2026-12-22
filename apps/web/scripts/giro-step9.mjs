@@ -222,6 +222,10 @@ async function giroMultiUtente() {
   await shot(op.page, 'g02-operatore-tony-bloccato-senza-meta-ads');
   await capo.page.goto(`${base}/agenti/tony-stark`);
   await capo.page.getByRole('button', { name: /Lancia sul cliente/ }).click();
+  await capo.page
+    .getByRole('dialog')
+    .getByRole('button', { name: /^Lancia / })
+    .click();
   await capo.page.waitForURL(/\/live\//);
   const liveUrl = capo.page.url();
   check(
@@ -345,6 +349,10 @@ async function giroMultiUtente() {
   // ---- 7. Clark Kent: risposta approvata e "pubblicata" (azione manuale guidata)
   await op.page.goto(`${base}/agenti/clark-kent`);
   await op.page.getByRole('button', { name: /Lancia sul cliente/ }).click();
+  await op.page
+    .getByRole('dialog')
+    .getByRole('button', { name: /^Lancia / })
+    .click();
   await op.page.waitForURL(/\/live\//);
   await op.page.getByText(/bozze pronte in Approvazioni/).waitFor({ timeout: 60000 });
   const clark = await waitDrafts(op.ctx, 1, 'clark-kent');

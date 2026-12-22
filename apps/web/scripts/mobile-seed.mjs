@@ -29,6 +29,10 @@ await demoLogin(page);
 await page.goto(`${base}/agenti/clark-kent`, { waitUntil: 'networkidle' });
 await page.locator('#cliente-attivo').selectOption({ label: 'Palestra Demo Pilota' });
 await page.getByRole('button', { name: 'Lancia sul cliente' }).click();
+await page
+  .getByRole('dialog')
+  .getByRole('button', { name: /^Lancia / })
+  .click();
 await page.waitForTimeout(15000);
 await page.goto(`${base}/approvazioni`, { waitUntil: 'networkidle' });
 await page.waitForTimeout(1500);
