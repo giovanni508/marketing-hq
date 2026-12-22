@@ -12,22 +12,26 @@ import {
   ThumbsDown,
   ThumbsUp,
 } from '@phosphor-icons/react';
-import { diffWords } from 'diff';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { BrowserPlanSection } from '@/components/browser-plan';
 import { LevelBadge } from '@/components/common';
 import { DraftDriveSection } from '@/components/drive-trace';
 import { DraftDeleteRow, useDeleteDrafts } from '@/components/elimina';
+import { SourceList } from '@/components/source-list';
 import { useToast } from '@/components/toast';
 import { WorkOrb } from '@/components/work-orb';
 import { ZenoPlan } from '@/components/zeno-plan';
-import { useDataSource } from '@/data/provider';
+import { useDataSource, useQuery } from '@/data/provider';
 import { DataError, type DraftView } from '@/data/types';
 import { useApp } from '@/lib/app-context';
 import { readSaved, writeSaved } from '@/lib/draft-saved';
 import { dateTime, eur, relTime } from '@/lib/fmt';
 import { useNow } from '@/lib/hooks';
+import { fileLabel } from '@/lib/officina';
+import { useRunSources } from '@/lib/use-run-sources';
 import { isZenoPlan } from '@/lib/zeno-plan';
+import { DraftEditor } from './editor';
+import { DraftFiles } from './files';
 import { whatHappens } from './logic';
 import { editableOf, ManualSteps, McpCall, Preview, payloadFrom } from './preview';
 import { DRAFT_STATUS } from './row';
@@ -87,7 +91,14 @@ export function DraftDetail({
   // `original` è ciò che ha scritto l'agente; `current` è la versione sulla bozza (con l'eventuale modifica già salvata)
   const original = editableOf(d.originalPayload ?? d.payload);
   const current = editableOf(d.payload);
-  const parts = useMemo(() => diffWords(original, text), [original, text]);
+  const files =
+    useQuery(
+      workspaceId,
+      ['drafts'],
+      async (x) => (workspaceId ? await x.getDraftFiles(workspaceId, d.id).catch(() => []) : []),
+      [workspaceId, d.id],
+    ).data ?? [];
+  const sources = useRunSources(workspaceId, d.runId);
   const dirty = text !== current;
   const changed = text !== original;
   const savedOnServer = pending && d.originalPayload != null && current !== original;
@@ -133,7 +144,7 @@ export function DraftDetail({
         try {
           payload = payloadFrom(d.payload, text);
         } catch {
-          throw new Error('Il testo non è un JSON valido: controlla virgole e virgolette.');
+          throw new Error('I dati completi non sono leggibili: manca una virgola o una virgoletta.');
         }
         await ds.decideDraft(workspaceId, d.id, { action: 'edit', payload, confirmCost });
       }
@@ -166,7 +177,7 @@ export function DraftDetail({
       payload = payloadFrom(d.payload, text);
     } catch {
       setBusy(null);
-      setErr('Il testo non è un JSON valido: controlla virgole e virgolette.');
+      setErr('I dati completi non sono leggibili: manca una virgola o una virgoletta.');
       return;
     }
     try {
@@ -314,44 +325,12 @@ export function DraftDetail({
         <section aria-label="Anteprima">
           {mode === 'edit' ? (
             <div className="flex flex-col gap-3">
-              <label htmlFor="editor" className="text-sm font-semibold text-text-dim">
-                Modifica il contenuto
-              </label>
-              <Textarea
-                id="editor"
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-                className="min-h-44 text-[15px]"
+              <DraftEditor
+                original={d.originalPayload ?? d.payload}
+                text={text}
+                onText={setText}
+                files={files.map((f) => fileLabel(f.name))}
               />
-              <div>
-                <p className="mb-1.5 text-xs font-medium text-text-dim">
-                  Differenze rispetto all&rsquo;originale
-                </p>
-                <p
-                  className="max-h-52 overflow-auto whitespace-pre-wrap break-words rounded-ctl border border-line bg-cave-deep/60 p-3 text-sm leading-relaxed"
-                  aria-live="polite"
-                >
-                  {changed ? (
-                    parts.map((p, i) => (
-                      <span
-                        // biome-ignore lint/suspicious/noArrayIndexKey: i frammenti del diff non hanno un id e l'ordine è stabile
-                        key={`${i}-${p.value.slice(0, 6)}`}
-                        className={
-                          p.added
-                            ? 'rounded-[6px] bg-ok-surface text-ok-text'
-                            : p.removed
-                              ? 'rounded-[6px] bg-bad-surface text-bad-text line-through'
-                              : 'text-text-dim'
-                        }
-                      >
-                        {p.value}
-                      </span>
-                    ))
-                  ) : (
-                    <span className="text-text-faint">Nessuna modifica ancora.</span>
-                  )}
-                </p>
-              </div>
               <div className="flex flex-wrap gap-2">
                 <Button
                   variant="primary"
@@ -406,7 +385,10 @@ export function DraftDetail({
                   onOpenDraft={onOpenDraft}
                 />
               ) : (
-                <Preview draft={d} color={v.agent.color} />
+                <div className="flex flex-col gap-5">
+                  <DraftFiles files={files} />
+                  <Preview draft={d} color={v.agent.color} below={files.length > 0} />
+                </div>
               )}
               <McpCall draft={d} />
               <BrowserPlanSection draft={d} />
@@ -454,6 +436,8 @@ export function DraftDetail({
             </ol>
           </div>
         </section>
+
+        <SourceList sources={sources} title="Le fonti che ha usato" />
 
         <DraftDriveSection draft={d} deciderName={v.decidedByName} />
 
@@ -717,7 +701,7 @@ function Outcome({ v }: { v: DraftView }) {
               ? `Azione eseguita${d.executedAt ? ` il ${dateTime(d.executedAt)}` : ''}, una volta sola.`
               : 'L’esecuzione non è riuscita. Il motivo è nel feed.'
             : d.status === 'executed'
-              ? `Azione eseguita (simulata)${d.executedAt ? ` il ${dateTime(d.executedAt)}` : ''}: una sola volta, con l'id della bozza come chiave di idempotenza.`
+              ? `Azione eseguita (simulata)${d.executedAt ? ` il ${dateTime(d.executedAt)}` : ''}, una volta sola.`
               : 'L’esecuzione simulata non è riuscita: si può ritentare (al massimo 3 tentativi in tutto).'}
         </p>
       ) : null}

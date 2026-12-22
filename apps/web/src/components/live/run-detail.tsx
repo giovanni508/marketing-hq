@@ -20,6 +20,7 @@ import { DRAFT_STATUS } from '@/components/approvals/row';
 import { RunDriveBox } from '@/components/drive-trace';
 import { RemoveRunsControl, StopOneControl } from '@/components/elimina';
 import { Markdown } from '@/components/markdown';
+import { SourceChips, SourceList } from '@/components/source-list';
 import { WorkOrb } from '@/components/work-orb';
 import { useDataSource, useQuery } from '@/data/provider';
 import { DataError, type DraftView, type Id, type RunView } from '@/data/types';
@@ -27,7 +28,8 @@ import { useApp } from '@/lib/app-context';
 import { isRunActive } from '@/lib/elimina';
 import { duration, relTime } from '@/lib/fmt';
 import { useNow } from '@/lib/hooks';
-import { isBrowserToolName } from '@/lib/run-event-text';
+import { isBrowserToolName, runProgress } from '@/lib/run-event-text';
+import { runSources, sourcesOfEvents } from '@/lib/run-sources';
 import { RUN_STATUS } from '@/lib/run-status';
 import { type Delivery, deliveryOf, runTitle, storyOf } from './logic';
 import { Story } from './story';
@@ -131,7 +133,12 @@ function Loaded({
   }, [ds, workspaceId, run.id]);
 
   const items = useMemo(() => storyOf(events, technical), [events, technical]);
-  const progress = live ? Math.min(0.95, 0.15 + events.length * 0.1) : 0;
+  const progress = live ? runProgress(events, run.status) : 0;
+  // mentre lavora: i siti che sta leggendo, appena li apre
+  const reading = useMemo(
+    () => (live ? sourcesOfEvents(events).filter((s) => s.opened) : []),
+    [live, events],
+  );
   const onBrowser = live && events.some((e) => e.kind === 'tool_use' && isBrowserToolName(e.message));
   const st = RUN_STATUS[run.status];
 
@@ -185,6 +192,11 @@ function Loaded({
         {live ? (
           <div className="mt-3.5">
             <Meter value={progress} max={1} color="var(--color-live)" label="Avanzamento stimato della run" />
+          </div>
+        ) : null}
+        {reading.length ? (
+          <div className="mt-3">
+            <SourceChips sources={reading} />
           </div>
         ) : null}
         {canStop || (!active && canRemove) ? (
@@ -349,6 +361,7 @@ function Result({ v, delivery }: { v: RunView; delivery: Delivery }) {
           )}
         </section>
       ) : null}
+      <SourceList sources={runSources(v.run.output)} title="Le fonti che ha usato" />
       <RunDriveBox output={v.run.output} hasClient={v.client != null} />
       {delivery.score ? (
         <p className="text-[13px] text-text-dim">

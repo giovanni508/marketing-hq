@@ -1370,7 +1370,10 @@ export class BackendService {
           workspaceCapEur: extra.spend.capEur,
           spentThisMonthEur: extra.spend.spentMonthEur,
         });
-        const price = est.costEur == null ? 'prezzo non a listino' : `stima ${est.costEur} € (da verificare)`;
+        const price =
+          est.costEur == null
+            ? 'prezzo non a listino'
+            : `stima ${est.costEur.toLocaleString('it-IT', { maximumFractionDigits: 3 })} € (da verificare)`;
         spend = {
           ...extra.spend,
           mode: dec.mode,

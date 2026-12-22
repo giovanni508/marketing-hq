@@ -1,17 +1,28 @@
 'use client';
 
 import type { Draft } from '@hq/core/browser';
-import { AgentAvatar, Badge, Button, buttonClass } from '@hq/ui';
-import { ArrowClockwise, Lightning, Play, RocketLaunch, Stop } from '@phosphor-icons/react';
+import { AgentAvatar, Button, buttonClass, cn } from '@hq/ui';
+import {
+  ArrowClockwise,
+  CaretRight,
+  Check,
+  Play,
+  RocketLaunch,
+  SealCheck,
+  Stop,
+} from '@phosphor-icons/react';
 import Link from 'next/link';
 import { useId, useState } from 'react';
+import { Part } from '@/components/approvals/payload';
+import { DRAFT_STATUS } from '@/components/approvals/row';
 import { LaunchProposalSheet } from '@/components/chat/launch-proposal';
+import { PlanAnswer } from '@/components/plan-answer';
 import { useToast } from '@/components/toast';
+import { WorkOrb } from '@/components/work-orb';
 import { useDataSource, useQuery } from '@/data/provider';
 import { DataError, type PlanRunView, type PlanStepState } from '@/data/types';
 import { agentOf } from '@/lib/chat';
 import { eur } from '@/lib/fmt';
-import { inkOf } from '@/lib/ink';
 import {
   launchGate,
   type PlanStep,
@@ -31,16 +42,17 @@ const list = (v: unknown): string[] =>
         .filter(Boolean)
     : [];
 
-const STATE_COLOR: Record<PlanStepState, string | undefined> = {
-  waiting: undefined,
-  queued: 'var(--color-info)',
-  running: 'var(--color-info)',
-  done: 'var(--color-ok)',
-  awaiting_approval: 'var(--color-signal)',
-  skipped: undefined,
-  needs_input: 'var(--color-signal)',
-  failed: 'var(--color-bad)',
-  stopped: 'var(--color-bad)',
+/** Ambra solo se tocca alla persona, acqua solo se qualcuno sta lavorando. */
+const STATE_INK: Record<PlanStepState, string> = {
+  waiting: 'text-text-faint',
+  queued: 'text-text-dim',
+  running: 'text-live',
+  done: 'text-ok',
+  awaiting_approval: 'text-signal',
+  skipped: 'text-text-faint',
+  needs_input: 'text-signal',
+  failed: 'text-bad',
+  stopped: 'text-text-dim',
 };
 
 /** Da quale passo si riprende: il primo fallito o fermato, altrimenti il primo che non è partito. */
@@ -52,7 +64,7 @@ function resumeFrom(run: PlanRunView): number | null {
 }
 
 /**
- * Il piano di Zeno come sequenza di vignette numerate. All'approvazione i passi partono da soli, uno dopo l'altro
+ * Il piano di Zeno: una linea con un agente a ogni fermata. All'approvazione i passi partono da soli, uno dopo l'altro
  * (decisioni 463-469): ogni passo riceve il risultato del precedente, le bozze tornano qui da approvare. Dopo l'avvio la
  * scheda mostra lo stato di ogni passo, il Live e i pulsanti «Ferma il piano» e «Riprendi dal passo N». Il lancio a mano
  * di un singolo passo resta come scorciatoia, con la conferma del lancio normale.
@@ -120,31 +132,31 @@ export function ZenoPlan({
     }
   }
 
-  return (
-    <div className="flex flex-col gap-4" data-testid="zeno-plan">
-      {summary ? <p className="max-w-[65ch] text-sm leading-relaxed">{summary}</p> : null}
+  const line =
+    draft.status === 'pending'
+      ? 'Con il tuo ok i passi partono da soli, uno dopo l’altro. Pubblicazioni e spese tornano qui da approvare.'
+      : draft.status === 'rejected'
+        ? (gate.why ?? '')
+        : run
+          ? planStatusLine(run)
+          : runQ.loading
+            ? 'Controllo a che punto è il piano…'
+            : 'Il piano non è partito.';
 
-      <div id={whyId} className="flex flex-col gap-2 rounded-ctl border border-line bg-cave-deep p-3 text-sm">
-        <p className="flex items-start gap-2">
-          <Lightning size={16} aria-hidden className="mt-0.5 shrink-0 text-signal" />
-          <span>
-            {draft.status === 'pending'
-              ? 'Approvando, i passi partono da soli uno dopo l’altro; le pubblicazioni e le spese tornano qui da approvare.'
-              : draft.status === 'rejected'
-                ? (gate.why ?? '')
-                : run
-                  ? planStatusLine(run)
-                  : runQ.loading
-                    ? 'Controllo lo stato del piano…'
-                    : 'Il piano non è partito.'}
-          </span>
+  return (
+    <div className="flex flex-col gap-5" data-testid="zeno-plan">
+      {summary ? <p className="max-w-[68ch] text-[15px] leading-relaxed">{summary}</p> : null}
+
+      <div id={whyId} className="flex flex-wrap items-center gap-x-4 gap-y-2.5">
+        <p role="status" className="min-w-0 flex-1 basis-72 text-sm text-text-dim">
+          {line}
         </p>
         {run || (decided && !runQ.loading) ? (
           <div className="flex flex-wrap items-center gap-2">
             {current?.liveId ? (
               <Link href={`/live/${current.liveId}`} className={buttonClass('secondary', 'sm')}>
                 <Play size={14} aria-hidden />
-                Segui nel Live
+                Guarda dal vivo
               </Link>
             ) : null}
             {run?.canStop ? (
@@ -156,12 +168,13 @@ export function ZenoPlan({
             {run?.canResume && from != null ? (
               <Button
                 size="sm"
-                variant="primary"
+                // con una domanda aperta la strada giusta è rispondere, qui sotto
+                variant={run.status === 'needs_input' ? 'ghost' : 'primary'}
                 busy={busy === `resume:${from}`}
                 onClick={() => void act('resume', from)}
               >
                 <ArrowClockwise size={14} aria-hidden />
-                {`Riprendi dal passo ${from}`}
+                {run.status === 'needs_input' ? 'Riprendi senza rispondere' : `Riprendi dal passo ${from}`}
               </Button>
             ) : null}
             {!run && canStart ? (
@@ -173,106 +186,141 @@ export function ZenoPlan({
           </div>
         ) : null}
         {err ? (
-          <p role="alert" className="text-xs text-bad">
+          <p role="alert" className="w-full text-[13px] text-bad-text">
             {err}
           </p>
         ) : null}
       </div>
 
-      <ol className="flex flex-col gap-2.5" aria-label="Passi del piano">
-        {steps.map((s) => {
+      <ol className="flex flex-col" aria-label="Passi del piano">
+        {steps.map((s, i) => {
           const entry = agentOf(s.agentSlug);
           const live = run?.steps.find((x) => x.n === s.n) ?? null;
           const state = live?.state ?? null;
+          const last = i === steps.length - 1;
+          const passed = state === 'done' || state === 'awaiting_approval';
           return (
             <li
               key={`${s.n}-${s.automationId}`}
-              className="relative grid grid-cols-[auto_minmax(0,1fr)] gap-3 rounded-ctl border border-line bg-surface-2 p-3 sm:grid-cols-[auto_minmax(0,1fr)_auto]"
+              aria-current={state === 'running' ? 'step' : undefined}
+              className="relative grid grid-cols-[auto_minmax(0,1fr)] gap-x-3.5 pb-6 last:pb-0"
             >
-              <span
-                aria-hidden
-                className="grid h-9 w-9 place-items-center rounded-ctl bg-signal font-display text-lg text-signal-ink"
-              >
-                {s.n}
-              </span>
-              <div className="min-w-0">
-                <p className="flex flex-wrap items-center gap-2 text-sm font-semibold leading-snug">
-                  {entry ? <AgentAvatar name={entry.name} color={entry.color} size={22} /> : null}
-                  <span style={entry ? { color: inkOf(entry.color) } : undefined}>{s.hero}</span>
-                  <span className="font-normal text-text-dim">{s.automationName}</span>
-                  {state ? <Badge color={STATE_COLOR[state]}>{STEP_STATE_LABEL[state]}</Badge> : null}
-                </p>
-                {s.output ? <p className="mt-1 text-sm text-text-dim">Atteso: {s.output}</p> : null}
-                <p className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                  {s.approval ? <Badge>{`Approva: ${s.approval}`}</Badge> : null}
-                  {s.costMaxEur ? (
-                    <Badge color="var(--color-bad)">{`al massimo ${eur(s.costMaxEur)}`}</Badge>
+              {last ? null : (
+                <span
+                  aria-hidden
+                  className={cn(
+                    'absolute bottom-0 left-[17px] top-[42px] w-[2px] rounded-full transition-colors duration-700',
+                    passed ? 'bg-live' : 'bg-surface-3',
+                  )}
+                />
+              )}
+              {entry ? (
+                <AgentAvatar
+                  name={entry.name}
+                  color={entry.color}
+                  size={36}
+                  live={state === 'running'}
+                  dim={state === 'skipped'}
+                />
+              ) : (
+                <span aria-hidden className="h-9 w-9 rounded-full bg-surface-3" />
+              )}
+              <div className="min-w-0 pt-0.5">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5">
+                  <h3 className="min-w-0 text-[15px] font-semibold leading-snug">
+                    {s.n}. {s.automationName}
+                    <span className="ml-2 text-[13px] font-normal text-text-dim">{s.hero}</span>
+                  </h3>
+                  {state ? (
+                    <span
+                      className={cn(
+                        'inline-flex shrink-0 items-center gap-1.5 text-[13px] font-medium',
+                        STATE_INK[state],
+                      )}
+                    >
+                      {state === 'running' ? <WorkOrb size={20} color="#5ce8d5" /> : null}
+                      {state === 'done' ? <Check size={14} weight="bold" aria-hidden /> : null}
+                      {STEP_STATE_LABEL[state]}
+                    </span>
                   ) : null}
-                </p>
+                </div>
+                {s.output ? (
+                  <p className="mt-0.5 max-w-[68ch] text-sm leading-relaxed text-text-dim">{s.output}</p>
+                ) : null}
+                {s.approval || s.costMaxEur ? (
+                  <p className="mt-0.5 text-[13px] text-text-faint">
+                    {[
+                      s.approval ? `Approva: ${s.approval}` : null,
+                      s.costMaxEur ? `spesa al massimo ${eur(s.costMaxEur)}` : null,
+                    ]
+                      .filter(Boolean)
+                      .join(', ')}
+                  </p>
+                ) : null}
                 {live?.reason && (state === 'skipped' || state === 'failed') ? (
-                  <p className={`mt-1.5 text-xs ${state === 'failed' ? 'text-bad' : 'text-warn'}`}>
+                  <p className={cn('mt-1 text-[13px]', state === 'failed' ? 'text-bad-text' : 'text-warn')}>
                     {live.reason}
                   </p>
                 ) : !live && s.notLaunchableWhy ? (
-                  <p className="mt-1.5 text-xs text-warn">{`Si salta: ${s.notLaunchableWhy}`}</p>
+                  <p className="mt-1 text-[13px] text-warn">{`Si salta: ${s.notLaunchableWhy}`}</p>
                 ) : null}
-                {live && (live.liveId || live.drafts.length > 0) ? (
-                  <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-                    {live.liveId ? (
-                      <Link href={`/live/${live.liveId}`} className="underline underline-offset-2">
-                        Live del passo {s.n}
-                      </Link>
-                    ) : null}
-                    {live.drafts.map((d) =>
-                      onOpenDraft ? (
-                        <button
-                          key={d.id}
-                          type="button"
-                          className="underline underline-offset-2"
-                          onClick={() => onOpenDraft(d.id)}
-                        >
-                          {d.status === 'pending' ? `Da approvare: ${d.title}` : d.title}
-                        </button>
-                      ) : (
-                        <Link
-                          key={d.id}
-                          href={`/approvazioni?bozza=${d.id}`}
-                          className="underline underline-offset-2"
-                        >
-                          {d.status === 'pending' ? `Da approvare: ${d.title}` : d.title}
-                        </Link>
-                      ),
+                {state === 'needs_input' && live?.question ? (
+                  <div className="mt-3 rounded-card border border-signal/45 bg-signal/[0.07] px-4 py-3.5">
+                    {run?.canResume ? (
+                      <PlanAnswer
+                        workspaceId={workspaceId}
+                        draftId={draft.id}
+                        stepN={s.n}
+                        agentSlug={s.agentSlug}
+                        question={live.question}
+                        onDone={() => void runQ.refresh()}
+                      />
+                    ) : (
+                      <p className="text-[15px] leading-snug">{live.question}</p>
                     )}
-                  </p>
+                  </div>
                 ) : null}
-              </div>
-              <div className="col-start-2 flex flex-wrap gap-2 sm:col-start-3 sm:flex-col sm:items-end sm:self-center">
-                {run?.canResume &&
-                live &&
-                live.n !== from &&
-                live.launchable &&
-                (live.state === 'waiting' || live.state === 'failed' || live.state === 'stopped') ? (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    busy={busy === `resume:${s.n}`}
-                    onClick={() => void act('resume', s.n)}
-                  >
-                    {`Riprendi da qui`}
-                  </Button>
+                {live && live.drafts.length > 0 ? (
+                  <ul className="mt-2 flex flex-col gap-1.5">
+                    {live.drafts.map((d) => (
+                      <li key={d.id}>
+                        <StepDraft d={d} {...(onOpenDraft ? { onOpen: onOpenDraft } : {})} />
+                      </li>
+                    ))}
+                  </ul>
                 ) : null}
-                {s.launchable && gate.ok && decided ? (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    aria-describedby={whyId}
-                    title="Scorciatoia: lancia solo questo passo, fuori dalla sequenza"
-                    onClick={() => setOpen(s)}
-                  >
-                    <RocketLaunch size={14} aria-hidden />
-                    Lancia a mano
-                  </Button>
-                ) : null}
+                <div className="-ml-2.5 mt-1 flex flex-wrap items-center gap-x-1 empty:hidden">
+                  {live?.liveId && state !== 'running' && state !== 'queued' ? (
+                    <Link href={`/live/${live.liveId}`} className={buttonClass('ghost', 'sm')}>
+                      Com’è andato
+                    </Link>
+                  ) : null}
+                  {run?.canResume &&
+                  live &&
+                  live.n !== from &&
+                  live.launchable &&
+                  (live.state === 'waiting' || live.state === 'failed' || live.state === 'stopped') ? (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      busy={busy === `resume:${s.n}`}
+                      onClick={() => void act('resume', s.n)}
+                    >
+                      Riprendi da qui
+                    </Button>
+                  ) : null}
+                  {s.launchable && gate.ok && decided ? (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      aria-describedby={whyId}
+                      title="Lancia solo questo passo, fuori dalla sequenza"
+                      onClick={() => setOpen(s)}
+                    >
+                      Lancia a mano
+                    </Button>
+                  ) : null}
+                </div>
               </div>
             </li>
           );
@@ -288,24 +336,25 @@ export function ZenoPlan({
         </p>
       ) : null}
 
-      {[
-        ['Prerequisiti', prereq],
-        ['Rimasto fuori', excluded],
-        ['Rischi', risks],
-      ].map(([title, items]) =>
-        (items as string[]).length > 0 ? (
-          <details key={title as string} className="text-sm">
-            <summary className="cursor-pointer select-none font-semibold text-text-dim">
-              {title as string} ({(items as string[]).length})
-            </summary>
-            <ul className="mt-1.5 list-disc pl-5 text-text-dim">
-              {(items as string[]).map((x) => (
-                <li key={x}>{x}</li>
-              ))}
-            </ul>
-          </details>
-        ) : null,
-      )}
+      <div>
+        {(
+          [
+            ['Prerequisiti', prereq],
+            ['Rimasto fuori', excluded],
+            ['Rischi', risks],
+          ] as const
+        ).map(([title, items]) =>
+          items.length > 0 ? (
+            <Part key={title} label={title} count={items.length}>
+              <ul className="flex list-disc flex-col gap-1.5 pl-4 text-sm leading-relaxed text-text-dim">
+                {items.map((x) => (
+                  <li key={x}>{x}</li>
+                ))}
+              </ul>
+            </Part>
+          ) : null,
+        )}
+      </div>
 
       <LaunchProposalSheet
         workspaceId={workspaceId}
@@ -328,5 +377,42 @@ export function ZenoPlan({
         }}
       />
     </div>
+  );
+}
+
+/** La bozza di un passo: si apre qui, nella stessa pagina, o dal Live. */
+function StepDraft({
+  d,
+  onOpen,
+}: {
+  d: PlanRunView['steps'][number]['drafts'][number];
+  onOpen?: (draftId: string) => void;
+}) {
+  const pending = d.status === 'pending';
+  const cls =
+    'flex min-h-11 w-full items-center gap-2.5 rounded-ctl border border-line/70 bg-surface-3/20 px-3 py-2 text-left text-sm transition-colors hover:border-line-strong hover:bg-surface-3/50';
+  const inner = (
+    <>
+      <SealCheck
+        size={17}
+        weight={pending ? 'regular' : 'fill'}
+        aria-hidden
+        className={cn('shrink-0', pending ? 'text-signal' : 'text-text-faint')}
+      />
+      <span className="min-w-0 flex-1 truncate">{d.title}</span>
+      <span className={cn('shrink-0 text-xs', pending ? 'text-signal' : 'text-text-dim')}>
+        {pending ? 'aspetta te' : DRAFT_STATUS[d.status].label.toLowerCase()}
+      </span>
+      <CaretRight size={13} aria-hidden className="shrink-0 text-text-faint" />
+    </>
+  );
+  return onOpen ? (
+    <button type="button" className={cls} onClick={() => onOpen(d.id)}>
+      {inner}
+    </button>
+  ) : (
+    <Link href={`/approvazioni?bozza=${d.id}`} className={cls}>
+      {inner}
+    </Link>
   );
 }
