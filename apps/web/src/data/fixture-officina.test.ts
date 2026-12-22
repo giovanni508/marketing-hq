@@ -50,6 +50,10 @@ describe('Officina nei dati dimostrativi', () => {
     expect(view.waiting.find((w) => w.runId === first)?.sources.length).toBeGreaterThan(0);
     const draftId = plan?.steps[0]?.drafts[0]?.id as string;
     expect((await ask(ds.getDraftFiles(SP, draftId)))[0]?.mime).toBe('text/html');
+    const pending = async () => (await ask(ds.listRuns(SP))).find((r) => r.run.id === first)?.pendingDrafts;
+    expect((await pending())?.map((d) => d.id)).toEqual([draftId]);
+    await ask(ds.decideDraft(SP, draftId, { action: 'reject', reason: 'Prova' }));
+    expect(await pending()).toEqual([]);
     off();
   }, 30_000);
 });

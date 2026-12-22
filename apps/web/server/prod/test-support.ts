@@ -191,11 +191,17 @@ export function fakePostgrest(
     where: Filter[],
     order: { column: string; desc?: boolean }[],
     limit?: number,
+    columns?: string[],
   ) => {
     record?.(`${op.kind}:${table}`);
     switch (op.kind) {
       case 'select':
-        return gateway.select(table, { where, order, ...(limit != null ? { limit } : {}) });
+        return gateway.select(table, {
+          where,
+          order,
+          ...(limit != null ? { limit } : {}),
+          ...(columns ? { columns } : {}),
+        });
       case 'insert':
         return gateway.insert(table, op.values as Row | Row[]);
       case 'upsert':
@@ -230,7 +236,10 @@ export function fakePostgrest(
       return b;
     };
     Object.assign(b, {
-      select: () => b,
+      select: (columns?: string) => {
+        if (columns && columns !== '*') st.columns = columns.split(',');
+        return b;
+      },
       insert: (v: unknown) => setOp({ kind: 'insert', values: v }),
       upsert: (v: unknown, o?: Op['upsert']) =>
         setOp({ kind: 'upsert', values: v, ...(o ? { upsert: o } : {}) }),
@@ -265,7 +274,7 @@ export function fakePostgrest(
     return b as unknown as PostgrestBuilderLike;
   };
   return {
-    from: (table) => builder((st) => run(table, st.op, st.where, st.order, st.limit)),
+    from: (table) => builder((st) => run(table, st.op, st.where, st.order, st.limit, st.columns)),
     rpc: (fn, args = {}) =>
       builder(async () => {
         record?.(`rpc:${fn}`);
@@ -307,6 +316,7 @@ interface BuilderState {
   where: Filter[];
   order: { column: string; desc?: boolean }[];
   limit?: number;
+  columns?: string[];
 }
 
 /** `ProdDeps` finte: Auth finto, PostgREST sopra PGlite come la persona del token, `fetch` che registra le chiamate. */

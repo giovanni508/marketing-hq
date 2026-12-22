@@ -11,6 +11,7 @@ import {
   SupabaseDataStore,
   supabaseConfigFromEnv,
 } from '../src/index.ts';
+import { SupabaseGateway } from '../src/store/supabase-gateway.ts';
 
 const WS = '00000000-0000-4000-8000-000000000002';
 const CLIENT = '00000000-0000-4000-8000-0000000000c1';
@@ -110,6 +111,19 @@ describe('SupabaseDataStore con client simulato', () => {
     expect(calls[0]?.table).toBe('clients');
     expect(opsOf(calls[0]!, 'eq')[0]).toEqual(['eq', 'id', CLIENT]);
     expect(opsOf(calls[0]!, 'limit')[0]).toEqual(['limit', 1]);
+  });
+
+  it('con un elenco di colonne chiede solo quelle', async () => {
+    const { client, calls } = mockClient(() => ({ data: [{ id: 'd1', title: 'Bozza' }] }));
+    const gateway = new SupabaseGateway(client);
+    expect(await gateway.select('drafts', { columns: ['id', 'title'] })).toEqual([
+      { id: 'd1', title: 'Bozza' },
+    ]);
+    await gateway.select('drafts');
+    expect(calls.map((c) => opsOf(c, 'select')[0])).toEqual([
+      ['select', 'id,title'],
+      ['select', '*'],
+    ]);
   });
 
   it('enqueue con dedupeKey usa upsert con ignoreDuplicates e restituisce null se è un doppione', async () => {

@@ -254,6 +254,22 @@ describe('i passi partono uno dopo l’altro', () => {
     );
   });
 
+  it('l’elenco dei piani legge titolo e stato delle bozze, non il loro contenuto', async () => {
+    const gw = new PgGateway(w.root.db, U.giovanni);
+    const select = gw.select.bind(gw);
+    const read: Array<{ table: string; row: string[] }> = [];
+    gw.select = async (table, options) => {
+      const rows = await select(table, options);
+      read.push({ table, row: Object.keys(rows[0] ?? {}) });
+      return rows;
+    };
+    const plans = await createPlanRunRepository(gw).list(WS, new Date(0).toISOString());
+    const drafts = plans.flatMap((p) => p.steps.flatMap((s) => s.drafts));
+    expect(drafts.length).toBeGreaterThan(0);
+    expect(drafts[0]).toEqual({ id: expect.any(String), title: expect.any(String), status: 'pending' });
+    expect(read.find((r) => r.table === 'drafts')?.row).toEqual(['id', 'run_id', 'title', 'status']);
+  });
+
   it('agente spento nel frattempo: il passo si salta con il motivo e si va avanti', async () => {
     const id = await approvedPlan('Saltato al volo');
     const plan = await repo(U.giovanni).start(id, steps(), DEVICE.pcUfficio);

@@ -1881,7 +1881,28 @@ export class BackendService {
   // ------------------------------------------------------------ Live
   async listRuns(ws: Id): Promise<RunView[]> {
     const c = await this.ctx(ws);
-    return this.runViews(ws, c);
+    return this.withPendingDrafts(ws, await this.runViews(ws, c));
+  }
+
+  /** Le bozze ancora da decidere: dopo l'ok la run resta «in attesa di approvazione», e da sola non lo dice. */
+  private async withPendingDrafts(ws: Id, views: RunView[]): Promise<RunView[]> {
+    const waiting = views.filter((v) => v.run.status === 'awaiting_approval').map((v) => v.run.id);
+    if (waiting.length === 0) return views;
+    const rows = await this.gw.select('drafts', {
+      columns: ['id', 'run_id', 'title'],
+      where: [f.eq('workspace_id', ws), f.in('run_id', waiting), f.eq('status', 'pending')],
+      order: [{ column: 'created_at' }],
+    });
+    return views.map((v) =>
+      v.run.status === 'awaiting_approval'
+        ? {
+            ...v,
+            pendingDrafts: rows
+              .filter((d) => d.run_id === v.run.id)
+              .map((d) => ({ id: d.id as Id, title: d.title as string })),
+          }
+        : v,
+    );
   }
 
   async getRun(ws: Id, runId: Id): Promise<RunView> {

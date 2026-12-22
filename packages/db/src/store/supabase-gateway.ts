@@ -112,7 +112,7 @@ export class SupabaseGateway implements Gateway {
   }
 
   async select(table: string, options: SelectOptions = {}): Promise<Row[]> {
-    let q = applyFilters(this.client.from(table).select('*'), options.where);
+    let q = applyFilters(this.client.from(table).select(options.columns?.join(',') || '*'), options.where);
     for (const o of options.order ?? []) q = q.order(o.column, { ascending: !o.desc });
     if (options.limit != null) q = q.limit(options.limit);
     return rowsOf(await unwrap(q));

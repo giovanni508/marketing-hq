@@ -91,7 +91,12 @@ export function createPlanRunRepository(g: Gateway): PlanRunRepository {
     });
     const runIds = allSteps.map((s) => s.run_id).filter((x): x is string => typeof x === 'string');
     const drafts: Row[] = runIds.length
-      ? await g.select('drafts', { where: [f.in('run_id', runIds)], order: [{ column: 'created_at' }] })
+      ? await g.select('drafts', {
+          // si rilegge a ogni cambio di una run: il contenuto delle bozze qui non serve
+          columns: ['id', 'run_id', 'title', 'status'],
+          where: [f.eq('workspace_id', plans[0]?.workspace_id), f.in('run_id', runIds)],
+          order: [{ column: 'created_at' }],
+        })
       : [];
     return plans.map((plan) => ({
       id: plan.id as string,
