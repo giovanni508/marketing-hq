@@ -45,4 +45,16 @@ describe('piano di Zeno nella demo', () => {
     expect(resumed.steps.find((s) => s.n === from?.n)?.state).toBe('running');
     await expect(capo.resumePlan(SP, PLAN, 1)).rejects.toBeInstanceOf(DataError);
   }, 20_000);
+
+  it('come il servizio: non si riprende da un passo che non può partire', async () => {
+    const capo = await as('giovanni@example.com');
+    await capo.decideDraft(SP, PLAN, { action: 'approve' });
+    const stopped = await capo.stopPlan(SP, PLAN);
+    const bruno = stopped.steps.find((s) => s.agentSlug === 'giovanni');
+    await expect(capo.resumePlan(SP, PLAN, bruno?.n ?? 0)).rejects.toMatchObject({
+      code: 'blocked',
+      message: expect.stringMatching(/^Il passo \d+ non può partire: /),
+    });
+    expect((await capo.getPlanRun(SP, PLAN))?.status).toBe('stopped');
+  }, 20_000);
 });

@@ -1647,11 +1647,15 @@ export class BackendService {
   private planView(c: Ctx, p: PlanRun): PlanRunView {
     // l'ultimo passo che ha fermato il piano: i passi vanno in ordine, quindi è quello più avanti
     const stop = p.steps.findLast((s) => s.status === 'needs_input' || s.status === 'failed');
+    // il DB scrive «da approvare» quando il passo finisce: decise tutte le bozze, non aspetta più niente
+    const waits = (s: PlanRun['steps'][number]) => s.drafts.some((d) => d.status === 'pending');
     const status: PlanRunView['status'] =
       p.status === 'succeeded'
         ? 'done'
         : p.status === 'awaiting_approval'
-          ? 'awaiting_approval'
+          ? p.steps.some(waits)
+            ? 'awaiting_approval'
+            : 'done'
           : p.status === 'failed'
             ? stop?.status === 'needs_input'
               ? 'needs_input'
@@ -1674,7 +1678,7 @@ export class BackendService {
         agentSlug: s.agentSlug,
         automationId: s.automationId,
         title: s.title,
-        state: s.status,
+        state: s.status === 'awaiting_approval' && !waits(s) ? 'done' : s.status,
         reason: s.reason,
         question: s.question,
         launchable: s.launchable,
@@ -1757,6 +1761,12 @@ export class BackendService {
     return out;
   }
 
+  /** Un piano finito non riparte (lo rifiuta anche il DB): i passi già fatti rifarebbero le stesse bozze. */
+  private assertPlanNotFinished(p: PlanRun): void {
+    if (p.status === 'succeeded' || p.status === 'awaiting_approval')
+      throw new DataError('conflict', 'Il piano è già finito: per rifare un passo lancialo a mano.');
+  }
+
   /** Avvia (o riprende da `fromPosition`) il piano approvato, come la persona: i passi li mette in coda il DB. */
   private async startPlanNow(
     ws: Id,
@@ -1779,6 +1789,13 @@ export class BackendService {
     if (existing && (existing.status === 'running' || existing.status === 'queued'))
       return this.planView(c, existing);
     const steps = await this.planStepInputs(ws, c, d);
+    const first = steps[fromPosition];
+    // alla ripresa il passo lo ha scelto una persona: se ora non può partire si dice, invece di saltarlo (e perdere la risposta)
+    if (existing && first && !first.launchable)
+      throw new DataError(
+        'blocked',
+        `Il passo ${first.n} non può partire: ${first.reason ?? 'controlla il piano'}`,
+      );
     const ahead = steps.slice(fromPosition);
     if (!ahead.some((s) => s.launchable))
       throw new DataError(
@@ -1787,7 +1804,6 @@ export class BackendService {
           ahead.find((s) => s.reason)?.reason ?? 'controlla il piano'
         }`,
       );
-    const first = steps[fromPosition];
     if (first && answer?.trim()) first.answer = answer.trim();
     const device = await this.myDevice(ws);
     await this.plans().start(draftId, steps, device?.id ?? null, existing ? fromPosition : 0);
@@ -1807,6 +1823,7 @@ export class BackendService {
   startPlan(ws: Id, draftId: Id): Promise<PlanRunView> {
     return this.rt.serial(`plan:${draftId}`, async () => {
       const p = await this.plans().get(draftId);
+      if (p) this.assertPlanNotFinished(p);
       if (p && p.status !== 'running' && p.status !== 'queued')
         throw new DataError('conflict', 'Il piano è già partito: riprendilo da un passo.');
       return this.startPlanNow(ws, draftId, 0);
@@ -1835,6 +1852,7 @@ export class BackendService {
           'conflict',
           'Il piano è in corso: fermalo prima di riprenderlo da un altro passo.',
         );
+      this.assertPlanNotFinished(p);
       const step = p.steps.find((s) => s.n === n);
       if (!step) throw new DataError('invalid', `Il piano non ha un passo ${n}.`);
       return this.startPlanNow(ws, draftId, step.position, answer);

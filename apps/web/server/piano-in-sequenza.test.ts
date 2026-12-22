@@ -124,6 +124,15 @@ describe('piano di Zeno in sequenza (livello server)', () => {
     const instructions = rows.rows[0]?.payload.instructions ?? '';
     expect(instructions).toContain('Risultato del passo 1');
     expect(instructions).toContain('il passo 2');
+
+    // un piano finito non si riprende: i passi già fatti ripartirebbero da capo
+    const again = await rejects(call(capo, 'resumePlan', WS, d.id, 1));
+    expect(again.code).toBe('conflict');
+    expect(again.message).toMatch(/già finito/);
+    // decise tutte le bozze dei passi, non c'è più niente che aspetta
+    for (const x of end.steps.flatMap((s) => s.drafts).filter((x) => x.status === 'pending'))
+      await call(capo, 'decideDraft', WS, x.id, { action: 'reject', reason: 'prova' });
+    expect((await call<PlanRunView>(capo, 'getPlanRun', WS, d.id)).status).toBe('done');
   }, 60_000);
 });
 
@@ -187,8 +196,29 @@ describe('Ferma e Riprendi (senza worker: i job restano in coda)', () => {
     expect(stopped.steps[0]?.state).toBe('stopped');
     expect(stopped.canResume).toBe(true);
     expect((await rejects(call(capo, 'resumePlan', WS, d.id, 7))).code).toBe('invalid');
-    const resumed = await call<PlanRunView>(capo, 'resumePlan', WS, d.id, 3);
+    // riprendere da un passo che ora non può partire si dice: saltarlo in silenzio perderebbe anche la risposta
+    await call(capo, 'setClientAgent', WS, PILOT_CLIENT_ID, 'bruce-wayne', false);
+    const off = await rejects(call(capo, 'resumePlan', WS, d.id, 3, 'Usa il listino nuovo'));
+    expect(off.code).toBe('blocked');
+    expect(off.message).toMatch(/^Il passo 3 non può partire: /);
+    expect((await rejects(call(capo, 'resumePlan', WS, d.id, 2))).message).toMatch(/passo 2 .*in arrivo/);
+    expect((await call<PlanRunView>(capo, 'getPlanRun', WS, d.id)).status).toBe('stopped');
+    await call(capo, 'setClientAgent', WS, PILOT_CLIENT_ID, 'bruce-wayne', true);
+    // due riprese insieme: ne parte una, l'altra lo sa
+    const both = await Promise.allSettled([
+      call<PlanRunView>(capo, 'resumePlan', WS, d.id, 3, 'Usa il listino nuovo'),
+      call<PlanRunView>(capo, 'resumePlan', WS, d.id, 3, 'Usa il listino vecchio'),
+    ]);
+    expect(both.map((r) => r.status)).toEqual(['fulfilled', 'rejected']);
+    const resumed = await call<PlanRunView>(capo, 'getPlanRun', WS, d.id);
     expect(resumed.status).toBe('running');
     expect(resumed.steps.map((s) => s.state)).toEqual(['stopped', 'skipped', 'queued']);
+    const jobs = await rt.root.db.pg.query<{ payload: { instructions?: string } }>(
+      `select j.payload from public.job_queue j join public.chain_run_steps s on s.job_id = j.id
+       where s.chain_run_id = $1 and j.status = 'queued'`,
+      [resumed.id],
+    );
+    expect(jobs.rows).toHaveLength(1);
+    expect(jobs.rows[0]?.payload.instructions).toContain('Usa il listino nuovo');
   }, 30_000);
 });

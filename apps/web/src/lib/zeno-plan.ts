@@ -60,7 +60,7 @@ export function planSteps(payload: unknown): PlanStep[] {
     const start = str(s.avvio);
     const cost = asObj(s.costo)?.eur_max;
     out.push({
-      n: typeof s.n === 'number' && Number.isFinite(s.n) ? s.n : i + 1,
+      n: typeof s.n === 'number' ? s.n : i + 1,
       agentSlug,
       hero: str(s.eroe) ?? agent?.hero.name ?? agentSlug,
       automationId,
@@ -77,7 +77,12 @@ export function planSteps(payload: unknown): PlanStep[] {
       automaticStart: !!start && /^(automatic|programmat)/i.test(start),
     });
   });
-  return out;
+  // Il numero è il nome del passo ovunque (scheda, feed, «riprendi dal passo N»): ne deve indicare uno solo. Quelli
+  // scritti nel piano restano se sono buoni; doppi, con la virgola o fuori da 1-99, si rinumera tutto dalla posizione.
+  const good =
+    out.every((s) => Number.isInteger(s.n) && s.n >= 1 && s.n <= 99) &&
+    new Set(out.map((s) => s.n)).size === out.length;
+  return good ? out : out.map((s, i) => ({ ...s, n: i + 1 }));
 }
 
 /** Titolo breve di un passo (eroe e automazione), come lo mostrano la scheda del piano e il feed. */

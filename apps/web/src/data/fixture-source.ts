@@ -1218,10 +1218,13 @@ export class FixtureDataSource implements DataSource {
     const role = this.roleIn(ws);
     const operates = role !== 'viewer' && (role === 'capo' || this.assigned(ws, p.clientId));
     const canDecide = role === 'capo' || (role === 'manager' && this.assigned(ws, p.clientId));
+    // come il servizio: decise tutte le bozze dei passi, il piano finito non aspetta più niente
+    const waits = (runId: Id | null) =>
+      !!runId && ws.drafts.some((d) => d.runId === runId && d.status === 'pending');
     return {
       id: p.id,
       draftId: p.draftId,
-      status: p.status,
+      status: p.status === 'awaiting_approval' && !p.steps.some((s) => waits(s.runId)) ? 'done' : p.status,
       error: p.error,
       startedByName: ws.members.find((m) => m.userId === p.startedBy)?.displayName ?? null,
       startedAt: p.startedAt,
@@ -1232,7 +1235,7 @@ export class FixtureDataSource implements DataSource {
         agentSlug: s.agentSlug,
         automationId: s.automationId,
         title: s.title,
-        state: s.state,
+        state: s.state === 'awaiting_approval' && !waits(s.runId) ? 'done' : s.state,
         reason: s.reason,
         question: null,
         launchable: s.launchable,
@@ -1277,6 +1280,12 @@ export class FixtureDataSource implements DataSource {
     const existing = ws.plans.get(d.id);
     if (existing?.status === 'running') return existing;
     const fresh = this.planStepsOf(ws, d);
+    const first = fresh[fromPosition];
+    if (existing && first && !first.launchable)
+      throw new DataError(
+        'blocked',
+        `Il passo ${first.n} non può partire: ${first.reason ?? 'controlla il piano'}`,
+      );
     if (!fresh.slice(fromPosition).some((s) => s.launchable))
       throw new DataError(
         'blocked',
@@ -1532,6 +1541,8 @@ export class FixtureDataSource implements DataSource {
     if (!plan || !d) throw new DataError('not_found', 'Piano non trovato.');
     if (plan.status === 'running')
       throw new DataError('conflict', 'Il piano è in corso: fermalo prima di riprenderlo da un altro passo.');
+    if (plan.status === 'done' || plan.status === 'awaiting_approval')
+      throw new DataError('conflict', 'Il piano è già finito: per rifare un passo lancialo a mano.');
     if (!this.planView(ws, plan).canResume)
       throw new DataError(
         'forbidden',
