@@ -139,8 +139,8 @@ describe('pulsante e indicatore di caricamento', () => {
 describe('risultato e scelta', () => {
   it('per ogni servizio: candidati con nome, ID, barra di corrispondenza e motivo, e "nessuno"', () => {
     const h = html({ view: done() });
-    expect(h).toContain('GoHighLevel · Location');
-    expect(h).toContain('Meta Ads · Account pubblicitario');
+    expect(h).toContain('Location di GoHighLevel');
+    expect(h).toContain('Account pubblicitario di Meta Ads');
     for (const t of [
       'Pizzeria Ancora - Roma',
       'kQ3vN8xZp2LmR7tYb4Wc',

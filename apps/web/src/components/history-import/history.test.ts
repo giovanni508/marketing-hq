@@ -139,7 +139,7 @@ describe('modello della pagina Skill', () => {
 
   it('non dice mai "disponibile agli agenti" senza averlo verificato', () => {
     const [ghl, pdf, ghost] = skillRows(snap, { origin: '', agent: '', text: '' });
-    expect(cellText(ghl?.perComputer.d1 ?? null)).toBe('attiva · negli agenti non verificato');
+    expect(cellText(ghl?.perComputer.d1 ?? null)).toBe('attiva, negli agenti non verificato');
     expect(cellText(pdf?.perComputer.d1 ?? null)).toBe('presente, spenta');
     expect(cellText(ghost?.perComputer.d1 ?? null)).toBe('manca');
     expect(cellText({ enabled: true, inRuns: true })).toMatch(/vista nelle run/);

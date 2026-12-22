@@ -113,7 +113,7 @@ const scoreOf = (v: unknown): number | null => {
   return typeof n === 'number' ? n : null;
 };
 
-/** "Voti di qualità: piano logico 4,7 · agenti giusti 4,7" (+ la sintesi dell'autocritica). */
+/** "Voti di qualità: piano logico 4,7; agenti giusti 4,7" (+ la sintesi dell'autocritica). */
 export function humanizeScores(obj: Record<string, unknown>): HumanEvent | null {
   const scores = obj.scores;
   if (!scores || typeof scores !== 'object') return null;
@@ -123,7 +123,7 @@ export function humanizeScores(obj: Record<string, unknown>): HumanEvent | null 
   });
   if (parts.length === 0) return null;
   const summary = typeof obj.summary === 'string' && obj.summary.trim() ? ` ${obj.summary.trim()}` : '';
-  return { text: `Voti di qualità: ${parts.join(' · ')}.${summary}`, details: JSON.stringify(obj, null, 2) };
+  return { text: `Voti di qualità: ${parts.join('; ')}.${summary}`, details: JSON.stringify(obj, null, 2) };
 }
 
 /**

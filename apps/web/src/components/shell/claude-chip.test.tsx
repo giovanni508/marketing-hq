@@ -29,7 +29,7 @@ describe('account Claude sempre visibile nella barra in alto', () => {
     const html = renderToStaticMarkup(<ClaudeChip claude={chip} />);
     expect(html).toContain('ada@studio.example');
     expect(html).toContain('href="/collega-claude"');
-    expect(html).toContain('ada@studio.example · Team · Studio');
+    expect(html).toContain('ada@studio.example, Team, Studio');
   });
   it('senza account, senza computer o in caricamento lo dice in chiaro', () => {
     expect(myClaudeChip([claude({ accountLabel: null, light: 'red' })]).text).toMatch(/non è collegato/);

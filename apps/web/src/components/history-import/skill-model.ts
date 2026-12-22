@@ -64,9 +64,9 @@ export function skillRows(snap: SkillsSnapshot, f: SkillFilters): SkillRow[] {
 export function cellText(c: SkillRow['perComputer'][string]): string {
   if (!c) return 'manca';
   if (!c.enabled) return 'presente, spenta';
-  if (c.inRuns === true) return 'attiva · vista nelle run';
-  if (c.inRuns === false) return 'attiva · non negli agenti';
-  return 'attiva · negli agenti non verificato';
+  if (c.inRuns === true) return 'attiva, vista nelle run';
+  if (c.inRuns === false) return 'attiva, non negli agenti';
+  return 'attiva, negli agenti non verificato';
 }
 
 export const agentsOf = (snap: SkillsSnapshot): string[] =>

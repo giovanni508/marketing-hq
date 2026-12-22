@@ -67,16 +67,16 @@ export function accountParts(label: string | null | undefined): ClaudeAccountPar
   return { email, plan: rest[0] ?? null, org: rest[1] ?? null };
 }
 
-/** Frase "Claude di questo PC: email · piano · organizzazione". */
+/** La stessa cosa come si legge a schermo: "email, piano, organizzazione". */
 export function accountLine(label: string | null | undefined): string | null {
   const p = accountParts(label);
   if (!p) return null;
-  return [p.email, p.plan, p.org].filter(Boolean).join(' · ');
+  return [p.email, p.plan, p.org].filter(Boolean).join(', ');
 }
 
 export interface PersonClaude {
   light: Light;
-  /** "email · piano · organizzazione", o null se non si conosce. */
+  /** "email, piano, organizzazione", o null se non si conosce. */
   line: string | null;
   email: string | null;
   /** Frase per chi non è collegato. */

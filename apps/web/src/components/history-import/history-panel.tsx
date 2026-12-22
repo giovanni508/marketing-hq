@@ -221,7 +221,7 @@ function ImportForm({
               </p>
               {files.length > 0 ? (
                 <p className="mt-1 text-xs text-text-dim">
-                  {files.length} {files.length === 1 ? 'file' : 'file'} · {num(total / 1024 / 1024, 1)} MB
+                  {files.length} file, {num(total / 1024 / 1024, 1)} MB
                 </p>
               ) : null}
             </div>
@@ -341,8 +341,8 @@ function ImportCard({ v, onChange }: { v: ClientImportView; onChange: () => void
       />
       <div className="flex flex-col gap-3 p-4 text-sm">
         <p className="text-xs text-text-dim">
-          Chiesto da {v.requestedByName} · {relTime(i.createdAt, now)}
-          {i.finishedAt ? ` · finito il ${dateShort(i.finishedAt)}` : ''}
+          Chiesto da {v.requestedByName}, {relTime(i.createdAt, now)}
+          {i.finishedAt ? `, finito il ${dateShort(i.finishedAt)}` : ''}
         </p>
         {v.waitingForComputerOf ? (
           <p className="flex items-center gap-2 text-text-dim" role="status">
@@ -353,7 +353,7 @@ function ImportCard({ v, onChange }: { v: ClientImportView; onChange: () => void
         {i.status === 'running' && i.phase ? (
           <p className="text-text-dim" role="status">
             {PHASE_LABEL[i.phase]}
-            {i.chunksTotal > 0 ? ` · pezzi letti ${i.chunksDone} su ${i.chunksTotal}` : ''}
+            {i.chunksTotal > 0 ? `, pezzi letti ${i.chunksDone} su ${i.chunksTotal}` : ''}
           </p>
         ) : null}
         {prog && isOpen(i) ? <Meter value={prog.value} max={prog.max} label="Avanzamento dei file" /> : null}
@@ -386,7 +386,7 @@ function ImportCard({ v, onChange }: { v: ClientImportView; onChange: () => void
                   <span className="min-w-0 truncate">{it.name}</span>
                   <span className="shrink-0 text-text-faint">
                     {ITEM_STATUS_LABEL[it.status]}
-                    {reasonLabel(it.reason) ? ` · ${reasonLabel(it.reason)}` : ''}
+                    {reasonLabel(it.reason) ? `, ${reasonLabel(it.reason)}` : ''}
                   </span>
                 </li>
               ))}

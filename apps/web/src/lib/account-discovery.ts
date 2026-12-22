@@ -21,8 +21,8 @@ export const DISCOVERY_POLL_MS = 1500;
 export const DISCOVERY_MAX_POLL_ERRORS = 4;
 
 export const SERVICE_TITLE: Record<DiscoveryService, string> = {
-  ghl: 'GoHighLevel · Location',
-  meta: 'Meta Ads · Account pubblicitario',
+  ghl: 'Location di GoHighLevel',
+  meta: 'Account pubblicitario di Meta Ads',
 };
 export const SERVICE_NONE_LABEL: Record<DiscoveryService, string> = {
   ghl: 'Nessuna di queste Location',

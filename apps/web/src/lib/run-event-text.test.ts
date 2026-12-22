@@ -6,7 +6,7 @@ describe('testo degli eventi del Live', () => {
     const raw =
       '{"scores":{"piano-logico":4.7,"agenti-giusti":4.5},"issues":[],"summary":"Consegna solida."}';
     const h = humanizeAgentText(raw);
-    expect(h?.text).toBe('Voti di qualità: piano logico 4,7 · agenti giusti 4,5. Consegna solida.');
+    expect(h?.text).toBe('Voti di qualità: piano logico 4,7; agenti giusti 4,5. Consegna solida.');
     expect(h?.text).not.toContain('{');
     expect(h?.details).toContain('"scores"');
   });
