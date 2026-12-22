@@ -89,7 +89,8 @@ describe('OfficinaStore', () => {
 
     store.stop();
     expect(f.offs.officina).toHaveBeenCalledTimes(1);
-    expect(f.offs.topic).toHaveBeenCalledTimes(2);
+    // run, bozze e chat
+    expect(f.offs.topic).toHaveBeenCalledTimes(3);
     expect(vi.getTimerCount()).toBe(0);
   });
 
