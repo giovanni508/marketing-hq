@@ -1,7 +1,7 @@
 import { HQ_OUTPUT_FENCE } from '../contracts/run.ts';
 import { RUN_LIVE_LIMITS, type RunLiveArtifact } from '../contracts/run-live.ts';
 import { draftFileName } from '../store/draft-files.ts';
-import { cutText, wellFormed } from '../text.ts';
+import { cutText, publicText, wellFormed } from '../text.ts';
 import { parsePartialJson } from './partial-json.ts';
 
 /**
@@ -10,8 +10,10 @@ import { parsePartialJson } from './partial-json.ts';
  * Funzione pura sul testo accumulato: i pezzi possono essere spezzati ovunque.
  */
 export interface LiveDelivery {
-  /** Testo semplice delle ultime parole di prosa. */
+  /** Testo semplice delle ultime parole di prosa, senza percorsi, indirizzi né contatti. */
   text: string;
+  /** Il testo finisce nella prosa: l'ultima parola può essere a metà. */
+  open: boolean;
   doing: string | null;
   artifact: RunLiveArtifact | null;
 }
@@ -28,9 +30,14 @@ const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 const list = (v: unknown): Obj[] => (Array.isArray(v) ? v.filter(isObj) : []);
 
-/** Ultime parole di una prosa (già senza blocchi di codice), senza segni di Markdown, su una riga sola. */
+/**
+ * Ultime parole di una prosa (già senza blocchi di codice), su una riga sola: senza segni di Markdown né ciò che non
+ * deve uscire dal computer (`publicText`).
+ */
 export function liveText(prose: string, max: number = RUN_LIVE_LIMITS.text): string {
-  const plain = wellFormed(prose.slice(-max * 4))
+  const cut = prose.length > max * 4;
+  // la finestra può cominciare in mezzo a un indirizzo: la prima parola, tagliata, non si tiene
+  const plain = publicText(wellFormed(cut ? prose.slice(-max * 4).replace(/^\S+/, '') : prose))
     .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/(^|\n)[ \t]*(#{1,6}|>|[-*+])[ \t]+/g, '$1')
     .replace(/[*_`]+/g, '')
@@ -47,7 +54,13 @@ export function liveText(prose: string, max: number = RUN_LIVE_LIMITS.text): str
  * aprendo) arriva fino in fondo: non è mai prosa. Una riga di consegna ne apre sempre una nuova, anche dentro un
  * blocco rimasto aperto, perché è così che la cerca `parseHqOutput`.
  */
-function splitBlocks(full: string): { prose: string; deliveries: string[]; json: string | null } {
+function splitBlocks(full: string): {
+  prose: string;
+  deliveries: string[];
+  json: string | null;
+  /** Il testo finisce fuori da ogni blocco, oppure dentro il JSON del revisore (di cui si mostra la frase). */
+  open: boolean;
+} {
   const prose: string[] = [];
   const deliveries: string[] = [];
   let json: string | null = null;
@@ -79,15 +92,16 @@ function splitBlocks(full: string): { prose: string; deliveries: string[]; json:
     }
     at = end + 1;
   }
+  const speaking = !open || (open as { kind: string }).kind === 'json';
   if (open) close(full.length);
   else prose.push(full.slice(from));
-  return { prose: prose.join('\n'), deliveries, json };
+  return { prose: prose.join('\n'), deliveries, json, open: speaking };
 }
 
 const clip = (s: string, n: number): string => (s.length > n ? `${cutText(s, n - 1)}…` : s);
 /** Un titolo tra virgolette dentro la frase del momento (che sta sempre nel tetto del contratto). */
 const named = (title: unknown): string => {
-  const t = wellFormed(str(title)).trim();
+  const t = publicText(wellFormed(str(title))).trim();
   return t ? `«${clip(t, RUN_LIVE_LIMITS.doing - 40)}»` : '';
 };
 
@@ -146,17 +160,18 @@ function readDelivery(body: string): { doing: string; artifact: RunLiveArtifact 
 }
 
 export function readLiveDelivery(full: string): LiveDelivery {
-  const { prose, deliveries, json } = splitBlocks(full);
+  const { prose, deliveries, json, open } = splitBlocks(full);
   const last = deliveries.at(-1);
   if (last === undefined) {
     const bare = json === null ? prose.search(BARE_JSON) : -1;
     const voice = json !== null ? reviewerVoice(json) : bare >= 0 ? reviewerVoice(prose.slice(bare)) : '';
-    return { text: voice || liveText(bare >= 0 ? prose.slice(0, bare) : prose), doing: null, artifact: null };
+    const text = voice || liveText(bare >= 0 ? prose.slice(0, bare) : prose);
+    return { text, open, doing: null, artifact: null };
   }
   // con più consegne vale l'ultima; finché non ha un file, resta quello di prima
   const read = readDelivery(last);
   let artifact = read.artifact;
   for (let i = deliveries.length - 2; i >= 0 && !artifact; i--)
     artifact = readDelivery(deliveries[i] as string).artifact;
-  return { text: liveText(prose), doing: read.doing, artifact };
+  return { text: liveText(prose), open, doing: read.doing, artifact };
 }

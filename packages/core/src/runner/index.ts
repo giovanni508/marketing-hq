@@ -9,6 +9,7 @@ export * from './live-feed.ts';
 export * from './output.ts';
 export * from './partial-json.ts';
 export * from './prompt.ts';
+export * from './public-event.ts';
 export * from './quality.ts';
 export * from './runner.ts';
 export * from './skills.ts';

@@ -4,12 +4,17 @@ import {
   type ClaudeLiveSignal,
   type ClaudeStreamEvent,
   draftFilesOf,
+  eventInput,
+  eventResult,
+  inspectToolResult,
   LiveFeed,
   newParseState,
   parsePartialJson,
   parseStreamLine,
+  publicText,
   RunLive,
   readLiveDelivery,
+  webSearchLinks,
   wellFormed,
 } from '../src/index.ts';
 
@@ -262,6 +267,7 @@ describe('lettore della consegna', () => {
     const r = readLiveDelivery('Alla fine scriverò ```json hq-output\n e poi chiudo.');
     expect(r).toEqual({
       text: 'Alla fine scriverò json hq-output e poi chiudo.',
+      open: true,
       doing: null,
       artifact: null,
     });
@@ -481,5 +487,121 @@ describe('contratto', () => {
       expect(wellFormed(JSON.stringify(l))).toBe(JSON.stringify(l));
       expect(JSON.stringify(l)).not.toMatch(/\\u0000|\\ud[89a-f]/);
     }
+  });
+});
+
+describe('cosa esce dal computer di chi lavora', () => {
+  // sembrano chiavi e identificativi, ma sono inventati
+  const KEY = 'ab1'.repeat(10);
+  const UUID = '00000000-0000-4000-8000-000000000002';
+
+  it('una frase non porta fuori percorsi, indirizzi, contatti né codici', () => {
+    const cases: Array<[string, string]> = [
+      ['Leggo C:\\Users\\Mario Rossi\\hq\\nota.md e scrivo.', 'Leggo un file e scrivo.'],
+      ['Apro C:/lavoro/hq/piano.docx, poi scrivo.', 'Apro un file, poi scrivo.'],
+      ['Apro \\\\server\\clienti\\piano.docx.', 'Apro un file.'],
+      ['Leggo /home/mario/hq/nota.md e playbooks/annunci.md.', 'Leggo un file e un file.'],
+      [
+        'Guardo https://sito.example/a?token=1, poi www.altro.example/b.',
+        'Guardo un indirizzo, poi un indirizzo.',
+      ],
+      ['Scrivo a mario.rossi@studio.example.', 'Scrivo a un indirizzo email.'],
+      ['Chiamo +39 333 000 0000 o 333 000 0000 o 3330000000.', 'Chiamo un numero o un numero o un numero.'],
+      [`La chiave ${KEY} non serve.`, 'La chiave un codice non serve.'],
+      [
+        `Il contatto ${UUID} e la campagna 120000000000000001.`,
+        'Il contatto un codice e la campagna un codice.',
+      ],
+      [`eyJ${KEY}.${KEY}.${KEY}`, 'un codice'],
+    ];
+    for (const [from, to] of cases) expect(publicText(from)).toBe(to);
+  });
+
+  it('una frase normale resta com’è', () => {
+    for (const s of [
+      'Confronto 3 angoli: prezzo, tempo e fiducia (24/7, 50% in meno).',
+      'Il pubblico è di 350.000.000 persone e il budget di 3.500 euro al mese.',
+      'Consegno il 22/12/2026 alle 18:30, versione 2.10 e/o quella corta.',
+      'Salvo in landing-studio-bianchi-2026-12-22.html e chiedo a @Bruno.',
+      '#offertadinatale2026studiobianchi è il nostro hashtag.',
+    ])
+      expect(publicText(s)).toBe(s);
+  });
+
+  it('60.000 caratteri ostili non rallentano la pulizia', () => {
+    const began = performance.now();
+    for (const piece of ['a', 'a-', 'a.', '3 ', '333', '/a', 'C:\\', '\\\\', '@a.', '+39', 'a@', 'x/'])
+      publicText(piece.repeat(Math.ceil(60_000 / piece.length)));
+    expect(performance.now() - began).toBeLessThan(1500);
+  });
+
+  it('il testo dal vivo è già pulito quando parte, titolo compreso', () => {
+    const { sent, last } = follow([
+      start(),
+      block(TEXT),
+      delta('Leggo C:\\Users\\mario\\hq\\nota.md e scrivo a mario@studio.example.\n\n'),
+      delta('```json hq-output\n{"drafts":[{"title":"Messaggio per mario@studio.example","files":[{'),
+    ]);
+    expect(last().text).toBe('Leggo un file e scrivo a un indirizzo email.');
+    expect(last().doing).toBe('sta scrivendo «Messaggio per un indirizzo email»');
+    expect(j(sent.map((l) => [l.text, l.doing]))).not.toMatch(/mario|Users/);
+  });
+
+  it('una parola ancora a metà non si mostra: potrebbe essere un indirizzo o un numero', () => {
+    const pieces = ['Scrivo a mario', '.rossi@stu', 'dio.example', ' e chiamo 333 0', '00 0000', ' oggi.'];
+    const { sent, last } = follow([start(), block(TEXT), ...pieces.map(delta), whole(pieces.join(''))]);
+    expect(sent.map((l) => l.text).join('|')).not.toMatch(/mario|rossi|stu|333/);
+    expect(last().text).toBe('Scrivo a un indirizzo email e chiamo un numero oggi.');
+  });
+
+  it('un testo pieno di indirizzi resta nei tetti: il messaggio non si perde', () => {
+    const { last } = follow([start(), block(TEXT), whole('www.a.b '.repeat(400))]);
+    expect(RunLive.safeParse(last()).success).toBe(true);
+    expect(last().text.length).toBeLessThanOrEqual(400);
+  });
+
+  it('degli strumenti resta il nome: niente input, tranne l’indirizzo pulito di una pagina', () => {
+    expect(eventInput('Read', { file_path: 'C:\\Users\\mario\\nota.md' })).toBeNull();
+    expect(eventInput('WebSearch', { query: 'Mario Rossi via Roma' })).toBeNull();
+    expect(eventInput('mcp__ghl__contacts_get', { email: 'mario@studio.example' })).toBeNull();
+    expect(
+      eventInput('WebFetch', {
+        url: `https://utente:parola@sito.example/articolo?id=5&access_token=${KEY}&utm_source=x#nota`,
+        prompt: 'cosa dice di Mario Rossi',
+      }),
+    ).toEqual({ url: 'https://sito.example/articolo?id=5' });
+    for (const url of ['file:///C:/Users/mario/nota.md', 'non un indirizzo', 7, undefined])
+      expect(eventInput('WebFetch', { url })).toBeNull();
+    // il browser degli agenti ha già i suoi dati ripuliti
+    expect(
+      eventInput('mcp__hq-browser__browser_navigate', { url: 'https://sito.example/a?token=1' }),
+    ).toEqual({ browser: { action: 'navigate', kind: 'navigate', url: 'https://sito.example/a' } });
+  });
+
+  it('del risultato resta com’è andata; di un errore il motivo, corto e ripulito', () => {
+    const told = (content: string, isError = false) =>
+      eventResult(content, inspectToolResult(content, isError), isError);
+    expect(told('{"contacts":[{"name":"Mario Rossi","email":"mario@studio.example"}]}')).toBe('risposta');
+    expect(told('{"error":{"message":"Contatto mario@studio.example non trovato","code":100}}')).toBe(
+      'errore (nel testo): Contatto un indirizzo email non trovato',
+    );
+    expect(told(`Lettura fallita di C:\\Users\\mario\\nota.md ${'x '.repeat(3000)}`, true)).toMatch(
+      /^errore: Lettura fallita di un file (x )+/,
+    );
+    expect(told('x '.repeat(3000), true).length).toBeLessThanOrEqual(320);
+    expect(told('{"dryRun":true,"wouldExecute":{"to":"mario@studio.example"}}')).toBe(
+      'anteprima (dryRun): nessuna esecuzione',
+    );
+  });
+
+  it('di una ricerca restano solo gli indirizzi pubblici trovati', () => {
+    const found = `Web search results for query: "Mario Rossi"\n\nLinks: ${j([
+      { title: 'Uno', url: 'https://uno.example/a?utm_source=x' },
+      { title: 'Uno di nuovo', url: 'https://uno.example/a' },
+      { title: 'Due', url: `https://due.example/b?session=${KEY}` },
+      { title: 'File', url: 'file:///C:/nota.md' },
+    ])}`;
+    expect(webSearchLinks(found)).toEqual(['https://uno.example/a', 'https://due.example/b']);
+    expect(webSearchLinks('{"url":"https://privato.example/contatto"}')).toEqual([]);
   });
 });

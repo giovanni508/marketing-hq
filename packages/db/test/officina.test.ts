@@ -3,6 +3,7 @@ import {
   CLAUDE_REFUSAL_TEXT,
   FakeExecutor,
   type FakeReply,
+  type JsonValue,
   type RunLive,
   Runner,
   renderHqOutput,
@@ -144,6 +145,67 @@ describe('Officina: il Runner racconta di più', () => {
     expect(guard).toBeGreaterThan(-1);
     expect(guard).toBeLessThan(firstText);
     expect(events.filter((e) => e.message.startsWith('Guardia: negato'))).toHaveLength(1);
+  });
+});
+
+describe('Officina: cosa resta degli strumenti negli eventi, che leggono anche i Viewer', () => {
+  it('né input né risultati grezzi: solo il nome, le pagine pubbliche e il motivo di un errore', async () => {
+    const call = (id: string, name: string, input: JsonValue, content: string, isError = false) => [
+      { type: 'tool_use' as const, id, name, input },
+      { type: 'tool_result' as const, toolUseId: id, isError, content },
+    ];
+    const executor = new FakeExecutor({
+      responder: (req) =>
+        req.meta.phase === 'critique'
+          ? { text: VERDICT }
+          : {
+              text: delivery(),
+              events: [
+                ...call('t1', 'Read', { file_path: 'C:\\Users\\segreto\\nota.md' }, 'segreto nel file'),
+                ...call(
+                  't2',
+                  'WebFetch',
+                  { url: 'https://sito.example/a?token=segreto' },
+                  'segreto in pagina',
+                ),
+                ...call(
+                  't3',
+                  'WebSearch',
+                  { query: 'segreto' },
+                  'Web search results for query: "segreto"\n\nLinks: [{"title":"segreto","url":"https://uno.example/b"}]',
+                ),
+                ...call(
+                  't4',
+                  'mcp__ghl__list_reviews',
+                  { email: 'segreto@studio.example' },
+                  '{"reviews":[{"name":"segreto"}]}',
+                ),
+                ...call(
+                  't5',
+                  'mcp__ghl__list_reviews',
+                  { telefono: '3330000000' },
+                  '{"error":{"message":"Contatto segreto@studio.example non trovato","code":100}}',
+                ),
+              ],
+            },
+    });
+    const result = await launch(makeRunner(executor));
+    const tools = (await eventsOf(result.run.id)).filter((e) => e.kind.startsWith('tool_'));
+    expect(tools.filter((e) => e.kind === 'tool_use').map((e) => [e.message, e.data])).toEqual([
+      ['Read', null],
+      ['WebFetch', { url: 'https://sito.example/a' }],
+      ['WebSearch', null],
+      ['mcp__ghl__list_reviews', null],
+      ['mcp__ghl__list_reviews', null],
+    ]);
+    expect(tools.filter((e) => e.kind === 'tool_result').map((e) => [e.message, e.data])).toEqual([
+      ['risposta', { toolUseId: 't1' }],
+      ['risposta', { toolUseId: 't2' }],
+      ['risposta', { toolUseId: 't3', links: ['https://uno.example/b'] }],
+      ['risposta', { toolUseId: 't4' }],
+      ['errore (nel testo): Contatto un indirizzo email non trovato', { toolUseId: 't5', esito: 'error' }],
+    ]);
+    expect(JSON.stringify(tools)).not.toMatch(/segreto|333/);
   });
 });
 

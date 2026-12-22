@@ -32,7 +32,7 @@ import {
 import { DEFAULT_TIME_ZONE } from '../defaults/time.ts';
 import { CLAUDE_REFUSAL_TEXT, type ClaudeLiveRequest } from '../executor/live.ts';
 import { ActionGate } from '../gate/gate.ts';
-import { browserEventData, isBrowserTool, renderBrowserNote } from '../guard/browser-rules.ts';
+import { isBrowserTool, renderBrowserNote } from '../guard/browser-rules.ts';
 import {
   type DropboxReadRule,
   isDropboxToolName,
@@ -104,6 +104,7 @@ import {
   reviewDataClipped,
   type TaskSpec,
 } from './prompt.ts';
+import { eventInput, eventResult, webSearchLinks } from './public-event.ts';
 import { effectiveQualityRules, FORMAT_CRITERION, type QualityResult, runQualityCycle } from './quality.ts';
 import { renderSkillsSection, type SkillSource } from './skills.ts';
 import { smsSendOf } from './sms.ts';
@@ -1032,7 +1033,7 @@ export class Runner {
               await emit(
                 'tool_use',
                 `${ev.name}`,
-                isBrowserTool(ev.name) ? browserEventData(ev.name, ev.input) : ev.input,
+                eventInput(ev.name, ev.input), // gli altri input non escono dalla run (decisione 500)
               );
               assertGuard(null);
               if (writeNames.has(ev.name) || (browserRule?.plan && isBrowserTool(ev.name)))
@@ -1049,6 +1050,7 @@ export class Runner {
                 if (writeCalls.has(ev.toolUseId)) writeVerdicts.set(ev.toolUseId, verdict);
                 rememberExternal(ev.content);
                 input.onToolResult?.(ev.content);
+                const links = webSearchLinks(ev.content);
                 const failed = verdict.kind === 'error';
                 await emit(
                   'tool_result',
@@ -1056,10 +1058,9 @@ export class Runner {
                     ? failed
                       ? 'errore del browser'
                       : 'Pagina letta' // il contenuto delle pagine (dati di terzi) non va nel Live
-                    : failed
-                      ? `errore${ev.isError ? '' : ' (nel testo)'}: ${ev.content}`
-                      : ev.content,
+                    : eventResult(ev.content, verdict, ev.isError),
                   {
+                    ...(links.length ? { links } : {}),
                     toolUseId: ev.toolUseId,
                     ...(verdict.kind === 'ok' ? {} : { esito: verdict.kind }),
                   },

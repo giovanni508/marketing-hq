@@ -20,6 +20,13 @@ export interface LiveFeedOptions {
   everyMs?: number;
 }
 
+/**
+ * Toglie la parola ancora a metà (non quella che chiude la frase) e le cifre in fondo, anche se seguite da uno spazio:
+ * finché non sono intere non si sa se sono un indirizzo, un'email o un numero di telefono da non mostrare.
+ */
+const settled = (text: string, midWord: boolean): string =>
+  text.replace(midWord ? /(?:[+\d][\d ./-]*|\S*[^\s.!?…;:])$/ : /[+\d][\d ./-]*$/, '').trimEnd();
+
 /** Cosa sta facendo, detto dal nome dello strumento: mai dai suoi input. */
 export function toolDoing(tool: string): string {
   if (tool === 'WebSearch') return 'sta cercando sul web';
@@ -195,7 +202,7 @@ export class LiveFeed {
         phase: this.phase,
         attempt: this.attempt,
         state: this.state,
-        text: read.text,
+        text: this.partial && read.open ? settled(read.text, !/\s$/.test(this.partial)) : read.text,
         doing,
         chars: this.done.chars + this.partial.length,
         artifact: read.artifact ?? this.kept,

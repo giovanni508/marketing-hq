@@ -139,6 +139,7 @@ describe('consegna che arriva a pezzi', () => {
     const head = 'Ok\n```json hq-output\n{"report":{"title":"Analisi","format":"md","content":"';
     expect(readLiveDelivery(`${head}riga 1\\nriga`)).toEqual({
       text: 'Ok',
+      open: false,
       doing: 'sta scrivendo il report «Analisi»',
       artifact: { kind: 'testo', name: 'Analisi.md', content: 'riga 1\nriga', complete: false },
     });

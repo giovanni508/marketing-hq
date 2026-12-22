@@ -521,6 +521,14 @@ describe('ponte Realtime', () => {
     expect(sent.event).toBe('hq-run-live');
     expect(new TextEncoder().encode(JSON.stringify(sent.payload)).length).toBeLessThanOrEqual(200_000);
     expect(sent.payload.artifact.complete).toBe(false);
+    // l'anteprima accorciata non finisce mai con mezza emoji, ovunque cada il taglio
+    for (let shift = 0; shift < 7; shift++) {
+      const content = `${'a'.repeat(shift)}${`${'\u0001'.repeat(5)}😀`.repeat(7200)}`;
+      await bridge.publish({ ...live, artifact: { ...live.artifact, content } }, WS);
+      const cut = (m.sent.at(-1) as { payload: typeof live }).payload.artifact.content;
+      expect(cut.length).toBeLessThan(content.length);
+      expect(/\p{Surrogate}/u.test(cut), `spostato di ${shift}`).toBe(false);
+    }
   });
 
   it('i messaggi di chat viaggiano come evento chat.message_posted tra i computer', async () => {
