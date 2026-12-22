@@ -17,14 +17,14 @@ export function BrowserPlanSection({ draft }: { draft: Draft }) {
     <section
       aria-label="Piano nel browser"
       data-testid="browser-plan"
-      className="mt-4 rounded-ink border-2 border-ink bg-cave-deep p-3"
+      className="mt-4 rounded-ctl border border-line bg-cave-deep p-3"
     >
       <h4 className="mb-1 flex flex-wrap items-center gap-x-2 text-sm font-semibold">
         <Globe size={16} aria-hidden /> Cosa farà nel browser
         {plan.domain ? <span className="font-normal text-text-dim">su {plan.domain}</span> : null}
       </h4>
       {plan.issues.length > 0 ? (
-        <div role="alert" className="mb-2 rounded-ink border border-bad bg-surface-2 p-2 text-sm text-bad">
+        <div role="alert" className="mb-2 rounded-ctl border border-bad bg-surface-2 p-2 text-sm text-bad">
           <p className="flex items-center gap-1.5 font-semibold">
             <Warning size={14} weight="fill" aria-hidden /> Questo piano non si può approvare
           </p>

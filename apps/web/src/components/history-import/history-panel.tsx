@@ -212,7 +212,7 @@ function ImportForm({
         </Field>
         <fieldset className="flex flex-col gap-2.5">
           <legend className="mb-1 text-xs font-medium text-text-dim">Sorgenti (fino a 5)</legend>
-          <div className="flex flex-wrap items-center gap-3 rounded-ink border border-line p-3">
+          <div className="flex flex-wrap items-center gap-3 rounded-ctl border border-line p-3">
             <FolderOpen size={18} aria-hidden />
             <div className="min-w-0 flex-1">
               <p className="text-sm font-medium">File dal tuo computer</p>
@@ -239,7 +239,7 @@ function ImportForm({
             </Button>
           </div>
           <label
-            className={`flex items-center gap-3 rounded-ink border border-line p-3 text-sm ${sources.drive ? '' : 'opacity-50'}`}
+            className={`flex items-center gap-3 rounded-ctl border border-line p-3 text-sm ${sources.drive ? '' : 'opacity-50'}`}
           >
             <input
               type="checkbox"
@@ -257,7 +257,7 @@ function ImportForm({
             </span>
           </label>
           <label
-            className={`flex items-center gap-3 rounded-ink border border-line p-3 text-sm ${sources.dropbox ? '' : 'opacity-50'}`}
+            className={`flex items-center gap-3 rounded-ctl border border-line p-3 text-sm ${sources.dropbox ? '' : 'opacity-50'}`}
           >
             <input
               type="checkbox"
@@ -376,7 +376,7 @@ function ImportCard({ v, onChange }: { v: ClientImportView; onChange: () => void
           </p>
         ) : null}
         {v.items && v.items.length > 0 ? (
-          <details className="rounded-ink border border-line">
+          <details className="rounded-ctl border border-line">
             <summary className="cursor-pointer px-3 py-2 text-xs font-medium text-text-dim">
               Nomi dei file ({v.items.length})
             </summary>

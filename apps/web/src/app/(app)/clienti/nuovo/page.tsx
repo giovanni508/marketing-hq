@@ -9,7 +9,6 @@ export default function NuovoClientePage() {
       <PageTitle
         title="Nuovo cliente"
         subtitle="Basta il nome: collegamenti, cartelle e persone si possono aggiungere anche dopo dalla scheda."
-        color="#86bbea"
       />
       <ClientForm />
     </>

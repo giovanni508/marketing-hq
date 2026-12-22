@@ -83,9 +83,9 @@ export function Composer({
   }
 
   return (
-    <div className="border-t-2 border-ink bg-surface-1 p-2.5">
+    <div className="border-t border-line bg-surface-1 p-2.5">
       {replyTo ? (
-        <p className="mb-2 flex items-center gap-2 rounded-ink border border-line bg-surface-2 py-1 pl-2.5 pr-1 text-xs text-text-dim">
+        <p className="mb-2 flex items-center gap-2 rounded-ctl border border-line bg-surface-2 py-1 pl-2.5 pr-1 text-xs text-text-dim">
           <span className="min-w-0 flex-1 truncate">
             Risposta a: {replyTo.voiceSeconds != null ? 'vocale' : (replyTo.text ?? '').slice(0, 80)}
           </span>
@@ -93,7 +93,7 @@ export function Composer({
             type="button"
             onClick={onClearReply}
             aria-label="Togli la risposta"
-            className="grid h-8 w-8 shrink-0 place-items-center rounded-ink hover:bg-surface-3"
+            className="grid h-8 w-8 shrink-0 place-items-center rounded-ctl hover:bg-surface-3"
           >
             <X size={14} aria-hidden />
           </button>
@@ -112,7 +112,7 @@ export function Composer({
             type="button"
             aria-pressed={mode === v}
             onClick={() => setMode(v)}
-            className={`inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-ink border-2 border-ink px-3 text-xs font-semibold ${mode === v ? 'bg-signal text-signal-ink' : 'bg-surface-2 text-text-dim hover:text-text'}`}
+            className={`inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-ctl border border-line px-3 text-xs font-semibold ${mode === v ? 'bg-signal text-signal-ink' : 'bg-surface-2 text-text-dim hover:text-text'}`}
           >
             {v === 'voice' ? <MicrophoneStage size={14} aria-hidden /> : null}
             {label}
@@ -164,12 +164,7 @@ export function Composer({
             </Button>
           </div>
           <label className="flex min-h-9 cursor-pointer items-center gap-2.5 text-xs text-text-dim">
-            <input
-              type="checkbox"
-              className="h-4 w-4 accent-[var(--color-signal)]"
-              checked={forwarded}
-              onChange={(e) => setForwarded(e.target.checked)}
-            />
+            <input type="checkbox" checked={forwarded} onChange={(e) => setForwarded(e.target.checked)} />
             Messaggio inoltrato (prova che non diventa mai un ordine)
           </label>
         </form>
@@ -216,12 +211,7 @@ export function Composer({
             </div>
           </div>
           <label className="flex min-h-9 cursor-pointer items-center gap-2.5 text-xs text-text-dim">
-            <input
-              type="checkbox"
-              className="h-4 w-4 accent-[var(--color-signal)]"
-              checked={forwarded}
-              onChange={(e) => setForwarded(e.target.checked)}
-            />
+            <input type="checkbox" checked={forwarded} onChange={(e) => setForwarded(e.target.checked)} />
             Vocale inoltrato (non diventa mai un ordine)
           </label>
         </form>

@@ -23,7 +23,7 @@ export function EmptyState({
   return (
     <div
       className={cn(
-        'tone flex flex-col items-center gap-3 rounded-ink border-2 border-dashed border-line px-6 py-10 text-center',
+        'panel-flat tone flex flex-col items-center gap-3 border-dashed px-6 py-10 text-center',
         className,
       )}
     >
@@ -51,11 +51,11 @@ export function ErrorState({
     <div
       role="alert"
       className={cn(
-        'flex flex-col items-start gap-3 rounded-ink border-2 border-bad/60 bg-[#2a1517] p-5',
+        'flex flex-col items-start gap-3 rounded-card border border-bad/40 bg-bad-surface p-5',
         className,
       )}
     >
-      <p className="font-display text-lg text-[#ffb4b3]">{title}</p>
+      <p className="font-display text-lg text-bad-text">{title}</p>
       {description ? <p className="max-w-[60ch] text-sm text-text-dim">{description}</p> : null}
       {onRetry ? (
         <button type="button" className={buttonClass('secondary', 'sm')} onClick={onRetry}>

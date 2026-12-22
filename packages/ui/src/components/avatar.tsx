@@ -17,22 +17,24 @@ const slugOf = (name: string) =>
     .replace(/^-|-$/g, '');
 
 /**
- * Avatar di un agente: ritratto 3D se esiste, altrimenti busto chibi in SVG nel colore dell'agente.
+ * Avatar di un agente: ritratto 3D se esiste, altrimenti busto chibi in SVG nel colore dell'agente. Il taglio è tondo
+ * e un po' stretto: del ritratto resta l'anello nel colore dell'agente e sparisce il fondo pastello.
  * I ritratti (render 1024x1024 ridimensionati) stanno in `public/images/agents/<slug>`.
- * Avatar segnaposto di un agente: busto chibi in SVG nel colore dell'agente.
- * I ritratti definitivi (render Eevee 1024x1024) arriveranno dal 3D in `public/images/agents/<slug>.png`.
  */
 export function AgentAvatar({
   name,
   color,
   size = 40,
   dim,
+  live,
   className,
 }: {
   name: string;
   color: string;
   size?: number;
   dim?: boolean;
+  /** Sta lavorando adesso: anello acqua che respira. */
+  live?: boolean;
   className?: string;
 }) {
   const slug = slugOf(name);
@@ -46,21 +48,24 @@ export function AgentAvatar({
     <span
       role="img"
       aria-label={`Avatar di ${name}`}
-      className={cn(
-        'relative inline-flex shrink-0 overflow-hidden rounded-ink border-2 border-ink',
-        className,
-      )}
+      className={cn('relative inline-flex shrink-0 rounded-full', className)}
       style={
         {
           width: size,
           height: size,
-          background: `color-mix(in oklab, ${color} 28%, #0b0f14)`,
+          background: `color-mix(in oklab, ${color} 28%, var(--color-cave))`,
           filter: dim ? 'grayscale(1) brightness(0.6)' : undefined,
         } as CSSProperties
       }
     >
+      {live ? (
+        <span
+          aria-hidden
+          className="absolute -inset-[3px] rounded-full border-2 border-live motion-safe:animate-breathe"
+        />
+      ) : null}
       {portrait ? (
-        <picture>
+        <picture className="block h-full w-full overflow-hidden rounded-full">
           <source srcSet={`${portrait}.avif`} type="image/avif" />
           <source srcSet={`${portrait}.webp`} type="image/webp" />
           <img
@@ -70,7 +75,7 @@ export function AgentAvatar({
             height={size}
             loading="lazy"
             decoding="async"
-            className="h-full w-full object-cover"
+            className="h-full w-full scale-[1.13] object-cover"
           />
         </picture>
       ) : null}
@@ -79,7 +84,7 @@ export function AgentAvatar({
         width={size}
         height={size}
         aria-hidden="true"
-        className={portrait ? 'hidden' : undefined}
+        className={portrait ? 'hidden' : 'rounded-full'}
       >
         <defs>
           <pattern id={`t-${color.slice(1)}`} width="3" height="3" patternUnits="userSpaceOnUse">
@@ -119,7 +124,7 @@ export function AgentAvatar({
 
 export function PersonAvatar({
   name,
-  color = '#86bbea',
+  color = '#9dbcff',
   size = 32,
   online,
   className,
@@ -130,13 +135,13 @@ export function PersonAvatar({
   online?: boolean;
   className?: string;
 }) {
-  const c = color ?? '#86bbea';
+  const c = color ?? '#9dbcff';
   return (
     <span className={cn('relative inline-flex shrink-0', className)} style={{ width: size, height: size }}>
       <span
         role="img"
         aria-label={name}
-        className="inline-flex h-full w-full items-center justify-center rounded-full border-2 border-ink font-display text-cave"
+        className="inline-flex h-full w-full items-center justify-center rounded-full font-display text-cave"
         style={{ background: c, fontSize: size * 0.42 }}
       >
         {name.trim()[0]?.toUpperCase()}
@@ -144,7 +149,7 @@ export function PersonAvatar({
       {online != null ? (
         <span
           aria-hidden
-          className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-ink"
+          className="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-surface-1"
           style={{ background: online ? 'var(--color-ok)' : 'var(--color-off)' }}
         />
       ) : null}

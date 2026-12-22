@@ -180,6 +180,16 @@ export function useTypingAgents(workspaceId: Id | null, clientId: Id | null): Ag
   }, [q.data, clientId]);
 }
 
+/** Chi sta lavorando adesso in tutta l'agenzia, per qualunque cliente: ognuno una volta sola. */
+export function useWorkingAgents(workspaceId: Id | null): AgentCatalogEntry[] {
+  const q = useQuery(workspaceId, ['runs'], (d) => d.listRuns(workspaceId as string), [workspaceId]);
+  return useMemo(() => {
+    const out = new Map<string, AgentCatalogEntry>();
+    for (const v of q.data ?? []) if (v.run.status === 'running') out.set(v.run.agentSlug, v.agent);
+    return [...out.values()];
+  }, [q.data]);
+}
+
 /** Messaggi di una persona che aspettano ancora una risposta (finestra di controllo dell'app: 5 minuti). */
 const REPLY_WATCH_MS = 5 * 60_000;
 

@@ -29,7 +29,7 @@ function Missing({ message, detail }: { message: string; detail?: string }) {
   return (
     <p
       role="alert"
-      className="flex gap-2 rounded-ink border border-bad/60 bg-bad/10 p-2.5 text-sm font-medium text-bad"
+      className="flex gap-2 rounded-ctl border border-bad/60 bg-bad/10 p-2.5 text-sm font-medium text-bad"
     >
       <Warning size={16} weight="fill" aria-hidden className="mt-0.5 shrink-0" />
       <span>
@@ -66,7 +66,7 @@ export function RunDriveBox({ output, hasClient }: { output: unknown; hasClient:
   return (
     <div
       data-testid="run-drive"
-      className="flex flex-col gap-2 rounded-ink border border-line bg-surface-2 p-3"
+      className="flex flex-col gap-2 rounded-ctl border border-line bg-surface-2 p-3"
     >
       <p className="text-xs font-semibold text-text-dim">Su Drive</p>
       {s.missing ? (

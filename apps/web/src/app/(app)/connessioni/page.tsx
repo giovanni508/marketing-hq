@@ -65,7 +65,6 @@ export default function ConnessioniPage() {
       <PageTitle
         title="Connessioni"
         subtitle="Cosa è collegato da ognuno e chi può far partire ogni agente. Da qui non passa mai nessuna password o chiave: ognuno collega i suoi servizi sul proprio computer."
-        color="#86eadb"
       />
       <Tabs
         label="Sezioni delle connessioni"
@@ -507,14 +506,14 @@ function Row({ c, onDone }: { c: ConnectorView; onDone: () => void }) {
             aria-expanded={open}
             aria-label={`Dettagli di ${c.name}`}
             onClick={() => setOpen((o) => !o)}
-            className="grid h-8 w-8 place-items-center rounded-ink text-text-dim hover:bg-surface-2 hover:text-text max-md:h-11 max-md:w-11"
+            className="grid h-8 w-8 place-items-center rounded-ctl text-text-dim hover:bg-surface-2 hover:text-text max-md:h-11 max-md:w-11"
           >
             <CaretDown size={14} className={`transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden />
           </button>
         ) : null}
       </div>
       {open ? (
-        <div className="mt-3 grid gap-4 rounded-ink border border-line bg-cave-deep p-3 text-sm sm:grid-cols-2">
+        <div className="mt-3 grid gap-4 rounded-ctl border border-line bg-cave-deep p-3 text-sm sm:grid-cols-2">
           <div>
             <p className="mb-1.5 text-xs font-semibold text-text-dim">Persone</p>
             <ul className="flex flex-col gap-1.5">

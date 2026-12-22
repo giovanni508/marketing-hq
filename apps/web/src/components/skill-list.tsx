@@ -21,9 +21,9 @@ import {
 } from '@/lib/skill-list';
 
 const STATUS_COLOR: Record<SkillStatus, string | undefined> = {
-  ok: '#5fd38d',
-  partial: '#f1b855',
-  nowhere: '#f2706f',
+  ok: 'var(--color-ok)',
+  partial: 'var(--color-signal)',
+  nowhere: 'var(--color-bad)',
 };
 
 /** Elenco preciso delle skill con ricerca e filtri. `query` e `onQuery` li governa la pagina (indirizzo condivisibile). */
@@ -133,7 +133,7 @@ function SearchField({ value, onChange }: { value: string; onChange: (v: string)
           onChange={(e) => onChange(e.target.value)}
           placeholder="es. pdf, funnel, email"
           autoComplete="off"
-          className="h-11 w-full rounded-ink border-2 border-ink bg-cave-deep pl-9 pr-3 text-sm placeholder:text-text-faint"
+          className="h-11 w-full rounded-ctl border border-line bg-cave-deep pl-9 pr-3 text-sm placeholder:text-text-faint"
         />
       </div>
     </div>
@@ -255,7 +255,7 @@ function SkillRowView({ s, total }: { s: SkillItem; total: number }) {
   const [open, setOpen] = useState(false);
   const panel = useId();
   return (
-    <li className="rounded-ink border-2 border-ink bg-surface-1">
+    <li className="rounded-ctl border border-line bg-surface-1">
       <button
         type="button"
         aria-expanded={open}

@@ -1,6 +1,6 @@
 'use client';
 
-import { SpeedLines } from '@hq/ui';
+import { LightBurst } from '@hq/ui';
 import { ArrowBendUpRight, ArrowSquareOut, Play } from '@phosphor-icons/react';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
@@ -12,7 +12,7 @@ const BARS = [6, 12, 8, 16, 10, 18, 7, 14, 9, 17, 11, 6, 13, 8, 15, 10, 7, 12];
 function Voice({ seconds }: { seconds: number }) {
   return (
     <div className="flex items-center gap-2.5 py-0.5">
-      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full border-2 border-ink bg-cave text-signal">
+      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-line bg-cave text-signal">
         <Play size={16} weight="fill" aria-hidden />
       </span>
       <span className="flex h-5 items-center gap-[2px]" aria-hidden>
@@ -28,7 +28,7 @@ function Voice({ seconds }: { seconds: number }) {
 }
 
 const BTN =
-  'flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-ink border-2 border-ink bg-cave px-3 py-1.5 text-center text-[13px] font-semibold text-text shadow-ink-sm transition-[transform,box-shadow,background-color] duration-150 hover:bg-surface-3 active:translate-x-[2px] active:translate-y-[2px] active:shadow-none disabled:pointer-events-none disabled:opacity-50';
+  'flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-ctl border border-line bg-cave px-3 py-1.5 text-center text-[13px] font-semibold text-text shadow-soft transition-[transform,box-shadow,background-color] duration-150 hover:bg-surface-3 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50';
 
 function InlineButton({
   b,
@@ -93,11 +93,7 @@ export function Bubble({
   }, [m.editedAt]);
 
   const who = m.from.kind === 'bot' ? 'HQ Lab' : m.from.name;
-  const cls = isBot
-    ? 'balloon balloon-tail'
-    : mine
-      ? 'balloon balloon-human balloon-tail-end'
-      : 'balloon balloon-quiet';
+  const cls = isBot ? 'balloon' : mine ? 'balloon balloon-human' : 'balloon balloon-quiet';
 
   return (
     <li
@@ -107,14 +103,8 @@ export function Bubble({
       <div
         className={`${cls} relative max-w-[88%] px-3 py-2 text-sm leading-snug transition-[outline-color] duration-500 outline outline-2 -outline-offset-2 ${flash ? 'outline-signal' : 'outline-transparent'}`}
       >
-        {flash && isBot ? (
-          <SpeedLines burst color="var(--color-ink)" className="rounded-[inherit] opacity-30" />
-        ) : null}
-        {!mine ? (
-          <p className={`mb-0.5 text-[11px] font-bold ${isBot ? 'text-paper-dim' : 'text-text-dim'}`}>
-            {who}
-          </p>
-        ) : null}
+        {flash && isBot ? <LightBurst color="var(--color-live)" className="rounded-[inherit]" /> : null}
+        {!mine ? <p className="mb-0.5 text-[11px] font-bold text-text-dim">{who}</p> : null}
         {m.forwarded ? (
           <p className="mb-1 flex items-center gap-1 text-[11px] font-medium opacity-75">
             <ArrowBendUpRight size={12} aria-hidden /> Inoltrato
@@ -152,7 +142,7 @@ export function Bubble({
       <button
         type="button"
         onClick={onReply}
-        className="mt-1.5 inline-flex min-h-8 items-center rounded-ink px-2 text-[11px] font-medium text-text-faint hover:bg-surface-2 hover:text-text"
+        className="mt-1.5 inline-flex min-h-8 items-center rounded-ctl px-2 text-[11px] font-medium text-text-faint hover:bg-surface-2 hover:text-text"
         aria-label={`Rispondi al messaggio di ${who}`}
       >
         Rispondi

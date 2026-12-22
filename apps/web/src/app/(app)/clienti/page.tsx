@@ -46,7 +46,6 @@ export default function ClientiPage() {
       <PageTitle
         title="Clienti"
         subtitle="Ogni cliente ha la sua cartella Drive, i suoi account agganciati e gli agenti accesi."
-        color="#86bbea"
         actions={canCreate ? newClient : undefined}
       />
       <div className="mb-4 grid gap-2.5 sm:grid-cols-[minmax(0,1.2fr)_1fr_1fr_auto]">
@@ -59,7 +58,7 @@ export default function ClientiPage() {
             value={text}
             onChange={(e) => setText(e.target.value)}
             placeholder="Cerca per nome"
-            className="h-10 w-full rounded-ink border-2 border-ink bg-cave-deep px-3 text-sm shadow-[inset_0_0_0_1px_var(--color-line)] placeholder:text-text-faint"
+            className="h-10 w-full rounded-ctl border border-line bg-cave-deep px-3 text-sm placeholder:text-text-faint"
           />
         </div>
         <div>
@@ -130,13 +129,13 @@ export default function ClientiPage() {
                 <li key={c.client.id}>
                   <Link
                     href={`/clienti/${c.client.slug}`}
-                    className="ink-panel group grid items-center gap-x-4 gap-y-2 p-3.5 transition-transform duration-150 ease-out-quart hover:-translate-y-0.5 sm:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_auto_auto_auto] sm:p-4"
+                    className="panel group grid items-center gap-x-4 gap-y-2 p-3.5 transition-transform duration-150 ease-out-quart hover:-translate-y-0.5 sm:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_auto_auto_auto] sm:p-4"
                   >
                     <div className="min-w-0">
                       <p className="truncate font-display text-lg leading-tight">{c.client.name}</p>
                       <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-text-dim">
                         {c.client.status === 'onboarding' ? (
-                          <Badge color="#f1b855">In onboarding</Badge>
+                          <Badge color="var(--color-signal)">In onboarding</Badge>
                         ) : null}
                         {c.sectors.length ? (
                           c.sectors.map((s) => <Badge key={s.id}>{s.name}</Badge>)

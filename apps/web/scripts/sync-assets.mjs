@@ -160,6 +160,17 @@ const img = async (from, name, width, opts = {}) => {
 };
 await img(join(out3d, 'cave', 'cave_fallback_desktop.png'), 'cave_fallback_desktop', 1920, { palette: true });
 await img(join(out3d, 'cave', 'cave_fallback_mobile.png'), 'cave_fallback_mobile', 1080, { palette: true });
+
+// la nebbia dietro alle schede: la stessa stanza, piccola e già sfocata (la usa .cave-fog in globals.css)
+const fog = join(pub, 'images', 'cave_fog.webp');
+await sharp(join(out3d, 'cave', 'cave_fallback_desktop.png'))
+  .resize({ width: 320 })
+  .blur(11)
+  .modulate({ saturation: 1.25 })
+  .webp({ quality: 70, effort: 6 })
+  .toFile(fog);
+console.log(`immagine cave_fog: webp ${kb(fog)}`);
+
 for (const [av, slug] of avatarJobs) await img(av, `agents/${slug}`, 256, { webpQ: 88, avifQ: 62 });
 
 // elenco degli agenti con ritratto: lo legge AgentAvatar (packages/ui) per scegliere tra ritratto e busto SVG

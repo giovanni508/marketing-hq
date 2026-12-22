@@ -150,7 +150,7 @@ function ProposalBody({
           </dl>
           {blockers.length > 0 ? (
             <ul
-              className="flex flex-col gap-1.5 rounded-ink border-2 border-ink bg-surface-2 p-3 text-sm"
+              className="flex flex-col gap-1.5 rounded-ctl border border-line bg-surface-2 p-3 text-sm"
               role="alert"
             >
               {blockers.map((b) => (

@@ -43,7 +43,7 @@ export function DataSourcePanel() {
         {OPTIONS.map((o) => (
           <label
             key={o.value}
-            className="flex cursor-pointer items-start gap-3 rounded-ink border border-line bg-surface-2 px-3 py-2.5 has-[:checked]:border-signal"
+            className="flex cursor-pointer items-start gap-3 rounded-ctl border border-line bg-surface-2 px-3 py-2.5 has-[:checked]:border-signal"
           >
             <input
               type="radio"
@@ -51,7 +51,7 @@ export function DataSourcePanel() {
               value={o.value}
               checked={mode === o.value}
               onChange={() => pick(o.value)}
-              className="mt-1 accent-[#f1b855]"
+              className="mt-1"
             />
             <span>
               <span className="block text-sm font-semibold">{o.label}</span>

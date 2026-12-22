@@ -1,0 +1,51 @@
+'use client';
+
+import type { Draft } from '@hq/core/browser';
+import { AgentAvatar, Badge } from '@hq/ui';
+import { Lock } from '@phosphor-icons/react';
+import type { DraftView } from '@/data/types';
+import { eur, relTime } from '@/lib/fmt';
+import { useNow } from '@/lib/hooks';
+
+export const DRAFT_STATUS: Record<Draft['status'], { label: string; color: string }> = {
+  pending: { label: 'In attesa', color: 'var(--color-signal)' },
+  approved: { label: 'Approvata', color: 'var(--color-ok)' },
+  edited: { label: 'Modificata e approvata', color: 'var(--color-info)' },
+  rejected: { label: 'Rifiutata', color: 'var(--color-bad)' },
+  executed: { label: 'Eseguita', color: 'var(--color-ok)' },
+  failed: { label: 'Esecuzione fallita', color: 'var(--color-bad)' },
+};
+
+/** Riga dell'elenco: titolo, agente e cliente. Le etichette ci sono solo quando dicono qualcosa di diverso dal solito. */
+export function DraftRow({ v, showStatus }: { v: DraftView; showStatus: boolean }) {
+  const now = useNow();
+  const d = v.draft;
+  return (
+    <>
+      <AgentAvatar name={v.agent.name} color={v.agent.color} size={38} />
+      <span className="min-w-0 flex-1">
+        <span className="line-clamp-2 text-sm font-semibold leading-snug text-text">{d.title}</span>
+        <span className="mt-1 flex items-baseline gap-2 text-[12.5px] text-text-dim">
+          <span className="min-w-0 flex-1 truncate">
+            {v.agent.name}
+            {v.client ? `, ${v.client.name}` : ''}
+          </span>
+          <span className="shrink-0 text-xs text-text-faint">{relTime(d.createdAt, now)}</span>
+        </span>
+        <span className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-text-faint empty:hidden">
+          {showStatus ? (
+            <Badge color={DRAFT_STATUS[d.status].color}>{DRAFT_STATUS[d.status].label}</Badge>
+          ) : null}
+          {d.estimatedCostEur ? <Badge color="var(--color-bad)">{eur(d.estimatedCostEur)}</Badge> : null}
+          {v.lockedByName ? <Badge color="var(--color-info)">{v.lockedByName} la modifica</Badge> : null}
+          {d.status === 'pending' && !v.canDecide ? (
+            <span className="inline-flex items-center gap-1">
+              <Lock size={12} aria-hidden />
+              {d.requiresCapo ? 'la decide il Capo' : 'non la decidi tu'}
+            </span>
+          ) : null}
+        </span>
+      </span>
+    </>
+  );
+}

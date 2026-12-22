@@ -1,6 +1,6 @@
 import '@fontsource-variable/geist';
 import '@fontsource-variable/geist-mono';
-import '@fontsource/dela-gothic-one';
+import '@fontsource-variable/saira/wdth.css';
 import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
 import { SwRegister } from '@/components/sw-register';
@@ -19,7 +19,8 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: '#0b0f14',
+  // colore scritto per esteso: qui le variabili CSS non valgono (è `--color-cave`)
+  themeColor: '#0a0c1c',
   colorScheme: 'dark',
   width: 'device-width',
   initialScale: 1,

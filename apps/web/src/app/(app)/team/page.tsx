@@ -48,7 +48,6 @@ export default function TeamPage() {
       <PageTitle
         title="Team e workspace"
         subtitle={`Persone, ruoli e regole di ${workspace?.name ?? 'questo workspace'}.`}
-        color="#86eadb"
       />
       <Boundary q={q} errorTitle="Non riesco a caricare il team" skeleton={<SkeletonRows n={4} h="h-24" />}>
         {(t) => (
@@ -56,7 +55,7 @@ export default function TeamPage() {
             {!t.canManage ? (
               <p
                 role="status"
-                className="rounded-ink border border-line bg-surface-2 px-3 py-2 text-sm text-text-dim"
+                className="rounded-ctl border border-line bg-surface-2 px-3 py-2 text-sm text-text-dim"
               >
                 Solo il Capo può modificare team e impostazioni. Tu puoi consultarli.
               </p>
@@ -177,7 +176,7 @@ function Members({ t }: { t: TeamSnapshot }) {
       <form
         noValidate
         aria-label="Invita una persona"
-        className="grid gap-3 border-t-2 border-ink p-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_170px_auto] lg:items-start"
+        className="grid gap-3 border-t border-line p-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_170px_auto] lg:items-start"
         onSubmit={(e) => {
           e.preventDefault();
           void invite();
@@ -299,7 +298,7 @@ function InviteText({ title, text, onClose }: { title: string; text: string; onC
         readOnly
         value={text}
         rows={6}
-        className="mt-2 w-full rounded-ink border-2 border-ink bg-surface-1 px-3 py-2 text-sm leading-relaxed text-text shadow-[inset_0_0_0_1px_var(--color-line)]"
+        className="mt-2 w-full rounded-ctl border border-line bg-surface-1 px-3 py-2 text-sm leading-relaxed text-text"
         onFocus={(e) => e.currentTarget.select()}
       />
       <div className="mt-2 flex flex-wrap gap-2">
@@ -365,7 +364,7 @@ function PendingInvites({ t, workspaceName }: { t: TeamSnapshot; workspaceName: 
                     <p className="flex flex-wrap items-center gap-2 text-sm">
                       <span className="truncate font-medium">{i.displayName ?? i.email}</span>
                       <Badge>{ROLE_LABEL[i.role]}</Badge>
-                      <Badge color={exp.expired ? '#f2706f' : undefined}>{exp.label}</Badge>
+                      <Badge color={exp.expired ? 'var(--color-bad)' : undefined}>{exp.label}</Badge>
                     </p>
                     <p className="truncate text-xs text-text-dim">
                       {i.displayName ? `${i.email} · ` : ''}
@@ -425,7 +424,7 @@ function PendingInvites({ t, workspaceName }: { t: TeamSnapshot; workspaceName: 
                   )}
                 </div>
                 {showing === i.id ? (
-                  <div className="mt-2 overflow-hidden rounded-ink border border-line">
+                  <div className="mt-2 overflow-hidden rounded-ctl border border-line">
                     <InviteText
                       title={`Testo per ${i.displayName ?? i.email}`}
                       text={inviteMessage({
@@ -481,10 +480,9 @@ function AssignSheet({ m, t, onClose }: { m: TeamMember; t: TeamSnapshot; onClos
         <ul className="flex flex-col gap-2">
           {t.clients.map((c) => (
             <li key={c.id}>
-              <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-ink border-2 border-ink bg-surface-2 px-3 text-sm">
+              <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-ctl border border-line bg-surface-2 px-3 text-sm">
                 <input
                   type="checkbox"
-                  className="h-4 w-4 accent-[var(--color-signal)]"
                   checked={sel.includes(c.id)}
                   onChange={() =>
                     setSel((s) => (s.includes(c.id) ? s.filter((x) => x !== c.id) : [...s, c.id]))
@@ -639,7 +637,6 @@ function Settings({ t }: { t: TeamSnapshot }) {
         <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
           <input
             type="checkbox"
-            className="h-4 w-4 accent-[var(--color-signal)]"
             checked={replies}
             disabled={!t.canManage}
             onChange={(e) => setReplies(e.target.checked)}
@@ -711,7 +708,7 @@ function FolderTemplatePanel({ t }: { t: TeamSnapshot }) {
                     })),
                   )
                 }
-                className="grid h-8 w-8 place-items-center rounded-ink text-text-dim max-md:h-11 max-md:w-11 hover:bg-surface-2 hover:text-text disabled:opacity-30"
+                className="grid h-8 w-8 place-items-center rounded-ctl text-text-dim max-md:h-11 max-md:w-11 hover:bg-surface-2 hover:text-text disabled:opacity-30"
               >
                 <Plus size={14} aria-hidden />
               </button>
@@ -720,7 +717,7 @@ function FolderTemplatePanel({ t }: { t: TeamSnapshot }) {
                 disabled={!t.canManage}
                 aria-label={`Elimina ${n.name} dal template`}
                 onClick={() => setNodes((s) => update(s, p, () => null))}
-                className="grid h-8 w-8 place-items-center rounded-ink text-text-dim max-md:h-11 max-md:w-11 hover:bg-surface-2 hover:text-bad disabled:opacity-30"
+                className="grid h-8 w-8 place-items-center rounded-ctl text-text-dim max-md:h-11 max-md:w-11 hover:bg-surface-2 hover:text-bad disabled:opacity-30"
               >
                 <Trash size={14} aria-hidden />
               </button>

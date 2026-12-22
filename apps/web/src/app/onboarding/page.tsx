@@ -77,7 +77,7 @@ export default function OnboardingPage() {
               type="button"
               onClick={() => setStep(i)}
               aria-current={i === step ? 'step' : undefined}
-              className="w-full rounded-ink border-2 border-ink px-3 py-2 text-left text-xs transition-colors data-[on=true]:bg-signal data-[on=true]:text-signal-ink data-[on=false]:bg-surface-2 data-[on=false]:text-text-dim"
+              className="w-full rounded-ctl border border-line px-3 py-2 text-left text-xs transition-colors data-[on=true]:bg-signal data-[on=true]:text-signal-ink data-[on=false]:bg-surface-2 data-[on=false]:text-text-dim"
               data-on={i === step}
             >
               <span className="num mr-1.5 font-semibold">{i + 1}</span>
@@ -161,7 +161,7 @@ function StepClaude({ c, testing, onCheck }: { c?: ConnectorView; testing: boole
         Ognuno usa il proprio abbonamento: HQ Lab non vede mai le tue credenziali, controlla solo che il login
         già fatto nel terminale sia attivo.
       </p>
-      <pre className="overflow-x-auto rounded-ink border border-line bg-cave-deep p-3 font-mono text-xs text-text-dim">
+      <pre className="overflow-x-auto rounded-ctl border border-line bg-cave-deep p-3 font-mono text-xs text-text-dim">
         claude{'\n'}# poi, nella sessione: /login
       </pre>
       <Status c={c} testing={testing} />
@@ -217,7 +217,7 @@ function StepMcp({
   const row = (c: ConnectorView) => (
     <li
       key={c.id}
-      className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-ink border border-line bg-surface-2 px-3 py-2.5"
+      className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-ctl border border-line bg-surface-2 px-3 py-2.5"
     >
       {testing === c.id ? <WorkOrb /> : <StatusLight light={c.light} />}
       <div className="min-w-0 flex-1">

@@ -1,6 +1,13 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import {
+  type RefObject,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { useDataSource } from '@/data/provider';
 
 /** Ora simulata dell'applicazione, aggiornata ogni 20 secondi (per i tempi relativi). */
@@ -14,16 +21,43 @@ export function useNow(): Date {
   return now;
 }
 
+/** Vera dal primo disegno: chi la usa non parte con la disposizione sbagliata per poi saltare a quella giusta. */
 export function useMediaQuery(q: string): boolean {
-  const [m, setM] = useState(false);
-  useEffect(() => {
-    const mq = window.matchMedia(q);
-    setM(mq.matches);
-    const f = () => setM(mq.matches);
-    mq.addEventListener('change', f);
-    return () => mq.removeEventListener('change', f);
-  }, [q]);
-  return m;
+  const subscribe = useCallback(
+    (changed: () => void) => {
+      const mq = window.matchMedia(q);
+      mq.addEventListener('change', changed);
+      return () => mq.removeEventListener('change', changed);
+    },
+    [q],
+  );
+  return useSyncExternalStore(
+    subscribe,
+    () => window.matchMedia(q).matches,
+    () => false,
+  );
+}
+
+/**
+ * C'è spazio per due colonne? Si misura l'elemento, non la finestra: aprendo o chiudendo la chat la lastra si stringe
+ * o si allarga e la finestra resta uguale. `null` finché non è misurato (prima del primo disegno).
+ */
+export function useRoomFor(ref: RefObject<HTMLElement | null>, width: number, height = 540): boolean | null {
+  const [room, setRoom] = useState<boolean | null>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => setRoom(el.clientWidth >= width && window.innerHeight >= height);
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    window.addEventListener('resize', measure);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [ref, width, height]);
+  return room;
 }
 
 export const useReducedMotion = () => useMediaQuery('(prefers-reduced-motion: reduce)');

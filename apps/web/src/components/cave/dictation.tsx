@@ -157,7 +157,7 @@ export function MicButton({
         if (!busy && !e.repeat) dictation.toggle();
       }}
       className={[
-        'relative grid h-11 w-11 shrink-0 touch-none select-none place-items-center rounded-ink border-2 border-ink shadow-ink-sm transition-colors',
+        'relative grid h-11 w-11 shrink-0 touch-none select-none place-items-center rounded-ctl border border-line shadow-soft transition-colors',
         'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-signal',
         recording
           ? 'bg-bad text-cave'
@@ -171,7 +171,7 @@ export function MicButton({
         <>
           <span
             aria-hidden
-            className="absolute inset-0 animate-pulse rounded-ink bg-bad/40 motion-reduce:animate-none"
+            className="absolute inset-0 animate-pulse rounded-ctl bg-bad/40 motion-reduce:animate-none"
           />
           <Stop size={ICON} weight="fill" aria-hidden className="relative" />
         </>
@@ -264,7 +264,7 @@ function CancelLink({ onCancel, label = 'Annulla' }: { onCancel(): void; label?:
     <button
       type="button"
       onClick={onCancel}
-      className="ml-auto inline-flex h-11 min-w-11 items-center justify-center gap-1 rounded-ink px-2 font-semibold underline underline-offset-2 hover:text-text"
+      className="ml-auto inline-flex h-11 min-w-11 items-center justify-center gap-1 rounded-ctl px-2 font-semibold underline underline-offset-2 hover:text-text"
     >
       <X size={14} aria-hidden />
       {label}

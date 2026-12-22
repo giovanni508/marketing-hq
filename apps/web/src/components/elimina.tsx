@@ -1,7 +1,7 @@
 'use client';
 
 import { Button, Select } from '@hq/ui';
-import { Lock, Stop, Trash } from '@phosphor-icons/react';
+import { Lock, Stop, ThumbsUp, Trash } from '@phosphor-icons/react';
 import { useState } from 'react';
 import { useToast } from '@/components/toast';
 import { WorkOrb } from '@/components/work-orb';
@@ -25,17 +25,19 @@ import {
  * al telefono la barra della selezione resta in basso, sopra la navigazione, come in Approvazioni.
  */
 
-/** Conferma in riga: la domanda e due pulsanti. */
+/** Conferma in riga: la domanda e due pulsanti. `tone` primary per confermare qualcosa che non cancella. */
 export function ConfirmDanger({
   text,
   yesLabel,
   busy,
+  tone = 'danger',
   onYes,
   onNo,
 }: {
   text: string;
   yesLabel: string;
   busy: boolean;
+  tone?: 'danger' | 'primary';
   onYes: () => void;
   onNo: () => void;
 }) {
@@ -43,7 +45,7 @@ export function ConfirmDanger({
     <div role="alertdialog" aria-label={text} className="flex flex-wrap items-center gap-2">
       <p className="min-w-0 flex-1 basis-56 text-sm text-text">{text}</p>
       <span className="flex gap-2">
-        <Button variant="danger" size="sm" className="max-md:h-11" onClick={onYes} disabled={busy}>
+        <Button variant={tone} size="sm" className="max-md:h-11" onClick={onYes} disabled={busy}>
           {busy ? <WorkOrb /> : null}
           {yesLabel}
         </Button>
@@ -55,11 +57,27 @@ export function ConfirmDanger({
   );
 }
 
-/** Barra della selezione multipla (sticky in basso): quante, «Elimina selezionate», conferma. */
+/** Approvare insieme le bozze scelte (decisione 521): quante si possono, che cosa succede, quali restano fuori. */
+export interface BulkApprove {
+  count: number;
+  /** La domanda della conferma. */
+  text: string;
+  /** Perché alcune delle scelte non si approvano insieme alle altre. */
+  note: string | null;
+  confirming: boolean;
+  /** «Approvo 2 di 5…» mentre lavora. */
+  progress: string | null;
+  onAsk: () => void;
+  onConfirm: () => void;
+  onCancel: () => void;
+}
+
+/** Barra della selezione multipla (sticky in basso): quante, «Approva», «Elimina selezionate», conferma. */
 export function BulkDeleteBar({
   count,
   confirming,
   busy,
+  approve,
   onDelete,
   onConfirm,
   onCancelConfirm,
@@ -68,7 +86,9 @@ export function BulkDeleteBar({
   count: number;
   confirming: boolean;
   busy: boolean;
-  onDelete: () => void;
+  approve?: BulkApprove;
+  /** Assente: chi guarda non può eliminare. */
+  onDelete?: () => void;
   onConfirm: () => void;
   onCancelConfirm: () => void;
   onExit: () => void;
@@ -76,9 +96,22 @@ export function BulkDeleteBar({
   return (
     <div
       data-testid="bulk-delete-bar"
-      className="sticky bottom-[var(--nav-h)] z-20 mt-3 flex flex-col gap-2 border-t-2 border-ink bg-surface-1 px-3 py-2.5 shadow-[0_-8px_16px_-8px_rgb(0_0_0/0.6)] max-md:-mx-4 max-md:px-4 md:rounded-ink md:border-2"
+      className="sticky bottom-[var(--nav-h)] z-20 mt-3 flex flex-col gap-2 border-t border-line bg-surface-2 px-3 py-2.5 shadow-[0_-14px_28px_-14px_rgb(2_3_14/0.9)] max-md:-mx-4 max-md:rounded-t-[20px] max-md:px-4 md:rounded-card md:border"
     >
-      {confirming ? (
+      {approve?.progress ? (
+        <p role="status" className="flex items-center gap-2 py-1.5 text-sm text-text">
+          <WorkOrb /> {approve.progress}
+        </p>
+      ) : approve?.confirming ? (
+        <ConfirmDanger
+          text={approve.text}
+          yesLabel="Sì, approva"
+          tone="primary"
+          busy={busy}
+          onYes={approve.onConfirm}
+          onNo={approve.onCancel}
+        />
+      ) : confirming ? (
         <ConfirmDanger
           text={confirmDeleteText(count)}
           yesLabel="Sì, elimina"
@@ -87,21 +120,41 @@ export function BulkDeleteBar({
           onNo={onCancelConfirm}
         />
       ) : (
-        <div className="flex items-center gap-2">
-          <p className="min-w-0 flex-1 text-sm text-text-dim" aria-live="polite">
-            {count === 0
-              ? 'Scegli le bozze da eliminare.'
-              : count === 1
-                ? '1 selezionata'
-                : `${count} selezionate`}
-          </p>
-          <Button variant="danger" className="max-md:h-11" disabled={count === 0} onClick={onDelete}>
-            <Trash size={16} aria-hidden /> Elimina selezionate
-          </Button>
-          <Button variant="ghost" className="max-md:h-11" onClick={onExit}>
-            Fine
-          </Button>
-        </div>
+        <>
+          <div className="flex items-center justify-between gap-2">
+            <p className="min-w-0 text-sm text-text-dim" aria-live="polite">
+              {count === 0
+                ? approve
+                  ? 'Scegli le bozze.'
+                  : 'Scegli le bozze da eliminare.'
+                : count === 1
+                  ? '1 selezionata'
+                  : `${count} selezionate`}
+            </p>
+            <Button variant="ghost" size="sm" className="max-md:h-11" onClick={onExit}>
+              Fine
+            </Button>
+          </div>
+          <div className="flex items-center gap-2">
+            {approve ? (
+              <Button
+                variant="primary"
+                className="flex-1 max-md:h-11"
+                disabled={approve.count === 0}
+                onClick={approve.onAsk}
+              >
+                <ThumbsUp size={16} weight="fill" aria-hidden />
+                {approve.count > 1 ? `Approva ${approve.count}` : 'Approva'}
+              </Button>
+            ) : null}
+            {onDelete ? (
+              <Button variant="danger" className="max-md:h-11" disabled={count === 0} onClick={onDelete}>
+                <Trash size={16} aria-hidden /> {approve ? 'Elimina' : 'Elimina selezionate'}
+              </Button>
+            ) : null}
+          </div>
+          {approve?.note ? <p className="text-xs text-text-dim">{approve.note}</p> : null}
+        </>
       )}
     </div>
   );
@@ -136,7 +189,7 @@ export function DeleteAllPanel({
     <section
       aria-label="Elimina tutte"
       data-testid="delete-all"
-      className="mb-3 flex flex-col gap-3 rounded-ink border-2 border-ink bg-[#1f1214] p-3"
+      className="mb-3 flex flex-col gap-3 rounded-ctl border border-line bg-bad-surface p-3"
     >
       <div className="grid gap-2 sm:grid-cols-2">
         <div>

@@ -1,28 +1,23 @@
-/** Logotipo di HQ Lab: originale, tre linee cinetiche che convergono in un punto (la consolle). */
-export function Logo() {
+/** Logotipo di HQ Lab: tre linee che convergono in un punto (la consolle). `compact`: solo il segno. */
+export function Logo({ compact }: { compact?: boolean }) {
   return (
     <span className="inline-flex items-center gap-2.5">
-      <svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">
-        <rect
-          x="1.500"
-          y="1.500"
-          width="27"
-          height="27"
-          rx="3"
-          fill="#f1b855"
-          stroke="#04060a"
-          strokeWidth="3"
-        />
+      <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true" className="shrink-0">
+        <rect width="32" height="32" rx="10" fill="var(--color-signal)" />
         <path
-          d="M5 7 15 15M5 15 15 15M5 23 15 15"
-          stroke="#04060a"
-          strokeWidth="2.200"
+          d="M6 8.500 17 16M6 16h11M6 23.500 17 16"
+          stroke="var(--color-signal-ink)"
+          strokeWidth="2.300"
           strokeLinecap="round"
         />
-        <circle cx="19.500" cy="15" r="4.200" fill="#04060a" />
-        <circle cx="19.500" cy="15" r="1.500" fill="#f1b855" />
+        <circle cx="21" cy="16" r="4.600" fill="var(--color-signal-ink)" />
+        <circle cx="21" cy="16" r="1.700" fill="var(--color-signal)" />
       </svg>
-      <span className="font-display text-lg leading-none tracking-tight text-text">HQ Lab</span>
+      {compact ? (
+        <span className="sr-only">HQ Lab</span>
+      ) : (
+        <span className="font-display text-lg leading-none text-text">HQ Lab</span>
+      )}
     </span>
   );
 }

@@ -11,10 +11,10 @@ import {
   useState,
 } from 'react';
 import { RefreshBus } from '../lib/aggiorna-pagina.ts';
-import { LatestRead } from '../lib/ultima-lettura.ts';
 import { BackendDataSource } from './backend-source.ts';
 import { FixtureDataSource } from './fixture-source.ts';
 import { publicSupabase } from './public-config.ts';
+import { cacheOf, queryKey } from './query-cache.ts';
 import type { DataSource, Topic } from './source.ts';
 import type { Id } from './types.ts';
 
@@ -91,9 +91,19 @@ export interface Query<T> {
   refresh: () => Promise<boolean>;
 }
 
+interface QueryState<T> {
+  key: string;
+  data?: T | undefined;
+  error: Error | null;
+  loading: boolean;
+}
+
 /**
  * Carica dati dal DataSource e li ricarica quando arriva un aggiornamento in tempo reale sugli argomenti indicati.
  * Le ricariche da realtime non rimettono la schermata in "caricamento" (niente sfarfallio).
+ *
+ * I dati passano dalla cache condivisa (`query-cache.ts`, decisione 489): se la stessa cosa è già stata letta si vede
+ * subito, al primo disegno, e intanto si rilegge in silenzio. La chiave si ricava dalla lettura stessa.
  */
 export function useQuery<T>(
   workspaceId: Id | null,
@@ -102,59 +112,84 @@ export function useQuery<T>(
   deps: readonly unknown[] = [],
 ): Query<T> {
   const ds = useDataSource();
-  const [state, setState] = useState<{ data?: T; error: Error | null; loading: boolean }>({
-    error: null,
-    loading: true,
-  });
+  const cache = cacheOf(ds);
   const fetchRef = useRef(fetcher);
   fetchRef.current = fetcher;
-  // letture accavallate (rilettura dopo un salvataggio + tempo reale): vale l'ultima partita (decisione 442)
-  const [seq] = useState(() => new LatestRead());
   const topicKey = topics.join(',');
   const depKey = JSON.stringify(deps);
+  const key = useMemo(
+    () => queryKey(ds, fetchRef.current, `${workspaceId}|${topicKey}|${depKey}`),
+    [ds, workspaceId, topicKey, depKey],
+  );
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: depKey serializza le dipendenze passate dal chiamante
+  const [saved, setState] = useState<QueryState<T>>(() => {
+    const hit = cache.peek(key);
+    return { key, data: hit?.data as T | undefined, error: null, loading: !hit };
+  });
+  let state = saved;
+  if (saved.key !== key) {
+    // cambia ciò che si guarda: se i nuovi dati ci sono già si passa subito a quelli, altrimenti restano i vecchi
+    const hit = cache.peek(key);
+    state = { key, data: hit ? (hit.data as T) : saved.data, error: null, loading: !hit };
+    setState(state);
+  }
+
+  const alive = useRef(false);
   const run = useCallback(
-    // `keepOnError`: una rilettura di "Aggiorna" che fallisce lascia i dati che ci sono (niente pagina d'errore per un
-    // attimo di rete); restituisce false se la lettura non è riuscita
-    (silent: boolean, keepOnError = false): Promise<boolean> => {
-      if (!silent) setState((s) => ({ ...s, loading: true, error: null }));
-      return seq.run(
-        () => fetchRef.current(ds),
-        (r) => {
-          if (r.ok) setState({ data: r.data, error: null, loading: false });
-          else {
-            const e = r.error;
-            setState((s) =>
-              keepOnError && s.data !== undefined
-                ? { ...s, loading: false }
-                : { ...s, error: e instanceof Error ? e : new Error(String(e)), loading: false },
-            );
-          }
-        },
-      );
+    // `keepOnError`: una rilettura che fallisce lascia i dati che ci sono (niente pagina d'errore per un attimo di
+    // rete); restituisce false se la lettura non è riuscita
+    async (how: { silent: boolean; keepOnError?: boolean; join?: 'any' | 'now' }): Promise<boolean> => {
+      if (!how.silent) setState((s) => (s.key === key ? { ...s, loading: true, error: null } : s));
+      const r = await cache.read(key, () => fetchRef.current(ds), how.join);
+      if (!alive.current) return r.ok;
+      setState((s) => {
+        if (s.key !== key) return s;
+        // i dati li ha già messi l'iscrizione alla cache: qui si chiude solo l'attesa
+        if (r.ok) return s.loading || s.error ? { ...s, loading: false, error: null } : s;
+        if (how.keepOnError && s.data !== undefined) return s.loading ? { ...s, loading: false } : s;
+        return {
+          ...s,
+          error: r.error instanceof Error ? r.error : new Error(String(r.error)),
+          loading: false,
+        };
+      });
+      return r.ok;
     },
-    [ds, depKey, seq],
+    [ds, cache, key],
   );
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: topicKey sostituisce topics
   useEffect(() => {
-    void run(false);
-    if (!workspaceId) return;
-    const offs = topics.map((t) => ds.subscribe(workspaceId, t, () => void run(true)));
+    alive.current = true;
+    const offs = [
+      cache.subscribe(key, () => {
+        const hit = cache.peek(key);
+        if (hit) setState({ key, data: hit.data as T, error: null, loading: false });
+      }),
+    ];
+    const had = cache.peek(key) !== undefined;
+    void run({ silent: had, keepOnError: had, join: 'any' });
+    if (workspaceId)
+      for (const t of topics) offs.push(ds.subscribe(workspaceId, t, () => void run({ silent: true })));
     return () => {
-      seq.cancel();
+      alive.current = false;
       for (const off of offs) off();
     };
-  }, [ds, workspaceId, topicKey, run, seq]);
+  }, [ds, cache, key, workspaceId, topicKey, run]);
 
   const bus = useContext(RefreshCtx);
   useEffect(() => {
     if (!bus) return;
     return bus.add(async () => {
-      if (!(await run(true, true))) throw new Error('rilettura non riuscita');
+      if (!(await run({ silent: true, keepOnError: true }))) throw new Error('rilettura non riuscita');
     });
   }, [bus, run]);
 
-  return { ...state, reload: () => void run(false), refresh: () => run(true, true) };
+  return {
+    data: state.data,
+    error: state.error,
+    loading: state.loading,
+    reload: () => void run({ silent: false }),
+    refresh: () => run({ silent: true, keepOnError: true }),
+  };
 }

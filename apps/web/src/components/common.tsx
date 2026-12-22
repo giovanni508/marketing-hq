@@ -34,10 +34,10 @@ export function Boundary<T>({
 }
 
 export const LEVEL_COLOR = {
-  read: '#7a8aa0',
-  draft: '#86bbea',
-  action: '#f1b855',
-  spend: '#f2706f',
+  read: 'var(--color-off)',
+  draft: 'var(--color-info)',
+  action: 'var(--color-signal)',
+  spend: 'var(--color-bad)',
 } as const;
 
 export function LevelBadge({ level }: { level: keyof typeof LEVEL_LABEL }) {

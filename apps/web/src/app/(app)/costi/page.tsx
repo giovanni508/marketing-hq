@@ -25,7 +25,6 @@ export default function CostiPage() {
       <PageTitle
         title="Costi"
         subtitle="La spesa a consumo (immagini, voce, video) con il tetto del workspace. L'infrastruttura costa zero."
-        color="#f2706f"
       />
       <Boundary q={q} errorTitle="Non riesco a caricare i costi" skeleton={<SkeletonRows n={4} h="h-28" />}>
         {(c) => {
@@ -59,7 +58,7 @@ export default function CostiPage() {
                         <Meter
                           value={c.spentMonthEur}
                           max={c.capEur}
-                          color={ratio > 0.8 ? '#f2706f' : '#f1b855'}
+                          color={ratio > 0.8 ? 'var(--color-bad)' : 'var(--color-signal)'}
                           label="Spesa del mese sul tetto"
                         />
                         <p className="text-sm text-text-dim">
@@ -90,7 +89,7 @@ export default function CostiPage() {
                               <span className="block truncate font-medium">{p.title}</span>
                               <span className="text-xs text-text-dim">{p.agentName}</span>
                             </span>
-                            <span className="num font-semibold text-[#ffb4b3]">{eur(p.eur)}</span>
+                            <span className="num font-semibold text-bad-text">{eur(p.eur)}</span>
                           </li>
                         ))}
                       </ul>
@@ -123,7 +122,7 @@ export default function CostiPage() {
                               value={s.eur}
                               max={c.byService[0]?.eur ?? 1}
                               label={`Spesa ${s.name}`}
-                              color="#f2706f"
+                              color="var(--color-bad)"
                             />
                           </li>
                         ))}
@@ -207,7 +206,9 @@ export default function CostiPage() {
                               {e.entry.costActualEur != null ? (
                                 eur(e.entry.costActualEur)
                               ) : (
-                                <Badge color="#f1b855">stima {eur(e.entry.costEstimatedEur)}</Badge>
+                                <Badge color="var(--color-signal)">
+                                  stima {eur(e.entry.costEstimatedEur)}
+                                </Badge>
                               )}
                             </td>
                           </tr>

@@ -11,10 +11,15 @@ import { useReducedMotion } from '@/lib/hooks';
 import { loginErrorText } from '@/lib/login-errors';
 
 const PERSONAS = [
-  { email: 'giovanni@example.com', name: 'Giovanni', role: 'Capo', color: '#F1B855' },
-  { email: 'socio.demo@example.com', name: 'Socio Demo', role: 'Manager', color: '#86BBEA' },
-  { email: 'operatore.demo@example.com', name: 'Operatore Demo', role: 'Operatore', color: '#86EADB' },
-  { email: 'ospite.demo@example.com', name: 'Ospite Demo', role: 'Viewer', color: '#CF86EA' },
+  { email: 'giovanni@example.com', name: 'Giovanni', role: 'Capo', color: 'var(--color-signal)' },
+  { email: 'socio.demo@example.com', name: 'Socio Demo', role: 'Manager', color: 'var(--color-info)' },
+  {
+    email: 'operatore.demo@example.com',
+    name: 'Operatore Demo',
+    role: 'Operatore',
+    color: 'var(--color-live)',
+  },
+  { email: 'ospite.demo@example.com', name: 'Ospite Demo', role: 'Viewer', color: 'var(--color-violet)' },
 ];
 
 export default function LoginPage() {
@@ -142,7 +147,7 @@ export default function LoginPage() {
                         setEmail(p.email);
                         setError(null);
                       }}
-                      className="flex w-full items-center gap-2.5 rounded-ink border-2 border-ink bg-surface-2 p-2 text-left transition-colors hover:bg-surface-3 aria-pressed:border-signal"
+                      className="flex w-full items-center gap-2.5 rounded-ctl border border-line bg-surface-2 p-2 text-left transition-colors hover:bg-surface-3 aria-pressed:border-signal"
                       aria-pressed={email === p.email}
                     >
                       <PersonAvatar name={p.name} color={p.color} size={28} />
@@ -174,7 +179,7 @@ export default function LoginPage() {
                 nella posta indesiderata, oppure entra con Google.
               </p>
             ) : (
-              <p className="rounded-ink border border-line bg-cave-deep p-3 text-xs text-text-faint">
+              <p className="rounded-ctl border border-line bg-cave-deep p-3 text-xs text-text-faint">
                 Simulazione: nell&rsquo;app vera il link arriva da Supabase Auth. Qui puoi aprirlo con il
                 pulsante.
               </p>

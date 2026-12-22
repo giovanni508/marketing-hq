@@ -1,11 +1,12 @@
 export { cn } from './cn.ts';
 export { AgentAvatar, PersonAvatar } from './components/avatar.tsx';
-export { Balloon, Onomatopoeia, SpeedLines } from './components/balloon.tsx';
+export { Balloon, LightBurst } from './components/balloon.tsx';
 export { Button, buttonClass, Spinner } from './components/button.tsx';
 export {
   Details,
   Field,
   Input,
+  Modal,
   Select,
   Sheet,
   TabPanel,
@@ -25,5 +26,6 @@ export {
   Panel,
   PanelHeader,
   StatusLight,
+  toneStyle,
 } from './components/primitives.tsx';
 export { EmptyState, ErrorState, Skeleton } from './components/states.tsx';

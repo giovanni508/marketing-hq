@@ -177,7 +177,7 @@ export function PushSettings() {
         ) : null}
 
         {err ? (
-          <p role="alert" className="rounded-ink border border-danger px-3 py-2 text-sm text-danger">
+          <p role="alert" className="rounded-ctl border border-danger px-3 py-2 text-sm text-danger">
             {err}
           </p>
         ) : null}
@@ -252,7 +252,7 @@ function Note({ children, id }: { children: React.ReactNode; id?: string }) {
     <p
       id={id}
       role="status"
-      className="rounded-ink border border-line bg-surface-2 px-3 py-2 text-sm text-text-dim"
+      className="rounded-ctl border border-line bg-surface-2 px-3 py-2 text-sm text-text-dim"
     >
       {children}
     </p>

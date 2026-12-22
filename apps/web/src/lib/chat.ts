@@ -31,8 +31,8 @@ export interface Speaker {
   userId: Id | null;
 }
 
-const HQ_COLOR = '#a2b0c3';
-const PERSON_COLOR = '#86bbea';
+const HQ_COLOR = 'var(--color-text-dim)';
+const PERSON_COLOR = 'var(--color-info)';
 
 export function speakerOf(m: ChatMessage): Speaker {
   if (m.author.type === 'agent') {

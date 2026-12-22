@@ -64,11 +64,10 @@ export function SchemaForm({
                   return (
                     <label
                       key={o}
-                      className={`flex min-h-9 cursor-pointer items-center gap-2 rounded-ink border-2 border-ink px-2.5 text-sm transition-colors ${on ? 'bg-surface-3 text-text' : 'bg-surface-2 text-text-dim'} ${disabled ? 'opacity-50' : ''}`}
+                      className={`flex min-h-9 cursor-pointer items-center gap-2 rounded-ctl border border-line px-2.5 text-sm transition-colors ${on ? 'bg-surface-3 text-text' : 'bg-surface-2 text-text-dim'} ${disabled ? 'opacity-50' : ''}`}
                     >
                       <input
                         type="checkbox"
-                        className="h-4 w-4 accent-[var(--color-signal)]"
                         checked={on}
                         disabled={disabled}
                         onChange={() => set(key, on ? sel.filter((x) => x !== o) : [...sel, o])}

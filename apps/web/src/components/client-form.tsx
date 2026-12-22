@@ -8,11 +8,10 @@ import {
   EmptyState,
   Field,
   Input,
-  Onomatopoeia,
+  LightBurst,
   Panel,
   PanelHeader,
   Select,
-  SpeedLines,
   Textarea,
 } from '@hq/ui';
 import { ArrowLeft, CaretRight } from '@phosphor-icons/react';
@@ -44,7 +43,7 @@ const nameOf = (slug: string) => AGENT_CATALOG.find((a) => a.slug === slug)?.nam
 function Where({ children }: { children: ReactNode }) {
   return (
     <details className="group text-xs text-text-dim">
-      <summary className="inline-flex min-h-11 cursor-pointer select-none items-center gap-1 rounded-ink text-text-dim underline-offset-4 hover:text-text hover:underline md:min-h-8">
+      <summary className="inline-flex min-h-11 cursor-pointer select-none items-center gap-1 rounded-ctl text-text-dim underline-offset-4 hover:text-text hover:underline md:min-h-8">
         <CaretRight size={12} className="transition-transform group-open:rotate-90" aria-hidden />
         Dove trovo questo codice?
       </summary>
@@ -151,7 +150,7 @@ export function ClientForm() {
                 ref={alertRef}
                 tabIndex={-1}
                 role="alert"
-                className="rounded-ink border-2 border-bad/60 bg-[#2a1517] px-3 py-2.5 text-sm text-[#ffb4b3]"
+                className="rounded-ctl border border-bad/50 bg-bad-surface px-3 py-2.5 text-sm text-bad-text"
               >
                 {errors.form}
               </p>
@@ -446,10 +445,9 @@ export function ClientForm() {
                         <ul className="grid gap-2 sm:grid-cols-2">
                           {memberChoices.map((m) => (
                             <li key={m.member.userId}>
-                              <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-ink border-2 border-ink bg-surface-2 px-3 text-sm">
+                              <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-ctl border border-line bg-surface-2 px-3 text-sm">
                                 <input
                                   type="checkbox"
-                                  className="h-4 w-4 accent-[var(--color-signal)]"
                                   checked={v.assigneeUserIds.includes(m.member.userId)}
                                   onChange={() =>
                                     set(
@@ -563,13 +561,9 @@ export function CreatedNotice({ d }: { d: ClientDetail }) {
     window.history.replaceState(null, '', url.pathname + url.search);
   }
   return (
-    <section
-      aria-label="Cliente creato"
-      className="ink-panel tone relative mb-5 overflow-hidden p-4 pr-5 sm:p-5"
-    >
-      <SpeedLines burst color="var(--color-signal)" x="12%" y="40%" />
+    <section aria-label="Cliente creato" className="panel tone relative mb-5 overflow-hidden p-4 pr-5 sm:p-5">
+      <LightBurst color="var(--color-live)" x="12%" y="40%" />
       <div className="relative flex flex-wrap items-start gap-x-5 gap-y-3">
-        <Onomatopoeia className="text-3xl">PAM!</Onomatopoeia>
         <div className="min-w-0 flex-1 basis-64">
           <h2 className="font-display text-xl leading-tight">{d.client.name} è pronto</h2>
           <ul className="mt-2 flex max-w-[70ch] flex-col gap-1.5 text-sm text-text-dim">

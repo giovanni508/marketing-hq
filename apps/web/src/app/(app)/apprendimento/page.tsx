@@ -10,9 +10,9 @@ import { useApp } from '@/lib/app-context';
 import { num, SCOPE_LABEL } from '@/lib/fmt';
 
 const STATUS: Record<Lesson['status'], { label: string; color: string }> = {
-  proposed: { label: 'Proposta', color: '#f1b855' },
-  active: { label: 'Attiva', color: '#5fd38d' },
-  retired: { label: 'Ritirata', color: '#a2b0c3' },
+  proposed: { label: 'Proposta', color: 'var(--color-signal)' },
+  active: { label: 'Attiva', color: 'var(--color-ok)' },
+  retired: { label: 'Ritirata', color: 'var(--color-text-dim)' },
 };
 
 export default function ApprendimentoPage() {
@@ -43,7 +43,6 @@ export default function ApprendimentoPage() {
       <PageTitle
         title="Laboratorio apprendimento"
         subtitle="Alfred legge approvazioni, modifiche, rifiuti e voti e propone lezioni. Nessuna entra in uso senza la tua decisione."
-        color="#cf86ea"
       />
       <Boundary
         q={q}
@@ -59,7 +58,7 @@ export default function ApprendimentoPage() {
                 { label: 'Modificate', value: l.feedback.edited },
                 { label: 'Rifiutate', value: l.feedback.rejected },
               ].map((t) => (
-                <div key={t.label} className="ink-panel-flat px-3.5 py-3">
+                <div key={t.label} className="panel-flat px-3.5 py-3">
                   <p className="text-xs text-text-dim">{t.label}</p>
                   <p className="num text-2xl font-semibold">{t.value}</p>
                 </div>
@@ -146,7 +145,9 @@ export default function ApprendimentoPage() {
                     <li key={e.id} className="py-3.5">
                       <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
                         {e.agentName}{' '}
-                        <Badge color={e.status === 'in corso' ? '#86bbea' : '#f1b855'}>{e.status}</Badge>
+                        <Badge color={e.status === 'in corso' ? 'var(--color-info)' : 'var(--color-signal)'}>
+                          {e.status}
+                        </Badge>
                       </p>
                       <p className="mt-1 text-sm">{e.label}</p>
                       <p className="mt-0.5 max-w-[70ch] text-xs text-text-dim">{e.detail}</p>

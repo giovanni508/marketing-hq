@@ -23,10 +23,10 @@ function Dots() {
 /** "Sta scrivendo…": gli agenti con una run in corso nel canale, con l'orb dei pensieri (thinking-orbs). */
 export function Typing({
   agents,
-  compact,
+  dense,
 }: {
   agents: { slug: string; name: string; color: string; hero: { name: string } }[];
-  compact?: boolean;
+  dense?: boolean;
 }) {
   const names = agents.map((a) => a.hero.name);
   const text =
@@ -37,10 +37,10 @@ export function Typing({
   return (
     <div
       role="status"
-      className={cn('flex items-center gap-2.5', compact ? 'mt-1' : 'mt-4')}
+      className={cn('flex items-center gap-2.5', dense ? 'mt-3' : 'mt-4')}
       data-testid="chat-typing"
     >
-      {lead ? <AgentAvatar name={lead.name} color={lead.color} size={compact ? 28 : 40} /> : null}
+      {lead ? <AgentAvatar name={lead.name} color={lead.color} size={dense ? 30 : 40} live /> : null}
       <div className="balloon balloon-quiet balloon-think flex items-center gap-2.5 px-3 py-1.5 text-[13px]">
         <WorkOrb size={20} state="composing" color={lead?.color} />
         <span>{text}</span>
@@ -51,12 +51,12 @@ export function Typing({
 }
 
 /** Sotto il messaggio di una persona, se nessun computer ha preso in carico la risposta dopo ~20 secondi. */
-export function NoComputerNote({ compact }: { compact?: boolean }) {
+export function NoComputerNote({ dense }: { dense?: boolean }) {
   return (
     <p
       role="status"
       data-testid="chat-no-computer"
-      className={cn('mt-1 text-text-faint', compact ? 'text-[10px]' : 'text-[11px]')}
+      className={cn('mt-1 text-text-faint', dense ? 'text-[10.5px]' : 'text-[11px]')}
     >
       {PERSON_REPLY_NO_COMPUTER_NOTE}
     </p>
@@ -64,12 +64,12 @@ export function NoComputerNote({ compact }: { compact?: boolean }) {
 }
 
 /** Sotto il mio messaggio appena inviato, finché nessun computer l'ha preso in carico (primi ~20 secondi). */
-export function WaitingNote({ compact }: { compact?: boolean }) {
+export function WaitingNote({ dense }: { dense?: boolean }) {
   return (
     <p
       role="status"
       data-testid="chat-waiting"
-      className={cn('mt-1 flex items-center gap-1.5 text-text-dim', compact ? 'text-[10px]' : 'text-[11px]')}
+      className={cn('mt-1 flex items-center gap-1.5 text-text-dim', dense ? 'text-[10.5px]' : 'text-[11px]')}
     >
       <WorkOrb size={20} state="connecting" />
       Inviato. Cerco chi può rispondere…

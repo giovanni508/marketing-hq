@@ -76,7 +76,7 @@ export function DiscoveryProgress({
   const warn = queueWarning(discovery.phase, elapsedMs);
   return (
     <div
-      className="flex flex-col gap-3 rounded-ink border border-ink bg-cave-deep p-3"
+      className="flex flex-col gap-3 rounded-ctl border border-line bg-cave-deep p-3"
       data-testid="discovery-progress"
     >
       <div role="status" aria-live="polite" className="flex items-start gap-3 text-sm">
@@ -91,7 +91,7 @@ export function DiscoveryProgress({
       <Steps phase={discovery.phase} />
       {warn ? (
         <p
-          className="flex items-start gap-2 rounded-ink border border-warn/50 bg-[#2a2210] p-2.5 text-xs"
+          className="flex items-start gap-2 rounded-ctl border border-warn/50 bg-warn-surface p-2.5 text-xs"
           role="alert"
         >
           <Warning size={16} className="mt-0.5 shrink-0 text-warn" aria-hidden />
@@ -134,8 +134,8 @@ function CandidateRow({
   const pct = matchPercent(c.score);
   return (
     <label
-      className={`flex min-h-11 cursor-pointer items-start gap-3 rounded-ink border p-2.5 text-sm ${
-        checked ? 'border-signal bg-[#1f1a0d]' : 'border-ink hover:border-text-faint'
+      className={`flex min-h-11 cursor-pointer items-start gap-3 rounded-ctl border p-2.5 text-sm ${
+        checked ? 'border-signal bg-warn-surface' : 'border-line hover:border-text-faint'
       }`}
     >
       <input
@@ -144,7 +144,7 @@ function CandidateRow({
         value={c.externalId}
         checked={checked}
         onChange={onChange}
-        className="mt-1 size-4 shrink-0 accent-[var(--color-signal)]"
+        className="mt-1"
       />
       <span className="flex min-w-0 flex-1 flex-col gap-1">
         <span className="flex flex-wrap items-baseline justify-between gap-x-3">
@@ -227,8 +227,8 @@ export function ServiceChoice({
               />
             ))}
             <label
-              className={`flex min-h-11 cursor-pointer items-center gap-3 rounded-ink border p-2.5 text-sm ${
-                pick === null ? 'border-signal bg-[#1f1a0d]' : 'border-ink hover:border-text-faint'
+              className={`flex min-h-11 cursor-pointer items-center gap-3 rounded-ctl border p-2.5 text-sm ${
+                pick === null ? 'border-signal bg-warn-surface' : 'border-line hover:border-text-faint'
               }`}
             >
               <input
@@ -237,7 +237,6 @@ export function ServiceChoice({
                 value=""
                 checked={pick === null}
                 onChange={() => onPick(null)}
-                className="size-4 shrink-0 accent-[var(--color-signal)]"
               />
               <span>{SERVICE_NONE_LABEL[service]}</span>
             </label>
@@ -273,7 +272,7 @@ export function AccountDiscoveryView(props: {
   return (
     <section
       aria-label="Rilevamento degli account"
-      className="flex flex-col gap-3 rounded-ink border border-dashed border-ink p-3"
+      className="flex flex-col gap-3 rounded-ctl border border-dashed border-line-strong p-3"
     >
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-sm text-text-dim sm:max-w-[48ch]">
@@ -316,7 +315,7 @@ export function AccountDiscoveryView(props: {
       {view.kind === 'failed' ? (
         <p
           role="alert"
-          className="flex items-start gap-2 rounded-ink border-2 border-bad/60 bg-[#2a1517] p-2.5 text-sm text-[#ffb4b3]"
+          className="flex items-start gap-2 rounded-ctl border border-bad/50 bg-bad-surface p-2.5 text-sm text-bad-text"
         >
           <Warning size={16} className="mt-0.5 shrink-0" aria-hidden />
           <span>

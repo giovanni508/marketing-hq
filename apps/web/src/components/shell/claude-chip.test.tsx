@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { ConnectorView } from '@/data/types';
 import { myClaudeChip } from '@/lib/account-claude';
-import { ClaudeChip } from './status-bar';
+import { ClaudeChip } from './claude-chip';
 
 const claude = (over: Partial<ConnectorView> = {}): ConnectorView => ({
   id: 'claude',
@@ -22,7 +22,7 @@ const claude = (over: Partial<ConnectorView> = {}): ConnectorView => ({
   ...over,
 });
 
-describe('account Claude sempre visibile nella barra di stato', () => {
+describe('account Claude sempre visibile nella barra in alto', () => {
   it("mostra l'e-mail dell'account collegato, con il resto nel suggerimento, e porta a Collega Claude", () => {
     const chip = myClaudeChip([claude()]);
     expect(chip.email).toBe('ada@studio.example');

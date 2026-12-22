@@ -124,7 +124,7 @@ function NotLinked({
       <ol className="flex flex-col gap-2.5">
         {STEPS.map((s, i) => (
           <li key={s.t} className="flex items-start gap-3 text-sm">
-            <span className="num grid h-6 w-6 shrink-0 place-items-center rounded-full border-2 border-ink bg-surface-3 text-xs font-bold">
+            <span className="num grid h-6 w-6 shrink-0 place-items-center rounded-full border border-line bg-surface-3 text-xs font-bold">
               {i + 1}
             </span>
             <span>
@@ -137,19 +137,19 @@ function NotLinked({
       {!canManage ? (
         <p
           role="status"
-          className="rounded-ink border border-line bg-surface-2 px-3 py-2 text-sm text-text-dim"
+          className="rounded-ctl border border-line bg-surface-2 px-3 py-2 text-sm text-text-dim"
         >
           Il gruppo lo collega il Capo, o il Manager assegnato a questo cliente.
         </p>
       ) : !botReady ? (
         <p
           role="status"
-          className="rounded-ink border border-line bg-surface-2 px-3 py-2 text-sm text-text-dim"
+          className="rounded-ctl border border-line bg-surface-2 px-3 py-2 text-sm text-text-dim"
         >
           Il bot non è ancora configurato: appena sarà attivo potrai generare il codice qui.
         </p>
       ) : !iAmLinked ? (
-        <p role="status" className="rounded-ink border border-warn/50 bg-[#2a2210] px-3 py-2 text-sm">
+        <p role="status" className="rounded-ctl border border-warn/50 bg-warn-surface px-3 py-2 text-sm">
           Prima collega il tuo Telegram:{' '}
           <Link href="/team" className="font-semibold underline underline-offset-4">
             Team → Il mio Telegram
@@ -237,10 +237,14 @@ function Linked({ group, refresh }: { group: TelegramGroupView; refresh: () => P
 
   return (
     <div className="flex flex-col gap-4 p-4">
-      <div className="rounded-ink border border-line bg-surface-2 p-3">
+      <div className="rounded-ctl border border-line bg-surface-2 p-3">
         <p className="flex flex-wrap items-center gap-2 text-sm font-semibold">
           <span className="break-words [overflow-wrap:anywhere]">{group.title ?? 'Gruppo senza nome'}</span>
-          {group.isTopic ? <Badge color="#86eadb">Argomento (Topic)</Badge> : <Badge>Tutto il gruppo</Badge>}
+          {group.isTopic ? (
+            <Badge color="var(--color-live)">Argomento (Topic)</Badge>
+          ) : (
+            <Badge>Tutto il gruppo</Badge>
+          )}
         </p>
         <p className="mt-1 text-xs text-text-dim">
           Collegato {group.linkedByName ? `da ${group.linkedByName} ` : ''}il {dateTime(group.linkedAt)}.
@@ -315,7 +319,7 @@ function Linked({ group, refresh }: { group: TelegramGroupView; refresh: () => P
       ) : (
         <p
           role="status"
-          className="rounded-ink border border-line bg-surface-2 px-3 py-2 text-sm text-text-dim"
+          className="rounded-ctl border border-line bg-surface-2 px-3 py-2 text-sm text-text-dim"
         >
           Solo il Capo o il Manager assegnato può cambiare queste impostazioni o scollegare il gruppo.
         </p>

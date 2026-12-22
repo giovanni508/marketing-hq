@@ -17,7 +17,7 @@ for (const [file, size, scale] of [
 ]) {
   const page = await browser.newPage({ viewport: { width: size, height: size } });
   await page.setContent(
-    `<body style="margin:0;background:#0b0f14;display:grid;place-items:center;width:${size}px;height:${size}px">${svg.replace('<svg ', `<svg width="${size * scale}" height="${size * scale}" `)}</body>`,
+    `<body style="margin:0;background:#0a0c1c;display:grid;place-items:center;width:${size}px;height:${size}px">${svg.replace('<svg ', `<svg width="${size * scale}" height="${size * scale}" `)}</body>`,
   );
   await page.screenshot({ path: join(root, 'public/icons', file) });
   await page.close();

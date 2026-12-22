@@ -32,13 +32,13 @@ const list = (v: unknown): string[] =>
 
 const STATE_COLOR: Record<PlanStepState, string | undefined> = {
   waiting: undefined,
-  queued: '#86bbea',
-  running: '#86bbea',
-  done: '#7fd18b',
-  awaiting_approval: '#f1b855',
+  queued: 'var(--color-info)',
+  running: 'var(--color-info)',
+  done: 'var(--color-ok)',
+  awaiting_approval: 'var(--color-signal)',
   skipped: undefined,
-  failed: '#f2706f',
-  stopped: '#f2706f',
+  failed: 'var(--color-bad)',
+  stopped: 'var(--color-bad)',
 };
 
 /** Da quale passo si riprende: il primo fallito o fermato, altrimenti il primo che non è partito. */
@@ -122,7 +122,7 @@ export function ZenoPlan({
     <div className="flex flex-col gap-4" data-testid="zeno-plan">
       {summary ? <p className="max-w-[65ch] text-sm leading-relaxed">{summary}</p> : null}
 
-      <div id={whyId} className="flex flex-col gap-2 rounded-ink border border-line bg-cave-deep p-3 text-sm">
+      <div id={whyId} className="flex flex-col gap-2 rounded-ctl border border-line bg-cave-deep p-3 text-sm">
         <p className="flex items-start gap-2">
           <Lightning size={16} aria-hidden className="mt-0.5 shrink-0 text-signal" />
           <span>
@@ -185,11 +185,11 @@ export function ZenoPlan({
           return (
             <li
               key={`${s.n}-${s.automationId}`}
-              className="relative grid grid-cols-[auto_minmax(0,1fr)] gap-3 rounded-ink border-2 border-ink bg-surface-2 p-3 sm:grid-cols-[auto_minmax(0,1fr)_auto]"
+              className="relative grid grid-cols-[auto_minmax(0,1fr)] gap-3 rounded-ctl border border-line bg-surface-2 p-3 sm:grid-cols-[auto_minmax(0,1fr)_auto]"
             >
               <span
                 aria-hidden
-                className="grid h-9 w-9 place-items-center rounded-ink border-2 border-ink bg-signal font-display text-lg text-signal-ink"
+                className="grid h-9 w-9 place-items-center rounded-ctl bg-signal font-display text-lg text-signal-ink"
               >
                 {s.n}
               </span>
@@ -203,7 +203,9 @@ export function ZenoPlan({
                 {s.output ? <p className="mt-1 text-sm text-text-dim">Atteso: {s.output}</p> : null}
                 <p className="mt-1.5 flex flex-wrap items-center gap-1.5">
                   {s.approval ? <Badge>{`Approva: ${s.approval}`}</Badge> : null}
-                  {s.costMaxEur ? <Badge color="#f2706f">{`al massimo ${eur(s.costMaxEur)}`}</Badge> : null}
+                  {s.costMaxEur ? (
+                    <Badge color="var(--color-bad)">{`al massimo ${eur(s.costMaxEur)}`}</Badge>
+                  ) : null}
                 </p>
                 {live?.reason && (state === 'skipped' || state === 'failed') ? (
                   <p className={`mt-1.5 text-xs ${state === 'failed' ? 'text-bad' : 'text-warn'}`}>

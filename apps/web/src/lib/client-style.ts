@@ -82,12 +82,12 @@ export const STYLE_GHL_STATUS_LABEL: Record<StyleGhlStatus, string> = {
 
 /** Colori dei badge, come quelli dello storico. */
 export const STYLE_PHASE_COLOR: Record<StyleRunPhase, string | undefined> = {
-  in_coda: '#f1b855',
-  leggo_ghl: '#86bbea',
-  leggo_esempi: '#86bbea',
-  scrivo_guida: '#86bbea',
-  fatto: '#5fd38d',
-  errore: '#f2706f',
+  in_coda: 'var(--color-signal)',
+  leggo_ghl: 'var(--color-info)',
+  leggo_esempi: 'var(--color-info)',
+  scrivo_guida: 'var(--color-info)',
+  fatto: 'var(--color-ok)',
+  errore: 'var(--color-bad)',
   annullato: undefined,
 };
 

@@ -168,7 +168,7 @@ export function ClaudeLoginProgress({
   const secs = loginSecondsLeft(view, nowMs);
   return (
     <div
-      className={`flex flex-col gap-2.5 rounded-ink border-2 bg-cave-deep p-3 ${TONE_CLASS[h.tone]}`}
+      className={`flex flex-col gap-2.5 rounded-ctl border bg-cave-deep/60 p-3 ${TONE_CLASS[h.tone]}`}
       data-testid="cambio-account"
     >
       <p role="status" className="flex items-center gap-2 text-sm font-semibold">
@@ -274,7 +274,7 @@ export function ChangeClaudeAccount({
       {showLine ? <ClaudeAccountLine person={me} /> : null}
       {!open ? (
         confirm ? (
-          <div className="flex flex-col gap-2 rounded-ink border border-line bg-cave-deep p-3">
+          <div className="flex flex-col gap-2 rounded-ctl border border-line bg-cave-deep p-3">
             <p className="max-w-[62ch] text-sm">
               Sul tuo PC si apre claude.ai: entra con l&apos;account che vuoi far usare agli agenti. Finché
               non hai finito, gli agenti continuano con l&apos;account di adesso.
@@ -376,7 +376,7 @@ export function AuthorizeConnector({
         )}
       </div>
       {open ? (
-        <div className="flex flex-col gap-1.5 rounded-ink border border-line bg-cave-deep p-2.5 text-xs">
+        <div className="flex flex-col gap-1.5 rounded-ctl border border-line bg-cave-deep p-2.5 text-xs">
           <p className="max-w-[62ch] text-text-dim">{authorizeWarning(email)}</p>
           {info.kind === 'fallback' ? (
             <ol className="ml-4 list-decimal text-text-dim">

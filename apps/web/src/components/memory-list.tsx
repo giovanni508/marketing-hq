@@ -4,7 +4,12 @@ import type { MemoryEntry } from '@hq/core/browser';
 import { Badge, EmptyState } from '@hq/ui';
 import { dateShort, SCOPE_LABEL } from '@/lib/fmt';
 
-const SCOPE_COLOR = { team: '#a8b3c2', sector: '#86eadb', client: '#f1b855', agent: '#cf86ea' } as const;
+const SCOPE_COLOR = {
+  team: 'var(--color-text-dim)',
+  sector: 'var(--color-live)',
+  client: 'var(--color-signal)',
+  agent: 'var(--color-violet)',
+} as const;
 
 export function MemoryList({ entries, empty }: { entries: MemoryEntry[]; empty?: string }) {
   if (entries.length === 0)
@@ -17,7 +22,7 @@ export function MemoryList({ entries, empty }: { entries: MemoryEntry[]; empty?:
   return (
     <ul className="flex flex-col gap-3">
       {entries.map((m) => (
-        <li key={m.id} className="ink-panel-flat p-3.5">
+        <li key={m.id} className="panel-flat p-3.5">
           <div className="flex flex-wrap items-center gap-2">
             <Badge color={SCOPE_COLOR[m.scope]}>{SCOPE_LABEL[m.scope]}</Badge>
             <h3 className="text-sm font-semibold">{m.title}</h3>
@@ -32,7 +37,7 @@ export function MemoryList({ entries, empty }: { entries: MemoryEntry[]; empty?:
                 : 'Di sistema'}
             {m.confidence != null ? <span>· affidabilità {Math.round(m.confidence * 100)}%</span> : null}
             {m.tags.map((t) => (
-              <span key={t} className="rounded-[2px] bg-surface-2 px-1.5 py-0.5">
+              <span key={t} className="rounded-[6px] bg-surface-2 px-1.5 py-0.5">
                 #{t}
               </span>
             ))}

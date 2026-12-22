@@ -32,11 +32,20 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           <div
             key={t.id}
             role={t.tone === 'error' ? 'alert' : 'status'}
-            className="pointer-events-auto flex max-w-md animate-rise items-start gap-2 rounded-ink border-2 border-ink py-2.5 pl-4 pr-1.5 text-sm font-medium shadow-ink"
+            className="pointer-events-auto flex max-w-md animate-rise items-start gap-2 rounded-ctl border border-line py-2.5 pl-4 pr-1.5 text-sm font-medium shadow-float"
             style={{
               background:
-                t.tone === 'error' ? '#3a1a1d' : t.tone === 'ok' ? '#15301f' : 'var(--color-surface-3)',
-              color: t.tone === 'error' ? '#ffb4b3' : t.tone === 'ok' ? '#a8f0c4' : 'var(--color-text)',
+                t.tone === 'error'
+                  ? 'var(--color-bad-surface)'
+                  : t.tone === 'ok'
+                    ? 'var(--color-ok-surface)'
+                    : 'var(--color-surface-3)',
+              color:
+                t.tone === 'error'
+                  ? 'var(--color-bad-text)'
+                  : t.tone === 'ok'
+                    ? 'var(--color-ok-text)'
+                    : 'var(--color-text)',
             }}
           >
             <span className="min-w-0 flex-1 self-center">{t.text}</span>
@@ -44,7 +53,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               type="button"
               onClick={() => dismiss(t.id)}
               aria-label="Chiudi l'avviso"
-              className="grid h-9 w-9 shrink-0 place-items-center rounded-ink opacity-80 hover:opacity-100 max-md:h-11 max-md:w-11"
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-ctl opacity-80 hover:opacity-100 max-md:h-11 max-md:w-11"
             >
               <X size={16} aria-hidden />
             </button>

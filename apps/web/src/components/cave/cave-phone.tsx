@@ -1,13 +1,17 @@
 'use client';
 
 import { AgentAvatar, cn, Meter, Sheet, StatusLight } from '@hq/ui';
-import { CaretDown, CaretRight, Mountains } from '@phosphor-icons/react';
+import { CaretDown, CaretRight } from '@phosphor-icons/react';
 import { type ReactNode, useId, useState } from 'react';
 import type { Bubble } from '@/components/chat/use-chat';
-import type { AgentStation } from '@/data/types';
-import { Cave2D } from './cave-2d';
-import { STATE_LABEL, StationCard } from './hud';
+import type { AgentStation, CaveSnapshot } from '@/data/types';
+import { OrderAnswer, OrderBox } from '../chat/order-box';
+import { useOrder } from '../chat/use-order';
+import { ClaudeNotice } from '../claude-notice';
+import { useDock } from '../shell/dock-context';
+import { ApprovalsLink, STATE_LABEL, StationCard, WallStrip } from './hud';
 import { buildSlots } from './layout';
+import { useStage } from './stage';
 
 type GroupKey = 'lavoro' | 'attesa' | 'pronti' | 'spenti' | 'arrivo';
 
@@ -31,21 +35,13 @@ function groupOf(s: AgentStation, off: boolean, soon: boolean): GroupKey {
   return 'pronti';
 }
 
-interface Props {
-  /** Stazioni com'erano nello snapshot (per il gruppo). */
-  base: AgentStation[];
-  /** Stazioni con i fumetti della chat (per il testo). */
-  live: AgentStation[];
-  offForClient: string[];
-  approvals: number;
-  bubbles: Record<string, Bubble>;
-  selected: string | null;
-  onSelect: (slug: string | null) => void;
-}
-
-/** Telefono: gli agenti come righe compatte, raggruppate per stato; la scena a parte, dietro un pulsante. */
-export function CavePhone({ base, live, offForClient, approvals, bubbles, selected, onSelect }: Props) {
-  const [scene, setScene] = useState(false);
+/** Telefono: prima ciò che serve per agire (cosa aspetta te, l'ordine a Zeno), poi gli agenti divisi per stato. */
+export function CavePhone({ snap }: { snap: CaveSnapshot }) {
+  const { stations: live, bubbles, selected, select } = useStage();
+  const dock = useDock();
+  const order = useOrder();
+  const base = snap.stations;
+  const offForClient = snap.offForClient;
   const soonSlugs = new Set(
     buildSlots(base)
       .filter((x) => x.tier === 'soon')
@@ -61,7 +57,18 @@ export function CavePhone({ base, live, offForClient, approvals, bubbles, select
     buckets.set(k, [...(buckets.get(k) ?? []), l]);
   }
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-4 px-4 sm:px-6">
+      <h1 className="sr-only">La Caverna</h1>
+      <ClaudeNotice />
+      <section aria-label="Da fare" className="panel flex flex-col gap-2.5 p-2.5">
+        <ApprovalsLink mine={snap.approvalsForMe} total={snap.approvalsTotal} />
+        <OrderBox order={order} />
+        <OrderAnswer order={order} />
+        <p className="px-1 text-[13px] leading-snug text-text-dim">
+          Obiettivo di oggi: <span className="text-text">{snap.dailyGoal}</span>
+        </p>
+      </section>
+      <WallStrip wall={snap.wall} />
       <section aria-label="Agenti" className="flex flex-col gap-2.5">
         {GROUPS.map((g) => {
           const list = buckets.get(g.key) ?? [];
@@ -76,7 +83,7 @@ export function CavePhone({ base, live, offForClient, approvals, bubbles, select
                   offClient={offForClient.includes(s.entry.slug)}
                   soon={soonSlugs.has(s.entry.slug)}
                   bubble={bubbles[s.entry.slug]}
-                  onOpen={() => onSelect(s.entry.slug)}
+                  onOpen={() => select(s.entry.slug)}
                 />
               ))}
             </Group>
@@ -84,36 +91,24 @@ export function CavePhone({ base, live, offForClient, approvals, bubbles, select
         })}
       </section>
 
-      <button
-        type="button"
-        aria-expanded={scene}
-        onClick={() => setScene((v) => !v)}
-        className="inline-flex h-12 items-center justify-center gap-2 rounded-ink border-2 border-ink bg-surface-2 px-4 text-sm font-semibold shadow-ink-sm active:translate-y-px"
-      >
-        <Mountains size={20} aria-hidden />
-        {scene ? 'Nascondi la Caverna' : 'Vedi la Caverna'}
-      </button>
-      {scene ? (
-        <Cave2D
-          variant="scene"
-          bubbles={bubbles}
-          stations={live}
-          offForClient={offForClient}
-          approvals={approvals}
-          selected={selected}
-          onSelect={onSelect}
-        />
-      ) : null}
-
       <Sheet
         open={sel != null}
         onOpenChange={(v) => {
-          if (!v) onSelect(null);
+          if (!v) select(null);
         }}
-        title={sel ? `Postazione di ${sel.entry.name}` : 'Postazione'}
+        title={sel ? `Postazione di ${sel.entry.hero.name}` : 'Postazione'}
         side="bottom"
       >
-        {sel ? <StationCard s={sel} off={isOff(sel)} /> : null}
+        {sel ? (
+          <StationCard
+            s={sel}
+            off={isOff(sel)}
+            onWrite={() => {
+              select(null);
+              dock.mention(`@${sel.entry.hero.name} `);
+            }}
+          />
+        ) : null}
       </Sheet>
     </div>
   );
@@ -139,7 +134,7 @@ function Group({
         aria-expanded={open}
         aria-controls={id}
         onClick={() => setOpen((v) => !v)}
-        className="flex h-11 items-center gap-2 rounded-ink px-1 text-left text-sm font-semibold text-text-dim hover:text-text"
+        className="flex h-11 items-center gap-2 rounded-ctl px-1 text-left text-sm font-semibold text-text-dim hover:text-text"
       >
         <CaretDown
           size={14}
@@ -147,7 +142,7 @@ function Group({
           className={cn('transition-transform motion-reduce:transition-none', !open && '-rotate-90')}
         />
         {label}
-        <span className="num rounded-full border border-line px-2 text-xs text-text-faint">{count}</span>
+        <span className="num text-xs font-medium text-text-faint">{count}</span>
       </button>
       {open ? (
         <ul id={id} className="flex flex-col gap-2">
@@ -193,23 +188,18 @@ function AgentRow({
         onClick={onOpen}
         aria-label={`${e.name}, ${e.role}: ${doing}. Apri i dettagli`}
         className={cn(
-          'ink-panel flex min-h-16 w-full items-center gap-3 p-2.5 text-left active:translate-y-px',
+          'panel flex min-h-16 w-full items-center gap-3 p-2.5 text-left transition-[scale] active:scale-[0.985]',
           off && 'opacity-70',
         )}
       >
-        <AgentAvatar name={e.name} color={e.color} size={44} dim={off} />
+        <AgentAvatar name={e.name} color={e.color} size={44} dim={off} live={s.state === 'working' && !off} />
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-2">
-            <span
-              className="truncate font-display text-[15px] leading-tight"
-              style={off ? undefined : { color: e.color }}
-            >
-              {e.name}
-            </span>
+            <span className="truncate font-display text-[15px] leading-tight text-text">{e.name}</span>
             {s.available && !soon && !offClient ? <StatusLight light={light} size={8} /> : null}
           </span>
           <span className="block truncate text-xs text-text-dim">{e.role}</span>
-          <span className="mt-0.5 line-clamp-2 block text-xs leading-snug text-text">{doing}</span>
+          <span className="mt-0.5 line-clamp-2 block text-[13px] leading-snug text-text">{doing}</span>
           {s.state === 'working' && s.progress != null && !off ? (
             <Meter
               value={s.progress}
@@ -221,7 +211,7 @@ function AgentRow({
           ) : null}
         </span>
         {s.pendingApprovals > 0 ? (
-          <span className="num grid h-6 min-w-6 shrink-0 place-items-center rounded-full border-2 border-ink bg-signal px-1.5 text-xs font-bold text-signal-ink">
+          <span className="num grid h-6 min-w-6 shrink-0 place-items-center rounded-full bg-signal px-1.5 text-xs font-bold text-signal-ink">
             {s.pendingApprovals}
             <span className="sr-only"> da approvare</span>
           </span>

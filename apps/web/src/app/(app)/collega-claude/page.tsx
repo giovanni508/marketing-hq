@@ -73,7 +73,6 @@ function CollegaClaude() {
       <PageTitle
         title="Collega Claude"
         subtitle="Gli agenti lavorano con il tuo Claude Code, sul tuo computer: HQ non esegue Claude per te. Si collega una volta sola."
-        color="#86bbea"
         actions={role === 'viewer' ? null : <PageRefresh />}
       />
       {role === 'viewer' ? (
@@ -321,7 +320,7 @@ function installerSteps(agencyName: string): StepItem[] {
 function StepsList({ done, items }: { done: boolean; items: StepItem[] }) {
   return (
     <details open={!done} className="group">
-      <summary className="flex min-h-11 cursor-pointer select-none items-center justify-between gap-3 border-b-2 border-transparent px-4 py-2.5 group-open:border-ink">
+      <summary className="flex min-h-11 cursor-pointer select-none items-center justify-between gap-3 border-b border-transparent px-4 py-2.5 group-open:border-line">
         <h2 className="text-sm font-semibold tracking-tight">I passi, in ordine</h2>
         <span className="flex items-center gap-1.5 text-xs text-text-dim">
           <span className="group-open:hidden">{done ? 'Già fatti: apri se ti servono' : 'Apri'}</span>
@@ -333,7 +332,7 @@ function StepsList({ done, items }: { done: boolean; items: StepItem[] }) {
           <li key={it.title} className="flex gap-3 px-4 py-3.5">
             <span
               aria-hidden
-              className="num grid h-7 w-7 shrink-0 place-items-center rounded-full border-2 border-ink bg-surface-3 text-xs font-bold"
+              className="num grid h-7 w-7 shrink-0 place-items-center rounded-full border border-line bg-surface-3 text-xs font-bold"
             >
               {i + 1}
             </span>

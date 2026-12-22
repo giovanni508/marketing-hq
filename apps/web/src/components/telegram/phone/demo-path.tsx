@@ -10,7 +10,7 @@ export function DemoPath({ steps }: { steps: DemoStep[] }) {
   const current = steps.findIndex((s) => !s.done);
   const doneCount = steps.filter((s) => s.done).length;
   return (
-    <details open={wide || undefined} className="group ink-panel-flat tone">
+    <details open={wide || undefined} className="group panel-flat tone">
       <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-2.5 [&::-webkit-details-marker]:hidden">
         <span className="text-sm font-semibold">Il percorso della demo</span>
         <span className="num text-xs text-text-dim">
@@ -27,7 +27,7 @@ export function DemoPath({ steps }: { steps: DemoStep[] }) {
               aria-current={active ? 'step' : undefined}
             >
               <span
-                className={`num grid h-6 w-6 shrink-0 place-items-center rounded-full border-2 border-ink text-xs font-bold ${s.done ? 'bg-ok text-cave' : active ? 'bg-signal text-signal-ink' : 'bg-surface-3 text-text-dim'}`}
+                className={`num grid h-6 w-6 shrink-0 place-items-center rounded-full border border-line text-xs font-bold ${s.done ? 'bg-ok text-cave' : active ? 'bg-signal text-signal-ink' : 'bg-surface-3 text-text-dim'}`}
               >
                 {s.done ? <Check size={13} weight="bold" aria-hidden /> : i + 1}
               </span>

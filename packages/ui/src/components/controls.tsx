@@ -1,7 +1,15 @@
 'use client';
 
 import { Dialog, Popover, Switch as RxSwitch, Tabs as RxTabs, Tooltip as RxTooltip } from 'radix-ui';
-import { type ComponentProps, type ReactNode, useEffect, useId, useReducer, useRef } from 'react';
+import {
+  type ComponentProps,
+  type ReactNode,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useReducer,
+  useRef,
+} from 'react';
 import { cn } from '../cn.ts';
 import {
   bounceAnimation,
@@ -96,16 +104,16 @@ export function Toggle({
     >
       <span
         className={cn(
-          'relative block h-6 w-11 rounded-full border-2 border-ink bg-cave-deep transition-colors duration-200 ease-out-quart group-data-[state=checked]:bg-[var(--tg)]',
+          'relative block h-6 w-11 rounded-full border border-line-strong bg-cave-deep/70 transition-colors duration-300 ease-out-quart group-data-[state=checked]:border-transparent group-data-[state=checked]:bg-[var(--tg)]',
           nope === 'a' && 'animate-toggle-nope-a',
           nope === 'b' && 'animate-toggle-nope-b',
         )}
       >
-        <RxSwitch.Thumb className="absolute left-0 top-1/2 block h-4 w-4 -translate-y-1/2 translate-x-[3px] rounded-full border-2 border-ink bg-text-dim transition-[translate,background-color] duration-200 ease-out-expo data-[state=checked]:translate-x-[21px] data-[state=checked]:bg-cave">
+        <RxSwitch.Thumb className="absolute left-0 top-1/2 block h-[18px] w-[18px] -translate-y-1/2 translate-x-[2px] rounded-full bg-text-dim transition-[translate,background-color] duration-300 ease-out-expo data-[state=checked]:translate-x-[22px] data-[state=checked]:bg-cave">
           {saving ? (
             <Spinner
               size={10}
-              className="absolute inset-0 m-auto text-ink group-data-[state=checked]:text-[var(--tg)]"
+              className="absolute inset-0 m-auto text-cave group-data-[state=checked]:text-[var(--tg)]"
             />
           ) : null}
         </RxSwitch.Thumb>
@@ -115,7 +123,7 @@ export function Toggle({
 }
 
 const fieldBase =
-  'w-full rounded-ink border-2 border-ink bg-cave-deep px-3 text-sm text-text shadow-[inset_0_0_0_1px_var(--color-line)] placeholder:text-text-faint disabled:opacity-50';
+  'w-full rounded-ctl border border-line bg-cave-deep/60 px-3 text-sm text-text transition-colors duration-200 placeholder:text-text-faint hover:border-line-strong disabled:opacity-50';
 
 export function Field({
   label,
@@ -165,7 +173,7 @@ export function Select({ className, children, ...props }: ComponentProps<'select
       {...props}
       style={{
         backgroundImage:
-          "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none'%3E%3Cpath d='M1 1.500 6 6.500l5-5' stroke='%23a2b0c3' stroke-width='2'/%3E%3C/svg%3E\")",
+          "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none'%3E%3Cpath d='M1 1.500 6 6.500l5-5' stroke='%23b4bbda' stroke-width='2'/%3E%3C/svg%3E\")",
         backgroundPosition: 'right 12px center',
       }}
     >
@@ -174,39 +182,91 @@ export function Select({ className, children, ...props }: ComponentProps<'select
   );
 }
 
-/** Schede (Radix Tabs) con stile a linguette di fumetto. */
+/** Posizione della scheda attiva, per la pastiglia che ci scorre sotto. */
+function useSlidingPill(value: string) {
+  const ref = useRef<HTMLDivElement>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `value` serve a rimisurare quando cambia la scheda attiva
+  useLayoutEffect(() => {
+    const list = ref.current;
+    if (!list) return;
+    const place = () => {
+      const on = list.querySelector<HTMLElement>('[data-state="active"]');
+      if (!on) return;
+      list.style.setProperty('--pill-x', `${on.offsetLeft}px`);
+      list.style.setProperty('--pill-w', `${on.offsetWidth}px`);
+    };
+    place();
+    // la prima volta la pastiglia è già al suo posto; si anima solo dai cambi successivi
+    const frame = requestAnimationFrame(() => list.setAttribute('data-ready', ''));
+    const ro = new ResizeObserver(place);
+    ro.observe(list);
+    for (const t of list.querySelectorAll('[role="tab"]')) ro.observe(t);
+    return () => {
+      cancelAnimationFrame(frame);
+      ro.disconnect();
+    };
+  }, [value]);
+  return ref;
+}
+
+/** Sottosezioni di una schermata: pastiglia che scorre sulla voce attiva. */
 export function Tabs({
   tabs,
   value,
   onValueChange,
   children,
   label,
+  head,
+  bare,
+  className,
 }: {
   tabs: { value: string; label: ReactNode; count?: number }[];
   value: string;
   onValueChange: (v: string) => void;
   children: ReactNode;
   label: string;
+  /** Titolo della schermata, sulla stessa riga delle schede. */
+  head?: ReactNode;
+  /** Solo il contenuto, senza la riga delle schede (telefono, con un dettaglio aperto). */
+  bare?: boolean;
+  className?: string;
 }) {
+  const list = useSlidingPill(value);
   return (
-    <RxTabs.Root value={value} onValueChange={onValueChange}>
-      <RxTabs.List
-        aria-label={label}
-        className="mb-4 flex gap-1 overflow-x-auto border-b-2 border-ink pb-0 [scrollbar-width:none]"
+    <RxTabs.Root value={value} onValueChange={onValueChange} className={className}>
+      <div
+        className={cn(
+          'mb-5',
+          head && 'flex shrink-0 flex-wrap items-center justify-between gap-x-6 gap-y-3',
+          bare && 'hidden',
+        )}
       >
-        {tabs.map((t) => (
-          <RxTabs.Trigger
-            key={t.value}
-            value={t.value}
-            className="-mb-[2px] shrink-0 rounded-t-ink border-2 border-b-0 border-transparent px-3.5 py-2 text-sm font-medium text-text-dim transition-colors hover:text-text data-[state=active]:border-ink data-[state=active]:bg-surface-2 data-[state=active]:text-text"
+        {head}
+        <div className="max-w-full overflow-x-auto [scrollbar-width:none]">
+          <RxTabs.List
+            ref={list}
+            aria-label={label}
+            className="group/tabs relative inline-flex gap-1 rounded-[16px] border border-line bg-cave-deep/45 p-1"
           >
-            {t.label}
-            {t.count != null ? (
-              <span className="ml-1.5 font-mono text-[11px] text-text-faint">{t.count}</span>
-            ) : null}
-          </RxTabs.Trigger>
-        ))}
-      </RxTabs.List>
+            <span
+              aria-hidden
+              className="absolute inset-y-1 left-0 w-[var(--pill-w,0px)] translate-x-[var(--pill-x,0px)] rounded-[12px] bg-surface-3 group-data-[ready]/tabs:transition-[translate,width] group-data-[ready]/tabs:duration-[420ms] group-data-[ready]/tabs:ease-lastra"
+            />
+            {tabs.map((t) => (
+              <RxTabs.Trigger
+                key={t.value}
+                value={t.value}
+                className="relative shrink-0 rounded-[12px] px-3.5 py-2 text-sm font-medium text-text-dim transition-colors duration-200 hover:text-text max-md:min-h-11 data-[state=active]:text-text"
+              >
+                {t.label}
+                {t.count != null ? (
+                  <span className="num ml-1.5 text-xs text-text-faint">{t.count}</span>
+                ) : null}
+              </RxTabs.Trigger>
+            ))}
+          </RxTabs.List>
+        </div>
+      </div>
       {children}
     </RxTabs.Root>
   );
@@ -232,13 +292,13 @@ export function Sheet({
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-40 bg-cave-deep/70 data-[state=open]:animate-[rise_200ms_var(--ease-out-quart)]" />
+        <Dialog.Overlay className="fixed inset-0 z-40 bg-cave-deep/65 data-[state=closed]:animate-[velo-via_200ms_ease-in_both] data-[state=open]:animate-[velo_260ms_ease-out_both]" />
         <Dialog.Content
           className={cn(
-            'fixed z-50 flex flex-col gap-4 overflow-y-auto border-2 border-ink bg-surface-1 p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-ink outline-none',
+            'fixed z-50 flex flex-col gap-4 overflow-y-auto border border-line-strong bg-surface-1 p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-float outline-none',
             side === 'right'
-              ? 'inset-y-0 right-0 w-full max-w-md max-md:inset-x-0 max-md:bottom-0 max-md:top-auto max-md:max-h-[85dvh] max-md:max-w-none max-md:border-b-0'
-              : 'inset-x-0 bottom-0 max-h-[85dvh]',
+              ? 'data-[state=closed]:animate-[cassetto-via_220ms_ease-in_both] data-[state=open]:animate-[cassetto_420ms_var(--ease-lastra)_both] max-md:inset-x-0 max-md:bottom-0 max-md:max-h-[85dvh] max-md:rounded-t-lastra max-md:border-x-0 max-md:border-b-0 md:inset-y-3 md:right-3 md:w-full md:max-w-md md:rounded-lastra'
+              : 'data-[state=closed]:animate-[cassetto-giu-via_220ms_ease-in_both] data-[state=open]:animate-[cassetto-giu_420ms_var(--ease-lastra)_both] inset-x-0 bottom-0 max-h-[85dvh] rounded-t-lastra border-x-0 border-b-0',
           )}
         >
           <div className="flex items-start justify-between gap-3">
@@ -251,12 +311,45 @@ export function Sheet({
               )}
             </div>
             <Dialog.Close
-              className="rounded-ink border-2 border-ink bg-surface-3 px-2.5 py-1 text-xs font-semibold text-text-dim hover:text-text"
+              className="shrink-0 rounded-[11px] border border-line bg-surface-3/60 px-3 py-1.5 text-xs font-semibold text-text-dim transition-colors hover:border-line-strong hover:text-text"
               aria-label="Chiudi"
             >
               Chiudi
             </Dialog.Close>
           </div>
+          {children}
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+
+/** Finestra che scende dall'alto, al centro (la ricerca rapida). Il titolo lo leggono solo gli screen reader. */
+export function Modal({
+  open,
+  onOpenChange,
+  title,
+  children,
+  className,
+}: {
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+  title: string;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-40 bg-cave-deep/65 data-[state=closed]:animate-[velo-via_160ms_ease-in_both] data-[state=open]:animate-[velo_200ms_ease-out_both]" />
+        <Dialog.Content
+          aria-describedby={undefined}
+          className={cn(
+            'fixed inset-x-3 top-[max(0.75rem,min(12dvh,7rem))] z-50 mx-auto flex max-h-[min(76dvh,640px)] max-w-xl flex-col overflow-hidden rounded-lastra border border-line-strong bg-surface-1 shadow-float outline-none data-[state=closed]:animate-[velo-via_140ms_ease-in_both] data-[state=open]:animate-[finestra_300ms_var(--ease-lastra)_both]',
+            className,
+          )}
+        >
+          <Dialog.Title className="sr-only">{title}</Dialog.Title>
           {children}
         </Dialog.Content>
       </Dialog.Portal>
@@ -272,7 +365,7 @@ export function Tip({ content, children }: { content: ReactNode; children: React
         <RxTooltip.Portal>
           <RxTooltip.Content
             sideOffset={6}
-            className="z-50 max-w-64 rounded-ink border-2 border-ink bg-paper px-2.5 py-1.5 text-xs text-paper-ink shadow-ink-sm"
+            className="z-50 max-w-64 rounded-chip border border-line-strong bg-surface-3 px-2.5 py-1.5 text-xs text-text shadow-soft data-[state=delayed-open]:animate-[velo_160ms_ease-out_both]"
           >
             {content}
           </RxTooltip.Content>
@@ -287,27 +380,39 @@ export function Details({
   trigger,
   children,
   align = 'center',
+  side,
   label,
+  open,
+  onOpenChange,
+  className,
 }: {
   trigger: ReactNode;
   children: ReactNode;
   align?: 'start' | 'center' | 'end';
+  side?: 'top' | 'right' | 'bottom' | 'left';
   label: string;
+  /** Solo se chi lo usa deve chiuderlo da sé (per esempio dopo una scelta). */
+  open?: boolean;
+  onOpenChange?: (v: boolean) => void;
+  className?: string;
 }) {
   return (
-    <Popover.Root>
+    <Popover.Root {...(open === undefined ? {} : { open })} {...(onOpenChange ? { onOpenChange } : {})}>
       <Popover.Trigger asChild aria-label={label}>
         {trigger}
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content
           align={align}
+          {...(side ? { side } : {})}
           sideOffset={8}
           collisionPadding={12}
-          className="z-50 w-72 rounded-ink border-2 border-ink bg-surface-1 p-3.5 text-sm shadow-ink outline-none"
+          className={cn(
+            'z-50 w-72 rounded-card border border-line-strong bg-surface-2 p-4 text-sm shadow-float outline-none data-[state=closed]:animate-[velo-via_120ms_ease-in_both] data-[state=open]:animate-[velo_180ms_ease-out_both]',
+            className,
+          )}
         >
           {children}
-          <Popover.Arrow className="fill-ink" />
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>

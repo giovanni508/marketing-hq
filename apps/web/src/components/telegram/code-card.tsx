@@ -57,7 +57,7 @@ export function CodeCard({
   const expired = clock == null;
 
   return (
-    <div className="rounded-ink border-2 border-ink bg-surface-2 p-3 shadow-ink-sm">
+    <div className="rounded-ctl border border-line bg-surface-2 p-3 shadow-soft">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs font-semibold text-text-dim">Scrivi questo comando {where}</p>
         <p
@@ -81,7 +81,7 @@ export function CodeCard({
         </div>
       ) : (
         <>
-          <p className="mt-2 break-all rounded-ink border border-line bg-cave-deep px-3 py-2 font-mono text-[13px] leading-snug text-text select-all">
+          <p className="mt-2 break-all rounded-ctl border border-line bg-cave-deep px-3 py-2 font-mono text-[13px] leading-snug text-text select-all">
             {code.command}
           </p>
           <div className="mt-2 flex flex-wrap gap-2">
@@ -99,7 +99,7 @@ export function CodeCard({
                   href={link}
                   target="_blank"
                   rel="noreferrer noopener"
-                  className="inline-flex h-8 items-center justify-center gap-2 rounded-ink border-2 border-ink bg-signal px-3 text-xs font-semibold text-signal-ink shadow-ink-sm hover:bg-[#f6c973] active:translate-x-[2px] active:translate-y-[2px] active:shadow-none"
+                  className="inline-flex h-8 items-center justify-center gap-2 rounded-ctl bg-signal px-3 text-xs font-semibold text-signal-ink hover:bg-signal-hi active:scale-[0.97]"
                 >
                   Apri Telegram <ArrowSquareOut size={14} aria-hidden />
                 </a>

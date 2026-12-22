@@ -100,7 +100,7 @@ export function DriveClientPanelView({
       <PanelHeader
         title="Google Drive dell'agenzia"
         aside={
-          <Badge color={status.configured ? '#7fdc9b' : undefined}>
+          <Badge color={status.configured ? 'var(--color-ok)' : undefined}>
             {status.configured ? 'Configurato' : 'Non configurato'}
           </Badge>
         }
@@ -142,7 +142,7 @@ export function DriveClientPanelView({
                   <li key={s.title} className="flex gap-3">
                     <span
                       aria-hidden
-                      className="num grid h-6 w-6 shrink-0 place-items-center rounded-full border-2 border-ink bg-surface-3 text-xs font-bold"
+                      className="num grid h-6 w-6 shrink-0 place-items-center rounded-full border border-line bg-surface-3 text-xs font-bold"
                     >
                       {i + 1}
                     </span>

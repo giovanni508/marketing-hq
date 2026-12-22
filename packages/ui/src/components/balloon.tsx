@@ -1,7 +1,7 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { cn } from '../cn.ts';
 
-/** Balloon di carta per i messaggi degli agenti. `think` per le nuvolette (stato "sta pensando"). */
+/** Fumetto con le parole di un agente. `think` per le nuvolette (stato "sta pensando"). */
 export function Balloon({
   children,
   className,
@@ -13,6 +13,7 @@ export function Balloon({
   className?: string;
   think?: boolean;
   tail?: boolean;
+  /** Colore dell'agente che parla: tinge appena il bordo. */
   accent?: string;
 }) {
   return (
@@ -23,63 +24,41 @@ export function Balloon({
         think && 'balloon-think',
         className,
       )}
-      style={accent ? ({ boxShadow: `3px 3px 0 ${accent}` } as CSSProperties) : undefined}
+      style={
+        accent
+          ? ({ borderColor: `color-mix(in oklab, ${accent} 45%, transparent)` } as CSSProperties)
+          : undefined
+      }
     >
       {children}
     </div>
   );
 }
 
-/** Linee cinetiche animate: un lampo che si espande dal centro. Decorativo (aria-hidden). */
-export function SpeedLines({
+/**
+ * Luce che si apre da un punto e si spegne: una volta sola, quando succede qualcosa (cliente creato, ordine partito).
+ * Decorativa (aria-hidden); con movimento ridotto non si vede.
+ */
+export function LightBurst({
   color = 'var(--color-signal)',
   className,
-  burst,
   x = '50%',
   y = '50%',
 }: {
   color?: string;
   className?: string;
-  /** true: un solo scoppio; false: statico. */
-  burst?: boolean;
   x?: string;
   y?: string;
 }) {
   return (
     <span
       aria-hidden
-      className={cn(
-        'speed-lines pointer-events-none absolute inset-0',
-        burst && 'animate-kinetic',
-        className,
-      )}
+      className={cn('light-burst pointer-events-none absolute inset-0 animate-burst', className)}
       style={{
-        ['--sl-color' as string]: color,
-        ['--sl-x' as string]: x,
-        ['--sl-y' as string]: y,
-        opacity: burst ? undefined : 0.12,
+        ['--lb-color' as string]: color,
+        ['--lb-x' as string]: x,
+        ['--lb-y' as string]: y,
       }}
     />
-  );
-}
-
-/** Onomatopea in stile manga ("ZUUM", "PING"): testo display inclinato con contorno. */
-export function Onomatopoeia({
-  children,
-  color = 'var(--color-signal)',
-  className,
-}: {
-  children: ReactNode;
-  color?: string;
-  className?: string;
-}) {
-  return (
-    <span
-      aria-hidden
-      className={cn('pointer-events-none inline-block -rotate-6 select-none font-display text-lg', className)}
-      style={{ color, WebkitTextStroke: '2px var(--color-ink)', paintOrder: 'stroke fill' } as CSSProperties}
-    >
-      {children}
-    </span>
   );
 }

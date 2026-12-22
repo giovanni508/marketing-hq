@@ -27,7 +27,6 @@ export default function MemoriaPage() {
       <PageTitle
         title="Archivio memoria"
         subtitle="Ciò che il team ha imparato, su quattro livelli: cliente, settore, team e agente. Gli agenti la leggono prima di ogni run."
-        color="#cf86ea"
       />
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center">
         <div className="sm:w-80">
@@ -40,7 +39,7 @@ export default function MemoriaPage() {
             value={text}
             onChange={(e) => setText(e.target.value)}
             placeholder="Cerca: tono, hook, prezzo…"
-            className="h-10 w-full rounded-ink border-2 border-ink bg-cave-deep px-3 text-sm shadow-[inset_0_0_0_1px_var(--color-line)] placeholder:text-text-faint"
+            className="h-10 w-full rounded-ctl border border-line bg-cave-deep px-3 text-sm placeholder:text-text-faint"
           />
         </div>
         <div role="group" aria-label="Livello" className="flex flex-wrap gap-1.5">
@@ -50,7 +49,7 @@ export default function MemoriaPage() {
               type="button"
               aria-pressed={scope === s}
               onClick={() => setScope(s)}
-              className="h-9 rounded-ink border-2 border-ink bg-surface-2 px-3 text-sm text-text-dim transition-colors hover:text-text aria-pressed:bg-signal aria-pressed:text-signal-ink"
+              className="h-9 rounded-ctl border border-line bg-surface-2 px-3 text-sm text-text-dim transition-colors hover:text-text aria-pressed:bg-signal aria-pressed:text-signal-ink"
             >
               {s ? SCOPE_LABEL[s] : 'Tutti i livelli'}
             </button>

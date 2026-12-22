@@ -323,7 +323,7 @@ export function RunStatus({
           <Meter value={Math.round(styleProgress(run) * 100)} max={100} label="Avanzamento della guida" />
           {warn ? (
             <p
-              className="flex items-start gap-2 rounded-ink border border-warn/50 bg-[#2a2210] p-2.5 text-xs"
+              className="flex items-start gap-2 rounded-ctl border border-warn/50 bg-warn-surface p-2.5 text-xs"
               role="alert"
             >
               <Warning size={16} className="mt-0.5 shrink-0 text-warn" aria-hidden />
@@ -350,7 +350,7 @@ export function RunStatus({
   }
   if (run.phase === 'errore')
     return (
-      <p role="alert" className="rounded-ink border border-bad/50 p-3 text-sm text-bad">
+      <p role="alert" className="rounded-ctl border border-bad/50 p-3 text-sm text-bad">
         Guida non preparata: {sentence(run.error ?? 'errore sconosciuto.')}
       </p>
     );
@@ -500,7 +500,7 @@ export function ExampleCard({
   onRemove?: (ex: StyleExampleView) => Promise<void>;
 }) {
   return (
-    <article className="flex flex-col gap-2 rounded-ink border border-line p-3 text-sm">
+    <article className="flex flex-col gap-2 rounded-ctl border border-line p-3 text-sm">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <h3 className="font-medium break-words">{ex.title}</h3>
@@ -509,7 +509,9 @@ export function ExampleCard({
             {ex.origin === 'ghl' ? '' : ` · ${ex.createdByName}`} · {relTime(ex.createdAt, now)}
           </p>
         </div>
-        <Badge color={ex.origin === 'ghl' ? '#86bbea' : undefined}>{STYLE_KIND_LABEL[ex.kind]}</Badge>
+        <Badge color={ex.origin === 'ghl' ? 'var(--color-info)' : undefined}>
+          {STYLE_KIND_LABEL[ex.kind]}
+        </Badge>
       </div>
       {ex.note ? <p className="text-xs text-text-dim">Nota: {ex.note}</p> : null}
       {ex.url ? (
@@ -530,7 +532,7 @@ export function ExampleCard({
         </p>
       ) : null}
       {ex.preview ? (
-        <p className="line-clamp-3 rounded-ink bg-cave-deep p-2 text-xs text-text-dim">{ex.preview}</p>
+        <p className="line-clamp-3 rounded-ctl bg-cave-deep p-2 text-xs text-text-dim">{ex.preview}</p>
       ) : null}
       {ex.canRemove && onRemove ? (
         <div>
@@ -673,7 +675,7 @@ function ExampleForm({
             {types.map((t) => (
               <label
                 key={t.value}
-                className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-ink border px-3 text-sm ${type === t.value ? 'border-signal' : 'border-line'}`}
+                className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-ctl border px-3 text-sm ${type === t.value ? 'border-signal' : 'border-line'}`}
               >
                 <input
                   type="radio"
@@ -718,7 +720,7 @@ function ExampleForm({
             )}
           </Field>
         ) : (
-          <div className="flex flex-wrap items-center gap-3 rounded-ink border border-line p-3">
+          <div className="flex flex-wrap items-center gap-3 rounded-ctl border border-line p-3">
             <div className="min-w-0 flex-1">
               <p className="text-sm font-medium">{file ? file.name : 'Nessun file scelto'}</p>
               <p className="text-xs text-text-dim">

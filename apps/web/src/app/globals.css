@@ -16,23 +16,8 @@
     font-family: var(--font-sans);
     font-size: 15px;
     line-height: 1.5;
-    font-feature-settings: "ss01", "cv11";
     -webkit-font-smoothing: antialiased;
     overflow-x: hidden;
-  }
-  /* Retino fisso sullo sfondo dell'app: leggero, solo sul fondo (mai su contenitori che scorrono) */
-  body::before {
-    content: "";
-    position: fixed;
-    inset: 0;
-    z-index: -1;
-    pointer-events: none;
-    background-image:
-      radial-gradient(ellipse 80% 50% at 50% -10%, rgb(241 184 85 / 0.07), transparent 60%),
-      radial-gradient(circle at center, rgb(255 255 255 / 0.045) 0.8px, transparent 1.2px);
-    background-size:
-      auto,
-      7px 7px;
   }
   h1,
   h2,
@@ -51,15 +36,88 @@
   }
   .num {
     font-variant-numeric: tabular-nums;
-    font-family: var(--font-mono);
-    letter-spacing: -0.01em;
+  }
+  /* caselle disegnate da noi: quelle del browser sul fondo scuro diventano quadrati color fango */
+  input[type="checkbox"],
+  input[type="radio"] {
+    appearance: none;
+    display: inline-grid;
+    place-content: center;
+    flex-shrink: 0;
+    width: 1.25rem;
+    height: 1.25rem;
+    border: 1.5px solid color-mix(in oklab, var(--color-text-faint) 75%, transparent);
+    border-radius: 7px;
+    background: color-mix(in oklab, var(--color-cave-deep) 70%, transparent);
+    transition:
+      background-color 140ms ease,
+      border-color 140ms ease;
+    cursor: pointer;
+  }
+  input[type="radio"] {
+    border-radius: 999px;
+  }
+  input[type="checkbox"]::before,
+  input[type="radio"]::before {
+    content: "";
+    width: 0.7rem;
+    height: 0.7rem;
+    background: var(--color-signal-ink);
+    transform: scale(0);
+    transition: transform 160ms var(--ease-out-quart);
+  }
+  input[type="checkbox"]::before {
+    clip-path: polygon(13% 45%, 0 60%, 41% 100%, 100% 20%, 85% 7%, 38% 70%);
+  }
+  input[type="radio"]::before {
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 999px;
+  }
+  input[type="checkbox"]:checked,
+  input[type="radio"]:checked {
+    background: var(--color-signal);
+    border-color: var(--color-signal);
+  }
+  input[type="checkbox"]:checked::before,
+  input[type="radio"]:checked::before {
+    transform: scale(1);
+  }
+  input[type="checkbox"]:disabled,
+  input[type="radio"]:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  input[type="checkbox"]:focus-visible,
+  input[type="radio"]:focus-visible {
+    outline: 2px solid var(--color-signal);
+    outline-offset: 2px;
   }
 }
 
-/* Telefono: altezze fisse delle barre (stato in alto + intestazione, barra in basso), con le zone sicure di notch e home bar */
+/* Telefono: altezze fisse delle barre (una in alto, una in basso), con le zone sicure di notch e home bar */
 :root {
-  --chrome-top: calc(6.25rem + env(safe-area-inset-top));
+  --chrome-top: calc(3.5rem + env(safe-area-inset-top));
   --nav-h: calc(3.5rem + env(safe-area-inset-bottom));
+}
+/* da computer le barre sono fuori dalla lastra: ciò che si appoggia in basso arriva fino al suo bordo */
+@media (min-width: 768px) {
+  :root {
+    --chrome-top: 0px;
+    --nav-h: 0px;
+    /* quanto è larga la lastra di un agente: accanto si vede l'eroe */
+    --agente-w: 100%;
+  }
+}
+@media (min-width: 1100px) {
+  :root {
+    --agente-w: clamp(560px, 64%, 1000px);
+  }
+}
+@media (max-width: 767px) {
+  html {
+    scroll-padding-top: calc(var(--chrome-top) + 0.75rem);
+  }
 }
 /* Con la tastiera aperta (campo di scrittura a fuoco) la barra in basso sparisce: lo spazio serve a chi scrive */
 @media (max-width: 767px) {
@@ -108,16 +166,160 @@
 }
 .skip-link {
   position: fixed;
-  left: 12px;
-  top: -60px;
+  left: 14px;
+  top: -80px;
   z-index: 100;
-  padding: 10px 14px;
-  border-radius: 3px;
+  padding: 11px 16px;
+  border-radius: var(--radius-ctl);
   background: var(--color-signal);
   color: var(--color-signal-ink);
   font-weight: 600;
-  border: 2px solid var(--color-ink);
 }
 .skip-link:focus {
-  top: 12px;
+  top: 14px;
+}
+
+/* ---- la nebbia ----
+ * Quando si apre una scheda la Caverna va fuori fuoco: sopra alla scena compare la stessa stanza, già sfocata in
+ * un'immagine da pochi kB. Una sfocatura vera andrebbe ricalcolata a ogni fotogramma della scena.
+ */
+.cave-fog {
+  background:
+    radial-gradient(90% 70% at 62% 0%, rgb(86 104 220 / 0.2), transparent 70%),
+    linear-gradient(180deg, rgb(10 12 28 / 0.3), rgb(8 10 24 / 0.72)),
+    url("/images/cave_fog.webp") center / cover,
+    var(--color-cave);
+}
+
+/* velo in alto, sulla scena aperta: i numeri scritti davanti restano leggibili anche sopra agli schermi accesi */
+.cave-velo-alto {
+  background: linear-gradient(180deg, rgb(8 10 24 / 0.82), rgb(8 10 24 / 0.5) 45%, transparent);
+}
+
+/* ---- passaggi da una schermata all'altra ----
+ * La lastra nuova è già viva mentre arriva: si può cliccare e leggere dal primo istante. `backwards` e mai `both`: a
+ * passaggio finito non deve restare nessuna trasformazione (cambierebbe il riferimento degli elementi fissi e adesivi).
+ * L'uscita della lastra di prima è in components/shell/passing.tsx.
+ */
+@keyframes lastra-entra {
+  from {
+    transform: translate3d(0, 34px, 0) scale(0.985);
+  }
+}
+@keyframes lastra-avanti {
+  from {
+    transform: translate3d(0, -27px, 0) scale(0.968);
+  }
+}
+@keyframes lastra-lato {
+  from {
+    transform: translate3d(64px, 0, 0);
+  }
+}
+@keyframes stanza-entra {
+  from {
+    transform: scale(0.985);
+  }
+}
+@keyframes compare {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes pagina-dentro {
+  from {
+    opacity: 0;
+    transform: translate3d(14px, 0, 0);
+  }
+}
+@keyframes pagina-fuori {
+  from {
+    opacity: 0;
+    transform: translate3d(-14px, 0, 0);
+  }
+}
+@keyframes scheda-dietro {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0);
+  }
+}
+@media (min-width: 768px) {
+  [data-passaggio] {
+    animation:
+      var(--arriva, lastra-entra) 480ms var(--ease-lastra) backwards,
+      compare 200ms ease-out backwards;
+  }
+  [data-passaggio="avanti"] {
+    --arriva: lastra-avanti;
+  }
+  [data-passaggio="lato"] {
+    --arriva: lastra-lato;
+  }
+  [data-passaggio="stanza"] {
+    --arriva: stanza-entra;
+  }
+  [data-passaggio="dentro"],
+  [data-passaggio="fuori"] {
+    animation: none;
+  }
+}
+[data-pagina="dentro"] {
+  animation: pagina-dentro 260ms var(--ease-out-quart) backwards;
+}
+[data-pagina="fuori"] {
+  animation: pagina-fuori 260ms var(--ease-out-quart) backwards;
+}
+@media (max-width: 767px) {
+  /* telefono: la pagina è una sola colonna, basta un respiro */
+  [data-passaggio]:not([data-passaggio="dentro"]):not([data-passaggio="fuori"]) {
+    animation: rise 260ms var(--ease-out-quart) backwards;
+  }
+}
+/* la lastra che se ne va: ferma com'era, si muove solo lei */
+.lastra-via,
+.lastra-via * {
+  animation: none !important;
+  transition: none !important;
+}
+.lastra-via .skeleton {
+  opacity: 0;
+}
+
+/* Le schede dietro a quella attiva: ne spunta il bordo in alto */
+.scheda-dietro {
+  color: var(--color-text-faint);
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--color-surface-2) calc(86% - var(--depth, 1) * 22%), transparent),
+    color-mix(in oklab, var(--color-surface-1) 40%, transparent)
+  );
+  border: 1px solid var(--color-line);
+  border-bottom: 0;
+  border-radius: 20px 20px 0 0;
+  transition:
+    color 200ms var(--ease-out-quart),
+    background-color 200ms var(--ease-out-quart),
+    translate 240ms var(--ease-lastra);
+  animation: scheda-dietro 380ms 90ms var(--ease-lastra) backwards;
+}
+.scheda-dietro:hover,
+.scheda-dietro:focus-visible {
+  color: var(--color-text);
+  background-color: var(--color-surface-3);
+  translate: 0 -3px;
+}
+
+/* La chat a destra: si apre accanto alla lastra, che si stringe con lei */
+.chat-colonna {
+  width: 58px;
+  transition: width 320ms var(--ease-lastra);
+}
+.chat-colonna[data-aperta] {
+  width: 344px;
+}
+@media (min-width: 1536px) {
+  .chat-colonna[data-aperta] {
+    width: 384px;
+  }
 }

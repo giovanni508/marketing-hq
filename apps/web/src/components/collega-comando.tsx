@@ -63,17 +63,17 @@ export function CollegaCommandView({
       <PanelHeader title={title} aside="Windows" />
       <div className="flex flex-col gap-3 p-4">
         <Balloon tail={false} className="flex items-start gap-2.5 md:hidden">
-          <DeviceMobile size={20} className="mt-0.5 shrink-0 text-paper-ink" aria-hidden />
+          <DeviceMobile size={20} className="mt-0.5 shrink-0 text-text" aria-hidden />
           <p className="text-sm">
             <span className="font-semibold">Dal telefono non si può.</span>{' '}
-            <span className="text-paper-dim">
+            <span className="text-text-dim">
               Il collegamento si fa dal computer: apri questa pagina dal PC con Windows e incolla lì il
               comando.
             </span>
           </p>
         </Balloon>
 
-        <div className="rounded-ink border-2 border-ink bg-cave-deep shadow-ink-sm">
+        <div className="rounded-ctl border border-line bg-cave-deep shadow-soft">
           <div className="flex items-start gap-2.5 px-3.5 py-3">
             <span aria-hidden className="num select-none pt-px text-sm text-signal">
               PS&gt;

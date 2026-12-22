@@ -41,7 +41,7 @@ export function PendingInvitesView({ invites, busyId, error, onAccept, onDecline
             <Panel flat className="flex h-full flex-col gap-2 p-4">
               <div className="flex items-start justify-between gap-2">
                 <h3 className="font-display text-lg">{i.workspaceName}</h3>
-                <span className="rounded-ink border border-signal px-1.5 py-0.5 text-[11px] font-semibold text-signal">
+                <span className="rounded-ctl border border-signal px-1.5 py-0.5 text-[11px] font-semibold text-signal">
                   {ROLE_LABEL[i.role]}
                 </span>
               </div>

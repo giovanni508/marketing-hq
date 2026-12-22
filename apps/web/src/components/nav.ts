@@ -7,20 +7,29 @@ import {
   Coins,
   DeviceMobile,
   Flask,
+  Hammer,
   type Icon,
   LinkSimple,
   Mountains,
   PlugsConnected,
   PuzzlePiece,
-  Robot,
   SealCheck,
+  UsersFour,
   UsersThree,
 } from '@phosphor-icons/react';
+
+/** Le cinque voci di ogni giorno stanno sempre in vista; le altre sono in "Altro", divise per argomento. */
+export type NavGroup = 'ogni-giorno' | 'lavoro' | 'collegamenti' | 'persone';
 
 export interface NavItem {
   href: string;
   label: string;
+  /** Nome più corto per la barra in basso del telefono, dove lo spazio è poco. */
+  short?: string;
   icon: Icon;
+  group: NavGroup;
+  /** In mezza riga, cosa ci si trova: si legge in "Altro" e nella ricerca. */
+  hint: string;
   /** Compare nella barra in basso su telefono. */
   primary?: boolean;
   /** Solo con il backend simulato (sessione `simulated: true`): fuori dalla simulazione la voce non esiste. */
@@ -31,22 +40,117 @@ export interface NavItem {
   notForViewer?: boolean;
 }
 
+export const NAV_GROUP_LABEL: Record<NavGroup, string> = {
+  'ogni-giorno': 'Ogni giorno',
+  lavoro: 'Lavoro',
+  collegamenti: 'Collegamenti',
+  persone: 'Persone',
+};
+
 export const NAV: NavItem[] = [
-  { href: '/caverna', label: 'Caverna', icon: Mountains, primary: true },
-  { href: '/clienti', label: 'Clienti', icon: Buildings, primary: true },
-  { href: '/approvazioni', label: 'Approvazioni', icon: SealCheck, primary: true },
-  { href: '/chat', label: 'Chat', icon: ChatsCircle, primary: true },
-  { href: '/live', label: 'Live', icon: Broadcast, primary: true },
-  { href: '/agenti', label: 'Agenti', icon: Robot },
-  { href: '/team', label: 'Team', icon: UsersThree },
-  { href: '/agenzie', label: 'Agenzie', icon: Bank, platformOnly: true },
-  { href: '/collega-claude', label: 'Collega Claude', icon: LinkSimple, notForViewer: true },
-  { href: '/connessioni', label: 'Connessioni', icon: PlugsConnected },
-  { href: '/skill', label: 'Skill', icon: PuzzlePiece },
-  { href: '/costi', label: 'Costi', icon: Coins },
-  { href: '/memoria', label: 'Memoria', icon: Archive },
-  { href: '/apprendimento', label: 'Apprendimento', icon: Flask },
-  { href: '/telefono', label: 'Telefono', icon: DeviceMobile, simulatedOnly: true },
+  {
+    href: '/caverna',
+    label: 'Caverna',
+    icon: Mountains,
+    group: 'ogni-giorno',
+    hint: 'Tutta la squadra, dal vivo',
+    primary: true,
+  },
+  {
+    href: '/officina',
+    label: 'Officina',
+    icon: Hammer,
+    group: 'ogni-giorno',
+    hint: 'Cosa stanno costruendo adesso',
+    primary: true,
+  },
+  {
+    href: '/approvazioni',
+    label: 'Approvazioni',
+    short: 'Approva',
+    icon: SealCheck,
+    group: 'ogni-giorno',
+    hint: 'Le consegne che aspettano il tuo ok',
+    primary: true,
+  },
+  {
+    href: '/clienti',
+    label: 'Clienti',
+    icon: Buildings,
+    group: 'ogni-giorno',
+    hint: 'Schede, stile e collegamenti dei clienti',
+    primary: true,
+  },
+  {
+    href: '/agenti',
+    label: 'Agenti',
+    icon: UsersFour,
+    group: 'ogni-giorno',
+    hint: 'I 19 agenti: cosa sanno fare e come lavorano',
+  },
+  {
+    href: '/chat',
+    label: 'Chat',
+    icon: ChatsCircle,
+    group: 'lavoro',
+    hint: 'Tutti i canali a tutto schermo',
+    primary: true,
+  },
+  { href: '/live', label: 'Live', icon: Broadcast, group: 'lavoro', hint: 'Lavori in corso e già finiti' },
+  { href: '/costi', label: 'Costi', icon: Coins, group: 'lavoro', hint: 'Quanto consumano gli agenti' },
+  {
+    href: '/memoria',
+    label: 'Memoria',
+    icon: Archive,
+    group: 'lavoro',
+    hint: 'Cosa sanno dei clienti',
+  },
+  {
+    href: '/apprendimento',
+    label: 'Apprendimento',
+    icon: Flask,
+    group: 'lavoro',
+    hint: 'Cosa imparano dalle tue correzioni',
+  },
+  {
+    href: '/collega-claude',
+    label: 'Collega Claude',
+    icon: LinkSimple,
+    group: 'collegamenti',
+    hint: 'Il computer e l’account che fanno lavorare gli agenti',
+    notForViewer: true,
+  },
+  {
+    href: '/connessioni',
+    label: 'Connessioni',
+    icon: PlugsConnected,
+    group: 'collegamenti',
+    hint: 'Drive, GHL, Meta e gli altri servizi',
+  },
+  {
+    href: '/skill',
+    label: 'Skill',
+    icon: PuzzlePiece,
+    group: 'collegamenti',
+    hint: 'Le capacità installate sui computer',
+  },
+  {
+    href: '/telefono',
+    label: 'Telefono',
+    icon: DeviceMobile,
+    group: 'collegamenti',
+    hint: 'Telegram di prova',
+    simulatedOnly: true,
+  },
+  { href: '/team', label: 'Team', icon: UsersThree, group: 'persone', hint: 'Persone, ruoli e inviti' },
+  {
+    href: '/agenzie',
+    label: 'Agenzie',
+    icon: Bank,
+    group: 'persone',
+    hint: 'Tutte le agenzie della piattaforma',
+    platformOnly: true,
+  },
 ];
 
 /**

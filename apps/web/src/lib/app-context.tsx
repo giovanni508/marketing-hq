@@ -1,8 +1,18 @@
 'use client';
 
 import type { MemberRole, Workspace } from '@hq/core/browser';
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import {
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { useDataSource } from '@/data/provider';
+import { cacheOf } from '@/data/query-cache';
 import type {
   Id,
   PendingInvite,
@@ -75,9 +85,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [clientId, setClientIdState] = useState<Id | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const reader = useRef<Id | null>(null);
 
   const load = useCallback(
     async (s: Session | null) => {
+      // cambia la persona (o esce): niente di ciò che ha letto quella di prima resta in memoria
+      if (reader.current !== (s?.userId ?? null)) cacheOf(ds).clear();
+      reader.current = s?.userId ?? null;
       setSession(s);
       if (!s) {
         setMemberships([]);

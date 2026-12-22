@@ -98,7 +98,7 @@ function MyLink({ link }: { link: TelegramLinkView }) {
           Gli ordini partono a tuo nome e con i tuoi permessi.
         </p>
         {link.linked ? (
-          <div className="rounded-ink border border-line bg-surface-2 p-3">
+          <div className="rounded-ctl border border-line bg-surface-2 p-3">
             <p className="text-sm">
               Collegato come{' '}
               <strong className="font-semibold">
@@ -121,7 +121,7 @@ function MyLink({ link }: { link: TelegramLinkView }) {
         ) : !link.canLink ? (
           <p
             role="status"
-            className="rounded-ink border border-line bg-surface-2 px-3 py-2 text-sm text-text-dim"
+            className="rounded-ctl border border-line bg-surface-2 px-3 py-2 text-sm text-text-dim"
           >
             Con il ruolo Viewer non puoi collegare Telegram: serve un ruolo che opera sui clienti.
           </p>
@@ -135,7 +135,7 @@ function MyLink({ link }: { link: TelegramLinkView }) {
             <ol className="flex flex-col gap-2 text-sm">
               {STEPS.map((s, i) => (
                 <li key={s} className="flex items-start gap-3">
-                  <span className="num grid h-6 w-6 shrink-0 place-items-center rounded-full border-2 border-ink bg-surface-3 text-xs font-bold">
+                  <span className="num grid h-6 w-6 shrink-0 place-items-center rounded-full border border-line bg-surface-3 text-xs font-bold">
                     {i + 1}
                   </span>
                   <span className="pt-0.5">{s}</span>

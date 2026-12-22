@@ -47,7 +47,7 @@ export default function AgenziePage() {
   if (!admin)
     return (
       <>
-        <PageTitle title="Agenzie" subtitle="Gestione della piattaforma." color="#f1b855" />
+        <PageTitle title="Agenzie" subtitle="Gestione della piattaforma." />
         <EmptyState
           title="Pagina riservata"
           description="Le agenzie le gestisce solo il gestore della piattaforma."
@@ -65,7 +65,6 @@ export default function AgenziePage() {
       <PageTitle
         title="Agenzie"
         subtitle="Ogni agenzia è un ambiente separato. Qui vedi solo i dati di servizio: mai clienti, bozze, chat o costi."
-        color="#f1b855"
         actions={
           <Button variant="primary" onClick={() => setCreating(true)}>
             <Plus size={16} aria-hidden /> Nuova agenzia
@@ -166,7 +165,13 @@ function AgencyCard({
       <Panel>
         <PanelHeader
           title={a.name}
-          aside={suspended ? <Badge color="#e5484d">Sospesa</Badge> : <Badge color="#4cc38a">Attiva</Badge>}
+          aside={
+            suspended ? (
+              <Badge color="var(--color-bad)">Sospesa</Badge>
+            ) : (
+              <Badge color="var(--color-ok)">Attiva</Badge>
+            )
+          }
         />
         <div className="flex flex-col gap-3 px-4 pb-4">
           <p className="text-xs text-text-dim">
@@ -174,7 +179,7 @@ function AgencyCard({
             {a.iAmMember ? ' · sei membro' : ''}
           </p>
           {suspended ? (
-            <p role="status" className="rounded-ink border border-bad px-3 py-2 text-sm">
+            <p role="status" className="rounded-ctl border border-bad px-3 py-2 text-sm">
               Sospesa{a.suspendedReason ? `: ${a.suspendedReason}.` : '.'} I dati restano; nessuno può
               entrare.
             </p>
@@ -311,14 +316,9 @@ function CreateSheet({ onClose }: { onClose: () => void }) {
               />
             )}
           </Field>
-          <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-ink border-2 border-ink bg-surface-2 px-3 text-sm">
-            <input
-              type="checkbox"
-              className="h-4 w-4 accent-[var(--color-signal)]"
-              checked={forOthers}
-              onChange={(e) => setForOthers(e.target.checked)}
-            />
-            È l’agenzia di un’altra persona (la invito come Capo)
+          <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-ctl border border-line bg-surface-2 px-3 text-sm">
+            <input type="checkbox" checked={forOthers} onChange={(e) => setForOthers(e.target.checked)} />È
+            l’agenzia di un’altra persona (la invito come Capo)
           </label>
           {forOthers ? (
             <>

@@ -9,7 +9,7 @@ import {
 } from '@hq/core/browser';
 import { AgentAvatar, cn, PersonAvatar } from '@hq/ui';
 import { PaperPlaneRight } from '@phosphor-icons/react';
-import { type KeyboardEvent, useId, useMemo, useRef, useState } from 'react';
+import { type KeyboardEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 
 export interface Mentionable {
   kind: 'agent' | 'person';
@@ -44,7 +44,7 @@ export function mentionables(people: { displayName: string }[]): Mentionable[] {
       token: tokenOf(unique ? first : p.displayName),
       name: p.displayName,
       detail: 'Persona del team',
-      color: '#86bbea',
+      color: 'var(--color-info)',
     };
   });
   return [...persons, ...agents];
@@ -93,6 +93,9 @@ export function unknownMentions(
   return out;
 }
 
+/** Testi lasciati a metà, per canale: cambiando canale o schermata non si perde ciò che si stava scrivendo. */
+const unsent = new Map<string, string>();
+
 /**
  * Casella di scrittura con suggerimenti `@`: frecce per scegliere, Invio o Tab per inserire, Esc per chiudere.
  * Invio invia, Maiusc+Invio va a capo.
@@ -102,16 +105,30 @@ export function Composer({
   people,
   disabled,
   sending,
+  dense,
+  seed,
   onSend,
 }: {
   channelLabel: string;
   people: { displayName: string; userId?: string; email?: string | null }[];
   disabled?: boolean;
   sending?: boolean;
+  /** Chat fissa: niente riga di istruzioni sotto la casella (resta per gli screen reader). */
+  dense?: boolean;
+  /** «Scrivi a Kai» da un'altra parte della pagina: mette la menzione nella casella e ci porta il cursore. */
+  seed?: { token: string; n: number } | null;
   onSend: (text: string) => Promise<boolean>;
 }) {
   const id = useId();
-  const [value, setValue] = useState('');
+  const [value, setText] = useState(() => unsent.get(channelLabel) ?? '');
+  const setValue = useCallback(
+    (v: string) => {
+      setText(v);
+      if (v) unsent.set(channelLabel, v);
+      else unsent.delete(channelLabel);
+    },
+    [channelLabel],
+  );
   const [caret, setCaret] = useState(0);
   const [active, setActive] = useState(0);
   const [dismissed, setDismissed] = useState(false);
@@ -135,6 +152,20 @@ export function Composer({
   );
   const unknown = useMemo(() => unknownMentions(value, caret, all, dir), [value, caret, all, dir]);
   const idx = Math.min(active, Math.max(0, options.length - 1));
+
+  const seeded = useRef(0);
+  useEffect(() => {
+    if (!seed || seeded.current === seed.n) return;
+    seeded.current = seed.n;
+    const cur = ref.current?.value ?? '';
+    const next = `${cur.trimEnd()}${cur.trim() ? ' ' : ''}@${seed.token} `;
+    setValue(next);
+    setCaret(next.length);
+    requestAnimationFrame(() => {
+      ref.current?.focus();
+      ref.current?.setSelectionRange(next.length, next.length);
+    });
+  }, [seed, setValue]);
 
   const pick = (o: Mentionable) => {
     if (!cur) return;
@@ -201,7 +232,7 @@ export function Composer({
           id={`${id}-list`}
           role="listbox"
           aria-label="Chi vuoi menzionare"
-          className="ink-panel absolute inset-x-0 bottom-full z-20 mb-2 flex max-h-64 flex-col overflow-y-auto p-1"
+          className="panel absolute inset-x-0 bottom-full z-20 mb-2 flex max-h-64 flex-col overflow-y-auto p-1"
         >
           {options.map((o, i) => (
             <button
@@ -214,7 +245,7 @@ export function Composer({
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => pick(o)}
               className={cn(
-                'flex min-h-11 w-full items-center gap-2.5 rounded-ink px-2 py-1.5 text-left hover:bg-surface-2',
+                'flex min-h-11 w-full items-center gap-2.5 rounded-ctl px-2 py-1.5 text-left hover:bg-surface-2',
                 i === idx && 'bg-surface-3',
               )}
             >
@@ -244,7 +275,11 @@ export function Composer({
           value={value}
           maxLength={CHAT_PERSON_TEXT_MAX}
           disabled={disabled}
-          placeholder={`Scrivi in ${channelLabel}, @ per menzionare`}
+          placeholder={
+            dense
+              ? 'Scrivi alla squadra, @ per chiamare un agente'
+              : `Scrivi in ${channelLabel}, @ per menzionare`
+          }
           role="combobox"
           aria-expanded={open}
           aria-controls={open ? `${id}-list` : undefined}
@@ -259,11 +294,14 @@ export function Composer({
           }}
           onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
           onKeyDown={onKey}
-          className="block max-h-40 min-h-11 w-full resize-none rounded-ink border-2 border-ink bg-surface-2 px-3 py-2.5 text-sm leading-snug text-text placeholder:text-text-faint [field-sizing:content] focus-visible:border-signal"
+          className="block max-h-40 min-h-11 w-full resize-none rounded-ctl border border-line bg-cave-deep/60 px-3 py-2.5 text-sm leading-snug text-text transition-colors [field-sizing:content] placeholder:text-text-faint hover:border-line-strong"
         />
         <p
           id={`${id}-hint`}
-          className="mt-1 flex justify-between gap-2 text-[11px] text-text-faint max-md:sr-only"
+          className={cn(
+            'mt-1 flex justify-between gap-2 text-[11px] text-text-faint max-md:sr-only',
+            dense && 'sr-only',
+          )}
         >
           <span>
             Invio invia, Maiusc+Invio va a capo. Una menzione di un agente propone un lavoro: non parte da
@@ -281,7 +319,10 @@ export function Composer({
         type="submit"
         disabled={disabled || sending || value.trim() === ''}
         aria-label="Invia il messaggio"
-        className="mb-6 grid h-11 w-11 max-md:mb-0 shrink-0 place-items-center rounded-ink border-2 border-ink bg-signal text-signal-ink shadow-ink-sm transition-transform hover:-translate-y-0.5 active:translate-y-0 disabled:translate-y-0 disabled:opacity-50"
+        className={cn(
+          'grid h-11 w-11 shrink-0 place-items-center rounded-ctl bg-signal text-signal-ink transition-[scale,background-color,opacity] duration-200 ease-out-quart hover:bg-signal-hi active:scale-[0.97] disabled:opacity-45',
+          !dense && 'mb-6 max-md:mb-0',
+        )}
       >
         <PaperPlaneRight size={20} weight="fill" aria-hidden />
       </button>

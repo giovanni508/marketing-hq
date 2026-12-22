@@ -27,7 +27,7 @@ export function DriveSection({ rows }: { rows: DriveAgencyRow[] }) {
                 </p>
                 <code
                   data-testid={`drive-comando-${r.slug}`}
-                  className="select-all rounded-ink border-2 border-ink bg-cave-deep px-3 py-2 font-mono text-xs [overflow-wrap:anywhere] text-text"
+                  className="select-all rounded-ctl border border-line bg-cave-deep px-3 py-2 font-mono text-xs [overflow-wrap:anywhere] text-text"
                 >
                   {r.command}
                 </code>

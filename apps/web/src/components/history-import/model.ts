@@ -14,11 +14,11 @@ export const STATUS_LABEL: Record<ClientImport['status'], string> = {
 };
 
 export const STATUS_COLOR: Record<ClientImport['status'], string | undefined> = {
-  uploading: '#86bbea',
-  queued: '#f1b855',
-  running: '#86bbea',
-  done: '#5fd38d',
-  failed: '#f2706f',
+  uploading: 'var(--color-info)',
+  queued: 'var(--color-signal)',
+  running: 'var(--color-info)',
+  done: 'var(--color-ok)',
+  failed: 'var(--color-bad)',
   cancelled: undefined,
   purged: undefined,
 };

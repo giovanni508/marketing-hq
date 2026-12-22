@@ -59,7 +59,7 @@ export default function WorkspacePage() {
               <Panel tone className="flex h-full flex-col gap-3 p-5">
                 <div className="flex items-start justify-between gap-2">
                   <h2 className="font-display text-2xl">{m.workspace.name}</h2>
-                  <span className="rounded-ink border border-signal px-1.5 py-0.5 text-[11px] font-semibold text-signal">
+                  <span className="rounded-ctl border border-signal px-1.5 py-0.5 text-[11px] font-semibold text-signal">
                     {ROLE_LABEL[m.role]}
                   </span>
                 </div>
@@ -91,7 +91,7 @@ export default function WorkspacePage() {
               <Panel flat className="flex h-full flex-col gap-2 p-5">
                 <div className="flex items-start justify-between gap-2">
                   <h2 className="font-display text-2xl">{s.name}</h2>
-                  <span className="rounded-ink border border-bad px-1.5 py-0.5 text-[11px] font-semibold text-bad">
+                  <span className="rounded-ctl border border-bad px-1.5 py-0.5 text-[11px] font-semibold text-bad">
                     Sospesa
                   </span>
                 </div>

@@ -23,7 +23,6 @@ export default function SkillPage() {
       <PageTitle
         title="Skill"
         subtitle="Ogni skill dei computer della squadra: cos'è, da dove viene, chi la usa e dove manca. Solo nomi e stati, mai i contenuti."
-        color="#cf86ea"
       />
       <Boundary q={q} errorTitle="Non riesco a leggere le skill" skeleton={<SkeletonRows n={3} h="h-32" />}>
         {(s) => (
@@ -54,7 +53,7 @@ function SkillBody({ s }: { s: SkillsSnapshot }) {
       {s.missing.length > 0 ? (
         <div
           role="alert"
-          className="flex items-start gap-3 rounded-ink border-2 border-warn bg-[#2a2210] p-3 text-sm text-[#f1d089]"
+          className="flex items-start gap-3 rounded-ctl border border-warn/50 bg-warn-surface p-3 text-sm text-warn-text"
         >
           <Warning size={18} aria-hidden className="mt-0.5 shrink-0" />
           <div>
@@ -117,7 +116,9 @@ function ComputerCard({ c }: { c: SkillComputerView }) {
     <Panel>
       <PanelHeader
         title={`${c.userName} · ${c.deviceName}`}
-        aside={<Badge color={c.online ? '#5fd38d' : undefined}>{c.online ? 'Acceso' : 'Spento'}</Badge>}
+        aside={
+          <Badge color={c.online ? 'var(--color-ok)' : undefined}>{c.online ? 'Acceso' : 'Spento'}</Badge>
+        }
       />
       <div className="flex flex-col gap-3 p-4 text-sm">
         {!inv ? (
@@ -135,14 +136,14 @@ function ComputerCard({ c }: { c: SkillComputerView }) {
             ) : null}
             {c.hidden ? null : (
               <div>
-                <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-text-faint">Plugin</h3>
+                <h3 className="mb-1 text-xs font-semibold text-text-faint">Plugin</h3>
                 {inv.plugins.length === 0 ? (
                   <p className="text-xs text-text-dim">Nessun plugin.</p>
                 ) : (
                   <ul className="flex flex-wrap gap-1.5">
                     {inv.plugins.map((p) => (
                       <li key={p.name}>
-                        <Badge color={p.enabled ? undefined : '#7a8aa0'}>
+                        <Badge color={p.enabled ? undefined : 'var(--color-off)'}>
                           {p.name}
                           {p.version ? ` ${p.version}` : ''}
                           {p.enabled ? '' : ' · spento'}
@@ -154,9 +155,7 @@ function ComputerCard({ c }: { c: SkillComputerView }) {
               </div>
             )}
             <div>
-              <h3 className="mb-1 text-xs font-semibold uppercase tracking-wide text-text-faint">
-                Connettori (server MCP)
-              </h3>
+              <h3 className="mb-1 text-xs font-semibold text-text-faint">Connettori (server MCP)</h3>
               <ul className="flex flex-col gap-1">
                 {inv.mcpServers.map((m) => (
                   <li key={m.name} className="flex items-center justify-between gap-3 text-xs">
@@ -164,10 +163,10 @@ function ComputerCard({ c }: { c: SkillComputerView }) {
                     <Badge
                       color={
                         m.status === 'connected'
-                          ? '#5fd38d'
+                          ? 'var(--color-ok)'
                           : m.status === 'needs_auth'
-                            ? '#f1b855'
-                            : '#f2706f'
+                            ? 'var(--color-signal)'
+                            : 'var(--color-bad)'
                       }
                     >
                       {MCP_STATUS_LABEL[m.status]}

@@ -78,7 +78,6 @@ export default function ClienteDetail() {
           <PageTitle
             title={d.client.name}
             subtitle={d.client.description ?? undefined}
-            color="#86bbea"
             actions={
               d.client.website ? (
                 <a
@@ -94,9 +93,9 @@ export default function ClienteDetail() {
           />
           <p className="-mt-3 mb-5 flex flex-wrap items-center gap-2 text-xs">
             {d.client.status === 'onboarding' ? (
-              <Badge color="#f1b855">In onboarding</Badge>
+              <Badge color="var(--color-signal)">In onboarding</Badge>
             ) : (
-              <Badge color="#5fd38d">Attivo</Badge>
+              <Badge color="var(--color-ok)">Attivo</Badge>
             )}
             <Badge>
               {d.client.monthlySpendCapEur == null
@@ -104,7 +103,7 @@ export default function ClienteDetail() {
                 : `Sotto-tetto di spesa ${eur(d.client.monthlySpendCapEur)} al mese`}
             </Badge>
             {d.sectors.map((s) => (
-              <Badge key={s.sector.id} color={s.isPrimary ? '#86eadb' : undefined}>
+              <Badge key={s.sector.id} color={s.isPrimary ? 'var(--color-live)' : undefined}>
                 {s.sector.name} · {Math.round(s.confidence * 100)}%
                 {s.confidence < CLASSIFICATION_AUTO_APPLY_THRESHOLD || !s.confirmed ? ' · da confermare' : ''}
               </Badge>
@@ -228,13 +227,13 @@ function DrivePanel({ d, onChange }: { d: ClientDetail; onChange: () => void }) 
                 href={root.url}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex h-9 items-center gap-2 rounded-ink border-2 border-ink bg-signal max-md:h-11 px-3 text-sm font-semibold text-signal-ink shadow-ink-sm hover:bg-[#f6c973]"
+                className="inline-flex h-9 items-center gap-2 rounded-ctl bg-signal max-md:h-11 px-3 text-sm font-semibold text-signal-ink hover:bg-signal-hi"
               >
                 Apri in Drive <ArrowSquareOut size={15} aria-hidden />
               </a>
             </div>
             {d.drive.missingFolders.length > 0 ? (
-              <div className="rounded-ink border border-warn/50 bg-[#2a2210] p-3 text-sm">
+              <div className="rounded-ctl border border-warn/50 bg-warn-surface p-3 text-sm">
                 <p className="flex items-center gap-2 font-medium text-warn">
                   <Warning size={16} aria-hidden /> Mancano {d.drive.missingFolders.length} cartelle
                 </p>
@@ -250,7 +249,7 @@ function DrivePanel({ d, onChange }: { d: ClientDetail; onChange: () => void }) 
               </div>
             ) : null}
             {noAccess.length > 0 ? (
-              <div className="rounded-ink border border-line bg-surface-2 p-3 text-sm">
+              <div className="rounded-ctl border border-line bg-surface-2 p-3 text-sm">
                 <p className="font-medium">Accesso mancante</p>
                 <ul className="mt-1.5 flex flex-wrap gap-2">
                   {noAccess.map((a) => (
@@ -271,7 +270,7 @@ function DrivePanel({ d, onChange }: { d: ClientDetail; onChange: () => void }) 
             <div>
               <h3 className="mb-2 text-sm font-semibold">Ultimi materiali</h3>
               {d.drive.recentFiles.length === 0 ? (
-                <p className="rounded-ink border border-dashed border-line p-4 text-sm text-text-dim">
+                <p className="rounded-ctl border border-dashed border-line p-4 text-sm text-text-dim">
                   Ancora nessun file indicizzato. Carica logo, foto e documenti in «01_Materiali cliente»: gli
                   agenti li leggeranno dall&rsquo;indice orario.
                 </p>
@@ -552,7 +551,7 @@ function AgentsSection({ d, refresh }: { d: ClientDetail; refresh: () => Promise
           const expanded = open === e.slug;
           const soon = e.phase1 !== 'active';
           return (
-            <li key={e.slug} className="ink-panel-flat">
+            <li key={e.slug} className="panel-flat">
               <div className="flex items-center gap-3 p-3">
                 <AgentAvatar name={e.name} color={e.color} size={38} dim={!row.enabled} />
                 <div className="min-w-0 flex-1">
@@ -568,7 +567,7 @@ function AgentsSection({ d, refresh }: { d: ClientDetail; refresh: () => Promise
                         <Link
                           href="/connessioni"
                           aria-label={`Attenzione per ${e.name}: ${row.warnings.join(' ')}`}
-                          className="inline-flex items-center gap-1 rounded-ink border border-warn/60 bg-[#2a2210] px-1.5 py-0.5 text-[11px] font-medium text-warn"
+                          className="inline-flex items-center gap-1 rounded-ctl border border-warn/60 bg-warn-surface px-1.5 py-0.5 text-[11px] font-medium text-warn"
                         >
                           <StatusLight light="yellow" size={8} /> Manca un collegamento
                         </Link>
@@ -606,7 +605,7 @@ function AgentsSection({ d, refresh }: { d: ClientDetail; refresh: () => Promise
                   aria-controls={`auto-${e.slug}`}
                   aria-label={`Automazioni di ${e.name}`}
                   onClick={() => setOpen(expanded ? null : e.slug)}
-                  className="grid h-9 w-9 place-items-center rounded-ink border-2 border-ink bg-surface-2 text-text-dim hover:text-text max-md:h-11 max-md:w-11"
+                  className="grid h-9 w-9 place-items-center rounded-ctl border border-line bg-surface-2 text-text-dim hover:text-text max-md:h-11 max-md:w-11"
                 >
                   <CaretDown
                     size={16}
@@ -618,7 +617,7 @@ function AgentsSection({ d, refresh }: { d: ClientDetail; refresh: () => Promise
               {expanded ? (
                 <div
                   id={`auto-${e.slug}`}
-                  className="border-t-2 border-ink bg-cave-deep/60 p-3 pl-3 sm:pl-[62px]"
+                  className="border-t border-line bg-cave-deep/60 p-3 pl-3 sm:pl-[62px]"
                 >
                   <ul className="flex flex-col divide-y divide-line">
                     {row.automations.map((a) => (

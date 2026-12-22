@@ -24,7 +24,7 @@ const base: ChatMessage = {
   dedupeKey: null,
   createdAt: '2026-12-19T10:30:00.000Z',
 };
-const render = (m: Partial<ChatMessage>, props: { grouped?: boolean; compact?: boolean } = {}) =>
+const render = (m: Partial<ChatMessage>, props: { grouped?: boolean; dense?: boolean } = {}) =>
   renderToStaticMarkup(
     <ol>
       <MessageRow
@@ -33,7 +33,7 @@ const render = (m: Partial<ChatMessage>, props: { grouped?: boolean; compact?: b
         grouped={props.grouped ?? false}
         launched={new Set()}
         onLaunch={vi.fn()}
-        compact={props.compact ?? false}
+        dense={props.dense ?? false}
       />
     </ol>,
   );
@@ -66,6 +66,12 @@ describe('chat: messaggi come vignette', () => {
     expect(html).toContain('Nilo');
     expect(html).toContain('Clark Kent');
     expect(html.toLowerCase()).toContain('recensioni');
+  });
+
+  it('nella chat fissa a destra il ruolo non c’è (lo spazio è poco), il nome sì', () => {
+    const html = render({}, { dense: true });
+    expect(html).toContain('Nilo');
+    expect(html).not.toContain('recensioni</span>');
   });
 
   it('stile diverso per tipo di messaggio', () => {
@@ -103,7 +109,8 @@ describe('chat: messaggi come vignette', () => {
     expect(html).toContain('class="mention');
     expect(html).toContain(`href="/live/${NILO_RUN}"`);
     expect(html).toContain('href="/approvazioni?bozza=00000000-0000-4000-8000-0000000000e1"');
-    expect(render({ runId: NILO_RUN }, { compact: true })).not.toContain('/live/');
+    // nella chat fissa a destra ci sono gli stessi collegamenti: da lì si guarda il lavoro
+    expect(render({ runId: NILO_RUN }, { dense: true })).toContain(`href="/live/${NILO_RUN}"`);
   });
 
   it('le proposte di lavoro mostrano "Lancia" (che apre il passo di conferma, mai un lancio)', () => {
@@ -124,9 +131,9 @@ describe('chat: messaggi come vignette', () => {
           authorName: 'G',
           proposals: [{ agentSlug: 'clark-kent', clientId: null, text: 'x' }],
         },
-        { compact: true },
+        { dense: true },
       ),
-    ).not.toContain('Lancia');
+    ).toContain('Lancia Nilo');
   });
 
   it('il testo delle persone è testo semplice: niente HTML né link interpretati', () => {

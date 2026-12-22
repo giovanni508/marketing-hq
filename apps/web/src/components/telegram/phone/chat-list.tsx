@@ -88,12 +88,7 @@ export function ChatList({
             )}
           </Field>
           <label className="flex min-h-9 cursor-pointer items-center gap-2.5 text-xs text-text-dim">
-            <input
-              type="checkbox"
-              className="h-4 w-4 accent-[var(--color-signal)]"
-              checked={forum}
-              onChange={(e) => setForum(e.target.checked)}
-            />
+            <input type="checkbox" checked={forum} onChange={(e) => setForum(e.target.checked)} />
             Supergruppo con i Topic (crea anche un argomento)
           </label>
           <div>
@@ -116,7 +111,7 @@ export function ChatList({
                 onClick={() => onOpen(k)}
                 className="flex min-h-[68px] w-full items-center gap-3 px-3 py-2 text-left hover:bg-surface-2"
               >
-                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full border-2 border-ink bg-surface-3 text-signal">
+                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-line bg-surface-3 text-signal">
                   {c.type === 'private' ? (
                     <Robot size={22} aria-hidden />
                   ) : (

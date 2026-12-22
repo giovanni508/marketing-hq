@@ -4,7 +4,7 @@ import { Html, PerformanceMonitor, Sparkles, useGLTF, useTexture } from '@react-
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Bloom, EffectComposer, ToneMapping } from '@react-three/postprocessing';
 import { ToneMappingMode } from 'postprocessing';
-import { Component, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Component, memo, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import type { Bubble } from '@/components/chat/use-chat';
@@ -26,6 +26,7 @@ import {
   paintStation,
   quadAspect,
 } from './screens';
+import { type StageInsets, stageDpr, viewShift } from './stage-geometry';
 import { convertMaterials, createToonMaterial, disposeAll, mergeByMaterial } from './toon';
 import type { Quality } from './use-cave-mode';
 
@@ -56,7 +57,6 @@ const NEON_GAIN = 0.75;
 export const QUALITY_PROFILE: Record<
   Quality,
   {
-    dpr: [number, number];
     bloom: boolean;
     msaa: number;
     fxLight: number;
@@ -66,7 +66,6 @@ export const QUALITY_PROFILE: Record<
   }
 > = {
   alta: {
-    dpr: [1, 1.5],
     bloom: true,
     msaa: 4,
     fxLight: 1,
@@ -75,7 +74,6 @@ export const QUALITY_PROFILE: Record<
     lod: { animHz: 0, cullPx: 0 },
   },
   media: {
-    dpr: [1, 1.25],
     bloom: false,
     msaa: 0,
     fxLight: 0.55,
@@ -84,7 +82,6 @@ export const QUALITY_PROFILE: Record<
     lod: { animHz: 30, cullPx: 1 },
   },
   bassa: {
-    dpr: [1, 1],
     bloom: false,
     msaa: 0,
     fxLight: 0,
@@ -103,20 +100,29 @@ interface SceneProps {
   stations: AgentStation[];
   offForClient: string[];
   approvals: number;
+  /** Eroe su cui sta la camera; null = vista d'insieme. */
   selected: string | null;
   onSelect: (slug: string | null) => void;
   wall: WallMetrics;
   /** Fumetti della chat sopra la testa degli eroi che hanno appena scritto (per slug dell'agente). */
-  bubbles?: Record<string, Bubble>;
+  bubbles?: Record<string, Bubble> | undefined;
   quality: Quality;
   /** Gli fps calano: scendere di un livello di qualità. Risponde `false` se non c'è più un livello sotto. */
-  onDecline?: () => boolean;
+  onDecline?: (() => boolean) | undefined;
   /** Già al livello più basso e ancora a scatti: la pagina passa al 2D. */
-  onSlow?: () => void;
+  onSlow?: (() => void) | undefined;
   /** Contesto WebGL perso e non tornato. */
   onLost?: () => void;
   /** La scena non si è caricata (GLB mancante o errore di rendering): non è un problema di WebGL. */
   onError?: () => void;
+  /** Ambiente caricato: il primo fotogramma vero è sullo schermo. */
+  onReady?: () => void;
+  /** Quanto coprono le barre e le schede sui quattro lati: la scena si centra in ciò che resta. */
+  insets: StageInsets;
+  /** Schermata Caverna: gli eroi si cliccano e hanno il nome. Altrove la scena fa da sfondo. */
+  interactive: boolean;
+  /** `false`: c'è una scheda davanti, la scena si ferma (nessun fotogramma da calcolare). */
+  running: boolean;
 }
 
 class Boundary extends Component<{ onError: () => void; children: ReactNode }, { failed: boolean }> {
@@ -132,18 +138,34 @@ class Boundary extends Component<{ onError: () => void; children: ReactNode }, {
   }
 }
 
-export default function CaveScene(props: SceneProps) {
+/** Dopo l'avvio e dopo ogni pausa: compilazione degli shader e ripartenza non contano come "va a scatti". */
+const SETTLE_MS = 6000;
+
+function CaveScene(props: SceneProps) {
   const prof = QUALITY_PROFILE[props.quality];
-  const mounted = useRef(performance.now());
+  const settledFrom = useRef(performance.now());
   const lowWindows = useRef(0);
+  const [size, setSize] = useState(() => ({ w: window.innerWidth, h: window.innerHeight }));
+  useEffect(() => {
+    const f = () => setSize({ w: window.innerWidth, h: window.innerHeight });
+    window.addEventListener('resize', f);
+    return () => window.removeEventListener('resize', f);
+  }, []);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: ogni ripartenza rimette da capo il conto degli fps
+  useEffect(() => {
+    settledFrom.current = performance.now();
+    lowWindows.current = 0;
+  }, [props.running]);
   return (
     // `isolate`: le etichette HTML (drei Html, z-index fino a 20) restano in questo contesto di
     // impilamento, sotto la consolle, la scheda della postazione e l'intestazione fissa.
     // Tone mapping ACES (nel composer quando c'e' il bloom, sul renderer altrimenti): stesso aspetto nei due casi.
     <Canvas
       className="!absolute inset-0 isolate"
-      dpr={prof.dpr}
-      camera={{ fov: 49, position: [0, 7.6, 15.5], near: 0.3, far: 90 }}
+      // mai "always": chi disegna è `Ticker`, che si ferma quando la scena è coperta da una scheda
+      frameloop="demand"
+      dpr={stageDpr(props.quality, size.w, size.h, window.devicePixelRatio)}
+      camera={{ fov: BASE_FOV, position: [0, 7.6, 15.5], near: 0.3, far: 90 }}
       gl={{
         antialias: true,
         powerPreference: 'high-performance',
@@ -171,14 +193,17 @@ export default function CaveScene(props: SceneProps) {
         });
         gl.domElement.addEventListener('webglcontextrestored', () => clearTimeout(timer));
       }}
-      onPointerMissed={() => props.onSelect(null)}
+      onPointerMissed={() => {
+        if (props.interactive) props.onSelect(null);
+      }}
     >
-      {props.onDecline || props.onSlow ? (
+      <Ticker running={props.running} />
+      {props.running && (props.onDecline || props.onSlow) ? (
         <PerformanceMonitor
           bounds={() => [DECLINE_FPS, 400]}
           onDecline={(api) => {
             // i primi secondi includono compilazione degli shader e decodifica: non contano
-            if (performance.now() - mounted.current < 6000) return;
+            if (performance.now() - settledFrom.current < SETTLE_MS) return;
             if (props.onDecline?.()) {
               lowWindows.current = 0;
               return;
@@ -216,6 +241,22 @@ export default function CaveScene(props: SceneProps) {
   );
 }
 
+export default memo(CaveScene);
+
+/** Tiene viva la scena un fotogramma dopo l'altro; ferma tutto quando `running` è falso. */
+function Ticker({ running }: { running: boolean }) {
+  const invalidate = useThree((s) => s.invalidate);
+  const on = useRef(running);
+  on.current = running;
+  useFrame(() => {
+    if (on.current) invalidate();
+  });
+  useEffect(() => {
+    if (running) invalidate();
+  }, [running, invalidate]);
+  return null;
+}
+
 /** Environment map locale (PMREM) per i riflessi; si rilascia con la scena. */
 function CaveEnvironment({ intensity }: { intensity: number }) {
   const { gl, scene } = useThree();
@@ -232,44 +273,74 @@ function CaveEnvironment({ intensity }: { intensity: number }) {
 }
 
 // ------------------------------------------------------------ camera
+/** Vista d'insieme: tutta la Caverna, la parete dei numeri in fondo e i 19 posti ad arco. */
 const OVERVIEW = { pos: new THREE.Vector3(0, 7.6, 15.5), look: new THREE.Vector3(0, 2.2, -4) };
+const BASE_FOV = 49;
 type Pose = { pos: THREE.Vector3; fwd: THREE.Vector3 };
 /** Posizioni delle ancore nel mondo, condivise tra scena e camera. */
 const anchorPoses = new Map<string, Pose>();
 
-function CameraRig({ selected }: SceneProps) {
+/**
+ * Primo piano di un eroe: di tre quarti, all'altezza degli occhi, con i neon delle postazioni vicine sullo sfondo.
+ * `side` è verso il centro della stanza, così dietro all'eroe si vede l'arco delle altre postazioni e non il muro.
+ */
+const CLOSE = { front: 2.75, side: 1.25, eye: 1.52, look: 0.74 };
+
+function CameraRig({ selected, insets, interactive }: SceneProps) {
   const { camera, pointer, size } = useThree();
   const look = useRef(OVERVIEW.look.clone());
+  const shift = useRef({ x: 0, y: 0, w: 0, h: 0 });
+  const goal = useRef(insets);
+  goal.current = insets;
   const desiredPos = useMemo(() => new THREE.Vector3(), []);
   const desiredLook = useMemo(() => new THREE.Vector3(), []);
   const right = useMemo(() => new THREE.Vector3(), []);
-  useFrame((_, dt) => {
+  useFrame((_, elapsed) => {
+    // dopo una pausa il primo intervallo è lunghissimo: la camera non deve saltare
+    const dt = Math.min(elapsed, 0.1);
     const cam = camera as THREE.PerspectiveCamera;
+    const k = 2.6;
     // campo orizzontale almeno come un 16:9: sugli schermi più quadrati si allarga il verticale
     const fov =
-      2 * Math.atan(Math.tan((49 * Math.PI) / 360) * Math.max(1, 1.78 / (size.width / size.height)) ** 0.6);
+      2 *
+      Math.atan(Math.tan((BASE_FOV * Math.PI) / 360) * Math.max(1, 1.78 / (size.width / size.height)) ** 0.6);
     const f = (fov * 180) / Math.PI;
-    if (Math.abs(cam.fov - f) > 0.01) {
+    // il centro dell'inquadratura sta al centro dello spazio libero, non della finestra
+    const want = viewShift(goal.current);
+    const sh = shift.current;
+    const first = sh.w === 0;
+    const x = first ? want.x : THREE.MathUtils.damp(sh.x, want.x, k, dt);
+    const y = first ? want.y : THREE.MathUtils.damp(sh.y, want.y, k, dt);
+    if (
+      Math.abs(cam.fov - f) > 0.01 ||
+      Math.abs(x - sh.x) > 0.05 ||
+      Math.abs(y - sh.y) > 0.05 ||
+      sh.w !== size.width ||
+      sh.h !== size.height
+    ) {
       cam.fov = f;
-      cam.updateProjectionMatrix();
+      cam.setViewOffset(size.width, size.height, x, y, size.width, size.height);
+      shift.current = { x, y, w: size.width, h: size.height };
     }
     const pose = selected ? anchorPoses.get(selected) : undefined;
     if (pose) {
-      // davanti alla postazione, verso il centro; il personaggio resta nella metà sinistra (la scheda sta in alto a destra)
-      desiredPos.copy(pose.pos).addScaledVector(pose.fwd, 3.5);
-      desiredPos.y = 2.3;
-      desiredLook.copy(pose.pos);
-      desiredLook.y = -0.05;
       right.set(pose.fwd.z, 0, -pose.fwd.x).normalize();
-      desiredLook.addScaledVector(right, 1.15);
+      // il lato che guarda verso il centro della stanza
+      const inward = pose.pos.x > 0.1 ? -1 : 1;
+      desiredPos
+        .copy(pose.pos)
+        .addScaledVector(pose.fwd, CLOSE.front)
+        .addScaledVector(right, CLOSE.side * inward);
+      desiredPos.y = CLOSE.eye;
+      desiredLook.copy(pose.pos);
+      desiredLook.y = CLOSE.look;
     } else {
       desiredPos.copy(OVERVIEW.pos);
       desiredLook.copy(OVERVIEW.look);
     }
-    const par = pose ? 0.25 : 0.6;
+    const par = !interactive && !pose ? 0 : pose ? 0.16 : 0.6;
     desiredPos.x += pointer.x * par;
     desiredPos.y += pointer.y * par * 0.4;
-    const k = 2.6;
     camera.position.x = THREE.MathUtils.damp(camera.position.x, desiredPos.x, k, dt);
     camera.position.y = THREE.MathUtils.damp(camera.position.y, desiredPos.y, k, dt);
     camera.position.z = THREE.MathUtils.damp(camera.position.z, desiredPos.z, k, dt);
@@ -294,7 +365,10 @@ interface ScreenSet {
 }
 
 function CaveWorld(props: SceneProps) {
-  const { stations, offForClient, approvals, selected, onSelect, wall, quality, bubbles } = props;
+  const { stations, offForClient, approvals, selected, onSelect, wall, quality, bubbles, interactive } =
+    props;
+  const ready = useRef(props.onReady);
+  ready.current = props.onReady;
   const prof = QUALITY_PROFILE[quality];
   // `?lod=off` (diagnostica e misure): tutti i personaggi interi, per confrontare con e senza LOD
   const noLod = useMemo(() => new URLSearchParams(window.location.search).get('lod') === 'off', []);
@@ -480,7 +554,18 @@ function CaveWorld(props: SceneProps) {
   }, [cave, prof.fxLight, prof.fxHolo]);
 
   useEffect(() => {
-    requestAnimationFrame(() => performance.mark('hq-cave-ready'));
+    // due fotogrammi: il primo compila gli shader, dal secondo l'immagine è quella vera
+    let second = 0;
+    const first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(() => {
+        performance.mark('hq-cave-ready');
+        ready.current?.();
+      });
+    });
+    return () => {
+      cancelAnimationFrame(first);
+      cancelAnimationFrame(second);
+    };
   }, []);
 
   return (
@@ -501,6 +586,8 @@ function CaveWorld(props: SceneProps) {
             bubble={bubbles?.[st.entry.slug]}
             lod={noLod ? QUALITY_PROFILE.alta.lod : prof.lod}
             selected={selected === st.entry.slug}
+            anySelected={selected !== null}
+            interactive={interactive}
             onSelect={onSelect}
           />
         );
@@ -533,6 +620,8 @@ function Spot({
   bubble,
   lod,
   selected,
+  anySelected,
+  interactive,
   onSelect,
 }: {
   station: AgentStation;
@@ -543,6 +632,9 @@ function Spot({
   bubble?: Bubble | undefined;
   lod: CharacterLod;
   selected: boolean;
+  /** La camera sta su un eroe (questo o un altro): i nomi della vista d'insieme si spengono. */
+  anySelected: boolean;
+  interactive: boolean;
   onSelect: (slug: string | null) => void;
 }) {
   const e = station.entry;
@@ -556,6 +648,18 @@ function Spot({
     const t = setTimeout(() => setLabelReady(true), 150);
     return () => clearTimeout(t);
   }, []);
+  // la scena smette di essere cliccabile (si apre una scheda) mentre il puntatore è su un eroe: il cursore torna normale
+  useEffect(() => {
+    if (!hover) return;
+    if (!interactive) {
+      setHover(false);
+      return;
+    }
+    document.body.style.cursor = 'pointer';
+    return () => {
+      document.body.style.cursor = '';
+    };
+  }, [hover, interactive]);
   const ring = useRef<THREE.Mesh>(null);
   useFrame(({ clock }) => {
     const r = ring.current;
@@ -566,7 +670,6 @@ function Spot({
       ? 0.75 + Math.sin(clock.elapsedTime * 4) * 0.2
       : 0.55;
   });
-  const showLabel = lit && hover && !selected;
   return (
     <group position={pos} quaternion={quat}>
       <mesh ref={ring} visible={false} rotation-x={-Math.PI / 2} position={[0, 0.07, 0.15]}>
@@ -587,98 +690,102 @@ function Spot({
       ) : (
         <PlaceholderAgent color={e.color} state={station.state} lit={lit} />
       )}
-      {/* area cliccabile (mesh di R3F; l'alternativa da tastiera sono i pulsanti nascosti in CaveView) */}
-      {/* biome-ignore lint/a11y/noStaticElementInteractions: mesh Three.js */}
-      <mesh
-        visible={false}
-        position={[0, 0.85, 0.45]}
-        onClick={(ev) => {
-          ev.stopPropagation();
-          onSelect(selected ? null : e.slug);
-        }}
-        onPointerOver={(ev) => {
-          ev.stopPropagation();
-          setHover(true);
-          document.body.style.cursor = 'pointer';
-        }}
-        onPointerOut={() => {
-          setHover(false);
-          document.body.style.cursor = '';
-        }}
-      >
-        <boxGeometry args={[1.5, 1.9, 1.4]} />
-        <meshBasicMaterial transparent opacity={0} depthWrite={false} />
-      </mesh>
+      {/* area cliccabile (mesh di R3F; l'alternativa da tastiera sono i pulsanti nascosti in CaveView). Larga 1,24 m:
+          le postazioni distano 1,31 m, così un clic non prende mai il vicino */}
+      {interactive ? (
+        // biome-ignore lint/a11y/noStaticElementInteractions: mesh Three.js
+        <mesh
+          visible={false}
+          position={[0, 0.95, 0.3]}
+          onClick={(ev) => {
+            ev.stopPropagation();
+            onSelect(selected ? null : e.slug);
+          }}
+          onPointerOver={(ev) => {
+            ev.stopPropagation();
+            setHover(true);
+          }}
+          onPointerOut={() => setHover(false)}
+        >
+          <boxGeometry args={[1.24, 2.1, 1.2]} />
+          <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+        </mesh>
+      ) : null}
       {labelReady && lit && bubble ? (
         // il fumetto della chat: l'ultimo messaggio dell'eroe, sopra la testa (la punta della coda sul punto 3D)
-        <Html position={[0, 2.5, 0.1]} zIndexRange={[24, 0]} style={{ pointerEvents: 'none' }}>
+        <Html position={[0, 1.72, 0.1]} zIndexRange={[24, 21]} style={{ pointerEvents: 'none' }}>
           <div
-            style={{ transform: 'translate(-22px, calc(-100% - 12px))', width: 'max-content', maxWidth: 210 }}
+            style={{ transform: 'translate(-22px, calc(-100% - 8px))', width: 'max-content', maxWidth: 230 }}
           >
             <div
               key={bubble.id}
               data-testid="cave-bubble"
               role="status"
-              className="balloon balloon-tail motion-safe:animate-rise px-2.5 py-1.5 text-[12px] leading-snug"
+              className="balloon balloon-tail px-3 py-2 text-[12.5px] leading-snug shadow-float motion-safe:animate-rise"
               style={{
-                boxShadow: `3px 3px 0 ${bubble.kind === 'alert' ? '#f2706f' : e.color}`,
-                fontWeight: bubble.kind === 'result' ? 600 : 500,
+                borderColor: `color-mix(in oklab, ${bubble.kind === 'alert' ? 'var(--color-bad)' : e.color} 55%, transparent)`,
+                fontWeight: bubble.kind === 'result' ? 600 : 450,
               }}
             >
-              <span
-                style={{ display: 'block', font: '700 10px Geist Variable, system-ui', color: '#4a596b' }}
-              >
+              <span className="mb-0.5 block text-[11px] font-semibold" style={{ color: e.color }}>
                 {e.hero.name}
               </span>
-              <span
-                style={{
-                  display: '-webkit-box',
-                  WebkitLineClamp: 4,
-                  WebkitBoxOrient: 'vertical',
-                  overflow: 'hidden',
-                  overflowWrap: 'anywhere',
-                }}
-              >
-                {bubble.text}
-              </span>
+              <span className="line-clamp-4 [overflow-wrap:anywhere]">{bubble.text}</span>
             </div>
           </div>
         </Html>
-      ) : null}
-      {labelReady && showLabel ? (
-        <Html position={[0, 2.25, 0.1]} center zIndexRange={[20, 0]} style={{ pointerEvents: 'none' }}>
-          <Label
-            name={e.name}
-            color={e.color}
-            hover={hover || selected}
-            sub={!station.available ? 'in arrivo' : offClient ? 'spento per il cliente' : e.role}
-          />
+      ) : labelReady && interactive && !anySelected && (lit || hover) ? (
+        <Html
+          position={[0, 1.62, 0.1]}
+          center
+          zIndexRange={[hover ? 20 : 10, 0]}
+          style={{ pointerEvents: 'none' }}
+        >
+          <Tag station={station} hover={hover} offClient={offClient} />
         </Html>
       ) : null}
     </group>
   );
 }
 
-function Label({ name, color, hover, sub }: { name: string; color: string; hover: boolean; sub: string }) {
+const DOT: Partial<Record<AgentAnimState, string>> = {
+  working: 'var(--color-live)',
+  talking: 'var(--color-live)',
+  celebrate: 'var(--color-ok)',
+  waiting: 'var(--color-signal)',
+  error: 'var(--color-bad)',
+};
+
+/** Il nome sopra la testa: sempre visibile, con la spia di cosa sta facendo. Al passaggio del mouse dice anche il ruolo. */
+function Tag({ station, hover, offClient }: { station: AgentStation; hover: boolean; offClient: boolean }) {
+  const e = station.entry;
+  const dot = DOT[station.state];
+  const busy = station.state === 'working' || station.state === 'talking';
   return (
     <div
+      className="flex flex-col items-center whitespace-nowrap rounded-[10px] border px-2 py-[3px] text-[12px] font-semibold leading-tight transition-[scale,background-color] duration-200 ease-out-quart"
       style={{
-        font: '600 12px Geist Variable, system-ui, sans-serif',
-        color,
-        background: 'rgba(11,15,20,.84)',
-        border: '2px solid #04060a',
-        borderRadius: 3,
-        padding: '2px 7px',
-        whiteSpace: 'nowrap',
-        textAlign: 'center',
-        transform: hover ? 'scale(1.1)' : undefined,
-        transition: 'transform .2s',
-        boxShadow: `0 0 12px -2px ${color}88`,
+        color: e.color,
+        scale: hover ? '1.12' : '1',
+        background: `color-mix(in oklab, var(--color-cave) ${hover ? 94 : 72}%, transparent)`,
+        borderColor: `color-mix(in oklab, ${e.color} ${hover || busy ? 60 : 24}%, transparent)`,
       }}
     >
-      {name}
-      {sub && hover ? (
-        <span style={{ display: 'block', font: '500 10px system-ui', color: '#a2b0c3' }}>{sub}</span>
+      <span className="flex items-center gap-1.5">
+        {dot && !offClient ? (
+          <span
+            className={
+              busy ? 'h-1.5 w-1.5 rounded-full motion-safe:animate-breathe' : 'h-1.5 w-1.5 rounded-full'
+            }
+            style={{ background: dot }}
+          />
+        ) : null}
+        {e.hero.name}
+      </span>
+      {hover ? (
+        <span className="text-[10.5px] font-medium text-text-dim">
+          {!station.available ? 'in arrivo' : offClient ? 'spento per il cliente' : e.role}
+        </span>
       ) : null}
     </div>
   );

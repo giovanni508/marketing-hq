@@ -37,12 +37,12 @@ import {
 } from '@/lib/run-event-text';
 
 const STATUS: Record<string, { label: string; color: string }> = {
-  queued: { label: 'In coda', color: '#a2b0c3' },
-  running: { label: 'In corso', color: '#5fd38d' },
-  awaiting_approval: { label: 'Attende approvazione', color: '#f1b855' },
-  succeeded: { label: 'Completata', color: '#5fd38d' },
-  failed: { label: 'Fallita', color: '#f2706f' },
-  cancelled: { label: 'Fermata', color: '#a2b0c3' },
+  queued: { label: 'In coda', color: 'var(--color-text-dim)' },
+  running: { label: 'In corso', color: 'var(--color-ok)' },
+  awaiting_approval: { label: 'Attende approvazione', color: 'var(--color-signal)' },
+  succeeded: { label: 'Completata', color: 'var(--color-ok)' },
+  failed: { label: 'Fallita', color: 'var(--color-bad)' },
+  cancelled: { label: 'Fermata', color: 'var(--color-text-dim)' },
 };
 const KIND: Record<RunEvent['kind'], string> = {
   log: 'Log',
@@ -64,7 +64,6 @@ export function LiveView({ runId }: { runId: string | null }) {
       <PageTitle
         title="Live"
         subtitle="Gli eventi di una run mentre accadono. Puoi fermarla o toglierla dalla lista in qualsiasi momento."
-        color="#5fd38d"
       />
       <Boundary q={q} errorTitle="Non riesco a caricare le run" skeleton={<SkeletonRows n={4} h="h-20" />}>
         {(runs) => {
@@ -122,13 +121,13 @@ function RunList({ runs, current }: { runs: RunView[]; current: string | null })
     <nav aria-label="Run recenti" className="min-w-0">
       <ul className="flex gap-2 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible max-lg:[&>li:only-child]:min-w-full">
         {runs.map((r) => {
-          const st = STATUS[r.run.status] ?? { label: r.run.status, color: '#a2b0c3' };
+          const st = STATUS[r.run.status] ?? { label: r.run.status, color: 'var(--color-text-dim)' };
           return (
             <li key={r.run.id} className="min-w-[17rem] lg:min-w-0">
               <Link
                 href={`/live/${r.run.id}`}
                 aria-current={current === r.run.id ? 'page' : undefined}
-                className="ink-panel-flat flex items-center gap-3 p-3 transition-colors hover:bg-surface-2 aria-[current=page]:border-signal aria-[current=page]:bg-surface-2"
+                className="panel-flat flex items-center gap-3 p-3 transition-colors hover:bg-surface-2 aria-[current=page]:border-signal aria-[current=page]:bg-surface-2"
               >
                 <AgentAvatar name={r.agent.name} color={r.agent.color} size={34} />
                 <span className="min-w-0 flex-1">
@@ -157,11 +156,11 @@ function Details({ children, onPaper }: { children: string; onPaper?: boolean })
   return (
     <details className="mt-2 text-xs">
       <summary
-        className={`cursor-pointer select-none font-semibold max-md:inline-flex max-md:min-h-11 max-md:items-center ${onPaper ? 'text-paper-dim' : 'text-text-dim'}`}
+        className={`cursor-pointer select-none font-semibold max-md:inline-flex max-md:min-h-11 max-md:items-center ${onPaper ? 'text-text-dim' : 'text-text-dim'}`}
       >
         Dettagli
       </summary>
-      <pre className="mt-1.5 max-h-60 overflow-auto whitespace-pre-wrap break-words rounded-ink border border-line bg-cave-deep p-2 font-mono text-[11px] text-text-dim">
+      <pre className="mt-1.5 max-h-60 overflow-auto whitespace-pre-wrap break-words rounded-ctl border border-line bg-cave-deep p-2 font-mono text-[11px] text-text-dim">
         {children}
       </pre>
     </details>
@@ -189,7 +188,7 @@ function AgentText({ text }: { text: string }) {
   return (
     <>
       {head ? <span className="block">{head}</span> : null}
-      <span className="mt-1.5 block text-xs font-semibold text-paper-dim">Consegna pronta.</span>
+      <span className="mt-1.5 block text-xs font-semibold text-text-dim">Consegna pronta.</span>
       <Details onPaper>{block}</Details>
     </>
   );
@@ -236,7 +235,7 @@ function Stream({ view }: { view: RunView }) {
     () => (live ? Math.min(0.95, 0.15 + events.length * 0.1) : run.status === 'queued' ? 0 : 1),
     [live, events.length, run.status],
   );
-  const st = STATUS[run.status] ?? { label: run.status, color: '#a2b0c3' };
+  const st = STATUS[run.status] ?? { label: run.status, color: 'var(--color-text-dim)' };
 
   async function stop() {
     if (!workspaceId) return;
@@ -349,7 +348,7 @@ function Stream({ view }: { view: RunView }) {
         {live && events.some((e) => e.kind === 'tool_use' && isBrowserToolName(e.message)) ? (
           <div
             data-testid="browser-session"
-            className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-ink border border-line bg-surface-2 px-3 py-2 text-xs text-text-dim"
+            className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-ctl border border-line bg-surface-2 px-3 py-2 text-xs text-text-dim"
           >
             <Globe size={14} aria-hidden />
             <span>
@@ -370,7 +369,7 @@ function Stream({ view }: { view: RunView }) {
             const el = e.currentTarget;
             stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
           }}
-          className="flex h-[min(52dvh,520px)] min-h-72 flex-col gap-2.5 overflow-y-auto rounded-ink border border-line bg-cave-deep p-3"
+          className="flex h-[min(52dvh,520px)] min-h-72 flex-col gap-2.5 overflow-y-auto rounded-ctl border border-line bg-cave-deep p-3"
         >
           {events.length === 0 ? (
             <li className="m-auto max-w-sm text-center text-sm text-text-dim">
@@ -402,7 +401,7 @@ function Stream({ view }: { view: RunView }) {
                     <div
                       className={
                         e.kind === 'tool_use' || e.kind === 'tool_result'
-                          ? 'font-mono text-xs text-[#86eadb]'
+                          ? 'font-mono text-xs text-live'
                           : h?.tone === 'warn'
                             ? 'font-medium text-warn'
                             : e.kind === 'error'
@@ -414,7 +413,7 @@ function Stream({ view }: { view: RunView }) {
                                   : 'text-text-dim'
                       }
                     >
-                      <span className="mr-2 rounded-[2px] bg-surface-2 px-1 py-0.5 text-[10px] font-medium text-text-faint">
+                      <span className="mr-2 rounded-[6px] bg-surface-2 px-1 py-0.5 text-[10px] font-medium text-text-faint">
                         {KIND[e.kind]}
                       </span>
                       {h?.tone === 'warn' ? (

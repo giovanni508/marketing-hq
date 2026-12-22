@@ -64,7 +64,6 @@ export function PhoneView() {
       <PageTitle
         title="Telefono Telegram"
         subtitle="Una finta app di messaggi per provare il bot senza Telegram vero: collega, ordina con un vocale, premi Vai."
-        color="#86bbea"
       />
       <Boundary
         q={q}
@@ -249,9 +248,9 @@ function Phone({
         aria-label="Telefono simulato"
         className="mx-auto w-full max-w-[26rem] lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:mx-0"
       >
-        <div className="ink-panel overflow-hidden rounded-[1.4rem]">
+        <div className="panel overflow-hidden rounded-[1.4rem]">
           <div className="relative flex h-[max(38rem,calc(100dvh-9rem))] lg:h-[max(36rem,min(46rem,calc(100dvh-17rem)))] flex-col bg-cave-deep">
-            <header className="flex min-h-14 items-center gap-2 border-b-2 border-ink bg-surface-2 px-2.5">
+            <header className="flex min-h-14 items-center gap-2 border-b border-line bg-surface-2 px-2.5">
               {chat ? (
                 <>
                   <button
@@ -261,11 +260,11 @@ function Phone({
                       setOpenKey(null);
                       setReplyId(null);
                     }}
-                    className="grid h-11 w-11 shrink-0 place-items-center rounded-ink hover:bg-surface-3"
+                    className="grid h-11 w-11 shrink-0 place-items-center rounded-ctl hover:bg-surface-3"
                   >
                     <CaretLeft size={20} aria-hidden />
                   </button>
-                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full border-2 border-ink bg-surface-3 text-signal">
+                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-line bg-surface-3 text-signal">
                     {chat.type === 'private' ? (
                       <Robot size={18} aria-hidden />
                     ) : (
@@ -293,7 +292,7 @@ function Phone({
             {tgToast ? (
               <p
                 role="status"
-                className="absolute inset-x-3 top-[3.9rem] z-10 animate-rise rounded-ink border-2 border-ink bg-paper px-3 py-2 text-center text-sm font-semibold text-paper-ink shadow-ink-sm"
+                className="absolute inset-x-3 top-[3.9rem] z-10 animate-rise rounded-ctl border border-line bg-surface-3 px-3 py-2 text-center text-sm font-semibold text-text shadow-soft"
               >
                 {tgToast}
               </p>
@@ -303,7 +302,7 @@ function Phone({
               <>
                 <div
                   ref={scroller}
-                  className="tone tone-dense min-h-0 flex-1 overflow-y-auto px-3 py-4"
+                  className="tone min-h-0 flex-1 overflow-y-auto px-3 py-4"
                   aria-live="polite"
                   aria-relevant="additions text"
                 >

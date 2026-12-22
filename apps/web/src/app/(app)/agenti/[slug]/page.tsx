@@ -7,20 +7,20 @@ import {
   Balloon,
   Button,
   Meter,
-  PageTitle,
   Panel,
   PanelHeader,
-  SpeedLines,
   StatusLight,
   Toggle,
+  toneStyle,
 } from '@hq/ui';
-import { Lock, Play } from '@phosphor-icons/react';
+import { ChatCircleDots, Lock, Play } from '@phosphor-icons/react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { STATE_LABEL } from '@/components/cave/hud';
 import { Boundary, LevelBadge, SkeletonRows } from '@/components/common';
 import { SchemaForm, validateOptions } from '@/components/schema-form';
+import { useDock } from '@/components/shell/dock-context';
 import { useToast } from '@/components/toast';
 import { WorkOrb } from '@/components/work-orb';
 import { useDataSource, useQuery } from '@/data/provider';
@@ -31,12 +31,12 @@ import { useNow } from '@/lib/hooks';
 import { saveSwitch, switchFailedText } from '@/lib/interruttori';
 
 const RUN_STATUS: Record<string, { label: string; color: string }> = {
-  queued: { label: 'In coda', color: '#a2b0c3' },
-  running: { label: 'In corso', color: '#5fd38d' },
-  awaiting_approval: { label: 'Attende approvazione', color: '#f1b855' },
-  succeeded: { label: 'Completata', color: '#5fd38d' },
-  failed: { label: 'Fallita', color: '#f2706f' },
-  cancelled: { label: 'Fermata', color: '#a2b0c3' },
+  queued: { label: 'In coda', color: 'var(--color-text-dim)' },
+  running: { label: 'In corso', color: 'var(--color-ok)' },
+  awaiting_approval: { label: 'Attende approvazione', color: 'var(--color-signal)' },
+  succeeded: { label: 'Completata', color: 'var(--color-ok)' },
+  failed: { label: 'Fallita', color: 'var(--color-bad)' },
+  cancelled: { label: 'Fermata', color: 'var(--color-text-dim)' },
 };
 
 export default function PostazionePage() {
@@ -65,6 +65,7 @@ function Postazione({ d, refresh }: { d: AgentDetail; refresh: () => Promise<boo
   const router = useRouter();
   const toast = useToast();
   const now = useNow();
+  const dock = useDock();
   const { workspaceId, clientId } = useApp();
   const [launching, setLaunching] = useState(false);
   const blocked = d.launchBlockers.length > 0;
@@ -88,29 +89,37 @@ function Postazione({ d, refresh }: { d: AgentDetail; refresh: () => Promise<boo
     }
   }
 
+  const state = !s.available ? 'In arrivo' : s.queued ? 'In coda' : STATE_LABEL[s.state];
+
   return (
     <>
-      <div
-        className="relative mb-6 overflow-hidden rounded-ink border-2 border-ink bg-cave-deep p-4 shadow-ink sm:p-5"
-        style={{ ['--tone-color' as string]: `${e.color}30` }}
-      >
-        <SpeedLines color={e.color} x="9%" y="50%" />
-        <div className="tone relative grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-3 sm:flex sm:flex-wrap">
-          <AgentAvatar name={e.name} color={e.color} size={84} dim={!s.available} />
-          <div className="min-w-0 flex-1">
-            <PageTitle title={e.name} color={e.color} subtitle={`${e.role} · ${e.station.label}`} />
+      <header className="mb-6 flex flex-col gap-4">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-4">
+          <AgentAvatar
+            name={e.name}
+            color={e.color}
+            size={76}
+            dim={!s.available}
+            live={s.available && s.state === 'working'}
+          />
+          <div className="min-w-0 flex-1 basis-52">
+            <h1 className="font-display text-[1.7rem] leading-[1.08] text-text sm:text-[2.1rem]">{e.name}</h1>
+            <p className="mt-1.5 text-sm text-text-dim">
+              {e.role}. In chat si chiama <span style={{ color: e.color }}>{e.hero.name}</span>.
+            </p>
           </div>
-          <div className="col-span-2 flex flex-col items-stretch gap-2 sm:col-span-1 sm:items-end">
+          <div className="flex items-center gap-2 max-sm:w-full">
             <Button
               variant="agent"
               size="lg"
+              className="max-sm:flex-1"
               style={{ background: blocked ? undefined : e.color }}
               disabled={blocked || launching}
               aria-describedby={blocked ? 'blocchi' : undefined}
               onClick={launch}
             >
               {launching ? (
-                <WorkOrb color="#0b0f14" />
+                <WorkOrb color="#0a0c1c" />
               ) : blocked ? (
                 <Lock size={18} weight="bold" aria-hidden />
               ) : (
@@ -124,21 +133,58 @@ function Postazione({ d, refresh }: { d: AgentDetail; refresh: () => Promise<boo
                     ? 'Lancia sul cliente'
                     : 'Lancia'}
             </Button>
-            <p className="text-xs text-text-dim">
-              {s.available ? (s.queued ? 'In coda' : STATE_LABEL[s.state]) : 'In arrivo'}
-              {s.state === 'working' && s.progress != null ? ` · ${Math.round(s.progress * 100)}%` : ''}
-            </p>
+            {s.available ? (
+              <Button
+                size="lg"
+                aria-label={`Scrivi a ${e.hero.name} in chat`}
+                onClick={() => dock.mention(`@${e.hero.name} `)}
+              >
+                <ChatCircleDots size={20} aria-hidden />
+                Scrivi
+              </Button>
+            ) : null}
           </div>
         </div>
-        {s.message && s.available ? (
-          <Balloon className="relative mt-4 max-w-xl text-sm" accent={e.color}>
-            {s.message}
-          </Balloon>
+
+        {s.available ? (
+          <div className="panel tone flex flex-col gap-3 p-4" style={toneStyle(e.color, 20)}>
+            <div className="flex flex-wrap items-center gap-2.5 text-sm">
+              <Badge color={s.state === 'error' ? 'var(--color-bad)' : e.color}>{state}</Badge>
+              {s.pendingApprovals > 0 ? (
+                <Link
+                  href="/approvazioni"
+                  className="font-semibold text-signal underline-offset-4 hover:underline"
+                >
+                  {s.pendingApprovals === 1
+                    ? '1 consegna aspetta il tuo ok'
+                    : `${s.pendingApprovals} consegne aspettano il tuo ok`}
+                </Link>
+              ) : null}
+            </div>
+            {s.message ? (
+              <Balloon className="max-w-xl" accent={e.color} tail={false}>
+                {s.message}
+              </Balloon>
+            ) : (
+              <p className="text-sm text-text-dim">
+                {s.lastDelivery
+                  ? `Ultima consegna: ${s.lastDelivery.title}, ${relTime(s.lastDelivery.at, now)}.`
+                  : 'Non ha ancora consegnato niente. Lancialo, oppure scrivigli in chat cosa ti serve.'}
+              </p>
+            )}
+            {s.state === 'working' && s.progress != null ? (
+              <div className="flex items-center gap-3">
+                <Meter value={s.progress} max={1} color={e.color} label={`Avanzamento di ${e.name}`} />
+                <span className="num text-xs text-text-dim">{Math.round(s.progress * 100)}%</span>
+              </div>
+            ) : null}
+          </div>
         ) : null}
+
         {blocked ? (
           <ul
             id="blocchi"
-            className="relative mt-4 flex flex-col gap-1.5 rounded-ink border border-bad/50 bg-[#2a1517] p-3 text-sm text-[#ffc9c8]"
+            className="flex flex-col gap-1.5 rounded-card border border-bad/50 bg-bad-surface p-4 text-sm text-bad-text"
             aria-label="Perché il lancio è bloccato"
           >
             {d.launchBlockers.map((b) => (
@@ -156,15 +202,19 @@ function Postazione({ d, refresh }: { d: AgentDetail; refresh: () => Promise<boo
             ) : null}
           </ul>
         ) : null}
-      </div>
+      </header>
 
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-4 @3xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
+        <div className="flex min-w-0 flex-col gap-4">
+          <AutomationsPanel d={d} refresh={refresh} />
+          <RunsPanel d={d} />
+        </div>
         <div className="flex min-w-0 flex-col gap-4">
           <Panel>
-            <PanelHeader title="Connettori richiesti" />
+            <PanelHeader title="Cosa gli serve" />
             <ul className="flex flex-col divide-y divide-line px-4">
               {d.connectors.length === 0 ? (
-                <li className="py-3 text-sm text-text-dim">Questo agente non usa connettori esterni.</li>
+                <li className="py-3 text-sm text-text-dim">Questo agente non usa servizi esterni.</li>
               ) : null}
               {d.connectors.map((c) => (
                 <li key={c.id} className="flex items-center gap-3 py-2.5 text-sm">
@@ -182,78 +232,82 @@ function Postazione({ d, refresh }: { d: AgentDetail; refresh: () => Promise<boo
           </Panel>
           <OptionsPanel d={d} />
           <Panel>
-            <PanelHeader title="Prompt attivo" aside={<span>v{d.prompt.version}</span>} />
-            <details className="group p-4">
-              <summary className="cursor-pointer text-sm font-medium text-text-dim hover:text-text">
-                Mostra il testo
-              </summary>
-              <pre className="mt-3 max-h-80 overflow-auto whitespace-pre-wrap rounded-ink border border-line bg-cave-deep p-3 font-mono text-xs leading-relaxed text-text-dim">
-                {d.prompt.text}
-              </pre>
-            </details>
-          </Panel>
-        </div>
-
-        <div className="flex min-w-0 flex-col gap-4">
-          <AutomationsPanel d={d} refresh={refresh} />
-          <Panel>
-            <PanelHeader title="Punteggio e consumo per modello" />
+            <PanelHeader title="Voto e consumo" />
             <div className="flex flex-col gap-4 p-4">
-              <p className="flex items-baseline gap-2">
+              <p className="flex items-baseline gap-2.5">
                 <span className="num font-display text-4xl" style={{ color: e.color }}>
                   {d.score.average != null ? num(d.score.average, 1) : 'n.d.'}
                 </span>
                 <span className="text-sm text-text-dim">
                   {d.score.average != null
-                    ? `su 5, media di ${d.score.count} ${d.score.count === 1 ? 'run valutata' : 'run valutate'} da Alfred`
-                    : 'nessuna run valutata'}
+                    ? `su 5, media di ${d.score.count} ${d.score.count === 1 ? 'lavoro valutato' : 'lavori valutati'} da Alfred`
+                    : 'nessun lavoro valutato'}
                 </span>
               </p>
               <UsageTable d={d} />
               <p className="text-xs text-text-faint">
-                Modelli configurati: bozza {TIER_LABEL[e.models.draft]}, autocritica{' '}
-                {e.models.critique ? TIER_LABEL[e.models.critique] : 'nessuna'}, escalation{' '}
+                Modelli scelti: bozza {TIER_LABEL[e.models.draft]}, autocritica{' '}
+                {e.models.critique ? TIER_LABEL[e.models.critique] : 'nessuna'}, casi difficili{' '}
                 {TIER_LABEL[e.models.escalation]}, compiti leggeri {TIER_LABEL[e.models.light]}.
               </p>
             </div>
           </Panel>
           <Panel>
-            <PanelHeader title="Storico run" />
-            {d.runs.length === 0 ? (
-              <p className="p-4 text-sm text-text-dim">
-                Nessuna run ancora. Lancia l&rsquo;agente per vedere qui il primo risultato.
-              </p>
-            ) : (
-              <ul className="flex flex-col divide-y divide-line px-4">
-                {d.runs.map((r) => {
-                  const st = RUN_STATUS[r.run.status] ?? { label: r.run.status, color: '#a2b0c3' };
-                  return (
-                    <li key={r.run.id}>
-                      <Link
-                        href={`/live/${r.run.id}`}
-                        className="flex items-center gap-3 py-2.5 text-sm hover:text-signal"
-                      >
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate">{r.client?.name ?? 'Workspace'}</span>
-                          <span className="block text-xs text-text-faint">
-                            {relTime(r.run.createdAt, now)} · {r.launcherName}
-                            {r.run.durationMs ? ` · ${duration(r.run.durationMs)}` : ''}
-                          </span>
-                        </span>
-                        {r.run.score ? (
-                          <span className="num text-xs text-text-dim">{num(r.run.score, 1)}★</span>
-                        ) : null}
-                        <Badge color={st.color}>{st.label}</Badge>
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
+            <PanelHeader title="Le sue istruzioni" aside={<span>versione {d.prompt.version}</span>} />
+            <details className="group p-4">
+              <summary className="cursor-pointer text-sm font-medium text-text-dim hover:text-text">
+                Mostra il testo
+              </summary>
+              <pre className="mt-3 max-h-80 overflow-auto whitespace-pre-wrap rounded-ctl border border-line bg-cave-deep/70 p-3 font-sans text-[13px] leading-relaxed text-text-dim">
+                {d.prompt.text}
+              </pre>
+            </details>
           </Panel>
         </div>
       </div>
     </>
+  );
+}
+
+function RunsPanel({ d }: { d: AgentDetail }) {
+  const now = useNow();
+  return (
+    <Panel>
+      <PanelHeader title="Ultimi lavori" />
+      {d.runs.length === 0 ? (
+        <p className="p-4 text-sm text-text-dim">
+          Ancora nessun lavoro. Lancia l&rsquo;agente per vedere qui il primo risultato.
+        </p>
+      ) : (
+        <ul className="flex flex-col divide-y divide-line px-4">
+          {d.runs.map((r) => {
+            const st = RUN_STATUS[r.run.status] ?? { label: r.run.status, color: 'var(--color-text-dim)' };
+            return (
+              <li key={r.run.id}>
+                <Link
+                  href={`/live/${r.run.id}`}
+                  className="-mx-2 flex min-h-11 items-center gap-3 rounded-ctl px-2 py-2.5 text-sm transition-colors hover:bg-surface-3/40"
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-medium text-text">
+                      {r.client?.name ?? 'Tutta l’agenzia'}
+                    </span>
+                    <span className="block text-xs text-text-faint">
+                      {relTime(r.run.createdAt, now)}, chiesto da {r.launcherName}
+                      {r.run.durationMs ? `, durato ${duration(r.run.durationMs)}` : ''}
+                    </span>
+                  </span>
+                  {r.run.score ? (
+                    <span className="num text-xs text-text-dim">{num(r.run.score, 1)} su 5</span>
+                  ) : null}
+                  <Badge color={st.color}>{st.label}</Badge>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Panel>
   );
 }
 
@@ -283,7 +337,7 @@ function OptionsPanel({ d }: { d: AgentDetail }) {
   }
   return (
     <Panel>
-      <PanelHeader title="Opzioni" aside={<span>valgono per ogni esecuzione</span>} />
+      <PanelHeader title="Come lavora" aside={<span>vale per ogni lavoro</span>} />
       <form
         noValidate
         className="flex flex-col gap-4 p-4"
@@ -331,13 +385,13 @@ function AutomationsPanel({ d, refresh }: { d: AgentDetail; refresh: () => Promi
   return (
     <Panel>
       <PanelHeader
-        title="Automazioni"
+        title="Cosa sa fare"
         aside={
-          clientId ? (
-            <span>interruttori per il cliente selezionato</span>
-          ) : (
-            <span>scegli un cliente in alto per gli interruttori</span>
-          )
+          <span className="text-right">
+            {clientId
+              ? 'accendi o spegni per il cliente scelto'
+              : 'scegli un cliente per accendere o spegnere'}
+          </span>
         }
       />
       <ul className="flex flex-col divide-y divide-line px-4">
@@ -351,11 +405,11 @@ function AutomationsPanel({ d, refresh }: { d: AgentDetail; refresh: () => Promi
                 {a.automation.phase1 !== 'active' ? <Badge>In arrivo</Badge> : null}
               </p>
               <p className="mt-1 text-xs text-text-dim">
-                Ultima:{' '}
+                Ultima volta:{' '}
                 {a.lastRun
                   ? `${relTime(a.lastRun.createdAt, now)} (${RUN_STATUS[a.lastRun.status]?.label.toLowerCase() ?? a.lastRun.status})`
-                  : 'mai'}{' '}
-                · Prossima:{' '}
+                  : 'mai'}
+                . Prossima:{' '}
                 {a.nextRunAt
                   ? dateTime(a.nextRunAt)
                   : a.automation.trigger.type === 'schedule'
@@ -406,14 +460,20 @@ function UsageTable({ d }: { d: AgentDetail }) {
                 </span>
               </span>
               <span className="num text-xs text-text-dim">
-                {num(u.inputTokens / 1000, 1)}k in · {num(u.outputTokens / 1000, 1)}k out · ≈ {eur(u.costEur)}
+                {num((u.inputTokens + u.outputTokens) / 1000, 1)}k token, circa {eur(u.costEur)}
               </span>
             </div>
             <Meter
               value={u.inputTokens + u.outputTokens}
               max={total}
               label={`Quota di token ${TIER_LABEL[u.tier]}`}
-              color={u.tier === 'opus' ? '#cf86ea' : u.tier === 'sonnet' ? '#86bbea' : '#86eadb'}
+              color={
+                u.tier === 'opus'
+                  ? 'var(--color-violet)'
+                  : u.tier === 'sonnet'
+                    ? 'var(--color-info)'
+                    : 'var(--color-live)'
+              }
             />
           </li>
         ))}
