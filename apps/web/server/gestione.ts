@@ -1,13 +1,14 @@
 import {
   AGENT_CATALOG,
   type Client,
+  ClientProfilePatch,
   type Device,
   type HqStore,
   type Id,
   type Member,
   type MemberRole,
 } from '@hq/core';
-import { f, type Gateway } from '@hq/db/supabase';
+import { createClientProfileRepository, f, type Gateway } from '@hq/db/supabase';
 import {
   type ConnectionsMatrix,
   type CreateClientResult,
@@ -84,6 +85,7 @@ export async function createClientFlow(
     driveFolderUrl: root && env.drive.rpcSavesLink ? root.url : null,
   });
 
+  if (input.profile) await writeClientProfile(env, client.id, input.profile);
   const toggles = await env.store.clients.listAgentToggles(client.id);
   const enabledAgents = toggles
     .filter((t) => t.enabled)
@@ -115,6 +117,29 @@ export async function createClientFlow(
     }
   }
   return { client: client as Client, enabledAgents, chatChannel: `cliente:${client.id}`, drive: driveState };
+}
+
+// ------------------------------------------------------------------ Profilo del cliente (decisione 532)
+
+const PROFILE_LABELS: Record<string, string> = {
+  brandVoice: 'tono di voce',
+  services: 'servizi',
+  priceList: 'listino',
+  competitors: 'concorrenti',
+  offers: 'offerte',
+};
+
+/** Scrive i soli campi indicati, come la persona (le RLS ammettono il Capo e il Manager assegnato). */
+export async function writeClientProfile(
+  env: Pick<GestioneEnv, 'store' | 'gw'>,
+  clientId: Id,
+  patch: ClientProfilePatch,
+): Promise<string[]> {
+  const { offers, ...fields } = ClientProfilePatch.parse(patch);
+  if (fields.brandVoice === '') fields.brandVoice = null;
+  if (Object.keys(fields).length > 0) await env.store.clients.update(clientId, fields);
+  if (offers) await createClientProfileRepository(env.gw).setOffers(clientId, offers);
+  return Object.keys({ ...fields, ...(offers ? { offers } : {}) }).map((k) => PROFILE_LABELS[k] ?? k);
 }
 
 // ------------------------------------------------------------------ Inviti (decisione 219, 277)

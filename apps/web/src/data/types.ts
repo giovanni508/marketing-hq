@@ -11,6 +11,7 @@ import type {
   ChatMessage,
   Client,
   ClientAccount,
+  ClientProfilePatch,
   CostEntry,
   Device,
   Draft,
@@ -280,7 +281,9 @@ export interface DraftView {
    */
   canDelete?: boolean;
   cannotDeleteReason?: string | null;
-  /** Solo per le bozze di spesa: cosa dice la regola di spesa (tetto del workspace, speso, conferma richiesta). */
+  /** SMS che la bozza invierà: segmenti e stima dal listino (null = prezzo non a listino). */
+  messageCost?: { segments: number; eur: number | null; unverified: boolean } | null;
+  /** Per le bozze di spesa e per gli SMS: cosa dice la regola di spesa (tetto del workspace, speso, conferma richiesta). */
   spend?: {
     capEur: number;
     spentMonthEur: number;
@@ -291,14 +294,23 @@ export interface DraftView {
 
 /** Stato di un passo del piano di Zeno in sequenza (decisione 465). */
 export type PlanStepState =
-  'waiting' | 'queued' | 'running' | 'done' | 'awaiting_approval' | 'skipped' | 'failed' | 'stopped';
+  | 'waiting'
+  | 'queued'
+  | 'running'
+  | 'done'
+  | 'awaiting_approval'
+  | 'skipped'
+  /** L'agente ha fatto una domanda: il piano è fermo finché non si riprende, con o senza risposta. */
+  | 'needs_input'
+  | 'failed'
+  | 'stopped';
 
 /** Un piano di Zeno partito dopo l'approvazione: i passi vanno da soli, uno dopo l'altro (decisioni 463-469). */
 export interface PlanRunView {
   id: Id;
   draftId: Id;
   /** In corso, finito (con o senza bozze da approvare), fallito o fermato. */
-  status: 'running' | 'done' | 'awaiting_approval' | 'failed' | 'stopped';
+  status: 'running' | 'done' | 'awaiting_approval' | 'needs_input' | 'failed' | 'stopped';
   error: string | null;
   startedByName: string | null;
   startedAt: string | null;
@@ -311,6 +323,8 @@ export interface PlanRunView {
     title: string;
     state: PlanStepState;
     reason: string | null;
+    /** Le domande dell'agente: la risposta si passa a `resumePlan(ws, draftId, n, answer)`. */
+    question: string | null;
     launchable: boolean;
     /** Dove seguire il passo nel Live: la run, o il job ancora in coda. */
     liveId: Id | null;
@@ -322,7 +336,10 @@ export interface PlanRunView {
 }
 
 export type DraftDecision =
-  { action: 'approve' } | { action: 'reject'; reason: string } | { action: 'edit'; payload: unknown };
+  /** `confirmCost`: chi approva ha visto `DraftView.messageCost` e conferma la spesa (decisione 534). */
+  | { action: 'approve'; confirmCost?: boolean }
+  | { action: 'reject'; reason: string }
+  | { action: 'edit'; payload: unknown; confirmCost?: boolean };
 
 export interface RunView {
   run: Run;
@@ -824,7 +841,10 @@ export interface SkillsSnapshot {
 // ---- Nuovo cliente (decisioni 221-222, 276) ----
 
 /** Dati del modulo "Nuovo cliente": i campi di `NewClientInput` senza il workspace (lo mette il livello dati). */
-export type NewClientForm = Omit<NewClientInput, 'workspaceId'>;
+export type NewClientForm = Omit<NewClientInput, 'workspaceId'> & {
+  /** Tono di voce, servizi, listino, offerte e concorrenti, già alla creazione (decisione 532). */
+  profile?: ClientProfilePatch;
+};
 
 /**
  * Esito della creazione. `drive`: `none` = nessuna cartella indicata (si collega dalla scheda); `done` = sottocartelle

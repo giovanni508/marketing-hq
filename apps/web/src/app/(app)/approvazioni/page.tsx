@@ -606,7 +606,9 @@ function Detail({
     setBusy(kind);
     setErr(null);
     try {
-      if (kind === 'approve') await ds.decideDraft(workspaceId, d.id, { action: 'approve' });
+      // SMS: il costo stimato è nel riquadro «Regola di spesa»; approvando lo si conferma
+      const confirmCost = v.messageCost ? true : undefined;
+      if (kind === 'approve') await ds.decideDraft(workspaceId, d.id, { action: 'approve', confirmCost });
       else if (kind === 'reject') await ds.decideDraft(workspaceId, d.id, { action: 'reject', reason });
       else {
         let payload: unknown;
@@ -615,7 +617,7 @@ function Detail({
         } catch {
           throw new Error('Il testo non è un JSON valido: controlla virgole e virgolette.');
         }
-        await ds.decideDraft(workspaceId, d.id, { action: 'edit', payload });
+        await ds.decideDraft(workspaceId, d.id, { action: 'edit', payload, confirmCost });
       }
       if (userId) writeSaved(userId, d.id, null);
       setHasLocal(false);
@@ -785,7 +787,7 @@ function Detail({
                 ))}
               </ul>
             ) : null}
-            {pending && v.spend.mode === 'confirm' ? (
+            {pending && v.spend.mode === 'confirm' && !v.messageCost ? (
               <p className="mt-1.5 text-[13px] text-[#ffd0cf]">
                 Approvando confermi la spesa: nel Drive simulato finiranno le creatività e il costo entrerà
                 nel registro.

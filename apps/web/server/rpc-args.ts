@@ -1,6 +1,7 @@
 import {
   ChatChannelKey,
   ClientImportSource,
+  ClientProfilePatch,
   DiscoveryHints,
   DriveClientId,
   DriveClientSecret,
@@ -72,9 +73,9 @@ const SettingsPatch = z
   .partial();
 
 const DraftDecision = z.discriminatedUnion('action', [
-  z.object({ action: z.literal('approve') }),
+  z.object({ action: z.literal('approve'), confirmCost: z.boolean().optional() }),
   z.object({ action: z.literal('reject'), reason: Text(4000) }),
-  z.object({ action: z.literal('edit'), payload: JsonValue }),
+  z.object({ action: z.literal('edit'), payload: JsonValue, confirmCost: z.boolean().optional() }),
 ]);
 
 /** Contenuto di una bozza salvata a mano: un valore JSON, con un tetto alla dimensione. */
@@ -128,7 +129,12 @@ export const RPC_ARGS = {
   linkDriveFolder: z.tuple([Id, Id, Text(2000)]),
   createDriveStructure: z.tuple([Id, Id]),
   // "Nuovo cliente" (decisione 276): i campi del contratto, senza il workspace (è il primo argomento)
-  createClient: z.tuple([Id, NewClientInput.omit({ workspaceId: true })]),
+  createClient: z.tuple([
+    Id,
+    NewClientInput.omit({ workspaceId: true }).extend({ profile: ClientProfilePatch.optional() }),
+  ]),
+  getClientProfile: z.tuple([Id, Id]),
+  updateClientProfile: z.tuple([Id, Id, ClientProfilePatch]),
   // rilevamento degli account GHL e Meta (decisioni 390-397)
   startAccountDiscovery: z.tuple([Id, z.object({ clientId: Id.nullable(), hints: DiscoveryHints })]),
   getAccountDiscovery: z.tuple([Id, Id]),
@@ -141,7 +147,7 @@ export const RPC_ARGS = {
   cancelClaudeAccountSwitch: z.tuple([Id, Id]),
   listConnectorAuthLinks: z.tuple([Id]),
   getAgentDetail: z.tuple([Id, Slug, Id.nullable()]),
-  saveAgentOptions: z.tuple([Id, Slug, JsonObject]),
+  saveAgentOptions: z.tuple([Id, Slug, JsonObject, Id.nullish()]),
   setAutomationEnabled: z.tuple([Id, Id, Slug, Name, z.boolean()]),
   launchAgent: z.tuple([
     Id,
@@ -150,6 +156,10 @@ export const RPC_ARGS = {
       clientId: Id.nullable(),
       automationId: Name.optional(),
       instructions: Text(1000).optional(),
+      month: z
+        .string()
+        .regex(/^\d{4}-(0[1-9]|1[0-2])$/)
+        .optional(),
     }),
   ]),
   listDrafts: z.tuple([Id]),
@@ -158,7 +168,7 @@ export const RPC_ARGS = {
   getPlanRun: z.tuple([Id, Id]),
   startPlan: z.tuple([Id, Id]),
   stopPlan: z.tuple([Id, Id]),
-  resumePlan: z.tuple([Id, Id, z.number().int().min(0).max(99)]),
+  resumePlan: z.tuple([Id, Id, z.number().int().min(0).max(99), Text(1000).nullish()]),
   voteDraft: z.tuple([Id, Id, z.number().int().min(1).max(5)]),
   lockDraft: z.tuple([Id, Id, z.boolean()]),
   // al massimo 200 bozze e 100 run per chiamata: gli stessi tetti di `delete_drafts` e `hide_runs`

@@ -6,6 +6,8 @@ import type {
   ClientAccount,
   ClientImport,
   ClientImportSource,
+  ClientProfilePatch,
+  ClientProfileView,
   DiscoveryHintsInput,
   DriveClientStatus,
   JsonObject,
@@ -97,6 +99,7 @@ const FAULT_TOPIC: Record<string, string> = {
   listSectors: 'sectors',
   listClients: 'clients',
   getClientDetail: 'client',
+  getClientProfile: 'client',
   getAgentDetail: 'agent',
   listDrafts: 'drafts',
   listRuns: 'runs',
@@ -470,8 +473,14 @@ export class BackendDataSource implements DataSource {
   getAgentDetail(ws: Id, slug: string, clientId: Id | null): Promise<AgentDetail> {
     return this.rpc('getAgentDetail', ws, slug, clientId);
   }
-  saveAgentOptions(ws: Id, slug: string, values: JsonObject): Promise<void> {
-    return this.rpc('saveAgentOptions', ws, slug, values);
+  saveAgentOptions(ws: Id, slug: string, values: JsonObject, clientId?: Id | null): Promise<void> {
+    return this.rpc('saveAgentOptions', ws, slug, values, clientId ?? null);
+  }
+  getClientProfile(ws: Id, clientId: Id): Promise<ClientProfileView> {
+    return this.rpc('getClientProfile', ws, clientId);
+  }
+  updateClientProfile(ws: Id, clientId: Id, patch: ClientProfilePatch): Promise<ClientProfileView> {
+    return this.rpc('updateClientProfile', ws, clientId, patch);
   }
   setAutomationEnabled(
     ws: Id,
@@ -484,7 +493,13 @@ export class BackendDataSource implements DataSource {
   }
   launchAgent(
     ws: Id,
-    input: { agentSlug: string; clientId: Id | null; automationId?: string; instructions?: string },
+    input: {
+      agentSlug: string;
+      clientId: Id | null;
+      automationId?: string;
+      instructions?: string;
+      month?: string;
+    },
   ): Promise<AgentLaunchResult> {
     return this.rpc('launchAgent', ws, input);
   }
@@ -503,8 +518,8 @@ export class BackendDataSource implements DataSource {
   stopPlan(ws: Id, draftId: Id): Promise<PlanRunView> {
     return this.rpc('stopPlan', ws, draftId);
   }
-  resumePlan(ws: Id, draftId: Id, n: number): Promise<PlanRunView> {
-    return this.rpc('resumePlan', ws, draftId, n);
+  resumePlan(ws: Id, draftId: Id, n: number, answer?: string): Promise<PlanRunView> {
+    return this.rpc('resumePlan', ws, draftId, n, answer ?? null);
   }
   markDraftDone(ws: Id, draftId: Id): Promise<DraftView> {
     return this.rpc('markDraftDone', ws, draftId);

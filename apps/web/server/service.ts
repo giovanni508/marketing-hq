@@ -12,12 +12,15 @@ import {
   type ClientAccount,
   type ClientImport,
   type ClientImportSource,
+  type ClientProfilePatch,
+  type ClientProfileView,
   Collaboration,
   CostEntry,
   canDecideDraft,
   chatChannelClientId,
   checkDraftSemantics,
   checkPublicUrl,
+  clientOptionsToSave,
   DEVICE_ONLINE_SECONDS,
   Device,
   DICTATION_MAX_SECONDS,
@@ -44,6 +47,7 @@ import {
   type MemberRole,
   MemoryEntry,
   makeEvent,
+  mergeClientOptions,
   type NewClientAccount,
   type NewWorkspaceInput,
   needsMailboxOwner,
@@ -63,10 +67,11 @@ import {
   type Workspace,
   type WorkspaceSettings,
 } from '@hq/core';
-import { costsSpendPolicy, listinoSpendPricer } from '@hq/costs';
+import { costsSpendPolicy, estimateCost, listinoSpendPricer } from '@hq/costs';
 import {
   type ClaudeLoginSessionRow,
   createClaudeLoginRepository,
+  createClientProfileRepository,
   createPlanRunRepository,
   createStyleRepository,
   f,
@@ -158,6 +163,7 @@ import {
 import { DEVICE_ONLINE_MS } from '../src/lib/connections-matrix.ts';
 import { draftDeleteCheck, isRunActive, runControl } from '../src/lib/elimina.ts';
 import { validateOptions } from '../src/lib/options.ts';
+import { draftSms } from '../src/lib/sms.ts';
 import { isZenoPlan, planSteps, planStepTitle, stepInstructions } from '../src/lib/zeno-plan.ts';
 import * as agencies from './agencies.ts';
 import { appUrlFromEnv } from './app-url.ts';
@@ -169,6 +175,7 @@ import {
   inviteFlow,
   listInviteViews,
   revokeInviteFlow,
+  writeClientProfile,
 } from './gestione.ts';
 import { isRpcMethod, parseRpcArgs, type RpcMethod } from './rpc-args.ts';
 import type { ServiceRuntime } from './service-runtime.ts';
@@ -1091,7 +1098,7 @@ export class BackendService {
       station,
       automations,
       optionsSchema: o.schema,
-      optionValues: (await this.store.agents.getWorkspaceOptions(ws, slug)) ?? o.values,
+      optionValues: await this.agentOptions(ws, slug, clientId),
       runs: runs.slice(0, 12),
       prompt: prompt
         ? { version: `v${prompt.version}`, updatedAt: prompt.createdAt, text: prompt.body }
@@ -1112,19 +1119,92 @@ export class BackendService {
     };
   }
 
-  async saveAgentOptions(ws: Id, slug: string, values: JsonObject): Promise<void> {
+  async saveAgentOptions(ws: Id, slug: string, values: JsonObject, clientId?: Id | null): Promise<void> {
     const c = await this.ctx(ws);
     if (c.role === 'viewer')
       throw new DataError('forbidden', 'Il ruolo Viewer non può modificare le opzioni.');
     // solo agenti del catalogo (le opzioni stanno in `agent_options`, per workspace)
     if (!catalogOf(slug)) throw new DataError('not_found', 'Agente non trovato.');
-    await this.store.agents.setWorkspaceOptions(ws, slug, pruneOptions(optionsFor(slug).schema, values));
+    const pruned = pruneOptions(optionsFor(slug).schema, values);
+    if (!clientId) await this.store.agents.setWorkspaceOptions(ws, slug, pruned);
+    else {
+      await this.clientOf(ws, clientId);
+      if (!this.assigned(c, clientId) && c.role !== 'capo')
+        throw new DataError('forbidden', 'Le opzioni di un cliente le cambia chi lavora su quel cliente.');
+      await this.profiles().setAgentOptions(
+        ws,
+        clientId,
+        slug,
+        clientOptionsToSave(await this.workspaceOptions(ws, slug), pruned),
+      );
+    }
     this.emit(ws, 'agents');
+  }
+
+  private profiles() {
+    return createClientProfileRepository(this.gw);
+  }
+
+  private async workspaceOptions(ws: Id, slug: string): Promise<JsonObject> {
+    return (await this.store.agents.getWorkspaceOptions(ws, slug)) ?? optionsFor(slug).values;
+  }
+
+  /** Le opzioni con cui l'agente lavora: quelle dell'agenzia, con quelle proprie del cliente sopra (decisione 533). */
+  private async agentOptions(ws: Id, slug: string, clientId: Id | null): Promise<JsonObject> {
+    const base = await this.workspaceOptions(ws, slug);
+    if (!clientId) return base;
+    return mergeClientOptions(base, await this.profiles().agentOptions(clientId, slug));
+  }
+
+  private async clientOf(ws: Id, clientId: Id): Promise<Client> {
+    const client = await this.store.clients.get(clientId);
+    if (!client || client.workspaceId !== ws) throw new DataError('not_found', 'Cliente non trovato.');
+    return client;
+  }
+
+  // ------------------------------------------------------------ Profilo del cliente (decisione 532)
+  async getClientProfile(ws: Id, clientId: Id): Promise<ClientProfileView> {
+    const c = await this.ctx(ws);
+    const client = await this.clientOf(ws, clientId);
+    return {
+      clientId,
+      brandVoice: client.brandVoice,
+      services: client.services,
+      priceList: client.priceList,
+      competitors: client.competitors,
+      offers: await this.profiles().offers(clientId),
+      canEdit: c.role === 'capo' || (c.role === 'manager' && this.assigned(c, clientId)),
+    };
+  }
+
+  async updateClientProfile(ws: Id, clientId: Id, patch: ClientProfilePatch): Promise<ClientProfileView> {
+    const c = await this.ctx(ws);
+    const client = await this.clientOf(ws, clientId);
+    if (!(c.role === 'capo' || (c.role === 'manager' && this.assigned(c, clientId))))
+      throw new DataError('forbidden', 'Il profilo lo cambia il Capo o il Manager del cliente.');
+    const changed = await writeClientProfile({ store: this.store, gw: this.gw }, clientId, patch);
+    if (changed.length > 0) {
+      await this.log(
+        ws,
+        clientId,
+        'client.profile_updated',
+        `${await this.myName(ws)} ha aggiornato il profilo di ${client.name}: ${changed.join(', ')}`,
+        { type: 'client', id: clientId },
+      );
+      this.emit(ws, 'clients', 'activity');
+    }
+    return this.getClientProfile(ws, clientId);
   }
 
   async launchAgent(
     ws: Id,
-    input: { agentSlug: string; clientId: Id | null; automationId?: string; instructions?: string },
+    input: {
+      agentSlug: string;
+      clientId: Id | null;
+      automationId?: string;
+      instructions?: string;
+      month?: string;
+    },
   ): Promise<AgentLaunchResult> {
     const c = await this.ctx(ws);
     const me = this.me();
@@ -1142,7 +1222,7 @@ export class BackendService {
     const blockers = this.launchBlockers(c, entry, input.clientId, toggleOn, needs);
     if (blockers.length) throw new DataError('blocked', blockers[0] as string);
     const opt = optionsFor(entry.slug);
-    const saved = (await this.store.agents.getWorkspaceOptions(ws, entry.slug)) ?? opt.values;
+    const saved = await this.agentOptions(ws, entry.slug, input.clientId);
     const errs = Object.values(validateOptions(opt.schema, saved));
     if (errs.length) throw new DataError('invalid', `Opzioni non valide: ${errs[0]}`);
 
@@ -1161,7 +1241,7 @@ export class BackendService {
         agentSlug: entry.slug,
         clientId: input.clientId,
         automationId: automationId ?? null,
-        options: saved,
+        options: input.month ? { ...saved, mese: input.month } : saved,
         ...(input.instructions?.trim() ? { instructions: input.instructions.trim() } : {}),
         targetDeviceId: device?.id ?? null,
       },
@@ -1232,7 +1312,33 @@ export class BackendService {
       });
       spend = { ...extra.spend, mode: dec.mode, reasons: dec.reasons };
     }
+    // SMS (decisione 534): chi approva vede segmenti e stima, e il suo ok vale come conferma della spesa
+    const sms = draftSms(d);
+    let messageCost: DraftView['messageCost'] = null;
+    if (sms) {
+      const est = estimateCost({ service: 'ghl', model: 'sms', kind: 'message', count: sms.segments });
+      messageCost = { segments: sms.segments, eur: est.costEur, unverified: est.needsVerification };
+      if (extra.spend) {
+        const dec = costsSpendPolicy.decide({
+          kind: 'message',
+          estimatedEur: est.costEur,
+          unverified: est.needsVerification,
+          workspaceCapEur: extra.spend.capEur,
+          spentThisMonthEur: extra.spend.spentMonthEur,
+        });
+        const price = est.costEur == null ? 'prezzo non a listino' : `stima ${est.costEur} € (da verificare)`;
+        spend = {
+          ...extra.spend,
+          mode: dec.mode,
+          reasons: [
+            `Invio di SMS: ${sms.segments} ${sms.segments === 1 ? 'segmento' : 'segmenti'}, ${price}.`,
+            ...dec.reasons,
+          ],
+        };
+      }
+    }
     return {
+      messageCost,
       draft: d,
       agent,
       client: extra.clients.find((x) => x.id === d.clientId) ?? null,
@@ -1296,6 +1402,18 @@ export class BackendService {
     if (d0.status !== 'pending') throw new DataError('conflict', 'Questa bozza è già stata decisa.');
     if (v.lockedByOther) throw new DataError('conflict', `${v.lockedByName} sta modificando questa bozza.`);
     if (decision.action === 'edit') this.assertMcpConsistent(decision.payload);
+    // SMS che partirà davvero: senza la conferma del Capo la run verrebbe rifiutata, quindi si chiede prima
+    let confirmSpend = false;
+    if (decision.action !== 'reject' && !this.rt.simulated && v.executionMode === 'mcp' && v.messageCost) {
+      confirmSpend = decision.confirmCost === true && c.role === 'capo';
+      if (!confirmSpend && v.spend?.mode === 'confirm')
+        throw new DataError(
+          c.role === 'capo' ? 'conflict' : 'forbidden',
+          c.role === 'capo'
+            ? `Questa bozza invia SMS a pagamento (${v.spend.reasons[0]}) Approvala dall’app, dove confermi il costo.`
+            : 'Questa bozza invia SMS a pagamento: la approva il Capo, che conferma il costo.',
+        );
+    }
     if (decision.action === 'reject' && !decision.reason.trim())
       throw new DataError('invalid', 'Il rifiuto richiede un motivo: serve ad Alfred per imparare.');
 
@@ -1383,7 +1501,7 @@ export class BackendService {
       !this.rt.simulated &&
       (v.executionMode === 'mcp' || v.executionMode === 'browser')
     )
-      await this.enqueueExecution(ws, d, v.executionMode);
+      await this.enqueueExecution(ws, d, v.executionMode, confirmSpend);
     // Azione simulata: parte una sola volta (presa in carico atomica nel DataStore, chiave = id della bozza).
     else if (d.status !== 'rejected' && this.rt.hasHandler(d.agentSlug, d.actionId)) {
       try {
@@ -1404,11 +1522,25 @@ export class BackendService {
   }
 
   /** Mette in coda la run che esegue la bozza approvata (RPC `enqueue_draft_execution`); un errore va nel feed. */
-  private async enqueueExecution(ws: Id, d: Draft, mode: 'mcp' | 'browser'): Promise<void> {
+  private async enqueueExecution(
+    ws: Id,
+    d: Draft,
+    mode: 'mcp' | 'browser',
+    confirmSpend = false,
+  ): Promise<void> {
     const action = this.rt.manifests.get(d.agentSlug)?.manifest.actions.find((a) => a.id === d.actionId);
     try {
       if (!this.store.drafts.enqueueExecution) throw new Error('esecuzione non disponibile su questo server');
-      await this.store.drafts.enqueueExecution(d.id, executionCapabilities(action, mode));
+      const caps = executionCapabilities(action, mode);
+      // la conferma di spesa non sta nei contratti del repository: si chiama la RPC direttamente
+      if (confirmSpend)
+        await this.gw.rpc(
+          'enqueue_draft_execution',
+          { p_draft_id: d.id, p_capabilities: caps, p_confirm_spend: true },
+          'scalar',
+          { casts: { p_draft_id: 'uuid', p_capabilities: 'text[]', p_confirm_spend: 'boolean' } },
+        );
+      else await this.store.drafts.enqueueExecution(d.id, caps);
       await this.log(
         ws,
         d.clientId,
@@ -1498,13 +1630,17 @@ export class BackendService {
   }
 
   private planView(c: Ctx, p: PlanRun): PlanRunView {
+    // l'ultimo passo che ha fermato il piano: i passi vanno in ordine, quindi è quello più avanti
+    const stop = p.steps.findLast((s) => s.status === 'needs_input' || s.status === 'failed');
     const status: PlanRunView['status'] =
       p.status === 'succeeded'
         ? 'done'
         : p.status === 'awaiting_approval'
           ? 'awaiting_approval'
           : p.status === 'failed'
-            ? 'failed'
+            ? stop?.status === 'needs_input'
+              ? 'needs_input'
+              : 'failed'
             : p.status === 'cancelled'
               ? 'stopped'
               : 'running';
@@ -1525,12 +1661,15 @@ export class BackendService {
         title: s.title,
         state: s.status,
         reason: s.reason,
+        question: s.question,
         launchable: s.launchable,
         liveId: s.runId ?? (s.jobId ? queuedRunId(s.jobId) : null),
         drafts: s.drafts,
       })),
       canStop: status === 'running' && operates,
-      canResume: (status === 'failed' || status === 'stopped') && this.canResumePlan(c, p.clientId),
+      canResume:
+        (status === 'failed' || status === 'stopped' || status === 'needs_input') &&
+        this.canResumePlan(c, p.clientId),
     };
   }
 
@@ -1587,7 +1726,7 @@ export class BackendService {
         continue;
       }
       const opt = optionsFor(entry.slug);
-      const saved = (await this.store.agents.getWorkspaceOptions(ws, entry.slug)) ?? opt.values;
+      const saved = await this.agentOptions(ws, entry.slug, d.clientId);
       const errs = Object.values(validateOptions(opt.schema, saved));
       if (errs.length) {
         out.push({ ...base, reason: `Opzioni non valide: ${errs[0]}` });
@@ -1607,7 +1746,12 @@ export class BackendService {
   }
 
   /** Avvia (o riprende da `fromPosition`) il piano approvato, come la persona: i passi li mette in coda il DB. */
-  private async startPlanNow(ws: Id, draftId: Id, fromPosition: number): Promise<PlanRunView> {
+  private async startPlanNow(
+    ws: Id,
+    draftId: Id,
+    fromPosition: number,
+    answer?: string | null,
+  ): Promise<PlanRunView> {
     const c = await this.ctx(ws);
     const d = await this.store.drafts.get(draftId);
     if (!d || d.workspaceId !== ws || !isZenoPlan(d)) throw new DataError('not_found', 'Piano non trovato.');
@@ -1631,6 +1775,8 @@ export class BackendService {
           ahead.find((s) => s.reason)?.reason ?? 'controlla il piano'
         }`,
       );
+    const first = steps[fromPosition];
+    if (first && answer?.trim()) first.answer = answer.trim();
     const device = await this.myDevice(ws);
     await this.plans().start(draftId, steps, device?.id ?? null, existing ? fromPosition : 0);
     this.emit(ws, 'drafts', 'runs', 'agents', 'activity', 'chat');
@@ -1668,7 +1814,7 @@ export class BackendService {
     });
   }
 
-  resumePlan(ws: Id, draftId: Id, n: number): Promise<PlanRunView> {
+  resumePlan(ws: Id, draftId: Id, n: number, answer?: string | null): Promise<PlanRunView> {
     return this.rt.serial(`plan:${draftId}`, async () => {
       const p = await this.plans().get(draftId);
       if (!p || p.workspaceId !== ws) throw new DataError('not_found', 'Piano non trovato.');
@@ -1679,7 +1825,7 @@ export class BackendService {
         );
       const step = p.steps.find((s) => s.n === n);
       if (!step) throw new DataError('invalid', `Il piano non ha un passo ${n}.`);
-      return this.startPlanNow(ws, draftId, step.position);
+      return this.startPlanNow(ws, draftId, step.position, answer);
     });
   }
 

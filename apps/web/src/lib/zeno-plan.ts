@@ -93,6 +93,7 @@ export const STEP_STATE_LABEL: Record<PlanStepState, string> = {
   done: 'Fatto',
   awaiting_approval: 'Bozza da approvare',
   skipped: 'Saltato',
+  needs_input: 'Aspetta una risposta',
   failed: 'Non riuscito',
   stopped: 'Fermato',
 };
@@ -109,6 +110,8 @@ export function planStatusLine(run: Pick<PlanRunView, 'status' | 'error' | 'step
       return `Piano finito: ${pending === 1 ? '1 bozza aspetta' : `${pending} bozze aspettano`} la tua approvazione.`;
     case 'done':
       return 'Piano finito: niente da approvare.';
+    case 'needs_input':
+      return run.error ?? 'Il piano aspetta una risposta.';
     case 'failed':
       return run.error ?? 'Il piano si è fermato per un errore.';
     case 'stopped':

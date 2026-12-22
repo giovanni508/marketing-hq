@@ -17,6 +17,9 @@ import {
   type ClientImport,
   type ClientImportItem,
   type ClientImportSource,
+  type ClientOffer,
+  ClientProfilePatch,
+  type ClientProfileView,
   type ClientSector,
   type ConnectorStatus,
   type CostEntry,
@@ -24,6 +27,7 @@ import {
   chatChannelClientId,
   chatChannelKey,
   chatReplyKey,
+  clientOptionsToSave,
   DEFAULT_ENABLED_AGENTS,
   DEFAULT_FOLDER_TEMPLATE,
   DEFAULT_TAXONOMY,
@@ -60,6 +64,7 @@ import {
   type MemberRole,
   type MemoryEntry,
   maskDriveClientId,
+  mergeClientOptions,
   NewClientAccount,
   NewClientInput,
   type NewWorkspaceInput,
@@ -442,6 +447,9 @@ interface WsState {
   /** Client OAuth Google dell'agenzia per Drive (il secret resta qui: non esce mai dalla fixture). */
   driveClient: { clientId: string; clientSecret: string; updatedAt: string } | null;
   optionValues: Map<string, JsonObject>;
+  /** Opzioni proprie di un cliente (chiave `cliente:agente`) e sue offerte (decisioni 532-533). */
+  clientOptions: Map<string, JsonObject>;
+  offers: Map<Id, ClientOffer[]>;
   runtime: Map<string, Runtime>;
   sims: RunSim[];
   plans: Map<Id, FixturePlan>;
@@ -726,6 +734,8 @@ function buildSalesProcess(): WsState {
     ],
     driveClient: null,
     optionValues: new Map(),
+    clientOptions: new Map(),
+    offers: new Map(),
     runtime,
     sims: [],
     plans: new Map(),
@@ -761,6 +771,8 @@ function buildGiovanni(): WsState {
     invites: [],
     driveClient: null,
     optionValues: new Map(),
+    clientOptions: new Map(),
+    offers: new Map(),
     runtime: new Map(),
     sims: [],
     plans: new Map(),
@@ -1222,6 +1234,7 @@ export class FixtureDataSource implements DataSource {
         title: s.title,
         state: s.state,
         reason: s.reason,
+        question: null,
         launchable: s.launchable,
         liveId: s.runId,
         drafts: s.runId
@@ -1384,7 +1397,7 @@ export class FixtureDataSource implements DataSource {
       chainRunId: plan.id,
       jobId: uuid(),
       status: 'running',
-      input: ws.optionValues.get(entry.slug) ?? optionsFor(entry.slug).values,
+      input: this.agentOptions(ws, entry.slug, plan.clientId),
       launchedBy: plan.startedBy,
       deviceId: F.DEVICE_IDS.pcUfficio,
       promptVersionId: null,
@@ -2422,6 +2435,11 @@ export class FixtureDataSource implements DataSource {
         });
     for (const userId of assignees)
       ws.assignments.push({ workspaceId: wsId, clientId: client.id, userId, createdAt: nowIso });
+    if (input.profile) {
+      const { offers, ...fields } = ClientProfilePatch.parse(input.profile);
+      Object.assign(client, fields);
+      if (offers) ws.offers.set(client.id, offers);
+    }
     if (driveLink)
       ws.driveFolders.push({
         id: uuid(),
@@ -2688,7 +2706,7 @@ export class FixtureDataSource implements DataSource {
       station: this.stationOf(ws, entry),
       automations,
       optionsSchema: o.schema,
-      optionValues: ws.optionValues.get(slug) ?? o.values,
+      optionValues: this.agentOptions(ws, slug, clientId),
       runs: runs.slice(0, 12),
       prompt: {
         version: '1.0.0',
@@ -2709,17 +2727,84 @@ export class FixtureDataSource implements DataSource {
     };
   }
 
-  async saveAgentOptions(wsId: Id, slug: string, values: JsonObject): Promise<void> {
+  private agentOptions(ws: WsState, slug: string, clientId: Id | null): JsonObject {
+    const base = ws.optionValues.get(slug) ?? optionsFor(slug).values;
+    return clientId ? mergeClientOptions(base, ws.clientOptions.get(`${clientId}:${slug}`)) : base;
+  }
+
+  private canEditClient(ws: WsState, clientId: Id): boolean {
+    const role = this.roleIn(ws);
+    return role === 'capo' || (role === 'manager' && this.assigned(ws, clientId));
+  }
+
+  async getClientProfile(wsId: Id, clientId: Id): Promise<ClientProfileView> {
+    await sleep(120);
+    const ws = this.ws(wsId);
+    const c = ws.clients.find((x) => x.id === clientId);
+    if (!c) throw new DataError('not_found', 'Cliente non trovato.');
+    return {
+      clientId,
+      brandVoice: c.brandVoice,
+      services: c.services,
+      priceList: c.priceList,
+      competitors: c.competitors,
+      offers: ws.offers.get(clientId) ?? [],
+      canEdit: this.canEditClient(ws, clientId),
+    };
+  }
+
+  async updateClientProfile(wsId: Id, clientId: Id, patch: ClientProfilePatch): Promise<ClientProfileView> {
+    await sleep(250);
+    const ws = this.ws(wsId);
+    const c = ws.clients.find((x) => x.id === clientId);
+    if (!c) throw new DataError('not_found', 'Cliente non trovato.');
+    if (!this.canEditClient(ws, clientId))
+      throw new DataError('forbidden', 'Il profilo lo cambia il Capo o il Manager del cliente.');
+    const parsed = ClientProfilePatch.safeParse(patch);
+    if (!parsed.success)
+      throw new DataError('invalid', parsed.error.issues[0]?.message ?? 'Profilo non valido.');
+    const { offers, ...fields } = parsed.data;
+    if (fields.brandVoice === '') fields.brandVoice = null;
+    Object.assign(c, fields, { updatedAt: this.now().toISOString() });
+    if (offers) ws.offers.set(clientId, offers);
+    this.pushActivity(ws, {
+      clientId,
+      actor: this.personActor(),
+      type: 'client.profile_updated',
+      summary: `${this.me().displayName} ha aggiornato il profilo di ${c.name}`,
+      subject: { type: 'client', id: clientId },
+    });
+    this.emit(wsId, 'clients', 'activity');
+    return this.getClientProfile(wsId, clientId);
+  }
+
+  async saveAgentOptions(wsId: Id, slug: string, values: JsonObject, clientId?: Id | null): Promise<void> {
     await sleep(250);
     const ws = this.ws(wsId);
     if (this.roleIn(ws) === 'viewer')
       throw new DataError('forbidden', 'Il ruolo Viewer non può modificare le opzioni.');
-    ws.optionValues.set(slug, pruneOptions(optionsFor(slug).schema, values));
+    const pruned = pruneOptions(optionsFor(slug).schema, values);
+    if (!clientId) {
+      ws.optionValues.set(slug, pruned);
+      return;
+    }
+    if (this.roleIn(ws) !== 'capo' && !this.assigned(ws, clientId))
+      throw new DataError('forbidden', 'Le opzioni di un cliente le cambia chi lavora su quel cliente.');
+    ws.clientOptions.set(
+      `${clientId}:${slug}`,
+      clientOptionsToSave(ws.optionValues.get(slug) ?? optionsFor(slug).values, pruned),
+    );
   }
 
   async launchAgent(
     wsId: Id,
-    input: { agentSlug: string; clientId: Id | null; automationId?: string; instructions?: string },
+    input: {
+      agentSlug: string;
+      clientId: Id | null;
+      automationId?: string;
+      instructions?: string;
+      month?: string;
+    },
   ): Promise<AgentLaunchResult> {
     await sleep(300);
     const ws = this.ws(wsId);
@@ -2728,7 +2813,8 @@ export class FixtureDataSource implements DataSource {
     const blockers = this.launchBlockers(ws, entry, input.clientId);
     if (blockers.length) throw new DataError('blocked', blockers[0] as string);
     const opt = optionsFor(entry.slug);
-    const errs = Object.values(validateOptions(opt.schema, ws.optionValues.get(entry.slug) ?? opt.values));
+    const saved = this.agentOptions(ws, entry.slug, input.clientId);
+    const errs = Object.values(validateOptions(opt.schema, saved));
     if (errs.length) throw new DataError('invalid', `Opzioni non valide: ${errs[0]}`);
     const n = this.now().toISOString();
     const jobId = uuid();
@@ -2742,7 +2828,7 @@ export class FixtureDataSource implements DataSource {
       chainRunId: null,
       jobId: jobId,
       status: 'running',
-      input: ws.optionValues.get(entry.slug) ?? optionsFor(entry.slug).values,
+      input: input.month ? { ...saved, mese: input.month } : saved,
       launchedBy: this.me().userId,
       deviceId: F.DEVICE_IDS.pcUfficio,
       promptVersionId: null,
