@@ -7,7 +7,6 @@ import {
   Coins,
   DeviceMobile,
   Flask,
-  Hammer,
   type Icon,
   LinkSimple,
   Mountains,
@@ -57,11 +56,11 @@ export const NAV: NavItem[] = [
     primary: true,
   },
   {
-    href: '/officina',
-    label: 'Officina',
-    icon: Hammer,
+    href: '/live',
+    label: 'Live',
+    icon: Broadcast,
     group: 'ogni-giorno',
-    hint: 'Cosa stanno costruendo adesso',
+    hint: 'Lavori in corso e già finiti',
     primary: true,
   },
   {
@@ -96,7 +95,6 @@ export const NAV: NavItem[] = [
     hint: 'Tutti i canali a tutto schermo',
     primary: true,
   },
-  { href: '/live', label: 'Live', icon: Broadcast, group: 'lavoro', hint: 'Lavori in corso e già finiti' },
   { href: '/costi', label: 'Costi', icon: Coins, group: 'lavoro', hint: 'Quanto consumano gli agenti' },
   {
     href: '/memoria',

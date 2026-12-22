@@ -8,7 +8,6 @@ import type { Id } from '@/data/types';
  */
 const READS: Record<string, (ds: DataSource, ws: Id, client: Id | null) => void> = {
   '/caverna': (ds, ws, c) => warm(ds, (d) => d.getCave(ws, c)),
-  '/officina': (ds, ws) => warm(ds, (d) => d.listRuns(ws)),
   '/approvazioni': (ds, ws) => warm(ds, (d) => d.listDrafts(ws)),
   '/clienti': (ds, ws) => warm(ds, (d) => d.listClients(ws)),
   '/chat': (ds, ws) => warm(ds, (d) => d.listChatChannels(ws)),
