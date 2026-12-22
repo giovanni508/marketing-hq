@@ -21,11 +21,39 @@ const OFFER = { title: 'Prova e primo mese', details: null, price: '69 €', end
 
 describe('offerte del cliente', () => {
   it('il Capo le scrive e tutti i membri le leggono; Operatore e Viewer non le cambiano', async () => {
-    await repo(U.giovanni).setOffers(PILOT_CLIENT_ID, [OFFER]);
+    await repo(U.giovanni).save(PILOT_CLIENT_ID, { offers: [OFFER] });
     expect(await repo(U.operatore).offers(PILOT_CLIENT_ID)).toEqual([OFFER]);
     for (const uid of [U.operatore, U.ospite])
-      expect(await errorOf(repo(uid).setOffers(PILOT_CLIENT_ID, []))).toBeTruthy();
+      expect(await errorOf(repo(uid).save(PILOT_CLIENT_ID, { offers: [] }))).toBeTruthy();
     expect(await repo(U.giovanni).offers(PILOT_CLIENT_ID)).toHaveLength(1);
+  });
+
+  it('il profilo si scrive in una volta sola: se una voce non passa, non cambia nemmeno il resto', async () => {
+    await repo(U.giovanni).save(PILOT_CLIENT_ID, {
+      brandVoice: 'Voce vecchia',
+      services: ['Yoga', 'Pilates'],
+      priceList: { mensile: '79 €' },
+      competitors: [{ name: 'Rivale', website: 'https://rivale.example' }],
+      offers: [OFFER],
+    });
+    const before = await w.capo.clients.get(PILOT_CLIENT_ID);
+    expect(before).toMatchObject({
+      brandVoice: 'Voce vecchia',
+      services: ['Yoga', 'Pilates'],
+      priceList: { mensile: '79 €' },
+      competitors: [{ name: 'Rivale', website: 'https://rivale.example' }],
+    });
+    const huge = Array.from({ length: 60 }, () => ({ ...OFFER, details: 'x'.repeat(900) }));
+    expect(
+      await errorOf(repo(U.giovanni).save(PILOT_CLIENT_ID, { brandVoice: 'Voce nuova', offers: huge })),
+    ).toBeTruthy();
+    expect((await w.capo.clients.get(PILOT_CLIENT_ID))?.brandVoice).toBe('Voce vecchia');
+    expect(await repo(U.giovanni).offers(PILOT_CLIENT_ID)).toEqual([OFFER]);
+    // chi non può scrivere lo sa: le RLS non toccano righe e non danno errore da sole
+    const denied = await repo(U.operatore)
+      .save(PILOT_CLIENT_ID, { brandVoice: 'Mia' })
+      .catch((e) => e);
+    expect(denied).toMatchObject({ name: 'HqStoreError', code: '42501' });
   });
 });
 

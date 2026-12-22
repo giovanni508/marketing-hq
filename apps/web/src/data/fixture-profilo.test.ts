@@ -31,4 +31,16 @@ describe('profilo e opzioni per cliente nella demo', () => {
     );
     expect((await capo.getAgentDetail(SP, 'clark-kent', null)).optionValues.firma).not.toBe('Del cliente');
   }, 20_000);
+
+  it('un profilo sbagliato si dice prima di creare il cliente, in italiano', async () => {
+    const capo = await as('giovanni@example.com');
+    const before = (await capo.listClients(SP)).length;
+    await expect(
+      capo.createClient(SP, { name: 'Nuovo Demo', profile: { offers: [{ title: ' ' }] } }),
+    ).rejects.toMatchObject({ code: 'invalid', message: 'ogni offerta ha bisogno di un titolo' });
+    expect(await capo.listClients(SP)).toHaveLength(before);
+    const r = await capo.createClient(SP, { name: 'Nuovo Demo', profile: { brandVoice: '' } });
+    expect(r.profile).toBe('saved');
+    expect((await capo.getClientProfile(SP, r.client.id)).brandVoice).toBeNull();
+  }, 20_000);
 });

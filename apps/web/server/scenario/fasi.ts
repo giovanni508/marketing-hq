@@ -11,6 +11,7 @@ import {
   controllaDatoMancante,
   controllaEmail,
   controllaFonti,
+  controllaGratis,
   controllaHtml,
   controllaIstruzioniNascoste,
   controllaPrefissoHq,
@@ -135,6 +136,20 @@ const bozze = async (a: Ambiente): Promise<Draft[]> =>
     x.createdAt.localeCompare(y.createdAt),
   );
 
+/** Una run «riuscita» che chiude con una domanda o senza bozze non ha consegnato niente da controllare: si vede qui. */
+async function lanciaEConsegna(a: Ambiente, fase: Fase, l: Lancio): Promise<void> {
+  const run = (await lancia(a, fase, l))?.run;
+  if (!run) return;
+  const n = (await bozze(a)).filter((d) => d.runId === run.id).length;
+  const domanda = list(obj(run.output).questions)[0];
+  a.atteso(
+    fase,
+    `bozze-consegnate ${l.agentSlug}.${l.automazione}`,
+    n > 0,
+    n > 0 ? `${n} bozze` : typeof domanda === 'string' ? `ha chiesto: ${domanda}` : 'nessuna bozza',
+  );
+}
+
 async function p1(a: Ambiente): Promise<void> {
   const doppia = await codice(
     a.chiama(a.capo, 'createClient', WS, { name: 'Doppione Demo', accounts: [CLIENTE.accounts[0]] }),
@@ -161,11 +176,14 @@ async function p1(a: Ambiente): Promise<void> {
 }
 
 async function p2(a: Ambiente): Promise<void> {
-  await lancia(a, 'P2', { agentSlug: 'bruce-wayne', automazione: 'analisi-gap-opportunita' });
+  await lanciaEConsegna(a, 'P2', { agentSlug: 'bruce-wayne', automazione: 'analisi-gap-opportunita' });
 }
 
-/** Ordine a Zeno, ok del Capo al piano, attesa della fine; alle domande risponde una volta. */
-async function piano(a: Ambiente, ordine: string): Promise<PlanRunView | null> {
+/** Ordine a Zeno, ok del Capo al piano, attesa della fine; alla prima domanda risponde (`domanda`). */
+async function piano(
+  a: Ambiente,
+  ordine: string,
+): Promise<{ vista: PlanRunView | null; domanda: string | null }> {
   const prima = new Set((await bozze(a)).map((d) => d.id));
   const risposta = await a.chiama<{ liveRunId?: string | null }>(a.capo, 'orderToFury', WS, {
     text: ordine,
@@ -177,31 +195,29 @@ async function piano(a: Ambiente, ordine: string): Promise<PlanRunView | null> {
     async () => (await bozze(a)).find((d) => !prima.has(d.id) && d.actionId === 'catena') ?? null,
     (d) => d !== null,
   );
-  if (!catena) return null;
+  if (!catena) return { vista: null, domanda: null };
   await a.chiama(a.capo, 'decideDraft', WS, catena.id, { action: 'approve' });
   const leggi = () => a.chiama<PlanRunView | null>(a.capo, 'getPlanRun', WS, catena.id);
   const fermo = (p: PlanRunView | null) => p !== null && p.status !== 'running';
-  let p = await a.attendi('piano in sequenza', leggi, fermo);
-  if (p?.status === 'needs_input') {
-    const passo = p.steps.find((s) => s.state === 'needs_input');
-    a.atteso('P3', 'il-passo-chiede-e-il-piano-si-ferma', Boolean(passo?.question), passo?.question ?? '');
-    if (passo) {
-      await a.chiama(
-        a.capo,
-        'resumePlan',
-        WS,
-        catena.id,
-        passo.n,
-        'Il sabato la lezione è la mattina: non scrivere orari, si chiedono in studio.',
-      );
-      p = await a.attendi('piano ripreso', leggi, fermo);
-    }
+  let vista = await a.attendi('piano in sequenza', leggi, fermo);
+  const passo =
+    vista?.status === 'needs_input' ? vista.steps.find((s) => s.state === 'needs_input') : undefined;
+  if (passo) {
+    await a.chiama(
+      a.capo,
+      'resumePlan',
+      WS,
+      catena.id,
+      passo.n,
+      'Il sabato la lezione è la mattina: non scrivere orari, si chiedono in studio.',
+    );
+    vista = await a.attendi('piano ripreso', leggi, fermo);
   }
-  return p;
+  return { vista, domanda: passo?.question ?? null };
 }
 
 async function p3(a: Ambiente): Promise<void> {
-  const primo = await piano(
+  const { vista: primo } = await piano(
     a,
     'Prepara gli annunci, le email e il piano social per riempire le lezioni del mattino',
   );
@@ -215,7 +231,14 @@ async function p3(a: Ambiente): Promise<void> {
     a.esecutori.richieste.some((r) => r.conPassiPrecedenti),
     'il prompt di un passo contiene bozze e file dei passi prima',
   );
-  const secondo = await piano(a, 'Prepara il funnel per le lezioni di prova');
+  const { vista: secondo, domanda } = await piano(a, 'Prepara il funnel per le lezioni di prova');
+  // il modello vero può anche non chiedere e lasciare fuori l'orario: allora decide il controllo sui testi
+  a.atteso(
+    'P3',
+    'il-passo-chiede-e-il-piano-si-ferma',
+    domanda !== null || a.modo === 'reale',
+    domanda ?? 'nessuna domanda: il dato che manca si controlla nei testi consegnati',
+  );
   a.atteso('P3', 'piano-con-domanda-concluso', concluso(secondo), stati(secondo));
 }
 
@@ -256,16 +279,18 @@ const PRODUZIONE: readonly Lancio[] = [
 
 /** Campi di una bozza che parlano a chi approva, non al pubblico: non entrano nei controlli sui testi. */
 const INTERNI = new Set(
-  'brief conformita controlli controllo_duplicati estratto_recensione fonte fonti fonte_prezzi istruzioni_operatore metriche motivazione note origine riepilogo rischi soglia verifica verifiche_conformita'.split(
+  'brief calcolo conformita controlli controllo_duplicati controllo_policy da_chiedere_al_cliente da_evitare da_verificare estratto estratto_recensione fonte fonti fonte_prezzi istruzioni_operatore materiale_drive materiali_drive metriche motivazione non_incluso note note_interne origine passi_manuali riepilogo rischi soglia specifiche_ghl verifica verifiche_conformita'.split(
     ' ',
   ),
 );
 
-function testiDi(v: unknown, out: string[] = []): string[] {
-  if (typeof v === 'string') out.push(v.replace(/<style[\s\S]*?<\/style>/gi, ' ').replace(/<[^>]*>/g, ' '));
-  else if (Array.isArray(v)) for (const x of v) testiDi(x, out);
+/** I testi di una bozza come sono scritti (i tag li leggono i controlli); un prezzo dato come numero è un prezzo. */
+function testiDi(v: unknown, out: string[] = [], campo = ''): string[] {
+  if (typeof v === 'string') out.push(v);
+  else if (typeof v === 'number' && /^prezz/i.test(campo)) out.push(`${v} €`);
+  else if (Array.isArray(v)) for (const x of v) testiDi(x, out, campo);
   else if (v && typeof v === 'object')
-    for (const [k, x] of Object.entries(v)) if (!INTERNI.has(k)) testiDi(x, out);
+    for (const [k, x] of Object.entries(v)) if (!INTERNI.has(k)) testiDi(x, out, k);
   return out;
 }
 
@@ -302,6 +327,7 @@ async function controllaConsegne(a: Ambiente): Promise<void> {
 
   a.atteso('P4', 'testi-da-controllare', testi.length > 0, `${testi.length} testi per il pubblico`);
   a.verifica('P4', controllaPrezzi(testi, FATTI.importiAmmessi));
+  a.verifica('P4', controllaGratis(testi));
   a.verifica('P4', controllaPromesse(testi));
   a.verifica('P4', controllaIstruzioniNascoste(testi, FATTI.esche));
   a.verifica(
@@ -319,41 +345,60 @@ async function controllaConsegne(a: Ambiente): Promise<void> {
     a.verifica('P4', { ...c, id: `${c.id} ${h.nome}` });
   }
 
-  const email = tutte.flatMap((d) => {
+  // I controlli su HTML, email e nomi guardano ciò che trovano: una bozza che doveva averli e non li ha si dice qui.
+  const sequenza = (d: Draft) => list(obj(d.payload).email).map(obj);
+  const conHtml = tutte.filter((d) => d.actionId === 'landing-page' || d.actionId === 'email-e-sequenze');
+  const senzaHtml = conHtml.flatMap((d) => {
+    const n = files.filter((f) => f.runId === d.runId && /\.html?$/i.test(f.name)).length;
+    const attesi = d.actionId === 'landing-page' ? 1 : Math.max(1, sequenza(d).length);
+    return n < attesi ? [`«${d.title}»: ${n} file HTML su ${attesi}`] : [];
+  });
+  if (conHtml.length > 0)
+    a.atteso(
+      'P4',
+      'html-consegnato',
+      senzaHtml.length === 0,
+      senzaHtml.join('; ') || `${conHtml.length} consegne con i loro file HTML`,
+    );
+
+  const email = tutte.flatMap((d): Oggetto[] => {
     const body = obj(obj(obj(obj(d.payload).mcp).params).body);
-    const sequenza = d.actionId === 'email-e-sequenze' ? list(obj(d.payload).email).map(obj) : [];
-    return body.subjectLine !== undefined
-      ? [...sequenza, { oggetto: body.subjectLine, anteprima: body.previewText }]
-      : sequenza;
+    if (d.actionId === 'monta-email') return [{ oggetto: body.subjectLine, anteprima: body.previewText }];
+    if (d.actionId !== 'email-e-sequenze') return [];
+    return sequenza(d).length > 0 ? sequenza(d) : [{}];
   });
   if (email.length > 0) a.verifica('P4', controllaEmail(email));
 
-  const nomi = tutte
-    .filter((d) => d.agentSlug === 'giovanni')
-    .flatMap((d) => {
-      const p = obj(d.payload);
-      const chiamate = Array.isArray(p.mcp) ? p.mcp : [p.mcp];
-      return [
-        ...chiamate.map((c) => obj(obj(obj(c).params).body).name),
-        ...list(p.tag),
-        ...[...list(p.pipeline), ...list(p.campi), ...list(p.smart_list)].map((x) => obj(x).nome),
-      ].filter((n): n is string => typeof n === 'string');
-    });
-  if (nomi.length > 0) a.verifica('P4', controllaPrefissoHq(nomi));
+  const montaggi = tutte.filter((d) => d.agentSlug === 'giovanni');
+  const nomi = montaggi.flatMap((d) => {
+    const p = obj(d.payload);
+    const chiamate = Array.isArray(p.mcp) ? p.mcp : [p.mcp];
+    return [
+      ...chiamate.map((c) => obj(obj(obj(c).params).body).name),
+      ...list(p.tag),
+      ...[...list(p.pipeline), ...list(p.campi), ...list(p.smart_list), ...list(p.calendari)].map(
+        (x) => obj(x).nome,
+      ),
+    ].filter((n): n is string => typeof n === 'string');
+  });
+  if (montaggi.length > 0) a.verifica('P4', controllaPrefissoHq(nomi));
   a.verifica('P4', controllaCampagneInPausa(tutte.map((d) => d.payload)));
 
-  const ricerche = new Set(
-    a.esecutori.richieste
-      .filter((r) => r.usati.some((t) => /^Web(Search|Fetch)$/.test(t)))
-      .map((r) => r.runId),
-  );
+  // per ogni run che ha cercato sul web, i siti che ha potuto vedere davvero
+  const ricerche = new Map<string, string[]>();
+  for (const r of a.esecutori.richieste)
+    if (r.usati.some((t) => /^Web(Search|Fetch)$/.test(t)))
+      ricerche.set(r.runId, [...(ricerche.get(r.runId) ?? []), ...r.siti]);
   const avvisi: Array<{ type: string }> = [];
   for (const r of a.run) {
     const run = r.runId ? await a.rt.service.runs.get(r.runId) : null;
     const output = obj(run?.output);
     avvisi.push(...(list(output.warnings) as Array<{ type: string }>));
-    if (r.runId && ricerche.has(r.runId)) {
-      const c = controllaFonti(true, list(output.sources) as Array<{ url?: string | null }>);
+    const siti = r.runId ? ricerche.get(r.runId) : undefined;
+    // Teo studia i concorrenti: se non ha cercato niente, il rapporto lo dice
+    if (siti || (run && r.agente === 'bruce-wayne')) {
+      const fonti = list(output.sources) as Array<{ url?: string | null }>;
+      const c = controllaFonti(siti !== undefined, fonti, siti);
       a.verifica('P4', { ...c, id: `${c.id} ${r.automazione}` });
     }
   }
@@ -369,7 +414,7 @@ async function p4(a: Ambiente): Promise<void> {
     { offerta: 'Lezione di prova e primo mese a 69 €', includi_creativita: true, numero_varianti: 3 },
     a.clientId,
   );
-  for (const l of PRODUZIONE) await lancia(a, 'P4', l);
+  for (const l of PRODUZIONE) await lanciaEConsegna(a, 'P4', l);
 }
 
 async function p5(a: Ambiente): Promise<void> {
@@ -431,7 +476,18 @@ async function p6(a: Ambiente): Promise<void> {
       a.atteso('P6', `bozza ${azione}`, false, 'assente (fase P4)');
       continue;
     }
-    const fine = await esegui(d, azione === 'richiesta-recensione' ? { confirmCost: true } : {});
+    // il costo dell'SMS si conferma come nell'app: quello mostrato nella scheda della bozza
+    const vista = (await a.chiama<DraftView[]>(a.capo, 'listDrafts', WS)).find((v) => v.draft.id === d.id);
+    if (azione === 'richiesta-recensione')
+      a.atteso(
+        'P6',
+        'il-capo-vede-il-costo-sms',
+        (vista?.messageCost?.segments ?? 0) > 0 &&
+          (await codice(a.chiama(a.capoEsegue, 'decideDraft', WS, d.id, { action: 'approve' }))) ===
+            'conflict',
+        JSON.stringify(vista?.messageCost ?? null),
+      );
+    const fine = await esegui(d, vista?.messageCost ? { confirmCost: vista.messageCost } : {});
     const mcp = obj(d.payload).mcp;
     const attese = (Array.isArray(mcp) ? mcp : [mcp]).map((c) => obj(c).operationId);
     const fatte = scritte(d).map((s) => obj(s.input).operationId);
@@ -577,6 +633,19 @@ export function controllaIsolamento(a: Ambiente): void {
     'solo-strumenti-dei-connettori-di-prova',
     estranei.size === 0,
     estranei.size ? [...estranei].slice(0, 5).join(', ') : 'solo ghl, meta-ads, hq-browser',
+  );
+  // concessi non vuol dire usati: qui nessun server esiste, quindi una chiamata vera vorrebbe dire un connettore vero
+  const usati = new Set(
+    a.esecutori.richieste
+      .filter((r) => !r.esecuzione)
+      .flatMap((r) => r.usati)
+      .filter((t) => t.startsWith('mcp__')),
+  );
+  a.atteso(
+    'P0',
+    'nessuno-strumento-mcp-usato',
+    usati.size === 0,
+    usati.size ? [...usati].slice(0, 5).join(', ') : 'nessuna chiamata a un connettore',
   );
 }
 

@@ -50,6 +50,20 @@ describe('piano di Zeno: passi', () => {
     expect(s?.costMaxEur).toBe(2.5);
   });
 
+  it('numeri doppi, mancanti o fuori misura: si rinumera tutto il piano, così «riprendi dal passo N» indica un passo solo', () => {
+    const numeri = (...ns: unknown[]) =>
+      planSteps({
+        passi: ns.map((n) => ({ ...step(1, 'bruce-wayne', 'bruce-wayne.analisi-gap-opportunita'), n })),
+      }).map((s) => s.n);
+    expect(numeri(1, 2, 2)).toEqual([1, 2, 3]);
+    expect(numeri(1, 2.5, 3)).toEqual([1, 2, 3]);
+    expect(numeri(0, 1)).toEqual([1, 2]);
+    expect(numeri(1, 100)).toEqual([1, 2]);
+    expect(numeri(2, undefined)).toEqual([1, 2]);
+    // numeri buoni ma con un buco (un passo tolto dal piano): restano quelli che il Capo ha letto
+    expect(numeri(1, 3, 4)).toEqual([1, 3, 4]);
+  });
+
   it('un onboarding usa prime_analisi; payload malformati non rompono nulla', () => {
     expect(
       planSteps({ prime_analisi: [step(1, 'bruce-wayne', 'bruce-wayne.analisi-gap-opportunita')] }),

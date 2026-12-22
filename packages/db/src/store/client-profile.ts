@@ -1,12 +1,20 @@
-import { ClientOffer, type ClientOffersReader, type Id, type JsonObject } from '@hq/core';
-import { f, type Gateway } from './gateway.ts';
+import {
+  ClientOffer,
+  type ClientOffersReader,
+  type ClientProfileFields,
+  type Id,
+  type JsonObject,
+} from '@hq/core';
+import { f, type Gateway, HqStoreError } from './gateway.ts';
+import { toRow } from './mappers.ts';
 
 /**
- * Offerte del cliente (`clients.offers`) e opzioni degli agenti per cliente (`client_agent_options`), migrazione
- * `20261220003500`. Si legge e si scrive come la persona: decidono le RLS.
+ * Profilo e offerte del cliente (`clients.offers`) e opzioni degli agenti per cliente (`client_agent_options`),
+ * migrazione `20261220003500`. Si legge e si scrive come la persona: decidono le RLS.
  */
 export interface ClientProfileRepository extends ClientOffersReader {
-  setOffers(clientId: Id, offers: ClientOffer[]): Promise<void>;
+  /** Scrive le sole voci indicate, in una volta: o cambiano tutte o nessuna. */
+  save(clientId: Id, fields: ClientProfileFields): Promise<void>;
   agentOptions(clientId: Id, agentSlug: string): Promise<JsonObject | null>;
   setAgentOptions(workspaceId: Id, clientId: Id, agentSlug: string, options: JsonObject): Promise<void>;
 }
@@ -22,9 +30,13 @@ export function createClientProfileRepository(g: Gateway): ClientProfileReposito
         return parsed.success ? [parsed.data] : [];
       });
     },
-    async setOffers(clientId, offers) {
-      const rows = await g.update('clients', [f.eq('id', clientId)], { offers });
-      if (rows.length === 0) throw new Error('cliente non trovato o non modificabile');
+    async save(clientId, fields) {
+      const rows = await g.update('clients', [f.eq('id', clientId)], toRow(fields));
+      if (rows.length === 0)
+        throw new HqStoreError(
+          'il profilo di un cliente lo cambia il Capo o il Manager del cliente',
+          '42501',
+        );
     },
     async agentOptions(clientId, agentSlug) {
       const [row] = await g.select('client_agent_options', {

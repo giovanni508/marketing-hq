@@ -35,6 +35,7 @@ export const TABLE_TOPICS: Readonly<Record<string, readonly Topic[]>> = {
   workspace_settings: ['settings'],
   workspace_invites: ['settings'],
   agent_options: ['agents'],
+  client_agent_options: ['agents'],
   client_imports: ['clients', 'imports', 'memory'],
   client_import_items: ['imports'],
   device_inventory: ['connectors', 'skills'],

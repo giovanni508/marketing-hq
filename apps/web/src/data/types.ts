@@ -355,11 +355,22 @@ export interface PlanRunView {
   canResume: boolean;
 }
 
+/** Il costo di un invio come lo ha visto chi approva: `DraftView.messageCost`, rimandato com'è. */
+export interface SeenMessageCost {
+  segments: number;
+  /** null = il prezzo non è a listino. */
+  eur: number | null;
+  unverified?: boolean;
+}
+
 export type DraftDecision =
-  /** `confirmCost`: chi approva ha visto `DraftView.messageCost` e conferma la spesa (decisione 534). */
-  | { action: 'approve'; confirmCost?: boolean }
+  /**
+   * `confirmCost`: chi approva conferma la spesa che ha visto (decisioni 534 e 539). Se il contenuto approvato costa di
+   * più, la decisione è rifiutata (`conflict`) con il costo nuovo nel messaggio.
+   */
+  | { action: 'approve'; confirmCost?: SeenMessageCost }
   | { action: 'reject'; reason: string }
-  | { action: 'edit'; payload: unknown; confirmCost?: boolean };
+  | { action: 'edit'; payload: unknown; confirmCost?: SeenMessageCost };
 
 export interface RunView {
   run: Run;
@@ -878,6 +889,8 @@ export interface CreateClientResult {
   /** Il canale di chat del cliente esiste da sé (decisione 99). */
   chatChannel: string;
   drive: 'none' | 'done' | 'queued' | 'failed';
+  /** Solo se il modulo aveva un profilo: `failed` = il cliente c'è, il profilo si riscrive dalla scheda. */
+  profile?: 'saved' | 'failed';
 }
 
 // ---- Connessioni: chi può eseguire cosa (decisione 229, 278) ----

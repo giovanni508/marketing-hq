@@ -12,7 +12,7 @@ import {
   sampleReviews,
 } from '@hq/core';
 import { estimateCost } from '@hq/costs';
-import { consegnaFinta } from './fake-consegne.ts';
+import { consegnaFinta, offertaInCorso } from './fake-consegne.ts';
 import { fakePlanDraft } from './fake-plan.ts';
 
 /**
@@ -329,14 +329,22 @@ function deliverBody(manifest: AgentManifest, info: RunInfo, now: Date): AgentRu
     const spend = manifest.actions.find((a) => a.id === 'creativita-statiche');
     if (!pack || !spend) throw new Error('azioni di Tony Stark assenti nel manifest');
     const obiettivo = String(info.options.obiettivo ?? 'lead');
-    const offerta = String(info.options.offerta ?? 'Prova gratuita di 7 giorni');
+    const offerta = String(
+      info.options.offerta || offertaInCorso(info.prompt) || 'Prova gratuita di 7 giorni',
+    );
+    // prova gratis e orari sono dell'esempio pilota: per un cliente con un'altra offerta sarebbero inventati
+    const gratis = /gratis|gratuit/i.test(offerta);
     const varianti = [
       {
         id: 'v1',
         angolo: 'Prova senza impegno',
-        hook: 'Una settimana gratis: se non fa per te, non paghi nulla.',
-        copy: 'Entra, scegli il corso che ti ispira e prova tutto per 7 giorni. Nessun vincolo, nessuna sorpresa.',
-        titolo: 'Prova gratuita di 7 giorni',
+        hook: gratis
+          ? 'Una settimana gratis: se non fa per te, non paghi nulla.'
+          : 'Prima provi, poi decidi: il primo passo è una lezione.',
+        copy: gratis
+          ? 'Entra, scegli il corso che ti ispira e prova tutto per 7 giorni. Nessun vincolo, nessuna sorpresa.'
+          : `Entra, scegli il corso che ti ispira e provalo con un istruttore accanto. ${offerta}.`,
+        titolo: gratis ? 'Prova gratuita di 7 giorni' : 'Comincia con una prova',
         cta: 'Prenota la prova',
       },
       {
@@ -350,8 +358,12 @@ function deliverBody(manifest: AgentManifest, info: RunInfo, now: Date): AgentRu
       {
         id: 'v3',
         angolo: 'Orari che entrano nella tua giornata',
-        hook: 'Dalle 7 alle 22: trovi sempre un posto per allenarti.',
-        copy: 'Corsi al mattino, a pranzo e la sera. Scegli l’orario che regge la tua settimana e prova senza pagare.',
+        hook: gratis
+          ? 'Dalle 7 alle 22: trovi sempre un posto per allenarti.'
+          : 'La palestra si adatta alla tua settimana, non il contrario.',
+        copy: gratis
+          ? 'Corsi al mattino, a pranzo e la sera. Scegli l’orario che regge la tua settimana e prova senza pagare.'
+          : 'Scrivici quando hai tempo: troviamo insieme l’orario che regge la tua settimana.',
         titolo: 'Allenati quando puoi tu',
         cta: 'Scopri gli orari',
       },
@@ -364,7 +376,7 @@ function deliverBody(manifest: AgentManifest, info: RunInfo, now: Date): AgentRu
         isPublication: false,
         title: packTitle,
         rationale: `Tre angoli distinti sull'obiettivo "${obiettivo}" con l'offerta "${offerta}", testi nei limiti dei posizionamenti Meta e nessuna promessa non verificabile.`,
-        estimatedImpact: 'Più prenotazioni della prova gratuita, da misurare nei primi 7 giorni di campagna.',
+        estimatedImpact: 'Più prenotazioni della prova, da misurare nei primi 7 giorni di campagna.',
         estimatedCostEur: null,
         payload: { varianti, obiettivo, offerta },
         files: [

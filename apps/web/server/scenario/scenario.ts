@@ -9,6 +9,7 @@ const LIMITI = {
     'I connettori GHL e Meta non ci sono: i loro dati arrivano come materiali del cliente (nessun server MCP finto).',
     'Le esecuzioni dopo l’ok usano un esecutore finto: nessun servizio esterno riceve chiamate.',
     'Le risposte in chat sono del Claude finto.',
+    'I controlli cercano parole e numeri nelle bozze e nell’HTML: i file .md su Drive (che parlano anche a chi approva) e il senso dei testi li guarda una persona.',
   ],
   finto: ['Il modello è finto: la qualità dei testi non è provata.'],
   reale: ['Restano attivi le impostazioni e gli hook personali di Claude Code (`--setting-sources user`).'],
@@ -19,18 +20,23 @@ export async function eseguiScenario(o: Opzioni & { fasi?: readonly Fase[] }): P
   const fasi = o.fasi ?? FASI;
   const a: Ambiente = await apriAmbiente(o);
   let interrotto: Error | null = null;
+  // i controlli sui testi guardano tutto il consegnato, una volta, prima che le bozze vengano decise o eliminate
+  let daControllare = fasi.includes('P3') || fasi.includes('P4');
+  const controlla = async () => {
+    if (daControllare) await controllaConsegne(a);
+    daControllare = false;
+  };
   try {
     await preparaCliente(a);
     for (const fase of FASI) {
       const esegui = ESECUZIONE[fase];
       if (!esegui || !fasi.includes(fase)) continue;
       a.log(`== ${fase}`);
-      // i controlli sui testi guardano tutto il consegnato, prima che le bozze vengano decise
-      if (fase === 'P5' && fasi.includes('P4')) await controllaConsegne(a);
+      if (fase >= 'P5') await controlla();
       await esegui(a);
       await a.raccogli(fase);
     }
-    if (fasi.includes('P4') && !fasi.includes('P5')) await controllaConsegne(a);
+    await controlla();
   } catch (e) {
     interrotto = e as Error;
   }

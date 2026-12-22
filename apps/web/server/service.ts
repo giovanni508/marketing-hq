@@ -60,6 +60,7 @@ import {
   RunEvent,
   RunnerRefusal,
   type RunStationStatus,
+  reconcileEditedPayload,
   requiredCapabilitiesFor,
   romeMonth,
   runStationStatus,
@@ -174,7 +175,7 @@ import { DEVICE_ONLINE_MS } from '../src/lib/connections-matrix.ts';
 import { draftDeleteCheck, isRunActive, runControl } from '../src/lib/elimina.ts';
 import { slimRunEvent } from '../src/lib/officina.ts';
 import { validateOptions } from '../src/lib/options.ts';
-import { draftSms } from '../src/lib/sms.ts';
+import { draftSms, smsCostCovered, smsCostText } from '../src/lib/sms.ts';
 import { isZenoPlan, planSteps, planStepTitle, stepInstructions } from '../src/lib/zeno-plan.ts';
 import * as agencies from './agencies.ts';
 import { appUrlFromEnv } from './app-url.ts';
@@ -1223,7 +1224,7 @@ export class BackendService {
     const client = await this.clientOf(ws, clientId);
     if (!(c.role === 'capo' || (c.role === 'manager' && this.assigned(c, clientId))))
       throw new DataError('forbidden', 'Il profilo lo cambia il Capo o il Manager del cliente.');
-    const changed = await writeClientProfile({ store: this.store, gw: this.gw }, clientId, patch);
+    const changed = await writeClientProfile({ gw: this.gw }, clientId, patch);
     if (changed.length > 0) {
       await this.log(
         ws,
@@ -1370,17 +1371,10 @@ export class BackendService {
           workspaceCapEur: extra.spend.capEur,
           spentThisMonthEur: extra.spend.spentMonthEur,
         });
-        const price =
-          est.costEur == null
-            ? 'prezzo non a listino'
-            : `stima ${est.costEur.toLocaleString('it-IT', { maximumFractionDigits: 3 })} € (da verificare)`;
         spend = {
           ...extra.spend,
           mode: dec.mode,
-          reasons: [
-            `Invio di SMS: ${sms.segments} ${sms.segments === 1 ? 'segmento' : 'segmenti'}, ${price}.`,
-            ...dec.reasons,
-          ],
+          reasons: [`Invio di SMS: ${smsCostText(messageCost)}.`, ...dec.reasons],
         };
       }
     }
@@ -1449,16 +1443,39 @@ export class BackendService {
     if (d0.status !== 'pending') throw new DataError('conflict', 'Questa bozza è già stata decisa.');
     if (v.lockedByOther) throw new DataError('conflict', `${v.lockedByName} sta modificando questa bozza.`);
     if (decision.action === 'edit') this.assertMcpConsistent(decision.payload);
-    // SMS che partirà davvero: senza la conferma del Capo la run verrebbe rifiutata, quindi si chiede prima
+    // Ciò che si approva davvero: con «modifica e approva» è il contenuto nuovo, non quello della scheda aperta. Da qui
+    // vengono il costo da confermare e il modo in cui la bozza si esegue.
+    const next =
+      decision.action === 'edit'
+        ? this.draftView(
+            {
+              ...d0,
+              payload: reconcileEditedPayload(d0.payload, decision.payload).payload as Draft['payload'],
+            },
+            c,
+            extra,
+          )
+        : v;
+    // SMS che partirà davvero: senza la conferma del Capo la run verrebbe rifiutata, quindi si chiede prima. Il Capo
+    // conferma un costo preciso: se quello di adesso è più alto lo deve rivedere (decisione 539)
     let confirmSpend = false;
-    if (decision.action !== 'reject' && !this.rt.simulated && v.executionMode === 'mcp' && v.messageCost) {
-      confirmSpend = decision.confirmCost === true && c.role === 'capo';
-      if (!confirmSpend && v.spend?.mode === 'confirm')
+    const cost = next.executionMode === 'mcp' ? next.messageCost : null;
+    if (decision.action !== 'reject' && !this.rt.simulated && cost) {
+      const covered = smsCostCovered(cost, decision.confirmCost);
+      confirmSpend = covered && c.role === 'capo';
+      if (c.role === 'capo' && !covered && (decision.confirmCost || next.spend?.mode === 'confirm'))
         throw new DataError(
-          c.role === 'capo' ? 'conflict' : 'forbidden',
-          c.role === 'capo'
-            ? `Questa bozza invia SMS a pagamento (${v.spend.reasons[0]}) Approvala dall’app, dove confermi il costo.`
-            : 'Questa bozza invia SMS a pagamento: la approva il Capo, che conferma il costo.',
+          'conflict',
+          decision.action === 'edit'
+            ? `Con questa modifica l’invio costa ${smsCostText(cost)}: non è il costo che hai visto. Salva la modifica senza approvare, controlla il costo e poi approva.`
+            : decision.confirmCost
+              ? `Il costo è cambiato da quando hai aperto la bozza: ora ${smsCostText(cost)}. Controllala e approva di nuovo.`
+              : `Questa bozza invia SMS a pagamento (${smsCostText(cost)}). Approvala dall’app, dove confermi il costo.`,
+        );
+      if (!confirmSpend && next.spend?.mode === 'confirm')
+        throw new DataError(
+          'forbidden',
+          'Questa bozza invia SMS a pagamento: la approva il Capo, che conferma il costo.',
         );
     }
     if (decision.action === 'reject' && !decision.reason.trim())
@@ -1546,9 +1563,9 @@ export class BackendService {
     if (
       d.status !== 'rejected' &&
       !this.rt.simulated &&
-      (v.executionMode === 'mcp' || v.executionMode === 'browser')
+      (next.executionMode === 'mcp' || next.executionMode === 'browser')
     )
-      await this.enqueueExecution(ws, d, v.executionMode, confirmSpend);
+      await this.enqueueExecution(ws, d, next.executionMode, confirmSpend);
     // Azione simulata: parte una sola volta (presa in carico atomica nel DataStore, chiave = id della bozza).
     else if (d.status !== 'rejected' && this.rt.hasHandler(d.agentSlug, d.actionId)) {
       try {
@@ -1679,11 +1696,15 @@ export class BackendService {
   private planView(c: Ctx, p: PlanRun): PlanRunView {
     // l'ultimo passo che ha fermato il piano: i passi vanno in ordine, quindi è quello più avanti
     const stop = p.steps.findLast((s) => s.status === 'needs_input' || s.status === 'failed');
+    // il DB scrive «da approvare» quando il passo finisce: decise tutte le bozze, non aspetta più niente
+    const waits = (s: PlanRun['steps'][number]) => s.drafts.some((d) => d.status === 'pending');
     const status: PlanRunView['status'] =
       p.status === 'succeeded'
         ? 'done'
         : p.status === 'awaiting_approval'
-          ? 'awaiting_approval'
+          ? p.steps.some(waits)
+            ? 'awaiting_approval'
+            : 'done'
           : p.status === 'failed'
             ? stop?.status === 'needs_input'
               ? 'needs_input'
@@ -1707,7 +1728,7 @@ export class BackendService {
         agentSlug: s.agentSlug,
         automationId: s.automationId,
         title: s.title,
-        state: s.status,
+        state: s.status === 'awaiting_approval' && !waits(s) ? 'done' : s.status,
         reason: s.reason,
         question: s.question,
         launchable: s.launchable,
@@ -1793,6 +1814,12 @@ export class BackendService {
     return out;
   }
 
+  /** Un piano finito non riparte (lo rifiuta anche il DB): i passi già fatti rifarebbero le stesse bozze. */
+  private assertPlanNotFinished(p: PlanRun): void {
+    if (p.status === 'succeeded' || p.status === 'awaiting_approval')
+      throw new DataError('conflict', 'Il piano è già finito: per rifare un passo lancialo a mano.');
+  }
+
   /** Avvia (o riprende da `fromPosition`) il piano approvato, come la persona: i passi li mette in coda il DB. */
   private async startPlanNow(
     ws: Id,
@@ -1815,6 +1842,13 @@ export class BackendService {
     if (existing && (existing.status === 'running' || existing.status === 'queued'))
       return this.planView(c, existing);
     const steps = await this.planStepInputs(ws, c, d);
+    const first = steps[fromPosition];
+    // alla ripresa il passo lo ha scelto una persona: se ora non può partire si dice, invece di saltarlo (e perdere la risposta)
+    if (existing && first && !first.launchable)
+      throw new DataError(
+        'blocked',
+        `Il passo ${first.n} non può partire: ${first.reason ?? 'controlla il piano'}`,
+      );
     const ahead = steps.slice(fromPosition);
     if (!ahead.some((s) => s.launchable))
       throw new DataError(
@@ -1823,7 +1857,6 @@ export class BackendService {
           ahead.find((s) => s.reason)?.reason ?? 'controlla il piano'
         }`,
       );
-    const first = steps[fromPosition];
     if (first && answer?.trim()) first.answer = answer.trim();
     const device = await this.myDevice(ws);
     await this.plans().start(draftId, steps, device?.id ?? null, existing ? fromPosition : 0);
@@ -1860,6 +1893,7 @@ export class BackendService {
   startPlan(ws: Id, draftId: Id): Promise<PlanRunView> {
     return this.rt.serial(`plan:${draftId}`, async () => {
       const p = await this.plans().get(draftId);
+      if (p) this.assertPlanNotFinished(p);
       if (p && p.status !== 'running' && p.status !== 'queued')
         throw new DataError('conflict', 'Il piano è già partito: riprendilo da un passo.');
       return this.startPlanNow(ws, draftId, 0);
@@ -1888,6 +1922,7 @@ export class BackendService {
           'conflict',
           'Il piano è in corso: fermalo prima di riprenderlo da un altro passo.',
         );
+      this.assertPlanNotFinished(p);
       const step = p.steps.find((s) => s.n === n);
       if (!step) throw new DataError('invalid', `Il piano non ha un passo ${n}.`);
       return this.startPlanNow(ws, draftId, step.position, answer);

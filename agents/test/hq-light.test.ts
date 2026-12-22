@@ -845,6 +845,18 @@ describe('hq-light: piano approvato, i passi in sequenza (decisione 467)', () =>
     expect(sezione).toMatch(/\*\*output finale\*\*/);
   });
 
+  it('un piano parte una volta sola e si riprende dal passo fermo (decisione 538)', () => {
+    expect(sezione).toMatch(/parte \*\*una volta sola\*\*/);
+    expect(sezione).toMatch(/quelli già fatti non si rifanno/);
+  });
+
+  it('il Capo vede quanto costa prima di dire sì, anche un SMS (decisioni 534 e 539)', () => {
+    const bozze = claude.split('## Bozze e approvazioni')[1]?.split('\n## ')[0] ?? '';
+    expect(bozze).toMatch(/il suo ok vale\s+per quella cifra/);
+    for (const eroe of ['nilo', 'rio', 'bruno'])
+      expect(generati.get(`.claude/agents/${eroe}.md`), eroe).toMatch(/SMS costa, a segmento/);
+  });
+
   it('ogni agente sa che un passo di un piano porta il risultato del passo prima come dato', () => {
     const kai = generati.get('.claude/agents/kai.md') ?? '';
     expect(kai).toMatch(/Approvato il piano, i passi partono da soli/);

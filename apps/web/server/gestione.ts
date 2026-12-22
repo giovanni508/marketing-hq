@@ -85,7 +85,13 @@ export async function createClientFlow(
     driveFolderUrl: root && env.drive.rpcSavesLink ? root.url : null,
   });
 
-  if (input.profile) await writeClientProfile(env, client.id, input.profile);
+  // il cliente c'è già: un profilo non salvato si dice, non diventa un errore che fa ricreare il cliente da capo
+  const profile = input.profile
+    ? await writeClientProfile(env, client.id, input.profile).then(
+        () => 'saved' as const,
+        () => 'failed' as const,
+      )
+    : undefined;
   const toggles = await env.store.clients.listAgentToggles(client.id);
   const enabledAgents = toggles
     .filter((t) => t.enabled)
@@ -116,7 +122,13 @@ export async function createClientFlow(
       driveState = 'failed';
     }
   }
-  return { client: client as Client, enabledAgents, chatChannel: `cliente:${client.id}`, drive: driveState };
+  return {
+    client: client as Client,
+    enabledAgents,
+    chatChannel: `cliente:${client.id}`,
+    drive: driveState,
+    ...(profile ? { profile } : {}),
+  };
 }
 
 // ------------------------------------------------------------------ Profilo del cliente (decisione 532)
@@ -131,15 +143,17 @@ const PROFILE_LABELS: Record<string, string> = {
 
 /** Scrive i soli campi indicati, come la persona (le RLS ammettono il Capo e il Manager assegnato). */
 export async function writeClientProfile(
-  env: Pick<GestioneEnv, 'store' | 'gw'>,
+  env: Pick<GestioneEnv, 'gw'>,
   clientId: Id,
   patch: ClientProfilePatch,
 ): Promise<string[]> {
-  const { offers, ...fields } = ClientProfilePatch.parse(patch);
+  const fields = ClientProfilePatch.parse(patch);
   if (fields.brandVoice === '') fields.brandVoice = null;
-  if (Object.keys(fields).length > 0) await env.store.clients.update(clientId, fields);
-  if (offers) await createClientProfileRepository(env.gw).setOffers(clientId, offers);
-  return Object.keys({ ...fields, ...(offers ? { offers } : {}) }).map((k) => PROFILE_LABELS[k] ?? k);
+  const changed = Object.entries(fields).flatMap(([k, v]) =>
+    v === undefined ? [] : [PROFILE_LABELS[k] ?? k],
+  );
+  if (changed.length > 0) await createClientProfileRepository(env.gw).save(clientId, fields);
+  return changed;
 }
 
 // ------------------------------------------------------------------ Inviti (decisione 219, 277)

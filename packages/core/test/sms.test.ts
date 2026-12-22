@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { smsSegments } from '../src/index.ts';
+import { smsSegments, smsSendsOf } from '../src/index.ts';
 
 describe('segmenti SMS', () => {
   it('GSM: 160 caratteri in un segmento, 161 in due (153 a segmento)', () => {
@@ -30,5 +30,23 @@ describe('segmenti SMS', () => {
     expect(smsSegments('😀'.repeat(36))).toBe(2);
     expect(smsSegments(`${'a'.repeat(100)}“`)).toBe(2); // virgolette tipografiche: tutto UCS-2
     expect(smsSegments('`'.repeat(100))).toBe(2); // il backtick non è GSM
+  });
+});
+
+describe('SMS di una bozza con più chiamate', () => {
+  const call = (operationId: string, type: string, message: string) => ({
+    input: { operationId, params: { body: { type, message } } },
+  });
+  it('si contano tutti, anche se il primo passo non è un SMS', () => {
+    expect(
+      smsSendsOf([
+        call('create-tag', '', ''),
+        call('send-a-new-message', 'SMS', 'a'.repeat(161)),
+        call('send-a-new-message', 'sms', 'ciao'),
+        call('send-a-new-message', 'Email', 'a'.repeat(5000)),
+      ]),
+    ).toEqual({ segments: 3 });
+    expect(smsSendsOf([call('create-tag', '', '')])).toBeNull();
+    expect(smsSendsOf([])).toBeNull();
   });
 });

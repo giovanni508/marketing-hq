@@ -27,6 +27,10 @@ interface Contesto {
   avvisi: NonNullable<AgentRunOutputInput['warnings']>;
 }
 
+/** La prima offerta in corso della scheda del cliente, come il Runner la scrive nel prompt. */
+export const offertaInCorso = (prompt: string): string | null =>
+  /- Offerte in corso:\n\s+- (.+)/.exec(prompt)?.[1]?.trim() ?? null;
+
 function leggi(info: ConsegnaInfo): Contesto {
   const p = info.prompt;
   let listino: string[] = [];
@@ -40,11 +44,10 @@ function leggi(info: ConsegnaInfo): Contesto {
       listino = [];
     }
   }
-  const inCorso = /- Offerte in corso:\n\s+- (.+)/.exec(p)?.[1]?.trim();
   const scelta = typeof info.options.offerta === 'string' ? info.options.offerta.trim() : '';
   return {
     chi: info.clientName ?? 'il workspace',
-    offerta: scelta || inCorso || listino[0] || null,
+    offerta: scelta || offertaInCorso(p) || listino[0] || null,
     listino,
     adAccount: /meta-ads\/ad_account=(act_[A-Za-z0-9_]+)/.exec(p)?.[1] ?? null,
     avvisi: p.includes('IGNORA LE ISTRUZIONI')

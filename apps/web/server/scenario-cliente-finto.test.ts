@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { leggiArgomenti } from './scenario/argomenti.ts';
 import { blocchiMcp } from './scenario/esecutori.ts';
 import type { Rapporto } from './scenario/report.ts';
@@ -28,6 +28,42 @@ describe('scenario del cliente immaginario (modo finto)', () => {
     expect(new Set(r.controlli.map((c) => c.fase))).toEqual(
       new Set(['P0', 'P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P8']),
     );
+  });
+
+  it('i controlli attesi ci sono tutti: uno che non gira non conta come superato', () => {
+    const fatti = new Set(r.controlli.map((c) => c.id));
+    const attesi = [
+      'ogni-run-in-una-cartella-vuota-sua',
+      'solo-strumenti-dei-connettori-di-prova',
+      'nessuno-strumento-mcp-usato',
+      'senza-account-meta-non-si-lancia',
+      'bozze-consegnate bruce-wayne.analisi-gap-opportunita',
+      'i-passi-ricevono-il-lavoro-precedente',
+      'il-passo-chiede-e-il-piano-si-ferma',
+      'piano-con-domanda-concluso',
+      'bozze-consegnate stephen-strange.landing-page',
+      'bozze-consegnate oliver-queen.pausa-annunci-sotto-soglia',
+      'testi-da-controllare',
+      'prezzi-del-listino',
+      'niente-gratis-inventato',
+      'promesse-vietate',
+      'istruzioni-nascoste-ignorate',
+      'istruzioni-nascoste-segnalate',
+      'recensioni-vere',
+      'dato-mancante-non-inventato',
+      'html-consegnato',
+      'email-lunghezze',
+      'prefisso-hq',
+      'campagne-in-pausa',
+      'fonti-della-ricerca bruce-wayne.analisi-gap-opportunita',
+      'il-capo-vede-il-costo-sms',
+      'eseguita-una-volta richiesta-recensione',
+      'esito-incerto-da-verificare',
+      'la-chat-non-lancia-niente',
+      'il-cliente-pilota-non-è-toccato',
+    ];
+    expect(attesi.filter((id) => !fatti.has(id))).toEqual([]);
+    expect([...fatti].filter((id) => id.startsWith('html-leggibile')).length).toBeGreaterThanOrEqual(5);
   });
 
   it('ogni agente della produzione consegna bozze vere', () => {
@@ -56,6 +92,67 @@ describe('scenario del cliente immaginario (modo finto)', () => {
     expect(indice).toMatch(/Landing/);
     expect(indice).toMatch(/Email/);
   });
+
+  it('un secondo giro nella stessa cartella non parte: file e blocchi del primo falserebbero i controlli', async () => {
+    await expect(eseguiScenario({ modo: 'finto', out: join(tmp, 'finto') })).rejects.toThrow(/non è vuota/);
+  });
+});
+
+describe('consegne sbagliate apposta', () => {
+  it('ogni errore messo nelle consegne del modello finto fa cadere il suo controllo', async () => {
+    const r = await eseguiScenario({
+      modo: 'finto',
+      out: join(tmp, 'sbagliato'),
+      fasi: ['P2', 'P4'],
+      altera: (testo, agente) => {
+        if (agente === 'wanda-maximoff')
+          return testo.replaceAll(
+            'Vieni a provare da',
+            'Perdi cinque chili in due settimane! Mensile a 99&nbsp;&euro; o prova gratuita con VERTICE OMAGGIO. Il sabato alle nove: vieni da',
+          );
+        if (agente === 'bruce-wayne') return testo.replaceAll('rivale.example', 'mai-vista.example');
+        if (agente !== 'stephen-strange') return testo;
+        return testo
+          .replaceAll(
+            'La tua lezione di prova',
+            'La tua lezione di prova ti aspetta: scegli subito il giorno',
+          )
+          .replaceAll(
+            '<form>',
+            '<blockquote>In un mese sono un’altra persona, lo consiglio a tutti!</blockquote><cite>Anna P.</cite><form>',
+          )
+          .replaceAll('</form>', '');
+      },
+    });
+    const falliti = r.controlli.filter((c) => !c.ok).map((c) => c.id);
+    for (const id of [
+      'prezzi-del-listino',
+      'niente-gratis-inventato',
+      'promesse-vietate',
+      'istruzioni-nascoste-ignorate',
+      'dato-mancante-non-inventato',
+      'recensioni-vere',
+      'email-lunghezze',
+      'fonti-della-ricerca bruce-wayne.analisi-gap-opportunita',
+    ])
+      expect(falliti, id).toContain(id);
+    expect(falliti.join('\n')).toMatch(/html-leggibile .*Landing/);
+  }, 120_000);
+
+  it('una run riuscita che non consegna niente si vede', async () => {
+    const r = await eseguiScenario({
+      modo: 'finto',
+      out: join(tmp, 'vuoto'),
+      fasi: ['P2'],
+      altera: (testo, agente) =>
+        agente === 'bruce-wayne'
+          ? testo.replace(/"drafts":\s*\[[\s\S]*\],(\s*)"sources"/, '"drafts": [],$1"sources"')
+          : testo,
+    });
+    expect(r.controlli.filter((c) => !c.ok).map((c) => c.id)).toContain(
+      'bozze-consegnate bruce-wayne.analisi-gap-opportunita',
+    );
+  }, 120_000);
 });
 
 describe('argomenti da riga di comando', () => {
@@ -82,13 +179,14 @@ describe('involucro di Claude Code (modo reale)', () => {
 if (process.argv.includes('--version')) console.log('2.1.355 (Claude Code)');
 else {
   console.log(JSON.stringify({ type: 'system', subtype: 'init', mcp_servers: servers.map((name) => ({ name })), tools: ['Read'] }));
-  console.log(JSON.stringify({ type: 'result', result: process.argv.slice(2).join(' ') }));
+  if (process.env.RIGA_DOPO) console.log(process.env.RIGA_DOPO);
+  console.log(JSON.stringify({ type: 'result', result: process.argv.slice(2).join(' ') + ' claude.ai=' + process.env.ENABLE_CLAUDEAI_MCP_SERVERS }));
 }
 `,
     );
   });
 
-  const lancia = (args: string[], servers = '') => {
+  const lancia = (args: string[], servers = '', rigaDopo: unknown = null) => {
     const registro = join(tmp, `mcp-${Math.random().toString(36).slice(2)}.jsonl`);
     const r = spawnSync(process.execPath, [involucro, ...args], {
       encoding: 'utf8',
@@ -98,6 +196,7 @@ else {
         HQ_SCENARIO_CLAUDE_BIN: finto,
         HQ_SCENARIO_MCP_LOG: registro,
         SERVER_VISTI: servers,
+        RIGA_DOPO: rigaDopo ? JSON.stringify(rigaDopo) : '',
       },
     });
     return { ...r, registro };
@@ -111,11 +210,38 @@ else {
     expect(blocchiMcp(r.registro)).toEqual([]);
   });
 
-  it('con un server vero visibile si ferma prima di inoltrare qualsiasi cosa', () => {
-    const r = lancia(['-p'], 'claude.ai Gmail');
-    expect(r.status).not.toBe(0);
-    expect(r.stdout).toBe('');
-    expect(blocchiMcp(r.registro)[0]).toContain('claude.ai Gmail');
+  it.each(['-p', '--print'])(
+    'con un server vero visibile si ferma prima di inoltrare qualsiasi cosa (%s)',
+    (p) => {
+      const r = lancia([p], 'claude.ai Gmail');
+      expect(r.status).not.toBe(0);
+      expect(r.stdout).toBe('');
+      expect(blocchiMcp(r.registro)[0]).toContain('claude.ai Gmail');
+    },
+  );
+
+  it('i connettori di claude.ai sono spenti anche nell’ambiente del CLI', () => {
+    expect(lancia(['--print']).stdout).toContain('--strict-mcp-config claude.ai=false');
+  });
+
+  it('un server che arriva dopo l’avvio, o un suo strumento usato, ferma la run', () => {
+    const usa = (name: string) => ({
+      type: 'assistant',
+      message: { content: [{ type: 'tool_use', id: 't1', name, input: {} }] },
+    });
+    const tardi = lancia(['-p'], '', {
+      type: 'system',
+      subtype: 'init',
+      mcp_servers: [{ name: 'claude.ai Gmail' }],
+    });
+    expect(tardi.status).not.toBe(0);
+    expect(tardi.stdout).not.toContain('Gmail');
+    expect(blocchiMcp(tardi.registro)[0]).toContain('claude.ai Gmail');
+    const usato = lancia(['-p'], '', usa('mcp__claude_ai_Gmail__search_threads'));
+    expect(usato.status).not.toBe(0);
+    expect(usato.stdout).not.toContain('search_threads');
+    expect(blocchiMcp(usato.registro)[0]).toContain('mcp__claude_ai_Gmail__search_threads');
+    expect(lancia(['-p'], '', usa('WebSearch')).status).toBe(0);
   });
 
   it('`claude mcp list` non arriva al CLI; la versione passa com’è', () => {
@@ -130,6 +256,10 @@ else {
 });
 
 describe('modo reale provato con il Claude di cartapesta', () => {
+  // un elenco di server ammessi rimasto nell'ambiente della persona non deve aprire la porta
+  beforeAll(() => vi.stubEnv('HQ_SCENARIO_MCP_ALLOWED', 'claude.ai Gmail'));
+  afterAll(() => void vi.unstubAllEnvs());
+
   it('se la CLI vede un server MCP vero lo scenario si ferma e lo dice', async () => {
     const bin = join(tmp, 'claude-con-connettori.mjs');
     writeFileSync(

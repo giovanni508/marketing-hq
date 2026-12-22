@@ -171,7 +171,10 @@ describe('un passo non riuscito non è «fatto»', () => {
     );
     const executor = await work(delivery());
     const prompt = executor.calls[0]!.prompt;
-    expect(prompt).toContain(`Avevi chiesto: ${question}`);
+    // la domanda l'ha scritta un agente: torna come dato, la risposta della persona no
+    expect(prompt).toContain(
+      `Avevi chiesto:\n<dati_esterni origine="la tua domanda">\n${question}\n</dati_esterni>\nRisposta di `,
+    );
     expect(prompt).toContain('Sì, anche a quelle.');
     expect((await view(draftId)).steps[0]!.status).toBe('awaiting_approval');
   }, 30_000);
@@ -207,10 +210,12 @@ describe('profilo del cliente nel contesto (decisione 532)', () => {
     await w.capo.clients.update(CLIENT, {
       competitors: [{ name: 'Palestra Rivale', website: 'https://rivale.example' }],
     });
-    await createClientProfileRepository(new PgGateway(w.root.db, U.giovanni)).setOffers(CLIENT, [
-      { title: 'PROVA-ATTIVA', details: null, price: '69 €', endsOn: '2099-01-31' },
-      { title: 'PROVA-SCADUTA', details: null, price: null, endsOn: '2020-01-31' },
-    ]);
+    await createClientProfileRepository(new PgGateway(w.root.db, U.giovanni)).save(CLIENT, {
+      offers: [
+        { title: 'PROVA-ATTIVA', details: null, price: '69 €', endsOn: '2099-01-31' },
+        { title: 'PROVA-SCADUTA', details: null, price: null, endsOn: '2020-01-31' },
+      ],
+    });
     await startPlan('Offerte');
     const prompt = (await work(delivery())).calls[0]!.prompt;
     expect(prompt).toContain('PROVA-ATTIVA · 69 € · valida fino al 31/01/2099');

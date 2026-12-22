@@ -10,12 +10,17 @@ import { join, resolve } from 'node:path';
 import { leggiArgomenti } from './argomenti.ts';
 import { eseguiScenario } from './scenario.ts';
 
+/** Non parte (argomenti, cartella già usata, Claude Code vecchio): una riga leggibile e uscita 2. */
+function nonParte(e: unknown): never {
+  console.error((e as Error).message);
+  process.exit(2);
+}
+
 let argomenti: ReturnType<typeof leggiArgomenti>;
 try {
   argomenti = leggiArgomenti(process.argv.slice(2));
 } catch (e) {
-  console.error((e as Error).message);
-  process.exit(2);
+  nonParte(e);
 }
 const out = argomenti.out ? resolve(argomenti.out) : mkdtempSync(join(tmpdir(), 'hq-scenario-'));
 const rapporto = await eseguiScenario({
@@ -23,7 +28,7 @@ const rapporto = await eseguiScenario({
   fasi: argomenti.fasi,
   out,
   log: (riga) => console.log(riga),
-});
+}).catch(nonParte);
 const falliti = rapporto.controlli.filter((c) => !c.ok);
 console.log(
   `\n${rapporto.run.length} run, ${rapporto.controlli.length} controlli, ${falliti.length} falliti.`,
