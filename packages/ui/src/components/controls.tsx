@@ -246,6 +246,16 @@ export function Tabs({
           <RxTabs.List
             ref={list}
             aria-label={label}
+            // Radix sposta il fuoco da codice anche con il mouse, e il browser mostrerebbe l'anello della tastiera
+            onPointerDown={(e) => {
+              e.currentTarget.dataset.puntatore = '';
+            }}
+            onKeyDown={(e) => {
+              delete e.currentTarget.dataset.puntatore;
+            }}
+            onBlur={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget)) delete e.currentTarget.dataset.puntatore;
+            }}
             className="group/tabs relative inline-flex gap-1 rounded-[16px] border border-line bg-cave-deep/45 p-1"
           >
             <span
@@ -256,7 +266,7 @@ export function Tabs({
               <RxTabs.Trigger
                 key={t.value}
                 value={t.value}
-                className="relative shrink-0 rounded-[12px] px-3.5 py-2 text-sm font-medium text-text-dim transition-colors duration-200 hover:text-text max-md:min-h-11 data-[state=active]:text-text"
+                className="relative shrink-0 rounded-[12px] px-3.5 py-2 text-sm font-medium text-text-dim transition-colors duration-200 hover:text-text group-data-[puntatore]/tabs:outline-none max-md:min-h-11 data-[state=active]:text-text"
               >
                 {t.label}
                 {t.count != null ? (
@@ -289,11 +299,22 @@ export function Sheet({
   children: ReactNode;
   side?: 'right' | 'bottom';
 }) {
+  const opener = useRef<HTMLElement | null>(null);
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-40 bg-cave-deep/65 data-[state=closed]:animate-[velo-via_200ms_ease-in_both] data-[state=open]:animate-[velo_260ms_ease-out_both]" />
         <Dialog.Content
+          // si apre senza `Dialog.Trigger`: chi l'ha aperto lo si ricorda qui, e chiudendo il fuoco torna lì
+          onOpenAutoFocus={() => {
+            const a = document.activeElement;
+            opener.current = a instanceof HTMLElement && a !== document.body ? a : null;
+          }}
+          onCloseAutoFocus={(e) => {
+            if (!opener.current?.isConnected) return;
+            e.preventDefault();
+            opener.current.focus({ preventScroll: true });
+          }}
           className={cn(
             'fixed z-50 flex flex-col gap-4 overflow-y-auto border border-line-strong bg-surface-1 p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-float outline-none',
             side === 'right'
