@@ -31,7 +31,7 @@ const record = (entry) =>
 function serverFinti(file) {
   const finto = fileURLToPath(new URL('./connettori-finti.mjs', import.meta.url));
   const quale = { ghl: 'ghl', 'meta-ads': 'meta' };
-  const vero = ([name, s]) =>
+  const estraneo = ([name, s]) =>
     !Object.hasOwn(quale, name) ||
     s.command !== process.execPath ||
     s.url !== undefined ||
@@ -41,7 +41,7 @@ function serverFinti(file) {
     s.args[1] !== quale[name];
   try {
     const servers = Object.entries(JSON.parse(readFileSync(file, 'utf8')).mcpServers);
-    return servers.some(vero) ? null : servers.map(([name]) => name);
+    return servers.some(estraneo) ? null : servers.map(([name]) => name);
   } catch {
     return null;
   }
