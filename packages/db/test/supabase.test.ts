@@ -319,6 +319,7 @@ describe('tipi', () => {
       'clients',
       'collaboration',
       'costs',
+      'draftFiles',
       'drafts',
       'driveClients',
       'imports',

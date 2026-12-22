@@ -248,7 +248,7 @@ export function buildClaudeArgs(
   files: ClaudeArgFiles = {},
 ): string[] {
   const args = ['-p', '--output-format', 'stream-json', '--verbose', '--model', request.model];
-  // testo mentre nasce (decisione 503): solo se qualcuno ascolta; gli eventi interi arrivano comunque
+  // testo mentre nasce (decisione 502): solo se qualcuno ascolta; gli eventi interi arrivano comunque
   if ((request as ClaudeLiveRequest).onLive) args.push('--include-partial-messages');
   // Modalità esplicita: una `defaultMode` permissiva nelle impostazioni personali (es. bypassPermissions)
   // non deve valere per le run degli agenti.

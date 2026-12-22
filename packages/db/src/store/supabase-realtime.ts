@@ -24,7 +24,7 @@ export interface RealtimeClientLike {
 }
 
 const EVENT_NAME = 'hq-event';
-/** Racconto dal vivo delle run (decisione 503): secondo nome di evento sullo stesso canale privato. */
+/** Racconto dal vivo delle run (decisione 502): secondo nome di evento sullo stesso canale privato. */
 export const RUN_LIVE_EVENT = 'hq-run-live';
 /** Sotto il limite di 256 KB di un broadcast, con margine per la busta. */
 const LIVE_MAX_BYTES = 200_000;

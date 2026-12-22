@@ -190,7 +190,7 @@ export interface RunnerDeps {
    * ripuliti (niente HTML, link esterni o testi dei clienti copiati) e al massimo 4. Senza, si ignorano.
    */
   chat?: Pick<ChatService, 'postAgent'>;
-  /** Racconto dal vivo della run (Officina, decisione 503). Senza, il CLI parte senza il testo parziale. */
+  /** Racconto dal vivo della run (Officina, decisione 502). Senza, il CLI parte senza il testo parziale. */
   live?: RunLivePublisher;
   /**
    * Browser del computer (Playwright MCP locale, decisioni 256-265). Senza, o con `available: false`, nessuna run ha
@@ -1062,7 +1062,7 @@ export class Runner {
                 );
               }
               if (mcpCalls.has(ev.toolUseId)) assertGuard(ev.toolUseId);
-              // la decisione della guardia va nel Live appena la chiamata torna, non a fine fase (decisione 501)
+              // la decisione della guardia va nel Live appena la chiamata torna, non a fine fase (decisione 500)
               await reportGuard().catch(() => {
                 /* solo osservabilità */
               });

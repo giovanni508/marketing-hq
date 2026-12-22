@@ -95,7 +95,7 @@ import { type RealTelegramOptions, realTelegramFromEnv } from './telegram/real.t
 import { createTelegramServer, type TelegramServer } from './telegram/server.ts';
 
 export interface RuntimeOptions {
-  /** Racconto dal vivo delle run (decisione 503): lo collega chi porta l'Officina al browser simulato. */
+  /** Racconto dal vivo delle run (decisione 502): lo collega chi porta l'Officina al browser simulato. */
   live?: RunLivePublisher;
   /** Cartella PGlite su disco (default `workspace/pglite`); null = in memoria. */
   dataDir?: string | null;

@@ -78,7 +78,7 @@ export interface LocalRuntimeOptions {
   chatNarrator?: boolean;
   /** Host dell'app ammessi nei link della chat (oltre a Drive e Documenti Google). */
   chatAllowedHosts?: string[];
-  /** Racconto dal vivo delle run (Officina, decisione 503): senza, il CLI non manda il testo parziale. */
+  /** Racconto dal vivo delle run (Officina, decisione 502): senza, il CLI non manda il testo parziale. */
   live?: RunLivePublisher;
   /** Connettori mai concessi alle run di questo runtime (es. negli evals `['gmail']`). */
   excludeConnectors?: readonly string[];

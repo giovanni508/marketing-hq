@@ -201,13 +201,15 @@ describe('SupabaseServiceRuntime (una per richiesta, come la persona)', () => {
        values ($1, $2, 'clark-kent', true) on conflict (client_id, agent_slug) do update set enabled = true`,
       [WS, PILOT_CLIENT_ID],
     );
-    const { job } = await rt.launcher(U.giovanni).launch({
-      workspaceId: WS,
-      agentSlug: 'clark-kent',
-      clientId: PILOT_CLIENT_ID,
-      automationId: 'clark-kent.risposta-recensioni',
-      launchedBy: U.giovanni,
-    });
+    const { job } = await rt.launcher(U.giovanni).launch(
+      {
+        workspaceId: WS,
+        agentSlug: 'clark-kent',
+        clientId: PILOT_CLIENT_ID,
+        automationId: 'clark-kent.risposta-recensioni',
+      },
+      U.giovanni,
+    );
     const said = await sim.db.pg.query<{ text: string; author_type: string }>(
       'select text, author_type from public.chat_messages where dedupe_key = $1',
       [`job:${job?.id}:queued`],

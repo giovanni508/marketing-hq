@@ -17,7 +17,7 @@ export const RunLiveArtifact = z.object({
 export type RunLiveArtifact = z.infer<typeof RunLiveArtifact>;
 
 /**
- * Cosa sta facendo una run in questo momento (Officina, decisione 503). È effimero: viaggia sul canale privato
+ * Cosa sta facendo una run in questo momento (Officina, decisione 502). È effimero: viaggia sul canale privato
  * dell'agenzia e non si salva mai. È testo non ancora controllato dal revisore e può mandarlo chiunque operi nel
  * workspace (decisione 110): si valida, si mostra come testo semplice e non è fonte di verità.
  */

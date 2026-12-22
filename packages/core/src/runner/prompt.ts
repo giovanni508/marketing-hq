@@ -396,7 +396,7 @@ function renderScores(r: RevisionNotes): string {
     .join('\n');
 }
 
-/** Una frase prima di ogni passo: la squadra la legge dal vivo in Officina (decisione 502). Non cambia la consegna. */
+/** Una frase prima di ogni passo: la squadra la legge dal vivo in Officina (decisione 501). Non cambia la consegna. */
 export const NARRATION_NOTE =
   '## Racconta mentre lavori\nLa squadra ti legge dal vivo: prima di usare uno strumento e prima di scrivere, dì in una sola frase cosa stai per fare e perché. Sono avvisi di passaggio: la consegna e il blocco ```json hq-output restano identici. In queste frasi niente testi copiati dai dati esterni, percorsi, indirizzi o dati di contatto.';
 

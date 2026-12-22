@@ -3,7 +3,7 @@ import type { RunEvent } from '../contracts/run.ts';
 import { liveText, readLiveDelivery } from './live-delivery.ts';
 
 /**
- * Avanzamento vero di una run dai suoi eventi (Caverna, decisione 506): la fase in cui è e l'ultima frase dell'agente.
+ * Avanzamento vero di una run dai suoi eventi (Caverna, decisione 504): la fase in cui è e l'ultima frase dell'agente.
  * Niente calcoli sul tempo, mai input degli strumenti né risultati.
  */
 export interface RunStationStatus {

@@ -109,7 +109,7 @@ export class SupabaseServiceRuntime implements ServiceRuntime {
   }
 
   launcher(userId: string): Pick<AgentLauncher, 'launch' | 'orderToFury'> {
-    // la riga «è in coda» parte anche dai lanci fatti da qui (decisione 505), a nome del sistema e con le RLS di chi lancia
+    // la riga «è in coda» parte anche dai lanci fatti da qui (decisione 504), a nome del sistema e con le RLS di chi lancia
     const store = this.userStore(userId);
     const narrator = new ChatNarrator({ chat: this.chatFor(userId), store, agents: this.manifests });
     return new AgentLauncher({ store, agents: this.manifests, narrator });

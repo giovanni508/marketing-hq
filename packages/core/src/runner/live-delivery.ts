@@ -3,7 +3,7 @@ import { RUN_LIVE_LIMITS, type RunLiveArtifact } from '../contracts/run-live.ts'
 import { parsePartialJson } from './partial-json.ts';
 
 /**
- * Segue il testo di una fase mentre arriva (decisione 503): separa la prosa dal blocco `json hq-output`, legge il JSON
+ * Segue il testo di una fase mentre arriva (decisione 502): separa la prosa dal blocco `json hq-output`, legge il JSON
  * man mano e ricava cosa si sta scrivendo (titolo della bozza o nome del file) e il contenuto parziale del file.
  * Funzione pura sul testo accumulato: i pezzi possono essere spezzati ovunque.
  */
