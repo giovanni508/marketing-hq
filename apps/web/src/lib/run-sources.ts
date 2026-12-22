@@ -1,0 +1,97 @@
+import {
+  cleanSourceText,
+  pageName,
+  publicUrl,
+  type RunEvent,
+  sourceHost,
+  urlKey,
+  urlsInText,
+} from '@hq/core/browser';
+
+/**
+ * Le fonti di una run da mostrare (decisione 493). Funzioni pure: leggono senza fidarsi della forma (run vecchie
+ * comprese), tengono solo indirizzi http(s) puliti e non restituiscono mai l'input grezzo di uno strumento.
+ */
+
+export interface RunSource {
+  label: string;
+  url: string | null;
+  /** Host senza `www.`, da mostrare accanto al titolo. */
+  host: string | null;
+  tool: string | null;
+  retrievedAt: string | null;
+}
+
+export interface LiveSource extends RunSource {
+  /** Vero se la pagina è stata aperta; falso se è solo comparsa tra i risultati di una ricerca. */
+  opened: boolean;
+}
+
+const isObj = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
+const text = (v: unknown, max: number): string | null =>
+  typeof v === 'string' && v.trim() !== '' ? v.trim().slice(0, max) : null;
+
+/** Le fonti della consegna (`run.output.sources`), senza doppioni. */
+export function runSources(output: unknown): RunSource[] {
+  if (!isObj(output) || !Array.isArray(output.sources)) return [];
+  const out = new Map<string, RunSource>();
+  for (const item of output.sources) {
+    const s: Record<string, unknown> = isObj(item) ? item : { label: item };
+    const rawLabel = text(s.label, 300);
+    const url = publicUrl(s.url) ?? (rawLabel ? (urlsInText(rawLabel)[0] ?? null) : null);
+    const label = (rawLabel ? cleanSourceText(rawLabel) : '') || (url ? pageName(url) : '');
+    if (!label) continue;
+    const key = url ? `url ${urlKey(url)}` : `testo ${label.toLowerCase()}`;
+    if (out.has(key)) continue;
+    out.set(key, {
+      label,
+      url,
+      host: url ? sourceHost(url) : null,
+      tool: text(s.tool, 200),
+      retrievedAt: text(s.retrievedAt, 40),
+    });
+  }
+  return [...out.values()];
+}
+
+const TOOL_OF = { fetch: 'WebFetch', search: 'WebSearch', browser: 'browser' } as const;
+
+/**
+ * Le pagine cercate e aperte, dagli eventi salvati di una run: per mostrarle mentre l'agente lavora. In ordine di
+ * comparsa, senza doppioni (una pagina aperta vale più dello stesso link trovato con la ricerca).
+ */
+export function sourcesOfEvents(
+  events: ReadonlyArray<Pick<RunEvent, 'kind' | 'message' | 'data' | 'createdAt'>>,
+): LiveSource[] {
+  const out = new Map<string, LiveSource>();
+  const add = (raw: unknown, tool: string, opened: boolean, at: string) => {
+    const url = publicUrl(raw);
+    if (!url) return;
+    const key = urlKey(url) as string;
+    const old = out.get(key);
+    if (old && (old.opened || !opened)) return;
+    out.set(key, { label: pageName(url), url, host: sourceHost(url), tool, retrievedAt: at, opened });
+  };
+  for (const ev of events) {
+    if (!isObj(ev.data)) continue;
+    // la richiesta di una pagina si vede subito, prima del risultato
+    if (ev.kind === 'tool_use') {
+      if (ev.message === 'WebFetch') add(ev.data.url, 'WebFetch', true, ev.createdAt);
+      continue;
+    }
+    if (ev.kind !== 'tool_result') continue;
+    if (Array.isArray(ev.data.webFailed))
+      for (const raw of ev.data.webFailed) {
+        const url = publicUrl(raw);
+        if (url) out.delete(urlKey(url) as string);
+      }
+    if (Array.isArray(ev.data.web))
+      for (const p of ev.data.web) {
+        if (!isObj(p)) continue;
+        const via = p.via === 'fetch' || p.via === 'search' || p.via === 'browser' ? p.via : null;
+        if (via) add(p.url, TOOL_OF[via], via !== 'search', ev.createdAt);
+      }
+  }
+  return [...out.values()];
+}
