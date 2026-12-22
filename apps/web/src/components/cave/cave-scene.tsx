@@ -428,11 +428,16 @@ function CaveWorld(props: SceneProps) {
   // schermi dinamici
   const screens = useRef<ScreenSet | null>(null);
   useEffect(() => {
-    const mk = (name: string, w: number): LiveScreen | null => {
+    const mk = (name: string, w: number, fromBehind = false): LiveScreen | null => {
       const mesh = cave.meshByMat.get(name);
       const mat = cave.mats.get(name) as THREE.MeshStandardMaterial | undefined;
       if (!mesh || !mat) return null;
       const s = createLiveScreen(w, Math.round(w / quadAspect(mesh)));
+      if (fromBehind) {
+        // la consolle guarda la squadra e noi la vediamo da dietro: senza ribaltarla si leggerebbe allo specchio
+        s.tex.wrapS = THREE.RepeatWrapping;
+        s.tex.repeat.x = -1;
+      }
       // schermo emissivo PBR: la canvas va sull'`emissiveMap` (il bloom prende le parti chiare)
       mat.emissiveMap = s.tex;
       mat.emissive.set(0xffffff);
@@ -442,9 +447,9 @@ function CaveWorld(props: SceneProps) {
     };
     const set: ScreenSet = {
       kpi: mk('screen_kpi_wall', 2048),
-      console: mk('screen_console', 640),
-      left: mk('screen_console_left', 416),
-      right: mk('screen_console_right', 416),
+      console: mk('screen_console', 640, true),
+      left: mk('screen_console_left', 416, true),
+      right: mk('screen_console_right', 416, true),
       maps: mk('screen_maps', 480),
       mapsWall: mk('screen_maps_wall', 480),
       archive: mk('screen_archive', 416),
