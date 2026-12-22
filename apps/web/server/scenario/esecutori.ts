@@ -13,6 +13,7 @@ import {
 } from '@hq/core';
 import { IsolatedExecutor, NO_AUTO_MEMORY_ENV } from '@hq/runtime/computer';
 import { createFakeResponder } from '../fake-claude.ts';
+import { sitoDi } from './controlli.ts';
 
 /** Ciò che si registra di ogni richiesta al modello: serve a P0 (isolamento) e al rapporto. */
 export interface Richiesta {
@@ -23,6 +24,8 @@ export interface Richiesta {
   allowedTools: string[];
   /** Strumenti davvero usati nella risposta. */
   usati: string[];
+  /** Siti che il modello ha potuto vedere: quelli nel contesto e quelli tornati dalle ricerche sul web. */
+  siti: string[];
   esecuzione: boolean;
   /** Il prompt conteneva il lavoro dei passi precedenti di un piano. */
   conPassiPrecedenti: boolean;
@@ -33,6 +36,9 @@ export interface Scrittura {
   name: string;
   input: unknown;
 }
+
+const sitiIn = (testo: string): string[] =>
+  (testo.match(/https?:\/\/[^\s"'<>()[\]{}|]+/gi) ?? []).map(sitoDi).filter(Boolean);
 
 const policyOf = (r: ClaudeRunRequest): ActionGuardPolicy | null =>
   r.actionGuard ? (JSON.parse(readFileSync(r.actionGuard.policyFile, 'utf8')) as ActionGuardPolicy) : null;
@@ -62,12 +68,20 @@ class Registratore implements ClaudeExecutor {
       cwd: request.cwd,
       allowedTools: [...request.allowedTools],
       usati: [],
+      siti: sitiIn(request.prompt),
       esecuzione: Boolean(policyOf(request)?.draftId),
       conPassiPrecedenti: request.prompt.includes('Lavoro già fatto nei passi precedenti'),
     };
     this.richieste.push(voce);
+    const web = new Map<string, string>();
     for await (const ev of this.inner.run(request, signal)) {
-      if (ev.type === 'tool_use') voce.usati.push(ev.name);
+      if (ev.type === 'tool_use') {
+        voce.usati.push(ev.name);
+        if (/^Web(Search|Fetch)$/.test(ev.name)) web.set(ev.id, JSON.stringify(ev.input));
+      }
+      // una pagina che non si apre non è una fonte: contano solo le chiamate riuscite
+      if (ev.type === 'tool_result' && !ev.isError && web.has(ev.toolUseId))
+        voce.siti.push(...sitiIn(`${web.get(ev.toolUseId)} ${ev.content}`));
       yield ev;
     }
   }
@@ -137,17 +151,24 @@ class Ibrido implements ClaudeExecutor {
   }
 }
 
+/** Cambia la risposta del modello finto: serve ai test per provare che un errore vero fa cadere il suo controllo. */
+export type Altera = (testo: string, agente: string) => string;
+
 /** Il Claude finto della simulazione, con in più la ricerca sul web di Teo (per il controllo delle fonti). */
-function modelloFinto(deps: {
-  store: Pick<HqStore, 'runs' | 'clients'>;
-  agents: { get(slug: string): { manifest: AgentManifest } | undefined };
-}): FakeExecutor {
+function modelloFinto(
+  deps: {
+    store: Pick<HqStore, 'runs' | 'clients'>;
+    agents: { get(slug: string): { manifest: AgentManifest } | undefined };
+  },
+  altera: Altera = (testo) => testo,
+): FakeExecutor {
   const risponde = createFakeResponder(deps);
   return new FakeExecutor({
     responder: async (req, i) => {
       const r = await risponde(req, i);
-      if (req.meta.agentSlug !== 'bruce-wayne' || req.meta.phase !== 'draft') return r;
-      const base = typeof r === 'string' ? { text: r } : r;
+      const base = typeof r === 'string' ? { text: r } : { ...r };
+      if (req.meta.phase === 'draft') base.text = altera(base.text, req.meta.agentSlug);
+      if (req.meta.agentSlug !== 'bruce-wayne' || req.meta.phase !== 'draft') return base;
       return {
         ...base,
         events: [
@@ -173,6 +194,7 @@ export function creaEsecutori(
         store: Pick<HqStore, 'runs' | 'clients'>;
         agents: { get(slug: string): { manifest: AgentManifest } | undefined };
         claudeHome: string;
+        altera?: Altera;
       }
     | { modo: 'reale'; claudeBin: string; registroMcp: string },
 ): Esecutori {
@@ -181,7 +203,7 @@ export function creaEsecutori(
   const ambigue = new Set<string>();
   const modello =
     opzioni.modo === 'finto'
-      ? modelloFinto(opzioni)
+      ? modelloFinto(opzioni, opzioni.altera)
       : new LocalCliExecutor({
           command: process.execPath,
           commandArgs: [fileURLToPath(new URL('./claude-sandbox.mjs', import.meta.url))],
@@ -189,6 +211,8 @@ export function creaEsecutori(
             ...NO_AUTO_MEMORY_ENV,
             HQ_SCENARIO_CLAUDE_BIN: opzioni.claudeBin,
             HQ_SCENARIO_MCP_LOG: opzioni.registroMcp,
+            // un elenco rimasto nell'ambiente della persona non deve ammettere un connettore vero
+            HQ_SCENARIO_MCP_ALLOWED: '',
           },
         });
   // ogni run nella sua cartella temporanea vuota, come sul computer (decisione 230)

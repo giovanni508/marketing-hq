@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { mkdirSync, mkdtempSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -10,7 +10,7 @@ import { BackendService } from '../service.ts';
 import { repoRoot } from '../sim-db.ts';
 import type { Fase } from './argomenti.ts';
 import type { Controllo } from './controlli.ts';
-import { blocchiMcp, creaEsecutori, type Esecutori } from './esecutori.ts';
+import { type Altera, blocchiMcp, creaEsecutori, type Esecutori } from './esecutori.ts';
 import type { DaAprire, RunDelRapporto } from './report.ts';
 
 export const WS = WORKSPACE_IDS.salesProcess;
@@ -18,10 +18,12 @@ export const U = DEMO_USER_IDS;
 
 export interface Opzioni {
   modo: 'finto' | 'reale';
-  /** Cartella dei risultati (Drive simulato, rapporto, pagine da aprire). */
+  /** Cartella dei risultati (Drive simulato, rapporto, pagine da aprire): nuova o vuota. */
   out: string;
   /** Modo reale: eseguibile di Claude Code (default `HQ_CLAUDE_BIN`). */
   claudeBin?: string;
+  /** Solo modo finto: consegne sbagliate apposta (`Altera`). */
+  altera?: Altera;
   log?: (riga: string) => void;
 }
 
@@ -65,6 +67,10 @@ const run2 = promisify(execFile);
 
 export async function apriAmbiente(o: Opzioni): Promise<Ambiente> {
   mkdirSync(o.out, { recursive: true });
+  // il Drive finto e il registro dei server MCP restano su disco: quelli di un altro giro falserebbero i controlli
+  // (materiali doppi, un blocco vecchio). Non si svuota: potrebbe essere una cartella della persona.
+  if (readdirSync(o.out).length > 0)
+    throw new Error(`la cartella ${o.out} non è vuota: indicane una nuova per i risultati di questo giro`);
   const log = o.log ?? (() => {});
   const registroMcp = join(o.out, 'mcp-visti.jsonl');
   const claudeBin = o.claudeBin ?? process.env.HQ_CLAUDE_BIN ?? '';
@@ -97,6 +103,7 @@ export async function apriAmbiente(o: Opzioni): Promise<Ambiente> {
           store: rt.service,
           agents: rt.registry,
           claudeHome: mkdtempSync(join(tmpdir(), 'hq-scenario-home-')),
+          altera: o.altera,
         }
       : { modo: 'reale', claudeBin, registroMcp },
   );

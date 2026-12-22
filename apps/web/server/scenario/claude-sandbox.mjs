@@ -1,7 +1,8 @@
 /**
- * Involucro di Claude Code per lo scenario in modo vero. Aggiunge `--strict-mcp-config` (i connettori di claude.ai e i
- * server MCP della persona spariscono), legge la riga di avvio (`system/init`) prima di inoltrare qualsiasi cosa e, se
- * la CLI vede un server MCP non ammesso, chiude il processo: la run fallisce e lo scenario si ferma.
+ * Involucro di Claude Code per lo scenario in modo vero. Aggiunge `--strict-mcp-config` e spegne i connettori di
+ * claude.ai (spariscono insieme ai server MCP della persona), legge la riga di avvio (`system/init`) prima di inoltrare
+ * qualsiasi cosa e, se la CLI vede un server MCP non ammesso, chiude il processo: la run fallisce e lo scenario si
+ * ferma. Vale anche dopo l'avvio: un server che si collega tardi o un suo strumento usato fermano la run.
  * `claude mcp …` non arriva mai al CLI (contatterebbe i server veri).
  *
  * Ambiente: `HQ_SCENARIO_CLAUDE_BIN` (eseguibile vero), `HQ_SCENARIO_MCP_LOG` (registro JSONL),
@@ -20,13 +21,14 @@ if (!bin || !log) {
   process.exit(2);
 }
 const allowed = new Set((process.env.HQ_SCENARIO_MCP_ALLOWED ?? '').split(',').filter(Boolean));
-const isRun = args.includes('-p');
+const isRun = args.includes('-p') || args.includes('--print');
 if (isRun && !args.includes('--strict-mcp-config')) args.push('--strict-mcp-config');
 
 const script = /\.[cm]?js$/.test(bin);
 const child = spawn(script ? process.execPath : bin, script ? [bin, ...args] : args, {
   stdio: ['inherit', isRun ? 'pipe' : 'inherit', 'inherit'],
   windowsHide: true,
+  env: { ...process.env, ENABLE_CLAUDEAI_MCP_SERVERS: 'false' },
 });
 child.on('error', (e) => {
   process.stderr.write(`sandbox: ${e.message}\n`);
@@ -55,33 +57,45 @@ function stop(reason, seen) {
   }
 }
 
+const isExtraTool = (name) => name.startsWith('mcp__') && !allowed.has(name.split('__')[1]);
+
 function line(text) {
   if (stopped) return;
-  if (checked) return void process.stdout.write(`${text}\n`);
   let json = null;
   try {
     json = JSON.parse(text);
   } catch {
-    /* riga di log: si trattiene */
+    /* riga di log: prima del controllo si trattiene */
   }
-  if (json?.type === 'system' && json.subtype === 'init') {
-    const servers = (json.mcp_servers ?? []).map((s) => String(s.name));
-    const tools = (json.tools ?? []).map(String).filter((t) => t.startsWith('mcp__'));
-    const extra = servers.filter((n) => !allowed.has(n));
-    const extraTools = tools.filter((t) => !allowed.has(t.split('__')[1]));
-    if (extra.length > 0 || extraTools.length > 0)
-      return stop(`la CLI vede server MCP non ammessi: ${[...extra, ...extraTools].join(', ')}`, {
-        mcpServers: servers,
-        mcpTools: tools,
-      });
-    checked = true;
-    record({ blocked: false, mcpServers: servers, mcpTools: tools });
-    for (const h of [...held, text]) process.stdout.write(`${h}\n`);
+  const init = json?.type === 'system' && json.subtype === 'init';
+  if (init) {
+    // a ogni riga di avvio, non solo alla prima: un server può collegarsi più tardi
+    const seen = {
+      mcpServers: (json.mcp_servers ?? []).map((s) => String(s.name)),
+      mcpTools: (json.tools ?? []).map(String).filter((t) => t.startsWith('mcp__')),
+    };
+    const extra = [...seen.mcpServers.filter((n) => !allowed.has(n)), ...seen.mcpTools.filter(isExtraTool)];
+    if (extra.length > 0) return stop(`la CLI vede server MCP non ammessi: ${extra.join(', ')}`, seen);
+    if (!checked) {
+      checked = true;
+      record({ blocked: false, ...seen });
+      for (const h of held) process.stdout.write(`${h}\n`);
+    }
+  }
+  if (checked) {
+    const blocks = json?.type === 'assistant' ? json.message?.content : null;
+    const used = (Array.isArray(blocks) ? blocks : [])
+      .filter((b) => b?.type === 'tool_use')
+      .map((b) => String(b.name))
+      .filter(isExtraTool);
+    if (used.length > 0)
+      return stop(`la CLI usa strumenti MCP non ammessi: ${used.join(', ')}`, { mcpTools: used });
+    process.stdout.write(`${text}\n`);
     return;
   }
   // prima del controllo non passa nulla; il modello che parla senza riga di avvio non è verificabile
   if (json?.type === 'assistant' || json?.type === 'result')
-    return stop('nessuna riga di avvio da controllare', { mcpServers: [], mcpTools: [] });
+    return stop('nessuna riga di avvio da controllare', {});
   held.push(text);
 }
 
