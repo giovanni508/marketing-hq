@@ -27,7 +27,7 @@ import { useApp } from '@/lib/app-context';
 import { readSaved, writeSaved } from '@/lib/draft-saved';
 import { dateTime, eur, relTime } from '@/lib/fmt';
 import { useNow } from '@/lib/hooks';
-import { fileLabel } from '@/lib/officina';
+import { fileTitle } from '@/lib/officina';
 import { useRunSources } from '@/lib/use-run-sources';
 import { isZenoPlan } from '@/lib/zeno-plan';
 import { DraftEditor } from './editor';
@@ -329,7 +329,7 @@ export function DraftDetail({
                 original={d.originalPayload ?? d.payload}
                 text={text}
                 onText={setText}
-                files={files.map((f) => fileLabel(f.name))}
+                files={files.map((f) => fileTitle(f.name))}
               />
               <div className="flex flex-wrap gap-2">
                 <Button

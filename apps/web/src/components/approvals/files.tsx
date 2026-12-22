@@ -1,14 +1,17 @@
 'use client';
 
 import { cn } from '@hq/ui';
-import { FileText } from '@phosphor-icons/react';
+import { Browser, FileText, Table } from '@phosphor-icons/react';
 import { useState } from 'react';
 import { HtmlPreview } from '@/components/html-preview';
 import { Markdown } from '@/components/markdown';
 import type { DraftFileView } from '@/data/types';
 import { csvRows } from '@/lib/csv-rows';
-import { fileLabel } from '@/lib/officina';
+import { fileTitle } from '@/lib/officina';
 import { PayloadView } from './payload';
+
+/** L'icona dice che cosa si apre: l'estensione nel nome non serve. */
+const iconOf = (mime: string) => (mime === 'text/html' ? Browser : mime === 'text/csv' ? Table : FileText);
 
 /** I file che la bozza consegna, aperti qui: la pagina come nel browser, i testi da leggere, le tabelle in tabella. */
 export function DraftFiles({ files }: { files: readonly DraftFileView[] }) {
@@ -20,30 +23,35 @@ export function DraftFiles({ files }: { files: readonly DraftFileView[] }) {
       {files.length > 1 ? (
         <fieldset className="flex gap-1 overflow-x-auto [scrollbar-width:none]">
           <legend className="sr-only">Quale file guardare</legend>
-          {files.map((f, i) => (
-            <button
-              key={f.position}
-              type="button"
-              aria-pressed={f === file}
-              onClick={() => setPicked(i)}
-              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-ctl px-3 text-[13px] font-medium text-text-dim transition-colors hover:text-text aria-pressed:bg-surface-3 aria-pressed:text-text max-md:h-11"
-            >
-              <FileText size={15} aria-hidden /> {fileLabel(f.name)}
-            </button>
-          ))}
+          {files.map((f, i) => {
+            const I = iconOf(f.mime);
+            return (
+              <button
+                key={f.position}
+                type="button"
+                aria-pressed={f === file}
+                title={fileTitle(f.name)}
+                onClick={() => setPicked(i)}
+                className="inline-flex h-9 min-w-40 items-center gap-1.5 rounded-ctl px-3 text-[13px] font-medium text-text-dim transition-colors hover:text-text aria-pressed:bg-surface-3 aria-pressed:text-text max-md:h-11"
+              >
+                <I size={15} aria-hidden className="shrink-0" />
+                <span className="min-w-0 truncate">{fileTitle(f.name)}</span>
+              </button>
+            );
+          })}
         </fieldset>
       ) : null}
-      <OneFile key={file.position} file={file} />
+      <OneFile key={file.position} file={file} named={files.length === 1} />
     </section>
   );
 }
 
 const SHEET = 'max-h-[min(66dvh,680px)] overflow-auto rounded-card border border-line bg-cave-deep/60';
 
-function OneFile({ file }: { file: DraftFileView }) {
-  const name = fileLabel(file.name);
+function OneFile({ file, named }: { file: DraftFileView; named: boolean }) {
+  const name = fileTitle(file.name);
   if (file.mime === 'text/html')
-    return <HtmlPreview html={file.content} name={name} className="h-[min(66dvh,680px)]" />;
+    return <HtmlPreview html={file.content} name={name} named={named} className="h-[min(66dvh,680px)]" />;
   if (file.mime === 'text/csv') {
     const [head, ...rows] = csvRows(file.content);
     return head ? (

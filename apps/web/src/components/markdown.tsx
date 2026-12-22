@@ -32,9 +32,25 @@ function One({ b }: { b: Block }) {
       );
     case 'testo':
       return (
-        <p className="[overflow-wrap:anywhere]">
+        <p className="whitespace-pre-line [overflow-wrap:anywhere]">
           <Line of={b.text} />
         </p>
+      );
+    case 'voci':
+      return (
+        <div className="@container">
+          <dl className="flex flex-col gap-2 @md:grid @md:grid-cols-[fit-content(10rem)_minmax(0,1fr)] @md:gap-x-5 @md:gap-y-1.5">
+            {b.items.map((it, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: voci senza id, ordine fisso
+              <div key={i} className="@md:contents">
+                <dt className="text-text-dim">{it.label}</dt>
+                <dd className="min-w-0 [overflow-wrap:anywhere]">
+                  <Line of={it.text} />
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </div>
       );
     case 'elenco': {
       let n = b.start - 1;

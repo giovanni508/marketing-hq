@@ -14,9 +14,16 @@ export interface ListItem {
   depth: number;
 }
 
+/** Una riga del tipo «**Cliente:** Palestra Rossi». */
+export interface Entry {
+  label: string;
+  text: Inline[];
+}
+
 export type Block =
   | { t: 'titolo'; level: 1 | 2 | 3; text: Inline[] }
   | { t: 'testo'; text: Inline[] }
+  | { t: 'voci'; items: Entry[] }
   | { t: 'elenco'; ordered: boolean; start: number; items: ListItem[] }
   | { t: 'tabella'; head: Inline[][]; rows: Inline[][][] }
   | { t: 'citazione'; text: Inline[] }
@@ -76,6 +83,8 @@ const cells = (row: string): string[] =>
 const isRule = (row: string | undefined): boolean =>
   !!row && /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(row);
 const BULLET = /^(\s*)(?:[-*+•]|(\d+)[.)])\s+(.*)$/;
+/** «**Cliente:** …» o «**Cliente**: …»: chi scrive così va a capo apposta, anche senza riga vuota. */
+const ENTRY = /^\*\*([^*\n]{1,60}?)(?::\*\*|\*\*\s*:)\s*(.*)$/;
 
 export function blocks(source: string): Block[] {
   const lines = source
@@ -83,10 +92,20 @@ export function blocks(source: string): Block[] {
     .replace(/<!--[\s\S]*?-->/g, '')
     .split('\n');
   const out: Block[] = [];
+  /** Il paragrafo aperto: una stringa per ogni riga che chi scrive voleva staccata. */
   let para: string[] = [];
+  /** La riga prima finisce con due spazi o una barra: in markdown vuol dire «vai a capo». */
+  let split = false;
   const flush = () => {
-    if (para.length) out.push({ t: 'testo', text: inline(para.join(' ')) });
+    const entries = para.map((l) => ENTRY.exec(l));
+    if (para.length > 1 && entries.every((e) => e?.[2]))
+      out.push({
+        t: 'voci',
+        items: entries.map((e) => ({ label: (e?.[1] ?? '').trim(), text: inline(e?.[2] ?? '') })),
+      });
+    else if (para.length) out.push({ t: 'testo', text: inline(para.join('\n')) });
     para = [];
+    split = false;
   };
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i] as string;
@@ -173,7 +192,10 @@ export function blocks(source: string): Block[] {
       out.push(list);
       continue;
     }
-    para.push(line.trim());
+    const text = line.trim().replace(/\\$/, '');
+    if (!para.length || split || ENTRY.test(text)) para.push(text);
+    else para[para.length - 1] += ` ${text}`;
+    split = /(?: {2}|\\)$/.test(line);
   }
   flush();
   return out;

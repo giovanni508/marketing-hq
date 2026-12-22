@@ -118,7 +118,7 @@ export function myClaudeChip(list: readonly ConnectorView[] | null | undefined):
     light: c.light,
     email: null,
     line,
-    text: line ? `Claude: ${line}` : 'Claude: account non ancora riportato',
+    text: line ? `Claude: ${line}` : 'Claude: account non ancora letto',
   };
 }
 

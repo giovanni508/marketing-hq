@@ -32,11 +32,14 @@ function usePaced(value: string, ms: number): string {
 export function HtmlPreview({
   html,
   name,
+  named = true,
   live = false,
   className,
 }: {
   html: string;
   name: string;
+  /** Scrivere il nome nella barra: no se è già scritto appena sopra. */
+  named?: boolean;
   /** Si sta ancora componendo. */
   live?: boolean;
   className?: string;
@@ -83,10 +86,10 @@ export function HtmlPreview({
   return (
     <div className={cn('flex min-h-0 flex-col overflow-hidden rounded-card border border-line', className)}>
       <div className="flex min-h-11 items-center gap-3 border-b border-line bg-cave-deep/60 px-3.5">
-        <span className="min-w-0 flex-1 truncate text-[13px] text-text-dim">{name}</span>
+        {named ? <span className="min-w-0 flex-1 truncate text-[13px] text-text-dim">{name}</span> : null}
         {network ? (
           <span className="flex items-center gap-2 text-xs text-text-dim">
-            <span className="max-sm:sr-only">Immagini da internet</span>
+            <span className={named ? 'max-sm:sr-only' : undefined}>Immagini da internet</span>
             <Toggle
               checked={images}
               onCheckedChange={setImages}
@@ -105,7 +108,7 @@ export function HtmlPreview({
             {follow ? 'Guarda dall’inizio' : 'Segui la scrittura'}
           </button>
         ) : null}
-        <fieldset className="flex gap-0.5">
+        <fieldset className="ml-auto flex gap-0.5">
           <legend className="sr-only">Su che schermo guardarla</legend>
           {(['computer', 'telefono'] as const).map((s) => {
             const I = s === 'computer' ? Monitor : DeviceMobile;

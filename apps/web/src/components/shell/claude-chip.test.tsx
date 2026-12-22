@@ -38,7 +38,7 @@ describe('account Claude sempre visibile nella barra in alto', () => {
     );
     expect(myClaudeChip(undefined).text).toBe('Claude: controllo…');
     expect(myClaudeChip([claude({ accountLabel: null, light: 'green' })]).text).toBe(
-      'Claude: account non ancora riportato',
+      'Claude: account non ancora letto',
     );
   });
 });

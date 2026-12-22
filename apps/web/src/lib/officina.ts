@@ -199,6 +199,9 @@ function proseOf(message: string): string {
 /** Il nome di un file su Drive senza data e agente davanti: quelli si vedono già. */
 export const fileLabel = (name: string): string =>
   clip(name.replace(/^\d{4}-\d{2}-\d{2}_[a-z0-9-]+_/, '').trim(), 120);
+/** Lo stesso nome senza estensione, dove il tipo di file si capisce già da come è mostrato. */
+export const fileTitle = (name: string): string =>
+  fileLabel(name).replace(/\.(?:html?|md|csv|json|txt)$/i, '');
 
 /** Indirizzo pubblico da mostrare come fonte: solo http(s), senza credenziali, query, frammento o segmenti opachi. */
 export function publicSourceUrl(raw: unknown): string | null {

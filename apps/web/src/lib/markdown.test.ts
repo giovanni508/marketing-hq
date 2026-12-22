@@ -46,6 +46,34 @@ describe('markdown degli agenti', () => {
     expect(b[6]).toEqual({ t: 'codice', text: '{"a": "**non toccare**"}' });
   });
 
+  it('le righe «**Etichetta:** testo» restano una per voce; altrove si va a capo solo dove chi scrive lo chiede', () => {
+    expect(
+      blocks('**Cliente:** Palestra Rossi\n**Offerta**: una settimana\ndi prova, poi **129 €**'),
+    ).toEqual([
+      {
+        t: 'voci',
+        items: [
+          { label: 'Cliente', text: [{ t: 'testo', text: 'Palestra Rossi' }] },
+          {
+            label: 'Offerta',
+            text: [
+              { t: 'testo', text: 'una settimana di prova, poi ' },
+              { t: 'forte', text: '129 €' },
+            ],
+          },
+        ],
+      },
+    ]);
+    // un paragrafo con una sola etichetta resta un paragrafo, e la seconda riga dopo due spazi va a capo
+    expect(blocks('**Nota:** da rivedere')).toMatchObject([{ t: 'testo' }]);
+    expect(blocks('Via Roma 1  \nMilano\n**Orari:** 9-18')).toMatchObject([
+      {
+        t: 'testo',
+        text: [{ text: 'Via Roma 1\nMilano\n' }, { t: 'forte', text: 'Orari:' }, { text: ' 9-18' }],
+      },
+    ]);
+  });
+
   it('collegamenti: solo web, mai script né credenziali; indirizzi nudi cliccabili senza la punteggiatura', () => {
     expect(inline('vedi [sito](https://example.com/a) ora')).toEqual([
       { t: 'testo', text: 'vedi ' },
