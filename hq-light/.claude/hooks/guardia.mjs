@@ -605,7 +605,14 @@ export const DATI = {
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { fontiMancanti, registroDiOggi } from './ricerche.mjs';
+
+// il controllo delle fonti è un di più: se ricerche.mjs manca o è rotto, la guardia resta in piedi senza
+let ricerche = null;
+try {
+  ricerche = await import('./ricerche.mjs');
+} catch {
+  /* si salta solo il controllo delle fonti */
+}
 
 const norm = (s) => String(s).toLowerCase().replace(/[^a-z0-9]/g, '');
 
@@ -694,7 +701,7 @@ export const AMBIENTE = {
   },
   /** Le ricerche sul web di oggi (registro/ricerche-AAAA-MM-GG.md), '' se non ce ne sono. */
   ricerche(evento) {
-    return registroDiOggi(cartella(evento));
+    return ricerche?.registroDiOggi(cartella(evento));
   },
   /** La scheda del cliente (clienti/<cliente>/scheda.md), o null. */
   scheda(evento, cliente) {
@@ -764,7 +771,12 @@ function scritturaBozza(evento, ambiente) {
   const attuale = campiBozza(ambiente.file(percorso));
   if (norm(attuale.stato ?? '') === 'approvata' && /^\s*(agente|strumenti):/im.test(testo))
     return esito('deny', 'HQ Light: in una bozza approvata non si cambiano agente e strumenti.' + COME_SEGNARE);
-  const senzaFonti = fontiMancanti(evento, base, ambiente.ricerche?.(evento) ?? '');
+  let senzaFonti = null;
+  try {
+    senzaFonti = ricerche?.fontiMancanti(evento, base, ambiente.ricerche?.(evento) ?? '');
+  } catch {
+    /* un errore del controllo delle fonti non ferma una scrittura */
+  }
   return senzaFonti ? esito('deny', 'HQ Light: ' + senzaFonti) : null;
 }
 

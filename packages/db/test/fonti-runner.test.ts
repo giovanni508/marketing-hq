@@ -1,4 +1,14 @@
-import { type ClaudeStreamEvent, FakeExecutor, type FakeReply, Runner, renderHqOutput } from '@hq/core';
+import { writeFileSync } from 'node:fs';
+import { mcpToolPolicies } from '@hq/connectors';
+import {
+  type ClaudeRunRequest,
+  type ClaudeStreamEvent,
+  FakeExecutor,
+  type FakeReply,
+  REVIEW_DATA_LIMITS,
+  Runner,
+  renderHqOutput,
+} from '@hq/core';
 import { driveOutputWriter } from '@hq/drive';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { CLIENT, createWorld, DEVICE, U, type World, WS } from './world.ts';
@@ -45,13 +55,31 @@ const fetched = (url = PAGE, isError = false): ClaudeStreamEvent[] => [
   { type: 'tool_result', toolUseId: `f-${url}`, isError, content: 'Prezzi: 30 euro' },
 ];
 
+/** clark-kent con l'operazione MCP dichiarata: senza, la bozza non si esegue da una run. */
+const execAgents = () => ({
+  get: (slug: string) => {
+    const a = w.registry.get(slug);
+    if (!a) return a;
+    const actions = a.manifest.actions.map((x) =>
+      x.id === 'rispondi-recensione'
+        ? { ...x, mcpOperations: ['reviews.reply'], inputSchema: { type: 'object', properties: {} } }
+        : x,
+    );
+    return { ...a, manifest: { ...a.manifest, actions } };
+  },
+});
+
 const isSources = (prompt: string) => prompt.startsWith('## Fonti mancanti');
 
-async function run(reply: (kind: 'draft' | 'sources' | 'repair') => FakeReply) {
+async function run(
+  reply: (kind: 'draft' | 'sources' | 'repair', req: ClaudeRunRequest, executor: FakeExecutor) => FakeReply,
+  critique: (prompt: string) => string = () => GOOD,
+  over: Record<string, unknown> = {},
+) {
   const asked: string[] = [];
-  const executor = new FakeExecutor({
+  const executor: FakeExecutor = new FakeExecutor({
     responder: (req): FakeReply => {
-      if (req.meta.phase === 'critique') return GOOD;
+      if (req.meta.phase === 'critique') return critique(req.prompt);
       if (req.meta.phase === 'light') return 'Riassunto.';
       const kind = isSources(req.prompt)
         ? 'sources'
@@ -60,7 +88,7 @@ async function run(reply: (kind: 'draft' | 'sources' | 'repair') => FakeReply) {
           : 'draft';
       asked.push(kind);
       if (kind === 'sources') expect(req.allowedTools).toEqual([]);
-      return reply(kind);
+      return reply(kind, req, executor);
     },
   });
   const runner = new Runner({
@@ -68,8 +96,9 @@ async function run(reply: (kind: 'draft' | 'sources' | 'repair') => FakeReply) {
     executor,
     drive: w.drive,
     bus: w.bus,
-    agents: w.registry,
-    mcpReadTools: { ghl: ['list_reviews'] },
+    agents: over.approvedDraftId ? execAgents() : w.registry,
+    // l'esecuzione vuole il registro vero dei connettori (strumenti di scrittura)
+    ...(over.approvedDraftId ? { mcpTools: mcpToolPolicies() } : { mcpReadTools: { ghl: ['list_reviews'] } }),
     outputWriter: driveOutputWriter({ drive: w.drive, store: w.operatore.clients }),
   } as never);
   const r = await runner.launch({
@@ -79,6 +108,7 @@ async function run(reply: (kind: 'draft' | 'sources' | 'repair') => FakeReply) {
     automationId: AUTOMATION,
     launchedBy: U.operatore,
     deviceId: DEVICE.operatore,
+    ...over,
   });
   const events = (
     await w.root.db.pg.query<{ kind: string; message: string; data: Record<string, unknown> | null }>(
@@ -87,7 +117,7 @@ async function run(reply: (kind: 'draft' | 'sources' | 'repair') => FakeReply) {
     )
   ).rows;
   const sources = (r.run.output as { sources?: Array<{ label: string; url: string | null }> })?.sources ?? [];
-  return { r, asked, events, sources };
+  return { r, asked, events, sources, calls: executor.calls };
 }
 
 const added = (events: Array<{ message: string }>) =>
@@ -166,6 +196,147 @@ describe('fonti nelle run', () => {
       if (events.length)
         expect(x.events.find((e) => e.kind === 'tool_result')?.data).toMatchObject({ webFailed: [PAGE] });
     }
+  });
+
+  it('negli eventi di una ricerca gli indirizzi sono puliti, anche quelli nel JSON e nell’input', async () => {
+    const events: ClaudeStreamEvent[] = [
+      {
+        type: 'tool_use',
+        id: 'f',
+        name: 'WebFetch',
+        input: { url: `${PAGE}?token=finto`, prompt: 'leggi https://a.example/?sid=finto' },
+      },
+      { type: 'tool_result', toolUseId: 'f', isError: true, content: `errore su ${PAGE}?token=finto` },
+      { type: 'tool_use', id: 's', name: 'WebSearch', input: { query: 'prezzi' } },
+      {
+        type: 'tool_result',
+        toolUseId: 's',
+        isError: false,
+        content: 'Links: [{"title":"t","url":"https:\\/\\/a.example\\/p?x=1\\u0026token=finto"}]',
+      },
+    ];
+    const x = await run(() => ({ text: delivery({ sources: [{ label: 'Listino', url: PAGE }] }), events }));
+    expect(x.r.outcome).toBe('delivered');
+    const saved = JSON.stringify(x.events);
+    expect(saved).not.toContain('finto');
+    expect(saved).toContain('https://a.example/p?x=1');
+    expect(x.events.find((e) => e.kind === 'tool_use')?.data).toMatchObject({ url: PAGE });
+  });
+
+  it('il giro «solo fonti» non ha strumenti e il suo costo si conta anche se fallisce', async () => {
+    const x = await run((kind) =>
+      kind === 'sources'
+        ? {
+            text: '',
+            events: [
+              { type: 'usage', model: 'claude-sonnet-fake', inputTokens: 7000, outputTokens: 1 },
+              { type: 'result', text: 'limite', isError: true, durationMs: 1, costUsd: 2 },
+            ],
+          }
+        : { text: delivery(), events: fetched(), costUsd: 1 },
+    );
+    expect(x.r.outcome).toBe('delivered');
+    expect(x.calls.find((c) => isSources(c.prompt))?.noTools).toBe(true);
+    // 1 della bozza e 2 del giro fallito (l'autocritica finta non costa), in euro
+    expect(x.r.run.costEstimatedEur).toBeCloseTo(3 * 0.92, 4);
+  });
+
+  it('nessun indirizzo che entri nella richiesta: niente chiamata, completa il codice', async () => {
+    const long = `https://concorrente.example/${'a'.repeat(600)}`;
+    const x = await run(() => ({ text: delivery(), events: fetched(long) }));
+    expect(x.asked).toEqual(['draft']);
+    expect(x.sources.map((s) => s.url)).toEqual([long]);
+  });
+
+  it('le fonti che porterebbero la consegna oltre il limite del revisore restano fuori dal giro', async () => {
+    const size = (n: number) =>
+      delivery({
+        report: { title: 'R', folder: '06_Report', format: 'md', content: 'a'.repeat(n), data: null },
+      });
+    const full = size(REVIEW_DATA_LIMITS.deliverable - size(0).length);
+    expect(full).toHaveLength(REVIEW_DATA_LIMITS.deliverable);
+    const x = await run((kind) =>
+      kind === 'sources'
+        ? JSON.stringify([{ url: PAGE, label: 'prezzi' }])
+        : { text: full, events: fetched() },
+    );
+    expect(x.r.outcome).toBe('delivered');
+    expect(x.r.run.attempts).toBe(1);
+    expect(x.sources.map((s) => s.url)).toEqual([PAGE]);
+  });
+
+  it('se le fonti non arrivano le mette il codice prima del revisore, anche al tentativo dopo', async () => {
+    let critiques = 0;
+    const seen: string[] = [];
+    const x = await run(
+      (kind) => (kind === 'sources' ? 'boh' : { text: delivery(), events: fetched() }),
+      (prompt) => {
+        seen.push(prompt);
+        critiques++;
+        return critiques === 1
+          ? JSON.stringify({
+              scores: { 'tono-brand': 2, empatia: 4.8, italiano: 4.9 },
+              issues: ['il tono'],
+              summary: 'da rifare',
+              evidence: { 'tono-brand': 'livello 2: freddo' },
+              fixes: ['scalda il tono'],
+            })
+          : GOOD;
+      },
+    );
+    expect(x.r.outcome).toBe('delivered');
+    expect(x.asked).toEqual(['draft', 'sources', 'draft']);
+    for (const prompt of seen) expect(prompt).toContain("Pagina letta nella run, non citata dall'agente");
+  });
+
+  it('una guardia sparita durante il giro «solo fonti» ferma la run', async () => {
+    const x = await run((kind, req, executor) => {
+      if (kind === 'draft') return { text: delivery(), events: fetched() };
+      writeFileSync(req.actionGuard?.logFile as string, '');
+      (executor as unknown as { options: { guard: string } }).options.guard = 'inactive';
+      return { text: '[]', events: fetched('https://altro.example/x') };
+    });
+    expect(x.r.outcome).toBe('failed');
+    expect(x.r.run.error).toContain('guardia delle azioni non attiva');
+  });
+
+  it('l’esecuzione di una bozza approvata non registra pagine: resta com’era', async () => {
+    const draft = await w.operatore.drafts.create({
+      workspaceId: WS,
+      runId: null,
+      clientId: CLIENT,
+      agentSlug: 'clark-kent',
+      actionId: 'rispondi-recensione',
+      level: 'action',
+      isPublication: true,
+      title: 'Risposta',
+      rationale: '',
+      estimatedImpact: null,
+      estimatedCostEur: null,
+      payload: {
+        reviewId: 'r1',
+        mcp: { operationId: 'reviews.reply', params: { body: { reviewId: 'r1', text: 'Grazie' } } },
+      },
+      originalPayload: null,
+      diff: null,
+      status: 'pending',
+      decisionReason: null,
+      createdBy: U.operatore,
+      executedAt: null,
+      executionResult: null,
+      driveLinks: [],
+      lockedBy: null,
+      lockedUntil: null,
+    } as never);
+    await w.capo.drafts.decide(draft.id, { status: 'approved' });
+    const x = await run(
+      () => ({ text: delivery(), events: fetched() }),
+      () => GOOD,
+      { approvedDraftId: draft.id, automationId: null },
+    );
+    const results = x.events.filter((e) => e.kind === 'tool_result');
+    expect(results).toHaveLength(1);
+    expect(Object.keys(results[0]?.data ?? {})).not.toContain('webFailed');
   });
 
   it('scheda della bozza e report `.md` su Drive con «## Fonti», mai nel file da pubblicare', async () => {

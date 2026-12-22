@@ -14,11 +14,18 @@
  * (https://code.claude.com/docs/en/tools-reference#turn-off-the-web-fetch-subagent), ogni agente apre le sue pagine e
  * nel registro c'è il suo nome.
  */
-import { PRIVATE_PARAM, SOURCES_LIMITS } from '../../packages/core/src/runner/web-research.ts';
+import {
+  PAGE_NOT_READ,
+  PRIVATE_PARAM,
+  SECRET_VALUE,
+  SOURCES_LIMITS,
+} from '../../packages/core/src/runner/web-research.ts';
 
 /** Gli stessi limiti e la stessa pulizia degli indirizzi della web. */
 const DATI = {
   parametriPrivati: PRIVATE_PARAM.source,
+  segreto: SECRET_VALUE.source,
+  paginaNonLetta: PAGE_NOT_READ.source,
   lunghezzaMassima: SOURCES_LIMITS.url,
   linkPerRicerca: SOURCES_LIMITS.linksPerSearch,
 };
@@ -28,11 +35,23 @@ import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const PRIVATO = new RegExp(DATI.parametriPrivati, 'i');
+const PRIVATO = new RegExp(DATI.parametriPrivati);
+const SEGRETO = new RegExp(DATI.segreto);
+const NON_LETTA = new RegExp(DATI.paginaNonLetta, 'i');
 
-/** Indirizzo da scrivere: solo http(s), senza credenziali, frammento, tracciamento e dati personali (come la web). */
+// le stesse regole di \`publicUrl\` della web, qui senza dipendenze
+const nomePrivato = (nome) =>
+  PRIVATO.test(nome.replace(/([a-z0-9])([A-Z])/g, '$1_$2').replace(/[^A-Za-z0-9]+/g, '_').toLowerCase());
+const conParametroPrivato = (testo) =>
+  [...testo.matchAll(/(?:^|[?&;#])([^=&?;#]{1,80})=/g)].some((m) => nomePrivato(m[1]));
+const coppiaPrivata = (nome, valore) =>
+  nomePrivato(nome) || [nome, valore].some((x) => x.includes('@') || SEGRETO.test(x)) || conParametroPrivato(valore);
+const pezzoPrivato = (pezzo) => SEGRETO.test(pezzo) || /^[^@]+@[^@]+\.[a-z]{2}/i.test(pezzo.replace(/%40/gi, '@'));
+
+/** Indirizzo da scrivere: solo http(s), senza credenziali, frammento, tracciamento, segreti e dati personali. */
 export function indirizzo(grezzo) {
-  const testo = String(grezzo ?? '').trim();
+  if (typeof grezzo !== 'string') return null;
+  const testo = grezzo.trim();
   if (!/^https?:\/\//i.test(testo)) return null;
   let u;
   try {
@@ -40,30 +59,66 @@ export function indirizzo(grezzo) {
   } catch {
     return null;
   }
+  if (!u.hostname) return null;
   u.username = '';
   u.password = '';
   u.hash = '';
-  const via = [...u.searchParams].filter(([k, v]) => PRIVATO.test(k) || v.includes('@') || v.startsWith('eyJ'));
-  for (const [k] of via) u.searchParams.delete(k);
+  const percorso = u.pathname.replace(/;([^=;/]*)=[^;/]*/g, (m, nome) => (nomePrivato(nome) ? '' : m));
+  if (percorso !== u.pathname) u.pathname = percorso;
+  const pezzi = percorso.split('/');
+  const taglio = pezzi.findIndex(pezzoPrivato);
+  if (taglio >= 0) {
+    u.pathname = pezzi.slice(0, taglio).join('/') + '/';
+    u.search = '';
+  }
+  const parametri = [...u.searchParams];
+  const tenuti = parametri.filter(([nome, valore]) => !coppiaPrivata(nome, valore));
+  if (tenuti.length < parametri.length) u.search = new URLSearchParams(tenuti).toString();
   let out = u.href;
   if (u.pathname === '/' && !u.search && !testo.split(/[?#]/)[0].endsWith('/')) out = out.slice(0, -1);
   return out.length <= DATI.lunghezzaMassima ? out : null;
 }
+
+/** Come \`indirizzo\`, ma uno troppo lungo si accorcia (senza query, o solo il sito): la pagina è stata letta. */
+const indirizzoPagina = (grezzo) =>
+  typeof grezzo === 'string'
+    ? (indirizzo(grezzo) ?? indirizzo(grezzo.split(/[?#]/)[0]) ?? indirizzo(/^\s*https?:\/\/[^/\\?#]+/i.exec(grezzo)?.[0]))
+    : null;
 
 /** Le pagine di una chiamata: quella aperta con WebFetch, oppure i risultati di WebSearch. */
 export function pagine(evento) {
   const risposta = evento?.tool_response;
   if (evento?.tool_name === 'WebFetch') {
     const testo = typeof risposta === 'string' ? risposta : risposta?.result;
-    // un rimando a un altro sito non è una pagina letta: l'agente apre poi l'indirizzo nuovo
-    const url = /^\s*REDIRECT DETECTED/i.test(String(testo ?? '')) ? null : indirizzo(evento.tool_input?.url);
+    // un rimando a un altro sito o un errore HTTP non sono una pagina letta
+    const url = NON_LETTA.test(String(testo ?? '')) ? null : indirizzoPagina(evento.tool_input?.url);
     return url ? [url] : [];
   }
   if (evento?.tool_name !== 'WebSearch') return [];
-  // la forma della risposta non è documentata: si cercano i campi "url", ovunque siano
-  const testo = typeof risposta === 'string' ? risposta : (JSON.stringify(risposta) ?? '');
-  const trovate = [...testo.matchAll(/"url\\*"\s*:\s*\\*"(https?:[^"\\]+)/g)].map((m) => indirizzo(m[1]));
-  return [...new Set(trovate.filter(Boolean))].slice(0, DATI.linkPerRicerca);
+  // la forma della risposta non è documentata: si cercano i campi "url", ovunque siano, anche in un testo JSON
+  const trovate = new Set();
+  const aggiungi = (grezzo) => {
+    const url = indirizzo(grezzo);
+    if (url) trovate.add(url);
+  };
+  const cerca = (v) => {
+    if (typeof v === 'string') {
+      for (const m of v.matchAll(/"url"\s*:\s*("(?:[^"\\]|\\.)*")/g)) {
+        try {
+          aggiungi(JSON.parse(m[1]));
+        } catch {
+          /* non è JSON */
+        }
+      }
+    } else if (v && typeof v === 'object') {
+      for (const [chiave, x] of Object.entries(v)) {
+        if (chiave === 'url' && typeof x === 'string') aggiungi(x);
+        else cerca(x);
+      }
+    }
+  };
+  cerca(risposta);
+  return [...trovate].slice(0, DATI.linkPerRicerca);
 }
 
 /** Chi sta lavorando: il nome dell'agente, o la Regia se la chiamata non indica nessuno. */
@@ -164,7 +219,17 @@ const hostScritti = (testo) =>
   [...testo.matchAll(/https?:\/\/[^\s<>"'()[\]|\x60]+/gi)].map((m) => host(m[0].replace(/[.,;:!?*_»”’]+$/, '')));
 
 /** La frase d'uscita: le pagine c'erano, ma il lavoro non ne usa nessuna. */
-const NON_USATE = /pagine\s+(web\s+)?(aperte|trovate|viste|lette),?\s+(ma\s+)?non\s+usate/i;
+const NON_USATE =
+  /pagine\s+(web\s+)?(aperte|trovate|viste|lette)[\s,;:.*_()–—-]+((ma|e|però)\s+)?non\s+(usate|utilizzate)/i;
+
+/** Vero se l'indirizzo o il sito di una pagina è scritto nel testo, anche senza «https://». */
+const citata = (testo, citati, url) => {
+  const sito = host(url);
+  if (!sito) return false;
+  if (citati.includes(sito)) return true;
+  const nudo = sito.replace(/[.[\]]/g, '\\$&');
+  return new RegExp('(^|[^a-z0-9.@/-])(www\\.)?' + nudo + '(?![a-z0-9-]|\\.[a-z0-9])', 'i').test(testo);
+};
 
 /**
  * Perché rifiutare la bozza che un agente sta scrivendo: ha fatto ricerche sul web e «## Fonti» non ne cita nessuna.
@@ -181,7 +246,7 @@ export function fontiMancanti(evento, cartella, registro) {
   if (url.length === 0) return null;
   const fonti = sezioneFonti(evento.tool_input.content);
   const citati = hostScritti(fonti);
-  if (NON_USATE.test(fonti) || url.some((u) => citati.includes(host(u)))) return null;
+  if (NON_USATE.test(fonti) || url.some((u) => citata(fonti, citati, u))) return null;
   const elenco = url.slice(0, 8).map((u) => '- ' + (u.length > 300 ? u.slice(0, 300) + '…' : u));
   if (url.length > 8) elenco.push('- e altre ' + (url.length - 8) + ', nel registro delle ricerche di oggi');
   const [fatto, come] = lette.length > 0 ? ['aperto', 'aperte'] : ['trovato', 'trovate'];

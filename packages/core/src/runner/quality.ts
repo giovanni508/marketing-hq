@@ -422,7 +422,7 @@ export async function runQualityCycle(p: QualityCycleParams): Promise<QualityRes
         issues: inspected.issues,
       });
       const again = p.inspect?.(repaired, { attempt }) ?? { issues: [] };
-      formatRepair = { issues: inspected.issues, fixed: again.issues.length === 0 };
+      formatRepair = { issues: inspected.issues, fixed: again.issues.every(isSourcesIssue) };
       text = again.text ?? repaired;
       inspected = again;
     }
@@ -443,7 +443,8 @@ export async function runQualityCycle(p: QualityCycleParams): Promise<QualityRes
     last = text;
     const willCritique = p.models.critique !== null && !inspected?.skipCritique;
     const blocking = [
-      ...(inspected?.issues ?? []),
+      // le fonti non bocciano mai: se nessuno le ha date, le aggiunge il codice alla fine
+      ...(inspected?.issues ?? []).filter((issue) => !isSourcesIssue(issue)),
       ...(willCritique && p.maxDeliverableChars != null && text.length > p.maxDeliverableChars
         ? [
             `consegna troppo lunga per il revisore (${text.length} caratteri, massimo ${p.maxDeliverableChars}): accorcia il testo, i dettagli lunghi vanno nel report`,

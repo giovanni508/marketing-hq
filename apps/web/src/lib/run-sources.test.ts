@@ -63,4 +63,22 @@ describe('sourcesOfEvents', () => {
     ]);
     expect(JSON.stringify(list)).not.toMatch(/api_key|segretissimo|riservato/);
   });
+
+  it('un secondo tentativo fallito non cancella la pagina già letta o trovata', () => {
+    const fetch = (url: string) => ev('tool_use', 'WebFetch', { url });
+    const failed = (url: string) => ev('tool_result', 'errore', { webFailed: [url] });
+    const list = sourcesOfEvents([
+      fetch('https://a.example/letta'),
+      ev('tool_result', 'ok', { web: [{ url: 'https://a.example/letta', via: 'fetch' }] }),
+      fetch('https://a.example/letta'),
+      failed('https://a.example/letta'),
+      ev('tool_result', 'Links', { web: [{ url: 'https://a.example/trovata', via: 'search' }] }),
+      fetch('https://a.example/trovata'),
+      failed('https://a.example/trovata'),
+    ]);
+    expect(list.map((s) => [s.url, s.opened, s.tool])).toEqual([
+      ['https://a.example/letta', true, 'WebFetch'],
+      ['https://a.example/trovata', false, 'WebSearch'],
+    ]);
+  });
 });

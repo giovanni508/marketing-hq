@@ -6,7 +6,7 @@ import type { ExpectedWriteCall } from '../guard/policy.ts';
 import { STYLE_GUIDE_TAG } from '../style/limits.ts';
 import { renderTeamState } from './team-state.ts';
 import { neutralizeDelimiters, UNTRUSTED_CONTENT_POLICY, wrapUntrusted } from './untrusted.ts';
-import type { WebPage } from './web-research.ts';
+import { SOURCES_LIMITS, type WebPage } from './web-research.ts';
 
 const FENCE = '```';
 
@@ -340,7 +340,7 @@ export function buildDeliveryProtocol(task: TaskSpec, attempt = 1): string {
     'Con status diverso da "ok" niente bozze: spiega in "summary" (e in "questions" se serve una scelta del Capo).',
     'Facoltativo: "chat", da 0 a 4 messaggi brevi per la chat della squadra ({"kind": "status|handoff|question|result|alert", "text" ≤ 280 caratteri (punta a circa 200), "mentions": ["slug o nome dell\'eroe"]}). Racconta cosa hai fatto in prima persona e riassumi: mai copiare testi di clienti (recensioni, email, materiali), niente HTML né link fuori da Drive.',
     'Facoltativo: "browser", null se non hai usato il browser; se l\'hai usato {"reason": "perché nessun connettore o CLI lo faceva", "domains": ["dominio"]}.',
-    'Se hai cercato o letto pagine web, "sources" ha una voce per ogni pagina usata: {"label": "a cosa è servita", "tool": "WebSearch" o "WebFetch", "url": "indirizzo completo https://…", "retrievedAt": "data e ora di lettura"}. Solo pagine che hai davvero visto.',
+    'Se hai cercato o letto pagine web, "sources" ha una voce per ogni pagina usata: {"label": "a cosa è servita", "tool": "WebSearch" o "WebFetch", "url": "indirizzo completo https://…", "retrievedAt": "AAAA-MM-GGThh:mm"}. Solo pagine che hai davvero visto.',
     ...deliveryExampleLines(task, attempt),
   ].join('\n');
 }
@@ -371,14 +371,16 @@ export const SOURCES_SYSTEM = [
   UNTRUSTED_CONTENT_POLICY,
 ].join('\n\n');
 
+/** Le pagine che entrano nel giro «solo fonti»: senza, non c'è niente da chiedere. */
+export const askablePages = (pages: readonly WebPage[]): WebPage[] =>
+  pages.filter((p) => p.url.length <= SOURCES_LIMITS.askedUrl).slice(0, SOURCES_LIMITS.asked);
+
 /**
  * Giro «solo fonti» (decisione 490): la chiamata non ricorda la ricerca, quindi riceve gli indirizzi visti (mai i
  * titoli delle pagine) e la consegna. La risposta la unisce il codice (`mergeSourcesAnswer`).
  */
 export function buildSourcesPrompt(pages: readonly WebPage[], previous: string): string {
-  const list = pages
-    .filter((p) => p.url.length <= 500)
-    .slice(0, 60)
+  const list = askablePages(pages)
     .map((p) => `- ${p.url} (${p.via === 'search' ? 'trovata con la ricerca' : 'aperta'})`)
     .join('\n');
   return [
