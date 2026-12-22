@@ -89,6 +89,7 @@ import {
 import { FINISH_WORK_RULES } from './finish-work.ts';
 import { checkAgentOutput, isFormatIssue, parseHqOutput, replaceSources } from './output.ts';
 import {
+  askablePages,
   buildApprovedDraftSection,
   buildCritiquePrompt,
   buildDraftPrompt,
@@ -111,7 +112,16 @@ import { renderSkillsSection, type SkillSource } from './skills.ts';
 import { smsSendOf } from './sms.ts';
 import { checkDraftSemantics, type SpendPricer } from './spend-check.ts';
 import { inspectToolResult, type ToolResultVerdict } from './tool-result.ts';
-import { completeSources, isSourcesIssue, mergeSourcesAnswer, WebResearchLog } from './web-research.ts';
+import {
+  citesResearch,
+  cleanSourceText,
+  cleanUrls,
+  completeSources,
+  isSourcesIssue,
+  mergeSourcesAnswer,
+  publicUrl,
+  WebResearchLog,
+} from './web-research.ts';
 import { assessBrowserPlan, assessWrite, connectorIsIdempotent } from './write-outcome.ts';
 
 export interface RunnerDeps {
@@ -330,6 +340,18 @@ interface UsageAcc {
 }
 
 const clip = (s: string, n: number): string => (s.length > n ? `${s.slice(0, n)}…` : s);
+
+/** La guardia delle azioni non c'è: questa non si ingoia mai, nemmeno nel giro «solo fonti». */
+class GuardInactiveError extends Error {}
+
+/** L'evento di `WebFetch`: indirizzo e richiesta puliti, mai l'input com'è. */
+function webFetchEventData(input: unknown): JsonValue {
+  const { url, prompt } = (input ?? {}) as { url?: unknown; prompt?: unknown };
+  return {
+    url: publicUrl(url),
+    ...(typeof prompt === 'string' ? { prompt: cleanSourceText(clip(prompt, 2000)) } : {}),
+  };
+}
 
 /**
  * Runner: compone il contesto, sceglie il modello per fase, esegue il ciclo di qualità,
@@ -966,11 +988,11 @@ export class Runner {
         if (!guard) return;
         const log = readGuardLog(guard.logFile);
         if (!guardStarted(log))
-          throw new Error(
+          throw new GuardInactiveError(
             "guardia delle azioni non attiva: l'hook hq-action-guard non è partito (hook disattivati da impostazioni gestite o Claude Code troppo vecchio). Run fermata prima di qualsiasi azione",
           );
         if (toolUseId && !guardSaw(log, toolUseId))
-          throw new Error(
+          throw new GuardInactiveError(
             `guardia delle azioni non attiva: la chiamata ${toolUseId} non è passata dall'hook. Run fermata`,
           );
       };
@@ -982,6 +1004,8 @@ export class Runner {
         prompt: string;
         tools: string[];
         label: string;
+        /** Chiamata che non deve avere nessuno strumento (giro «solo fonti»). */
+        noTools?: boolean;
         /** Riceve il testo di ogni risultato di strumento (per mostrarlo poi al revisore). */
         onToolResult?: (content: string) => void;
       }): Promise<string> => {
@@ -1000,6 +1024,7 @@ export class Runner {
           model: input.model,
           allowedTools: input.tools,
           disallowedTools,
+          ...(input.noTools ? { noTools: true } : {}),
           ...(guard ? { actionGuard: { policyFile: guard.policyFile, logFile: guard.logFile } } : {}),
           cwd: this.d.cwd ?? process.cwd(),
           meta: { runId: run.id, agentSlug: manifest.id, phase: input.phase },
@@ -1009,6 +1034,16 @@ export class Runner {
         let phaseCost = 0;
         let phaseDuration = 0;
         const phaseUsage: UsageAcc[] = [];
+        // La durata si attribuisce al primo modello usato nella fase. Si conta anche una chiamata finita in errore.
+        const account = () => {
+          const first = phaseUsage[0];
+          if (first) {
+            first.durationMs = phaseDuration;
+            first.costUsd = phaseCost;
+          }
+          usage.push(...phaseUsage);
+          costUsd += phaseCost;
+        };
         for await (const ev of this.d.executor.run(request, signal)) {
           switch (ev.type) {
             case 'text':
@@ -1018,11 +1053,16 @@ export class Runner {
             case 'tool_use':
               // browser: nel Live solo azione, indirizzo senza query e descrizione dell'elemento (mai valori scritti)
               if (isBrowserTool(ev.name)) browserCalls.add(ev.id);
-              web.use(ev);
+              // l'esecuzione di una bozza approvata non fa ricerche: resta com'era
+              if (!approved) web.use(ev);
               await emit(
                 'tool_use',
                 `${ev.name}`,
-                isBrowserTool(ev.name) ? browserEventData(ev.name, ev.input) : ev.input,
+                isBrowserTool(ev.name)
+                  ? browserEventData(ev.name, ev.input)
+                  : ev.name === 'WebFetch'
+                    ? webFetchEventData(ev.input)
+                    : ev.input,
               );
               assertGuard(null);
               if (writeNames.has(ev.name) || (browserRule?.plan && isBrowserTool(ev.name)))
@@ -1041,6 +1081,8 @@ export class Runner {
                 const failed = verdict.kind === 'error';
                 // pagine viste, già pulite: l'interfaccia le mostra senza leggere l'input grezzo (decisione 493)
                 const seen = web.result(ev, failed, this.now());
+                // negli eventi gli indirizzi di una ricerca o di una pagina entrano puliti
+                const shown = seen ? cleanUrls(clip(ev.content, 4000)) : ev.content;
                 await emit(
                   'tool_result',
                   browserCalls.has(ev.toolUseId)
@@ -1048,8 +1090,8 @@ export class Runner {
                       ? 'errore del browser'
                       : 'Pagina letta' // il contenuto delle pagine (dati di terzi) non va nel Live
                     : failed
-                      ? `errore${ev.isError ? '' : ' (nel testo)'}: ${ev.content}`
-                      : ev.content,
+                      ? `errore${ev.isError ? '' : ' (nel testo)'}: ${shown}`
+                      : shown,
                   {
                     toolUseId: ev.toolUseId,
                     ...(verdict.kind === 'ok' ? {} : { esito: verdict.kind }),
@@ -1074,21 +1116,17 @@ export class Runner {
               final = ev.text;
               phaseCost = ev.costUsd ?? 0;
               phaseDuration = ev.durationMs;
-              if (ev.isError) throw new Error(ev.text || 'Claude Code ha restituito un errore');
+              if (ev.isError) {
+                account();
+                throw new Error(ev.text || 'Claude Code ha restituito un errore');
+              }
               break;
           }
         }
         await reportGuard();
         await flushBrowserShots();
         if (!final) final = collected.join('\n');
-        // La durata si attribuisce al primo modello usato nella fase.
-        const first = phaseUsage[0];
-        if (first) {
-          first.durationMs = phaseDuration;
-          first.costUsd = phaseCost;
-        }
-        usage.push(...phaseUsage);
-        costUsd += phaseCost;
+        account();
         await emit('phase', `${input.label}: completata`, {
           phase: input.phase,
           model: input.model,
@@ -1164,6 +1202,23 @@ export class Runner {
           ...(browserRule ? { browserDomains: browserRule.domains } : {}),
           ...(approved || sourcesAsked ? {} : { webPages: web.research() }),
         });
+        // fonti già chieste e non avute: le aggiunge il codice prima del revisore, che altrimenti boccerebbe la
+        // consegna e farebbe consumare un tentativo
+        const pages = sourcesAsked && !approved ? web.research() : [];
+        if (
+          issues.length === 0 &&
+          parsed.output.status === 'ok' &&
+          pages.length > 0 &&
+          !citesResearch(parsed.output.sources, pages)
+        ) {
+          const current = parsed.text ?? text;
+          const completed = completeSources(parsed.output.sources, web);
+          const merged = replaceSources(current, completed.sources);
+          if (completed.added > 0 && merged.length <= REVIEW_DATA_LIMITS.deliverable) {
+            normalizationNotes.set(merged, normalizationNotes.get(current) ?? []);
+            return { issues, skipCritique: false, repairable: true, text: merged };
+          }
+        }
         // sull'esecuzione di una bozza già approvata non c'è revisore: l'esito è un fatto, non una consegna
         return {
           issues,
@@ -1197,12 +1252,13 @@ export class Runner {
         previous: string;
       }): Promise<string> => {
         sourcesAsked = true;
+        const pages = web.all();
+        const before = parseHqOutput(i.previous, parseOpts);
+        // nessun indirizzo che entri nella richiesta: niente chiamata, completa il codice
+        if (!('output' in before) || askablePages(pages).length === 0) return i.previous;
         await emit('log', 'La consegna non cita le pagine web viste: chiedo solo le fonti.', {
           attempt: i.attempt,
         });
-        const before = parseHqOutput(i.previous, parseOpts);
-        if (!('output' in before)) return i.previous;
-        const pages = web.all();
         let answer: string;
         try {
           answer = await runPhase({
@@ -1211,16 +1267,19 @@ export class Runner {
             system: SOURCES_SYSTEM,
             prompt: buildSourcesPrompt(pages, i.previous),
             tools: [],
+            noTools: true,
             label: `Fonti mancanti (tentativo ${i.attempt})`,
           });
         } catch (e) {
-          if (signal.aborted) throw e;
+          if (signal.aborted || e instanceof GuardInactiveError) throw e;
           await emit('log', `Richiesta delle fonti non riuscita: ${(e as Error).message}`);
           return i.previous;
         }
         const sources = mergeSourcesAnswer(before.output.sources, answer, pages);
         if (!sources) return i.previous;
         const merged = replaceSources(i.previous, sources);
+        // con le fonti in più il revisore non la leggerebbe intera: meglio la consegna di prima
+        if (merged.length > REVIEW_DATA_LIMITS.deliverable) return i.previous;
         const notes = normalizationNotes.get(i.previous);
         if (notes) normalizationNotes.set(merged, notes);
         return merged;

@@ -5,7 +5,7 @@ import type { ExpectedWriteCall } from '../guard/policy.ts';
 import { STYLE_GUIDE_TAG } from '../style/limits.ts';
 import { renderTeamState } from './team-state.ts';
 import { neutralizeDelimiters, UNTRUSTED_CONTENT_POLICY, wrapUntrusted } from './untrusted.ts';
-import type { WebPage } from './web-research.ts';
+import { SOURCES_LIMITS, type WebPage } from './web-research.ts';
 
 const FENCE = '```';
 
@@ -329,14 +329,16 @@ export const SOURCES_SYSTEM = [
   UNTRUSTED_CONTENT_POLICY,
 ].join('\n\n');
 
+/** Le pagine che entrano nel giro «solo fonti»: senza, non c'è niente da chiedere. */
+export const askablePages = (pages: readonly WebPage[]): WebPage[] =>
+  pages.filter((p) => p.url.length <= SOURCES_LIMITS.askedUrl).slice(0, SOURCES_LIMITS.asked);
+
 /**
  * Giro «solo fonti» (decisione 490): la chiamata non ricorda la ricerca, quindi riceve gli indirizzi visti (mai i
  * titoli delle pagine) e la consegna. La risposta la unisce il codice (`mergeSourcesAnswer`).
  */
 export function buildSourcesPrompt(pages: readonly WebPage[], previous: string): string {
-  const list = pages
-    .filter((p) => p.url.length <= 500)
-    .slice(0, 60)
+  const list = askablePages(pages)
     .map((p) => `- ${p.url} (${p.via === 'search' ? 'trovata con la ricerca' : 'aperta'})`)
     .join('\n');
   return [

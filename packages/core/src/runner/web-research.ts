@@ -139,20 +139,27 @@ export function urlsInText(text: string): string[] {
   return (text.match(URL_IN_TEXT) ?? []).flatMap((m) => cleanMatch(trimPunctuation(m)) ?? []);
 }
 
-/** Un testo di una riga in cui ogni indirizzo è pulito (un indirizzo illeggibile si toglie). */
-export function cleanSourceText(text: string): string {
+/** Il testo com'è, con ogni indirizzo pulito (uno illeggibile si toglie). Regge anche il JSON dei risultati. */
+export function cleanUrls(text: string): string {
   return (
     text
+      // protetti dal JSON, nasconderebbero un parametro privato
+      .replace(/\\u0026/gi, '&')
+      .replace(/\\\//g, '/')
       .replace(URL_IN_TEXT, (m) => {
         const url = trimPunctuation(m);
         return `${cleanMatch(url) ?? ''}${m.slice(url.length)}`;
       })
       // un indirizzo scritto senza «https://»: almeno i parametri privati
       .replace(/[?&]([^=&?#\s]{1,80})=[^&#\s)\]"'<>]*/g, (m, name: string) => (isPrivateName(name) ? '' : m))
-      .replace(/[\s\p{Cc}]+/gu, ' ')
-      .trim()
   );
 }
+
+/** Un testo di una riga, senza caratteri di controllo e con gli indirizzi puliti. */
+export const cleanSourceText = (text: string): string =>
+  cleanUrls(text)
+    .replace(/[\s\p{Cc}]+/gu, ' ')
+    .trim();
 
 /** «www.sito.example», «sito.example/pagina». Un punto da solo non basta: «listino.pdf» è un file. */
 const BARE_URL = /^(?:www\.[^\s/?#]+\.[a-z]{2,}|(?:[a-z0-9-]+\.)+[a-z]{2,}(?::\d+)?\/)\S*$/i;
