@@ -605,6 +605,7 @@ export const DATI = {
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { fontiMancanti, registroDiOggi } from './ricerche.mjs';
 
 const norm = (s) => String(s).toLowerCase().replace(/[^a-z0-9]/g, '');
 
@@ -691,6 +692,10 @@ export const AMBIENTE = {
   separata() {
     return process.env.HQ_LIGHT_SESSIONE === 'separata';
   },
+  /** Le ricerche sul web di oggi (registro/ricerche-AAAA-MM-GG.md), '' se non ce ne sono. */
+  ricerche(evento) {
+    return registroDiOggi(cartella(evento));
+  },
   /** La scheda del cliente (clienti/<cliente>/scheda.md), o null. */
   scheda(evento, cliente) {
     if (!/^[a-z0-9][a-z0-9_-]{0,80}$/i.test(String(cliente))) return null;
@@ -759,7 +764,8 @@ function scritturaBozza(evento, ambiente) {
   const attuale = campiBozza(ambiente.file(percorso));
   if (norm(attuale.stato ?? '') === 'approvata' && /^\s*(agente|strumenti):/im.test(testo))
     return esito('deny', 'HQ Light: in una bozza approvata non si cambiano agente e strumenti.' + COME_SEGNARE);
-  return null;
+  const senzaFonti = fontiMancanti(evento, base, ambiente.ricerche?.(evento) ?? '');
+  return senzaFonti ? esito('deny', 'HQ Light: ' + senzaFonti) : null;
 }
 
 const NOME_BOZZA = '[A-Za-z0-9][A-Za-z0-9._-]{0,150}\\.md';

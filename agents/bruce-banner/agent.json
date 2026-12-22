@@ -154,7 +154,7 @@
       {
         "id": "chiarezza",
         "label": "Chiarezza del report",
-        "description": "Leggibile in 2 minuti, con le 3 azioni prioritarie collegate a un numero.",
+        "description": "Si segue senza rileggere: il mese in breve in testa e le 3 azioni prioritarie collegate a un numero.",
         "weight": 1
       },
       {

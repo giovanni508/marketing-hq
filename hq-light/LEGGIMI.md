@@ -187,6 +187,14 @@ Limiti da sapere (dalla documentazione):
   i contenuti) lo può fare ogni agente. Cancellare, spostare o condividere resta una scrittura.
 - **Bozze protette:** un agente non può scrivere `stato: approvata` né chi ha approvato, e in una bozza approvata
   non può cambiare l'agente o gli strumenti. Lo fa solo la Regia, dopo il tuo ok.
+- **Fonti delle ricerche:** ogni pagina web che un agente apre o trova finisce da sola in
+  `registro/ricerche-AAAA-MM-GG.md`. Se una bozza nasce da quelle pagine e la sezione "## Fonti" non ne cita nessuna, la
+  guardia la rifiuta e dice all'agente quali sono. Se non gli sono servite, lui lo scrive: «Pagine aperte, non usate».
+  Le risposte date solo con un messaggio e le ricerche della Regia non le controlla nessun programma: lì vale la Regola
+  fissa 5. Le pagine le apre l'agente stesso: il
+  [sottoagente `web-fetch`](https://code.claude.com/docs/en/tools-reference#web-fetch-subagent) di Claude Code è spento.
+  Con lui acceso i compagni di squadra non hanno lo strumento per leggere le pagine, e quelli della light non possono
+  chiamarlo.
 - **Browser** (`hq-browser`): solo gli agenti che lo usano nella web, solo nei loro domini. Aprire e leggere le
   pagine sì; cliccare, scrivere o caricare file solo con una bozza approvata che elenca `browser/<dominio>` e i
   passi. Mai campi di password, codici, pagamenti o documenti, mai JavaScript. La Regia apre e legge soltanto.
@@ -224,6 +232,7 @@ Regola: **ogni modifica al funzionamento della web va riportata nella light.**
 |---|---|---|
 | I 19 agenti: nome dell'eroe, ruolo, voce, tono, colore, postazione, modello | `.claude/agents/<eroe>.md` (intestazione e "Chi sei") | Generato da `packages/core/src/catalog/agents.ts` e dai manifest |
 | Prompt delle postazioni e regole fisse comuni | Corpo di ogni `.claude/agents/<eroe>.md` | Generato da `agents/<slug>/prompt.md` |
+| Come portare a termine il lavoro e istruzioni di singole automazioni (decisioni 496-497) | In fondo a ogni `.claude/agents/<eroe>.md` e a `CLAUDE.md`; "Istruzioni di queste automazioni" nel file dell'agente | Generato da `packages/core/src/runner/finish-work.ts` e dal campo `instructions` dei manifest |
 | Automazioni e livelli | Tabelle negli agenti e `squadra/chi-fa-cosa.md`. Nella light sono tutte disponibili, anche quelle «in arrivo» nella web | Generato dai manifest e dal catalogo delle automazioni |
 | Esecuzione dopo l'ok (gli agenti eseguono da soli una bozza approvata) | `CLAUDE.md` "Bozze e approvazioni", sezione "Eseguire una bozza approvata" di ogni agente, campo `strumenti:` del modello di bozza, guardia | **A mano**: testi in `scripts/hq-light/testi.ts` e `genera.ts`, controllo in `scripts/hq-light/guardia.ts` |
 | Chi approva cosa (bozza, azione, spesa, pubblicazione) | `CLAUDE.md` "Bozze e approvazioni" e tabelle degli agenti | Generato da `levelRequiresApproval`, `actionRequiresCapo` e dai manifest |
@@ -240,6 +249,7 @@ Regola: **ogni modifica al funzionamento della web va riportata nella light.**
 | Output su Drive: sottocartelle, nome dei file, scheda della bozza ed esito (decisioni 447-452) | `CLAUDE.md` "Dove vanno gli output", sezione "Dove salvi le consegne" di ogni agente, guardia | Generato: sottocartelle da `DEFAULT_FOLDER_TEMPLATE`, cartella di ogni agente da `outputFolder` del catalogo, cartelle mensili da `MONTHLY_FOLDERS` (`packages/drive`). **A mano**: regole in `scripts/hq-light/testi.ts`, strumenti Drive ammessi in `SALVATAGGIO_DRIVE` (`scripts/hq-light/genera.ts`) |
 | Traduzione dei concetti (runner, `hq-output`, `approvedDraft`, Drive, Approvazioni) | Sezione "Come lavori in HQ Light" di ogni agente | **A mano**: `scripts/hq-light/testi.ts` |
 | Memoria condivisa (`hq-memory`), bozze, registro, chat (tabelle del database) | `clienti/`, `memoria/`, `bozze/`, `registro/`, `chat-squadra.md` | **A mano**: modelli in `scripts/hq-light/testi.ts` |
+| Fonti obbligatorie nelle ricerche (decisioni 490-494) | `registro/ricerche-AAAA-MM-GG.md` (hook `.claude/hooks/ricerche.mjs`), guardia, riga `sources` nella traduzione di ogni agente, Regola fissa 5 | Generati: pulizia degli indirizzi e limiti da `packages/core/src/runner/web-research.ts`. **A mano**: `scripts/hq-light/ricerche.ts`, testi in `testi.ts` e `genera.ts` |
 | Guardia delle azioni (hook `hq-action-guard`) | Guardia: lettura ammessa, scrittura solo con bozza approvata (altrimenti bloccata), connettore altrui bloccato | **A mano** la logica (`scripts/hq-light/guardia.ts`), generati i dati |
 | Nomi dei server per connettori che nel registro non hanno `mcp` (Drive, Business Profile) | Guardia | **A mano**: `SERVER_LIGHT` in `scripts/hq-light/genera.ts` |
 | «Passa a Claude Code» (una sessione per agente, ponte verso HQ Lab) | `avvia-squadra.mjs`, `.claude/hooks/ponte.mjs`, `.claude/sessioni/`, "Sessioni separate" in `CLAUDE.md` | Generato. **A mano**: `scripts/hq-light/squadra.ts` e `ponte.ts`; il computer in `packages/runtime/src/claude-code/` |
@@ -258,7 +268,9 @@ Queste cose non si possono provare senza aprire sessioni vere:
 1. L'avvio con la squadra completa: compaiono tutti i 18 compagni nel pannello?
 2. L'onboarding: arriva un solo messaggio con tutte le domande? Dopo il vocale, la scheda è giusta? Arriva la
    domanda su Drive o locale?
-3. Un ordine semplice a un agente e la bozza che arriva in `bozze/`.
+3. Un ordine semplice a un agente e la bozza che arriva in `bozze/`. Poi una ricerca ("@Teo guarda i prezzi di
+   <concorrente>"): Teo apre le pagine, `registro/ricerche-AAAA-MM-GG.md` ha una riga per pagina con il suo nome e la
+   bozza ne cita gli indirizzi?
 4. Con `Output: Drive`: un agente senza il connettore Drive (es. Kai) salva il file nella sottocartella giusta senza
    chiederti il permesso? Dopo una tua decisione arriva il file "Esito"?
 5. Un'azione esterna dopo l'approvazione: l'agente la esegue da solo e scrive `eseguita` nella bozza? Prima

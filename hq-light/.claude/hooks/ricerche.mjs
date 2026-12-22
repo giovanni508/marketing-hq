@@ -1,0 +1,186 @@
+// File generato da `pnpm hq-light` dalle fonti della versione web: non modificarlo a mano (vedi LEGGIMI.md).
+// Registro delle ricerche sul web e controllo delle fonti di una bozza (decisione 499).
+
+const DATI = {
+  "parametriPrivati": "^(?:utm_.*|x-amz-.*|x-goog-.*|.*[_-]token|gclid|fbclid|msclkid|mc_cid|mc_eid|igshid|token|key|api_?key|secret|client_secret|signature|sig|session|session_?id|sid|password|passwd|pwd|auth|authorization|code|email|mail|phone|tel)$",
+  "lunghezzaMassima": 2000,
+  "linkPerRicerca": 20
+};
+
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const PRIVATO = new RegExp(DATI.parametriPrivati, 'i');
+
+/** Indirizzo da scrivere: solo http(s), senza credenziali, frammento, tracciamento e dati personali (come la web). */
+export function indirizzo(grezzo) {
+  const testo = String(grezzo ?? '').trim();
+  if (!/^https?:\/\//i.test(testo)) return null;
+  let u;
+  try {
+    u = new URL(testo);
+  } catch {
+    return null;
+  }
+  u.username = '';
+  u.password = '';
+  u.hash = '';
+  const via = [...u.searchParams].filter(([k, v]) => PRIVATO.test(k) || v.includes('@') || v.startsWith('eyJ'));
+  for (const [k] of via) u.searchParams.delete(k);
+  let out = u.href;
+  if (u.pathname === '/' && !u.search && !testo.split(/[?#]/)[0].endsWith('/')) out = out.slice(0, -1);
+  return out.length <= DATI.lunghezzaMassima ? out : null;
+}
+
+/** Le pagine di una chiamata: quella aperta con WebFetch, oppure i risultati di WebSearch. */
+export function pagine(evento) {
+  const risposta = evento?.tool_response;
+  if (evento?.tool_name === 'WebFetch') {
+    const testo = typeof risposta === 'string' ? risposta : risposta?.result;
+    // un rimando a un altro sito non è una pagina letta: l'agente apre poi l'indirizzo nuovo
+    const url = /^\s*REDIRECT DETECTED/i.test(String(testo ?? '')) ? null : indirizzo(evento.tool_input?.url);
+    return url ? [url] : [];
+  }
+  if (evento?.tool_name !== 'WebSearch') return [];
+  // la forma della risposta non è documentata: si cercano i campi "url", ovunque siano
+  const testo = typeof risposta === 'string' ? risposta : (JSON.stringify(risposta) ?? '');
+  const trovate = [...testo.matchAll(/"url\\*"\s*:\s*\\*"(https?:[^"\\]+)/g)].map((m) => indirizzo(m[1]));
+  return [...new Set(trovate.filter(Boolean))].slice(0, DATI.linkPerRicerca);
+}
+
+/** Chi sta lavorando: il nome dell'agente, o la Regia se la chiamata non indica nessuno. */
+export function chi(evento) {
+  const tipo = typeof evento?.agent_type === 'string' ? evento.agent_type.replace(/[^\w-]/g, '').slice(0, 60) : '';
+  if (tipo) return tipo[0].toUpperCase() + tipo.slice(1);
+  return evento?.agent_id ? 'Compagno' : 'Regia';
+}
+
+/** «bozze/<file>.md» se il percorso è una bozza vera (non il modello né LEGGIMI.md), altrimenti null. */
+export function bozzaDa(percorso, cartella) {
+  if (typeof percorso !== 'string') return null;
+  const base = resolve(cartella);
+  const parti = relative(base, resolve(base, percorso)).split(/[\\/]/);
+  const nome = parti[parti.length - 1];
+  return parti[0] === 'bozze' && nome.endsWith('.md') && !nome.startsWith('_') && nome !== 'LEGGIMI.md'
+    ? parti.join('/')
+    : null;
+}
+
+const due = (n) => String(n).padStart(2, '0');
+/** Giorno e ora del computer, non UTC: è il registro che legge il Capo. */
+const giorno = (d) => d.getFullYear() + '-' + due(d.getMonth() + 1) + '-' + due(d.getDate());
+const ora = (d) => due(d.getHours()) + ':' + due(d.getMinutes());
+const fileDi = (cartella, d) => join(cartella, 'registro', 'ricerche-' + giorno(d) + '.md');
+
+/** Il registro delle ricerche di oggi ('' se non c'è). */
+export function registroDiOggi(cartella, d = new Date()) {
+  try {
+    return readFileSync(fileDi(cartella, d), 'utf8');
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Le ricerche di un agente che riguardano una bozza: "aperte" sono quelle dopo la sua ultima bozza, "sue" quelle già
+ * finite in questa (serve quando la riscrive). Le pagine di un'altra bozza non c'entrano.
+ */
+export function ricercheDi(registro, agente, bozza) {
+  const sue = [];
+  let aperte = [];
+  for (const [, nome, strumento, voce] of registro.matchAll(/^- \d\d:\d\d · (\S+) · (\S+) · (.+)$/gm)) {
+    if (nome !== agente) continue;
+    if (strumento !== 'bozza') aperte.push({ strumento, url: voce });
+    else {
+      if (voce === bozza) sue.push(...aperte);
+      aperte = [];
+    }
+  }
+  return { sue, aperte };
+}
+
+/** Scrive nel registro di oggi ciò che una chiamata ha visto. */
+export function annota(evento, cartella, d = new Date()) {
+  const agente = chi(evento);
+  let voci = pagine(evento).map((url) => [evento.tool_name, url]);
+  if (evento?.tool_name === 'Write') {
+    const bozza = bozzaDa(evento.tool_input?.file_path, cartella);
+    // si segna solo una bozza con ricerche da chiudere: ciò che viene dopo è di un altro lavoro
+    if (bozza && ricercheDi(registroDiOggi(cartella, d), agente, bozza).aperte.length > 0) voci = [['bozza', bozza]];
+  }
+  if (voci.length === 0) return;
+  const file = fileDi(cartella, d);
+  mkdirSync(dirname(file), { recursive: true });
+  try {
+    const testa =
+      '# Ricerche sul web del ' + giorno(d) + '\n\nSi scrive da solo (.claude/hooks/ricerche.mjs): ora, agente, ' +
+      'strumento, indirizzo, e la bozza in cui le pagine sono finite. Non si modifica a mano.\n\n';
+    // "ax": si crea una volta sola e si scrive in coda, anche se due agenti arrivano insieme
+    writeFileSync(file, testa, { flag: 'ax' });
+  } catch {
+    /* c'è già */
+  }
+  appendFileSync(file, voci.map(([cosa, dove]) => '- ' + [ora(d), agente, cosa, dove].join(' · ') + '\n').join(''));
+}
+
+/** Il testo sotto i titoli con la parola «fonti» (anche «Calcoli e fonti»), sottotitoli compresi. */
+export function sezioneFonti(testo) {
+  const out = [];
+  let livello = 0;
+  for (const riga of String(testo ?? '').split(/\r?\n/)) {
+    const titolo = /^(#{1,6})\s+(.*)$/.exec(riga);
+    if (titolo && (livello === 0 || titolo[1].length <= livello))
+      livello = /\bfonti\b/i.test(titolo[2]) ? titolo[1].length : 0;
+    else if (livello > 0) out.push(riga);
+  }
+  return out.join('\n');
+}
+
+const host = (url) => {
+  const pulito = indirizzo(url);
+  return pulito ? new URL(pulito).hostname.replace(/^www\./, '') : null;
+};
+
+/** Gli host degli indirizzi scritti in un testo (\x60 è l'apice del codice in Markdown). */
+const hostScritti = (testo) =>
+  [...testo.matchAll(/https?:\/\/[^\s<>"'()[\]|\x60]+/gi)].map((m) => host(m[0].replace(/[.,;:!?*_»”’]+$/, '')));
+
+/** La frase d'uscita: le pagine c'erano, ma il lavoro non ne usa nessuna. */
+const NON_USATE = /pagine\s+(web\s+)?(aperte|trovate|viste|lette),?\s+(ma\s+)?non\s+usate/i;
+
+/**
+ * Perché rifiutare la bozza che un agente sta scrivendo: ha fatto ricerche sul web e «## Fonti» non ne cita nessuna.
+ * Null se va bene. Basta l'host di una pagina vista, come nella web. Si guarda solo Write: Edit mostra solo il pezzo
+ * cambiato. Le pagine soltanto trovate contano se l'agente non ne ha aperta nessuna.
+ */
+export function fontiMancanti(evento, cartella, registro) {
+  const bozza = evento?.tool_name === 'Write' ? bozzaDa(evento.tool_input?.file_path, cartella) : null;
+  if (!bozza) return null;
+  const { sue, aperte } = ricercheDi(registro, chi(evento), bozza);
+  const viste = [...sue, ...aperte];
+  const lette = viste.filter((v) => v.strumento === 'WebFetch');
+  const url = [...new Set((lette.length > 0 ? lette : viste).map((v) => v.url))];
+  if (url.length === 0) return null;
+  const fonti = sezioneFonti(evento.tool_input.content);
+  const citati = hostScritti(fonti);
+  if (NON_USATE.test(fonti) || url.some((u) => citati.includes(host(u)))) return null;
+  const elenco = url.slice(0, 8).map((u) => '- ' + (u.length > 300 ? u.slice(0, 300) + '…' : u));
+  if (url.length > 8) elenco.push('- e altre ' + (url.length - 8) + ', nel registro delle ricerche di oggi');
+  const [fatto, come] = lette.length > 0 ? ['aperto', 'aperte'] : ['trovato', 'trovate'];
+  return [
+    'bozza non salvata, mancano le fonti. Hai ' + fatto + ' pagine web e la sezione «## Fonti» non ne cita nessuna:',
+    ...elenco,
+    'Riscrivi la bozza: in «## Fonti» una riga per ogni pagina usata, con a cosa è servita, l\'indirizzo completo e la ' +
+      'data di lettura. Se non ne hai usata nessuna, scrivi lì «Pagine ' + come + ', non usate».',
+  ].join('\n');
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try {
+    const evento = JSON.parse(readFileSync(0, 'utf8'));
+    annota(evento, process.env.CLAUDE_PROJECT_DIR || evento.cwd);
+  } catch {
+    /* il registro non ferma mai il lavoro */
+  }
+}

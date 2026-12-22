@@ -27,8 +27,11 @@ export const SOURCES_LIMITS = {
   linksPerSearch: 20,
 } as const;
 
-/** Parametri di tracciamento, segreti e dati personali: non finiscono in `sources`, su Drive, negli eventi. */
-const PRIVATE_PARAM =
+/**
+ * Parametri di tracciamento, segreti e dati personali: non finiscono in `sources`, su Drive, negli eventi. La usa anche
+ * il registro delle ricerche di HQ Light (`scripts/hq-light/ricerche.ts`).
+ */
+export const PRIVATE_PARAM =
   /^(?:utm_.*|x-amz-.*|x-goog-.*|.*[_-]token|gclid|fbclid|msclkid|mc_cid|mc_eid|igshid|token|key|api_?key|secret|client_secret|signature|sig|session|session_?id|sid|password|passwd|pwd|auth|authorization|code|email|mail|phone|tel)$/i;
 
 /**

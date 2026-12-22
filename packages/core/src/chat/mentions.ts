@@ -6,6 +6,7 @@ import type { Id } from '../contracts/common.ts';
  * Menzioni nella chat (funzioni pure, anche nel browser): `@Kai` (eroe), `@tony-stark` (slug), `@Giovanni` (persona).
  * Ordine di risoluzione: nome dell'eroe → persona del workspace (nome completo, primo nome se unico, parte locale
  * dell'email) → slug o nome dell'agente. Così `@Giovanni` è la persona e l'agente "giovanni" si chiama `@Bruno`.
+ * Nel campo `mentions` di una consegna, invece, lo slug scritto identico (`giovanni`) è l'agente: vedi `resolveExplicit`.
  */
 
 export interface MentionPerson {
@@ -80,6 +81,23 @@ function resolve(token: string, dir: MentionDirectory): ChatMention | null {
 const targetOf = (m: ChatMention): string => (m.type === 'agent' ? `a:${m.agentSlug}` : `p:${m.userId}`);
 
 /**
+ * Una voce di `mentions`: lì il formato chiede lo slug, quindi uno slug scritto identico è l'agente anche se una persona
+ * del team ha lo stesso nome. Senza, «@Bruno» con `giovanni` avvisava anche il Capo (decisione 498). Se il testo ha
+ * già menzionato quella persona (`@Giovanni`), la voce ripete lei e non aggiunge l'agente.
+ */
+function resolveExplicit(
+  entry: string,
+  dir: MentionDirectory,
+  seen: ReadonlySet<string>,
+): ChatMention | null {
+  const agent = dir.byAgent.get(norm(entry));
+  const person = dir.byPerson.get(norm(entry));
+  if (agent?.slug === entry && !(person && seen.has(`p:${person.userId}`)))
+    return { type: 'agent', agentSlug: agent.slug, label: `@${agent.hero.name}` };
+  return resolve(entry, dir);
+}
+
+/**
  * Menzioni risolte del testo, più quelle esplicite (es. `mentions` della consegna, senza `@`): senza doppioni, nell'ordine
  * in cui compaiono, al massimo 5. I token che non corrispondono a nessuno si ignorano.
  */
@@ -102,7 +120,7 @@ export function parseMentions(
     const cut = token.search(APOSTROPHE_RE);
     push(resolve(token, dir) ?? (cut > 1 ? resolve(token.slice(0, cut), dir) : null));
   }
-  for (const e of explicit) push(resolve(e.trim(), dir));
+  for (const e of explicit) push(resolveExplicit(e.trim(), dir, seen));
   return out;
 }
 

@@ -29,7 +29,7 @@
       "2": "Tabella senza esito o alert senza numero e soglia.",
       "3": "Leggibile ma lungo: il punto principale non è in cima.",
       "4": "Chiaro; una sezione di troppo o un alert senza cosa controllare per primo.",
-      "5": "In 30 secondi si capisce cosa va, cosa non va e cosa guardare per primo: nel controllo performance 3 righe in cima e tabella per gruppo con esito; in ogni automazione alert con numero, soglia, calcolo e prima verifica (negli alert anomalie bastano questi)."
+      "5": "Dalla prima sezione si capisce cosa va, cosa non va e cosa guardare per primo: nel controllo performance la settimana in breve in cima e tabella per gruppo con esito; in ogni automazione alert con numero, soglia, calcolo e prima verifica (negli alert anomalie bastano questi)."
     }
   }
 }

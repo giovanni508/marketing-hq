@@ -11,6 +11,8 @@ import { Id, IsoDateTime, Slug } from './common.ts';
 
 /** Testo massimo di un messaggio di agente o del sistema (dopo la ripulitura). */
 export const CHAT_AGENT_TEXT_MAX = 280;
+/** Lunghezza a cui puntano gli agenti (circa il 70% del massimo): i testi escono più lunghi di quanto stimano. */
+export const CHAT_AGENT_TEXT_TARGET = 200;
 /** Testo massimo di un messaggio di una persona. */
 export const CHAT_PERSON_TEXT_MAX = 1000;
 /** Messaggi di chat al massimo per consegna (gli altri si scartano). */

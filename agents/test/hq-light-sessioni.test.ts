@@ -637,7 +637,7 @@ describe('hq-light: sessioni separate', () => {
   it('approva solo il Capo da Zeno: la sessione aperta dallo script sì, ogni altro agente no', () => {
     // la guardia vera, come processo, con le variabili che le dà il file di impostazioni della sessione
     const scrivi = (tipo: string | null, sessione: string | null, extra: Record<string, unknown> = {}) => {
-      const env = { ...process.env, CLAUDE_PROJECT_DIR: LIGHT };
+      const env: NodeJS.ProcessEnv = { ...process.env, CLAUDE_PROJECT_DIR: LIGHT };
       delete env.HQ_LIGHT_SESSIONE;
       const r = spawnSync(process.execPath, [join(LIGHT, '.claude', 'hooks', 'guardia.mjs')], {
         input: JSON.stringify({

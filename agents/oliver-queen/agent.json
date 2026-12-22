@@ -205,7 +205,7 @@
             "type": "number",
             "minimum": -100000,
             "maximum": 100000,
-            "description": "Somma di dopo − prima, calcolata in codice"
+            "description": "Somma di dopo − prima, con il conto per esteso nel rationale"
           },
           "budget_mensile": {
             "type": "object",
@@ -224,7 +224,7 @@
                 "type": "number",
                 "minimum": 0,
                 "maximum": 10000000,
-                "description": "Spesa a fine mese con i nuovi budget, calcolata in codice"
+                "description": "Spesa a fine mese con i nuovi budget, con il conto per esteso nel rationale"
               }
             },
             "required": ["tetto_eur", "speso_eur", "proiezione_eur"],
@@ -598,7 +598,7 @@
       {
         "id": "chiarezza",
         "label": "Chiarezza",
-        "description": "Il Capo capisce in 30 secondi cosa va, cosa non va e cosa guardare per primo.",
+        "description": "Il Capo capisce già dalla prima sezione cosa va, cosa non va e cosa guardare per primo.",
         "weight": 1
       }
     ],

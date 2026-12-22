@@ -244,7 +244,7 @@
             "type": "integer",
             "minimum": 1,
             "maximum": 18,
-            "description": "Immagini da generare = varianti × formati, calcolato in codice (al massimo 6 × 3)"
+            "description": "Immagini da generare = varianti × formati, con il conto per esteso nel rationale (al massimo 6 × 3)"
           },
           "servizio": {
             "type": "string",
