@@ -1,7 +1,7 @@
 {
   "contractsVersion": "1.0.0",
   "id": "alfred",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "name": "Alfred",
   "role": "Apprendimento e classificazione",
   "color": "#55F1A8",
@@ -72,24 +72,47 @@
             "items": {
               "type": "object",
               "properties": {
-                "slug": { "type": "string", "minLength": 1 },
-                "principale": { "type": "boolean" },
-                "confidenza": { "type": "number", "minimum": 0, "maximum": 1 },
-                "evidenze": { "type": "array" },
-                "motivo": { "type": "string" }
+                "slug": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "principale": {
+                  "type": "boolean"
+                },
+                "confidenza": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                },
+                "evidenze": {
+                  "type": "array"
+                },
+                "motivo": {
+                  "type": "string"
+                }
               },
               "required": ["slug", "principale", "confidenza"]
             }
           },
-          "applica_automaticamente": { "type": "boolean" },
+          "applica_automaticamente": {
+            "type": "boolean"
+          },
           "settore_nuovo_proposto": {
             "type": ["object", "null"],
             "properties": {
-              "nome": { "type": "string", "minLength": 1 },
-              "genitore": { "type": "string", "minLength": 1 }
+              "nome": {
+                "type": "string",
+                "minLength": 1
+              },
+              "genitore": {
+                "type": "string",
+                "minLength": 1
+              }
             }
           },
-          "playbook": { "type": ["string", "null"] }
+          "playbook": {
+            "type": ["string", "null"]
+          }
         },
         "required": ["settori"],
         "additionalProperties": false
@@ -122,7 +145,7 @@
         }
       },
       "phase1": "active",
-      "defaultEnabled": true
+      "defaultEnabled": false
     },
     {
       "id": "alfred.lezioni-notturne",
@@ -147,7 +170,10 @@
       "name": "Classificazione del cliente per settore",
       "trigger": {
         "type": "event",
-        "event": "client.created"
+        "event": "client.created",
+        "filter": {
+          "hasSector": false
+        }
       },
       "tools": ["web", "google-drive"],
       "level": "draft",

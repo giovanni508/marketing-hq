@@ -38,8 +38,11 @@ export const TriggerSpec = z.discriminatedUnion('type', [
   z.object({ type: z.literal('manual') }),
   z.object({
     type: z.literal('after_approval'),
-    /** Id dell'azione o dell'automazione la cui bozza approvata fa partire questa. */
-    of: z.string().min(1),
+    /**
+     * Id dell'azione o dell'automazione la cui bozza approvata fa partire questa; una lista se può seguirne più d'una
+     * (contratti 1.13): il montaggio in GHL segue sia un funnel sia una landing.
+     */
+    of: z.union([z.string().min(1), z.array(z.string().min(1)).min(1).max(5)]),
   }),
 ]);
 export type TriggerSpec = z.infer<typeof TriggerSpec>;

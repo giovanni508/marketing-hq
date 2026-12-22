@@ -1,6 +1,6 @@
 import type { AutomationSpec, Draft, DriveFileEntry, Id } from '../contracts/index.ts';
 import type { DriveClient } from '../contracts/ports.ts';
-import { type ApprovalSource, approvalSource, matchesSource } from '../jobs/after-approval.ts';
+import { type ApprovalSource, approvalSources, matchesSource } from '../jobs/after-approval.ts';
 import type { HqStore } from '../store/extensions.ts';
 import { draftContentText, READABLE_FILE, REPEATED_FILE } from './previous-steps.ts';
 import { wrapUntrusted } from './untrusted.ts';
@@ -43,7 +43,7 @@ export interface ApprovedSourceScope {
 
 async function findDraft(
   store: Pick<HqStore, 'drafts' | 'runs'>,
-  source: ApprovalSource,
+  sources: readonly ApprovalSource[],
   scope: ApprovedSourceScope,
 ): Promise<Draft | null> {
   const fits = (d: Draft | null): d is Draft =>
@@ -51,7 +51,7 @@ async function findDraft(
     d.workspaceId === scope.workspaceId &&
     d.clientId === scope.clientId &&
     isApproved(d) &&
-    matchesSource(source, d);
+    matchesSource(sources, d);
   if (scope.draftId) {
     const d = await store.drafts.get(scope.draftId);
     return fits(d) ? d : null;
@@ -68,15 +68,27 @@ async function findDraft(
     return null;
   }
   // a mano: l'ultima approvata per quel cliente
-  if (!scope.clientId || (!source.agentSlug && !source.actionId)) return null;
-  const recent = await store.drafts.list(scope.workspaceId, {
-    clientId: scope.clientId,
-    status: [...APPROVED],
-    ...(source.agentSlug ? { agentSlug: source.agentSlug } : {}),
-    ...(source.actionId ? { actionId: source.actionId } : {}),
-    limit: RECENT,
-  });
-  return recent.filter(fits).sort((a, b) => (b.decidedAt ?? '').localeCompare(a.decidedAt ?? ''))[0] ?? null;
+  const { clientId } = scope;
+  if (!clientId) return null;
+  const recent = await Promise.all(
+    sources
+      .filter((s) => s.agentSlug || s.actionId)
+      .map((s) =>
+        store.drafts.list(scope.workspaceId, {
+          clientId,
+          status: [...APPROVED],
+          ...(s.agentSlug ? { agentSlug: s.agentSlug } : {}),
+          ...(s.actionId ? { actionId: s.actionId } : {}),
+          limit: RECENT,
+        }),
+      ),
+  );
+  return (
+    recent
+      .flat()
+      .filter(fits)
+      .sort((a, b) => (b.decidedAt ?? '').localeCompare(a.decidedAt ?? ''))[0] ?? null
+  );
 }
 
 /** Null se l'automazione non parte da una bozza approvata, o se una bozza così non c'è. */
@@ -85,10 +97,10 @@ export async function loadApprovedSource(
   automation: Pick<AutomationSpec, 'trigger'> | null,
   scope: ApprovedSourceScope,
 ): Promise<ApprovedSource | null> {
-  const source = approvalSource(automation);
-  if (!source) return null;
+  const sources = approvalSources(automation);
+  if (sources.length === 0) return null;
   const { store, drive } = deps;
-  const draft = await findDraft(store, source, scope);
+  const draft = await findDraft(store, sources, scope);
   if (!draft) return null;
   const saved = (await store.draftFiles?.list(scope.workspaceId, draft.id).catch(() => [])) ?? [];
   const files = saved.map((f) => ({ name: f.name, text: f.content }));

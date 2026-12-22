@@ -228,7 +228,7 @@
         "max_recensioni_per_run": 20
       },
       "phase1": "active",
-      "defaultEnabled": true
+      "defaultEnabled": false
     },
     {
       "id": "clark-kent.alert-recensione-negativa",
@@ -236,7 +236,7 @@
       "name": "Alert recensione negativa",
       "trigger": {
         "type": "schedule",
-        "cron": "0 * * * *",
+        "cron": "0 11,15,19 * * *",
         "timezone": "Europe/Rome"
       },
       "tools": ["ghl"],
@@ -246,7 +246,7 @@
         "notifica": "caverna"
       },
       "phase1": "active",
-      "defaultEnabled": true
+      "defaultEnabled": false
     },
     {
       "id": "clark-kent.richiesta-recensioni",
@@ -257,7 +257,10 @@
         "event": "ghl.appointment_completed"
       },
       "tools": ["ghl"],
-      "ghlReads": { "groups": ["appointments", "conversations", "contact"], "names": true },
+      "ghlReads": {
+        "groups": ["appointments", "conversations", "contact"],
+        "names": true
+      },
       "level": "action",
       "actionId": "richiesta-recensione",
       "options": {
@@ -283,7 +286,7 @@
       "actionId": "report-reputazione",
       "options": {},
       "phase1": "active",
-      "defaultEnabled": true
+      "defaultEnabled": false
     }
   ],
   "eval": {

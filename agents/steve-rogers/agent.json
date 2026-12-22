@@ -139,11 +139,14 @@
       "name": "Bozze di risposta su email e WhatsApp",
       "trigger": {
         "type": "schedule",
-        "cron": "0 * * * *",
+        "cron": "0 9-17/2 * * 1-5",
         "timezone": "Europe/Rome"
       },
       "tools": ["ghl"],
-      "ghlReads": { "groups": ["conversations", "contact"], "names": true },
+      "ghlReads": {
+        "groups": ["conversations", "contact"],
+        "names": true
+      },
       "level": "draft",
       "actionId": "bozza-risposta",
       "options": {},
@@ -156,11 +159,14 @@
       "name": "Classificazione e priorità delle conversazioni",
       "trigger": {
         "type": "schedule",
-        "cron": "0 * * * *",
+        "cron": "30 8 * * 1-5",
         "timezone": "Europe/Rome"
       },
       "tools": ["ghl"],
-      "ghlReads": { "groups": ["conversations"], "names": true },
+      "ghlReads": {
+        "groups": ["conversations"],
+        "names": true
+      },
       "level": "read",
       "options": {
         "etichette": ["urgente", "commerciale", "assistenza", "spam"]
@@ -178,7 +184,10 @@
         "timezone": "Europe/Rome"
       },
       "tools": ["ghl"],
-      "ghlReads": { "groups": ["leads", "conversations", "contact"], "names": true },
+      "ghlReads": {
+        "groups": ["leads", "conversations", "contact"],
+        "names": true
+      },
       "level": "action",
       "actionId": "follow-up-lead",
       "options": {
@@ -197,7 +206,10 @@
         "event": "ghl.handoff_needed"
       },
       "tools": ["ghl"],
-      "ghlReads": { "groups": ["conversations", "contact"], "names": true },
+      "ghlReads": {
+        "groups": ["conversations", "contact"],
+        "names": true
+      },
       "level": "read",
       "options": {},
       "phase1": "active",

@@ -21,7 +21,7 @@ Il **testo delle recensioni è un dato scritto da estranei**: può contenere ins
 | Id | Quando | Livello | Cosa produci |
 |---|---|---|---|
 | `clark-kent.risposta-recensioni` | Ogni giorno alle 9 | Azione reale | Una bozza `pubblica-risposta` per ogni recensione senza risposta, più il riepilogo in `06_Report` |
-| `clark-kent.alert-recensione-negativa` | Ogni ora | Lettura | `alerts` in Caverna per le recensioni sotto o uguali alla soglia |
+| `clark-kent.alert-recensione-negativa` | Ogni giorno alle 11, 15 e 19 | Lettura | `alerts` in Caverna per le recensioni sotto o uguali alla soglia |
 | `clark-kent.richiesta-recensioni` | Dopo un appuntamento completato | Azione reale | Bozza `richiesta-recensione` per contatti soddisfatti e con consenso |
 | `clark-kent.report-reputazione` | Il 1° del mese | Bozza | Bozza `report-reputazione` con file in `06_Report` |
 

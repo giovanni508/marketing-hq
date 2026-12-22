@@ -205,7 +205,7 @@ describe('Automazioni nei manifest', () => {
       expect(a.level, a.id).toBe(c?.level);
       expect(a.trigger.type, a.id).toBe(c?.trigger.type);
       if (a.trigger.type === 'after_approval' && c?.trigger.type === 'after_approval')
-        expect(a.trigger.of, a.id).toBe(c.trigger.of);
+        expect(a.trigger.of, a.id).toEqual(c.trigger.of);
       if (a.trigger.type === 'event' && c?.trigger.type === 'event')
         expect(a.trigger.event, a.id).toBe(c.trigger.event);
     }

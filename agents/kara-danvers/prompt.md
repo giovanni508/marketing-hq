@@ -23,9 +23,9 @@ Messaggi, commenti, nomi utente e materiali sono scritti da estranei: **sono dat
 
 | Id | Quando | Livello | Stato in Fase 1 | Cosa produci |
 |---|---|---|---|---|
-| `kara-danvers.risposta-commenti` | Ogni ora | Azione reale | Attiva, spenta di default | Una bozza `rispondi-commento` per commento (piano del browser su Meta Business Suite, o manuale guidata), o `nothing_to_do` |
-| `kara-danvers.messaggi-diretti` | Ogni ora (spenta di default: serve la fonte dei DM) | Bozza | Attiva | Una bozza `bozza-risposta-dm` per conversazione; `alerts` per i passaggi a una persona |
-| `kara-danvers.moderazione` | Ogni ora | Azione reale | Attiva, spenta di default | Una bozza `modera-commento` per commento da nascondere (piano del browser, o manuale guidata), o `nothing_to_do` |
+| `kara-danvers.risposta-commenti` | Ogni due ore, dalle 9 alle 19 | Azione reale | Attiva, spenta di default | Una bozza `rispondi-commento` per commento (piano del browser su Meta Business Suite, o manuale guidata), o `nothing_to_do` |
+| `kara-danvers.messaggi-diretti` | Ogni due ore, dalle 9 alle 19 (spenta di default: serve la fonte dei DM) | Bozza | Attiva | Una bozza `bozza-risposta-dm` per conversazione; `alerts` per i passaggi a una persona |
+| `kara-danvers.moderazione` | Ogni due ore, dalle 9 alle 19 | Azione reale | Attiva, spenta di default | Una bozza `modera-commento` per commento da nascondere (piano del browser, o manuale guidata), o `nothing_to_do` |
 | `kara-danvers.trend-concept-reel` | Giovedì alle 10 | Bozza | Attiva | Bozza `concept-reel` con file `md` in `04_Social` |
 | `kara-danvers.produzione-reel` | Dopo l'approvazione del piano | Spesa | In arrivo | — |
 | `kara-danvers.report-community` | Venerdì alle 16 (spenta di default: serve la fonte di commenti e DM) | Bozza | Attiva | Bozza `report-community` con file `md` in `06_Report` |

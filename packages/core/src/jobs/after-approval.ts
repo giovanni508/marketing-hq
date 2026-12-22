@@ -9,29 +9,32 @@ export interface ApprovalSource {
 const text = (v: unknown): string | null => (typeof v === 'string' ? v : null);
 
 /**
- * Da quale bozza approvata parte un'automazione: `after_approval` ("<agente>.<azione>", o la sola azione) oppure evento
- * `draft.approved` col suo filtro. Null per le altre.
+ * Da quali bozze approvate parte un'automazione: `after_approval` ("<agente>.<azione>", o la sola azione; anche più d'una)
+ * oppure evento `draft.approved` col suo filtro. Nessuna per le altre.
  */
-export function approvalSource(
+export function approvalSources(
   automation: Pick<AutomationSpec, 'trigger'> | null | undefined,
-): ApprovalSource | null {
+): ApprovalSource[] {
   const t = automation?.trigger;
   if (t?.type === 'event' && t.event === 'draft.approved')
-    return { agentSlug: text(t.filter?.agentSlug), actionId: text(t.filter?.actionId) };
-  if (t?.type !== 'after_approval') return null;
-  const dot = t.of.indexOf('.');
-  return dot < 0
-    ? { agentSlug: null, actionId: t.of }
-    : { agentSlug: t.of.slice(0, dot), actionId: t.of.slice(dot + 1) };
+    return [{ agentSlug: text(t.filter?.agentSlug), actionId: text(t.filter?.actionId) }];
+  if (t?.type !== 'after_approval') return [];
+  return [t.of].flat().map((of) => {
+    const dot = of.indexOf('.');
+    return dot < 0
+      ? { agentSlug: null, actionId: of }
+      : { agentSlug: of.slice(0, dot), actionId: of.slice(dot + 1) };
+  });
 }
 
 export function matchesSource(
-  source: ApprovalSource,
+  sources: readonly ApprovalSource[],
   draft: { agentSlug: string; actionId: string },
 ): boolean {
-  return (
-    (source.agentSlug === null || source.agentSlug === draft.agentSlug) &&
-    (source.actionId === null || source.actionId === draft.actionId)
+  return sources.some(
+    (s) =>
+      (s.agentSlug === null || s.agentSlug === draft.agentSlug) &&
+      (s.actionId === null || s.actionId === draft.actionId),
   );
 }
 
@@ -40,9 +43,7 @@ export function followsDraft(
   automation: Pick<AutomationSpec, 'trigger'>,
   draft: { agentSlug: string; actionId: string },
 ): boolean {
-  if (automation.trigger.type !== 'after_approval') return false;
-  const source = approvalSource(automation);
-  return source !== null && matchesSource(source, draft);
+  return automation.trigger.type === 'after_approval' && matchesSource(approvalSources(automation), draft);
 }
 
 /** Un passo di un piano di Zeno (`chain_run_steps`), quanto basta per sapere se fa già un certo lavoro. */

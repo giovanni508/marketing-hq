@@ -13,7 +13,7 @@ import { DEFAULT_TIME_ZONE } from '../defaults/time.ts';
 import { ensureMonthlySocialPlan, socialPlanPeriod } from '../social/flow.ts';
 import type { HqStore } from '../store/extensions.ts';
 import {
-  approvalSource,
+  approvalSources,
   followsDraft,
   matchesSource,
   type PlanStepRef,
@@ -654,12 +654,11 @@ export class Scheduler {
     drafts: ReadonlyArray<Pick<Draft, 'id' | 'runId' | 'clientId' | 'agentSlug' | 'actionId'>>,
   ): Promise<Map<Id, FollowUp[]>> {
     const out = new Map<Id, FollowUp[]>();
-    const after = this.activeAutomations().flatMap((x) => {
-      const source = x.automation.builtin ? null : approvalSource(x.automation);
-      return source ? [{ ...x, source }] : [];
-    });
+    const after = this.activeAutomations()
+      .filter((x) => !x.automation.builtin)
+      .map((x) => ({ ...x, sources: approvalSources(x.automation) }));
     const work = drafts
-      .map((draft) => ({ draft, next: after.filter((x) => matchesSource(x.source, draft)) }))
+      .map((draft) => ({ draft, next: after.filter((x) => matchesSource(x.sources, draft)) }))
       .filter((w) => w.draft.clientId !== null && w.next.length > 0);
     if (work.length === 0) return out;
     const states = new Map((await this.states(workspaceId)).map((s) => [s.clientId, s]));

@@ -32,7 +32,7 @@ Generata dai manifest (`agents/*/agent.json`) e verificata da un test: se il con
 
 | Automazione | Livello | Eroe | Avvio | Approvazione e costo massimo |
 |---|---|---|---|---|
-| `alfred.valutazione-run` | Lettura | Orso | evento `run.finished` | nessuna, 0 € |
+| `alfred.valutazione-run` | Lettura | Orso | evento `run.finished` | nessuna, 0 € · spenta di default |
 | `alfred.classificazione-settore` | Bozza | Orso | evento `client.created` | bozza da approvare, 0 € |
 | `barry-allen.triage-inbox` | Bozza | Nina | programmata (workspace) | bozza da approvare, 0 € |
 | `barry-allen.verbale-riunione` | Bozza | Nina | su richiesta | bozza da approvare, 0 € |
@@ -44,11 +44,11 @@ Generata dai manifest (`agents/*/agent.json`) e verificata da un test: se il con
 | `bruce-wayne.analisi-gap-opportunita` | Bozza | Teo | su richiesta | bozza da approvare, 0 € |
 | `charles-xavier.briefing-mattino` | Lettura | Mira | programmata (workspace) | nessuna, 0 € |
 | `charles-xavier.riepilogo-settimanale` | Bozza | Mira | programmata (workspace) | bozza da approvare, 0 € |
-| `charles-xavier.avviso-nuovi-materiali` | Lettura | Mira | programmata | nessuna, 0 € |
-| `clark-kent.risposta-recensioni` | Azione reale | Nilo | programmata | solo il Capo (pubblicazione), 0 € |
-| `clark-kent.alert-recensione-negativa` | Lettura | Nilo | programmata | nessuna, 0 € |
+| `charles-xavier.avviso-nuovi-materiali` | Lettura | Mira | programmata | nessuna, 0 € · spenta di default |
+| `clark-kent.risposta-recensioni` | Azione reale | Nilo | programmata | solo il Capo (pubblicazione), 0 € · spenta di default |
+| `clark-kent.alert-recensione-negativa` | Lettura | Nilo | programmata | nessuna, 0 € · spenta di default |
 | `clark-kent.richiesta-recensioni` | Azione reale | Nilo | evento `ghl.appointment_completed` | ruolo abilitato, SMS di GHL a pagamento con conferma · spenta di default |
-| `clark-kent.report-reputazione` | Bozza | Nilo | programmata | bozza da approvare, 0 € |
+| `clark-kent.report-reputazione` | Bozza | Nilo | programmata | bozza da approvare, 0 € · spenta di default |
 | `diana-prince.traduzione-campagne` | Bozza | Ada | su richiesta | bozza da approvare, 0 € |
 | `diana-prince.localizzazione-sito` | Bozza | Ada | su richiesta | bozza da approvare, 0 € |
 | `diana-prince.aggiornamento-glossario` | Lettura | Ada | evento `draft.approved` | nessuna, 0 € |
@@ -56,8 +56,8 @@ Generata dai manifest (`agents/*/agent.json`) e verificata da un test: se il con
 | `giovanni.attivazione-pubblicazione` | Azione reale | Bruno | dopo l'approvazione di `giovanni.test-end-to-end` (in arrivo: oggi su richiesta del Capo) | solo il Capo (pubblicazione: da qui partono messaggi reali), 0 € · spenta di default |
 | `giovanni.audit-account` | Lettura | Bruno | programmata | nessuna, 0 € |
 | `giovanni.form-survey-calendari` | Azione reale | Bruno | su richiesta | ruolo abilitato, 0 € · spenta di default |
-| `giovanni.montaggio-email` | Azione reale | Bruno | dopo l'approvazione di `stephen-strange.email-e-sequenze` | ruolo abilitato, 0 € · spenta di default |
-| `giovanni.montaggio-funnel` | Azione reale | Bruno | dopo l'approvazione di `stephen-strange.funnel-completo` | ruolo abilitato, nel browser, funnel non pubblicato, 0 € · spenta di default |
+| `giovanni.montaggio-email` | Azione reale | Bruno | dopo l'approvazione di `stephen-strange.email-e-sequenze` | ruolo abilitato, 0 € |
+| `giovanni.montaggio-funnel` | Azione reale | Bruno | dopo l'approvazione di `stephen-strange.funnel-completo` o `stephen-strange.landing-page` | ruolo abilitato, nel browser, funnel non pubblicato, 0 € |
 | `giovanni.pipeline-tag-campi` | Azione reale | Bruno | su richiesta | ruolo abilitato, 0 € · spenta di default |
 | `giovanni.workflow-bozza` | Azione reale | Bruno | su richiesta | ruolo abilitato, il workflow nasce in bozza, 0 € · spenta di default |
 | `kara-danvers.risposta-commenti` | Azione reale | Pia | programmata | solo il Capo (pubblicazione), 0 € · spenta di default |
@@ -253,7 +253,7 @@ Chiudi con la sintesi per il Live (3–6 righe) e un solo blocco `hq-output/1` (
           "Tetto di spesa del mese: con 0 € la spesa del passo 4 chiede la conferma del Capo"
         ],
         "rischi": [
-          "Con 6 passi il montaggio della landing in GHL (Bruno, giovanni.montaggio-funnel, spenta di default) resta fuori: si avvia dopo l'ok al design del passo 3; se non è pronta in tempo, la campagna può usare il modulo istantaneo di Meta"
+          "Con 6 passi il montaggio della landing in GHL (Bruno, giovanni.montaggio-funnel) resta fuori: se Bruno è acceso per il cliente parte da solo dopo l'ok alla landing del passo 3; se non è pronta in tempo, la campagna può usare il modulo istantaneo di Meta"
         ],
         "costo_massimo": { "eur": 2.5, "calcolo": "Passo 4: 1 × 2,50 = 2,50 €; passi 1, 2, 3, 5, 6: 0 €; totale 2,50 €" },
         "approvazioni": "5: bozze dei passi 1, 2 e 3; spesa del passo 4 (Capo); caricamento del passo 5",

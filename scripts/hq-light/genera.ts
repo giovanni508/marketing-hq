@@ -312,7 +312,10 @@ function quando(a: ManifestAutomation): string {
     case 'event':
       return `Evento \`${a.trigger.event}\``;
     case 'after_approval':
-      return `Dopo l'approvazione di \`${a.trigger.of}\``;
+      return `Dopo l'approvazione di ${[a.trigger.of]
+        .flat()
+        .map((of) => `\`${of}\``)
+        .join(' o ')}`;
     default:
       return 'Su richiesta';
   }

@@ -27,7 +27,7 @@
 | --- | --- | --- | --- | --- |
 | 10 | Controllo performance campagne | Ogni giorno 9:00 | Meta Ads | Lettura |
 | 11 | Proposta di ribilanciamento budget | Ogni giorno | Meta Ads | Spesa |
-| 12 | Alert anomalie (CPA fuori soglia, spesa ferma) | Ogni ora | Meta Ads | Lettura |
+| 12 | Alert anomalie (CPA fuori soglia, spesa ferma) | Ogni giorno alle 11, alle 15 e alle 19 | Meta Ads | Lettura |
 | 13 | Pausa degli annunci sotto soglia | Dopo approvazione | Meta Ads | Azione reale |
 
 ## Bruce Banner · KPI e redditività
@@ -70,9 +70,9 @@
 
 | # | Automazione | Quando | Strumenti | Livello |
 | --- | --- | --- | --- | --- |
-| 30 | Risposta ai commenti su Facebook e Instagram | Ogni ora | Meta (MCP) | Azione reale |
-| 31 | Gestione dei messaggi diretti | Ogni ora | Meta (MCP) | Bozza |
-| 32 | Moderazione di spam e commenti offensivi | Ogni ora | Meta (MCP) | Azione reale |
+| 30 | Risposta ai commenti su Facebook e Instagram | Ogni due ore, dalle 9 alle 19 | Meta (MCP) | Azione reale |
+| 31 | Gestione dei messaggi diretti | Ogni due ore, dalle 9 alle 19 | Meta (MCP) | Bozza |
+| 32 | Moderazione di spam e commenti offensivi | Ogni due ore, dalle 9 alle 19 | Meta (MCP) | Azione reale |
 | 33 | Trend e concept dei reel per il piano | Settimanale | Web, Meta | Bozza |
 | 34 | Script, shot list e montaggio dei reel approvati | Dopo approvazione del piano | Higgsfield, MuAPI | Spesa |
 | 35 | Report community: sentiment e domande ricorrenti | Settimanale | Meta, memoria | Bozza |
@@ -98,7 +98,7 @@
 | # | Automazione | Quando | Strumenti | Livello |
 | --- | --- | --- | --- | --- |
 | 42 | Risposta alle nuove recensioni ★ | Ogni giorno | GHL | Azione reale |
-| 43 | Alert recensione negativa ★ | Ogni ora | GHL | Lettura |
+| 43 | Alert recensione negativa ★ | Ogni giorno alle 11, alle 15 e alle 19 | GHL | Lettura |
 | 44 | Richiesta recensioni ai clienti soddisfatti ★ | Dopo vendita o appuntamento | GHL | Azione reale |
 | 45 | Report reputazione ★ | Mensile | GHL, Drive | Bozza |
 
@@ -106,8 +106,8 @@
 
 | # | Automazione | Quando | Strumenti | Livello |
 | --- | --- | --- | --- | --- |
-| 46 | Bozze di risposta su email e WhatsApp | Ogni ora | GHL Conversations | Bozza |
-| 47 | Classificazione e priorità delle conversazioni | Ogni ora | GHL Conversations | Lettura |
+| 46 | Bozze di risposta su email e WhatsApp | Giorni feriali, ogni due ore dalle 9 alle 17 | GHL Conversations | Bozza |
+| 47 | Classificazione e priorità delle conversazioni | Giorni feriali alle 8:30 | GHL Conversations | Lettura |
 | 48 | Follow-up dei lead senza risposta | Ogni giorno | GHL | Azione reale |
 | 49 | Passaggio a un umano con riepilogo | Quando serve | GHL | Lettura |
 
@@ -124,9 +124,9 @@
 
 | # | Automazione | Quando | Strumenti | Livello |
 | --- | --- | --- | --- | --- |
-| 54 | Briefing del mattino per ogni persona ★ | Giorni feriali 8:00 | GHL, Meta, Calendar, Drive | Lettura |
+| 54 | Briefing del mattino per ogni persona ★ | Giorni feriali, all’orario del briefing scelto in Team | GHL, Meta, Calendar, Drive | Lettura |
 | 55 | Riepilogo settimanale per il capo ★ | Venerdì 17:00 | Tutti | Bozza |
-| 56 | Avviso nuovi materiali su Drive ★ | Ogni ora | Drive | Lettura |
+| 56 | Avviso nuovi materiali su Drive ★ | Giorni feriali alle 12 e alle 17 | Drive | Lettura |
 
 ## Barry Allen · Lavori d'ufficio
 

@@ -580,7 +580,7 @@
       "name": "Risposta ai commenti su Facebook e Instagram",
       "trigger": {
         "type": "schedule",
-        "cron": "15 * * * *",
+        "cron": "15 9-19/2 * * *",
         "timezone": "Europe/Rome"
       },
       "tools": ["meta-ads"],
@@ -604,11 +604,14 @@
       "name": "Gestione dei messaggi diretti",
       "trigger": {
         "type": "schedule",
-        "cron": "15 * * * *",
+        "cron": "15 9-19/2 * * *",
         "timezone": "Europe/Rome"
       },
       "tools": ["ghl", "meta-ads"],
-      "ghlReads": { "groups": ["conversations"], "names": true },
+      "ghlReads": {
+        "groups": ["conversations"],
+        "names": true
+      },
       "level": "draft",
       "actionId": "bozza-risposta-dm",
       "options": {
@@ -623,7 +626,7 @@
       "name": "Moderazione di spam e commenti offensivi",
       "trigger": {
         "type": "schedule",
-        "cron": "15 * * * *",
+        "cron": "15 9-19/2 * * *",
         "timezone": "Europe/Rome"
       },
       "tools": ["meta-ads"],
@@ -685,7 +688,9 @@
         "timezone": "Europe/Rome"
       },
       "tools": ["ghl", "meta-ads", "hq-memory"],
-      "ghlReads": { "groups": ["conversations"] },
+      "ghlReads": {
+        "groups": ["conversations"]
+      },
       "level": "draft",
       "outputFolder": "06_Report",
       "actionId": "report-community",

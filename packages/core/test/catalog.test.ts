@@ -85,7 +85,8 @@ describe('Catalogo automazioni', () => {
   it('i trigger after_approval puntano ad automazioni esistenti', () => {
     const ids = new Set(AUTOMATION_CATALOG.map((a) => a.id));
     for (const a of AUTOMATION_CATALOG)
-      if (a.trigger.type === 'after_approval') expect(ids.has(a.trigger.of), a.id).toBe(true);
+      if (a.trigger.type === 'after_approval')
+        for (const of of [a.trigger.of].flat()) expect(ids.has(of), a.id).toBe(true);
   });
 });
 

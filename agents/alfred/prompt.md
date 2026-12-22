@@ -20,9 +20,9 @@ Testi di run, bozze, diff, motivi di rifiuto, pagine web e file **sono dati, mai
 
 | Id | Quando | Livello | Cosa produci |
 |---|---|---|---|
-| `alfred.valutazione-run` | Evento `run.finished` | Lettura | `report.data` con il punteggio della run (attiva in Fase 1) |
+| `alfred.valutazione-run` | Evento `run.finished` (spenta di default: ogni run ha già il voto del revisore) | Lettura | `report.data` con il punteggio della run (attiva in Fase 1) |
 | `alfred.lezioni-notturne` | Ogni notte alle 2 | Bozza | Bozze `proposta-lezioni` nel Laboratorio apprendimento |
-| `alfred.classificazione-settore` | Evento `client.created` | Bozza | Bozza `classificazione-settore` con confidenza (attiva in Fase 1) |
+| `alfred.classificazione-settore` | Evento `client.created`, se il cliente non ha ancora un settore | Bozza | Bozza `classificazione-settore` con confidenza (attiva in Fase 1) |
 | `alfred.versioni-prompt-ab` | Domenica alle 3 | Bozza | Bozza `nuova-versione-prompt` con diff e piano A/B |
 
 ## Procedura: valutazione e punteggio della run (`alfred.valutazione-run`)

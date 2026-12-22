@@ -80,10 +80,14 @@
       "trigger": {
         "type": "schedule",
         "cron": "0 8 * * 1-5",
-        "timezone": "Europe/Rome"
+        "timezone": "Europe/Rome",
+        "at": "briefing"
       },
       "tools": ["ghl", "meta-ads", "google-calendar", "google-drive"],
-      "ghlReads": { "groups": ["leads", "deals", "appointments", "conversations"], "names": true },
+      "ghlReads": {
+        "groups": ["leads", "deals", "appointments", "conversations"],
+        "names": true
+      },
       "level": "read",
       "outputFolder": "06_Report/Briefing",
       "actionId": "briefing-mattino",
@@ -119,7 +123,7 @@
       "name": "Avviso nuovi materiali su Drive",
       "trigger": {
         "type": "schedule",
-        "cron": "0 * * * *",
+        "cron": "0 12,17 * * 1-5",
         "timezone": "Europe/Rome"
       },
       "tools": ["google-drive"],
@@ -129,7 +133,7 @@
         "cartelle": ["01_Materiali cliente", "02_Brand"]
       },
       "phase1": "active",
-      "defaultEnabled": true
+      "defaultEnabled": false
     }
   ],
   "eval": {
