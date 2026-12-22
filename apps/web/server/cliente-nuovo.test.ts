@@ -1,6 +1,7 @@
 import { DEMO_USER_IDS, type Draft, PILOT_CLIENT_ID, WORKSPACE_IDS } from '@hq/core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { AgentDetail, DataError, DraftView } from '../src/data/types.ts';
+import { createClientFlow, type GestioneEnv } from './gestione.ts';
 import { createRuntime, type Runtime } from './runtime.ts';
 import { BackendService } from './service.ts';
 
@@ -74,6 +75,31 @@ describe('profilo del cliente', () => {
       competitors: patch.competitors,
       offers: [expect.objectContaining({ title: 'Prova e primo mese' })],
     });
+  }, 30_000);
+
+  it('se il profilo non si salva il cliente c’è lo stesso, e la risposta lo dice', async () => {
+    const env: GestioneEnv = {
+      store: rt.userStore(U.giovanni),
+      gw: {
+        update: async () => {
+          throw new Error('rete caduta');
+        },
+      } as unknown as GestioneEnv['gw'],
+      userId: U.giovanni,
+      ctx: { role: 'capo', members: [], assignments: [] },
+      drive: {
+        resolve: async () => ({ id: 'x', url: 'x' }),
+        rpcSavesLink: true,
+        ensureStructure: async () => 'done',
+      },
+    };
+    const r = await createClientFlow(env, WS, { name: 'Profilo Perso Demo', profile: patch });
+    expect(r.profile).toBe('failed');
+    expect(r.enabledAgents.length).toBeGreaterThan(0);
+    // riprovare la creazione farebbe un doppione: c'è già
+    expect((await rt.userStore(U.giovanni).clients.list(WS)).map((x) => x.name)).toContain(
+      'Profilo Perso Demo',
+    );
   }, 30_000);
 });
 

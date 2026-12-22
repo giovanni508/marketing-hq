@@ -2,8 +2,8 @@ import type { JsonObject } from '../contracts/common.ts';
 
 /**
  * Opzioni di un agente per un cliente (decisione 533): quelle salvate per l'agenzia sono il valore di partenza, quelle
- * proprie del cliente vincono. `CLIENT_BOUND_OPTIONS` parlano di un cliente preciso (offerta, pubblico, pagina…):
- * salvandole dalla scheda di un cliente restano sue anche se uguali a quelle dell'agenzia.
+ * proprie del cliente vincono, anche se vuote. `CLIENT_BOUND_OPTIONS` parlano di un cliente preciso (offerta, pubblico,
+ * pagina…): salvandole dalla scheda di un cliente restano sue anche se uguali a quelle dell'agenzia.
  */
 export const CLIENT_BOUND_OPTIONS = [
   'offerta',
@@ -32,7 +32,7 @@ export function clientOptionsToSave(base: JsonObject, values: JsonObject): JsonO
     if (empty(v)) continue;
     if (isBound(k) || JSON.stringify(v) !== JSON.stringify(base[k])) out[k] = v;
   }
-  // svuotata per questo cliente: il valore dell'agenzia non deve ricomparire
-  for (const k of Object.keys(base)) if (isBound(k) && empty(values[k])) out[k] = '';
+  // svuotata per questo cliente: il valore dell'agenzia non deve ricomparire (riscrivendolo uguale si torna a seguirlo)
+  for (const k of Object.keys(base)) if (!empty(base[k]) && empty(values[k])) out[k] = '';
   return out;
 }

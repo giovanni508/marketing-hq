@@ -858,6 +858,8 @@ export interface CreateClientResult {
   /** Il canale di chat del cliente esiste da sé (decisione 99). */
   chatChannel: string;
   drive: 'none' | 'done' | 'queued' | 'failed';
+  /** Solo se il modulo aveva un profilo: `failed` = il cliente c'è, il profilo si riscrive dalla scheda. */
+  profile?: 'saved' | 'failed';
 }
 
 // ---- Connessioni: chi può eseguire cosa (decisione 229, 278) ----

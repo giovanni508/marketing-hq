@@ -1,4 +1,4 @@
-import type { ClientOffer } from '../clients/profile.ts';
+import { CLIENT_PROFILE_LIMITS, type ClientOffer } from '../clients/profile.ts';
 import { HISTORY_MEMORY_TAG } from '../contracts/import.ts';
 import type { ActionSpec, AgentRubricFile, Draft, RubricCriterion, RunContext } from '../contracts/index.ts';
 import type { ExpectedWriteCall } from '../guard/policy.ts';
@@ -30,8 +30,27 @@ function materialBlock(m: MaterialText, maxChars: number): string {
   );
 }
 
-function bullet(label: string, value: string | null | undefined): string {
-  return value ? `- ${label}: ${value}` : '';
+const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim();
+
+/** Un campo del profilo, spesso incollato da altrove: resta dentro la sua voce (righe rientrate) e sotto il suo tetto. */
+function bullet(label: string, value: string | null | undefined, max = 4000): string {
+  const v = value?.trim();
+  if (!v) return '';
+  const text = v.length > max ? `${v.slice(0, max)} […troncato: il resto è nella scheda del cliente]` : v;
+  return `- ${label}: ${text.replace(/\s*\n\s*/g, '\n  ')}`;
+}
+
+/** Un elenco entro un tetto: le voci che non ci stanno si contano, non spariscono in silenzio. */
+function listed(items: string[], separator: string, max: number): string {
+  const kept: string[] = [];
+  let size = 0;
+  for (const item of items) {
+    size += item.length + separator.length;
+    if (size > max) break;
+    kept.push(item);
+  }
+  const left = items.length - kept.length;
+  return [...kept, ...(left > 0 ? [`(e altri ${left}: sono nella scheda del cliente)`] : [])].join(separator);
 }
 
 /** Un'offerta in una riga, con la data di fine (in italiano: finisce nei testi). */
@@ -39,7 +58,7 @@ function offerLine(o: ClientOffer): string {
   const end = o.endsOn
     ? `valida fino al ${o.endsOn.split('-').reverse().join('/')}`
     : 'senza scadenza indicata';
-  return `  - ${[o.title, o.price, o.details, end].filter(Boolean).join(' · ')}`;
+  return `  - ${oneLine([o.title, o.price, o.details, end].filter(Boolean).join(' · '))}`;
 }
 
 /** Rende il contesto in Markdown. I contenuti che vengono dall'esterno (materiali Drive) sono sempre racchiusi come dati. */
@@ -54,26 +73,35 @@ export function renderContext(
 
   if (ctx.client) {
     const c = ctx.client.profile;
+    const L = CLIENT_PROFILE_LIMITS;
+    const services = c.services.map(oneLine).filter(Boolean);
+    const competitors = c.competitors.flatMap((x) => {
+      const name = oneLine(x.name);
+      return name ? [x.website ? `${name} (${oneLine(x.website)})` : name] : [];
+    });
     parts.push(
       '## Cliente',
-      [
-        bullet('Nome', c.name),
-        bullet('Sito', c.website),
-        bullet('Descrizione', c.description),
-        bullet('Tono di voce del brand', c.brandVoice),
-        c.services.length ? `- Servizi: ${c.services.join(', ')}` : '',
-        c.priceList ? `- Listino: ${JSON.stringify(c.priceList)}` : '',
-        c.competitors.length
-          ? `- Concorrenti: ${c.competitors.map((x) => (x.website ? `${x.name} (${x.website})` : x.name)).join(', ')}`
-          : '',
-        offers.length ? `- Offerte in corso:\n${offers.map(offerLine).join('\n')}` : '',
-        ctx.client.sectorSlugs.length ? `- Settori: ${ctx.client.sectorSlugs.join(', ')}` : '',
-        ctx.client.accounts.length
-          ? `- Account agganciati: ${ctx.client.accounts.map((a) => `${a.service}/${a.kind}=${a.externalId}`).join('; ')} (usa SOLO questi)`
-          : '- Nessun account esterno agganciato: non chiamare servizi esterni per questo cliente.',
-      ]
-        .filter(Boolean)
-        .join('\n'),
+      neutralizeDelimiters(
+        [
+          bullet('Nome', c.name),
+          bullet('Sito', c.website),
+          bullet('Descrizione', c.description),
+          bullet('Tono di voce del brand', c.brandVoice, L.brandVoice),
+          services.length ? `- Servizi: ${listed(services, ', ', L.services)}` : '',
+          c.priceList && Object.keys(c.priceList).length
+            ? bullet('Listino', JSON.stringify(c.priceList), L.priceList)
+            : '',
+          competitors.length ? `- Concorrenti: ${listed(competitors, ', ', L.competitors)}` : '',
+          // il tetto è sui testi scritti: date e separatori della riga stanno in più
+          offers.length ? `- Offerte in corso:\n${listed(offers.map(offerLine), '\n', L.offers + 500)}` : '',
+          ctx.client.sectorSlugs.length ? `- Settori: ${ctx.client.sectorSlugs.join(', ')}` : '',
+          ctx.client.accounts.length
+            ? `- Account agganciati: ${ctx.client.accounts.map((a) => `${a.service}/${a.kind}=${a.externalId}`).join('; ')} (usa SOLO questi)`
+            : '- Nessun account esterno agganciato: non chiamare servizi esterni per questo cliente.',
+        ]
+          .filter(Boolean)
+          .join('\n'),
+      ),
     );
   } else {
     parts.push('## Cliente', 'Nessun cliente selezionato: lavora a livello di workspace.');

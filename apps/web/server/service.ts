@@ -1194,7 +1194,7 @@ export class BackendService {
     const client = await this.clientOf(ws, clientId);
     if (!(c.role === 'capo' || (c.role === 'manager' && this.assigned(c, clientId))))
       throw new DataError('forbidden', 'Il profilo lo cambia il Capo o il Manager del cliente.');
-    const changed = await writeClientProfile({ store: this.store, gw: this.gw }, clientId, patch);
+    const changed = await writeClientProfile({ gw: this.gw }, clientId, patch);
     if (changed.length > 0) {
       await this.log(
         ws,
