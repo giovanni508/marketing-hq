@@ -180,6 +180,37 @@ describe('un passo non riuscito non è «fatto»', () => {
   }, 30_000);
 });
 
+describe('un passo rifatto dopo un errore', () => {
+  it('vale l’ultima run, anche se il lavoro porta ancora quella del primo tentativo', async () => {
+    const { draftId, planId } = await startPlan('Secondo tentativo');
+    const [job] = await admin<{ id: string }>(
+      'select job_id as id from public.chain_run_steps where chain_run_id = $1 and position = 0',
+      [planId],
+    );
+    const run = async (status: string, minutesAgo: number) => {
+      const [r] = await admin<{ id: string }>(
+        `insert into public.runs (workspace_id, client_id, agent_slug, automation_id, status, job_id, error, created_at)
+         values ($1, $2, 'clark-kent', 'clark-kent.risposta-recensioni', $3::public.run_status, $4, $5,
+                 now() - make_interval(mins => $6)) returning id`,
+        [WS, CLIENT, status, job!.id, status === 'failed' ? 'rete assente' : null, minutesAgo],
+      );
+      return r!.id;
+    };
+    const first = await run('failed', 5);
+    const second = await run('succeeded', 1);
+    await admin(`update public.job_queue set status = 'running', run_id = $2 where id = $1`, [
+      job!.id,
+      first,
+    ]);
+    await admin(`update public.job_queue set status = 'succeeded', result = '{}'::jsonb where id = $1`, [
+      job!.id,
+    ]);
+    const p = await view(draftId);
+    expect(p.steps[0]).toMatchObject({ status: 'done', runId: second, reason: null });
+    expect(p.steps[1]!.status).toBe('queued');
+  }, 30_000);
+});
+
 describe('i contenuti passano al passo dopo', () => {
   it('il terzo passo riceve sintesi, bozze, file e link di entrambi i passi fatti, come dati', async () => {
     const { draftId, planId } = await startPlan('Contenuti');

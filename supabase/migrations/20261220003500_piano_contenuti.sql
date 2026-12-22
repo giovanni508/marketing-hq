@@ -295,8 +295,9 @@ begin
   if not found then
     return null;
   end if;
-  v_run_id := coalesce(new.run_id,
-    (select r.id from public.runs r where r.job_id = new.id order by r.created_at desc limit 1));
+  -- a un nuovo tentativo il job porta ancora la run di quello prima: vale l'ultima
+  v_run_id := coalesce(
+    (select r.id from public.runs r where r.job_id = new.id order by r.created_at desc limit 1), new.run_id);
 
   if new.status in ('claimed', 'running') then
     if v_step.status in ('queued', 'running') then

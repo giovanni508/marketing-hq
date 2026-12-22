@@ -58,7 +58,7 @@ import {
   PERSON_REPLY_TYPING_MAX_SECONDS,
   PRESENCE_ONLINE_SECONDS,
   Run,
-  RunEvent,
+  type RunEvent,
   RunnerRefusal,
   type RunStationStatus,
   reconcileEditedPayload,
@@ -194,6 +194,7 @@ import {
   writeClientProfile,
 } from './gestione.ts';
 import { isRpcMethod, parseRpcArgs, type RpcMethod } from './rpc-args.ts';
+import { EVENTS_PAGE, latestRunEvents } from './run-events.ts';
 import type { ServiceRuntime } from './service-runtime.ts';
 import type { SimPhone } from './telegram/sim-phone.ts';
 import { camelRow, numerics, parseRows, toDataError } from './util.ts';
@@ -556,11 +557,8 @@ export class BackendService {
     const running = runs.filter((r) => r.status === 'running');
     const entries = await Promise.all(
       running.map(async (r) => {
-        const rows = await this.gw.select('run_events', {
-          where: [f.eq('workspace_id', ws), f.eq('run_id', r.id), f.in('kind', ['phase', 'text', 'score'])],
-          order: [{ column: 'seq' }],
-        });
-        return [r.id, runStationStatus(parseRows(RunEvent, rows))] as const;
+        const events = await latestRunEvents(this.gw, ws, r.id, { kinds: ['phase', 'text', 'score'] });
+        return [r.id, runStationStatus(events)] as const;
       }),
     );
     return new Map(entries);
@@ -2170,12 +2168,9 @@ export class BackendService {
   async listRunEvents(ws: Id, runId: Id): Promise<RunEvent[]> {
     await this.ctx(ws);
     if (jobIdOfQueuedRun(runId)) return [];
-    const rows = await this.gw.select('run_events', {
-      where: [f.eq('workspace_id', ws), f.eq('run_id', runId)],
-      order: [{ column: 'seq' }],
-    });
+    const events = await latestRunEvents(this.gw, ws, runId, { max: 5 * EVENTS_PAGE });
     // le righe scritte prima della decisione 500 hanno ancora input e risultati grezzi: non escono dal server
-    return parseRows(RunEvent, rows).map(slimRunEvent);
+    return events.map(slimRunEvent);
   }
 
   /** Officina (decisione 506): gli ultimi eventi di più run, senza input né risultati grezzi degli strumenti. */
@@ -2184,12 +2179,8 @@ export class BackendService {
     const ids = [...new Set(runIds.filter((id) => !jobIdOfQueuedRun(id)))].slice(0, OFFICINA_MAX_RUNS);
     const perRun = await Promise.all(
       ids.map(async (id) => {
-        const rows = await this.gw.select('run_events', {
-          where: [f.eq('workspace_id', ws), f.eq('run_id', id)],
-          order: [{ column: 'seq', desc: true }],
-          limit: OFFICINA_MAX_EVENTS,
-        });
-        return parseRows(RunEvent, rows).reverse().map(slimRunEvent);
+        const events = await latestRunEvents(this.gw, ws, id, { max: OFFICINA_MAX_EVENTS });
+        return events.map(slimRunEvent);
       }),
     );
     return perRun.flat();
