@@ -592,7 +592,8 @@ function planStepOf(plans: ReadonlyArray<PlanRunView>, runId: string) {
         draftId: plan.draftId,
         position: index + 1,
         total: plan.steps.length,
-        next: next ? `${heroNameOf(next.agentSlug)}: ${next.title}` : null,
+        // il titolo del passo comincia già con il nome di chi lo fa (`planStepTitle`)
+        next: next?.title ?? null,
       } satisfies BenchPlan,
     };
   }

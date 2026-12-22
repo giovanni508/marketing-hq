@@ -202,7 +202,7 @@ describe('il banco di un agente al lavoro', () => {
       n: i + 1,
       agentSlug,
       automationId: null,
-      title: `Passo ${i + 1}`,
+      title: `Kai: Passo ${i + 1}`,
       state,
       reason: null,
       launchable: true,
@@ -222,10 +222,10 @@ describe('il banco di un agente al lavoro', () => {
     } as unknown as PlanRunView;
     const v = officinaView(input({ plans: [plan] }));
     expect(v.benches[0]).toMatchObject({
-      title: 'Passo 1',
+      title: 'Kai: Passo 1',
       plan: { draftId: 'd1', position: 1, total: 2 },
     });
-    expect(v.benches[0]?.plan?.next).toContain('Passo 2');
+    expect(v.benches[0]?.plan?.next).toBe('Kai: Passo 2'); // il nome una volta sola
     expect(v.waiting).toMatchObject([{ kind: 'turno', agentSlug: 'stephen-strange' }]);
   });
 });
