@@ -16,6 +16,8 @@ export interface RunDelRapporto {
   bozze: string[];
   file: string[];
   errore: string | null;
+  /** Il giudizio di ogni tentativo: criteri bocciati e voti. */
+  giudizi: string[];
 }
 
 export interface Rapporto {
@@ -52,6 +54,10 @@ export function rapportoInMarkdown(r: Rapporto): string {
           `| ${x.fase} | ${x.agente} | ${x.automazione} | ${cella(x.errore ? `${x.esito}: ${x.errore.slice(0, 120)}` : x.esito)} | ${x.tentativi} | ${x.secondi ?? '-'} | ${x.tokenInput}/${x.tokenOutput} | ${x.fonti.length} | ${x.bozze.length} | ${x.file.length} |`,
       ),
     ].join('\n'),
+    '## Giudizi per tentativo',
+    r.run
+      .flatMap((x) => x.giudizi.map((g) => `- [${x.fase}] ${x.agente} ${x.automazione}: ${g}`))
+      .join('\n') || 'Nessuno.',
     '## Tutti i controlli',
     r.controlli.map((c) => `- ${c.ok ? 'ok' : 'NO'} [${c.fase}] ${c.id}: ${c.dettaglio}`).join('\n'),
     '## Cosa questo giro non prova',

@@ -3,7 +3,15 @@ import { mkdirSync, mkdtempSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { DEMO_USER_IDS, FsPlaybookProvider, JobQueue, type Run, WORKSPACE_IDS, Worker } from '@hq/core';
+import {
+  DEMO_USER_IDS,
+  FsPlaybookProvider,
+  JobQueue,
+  type Run,
+  type RunEvent,
+  WORKSPACE_IDS,
+  Worker,
+} from '@hq/core';
 import { createLocalRuntime } from '@hq/runtime';
 import { createRuntime, type Runtime } from '../runtime.ts';
 import { BackendService } from '../service.ts';
@@ -24,6 +32,8 @@ export interface Opzioni {
   claudeBin?: string;
   /** Solo modo finto: consegne sbagliate apposta (`Altera`). */
   altera?: Altera;
+  /** Solo queste automazioni di P4 (nomi completi); null: tutte. */
+  solo?: readonly string[] | null;
   log?: (riga: string) => void;
 }
 
@@ -43,13 +53,20 @@ export interface Ambiente {
   run: Array<RunDelRapporto & { runId: string | null; jobId: string }>;
   pagine: DaAprire[];
   clientId: string;
+  solo: readonly string[] | null;
   log(riga: string): void;
   chiama<T>(s: BackendService, metodo: string, ...args: unknown[]): Promise<T>;
   verifica(fase: Fase, c: Controllo): void;
   atteso(fase: Fase, id: string, ok: boolean, dettaglio: string): void;
   /** Aspetta che il lavoro finisca (tentativi compresi). */
   attendiJob(jobId: string): Promise<JobFinito>;
-  attendi<T>(cosa: string, leggi: () => Promise<T>, pronto: (v: T) => boolean): Promise<T>;
+  /** `scadenzaMs`: per le attese più lunghe di un lavoro singolo. */
+  attendi<T>(
+    cosa: string,
+    leggi: () => Promise<T>,
+    pronto: (v: T) => boolean,
+    scadenzaMs?: number,
+  ): Promise<T>;
   /** Aggiunge al rapporto le run non ancora registrate, con la fase indicata. */
   raccogli(fase: Fase): Promise<void>;
   chiudi(): Promise<void>;
@@ -105,7 +122,12 @@ export async function apriAmbiente(o: Opzioni): Promise<Ambiente> {
           claudeHome: mkdtempSync(join(tmpdir(), 'hq-scenario-home-')),
           altera: o.altera,
         }
-      : { modo: 'reale', claudeBin, registroMcp },
+      : {
+          modo: 'reale',
+          claudeBin,
+          registroMcp,
+          connettori: { dir: join(o.out, 'connettori'), config: join(o.out, 'connettori-mcp.json') },
+        },
   );
 
   // il computer del Capo, con lo stesso Runner del computer vero (`createLocalRuntime`)
@@ -161,8 +183,8 @@ export async function apriAmbiente(o: Opzioni): Promise<Ambiente> {
     throw new Error(`scenario fermato: ${blocchi[0]}`);
   };
 
-  const attendi: Ambiente['attendi'] = async (cosa, leggi, pronto) => {
-    const fine = Date.now() + scadenzaMs;
+  const attendi: Ambiente['attendi'] = async (cosa, leggi, pronto, scadenza = scadenzaMs) => {
+    const fine = Date.now() + scadenza;
     for (;;) {
       fermatoDalControllo();
       const v = await leggi();
@@ -204,6 +226,7 @@ export async function apriAmbiente(o: Opzioni): Promise<Ambiente> {
     run: [],
     pagine: [],
     clientId: '',
+    solo: o.solo ?? null,
     log,
     chiama: <T>(s: BackendService, metodo: string, ...args: unknown[]) => s.call(metodo, args) as Promise<T>,
     verifica(fase, c) {
@@ -241,7 +264,9 @@ export async function apriAmbiente(o: Opzioni): Promise<Ambiente> {
         };
         const usage = run?.modelUsage ?? [];
         const drafts = run ? (await rt.service.drafts.list(WS)).filter((d) => d.runId === run.id) : [];
+        const eventi = run ? await capo.call('listRunEvents', [WS, run.id]) : [];
         amb.run.push({
+          giudizi: giudizi(eventi as RunEvent[]),
           jobId: r.id,
           runId: run?.id ?? null,
           fase,
@@ -266,6 +291,16 @@ export async function apriAmbiente(o: Opzioni): Promise<Ambiente> {
     },
   };
   return amb;
+}
+
+/** Gli eventi `score` del Runner: il messaggio dice i criteri bocciati, i dati i voti. */
+function giudizi(eventi: readonly RunEvent[]): string[] {
+  return eventi
+    .filter((e) => e.kind === 'score')
+    .map((e) => {
+      const voti = Object.entries(((e.data ?? {}) as { scores?: Record<string, number> }).scores ?? {});
+      return `${e.message}${voti.length ? ` · voti: ${voti.map(([k, v]) => `${k} ${v}`).join(', ')}` : ''}`;
+    });
 }
 
 function almeno(versione: string, minima: string): boolean {

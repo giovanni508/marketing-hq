@@ -2,7 +2,8 @@
  * Scenario del cliente immaginario da riga di comando.
  *   node server/scenario/cli.ts                       (modo finto, nessun consumo)
  *   node server/scenario/cli.ts --modo reale --confermo-consumo --fasi P0,P1 --out <cartella>
- * Il modo vero usa Claude Code della persona (`HQ_CLAUDE_BIN`) con l'abbonamento, senza connettori.
+ *   node server/scenario/cli.ts --modo reale --confermo-consumo --solo workflow-bozza,report-mensile-kpi
+ * Il modo vero usa Claude Code della persona (`HQ_CLAUDE_BIN`) con l'abbonamento; GHL e Meta sono i server finti.
  */
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -26,6 +27,7 @@ const out = argomenti.out ? resolve(argomenti.out) : mkdtempSync(join(tmpdir(), 
 const rapporto = await eseguiScenario({
   modo: argomenti.modo,
   fasi: argomenti.fasi,
+  solo: argomenti.solo,
   out,
   log: (riga) => console.log(riga),
 }).catch(nonParte);
