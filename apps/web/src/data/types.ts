@@ -356,6 +356,11 @@ export interface RunView {
    */
   canStop?: boolean;
   canRemove?: boolean;
+  /**
+   * Solo per una run «in attesa di approvazione»: le sue bozze ancora da decidere. Vuoto: sono tutte decise (lo stato
+   * della run non cambia dopo la decisione).
+   */
+  pendingDrafts?: Array<{ id: Id; title: string }>;
 }
 
 /** Id di una "run" che è ancora solo un job in coda (la run vera nasce quando un computer prende il job). */
