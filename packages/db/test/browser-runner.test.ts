@@ -276,7 +276,9 @@ describe('esecuzione di una bozza nel browser', () => {
       ]),
       id,
     );
-    expect(r.outcome).toBe('delivered');
+    // l'agente dice "pubblicato", ma il piano si è fermato: la run non risulta riuscita (decisione 549)
+    expect(r.outcome).toBe('blocked');
+    expect(r.run.error).toMatch(/^Esito da verificare: /);
     expect(site.effects).toEqual([]);
     const d = await w.capo.drafts.get(id);
     expect(d).toMatchObject({ status: 'failed', executionAttempts: 1 });

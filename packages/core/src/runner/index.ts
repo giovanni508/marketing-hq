@@ -4,6 +4,7 @@ export * from './context.ts';
 export * from './draft-payload.ts';
 export * from './drive-records.ts';
 export * from './execution-mode.ts';
+export * from './execution-output.ts';
 export * from './finish-work.ts';
 export * from './live-delivery.ts';
 export * from './live-feed.ts';

@@ -97,6 +97,7 @@ import {
   sourceLines,
   withSourcesSection,
 } from './drive-records.ts';
+import { executionFailure, RECOVERED_NOTE, recoverExecutionOutput } from './execution-output.ts';
 import { FINISH_WORK_RULES } from './finish-work.ts';
 import { LiveFeed, type RunLivePublisher } from './live-feed.ts';
 import { checkAgentOutput, isFormatIssue, parseHqOutput, replaceSources } from './output.ts';
@@ -133,7 +134,12 @@ import {
   mergeSourcesAnswer,
   WebResearchLog,
 } from './web-research.ts';
-import { assessBrowserPlan, assessWrite, connectorIsIdempotent } from './write-outcome.ts';
+import {
+  assessBrowserPlan,
+  assessWrite,
+  connectorIsIdempotent,
+  type WriteAssessment,
+} from './write-outcome.ts';
 
 export interface RunnerDeps {
   store: HqStore;
@@ -780,10 +786,8 @@ export class Runner {
     const writeNames = new Set(tools.writeToolNames);
     const writeCalls = new Set<string>();
     const writeVerdicts = new Map<string, ToolResultVerdict>();
-    const completeApproved = async (okFromRun: boolean, runResult: JsonValue): Promise<void> => {
-      if (!approved || approvedDone) return;
-      approvedDone = true;
-      const proof = guard
+    const writeProof = (): WriteAssessment =>
+      guard
         ? browserRule?.plan
           ? assessBrowserPlan({
               log: readGuardLog(guard.logFile),
@@ -797,6 +801,10 @@ export class Runner {
               expected: Math.max(1, expectedCalls.length),
             })
         : { proven: false, authorized: false, unverified: false, toolUseId: null, note: null };
+    const completeApproved = async (okFromRun: boolean, runResult: JsonValue): Promise<void> => {
+      if (!approved || approvedDone) return;
+      approvedDone = true;
+      const proof = writeProof();
       const ok = proof.proven;
       const avviso = ok
         ? !okFromRun
@@ -1252,8 +1260,23 @@ export class Runner {
         const parsed = parseHqOutput(text, { ...parseOpts, ...(at ? { attempt: at.attempt } : {}) });
         const normalized = parsed.text !== undefined ? { text: parsed.text } : {};
         if ('output' in parsed && parsed.notes) normalizationNotes.set(parsed.text ?? text, parsed.notes);
-        if ('issues' in parsed)
+        // l'azione approvata è già avvenuta (o no) e non si ripete: un resoconto fuori formato lo riscrive il codice dai
+        // fatti registrati, non fa fallire la run (decisione 549)
+        const recovered = () => {
+          const fixed = recoverExecutionOutput(text, {
+            agent: manifest.id,
+            automationId: automation?.id ?? null,
+            title: approved?.title ?? manifest.name,
+            proof: writeProof(),
+            ...(browserRule && browserCalls.size > 0 ? { browserDomains: browserRule.domains } : {}),
+          });
+          normalizationNotes.set(fixed, [RECOVERED_NOTE]);
+          return { issues: [], skipCritique: true, repairable: false, text: fixed };
+        };
+        if ('issues' in parsed) {
+          if (approved) return recovered();
           return { issues: parsed.issues, repairable: parsed.issues.every(isFormatIssue), ...normalized };
+        }
         const issues = checkAgentOutput(parsed.output, {
           manifest,
           automationId: automation?.id ?? null,
@@ -1263,6 +1286,7 @@ export class Runner {
           ...(browserRule ? { browserDomains: browserRule.domains } : {}),
           ...(approved || sourcesAsked ? {} : { webPages: web.research() }),
         });
+        if (approved && issues.length > 0) return recovered();
         // fonti già chieste e non avute: le aggiunge il codice prima del revisore, che altrimenti boccerebbe la
         // consegna e farebbe consumare un tentativo
         const pages = sourcesAsked && !approved ? web.research() : [];
@@ -1511,10 +1535,13 @@ export class Runner {
         ) as JsonValue,
       );
 
-      const blocked = output.status === 'blocked';
+      // un'esecuzione è riuscita solo con la prova: l'"ok" dell'agente da solo non basta (come per la bozza)
+      const proof = approved ? writeProof() : null;
+      const blocked = output.status === 'blocked' || proof?.proven === false;
+      const why = output.status === 'blocked' || !proof ? output.summary : executionFailure(proof);
       const finalRun = await this.finish(run, startedAt, {
         status: blocked ? 'failed' : delivered.drafts.length > 0 ? 'awaiting_approval' : 'succeeded',
-        error: blocked ? output.summary : null,
+        error: blocked ? why : null,
         attempts,
         usage: usageList,
         costEur,
@@ -1532,7 +1559,7 @@ export class Runner {
         delivered.drafts.length > 0
           ? `${delivered.drafts.length === 1 ? 'Bozza pronta' : `${delivered.drafts.length} bozze pronte`} in Approvazioni.`
           : blocked
-            ? `Run bloccata: ${output.summary}`
+            ? `Run bloccata: ${why}`
             : 'Consegna completata.',
       );
       return {
