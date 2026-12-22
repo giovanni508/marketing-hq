@@ -2,7 +2,7 @@
 
 import { Button, Field, Input } from '@hq/ui';
 import { Plus, Robot, UsersThree } from '@phosphor-icons/react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { WorkOrb } from '@/components/work-orb';
 import type { Id, TelegramSimChat } from '@/data/types';
 import { chatKey, clockTime, lastMessage, previewOf } from '../format';
@@ -10,11 +10,14 @@ import { chatKey, clockTime, lastMessage, previewOf } from '../format';
 export function ChatList({
   chats,
   clientNames,
+  current,
   onOpen,
   onCreate,
 }: {
   chats: TelegramSimChat[];
   clientNames: Map<Id, string>;
+  /** La chat aperta accanto (con due colonne). */
+  current?: string | null;
   onOpen: (key: string) => void;
   onCreate: (input: { title: string; forum: boolean }) => Promise<void>;
 }) {
@@ -23,17 +26,34 @@ export function ChatList({
   const [forum, setForum] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const opener = useRef<HTMLButtonElement>(null);
+  const name = useRef<HTMLInputElement>(null);
+  // aperto il modulo si scrive subito il nome
+  useEffect(() => {
+    if (adding) name.current?.focus();
+  }, [adding]);
+
+  /** Il motivo sta sotto al campo del nome: ci torna anche il fuoco. */
+  function refuse(reason: string) {
+    setErr(reason);
+    name.current?.focus();
+  }
+  function cancel() {
+    setAdding(false);
+    setErr(null);
+    opener.current?.focus();
+  }
 
   async function create() {
     if (!title.trim()) {
-      setErr('Dai un nome al gruppo.');
+      refuse('Dai un nome al gruppo.');
       return;
     }
     // due gruppi con lo stesso nome nell'elenco non si distinguono: meglio dirlo prima. Solo nella demo (telefono
     // simulato): il bot vero non cambia, Telegram stesso ammette gruppi con lo stesso nome
     const same = (t: string) => t.trim().toLocaleLowerCase('it') === title.trim().toLocaleLowerCase('it');
     if (chats.some((c) => c.type !== 'private' && same(c.title))) {
-      setErr('Esiste già un gruppo con questo nome: scegline un altro, così li distingui.');
+      refuse('Esiste già un gruppo con questo nome: scegline un altro, così li distingui.');
       return;
     }
     setErr(null);
@@ -44,7 +64,7 @@ export function ChatList({
       setForum(false);
       setAdding(false);
     } catch (e) {
-      setErr(e instanceof Error ? e.message : 'Non sono riuscito a creare il gruppo.');
+      refuse(e instanceof Error ? e.message : 'Non sono riuscito a creare il gruppo.');
     } finally {
       setBusy(false);
     }
@@ -53,15 +73,8 @@ export function ChatList({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex items-center justify-between gap-2 border-b border-line px-3 py-2">
-        <p className="min-w-0 text-xs text-text-dim">
-          Chat
-          {chats.some((c) => c.type !== 'private') ? (
-            <span className="block text-[11px] text-text-faint">
-              I gruppi sono del team: ci sei anche tu.
-            </span>
-          ) : null}
-        </p>
-        <Button size="sm" onClick={() => setAdding((v) => !v)} aria-expanded={adding}>
+        <p className="min-w-0 text-xs text-text-dim">Chat</p>
+        <Button ref={opener} size="sm" onClick={() => setAdding((v) => !v)} aria-expanded={adding}>
           <Plus size={14} aria-hidden /> Nuovo gruppo
         </Button>
       </div>
@@ -77,6 +90,7 @@ export function ChatList({
           <Field label="Nome del gruppo" error={err} hint="Un gruppo finto, con il bot già dentro.">
             {({ id, describedBy, invalid }) => (
               <Input
+                ref={name}
                 id={id}
                 value={title}
                 maxLength={64}
@@ -87,14 +101,17 @@ export function ChatList({
               />
             )}
           </Field>
-          <label className="flex min-h-9 cursor-pointer items-center gap-2.5 text-xs text-text-dim">
+          <label className="flex min-h-9 cursor-pointer items-center gap-2.5 text-xs text-text-dim max-md:min-h-11">
             <input type="checkbox" checked={forum} onChange={(e) => setForum(e.target.checked)} />
             Supergruppo con i Topic (crea anche un argomento)
           </label>
-          <div>
+          <div className="flex flex-wrap gap-2">
             <Button type="submit" variant="primary" size="sm" disabled={busy}>
               {busy ? <WorkOrb /> : null}
               Crea il gruppo
+            </Button>
+            <Button size="sm" variant="ghost" onClick={cancel}>
+              Annulla
             </Button>
           </div>
         </form>
@@ -108,10 +125,12 @@ export function ChatList({
             <li key={k} className="border-b border-line">
               <button
                 type="button"
+                data-chat={k}
                 onClick={() => onOpen(k)}
-                className="flex min-h-[68px] w-full items-center gap-3 px-3 py-2 text-left hover:bg-surface-2"
+                aria-current={current === k || undefined}
+                className="flex min-h-[68px] w-full items-center gap-3 px-3 py-2 text-left transition-colors hover:bg-surface-3/40 aria-[current=true]:bg-surface-3/80"
               >
-                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-line bg-surface-3 text-signal">
+                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-line bg-surface-3 text-text-dim">
                   {c.type === 'private' ? (
                     <Robot size={22} aria-hidden />
                   ) : (
@@ -140,6 +159,11 @@ export function ChatList({
             </li>
           );
         })}
+        {chats.some((c) => c.type !== 'private') ? (
+          <li className="px-3 py-2.5 text-[11px] text-text-faint">
+            I gruppi sono del team: ci sei anche tu.
+          </li>
+        ) : null}
       </ul>
     </div>
   );

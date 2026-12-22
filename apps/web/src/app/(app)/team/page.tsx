@@ -18,6 +18,8 @@ import {
   PersonAvatar,
   Select,
   Sheet,
+  TabPanel,
+  Tabs,
 } from '@hq/ui';
 import { Copy, Plus, Trash } from '@phosphor-icons/react';
 import { useEffect, useId, useRef, useState } from 'react';
@@ -25,73 +27,95 @@ import { Boundary, SkeletonRows } from '@/components/common';
 import { DataSourcePanel } from '@/components/data-source-panel';
 import { DriveClientPanel } from '@/components/drive-client-panel';
 import { PushSettings } from '@/components/push-settings';
+import { ConfirmButton } from '@/components/telegram/confirm-button';
 import { TeamTelegram } from '@/components/telegram/team-telegram';
 import { useToast } from '@/components/toast';
+import { useSheet } from '@/components/use-sheet';
 import { WorkOrb } from '@/components/work-orb';
 import { useDataSource, useQuery } from '@/data/provider';
 import type { InviteView, TeamMember, TeamSnapshot } from '@/data/types';
 import { useApp } from '@/lib/app-context';
 import { eur, ROLE_HELP, ROLE_LABEL } from '@/lib/fmt';
-import { useNow } from '@/lib/hooks';
+import { useNow, useReducedMotion } from '@/lib/hooks';
 import { inviteExpiry, inviteMessage } from '@/lib/invite-text';
+import { FOLDER_NAME_MAX, firstUnnamed, updateFolder } from './cartelle';
+
+const SECTIONS = [
+  { value: 'persone', label: 'Persone' },
+  { value: 'avvisi', label: 'Notifiche e Telegram' },
+  { value: 'agenzia', label: 'Agenzia' },
+];
 
 export default function TeamPage() {
   const { workspaceId, workspace } = useApp();
+  const [tab, setTab] = useState('persone');
+  // `/team#avvisi` e `/team#agenzia` aprono direttamente quella scheda; `#google-drive` il suo riquadro in Agenzia
+  useEffect(() => {
+    const asked = window.location.hash.slice(1);
+    if (asked === 'google-drive') setTab('agenzia');
+    else if (SECTIONS.some((x) => x.value === asked)) setTab(asked);
+  }, []);
   const q = useQuery(
     workspaceId,
     ['settings', 'presence', 'clients'],
     (d) => d.getTeam(workspaceId as string),
     [workspaceId],
   );
+  // le schede restano montate: cambiare scheda non butta via ciò che si stava scrivendo
+  const panel = 'flex flex-col gap-4 outline-none data-[state=inactive]:hidden';
   return (
     <>
-      <PageTitle
-        title="Team e workspace"
-        subtitle={`Persone, ruoli e regole di ${workspace?.name ?? 'questo workspace'}.`}
-      />
-      <Boundary q={q} errorTitle="Non riesco a caricare il team" skeleton={<SkeletonRows n={4} h="h-24" />}>
+      <PageTitle title="Team" subtitle={`Chi lavora in ${workspace?.name ?? 'questo workspace'}.`} />
+      <Boundary q={q} errorTitle="Non riesco a caricare il team" skeleton={<SkeletonRows n={4} h="h-20" />}>
         {(t) => (
-          <div className="flex flex-col gap-4">
-            {!t.canManage ? (
-              <p
-                role="status"
-                className="rounded-ctl border border-line bg-surface-2 px-3 py-2 text-sm text-text-dim"
-              >
+          <Tabs label="Sezioni del team" value={tab} onValueChange={setTab} tabs={SECTIONS}>
+            {/* notifiche e Telegram sono della persona: quelli li cambia chiunque */}
+            {!t.canManage && tab !== 'avvisi' ? (
+              <p role="status" className="mb-4 text-sm text-text-dim">
                 Solo il Capo può modificare team e impostazioni. Tu puoi consultarli.
               </p>
             ) : null}
-            <Members t={t} />
-            <PushSettings />
-            <TeamTelegram isCapo={t.canManage} />
-            <DriveClientPanel />
-            <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-              <Settings t={t} />
-              <FolderTemplatePanel t={t} />
-            </div>
-            <DataSourcePanel />
-          </div>
+            <TabPanel value="persone" forceMount className={panel}>
+              <Members t={t} onChanged={q.refresh} />
+            </TabPanel>
+            <TabPanel value="avvisi" forceMount className={panel}>
+              <PushSettings />
+              <TeamTelegram isCapo={t.canManage} />
+            </TabPanel>
+            <TabPanel value="agenzia" forceMount className={panel}>
+              <div className="grid grid-cols-1 items-start gap-4 @4xl:grid-cols-2">
+                {t.canManage ? <Settings t={t} onChanged={q.refresh} /> : <SettingsFacts t={t} />}
+                <FolderTemplatePanel t={t} onChanged={q.refresh} />
+              </div>
+              <DriveClientPanel />
+              <DataSourcePanel />
+            </TabPanel>
+          </Tabs>
         )}
       </Boundary>
     </>
   );
 }
 
-function Members({ t }: { t: TeamSnapshot }) {
+/** Rilegge il team dopo un salvataggio, senza aspettare il tempo reale (decisione 442). */
+type Changed = () => Promise<boolean>;
+
+function Members({ t, onChanged }: { t: TeamSnapshot; onChanged: Changed }) {
   const ds = useDataSource();
   const toast = useToast();
-  const { workspaceId } = useApp();
-  const { workspace } = useApp();
+  const { workspaceId, workspace } = useApp();
   const [email, setEmail] = useState('');
   const [inviteName, setInviteName] = useState('');
   const [role, setRole] = useState<MemberRole>('operatore');
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [editing, setEditing] = useState<TeamMember | null>(null);
+  const assign = useSheet<TeamMember>();
   /** L'invito appena fatto: il testo da mandare a mano (HQ non spedisce email). */
   const [justInvited, setJustInvited] = useState<{ email: string; name: string; role: MemberRole } | null>(
     null,
   );
   const emailRef = useRef<HTMLInputElement>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
 
   async function invite() {
     if (!workspaceId) return;
@@ -99,10 +123,11 @@ function Members({ t }: { t: TeamSnapshot }) {
     setErr(null);
     try {
       await ds.inviteMember(workspaceId, email, role, inviteName.trim() || null);
-      toast(`Invito creato per ${email.trim().toLowerCase()}.`, 'ok');
+      toast('Invito creato: ora manda tu il messaggio.', 'ok');
       setJustInvited({ email: email.trim().toLowerCase(), name: inviteName.trim(), role });
       setEmail('');
       setInviteName('');
+      void onChanged();
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Invito non riuscito.');
       emailRef.current?.focus();
@@ -110,164 +135,228 @@ function Members({ t }: { t: TeamSnapshot }) {
       setBusy(false);
     }
   }
-  const [roleBusy, setRoleBusy] = useState<string | null>(null);
+  /** Il ruolo scelto si vede subito; se il salvataggio non riesce torna quello di prima. */
+  const [chosen, setChosen] = useState<Record<string, MemberRole>>({});
   async function changeRole(userId: string, r: MemberRole) {
-    if (!workspaceId) return;
-    setRoleBusy(userId);
+    if (!workspaceId || chosen[userId]) return;
+    setChosen((c) => ({ ...c, [userId]: r }));
     try {
       await ds.setMemberRole(workspaceId, userId, r);
       const who = t.members.find((m) => m.member.userId === userId)?.member.displayName ?? 'La persona';
       toast(`${who} ora è ${ROLE_LABEL[r]}.`, 'ok');
+      await onChanged();
     } catch (e) {
       toast(e instanceof Error ? e.message : 'Cambio non riuscito.', 'error');
     } finally {
-      setRoleBusy(null);
+      setChosen(({ [userId]: _done, ...rest }) => rest);
     }
   }
 
   return (
-    <Panel>
-      <PanelHeader title="Persone" aside={<span className="num">{t.members.length}</span>} />
-      <ul className="flex flex-col divide-y divide-line px-4">
-        {t.members.map((m) => (
-          <li key={m.member.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
-            <PersonAvatar
-              name={m.member.displayName}
-              color={m.member.avatarColor}
-              size={36}
-              online={m.online}
-            />
-            <div className="min-w-0 flex-1 basis-40">
-              <p className="truncate text-sm font-semibold">{m.member.displayName}</p>
-              <p className="truncate text-xs text-text-dim">{m.member.email}</p>
-            </div>
-            <div className="w-40">
-              <label className="sr-only" htmlFor={`ruolo-${m.member.id}`}>
-                Ruolo di {m.member.displayName}
-              </label>
-              <Select
-                id={`ruolo-${m.member.id}`}
-                value={m.member.role}
-                disabled={!t.canManage || roleBusy === m.member.userId}
-                aria-busy={roleBusy === m.member.userId}
-                onChange={(e) => void changeRole(m.member.userId, e.target.value as MemberRole)}
-                className="h-9 text-xs"
-              >
-                {MemberRoleSchema.options.map((r) => (
-                  <option key={r} value={r}>
-                    {ROLE_LABEL[r]}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <Button
-              size="sm"
-              className="w-44 shrink-0 justify-center"
-              disabled={!t.canManage}
-              onClick={() => setEditing(m)}
-            >
-              {m.assignedClientIds.length}{' '}
-              {m.assignedClientIds.length === 1 ? 'cliente assegnato' : 'clienti assegnati'}
-            </Button>
-          </li>
-        ))}
-      </ul>
-      <PendingInvites t={t} workspaceName={workspace?.name ?? 'questo workspace'} />
-      <form
-        noValidate
-        aria-label="Invita una persona"
-        className="grid gap-3 border-t border-line p-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_170px_auto] lg:items-start"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void invite();
-        }}
-      >
-        <Field label="Invita una persona" error={err} hint={ROLE_HELP[role]}>
-          {({ id, describedBy, invalid }) => (
-            <Input
-              id={id}
-              ref={emailRef}
-              type="email"
-              inputMode="email"
-              autoComplete="off"
-              placeholder="nome@agenzia.it"
-              value={email}
-              onChange={(e) => {
-                setEmail(e.target.value);
-                setErr(null);
-              }}
-              disabled={!t.canManage}
-              aria-describedby={describedBy}
-              aria-invalid={invalid}
-            />
-          )}
-        </Field>
-        <Field label="Nome (facoltativo)" hint="Come comparirà nel team.">
-          {({ id }) => (
-            <Input
-              id={id}
-              autoComplete="off"
-              maxLength={80}
-              value={inviteName}
-              onChange={(e) => setInviteName(e.target.value)}
-              disabled={!t.canManage}
-            />
-          )}
-        </Field>
-        <Field label="Ruolo">
-          {({ id }) => (
-            <Select
-              id={id}
-              value={role}
-              onChange={(e) => setRole(e.target.value as MemberRole)}
-              disabled={!t.canManage}
-            >
-              {MemberRoleSchema.options.map((r) => (
-                <option key={r} value={r}>
-                  {ROLE_LABEL[r]}
-                </option>
-              ))}
-            </Select>
-          )}
-        </Field>
-        <div className="sm:col-span-2 lg:col-span-1 lg:pt-[22px]">
-          <Button
-            type="submit"
-            variant="primary"
-            className="max-md:w-full"
-            disabled={!t.canManage || busy || !email.trim()}
+    <>
+      {t.canManage ? (
+        <Panel tone className="overflow-hidden">
+          <h2
+            ref={titleRef}
+            tabIndex={-1}
+            className="px-4 pt-4 font-display text-xl leading-tight outline-none"
           >
-            {busy ? <WorkOrb /> : null}
-            Invita
-          </Button>
-        </div>
-      </form>
-      {justInvited ? (
-        <InviteText
-          key={justInvited.email}
-          title={`Invito pronto per ${justInvited.name || justInvited.email}`}
-          text={inviteMessage({
-            name: justInvited.name,
-            email: justInvited.email,
-            role: justInvited.role,
-            workspaceName: workspace?.name ?? 'HQ Lab',
-            appUrl: typeof window === 'undefined' ? '' : window.location.origin,
-            expiresAt: t.invites.find((i) => i.email === justInvited.email)?.expiresAt,
-          })}
-          onClose={() => setJustInvited(null)}
+            Invita una persona
+          </h2>
+          <form
+            noValidate
+            aria-label="Invita una persona"
+            className="grid gap-3 p-4 @xl:grid-cols-2 @3xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_170px_auto] @3xl:items-start"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void invite();
+            }}
+          >
+            <Field label="Email" error={err}>
+              {({ id, describedBy, invalid }) => (
+                <Input
+                  id={id}
+                  ref={emailRef}
+                  type="email"
+                  inputMode="email"
+                  autoComplete="off"
+                  placeholder="nome@agenzia.it"
+                  value={email}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    setErr(null);
+                  }}
+                  aria-describedby={describedBy}
+                  aria-invalid={invalid}
+                />
+              )}
+            </Field>
+            <Field label="Nome (facoltativo)">
+              {({ id }) => (
+                <Input
+                  id={id}
+                  autoComplete="off"
+                  maxLength={80}
+                  value={inviteName}
+                  onChange={(e) => setInviteName(e.target.value)}
+                />
+              )}
+            </Field>
+            <Field label="Ruolo" hint={ROLE_HELP[role]}>
+              {({ id, describedBy }) => (
+                <Select
+                  id={id}
+                  aria-describedby={describedBy}
+                  value={role}
+                  onChange={(e) => setRole(e.target.value as MemberRole)}
+                >
+                  {MemberRoleSchema.options.map((r) => (
+                    <option key={r} value={r}>
+                      {ROLE_LABEL[r]}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </Field>
+            <div className="@xl:col-span-2 @3xl:col-span-1 @3xl:pt-[22px]">
+              <Button
+                type="submit"
+                variant="primary"
+                className="max-md:h-11 max-md:w-full"
+                disabled={busy || !email.trim()}
+              >
+                {busy ? <WorkOrb /> : null}
+                Invita
+              </Button>
+            </div>
+          </form>
+          {justInvited ? (
+            <InviteText
+              key={justInvited.email}
+              title={`Invito pronto per ${justInvited.name || justInvited.email}`}
+              text={inviteMessage({
+                name: justInvited.name,
+                email: justInvited.email,
+                role: justInvited.role,
+                workspaceName: workspace?.name ?? 'HQ Lab',
+                appUrl: typeof window === 'undefined' ? '' : window.location.origin,
+                expiresAt: t.invites.find((i) => i.email === justInvited.email)?.expiresAt,
+              })}
+              arrives
+              onClose={() => {
+                setJustInvited(null);
+                titleRef.current?.focus({ preventScroll: true });
+              }}
+            />
+          ) : null}
+        </Panel>
+      ) : null}
+      <section aria-labelledby="persone" className="flex flex-col gap-2">
+        <h2 id="persone" className="font-display text-lg leading-tight">
+          Nel team <span className="num text-text-dim">{t.members.length}</span>
+        </h2>
+        <ul className="divide-y divide-line rounded-card border border-line bg-surface-3/15">
+          {t.members.map((m) => (
+            <li key={m.member.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
+              <PersonAvatar
+                name={m.member.displayName}
+                color={m.member.avatarColor}
+                size={40}
+                online={m.online}
+              />
+              <div className="min-w-0 flex-1 basis-52">
+                <p className="text-sm font-semibold [overflow-wrap:anywhere]">{m.member.displayName}</p>
+                <p className="text-xs text-text-dim [overflow-wrap:anywhere]">{m.member.email}</p>
+                <p className="mt-0.5 text-[13px] text-text-dim">
+                  {ROLE_HELP[chosen[m.member.userId] ?? m.member.role]}
+                </p>
+              </div>
+              {t.canManage ? (
+                <div className="flex items-center gap-2 max-md:w-full">
+                  <label className="sr-only" htmlFor={`ruolo-${m.member.id}`}>
+                    Ruolo di {m.member.displayName}
+                  </label>
+                  <Select
+                    id={`ruolo-${m.member.id}`}
+                    value={chosen[m.member.userId] ?? m.member.role}
+                    aria-busy={chosen[m.member.userId] !== undefined}
+                    onChange={(e) => void changeRole(m.member.userId, e.target.value as MemberRole)}
+                    className="h-9 w-36 text-[13px] max-md:h-11 max-md:flex-1"
+                  >
+                    {MemberRoleSchema.options.map((r) => (
+                      <option key={r} value={r}>
+                        {ROLE_LABEL[r]}
+                      </option>
+                    ))}
+                  </Select>
+                  <Button
+                    size="sm"
+                    className="h-9 w-28 shrink-0 gap-1 max-md:h-11"
+                    aria-label={`Clienti di ${m.member.displayName}: ${m.assignedClientIds.length} assegnati`}
+                    onClick={(e) => assign.show(m, e.currentTarget)}
+                  >
+                    <Assigned n={m.assignedClientIds.length} />
+                  </Button>
+                </div>
+              ) : (
+                <p className="flex items-center gap-2.5 text-[13px] text-text-dim">
+                  <Badge className="text-text">{ROLE_LABEL[m.member.role]}</Badge>
+                  <span>
+                    <Assigned n={m.assignedClientIds.length} />
+                  </span>
+                </p>
+              )}
+            </li>
+          ))}
+        </ul>
+      </section>
+      <PendingInvites t={t} workspaceName={workspace?.name ?? 'questo workspace'} onChanged={onChanged} />
+      {assign.item ? (
+        <AssignSheet
+          key={assign.turn}
+          m={assign.item}
+          t={t}
+          open={assign.open}
+          onClose={assign.close}
+          onChanged={onChanged}
         />
       ) : null}
-      {editing ? <AssignSheet m={editing} t={t} onClose={() => setEditing(null)} /> : null}
-    </Panel>
+    </>
   );
 }
 
+const Assigned = ({ n }: { n: number }) => (
+  <>
+    <span className="num">{n}</span> {n === 1 ? 'cliente' : 'clienti'}
+  </>
+);
+
 /** Testo da copiare e spedire a mano: HQ non manda email (decisione 219). */
-function InviteText({ title, text, onClose }: { title: string; text: string; onClose?: () => void }) {
+function InviteText({
+  title,
+  text,
+  arrives = false,
+  onClose,
+}: {
+  title: string;
+  text: string;
+  /** Compare da solo, dopo l'invito: il fuoco va su «Copia il testo», il gesto che manca. */
+  arrives?: boolean;
+  onClose: () => void;
+}) {
   const toast = useToast();
   const { session } = useApp();
+  const reduced = useReducedMotion();
   const ref = useRef<HTMLTextAreaElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const copyRef = useRef<HTMLButtonElement>(null);
   const areaId = useId();
+  // si apre sotto al pulsante, spesso oltre il bordo dello schermo: lo si porta in vista
+  // biome-ignore lint/correctness/useExhaustiveDependencies: solo quando compare
+  useEffect(() => {
+    if (arrives) copyRef.current?.focus({ preventScroll: true });
+    box.current?.scrollIntoView({ block: 'nearest', behavior: reduced ? 'auto' : 'smooth' });
+  }, []);
   async function copy() {
     try {
       await navigator.clipboard.writeText(text);
@@ -280,8 +369,13 @@ function InviteText({ title, text, onClose }: { title: string; text: string; onC
     }
   }
   return (
-    <div className="border-t border-line bg-cave-deep px-4 py-3" role="region" aria-label={title}>
-      <p className="text-sm font-semibold">{title}</p>
+    <div
+      ref={box}
+      className="scroll-my-4 border-t border-line bg-cave-deep px-4 py-3 max-md:scroll-mb-[calc(var(--nav-h)+1rem)] max-md:scroll-mt-[calc(var(--chrome-top)+1rem)]"
+      role="region"
+      aria-label={title}
+    >
+      <p className="text-sm font-semibold [overflow-wrap:anywhere]">{title}</p>
       <p className="mt-0.5 max-w-[65ch] text-xs text-text-dim">
         HQ non spedisce email: copia questo messaggio e mandalo tu. La persona entra con l&apos;indirizzo
         invitato, con Google o con il link via email.
@@ -303,6 +397,7 @@ function InviteText({ title, text, onClose }: { title: string; text: string; onC
       />
       <div className="mt-2 flex flex-wrap gap-2">
         <Button
+          ref={copyRef}
           size="sm"
           variant="primary"
           className="max-md:min-h-11 max-md:px-4"
@@ -311,117 +406,99 @@ function InviteText({ title, text, onClose }: { title: string; text: string; onC
           <Copy size={14} aria-hidden />
           Copia il testo
         </Button>
-        {onClose ? (
-          <Button size="sm" variant="ghost" className="max-md:min-h-11 max-md:px-4" onClick={onClose}>
-            Chiudi
-          </Button>
-        ) : null}
+        <Button size="sm" variant="ghost" className="max-md:min-h-11 max-md:px-4" onClick={onClose}>
+          Chiudi
+        </Button>
       </div>
     </div>
   );
 }
 
 /** Inviti in attesa: scadenza, testo da copiare, revoca con conferma sul posto. */
-function PendingInvites({ t, workspaceName }: { t: TeamSnapshot; workspaceName: string }) {
+function PendingInvites({
+  t,
+  workspaceName,
+  onChanged,
+}: {
+  t: TeamSnapshot;
+  workspaceName: string;
+  onChanged: Changed;
+}) {
   const ds = useDataSource();
   const toast = useToast();
   const now = useNow();
   const { workspaceId } = useApp();
-  const [confirming, setConfirming] = useState<string | null>(null);
   const [showing, setShowing] = useState<string | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
+  /** Revocati adesso: spariscono dall'elenco anche se la rilettura tarda. */
+  const [gone, setGone] = useState<string[]>([]);
   if (!t.canManage) return null;
+  const invites = t.invites.filter((i) => !gone.includes(i.id));
 
   async function revoke(i: InviteView) {
     if (!workspaceId) return;
-    setBusy(i.id);
     try {
       await ds.revokeInvite(workspaceId, i.id);
-      toast(`Invito a ${i.email} revocato.`, 'ok');
-      setConfirming(null);
+      toast('Invito revocato.', 'ok');
+      setGone((g) => [...g, i.id]);
+      await onChanged();
     } catch (e) {
       toast(e instanceof Error ? e.message : 'Revoca non riuscita.', 'error');
-    } finally {
-      setBusy(null);
     }
   }
 
   return (
-    <div className="border-t border-line px-4 py-3">
-      <p className="mb-1.5 text-xs font-semibold text-text-dim">
-        Inviti in attesa <span className="num font-normal text-text-faint">{t.invites.length}</span>
-      </p>
-      {t.invites.length === 0 ? (
-        <p className="text-sm text-text-faint">Nessun invito in attesa.</p>
+    <section aria-labelledby="inviti" className="flex flex-col gap-2">
+      <h2 id="inviti" className="font-display text-lg leading-tight">
+        Inviti in attesa <span className="num text-text-dim">{invites.length}</span>
+      </h2>
+      {invites.length === 0 ? (
+        <p className="text-sm text-text-dim">Nessun invito in attesa.</p>
       ) : (
-        <ul className="flex flex-col divide-y divide-line">
-          {t.invites.map((i) => {
+        <ul className="divide-y divide-line rounded-card border border-line bg-surface-3/15">
+          {invites.map((i) => {
             const exp = inviteExpiry(i.expiresAt, now.getTime());
             return (
-              <li key={i.id} className="py-2.5">
+              <li key={i.id} className="px-4 py-3">
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                   <div className="min-w-0 flex-1 basis-56">
                     <p className="flex flex-wrap items-center gap-2 text-sm">
-                      <span className="truncate font-medium">{i.displayName ?? i.email}</span>
+                      <span className="font-medium [overflow-wrap:anywhere]">{i.displayName ?? i.email}</span>
                       <Badge>{ROLE_LABEL[i.role]}</Badge>
                       <Badge color={exp.expired ? 'var(--color-bad)' : undefined}>{exp.label}</Badge>
                     </p>
-                    <p className="truncate text-xs text-text-dim">
-                      {i.displayName ? `${i.email} · ` : ''}
+                    <p className="text-xs text-text-dim [overflow-wrap:anywhere]">
+                      {i.displayName ? `${i.email}, ` : ''}
                       {i.invitedByName ? `invitato da ${i.invitedByName}` : 'invitato'}
                     </p>
                   </div>
-                  {confirming === i.id ? (
-                    <div
-                      className="flex flex-wrap items-center gap-2"
-                      role="group"
-                      aria-label={`Revoca l'invito a ${i.email}`}
-                    >
-                      <span className="text-xs text-text-dim">Revocare l&apos;invito?</span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {exp.expired ? null : (
                       <Button
+                        id={`testo-${i.id}`}
                         size="sm"
-                        variant="danger"
                         className="max-md:min-h-11 max-md:px-4"
-                        disabled={busy === i.id}
-                        onClick={() => void revoke(i)}
+                        aria-expanded={showing === i.id}
+                        onClick={() => setShowing(showing === i.id ? null : i.id)}
                       >
-                        {busy === i.id ? <WorkOrb /> : null}
-                        Sì, revoca
+                        <Copy size={14} aria-hidden />
+                        Testo da mandare
                       </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="max-md:min-h-11 max-md:px-4"
-                        onClick={() => setConfirming(null)}
-                      >
-                        No
-                      </Button>
-                    </div>
-                  ) : (
-                    <div className="flex flex-wrap items-center gap-2">
-                      {exp.expired ? null : (
-                        <Button
-                          size="sm"
-                          className="max-md:min-h-11 max-md:px-4"
-                          aria-expanded={showing === i.id}
-                          onClick={() => setShowing(showing === i.id ? null : i.id)}
-                        >
-                          <Copy size={14} aria-hidden />
-                          Testo da mandare
-                        </Button>
-                      )}
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="max-md:min-h-11 max-md:px-4"
-                        aria-label={`Revoca l'invito a ${i.email}`}
-                        onClick={() => setConfirming(i.id)}
-                      >
-                        <Trash size={14} aria-hidden />
-                        Revoca
-                      </Button>
-                    </div>
-                  )}
+                    )}
+                    <ConfirmButton
+                      variant="ghost"
+                      label={
+                        <>
+                          <Trash size={14} aria-hidden />
+                          Revoca
+                        </>
+                      }
+                      ariaLabel={`Revoca l'invito a ${i.email}`}
+                      question="Revocare l'invito?"
+                      confirmLabel="Sì, revoca"
+                      className="max-md:min-h-11 max-md:px-4"
+                      onConfirm={() => revoke(i)}
+                    />
+                  </div>
                 </div>
                 {showing === i.id ? (
                   <div className="mt-2 overflow-hidden rounded-ctl border border-line">
@@ -435,7 +512,10 @@ function PendingInvites({ t, workspaceName }: { t: TeamSnapshot; workspaceName: 
                         appUrl: typeof window === 'undefined' ? '' : window.location.origin,
                         expiresAt: i.expiresAt,
                       })}
-                      onClose={() => setShowing(null)}
+                      onClose={() => {
+                        setShowing(null);
+                        document.getElementById(`testo-${i.id}`)?.focus({ preventScroll: true });
+                      }}
                     />
                   </div>
                 ) : null}
@@ -444,11 +524,23 @@ function PendingInvites({ t, workspaceName }: { t: TeamSnapshot; workspaceName: 
           })}
         </ul>
       )}
-    </div>
+    </section>
   );
 }
 
-function AssignSheet({ m, t, onClose }: { m: TeamMember; t: TeamSnapshot; onClose: () => void }) {
+function AssignSheet({
+  m,
+  t,
+  open,
+  onClose,
+  onChanged,
+}: {
+  m: TeamMember;
+  t: TeamSnapshot;
+  open: boolean;
+  onClose: () => void;
+  onChanged: Changed;
+}) {
   const ds = useDataSource();
   const toast = useToast();
   const { workspaceId } = useApp();
@@ -460,6 +552,7 @@ function AssignSheet({ m, t, onClose }: { m: TeamMember; t: TeamSnapshot; onClos
     try {
       await ds.setAssignments(workspaceId, m.member.userId, sel);
       toast('Assegnazioni aggiornate.', 'ok');
+      await onChanged();
       onClose();
     } catch (e) {
       toast(e instanceof Error ? e.message : 'Salvataggio non riuscito.', 'error');
@@ -469,7 +562,7 @@ function AssignSheet({ m, t, onClose }: { m: TeamMember; t: TeamSnapshot; onClos
   }
   return (
     <Sheet
-      open
+      open={open}
       onOpenChange={(o) => !o && onClose()}
       title={`Clienti di ${m.member.displayName}`}
       description="Manager e Operatori scrivono solo sui clienti assegnati. Il Capo vede e fa tutto."
@@ -488,40 +581,59 @@ function AssignSheet({ m, t, onClose }: { m: TeamMember; t: TeamSnapshot; onClos
                     setSel((s) => (s.includes(c.id) ? s.filter((x) => x !== c.id) : [...s, c.id]))
                   }
                 />
-                {c.name}
+                <span className="min-w-0 py-2 [overflow-wrap:anywhere]">{c.name}</span>
               </label>
             </li>
           ))}
         </ul>
       )}
-      <Button variant="primary" onClick={save} disabled={busy}>
-        {busy ? <WorkOrb /> : null}
-        Salva le assegnazioni
-      </Button>
+      {t.clients.length === 0 ? null : (
+        <Button variant="primary" onClick={save} disabled={busy} className="shrink-0 max-md:h-11">
+          {busy ? <WorkOrb /> : null}
+          Salva le assegnazioni
+        </Button>
+      )}
     </Sheet>
   );
 }
 
-function Settings({ t }: { t: TeamSnapshot }) {
+type SettingsDraft = Partial<{
+  cap: string;
+  device: string;
+  briefing: string;
+  replies: boolean;
+  mailbox: string;
+}>;
+
+function Settings({ t, onChanged }: { t: TeamSnapshot; onChanged: Changed }) {
   const ds = useDataSource();
   const toast = useToast();
   const { workspaceId } = useApp();
   const s = t.settings;
-  const [cap, setCap] = useState(String(s.monthlySpendCapEur));
-  const [device, setDevice] = useState(s.preferredDeviceId ?? '');
-  const [briefing, setBriefing] = useState(s.briefingTime);
-  const [replies, setReplies] = useState(s.chatAgentReplies);
-  const [mailbox, setMailbox] = useState(s.mailboxOwnerUserId ?? '');
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  // si tengono solo i campi toccati: gli altri seguono quello che c'è salvato, anche se cambia mentre si guarda
+  const [draft, setDraft] = useState<SettingsDraft>({});
+  const { cap, device, briefing, replies, mailbox } = {
+    cap: String(s.monthlySpendCapEur),
+    device: s.preferredDeviceId ?? '',
+    briefing: s.briefingTime,
+    replies: s.chatAgentReplies,
+    mailbox: s.mailboxOwnerUserId ?? '',
+    ...draft,
+  };
+  const set = (d: SettingsDraft) => setDraft((x) => ({ ...x, ...d }));
+  const [errors, setErrors] = useState<{ cap?: string; briefing?: string }>({});
   const [busy, setBusy] = useState(false);
-  useEffect(() => setCap(String(s.monthlySpendCapEur)), [s.monthlySpendCapEur]);
+  const capRef = useRef<HTMLInputElement>(null);
+  const briefingRef = useRef<HTMLInputElement>(null);
 
   async function save() {
-    const e: Record<string, string> = {};
+    const e: { cap?: string; briefing?: string } = {};
     const n = Number(cap.replace(',', '.'));
     if (cap.trim() === '' || Number.isNaN(n) || n < 0) e.cap = 'Inserisci un importo in euro, zero o più.';
     if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(briefing)) e.briefing = 'Usa il formato HH:MM, ad esempio 08:00.';
     setErrors(e);
+    if (e.cap) capRef.current?.focus();
+    else if (e.briefing) briefingRef.current?.focus();
     if (Object.keys(e).length || !workspaceId) return;
     setBusy(true);
     try {
@@ -533,6 +645,7 @@ function Settings({ t }: { t: TeamSnapshot }) {
         mailboxOwnerUserId: mailbox || null,
       });
       toast('Impostazioni salvate.', 'ok');
+      if (await onChanged()) setDraft({});
     } catch (err) {
       toast(err instanceof Error ? err.message : 'Salvataggio non riuscito.', 'error');
     } finally {
@@ -556,16 +669,19 @@ function Settings({ t }: { t: TeamSnapshot }) {
           hint={
             Number(cap) === 0
               ? 'Con 0 € ogni generazione a pagamento chiede conferma e mostra il costo.'
-              : `Le immagini partono da sole entro ${eur(Number(cap) || 0)} al mese; i video chiedono sempre conferma.`
+              : `Le immagini partono da sole entro ${eur(Number(cap.replace(',', '.')) || 0)} al mese; i video chiedono sempre conferma.`
           }
         >
           {({ id, describedBy, invalid }) => (
             <Input
+              ref={capRef}
               id={id}
               inputMode="decimal"
               value={cap}
-              onChange={(e) => setCap(e.target.value)}
-              disabled={!t.canManage}
+              onChange={(e) => {
+                set({ cap: e.target.value });
+                setErrors(({ cap: _fixed, ...rest }) => rest);
+              }}
               aria-describedby={describedBy}
               aria-invalid={invalid}
               className="max-w-40"
@@ -580,8 +696,7 @@ function Settings({ t }: { t: TeamSnapshot }) {
             <Select
               id={id}
               value={device}
-              disabled={!t.canManage}
-              onChange={(e) => setDevice(e.target.value)}
+              onChange={(e) => set({ device: e.target.value })}
               aria-describedby={describedBy}
             >
               <option value="">Il primo computer online</option>
@@ -605,8 +720,7 @@ function Settings({ t }: { t: TeamSnapshot }) {
             <Select
               id={id}
               value={mailbox}
-              disabled={!t.canManage}
-              onChange={(e) => setMailbox(e.target.value)}
+              onChange={(e) => set({ mailbox: e.target.value })}
               aria-describedby={describedBy}
             >
               <option value="">Non indicata</option>
@@ -624,10 +738,13 @@ function Settings({ t }: { t: TeamSnapshot }) {
         <Field label="Orario del briefing" error={errors.briefing}>
           {({ id, describedBy, invalid }) => (
             <Input
+              ref={briefingRef}
               id={id}
               value={briefing}
-              onChange={(e) => setBriefing(e.target.value)}
-              disabled={!t.canManage}
+              onChange={(e) => {
+                set({ briefing: e.target.value });
+                setErrors(({ briefing: _fixed, ...rest }) => rest);
+              }}
               aria-describedby={describedBy}
               aria-invalid={invalid}
               className="max-w-32"
@@ -635,17 +752,12 @@ function Settings({ t }: { t: TeamSnapshot }) {
           )}
         </Field>
         <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
-          <input
-            type="checkbox"
-            checked={replies}
-            disabled={!t.canManage}
-            onChange={(e) => setReplies(e.target.checked)}
-          />
+          <input type="checkbox" checked={replies} onChange={(e) => set({ replies: e.target.checked })} />
           Risposte tra agenti in chat (modello leggero, senza strumenti, al massimo {s.chatRepliesPerHour}{' '}
           all&rsquo;ora)
         </label>
         <div>
-          <Button type="submit" variant="primary" disabled={!t.canManage || busy}>
+          <Button type="submit" variant="primary" disabled={busy} className="max-md:h-11">
             {busy ? <WorkOrb /> : null}
             {busy ? 'Salvo…' : 'Salva le impostazioni'}
           </Button>
@@ -655,69 +767,119 @@ function Settings({ t }: { t: TeamSnapshot }) {
   );
 }
 
-// ------------------------------------------------------------ template cartelle
-type Node = FolderTemplateNode;
-function update(nodes: Node[], path: number[], fn: (n: Node) => Node | null): Node[] {
-  const [i, ...rest] = path;
-  if (i == null) return nodes;
-  return nodes.flatMap((n, idx) => {
-    if (idx !== i) return [n];
-    if (rest.length === 0) {
-      const r = fn(n);
-      return r ? [r] : [];
-    }
-    return [{ ...n, children: update(n.children ?? [], rest, fn) }];
-  });
+/** Le stesse impostazioni per chi le può solo consultare: valori scritti, non campi spenti. */
+function SettingsFacts({ t }: { t: TeamSnapshot }) {
+  const s = t.settings;
+  const facts = [
+    ['Tetto di spesa mensile', eur(s.monthlySpendCapEur)],
+    [
+      'Computer preferito per i job programmati',
+      t.devices.find((d) => d.id === s.preferredDeviceId)?.name ?? 'Il primo computer online',
+    ],
+    [
+      'Proprietaria della casella Gmail',
+      t.members.find((m) => m.member.userId === s.mailboxOwnerUserId)?.member.displayName ?? 'Non indicata',
+    ],
+    ['Orario del briefing', s.briefingTime],
+    [
+      'Risposte tra agenti in chat',
+      s.chatAgentReplies ? `Accese, al massimo ${s.chatRepliesPerHour} all’ora` : 'Spente',
+    ],
+  ];
+  return (
+    <Panel>
+      <PanelHeader title="Spesa e computer" />
+      <dl className="flex flex-col gap-3 p-4 text-sm">
+        {facts.map(([k, v]) => (
+          <div key={k}>
+            <dt className="text-xs text-text-dim">{k}</dt>
+            <dd className="font-medium [overflow-wrap:anywhere]">{v}</dd>
+          </div>
+        ))}
+      </dl>
+    </Panel>
+  );
 }
 
-function FolderTemplatePanel({ t }: { t: TeamSnapshot }) {
+// ------------------------------------------------------------ template cartelle
+type Node = FolderTemplateNode;
+
+function FolderTemplatePanel({ t, onChanged }: { t: TeamSnapshot; onChanged: Changed }) {
   const ds = useDataSource();
   const toast = useToast();
   const { workspaceId } = useApp();
-  const [nodes, setNodes] = useState<Node[]>(t.settings.folderTemplate.folders);
+  const saved = t.settings.folderTemplate;
+  // null = nessuna modifica in corso: si vede il template salvato, anche se intanto cambia
+  const [draft, setDraft] = useState<Node[] | null>(null);
+  const nodes = draft ?? saved.folders;
+  const edit = (fn: (n: Node[]) => Node[]) => setDraft((d) => fn(d ?? saved.folders));
   const [busy, setBusy] = useState(false);
-  const dirty = JSON.stringify(nodes) !== JSON.stringify(t.settings.folderTemplate.folders);
+  const dirty = draft !== null && JSON.stringify(draft) !== JSON.stringify(saved.folders);
+
+  // dopo aver aggiunto o tolto una cartella il fuoco va dove si continua a lavorare
+  const goTo = useRef<string | null>(null);
+  useEffect(() => {
+    if (!goTo.current) return;
+    const el = document.getElementById(goTo.current);
+    goTo.current = null;
+    el?.focus();
+    if (el instanceof HTMLInputElement) el.select();
+  });
+  const fieldId = (path: number[]) => `cartella-${path.join('-')}`;
 
   const render = (list: Node[], path: number[]) => (
     <ul className={path.length ? 'ml-4 border-l border-line pl-3' : ''}>
       {list.map((n, i) => {
         const p = [...path, i];
         const key = p.join('-');
+        if (!t.canManage)
+          return (
+            <li key={key} className="py-1 text-sm [overflow-wrap:anywhere]">
+              {n.name}
+              {n.children?.length ? render(n.children, p) : null}
+            </li>
+          );
         return (
           <li key={key} className="py-1">
             <div className="flex items-center gap-1.5">
-              <label className="sr-only" htmlFor={`cartella-${key}`}>
+              <label className="sr-only" htmlFor={fieldId(p)}>
                 Nome della cartella
               </label>
               <Input
-                id={`cartella-${key}`}
+                id={fieldId(p)}
                 value={n.name}
-                disabled={!t.canManage}
-                onChange={(e) => setNodes((s) => update(s, p, (x) => ({ ...x, name: e.target.value })))}
+                maxLength={FOLDER_NAME_MAX}
+                aria-invalid={!n.name.trim()}
+                onChange={(e) => edit((s) => updateFolder(s, p, (x) => ({ ...x, name: e.target.value })))}
                 className="h-8 flex-1 text-xs"
               />
+              {path.length < 2 ? (
+                <button
+                  type="button"
+                  aria-label={`Aggiungi una sottocartella a ${n.name}`}
+                  onClick={() => {
+                    goTo.current = fieldId([...p, n.children?.length ?? 0]);
+                    edit((s) =>
+                      updateFolder(s, p, (x) => ({
+                        ...x,
+                        children: [...(x.children ?? []), { name: 'Nuova cartella' }],
+                      })),
+                    );
+                  }}
+                  className="grid h-8 w-8 shrink-0 place-items-center rounded-ctl text-text-dim hover:bg-surface-2 hover:text-text max-md:h-11 max-md:w-11"
+                >
+                  <Plus size={14} aria-hidden />
+                </button>
+              ) : null}
               <button
                 type="button"
-                disabled={!t.canManage || path.length >= 2}
-                aria-label={`Aggiungi una sottocartella a ${n.name}`}
-                onClick={() =>
-                  setNodes((s) =>
-                    update(s, p, (x) => ({
-                      ...x,
-                      children: [...(x.children ?? []), { name: 'Nuova cartella' }],
-                    })),
-                  )
-                }
-                className="grid h-8 w-8 place-items-center rounded-ctl text-text-dim max-md:h-11 max-md:w-11 hover:bg-surface-2 hover:text-text disabled:opacity-30"
-              >
-                <Plus size={14} aria-hidden />
-              </button>
-              <button
-                type="button"
-                disabled={!t.canManage}
                 aria-label={`Elimina ${n.name} dal template`}
-                onClick={() => setNodes((s) => update(s, p, () => null))}
-                className="grid h-8 w-8 place-items-center rounded-ctl text-text-dim max-md:h-11 max-md:w-11 hover:bg-surface-2 hover:text-bad disabled:opacity-30"
+                onClick={() => {
+                  // tolta l'ultima della fila il pulsante sparisce; altrimenti il fuoco è già sulla cartella dopo
+                  if (i === list.length - 1) goTo.current = 'aggiungi-cartella';
+                  edit((s) => updateFolder(s, p, () => null));
+                }}
+                className="grid h-8 w-8 shrink-0 place-items-center rounded-ctl text-text-dim hover:bg-surface-2 hover:text-bad max-md:h-11 max-md:w-11"
               >
                 <Trash size={14} aria-hidden />
               </button>
@@ -731,18 +893,25 @@ function FolderTemplatePanel({ t }: { t: TeamSnapshot }) {
 
   async function save() {
     if (!workspaceId) return;
-    if (nodes.some((n) => !n.name.trim())) {
+    const unnamed = firstUnnamed(nodes);
+    if (unnamed) {
+      document.getElementById(fieldId(unnamed))?.focus();
       toast('Ogni cartella deve avere un nome.', 'error');
+      return;
+    }
+    if (nodes.length === 0) {
+      toast('Il template deve avere almeno una cartella.', 'error');
       return;
     }
     setBusy(true);
     try {
-      const folderTemplate: FolderTemplate = {
-        version: t.settings.folderTemplate.version + 1,
-        folders: nodes,
-      };
+      const folderTemplate: FolderTemplate = { version: saved.version + 1, folders: nodes };
       await ds.updateSettings(workspaceId, { folderTemplate });
       toast('Template salvato. Si applica ai clienti nuovi e al comando «Crea le cartelle mancanti».', 'ok');
+      if (await onChanged()) {
+        goTo.current = 'aggiungi-cartella';
+        setDraft(null);
+      }
     } catch (e) {
       toast(e instanceof Error ? e.message : 'Salvataggio non riuscito.', 'error');
     } finally {
@@ -752,38 +921,48 @@ function FolderTemplatePanel({ t }: { t: TeamSnapshot }) {
 
   return (
     <Panel>
-      <PanelHeader
-        title="Template cartelle Drive"
-        aside={<span>versione {t.settings.folderTemplate.version}</span>}
-      />
+      <PanelHeader title="Template cartelle Drive" aside={<span>versione {saved.version}</span>} />
       <div className="flex flex-col gap-3 p-4">
         <p className="text-xs text-text-dim">
           Le cartelle esistenti non vengono mai toccate né duplicate: il template aggiunge solo quelle che
           mancano.
         </p>
         {render(nodes, [])}
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            size="sm"
-            disabled={!t.canManage}
-            onClick={() => setNodes((s) => [...s, { name: 'Nuova cartella' }])}
-          >
-            <Plus size={14} aria-hidden /> Aggiungi una cartella
-          </Button>
-          <Button variant="primary" size="sm" disabled={!t.canManage || !dirty || busy} onClick={save}>
-            {busy ? <WorkOrb /> : null}
-            Salva il template
-          </Button>
-          {dirty ? (
-            <button
-              type="button"
-              onClick={() => setNodes(t.settings.folderTemplate.folders)}
-              className="text-xs text-text-dim underline underline-offset-4"
+        {t.canManage ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              id="aggiungi-cartella"
+              size="sm"
+              className="max-md:h-11"
+              onClick={() => {
+                goTo.current = fieldId([nodes.length]);
+                edit((s) => [...s, { name: 'Nuova cartella' }]);
+              }}
             >
-              Annulla le modifiche
-            </button>
-          ) : null}
-        </div>
+              <Plus size={14} aria-hidden /> Aggiungi una cartella
+            </Button>
+            {dirty ? (
+              <>
+                <Button variant="primary" size="sm" className="max-md:h-11" disabled={busy} onClick={save}>
+                  {busy ? <WorkOrb /> : null}
+                  Salva il template
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="max-md:h-11"
+                  disabled={busy}
+                  onClick={() => {
+                    goTo.current = 'aggiungi-cartella';
+                    setDraft(null);
+                  }}
+                >
+                  Annulla le modifiche
+                </Button>
+              </>
+            ) : null}
+          </div>
+        ) : null}
       </div>
     </Panel>
   );

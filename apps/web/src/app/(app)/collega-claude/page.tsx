@@ -1,8 +1,9 @@
 'use client';
 
 import {
+  AgentAvatar,
   Badge,
-  Balloon,
+  Button,
   buttonClass,
   EmptyState,
   type Light,
@@ -10,16 +11,18 @@ import {
   Panel,
   PanelHeader,
   StatusLight,
+  toneStyle,
 } from '@hq/ui';
-import { ArrowSquareOut, CaretDown, DownloadSimple } from '@phosphor-icons/react';
+import { ArrowSquareOut, CaretDown, Check, DownloadSimple } from '@phosphor-icons/react';
 import Link from 'next/link';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AuthorizeConnector, ChangeClaudeAccount, useAuthLinks } from '@/components/account-claude';
 import { AutoRefreshOnOpen, RefreshConnectors, useRefreshConnectors } from '@/components/aggiorna-connettori';
 import { PageRefresh } from '@/components/aggiorna-pagina';
 import { CollegaCommand } from '@/components/collega-comando';
 import { Boundary, SkeletonRows } from '@/components/common';
 import { DriveSection } from '@/components/drive-section';
+import { passFocus } from '@/components/pass-focus';
 import { RefreshScope, useDataSource, useQuery, useRefreshBus } from '@/data/provider';
 import { computerDownloadUrl } from '@/data/public-config';
 import type { ConnectionsMatrix, ConnectionsPerson, SkillComputerView, WhoState } from '@/data/types';
@@ -35,6 +38,7 @@ import {
   installerLink,
   type MyAgentRow,
   myAgents,
+  toConnect,
 } from '@/lib/collega-claude';
 import { parseAgenziaSlug } from '@/lib/collega-comando';
 import { offFor } from '@/lib/connections-matrix';
@@ -44,13 +48,18 @@ import { useConnectionsMatrix } from '@/lib/use-matrix';
 
 const PLATFORM = { windows: 'Windows', macos: 'Mac', linux: 'Linux' } as const;
 
-/** Come si raccontano le spie: la parola va sempre con il colore. */
+/** Come si raccontano le spie, a chi le legge: la parola va sempre con il colore. */
 const HEADLINE: Record<ClaudeLink['kind'], string> = {
   linked: 'Il tuo Claude è collegato. Gli agenti possono lavorare per te.',
-  claude_issue: 'Il computer c\u2019è, ma Claude Code non risponde.',
+  claude_issue: 'Il tuo computer è acceso, ma Claude Code non risponde.',
   off: 'Il tuo computer è spento: gli agenti partono appena lo accendi.',
-  none: 'Qui non c\u2019è ancora nessun computer collegato.',
+  none: 'Qui non c\u2019è ancora nessun computer collegato: senza, gli agenti non possono partire.',
   not_needed: 'Sei in sola lettura: non serve collegare Claude.',
+};
+/** Cosa fare, quando la prima frase non basta. */
+const NEXT: Partial<Record<ClaudeLink['kind'], string>> = {
+  claude_issue:
+    'Premi «Cambia account Claude»: sul PC si apre claude.ai, entri e gli agenti ripartono. Oppure riapri Claude Code sul PC ed entra da lì.',
 };
 
 /**
@@ -72,7 +81,7 @@ function CollegaClaude() {
     <>
       <PageTitle
         title="Collega Claude"
-        subtitle="Gli agenti lavorano con il tuo Claude Code, sul tuo computer: HQ non esegue Claude per te. Si collega una volta sola."
+        subtitle="Gli agenti lavorano con il tuo Claude, sul tuo computer. Si collega una volta sola."
         actions={role === 'viewer' ? null : <PageRefresh />}
       />
       {role === 'viewer' ? (
@@ -80,7 +89,7 @@ function CollegaClaude() {
           title="I Viewer guardano soltanto"
           description="Per far partire gli agenti serve un ruolo che può operare: se ti serve, chiedilo al Capo."
           action={
-            <Link href="/caverna" className="text-sm text-text underline underline-offset-4">
+            <Link href="/caverna" className={buttonClass('secondary', 'md', 'max-md:h-11')}>
               Torna alla Caverna
             </Link>
           }
@@ -91,7 +100,7 @@ function CollegaClaude() {
           errorTitle="Non riesco a leggere lo stato del tuo computer"
           skeleton={<SkeletonRows n={3} h="h-32" />}
         >
-          {(m) => <Body m={m} userId={session?.userId ?? ''} reload={q.reload} />}
+          {(m) => <Body m={m} userId={session?.userId ?? ''} reload={q.refresh} />}
         </Boundary>
       )}
     </>
@@ -108,78 +117,110 @@ function Body({ m, userId, reload }: { m: ConnectionsMatrix; userId: string; rel
   const skills = useQuery(workspaceId, ['skills'], (d) => d.listSkills(workspaceId as string), [workspaceId]);
   const mine = (skills.data?.computers ?? []).filter((c) => c.userId === userId);
   const { agenciesOf, driveRows } = useMyAgencies(me, workspace?.name ?? null);
-  const done = link?.kind === 'linked';
+  // il computer c'è già (anche spento, decisione 353, o con Claude da riaprire): i passi non sono il gesto di adesso
+  const known = link !== null && link.kind !== 'none';
+  const done = known && link.kind !== 'claude_issue';
   // via principale: l'installer se è pubblicato, altrimenti il comando da incollare in PowerShell (decisione 359)
   const installer = installerLink(computerDownloadUrl());
   const agenzia = parseAgenziaSlug(workspace?.slug);
+  const how = (
+    <>
+      {installer ? (
+        <>
+          <Installer href={installer.href} />
+          <details className="group">
+            <summary className="flex min-h-11 cursor-pointer select-none items-center gap-2 text-sm text-text-dim hover:text-text">
+              <Caret />
+              Oppure da PowerShell, con un comando solo
+            </summary>
+            <div className="mt-2">
+              <CollegaCommand agenzia={agenzia} title="Il comando, da incollare in PowerShell" />
+            </div>
+          </details>
+        </>
+      ) : (
+        <CollegaCommand agenzia={agenzia} />
+      )}
+      <Steps
+        done={done}
+        mode={installer ? 'installer' : 'comando'}
+        agencyName={workspace?.name ?? 'la tua agenzia'}
+        agenzia={agenzia}
+      />
+    </>
+  );
   return (
     <div className="flex flex-col gap-4">
       <AutoRefreshOnOpen me={me} reload={reload} />
-      {link ? <StatusPanel link={link} /> : null}
-      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
-        <div className={`flex flex-col gap-4 ${done ? 'max-lg:order-2' : ''}`}>
-          {installer ? (
-            <>
-              <Installer href={installer.href} />
-              <details className="group">
-                <summary className="flex min-h-11 cursor-pointer select-none items-center gap-2 text-sm text-text-dim hover:text-text">
-                  <CaretDown size={14} aria-hidden className="transition-transform group-open:rotate-180" />
-                  Oppure da PowerShell, con un comando solo
-                </summary>
-                <div className="mt-2">
-                  <CollegaCommand agenzia={agenzia} title="Il comando, da incollare in PowerShell" />
-                </div>
-              </details>
-            </>
-          ) : (
-            <CollegaCommand agenzia={agenzia} />
-          )}
-          <Steps
-            done={done}
-            mode={installer ? 'installer' : 'comando'}
-            agencyName={workspace?.name ?? 'la tua agenzia'}
-            agenzia={agenzia}
-          />
-        </div>
-        <div className="flex flex-col gap-4">
+      {link ? (
+        <StatusPanel link={link}>
           {me && me.devices.length > 0 ? (
-            <Panel>
-              <PanelHeader title="Account Claude di questo PC" aside="Quello che usano gli agenti" />
-              <div className="p-4">
-                <ChangeClaudeAccount me={me} reload={reload} />
-              </div>
-            </Panel>
+            <div className="border-t border-line px-4 py-3 @xl:px-5">
+              <ChangeClaudeAccount me={me} reload={reload} primary={link.kind === 'claude_issue'} />
+            </div>
           ) : null}
           <Computers me={me} mine={mine} agenciesOf={agenciesOf} nowMs={now.getTime()} />
-          <DriveSection rows={driveRows} />
-          <Connectors me={me} mine={mine} link={link} reload={reload} />
+        </StatusPanel>
+      ) : null}
+      {known ? null : how}
+      <div className="grid grid-cols-1 items-start gap-4 @3xl:grid-cols-2">
+        <Connectors me={me} mine={mine} link={link} reload={reload} />
+        <div className="flex flex-col gap-4">
+          <DriveSection rows={driveRows} currentId={workspaceId} />
           <Agents agents={agents} hasDevice={(me?.devices.length ?? 0) > 0} />
         </div>
       </div>
+      {known ? (
+        <details className="group">
+          <summary className="flex min-h-11 cursor-pointer select-none items-center gap-2 text-sm text-text-dim hover:text-text">
+            <Caret />
+            Collega un altro computer, o aggiorna questo
+          </summary>
+          <div className="mt-2 flex flex-col gap-4">{how}</div>
+        </details>
+      ) : null}
     </div>
+  );
+}
+
+function Caret() {
+  return (
+    <CaretDown
+      size={14}
+      aria-hidden
+      className="shrink-0 transition-transform group-open:rotate-180 motion-reduce:transition-none"
+    />
   );
 }
 
 // ------------------------------------------------------------------ stato
 
-function StatusPanel({ link }: { link: ClaudeLink }) {
+function StatusPanel({ link, children }: { link: ClaudeLink; children: React.ReactNode }) {
   return (
-    <Panel tone className="relative overflow-hidden">
-      <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:gap-5 sm:p-5">
-        <div className="flex items-center gap-3 sm:w-52 sm:shrink-0">
-          <StatusLight light={link.light} size={20} pulse={link.kind === 'linked'} />
-          <p className="font-display text-xl leading-tight">{link.label}</p>
-        </div>
-        <Balloon tail={false} className="min-w-0 flex-1">
-          <p role="status" className="text-sm">
+    <Panel tone className="overflow-hidden" style={toneStyle(TONE[link.light], 14)}>
+      <div className="flex items-start gap-4 p-4 @xl:p-5">
+        <StatusLight light={link.light} size={22} className="mt-1.5" />
+        <div className="min-w-0">
+          <h2 className="font-display text-2xl leading-tight">{link.label}</h2>
+          <p role="status" className="mt-1 text-sm">
             {HEADLINE[link.kind]}
           </p>
-          <p className="mt-1 text-xs text-text-dim">{link.detail}</p>
-        </Balloon>
+          {link.kind === 'linked' || NEXT[link.kind] ? (
+            <p className="mt-0.5 max-w-[65ch] text-[13px] text-text-dim">{NEXT[link.kind] ?? link.detail}</p>
+          ) : null}
+        </div>
       </div>
+      {children}
     </Panel>
   );
 }
+
+const TONE: Record<Light, string> = {
+  green: 'var(--color-ok)',
+  yellow: 'var(--color-warn)',
+  red: 'var(--color-bad)',
+  grey: 'var(--color-off)',
+};
 
 // ------------------------------------------------------------------ installer e passi
 
@@ -214,7 +255,8 @@ function Steps({
   const items = mode === 'installer' ? installerSteps(agencyName) : commandSteps(agencyName, agenzia);
   return (
     <Panel>
-      <StepsList done={done} items={items} />
+      {/* quando il computer risulta collegato la sequenza riparte chiusa */}
+      <StepsList key={String(done)} done={done} items={items} />
     </Panel>
   );
 }
@@ -257,9 +299,9 @@ function commandSteps(agencyName: string, agenzia: string | null): StepItem[] {
       optional: true,
       body: (
         <>
-          Serve per le cartelle dei clienti. Il client Google lo configura il Capo dell&apos;agenzia in
-          Impostazioni: il comando unico ti chiede alla fine se collegarlo. Oppure dopo, da PowerShell nella
-          cartella <Code>{DRIVE_LOGIN_FOLDER}</Code>:{' '}
+          Serve per le cartelle dei clienti. Il Capo dell&apos;agenzia lo prepara una volta sola, dalla pagina
+          Team: il comando unico ti chiede alla fine se collegarlo. Oppure dopo, da PowerShell nella cartella{' '}
+          <Code>{DRIVE_LOGIN_FOLDER}</Code>:{' '}
           <Code>pnpm hq:computer drive login --agenzia {agenzia ?? '<agenzia>'}</Code>.
         </>
       ),
@@ -317,36 +359,85 @@ function installerSteps(agencyName: string): StepItem[] {
   return items;
 }
 
+/**
+ * I passi sono una sequenza: ne è aperto uno solo. «Fatto» lo chiude e apre il successivo (il fuoco ci va con lui);
+ * con il computer già collegato risultano tutti fatti.
+ */
 function StepsList({ done, items }: { done: boolean; items: StepItem[] }) {
+  const [at, setAt] = useState(0);
+  const [open, setOpen] = useState<number | null>(done ? null : 0);
+  const heads = useRef<(HTMLButtonElement | null)[]>([]);
+  const end = useRef<HTMLParagraphElement>(null);
+  const doneUpTo = done ? items.length : at;
+  function next(i: number) {
+    const last = i + 1 >= items.length;
+    setAt(i + 1);
+    setOpen(last ? null : i + 1);
+    passFocus(() => (last ? end.current : heads.current[i + 1]));
+  }
   return (
-    <details open={!done} className="group">
-      <summary className="flex min-h-11 cursor-pointer select-none items-center justify-between gap-3 border-b border-transparent px-4 py-2.5 group-open:border-line">
-        <h2 className="text-sm font-semibold tracking-tight">I passi, in ordine</h2>
-        <span className="flex items-center gap-1.5 text-xs text-text-dim">
-          <span className="group-open:hidden">{done ? 'Già fatti: apri se ti servono' : 'Apri'}</span>
-          <CaretDown size={14} aria-hidden className="transition-transform group-open:rotate-180" />
-        </span>
-      </summary>
+    <>
+      <h2 className="border-b border-line px-4 py-3 text-[15px] font-semibold tracking-tight">
+        I passi, in ordine
+      </h2>
       <ol className="flex flex-col divide-y divide-line">
-        {items.map((it, i) => (
-          <li key={it.title} className="flex gap-3 px-4 py-3.5">
-            <span
-              aria-hidden
-              className="num grid h-7 w-7 shrink-0 place-items-center rounded-full border border-line bg-surface-3 text-xs font-bold"
-            >
-              {i + 1}
-            </span>
-            <div className="min-w-0">
-              <h3 className="flex flex-wrap items-center gap-2 text-sm font-semibold">
-                {it.title}
-                {it.optional ? <Badge>Facoltativo</Badge> : null}
+        {items.map((it, i) => {
+          const isDone = i < doneUpTo;
+          const isOpen = open === i;
+          return (
+            <li key={it.title}>
+              <h3>
+                <button
+                  ref={(el) => {
+                    heads.current[i] = el;
+                  }}
+                  type="button"
+                  aria-expanded={isOpen}
+                  aria-controls={`passo-${i}`}
+                  onClick={() => setOpen(isOpen ? null : i)}
+                  className="flex min-h-12 w-full items-center gap-3 px-4 py-2 text-left transition-colors hover:bg-surface-3/40 focus-visible:-outline-offset-2"
+                >
+                  <span
+                    className={`num grid h-7 w-7 shrink-0 place-items-center rounded-full border text-xs font-bold ${
+                      isDone
+                        ? 'border-ok/50 bg-ok-surface text-ok-text'
+                        : i === doneUpTo
+                          ? 'border-text bg-text text-cave'
+                          : 'border-line-strong text-text-dim'
+                    }`}
+                  >
+                    {isDone ? <Check size={13} weight="bold" aria-hidden /> : i + 1}
+                  </span>
+                  <span className={`min-w-0 flex-1 text-sm font-semibold ${isDone ? 'text-text-dim' : ''}`}>
+                    {it.title}
+                    {isDone ? <span className="sr-only"> (fatto)</span> : null}
+                  </span>
+                  {it.optional ? <Badge>Facoltativo</Badge> : null}
+                </button>
               </h3>
-              <p className="mt-1 max-w-[62ch] text-sm leading-relaxed text-text-dim">{it.body}</p>
-            </div>
-          </li>
-        ))}
+              <div id={`passo-${i}`} hidden={!isOpen} className="pb-4 pl-14 pr-4">
+                <p className="max-w-[62ch] text-sm leading-relaxed text-text-dim">{it.body}</p>
+                {!done && i === at ? (
+                  <Button size="sm" className="mt-3 max-md:h-11" onClick={() => next(i)}>
+                    {i + 1 === items.length ? 'Fatto' : it.optional ? 'Avanti' : 'Fatto, avanti'}
+                  </Button>
+                ) : null}
+              </div>
+            </li>
+          );
+        })}
       </ol>
-    </details>
+      {!done && at >= items.length ? (
+        <p
+          ref={end}
+          tabIndex={-1}
+          role="status"
+          className="border-t border-line px-4 py-3 text-sm focus-visible:-outline-offset-2"
+        >
+          Hai finito. Il computer compare in cima a questa pagina da solo, entro un minuto.
+        </p>
+      ) : null}
+    </>
   );
 }
 
@@ -356,7 +447,7 @@ function ExternalLink({ href, children }: { href: string; children: React.ReactN
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      className="inline-flex items-center gap-1 text-text underline underline-offset-4"
+      className="inline-flex min-h-6 items-center gap-1 text-text underline underline-offset-4 max-md:min-h-11"
     >
       {children}
       <ArrowSquareOut size={13} aria-hidden />
@@ -401,6 +492,7 @@ function useMyAgencies(me: ConnectionsPerson | null, currentName: string | null)
                   slug: m.workspace.slug,
                   configured: drive.status === 'fulfilled' && drive.value ? drive.value.configured : null,
                   light: p?.connectors.find((c) => c.id === 'google-drive')?.light ?? null,
+                  capo: m.role === 'capo',
                 });
           return { agencyName: m.workspace.name, deviceNames: (p?.devices ?? []).map((d) => d.name), row };
         }),
@@ -438,45 +530,35 @@ function Computers({
   nowMs: number;
 }) {
   const devices = me?.devices ?? [];
+  if (devices.length === 0)
+    return (
+      <p className="border-t border-line px-4 py-3 text-sm text-text-dim @xl:px-5">
+        Quando avrai fatto i passi qui sotto, il computer comparirà qui da solo entro un minuto.
+      </p>
+    );
   return (
-    <Panel>
-      <PanelHeader title="I tuoi computer" aside={<span className="num">{devices.length}</span>} />
-      {devices.length === 0 ? (
-        <p className="p-4 text-sm text-text-dim">
-          Nessun computer collegato in questa agenzia. Quando avrai fatto i passi qui accanto, comparirà da
-          solo entro un minuto.
-        </p>
-      ) : (
-        <ul className="flex flex-col divide-y divide-line">
-          {devices.map((d) => {
-            const inv = mine.find((c) => c.deviceId === d.id)?.inventory ?? null;
-            const agencies = agenciesOf(d.name);
-            return (
-              <li key={d.id} className="flex flex-col gap-1 px-4 py-3">
-                <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
-                  <StatusLight light={d.online ? 'green' : 'grey'} size={10} />
-                  <span className="font-semibold">{d.name}</span>
-                  <span className="text-xs text-text-faint">{PLATFORM[d.platform]}</span>
-                  <span className="text-xs text-text-dim">
-                    {d.online ? 'Acceso' : `Spento da ${offFor(d.lastSeenAt, nowMs)}`}
-                  </span>
-                </p>
-                <p className="text-xs text-text-dim">
-                  {inv?.claudeVersion
-                    ? `Claude Code ${inv.claudeVersion}`
-                    : 'Versione di Claude Code non ancora riportata'}
-                </p>
-                {agencies.length ? (
-                  <p className="text-xs text-text-dim">
-                    Abilitato per: <span className="text-text">{agencies.join(', ')}</span>
-                  </p>
-                ) : null}
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </Panel>
+    <ul aria-label="I tuoi computer" className="divide-y divide-line border-t border-line">
+      {devices.map((d) => {
+        const inv = mine.find((c) => c.deviceId === d.id)?.inventory ?? null;
+        const agencies = agenciesOf(d.name);
+        return (
+          <li key={d.id} className="flex flex-col gap-0.5 px-4 py-3 @xl:px-5">
+            <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
+              <StatusLight light={d.online ? 'green' : 'grey'} size={10} />
+              <span className="min-w-0 font-semibold [overflow-wrap:anywhere]">{d.name}</span>
+              <span>{d.online ? 'Acceso' : `Spento da ${offFor(d.lastSeenAt, nowMs)}`}</span>
+              <span className="text-xs text-text-faint">{PLATFORM[d.platform]}</span>
+            </p>
+            <p className="text-xs text-text-dim [overflow-wrap:anywhere]">
+              {inv?.claudeVersion
+                ? `Claude Code ${inv.claudeVersion}`
+                : 'Versione di Claude Code non ancora riportata'}
+              {agencies.length ? `, abilitato per ${agencies.join(', ')}` : ''}
+            </p>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
@@ -511,33 +593,43 @@ function Connectors({
         title="Connettori nel tuo Claude"
         aside={source === 'inventory' ? 'Letti dal tuo computer' : undefined}
       />
-      <div className="border-b border-line px-4 py-3">
-        <RefreshConnectors me={me} reload={reload} />
-      </div>
+      {/* senza un computer non c'è chi possa ricontrollare */}
+      {me?.devices.length ? (
+        <div className="border-b border-line px-4 py-3">
+          <RefreshConnectors me={me} reload={reload} />
+        </div>
+      ) : null}
       {rows.length === 0 ? (
         <p className="p-4 text-sm text-text-dim">
-          Ancora nessun connettore. Si collegano su claude.ai e compaiono qui dopo il prossimo controllo del
-          computer.
+          {me?.devices.length
+            ? 'Ancora nessun connettore. Si collegano su claude.ai e compaiono qui dopo il prossimo controllo del computer.'
+            : 'Si collegano su claude.ai. Compaiono qui quando il tuo computer è collegato.'}
         </p>
       ) : (
-        <ul className="grid gap-x-6 gap-y-2 p-4 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
-          {rows.map((r) => (
-            <li key={r.key} className="flex flex-wrap items-center gap-2 text-sm">
-              <StatusLight light={r.light} size={10} />
-              <span className="min-w-0 truncate">{r.name}</span>
-              <span className="ml-auto shrink-0 text-xs text-text-dim">{r.label}</span>
-              {r.needsAuth ? (
-                <AuthorizeConnector
-                  name={r.name}
-                  serverName={r.serverName}
-                  connectorId={r.connectorId}
-                  email={email}
-                  links={links.data ?? []}
-                  onRecheck={recheck}
-                />
-              ) : null}
-            </li>
-          ))}
+        <ul className="divide-y divide-line">
+          {/* prima quelli che aspettano un gesto */}
+          {[...rows]
+            .sort((a, b) => Number(b.needsAuth) - Number(a.needsAuth))
+            .map((r) => (
+              <li
+                key={r.key}
+                className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-2 px-4 py-1.5 text-sm"
+              >
+                <StatusLight light={r.light} size={10} />
+                <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{r.name}</span>
+                <span className="shrink-0 text-xs text-text-dim">{r.label}</span>
+                {r.needsAuth ? (
+                  <AuthorizeConnector
+                    name={r.name}
+                    serverName={r.serverName}
+                    connectorId={r.connectorId}
+                    email={email}
+                    links={links.data ?? []}
+                    onRecheck={recheck}
+                  />
+                ) : null}
+              </li>
+            ))}
         </ul>
       )}
     </Panel>
@@ -555,6 +647,7 @@ const WAITING_LIGHT: Record<Exclude<WhoState, 'ready'>, Light> = {
 function Agents({ agents, hasDevice }: { agents: ReturnType<typeof myAgents>; hasDevice: boolean }) {
   const total = agents.ready.length + agents.waiting.length;
   if (total === 0) return null;
+  const { onClaude, drive } = toConnect(agents);
   return (
     <Panel>
       <PanelHeader
@@ -567,12 +660,16 @@ function Agents({ agents, hasDevice }: { agents: ReturnType<typeof myAgents>; ha
       />
       <div className="flex flex-col gap-3 p-4">
         {agents.ready.length ? (
-          <ul className="flex flex-wrap gap-1.5" aria-label="Pronti">
+          <ul
+            className="grid grid-cols-[repeat(auto-fill,minmax(9.25rem,1fr))] gap-x-4 gap-y-2.5"
+            aria-label="Pronti"
+          >
             {agents.ready.map((a) => (
-              <li key={a.slug}>
-                <Badge color={a.color} title={a.agentName}>
-                  {a.heroName}
-                </Badge>
+              <li key={a.slug} className="flex items-center gap-2 text-sm">
+                <span aria-hidden className="flex">
+                  <AgentAvatar name={a.agentName} color={a.color} size={28} />
+                </span>
+                {a.agentName}
               </li>
             ))}
           </ul>
@@ -583,13 +680,22 @@ function Agents({ agents, hasDevice }: { agents: ReturnType<typeof myAgents>; ha
               : 'Prima serve il computer collegato.'}
           </p>
         )}
-        {agents.missingConnectors.length ? (
-          <p className="text-sm">
-            <span className="text-text-dim">Ti manca:</span> {agents.missingConnectors.join(', ')}.{' '}
-            <span className="text-text-dim">Si collegano nel tuo account Claude, su claude.ai.</span>
+        {onClaude.length ? (
+          <p className="text-sm text-text-dim">
+            {onClaude.length === 1 ? 'Ti manca' : 'Ti mancano'}{' '}
+            <span className="text-text">{onClaude.join(', ')}</span>:{' '}
+            <ExternalLink href={CLAUDE_CONNECTORS_URL}>
+              {onClaude.length === 1 ? 'collegalo su claude.ai' : 'collegali su claude.ai'}
+            </ExternalLink>
           </p>
         ) : null}
-        {agents.waiting.length ? (
+        {drive ? (
+          <p className="text-sm text-text-dim">
+            Ti manca <span className="text-text">Google Drive</span>: si collega dal suo riquadro, qui sopra.
+          </p>
+        ) : null}
+        {/* senza computer la frase sarebbe la stessa per tutti, ed è già scritta sopra */}
+        {hasDevice && agents.waiting.length ? (
           <details className="group">
             <summary className="flex min-h-11 cursor-pointer select-none items-center gap-2 text-sm text-text-dim hover:text-text">
               <CaretDown size={14} aria-hidden className="transition-transform group-open:rotate-180" />
@@ -612,12 +718,13 @@ function Agents({ agents, hasDevice }: { agents: ReturnType<typeof myAgents>; ha
 function WaitingRow({ a }: { a: MyAgentRow }) {
   return (
     <li className="flex items-start gap-2.5">
-      <span className="mt-1">
-        <StatusLight light={WAITING_LIGHT[a.state as Exclude<WhoState, 'ready'>]} size={10} />
+      <span aria-hidden className="flex">
+        <AgentAvatar name={a.agentName} color={a.color} size={28} dim />
       </span>
       <div className="min-w-0">
-        <p className="text-sm font-semibold" style={{ color: a.color }}>
-          {a.heroName} <span className="font-normal text-text-dim">{a.agentName}</span>
+        <p className="flex items-center gap-2 text-sm font-semibold">
+          {a.agentName}
+          <StatusLight light={WAITING_LIGHT[a.state as Exclude<WhoState, 'ready'>]} size={9} />
         </p>
         <p className="text-xs leading-relaxed text-text-dim">{a.message}</p>
       </div>

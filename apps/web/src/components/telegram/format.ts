@@ -106,7 +106,7 @@ export function demoSteps(phone: TelegramPhoneSnapshot, linked: boolean): DemoSt
     {
       id: 'persona',
       title: 'Collega la persona',
-      hint: 'In Team → Telegram genera il codice, poi scrivi /start e il codice al bot, qui in privato.',
+      hint: 'In Team, scheda «Notifiche e Telegram», genera il codice; poi scrivi /start e il codice al bot, qui in privato.',
       done: done.persona,
     },
     {

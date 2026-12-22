@@ -75,8 +75,8 @@ export function ChatDock() {
         </button>
         {working.length > 0 ? (
           <Link
-            href="/officina"
-            aria-label={`${working.length} al lavoro: apri l'Officina`}
+            href="/live"
+            aria-label={`${working.length} al lavoro: apri Live`}
             className="mt-1 flex flex-col items-center gap-2.5"
           >
             {working.slice(0, 6).map((a) => (
@@ -195,7 +195,7 @@ function Unread({ n, mentions, className }: { n: number; mentions: number; class
   );
 }
 
-/** Chi sta lavorando adesso, in tutta l'agenzia: porta all'Officina. */
+/** Chi sta lavorando adesso, in tutta l'agenzia: porta a Live. */
 function WorkingRow({
   agents,
 }: {
@@ -211,7 +211,7 @@ function WorkingRow({
         : `${names[0]}, ${names[1]} e altri ${names.length - 2} stanno lavorando`;
   return (
     <Link
-      href="/officina"
+      href="/live"
       data-testid="chat-al-lavoro"
       className="mx-2.5 mb-1 flex items-center gap-2.5 rounded-ctl border border-live/25 bg-live/[0.07] px-2.5 py-2 text-[12.5px] font-medium text-text transition-colors hover:border-live/50"
     >

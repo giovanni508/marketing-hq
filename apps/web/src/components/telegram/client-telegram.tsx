@@ -151,8 +151,8 @@ function NotLinked({
       ) : !iAmLinked ? (
         <p role="status" className="rounded-ctl border border-warn/50 bg-warn-surface px-3 py-2 text-sm">
           Prima collega il tuo Telegram:{' '}
-          <Link href="/team" className="font-semibold underline underline-offset-4">
-            Team → Il mio Telegram
+          <Link href="/team#avvisi" className="font-semibold underline underline-offset-4">
+            in Team, scheda «Notifiche e Telegram»
           </Link>
           . Il bot riconosce chi scrive <span className="font-mono">/collega</span> solo se è una persona
           collegata.
@@ -230,6 +230,7 @@ function Linked({ group, refresh }: { group: TelegramGroupView; refresh: () => P
       await ds.unlinkTelegramGroup(workspaceId, group.id);
       forgetCode();
       toast('Gruppo scollegato.', 'ok');
+      await refresh();
     } catch (e) {
       toast(e instanceof Error ? e.message : 'Non sono riuscito a scollegare.', 'error');
     }

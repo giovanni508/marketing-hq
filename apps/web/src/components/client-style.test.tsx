@@ -81,6 +81,12 @@ describe('sezione «Stile» della scheda cliente', () => {
     expect(viewer).not.toContain('Togli');
   });
 
+  it('chi non segue il cliente legge perché la sezione è vuota, non «ancora nessuna guida»', () => {
+    const h = html(panel({ canAdd: false, canManage: false }));
+    expect(h).toContain('La sezione la vedono il Capo e chi è assegnato al cliente.');
+    expect(h).not.toContain('Ancora nessuna guida di stile');
+  });
+
   it('esempi con filtro per tipo; i link si aprono fuori, senza referrer', () => {
     const h = html(
       panel({
@@ -98,9 +104,10 @@ describe('sezione «Stile» della scheda cliente', () => {
       }),
     );
     expect(h).toContain('Esempi (2 su 40)');
-    expect(h).toContain('Tutti · 2');
-    expect(h).toContain('Landing page · 1');
-    expect(h).toContain('Email · 1');
+    const text = h.replace(/<[^>]+>/g, '');
+    expect(text).toContain('Tutti 2');
+    expect(text).toContain('Landing page 1');
+    expect(text).toContain('Email 1');
     expect(h).toContain('rel="noopener noreferrer nofollow"');
     expect(h).toContain('Da GoHighLevel');
     expect(h).toContain('Rigenera la guida'.slice(0, 0)); // nessuna guida: resta «Prepara»
@@ -120,7 +127,7 @@ describe('sezione «Stile» della scheda cliente', () => {
         now={NOW}
       />,
     );
-    expect(reading).toContain('Leggo gli esempi… · 1 su 4');
+    expect(reading).toContain('Leggo gli esempi… 1 su 4');
     expect(reading).not.toContain('probabilmente è spento');
     const failed = renderToStaticMarkup(
       <RunStatus

@@ -43,7 +43,7 @@ export function DataSourcePanel() {
         {OPTIONS.map((o) => (
           <label
             key={o.value}
-            className="flex cursor-pointer items-start gap-3 rounded-ctl border border-line bg-surface-2 px-3 py-2.5 has-[:checked]:border-signal"
+            className="flex cursor-pointer items-start gap-3 rounded-ctl border border-line bg-surface-2 px-3 py-2.5 has-[:checked]:border-line-strong has-[:checked]:bg-surface-3/80"
           >
             <input
               type="radio"

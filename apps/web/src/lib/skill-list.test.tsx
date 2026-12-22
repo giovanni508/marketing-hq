@@ -178,6 +178,19 @@ describe('elenco skill: vista', () => {
     expect(h).toContain('Azzera filtri');
     expect(h).toContain('Filtri (1)');
   });
+  it('la ricerca non conta tra i filtri scelti (si vede già nel suo campo), ma si azzera con loro', () => {
+    const h = html(q({ q: 'pdf' }));
+    expect(h).not.toContain('Filtri (');
+    expect(h).toContain('Azzera filtri');
+  });
+  it('se un computer non ha ancora risposto, «su tutti» si dice solo di quelli che hanno risposto', () => {
+    expect(html()).toContain('Su tutti i computer che hanno risposto');
+    expect(html()).toContain('su 2 di 2');
+    const all: SkillsSnapshot = { ...snap, computers: snap.computers.slice(0, 2) };
+    const h = renderToStaticMarkup(<SkillList snap={all} query={EMPTY_QUERY} onQuery={() => {}} />);
+    expect(h).toContain('Su tutti i computer');
+    expect(h).not.toContain('che hanno risposto');
+  });
   it('stato vuoto chiaro', () => {
     const h = html(q({ q: 'zzz' }));
     expect(h).toContain('0 di 4 skill');

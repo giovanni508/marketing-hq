@@ -1,8 +1,8 @@
 'use client';
 
-import { Button } from '@hq/ui';
+import { Button, buttonClass } from '@hq/ui';
 import { ArrowSquareOut, Check, Copy, Timer } from '@phosphor-icons/react';
-import { useState } from 'react';
+import { type Ref, useEffect, useRef, useState } from 'react';
 import { useToast } from '@/components/toast';
 import type { TelegramCodeView } from '@/data/types';
 import { formatCountdown, safeTmeLink, tmeDisplay } from './format';
@@ -17,12 +17,24 @@ async function copyText(text: string): Promise<boolean> {
   }
 }
 
-function CopyButton({ text, label, done }: { text: string; label: string; done: string }) {
+function CopyButton({
+  text,
+  label,
+  done,
+  ref,
+}: {
+  text: string;
+  label: string;
+  done: string;
+  ref?: Ref<HTMLButtonElement>;
+}) {
   const toast = useToast();
   const [ok, setOk] = useState(false);
   return (
     <Button
+      ref={ref}
       size="sm"
+      className="max-md:h-11"
       onClick={async () => {
         if (await copyText(text)) {
           setOk(true);
@@ -55,6 +67,10 @@ export function CodeCard({
   const clock = formatCountdown(left);
   const link = safeTmeLink(code.deepLink);
   const expired = clock == null;
+  // «Genera il codice» lascia il posto a questo riquadro: il fuoco passa al gesto che viene dopo
+  const copyRef = useRef<HTMLButtonElement>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a ogni codice nuovo
+  useEffect(() => copyRef.current?.focus(), [code.command]);
 
   return (
     <div className="rounded-ctl border border-line bg-surface-2 p-3 shadow-soft">
@@ -74,7 +90,7 @@ export function CodeCard({
             Questo codice non vale più. Generane un altro: ne vale uno solo alla volta.
           </p>
           {onExpired ? (
-            <Button size="sm" variant="primary" onClick={onExpired}>
+            <Button size="sm" variant="primary" className="max-md:h-11" onClick={onExpired}>
               Genera un nuovo codice
             </Button>
           ) : null}
@@ -85,7 +101,7 @@ export function CodeCard({
             {code.command}
           </p>
           <div className="mt-2 flex flex-wrap gap-2">
-            <CopyButton text={code.command} label="Copia il comando" done="Comando copiato." />
+            <CopyButton ref={copyRef} text={code.command} label="Copia il comando" done="Comando copiato." />
           </div>
           {link ? (
             <div className="mt-3 border-t border-line pt-3">
@@ -99,7 +115,7 @@ export function CodeCard({
                   href={link}
                   target="_blank"
                   rel="noreferrer noopener"
-                  className="inline-flex h-8 items-center justify-center gap-2 rounded-ctl bg-signal px-3 text-xs font-semibold text-signal-ink hover:bg-signal-hi active:scale-[0.97]"
+                  className={buttonClass('primary', 'sm', 'max-md:h-11')}
                 >
                   Apri Telegram <ArrowSquareOut size={14} aria-hidden />
                 </a>

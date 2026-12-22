@@ -137,7 +137,7 @@ function Room() {
   );
 }
 
-/** Chi sta lavorando adesso: porta all'Officina, dove si vede cosa sta costruendo. */
+/** Chi sta lavorando adesso: porta a Live, dove si vede cosa sta facendo. */
 function Working() {
   const { workspaceId } = useApp();
   const working = useWorkingAgents(workspaceId);
@@ -146,7 +146,7 @@ function Working() {
     <>
       <span aria-hidden className="h-8 w-px shrink-0 bg-line-strong" />
       <NavLink
-        href="/officina"
+        href="/live"
         className="flex h-11 shrink-0 items-center gap-2.5 rounded-[18px] px-3 text-sm font-semibold text-live transition-colors hover:bg-live/10"
       >
         <span className="flex -space-x-2">

@@ -12,7 +12,7 @@ const BARS = [6, 12, 8, 16, 10, 18, 7, 14, 9, 17, 11, 6, 13, 8, 15, 10, 7, 12];
 function Voice({ seconds }: { seconds: number }) {
   return (
     <div className="flex items-center gap-2.5 py-0.5">
-      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-line bg-cave text-signal">
+      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full border border-line bg-cave text-text">
         <Play size={16} weight="fill" aria-hidden />
       </span>
       <span className="flex h-5 items-center gap-[2px]" aria-hidden>
@@ -101,7 +101,7 @@ export function Bubble({
       data-message-id={m.messageId}
     >
       <div
-        className={`${cls} relative max-w-[88%] px-3 py-2 text-sm leading-snug transition-[outline-color] duration-500 outline outline-2 -outline-offset-2 ${flash ? 'outline-signal' : 'outline-transparent'}`}
+        className={`${cls} relative max-w-[88%] px-3 py-2 text-sm leading-snug transition-[outline-color] duration-500 outline outline-2 -outline-offset-2 ${flash ? 'outline-live' : 'outline-transparent'}`}
       >
         {flash && isBot ? <LightBurst color="var(--color-live)" className="rounded-[inherit]" /> : null}
         {!mine ? <p className="mb-0.5 text-[11px] font-bold text-text-dim">{who}</p> : null}

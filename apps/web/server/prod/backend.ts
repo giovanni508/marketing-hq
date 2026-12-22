@@ -181,9 +181,9 @@ export async function handleAuthConfirm(req: Request, ctx: ProdContext = {}): Pr
   const html = `<!doctype html>
 <html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex"><title>Entra in HQ Lab</title>
-<style>body{font-family:system-ui,sans-serif;background:#0d1117;color:#e6edf3;display:grid;place-items:center;min-height:100vh;margin:0}
-main{max-width:26rem;padding:2rem}h1{font-size:1.6rem;margin:0 0 .75rem}p{line-height:1.5;color:#9fb0c3}
-button{margin-top:1rem;width:100%;padding:.8rem 1rem;font-size:1rem;font-weight:600;border:2px solid #000;border-radius:6px;background:#f1b855;color:#1a1200;cursor:pointer}</style></head>
+<style>*{box-sizing:border-box}body{font-family:system-ui,sans-serif;background:radial-gradient(90% 60% at 50% 0%,#1a203d,transparent 70%),#0a0c1c;color:#eef0fb;display:grid;place-items:center;min-height:100vh;margin:0;padding:1rem}
+main{width:100%;max-width:28rem;padding:1.75rem;background:linear-gradient(180deg,#171c38,#0d1024);border:1px solid rgba(139,154,255,.16);border-radius:28px;box-shadow:0 30px 70px -28px rgba(2,3,14,.9)}h1{font-size:1.75rem;line-height:1.15;margin:0 0 .75rem}p{line-height:1.5;color:#b4bbda;overflow-wrap:anywhere}strong{color:#eef0fb}
+button{margin-top:1rem;width:100%;min-height:3rem;font:inherit;font-weight:600;border:0;border-radius:16px;background:#ffc163;color:#1a1204;cursor:pointer}button:hover{background:#ffd08a}button:focus-visible{outline:2px solid #ffc163;outline-offset:3px}</style></head>
 <body><main><h1>Entra in HQ Lab</h1>
 <p>Stai per entrare con ${who}.</p>
 <p>Se non hai chiesto tu questo accesso, chiudi questa pagina: non succede nulla.</p>

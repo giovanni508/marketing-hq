@@ -32,6 +32,8 @@ export function PushSettings() {
   const [support, setSupport] = useState<ReturnType<typeof pushSupport> | null>(null);
   const [st, setSt] = useState<PushStatus | null>(null);
   const [unavailable, setUnavailable] = useState(false);
+  /** La lettura dello stato non è riuscita (rete): senza dirlo resterebbe un pannello vuoto. */
+  const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -40,8 +42,10 @@ export function PushSettings() {
     try {
       setSt(await pushStatus());
       setUnavailable(false);
+      setFailed(false);
     } catch (e) {
       if (e instanceof PushUnavailableError) setUnavailable(true);
+      else setFailed(true);
     }
   }, []);
   useEffect(() => {
@@ -73,11 +77,6 @@ export function PushSettings() {
 
   const p = st?.preferences;
   const active = st?.thisDevice === true;
-  const save = (patch: Partial<PushPreferences>) =>
-    run(async () => {
-      const next = await setPushPreferences(patch);
-      return next;
-    });
   // Gli interruttori si spostano subito e salvano senza bloccare (e sbiadire) il resto (decisione 442). Se ne partono
   // due di fila vale la risposta dell'ultimo (contiene anche il primo); se fallisce si rilegge lo stato vero.
   const prefSeq = useRef(0);
@@ -95,16 +94,23 @@ export function PushSettings() {
       },
     });
   };
+  /** L'ora scelta si vede subito, come gli interruttori. */
+  const saveHour = (patch: Partial<PushPreferences>) => {
+    setSt((s) => (s ? { ...s, preferences: { ...s.preferences, ...patch } } : s));
+    void savePref(patch);
+  };
 
   return (
     <Panel>
       <PanelHeader
         title="Notifiche sul telefono"
         aside={
-          <span className="flex items-center gap-1.5">
-            <StatusLight light={active ? 'green' : 'grey'} size={9} />
-            {active ? 'Attive su questo dispositivo' : 'Non attive qui'}
-          </span>
+          st || unavailable ? (
+            <span className="flex items-center gap-1.5">
+              <StatusLight light={active ? 'green' : 'grey'} size={9} />
+              {active ? 'Attive su questo dispositivo' : 'Non attive qui'}
+            </span>
+          ) : undefined
         }
       />
       <div className="flex flex-col gap-4 p-4">
@@ -119,8 +125,20 @@ export function PushSettings() {
             Le notifiche funzionano solo con il server collegato e con la sessione aperta, non con i dati di
             prova.
           </Note>
+        ) : failed && !st ? (
+          <div className="flex flex-wrap items-center gap-3">
+            <p role="alert" className="text-sm">
+              Non riesco a sapere se le notifiche sono attive.
+            </p>
+            <Button size="sm" className="max-md:h-11" onClick={() => void refresh()}>
+              Riprova
+            </Button>
+          </div>
         ) : st && !st.enabled ? (
-          <Note>Le notifiche non sono attive su questo server: mancano le chiavi VAPID (vedi la guida).</Note>
+          <Note>
+            Le notifiche non sono ancora attive su questo server: chi lo gestisce deve aggiungere le chiavi
+            VAPID (vedi la guida).
+          </Note>
         ) : support?.state === 'preview' ? (
           <Note id="push-preview">{PUSH_PREVIEW_MESSAGE}</Note>
         ) : support?.state === 'ios-install' ? (
@@ -177,7 +195,10 @@ export function PushSettings() {
         ) : null}
 
         {err ? (
-          <p role="alert" className="rounded-ctl border border-danger px-3 py-2 text-sm text-danger">
+          <p
+            role="alert"
+            className="rounded-ctl border border-bad/40 bg-bad-surface px-3 py-2 text-sm text-bad-text"
+          >
             {err}
           </p>
         ) : null}
@@ -211,7 +232,7 @@ export function PushSettings() {
                     aria-label="Inizio del silenzio"
                     className="w-28"
                     value={p.quietFrom}
-                    onChange={(e) => save({ quietFrom: Number(e.target.value) })}
+                    onChange={(e) => saveHour({ quietFrom: Number(e.target.value) })}
                   >
                     {HOURS.map((h) => (
                       <option key={h} value={h}>
@@ -224,7 +245,7 @@ export function PushSettings() {
                     aria-label="Fine del silenzio"
                     className="w-28"
                     value={p.quietTo}
-                    onChange={(e) => save({ quietTo: Number(e.target.value) })}
+                    onChange={(e) => saveHour({ quietTo: Number(e.target.value) })}
                   >
                     {HOURS.map((h) => (
                       <option key={h} value={h}>
