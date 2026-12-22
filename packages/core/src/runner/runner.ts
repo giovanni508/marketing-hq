@@ -954,9 +954,12 @@ export class Runner {
       const skills = await renderSkillsSection(manifest.skills, this.d.skills);
       if (meta.note) await emit('log', meta.note);
       if (skills.missing.length > 0)
-        await emit('log', `Skill del manifest non trovate su questo computer: ${skills.missing.join(', ')}.`);
+        await emit(
+          'log',
+          `Su questo computer mancano delle skill dell'agente: ${skills.missing.join(', ')}. Il lavoro va avanti senza.`,
+        );
       if (skills.clipped.length > 0)
-        await emit('log', `Skill tagliate per stare nel limite del prompt: ${skills.clipped.join(', ')}.`);
+        await emit('log', `Skill troppo lunghe, lette solo in parte: ${skills.clipped.join(', ')}.`);
       if (mailbox.note) await emit('log', mailbox.note);
       const system = [
         buildSystemPrompt(ctx),
