@@ -29,15 +29,7 @@ import { useApp } from '@/lib/app-context';
 import { dateTime, duration, eur, num, PHASE_LABEL, relTime, TIER_LABEL } from '@/lib/fmt';
 import { useNow } from '@/lib/hooks';
 import { saveSwitch, switchFailedText } from '@/lib/interruttori';
-
-const RUN_STATUS: Record<string, { label: string; color: string }> = {
-  queued: { label: 'In coda', color: 'var(--color-text-dim)' },
-  running: { label: 'In corso', color: 'var(--color-ok)' },
-  awaiting_approval: { label: 'Attende approvazione', color: 'var(--color-signal)' },
-  succeeded: { label: 'Completata', color: 'var(--color-ok)' },
-  failed: { label: 'Fallita', color: 'var(--color-bad)' },
-  cancelled: { label: 'Fermata', color: 'var(--color-text-dim)' },
-};
+import { RUN_STATUS } from '@/lib/run-status';
 
 export default function PostazionePage() {
   const { slug } = useParams<{ slug: string }>();
@@ -281,7 +273,7 @@ function RunsPanel({ d }: { d: AgentDetail }) {
       ) : (
         <ul className="flex flex-col divide-y divide-line px-4">
           {d.runs.map((r) => {
-            const st = RUN_STATUS[r.run.status] ?? { label: r.run.status, color: 'var(--color-text-dim)' };
+            const st = RUN_STATUS[r.run.status];
             return (
               <li key={r.run.id}>
                 <Link
@@ -407,7 +399,7 @@ function AutomationsPanel({ d, refresh }: { d: AgentDetail; refresh: () => Promi
               <p className="mt-1 text-xs text-text-dim">
                 Ultima volta:{' '}
                 {a.lastRun
-                  ? `${relTime(a.lastRun.createdAt, now)} (${RUN_STATUS[a.lastRun.status]?.label.toLowerCase() ?? a.lastRun.status})`
+                  ? `${relTime(a.lastRun.createdAt, now)} (${RUN_STATUS[a.lastRun.status].label.toLowerCase()})`
                   : 'mai'}
                 . Prossima:{' '}
                 {a.nextRunAt

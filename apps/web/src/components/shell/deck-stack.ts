@@ -35,6 +35,12 @@ export const slabOf = (pathname: string): string =>
   sceneOf(pathname).view === 'agente' ? 'agente' : sectionOf(pathname);
 
 /**
+ * Schermate con l'elenco accanto al dettaglio: aprire un'altra riga cambia l'indirizzo ma non la schermata, che resta
+ * montata (niente passaggio e niente elenco che riparte dall'alto).
+ */
+export const pageOf = (pathname: string): string => (sectionOf(pathname) === 'live' ? '/live' : pathname);
+
+/**
  * Come arriva la schermata nuova:
  *   entra   la lastra sale da sotto e quella di prima arretra tra le schede dietro
  *   avanti  era già tra le schede dietro: viene avanti, e quella di prima scende via

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { behind, parseStack, passageOf, slabOf, visit } from './deck-stack.ts';
+import { behind, pageOf, parseStack, passageOf, slabOf, visit } from './deck-stack.ts';
 
 describe('mazzo di schede', () => {
   it('mette in testa la scheda che si apre e tiene dietro le due di prima', () => {
@@ -19,6 +19,13 @@ describe('mazzo di schede', () => {
       { section: 'clienti', href: '/clienti/palestra?scheda=drive' },
       { section: 'costi', href: '/costi' },
     ]);
+  });
+
+  it('cambiare lavoro nella Live non rimonta la schermata; negli altri casi ogni pagina è a sé', () => {
+    expect(pageOf('/live/run_1')).toBe(pageOf('/live'));
+    expect(pageOf('/live/run_1')).toBe(pageOf('/live/run_2'));
+    expect(pageOf('/clienti/palestra')).not.toBe(pageOf('/clienti'));
+    expect(pageOf('/agenti/tony-stark')).not.toBe(pageOf('/agenti/oliver-queen'));
   });
 
   it('la Caverna non è una scheda: le altre restano dov’erano', () => {

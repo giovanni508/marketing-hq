@@ -236,8 +236,9 @@ export function Conversation({
           aria-live="off"
           aria-label={`Messaggi di ${view.channel.label}`}
           className={cn(
-            'h-full overflow-y-auto overscroll-contain pb-3 pt-1',
-            dense ? 'px-3.5 [scrollbar-width:thin]' : 'px-3 sm:px-4',
+            'h-full overflow-y-auto overscroll-contain pb-3 pt-1 [scrollbar-width:thin]',
+            // a tutto schermo la conversazione sta in una colonna al centro: le righe restano corte da leggere
+            dense ? 'px-3.5' : 'px-3 sm:px-4 [&>*]:mx-auto [&>*]:max-w-[50rem]',
           )}
         >
           {conv.error && conv.messages.length === 0 ? (
@@ -353,7 +354,9 @@ export function Conversation({
       <footer
         className={cn(
           'border-t border-line',
-          dense ? 'px-3 pb-3 pt-2.5' : 'px-3 pb-1 pt-3 max-md:bg-surface-1 max-md:pb-2 max-md:pt-2 sm:px-4',
+          dense
+            ? 'px-3 pb-3 pt-2.5'
+            : 'px-3 pb-1.5 pt-3 max-md:bg-surface-1 max-md:pb-2 max-md:pt-2 sm:px-4 [&>*]:mx-auto [&>*]:max-w-[50rem]',
         )}
         onFocusCapture={() => {
           // con la tastiera la lista si accorcia: resto sull'ultimo messaggio se ci ero

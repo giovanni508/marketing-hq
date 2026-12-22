@@ -7,7 +7,7 @@ import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 're
 import { useStage } from '../cave/stage';
 import { sceneOf, sectionOf } from '../cave/stage-geometry';
 import { NAV } from '../nav';
-import { behind, type Passage, parseStack, passageOf, type Sheet, slabOf, visit } from './deck-stack';
+import { behind, type Passage, pageOf, parseStack, passageOf, type Sheet, slabOf, visit } from './deck-stack';
 import { Passing } from './passing';
 
 const KEY = 'hq.schede';
@@ -31,18 +31,19 @@ function saved(): Sheet[] {
 
 /** Le schede aperte e come è arrivata la schermata che si sta guardando. */
 function useNav(pathname: string): Nav {
+  const page = pageOf(pathname);
   const [nav, setNav] = useState<Nav>(() => ({
-    path: pathname,
+    path: page,
     stack: visit(saved(), pathname),
     passage: 'entra',
   }));
   // si decide mentre si disegna la schermata nuova: contenuto e animazione partono nello stesso fotogramma
   let now = nav;
-  if (nav.path !== pathname) {
+  if (nav.path !== page) {
     now = {
-      path: pathname,
+      path: page,
       stack: visit(nav.stack, pathname),
-      passage: passageOf(nav.path, pathname, nav.stack),
+      passage: passageOf(nav.path, page, nav.stack),
     };
     setNav(now);
   }
@@ -119,7 +120,12 @@ export function Deck({ children }: { children: ReactNode }) {
             view === 'aperta' ? 'md:pointer-events-none' : 'md:pointer-events-auto md:lastra',
           )}
         >
-          <Page key={pathname} pathname={pathname} open={view === 'aperta'} passage={nav.passage}>
+          <Page
+            key={pageOf(pathname)}
+            pathname={pageOf(pathname)}
+            open={view === 'aperta'}
+            passage={nav.passage}
+          >
             {children}
           </Page>
         </div>

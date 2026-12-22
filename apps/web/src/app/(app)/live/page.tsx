@@ -1,5 +1,8 @@
-import { LiveView } from '@/components/live-view';
+import type { Metadata } from 'next';
+import { LiveView } from '@/components/live/view';
+
+export const metadata: Metadata = { title: 'Live' };
 
 export default function LivePage() {
-  return <LiveView runId={null} />;
+  return <LiveView />;
 }

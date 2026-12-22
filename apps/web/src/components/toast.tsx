@@ -25,8 +25,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       <div
         aria-live="polite"
-        // in alto: in basso coprirebbero i pulsanti di conferma e i campi (es. il motivo di un rifiuto); su desktop a destra
-        className="pointer-events-none fixed inset-x-0 top-[calc(6.25rem+env(safe-area-inset-top))] z-[60] md:top-16 flex flex-col items-center gap-2 px-4 md:left-auto md:right-4 md:items-end"
+        // in alto e al centro, sotto la barra: in basso coprirebbero i pulsanti di conferma e i campi, a destra la chat
+        className="pointer-events-none fixed inset-x-0 top-[calc(4.25rem+env(safe-area-inset-top))] z-[60] flex flex-col items-center gap-2 px-4"
       >
         {items.map((t) => (
           <div

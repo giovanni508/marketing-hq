@@ -16,7 +16,7 @@ import { FixtureDataSource } from './fixture-source.ts';
 import { publicSupabase } from './public-config.ts';
 import { cacheOf, queryKey } from './query-cache.ts';
 import type { DataSource, Topic } from './source.ts';
-import type { Id } from './types.ts';
+import { DataError, type Id } from './types.ts';
 
 const Ctx = createContext<DataSource | null>(null);
 
@@ -98,6 +98,10 @@ interface QueryState<T> {
   loading: boolean;
 }
 
+/** Non è un attimo di rete: rileggere dopo darebbe la stessa risposta. */
+export const isDefinitive = (e: unknown): boolean =>
+  e instanceof DataError && (e.code === 'forbidden' || e.code === 'not_found');
+
 /**
  * Carica dati dal DataSource e li ricarica quando arriva un aggiornamento in tempo reale sugli argomenti indicati.
  * Le ricariche da realtime non rimettono la schermata in "caricamento" (niente sfarfallio).
@@ -136,8 +140,8 @@ export function useQuery<T>(
 
   const alive = useRef(false);
   const run = useCallback(
-    // `keepOnError`: una rilettura che fallisce lascia i dati che ci sono (niente pagina d'errore per un attimo di
-    // rete); restituisce false se la lettura non è riuscita
+    // `keepOnError`: una rilettura che fallisce per un attimo di rete lascia i dati che ci sono (niente pagina
+    // d'errore); se invece la cosa non c'è più o non si può più vedere, lo si dice. False = lettura non riuscita
     async (how: { silent: boolean; keepOnError?: boolean; join?: 'any' | 'now' }): Promise<boolean> => {
       if (!how.silent) setState((s) => (s.key === key ? { ...s, loading: true, error: null } : s));
       const r = await cache.read(key, () => fetchRef.current(ds), how.join);
@@ -146,7 +150,8 @@ export function useQuery<T>(
         if (s.key !== key) return s;
         // i dati li ha già messi l'iscrizione alla cache: qui si chiude solo l'attesa
         if (r.ok) return s.loading || s.error ? { ...s, loading: false, error: null } : s;
-        if (how.keepOnError && s.data !== undefined) return s.loading ? { ...s, loading: false } : s;
+        if (how.keepOnError && s.data !== undefined && !isDefinitive(r.error))
+          return s.loading ? { ...s, loading: false } : s;
         return {
           ...s,
           error: r.error instanceof Error ? r.error : new Error(String(r.error)),
@@ -170,7 +175,8 @@ export function useQuery<T>(
     const had = cache.peek(key) !== undefined;
     void run({ silent: had, keepOnError: had, join: 'any' });
     if (workspaceId)
-      for (const t of topics) offs.push(ds.subscribe(workspaceId, t, () => void run({ silent: true })));
+      for (const t of topics)
+        offs.push(ds.subscribe(workspaceId, t, () => void run({ silent: true, keepOnError: true })));
     return () => {
       alive.current = false;
       for (const off of offs) off();

@@ -437,12 +437,15 @@ export function RemoveRunsControl({
   runIds,
   label,
   confirmText,
+  quiet = false,
   onDone,
 }: {
   workspaceId: Id | null;
   runIds: Id[];
   label: string;
   confirmText: string;
+  /** Pulsante discreto: la conferma resta. */
+  quiet?: boolean;
   onDone?: () => void;
 }) {
   const ds = useDataSource();
@@ -479,7 +482,12 @@ export function RemoveRunsControl({
       onNo={() => setConfirming(false)}
     />
   ) : (
-    <Button variant="danger" size="sm" className="max-md:h-11" onClick={() => setConfirming(true)}>
+    <Button
+      variant={quiet ? 'ghost' : 'danger'}
+      size="sm"
+      className="max-md:h-11"
+      onClick={() => setConfirming(true)}
+    >
       <Trash size={14} aria-hidden /> {label}
     </Button>
   );

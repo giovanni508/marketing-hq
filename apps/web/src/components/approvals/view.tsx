@@ -3,7 +3,7 @@
 import { Button, cn, EmptyState, Skeleton, Tabs } from '@hq/ui';
 import { CheckSquare, Trash } from '@phosphor-icons/react';
 import { useSearchParams } from 'next/navigation';
-import { type KeyboardEvent, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { Boundary, SkeletonRows } from '@/components/common';
 import { BulkDeleteBar, DeleteAllPanel, useDeleteDrafts } from '@/components/elimina';
 import { useToast } from '@/components/toast';
@@ -13,7 +13,7 @@ import { useApp } from '@/lib/app-context';
 import { clearDecidedSaved } from '@/lib/draft-saved';
 import type { DraftFilter } from '@/lib/elimina';
 import { useRoomFor } from '@/lib/hooks';
-import { pageScroll } from '@/lib/page-scroll';
+import { usePaneAddress } from '@/lib/use-pane-address';
 import { DraftDetail } from './detail';
 import {
   approveOutcomeText,
@@ -92,24 +92,8 @@ export function ApprovalsView() {
     if (clientId && asked.draft.clientId !== clientId) setEveryone(true);
   }, [sel, asked, tab, clientId]);
 
-  // telefono: «indietro» deve tornare all'elenco, al punto in cui lo si era lasciato
-  const pushed = useRef(false);
-  const listTop = useRef(0);
-  function open(id: Id | null, from: 'elenco' | 'altro' = 'altro') {
-    if (id && from === 'elenco' && !wide) {
-      listTop.current = pageScroll(box.current).get();
-      pushed.current = true;
-      window.history.pushState(null, '', address(id));
-    } else if (!id && pushed.current) {
-      pushed.current = false;
-      window.history.back();
-    } else window.history.replaceState(null, '', address(id));
-  }
+  const open = usePaneAddress({ box, wide, opened: sel, address });
   const alone = wide === false && current != null;
-  useLayoutEffect(() => {
-    if (wide !== false) return;
-    pageScroll(box.current).set(alone ? 0 : listTop.current);
-  }, [wide, alone]);
 
   // due colonne: la riga aperta resta sempre visibile nell'elenco
   const rows = useRef<HTMLUListElement>(null);

@@ -14,9 +14,9 @@ function Links({ links }: { links: DriveFileLink[] }) {
             href={l.url}
             target="_blank"
             rel="noreferrer noopener"
-            className="inline-flex min-h-8 max-w-full items-center gap-1.5 break-all font-semibold text-signal underline underline-offset-4"
+            className="inline-flex min-h-8 max-w-full items-center gap-1.5 break-all font-semibold text-text underline decoration-line-strong underline-offset-4 hover:decoration-text"
           >
-            <GoogleDriveLogo size={14} aria-hidden className="shrink-0" />
+            <GoogleDriveLogo size={15} aria-hidden className="shrink-0 text-text-dim" />
             {l.name}
           </a>
         </li>
@@ -64,11 +64,8 @@ export function RunDriveBox({ output, hasClient }: { output: unknown; hasClient:
   const s = runDriveState(output, hasClient);
   if (!s || (s.links.length === 0 && !s.missing)) return null;
   return (
-    <div
-      data-testid="run-drive"
-      className="flex flex-col gap-2 rounded-ctl border border-line bg-surface-2 p-3"
-    >
-      <p className="text-xs font-semibold text-text-dim">Su Drive</p>
+    <div data-testid="run-drive" className="flex flex-col gap-2">
+      <h3 className="text-[15px] font-semibold text-text">Su Drive</h3>
       {s.missing ? (
         <Missing message={s.missing.message} detail={`Rimasti solo in HQ: ${s.missing.titles.join(', ')}.`} />
       ) : null}
