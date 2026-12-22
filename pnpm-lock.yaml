@@ -245,9 +245,6 @@ importers:
       '@fontsource-variable/saira':
         specifier: 5.3.1
         version: 5.3.1
-      '@fontsource/dela-gothic-one':
-        specifier: ^5.3.1
-        version: 5.3.1
       '@hq/connectors':
         specifier: workspace:*
         version: link:../../packages/connectors
@@ -858,9 +855,6 @@ packages:
 
   '@fontsource-variable/saira@5.3.1':
     resolution: {integrity: sha512-bryeUeS7jdNZqt70K0DuigSiZorfhnBtpCdR0gAgBlf1eOYUYwGA3gJVpQHoKRXj/rwv5KWKrlDU+r7YmNcOng==}
-
-  '@fontsource/dela-gothic-one@5.3.1':
-    resolution: {integrity: sha512-jJ64Gbz6Ta946h746y+zgSHZob1IShyQXSMaggWLtWVtFO2A7sffWSgDrPOID/+fhjO/erLjcxNM+4OW1sfeMQ==}
 
   '@googleapis/drive@28.0.0':
     resolution: {integrity: sha512-GoQ153rwqsGl6Xc3mqxARVKgJmSusC+AfZdnyasRdjADsvjK6VvEuHHT9uQ/uQxVvlyxk5d4yQ+r+oT4GMBc4A==}
@@ -4783,8 +4777,6 @@ snapshots:
   '@fontsource-variable/geist@5.3.1': {}
 
   '@fontsource-variable/saira@5.3.1': {}
-
-  '@fontsource/dela-gothic-one@5.3.1': {}
 
   '@googleapis/drive@28.0.0(supports-color@7.2.0)':
     dependencies:
