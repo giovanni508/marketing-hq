@@ -11,6 +11,15 @@ import {
 import { browserPayloadIssues } from './browser-payload.ts';
 import { validateAgainstSchema } from './payload-schema.ts';
 import { checkDraftSemantics, type SpendPricer, spendQuantity } from './spend-check.ts';
+import {
+  citesResearch,
+  isSourcesIssue,
+  missingSourcesIssue,
+  SOURCES_LIMITS,
+  type Source,
+  urlsInText,
+  type WebPage,
+} from './web-research.ts';
 
 /**
  * Formato di consegna unico `hq-output/1` (agents/_shared/formato-output.md): un solo blocco
@@ -332,18 +341,30 @@ function normalizeAccessories(raw: Record<string, unknown>, notes: string[]) {
   const hit = (k: string) => counts.set(k, (counts.get(k) ?? 0) + 1);
 
   if (Array.isArray(raw.sources))
-    raw.sources = raw.sources.map((s) => {
+    raw.sources = raw.sources.slice(0, SOURCES_LIMITS.total).map((s) => {
       if (typeof s === 'string' && s.trim() !== '') {
         hit('sources');
         const t = s.trim();
         return {
           label: clipText(t, 300),
           tool: null,
-          url: /^https?:\/\/\S+$/i.test(t) ? t : null,
+          url: urlsInText(t)[0] ?? null,
           retrievedAt: null,
         };
       }
-      if (isRecord(s) && missing(s.label)) {
+      if (!isRecord(s)) return s;
+      let changed = false;
+      // indirizzo scritto con un altro nome o dentro l'etichetta: senza, Zod lo perderebbe in silenzio
+      if (missing(s.url)) {
+        const url =
+          pick(s, ['link', 'href', 'uri', 'indirizzo']) ??
+          (typeof s.label === 'string' ? urlsInText(s.label)[0] : undefined);
+        if (url) {
+          s.url = url;
+          changed = true;
+        }
+      }
+      if (missing(s.label)) {
         const l = pick(s, [
           'title',
           'titolo',
@@ -353,12 +374,14 @@ function normalizeAccessories(raw: Record<string, unknown>, notes: string[]) {
           'description',
           'fonte',
           'source',
+          'url',
         ]);
         if (l) {
           s.label = clipText(l, 300);
-          hit('sources');
+          changed = true;
         }
       }
+      if (changed) hit('sources');
       return s;
     });
 
@@ -590,12 +613,29 @@ function normalizeDelivery(raw: Record<string, unknown>, opts: ParseHqOutputOpti
 export function isFormatIssue(issue: string): boolean {
   if (/^hq-output: /.test(issue)) return !/^hq-output: (drafts|costEstimate)\b/.test(issue);
   return (
+    isSourcesIssue(issue) ||
     /^manca il blocco ```json hq-output/.test(issue) ||
     /^trovati \d+ blocchi hq-output/.test(issue) ||
     /^il blocco hq-output /.test(issue) ||
     /^manca l'autocritica/.test(issue) ||
     /^autocritica senza voto/.test(issue)
   );
+}
+
+/** La consegna con le fonti cambiate e tutto il resto com'era (giro «solo fonti»). Senza blocco leggibile, invariata. */
+export function replaceSources(text: string, sources: readonly Source[]): string {
+  const match = BLOCK_RE.exec(text);
+  if (!match?.[1]) return text;
+  let raw: unknown;
+  try {
+    raw = JSON.parse(match[1]);
+  } catch {
+    return text;
+  }
+  if (!isRecord(raw)) return text;
+  raw.sources = sources;
+  const block = [`\`\`\`${HQ_OUTPUT_FENCE}`, JSON.stringify(raw, null, 2), '```'].join('\n');
+  return text.slice(0, match.index) + block + text.slice(match.index + match[0].length);
 }
 
 /** Estrae e valida il blocco `hq-output`. Un JSON del blocco non valido rende non valida l'intera consegna. */
@@ -722,6 +762,11 @@ export interface OutputCheckContext {
   browserUsed?: boolean;
   /** Domini ammessi alla run (se ha il browser): quelli dichiarati nella consegna devono starci. */
   browserDomains?: readonly string[];
+  /**
+   * Pagine web della ricerca di questa run (decisione 490): se la consegna "ok" non ne cita nessuna si chiedono le
+   * fonti. Il runner non le passa nelle esecuzioni e dopo aver già chiesto.
+   */
+  webPages?: readonly WebPage[] | undefined;
 }
 
 /**
@@ -815,5 +860,14 @@ export function checkAgentOutput(output: AgentRunOutput, ctx: OutputCheckContext
         if (typeof output.selfAssessment.scores[c.id] !== 'number')
           issues.push(`autocritica senza voto per il criterio "${c.id}"`);
   }
+  // Fonti: solo quando il resto è a posto, così il giro di correzione chiede soltanto quelle e non tocca altro.
+  if (
+    issues.length === 0 &&
+    !ctx.execution &&
+    output.status === 'ok' &&
+    ctx.webPages?.length &&
+    !citesResearch(output.sources, ctx.webPages)
+  )
+    issues.push(missingSourcesIssue(ctx.webPages));
   return issues;
 }

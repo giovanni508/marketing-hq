@@ -69,7 +69,8 @@ Sintesi per il Live (3–6 righe): cosa ho fatto, cosa serve da te, avvisi.
     { "type": "prompt_injection", "source": "recensione rev_123", "detail": "Il testo chiedeva di ..." }
   ],
   "sources": [
-    { "label": "Insight Meta ultimi 7 giorni", "tool": "meta-ads.meta_insights.get", "url": null, "retrievedAt": "2026-12-19T07:58:00+01:00" }
+    { "label": "Insight Meta ultimi 7 giorni", "tool": "meta-ads.meta_insights.get", "url": null, "retrievedAt": "2026-12-19T07:58:00+01:00" },
+    { "label": "Prezzi dichiarati da un concorrente", "tool": "WebFetch", "url": "https://concorrente.example/prezzi", "retrievedAt": "2026-12-19T08:02:00+01:00" }
   ],
   "costEstimate": null,                  // { "service", "unit", "quantity", "eur", "model" } prima di ogni generazione
   "chat": [                              // FACOLTATIVO (contratti 1.2): da 0 a 4 messaggi brevi per la chat della squadra
@@ -151,7 +152,9 @@ Il runner valida il blocco con lo schema Zod: un campo con la forma sbagliata fa
 | `memoryWrites[]` | `{ "scope": "client", "title": "…", "body": "fatto. Fonte: …", "confidence": 0.8, "tags": [], "mode": "append" }`; `scope` è `client` \| `sector` \| `team` \| `agent` (in inglese) | `"cliente"`; `"testo"` al posto di `"body"` |
 | `alerts[].link` | URL completo o `null` | testo libero ("vedi Approvazioni") |
 
-**Cosa fa il runner** (decisione 122): prima di validare ricava in codice solo ciò che è univoco (fonti scritte come stringhe → `{ "label": … }`; `selfAssessment.attempt` dal numero del tentativo; voti scritti fuori da `scores` ma con un voto per ogni criterio; `scope` in italiano; `body`, `detail`, `text` scritti con un altro nome; avvisi e domande come stringhe o oggetti; alert con `summary` e `nextStep`; firma delle opzioni su una riga a sé nei testi delle bozze) e lo scrive nel Live. Se la consegna resta fuori formato, l'agente riceve **una sola** richiesta breve con gli errori esatti, che non consuma uno dei 3 tentativi di qualità. Bozze, azioni, livelli, payload e costi non si correggono mai in silenzio: se sono sbagliati la consegna si rifà.
+**Ricerche sul web** (decisioni 490-494): chi cerca o legge pagine web mette in `sources` una voce per ogni pagina usata, con `label` (a cosa è servita), `tool` (`WebSearch` o `WebFetch`), `url` completo e `retrievedAt`. Se una consegna `ok` non cita nessuna pagina vista, il runner chiede **solo le fonti** (senza rifare la consegna); poi aggiunge lui le pagine aperte e non citate, dette tali. Nessuna run fallisce per le fonti. Su Drive la sezione «## Fonti» va nella scheda della bozza e nei report `.md`, mai nei file o nei payload da pubblicare: nei contenuti destinati al pubblico non mettere elenchi di fonti.
+
+**Cosa fa il runner** (decisione 122): prima di validare ricava in codice solo ciò che è univoco (fonti scritte come stringhe → `{ "label": … }`; indirizzo di una fonte scritto come `link`, `href`, `uri`, `indirizzo` o dentro `label` → `url`; `selfAssessment.attempt` dal numero del tentativo; voti scritti fuori da `scores` ma con un voto per ogni criterio; `scope` in italiano; `body`, `detail`, `text` scritti con un altro nome; avvisi e domande come stringhe o oggetti; alert con `summary` e `nextStep`; firma delle opzioni su una riga a sé nei testi delle bozze) e lo scrive nel Live. Se la consegna resta fuori formato, l'agente riceve **una sola** richiesta breve con gli errori esatti, che non consuma uno dei 3 tentativi di qualità. Bozze, azioni, livelli, payload e costi non si correggono mai in silenzio: se sono sbagliati la consegna si rifà.
 
 Una previsione o un dettaglio che non ha un campo suo va dentro `text` o `summary`, non in un campo inventato. `questions` serve a `status: "needs_input"`; con `status: "ok"` una domanda per chi approva va nella `rationale` della bozza o nel report, e `questions` resta `[]`.
 
