@@ -7,6 +7,7 @@ import {
   type RunLive,
   Runner,
   renderHqOutput,
+  WORKSPACE_IDS,
 } from '@hq/core';
 import { driveOutputWriter } from '@hq/drive';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -318,8 +319,6 @@ describe('Officina: file delle bozze (draft_files)', () => {
   });
 
   it('RLS: legge chi è membro, scrive solo chi opera sulle proprie run in corso, nessuno modifica', async () => {
-    const otherAgency = await w.viewer.draftFiles!.list('00000000-0000-4000-8000-000000000001', draftId);
-    expect(otherAgency).toEqual([]);
     // run finita: nemmeno chi l'ha lanciata aggiunge più nulla
     expect(await insert(U.operatore, draftId)).toContain('row-level security');
     await admin(`update public.runs set status = 'running' where id = $1`, [runId]);
@@ -334,6 +333,58 @@ describe('Officina: file delle bozze (draft_files)', () => {
     // se ne vanno con la bozza
     await admin('delete from public.drafts where id = $1', [draftId]);
     expect(await admin('select 1 from public.draft_files where draft_id = $1', [draftId])).toEqual([]);
+  });
+
+  it('un’altra agenzia: chi non ne è membro non legge file ed eventi e non può attaccare nulla', async () => {
+    // l'agenzia «Giovanni» ha solo Giovanni: Socio, Operatore e Ospite sono membri veri, ma di un'altra
+    const B = WORKSPACE_IDS.giovanni;
+    const [run] = await admin<{ id: string }>(
+      `insert into public.runs (workspace_id, agent_slug, status, launched_by) values ($1, 'clark-kent', 'running', $2)
+       returning id`,
+      [B, U.giovanni],
+    );
+    const [draft] = await admin<{ id: string }>(
+      `insert into public.drafts (workspace_id, run_id, agent_slug, action_id, level, title, payload)
+       values ($1, $2, 'clark-kent', 'landing', 'draft', 'Bozza di B', '{}'::jsonb) returning id`,
+      [B, run!.id],
+    );
+    const attach = (uid: string, workspaceId: string) =>
+      asUser(
+        uid,
+        `insert into public.draft_files (workspace_id, draft_id, name, mime, content, position)
+         values ($1, $2, 'b.html', 'text/html', '<p>di B</p>', 0)`,
+        [workspaceId, draft!.id],
+      ).then(
+        () => '',
+        (e: Error) => e.message,
+      );
+    await admin(
+      `insert into public.run_events (workspace_id, run_id, seq, kind, message) values ($1, $2, 0, 'log', 'di B')`,
+      [B, run!.id],
+    );
+    // né nell'agenzia altrui né dichiarando la propria con la bozza di un'altra
+    for (const uid of [U.socio, U.operatore, U.ospite])
+      for (const ws of [B, WS]) expect(await attach(uid, ws)).toContain('row-level security');
+    // neanche chi è membro di tutte e due sposta la bozza nell'agenzia sbagliata
+    expect(await attach(U.giovanni, WS)).toContain('row-level security');
+    expect(await attach(U.giovanni, B)).toBe('');
+
+    for (const store of [w.manager, w.operatore, w.viewer])
+      expect(await store.draftFiles!.list(B, draft!.id)).toEqual([]);
+    expect(await w.capo.draftFiles!.list(B, draft!.id)).toHaveLength(1);
+    // le RLS sono le stesse che Realtime applica agli inserimenti di run_events
+    for (const [uid, seen] of [
+      [U.socio, 0],
+      [U.ospite, 0],
+      [U.giovanni, 1],
+    ] as const)
+      for (const table of ['draft_files', 'run_events'])
+        expect(
+          await asUser(uid, `select id from public.${table} where workspace_id = $1`, [B]),
+          `${table} per ${uid}`,
+        ).toHaveLength(seen);
+    await admin('delete from public.drafts where id = $1', [draft!.id]);
+    await admin('delete from public.runs where id = $1', [run!.id]);
   });
 
   it('un job fermato da un rifiuto non torna in coda; gli altri errori sì', async () => {
