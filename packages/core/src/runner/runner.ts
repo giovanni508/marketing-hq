@@ -49,9 +49,9 @@ import {
   readGuardLog,
 } from '../guard/files.ts';
 import {
-  GHL_READ_OPERATIONS,
   GHL_READ_TOOL,
   type GhlReadRule,
+  ghlReadOperations,
   renderGhlReadsNote,
 } from '../guard/ghl-reads.ts';
 import {
@@ -99,6 +99,7 @@ import {
 } from './drive-records.ts';
 import { executionFailure, RECOVERED_NOTE, recoverExecutionOutput } from './execution-output.ts';
 import { FINISH_WORK_RULES } from './finish-work.ts';
+import { ghlReadsFor } from './ghl-scope.ts';
 import { LiveFeed, type RunLivePublisher } from './live-feed.ts';
 import { checkAgentOutput, isFormatIssue, parseHqOutput, replaceSources } from './output.ts';
 import { loadPreviousSteps, type PreviousStepRef, renderPreviousSteps } from './previous-steps.ts';
@@ -564,9 +565,16 @@ export class Runner {
         : null;
     if (!metaScope && metaTools.length > 0)
       tools.allowed = tools.allowed.filter((t) => !metaTools.includes(t));
+    // la configurazione dell'account la leggono tutti; i dati di persone solo se il lavoro li dichiara (decisione 548)
+    const ghlScope = ghlReadsFor(manifest, automation, req.actionId ?? null);
     const ghlReads: GhlReadRule | null =
       tools.guardedReadNames.length > 0
-        ? { tools: tools.guardedReadNames, operationIds: [...GHL_READ_OPERATIONS], locationIds: ghlLocations }
+        ? {
+            tools: tools.guardedReadNames,
+            operationIds: ghlReadOperations(ghlScope.groups),
+            locationIds: ghlLocations,
+            names: ghlScope.names,
+          }
         : null;
 
     // Browser (decisioni 256-262): domini dell'automazione e del cliente nelle bozze, piano approvato nell'esecuzione.
