@@ -226,6 +226,18 @@ export interface SessionIdentity {
 }
 
 /**
+ * Il computer rifiuta la run di un agente che lavora su Meta se il cliente non ha un ad account agganciato
+ * (`meta_account_missing`): si dice al lancio, invece di mettere in coda un lavoro che verrà saltato (decisione 536).
+ */
+function metaAccountBlockers(entry: AgentCatalogEntry, accounts: readonly ClientAccount[] | null): string[] {
+  if (!accounts || !entry.connectors.required.includes('meta-ads')) return [];
+  if (accounts.some((a) => a.service === 'meta-ads' && a.kind === 'ad_account')) return [];
+  return [
+    `${entry.name} lavora su Meta ma il cliente non ha un ad account agganciato: aggancialo dalla scheda del cliente e rilancia.`,
+  ];
+}
+
+/**
  * Il lato server di `BackendDataSource`: lo stesso insieme di metodi di `DataSource`, ma sulle
  * letture e sulle scritture vere del DataStore. Ogni istanza lavora **come una persona** (`asUser`): le RLS e i
  * trigger di guardia del database valgono davvero. La service role resta nel runtime (worker, esecuzioni).
@@ -1219,7 +1231,10 @@ export class BackendService {
     const toggleOn = input.clientId
       ? (toggles.find((t) => t.agentSlug === entry.slug)?.enabled ?? false)
       : null;
-    const blockers = this.launchBlockers(c, entry, input.clientId, toggleOn, needs);
+    const blockers = [
+      ...this.launchBlockers(c, entry, input.clientId, toggleOn, needs),
+      ...metaAccountBlockers(entry, accounts),
+    ];
     if (blockers.length) throw new DataError('blocked', blockers[0] as string);
     const opt = optionsFor(entry.slug);
     const saved = await this.agentOptions(ws, entry.slug, input.clientId);
@@ -1714,13 +1729,10 @@ export class BackendService {
       const toggleOn = d.clientId
         ? (toggles.find((t) => t.agentSlug === entry.slug)?.enabled ?? false)
         : null;
-      const blockers = this.launchBlockers(
-        c,
-        entry,
-        d.clientId,
-        toggleOn,
-        this.needs(entry, lights, services),
-      );
+      const blockers = [
+        ...this.launchBlockers(c, entry, d.clientId, toggleOn, this.needs(entry, lights, services)),
+        ...metaAccountBlockers(entry, accounts),
+      ];
       if (blockers.length) {
         out.push({ ...base, reason: blockers[0] as string });
         continue;

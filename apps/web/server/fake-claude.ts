@@ -12,6 +12,7 @@ import {
   sampleReviews,
 } from '@hq/core';
 import { estimateCost } from '@hq/costs';
+import { consegnaFinta } from './fake-consegne.ts';
 import { fakePlanDraft } from './fake-plan.ts';
 
 /**
@@ -111,6 +112,7 @@ interface RunInfo {
   options: Record<string, unknown>;
   instructions: string | null;
   clientName: string | null;
+  prompt: string;
 }
 
 /**
@@ -163,6 +165,7 @@ export function createFakeResponder(deps: {
       options: opts,
       instructions: instr,
       clientName: client?.name ?? null,
+      prompt: req.prompt,
     };
     const output = deliver(manifest, info, deps.now?.() ?? new Date());
     return { text: renderHqOutput(output), costUsd: 0.03 };
@@ -449,6 +452,10 @@ function deliverBody(manifest: AgentManifest, info: RunInfo, now: Date): AgentRu
       };
     }
   }
+
+  // Produzione (landing, email, social, montaggio, pausa annunci): consegne con bozze vere in `fake-consegne.ts`
+  const produzione = consegnaFinta(manifest, base, info, now);
+  if (produzione) return produzione;
 
   // Tutti gli altri agenti: un report breve, nessuna bozza.
   const folder = manifest.output.folder;

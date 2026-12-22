@@ -98,6 +98,20 @@ describe('opzioni per cliente', () => {
   }, 30_000);
 });
 
+describe('cliente senza ad account', () => {
+  it('un agente che lavora su Meta non si lancia: il motivo si legge subito e in coda non va niente', async () => {
+    const r = await call<{ client: { id: string } }>(capo, 'createClient', WS, { name: 'Senza Meta Demo' });
+    await call(capo, 'setClientAgent', WS, r.client.id, 'tony-stark', true);
+    const error = (await call(capo, 'launchAgent', WS, {
+      agentSlug: 'tony-stark',
+      clientId: r.client.id,
+    }).catch((e) => e)) as DataError;
+    expect(error.code).toBe('blocked');
+    expect(error.message).toContain('ad account');
+    expect(await jobPayload('client_id = $1', [r.client.id])).toBeUndefined();
+  }, 30_000);
+});
+
 describe('piano editoriale dall’app', () => {
   it('il mese scelto a mano arriva al lavoro', async () => {
     await call(capo, 'setClientAgent', WS, PILOT_CLIENT_ID, 'wanda-maximoff', true);
