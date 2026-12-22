@@ -503,6 +503,37 @@ describe('cartella', () => {
     rmSync(fuori);
   });
 
+  it('dentro la cartella: percorsi scritti in altro modo non toccano i dati della persona né i file di adesso', () => {
+    const modello = temp();
+    const cartella = temp();
+    put(modello, 'CLAUDE.md', 'x');
+    put(modello, 'avvia-squadra.mjs', 'x');
+    put(modello, '.claude/agents/kai.md', 'agente');
+    put(modello, '.claude/vecchio/nota.md', 'x');
+    prepareClaudeCodeFolder(modello, cartella);
+    put(cartella, 'clienti/mio/scheda.md', 'x');
+    // nella light una cartella ha preso il posto di un file: non deve rompere ogni apertura
+    rmSync(join(cartella, '.claude/vecchio/nota.md'));
+    mkdirSync(join(cartella, '.claude/vecchio/nota.md'));
+    rmSync(join(modello, '.claude/vecchio'), { recursive: true });
+    const elenco = JSON.parse(readFileSync(join(cartella, '.claude/hq-lab.json'), 'utf8'));
+    const x = elenco.files['CLAUDE.md'];
+    elenco.files = {
+      ...elenco.files,
+      './clienti/mio/scheda.md': x,
+      'Clienti/mio/scheda.md': x,
+      './/clienti/mio/scheda.md': x,
+      // su Windows e macOS è lo stesso file di quello appena copiato
+      '.claude/agents/KAI.md': elenco.files['.claude/agents/kai.md'],
+      './CLAUDE.md': x,
+    };
+    writeFileSync(join(cartella, '.claude/hq-lab.json'), JSON.stringify(elenco));
+    expect(() => prepareClaudeCodeFolder(modello, cartella)).not.toThrow();
+    expect(existsSync(join(cartella, 'clienti/mio/scheda.md'))).toBe(true);
+    expect(existsSync(join(cartella, '.claude/agents/kai.md'))).toBe(true);
+    expect(existsSync(join(cartella, 'CLAUDE.md'))).toBe(true);
+  });
+
   it('senza il modello l’errore è chiaro', () => {
     expect(() => prepareClaudeCodeFolder(temp(), temp())).toThrow(/versione light non c’è/);
   });

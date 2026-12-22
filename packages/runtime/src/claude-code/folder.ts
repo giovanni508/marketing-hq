@@ -55,6 +55,14 @@ const isLink = (p: string): boolean => {
   }
 };
 
+const isFile = (p: string): boolean => {
+  try {
+    return lstatSync(p).isFile();
+  } catch {
+    return false;
+  }
+};
+
 /** Cosa ha copiato HQ Lab (percorso → impronta): un file tolto dalla light si toglie anche qui, ma solo se è ancora quello. */
 const COPIED = '.claude/hq-lab.json';
 const fingerprint = (file: string): string =>
@@ -63,11 +71,17 @@ const fingerprint = (file: string): string =>
 /** Un agente o un hook che la light non ha più resterebbe attivo per sempre nella cartella. */
 function removeOld(target: string, copied: Record<string, string>): void {
   const before = readJson<{ files?: Record<string, unknown> }>(join(target, COPIED))?.files ?? {};
+  // Windows e macOS non distinguono maiuscole e minuscole: `Clienti/x` è `clienti/x`
+  const current = new Set(Object.keys(copied).map((p) => p.toLowerCase()));
   for (const [rel, print] of Object.entries(before)) {
-    // solo percorsi come li scrive questo file: un elenco manomesso non porta fuori dalla cartella
-    if (rel in copied || isLocalData(rel) || rel.split('/').includes('..') || /^\/|[\\:]/.test(rel)) continue;
+    // solo percorsi come li scrive questo file (niente `.`, `..`, pezzi vuoti, barre di Windows): un elenco manomesso
+    // non porta fuori dalla cartella né, scritti in altro modo, sui dati della persona
+    if (/[\\:]/.test(rel) || rel.split('/').some((p) => p === '' || p === '.' || p === '..')) continue;
+    const low = rel.toLowerCase();
+    if (current.has(low) || isLocalData(rel) || isLocalData(low)) continue;
     const file = join(target, rel);
-    if (!existsSync(file) || isLink(file) || fingerprint(file) !== print) continue;
+    // solo file: una cartella al posto di quello copiato resta dov'è
+    if (!isFile(file) || fingerprint(file) !== print) continue;
     rmSync(file, { force: true });
   }
 }
