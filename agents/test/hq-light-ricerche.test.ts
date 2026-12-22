@@ -135,6 +135,11 @@ describe('registro delle ricerche', () => {
       'ftp://a.example/file',
       'non è un indirizzo',
       `https://a.example/${'x'.repeat(2100)}`,
+      'https://a.example/p?accessToken=t&user[email]=a&keyword=palestra&gl=it',
+      `https://a.example/reset/eyJ${'x'.repeat(20)}/fine?x=1`,
+      'https://a.example/disiscrivi/mario%40rossi.example',
+      'https://a.example/p;jsessionid=ABC?next=https%3A%2F%2Fb.example%2F%3Ftoken%3Dabc',
+      'https://social.example/@palestra.demo',
     ])
       expect(ricerche.indirizzo(url), url).toBe(publicUrl(url));
   });
@@ -148,6 +153,18 @@ describe('registro delle ricerche', () => {
       expect([r.status, r.stdout, r.stderr], input).toEqual([0, '', '']);
     }
     expect(registro()).toBe('');
+  });
+
+  it('un errore HTTP non è una pagina letta; un indirizzo lunghissimo e i link con escape sì', () => {
+    const risposta = 'The server returned HTTP 404 Not Found.';
+    expect(ricerche.pagine(apre('https://a.example/1', 'teo', { result: risposta }))).toEqual([]);
+    expect(ricerche.pagine(apre(`https://a.example/p?q=${'x'.repeat(2100)}`))).toEqual([
+      'https://a.example/p',
+    ]);
+    const testo = 'Links: [{"title":"t","url":"https:\\/\\/a.example\\/p?x=1\\u0026y=2"}]';
+    expect(ricerche.pagine({ tool_name: 'WebSearch', tool_response: { results: [testo] } })).toEqual([
+      'https://a.example/p?x=1&y=2',
+    ]);
   });
 
   it('un indirizzo non può aggiungere righe finte', () => {
@@ -203,6 +220,10 @@ describe('guardia: una bozza nata dal web cita le sue pagine', () => {
       '### Pagine web\n- **https://altra.example**',
       'Pagine aperte, non usate.',
       'Pagine web aperte ma non usate: https://vicina.example/prezzi',
+      'Pagine aperte: non usate.',
+      '**Pagine aperte** e non usate',
+      '- prezzi, da www.vicina.example/prezzi',
+      '- prezzi (vicina.example, letta il 22/12)',
     ])
       expect(rifiuto(bozza(fonti)), fonti).toBeNull();
     // un link che non è una pagina letta non basta (il file su Drive, il sito citato in un'altra sezione)
@@ -276,6 +297,30 @@ describe('guardia: una bozza nata dal web cita le sue pagine', () => {
     // un ambiente senza `ricerche` (com'era prima della decisione 499)
     const vecchio = { cartella: () => cartella, bozze: () => [], file: () => null };
     expect(guardia.decidi(bozza(''), undefined, vecchio)).toBeNull();
+  });
+});
+
+describe('la guardia non dipende dal registro delle ricerche', () => {
+  it('con ricerche.mjs assente o rotto decide lo stesso, senza bloccare le scritture', () => {
+    lancia('ricerche.mjs', apre('https://vicina.example/prezzi'));
+    for (const rotto of [null, 'non è javascript {', 'export const registroDiOggi = () => { throw 1 };']) {
+      const dir = mkdtempSync(join(tmpdir(), 'hq-guardia-'));
+      temporanee.push(dir);
+      writeFileSync(join(dir, 'guardia.mjs'), testo('.claude/hooks/guardia.mjs'));
+      if (rotto !== null) writeFileSync(join(dir, 'ricerche.mjs'), rotto);
+      const decide = (evento: object) =>
+        spawnSync(process.execPath, [join(dir, 'guardia.mjs')], {
+          input: JSON.stringify({ hook_event_name: 'PreToolUse', ...evento }),
+          encoding: 'utf8',
+          env: { ...process.env, CLAUDE_PROJECT_DIR: cartella },
+        });
+      const buona = decide(bozza('- scheda'));
+      expect([buona.status, buona.stdout], String(rotto)).toEqual([0, '']);
+      // le altre regole restano
+      const approvata = bozza('');
+      approvata.tool_input.content = approvata.tool_input.content.replace('da-approvare', 'approvata');
+      expect(decide(approvata).stdout, String(rotto)).toContain('solo la Regia scrive');
+    }
   });
 });
 
