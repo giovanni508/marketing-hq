@@ -108,6 +108,27 @@ describe('Officina nella simulazione', () => {
     expect(decided.finished.map((f) => f.runId)).toEqual([runId]);
   }, 60_000);
 
+  it('le righe scritte prima (input e risultati grezzi) si leggono già ripulite', async () => {
+    const [run] = await call<RunView[]>('listRuns', WS);
+    const runId = run?.run.id as string;
+    const before = await call<RunEvent[]>('listRunEvents', WS, runId);
+    const old = [
+      { kind: 'tool_use', message: 'mcp__ghl__list_contacts', data: { query: 'mario@cliente.example' } },
+      { kind: 'tool_result', message: 'Mario Rossi, 333 1234567', data: { toolUseId: 't9' } },
+      { kind: 'tool_result', message: 'errore: C:\\Users\\mario\\segreto.txt non trovato', data: null },
+    ] as const;
+    let seq = before.at(-1)?.seq ?? 0;
+    for (const e of old) await rt.service.runs.appendEvent({ workspaceId: WS, runId, seq: ++seq, ...e });
+    const read = await call<RunEvent[]>('listRunEvents', WS, runId);
+    expect(read).toHaveLength(before.length + old.length);
+    expect(JSON.stringify(read)).not.toMatch(/mario|333 1234567|segreto/i);
+    expect(read.slice(-3).map((e) => [e.message, e.data])).toEqual([
+      ['mcp__ghl__list_contacts', null],
+      ['risposta', { toolUseId: 't9' }],
+      ['errore', {}],
+    ]);
+  });
+
   it('listPlanRuns: i piani in corso o appena finiti, con cliente, tempi e tentativi', async () => {
     expect(await call('listPlanRuns', WS)).toEqual([]);
     await call('setClientAgent', WS, PILOT_CLIENT_ID, 'bruce-wayne', true);

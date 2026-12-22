@@ -1932,7 +1932,8 @@ export class BackendService {
       where: [f.eq('workspace_id', ws), f.eq('run_id', runId)],
       order: [{ column: 'seq' }],
     });
-    return parseRows(RunEvent, rows);
+    // le righe scritte prima della decisione 500 hanno ancora input e risultati grezzi: non escono dal server
+    return parseRows(RunEvent, rows).map(slimRunEvent);
   }
 
   /** Officina (decisione 506): gli ultimi eventi di più run, senza input né risultati grezzi degli strumenti. */
