@@ -137,7 +137,7 @@ function appLink(ctx: RenderContext, label: string, path: string): AppLink {
 }
 
 const liveLink = (ctx: RenderContext, runId: Id | null): AppLink =>
-  appLink(ctx, 'Apri in Live', runId ? `/live?run=${encodeURIComponent(runId)}` : '/live');
+  appLink(ctx, 'Apri in Live', runId ? `/live/${encodeURIComponent(runId)}` : '/live');
 
 const clock = (d: Date): string =>
   new Intl.DateTimeFormat('it-IT', { timeZone: 'Europe/Rome', hour: '2-digit', minute: '2-digit' }).format(d);

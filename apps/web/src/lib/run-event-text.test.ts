@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { humanizeAgentText, humanizeLog, humanizePhase, humanizeTool } from './run-event-text';
+import { humanizeAgentText, humanizeLog, humanizePhase, humanizeTool, runProgress } from './run-event-text';
 
 describe('testo degli eventi del Live', () => {
   it('traduce il giudizio di autocritica in voti leggibili e tiene il JSON nei dettagli', () => {
@@ -40,5 +40,29 @@ describe('testo degli eventi del Live', () => {
     });
     expect(inj?.tone).toBe('warn');
     expect(inj?.note).toContain('Istruzioni');
+  });
+  it('legge i voti nel formato vero del revisore ({score, evidence})', () => {
+    const raw = '{"scores":{"fondatezza":{"score":4.9,"evidence":"fonti citate"}},"summary":"Solida."}';
+    expect(humanizeAgentText(raw)?.text).toBe('Voti di qualità: fondatezza 4,9. Solida.');
+  });
+  it('un giudizio tagliato non finisce in vista come JSON', () => {
+    const cut = '{"scores": {"fondatezza": {"score": 4.9, "evidence": "Ogni settore ha estr';
+    expect(humanizeAgentText(cut)?.text).toBe('Il revisore ha dato i suoi voti.');
+  });
+  it('il risultato grezzo di uno strumento non si mostra, neanche nei dettagli', () => {
+    const raw = humanizeTool('tool_result', 'Mario Rossi, telefono 333 0000000');
+    expect(raw).toEqual({ text: 'Lo strumento ha risposto.' });
+    expect(humanizeTool('tool_result', 'errore: C:/Users/x/file')).toEqual({
+      text: 'Lo strumento ha risposto con un errore.',
+      tone: 'warn',
+    });
+  });
+  it('l’avanzamento viene dalla fase, non dal numero di eventi', () => {
+    const log = { kind: 'log' as const, message: 'riga', data: null };
+    expect(runProgress(Array(20).fill(log), 'running')).toBe(0.05);
+    const review = { kind: 'phase' as const, message: 'Autocritica', data: { phase: 'critique' } };
+    expect(runProgress([review], 'running')).toBe(0.65);
+    expect(runProgress([], 'queued')).toBe(0);
+    expect(runProgress([], 'succeeded')).toBe(1);
   });
 });

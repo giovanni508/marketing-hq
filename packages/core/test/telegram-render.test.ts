@@ -197,7 +197,7 @@ describe('messaggio di stato in diretta', () => {
         {
           kind: 'url',
           text: 'Apri in Live',
-          url: 'https://hq.example.test/live?run=aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+          url: 'https://hq.example.test/live/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
         },
       ],
     ]);

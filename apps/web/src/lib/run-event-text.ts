@@ -2,6 +2,7 @@
  * Testo degli eventi di una run per chi guarda il Live: frasi semplici al posto di JSON grezzo e di termini tecnici.
  * Il dettaglio tecnico (se c'è) va in un "Dettagli" chiuso; l'evento originale non cambia.
  */
+import { type RunEvent, type RunStatus, runStationStatus } from '@hq/core/browser';
 
 export interface HumanEvent {
   /** Frase per la persona. */
@@ -106,22 +107,47 @@ function parseJsonObject(text: string): Record<string, unknown> | null {
   }
 }
 
+/** Il voto di un criterio: un numero, oppure `{score, evidence}` come scrive il revisore vero. */
+const scoreOf = (v: unknown): number | null => {
+  const n = v && typeof v === 'object' ? (v as { score?: unknown }).score : v;
+  return typeof n === 'number' ? n : null;
+};
+
 /** "Voti di qualità: piano logico 4,7 · agenti giusti 4,7" (+ la sintesi dell'autocritica). */
 export function humanizeScores(obj: Record<string, unknown>): HumanEvent | null {
   const scores = obj.scores;
   if (!scores || typeof scores !== 'object') return null;
-  const parts = Object.entries(scores as Record<string, unknown>)
-    .filter((e): e is [string, number] => typeof e[1] === 'number')
-    .map(([id, v]) => `${criterion(id)} ${num1(v)}`);
+  const parts = Object.entries(scores as Record<string, unknown>).flatMap(([id, v]) => {
+    const n = scoreOf(v);
+    return n === null ? [] : [`${criterion(id)} ${num1(n)}`];
+  });
   if (parts.length === 0) return null;
   const summary = typeof obj.summary === 'string' && obj.summary.trim() ? ` ${obj.summary.trim()}` : '';
   return { text: `Voti di qualità: ${parts.join(' · ')}.${summary}`, details: JSON.stringify(obj, null, 2) };
 }
 
-/** Messaggio dell'agente: se è il giudizio di autocritica in JSON lo traduce, altrimenti resta com'è. */
+/**
+ * Messaggio dell'agente: se è il giudizio di autocritica in JSON lo traduce, altrimenti resta com'è. Un giudizio
+ * tagliato a 4000 caratteri non si legge più: non si mostra il JSON, e i voti veri sono nell'evento `score`.
+ */
 export function humanizeAgentText(text: string): HumanEvent | null {
   const obj = parseJsonObject(text);
-  return obj ? humanizeScores(obj) : null;
+  if (obj) return humanizeScores(obj);
+  if (/^\s*(```\s*json\s*)?\{\s*"scores"\s*:/.test(text))
+    return { text: 'Il revisore ha dato i suoi voti.', details: text };
+  return null;
+}
+
+/**
+ * Avanzamento di una run da ciò che è successo davvero (fase e revisione), non da quanti eventi sono arrivati
+ * (decisione 509): 0 in coda, 1 a run chiusa.
+ */
+export function runProgress(
+  events: ReadonlyArray<Pick<RunEvent, 'kind' | 'message' | 'data'>>,
+  status: RunStatus,
+): number {
+  if (status === 'queued') return 0;
+  return status === 'running' ? runStationStatus(events).progress : 1;
 }
 
 const WARNING_SUBJECT = (source: string | null | undefined): string => {
@@ -188,7 +214,7 @@ export function humanizeLog(message: string, data?: unknown): HumanEvent | null 
   return null;
 }
 
-/** Strumento e risultato: il nome dello strumento in chiaro, il contenuto grezzo (spesso JSON) solo nei dettagli. */
+/** Strumento e risultato: il nome dello strumento in chiaro; mai il suo input né ciò che ha risposto. */
 export function humanizeTool(
   kind: 'tool_use' | 'tool_result',
   message: string,
@@ -203,10 +229,10 @@ export function humanizeTool(
     void data;
     return { text: `Uso lo strumento ${message}` };
   }
+  // il risultato grezzo (pagine, contatti, percorsi) non si mostra, nemmeno nei dettagli: lo vedrebbero i Viewer
   const t = message.trim();
-  if (t.startsWith('errore')) return { text: 'Lo strumento ha risposto con un errore.', details: message };
-  if (t.startsWith('{') || t.startsWith('[')) return { text: 'Lo strumento ha risposto.', details: message };
-  return null;
+  if (t.startsWith('errore')) return { text: 'Lo strumento ha risposto con un errore.', tone: 'warn' };
+  return { text: 'Lo strumento ha risposto.' };
 }
 
 /** Fase di lavoro: il nome del modello tra parentesi ("(sonnet)") è un dettaglio tecnico, non serve a chi guarda. */
