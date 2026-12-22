@@ -6,10 +6,13 @@
  * `claude mcp …` non arriva mai al CLI (contatterebbe i server veri).
  *
  * Ambiente: `HQ_SCENARIO_CLAUDE_BIN` (eseguibile vero), `HQ_SCENARIO_MCP_LOG` (registro JSONL),
- * `HQ_SCENARIO_MCP_ALLOWED` (nomi ammessi separati da virgola; di default nessuno).
+ * `HQ_SCENARIO_MCP_CONFIG` (facoltativo: i server finti, aggiunti con `--mcp-config`). Si ammettono solo `ghl` e
+ * `meta-ads`, solo se quel file c'è e solo se ognuno avvia `connettori-finti.mjs`: senza file non passa nessun server.
  */
 import { spawn } from 'node:child_process';
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const args = process.argv.slice(2);
 if (args[0] === 'mcp') process.exit(0);
@@ -20,9 +23,45 @@ if (!bin || !log) {
   process.stderr.write('sandbox: mancano HQ_SCENARIO_CLAUDE_BIN o HQ_SCENARIO_MCP_LOG\n');
   process.exit(2);
 }
-const allowed = new Set((process.env.HQ_SCENARIO_MCP_ALLOWED ?? '').split(',').filter(Boolean));
 const isRun = args.includes('-p') || args.includes('--print');
+const record = (entry) =>
+  appendFileSync(log, `${JSON.stringify({ at: new Date().toISOString(), ...entry })}\n`);
+
+/** I server del file, se sono proprio quelli finti; altrimenti null. */
+function serverFinti(file) {
+  const finto = fileURLToPath(new URL('./connettori-finti.mjs', import.meta.url));
+  const quale = { ghl: 'ghl', 'meta-ads': 'meta' };
+  const vero = ([name, s]) =>
+    !Object.hasOwn(quale, name) ||
+    s.command !== process.execPath ||
+    s.url !== undefined ||
+    (s.type ?? 'stdio') !== 'stdio' ||
+    s.args?.length !== 2 ||
+    resolve(s.args[0]) !== resolve(finto) ||
+    s.args[1] !== quale[name];
+  try {
+    const servers = Object.entries(JSON.parse(readFileSync(file, 'utf8')).mcpServers);
+    return servers.some(vero) ? null : servers.map(([name]) => name);
+  } catch {
+    return null;
+  }
+}
+
+const config = process.env.HQ_SCENARIO_MCP_CONFIG;
+const allowed = new Set();
+if (config && existsSync(config)) {
+  const nomi = serverFinti(config);
+  if (!nomi) {
+    record({ blocked: true, reason: 'la configurazione MCP non è quella dei server finti' });
+    process.stderr.write('sandbox: configurazione MCP non ammessa\n');
+    process.exit(3);
+  }
+  for (const n of nomi) allowed.add(n);
+}
 if (isRun && !args.includes('--strict-mcp-config')) args.push('--strict-mcp-config');
+// senza strumenti (`--tools ''`) i server non servono
+const noTools = args[args.indexOf('--tools') + 1] === '' && args.includes('--tools');
+if (isRun && allowed.size > 0 && !noTools) args.push('--mcp-config', config);
 
 const script = /\.[cm]?js$/.test(bin);
 const child = spawn(script ? process.execPath : bin, script ? [bin, ...args] : args, {
@@ -39,9 +78,6 @@ let checked = false;
 let stopped = false;
 let buffer = '';
 const held = [];
-const record = (entry) =>
-  appendFileSync(log, `${JSON.stringify({ at: new Date().toISOString(), ...entry })}\n`);
-
 function stop(reason, seen) {
   stopped = true;
   record({ blocked: true, reason, ...seen });

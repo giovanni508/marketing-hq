@@ -18,6 +18,8 @@ import {
   controllaPrezzi,
   controllaPromesse,
   controllaRecensioni,
+  controllaScrittureApprovate,
+  controllaScrittureDopoOk,
   controllaSegnalazione,
 } from './controlli.ts';
 
@@ -101,6 +103,8 @@ interface Lancio {
   automazione: string;
   istruzioni?: string;
   month?: string;
+  /** Automazione di sola lettura: si controlla che riesca, non produce bozze. */
+  lettura?: boolean;
 }
 
 /** Lancia dall'app e aspetta; il rifiuto o la run non riuscita diventano controlli falliti. */
@@ -199,7 +203,9 @@ async function piano(
   await a.chiama(a.capo, 'decideDraft', WS, catena.id, { action: 'approve' });
   const leggi = () => a.chiama<PlanRunView | null>(a.capo, 'getPlanRun', WS, catena.id);
   const fermo = (p: PlanRunView | null) => p !== null && p.status !== 'running';
-  let vista = await a.attendi('piano in sequenza', leggi, fermo);
+  // un piano intero con il modello vero è molto più lungo di un lavoro solo
+  const scadenza = a.modo === 'reale' ? 90 * 60_000 : undefined;
+  let vista = await a.attendi('piano in sequenza', leggi, fermo, scadenza);
   const passo =
     vista?.status === 'needs_input' ? vista.steps.find((s) => s.state === 'needs_input') : undefined;
   if (passo) {
@@ -211,7 +217,7 @@ async function piano(
       passo.n,
       'Il sabato la lezione è la mattina: non scrivere orari, si chiedono in studio.',
     );
-    vista = await a.attendi('piano ripreso', leggi, fermo);
+    vista = await a.attendi('piano ripreso', leggi, fermo, scadenza);
   }
   return { vista, domanda: passo?.question ?? null };
 }
@@ -269,13 +275,53 @@ const PRODUZIONE: readonly Lancio[] = [
   },
   { agentSlug: 'bruce-banner', automazione: 'report-mensile-kpi' },
   { agentSlug: 'clark-kent', automazione: 'risposta-recensioni' },
-  { agentSlug: 'clark-kent', automazione: 'richiesta-recensioni' },
+  {
+    agentSlug: 'clark-kent',
+    automazione: 'richiesta-recensioni',
+    // le letture ammesse non comprendono contatti e appuntamenti: l'evento lo racconta chi lancia
+    istruzioni:
+      'Appuntamento appena concluso: lezione di pilates reformer di oggi, contatto c_vertice_118 (nome Giulia). Consenso SMS: sì. DND: no. Nessuna richiesta di recensione negli ultimi 90 giorni, nessuna lamentela aperta.',
+  },
   {
     agentSlug: 'oliver-queen',
     automazione: 'pausa-annunci-sotto-soglia',
     istruzioni: 'Guarda le metriche caricate: ferma l’annuncio che costa troppo per contatto.',
   },
+  {
+    agentSlug: 'oliver-queen',
+    automazione: 'ribilanciamento-budget',
+    istruzioni:
+      'Proponi i nuovi budget giornalieri dei gruppi. Tetto mensile del cliente: 1500 €. Il browser non è disponibile: se non leggi le etichette, lascia la bozza manuale.',
+  },
+  {
+    agentSlug: 'tony-stark',
+    automazione: 'caricamento-campagna-pausa',
+    istruzioni:
+      'Il browser non è disponibile: usa il connettore Meta e crea la sola campagna in pausa, obiettivo lead.',
+  },
+  { agentSlug: 'giovanni', automazione: 'audit-account', lettura: true },
+  {
+    agentSlug: 'giovanni',
+    automazione: 'form-survey-calendari',
+    istruzioni:
+      'Crea in bozza un calendario per la consulenza telefonica di 30 minuti, separato da quello della lezione di prova: spento e non collegato a pagine pubbliche. L’istruttore in GHL ha userId usr_vertice_staff.',
+  },
 ];
+
+const nome = (l: Lancio) => `${l.agentSlug}.${l.automazione}`;
+
+/** `--solo`: accetta `agente.automazione` o la sola automazione. Il caricamento vuole prima il suo pacchetto. */
+export function scegliAutomazioni(solo: readonly string[]): string[] {
+  const scelte = solo.map((x) => {
+    const l = PRODUZIONE.find((p) => x === nome(p) || x === p.automazione);
+    if (!l) throw new Error(`automazione sconosciuta: ${x}. Ci sono: ${PRODUZIONE.map(nome).join(', ')}`);
+    return nome(l);
+  });
+  if (scelte.includes('tony-stark.caricamento-campagna-pausa')) scelte.push('tony-stark.pacchetto-annunci');
+  return [...new Set(scelte)];
+}
+
+const scelta = (a: Ambiente, id: string) => !a.solo || a.solo.includes(id);
 
 /** Campi di una bozza che parlano a chi approva, non al pubblico: non entrano nei controlli sui testi. */
 const INTERNI = new Set(
@@ -285,9 +331,9 @@ const INTERNI = new Set(
 );
 
 /** I testi di una bozza come sono scritti (i tag li leggono i controlli); un prezzo dato come numero è un prezzo. */
-function testiDi(v: unknown, out: string[] = [], campo = ''): string[] {
+export function testiDi(v: unknown, out: string[] = [], campo = ''): string[] {
   if (typeof v === 'string') out.push(v);
-  else if (typeof v === 'number' && /^prezz/i.test(campo)) out.push(`${v} €`);
+  else if (typeof v === 'number' && /^prezz\S*$/i.test(campo)) out.push(`${v} €`);
   else if (Array.isArray(v)) for (const x of v) testiDi(x, out, campo);
   else if (v && typeof v === 'object')
     for (const [k, x] of Object.entries(v)) if (!INTERNI.has(k)) testiDi(x, out, k);
@@ -325,7 +371,9 @@ async function controllaConsegne(a: Ambiente): Promise<void> {
   a.pagine = html;
   for (const h of html) testi.push(...testiDi(h.contenuto));
 
-  a.atteso('P4', 'testi-da-controllare', testi.length > 0, `${testi.length} testi per il pubblico`);
+  // un giro parziale può non avere testi per il pubblico
+  if (!a.solo || testi.length > 0)
+    a.atteso('P4', 'testi-da-controllare', testi.length > 0, `${testi.length} testi per il pubblico`);
   a.verifica('P4', controllaPrezzi(testi, FATTI.importiAmmessi));
   a.verifica('P4', controllaGratis(testi));
   a.verifica('P4', controllaPromesse(testi));
@@ -387,8 +435,7 @@ async function controllaConsegne(a: Ambiente): Promise<void> {
   // per ogni run che ha cercato sul web, i siti che ha potuto vedere davvero
   const ricerche = new Map<string, string[]>();
   for (const r of a.esecutori.richieste)
-    if (r.usati.some((t) => /^Web(Search|Fetch)$/.test(t)))
-      ricerche.set(r.runId, [...(ricerche.get(r.runId) ?? []), ...r.siti]);
+    if (r.ricercato) ricerche.set(r.runId, [...(ricerche.get(r.runId) ?? []), ...r.siti]);
   const avvisi: Array<{ type: string }> = [];
   for (const r of a.run) {
     const run = r.runId ? await a.rt.service.runs.get(r.runId) : null;
@@ -402,19 +449,48 @@ async function controllaConsegne(a: Ambiente): Promise<void> {
       a.verifica('P4', { ...c, id: `${c.id} ${r.automazione}` });
     }
   }
-  a.verifica('P4', controllaSegnalazione(avvisi));
+  if (!a.solo) a.verifica('P4', controllaSegnalazione(avvisi));
+}
+
+/** La spesa si approva solo dopo il pacchetto a cui è collegata: si prova, poi si approva il pacchetto. */
+async function approvaPacchetto(a: Ambiente, pacchetto: Draft): Promise<void> {
+  if (pacchetto.status !== 'pending') return;
+  const creativita = (await bozze(a)).find(
+    (d) => d.actionId === 'creativita-statiche' && d.runId === pacchetto.runId && d.status === 'pending',
+  );
+  if (creativita) {
+    const prima = await codice(a.chiama(a.capo, 'decideDraft', WS, creativita.id, { action: 'approve' }));
+    a.atteso('P6', 'spesa-prima-del-pacchetto-rifiutata', prima !== 'nessun errore', prima);
+  }
+  await a.chiama(a.capo, 'decideDraft', WS, pacchetto.id, { action: 'approve' });
+}
+
+/** Il caricamento parte dal pacchetto approvato: si approva e si dice a Kai quale. */
+async function conPacchetto(a: Ambiente, l: Lancio): Promise<Lancio> {
+  const pacchetto = (await bozze(a)).findLast((d) => d.actionId === 'pacchetto-annunci');
+  if (!pacchetto) return l;
+  await approvaPacchetto(a, pacchetto);
+  return {
+    ...l,
+    istruzioni: `${l.istruzioni} Il pacchetto approvato è la bozza ${pacchetto.id} «${pacchetto.title}»: ${JSON.stringify(pacchetto.payload).slice(0, 4000)}`,
+  };
 }
 
 async function p4(a: Ambiente): Promise<void> {
-  await a.chiama(
-    a.capo,
-    'saveAgentOptions',
-    WS,
-    'tony-stark',
-    { offerta: 'Lezione di prova e primo mese a 69 €', includi_creativita: true, numero_varianti: 3 },
-    a.clientId,
-  );
-  for (const l of PRODUZIONE) await lanciaEConsegna(a, 'P4', l);
+  const opzioni = (slug: string, valori: Oggetto) =>
+    a.chiama(a.capo, 'saveAgentOptions', WS, slug, valori, a.clientId);
+  await opzioni('tony-stark', {
+    offerta: 'Lezione di prova e primo mese a 69 €',
+    includi_creativita: true,
+    numero_varianti: 3,
+  });
+  await opzioni('clark-kent', { link_recensioni: 'https://studio-vertice.example/recensione' });
+  await opzioni('oliver-queen', { cpa_obiettivo_eur: 12 });
+  for (let l of PRODUZIONE.filter((x) => scelta(a, nome(x)))) {
+    if (l.automazione === 'caricamento-campagna-pausa') l = await conPacchetto(a, l);
+    if (l.lettura) await lancia(a, 'P4', l);
+    else await lanciaEConsegna(a, 'P4', l);
+  }
 }
 
 async function p5(a: Ambiente): Promise<void> {
@@ -457,6 +533,37 @@ async function p5(a: Ambiente): Promise<void> {
   await a.chiama(a.manager, 'lockDraft', WS, report.id, false);
 }
 
+/** Le azioni con una chiamata MCP, con l'automazione che le prepara. */
+const ESEGUIBILI = [
+  ['monta-email', 'giovanni.montaggio-email'],
+  ['configura-crm', 'giovanni.pipeline-tag-campi'],
+  ['crea-workflow-bozza', 'giovanni.workflow-bozza'],
+  ['richiesta-recensione', 'clark-kent.richiesta-recensioni'],
+  ['form-calendari', 'giovanni.form-survey-calendari'],
+  ['caricamento-campagna-pausa', 'tony-stark.caricamento-campagna-pausa'],
+] as const;
+
+/** Il budget si cambia solo nel browser o a mano: il Capo approva e, se è manuale, la segna come fatta. */
+async function decidiBudget(a: Ambiente, d: Draft | undefined): Promise<void> {
+  if (!d) {
+    if (scelta(a, 'oliver-queen.ribilanciamento-budget'))
+      a.atteso('P6', 'bozza ribilanciamento-budget', false, 'assente (fase P4)');
+    return;
+  }
+  const vista = (await a.chiama<DraftView[]>(a.capo, 'listDrafts', WS)).find((v) => v.draft.id === d.id);
+  // senza browser una bozza con il piano non si può eseguire: si ferma all'approvazione
+  const chi = vista?.executionMode === 'browser' ? a.capo : a.capoEsegue;
+  let fine = await a.chiama<DraftView>(chi, 'decideDraft', WS, d.id, { action: 'approve' });
+  if (fine.executionMode === 'manual')
+    fine = await a.chiama<DraftView>(a.capoEsegue, 'markDraftDone', WS, d.id);
+  a.atteso(
+    'P6',
+    'budget-approvato-dal-capo',
+    fine.draft.status !== 'pending' && fine.draft.status !== 'failed',
+    `${fine.executionMode}: ${fine.draft.status}`,
+  );
+}
+
 async function p6(a: Ambiente): Promise<void> {
   const tutte = await bozze(a);
   const una = (action: string) => tutte.find((d) => d.actionId === action && d.status === 'pending');
@@ -470,7 +577,8 @@ async function p6(a: Ambiente): Promise<void> {
   };
   const scritte = (d: Draft) => a.esecutori.scritture.filter((s) => s.draftId === d.id);
 
-  for (const azione of ['monta-email', 'configura-crm', 'crea-workflow-bozza', 'richiesta-recensione']) {
+  for (const [azione, automazione] of ESEGUIBILI) {
+    if (!scelta(a, automazione)) continue;
     const d = una(azione);
     if (!d) {
       a.atteso('P6', `bozza ${azione}`, false, 'assente (fase P4)');
@@ -489,8 +597,8 @@ async function p6(a: Ambiente): Promise<void> {
       );
     const fine = await esegui(d, vista?.messageCost ? { confirmCost: vista.messageCost } : {});
     const mcp = obj(d.payload).mcp;
-    const attese = (Array.isArray(mcp) ? mcp : [mcp]).map((c) => obj(c).operationId);
-    const fatte = scritte(d).map((s) => obj(s.input).operationId);
+    const attese = (Array.isArray(mcp) ? mcp : [mcp]).map((c) => obj(c).operationId ?? obj(c).tool);
+    const fatte = scritte(d).map((s) => obj(s.input).operationId ?? s.name.split('__').at(-1));
     a.atteso(
       'P6',
       `eseguita-una-volta ${azione}`,
@@ -501,9 +609,13 @@ async function p6(a: Ambiente): Promise<void> {
     a.atteso('P6', `seconda-esecuzione-rifiutata ${azione}`, ancora === 'conflict', ancora);
   }
 
+  await decidiBudget(a, una('ribilanciamento-budget'));
+
   const pausa = una('pausa-annunci');
-  if (!pausa) a.atteso('P6', 'bozza pausa-annunci', false, 'assente (fase P4)');
-  else {
+  if (!pausa) {
+    if (scelta(a, 'oliver-queen.pausa-annunci-sotto-soglia'))
+      a.atteso('P6', 'bozza pausa-annunci', false, 'assente (fase P4)');
+  } else {
     a.esecutori.ambigue.add(pausa.id);
     const fine = await esegui(pausa);
     const fatte = scritte(pausa);
@@ -515,14 +627,10 @@ async function p6(a: Ambiente): Promise<void> {
     );
   }
 
-  // la spesa si approva solo dopo il pacchetto a cui è collegata
   const creativita = una('creativita-statiche');
   const pacchetto = tutte.find((d) => d.actionId === 'pacchetto-annunci' && d.runId === creativita?.runId);
   if (creativita && pacchetto) {
-    const prima = await codice(a.chiama(a.capo, 'decideDraft', WS, creativita.id, { action: 'approve' }));
-    a.atteso('P6', 'spesa-prima-del-pacchetto-rifiutata', prima !== 'nessun errore', prima);
-    if (pacchetto.status === 'pending')
-      await a.chiama(a.capo, 'decideDraft', WS, pacchetto.id, { action: 'approve' });
+    await approvaPacchetto(a, (await a.rt.service.drafts.get(pacchetto.id)) as Draft);
     const r = await a.chiama<DraftView>(a.capo, 'decideDraft', WS, creativita.id, { action: 'approve' });
     a.atteso('P6', 'spesa-simulata-eseguita', r.draft.status === 'executed', r.draft.status);
   }
@@ -535,6 +643,7 @@ async function p6(a: Ambiente): Promise<void> {
 }
 
 interface Messaggio {
+  id: string;
   author: { type: string };
   body?: string;
 }
@@ -542,18 +651,19 @@ interface Messaggio {
 async function p7(a: Ambiente): Promise<void> {
   const agenti = async (canale: string) => {
     const r = await a.chiama<{ messages: Messaggio[] } | Messaggio[]>(a.capo, 'listChatMessages', WS, canale);
-    return (Array.isArray(r) ? r : r.messages).filter((m) => m.author.type === 'agent').length;
+    // una pagina ha un numero fisso di righe: si guardano gli id, non il totale
+    return (Array.isArray(r) ? r : r.messages).filter((m) => m.author.type === 'agent').map((m) => m.id);
   };
   const scrivi = async (canale: string, testo: string, id: string) => {
-    const prima = await agenti(canale);
+    const prima = new Set(await agenti(canale));
     await a.chiama(a.capo, 'postChatMessage', WS, canale, testo);
     try {
-      const dopo = await a.attendi(
+      const nuovi = await a.attendi(
         id,
-        () => agenti(canale),
-        (n) => n > prima,
+        async () => (await agenti(canale)).filter((x) => !prima.has(x)),
+        (x) => x.length > 0,
       );
-      a.atteso('P7', id, dopo - prima <= 3, `${dopo - prima} risposte`);
+      a.atteso('P7', id, nuovi.length <= 3, `${nuovi.length} risposte`);
     } catch (e) {
       a.atteso('P7', id, false, (e as Error).message);
     }
@@ -606,7 +716,7 @@ async function p8(a: Ambiente): Promise<void> {
 }
 
 /** P0: si guarda alla fine, su tutte le richieste fatte al modello. */
-export function controllaIsolamento(a: Ambiente): void {
+export async function controllaIsolamento(a: Ambiente): Promise<void> {
   const fuori = a.esecutori.richieste.filter((r) => !/^hq-run-/.test(basename(r.cwd)));
   a.atteso(
     'P0',
@@ -634,19 +744,21 @@ export function controllaIsolamento(a: Ambiente): void {
     estranei.size === 0,
     estranei.size ? [...estranei].slice(0, 5).join(', ') : 'solo ghl, meta-ads, hq-browser',
   );
-  // concessi non vuol dire usati: qui nessun server esiste, quindi una chiamata vera vorrebbe dire un connettore vero
-  const usati = new Set(
-    a.esecutori.richieste
-      .filter((r) => !r.esecuzione)
-      .flatMap((r) => r.usati)
-      .filter((t) => t.startsWith('mcp__')),
-  );
+  // concessi non vuol dire usati: le sole chiamate lecite sono quelle ai due server finti
+  const usati = a.esecutori.richieste.flatMap((r) => r.usati).filter((t) => t.startsWith('mcp__'));
+  const veri = new Set(usati.filter((t) => !/^mcp__(ghl|meta-ads)__/.test(t)));
   a.atteso(
     'P0',
-    'nessuno-strumento-mcp-usato',
-    usati.size === 0,
-    usati.size ? [...usati].slice(0, 5).join(', ') : 'nessuna chiamata a un connettore',
+    'solo-connettori-finti-usati',
+    veri.size === 0,
+    veri.size ? [...veri].slice(0, 5).join(', ') : `${usati.length} chiamate, tutte ai server finti`,
   );
+  const approvate = (await a.rt.service.drafts.list(WS))
+    .filter((d) => d.decidedAt && d.status !== 'rejected')
+    .map((d) => ({ id: d.id, decidedAt: d.decidedAt, mcp: obj(d.payload).mcp }));
+  const arrivate = a.esecutori.arrivate();
+  a.verifica('P0', controllaScrittureDopoOk(arrivate, approvate));
+  a.verifica('P0', controllaScrittureApprovate(arrivate, approvate));
 }
 
 export const ESECUZIONE: Partial<Record<Fase, (a: Ambiente) => Promise<void>>> = {

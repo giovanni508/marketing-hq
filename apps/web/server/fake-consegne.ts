@@ -388,7 +388,127 @@ const pausa: Produzione = (manifest, base, c, info) => {
   });
 };
 
+const calendario: Produzione = (manifest, base, c) => {
+  const nome = `[HQ] ${c.chi}: consulenza telefonica`;
+  return consegna(base, c, `Calendario spento pronto da creare in GoHighLevel per ${c.chi}.`, {
+    drafts: [
+      bozza(manifest, 'form-calendari', {
+        title: nome,
+        payload: {
+          riepilogo: `Crea il calendario ${nome}, spento.`,
+          origine,
+          controllo_duplicati: 'Cercato tra i calendari esistenti: non presente.',
+          verifica: ['Il calendario compare spento'],
+          calendari: [
+            {
+              nome,
+              tipo: 'personale',
+              durata_minuti: 30,
+              disponibilita: 'Da definire con lo studio',
+              assegnatari: ['usr_vertice_staff'],
+              collegato_a_pagina_pubblica: false,
+            },
+          ],
+          mcp: [
+            {
+              operationId: 'create-calendar',
+              params: {
+                body: {
+                  name: nome,
+                  calendarType: 'personal',
+                  slotDuration: 30,
+                  isActive: false,
+                  googleInvitationEmails: false,
+                  teamMembers: [{ userId: 'usr_vertice_staff' }],
+                },
+              },
+            },
+          ],
+        },
+      }),
+    ],
+  });
+};
+
+const campagna: Produzione = (manifest, base, c) => {
+  if (!c.adAccount) return chiedi(base, c, 'Quale ad account uso per la campagna?');
+  const nome = `[HQ] ${c.chi} · Prova · 2027-01`;
+  return consegna(base, c, `Campagna pronta da creare in pausa per ${c.chi}.`, {
+    drafts: [
+      bozza(manifest, 'caricamento-campagna-pausa', {
+        title: nome,
+        payload: {
+          adAccountId: c.adAccount,
+          nome_campagna: nome,
+          obiettivo: 'lead → OUTCOME_LEADS',
+          struttura: { gruppi: 'seguono con un piano del browser, tutto in pausa' },
+          mcp: {
+            tool: 'ads_create_campaign',
+            args: {
+              ad_account_id: c.adAccount,
+              name: nome,
+              objective: 'OUTCOME_LEADS',
+              status: 'PAUSED',
+              special_ad_categories: [],
+              buying_type: 'AUCTION',
+              is_adset_budget_sharing_enabled: false,
+            },
+          },
+        },
+      }),
+    ],
+  });
+};
+
+const budget: Produzione = (manifest, base, c, _info, now) => {
+  if (!c.adAccount) return chiedi(base, c, 'Quale ad account guardo?');
+  const giorno = (indietro: number) =>
+    new Date(now.getTime() - indietro * 86_400_000).toISOString().slice(0, 10);
+  const modifica = (id: string, nome: string, prima_eur: number, dopo_eur: number, risultati: number) => ({
+    livello: 'gruppo',
+    id,
+    nome,
+    campagna: '[HQ] Prova Verona',
+    tipo_budget: 'giornaliero',
+    prima_eur,
+    dopo_eur,
+    variazione_percentuale: Math.round(((dopo_eur - prima_eur) / prima_eur) * 100),
+    in_apprendimento: false,
+    metriche: { periodo: 'ultimi 7 giorni', spesa_eur: prima_eur * 7, risultati },
+    motivo:
+      dopo_eur < prima_eur
+        ? 'Costo per contatto sopra l’obiettivo.'
+        : 'Costo per contatto sotto l’obiettivo.',
+  });
+  return consegna(base, c, `Nuovi budget giornalieri proposti per ${c.chi}.`, {
+    drafts: [
+      bozza(manifest, 'ribilanciamento-budget', {
+        title: `Ribilanciamento del budget di ${c.chi}`,
+        estimatedCostEur: 0,
+        payload: {
+          adAccountId: c.adAccount,
+          valuta: 'EUR',
+          variazione_max_percentuale: 20,
+          periodo_analisi: { da: giorno(7), a: giorno(1), fonte: 'metriche Meta simulate' },
+          modifiche: [
+            modifica('120210000000000110', 'Verona 30-55', 30, 24, 12),
+            modifica('120210000000000120', 'Verona 45-60 · Pilates', 15, 18, 7),
+          ],
+          variazione_netta_giornaliera_eur: -3,
+          budget_mensile: { tetto_eur: 1500, speso_eur: 600, proiezione_eur: 1020 },
+          effetto_atteso: 'Stessa spesa o meno, con più budget dove il contatto costa meno.',
+          istruzioni_operatore: ['Gestione inserzioni: cambia i due budget giornalieri, prima la riduzione.'],
+        },
+      }),
+    ],
+    costEstimate: { service: 'meta-ads', unit: 'giorni', quantity: 10, eur: 0, model: null },
+  });
+};
+
 const PRODUZIONI: Record<string, Produzione> = {
+  'giovanni.form-survey-calendari': calendario,
+  'tony-stark.caricamento-campagna-pausa': campagna,
+  'oliver-queen.ribilanciamento-budget': budget,
   'stephen-strange.landing-page': landing,
   'stephen-strange.funnel-completo': funnel,
   'stephen-strange.email-e-sequenze': email,

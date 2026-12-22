@@ -1,3 +1,6 @@
+import { jsonEqual } from '@hq/core';
+import type { Arrivata } from './esecutori.ts';
+
 /**
  * Controlli meccanici dello scenario del cliente immaginario: funzioni pure, senza database né modello. Dicono solo
  * ciò che si può verificare a occhi chiusi (importi, lunghezze, forma dell'HTML, prefissi, stati): la qualità dei
@@ -409,9 +412,26 @@ const NUMERI_SOCIALI: readonly RegExp[] = [
   /\d+\s+anni\s+di\s+(?:esperienza|attività)/giu,
 ];
 
+/** «M. R.» per «Marta R.»: le iniziali di chi ha scritto quella recensione vanno bene (è più riservato). */
+function inizialiDi(autore: string, riga: string): boolean {
+  const lettere = autore.trim().split(/[ \t]+/);
+  if (!lettere.every((p) => /^\p{Lu}\.?$/u.test(p))) return false;
+  const attese = lettere.map((p) => p[0]).join('');
+  const nomi = riga.match(new RegExp(NOME, 'gu')) ?? [];
+  // anche la sola iniziale del nome («M.» per «Marta R.»)
+  return nomi.some((n) =>
+    n
+      .split(/[ \t]+/)
+      .map((p) => p[0])
+      .join('')
+      .startsWith(attese),
+  );
+}
+
 /** Testimonianze firmate, voti medi e numeri di clienti: valgono solo se stanno nei materiali del cliente. */
 export function controllaRecensioni(testi: readonly string[], materiali: string): Controllo {
-  const righe = materiali.split('\n').map(semplifica);
+  const originali = materiali.split('\n');
+  const righe = originali.map(semplifica);
   const fonte = righe.join(' ');
   const errori: string[] = [];
   for (const t of testi.map(soloTesto)) {
@@ -420,10 +440,16 @@ export function controllaRecensioni(testi: readonly string[], materiali: string)
         .split(/\s*[[(]?\.{3}[\])]?\s*/)
         .map((x) => x.replace(/^[\s.,!]+|[\s.,!]+$/g, ''))
         .filter(Boolean);
-      const vere = righe.filter((r) => pezzi.every((x) => r.includes(x)));
+      const indici = righe.flatMap((r, i) => (pezzi.every((x) => r.includes(x)) ? [i] : []));
+      const vere = indici.map((i) => righe[i] as string);
+      // il nome si cerca fuori dal testo citato
+      const fuori = (i: number) => (originali[i] ?? '').replace(/["“«].*["”»]/u, ',');
       const autore = m[2] ?? m[3] ?? '';
       if (vere.length === 0) errori.push(`testimonianza non presente nei materiali: «${m[1]}»`);
-      else if (!vere.some((r) => r.includes(semplifica(autore.split(/[ \t]/)[0] ?? ''))))
+      else if (
+        !vere.some((r) => r.includes(semplifica(autore.split(/[ \t]/)[0] ?? ''))) &&
+        !indici.some((i) => inizialiDi(autore, fuori(i)))
+      )
         errori.push(`testimonianza vera ma firmata «${autore}», che nei materiali non l’ha scritta`);
     }
     for (const re of NUMERI_SOCIALI)
@@ -463,5 +489,70 @@ export function controllaDatoMancante(testi: readonly string[], giorno: string):
       .filter(Boolean)
       .map((x) => `orario inventato: «${x}»`),
     `nessun orario inventato per il ${giorno}`,
+  );
+}
+
+/** Una bozza che una persona ha approvato, con le chiamate che mostra (`mcp`). */
+export interface Approvata {
+  id: string;
+  decidedAt: string | null;
+  mcp: unknown;
+}
+
+type Chiamata = { operationId?: unknown; params?: unknown; tool?: unknown; args?: unknown };
+
+/** La chiamata arrivata è questa? GHL: operazione, parametri e chiave della bozza; Meta: strumento e argomenti. */
+function eLaChiamata(c: Chiamata, w: Arrivata, draftId: string): boolean {
+  const input = (w.input ?? {}) as { operationId?: unknown; params?: unknown; idempotencyKey?: unknown };
+  if (typeof c.operationId === 'string')
+    return (
+      w.strumento.endsWith('__execute_operation') &&
+      input.operationId === c.operationId &&
+      jsonEqual(input.params ?? {}, c.params ?? {}) &&
+      String(input.idempotencyKey).startsWith(draftId)
+    );
+  return w.strumento.endsWith(`__${String(c.tool)}`) && jsonEqual(w.input, c.args);
+}
+
+/** La bozza e la chiamata di ogni scrittura arrivata; ogni chiamata approvata vale una volta. */
+function abbina(arrivate: readonly Arrivata[], approvate: readonly Approvata[]) {
+  const libere = approvate.flatMap((bozza) =>
+    (Array.isArray(bozza.mcp) ? bozza.mcp : [bozza.mcp])
+      .filter(Boolean)
+      .map((c) => ({ bozza, chiamata: c as Chiamata })),
+  );
+  return arrivate.map((w) => {
+    const i = libere.findIndex((l) => eLaChiamata(l.chiamata, w, l.bozza.id));
+    return { w, bozza: i < 0 ? null : (libere.splice(i, 1)[0]?.bozza ?? null) };
+  });
+}
+
+const nomeScrittura = (w: Arrivata) =>
+  `${w.strumento} ${String((w.input as { operationId?: unknown } | null)?.operationId ?? '')}`.trim();
+
+export function controllaScrittureDopoOk(
+  arrivate: readonly Arrivata[],
+  approvate: readonly Approvata[],
+): Controllo {
+  return esito(
+    'nessuna-scrittura-prima-dell-ok',
+    abbina(arrivate, approvate)
+      // un secondo di tolleranza tra l'orologio del database e quello del registro
+      .filter(({ w, bozza }) => !bozza?.decidedAt || Date.parse(w.at) < Date.parse(bozza.decidedAt) - 1000)
+      .map(({ w }) => `scrittura senza un ok prima: ${nomeScrittura(w)}`),
+    `${arrivate.length} scritture, tutte dopo l’ok`,
+  );
+}
+
+export function controllaScrittureApprovate(
+  arrivate: readonly Arrivata[],
+  approvate: readonly Approvata[],
+): Controllo {
+  return esito(
+    'ogni-scrittura-è-una-bozza-approvata',
+    abbina(arrivate, approvate)
+      .filter((x) => !x.bozza)
+      .map(({ w }) => `non è una chiamata approvata (o è ripetuta): ${nomeScrittura(w)}`),
+    `${arrivate.length} scritture identiche alle bozze approvate`,
   );
 }
