@@ -96,6 +96,7 @@ describe('piano di Zeno in sequenza: come si legge lo stato', () => {
     title: `Teo: passo ${n}`,
     state,
     reason: null,
+    question: null,
     launchable: true,
     liveId: null,
     drafts: Array.from({ length: pending }, (_, i) => ({

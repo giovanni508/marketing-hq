@@ -1,5 +1,6 @@
 import type { ActivityEvent, Id, JobKind } from '../contracts/index.ts';
 import { dbSizeLevel, SUPABASE_FREE_DB_LIMIT_BYTES } from '../defaults/index.ts';
+import { parsePreviousSteps } from '../runner/previous-steps.ts';
 import { type Runner, RunnerRefusal } from '../runner/runner.ts';
 import { createPublishHandler, type PublisherDeps } from '../social/publisher.ts';
 import type { HqStore } from '../store/extensions.ts';
@@ -52,7 +53,7 @@ export function createRunnerHandler(
       approvedDraftId?: string;
       spendConfirmedBy?: string;
       /** Passo di un piano di Zeno in sequenza (lo scrive il DB, `private.plan_advance`). */
-      chain?: { chainRunId?: unknown };
+      chain?: { chainRunId?: unknown; steps?: unknown };
     };
     const chainRunId = typeof payload.chain?.chainRunId === 'string' ? payload.chain.chainRunId : null;
     let attached: Promise<void> = Promise.resolve();
@@ -69,6 +70,7 @@ export function createRunnerHandler(
         deviceUserId: ctx.userId,
         jobId: job.id,
         chainRunId,
+        previousSteps: parsePreviousSteps(payload.chain?.steps),
         approvedDraftId: typeof payload.approvedDraftId === 'string' ? payload.approvedDraftId : null,
         // la conferma di spesa vale solo se il Capo che la dà è chi ha messo il job in coda (il Runner ne verifica il ruolo)
         spendConfirmedBy:

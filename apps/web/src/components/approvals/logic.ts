@@ -30,6 +30,7 @@ export function bulkBlock(v: DraftView): string | null {
   if (!v.canDecide) return v.cannotDecideReason ?? 'Non puoi deciderla tu.';
   if (v.lockedByOther) return `${v.lockedByName ?? 'Qualcuno'} la sta modificando.`;
   if (v.draft.level === 'spend' || v.draft.estimatedCostEur) return 'Le spese si approvano una per una.';
+  if (v.messageCost) return 'Gli SMS si pagano: si approvano uno per uno.';
   if (isZenoPlan(v.draft)) return 'I piani si approvano uno per uno: fanno partire altri agenti.';
   return null;
 }

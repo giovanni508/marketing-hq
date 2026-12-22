@@ -33,7 +33,8 @@ La compila la Regia con l'onboarding (o tu, a mano). Un campo vuoto è un dato c
 - Materiali pronti (cosa e dove):
 - Lavori già fatti sul CRM (GHL):
 - Altri lavori già fatti (in `stile/`):
-- Stagionalità e offerte in corso:
+- Stagionalità:
+- Offerte in corso (prezzo, condizioni, data di fine):
 - Da non fare mai:
 
 ## Output

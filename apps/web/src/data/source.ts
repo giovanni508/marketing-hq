@@ -8,6 +8,8 @@ import type {
   ClientAccount,
   ClientImport,
   ClientImportSource,
+  ClientProfilePatch,
+  ClientProfileView,
   DiscoveryHintsInput,
   DriveClientStatus,
   JsonObject,
@@ -202,7 +204,17 @@ export interface DataSource {
 
   // Agenti
   getAgentDetail(workspaceId: Id, agentSlug: string, clientId: Id | null): Promise<AgentDetail>;
-  saveAgentOptions(workspaceId: Id, agentSlug: string, values: JsonObject): Promise<void>;
+  /** Con `clientId` le opzioni diventano proprie di quel cliente e vincono su quelle dell'agenzia (decisione 533). */
+  saveAgentOptions(
+    workspaceId: Id,
+    agentSlug: string,
+    values: JsonObject,
+    clientId?: Id | null,
+  ): Promise<void>;
+  /** Tono di voce, servizi, listino, offerte e concorrenti del cliente (decisione 532). */
+  getClientProfile(workspaceId: Id, clientId: Id): Promise<ClientProfileView>;
+  /** Capo o Manager del cliente; i campi assenti restano come sono. */
+  updateClientProfile(workspaceId: Id, clientId: Id, patch: ClientProfilePatch): Promise<ClientProfileView>;
   setAutomationEnabled(
     workspaceId: Id,
     clientId: Id,
@@ -216,7 +228,14 @@ export interface DataSource {
    */
   launchAgent(
     workspaceId: Id,
-    input: { agentSlug: string; clientId: Id | null; automationId?: string; instructions?: string },
+    /** `month` (AAAA-MM): mese del piano editoriale, se non va bene quello scelto da solo (decisione 530). */
+    input: {
+      agentSlug: string;
+      clientId: Id | null;
+      automationId?: string;
+      instructions?: string;
+      month?: string;
+    },
   ): Promise<AgentLaunchResult>;
 
   // Approvazioni
@@ -232,7 +251,7 @@ export interface DataSource {
   /** Ferma il piano: il passo al lavoro si annulla, i successivi non partono. */
   stopPlan(workspaceId: Id, draftId: Id): Promise<PlanRunView>;
   /** Riprende un piano fermo o fallito dal passo `n` (numero del piano). */
-  resumePlan(workspaceId: Id, draftId: Id, n: number): Promise<PlanRunView>;
+  resumePlan(workspaceId: Id, draftId: Id, n: number, answer?: string): Promise<PlanRunView>;
   /** Azione manuale (`mcpOperations: []`) fatta a mano: chiude la bozza approvata come eseguita. */
   markDraftDone(workspaceId: Id, draftId: Id): Promise<DraftView>;
   voteDraft(workspaceId: Id, draftId: Id, vote: number): Promise<void>;

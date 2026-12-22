@@ -1,5 +1,6 @@
 export * from './chat-person-replies.ts';
 export * from './claude-login.ts';
+export * from './client-profile.ts';
 export * from './dictation.ts';
 export * from './draft-outcomes.ts';
 export * from './gateway.ts';

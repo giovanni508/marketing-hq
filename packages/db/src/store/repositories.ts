@@ -37,6 +37,7 @@ import {
   reconcileEditedPayload,
   WorkspaceCatalog,
 } from '@hq/core';
+import { type ClientProfileRepository, createClientProfileRepository } from './client-profile.ts';
 import { type Filter, f, type Gateway, HqStoreError, type Row } from './gateway.ts';
 import {
   actorToColumns,
@@ -1420,8 +1421,10 @@ function inventory(g: Gateway): DeviceInventoryRepository {
   };
 }
 
-export function createStore(g: Gateway): HqStore {
+export function createStore(g: Gateway): HqStore & { clientOffers: ClientProfileRepository } {
   return {
+    // in più rispetto ai contratti: il Runner la usa per le offerte del cliente
+    clientOffers: createClientProfileRepository(g),
     workspaces: workspaces(g),
     clients: clients(g),
     runs: runs(g),

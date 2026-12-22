@@ -306,7 +306,7 @@ function RunsPanel({ d }: { d: AgentDetail }) {
 function OptionsPanel({ d }: { d: AgentDetail }) {
   const ds = useDataSource();
   const toast = useToast();
-  const { workspaceId } = useApp();
+  const { workspaceId, clientId } = useApp();
   const [values, setValues] = useState<JsonObject>(d.optionValues);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
@@ -319,7 +319,7 @@ function OptionsPanel({ d }: { d: AgentDetail }) {
     if (Object.keys(errs).length || !workspaceId) return;
     setSaving(true);
     try {
-      await ds.saveAgentOptions(workspaceId, d.station.entry.slug, values);
+      await ds.saveAgentOptions(workspaceId, d.station.entry.slug, values, clientId);
       toast('Opzioni salvate.', 'ok');
     } catch (e) {
       toast(e instanceof Error ? e.message : 'Salvataggio non riuscito.', 'error');

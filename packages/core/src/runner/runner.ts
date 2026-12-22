@@ -1,5 +1,6 @@
 import { makeEvent } from '../bus/event-bus.ts';
 import type { ChatService } from '../chat/service.ts';
+import { currentOffers, type WithClientOffers } from '../clients/profile.ts';
 import {
   type ActionLevel,
   type ActionSpec,
@@ -30,7 +31,7 @@ import {
   type RunContext,
   type RunEvent,
 } from '../contracts/index.ts';
-import { DEFAULT_TIME_ZONE } from '../defaults/time.ts';
+import { DEFAULT_TIME_ZONE, zonedDay } from '../defaults/time.ts';
 import { ActionGate } from '../gate/gate.ts';
 import { browserEventData, isBrowserTool, renderBrowserNote } from '../guard/browser-rules.ts';
 import {
@@ -70,7 +71,15 @@ import {
   toolsForRun,
 } from '../registry/claude-agent-file.ts';
 import type { LoadedAgent } from '../registry/manifests.ts';
-import { assertSocialStage, SocialFlowError, type SocialStage } from '../social/flow.ts';
+import {
+  assertSocialStage,
+  chosenSocialPeriod,
+  defaultSocialPeriod,
+  ensureMonthlySocialPlan,
+  nextMonth,
+  SocialFlowError,
+  type SocialStage,
+} from '../social/flow.ts';
 import type { HqStore } from '../store/extensions.ts';
 import { STYLE_GUIDE_TAG } from '../style/limits.ts';
 import { type BrowserRunSupport, browserRuleFor } from './browser-payload.ts';
@@ -87,6 +96,7 @@ import {
   withSourcesSection,
 } from './drive-records.ts';
 import { checkAgentOutput, isFormatIssue, parseHqOutput, replaceSources } from './output.ts';
+import { loadPreviousSteps, type PreviousStepRef, renderPreviousSteps } from './previous-steps.ts';
 import {
   buildApprovedDraftSection,
   buildCritiquePrompt,
@@ -229,6 +239,8 @@ export interface LaunchRequest {
    * job (`runs.chain_run_id`); qui serve al contesto della run (`trigger: chain`).
    */
   chainRunId?: Id | null;
+  /** Passi già fatti del piano (`payload.chain.steps`): il Runner ne carica i contenuti (decisione 531). */
+  previousSteps?: PreviousStepRef[];
   /**
    * Esegue una bozza approvata (azione reale via MCP): la run riceve solo lo strumento di scrittura di quella
    * bozza, la prende in carico (mai due esecuzioni) e ne registra l'esito.
@@ -445,8 +457,10 @@ export class Runner {
 
     // Social: nessun passaggio saltato (piano → cliente → produzione → pubblicazione). La fase la dichiara il
     // manifest (automazione o azione); un'eventuale `socialStage` nelle opzioni di chi lancia non conta.
-    const { socialStage: _ignored, ...opts }: JsonObject = req.options ?? {};
+    let { socialStage: _ignored, ...opts }: JsonObject = req.options ?? {};
     const stage: SocialStage | undefined = automation?.socialStage ?? action?.socialStage;
+    if (stage === 'plan' && typeof opts.socialPlanId !== 'string' && req.clientId)
+      opts = { ...opts, ...(await this.monthlyPlanOptions(req.workspaceId, req.clientId, opts)) };
     if (stage) {
       if (typeof opts.socialPlanId !== 'string')
         throw new SocialFlowError(
@@ -1110,7 +1124,35 @@ export class Runner {
         if (Object.keys(opts).length > 0) rememberExternal(JSON.stringify(opts));
         if (summary) rememberExternal(summary);
       }
-      const contextMarkdown = approved ? renderExecutionContext(ctx) : renderContext(ctx, materials, summary);
+      // offerte in corso del cliente e lavoro dei passi precedenti del piano (decisioni 531-532)
+      let contextMarkdown: string;
+      if (approved) contextMarkdown = renderExecutionContext(ctx);
+      else {
+        const reader = (store as WithClientOffers).clientOffers;
+        const offers =
+          reader && req.clientId
+            ? currentOffers(
+                await reader.offers(req.clientId),
+                zonedDay(startedAt, (await store.workspaces.getSettings(req.workspaceId)).timezone),
+              )
+            : [];
+        const previous =
+          req.chainRunId && req.previousSteps?.length
+            ? await loadPreviousSteps(
+                { store, drive: this.d.drive },
+                { workspaceId: req.workspaceId, clientId: req.clientId, chainRunId: req.chainRunId },
+                req.previousSteps,
+              )
+            : [];
+        const previousText = renderPreviousSteps(previous);
+        if (previousText) {
+          rememberExternal(previousText);
+          await emit('log', `Ricevuto il lavoro di ${previous.length} passi precedenti del piano.`);
+        }
+        contextMarkdown = [renderContext(ctx, materials, summary, offers), previousText]
+          .filter(Boolean)
+          .join('\n\n');
+      }
       const rules = effectiveQualityRules(manifest.eval);
       const task: TaskSpec = {
         title: approved
@@ -1534,6 +1576,29 @@ export class Runner {
     if (who?.role !== 'capo')
       throw new RunnerRefusal('spend_confirmation_required', `${what} la conferma solo il Capo`);
     return req.spendConfirmedBy;
+  }
+
+  /**
+   * Piano editoriale del mese (decisione 530): chi lancia a mano o da un piano di Zeno non sa l'id, quindi la bozza del
+   * piano si trova o si crea qui. Senza una scelta: mese corrente, o il prossimo dal giorno 20; se quello è già oltre
+   * la fase di piano, il mese dopo.
+   */
+  private async monthlyPlanOptions(workspaceId: Id, clientId: Id, opts: JsonObject): Promise<JsonObject> {
+    const { store } = this.d;
+    const timeZone = (await store.workspaces.getSettings(workspaceId)).timezone;
+    const chosen = chosenSocialPeriod(opts, this.now(), timeZone);
+    let period = chosen ?? defaultSocialPeriod(this.now(), timeZone);
+    let ensured = await ensureMonthlySocialPlan(store, { workspaceId, clientId, period });
+    if (!ensured.ok && !chosen) {
+      period = nextMonth(period);
+      ensured = await ensureMonthlySocialPlan(store, { workspaceId, clientId, period });
+    }
+    if (!ensured.ok)
+      throw new SocialFlowError(
+        'stage_not_ready',
+        `il piano editoriale di ${period} è già in stato "${ensured.plan.status}": non si riscrive. Indica un altro mese.`,
+      );
+    return { socialPlanId: ensured.plan.id, mese: period, periodo: period };
   }
 
   // ---------------------------------------------------------------------------

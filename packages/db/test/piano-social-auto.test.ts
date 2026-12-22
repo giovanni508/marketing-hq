@@ -1,7 +1,16 @@
 import { fileURLToPath } from 'node:url';
-import { AgentRegistry, assertSocialStage, nextMonth, Scheduler, socialPlanPeriod } from '@hq/core';
+import {
+  AgentRegistry,
+  assertSocialStage,
+  defaultSocialPeriod,
+  FakeExecutor,
+  nextMonth,
+  Runner,
+  Scheduler,
+  socialPlanPeriod,
+} from '@hq/core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { CLIENT, createWorld, type World, WS } from './world.ts';
+import { CLIENT, createWorld, DEVICE, U, type World, WS } from './world.ts';
 
 /**
  * Piano social di Sole (#26, decisione 134): lo scheduler crea la bozza del piano del mese (`social_plans` in
@@ -105,4 +114,52 @@ describe('scheduler: bozza del piano prima della run', () => {
     });
     expect(await jobsOf()).toHaveLength(before);
   });
+});
+
+describe('lancio a mano o da un piano: il piano del mese si crea da solo (decisione 530)', () => {
+  it('dal giorno 20 vale il mese dopo (fuso di Roma)', () => {
+    expect(defaultSocialPeriod(new Date('2027-03-19T12:00:00Z'))).toBe('2027-03');
+    expect(defaultSocialPeriod(new Date('2027-03-19T23:30:00Z'))).toBe('2027-04');
+    expect(defaultSocialPeriod(new Date('2027-12-22T12:00:00Z'))).toBe('2028-01');
+  });
+
+  const launch = async (now: string, options: Record<string, string> = {}) => {
+    await w.root.db.pg.query(
+      `insert into public.client_accounts (workspace_id, client_id, service, kind, external_id)
+       values ($1, $2, 'meta-ads', 'ad_account', 'act_900000123') on conflict do nothing`,
+      [WS, CLIENT],
+    );
+    const executor = new FakeExecutor(() => 'consegna non valida');
+    const runner = new Runner({
+      store: w.capo,
+      executor,
+      drive: w.drive,
+      bus: w.bus,
+      agents: real,
+      now: () => new Date(now),
+    });
+    const r = await runner.launch({
+      workspaceId: WS,
+      agentSlug: 'wanda-maximoff',
+      clientId: CLIENT,
+      automationId: AUTO,
+      options,
+      launchedBy: U.giovanni,
+      deviceId: DEVICE.pcUfficio,
+    });
+    return { input: r.run.input as { options: Record<string, string> }, prompt: executor.calls[0]!.prompt };
+  };
+
+  it('senza socialPlanId la run parte con il piano del mese', async () => {
+    const { input, prompt } = await launch('2027-05-10T10:00:00Z');
+    const plan = (await plansOf()).find((p) => p.period === '2027-05');
+    expect(plan?.status).toBe('draft');
+    expect(input.options).toMatchObject({ socialPlanId: plan?.id, mese: '2027-05', periodo: '2027-05' });
+    expect(prompt).toContain('2027-05');
+  }, 30_000);
+
+  it('dal 20 in poi il mese dopo, salvo scelta esplicita', async () => {
+    expect((await launch('2027-06-21T10:00:00Z')).input.options.mese).toBe('2027-07');
+    expect((await launch('2027-06-21T10:00:00Z', { mese: '2027-06' })).input.options.mese).toBe('2027-06');
+  }, 30_000);
 });

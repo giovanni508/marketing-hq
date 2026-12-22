@@ -8,6 +8,7 @@
 export * from './accounts/index.ts';
 export * from './catalog/index.ts';
 export * from './chat/index.ts';
+export * from './clients/index.ts';
 export * from './contracts/index.ts';
 export * from './defaults/index.ts';
 export * from './diff/index.ts';
@@ -17,4 +18,5 @@ export * from './push/paths.ts';
 export * from './push/types.ts';
 export * from './runner/drive-records.ts';
 export * from './runner/web-research.ts';
+export * from './runner/sms.ts';
 export * from './style/index.ts';

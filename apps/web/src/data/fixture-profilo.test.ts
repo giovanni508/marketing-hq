@@ -1,0 +1,34 @@
+import { PILOT_CLIENT_ID, WORKSPACE_IDS } from '@hq/core/browser';
+import { describe, expect, it } from 'vitest';
+import { FixtureDataSource } from './fixture-source';
+import { DataError } from './types';
+
+/** Demo: profilo del cliente e opzioni per cliente, con le stesse regole del servizio (decisioni 532-533). */
+const SP = WORKSPACE_IDS.salesProcess;
+
+async function as(email: string) {
+  const ds = new FixtureDataSource();
+  await ds.signIn({ method: 'google', email });
+  return ds;
+}
+
+describe('profilo e opzioni per cliente nella demo', () => {
+  it('il Capo salva il profilo e le opzioni proprie del cliente; quelle dell’agenzia restano', async () => {
+    const capo = await as('giovanni@example.com');
+    const saved = await capo.updateClientProfile(SP, PILOT_CLIENT_ID, {
+      offers: [{ title: 'Prova a 15 €', endsOn: '2027-01-31' }],
+      brandVoice: 'Diretto',
+    });
+    expect(saved).toMatchObject({ brandVoice: 'Diretto', canEdit: true });
+    expect(saved.offers).toHaveLength(1);
+    await expect(
+      capo.updateClientProfile(SP, PILOT_CLIENT_ID, { offers: [{ title: '' }] }),
+    ).rejects.toBeInstanceOf(DataError);
+
+    await capo.saveAgentOptions(SP, 'clark-kent', { firma: 'Del cliente' }, PILOT_CLIENT_ID);
+    expect((await capo.getAgentDetail(SP, 'clark-kent', PILOT_CLIENT_ID)).optionValues.firma).toBe(
+      'Del cliente',
+    );
+    expect((await capo.getAgentDetail(SP, 'clark-kent', null)).optionValues.firma).not.toBe('Del cliente');
+  }, 20_000);
+});

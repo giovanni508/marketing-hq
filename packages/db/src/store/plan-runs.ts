@@ -20,10 +20,20 @@ export interface PlanStepInput {
   requiredCapabilities: string[];
   launchable: boolean;
   reason: string | null;
+  /** Solo alla ripresa: la risposta alle domande del passo da cui si riparte (≤ 1000). */
+  answer?: string | null;
 }
 
 export type PlanStepStatus =
-  'waiting' | 'queued' | 'running' | 'done' | 'awaiting_approval' | 'skipped' | 'failed' | 'stopped';
+  | 'waiting'
+  | 'queued'
+  | 'running'
+  | 'done'
+  | 'awaiting_approval'
+  | 'skipped'
+  | 'needs_input'
+  | 'failed'
+  | 'stopped';
 
 export interface PlanRunStep {
   position: number;
@@ -33,6 +43,8 @@ export interface PlanRunStep {
   title: string;
   status: PlanStepStatus;
   reason: string | null;
+  /** Le domande fatte dall'agente (stato `needs_input`, o ancora qui dopo una ripresa con risposta). */
+  question: string | null;
   launchable: boolean;
   attempt: number;
   jobId: string | null;
@@ -92,6 +104,7 @@ export function createPlanRunRepository(g: Gateway): PlanRunRepository {
             requiredCapabilities: s.requiredCapabilities,
             launchable: s.launchable,
             reason: s.reason,
+            answer: s.answer ?? null,
           })),
           p_device_id: deviceId,
           p_from_position: fromPosition,
@@ -140,6 +153,7 @@ export function createPlanRunRepository(g: Gateway): PlanRunRepository {
           title: s.title as string,
           status: s.status as PlanStepStatus,
           reason: str(s.reason),
+          question: str(s.question),
           launchable: s.launchable === true,
           attempt: Number(s.attempt ?? 0),
           jobId: str(s.job_id),

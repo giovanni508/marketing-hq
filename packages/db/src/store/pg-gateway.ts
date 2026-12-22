@@ -20,6 +20,7 @@ export interface PgRunner {
 const JSONB_COLUMNS = new Set([
   'price_list',
   'competitors',
+  'offers',
   'payload',
   'original_payload',
   'execution_result',

@@ -37,6 +37,7 @@ const STATE_COLOR: Record<PlanStepState, string | undefined> = {
   done: 'var(--color-ok)',
   awaiting_approval: 'var(--color-signal)',
   skipped: undefined,
+  needs_input: 'var(--color-signal)',
   failed: 'var(--color-bad)',
   stopped: 'var(--color-bad)',
 };
@@ -44,7 +45,7 @@ const STATE_COLOR: Record<PlanStepState, string | undefined> = {
 /** Da quale passo si riprende: il primo fallito o fermato, altrimenti il primo che non è partito. */
 function resumeFrom(run: PlanRunView): number | null {
   const s =
-    run.steps.find((x) => x.state === 'failed' || x.state === 'stopped') ??
+    run.steps.findLast((x) => x.state === 'needs_input' || x.state === 'failed' || x.state === 'stopped') ??
     run.steps.find((x) => x.state === 'waiting' && x.launchable);
   return s?.n ?? null;
 }

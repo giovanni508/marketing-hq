@@ -124,7 +124,9 @@ export function DraftDetail({
     setBusy(kind);
     setErr(null);
     try {
-      if (kind === 'approve') await ds.decideDraft(workspaceId, d.id, { action: 'approve' });
+      // SMS: segmenti e stima sono nel riquadro della spesa; approvando li si conferma
+      const confirmCost = v.messageCost ? true : undefined;
+      if (kind === 'approve') await ds.decideDraft(workspaceId, d.id, { action: 'approve', confirmCost });
       else if (kind === 'reject') await ds.decideDraft(workspaceId, d.id, { action: 'reject', reason });
       else {
         let payload: unknown;
@@ -133,7 +135,7 @@ export function DraftDetail({
         } catch {
           throw new Error('Il testo non è un JSON valido: controlla virgole e virgolette.');
         }
-        await ds.decideDraft(workspaceId, d.id, { action: 'edit', payload });
+        await ds.decideDraft(workspaceId, d.id, { action: 'edit', payload, confirmCost });
       }
       if (userId) writeSaved(userId, d.id, null);
       setHasLocal(false);
