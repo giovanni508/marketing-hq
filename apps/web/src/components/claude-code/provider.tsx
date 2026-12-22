@@ -35,8 +35,13 @@ interface ClaudeCode {
   /** Perché l'ultimo clic non ha aperto niente (frase pronta da leggere). */
   error: string | null;
   busy: boolean;
-  /** Apre la finestra sul computer (o la riporta davanti) e mostra il canale. */
+  /** Apre una finestra sul computer (gli agenti già aperti non si raddoppiano) e mostra il canale. */
   start: () => Promise<void>;
+  /**
+   * Il clic su «Passa a Claude Code»: la prima volta porta al canale, dove c'è scritto chi legge la conversazione prima
+   * del bottone che apre davvero; dalle volte dopo apre subito.
+   */
+  enter: () => void;
   close: () => Promise<void>;
 }
 
@@ -105,6 +110,12 @@ export function ClaudeCodeProvider({ children }: { children: ReactNode }) {
     }
   }, [ds, workspaceId, clientId, refresh, showClaudeCode]);
 
+  const first = !mine && !q.error;
+  const enter = useCallback(() => {
+    if (first) showClaudeCode();
+    else void start();
+  }, [first, showClaudeCode, start]);
+
   const id = mine?.id;
   const close = useCallback(async () => {
     if (!workspaceId || !id) return;
@@ -131,9 +142,10 @@ export function ClaudeCodeProvider({ children }: { children: ReactNode }) {
       error,
       busy,
       start,
+      enter,
       close,
     }),
-    [can, mine, others, now, opening, q.loading, q.data, error, busy, start, close],
+    [can, mine, others, now, opening, q.loading, q.data, error, busy, start, enter, close],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

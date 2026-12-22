@@ -11,6 +11,7 @@ import {
   type HqStore,
   type Id,
   InMemoryEventBus,
+  type Job,
   type JobHandler,
   type JobKind,
   JobQueue,
@@ -96,6 +97,8 @@ export interface ComputerOptions {
    */
   claudeCode?: {
     bridge: (agency: AgencyContext) => { start(): void; stop(): void } | undefined;
+    /** Prende la richiesta di aprire la finestra mentre il computer fa un altro lavoro (senza, aspetta che finisca). */
+    claim?: (deviceId: Id) => Promise<Job | null>;
     /** Le agenzie servite adesso: il ponte delle altre si spegne (la persona l'ha disabilitata o non ne fa più parte). */
     served?: (agencies: readonly Id[]) => void;
   };
@@ -144,6 +147,8 @@ interface Unit {
   personReplies?: { start(): void; stop(): void };
   draftOutcomes?: { start(): void; stop(): void };
   claudeCode?: { start(): void; stop(): void };
+  /** Apre la finestra di Claude Code mentre `worker` è occupato. */
+  windowWorker?: Worker;
 }
 
 /** Rifiuta un job che non è dell'agenzia di questa riga `devices` (difesa in più: il claim lo filtra già nel DB). */
@@ -422,17 +427,39 @@ export class Computer {
       return this.switching ? all.filter((x) => x !== 'claude' && x !== CLAUDE_CODE_CAPABILITY) : all;
     };
 
-    const worker = new Worker({
-      queue: new JobQueue({ jobs: store.jobs, bus }),
+    const common = {
       workspaceId: w.id,
       deviceId: device.id,
       userId,
-      capabilities: capsNow,
       handlers,
       pollEveryMs: this.o.pollEveryMs ?? 5000,
       heartbeatEveryMs: this.o.heartbeatEveryMs ?? 20_000,
-      onError: (e) => this.log(`agenzia ${w.name}: ${(e as Error).message}`),
+      onError: (e: unknown) => this.log(`agenzia ${w.name}: ${(e as Error).message}`),
+    };
+    const worker = new Worker({
+      ...common,
+      queue: new JobQueue({ jobs: store.jobs, bus }),
+      capabilities: capsNow,
     });
+    // il Worker fa un lavoro alla volta e una run può durare mezz'ora: chi preme «Passa a Claude Code» non aspetta. Mentre
+    // quello è occupato, questo prende solo le richieste di aprire la finestra
+    const claimWindow = this.o.claudeCode?.claim;
+    const windowWorker =
+      claimWindow &&
+      new Worker({
+        ...common,
+        queue: new JobQueue({
+          jobs: {
+            ...store.jobs,
+            claim: async (deviceId) =>
+              worker.activeJobs.length > 0 && (await capsNow()).includes(CLAUDE_CODE_CAPABILITY)
+                ? claimWindow(deviceId)
+                : null,
+          },
+          bus,
+        }),
+        capabilities: () => [],
+      });
 
     // spie dei connettori all'avvio e poi periodicamente: alimentano le capacità e le Connessioni
     const checker = new HealthChecker({ ...healthDeps, store: store.collaboration, bus, now });
@@ -475,7 +502,13 @@ export class Computer {
       await check();
       await touch();
       // chi ha solo lettura (Viewer) non esegue job: il DB rifiuta il claim, quindi il suo Worker non parte
-      if (w.role !== 'viewer') worker.start();
+      if (w.role !== 'viewer') {
+        worker.start();
+        if (windowWorker) {
+          unit.windowWorker = windowWorker;
+          windowWorker.start();
+        }
+      }
       const every = (fn: () => unknown, ms: number) => {
         const t = setInterval(() => void fn(), ms);
         t.unref?.();
@@ -534,6 +567,7 @@ export class Computer {
 
   private teardown(unit: Unit) {
     unit.worker.stop();
+    unit.windowWorker?.stop();
     unit.personReplies?.stop();
     unit.draftOutcomes?.stop();
     unit.claudeCode?.stop();

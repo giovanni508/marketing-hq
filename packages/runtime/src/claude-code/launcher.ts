@@ -8,6 +8,7 @@ import { execFile, spawn } from 'node:child_process';
 import { lstatSync, readFileSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { resolveSpawnTarget } from '@hq/core';
+import type { ListedSession } from './events.ts';
 import { CLAUDE_ID } from './files.ts';
 
 type Env = Record<string, string | undefined>;
@@ -142,33 +143,67 @@ export async function openClaudeCodeWindow(o: OpenWindowOptions): Promise<void> 
   child.unref();
 }
 
+export interface ClaudeCommandOptions {
+  claudeBin?: string;
+  env?: Env;
+  execFn?: typeof execFile;
+}
+
+/** Un comando breve di Claude Code: ambiente pulito, nessuna finestra, mezzo minuto al massimo. */
+function runClaude(
+  args: string[],
+  o: ClaudeCommandOptions,
+): Promise<{ error: Error | null; stdout: string; stderr: string }> {
+  const env = cleanWindowEnv(o.env ?? process.env);
+  const target = resolveSpawnTarget(o.claudeBin ?? 'claude', args, process.platform, env);
+  return new Promise((resolve) => {
+    (o.execFn ?? execFile)(
+      target.file,
+      target.args,
+      {
+        env,
+        timeout: 30_000,
+        windowsHide: true,
+        ...(target.windowsVerbatimArguments ? { windowsVerbatimArguments: true } : {}),
+      },
+      (error, stdout, stderr) => resolve({ error, stdout: String(stdout), stderr: String(stderr) }),
+    );
+  });
+}
+
+/**
+ * Tutte le sessioni di Claude Code della persona, anche quelle ferme. Si tengono solo identificativi e stato: nomi e
+ * cartelle delle altre sessioni non servono e non si scrivono da nessuna parte (nemmeno nell'errore).
+ */
+export async function listClaudeSessions(o: ClaudeCommandOptions = {}): Promise<ListedSession[]> {
+  const { error, stdout } = await runClaude(['agents', '--json', '--all'], o);
+  let list: unknown = null;
+  try {
+    if (!error) list = JSON.parse(stdout.slice(Math.max(0, stdout.search(/^\s*\[/m))));
+  } catch {
+    /* non è un elenco */
+  }
+  if (!Array.isArray(list)) throw new Error('non riesco a leggere le sessioni di Claude Code');
+  const text = (v: unknown) => (typeof v === 'string' ? v : undefined);
+  return list.map((s: Record<string, unknown> | null) => ({
+    id: text(s?.id),
+    sessionId: text(s?.sessionId),
+    state: text(s?.state),
+    status: text(s?.status),
+    alive: typeof s?.pid === 'number',
+  }));
+}
+
 /**
  * Chiude una sessione aperta dallo script: `claude stop <id>` e poi `claude rm <id>`, che la toglie dal pannello (la
  * prossima apertura fa nascere un agente nuovo, con le istruzioni aggiornate). La conversazione resta sul computer
  * (`claude --resume`). Una sessione che la persona ha già tolto da sé va bene così.
  */
-export async function stopClaudeSession(
-  id: string,
-  o: { claudeBin?: string; env?: Env; execFn?: typeof execFile } = {},
-): Promise<void> {
+export async function stopClaudeSession(id: string, o: ClaudeCommandOptions = {}): Promise<void> {
   if (!CLAUDE_ID.test(id)) throw new Error('identificativo di Claude Code non valido');
-  const env = cleanWindowEnv(o.env ?? process.env);
-  const run = (command: 'stop' | 'rm') => {
-    const target = resolveSpawnTarget(o.claudeBin ?? 'claude', [command, id], process.platform, env);
-    return new Promise<void>((resolve, reject) => {
-      (o.execFn ?? execFile)(
-        target.file,
-        target.args,
-        {
-          env,
-          timeout: 30_000,
-          windowsHide: true,
-          ...(target.windowsVerbatimArguments ? { windowsVerbatimArguments: true } : {}),
-        },
-        (error, stdout, stderr) =>
-          !error || /no session matching/i.test(`${stdout} ${stderr}`) ? resolve() : reject(error),
-      );
-    });
+  const run = async (command: 'stop' | 'rm') => {
+    const { error, stdout, stderr } = await runClaude([command, id], o);
+    if (error && !/no session matching/i.test(`${stdout} ${stderr}`)) throw error;
   };
   const stopped = await run('stop').then(
     () => null,

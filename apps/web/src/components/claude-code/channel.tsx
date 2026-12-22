@@ -25,6 +25,7 @@ import {
   CLAUDE_CODE_BUTTON,
   CLAUDE_CODE_CLOSE_BUTTON,
   CLAUDE_CODE_FIRST_TIME_NOTE,
+  CLAUDE_CODE_PRIVACY_NOTE,
   CLAUDE_CODE_REOPEN_BUTTON,
   claudeCodeAgentsSummary,
 } from '@/lib/claude-code';
@@ -45,7 +46,7 @@ const LONG = 700;
 
 /**
  * Il canale «Claude Code»: ciò che si scrive agli agenti nella finestra sul computer arriva qui in tempo reale, con le
- * loro risposte. Da qui si apre, si riporta davanti e si chiude; si scrive nella finestra, non qui.
+ * loro risposte. Da qui si apre, si riapre e si chiude; si scrive nella finestra, non qui.
  */
 export function ClaudeCodeChannel({
   dense = false,
@@ -644,10 +645,13 @@ function Foot({ dense, bare }: { dense: boolean; bare: boolean }) {
       ) : (
         <div className={cn('flex flex-wrap gap-2', !dense && 'mx-auto w-full max-w-sm')}>
           {status.canStart ? (
-            <Button variant="primary" className={wide} disabled={busy} onClick={() => void cc.start()}>
-              {busy ? <WorkOrb color="#1b1206" /> : <TerminalWindow size={18} weight="bold" aria-hidden />}
-              {CLAUDE_CODE_BUTTON}
-            </Button>
+            <>
+              <p className="text-[13px] leading-snug text-text-dim">{CLAUDE_CODE_PRIVACY_NOTE}</p>
+              <Button variant="primary" className={wide} disabled={busy} onClick={() => void cc.start()}>
+                {busy ? <WorkOrb color="#1b1206" /> : <TerminalWindow size={18} weight="bold" aria-hidden />}
+                {CLAUDE_CODE_BUTTON}
+              </Button>
+            </>
           ) : null}
           {status.canClose && opening ? (
             <Button

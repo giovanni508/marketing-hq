@@ -30,10 +30,11 @@ import {
 import { createGoogleDriveClient, driveOutputWriter, type TokenStore } from '@hq/drive';
 import { createClient } from '@supabase/supabase-js';
 import { createClaudeCodeBridge } from '../claude-code/bridge.ts';
+import type { ListedSession } from '../claude-code/events.ts';
 import { claudeCodeBaseDir, turnOffOthers } from '../claude-code/files.ts';
 import { claudeCodeFolder } from '../claude-code/folder.ts';
 import { claudeCodeFactory } from '../claude-code/handler.ts';
-import { openClaudeCodeWindow, stopClaudeSession } from '../claude-code/launcher.ts';
+import { listClaudeSessions, openClaudeCodeWindow, stopClaudeSession } from '../claude-code/launcher.ts';
 import { createSupabaseImportBucket, historyImportFactory } from '../history-import/index.ts';
 import { collectInventory, RunObservation } from '../inventory/index.ts';
 import { createLocalRuntime } from '../local-runtime.ts';
@@ -129,6 +130,7 @@ export interface ComputerServiceOptions {
     folderFor?: (slug: string) => string;
     open?: (folder: string) => Promise<void>;
     stopSession?: (claudeId: string) => Promise<void>;
+    listSessions?: () => Promise<ListedSession[]>;
   };
 }
 
@@ -209,6 +211,7 @@ export async function createComputerService(o: ComputerServiceOptions): Promise<
     findExecutable(o.executor?.command ?? process.env.HQ_CLAUDE_BIN ?? 'claude');
   const stopSession =
     o.claudeCode?.stopSession ?? ((id: string) => stopClaudeSession(id, { claudeBin: claudeBin() }));
+  const listSessions = o.claudeCode?.listSessions ?? (() => listClaudeSessions({ claudeBin: claudeBin() }));
   const computer = new Computer({
     store: o.store,
     enabledAgencies: () => o.local.enabled(),
@@ -255,6 +258,7 @@ export async function createComputerService(o: ComputerServiceOptions): Promise<
             served: (agencies) => {
               turnOffOthers(claudeCodeDir, agencies);
             },
+            claim: (deviceId) => claudeCodeRepo.claim(deviceId),
             bridge: (agency) =>
               createClaudeCodeBridge({
                 repo: claudeCodeRepo,
@@ -267,6 +271,7 @@ export async function createComputerService(o: ComputerServiceOptions): Promise<
                   return folderFor(w.slug);
                 },
                 stopSession,
+                listSessions,
                 onLog: log,
               }),
           },

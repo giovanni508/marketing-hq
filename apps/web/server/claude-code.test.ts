@@ -66,6 +66,20 @@ describe('passa a Claude Code (livello server, simulazione)', () => {
     expect(chat.rows).toEqual([]);
   });
 
+  it('dice se il computer è acceso: da spento gli stati degli agenti sono gli ultimi arrivati', async () => {
+    const vero = new BackendService(Object.create(rt, { simulated: { value: false } }) as Runtime, U.socio);
+    const acceso = async (secondiFa: number) => {
+      await rt.root.db.pg.query(
+        `update public.devices set last_seen_at = now() - make_interval(secs => $1) where user_id = $2`,
+        [secondiFa, U.socio],
+      );
+      return (await call<ClaudeCodeOverview>(vero, 'getClaudeCode', WS)).mine?.deviceOnline;
+    };
+    expect(await acceso(600)).toBe(false);
+    expect((await overview(U.socio)).mine?.deviceOnline).toBe(true); // simulazione: il computer è il server
+    expect(await acceso(10)).toBe(true);
+  });
+
   it('il Capo la vede tra le altre; gli altri no', async () => {
     const capo = await overview(U.giovanni);
     expect(capo.mine).toBeNull();

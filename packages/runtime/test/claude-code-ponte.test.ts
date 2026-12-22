@@ -16,6 +16,7 @@ import { createClaudeCodeRepository, HqStoreError } from '@hq/db';
 import { PgGateway, PgliteDataStore } from '@hq/db/pglite';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createClaudeCodeBridge } from '../src/claude-code/bridge.ts';
+import { type ListedSession, RESTING_MESSAGE } from '../src/claude-code/events.ts';
 import { bridgeFiles } from '../src/claude-code/files.ts';
 import { claudeCodeFactory, OPENED_MESSAGE, readableError } from '../src/claude-code/handler.ts';
 import { Computer, type ComputerRuntime } from '../src/computer/index.ts';
@@ -240,6 +241,73 @@ describe('ponte', () => {
     expect(t.files.read()?.sessionId).toBe(t.session.id);
   });
 
+  it('dopo lo spegnimento del computer gli agenti non restano «al lavoro»: si dice una volta, poi riprendono', async () => {
+    const t = await opened();
+    t.annota('aaaa1111');
+    t.clock.t = Date.now();
+    t.hook('SessionStart', { source: 'startup' });
+    await t.bridge().sweep();
+    const kai = (await t.events())[0]?.agentSlug as string;
+    // il computer si spegne mentre lavora: l'ultimo evento è ancora sul disco, e nessun hook dice che si è fermato
+    t.hook('UserPromptSubmit', { prompt: 'prepara il piano' });
+    t.clock.t = Date.now() + 1000;
+    let elenco: ListedSession[] = [
+      { id: 'aaaa1111', sessionId: 'x', state: 'failed', status: undefined, alive: false },
+      { id: undefined, sessionId: 'altra-della-persona', state: undefined, status: 'busy', alive: true },
+    ];
+    let letture = 0;
+    const listSessions = async () => {
+      letture++;
+      return elenco;
+    };
+    const riavviato = t.bridge({ listSessions });
+    await riavviato.sweep();
+    await riavviato.sweep();
+    expect(letture).toBe(1);
+    expect(await t.stateOf(kai)).toBe('chiuso');
+    expect((await t.events()).map((e) => e.text)).toEqual([
+      'Sessione aperta',
+      'prepara il piano',
+      RESTING_MESSAGE,
+    ]);
+    expect((await t.events()).at(-1)).toMatchObject({ agentSlug: null, kind: 'stato' });
+    // acceso e spento di nuovo senza usarli: non si ripete
+    await t.bridge({ listSessions }).sweep();
+    expect(await t.events()).toHaveLength(3);
+    // la persona riapre la finestra e scrive; il servizio riparte mentre l'agente lavora
+    t.hook('SessionStart', { source: 'resume' });
+    t.hook('UserPromptSubmit', { prompt: 'continua' });
+    t.clock.t = Date.now() + 1000;
+    elenco = [{ id: 'aaaa1111', sessionId: 'x', state: 'working', status: 'busy', alive: true }];
+    await t.bridge({ listSessions }).sweep();
+    expect(await t.stateOf(kai)).toBe('al_lavoro');
+    expect(await t.events()).toHaveLength(4);
+  });
+
+  it('se l’elenco di Claude Code non si legge restano gli stati di prima; senza sessioni non si chiede niente', async () => {
+    const t = await opened();
+    let letture = 0;
+    const listSessions = async () => {
+      letture++;
+      throw new Error('non riesco a leggere le sessioni di Claude Code');
+    };
+    await t.bridge({ listSessions }).sweep();
+    expect(letture).toBe(0);
+    t.hook('UserPromptSubmit', { prompt: 'ciao' });
+    await t.bridge().sweep();
+    const kai = (await t.events())[0]?.agentSlug as string;
+    const b = t.bridge({ listSessions });
+    await b.sweep();
+    await b.sweep();
+    expect(letture).toBe(1);
+    expect(t.logs.filter((l) => l.includes('non riallineati'))).toHaveLength(1);
+    expect(await t.stateOf(kai)).toBe('al_lavoro');
+    // un'altra persona ha aperto la sessione: qui non si guarda niente
+    t.files.turnOn({ sessionId: t.session.id, folder: 'x', userId: U.socio });
+    await t.bridge({ listSessions }).sweep();
+    expect(letture).toBe(1);
+  });
+
   it('un testo che il database rifiuterebbe non blocca la coda: passa ripulito', async () => {
     const t = await opened();
     // incollato da un terminale: carattere zero, colori; e una risposta tagliata proprio dentro un’emoji
@@ -449,6 +517,7 @@ describe('computer intero', () => {
     stopSession?: (id: string) => Promise<void>;
     factory?: Partial<Parameters<typeof claudeCodeFactory>[0]>;
     served?: (agencies: readonly string[]) => void;
+    handlers?: ReturnType<ComputerRuntime['handlers']>;
   }) {
     const base = temp();
     const home = temp();
@@ -460,7 +529,7 @@ describe('computer intero', () => {
       machine: { machineId: 'm-cc', name: 'PC', platform: 'windows', appVersion: '0.0.1' },
       enabledAgencies: () => [WS],
       createRuntime: (): ComputerRuntime => ({
-        handlers: () => ({}),
+        handlers: () => o.handlers ?? {},
         extraCapabilities: async () => [],
         executor: new FakeExecutor(() => ''),
       }),
@@ -484,6 +553,7 @@ describe('computer intero', () => {
         ? {
             claudeCode: {
               ...(o.served ? { served: o.served } : {}),
+              claim: (deviceId) => repo().claim(deviceId),
               bridge: (agency) =>
                 createClaudeCodeBridge({
                   repo: repo(),
@@ -545,6 +615,50 @@ describe('computer intero', () => {
       await repo().close(s.id);
       await until(async () => bridgeFiles(join(t.base, WS)).read() === null);
     } finally {
+      t.c.stop();
+    }
+  });
+
+  it('con un agente al lavoro il bottone apre lo stesso, e di quello prende solo il suo lavoro', async () => {
+    const partiti: string[] = [];
+    let finisci = () => {};
+    const lungo = new Promise<void>((r) => {
+      finisci = r;
+    });
+    const t = computer({
+      claudeCode: true,
+      handlers: {
+        agent_run: async (job) => {
+          partiti.push(job.id);
+          await lungo;
+          return undefined;
+        },
+      },
+    });
+    const store = root.asUser(U.giovanni);
+    const run = () =>
+      store.jobs.enqueue({
+        workspaceId: WS,
+        kind: 'agent_run',
+        source: 'manual',
+        requiredCapabilities: ['claude'],
+        priority: 50,
+        maxAttempts: 1,
+      } as never);
+    await t.c.start();
+    try {
+      const primo = await run();
+      await until(async () => partiti.length === 1);
+      const secondo = await run();
+      const s = await repo().start(WS, null);
+      await until(async () => (await repo().get(s.id))?.phase === 'aperta');
+      expect(t.opened).toHaveLength(1);
+      expect(partiti).toEqual([primo?.id]);
+      expect((await store.jobs.get(secondo?.id as string))?.status).toBe('queued');
+      expect((await store.jobs.get(s.jobId as string))?.status).toBe('succeeded');
+      expect(await caps()).toEqual(expect.arrayContaining(['claude', CLAUDE_CODE_CAPABILITY]));
+    } finally {
+      finisci();
       t.c.stop();
     }
   });

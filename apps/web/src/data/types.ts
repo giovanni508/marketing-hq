@@ -1033,6 +1033,11 @@ export interface ClaudeCodeSessionView {
   folder: string | null;
   clientId: Id | null;
   deviceName: string | null;
+  /**
+   * Il computer HQ è acceso (segni di vita negli ultimi 2 minuti); null = nessun computer. Da spento gli stati degli
+   * agenti sono gli ultimi arrivati.
+   */
+  deviceOnline: boolean | null;
   requestedByName: string;
   /** true = aperta da me: solo in questo caso si può riaprire o chiudere. */
   mine: boolean;

@@ -15,11 +15,19 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
 import { datoLocale, generaHqLight } from '../../../scripts/hq-light/genera.ts';
-import { applyEntry, emptyState, nextAgents, SLUG_BY_TYPE } from '../src/claude-code/events.ts';
+import {
+  applyEntry,
+  emptyState,
+  nextAgents,
+  RESTING_MESSAGE,
+  SLUG_BY_TYPE,
+  statesEntry,
+} from '../src/claude-code/events.ts';
 import { bridgeFiles, claudeCodeBaseDir, turnOffOthers } from '../src/claude-code/files.ts';
 import { claudeCodeFolder, isLocalData, prepareClaudeCodeFolder } from '../src/claude-code/folder.ts';
 import {
   cleanWindowEnv,
+  listClaudeSessions,
   openClaudeCodeWindow,
   stopClaudeSession,
   windowArgs,
@@ -184,6 +192,7 @@ describe('segreti', () => {
 describe('eventi', () => {
   const at = '2026-12-22T10:00:00.000Z';
   const base = { v: 1 as const, at, claude: 'c-1', agente: 'kai' };
+  const kai = SLUG_BY_TYPE.get('kai') as string;
   it('ogni eroe ha il suo slug della web', () => {
     expect(SLUG_BY_TYPE.size).toBe(19);
     expect(SLUG_BY_TYPE.get('zeno')).toBe('nick-fury');
@@ -191,7 +200,6 @@ describe('eventi', () => {
 
   it('testo, attività senza input né ripetizioni, stati', () => {
     const s = emptyState(0);
-    const kai = SLUG_BY_TYPE.get('kai') as string;
     expect(applyEntry(s, { ...base, evento: 'UserPromptSubmit', testo: 'vai' }, 'a')).toMatchObject({
       kind: 'persona',
       agentSlug: kai,
@@ -233,6 +241,31 @@ describe('eventi', () => {
     ).toEqual(['pronto', 'non_aperto']);
   });
 
+  it('vale l’ordine: un agente chiuso dopo il riassunto resta chiuso, uno morto appena aperto non è aperto', () => {
+    const s = emptyState(0);
+    const zeno = { ...base, claude: 'c-0', agente: 'zeno' };
+    const squadra = { v: 1 as const, at, evento: 'Squadra', testo: '1 su 2' };
+    // senza rete per un po': tutto arriva nello stesso giro
+    applyEntry(s, { ...base, evento: 'SessionStart', origine: 'startup' }, 'a');
+    applyEntry(s, { ...zeno, evento: 'SessionStart', origine: 'startup' }, 'b');
+    applyEntry(s, { ...squadra, aperte: ['zeno'], nonAperte: ['kai'] }, 'c');
+    applyEntry(s, { ...zeno, evento: 'SessionEnd', motivo: 'other' }, 'd');
+    const righe = [
+      { slug: 'nick-fury', state: 'da_aprire' as const },
+      { slug: kai, state: 'da_aprire' as const },
+    ];
+    expect(nextAgents(righe, s).map((a) => a.state)).toEqual(['chiuso', 'non_aperto']);
+    // chi sta già lavorando non torna «pronto» per il riassunto
+    applyEntry(s, { ...zeno, evento: 'UserPromptSubmit', testo: 'vai' }, 'e');
+    applyEntry(s, { ...squadra, aperte: ['zeno', 'kai'], nonAperte: [] }, 'f');
+    expect(nextAgents(righe, s).map((a) => a.state)).toEqual(['al_lavoro', 'pronto']);
+    // aperto davvero al secondo tentativo: si annuncia
+    applyEntry(s, { ...squadra, aperte: [], nonAperte: ['kai'] }, 'g');
+    expect(applyEntry(s, { ...base, evento: 'SessionStart', origine: 'startup' }, 'h')?.text).toBe(
+      'Sessione aperta',
+    );
+  });
+
   it('un testo lungo si accorcia dopo aver oscurato, e lo dice', () => {
     const e = applyEntry(emptyState(0), { ...base, evento: 'Stop', testo: 'x'.repeat(20_000) }, 'a');
     expect(e?.text).toHaveLength(8000);
@@ -247,7 +280,6 @@ describe('eventi', () => {
     expect(t?.text).not.toContain('Ab9');
   });
 
-  const kai = SLUG_BY_TYPE.get('kai') as string;
   it('una risposta finita in errore o interrotta non lascia l’agente «al lavoro»', () => {
     const s = emptyState(0);
     applyEntry(s, { ...base, evento: 'UserPromptSubmit', testo: 'vai' }, 'a');
@@ -321,6 +353,84 @@ describe('eventi', () => {
   });
 });
 
+describe('stati veri dall’elenco di Claude Code', () => {
+  const at = '2026-12-22T10:00:00.000Z';
+  const riga = (id: string, state: string, status?: string) => ({
+    id,
+    sessionId: `${id}-intero`,
+    state,
+    status,
+    alive: status !== undefined,
+  });
+
+  it('con la squadra in piedi: chi lavora, chi aspetta, chi dorme per risparmiare memoria, chi si è chiuso', () => {
+    const e = statesEntry(
+      [
+        riga('a1', 'working', 'busy'),
+        riga('a2', 'blocked', 'waiting'),
+        riga('a3', 'done', 'idle'),
+        riga('a4', 'done'),
+        riga('a5', 'stopped'),
+        riga('a7', 'failed'),
+        { id: undefined, sessionId: 'finestra', state: undefined, status: 'busy', alive: true },
+        riga('estranea', 'working', 'busy'),
+      ],
+      [
+        ['a1', 'kai'],
+        ['a2', 'rio'],
+        ['a3', 'pia'],
+        ['a4', 'gus'],
+        ['a5', 'eco'],
+        ['a6', 'mira'],
+        // due sessioni dello stesso agente: vale quella che lavora, anche se è una finestra della persona
+        ['a7', 'vera'],
+        ['finestra', 'vera'],
+      ],
+      at,
+    );
+    expect(e.stati).toEqual({
+      kai: 'al_lavoro',
+      rio: 'aspetta_te',
+      pia: 'pronto',
+      gus: 'pronto',
+      eco: 'chiuso',
+      mira: 'chiuso',
+      vera: 'al_lavoro',
+    });
+    expect(e.testo).toBeNull();
+  });
+
+  it('nemmeno un processo acceso: la squadra è ferma, anche se le altre sessioni della persona girano', () => {
+    const e = statesEntry(
+      [riga('a1', 'done'), riga('a2', 'failed'), riga('estranea', 'working', 'busy')],
+      [
+        ['a1', 'kai'],
+        ['a2', 'rio'],
+      ],
+      at,
+    );
+    expect(e).toMatchObject({
+      evento: 'Stati',
+      stati: { kai: 'chiuso', rio: 'chiuso' },
+      testo: RESTING_MESSAGE,
+    });
+  });
+
+  it('una voce rovinata non inventa agenti né stati; dopo una chiusura la sessione nuova si annuncia', () => {
+    const s = emptyState(0);
+    const kai = SLUG_BY_TYPE.get('kai') as string;
+    const avvio = { v: 1 as const, at, evento: 'SessionStart', agente: 'kai', origine: 'startup' };
+    applyEntry(s, { ...avvio, claude: 'c-1' }, 'a');
+    applyEntry(s, { v: 1, at, evento: 'Stati', stati: { nessuno: 'pronto', [kai]: 'boh' as never } }, 'b');
+    expect(s.current).toEqual({ [kai]: 'pronto' });
+    applyEntry(s, { v: 1, at, evento: 'Stati', stati: { [kai]: 'chiuso' } }, 'c');
+    expect(applyEntry(s, { ...avvio, claude: 'c-2' }, 'd')?.text).toBe('Sessione aperta');
+    // quella di prima non conta più: chiusa la nuova, l'agente è chiuso
+    applyEntry(s, { ...avvio, claude: 'c-2', evento: 'SessionEnd', motivo: 'other' }, 'e');
+    expect(s.current[kai]).toBe('chiuso');
+  });
+});
+
 describe('cartella', () => {
   it('HQ-Lab-Claude/<agenzia> nella cartella della persona, sempre senza spazi', () => {
     expect(claudeCodeFolder('sales-process', { home: '/casa/mario', env: {} })).toBe(
@@ -381,6 +491,8 @@ describe('cartella', () => {
     elenco.files = {
       ...elenco.files,
       [`../fuori-${process.pid}.txt`]: x,
+      [`..\\fuori-${process.pid}.txt`]: x,
+      [`.claude\\..\\..\\fuori-${process.pid}.txt`]: x,
       [fuori]: x,
       'clienti/mio/scheda.md': x,
     };
@@ -389,6 +501,37 @@ describe('cartella', () => {
     expect(existsSync(fuori)).toBe(true);
     expect(existsSync(join(cartella, 'clienti/mio/scheda.md'))).toBe(true);
     rmSync(fuori);
+  });
+
+  it('dentro la cartella: percorsi scritti in altro modo non toccano i dati della persona né i file di adesso', () => {
+    const modello = temp();
+    const cartella = temp();
+    put(modello, 'CLAUDE.md', 'x');
+    put(modello, 'avvia-squadra.mjs', 'x');
+    put(modello, '.claude/agents/kai.md', 'agente');
+    put(modello, '.claude/vecchio/nota.md', 'x');
+    prepareClaudeCodeFolder(modello, cartella);
+    put(cartella, 'clienti/mio/scheda.md', 'x');
+    // nella light una cartella ha preso il posto di un file: non deve rompere ogni apertura
+    rmSync(join(cartella, '.claude/vecchio/nota.md'));
+    mkdirSync(join(cartella, '.claude/vecchio/nota.md'));
+    rmSync(join(modello, '.claude/vecchio'), { recursive: true });
+    const elenco = JSON.parse(readFileSync(join(cartella, '.claude/hq-lab.json'), 'utf8'));
+    const x = elenco.files['CLAUDE.md'];
+    elenco.files = {
+      ...elenco.files,
+      './clienti/mio/scheda.md': x,
+      'Clienti/mio/scheda.md': x,
+      './/clienti/mio/scheda.md': x,
+      // su Windows e macOS è lo stesso file di quello appena copiato
+      '.claude/agents/KAI.md': elenco.files['.claude/agents/kai.md'],
+      './CLAUDE.md': x,
+    };
+    writeFileSync(join(cartella, '.claude/hq-lab.json'), JSON.stringify(elenco));
+    expect(() => prepareClaudeCodeFolder(modello, cartella)).not.toThrow();
+    expect(existsSync(join(cartella, 'clienti/mio/scheda.md'))).toBe(true);
+    expect(existsSync(join(cartella, '.claude/agents/kai.md'))).toBe(true);
+    expect(existsSync(join(cartella, 'CLAUDE.md'))).toBe(true);
   });
 
   it('senza il modello l’errore è chiaro', () => {
@@ -513,6 +656,51 @@ describe('finestra', () => {
     await stopClaudeSession('c971e91d', o);
     fallisce = (args) => `${args[0]} no`;
     await expect(stopClaudeSession('c971e91d', o)).rejects.toThrow('stop no');
+  });
+
+  it('l’elenco delle sessioni: solo identificativi e stato, mai nomi o cartelle, nemmeno nell’errore', async () => {
+    const calls: string[][] = [];
+    let risposta: [Error | null, string] = [null, ''];
+    const execFn = ((
+      _file: string,
+      args: string[],
+      _o: unknown,
+      done: (e: Error | null, out: string, err: string) => void,
+    ) => {
+      calls.push(args);
+      done(risposta[0], risposta[1], '');
+    }) as never;
+    const o = { claudeBin: 'C:\\x\\claude.exe', env, execFn };
+    const elenco = [
+      {
+        id: 'c971e91d',
+        sessionId: 's-1',
+        name: 'Kai',
+        cwd: 'C:\\Clienti',
+        state: 'done',
+        status: 'idle',
+        pid: 7,
+      },
+      { sessionId: 's-2', name: 'Contratto riservato', cwd: 'C:\\Privato', kind: 'interactive' },
+      null,
+    ];
+    risposta = [null, `Avviso: [aggiornamento] disponibile\n${JSON.stringify(elenco, null, 2)}\n`];
+    expect(await listClaudeSessions(o)).toEqual([
+      { id: 'c971e91d', sessionId: 's-1', state: 'done', status: 'idle', alive: true },
+      { id: undefined, sessionId: 's-2', state: undefined, status: undefined, alive: false },
+      { id: undefined, sessionId: undefined, state: undefined, status: undefined, alive: false },
+    ]);
+    expect(calls).toEqual([['agents', '--json', '--all']]);
+    for (const r of [
+      [null, '[{"name":"Contratto riservato"'],
+      [null, '{"name":"Contratto riservato"}'],
+      [null, ''],
+      [new Error('Contratto riservato'), '[]'],
+    ] as [Error | null, string][]) {
+      risposta = r;
+      const e = await listClaudeSessions(o).catch((x: Error) => x.message);
+      expect(e).toBe('non riesco a leggere le sessioni di Claude Code');
+    }
   });
 
   it('il ponte e il servizio usano la stessa cartella', async () => {

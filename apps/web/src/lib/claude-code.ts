@@ -60,6 +60,12 @@ interface SessionTimes {
   message: string | null;
   requestedAt: string;
 }
+/** Con la vista intera (`ClaudeCodeSessionView`) lo stato di una sessione aperta è più preciso. */
+interface SessionLive {
+  agents?: readonly ClaudeCodeAgent[];
+  deviceOnline?: boolean | null;
+}
+const OPEN_STATES: readonly ClaudeCodeAgentState[] = ['pronto', 'al_lavoro', 'aspetta_te'];
 
 /** Richiesta che non aprirà più niente (regola dei 3 minuti): si può riprovare. */
 export function isStartExpired(s: SessionTimes, now: Date): boolean {
@@ -74,13 +80,14 @@ export function isStartExpired(s: SessionTimes, now: Date): boolean {
  * aspetta.
  */
 export function claudeCodePollMs(
-  s: (SessionTimes & { agents: readonly ClaudeCodeAgent[] }) | null,
+  s: (SessionTimes & SessionLive) | null,
   now: Date,
   visible = true,
 ): number | null {
   if (!s || !visible || !isClaudeCodeOpen(s.phase) || isStartExpired(s, now)) return null;
   if (s.phase !== 'aperta') return CLAUDE_CODE_POLL_MS;
-  return s.agents.some((a) => a.state === 'al_lavoro') ? WORKING_POLL_MS : QUIET_POLL_MS;
+  const working = s.deviceOnline !== false && s.agents?.some((a) => a.state === 'al_lavoro');
+  return working ? WORKING_POLL_MS : QUIET_POLL_MS;
 }
 
 export interface ClaudeCodeStatus {
@@ -94,7 +101,7 @@ export interface ClaudeCodeStatus {
 }
 
 /** Cosa dire della mia sessione (null = mai aperta). */
-export function claudeCodeStatus(s: SessionTimes | null, now: Date): ClaudeCodeStatus {
+export function claudeCodeStatus(s: (SessionTimes & SessionLive) | null, now: Date): ClaudeCodeStatus {
   const idle = { canStart: true, canClose: false };
   if (!s) return { title: 'Claude Code non è aperto', detail: null, tone: 'fermo', ...idle };
   if (isStartExpired(s, now))
@@ -111,22 +118,32 @@ export function claudeCodeStatus(s: SessionTimes | null, now: Date): ClaudeCodeS
       const late = now.getTime() - Date.parse(s.requestedAt) > CLAUDE_CODE_QUEUE_HINT_SECONDS * 1000;
       return {
         title: 'Chiamo il tuo computer',
-        detail: late
-          ? 'Ci sta mettendo un po\u2019: forse sta finendo un altro lavoro, oppure è spento.'
-          : null,
+        detail: late ? 'Ci sta mettendo un po\u2019: controlla che il computer sia acceso e sveglio.' : null,
         ...waiting,
       };
     }
     case 'apertura':
       return { title: 'Apro Claude Code sul tuo computer', detail: s.message, ...waiting };
-    case 'aperta':
-      return {
-        title: 'Claude Code è aperto',
-        detail: s.message,
-        tone: 'ok',
-        canStart: true,
-        canClose: true,
-      };
+    case 'aperta': {
+      const open = { canStart: true, canClose: true };
+      if (s.deviceOnline === false)
+        return {
+          title: 'Il computer HQ è spento',
+          detail: `Questa è l\u2019ultima situazione arrivata: le novità arrivano quando si riaccende. Se la finestra non c\u2019è più, allora premi «${CLAUDE_CODE_REOPEN_BUTTON}».`,
+          tone: 'fermo',
+          ...open,
+        };
+      // il computer è stato spento, o la persona li ha fermati tutti
+      const has = (...states: ClaudeCodeAgentState[]) => s.agents?.some((a) => states.includes(a.state));
+      if (has('chiuso') && !has(...OPEN_STATES))
+        return {
+          title: 'Gli agenti sono fermi',
+          detail: `Per riprenderli premi «${CLAUDE_CODE_REOPEN_BUTTON}».`,
+          tone: 'fermo',
+          ...open,
+        };
+      return { title: 'Claude Code è aperto', detail: s.message, tone: 'ok', ...open };
+    }
     case 'chiusa':
       return { title: 'Sessione chiusa', detail: s.message, tone: 'fermo', ...idle };
     case 'annullata':
@@ -149,7 +166,7 @@ export interface ClaudeCodeAgentsSummary {
 export function claudeCodeAgentsSummary(agents: readonly ClaudeCodeAgent[]): ClaudeCodeAgentsSummary {
   const count = (...s: ClaudeCodeAgentState[]) => agents.filter((a) => s.includes(a.state)).length;
   const total = agents.length;
-  const open = count('pronto', 'al_lavoro', 'aspetta_te');
+  const open = count(...OPEN_STATES);
   const working = count('al_lavoro');
   const waiting = count('aspetta_te');
   const notOpened = count('non_aperto');

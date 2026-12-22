@@ -19,26 +19,26 @@ function Mark({ className }: { className?: string }) {
   );
 }
 
-/** «Passa a Claude Code» nella barra in alto: apre le sessioni sul computer, o riporta davanti la finestra. */
+/** «Passa a Claude Code» nella barra in alto: apre le sessioni sul computer, o una finestra nuova sulla squadra già aperta. */
 export function ClaudeCodeButton({ className }: { className?: string }) {
-  const { can, mine, opening, busy, start } = useClaudeCode();
+  const { can, mine, opening, busy, enter } = useClaudeCode();
   if (!can) return null;
   const open = mine?.phase === 'aperta';
   return (
     <button
       type="button"
-      onClick={() => void start()}
+      onClick={enter}
       disabled={busy}
       aria-label={
         opening
           ? 'Claude Code si sta aprendo'
           : open
-            ? `${CLAUDE_CODE_BUTTON}: è aperto, riporto la finestra davanti`
+            ? `${CLAUDE_CODE_BUTTON}: la squadra è aperta, apre un’altra finestra sul computer`
             : CLAUDE_CODE_BUTTON
       }
       title={
         open
-          ? 'Riporta davanti la finestra sul tuo computer'
+          ? 'La squadra è già aperta: apre un’altra finestra sul tuo computer, senza raddoppiare gli agenti'
           : 'Apre 19 sessioni di Claude Code sul tuo computer, una per ogni agente'
       }
       data-testid="passa-a-claude-code"
@@ -60,7 +60,7 @@ export function ClaudeCodeButton({ className }: { className?: string }) {
 
 /** Lo stesso, come riga del foglio «Altro» sul telefono: la finestra si apre sul computer. */
 export function ClaudeCodeSheetRow({ onGo }: { onGo: () => void }) {
-  const { can, mine, opening, busy, start } = useClaudeCode();
+  const { can, mine, opening, busy, enter } = useClaudeCode();
   const { showClaudeCode } = useDock();
   if (!can) return null;
   const open = mine?.phase === 'aperta';
@@ -72,7 +72,7 @@ export function ClaudeCodeSheetRow({ onGo }: { onGo: () => void }) {
         onGo();
         // dal telefono la finestra è già davanti sul computer: qui interessa la conversazione
         if (open || opening) showClaudeCode();
-        else void start();
+        else enter();
       }}
       className="flex w-full shrink-0 items-center gap-3 rounded-ctl border border-line bg-surface-2/70 px-3.5 py-3 text-left"
     >

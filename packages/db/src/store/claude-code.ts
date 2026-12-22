@@ -7,8 +7,10 @@ import {
   type ClaudeCodeReport,
   ClaudeCodeSession,
   isClaudeCodeOpen,
+  type Job,
 } from '@hq/core';
 import { type Filter, f, type Gateway, type Row } from './gateway.ts';
+import { mapJob } from './mappers.ts';
 
 /**
  * «Passa a Claude Code» (decisioni 510-514, migrazione `20261220003300`). Si scrive solo con le RPC `security definer`;
@@ -24,6 +26,8 @@ export interface ClaudeCodeRepository {
   latestOf(workspaceId: string, userId: string): Promise<ClaudeCodeSession | null>;
   /** Per il Capo: quelle delle altre persone ancora in piedi o cambiate dopo `since`, dalla richiesta più nuova. */
   listOthers(workspaceId: string, userId: string, since: string): Promise<ClaudeCodeSession[]>;
+  /** Computer: prende la richiesta di aprire la finestra diretta a lui, anche mentre fa un altro lavoro. */
+  claim(deviceId: string): Promise<Job | null>;
   /** Computer: le sessioni ancora aperte su questo computer (dopo un riavvio). */
   listOpenOnDevice(workspaceId: string, deviceId: string): Promise<ClaudeCodeSession[]>;
   /** Computer: fase, cartella, agenti. Restituisce la riga (se la persona ha chiuso lo si vede dalla fase). */
@@ -111,6 +115,10 @@ export function createClaudeCodeRepository(g: Gateway): ClaudeCodeRepository {
       return [...new Map(rows.flat().map((r) => [r.id, mapClaudeCodeSession(r)])).values()].sort((a, b) =>
         b.requestedAt.localeCompare(a.requestedAt),
       );
+    },
+    async claim(deviceId) {
+      const rows = (await g.rpc('claim_claude_code', { p_device_id: deviceId }, 'rows')) as Row[];
+      return rows[0] ? mapJob(rows[0]) : null;
     },
     async listOpenOnDevice(workspaceId, deviceId) {
       const rows = await g.select('claude_code_sessions', {

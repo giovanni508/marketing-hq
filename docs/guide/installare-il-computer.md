@@ -70,6 +70,8 @@ Passando il mouse sopra l'icona vedi chi sei, le agenzie abilitate, l'**ultimo b
 
 Il PC deve essere acceso, con la sessione Windows aperta e connesso a internet perché i lavori vengano eseguiti.
 
+Con questa app il bottone **Passa a Claude Code** di HQ Lab per ora non funziona: serve il computer installato con il comando della pagina «Collega Claude» (vedi `docs/guide/passa-a-claude-code.md`).
+
 ## Se qualcosa non va
 
 - **"Windows ha protetto il PC"**: vedi il punto 2, serve **Esegui comunque**.

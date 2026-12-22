@@ -1,4 +1,4 @@
-import type { ClaudeCodeEvent } from '@hq/core/browser';
+import type { ClaudeCodeAgentState, ClaudeCodeEvent } from '@hq/core/browser';
 import { describe, expect, it } from 'vitest';
 import {
   claudeCodeAgentsSummary,
@@ -32,6 +32,35 @@ describe('testi dello stato della sessione', () => {
     expect(s('aperta', 3600)).toMatchObject({ tone: 'ok', canStart: true, canClose: true });
     expect(s('errore', 5)).toMatchObject({ tone: 'errore', canStart: true });
   });
+  it('computer spento o agenti tutti fermi: non dice che è aperto, e la finestra si può riaprire', () => {
+    const aperta = { phase: 'aperta' as const, message: 'Squadra aperta', requestedAt: ago(3600) };
+    const agenti = (...states: ClaudeCodeAgentState[]) =>
+      states.map((state, i) => ({ slug: `a${i}`, state }));
+    const stato = (extra: object) => claudeCodeStatus({ ...aperta, ...extra }, NOW);
+    expect(stato({ agents: agenti('al_lavoro', 'pronto'), deviceOnline: false })).toMatchObject({
+      title: 'Il computer HQ è spento',
+      tone: 'fermo',
+      canStart: true,
+      canClose: true,
+    });
+    expect(stato({ agents: agenti('chiuso', 'non_aperto'), deviceOnline: true })).toMatchObject({
+      title: 'Gli agenti sono fermi',
+      tone: 'fermo',
+      canStart: true,
+    });
+    // appena aperta, o con qualcuno in piedi, o senza saperlo: resta aperta
+    for (const extra of [
+      { agents: agenti('da_aprire'), deviceOnline: true },
+      { agents: agenti('chiuso', 'pronto'), deviceOnline: true },
+      { agents: agenti('non_aperto'), deviceOnline: null },
+      {},
+    ])
+      expect(stato(extra)).toMatchObject({
+        title: 'Claude Code è aperto',
+        detail: 'Squadra aperta',
+        tone: 'ok',
+      });
+  });
   it('dopo 3 minuti una richiesta non aperta si può rifare', () => {
     expect(isStartExpired({ phase: 'apertura', message: null, requestedAt: ago(181) }, NOW)).toBe(true);
     expect(isStartExpired({ phase: 'aperta', message: null, requestedAt: ago(9999) }, NOW)).toBe(false);
@@ -62,6 +91,9 @@ describe('ogni quanto rileggere', () => {
     expect(poll('apertura', 5)).toBe(2000);
     expect(poll('aperta', 3600, 'al_lavoro')).toBe(10_000);
     expect(poll('aperta', 3600)).toBe(60_000);
+    // computer spento: «al lavoro» è l'ultimo stato arrivato, non c'è fretta
+    const s = { phase: 'aperta' as const, message: null, requestedAt: ago(3600), deviceOnline: false };
+    expect(claudeCodePollMs({ ...s, agents: [{ slug: 'fury', state: 'al_lavoro' }] }, NOW)).toBe(60_000);
   });
   it('mai aperta, chiusa, scaduta o scheda nascosta: non si rilegge', () => {
     expect(claudeCodePollMs(null, NOW)).toBeNull();

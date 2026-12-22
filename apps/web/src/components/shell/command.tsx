@@ -114,7 +114,7 @@ function useRows(): Row[] {
         hint: 'Una sessione per ogni agente sul tuo computer',
         words: 'terminale finestra sessione computer',
         icon: TerminalWindow,
-        run: () => void claude.start(),
+        run: claude.enter,
       });
     if (role === 'capo' || role === 'manager')
       rows.push({
@@ -149,7 +149,7 @@ function useRows(): Row[] {
         href: `/agenti/${a.slug}`,
       });
     return rows;
-  }, [session, role, clients.data, dock.order, dock.mention, claude.can, claude.start]);
+  }, [session, role, clients.data, dock.order, dock.mention, claude.can, claude.enter]);
 }
 
 function Search({ close }: { close: () => void }) {

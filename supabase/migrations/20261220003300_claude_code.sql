@@ -231,6 +231,47 @@ end;
 $$;
 
 -- -----------------------------------------------------------------------------
+-- Il computer prende la richiesta anche mentre lavora. Con `claim_job` fa un lavoro alla volta, e una run può durare
+-- mezz'ora: dopo 3 minuti il clic scadrebbe. Qui passa solo `claude_code_session`, e solo sul computer a cui è diretta.
+-- -----------------------------------------------------------------------------
+create function public.claim_claude_code(p_device_id uuid, p_lease_seconds integer default 300)
+returns setof public.job_queue
+language plpgsql security definer
+set search_path = ''
+as $$
+declare
+  v_device public.devices;
+begin
+  if p_lease_seconds is null or p_lease_seconds < 1 or p_lease_seconds > 3600 then
+    raise exception 'lease tra 1 e 3600 secondi' using errcode = '22023';
+  end if;
+  v_device := private.assert_device(p_device_id);
+  return query
+  update public.job_queue j
+  set status = 'claimed',
+      claimed_by = p_device_id,
+      claimed_at = now(),
+      lease_until = now() + make_interval(secs => p_lease_seconds),
+      attempts = j.attempts + 1
+  where j.id = (
+    select q.id from public.job_queue q
+    where q.workspace_id = v_device.workspace_id
+      and q.kind::text = 'claude_code_session'
+      and q.status = 'queued'
+      and q.run_at <= now()
+      and q.target_device_id = p_device_id
+      and q.target_user_id = v_device.user_id
+      -- come in `claim_job`: in un'agenzia sospesa non si prende niente
+      and private.can_operate_as(q.workspace_id, q.client_id, v_device.user_id)
+    order by q.created_at
+    limit 1
+    for update skip locked
+  )
+  returning j.*;
+end;
+$$;
+
+-- -----------------------------------------------------------------------------
 -- La riga della sessione per chi l'ha aperta (e solo per lui)
 -- -----------------------------------------------------------------------------
 create function private.own_claude_code_session(p_id uuid) returns public.claude_code_sessions
@@ -430,10 +471,12 @@ create trigger claude_code_job_ended after update of status on public.job_queue
 revoke all on function private.claude_code_job_ended() from public, anon;
 
 revoke all on function public.start_claude_code(uuid, uuid) from public, anon;
+revoke all on function public.claim_claude_code(uuid, integer) from public, anon;
 revoke all on function public.report_claude_code(uuid, text, jsonb, text, text) from public, anon;
 revoke all on function public.append_claude_code_events(uuid, jsonb) from public, anon;
 revoke all on function public.close_claude_code(uuid) from public, anon;
 grant execute on function public.start_claude_code(uuid, uuid) to authenticated;
+grant execute on function public.claim_claude_code(uuid, integer) to authenticated;
 grant execute on function public.report_claude_code(uuid, text, jsonb, text, text) to authenticated;
 grant execute on function public.append_claude_code_events(uuid, jsonb) to authenticated;
 grant execute on function public.close_claude_code(uuid) to authenticated;
