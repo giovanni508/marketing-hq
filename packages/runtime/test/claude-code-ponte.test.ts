@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import {
   mkdirSync,
   mkdtempSync,
@@ -169,6 +170,37 @@ describe('ponte', () => {
       [1, 'due'],
     ]);
     expect(t.files.events(t.session.id)).toEqual([]);
+  });
+
+  it('con HQ Lab acceso due volte manda un servizio solo; se si ferma o si blocca subentra l’altro', async () => {
+    const t = await opened();
+    const altro = (pid: number, at = t.clock.t) =>
+      writeFileSync(join(t.dir, 'servizio.json'), JSON.stringify({ pid, at }));
+    const bridge = t.bridge();
+    t.hook('UserPromptSubmit', { prompt: 'uno' });
+    // il processo che ha lanciato i test: vivo, e non è questo
+    altro(process.ppid);
+    expect(await bridge.sweep()).toEqual({ sent: 0, closed: false });
+    await bridge.sweep();
+    expect(t.logs.filter((l) => /acceso due volte/.test(l))).toHaveLength(1);
+    expect(t.files.events(t.session.id)).toHaveLength(1);
+    // vivo ma fermo da troppo tempo
+    altro(process.ppid, t.clock.t - 151_000);
+    expect(await bridge.sweep()).toMatchObject({ sent: 1 });
+    // morto: Riavvia dall'icona non fa aspettare nessuno
+    t.hook('UserPromptSubmit', { prompt: 'due' });
+    altro(spawnSync(process.execPath, ['-e', '0']).pid);
+    expect(await bridge.sweep()).toMatchObject({ sent: 1 });
+    expect((await t.events()).map((e) => e.text)).toEqual(['uno', 'due']);
+    // la presa si rinnova solo ogni tanto: niente scritture a ogni giro
+    const presa = () => readFileSync(join(t.dir, 'servizio.json'), 'utf8');
+    const prima = presa();
+    t.clock.t += 40_000;
+    await bridge.sweep();
+    expect(presa()).toBe(prima);
+    t.clock.t += 20_000;
+    await bridge.sweep();
+    expect(presa()).not.toBe(prima);
   });
 
   it('un file a metà o illeggibile non blocca gli altri', async () => {

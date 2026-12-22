@@ -70,6 +70,7 @@ export function createClaudeCodeBridge(o: ClaudeCodeBridgeOptions): ClaudeCodeBr
   let failures = 0;
   let failedAt = 0;
   let lastError = '';
+  let standby = false;
 
   const shutDown = async (sessionId: string) => {
     files.turnOff(sessionId);
@@ -153,6 +154,12 @@ export function createClaudeCodeBridge(o: ClaudeCodeBridgeOptions): ClaudeCodeBr
     }
     const id = bridge.sessionId;
     const t = now();
+    if (!files.claim(t)) {
+      if (!standby) log('HQ Lab è acceso due volte su questo computer: gli eventi li manda l’altro');
+      standby = true;
+      return result;
+    }
+    standby = false;
     if (id !== current) {
       current = id;
       activeAt = t;

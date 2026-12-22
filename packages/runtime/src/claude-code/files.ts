@@ -2,8 +2,8 @@
  * I file del ponte di «Passa a Claude Code» sul computer (decisione 517), una cartella per agenzia:
  * `ponte.json` (acceso: sessione, cartella e persona), `ponte-sospeso.json` (di un'altra persona), `eventi/<sessione>/`
  * (scritti dall'hook della cartella), `avviate/<id>` (le sessioni di Claude Code aperte dallo script: si fermano solo
- * quelle), `da-fermare/<id>` (una chiusura in corso) e `stato-<sessione>.json`. La stessa cartella la calcola
- * `ponte.mjs` (`scripts/hq-light/ponte.ts`).
+ * quelle), `da-fermare/<id>` (una chiusura in corso), `stato-<sessione>.json` e `servizio.json` (quale processo manda
+ * gli eventi). La stessa cartella la calcola `ponte.mjs` (`scripts/hq-light/ponte.ts`).
  */
 import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -28,6 +28,8 @@ const UUID = /^[0-9a-fA-F-]{8,64}$/;
 export const CLAUDE_ID = /^[0-9a-f]{6,36}$/;
 /** Un file temporaneo più vecchio di così non lo sta più scrivendo nessuno. */
 const ORPHAN_MS = 10_000;
+/** Un servizio che non rinnova la presa da così tanto è bloccato: subentra un altro. */
+const CLAIM_MS = 150_000;
 
 export function readJson<T>(file: string): T | null {
   try {
@@ -69,6 +71,16 @@ const list = (dir: string): string[] => {
     return readdirSync(dir).sort();
   } catch {
     return [];
+  }
+};
+
+const isAlive = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    // esiste, ma è di un altro utente di Windows
+    return (e as NodeJS.ErrnoException).code === 'EPERM';
   }
 };
 
@@ -118,6 +130,20 @@ export function bridgeFiles(dir: string) {
     /** Il ponte non è di chi usa HQ Lab adesso: si spegne ma si ricorda, e le sue sessioni non si toccano. */
     suspend(): void {
       if (read()) rename(on, held);
+    },
+    /**
+     * Gli eventi li manda un servizio alla volta: due accesi sullo stesso computer (l'icona e un terminale) darebbero lo
+     * stesso numero a due eventi, e uno si perderebbe. false = tocca a un altro processo, vivo e attivo.
+     */
+    claim(now: number): boolean {
+      const file = join(dir, 'servizio.json');
+      const owner = readJson<{ pid?: unknown; at?: unknown }>(file);
+      const pid = Number(owner?.pid);
+      const age = now - Number(owner?.at);
+      if (pid !== process.pid && age >= 0 && age < CLAIM_MS && isAlive(pid)) return false;
+      if (pid !== process.pid || !(age >= 0 && age < CLAIM_MS / 3))
+        writeJson(file, { pid: process.pid, at: now });
+      return true;
     },
     suspended: () => readBridge(held),
     forgetSuspended: () => rmSync(held, { force: true }),
