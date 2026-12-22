@@ -3,6 +3,7 @@
  * La conversazione che arriva da Claude Code è un canale a parte: non sono messaggi della chat di squadra.
  */
 import {
+  CLAUDE_CODE_KEEP_DAYS,
   CLAUDE_CODE_QUEUE_HINT_SECONDS,
   CLAUDE_CODE_START_TIMEOUT_SECONDS,
   type ClaudeCodeAgent,
@@ -17,10 +18,14 @@ export const CLAUDE_CODE_BUTTON = 'Passa a Claude Code';
 export const CLAUDE_CODE_REOPEN_BUTTON = 'Riapri la finestra';
 export const CLAUDE_CODE_CLOSE_BUTTON = 'Chiudi la sessione';
 export const CLAUDE_CODE_FIRST_TIME_NOTE =
-  'La prima volta, nella finestra che si apre sul computer, conferma a mano che ti fidi della cartella e l\u2019avviso sui permessi.';
+  'La prima volta Claude Code chiede, nella finestra che si apre sul computer, se ti fidi della cartella: rispondi lì. Finché non rispondi gli agenti non partono.';
+/** Da mostrare accanto al bottone, prima del clic. */
+export const CLAUDE_CODE_PRIVACY_NOTE = `Quello che scrivi agli agenti in quella finestra, e le loro risposte, compare anche qui: lo vedete tu e il Capo, per ${CLAUDE_CODE_KEEP_DAYS} giorni. Non scrivere password o codici.`;
 
-/** Ogni quanto rileggere sessione ed eventi mentre è aperta (in produzione avvisa anche il tempo reale). */
+/** Ogni quanto rileggere sessione ed eventi mentre si apre: chi ha cliccato sta guardando. */
 export const CLAUDE_CODE_POLL_MS = 2000;
+const WORKING_POLL_MS = 10_000;
+const QUIET_POLL_MS = 60_000;
 
 /**
  * Errori di «Passa a Claude Code»: gli stessi testi delle RPC (migrazione 20261220003300), usati dai dati dimostrativi.
@@ -60,6 +65,22 @@ interface SessionTimes {
 export function isStartExpired(s: SessionTimes, now: Date): boolean {
   if (s.phase !== 'in_coda' && s.phase !== 'apertura') return false;
   return now.getTime() - Date.parse(s.requestedAt) > CLAUDE_CODE_START_TIMEOUT_SECONDS * 1000;
+}
+
+/**
+ * Fra quanti millisecondi rileggere, null = non serve. Le novità le annuncia già il tempo reale (argomento
+ * `claudeCode`): questa è la rete di sicurezza se si perde. Ogni lettura è una chiamata al server e la finestra può
+ * restare aperta tutto il giorno, quindi si va veloci solo mentre si apre. Con la scheda nascosta (`visible` false) si
+ * aspetta.
+ */
+export function claudeCodePollMs(
+  s: (SessionTimes & { agents: readonly ClaudeCodeAgent[] }) | null,
+  now: Date,
+  visible = true,
+): number | null {
+  if (!s || !visible || !isClaudeCodeOpen(s.phase) || isStartExpired(s, now)) return null;
+  if (s.phase !== 'aperta') return CLAUDE_CODE_POLL_MS;
+  return s.agents.some((a) => a.state === 'al_lavoro') ? WORKING_POLL_MS : QUIET_POLL_MS;
 }
 
 export interface ClaudeCodeStatus {

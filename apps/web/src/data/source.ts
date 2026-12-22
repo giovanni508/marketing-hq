@@ -198,7 +198,11 @@ export interface DataSource {
   startClaudeCode(workspaceId: Id, input: { clientId: Id | null }): Promise<ClaudeCodeSessionView>;
   /** La mia ultima sessione e, per il Capo, quelle degli altri di oggi. */
   getClaudeCode(workspaceId: Id): Promise<ClaudeCodeOverview>;
-  /** Gli ultimi 300 eventi (dopo `afterSeq`), in ordine: solo chi ha aperto la sessione e il Capo. */
+  /**
+   * La conversazione, in ordine di `seq`: solo chi ha aperto la sessione e il Capo. Senza `afterSeq` (prima lettura)
+   * gli ultimi 300 messaggi e le ultime 100 righe `attivita`; con `afterSeq` (il `seq` più alto che si ha già) i primi
+   * 300 eventi dopo quello: se ne tornano 300, ce ne possono essere altri.
+   */
   listClaudeCodeEvents(
     workspaceId: Id,
     sessionId: Id,

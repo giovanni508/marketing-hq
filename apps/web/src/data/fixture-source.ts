@@ -9,6 +9,7 @@ import {
   agentPhrase,
   type ChatChannelKey,
   type ChatMessage,
+  CLAUDE_CODE_ACTIVITY_PAGE,
   CLAUDE_CODE_EVENTS_PAGE,
   type ClaudeCodeEvent,
   Client,
@@ -3842,7 +3843,15 @@ export class FixtureDataSource implements DataSource {
   ): Promise<ClaudeCodeEvent[]> {
     await sleep(40);
     const r = this.claudeCodeRec(this.ws(wsId), sessionId);
-    return r.events.filter((e) => e.seq > (options.afterSeq ?? -1)).slice(-CLAUDE_CODE_EVENTS_PAGE);
+    const { afterSeq } = options;
+    // come il repository: dopo un evento i primi 300, altrimenti gli ultimi messaggi con le ultime attività
+    if (afterSeq !== undefined)
+      return r.events.filter((e) => e.seq > afterSeq).slice(0, CLAUDE_CODE_EVENTS_PAGE);
+    const last = (activity: boolean, n: number) =>
+      r.events.filter((e) => (e.kind === 'attivita') === activity).slice(-n);
+    return [...last(false, CLAUDE_CODE_EVENTS_PAGE), ...last(true, CLAUDE_CODE_ACTIVITY_PAGE)].sort(
+      (a, b) => a.seq - b.seq,
+    );
   }
 
   async closeClaudeCode(wsId: Id, sessionId: Id): Promise<ClaudeCodeSessionView> {
