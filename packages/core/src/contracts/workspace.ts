@@ -72,6 +72,12 @@ export const WorkspaceSettings = z.object({
   chatRepliesPerHour: z.number().int().min(0).max(500).default(20),
   /** Tetto di risposte ai messaggi di una stessa run (default 3, 0 = nessuna). */
   chatRepliesPerRun: z.number().int().min(0).max(20).default(3),
+  /**
+   * Da quando i lavori a orario e quelli legati a un evento partono da soli (contratti 1.13, decisione 551). Null o
+   * assente = spenti: lavora solo chi viene lanciato. È una data, non un sì o no: gli orari passati prima
+   * dell'accensione non si recuperano. Il seguito di una bozza approvata parte sempre. Lo cambia il Capo.
+   */
+  automationsOnSince: IsoDateTime.nullable().optional(),
   updatedAt: IsoDateTime,
 });
 export type WorkspaceSettings = z.infer<typeof WorkspaceSettings>;

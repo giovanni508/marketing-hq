@@ -16,12 +16,15 @@ import {
   findExecutable,
   type HqStore,
   type Id,
+  Scheduler,
 } from '@hq/core';
 import {
   assertNotServiceRoleKey,
+  createAutomationStateReader,
   createClaudeCodeRepository,
   createClaudeLoginRepository,
   createDraftOutcomeRepository,
+  createPlanStepsReader,
   createStyleRepository,
   createSupabaseRealtimeBridge,
   type SupabaseConfig,
@@ -314,6 +317,16 @@ export async function createComputerService(o: ComputerServiceOptions): Promise<
         executor: runtime.executor,
         onLog: log,
       }),
+    // lavori che partono da soli (decisione 551): con la sessione della persona, che mette in coda solo ciò che può fare
+    scheduler: () => {
+      const gateway = new SupabaseGateway(client as never, o.userId);
+      return new Scheduler({
+        store: o.store,
+        manifests: () => registry.list().map((a) => a.manifest),
+        states: createAutomationStateReader(gateway),
+        planSteps: createPlanStepsReader(gateway),
+      });
+    },
     // esiti delle bozze su Drive (decisioni 448 e 450): con la sessione della persona, sul Drive di quell'agenzia
     draftOutcomes: (agency) =>
       createDraftOutcomeSync({

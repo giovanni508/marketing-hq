@@ -1,3 +1,4 @@
+export * from './automation-state.ts';
 export * from './chat-person-replies.ts';
 export * from './claude-code.ts';
 export * from './claude-login.ts';

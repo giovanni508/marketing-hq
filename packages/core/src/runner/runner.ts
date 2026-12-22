@@ -84,6 +84,7 @@ import { draftFilesOf } from '../store/draft-files.ts';
 import type { HqStore } from '../store/extensions.ts';
 import { STYLE_GUIDE_TAG } from '../style/limits.ts';
 import { cutText, wellFormed } from '../text.ts';
+import { loadApprovedSource, renderApprovedSource } from './approved-source.ts';
 import { type BrowserRunSupport, browserRuleFor } from './browser-payload.ts';
 import { composeRunContext, type PlaybookProvider } from './context.ts';
 import { assertDraftPayload } from './draft-payload.ts';
@@ -264,6 +265,11 @@ export interface LaunchRequest {
   chainRunId?: Id | null;
   /** Passi già fatti del piano (`payload.chain.steps`): il Runner ne carica i contenuti (decisione 531). */
   previousSteps?: PreviousStepRef[];
+  /**
+   * Bozza approvata che ha fatto partire il lavoro (automazioni dopo l'ok, decisione 552): il Runner ne carica il
+   * contenuto. Senza, per quelle automazioni cerca la bozza giusta nel piano o l'ultima approvata per il cliente.
+   */
+  sourceDraftId?: Id | null;
   /**
    * Esegue una bozza approvata (azione reale via MCP): la run riceve solo lo strumento di scrittura di quella
    * bozza, la prende in carico (mai due esecuzioni) e ne registra l'esito.
@@ -1197,8 +1203,9 @@ export class Runner {
         if (summary) rememberExternal(summary);
       }
       // offerte in corso del cliente e lavoro dei passi precedenti del piano (decisioni 531-532)
-      let contextMarkdown: string;
-      if (approved) contextMarkdown = renderExecutionContext(ctx);
+      let reviewContext: string;
+      let sourceText = '';
+      if (approved) reviewContext = renderExecutionContext(ctx);
       else {
         const reader = (store as WithClientOffers).clientOffers;
         const offers =
@@ -1208,27 +1215,44 @@ export class Runner {
                 zonedDay(startedAt, (await store.workspaces.getSettings(req.workspaceId)).timezone),
               )
             : [];
+        // il lavoro che segue un ok riceve la bozza approvata per intero (decisione 552)
+        const source = await loadApprovedSource({ store, drive: this.d.drive }, automation, {
+          workspaceId: req.workspaceId,
+          clientId: req.clientId,
+          draftId: req.sourceDraftId ?? null,
+          planRunIds: req.chainRunId ? (req.previousSteps ?? []).map((s) => s.runId) : null,
+        });
+        if (source) {
+          sourceText = renderApprovedSource(source);
+          rememberExternal(sourceText);
+          await emit('log', `Parte dalla bozza approvata «${clip(source.draft.title, 200)}».`, {
+            sourceDraftId: source.draft.id,
+          });
+        }
+        // la stessa bozza, tra i passi del piano, sarebbe un doppione tagliato
+        const refs = (req.previousSteps ?? []).filter((s) => s.runId !== source?.draft.runId);
         const previous =
-          req.chainRunId && req.previousSteps?.length
+          req.chainRunId && refs.length > 0
             ? await loadPreviousSteps(
                 { store, drive: this.d.drive },
                 { workspaceId: req.workspaceId, clientId: req.clientId, chainRunId: req.chainRunId },
-                req.previousSteps,
+                refs,
               )
             : [];
         const previousText = renderPreviousSteps(previous);
         if (previousText) {
           rememberExternal(previousText);
-          const unread = (req.previousSteps?.length ?? 0) - previous.length;
+          const unread = refs.length - previous.length;
           await emit(
             'log',
             `Ricevuto il lavoro di ${previous.length === 1 ? 'un passo precedente' : `${previous.length} passi precedenti`} del piano.${unread > 0 ? ` Di altri ${unread} non si leggono i contenuti.` : ''}`,
           );
         }
-        contextMarkdown = [renderContext(ctx, materials, summary, offers), previousText]
+        reviewContext = [renderContext(ctx, materials, summary, offers), previousText]
           .filter(Boolean)
           .join('\n\n');
       }
+      const contextMarkdown = [reviewContext, sourceText].filter(Boolean).join('\n\n');
       const rules = effectiveQualityRules(manifest.eval);
       // anche chi lancia solo l'azione (senza automazione) riceve le istruzioni dell'automazione che la usa
       const automationInstructions = (
@@ -1331,7 +1355,8 @@ export class Runner {
         draftToolResults.push(content);
       };
       const reviewData = {
-        context: contextMarkdown,
+        context: reviewContext,
+        source: sourceText,
         instructions: approved ? '' : (req.instructions ?? ''),
         toolResults: draftToolResults,
       };

@@ -54,7 +54,26 @@ export function createRunnerHandler(
       spendConfirmedBy?: string;
       /** Passo di un piano di Zeno in sequenza (lo scrive il DB, `private.plan_advance`). */
       chain?: { chainRunId?: unknown; steps?: unknown };
+      /** Bozza approvata che ha fatto partire il lavoro: `after_approval`, o l'evento `draft.approved`. */
+      draftId?: unknown;
+      event?: unknown;
+      eventPayload?: { draftId?: unknown };
+      /** Lavoro a orario: da quando c'è quello dopo. */
+      validUntil?: unknown;
     };
+    // un lavoro a orario rimasto in coda fino al successivo non serve più: lo fa quello nuovo (decisione 551)
+    if (
+      job.source === 'schedule' &&
+      typeof payload.validUntil === 'string' &&
+      Date.now() >= new Date(payload.validUntil).getTime()
+    )
+      throw new JobSkipped("Saltato: è rimasto in attesa fino all'orario successivo, che lo rifà da capo.");
+    const sourceDraftId =
+      job.source === 'after_approval'
+        ? payload.draftId
+        : job.source === 'event' && payload.event === 'draft.approved'
+          ? payload.eventPayload?.draftId
+          : null;
     const chainRunId = typeof payload.chain?.chainRunId === 'string' ? payload.chain.chainRunId : null;
     let attached: Promise<void> = Promise.resolve();
     try {
@@ -71,6 +90,7 @@ export function createRunnerHandler(
         jobId: job.id,
         chainRunId,
         previousSteps: parsePreviousSteps(payload.chain?.steps),
+        sourceDraftId: typeof sourceDraftId === 'string' ? sourceDraftId : null,
         approvedDraftId: typeof payload.approvedDraftId === 'string' ? payload.approvedDraftId : null,
         // la conferma di spesa vale solo se il Capo che la dà è chi ha messo il job in coda (il Runner ne verifica il ruolo)
         spendConfirmedBy:

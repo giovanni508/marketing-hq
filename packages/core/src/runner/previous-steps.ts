@@ -41,8 +41,8 @@ const MAX_DRAFTS_PER_STEP = 60;
 /** Margine tra l'orologio del database e quello di Drive o del computer, quando si cercano i file di un piano. */
 const CLOCK_MARGIN_MS = 24 * 60 * 60 * 1000;
 /** La scheda della bozza e il resoconto ripetono ciò che c'è già (testo della bozza, sintesi). */
-const REPEATED_FILE = /_(Bozza|Resoconto) – /;
-const READABLE = /\.(md|html?|txt|csv|json)$/i;
+export const REPEATED_FILE = /_(Bozza|Resoconto) – /;
+export const READABLE_FILE = /\.(md|html?|txt|csv|json)$/i;
 
 const CUT = '\n[…troncato…]';
 /** Taglia a `n` caratteri, segno di taglio compreso. */
@@ -169,7 +169,7 @@ export async function loadPreviousSteps(
     for (const f of mine) {
       let text: string | null = null;
       if (
-        READABLE.test(f.name) &&
+        READABLE_FILE.test(f.name) &&
         !REPEATED_FILE.test(f.name) &&
         !(inRun && f.url === copyUrl) &&
         loaded < PREVIOUS_STEPS_LIMITS.total

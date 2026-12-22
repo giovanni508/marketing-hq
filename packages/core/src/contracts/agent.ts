@@ -23,6 +23,11 @@ export const TriggerSpec = z.discriminatedUnion('type', [
     type: z.literal('schedule'),
     cron: CronExpression,
     timezone: z.string().default('Europe/Rome'),
+    /**
+     * L'ora la decide l'agenzia (contratti 1.13, decisione 551): `briefing` = `WorkspaceSettings.briefingTime`. Del cron
+     * restano i giorni.
+     */
+    at: z.literal('briefing').optional(),
   }),
   z.object({
     type: z.literal('event'),
@@ -182,6 +187,11 @@ export const AutomationSpec = z.object({
   browser: BrowserScope.optional(),
   /** Dati di GoHighLevel che questa automazione legge (contratti 1.13, decisione 548). Senza: solo la configurazione. */
   ghlReads: GhlReadsSpec.optional(),
+  /**
+   * La fa già il programma, senza agente e senza consumare Claude (contratti 1.13, decisione 551): non parte a orario. A
+   * mano si lancia comunque.
+   */
+  builtin: z.boolean().optional(),
 });
 export type AutomationSpec = z.infer<typeof AutomationSpec>;
 

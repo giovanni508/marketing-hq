@@ -393,7 +393,13 @@ function drafts(g: Gateway): DraftRepository {
       const where: Filter[] = [f.eq('workspace_id', workspaceId)];
       if (filter.status?.length) where.push(f.in('status', filter.status));
       if (filter.clientId) where.push(f.eq('client_id', filter.clientId));
-      const rows = await g.select('drafts', { where, order: [{ column: 'created_at', desc: true }] });
+      if (filter.agentSlug) where.push(f.eq('agent_slug', filter.agentSlug));
+      if (filter.actionId) where.push(f.eq('action_id', filter.actionId));
+      const rows = await g.select('drafts', {
+        where,
+        order: [{ column: 'created_at', desc: true }],
+        ...(filter.limit ? { limit: filter.limit } : {}),
+      });
       return rows.map(mapDraft);
     },
     async decide(draftId, decision) {

@@ -580,6 +580,8 @@ export const CRITIQUE_SYSTEM = [
 export interface ReviewData {
   /** Contesto della run in Markdown (scheda cliente, playbook, memoria, lezioni, materiali, opzioni, budget). */
   context: string;
+  /** Bozza approvata da cui parte il lavoro (decisione 552), a parte perché può essere lunga quanto una pagina. */
+  source?: string;
   /** Istruzioni del lancio: input, recensioni o dati incollati da chi ha lanciato. */
   instructions?: string;
   /** Risultati degli strumenti letti dall'agente nei tentativi (dati MCP, KPI). */
@@ -602,6 +604,8 @@ export interface CritiqueExtras {
  */
 export const REVIEW_DATA_LIMITS = {
   context: 60_000,
+  /** La bozza approvata di partenza, intera (`APPROVED_SOURCE_LIMITS.total`, più la cornice). */
+  source: 110_000,
   instructions: 60_000,
   toolResults: 40_000,
   deliverable: 120_000,
@@ -620,6 +624,7 @@ export function reviewDataClipped(data?: ReviewData): string[] {
     if (len > max) out.push(`${label} (${thousands(len)} caratteri, mostrati ${thousands(max)})`);
   };
   check('contesto della run', data.context?.length ?? 0, REVIEW_DATA_LIMITS.context);
+  check('bozza approvata di partenza', data.source?.length ?? 0, REVIEW_DATA_LIMITS.source);
   check('istruzioni e input del lancio', data.instructions?.length ?? 0, REVIEW_DATA_LIMITS.instructions);
   check(
     'risultati degli strumenti',
@@ -686,6 +691,8 @@ export function buildCritiquePrompt(
         REVIEW_DATA_LIMITS.context,
       ),
     );
+  if (d?.source?.trim())
+    dataBlocks.push(wrapUntrusted('bozza approvata di partenza', d.source, REVIEW_DATA_LIMITS.source));
   if (d?.instructions?.trim())
     dataBlocks.push(
       wrapUntrusted('istruzioni e input del lancio', d.instructions, REVIEW_DATA_LIMITS.instructions),

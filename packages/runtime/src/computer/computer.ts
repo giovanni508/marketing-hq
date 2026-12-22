@@ -18,6 +18,8 @@ import {
   type MemberRole,
   type RealtimeBridge,
   type RunLivePublisher,
+  type ScheduleReport,
+  type Scheduler,
   Worker,
 } from '@hq/core';
 import {
@@ -92,6 +94,12 @@ export interface ComputerOptions {
     runtime: ComputerRuntime,
   ) => { start(): void; stop(): void } | undefined;
   /**
+   * Lavori che partono da soli (decisione 551): uno scheduler per agenzia, interrogato ogni `scheduleEveryMs` e collegato
+   * al bus. Non per chi ha solo lettura. Gli orari partono solo se il Capo li ha accesi per l'agenzia.
+   */
+  scheduler?: (agency: AgencyContext) => Pick<Scheduler, 'tick' | 'attachBus'>;
+  scheduleEveryMs?: number;
+  /**
    * «Passa a Claude Code» (decisioni 515-519): presente solo dove si può aprire la finestra (Windows). Il computer
    * dichiara la capacità `claude-code` quando Claude è collegato, e avvia il ponte di ogni agenzia.
    */
@@ -147,6 +155,8 @@ interface Unit {
   personReplies?: { start(): void; stop(): void };
   draftOutcomes?: { start(): void; stop(): void };
   claudeCode?: { start(): void; stop(): void };
+  /** Stacca lo scheduler dal bus. */
+  offSchedule?: () => void;
   /** Apre la finestra di Claude Code mentre `worker` è occupato. */
   windowWorker?: Worker;
 }
@@ -516,6 +526,7 @@ export class Computer {
       };
       every(touch, this.o.deviceTouchEveryMs ?? 60_000);
       every(check, this.o.healthEveryMs ?? 15 * 60_000);
+      if (w.role !== 'viewer') this.startSchedule(unit, every);
       const personReplies = this.o.personReplies?.(agency, runtime);
       if (personReplies) {
         unit.personReplies = personReplies;
@@ -529,6 +540,35 @@ export class Computer {
     }
     this.log(`agenzia ${w.name}: computer pronto (${w.role})`);
     return unit;
+  }
+
+  /** Orari ed eventi dell'agenzia: un giro alla volta, e nel registro solo ciò che è partito o non è riuscito. */
+  private startSchedule(unit: Unit, every: (fn: () => unknown, ms: number) => void): void {
+    const { agency } = unit;
+    const scheduler = this.o.scheduler?.(agency);
+    if (!scheduler) return;
+    const say = (line: string) => this.log(`agenzia ${agency.workspaceName}: ${line}`);
+    const report = (r: ScheduleReport) => {
+      if (r.enqueued.length > 0)
+        say(`lavori automatici in coda: ${r.enqueued.map((e) => e.automationId).join(', ')}`);
+      for (const e of r.errors) say(`lavoro automatico ${e.automationId} non messo in coda: ${e.message}`);
+    };
+    const failed = (e: unknown) => say(`lavori automatici non controllati: ${(e as Error).message}`);
+    unit.offSchedule = scheduler.attachBus(agency.bus, failed, report);
+    let busy = false;
+    const tick = async () => {
+      if (busy) return;
+      busy = true;
+      try {
+        report(await scheduler.tick(agency.workspaceId));
+      } catch (e) {
+        failed(e);
+      } finally {
+        busy = false;
+      }
+    };
+    void tick();
+    every(tick, this.o.scheduleEveryMs ?? 60_000);
   }
 
   /** Contesto del cambio di account per un'agenzia (porta DB di quell'agenzia, guardia e controllo dei connettori del computer). */
@@ -571,6 +611,7 @@ export class Computer {
     unit.personReplies?.stop();
     unit.draftOutcomes?.stop();
     unit.claudeCode?.stop();
+    unit.offSchedule?.();
     for (const t of unit.timers) clearInterval(t);
   }
 

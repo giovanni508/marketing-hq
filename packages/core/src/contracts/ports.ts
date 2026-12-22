@@ -443,7 +443,11 @@ export interface DraftRepository {
     input: Omit<Draft, 'id' | 'requiresCapo' | 'createdAt' | 'updatedAt' | 'decidedBy' | 'decidedAt'>,
   ): Promise<Draft>;
   get(draftId: Id): Promise<Draft | null>;
-  list(workspaceId: Id, filter?: { status?: DraftStatus[]; clientId?: Id }): Promise<Draft[]>;
+  /** Dalla più recente. */
+  list(
+    workspaceId: Id,
+    filter?: { status?: DraftStatus[]; clientId?: Id; agentSlug?: string; actionId?: string; limit?: number },
+  ): Promise<Draft[]>;
   /** Decisione (approved | edited | rejected): il DB verifica ruolo e assegnazione. */
   decide(
     draftId: Id,
