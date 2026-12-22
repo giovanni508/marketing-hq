@@ -7,6 +7,8 @@ import { useMediaQuery } from '@/lib/hooks';
 const KEY = 'hq.chat.dock';
 
 export type DockMode = 'messaggio' | 'ordine';
+/** Cosa mostra la chat: i canali della squadra, o la conversazione che arriva da Claude Code. */
+export type DockPlace = 'squadra' | 'claude-code';
 
 interface Dock {
   /** La chat a destra è aperta (altrimenti resta una striscia). */
@@ -21,6 +23,12 @@ interface Dock {
   mention: (token: string) => void;
   /** Apre la chat sull'ordine a Zeno. */
   order: () => void;
+  place: DockPlace;
+  setPlace: (p: DockPlace) => void;
+  /** Apre la chat sul canale di Claude Code (sul telefono, la pagina Chat). */
+  showClaudeCode: () => void;
+  /** Quante volte lo si è chiesto: la pagina Chat, se è già aperta, passa a quel canale. */
+  claudeAsked: number;
   seed: { token: string; n: number } | null;
 }
 
@@ -50,6 +58,8 @@ export function DockProvider({ children }: { children: ReactNode }) {
   // sugli schermi stretti la chat copre la scheda: si apre solo a richiesta e non si ricorda
   const [over, setOver] = useState(false);
   const [mode, setMode] = useState<DockMode>('messaggio');
+  const [place, setPlace] = useState<DockPlace>('squadra');
+  const [claudeAsked, setClaudeAsked] = useState(0);
   const [seed, setSeed] = useState<Dock['seed']>(null);
   const open = wide ? (pref ?? true) : over;
 
@@ -68,6 +78,7 @@ export function DockProvider({ children }: { children: ReactNode }) {
   const show = useCallback(
     (m: DockMode) => {
       setMode(m);
+      setPlace('squadra');
       if (phone) router.push(m === 'ordine' ? '/caverna' : '/chat');
       else setOpen(true);
     },
@@ -86,9 +97,29 @@ export function DockProvider({ children }: { children: ReactNode }) {
     setTimeout(() => document.getElementById('ordine')?.focus(), 60);
   }, [show]);
 
+  const showClaudeCode = useCallback(() => {
+    setPlace('claude-code');
+    setClaudeAsked((n) => n + 1);
+    if (phone) router.push('/chat?canale=claude-code');
+    else setOpen(true);
+  }, [phone, router, setOpen]);
+
   const value = useMemo<Dock>(
-    () => ({ open, setOpen, wide, mode, setMode, mention, order, seed }),
-    [open, setOpen, wide, mode, mention, order, seed],
+    () => ({
+      open,
+      setOpen,
+      wide,
+      mode,
+      setMode,
+      mention,
+      order,
+      seed,
+      place,
+      setPlace,
+      showClaudeCode,
+      claudeAsked,
+    }),
+    [open, setOpen, wide, mode, mention, order, seed, place, showClaudeCode, claudeAsked],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

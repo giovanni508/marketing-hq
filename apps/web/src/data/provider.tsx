@@ -191,11 +191,8 @@ export function useQuery<T>(
     });
   }, [bus, run]);
 
-  return {
-    data: state.data,
-    error: state.error,
-    loading: state.loading,
-    reload: () => void run({ silent: false }),
-    refresh: () => run({ silent: true, keepOnError: true }),
-  };
+  // stabili finché non cambia ciò che si guarda: si possono mettere tra le dipendenze di un effetto
+  const reload = useCallback(() => void run({ silent: false }), [run]);
+  const refresh = useCallback(() => run({ silent: true, keepOnError: true }), [run]);
+  return { data: state.data, error: state.error, loading: state.loading, reload, refresh };
 }

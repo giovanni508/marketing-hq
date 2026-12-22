@@ -1,6 +1,7 @@
 'use client';
 
 import { MagnifyingGlass } from '@phosphor-icons/react';
+import { ClaudeCodeButton } from '../claude-code/entry';
 import { AgencyMenu, ClientPicker, PersonMenu } from './bar-parts';
 import { ClaudeChip } from './claude-chip';
 import { useCommand } from './command';
@@ -32,10 +33,11 @@ export function TopBar() {
             Ctrl K
           </kbd>
         </button>
-        <div className={`${island} ml-auto min-w-0 gap-0.5`}>
+        <ClaudeCodeButton className="ml-auto" />
+        <div className={`${island} min-w-0 gap-0.5 only:ml-auto`}>
           <ServicesMenu services={services} />
           <span aria-hidden className="h-5 w-px shrink-0 bg-line-strong" />
-          <ClaudeChip claude={services.claude} className="max-w-[clamp(130px,24cqw,330px)]" />
+          <ClaudeChip claude={services.claude} className="max-w-[clamp(130px,17cqw,300px)]" />
           <PersonMenu />
         </div>
       </div>

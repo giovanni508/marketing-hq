@@ -2,9 +2,14 @@
 
 import type { ChatChannelKey } from '@hq/core/browser';
 import { Badge, cn, ErrorState, Sheet, Skeleton } from '@hq/ui';
-import { At, CaretDown, Hash } from '@phosphor-icons/react';
+import { At, CaretDown, Hash, TerminalWindow } from '@phosphor-icons/react';
 import Link from 'next/link';
-import { type ReactNode, useCallback, useEffect, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { ClaudeCodeChannel } from '@/components/claude-code/channel';
+import { ClaudeCodeEntry } from '@/components/claude-code/entry';
+import { CLAUDE_CODE_CHANNEL } from '@/components/claude-code/logic';
+import { useClaudeCode } from '@/components/claude-code/provider';
+import { useDock } from '@/components/shell/dock-context';
 import { useQuery } from '@/data/provider';
 import type { ChatChannelView, Id } from '@/data/types';
 import { useApp } from '@/lib/app-context';
@@ -13,12 +18,14 @@ import { Conversation } from './conversation';
 import { useChatChannels } from './use-chat';
 
 const CHANNEL_QUERY = 'canale';
+/** I canali della squadra, più quello che arriva da Claude Code. */
+type Place = ChatChannelKey | typeof CLAUDE_CODE_CHANNEL;
 
 /** Canale scelto: `?canale=` se c'è, altrimenti quello del cliente attivo, altrimenti `#squadra`. */
-function initialChannel(clientId: Id | null): ChatChannelKey {
+function initialChannel(clientId: Id | null): Place {
   try {
     const q = new URLSearchParams(window.location.search).get(CHANNEL_QUERY);
-    if (q) return q as ChatChannelKey;
+    if (q) return q as Place;
   } catch {
     /* niente */
   }
@@ -28,7 +35,10 @@ function initialChannel(clientId: Id | null): ChatChannelKey {
 export function ChatView() {
   const { workspaceId, clientId, role, session } = useApp();
   const channels = useChatChannels(workspaceId);
-  const [channel, setChannel] = useState<ChatChannelKey | null>(null);
+  const claude = useClaudeCode();
+  const { claudeAsked, setPlace } = useDock();
+  const asked = useRef(claudeAsked);
+  const [channel, setChannel] = useState<Place | null>(null);
 
   useEffect(() => {
     setChannel((c) => c ?? initialChannel(clientId));
@@ -39,17 +49,45 @@ export function ChatView() {
   const current: ChatChannelView | undefined =
     list.find((c) => c.channel.key === channel) ?? (channels.data ? list[0] : undefined);
 
-  const choose = useCallback((key: ChatChannelKey) => {
-    setChannel(key);
-    try {
-      const url = new URL(window.location.href);
-      url.searchParams.set(CHANNEL_QUERY, key);
-      window.history.replaceState(null, '', url);
-    } catch {
-      /* niente */
-    }
-  }, []);
+  const choose = useCallback(
+    (key: Place) => {
+      setChannel(key);
+      // tornando alle altre schermate la chat a destra resta sulla stessa conversazione
+      setPlace(key === CLAUDE_CODE_CHANNEL ? 'claude-code' : 'squadra');
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.set(CHANNEL_QUERY, key);
+        window.history.replaceState(null, '', url);
+      } catch {
+        /* niente */
+      }
+    },
+    [setPlace],
+  );
 
+  // il bottone «Passa a Claude Code» si può premere anche da qui: la pagina passa a quel canale
+  useEffect(() => {
+    if (asked.current === claudeAsked) return;
+    asked.current = claudeAsked;
+    choose(CLAUDE_CODE_CHANNEL);
+  }, [claudeAsked, choose]);
+
+  if (channel === CLAUDE_CODE_CHANNEL && claude.can)
+    return (
+      <Frame side={<ChannelList list={list} current={channel} onChoose={choose} />}>
+        <ClaudeCodeChannel
+          className="panel h-full max-md:rounded-none max-md:border-x-0 max-md:border-t-0"
+          header={
+            <header className="flex shrink-0 items-center gap-3 px-4 pb-1 pt-3 max-md:py-2">
+              <ChannelPicker list={list} current={channel} onChoose={choose} />
+              <div className="hidden min-w-0 flex-1 @3xl:block">
+                <h2 className="truncate font-display text-lg leading-tight text-text">Claude Code</h2>
+              </div>
+            </header>
+          }
+        />
+      </Frame>
+    );
   if (channels.error)
     return (
       <>
@@ -208,8 +246,8 @@ function ChannelList({
   onChoose,
 }: {
   list: ChatChannelView[];
-  current: ChatChannelKey;
-  onChoose: (k: ChatChannelKey) => void;
+  current: Place;
+  onChoose: (k: Place) => void;
 }) {
   const nameOf = useChannelName();
   return (
@@ -225,6 +263,12 @@ function ChannelList({
             />
           </li>
         ))}
+        <li className="mt-1 empty:hidden">
+          <ClaudeCodeEntry
+            on={current === CLAUDE_CODE_CHANNEL}
+            onChoose={() => onChoose(CLAUDE_CODE_CHANNEL)}
+          />
+        </li>
       </ul>
     </nav>
   );
@@ -237,8 +281,8 @@ function ChannelPicker({
   onChoose,
 }: {
   list: ChatChannelView[];
-  current: ChatChannelKey;
-  onChoose: (k: ChatChannelKey) => void;
+  current: Place;
+  onChoose: (k: Place) => void;
 }) {
   const [open, setOpen] = useState(false);
   const nameOf = useChannelName();
@@ -254,9 +298,13 @@ function ChannelPicker({
         aria-haspopup="dialog"
         className="flex h-11 w-full max-w-md items-center gap-2 rounded-ctl border border-line bg-surface-2/70 px-3 text-left transition-colors hover:border-line-strong"
       >
-        <Hash size={17} weight="bold" aria-hidden className="shrink-0 text-text-dim" />
+        {current === CLAUDE_CODE_CHANNEL ? (
+          <TerminalWindow size={18} aria-hidden className="shrink-0 text-text-dim" />
+        ) : (
+          <Hash size={17} weight="bold" aria-hidden className="shrink-0 text-text-dim" />
+        )}
         <span className="min-w-0 flex-1 truncate text-sm font-semibold">
-          {cur ? (nameOf(cur) ?? cur.channel.slug) : ''}
+          {current === CLAUDE_CODE_CHANNEL ? 'Claude Code' : cur ? (nameOf(cur) ?? cur.channel.slug) : ''}
         </span>
         {unread > 0 ? (
           <span
@@ -287,6 +335,15 @@ function ChannelPicker({
               />
             </li>
           ))}
+          <li className="empty:hidden">
+            <ClaudeCodeEntry
+              on={current === CLAUDE_CODE_CHANNEL}
+              onChoose={() => {
+                onChoose(CLAUDE_CODE_CHANNEL);
+                setOpen(false);
+              }}
+            />
+          </li>
         </ul>
       </Sheet>
     </div>

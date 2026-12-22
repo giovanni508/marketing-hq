@@ -10,6 +10,7 @@ import {
   Megaphone,
   PlusCircle,
   SealCheck,
+  TerminalWindow,
 } from '@phosphor-icons/react';
 import { useRouter } from 'next/navigation';
 import {
@@ -26,6 +27,8 @@ import {
 } from 'react';
 import { useDataSource, useQuery } from '@/data/provider';
 import { useApp } from '@/lib/app-context';
+import { CLAUDE_CODE_BUTTON } from '@/lib/claude-code';
+import { useClaudeCode } from '../claude-code/provider';
 import { navFor } from '../nav';
 import { COMMAND_GROUP_LABEL, type Command, findCommands, groupCommands } from './command-search';
 import { useDock } from './dock-context';
@@ -68,6 +71,7 @@ export function CommandProvider({ children }: { children: ReactNode }) {
 function useRows(): Row[] {
   const { session, role, workspaceId } = useApp();
   const dock = useDock();
+  const claude = useClaudeCode();
   const clients = useQuery(workspaceId, ['clients'], (d) => d.listClients(workspaceId as string), [
     workspaceId,
   ]);
@@ -102,6 +106,16 @@ function useRows(): Row[] {
       icon: SealCheck,
       href: '/approvazioni',
     });
+    if (claude.can)
+      rows.push({
+        id: 'claude-code',
+        group: 'azioni',
+        label: CLAUDE_CODE_BUTTON,
+        hint: 'Una sessione per ogni agente sul tuo computer',
+        words: 'terminale finestra sessione computer',
+        icon: TerminalWindow,
+        run: () => void claude.start(),
+      });
     if (role === 'capo' || role === 'manager')
       rows.push({
         id: 'cliente-nuovo',
@@ -135,7 +149,7 @@ function useRows(): Row[] {
         href: `/agenti/${a.slug}`,
       });
     return rows;
-  }, [session, role, clients.data, dock.order, dock.mention]);
+  }, [session, role, clients.data, dock.order, dock.mention, claude.can, claude.start]);
 }
 
 function Search({ close }: { close: () => void }) {

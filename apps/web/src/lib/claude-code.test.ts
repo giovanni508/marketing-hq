@@ -44,7 +44,7 @@ describe('testi dello stato della sessione', () => {
       { slug: 'd', state: 'non_aperto' },
     ]);
     expect(r).toMatchObject({ total: 4, open: 3, working: 1, waiting: 1, notOpened: 1 });
-    expect(r.text).toBe('3 agenti aperti su 4 · 1 al lavoro · 1 aspetta te · 1 non aperto');
+    expect(r.text).toBe('3 agenti aperti su 4, 1 al lavoro, 1 aspetta te, 1 non aperto');
   });
 });
 

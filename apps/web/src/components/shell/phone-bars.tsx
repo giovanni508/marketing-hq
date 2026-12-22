@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation';
 import { type ReactNode, useState } from 'react';
 import { useApp } from '@/lib/app-context';
 import { useUnreadTotal } from '../chat/use-chat';
+import { ClaudeCodeSheetRow } from '../claude-code/entry';
 import { navFor } from '../nav';
 import { AgencyMenu, ClientPicker, PersonMenu } from './bar-parts';
 import { useCommand } from './command';
@@ -95,11 +96,12 @@ export function PhoneNav() {
             setMore(false);
             openSearch();
           }}
-          className="flex min-h-12 items-center gap-3 rounded-ctl border border-line bg-cave-deep/60 px-3.5 text-left text-text-faint"
+          className="flex h-12 shrink-0 items-center gap-3 rounded-ctl border border-line bg-cave-deep/60 px-3.5 text-left text-text-faint"
         >
-          <MagnifyingGlass size={18} aria-hidden />
-          Cerca un cliente, un agente, una schermata
+          <MagnifyingGlass size={18} aria-hidden className="shrink-0" />
+          <span className="min-w-0 truncate">Cerca clienti, agenti, schermate</span>
         </button>
+        <ClaudeCodeSheetRow onGo={() => setMore(false)} />
         <OtherPages items={rest} pathname={pathname} onGo={() => setMore(false)} />
       </Sheet>
     </>

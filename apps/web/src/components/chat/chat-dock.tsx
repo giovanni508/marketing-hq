@@ -2,10 +2,21 @@
 
 import type { ChatChannelKey } from '@hq/core/browser';
 import { AgentAvatar, cn, Details, Skeleton } from '@hq/ui';
-import { ArrowsOutSimple, At, CaretDown, ChatsCircle, Hash, SidebarSimple } from '@phosphor-icons/react';
+import {
+  ArrowsOutSimple,
+  At,
+  CaretDown,
+  ChatsCircle,
+  Hash,
+  SidebarSimple,
+  TerminalWindow,
+} from '@phosphor-icons/react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
+import { ClaudeCodeChannel } from '@/components/claude-code/channel';
+import { ClaudeCodeEntry, ClaudeCodeNews } from '@/components/claude-code/entry';
+import { useClaudeCode } from '@/components/claude-code/provider';
 import { useDock } from '@/components/shell/dock-context';
 import { useQuery } from '@/data/provider';
 import type { ChatChannelView, Id } from '@/data/types';
@@ -29,6 +40,8 @@ export function ChatDock() {
   const channels = useChatChannels(workspaceId);
   const working = useWorkingAgents(workspaceId);
   const order = useOrder();
+  const claude = useClaudeCode();
+  const inClaude = claude.can && dock.place === 'claude-code';
   // un canale scelto a mano vale finché non si cambia cliente in alto
   const [picked, setPicked] = useState<{ client: Id | null; key: ChatChannelKey } | null>(null);
   const list = channels.data ?? [];
@@ -85,11 +98,18 @@ export function ChatDock() {
       <header className="flex items-center gap-1.5 px-2.5 pb-1.5 pt-2.5">
         <DockChannels
           list={list}
-          current={current}
-          onChoose={(key) => setPicked({ client: clientId, key })}
+          current={inClaude ? undefined : current}
+          inClaude={inClaude}
+          onClaude={() => dock.setPlace('claude-code')}
+          onChoose={(key) => {
+            dock.setPlace('squadra');
+            setPicked({ client: clientId, key });
+          }}
         />
         <Link
-          href={current ? `/chat?canale=${current.channel.key}` : '/chat'}
+          href={
+            inClaude ? '/chat?canale=claude-code' : current ? `/chat?canale=${current.channel.key}` : '/chat'
+          }
           aria-label="Apri la chat a tutto schermo"
           title="Chat a tutto schermo"
           className="grid h-9 w-9 shrink-0 place-items-center rounded-[11px] text-text-faint transition-colors hover:bg-surface-3/60 hover:text-text"
@@ -108,7 +128,10 @@ export function ChatDock() {
         </button>
       </header>
       <WorkingRow agents={working} />
-      {!current ? (
+      {inClaude ? null : <ClaudeCodeNews className="mx-2.5 mb-1" />}
+      {inClaude ? (
+        <ClaudeCodeChannel dense className="flex-1" />
+      ) : !current ? (
         channels.error ? (
           <p className="m-3 rounded-ctl bg-bad-surface p-3 text-sm text-bad-text" role="alert">
             La chat non risponde: {channels.error.message}{' '}
@@ -249,12 +272,17 @@ function ModeSwitch({
 function DockChannels({
   list,
   current,
+  inClaude,
+  onClaude,
   onChoose,
 }: {
   list: ChatChannelView[];
   current: ChatChannelView | undefined;
+  inClaude: boolean;
+  onClaude: () => void;
   onChoose: (k: ChatChannelKey) => void;
 }) {
+  const claude = useClaudeCode();
   const { workspaceId } = useApp();
   const [open, setOpen] = useState(false);
   const clients = useQuery(workspaceId, ['clients'], (d) => d.listClients(workspaceId as string), [
@@ -280,8 +308,9 @@ function DockChannels({
           type="button"
           className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-[11px] px-2 text-left transition-colors hover:bg-surface-3/60"
         >
+          {inClaude ? <TerminalWindow size={17} aria-hidden className="shrink-0 text-text-dim" /> : null}
           <span className="min-w-0 truncate font-display text-[15px]">
-            {current ? nameOf(current) : 'Chat'}
+            {inClaude ? 'Claude Code' : current ? nameOf(current) : 'Chat'}
           </span>
           <CaretDown size={12} weight="bold" aria-hidden className="shrink-0 text-text-faint" />
           <Unread n={unread} mentions={mentions} />
@@ -316,6 +345,18 @@ function DockChannels({
             </button>
           </li>
         ))}
+        {claude.can ? (
+          <li className="mt-1 border-t border-line pt-1">
+            <ClaudeCodeEntry
+              dense
+              on={inClaude}
+              onChoose={() => {
+                onClaude();
+                setOpen(false);
+              }}
+            />
+          </li>
+        ) : null}
       </ul>
     </Details>
   );

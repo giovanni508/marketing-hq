@@ -8,6 +8,7 @@ import { useMediaQuery } from '@/lib/hooks';
 import { useKeyboardFit } from '@/lib/use-keyboard-fit';
 import { CaveStage, CaveStageProvider, useStage } from './cave/stage';
 import { ChatDock } from './chat/chat-dock';
+import { ClaudeCodeProvider } from './claude-code/provider';
 import { CommandProvider } from './shell/command';
 import { Deck } from './shell/deck';
 import { DockProvider, useDock } from './shell/dock-context';
@@ -24,9 +25,11 @@ export function Shell({ children }: { children: ReactNode }) {
   return (
     <CaveStageProvider>
       <DockProvider>
-        <CommandProvider>
-          <Frame>{children}</Frame>
-        </CommandProvider>
+        <ClaudeCodeProvider>
+          <CommandProvider>
+            <Frame>{children}</Frame>
+          </CommandProvider>
+        </ClaudeCodeProvider>
       </DockProvider>
     </CaveStageProvider>
   );

@@ -4,6 +4,7 @@ import { heroNameOf } from '@hq/core/browser';
 import { AgentAvatar, buttonClass, cn, EmptyState, ErrorState, Skeleton } from '@hq/ui';
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { ClaudeCodeNews } from '@/components/claude-code/entry';
 import { useDock } from '@/components/shell/dock-context';
 import type { Id } from '@/data/types';
 import { useApp } from '@/lib/app-context';
@@ -23,6 +24,7 @@ const LINGER_MS = 6_000;
 export function OfficinaScreen() {
   const { workspaceId } = useApp();
   const { view, loading, error } = useOfficina(workspaceId);
+  const dock = useDock();
   const box = useRef<HTMLDivElement>(null);
   const wide = useRoomFor(box, 760);
   return (
@@ -36,6 +38,8 @@ export function OfficinaScreen() {
         <p aria-live="polite" className="mt-1 min-h-[1.4em] text-sm text-text-dim">
           {loading ? '' : `${atWork(view.benches.map((b) => b.agentSlug))}.`}
         </p>
+        {/* con la chat aperta l'avviso è già lì accanto */}
+        {dock.open ? null : <ClaudeCodeNews className="mt-3 w-full max-w-md" />}
       </header>
       {error && !view.benches.length ? (
         <ErrorState title="Non riesco a leggere l’Officina" description={error} />

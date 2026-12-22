@@ -132,11 +132,11 @@ export function claudeCodeAgentsSummary(agents: readonly ClaudeCodeAgent[]): Cla
   const working = count('al_lavoro');
   const waiting = count('aspetta_te');
   const notOpened = count('non_aperto');
-  const parts = [`${open} agenti aperti su ${total}`];
+  const parts = [open === total ? `${total} agenti aperti` : `${open} agenti aperti su ${total}`];
   if (working) parts.push(`${working} al lavoro`);
   if (waiting) parts.push(`${waiting} aspetta${waiting === 1 ? '' : 'no'} te`);
   if (notOpened) parts.push(`${notOpened} non apert${notOpened === 1 ? 'o' : 'i'}`);
-  return { total, open, working, waiting, notOpened, text: parts.join(' · ') };
+  return { total, open, working, waiting, notOpened, text: parts.join(', ') };
 }
 
 /** Una battuta: ciò che la persona ha scritto a un agente e ciò che è successo dopo, per quell'agente. */
