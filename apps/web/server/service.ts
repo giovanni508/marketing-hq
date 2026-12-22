@@ -177,6 +177,7 @@ import { draftDeleteCheck, isRunActive, runControl } from '../src/lib/elimina.ts
 import { defaultJob } from '../src/lib/launch.ts';
 import { slimRunEvent } from '../src/lib/officina.ts';
 import { validateOptions } from '../src/lib/options.ts';
+import { alignEdit, editProblem } from '../src/lib/payload-edit.ts';
 import { draftSms, smsCostCovered, smsCostText } from '../src/lib/sms.ts';
 import { isZenoPlan, planSteps, planStepTitle, stepInstructions } from '../src/lib/zeno-plan.ts';
 import * as agencies from './agencies.ts';
@@ -1464,7 +1465,8 @@ export class BackendService {
       throw new DataError('forbidden', v.cannotDecideReason ?? 'Non puoi decidere questa bozza.');
     if (d0.status !== 'pending') throw new DataError('conflict', 'Questa bozza è già stata decisa.');
     if (v.lockedByOther) throw new DataError('conflict', `${v.lockedByName} sta modificando questa bozza.`);
-    if (decision.action === 'edit') this.assertMcpConsistent(decision.payload);
+    if (decision.action === 'edit')
+      decision = { ...decision, payload: this.alignedEdit(d0.payload, decision.payload) };
     // Ciò che si approva davvero: con «modifica e approva» è il contenuto nuovo, non quello della scheda aperta. Da qui
     // vengono il costo da confermare e il modo in cui la bozza si esegue.
     const next =
@@ -1643,6 +1645,15 @@ export class BackendService {
         { type: 'draft', id: d.id },
       );
     }
+  }
+
+  /** La modifica arriva anche in ciò che parte, o non si salva: la stessa regola dell'editor (decisione 544). */
+  private alignedEdit(base: unknown, payload: unknown): unknown {
+    const r = alignEdit(base, payload);
+    const why = editProblem(r);
+    if (why) throw new DataError('invalid', why);
+    this.assertMcpConsistent(r.payload);
+    return r.payload;
   }
 
   /**
@@ -2081,7 +2092,7 @@ export class BackendService {
     if (d0.status !== 'pending')
       throw new DataError('conflict', 'Questa bozza è già stata decisa: il contenuto non si modifica.');
     if (v.lockedByOther) throw new DataError('conflict', `${v.lockedByName} sta modificando questa bozza.`);
-    this.assertMcpConsistent(payload);
+    const aligned = this.alignedEdit(d0.payload, payload);
 
     // il lock: se è mio lo rinnovo, se è libero lo prendo (chi salva sta modificando); non lo rilascio mai
     const dev = await this.myDevice(ws);
@@ -2101,7 +2112,7 @@ export class BackendService {
     await updateDraftPayloadCore(
       { store: this.store, agents: this.rt.manifests, spendPricer: listinoSpendPricer },
       draftId,
-      payload as Draft['payload'],
+      aligned as Draft['payload'],
       { expectedUpdatedAt: expected ?? null },
     );
     this.emit(ws, 'drafts', 'wall');

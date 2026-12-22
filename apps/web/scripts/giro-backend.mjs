@@ -68,6 +68,11 @@ const openDecided = async (page, title) => {
   await page.getByRole('tab', { name: /Decise/ }).click();
   await page.getByRole('button', { name: title }).click();
 };
+/** Apre una bozza approvata che aspetta ancora un passo a mano, dalla scheda "Da fare" (c'è solo quando serve). */
+const openToDo = async (page, title) => {
+  await page.getByRole('tab', { name: /Da fare/ }).click();
+  await page.getByRole('button', { name: title }).click();
+};
 const rpc = async (ctx, method, ...args) => {
   const r = await ctx.request.post(`${base}/api/hq/rpc`, { data: { method, args } });
   const b = await r.json();
@@ -127,10 +132,15 @@ try {
   );
 
   // ---- 2. La run compare in Live con gli eventi
-  await op.page.getByText('Fase', { exact: true }).first().waitFor({ timeout: 20000 });
-  await op.page.waitForTimeout(2500);
+  await op.page
+    .getByText('Al lavoro', { exact: true })
+    .or(op.page.getByText(/^\d+ consegne$/))
+    .filter({ visible: true })
+    .first()
+    .waitFor({ timeout: 20000 });
+  await op.page.waitForTimeout(1500);
   await shot(op.page, '03-live-eventi-in-corso');
-  await op.page.getByText(/bozze pronte in Approvazioni/).waitFor({ timeout: 30000 });
+  await op.page.getByText(/^\d+ consegne$/).waitFor({ timeout: 40000 });
   await op.page.waitForTimeout(500);
   await shot(op.page, '04-live-run-conclusa');
 
@@ -167,7 +177,7 @@ try {
   const before = await editor.inputValue();
   await editor.fill(`${before} Scrivici pure in privato quando vuoi.`);
   await manager.page
-    .getByText(/Giovanni modifica/)
+    .getByText(/Giovanni la modifica/)
     .first()
     .waitFor({ timeout: 15000 });
   await manager.page.getByRole('button', { name: /Risposta a Davide R\./ }).click();
@@ -184,18 +194,20 @@ try {
   // ---- 5. Il Capo salva e approva: l'esecuzione simulata parte una volta sola
   await capo.page.getByRole('button', { name: 'Salva e approva' }).click();
   await capo.page.getByText('Modifica salvata e approvata.').waitFor({ timeout: 15000 });
-  await openDecided(capo.page, /Risposta a Davide R\./);
-  // la pubblicazione delle risposte è manuale (mcpOperations: []): istruzioni e "Segna come fatto"
-  await capo.page.getByText('Da eseguire a mano').waitFor({ timeout: 15000 });
+  // la pubblicazione delle risposte è manuale (mcpOperations: []): la bozza passa in «Da fare», con i passi da seguire
+  await openToDo(capo.page, /Risposta a Davide R\./);
+  await capo.page.getByText('Adesso tocca a te: va fatta a mano').waitFor({ timeout: 15000 });
   await shot(capo.page, '09-capo-modificata-approvata-da-eseguire-a-mano');
   await capo.page.getByRole('button', { name: 'Segna come fatto' }).click();
   await capo.page.getByText('Segnata come fatta.').first().waitFor({ timeout: 15000 });
+  await capo.page.getByText('Niente da fare a mano').waitFor({ timeout: 15000 });
+  check(true, 'fatta la parte a mano, «Da fare» resta vuota');
   await capo.page.getByRole('tab', { name: /In attesa/ }).click();
   await capo.page.getByRole('button', { name: /Risposta a Marco B\./ }).click();
   const approve = capo.page.getByRole('button', { name: 'Approva', exact: true });
   await approve.dblclick();
-  await capo.page.getByText('Approvata. Alfred ne prende nota.').waitFor({ timeout: 15000 });
-  await openDecided(capo.page, /Risposta a Marco B\./);
+  await capo.page.getByText(/Ora va fatta a mano: la trovi in «Da fare»/).waitFor({ timeout: 15000 });
+  await openToDo(capo.page, /Risposta a Marco B\./);
   await capo.page.getByRole('button', { name: 'Segna come fatto' }).dblclick();
   await capo.page.getByText('Segnata come fatta.').first().waitFor({ timeout: 15000 });
   await capo.page.waitForTimeout(600);
@@ -232,7 +244,7 @@ try {
     .getByRole('button', { name: /Richiesta di recensione a Giulia/ })
     .waitFor({ timeout: 40000 });
   await manager.page.getByRole('button', { name: /Richiesta di recensione a Giulia/ }).click();
-  await manager.page.getByText('Cosa partirà esattamente').waitFor();
+  await manager.page.getByRole('region', { name: 'Chiamata che partirà' }).waitFor();
   await shot(manager.page, '11b-manager-chiamata-sms-leggibile');
   await manager.page.getByRole('button', { name: 'Modifica', exact: true }).click();
   const sms = manager.page.locator('#editor');
@@ -271,7 +283,7 @@ try {
     .getByRole('button', { name: /^Lancia / })
     .click();
   await capo.page.waitForURL(/\/live\//);
-  await capo.page.getByText(/bozze pronte in Approvazioni/).waitFor({ timeout: 40000 });
+  await capo.page.getByText(/^\d+ consegne$/).waitFor({ timeout: 40000 });
   await shot(capo.page, '12-tony-live-conclusa');
   const tony = await waitDrafts(capo.ctx, 2, 'tony-stark');
   const spend = tony.find((d) => d.draft.level === 'spend');
@@ -289,11 +301,12 @@ try {
   await manager.page.getByRole('button', { name: 'Modifica', exact: true }).click();
   const ed2 = manager.page.locator('#editor');
   await ed2.waitFor();
-  const json = await ed2.inputValue();
-  await ed2.fill(json.replace('Prenota la prova', 'Prenota la tua prova gratuita'));
+  // ogni testo ha il suo campo: qui si cambia il primo
+  const testo = `${await ed2.inputValue()} (rivisto dal socio)`;
+  await ed2.fill(testo);
   await capo.page.goto(`${base}/approvazioni`);
   await capo.page
-    .getByText(/Socio Demo modifica/)
+    .getByText(/Socio Demo la modifica/)
     .first()
     .waitFor({ timeout: 15000 });
   await capo.page.getByRole('button', { name: /Pacchetto annunci/ }).click();

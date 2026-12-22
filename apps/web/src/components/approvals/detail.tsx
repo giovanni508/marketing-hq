@@ -12,7 +12,7 @@ import {
   ThumbsDown,
   ThumbsUp,
 } from '@phosphor-icons/react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BrowserPlanSection } from '@/components/browser-plan';
 import { LevelBadge } from '@/components/common';
 import { DraftDriveSection } from '@/components/drive-trace';
@@ -32,8 +32,8 @@ import { useRunSources } from '@/lib/use-run-sources';
 import { isZenoPlan } from '@/lib/zeno-plan';
 import { DraftEditor } from './editor';
 import { DraftFiles } from './files';
-import { whatHappens } from './logic';
-import { editableOf, ManualSteps, McpCall, Preview, payloadFrom } from './preview';
+import { decidedText, whatHappens } from './logic';
+import { editableOf, editedPayload, ManualSteps, McpCall, Preview } from './preview';
 import { DRAFT_STATUS } from './row';
 
 /** Telefono: Modifica e Rifiuta diventano quadrati con icona sopra e parola sotto, così "Approva" ha lo spazio che serve. */
@@ -54,6 +54,7 @@ export function DraftDetail({
   onPlanApproved,
   onDecided,
   onDeleted,
+  onDone,
   onOpenDraft,
 }: {
   v: DraftView;
@@ -68,6 +69,8 @@ export function DraftDetail({
   onDecided: () => void;
   /** La bozza è stata eliminata. */
   onDeleted: () => void;
+  /** Il passo a mano è stato segnato come fatto. */
+  onDone: () => void;
   /** Apre una bozza prodotta da un passo del piano. */
   onOpenDraft: (draftId: string) => void;
 }) {
@@ -101,6 +104,11 @@ export function DraftDetail({
   const sources = useRunSources(workspaceId, d.runId);
   const dirty = text !== current;
   const changed = text !== original;
+  // ciò che si salverebbe adesso, con la parte che parte già riallineata ai testi cambiati
+  const edited = useMemo(
+    () => (mode === 'edit' ? editedPayload(d.payload, text) : null),
+    [mode, d.payload, text],
+  );
   const savedOnServer = pending && d.originalPayload != null && current !== original;
 
   // una copia locale (salvata quando il server non rispondeva) si riprende quando si riapre la bozza
@@ -140,24 +148,13 @@ export function DraftDetail({
       if (kind === 'approve') await ds.decideDraft(workspaceId, d.id, { action: 'approve', confirmCost });
       else if (kind === 'reject') await ds.decideDraft(workspaceId, d.id, { action: 'reject', reason });
       else {
-        let payload: unknown;
-        try {
-          payload = payloadFrom(d.payload, text);
-        } catch {
-          throw new Error('I dati completi non sono leggibili: manca una virgola o una virgoletta.');
-        }
-        await ds.decideDraft(workspaceId, d.id, { action: 'edit', payload, confirmCost });
+        const next = editedPayload(d.payload, text);
+        if (!next.ok) throw new Error(next.why);
+        await ds.decideDraft(workspaceId, d.id, { action: 'edit', payload: next.payload, confirmCost });
       }
       if (userId) writeSaved(userId, d.id, null);
       setHasLocal(false);
-      toast(
-        kind === 'approve'
-          ? 'Approvata. Alfred ne prende nota.'
-          : kind === 'edit'
-            ? 'Modifica salvata e approvata.'
-            : 'Rifiutata, con il tuo motivo.',
-        'ok',
-      );
+      toast(decidedText(kind, v), 'ok');
       setMode('view');
       if (kind !== 'reject' && isZenoPlan(d)) onPlanApproved();
       else onDecided();
@@ -170,18 +167,17 @@ export function DraftDetail({
   /** "Salva" senza approvare: la modifica va sulla bozza (la vedono tutti); poi si esce dalla modifica e il blocco si rilascia. */
   async function save() {
     if (!workspaceId) return;
-    setBusy('save');
-    setErr(null);
-    let payload: unknown;
-    try {
-      payload = payloadFrom(d.payload, text);
-    } catch {
-      setBusy(null);
-      setErr('I dati completi non sono leggibili: manca una virgola o una virgoletta.');
+    const next = editedPayload(d.payload, text);
+    if (!next.ok) {
+      setErr(next.why);
       return;
     }
+    setBusy('save');
+    setErr(null);
     try {
-      await ds.updateDraftPayload(workspaceId, d.id, payload as JsonValue, d.updatedAt);
+      await ds.updateDraftPayload(workspaceId, d.id, next.payload as JsonValue, d.updatedAt);
+      // l'editor riparte da ciò che si è salvato, con la parte che parte già aggiornata
+      setText(editableOf(next.payload));
       if (userId) writeSaved(userId, d.id, null);
       setHasLocal(false);
       toast('Modifica salvata sulla bozza: resta in attesa di approvazione.', 'ok');
@@ -209,6 +205,7 @@ export function DraftDetail({
     try {
       await ds.markDraftDone(workspaceId, d.id);
       toast('Segnata come fatta.', 'ok');
+      onDone();
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Non riesco a segnarla come fatta.');
     } finally {
@@ -219,6 +216,8 @@ export function DraftDetail({
     if (!workspaceId) return;
     try {
       await ds.lockDraft(workspaceId, d.id, true);
+      // nel frattempo un collega può averla modificata: si parte da com'è adesso, non da com'era all'apertura
+      if (!hasLocal) setText(current);
       setMode('edit');
       setErr(null);
     } catch (e) {
@@ -327,10 +326,24 @@ export function DraftDetail({
             <div className="flex flex-col gap-3">
               <DraftEditor
                 original={d.originalPayload ?? d.payload}
+                current={d.payload}
                 text={text}
-                onText={setText}
+                onText={(next) => {
+                  setText(next);
+                  setErr(null);
+                }}
                 files={files.map((f) => fileTitle(f.name))}
               />
+              {edited?.ok ? (
+                <>
+                  <McpCall draft={{ ...d, payload: edited.payload as JsonValue }} />
+                  <BrowserPlanSection draft={{ ...d, payload: edited.payload as JsonValue }} />
+                </>
+              ) : edited && dirty && !edited.unreadable ? (
+                <p role="status" className="text-sm text-signal">
+                  {edited.why}
+                </p>
+              ) : null}
               <div className="flex flex-wrap gap-2">
                 <Button
                   variant="primary"

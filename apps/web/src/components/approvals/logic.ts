@@ -1,7 +1,23 @@
 import type { DraftView, Id } from '@/data/types';
 import { isZenoPlan } from '@/lib/zeno-plan';
 
-export type DraftTab = 'attesa' | 'decise' | 'tutte';
+export type DraftTab = 'attesa' | 'fare' | 'decise' | 'tutte';
+
+/** Approvata, ma nessuno strumento può farla: manca ancora il passo a mano di chi guarda. */
+export const toDoByHand = (v: Pick<DraftView, 'canMarkDone'>): boolean => v.canMarkDone === true;
+
+const IN_TAB: Record<DraftTab, (v: DraftView) => boolean> = {
+  attesa: (v) => v.draft.status === 'pending',
+  fare: toDoByHand,
+  decise: (v) => v.draft.status !== 'pending',
+  tutte: () => true,
+};
+
+export const isInTab = (v: DraftView, tab: DraftTab): boolean => IN_TAB[tab](v);
+
+/** In quale scheda si apre una bozza a cui si arriva da un collegamento. */
+export const tabOf = (v: DraftView): DraftTab =>
+  v.draft.status === 'pending' ? 'attesa' : toDoByHand(v) ? 'fare' : 'decise';
 
 /** Le bozze di una scheda e, se in alto è scelto un cliente, quante ne restano fuori perché sono di altri. */
 export function draftsOf(
@@ -9,9 +25,7 @@ export function draftsOf(
   tab: DraftTab,
   clientId: Id | null,
 ): { list: DraftView[]; elsewhere: number } {
-  const inTab = all.filter((v) =>
-    tab === 'attesa' ? v.draft.status === 'pending' : tab === 'decise' ? v.draft.status !== 'pending' : true,
-  );
+  const inTab = all.filter(IN_TAB[tab]);
   if (!clientId) return { list: inTab, elsewhere: 0 };
   const list = inTab.filter((v) => v.draft.clientId === clientId);
   return { list, elsewhere: inTab.length - list.length };
@@ -55,6 +69,19 @@ export function whatHappens(v: DraftView): string {
   }
 }
 
+const DO_IT = 'Ora va fatta a mano: la trovi in «Da fare».';
+
+/** Il messaggio dopo la decisione: se resta un passo a mano lo dice, e dice dove trovarlo. */
+export function decidedText(
+  kind: 'approve' | 'edit' | 'reject',
+  v: Pick<DraftView, 'executionMode'>,
+): string {
+  if (kind === 'reject') return 'Rifiutata, con il tuo motivo.';
+  const hand = v.executionMode === 'manual';
+  if (kind === 'edit') return `Modifica salvata e approvata.${hand ? ` ${DO_IT}` : ''}`;
+  return `Approvata. ${hand ? DO_IT : 'Alfred ne prende nota.'}`;
+}
+
 const consegne = (n: number) => (n === 1 ? '1 consegna' : `${n} consegne`);
 
 /** La domanda prima di approvarne più di una: dice quante e che cosa si muove davvero. */
@@ -68,9 +95,13 @@ export function confirmApproveText(views: readonly DraftView[]): string {
   return `Approvi ${consegne(views.length)}?${parts.length ? ` ${parts.join(', ')}.` : ''}`;
 }
 
-/** Com'è andata: quante approvate e quante no, con il primo motivo. */
-export function approveOutcomeText(ok: number, failed: readonly string[]): string {
-  if (failed.length === 0) return ok === 1 ? '1 consegna approvata.' : `${ok} consegne approvate.`;
+/** Com'è andata: quante approvate e quante no, con il primo motivo; `hand` = quante di quelle passate vanno fatte a mano. */
+export function approveOutcomeText(ok: number, failed: readonly string[], hand = 0): string {
+  if (failed.length === 0) {
+    const done = ok === 1 ? '1 consegna approvata.' : `${ok} consegne approvate.`;
+    if (!hand) return done;
+    return ok === 1 ? `${done} ${DO_IT}` : `${done} A mano: ${hand}, in «Da fare».`;
+  }
   const no = failed.length === 1 ? '1 non è passata' : `${failed.length} non sono passate`;
   return ok === 0
     ? `${no}: ${failed[0]}`

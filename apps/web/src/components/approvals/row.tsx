@@ -6,6 +6,7 @@ import { Lock } from '@phosphor-icons/react';
 import type { DraftView } from '@/data/types';
 import { eur, relTime } from '@/lib/fmt';
 import { useNow } from '@/lib/hooks';
+import { toDoByHand } from './logic';
 
 export const DRAFT_STATUS: Record<Draft['status'], { label: string; color: string }> = {
   pending: { label: 'In attesa', color: 'var(--color-signal)' },
@@ -36,6 +37,7 @@ export function DraftRow({ v, showStatus }: { v: DraftView; showStatus: boolean 
           {showStatus ? (
             <Badge color={DRAFT_STATUS[d.status].color}>{DRAFT_STATUS[d.status].label}</Badge>
           ) : null}
+          {toDoByHand(v) ? <Badge color="var(--color-signal)">Da fare a mano</Badge> : null}
           {d.estimatedCostEur ? <Badge color="var(--color-bad)">{eur(d.estimatedCostEur)}</Badge> : null}
           {v.lockedByName ? <Badge color="var(--color-info)">{v.lockedByName} la modifica</Badge> : null}
           {d.status === 'pending' && !v.canDecide ? (

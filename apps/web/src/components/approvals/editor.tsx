@@ -3,7 +3,8 @@
 import { cn, Textarea } from '@hq/ui';
 import { diffWords } from 'diff';
 import { useMemo, useState } from 'react';
-import { type DraftField, draftFields, fieldGroups, textAt, withField } from '@/lib/payload-view';
+import { editableTexts, nameList } from '@/lib/payload-edit';
+import { type DraftField, draftFields, fieldGroups, labelOf, textAt, withText } from '@/lib/payload-view';
 import { Part } from './payload';
 import { hasOneText } from './preview';
 
@@ -21,12 +22,15 @@ const parse = (s: string): { ok: true; value: unknown } | { ok: false } => {
  */
 export function DraftEditor({
   original,
+  current,
   text,
   onText,
   files,
 }: {
   /** Il contenuto scritto dall'agente. */
   original: unknown;
+  /** Il contenuto della bozza adesso, con le modifiche già salvate. */
+  current: unknown;
   /** Il testo, o il contenuto completo in JSON: è ciò che si salva. */
   text: string;
   onText: (next: string) => void;
@@ -34,16 +38,22 @@ export function DraftEditor({
   files: readonly string[];
 }) {
   const single = hasOneText(original);
+  // null = niente parte da solo: si corregge tutto
+  const can = useMemo(() => editableTexts(current), [current]);
   return (
     <div className="flex flex-col gap-3">
       {files.length ? (
         <p className="rounded-ctl border border-line bg-cave-deep/60 px-3.5 py-2.5 text-[13px] text-text-dim">
           Qui cambi i dati della consegna.{' '}
-          {files.length === 1 ? `Il file «${files[0]}» resta com’è` : 'I file restano come sono'}: per
-          cambiarli scegli «Rifiuta» e scrivi cosa vuoi diverso.
+          {files.length === 1
+            ? `Il file «${files[0]}» resta com’è: per cambiarlo`
+            : 'I file restano come sono: per cambiarli'}{' '}
+          scegli «Rifiuta» e scrivi cosa vuoi diverso.
         </p>
       ) : null}
-      {single ? (
+      {single && can && !can(textAt(current, ['testo'])) ? (
+        <NotFromHere names={[]} />
+      ) : single ? (
         <>
           <label htmlFor="editor" className="text-sm font-semibold text-text-dim">
             Modifica il testo
@@ -57,35 +67,58 @@ export function DraftEditor({
           <Changes list={[{ label: null, before: original.testo, after: text }]} />
         </>
       ) : (
-        <Fields original={original} text={text} onText={onText} />
+        <Fields original={original} current={current} can={can} text={text} onText={onText} />
       )}
     </div>
   );
 }
 
+/** Testi che in ciò che parte non si ritrovano, o si ritrovano in più punti: la modifica si perderebbe per strada. */
+function NotFromHere({ names }: { names: readonly string[] }) {
+  return (
+    <p className="rounded-ctl border border-line bg-cave-deep/60 px-3.5 py-2.5 text-[13px] text-text-dim">
+      {names.length
+        ? `Da qui cambi i testi che partono così come li leggi. ${nameList(names)} no: per ${names.length === 1 ? 'cambiarlo' : 'cambiarli'} scegli «Rifiuta» e scrivi cosa vuoi diverso.`
+        : 'Questa bozza non si corregge da qui: una modifica a ciò che leggi non arriverebbe in ciò che parte. Scegli «Rifiuta» e scrivi cosa vuoi diverso.'}
+    </p>
+  );
+}
+
 function Fields({
   original,
+  current,
+  can,
   text,
   onText,
 }: {
   original: unknown;
+  current: unknown;
+  can: ReturnType<typeof editableTexts>;
   text: string;
   onText: (next: string) => void;
 }) {
   const now = useMemo(() => parse(text), [text]);
   // i campi sono quelli della bozza di partenza: svuotarne uno non lo fa sparire mentre si scrive
-  const groups = useMemo(() => fieldGroups(draftFields(original)), [original]);
+  const all = useMemo(() => draftFields(original), [original]);
+  const { groups, closed } = useMemo(() => {
+    const open = all.filter((f) => !can || can(textAt(current, f.path)));
+    const tops = new Set(open.map((f) => f.path[0]));
+    const shut = all.filter((f) => !open.includes(f));
+    return {
+      groups: fieldGroups(open),
+      // un gruppo tutto chiuso si nomina una volta sola; in uno aperto a metà si nomina il campo
+      closed: [...new Set(shut.map((f) => (tops.has(f.path[0]) ? f.label : labelOf(String(f.path[0])))))],
+    };
+  }, [all, can, current]);
   const [raw, setRaw] = useState(false);
   const value = now.ok ? now.value : null;
   const changed = now.ok
-    ? groups.flatMap((g) =>
-        g.fields.flatMap((f) => {
-          const after = textAt(value, f.path) ?? '';
-          return after === f.value
-            ? []
-            : [{ label: [g.title, f.label].filter(Boolean).join(', '), before: f.value, after }];
-        }),
-      )
+    ? all.flatMap((f) => {
+        const after = textAt(value, f.path) ?? '';
+        return after === f.value
+          ? []
+          : [{ label: [f.group, f.label].filter(Boolean).join(', '), before: f.value, after }];
+      })
     : [];
   const json = (
     <Textarea
@@ -98,7 +131,7 @@ function Fields({
       className="min-h-64 font-mono text-[12.5px] max-md:text-base"
     />
   );
-  if (groups.length === 0)
+  if (all.length === 0)
     return (
       <>
         <p className="text-sm text-text-dim">
@@ -109,6 +142,7 @@ function Fields({
     );
   return (
     <>
+      {closed.length ? <NotFromHere names={groups.length ? closed : []} /> : null}
       {now.ok ? (
         <div className="flex flex-col">
           {groups.map((g, i) =>
@@ -134,6 +168,11 @@ function Fields({
         <summary className="min-h-9 cursor-pointer select-none py-1.5 text-[13px] text-text-dim max-md:min-h-11">
           Dati completi, per chi conosce il formato JSON
         </summary>
+        {can ? (
+          <p className="mb-1.5 text-[13px] text-text-dim">
+            Se cambi un testo qui sopra, la parte che esegue il computer si aggiorna da sola quando salvi.
+          </p>
+        ) : null}
         <div className="mt-1.5">{json}</div>
       </details>
     </>
@@ -166,7 +205,7 @@ function FieldList({
               id={id}
               value={now}
               rows={1}
-              onChange={(e) => onText(JSON.stringify(withField(value, f.path, e.target.value), null, 2))}
+              onChange={(e) => onText(JSON.stringify(withText(value, f.path, e.target.value), null, 2))}
               className={cn(
                 'max-h-80 text-[14.5px] [field-sizing:content]',
                 f.long ? 'min-h-24' : 'min-h-11 resize-none',

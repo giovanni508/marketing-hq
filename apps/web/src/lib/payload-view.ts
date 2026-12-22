@@ -68,6 +68,21 @@ const WHOLE: Readonly<Record<string, string>> = {
   channel: 'Canale',
   itemRef: 'Contenuto del piano',
   data_ora: 'Quando esce',
+  // campi dei servizi, così come partono
+  name: 'Nome',
+  message: 'Testo',
+  subjectLine: 'Oggetto',
+  previewText: 'Anteprima nella casella',
+  editorContent: 'L’email',
+  fromName: 'Da parte di',
+  fromEmail: 'Indirizzo del mittente',
+  stages: 'Stage',
+  status: 'Stato',
+  objective: 'Obiettivo',
+  value: 'Valore',
+  options: 'Scelte',
+  dataType: 'Tipo di campo',
+  daily_budget: 'Budget al giorno, in centesimi',
 };
 
 const UNITS: ReadonlyArray<[RegExp, (n: number) => string]> = [
@@ -134,6 +149,17 @@ function titleOf(o: Obj, i: number): { title: string; used: string | null } {
   }
   const n = o.numero ?? o.ordine;
   return { title: typeof n === 'number' ? `Numero ${n}` : `Voce ${i + 1}`, used: null };
+}
+
+/** Due voci con lo stesso nome (due annunci con lo stesso titolo) si distinguono con un numero. */
+function titlesOf(list: readonly unknown[]): string[] {
+  const seen = new Map<string, number>();
+  return list.map((x, i) => {
+    const { title } = titleOf(isObj(x) ? x : {}, i);
+    const n = (seen.get(title) ?? 0) + 1;
+    seen.set(title, n);
+    return n > 1 ? `${title} (${n})` : title;
+  });
 }
 
 function nodeOf(key: string, v: unknown, depth: number): PayloadNode | null {
@@ -226,10 +252,31 @@ export interface DraftField {
   long: boolean;
 }
 
-/** Istruzioni per il computer: si modificano da sole insieme ai testi che contengono. */
-const MACHINE = new Set(['mcp', 'browser', 'originalPayload']);
+/** Ciò che parte da solo dopo l'ok: la chiamata al servizio e i passi nel browser. Seguono i testi (`payload-edit.ts`). */
+export const MACHINE_PARTS: string[] = ['mcp', 'browser'];
+const MACHINE = new Set([...MACHINE_PARTS, 'originalPayload']);
 /** Prove e conti a sostegno: correggerli a mano li renderebbe falsi. */
 const EVIDENCE = /^(fonte|fonti|calcoli|calcolo|dato|controllo|verifiche)/;
+export const isEvidence = (path: Path): boolean =>
+  path.some((k) => typeof k === 'string' && EVIDENCE.test(k));
+/** Scritto da altri o già approvato altrove (il commento a cui si risponde, l'annuncio, il disegno): si legge e basta. */
+const OUTSIDE = new Set([
+  'commento',
+  'estratto_recensione',
+  'autore',
+  'nome_contatto',
+  'origine',
+  'opportunita',
+  'annuncio',
+  'workflow',
+  'metriche',
+  'soglia',
+  'lead',
+  'fattura',
+  'controlli',
+  'pacchetto',
+  'design_approvato',
+]);
 /** Costanti di un servizio (BOOK_NOW): non sono testo. */
 const CONSTANT = /^[A-Z][A-Z\d]*(_[A-Z\d]+)+$/;
 
@@ -248,13 +295,14 @@ export function draftFields(payload: unknown): DraftField[] {
         value: v,
         long: v.length > 90 || v.includes('\n'),
       });
-    } else if (Array.isArray(v))
+    } else if (Array.isArray(v)) {
+      const titles = titlesOf(v);
       v.forEach((x, i) => {
-        walk(x, [...path, i], isObj(x) ? [...group, titleOf(x, i).title] : group);
+        walk(x, [...path, i], isObj(x) ? [...group, titles[i] as string] : group);
       });
-    else if (isObj(v))
+    } else if (isObj(v))
       for (const [k, x] of Object.entries(v)) {
-        if ((path.length === 0 && MACHINE.has(k)) || EVIDENCE.test(k)) continue;
+        if ((path.length === 0 && (MACHINE.has(k) || OUTSIDE.has(k))) || EVIDENCE.test(k)) continue;
         const nested = isObj(x) || (Array.isArray(x) && x.some(isObj));
         walk(x, [...path, k], nested ? [...group, labelOf(k)] : group);
       }
@@ -281,33 +329,11 @@ export function textAt(payload: unknown, path: Path): string | null {
   return typeof v === 'string' ? v : null;
 }
 
-const setAt = (v: unknown, path: Path, value: string): unknown => {
+/** Cambia un testo, e solo quello. Ciò che parte da solo si riallinea quando si salva (`alignEdit`). */
+export function withText(v: unknown, path: Path, value: string): unknown {
   const [k, ...rest] = path;
   if (k === undefined) return value;
-  if (Array.isArray(v)) return v.map((x, i) => (i === k ? setAt(x, rest, value) : x));
-  if (isObj(v)) return { ...v, [k]: setAt(v[k as string], rest, value) };
+  if (Array.isArray(v)) return v.map((x, i) => (i === k ? withText(x, rest, value) : x));
+  if (isObj(v)) return { ...v, [k]: withText(v[k as string], rest, value) };
   return v;
-};
-const swapText = (v: unknown, from: string, to: string): unknown => {
-  if (typeof v === 'string')
-    return v === from ? to : from.length >= 12 && v.includes(from) ? v.replaceAll(from, to) : v;
-  if (Array.isArray(v)) return v.map((x) => swapText(x, from, to));
-  if (isObj(v)) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, swapText(x, from, to)]));
-  return v;
-};
-
-/**
- * Cambia un testo. Se lo stesso testo sta anche nella chiamata o nei passi del browser che partiranno, si cambia anche
- * lì: ciò che si approva e ciò che si esegue devono restare la stessa cosa.
- */
-export function withField(payload: unknown, path: Path, value: string): unknown {
-  const before = textAt(payload, path);
-  const next = setAt(payload, path, value);
-  if (!before?.trim() || before === value || !isObj(next)) return next;
-  return Object.fromEntries(
-    Object.entries(next).map(([k, v]) => [
-      k,
-      k === 'mcp' || k === 'browser' ? swapText(v, before, value) : v,
-    ]),
-  );
 }

@@ -369,16 +369,18 @@ describe('BackendDataSource (livello server, modalità simulata)', () => {
     const bad = await rejects(
       call(manager, 'decideDraft', WS, d.id, {
         action: 'edit',
-        payload: mk('Ciao Giulia, grazie!', 'Ciao Giulia'),
+        payload: mk('Ciao Giulia, grazie!', 'Ciao Giulia, a presto!'),
       }),
     );
     expect(bad.code).toBe('invalid');
-    expect(bad.message).toMatch(/non coincidono/);
+    expect(bad.message).toMatch(/non è uguale in ciò che leggi e in ciò che parte/);
+    // cambiato solo il testo che si legge: la chiamata lo segue, e si approva la stessa cosa che parte
     const ok = await call<DraftView>(manager, 'decideDraft', WS, d.id, {
       action: 'edit',
-      payload: mk('Ciao Giulia, grazie!', 'Ciao Giulia, grazie!'),
+      payload: mk('Ciao Giulia, grazie!', 'Ciao Giulia'),
     });
     expect(['edited', 'executed']).toContain(ok.draft.status);
+    expect(ok.draft.payload).toEqual(mk('Ciao Giulia, grazie!', 'Ciao Giulia, grazie!'));
   });
 
   it('video ads: la spesa approvata si stima dalle clip dello schema (generazioni), non da "immagini"', async () => {

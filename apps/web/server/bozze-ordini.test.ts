@@ -162,11 +162,15 @@ describe('salva bozza e ordini a Zeno (livello server)', () => {
     expect(blocked.code).toBe('conflict');
     expect(blocked.message).toMatch(/Giovanni sta modificando/);
     expect(await testoOf(d.id)).toBe('Ciao Sara');
-    // testo e chiamata mcp devono coincidere
+    // chi riscrive a mano anche la chiamata deve scriverci lo stesso testo
     const incoherent = await rejects(
-      call(capo, 'updateDraftPayload', WS, d.id, sms('Ciao Sara, grazie', 'Ciao Sara')),
+      call(capo, 'updateDraftPayload', WS, d.id, sms('Ciao Sara, grazie', 'Ciao Sara, a presto')),
     );
     expect(incoherent.code).toBe('invalid');
+    // un campo svuotato non si salva: partirebbe un messaggio vuoto
+    expect(
+      (await rejects(call(capo, 'updateDraftPayload', WS, d.id, sms(' ', 'Ciao Sara')))).message,
+    ).toMatch(/«Testo» è vuoto/);
     // contenuto che non rispetta lo schema dell'azione
     expect((await rejects(call(capo, 'updateDraftPayload', WS, d.id, { testo: 'solo testo' }))).code).toBe(
       'invalid',
@@ -185,7 +189,11 @@ describe('salva bozza e ordini a Zeno (livello server)', () => {
     expect(await testoOf(d.id)).toBe('Ciao Sara');
     // rilasciato il lock, l'altro può salvare; una bozza decisa non si modifica più
     await call(capo, 'lockDraft', WS, d.id, false);
-    await call(manager, 'updateDraftPayload', WS, d.id, sms('Ciao Sara, grazie', 'Ciao Sara, grazie'));
+    // cambiato solo il testo che si legge: la chiamata che partirà lo segue (decisione 544)
+    await call(manager, 'updateDraftPayload', WS, d.id, sms('Ciao Sara, grazie', 'Ciao Sara'));
+    expect((await rt.service.drafts.get(d.id))?.payload).toEqual(
+      sms('Ciao Sara, grazie', 'Ciao Sara, grazie'),
+    );
     await call(manager, 'lockDraft', WS, d.id, false);
     const approved = await call<DraftView>(capo, 'decideDraft', WS, d.id, { action: 'approve' });
     expect(['approved', 'executed']).toContain(approved.draft.status);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countOf, draftFields, fieldGroups, labelOf, payloadView, textAt, withField } from './payload-view';
+import { countOf, draftFields, fieldGroups, labelOf, payloadView, textAt, withText } from './payload-view';
 
 describe('contenuto di una bozza, da leggere', () => {
   it('le etichette sono parole, non nomi di campi', () => {
@@ -74,10 +74,9 @@ describe('modifica campo per campo', () => {
     browser: { steps: [{ azione: 'scrivi', testo: 'Grazie Marco, ti aspettiamo sabato.' }] },
   };
 
-  it('offre solo i testi, con il gruppo a cui appartengono', () => {
+  it('offre solo i testi scritti dall’agente, con il gruppo a cui appartengono', () => {
     expect(draftFields(payload).map((f) => [f.group, f.label, f.long])).toEqual([
       [null, 'Risposta', false],
-      ['Commento', 'Autore', false],
       ['Varianti, Parti ora', 'Titolo', false],
       ['Varianti, Parti ora', 'Testo', true],
     ]);
@@ -99,12 +98,26 @@ describe('modifica campo per campo', () => {
     expect(textAt(payload, ['varianti', 3, 'titolo'])).toBeNull();
   });
 
-  it('cambia il testo anche dove verrà eseguito, e non tocca il resto', () => {
-    const next = withField(payload, ['risposta'], 'Grazie Marco, a sabato!') as typeof payload;
+  it('due voci con lo stesso nome restano due gruppi', () => {
+    const fields = draftFields({
+      inserzioni: [
+        { titolo: 'Una settimana', testo: 'Primo' },
+        { titolo: 'Una settimana', testo: 'Secondo' },
+      ],
+    });
+    expect(fieldGroups(fields).map((g) => [g.title, g.fields.map((f) => f.value)])).toEqual([
+      ['Inserzioni, Una settimana', ['Una settimana', 'Primo']],
+      ['Inserzioni, Una settimana (2)', ['Una settimana', 'Secondo']],
+    ]);
+  });
+
+  it('cambia il testo in quel punto, e non tocca il resto', () => {
+    const next = withText(payload, ['risposta'], 'Grazie Marco, a sabato!') as typeof payload;
     expect(next.risposta).toBe('Grazie Marco, a sabato!');
-    expect(next.browser.steps[0]?.testo).toBe('Grazie Marco, a sabato!');
+    // ciò che parte si riallinea al salvataggio, non a ogni tasto (`payload-edit.ts`)
+    expect(next.browser).toEqual(payload.browser);
     expect(next.varianti).toEqual(payload.varianti);
-    const one = withField(payload, ['varianti', 0, 'titolo'], 'Comincia oggi') as typeof payload;
+    const one = withText(payload, ['varianti', 0, 'titolo'], 'Comincia oggi') as typeof payload;
     expect(one.varianti[0]).toMatchObject({ id: 'V1', titolo: 'Comincia oggi', prezzo_eur: 129 });
     expect(payload.varianti[0]?.titolo).toBe('Parti ora');
   });

@@ -21,11 +21,23 @@ import {
   confirmApproveText,
   type DraftTab,
   draftsOf,
+  isInTab,
   nextAfter,
+  tabOf,
+  toDoByHand,
 } from './logic';
 import { DraftRow } from './row';
 
 const PATH = '/approvazioni';
+const EMPTY: Record<DraftTab, [title: string, description: string]> = {
+  attesa: [
+    'Niente in attesa',
+    'Gli agenti non hanno consegne che aspettano te. Quando ne arriva una la trovi qui e nella Caverna: niente parte senza il tuo ok.',
+  ],
+  fare: ['Niente da fare a mano', 'Hai chiuso tutto quello che nessuno strumento poteva fare per te.'],
+  decise: ['Niente da mostrare', 'Non ci sono ancora decisioni in questa vista.'],
+  tutte: ['Niente da mostrare', 'Non ci sono ancora consegne in questa vista.'],
+};
 const address = (id: Id | null) => (id ? `${PATH}?bozza=${encodeURIComponent(id)}` : PATH);
 
 /**
@@ -66,6 +78,7 @@ export function ApprovalsView() {
   const current = wide ? (asked ?? list[0] ?? null) : selecting ? null : asked;
   const at = current ? list.findIndex((v) => v.draft.id === current.draft.id) : -1;
   const pendingCount = all.filter((v) => v.draft.status === 'pending').length;
+  const handCount = all.filter(toDoByHand).length;
 
   // una bozza decisa (da me o da altri) non ha più bisogno della copia locale della modifica
   const userId = session?.userId ?? null;
@@ -87,8 +100,7 @@ export function ApprovalsView() {
     }
     if (!asked || aligned.current === sel) return;
     aligned.current = sel;
-    const pending = asked.draft.status === 'pending';
-    if (tab !== 'tutte' && (tab === 'attesa') !== pending) setTab(pending ? 'attesa' : 'decise');
+    if (!isInTab(asked, tab)) setTab(tabOf(asked));
     if (clientId && asked.draft.clientId !== clientId) setEveryone(true);
   }, [sel, asked, tab, clientId]);
 
@@ -154,17 +166,19 @@ export function ApprovalsView() {
     if (!workspaceId) return;
     const failed: string[] = [];
     let ok = 0;
+    let hand = 0;
     for (const [i, v] of toApprove.entries()) {
       setProgress(toApprove.length === 1 ? 'Approvo…' : `Approvo ${i + 1} di ${toApprove.length}…`);
       try {
         await ds.decideDraft(workspaceId, v.draft.id, { action: 'approve' });
         ok++;
+        if (v.executionMode === 'manual') hand++;
       } catch (e) {
         failed.push(`«${v.draft.title}», ${e instanceof Error ? e.message : 'decisione non riuscita.'}`);
       }
     }
     setProgress(null);
-    toast(approveOutcomeText(ok, failed), failed.length && !ok ? 'error' : 'ok');
+    toast(approveOutcomeText(ok, failed, hand), failed.length && !ok ? 'error' : 'ok');
     stopSelecting();
   }
 
@@ -281,6 +295,10 @@ export function ApprovalsView() {
             }}
             tabs={[
               { value: 'attesa', label: 'In attesa', count: pendingCount },
+              // c'è solo quando serve: approvate, ma con un passo che nessuno strumento può fare
+              ...(handCount > 0 || tab === 'fare'
+                ? [{ value: 'fare', label: 'Da fare', count: handCount }]
+                : []),
               { value: 'decise', label: 'Decise' },
               { value: 'tutte', label: 'Tutte' },
             ]}
@@ -329,14 +347,7 @@ export function ApprovalsView() {
                     />
                   ) : null}
                   {list.length === 0 ? (
-                    <EmptyState
-                      title={tab === 'attesa' ? 'Niente in attesa' : 'Niente da mostrare'}
-                      description={
-                        tab === 'attesa'
-                          ? 'Gli agenti non hanno consegne che aspettano te. Quando ne arriva una la trovi qui e nella Caverna: niente parte senza il tuo ok.'
-                          : 'Non ci sono ancora decisioni in questa vista.'
-                      }
-                    />
+                    <EmptyState title={EMPTY[tab][0]} description={EMPTY[tab][1]} />
                   ) : (
                     <ul
                       ref={rows}
@@ -413,6 +424,10 @@ export function ApprovalsView() {
                   onMove={(step) => move(step)}
                   onDecided={() => open(nextAfter(list, current.draft.id))}
                   onDeleted={() => open(nextAfter(list, current.draft.id))}
+                  onDone={() => {
+                    // in «Da fare» una volta fatta esce dall'elenco: si passa alla prossima
+                    if (tab === 'fare') open(nextAfter(list, current.draft.id));
+                  }}
                   onPlanApproved={() => {
                     setTab('decise');
                     open(current.draft.id);

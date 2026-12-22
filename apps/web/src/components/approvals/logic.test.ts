@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import type { DraftView } from '@/data/types';
-import { approveOutcomeText, bulkBlock, confirmApproveText, draftsOf, nextAfter, whatHappens } from './logic';
+import {
+  approveOutcomeText,
+  bulkBlock,
+  confirmApproveText,
+  decidedText,
+  draftsOf,
+  isInTab,
+  nextAfter,
+  tabOf,
+  toDoByHand,
+  whatHappens,
+} from './logic';
 
 type Over = Partial<Omit<DraftView, 'draft'>> & { draft?: Record<string, unknown> };
 const view = (id: string, over: Over = {}) =>
@@ -40,6 +51,41 @@ describe('elenco delle bozze', () => {
     const r = draftsOf(all, 'attesa', 'c1');
     expect(r.list.map((v) => v.draft.id)).toEqual(['a']);
     expect(r.elsewhere).toBe(1);
+  });
+});
+
+describe('approvate ma da fare a mano', () => {
+  const hand = view('m', {
+    executionMode: 'manual',
+    canMarkDone: true,
+    draft: { status: 'approved' },
+  });
+  const others = [
+    view('a', { executionMode: 'manual' }), // ancora da decidere
+    view('b', { executionMode: 'mcp', canMarkDone: false, draft: { status: 'approved' } }),
+    view('c', { executionMode: 'manual', canMarkDone: false, draft: { status: 'executed' } }),
+  ];
+  it('stanno in «Da fare» finché qualcuno non le segna come fatte, e restano anche tra le decise', () => {
+    expect(others.some(toDoByHand)).toBe(false);
+    expect(draftsOf([hand, ...others], 'fare', null).list.map((v) => v.draft.id)).toEqual(['m']);
+    expect(draftsOf([hand, ...others], 'decise', null).list.map((v) => v.draft.id)).toEqual(['m', 'b', 'c']);
+  });
+  it('un collegamento apre la scheda giusta e non sposta chi la vede già', () => {
+    expect([hand, ...others].map(tabOf)).toEqual(['fare', 'attesa', 'decise', 'decise']);
+    expect(isInTab(hand, 'decise')).toBe(true);
+    expect(isInTab(hand, 'tutte')).toBe(true);
+    expect(isInTab(hand, 'attesa')).toBe(false);
+  });
+  it('dopo l’ok il messaggio dice che manca un passo e dove trovarlo', () => {
+    expect(decidedText('approve', hand)).toBe('Approvata. Ora va fatta a mano: la trovi in «Da fare».');
+    expect(decidedText('edit', hand)).toMatch(/^Modifica salvata e approvata\. .*«Da fare»/);
+    expect(decidedText('approve', { executionMode: 'mcp' })).toBe('Approvata. Alfred ne prende nota.');
+    expect(decidedText('reject', hand)).toBe('Rifiutata, con il tuo motivo.');
+    expect(approveOutcomeText(3, [], 2)).toBe('3 consegne approvate. A mano: 2, in «Da fare».');
+    expect(approveOutcomeText(1, [], 1)).toBe(
+      '1 consegna approvata. Ora va fatta a mano: la trovi in «Da fare».',
+    );
+    expect(approveOutcomeText(3, [])).toBe('3 consegne approvate.');
   });
 });
 
