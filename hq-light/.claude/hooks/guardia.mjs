@@ -1,5 +1,5 @@
 // File generato da `pnpm hq-light` dalle fonti della versione web: non modificarlo a mano (vedi LEGGIMI.md).
-// Guardia di HQ Light: hook PreToolUse su strumenti MCP, terminale e file (decisioni 425, 458, 461, 462, 545).
+// Guardia di HQ Light: hook PreToolUse su strumenti MCP, terminale e file (decisioni 425, 458, 461, 462, 545, 548).
 
 export const DATI = {
   "connettori": [
@@ -366,7 +366,25 @@ export const DATI = {
     "calendari": [
       "create-calendar",
       "update-calendar"
-    ]
+    ],
+    "letturePersone": [
+      "count-contacts",
+      "search-contacts-advanced",
+      "get-contact",
+      "get-appointments-for-contact",
+      "search-opportunity",
+      "get-opportunity",
+      "get-calendar-events",
+      "list-transactions",
+      "invoices.list-invoices",
+      "get-invoice",
+      "search-conversation",
+      "get-conversation",
+      "get-messages",
+      "get-message",
+      "get-email-by-id"
+    ],
+    "campoScheda": "Location GoHighLevel"
   },
   "browser": {
     "server": "hqbrowser",
@@ -418,7 +436,8 @@ export const DATI = {
       "eroe": "Teo",
       "connettori": [
         "meta-ads"
-      ]
+      ],
+      "letturePersone": []
     },
     "kai": {
       "slug": "tony-stark",
@@ -427,7 +446,8 @@ export const DATI = {
         "meta-ads",
         "muapi",
         "higgsfield"
-      ]
+      ],
+      "letturePersone": []
     },
     "nilo": {
       "slug": "clark-kent",
@@ -435,12 +455,23 @@ export const DATI = {
       "connettori": [
         "ghl",
         "google-business"
+      ],
+      "letturePersone": [
+        "get-calendar-events",
+        "search-conversation",
+        "get-conversation",
+        "get-messages",
+        "get-message",
+        "get-email-by-id",
+        "get-contact",
+        "get-appointments-for-contact"
       ]
     },
     "lin": {
       "slug": "peter-parker",
       "eroe": "Lin",
-      "connettori": []
+      "connettori": [],
+      "letturePersone": []
     },
     "sole": {
       "slug": "wanda-maximoff",
@@ -449,15 +480,24 @@ export const DATI = {
         "meta-ads",
         "muapi",
         "higgsfield"
-      ]
+      ],
+      "letturePersone": []
     },
     "pia": {
       "slug": "kara-danvers",
       "eroe": "Pia",
       "connettori": [
         "meta-ads",
+        "ghl",
         "muapi",
         "higgsfield"
+      ],
+      "letturePersone": [
+        "search-conversation",
+        "get-conversation",
+        "get-messages",
+        "get-message",
+        "get-email-by-id"
       ]
     },
     "gus": {
@@ -467,6 +507,16 @@ export const DATI = {
         "meta-ads",
         "ghl",
         "google-drive"
+      ],
+      "letturePersone": [
+        "count-contacts",
+        "search-contacts-advanced",
+        "search-opportunity",
+        "get-opportunity",
+        "get-calendar-events",
+        "list-transactions",
+        "invoices.list-invoices",
+        "get-invoice"
       ]
     },
     "rio": {
@@ -474,6 +524,15 @@ export const DATI = {
       "eroe": "Rio",
       "connettori": [
         "ghl"
+      ],
+      "letturePersone": [
+        "search-conversation",
+        "get-conversation",
+        "get-messages",
+        "get-message",
+        "get-email-by-id",
+        "get-contact",
+        "get-appointments-for-contact"
       ]
     },
     "vera": {
@@ -482,6 +541,11 @@ export const DATI = {
       "connettori": [
         "ghl",
         "google-drive"
+      ],
+      "letturePersone": [
+        "list-transactions",
+        "invoices.list-invoices",
+        "get-invoice"
       ]
     },
     "eco": {
@@ -490,7 +554,8 @@ export const DATI = {
       "connettori": [
         "elevenlabs",
         "ghl"
-      ]
+      ],
+      "letturePersone": []
     },
     "mira": {
       "slug": "charles-xavier",
@@ -501,6 +566,18 @@ export const DATI = {
         "meta-ads",
         "google-calendar",
         "gmail"
+      ],
+      "letturePersone": [
+        "count-contacts",
+        "search-contacts-advanced",
+        "search-opportunity",
+        "get-opportunity",
+        "get-calendar-events",
+        "search-conversation",
+        "get-conversation",
+        "get-messages",
+        "get-message",
+        "get-email-by-id"
       ]
     },
     "dario": {
@@ -508,7 +585,8 @@ export const DATI = {
       "eroe": "Dario",
       "connettori": [
         "meta-ads"
-      ]
+      ],
+      "letturePersone": []
     },
     "nina": {
       "slug": "barry-allen",
@@ -517,45 +595,52 @@ export const DATI = {
         "gmail",
         "google-drive",
         "ghl"
-      ]
+      ],
+      "letturePersone": []
     },
     "ada": {
       "slug": "diana-prince",
       "eroe": "Ada",
-      "connettori": []
+      "connettori": [],
+      "letturePersone": []
     },
     "bit": {
       "slug": "victor-stone",
       "eroe": "Bit",
-      "connettori": []
+      "connettori": [],
+      "letturePersone": []
     },
     "iris": {
       "slug": "stephen-strange",
       "eroe": "Iris",
       "connettori": [
         "ghl"
-      ]
+      ],
+      "letturePersone": []
     },
     "bruno": {
       "slug": "giovanni",
       "eroe": "Bruno",
       "connettori": [
         "ghl"
-      ]
+      ],
+      "letturePersone": []
     },
     "zeno": {
       "slug": "nick-fury",
       "eroe": "Zeno",
       "connettori": [
         "google-drive"
-      ]
+      ],
+      "letturePersone": []
     },
     "orso": {
       "slug": "alfred",
       "eroe": "Orso",
       "connettori": [
         "google-drive"
-      ]
+      ],
+      "letturePersone": []
     }
   },
   "regia": "zeno",
@@ -638,6 +723,14 @@ try {
   ricerche = await import('./ricerche.mjs');
 } catch {
   /* si salta solo il controllo delle fonti */
+}
+
+// le regole della web sulle letture GoHighLevel: se mancano, quelle con dati di persone restano ferme
+let regoleGhl = null;
+try {
+  regoleGhl = await import('./ghl-reads.mjs');
+} catch {
+  /* lo dice letturaPersone */
 }
 
 const norm = (s) => String(s).toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -747,6 +840,21 @@ export const AMBIENTE = {
     } catch {
       return null;
     }
+  },
+  /** Le schede di tutti i clienti (non l'esempio). */
+  schede(evento) {
+    const dir = join(cartella(evento), 'clienti');
+    try {
+      return readdirSync(dir)
+        .filter((nome) => !nome.startsWith('_'))
+        .map((nome) => AMBIENTE.file(join(dir, nome, 'scheda.md')));
+    } catch {
+      return [];
+    }
+  },
+  /** L'hook che riduce le risposte di GoHighLevel c'è, anche nelle impostazioni con cui è partita la sessione. */
+  riduce() {
+    return process.argv.includes('--riduce-ghl') && existsSync(new URL('./letture-ghl.mjs', import.meta.url));
   },
 };
 
@@ -916,13 +1024,14 @@ function cambioVietato(prima, dopo) {
 
 const COME_SEGNARE =
   " Per segnare l'esecuzione cambia con Edit solo le righe stato ed eseguita_il, poi scrivi la sezione Esecuzione.";
-const NON_TROVATO = 'HQ Light: nella bozza non trovo il testo da cambiare. Rileggila e riprova con il testo esatto.';
+const nonTrovato = (dove) =>
+  esito('deny', 'HQ Light: ' + dove + ' non trovo il testo da cambiare. Rileggila e riprova con il testo esatto.');
 
 /** Un compagno che scrive un file in bozze/. */
 function scritturaBozza(evento, file, ambiente) {
   const prima = ambiente.file(file.percorso) ?? '';
   const testi = testiDopo(evento, prima);
-  if (!testi) return esito('deny', NON_TROVATO);
+  if (!testi) return nonTrovato('nella bozza');
   for (const dopo of testi) {
     const motivo = cambioVietato(prima, dopo);
     if (motivo) return esito('deny', 'HQ Light: ' + motivo + '.' + COME_SEGNARE);
@@ -942,7 +1051,7 @@ function approvazione(evento, file, ambiente) {
   const ruolo = ambiente.ruolo?.(evento) ?? null;
   if (ruolo === null || ruolo === 'capo') return null;
   const testi = testiDopo(evento, ambiente.file(file.percorso));
-  if (!testi) return esito('deny', NON_TROVATO);
+  if (!testi) return nonTrovato('nella bozza');
   const sua = (f) =>
     ruolo === 'manager' &&
     norm(f.serve_capo ?? '') === 'no' &&
@@ -955,6 +1064,21 @@ function approvazione(evento, file, ambiente) {
         ? "questa bozza la approva solo il Capo dell'agenzia: è una spesa o una pubblicazione (serve_capo, costo_stimato_eur)"
         : 'in questa agenzia le bozze le approvano il Capo e i Manager') +
       '. Lasciala da approvare e dillo a chi te lo chiede.',
+  );
+}
+
+/** Un compagno che scrive nella scheda di un cliente: la Location resta quella scritta dalla Regia. */
+function scritturaScheda(evento, file, dati, ambiente) {
+  const prima = ambiente.file(file.percorso) ?? '';
+  const testi = testiDopo(evento, prima);
+  if (!testi) return nonTrovato('nella scheda');
+  const location = (testo) => valoriScheda(testo, dati.ghl.campoScheda).join('\n');
+  if (testi.every((dopo) => location(dopo) === location(prima))) return null;
+  return esito(
+    'deny',
+    'HQ Light: la riga «' +
+      dati.ghl.campoScheda +
+      '» della scheda la cambia solo la Regia, perché dice di quale cliente si leggono i dati. Chiedi a lei.',
   );
 }
 
@@ -979,6 +1103,7 @@ function scritturaFile(evento, dati, ambiente) {
     );
   if (fissi.some((f) => nomeFile(f) === file.dentro) || file.dentro.startsWith('registro/ricerche-'))
     return esito('deny', 'HQ Light: ' + file.dentro + ' lo scrive HQ Light da solo: non si modifica.');
+  if (cima === 'clienti' && resto[1] === 'scheda.md' && !regia) return scritturaScheda(evento, file, dati, ambiente);
   if (cima !== 'bozze') return null;
   return regia ? approvazione(evento, file, ambiente) : scritturaBozza(evento, file, ambiente);
 }
@@ -1025,15 +1150,19 @@ function valoriCampi(input, campi, out = [], profondita = 0) {
 
 const normAct = (s) => String(s).trim().toLowerCase().replace(/^act_/, '');
 
-/** Ad account (act_…) scritti nella riga della scheda cliente, normalizzati. */
-export function accountScheda(testo, campo) {
+/** Cosa c'è scritto nelle righe «- Campo: valore» della scheda cliente con quel campo. */
+function valoriScheda(testo, campo) {
   const out = [];
   for (const riga of String(testo ?? '').split(/\r?\n/)) {
     const m = /^\s*[-*]\s*([^:]+):(.*)$/.exec(riga);
-    if (!m || m[1].trim().toLowerCase() !== String(campo).toLowerCase()) continue;
-    for (const a of m[2].matchAll(/act_[A-Za-z0-9_]+/g)) out.push(normAct(a[0]));
+    if (m && m[1].trim().toLowerCase() === String(campo).toLowerCase()) out.push(m[2].trim());
   }
   return out;
+}
+
+/** Ad account (act_…) scritti nella riga della scheda cliente, normalizzati. */
+export function accountScheda(testo, campo) {
+  return valoriScheda(testo, campo).flatMap((v) => (v.match(/act_[A-Za-z0-9_]+/g) ?? []).map(normAct));
 }
 
 /** Scrittura Meta con bozza approvata: il motivo del rifiuto, o null se va bene. */
@@ -1076,6 +1205,45 @@ function controlloGhl(input, dati) {
       return i.operationId + ': serve googleInvitationEmails: false nel body (niente inviti Google ai clienti)';
   }
   return null;
+}
+
+/**
+ * Una lettura di GoHighLevel con dati di persone (decisione 548): solo chi la dichiara nel manifest, solo sulla Location di
+ * un cliente della light, con le regole della web sui parametri.
+ */
+function letturaPersone(evento, agente, dati, ambiente) {
+  const input = evento.tool_input;
+  const op = input.operationId;
+  const no = (motivo) => esito('deny', 'HQ Light: ' + motivo);
+  if (!agente?.letturePersone.includes(op)) {
+    const chi = Object.values(dati.agenti).filter((a) => a.letturePersone.includes(op)).map((a) => a.eroe);
+    return no(
+      op +
+        ' legge dati di persone e ' +
+        (agente?.eroe ?? 'la Regia') +
+        ' non può farlo. Chi può: ' +
+        chi.join(', ') +
+        (agente ? '. Chiedi alla Regia di passare a loro il compito.' : '. Passa a loro il compito.'),
+    );
+  }
+  if (!regoleGhl || !ambiente.riduce?.())
+    return no(
+      'per ora i dati di persone di GoHighLevel non si leggono, perché manca il pezzo che toglie telefoni ed email dalle risposte. Il Capo deve chiudere e riaprire Claude Code: dillo alla Regia.',
+    );
+  const campo = dati.ghl.campoScheda;
+  // nella riga c'è l'id, da solo o accanto al nome
+  const location = (ambiente.schede?.(evento) ?? []).flatMap((testo) =>
+    valoriScheda(testo, campo).flatMap((v) => v.match(/[\w-]+/g) ?? []),
+  );
+  if (input.locationId && !location.includes(input.locationId))
+    return no(
+      'questa Location non è nella scheda di nessun cliente. Usa l\'id scritto nella riga «' +
+        campo +
+        '» di clienti/<cliente>/scheda.md. Se manca, chiedilo alla Regia.',
+    );
+  const motivo = regoleGhl.ghlReadMismatch({ operationIds: agente.letturePersone, locationIds: location }, input);
+  if (motivo) return no('lettura non ammessa, ' + motivo + '.');
+  return esito('allow', 'HQ Light: lettura ammessa, solo per questo cliente. Telefoni, email e indirizzi non arrivano.');
 }
 
 function hostDi(url) {
@@ -1226,9 +1394,12 @@ export function decidi(evento, dati = DATI, ambiente = AMBIENTE) {
     );
   if (meta && agente && dati.meta.maiAiCompagni.includes(strumento))
     return esito('deny', 'HQ Light: ' + strumento + ' non serve: usa l\'ad account scritto nella scheda del cliente.');
-  const ghl = validi.some((c) => c.id === 'ghl') && strumento === 'execute_operation';
+  const suGhl = validi.some((c) => c.id === 'ghl');
+  const ghl = suGhl && strumento === 'execute_operation';
   if (ghl && dati.ghl && dati.ghl.mai.includes(evento.tool_input?.operationId))
     return esito('deny', 'HQ Light: ' + evento.tool_input.operationId + ' non si usa mai (manda email vere).');
+  if (ghl && dati.ghl.letturePersone.includes(evento.tool_input?.operationId))
+    return letturaPersone(evento, agente, dati, ambiente);
   const scrittura = ghl
     ? !letturaGhl(evento.tool_input, dati)
     : validi.some((c) => c.scritture.includes(strumento)) || SCRIVE.test(strumento) || SCRIVE.test(strumento.toLowerCase());
@@ -1258,6 +1429,11 @@ export function decidi(evento, dati = DATI, ambiente = AMBIENTE) {
     );
   if (ghl || validi.some((c) => c.letture.includes(strumento)))
     return esito('allow', 'HQ Light: lettura ammessa dal registro dei connettori.');
+  if (suGhl)
+    return esito(
+      'deny',
+      'HQ Light: ' + strumento + ' non è tra gli strumenti di GoHighLevel di HQ Light. Le letture si fanno con execute_operation.',
+    );
   return null;
 }
 
