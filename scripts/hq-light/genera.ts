@@ -55,7 +55,7 @@ import {
   renderGuardia,
 } from './guardia.ts';
 import { conPonte, renderPonte } from './ponte.ts';
-import { FILE_SENZA_BROWSER, renderAvviaSquadra, renderSenzaBrowser, sezioneSessioni } from './squadra.ts';
+import { fileSessione, renderAvviaSquadra, renderSessione, sezioneSessioni } from './squadra.ts';
 import {
   AVVISO_DRIVE,
   AVVISO_GENERATO,
@@ -91,6 +91,7 @@ export const FILE_SCRITTI_A_MANO: readonly string[] = ['LEGGIMI.md', 'AVVIO.md']
 export const CARTELLE_GENERATE: readonly string[] = [
   '.claude/agents',
   '.claude/hooks',
+  '.claude/sessioni',
   '.claude/skills',
   'squadra',
 ];
@@ -830,6 +831,23 @@ export function connettoriLight(registro: readonly RegistryEntry[]): DatiConnett
     }));
 }
 
+/** I connettori che servono a una sessione separata: quelli dell'agente e Drive, dove tutti salvano le consegne. */
+const connettoriSessione = (a: AgenteLight): string[] => [
+  ...new Set([...connettoriAgente(a.entry), SALVATAGGIO_DRIVE.connettore]),
+];
+
+/** I nomi con cui la persona può aver chiamato i server di quei connettori (così come sono scritti, con le maiuscole). */
+export function nomiServer(connettori: readonly string[], registro: readonly RegistryEntry[]): string[] {
+  return registro
+    .filter((c) => connettori.includes(c.id))
+    .flatMap((c) => [
+      c.id,
+      ...(c.mcp?.serverNames ?? []),
+      ...(c.mcp?.toolServerNames ?? []),
+      ...(SERVER_LIGHT[c.id] ?? []),
+    ]);
+}
+
 /** Domini del browser di un agente: quelli delle sue azioni e automazioni nella web, in ordine alfabetico. */
 export function dominiBrowser(m: Pick<Manifest, 'actions' | 'automations'>): string[] {
   const d = [...m.actions, ...m.automations].flatMap((x) => x.browser?.domains ?? []);
@@ -1008,6 +1026,9 @@ export function renderSettings(): string {
     env: { [VARIABILE_AGENT_TEAMS]: '1' },
     // il browser della light (`.mcp.json`) si accende senza chiedere: lo controlla la guardia
     enabledMcpjsonServers: [BROWSER_SERVER_NAME],
+    // nella light scaricata con git una sessione in background lavorerebbe in una copia tutta sua (worktree): bozze,
+    // registro e chat della squadra non sarebbero più gli stessi per tutti (decisione 516)
+    worktree: { bgIsolation: 'none' },
     permissions: {
       defaultMode: 'acceptEdits',
       allow: [`Bash(${COMANDO_AGGIORNAMENTO})`],
@@ -1229,7 +1250,16 @@ export function generaHqLight(repoRoot: string): Map<string, string> {
   for (const a of agenti) out.set(`.claude/agents/${a.tipo}.md`, renderAgente(a, agenti, registro));
   out.set('.claude/settings.json', renderSettings());
   out.set('.claude/hooks/ponte.mjs', renderPonte(AVVISO_GENERATO));
-  out.set(FILE_SENZA_BROWSER, renderSenzaBrowser(BROWSER_SERVER_NAME));
+  for (const a of agenti)
+    out.set(
+      fileSessione(a.tipo),
+      renderSessione({
+        connettori: nomiServer(connettoriSessione(a), registro),
+        server: BROWSER_SERVER_NAME,
+        usaBrowser: dominiBrowser(a.manifest).length > 0,
+        coordinatore: a.entry.slug === PERSON_REPLY_COORDINATOR,
+      }),
+    );
   out.set('avvia-squadra.mjs', renderAvviaSquadra(squadraDaAvviare(agenti), AVVISO_GENERATO));
   out.set('.mcp.json', renderMcp(agenti));
   out.set('.claude/hooks/guardia.mjs', renderGuardia(datiGuardia(agenti, registro), AVVISO_GENERATO));

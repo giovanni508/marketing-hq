@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import {
   existsSync,
   mkdirSync,
@@ -22,13 +23,12 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const LIGHT = join(ROOT, 'hq-light');
 const generati = generaHqLight(ROOT);
 const carica = (p: string) => import(pathToFileURL(join(LIGHT, p)).href);
+const impostazioni = (tipo: string) => JSON.parse(generati.get(`.claude/sessioni/${tipo}.json`) ?? '{}');
 
 // biome-ignore lint/suspicious/noExplicitAny: i file generati sono JavaScript senza tipi
 let script: any;
 // biome-ignore lint/suspicious/noExplicitAny: come sopra
 let ponte: any;
-// biome-ignore lint/suspicious/noExplicitAny: come sopra
-let guardia: any;
 const temporanee: string[] = [];
 const temp = () => {
   const d = mkdtempSync(join(tmpdir(), 'hq-sessioni-'));
@@ -39,7 +39,6 @@ const temp = () => {
 beforeAll(async () => {
   script = await carica('avvia-squadra.mjs');
   ponte = await carica('.claude/hooks/ponte.mjs');
-  guardia = await carica('.claude/hooks/guardia.mjs');
 });
 afterAll(() => {
   for (const d of temporanee) rmSync(d, { recursive: true, force: true });
@@ -59,13 +58,22 @@ interface Finto {
 function finto(
   o: {
     aperte?: Array<Record<string, unknown>>;
-    rifiuta?: (args: string[], visibile: boolean) => boolean;
+    rifiuta?: (args: string[], visibile: boolean) => boolean | string;
     memoria?: () => number;
     acceso?: () => boolean;
     opzioni?: Record<string, unknown>;
+    /** Id → tipo annotati da HQ Lab aprendole. */
+    registrate?: Map<string, string>;
+    /** Cosa risponde `claude agents` (default: le aperte e quelle nate qui). */
+    agents?: (args: string[]) => { ok: boolean; testo: string };
+    /** Testo di un avvio riuscito, al posto di quello normale. */
+    avviata?: (eroe: string, id: string) => string;
+    /** Stato delle sessioni nate qui (default `blocked`: aspettano il primo messaggio). */
+    statoNuove?: (eroe: string) => string;
   } = {},
 ) {
   const f: Finto = { chiamate: [], righe: [], segnate: [], tolte: [], riferite: [] };
+  const elenco = (o.aperte ?? []).map((s) => ({ ...s }));
   let n = 0;
   const avvia = () =>
     script.avvia({
@@ -76,14 +84,31 @@ function finto(
       opzioni: o.opzioni ?? {},
       esegui: async (args: string[], { visibile }: { visibile: boolean }) => {
         f.chiamate.push({ args, visibile });
-        if (args[0] === 'agents') return { ok: true, testo: JSON.stringify(o.aperte ?? []) };
-        if (args[0] === 'stop') return { ok: true, testo: '' };
-        if (o.rifiuta?.(args, visibile)) return { ok: false, testo: 'rifiutato' };
+        if (args[0] === 'agents') return o.agents?.(args) ?? { ok: true, testo: JSON.stringify(elenco) };
+        if (args[0] === 'stop' || args[0] === 'rm') return { ok: true, testo: '' };
+        const rifiuto = o.rifiuta?.(args, visibile);
+        if (rifiuto) return { ok: false, testo: rifiuto === true ? 'rifiutato' : rifiuto };
+        if (args[0] === 'respawn') {
+          // dal vivo: la sessione ferma riparte e l'elenco la dà `working`
+          for (const s of elenco) if (s.id === args[1]) s.state = 'working';
+          return { ok: true, testo: `restarted ${args[1]}` };
+        }
         const id = (++n).toString(16).padStart(8, '0');
-        return { ok: true, testo: `backgrounded · ${id} · ${args[2]} (idle)` };
+        const eroe = String(args[2]);
+        elenco.push({
+          kind: 'background',
+          cwd: LIGHT,
+          name: eroe,
+          id,
+          state: o.statoNuove?.(eroe) ?? 'blocked',
+        });
+        // con la finestra visibile l'uscita la vede la persona, non lo script
+        if (visibile) return { ok: true, testo: '' };
+        return { ok: true, testo: o.avviata?.(eroe, id) ?? `backgrounded · ${id} · ${eroe} (idle)` };
       },
       ponte: {
         acceso: o.acceso ?? (() => true),
+        registrate: () => o.registrate ?? new Map(),
         segna: (id: string) => f.segnate.push(id),
         togli: (id: string) => f.tolte.push(id),
         riferisci: (v: Record<string, unknown>) => f.riferite.push(v),
@@ -117,14 +142,31 @@ describe('avvia-squadra.mjs', () => {
     expect(f.riferite[0]).toMatchObject({ evento: 'Squadra', nonAperte: [] });
   });
 
-  it('il browser della light parte solo per chi lo usa', async () => {
+  it('ogni sessione parte con le sue impostazioni: niente programmi MCP della persona, browser solo a chi lo usa', async () => {
     const { avvia, avvii } = finto();
     await avvia();
-    const conImpostazioni = avvii().filter((c) => c.args.includes('--settings'));
-    expect(conImpostazioni.map((c) => c.args[2])).not.toContain('Dario');
-    expect(conImpostazioni.map((c) => c.args[2])).toContain('Teo');
-    expect(JSON.parse(generati.get('.claude/senza-browser.json') ?? '{}')).toEqual({
-      disabledMcpjsonServers: ['hq-browser'],
+    for (const c of avvii()) {
+      const tipo = c.args[c.args.indexOf('--agent') + 1] as string;
+      expect(c.args[c.args.indexOf('--settings') + 1]).toBe(`.claude/sessioni/${tipo}.json`);
+      const nomi: string[] = impostazioni(tipo).allowedMcpServers.flatMap(
+        (v: { serverName?: string }) => v.serverName ?? [],
+      );
+      // i connettori remoti (claude.ai) ci sono sempre; un programma locale solo se ha il nome di un suo connettore
+      expect(impostazioni(tipo).allowedMcpServers[0]).toEqual({ serverUrl: '*://*' });
+      for (const n of nomi) expect(n).toMatch(/^[A-Za-z0-9_-]+$/);
+      expect(nomi).toContain('google-drive');
+    }
+    expect(impostazioni('dario').allowedMcpServers).toContainEqual({ serverName: 'hq-browser' });
+    expect(impostazioni('dario').disabledMcpjsonServers).toBeUndefined();
+    expect(impostazioni('teo').disabledMcpjsonServers).toEqual(['hq-browser']);
+    expect(impostazioni('teo').allowedMcpServers).toContainEqual({ serverName: 'meta-ads' });
+    expect(impostazioni('teo').allowedMcpServers).not.toContainEqual({ serverName: 'hq-browser' });
+    expect(impostazioni('teo').allowedMcpServers).not.toContainEqual({ serverName: 'ghl' });
+  });
+
+  it('nella light scaricata con git le sessioni lavorano nella cartella vera, non in una copia', () => {
+    expect(JSON.parse(generati.get('.claude/settings.json') ?? '{}').worktree).toEqual({
+      bgIsolation: 'none',
     });
   });
 
@@ -141,17 +183,161 @@ describe('avvia-squadra.mjs', () => {
     expect(avvii()).toHaveLength(18);
     expect(f.segnate).not.toContain('aaaaaaaa');
     expect(f.righe.join('\n')).toContain('1 erano già aperte');
+    expect(f.chiamate[0]?.args).toEqual(['agents', '--json', '--all']);
+  });
+
+  it('chi ha già risposto (`done`) è aperto: non nasce un secondo Kai', async () => {
+    const { avvia, avvii } = finto({
+      aperte: [
+        {
+          kind: 'background',
+          cwd: LIGHT,
+          name: 'Kai',
+          id: 'aaaaaaaa',
+          state: 'done',
+          pid: 1,
+          status: 'idle',
+        },
+        // il processo l'ha spento Claude Code per risparmiare memoria: riparte quando gli si scrive
+        { kind: 'background', cwd: LIGHT, name: 'Teo', id: 'bbbbbbbb', state: 'done' },
+        { kind: 'background', cwd: LIGHT, name: 'Rino', id: 'cccccccc', state: 'working', status: 'busy' },
+      ],
+    });
+    const esito = await avvia();
+    expect(esito.saltate.map((m: { tipo: string }) => m.tipo)).toEqual(
+      expect.arrayContaining(['kai', 'teo']),
+    );
+    expect(avvii().map((c) => c.args[2])).not.toContain('Kai');
+    expect(avvii().map((c) => c.args[2])).not.toContain('Teo');
+  });
+
+  it('dopo aver spento il computer riprende le sessioni ferme con la loro conversazione, senza doppioni', async () => {
+    const { f, avvia, avvii } = finto({
+      aperte: [
+        { kind: 'background', cwd: LIGHT, name: 'Zeno', id: 'aaaaaaaa', state: 'failed' },
+        { kind: 'background', cwd: LIGHT, name: 'Kai', id: 'bbbbbbbb', state: 'stopped', startedAt: 1 },
+        // la più recente vince
+        { kind: 'background', cwd: LIGHT, name: 'Kai', id: 'cccccccc', state: 'stopped', startedAt: 2 },
+      ],
+    });
+    const esito = await avvia();
+    const riprese = f.chiamate.filter((c) => c.args[0] === 'respawn').map((c) => c.args[1]);
+    expect(riprese).toEqual(['aaaaaaaa', 'cccccccc']);
+    expect(avvii()).toHaveLength(17);
+    expect(esito.aperte).toHaveLength(19);
+    // le abbiamo rimesse in piedi noi: alla chiusura da HQ Lab si fermano
+    expect(f.segnate).toEqual(expect.arrayContaining(['aaaaaaaa', 'cccccccc']));
+  });
+
+  it('se una sessione ferma non si riprende, ne apre una nuova', async () => {
+    const { avvia, avvii } = finto({
+      aperte: [{ kind: 'background', cwd: LIGHT, name: 'Zeno', id: 'aaaaaaaa', state: 'stopped' }],
+      rifiuta: (a) => a[0] === 'respawn',
+    });
+    expect((await avvia()).aperte).toHaveLength(19);
+    expect(avvii()[0]?.args[2]).toBe('Zeno');
+  });
+
+  it('riconosce anche una sessione a cui la persona ha cambiato nome', async () => {
+    const { avvia, avvii } = finto({
+      aperte: [{ kind: 'background', cwd: LIGHT, name: 'campagna estate', id: 'aaaaaaaa', state: 'done' }],
+      registrate: new Map([['aaaaaaaa', 'kai']]),
+    });
+    await avvia();
+    expect(avvii().map((c) => c.args[2])).not.toContain('Kai');
+  });
+
+  it('legge l’elenco anche con avvisi intorno e con le versioni senza --all; se non lo legge non apre doppioni', async () => {
+    const riga = { kind: 'background', cwd: LIGHT, name: 'Zeno', id: 'aaaaaaaa', state: 'done' };
+    expect(script.leggiElenco(`[avviso] aggiornamento pronto\n${JSON.stringify([riga], null, 2)}\n`)).toEqual(
+      [riga],
+    );
+    expect(script.leggiElenco('niente')).toBeNull();
+
+    const vecchia = finto({
+      agents: (a) =>
+        a.includes('--all')
+          ? { ok: false, testo: "error: unknown option '--all'" }
+          : { ok: true, testo: JSON.stringify([riga]) },
+    });
+    expect((await vecchia.avvia()).saltate).toHaveLength(1);
+
+    const rotta = finto({ agents: () => ({ ok: false, testo: 'errore' }) });
+    const esito = await rotta.avvia();
+    expect(esito.motivo).toBe('elenco');
+    expect(rotta.avvii()).toEqual([]);
+    expect(rotta.f.righe.at(-1)).toContain('sarebbero doppie');
+  });
+
+  it('un agente senza la sua definizione non conta come aperto', async () => {
+    const { f, avvia } = finto({
+      avviata: (eroe, id) =>
+        eroe === 'Teo'
+          ? `warning: no agent named 'teo' — starting with the default template\nbackgrounded · ${id} · Teo`
+          : `backgrounded · ${id} · ${eroe}`,
+    });
+    const esito = await avvia();
+    expect(esito.nonAperte.map((m: { tipo: string }) => m.tipo)).toEqual(['teo']);
+    expect(f.chiamate.filter((c) => c.args[0] === 'rm')).toHaveLength(1);
+  });
+
+  it('una sessione morta appena partita non risulta aperta', async () => {
+    const { f, avvia } = finto({ statoNuove: (eroe) => (eroe === 'Kai' ? 'failed' : 'blocked') });
+    const esito = await avvia();
+    expect(esito.nonAperte.map((m: { tipo: string }) => m.tipo)).toEqual(['kai']);
+    expect(esito.aperte).toHaveLength(18);
+    expect(f.riferite[0]).toMatchObject({ nonAperte: ['kai'] });
   });
 
   it('si ferma prima di scendere sotto 2 GB liberi e dice come aprire le altre', async () => {
+    // la memoria letta non scende (i processi appena partiti non l'hanno ancora presa): vale la stima
     const { f, avvia, avvii } = finto({ memoria: () => 3 * GB });
     const esito = await avvia();
-    expect(avvii()).toHaveLength(3);
+    const aperti = avvii().length;
+    expect(aperti).toBeGreaterThan(0);
+    expect(aperti).toBeLessThanOrEqual(3);
     expect(esito.motivo).toBe('memoria');
-    expect(esito.nonAperte).toHaveLength(16);
-    expect(f.righe.at(-1)).toContain('Ho aperto 3 sessioni su 19');
+    expect(esito.nonAperte).toHaveLength(19 - aperti);
+    expect(f.righe.at(-1)).toContain(`Ho aperto ${aperti} agenti su 19`);
     expect(f.righe.at(-1)).toContain('node avvia-squadra.mjs');
-    expect(f.riferite[0]?.nonAperte).toHaveLength(16);
+    expect(f.righe.join('\n')).toContain('Non aperti: ');
+    expect(f.riferite[0]?.nonAperte).toHaveLength(19 - aperti);
+  });
+
+  it('se le sessioni pesano più del previsto se ne accorge e si ferma prima', async () => {
+    // 6 GB liberi e 1,2 GB a sessione: con la stima di 300 MB ne aprirebbe 13 e il computer resterebbe senza memoria
+    let aperti = 0;
+    const { f, avvia, avvii } = finto({
+      memoria: () => 6 * GB - aperti * 1.2 * GB,
+      avviata: (eroe, id) => {
+        aperti++;
+        return `backgrounded · ${id} · ${eroe}`;
+      },
+    });
+    await avvia();
+    expect(avvii()).toHaveLength(3);
+    expect(f.riferite[0]?.testo).toContain('la memoria libera del computer non basta');
+  });
+
+  it('da HQ Lab il consiglio è un bottone, non un comando', async () => {
+    const { f, avvia } = finto({ memoria: () => 3 * GB, opzioni: { daHq: true } });
+    await avvia();
+    expect(f.riferite[0]?.testo).toContain('«Riapri la finestra»');
+    expect(f.riferite[0]?.testo).not.toContain('node ');
+    expect(String(f.riferite[0]?.testo).length).toBeLessThanOrEqual(400);
+    const nessuno = finto({ memoria: () => 2 * GB, opzioni: { daHq: true } });
+    expect((await nessuno.avvia()).aperte).toEqual([]);
+    expect(nessuno.f.riferite[0]?.testo).toContain('Non ho aperto nessun agente');
+  });
+
+  it('--solo: un nome sbagliato non apre niente e dice i nomi giusti', async () => {
+    const { f, avvia, avvii } = finto({ opzioni: { solo: ['nessuno'] } });
+    await avvia();
+    expect(avvii()).toEqual([]);
+    expect(f.righe.at(-1)).toContain('zeno');
+    const kai = finto({ opzioni: script.leggiArgomenti(['--solo=Kai']) });
+    expect((await kai.avvia()).aperte).toHaveLength(1);
+    expect(kai.f.righe.at(-1)).toBe('Agente aperto: Kai.');
   });
 
   it('senza il consenso alla modalità senza autorizzazioni ripiega da solo su acceptEdits', async () => {
@@ -179,6 +365,23 @@ describe('avvia-squadra.mjs', () => {
     expect(esito.aperte).toHaveLength(19);
   });
 
+  it('se manca solo la fiducia nella cartella, anche il primo agente parte nel modo già accettato', async () => {
+    let fidata = false;
+    const { avvia, avvii, modo } = finto({
+      rifiuta: (_args, visibile) => {
+        if (visibile) fidata = true;
+        return fidata
+          ? false
+          : 'Workspace not trusted. Run `claude` in … once and accept the trust prompt, then retry.';
+      },
+    });
+    const esito = await avvia();
+    expect(esito.aperte).toHaveLength(19);
+    expect(modo(avvii().find((c) => c.visibile)?.args ?? [])).toBe('bypassPermissions');
+    // l'id di quella aperta con la domanda si ritrova dall'elenco
+    expect(esito.nuove[0]).toMatchObject({ tipo: 'zeno', id: '00000001' });
+  });
+
   it('se non si apre nemmeno la prima, non insiste', async () => {
     const { avvia, avvii } = finto({ rifiuta: () => true });
     const esito = await avvia();
@@ -194,6 +397,34 @@ describe('avvia-squadra.mjs', () => {
     expect(esito.motivo).toBe('chiusa');
     expect(f.chiamate.filter((c) => c.args[0] === 'stop').map((c) => c.args[1])).toEqual(f.segnate);
     expect(f.tolte).toEqual(f.segnate);
+  });
+
+  it('due finestre insieme: la seconda aspetta, e un blocco rimasto da una finestra chiusa non ferma nessuno', () => {
+    const file = join(temp(), 'x.blocco');
+    const vivo = () => true;
+    expect(script.prendiBlocco(file, { pid: 11, vivo })).toBe(true);
+    expect(script.prendiBlocco(file, { pid: 22, vivo })).toBe(false);
+    expect(script.prendiBlocco(file, { pid: 22, vivo: () => false })).toBe(true);
+    expect(script.prendiBlocco(file, { pid: 33, vivo, adesso: () => Date.now() + 3_600_000 })).toBe(true);
+    // file appena creato dall'altra finestra, ancora vuoto
+    writeFileSync(file, '');
+    expect(script.prendiBlocco(file, { pid: 44, vivo })).toBe(false);
+    expect(script.fileBlocco(join(LIGHT, 'a'))).not.toBe(script.fileBlocco(join(LIGHT, 'b')));
+  });
+
+  it('il pannello: una sessione nata scrivendo lì ha le regole del coordinatore e non i programmi della persona', () => {
+    expect(script.argomentiPannello('C', 'zeno', 'acceptEdits')).toEqual([
+      'agents',
+      '--cwd',
+      'C',
+      '--agent',
+      'zeno',
+      '--settings',
+      '.claude/sessioni/zeno.json',
+      '--permission-mode',
+      'acceptEdits',
+    ]);
+    expect(script.argomentiPannello('C', 'zeno')).not.toContain('--permission-mode');
   });
 
   it('non accetta niente al posto della persona e non scrive nelle impostazioni di Claude Code', () => {
@@ -214,6 +445,12 @@ describe('avvia-squadra.mjs', () => {
     });
     expect(r).toMatchObject({ ok: true });
     expect(r.testo.trim()).toBe('agents --json');
+  });
+
+  it('ambiente: da un terminale normale le scelte della persona restano', () => {
+    const env = { PATH: 'x', CLAUDE_CODE_USE_BEDROCK: '1', ANTHROPIC_MODEL: 'm' };
+    expect(script.pulisciAmbiente(env, false)).toEqual(env);
+    expect(script.pulisciAmbiente(env, true)).toEqual({ PATH: 'x' });
   });
 
   it('ambiente: via le variabili della sessione che lancia; da HQ Lab anche le chiavi API', () => {
@@ -282,6 +519,7 @@ describe('ponte.mjs', () => {
     ponte.inoltra(evento('PreToolUse', { tool_name: 'Read', tool_input: { file_path: 'segreto.txt' } }), env);
     ponte.inoltra(evento('Stop', { last_assistant_message: 'fatto' }), env);
     ponte.inoltra(evento('UserPromptSubmit', { prompt: '<task-notification>x</task-notification>' }), env);
+    ponte.inoltra(evento('UserPromptSubmit', { prompt: '<bash-input>dir</bash-input>' }), env);
     ponte.inoltra(evento('Stop', { agent_id: 'sub-1', last_assistant_message: 'del sottoagente' }), env);
     const righe = leggi();
     expect(righe.map((r) => r.evento)).toEqual(['SessionStart', 'UserPromptSubmit', 'PreToolUse', 'Stop']);
@@ -291,7 +529,72 @@ describe('ponte.mjs', () => {
     expect(readdirSync(dir).filter((f) => f.endsWith('.tmp'))).toEqual([]);
   });
 
-  it('settings.json: asincrono sui sei eventi, senza bloccare, accanto alla guardia', () => {
+  it('una risposta interrotta o finita in errore si inoltra (solo il tipo, mai il dettaglio)', () => {
+    const { env, leggi } = acceso();
+    ponte.inoltra(
+      evento('StopFailure', {
+        error: 'rate_limit',
+        error_details: 'dettaglio',
+        last_assistant_message: 'API Error',
+      }),
+      env,
+      1,
+    );
+    ponte.inoltra(evento('Interrupt', { source: 'user', reason: 'stop' }), env, 2);
+    ponte.inoltra(evento('StopFailure', { agent_id: 'sub-1', error: 'rate_limit' }), env, 3);
+    expect(leggi().map((r) => [r.evento, r.motivo])).toEqual([
+      ['StopFailure', 'rate_limit'],
+      ['Interrupt', 'stop'],
+    ]);
+    expect(JSON.stringify(leggi())).not.toContain('dettaglio');
+  });
+
+  it('l’ordine è quello degli eventi, non di quando i processi finiscono di scrivere', () => {
+    const { env, leggi } = acceso();
+    const t = Date.parse('2026-12-22T10:00:00Z');
+    ponte.inoltra(evento('Stop', { last_assistant_message: 'dopo' }), env, t + 50);
+    ponte.inoltra(evento('UserPromptSubmit', { prompt: 'prima' }), env, t);
+    expect(leggi().map((r) => r.testo)).toEqual(['prima', 'dopo']);
+    expect(leggi()[0].at).toBe('2026-12-22T10:00:00.000Z');
+  });
+
+  it('con HQ Lab spento a lungo le attività si fermano prima, i messaggi hanno ancora posto', () => {
+    const { env, base } = acceso();
+    const dir = join(base, 'agenzia-1', 'eventi', '00000000-0000-4000-8000-00000000000a');
+    mkdirSync(dir, { recursive: true });
+    for (let i = 0; i < ponte.MASSIMO_ATTIVITA; i++) writeFileSync(join(dir, `${i}.json`), '');
+    expect(ponte.inoltra(evento('PreToolUse', { tool_name: 'Read' }), env)).toBeNull();
+    expect(ponte.inoltra(evento('UserPromptSubmit', { prompt: 'ciao' }), env)).not.toBeNull();
+    for (let i = ponte.MASSIMO_ATTIVITA; i < ponte.MASSIMO_IN_ATTESA; i++)
+      writeFileSync(join(dir, `${i}.json`), '');
+    expect(ponte.inoltra(evento('UserPromptSubmit', { prompt: 'ciao' }), env)).toBeNull();
+  });
+
+  it('lo script annota solo identificativi validi, con il loro agente, e solo per la sessione di HQ Lab di partenza', () => {
+    const { env, base } = acceso();
+    const prima = process.env.HQ_CLAUDE_CODE_DIR;
+    process.env.HQ_CLAUDE_CODE_DIR = base;
+    try {
+      const p = script.ponteDellaCartella(env.CLAUDE_PROJECT_DIR);
+      p.segna('c971e91d', 'kai');
+      p.segna('../../fuori', 'kai');
+      expect(p.registrate()).toEqual(new Map([['c971e91d', 'kai']]));
+      expect(readdirSync(join(base, 'agenzia-1', 'avviate'))).toEqual(['c971e91d']);
+      // la persona ha chiuso e riaperto: questa finestra è di prima, si ferma
+      writeFileSync(
+        join(base, 'agenzia-1', 'ponte.json'),
+        JSON.stringify({ sessionId: '00000000-0000-4000-8000-00000000000b', folder: env.CLAUDE_PROJECT_DIR }),
+      );
+      expect(p.acceso()).toBe(false);
+      p.togli('c971e91d');
+      expect(readdirSync(join(base, 'agenzia-1', 'avviate'))).toEqual([]);
+    } finally {
+      if (prima === undefined) delete process.env.HQ_CLAUDE_CODE_DIR;
+      else process.env.HQ_CLAUDE_CODE_DIR = prima;
+    }
+  });
+
+  it('settings.json: asincrono sugli otto eventi, senza bloccare, accanto alla guardia', () => {
     const settings = JSON.parse(generati.get('.claude/settings.json') ?? '{}');
     for (const e of [
       'SessionStart',
@@ -299,6 +602,8 @@ describe('ponte.mjs', () => {
       'PreToolUse',
       'Notification',
       'Stop',
+      'StopFailure',
+      'Interrupt',
       'SessionEnd',
     ]) {
       const hooks = settings.hooks[e].flatMap((g: { hooks: unknown[] }) => g.hooks);
@@ -329,22 +634,37 @@ describe('hq-light: sessioni separate', () => {
     }
   });
 
-  it('approva solo il Capo da Zeno: la sua sessione sì, gli altri agenti e i sottoagenti no', () => {
-    const scrivi = (extra: Record<string, unknown>) =>
-      guardia.decidi({
-        tool_name: 'Write',
-        tool_input: {
-          file_path: join(LIGHT, 'bozze', 'x.md'),
-          content: 'stato: approvata\napprovata_da: Capo\n',
-        },
-        cwd: LIGHT,
-        ...extra,
+  it('approva solo il Capo da Zeno: la sessione aperta dallo script sì, ogni altro agente no', () => {
+    // la guardia vera, come processo, con le variabili che le dà il file di impostazioni della sessione
+    const scrivi = (tipo: string | null, sessione: string | null, extra: Record<string, unknown> = {}) => {
+      const env = { ...process.env, CLAUDE_PROJECT_DIR: LIGHT };
+      delete env.HQ_LIGHT_SESSIONE;
+      const r = spawnSync(process.execPath, [join(LIGHT, '.claude', 'hooks', 'guardia.mjs')], {
+        input: JSON.stringify({
+          hook_event_name: 'PreToolUse',
+          tool_name: 'Write',
+          tool_input: {
+            file_path: join(LIGHT, 'bozze', 'x.md'),
+            content: 'stato: approvata\napprovata_da: Capo\n',
+          },
+          cwd: LIGHT,
+          ...(tipo ? { agent_type: tipo } : {}),
+          ...extra,
+        }),
+        env: { ...env, ...(sessione ? impostazioni(sessione).env : {}) },
+        encoding: 'utf8',
       });
-    expect(scrivi({})).toBeNull();
-    expect(scrivi({ agent_type: 'zeno' })).toBeNull();
-    expect(scrivi({ agent_type: 'kai' })?.hookSpecificOutput.permissionDecision).toBe('deny');
-    expect(scrivi({ agent_type: 'zeno', agent_id: 'sub-1' })?.hookSpecificOutput.permissionDecision).toBe(
-      'deny',
-    );
+      return r.stdout.trim() ? JSON.parse(r.stdout).hookSpecificOutput.permissionDecision : null;
+    };
+    // a squadra: la Regia non ha un tipo
+    expect(scrivi(null, null)).toBeNull();
+    expect(scrivi('zeno', 'zeno')).toBeNull();
+    expect(scrivi('zeno', 'zeno', { agent_id: 'sub-1' })).toBe('deny');
+    // a squadra, con i compagni in riquadri separati, Zeno non ha `agent_id`: senza il segno resta un compagno
+    expect(scrivi('zeno', null)).toBe('deny');
+    expect(scrivi('kai', 'kai')).toBe('deny');
+    expect(script.SQUADRA.filter((m: { tipo: string }) => impostazioni(m.tipo).env)).toEqual([
+      expect.objectContaining({ tipo: 'zeno' }),
+    ]);
   });
 });

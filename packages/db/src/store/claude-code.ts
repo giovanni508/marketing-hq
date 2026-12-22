@@ -1,11 +1,14 @@
 import {
+  CLAUDE_CODE_ACTIVITY_PAGE,
   CLAUDE_CODE_EVENTS_PAGE,
   ClaudeCodeEvent,
   type ClaudeCodeEventInput,
+  ClaudeCodePhase,
   type ClaudeCodeReport,
   ClaudeCodeSession,
+  isClaudeCodeOpen,
 } from '@hq/core';
-import { f, type Gateway, type Row } from './gateway.ts';
+import { type Filter, f, type Gateway, type Row } from './gateway.ts';
 
 /**
  * «Passa a Claude Code» (decisioni 510-514, migrazione `20261220003300`). Si scrive solo con le RPC `security definer`;
@@ -17,8 +20,10 @@ export interface ClaudeCodeRepository {
   start(workspaceId: string, clientId: string | null): Promise<ClaudeCodeSession>;
   /** null = non esiste o non la si può leggere. */
   get(sessionId: string): Promise<ClaudeCodeSession | null>;
-  /** Le sessioni leggibili dell'agenzia (le mie; il Capo anche le altre), dalla richiesta più nuova. */
-  list(workspaceId: string, options?: { limit?: number }): Promise<ClaudeCodeSession[]>;
+  /** L'ultima di una persona, in qualunque fase (null = nessuna, o non la si può leggere). */
+  latestOf(workspaceId: string, userId: string): Promise<ClaudeCodeSession | null>;
+  /** Per il Capo: quelle delle altre persone ancora in piedi o cambiate dopo `since`, dalla richiesta più nuova. */
+  listOthers(workspaceId: string, userId: string, since: string): Promise<ClaudeCodeSession[]>;
   /** Computer: le sessioni ancora aperte su questo computer (dopo un riavvio). */
   listOpenOnDevice(workspaceId: string, deviceId: string): Promise<ClaudeCodeSession[]>;
   /** Computer: fase, cartella, agenti. Restituisce la riga (se la persona ha chiuso lo si vede dalla fase). */
@@ -26,7 +31,10 @@ export interface ClaudeCodeRepository {
   /** Computer: al massimo 100 eventi; i `seq` già presenti si ignorano. Su una sessione chiusa non scrive nulla. */
   appendEvents(sessionId: string, events: ClaudeCodeEventInput[]): Promise<ClaudeCodeSession>;
   close(sessionId: string): Promise<ClaudeCodeSession>;
-  /** Gli ultimi 300 (dopo `afterSeq`, se indicato), in ordine di `seq`. */
+  /**
+   * In ordine di `seq`. Senza `afterSeq`: gli ultimi 300 messaggi e le ultime 100 righe `attivita`. Con `afterSeq`: i
+   * primi 300 eventi dopo quello, così chi rilegge dall'ultimo che ha non ne salta nessuno, nemmeno dopo una pausa.
+   */
   listEvents(sessionId: string, options?: { afterSeq?: number }): Promise<ClaudeCodeEvent[]>;
   /** Computer: l'ultimo `seq` scritto (-1 = nessuno), per continuare la numerazione dopo un riavvio. */
   lastSeq(sessionId: string): Promise<number>;
@@ -68,6 +76,8 @@ export function mapClaudeCodeEvent(r: Row): ClaudeCodeEvent {
   });
 }
 
+const OPEN = ClaudeCodePhase.options.filter(isClaudeCodeOpen);
+
 export function createClaudeCodeRepository(g: Gateway): ClaudeCodeRepository {
   const one = async (fn: string, args: Row, casts: Record<string, string>, json: string[] = []) =>
     mapClaudeCodeSession((await g.rpc(fn, args, 'row', { casts, json })) as Row);
@@ -82,21 +92,29 @@ export function createClaudeCodeRepository(g: Gateway): ClaudeCodeRepository {
       const rows = await g.select('claude_code_sessions', { where: [f.eq('id', sessionId)], limit: 1 });
       return rows[0] ? mapClaudeCodeSession(rows[0]) : null;
     },
-    async list(workspaceId, options = {}) {
+    async latestOf(workspaceId, userId) {
       const rows = await g.select('claude_code_sessions', {
-        where: [f.eq('workspace_id', workspaceId)],
+        where: [f.eq('workspace_id', workspaceId), f.eq('requested_by', userId)],
         order: [{ column: 'requested_at', desc: true }],
-        limit: options.limit ?? 50,
+        limit: 1,
       });
-      return rows.map(mapClaudeCodeSession);
+      return rows[0] ? mapClaudeCodeSession(rows[0]) : null;
+    },
+    async listOthers(workspaceId, userId, since) {
+      const read = (filter: Filter) =>
+        g.select('claude_code_sessions', {
+          where: [f.eq('workspace_id', workspaceId), f.neq('requested_by', userId), filter],
+          order: [{ column: 'requested_at', desc: true }],
+          limit: 100,
+        });
+      const rows = await Promise.all([read(f.in('phase', OPEN)), read(f.gte('updated_at', since))]);
+      return [...new Map(rows.flat().map((r) => [r.id, mapClaudeCodeSession(r)])).values()].sort((a, b) =>
+        b.requestedAt.localeCompare(a.requestedAt),
+      );
     },
     async listOpenOnDevice(workspaceId, deviceId) {
       const rows = await g.select('claude_code_sessions', {
-        where: [
-          f.eq('workspace_id', workspaceId),
-          f.eq('device_id', deviceId),
-          f.in('phase', ['in_coda', 'apertura', 'aperta']),
-        ],
+        where: [f.eq('workspace_id', workspaceId), f.eq('device_id', deviceId), f.in('phase', OPEN)],
         order: [{ column: 'requested_at', desc: true }],
         limit: 10,
       });
@@ -124,14 +142,21 @@ export function createClaudeCodeRepository(g: Gateway): ClaudeCodeRepository {
       ),
     close: (sessionId) => one('close_claude_code', { p_id: sessionId }, { p_id: 'uuid' }),
     async listEvents(sessionId, options = {}) {
-      const where = [f.eq('session_id', sessionId)];
-      if (options.afterSeq !== undefined) where.push(f.gt('seq', options.afterSeq));
-      const rows = await g.select('claude_code_events', {
-        where,
-        order: [{ column: 'seq', desc: true }],
-        limit: CLAUDE_CODE_EVENTS_PAGE,
-      });
-      return rows.map(mapClaudeCodeEvent).reverse();
+      const read = (filter: Filter, limit: number, desc: boolean) =>
+        g.select('claude_code_events', {
+          where: [f.eq('session_id', sessionId), filter],
+          order: [{ column: 'seq', desc }],
+          limit,
+        });
+      if (options.afterSeq !== undefined)
+        return (await read(f.gt('seq', options.afterSeq), CLAUDE_CODE_EVENTS_PAGE, false)).map(
+          mapClaudeCodeEvent,
+        );
+      // una dopo l'altra, prima le attività: se nel frattempo arriva un messaggio lo prende la seconda. Al contrario,
+      // un'attività più nuova farebbe ripartire la lettura successiva oltre un messaggio mai visto.
+      const activity = await read(f.eq('kind', 'attivita'), CLAUDE_CODE_ACTIVITY_PAGE, true);
+      const messages = await read(f.neq('kind', 'attivita'), CLAUDE_CODE_EVENTS_PAGE, true);
+      return [...messages, ...activity].map(mapClaudeCodeEvent).sort((a, b) => a.seq - b.seq);
     },
     async lastSeq(sessionId) {
       const rows = await g.select('claude_code_events', {

@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { buildCollegaScript } from './collega-script';
 
@@ -32,6 +33,30 @@ function parseErrors(source: string): string[] {
     .filter(Boolean);
 }
 
+/** Le funzioni vere dello script (prese dal file) davanti a una tabella di processi finta: [numero, padre, nascita]. */
+function descendants(root: number, table: [number, number, string][]): number[] {
+  const rows = table.map(
+    ([id, parent, at]) =>
+      `[pscustomobject]@{ ProcessId = ${id}; ParentProcessId = ${parent}; CreationDate = [datetime]'2026-12-22T${at}' }`,
+  );
+  const r = spawnSync(
+    'powershell.exe',
+    [
+      '-NoProfile',
+      '-NonInteractive',
+      '-Command',
+      `$ast = [System.Management.Automation.Language.Parser]::ParseFile('${fileURLToPath(TRAY_PATH).replace(/'/g, "''")}', [ref]$null, [ref]$null);
+       $fn = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Get-Descendants' }, $true);
+       . ([scriptblock]::Create($fn.Extent.Text));
+       function Get-CimInstance { ${rows.join('; ')} };
+       @(Get-Descendants -RootId ${root}) | ForEach-Object { $_.Id }`,
+    ],
+    { encoding: 'utf8', timeout: 60000 },
+  );
+  expect(r.stderr).toBe('');
+  return r.stdout.split(/\s+/).filter(Boolean).map(Number);
+}
+
 describe('scripts/windows/hq-tray.ps1', () => {
   it.runIf(powershellAvailable)('non ha errori di sintassi per il parser di PowerShell', () => {
     expect(parseErrors(tray.replace(/^\uFEFF/, ''))).toEqual([]);
@@ -61,6 +86,30 @@ describe('scripts/windows/hq-tray.ps1', () => {
     expect(tray).toMatch(/function Exit-Tray[\s\S]*Stop-HqComputer[\s\S]*ExitThread/);
     // anche se qualcosa va storto, il computer non resta acceso senza icona
     expect(tray).toMatch(/\} finally \{[\s\S]*Stop-HqComputer/);
+  });
+  it.runIf(powershellAvailable)(
+    'Riavvia non chiude la finestra di Claude Code se Windows riusa un numero',
+    () => {
+      const table: [number, number, string][] = [
+        [100, 1, '10:00:00'], // il computer
+        [101, 100, '10:00:01'],
+        [102, 101, '10:00:02'],
+        // la finestra: il cmd che l'ha aperta (300) è morto, e 300 è diventato il numero di un processo del computer
+        [500, 300, '10:05:00'],
+        [501, 500, '10:05:01'],
+        [300, 102, '11:00:00'],
+        [301, 300, '11:00:01'],
+      ];
+      expect(descendants(100, table).sort()).toEqual([101, 102, 300, 301]);
+    },
+  );
+  it('ferma uno per uno solo i processi che sono ancora quelli di prima', () => {
+    const stop = tray.slice(
+      tray.indexOf('function Stop-HqComputer'),
+      tray.indexOf('function Start-HqComputer'),
+    );
+    expect(stop).toContain('if (Test-SameProcess $k) { Stop-Process -Id $k.Id');
+    expect(stop.match(/Stop-Process/g)).toHaveLength(1);
   });
   it('il codice 3 (account senza agenzie) non fa riavviare in loop e dice cosa fare', () => {
     expect(tray).toContain('$NoAgencyExit = 3');

@@ -1,12 +1,22 @@
 import { EventEmitter } from 'node:events';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { afterAll, describe, expect, it } from 'vitest';
 import { datoLocale, generaHqLight } from '../../../scripts/hq-light/genera.ts';
 import { applyEntry, emptyState, nextAgents, SLUG_BY_TYPE } from '../src/claude-code/events.ts';
-import { claudeCodeBaseDir } from '../src/claude-code/files.ts';
+import { bridgeFiles, claudeCodeBaseDir, turnOffOthers } from '../src/claude-code/files.ts';
 import { claudeCodeFolder, isLocalData, prepareClaudeCodeFolder } from '../src/claude-code/folder.ts';
 import {
   cleanWindowEnv,
@@ -15,7 +25,7 @@ import {
   windowArgs,
   windowScript,
 } from '../src/claude-code/launcher.ts';
-import { HIDDEN, obscureSecrets } from '../src/claude-code/redact.ts';
+import { cleanText, cutText, HIDDEN, obscureSecrets } from '../src/claude-code/redact.ts';
 
 /** «Passa a Claude Code» sul computer (decisioni 515-519): le parti senza database. Nessun programma si apre davvero. */
 const ROOT = fileURLToPath(new URL('../../..', import.meta.url));
@@ -57,12 +67,115 @@ describe('segreti', () => {
     for (const pezzo of [x(10), x(12), x(16)]) expect(out).not.toContain(pezzo);
   });
 
+  // una password inventata, scritta come la scrivono le persone
+  const parola = `Gatto${2026}!`;
+  const esa = (n: number) => '3f9a'.repeat(20).slice(0, n);
+  it.each([
+    ['Authorization con uno schema qualsiasi', `Authorization: Token ${x(20)}`],
+    ['cookie, tutti', `Cookie: sid=${x(12)}; altro=${x(14)}`],
+    ['password di un servizio', `la password di Instagram è ${parola}`],
+    ['password più avanti nella frase', `la password è quella di sempre, cioè ${parola}`],
+    ['password sulla riga dopo', `Password:\n${parola}`],
+    ['password senza due punti', `pass ${parola}`],
+    ['password con una freccia', `password -> ${parola}`],
+    ['psw', `utente mario, psw: ${parola}`],
+    ['password con virgole', `password=Gatto,${2026};x&Gatto`],
+    ['password con gli spazi', `password: Gatto verde ${2026}`],
+    ['riga di tabella', `| Password | ${parola} |`],
+    ['foglio incollato', `Servizio\tUtente\tPassword\nInstagram\tmario\t${parola}\nMeta\tmario\t${parola}`],
+    ['tabella con intestazione', `| Sito | Password |\n|---|---|\n| a.example | ${parola} |`],
+    ['variabile con un nome qualsiasi', `STRIPE_KEY=${x(12)}`],
+    ['file .env intero', `DB_HOST=Gatto.example\n# commento\n\nDB_USER=Gatto\nALTRO="${parola}"`],
+    ['chiave spezzata su due righe', `sk-${'ant-'}${x(30)}\n${x(28)}\n`],
+    ['chiave senza nome, esadecimale', `usa questa ${esa(40)}`],
+    ['chiave senza nome, mista', `prova con ${x(40)}`],
+    ['npm', `npm${'_'}${x(36)}`],
+    ['Shopify', `shpat${'_'}${esa(32)}`],
+    ['curl -u', `curl -u mario:${parola} https://api.example`],
+    ['opzione di un comando', `programma --password ${parola}`],
+    ['indirizzo con @ nella password', `postgres://utente:Gatto@${2026}/x@db.example/y`],
+    ['webhook di Slack', `https://hooks.slack.com/services/T000/B000/${x(24)}`],
+    ['firma di un indirizzo', `https://file.example/a?X-Amz-Signature=${esa(64)}&x=1`],
+  ])('oscura %s (come la scrive una persona)', (_nome, testo) => {
+    const out = obscureSecrets(testo);
+    expect(out).toContain(HIDDEN);
+    for (const pezzo of ['Gatto', '2026', x(10), esa(12)]) expect(out).not.toContain(pezzo);
+  });
+
+  it('oscura codici usa e getta e carte', () => {
+    for (const t of [
+      'il codice di verifica è 482913',
+      'il codice è 482 913',
+      'codice 2FA: 482913',
+      'OTP 482913',
+      '482913 è il tuo codice di accesso',
+      '482913',
+      `carta 4111 1111 1111 ${1111}`,
+    ])
+      expect(obscureSecrets(t), t).not.toMatch(/482|1111/);
+  });
+
+  it('un percorso del computer non porta il nome della persona', () => {
+    expect(obscureSecrets('C:\\Users\\Mario Rossi\\Documents\\x.txt')).toBe('~\\Documents\\x.txt');
+    expect(obscureSecrets('ho letto "C:/Users/mario/hq/a.md"')).toBe('ho letto "~/hq/a.md"');
+    expect(obscureSecrets('/home/mario/hq')).toBe('~/hq');
+  });
+
+  it('un testo lungo e ripetitivo non ferma il computer', () => {
+    // con la versione di prima «token_» ripetuto per 20.000 caratteri teneva fermo il servizio 48 secondi
+    for (const pezzo of [
+      'token_',
+      'a-',
+      '-eyJaaaaaaaa',
+      'password ',
+      '→token',
+      'cookie:\t',
+      '://',
+      'A_',
+      '\t|',
+    ]) {
+      const lungo = pezzo.repeat(Math.ceil(40_000 / pezzo.length));
+      const t0 = performance.now();
+      obscureSecrets(cleanText(lungo));
+      expect(performance.now() - t0, pezzo).toBeLessThan(1500);
+    }
+  });
+
+  it('via ciò che il database rifiuta o che nasconde una chiave; il taglio non spezza un’emoji', () => {
+    expect(cleanText('a\u0000b\r\nc\td')).toBe('ab\nc\td');
+    expect(cleanText('mezza \ud83d emoji, intera \u{1f600}')).toBe('mezza \ufffd emoji, intera \u{1f600}');
+    const colorata = `sk-${'ant-'}\u001b[31m${x(20)}\u001b[0m\u200b${x(20)}`;
+    expect(obscureSecrets(cleanText(colorata))).toBe(HIDDEN);
+    expect(cutText('corto', 10)).toBe('corto');
+    for (let n = 0; n < 4; n++) {
+      const t = cutText('x'.repeat(n) + '\u{1f600}'.repeat(100), 100);
+      expect(t.length).toBeLessThanOrEqual(100);
+      expect(t).toBe(cleanText(t));
+      expect(t).toContain('finestra sul computer');
+    }
+  });
+
   it('lascia stare il testo normale', () => {
     for (const t of [
       'Prepara tre annunci per la palestra: budget 300 euro, durata 2 settimane.',
       'Il file è in clienti/pizzeria-ancora/scheda.md, account act_123456.',
       'La password la scrivo io nella finestra.',
       'Token usati: pochi. https://sito.example/pagina?pagina=2',
+      'Non scrivere mai la password: la metti tu nel browser.',
+      'La password è sbagliata, dimmi come si cambia.',
+      'Il token è scaduto: ricollega Meta da Connessioni.',
+      'Impostazioni → Password → Modifica, poi API Keys → Crea.',
+      'Mai password o codici nel **browser**. Login o 2FA: ti fermi.',
+      'Parola chiave: palestra roma centro, volume 1200.',
+      'Codice sconto ESTATE2026 fino al 31/08/2026, codice cliente 12345.',
+      'Campagna SP_2026-12_LeadGen_Palestra_Roma_Donne25-45_V2 in pausa.',
+      'https://drive.google.com/drive/folders/1a2B3c4D5e6F7g8H9i0J1k2L3m4N5o6P7',
+      'https://sito.example:8080/home/pagina?utm_campaign=natale_2026&keyword=palestra',
+      'Campagna 120213456789012345, pagina 102345678901234, telefono +39 333 123 4567.',
+      'Sessione 550e8400-e29b-41d4-a716-446655440000 alle 10:32:15.',
+      '| Campagna | Spesa | Lead |\n|---|---|---|\n| Natale | 300 | 24 |',
+      'CPL 12,40 €, CTR 1,8%, ROAS 3.2, spesa 1.234,56 €.',
+      '1500',
     ])
       expect(obscureSecrets(t)).toBe(t);
   });
@@ -120,9 +233,91 @@ describe('eventi', () => {
     ).toEqual(['pronto', 'non_aperto']);
   });
 
-  it('un testo lungo si accorcia dopo aver oscurato', () => {
+  it('un testo lungo si accorcia dopo aver oscurato, e lo dice', () => {
     const e = applyEntry(emptyState(0), { ...base, evento: 'Stop', testo: 'x'.repeat(20_000) }, 'a');
     expect(e?.text).toHaveLength(8000);
+    expect(e?.text).toContain('Il resto è nella finestra');
+    // la chiave a cavallo del taglio è già nascosta
+    const chiave = `sk-${'Ab9'.repeat(12)}`;
+    const t = applyEntry(
+      emptyState(0),
+      { ...base, evento: 'Stop', testo: 'x '.repeat(3985) + chiave + ' y'.repeat(200) },
+      'a',
+    );
+    expect(t?.text).not.toContain('Ab9');
+  });
+
+  const kai = SLUG_BY_TYPE.get('kai') as string;
+  it('una risposta finita in errore o interrotta non lascia l’agente «al lavoro»', () => {
+    const s = emptyState(0);
+    applyEntry(s, { ...base, evento: 'UserPromptSubmit', testo: 'vai' }, 'a');
+    const errore = applyEntry(s, { ...base, evento: 'StopFailure', motivo: 'rate_limit' }, 'b');
+    expect(errore).toMatchObject({ kind: 'stato', agentSlug: kai });
+    expect(errore?.text).toContain('limite');
+    expect(s.changes[kai]).toBe('aspetta_te');
+    expect(applyEntry(s, { ...base, evento: 'StopFailure', motivo: 'mai_visto' }, 'c')?.text).toContain(
+      'finestra',
+    );
+    applyEntry(s, { ...base, evento: 'UserPromptSubmit', testo: 'riprova' }, 'd');
+    expect(applyEntry(s, { ...base, evento: 'Interrupt', motivo: 'stop' }, 'e')?.text).toBe(
+      'Risposta interrotta.',
+    );
+    expect(s.changes[kai]).toBe('pronto');
+  });
+
+  it('se un evento si perde, un minuto dopo l’agente torna pronto; una domanda ancora aperta resta', () => {
+    const s = emptyState(0);
+    applyEntry(s, { ...base, evento: 'PreToolUse', strumento: 'Read' }, 'a');
+    expect(applyEntry(s, { ...base, evento: 'Notification', tipo: 'idle_prompt' }, 'b')).toBeNull();
+    expect(s.changes[kai]).toBe('pronto');
+    applyEntry(s, { ...base, evento: 'Notification', tipo: 'elicitation_url_dialog' }, 'c');
+    applyEntry(s, { ...base, evento: 'Notification', tipo: 'idle_prompt' }, 'd');
+    expect(s.changes[kai]).toBe('aspetta_te');
+  });
+
+  it('un evento arrivato fuori ordine non cambia lo stato; con l’orologio corretto indietro si riparte', () => {
+    const s = emptyState(0);
+    const alle = (ora: string) => ({ ...base, at: `2026-12-22T${ora}Z` });
+    applyEntry(s, { ...alle('10:00:05.000'), evento: 'Stop', testo: 'fatto' }, 'a');
+    expect(
+      applyEntry(s, { ...alle('10:00:04.900'), evento: 'PreToolUse', strumento: 'Read' }, 'b'),
+    ).toBeNull();
+    expect(s.changes[kai]).toBe('pronto');
+    // il testo della persona arriva comunque
+    expect(
+      applyEntry(s, { ...alle('10:00:04.800'), evento: 'UserPromptSubmit', testo: 'ciao' }, 'c'),
+    ).not.toBeNull();
+    expect(s.changes[kai]).toBe('pronto');
+    applyEntry(s, { ...alle('09:00:00.000'), evento: 'UserPromptSubmit', testo: 'ciao' }, 'd');
+    expect(s.changes[kai]).toBe('al_lavoro');
+  });
+
+  it('i riavvii di Claude Code non riempiono la conversazione di «Sessione aperta»', () => {
+    const s = emptyState(0);
+    const avvio = { ...base, evento: 'SessionStart', origine: 'startup' };
+    expect(applyEntry(s, avvio, 'a')?.text).toBe('Sessione aperta');
+    expect(applyEntry(s, avvio, 'b')).toBeNull();
+    // lo stesso file rimandato dopo un errore di rete torna uguale
+    s.pending.a = 0;
+    expect(applyEntry(s, avvio, 'a')?.text).toBe('Sessione aperta');
+    applyEntry(s, { ...base, evento: 'SessionEnd', motivo: 'other' }, 'c');
+    expect(applyEntry(s, avvio, 'd')?.text).toBe('Sessione aperta');
+  });
+
+  it('la chiusura della squadra di prima non finisce nella conversazione nuova; due sessioni dello stesso agente', () => {
+    const s = emptyState(0);
+    expect(
+      applyEntry(s, { ...base, claude: 'vecchia', evento: 'SessionEnd', motivo: 'other' }, 'a'),
+    ).toBeNull();
+    expect(s.changes[kai]).toBeUndefined();
+    applyEntry(s, { ...base, evento: 'SessionStart', origine: 'startup' }, 'b');
+    applyEntry(s, { ...base, claude: 'c-2', evento: 'SessionStart', origine: 'startup' }, 'c');
+    expect(applyEntry(s, { ...base, claude: 'c-2', evento: 'SessionEnd', motivo: 'other' }, 'd')).toBeNull();
+    expect(s.changes[kai]).toBe('pronto');
+    expect(applyEntry(s, { ...base, evento: 'SessionEnd', motivo: 'other' }, 'e')?.text).toBe(
+      'Sessione chiusa',
+    );
+    expect(s.changes[kai]).toBe('chiuso');
   });
 });
 
@@ -162,6 +357,38 @@ describe('cartella', () => {
     expect(existsSync(join(cartella, 'bozze/bozza-di-chi-ha-il-repo.md'))).toBe(false);
     expect(existsSync(join(cartella, 'clienti/vero'))).toBe(false);
     expect(prepareClaudeCodeFolder(modello, cartella)).toBe(0);
+  });
+
+  it('un file che la light non ha più si toglie, ma solo se è ancora quello copiato', () => {
+    const modello = temp();
+    const cartella = temp();
+    put(modello, 'CLAUDE.md', 'x');
+    put(modello, 'avvia-squadra.mjs', 'x');
+    put(modello, '.claude/agents/vecchio.md', 'agente');
+    put(modello, '.claude/agents/cambiato.md', 'agente');
+    prepareClaudeCodeFolder(modello, cartella);
+    rmSync(join(modello, '.claude/agents'), { recursive: true });
+    put(cartella, '.claude/agents/cambiato.md', 'riscritto dalla persona');
+    put(cartella, '.claude/agents/suo.md', 'della persona');
+    prepareClaudeCodeFolder(modello, cartella);
+    expect(readdirSync(join(cartella, '.claude/agents')).sort()).toEqual(['cambiato.md', 'suo.md']);
+    // un elenco manomesso non porta fuori dalla cartella né sui dati della persona
+    const fuori = join(cartella, '..', `fuori-${process.pid}.txt`);
+    writeFileSync(fuori, 'x');
+    put(cartella, 'clienti/mio/scheda.md', 'mia');
+    const elenco = JSON.parse(readFileSync(join(cartella, '.claude/hq-lab.json'), 'utf8'));
+    const x = elenco.files['CLAUDE.md'];
+    elenco.files = {
+      ...elenco.files,
+      [`../fuori-${process.pid}.txt`]: x,
+      [fuori]: x,
+      'clienti/mio/scheda.md': x,
+    };
+    writeFileSync(join(cartella, '.claude/hq-lab.json'), JSON.stringify(elenco));
+    prepareClaudeCodeFolder(modello, cartella);
+    expect(existsSync(fuori)).toBe(true);
+    expect(existsSync(join(cartella, 'clienti/mio/scheda.md'))).toBe(true);
+    rmSync(fuori);
   });
 
   it('senza il modello l’errore è chiaro', () => {
@@ -241,25 +468,66 @@ describe('finestra', () => {
     expect(unref).toBe(true);
     const cmd = readFileSync(join(folder, 'avvia.cmd'), 'utf8');
     expect(cmd).toContain("in ('set ANTHROPIC_ 2^>nul') do set");
-    expect(cmd).toContain('"C:\\Program Files\\node.exe" avvia-squadra.mjs --da-hq');
+    // una riga sola fino in fondo: cmd rilegge il file mentre lavora, e un aggiornamento può averlo cambiato
+    expect(cmd).toContain('"C:\\Program Files\\node.exe" avvia-squadra.mjs --da-hq & exit /b\r\n');
+    // una seconda finestra non riscrive il file che la prima sta usando
+    const prima = new Date(Date.now() - 60_000);
+    utimesSync(join(folder, 'avvia.cmd'), prima, prima);
+    await openClaudeCodeWindow({
+      folder,
+      env,
+      node: 'C:\\Program Files\\node.exe',
+      hasTerminal: false,
+      spawnFn,
+    });
+    expect(statSync(join(folder, 'avvia.cmd')).mtimeMs).toBe(prima.getTime());
     expect(windowScript({ node: 'n', claudeBin: 'claude' })).not.toContain('HQ_CLAUDE_BIN');
   });
 
-  it('claude stop: solo un identificativo di Claude Code, senza shell', async () => {
+  it('chiudere una sessione: stop e poi rm, solo un identificativo di Claude Code, senza shell', async () => {
     const calls: Array<[string, string[]]> = [];
-    const execFn = ((file: string, args: string[], _o: unknown, done: (e: Error | null) => void) => {
+    let fallisce = (_args: string[]): string | null => null;
+    const execFn = ((
+      file: string,
+      args: string[],
+      _o: unknown,
+      done: (e: Error | null, out: string, err: string) => void,
+    ) => {
       calls.push([file, args]);
-      done(null);
+      const errore = fallisce(args);
+      done(errore ? new Error(errore) : null, '', errore ?? '');
     }) as never;
-    await stopClaudeSession('c971e91d', { claudeBin: 'C:\\x\\claude.exe', env, execFn });
-    expect(calls).toEqual([['C:\\x\\claude.exe', ['stop', 'c971e91d']]]);
-    await expect(stopClaudeSession('--all', { execFn })).rejects.toThrow();
-    expect(calls).toHaveLength(1);
+    const o = { claudeBin: 'C:\\x\\claude.exe', env, execFn };
+    await stopClaudeSession('c971e91d', o);
+    expect(calls).toEqual([
+      ['C:\\x\\claude.exe', ['stop', 'c971e91d']],
+      ['C:\\x\\claude.exe', ['rm', 'c971e91d']],
+    ]);
+    for (const id of ['--all', 'c971e91d --all', '../c971e91d', ''])
+      await expect(stopClaudeSession(id, o)).rejects.toThrow('non valido');
+    expect(calls).toHaveLength(2);
+    // già tolta dalla persona nel pannello
+    fallisce = () => "No session matching 'c971e91d'";
+    await stopClaudeSession('c971e91d', o);
+    fallisce = (args) => (args[0] === 'stop' ? 'occupata' : null);
+    await stopClaudeSession('c971e91d', o);
+    fallisce = (args) => `${args[0]} no`;
+    await expect(stopClaudeSession('c971e91d', o)).rejects.toThrow('stop no');
   });
 
   it('il ponte e il servizio usano la stessa cartella', async () => {
     const ponte = await import(pathToFileURL(join(ROOT, 'hq-light/.claude/hooks/ponte.mjs')).href);
     for (const e of [{ LOCALAPPDATA: 'C:\\L' }, {}, { HQ_CLAUDE_CODE_DIR: '/x' }])
       expect(ponte.cartellaPonte(e)).toBe(claudeCodeBaseDir(e));
+  });
+
+  it('il ponte delle agenzie che questo computer non serve più si spegne; le altre restano', () => {
+    const base = temp();
+    const [mia, altra] = ['00000000-0000-4000-8000-0000000000a1', '00000000-0000-4000-8000-0000000000a2'];
+    for (const ws of [mia, altra])
+      bridgeFiles(join(base, ws as string)).turnOn({ sessionId: 'aaaaaaaa-0000', folder: 'C:\\x' });
+    expect(turnOffOthers(base, [mia as string])).toEqual([altra]);
+    expect(bridgeFiles(join(base, mia as string)).read()).not.toBeNull();
+    expect(bridgeFiles(join(base, altra as string)).read()).toBeNull();
   });
 });

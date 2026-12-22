@@ -9,6 +9,7 @@
 --     il NOME degli strumenti, mai gli input). I segreti li oscura il computer prima di mandare.
 --   * Li legge solo chi ha aperto la sessione e il Capo. Scrive solo chi l'ha aperta, con le RPC qui sotto.
 --   * Regola dei 3 minuti: una richiesta vecchia non apre niente a sorpresa.
+--   * Le conversazioni restano 30 giorni, i nomi degli strumenti 2: si cancellano ogni notte e a ogni richiesta.
 -- =============================================================================
 
 create table public.claude_code_sessions (
@@ -95,6 +96,24 @@ $$;
 revoke all on function private.cancel_claude_code_jobs(uuid) from public, anon, authenticated;
 
 -- -----------------------------------------------------------------------------
+-- Pulizia: le conversazioni restano 30 giorni; le righe con il nome dello strumento, che sono quasi tutte, 2 giorni.
+-- Senza agenzia le guarda tutte (ogni notte, in fondo al file). Una sessione tolta non chiude niente sul computer: il
+-- ponte smette di mandare e le finestre restano.
+-- -----------------------------------------------------------------------------
+create function private.prune_claude_code(p_workspace_id uuid default null) returns void
+language sql security definer
+set search_path = ''
+as $$
+  delete from public.claude_code_sessions
+  where (p_workspace_id is null or workspace_id = p_workspace_id)
+    and greatest(last_event_at, requested_at) < now() - interval '30 days';
+  delete from public.claude_code_events
+  where (p_workspace_id is null or workspace_id = p_workspace_id)
+    and at < now() - case kind when 'attivita' then interval '2 days' else interval '30 days' end;
+$$;
+revoke all on function private.prune_claude_code(uuid) from public, anon, authenticated;
+
+-- -----------------------------------------------------------------------------
 -- «Passa a Claude Code»
 -- -----------------------------------------------------------------------------
 create function public.start_claude_code(p_workspace_id uuid, p_client_id uuid default null)
@@ -127,9 +146,8 @@ begin
   -- due clic insieme della stessa persona si mettono in fila
   perform pg_advisory_xact_lock(hashtextextended('claude_code:' || p_workspace_id::text || ':' || v_uid::text, 0));
 
-  -- pulizia: le conversazioni ferme da più di 30 giorni (gli eventi se ne vanno con la sessione)
-  delete from public.claude_code_sessions
-  where workspace_id = p_workspace_id and coalesce(last_event_at, requested_at) < now() - interval '30 days';
+  -- anche qui, dove la pulizia notturna non c'è (o è spenta)
+  perform private.prune_claude_code(p_workspace_id);
 
   select * into v_open from public.claude_code_sessions
   where workspace_id = p_workspace_id and requested_by = v_uid and phase in ('in_coda', 'apertura', 'aperta')
@@ -311,6 +329,7 @@ declare
   v_seq numeric;
   v_at timestamptz;
   v_last timestamptz;
+  v_prune boolean := false;
 begin
   v_row := private.own_claude_code_session(p_id);
   if private.role_in(v_row.workspace_id) = 'viewer' then
@@ -336,18 +355,25 @@ begin
     if v_seq <> trunc(v_seq) or v_seq < 0 or v_seq > 2147483647 then
       raise exception 'numero dell''evento non valido' using errcode = '22023';
     end if;
-    v_at := (e ->> 'at')::timestamptz;
+    -- l'ora la dice il computer, che può avere l'orologio sbagliato: mai prima della sessione, mai nel futuro
+    v_at := least(greatest((e ->> 'at')::timestamptz, v_row.created_at), now());
     -- tipo, lunghezza del testo e nome dell'agente li controllano i vincoli della tabella
     insert into public.claude_code_events (workspace_id, session_id, seq, agent_slug, kind, text, at)
     values (v_row.workspace_id, p_id, v_seq::integer, e ->> 'agentSlug', e ->> 'kind', e ->> 'text', v_at)
     on conflict (session_id, seq) do nothing;
-    -- l'orologio del computer può essere avanti: l'ultimo evento non sta mai nel futuro
-    v_last := greatest(v_last, least(v_at, now()));
+    v_last := greatest(v_last, v_at);
+    v_prune := v_prune or v_seq % 100 = 0;
   end loop;
-  -- il database è piccolo: per sessione si tengono gli ultimi 5.000
-  delete from public.claude_code_events
-  where session_id = p_id
-    and seq <= (select max(x.seq) from public.claude_code_events x where x.session_id = p_id) - 5000;
+  -- il database è piccolo: per sessione restano gli ultimi 5.000 messaggi e le ultime 1.000 righe sugli strumenti
+  -- (contate a parte: sono molte di più e caccerebbero via i messaggi). Basta guardarci una volta ogni 100 eventi.
+  if v_prune then
+    delete from public.claude_code_events e
+    using (
+      select id, kind, row_number() over (partition by kind = 'attivita' order by seq desc) as n
+      from public.claude_code_events where session_id = p_id
+    ) x
+    where e.id = x.id and x.n > case x.kind when 'attivita' then 1000 else 5000 end;
+  end if;
   if v_last is not null then
     update public.claude_code_sessions
     set last_event_at = greatest(last_event_at, v_last), updated_at = now()
@@ -416,3 +442,20 @@ grant execute on function public.close_claude_code(uuid) to authenticated;
 -- Tempo reale: la conversazione compare da sola (`postgres_changes` rispetta le RLS)
 -- -----------------------------------------------------------------------------
 alter publication supabase_realtime add table public.claude_code_sessions, public.claude_code_events;
+
+-- -----------------------------------------------------------------------------
+-- Pulizia di ogni notte (solo su Supabase: in PGlite pg_cron non c'è). Se l'estensione non si accende da qui, si
+-- accende dalla dashboard (Integrations → Cron) e si rilancia solo questo blocco.
+-- -----------------------------------------------------------------------------
+do $$
+begin
+  if exists (select 1 from pg_available_extensions where name = 'pg_cron') then
+    begin
+      execute 'create extension if not exists pg_cron';
+      execute $q$select cron.schedule('hq-prune-claude-code', '20 3 * * *', 'select private.prune_claude_code()')$q$;
+    exception when others then
+      raise notice 'pg_cron non attivato (%): accendilo dalla dashboard e rilancia questo blocco', sqlerrm;
+    end;
+  end if;
+end;
+$$;

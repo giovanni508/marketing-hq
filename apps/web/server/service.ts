@@ -2865,20 +2865,22 @@ export class BackendService {
 
   async getClaudeCode(ws: Id): Promise<ClaudeCodeOverview> {
     const c = await this.ctx(ws);
-    const [rows, devices, settings] = await Promise.all([
-      createClaudeCodeRepository(this.gw).list(ws),
+    const repo = createClaudeCodeRepository(this.gw);
+    const me = this.userId;
+    const now = new Date();
+    // «oggi» nel fuso dell'agenzia comincia al massimo 25 ore fa (il giorno in cui torna l'ora solare)
+    const since = new Date(now.getTime() - 25 * 3_600_000).toISOString();
+    const [mine, others, devices, settings] = await Promise.all([
+      me ? repo.latestOf(ws, me) : null,
+      me && c.role === 'capo' ? repo.listOthers(ws, me, since) : [],
       this.devices(ws),
       this.store.workspaces.getSettings(ws),
     ]);
-    const mine = rows.find((s) => s.requestedBy === this.userId);
-    const now = new Date();
-    const others =
-      c.role === 'capo'
-        ? rows.filter((s) => s.requestedBy !== this.userId && isClaudeCodeOfToday(s, now, settings.timezone))
-        : [];
     return {
       mine: mine ? this.claudeCodeView(c, mine, devices) : null,
-      others: others.map((s) => this.claudeCodeView(c, s, devices)),
+      others: others
+        .filter((s) => isClaudeCodeOfToday(s, now, settings.timezone))
+        .map((s) => this.claudeCodeView(c, s, devices)),
     };
   }
 

@@ -41,10 +41,16 @@ export const CLAUDE_CODE_TEXT_MAX = 8000;
 export const CLAUDE_CODE_BATCH_MAX = 100;
 export const CLAUDE_CODE_MESSAGE_MAX = 400;
 export const CLAUDE_CODE_FOLDER_MAX = 400;
-/** Quanti eventi legge la web in una volta (gli ultimi). */
+/** Quanti messaggi legge la web in una volta (`persona`, `agente`, `stato`). */
 export const CLAUDE_CODE_EVENTS_PAGE = 300;
-/** Quanti eventi il database tiene per sessione: i più vecchi si tolgono. */
+/** Quante righe `attivita` accompagnano la prima lettura: si contano a parte, altrimenti coprirebbero i messaggi. */
+export const CLAUDE_CODE_ACTIVITY_PAGE = 100;
+/** Quanti messaggi e quante righe `attivita` il database tiene per sessione: i più vecchi si tolgono. */
 export const CLAUDE_CODE_EVENTS_KEPT = 5000;
+export const CLAUDE_CODE_ACTIVITY_KEPT = 1000;
+/** Per quanti giorni restano: i messaggi, e le righe `attivita`. */
+export const CLAUDE_CODE_KEEP_DAYS = 30;
+export const CLAUDE_CODE_ACTIVITY_KEEP_DAYS = 2;
 /** Regola dei 3 minuti: una richiesta più vecchia non apre niente. */
 export const CLAUDE_CODE_START_TIMEOUT_SECONDS = 180;
 /** Dopo quanti secondi in coda si suggerisce di guardare il computer. */

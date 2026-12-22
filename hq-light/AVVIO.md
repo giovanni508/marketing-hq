@@ -68,5 +68,6 @@ node avvia-squadra.mjs
 ```
 
 La prima volta Claude Code ti chiede se ti fidi della cartella: rispondi tu. Alla fine si apre il pannello
-`claude agents`: scegli un agente con le frecce e premi Invio. Da HQ Lab lo stesso si fa con il bottone
-«Passa a Claude Code». Come funziona è spiegato in `LEGGIMI.md`, "Sessioni separate".
+`claude agents`: scegli un agente con le frecce e premi Invio. Per tutta la squadra servono circa 9 GB di memoria
+liberi; se non bastano, lo script apre quelli che ci stanno e te lo dice. Da HQ Lab lo stesso si fa con il bottone
+«Passa a Claude Code». Permessi, memoria, come riaprire e chiudere: `LEGGIMI.md`, "Sessioni separate".

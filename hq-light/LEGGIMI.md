@@ -15,7 +15,8 @@ solo sul tuo computer.
 ## Cosa serve prima
 
 1. **Claude Code** aggiornato. La cartella è preparata con la versione 2.1.353. Per vederla: `claude --version`.
-   La documentazione non indica una versione minima per gli agent teams: usa la più recente.
+   La documentazione non indica una versione minima per gli agent teams: usa la più recente. Prima della 2.1.335
+   compare un avviso sulle impostazioni (un evento che non conosce): il resto, guardia compresa, funziona.
 2. **Node.js** (lo usa la guardia, che blocca ogni azione esterna senza una bozza approvata). Per vederlo:
    `node --version`. Se manca, la guardia non parte e Claude Code blocca gli strumenti che lei controlla
    (connettori, terminale, scrittura dei file): installalo prima.
@@ -87,18 +88,34 @@ Oltre alla squadra con la Regia puoi avere **una sessione di Claude Code per ogn
 finché non scrivi.
 
 - **Come si apre.** `node avvia-squadra.mjs` nella cartella della light, oppure il bottone «Passa a Claude Code» di
-  HQ Lab: apre una finestra sul tuo computer, nella cartella `HQ-Lab-Claude/<agenzia>`.
-- **Cosa succede.** Lo script apre in background Zeno e poi gli altri (`claude --bg --name <Eroe> --agent <eroe>`),
-  salta quelle già aperte e si ferma prima di lasciare meno di 2 GB di memoria libera (una sessione ferma pesa circa
-  300 MB). Alla fine apre il pannello `claude agents`.
-- **Fiducia e permessi.** Le domande di Claude Code le accetti tu, nella finestra. Lo script usa la modalità senza
-  autorizzazioni solo se l'hai già accettata; altrimenti usa «accetta le modifiche» (`acceptEdits`). La guardia
-  vale uguale.
+  HQ Lab: apre una finestra sul tuo computer, nella cartella `HQ-Lab-Claude/<agenzia>`. Alla fine si apre il pannello
+  `claude agents`: scegli un agente con le frecce, Invio per parlargli, freccia a sinistra per tornare al pannello.
+- **La prima volta.** Claude Code ti chiede se ti fidi della cartella: rispondi tu, nella finestra. Lo chiede una volta
+  per cartella.
+- **Permessi.** Se non hai mai accettato la modalità senza autorizzazioni, gli agenti partono in «accetta le modifiche»
+  (`acceptEdits`) e prima di alcune azioni chiedono conferma nella loro sessione. Se vuoi che lavorino senza chiedere:
+  chiudi le sessioni, apri un terminale in questa cartella, scrivi `claude --dangerously-skip-permissions`, leggi
+  l'avviso e, se sei d'accordo, accettalo; poi `/exit` e riapri. Vale per tutto Claude Code del tuo utente. La guardia e
+  le bozze da approvare restano uguali.
+- **Memoria.** Una sessione ferma occupa 200-250 MB, circa 400 per i cinque agenti che usano il browser. Lo script si
+  ferma prima di lasciare meno di 2 GB liberi: per aprire tutti e 19 servono circa 9 GB liberi. Se non bastano ti dice
+  chi manca: quelli aperti funzionano, per gli altri chiudi qualche programma e rilancialo. Per aprirne solo alcuni:
+  `node avvia-squadra.mjs --solo=zeno,kai,teo`.
+- **Connettori.** Ogni sessione vede i connettori del tuo account Claude e, tra i programmi MCP installati sul
+  computer, solo quelli dei suoi connettori (per esempio `meta-ads` o `ghl`). Gli altri non partono: ripetuti per 19
+  sessioni riempirebbero la memoria. Le tue altre sessioni di Claude Code non cambiano.
 - **Chi fa cosa.** Scrivi direttamente all'agente. Gli agenti si passano il lavoro scrivendo in `chat-squadra.md`;
   niente parte da solo. Le bozze le approvi nella sessione di Zeno, poi dici all'agente di eseguirle.
-- **Chiudere.** Nel pannello, oppure da HQ Lab: ferma solo le sessioni aperte dallo script. A mano: `claude stop <id>`.
-- **HQ Lab.** Solo se la finestra l'ha aperta HQ Lab, ciò che scrivi e le risposte compaiono anche lì (le vedete tu e
-  il Capo), con chiavi e password oscurate. Lo fa l'hook `.claude/hooks/ponte.mjs`; da sola la light non manda niente.
+- **Riaprire.** Rilancia lo script: le sessioni aperte non si duplicano, quelle ferme (hai spento il computer) riprendono
+  con la loro conversazione.
+- **Chiudere.** Da HQ Lab con «Chiudi», che ferma solo le sessioni aperte dallo script. Nel pannello: `Ctrl+X` ferma la
+  sessione scelta, `Ctrl+X` due volte la toglie anche dall'elenco. Le conversazioni restano sul computer
+  (`claude --resume`).
+- **Dopo un aggiornamento** della light chiudi le sessioni e riaprile: una conversazione già iniziata tiene le
+  istruzioni vecchie.
+- **HQ Lab.** Solo se la finestra l'ha aperta HQ Lab, ciò che scrivi in questa cartella e le risposte compaiono anche
+  lì: le vedete tu e il Capo dell'agenzia. Chiavi, password e codici si oscurano prima di partire, ma l'oscuramento
+  può sbagliare: non scriverli. Lo fa l'hook `.claude/hooks/ponte.mjs`; da sola la light non manda niente.
 
 ## Dove vanno gli output
 
@@ -225,7 +242,7 @@ Regola: **ogni modifica al funzionamento della web va riportata nella light.**
 | Memoria condivisa (`hq-memory`), bozze, registro, chat (tabelle del database) | `clienti/`, `memoria/`, `bozze/`, `registro/`, `chat-squadra.md` | **A mano**: modelli in `scripts/hq-light/testi.ts` |
 | Guardia delle azioni (hook `hq-action-guard`) | Guardia: lettura ammessa, scrittura solo con bozza approvata (altrimenti bloccata), connettore altrui bloccato | **A mano** la logica (`scripts/hq-light/guardia.ts`), generati i dati |
 | Nomi dei server per connettori che nel registro non hanno `mcp` (Drive, Business Profile) | Guardia | **A mano**: `SERVER_LIGHT` in `scripts/hq-light/genera.ts` |
-| «Passa a Claude Code» (una sessione per agente, ponte verso HQ Lab) | `avvia-squadra.mjs`, `.claude/hooks/ponte.mjs`, `.claude/senza-browser.json`, "Sessioni separate" in `CLAUDE.md` | Generato. **A mano**: `scripts/hq-light/squadra.ts` e `ponte.ts`; il computer in `packages/runtime/src/claude-code/` |
+| «Passa a Claude Code» (una sessione per agente, ponte verso HQ Lab) | `avvia-squadra.mjs`, `.claude/hooks/ponte.mjs`, `.claude/sessioni/`, "Sessioni separate" in `CLAUDE.md` | Generato. **A mano**: `scripts/hq-light/squadra.ts` e `ponte.ts`; il computer in `packages/runtime/src/claude-code/` |
 | Accensione degli agent teams e permessi | `.claude/settings.json` | **A mano**: `renderSettings` in `scripts/hq-light/genera.ts` |
 | Repository a sé, aggiornamenti e dati locali | `AVVIO.md`, passo "Aggiornamento" dell'avvio in `CLAUDE.md`, `.gitignore`, `chat-squadra.modello.md` | **A mano**: `REPO_LIGHT`, `COMANDO_AGGIORNAMENTO` e `datoLocale` in `scripts/hq-light/genera.ts`, `GITIGNORE_LIGHT` in `testi.ts`, questo file e `AVVIO.md` |
 | Modalità senza autorizzazioni | `AVVIO.md` (`claude --dangerously-skip-permissions`), Regola fissa 7 in `CLAUDE.md`, guardia che blocca invece di chiedere | **A mano**: `renderSettings` e `renderClaudeMd` in `scripts/hq-light/genera.ts`, `scripts/hq-light/guardia.ts` |
@@ -255,3 +272,5 @@ Queste cose non si possono provare senza aprire sessioni vere:
    flag di Playwright (`--allowed-origins`, `--user-data-dir`) vanno bene con la versione scaricata?
 9. Da telefono con Remote Control: vedi la Regia e i compagni?
 10. Quanto consuma la squadra completa in una giornata tipo (`/usage`).
+11. Le sessioni separate: `node avvia-squadra.mjs` chiede la fiducia nella cartella, apre i 19 agenti e poi il pannello?
+    Un agente apre i suoi connettori?

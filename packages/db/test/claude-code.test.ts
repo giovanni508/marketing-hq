@@ -1,6 +1,12 @@
 import {
   buildWorkspaceCatalog,
+  CLAUDE_CODE_ACTIVITY_KEEP_DAYS,
+  CLAUDE_CODE_ACTIVITY_KEPT,
+  CLAUDE_CODE_ACTIVITY_PAGE,
   CLAUDE_CODE_CAPABILITY,
+  CLAUDE_CODE_EVENTS_KEPT,
+  CLAUDE_CODE_EVENTS_PAGE,
+  CLAUDE_CODE_KEEP_DAYS,
   type ClaudeCodeEventInput,
   DEMO_USER_IDS,
   PILOT_CLIENT_ID,
@@ -238,17 +244,72 @@ describe('passa a Claude Code: la sessione e il suo job', () => {
     await admin(`update public.job_queue set status = 'succeeded' where id = $1`, [b.jobId]);
     expect((await as(U.socio).get(b.id))?.phase).toBe('in_coda');
   });
+});
 
-  it('le sessioni ferme da più di 30 giorni si tolgono alla richiesta successiva', async () => {
-    const id = await opened(U.socio);
-    await as(U.socio).appendEvents(id, [ev(0)]);
-    await admin(
-      `update public.claude_code_sessions set requested_at = now() - interval '31 days', last_event_at = now() - interval '31 days' where id = $1`,
+describe('passa a Claude Code: quanto restano le conversazioni', () => {
+  const back = (days: number) => `now() - interval '${days} days'`;
+  /** Porta indietro nel tempo una sessione: la richiesta e, se c'è, l'ultimo evento. */
+  const stale = (id: string, requested: number, last: number | null) =>
+    admin(
+      `update public.claude_code_sessions set requested_at = ${back(requested)},
+         last_event_at = ${last === null ? 'null' : back(last)} where id = $1`,
       [id],
     );
+  const nightly = () => admin(`select private.prune_claude_code()`);
+  const sessions = async () =>
+    (await admin<{ id: string }>(`select id from public.claude_code_sessions`)).map((r) => r.id);
+
+  it('ferme da più di 30 giorni si tolgono con i loro eventi, alla richiesta successiva', async () => {
+    const id = await opened(U.socio);
+    await as(U.socio).appendEvents(id, [ev(0)]);
+    await stale(id, 31, 31);
     await as(U.socio).start(SP, null);
     expect(await as(U.socio).get(id)).toBeNull();
     expect(await admin(`select 1 from public.claude_code_events`)).toEqual([]);
+  });
+
+  it('ogni notte in tutte le agenzie, anche se nessuno preme più il bottone', async () => {
+    const mine = await opened(U.socio);
+    const [other] = await admin<{ id: string }>(
+      `insert into public.claude_code_sessions (workspace_id, requested_by, phase) values ($1, $2, 'chiusa') returning id`,
+      [B, EVIL],
+    );
+    await stale(other?.id as string, 31, null);
+    // la richiesta di un'agenzia non tocca le altre
+    await as(U.socio).start(SP, null);
+    expect((await sessions()).sort()).toEqual([mine, other?.id].sort());
+    await nightly();
+    expect(await sessions()).toEqual([mine]);
+  });
+
+  it('una conversazione appena riaperta resta, anche se l’ultimo messaggio è vecchio', async () => {
+    const id = await opened(U.socio);
+    await stale(id, 0, 40);
+    await nightly();
+    expect(await sessions()).toEqual([id]);
+  });
+
+  it('i nomi degli strumenti restano 2 giorni, i messaggi 30', async () => {
+    const id = await opened(U.socio);
+    await as(U.socio).appendEvents(id, [
+      ev(0),
+      ev(1),
+      ev(2, { kind: 'attivita', text: 'Read' }),
+      ev(3, { kind: 'attivita', text: 'Read' }),
+    ]);
+    const age = (seq: number, days: number) =>
+      admin(`update public.claude_code_events set at = ${back(days)} where seq = $1`, [seq]);
+    await age(0, CLAUDE_CODE_KEEP_DAYS + 1);
+    await age(1, CLAUDE_CODE_KEEP_DAYS - 1);
+    await age(2, CLAUDE_CODE_ACTIVITY_KEEP_DAYS + 1);
+    await age(3, CLAUDE_CODE_ACTIVITY_KEEP_DAYS - 1);
+    await nightly();
+    expect((await as(U.socio).listEvents(id)).map((e) => e.seq)).toEqual([1, 3]);
+  });
+
+  it('la pulizia non la può chiedere una persona', async () => {
+    for (const uid of [U.giovanni, U.socio])
+      expect(await errorOf(sql(uid, `select private.prune_claude_code()`))).toMatch(/permission denied/);
   });
 });
 
@@ -307,6 +368,22 @@ describe('passa a Claude Code: il computer riporta', () => {
     expect((await as(U.socio).listEvents(id, { afterSeq: 1 })).map((e) => e.seq)).toEqual([2, 3]);
   });
 
+  it('l’ora di un evento sta tra l’inizio della sessione e adesso, qualunque cosa dica il computer', async () => {
+    const id = await opened(U.socio);
+    const strange = ['infinity', '-infinity', '9999-12-31T00:00:00Z', '0001-01-01T00:00:00Z'];
+    await as(U.socio).appendEvents(
+      id,
+      strange.map((at, i) => ev(i, { at })),
+    );
+    const start = new Date((await as(U.socio).get(id))?.createdAt as string).getTime();
+    const times = (await as(U.socio).listEvents(id)).map((e) => new Date(e.at).getTime());
+    expect(times).toHaveLength(4);
+    for (const t of times) {
+      expect(t).toBeGreaterThanOrEqual(start);
+      expect(t).toBeLessThanOrEqual(Date.now() + 1000);
+    }
+  });
+
   it('limiti: 100 per lotto, 8.000 caratteri, tipi noti; in lettura gli ultimi 300', async () => {
     const id = await opened(U.socio);
     const many = (from: number, n: number) => Array.from({ length: n }, (_x, i) => ev(from + i));
@@ -325,11 +402,59 @@ describe('passa a Claude Code: il computer riporta', () => {
     const page = await as(U.socio).listEvents(id);
     expect(page).toHaveLength(300);
     expect([page[0]?.seq, page.at(-1)?.seq]).toEqual([100, 399]);
-    // oltre i 5.000 per sessione i più vecchi se ne vanno
-    await as(U.socio).appendEvents(id, [ev(5200)]);
-    expect((await admin<{ min: number }>(`select min(seq) from public.claude_code_events`))[0]?.min).toBe(
-      201,
-    );
+  });
+
+  it('gli strumenti si contano a parte: non coprono i messaggi in lettura e non li cacciano via', async () => {
+    const id = await opened(U.socio);
+    const fill = (kind: string, from: number, n: number) =>
+      admin(
+        `insert into public.claude_code_events (workspace_id, session_id, seq, agent_slug, kind, text, at)
+         select $1, $2, $3::int + g, 'fury', $4, 'x', now() from generate_series(0, $5::int - 1) g`,
+        [SP, id, from, kind, n],
+      );
+    await fill('persona', 0, 350);
+    await fill('attivita', 350, 500);
+    const page = await as(U.socio).listEvents(id);
+    const seqs = (kind: string) => page.filter((e) => e.kind === kind).map((e) => e.seq);
+    expect(seqs('persona')).toEqual(Array.from({ length: CLAUDE_CODE_EVENTS_PAGE }, (_x, i) => 50 + i));
+    expect(seqs('attivita')).toEqual(Array.from({ length: CLAUDE_CODE_ACTIVITY_PAGE }, (_x, i) => 750 + i));
+    expect(page.map((e) => e.seq)).toEqual([...page.map((e) => e.seq)].sort((a, b) => a - b));
+
+    await fill('persona', 1000, CLAUDE_CODE_EVENTS_KEPT);
+    await fill('attivita', 10_000, CLAUDE_CODE_ACTIVITY_KEPT);
+    const kept = async () =>
+      Object.fromEntries(
+        (
+          await admin<{ kind: string; n: number; first: number }>(
+            `select kind, count(*)::int as n, min(seq) as first from public.claude_code_events group by kind`,
+          )
+        ).map((r) => [r.kind, [r.n, r.first]]),
+      );
+    // si guarda una volta ogni 100 eventi: un evento qualunque non fa partire il conto
+    await as(U.socio).appendEvents(id, [ev(12_001)]);
+    expect((await kept()).attivita?.[0]).toBe(500 + CLAUDE_CODE_ACTIVITY_KEPT);
+    await as(U.socio).appendEvents(id, [ev(12_100)]);
+    expect(await kept()).toEqual({
+      persona: [CLAUDE_CODE_EVENTS_KEPT, 1002],
+      attivita: [CLAUDE_CODE_ACTIVITY_KEPT, 10_000],
+    });
+  });
+
+  it('chi rilegge dopo una pausa non salta niente: i primi 300 dopo l’ultimo che ha', async () => {
+    const id = await opened(U.socio);
+    for (let i = 0; i < 7; i++)
+      await as(U.socio).appendEvents(
+        id,
+        Array.from({ length: 100 }, (_x, k) => ev(i * 100 + k)),
+      );
+    const seen: number[] = [];
+    let last = 20;
+    for (let page = await as(U.socio).listEvents(id, { afterSeq: last }); page.length > 0; ) {
+      seen.push(...page.map((e) => e.seq));
+      last = seen.at(-1) as number;
+      page = await as(U.socio).listEvents(id, { afterSeq: last });
+    }
+    expect(seen).toEqual(Array.from({ length: 679 }, (_x, i) => 21 + i));
   });
 
   it('chiusa la sessione, gli eventi rimasti non si scrivono', async () => {
@@ -363,8 +488,31 @@ describe('passa a Claude Code: chi legge e chi scrive', () => {
     for (const uid of [U.operatore, U.ospite, EVIL]) {
       expect(await as(uid).get(id)).toBeNull();
       expect(await as(uid).listEvents(id)).toEqual([]);
-      expect(await as(uid).list(SP)).toEqual([]);
+      expect(await as(uid).latestOf(SP, U.socio)).toBeNull();
+      expect(await as(uid).listOthers(SP, uid, new Date(0).toISOString())).toEqual([]);
     }
+  });
+
+  it('la mia si trova anche con tante altre più nuove; per il Capo le aperte e quelle recenti', async () => {
+    await admin(
+      `insert into public.claude_code_sessions (workspace_id, requested_by, phase, requested_at, updated_at)
+       select $1, $2, 'chiusa', now() + make_interval(secs => g), now() - make_interval(days => g % 2 * 5)
+       from generate_series(1, 120) g`,
+      [SP, U.operatore],
+    );
+    await admin(
+      `update public.claude_code_sessions set requested_at = now() - interval '6 days', updated_at = now() - interval '6 days' where id = $1`,
+      [id],
+    );
+    expect((await as(U.socio).latestOf(SP, U.socio))?.id).toBe(id);
+    const others = await as(U.giovanni).listOthers(
+      SP,
+      U.giovanni,
+      new Date(Date.now() - 86_400_000).toISOString(),
+    );
+    expect(others).toHaveLength(61);
+    expect(others.at(-1)?.id).toBe(id);
+    expect(await as(U.socio).listOthers(SP, U.socio, new Date(0).toISOString())).toEqual([]);
   });
 
   it('scrive solo chi l’ha aperta: nemmeno il Capo', async () => {

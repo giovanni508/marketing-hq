@@ -1,0 +1,31 @@
+{
+  "allowedMcpServers": [
+    {
+      "serverUrl": "*://*"
+    },
+    {
+      "serverName": "CRM"
+    },
+    {
+      "serverName": "ElevenLabs"
+    },
+    {
+      "serverName": "elevenlabs"
+    },
+    {
+      "serverName": "gdrive"
+    },
+    {
+      "serverName": "ghl"
+    },
+    {
+      "serverName": "gohighlevel"
+    },
+    {
+      "serverName": "google-drive"
+    }
+  ],
+  "disabledMcpjsonServers": [
+    "hq-browser"
+  ]
+}

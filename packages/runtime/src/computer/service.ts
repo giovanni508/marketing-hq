@@ -30,7 +30,7 @@ import {
 import { createGoogleDriveClient, driveOutputWriter, type TokenStore } from '@hq/drive';
 import { createClient } from '@supabase/supabase-js';
 import { createClaudeCodeBridge } from '../claude-code/bridge.ts';
-import { claudeCodeBaseDir } from '../claude-code/files.ts';
+import { claudeCodeBaseDir, turnOffOthers } from '../claude-code/files.ts';
 import { claudeCodeFolder } from '../claude-code/folder.ts';
 import { claudeCodeFactory } from '../claude-code/handler.ts';
 import { openClaudeCodeWindow, stopClaudeSession } from '../claude-code/launcher.ts';
@@ -207,6 +207,8 @@ export async function createComputerService(o: ComputerServiceOptions): Promise<
   const folderFor = o.claudeCode?.folderFor ?? claudeCodeFolder;
   const claudeBin = (): string =>
     findExecutable(o.executor?.command ?? process.env.HQ_CLAUDE_BIN ?? 'claude');
+  const stopSession =
+    o.claudeCode?.stopSession ?? ((id: string) => stopClaudeSession(id, { claudeBin: claudeBin() }));
   const computer = new Computer({
     store: o.store,
     enabledAgencies: () => o.local.enabled(),
@@ -235,6 +237,7 @@ export async function createComputerService(o: ComputerServiceOptions): Promise<
         baseDir: claudeCodeDir,
         folderFor,
         open: o.claudeCode?.open ?? ((folder) => openClaudeCodeWindow({ folder, claudeBin: claudeBin() })),
+        stopSession,
         log,
       }),
       historyImportFactory({
@@ -249,18 +252,21 @@ export async function createComputerService(o: ComputerServiceOptions): Promise<
     ...(claudeCodeOn
       ? {
           claudeCode: {
+            served: (agencies) => {
+              turnOffOthers(claudeCodeDir, agencies);
+            },
             bridge: (agency) =>
               createClaudeCodeBridge({
                 repo: claudeCodeRepo,
                 agency,
+                userId: o.userId as Id,
                 dir: join(claudeCodeDir, agency.workspaceId),
                 folder: async () => {
                   const w = (await o.store.workspaces.listMine()).find((x) => x.id === agency.workspaceId);
                   if (!w) throw new Error('agenzia non trovata tra le tue');
                   return folderFor(w.slug);
                 },
-                stopSession:
-                  o.claudeCode?.stopSession ?? ((id) => stopClaudeSession(id, { claudeBin: claudeBin() })),
+                stopSession,
                 onLog: log,
               }),
           },

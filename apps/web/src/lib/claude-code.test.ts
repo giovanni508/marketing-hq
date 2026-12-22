@@ -2,6 +2,7 @@ import type { ClaudeCodeEvent } from '@hq/core/browser';
 import { describe, expect, it } from 'vitest';
 import {
   claudeCodeAgentsSummary,
+  claudeCodePollMs,
   claudeCodeStatus,
   groupClaudeCodeTurns,
   isClaudeCodeOfToday,
@@ -45,6 +46,28 @@ describe('testi dello stato della sessione', () => {
     ]);
     expect(r).toMatchObject({ total: 4, open: 3, working: 1, waiting: 1, notOpened: 1 });
     expect(r.text).toBe('3 agenti aperti su 4, 1 al lavoro, 1 aspetta te, 1 non aperto');
+  });
+});
+
+describe('ogni quanto rileggere', () => {
+  const poll = (phase: string, sec: number, state: 'pronto' | 'al_lavoro' = 'pronto', visible = true) =>
+    claudeCodePollMs(
+      { phase: phase as never, message: null, requestedAt: ago(sec), agents: [{ slug: 'fury', state }] },
+      NOW,
+      visible,
+    );
+
+  it('svelti mentre si apre, poi piano: la finestra resta aperta tutto il giorno', () => {
+    expect(poll('in_coda', 5)).toBe(2000);
+    expect(poll('apertura', 5)).toBe(2000);
+    expect(poll('aperta', 3600, 'al_lavoro')).toBe(10_000);
+    expect(poll('aperta', 3600)).toBe(60_000);
+  });
+  it('mai aperta, chiusa, scaduta o scheda nascosta: non si rilegge', () => {
+    expect(claudeCodePollMs(null, NOW)).toBeNull();
+    for (const p of ['chiusa', 'errore', 'annullata']) expect(poll(p, 5)).toBeNull();
+    expect(poll('in_coda', 200)).toBeNull();
+    expect(poll('aperta', 3600, 'al_lavoro', false)).toBeNull();
   });
 });
 
