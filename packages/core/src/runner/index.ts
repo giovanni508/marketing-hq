@@ -14,4 +14,5 @@ export * from './spend-check.ts';
 export * from './team-state.ts';
 export * from './tool-result.ts';
 export * from './untrusted.ts';
+export * from './web-research.ts';
 export * from './write-outcome.ts';

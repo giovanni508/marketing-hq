@@ -83,14 +83,17 @@ import {
   outputFolderFor,
   type RunDriveSummary,
   runRecapMarkdown,
+  sourceLines,
+  withSourcesSection,
 } from './drive-records.ts';
-import { checkAgentOutput, isFormatIssue, parseHqOutput } from './output.ts';
+import { checkAgentOutput, isFormatIssue, parseHqOutput, replaceSources } from './output.ts';
 import {
   buildApprovedDraftSection,
   buildCritiquePrompt,
   buildDraftPrompt,
   buildFormatRepairPrompt,
   buildMaterialsPrompt,
+  buildSourcesPrompt,
   buildSystemPrompt,
   CRITIQUE_SYSTEM,
   MATERIALS_SUMMARY_SYSTEM,
@@ -99,6 +102,7 @@ import {
   renderContext,
   renderExecutionContext,
   reviewDataClipped,
+  SOURCES_SYSTEM,
   type TaskSpec,
 } from './prompt.ts';
 import { effectiveQualityRules, FORMAT_CRITERION, type QualityResult, runQualityCycle } from './quality.ts';
@@ -106,6 +110,7 @@ import { renderSkillsSection, type SkillSource } from './skills.ts';
 import { smsSendOf } from './sms.ts';
 import { checkDraftSemantics, type SpendPricer } from './spend-check.ts';
 import { inspectToolResult, type ToolResultVerdict } from './tool-result.ts';
+import { completeSources, isSourcesIssue, mergeSourcesAnswer, WebResearchLog } from './web-research.ts';
 import { assessBrowserPlan, assessWrite, connectorIsIdempotent } from './write-outcome.ts';
 
 export interface RunnerDeps {
@@ -927,6 +932,8 @@ export class Runner {
       // chiamate del browser viste in questa run (la consegna deve dichiararle) e screenshot già salvati
       const browserCalls = new Set<string>();
       const browserShotsSaved = new Set<string>();
+      // pagine web viste nella run (decisione 490): per chiedere e completare le fonti
+      const web = new WebResearchLog();
       const flushBrowserShots = async () => {
         const shots = this.d.browser?.shots;
         if (!browserRule || !shots) return;
@@ -1008,6 +1015,7 @@ export class Runner {
             case 'tool_use':
               // browser: nel Live solo azione, indirizzo senza query e descrizione dell'elemento (mai valori scritti)
               if (isBrowserTool(ev.name)) browserCalls.add(ev.id);
+              web.use(ev);
               await emit(
                 'tool_use',
                 `${ev.name}`,
@@ -1028,6 +1036,8 @@ export class Runner {
                 rememberExternal(ev.content);
                 input.onToolResult?.(ev.content);
                 const failed = verdict.kind === 'error';
+                // pagine viste, già pulite: l'interfaccia le mostra senza leggere l'input grezzo (decisione 493)
+                const seen = web.result(ev, failed, this.now());
                 await emit(
                   'tool_result',
                   browserCalls.has(ev.toolUseId)
@@ -1040,6 +1050,8 @@ export class Runner {
                   {
                     toolUseId: ev.toolUseId,
                     ...(verdict.kind === 'ok' ? {} : { esito: verdict.kind }),
+                    ...(seen?.pages.length ? { web: seen.pages } : {}),
+                    ...(seen?.failed.length ? { webFailed: seen.failed } : {}),
                   },
                 );
               }
@@ -1128,6 +1140,7 @@ export class Runner {
       };
       // note della normalizzazione per la consegna che le ha prodotte (vanno nel Live con la consegna finale)
       const normalizationNotes = new Map<string, string[]>();
+      let sourcesAsked = false;
       const inspect = (text: string, at?: { attempt: number }) => {
         const parsed = parseHqOutput(text, { ...parseOpts, ...(at ? { attempt: at.attempt } : {}) });
         const normalized = parsed.text !== undefined ? { text: parsed.text } : {};
@@ -1141,6 +1154,7 @@ export class Runner {
           spendPricer: this.d.spendPricer,
           browserUsed: browserCalls.size > 0,
           ...(browserRule ? { browserDomains: browserRule.domains } : {}),
+          ...(approved || sourcesAsked ? {} : { webPages: web.research() }),
         });
         // sull'esecuzione di una bozza già approvata non c'è revisore: l'esito è un fatto, non una consegna
         return {
@@ -1164,6 +1178,44 @@ export class Runner {
         context: contextMarkdown,
         instructions: approved ? '' : (req.instructions ?? ''),
         toolResults: draftToolResults,
+      };
+
+      // Giro «solo fonti»: la risposta si unisce in codice alla consegna già fatta. Se non si legge (o la chiamata
+      // non riesce) resta la consegna di prima: le fonti non fanno mai fallire una run.
+      const askSources = async (i: {
+        phase: ModelPhase;
+        model: ModelTier;
+        attempt: number;
+        previous: string;
+      }): Promise<string> => {
+        sourcesAsked = true;
+        await emit('log', 'La consegna non cita le pagine web viste: chiedo solo le fonti.', {
+          attempt: i.attempt,
+        });
+        const before = parseHqOutput(i.previous, parseOpts);
+        if (!('output' in before)) return i.previous;
+        const pages = web.all();
+        let answer: string;
+        try {
+          answer = await runPhase({
+            phase: i.phase,
+            model: i.model,
+            system: SOURCES_SYSTEM,
+            prompt: buildSourcesPrompt(pages, i.previous),
+            tools: [],
+            label: `Fonti mancanti (tentativo ${i.attempt})`,
+          });
+        } catch (e) {
+          if (signal.aborted) throw e;
+          await emit('log', `Richiesta delle fonti non riuscita: ${(e as Error).message}`);
+          return i.previous;
+        }
+        const sources = mergeSourcesAnswer(before.output.sources, answer, pages);
+        if (!sources) return i.previous;
+        const merged = replaceSources(i.previous, sources);
+        const notes = normalizationNotes.get(i.previous);
+        if (notes) normalizationNotes.set(merged, notes);
+        return merged;
       };
 
       let clipNoted = false;
@@ -1193,6 +1245,7 @@ export class Runner {
           ? {}
           : {
               repairFormat: async ({ attempt, phase, model, previous, issues }) => {
+                if (issues.every(isSourcesIssue)) return askSources({ attempt, phase, model, previous });
                 await emit(
                   'log',
                   `Consegna fuori formato (${issues.length} ${issues.length === 1 ? 'errore' : 'errori'}): un giro di correzione del formato, che non consuma un tentativo.`,
@@ -1300,6 +1353,16 @@ export class Runner {
       const output = parsed.output;
       for (const note of new Set([...(normalizationNotes.get(quality.text) ?? []), ...(parsed.notes ?? [])]))
         await emit('log', note);
+      // il codice completa sempre le fonti (decisione 491); l'esecuzione di una bozza approvata resta com'era
+      if (!approved) {
+        const completed = completeSources(output.sources, web);
+        output.sources = completed.sources;
+        if (completed.added > 0)
+          await emit(
+            'log',
+            `Fonti aggiunte dal sistema: ${completed.added} pagine web viste nella run che la consegna non citava.`,
+          );
+      }
       const delivered = await this.deliver({ req, ctx, manifest, automation, run, output, emit, actor });
       await this.postChat(req, manifest.id, run.id, output, emit, externalTexts);
       await completeApproved(
@@ -1797,6 +1860,7 @@ export class Runner {
           estimatedCostEur,
           payload: d.payload,
           files: links,
+          sources: sourceLines(output.sources),
           createdAt: this.now(),
           timeZone,
         }),
@@ -1856,7 +1920,7 @@ export class Runner {
         folder: r.folder ?? defaultFolder,
         title: r.title,
         format: r.format,
-        content: r.content,
+        content: r.format === 'md' ? withSourcesSection(r.content, output.sources) : r.content,
       });
     } else if (!output.report && output.status === 'ok' && !quiet) {
       const what = clip(`Resoconto – ${automation?.name ?? `Lavoro di ${manifest.name}`}`, 150);
@@ -1871,7 +1935,7 @@ export class Runner {
           summary: output.summary,
           alerts: output.alerts,
           questions: output.questions,
-          sources: output.sources.map((s) => (s.url ? `${s.label} (${s.url})` : s.label)),
+          sources: sourceLines(output.sources),
           drafts: drafts.map((d) => ({ title: d.title, link: d.driveLinks[0] ?? null })),
           at: this.now(),
           timeZone,

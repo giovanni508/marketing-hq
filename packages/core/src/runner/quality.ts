@@ -8,6 +8,7 @@ import {
   type RubricCriterion,
 } from '../contracts/index.ts';
 import type { RevisionNotes } from './prompt.ts';
+import { isSourcesIssue } from './web-research.ts';
 
 /**
  * Regole di qualità effettive: la soglia non scende mai sotto 4,5 e i tentativi non superano 3, qualunque
@@ -392,6 +393,7 @@ export async function runQualityCycle(p: QualityCycleParams): Promise<QualityRes
   const { minScore, maxAttempts } = effectiveQualityRules(p);
 
   let repairUsed = false;
+  let sourcesAsked = false;
   // correzioni bloccanti chieste dal revisore al tentativo precedente: le rivede, per un giudizio coerente
   let previousFixes: string[] | undefined;
 
@@ -401,7 +403,14 @@ export async function runQualityCycle(p: QualityCycleParams): Promise<QualityRes
     let inspected = p.inspect?.(text, { attempt });
     if (inspected?.text) text = inspected.text;
     let formatRepair: AttemptRecord['formatRepair'];
-    if (inspected?.repairable && inspected.issues.length > 0 && p.repairFormat && !repairUsed) {
+    const onlySources = (issues: string[]) => issues.length > 0 && issues.every(isSourcesIssue);
+    if (
+      inspected?.repairable &&
+      inspected.issues.length > 0 &&
+      !onlySources(inspected.issues) &&
+      p.repairFormat &&
+      !repairUsed
+    ) {
       repairUsed = true;
       const repaired = await p.repairFormat({
         attempt,
@@ -413,6 +422,20 @@ export async function runQualityCycle(p: QualityCycleParams): Promise<QualityRes
       const again = p.inspect?.(repaired, { attempt }) ?? { issues: [] };
       formatRepair = { issues: inspected.issues, fixed: again.issues.length === 0 };
       text = again.text ?? repaired;
+      inspected = again;
+    }
+    // le fonti mancanti hanno un giro loro (decisione 490): non consuma né un tentativo né la riparazione del formato
+    if (inspected && onlySources(inspected.issues) && p.repairFormat && !sourcesAsked) {
+      sourcesAsked = true;
+      const completed = await p.repairFormat({
+        attempt,
+        phase,
+        model,
+        previous: text,
+        issues: inspected.issues,
+      });
+      const again = p.inspect?.(completed, { attempt }) ?? { issues: [] };
+      text = again.text ?? completed;
       inspected = again;
     }
     last = text;

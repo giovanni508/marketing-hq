@@ -3,6 +3,7 @@ import type { ActionLevel, JsonValue } from '../contracts/common.ts';
 import type { DraftStatus } from '../contracts/draft.ts';
 import type { DriveLink } from '../contracts/drive.ts';
 import { DEFAULT_TIME_ZONE } from '../defaults/time.ts';
+import { urlKey, urlsInText } from './web-research.ts';
 
 /**
  * Tracce su Drive di ogni output e di ogni approvazione (decisioni 447-452, richiesta di Giovanni: «ogni output o
@@ -157,6 +158,36 @@ export interface DraftSheetInput {
   files: readonly DriveLink[];
   createdAt: Date;
   timeZone?: string;
+  /** Fonti del lavoro, una riga per voce (`sourceLines`): valgono per tutte le bozze della run. */
+  sources?: readonly string[];
+}
+
+/** Una fonte per riga, `titolo (indirizzo)`: la forma di schede, resoconti e report. */
+export function sourceLines(sources: ReadonlyArray<{ label: string; url: string | null }>): string[] {
+  return sources.map((s) => {
+    const label = s.label.replace(/\s+/g, ' ').trim();
+    return s.url && !label.includes(s.url) ? `${label} (${s.url})` : label;
+  });
+}
+
+/**
+ * Il report `.md` con la sezione «Fonti» per gli indirizzi citati che nel testo non ci sono già. Mai sui file delle
+ * bozze né sui payload: quelli si pubblicano.
+ */
+export function withSourcesSection(
+  content: string,
+  sources: ReadonlyArray<{ label: string; url: string | null }>,
+): string {
+  const written = new Set(urlsInText(content).map(urlKey));
+  const missing = sources.filter((s) => {
+    const key = s.url ? urlKey(s.url) : null;
+    return key !== null && !written.has(key);
+  });
+  if (missing.length === 0) return content;
+  const title = /^##\s+Fonti\s*$/m.test(content) ? 'Altre fonti' : 'Fonti';
+  return `${content.trimEnd()}\n\n## ${title}\n\n${sourceLines(missing)
+    .map((s) => `- ${s}`)
+    .join('\n')}\n`;
 }
 
 /** Scheda della bozza, scritta su Drive quando l'agente la prepara (decisione 447). */
@@ -186,6 +217,7 @@ export function draftSheetMarkdown(p: DraftSheetInput): string {
   );
   if (p.files.length > 0)
     lines.push('', '## File preparati', '', ...p.files.map((f) => `- [${f.name}](${f.url})`));
+  if (p.sources?.length) lines.push('', '## Fonti', '', ...p.sources.map((s) => `- ${s}`));
   lines.push(
     '',
     '---',
