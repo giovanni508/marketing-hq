@@ -2,7 +2,8 @@
 
 import { Badge, Button, EmptyState, Select, Sheet } from '@hq/ui';
 import { CaretDown, Funnel, MagnifyingGlass } from '@phosphor-icons/react';
-import { useId, useState } from 'react';
+import { type RefObject, useId, useRef, useState } from 'react';
+import { useSheet } from '@/components/use-sheet';
 import type { SkillsSnapshot } from '@/data/types';
 import {
   activeFilterCount,
@@ -31,17 +32,36 @@ export function SkillList({
   snap,
   query,
   onQuery,
+  countRef,
 }: {
   snap: SkillsSnapshot;
   query: SkillQuery;
   onQuery: (q: SkillQuery) => void;
+  /** La riga del conteggio, dove comincia l'elenco: la pagina ci porta chi ha premuto «Mostrala». */
+  countRef?: RefObject<HTMLParagraphElement | null>;
 }) {
-  const [sheet, setSheet] = useState(false);
+  const sheet = useSheet<true>();
+  const ownCount = useRef<HTMLParagraphElement>(null);
+  const count = countRef ?? ownCount;
   const items = buildSkillItems(snap);
   const shown = filterSkills(items, query);
+  // «Azzera filtri» toglie anche la ricerca; il numero sul pulsante no, la ricerca si vede già nel suo campo
   const n = activeFilterCount(query);
+  const chosen = activeFilterCount({ ...query, q: '' });
+  // i filtri sono cosa rara: stanno chiusi, a meno che l'indirizzo non ne porti già uno
+  const [filters, setFilters] = useState(chosen > 0);
+  const panel = useId();
   const set = (p: Partial<SkillQuery>) => onQuery({ ...query, ...p });
-  const reset = () => onQuery({ ...EMPTY_QUERY, ordine: query.ordine });
+  const reset = () => {
+    onQuery({ ...EMPTY_QUERY, ordine: query.ordine });
+    // il pulsante premuto sparisce: il fuoco va al conteggio, che dice com'è cambiato l'elenco
+    count.current?.focus({ preventScroll: true });
+  };
+  const silent = snap.computers.some((c) => !c.inventory);
+  const groups = [
+    { title: 'Da controllare', ok: false },
+    { title: silent ? 'Su tutti i computer che hanno risposto' : 'Su tutti i computer', ok: true },
+  ];
 
   return (
     <div className="flex flex-col gap-3">
@@ -49,19 +69,28 @@ export function SkillList({
         <SearchField value={query.q} onChange={(q) => set({ q })} />
         <Button
           variant="secondary"
-          className="min-h-11 md:hidden"
-          onClick={() => setSheet(true)}
-          aria-label={n > 0 ? `Filtri, ${n} attivi` : 'Filtri'}
+          className="min-h-11 max-md:hidden"
+          aria-expanded={filters}
+          aria-controls={panel}
+          onClick={() => setFilters((v) => !v)}
         >
-          <Funnel size={16} aria-hidden /> Filtri{n > 0 ? ` (${n})` : ''}
+          <Funnel size={16} aria-hidden /> Filtri{chosen > 0 ? ` (${chosen})` : ''}
         </Button>
-        <div className="hidden w-full md:block">
+        <Button
+          variant="secondary"
+          className="min-h-11 md:hidden"
+          onClick={(e) => sheet.show(true, e.currentTarget)}
+          aria-label={chosen > 0 ? `Filtri, ${chosen === 1 ? 'uno attivo' : `${chosen} attivi`}` : 'Filtri'}
+        >
+          <Funnel size={16} aria-hidden /> Filtri{chosen > 0 ? ` (${chosen})` : ''}
+        </Button>
+        <div id={panel} className={filters ? 'hidden w-full md:block' : 'hidden'}>
           <FilterFields prefix="d" snap={snap} items={items} query={query} set={set} />
         </div>
       </div>
       <Sheet
-        open={sheet}
-        onOpenChange={setSheet}
+        open={sheet.open}
+        onOpenChange={(o) => !o && sheet.close()}
         title="Filtri delle skill"
         description="Scegli cosa vedere. Si applicano subito."
         side="bottom"
@@ -71,13 +100,19 @@ export function SkillList({
           <p className="text-sm text-text-dim" aria-live="polite">
             {countText(shown.length, items.length)}
           </p>
-          <Button className="min-h-11" onClick={() => setSheet(false)}>
+          <Button className="min-h-11" onClick={sheet.close}>
             Mostra
           </Button>
         </div>
       </Sheet>
       <div className="flex min-h-11 flex-wrap items-center justify-between gap-2">
-        <p className="text-sm font-medium" aria-live="polite" data-testid="skill-conteggio">
+        <p
+          ref={count}
+          tabIndex={-1}
+          className="scroll-mt-4 text-sm font-medium outline-none max-md:scroll-mt-[calc(var(--chrome-top)+1rem)]"
+          aria-live="polite"
+          data-testid="skill-conteggio"
+        >
           {countText(shown.length, items.length)}
         </p>
         {n > 0 ? (
@@ -99,11 +134,21 @@ export function SkillList({
           }
         />
       ) : (
-        <ul className="flex flex-col gap-2" data-testid="skill-elenco">
-          {shown.map((s) => (
-            <SkillRowView key={s.name} s={s} total={snap.computers.length} />
-          ))}
-        </ul>
+        <div className="flex flex-col gap-5" data-testid="skill-elenco">
+          {groups.map((g) => {
+            const rows = shown.filter((s) => (s.status === 'ok') === g.ok);
+            return rows.length === 0 ? null : (
+              <section key={g.title} aria-label={g.title}>
+                <h2 className="mb-2 font-display text-lg leading-tight">{g.title}</h2>
+                <ul className="divide-y divide-line overflow-hidden rounded-card border border-line bg-surface-3/15">
+                  {rows.map((s) => (
+                    <SkillRowView key={s.name} s={s} />
+                  ))}
+                </ul>
+              </section>
+            );
+          })}
+        </div>
       )}
       <p className="text-xs text-text-faint">
         Dove c&apos;è scritto «non verificato» il computer non ha ancora visto la skill nell&apos;avvio di una
@@ -165,7 +210,9 @@ function FilterFields({
     </div>
   );
   return (
-    <div className={stacked ? 'flex flex-col gap-3' : 'grid grid-cols-2 gap-3 lg:grid-cols-5'}>
+    <div
+      className={stacked ? 'flex flex-col gap-3' : 'grid grid-cols-2 gap-3 @2xl:grid-cols-3 @4xl:grid-cols-5'}
+    >
       {field(
         f('origine'),
         'Origine',
@@ -214,7 +261,7 @@ function FilterFields({
             .filter((c) => c.inventory)
             .map((c) => (
               <option key={c.deviceId} value={c.deviceId}>
-                {c.userName} · {c.deviceName}
+                {computerName(c.deviceName, c.userName)}
               </option>
             ))}
         </Select>,
@@ -251,59 +298,60 @@ function FilterFields({
   );
 }
 
-function SkillRowView({ s, total }: { s: SkillItem; total: number }) {
+function SkillRowView({ s }: { s: SkillItem }) {
   const [open, setOpen] = useState(false);
   const panel = useId();
+  // senza origine = la chiede un agente, ma non è in nessun inventario
+  const what =
+    s.origin === null
+      ? 'La chiede un agente, ma nessun computer ce l\u2019ha.'
+      : s.description?.trim() || 'Senza descrizione.';
   return (
-    <li className="rounded-ctl border border-line bg-surface-1">
+    <li>
       <button
         type="button"
         aria-expanded={open}
         aria-controls={panel}
         onClick={() => setOpen((v) => !v)}
-        className="flex min-h-11 w-full items-start gap-3 p-3 text-left"
+        className="flex min-h-11 w-full items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-surface-3/40 focus-visible:-outline-offset-2"
       >
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="min-w-0 flex-1">
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span className="break-words text-sm font-semibold">{s.name}</span>
-            {s.version ? <span className="text-xs text-text-faint">v{s.version}</span> : null}
-            <Badge>{originText(s.origin, s.plugin)}</Badge>
-            <Badge color={STATUS_COLOR[s.status]}>{STATUS_TEXT[s.status]}</Badge>
-          </div>
-          <p className="mt-1 break-words text-xs text-text-dim">
-            {s.description ?? 'Dichiarata da un agente, ma nessun computer l\u2019ha riportata.'}
-          </p>
-          <p className="mt-1 break-words text-xs text-text-faint">
-            {s.usedBy.length > 0 ? `Usata da ${s.usedBy.join(', ')}` : 'Nessun agente la dichiara'}
-            {' · '}
-            {s.knownOn > 0 ? `attiva su ${s.activeOn} di ${total} computer` : 'su nessun computer'}
-          </p>
-        </div>
+            {s.status === 'ok' ? null : <Badge color={STATUS_COLOR[s.status]}>{STATUS_TEXT[s.status]}</Badge>}
+          </span>
+          <span className="line-clamp-2 break-words text-[13px] text-text-dim @xl:line-clamp-1">{what}</span>
+        </span>
+        <span className="num shrink-0 text-right text-xs text-text-dim">
+          {s.knownOn > 0 ? `su ${s.activeOn} di ${s.knownOn}` : 'su nessun'}
+          <span className={s.knownOn > 0 ? '@max-xl:sr-only' : undefined}> computer</span>
+        </span>
         <CaretDown
-          size={16}
+          size={14}
           aria-hidden
-          className={`mt-1 shrink-0 text-text-dim transition-transform duration-200 motion-reduce:transition-none ${
+          className={`shrink-0 text-text-dim transition-transform duration-200 motion-reduce:transition-none ${
             open ? 'rotate-180' : ''
           }`}
         />
       </button>
       {open ? (
-        <div id={panel} className="flex flex-col gap-3 border-t border-line p-3 text-sm">
-          <section>
-            <h3 className="text-xs font-semibold text-text-faint">Descrizione</h3>
-            <p className="mt-0.5 break-words">{s.description ?? 'Nessuna descrizione disponibile.'}</p>
-          </section>
-          <section>
-            <h3 className="text-xs font-semibold text-text-faint">Dove si trova</h3>
+        <div id={panel} className="grid gap-4 px-4 pb-4 text-[13px] @2xl:grid-cols-2">
+          <div className="flex min-w-0 flex-col gap-2">
+            <p className="break-words">{what}</p>
+            <p className="flex flex-wrap items-center gap-2">
+              <Badge>{originText(s.origin, s.plugin)}</Badge>
+              {s.version ? <span className="text-xs text-text-faint">versione {s.version}</span> : null}
+            </p>
+            <p className="break-words text-text-dim">
+              {s.usedBy.length > 0 ? `Usata da ${s.usedBy.join(', ')}` : 'Nessun agente la usa.'}
+            </p>
+          </div>
+          <section className="min-w-0">
+            <h3 className="text-xs font-semibold text-text-dim">Dove si trova</h3>
             <ul className="mt-1 flex flex-col gap-1">
               {s.computers.map((c) => (
-                <li
-                  key={c.deviceId}
-                  className="flex flex-wrap items-baseline justify-between gap-x-3 text-xs"
-                >
-                  <span className="break-words">
-                    {c.userName} · {c.deviceName}
-                  </span>
+                <li key={c.deviceId} className="flex flex-wrap items-baseline justify-between gap-x-3">
+                  <span className="break-words">{computerName(c.deviceName, c.userName)}</span>
                   <span className={c.state === 'active' ? '' : 'text-text-faint'}>
                     {PRESENCE_TEXT[c.state]}
                     {c.state === 'active' ? presenceNote(c.inRuns) : ''}
@@ -312,16 +360,15 @@ function SkillRowView({ s, total }: { s: SkillItem; total: number }) {
               ))}
             </ul>
           </section>
-          <section>
-            <h3 className="text-xs font-semibold text-text-faint">Agenti che la usano</h3>
-            <p className="mt-0.5 break-words">
-              {s.usedBy.length > 0 ? s.usedBy.join(', ') : 'Nessun agente la dichiara nel suo manifest.'}
-            </p>
-          </section>
         </div>
       ) : null}
     </li>
   );
+}
+
+/** «PC Ufficio di Giovanni», ma «Portatile di Ada» resta così: il nome del computer dice già di chi è. */
+export function computerName(device: string, user: string): string {
+  return device.includes(user) ? device : `${device} di ${user}`;
 }
 
 function presenceNote(inRuns: boolean | null): string {

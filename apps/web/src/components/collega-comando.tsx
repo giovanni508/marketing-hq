@@ -1,7 +1,7 @@
 'use client';
 
 import { Balloon, buttonClass, Panel, PanelHeader } from '@hq/ui';
-import { ArrowSquareOut, Check, Copy, DeviceMobile } from '@phosphor-icons/react';
+import { ArrowSquareOut, CaretDown, Check, Copy, DeviceMobile } from '@phosphor-icons/react';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { COLLEGA_PATH, collegaCommand } from '@/lib/collega-comando';
 
@@ -59,8 +59,8 @@ export function CollegaCommandView({
   }
 
   return (
-    <Panel tone>
-      <PanelHeader title={title} aside="Windows" />
+    <Panel tone className="overflow-hidden">
+      <PanelHeader title={title} aside="Solo Windows" />
       <div className="flex flex-col gap-3 p-4">
         <Balloon tail={false} className="flex items-start gap-2.5 md:hidden">
           <DeviceMobile size={20} className="mt-0.5 shrink-0 text-text" aria-hidden />
@@ -75,7 +75,7 @@ export function CollegaCommandView({
 
         <div className="rounded-ctl border border-line bg-cave-deep shadow-soft">
           <div className="flex items-start gap-2.5 px-3.5 py-3">
-            <span aria-hidden className="num select-none pt-px text-sm text-signal">
+            <span aria-hidden className="num select-none pt-px text-sm text-text-faint">
               PS&gt;
             </span>
             {command ? (
@@ -127,13 +127,23 @@ export function CollegaCommandView({
             : null}
         </p>
 
-        <p className="max-w-[62ch] text-xs leading-relaxed text-text-dim">
-          Lo script è testo semplice, che puoi leggere. Non chiede password e non installa niente da solo: se
-          manca Node.js, Git o pnpm ti scrive il comando da lanciare e si ferma. Lo puoi rilanciare quando
-          vuoi per aggiornare. Il computer lavora con un’icona in basso a destra: clic destro per fermarlo,
-          riavviarlo o chiuderlo («Esci»). Per ora è solo per Windows: su Mac o Linux chiedi a chi gestisce HQ
-          Lab.
-        </p>
+        <details className="group -mt-3">
+          <summary className="flex min-h-11 cursor-pointer select-none items-center gap-2 text-sm text-text-dim hover:text-text">
+            <CaretDown
+              size={14}
+              aria-hidden
+              className="transition-transform group-open:rotate-180 motion-reduce:transition-none"
+            />
+            Cosa fa lo script
+          </summary>
+          <p className="mt-1 max-w-[62ch] text-xs leading-relaxed text-text-dim">
+            Lo script è testo semplice, che puoi leggere. Non chiede password e non installa niente da solo:
+            se manca Node.js, Git o pnpm ti scrive il comando da lanciare e si ferma. Lo puoi rilanciare
+            quando vuoi per aggiornare. Il computer lavora con un’icona in basso a destra: clic destro per
+            fermarlo, riavviarlo o chiuderlo («Esci»). Per ora è solo per Windows: su Mac o Linux chiedi a chi
+            gestisce HQ Lab.
+          </p>
+        </details>
       </div>
     </Panel>
   );

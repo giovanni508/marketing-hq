@@ -3,7 +3,7 @@
 import { Button, EmptyState, Panel, PanelHeader, PersonAvatar, StatusLight } from '@hq/ui';
 import { PaperPlaneTilt } from '@phosphor-icons/react';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Boundary, SkeletonRows } from '@/components/common';
 import { useToast } from '@/components/toast';
 import { WorkOrb } from '@/components/work-orb';
@@ -38,22 +38,26 @@ export function TeamTelegram({ isCapo }: { isCapo: boolean }) {
   return (
     <Boundary q={q} errorTitle="Non riesco a caricare Telegram" skeleton={<SkeletonRows n={1} h="h-40" />}>
       {({ mine, all }) => (
-        <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-          <MyLink link={mine} />
-          {isCapo ? <AllLinks links={all} /> : null}
+        <div className="grid grid-cols-1 items-start gap-4 @4xl:grid-cols-2">
+          <MyLink link={mine} refresh={q.refresh} />
+          {isCapo ? <AllLinks links={all} refresh={q.refresh} /> : null}
         </div>
       )}
     </Boundary>
   );
 }
 
-function MyLink({ link }: { link: TelegramLinkView }) {
+function MyLink({ link, refresh }: { link: TelegramLinkView; refresh: () => Promise<boolean> }) {
   const ds = useDataSource();
   const toast = useToast();
-  const { workspaceId } = useApp();
+  const { workspaceId, session } = useApp();
   const [code, setCode] = useState<TelegramCodeView | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  // il codice è servito: la persona (o il telefono nuovo) adesso è collegata
+  useEffect(() => {
+    if (link.linkedAt) setCode(null);
+  }, [link.linkedAt]);
 
   async function generate() {
     if (!workspaceId) return;
@@ -76,6 +80,7 @@ function MyLink({ link }: { link: TelegramLinkView }) {
       setCode(null);
       forgetCode();
       toast('Telegram scollegato.', 'ok');
+      await refresh();
     } catch (e) {
       toast(e instanceof Error ? e.message : 'Non sono riuscito a scollegare.', 'error');
     }
@@ -160,22 +165,25 @@ function MyLink({ link }: { link: TelegramLinkView }) {
         {code && link.canLink ? (
           <CodeCard code={code} where="in privato al bot" onExpired={generate} />
         ) : null}
-        <p className="text-xs text-text-faint">
-          Vuoi provare senza Telegram vero?{' '}
-          <Link
-            href="/telefono"
-            className="underline underline-offset-4 hover:text-text max-md:inline-flex max-md:min-h-11 max-md:items-center"
-          >
-            Apri il telefono simulato
-          </Link>
-          .
-        </p>
+        {/* fuori dalla simulazione la pagina Telefono non c'è (come la sua voce nel menu) */}
+        {session?.simulated ? (
+          <p className="text-xs text-text-faint">
+            Vuoi provare senza Telegram vero?{' '}
+            <Link
+              href="/telefono"
+              className="underline underline-offset-4 hover:text-text max-md:inline-flex max-md:min-h-11 max-md:items-center"
+            >
+              Apri il telefono simulato
+            </Link>
+            .
+          </p>
+        ) : null}
       </div>
     </Panel>
   );
 }
 
-function AllLinks({ links }: { links: TelegramMemberLinkView[] }) {
+function AllLinks({ links, refresh }: { links: TelegramMemberLinkView[]; refresh: () => Promise<boolean> }) {
   const ds = useDataSource();
   const toast = useToast();
   const { workspaceId } = useApp();
@@ -185,6 +193,7 @@ function AllLinks({ links }: { links: TelegramMemberLinkView[] }) {
     try {
       await ds.unlinkTelegramMember(workspaceId, m.userId);
       toast(`Telegram di ${m.displayName} scollegato.`, 'ok');
+      await refresh();
     } catch (e) {
       toast(e instanceof Error ? e.message : 'Non sono riuscito a scollegare.', 'error');
     }
@@ -208,7 +217,7 @@ function AllLinks({ links }: { links: TelegramMemberLinkView[] }) {
                 <p className="truncate text-sm font-semibold">{m.displayName}</p>
                 <p className="truncate text-xs text-text-dim">
                   {m.telegramUsername ? `@${m.telegramUsername}` : 'Account senza nome utente'}
-                  {m.lastSeenAt ? ` · visto ${relTime(m.lastSeenAt, now)}` : ''}
+                  {m.lastSeenAt ? `, visto ${relTime(m.lastSeenAt, now)}` : ''}
                 </p>
               </div>
               {m.canUnlink ? (

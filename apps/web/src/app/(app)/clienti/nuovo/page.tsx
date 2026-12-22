@@ -8,7 +8,7 @@ export default function NuovoClientePage() {
     <>
       <PageTitle
         title="Nuovo cliente"
-        subtitle="Basta il nome: collegamenti, cartelle e persone si possono aggiungere anche dopo dalla scheda."
+        subtitle="Basta il nome. Account, cartelle e persone li aggiungi anche dopo, dalla scheda."
       />
       <ClientForm />
     </>

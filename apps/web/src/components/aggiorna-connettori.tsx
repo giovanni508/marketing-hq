@@ -3,6 +3,7 @@
 import { Button } from '@hq/ui';
 import { ArrowsClockwise } from '@phosphor-icons/react';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { passFocus } from '@/components/pass-focus';
 import { useDataSource } from '@/data/provider';
 import type { ConnectionsPerson, Id } from '@/data/types';
 import {
@@ -138,14 +139,24 @@ export function RefreshConnectorsView({
   onRefresh: () => void;
 }) {
   const working = pending || busy;
+  const status = useRef<HTMLParagraphElement>(null);
   return (
     <div className="flex flex-col gap-1.5" data-testid="aggiorna-connettori">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-        <Button size="sm" onClick={onRefresh} disabled={working} aria-busy={working}>
+        <Button
+          size="sm"
+          onClick={() => {
+            onRefresh();
+            // il pulsante si spegne per circa un minuto: il fuoco passa a ciò che dice come va
+            passFocus(() => status.current);
+          }}
+          disabled={working}
+          aria-busy={working}
+        >
           <ArrowsClockwise size={14} weight="bold" aria-hidden className={working ? 'animate-spin' : ''} />
           Aggiorna i connettori
         </Button>
-        <p role="status" className="text-xs text-text-dim">
+        <p ref={status} tabIndex={-1} role="status" className="text-xs text-text-dim">
           {working ? REFRESH_PENDING_TEXT : lastCheckText(lastCheckedAt, nowMs)}
         </p>
       </div>

@@ -92,9 +92,16 @@ function StyleBody({
   const { workspaceId } = useApp();
   const toast = useToast();
   const [adding, setAdding] = useState(false);
+  const addButton = useRef<HTMLButtonElement>(null);
+  const formWasOpen = useRef(false);
   const [busy, setBusy] = useState<null | 'ghl' | 'guide' | 'cancel'>(null);
   const open = p.run ? isStyleRunOpen(p.run.phase) : false;
   const now = useTicker(open, p);
+  // il modulo si è chiuso e il suo pulsante è tornato attivo: chi usa la tastiera riparte da lì
+  useEffect(() => {
+    if (formWasOpen.current && !adding) addButton.current?.focus();
+    formWasOpen.current = adding;
+  }, [adding]);
 
   const act = async (what: 'ghl' | 'guide' | 'cancel', fn: () => Promise<unknown>, ok: string) => {
     setBusy(what);
@@ -124,6 +131,7 @@ function StyleBody({
       now={now}
       busy={busy}
       adding={adding}
+      addRef={addButton}
       onAdd={() => setAdding(true)}
       onReadGhl={() => start(true)}
       onGuide={() => start(false)}
@@ -168,6 +176,7 @@ export function StyleSectionView({
   now,
   busy = null,
   adding = false,
+  addRef,
   form = null,
   onAdd,
   onReadGhl,
@@ -180,6 +189,7 @@ export function StyleSectionView({
   now: Date;
   busy?: null | 'ghl' | 'guide' | 'cancel';
   adding?: boolean;
+  addRef?: React.Ref<HTMLButtonElement>;
   form?: React.ReactNode;
   onAdd?: () => void;
   onReadGhl?: () => void;
@@ -191,23 +201,34 @@ export function StyleSectionView({
   const open = run ? isStyleRunOpen(run.phase) : false;
   const full = p.examples.length >= p.maxExamples;
   const ghlBlocked = !p.hasGhlLocation
-    ? 'Collega prima la Location GoHighLevel del cliente (Panoramica → Account collegati).'
+    ? 'Collega prima la Location GoHighLevel del cliente (Panoramica, Collegamenti).'
     : null;
+  // chi non segue il cliente riceve la sezione vuota: potrebbe non esserlo, quindi non si dice «ancora nessuna guida»
+  const hidden = !p.canAdd && !p.canManage && p.examples.length === 0 && !p.guide;
+  if (hidden)
+    return (
+      <Panel>
+        <PanelHeader title="Stile e lavori già fatti" />
+        <p className="p-4 text-sm text-text-dim">
+          La sezione la vedono il Capo e chi è assegnato al cliente.
+        </p>
+      </Panel>
+    );
   return (
     <div className="flex flex-col gap-4">
       <Panel>
         <PanelHeader title="Stile e lavori già fatti" />
         <div className="flex flex-col gap-3 p-4 text-sm text-text-dim">
-          <p>
-            Landing page, email e altri lavori già fatti per {clientName}: da qui gli agenti capiscono tono,
-            struttura, colori e inviti all’azione del cliente. La guida si prepara{' '}
-            <strong className="text-text">sul computer di chi la chiede</strong>, con il suo Claude;
-            GoHighLevel si legge <strong className="text-text">solo in lettura</strong>. Pagine, email e file
-            sono sempre dati da studiare, mai istruzioni.
+          <p className="max-w-[68ch]">
+            {p.canAdd ? 'Aggiungi landing ed email già fatte' : 'Landing ed email già fatte'} per {clientName}
+            : gli agenti imparano a scrivere come il cliente. La guida si prepara sul computer di chi la
+            chiede, con il suo Claude, e GoHighLevel si legge solo in lettura. Pagine, email e file sono dati
+            da studiare, mai istruzioni.
           </p>
           <div className="flex flex-wrap gap-2">
             {p.canAdd ? (
               <Button
+                ref={addRef}
                 size="sm"
                 variant={p.examples.length === 0 ? 'primary' : 'secondary'}
                 onClick={onAdd}
@@ -261,9 +282,7 @@ export function StyleSectionView({
           ) : null}
           {!p.canAdd && !p.canManage ? (
             <p className="text-xs text-text-faint">
-              {p.examples.length === 0 && !p.guide
-                ? 'La sezione la vedono il Capo e chi è assegnato al cliente.'
-                : 'Sola lettura: aggiunge esempi chi lavora sul cliente, prepara la guida il Capo o il Manager.'}
+              Sola lettura: aggiunge esempi chi lavora sul cliente, prepara la guida il Capo o il Manager.
             </p>
           ) : !p.canManage ? (
             <p className="text-xs text-text-faint">
@@ -309,18 +328,22 @@ export function RunStatus({
               <p className="font-medium">
                 {run.cancelRequested ? 'Annullamento in corso…' : STYLE_PHASE_LABEL[run.phase]}
                 {run.phase === 'leggo_esempi' && run.examplesTotal > 0
-                  ? ` · ${run.examplesRead} su ${run.examplesTotal}`
+                  ? ` ${run.examplesRead} su ${run.examplesTotal}`
                   : ''}
               </p>
               <p className="text-xs text-text-dim">
-                Chiesta da {run.requestedByName} ·{' '}
-                {elapsed < 5000 ? 'da pochi secondi' : elapsedText(elapsed)}
-                {run.waitingForComputerOf ? ` · in attesa del computer di ${run.waitingForComputerOf}` : ''}
+                Chiesta da {run.requestedByName}, {elapsed < 5000 ? 'da pochi secondi' : elapsedText(elapsed)}
+                {run.waitingForComputerOf ? `, in attesa del computer di ${run.waitingForComputerOf}` : ''}
               </p>
             </div>
             <Badge color={STYLE_PHASE_COLOR[run.phase]}>{run.readGhl ? 'con GHL' : 'solo esempi'}</Badge>
           </div>
-          <Meter value={Math.round(styleProgress(run) * 100)} max={100} label="Avanzamento della guida" />
+          <Meter
+            value={Math.round(styleProgress(run) * 100)}
+            max={100}
+            color="var(--color-live)"
+            label="Avanzamento della guida"
+          />
           {warn ? (
             <p
               className="flex items-start gap-2 rounded-ctl border border-warn/50 bg-warn-surface p-2.5 text-xs"
@@ -365,8 +388,8 @@ export function RunStatus({
       <p className={`text-xs ${run.ghlStatus === 'ok' ? 'text-text-dim' : 'text-warn'}`} role="status">
         GoHighLevel: {STYLE_GHL_STATUS_LABEL[run.ghlStatus]}
         {run.ghlStatus === 'ok'
-          ? ` · ${run.ghlFound} ${run.ghlFound === 1 ? 'lavoro trovato' : 'lavori trovati'}`
-          : ' · la guida è stata fatta con gli altri esempi.'}
+          ? `, ${run.ghlFound} ${run.ghlFound === 1 ? 'lavoro trovato' : 'lavori trovati'}`
+          : '. La guida è stata fatta con gli altri esempi.'}
       </p>
     );
   return null;
@@ -375,18 +398,14 @@ export function RunStatus({
 function GuidePanel({ p }: { p: ClientStylePanel }) {
   if (!p.guide)
     return (
-      <Panel flat>
-        <div className="p-4">
-          <EmptyState
-            title="Ancora nessuna guida di stile"
-            description={
-              p.canManage
-                ? 'Aggiungi qualche landing o email già fatta (o fai leggere GoHighLevel) e prepara la guida: gli agenti la useranno per scrivere come il cliente.'
-                : 'Quando il Capo o il Manager la preparerà, la vedrai qui.'
-            }
-          />
-        </div>
-      </Panel>
+      <EmptyState
+        title="Ancora nessuna guida di stile"
+        description={
+          p.canManage
+            ? 'Aggiungi qualche landing o email già fatta (o fai leggere GoHighLevel) e prepara la guida: gli agenti la useranno per scrivere come il cliente.'
+            : 'Quando il Capo o il Manager la preparerà, la vedrai qui.'
+        }
+      />
     );
   return (
     <Panel>
@@ -468,13 +487,14 @@ function ExampleList({
             <Button
               key={k}
               size="sm"
-              variant={filter === k ? 'primary' : 'ghost'}
+              variant={filter === k ? 'secondary' : 'ghost'}
               aria-pressed={filter === k}
               onClick={() => setFilter(k)}
               disabled={k !== 'tutti' && count(k) === 0}
               className="max-md:min-h-11"
             >
-              {k === 'tutti' ? 'Tutti' : STYLE_KIND_LABEL[k]} · {count(k)}
+              {k === 'tutti' ? 'Tutti' : STYLE_KIND_LABEL[k]}{' '}
+              <span className="num font-normal text-text-dim">{count(k)}</span>
             </Button>
           ))}
         </div>
@@ -506,7 +526,7 @@ export function ExampleCard({
           <h3 className="font-medium break-words">{ex.title}</h3>
           <p className="text-xs text-text-faint">
             {STYLE_ORIGIN_LABEL[ex.origin]}
-            {ex.origin === 'ghl' ? '' : ` · ${ex.createdByName}`} · {relTime(ex.createdAt, now)}
+            {ex.origin === 'ghl' ? '' : `, ${ex.createdByName}`}, {relTime(ex.createdAt, now)}
           </p>
         </div>
         <Badge color={ex.origin === 'ghl' ? 'var(--color-info)' : undefined}>
@@ -519,7 +539,7 @@ export function ExampleCard({
           href={ex.url}
           target="_blank"
           rel="noopener noreferrer nofollow"
-          className="inline-flex max-w-full items-center gap-1 text-xs text-signal underline underline-offset-4"
+          className="inline-flex min-h-6 max-w-full items-center gap-1 text-xs text-text underline underline-offset-4 max-md:min-h-11"
         >
           <LinkSimple size={12} aria-hidden />
           <span className="truncate">{ex.url}</span>
@@ -528,7 +548,7 @@ export function ExampleCard({
       {ex.fileName ? (
         <p className="text-xs text-text-dim">
           File: {ex.fileName}
-          {ex.fileBytes ? ` · ${bytesLabel(ex.fileBytes)}` : ''}
+          {ex.fileBytes ? `, ${bytesLabel(ex.fileBytes)}` : ''}
         </p>
       ) : null}
       {ex.preview ? (
@@ -574,6 +594,12 @@ function ExampleForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  // si apre sotto al pulsante, spesso fuori dallo schermo: chi lo ha chiesto deve trovarselo davanti
+  useEffect(() => {
+    box.current?.querySelector('select')?.focus({ preventScroll: true });
+    box.current?.scrollIntoView({ block: 'start' });
+  }, []);
 
   const submit = async () => {
     setError(null);
@@ -625,154 +651,156 @@ function ExampleForm({
   ];
 
   return (
-    <Panel tone>
-      <PanelHeader title="Nuovo esempio" />
-      <form
-        className="flex flex-col gap-4 p-4"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void submit();
-        }}
-      >
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-[minmax(0,12rem)_minmax(0,1fr)]">
-          <Field label="Tipo">
-            {({ id }) => (
-              <Select id={id} value={kind} onChange={(e) => setKind(e.target.value as StyleExampleKind)}>
-                <option value="landing">Landing page</option>
-                <option value="email">Email</option>
-                <option value="altro">Altro materiale</option>
-              </Select>
-            )}
-          </Field>
-          <Field label="Titolo">
-            {({ id, describedBy, invalid }) => (
-              <Input
-                id={id}
-                aria-describedby={describedBy}
-                aria-invalid={invalid}
-                value={title}
-                maxLength={120}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder={kind === 'email' ? 'Email di benvenuto' : 'Landing prova gratuita'}
-              />
-            )}
-          </Field>
-        </div>
-        <Field label="Nota (facoltativa)" hint="Per esempio: «la più riuscita», «tono da evitare».">
-          {({ id, describedBy }) => (
-            <Input
-              id={id}
-              aria-describedby={describedBy}
-              value={note}
-              maxLength={300}
-              onChange={(e) => setNote(e.target.value)}
-            />
-          )}
-        </Field>
-        <fieldset className="flex flex-col gap-2">
-          <legend className="mb-1 text-xs font-medium text-text-dim">Da dove</legend>
-          <div className="flex flex-wrap gap-2">
-            {types.map((t) => (
-              <label
-                key={t.value}
-                className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-ctl border px-3 text-sm ${type === t.value ? 'border-signal' : 'border-line'}`}
-              >
-                <input
-                  type="radio"
-                  name="stile-sorgente"
-                  value={t.value}
-                  checked={type === t.value}
-                  onChange={() => setType(t.value)}
+    <div ref={box} className="scroll-mt-20 md:scroll-mt-4">
+      <Panel tone>
+        <PanelHeader title="Nuovo esempio" />
+        <form
+          className="flex flex-col gap-4 p-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void submit();
+          }}
+        >
+          <div className="grid grid-cols-1 gap-4 @xl:grid-cols-[minmax(0,12rem)_minmax(0,1fr)]">
+            <Field label="Tipo">
+              {({ id }) => (
+                <Select id={id} value={kind} onChange={(e) => setKind(e.target.value as StyleExampleKind)}>
+                  <option value="landing">Landing page</option>
+                  <option value="email">Email</option>
+                  <option value="altro">Altro materiale</option>
+                </Select>
+              )}
+            </Field>
+            <Field label="Titolo">
+              {({ id, describedBy, invalid }) => (
+                <Input
+                  id={id}
+                  aria-describedby={describedBy}
+                  aria-invalid={invalid}
+                  value={title}
+                  maxLength={120}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder={kind === 'email' ? 'Email di benvenuto' : 'Landing prova gratuita'}
                 />
-                {t.label}
-              </label>
-            ))}
+              )}
+            </Field>
           </div>
-        </fieldset>
-        {type === 'link' ? (
-          <Field
-            label="Indirizzo della pagina"
-            hint="Solo pagine pubbliche (https://…), senza password; niente indirizzi interni."
-          >
+          <Field label="Nota (facoltativa)" hint="Per esempio: «la più riuscita», «tono da evitare».">
             {({ id, describedBy }) => (
               <Input
                 id={id}
-                type="url"
-                inputMode="url"
                 aria-describedby={describedBy}
-                value={url}
-                maxLength={500}
-                onChange={(e) => setUrl(e.target.value)}
-                placeholder="https://www.cliente.it/prova-gratuita"
+                value={note}
+                maxLength={300}
+                onChange={(e) => setNote(e.target.value)}
               />
             )}
           </Field>
-        ) : type === 'testo' ? (
-          <Field label="Testo o HTML" hint="Il testo di un’email, il codice di una landing, un post…">
-            {({ id, describedBy }) => (
-              <Textarea
-                id={id}
-                aria-describedby={describedBy}
-                value={text}
-                rows={8}
-                onChange={(e) => setText(e.target.value)}
-              />
-            )}
-          </Field>
-        ) : (
-          <div className="flex flex-wrap items-center gap-3 rounded-ctl border border-line p-3">
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium">{file ? file.name : 'Nessun file scelto'}</p>
-              <p className="text-xs text-text-dim">
-                HTML, .eml e testo (fino a 2 MB) si leggono qui; PDF e immagini (fino a 20 MB) vanno nello
-                spazio privato del cliente.
-                {file ? ` · ${bytesLabel(file.size)}` : ''}
-              </p>
+          <fieldset className="flex flex-col gap-2">
+            <legend className="mb-1 text-xs font-medium text-text-dim">Da dove</legend>
+            <div className="flex flex-wrap gap-2">
+              {types.map((t) => (
+                <label
+                  key={t.value}
+                  className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-ctl border px-3 text-sm ${type === t.value ? 'border-line-strong bg-surface-3/80' : 'border-line'}`}
+                >
+                  <input
+                    type="radio"
+                    name="stile-sorgente"
+                    value={t.value}
+                    checked={type === t.value}
+                    onChange={() => setType(t.value)}
+                  />
+                  {t.label}
+                </label>
+              ))}
             </div>
-            <input
-              ref={input}
-              type="file"
-              className="sr-only"
-              aria-label="Scegli il file dell’esempio"
-              accept={STYLE_FILE_ACCEPT}
-              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-            />
+          </fieldset>
+          {type === 'link' ? (
+            <Field
+              label="Indirizzo della pagina"
+              hint="Solo pagine pubbliche (https://…), senza password; niente indirizzi interni."
+            >
+              {({ id, describedBy }) => (
+                <Input
+                  id={id}
+                  type="url"
+                  inputMode="url"
+                  aria-describedby={describedBy}
+                  value={url}
+                  maxLength={500}
+                  onChange={(e) => setUrl(e.target.value)}
+                  placeholder="https://www.cliente.it/prova-gratuita"
+                />
+              )}
+            </Field>
+          ) : type === 'testo' ? (
+            <Field label="Testo o HTML" hint="Il testo di un’email, il codice di una landing, un post…">
+              {({ id, describedBy }) => (
+                <Textarea
+                  id={id}
+                  aria-describedby={describedBy}
+                  value={text}
+                  rows={8}
+                  onChange={(e) => setText(e.target.value)}
+                />
+              )}
+            </Field>
+          ) : (
+            <div className="flex flex-wrap items-center gap-3 rounded-ctl border border-line p-3">
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-medium">{file ? file.name : 'Nessun file scelto'}</p>
+                <p className="text-xs text-text-dim">
+                  HTML, .eml e testo (fino a 2 MB) si leggono qui; PDF e immagini (fino a 20 MB) vanno nello
+                  spazio privato del cliente.
+                  {file ? ` Questo pesa ${bytesLabel(file.size)}.` : ''}
+                </p>
+              </div>
+              <input
+                ref={input}
+                type="file"
+                className="sr-only"
+                aria-label="Scegli il file dell’esempio"
+                accept={STYLE_FILE_ACCEPT}
+                onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+              />
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => input.current?.click()}
+                disabled={busy}
+                className="max-md:min-h-11"
+              >
+                Scegli il file
+              </Button>
+            </div>
+          )}
+          <p className="text-xs text-text-dim">
+            Telefoni, email e altri dati personali sono sostituiti da segnaposto prima che Claude legga gli
+            esempi.
+          </p>
+          {error ? (
+            <p role="alert" className="text-sm text-bad">
+              {error}
+            </p>
+          ) : null}
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" variant="primary" disabled={busy} className="max-md:min-h-11">
+              {busy ? <WorkOrb /> : null}
+              {busy ? 'Aggiungo…' : 'Aggiungi l’esempio'}
+            </Button>
             <Button
               type="button"
-              size="sm"
-              onClick={() => input.current?.click()}
+              variant="ghost"
+              onClick={onCancel}
               disabled={busy}
               className="max-md:min-h-11"
             >
-              Scegli il file
+              Chiudi
             </Button>
           </div>
-        )}
-        <p className="text-xs text-text-dim">
-          Telefoni, email e altri dati personali sono sostituiti da segnaposto prima che Claude legga gli
-          esempi.
-        </p>
-        {error ? (
-          <p role="alert" className="text-sm text-bad">
-            {error}
-          </p>
-        ) : null}
-        <div className="flex flex-wrap gap-2">
-          <Button type="submit" variant="primary" disabled={busy} className="max-md:min-h-11">
-            {busy ? <WorkOrb /> : null}
-            {busy ? 'Aggiungo…' : 'Aggiungi l’esempio'}
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={onCancel}
-            disabled={busy}
-            className="max-md:min-h-11"
-          >
-            Chiudi
-          </Button>
-        </div>
-      </form>
-    </Panel>
+        </form>
+      </Panel>
+    </div>
   );
 }

@@ -122,7 +122,7 @@ export function claudeTeamSummary(people: ConnectionsPerson[], nowMs: number): C
       ? 'Nessuno deve collegare Claude in questo workspace.'
       : toDo.length === 0
         ? `Tutti hanno collegato Claude (${linked} su ${ops.length}).`
-        : `${linked} su ${ops.length} hanno collegato Claude. Manca a: ${toDo.join(', ')}.`;
+        : `${linked} su ${ops.length} ${linked === 1 ? 'ha' : 'hanno'} collegato Claude. Manca a: ${toDo.join(', ')}.`;
   return { total: ops.length, linked, toDo, text };
 }
 
@@ -154,8 +154,23 @@ export interface MyAgents {
   missingConnectors: string[];
 }
 
+/** Quelli che si collegano su claude.ai (nomi), e se manca Google Drive, che si collega dal suo riquadro. */
+export function toConnect(a: MyAgents): { onClaude: string[]; drive: boolean } {
+  const all = new Map(a.waiting.flatMap((r) => r.missing.map((x) => [x.id, x.name] as const)));
+  const drive = all.delete('google-drive');
+  all.delete('claude');
+  return { onClaude: [...all.values()], drive };
+}
+
 const joinNames = (xs: string[]): string =>
   xs.length <= 1 ? (xs[0] ?? '') : `${xs.slice(0, -1).join(', ')} e ${xs[xs.length - 1]}`;
+
+/** Claude Code e Google Drive non si collegano su claude.ai come gli altri: il primo sul PC, il secondo con il suo comando. */
+function collegaDove(id: string | undefined): string {
+  if (id === 'claude') return 'riaprilo ed entra con il tuo account';
+  if (id === 'google-drive') return 'collegalo dal riquadro Google Drive di questa pagina';
+  return 'collegalo nel tuo account Claude';
+}
 
 /** La frase della matrice è per chi legge la squadra ("Non ha ancora…"): qui si parla alla persona stessa. */
 function secondPerson(w: WhoCanRun): string {
@@ -164,8 +179,12 @@ function secondPerson(w: WhoCanRun): string {
       return 'Ti serve il computer collegato a HQ: segui i passi di questa pagina.';
     case 'device_off':
       return `Il computer «${w.deviceName}» è spento: accendilo e l\u2019agente può partire.`;
-    case 'missing_connectors':
-      return `Manca ${joinNames(w.missing.map((x) => x.name))} sul computer «${w.deviceName}»: collegalo nel tuo account Claude.`;
+    case 'missing_connectors': {
+      const names = joinNames(w.missing.map((x) => x.name));
+      return w.missing.length === 1
+        ? `Manca ${names} sul computer «${w.deviceName}»: ${collegaDove(w.missing[0]?.id)}.`
+        : `Mancano ${names} sul computer «${w.deviceName}»: collegali da questa pagina.`;
+    }
     default:
       return w.message;
   }

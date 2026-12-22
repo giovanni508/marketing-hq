@@ -46,12 +46,22 @@ const CONNECTORS_URL = 'https://claude.ai/settings/connectors';
 function Steps({ phase }: { phase: AccountDiscovery['phase'] }) {
   const at = stepIndex(phase);
   return (
-    <ol className="flex flex-col gap-1 text-xs sm:flex-row sm:gap-4" aria-label="Passi della ricerca">
+    <ol
+      className="flex flex-col gap-1 text-xs @md:flex-row @md:flex-wrap @md:gap-x-4"
+      aria-label="Passi della ricerca"
+    >
       {DISCOVERY_STEPS.map((s, i) => (
         <li
           key={s.phase}
           aria-current={i === at ? 'step' : undefined}
-          className={i === at ? 'font-semibold text-signal' : i < at ? 'text-ok' : 'text-text-faint'}
+          // in coda nessuno sta ancora lavorando: l'acqua si accende quando la ricerca parte davvero
+          className={
+            i === at
+              ? `font-semibold ${phase === 'in_coda' ? 'text-text' : 'text-live'}`
+              : i < at
+                ? 'text-ok'
+                : 'text-text-faint'
+          }
         >
           {i < at ? '✓ ' : i === at ? '● ' : '○ '}
           {s.label}
@@ -84,7 +94,8 @@ export function DiscoveryProgress({
         <div className="min-w-0 flex-1">
           <p className="font-medium">{phaseText(discovery.phase)}</p>
           <p className="text-xs text-text-dim">
-            Di solito ci vuole {DISCOVERY_ETA_TEXT} · {elapsedText(elapsedMs)}
+            Di solito ci vuole {DISCOVERY_ETA_TEXT}. Iniziata{' '}
+            {elapsedMs < 5000 ? 'da pochi secondi' : elapsedText(elapsedMs)}.
           </p>
         </div>
       </div>
@@ -135,7 +146,7 @@ function CandidateRow({
   return (
     <label
       className={`flex min-h-11 cursor-pointer items-start gap-3 rounded-ctl border p-2.5 text-sm ${
-        checked ? 'border-signal bg-warn-surface' : 'border-line hover:border-text-faint'
+        checked ? 'border-line-strong bg-surface-3/80' : 'border-line hover:border-line-strong'
       }`}
     >
       <input
@@ -154,6 +165,7 @@ function CandidateRow({
         <span className="flex items-center gap-2">
           <Meter
             value={pct}
+            color="var(--color-text-dim)"
             label={`Corrispondenza con il cliente: ${pct}% (${matchLabel(c.score)})`}
             className="flex-1"
           />
@@ -228,7 +240,7 @@ export function ServiceChoice({
             ))}
             <label
               className={`flex min-h-11 cursor-pointer items-center gap-3 rounded-ctl border p-2.5 text-sm ${
-                pick === null ? 'border-signal bg-warn-surface' : 'border-line hover:border-text-faint'
+                pick === null ? 'border-line-strong bg-surface-3/80' : 'border-line hover:border-line-strong'
               }`}
             >
               <input
@@ -272,13 +284,13 @@ export function AccountDiscoveryView(props: {
   return (
     <section
       aria-label="Rilevamento degli account"
-      className="flex flex-col gap-3 rounded-ctl border border-dashed border-line-strong p-3"
+      className="@container flex flex-col gap-3 rounded-ctl bg-cave-deep/45 p-3"
     >
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-sm text-text-dim sm:max-w-[48ch]">
+      <div className="flex flex-col gap-2.5 @xl:flex-row @xl:items-center @xl:justify-between">
+        <p className="min-w-0 text-[13px] leading-snug text-text-dim @xl:max-w-[48ch]">
           {mode === 'form'
-            ? 'Cerco tra i tuoi account di GoHighLevel e di Meta quelli del cliente, con i connettori del tuo Claude (solo lettura).'
-            : 'Cerco tra i tuoi account di GoHighLevel e di Meta quelli di questo cliente, con i connettori del tuo Claude (solo lettura).'}
+            ? 'Trovo da solo i suoi account GoHighLevel e Meta, con i connettori del tuo Claude (solo lettura).'
+            : 'Trovo i suoi account GoHighLevel e Meta con i connettori del tuo Claude (solo lettura).'}
         </p>
         <Button
           type="button"
@@ -286,7 +298,7 @@ export function AccountDiscoveryView(props: {
           onClick={props.onStart}
           disabled={running || props.busy !== null || props.missingName}
           aria-describedby={props.missingName ? 'discovery-missing' : undefined}
-          className="max-md:min-h-11 max-md:w-full"
+          className="shrink-0 max-md:min-h-11 max-@xl:w-full max-@xl:whitespace-normal"
         >
           <MagnifyingGlass size={16} aria-hidden />
           {props.busy === 'starting' ? 'Avvio…' : view.kind === 'idle' ? BUTTON_LABEL : 'Rileva di nuovo'}
@@ -363,7 +375,7 @@ export function AccountDiscoveryView(props: {
                             {props.linking === service ? 'Collego…' : 'Collega'}
                           </Button>
                         </div>
-                        {alreadyGhl ? (
+                        {alreadyGhl && !justLinked ? (
                           <p className="text-xs text-text-dim">
                             Questo cliente ha già una Location GoHighLevel collegata: ne vale una sola.
                           </p>

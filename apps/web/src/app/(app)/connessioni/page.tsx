@@ -1,8 +1,10 @@
 'use client';
 
 import {
+  AgentAvatar,
   Badge,
   Button,
+  buttonClass,
   EmptyState,
   Field,
   LIGHT_LABEL,
@@ -15,17 +17,19 @@ import {
   TabPanel,
   Tabs,
 } from '@hq/ui';
-import { CaretDown, Warning } from '@phosphor-icons/react';
+import { ArrowSquareOut, CaretDown, Warning } from '@phosphor-icons/react';
 import Link from 'next/link';
-import { useState } from 'react';
+import { type ReactNode, useId, useMemo, useState } from 'react';
 import { ChangeClaudeAccount, ClaudeAccountLine } from '@/components/account-claude';
 import { AutoRefreshOnOpen, RefreshConnectors } from '@/components/aggiorna-connettori';
 import { Boundary, SkeletonRows } from '@/components/common';
+import { keepFocus } from '@/components/keep-focus';
+import { passFocus } from '@/components/pass-focus';
 import { useToast } from '@/components/toast';
-import { WorkOrb } from '@/components/work-orb';
-import { useDataSource, useQuery } from '@/data/provider';
+import { type Query, useDataSource, useQuery } from '@/data/provider';
 import type {
   ConnectionsAgentRow,
+  ConnectionsMatrix,
   ConnectionsPerson,
   ConnectorView,
   Light,
@@ -33,38 +37,37 @@ import type {
   WhoState,
 } from '@/data/types';
 import { useApp } from '@/lib/app-context';
-import { claudeLinkOf, claudeTeamSummary } from '@/lib/collega-claude';
+import { CLAUDE_CONNECTORS_URL, claudeLinkOf, claudeTeamSummary } from '@/lib/collega-claude';
 import { offFor } from '@/lib/connections-matrix';
 import { ROLE_LABEL, relTime } from '@/lib/fmt';
 import { useNow } from '@/lib/hooks';
 import { useConnectionsMatrix } from '@/lib/use-matrix';
+import { fixPlace, type Mine, mineOf, splitServices, withMyClaude } from './stato';
 
-const GROUPS: { key: ConnectorView['ownership']; title: string; text: string }[] = [
-  {
-    key: 'personal',
-    title: 'Personali',
-    text: 'Ognuno entra con il proprio login e usa i propri crediti: valgono i permessi che hai già in Claude, Drive, Meta Business Manager e GHL, e il tuo account di ElevenLabs, MuAPI e Higgsfield.',
-  },
-  {
-    key: 'agency',
-    title: 'Dell\u2019agenzia',
-    text: 'Un unico account per workspace: crediti in un solo posto, tetto di spesa deciso dal Capo.',
-  },
-  { key: 'app', title: 'Dell\u2019app', text: 'Infrastruttura di HQ Lab: database condiviso e memoria.' },
-];
+const OWNER: Record<ConnectorView['ownership'], string> = {
+  personal: 'Personale: entri con il tuo login, con i tuoi permessi e i tuoi crediti.',
+  agency: 'Dell\u2019agenzia: un account per workspace, con il tetto di spesa deciso dal Capo.',
+  app: 'Di HQ Lab: database condiviso e memoria.',
+};
 
 export default function ConnessioniPage() {
   const [tab, setTab] = useState('servizi');
   // controllo automatico all'apertura della pagina (qualunque scheda), se l'ultimo ha più di 10 minuti
   const { session } = useApp();
+  const userId = session?.userId;
+  const nowMs = useNow().getTime();
   const mx = useConnectionsMatrix(null);
-  const me = mx.data?.people.find((p) => p.userId === session?.userId) ?? null;
+  const me = mx.data?.people.find((p) => p.userId === userId) ?? null;
+  const mine = useMemo(
+    () => (mx.data && userId ? mineOf(mx.data, userId, nowMs) : null),
+    [mx.data, userId, nowMs],
+  );
   return (
     <>
-      <AutoRefreshOnOpen me={me} reload={mx.reload} />
+      <AutoRefreshOnOpen me={me} reload={mx.refresh} />
       <PageTitle
         title="Connessioni"
-        subtitle="Cosa è collegato da ognuno e chi può far partire ogni agente. Da qui non passa mai nessuna password o chiave: ognuno collega i suoi servizi sul proprio computer."
+        subtitle="Cosa funziona e cosa va sistemato. Da qui non passa mai nessuna password o chiave: ognuno collega i suoi servizi sul proprio computer."
       />
       <Tabs
         label="Sezioni delle connessioni"
@@ -72,12 +75,12 @@ export default function ConnessioniPage() {
         onValueChange={setTab}
         tabs={[
           { value: 'servizi', label: 'Servizi' },
-          { value: 'persone', label: 'Persone e computer' },
-          { value: 'eseguire', label: 'Chi può eseguire cosa' },
+          { value: 'persone', label: 'Persone' },
+          { value: 'eseguire', label: 'Chi esegue' },
         ]}
       >
         <TabPanel value="servizi" className="outline-none">
-          <ServicesView />
+          <ServicesView mx={mx} mine={mine} />
         </TabPanel>
         <TabPanel value="persone" className="outline-none">
           <PeopleView />
@@ -90,43 +93,140 @@ export default function ConnessioniPage() {
   );
 }
 
-function ServicesView() {
-  const { workspaceId } = useApp();
+const LIST = 'divide-y divide-line overflow-hidden rounded-card border border-line bg-surface-3/15';
+
+/** Cosa può fare su un servizio chi guarda. */
+interface Gestures {
+  /** Collegarlo: tutti tranne chi è in sola lettura. */
+  fix: boolean;
+  /** Ricontrollarlo: lo fa il suo computer, quindi serve averne uno. */
+  test: boolean;
+  /** Il computer c'è ma è spento: la prova parte quando si riaccende. */
+  computerOff: boolean;
+  onDone: () => Promise<unknown>;
+}
+
+const NONE: ReadonlyMap<string, number> = new Map();
+
+function ServicesView({ mx, mine }: { mx: Query<ConnectionsMatrix>; mine: Mine | null }) {
+  const { workspaceId, role } = useApp();
   const q = useQuery(workspaceId, ['connectors'], (d) => d.listConnectors(workspaceId as string), [
     workspaceId,
   ]);
+  // si disegna quando si sa anche cosa aspettano i miei agenti: prima si direbbe «niente da sistemare» senza saperlo
+  const known = mine !== null || mx.error !== null;
   return (
     <Boundary
-      q={q}
+      q={{ ...q, data: known ? q.data : undefined }}
       errorTitle="Non riesco a controllare le connessioni"
-      skeleton={<SkeletonRows n={6} h="h-16" />}
+      skeleton={<SkeletonRows n={6} h="h-14" />}
     >
-      {(list) => (
-        <div className="flex flex-col gap-6">
-          <p className="max-w-[70ch] text-sm text-text-dim">
-            Lo stato di ogni servizio, controllato all&apos;avvio, ogni 15 minuti e prima di ogni run.
-          </p>
-          {/* un gruppo senza servizi non si mostra (oggi nessun servizio è dell'agenzia: decisione 410) */}
-          {GROUPS.filter((g) => list.some((c) => c.ownership === g.key)).map((g) => (
-            <section key={g.key} aria-labelledby={`g-${g.key}`}>
-              <h2 id={`g-${g.key}`} className="font-display text-xl">
-                {g.title}
+      {(raw) => {
+        const claude = mine?.claude ?? null;
+        const viewer = role === 'viewer';
+        const list = withMyClaude(raw, claude);
+        const g: Gestures = {
+          fix: !viewer,
+          test: !viewer && claude?.kind !== 'none',
+          computerOff: claude?.kind === 'off',
+          onDone: q.refresh,
+        };
+        const row = (c: ConnectorView) => <Row key={c.id} c={c} g={g} />;
+        if (viewer)
+          return (
+            <section aria-labelledby="servizi-agenzia">
+              <h2 id="servizi-agenzia" className="font-display text-xl leading-tight">
+                Tu non devi collegare niente
               </h2>
-              <p className="mb-2.5 mt-1 max-w-[70ch] text-sm text-text-dim">{g.text}</p>
-              <Panel>
-                <ul className="flex flex-col divide-y divide-line">
-                  {list
-                    .filter((c) => c.ownership === g.key)
-                    .map((c) => (
-                      <Row key={c.id} c={c} onDone={q.reload} />
-                    ))}
-                </ul>
-              </Panel>
+              <p className="mb-3 mt-1 max-w-[65ch] text-sm text-text-dim">
+                Sei in sola lettura. Apri un servizio per vedere chi nella squadra lo ha collegato.
+              </p>
+              <ul className={LIST}>{list.map(row)}</ul>
             </section>
-          ))}
-        </div>
-      )}
+          );
+        const needed = mine?.needed ?? NONE;
+        const { toFix, ok, off } = splitServices(list, needed);
+        return (
+          <div className="flex flex-col gap-7">
+            {mine ? null : (
+              <div
+                role="alert"
+                className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-card border border-line px-4 py-3 text-sm"
+              >
+                <p className="min-w-0 flex-1 basis-60">
+                  Non riesco a sapere quali servizi aspettano i tuoi agenti: qui sotto può mancare qualcosa.
+                </p>
+                <Button size="sm" className="max-md:h-11" onClick={mx.reload}>
+                  Riprova
+                </Button>
+              </div>
+            )}
+            {claude?.kind === 'off' ? (
+              <TopLine light="yellow" title="Il tuo computer è spento">
+                Gli agenti partono appena lo accendi. Qui sotto vedi com&apos;erano i servizi all&apos;ultimo
+                controllo.
+              </TopLine>
+            ) : mine && toFix.length === 0 ? (
+              <TopLine light="green" title="Niente da sistemare" />
+            ) : null}
+            {toFix.length ? (
+              <section
+                aria-labelledby="da-sistemare"
+                className="overflow-hidden rounded-card border border-signal/45 bg-signal/[0.07]"
+              >
+                <h2 id="da-sistemare" className="px-4 pt-3.5 font-display text-xl leading-tight text-signal">
+                  Da sistemare <span className="num">{toFix.length}</span>
+                </h2>
+                <ul className="divide-y divide-signal/20">
+                  {toFix.map((c) => (
+                    <FixRow key={c.id} c={c} agents={needed.get(c.id) ?? 0} g={g} />
+                  ))}
+                </ul>
+              </section>
+            ) : null}
+            {ok.length ? (
+              <section aria-labelledby="a-posto">
+                <h2 id="a-posto" className="mb-2 font-display text-lg">
+                  A posto
+                </h2>
+                <ul className={LIST}>{ok.map(row)}</ul>
+              </section>
+            ) : null}
+            {off.length ? (
+              <section aria-labelledby="non-collegati">
+                <h2 id="non-collegati" className="font-display text-lg">
+                  Non collegati
+                </h2>
+                {mine ? (
+                  <p className="text-[13px] text-text-dim">
+                    {claude?.kind === 'none'
+                      ? 'Prima serve il computer: quando è collegato, qui vedi quali ti mancano davvero.'
+                      : 'Oggi non servono a nessuno dei tuoi agenti: si collegano quando ti servono.'}
+                  </p>
+                ) : null}
+                <ul className={`mt-2 ${LIST}`}>{off.map(row)}</ul>
+              </section>
+            ) : null}
+            <p className="text-xs text-text-faint">
+              Ogni servizio si controlla all&apos;avvio, ogni 15 minuti e prima di ogni lavoro.
+            </p>
+          </div>
+        );
+      }}
     </Boundary>
+  );
+}
+
+/** La prima riga della scheda: come va, in tre parole. */
+function TopLine({ light, title, children }: { light: Light; title: string; children?: ReactNode }) {
+  return (
+    <div role="status" className="flex items-start gap-3">
+      <StatusLight light={light} size={14} className="mt-[5px]" />
+      <div className="min-w-0">
+        <p className="font-display text-xl leading-tight">{title}</p>
+        {children ? <p className="mt-1 max-w-[65ch] text-sm text-text-dim">{children}</p> : null}
+      </div>
+    </div>
   );
 }
 
@@ -155,7 +255,8 @@ function PeopleView() {
                 p={p}
                 nowMs={now.getTime()}
                 mine={p.userId === session?.userId}
-                reload={q.reload}
+                viewer={role === 'viewer'}
+                reload={q.refresh}
               />
             ))}
           </ul>
@@ -175,7 +276,10 @@ function ClaudeSummary({ people, nowMs }: { people: ConnectionsPerson[]; nowMs: 
     >
       <span className={s.toDo.length ? 'text-text' : undefined}>{s.text}</span>
       {s.toDo.length ? (
-        <Link href="/collega-claude" className="text-text underline underline-offset-4">
+        <Link
+          href="/collega-claude"
+          className="inline-flex min-h-6 items-center text-text underline underline-offset-4 max-md:min-h-11"
+        >
           Apri la pagina Collega Claude
         </Link>
       ) : null}
@@ -187,28 +291,34 @@ function PersonRow({
   p,
   nowMs,
   mine,
+  viewer,
   reload,
 }: {
   p: ConnectionsPerson;
   nowMs: number;
   mine: boolean;
+  /** Chi guarda è in sola lettura: la pagina Collega Claude non gli serve. */
+  viewer: boolean;
   reload: () => void;
 }) {
   const linked = p.connectors.filter((c) => c.light !== 'grey');
   const missing = p.connectors.filter((c) => c.light === 'grey');
   const claude = claudeLinkOf(p, nowMs);
   return (
-    <li className="grid gap-x-6 gap-y-3 py-4 lg:grid-cols-[minmax(0,15rem)_minmax(0,1fr)]">
+    <li className="grid grid-cols-[minmax(0,1fr)] gap-x-6 gap-y-3 py-4 @2xl:grid-cols-[minmax(0,17rem)_minmax(0,1fr)]">
       <div className="flex items-start gap-3">
         <PersonAvatar name={p.name} color={p.avatarColor} size={36} />
         <div className="min-w-0">
-          <p className="truncate text-sm font-semibold">{p.name}</p>
+          <p className="text-sm font-semibold [overflow-wrap:anywhere]">{p.name}</p>
           <p className="text-xs text-text-dim">{ROLE_LABEL[p.role]}</p>
-          <p className="mt-1.5 flex items-center gap-1.5 text-xs" title={claude.detail}>
+          <p className="mt-1.5 flex items-center gap-1.5 text-xs">
             <StatusLight light={claude.light} size={9} />
             <span className="text-text-dim">Claude:</span>
             <span className="font-semibold">{claude.label}</span>
           </p>
+          {claude.kind === 'claude_issue' ? (
+            <p className="mt-1 text-xs leading-relaxed text-text-dim">{claude.detail}</p>
+          ) : null}
           {p.role !== 'viewer' && p.devices.length ? (
             <div className="mt-1">
               <ClaudeAccountLine person={p} compact />
@@ -224,7 +334,7 @@ function PersonRow({
               {p.devices.map((d) => (
                 <li key={d.id} className="flex flex-wrap items-center gap-x-2 text-sm">
                   <StatusLight light={d.online ? 'green' : 'grey'} size={10} />
-                  <span>{d.name}</span>
+                  <span className="min-w-0 [overflow-wrap:anywhere]">{d.name}</span>
                   <span className="text-xs text-text-faint">{PLATFORM[d.platform]}</span>
                   <span className="text-xs text-text-dim">
                     {d.online ? 'Acceso' : `Spento da ${offFor(d.lastSeenAt, nowMs)}`}
@@ -232,6 +342,10 @@ function PersonRow({
                 </li>
               ))}
             </ul>
+          ) : p.role === 'viewer' ? (
+            <p className="text-sm text-text-dim">Non serve: in sola lettura non si fanno partire agenti.</p>
+          ) : viewer ? (
+            <p className="text-sm text-text-dim">Nessun computer collegato a HQ.</p>
           ) : (
             <p className="text-sm text-text-dim">
               Nessun computer collegato a HQ: va collegato con un comando solo (la pagina{' '}
@@ -242,17 +356,26 @@ function PersonRow({
             </p>
           )}
         </div>
-        {mine ? <RefreshConnectors me={p} reload={reload} /> : null}
-        {mine && p.devices.length ? <ChangeClaudeAccount me={p} reload={reload} showLine={false} /> : null}
+        {/* senza un computer non c'è niente da ricontrollare: la riga qui sopra dice già cosa fare */}
+        {mine && p.devices.length ? (
+          <>
+            <RefreshConnectors me={p} reload={reload} />
+            <ChangeClaudeAccount me={p} reload={reload} showLine={false} />
+          </>
+        ) : null}
         <div>
-          <p className="mb-1 text-xs font-semibold text-text-dim">Collegato</p>
+          <p className="mb-1 text-xs font-semibold text-text-dim">Servizi</p>
           {linked.length ? (
             <ul className="flex flex-wrap gap-x-4 gap-y-1.5">
               {linked.map((c) => (
-                <li key={c.id} className="flex items-center gap-1.5 text-sm">
+                <li key={c.id} className="flex min-w-0 flex-wrap items-center gap-1.5 text-sm">
                   <StatusLight light={c.light} size={9} />
                   {c.name}
-                  {c.accountLabel ? <span className="text-xs text-text-faint">{c.accountLabel}</span> : null}
+                  {c.light === 'red' ? <span className="text-xs text-bad">non funziona</span> : null}
+                  {c.light === 'yellow' ? <span className="text-xs text-warn">da controllare</span> : null}
+                  {c.accountLabel ? (
+                    <span className="min-w-0 break-all text-xs text-text-faint">{c.accountLabel}</span>
+                  ) : null}
                 </li>
               ))}
             </ul>
@@ -305,7 +428,7 @@ function WhoView() {
             title="Nessun cliente in questo workspace"
             description="Qui si vede chi può far partire ogni agente su un cliente: crea prima un cliente."
             action={
-              <Link href="/clienti" className="text-sm text-text underline underline-offset-4">
+              <Link href="/clienti" className={buttonClass('secondary', 'md', 'max-md:h-11')}>
                 Vai ai clienti
               </Link>
             }
@@ -325,7 +448,7 @@ function WhoView() {
                 )}
               </Field>
             </div>
-            <WhoMatrix clientId={current} />
+            <WhoMatrix clientId={current} slug={list.find((c) => c.client.id === current)?.client.slug} />
           </div>
         )
       }
@@ -336,8 +459,9 @@ function WhoView() {
 /** Stati che non dipendono dall'agente: si dicono una volta sola, non su ogni riga. */
 const BLOCKING: WhoState[] = ['cannot_operate', 'not_assigned'];
 
-function WhoMatrix({ clientId }: { clientId: string }) {
+function WhoMatrix({ clientId, slug }: { clientId: string; slug: string | undefined }) {
   const q = useConnectionsMatrix(clientId);
+  const { role } = useApp();
   return (
     <Boundary
       q={q}
@@ -364,7 +488,18 @@ function WhoMatrix({ clientId }: { clientId: string }) {
                       (w) => `${w.name} (${w.state === 'cannot_operate' ? 'sola lettura' : 'non assegnato'})`,
                     )
                     .join(', ')}
-                  . Le assegnazioni si cambiano da Team.
+                  .{' '}
+                  {role === 'capo' ? (
+                    <>
+                      Le assegnazioni si cambiano da{' '}
+                      <Link href="/team" className="text-text underline underline-offset-4">
+                        Team
+                      </Link>
+                      .
+                    </>
+                  ) : (
+                    'Le assegnazioni le cambia il Capo.'
+                  )}
                 </p>
               ) : null}
               {on.length ? (
@@ -374,9 +509,17 @@ function WhoMatrix({ clientId }: { clientId: string }) {
                   ))}
                 </ul>
               ) : (
-                <p className="px-4 py-6 text-sm text-text-dim">
-                  Nessun agente è acceso per {client}: si accendono dalla scheda del cliente, sezione Agenti.
-                </p>
+                <div className="flex flex-col items-start gap-2 px-4 py-6 text-sm text-text-dim">
+                  <p>
+                    Nessun agente è acceso per {client}: si accendono dalla scheda del cliente, sezione
+                    Agenti.
+                  </p>
+                  {slug ? (
+                    <Link href={`/clienti/${slug}`} className={buttonClass('secondary', 'sm', 'max-md:h-11')}>
+                      Apri la scheda
+                    </Link>
+                  ) : null}
+                </div>
               )}
             </Panel>
             {off.length ? (
@@ -407,11 +550,10 @@ function AgentWho({ a }: { a: ConnectionsAgentRow }) {
   return (
     <li className={`px-4 py-4 ${a.enabled ? '' : 'opacity-75'}`}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-        <StatusLight light={tone} size={12} />
-        <h3 className="font-display text-lg leading-tight" style={{ color: a.color }}>
-          {a.heroName}
-        </h3>
-        <span className="text-sm text-text-dim">{a.agentName}</span>
+        <AgentAvatar name={a.agentName} color={a.color} size={40} dim={!a.enabled} />
+        <h3 className="font-display text-lg leading-tight">{a.agentName}</h3>
+        <span className="text-sm text-text-dim">{a.heroName}</span>
+        <StatusLight light={tone} size={11} />
         {a.required.map((r) => (
           <Badge key={r.id}>{r.name}</Badge>
         ))}
@@ -424,7 +566,7 @@ function AgentWho({ a }: { a: ConnectionsAgentRow }) {
         </p>
       ))}
       {people.length ? (
-        <ul className="mt-3 grid gap-x-6 gap-y-2.5 md:grid-cols-2">
+        <ul className="mt-3 grid gap-x-6 gap-y-2.5 @2xl:grid-cols-2">
           {people.map((w) => (
             <WhoRow key={w.userId} w={w} />
           ))}
@@ -446,90 +588,225 @@ function WhoRow({ w }: { w: WhoCanRun }) {
           <span className="font-semibold">{w.name}</span>
           <span className="text-text-dim">: {ui.label}</span>
         </p>
-        {w.state === 'ready' ? null : <p className="text-xs leading-relaxed text-text-dim">{w.message}</p>}
+        {w.state === 'ready' ? null : (
+          <p className="text-xs leading-relaxed text-text-dim">
+            {/* la frase comune cita il comando del terminale: qui si dice dove si fa */}
+            {w.state === 'no_device' ? 'Deve ancora collegarlo dalla pagina Collega Claude.' : w.message}
+          </p>
+        )}
       </div>
     </li>
   );
 }
 
-function Row({ c, onDone }: { c: ConnectorView; onDone: () => void }) {
+function useTest(c: ConnectorView, g: Gestures) {
   const ds = useDataSource();
   const toast = useToast();
-  const now = useNow();
   const { workspaceId } = useApp();
   const [busy, setBusy] = useState(false);
-  const [open, setOpen] = useState(false);
-
   async function test() {
     if (!workspaceId) return;
+    const refocus = keepFocus();
     setBusy(true);
     try {
       const r = await ds.testConnector(workspaceId, c.id);
-      toast(`${c.name}: ${LIGHT_LABEL[r.light].toLowerCase()}.`, r.light === 'green' ? 'ok' : 'info');
-      onDone();
+      // la prova vera la fa il computer: se la spia è ancora quella di prima non c'è un esito da annunciare
+      if (r.lastCheckedAt !== c.lastCheckedAt || r.light !== c.light)
+        toast(`${c.name}: ${LIGHT_LABEL[r.light].toLowerCase()}.`, r.light === 'green' ? 'ok' : 'info');
+      else
+        toast(
+          g.computerOff
+            ? `${c.name}: lo ricontrolla il tuo computer appena lo accendi.`
+            : `${c.name}: lo sta ricontrollando il tuo computer. La spia cambia da sola.`,
+          'info',
+        );
+      await g.onDone();
     } catch (e) {
-      toast(e instanceof Error ? e.message : 'Test non riuscito.', 'error');
+      toast(e instanceof Error ? e.message : 'Non sono riuscito a ricontrollarlo: riprova.', 'error');
     } finally {
       setBusy(false);
+      refocus();
+      // da «Da sistemare» può passare ad «A posto»: il fuoco segue il servizio nella riga nuova
+      passFocus(() => document.querySelector<HTMLElement>(`[data-servizio="${CSS.escape(c.id)}"]`));
     }
   }
-  const expandable = c.people.length > 0 || c.reach.length > 0;
+  return { busy, test };
+}
+
+/** Il pulsante che porta dove il servizio si sistema; `null` se basta ricontrollarlo. */
+function FixLink({ c, primary }: { c: ConnectorView; primary?: boolean }) {
+  const place = fixPlace(c);
+  if (!place) return null;
+  const cls = buttonClass(primary ? 'primary' : 'secondary', 'sm', 'max-md:h-11');
+  return place === 'collega' ? (
+    <Link href={c.id === 'google-drive' ? '/collega-claude#google-drive' : '/collega-claude'} className={cls}>
+      Apri Collega Claude
+    </Link>
+  ) : (
+    <a href={CLAUDE_CONNECTORS_URL} target="_blank" rel="noopener noreferrer" className={cls}>
+      Collega su claude.ai
+      <ArrowSquareOut size={13} aria-hidden />
+      <span className="sr-only">(si apre in una nuova scheda)</span>
+    </a>
+  );
+}
+
+function TestButton({
+  c,
+  g,
+  variant,
+}: {
+  c: ConnectorView;
+  g: Gestures;
+  variant: 'primary' | 'secondary' | 'ghost';
+}) {
+  const { busy, test } = useTest(c, g);
+  return (
+    <Button
+      size="sm"
+      variant={variant}
+      className="max-md:h-11"
+      onClick={test}
+      busy={busy}
+      aria-label={`Ricontrolla ${c.name}`}
+    >
+      {busy ? 'Controllo…' : 'Ricontrolla'}
+    </Button>
+  );
+}
+
+function FixRow({ c, agents, g }: { c: ConnectorView; agents: number; g: Gestures }) {
+  const [open, setOpen] = useState(false);
+  const panel = useId();
+  const why = c.accountMismatch
+    ? (c.detail ?? 'È collegato un account diverso da quello atteso.')
+    : c.light === 'grey' && c.id !== 'claude'
+      ? `Non collegato: ${agents === 1 ? 'un agente lo aspetta' : `${agents} agenti lo aspettano`}.`
+      : (c.detail ?? LIGHT_LABEL[c.light]);
+  const linked = fixPlace(c) != null;
   return (
     <li className="px-4 py-3">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5">
         <StatusLight light={c.light} size={12} />
-        <div className="min-w-0 flex-1 basis-48">
-          <p className="text-sm font-semibold">
-            {c.name} <span className="font-normal text-text-faint">{c.service}</span>
-          </p>
-          <p className="text-xs text-text-dim">
-            {LIGHT_LABEL[c.light]}
-            {c.accountLabel ? ` · ${c.accountLabel}` : ''}
-            {c.latencyMs != null ? ` · ${c.latencyMs} ms` : ''}
-            {c.lastCheckedAt ? ` · testato ${relTime(c.lastCheckedAt, now)}` : ''}
-          </p>
-          {c.detail ? (
-            <p className={`mt-0.5 text-xs ${c.accountMismatch ? 'text-warn' : 'text-text-faint'}`}>
-              {c.accountMismatch ? <Warning size={12} className="mr-1 inline" aria-hidden /> : null}
-              {c.detail}
-            </p>
-          ) : null}
+        <div className="min-w-0 flex-1 basis-52">
+          <h3 className="text-[15px] font-semibold">{c.name}</h3>
+          <p className="text-[13px] text-text-dim [overflow-wrap:anywhere]">{why}</p>
         </div>
-        {c.expectedAccount ? <Badge>Atteso: {c.expectedAccount}</Badge> : null}
-        <Button size="sm" onClick={test} disabled={busy}>
-          {busy ? <WorkOrb /> : null}
-          {busy ? 'Controllo…' : 'Testa'}
-        </Button>
-        {expandable ? (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <FixLink c={c} primary />
+          {g.test ? <TestButton c={c} g={g} variant={linked ? 'ghost' : 'primary'} /> : null}
           <button
             type="button"
             aria-expanded={open}
+            aria-controls={panel}
             aria-label={`Dettagli di ${c.name}`}
+            data-servizio={c.id}
             onClick={() => setOpen((o) => !o)}
-            className="grid h-8 w-8 place-items-center rounded-ctl text-text-dim hover:bg-surface-2 hover:text-text max-md:h-11 max-md:w-11"
+            className="grid h-8 w-8 place-items-center rounded-ctl text-text-dim hover:bg-surface-3/50 hover:text-text max-md:h-11 max-md:w-11"
           >
-            <CaretDown size={14} className={`transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden />
+            <CaretDown
+              size={14}
+              aria-hidden
+              className={`transition-transform duration-200 motion-reduce:transition-none ${open ? 'rotate-180' : ''}`}
+            />
           </button>
-        ) : null}
+        </div>
       </div>
+      {open ? <Detail id={panel} c={c} said={why} /> : null}
+    </li>
+  );
+}
+
+function Row({ c, g }: { c: ConnectorView; g: Gestures }) {
+  const [open, setOpen] = useState(false);
+  const panel = useId();
+  return (
+    <li>
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={panel}
+        data-servizio={c.id}
+        onClick={() => setOpen((o) => !o)}
+        className="flex min-h-12 w-full items-center gap-3 px-4 py-2 text-left transition-colors hover:bg-surface-3/40 focus-visible:-outline-offset-2"
+      >
+        <StatusLight light={c.light} size={11} />
+        <span className="shrink-0 text-sm font-semibold">{c.name}</span>
+        <span className="min-w-0 flex-1 truncate text-right text-xs text-text-dim">{c.accountLabel}</span>
+        <CaretDown
+          size={14}
+          aria-hidden
+          className={`shrink-0 text-text-dim transition-transform duration-200 motion-reduce:transition-none ${open ? 'rotate-180' : ''}`}
+        />
+      </button>
       {open ? (
-        <div className="mt-3 grid gap-4 rounded-ctl border border-line bg-cave-deep p-3 text-sm sm:grid-cols-2">
-          <div>
-            <p className="mb-1.5 text-xs font-semibold text-text-dim">Persone</p>
-            <ul className="flex flex-col gap-1.5">
-              {c.people.map((p) => (
-                <li key={p.name} className="flex items-center gap-2 text-xs">
-                  <StatusLight light={p.light} size={9} />
-                  {p.name}
-                  <span className="text-text-faint">{p.accountLabel ?? 'non collegato'}</span>
-                </li>
-              ))}
-            </ul>
+        <div className="px-4 pb-4">
+          <Detail id={panel} c={c} />
+          <div className="mt-3 flex flex-wrap gap-2 empty:hidden">
+            {g.fix && c.light === 'grey' ? <FixLink c={c} /> : null}
+            {g.test ? <TestButton c={c} g={g} variant={c.light === 'grey' ? 'ghost' : 'secondary'} /> : null}
           </div>
+        </div>
+      ) : null}
+    </li>
+  );
+}
+
+/** `said`: la frase già scritta nella riga, che qui non si ripete. */
+function Detail({ id, c, said }: { id: string; c: ConnectorView; said?: string }) {
+  const now = useNow();
+  const people = useId();
+  const reach = useId();
+  const state = LIGHT_LABEL[c.light];
+  const detail = c.detail && c.detail !== said && c.detail !== state ? c.detail : null;
+  return (
+    <div id={id} className="mt-2 grid gap-4 text-[13px] @xl:grid-cols-2">
+      <div className="flex min-w-0 flex-col gap-1 text-text-dim">
+        <p className="text-text">
+          {c.service}, {state.toLowerCase()}
+        </p>
+        {detail ? (
+          <p className={c.accountMismatch ? 'text-warn' : undefined}>
+            {c.accountMismatch ? <Warning size={13} className="mr-1 inline" aria-hidden /> : null}
+            {detail}
+          </p>
+        ) : null}
+        {c.accountLabel ? <p className="break-words">{c.accountLabel}</p> : null}
+        {c.expectedAccount ? <p>Atteso: {c.expectedAccount}</p> : null}
+        {c.lastCheckedAt ? (
+          <p className="num">
+            Controllato {relTime(c.lastCheckedAt, now)}
+            {c.latencyMs != null ? `, ha risposto in ${c.latencyMs} ms` : ''}
+          </p>
+        ) : null}
+        <p>{OWNER[c.ownership]}</p>
+      </div>
+      {c.people.length || c.reach.length ? (
+        <div className="flex min-w-0 flex-col gap-3">
+          {c.people.length ? (
+            <div>
+              <p id={people} className="mb-1 text-xs font-semibold text-text-dim">
+                Persone
+              </p>
+              <ul aria-labelledby={people} className="flex flex-col gap-1">
+                {c.people.map((p) => (
+                  <li key={p.name} className="flex flex-wrap items-center gap-x-2">
+                    <StatusLight light={p.light} size={9} />
+                    <span className="min-w-0 [overflow-wrap:anywhere]">{p.name}</span>
+                    <span className="min-w-0 text-xs text-text-faint [overflow-wrap:anywhere]">
+                      {p.accountLabel ?? 'non collegato'}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
           {c.reach.length ? (
             <div>
-              <p className="mb-1.5 text-xs font-semibold text-text-dim">Accesso</p>
-              <ul className="flex flex-col gap-1 text-xs text-text-dim">
+              <p id={reach} className="mb-1 text-xs font-semibold text-text-dim">
+                Accesso
+              </p>
+              <ul aria-labelledby={reach} className="flex flex-col gap-0.5 text-text-dim">
                 {c.reach.map((r) => (
                   <li key={r}>{r}</li>
                 ))}
@@ -538,6 +815,6 @@ function Row({ c, onDone }: { c: ConnectorView; onDone: () => void }) {
           ) : null}
         </div>
       ) : null}
-    </li>
+    </div>
   );
 }

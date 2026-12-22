@@ -74,6 +74,8 @@ export interface DriveAgencyRow {
   detail: string;
   /** Il comando da lanciare (solo quando c'è da collegare). */
   command: string | null;
+  /** Manca la configurazione e il Capo sono io: tocca a me. */
+  yours: boolean;
 }
 
 /**
@@ -87,15 +89,27 @@ export function driveAgencyRow(input: {
   slug: string;
   configured: boolean | null;
   light: Light | null;
+  /** Il Capo di questa agenzia sono io. */
+  capo?: boolean;
 }): DriveAgencyRow {
-  const base = { workspaceId: input.workspaceId, name: input.name, slug: input.slug };
+  const base = { workspaceId: input.workspaceId, name: input.name, slug: input.slug, yours: false };
+  if (input.configured === false && input.capo)
+    return {
+      ...base,
+      yours: true,
+      kind: 'not_configured',
+      light: 'grey',
+      label: 'Da configurare',
+      detail: 'Lo configuri tu, una volta per tutta l\u2019agenzia, dalla pagina Team, scheda Agenzia.',
+      command: null,
+    };
   if (input.configured === false)
     return {
       ...base,
       kind: 'not_configured',
       light: 'grey',
       label: 'Il Capo non l\u2019ha configurato',
-      detail: 'Il Capo deve configurare Google Drive dell\u2019agenzia in Impostazioni (Team e workspace).',
+      detail: 'Il Capo deve configurare Google Drive dell\u2019agenzia nella pagina Team, scheda Agenzia.',
       command: null,
     };
   if (input.configured === true && input.light === 'green')

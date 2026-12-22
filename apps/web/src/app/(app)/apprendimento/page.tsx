@@ -1,38 +1,56 @@
 'use client';
 
 import type { Lesson } from '@hq/core/browser';
-import { Badge, Button, EmptyState, PageTitle, Panel, PanelHeader } from '@hq/ui';
-import { useState } from 'react';
+import { Badge, EmptyState, PageTitle } from '@hq/ui';
+import { CaretRight } from '@phosphor-icons/react';
+import { useRef, useState } from 'react';
 import { Boundary, SkeletonRows } from '@/components/common';
 import { useToast } from '@/components/toast';
 import { useDataSource, useQuery } from '@/data/provider';
+import type { LearningSnapshot } from '@/data/types';
 import { useApp } from '@/lib/app-context';
-import { num, SCOPE_LABEL } from '@/lib/fmt';
-
-const STATUS: Record<Lesson['status'], { label: string; color: string }> = {
-  proposed: { label: 'Proposta', color: 'var(--color-signal)' },
-  active: { label: 'Attiva', color: 'var(--color-ok)' },
-  retired: { label: 'Ritirata', color: 'var(--color-text-dim)' },
-};
+import { num } from '@/lib/fmt';
+import { namesOf } from '../memoria/logic';
+import { Proposals } from './proposals';
+import { Rule } from './rule';
 
 export default function ApprendimentoPage() {
   const ds = useDataSource();
   const toast = useToast();
   const { workspaceId, role } = useApp();
-  const [busy, setBusy] = useState<string | null>(null);
+  const [busy, setBusy] = useState<{ id: string; status: Lesson['status'] } | null>(null);
+  const top = useRef<HTMLDivElement>(null);
+  const inUse = useRef<HTMLElement>(null);
   const q = useQuery(workspaceId, ['memory', 'drafts'], (d) => d.getLearning(workspaceId as string), [
     workspaceId,
   ]);
+  // solo per dare un nome a clienti e settori: è la stessa lettura della barra in alto
+  const clients = useQuery(workspaceId, ['clients'], (d) => d.listClients(workspaceId as string), [
+    workspaceId,
+  ]);
+  const names = namesOf(clients.data ?? []);
   const can = role === 'capo' || role === 'manager';
 
-  async function decide(id: string, status: Lesson['status']) {
+  async function decide(x: Lesson, status: Lesson['status']) {
     if (!workspaceId) return;
-    setBusy(id);
+    setBusy({ id: x.id, status });
     try {
-      await ds.decideLesson(workspaceId, id, status);
-      toast(status === 'active' ? 'Lezione attivata: gli agenti la leggeranno.' : 'Lezione ritirata.', 'ok');
+      await ds.decideLesson(workspaceId, x.id, status);
+      toast(
+        status === 'active'
+          ? 'Regola attivata: gli agenti la leggeranno.'
+          : x.status === 'proposed'
+            ? 'Regola scartata: la ritrovi fra le ritirate.'
+            : 'Regola ritirata: gli agenti non la leggeranno più.',
+        'ok',
+      );
+      // si rilegge subito: la prossima proposta prende il posto di questa senza aspettare l'aggiornamento dal vivo
+      await q.refresh();
+      // il pulsante premuto non c'è più: il fuoco resta vicino, sulle regole in uso o sulla proposta che segue
+      const others = q.data?.lessons.some((l) => l.status === 'active' && l.id !== x.id);
+      (x.status === 'active' && others ? inUse : top).current?.focus({ preventScroll: true });
     } catch (e) {
-      toast(e instanceof Error ? e.message : 'Decisione non riuscita.', 'error');
+      toast(e instanceof Error ? e.message : 'Decisione non riuscita: riprova.', 'error');
     } finally {
       setBusy(null);
     }
@@ -41,124 +59,138 @@ export default function ApprendimentoPage() {
   return (
     <>
       <PageTitle
-        title="Laboratorio apprendimento"
-        subtitle="Alfred legge approvazioni, modifiche, rifiuti e voti e propone lezioni. Nessuna entra in uso senza la tua decisione."
+        title="Apprendimento"
+        subtitle={
+          can
+            ? 'Le regole che gli agenti ricavano dalle tue correzioni. Nessuna entra in uso senza il tuo ok.'
+            : 'Le regole che gli agenti ricavano dalle correzioni. Nessuna entra in uso da sola.'
+        }
       />
       <Boundary
         q={q}
-        errorTitle="Non riesco a caricare il laboratorio"
-        skeleton={<SkeletonRows n={4} h="h-24" />}
+        errorTitle="Non riesco a caricare l’apprendimento"
+        skeleton={<SkeletonRows n={3} h="h-32" />}
       >
-        {(l) => (
-          <div className="flex flex-col gap-4">
-            <section aria-label="Segnali di qualità" className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
-              {[
-                { label: 'Segnali raccolti', value: l.feedback.total },
-                { label: 'Approvate al primo colpo', value: l.feedback.approvedFirstTry },
-                { label: 'Modificate', value: l.feedback.edited },
-                { label: 'Rifiutate', value: l.feedback.rejected },
-              ].map((t) => (
-                <div key={t.label} className="panel-flat px-3.5 py-3">
-                  <p className="text-xs text-text-dim">{t.label}</p>
-                  <p className="num text-2xl font-semibold">{t.value}</p>
-                </div>
-              ))}
-            </section>
-            {l.feedback.averageVote != null ? (
-              <p className="text-sm text-text-dim">
-                Voto medio dato alle consegne:{' '}
-                <span className="num font-semibold text-text">{num(l.feedback.averageVote, 1)}</span> su 5.
-              </p>
-            ) : null}
-
-            <Panel>
-              <PanelHeader title="Lezioni" aside={<span className="num">{l.lessons.length}</span>} />
-              {l.lessons.length === 0 ? (
-                <div className="p-4">
-                  <EmptyState
-                    title="Nessuna lezione ancora"
-                    description="Quando rifiuti o modifichi una bozza, Alfred cerca il motivo e propone qui una regola da ricordare."
+        {(l) => {
+          const proposed = l.lessons.filter((x) => x.status === 'proposed');
+          const active = l.lessons.filter((x) => x.status === 'active');
+          const retired = l.lessons.filter((x) => x.status === 'retired');
+          return (
+            <div className="flex flex-col gap-8">
+              <div ref={top} tabIndex={-1} className="outline-none">
+                {proposed.length > 0 ? (
+                  <Proposals
+                    lessons={proposed}
+                    names={names}
+                    can={can}
+                    busy={busy}
+                    onDecide={(x, status) => void decide(x, status)}
                   />
-                </div>
-              ) : (
-                <ul className="flex flex-col divide-y divide-line px-4">
-                  {l.lessons.map((x) => (
-                    <li key={x.id} className="flex flex-col gap-2 py-3.5">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Badge color={STATUS[x.status].color}>{STATUS[x.status].label}</Badge>
-                        <Badge>{SCOPE_LABEL[x.scope]}</Badge>
-                      </div>
-                      <p className="max-w-[70ch] text-sm font-medium leading-relaxed">{x.text}</p>
-                      {x.evidence.length ? (
-                        <ul className="text-xs text-text-dim">
-                          {x.evidence.map((e) => (
-                            <li key={e.summary}>Prova: {e.summary}</li>
-                          ))}
-                        </ul>
-                      ) : null}
-                      {x.status === 'proposed' ? (
-                        <div className="flex flex-wrap items-center gap-2">
-                          <Button
-                            size="sm"
-                            variant="primary"
-                            disabled={!can || busy === x.id}
-                            onClick={() => void decide(x.id, 'active')}
-                          >
-                            Attiva
-                          </Button>
-                          <Button
-                            size="sm"
-                            disabled={!can || busy === x.id}
-                            onClick={() => void decide(x.id, 'retired')}
-                          >
-                            Scarta
-                          </Button>
-                          {!can ? (
-                            <span className="text-xs text-text-faint">Decidono Capo e Manager.</span>
-                          ) : null}
-                        </div>
-                      ) : x.status === 'active' ? (
-                        <div>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            disabled={!can}
-                            onClick={() => void decide(x.id, 'retired')}
-                          >
-                            Ritira
-                          </Button>
-                        </div>
-                      ) : null}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </Panel>
+                ) : l.lessons.length === 0 ? (
+                  <EmptyState
+                    title="Ancora nessuna regola"
+                    description="Quando rifiuti o modifichi una bozza, Alfred cerca il motivo e ti propone qui una regola."
+                  />
+                ) : (
+                  <p className="rounded-card border border-line bg-surface-3/20 p-4 text-sm text-text-dim">
+                    Nessuna proposta da decidere.
+                  </p>
+                )}
+              </div>
 
-            <Panel>
-              <PanelHeader title="Esperimenti sui prompt" />
-              {l.experiments.length === 0 ? (
-                <p className="p-4 text-sm text-text-dim">Nessun esperimento in corso.</p>
-              ) : (
-                <ul className="flex flex-col divide-y divide-line px-4">
-                  {l.experiments.map((e) => (
-                    <li key={e.id} className="py-3.5">
-                      <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
-                        {e.agentName}{' '}
-                        <Badge color={e.status === 'in corso' ? 'var(--color-info)' : 'var(--color-signal)'}>
-                          {e.status}
-                        </Badge>
-                      </p>
-                      <p className="mt-1 text-sm">{e.label}</p>
-                      <p className="mt-0.5 max-w-[70ch] text-xs text-text-dim">{e.detail}</p>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </Panel>
-          </div>
-        )}
+              {active.length > 0 ? (
+                <section ref={inUse} tabIndex={-1} aria-labelledby="in-uso" className="outline-none">
+                  <h2 id="in-uso" className="font-display text-xl">
+                    Regole in uso
+                  </h2>
+                  <ul className="panel-flat mt-2 divide-y divide-line px-2">
+                    {active.map((x) => (
+                      <li key={x.id}>
+                        <Rule
+                          x={x}
+                          names={names}
+                          busy={busy?.id === x.id}
+                          onRetire={can ? () => void decide(x, 'retired') : undefined}
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ) : null}
+
+              {l.feedback.total > 0 ? <Corrections f={l.feedback} /> : null}
+
+              {l.experiments.length > 0 ? (
+                <section aria-labelledby="prove">
+                  <h2 id="prove" className="font-display text-xl">
+                    Prove sul modo di lavorare
+                  </h2>
+                  <ul className="mt-2 flex flex-col divide-y divide-line">
+                    {l.experiments.map((e) => (
+                      <li key={e.id} className="py-3.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-sm font-semibold">{e.agentName}</span>
+                          <Badge>{e.status}</Badge>
+                        </div>
+                        <p className="mt-1 text-sm">{e.label}</p>
+                        <p className="mt-0.5 max-w-[68ch] text-xs text-text-dim">{e.detail}</p>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ) : null}
+
+              {retired.length > 0 ? (
+                <details className="group border-t border-line pt-2">
+                  <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+                    <CaretRight
+                      size={14}
+                      weight="bold"
+                      aria-hidden
+                      className="transition-transform duration-200 ease-out-quart group-open:rotate-90 motion-reduce:transition-none"
+                    />
+                    Regole ritirate
+                    <span className="num font-normal text-text-dim">{retired.length}</span>
+                  </summary>
+                  <ul className="mt-1 divide-y divide-line text-text-dim">
+                    {retired.map((x) => (
+                      <li key={x.id}>
+                        <Rule x={x} names={names} />
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              ) : null}
+            </div>
+          );
+        }}
       </Boundary>
     </>
+  );
+}
+
+/** Da cosa imparano: come sono andate le bozze. Il totale conta anche voti e risultati, perciò non è la somma. */
+function Corrections({ f }: { f: LearningSnapshot['feedback'] }) {
+  const items = [
+    { label: 'bozze approvate subito', value: num(f.approvedFirstTry) },
+    { label: 'modificate', value: num(f.edited) },
+    { label: 'rifiutate', value: num(f.rejected) },
+    ...(f.averageVote != null ? [{ label: 'voto medio su 5', value: num(f.averageVote, 1) }] : []),
+  ];
+  return (
+    <section aria-labelledby="correzioni" className="border-t border-line pt-5">
+      <h2 id="correzioni" className="text-sm font-medium text-text-dim">
+        Da cosa imparano: <span className="num">{num(f.total)}</span>{' '}
+        {f.total === 1 ? 'segnale raccolto' : 'segnali raccolti'}
+      </h2>
+      <dl className="mt-3 grid grid-cols-2 gap-x-6 gap-y-4 @md:flex @md:flex-wrap @md:gap-x-10">
+        {items.map((t) => (
+          <div key={t.label} className="flex flex-col-reverse">
+            <dt className="text-xs text-text-dim">{t.label}</dt>
+            <dd className="num font-display text-2xl">{t.value}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
   );
 }

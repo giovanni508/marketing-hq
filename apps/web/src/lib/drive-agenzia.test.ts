@@ -38,6 +38,15 @@ describe('Google Drive per agenzia: logica della pagina e delle Impostazioni', (
     expect(row(true, 'green')).toMatchObject({ kind: 'linked', light: 'green', command: null });
   });
 
+  it('non configurato e il Capo sono io: lo dice a me, e dice dove', () => {
+    const mine = (configured: boolean) =>
+      driveAgencyRow({ workspaceId: 'w1', name: 'A', slug: 'a', configured, light: null, capo: true });
+    expect(mine(false)).toMatchObject({ kind: 'not_configured', yours: true, command: null });
+    expect(mine(false).detail).toMatch(/Lo configuri tu.*Team, scheda Agenzia/);
+    expect(mine(true).yours).toBe(false);
+    expect(row(false, null).yours).toBe(false);
+  });
+
   it('se l’agenzia non risponde (configured null) non dice mai "collegato"', () => {
     expect(row(null, 'green').kind).toBe('to_link');
   });

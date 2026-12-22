@@ -8,6 +8,7 @@ import {
   installerLink,
   myAgents,
   needsClaudeNotice,
+  toConnect,
 } from './collega-claude';
 import { buildConnectionsMatrix, type MatrixInput } from './connections-matrix';
 
@@ -145,6 +146,10 @@ describe('riepilogo per il Capo', () => {
     const all = matrix({ members: input().members.filter((x) => x.userId === 'capo') });
     expect(claudeTeamSummary(all.people, NOW).text).toBe('Tutti hanno collegato Claude (1 su 1).');
   });
+  it('uno solo: al singolare', () => {
+    const one = matrix({ devices: input().devices.slice(0, 1) });
+    expect(claudeTeamSummary(one.people, NOW).text).toBe('1 su 3 ha collegato Claude. Manca a: Marco, Sara.');
+  });
 });
 
 describe('avviso nella Caverna', () => {
@@ -180,6 +185,33 @@ describe('cosa posso eseguire e cosa mi manca', () => {
       'Manca Meta Ads sul computer «Portatile Marco»: collegalo nel tuo account Claude.',
     );
     expect(marco.missingConnectors).toContain('Meta Ads');
+  });
+  it('dice dove si collega ciò che manca: Claude sul PC, Drive dal suo riquadro, il resto su claude.ai', () => {
+    const missing = (...ids: string[]) => {
+      const m = matrix();
+      for (const a of m.agents)
+        a.people = [
+          {
+            userId: 'capo',
+            name: 'Giulia',
+            state: 'missing_connectors',
+            deviceName: 'PC Ufficio',
+            message: '',
+            missing: ids.map((id) => ({ id, name: id.toUpperCase() })),
+          },
+        ];
+      return myAgents(m, 'capo');
+    };
+    expect(missing('claude').waiting[0]?.message).toContain('riaprilo ed entra con il tuo account');
+    expect(missing('google-drive').waiting[0]?.message).toContain('riquadro Google Drive');
+    expect(missing('gmail', 'ghl').waiting[0]?.message).toBe(
+      'Mancano GMAIL e GHL sul computer «PC Ufficio»: collegali da questa pagina.',
+    );
+    expect(toConnect(missing('claude', 'google-drive', 'gmail'))).toEqual({
+      onClaude: ['GMAIL'],
+      drive: true,
+    });
+    expect(toConnect(missing('ghl'))).toEqual({ onClaude: ['GHL'], drive: false });
   });
   it('senza computer: nessuno pronto, e dice che serve il computer', () => {
     const r = myAgents(matrix(), 'oper');

@@ -3,9 +3,11 @@
 import type { DriveClientStatus } from '@hq/core/browser';
 import { Badge, Button, Field, Input, Panel, PanelHeader, StatusLight } from '@hq/ui';
 import { ArrowSquareOut, CaretDown } from '@phosphor-icons/react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Boundary, SkeletonRows } from '@/components/common';
+import { ConfirmButton } from '@/components/telegram/confirm-button';
 import { useToast } from '@/components/toast';
+import { useArrival } from '@/components/use-arrival';
 import { WorkOrb } from '@/components/work-orb';
 import { useDataSource, useQuery } from '@/data/provider';
 import { useApp } from '@/lib/app-context';
@@ -30,7 +32,7 @@ export function DriveClientPanel() {
     try {
       await action();
       toast(done, 'ok');
-      q.reload();
+      await q.refresh();
       return true;
     } catch (err) {
       toast(err instanceof Error ? err.message : 'Operazione non riuscita.', 'error');
@@ -78,14 +80,19 @@ export function DriveClientPanelView({
   onClear?: () => Promise<boolean>;
 }) {
   const isCapo = canManage;
+  // da Collega Claude si arriva qui con #google-drive
+  const box = useArrival('google-drive', true);
   const [clientId, setClientId] = useState('');
   const [secret, setSecret] = useState('');
   const [errors, setErrors] = useState<{ clientId?: string; clientSecret?: string }>({});
-  const [confirmClear, setConfirmClear] = useState(false);
+  const idRef = useRef<HTMLInputElement>(null);
+  const secretRef = useRef<HTMLInputElement>(null);
 
   async function save() {
     const e = validateDriveClientForm(clientId, secret);
     setErrors(e);
+    if (e.clientId) idRef.current?.focus();
+    else if (e.clientSecret) secretRef.current?.focus();
     if (e.clientId || e.clientSecret || !onSave) return;
     const ok = await onSave({ clientId: clientId.trim(), clientSecret: secret.trim() });
     if (ok) {
@@ -96,7 +103,7 @@ export function DriveClientPanelView({
   }
 
   return (
-    <Panel>
+    <Panel ref={box} id="google-drive" tabIndex={-1} className="scroll-mt-4 outline-none">
       <PanelHeader
         title="Google Drive dell'agenzia"
         aside={
@@ -177,6 +184,7 @@ export function DriveClientPanelView({
               <Field label="ID client" error={errors.clientId} hint="Finisce con .apps.googleusercontent.com">
                 {({ id, describedBy, invalid }) => (
                   <Input
+                    ref={idRef}
                     id={id}
                     name="drive-client-id"
                     value={clientId}
@@ -196,6 +204,7 @@ export function DriveClientPanelView({
               >
                 {({ id, describedBy, invalid }) => (
                   <Input
+                    ref={secretRef}
                     id={id}
                     name="drive-client-secret"
                     type="password"
@@ -215,28 +224,15 @@ export function DriveClientPanelView({
                   {busy ? 'Salvo…' : status.configured ? 'Sostituisci il client' : 'Salva il client'}
                 </Button>
                 {status.configured ? (
-                  confirmClear ? (
-                    <span className="flex flex-wrap items-center gap-2 text-sm">
-                      Tolgo la configurazione? Nessuno potrà più collegare Drive.
-                      <Button
-                        type="button"
-                        variant="danger"
-                        disabled={busy || !onClear}
-                        onClick={async () => {
-                          if (await onClear?.()) setConfirmClear(false);
-                        }}
-                      >
-                        Sì, rimuovi
-                      </Button>
-                      <Button type="button" onClick={() => setConfirmClear(false)}>
-                        Annulla
-                      </Button>
-                    </span>
-                  ) : (
-                    <Button type="button" disabled={busy} onClick={() => setConfirmClear(true)}>
-                      Rimuovi
-                    </Button>
-                  )
+                  <ConfirmButton
+                    variant="secondary"
+                    className="h-10 text-sm max-md:h-11"
+                    label="Rimuovi"
+                    question="Tolgo la configurazione? Nessuno potrà più collegare Drive."
+                    confirmLabel="Sì, rimuovi"
+                    disabled={busy || !onClear}
+                    onConfirm={async () => void (await onClear?.())}
+                  />
                 ) : null}
               </div>
             </form>
