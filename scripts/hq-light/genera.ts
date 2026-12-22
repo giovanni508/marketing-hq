@@ -966,7 +966,15 @@ export function datiBrowser(agenti: readonly AgenteLight[]): DatiBrowser {
   };
 }
 
-export function datiGuardia(agenti: readonly AgenteLight[], registro: readonly RegistryEntry[]): DatiGuardia {
+/** Le cartelle dei dati: gli agenti scrivono solo qui dentro (e nella chat della squadra). */
+export const CARTELLE_DATI = ['bozze', 'clienti', 'memoria', 'registro'] as const;
+
+/** `generati`: i percorsi scritti da questo generatore (nelle cartelle dei dati nessuno li cambia). */
+export function datiGuardia(
+  agenti: readonly AgenteLight[],
+  registro: readonly RegistryEntry[],
+  generati: Iterable<string>,
+): DatiGuardia {
   const agentiDati: DatiGuardia['agenti'] = {};
   for (const a of agenti)
     agentiDati[a.tipo] = {
@@ -984,6 +992,11 @@ export function datiGuardia(agenti: readonly AgenteLight[], registro: readonly R
     letturaGhl: [...GHL_READ_OPERATIONS],
     salvataggioDrive: SALVATAGGIO_DRIVE,
     aggiornamento: COMANDO_AGGIORNAMENTO,
+    scrittura: {
+      cartelle: [...CARTELLE_DATI],
+      file: ['chat-squadra.md'],
+      fissi: [...generati].filter((p) => CARTELLE_DATI.some((c) => p.startsWith(`${c}/`))).sort(),
+    },
   };
 }
 
@@ -1031,8 +1044,8 @@ export function renderMcp(agenti: readonly AgenteLight[]): string {
 /** Strumenti del terminale: negati ai compagni; alla madre la guardia ammette solo `COMANDO_AGGIORNAMENTO`. */
 const TERMINALE = ['Bash', 'PowerShell'];
 
-/** Strumenti su cui gira la guardia: MCP, terminale, scrittura dei file (per i file delle bozze). */
-export const MATCHER_GUARDIA = 'mcp__.*|Bash|PowerShell|Write|Edit|MultiEdit';
+/** Strumenti su cui gira la guardia: MCP, terminale, scrittura dei file. */
+export const MATCHER_GUARDIA = 'mcp__.*|Bash|PowerShell|Write|Edit|MultiEdit|NotebookEdit';
 
 /** Comandi distruttivi negati anche se la guardia non ci fosse: la guardia nega già tutto il terminale tranne il pull. */
 export const TERMINALE_NEGATO = [
@@ -1080,6 +1093,10 @@ export function renderSettings(): string {
         'Edit(./.gitignore)',
         'Edit(./.mcp.json)',
         'Edit(./CLAUDE.md)',
+        'Edit(./AVVIO.md)',
+        'Edit(./avvia-squadra.mjs)',
+        // lo scrive HQ Lab quando apre la finestra di «Passa a Claude Code»
+        'Edit(./avvia.cmd)',
         'Edit(./squadra/**)',
         ...TERMINALE_NEGATO,
       ],
@@ -1299,7 +1316,6 @@ export function generaHqLight(repoRoot: string): Map<string, string> {
     );
   out.set('avvia-squadra.mjs', renderAvviaSquadra(squadraDaAvviare(agenti), AVVISO_GENERATO));
   out.set('.mcp.json', renderMcp(agenti));
-  out.set('.claude/hooks/guardia.mjs', renderGuardia(datiGuardia(agenti, registro), AVVISO_GENERATO));
   out.set('.claude/hooks/ricerche.mjs', renderRicerche(AVVISO_GENERATO));
   out.set('squadra/chi-fa-cosa.md', renderChiFaCosa(agenti));
   out.set('squadra/connettori.md', renderConnettori(agenti, registro));
@@ -1325,5 +1341,10 @@ export function generaHqLight(repoRoot: string): Map<string, string> {
   out.set('memoria/agenti/.gitkeep', '');
   out.set('chat-squadra.modello.md', CHAT_SQUADRA_INIZIALE);
   out.set('.gitignore', GITIGNORE_LIGHT);
+  // per ultima: conosce i file scritti sopra
+  out.set(
+    '.claude/hooks/guardia.mjs',
+    renderGuardia(datiGuardia(agenti, registro, out.keys()), AVVISO_GENERATO),
+  );
   return out;
 }

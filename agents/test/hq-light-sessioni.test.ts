@@ -645,7 +645,7 @@ describe('hq-light: sessioni separate', () => {
           tool_name: 'Write',
           tool_input: {
             file_path: join(LIGHT, 'bozze', 'x.md'),
-            content: 'stato: approvata\napprovata_da: Capo\n',
+            content: '---\nstato: approvata\napprovata_da: Capo\n---\n',
           },
           cwd: LIGHT,
           ...(tipo ? { agent_type: tipo } : {}),

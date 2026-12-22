@@ -38,7 +38,7 @@ Se invece vuoi che lavorino senza chiedere conferma:
 4. **Leggi l'avviso.** Accettalo solo se sei d'accordo: è una scelta tua e vale per tutto il Claude Code del tuo utente Windows, non solo per HQ Lab.
 5. Scrivi `/exit`, poi in HQ Lab premi di nuovo **Passa a Claude Code**.
 
-In ogni caso pubblicazioni, invii e spese passano da una bozza che approvi tu.
+In ogni caso pubblicazioni, invii e spese passano da una bozza approvata.
 
 ---
 
@@ -58,6 +58,10 @@ Il campo in basso del pannello non parla con l'agente scelto: apre una sessione 
 - ha i suoi clienti, le sue bozze, il suo registro e la sua memoria;
 - non vede i clienti salvati in HQ Lab, e le sue bozze **non** compaiono in Approvazioni;
 - le bozze le approvi nella sessione di **Zeno**, poi dici all'agente di eseguirle.
+
+**Chi approva le bozze** è lo stesso di HQ Lab: il **Capo** tutte, un **Manager** quelle che non sono spese o pubblicazioni, un **Operatore** nessuna. Chi non può approvare le prepara e le fa vedere al Capo. Dopo l'ok il testo della bozza non cambia più: se serve una modifica, torna da approvare.
+
+**Dove scrivono gli agenti:** solo nei dati della cartella (clienti, bozze, memoria, registro e chat della squadra). Zeno, se glielo chiedi, salva un documento anche altrove, per esempio sul Desktop.
 
 **Chiudere la finestra** non ferma gli agenti: restano aperti.
 

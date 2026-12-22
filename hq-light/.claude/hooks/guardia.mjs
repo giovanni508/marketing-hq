@@ -1,5 +1,5 @@
 // File generato da `pnpm hq-light` dalle fonti della versione web: non modificarlo a mano (vedi LEGGIMI.md).
-// Guardia di HQ Light: hook PreToolUse su strumenti MCP, terminale e file delle bozze (decisioni 425, 458, 461, 462).
+// Guardia di HQ Light: hook PreToolUse su strumenti MCP, terminale e file (decisioni 425, 458, 461, 462, 545).
 
 export const DATI = {
   "connettori": [
@@ -599,11 +599,37 @@ export const DATI = {
       "search_files"
     ]
   },
-  "aggiornamento": "git pull --ff-only"
+  "aggiornamento": "git pull --ff-only",
+  "scrittura": {
+    "cartelle": [
+      "bozze",
+      "clienti",
+      "memoria",
+      "registro"
+    ],
+    "file": [
+      "chat-squadra.md"
+    ],
+    "fissi": [
+      "bozze/LEGGIMI.md",
+      "bozze/_modello.md",
+      "clienti/LEGGIMI.md",
+      "clienti/_esempio/consegne/.gitkeep",
+      "clienti/_esempio/memoria.md",
+      "clienti/_esempio/scheda.md",
+      "clienti/_esempio/stile/LEGGIMI.md",
+      "clienti/_esempio/stile/_modello-guida.md",
+      "memoria/LEGGIMI.md",
+      "memoria/agenti/.gitkeep",
+      "memoria/settori/.gitkeep",
+      "registro/LEGGIMI.md"
+    ]
+  }
 };
 
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join, relative, resolve } from 'node:path';
+import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { basename, dirname, isAbsolute, join, parse, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // il controllo delle fonti è un di più: se ricerche.mjs manca o è rotto, la guardia resta in piedi senza
@@ -699,6 +725,16 @@ export const AMBIENTE = {
   separata() {
     return process.env.HQ_LIGHT_SESSIONE === 'separata';
   },
+  /** Il ruolo di chi ha aperto la squadra da HQ Lab ('' se non si legge), o null se la light non è aperta da lì. */
+  ruolo(evento) {
+    const file = join(cartella(evento), '.claude', 'hq-lab.json');
+    if (!existsSync(file)) return null;
+    try {
+      return String(JSON.parse(readFileSync(file, 'utf8')).role ?? '');
+    } catch {
+      return '';
+    }
+  },
   /** Le ricerche sul web di oggi (registro/ricerche-AAAA-MM-GG.md), '' se non ce ne sono. */
   ricerche(evento) {
     return ricerche?.registroDiOggi(cartella(evento));
@@ -745,39 +781,206 @@ export function bozzaApprovata(agente, validi, strumento, input, evento, ambient
   return null;
 }
 
-const RIGHE_DELLA_REGIA = [
-  [/^\s*stato:\s*approvata\b/im, "solo la Regia scrive «stato: approvata», dopo l'ok del Capo"],
-  [/^\s*approvata_(da|il):[ \t]*\S/im, 'solo la Regia scrive chi ha approvato e quando'],
-];
+const WINDOWS = process.platform === 'win32';
+/** Windows e macOS non distinguono maiuscole e minuscole nei nomi dei file. */
+const nomeFile = (s) => (WINDOWS || process.platform === 'darwin' ? s.toLowerCase() : s);
+
+/**
+ * Il file che il disco apre davvero per questo percorso: collegamenti risolti e, su Windows, nomi senza punti e spazi in
+ * fondo. null se è scritto in un modo che può nascondere un altro file (prefissi di sistema, «file:flusso»).
+ */
+export function percorsoVero(base, grezzo) {
+  let p = String(grezzo ?? '').trim();
+  if (!p || p.includes('\0')) return null;
+  if (p === '~' || /^~[\\/]/.test(p)) p = homedir() + p.slice(1);
+  if (WINDOWS) {
+    if (/^[\\/]{2}[?.]/.test(p)) return null;
+    // /c/Users: come lo scrive Git Bash
+    p = p.replace(/^[\\/]([a-z])(?=[\\/]|$)/i, '$1:\\');
+  }
+  p = resolve(base, p);
+  if (WINDOWS) {
+    const { root } = parse(p);
+    const pezzi = p.slice(root.length).split('\\');
+    if (pezzi.some((x) => x.includes(':'))) return null;
+    p = root + pezzi.map((x) => x.replace(/[. ]+$/, '')).filter(Boolean).join('\\');
+  }
+  // i collegamenti si risolvono nella parte che esiste già
+  const resto = [];
+  for (let su = p; ; su = dirname(su)) {
+    try {
+      return join(realpathSync.native(su), ...resto);
+    } catch {
+      if (dirname(su) === su) return p;
+      resto.unshift(basename(su));
+    }
+  }
+}
+
+/** Il file di una chiamata che scrive. "dentro": la posizione nella cartella della light, con /, o null se è fuori. */
+function bersaglio(evento, ambiente) {
+  const input = oggetto(evento.tool_input) ?? {};
+  const grezzo = String(input.file_path ?? input.notebook_path ?? '');
+  const base = percorsoVero(process.cwd(), ambiente.cartella(evento));
+  const percorso = base && percorsoVero(base, grezzo);
+  if (!percorso) return null;
+  const rel = relative(nomeFile(base), nomeFile(percorso));
+  const fuori = rel === '' || rel === '..' || rel.startsWith('..' + sep) || isAbsolute(rel);
+  return { grezzo, base, percorso, dentro: fuori ? null : rel.split(sep).join('/') };
+}
+
+const DOCUMENTO = /\.(md|txt|csv|tsv|html?|css|svg|srt|vtt|ics|eml|rtf)$/i;
+/** Le istruzioni di altri progetti di Claude Code e simili: non sono documenti. */
+const ISTRUZIONI = /^(claude(\.local)?|agents|gemini)\.md$/i;
+const DI_SISTEMA = WINDOWS
+  ? /^(windows|program files( \(x86\))?|programdata|recovery|\$.*)$/
+  : /^(etc|usr|bin|sbin|var|opt|dev|proc|sys|boot|system|library|private)$/;
+const DEI_PROGRAMMI = WINDOWS ? /^(\..*|appdata)$/ : /^(\..*|library)$/;
+
+/** Fuori dalla cartella della light la Regia salva solo documenti: il motivo del rifiuto, o null. */
+function fuoriVietato({ grezzo, percorso }) {
+  const nome = basename(percorso);
+  if (!DOCUMENTO.test(nome) || ISTRUZIONI.test(nome))
+    return 'fuori dalla cartella di HQ Light si salvano solo documenti (testi, tabelle csv, pagine html)';
+  const pezzi = percorso.slice(parse(percorso).root.length).toLowerCase().split(sep).slice(0, -1);
+  if (/^\s*[\\/]{2}/.test(grezzo) || DI_SISTEMA.test(pezzi[0] ?? '') || pezzi.some((x) => DEI_PROGRAMMI.test(x)))
+    return 'lì ci sono i file del computer e dei programmi. Salva per esempio in Documenti o sul Desktop';
+  return null;
+}
+
+/** Edit cerca il testo con gli a capo semplici e con le virgolette curve uguali a quelle dritte. */
+const semplice = (s) => String(s ?? '').replace(/\r\n/g, '\n');
+const dritte = (s) => s.replace(/[\u2018\u2019]/g, "'").replace(/[\u201C\u201D]/g, '"');
+
+/**
+ * La bozza come sarebbe dopo la chiamata, o null se non si può dire (il testo da cambiare non c'è). Quando cancella una
+ * riga Edit può togliere anche il suo a capo: si guardano tutti e due i casi.
+ */
+function testiDopo(evento, prima) {
+  const input = oggetto(evento.tool_input) ?? {};
+  if (evento.tool_name === 'Write') return [semplice(input.content)];
+  const modifiche = evento.tool_name === 'Edit' ? [input] : evento.tool_name === 'MultiEdit' ? input.edits : null;
+  if (!Array.isArray(modifiche)) return null;
+  let testi = [semplice(prima)];
+  for (const m of modifiche) {
+    const cerca = semplice(m?.old_string);
+    const nuovo = semplice(m?.new_string);
+    const dopo = new Set();
+    for (const t of testi) {
+      if (cerca === '') {
+        if (t.trim() === '') dopo.add(nuovo);
+        continue;
+      }
+      const dove = t.includes(cerca) ? t.indexOf(cerca) : dritte(t).indexOf(dritte(cerca));
+      if (dove < 0) continue;
+      const trovato = t.slice(dove, dove + cerca.length);
+      const cambia = (da) => (m.replace_all ? t.split(da).join(nuovo) : t.replace(da, () => nuovo));
+      dopo.add(cambia(trovato));
+      if (nuovo === '' && t.includes(trovato + '\n')) dopo.add(cambia(trovato + '\n'));
+    }
+    if (dopo.size === 0 || dopo.size > 64) return null;
+    testi = [...dopo];
+  }
+  return testi;
+}
+
+const statoDi = (campi) => norm(campi.stato ?? '');
+
+/** Ciò che il Capo ha approvato: il testo della bozza fino alla sezione Esecuzione, la sola che scrive l'agente. */
+const testoApprovato = (testo) =>
+  semplice(testo)
+    .replace(/^\uFEFF?---\n[\s\S]*?\n---/, '')
+    .split(/^##[ \t]+Esecuzione\b/im)[0]
+    .replace(/\s+/g, ' ')
+    .trim();
+
+/** Perché un compagno non può cambiare così una bozza, o null. */
+function cambioVietato(prima, dopo) {
+  const a = campiBozza(prima);
+  const b = campiBozza(dopo);
+  const cambia = (campo) => (a[campo] ?? '') !== (b[campo] ?? '');
+  if (statoDi(b) === 'approvata' && statoDi(a) !== 'approvata')
+    return "solo la Regia scrive «stato: approvata», dopo l'ok del Capo";
+  // una bozza rifatta torna da approvare: l'approvazione di prima si può togliere, mai scrivere
+  const rifatta = statoDi(b) === 'daapprovare';
+  if (['approvata_da', 'approvata_il'].some((campo) => cambia(campo) && !(rifatta && !b[campo])))
+    return 'solo la Regia scrive chi ha approvato e quando';
+  if (a.eseguita_il && cambia('eseguita_il')) return 'la data di esecuzione già scritta non si cambia';
+  if (statoDi(a) !== 'approvata' || rifatta) return null;
+  if (['agente', 'cliente', 'strumenti'].some(cambia))
+    return 'in una bozza approvata non si cambiano agente, cliente e strumenti';
+  if (testoApprovato(prima) !== testoApprovato(dopo))
+    return 'in una bozza approvata il testo approvato dal Capo non si cambia. Se serve una modifica, fermati e dillo alla Regia';
+  return null;
+}
 
 const COME_SEGNARE =
   " Per segnare l'esecuzione cambia con Edit solo le righe stato ed eseguita_il, poi scrivi la sezione Esecuzione.";
+const NON_TROVATO = 'HQ Light: nella bozza non trovo il testo da cambiare. Rileggila e riprova con il testo esatto.';
 
-/** Un compagno che scrive un file in bozze/: mai l'approvazione, e in una bozza approvata né agente né strumenti. */
-function scritturaBozza(evento, ambiente) {
-  const input = evento.tool_input && typeof evento.tool_input === 'object' ? evento.tool_input : {};
-  if (typeof input.file_path !== 'string') return null;
-  const base = resolve(ambiente.cartella(evento));
-  const percorso = resolve(base, input.file_path);
-  if (relative(base, percorso).split(/[\\/]/)[0] !== 'bozze') return null;
-  const testo =
-    evento.tool_name === 'Write'
-      ? String(input.content ?? '')
-      : evento.tool_name === 'Edit'
-        ? String(input.new_string ?? '')
-        : (Array.isArray(input.edits) ? input.edits : []).map((e) => String(e?.new_string ?? '')).join('\n');
-  for (const [re, motivo] of RIGHE_DELLA_REGIA)
-    if (re.test(testo)) return esito('deny', 'HQ Light: ' + motivo + '.' + COME_SEGNARE);
-  const attuale = campiBozza(ambiente.file(percorso));
-  if (norm(attuale.stato ?? '') === 'approvata' && /^\s*(agente|strumenti):/im.test(testo))
-    return esito('deny', 'HQ Light: in una bozza approvata non si cambiano agente e strumenti.' + COME_SEGNARE);
+/** Un compagno che scrive un file in bozze/. */
+function scritturaBozza(evento, file, ambiente) {
+  const prima = ambiente.file(file.percorso) ?? '';
+  const testi = testiDopo(evento, prima);
+  if (!testi) return esito('deny', NON_TROVATO);
+  for (const dopo of testi) {
+    const motivo = cambioVietato(prima, dopo);
+    if (motivo) return esito('deny', 'HQ Light: ' + motivo + '.' + COME_SEGNARE);
+  }
   let senzaFonti = null;
   try {
-    senzaFonti = ricerche?.fontiMancanti(evento, base, ambiente.ricerche?.(evento) ?? '');
+    const chiamata = { ...evento, tool_input: { ...evento.tool_input, file_path: file.percorso } };
+    senzaFonti = ricerche?.fontiMancanti(chiamata, file.base, ambiente.ricerche?.(evento) ?? '');
   } catch {
     /* un errore del controllo delle fonti non ferma una scrittura */
   }
   return senzaFonti ? esito('deny', 'HQ Light: ' + senzaFonti) : null;
+}
+
+/** La Regia che scrive in bozze/: con «Passa a Claude Code» approva solo ciò che la persona può approvare nella web. */
+function approvazione(evento, file, ambiente) {
+  const ruolo = ambiente.ruolo?.(evento) ?? null;
+  if (ruolo === null || ruolo === 'capo') return null;
+  const testi = testiDopo(evento, ambiente.file(file.percorso));
+  if (!testi) return esito('deny', NON_TROVATO);
+  const sua = (f) =>
+    ruolo === 'manager' &&
+    norm(f.serve_capo ?? '') === 'no' &&
+    Number(String(f.costo_stimato_eur ?? '').replace(',', '.')) === 0;
+  if (!testi.map(campiBozza).some((f) => statoDi(f) === 'approvata' && !sua(f))) return null;
+  return esito(
+    'deny',
+    'HQ Light: ' +
+      (ruolo === 'manager'
+        ? "questa bozza la approva solo il Capo dell'agenzia: è una spesa o una pubblicazione (serve_capo, costo_stimato_eur)"
+        : 'in questa agenzia le bozze le approvano il Capo e i Manager') +
+      '. Lasciala da approvare e dillo a chi te lo chiede.',
+  );
+}
+
+/** Dove si scrivono i file (decisione 545): null se va bene. */
+function scritturaFile(evento, dati, ambiente) {
+  const regia = !compagno(evento, dati, ambiente);
+  const file = bersaglio(evento, ambiente);
+  if (!file)
+    return esito('deny', 'HQ Light: percorso non valido. Scrivilo in modo normale, per esempio bozze/<nome>.md.');
+  if (file.dentro === null) {
+    const motivo = regia
+      ? fuoriVietato(file)
+      : 'gli agenti scrivono solo nella cartella di HQ Light. Le consegne vanno in clienti/<cliente>/consegne/';
+    return motivo ? esito('deny', 'HQ Light: ' + motivo + '.') : null;
+  }
+  const { cartelle, file: singoli, fissi } = dati.scrittura;
+  const [cima, ...resto] = file.dentro.split('/');
+  if (!singoli.includes(file.dentro) && !(resto.length > 0 && cartelle.includes(cima)))
+    return esito(
+      'deny',
+      'HQ Light: qui si scrive solo in ' + [...cartelle.map((c) => c + '/'), ...singoli].join(', ') + '. Il resto è di HQ Light.',
+    );
+  if (fissi.some((f) => nomeFile(f) === file.dentro) || file.dentro.startsWith('registro/ricerche-'))
+    return esito('deny', 'HQ Light: ' + file.dentro + ' lo scrive HQ Light da solo: non si modifica.');
+  if (cima !== 'bozze') return null;
+  return regia ? approvazione(evento, file, ambiente) : scritturaBozza(evento, file, ambiente);
 }
 
 const NOME_BOZZA = '[A-Za-z0-9][A-Za-z0-9._-]{0,150}\\.md';
@@ -915,6 +1118,12 @@ function browser(evento, strumento, dati, ambiente) {
     }
     return esito('allow', 'HQ Light: pagina di un dominio ammesso.');
   }
+  // con "filename" una lettura diventa un file sul disco: solo gli screenshot, con un nome semplice (come nella web)
+  if (
+    input.filename !== undefined &&
+    !(strumento === 'browser_take_screenshot' && /^[a-z0-9][a-z0-9 _-]{0,80}\.(png|jpe?g)$/i.test(String(input.filename)))
+  )
+    return esito('deny', 'HQ Light: togli filename, il risultato arriva comunque.');
   if (b.leggi.includes(strumento)) return esito('allow', 'HQ Light: lettura della pagina.');
   if (!b.agisci.includes(strumento))
     return esito('deny', 'HQ Light: ' + strumento + ' non si usa (niente JavaScript, rete, console o installazioni).');
@@ -980,8 +1189,7 @@ function compagno(evento, dati, ambiente) {
 export function decidi(evento, dati = DATI, ambiente = AMBIENTE) {
   const tool = typeof evento?.tool_name === 'string' ? evento.tool_name : '';
   if (tool === 'Bash' || tool === 'PowerShell') return terminale(evento, dati, ambiente);
-  if (tool === 'Write' || tool === 'Edit' || tool === 'MultiEdit')
-    return compagno(evento, dati, ambiente) ? scritturaBozza(evento, ambiente) : null;
+  if (['Write', 'Edit', 'MultiEdit', 'NotebookEdit'].includes(tool)) return scritturaFile(evento, dati, ambiente);
   if (!tool.startsWith('mcp__')) return null;
   const parti = tool.split('__');
   const server = parti[1] ?? '';

@@ -113,11 +113,11 @@ export function claudeCodeFactory(o: ClaudeCodeHandlerOptions): ComputerHandlerF
       let folder: string;
       try {
         if (!reopening) await closePrevious();
-        const slug = (await ctx.store.workspaces.listMine()).find((w) => w.id === ctx.workspaceId)?.slug;
-        if (!slug) throw new Error('agenzia non trovata tra le tue');
-        folder = (o.folderFor ?? claudeCodeFolder)(slug);
+        const agency = (await ctx.store.workspaces.listMine()).find((w) => w.id === ctx.workspaceId);
+        if (!agency) throw new Error('agenzia non trovata tra le tue');
+        folder = (o.folderFor ?? claudeCodeFolder)(agency.slug);
         if (!o.template) throw new Error(TEMPLATE_MISSING);
-        prepareClaudeCodeFolder(o.template, folder);
+        prepareClaudeCodeFolder(o.template, folder, agency.role);
         // un ultimo sguardo prima della finestra: la persona può aver annullato, il computer può aver dormito
         const last = await repo.get(row.id);
         if (!last || !isClaudeCodeOpen(last.phase)) return { esito: last?.phase ?? 'annullata' };

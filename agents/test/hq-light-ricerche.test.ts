@@ -283,10 +283,10 @@ describe('guardia: una bozza nata dal web cita le sue pagine', () => {
     lancia('ricerche.mjs', apre('https://vicina.example/prezzi', null));
     expect(rifiuto(bozza('', 'piano.md', null))).toBeNull();
     const { file_path } = bozza('').tool_input;
-    const edit = { tool_name: 'Edit', tool_input: { file_path, old_string: 'a', new_string: 'b' } };
+    writeFileSync(file_path, bozza('').tool_input.content);
+    const edit = { tool_name: 'Edit', tool_input: { file_path, old_string: 'Nessuno', new_string: 'Uno' } };
     expect(rifiuto({ ...edit, agent_type: 'teo' })).toBeNull();
     expect(rifiuto(bozza('', '../clienti/roma/consegne/report.md'))).toBeNull();
-    expect(rifiuto(bozza('', '_modello.md'))).toBeNull();
   });
 
   it('le altre regole delle bozze vengono prima; senza registro la guardia decide come sempre', () => {

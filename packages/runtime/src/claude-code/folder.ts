@@ -16,6 +16,7 @@ import {
 } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, relative, sep } from 'node:path';
+import type { MemberRole } from '@hq/core';
 import { readJson } from './files.ts';
 
 export function claudeCodeFolder(
@@ -63,7 +64,10 @@ const isFile = (p: string): boolean => {
   }
 };
 
-/** Cosa ha copiato HQ Lab (percorso → impronta): un file tolto dalla light si toglie anche qui, ma solo se è ancora quello. */
+/**
+ * Cosa ha copiato HQ Lab (percorso → impronta): un file tolto dalla light si toglie anche qui, ma solo se è ancora
+ * quello. C'è anche il ruolo di chi apre la squadra: la guardia della light approva le bozze come `canDecideDraft`.
+ */
 const COPIED = '.claude/hq-lab.json';
 const fingerprint = (file: string): string =>
   createHash('sha256').update(readFileSync(file)).digest('hex').slice(0, 32);
@@ -86,8 +90,8 @@ function removeOld(target: string, copied: Record<string, string>): void {
   }
 }
 
-/** Copia o aggiorna i file generati. Restituisce quanti ne ha scritti. */
-export function prepareClaudeCodeFolder(template: string, target: string): number {
+/** Copia o aggiorna i file generati e scrive il ruolo di adesso. Restituisce quanti file ha copiato. */
+export function prepareClaudeCodeFolder(template: string, target: string, role: MemberRole): number {
   if (!existsSync(join(template, 'CLAUDE.md')) || !existsSync(join(template, 'avvia-squadra.mjs')))
     throw new Error(TEMPLATE_MISSING);
   mkdirSync(target, { recursive: true });
@@ -107,7 +111,7 @@ export function prepareClaudeCodeFolder(template: string, target: string): numbe
     written++;
   }
   removeOld(target, copied);
-  const manifest = JSON.stringify({ v: 1, files: copied }, null, 1);
+  const manifest = JSON.stringify({ v: 1, role, files: copied }, null, 1);
   const list = join(target, COPIED);
   if (!existsSync(list) || readFileSync(list, 'utf8') !== manifest) {
     mkdirSync(dirname(list), { recursive: true });

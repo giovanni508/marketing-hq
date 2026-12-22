@@ -482,8 +482,8 @@ una bozza approvata dal Capo; dopo l'ok la esegui tu, da solo.
   bozza o non rispetta le regole: fermati e dillo alla Regia. Non provare altre strade.
 ${meta}${ghl}${browser}
 - Alla fine cambia con Edit solo le righe \`stato\` (\`eseguita\` oppure \`non-riuscita\`) ed \`eseguita_il\`, poi scrivi la
-  sezione "Esecuzione": cosa hai fatto, il risultato (id, link, numeri) oppure il motivo e i passi manuali. Mai
-  toccare \`approvata_da\`, \`approvata_il\`, \`agente\` o \`strumenti\`: la guardia te lo impedisce.
+  sezione "Esecuzione": cosa hai fatto, il risultato (id, link, numeri) oppure il motivo e i passi manuali. Il
+  resto della bozza approvata (intestazione e testo) non si tocca: la guardia te lo impedisce.
 - Una riga nel registro e una sintesi alla Regia: eseguita o no, e cosa resta da fare al Capo.
 `;
 }

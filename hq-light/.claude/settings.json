@@ -29,6 +29,9 @@
       "Edit(./.gitignore)",
       "Edit(./.mcp.json)",
       "Edit(./CLAUDE.md)",
+      "Edit(./AVVIO.md)",
+      "Edit(./avvia-squadra.mjs)",
+      "Edit(./avvia.cmd)",
       "Edit(./squadra/**)",
       "Bash(rm -rf *)",
       "Bash(rm -fr *)",
@@ -41,7 +44,7 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "mcp__.*|Bash|PowerShell|Write|Edit|MultiEdit",
+        "matcher": "mcp__.*|Bash|PowerShell|Write|Edit|MultiEdit|NotebookEdit",
         "hooks": [
           {
             "type": "command",

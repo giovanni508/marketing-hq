@@ -186,8 +186,14 @@ Limiti da sapere (dalla documentazione):
   Ogni altra scrittura è bloccata, anche per la Regia: non ti viene chiesto niente, serve una bozza. Unica
   eccezione: salvare nella cartella Drive del cliente (creare file e sottocartelle, cercarle per nome senza leggere
   i contenuti) lo può fare ogni agente. Cancellare, spostare o condividere resta una scrittura.
-- **Bozze protette:** un agente non può scrivere `stato: approvata` né chi ha approvato, e in una bozza approvata
-  non può cambiare l'agente o gli strumenti. Lo fa solo la Regia, dopo il tuo ok.
+- **Bozze protette:** un agente non può portare una bozza ad `approvata`, in nessun modo, né scrivere chi l'ha
+  approvata. Dopo il tuo ok la bozza resta quella che hai letto: l'agente segna solo l'esito e la sezione
+  "Esecuzione". Se serve una modifica, la bozza torna da approvare.
+- **File:** gli agenti scrivono solo in `clienti/`, `bozze/`, `memoria/`, `registro/` e nella chat della squadra. La
+  Regia, se glielo chiedi, salva anche fuori (per esempio sul Desktop), ma solo documenti: testi, tabelle `csv`, pagine
+  `html`. Mai programmi, né file del computer.
+- **Chi approva:** tu. Se la squadra si apre da HQ Lab con «Passa a Claude Code», valgono i ruoli dell'agenzia: il Capo
+  approva tutto, un Manager le bozze che non sono spese o pubblicazioni, un Operatore nessuna.
 - **Fonti delle ricerche:** ogni pagina web che un agente apre o trova finisce da sola in
   `registro/ricerche-AAAA-MM-GG.md`. Se una bozza nasce da quelle pagine e la sezione "## Fonti" non ne cita nessuna, la
   guardia la rifiuta e dice all'agente quali sono. Se non gli sono servite, lui lo scrive: «Pagine aperte, non usate».
@@ -204,7 +210,7 @@ Limiti da sapere (dalla documentazione):
   browser, con la bozza.
 - **Terminale:** solo la Regia, e solo `git pull --ff-only` per gli aggiornamenti. Mai `reset`, `stash` o `push`.
 - **Permessi** (`.claude/settings.json`): niente lettura dei file di credenziali di Claude o dei file `.env`, niente
-  modifiche a `.claude/`, `.git/`, `.gitignore`, `CLAUDE.md` e `squadra/`, niente `rm -rf`, `git push` o
+  modifiche ai file di HQ Light (`.claude/`, `CLAUDE.md`, `squadra/`, gli script di avvio), niente `rm -rf`, `git push` o
   `git reset`. Questi divieti valgono anche senza autorizzazioni.
 - **I tuoi dati** (`clienti/`, `bozze/`, `registro/`, `memoria/`, `chat-squadra.md`) restano sul tuo computer: il
   file `.gitignore` li tiene fuori dal repository, e l'aggiornamento non li tocca.

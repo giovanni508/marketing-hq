@@ -481,7 +481,7 @@ describe('hq-light: gli agenti eseguono dopo l’ok del Capo (decisioni 460-461)
   it('un compagno non approva da solo e non cambia gli strumenti di una bozza approvata', () => {
     const amb = ambiente({
       'b.md': bozza({ strumenti: 'meta-ads/ads_update_entity' }),
-      'n.md': bozza({ stato: 'da-approvare' }),
+      'n.md': bozza({ stato: 'da-approvare', approvata_da: '', approvata_il: '' }),
     });
     // agente null = la Regia (nessun agent_type)
     const scrivi = (tool: string, input: Record<string, unknown>, agente: string | null = 'kai') =>

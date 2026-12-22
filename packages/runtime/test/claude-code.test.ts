@@ -458,7 +458,7 @@ describe('cartella', () => {
     put(cartella, 'registro/2026-12-22.md', 'mio');
     put(cartella, 'bozze/mia.md', 'mia');
     put(cartella, 'chat-squadra.md', 'mia chat');
-    prepareClaudeCodeFolder(modello, cartella);
+    prepareClaudeCodeFolder(modello, cartella, 'capo');
     const leggi = (p: string) => readFileSync(join(cartella, p), 'utf8');
     expect(leggi('CLAUDE.md')).toBe('nuovo');
     expect(leggi('bozze/_modello.md')).toBe('modello');
@@ -466,7 +466,10 @@ describe('cartella', () => {
     expect(leggi('chat-squadra.md')).toBe('mia chat');
     expect(existsSync(join(cartella, 'bozze/bozza-di-chi-ha-il-repo.md'))).toBe(false);
     expect(existsSync(join(cartella, 'clienti/vero'))).toBe(false);
-    expect(prepareClaudeCodeFolder(modello, cartella)).toBe(0);
+    expect(prepareClaudeCodeFolder(modello, cartella, 'capo')).toBe(0);
+    // il ruolo si aggiorna a ogni apertura: lo legge la guardia della light quando qualcuno approva una bozza
+    expect(prepareClaudeCodeFolder(modello, cartella, 'manager')).toBe(0);
+    expect(JSON.parse(leggi('.claude/hq-lab.json')).role).toBe('manager');
   });
 
   it('un file che la light non ha più si toglie, ma solo se è ancora quello copiato', () => {
@@ -476,11 +479,11 @@ describe('cartella', () => {
     put(modello, 'avvia-squadra.mjs', 'x');
     put(modello, '.claude/agents/vecchio.md', 'agente');
     put(modello, '.claude/agents/cambiato.md', 'agente');
-    prepareClaudeCodeFolder(modello, cartella);
+    prepareClaudeCodeFolder(modello, cartella, 'capo');
     rmSync(join(modello, '.claude/agents'), { recursive: true });
     put(cartella, '.claude/agents/cambiato.md', 'riscritto dalla persona');
     put(cartella, '.claude/agents/suo.md', 'della persona');
-    prepareClaudeCodeFolder(modello, cartella);
+    prepareClaudeCodeFolder(modello, cartella, 'capo');
     expect(readdirSync(join(cartella, '.claude/agents')).sort()).toEqual(['cambiato.md', 'suo.md']);
     // un elenco manomesso non porta fuori dalla cartella né sui dati della persona
     const fuori = join(cartella, '..', `fuori-${process.pid}.txt`);
@@ -497,7 +500,7 @@ describe('cartella', () => {
       'clienti/mio/scheda.md': x,
     };
     writeFileSync(join(cartella, '.claude/hq-lab.json'), JSON.stringify(elenco));
-    prepareClaudeCodeFolder(modello, cartella);
+    prepareClaudeCodeFolder(modello, cartella, 'capo');
     expect(existsSync(fuori)).toBe(true);
     expect(existsSync(join(cartella, 'clienti/mio/scheda.md'))).toBe(true);
     rmSync(fuori);
@@ -510,7 +513,7 @@ describe('cartella', () => {
     put(modello, 'avvia-squadra.mjs', 'x');
     put(modello, '.claude/agents/kai.md', 'agente');
     put(modello, '.claude/vecchio/nota.md', 'x');
-    prepareClaudeCodeFolder(modello, cartella);
+    prepareClaudeCodeFolder(modello, cartella, 'capo');
     put(cartella, 'clienti/mio/scheda.md', 'x');
     // nella light una cartella ha preso il posto di un file: non deve rompere ogni apertura
     rmSync(join(cartella, '.claude/vecchio/nota.md'));
@@ -528,14 +531,14 @@ describe('cartella', () => {
       './CLAUDE.md': x,
     };
     writeFileSync(join(cartella, '.claude/hq-lab.json'), JSON.stringify(elenco));
-    expect(() => prepareClaudeCodeFolder(modello, cartella)).not.toThrow();
+    expect(() => prepareClaudeCodeFolder(modello, cartella, 'capo')).not.toThrow();
     expect(existsSync(join(cartella, 'clienti/mio/scheda.md'))).toBe(true);
     expect(existsSync(join(cartella, '.claude/agents/kai.md'))).toBe(true);
     expect(existsSync(join(cartella, 'CLAUDE.md'))).toBe(true);
   });
 
   it('senza il modello l’errore è chiaro', () => {
-    expect(() => prepareClaudeCodeFolder(temp(), temp())).toThrow(/versione light non c’è/);
+    expect(() => prepareClaudeCodeFolder(temp(), temp(), 'capo')).toThrow(/versione light non c’è/);
   });
 
   it('dato locale: la stessa regola del generatore della light', () => {
