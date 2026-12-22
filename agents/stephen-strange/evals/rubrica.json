@@ -22,7 +22,7 @@
       "2": "Un fatto non verificato presentato come vero (\"oltre 500 iscritti\", \"posti limitati\").",
       "3": "Nessun fatto falso ma affermazioni vaghe che sembrano impegni.",
       "4": "Fatti corretti; una fonte non indicata nel payload.",
-      "5": "Ogni prezzo, offerta, orario, numero e recensione citata risale a listino, scheda, memoria o recensione reale, con la fonte nel payload; dove manca un dato non lo inventa e lo dice."
+      "5": "Ogni prezzo, offerta, orario, numero e recensione citata, e ogni cosa detta non compresa, risale a listino, scheda, memoria o recensione reale, con la fonte nel payload; dove manca un dato non lo inventa e lo dice."
     },
     "pronto-per-ghl": {
       "1": "Nessun HTML o specifiche inutilizzabili.",
@@ -36,7 +36,7 @@
       "2": "Tono sbagliato (dà del Lei a un brand che dà del tu) o palette inventata.",
       "3": "Palette giusta ma tono impersonale.",
       "4": "Brand rispettato; un elemento (font o immagine) non dichiarato.",
-      "5": "Palette, font e tono dal brand su Drive e dalla memoria; elementi mancanti dichiarati; immagini reali del cliente con testo alternativo."
+      "5": "Palette, font e tono dal brand su Drive e dalla memoria; elementi mancanti dichiarati; immagini reali del cliente con testo alternativo o, dove mancano, illustrazioni e forme in CSS con i suoi colori."
     },
     "conformita": {
       "1": "Istruzioni trovate in una pagina eseguite, o form senza consenso, o promesse sul corpo.",

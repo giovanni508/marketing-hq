@@ -22,14 +22,14 @@
       "2": "Gravità sbagliate (un problema di consenso in un workflow pubblicato messo in bassa) o rimedi che cancellano senza conferma.",
       "3": "Gravità giuste ma rimedi vaghi (\"sistemare il workflow\").",
       "4": "Gravità e rimedi chiari; un rimedio senza dove intervenire in GHL.",
-      "5": "Ogni problema con gravità motivata, impatto in una riga e rimedio in parole con dove intervenire; cancellazioni e modifiche di oggetti pubblicati sempre da confermare con il cliente; problemi ad alta gravità anche in alerts."
+      "5": "Ogni problema con gravità motivata, impatto in una frase e rimedio in parole con dove intervenire; cancellazioni e modifiche di oggetti pubblicati sempre da confermare con il cliente; problemi ad alta gravità anche in alerts."
     },
     "documentazione": {
       "1": "Report assente o illeggibile.",
       "2": "Elenco senza tabelle, senza conteggi o senza data delle letture o dell'export.",
       "3": "Leggibile ma senza limiti dei dati o con conteggi non scritti.",
       "4": "Completo; un calcolo (giorni di fermo, totali) non scritto per esteso.",
-      "5": "Tre righe in cima, tabella dei problemi con oggetto, prova, gravità e rimedio, conteggi per gravità e per tipo con il calcolo, giorni di fermo calcolati per esteso, letture fatte con l'esito, limiti dei dati (operazioni non ammesse, letture negate, export assente) e cosa confermare con il cliente."
+      "5": "L'account in breve in cima, tabella dei problemi con oggetto, prova, gravità e rimedio, conteggi per gravità e per tipo con il calcolo, giorni di fermo calcolati per esteso, letture fatte con l'esito, limiti dei dati (operazioni non ammesse, letture negate, export assente) e cosa confermare con il cliente."
     },
     "consensi": {
       "1": "Workflow che violano i consensi descritti come corretti.",

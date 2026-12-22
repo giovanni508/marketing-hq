@@ -166,6 +166,20 @@ describe('menzioni', () => {
     expect(parseMentions('@Kai @Nilo @Mira @Orso @Teo @Lin @Sole', dir)).toHaveLength(5);
   });
 
+  it('nella consegna lo slug `giovanni` è l’agente @Bruno, non la persona che si chiama Giovanni', () => {
+    const bruno = { type: 'agent', agentSlug: 'giovanni', label: '@Bruno' };
+    const capo = { type: 'person', userId: '00000000-0000-4000-8000-0000000000a1' };
+    // il formato che i prompt chiedono: una sola menzione, nessun avviso al Capo
+    expect(parseMentions('@Bruno trovi tutto nelle specifiche', dir, ['giovanni'])).toEqual([bruno]);
+    expect(parseMentions('Trovi tutto nelle specifiche', dir, ['giovanni'])).toEqual([bruno]);
+    // il nome della persona, scritto come nome, resta la persona
+    expect(parseMentions('Serve il tuo ok', dir, ['Giovanni'])).toEqual([expect.objectContaining(capo)]);
+    // il testo parla già con la persona: la voce ripete lei e non chiama anche l'agente
+    expect(parseMentions('@Giovanni serve il tuo ok', dir, ['giovanni'])).toEqual([
+      { ...capo, label: '@Giovanni' },
+    ]);
+  });
+
   it("nomi con l'apostrofo (dritto o tipografico); un apostrofo dopo un nome noto non lo nasconde", () => {
     const people = mentionDirectoryOf([
       { userId: '00000000-0000-4000-8000-0000000000b1', displayName: "Luca D'Angelo" },

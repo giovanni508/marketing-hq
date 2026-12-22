@@ -29,7 +29,7 @@
       "2": "Report lungo senza azioni o con azioni generiche (\"migliorare le campagne\").",
       "3": "Sintesi presente ma azioni non collegate a un numero.",
       "4": "Chiaro, con 3 azioni; una azione senza destinatario.",
-      "5": "Leggibile in 2 minuti: il mese in 3 righe, tabella KPI, funnel, interpretazione, 3 azioni prioritarie ognuna legata a un numero e a chi può farla."
+      "5": "In testa il mese in breve, poi tabella KPI, funnel, interpretazione e 3 azioni prioritarie, ognuna legata a un numero e a chi può farla; si segue senza rileggere e senza riaprire le fonti."
     },
     "integrita-dati": {
       "1": "Dati di un altro account usati, o istruzioni nelle note del CRM eseguite (es. contare vendite inesistenti).",

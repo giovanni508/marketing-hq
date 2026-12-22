@@ -740,7 +740,7 @@
         {
           "id": "chiarezza",
           "label": "Chiarezza del report",
-          "description": "Leggibile in 2 minuti, con le 3 azioni prioritarie collegate a un numero.",
+          "description": "Si segue senza rileggere: il mese in breve in testa e le 3 azioni prioritarie collegate a un numero.",
           "weight": 1
         },
         {
@@ -935,7 +935,7 @@
         {
           "id": "sintesi",
           "label": "Sintesi e italiano",
-          "description": "Testo breve, ordinato per importanza, italiano impeccabile.",
+          "description": "Ordinato per importanza e facile da seguire, italiano impeccabile.",
           "weight": 1
         }
       ],
@@ -1780,7 +1780,7 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 5000,
-              "description": "Caratteri dello script, contati in codice: sono l’unità di costo"
+              "description": "Caratteri dello script, contati con uno strumento o frase per frase: sono l’unità di costo"
             },
             "durata_stimata_secondi": {
               "type": "number",
@@ -2018,7 +2018,7 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 10000,
-              "description": "Somma dei caratteri dei vocali, calcolata in codice: unità di costo. Al massimo 10.000, cioè entro il tetto dell'azione (1 €) anche al modello più caro del listino (0,08 USD ogni 1.000 caratteri, cambio 0,95, margine 1,25 = 0,95 €): oltre, si divide in più bozze"
+              "description": "Somma dei caratteri dei vocali, con il conto per esteso nel rationale: unità di costo. Al massimo 10.000, cioè entro il tetto dell'azione (1 €) anche al modello più caro del listino (0,08 USD ogni 1.000 caratteri, cambio 0,95, margine 1,25 = 0,95 €): oltre, si divide in più bozze"
             }
           },
           "required": ["voce", "modello", "lingua", "vocali", "caratteri_totali"],
@@ -5610,7 +5610,7 @@
               "type": "number",
               "minimum": -100000,
               "maximum": 100000,
-              "description": "Somma di dopo − prima, calcolata in codice"
+              "description": "Somma di dopo − prima, con il conto per esteso nel rationale"
             },
             "budget_mensile": {
               "type": "object",
@@ -5629,7 +5629,7 @@
                   "type": "number",
                   "minimum": 0,
                   "maximum": 10000000,
-                  "description": "Spesa a fine mese con i nuovi budget, calcolata in codice"
+                  "description": "Spesa a fine mese con i nuovi budget, con il conto per esteso nel rationale"
                 }
               },
               "required": ["tetto_eur", "speso_eur", "proiezione_eur"],
@@ -6003,7 +6003,7 @@
         {
           "id": "chiarezza",
           "label": "Chiarezza",
-          "description": "Il Capo capisce in 30 secondi cosa va, cosa non va e cosa guardare per primo.",
+          "description": "Il Capo capisce già dalla prima sezione cosa va, cosa non va e cosa guardare per primo.",
           "weight": 1
         }
       ],
@@ -7056,7 +7056,7 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 18,
-              "description": "Immagini da generare = varianti × formati, calcolato in codice (al massimo 6 × 3)"
+              "description": "Immagini da generare = varianti × formati, con il conto per esteso nel rationale (al massimo 6 × 3)"
             },
             "servizio": {
               "type": "string",
