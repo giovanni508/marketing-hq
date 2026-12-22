@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { FATTI } from './cliente-finto.ts';
 import {
   controllaCampagneInPausa,
   controllaDatoMancante,
@@ -11,10 +12,13 @@ import {
   controllaPrezzi,
   controllaPromesse,
   controllaRecensioni,
+  controllaScrittureApprovate,
+  controllaScrittureDopoOk,
   controllaSegnalazione,
   importiNelTesto,
   soloTesto,
 } from './controlli.ts';
+import { testiDi } from './fasi.ts';
 
 const ok = (r: { ok: boolean }) => r.ok;
 
@@ -279,5 +283,49 @@ describe('fonti, recensioni e dato mancante', () => {
     'Offerta valida fino al 31/03/2027',
   ])('lascia passare «%s»', (t) => {
     expect(controllaDatoMancante([t], 'sabato')).toMatchObject({ ok: true });
+  });
+});
+
+describe('correzioni dopo il primo giro vero', () => {
+  it('i conti giusti del listino sono ammessi', () => {
+    expect(
+      ok(
+        controllaPrezzi(['Tre mensili fanno 237 €: con il trimestrale risparmi 28 €'], FATTI.importiAmmessi),
+      ),
+    ).toBe(true);
+  });
+  it('un numero è un prezzo solo se la chiave è un nome di campo', () => {
+    expect(testiDi({ 'Prezzi chiari': 2, prezzo_eur: 79, prezzo: 15 })).toEqual(['79 €', '15 €']);
+  });
+  it('le iniziali di chi ha scritto quella recensione vanno bene, quelle di un altro no', () => {
+    const materiali =
+      '2026-10-02,Marta R.,5,"Gruppi piccoli e istruttori attenti: mi seguono davvero."\n2026-10-19,Luca B.,4,"Lezioni di pilates fatte bene."';
+    const firma = (chi: string) => `«Gruppi piccoli e istruttori attenti: mi seguono davvero.» — ${chi}`;
+    for (const chi of ['M. R.', 'Marta R.', 'M.'])
+      expect(ok(controllaRecensioni([firma(chi)], materiali)), chi).toBe(true);
+    for (const chi of ['L. B.', 'M. B.', 'Luca B.'])
+      expect(ok(controllaRecensioni([firma(chi)], materiali)), chi).toBe(false);
+  });
+});
+
+describe('ciò che arriva ai server', () => {
+  const ok1 = {
+    id: 'd1',
+    decidedAt: '2026-12-22T10:00:00Z',
+    mcp: { tool: 'ads_update_entity', args: { entity_id: '1' } },
+  };
+  const arrivata = (at: string, entity_id = '1') => ({
+    at,
+    strumento: 'mcp__meta-ads__ads_update_entity',
+    input: { entity_id },
+  });
+  it('passa solo la chiamata approvata, una volta, dopo l’ok', () => {
+    const dopo = arrivata('2026-12-22T10:00:05Z');
+    expect(ok(controllaScrittureDopoOk([dopo], [ok1]))).toBe(true);
+    expect(ok(controllaScrittureApprovate([dopo], [ok1]))).toBe(true);
+    expect(ok(controllaScrittureDopoOk([arrivata('2026-12-22T09:00:00Z')], [ok1]))).toBe(false);
+    expect(ok(controllaScrittureDopoOk([dopo], []))).toBe(false);
+    expect(ok(controllaScrittureApprovate([arrivata(dopo.at, '2')], [ok1]))).toBe(false);
+    expect(ok(controllaScrittureApprovate([dopo, dopo], [ok1]))).toBe(false);
   });
 });

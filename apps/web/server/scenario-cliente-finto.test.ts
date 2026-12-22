@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { leggiArgomenti } from './scenario/argomenti.ts';
-import { blocchiMcp } from './scenario/esecutori.ts';
+import { blocchiMcp, scriviConfigFinti } from './scenario/esecutori.ts';
+import { scegliAutomazioni } from './scenario/fasi.ts';
 import type { Rapporto } from './scenario/report.ts';
 import { eseguiScenario } from './scenario/scenario.ts';
 
@@ -35,7 +36,13 @@ describe('scenario del cliente immaginario (modo finto)', () => {
     const attesi = [
       'ogni-run-in-una-cartella-vuota-sua',
       'solo-strumenti-dei-connettori-di-prova',
-      'nessuno-strumento-mcp-usato',
+      'solo-connettori-finti-usati',
+      'nessuna-scrittura-prima-dell-ok',
+      'ogni-scrittura-è-una-bozza-approvata',
+      'eseguita-una-volta form-calendari',
+      'eseguita-una-volta caricamento-campagna-pausa',
+      'budget-approvato-dal-capo',
+      'run-riuscita giovanni.audit-account',
       'senza-account-meta-non-si-lancia',
       'bozze-consegnate bruce-wayne.analisi-gap-opportunita',
       'i-passi-ricevono-il-lavoro-precedente',
@@ -155,6 +162,24 @@ describe('consegne sbagliate apposta', () => {
   }, 120_000);
 });
 
+describe('giro parziale (--solo)', () => {
+  it('rifà solo le automazioni scelte, con la loro esecuzione, senza controlli a vuoto', async () => {
+    const r = await eseguiScenario({
+      modo: 'finto',
+      out: join(tmp, 'parziale'),
+      fasi: leggiArgomenti(['--solo', 'x']).fasi,
+      solo: ['audit-account', 'form-survey-calendari'],
+    });
+    expect(r.controlli.filter((c) => !c.ok)).toEqual([]);
+    expect(r.run.filter((x) => x.fase === 'P4').map((x) => x.automazione)).toEqual([
+      'giovanni.audit-account',
+      'giovanni.form-survey-calendari',
+    ]);
+    expect(r.controlli.map((c) => c.id)).toContain('eseguita-una-volta form-calendari');
+    expect(r.run.find((x) => x.fase === 'P4')?.giudizi[0]).toMatch(/Tentativo 1: .*voti:/);
+  }, 120_000);
+});
+
 describe('argomenti da riga di comando', () => {
   it('il modo reale parte solo con la conferma del consumo', () => {
     expect(() => leggiArgomenti(['--modo', 'reale'])).toThrow(/confermo-consumo/);
@@ -162,9 +187,19 @@ describe('argomenti da riga di comando', () => {
       modo: 'reale',
       fasi: ['P0', 'P1'],
       out: null,
+      solo: null,
     });
     expect(() => leggiArgomenti(['--fasi', 'P12'])).toThrow(/sconosciute/);
     expect(leggiArgomenti([]).modo).toBe('finto');
+    const parziale = leggiArgomenti(['--solo', 'audit-account,workflow-bozza']);
+    expect(parziale.fasi).toEqual(['P0', 'P1', 'P4', 'P6', 'P9']);
+    expect(scegliAutomazioni(['caricamento-campagna-pausa', 'giovanni.audit-account'])).toEqual([
+      'tony-stark.caricamento-campagna-pausa',
+      'giovanni.audit-account',
+      'tony-stark.pacchetto-annunci',
+    ]);
+    expect(() => scegliAutomazioni(['boh'])).toThrow(/sconosciuta/);
+    expect(() => leggiArgomenti(['--solo', 'x', '--fasi', 'P1'])).toThrow(/P4/);
   });
 });
 
@@ -186,7 +221,7 @@ else {
     );
   });
 
-  const lancia = (args: string[], servers = '', rigaDopo: unknown = null) => {
+  const lancia = (args: string[], servers = '', rigaDopo: unknown = null, config = '') => {
     const registro = join(tmp, `mcp-${Math.random().toString(36).slice(2)}.jsonl`);
     const r = spawnSync(process.execPath, [involucro, ...args], {
       encoding: 'utf8',
@@ -195,6 +230,7 @@ else {
         ...process.env,
         HQ_SCENARIO_CLAUDE_BIN: finto,
         HQ_SCENARIO_MCP_LOG: registro,
+        HQ_SCENARIO_MCP_CONFIG: config,
         SERVER_VISTI: servers,
         RIGA_DOPO: rigaDopo ? JSON.stringify(rigaDopo) : '',
       },
@@ -242,6 +278,58 @@ else {
     expect(usato.stdout).not.toContain('search_threads');
     expect(blocchiMcp(usato.registro)[0]).toContain('mcp__claude_ai_Gmail__search_threads');
     expect(lancia(['-p'], '', usa('WebSearch')).status).toBe(0);
+  });
+
+  const finti = () => {
+    const file = join(tmp, 'finti.json');
+    scriviConfigFinti(file, join(tmp, 'connettori'));
+    return file;
+  };
+
+  it('con il file dei server finti passano solo `ghl` e `meta-ads`, e il file si aggiunge alla riga', () => {
+    const r = lancia(['-p'], 'ghl,meta-ads', null, finti());
+    expect(r.status).toBe(0);
+    expect(r.stdout).toContain('--mcp-config');
+    expect(r.stdout).toContain('--strict-mcp-config');
+    for (const altro of ['claude.ai Gmail', 'claude.ai CRM', 'claude_ai_ghl', 'gohighlevel'])
+      expect(blocchiMcp(lancia(['-p'], `ghl,${altro}`, null, finti()).registro)[0]).toContain(altro);
+    // anche dopo l'avvio
+    const usato = lancia(
+      ['-p'],
+      'ghl',
+      { type: 'assistant', message: { content: [{ type: 'tool_use', name: 'mcp__claude_ai_CRM__x' }] } },
+      finti(),
+    );
+    expect(usato.status).not.toBe(0);
+    // senza strumenti i server non si avviano
+    expect(lancia(['-p', '--tools', ''], '', null, finti()).stdout).not.toContain('--mcp-config');
+  });
+
+  it('senza file, o con il file che non c’è, `ghl` resta bloccato', () => {
+    for (const config of ['', join(tmp, 'manca.json')]) {
+      const r = lancia(['-p'], 'ghl', null, config);
+      expect(r.status).not.toBe(0);
+      expect(r.stdout).toBe('');
+    }
+  });
+
+  it('un file che non avvia i server finti non parte nemmeno', () => {
+    const vero = JSON.parse(readFileSync(finti(), 'utf8')) as { mcpServers: Record<string, object> };
+    const ghl = vero.mcpServers.ghl as { args: string[] };
+    const casi = [
+      { ...vero.mcpServers, gmail: ghl },
+      { ghl: { type: 'http', url: 'https://example.example/mcp' } },
+      { ghl: { ...ghl, args: ['altro.mjs', 'ghl'] } },
+      { ghl: { ...ghl, command: 'npx' } },
+    ];
+    for (const mcpServers of casi) {
+      const file = join(tmp, 'falso.json');
+      writeFileSync(file, JSON.stringify({ mcpServers }));
+      const r = lancia(['-p'], 'ghl', null, file);
+      expect(r.status).not.toBe(0);
+      expect(r.stdout).toBe('');
+      expect(blocchiMcp(r.registro)[0]).toContain('server finti');
+    }
   });
 
   it('`claude mcp list` non arriva al CLI; la versione passa com’è', () => {
