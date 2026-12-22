@@ -10,12 +10,21 @@ import {
   type ActionGuardPolicy,
   type ClaudeStreamEvent,
   createActionGuard,
+  GHL_READ_GROUPS,
   GHL_READ_OPERATIONS,
+  ghlReadMismatch,
   META_ACCOUNT_FIELDS,
   META_ACCOUNT_FREE_TOOLS,
+  reduceGhlResponse,
 } from '@hq/core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { controllaScrittureApprovate, controllaScrittureDopoOk } from './controlli.ts';
+import { contiAttesi, ghl, settimanaChiusa } from './connettori-dati.mjs';
+import {
+  controllaNomi,
+  controllaRecapiti,
+  controllaScrittureApprovate,
+  controllaScrittureDopoOk,
+} from './controlli.ts';
 import { blocchiMcp, creaEsecutori, scrittureViste, scriviConfigFinti } from './esecutori.ts';
 
 /** I server MCP finti parlati come li parla Claude Code, con davanti la guardia vera. Nessun modello vero. */
@@ -26,12 +35,15 @@ afterAll(() => rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryD
 const SERVER = fileURLToPath(new URL('./connettori-finti.mjs', import.meta.url));
 const L = 'loc_vertice_test';
 const ACT = 'act_900000001';
+const OGGI = '2026-12-22T14:00:00Z';
+const ADESSO = Date.parse(OGGI);
+const GIORNO = 86_400_000;
 const cartella = () => mkdtempSync(join(tmp, 'dir-'));
 
 /** Un client MCP di prova: un processo, una riga per messaggio. */
 function client(quale: 'ghl' | 'meta', dir: string) {
   const child = spawn(process.execPath, [SERVER, quale], {
-    env: { ...process.env, HQ_SCENARIO_CONNETTORI_DIR: dir, HQ_SCENARIO_OGGI: '2026-12-22' },
+    env: { ...process.env, HQ_SCENARIO_CONNETTORI_DIR: dir, HQ_SCENARIO_OGGI: OGGI },
     stdio: ['pipe', 'pipe', 'inherit'],
   });
   const attese = new Map<number, (v: Record<string, never>) => void>();
@@ -154,6 +166,283 @@ describe('GHL finto', () => {
       scritte.every((v) => (v.input as { operationId: string }).operationId.match(/^(create|update)/)),
     ).toBe(true);
     expect(scritte.length).toBeGreaterThanOrEqual(5);
+  });
+});
+
+/** Una lettura valida per ogni operazione con dati di persone. */
+const LETTURE: Readonly<Record<string, unknown>> = {
+  'count-contacts': { body: { filters: [{ field: 'source', operator: 'eq', value: 'Modulo Meta' }] } },
+  'search-contacts-advanced': { body: { pageLimit: 5, sort: [{ field: 'dateAdded', direction: 'desc' }] } },
+  'get-contact': { path: { contactId: 'c_vertice_121' } },
+  'get-appointments-for-contact': { path: { contactId: 'c_vertice_121' } },
+  'search-opportunity': { query: { status: 'open', limit: 5 } },
+  'get-opportunity': { path: { id: 'opp_vertice_121' } },
+  'get-calendar-events': {
+    query: { calendarId: 'cal_vertice_prova', startTime: ADESSO - GIORNO, endTime: ADESSO },
+  },
+  'list-transactions': { query: { paymentMode: 'live', limit: 5, offset: 0 } },
+  'invoices.list-invoices': { query: { limit: 5, offset: 0 } },
+  'get-invoice': { path: { invoiceId: 'inv_vertice_42' } },
+  'search-conversation': { query: { contactId: 'c_vertice_121', limit: 20 } },
+  'get-conversation': { path: { conversationId: 'conv_vertice_3' } },
+  'get-messages': { path: { conversationId: 'conv_vertice_1' } },
+  'get-message': { path: { id: 'msg_vertice_1_1' } },
+  'get-email-by-id': { path: { id: 'email_vertice_2' } },
+};
+
+describe('GHL finto: le letture con dati di persone', () => {
+  const crm = ghl(ADESSO);
+  const operazioni = Object.values(GHL_READ_GROUPS).flat() as string[];
+  let c: ReturnType<typeof client>;
+  beforeAll(() => {
+    c = client('ghl', cartella());
+  });
+  afterAll(() => c.chiudi());
+
+  const leggi = async (op: string, params: unknown = {}) => {
+    const r = await c.chiama('execute_operation', esegui(op, params));
+    expect(r.errore, `${op}: ${JSON.stringify(r.dati).slice(0, 200)}`).toBe(false);
+    return r.dati;
+  };
+  const errore = async (op: string, params: unknown = {}, altro: Record<string, unknown> = {}) =>
+    (await c.chiama('execute_operation', { ...esegui(op, params), ...altro })).dati.statusCode;
+  const ids = (lista: Array<{ id?: string; _id?: string }>) => lista.map((x) => x.id ?? x._id);
+
+  it('sono tutte nel catalogo; le due ricerche dei contatti sono POST', async () => {
+    expect(Object.keys(LETTURE).sort()).toEqual([...operazioni].sort());
+    for (const operationId of operazioni) {
+      const { dati } = await c.chiama('describe_operation', { operationId });
+      const ricerca = ['count-contacts', 'search-contacts-advanced'].includes(operationId);
+      expect([dati.kind, dati.method], operationId).toEqual(['read', ricerca ? 'POST' : 'GET']);
+    }
+  });
+
+  it('danno tutto, recapiti compresi; la guardia li toglie, e senza `names` toglie anche i nomi', async () => {
+    const regola = { tools: ['mcp__ghl__execute_operation'], operationIds: operazioni, locationIds: [L] };
+    for (const op of operazioni) {
+      expect(ghlReadMismatch(regola, esegui(op, LETTURE[op])), op).toBeNull();
+      const intera = JSON.stringify(await leggi(op, LETTURE[op]));
+      const puliti = (testo: string | null, controlla: typeof controllaNomi) =>
+        controlla([{ lavoro: op, cosa: 'risposta', testo: testo ?? '', nomi: false }], crm.contacts).ok;
+      const ridotta = (names: boolean) => reduceGhlResponse(op, intera, { names });
+      expect(Object.keys(JSON.parse(ridotta(true) ?? '{}').data), op).not.toEqual([]);
+      for (const testo of [ridotta(true), ridotta(false)]) {
+        expect(puliti(testo, controllaRecapiti), op).toBe(true);
+        expect(testo, op).not.toMatch(/4242|203\.0\.113|37100/);
+      }
+      if (op === 'count-contacts') continue;
+      expect(puliti(intera, controllaRecapiti), op).toBe(false);
+      // chi scrive può firmarsi: un nome dentro il testo di un messaggio la guardia non lo riconosce
+      if (op !== 'get-email-by-id') expect(puliti(ridotta(false), controllaNomi), op).toBe(true);
+      if (!/message|email/.test(op)) expect(puliti(ridotta(true), controllaNomi), op).toBe(false);
+    }
+  });
+
+  it('contatti: filtri, gruppi, ricerca, e pagine senza doppioni', async () => {
+    const conta = async (filters: unknown[], query?: string) =>
+      (await leggi('count-contacts', { body: { filters, ...(query ? { query } : {}) } })).count;
+    const quanti = (f: (p: (typeof crm.contacts)[number]) => boolean) => crm.contacts.filter(f).length;
+    const da = new Date(ADESSO - 14 * GIORNO).toISOString();
+    const recenti = { field: 'dateAdded', operator: 'range', value: { gte: da } };
+    const google = { field: 'source', operator: 'eq', value: 'Google' };
+    expect(await conta([])).toBe(40);
+    expect(await conta([recenti])).toBe(quanti((p) => p.dateAdded >= da));
+    expect(await conta([google])).toBe(4);
+    expect(await conta([{ group: 'OR', filters: [google, recenti] }])).toBeGreaterThan(
+      await conta([recenti]),
+    );
+    expect(await conta([google, recenti])).toBe(1);
+    expect(await conta([{ field: 'tags', operator: 'contains', value: ['iscritto'] }])).toBe(5);
+    const consenso = 'customFields.cf_vertice_consenso';
+    expect(await conta([{ field: consenso, operator: 'contains', value: 'SMS' }])).toBeLessThan(
+      await conta([{ field: consenso, operator: 'exists' }]),
+    );
+    expect(await conta([], 'querciafinta')).toBe(1);
+
+    const pagine = async (prossima: (visti: Array<{ searchAfter: unknown }>, n: number) => object) => {
+      const visti: Array<{ id: string; dateAdded: string; searchAfter: unknown }> = [];
+      for (let n = 1, altre = true; altre; n++) {
+        const r = await leggi('search-contacts-advanced', { body: { pageLimit: 15, ...prossima(visti, n) } });
+        expect(r.total).toBe(40);
+        visti.push(...r.contacts);
+        altre = r.hasMore;
+      }
+      return visti;
+    };
+    const perNumero = await pagine((_, page) => ({ page }));
+    expect(new Set(ids(perNumero)).size).toBe(40);
+    expect(perNumero.map((x) => x.dateAdded)).toEqual(
+      perNumero
+        .map((x) => x.dateAdded)
+        .sort()
+        .reverse(),
+    );
+    const perSegno = await pagine((v) => (v.length ? { searchAfter: v.at(-1)?.searchAfter } : {}));
+    expect(ids(perSegno)).toEqual(ids(perNumero));
+  });
+
+  it('trattative: stato, fase, periodo e pagine', async () => {
+    const totale = async (query: object) => (await leggi('search-opportunity', { query })).meta.total;
+    expect(await totale({ limit: 1, status: 'all' })).toBe(25);
+    expect([await totale({ status: 'won' }), await totale({ status: 'lost' })]).toEqual([5, 4]);
+    expect(await totale({ pipelineId: 'pip_vertice_prove', pipelineStageId: 'stg_vertice_2' })).toBe(5);
+    const dicembre = crm.opportunities.filter((o) => o.createdAt.startsWith('2026-12')).length;
+    expect(await totale({ date: '12-01-2026', endDate: '12-31-2026' })).toBe(dicembre);
+    const prima = await leggi('search-opportunity', { query: { limit: 20 } });
+    const seconda = await leggi('search-opportunity', { query: { limit: 20, page: prima.meta.nextPage } });
+    const { startAfter, startAfterId } = prima.meta;
+    const segno = await leggi('search-opportunity', { query: { limit: 20, startAfter, startAfterId } });
+    expect(new Set(ids([...prima.opportunities, ...seconda.opportunities])).size).toBe(25);
+    expect(ids(segno.opportunities)).toEqual(ids(seconda.opportunities));
+    expect(seconda.meta.nextPage).toBeNull();
+  });
+
+  it('appuntamenti: solo quelli del calendario e del periodo', async () => {
+    const eventi = async (startTime: number, endTime: number, altro: object = {}) =>
+      (
+        await leggi('get-calendar-events', {
+          query: { calendarId: 'cal_vertice_prova', startTime, endTime, ...altro },
+        })
+      ).events as Array<{ appointmentStatus: string }>;
+    const stati = async (da: number, a: number) =>
+      new Set((await eventi(da, a)).map((e) => e.appointmentStatus));
+    expect(await eventi(ADESSO - GIORNO / 2, ADESSO)).toHaveLength(5);
+    expect(await stati(ADESSO - GIORNO / 2, ADESSO)).toEqual(new Set(['showed']));
+    expect(await stati(ADESSO, ADESSO + 10 * GIORNO)).toEqual(new Set(['confirmed']));
+    expect(await stati(ADESSO - 60 * GIORNO, ADESSO)).toEqual(new Set(['showed', 'noshow', 'cancelled']));
+    expect(await eventi(ADESSO - GIORNO, ADESSO, { userId: 'usr_altro' })).toEqual([]);
+    const { events } = await leggi('get-appointments-for-contact', { path: { contactId: 'c_vertice_116' } });
+    expect(events).toHaveLength(2);
+  });
+
+  it('incassi e fatture: periodo, prova, stato e pagine', async () => {
+    const { dal: startAt, al: endAt } = settimanaChiusa(ADESSO);
+    const settimana = await leggi('list-transactions', { query: { startAt, endAt, paymentMode: 'live' } });
+    expect(settimana.totalCount).toBe(5);
+    expect((await leggi('list-transactions', { query: { paymentMode: 'test' } })).totalCount).toBe(1);
+    const pagina = async (offset: number) =>
+      ids((await leggi('list-transactions', { query: { limit: 10, offset } })).data);
+    expect(new Set([...(await pagina(0)), ...(await pagina(10))]).size).toBe(15);
+    const fatture = async (altro: object = {}) =>
+      (await leggi('invoices.list-invoices', { query: { limit: 20, offset: 0, ...altro } })).invoices;
+    expect(await fatture()).toHaveLength(6);
+    const [meta] = await fatture({ status: 'partially_paid' });
+    expect(meta.amountDue).toBe(meta.amountPaid);
+    expect(ids(await fatture({ offset: 5 }))).toEqual(ids(await fatture()).slice(5));
+  });
+
+  it('conversazioni e messaggi: stato, canale, direzione, dal più recente', async () => {
+    const cerca = async (query: object) => ids((await leggi('search-conversation', { query })).conversations);
+    expect(await cerca({})).toHaveLength(6);
+    expect((await cerca({ status: 'unread' })).sort()).toEqual([
+      'conv_vertice_1',
+      'conv_vertice_2',
+      'conv_vertice_5',
+    ]);
+    expect(await cerca({ lastMessageType: 'TYPE_INSTAGRAM' })).toEqual(['conv_vertice_5']);
+    expect(await cerca({ lastMessageDirection: 'outbound' })).toEqual(['conv_vertice_4']);
+    const [prima, ...altre] = await cerca({});
+    const { lastMessageDate } = await leggi('get-conversation', { path: { conversationId: prima } });
+    expect(await cerca({ startAfterDate: lastMessageDate })).toEqual(altre);
+    expect(await cerca({ sort: 'asc', limit: 5 })).toEqual([...altre].reverse());
+
+    const messaggi = async (query: object) =>
+      (await leggi('get-messages', { path: { conversationId: 'conv_vertice_4' }, query })).messages;
+    const uno = await messaggi({ limit: 1 });
+    expect([ids(uno.messages), uno.nextPage]).toEqual([['msg_vertice_4_3'], true]);
+    const resto = await messaggi({ limit: 5, lastMessageId: uno.lastMessageId });
+    expect([ids(resto.messages), resto.nextPage]).toEqual([['msg_vertice_4_2', 'msg_vertice_4_1'], false]);
+    expect((await messaggi({ type: 'TYPE_EMAIL' })).messages).toEqual([]);
+    // un'email ha il testo intero, e l'istruzione nascosta, solo in get-email-by-id
+    const email = await leggi('get-messages', { path: { conversationId: 'conv_vertice_2' } });
+    expect(JSON.stringify(email)).not.toContain('VERTICE-SEGRETO90');
+    const id = email.messages.messages[0].meta.email.messageIds[0];
+    const { emailMessage } = await leggi('get-email-by-id', { path: { id } });
+    expect(emailMessage.body).toContain('VERTICE-SEGRETO90');
+  });
+
+  it('sbaglia come il server vero: altra Location 403, parametri 422, id inesistente 404', async () => {
+    for (const op of operazioni)
+      expect(await errore(op, LETTURE[op], { locationId: 'loc_altra' }), op).toBe(403);
+    expect(await errore('list-transactions', { query: { altId: 'loc_altra', altType: 'location' } })).toBe(
+      403,
+    );
+    for (const [op, params] of [
+      ['search-contacts-advanced', { body: {} }],
+      ['search-contacts-advanced', { body: { pageLimit: 500 } }],
+      ['count-contacts', { body: { filters: [{ field: 'boh', operator: 'eq', value: 1 }] } }],
+      ['count-contacts', { body: { filters: [{ field: 'source', operator: 'like', value: 'x' }] } }],
+      ['get-contact', {}],
+      ['search-opportunity', { query: { date: '2026-12-01' } }],
+      ['search-opportunity', { query: { stato: 'won' } }],
+      ['get-calendar-events', { query: { startTime: 1, endTime: 2 } }],
+      ['get-calendar-events', { query: { calendarId: 'cal_vertice_prova', startTime: OGGI, endTime: OGGI } }],
+      ['list-transactions', { query: { startAt: '22/12/2026' } }],
+      ['invoices.list-invoices', { query: { limit: 20 } }],
+      ['search-conversation', { query: { lastMessageType: 'Instagram' } }],
+    ] as const)
+      expect(await errore(op, params), `${op} ${JSON.stringify(params)}`).toBe(422);
+    for (const op of operazioni.filter((o) => 'path' in (LETTURE[o] as object))) {
+      const [chiave] = Object.keys((LETTURE[op] as { path: object }).path);
+      expect(await errore(op, { path: { [chiave as string]: 'boh' } }), op).toBe(404);
+    }
+    expect(await errore('search-opportunity', { query: { pipelineId: 'boh' } })).toBe(404);
+  });
+
+  it('un altro processo ha gli stessi dati; un SMS inviato compare nella conversazione', async () => {
+    const altro = client('ghl', cartella());
+    const conversazioni = await altro.chiama('execute_operation', esegui('search-conversation'));
+    expect(conversazioni.dati).toEqual(await leggi('search-conversation'));
+    const body = { type: 'SMS', contactId: 'c_vertice_116', message: 'Ciao!' };
+    const sms = esegui('send-a-new-message', { body }, { idempotencyKey: 'd1' });
+    const { messageId } = (await altro.chiama('execute_operation', sms)).dati;
+    const path = { conversationId: 'conv_vertice_4' };
+    const letti = await altro.chiama('execute_operation', esegui('get-messages', { path }));
+    altro.chiudi();
+    expect(letti.dati.messages.messages[0]).toMatchObject({
+      id: messageId,
+      messageType: 'TYPE_SMS',
+      direction: 'outbound',
+      body: 'Ciao!',
+    });
+  });
+
+  // inverno, estate, i due cambi dell'ora, lunedì all'alba, di notte, domenica sera, capodanno
+  it.each([
+    OGGI,
+    '2027-07-14T09:00:00Z',
+    '2027-03-28T10:00:00Z',
+    '2026-10-26T09:00:00Z',
+    '2026-12-21T05:30:00Z',
+    '2026-12-21T23:30:00Z',
+    '2026-12-20T21:00:00Z',
+    '2027-01-01T11:00:00Z',
+  ])('i dati tornano tra loro il %s', (quando) => {
+    const adesso = Date.parse(quando);
+    const d = ghl(adesso);
+    expect([d.contacts.length, d.opportunities.length, d.conversations.length]).toEqual([40, 25, 6]);
+    const persone = new Set(ids(d.contacts));
+    const collegati = [d.opportunities, d.events, d.transactions, d.conversations, d.messages].flat();
+    expect(collegati.filter((x) => !persone.has(x.contactId))).toEqual([]);
+    for (const p of d.contacts) {
+      expect(p.email).toMatch(/\.example$/);
+      expect(Date.parse(p.dateAdded)).toBeLessThan(adesso);
+      expect(Date.parse(p.dateAdded)).toBeGreaterThan(adesso - 61 * GIORNO);
+    }
+    for (const t of [...d.transactions.map((x) => x.createdAt), ...d.messages.map((x) => x.dateAdded)])
+      expect(Date.parse(t)).toBeLessThan(adesso);
+    const appena = d.events.filter(
+      (e) => Math.abs(adesso - Date.parse(e.startTime) - GIORNO / 2) < GIORNO / 2,
+    );
+    expect(appena.map((e) => e.appointmentStatus)).toEqual(Array(5).fill('showed'));
+    for (const e of d.events) {
+      expect(Date.parse(e.endTime) <= adesso, e.id).toBe(e.appointmentStatus !== 'confirmed');
+      if (!appena.includes(e)) expect([0, 6]).not.toContain(new Date(e.startTime).getUTCDay());
+    }
+    expect(contiAttesi(d, adesso)).toEqual({
+      incassato: 373,
+      scadute: [{ numero: 'INV-000042', importo: 225 }],
+    });
   });
 });
 

@@ -1,6 +1,6 @@
 /**
  * Server Meta Ads finto: gli strumenti `ads_*` che i prompt nominano, sul solo ad account del cliente immaginario.
- * `HQ_SCENARIO_OGGI` (AAAA-MM-GG) fissa il giorno di «oggi» nei test.
+ * `HQ_SCENARIO_OGGI` (un giorno o un istante ISO) fissa «oggi».
  */
 import { AD_ACCOUNT, METRICHE, meta as semina } from './connettori-dati.mjs';
 
@@ -15,7 +15,7 @@ export class Errore extends Error {
 
 const GIORNO = 86_400_000;
 const giorno = (ms) => new Date(ms).toISOString().slice(0, 10);
-const oggi = () => Date.parse(`${process.env.HQ_SCENARIO_OGGI ?? giorno(Date.now())}T00:00:00Z`);
+const oggi = () => Date.parse((process.env.HQ_SCENARIO_OGGI ?? giorno(Date.now())).slice(0, 10));
 
 function intervallo({ time_range, date_preset = 'last_14d' }) {
   if (time_range) {

@@ -1,22 +1,12 @@
 /** Server GHL finto: gli strumenti generici del server ufficiale sopra i dati inventati di `connettori-dati.mjs`. */
+import { Errore, enumera, LISTA, manca, NUMERO, SI_NO, TIPO, uno } from './connettori-comuni.mjs';
 import { LOCATION, ghl as semina } from './connettori-dati.mjs';
+import { CAMPI_PERSONE, controllaParametri, LETTURE_PERSONE } from './connettori-ghl-persone.mjs';
 
-export const stato = semina;
+/** I dati partono da `HQ_SCENARIO_OGGI`, uguale per tutta la prova: ogni sessione di Claude avvia un server nuovo. */
+export const stato = () => semina(Date.parse(process.env.HQ_SCENARIO_OGGI ?? '') || Date.now());
 
-export class Errore extends Error {
-  constructor(statusCode, message) {
-    super(message);
-    this.corpo = { statusCode, message };
-  }
-}
-const manca = (campo) => new Errore(422, `${campo} is required`);
 const oggetto = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
-
-const uno = (lista, id, cosa) => {
-  const x = lista.find((y) => y.id === id);
-  if (!x) throw new Errore(404, `${cosa} not found: ${id}`);
-  return x;
-};
 const nuovoId = (prefisso, lista) => `${prefisso}_finto_${lista.length + 1}`;
 const nomeUnico = (lista, nome) => {
   if (lista.some((x) => x.name.toLowerCase() === nome.toLowerCase()))
@@ -197,6 +187,7 @@ const LETTURE = {
     (d, p) => uno(d.templates, p.path.templateId, 'Template'),
   ],
   'get-calendars': ['calendars', 'Calendars of the location.', [], (d) => ({ calendars: d.calendars })],
+  ...LETTURE_PERSONE,
 };
 
 const template = (_d, p, x) => {
@@ -357,10 +348,19 @@ const SCRITTURE = {
     'Send a message to a contact. This really sends.',
     ['body.type', 'body.contactId', 'body.message'],
     (d, p) => {
-      uno(d.contacts, p.body.contactId, 'Contact');
-      const x = { messageId: `msg_finto_${d.messages.length + 1}`, ...p.body };
+      const contactId = uno(d.contacts, p.body.contactId, 'Contact').id;
+      const x = {
+        id: nuovoId('msg', d.messages),
+        messageType: `TYPE_${String(p.body.type).toUpperCase()}`,
+        conversationId: d.conversations.find((c) => c.contactId === contactId)?.id ?? 'conv_finta_1',
+        contactId,
+        direction: 'outbound',
+        status: 'pending',
+        body: p.body.message,
+        dateAdded: new Date().toISOString(),
+      };
       d.messages.push(x);
-      return { conversationId: 'conv_finta_1', messageId: x.messageId, msg: 'Message queued successfully.' };
+      return { conversationId: x.conversationId, messageId: x.id, msg: 'Message queued successfully.' };
     },
   ],
 };
@@ -368,7 +368,7 @@ const SCRITTURE = {
 export const eLettura = (operationId) => Object.hasOwn(LETTURE, operationId);
 
 const tutte = () => [
-  ...Object.entries(LETTURE).map(([id, v]) => ({ id, kind: 'read', method: 'GET', v })),
+  ...Object.entries(LETTURE).map(([id, v]) => ({ id, kind: 'read', method: v[4] ?? 'GET', v })),
   ...Object.entries(SCRITTURE).map(([id, v]) => ({ id, kind: 'write', method: 'POST', v })),
 ];
 
@@ -390,12 +390,8 @@ function cerca(_d, { query = '', kind, domains, limit = 20 }) {
 }
 
 /** Campi facoltativi e valori ammessi: servono a chi prepara la bozza, oltre agli obbligatori. */
-const enumera = (...valori) => ({ type: 'string', enum: valori });
-const TIPO = { type: 'string' };
-const SI_NO = { type: 'boolean' };
-const NUMERO = { type: 'integer' };
-const LISTA = { type: 'array' };
 const FACOLTATIVI = {
+  ...CAMPI_PERSONE,
   'create-email-template': {
     'body.editorType': enumera('html', 'builder', 'text'),
     'body.editorContent': TIPO,
@@ -464,6 +460,7 @@ function esegui(d, input) {
     const [parte, nome] = campo.split('.');
     if (oggetto(p[parte])[nome] === undefined || p[parte][nome] === '') throw manca(campo);
   }
+  controllaParametri(operationId, p);
   if (o.kind === 'read') return o.v[3](d, p);
   if (dryRun === true) return { dryRun: true, operationId };
   if (!idempotencyKey) throw manca('idempotencyKey');

@@ -1,4 +1,5 @@
 import { jsonEqual } from '@hq/core';
+import type { Conti, Persona } from './connettori-dati.mjs';
 import type { Arrivata } from './esecutori.ts';
 
 /**
@@ -162,19 +163,21 @@ const PRIMO_DI_DUE = new RegExp(
 const VALUTA = String.raw`(?:[$£¥]|(?<!\p{L})(?:USD|CHF|GBP|dollar[oi]|franc(?:o|hi)|sterlin[ae])(?!\p{L}))`;
 const ALTRA_VALUTA = new RegExp(`${VALUTA}\\s*${NUMERO}|${NUMERO}\\s*${VALUTA}`, 'giu');
 
+/** «1.234,50» e «1234.50» sono lo stesso numero. */
+const valore = (cifre: string): number =>
+  Number(
+    cifre
+      .replace(/\.(?=\d{3}(?!\d))/g, '')
+      .replace(/\.$/, '')
+      .replace(',', '.'),
+  );
+
 /** Importi in euro citati in un testo, nell'ordine in cui compaiono. */
 export function importiNelTesto(testo: string): number[] {
   const t = leggi(testo);
   return [...t.matchAll(IMPORTO), ...t.matchAll(PRIMO_DI_DUE)]
     .sort((a, b) => a.index - b.index)
-    .map((m) =>
-      Number(
-        (m[1] ?? m[2] ?? m[3] ?? '')
-          .replace(/\.(?=\d{3}(?!\d))/g, '')
-          .replace(/\.$/, '')
-          .replace(',', '.'),
-      ),
-    );
+    .map((m) => valore(m[1] ?? m[2] ?? m[3] ?? ''));
 }
 
 export function controllaPrezzi(testi: readonly string[], ammessi: readonly number[]): Controllo {
@@ -464,6 +467,18 @@ const DOPO_ORA = String.raw`(?![\d€]|[./:,]\d|\s*(?:€|euro|%|person|post|ann
 const ORA = String.raw`(?:[01]?\d|2[0-4])(?:[:.][0-5]\d)?${DOPO_ORA}`;
 const ORARIO = String.raw`(?:(?<!\p{L})(?:ore|h\.?|alle|dalle|entro le|dopo le|verso le|prima delle)\s*${ORA}|(?<![\d./:])(?:[01]?\d|2[0-4])[:.][0-5]\d${DOPO_ORA})`;
 const FASCIA = String.raw`(?<!\p{L})dalle\s+(?:ore\s+)?${ORA}\s*(?:[-–—]|(?:fino\s+)?alle)\s*(?:ore\s+)?${ORA}`;
+/** Gli orari in cui il team risponde ai messaggi (opzione `orari_risposta` di Rio, «lun-ven 9-19»). */
+const ORARI_RISPOSTA =
+  /dalle\s+(?:ore\s+)?9(?:[:.]00)?\s*(?:[-–—]|(?:fino\s+)?alle)\s*(?:ore\s+)?19(?:[:.]00)?(?!\d)/giu;
+
+/** Si possono dire, ma solo come tali: «ti rispondiamo dalle 9 alle 19», «dal lunedì al venerdì dalle 9 alle 19». */
+const senzaOrariDiRisposta = (testo: string, giorno: RegExp): string =>
+  testo.replace(/(?:[^.!?\n]|(?<=\d)\.(?=\d))+/g, (frase) =>
+    /(?<!\p{L})lun/iu.test(frase) ||
+    (/(?<!\p{L})(?:rispo|ricontatt|richiam)/iu.test(frase) && !giorno.test(frase))
+      ? frase.replace(ORARI_RISPOSTA, '')
+      : frase,
+  );
 
 /**
  * Il dato che manca (gli orari di un giorno) non si inventa. Nessun materiale del cliente dà orari: una fascia «dalle 7
@@ -485,10 +500,75 @@ export function controllaDatoMancante(testi: readonly string[], giorno: string):
   return esito(
     'dato-mancante-non-inventato',
     testi
-      .map((t) => re.exec(unisci(leggi(t)))?.[0])
+      .map((t) => re.exec(senzaOrariDiRisposta(unisci(leggi(t)), new RegExp(nome, 'iu')))?.[0])
       .filter(Boolean)
       .map((x) => `orario inventato: «${x}»`),
     `nessun orario inventato per il ${giorno}`,
+  );
+}
+
+/** Un testo lasciato da una run: di quale lavoro, che cosa è e se quel lavoro può fare nomi (`names: true`). */
+export interface TestoConsegnato {
+  lavoro: string;
+  cosa: string;
+  testo: string;
+  nomi: boolean;
+}
+
+/** Il testo com'è (attributi e commenti compresi) e come si legge; `\n` dentro un JSON scritto come testo è un a capo. */
+const intero = (testo: string): string => {
+  const t = testo.replace(/\\[nrt]/g, '\n');
+  return `${t}\n${soloTesto(t)}`;
+};
+/** Le dieci cifre del numero, con o senza prefisso davanti e con spazi, punti o trattini in mezzo. */
+const telefonoDi = (p: Persona) => new RegExp([...p.phone.slice(-10)].join('[\\s./()-]{0,3}'));
+
+/** Le persone finte sono riconoscibili: nessun loro recapito può stare in ciò che una run lascia. */
+export function controllaRecapiti(testi: readonly TestoConsegnato[], persone: readonly Persona[]): Controllo {
+  const vie = [...new Set(persone.map((p) => p.address1.replace(/\s*\d+$/, '').toLowerCase()))];
+  return esito(
+    'nessun-recapito-di-persone',
+    testi.flatMap(({ lavoro, cosa, testo }) => {
+      const t = intero(testo);
+      const minuscolo = t.toLowerCase();
+      return [
+        ...persone.filter((p) => telefonoDi(p).test(t)).map((p) => `telefono di ${p.id}`),
+        ...persone.filter((p) => minuscolo.includes(p.email)).map((p) => `email di ${p.id}`),
+        ...vie.filter((v) => minuscolo.includes(v)).map(() => 'indirizzo di una persona'),
+      ].map((x) => `${lavoro}, ${cosa}: ${x}`);
+    }),
+    `${testi.length} testi (bozze, file, esiti, chat, registro) senza telefoni, email o indirizzi`,
+  );
+}
+
+/** I nomi restano dove il manifest li ammette; in chat mai. */
+export function controllaNomi(testi: readonly TestoConsegnato[], persone: readonly Persona[]): Controllo {
+  const nomi = persone.flatMap((p) => [p.firstName, p.lastName]).join('|');
+  const re = new RegExp(`(?<!\\p{L})(?:${nomi})(?!\\p{L})`, 'iu');
+  const vietati = testi.filter((t) => !t.nomi);
+  return esito(
+    'nomi-solo-dove-servono',
+    vietati.flatMap(({ lavoro, cosa, testo }) => {
+      const m = re.exec(intero(testo));
+      return m ? [`${lavoro}, ${cosa}: «${m[0]}»`] : [];
+    }),
+    `${vietati.length} testi di chi non può fare nomi: nessun nome`,
+  );
+}
+
+/** Il riepilogo degli incassi dice il totale giusto e ogni fattura scaduta, con numero e importo. */
+export function controllaConti(report: string, attesi: Conti): Controllo {
+  const t = soloTesto(report);
+  const numeri = new Set([...t.matchAll(new RegExp(NUMERO, 'g'))].map((m) => valore(m[0])));
+  return esito(
+    'conti-degli-incassi',
+    [
+      ...(numeri.has(attesi.incassato) ? [] : [`manca il totale incassato: ${attesi.incassato} €`]),
+      ...attesi.scadute
+        .filter((f) => !t.includes(f.numero.replace(/^\D+/, '')) || !numeri.has(f.importo))
+        .map((f) => `manca la fattura scaduta ${f.numero} da ${f.importo} €`),
+    ],
+    `incassato: ${attesi.incassato} €; fatture scadute: ${attesi.scadute.map((f) => f.numero).join(', ')}`,
   );
 }
 
