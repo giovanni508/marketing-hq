@@ -100,7 +100,8 @@ finché non scrivi.
 - **Memoria.** Una sessione ferma occupa 200-250 MB, circa 400 per i cinque agenti che usano il browser. Lo script si
   ferma prima di lasciare meno di 2 GB liberi: per aprire tutti e 19 servono circa 9 GB liberi. Se non bastano ti dice
   chi manca: quelli aperti funzionano, per gli altri chiudi qualche programma e rilancialo. Per aprirne solo alcuni:
-  `node avvia-squadra.mjs --solo=zeno,kai,teo`.
+  `node avvia-squadra.mjs --solo=zeno,kai,teo`. Quando un agente è fermo da circa un'ora Claude Code ne libera la
+  memoria da solo: resta nel pannello e riparte, con la sua conversazione, quando gli scrivi.
 - **Connettori.** Ogni sessione vede i connettori del tuo account Claude e, tra i programmi MCP installati sul
   computer, solo quelli dei suoi connettori (per esempio `meta-ads` o `ghl`). Gli altri non partono: ripetuti per 19
   sessioni riempirebbero la memoria. Le tue altre sessioni di Claude Code non cambiano.
@@ -108,7 +109,7 @@ finché non scrivi.
   niente parte da solo. Le bozze le approvi nella sessione di Zeno, poi dici all'agente di eseguirle.
 - **Riaprire.** Rilancia lo script: le sessioni aperte non si duplicano, quelle ferme (hai spento il computer) riprendono
   con la loro conversazione.
-- **Chiudere.** Da HQ Lab con «Chiudi», che ferma solo le sessioni aperte dallo script. Nel pannello: `Ctrl+X` ferma la
+- **Chiudere.** Da HQ Lab con «Chiudi la sessione», che ferma solo le sessioni aperte dallo script. Nel pannello: `Ctrl+X` ferma la
   sessione scelta, `Ctrl+X` due volte la toglie anche dall'elenco. Le conversazioni restano sul computer
   (`claude --resume`).
 - **Dopo un aggiornamento** della light chiudi le sessioni e riaprile: una conversazione già iniziata tiene le

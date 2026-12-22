@@ -418,3 +418,12 @@ Su Vercel non c'è Claude: un messaggio scritto da una persona nella chat (`#squ
 - l'app mostra «sta scrivendo…» mentre la risposta si prepara (`chat_person_reply_state`) e, se dopo ~20 secondi nessun computer l'ha presa in carico, la nota «Gli agenti risponderanno appena un computer della squadra è acceso.»;
 - migrazione: `20261220002100_chat_risposte_persone.sql` (bundle: `pnpm db:bundle --da 20261220002100`).
 
+
+## Passa a Claude Code (decisioni 510-519)
+
+Un bottone apre sul computer di chi clicca una sessione di Claude Code per ogni agente; ciò che scrive lì compare nell'app. Guida per la persona: `docs/guide/passa-a-claude-code.md`.
+
+- migrazioni: `20261220003200_claude_code_tipo_job.sql` e `20261220003300_claude_code.sql`, da applicare **prima** di pubblicare l'app (bundle: `pnpm db:bundle --da 20261220003200`);
+- la pulizia di ogni notte è il lavoro `hq-prune-claude-code` di `pg_cron` (3:20 UTC): dopo la migrazione controlla in Integrations → Cron che ci sia;
+- ogni computer va aggiornato (si incolla di nuovo il comando di «Collega Claude») e per ora deve essere Windows, non l'app installata;
+- la prima volta la fiducia nella cartella e l'eventuale avviso sui permessi li accetta solo la persona, sul suo computer.

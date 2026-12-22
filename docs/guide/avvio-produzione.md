@@ -141,6 +141,8 @@ Lo script scarica HQ Lab in `%USERPROFILE%\hq-lab`, scrive `.env.local` con i so
 - **Dropbox**: collega il connettore nel **tuo** Claude Code. Il token resta lì, mai nel database.
 - **Browser per gli agenti**, facoltativo: segui `docs/guide/browser-degli-agenti.md`.
 
+**Passa a Claude Code.** Il bottone di HQ Lab apre sul tuo computer una sessione di Claude Code per ogni agente: cosa serve, cosa accettare la prima volta e quanta memoria occupa sono in `docs/guide/passa-a-claude-code.md`.
+
 ### Il Capo, la prima volta
 
 Il computer del Capo, al primo avvio, installa manifest e prompt degli agenti: lo fa da solo appena parte.
@@ -171,7 +173,8 @@ Queste cose si possono verificare solo sul tuo computer e sugli account veri:
 - aggiornamento dello schema già in produzione: `pnpm db:bundle --da 20261220002000` e incolla il file nell'SQL editor (la migrazione nuova è `20261220002000_drive_client_agenzia.sql`);
 - nomi degli strumenti di Dropbox e Playwright MCP sulla versione installata (finché non sono confermati, quelle funzioni restano spente);
 - caricamento dello storico nel bucket `hq-import` vero;
-- modello dell'email di Supabase.
+- modello dell'email di Supabase;
+- «Passa a Claude Code»: la domanda sulla fiducia e l'avviso sui permessi nella finestra vera, i 19 agenti insieme con il pannello, lo spegnimento del computer (`docs/guide/passa-a-claude-code.md`).
 
 Altro da sapere:
 
