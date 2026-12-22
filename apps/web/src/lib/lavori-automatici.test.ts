@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { automationsOf } from '../data/agent-manifests.ts';
 import type { AutomationsOverview, DraftFollowUp } from '../data/types.ts';
 import {
+  aloneText,
   followUpText,
   frequencyText,
   heroOf,
@@ -121,6 +122,19 @@ describe('quando parte la prossima volta', () => {
     expect(startsAlone({ type: 'manual' })).toBe(false);
     expect(startsAlone({ type: 'schedule' })).toBe(true);
     expect(startsAlone({ type: 'after_approval' })).toBe(true);
+  });
+});
+
+describe('accanto a un lavoro da lanciare', () => {
+  it('dice quando parte da solo, con parole di tutti i giorni', () => {
+    expect(aloneText({ when: 'Lunedì 8:00', trigger: { type: 'schedule' } })).toBe(
+      'Può partire da solo: lunedì 8:00',
+    );
+    expect(aloneText({ when: 'Dopo approvazione', trigger: { type: 'after_approval' } })).toBe(
+      'Parte da solo quando approvi la bozza che lo precede',
+    );
+    expect(aloneText({ when: 'Su richiesta', trigger: { type: 'manual' } })).toBe('');
+    expect(aloneText({ when: 'CTR in calo', trigger: { type: 'event', event: 'meta.ctr_drop' } })).toBe('');
   });
 });
 

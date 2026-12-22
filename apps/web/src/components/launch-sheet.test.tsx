@@ -72,9 +72,9 @@ describe('foglio «Lancia»: da cosa parte il lavoro', () => {
 
   it('dice quali possono partire da soli, senza promettere avvisi che HQ non riceve', () => {
     const own = form(row('tony-stark.caricamento-campagna-pausa', [pack]));
-    expect(own).toContain('Può partire da solo');
+    expect(own).toContain('Parte da solo quando approvi la bozza che lo precede');
     const never = form(row('tony-stark.refresh-creativita'));
     expect(never).toContain('Lancia Kai');
-    expect(never).not.toContain('Può partire da solo');
+    expect(never).not.toMatch(/partire da solo|Parte da solo/);
   });
 });

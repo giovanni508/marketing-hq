@@ -23,7 +23,7 @@ import {
   nothingToStartText,
   startingDraftText,
 } from '@/lib/launch';
-import { startsAlone } from '@/lib/lavori-automatici';
+import { aloneText } from '@/lib/lavori-automatici';
 
 /**
  * «Lancia» dalla pagina dell'agente (decisione 541): quale lavoro, cosa serve di preciso e, per il piano editoriale,
@@ -132,8 +132,8 @@ export function LaunchForm({ d, onClose }: { d: AgentDetail; onClose: () => void
               />
               <span className="min-w-0 flex-1">
                 <span className="block font-medium">{a.name}</span>
-                {startsAlone(a.trigger) ? (
-                  <span className="mt-0.5 block text-xs text-text-dim">Può partire da solo: {a.when}</span>
+                {aloneText(a) ? (
+                  <span className="mt-0.5 block text-xs text-text-dim">{aloneText(a)}</span>
                 ) : null}
               </span>
               <LevelBadge level={a.level} />

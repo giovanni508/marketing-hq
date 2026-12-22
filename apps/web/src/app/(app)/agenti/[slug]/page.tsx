@@ -134,7 +134,8 @@ function Postazione({ d, refresh }: { d: AgentDetail; refresh: () => Promise<boo
                 </Link>
               ) : null}
             </div>
-            {s.message ? (
+            {/* quante consegne aspettano l'ok è già scritto qui sopra: la frase che lo ripete non serve */}
+            {s.message && !(s.state === 'waiting' && s.pendingApprovals > 0 && !s.queued) ? (
               <Balloon className="max-w-xl" accent={e.color} tail={false}>
                 {s.message}
               </Balloon>

@@ -62,6 +62,14 @@ export const startsAlone = (t: Trigger): boolean =>
     ? (HQ_EVENT_TYPES as readonly string[]).includes(t.event ?? '')
     : t.type === 'schedule' || t.type === 'after_approval';
 
+/** Accanto a un lavoro da lanciare: se parte anche da solo, quando. Vuoto se parte solo a richiesta. */
+export function aloneText(a: { when: string; trigger: Trigger }): string {
+  if (!startsAlone(a.trigger)) return '';
+  return a.trigger.type === 'after_approval'
+    ? 'Parte da solo quando approvi la bozza che lo precede'
+    : `Può partire da solo: ${lower(a.when)}`;
+}
+
 /** Quando parte la prossima volta un lavoro, per la pagina dell'agente. */
 export function nextText(
   a: { nextRunAt: string | null; automation: { trigger: Trigger } },
