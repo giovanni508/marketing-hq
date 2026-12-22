@@ -118,9 +118,7 @@ export function claudeCodeStatus(s: (SessionTimes & SessionLive) | null, now: Da
       const late = now.getTime() - Date.parse(s.requestedAt) > CLAUDE_CODE_QUEUE_HINT_SECONDS * 1000;
       return {
         title: 'Chiamo il tuo computer',
-        detail: late
-          ? 'Ci sta mettendo un po\u2019: forse sta finendo un altro lavoro, oppure è spento.'
-          : null,
+        detail: late ? 'Ci sta mettendo un po\u2019: controlla che il computer sia acceso e sveglio.' : null,
         ...waiting,
       };
     }

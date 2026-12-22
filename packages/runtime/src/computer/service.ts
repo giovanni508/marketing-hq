@@ -258,6 +258,7 @@ export async function createComputerService(o: ComputerServiceOptions): Promise<
             served: (agencies) => {
               turnOffOthers(claudeCodeDir, agencies);
             },
+            claim: (deviceId) => claudeCodeRepo.claim(deviceId),
             bridge: (agency) =>
               createClaudeCodeBridge({
                 repo: claudeCodeRepo,

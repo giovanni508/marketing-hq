@@ -169,6 +169,40 @@ describe('passa a Claude Code: la sessione e il suo job', () => {
     expect((await claim(U.socio, pc, NUOVO)).map((j) => j.id)).toEqual([s.jobId]);
   });
 
+  it('un computer già al lavoro prende solo la richiesta diretta a lui, e solo se è della sua persona', async () => {
+    const pc = await device(U.socio, NUOVO);
+    const altro = await device(U.socio, NUOVO, 60, 'pc-2');
+    const s = await as(U.socio).start(SP, null);
+    await admin(
+      `insert into public.job_queue (workspace_id, kind, source, payload, priority, created_by, target_user_id)
+       values ($1, 'agent_run', 'manual', '{}'::jsonb, 90, $2, $2)`,
+      [SP, U.socio],
+    );
+    // il Capo, un'altra agenzia, chi guarda soltanto: mai il computer (né la richiesta) di un altro
+    for (const uid of [U.giovanni, EVIL])
+      expect(await errorOf(as(uid).claim(pc))).toMatch(/appartiene a un'altra persona/);
+    const ospite = await device(U.ospite, NUOVO);
+    expect(await errorOf(as(U.ospite).claim(ospite))).toMatch(/solo lettura/);
+    const capo = await device(U.giovanni, NUOVO);
+    expect(await as(U.giovanni).claim(capo)).toBeNull();
+    expect(await as(U.socio).claim(altro)).toBeNull();
+    expect(await as(U.socio).claim(pc)).toMatchObject({
+      id: s.jobId,
+      kind: 'claude_code_session',
+      status: 'claimed',
+      claimedBy: pc,
+      attempts: 1,
+    });
+    // l'altro lavoro resta in coda, la richiesta si prende una volta sola, le capacità del computer non cambiano
+    expect(await as(U.socio).claim(pc)).toBeNull();
+    expect(await admin(`select kind from public.job_queue where status = 'queued'`)).toEqual([
+      { kind: 'agent_run' },
+    ]);
+    expect((await admin(`select capabilities from public.devices where id = $1`, [pc]))[0]).toEqual({
+      capabilities: NUOVO,
+    });
+  });
+
   it('il job non si scrive a mano in coda', async () => {
     expect(
       await errorOf(

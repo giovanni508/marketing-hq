@@ -516,6 +516,7 @@ describe('computer intero', () => {
     stopSession?: (id: string) => Promise<void>;
     factory?: Partial<Parameters<typeof claudeCodeFactory>[0]>;
     served?: (agencies: readonly string[]) => void;
+    handlers?: ReturnType<ComputerRuntime['handlers']>;
   }) {
     const base = temp();
     const home = temp();
@@ -527,7 +528,7 @@ describe('computer intero', () => {
       machine: { machineId: 'm-cc', name: 'PC', platform: 'windows', appVersion: '0.0.1' },
       enabledAgencies: () => [WS],
       createRuntime: (): ComputerRuntime => ({
-        handlers: () => ({}),
+        handlers: () => o.handlers ?? {},
         extraCapabilities: async () => [],
         executor: new FakeExecutor(() => ''),
       }),
@@ -551,6 +552,7 @@ describe('computer intero', () => {
         ? {
             claudeCode: {
               ...(o.served ? { served: o.served } : {}),
+              claim: (deviceId) => repo().claim(deviceId),
               bridge: (agency) =>
                 createClaudeCodeBridge({
                   repo: repo(),
@@ -612,6 +614,50 @@ describe('computer intero', () => {
       await repo().close(s.id);
       await until(async () => bridgeFiles(join(t.base, WS)).read() === null);
     } finally {
+      t.c.stop();
+    }
+  });
+
+  it('con un agente al lavoro il bottone apre lo stesso, e di quello prende solo il suo lavoro', async () => {
+    const partiti: string[] = [];
+    let finisci = () => {};
+    const lungo = new Promise<void>((r) => {
+      finisci = r;
+    });
+    const t = computer({
+      claudeCode: true,
+      handlers: {
+        agent_run: async (job) => {
+          partiti.push(job.id);
+          await lungo;
+          return undefined;
+        },
+      },
+    });
+    const store = root.asUser(U.giovanni);
+    const run = () =>
+      store.jobs.enqueue({
+        workspaceId: WS,
+        kind: 'agent_run',
+        source: 'manual',
+        requiredCapabilities: ['claude'],
+        priority: 50,
+        maxAttempts: 1,
+      } as never);
+    await t.c.start();
+    try {
+      const primo = await run();
+      await until(async () => partiti.length === 1);
+      const secondo = await run();
+      const s = await repo().start(WS, null);
+      await until(async () => (await repo().get(s.id))?.phase === 'aperta');
+      expect(t.opened).toHaveLength(1);
+      expect(partiti).toEqual([primo?.id]);
+      expect((await store.jobs.get(secondo?.id as string))?.status).toBe('queued');
+      expect((await store.jobs.get(s.jobId as string))?.status).toBe('succeeded');
+      expect(await caps()).toEqual(expect.arrayContaining(['claude', CLAUDE_CODE_CAPABILITY]));
+    } finally {
+      finisci();
       t.c.stop();
     }
   });
