@@ -31,7 +31,8 @@
       "Bash(rm -fr *)",
       "Bash(git push *)",
       "Bash(git reset *)",
-      "PowerShell(Remove-Item *)"
+      "PowerShell(Remove-Item *)",
+      "Agent(web-fetch)"
     ]
   },
   "hooks": {
@@ -47,6 +48,21 @@
             ],
             "timeout": 15,
             "onFailure": "block"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "WebSearch|WebFetch|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/.claude/hooks/ricerche.mjs"
+            ],
+            "timeout": 10
           }
         ]
       }
