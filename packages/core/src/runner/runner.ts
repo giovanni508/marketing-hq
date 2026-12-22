@@ -102,6 +102,7 @@ import { executionFailure, RECOVERED_NOTE, recoverExecutionOutput } from './exec
 import { FINISH_WORK_RULES } from './finish-work.ts';
 import { ghlReadsFor } from './ghl-scope.ts';
 import { LiveFeed, type RunLivePublisher } from './live-feed.ts';
+import { isReadableMaterial, MATERIALS_FULL_CHARS } from './materials.ts';
 import { checkAgentOutput, isFormatIssue, parseHqOutput, replaceSources } from './output.ts';
 import { loadPreviousSteps, type PreviousStepRef, renderPreviousSteps } from './previous-steps.ts';
 import {
@@ -143,6 +144,17 @@ import {
   type WriteAssessment,
 } from './write-outcome.ts';
 
+/** Com'è andata la lettura delle cartelle del cliente su Drive prima della run (decisione 556). */
+export interface MaterialsReport {
+  /** File nuovi trovati. */
+  added?: number;
+  /** Perché l'elenco dei materiali può essere vecchio, in parole semplici. */
+  problem?: string;
+}
+
+/** Quanto si aspettano le cartelle del cliente prima di partire con l'elenco che c'è già. */
+export const MATERIALS_WAIT_MS = 20_000;
+
 export interface RunnerDeps {
   store: HqStore;
   executor: ClaudeExecutor;
@@ -160,6 +172,13 @@ export interface RunnerDeps {
    * di Roma. Senza, i file della consegna non si salvano (lo dice un evento della run).
    */
   outputWriter?: AgentOutputWriter;
+  /**
+   * Aggiorna l'elenco dei materiali del cliente da Drive prima di comporre il contesto (`createMaterialsRefresher` di
+   * @hq/runtime, decisione 556): senza, gli agenti vedono solo i file già nell'indice. Non ferma mai la run: oltre
+   * `materialsWaitMs` si parte con l'elenco che c'è.
+   */
+  refreshMaterials?: (input: { workspaceId: Id; clientId: Id }) => Promise<MaterialsReport>;
+  materialsWaitMs?: number;
   gate?: ActionGate;
   mcpServerNames?: McpServerNames;
   /**
@@ -946,6 +965,7 @@ export class Runner {
     let quality: QualityResult | null = null;
 
     try {
+      if (!approved && req.clientId) await this.refreshMaterials(req.workspaceId, req.clientId, emit);
       const ctx = await composeRunContext(
         { store, playbooks: this.d.playbooks },
         {
@@ -1919,6 +1939,44 @@ export class Runner {
     }
   }
 
+  /** L'elenco dei materiali del cliente aggiornato da Drive, senza far aspettare la run più del dovuto. */
+  private async refreshMaterials(
+    workspaceId: Id,
+    clientId: Id,
+    emit: (type: 'log', message: string) => Promise<unknown>,
+  ): Promise<void> {
+    if (!this.d.refreshMaterials) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<MaterialsReport>((resolve) => {
+      timer = setTimeout(
+        () => resolve({ problem: 'Drive ci mette troppo a rispondere' }),
+        this.d.materialsWaitMs ?? MATERIALS_WAIT_MS,
+      );
+    });
+    try {
+      const r = await Promise.race([this.d.refreshMaterials({ workspaceId, clientId }), late]);
+      if (r.problem)
+        await emit(
+          'log',
+          `Cartella del cliente su Drive non riletta (${clip(r.problem, 200)}): uso l'elenco dei file che ho già.`,
+        );
+      else if (r.added)
+        await emit(
+          'log',
+          r.added === 1
+            ? 'Trovato 1 file nuovo nella cartella del cliente.'
+            : `Trovati ${r.added} file nuovi nella cartella del cliente.`,
+        );
+    } catch (e) {
+      await emit(
+        'log',
+        `Cartella del cliente su Drive non riletta (${clip((e as Error).message, 200)}): uso l'elenco dei file che ho già.`,
+      );
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   /** Legge i materiali da Drive. Oltre la soglia li riassume il modello leggero (fase `light`). */
   private async prepareMaterials(
     ctx: RunContext,
@@ -1933,6 +1991,7 @@ export class Runner {
   ): Promise<{ materials: MaterialText[]; summary: string | null }> {
     const materials: MaterialText[] = [];
     for (const m of ctx.driveMaterials) {
+      if (!isReadableMaterial(m)) continue;
       try {
         const text = await this.d.drive.readText(m.driveFileId);
         if (text?.trim()) materials.push({ name: m.name, logicalPath: m.logicalPath, url: m.url, text });
@@ -1941,7 +2000,7 @@ export class Runner {
       }
     }
     const total = materials.reduce((s, m) => s + m.text.length, 0);
-    if (materials.length > 0 && total > 8000) {
+    if (total > MATERIALS_FULL_CHARS) {
       const summary = await runPhase({
         phase: 'light',
         model: ctx.agent.models.light,

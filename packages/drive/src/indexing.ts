@@ -15,6 +15,10 @@ import type { DriveStore } from './structure.ts';
 export const INDEXED_PATHS = ['01_Materiali cliente', '02_Brand'] as const;
 
 const MAX_DEPTH = 8;
+/** Cartelle lette insieme: prima di una run si aspetta questa lettura, quindi deve essere breve. */
+const PARALLEL_FOLDERS = 4;
+/** Oltre questo numero di file nuovi in una volta sola nessun evento per file: resta la riga nel feed. */
+const MAX_FILE_EVENTS = 20;
 const SYSTEM: Actor = { type: 'system' };
 
 export interface NewMaterial {
@@ -36,6 +40,12 @@ export interface IndexResult {
   updated: number;
   /** File dell'indice non più presenti su Drive (segnati con `deletedAt`). */
   deleted: number;
+  /** Nessun file del cliente era ancora nell'indice. */
+  firstRead: boolean;
+  /** Cartelle lette davvero (0 = il cliente non ha ancora le cartelle dei materiali, o non si aprono). */
+  folders: number;
+  /** Cartelle registrate che questo account Google non può aprire: i loro file restano com'erano. */
+  unreachable: string[];
   /** Frasi per la Caverna, es. "3 nuovi materiali caricati da Filippo". */
   summaries: string[];
 }
@@ -50,6 +60,11 @@ export interface IndexInput {
    * Va passato a `true` solo dalla connessione iniziale del cliente.
    */
   baseline?: boolean;
+  /**
+   * Alla prima lettura (nessun file del cliente nell'indice) i file trovati si annunciano con UNA riga nel feed e
+   * nessun evento per file: una cartella con anni di materiali non è una valanga di novità (decisione 556).
+   */
+  summarizeFirstRead?: boolean;
   actor?: Actor;
   now?: () => Date;
 }
@@ -66,7 +81,7 @@ export function summarizeNewMaterials(files: Array<Pick<NewMaterial, 'uploadedBy
 
 /**
  * Sincronizza l'indice di `01_Materiali cliente` e `02_Brand` (nome, tipo, data, link, chi l'ha caricato)
- * e rileva i file nuovi rispetto all'indice precedente. Pensato per il job orario.
+ * e rileva i file nuovi rispetto all'indice precedente. Gira ogni ora e prima di ogni run (decisione 556).
  */
 export async function indexClientMaterials(
   deps: {
@@ -85,21 +100,36 @@ export async function indexClientMaterials(
   const previous = new Map(previousAll.filter((f) => inScope(f.logicalPath)).map((f) => [f.driveFileId, f]));
 
   const found: Array<{ ref: DriveFileRef; logicalPath: string }> = [];
-  const walk = async (folderId: string, logicalPath: string, depth: number) => {
-    for (const child of await deps.drive.listChildren(folderId)) {
-      if (child.isFolder) {
-        if (depth < MAX_DEPTH) await walk(child.id, `${logicalPath}/${child.name}`, depth + 1);
-      } else found.push({ ref: child, logicalPath });
-    }
-  };
   const walked: string[] = [];
+  const unreachable: string[] = [];
+  const queue: Array<{ id: string; logicalPath: string; depth: number }> = [];
   for (const root of paths) {
     const folder = folders.find((f) => sameFolderName(f.logicalPath, root));
-    if (folder) {
-      await walk(folder.driveFolderId, folder.logicalPath, 0);
-      walked.push(folder.logicalPath);
+    if (!folder) continue;
+    // chi non può aprire la cartella non la vede vuota: i file già nell'indice non sono "cancellati"
+    if (!(await deps.drive.getFolder(folder.driveFolderId))) {
+      unreachable.push(folder.logicalPath);
+      continue;
     }
+    queue.push({ id: folder.driveFolderId, logicalPath: folder.logicalPath, depth: 0 });
+    walked.push(folder.logicalPath);
   }
+  while (queue.length > 0) {
+    const batch = queue.splice(0, PARALLEL_FOLDERS);
+    const lists = await Promise.all(batch.map((f) => deps.drive.listChildren(f.id)));
+    for (const [i, folder] of batch.entries())
+      for (const child of lists[i] ?? []) {
+        if (!child.isFolder) found.push({ ref: child, logicalPath: folder.logicalPath });
+        else if (folder.depth < MAX_DEPTH)
+          queue.push({
+            id: child.id,
+            logicalPath: `${folder.logicalPath}/${child.name}`,
+            depth: folder.depth + 1,
+          });
+      }
+  }
+  // i file scritti dagli agenti hanno la loro run: non dicono se i materiali del cliente sono già stati letti
+  const firstRead = ![...previous.values()].some((f) => !f.runId);
 
   const newFiles: NewMaterial[] = [];
   const toUpsert: Array<Omit<DriveFileEntry, 'id' | 'indexedAt'>> = [];
@@ -153,9 +183,17 @@ export async function indexClientMaterials(
   }
   if (toUpsert.length > 0) await deps.store.upsertDriveFiles(toUpsert);
 
-  const summaries = summarizeNewMaterials(newFiles);
+  const quiet = firstRead && input.summarizeFirstRead === true;
+  const summaries =
+    quiet && newFiles.length > 0
+      ? [
+          newFiles.length === 1
+            ? 'Prima lettura dei materiali su Drive: 1 file'
+            : `Prima lettura dei materiali su Drive: ${newFiles.length} file`,
+        ]
+      : summarizeNewMaterials(newFiles);
   const actor = input.actor ?? SYSTEM;
-  const events: HqEvent[] = newFiles.map((f) =>
+  const events: HqEvent[] = (quiet || newFiles.length > MAX_FILE_EVENTS ? [] : newFiles).map((f) =>
     makeEvent(
       'drive.new_file',
       input.workspaceId,
@@ -185,8 +223,17 @@ export async function indexClientMaterials(
         type: 'drive.materials_added',
         summary,
         subject: { type: 'client', id: input.clientId },
-        payload: { count: newFiles.length },
+        payload: { count: newFiles.length, ...(quiet ? { firstRead: true } : {}) },
       });
   }
-  return { scanned: found.length, newFiles, updated, deleted, summaries };
+  return {
+    scanned: found.length,
+    newFiles,
+    updated,
+    deleted,
+    firstRead,
+    folders: walked.length,
+    unreachable,
+    summaries,
+  };
 }

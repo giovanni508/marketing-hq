@@ -7,6 +7,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./whisper": "./src/whisper-cpp.ts",
+    "./materials": "./src/materials.ts",
     "./history-import": "./src/history-import/index.ts",
     "./account-discovery": "./src/account-discovery/index.ts",
     "./style-guide": "./src/style-guide/index.ts",

@@ -172,6 +172,8 @@ export const RunContext = z.object({
   lessons: z.array(Lesson).default([]),
   /** Materiali pertinenti da 01_Materiali cliente e 02_Brand. */
   driveMaterials: z.array(DriveFileEntry).default([]),
+  /** Altri file del cliente nelle stesse cartelle, oltre a quelli elencati (contratti 1.13, decisione 556). */
+  driveMaterialsOmitted: z.number().int().nonnegative().optional(),
   options: JsonObject.default({}),
   launchedBy: z.object({ userId: Id.nullable(), deviceId: Id.nullable() }),
   budget: z.object({

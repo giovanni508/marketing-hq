@@ -60,6 +60,32 @@ function makeDocx(text: string): Buffer {
   });
 }
 
+/** Un foglio Excel vero: testi condivisi, numeri, una data, una cella vuota in mezzo e un foglio nascosto. */
+function makeXlsx(): Buffer {
+  const ns = 'xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"';
+  return zip({
+    'xl/workbook.xml': `<?xml version="1.0"?><workbook ${ns} xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Listino &amp; corsi" sheetId="1" r:id="rId1"/><sheet name="Appunti" sheetId="2" state="hidden" r:id="rId2"/><sheet name="Orari" sheetId="3" r:id="rId3"/></sheets></workbook>`,
+    'xl/_rels/workbook.xml.rels':
+      '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Target="worksheets/sheet2.xml"/><Relationship Id="rId3" Target="/xl/worksheets/sheet3.xml"/></Relationships>',
+    'xl/sharedStrings.xml': `<sst ${ns}><si><t>Abbonamento</t></si><si><t>Prezzo €</t></si><si><r><t>Mensile </t></r><r><t>base</t></r></si><si><t>Valido fino al</t></si></sst>`,
+    'xl/styles.xml': `<styleSheet ${ns}><numFmts count="1"><numFmt numFmtId="164" formatCode="dd/mm/yyyy"/></numFmts><cellStyleXfs><xf numFmtId="14"/></cellStyleXfs><cellXfs><xf numFmtId="0"/><xf numFmtId="164"/></cellXfs></styleSheet>`,
+    'xl/worksheets/sheet1.xml': `<worksheet ${ns}><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c><c r="D1" t="s"><v>3</v></c></row><row r="2"><c r="A2" t="s"><v>2</v></c><c r="B2"><f>49+0.9</f><v>49.899999999999999</v></c><c r="C2"/><c r="D2" s="1"><v>46387</v></c></row><row r="3"/></sheetData></worksheet>`,
+    'xl/worksheets/sheet2.xml': `<worksheet ${ns}><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>margine interno 40%</t></is></c></row></sheetData></worksheet>`,
+    'xl/worksheets/sheet3.xml': `<worksheet ${ns}><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Lun-Ven 7-22</t></is></c><c r="B1" t="b"><v>1</v></c></row></sheetData></worksheet>`,
+  });
+}
+
+function makePptx(): Buffer {
+  const slide = (...lines: string[]) =>
+    `<p:sld><p:txBody>${lines.map((l) => `<a:p><a:r><a:t>${l}</a:t></a:r></a:p>`).join('')}</p:txBody></p:sld>`;
+  return zip({
+    'ppt/slides/slide10.xml': slide('Ultima'),
+    'ppt/slides/slide2.xml': slide('Tono di voce', 'Diretto, mai aggressivo'),
+    'ppt/slides/slide1.xml': slide('Brand book 2026'),
+    'ppt/notesSlides/notesSlide1.xml': slide('nota del relatore'),
+  });
+}
+
 function makePdf(text: string): Buffer {
   const objs = [
     '<< /Type /Catalog /Pages 2 0 R >>',
@@ -88,6 +114,48 @@ describe('estrazione del testo', () => {
     expect(detectTextKind('a', 'application/pdf')).toBe('pdf');
     expect(detectTextKind('a.DOCX', '')).toBe('docx');
     expect(detectTextKind('a.png', 'image/png')).toBe('unsupported');
+    expect(detectTextKind('listino.XLSX', '')).toBe('xlsx');
+    expect(detectTextKind('brand.pptx', '')).toBe('pptx');
+  });
+
+  it('Excel: ogni foglio visibile con il suo nome, colonne allineate, prezzi e date leggibili', async () => {
+    const text = await extractText({ name: 'listino.xlsx', mimeType: '', bytes: makeXlsx() });
+    expect(text).toBe(
+      [
+        'Foglio «Listino & corsi»',
+        'Abbonamento | Prezzo € |  | Valido fino al',
+        'Mensile base | 49.9 |  | 31/12/2026',
+        '',
+        'Foglio «Orari»',
+        'Lun-Ven 7-22 | sì',
+      ].join('\n'),
+    );
+    expect(text).not.toContain('margine interno');
+  });
+
+  it('PowerPoint: le diapositive nel loro ordine, senza le note', async () => {
+    const text = await extractText({ name: 'brand.pptx', mimeType: '', bytes: makePptx() });
+    expect(text).toBe(
+      'Diapositiva 1\nBrand book 2026\n\nDiapositiva 2\nTono di voce\nDiretto, mai aggressivo\n\nDiapositiva 3\nUltima',
+    );
+  });
+
+  it('un Excel rovinato o ostile non blocca: errore chiaro, in un attimo', async () => {
+    await expect(
+      extractText({ name: 'x.xlsx', mimeType: '', bytes: zip({ 'a.txt': 'niente fogli' }) }),
+    ).rejects.toMatchObject({ code: 'unsupported' });
+    const ns = '<workbook><sheets><sheet name="S" r:id="r1"/></sheets></workbook>';
+    const t = Date.now();
+    await extractText({
+      name: 'y.xlsx',
+      mimeType: '',
+      bytes: zip({
+        'xl/workbook.xml': ns,
+        'xl/_rels/workbook.xml.rels': '<Relationship Id="r1" Target="worksheets/s.xml"/>',
+        'xl/worksheets/s.xml': `<row><c r="A1" t="inlineStr"><is><t>${'<c <t "'.repeat(300_000)}`,
+      }),
+    });
+    expect(Date.now() - t).toBeLessThan(3000);
   });
 
   it('docx reale', async () => {

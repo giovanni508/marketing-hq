@@ -71,6 +71,7 @@ import {
   FakeHistoryReader,
   FakeImportBucket,
 } from '@hq/runtime/history-import';
+import { createMaterialsRefresher, materialsReport } from '@hq/runtime/materials';
 import {
   createStyleGuideHandler,
   FakePageFetcher,
@@ -670,6 +671,7 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
     let r = runners.get(userId);
     if (!r) {
       const s = userStore(userId);
+      const materials = createMaterialsRefresher({ drive, store: s, bus });
       r = new Runner({
         store: s,
         executor,
@@ -678,6 +680,8 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
         agents: registry,
         playbooks,
         outputWriter: driveOutputWriter({ drive, store: s.clients }),
+        // come sul computer vero: i file caricati nella cartella del cliente arrivano alla run (decisione 556)
+        refreshMaterials: async (input) => materialsReport(await materials.refresh(input)),
         mcpTools: mcpToolPolicies(),
         spendPricer: listinoSpendPricer,
         chat: chatFor(userId),

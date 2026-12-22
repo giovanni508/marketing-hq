@@ -1,5 +1,8 @@
-import { inflateRawSync } from 'node:zlib';
 import { DriveError } from './errors.ts';
+import { pptxText, xlsxText } from './office.ts';
+import { assertZipWithinLimit } from './zip.ts';
+
+export { assertZipWithinLimit };
 
 /**
  * Limiti per i file non fidati (caricati dal cliente o da chiunque abbia accesso alla cartella).
@@ -8,7 +11,7 @@ import { DriveError } from './errors.ts';
 export interface TextLimits {
   /** Dimensione massima del file da scaricare e analizzare. */
   maxSourceBytes: number;
-  /** Totale massimo decompresso di un .docx (difesa dagli zip bomb, verificato decomprimendo davvero). */
+  /** Totale massimo decompresso di un .docx, .xlsx o .pptx (difesa dagli zip bomb, verificato decomprimendo davvero). */
   maxUnzippedBytes: number;
   /** Pagine massime lette da un PDF. */
   maxPdfPages: number;
@@ -31,62 +34,21 @@ export function assertSourceSize(name: string, size: number | null | undefined, 
     );
 }
 
-/**
- * Controlla un archivio zip (.docx) prima di passarlo a mammoth: decomprime ogni voce con un tetto sul
- * totale, così le dimensioni dichiarate nell'archivio (falsificabili) non contano.
- */
-export function assertZipWithinLimit(bytes: Uint8Array, maxUnzippedBytes: number): void {
-  const buf = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  let eocd = -1;
-  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 22 - 0xffff); i--) {
-    if (buf.readUInt32LE(i) === 0x06054b50) {
-      eocd = i;
-      break;
-    }
-  }
-  if (eocd < 0) throw new Error('archivio zip non valido');
-  const entries = buf.readUInt16LE(eocd + 10);
-  let p = buf.readUInt32LE(eocd + 16);
-  let budget = maxUnzippedBytes;
-  for (let n = 0; n < entries; n++) {
-    if (p + 46 > buf.length || buf.readUInt32LE(p) !== 0x02014b50) throw new Error('archivio zip non valido');
-    const method = buf.readUInt16LE(p + 10);
-    const compressed = buf.readUInt32LE(p + 20);
-    const local = buf.readUInt32LE(p + 42);
-    p += 46 + buf.readUInt16LE(p + 28) + buf.readUInt16LE(p + 30) + buf.readUInt16LE(p + 32);
-    if (local + 30 > buf.length || buf.readUInt32LE(local) !== 0x04034b50)
-      throw new Error('archivio zip non valido');
-    const start = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
-    if (compressed === 0xffffffff || start + compressed > buf.length)
-      throw new Error('archivio zip non valido');
-    let size: number;
-    if (method === 0) size = compressed;
-    else if (method === 8) {
-      try {
-        size = inflateRawSync(buf.subarray(start, start + compressed), {
-          maxOutputLength: Math.max(1, budget),
-        }).length;
-      } catch (cause) {
-        if ((cause as NodeJS.ErrnoException).code === 'ERR_BUFFER_TOO_LARGE' || cause instanceof RangeError)
-          throw new DriveError('unsupported', 'documento troppo grande una volta decompresso', { cause });
-        throw cause;
-      }
-    } else throw new Error(`compressione zip non supportata (${method})`);
-    budget -= size;
-    if (budget < 0) throw new DriveError('unsupported', 'documento troppo grande una volta decompresso');
-  }
-}
-
 const TEXT_EXT = /\.(txt|md|markdown|csv|json|html?|xml|srt|vtt)$/i;
-const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+const OFFICE = 'application/vnd.openxmlformats-officedocument';
+const DOCX_MIME = `${OFFICE}.wordprocessingml.document`;
+export const XLSX_MIME = `${OFFICE}.spreadsheetml.sheet`;
+const PPTX_MIME = `${OFFICE}.presentationml.presentation`;
 
-export type TextKind = 'text' | 'pdf' | 'docx' | 'unsupported';
+export type TextKind = 'text' | 'pdf' | 'docx' | 'xlsx' | 'pptx' | 'unsupported';
 
 export function detectTextKind(name: string, mimeType: string): TextKind {
   const mime = mimeType.toLowerCase();
   if (mime.startsWith('text/') || mime === 'application/json' || TEXT_EXT.test(name)) return 'text';
   if (mime === 'application/pdf' || /\.pdf$/i.test(name)) return 'pdf';
   if (mime === DOCX_MIME || /\.docx$/i.test(name)) return 'docx';
+  if (mime === XLSX_MIME || /\.xlsx$/i.test(name)) return 'xlsx';
+  if (mime === PPTX_MIME || /\.pptx$/i.test(name)) return 'pptx';
   return 'unsupported';
 }
 
@@ -122,7 +84,7 @@ export const defaultExtractors: TextExtractors = {
   },
 };
 
-/** Testo estratto da txt/md/pdf/docx; null per i tipi non leggibili (immagini, video, …). */
+/** Testo estratto da txt/md/pdf/docx/xlsx/pptx; null per i tipi non leggibili (immagini, video, …). */
 export async function extractText(
   input: { name: string; mimeType: string; bytes: Uint8Array },
   extractors: TextExtractors = defaultExtractors,
@@ -143,6 +105,12 @@ export async function extractText(
       case 'docx':
         assertZipWithinLimit(input.bytes, limits.maxUnzippedBytes);
         text = await extractors.docx(input.bytes);
+        break;
+      case 'xlsx':
+        text = xlsxText(input.bytes, limits);
+        break;
+      case 'pptx':
+        text = pptxText(input.bytes, limits);
         break;
     }
     const clean = text

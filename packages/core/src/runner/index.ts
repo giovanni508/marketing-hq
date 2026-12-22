@@ -10,6 +10,7 @@ export * from './finish-work.ts';
 export * from './ghl-scope.ts';
 export * from './live-delivery.ts';
 export * from './live-feed.ts';
+export * from './materials.ts';
 export * from './output.ts';
 export * from './partial-json.ts';
 export * from './previous-steps.ts';

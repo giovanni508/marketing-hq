@@ -1,11 +1,11 @@
-import { DEFAULT_FOLDER_TEMPLATE, type JobHandler } from '@hq/core';
+import { type Actor, DEFAULT_FOLDER_TEMPLATE, type DriveClient, type Id, type JobHandler } from '@hq/core';
 import { ensureClientFolderStructure, indexClientMaterials } from '@hq/drive';
 import type { ComputerHandlerContext } from './handler-context.ts';
 
 /**
  * Job `drive_sync` (decisione 222): `{ action: 'ensure_structure', clientId }` crea le sottocartelle del template sotto
- * la radice già salvata; `{ action: 'index', clientId }` aggiorna l'indice dei materiali. Il cliente deve essere
- * dell'agenzia del job (e quindi di questo computer): un payload che punta a un cliente di un'altra agenzia è rifiutato
+ * la radice già salvata e legge subito i materiali che ci sono già (decisione 556); `{ action: 'index', clientId }`
+ * aggiorna solo l'indice dei materiali. Il cliente deve essere dell'agenzia del job (e quindi di questo computer): un payload che punta a un cliente di un'altra agenzia è rifiutato
  * anche se le RLS lo nasconderebbero comunque.
  */
 export function createDriveSyncHandler(ctx: ComputerHandlerContext): JobHandler {
@@ -34,13 +34,17 @@ export function createDriveSyncHandler(ctx: ComputerHandlerContext): JobHandler 
           actor,
         },
       );
-      return { action, created: res.createdPaths.length, existing: res.existingPaths.length };
+      const made = { action, created: res.createdPaths.length, existing: res.existingPaths.length };
+      try {
+        // le cartelle sono pronte: se il cliente aveva già dei materiali, gli agenti li vedono da adesso
+        return { ...made, scanned: (await index(ctx, ctx.drive, clientId, actor)).scanned };
+      } catch {
+        // le cartelle ci sono: i materiali li legge il giro orario, o la prossima run
+        return made;
+      }
     }
     if (action === 'index') {
-      const res = await indexClientMaterials(
-        { drive: ctx.drive, store: ctx.store.clients, bus: ctx.bus, activity: ctx.store.collaboration },
-        { workspaceId: ctx.workspaceId, clientId, actor, now: ctx.now },
-      );
+      const res = await index(ctx, ctx.drive, clientId, actor);
       return {
         action,
         scanned: res.scanned,
@@ -51,4 +55,11 @@ export function createDriveSyncHandler(ctx: ComputerHandlerContext): JobHandler 
     }
     throw new Error(`drive_sync: azione sconosciuta "${String(action)}"`);
   };
+}
+
+function index(ctx: ComputerHandlerContext, drive: DriveClient, clientId: Id, actor: Actor) {
+  return indexClientMaterials(
+    { drive, store: ctx.store.clients, bus: ctx.bus, activity: ctx.store.collaboration },
+    { workspaceId: ctx.workspaceId, clientId, actor, summarizeFirstRead: true, now: ctx.now },
+  );
 }

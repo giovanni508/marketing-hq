@@ -14,6 +14,7 @@ import {
 } from '../contracts/index.ts';
 import { DEFAULT_TIME_ZONE, romeMonth } from '../defaults/time.ts';
 import type { HqStore } from '../store/extensions.ts';
+import { pickMaterials } from './materials.ts';
 import { composeTeamState, isOrchestrator } from './team-state.ts';
 
 /** Fornisce i file del playbook di un settore (`playbooks/<settore>/*.md`). */
@@ -93,7 +94,7 @@ export interface ComposeDeps {
   playbooks?: PlaybookProvider;
   /** Quante voci di memoria per livello (default 5). */
   memoryPerScope?: number;
-  /** Quanti materiali Drive (default 8). */
+  /** Di quanti documenti su Drive si legge il testo (default 8). */
   maxMaterials?: number;
 }
 
@@ -143,6 +144,7 @@ export async function composeRunContext(deps: ComposeDeps, params: ComposeParams
   let client: RunContext['client'] = null;
   let sectorIds: string[] = [];
   let materials: DriveFileEntry[] = [];
+  let omitted = 0;
   let clientCap: number | null = null;
   let clientRow: Awaited<ReturnType<HqStore['clients']['get']>> = null;
 
@@ -169,11 +171,10 @@ export async function composeRunContext(deps: ComposeDeps, params: ComposeParams
             store.clients.listDriveFiles(params.clientId as Id, { logicalPathPrefix: p }),
           ),
         );
-    materials = lists
-      .flat()
-      .filter((m) => !m.mimeType.includes('folder') && !m.deletedAt)
-      .sort((a, b) => b.modifiedAt.localeCompare(a.modifiedAt))
-      .slice(0, deps.maxMaterials ?? 8);
+    ({ materials, omitted } = pickMaterials(
+      lists.flat(),
+      deps.maxMaterials !== undefined ? { read: deps.maxMaterials } : {},
+    ));
   }
 
   // Playbook di settore (primario per primo).
@@ -263,6 +264,7 @@ export async function composeRunContext(deps: ComposeDeps, params: ComposeParams
     memory,
     lessons,
     driveMaterials: materials,
+    ...(omitted > 0 ? { driveMaterialsOmitted: omitted } : {}),
     options,
     launchedBy: { userId: params.launchedBy, deviceId: params.deviceId },
     budget: {

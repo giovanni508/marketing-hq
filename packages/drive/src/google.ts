@@ -12,6 +12,7 @@ import {
   extractText,
   type TextExtractors,
   type TextLimits,
+  XLSX_MIME,
 } from './text.ts';
 import { FOLDER_MIME, type ShareableDriveClient } from './types.ts';
 
@@ -188,12 +189,13 @@ export class GoogleDriveClient implements ShareableDriveClient {
         );
       }
       if (mime === 'application/vnd.google-apps.spreadsheet') {
+        // in Excel e non in CSV: il CSV di Google porta solo il primo foglio, e un listino spesso ne ha più d'uno
         const res = await this.api.files.export(
-          { fileId, mimeType: 'text/csv' },
+          { fileId, mimeType: XLSX_MIME },
           { responseType: 'arraybuffer' },
         );
         return await extractText(
-          { name: `${name}.csv`, mimeType: 'text/csv', bytes: new Uint8Array(res.data as ArrayBuffer) },
+          { name: `${name}.xlsx`, mimeType: XLSX_MIME, bytes: new Uint8Array(res.data as ArrayBuffer) },
           this.extractors,
           this.limits,
         );
@@ -209,6 +211,7 @@ export class GoogleDriveClient implements ShareableDriveClient {
       return await extractText(
         { name, mimeType: mime, bytes: new Uint8Array(res.data as unknown as ArrayBuffer) },
         this.extractors,
+        this.limits,
       );
     } catch (err) {
       throw wrap(err, `lettura del contenuto di "${name}"`);

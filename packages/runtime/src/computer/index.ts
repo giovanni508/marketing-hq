@@ -82,6 +82,12 @@ export {
   type PurgeOptions,
   purgeClaudeRunHistory,
 } from './isolation.ts';
+export {
+  createMaterialsSync,
+  type MaterialsSweep,
+  type MaterialsSync,
+  type MaterialsSyncOptions,
+} from './materials-sync.ts';
 export { openSystemUrl } from './open-url.ts';
 export {
   createRefreshSignal,

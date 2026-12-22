@@ -54,6 +54,7 @@ import { type GoogleOauthClient, resolveDriveClient } from './drive-client.ts';
 import { createDriveResolver } from './drive-for.ts';
 import { COMPUTER_HANDLER_FACTORIES } from './handler-registry.ts';
 import { createComputerExecutor, type IsolatedExecutorOptions } from './isolation.ts';
+import { createMaterialsSync } from './materials-sync.ts';
 import type { SecretStore } from './secrets.ts';
 import { stableMachineId } from './secrets.ts';
 
@@ -335,6 +336,16 @@ export async function createComputerService(o: ComputerServiceOptions): Promise<
         agency,
         agents: registry,
         writer: agency.drive ? driveOutputWriter({ drive: agency.drive, store: o.store.clients }) : null,
+        onLog: log,
+      }),
+    // materiali dei clienti su Drive (decisione 556): con l'account Google della persona, sui clienti su cui può operare
+    materials: (agency, runtime) =>
+      runtime.materials &&
+      createMaterialsSync({
+        refresher: runtime.materials,
+        store: o.store,
+        agency,
+        userId: o.userId as Id,
         onLog: log,
       }),
     healthDeps: (agency) => ({

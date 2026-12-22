@@ -42,6 +42,7 @@ import { driveOutputWriter } from '@hq/drive';
 import { claudeVersionCheck } from './claude-version.ts';
 import { createHistoryImportHandler, type HistoryImportDeps } from './history-import/handler.ts';
 import { ClaudeHistoryReader } from './history-import/reader.ts';
+import { createMaterialsRefresher, type MaterialsRefresher, materialsReport } from './materials.ts';
 
 export interface LocalRuntimeOptions {
   /** Lo store di chi esegue (la persona di questo computer: le RLS valgono per lei). */
@@ -132,6 +133,8 @@ export interface LocalRuntime {
   detachChatReplies(): void;
   /** Listino per ricalcolare il costo delle bozze di spesa: da passare anche a `decideDraft` e `ApprovedActionExecutor`. */
   spendPricer: SpendPricer;
+  /** Elenco dei materiali dei clienti aggiornato da Drive: prima di ogni run, e nel giro orario del computer (decisione 556). */
+  materials: MaterialsRefresher;
   /** Versione di Claude Code verificata (lancia `ClaudeVersionError` se manca o è troppo vecchio). */
   checkClaude(): Promise<string>;
   /** Esito della pulizia all'avvio delle cartelle temporanee rimaste (null se disattivata). Non fallisce mai. */
@@ -186,6 +189,12 @@ export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
     ...(options.now ? { now: options.now } : {}),
   });
   let detachReplies = options.chatReplies === false ? () => {} : chatReplier.attach();
+  const materials = createMaterialsRefresher({
+    drive: options.drive,
+    store: options.store,
+    bus,
+    ...(options.now ? { now: options.now } : {}),
+  });
   const runner = new Runner({
     store: options.store,
     chat,
@@ -196,6 +205,7 @@ export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
     agents: options.agents,
     ...(options.playbooks ? { playbooks: options.playbooks } : {}),
     outputWriter: driveOutputWriter({ drive: options.drive, store: options.store.clients }),
+    refreshMaterials: async (input) => materialsReport(await materials.refresh(input)),
     gate,
     spendPricer: listinoSpendPricer,
     mcpTools: mcpToolPolicies(),
@@ -232,6 +242,7 @@ export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
       detachReplies = () => {};
     },
     spendPricer: listinoSpendPricer,
+    materials,
     tempCleanup,
     checkClaude,
     async extraCapabilities() {

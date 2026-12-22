@@ -1,7 +1,6 @@
 import { basename } from 'node:path';
 import { mcpToolPolicies } from '@hq/connectors';
 import { type Draft, mcpServerVariants, PILOT_CLIENT_ID } from '@hq/core';
-import { indexClientMaterials } from '@hq/drive';
 import type { DataError, DraftView, PlanRunView } from '../../src/data/types.ts';
 import { type Ambiente, type JobFinito, U, WS } from './ambiente.ts';
 import type { Fase } from './argomenti.ts';
@@ -92,16 +91,6 @@ export async function preparaCliente(a: Ambiente): Promise<void> {
       uploadedBy: 'Cliente',
     });
   }
-  const indice = await indexClientMaterials(
-    { drive: a.rt.drive, store: store.clients, bus: a.rt.bus, activity: store.collaboration },
-    { workspaceId: WS, clientId: a.clientId },
-  );
-  a.atteso(
-    'P1',
-    'materiali-indicizzati',
-    indice.scanned === materiali().length,
-    `${indice.scanned} file su ${materiali().length}`,
-  );
   for (const slug of AGENTI) await a.chiama(a.capo, 'setClientAgent', WS, a.clientId, slug, true);
 }
 
@@ -218,6 +207,14 @@ async function p1(a: Ambiente): Promise<void> {
   );
   a.atteso('P1', 'senza-account-meta-non-si-lancia', rifiuto === 'blocked', rifiuto);
   await lancia(a, 'P1', { agentSlug: 'alfred', automazione: 'classificazione-settore' });
+  // nessuno aggiorna l'elenco a mano: lo fa il computer prima della prima run (decisione 556)
+  const letti = (await a.rt.userStore(U.giovanni).clients.listDriveFiles(a.clientId)).filter((f) => !f.runId);
+  a.atteso(
+    'P1',
+    'materiali-del-cliente-visti',
+    letti.length === materiali().length,
+    `${letti.length} file su ${materiali().length} nell'elenco che ricevono gli agenti`,
+  );
   await lancia(a, 'P1', { agentSlug: 'nick-fury', automazione: 'onboarding-cliente' });
 }
 

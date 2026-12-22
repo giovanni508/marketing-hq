@@ -273,6 +273,100 @@ describe('indice dei materiali', () => {
     ]);
   });
 
+  /** Id della cartella «01_Materiali cliente» del cliente di prova. */
+  const materialsFolder = (store: MemoryDriveStore): string =>
+    store.folders.find((f) => f.logicalPath === '01_Materiali cliente')?.driveFolderId as string;
+
+  it('prima lettura: una riga sola nel feed e nessun evento per file; dalla seconda si annunciano i nuovi (556)', async () => {
+    const { drive, store, bus } = await setup();
+    const parentId = materialsFolder(store);
+    for (const n of ['a.jpg', 'b.jpg', 'c.pdf'])
+      await drive.simulateUpload({ parentId, name: n, content: n, uploadedBy: 'Filippo' });
+    // un file scritto da un agente in 02_Brand non vuol dire che i materiali siano già stati letti
+    store.files.push({
+      driveFileId: 'agente-1',
+      logicalPath: '02_Brand',
+      name: 'guida.md',
+      runId: 'r1',
+      deletedAt: null,
+      modifiedAt: '2026-12-01T00:00:00.000Z',
+    } as never);
+    bus.events.length = 0;
+    const logged: Array<{ summary: string; payload: unknown }> = [];
+    const activity = {
+      logActivity: async (a: { summary: string; payload: unknown }) => {
+        logged.push(a);
+        return a as never;
+      },
+    };
+    const input = { workspaceId: ws, clientId: client, summarizeFirstRead: true };
+    const first = await indexClientMaterials({ drive, store, bus, activity } as never, input);
+    expect(first).toMatchObject({ firstRead: true, scanned: 3, folders: 2, unreachable: [] });
+    expect(bus.events).toHaveLength(0);
+    expect(logged).toMatchObject([
+      {
+        summary: 'Prima lettura dei materiali su Drive: 3 file',
+        payload: { count: 3, firstRead: true },
+      },
+    ]);
+
+    await drive.simulateUpload({ parentId, name: 'd.pdf', content: 'd', uploadedBy: 'Filippo' });
+    const second = await indexClientMaterials({ drive, store, bus, activity } as never, input);
+    expect(second).toMatchObject({ firstRead: false });
+    expect(second.newFiles.map((f) => f.name)).toEqual(['d.pdf']);
+    expect(bus.events).toHaveLength(1);
+    expect(logged.at(-1)?.summary).toBe('1 nuovo materiale caricato da Filippo');
+  });
+
+  it('una cartella vuota non riempie il feed; tanti file insieme: una riga, nessuna valanga di eventi', async () => {
+    const { drive, store, bus } = await setup();
+    bus.events.length = 0;
+    const logged: Array<{ summary: string }> = [];
+    const deps = {
+      drive,
+      store,
+      bus,
+      activity: {
+        logActivity: async (a: { summary: string }) => {
+          logged.push(a);
+          return a as never;
+        },
+      },
+    } as never;
+    const input = { workspaceId: ws, clientId: client, summarizeFirstRead: true };
+    await indexClientMaterials(deps, input);
+    expect(logged).toEqual([]);
+    const parentId = materialsFolder(store);
+    await drive.simulateUpload({ parentId, name: 'primo.pdf', content: '0', uploadedBy: 'Anna' });
+    await indexClientMaterials(deps, input);
+    for (let i = 0; i < 25; i++)
+      await drive.simulateUpload({ parentId, name: `foto-${i}.jpg`, content: `${i}`, uploadedBy: 'Anna' });
+    await indexClientMaterials(deps, input);
+    expect(logged.map((l) => l.summary)).toEqual([
+      'Prima lettura dei materiali su Drive: 1 file',
+      '25 nuovi materiali caricati da Anna',
+    ]);
+    expect(bus.events).toHaveLength(0);
+  });
+
+  it('chi non può aprire la cartella non segna come cancellati i file che c’erano', async () => {
+    const { drive, store } = await setup();
+    await drive.simulateUpload({
+      parentId: materialsFolder(store),
+      name: 'listino.pdf',
+      content: 'x',
+      uploadedBy: 'Cliente',
+    });
+    const input = { workspaceId: ws, clientId: client };
+    await indexClientMaterials({ drive, store }, input);
+    const closed = Object.create(drive) as typeof drive;
+    closed.getFolder = async () => null;
+    closed.listChildren = async () => [];
+    const r = await indexClientMaterials({ drive: closed, store }, input);
+    expect(r).toMatchObject({ folders: 0, deleted: 0, unreachable: ['01_Materiali cliente', '02_Brand'] });
+    expect(store.files[0]?.deletedAt ?? null).toBeNull();
+  });
+
   it('summarizeNewMaterials gestisce autore sconosciuto', () => {
     expect(summarizeNewMaterials([{ uploadedByName: null }, { uploadedByName: null }])).toEqual([
       '2 nuovi materiali caricati',

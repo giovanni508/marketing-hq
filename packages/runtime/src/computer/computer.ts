@@ -29,6 +29,7 @@ import {
   type InventoryTarget,
   scopeInventory,
 } from '../inventory/index.ts';
+import type { MaterialsRefresher } from '../materials.ts';
 import { type AccountSwitchGate, type ClaudeAccountContext, SWITCH_REFUSAL_RUNS } from './claude-account.ts';
 import type { ComputerHandlerContext, ComputerHandlerFactory } from './handler-context.ts';
 import { COMPUTER_HANDLER_FACTORIES } from './handler-registry.ts';
@@ -38,6 +39,8 @@ export interface ComputerRuntime {
   handlers(): Partial<Record<JobKind, JobHandler>>;
   extraCapabilities(): Promise<string[]>;
   executor: ClaudeExecutor;
+  /** Elenco dei materiali dei clienti aggiornato da Drive (lo stesso che usa ogni run). */
+  materials?: MaterialsRefresher;
 }
 
 export interface ComputerMachine {
@@ -90,6 +93,14 @@ export interface ComputerOptions {
    * file dell'esito delle bozze decise dalla persona di questo computer.
    */
   draftOutcomes?: (
+    agency: AgencyContext,
+    runtime: ComputerRuntime,
+  ) => { start(): void; stop(): void } | undefined;
+  /**
+   * Materiali dei clienti su Drive (decisione 556): un giro all'avvio e uno ogni ora, così i file caricati dal cliente
+   * arrivano agli agenti e all'avviso di Mira anche quando non parte nessuna run.
+   */
+  materials?: (
     agency: AgencyContext,
     runtime: ComputerRuntime,
   ) => { start(): void; stop(): void } | undefined;
@@ -154,6 +165,7 @@ interface Unit {
   check: () => Promise<void>;
   personReplies?: { start(): void; stop(): void };
   draftOutcomes?: { start(): void; stop(): void };
+  materials?: { start(): void; stop(): void };
   claudeCode?: { start(): void; stop(): void };
   /** Stacca lo scheduler dal bus. */
   offSchedule?: () => void;
@@ -537,6 +549,11 @@ export class Computer {
         unit.draftOutcomes = draftOutcomes;
         draftOutcomes.start();
       }
+      const materials = this.o.materials?.(agency, runtime);
+      if (materials) {
+        unit.materials = materials;
+        materials.start();
+      }
     }
     this.log(`agenzia ${w.name}: computer pronto (${w.role})`);
     return unit;
@@ -610,6 +627,7 @@ export class Computer {
     unit.windowWorker?.stop();
     unit.personReplies?.stop();
     unit.draftOutcomes?.stop();
+    unit.materials?.stop();
     unit.claudeCode?.stop();
     unit.offSchedule?.();
     for (const t of unit.timers) clearInterval(t);
