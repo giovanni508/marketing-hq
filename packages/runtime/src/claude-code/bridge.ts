@@ -14,7 +14,16 @@ import {
   type MemberRole,
 } from '@hq/core';
 import type { ClaudeCodeRepository } from '@hq/db';
-import { applyEntry, type BridgeEntry, type BridgeState, emptyState, nextAgents } from './events.ts';
+import {
+  applyEntry,
+  type BridgeEntry,
+  type BridgeState,
+  emptyState,
+  type ListedSession,
+  nextAgents,
+  slugOfType,
+  statesEntry,
+} from './events.ts';
 import { bridgeFiles, readJson, writeJson } from './files.ts';
 import { stopSquad } from './squad.ts';
 
@@ -35,6 +44,8 @@ export interface ClaudeCodeBridgeOptions {
   /** La cartella dell'agenzia, calcolata sul computer (mai quella scritta nel database). */
   folder: () => Promise<string>;
   stopSession: (claudeId: string) => Promise<void>;
+  /** Le sessioni di Claude Code di questo computer: quando il servizio riparte dicono quali agenti girano davvero. */
+  listSessions?: () => Promise<ListedSession[]>;
   everyMs?: number;
   /** Senza eventi, ogni quanto guardare se la persona ha chiuso dalla web (default 3 s, sempre meno se tutto è fermo). */
   checkEveryMs?: number;
@@ -99,6 +110,30 @@ export function createClaudeCodeBridge(o: ClaudeCodeBridgeOptions): ClaudeCodeBr
   };
 
   /**
+   * Se il computer si è spento nessun hook ha detto che le sessioni si sono fermate, e in HQ Lab un agente resterebbe
+   * «al lavoro» per sempre. Quando il servizio riparte si legge l'elenco di Claude Code, una volta: gli stati veri si
+   * mettono in coda con gli eventi, così valgono dopo quelli di prima. Se non si legge restano gli stati che c'erano.
+   */
+  const realign = async () => {
+    const bridge = files.read();
+    if (!o.listSessions || !bridge || (bridge.userId !== undefined && bridge.userId !== o.userId)) return;
+    const saved = readJson<BridgeState>(files.stateFile(bridge.sessionId));
+    const known = new Map(Object.entries(saved?.sessions ?? {}));
+    for (const [id, type] of files.startedTypes()) {
+      const slug = slugOfType(type);
+      if (slug) known.set(id, slug);
+    }
+    if (known.size === 0) return;
+    const at = now();
+    try {
+      const list = await o.listSessions();
+      files.write(bridge.sessionId, at, statesEntry(list, known, new Date(at).toISOString()));
+    } catch (e) {
+      log(`stati degli agenti non riallineati: ${(e as Error).message}`);
+    }
+  };
+
+  /**
    * Con tutto fermo si guarda sempre meno spesso: una sessione resta aperta per giorni, e una lettura ogni 3 secondi
    * sarebbero 40 MB al giorno di traffico per persona.
    */
@@ -116,7 +151,6 @@ export function createClaudeCodeBridge(o: ClaudeCodeBridgeOptions): ClaudeCodeBr
     if (changed || state.message)
       await o.repo.report(row.id, { phase: 'aperta', agents, message: state.message ?? row.message });
     state.changes = {};
-    state.squad = null;
     state.message = null;
   };
 
@@ -144,6 +178,7 @@ export function createClaudeCodeBridge(o: ClaudeCodeBridgeOptions): ClaudeCodeBr
     if (!recovered) {
       await recover();
       recovered = true;
+      await realign();
     }
     const bridge = files.read();
     if (!bridge) return result;

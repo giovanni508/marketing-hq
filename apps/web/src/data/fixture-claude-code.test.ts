@@ -31,7 +31,7 @@ describe('fixture: passa a Claude Code', { timeout: 60_000 }, () => {
     expect(events).toHaveLength(DEMO_CLAUDE_CODE_SCRIPT.length);
     for (const e of events) expect(ClaudeCodeEvent.safeParse(e).success).toBe(true);
     expect((await ds.listClaudeCodeEvents(SP, s.id, { afterSeq: 3 })).map((e) => e.seq)).toEqual([4, 5]);
-    expect((await ds.getClaudeCode(SP)).mine?.phase).toBe('aperta');
+    expect((await ds.getClaudeCode(SP)).mine).toMatchObject({ phase: 'aperta', deviceOnline: true });
     expect((await ds.startClaudeCode(SP, { clientId: null })).id).toBe(s.id);
     expect((await ds.closeClaudeCode(SP, s.id)).phase).toBe('chiusa');
     expect(ticks).toBeGreaterThan(3);

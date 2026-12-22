@@ -806,7 +806,7 @@ const GENERIC_SCRIPT = (name: string): RunSim['script'] => [
 interface FixtureClaudeCode {
   wsId: Id;
   userId: Id;
-  v: Omit<ClaudeCodeSessionView, 'requestedByName' | 'mine'>;
+  v: Omit<ClaudeCodeSessionView, 'requestedByName' | 'mine' | 'deviceOnline'>;
   events: ClaudeCodeEvent[];
   timer?: ReturnType<typeof setTimeout>;
 }
@@ -3707,10 +3707,18 @@ export class FixtureDataSource implements DataSource {
   }
 
   // ------------------------------------------------------------ «Passa a Claude Code» (decisioni 510-514)
+  private claudeCodeComputerOn(dev: { lastSeenAt: string }): boolean {
+    return (
+      this.now().getTime() - new Date(dev.lastSeenAt).getTime() <= DEVICE_ONLINE_SECONDS * 1000 ||
+      dev.lastSeenAt === F.T.now
+    );
+  }
   private claudeCodeView(ws: WsState, r: FixtureClaudeCode): ClaudeCodeSessionView {
+    const dev = ws.devices.find((d) => d.userId === r.userId);
     return {
       ...r.v,
       agents: [...r.v.agents],
+      deviceOnline: dev ? this.claudeCodeComputerOn(dev) : null,
       requestedByName: this.nameOf(ws, r.userId),
       mine: r.userId === this.me().userId,
     };
@@ -3774,11 +3782,7 @@ export class FixtureDataSource implements DataSource {
       throw new DataError('forbidden', CLAUDE_CODE_ERRORS.client);
     const dev = ws.devices.find((d) => d.userId === me);
     if (!dev) throw new DataError('invalid', CLAUDE_CODE_ERRORS.noComputer);
-    if (
-      this.now().getTime() - new Date(dev.lastSeenAt).getTime() > DEVICE_ONLINE_SECONDS * 1000 &&
-      dev.lastSeenAt !== F.T.now
-    )
-      throw new DataError('invalid', CLAUDE_CODE_ERRORS.off);
+    if (!this.claudeCodeComputerOn(dev)) throw new DataError('invalid', CLAUDE_CODE_ERRORS.off);
     const nowIso = this.now().toISOString();
     const open = this.claudeCodes.find(
       (x) => x.wsId === wsId && x.userId === me && isClaudeCodeOpen(x.v.phase),

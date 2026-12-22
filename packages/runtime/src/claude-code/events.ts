@@ -26,6 +26,8 @@ export interface BridgeEntry {
   motivo?: string;
   aperte?: string[];
   nonAperte?: string[];
+  /** Slug dell'agente → stato, letto dall'elenco di Claude Code quando il servizio riparte. */
+  stati?: Record<string, ClaudeCodeAgentState>;
 }
 
 export interface BridgeState {
@@ -36,7 +38,6 @@ export interface BridgeState {
   sessions: Record<string, string>;
   /** Stati degli agenti ancora da riportare. */
   changes: Record<string, ClaudeCodeAgentState>;
-  squad: { open: string[]; missing: string[] } | null;
   message: string | null;
   /** Ultima attività per sessione, per non ripetere «Sta leggendo un file» dieci volte. */
   lastActivity: Record<string, string>;
@@ -44,6 +45,8 @@ export interface BridgeState {
   lastAt: Record<string, number>;
   /** Ultimo stato di ogni agente, anche se già riportato. */
   current: Record<string, ClaudeCodeAgentState>;
+  /** Già detto che sono tutti fermi: non si ripete a ogni accensione del computer, finché nessuno riparte. */
+  resting: boolean;
 }
 
 export const emptyState = (nextSeq: number): BridgeState => ({
@@ -51,11 +54,11 @@ export const emptyState = (nextSeq: number): BridgeState => ({
   pending: {},
   sessions: {},
   changes: {},
-  squad: null,
   message: null,
   lastActivity: {},
   lastAt: {},
   current: {},
+  resting: false,
 });
 
 const typeName = (s: string): string =>
@@ -70,6 +73,9 @@ const typeName = (s: string): string =>
 export const SLUG_BY_TYPE: ReadonlyMap<string, string> = new Map(
   AGENT_CATALOG.map((a) => [typeName(a.hero.name), a.slug]),
 );
+
+const SLUGS: ReadonlySet<string> = new Set(SLUG_BY_TYPE.values());
+export const slugOfType = (type: string): string | undefined => SLUG_BY_TYPE.get(typeName(type));
 
 const ACTIVITY: Readonly<Record<string, string>> = {
   Read: 'Sta leggendo un file',
@@ -125,6 +131,53 @@ const FAILURES: Readonly<Record<string, string>> = {
 };
 const FAILED = 'Non ha risposto: guarda l’errore nella sua finestra.';
 
+/** Una sessione nell'elenco di Claude Code (`claude agents --json --all`). */
+export interface ListedSession {
+  /** Identificativo breve: solo le sessioni in background. */
+  id: string | undefined;
+  sessionId: string | undefined;
+  /** Solo in background: `working`, `blocked`, `done`, `failed`, `stopped`. */
+  state: string | undefined;
+  /** `busy`, `waiting` o `idle`. */
+  status: string | undefined;
+  /** Il processo è acceso. */
+  alive: boolean;
+}
+
+export const RESTING_MESSAGE =
+  'Gli agenti si sono fermati, per esempio perché il computer si è spento. Premi «Riapri la finestra»: ognuno riprende la sua conversazione.';
+
+/** Più sessioni dello stesso agente: vale la più attiva. */
+const RANK: readonly ClaudeCodeAgentState[] = ['chiuso', 'pronto', 'aspetta_te', 'al_lavoro'];
+const isOpen = (s: ClaudeCodeAgentState | undefined): boolean => s !== undefined && RANK.indexOf(s) > 0;
+
+/**
+ * Gli stati veri degli agenti, dall'elenco di Claude Code. Se il computer si è spento nessun hook ha potuto dire che le
+ * sessioni sono ferme. `known` = identificativo (breve o intero) → slug. Claude Code spegne da solo i processi delle
+ * sessioni ferme da un'ora e li riaccende quando si scrive: con la squadra in piedi quelle restano «pronto»; se invece
+ * non c'è nemmeno un processo acceso, la squadra è ferma.
+ */
+export function statesEntry(
+  list: readonly ListedSession[],
+  known: Iterable<readonly [string, string]>,
+  at: string,
+): BridgeEntry {
+  const byId = new Map<string, ListedSession>();
+  for (const s of list) for (const id of [s.id, s.sessionId]) if (id) byId.set(id, s);
+  const found = [...known].map(([id, slug]) => ({ slug, session: byId.get(id) }));
+  const alive = found.some((f) => f.session?.alive);
+  const stati: Record<string, ClaudeCodeAgentState> = {};
+  for (const { slug, session } of found) {
+    let s: ClaudeCodeAgentState = 'chiuso';
+    if (session?.alive)
+      s = session.status === 'busy' ? 'al_lavoro' : session.status === 'waiting' ? 'aspetta_te' : 'pronto';
+    else if (alive && session && session.state !== 'failed' && session.state !== 'stopped') s = 'pronto';
+    const other = stati[slug];
+    if (!other || RANK.indexOf(s) > RANK.indexOf(other)) stati[slug] = s;
+  }
+  return { v: 1, at, evento: 'Stati', stati, testo: alive ? null : RESTING_MESSAGE };
+}
+
 /** Un evento arrivato fuori ordine dista poco; se dista di più è l'orologio del computer che è stato corretto. */
 const LATE_MS = 60_000;
 
@@ -138,7 +191,7 @@ const outgoing = (text: string, max: number, note?: string): string =>
  */
 export function applyEntry(state: BridgeState, entry: BridgeEntry, name: string): BridgeEvent | null {
   const claude = typeof entry.claude === 'string' ? entry.claude : '';
-  const own = entry.agente ? SLUG_BY_TYPE.get(typeName(entry.agente)) : undefined;
+  const own = entry.agente ? slugOfType(entry.agente) : undefined;
   if (own && claude) state.sessions[claude] = own;
   const slug = own ?? state.sessions[claude] ?? null;
   const resent = state.pending[name] !== undefined;
@@ -148,23 +201,25 @@ export function applyEntry(state: BridgeState, entry: BridgeEntry, name: string)
   const late = last !== undefined && at < last && last - at < LATE_MS;
   if (claude && !late && Number.isFinite(at)) state.lastAt[claude] = at;
   const before = slug ? state.current[slug] : undefined;
+  const put = (of: string, s: ClaudeCodeAgentState) => {
+    state.changes[of] = s;
+    state.current[of] = s;
+  };
   const set = (s: ClaudeCodeAgentState) => {
-    if (!slug || late) return;
-    state.changes[slug] = s;
-    state.current[slug] = s;
+    if (slug && !late) put(slug, s);
   };
   const event = (kind: ClaudeCodeEventKind, text: string): BridgeEvent | null => {
     const out = outgoing(text, CLAUDE_CODE_TEXT_MAX);
     return out.trim() ? { agentSlug: slug, kind, text: out, at: entry.at } : null;
   };
   if (entry.evento !== 'PreToolUse' && !late) delete state.lastActivity[claude];
+  if (claude) state.resting = false;
   switch (entry.evento) {
     case 'SessionStart':
       if (entry.origine === 'compact') return null;
       set('pronto');
       // Claude Code riavvia da solo le sessioni ferme (aggiornamento, memoria): si annuncia solo la prima volta
-      if (entry.origine !== 'startup' || (!resent && before !== undefined && before !== 'chiuso'))
-        return null;
+      if (entry.origine !== 'startup' || (!resent && isOpen(before))) return null;
       return event('stato', 'Sessione aperta');
     case 'UserPromptSubmit':
       set('al_lavoro');
@@ -196,21 +251,34 @@ export function applyEntry(state: BridgeState, entry: BridgeEntry, name: string)
       delete state.sessions[claude];
       if (entry.motivo === 'clear' || entry.motivo === 'resume') return null;
       // mai aperta in questa conversazione: è un agente di quella di prima, che si sta chiudendo
-      if (before === undefined) return null;
+      if (before === undefined || before === 'non_aperto') return null;
       // la persona può avere due sessioni dello stesso agente: finché ne resta una, è aperto
       if (slug && Object.values(state.sessions).includes(slug)) return null;
       set('chiuso');
       return event('stato', 'Sessione chiusa');
     case 'Squadra': {
       const slugs = (list: string[] | undefined) =>
-        (list ?? []).map((t) => SLUG_BY_TYPE.get(typeName(t))).filter((s): s is string => Boolean(s));
-      state.squad = { open: slugs(entry.aperte), missing: slugs(entry.nonAperte) };
-      for (const s of state.squad.open) state.current[s] ??= 'pronto';
+        (list ?? []).map(slugOfType).filter((s): s is string => Boolean(s));
+      // aperta dallo script, o già aperta da prima (nessun SessionStart): chi sta lavorando resta com'è
+      for (const s of slugs(entry.aperte)) if (!isOpen(state.current[s])) put(s, 'pronto');
+      for (const s of slugs(entry.nonAperte)) put(s, 'non_aperto');
       const text = entry.testo?.trim();
       const e = text ? event('stato', text) : null;
       if (!text || !e) return null;
       state.message = outgoing(text, CLAUDE_CODE_MESSAGE_MAX, '…');
       return { ...e, agentSlug: null };
+    }
+    case 'Stati': {
+      for (const [s, value] of Object.entries(entry.stati ?? {})) {
+        if (!SLUGS.has(s) || !RANK.includes(value)) continue;
+        put(s, value);
+        // le sue sessioni non ci sono più: la prossima si annuncia, e quando si chiude vale
+        if (value === 'chiuso')
+          for (const [id, of] of Object.entries(state.sessions)) if (of === s) delete state.sessions[id];
+      }
+      if (!entry.testo || (state.resting && !resent)) return null;
+      state.resting = true;
+      return event('stato', entry.testo);
     }
     default:
       return null;
@@ -218,12 +286,5 @@ export function applyEntry(state: BridgeState, entry: BridgeEntry, name: string)
 }
 
 /** L'elenco intero degli agenti con gli stati nuovi. */
-export function nextAgents(agents: readonly ClaudeCodeAgent[], state: BridgeState): ClaudeCodeAgent[] {
-  return agents.map((a) => {
-    let s = state.changes[a.slug] ?? a.state;
-    // aperta dallo script (o già aperta da prima, senza un nuovo SessionStart)
-    if (state.squad?.open.includes(a.slug) && ['da_aprire', 'non_aperto', 'chiuso'].includes(s)) s = 'pronto';
-    if (state.squad?.missing.includes(a.slug) && !state.changes[a.slug]) s = 'non_aperto';
-    return { slug: a.slug, state: s };
-  });
-}
+export const nextAgents = (agents: readonly ClaudeCodeAgent[], state: BridgeState): ClaudeCodeAgent[] =>
+  agents.map((a) => ({ slug: a.slug, state: state.changes[a.slug] ?? a.state }));

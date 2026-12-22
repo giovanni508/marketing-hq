@@ -2613,9 +2613,14 @@ export class BackendService {
   // Chi può cosa lo decidono le RPC e le RLS del DB, uguali in simulazione e in produzione.
   private claudeCodeView(c: Ctx, s: ClaudeCodeSession, devices: Device[]): ClaudeCodeSessionView {
     const { workspaceId: _ws, requestedBy, deviceId, jobId: _job, updatedAt: _upd, ...rest } = s;
+    const device = devices.find((d) => d.id === deviceId);
+    // in simulazione il computer è un Worker di questo server: è sempre acceso
+    const online = (d: Device) =>
+      this.rt.simulated || Date.now() - new Date(d.lastSeenAt).getTime() < DEVICE_ONLINE_SECONDS * 1000;
     return {
       ...rest,
-      deviceName: devices.find((d) => d.id === deviceId)?.name ?? null,
+      deviceName: device?.name ?? null,
+      deviceOnline: device ? online(device) : null,
       requestedByName: this.nameOf(c, requestedBy),
       mine: requestedBy === this.userId,
     };

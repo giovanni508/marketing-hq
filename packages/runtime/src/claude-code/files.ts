@@ -74,6 +74,14 @@ const list = (dir: string): string[] => {
   }
 };
 
+const readText = (file: string): string => {
+  try {
+    return readFileSync(file, 'utf8').trim();
+  } catch {
+    return '';
+  }
+};
+
 const isAlive = (pid: number): boolean => {
   try {
     process.kill(pid, 0);
@@ -155,6 +163,12 @@ export function bridgeFiles(dir: string) {
       return (orphans.length > 0 ? list(from) : names).filter((f) => f.endsWith('.json'));
     },
     eventPath: (sessionId: string, name: string) => join(eventsDir(sessionId), name),
+    /** Una voce del servizio, in coda con quelle degli hook: il nome del file comincia con l'ora, come i loro. */
+    write(sessionId: string, at: number, entry: object): void {
+      mkdirSync(eventsDir(sessionId), { recursive: true });
+      const name = `${String(Math.round(at)).padStart(15, '0')}-${String(process.pid).padStart(7, '0')}-servizio.json`;
+      writeJson(join(eventsDir(sessionId), name), entry);
+    },
     stateFile: (sessionId: string) => join(dir, `stato-${session(sessionId)}.json`),
     /** Toglie eventi e stato di una sessione finita. */
     forget(sessionId: string): void {
@@ -165,6 +179,11 @@ export function bridgeFiles(dir: string) {
     sessions: (): string[] => list(join(dir, 'eventi')).filter((s) => UUID.test(s)),
     /** Le sessioni di Claude Code aperte dallo script per la sessione di HQ Lab in corso. */
     started: (): string[] => list(started).filter((id) => CLAUDE_ID.test(id)),
+    /** Le stesse, ognuna con il file agente della light (`kai`) annotato dallo script. */
+    startedTypes: (): [id: string, type: string][] =>
+      list(started)
+        .filter((id) => CLAUDE_ID.test(id))
+        .map((id) => [id, readText(join(started, id))]),
     /** Le sposta tra quelle da fermare: da qui in poi una finestra nuova non le conta più come sue. */
     takeStarted(): void {
       for (const id of list(started).filter((x) => CLAUDE_ID.test(x))) {
