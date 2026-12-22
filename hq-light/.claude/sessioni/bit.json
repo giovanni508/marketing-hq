@@ -1,0 +1,16 @@
+{
+  "allowedMcpServers": [
+    {
+      "serverUrl": "*://*"
+    },
+    {
+      "serverName": "gdrive"
+    },
+    {
+      "serverName": "google-drive"
+    }
+  ],
+  "disabledMcpjsonServers": [
+    "hq-browser"
+  ]
+}

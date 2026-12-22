@@ -1,0 +1,37 @@
+{
+  "allowedMcpServers": [
+    {
+      "serverUrl": "*://*"
+    },
+    {
+      "serverName": "CRM"
+    },
+    {
+      "serverName": "META"
+    },
+    {
+      "serverName": "Meta"
+    },
+    {
+      "serverName": "gdrive"
+    },
+    {
+      "serverName": "ghl"
+    },
+    {
+      "serverName": "gohighlevel"
+    },
+    {
+      "serverName": "google-drive"
+    },
+    {
+      "serverName": "meta-ads"
+    },
+    {
+      "serverName": "meta_ads"
+    }
+  ],
+  "disabledMcpjsonServers": [
+    "hq-browser"
+  ]
+}

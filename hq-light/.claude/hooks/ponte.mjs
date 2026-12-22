@@ -6,8 +6,12 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-/** Quanti file possono aspettare il computer: oltre, gli eventi nuovi si perdono (il disco non si riempie). */
+/**
+ * Quanti file possono aspettare il computer: oltre, gli eventi nuovi si perdono (il disco non si riempie). Con HQ Lab
+ * spento a lungo si rinuncia prima alle attività («sta leggendo un file»), così resta posto per i messaggi.
+ */
 export const MASSIMO_IN_ATTESA = 3000;
+export const MASSIMO_ATTIVITA = 1000;
 /** Testo massimo per evento sul disco: il computer oscura i segreti e poi accorcia a 8.000. */
 export const TESTO_SU_DISCO = 40000;
 
@@ -42,24 +46,41 @@ export function ponteAcceso(cartella, base = cartellaPonte()) {
 
 let conta = 0;
 
-/** Scrive un evento in modo atomico (nome temporaneo, poi rinomina): il computer non legge mai un file a metà. */
-export function scriviEvento(ponte, voce) {
+/** Su Windows un antivirus può tenere aperto per un attimo il file appena scritto: si riprova, senza insistere. */
+function rinomina(da, a) {
+  for (let giro = 0; ; giro++) {
+    try {
+      return renameSync(da, a);
+    } catch (e) {
+      if (giro >= 5 || !['EPERM', 'EACCES', 'EBUSY'].includes(e?.code)) throw e;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20 * (giro + 1));
+    }
+  }
+}
+
+/**
+ * Scrive un evento in modo atomico (nome temporaneo, poi rinomina): il computer non legge mai un file a metà. Il nome
+ * comincia con il momento dell'evento: è l'ordine in cui il computer li legge. Se la rinomina non riesce il file
+ * temporaneo resta e lo recupera il computer.
+ */
+export function scriviEvento(ponte, voce, quando = Date.now()) {
   const dir = join(ponte.dir, 'eventi', ponte.sessionId);
   mkdirSync(dir, { recursive: true });
-  if (readdirSync(dir).length >= MASSIMO_IN_ATTESA) return null;
+  if (readdirSync(dir).length >= (voce.evento === 'PreToolUse' ? MASSIMO_ATTIVITA : MASSIMO_IN_ATTESA)) return null;
   const nome =
-    String(Date.now()).padStart(15, '0') + '-' + String(process.pid).padStart(7, '0') + '-' + String(conta++).padStart(4, '0') +
-    '-' + Math.random().toString(36).slice(2, 7);
+    String(Math.round(quando)).padStart(15, '0') + '-' + String(process.pid).padStart(7, '0') + '-' +
+    String(conta++).padStart(4, '0') + '-' + Math.random().toString(36).slice(2, 7);
   const temporaneo = join(dir, nome + '.tmp');
   writeFileSync(temporaneo, JSON.stringify(voce), { mode: 0o600 });
-  renameSync(temporaneo, join(dir, nome + '.json'));
+  rinomina(temporaneo, join(dir, nome + '.json'));
   return nome + '.json';
 }
 
 /** Messaggi che Claude Code o gli altri agenti infilano nella conversazione: non li ha scritti la persona. */
-const DI_SISTEMA = /^\s*<(task-notification|teammate-message|agent-message|cross-session-message|system-reminder|local-command|command-)/;
+const DI_SISTEMA = /^\s*<(task-notification|teammate-message|agent-message|cross-session-message|system-reminder|local-command|command-|bash-)/;
 
 const testo = (v) => (typeof v === 'string' && v.trim() ? v.slice(0, TESTO_SU_DISCO) : null);
+const breve = (v) => (typeof v === 'string' ? v.slice(0, 60) : '');
 
 /** L'evento di un hook ridotto a ciò che serve (null = da non inoltrare). Mai gli input degli strumenti. */
 export function voceDa(evento, adesso = new Date()) {
@@ -73,7 +94,7 @@ export function voceDa(evento, adesso = new Date()) {
     claude: evento.session_id.slice(0, 80),
     agente: !sottoagente && typeof evento.agent_type === 'string' ? evento.agent_type.slice(0, 80) : null,
   };
-  if (nome === 'SessionStart') return { ...voce, origine: String(evento.source ?? '') };
+  if (nome === 'SessionStart') return { ...voce, origine: breve(evento.source) };
   if (nome === 'PreToolUse')
     return typeof evento.tool_name === 'string' ? { ...voce, strumento: evento.tool_name.slice(0, 120) } : null;
   if (sottoagente) return null;
@@ -82,24 +103,28 @@ export function voceDa(evento, adesso = new Date()) {
     return t && !DI_SISTEMA.test(t) ? { ...voce, testo: t } : null;
   }
   if (nome === 'Stop') return { ...voce, testo: testo(evento.last_assistant_message) };
-  if (nome === 'Notification') return { ...voce, tipo: String(evento.notification_type ?? '') };
-  if (nome === 'SessionEnd') return { ...voce, motivo: String(evento.reason ?? '') };
+  // la risposta finita per un errore del servizio (limite raggiunto, accesso scaduto...): solo il tipo, mai il dettaglio
+  if (nome === 'StopFailure') return { ...voce, motivo: breve(evento.error) };
+  if (nome === 'Interrupt') return { ...voce, motivo: breve(evento.reason) };
+  if (nome === 'Notification') return { ...voce, tipo: breve(evento.notification_type) };
+  if (nome === 'SessionEnd') return { ...voce, motivo: breve(evento.reason) };
   return null;
 }
 
-/** Un evento dall'inizio alla fine (usato dall'hook). */
-export function inoltra(evento, env = process.env) {
+/** Un evento dall'inizio alla fine (usato dall'hook). quando = il momento dell'evento. */
+export function inoltra(evento, env = process.env, quando = Date.now()) {
   const cartella = env.CLAUDE_PROJECT_DIR || evento?.cwd;
   if (typeof cartella !== 'string' || !cartella) return null;
   const ponte = ponteAcceso(cartella, cartellaPonte(env));
   if (!ponte) return null;
-  const voce = voceDa(evento);
-  return voce ? scriviEvento(ponte, voce) : null;
+  const voce = voceDa(evento, new Date(quando));
+  return voce ? scriviEvento(ponte, voce, quando) : null;
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    inoltra(JSON.parse(readFileSync(0, 'utf8')));
+    // il momento è quello della partenza del processo: con il computer carico due hook vicini possono finire al contrario
+    inoltra(JSON.parse(readFileSync(0, 'utf8')), process.env, Math.round(performance.timeOrigin));
   } catch {
     /* il ponte non ferma mai il lavoro */
   }

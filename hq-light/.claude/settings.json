@@ -6,6 +6,9 @@
   "enabledMcpjsonServers": [
     "hq-browser"
   ],
+  "worktree": {
+    "bgIsolation": "none"
+  },
   "permissions": {
     "defaultMode": "acceptEdits",
     "allow": [
@@ -110,6 +113,36 @@
       }
     ],
     "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/.claude/hooks/ponte.mjs"
+            ],
+            "timeout": 10,
+            "async": true
+          }
+        ]
+      }
+    ],
+    "StopFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/.claude/hooks/ponte.mjs"
+            ],
+            "timeout": 10,
+            "async": true
+          }
+        ]
+      }
+    ],
+    "Interrupt": [
       {
         "hooks": [
           {
