@@ -1135,7 +1135,11 @@ export class Runner {
         const previousText = renderPreviousSteps(previous);
         if (previousText) {
           rememberExternal(previousText);
-          await emit('log', `Ricevuto il lavoro di ${previous.length} passi precedenti del piano.`);
+          const unread = (req.previousSteps?.length ?? 0) - previous.length;
+          await emit(
+            'log',
+            `Ricevuto il lavoro di ${previous.length === 1 ? 'un passo precedente' : `${previous.length} passi precedenti`} del piano.${unread > 0 ? ` Di altri ${unread} non si leggono i contenuti.` : ''}`,
+          );
         }
         contextMarkdown = [renderContext(ctx, materials, summary, offers), previousText]
           .filter(Boolean)
