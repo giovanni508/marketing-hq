@@ -62,6 +62,46 @@ describe('BackendDataSource (livello server, modalità simulata)', () => {
     expect(inv.code).toBe('not_found');
   });
 
+  it('Caverna: chi lavora mostra la fase vera e l’ultima frase, non un calcolo sul tempo', async () => {
+    const run = await rt.root.runs.create({
+      workspaceId: WS,
+      agentSlug: 'alfred',
+      clientId: null,
+      automationId: null,
+      chainRunId: null,
+      jobId: null,
+      status: 'running',
+      input: {},
+      launchedBy: null,
+      deviceId: null,
+      promptVersionId: null,
+      modelUsage: [],
+      costEstimatedEur: 0,
+      costActualEur: null,
+      score: null,
+      attempts: 1,
+      error: null,
+      startedAt: new Date(Date.now() - 3_600_000).toISOString(),
+      finishedAt: null,
+      durationMs: null,
+    });
+    const add = (seq: number, kind: 'phase' | 'text', message: string, data: { phase: string } | null) =>
+      rt.root.runs.appendEvent({ workspaceId: WS, runId: run.id, seq, kind, message, data });
+    await add(0, 'phase', 'Bozza (opus)', { phase: 'draft' });
+    await add(1, 'text', 'Rileggo il playbook del settore.', null);
+    const cave = await call<{ stations: { entry: { slug: string }; progress: number; message: string }[] }>(
+      capo,
+      'getCave',
+      WS,
+      null,
+    );
+    expect(cave.stations.find((s) => s.entry.slug === 'alfred')).toMatchObject({
+      progress: 0.2,
+      message: 'Rileggo il playbook del settore.',
+    });
+    await rt.root.runs.update(run.id, { status: 'cancelled' });
+  });
+
   it('RPC: solo metodi in lista bianca, argomenti validati con Zod, nessun ripiego sul ruolo service', async () => {
     // metodi interni, del prototipo o dello store: mai raggiungibili per nome
     for (const m of [

@@ -1,5 +1,6 @@
 import {
   AgentLauncher,
+  ChatNarrator,
   ChatService,
   type Draft,
   type EventBus,
@@ -108,7 +109,10 @@ export class SupabaseServiceRuntime implements ServiceRuntime {
   }
 
   launcher(userId: string): Pick<AgentLauncher, 'launch' | 'orderToFury'> {
-    return new AgentLauncher({ store: this.userStore(userId), agents: this.manifests });
+    // la riga «è in coda» parte anche dai lanci fatti da qui (decisione 505), a nome del sistema e con le RLS di chi lancia
+    const store = this.userStore(userId);
+    const narrator = new ChatNarrator({ chat: this.chatFor(userId), store, agents: this.manifests });
+    return new AgentLauncher({ store, agents: this.manifests, narrator });
   }
 
   /** Dopo una scrittura ci pensa Postgres (`postgres_changes`): da qui nessun avviso. */

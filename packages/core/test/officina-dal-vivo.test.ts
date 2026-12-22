@@ -12,6 +12,7 @@ import {
   parseStreamLine,
   RunLive,
   readLiveDelivery,
+  runStationStatus,
 } from '../src/index.ts';
 
 const lines = readFileSync(
@@ -218,5 +219,32 @@ describe('LiveFeed', () => {
       },
     });
     for (const f of [broken, throwing]) expect(() => f.startPhase('draft', 1)).not.toThrow();
+  });
+});
+
+describe('avanzamento vero', () => {
+  const phase = (message: string, p: string) => ({ kind: 'phase' as const, message, data: { phase: p } });
+  const text = (message: string) => ({ kind: 'text' as const, message, data: null });
+
+  it('segue la fase e l’ultima frase, mai il tempo e mai il JSON', () => {
+    expect(runStationStatus([])).toEqual({ progress: 0.05, message: 'Preparo il lavoro…' });
+    const events = [phase('Bozza (opus)', 'draft'), text('Leggo il playbook. Poi scrivo la **landing**.')];
+    expect(runStationStatus(events)).toEqual({ progress: 0.2, message: 'Poi scrivo la landing.' });
+    const review = [
+      ...events,
+      text(DELIVERY),
+      phase('Bozza: completata', 'draft'),
+      phase('Autocritica con la rubrica (tentativo 1) (opus)', 'critique'),
+      text('{"scores":{}}'),
+    ];
+    expect(runStationStatus(review)).toEqual({ progress: 0.65, message: 'Rileggo la bozza con la rubrica…' });
+    // la revisione non fa tornare indietro la barra
+    expect(runStationStatus([...review, phase('Revisione (tentativo 2) (opus)', 'draft')])).toEqual({
+      progress: 0.65,
+      message: 'Sto correggendo la bozza…',
+    });
+    expect(
+      runStationStatus([...review, { kind: 'score', message: 'x', data: { passed: true } }]).progress,
+    ).toBe(0.9);
   });
 });

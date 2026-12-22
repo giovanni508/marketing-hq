@@ -52,8 +52,10 @@ import {
   Run,
   RunEvent,
   RunnerRefusal,
+  type RunStationStatus,
   requiredCapabilitiesFor,
   romeMonth,
+  runStationStatus,
   SectorNode,
   STYLE_LIMITS,
   TELEGRAM_ZENO_SLUG,
@@ -453,6 +455,7 @@ export class BackendService {
     jobs: Job[],
     drafts: Draft[],
     now: number,
+    progressOf: ReadonlyMap<Id, RunStationStatus> = new Map(),
   ): Map<string, Omit<AgentStation, 'entry' | 'available'>> {
     const out = new Map<string, Omit<AgentStation, 'entry' | 'available'>>();
     for (const e of AGENT_CATALOG) {
@@ -481,10 +484,10 @@ export class BackendService {
       let message: string | null = null;
       let runId: Id | null = null;
       if (live) {
-        const elapsed = now - new Date(live.startedAt ?? live.createdAt).getTime();
+        const real = progressOf.get(live.id) ?? runStationStatus([]);
         state = 'working';
-        progress = Math.min(0.92, 0.12 + elapsed / 14_000);
-        message = 'Sto lavorando alla consegna…';
+        progress = real.progress;
+        message = real.message;
         runId = live.id;
       } else if (queued) {
         state = 'waiting';
@@ -515,13 +518,30 @@ export class BackendService {
     return out;
   }
 
+  /** Fase e ultima frase delle run in corso, dai loro eventi (una lettura per run accesa, di solito una o due). */
+  private async liveProgress(ws: Id, runs: Run[]): Promise<Map<Id, RunStationStatus>> {
+    const running = runs.filter((r) => r.status === 'running');
+    const entries = await Promise.all(
+      running.map(async (r) => {
+        const rows = await this.gw.select('run_events', {
+          where: [f.eq('workspace_id', ws), f.eq('run_id', r.id), f.in('kind', ['phase', 'text', 'score'])],
+          order: [{ column: 'seq' }],
+        });
+        return [r.id, runStationStatus(parseRows(RunEvent, rows))] as const;
+      }),
+    );
+    return new Map(entries);
+  }
+
   private async stationOf(ws: Id, entry: AgentCatalogEntry): Promise<AgentStation> {
     const [runs, jobs, drafts] = await Promise.all([
       this.store.runs.list(ws, { limit: 80 }),
       this.queuedJobs(ws),
       this.store.drafts.list(ws),
     ]);
-    const s = this.stations(runs, jobs, drafts, Date.now()).get(entry.slug);
+    const s = this.stations(runs, jobs, drafts, Date.now(), await this.liveProgress(ws, runs)).get(
+      entry.slug,
+    );
     return { entry, available: entry.phase1 === 'active', ...(s as NonNullable<typeof s>) };
   }
 
@@ -538,7 +558,7 @@ export class BackendService {
       this.store.collaboration.listActivity(ws, { limit: 14 }),
       this.store.collaboration.listConnectorStatus(ws, { userId: this.me() }),
     ]);
-    const st = this.stations(runs, jobs, drafts, now);
+    const st = this.stations(runs, jobs, drafts, now, await this.liveProgress(ws, runs));
     const team = c.members.map((member) => {
       const mine = presence
         .filter((p) => p.userId === member.userId)
