@@ -128,7 +128,7 @@ const ENTRIES: ReadonlyArray<Omit<AgentCatalogEntry, 'phase1'>> = [
     prop: 'Smartphone su stabilizzatore',
     models: m('sonnet', 'opus'),
     outputFolder: '04_Social',
-    connectors: { required: ['meta-ads'], optional: ['muapi', 'higgsfield'] },
+    connectors: { required: ['meta-ads'], optional: ['ghl', 'muapi', 'higgsfield'] },
     system: false,
   },
   {

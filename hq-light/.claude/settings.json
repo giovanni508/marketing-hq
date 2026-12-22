@@ -50,7 +50,8 @@
             "type": "command",
             "command": "node",
             "args": [
-              "${CLAUDE_PROJECT_DIR}/.claude/hooks/guardia.mjs"
+              "${CLAUDE_PROJECT_DIR}/.claude/hooks/guardia.mjs",
+              "--riduce-ghl"
             ],
             "timeout": 15,
             "onFailure": "block"
@@ -187,6 +188,19 @@
               "${CLAUDE_PROJECT_DIR}/.claude/hooks/ricerche.mjs"
             ],
             "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "mcp__.*__execute_operation",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/.claude/hooks/letture-ghl.mjs"
+            ],
+            "timeout": 60
           }
         ]
       }

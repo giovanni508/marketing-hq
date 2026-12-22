@@ -205,6 +205,10 @@ Limiti da sapere (dalla documentazione):
 - **Browser** (`hq-browser`): solo gli agenti che lo usano nella web, solo nei loro domini. Aprire e leggere le
   pagine sì; cliccare, scrivere o caricare file solo con una bozza approvata che elenca `browser/<dominio>` e i
   passi. Mai campi di password, codici, pagamenti o documenti, mai JavaScript. La Regia apre e legge soltanto.
+- **Dati di persone in GoHighLevel:** contatti, trattative, appuntamenti, incassi e conversazioni li leggono solo gli
+  agenti a cui servono (Gus, Vera, Rio, Mira, Nilo e Pia, ognuno i suoi: `squadra/connettori.md`), e solo sulla Location
+  scritta nella scheda del cliente, con il suo id. Telefoni, email, indirizzi e dati delle carte non arrivano a Claude: li
+  toglie `.claude/hooks/letture-ghl.mjs` prima che l'agente legga la risposta. A Gus non arrivano nemmeno i nomi.
 - **Meta:** attivare o promuovere annunci non passa mai (lo fai tu). Mettere in pausa passa solo con lo stato
   `PAUSED` sull'ad account scritto nella scheda del cliente. Il budget via connettore è bloccato: si cambia nel
   browser, con la bozza.
@@ -247,6 +251,7 @@ Regola: **ogni modifica al funzionamento della web va riportata nella light.**
 | Strumenti di lettura e scrittura dei connettori | Guardia e `squadra/connettori.md` | Generato da `packages/connectors/registry.json` |
 | Skill di progetto e chi le usa (pagina Skill) | `.claude/skills/` e `squadra/skill.md` | Copiate da `.claude/skills/` della web; chi le usa dai manifest (`skills`) e dai prompt |
 | Letture GoHighLevel ammesse | Guardia | Generato da `GHL_READ_OPERATIONS` (`packages/core/src/guard/ghl-reads.ts`) |
+| Letture GoHighLevel con dati di persone: chi le fa, e risposta senza recapiti (decisione 548) | Guardia, hook `.claude/hooks/letture-ghl.mjs`, sezione "Letture GHL in questa run" degli agenti, `squadra/connettori.md` | Generato: chi e cosa da `ghlReads` dei manifest; regole e riduzione sono copie di `ghl-reads.ts`, `ghl-reduce.ts` e `personal-data.ts` (`packages/core/src/guard/`). **A mano**: `scripts/hq-light/letture-ghl.ts` e `guardia.ts`, i nomi degli agenti in "Sicurezza" qui sopra |
 | Strumenti sempre negati, file di credenziali | `.claude/settings.json`, `disallowedTools` degli agenti | Generato da `DEFAULT_DISALLOWED_TOOLS` (`packages/core/src/executor/local-cli.ts`) |
 | Chi risponde in chat (menzioni, quanti per cliente e in squadra, coordinatore) | `CLAUDE.md` "Come smisti gli ordini" | Numeri e coordinatore generati da `packages/core/src/chat/person-replies.ts`; frasi a mano in `scripts/hq-light/genera.ts` |
 | Limiti dei messaggi in chat (caratteri, menzioni) | `CLAUDE.md` "Chat della squadra" | Generato da `packages/core/src/contracts/chat.ts` |
@@ -293,3 +298,5 @@ Queste cose non si possono provare senza aprire sessioni vere:
 10. Quanto consuma la squadra completa in una giornata tipo (`/usage`).
 11. Le sessioni separate: `node avvia-squadra.mjs` chiede la fiducia nella cartella, apre i 19 agenti e poi il pannello?
     Un agente apre i suoi connettori?
+12. I dati di persone: chiedi a Rio i messaggi senza risposta di un cliente. Li legge, e nella sua sintesi non ci sono
+    telefoni né email? Se lo chiedi a Kai o alla Regia, la guardia li ferma?
