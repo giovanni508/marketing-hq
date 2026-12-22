@@ -11,10 +11,10 @@ import { leggiArgomenti } from './argomenti.ts';
 import { eseguiScenario } from './scenario.ts';
 
 /** Non parte (argomenti, cartella già usata, Claude Code vecchio): una riga leggibile e uscita 2. */
-const nonParte = (e: unknown): never => {
+function nonParte(e: unknown): never {
   console.error((e as Error).message);
   process.exit(2);
-};
+}
 
 let argomenti: ReturnType<typeof leggiArgomenti>;
 try {
