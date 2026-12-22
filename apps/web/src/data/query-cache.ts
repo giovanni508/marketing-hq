@@ -5,9 +5,14 @@
  *  - due pezzi della pagina che chiedono la stessa cosa fanno una lettura sola;
  *  - si può leggere in anticipo (al passaggio del mouse su una voce del menu), così la schermata arriva già piena.
  *
- * Vale sempre l'ultima lettura partita (decisione 442): un dato vecchio non copre mai uno nuovo.
+ * Vale sempre l'ultima lettura partita (decisione 442): un dato vecchio non copre mai uno nuovo. Gli avvisi in tempo
+ * reale però non scartano la lettura in corso (decisione 547): con avvisi più fitti di quanto dura una lettura, i dati
+ * non arriverebbero mai.
  */
 export type ReadOutcome = { ok: true } | { ok: false; error: unknown };
+
+/** Cosa fare se la stessa lettura è già in volo. */
+export type Join = 'any' | 'now' | 'next';
 
 interface Flight {
   /** Partita in questo istante: chi chiede la stessa cosa adesso si unisce, senza farne partire un'altra. */
@@ -21,6 +26,8 @@ interface Entry {
   at: number;
   n: number;
   flight: Flight | null;
+  /** Una novità è arrivata durante la lettura in volo: appena finisce se ne fa un'altra, una sola. */
+  next: { done: Promise<ReadOutcome> } | null;
   subs: Set<() => void>;
 }
 
@@ -40,7 +47,7 @@ export class QueryCache {
       this.entries.set(key, found);
       return found;
     }
-    const e: Entry = { has: false, data: undefined, at: 0, n: 0, flight: null, subs: new Set() };
+    const e: Entry = { has: false, data: undefined, at: 0, n: 0, flight: null, next: null, subs: new Set() };
     this.entries.set(key, e);
     if (this.entries.size > this.max)
       for (const [k, v] of this.entries) {
@@ -69,12 +76,22 @@ export class QueryCache {
 
   /**
    * Legge, oppure si unisce a una lettura della stessa cosa già in volo. `join: 'any'` accetta qualunque lettura in
-   * volo (aprire una schermata, leggere in anticipo); `'now'` solo una partita in questo stesso istante: dopo un
-   * avviso in tempo reale una lettura cominciata prima potrebbe non contenere la novità.
+   * volo (aprire una schermata, leggere in anticipo). Una cominciata prima potrebbe non contenere la novità, quindi:
+   * `'now'` (dopo un salvataggio) ne fa partire subito un'altra, che scarta quella in volo; `'next'` (avvisi in tempo
+   * reale) lascia arrivare quella in volo e ne fa una dopo, una sola per quanti avvisi arrivino.
    */
-  read(key: string, load: () => Promise<unknown>, join: 'any' | 'now' = 'now'): Promise<ReadOutcome> {
+  read(key: string, load: () => Promise<unknown>, join: Join = 'now'): Promise<ReadOutcome> {
     const e = this.entry(key);
     if (e.flight && (join === 'any' || e.flight.fresh)) return e.flight.done;
+    if (e.flight && join === 'next') {
+      if (e.next) return e.next.done;
+      const next = { done: e.flight.done };
+      next.done = e.flight.done.then((r) => (e.next === next ? this.read(key, load) : r));
+      e.next = next;
+      return next.done;
+    }
+    // questa parte adesso: contiene anche le novità che aspettavano
+    e.next = null;
     const n = ++e.n;
     const flight: Flight = { fresh: true, done: Promise.resolve({ ok: true }) };
     e.flight = flight;
@@ -107,6 +124,7 @@ export class QueryCache {
     for (const [k, e] of this.entries) {
       e.n++;
       e.flight = null;
+      e.next = null;
       e.has = false;
       e.data = undefined;
       if (e.subs.size === 0) this.entries.delete(k);

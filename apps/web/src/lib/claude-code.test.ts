@@ -1,6 +1,7 @@
 import type { ClaudeCodeAgentState, ClaudeCodeEvent } from '@hq/core/browser';
 import { describe, expect, it } from 'vitest';
 import {
+  addClaudeCodeEvents,
   claudeCodeAgentsSummary,
   claudeCodePollMs,
   claudeCodeStatus,
@@ -79,11 +80,10 @@ describe('testi dello stato della sessione', () => {
 });
 
 describe('ogni quanto rileggere', () => {
-  const poll = (phase: string, sec: number, state: 'pronto' | 'al_lavoro' = 'pronto', visible = true) =>
+  const poll = (phase: string, sec: number, state: 'pronto' | 'al_lavoro' = 'pronto') =>
     claudeCodePollMs(
       { phase: phase as never, message: null, requestedAt: ago(sec), agents: [{ slug: 'fury', state }] },
       NOW,
-      visible,
     );
 
   it('svelti mentre si apre, poi piano: la finestra resta aperta tutto il giorno', () => {
@@ -95,11 +95,22 @@ describe('ogni quanto rileggere', () => {
     const s = { phase: 'aperta' as const, message: null, requestedAt: ago(3600), deviceOnline: false };
     expect(claudeCodePollMs({ ...s, agents: [{ slug: 'fury', state: 'al_lavoro' }] }, NOW)).toBe(60_000);
   });
-  it('mai aperta, chiusa, scaduta o scheda nascosta: non si rilegge', () => {
+  it('mai aperta, chiusa o scaduta: non si rilegge', () => {
     expect(claudeCodePollMs(null, NOW)).toBeNull();
     for (const p of ['chiusa', 'errore', 'annullata']) expect(poll(p, 5)).toBeNull();
     expect(poll('in_coda', 200)).toBeNull();
-    expect(poll('aperta', 3600, 'al_lavoro', false)).toBeNull();
+  });
+});
+
+describe('eventi già letti e nuovi', () => {
+  it('si aggiungono in coda solo quelli mai visti', () => {
+    const had = [ev(0, 'persona', 'fury'), ev(1, 'agente', 'fury')];
+    expect(
+      addClaudeCodeEvents(had, [ev(1, 'agente', 'fury'), ev(2, 'persona', 'fury')]).map((e) => e.seq),
+    ).toEqual([0, 1, 2]);
+    // niente di nuovo: resta lo stesso elenco, e lo schermo non si ridisegna
+    expect(addClaudeCodeEvents(had, [])).toBe(had);
+    expect(addClaudeCodeEvents(had, [ev(1, 'agente', 'fury')])).toBe(had);
   });
 });
 

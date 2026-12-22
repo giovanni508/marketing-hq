@@ -109,6 +109,80 @@ describe('cache delle letture', () => {
     expect(c.peek('k')?.data).toBe('nuovo');
   });
 
+  it('avvisi più fitti di quanto dura la lettura: i dati arrivano lo stesso, una lettura per volta', async () => {
+    const c = new QueryCache();
+    let inVolo = 0;
+    let insieme = 0;
+    let n = 0;
+    const load = () => {
+      insieme = Math.max(insieme, ++inVolo);
+      const v = ++n;
+      return new Promise<number>((r) => {
+        setTimeout(() => {
+          inVolo--;
+          r(v);
+        }, 2500);
+      });
+    };
+    void c.read('k', load, 'any');
+    for (let i = 0; i < 20; i++) {
+      await vi.advanceTimersByTimeAsync(600);
+      void c.read('k', load, 'next');
+    }
+    // 12 secondi: quattro letture finite, mai due insieme (prima: nessun dato finché gli avvisi non smettevano)
+    expect(c.peek('k')?.data).toBe(4);
+    expect(insieme).toBe(1);
+  });
+
+  it('un avviso durante la lettura: se ne fa una sola dopo, e chi l’ha chiesta aspetta quella', async () => {
+    const c = new QueryCache();
+    const first = deferred<string>();
+    const load = vi.fn().mockReturnValueOnce(first.promise).mockResolvedValue('nuovo');
+    void c.read('k', load, 'any');
+    vi.advanceTimersByTime(5);
+    const p1 = c.read('k', load, 'next');
+    const p2 = c.read('k', load, 'next');
+    expect(load).toHaveBeenCalledTimes(1);
+    first.resolve('di prima');
+    expect(await p1).toEqual({ ok: true });
+    expect(await p2).toEqual({ ok: true });
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(c.peek('k')?.data).toBe('nuovo');
+  });
+
+  it('una rilettura dopo un salvataggio vale anche per gli avvisi che aspettavano', async () => {
+    const c = new QueryCache();
+    const first = deferred<string>();
+    const second = deferred<string>();
+    const load = vi.fn().mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    void c.read('k', load, 'any');
+    vi.advanceTimersByTime(5);
+    const avviso = c.read('k', load, 'next');
+    const dopo = c.read('k', load, 'now');
+    first.resolve('di prima');
+    await vi.advanceTimersByTimeAsync(5);
+    // il dato di prima del salvataggio non si rivede
+    expect(c.peek('k')).toBeUndefined();
+    second.resolve('salvato');
+    await Promise.all([avviso, dopo]);
+    expect(c.peek('k')?.data).toBe('salvato');
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it('uscita con un avviso in attesa: non parte nessun’altra lettura', async () => {
+    const c = new QueryCache();
+    const slow = deferred<number>();
+    const load = vi.fn().mockReturnValue(slow.promise);
+    void c.read('k', load, 'any');
+    vi.advanceTimersByTime(5);
+    void c.read('k', load, 'next');
+    c.clear();
+    slow.resolve(1);
+    await vi.advanceTimersByTimeAsync(5);
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(c.size).toBe(0);
+  });
+
   it('una lettura fallita lascia i dati che ci sono e dice perché', async () => {
     const c = new QueryCache();
     await c.read('k', async () => 'buono');

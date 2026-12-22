@@ -197,45 +197,27 @@ function Get-NodePath {
   return $null
 }
 
-function Invoke-Taskkill {
-  param([int]$ProcessId)
-  try {
-    $psi = New-Object System.Diagnostics.ProcessStartInfo
-    $psi.FileName = (Join-Path $env:SystemRoot 'System32\taskkill.exe')
-    $psi.Arguments = '/PID ' + $ProcessId + ' /T /F'
-    $psi.UseShellExecute = $false
-    $psi.CreateNoWindow = $true
-    $psi.RedirectStandardOutput = $true
-    $psi.RedirectStandardError = $true
-    $p = [System.Diagnostics.Process]::Start($psi)
-    [void]$p.StandardOutput.ReadToEnd()
-    [void]$p.StandardError.ReadToEnd()
-    [void]$p.WaitForExit(15000)
-  } catch { }
-}
-
-# Tutti i discendenti di un processo (figli, nipoti...), letti PRIMA di fermarlo: se taskkill /T non li prende tutti,
-# si fermano uno per uno (altrimenti un node rimasto vivo tiene occupato il registro e il riavvio non riparte).
-# Windows ridà presto i numeri dei processi chiusi, quindi un figlio vale solo se è nato dopo il padre. Senza questo
-# controllo Riavvia potrebbe chiudere la finestra di "Passa a Claude Code": il cmd che l'ha aperta è già chiuso, e il
-# suo numero può essere passato a un processo del computer.
+# Tutti i discendenti (figli, nipoti...) di alcuni processi. Windows ridà presto i numeri dei processi chiusi, quindi un
+# figlio vale solo se è nato dopo il padre. Senza questo controllo Riavvia potrebbe chiudere la finestra di "Passa a
+# Claude Code": il cmd che l'ha aperta è già chiuso, e il suo numero può essere passato a un processo del computer. Per
+# lo stesso motivo non si usa taskkill /T, che segue solo i numeri.
 function Get-Descendants {
-  param([int]$RootId)
-  $all = @()
+  param([object[]]$Of, [datetime]$Until = [datetime]::MaxValue)
   try { $all = @(Get-CimInstance Win32_Process -Property ProcessId, ParentProcessId, CreationDate -ErrorAction Stop) } catch { return @() }
-  $born = @{}
-  foreach ($p in $all) { $born[[int]$p.ProcessId] = $p.CreationDate }
   $out = New-Object System.Collections.Generic.List[object]
   $seen = New-Object System.Collections.Generic.HashSet[int]
-  [void]$seen.Add($RootId)
-  $queue = New-Object System.Collections.Generic.Queue[int]
-  $queue.Enqueue($RootId)
+  $queue = New-Object System.Collections.Generic.Queue[object]
+  foreach ($p in $Of) {
+    [void]$seen.Add($p.Id)
+    $queue.Enqueue($p)
+  }
   while ($queue.Count -gt 0) {
     $cur = $queue.Dequeue()
     foreach ($p in $all) {
-      if ([int]$p.ParentProcessId -eq $cur -and $p.CreationDate -ge $born[$cur] -and $seen.Add([int]$p.ProcessId)) {
-        $out.Add([pscustomobject]@{ Id = [int]$p.ProcessId; Born = $p.CreationDate })
-        $queue.Enqueue([int]$p.ProcessId)
+      if ([int]$p.ParentProcessId -eq $cur.Id -and $p.CreationDate -ge $cur.Born -and $p.CreationDate -le $Until -and $seen.Add([int]$p.ProcessId)) {
+        $kid = [pscustomobject]@{ Id = [int]$p.ProcessId; Born = $p.CreationDate }
+        $out.Add($kid)
+        $queue.Enqueue($kid)
       }
     }
   }
@@ -250,16 +232,22 @@ function Test-SameProcess {
   try { return [Math]::Abs(($p.StartTime - $Kid.Born).TotalSeconds) -lt 1 } catch { return $false }
 }
 
-# Ferma il computer e tutto l'albero dei suoi processi (cmd, node, claude...) e aspetta che siano davvero chiusi.
+function Stop-Same {
+  process { if (Test-SameProcess $_) { Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue } }
+}
+
+# Ferma il computer e tutto l'albero dei suoi processi (cmd, node, claude...) e aspetta che siano davvero chiusi: un node
+# rimasto vivo tiene occupato il registro, e il riavvio non riparte.
 function Stop-HqComputer {
   if (-not $script:Proc) { return }
-  $id = $script:Proc.Id
-  $kids = @(Get-Descendants -RootId $id)
-  Invoke-Taskkill -ProcessId $id
-  try { [void]$script:Proc.WaitForExit(5000) } catch { }
-  foreach ($k in $kids) {
-    if (Test-SameProcess $k) { Stop-Process -Id $k.Id -Force -ErrorAction SilentlyContinue }
-  }
+  $family = @([pscustomobject]@{ Id = $script:Proc.Id; Born = $script:Proc.StartTime })
+  # i discendenti si leggono prima, finché l'albero è intero; poi un secondo giro prende chi è nato proprio mentre si chiudeva
+  $kids = @(Get-Descendants -Of $family)
+  try { $script:Proc.Kill(); [void]$script:Proc.WaitForExit(5000) } catch { }
+  $kids | Stop-Same
+  $late = @(Get-Descendants -Of ($family + $kids) -Until (Get-Date))
+  $late | Stop-Same
+  $kids += $late
   $until = (Get-Date).AddSeconds(10)
   while ((Get-Date) -lt $until) {
     $alive = @($kids | Where-Object { Test-SameProcess $_ })

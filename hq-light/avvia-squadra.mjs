@@ -101,9 +101,10 @@ const stessa = (a, b) =>
  * 'done' e aspetta il prossimo messaggio: è aperta, anche se Claude Code ne ha spento il processo per risparmiare
  * memoria (riparte quando le si scrive). 'failed' e 'stopped' (computer spento, sessione fermata) sono ferme: si
  * riprendono con la loro conversazione, non si duplicano. registrate = id → tipo annotati aprendole (il nome lo può
- * cambiare la persona).
+ * cambiare la persona). soloNostre: con HQ Lab collegato, una sessione ferma che la persona ha aperto a mano non si
+ * riprende, perché chiudendo da HQ Lab sparirebbe dal suo elenco.
  */
-export function sessioniDellaSquadra(elenco, cartella, squadra, registrate = new Map()) {
+export function sessioniDellaSquadra(elenco, cartella, squadra, registrate = new Map(), soloNostre = false) {
   const out = new Map();
   for (const s of Array.isArray(elenco) ? elenco : []) {
     if (s?.kind !== 'background' || typeof s.cwd !== 'string' || !ID.test(String(s.id ?? ''))) continue;
@@ -111,6 +112,7 @@ export function sessioniDellaSquadra(elenco, cartella, squadra, registrate = new
     const tipo = registrate.get(s.id) ?? squadra.find((m) => m.eroe === s.name)?.tipo;
     if (!tipo) continue;
     const trovata = { id: s.id, ferma: s.state === 'failed' || s.state === 'stopped', inizio: Number(s.startedAt) || 0 };
+    if (soloNostre && trovata.ferma && !registrate.has(s.id)) continue;
     const altra = out.get(tipo);
     // più sessioni dello stesso agente: prima quella in piedi, poi la più recente
     if (!altra || (altra.ferma && !trovata.ferma) || (altra.ferma === trovata.ferma && trovata.inizio > altra.inizio))
@@ -184,7 +186,7 @@ export async function avvia({ squadra, cartella, esegui, memoriaLibera, scrivi, 
     nonAperte.push(...daAvviare);
     return fine();
   }
-  const esistenti = sessioniDellaSquadra(elenco, cartella, squadra, ponte?.registrate());
+  const esistenti = sessioniDellaSquadra(elenco, cartella, squadra, ponte?.registrate(), Boolean(ponte?.acceso()));
 
   const argomenti = (m, permessi) => [
     '--bg',

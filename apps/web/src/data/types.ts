@@ -241,6 +241,8 @@ export interface UsageRow {
 
 export interface AgentDetail {
   station: AgentStation;
+  /** Il cliente a cui si riferiscono interruttori, opzioni e blocchi (null = tutta l'agenzia). */
+  clientId: Id | null;
   automations: AutomationRow[];
   optionsSchema: JsonSchemaObject;
   optionValues: JsonObject;

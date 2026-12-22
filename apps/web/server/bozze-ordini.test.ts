@@ -362,6 +362,34 @@ describe('observeStore: il letto non avvisa il workspace', () => {
     await new Promise((r) => setTimeout(r, 80));
     expect(got).toEqual([{ kind: 'topics', workspaceId: 'w1', topics: ['chat'] }]);
   });
+
+  it('la coda che non trova lavoro non avvisa nessuno; un job preso sì', async () => {
+    const hub = new Hub();
+    const got: unknown[] = [];
+    hub.subscribe((m) => got.push(m));
+    let job: unknown = null;
+    const store = observeStore(
+      {
+        jobs: {
+          claim: async () => job,
+          releaseExpiredLeases: async () => 0,
+          expireUnclaimed: async () => [],
+        },
+      } as never,
+      hub,
+    ) as never as {
+      jobs: Record<'claim' | 'releaseExpiredLeases' | 'expireUnclaimed', () => Promise<unknown>>;
+    };
+    await store.jobs.claim();
+    await store.jobs.releaseExpiredLeases();
+    await store.jobs.expireUnclaimed();
+    await new Promise((r) => setTimeout(r, 80));
+    expect(got).toEqual([]);
+    job = { workspaceId: 'w1' };
+    await store.jobs.claim();
+    await new Promise((r) => setTimeout(r, 80));
+    expect(got).toEqual([{ kind: 'topics', workspaceId: 'w1', topics: ['runs', 'agents'] }]);
+  });
 });
 
 describe('Hub: avvisi mirati', () => {

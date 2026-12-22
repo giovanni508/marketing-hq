@@ -21,7 +21,7 @@ import { useDock } from '@/components/shell/dock-context';
 import { useQuery } from '@/data/provider';
 import type { ChatChannelView, Id } from '@/data/types';
 import { useApp } from '@/lib/app-context';
-import { defaultChannel } from '@/lib/chat';
+import { channelToShow } from '@/lib/chat';
 import { Composer } from './composer';
 import { Conversation } from './conversation';
 import { OrderAnswer, OrderBox } from './order-box';
@@ -42,11 +42,14 @@ export function ChatDock() {
   const order = useOrder();
   const claude = useClaudeCode();
   const inClaude = claude.can && dock.place === 'claude-code';
-  // un canale scelto a mano vale finché non si cambia cliente in alto
-  const [picked, setPicked] = useState<{ client: Id | null; key: ChatChannelKey } | null>(null);
+  // il canale aperto, scelto a mano o da solo, resta quello finché non si cambia cliente in alto
+  const [seen, setSeen] = useState<{ client: Id | null; key: ChatChannelKey } | null>(null);
   const list = channels.data ?? [];
-  const wanted = picked && picked.client === clientId ? picked.key : defaultChannel(list, clientId);
-  const current = list.find((c) => c.channel.key === wanted) ?? list[0];
+  const key = channelToShow(list, clientId, seen);
+  const found = list.find((c) => c.channel.key === key);
+  if (dock.open && found && (seen?.client !== clientId || seen.key !== key))
+    setSeen({ client: clientId, key });
+  const current = found ?? list[0];
   const unread = list.reduce((n, c) => n + c.unread, 0);
   const mentions = list.reduce((n, c) => n + c.mentions, 0);
 
@@ -103,7 +106,7 @@ export function ChatDock() {
           onClaude={() => dock.setPlace('claude-code')}
           onChoose={(key) => {
             dock.setPlace('squadra');
-            setPicked({ client: clientId, key });
+            setSeen({ client: clientId, key });
           }}
         />
         <Link

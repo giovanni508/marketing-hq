@@ -595,8 +595,10 @@ describe('computer intero', () => {
         return row?.phase === 'aperta' ? row : null;
       });
       expect(open.message).toBe(OPENED_MESSAGE);
-      expect(t.opened).toEqual([open.folder]);
-      expect(readFileSync(join(open.folder as string, 'CLAUDE.md'), 'utf8')).toContain('Sessioni separate');
+      const [folder] = t.opened as [string];
+      expect(readFileSync(join(folder, 'CLAUDE.md'), 'utf8')).toContain('Sessioni separate');
+      // al sito solo il nome della cartella: il percorso intero ha dentro il nome utente di Windows
+      expect(open.folder).toBe(`HQ-Lab-Claude/${folder.split(/[\\/]/).at(-1)}`);
       // l'hook della cartella preparata scrive, il servizio inoltra
       ponte.inoltra(
         {
@@ -605,7 +607,7 @@ describe('computer intero', () => {
           agent_type: 'zeno',
           prompt: 'ciao',
         },
-        { HQ_CLAUDE_CODE_DIR: t.base, CLAUDE_PROJECT_DIR: open.folder },
+        { HQ_CLAUDE_CODE_DIR: t.base, CLAUDE_PROJECT_DIR: folder },
       );
       const events = await until(async () => {
         const e = await repo().listEvents(s.id);

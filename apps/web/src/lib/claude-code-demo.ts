@@ -12,7 +12,7 @@ export interface DemoClaudeCodeStep {
   state?: ClaudeCodeAgentState;
 }
 
-export const DEMO_CLAUDE_CODE_FOLDER = 'C:\\Users\\demo\\HQ-Lab-Claude\\agenzia-dimostrativa';
+export const DEMO_CLAUDE_CODE_FOLDER = 'HQ-Lab-Claude/agenzia-dimostrativa';
 
 export const DEMO_CLAUDE_CODE_SCRIPT: readonly DemoClaudeCodeStep[] = [
   {

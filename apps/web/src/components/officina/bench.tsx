@@ -111,7 +111,7 @@ export function DonePanel({
   const files = useQuery(
     first ? workspaceId : null,
     ['drafts'],
-    (d) => d.getDraftFiles(workspaceId, first?.id ?? ''),
+    (d) => (first ? d.getDraftFiles(workspaceId, first.id) : Promise.resolve([])),
     [workspaceId, first?.id],
   );
   const page = files.data?.find((f) => f.mime === 'text/html');

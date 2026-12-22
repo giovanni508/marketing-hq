@@ -32,6 +32,9 @@ export function claudeCodeFolder(
   return join(`${env.SystemDrive ?? 'C:'}${sep}`, `HQ-Lab-Claude-${who}`, slug);
 }
 
+/** La stessa cartella come la si dice a HQ Lab: il percorso intero contiene il nome utente di Windows. */
+export const folderForApp = (slug: string): string => `HQ-Lab-Claude/${slug}`;
+
 /** Dati della persona: stessa regola di `datoLocale` nel generatore della light (un test le confronta). */
 export function isLocalData(path: string): boolean {
   if (path === 'chat-squadra.md' || path === '.claude/settings.local.json') return true;

@@ -219,6 +219,11 @@ describe('avvia-squadra.mjs', () => {
         // la più recente vince
         { kind: 'background', cwd: LIGHT, name: 'Kai', id: 'cccccccc', state: 'stopped', startedAt: 2 },
       ],
+      registrate: new Map([
+        ['aaaaaaaa', 'zeno'],
+        ['bbbbbbbb', 'kai'],
+        ['cccccccc', 'kai'],
+      ]),
     });
     const esito = await avvia();
     const riprese = f.chiamate.filter((c) => c.args[0] === 'respawn').map((c) => c.args[1]);
@@ -229,9 +234,23 @@ describe('avvia-squadra.mjs', () => {
     expect(f.segnate).toEqual(expect.arrayContaining(['aaaaaaaa', 'cccccccc']));
   });
 
+  it('una sessione ferma aperta a mano resta alla persona: con HQ Lab ne nasce una nuova', async () => {
+    const aMano = { kind: 'background', cwd: LIGHT, name: 'Kai', id: 'dddddddd', state: 'stopped' };
+    const conHq = finto({ aperte: [aMano] });
+    expect((await conHq.avvia()).aperte).toHaveLength(19);
+    expect(conHq.avvii().map((c) => c.args[2])).toContain('Kai');
+    expect(conHq.f.segnate).not.toContain('dddddddd');
+    expect(conHq.f.chiamate.some((c) => c.args[1] === 'dddddddd')).toBe(false);
+    // senza HQ Lab nessuno la toglie dall'elenco: si riprende con la sua conversazione
+    const daSola = finto({ aperte: [aMano], acceso: () => false });
+    await daSola.avvia();
+    expect(daSola.f.chiamate.some((c) => c.args[0] === 'respawn' && c.args[1] === 'dddddddd')).toBe(true);
+  });
+
   it('se una sessione ferma non si riprende, ne apre una nuova', async () => {
     const { avvia, avvii } = finto({
       aperte: [{ kind: 'background', cwd: LIGHT, name: 'Zeno', id: 'aaaaaaaa', state: 'stopped' }],
+      registrate: new Map([['aaaaaaaa', 'zeno']]),
       rifiuta: (a) => a[0] === 'respawn',
     });
     expect((await avvia()).aperte).toHaveLength(19);

@@ -3,6 +3,7 @@
  * La conversazione che arriva da Claude Code è un canale a parte: non sono messaggi della chat di squadra.
  */
 import {
+  CLAUDE_CODE_EVENTS_PAGE,
   CLAUDE_CODE_KEEP_DAYS,
   CLAUDE_CODE_QUEUE_HINT_SECONDS,
   CLAUDE_CODE_START_TIMEOUT_SECONDS,
@@ -23,7 +24,7 @@ export const CLAUDE_CODE_FIRST_TIME_NOTE =
 export const CLAUDE_CODE_PRIVACY_NOTE = `Quello che scrivi agli agenti in quella finestra, e le loro risposte, compare anche qui: lo vedete tu e il Capo, per ${CLAUDE_CODE_KEEP_DAYS} giorni. Non scrivere password o codici.`;
 
 /** Ogni quanto rileggere sessione ed eventi mentre si apre: chi ha cliccato sta guardando. */
-export const CLAUDE_CODE_POLL_MS = 2000;
+const OPENING_POLL_MS = 2000;
 const WORKING_POLL_MS = 10_000;
 const QUIET_POLL_MS = 60_000;
 
@@ -76,16 +77,11 @@ export function isStartExpired(s: SessionTimes, now: Date): boolean {
 /**
  * Fra quanti millisecondi rileggere, null = non serve. Le novità le annuncia già il tempo reale (argomento
  * `claudeCode`): questa è la rete di sicurezza se si perde. Ogni lettura è una chiamata al server e la finestra può
- * restare aperta tutto il giorno, quindi si va veloci solo mentre si apre. Con la scheda nascosta (`visible` false) si
- * aspetta.
+ * restare aperta tutto il giorno, quindi si va veloci solo mentre si apre, e una richiesta scaduta non si insegue.
  */
-export function claudeCodePollMs(
-  s: (SessionTimes & SessionLive) | null,
-  now: Date,
-  visible = true,
-): number | null {
-  if (!s || !visible || !isClaudeCodeOpen(s.phase) || isStartExpired(s, now)) return null;
-  if (s.phase !== 'aperta') return CLAUDE_CODE_POLL_MS;
+export function claudeCodePollMs(s: (SessionTimes & SessionLive) | null, now: Date): number | null {
+  if (!s || !isClaudeCodeOpen(s.phase) || isStartExpired(s, now)) return null;
+  if (s.phase !== 'aperta') return OPENING_POLL_MS;
   const working = s.deviceOnline !== false && s.agents?.some((a) => a.state === 'al_lavoro');
   return working ? WORKING_POLL_MS : QUIET_POLL_MS;
 }
@@ -175,6 +171,16 @@ export function claudeCodeAgentsSummary(agents: readonly ClaudeCodeAgent[]): Cla
   if (waiting) parts.push(`${waiting} aspetta${waiting === 1 ? '' : 'no'} te`);
   if (notOpened) parts.push(`${notOpened} non apert${notOpened === 1 ? 'o' : 'i'}`);
   return { total, open, working, waiting, notOpened, text: parts.join(', ') };
+}
+
+/** Aggiunge solo gli eventi nuovi: due letture vicine possono ridare gli stessi. Tiene la coda della conversazione. */
+export function addClaudeCodeEvents(
+  had: ClaudeCodeEvent[],
+  read: readonly ClaudeCodeEvent[],
+): ClaudeCodeEvent[] {
+  const last = had.at(-1)?.seq ?? Number.NEGATIVE_INFINITY;
+  const fresh = read.filter((e) => e.seq > last);
+  return fresh.length ? [...had, ...fresh].slice(-4 * CLAUDE_CODE_EVENTS_PAGE) : had;
 }
 
 /** Una battuta: ciò che la persona ha scritto a un agente e ciò che è successo dopo, per quell'agente. */

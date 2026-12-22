@@ -16,7 +16,7 @@ import {
 import { ChatCircleDots, Lock, Play } from '@phosphor-icons/react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { STATE_LABEL } from '@/components/cave/hud';
 import { Boundary, LevelBadge, SkeletonRows } from '@/components/common';
 import { LaunchSheet } from '@/components/launch-sheet';
@@ -64,6 +64,8 @@ function Postazione({ d, refresh }: { d: AgentDetail; refresh: () => Promise<boo
   ]);
   const clientName = clients.data?.find((c) => c.client.id === clientId)?.client.name ?? null;
   const blocked = d.launchBlockers.length > 0;
+  // cambiato cliente in alto, per un attimo si vede ancora quello di prima: intanto non si lancia e non si salva niente
+  const changing = d.clientId !== clientId;
   const s = d.station;
 
   const state = !s.available ? 'In arrivo' : s.queued ? 'In coda' : STATE_LABEL[s.state];
@@ -91,7 +93,7 @@ function Postazione({ d, refresh }: { d: AgentDetail; refresh: () => Promise<boo
               size="lg"
               className="max-sm:flex-1"
               style={{ background: blocked ? undefined : e.color }}
-              disabled={blocked}
+              disabled={blocked || changing}
               aria-describedby={blocked ? 'blocchi' : undefined}
               onClick={() => setLaunching(true)}
             >
@@ -174,14 +176,14 @@ function Postazione({ d, refresh }: { d: AgentDetail; refresh: () => Promise<boo
         <LaunchSheet
           d={d}
           clientName={clientName}
-          open={launching && !blocked}
+          open={launching && !blocked && !changing}
           onClose={() => setLaunching(false)}
         />
       </header>
 
       <div className="grid grid-cols-1 gap-4 @3xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col gap-4">
-          <AutomationsPanel d={d} refresh={refresh} />
+          <AutomationsPanel key={d.clientId} d={d} changing={changing} refresh={refresh} />
           <RunsPanel d={d} />
         </div>
         <div className="flex min-w-0 flex-col gap-4">
@@ -205,7 +207,7 @@ function Postazione({ d, refresh }: { d: AgentDetail; refresh: () => Promise<boo
               ))}
             </ul>
           </Panel>
-          <OptionsPanel d={d} />
+          <OptionsPanel key={`${e.slug} ${d.clientId}`} d={d} changing={changing} refresh={refresh} />
           <Panel>
             <PanelHeader title="Voto e consumo" />
             <div className="flex flex-col gap-4 p-4">
@@ -287,15 +289,24 @@ function RunsPanel({ d }: { d: AgentDetail }) {
   );
 }
 
-function OptionsPanel({ d }: { d: AgentDetail }) {
+function OptionsPanel({
+  d,
+  changing,
+  refresh,
+}: {
+  d: AgentDetail;
+  changing: boolean;
+  refresh: () => Promise<boolean>;
+}) {
   const ds = useDataSource();
   const toast = useToast();
-  const { workspaceId, clientId } = useApp();
-  const [values, setValues] = useState<JsonObject>(d.optionValues);
+  const { workspaceId } = useApp();
+  // ciò che si sta scrivendo resta anche se intanto la pagina si aggiorna da sola
+  const [draft, setDraft] = useState<JsonObject | null>(null);
+  const values = draft ?? d.optionValues;
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
-  const dirty = JSON.stringify(values) !== JSON.stringify(d.optionValues);
-  useEffect(() => setValues(d.optionValues), [d.optionValues]);
+  const dirty = draft !== null && JSON.stringify(draft) !== JSON.stringify(d.optionValues);
 
   async function save() {
     const errs = validateOptions(d.optionsSchema, values);
@@ -303,7 +314,9 @@ function OptionsPanel({ d }: { d: AgentDetail }) {
     if (Object.keys(errs).length || !workspaceId) return;
     setSaving(true);
     try {
-      await ds.saveAgentOptions(workspaceId, d.station.entry.slug, values, clientId);
+      await ds.saveAgentOptions(workspaceId, d.station.entry.slug, values, d.clientId);
+      await refresh();
+      setDraft(null);
       toast('Opzioni salvate.', 'ok');
     } catch (e) {
       toast(e instanceof Error ? e.message : 'Salvataggio non riuscito.', 'error');
@@ -325,9 +338,9 @@ function OptionsPanel({ d }: { d: AgentDetail }) {
         <SchemaForm
           schema={d.optionsSchema}
           values={values}
-          onChange={setValues}
+          onChange={setDraft}
           errors={errors}
-          disabled={!d.canEditOptions}
+          disabled={!d.canEditOptions || changing || saving}
           color={d.station.entry.color}
         />
         {Object.keys(errors).length ? (
@@ -336,7 +349,11 @@ function OptionsPanel({ d }: { d: AgentDetail }) {
           </p>
         ) : null}
         <div className="flex items-center gap-3">
-          <Button type="submit" variant="primary" disabled={!d.canEditOptions || saving || !dirty}>
+          <Button
+            type="submit"
+            variant="primary"
+            disabled={!d.canEditOptions || changing || saving || !dirty}
+          >
             {saving ? <WorkOrb /> : null}
             {saving ? 'Salvo…' : 'Salva le opzioni'}
           </Button>
@@ -351,12 +368,21 @@ function OptionsPanel({ d }: { d: AgentDetail }) {
   );
 }
 
-function AutomationsPanel({ d, refresh }: { d: AgentDetail; refresh: () => Promise<boolean> }) {
+function AutomationsPanel({
+  d,
+  changing,
+  refresh,
+}: {
+  d: AgentDetail;
+  changing: boolean;
+  refresh: () => Promise<boolean>;
+}) {
   const ds = useDataSource();
   const toast = useToast();
   const now = useNow();
-  const { workspaceId, clientId } = useApp();
+  const { workspaceId } = useApp();
   const e = d.station.entry;
+  const clientId = d.clientId;
   const can = d.canToggle;
   return (
     <Panel>
@@ -399,7 +425,7 @@ function AutomationsPanel({ d, refresh }: { d: AgentDetail; refresh: () => Promi
               label={`${a.automation.name}: ${a.enabledForClient ? 'accesa' : 'spenta'}${clientId ? '' : ' (seleziona un cliente)'}`}
               checked={!!a.enabledForClient}
               color={e.color}
-              disabled={!clientId || !can || a.automation.phase1 !== 'active' || !d.automations.length}
+              disabled={!clientId || changing || !can || a.automation.phase1 !== 'active'}
               onCheckedChange={(v) => {
                 if (!workspaceId || !clientId) return false;
                 return saveSwitch({

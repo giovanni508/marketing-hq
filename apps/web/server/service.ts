@@ -1142,6 +1142,7 @@ export class BackendService {
     const needs = this.needs(entry, lights, accounts ? accounts.map((a) => a.service) : null);
     return {
       station,
+      clientId,
       automations,
       optionsSchema: o.schema,
       optionValues: await this.agentOptions(ws, slug, clientId),

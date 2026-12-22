@@ -38,6 +38,20 @@ export function defaultChannel(
   return lively?.channel.key ?? SQUADRA;
 }
 
+/**
+ * Il canale da mostrare sapendo quale si sta già guardando: un messaggio arrivato altrove non lo cambia sotto gli occhi
+ * di chi legge o scrive. Si sceglie di nuovo solo cambiando cliente, o se quel canale non c'è più.
+ */
+export function channelToShow(
+  list: Parameters<typeof defaultChannel>[0],
+  clientId: Id | null,
+  seen: { client: Id | null; key: ChatChannelKey } | null,
+): ChatChannelKey {
+  return seen && seen.client === clientId && list.some((c) => c.channel.key === seen.key)
+    ? seen.key
+    : defaultChannel(list, clientId);
+}
+
 export interface Speaker {
   type: 'agent' | 'person' | 'system';
   /** Nome in evidenza: l'eroe ("Nilo"), la persona o "HQ". */

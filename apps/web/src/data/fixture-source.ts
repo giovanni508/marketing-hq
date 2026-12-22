@@ -3005,6 +3005,7 @@ export class FixtureDataSource implements DataSource {
     const o = optionsFor(slug);
     return {
       station: this.stationOf(ws, entry),
+      clientId,
       automations,
       optionsSchema: o.schema,
       optionValues: this.agentOptions(ws, slug, clientId),

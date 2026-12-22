@@ -14,7 +14,7 @@ import { RefreshBus } from '../lib/aggiorna-pagina.ts';
 import { BackendDataSource } from './backend-source.ts';
 import { FixtureDataSource } from './fixture-source.ts';
 import { publicSupabase } from './public-config.ts';
-import { cacheOf, queryKey } from './query-cache.ts';
+import { cacheOf, type Join, queryKey } from './query-cache.ts';
 import type { DataSource, Topic } from './source.ts';
 import { DataError, type Id } from './types.ts';
 
@@ -142,7 +142,7 @@ export function useQuery<T>(
   const run = useCallback(
     // `keepOnError`: una rilettura che fallisce per un attimo di rete lascia i dati che ci sono (niente pagina
     // d'errore); se invece la cosa non c'è più o non si può più vedere, lo si dice. False = lettura non riuscita
-    async (how: { silent: boolean; keepOnError?: boolean; join?: 'any' | 'now' }): Promise<boolean> => {
+    async (how: { silent: boolean; keepOnError?: boolean; join?: Join }): Promise<boolean> => {
       if (!how.silent) setState((s) => (s.key === key ? { ...s, loading: true, error: null } : s));
       const r = await cache.read(key, () => fetchRef.current(ds), how.join);
       if (!alive.current) return r.ok;
@@ -176,7 +176,9 @@ export function useQuery<T>(
     void run({ silent: had, keepOnError: had, join: 'any' });
     if (workspaceId)
       for (const t of topics)
-        offs.push(ds.subscribe(workspaceId, t, () => void run({ silent: true, keepOnError: true })));
+        offs.push(
+          ds.subscribe(workspaceId, t, () => void run({ silent: true, keepOnError: true, join: 'next' })),
+        );
     return () => {
       alive.current = false;
       for (const off of offs) off();

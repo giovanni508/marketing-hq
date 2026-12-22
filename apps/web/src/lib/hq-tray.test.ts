@@ -1,7 +1,9 @@
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { buildCollegaScript } from './collega-script';
 
 const TRAY_PATH = new URL('../../../../scripts/windows/hq-tray.ps1', import.meta.url);
@@ -33,12 +35,8 @@ function parseErrors(source: string): string[] {
     .filter(Boolean);
 }
 
-/** Le funzioni vere dello script (prese dal file) davanti a una tabella di processi finta: [numero, padre, nascita]. */
-function descendants(root: number, table: [number, number, string][]): number[] {
-  const rows = table.map(
-    ([id, parent, at]) =>
-      `[pscustomobject]@{ ProcessId = ${id}; ParentProcessId = ${parent}; CreationDate = [datetime]'2026-12-22T${at}' }`,
-  );
+/** Esegue `code` con le funzioni vere dello script, prese dal file senza accendere l'icona. */
+function withTrayFunctions(code: string, options: { cwd?: string; stdio?: 'ignore' } = {}): string {
   const r = spawnSync(
     'powershell.exe',
     [
@@ -46,15 +44,29 @@ function descendants(root: number, table: [number, number, string][]): number[] 
       '-NonInteractive',
       '-Command',
       `$ast = [System.Management.Automation.Language.Parser]::ParseFile('${fileURLToPath(TRAY_PATH).replace(/'/g, "''")}', [ref]$null, [ref]$null);
-       $fn = $ast.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Get-Descendants' }, $true);
-       . ([scriptblock]::Create($fn.Extent.Text));
-       function Get-CimInstance { ${rows.join('; ')} };
-       @(Get-Descendants -RootId ${root}) | ForEach-Object { $_.Id }`,
+       foreach ($fn in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and @('Get-Descendants', 'Test-SameProcess', 'Stop-Same', 'Stop-HqComputer') -contains $n.Name }, $true)) { . ([scriptblock]::Create($fn.Extent.Text)) };
+       ${code}`,
     ],
-    { encoding: 'utf8', timeout: 60000 },
+    { encoding: 'utf8', timeout: 30000, ...options },
   );
-  expect(r.stderr).toBe('');
-  return r.stdout.split(/\s+/).filter(Boolean).map(Number);
+  expect(r.status).toBe(0);
+  expect(r.stderr ?? '').toBe('');
+  return (r.stdout ?? '').trim();
+}
+
+/** I discendenti di un processo in una tabella finta: [numero, padre, nascita]. */
+function descendants(root: [number, string], table: [number, number, string][], until?: string): number[] {
+  const at = (time: string) => `[datetime]'2026-12-22T${time}'`;
+  const rows = table.map(
+    ([id, parent, born]) =>
+      `[pscustomobject]@{ ProcessId = ${id}; ParentProcessId = ${parent}; CreationDate = ${at(born)} }`,
+  );
+  const out = withTrayFunctions(
+    `function Get-CimInstance { ${rows.join('; ')} };
+     $of = @([pscustomobject]@{ Id = ${root[0]}; Born = ${at(root[1])} });
+     @(Get-Descendants -Of $of ${until ? `-Until (${at(until)})` : ''}) | ForEach-Object { $_.Id }`,
+  );
+  return out.split(/\s+/).filter(Boolean).map(Number).sort();
 }
 
 describe('scripts/windows/hq-tray.ps1', () => {
@@ -81,8 +93,8 @@ describe('scripts/windows/hq-tray.ps1', () => {
     expect(tray).toContain("[string]$MutexName = 'Local\\HqLabComputerTray'");
     expect(tray).toMatch(/if \(-not \$createdNew\) \{[^}]*return/);
   });
-  it("Esci e la chiusura fermano tutto l'albero dei processi con taskkill /T", () => {
-    expect(tray).toContain("$psi.Arguments = '/PID ' + $ProcessId + ' /T /F'");
+  it("Esci e la chiusura fermano tutto l'albero dei processi, senza taskkill /T che segue i numeri riusati", () => {
+    expect(tray).not.toMatch(/^[^#\n]*taskkill/m);
     expect(tray).toMatch(/function Exit-Tray[\s\S]*Stop-HqComputer[\s\S]*ExitThread/);
     // anche se qualcosa va storto, il computer non resta acceso senza icona
     expect(tray).toMatch(/\} finally \{[\s\S]*Stop-HqComputer/);
@@ -100,17 +112,71 @@ describe('scripts/windows/hq-tray.ps1', () => {
         [300, 102, '11:00:00'],
         [301, 300, '11:00:01'],
       ];
-      expect(descendants(100, table).sort()).toEqual([101, 102, 300, 301]);
+      expect(descendants([100, '10:00:00'], table)).toEqual([101, 102, 300, 301]);
+      // secondo giro, a computer già chiuso: conta solo chi è nato prima della chiusura
+      const after: typeof table = [
+        [103, 100, '11:59:59'],
+        [104, 100, '12:00:05'],
+      ];
+      expect(descendants([100, '10:00:00'], after, '12:00:00')).toEqual([103]);
     },
   );
-  it('ferma uno per uno solo i processi che sono ancora quelli di prima', () => {
-    const stop = tray.slice(
-      tray.indexOf('function Stop-HqComputer'),
-      tray.indexOf('function Start-HqComputer'),
-    );
-    expect(stop).toContain('if (Test-SameProcess $k) { Stop-Process -Id $k.Id');
-    expect(stop.match(/Stop-Process/g)).toHaveLength(1);
-  });
+  it.runIf(powershellAvailable)(
+    'ferma davvero tutto ciò che il computer ha acceso, ma non la finestra di Claude Code',
+    async () => {
+      const dir = mkdtempSync(join(tmpdir(), 'hq-tray-'));
+      const pid = (name: string) => Number(readFileSync(join(dir, name), 'utf8'));
+      const alive = (id: number) => {
+        try {
+          return process.kill(id, 0);
+        } catch {
+          return false;
+        }
+      };
+      try {
+        // ognuno scrive il suo numero e resta acceso; la finestra si apre con «start», come fa il computer vero
+        writeFileSync(
+          join(dir, 'acceso.cjs'),
+          `const { spawn } = require('node:child_process');
+           const { renameSync, writeFileSync } = require('node:fs');
+           const name = process.argv[2];
+           writeFileSync(name + '.tmp', String(process.pid));
+           renameSync(name + '.tmp', name);
+           if (name === 'computer') {
+             spawn(process.execPath, ['acceso.cjs', 'figlio'], { stdio: 'ignore' });
+             spawn('cmd.exe', ['/d', '/s', '/c', '"start "" /b node acceso.cjs finestra"'], { stdio: 'ignore', windowsHide: true, windowsVerbatimArguments: true });
+           }
+           setTimeout(() => {}, 90000);`,
+        );
+        // niente uscita da leggere: la terrebbe aperta anche la finestra, che resta accesa
+        withTrayFunctions(
+          `$psi = New-Object System.Diagnostics.ProcessStartInfo;
+           $psi.FileName = $env:ComSpec;
+           $psi.Arguments = '/d /s /c "node acceso.cjs computer >> "computer.log" 2>&1"';
+           $psi.WorkingDirectory = (Get-Location).Path;
+           $psi.UseShellExecute = $false;
+           $psi.CreateNoWindow = $true;
+           $script:Proc = [System.Diagnostics.Process]::Start($psi);
+           $end = (Get-Date).AddSeconds(20);
+           while ((Get-Date) -lt $end -and @('computer', 'figlio', 'finestra' | Where-Object { Test-Path $_ }).Count -lt 3) { Start-Sleep -Milliseconds 100 };
+           Stop-HqComputer;
+           if (-not $script:Proc.HasExited) { exit 1 }`,
+          { cwd: dir, stdio: 'ignore' },
+        );
+        expect([alive(pid('computer')), alive(pid('figlio')), alive(pid('finestra'))]).toEqual([
+          false,
+          false,
+          true,
+        ]);
+      } finally {
+        // finché è accesa la cartella è in uso, e Windows non la lascia togliere
+        if (existsSync(join(dir, 'finestra')) && alive(pid('finestra'))) process.kill(pid('finestra'));
+        await vi.waitUntil(() => !['computer', 'figlio', 'finestra'].some((n) => alive(pid(n))));
+        rmSync(dir, { recursive: true, force: true });
+      }
+    },
+    40_000,
+  );
   it('il codice 3 (account senza agenzie) non fa riavviare in loop e dice cosa fare', () => {
     expect(tray).toContain('$NoAgencyExit = 3');
     const exit = tray.slice(tray.indexOf('function Register-Exit'), tray.indexOf('function Restart-ByHand'));

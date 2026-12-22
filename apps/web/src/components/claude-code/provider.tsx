@@ -1,6 +1,6 @@
 'use client';
 
-import { CLAUDE_CODE_EVENTS_PAGE, type ClaudeCodeEvent, isClaudeCodeOpen } from '@hq/core/browser';
+import { CLAUDE_CODE_EVENTS_PAGE, type ClaudeCodeEvent } from '@hq/core/browser';
 import {
   createContext,
   type ReactNode,
@@ -15,11 +15,13 @@ import { useDataSource, useQuery } from '@/data/provider';
 import type { ClaudeCodeSessionView, Id } from '@/data/types';
 import { useApp } from '@/lib/app-context';
 import {
-  CLAUDE_CODE_POLL_MS,
+  addClaudeCodeEvents,
   type ClaudeCodeStatus,
   canUseClaudeCode,
+  claudeCodePollMs,
   claudeCodeStatus,
 } from '@/lib/claude-code';
+import { oneAtATime } from '@/lib/one-at-a-time';
 import { useDock } from '../shell/dock-context';
 
 interface ClaudeCode {
@@ -53,8 +55,26 @@ export function useClaudeCode(): ClaudeCode {
   return v;
 }
 
-/** Ogni quanto rileggere a finestra aperta: avvisa già il tempo reale, questo serve se si interrompe. */
-const OPEN_POLL_MS = 10_000;
+/**
+ * Rilegge ogni tanto finché serve (`claudeCodePollMs`), non con la scheda del browser nascosta. Restituisce l'ora
+ * dell'ultimo giro: mentre si apre dopo un po' si suggerisce di guardare il computer, e dopo tre minuti si riprova.
+ */
+function usePolling(session: ClaudeCodeSessionView | null, refresh: () => unknown): Date {
+  const ds = useDataSource();
+  const [now, setNow] = useState(() => ds.now());
+  const every = claudeCodePollMs(session, now);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: conta anche un'altra richiesta, o la fase che cambia
+  useEffect(() => {
+    setNow(ds.now());
+    if (every === null) return;
+    const t = setInterval(() => {
+      setNow(ds.now());
+      if (!document.hidden) refresh();
+    }, every);
+    return () => clearInterval(t);
+  }, [ds, every, refresh, session?.phase, session?.requestedAt]);
+  return now;
+}
 
 /** Lo stato di «Passa a Claude Code», uno per tutta l'app: bottone, chat, pagina Chat e Officina lo leggono da qui. */
 export function ClaudeCodeProvider({ children }: { children: ReactNode }) {
@@ -75,21 +95,8 @@ export function ClaudeCodeProvider({ children }: { children: ReactNode }) {
 
   const phase = mine?.phase;
   const opening = phase === 'in_coda' || phase === 'apertura';
-  // mentre si apre il tempo conta: dopo un po' si suggerisce di guardare il computer, dopo tre minuti si riprova
-  const [now, setNow] = useState(() => ds.now());
   const { refresh } = q;
-  useEffect(() => {
-    setNow(ds.now());
-    if (!phase || !isClaudeCodeOpen(phase)) return;
-    const t = setInterval(
-      () => {
-        setNow(ds.now());
-        if (!document.hidden) void refresh();
-      },
-      opening ? CLAUDE_CODE_POLL_MS : OPEN_POLL_MS,
-    );
-    return () => clearInterval(t);
-  }, [ds, phase, opening, refresh]);
+  const now = usePolling(mine, refresh);
 
   // cambiando agenzia l'errore di prima non riguarda più niente
   // biome-ignore lint/correctness/useExhaustiveDependencies: conta il cambio di agenzia
@@ -169,57 +176,42 @@ export function useClaudeCodeEvents(
     events: null,
     error: null,
   });
-  const asking = useRef(false);
-  const again = useRef(false);
+  const [inTurn] = useState(oneAtATime);
+  const shown = useRef(id);
+  shown.current = id;
 
-  const load = useCallback(async () => {
+  const load = useCallback(() => {
     if (!workspaceId || !id) return;
-    // un avviso arrivato durante la lettura ne fa partire un'altra subito dopo: niente eventi persi, niente code
-    if (asking.current) {
-      again.current = true;
-      return;
-    }
-    asking.current = true;
-    try {
-      do {
-        again.current = false;
-        const had = read.get(id) ?? [];
-        const last = had.at(-1)?.seq;
-        const fresh = await ds.listClaudeCodeEvents(
-          workspaceId,
-          id,
-          last === undefined ? {} : { afterSeq: last },
-        );
-        const all = fresh.length
-          ? [...had, ...fresh.filter((e) => last === undefined || e.seq > last)].slice(
-              -4 * CLAUDE_CODE_EVENTS_PAGE,
-            )
-          : had;
-        read.set(id, all);
-        setState((s) => (s.id === id && s.events === all && !s.error ? s : { id, events: all, error: null }));
-      } while (again.current);
-    } catch (e) {
-      setState({
-        id,
-        events: read.get(id) ?? null,
-        error: e instanceof Error ? e.message : 'Non riesco a leggere la conversazione.',
-      });
-    } finally {
-      asking.current = false;
-    }
-  }, [ds, workspaceId, id]);
+    void inTurn(id, async () => {
+      let error: string | null = null;
+      try {
+        for (;;) {
+          const last = read.get(id)?.at(-1)?.seq;
+          const page = await ds.listClaudeCodeEvents(
+            workspaceId,
+            id,
+            last === undefined ? {} : { afterSeq: last },
+          );
+          read.set(id, addClaudeCodeEvents(read.get(id) ?? [], page));
+          // dopo una pausa lunga i nuovi possono essere più di una pagina
+          if (last === undefined || page.length < CLAUDE_CODE_EVENTS_PAGE) break;
+        }
+      } catch (e) {
+        error = e instanceof Error ? e.message : 'Non riesco a leggere la conversazione.';
+      }
+      // intanto si può essere passati alla sessione di un'altra persona
+      if (shown.current !== id) return;
+      const events = read.get(id) ?? null;
+      setState((s) => (s.id === id && s.events === events && s.error === error ? s : { id, events, error }));
+    });
+  }, [ds, workspaceId, id, inTurn]);
 
-  const open = session != null && isClaudeCodeOpen(session.phase);
   useEffect(() => {
     if (!workspaceId || !id) return;
-    void load();
-    const off = ds.subscribe(workspaceId, 'claudeCode', () => void load());
-    const t = open ? setInterval(() => !document.hidden && void load(), OPEN_POLL_MS) : undefined;
-    return () => {
-      off();
-      clearInterval(t);
-    };
-  }, [ds, workspaceId, id, open, load]);
+    load();
+    return ds.subscribe(workspaceId, 'claudeCode', load);
+  }, [ds, workspaceId, id, load]);
+  usePolling(session, load);
 
   const mine = state.id === id ? state : null;
   const events = mine?.events ?? (id ? read.get(id) : undefined);

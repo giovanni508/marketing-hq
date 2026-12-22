@@ -330,12 +330,15 @@ export function obscureSecrets(text: string): string {
     if (next === out) break;
     out = next;
   }
-  // il nome dell'utente di Windows non serve a nessuno
-  return out.replace(
+  return hideHome(out);
+}
+
+/** Il nome dell'utente di Windows, dentro un percorso, non serve a nessuno. */
+export const hideHome = (text: string): string =>
+  text.replace(
     /(?<![\w.:/\\])(?:[A-Za-z]:|\/[a-z](?=\/))?(\\{1,2}|\/)(?:Users|Utenti|home)\1(?:[^\\/:*?"<>|\r\n]{1,64}(?=\1)|[^\s\\/:*?"'`<>|,;)\]]{1,64})/g,
     '~',
   );
-}
 
 /**
  * Il testo com'è scritto, senza ciò che il database rifiuta (il carattere zero, mezze emoji) o che nasconderebbe una

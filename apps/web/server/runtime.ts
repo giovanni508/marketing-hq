@@ -179,6 +179,12 @@ const WORKSPACES: readonly Id[] = [WORKSPACE_IDS.salesProcess, WORKSPACE_IDS.gio
 const READS = /^(list|get|search|read|unread|monthTotal|memberAccess|dbSize|latest|find)/;
 /** Scritture che non cambiano nulla per gli altri: un "letto" avvisa solo la persona (`Hub.topicsFor`), non il workspace. */
 const QUIET_WRITES = new Set(['chat.markRead']);
+/**
+ * La coda guarda di continuo se c'è lavoro: quando non trova niente (nessun job, zero righe) non è cambiato niente.
+ * Senza questa regola ogni schermata si rileggeva due volte al secondo anche da ferma (decisione 547).
+ */
+const touchedNothing = (repo: string, out: unknown): boolean =>
+  repo === 'jobs' && (out === null || out === 0 || (Array.isArray(out) && out.length === 0));
 /** Cosa ricaricano le schermate quando un repository scrive (le chiamate senza workspace si propagano a tutti). */
 const REPO_TOPICS: Record<string, Topic[]> = {
   runs: ['runs', 'agents', 'wall'],
@@ -226,7 +232,12 @@ export function observeStore<T extends HqStore>(store: T, hub: Hub): T {
             hub.runEvent((out as { workspaceId: string }).workspaceId, out as Parameters<Hub['runEvent']>[1]);
           // l'avviso va al workspace della riga scritta quando lo si conosce; `'*'` (solo nomi di argomenti, nessun
           // dato) resta per le scritture che non restituiscono una riga
-          if (!READS.test(prop) && !QUIET_WRITES.has(`${name}.${prop}`) && REPO_TOPICS[name])
+          if (
+            !READS.test(prop) &&
+            !QUIET_WRITES.has(`${name}.${prop}`) &&
+            REPO_TOPICS[name] &&
+            !touchedNothing(name, out)
+          )
             hub.topics(workspaceOf(out), ...(REPO_TOPICS[name] as Topic[]));
           return out;
         };

@@ -4,6 +4,7 @@ import { cn, Toggle } from '@hq/ui';
 import { DeviceMobile, Monitor } from '@phosphor-icons/react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { sealedHtml, wantsNetwork } from '@/lib/sealed-html';
+import { firstFrames, frameDrawn, showDoc } from '@/lib/two-frames';
 
 /** Quanto è largo lo schermo su cui si prova la pagina. */
 const SCREEN = { computer: 1180, telefono: 390 } as const;
@@ -57,16 +58,9 @@ export function HtmlPreview({
     [paced, images, live, follow],
   );
 
-  // davanti c'è l'ultima pagina già disegnata; la nuova si prepara dietro e viene avanti quando è pronta
-  const [frames, setFrames] = useState<{ docs: [string, string]; front: 0 | 1 }>({
-    docs: [doc, ''],
-    front: 0,
-  });
-  if (doc !== frames.docs[frames.front]) {
-    const back = frames.front === 0 ? 1 : 0;
-    if (frames.docs[back] !== doc)
-      setFrames({ ...frames, docs: back === 0 ? [doc, frames.docs[1]] : [frames.docs[0], doc] });
-  }
+  const [frames, setFrames] = useState(() => firstFrames(doc));
+  const next = showDoc(frames, doc);
+  if (next !== frames) setFrames(next);
 
   useLayoutEffect(() => {
     const el = box.current;
@@ -137,9 +131,7 @@ export function HtmlPreview({
             title={`Anteprima: ${name}`}
             tabIndex={frames.front === i ? 0 : -1}
             aria-hidden={frames.front === i ? undefined : true}
-            onLoad={() =>
-              setFrames((f) => (f.front !== i && f.docs[i] && f.docs[i] === doc ? { ...f, front: i } : f))
-            }
+            onLoad={() => setFrames((f) => frameDrawn(f, i, doc))}
             className="absolute top-0 origin-top-left border-0 bg-white"
             style={{
               width,

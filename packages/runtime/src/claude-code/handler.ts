@@ -14,7 +14,8 @@ import {
 import type { ClaudeCodeRepository } from '@hq/db';
 import type { ComputerHandlerFactory } from '../computer/handler-context.ts';
 import { bridgeFiles } from './files.ts';
-import { claudeCodeFolder, prepareClaudeCodeFolder, TEMPLATE_MISSING } from './folder.ts';
+import { claudeCodeFolder, folderForApp, prepareClaudeCodeFolder, TEMPLATE_MISSING } from './folder.ts';
+import { hideHome } from './redact.ts';
 import { stopSquad } from './squad.ts';
 
 export interface ClaudeCodeHandlerOptions {
@@ -74,7 +75,10 @@ export function claudeCodeFactory(o: ClaudeCodeHandlerOptions): ComputerHandlerF
       /** Riapertura non riuscita: la sessione resta aperta, con il motivo. Apertura non riuscita: errore. */
       const fail = async (message: string): Promise<never> => {
         await repo
-          .report(row.id, { phase: reopening ? 'aperta' : 'errore', message: message.slice(0, 400) })
+          .report(row.id, {
+            phase: reopening ? 'aperta' : 'errore',
+            message: hideHome(message).slice(0, 400),
+          })
           .catch((e: unknown) => o.log?.(`Claude Code: errore non riportato: ${(e as Error).message}`));
         throw new JobSkipped(message);
       };
@@ -111,11 +115,13 @@ export function claudeCodeFactory(o: ClaudeCodeHandlerOptions): ComputerHandlerF
         }
       };
       let folder: string;
+      let shownFolder: string;
       try {
         if (!reopening) await closePrevious();
         const agency = (await ctx.store.workspaces.listMine()).find((w) => w.id === ctx.workspaceId);
         if (!agency) throw new Error('agenzia non trovata tra le tue');
         folder = (o.folderFor ?? claudeCodeFolder)(agency.slug);
+        shownFolder = folderForApp(agency.slug);
         if (!o.template) throw new Error(TEMPLATE_MISSING);
         prepareClaudeCodeFolder(o.template, folder, agency.role);
         // un ultimo sguardo prima della finestra: la persona può aver annullato, il computer può aver dormito
@@ -136,7 +142,11 @@ export function claudeCodeFactory(o: ClaudeCodeHandlerOptions): ComputerHandlerF
       let opened: ClaudeCodeSession;
       for (;;) {
         try {
-          opened = await repo.report(row.id, { phase: 'aperta', folder, message: OPENED_MESSAGE });
+          opened = await repo.report(row.id, {
+            phase: 'aperta',
+            folder: shownFolder,
+            message: OPENED_MESSAGE,
+          });
           break;
         } catch (e) {
           const pause = retries.shift();

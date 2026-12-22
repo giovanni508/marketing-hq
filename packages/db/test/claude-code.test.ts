@@ -367,7 +367,7 @@ describe('passa a Claude Code: il computer riporta', () => {
     expect((await as(U.socio).report(s.id, { phase: 'apertura' })).phase).toBe('apertura');
     const open = await as(U.socio).report(s.id, {
       phase: 'aperta',
-      folder: 'C:\\Users\\prova\\HQ-Lab-Claude\\sales-process',
+      folder: 'HQ-Lab-Claude/sales-process',
       agents: [{ slug: 'fury', state: 'pronto' }],
     });
     expect(open).toMatchObject({ phase: 'aperta', agents: [{ slug: 'fury', state: 'pronto' }] });
