@@ -65,6 +65,8 @@ export function sourcesOfEvents(
   events: ReadonlyArray<Pick<RunEvent, 'kind' | 'message' | 'data' | 'createdAt'>>,
 ): LiveSource[] {
   const out = new Map<string, LiveSource>();
+  // pagine solo richieste, con ciò che c'era prima: un fallimento toglie la richiesta, non una pagina già letta o trovata
+  const pending = new Map<string, LiveSource | undefined>();
   const add = (raw: unknown, tool: string, opened: boolean, at: string) => {
     const url = publicUrl(raw);
     if (!url) return;
@@ -77,20 +79,35 @@ export function sourcesOfEvents(
     if (!isObj(ev.data)) continue;
     // la richiesta di una pagina si vede subito, prima del risultato
     if (ev.kind === 'tool_use') {
-      if (ev.message === 'WebFetch') add(ev.data.url, 'WebFetch', true, ev.createdAt);
+      const url = ev.message === 'WebFetch' ? publicUrl(ev.data.url) : null;
+      if (!url) continue;
+      const key = urlKey(url) as string;
+      const before = out.get(key);
+      if (before?.opened) continue;
+      pending.set(key, before);
+      add(url, 'WebFetch', true, ev.createdAt);
       continue;
     }
     if (ev.kind !== 'tool_result') continue;
     if (Array.isArray(ev.data.webFailed))
       for (const raw of ev.data.webFailed) {
         const url = publicUrl(raw);
-        if (url) out.delete(urlKey(url) as string);
+        const key = url ? (urlKey(url) as string) : null;
+        if (!key || !pending.has(key)) continue;
+        const before = pending.get(key);
+        if (before) out.set(key, before);
+        else out.delete(key);
+        pending.delete(key);
       }
     if (Array.isArray(ev.data.web))
       for (const p of ev.data.web) {
         if (!isObj(p)) continue;
         const via = p.via === 'fetch' || p.via === 'search' || p.via === 'browser' ? p.via : null;
-        if (via) add(p.url, TOOL_OF[via], via !== 'search', ev.createdAt);
+        if (!via) continue;
+        const url = publicUrl(p.url);
+        // l'esito è arrivato: la richiesta non è più in sospeso
+        if (url && via !== 'search') pending.delete(urlKey(url) as string);
+        add(p.url, TOOL_OF[via], via !== 'search', ev.createdAt);
       }
   }
   return [...out.values()];
