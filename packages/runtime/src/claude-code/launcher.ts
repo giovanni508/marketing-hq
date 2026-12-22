@@ -5,7 +5,7 @@
  * nessun percorso: la cartella è quella di lavoro, il resto sta in `avvia.cmd`.
  */
 import { execFile, spawn } from 'node:child_process';
-import { lstatSync, writeFileSync } from 'node:fs';
+import { lstatSync, readFileSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import { resolveSpawnTarget } from '@hq/core';
 import { CLAUDE_ID } from './files.ts';
@@ -78,7 +78,8 @@ export function windowScript(o: { node: string; claudeBin?: string }): string {
     // ogni variabile ANTHROPIC_*: chiavi, token e indirizzi alternativi
     `for /f "tokens=1 delims==" %%v in ('set ANTHROPIC_ 2^>nul') do set "%%v="`,
     ...(o.claudeBin && isAbsolute(o.claudeBin) ? [`set "HQ_CLAUDE_BIN=${q(o.claudeBin)}"`] : []),
-    `"${q(o.node)}" avvia-squadra.mjs --da-hq`,
+    // `exit /b` sulla stessa riga: cmd rilegge il file mentre lavora, e un aggiornamento può averlo cambiato
+    `"${q(o.node)}" avvia-squadra.mjs --da-hq & exit /b`,
     '',
   ].join('\r\n');
 }
@@ -100,6 +101,14 @@ export function hasWindowsTerminal(env: Env): boolean {
   }
 }
 
+const sameContent = (file: string, content: string): boolean => {
+  try {
+    return readFileSync(file, 'utf8') === content;
+  } catch {
+    return false;
+  }
+};
+
 export interface OpenWindowOptions {
   folder: string;
   env?: Env;
@@ -112,10 +121,12 @@ export interface OpenWindowOptions {
 /** Apre la finestra e torna subito. */
 export async function openClaudeCodeWindow(o: OpenWindowOptions): Promise<void> {
   const env = o.env ?? process.env;
-  writeFileSync(
-    join(o.folder, 'avvia.cmd'),
-    windowScript({ node: o.node ?? process.execPath, ...(o.claudeBin ? { claudeBin: o.claudeBin } : {}) }),
-  );
+  const file = join(o.folder, 'avvia.cmd');
+  const script = windowScript({
+    node: o.node ?? process.execPath,
+    ...(o.claudeBin ? { claudeBin: o.claudeBin } : {}),
+  });
+  if (!sameContent(file, script)) writeFileSync(file, script);
   const comspec = env.ComSpec ?? env.COMSPEC ?? join(env.SystemRoot ?? 'C:\\Windows', 'System32', 'cmd.exe');
   const child = (o.spawnFn ?? spawn)(comspec, windowArgs(o.hasTerminal ?? hasWindowsTerminal(env)), {
     cwd: o.folder,
@@ -131,25 +142,40 @@ export async function openClaudeCodeWindow(o: OpenWindowOptions): Promise<void> 
   child.unref();
 }
 
-/** `claude stop <id>`: solo per le sessioni aperte dallo script. La conversazione resta. */
-export function stopClaudeSession(
+/**
+ * Chiude una sessione aperta dallo script: `claude stop <id>` e poi `claude rm <id>`, che la toglie dal pannello (la
+ * prossima apertura fa nascere un agente nuovo, con le istruzioni aggiornate). La conversazione resta sul computer
+ * (`claude --resume`). Una sessione che la persona ha già tolto da sé va bene così.
+ */
+export async function stopClaudeSession(
   id: string,
   o: { claudeBin?: string; env?: Env; execFn?: typeof execFile } = {},
 ): Promise<void> {
-  if (!CLAUDE_ID.test(id)) return Promise.reject(new Error('identificativo di Claude Code non valido'));
+  if (!CLAUDE_ID.test(id)) throw new Error('identificativo di Claude Code non valido');
   const env = cleanWindowEnv(o.env ?? process.env);
-  const target = resolveSpawnTarget(o.claudeBin ?? 'claude', ['stop', id], process.platform, env);
-  return new Promise((resolve, reject) => {
-    (o.execFn ?? execFile)(
-      target.file,
-      target.args,
-      {
-        env,
-        timeout: 30_000,
-        windowsHide: true,
-        ...(target.windowsVerbatimArguments ? { windowsVerbatimArguments: true } : {}),
-      },
-      (error) => (error ? reject(error) : resolve()),
-    );
+  const run = (command: 'stop' | 'rm') => {
+    const target = resolveSpawnTarget(o.claudeBin ?? 'claude', [command, id], process.platform, env);
+    return new Promise<void>((resolve, reject) => {
+      (o.execFn ?? execFile)(
+        target.file,
+        target.args,
+        {
+          env,
+          timeout: 30_000,
+          windowsHide: true,
+          ...(target.windowsVerbatimArguments ? { windowsVerbatimArguments: true } : {}),
+        },
+        (error, stdout, stderr) =>
+          !error || /no session matching/i.test(`${stdout} ${stderr}`) ? resolve() : reject(error),
+      );
+    });
+  };
+  const stopped = await run('stop').then(
+    () => null,
+    (e: Error) => e,
+  );
+  // `rm` ferma anche una sessione che `stop` non è riuscito a fermare
+  await run('rm').catch((e: Error) => {
+    throw stopped ?? e;
   });
 }

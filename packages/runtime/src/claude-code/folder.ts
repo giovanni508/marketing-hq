@@ -3,6 +3,7 @@
  * web. Si prepara copiando la versione light installata: i file generati si aggiornano a ogni apertura, i dati della
  * persona non si toccano mai (e non si copiano dal modello, se chi ha HQ Lab usa anche la light da lì).
  */
+import { createHash } from 'node:crypto';
 import {
   copyFileSync,
   existsSync,
@@ -10,10 +11,12 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  rmSync,
   writeFileSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, relative, sep } from 'node:path';
+import { readJson } from './files.ts';
 
 export function claudeCodeFolder(
   slug: string,
@@ -52,12 +55,29 @@ const isLink = (p: string): boolean => {
   }
 };
 
+/** Cosa ha copiato HQ Lab (percorso → impronta): un file tolto dalla light si toglie anche qui, ma solo se è ancora quello. */
+const COPIED = '.claude/hq-lab.json';
+const fingerprint = (file: string): string =>
+  createHash('sha256').update(readFileSync(file)).digest('hex').slice(0, 32);
+
+/** Un agente o un hook che la light non ha più resterebbe attivo per sempre nella cartella. */
+function removeOld(target: string, copied: Record<string, string>): void {
+  const before = readJson<{ files?: Record<string, unknown> }>(join(target, COPIED))?.files ?? {};
+  for (const [rel, print] of Object.entries(before)) {
+    if (rel in copied || isLocalData(rel) || rel.split('/').includes('..') || /^[/\\]|:/.test(rel)) continue;
+    const file = join(target, rel);
+    if (!existsSync(file) || isLink(file) || fingerprint(file) !== print) continue;
+    rmSync(file, { force: true });
+  }
+}
+
 /** Copia o aggiorna i file generati. Restituisce quanti ne ha scritti. */
 export function prepareClaudeCodeFolder(template: string, target: string): number {
   if (!existsSync(join(template, 'CLAUDE.md')) || !existsSync(join(template, 'avvia-squadra.mjs')))
     throw new Error(TEMPLATE_MISSING);
   mkdirSync(target, { recursive: true });
   let written = 0;
+  const copied: Record<string, string> = {};
   for (const entry of readdirSync(template, { recursive: true, withFileTypes: true })) {
     if (!entry.isFile()) continue;
     const rel = relative(template, join(entry.parentPath, entry.name)).split(sep).join('/');
@@ -65,10 +85,18 @@ export function prepareClaudeCodeFolder(template: string, target: string): numbe
     const from = join(template, rel);
     const to = join(target, rel);
     if (isLink(to)) continue;
+    copied[rel] = fingerprint(from);
     if (existsSync(to) && readFileSync(to).equals(readFileSync(from))) continue;
     mkdirSync(dirname(to), { recursive: true });
     copyFileSync(from, to);
     written++;
+  }
+  removeOld(target, copied);
+  const manifest = JSON.stringify({ v: 1, files: copied }, null, 1);
+  const list = join(target, COPIED);
+  if (!existsSync(list) || readFileSync(list, 'utf8') !== manifest) {
+    mkdirSync(dirname(list), { recursive: true });
+    writeFileSync(list, manifest);
   }
   // la chat della squadra serve subito alle sessioni: si crea solo se non c'è
   const chat = join(target, 'chat-squadra.md');

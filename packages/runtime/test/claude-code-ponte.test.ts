@@ -1,14 +1,22 @@
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { AgentRegistry, CLAUDE_CODE_CAPABILITY, DEMO_USER_IDS, FakeExecutor, WORKSPACE_IDS } from '@hq/core';
-import { createClaudeCodeRepository } from '@hq/db';
+import { createClaudeCodeRepository, HqStoreError } from '@hq/db';
 import { PgGateway, PgliteDataStore } from '@hq/db/pglite';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createClaudeCodeBridge } from '../src/claude-code/bridge.ts';
 import { bridgeFiles } from '../src/claude-code/files.ts';
-import { claudeCodeFactory, OPENED_MESSAGE } from '../src/claude-code/handler.ts';
+import { claudeCodeFactory, OPENED_MESSAGE, readableError } from '../src/claude-code/handler.ts';
 import { Computer, type ComputerRuntime } from '../src/computer/index.ts';
 
 /**
@@ -65,7 +73,7 @@ async function opened() {
   const folder = temp();
   const dir = join(base, WS);
   const files = bridgeFiles(dir);
-  files.turnOn({ sessionId: session.id, folder });
+  files.turnOn({ sessionId: session.id, folder, userId: U.giovanni });
   const env = { HQ_CLAUDE_CODE_DIR: base, CLAUDE_PROJECT_DIR: folder };
   const hook = (nome: string, extra: Record<string, unknown> = {}, agent = 'kai') =>
     ponte.inoltra(
@@ -79,22 +87,36 @@ async function opened() {
     );
   const stopped: string[] = [];
   const clock = { t: Date.parse('2026-12-22T10:00:00Z') };
+  const logs: string[] = [];
+  const agency = {
+    workspaceId: WS,
+    workspaceName: 'SP',
+    deviceId: device?.id as string,
+    role: 'capo' as const,
+  };
   const bridge = (over: Partial<Parameters<typeof createClaudeCodeBridge>[0]> = {}) =>
     createClaudeCodeBridge({
       repo: repo(),
-      agency: { workspaceId: WS, workspaceName: 'SP', deviceId: device?.id as string, role: 'capo' },
+      agency,
+      userId: U.giovanni,
       dir,
       folder: async () => folder,
       stopSession: async (id) => {
         stopped.push(id);
       },
       now: () => new Date(clock.t),
+      onLog: (l) => logs.push(l),
       ...over,
     });
+  /** Annota sessioni aperte dallo script (id → agente). */
+  const annota = (...ids: string[]) => {
+    mkdirSync(join(dir, 'avviate'), { recursive: true });
+    for (const id of ids) writeFileSync(join(dir, 'avviate', id), 'kai');
+  };
   const events = () => r.listEvents(session.id);
   const row = async () => (await r.get(session.id)) as NonNullable<Awaited<ReturnType<typeof r.get>>>;
   const stateOf = async (slug: string) => (await row()).agents.find((a) => a.slug === slug)?.state;
-  return { session, dir, files, hook, bridge, events, row, stateOf, stopped, clock, deviceId: device?.id };
+  return { session, dir, files, hook, bridge, agency, annota, events, row, stateOf, stopped, clock, logs };
 }
 
 describe('ponte', () => {
@@ -185,6 +207,194 @@ describe('ponte', () => {
     await t.bridge().sweep();
     expect(t.files.read()?.sessionId).toBe(t.session.id);
   });
+
+  it('un testo che il database rifiuterebbe non blocca la coda: passa ripulito', async () => {
+    const t = await opened();
+    // incollato da un terminale: carattere zero, colori; e una risposta tagliata proprio dentro un’emoji
+    t.hook('UserPromptSubmit', { prompt: 'prima\u0000 \u001b[31mrosso\u001b[0m \ud83d fine' });
+    t.hook('Stop', { last_assistant_message: '\u{1f600}'.repeat(4001) });
+    t.hook('UserPromptSubmit', { prompt: 'dopo' });
+    expect(await t.bridge().sweep()).toMatchObject({ sent: 3 });
+    const testi = (await t.events()).map((e) => e.text);
+    expect(testi[0]).toBe('prima rosso \ufffd fine');
+    expect(testi[1]?.length).toBeLessThanOrEqual(8000);
+    expect(testi[2]).toBe('dopo');
+  });
+
+  it('se il database rifiuta comunque un evento, si scarta solo quello', async () => {
+    const t = await opened();
+    for (const prompt of ['uno', 'velenoso', 'due']) t.hook('UserPromptSubmit', { prompt });
+    const real = repo();
+    const schizzinoso = {
+      ...real,
+      appendEvents: async (...a: Parameters<typeof real.appendEvents>) => {
+        if (a[1].some((e) => e.text === 'velenoso')) throw new HqStoreError('unsupported Unicode', '22P05');
+        return real.appendEvents(...a);
+      },
+    };
+    await t.bridge({ repo: schizzinoso }).sweep();
+    expect((await t.events()).map((e) => e.text)).toEqual(['uno', 'due']);
+    expect(t.files.events(t.session.id)).toEqual([]);
+    expect(t.logs.join()).toContain('scartato');
+  });
+
+  it('un evento scritto per intero ma mai rinominato si recupera; un pezzo vecchio si butta', async () => {
+    const t = await opened();
+    const dir = join(t.dir, 'eventi', t.session.id);
+    const vecchio = new Date(Date.now() - 60_000);
+    const metti = (nome: string, testo: string) => {
+      writeFileSync(join(dir, nome), testo);
+      utimesSync(join(dir, nome), vecchio, vecchio);
+    };
+    const voce = {
+      v: 1,
+      at: '2026-12-22T10:00:00.000Z',
+      evento: 'UserPromptSubmit',
+      claude: 'x',
+      agente: 'kai',
+    };
+    metti('000000000000001-a.tmp', JSON.stringify({ ...voce, testo: 'recuperato' }));
+    metti('000000000000002-a.tmp', '{"v":1,');
+    expect(await t.bridge().sweep()).toMatchObject({ sent: 1 });
+    expect((await t.events()).map((e) => e.text)).toEqual(['recuperato']);
+    expect(readdirSync(dir)).toEqual([]);
+  });
+
+  it('un’altra persona entra in HQ Lab su questo computer: ponte sospeso, finestre aperte; poi riprende', async () => {
+    const t = await opened();
+    t.annota('c971e91d');
+    t.hook('UserPromptSubmit', { prompt: 'privato' });
+    const altra = createClaudeCodeRepository(new PgGateway(root.db, U.socio));
+    const dopo = t.bridge({ repo: altra, userId: U.socio, agency: { ...t.agency, role: 'manager' } });
+    expect(await dopo.sweep()).toEqual({ sent: 0, closed: false });
+    expect(t.stopped).toEqual([]);
+    expect(t.files.read()).toBeNull();
+    expect(t.hook('UserPromptSubmit', { prompt: 'dopo' })).toBeNull();
+    // riavviato con l'altra persona ancora dentro: non tocca comunque le finestre
+    await t.bridge({ repo: altra, userId: U.socio }).sweep();
+    expect(t.stopped).toEqual([]);
+    // torna chi l'aveva aperta: il ponte si riaccende da solo
+    await t.bridge().sweep();
+    expect(t.files.read()?.sessionId).toBe(t.session.id);
+    // sospesa di nuovo, e intanto chiusa dalla web: al ritorno si chiude la squadra
+    await t.bridge({ repo: altra, userId: U.socio }).sweep();
+    await repo().close(t.session.id);
+    await t.bridge().sweep();
+    expect(t.stopped).toEqual(['c971e91d']);
+    expect(t.files.suspended()).toBeNull();
+  });
+
+  it('una sessione che per un momento non si legge (accesso che si rinnova) non chiude niente', async () => {
+    const t = await opened();
+    t.annota('c971e91d');
+    const cieco = { ...repo(), get: async () => null };
+    const bridge = t.bridge({ repo: cieco });
+    for (let i = 0; i < 5; i++) {
+      t.clock.t += 60_000;
+      expect(await bridge.sweep()).toMatchObject({ closed: false });
+    }
+    expect(t.files.read()).not.toBeNull();
+    // se resta così, il ponte si spegne ma le finestre della persona restano aperte
+    t.clock.t += 10 * 60_000;
+    await bridge.sweep();
+    expect(t.files.read()).toBeNull();
+    expect(t.stopped).toEqual([]);
+  });
+
+  it('con tutto fermo guarda sempre meno spesso il database, e torna svelto appena si scrive', async () => {
+    const t = await opened();
+    const real = repo();
+    let letture = 0;
+    const contato = {
+      ...real,
+      get: (id: string) => {
+        letture++;
+        return real.get(id);
+      },
+    };
+    const bridge = t.bridge({ repo: contato });
+    const perMinuti = async (n: number) => {
+      const prima = letture;
+      for (let s = 0; s < n * 60; s++) {
+        t.clock.t += 1000;
+        await bridge.sweep();
+      }
+      return letture - prima;
+    };
+    expect(await perMinuti(1)).toBeGreaterThanOrEqual(19);
+    await perMinuti(40);
+    // fermo da più di mezz'ora: una lettura al minuto invece di venti
+    expect(await perMinuti(10)).toBeLessThanOrEqual(11);
+    t.hook('UserPromptSubmit', { prompt: 'ciao' });
+    expect(await perMinuti(1)).toBeGreaterThanOrEqual(19);
+  });
+
+  it('senza rete riprova sempre meno spesso, e nel registro lo scrive una volta', async () => {
+    const t = await opened();
+    vi.useFakeTimers();
+    try {
+      let tentativi = 0;
+      const giu = {
+        ...repo(),
+        get: async () => {
+          tentativi++;
+          throw new Error('rete assente');
+        },
+      };
+      const bridge = t.bridge({ repo: giu, now: () => new Date() });
+      bridge.start();
+      await vi.advanceTimersByTimeAsync(10 * 60_000);
+      bridge.stop();
+      // ogni 5 secondi sarebbero 120
+      expect(tentativi).toBeGreaterThan(8);
+      expect(tentativi).toBeLessThan(20);
+      expect(t.logs.filter((l) => l.includes('rete assente'))).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('chi guarda soltanto non lascia il ponte acceso: l’hook non scrive file che nessuno legge', async () => {
+    const t = await opened();
+    const bridge = t.bridge({ agency: { ...t.agency, role: 'viewer' } });
+    bridge.start();
+    expect(t.files.read()).toBeNull();
+    expect(t.hook('UserPromptSubmit', { prompt: 'ciao' })).toBeNull();
+  });
+
+  it('chiusura a gruppi di tre; se il computer si riavvia a metà, riprende da dove era', async () => {
+    const t = await opened();
+    const ids = Array.from({ length: 7 }, (_, i) => `aaaaaaa${i}`);
+    t.annota(...ids);
+    await repo().close(t.session.id);
+    let insieme = 0;
+    let massimo = 0;
+    const fermate: string[] = [];
+    // il computer si spegne dopo le prime tre: la quarta non risponde mai
+    let sbloccata = () => {};
+    const bloccata = new Promise<void>((r) => {
+      sbloccata = r;
+    });
+    void t
+      .bridge({
+        stopSession: async (id) => {
+          massimo = Math.max(massimo, ++insieme);
+          if (fermate.length >= 3) await bloccata;
+          await new Promise((r) => setTimeout(r, 5));
+          fermate.push(id);
+          insieme--;
+        },
+      })
+      .sweep();
+    await vi.waitFor(() => expect(readdirSync(join(t.dir, 'da-fermare')).length).toBe(4));
+    expect(massimo).toBe(3);
+    expect(t.files.started()).toEqual([]);
+    // riavvio: la cartella è la stessa, il servizio è nuovo
+    sbloccata();
+    await t.bridge().sweep();
+    expect(readdirSync(join(t.dir, 'da-fermare'))).toEqual([]);
+    expect(new Set([...fermate, ...t.stopped])).toEqual(new Set(ids));
+  });
 });
 
 describe('computer intero', () => {
@@ -198,10 +408,19 @@ describe('computer intero', () => {
     }
   }
 
-  function computer(o: { claudeCode: boolean; template?: string; open?: (folder: string) => Promise<void> }) {
+  function computer(o: {
+    claudeCode: boolean;
+    template?: string;
+    open?: (folder: string) => Promise<void>;
+    repo?: () => ReturnType<typeof repo>;
+    stopSession?: (id: string) => Promise<void>;
+    factory?: Partial<Parameters<typeof claudeCodeFactory>[0]>;
+    served?: (agencies: readonly string[]) => void;
+  }) {
     const base = temp();
     const home = temp();
     const opened: string[] = [];
+    const stopSession = o.stopSession ?? (async () => {});
     const c = new Computer({
       store: root.asUser(U.giovanni),
       userId: U.giovanni,
@@ -214,7 +433,9 @@ describe('computer intero', () => {
       }),
       handlerFactories: [
         claudeCodeFactory({
-          repo,
+          repo: o.repo ?? repo,
+          stopSession,
+          retryMs: [5, 5, 5],
           template: o.template ?? TEMPLATE,
           baseDir: base,
           folderFor: (slug) => join(home, slug),
@@ -223,18 +444,21 @@ describe('computer intero', () => {
             (async (folder) => {
               opened.push(folder);
             }),
+          ...o.factory,
         }),
       ],
       ...(o.claudeCode
         ? {
             claudeCode: {
+              ...(o.served ? { served: o.served } : {}),
               bridge: (agency) =>
                 createClaudeCodeBridge({
                   repo: repo(),
                   agency,
+                  userId: U.giovanni,
                   dir: join(base, agency.workspaceId),
                   folder: async () => home,
-                  stopSession: async () => {},
+                  stopSession,
                   everyMs: 50,
                   checkEveryMs: 50,
                 }),
@@ -328,6 +552,154 @@ describe('computer intero', () => {
     } finally {
       t.c.stop();
     }
+  });
+
+  it('chiudi e riapri subito: prima finisce la chiusura della squadra vecchia, poi si apre la finestra', async () => {
+    const passi: string[] = [];
+    const t = computer({
+      claudeCode: true,
+      open: async () => {
+        passi.push('finestra');
+      },
+      stopSession: async (id) => {
+        await new Promise((r) => setTimeout(r, 30));
+        passi.push(id);
+      },
+    });
+    await t.c.start();
+    try {
+      const uno = await repo().start(WS, null);
+      await until(async () => (await repo().get(uno.id))?.phase === 'aperta');
+      const avviate = join(t.base, WS, 'avviate');
+      mkdirSync(avviate, { recursive: true });
+      for (const id of ['aaaaaaa1', 'aaaaaaa2', 'aaaaaaa3', 'aaaaaaa4'])
+        writeFileSync(join(avviate, id), 'kai');
+      await repo().close(uno.id);
+      const due = await repo().start(WS, null);
+      expect(due.id).not.toBe(uno.id);
+      await until(async () => (await repo().get(due.id))?.phase === 'aperta');
+      expect(passi).toHaveLength(6);
+      expect(passi[0]).toBe('finestra');
+      expect(passi.at(-1)).toBe('finestra');
+      expect(bridgeFiles(join(t.base, WS)).read()?.sessionId).toBe(due.id);
+    } finally {
+      t.c.stop();
+    }
+  });
+
+  it('la chiusura di prima non finisce mai: lo dice, e non apre una squadra che si chiuderebbe', async () => {
+    const t = computer({
+      claudeCode: true,
+      stopSession: () => new Promise(() => {}),
+      factory: { closingTimeoutMs: 50 },
+    });
+    mkdirSync(join(t.base, WS, 'avviate'), { recursive: true });
+    writeFileSync(join(t.base, WS, 'avviate', 'aaaaaaa1'), 'kai');
+    await t.c.start();
+    try {
+      const s = await repo().start(WS, null);
+      const row = await until(async () => {
+        const r = await repo().get(s.id);
+        return r?.phase === 'errore' ? r : null;
+      });
+      expect(row.message).toContain('Riprova tra un minuto');
+      expect(t.opened).toEqual([]);
+    } finally {
+      t.c.stop();
+    }
+  });
+
+  it('annullata mentre si prepara la cartella, o computer addormentato nel mezzo: nessuna finestra a sorpresa', async () => {
+    let chiudi = true;
+    const t = computer({
+      claudeCode: true,
+      repo: () => {
+        const r = repo();
+        let letture = 0;
+        return {
+          ...r,
+          get: async (id: string) => {
+            // la seconda lettura è l'ultimo sguardo prima di aprire
+            if (++letture > 1 && chiudi) await r.close(id);
+            return r.get(id);
+          },
+        };
+      },
+    });
+    await t.c.start();
+    try {
+      const s = await repo().start(WS, null);
+      await until(async () => (await repo().get(s.id))?.phase === 'annullata');
+      await new Promise((r) => setTimeout(r, 200));
+      expect(t.opened).toEqual([]);
+      expect(bridgeFiles(join(t.base, WS)).read()).toBeNull();
+    } finally {
+      t.c.stop();
+    }
+    chiudi = false;
+    let ora = Date.now();
+    const d = computer({
+      claudeCode: true,
+      factory: {
+        // ogni lettura dell'orologio avanza di tre minuti
+        now: () => {
+          ora += 180_000;
+          return ora;
+        },
+      },
+    });
+    await d.c.start();
+    try {
+      const s = await repo().start(WS, null);
+      const row = await until(async () => {
+        const r = await repo().get(s.id);
+        return r?.phase === 'errore' ? r : null;
+      });
+      expect(row.message).toContain('troppo tempo');
+      expect(d.opened).toEqual([]);
+    } finally {
+      d.c.stop();
+    }
+  });
+
+  it('la rete manca proprio quando la finestra è aperta: riprova, e la sessione risulta aperta', async () => {
+    let cadute = 2;
+    const t = computer({
+      claudeCode: true,
+      repo: () => {
+        const r = repo();
+        return {
+          ...r,
+          report: async (...a: Parameters<typeof r.report>) => {
+            if (a[1].phase === 'aperta' && cadute-- > 0) throw new Error('rete assente');
+            return r.report(...a);
+          },
+        };
+      },
+    });
+    await t.c.start();
+    try {
+      const s = await repo().start(WS, null);
+      await until(async () => (await repo().get(s.id))?.phase === 'aperta');
+      expect(t.opened).toHaveLength(1);
+    } finally {
+      t.c.stop();
+    }
+  });
+
+  it('gli errori del disco si leggono in italiano', () => {
+    const e = (code: string) => Object.assign(new Error(`${code}: write`), { code });
+    expect(readableError(e('ENOSPC'))).toContain('disco del computer è pieno');
+    expect(readableError(e('EBUSY'))).toContain('antivirus');
+    expect(readableError(new Error('altro'))).toBe('altro');
+  });
+
+  it('all’avvio dice quali agenzie serve, così il ponte delle altre si spegne', async () => {
+    const servite: string[][] = [];
+    const t = computer({ claudeCode: true, served: (a) => servite.push([...a]) });
+    await t.c.start();
+    t.c.stop();
+    expect(servite).toEqual([[WS]]);
   });
 
   it('riapertura fallita: la sessione resta aperta, con il motivo', async () => {

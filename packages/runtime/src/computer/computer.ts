@@ -93,6 +93,8 @@ export interface ComputerOptions {
    */
   claudeCode?: {
     bridge: (agency: AgencyContext) => { start(): void; stop(): void } | undefined;
+    /** Le agenzie servite adesso: il ponte delle altre si spegne (la persona l'ha disabilitata o non ne fa più parte). */
+    served?: (agencies: readonly Id[]) => void;
   };
   /**
    * "Cambia account Claude" dall'app (decisioni 401-408): come si parla al DB, come si avvia `claude auth login` e come si
@@ -311,6 +313,13 @@ export class Computer {
       );
     }
     const active = new Set(mine.map((w) => w.id));
+    if (all.length > 0) {
+      try {
+        this.o.claudeCode?.served?.([...active]);
+      } catch (e) {
+        this.log(`Claude Code: ponte non spento: ${(e as Error).message}`);
+      }
+    }
     for (const [id, unit] of this.units) {
       if (!active.has(id)) {
         this.teardown(unit);

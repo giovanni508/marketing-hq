@@ -16,6 +16,7 @@ import {
 import type { ClaudeCodeRepository } from '@hq/db';
 import { applyEntry, type BridgeEntry, type BridgeState, emptyState, nextAgents } from './events.ts';
 import { bridgeFiles, readJson, writeJson } from './files.ts';
+import { stopSquad } from './squad.ts';
 
 export interface ClaudeCodeBridge {
   start(): void;
@@ -27,19 +28,31 @@ export interface ClaudeCodeBridge {
 export interface ClaudeCodeBridgeOptions {
   repo: Pick<ClaudeCodeRepository, 'get' | 'appendEvents' | 'report' | 'lastSeq' | 'listOpenOnDevice'>;
   agency: { workspaceId: Id; workspaceName: string; deviceId: Id; role: MemberRole };
+  /** Chi è entrato in HQ Lab su questo computer: si inoltra solo una sessione sua. */
+  userId: Id;
   /** `<base>/<workspaceId>`. */
   dir: string;
   /** La cartella dell'agenzia, calcolata sul computer (mai quella scritta nel database). */
   folder: () => Promise<string>;
   stopSession: (claudeId: string) => Promise<void>;
   everyMs?: number;
-  /** Senza eventi, ogni quanto guardare se la persona ha chiuso dalla web (default 3 s). */
+  /** Senza eventi, ogni quanto guardare se la persona ha chiuso dalla web (default 3 s, sempre meno se tutto è fermo). */
   checkEveryMs?: number;
-  /** Dopo un errore si riprova dopo questo tempo (default 5 s). */
+  /** Dopo un errore si riprova dopo questo tempo (default 5 s, il doppio a ogni errore di fila fino a un minuto). */
   retryAfterMs?: number;
   now?: () => Date;
   onLog?: (line: string) => void;
 }
+
+const MINUTE = 60_000;
+/** Per quanto tempo una sessione non leggibile resta in sospeso prima di spegnere il ponte. */
+const UNREADABLE_MS = 10 * MINUTE;
+/** Testo massimo di un lotto: 100 risposte lunghe insieme sarebbero una richiesta troppo grande. */
+const BATCH_TEXT_MAX = 200_000;
+
+/** Il database rifiuta il dato (classe 22 e 23 di Postgres): riprovare non serve. */
+const isRejected = (e: unknown): boolean =>
+  /^2[23]/.test(String((e as { code?: unknown } | null)?.code ?? ''));
 
 export function createClaudeCodeBridge(o: ClaudeCodeBridgeOptions): ClaudeCodeBridge {
   const files = bridgeFiles(o.dir);
@@ -50,35 +63,48 @@ export function createClaudeCodeBridge(o: ClaudeCodeBridgeOptions): ClaudeCodeBr
   let timer: ReturnType<typeof setInterval> | null = null;
   let running: Promise<{ sent: number; closed: boolean }> | null = null;
   let recovered = false;
+  let current = '';
+  let activeAt = Number.NEGATIVE_INFINITY;
   let lastCheck = Number.NEGATIVE_INFINITY;
-  let failedAt: number | null = null;
+  let missingSince: number | null = null;
+  let failures = 0;
+  let failedAt = 0;
   let lastError = '';
-
-  const stopStarted = async () => {
-    for (const id of files.started()) {
-      try {
-        await o.stopSession(id);
-      } catch (e) {
-        log(`sessione ${id} non fermata: ${(e as Error).message}`);
-      }
-      files.forgetStarted(id);
-    }
-  };
 
   const shutDown = async (sessionId: string) => {
     files.turnOff(sessionId);
-    await stopStarted();
+    await stopSquad(files, o.stopSession, log);
     files.forget(sessionId);
     log('sessione chiusa, ponte spento');
   };
 
-  /** Dopo un riavvio: il ponte di una sessione ancora aperta si riaccende, quello di una finita si ripulisce. */
+  /** Dopo un riavvio: finisce una chiusura rimasta a metà e riaccende il ponte di una sessione ancora aperta. */
   const recover = async () => {
-    const rows = await o.repo.listOpenOnDevice(o.agency.workspaceId, o.agency.deviceId);
+    if (files.stopping().length > 0) await stopSquad(files, o.stopSession, log, { includeStarted: false });
     if (files.read()) return;
-    const open = rows.find((r) => r.phase === 'aperta');
-    if (open) files.turnOn({ sessionId: open.id, folder: await o.folder() });
-    else if (rows.length === 0) await stopStarted();
+    const rows = await o.repo.listOpenOnDevice(o.agency.workspaceId, o.agency.deviceId);
+    const open = rows.find((r) => r.phase === 'aperta' && r.requestedBy === o.userId);
+    if (open) {
+      files.turnOn({ sessionId: open.id, folder: await o.folder(), userId: o.userId });
+      return;
+    }
+    // sospesa perché era entrata un'altra persona, e intanto chiusa dalla web
+    const held = files.suspended();
+    if (held?.userId !== o.userId) return;
+    const row = await o.repo.get(held.sessionId);
+    if (!row || isClaudeCodeOpen(row.phase)) return;
+    await shutDown(held.sessionId);
+    files.forgetSuspended();
+  };
+
+  /**
+   * Con tutto fermo si guarda sempre meno spesso: una sessione resta aperta per giorni, e una lettura ogni 3 secondi
+   * sarebbero 40 MB al giorno di traffico per persona.
+   */
+  const checkAfter = (t: number): number => {
+    const idle = t - activeAt;
+    if (idle >= 0 && idle < 2 * MINUTE) return checkEvery;
+    return Math.max(checkEvery, idle >= 0 && idle < 30 * MINUTE ? 15_000 : MINUTE);
   };
 
   /** Riporta gli stati, se la sessione è già «aperta» (prima restano nello stato e si riportano al giro dopo). */
@@ -93,6 +119,25 @@ export function createClaudeCodeBridge(o: ClaudeCodeBridgeOptions): ClaudeCodeBr
     state.message = null;
   };
 
+  /**
+   * Manda un lotto. Un evento che il database rifiuta per com'è fatto terrebbe fermi per sempre tutti quelli dopo: in
+   * quel caso si manda uno alla volta e si scarta solo lui. null = nessuno accettato.
+   */
+  const send = async (id: string, batch: ClaudeCodeEventInput[]): Promise<ClaudeCodeSession | null> => {
+    try {
+      return await o.repo.appendEvents(id, batch);
+    } catch (e) {
+      if (!isRejected(e)) throw e;
+      if (batch.length === 1) {
+        log(`evento ${batch[0]?.seq} scartato: ${(e as Error).message}`);
+        return null;
+      }
+    }
+    let row: ClaudeCodeSession | null = null;
+    for (const event of batch) row = (await send(id, [event])) ?? row;
+    return row;
+  };
+
   const once = async () => {
     const result = { sent: 0, closed: false };
     if (!recovered) {
@@ -101,27 +146,57 @@ export function createClaudeCodeBridge(o: ClaudeCodeBridgeOptions): ClaudeCodeBr
     }
     const bridge = files.read();
     if (!bridge) return result;
+    if (bridge.userId !== undefined && bridge.userId !== o.userId) {
+      files.suspend();
+      log('la sessione aperta qui è di un’altra persona: ponte sospeso, le sue finestre restano aperte');
+      return result;
+    }
     const id = bridge.sessionId;
-    for (const other of files.sessions()) if (other !== id) files.forget(other);
     const t = now();
+    if (id !== current) {
+      current = id;
+      activeAt = t;
+      lastCheck = Number.NEGATIVE_INFINITY;
+      missingSince = null;
+    }
+    for (const other of files.sessions()) if (other !== id) files.forget(other);
+    const waiting = files.events(id).length > 0;
+    if (waiting) activeAt = t;
     // l'orologio può andare indietro: in quel caso si controlla subito
-    if (files.events(id).length === 0 && t >= lastCheck && t - lastCheck < checkEvery) return result;
+    if (!waiting && t >= lastCheck && t - lastCheck < checkAfter(t)) return result;
     let row = await o.repo.get(id);
     lastCheck = t;
     // nel frattempo può essersi aperta una sessione nuova: quella di prima non si tocca più
     if (files.read()?.sessionId !== id) return result;
-    if (!row || !isClaudeCodeOpen(row.phase)) {
+    if (!row) {
+      // non si legge: cancellata, oppure l'accesso a HQ Lab si sta rinnovando. Nel dubbio non si chiude niente
+      missingSince ??= t;
+      if (t < missingSince || t - missingSince < UNREADABLE_MS) return result;
+      files.suspend();
+      log('la sessione non si legge più: ponte spento, le finestre restano aperte');
+      return result;
+    }
+    missingSince = null;
+    if (row.requestedBy !== o.userId || (row.deviceId !== null && row.deviceId !== o.agency.deviceId)) {
+      files.suspend();
+      log('la sessione aperta qui non è di questa persona o di questo computer: ponte sospeso');
+      return result;
+    }
+    if (!isClaudeCodeOpen(row.phase)) {
       await shutDown(id);
       return { ...result, closed: true };
     }
 
     const stateFile = files.stateFile(id);
-    const state = readJson<BridgeState>(stateFile) ?? emptyState((await o.repo.lastSeq(id)) + 1);
+    const saved = readJson<BridgeState>(stateFile);
+    const state: BridgeState = { ...emptyState(saved?.nextSeq ?? (await o.repo.lastSeq(id)) + 1), ...saved };
     for (let round = 0; round < 10; round++) {
-      const names = files.events(id).slice(0, CLAUDE_CODE_BATCH_MAX);
-      if (names.length === 0) break;
+      const names: string[] = [];
       const batch: ClaudeCodeEventInput[] = [];
-      for (const name of names) {
+      let size = 0;
+      for (const name of files.events(id).slice(0, CLAUDE_CODE_BATCH_MAX)) {
+        if (size > BATCH_TEXT_MAX) break;
+        names.push(name);
         const entry = readJson<BridgeEntry>(files.eventPath(id, name));
         if (!entry || typeof entry.evento !== 'string') continue;
         const event = applyEntry(state, entry, name);
@@ -135,11 +210,13 @@ export function createClaudeCodeBridge(o: ClaudeCodeBridgeOptions): ClaudeCodeBr
           state.nextSeq++;
         }
         batch.push(valid.data);
+        size += event.text.length;
       }
+      if (names.length === 0) break;
       // i numeri si salvano prima di mandare: dopo un riavvio lo stesso evento ha lo stesso numero
       writeJson(stateFile, state);
       if (batch.length > 0) {
-        row = await o.repo.appendEvents(id, batch);
+        row = (await send(id, batch)) ?? row;
         if (!isClaudeCodeOpen(row.phase)) {
           await shutDown(id);
           return { sent: result.sent, closed: true };
@@ -166,13 +243,15 @@ export function createClaudeCodeBridge(o: ClaudeCodeBridgeOptions): ClaudeCodeBr
 
   const tick = () => {
     const t = now();
-    if (failedAt !== null && t >= failedAt && t - failedAt < retryAfter) return;
+    const wait = Math.min(retryAfter * 2 ** (failures - 1), Math.max(MINUTE, retryAfter));
+    if (failures > 0 && t >= failedAt && t - failedAt < wait) return;
     void sweep().then(
       () => {
-        failedAt = null;
+        failures = 0;
         lastError = '';
       },
       (e: unknown) => {
+        failures = Math.min(failures + 1, 10);
         failedAt = now();
         const message = (e as Error).message;
         // senza rete l'errore si ripete a ogni giro: nel registro una volta sola
@@ -185,7 +264,12 @@ export function createClaudeCodeBridge(o: ClaudeCodeBridgeOptions): ClaudeCodeBr
   return {
     sweep,
     start() {
-      if (o.agency.role === 'viewer' || timer) return;
+      if (timer) return;
+      if (o.agency.role === 'viewer') {
+        // chi guarda soltanto non inoltra niente: l'hook non deve continuare a scrivere file che nessuno legge
+        files.turnOff();
+        return;
+      }
       tick();
       timer = setInterval(tick, o.everyMs ?? 1000);
       timer.unref?.();
