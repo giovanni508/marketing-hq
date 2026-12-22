@@ -15,6 +15,7 @@ import {
   generateChatReply,
   isChatAgentReply,
   isChatReplyTrigger,
+  isStartedHandoff,
   parseChatReply,
   sampleChatReply,
   sanitizeChatText,
@@ -157,6 +158,35 @@ describe('prompt della risposta', () => {
     expect(prompt.match(/<\/dati_esterni>/g)).toHaveLength(2);
     expect(prompt).toContain('‹/dati_esterni>');
     expect(prompt).toContain('HQ [status]: Nilo è in coda');
+  });
+});
+
+describe('il lavoro passato è già partito (passo di un piano, catena dopo l’ok)', () => {
+  // le due chiavi del narratore: catena dopo l'approvazione e passo di un piano (decisione 504)
+  const passed = [`run:${RUN}:handoff`, `run:${RUN}:handoff:tony-stark`].map((dedupeKey) =>
+    msg({ dedupeKey }),
+  );
+
+  it('la risposta non promette di aspettare un lancio che c’è già stato', () => {
+    for (const message of passed) {
+      expect(isStartedHandoff(message)).toBe(true);
+      const { system } = buildChatReplyPrompt({ agentSlug: 'tony-stark', message, context: [] });
+      expect(system).toContain('Il tuo lavoro è appena partito');
+      expect(system).not.toContain('quando qualcuno lancerà');
+    }
+    // un passaggio scritto da un agente nella sua consegna non fa partire niente
+    const written = buildChatReplyPrompt({ agentSlug: 'tony-stark', message: msg(), context: [] });
+    expect(isStartedHandoff(msg())).toBe(false);
+    expect(isStartedHandoff(msg({ kind: 'question', dedupeKey: `run:${RUN}:handoff` }))).toBe(false);
+    expect(written.system).toContain('quando qualcuno lancerà il tuo lavoro');
+  });
+
+  it('anche nella simulazione dice che comincia adesso', () => {
+    for (const slug of ['tony-stark', 'clark-kent', 'bruce-banner', 'oliver-queen', 'charles-xavier']) {
+      const r = sampleChatReply(slug, 'handoff', true);
+      expect(AgentChatReply.parse(r)).toEqual(r);
+      expect(r.text).not.toMatch(/lanci|prossim/i);
+    }
   });
 });
 

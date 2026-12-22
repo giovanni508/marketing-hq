@@ -134,8 +134,9 @@ export function createFakeResponder(deps: {
       const person = sampleFromPersonPrompt(manifest.id, req.prompt);
       if (person) return { text: JSON.stringify(person), costUsd: 0.0008 };
       const incoming = /\(da [^,]{1,80}, tipo (handoff|question)\):/.exec(req.prompt)?.[1] ?? 'handoff';
+      const started = req.systemPrompt.includes('Il tuo lavoro è appena partito');
       return {
-        text: JSON.stringify(sampleChatReply(manifest.id, incoming as 'handoff' | 'question')),
+        text: JSON.stringify(sampleChatReply(manifest.id, incoming as 'handoff' | 'question', started)),
         costUsd: 0.0008,
       };
     }
