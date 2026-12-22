@@ -558,6 +558,7 @@ export const DATI = {
       ]
     }
   },
+  "regia": "zeno",
   "letturaGhl": [
     "get-workflow-definition",
     "get-workflow-log-statistics",
@@ -943,12 +944,21 @@ function terminale(evento, dati, ambiente) {
   return esito('allow', 'HQ Light: aggiornamento della light (solo avanti veloce, nessun file locale toccato).');
 }
 
+/**
+ * Chi non può approvare una bozza: ogni agente, tranne il coordinatore quando è una sessione tutta sua (decisione 516).
+ * Un sottoagente o un compagno con 'agent_id' non è mai la Regia.
+ */
+function compagno(evento, dati) {
+  if (typeof evento.agent_type !== 'string' || !evento.agent_type) return false;
+  return !(dati.regia && norm(evento.agent_type) === dati.regia && !evento.agent_id);
+}
+
 /** Decide una chiamata (null: nessuna decisione). */
 export function decidi(evento, dati = DATI, ambiente = AMBIENTE) {
   const tool = typeof evento?.tool_name === 'string' ? evento.tool_name : '';
   if (tool === 'Bash' || tool === 'PowerShell') return terminale(evento, dati, ambiente);
   if (tool === 'Write' || tool === 'Edit' || tool === 'MultiEdit')
-    return typeof evento.agent_type === 'string' && evento.agent_type ? scritturaBozza(evento, ambiente) : null;
+    return compagno(evento, dati) ? scritturaBozza(evento, ambiente) : null;
   if (!tool.startsWith('mcp__')) return null;
   const parti = tool.split('__');
   const server = parti[1] ?? '';

@@ -2,6 +2,7 @@ import type { HealthDeps } from '@hq/connectors/node';
 import { HealthChecker } from '@hq/connectors/node';
 import {
   type AgentRegistry,
+  CLAUDE_CODE_CAPABILITY,
   type ClaudeExecutor,
   type Device,
   type DriveClient,
@@ -90,6 +91,13 @@ export interface ComputerOptions {
     runtime: ComputerRuntime,
   ) => { start(): void; stop(): void } | undefined;
   /**
+   * «Passa a Claude Code» (decisioni 515-519): presente solo dove si può aprire la finestra (Windows). Il computer
+   * dichiara la capacità `claude-code` quando Claude è collegato, e avvia il ponte di ogni agenzia.
+   */
+  claudeCode?: {
+    bridge: (agency: AgencyContext) => { start(): void; stop(): void } | undefined;
+  };
+  /**
    * "Cambia account Claude" dall'app (decisioni 401-408): come si parla al DB, come si avvia `claude auth login` e come si
    * legge l'account. Senza, l'azione `switch_claude_account` del job `health_check` è rifiutata.
    */
@@ -133,6 +141,7 @@ interface Unit {
   check: () => Promise<void>;
   personReplies?: { start(): void; stop(): void };
   draftOutcomes?: { start(): void; stop(): void };
+  claudeCode?: { start(): void; stop(): void };
 }
 
 /** Rifiuta un job che non è dell'agenzia di questa riga `devices` (difesa in più: il claim lo filtra già nel DB). */
@@ -393,13 +402,15 @@ export class Computer {
       });
       const extra = await runtime.extraCapabilities().catch(() => []);
       const all = [...new Set([...base, ...extra])].filter((c) => !(c === 'claude' && w.role === 'viewer'));
+      // solo il codice che sa aprire la finestra la dichiara, e solo con Claude collegato
+      if (this.o.claudeCode && all.includes('claude')) all.push(CLAUDE_CODE_CAPABILITY);
       cache = { at: Date.now(), value: all };
       return all;
     };
     const capsNow = async (): Promise<string[]> => {
       const all = await caps();
       // durante il cambio di account nessun job che richiede Claude parte su questo computer
-      return this.switching ? all.filter((x) => x !== 'claude') : all;
+      return this.switching ? all.filter((x) => x !== 'claude' && x !== CLAUDE_CODE_CAPABILITY) : all;
     };
 
     const worker = new Worker({
@@ -446,6 +457,12 @@ export class Computer {
       }
     };
     if (startWorker) {
+      // il ponte non aspetta il controllo dei connettori (circa un minuto): dopo un riavvio inoltra subito
+      const claudeCode = this.o.claudeCode?.bridge(agency);
+      if (claudeCode) {
+        unit.claudeCode = claudeCode;
+        claudeCode.start();
+      }
       await check();
       await touch();
       // chi ha solo lettura (Viewer) non esegue job: il DB rifiuta il claim, quindi il suo Worker non parte
@@ -510,6 +527,7 @@ export class Computer {
     unit.worker.stop();
     unit.personReplies?.stop();
     unit.draftOutcomes?.stop();
+    unit.claudeCode?.stop();
     for (const t of unit.timers) clearInterval(t);
   }
 

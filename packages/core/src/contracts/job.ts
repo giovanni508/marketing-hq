@@ -25,6 +25,12 @@ export const JobKind = z.enum([
    * di chi l'ha chiesto (`targetUserId`), con Claude Code in sola lettura. Payload `{ discoveryId }`.
    */
   'account_discovery',
+  /**
+   * «Passa a Claude Code» (contratti 1.12, decisioni 510-514): apre (o riapre) Claude Code sul computer di chi l'ha
+   * chiesto (`targetDeviceId` e `targetUserId`), capacità `claude-code`. Payload `{ sessionId }`. Il job finisce appena
+   * la finestra è aperta: la sessione resta aperta.
+   */
+  'claude_code_session',
 ]);
 export type JobKind = z.infer<typeof JobKind>;
 

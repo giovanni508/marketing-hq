@@ -54,6 +54,8 @@ import {
   normServer,
   renderGuardia,
 } from './guardia.ts';
+import { conPonte, renderPonte } from './ponte.ts';
+import { FILE_SENZA_BROWSER, renderAvviaSquadra, renderSenzaBrowser, sezioneSessioni } from './squadra.ts';
 import {
   AVVISO_DRIVE,
   AVVISO_GENERATO,
@@ -501,7 +503,9 @@ export function renderClaudeMd(agenti: readonly AgenteLight[], registro: readonl
 
 Se sei un compagno di squadra (hai una definizione in \`.claude/agents/\`), segui quella. Di questo file valgono per
 te solo le sezioni "Regole fisse", "Cartelle", "Dove vanno gli output" e "Chat della squadra".
+Se invece sei una sessione separata, vale la sezione "Sessioni separate".
 
+${sezioneSessioni({ eroe: zeno, tipo: regia.tipo })}
 ## Chi sei
 
 Sei **${zeno}**, la Regia di HQ Light: la sessione madre. Il Capo (Giovanni) ti dà gli ordini qui.
@@ -921,6 +925,7 @@ export function datiGuardia(agenti: readonly AgenteLight[], registro: readonly R
     ghl: { mai: [...GHL_NEVER_OPERATIONS], calendari: ['create-calendar', 'update-calendar'] },
     browser: datiBrowser(agenti),
     agenti: agentiDati,
+    regia: agenti.find((a) => a.entry.slug === PERSON_REPLY_COORDINATOR)?.tipo ?? '',
     letturaGhl: [...GHL_READ_OPERATIONS],
     salvataggioDrive: SALVATAGGIO_DRIVE,
     aggiornamento: COMANDO_AGGIORNAMENTO,
@@ -1021,7 +1026,7 @@ export function renderSettings(): string {
         ...TERMINALE_NEGATO,
       ],
     },
-    hooks: {
+    hooks: conPonte({
       PreToolUse: [
         {
           matcher: MATCHER_GUARDIA,
@@ -1038,7 +1043,7 @@ export function renderSettings(): string {
           ],
         },
       ],
-    },
+    }),
   };
   return `${JSON.stringify(settings, null, 2)}\n`;
 }
@@ -1205,6 +1210,16 @@ scrivi un segnaposto.
 }
 
 /** Tutti i file generati di `hq-light/` (percorso relativo con `/` → contenuto, fine riga LF). */
+/** Le sessioni di `avvia-squadra.mjs`: tutti gli agenti, il coordinatore per primo (se la memoria non basta, c'è). */
+function squadraDaAvviare(agenti: readonly AgenteLight[]) {
+  return [...agenti]
+    .sort(
+      (a, b) =>
+        Number(b.entry.slug === PERSON_REPLY_COORDINATOR) - Number(a.entry.slug === PERSON_REPLY_COORDINATOR),
+    )
+    .map((a) => ({ eroe: a.entry.hero.name, tipo: a.tipo, browser: dominiBrowser(a.manifest).length > 0 }));
+}
+
 export function generaHqLight(repoRoot: string): Map<string, string> {
   if (!existsSync(join(repoRoot, 'agents'))) throw new Error(`cartella agents/ non trovata in ${repoRoot}`);
   const agenti = caricaAgenti(repoRoot);
@@ -1213,6 +1228,9 @@ export function generaHqLight(repoRoot: string): Map<string, string> {
   out.set('CLAUDE.md', renderClaudeMd(agenti, registro));
   for (const a of agenti) out.set(`.claude/agents/${a.tipo}.md`, renderAgente(a, agenti, registro));
   out.set('.claude/settings.json', renderSettings());
+  out.set('.claude/hooks/ponte.mjs', renderPonte(AVVISO_GENERATO));
+  out.set(FILE_SENZA_BROWSER, renderSenzaBrowser(BROWSER_SERVER_NAME));
+  out.set('avvia-squadra.mjs', renderAvviaSquadra(squadraDaAvviare(agenti), AVVISO_GENERATO));
   out.set('.mcp.json', renderMcp(agenti));
   out.set('.claude/hooks/guardia.mjs', renderGuardia(datiGuardia(agenti, registro), AVVISO_GENERATO));
   out.set('squadra/chi-fa-cosa.md', renderChiFaCosa(agenti));

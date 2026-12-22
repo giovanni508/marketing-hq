@@ -8,6 +8,9 @@ import {
   type ChatChannelKey,
   type ChatMessage,
   ChatMessageRejected,
+  CLAUDE_CODE_CAPABILITY,
+  type ClaudeCodeEvent,
+  type ClaudeCodeSession,
   type Client,
   type ClientAccount,
   type ClientImport,
@@ -72,6 +75,7 @@ import {
 import { costsSpendPolicy, estimateCost, listinoSpendPricer } from '@hq/costs';
 import {
   type ClaudeLoginSessionRow,
+  createClaudeCodeRepository,
   createClaudeLoginRepository,
   createClientProfileRepository,
   createPlanRunRepository,
@@ -89,6 +93,8 @@ import { nextCronRun } from '../src/data/cron.ts';
 import { OFFICINA_MAX_EVENTS, OFFICINA_MAX_RUNS, type Topic } from '../src/data/source.ts';
 import type {
   ChatReplyStateView,
+  ClaudeCodeOverview,
+  ClaudeCodeSessionView,
   ConnectionsMatrix,
   CreateClientResult,
   DeleteDraftsResult,
@@ -163,6 +169,7 @@ import {
   NO_COMPUTER_MESSAGE,
   VIEWER_MESSAGE,
 } from '../src/lib/aggiorna-connettori.ts';
+import { isClaudeCodeOfToday } from '../src/lib/claude-code.ts';
 import { DEVICE_ONLINE_MS } from '../src/lib/connections-matrix.ts';
 import { draftDeleteCheck, isRunActive, runControl } from '../src/lib/elimina.ts';
 import { slimRunEvent } from '../src/lib/officina.ts';
@@ -2811,6 +2818,87 @@ export class BackendService {
   async cancelAccountDiscovery(ws: Id, discoveryId: Id): Promise<AccountDiscovery> {
     await this.getAccountDiscovery(ws, discoveryId);
     return this.store.accountDiscoveries.cancel(discoveryId);
+  }
+
+  // ------------------------------------------------------------ «Passa a Claude Code» (decisioni 510-514)
+  // La finestra la apre il computer di chi clicca (job `claude_code_session`); qui solo richiesta, lettura e chiusura.
+  // Chi può cosa lo decidono le RPC e le RLS del DB, uguali in simulazione e in produzione.
+  private claudeCodeView(c: Ctx, s: ClaudeCodeSession, devices: Device[]): ClaudeCodeSessionView {
+    const { workspaceId: _ws, requestedBy, deviceId, jobId: _job, updatedAt: _upd, ...rest } = s;
+    return {
+      ...rest,
+      deviceName: devices.find((d) => d.id === deviceId)?.name ?? null,
+      requestedByName: this.nameOf(c, requestedBy),
+      mine: requestedBy === this.userId,
+    };
+  }
+
+  async startClaudeCode(ws: Id, input: { clientId: Id | null }): Promise<ClaudeCodeSessionView> {
+    const c = await this.ctx(ws);
+    if (this.rt.simulated && c.role !== 'viewer') {
+      // simulazione: il computer è un Worker sul server; battito e capacità si rinnovano qui
+      const dev = await this.myDevice(ws);
+      if (dev)
+        await this.store.collaboration.registerDevice({
+          workspaceId: ws,
+          userId: dev.userId,
+          machineId: dev.machineId,
+          name: dev.name,
+          platform: dev.platform,
+          appVersion: dev.appVersion,
+          capabilities: [...new Set([...dev.capabilities, 'claude', CLAUDE_CODE_CAPABILITY])],
+        });
+    }
+    const row = await createClaudeCodeRepository(this.gw).start(ws, input.clientId);
+    this.emit(ws, 'claudeCode', 'runs');
+    return this.claudeCodeView(c, row, await this.devices(ws));
+  }
+
+  async getClaudeCode(ws: Id): Promise<ClaudeCodeOverview> {
+    const c = await this.ctx(ws);
+    const [rows, devices, settings] = await Promise.all([
+      createClaudeCodeRepository(this.gw).list(ws),
+      this.devices(ws),
+      this.store.workspaces.getSettings(ws),
+    ]);
+    const mine = rows.find((s) => s.requestedBy === this.userId);
+    const now = new Date();
+    const others =
+      c.role === 'capo'
+        ? rows.filter((s) => s.requestedBy !== this.userId && isClaudeCodeOfToday(s, now, settings.timezone))
+        : [];
+    return {
+      mine: mine ? this.claudeCodeView(c, mine, devices) : null,
+      others: others.map((s) => this.claudeCodeView(c, s, devices)),
+    };
+  }
+
+  private async claudeCodeSession(ws: Id, sessionId: Id): Promise<ClaudeCodeSession> {
+    const s = await createClaudeCodeRepository(this.gw).get(sessionId);
+    if (!s || s.workspaceId !== ws) throw new DataError('not_found', 'Sessione di Claude Code non trovata.');
+    return s;
+  }
+
+  async listClaudeCodeEvents(
+    ws: Id,
+    sessionId: Id,
+    options: { afterSeq?: number } = {},
+  ): Promise<ClaudeCodeEvent[]> {
+    await this.ctx(ws);
+    await this.claudeCodeSession(ws, sessionId);
+    return createClaudeCodeRepository(this.gw).listEvents(sessionId, options);
+  }
+
+  async closeClaudeCode(ws: Id, sessionId: Id): Promise<ClaudeCodeSessionView> {
+    const c = await this.ctx(ws);
+    const repo = createClaudeCodeRepository(this.gw);
+    // prima l'agenzia: non si chiude una sessione di un'altra chiamando da qui
+    const before = await repo.get(sessionId);
+    if (before && before.workspaceId !== ws)
+      throw new DataError('not_found', 'Sessione di Claude Code non trovata.');
+    const row = await repo.close(sessionId);
+    this.emit(ws, 'claudeCode', 'runs');
+    return this.claudeCodeView(c, row, await this.devices(ws));
   }
 
   async linkClientAccount(ws: Id, clientId: Id, account: NewClientAccount): Promise<ClientAccount> {

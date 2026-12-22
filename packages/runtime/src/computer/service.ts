@@ -13,11 +13,13 @@ import {
   type ClaudeExecutor,
   type DriveClient,
   FsPlaybookProvider,
+  findExecutable,
   type HqStore,
   type Id,
 } from '@hq/core';
 import {
   assertNotServiceRoleKey,
+  createClaudeCodeRepository,
   createClaudeLoginRepository,
   createDraftOutcomeRepository,
   createStyleRepository,
@@ -27,6 +29,11 @@ import {
 } from '@hq/db';
 import { createGoogleDriveClient, driveOutputWriter, type TokenStore } from '@hq/drive';
 import { createClient } from '@supabase/supabase-js';
+import { createClaudeCodeBridge } from '../claude-code/bridge.ts';
+import { claudeCodeBaseDir } from '../claude-code/files.ts';
+import { claudeCodeFolder } from '../claude-code/folder.ts';
+import { claudeCodeFactory } from '../claude-code/handler.ts';
+import { openClaudeCodeWindow, stopClaudeSession } from '../claude-code/launcher.ts';
 import { createSupabaseImportBucket, historyImportFactory } from '../history-import/index.ts';
 import { collectInventory, RunObservation } from '../inventory/index.ts';
 import { createLocalRuntime } from '../local-runtime.ts';
@@ -77,6 +84,8 @@ export interface ComputerPaths {
   playbooksDir: string;
   /** Skill di progetto da riportare nell'inventario (nel repository: `.claude/skills`). */
   projectSkillsDir: string;
+  /** La versione light installata: modello della cartella di «Passa a Claude Code» (assente nell'app desktop). */
+  lightDir?: string;
 }
 
 export interface ComputerServiceOptions {
@@ -113,6 +122,14 @@ export interface ComputerServiceOptions {
   accountStateFile?: string | null;
   /** Claude Code della persona (solo per le prove: comando di stato/uscita e processo di accesso finti). */
   claudeCli?: { exec?: ExecFn; spawnLogin?: SpawnLogin };
+  /** «Passa a Claude Code» (solo per le prove: piattaforma, cartelle e finestra finte). */
+  claudeCode?: {
+    platform?: NodeJS.Platform;
+    baseDir?: string;
+    folderFor?: (slug: string) => string;
+    open?: (folder: string) => Promise<void>;
+    stopSession?: (claudeId: string) => Promise<void>;
+  };
 }
 
 export interface ComputerService {
@@ -182,6 +199,14 @@ export async function createComputerService(o: ComputerServiceOptions): Promise<
   });
   const client = o.client;
   const machineId = await stableMachineId(o.secrets);
+  // «Passa a Claude Code»: solo su Windows e solo dove c'è la versione light (decisione 519)
+  const claudeCodeOn =
+    (o.claudeCode?.platform ?? process.platform) === 'win32' && o.paths.lightDir !== undefined;
+  const claudeCodeRepo = createClaudeCodeRepository(new SupabaseGateway(o.client as never, o.userId));
+  const claudeCodeDir = o.claudeCode?.baseDir ?? claudeCodeBaseDir();
+  const folderFor = o.claudeCode?.folderFor ?? claudeCodeFolder;
+  const claudeBin = (): string =>
+    findExecutable(o.executor?.command ?? process.env.HQ_CLAUDE_BIN ?? 'claude');
   const computer = new Computer({
     store: o.store,
     enabledAgencies: () => o.local.enabled(),
@@ -204,6 +229,14 @@ export async function createComputerService(o: ComputerServiceOptions): Promise<
     // (client Supabase di questo computer); a parità di tipo di job vince l'ultima
     handlerFactories: [
       ...COMPUTER_HANDLER_FACTORIES,
+      claudeCodeFactory({
+        repo: () => claudeCodeRepo,
+        template: o.paths.lightDir,
+        baseDir: claudeCodeDir,
+        folderFor,
+        open: o.claudeCode?.open ?? ((folder) => openClaudeCodeWindow({ folder, claudeBin: claudeBin() })),
+        log,
+      }),
       historyImportFactory({
         bucket: () => createSupabaseImportBucket(client.storage.from('hq-import') as never),
         // guida di stile del cliente (decisioni 431-438): stesso job, stesso bucket, repository con la sessione della persona
@@ -213,6 +246,26 @@ export async function createComputerService(o: ComputerServiceOptions): Promise<
         }),
       }),
     ],
+    ...(claudeCodeOn
+      ? {
+          claudeCode: {
+            bridge: (agency) =>
+              createClaudeCodeBridge({
+                repo: claudeCodeRepo,
+                agency,
+                dir: join(claudeCodeDir, agency.workspaceId),
+                folder: async () => {
+                  const w = (await o.store.workspaces.listMine()).find((x) => x.id === agency.workspaceId);
+                  if (!w) throw new Error('agenzia non trovata tra le tue');
+                  return folderFor(w.slug);
+                },
+                stopSession:
+                  o.claudeCode?.stopSession ?? ((id) => stopClaudeSession(id, { claudeBin: claudeBin() })),
+                onLog: log,
+              }),
+          },
+        }
+      : {}),
     claudeAccount: {
       port: () => ({
         report: (id, input) => loginRepo.report(id, input as never),
@@ -299,5 +352,6 @@ export function repositoryPaths(root: string): ComputerPaths {
     agentsDir: join(root, 'agents'),
     playbooksDir: join(root, 'playbooks'),
     projectSkillsDir: join(root, '.claude', 'skills'),
+    lightDir: join(root, 'hq-light'),
   };
 }

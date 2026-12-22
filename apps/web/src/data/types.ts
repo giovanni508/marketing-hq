@@ -9,6 +9,8 @@ import type {
   AutomationCatalogEntry,
   ChatChannel,
   ChatMessage,
+  ClaudeCodeAgent,
+  ClaudeCodePhase,
   Client,
   ClientAccount,
   ClientProfilePatch,
@@ -1004,4 +1006,36 @@ export interface ConnectionsMatrix {
   client: { id: Id; name: string } | null;
   people: ConnectionsPerson[];
   agents: ConnectionsAgentRow[];
+}
+
+// ------------------------------------------------------------ «Passa a Claude Code» (decisioni 510-514)
+
+/** Una sessione di Claude Code come la mostra l'app. La conversazione è un canale a parte (`listClaudeCodeEvents`). */
+export interface ClaudeCodeSessionView {
+  id: Id;
+  phase: ClaudeCodePhase;
+  /** Frase per la persona scritta dal computer o dal server (quanti agenti si sono aperti, cosa è andato storto). */
+  message: string | null;
+  /** La cartella sul computer, dopo l'apertura. */
+  folder: string | null;
+  clientId: Id | null;
+  deviceName: string | null;
+  requestedByName: string;
+  /** true = aperta da me: solo in questo caso si può riaprire o chiudere. */
+  mine: boolean;
+  agents: ClaudeCodeAgent[];
+  createdAt: string;
+  /** L'ultimo clic sul bottone: da qui si contano i 3 minuti. */
+  requestedAt: string;
+  openedAt: string | null;
+  /** Quando è arrivato l'ultimo evento: il computer può essere spento, non dire «dal vivo» senza guardare qui. */
+  lastEventAt: string | null;
+  closedAt: string | null;
+}
+
+export interface ClaudeCodeOverview {
+  /** La mia ultima sessione in questa agenzia (null = mai aperta). */
+  mine: ClaudeCodeSessionView | null;
+  /** Solo per il Capo: le sessioni degli altri usate oggi o ancora aperte, dalla più recente. */
+  others: ClaudeCodeSessionView[];
 }
