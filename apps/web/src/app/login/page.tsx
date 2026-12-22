@@ -97,14 +97,20 @@ export default function LoginPage() {
           transition: { delay: 0.08 * i, duration: 0.5, ease: [0.16, 1, 0.3, 1] as const },
         };
 
+  // Google per primo: finché manca un SMTP nostro, Supabase limita le email di accesso e spesso il link non arriva
   const google = (
     <Button
+      variant="primary"
       size="lg"
       busy={busy === 'google'}
       disabled={busy != null}
       onClick={() => void enter('google', production ? '' : email.trim() || 'giovanni@example.com')}
     >
-      {busy === 'google' ? null : <GoogleMark />}
+      {busy === 'google' ? null : (
+        <span className="grid size-6 place-items-center rounded-full bg-white">
+          <GoogleMark />
+        </span>
+      )}
       {busy === 'google' ? 'Apro Google…' : 'Continua con Google'}
     </Button>
   );
@@ -124,7 +130,7 @@ export default function LoginPage() {
       {step === 'form' ? (
         <>
           <motion.p {...fade(1)} className="mt-2 text-sm text-text-dim">
-            Ti mando un link per email, senza password.
+            Usa l’account Google dell’agenzia, senza password.
           </motion.p>
           <motion.div {...fade(2)} className="mt-7 flex flex-col gap-5">
             {error ? (
@@ -135,6 +141,12 @@ export default function LoginPage() {
                 {error}
               </p>
             ) : null}
+            {google}
+            <div className="flex items-center gap-3 text-xs text-text-dim">
+              <span className="h-px flex-1 bg-line" />
+              oppure con un link per email
+              <span className="h-px flex-1 bg-line" />
+            </div>
             <form
               noValidate
               className="flex flex-col gap-4"
@@ -174,23 +186,10 @@ export default function LoginPage() {
                   />
                 )}
               </Field>
-              <Button
-                type="submit"
-                variant="primary"
-                size="lg"
-                busy={busy === 'link'}
-                disabled={busy != null}
-              >
+              <Button type="submit" size="lg" busy={busy === 'link'} disabled={busy != null}>
                 {busy === 'link' ? 'Mando il link…' : 'Invia il link di accesso'}
               </Button>
             </form>
-            <div className="flex items-center gap-3 text-xs text-text-dim">
-              <span className="h-px flex-1 bg-line" />
-              oppure
-              <span className="h-px flex-1 bg-line" />
-            </div>
-            {google}
-
             {production ? null : (
               <div className="border-t border-line pt-4">
                 <p id="persone-demo" className="text-xs text-text-dim">
