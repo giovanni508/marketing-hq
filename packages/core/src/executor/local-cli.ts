@@ -11,6 +11,7 @@ import type {
 } from '../contracts/ports.ts';
 import { BROWSER_SERVER_NAME } from '../guard/browser-rules.ts';
 import { ACTION_GUARD_SCRIPT } from '../guard/files.ts';
+import type { ClaudeLiveRequest, ClaudeLiveSignal } from './live.ts';
 import { resolveSpawnTarget } from './spawn-command.ts';
 import { newParseState, parseStreamLine } from './stream-json.ts';
 import { markRunDirActive, markRunDirDone } from './temp-cleanup.ts';
@@ -247,6 +248,8 @@ export function buildClaudeArgs(
   files: ClaudeArgFiles = {},
 ): string[] {
   const args = ['-p', '--output-format', 'stream-json', '--verbose', '--model', request.model];
+  // testo mentre nasce (decisione 503): solo se qualcuno ascolta; gli eventi interi arrivano comunque
+  if ((request as ClaudeLiveRequest).onLive) args.push('--include-partial-messages');
   // Modalità esplicita: una `defaultMode` permissiva nelle impostazioni personali (es. bypassPermissions)
   // non deve valere per le run degli agenti.
   args.push('--permission-mode', 'default');
@@ -506,6 +509,16 @@ export class LocalCliExecutor implements ClaudeExecutor {
     };
 
     const state = newParseState();
+    const onLive = (request as ClaudeLiveRequest).onLive;
+    const live = onLive
+      ? (s: ClaudeLiveSignal) => {
+          try {
+            onLive(s);
+          } catch {
+            /* solo osservabilità */
+          }
+        }
+      : undefined;
     let sawResult = false;
     let stderrTail = '';
     let killedBy: 'abort' | 'timeout' | null = null;
@@ -535,7 +548,7 @@ export class LocalCliExecutor implements ClaudeExecutor {
 
     const rl = createInterface({ input: child.stdout });
     rl.on('line', (line) => {
-      for (const ev of parseStreamLine(line, state)) {
+      for (const ev of parseStreamLine(line, state, live)) {
         if (ev.type === 'result') sawResult = true;
         queue.push(ev);
       }

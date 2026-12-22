@@ -9,7 +9,6 @@ import {
   type AutomationSpec,
   CHAT_MESSAGES_PER_RUN_MAX,
   type ClaudeExecutor,
-  type ClaudeRunRequest,
   type Draft,
   type DriveClient,
   type DriveLink,
@@ -31,6 +30,7 @@ import {
   type RunEvent,
 } from '../contracts/index.ts';
 import { DEFAULT_TIME_ZONE } from '../defaults/time.ts';
+import { CLAUDE_REFUSAL_TEXT, type ClaudeLiveRequest } from '../executor/live.ts';
 import { ActionGate } from '../gate/gate.ts';
 import { browserEventData, isBrowserTool, renderBrowserNote } from '../guard/browser-rules.ts';
 import {
@@ -84,6 +84,7 @@ import {
   type RunDriveSummary,
   runRecapMarkdown,
 } from './drive-records.ts';
+import { LiveFeed, type RunLivePublisher } from './live-feed.ts';
 import { checkAgentOutput, isFormatIssue, parseHqOutput } from './output.ts';
 import {
   buildApprovedDraftSection,
@@ -188,6 +189,8 @@ export interface RunnerDeps {
    * ripuliti (niente HTML, link esterni o testi dei clienti copiati) e al massimo 4. Senza, si ignorano.
    */
   chat?: Pick<ChatService, 'postAgent'>;
+  /** Racconto dal vivo della run (Officina, decisione 503). Senza, il CLI parte senza il testo parziale. */
+  live?: RunLivePublisher;
   /**
    * Browser del computer (Playwright MCP locale, decisioni 256-265). Senza, o con `available: false`, nessuna run ha
    * il browser: un'automazione che lo vuole prosegue senza (e lo dice), un'azione nel browser non si esegue.
@@ -862,6 +865,14 @@ export class Runner {
       guardSeen = log.length;
     };
 
+    const feed = this.d.live
+      ? new LiveFeed({
+          publisher: this.d.live,
+          workspaceId: req.workspaceId,
+          ...baseRef,
+          now: () => this.now(),
+        })
+      : null;
     const usage: UsageAcc[] = [];
     // Testi esterni letti nella run (risultati degli strumenti, materiali, istruzioni e opzioni del lancio): un messaggio di
     // chat che li copia si scarta.
@@ -972,6 +983,7 @@ export class Runner {
         prompt: string;
         tools: string[];
         label: string;
+        attempt?: number;
         /** Riceve il testo di ogni risultato di strumento (per mostrarlo poi al revisore). */
         onToolResult?: (content: string) => void;
       }): Promise<string> => {
@@ -984,7 +996,9 @@ export class Runner {
           message: input.label,
           percent: null,
         });
-        const request: ClaudeRunRequest = {
+        feed?.startPhase(input.phase, input.attempt ?? 1);
+        const request: ClaudeLiveRequest = {
+          ...(feed ? { onLive: (s) => feed.signal(s) } : {}),
           prompt: input.prompt,
           systemPrompt: input.system,
           model: input.model,
@@ -1003,9 +1017,11 @@ export class Runner {
           switch (ev.type) {
             case 'text':
               collected.push(ev.text);
+              feed?.text(ev.text);
               await emit('text', ev.text);
               break;
             case 'tool_use':
+              feed?.toolUse(ev.name);
               // browser: nel Live solo azione, indirizzo senza query e descrizione dell'elemento (mai valori scritti)
               if (isBrowserTool(ev.name)) browserCalls.add(ev.id);
               await emit(
@@ -1019,6 +1035,7 @@ export class Runner {
               if (ev.name.startsWith('mcp__')) mcpCalls.add(ev.id);
               break;
             case 'tool_result':
+              feed?.toolResult();
               {
                 // Gli strumenti MCP possono rispondere con un errore nel testo senza `is_error`: si legge anche quello.
                 const verdict = mcpCalls.has(ev.toolUseId)
@@ -1063,6 +1080,14 @@ export class Runner {
               final = ev.text;
               phaseCost = ev.costUsd ?? 0;
               phaseDuration = ev.durationMs;
+              if (ev.isError && ev.text === CLAUDE_REFUSAL_TEXT) {
+                // il consumo è avvenuto: resta nei costi della run
+                usage.push(...phaseUsage);
+                costUsd += phaseCost;
+                throw new Error(
+                  `${CLAUDE_REFUSAL_TEXT} durante la fase «${input.label}». La run si chiude qui: lo stesso testo non si ritenta.`,
+                );
+              }
               if (ev.isError) throw new Error(ev.text || 'Claude Code ha restituito un errore');
               break;
           }
@@ -1189,6 +1214,7 @@ export class Runner {
             prompt: buildDraftPrompt(contextMarkdown, task, revision),
             tools: allowedTools,
             label: attempt === 1 ? 'Bozza' : `Revisione (tentativo ${attempt})`,
+            attempt,
             onToolResult: collectToolResult,
           }),
         // un solo giro di riparazione del formato per run, senza strumenti e fuori dai tentativi (decisione 122);
@@ -1209,6 +1235,7 @@ export class Runner {
                   prompt: buildFormatRepairPrompt(task, previous, issues, attempt),
                   tools: [],
                   label: `Correzione del formato (tentativo ${attempt})`,
+                  attempt,
                 });
               },
             }),
@@ -1230,6 +1257,7 @@ export class Runner {
               ...(retry ? { retry } : {}),
             }),
             tools: [],
+            attempt,
             label: retry
               ? `Autocritica con la rubrica, nuovo giudizio su ${retry.criteria.map((c) => c.id).join(', ')} (tentativo ${attempt})`
               : `Autocritica con la rubrica (tentativo ${attempt})`,
@@ -1383,6 +1411,7 @@ export class Runner {
         files: [],
       };
     } finally {
+      feed?.close();
       this.active.delete(run.id);
       await guard?.cleanup().catch(() => {
         /* cartella temporanea: la ripulisce il sistema */

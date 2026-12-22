@@ -1,4 +1,4 @@
-import { HqEvent, type RealtimeBridge } from '@hq/core';
+import { HqEvent, type RealtimeBridge, RunLive, type RunLivePublisher } from '@hq/core';
 
 /** Canale Realtime minimo (broadcast), compatibile con `supabase.channel(...)`. */
 export interface RealtimeChannelLike {
@@ -24,6 +24,20 @@ export interface RealtimeClientLike {
 }
 
 const EVENT_NAME = 'hq-event';
+/** Racconto dal vivo delle run (decisione 503): secondo nome di evento sullo stesso canale privato. */
+export const RUN_LIVE_EVENT = 'hq-run-live';
+/** Sotto il limite di 256 KB di un broadcast, con margine per la busta. */
+const LIVE_MAX_BYTES = 200_000;
+
+/** Se il messaggio pesa troppo, si accorcia l'anteprima del file (mai si perde il resto). */
+function fitLive(live: RunLive): RunLive {
+  let out = live;
+  while (out.artifact && new TextEncoder().encode(JSON.stringify(out)).length > LIVE_MAX_BYTES) {
+    const content = out.artifact.content.slice(0, Math.floor(out.artifact.content.length * 0.8));
+    out = { ...out, artifact: { ...out.artifact, content, complete: false } };
+  }
+  return out;
+}
 
 /** Nome del canale del workspace (privato: lo autorizzano le policy della migrazione 20261219001700). */
 export const realtimeTopic = (workspaceId: string): string => `hq:${workspaceId}`;
@@ -42,7 +56,7 @@ export function createSupabaseRealtimeBridge(
   client: RealtimeClientLike,
   workspaceId: string,
   options: RealtimeBridgeOptions = {},
-): RealtimeBridge {
+): RealtimeBridge & RunLivePublisher {
   let channel: RealtimeChannelLike | null = null;
   let subscribed: Promise<void> = Promise.resolve();
   const handlers = new Set<(event: HqEvent) => void | Promise<void>>();
@@ -72,6 +86,13 @@ export function createSupabaseRealtimeBridge(
       const c = ensure();
       await subscribed;
       await c.send({ type: 'broadcast', event: EVENT_NAME, payload: event });
+    },
+    async publish(live) {
+      const parsed = RunLive.safeParse(live);
+      if (!parsed.success) return;
+      const c = ensure();
+      await subscribed;
+      await c.send({ type: 'broadcast', event: RUN_LIVE_EVENT, payload: fitLive(parsed.data) });
     },
     onReceive(handler) {
       handlers.add(handler);

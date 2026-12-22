@@ -1,4 +1,12 @@
-import { type AgentRunOutputInput, FakeExecutor, type FakeReply, Runner, renderHqOutput } from '@hq/core';
+import {
+  type AgentRunOutputInput,
+  CLAUDE_REFUSAL_TEXT,
+  FakeExecutor,
+  type FakeReply,
+  type RunLive,
+  Runner,
+  renderHqOutput,
+} from '@hq/core';
 import { driveOutputWriter } from '@hq/drive';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { CLIENT, createWorld, DEVICE, U, type World, WS } from './world.ts';
@@ -95,7 +103,7 @@ describe('Officina: il Runner racconta di più', () => {
 
     const saved = events.filter((e) => (e.data as { driveFile?: unknown } | null)?.driveFile);
     expect(saved.length).toBe(result.files.length);
-    expect((saved[0]?.data as { driveFile: { name: string; url: string } }).driveFile).toEqual({
+    expect((saved[0]!.data as { driveFile: { name: string; url: string } }).driveFile).toEqual({
       name: result.files[0]?.name,
       url: result.files[0]?.url,
     });
@@ -136,5 +144,44 @@ describe('Officina: il Runner racconta di più', () => {
     expect(guard).toBeGreaterThan(-1);
     expect(guard).toBeLessThan(firstText);
     expect(events.filter((e) => e.message.startsWith('Guardia: negato'))).toHaveLength(1);
+  });
+});
+
+describe('Officina: dal vivo e rifiuti', () => {
+  it('pubblica lo stato della run fino al file; un trasporto rotto non tocca la run', async () => {
+    const sent: RunLive[] = [];
+    const ok = await launch(
+      makeRunner(new FakeExecutor({ responder: responder() }), {
+        live: { publish: (l) => void sent.push(l) },
+      }),
+    );
+    expect(sent[0]).toMatchObject({ runId: ok.run.id, clientId: CLIENT, phase: 'draft' });
+    expect(sent.at(-1)).toMatchObject({
+      phase: 'critique',
+      artifact: { name: 'Risposte recensioni.md', content: '# Risposte\nGrazie!', complete: true },
+    });
+
+    const broken = await launch(
+      makeRunner(new FakeExecutor({ responder: responder() }), {
+        live: { publish: () => Promise.reject(new Error('rete giù')) },
+      }),
+    );
+    expect(broken.outcome).toBe('delivered');
+  });
+
+  it('un rifiuto di Claude chiude la run con la fase, senza correzioni né altri tentativi', async () => {
+    const executor = new FakeExecutor({ responder: responder() });
+    const run = executor.run.bind(executor);
+    executor.run = async function* (request, signal) {
+      for await (const ev of run(request, signal))
+        yield ev.type === 'result' ? { ...ev, isError: true, text: CLAUDE_REFUSAL_TEXT } : ev;
+    };
+    const result = await launch(makeRunner(executor));
+    expect(result.outcome).toBe('failed');
+    expect(result.run.error).toBe(
+      `${CLAUDE_REFUSAL_TEXT} durante la fase «Bozza». La run si chiude qui: lo stesso testo non si ritenta.`,
+    );
+    expect(executor.calls).toHaveLength(1);
+    expect(result.run.modelUsage.length).toBeGreaterThan(0);
   });
 });

@@ -1,5 +1,6 @@
 import type { JsonValue } from '../contracts/common.ts';
 import type { ClaudeStreamEvent } from '../contracts/ports.ts';
+import { CLAUDE_REFUSAL_TEXT, type ClaudeLiveSignal } from './live.ts';
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -12,10 +13,12 @@ export interface StreamParseState {
   text: string[];
   /** Uso per modello visto nei messaggi dell'assistente (usato solo se il riepilogo finale manca). */
   assistantUsage: Map<string, { inputTokens: number; outputTokens: number }>;
+  /** Ultimo `stop_reason` del filo principale (serve a riconoscere un rifiuto). */
+  stopReason: string | null;
 }
 
 export function newParseState(): StreamParseState {
-  return { sawResult: false, text: [], assistantUsage: new Map() };
+  return { sawResult: false, text: [], assistantUsage: new Map(), stopReason: null };
 }
 
 function toolResultText(content: unknown): string {
@@ -33,11 +36,32 @@ function sumInput(u: Obj): number {
   return num(u.input_tokens) + num(u.cache_creation_input_tokens) + num(u.cache_read_input_tokens);
 }
 
+/** Una riga `stream_event` del filo principale: solo il tipo di blocco e il testo scritto. */
+function liveSignal(event: Obj): ClaudeLiveSignal | null {
+  if (event.type === 'content_block_start' && isObj(event.content_block)) {
+    const block = event.content_block;
+    if (block.type === 'thinking' || block.type === 'redacted_thinking')
+      return { type: 'block', block: 'thinking' };
+    if (block.type === 'text') return { type: 'block', block: 'text' };
+    if (block.type === 'tool_use' || block.type === 'server_tool_use')
+      return { type: 'block', block: 'tool_use', tool: typeof block.name === 'string' ? block.name : '' };
+    return null;
+  }
+  // mai `thinking_delta` né `input_json_delta` (gli input degli strumenti)
+  if (event.type === 'content_block_delta' && isObj(event.delta) && event.delta.type === 'text_delta')
+    return typeof event.delta.text === 'string' ? { type: 'text_delta', text: event.delta.text } : null;
+  return null;
+}
+
 /**
  * Converte una riga di `claude -p --output-format stream-json --verbose` in zero o più eventi normalizzati.
  * Le righe non JSON (log del CLI) e i tipi sconosciuti (hook, rate limit, summary) si ignorano.
  */
-export function parseStreamLine(line: string, state: StreamParseState): ClaudeStreamEvent[] {
+export function parseStreamLine(
+  line: string,
+  state: StreamParseState,
+  onLive?: (signal: ClaudeLiveSignal) => void,
+): ClaudeStreamEvent[] {
   const trimmed = line.trim();
   if (!trimmed.startsWith('{')) return [];
   let json: unknown;
@@ -48,9 +72,24 @@ export function parseStreamLine(line: string, state: StreamParseState): ClaudeSt
   }
   if (!isObj(json)) return [];
   const out: ClaudeStreamEvent[] = [];
+  const main = typeof json.parent_tool_use_id !== 'string';
+
+  if (json.type === 'stream_event' && main && isObj(json.event)) {
+    const e = json.event;
+    if (e.type === 'message_delta' && isObj(e.delta) && typeof e.delta.stop_reason === 'string')
+      state.stopReason = e.delta.stop_reason;
+    const signal = liveSignal(e);
+    if (signal) onLive?.(signal);
+    return out;
+  }
+  if (json.type === 'system' && json.subtype === 'api_retry') {
+    onLive?.({ type: 'retry' });
+    return out;
+  }
 
   if (json.type === 'assistant' && isObj(json.message)) {
     const msg = json.message;
+    if (main && typeof msg.stop_reason === 'string') state.stopReason = msg.stop_reason;
     const model = typeof msg.model === 'string' ? msg.model : 'unknown';
     if (Array.isArray(msg.content)) {
       for (const block of msg.content) {
@@ -115,11 +154,15 @@ export function parseStreamLine(line: string, state: StreamParseState): ClaudeSt
       }
     }
     const resultText = typeof json.result === 'string' ? json.result : state.text.join('\n');
+    const refused =
+      (typeof json.stop_reason === 'string' ? json.stop_reason : state.stopReason) === 'refusal';
     out.push({
       type: 'result',
-      text: resultText,
+      text: refused ? CLAUDE_REFUSAL_TEXT : resultText,
       isError:
-        json.is_error === true || (typeof json.subtype === 'string' && json.subtype.startsWith('error')),
+        refused ||
+        json.is_error === true ||
+        (typeof json.subtype === 'string' && json.subtype.startsWith('error')),
       durationMs: num(json.duration_ms) || num(json.duration_api_ms),
       costUsd: typeof json.total_cost_usd === 'number' ? json.total_cost_usd : null,
     });

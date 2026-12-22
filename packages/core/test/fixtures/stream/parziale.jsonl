@@ -1,0 +1,14 @@
+{"type":"system","subtype":"init","session_id":"s","model":"claude-haiku"}
+{"type":"stream_event","session_id":"s","parent_tool_use_id":null,"event":{"type":"message_start","message":{"id":"m1","model":"claude-haiku"}}}
+{"type":"system","subtype":"api_retry","attempt":1,"max_retries":10,"retry_delay_ms":500,"error_status":529,"error":"overloaded"}
+{"type":"stream_event","parent_tool_use_id":null,"event":{"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":""}}}
+{"type":"stream_event","parent_tool_use_id":null,"event":{"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"ragionamento riservato"}}}
+{"type":"stream_event","parent_tool_use_id":null,"event":{"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"t1","name":"Read","input":{}}}}
+{"type":"stream_event","parent_tool_use_id":null,"event":{"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"{\"file_path\":\"C:/riservato\"}"}}}
+{"type":"stream_event","parent_tool_use_id":"t0","event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"testo di un sotto-agente"}}}
+{"type":"stream_event","parent_tool_use_id":null,"event":{"type":"content_block_start","index":2,"content_block":{"type":"text","text":""}}}
+{"type":"stream_event","parent_tool_use_id":null,"event":{"type":"content_block_delta","index":2,"delta":{"type":"text_delta","text":"Preparo la "}}}
+{"type":"stream_event","parent_tool_use_id":null,"event":{"type":"content_block_delta","index":2,"delta":{"type":"text_delta","text":"landing."}}}
+{"type":"assistant","parent_tool_use_id":null,"message":{"model":"claude-haiku","content":[{"type":"text","text":"Preparo la landing."}],"stop_reason":null,"usage":{"input_tokens":5,"output_tokens":4}}}
+{"type":"stream_event","parent_tool_use_id":null,"event":{"type":"message_delta","delta":{"stop_reason":"end_turn"}}}
+{"type":"result","subtype":"success","is_error":false,"result":"Preparo la landing.","duration_ms":10,"total_cost_usd":0.001}

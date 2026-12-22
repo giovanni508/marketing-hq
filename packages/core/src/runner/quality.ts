@@ -292,6 +292,8 @@ export interface AttemptRecord {
    * gli errori di partenza e se la consegna riparata ha superato i controlli.
    */
   formatRepair?: { issues: string[]; fixed: boolean };
+  /** La frase con cui il revisore riassume il giudizio (decisione 500). */
+  summary?: string;
   /** Migliorie non bloccanti del revisore (decisione 123). */
   suggestions?: string[];
   /** Criteri senza un giudizio valido (voto sotto soglia senza descrittore anche dopo la seconda richiesta). */

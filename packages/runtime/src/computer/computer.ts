@@ -15,6 +15,7 @@ import {
   JobQueue,
   type MemberRole,
   type RealtimeBridge,
+  type RunLivePublisher,
   Worker,
 } from '@hq/core';
 import {
@@ -50,6 +51,8 @@ export interface AgencyContext {
   deviceId: Id;
   bus: EventBus;
   drive: DriveClient | null;
+  /** Trasporto del racconto dal vivo delle run di quell'agenzia (assente senza Realtime). */
+  live?: RunLivePublisher;
 }
 
 export interface ComputerOptions {
@@ -69,7 +72,7 @@ export interface ComputerOptions {
   /** Google Drive della persona per quell'agenzia (null = non collegato). */
   driveFor?: (workspaceId: Id) => Promise<DriveClient | null>;
   /** Ponte Realtime privato `hq:<workspace>` (default: nessuno). */
-  realtimeFor?: (workspaceId: Id) => RealtimeBridge | undefined;
+  realtimeFor?: (workspaceId: Id) => (RealtimeBridge & Partial<RunLivePublisher>) | undefined;
   /** Solo il Capo sincronizza manifest e prompt nel DB (gli altri non hanno il permesso). */
   registry?: Pick<AgentRegistry, 'sync'>;
   healthDeps?: (agency: AgencyContext) => HealthDeps;
@@ -346,6 +349,7 @@ export class Computer {
       deviceId: device.id,
       bus,
       drive,
+      ...(bridge?.publish ? { live: bridge as RunLivePublisher } : {}),
     };
     const runtime = this.o.createRuntime(agency);
     if (w.role === 'capo' && this.o.registry) {
