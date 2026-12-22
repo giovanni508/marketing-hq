@@ -9,6 +9,10 @@
     -webkit-tap-highlight-color: transparent;
     text-size-adjust: 100%;
   }
+  /* di suo un fieldset non si stringe sotto al suo contenuto: una fila che scorre allargherebbe tutta la pagina */
+  fieldset {
+    min-width: 0;
+  }
   body {
     min-height: 100dvh;
     background: var(--color-cave);
@@ -189,6 +193,17 @@
     linear-gradient(180deg, rgb(10 12 28 / 0.3), rgb(8 10 24 / 0.72)),
     url("/images/cave_fog.webp") center / cover,
     var(--color-cave);
+}
+
+/* sul telefono non c'è la lastra scura tra la nebbia e i testi: la nebbia è più scura, così si legge anche il grigio */
+@media (max-width: 767px) {
+  .cave-fog {
+    background:
+      radial-gradient(90% 60% at 62% 0%, rgb(86 104 220 / 0.12), transparent 70%),
+      linear-gradient(180deg, rgb(10 12 28 / 0.66), rgb(8 10 24 / 0.82)),
+      url("/images/cave_fog.webp") center / cover,
+      var(--color-cave);
+  }
 }
 
 /* velo in alto, sulla scena aperta: i numeri scritti davanti restano leggibili anche sopra agli schermi accesi */
