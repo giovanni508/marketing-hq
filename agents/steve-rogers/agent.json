@@ -1,7 +1,7 @@
 {
-  "contractsVersion": "1.2.0",
+  "contractsVersion": "1.13.0",
   "id": "steve-rogers",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "name": "Steve Rogers",
   "role": "Assistenza clienti",
   "color": "#86BBEA",
@@ -143,6 +143,7 @@
         "timezone": "Europe/Rome"
       },
       "tools": ["ghl"],
+      "ghlReads": { "groups": ["conversations", "contact"], "names": true },
       "level": "draft",
       "actionId": "bozza-risposta",
       "options": {},
@@ -159,6 +160,7 @@
         "timezone": "Europe/Rome"
       },
       "tools": ["ghl"],
+      "ghlReads": { "groups": ["conversations"], "names": true },
       "level": "read",
       "options": {
         "etichette": ["urgente", "commerciale", "assistenza", "spam"]
@@ -176,6 +178,7 @@
         "timezone": "Europe/Rome"
       },
       "tools": ["ghl"],
+      "ghlReads": { "groups": ["leads", "conversations", "contact"], "names": true },
       "level": "action",
       "actionId": "follow-up-lead",
       "options": {
@@ -194,6 +197,7 @@
         "event": "ghl.handoff_needed"
       },
       "tools": ["ghl"],
+      "ghlReads": { "groups": ["conversations", "contact"], "names": true },
       "level": "read",
       "options": {},
       "phase1": "active",

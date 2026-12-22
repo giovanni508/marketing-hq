@@ -119,6 +119,30 @@ export function actionRequiresCapo(action: Pick<ActionSpec, 'level' | 'publishes
   return action.level === 'spend' || action.publishes;
 }
 
+/**
+ * Letture di GoHighLevel con dati di persone (contratti 1.13, decisione 548). Le operazioni di ogni gruppo sono in
+ * `GHL_READ_GROUPS` (`guard/ghl-reads.ts`).
+ */
+export const GhlReadGroupEnum = z.enum([
+  'leads',
+  'deals',
+  'appointments',
+  'payments',
+  'conversations',
+  'contact',
+]);
+
+/**
+ * Cosa legge da GoHighLevel un'automazione, oltre alla configurazione dell'account che tutti vedono. Senza, niente dati di
+ * persone. Telefoni, email, indirizzi, note e dati delle carte non arrivano mai all'agente.
+ */
+export const GhlReadsSpec = z.object({
+  groups: z.array(GhlReadGroupEnum).min(1),
+  /** Il lavoro ha bisogno dei nomi (es. salutare chi scrive). Senza, si tolgono dalle risposte. */
+  names: z.boolean().default(false),
+});
+export type GhlReadsSpec = z.infer<typeof GhlReadsSpec>;
+
 export const AutomationScope = z.enum(['client', 'workspace']);
 export type AutomationScope = z.infer<typeof AutomationScope>;
 
@@ -156,6 +180,8 @@ export const AutomationSpec = z.object({
   socialStage: SocialStageEnum.optional(),
   /** Browser per ciò che nessun connettore fa (contratti 1.8, docs/BROWSER.md). Senza: nessuno strumento browser. */
   browser: BrowserScope.optional(),
+  /** Dati di GoHighLevel che questa automazione legge (contratti 1.13, decisione 548). Senza: solo la configurazione. */
+  ghlReads: GhlReadsSpec.optional(),
 });
 export type AutomationSpec = z.infer<typeof AutomationSpec>;
 
@@ -259,6 +285,12 @@ export const AgentManifest = z
           code: 'custom',
           path: ['automations', i, 'actionId'],
           message: `azione inesistente: ${a.actionId}`,
+        });
+      if (a.ghlReads && !a.tools.includes('ghl'))
+        ctx.addIssue({
+          code: 'custom',
+          path: ['automations', i, 'ghlReads'],
+          message: 'letture di GoHighLevel senza "ghl" tra gli strumenti',
         });
       if (a.phase1 === 'active' && m.phase1 !== 'active')
         ctx.addIssue({

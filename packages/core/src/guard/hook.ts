@@ -2,6 +2,7 @@ import { appendFileSync, closeSync, existsSync, openSync, readFileSync } from 'n
 import { dirname, join } from 'node:path';
 import { browserHostAllowed, httpsHost, isBrowserTool, stateAfterResult } from './browser-rules.ts';
 import { updateBrowserState } from './browser-state.ts';
+import { reduceGhlResponse } from './ghl-reduce.ts';
 import {
   decideToolUse,
   expectedWrites,
@@ -56,12 +57,15 @@ export interface PreToolUseOutput {
   };
 }
 
-/** Uscita JSON di un hook `PostToolUse`: sostituisce il risultato di uno strumento MCP (redirect fuori dominio). */
+/**
+ * Uscita JSON di un hook `PostToolUse`: sostituisce il risultato di uno strumento MCP (pagina finita fuori dominio,
+ * risposta di GoHighLevel con dati di persone). L'agente legge solo questo testo.
+ */
 export interface PostToolUseOutput {
   hookSpecificOutput: {
     hookEventName: 'PostToolUse';
     updatedMCPToolOutput: Array<{ type: 'text'; text: string }>;
-    additionalContext: string;
+    additionalContext?: string;
   };
 }
 
@@ -69,6 +73,31 @@ export interface PostToolUseOutput {
 export function offsiteNotice(url: string): string {
   return `HQ Lab: la pagina è finita fuori dai domini ammessi (${url}) e il suo contenuto è stato rimosso: non è stato letto. Ora puoi solo tornare in un dominio ammesso con browser_navigate. Segnala il reindirizzamento in warnings.`;
 }
+
+/**
+ * La guardia non è riuscita a controllare il risultato di uno strumento MCP (regole illeggibili, disco pieno): con
+ * `onFailure: "block"` un `PostToolUse` fallito lascerebbe comunque leggere la risposta originale, quindi si toglie.
+ * Manca anche la riga nel log: una scrittura resta «da verificare», mai provata.
+ */
+export function uncheckedResult(event: unknown): PostToolUseOutput | null {
+  const tool =
+    typeof event === 'object' && event !== null ? (event as { tool_name?: unknown }).tool_name : null;
+  if (typeof tool !== 'string' || !tool.startsWith('mcp__')) return null;
+  return {
+    hookSpecificOutput: {
+      hookEventName: 'PostToolUse',
+      updatedMCPToolOutput: [
+        {
+          type: 'text',
+          text: 'HQ Lab: la guardia non ha potuto controllare questa risposta e l’ha tolta. Non ripetere la chiamata: segnala il problema in warnings.',
+        },
+      ],
+    },
+  };
+}
+
+const operationOf = (input: unknown): unknown =>
+  typeof input === 'object' && input !== null ? (input as Record<string, unknown>).operationId : undefined;
 
 function log(dir: string, entry: GuardLogEntry): void {
   appendFileSync(join(/* turbopackIgnore: true */ dir, GUARD_FILES.log), `${JSON.stringify(entry)}\n`, {
@@ -156,6 +185,14 @@ export function handleGuardEvent(
       });
       offsite = after;
     }
+    // GoHighLevel: una risposta con dati di persone arriva all'agente ridotta ai campi che servono (decisione 548)
+    const reads = policy.ghlReads;
+    const reduced =
+      reads?.tools.includes(tool) && !isWrite
+        ? reduceGhlResponse(operationOf(event.tool_input), event.tool_response, {
+            names: reads.names === true,
+          })
+        : null;
     log(dir, {
       at: now.toISOString(),
       event: 'post_tool_use',
@@ -164,6 +201,7 @@ export function handleGuardEvent(
       kind: isWrite ? 'write' : 'other',
       matches: why === null,
       ...(why ? { reason: `input eseguito diverso da quello autorizzato: ${why}` } : {}),
+      ...(reduced !== null ? { reason: 'risposta ridotta ai campi che servono, senza recapiti' } : {}),
       ...(offsite
         ? {
             reason: `pagina fuori dai domini ammessi dopo la chiamata (${offsite}): risultato sostituito da un avviso`,
@@ -179,6 +217,13 @@ export function handleGuardEvent(
         },
       };
     }
+    if (reduced !== null)
+      return {
+        hookSpecificOutput: {
+          hookEventName: 'PostToolUse',
+          updatedMCPToolOutput: [{ type: 'text', text: reduced }],
+        },
+      };
     return null;
   }
   const tool = typeof event.tool_name === 'string' ? event.tool_name : '';

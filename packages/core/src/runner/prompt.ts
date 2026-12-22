@@ -287,6 +287,33 @@ export function deliveryExample(task: TaskSpec, attempt = 1): Record<string, unk
   };
 }
 
+/** Esempio di consegna dell'esecuzione di una bozza approvata: il `report` è completo (decisione 549). */
+export function executionExample(
+  task: Pick<TaskSpec, 'agentSlug' | 'automationId'>,
+): Record<string, unknown> {
+  return {
+    schema: 'hq-output/1',
+    agent: task.agentSlug,
+    automationId: task.automationId,
+    status: 'ok',
+    summary: 'Cosa è stato fatto, in una frase.',
+    drafts: [],
+    report: {
+      title: 'Esito',
+      folder: null,
+      format: 'md',
+      content: 'Cosa è successo e che cosa ha risposto il servizio.',
+      data: { id: 'id restituito dal servizio' },
+    },
+    warnings: [],
+    sources: [
+      { label: 'Risposta del servizio alla chiamata approvata', tool: null, url: null, retrievedAt: null },
+    ],
+    chat: [],
+    browser: null,
+  };
+}
+
 /** Esempio minimo e regole sulle forme esatte dei campi che più spesso fanno rifare la consegna. */
 function deliveryExampleLines(task: TaskSpec, attempt: number): string[] {
   const ids = task.rubric.map((c) => c.id);
@@ -314,7 +341,9 @@ export function buildDeliveryProtocol(task: TaskSpec, attempt = 1): string {
     return [
       '## Formato della consegna (hq-output/1)',
       'Chiudi la risposta con UN SOLO blocco ```json hq-output, preceduto da una sintesi per il Live.',
-      `Campi: "schema": "hq-output/1", "agent": "${task.agentSlug}", "automationId": ${JSON.stringify(task.automationId)}, "status" ("ok" se l'azione è riuscita, "blocked" se non è stata eseguita o è fallita), "summary" (cosa è stato fatto), "drafts": [] (nessuna nuova bozza), "report" con l'esito (id creati, link, errori) in "data", "sources", "warnings".`,
+      `Campi: "schema": "hq-output/1", "agent": "${task.agentSlug}", "automationId": ${JSON.stringify(task.automationId)}, "status" ("ok" se l'azione è riuscita, "blocked" se non è stata eseguita o è fallita), "summary" (cosa è stato fatto), "drafts": [] (nessuna nuova bozza), "report", "sources", "warnings".`,
+      '"report" ha sempre questi cinque campi: "title", "folder" (null), "format" ("md"), "content" (l\'esito in una o due frasi) e "data" (un oggetto con id creati, link ed eventuali errori). "sources" e "warnings" sono array di oggetti, mai stringhe.',
+      `Esempio (forme esatte: sostituisci i valori; un array vuoto [] è valido):\n${FENCE}json\n${JSON.stringify(executionExample(task))}\n${FENCE}`,
       'Facoltativo: "chat", da 0 a 4 messaggi brevi per la chat della squadra ({"kind": "status|handoff|question|result|alert", "text" ≤ 280 caratteri (punta a circa 200), "mentions": ["slug o nome dell\'eroe"]}). Racconta cosa hai fatto in prima persona e riassumi: mai copiare testi di clienti (recensioni, email, materiali), niente HTML né link fuori da Drive.',
       'Facoltativo: "browser", null se non hai usato il browser; se l\'hai usato {"reason": "perché nessun connettore o CLI lo faceva", "domains": ["dominio"]}.',
     ].join('\n');

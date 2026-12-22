@@ -137,6 +137,7 @@ export class FakeExecutor implements ClaudeExecutor {
     for (const ev of r.events ?? []) {
       // il risultato degli strumenti del browser lo dà il sito finto (quello scritto nella risposta si scarta)
       if (browser && ev.type === 'tool_result' && browserIds.has(ev.toolUseId)) continue;
+      let shown = ev;
       if (guard && ev.type === 'tool_use') {
         let reason: string | null = null;
         try {
@@ -159,14 +160,18 @@ export class FakeExecutor implements ClaudeExecutor {
           });
       }
       if (guard && ev.type === 'tool_result' && !ev.isError && called.has(ev.toolUseId)) {
-        // PostToolUse: scatta solo se lo strumento è riuscito, con l'input eseguito
+        // PostToolUse: scatta solo se lo strumento è riuscito, con l'input eseguito. Come con Claude Code vero, se la
+        // guardia sostituisce la risposta l'agente (e chi ascolta la run) legge solo quella sostituita.
         const c = called.get(ev.toolUseId) as { name: string; input: JsonValue };
-        handleGuardEvent('post', guard.policyFile, {
+        const out = handleGuardEvent('post', guard.policyFile, {
           hook_event_name: 'PostToolUse',
           tool_name: c.name,
           tool_input: c.input,
+          tool_response: [{ type: 'text', text: ev.content }],
           tool_use_id: ev.toolUseId,
         });
+        if (out)
+          shown = { ...ev, content: out.hookSpecificOutput.updatedMCPToolOutput.map((b) => b.text).join('') };
       }
       if (ev.type === 'tool_result' && denied.has(ev.toolUseId)) {
         onLive?.({ type: 'tool_result', id: ev.toolUseId });
@@ -181,7 +186,7 @@ export class FakeExecutor implements ClaudeExecutor {
           if (ev.type === 'tool_result') onLive?.({ type: 'tool_result', id: ev.toolUseId });
         }
       }
-      yield ev;
+      yield shown;
       if (browser && ev.type === 'tool_use' && isBrowserTool(ev.name)) {
         browserIds.add(ev.id);
         const why = denied.get(ev.id);

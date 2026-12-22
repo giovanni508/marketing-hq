@@ -1016,8 +1016,11 @@ describe('Runner: strumenti MCP dal registro dei connettori', () => {
   it("una chiamata diversa dalla bozza è negata; senza prova la bozza non è eseguita anche se l'agente dice ok", async () => {
     const id = await mcpDraft();
     const r = await execute(writing([approvedInput(id, { locationId: 'loc_altro_cliente' })]), id);
-    // l'agente consegna "ok", ma il log della guardia non mostra la scrittura autorizzata e riuscita
-    expect(r.outcome).toBe('delivered');
+    // l'agente consegna "ok", ma il log della guardia non mostra la scrittura autorizzata e riuscita: neanche la run
+    // risulta riuscita (decisione 549)
+    expect(r.outcome).toBe('blocked');
+    expect(r.run).toMatchObject({ status: 'failed' });
+    expect(r.run.error).toMatch(/^Azione non eseguita\. Motivo: /);
     const d = await w.capo.drafts.get(id);
     expect(d).toMatchObject({ status: 'failed', executionAttempts: 1 });
     expect(JSON.stringify(d?.executionResult)).toMatch(/nessuna prova/);
@@ -1152,7 +1155,7 @@ describe('Runner: strumenti MCP dal registro dei connettori', () => {
     expect(await w.capo.drafts.get(id)).toMatchObject({ status: 'executed', executionAttempts: 1 });
   });
 
-  it('esecuzione via MCP: lease per tutta la run; scrittura provata e consegna non valida = eseguita, non si ritenta', async () => {
+  it('esecuzione via MCP: lease per tutta la run; scrittura provata e resoconto fuori formato = eseguita, non si ritenta', async () => {
     const run = (executor: FakeExecutor, draftId: string) => execute(executor, draftId);
     // lo strumento di scrittura risponde (ok o errore), poi il modello chiude senza il blocco hq-output
     const writeThenBadOutput = (draftId: string, isError: boolean, lease: number[]) =>
@@ -1175,7 +1178,12 @@ describe('Runner: strumenti MCP dal registro dei connettori', () => {
 
     const ok = await mcpDraft();
     const lease: number[] = [];
-    expect((await run(writeThenBadOutput(ok, false, lease), ok)).outcome).toBe('quality_failed');
+    // il resoconto senza blocco lo scrive il sistema: l'azione è riuscita e la run anche (decisione 549)
+    const done = await run(writeThenBadOutput(ok, false, lease), ok);
+    expect(done).toMatchObject({ outcome: 'delivered', run: { status: 'succeeded', error: null } });
+    expect(
+      (await runEvents(done.run.id)).some((e) => /resoconto dell’agente era fuori formato/i.test(e.message)),
+    ).toBe(true);
     // il lease copre la run (non i 300 s di default): un secondo lancio non la riprende a metà
     expect(lease[0]).toBeGreaterThan(3000);
     expect(await w.capo.drafts.get(ok)).toMatchObject({ status: 'executed' });
@@ -1185,7 +1193,9 @@ describe('Runner: strumenti MCP dal registro dei connettori', () => {
 
     // scrittura fallita: la bozza resta ritentabile
     const ko = await mcpDraft();
-    await run(writeThenBadOutput(ko, true, []), ko);
+    const failed = await run(writeThenBadOutput(ko, true, []), ko);
+    expect(failed).toMatchObject({ outcome: 'blocked', run: { status: 'failed' } });
+    expect(failed.run.error).toMatch(/^(Azione non eseguita|Esito da verificare)/);
     expect(await w.capo.drafts.get(ko)).toMatchObject({ status: 'failed', executionAttempts: 1 });
   });
 

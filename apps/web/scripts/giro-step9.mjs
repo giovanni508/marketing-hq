@@ -361,10 +361,11 @@ async function giroMultiUtente() {
   await capo.page.getByRole('button', { name: first }).click();
   await shot(capo.page, 'g13-capo-risposta-di-clark-da-approvare');
   await capo.page.getByRole('button', { name: 'Approva', exact: true }).click();
-  await capo.page.getByText('Approvata. Alfred ne prende nota.').waitFor({ timeout: 15000 });
-  await capo.page.getByRole('tab', { name: /Decise/ }).click();
+  // la risposta si pubblica a mano: la bozza passa in «Da fare»
+  await capo.page.getByText(/Ora va fatta a mano: la trovi in «Da fare»/).waitFor({ timeout: 15000 });
+  await capo.page.getByRole('tab', { name: /Da fare/ }).click();
   await capo.page.getByRole('button', { name: first }).click();
-  await capo.page.getByText('Da eseguire a mano').waitFor({ timeout: 15000 });
+  await capo.page.getByText('Adesso tocca a te: va fatta a mano').waitFor({ timeout: 15000 });
   await shot(capo.page, 'g14-capo-da-eseguire-a-mano');
   await capo.page.getByRole('button', { name: 'Segna come fatto' }).click();
   await capo.page.getByText('Segnata come fatta.').first().waitFor({ timeout: 15000 });

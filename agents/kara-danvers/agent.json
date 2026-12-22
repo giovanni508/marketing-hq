@@ -1,7 +1,7 @@
 {
-  "contractsVersion": "1.11.0",
+  "contractsVersion": "1.13.0",
   "id": "kara-danvers",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "name": "Kara Danvers",
   "role": "Community e reel",
   "color": "#EA86C5",
@@ -16,7 +16,7 @@
   },
   "requires": {
     "mcp": ["meta-ads"],
-    "optionalMcp": ["muapi", "higgsfield"]
+    "optionalMcp": ["ghl", "muapi", "higgsfield"]
   },
   "memory": {
     "scopes": ["client", "sector", "team", "agent"],
@@ -607,7 +607,8 @@
         "cron": "15 * * * *",
         "timezone": "Europe/Rome"
       },
-      "tools": ["meta-ads"],
+      "tools": ["ghl", "meta-ads"],
+      "ghlReads": { "groups": ["conversations"], "names": true },
       "level": "draft",
       "actionId": "bozza-risposta-dm",
       "options": {
@@ -683,7 +684,8 @@
         "cron": "0 16 * * 5",
         "timezone": "Europe/Rome"
       },
-      "tools": ["meta-ads", "hq-memory"],
+      "tools": ["ghl", "meta-ads", "hq-memory"],
+      "ghlReads": { "groups": ["conversations"] },
       "level": "draft",
       "outputFolder": "06_Report",
       "actionId": "report-community",
