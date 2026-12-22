@@ -298,7 +298,7 @@ export function buildDeliveryProtocol(task: TaskSpec, attempt = 1): string {
     'Con status diverso da "ok" niente bozze: spiega in "summary" (e in "questions" se serve una scelta del Capo).',
     'Facoltativo: "chat", da 0 a 4 messaggi brevi per la chat della squadra ({"kind": "status|handoff|question|result|alert", "text" ≤ 280 caratteri (punta a circa 200), "mentions": ["slug o nome dell\'eroe"]}). Racconta cosa hai fatto in prima persona e riassumi: mai copiare testi di clienti (recensioni, email, materiali), niente HTML né link fuori da Drive.',
     'Facoltativo: "browser", null se non hai usato il browser; se l\'hai usato {"reason": "perché nessun connettore o CLI lo faceva", "domains": ["dominio"]}.',
-    'Se hai cercato o letto pagine web, "sources" ha una voce per ogni pagina usata: {"label": "a cosa è servita", "tool": "WebSearch" o "WebFetch", "url": "indirizzo completo https://…", "retrievedAt": "data e ora di lettura"}. Solo pagine che hai davvero visto.',
+    'Se hai cercato o letto pagine web, "sources" ha una voce per ogni pagina usata: {"label": "a cosa è servita", "tool": "WebSearch" o "WebFetch", "url": "indirizzo completo https://…", "retrievedAt": "AAAA-MM-GGThh:mm"}. Solo pagine che hai davvero visto.',
     ...deliveryExampleLines(task, attempt),
   ].join('\n');
 }

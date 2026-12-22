@@ -17,6 +17,7 @@ import {
   missingSourcesIssue,
   SOURCES_LIMITS,
   type Source,
+  sourceUrl,
   urlsInText,
   type WebPage,
 } from './web-research.ts';
@@ -335,55 +336,91 @@ function normalizeSelfAssessment(raw: Record<string, unknown>, opts: ParseHqOutp
     );
 }
 
+/**
+ * Una fonte nella forma del contratto, o null se non dice niente. Restituisce lo stesso oggetto se era già in ordine
+ * (una consegna buona non si riscrive).
+ */
+function normalizeSource(given: unknown): unknown {
+  if (typeof given === 'number' || typeof given === 'string') {
+    const t = String(given).trim();
+    if (t === '') return null;
+    return {
+      label: clipText(t, SOURCES_LIMITS.label),
+      tool: null,
+      url: urlsInText(t)[0] ?? null,
+      retrievedAt: null,
+    };
+  }
+  if (!isRecord(given)) return null;
+  const s = { ...given };
+  let changed = false;
+  const set = (key: string, value: unknown) => {
+    if (s[key] === value) return;
+    s[key] = value;
+    changed = true;
+  };
+  // indirizzo scritto con un altro nome o dentro l'etichetta: senza, Zod lo perderebbe in silenzio
+  if (missing(s.url)) {
+    const url =
+      pick(s, ['link', 'href', 'uri', 'indirizzo']) ??
+      (typeof s.label === 'string' ? urlsInText(s.label)[0] : undefined);
+    if (url) set('url', url);
+    else if (s.url !== undefined && typeof s.url !== 'string') set('url', null);
+  }
+  if (typeof s.url === 'string' && s.url.length > SOURCES_LIMITS.url) {
+    const short = sourceUrl(s.url);
+    set('url', short && short.length <= SOURCES_LIMITS.url ? short : null);
+  }
+  if (typeof s.label === 'number') set('label', String(s.label));
+  if (missing(s.label)) {
+    const l = pick(s, [
+      'title',
+      'titolo',
+      'nome',
+      'name',
+      'descrizione',
+      'description',
+      'fonte',
+      'source',
+      'url',
+    ]);
+    if (!l) return null;
+    set('label', l);
+  }
+  set('label', clipText(s.label as string, SOURCES_LIMITS.label));
+  if (Array.isArray(s.tool)) set('tool', s.tool.filter((x) => typeof x === 'string').join(', ') || null);
+  if (typeof s.tool === 'string') set('tool', clipText(s.tool, 200));
+  else if (s.tool !== undefined) set('tool', null);
+  if (typeof s.retrievedAt === 'string') {
+    // oltre i 40 caratteri di solito è una data con un commento accanto: resta la data
+    if (s.retrievedAt.length > 40)
+      set('retrievedAt', ISO_DATE.exec(s.retrievedAt)?.[0] ?? clipText(s.retrievedAt, 40));
+  } else if (s.retrievedAt !== undefined) set('retrievedAt', null);
+  return changed ? s : given;
+}
+
+const ISO_DATE = /\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:?\d{2})?)?/;
+
 /** Le forme univoche dei campi accessori (fonti, avvisi, memoria, lezioni, domande, alert) → forma del contratto. */
 function normalizeAccessories(raw: Record<string, unknown>, notes: string[]) {
   const counts = new Map<string, number>();
   const hit = (k: string) => counts.set(k, (counts.get(k) ?? 0) + 1);
 
-  if (Array.isArray(raw.sources))
-    raw.sources = raw.sources.slice(0, SOURCES_LIMITS.total).map((s) => {
-      if (typeof s === 'string' && s.trim() !== '') {
-        hit('sources');
-        const t = s.trim();
-        return {
-          label: clipText(t, 300),
-          tool: null,
-          url: urlsInText(t)[0] ?? null,
-          retrievedAt: null,
-        };
-      }
-      if (!isRecord(s)) return s;
-      let changed = false;
-      // indirizzo scritto con un altro nome o dentro l'etichetta: senza, Zod lo perderebbe in silenzio
-      if (missing(s.url)) {
-        const url =
-          pick(s, ['link', 'href', 'uri', 'indirizzo']) ??
-          (typeof s.label === 'string' ? urlsInText(s.label)[0] : undefined);
-        if (url) {
-          s.url = url;
-          changed = true;
-        }
-      }
-      if (missing(s.label)) {
-        const l = pick(s, [
-          'title',
-          'titolo',
-          'nome',
-          'name',
-          'descrizione',
-          'description',
-          'fonte',
-          'source',
-          'url',
-        ]);
-        if (l) {
-          s.label = clipText(l, 300);
-          changed = true;
-        }
-      }
-      if (changed) hit('sources');
-      return s;
-    });
+  if (raw.sources !== undefined) {
+    // le fonti non fanno mai rifare una consegna: ciò che non entra nel contratto si sistema o si scarta
+    let list = raw.sources;
+    if (!Array.isArray(list)) {
+      list = typeof list === 'string' || isRecord(list) ? [list] : [];
+      hit('sources');
+    }
+    raw.sources = (list as unknown[])
+      .flatMap((s) => {
+        const source = normalizeSource(s);
+        if (source !== s) hit('sources');
+        return source ? [source] : [];
+      })
+      .slice(0, SOURCES_LIMITS.total);
+  }
 
   if (Array.isArray(raw.warnings))
     raw.warnings = raw.warnings.map((w) => {

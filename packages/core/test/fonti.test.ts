@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import { newParseState, parseStreamLine } from '../src/executor/stream-json.ts';
 import {
   buildDeliveryProtocol,
   buildSourcesPrompt,
   checkAgentOutput,
+  citesResearch,
   cleanSourceText,
   completeSources,
   draftSheetMarkdown,
@@ -53,12 +55,79 @@ describe('pulizia degli indirizzi', () => {
     expect(publicUrl(`https://sito.example/${'a'.repeat(2100)}`)).toBeNull();
   });
 
+  it('segreti e dati personali con altri nomi, nel percorso o dentro un altro indirizzo', () => {
+    const jwt = `eyJ${'x'.repeat(20)}`;
+    const q = (p: string) => publicUrl(`https://sito.example/a?id=3&${p}`);
+    for (const p of [
+      'accessToken=t',
+      'idToken=t',
+      'csrftoken=t',
+      'api-key=k',
+      'x-api-key=k',
+      'AWSAccessKeyId=k',
+      'Key-Pair-Id=k',
+      'private_key=k',
+      'clientSecret=s',
+      'PHPSESSID=s',
+      'jwt=j',
+      'otp=1',
+      'nonce=n',
+      'auth_code=c',
+      'user[email]=a',
+      'telefono=1',
+      'phone_number=1',
+      'cognome=Rossi',
+      'codice_fiscale=x',
+      'username=mario',
+      '_hsenc=x',
+      'mkt_tok=x',
+      'srsltid=x',
+      'gbraid=x',
+      'next=https%3A%2F%2Faltro.example%2F%3Ftoken%3Dabc',
+      `x=${jwt}`,
+      jwt,
+      'mario%40rossi.example',
+    ])
+      expect(q(p)?.replace(/=$/, ''), p).toBe('https://sito.example/a?id=3');
+    // somigliano a quelli privati ma non lo sono: senza, l'indirizzo aprirebbe un'altra pagina
+    for (const p of ['keyword=palestra', 'country_code=IT', 'author=x', 'sidebar=1', 'gl=it', 'state=CA'])
+      expect(q(p), p).toBe(`https://sito.example/a?id=3&${p}`);
+
+    expect(publicUrl(`https://sito.example/reset/${jwt}/fine?x=1`)).toBe('https://sito.example/reset/');
+    expect(publicUrl('https://sito.example/disiscrivi/mario%40rossi.example')).toBe(
+      'https://sito.example/disiscrivi/',
+    );
+    expect(publicUrl('https://sito.example/p;jsessionid=ABC?x=1')).toBe('https://sito.example/p?x=1');
+    // profili, versioni, coordinate e nomi di luoghi non sono email né segreti
+    for (const url of [
+      'https://social.example/@palestra.demo',
+      'https://cdn.example/react@18.2.0/umd',
+      'https://mappe.example/maps/@41.9,12.5,17z',
+      'https://viaggi.example/eyjafjallajokull-in-inverno',
+    ])
+      expect(publicUrl(url)).toBe(url);
+  });
+
+  it('un testo enorme o strano non blocca il computer', () => {
+    const start = Date.now();
+    urlsInText(`https://a.example/${')'.repeat(200_000)}`);
+    cleanSourceText('https://a.example/x?'.repeat(20_000));
+    publicUrl(`https://a.example/?${'a_'.repeat(100_000)}=1`);
+    expect(Date.now() - start).toBeLessThan(2000);
+  });
+
   it('indirizzi dentro un testo e confronto tra pagine', () => {
     expect(urlsInText('Vedi (https://it.wiki.example/Roma_(città)). Poi https://b.example/x, fine')).toEqual([
       'https://it.wiki.example/Roma_(citt%C3%A0)',
       'https://b.example/x',
     ]);
     expect(cleanSourceText('Titolo\n  https://a.example/p?token=abc.')).toBe('Titolo https://a.example/p.');
+    // scritto senza «https://», e un link Markdown che ha un indirizzo anche come testo
+    expect(cleanSourceText('Listino: www.a.example/p?token=abc')).toBe('Listino: https://www.a.example/p');
+    expect(urlsInText('[https://a.example](https://a.example/x)')).toEqual([
+      'https://a.example',
+      'https://a.example/x',
+    ]);
     expect(urlKey('http://www.a.example/p/')).toBe(urlKey('https://a.example/p'));
   });
 });
@@ -83,6 +152,67 @@ describe('registro delle pagine viste', () => {
     ]);
     expect(web.opened().map((p) => p.url)).toEqual(['https://a.example/1', 'https://panel.example/stats']);
     expect(web.result({ toolUseId: 'mai-visto', content: '' }, false, AT)).toBeNull();
+  });
+
+  it('una pagina che non si è aperta non è una pagina letta, anche se lo strumento non dà errore', () => {
+    // le due risposte vere di WebFetch, arrivate come riuscite
+    const notRead = [
+      'REDIRECT DETECTED: The URL redirects to a location that was not fetched automatically.',
+      'The server returned HTTP 404 Not Found.\n\nThe response body was not retrieved.',
+      'The server returned HTTP 403 Forbidden.\n\nThe response body was not retrieved.',
+    ];
+    for (const content of notRead) {
+      const web = new WebResearchLog();
+      web.use({ id: 'x', name: 'WebFetch', input: { url: 'https://a.example/1' } });
+      expect(web.result({ toolUseId: 'x', content }, false, AT)).toEqual({
+        pages: [],
+        failed: ['https://a.example/1'],
+      });
+      expect(web.all()).toEqual([]);
+    }
+    // una pagina letta che parla di un 404 resta letta
+    const web = log([
+      {
+        name: 'WebFetch',
+        input: { url: 'https://a.example/1' },
+        content:
+          '[WebFetch note: this answer is from https://a.example/1]\n\nThe server returned HTTP 404: guida.',
+      },
+    ]);
+    expect(web.opened()).toHaveLength(1);
+  });
+
+  it('i link di una ricerca si leggono anche con i caratteri protetti del JSON', () => {
+    const content = 'Links: [{"title":"A \\"B\\"","url":"https:\\/\\/a.example\\/p?x=1\\u0026y=2"}]';
+    expect(log([{ name: 'WebSearch', content }]).research()[0]?.url).toBe('https://a.example/p?x=1&y=2');
+  });
+
+  it('una pagina aperta ha sempre un indirizzo da citare, anche se è troppo lungo', () => {
+    const long = `https://a.example/pagina?q=${'è'.repeat(1500)}`;
+    expect(log([{ name: 'WebFetch', input: { url: long } }]).opened()[0]?.url).toBe(
+      'https://a.example/pagina',
+    );
+  });
+
+  it('le pagine del sottoagente web-fetch si vedono: i suoi eventi arrivano nello stesso stream', () => {
+    const state = newParseState();
+    const line = (type: string, block: object) =>
+      JSON.stringify({ type, parent_tool_use_id: 'agente1', message: { model: 'm', content: [block] } });
+    const web = new WebResearchLog();
+    for (const l of [
+      line('assistant', {
+        type: 'tool_use',
+        id: 'f1',
+        name: 'WebFetch',
+        input: { url: 'https://a.example/1', prompt: 'prezzi' },
+      }),
+      line('user', { type: 'tool_result', tool_use_id: 'f1', content: 'Testo della pagina' }),
+    ])
+      for (const ev of parseStreamLine(l, state)) {
+        if (ev.type === 'tool_use') web.use(ev);
+        if (ev.type === 'tool_result') web.result(ev, ev.isError, AT);
+      }
+    expect(web.opened().map((p) => p.url)).toEqual(['https://a.example/1']);
   });
 
   it('al massimo 20 link per ricerca', () => {
@@ -113,6 +243,37 @@ describe('completamento in codice', () => {
         retrievedAt: AT.toISOString(),
       },
     ]);
+  });
+
+  it('di una pagina vista valgono lo strumento e l’ora veri, non quelli scritti dall’agente', () => {
+    const web = log([
+      { name: 'WebSearch', content: links('https://a.example/uno') },
+      { name: 'mcp__hq-browser__browser_navigate', input: { url: 'https://panel.example/stats' } },
+    ]);
+    const said = { label: 'x', tool: 'WebFetch', retrievedAt: '2026-12-15T10:02:00+01:00' };
+    const r = completeSources([{ ...said, url: 'https://a.example/uno' }], web);
+    expect(r.sources[0]).toMatchObject({ tool: 'WebSearch', retrievedAt: AT.toISOString() });
+    // il browser ha un nome che si può leggere
+    expect(r.sources[1]).toMatchObject({ url: 'https://panel.example/stats', tool: 'browser' });
+    // una fonte che la run non ha visto resta com'è
+    const other = { ...said, url: 'https://altro.example/x' };
+    expect(completeSources([other], web).sources[0]).toEqual(other);
+  });
+
+  it('un indirizzo scritto senza «https://» vale come gli altri: pulito e riconosciuto', () => {
+    const web = log([{ name: 'WebFetch', input: { url: 'https://www.a.example/uno' } }]);
+    for (const url of ['a.example/uno?token=x', 'www.a.example/uno', 'a.example/uno/']) {
+      expect(citesResearch([{ url }], web.research()), url).toBe(true);
+      const r = completeSources([src('Listino', url)], web);
+      expect(r.added, url).toBe(0);
+      expect(r.sources[0]?.url, url).toMatch(/^https:\/\/(www\.)?a\.example\/uno\/?$/);
+    }
+    // ciò che non è un indirizzo web resta com'è; con credenziali o email no
+    const keep = (url: string) => completeSources([src('x', url)], new WebResearchLog()).sources[0]?.url;
+    for (const url of ['listino.pdf', '06_Report/analisi.md', 'rev_demo_101', 'C:/materiali/foto.jpg'])
+      expect(keep(url)).toBe(url);
+    for (const url of ['mailto:mario@rossi.example', 'ftp://utente:finta@a.example/x', 'https://'])
+      expect(keep(url)).toBeNull();
   });
 
   it('solo ricerche e nessuna citazione: i primi 3 risultati, detti per quello che sono', () => {
@@ -244,6 +405,55 @@ describe('controllo della consegna', () => {
     expect(parsed.output.sources[6]?.label).toBe('https://g.example');
   });
 
+  it('fonti scritte male: si sistemano o si scartano, la consegna non si rifà mai per questo', () => {
+    const delivery = (sources: unknown) =>
+      parseHqOutput(
+        `\`\`\`json hq-output\n${JSON.stringify({
+          schema: 'hq-output/1',
+          agent: 'xx',
+          automationId: null,
+          status: 'ok',
+          summary: 's',
+          sources,
+        })}\n\`\`\``,
+      );
+    const read = (sources: unknown) => {
+      const r = delivery(sources);
+      if (!('output' in r)) throw new Error(`${JSON.stringify(sources)?.slice(0, 80)}: ${r.issues.join()}`);
+      return r.output.sources;
+    };
+    const url = 'https://a.example/uno';
+    const long = read([
+      {
+        label: 'a'.repeat(400),
+        tool: 'b'.repeat(300),
+        url: `${url}?q=${'c'.repeat(2100)}`,
+        retrievedAt: '2026-12-22T10:05:00+01:00 (ora di Roma, dichiarata nel contesto della run)',
+      },
+    ])[0];
+    expect(long?.label).toHaveLength(300);
+    expect(long?.tool).toHaveLength(200);
+    expect(long).toMatchObject({ url, retrievedAt: '2026-12-22T10:05:00+01:00' });
+    expect(
+      read([{ label: 'x', retrievedAt: 'martedì mattina, dopo la riunione con il team marketing' }])[0]
+        ?.retrievedAt,
+    ).toHaveLength(40);
+    expect(read([{ label: 3, tool: ['WebSearch', 'WebFetch'], url: { a: 1 }, retrievedAt: 5 }])).toEqual([
+      { label: '3', tool: 'WebSearch, WebFetch', url: null, retrievedAt: null },
+    ]);
+    expect(read([null, 7, true, [], {}, { label: ' ' }, '  ', { label: 'buona' }])).toEqual([
+      src('7'),
+      src('buona'),
+    ]);
+    expect(read(null)).toEqual([]);
+    expect(read('Listino')).toEqual([src('Listino')]);
+    expect(read({ label: 'Listino', link: url })).toEqual([src('Listino', url)]);
+    expect(read(12)).toEqual([]);
+    // una consegna già in ordine non si riscrive
+    const ok = delivery([src('Listino', url)]);
+    expect(ok).not.toHaveProperty('text');
+  });
+
   it('il protocollo di consegna chiede le pagine usate, non nelle esecuzioni', () => {
     const task = { actions: [], rubric: [], agentSlug: 'x', automationId: null, level: 'read' as const };
     expect(buildDeliveryProtocol(task as never)).toContain('Se hai cercato o letto pagine web');
@@ -278,6 +488,43 @@ describe('ciclo di qualità', () => {
     expect(r).toMatchObject({ passed: true, text: 'con fonti' });
     expect(r.attempts).toHaveLength(1);
     expect(asked).toHaveLength(2);
+  });
+});
+
+describe('le fonti non bocciano mai un tentativo', () => {
+  const missing = missingSourcesIssue([{ url: 'https://a.example' }]);
+  const cycle = (over: object) =>
+    runQualityCycle({
+      rubric: [],
+      minScore: 4.5,
+      maxAttempts: 1,
+      models: { draft: 'sonnet', critique: null, escalation: 'opus', light: 'haiku' } as never,
+      draft: async () => 'consegna',
+      critique: async () => '',
+      ...over,
+    } as never);
+
+  it('nemmeno se nessuno le chiede o la risposta non serve', async () => {
+    const inspect = () => ({ issues: [missing], repairable: true });
+    expect((await cycle({ inspect })).passed).toBe(true);
+    expect((await cycle({ inspect, repairFormat: async () => 'ancora senza' })).passed).toBe(true);
+    // un problema vero accanto alle fonti resta un problema, e solo quello
+    const both = await cycle({
+      inspect: () => ({ issues: [missing, 'manca il payload'], repairable: false }),
+    });
+    expect(both.passed).toBe(false);
+    expect(both.attempts[0]?.issues).toEqual(['manca il payload']);
+  });
+
+  it('una riparazione del formato riuscita risulta riuscita anche se mancano le fonti', async () => {
+    const r = await cycle({
+      inspect: (t: string) => ({
+        issues: t === 'consegna' ? ['manca il blocco ```json hq-output'] : t === 'riparata' ? [missing] : [],
+        repairable: true,
+      }),
+      repairFormat: async (i: { previous: string }) => (i.previous === 'consegna' ? 'riparata' : 'completa'),
+    });
+    expect(r.attempts[0]?.formatRepair).toMatchObject({ fixed: true });
   });
 });
 
