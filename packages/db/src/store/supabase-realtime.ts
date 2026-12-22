@@ -28,6 +28,9 @@ const EVENT_NAME = 'hq-event';
 export const RUN_LIVE_EVENT = 'hq-run-live';
 /** Sotto il limite di 256 KB di un broadcast, con margine per la busta. */
 const LIVE_MAX_BYTES = 200_000;
+/** Un canale chiuso dal server si riapre dopo un secondo, poi sempre più di rado. */
+const REOPEN_MS = 1_000;
+const REOPEN_MAX_MS = 60_000;
 
 /** Se il messaggio pesa troppo, si accorcia l'anteprima del file (mai si perde il resto). */
 function fitLive(live: RunLive): RunLive {
@@ -59,7 +62,26 @@ export function createSupabaseRealtimeBridge(
 ): RealtimeBridge & RunLivePublisher {
   let channel: RealtimeChannelLike | null = null;
   let subscribed: Promise<void> = Promise.resolve();
+  let wait = 0;
+  let joinedAt = 0;
+  let reopen: ReturnType<typeof setTimeout> | null = null;
   const handlers = new Set<(event: HqEvent) => void | Promise<void>>();
+
+  /**
+   * Le cadute di rete le ripara supabase-js; un canale chiuso dal server (token scaduto mentre il computer dormiva,
+   * troppi messaggi) invece non rientra più, e il computer resterebbe sordo fino al riavvio.
+   */
+  const closedByServer = () => {
+    channel = null;
+    if (joinedAt && Date.now() - joinedAt > REOPEN_MAX_MS) wait = 0;
+    wait = Math.min(Math.max(REOPEN_MS, wait * 2), REOPEN_MAX_MS);
+    if (reopen) clearTimeout(reopen);
+    reopen = setTimeout(() => {
+      reopen = null;
+      if (handlers.size > 0) void ensure();
+    }, wait);
+    reopen.unref?.();
+  };
 
   const ensure = (): RealtimeChannelLike => {
     if (channel) return channel;
@@ -76,7 +98,12 @@ export function createSupabaseRealtimeBridge(
       .then(() => client.realtime?.setAuth())
       .catch((e: unknown) => options.onStatus?.('AUTH_ERROR', e as Error))
       .then(() => {
-        c.subscribe((status, error) => options.onStatus?.(status, error));
+        c.subscribe((status, error) => {
+          options.onStatus?.(status, error);
+          if (channel !== c) return;
+          if (status === 'SUBSCRIBED') joinedAt = Date.now();
+          else if (status === 'CLOSED') closedByServer();
+        });
       });
     return c;
   };
@@ -99,10 +126,13 @@ export function createSupabaseRealtimeBridge(
       void ensure();
       return () => {
         handlers.delete(handler);
-        if (handlers.size === 0 && channel) {
-          void client.removeChannel(channel);
-          channel = null;
-        }
+        if (handlers.size > 0) return;
+        if (reopen) clearTimeout(reopen);
+        reopen = null;
+        // prima si dimentica il canale, poi si chiude: la nostra chiusura non deve sembrare quella del server
+        const c = channel;
+        channel = null;
+        if (c) void client.removeChannel(c);
       };
     },
   };

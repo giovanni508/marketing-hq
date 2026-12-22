@@ -1,5 +1,5 @@
 import { type HqEvent, makeEvent } from '@hq/core';
-import { describe, expect, expectTypeOf, it } from 'vitest';
+import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 import {
   assertNotServiceRoleKey,
   createSupabaseClient,
@@ -528,6 +528,64 @@ describe('ponte Realtime', () => {
       const cut = (m.sent.at(-1) as { payload: typeof live }).payload.artifact.content;
       expect(cut.length).toBeLessThan(content.length);
       expect(/\p{Surrogate}/u.test(cut), `spostato di ${shift}`).toBe(false);
+    }
+  });
+
+  it('se è il server a chiudere il canale il computer rientra da solo; se lo chiudiamo noi, no', async () => {
+    vi.useFakeTimers();
+    try {
+      const open: Array<{ status: (s: string) => void; deliver: (p: unknown) => void; sent: unknown[] }> = [];
+      const client = {
+        channel: () => {
+          let deliver: (p: unknown) => void = () => {};
+          const sent: unknown[] = [];
+          const ch: RealtimeChannelLike = {
+            on(_t, _f, cb) {
+              deliver = (payload) => cb({ payload });
+              return ch;
+            },
+            subscribe(cb) {
+              open.push({ status: (s) => cb?.(s), deliver: (p) => deliver(p), sent });
+              cb?.('SUBSCRIBED');
+              return ch;
+            },
+            send: async (m) => void sent.push(m),
+          };
+          return ch;
+        },
+        // come il client vero: la chiusura chiesta da noi si annuncia subito, con lo stesso stato
+        removeChannel: () => void open.at(-1)?.status('CLOSED'),
+      };
+      const bridge = createSupabaseRealtimeBridge(client, WS);
+      const got: HqEvent[] = [];
+      const off = bridge.onReceive((e) => void got.push(e));
+      await vi.advanceTimersByTimeAsync(10);
+      expect(open).toHaveLength(1);
+      // una caduta di rete la ripara supabase-js: qui non si apre niente
+      open[0]?.status('CHANNEL_ERROR');
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(open).toHaveLength(1);
+      open[0]?.status('CLOSED');
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(open).toHaveLength(2);
+      const e = makeEvent('client.created', WS, { type: 'system' }, { clientId: CLIENT, name: 'X' });
+      open[1]?.deliver(e);
+      await bridge.send(e);
+      expect(got.map((x) => x.id)).toEqual([e.id]);
+      expect(open[1]?.sent).toHaveLength(1);
+      expect(open[0]?.sent).toHaveLength(0);
+      // chiuso di continuo: si riprova sempre più di rado
+      for (let i = 0; i < 300; i++) {
+        open.at(-1)?.status('CLOSED');
+        await vi.advanceTimersByTimeAsync(1_000);
+      }
+      expect(open.length).toBeLessThan(15);
+      const before = open.length;
+      off();
+      await vi.advanceTimersByTimeAsync(300_000);
+      expect(open).toHaveLength(before);
+    } finally {
+      vi.useRealTimers();
     }
   });
 
