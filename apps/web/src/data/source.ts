@@ -43,6 +43,7 @@ import type {
   DictationPoll,
   DictationStart,
   DraftDecision,
+  DraftFileView,
   DraftView,
   Id,
   ImportUploadFile,
@@ -224,6 +225,8 @@ export interface DataSource {
   decideDraft(workspaceId: Id, draftId: Id, decision: DraftDecision): Promise<DraftView>;
   /** Il piano di Zeno partito da questa bozza (null se non è mai partito). */
   getPlanRun(workspaceId: Id, draftId: Id): Promise<PlanRunView | null>;
+  /** File di testo della bozza, in ordine (vuoto per le bozze senza file o più vecchie dell'Officina). */
+  getDraftFiles(workspaceId: Id, draftId: Id): Promise<DraftFileView[]>;
   /**
    * Fa partire il piano approvato (di norma parte da solo all'approvazione: serve se allora non è partito). I passi vanno
    * da soli, uno dopo l'altro; le bozze dei passi tornano in Approvazioni.

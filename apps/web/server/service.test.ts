@@ -102,6 +102,38 @@ describe('BackendDataSource (livello server, modalità simulata)', () => {
     await rt.root.runs.update(run.id, { status: 'cancelled' });
   });
 
+  it('getDraftFiles: i file della bozza per chi è membro, mai per chi non lo è', async () => {
+    const draft = await rt.root.drafts.create({
+      workspaceId: WS,
+      runId: null,
+      clientId: PILOT_CLIENT_ID,
+      agentSlug: 'clark-kent',
+      actionId: 'rispondi-recensione',
+      level: 'draft',
+      isPublication: false,
+      title: 'Con anteprima',
+      rationale: '',
+      estimatedImpact: null,
+      estimatedCostEur: null,
+      payload: {},
+      originalPayload: null,
+      diff: null,
+      status: 'pending',
+      decisionReason: null,
+      createdBy: null,
+      executedAt: null,
+      executionResult: null,
+      driveLinks: [],
+      lockedBy: null,
+      lockedUntil: null,
+    });
+    const file = { name: 'a.html', mime: 'text/html' as const, content: '<p>ciao</p>', position: 0 };
+    await rt.root.draftFiles?.add(WS, draft.id, [file]);
+    expect(await call(viewer, 'getDraftFiles', WS, draft.id)).toEqual([file]);
+    await rejects(call(new BackendService(rt, null), 'getDraftFiles', WS, draft.id));
+    await rt.root.db.pg.query('delete from public.drafts where id = $1', [draft.id]);
+  });
+
   it('RPC: solo metodi in lista bianca, argomenti validati con Zod, nessun ripiego sul ruolo service', async () => {
     // metodi interni, del prototipo o dello store: mai raggiungibili per nome
     for (const m of [

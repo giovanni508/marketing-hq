@@ -8,6 +8,8 @@ import type {
   CollaborationRepository,
   CostRepository,
   DeviceInventoryRepository,
+  DraftFileMime,
+  DraftFileRepository,
   DraftRepository,
   DriveClientRepository,
   DriveClientStatus,
@@ -1420,8 +1422,33 @@ function inventory(g: Gateway): DeviceInventoryRepository {
   };
 }
 
+function draftFiles(g: Gateway): DraftFileRepository {
+  return {
+    async add(workspaceId, draftId, files) {
+      if (files.length === 0) return;
+      await g.insert(
+        'draft_files',
+        files.map((x) => ({ workspace_id: workspaceId, draft_id: draftId, ...x })),
+      );
+    },
+    async list(workspaceId, draftId) {
+      const rows = await g.select('draft_files', {
+        where: [f.eq('workspace_id', workspaceId), f.eq('draft_id', draftId)],
+        order: [{ column: 'position' }],
+      });
+      return rows.map((r) => ({
+        name: r.name as string,
+        mime: r.mime as DraftFileMime,
+        content: r.content as string,
+        position: Number(r.position),
+      }));
+    },
+  };
+}
+
 export function createStore(g: Gateway): HqStore {
   return {
+    draftFiles: draftFiles(g),
     workspaces: workspaces(g),
     clients: clients(g),
     runs: runs(g),

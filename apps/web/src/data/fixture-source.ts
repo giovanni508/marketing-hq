@@ -144,6 +144,7 @@ import {
   type DictationPoll,
   type DictationStart,
   type DraftDecision,
+  type DraftFileView,
   type DraftView,
   type Id,
   type ImportUploadFile,
@@ -1444,6 +1445,10 @@ export class FixtureDataSource implements DataSource {
       step.state = run.status === 'awaiting_approval' ? 'awaiting_approval' : 'done';
       this.advancePlan(ws, plan);
     }
+  }
+
+  async getDraftFiles(_wsId: Id, _draftId: Id): Promise<DraftFileView[]> {
+    return [];
   }
 
   async getPlanRun(wsId: Id, draftId: Id): Promise<PlanRunView | null> {

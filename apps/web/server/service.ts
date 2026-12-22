@@ -87,6 +87,7 @@ import type {
   ConnectionsMatrix,
   CreateClientResult,
   DeleteDraftsResult,
+  DraftFileView,
   NewClientForm,
   RefreshConnectorsResult,
   RemoveRunsResult,
@@ -1657,6 +1658,11 @@ export class BackendService {
     const fresh = await this.plans().get(draftId);
     if (!fresh) throw new DataError('offline', 'Non sono riuscito a leggere il piano appena partito.');
     return this.planView(c, fresh);
+  }
+
+  async getDraftFiles(ws: Id, draftId: Id): Promise<DraftFileView[]> {
+    await this.ctx(ws);
+    return (await this.store.draftFiles?.list(ws, draftId)) ?? [];
   }
 
   async getPlanRun(ws: Id, draftId: Id): Promise<PlanRunView | null> {

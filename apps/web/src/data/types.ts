@@ -289,6 +289,17 @@ export interface DraftView {
   } | null;
 }
 
+/**
+ * File di testo di una bozza, per l'anteprima prima di approvare (decisione 505). `content` è testo scritto
+ * dall'agente: un `text/html` si mostra solo in un iframe isolato (`sandbox` senza script né stessa origine).
+ */
+export interface DraftFileView {
+  name: string;
+  mime: 'text/html' | 'text/markdown' | 'text/plain' | 'text/csv' | 'application/json';
+  content: string;
+  position: number;
+}
+
 /** Stato di un passo del piano di Zeno in sequenza (decisione 465). */
 export type PlanStepState =
   'waiting' | 'queued' | 'running' | 'done' | 'awaiting_approval' | 'skipped' | 'failed' | 'stopped';

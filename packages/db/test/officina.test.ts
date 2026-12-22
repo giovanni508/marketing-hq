@@ -9,7 +9,7 @@ import {
 } from '@hq/core';
 import { driveOutputWriter } from '@hq/drive';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { CLIENT, createWorld, DEVICE, U, type World, WS } from './world.ts';
+import { CLIENT, createWorld, DEVICE, errorOf, U, type World, WS } from './world.ts';
 
 let w: World;
 beforeAll(async () => {
@@ -183,5 +183,114 @@ describe('Officina: dal vivo e rifiuti', () => {
     );
     expect(executor.calls).toHaveLength(1);
     expect(result.run.modelUsage.length).toBeGreaterThan(0);
+  });
+});
+
+describe('Officina: file delle bozze (draft_files)', () => {
+  const file = (title: string, format: 'md' | 'html', content: string) => ({
+    folder: '06_Report',
+    title,
+    format,
+    content,
+  });
+  const withFiles = (files: ReturnType<typeof file>[]) =>
+    delivery({
+      drafts: [
+        {
+          actionId: 'rispondi-recensione',
+          level: 'action',
+          isPublication: true,
+          title: 'Con file',
+          payload: { reviewId: 'r', testo: 't' },
+          files,
+        },
+      ],
+    });
+  const admin = <T>(q: string, p: unknown[] = []) => w.root.db.pg.query(q, p).then((r) => r.rows as T[]);
+  const asUser = (uid: string, q: string, p: unknown[] = []) =>
+    w.root.db.asUser(uid, (tx) => tx.query(q, p)).then((r) => r.rows);
+  /** Messaggio d'errore dell'inserimento ('' se riesce). */
+  const insert = (uid: string, draftId: string, position = 9) =>
+    asUser(
+      uid,
+      `insert into public.draft_files (workspace_id, draft_id, name, mime, content, position)
+       values ($1, $2, 'x.txt', 'text/plain', 'x', $3)`,
+      [WS, draftId, position],
+    ).then(
+      () => '',
+      (e: Error) => e.message,
+    );
+
+  let draftId = '';
+  let runId = '';
+
+  it('il Runner salva i file di testo alla creazione della bozza; con il nome e il tipo giusti', async () => {
+    const text = withFiles([
+      file('landing', 'html', '<h1>Dieci sedute</h1>'),
+      file('note.md', 'md', 'due righe'),
+    ]);
+    const result = await launch(makeRunner(new FakeExecutor({ responder: responder(text) })));
+    expect([result.outcome, result.run.error]).toEqual(['delivered', null]);
+    draftId = result.draft!.id;
+    runId = result.run.id;
+    expect(await w.viewer.draftFiles!.list(WS, draftId)).toEqual([
+      { name: 'landing.html', mime: 'text/html', content: '<h1>Dieci sedute</h1>', position: 0 },
+      { name: 'note.md', mime: 'text/markdown', content: 'due righe', position: 1 },
+    ]);
+  });
+
+  it('un deposito rotto non fa fallire la consegna', async () => {
+    const store = Object.create(w.operatore, {
+      draftFiles: {
+        value: {
+          add: () => Promise.reject(new Error('tabella assente')),
+          list: async () => [],
+        },
+      },
+    });
+    const result = await launch(makeRunner(new FakeExecutor({ responder: responder() }), { store }));
+    expect(result.outcome).toBe('delivered');
+    expect((await eventsOf(result.run.id)).map((e) => e.message)).toContain(
+      'Anteprima dei file non salvata in HQ: tabella assente',
+    );
+  });
+
+  it('RLS: legge chi è membro, scrive solo chi opera sulle proprie run in corso, nessuno modifica', async () => {
+    const otherAgency = await w.viewer.draftFiles!.list('00000000-0000-4000-8000-000000000001', draftId);
+    expect(otherAgency).toEqual([]);
+    // run finita: nemmeno chi l'ha lanciata aggiunge più nulla
+    expect(await insert(U.operatore, draftId)).toContain('row-level security');
+    await admin(`update public.runs set status = 'running' where id = $1`, [runId]);
+    expect(await insert(U.ospite, draftId)).toContain('row-level security');
+    expect(await insert(U.giovanni, draftId)).toContain('row-level security');
+    expect(await insert(U.operatore, draftId)).toBe('');
+    // bozza già decisa: niente file aggiunti dopo
+    await admin(`update public.drafts set status = 'approved' where id = $1`, [draftId]);
+    expect(await insert(U.operatore, draftId, 10)).toContain('row-level security');
+    for (const q of ["update public.draft_files set content = 'y'", 'delete from public.draft_files'])
+      expect(await errorOf(asUser(U.giovanni, q))).toContain('permission denied');
+    // se ne vanno con la bozza
+    await admin('delete from public.drafts where id = $1', [draftId]);
+    expect(await admin('select 1 from public.draft_files where draft_id = $1', [draftId])).toEqual([]);
+  });
+
+  it('un job fermato da un rifiuto non torna in coda; gli altri errori sì', async () => {
+    const make = async (error: string) => {
+      const [job] = await admin<{ id: string }>(
+        `insert into public.job_queue (workspace_id, kind, agent_slug, source, payload, max_attempts, created_by)
+         values ($1, 'agent_run', 'clark-kent', 'manual', '{}'::jsonb, 3, $2) returning id`,
+        [WS, U.operatore],
+      );
+      await admin(`update public.job_queue set status = 'claimed', claimed_by = $2 where id = $1`, [
+        job!.id,
+        DEVICE.operatore,
+      ]);
+      await asUser(U.operatore, `select public.fail_job($1, $2, $3, 0)`, [job!.id, DEVICE.operatore, error]);
+      return (
+        await admin<{ status: string }>('select status from public.job_queue where id = $1', [job!.id])
+      )[0]?.status;
+    };
+    expect(await make(`${CLAUDE_REFUSAL_TEXT} durante la fase «Bozza».`)).toBe('failed');
+    expect(await make('rete assente')).toBe('queued');
   });
 });

@@ -55,6 +55,7 @@ import {
   type DictationPoll,
   type DictationStart,
   type DraftDecision,
+  type DraftFileView,
   type DraftView,
   type Id,
   type ImportUploadFile,
@@ -493,6 +494,9 @@ export class BackendDataSource implements DataSource {
   }
   decideDraft(ws: Id, draftId: Id, decision: DraftDecision): Promise<DraftView> {
     return this.rpc('decideDraft', ws, draftId, decision);
+  }
+  getDraftFiles(ws: Id, draftId: Id): Promise<DraftFileView[]> {
+    return this.rpc('getDraftFiles', ws, draftId);
   }
   getPlanRun(ws: Id, draftId: Id): Promise<PlanRunView | null> {
     return this.rpc('getPlanRun', ws, draftId);

@@ -13,6 +13,7 @@ export class PgliteDataStore implements HqStore {
   declare clients: HqStore['clients'];
   declare runs: HqStore['runs'];
   declare drafts: HqStore['drafts'];
+  declare draftFiles: HqStore['draftFiles'];
   declare jobs: HqStore['jobs'];
   declare memory: HqStore['memory'];
   declare learning: HqStore['learning'];

@@ -174,6 +174,8 @@ const QUIET_WRITES = new Set(['chat.markRead']);
 const REPO_TOPICS: Record<string, Topic[]> = {
   runs: ['runs', 'agents', 'wall'],
   drafts: ['drafts', 'agents', 'wall'],
+  // l'anteprima dei file arriva subito dopo la bozza: l'app la rilegge (decisione 505)
+  draftFiles: ['drafts'],
   jobs: ['runs', 'agents'],
   collaboration: ['activity', 'presence', 'connectors'],
   costs: ['wall'],

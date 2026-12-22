@@ -71,6 +71,7 @@ import {
 } from '../registry/claude-agent-file.ts';
 import type { LoadedAgent } from '../registry/manifests.ts';
 import { assertSocialStage, SocialFlowError, type SocialStage } from '../social/flow.ts';
+import { draftFilesOf } from '../store/draft-files.ts';
 import type { HqStore } from '../store/extensions.ts';
 import { STYLE_GUIDE_TAG } from '../style/limits.ts';
 import { type BrowserRunSupport, browserRuleFor } from './browser-payload.ts';
@@ -1618,6 +1619,26 @@ export class Runner {
     }
   }
 
+  /** Copia in HQ dei file di testo della bozza (decisione 505): un errore non fa fallire la consegna. */
+  private async saveDraftFiles(
+    workspaceId: Id,
+    draftId: Id,
+    files: AgentRunOutput['drafts'][number]['files'],
+    emit: (kind: RunEvent['kind'], message: string, data?: JsonValue | null) => Promise<void>,
+  ): Promise<void> {
+    const repo = this.d.store.draftFiles;
+    if (!repo || files.length === 0) return;
+    const { rows, skipped } = draftFilesOf(files);
+    if (skipped.length > 0)
+      await emit('log', `File troppo grandi per l'anteprima in HQ: ${skipped.join(', ')}.`);
+    if (rows.length === 0) return;
+    try {
+      await repo.add(workspaceId, draftId, rows);
+    } catch (e) {
+      await emit('log', `Anteprima dei file non salvata in HQ: ${clip((e as Error).message, 300)}`);
+    }
+  }
+
   private async startSummary(req: LaunchRequest, agentName: string): Promise<string> {
     if (!req.launchedBy) return `${agentName} è partito in automatico`;
     try {
@@ -1866,6 +1887,7 @@ export class Runner {
         lockedUntil: null,
       });
       drafts.push(draft);
+      await this.saveDraftFiles(req.workspaceId, draft.id, d.files, emit);
       await emit('log', `Bozza creata: «${draft.title}»`, {
         draft: { id: draft.id, title: draft.title, actionId: draft.actionId, level: draft.level },
       });

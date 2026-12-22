@@ -156,6 +156,7 @@ export const RPC_ARGS = {
   decideDraft: z.tuple([Id, Id, DraftDecision]),
   markDraftDone: z.tuple([Id, Id]),
   getPlanRun: z.tuple([Id, Id]),
+  getDraftFiles: z.tuple([Id, Id]),
   startPlan: z.tuple([Id, Id]),
   stopPlan: z.tuple([Id, Id]),
   resumePlan: z.tuple([Id, Id, z.number().int().min(0).max(99)]),

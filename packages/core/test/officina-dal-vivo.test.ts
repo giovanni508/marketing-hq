@@ -6,6 +6,7 @@ import {
   CLAUDE_REFUSAL_TEXT,
   type ClaudeLiveSignal,
   type ClaudeRunRequest,
+  draftFilesOf,
   LiveFeed,
   newParseState,
   parsePartialJson,
@@ -246,5 +247,21 @@ describe('avanzamento vero', () => {
     expect(
       runStationStatus([...review, { kind: 'score', message: 'x', data: { passed: true } }]).progress,
     ).toBe(0.9);
+  });
+});
+
+describe('file delle bozze', () => {
+  it('solo testo entro 200.000 caratteri, posizioni senza buchi', () => {
+    const r = draftFilesOf([
+      { title: 'enorme', format: 'md', content: 'x'.repeat(200_001) },
+      { title: 'foto', format: 'png', content: 'x' },
+      { title: 'al limite', format: 'json', content: '💪'.repeat(200_000) },
+      { title: 'note.csv', format: 'csv', content: 'a,b' },
+    ]);
+    expect(r.skipped).toEqual(['enorme.md', 'foto.png']);
+    expect(r.rows.map((x) => [x.name, x.mime, x.position])).toEqual([
+      ['al limite.json', 'application/json', 0],
+      ['note.csv', 'text/csv', 1],
+    ]);
   });
 });
