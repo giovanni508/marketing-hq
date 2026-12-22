@@ -160,7 +160,8 @@ describe('Officina: cosa resta degli strumenti negli eventi, che leggono anche i
         req.meta.phase === 'critique'
           ? { text: VERDICT }
           : {
-              text: delivery(),
+              // la pagina aperta è citata: la consegna passa al primo giro (decisione 490)
+              text: delivery({ sources: [{ label: 'Sito', url: 'https://sito.example/a' }] }),
               events: [
                 ...call('t1', 'Read', { file_path: 'C:\\Users\\segreto\\nota.md' }, 'segreto nel file'),
                 ...call(
@@ -201,8 +202,8 @@ describe('Officina: cosa resta degli strumenti negli eventi, che leggono anche i
     ]);
     expect(tools.filter((e) => e.kind === 'tool_result').map((e) => [e.message, e.data])).toEqual([
       ['risposta', { toolUseId: 't1' }],
-      ['risposta', { toolUseId: 't2' }],
-      ['risposta', { toolUseId: 't3', links: ['https://uno.example/b'] }],
+      ['risposta', { toolUseId: 't2', web: [{ url: 'https://sito.example/a', via: 'fetch' }] }],
+      ['risposta', { toolUseId: 't3', web: [{ url: 'https://uno.example/b', via: 'search' }] }],
       ['risposta', { toolUseId: 't4' }],
       ['errore (nel testo): Contatto un indirizzo email non trovato', { toolUseId: 't5', esito: 'error' }],
     ]);

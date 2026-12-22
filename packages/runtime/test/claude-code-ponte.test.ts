@@ -347,8 +347,9 @@ describe('ponte', () => {
     const bridge = t.bridge({ repo: contato });
     const perMinuti = async (n: number) => {
       const prima = letture;
-      for (let s = 0; s < n * 60; s++) {
-        t.clock.t += 1000;
+      // il giro vero è di un secondo: qui di tre, come la lettura più fitta, per non far durare la prova un minuto
+      for (let s = 0; s < n * 20; s++) {
+        t.clock.t += 3000;
         await bridge.sweep();
       }
       return letture - prima;

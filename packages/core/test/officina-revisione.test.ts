@@ -14,7 +14,6 @@ import {
   publicText,
   RunLive,
   readLiveDelivery,
-  webSearchLinks,
   wellFormed,
 } from '../src/index.ts';
 
@@ -592,16 +591,5 @@ describe('cosa esce dal computer di chi lavora', () => {
     expect(told('{"dryRun":true,"wouldExecute":{"to":"mario@studio.example"}}')).toBe(
       'anteprima (dryRun): nessuna esecuzione',
     );
-  });
-
-  it('di una ricerca restano solo gli indirizzi pubblici trovati', () => {
-    const found = `Web search results for query: "Mario Rossi"\n\nLinks: ${j([
-      { title: 'Uno', url: 'https://uno.example/a?utm_source=x' },
-      { title: 'Uno di nuovo', url: 'https://uno.example/a' },
-      { title: 'Due', url: `https://due.example/b?session=${KEY}` },
-      { title: 'File', url: 'file:///C:/nota.md' },
-    ])}`;
-    expect(webSearchLinks(found)).toEqual(['https://uno.example/a', 'https://due.example/b']);
-    expect(webSearchLinks('{"url":"https://privato.example/contatto"}')).toEqual([]);
   });
 });

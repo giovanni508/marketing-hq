@@ -60,8 +60,8 @@ import {
   renderGuardia,
 } from './guardia.ts';
 import { conPonte, renderPonte } from './ponte.ts';
-import { fileSessione, renderAvviaSquadra, renderSessione, sezioneSessioni } from './squadra.ts';
 import { conRicerche, renderRicerche } from './ricerche.ts';
+import { fileSessione, renderAvviaSquadra, renderSessione, sezioneSessioni } from './squadra.ts';
 import {
   AVVISO_DRIVE,
   AVVISO_GENERATO,

@@ -233,14 +233,11 @@ const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 
 const SEARCH_PREFIX = 'Web search results';
 
-/** Gli indirizzi trovati da una ricerca web (dal risultato dello strumento o dall'evento già alleggerito). */
-function searchLinks(e: Pick<RunEvent, 'message' | 'data'>): string[] {
-  const kept = list(obj(e.data).links).filter((u): u is string => typeof u === 'string');
-  const found = e.message.startsWith(SEARCH_PREFIX)
-    ? [...e.message.matchAll(/"url"\s*:\s*"(https?:[^"\\]+)"/g)].map((m) => m[1] as string)
+/** Run salvate prima della decisione 493: gli indirizzi di una ricerca stanno solo nel testo del risultato. */
+const searchLinks = (e: Pick<RunEvent, 'message'>): string[] =>
+  e.message.startsWith(SEARCH_PREFIX)
+    ? [...e.message.matchAll(/"url"\s*:\s*"(https?:[^"\\]+)"/g)].flatMap((m) => seenUrl(m[1]) ?? [])
     : [];
-  return [...kept, ...found].flatMap((u) => seenUrl(u) ?? []);
-}
 
 /** Le pagine che il computer ha annotato sul risultato di uno strumento (decisione 493): aperte, trovate, fallite. */
 function webOf(e: Pick<RunEvent, 'data'>): { seen: string[]; failed: string[] } {
@@ -263,7 +260,6 @@ export function slimRunEvent(e: RunEvent): RunEvent {
   }
   if (e.kind === 'tool_result') {
     const d = obj(e.data);
-    const links = searchLinks(e).slice(0, SOURCES_MAX);
     const web = webOf(e);
     const message = e.message.startsWith('errore')
       ? e.message === 'errore del browser'
@@ -275,12 +271,14 @@ export function slimRunEvent(e: RunEvent): RunEvent {
     const data: Record<string, JsonValue> = {};
     if (typeof d.toolUseId === 'string') data.toolUseId = d.toolUseId;
     if (typeof d.esito === 'string') data.esito = d.esito;
-    if (links.length) data.links = links;
-    if (web.seen.length)
-      data.web = list(d.web).flatMap((p) => {
+    const pages = [
+      ...list(d.web).flatMap((p) => {
         const url = seenUrl(obj(p).url);
         return url ? [{ url, via: str(obj(p).via) }] : [];
-      });
+      }),
+      ...searchLinks(e).map((url) => ({ url, via: 'search' })),
+    ].slice(0, SOURCES_MAX);
+    if (pages.length) data.web = pages;
     if (web.failed.length) data.webFailed = web.failed;
     return { ...e, message, data };
   }

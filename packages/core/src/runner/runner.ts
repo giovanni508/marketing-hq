@@ -119,7 +119,7 @@ import {
   SOURCES_SYSTEM,
   type TaskSpec,
 } from './prompt.ts';
-import { eventInput, eventResult, webSearchLinks } from './public-event.ts';
+import { eventInput, eventResult } from './public-event.ts';
 import { effectiveQualityRules, FORMAT_CRITERION, type QualityResult, runQualityCycle } from './quality.ts';
 import { renderSkillsSection, type SkillSource } from './skills.ts';
 import { smsSendsOf } from './sms.ts';
@@ -1075,7 +1075,6 @@ export class Runner {
                 if (writeCalls.has(ev.toolUseId)) writeVerdicts.set(ev.toolUseId, verdict);
                 rememberExternal(ev.content);
                 input.onToolResult?.(ev.content);
-                const links = webSearchLinks(ev.content);
                 const failed = verdict.kind === 'error';
                 // pagine viste, già pulite: l'interfaccia le mostra senza leggere l'input grezzo (decisione 493)
                 const seen = web.result(ev, failed, this.now());
@@ -1087,7 +1086,6 @@ export class Runner {
                       : 'Pagina letta' // il contenuto delle pagine (dati di terzi) non va nel Live
                     : eventResult(ev.content, verdict, ev.isError),
                   {
-                    ...(links.length ? { links } : {}),
                     toolUseId: ev.toolUseId,
                     ...(verdict.kind === 'ok' ? {} : { esito: verdict.kind }),
                     ...(seen?.pages.length ? { web: seen.pages } : {}),
