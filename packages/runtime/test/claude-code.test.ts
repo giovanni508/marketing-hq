@@ -491,6 +491,8 @@ describe('cartella', () => {
     elenco.files = {
       ...elenco.files,
       [`../fuori-${process.pid}.txt`]: x,
+      [`..\\fuori-${process.pid}.txt`]: x,
+      [`.claude\\..\\..\\fuori-${process.pid}.txt`]: x,
       [fuori]: x,
       'clienti/mio/scheda.md': x,
     };

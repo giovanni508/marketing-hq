@@ -64,7 +64,8 @@ const fingerprint = (file: string): string =>
 function removeOld(target: string, copied: Record<string, string>): void {
   const before = readJson<{ files?: Record<string, unknown> }>(join(target, COPIED))?.files ?? {};
   for (const [rel, print] of Object.entries(before)) {
-    if (rel in copied || isLocalData(rel) || rel.split('/').includes('..') || /^[/\\]|:/.test(rel)) continue;
+    // solo percorsi come li scrive questo file: un elenco manomesso non porta fuori dalla cartella
+    if (rel in copied || isLocalData(rel) || rel.split('/').includes('..') || /^\/|[\\:]/.test(rel)) continue;
     const file = join(target, rel);
     if (!existsSync(file) || isLink(file) || fingerprint(file) !== print) continue;
     rmSync(file, { force: true });
