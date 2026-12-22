@@ -98,6 +98,9 @@ describe('piano di Zeno in sequenza: come si legge lo stato', () => {
     reason: null,
     launchable: true,
     liveId: null,
+    startedAt: null,
+    finishedAt: null,
+    attempt: 0,
     drafts: Array.from({ length: pending }, (_, i) => ({
       id: `d${n}${i}`,
       title: 'Bozza',

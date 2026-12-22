@@ -4,9 +4,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   buildClaudeArgs,
   CLAUDE_REFUSAL_TEXT,
+  type ClaudeLiveRequest,
   type ClaudeLiveSignal,
   type ClaudeRunRequest,
   draftFilesOf,
+  FakeExecutor,
   LiveFeed,
   newParseState,
   parsePartialJson,
@@ -263,5 +265,31 @@ describe('file delle bozze', () => {
       ['al limite.json', 'application/json', 0],
       ['note.csv', 'text/csv', 1],
     ]);
+  });
+});
+
+describe('FakeExecutor che si muove (simulazione)', () => {
+  const run = async (eventDelayMs: number) => {
+    const signals: ClaudeLiveSignal[] = [];
+    const executor = new FakeExecutor({ responder: () => 'x'.repeat(2000), eventDelayMs });
+    const request: ClaudeLiveRequest = {
+      prompt: 'p',
+      systemPrompt: 's',
+      model: 'opus',
+      allowedTools: [],
+      cwd: '.',
+      meta: { runId: 'r', agentSlug: 'tony-stark', phase: 'draft' },
+      onLive: (s) => signals.push(s),
+    };
+    for await (const _ of executor.run(request)) void _;
+    return signals;
+  };
+
+  it('manda il testo a pezzi solo con la pausa tra gli eventi', async () => {
+    expect(await run(0)).toEqual([]);
+    const signals = await run(1);
+    const text = signals.flatMap((s) => (s.type === 'text_delta' ? [s.text] : [])).join('');
+    expect(signals.filter((s) => s.type === 'text_delta').length).toBeGreaterThan(5);
+    expect(text).toBe('x'.repeat(2000));
   });
 });

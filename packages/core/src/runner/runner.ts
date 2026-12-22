@@ -192,6 +192,8 @@ export interface RunnerDeps {
   chat?: Pick<ChatService, 'postAgent'>;
   /** Racconto dal vivo della run (Officina, decisione 502). Senza, il CLI parte senza il testo parziale. */
   live?: RunLivePublisher;
+  /** Ogni quanto al massimo si pubblica dal vivo (default 2,5 s); la simulazione lo accorcia. */
+  liveEveryMs?: number;
   /**
    * Browser del computer (Playwright MCP locale, decisioni 256-265). Senza, o con `available: false`, nessuna run ha
    * il browser: un'automazione che lo vuole prosegue senza (e lo dice), un'azione nel browser non si esegue.
@@ -869,6 +871,7 @@ export class Runner {
     const feed = this.d.live
       ? new LiveFeed({
           publisher: this.d.live,
+          ...(this.d.liveEveryMs !== undefined ? { everyMs: this.d.liveEveryMs } : {}),
           workspaceId: req.workspaceId,
           ...baseRef,
           now: () => this.now(),

@@ -82,6 +82,7 @@ import { DataError } from '../src/data/types.ts';
 import { appUrlFromEnv } from './app-url.ts';
 import { type DictationRuntime, sweepDictations } from './dictation.ts';
 import { createFakeResponder, imageEstimate, videoEstimate } from './fake-claude.ts';
+import { officinaResponder } from './fake-officina.ts';
 import { Hub } from './hub.ts';
 import { JOB_EXPIRY_SECONDS_DEFAULT, sweepExpiredJobs } from './job-expiry.ts';
 import { WebPushSender } from './push/sender.ts';
@@ -106,6 +107,11 @@ export interface RuntimeOptions {
   agentsDir?: string;
   /** Pausa simulata per ogni chiamata al Claude finto (rende visibile lo streaming in Live). */
   llmDelayMs?: number;
+  /**
+   * Officina viva (decisione 508): eventi uno alla volta, testo a pezzi, ricerca con fonti, landing che si compone e
+   * una correzione del revisore. Default: acceso quando il ritardo simulato è quello di chi guarda (≥ 500 ms).
+   */
+  vivo?: boolean;
   /** Ogni quanto i worker guardano la coda. */
   pollMs?: number;
   /** Avvia i worker in-process (default sì). */
@@ -295,6 +301,7 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
       : (options.driveDir ?? mkdtempSync(join(tmpdir(), 'hq-drive-sim-')));
   const llmDelayMs = options.llmDelayMs ?? 1800;
   const pollMs = options.pollMs ?? 700;
+  const vivo = options.vivo ?? llmDelayMs >= 500;
 
   const sim = await openSimDb(dataDir);
   const store = new PgliteStoreClass(sim.db, null);
@@ -461,10 +468,19 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
   }
 
   // --- Claude finto e porte finte (anche per le risposte in chat: `purpose: 'chat-reply'`)
+  const responder = createFakeResponder({ store: service, agents: registry });
   const executor = new FakeExecutor({
-    responder: createFakeResponder({ store: service, agents: registry }),
+    responder: vivo ? officinaResponder(responder, { store: service, agents: registry }) : responder,
     delayMs: llmDelayMs,
+    ...(vivo ? { eventDelayMs: Math.min(600, Math.max(20, Math.round(llmDelayMs / 5))) } : {}),
   });
+  // testo dal vivo: va al flusso SSE e non si salva
+  const live: RunLivePublisher = {
+    publish: (l, ws) => {
+      hub.runLive(ws, l);
+      return options.live?.publish(l, ws);
+    },
+  };
   attachReplies(serviceChat, service);
   const ghl = new FakeGhlPort();
   const meta = new FakeMetaAdsPort();
@@ -651,7 +667,9 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
         mcpTools: mcpToolPolicies(),
         spendPricer: listinoSpendPricer,
         chat: chatFor(userId),
-        ...(options.live ? { live: options.live } : {}),
+        live,
+        // nella simulazione il testo si aggiorna più spesso: non c'è una quota di messaggi da rispettare
+        ...(vivo ? { liveEveryMs: 600 } : {}),
       });
       runners.set(userId, r);
     }

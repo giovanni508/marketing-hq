@@ -157,6 +157,9 @@ export const RPC_ARGS = {
   markDraftDone: z.tuple([Id, Id]),
   getPlanRun: z.tuple([Id, Id]),
   getDraftFiles: z.tuple([Id, Id]),
+  listPlanRuns: z.tuple([Id]),
+  // il servizio ne legge al massimo 40
+  listRunEventsOf: z.tuple([Id, z.array(RunRef).max(200)]),
   startPlan: z.tuple([Id, Id]),
   stopPlan: z.tuple([Id, Id]),
   resumePlan: z.tuple([Id, Id, z.number().int().min(0).max(99)]),

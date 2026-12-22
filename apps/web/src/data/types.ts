@@ -299,6 +299,7 @@ export interface DraftFileView {
   content: string;
   position: number;
 }
+export type DraftFile = DraftFileView;
 
 /** Stato di un passo del piano di Zeno in sequenza (decisione 465). */
 export type PlanStepState =
@@ -308,6 +309,7 @@ export type PlanStepState =
 export interface PlanRunView {
   id: Id;
   draftId: Id;
+  clientId: Id | null;
   /** In corso, finito (con o senza bozze da approvare), fallito o fermato. */
   status: 'running' | 'done' | 'awaiting_approval' | 'failed' | 'stopped';
   error: string | null;
@@ -325,6 +327,11 @@ export interface PlanRunView {
     launchable: boolean;
     /** Dove seguire il passo nel Live: la run, o il job ancora in coda. */
     liveId: Id | null;
+    /** Quando il passo è stato messo in coda (non quando il computer l'ha preso) e quando è finito. */
+    startedAt: string | null;
+    finishedAt: string | null;
+    /** Quante volte è stato rimesso in coda da «Riprendi»; 0 alla prima. */
+    attempt: number;
     drafts: Array<{ id: Id; title: string; status: Draft['status'] }>;
   }>;
   /** Chi guarda può fermarlo (chi lavora sul cliente) o riprenderlo (chi può approvare il piano). */

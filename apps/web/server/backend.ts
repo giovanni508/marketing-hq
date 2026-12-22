@@ -199,7 +199,8 @@ export async function handleEvents(req: Request, opts: { recheckMs?: number } = 
         if (m.kind === 'topics') {
           if (m.userId && m.userId !== uid) return;
           send('topics', { workspaceId: m.workspaceId, topics: m.topics });
-        } else send('run_event', m.event);
+        } else if (m.kind === 'run_live') send('run_live', { workspaceId: m.workspaceId, live: m.live });
+        else send('run_event', m.event);
       });
       timers.push(setInterval(() => write(': ping\n\n'), 15_000));
       timers.push(
