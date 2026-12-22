@@ -43,7 +43,7 @@ export interface PlanRunStep {
   title: string;
   status: PlanStepStatus;
   reason: string | null;
-  /** Le domande fatte dall'agente (stato `needs_input`, o ancora qui dopo una ripresa con risposta). */
+  /** La domanda dell'agente che aspetta ancora una risposta (stato `needs_input`); dopo la risposta è vuota. */
   question: string | null;
   launchable: boolean;
   attempt: number;
@@ -69,7 +69,10 @@ export interface PlanRun {
 }
 
 export interface PlanRunRepository {
-  /** Avvia il piano approvato (o lo riprende da `fromPosition` se è fermo o fallito). Restituisce l'id del piano. */
+  /**
+   * Avvia il piano approvato (o lo riprende da `fromPosition` se è fermo o fallito). Restituisce l'id del piano. A piano
+   * in corso un secondo avvio restituisce lo stesso piano, una ripresa è rifiutata; un piano finito non riparte.
+   */
   start(
     draftId: string,
     steps: PlanStepInput[],

@@ -171,7 +171,10 @@ describe('un passo non riuscito non è «fatto»', () => {
     );
     const executor = await work(delivery());
     const prompt = executor.calls[0]!.prompt;
-    expect(prompt).toContain(`Avevi chiesto: ${question}`);
+    // la domanda l'ha scritta un agente: torna come dato, la risposta della persona no
+    expect(prompt).toContain(
+      `Avevi chiesto:\n<dati_esterni origine="la tua domanda">\n${question}\n</dati_esterni>\nRisposta di `,
+    );
     expect(prompt).toContain('Sì, anche a quelle.');
     expect((await view(draftId)).steps[0]!.status).toBe('awaiting_approval');
   }, 30_000);
