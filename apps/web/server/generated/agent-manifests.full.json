@@ -2,7 +2,7 @@
   "alfred": {
     "contractsVersion": "1.0.0",
     "id": "alfred",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "name": "Alfred",
     "role": "Apprendimento e classificazione",
     "color": "#55F1A8",
@@ -146,7 +146,7 @@
           }
         },
         "phase1": "active",
-        "defaultEnabled": true
+        "defaultEnabled": false
       },
       {
         "id": "alfred.lezioni-notturne",
@@ -171,7 +171,10 @@
         "name": "Classificazione del cliente per settore",
         "trigger": {
           "type": "event",
-          "event": "client.created"
+          "event": "client.created",
+          "filter": {
+            "hasSector": false
+          }
         },
         "tools": ["web", "google-drive"],
         "level": "draft",
@@ -1056,7 +1059,8 @@
         "trigger": {
           "type": "schedule",
           "cron": "0 8 * * 1-5",
-          "timezone": "Europe/Rome"
+          "timezone": "Europe/Rome",
+          "at": "briefing"
         },
         "tools": ["ghl", "meta-ads", "google-calendar", "google-drive"],
         "ghlReads": {
@@ -1098,7 +1102,7 @@
         "name": "Avviso nuovi materiali su Drive",
         "trigger": {
           "type": "schedule",
-          "cron": "0 * * * *",
+          "cron": "0 12,17 * * 1-5",
           "timezone": "Europe/Rome"
         },
         "tools": ["google-drive"],
@@ -1108,7 +1112,7 @@
           "cartelle": ["01_Materiali cliente", "02_Brand"]
         },
         "phase1": "active",
-        "defaultEnabled": true
+        "defaultEnabled": false
       }
     ],
     "eval": {
@@ -1381,7 +1385,7 @@
           "max_recensioni_per_run": 20
         },
         "phase1": "active",
-        "defaultEnabled": true
+        "defaultEnabled": false
       },
       {
         "id": "clark-kent.alert-recensione-negativa",
@@ -1389,7 +1393,7 @@
         "name": "Alert recensione negativa",
         "trigger": {
           "type": "schedule",
-          "cron": "0 * * * *",
+          "cron": "0 11,15,19 * * *",
           "timezone": "Europe/Rome"
         },
         "tools": ["ghl"],
@@ -1399,7 +1403,7 @@
           "notifica": "caverna"
         },
         "phase1": "active",
-        "defaultEnabled": true
+        "defaultEnabled": false
       },
       {
         "id": "clark-kent.richiesta-recensioni",
@@ -1439,7 +1443,7 @@
         "actionId": "report-reputazione",
         "options": {},
         "phase1": "active",
-        "defaultEnabled": true
+        "defaultEnabled": false
       }
     ],
     "eval": {
@@ -1562,7 +1566,14 @@
         "actionId": "traduzione",
         "options": {},
         "phase1": "active",
-        "defaultEnabled": true
+        "defaultEnabled": true,
+        "startsFrom": [
+          "tony-stark.pacchetto-annunci",
+          "stephen-strange.landing-page",
+          "stephen-strange.funnel-completo",
+          "stephen-strange.email-e-sequenze",
+          "wanda-maximoff.piano-editoriale"
+        ]
       },
       {
         "id": "diana-prince.localizzazione-sito",
@@ -2142,7 +2153,7 @@
   "giovanni": {
     "contractsVersion": "1.11.0",
     "id": "giovanni",
-    "version": "1.2.0",
+    "version": "1.3.0",
     "name": "Giovanni",
     "role": "Costruttore GHL",
     "color": "#EAA586",
@@ -3911,7 +3922,7 @@
         "actionId": "monta-email",
         "options": {},
         "phase1": "active",
-        "defaultEnabled": false
+        "defaultEnabled": true
       },
       {
         "id": "giovanni.workflow-bozza",
@@ -3931,7 +3942,8 @@
           "clientDomains": false,
           "readClicks": true,
           "reason": "Funnel, form, survey, smart list, notifiche dei calendari e workflow senza la beta non hanno API: leggere nel pannello GHL le etichette esatte per il piano del browser"
-        }
+        },
+        "startsFrom": ["stephen-strange.email-e-sequenze", "stephen-strange.funnel-completo"]
       },
       {
         "id": "giovanni.pipeline-tag-campi",
@@ -3951,7 +3963,12 @@
           "clientDomains": false,
           "readClicks": true,
           "reason": "Funnel, form, survey, smart list, notifiche dei calendari e workflow senza la beta non hanno API: leggere nel pannello GHL le etichette esatte per il piano del browser"
-        }
+        },
+        "startsFrom": [
+          "stephen-strange.funnel-completo",
+          "stephen-strange.landing-page",
+          "stephen-strange.email-e-sequenze"
+        ]
       },
       {
         "id": "giovanni.montaggio-funnel",
@@ -3959,14 +3976,14 @@
         "name": "Montaggio di funnel e pagine dai design approvati",
         "trigger": {
           "type": "after_approval",
-          "of": "stephen-strange.funnel-completo"
+          "of": ["stephen-strange.funnel-completo", "stephen-strange.landing-page"]
         },
         "tools": ["ghl"],
         "level": "action",
         "actionId": "monta-funnel",
         "options": {},
         "phase1": "active",
-        "defaultEnabled": false,
+        "defaultEnabled": true,
         "browser": {
           "domains": ["app.gohighlevel.com"],
           "clientDomains": false,
@@ -3992,7 +4009,8 @@
           "clientDomains": false,
           "readClicks": true,
           "reason": "Funnel, form, survey, smart list, notifiche dei calendari e workflow senza la beta non hanno API: leggere nel pannello GHL le etichette esatte per il piano del browser"
-        }
+        },
+        "startsFrom": ["stephen-strange.landing-page", "stephen-strange.funnel-completo"]
       },
       {
         "id": "giovanni.test-end-to-end",
@@ -4672,7 +4690,7 @@
         "name": "Risposta ai commenti su Facebook e Instagram",
         "trigger": {
           "type": "schedule",
-          "cron": "15 * * * *",
+          "cron": "15 9-19/2 * * *",
           "timezone": "Europe/Rome"
         },
         "tools": ["meta-ads"],
@@ -4696,7 +4714,7 @@
         "name": "Gestione dei messaggi diretti",
         "trigger": {
           "type": "schedule",
-          "cron": "15 * * * *",
+          "cron": "15 9-19/2 * * *",
           "timezone": "Europe/Rome"
         },
         "tools": ["ghl", "meta-ads"],
@@ -4718,7 +4736,7 @@
         "name": "Moderazione di spam e commenti offensivi",
         "trigger": {
           "type": "schedule",
-          "cron": "15 * * * *",
+          "cron": "15 9-19/2 * * *",
           "timezone": "Europe/Rome"
         },
         "tools": ["meta-ads"],
@@ -5437,7 +5455,7 @@
   "oliver-queen": {
     "contractsVersion": "1.11.0",
     "id": "oliver-queen",
-    "version": "1.2.0",
+    "version": "1.3.0",
     "name": "Oliver Queen",
     "role": "Budget annunci",
     "color": "#C8F155",
@@ -5977,7 +5995,7 @@
         "name": "Alert anomalie (CPA fuori soglia, spesa ferma)",
         "trigger": {
           "type": "schedule",
-          "cron": "0 * * * *",
+          "cron": "0 11,15,19 * * *",
           "timezone": "Europe/Rome"
         },
         "tools": ["meta-ads"],
@@ -6740,7 +6758,7 @@
         "name": "Bozze di risposta su email e WhatsApp",
         "trigger": {
           "type": "schedule",
-          "cron": "0 * * * *",
+          "cron": "0 9-17/2 * * 1-5",
           "timezone": "Europe/Rome"
         },
         "tools": ["ghl"],
@@ -6760,7 +6778,7 @@
         "name": "Classificazione e priorità delle conversazioni",
         "trigger": {
           "type": "schedule",
-          "cron": "0 * * * *",
+          "cron": "30 8 * * 1-5",
           "timezone": "Europe/Rome"
         },
         "tools": ["ghl"],
@@ -7638,7 +7656,8 @@
           "controllo_visivo": true
         },
         "phase1": "active",
-        "defaultEnabled": true
+        "defaultEnabled": true,
+        "startsFrom": ["tony-stark.pacchetto-annunci"]
       },
       {
         "id": "tony-stark.script-video-ads",
@@ -7656,7 +7675,8 @@
           "conferma_sempre": true
         },
         "phase1": "active",
-        "defaultEnabled": true
+        "defaultEnabled": true,
+        "startsFrom": ["tony-stark.pacchetto-annunci"]
       },
       {
         "id": "tony-stark.refresh-creativita",
@@ -7760,7 +7780,7 @@
   "victor-stone": {
     "contractsVersion": "1.0.0",
     "id": "victor-stone",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "name": "Victor Stone",
     "role": "Connessioni",
     "color": "#55DAF1",
@@ -7832,7 +7852,8 @@
         },
         "phase1": "active",
         "defaultEnabled": true,
-        "scope": "workspace"
+        "scope": "workspace",
+        "builtin": true
       },
       {
         "id": "victor-stone.report-connessioni",

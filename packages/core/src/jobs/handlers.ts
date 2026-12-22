@@ -58,6 +58,8 @@ export function createRunnerHandler(
       draftId?: unknown;
       event?: unknown;
       eventPayload?: { draftId?: unknown };
+      /** Lancio a mano: la bozza scelta, o null per «nessuna». */
+      sourceDraftId?: unknown;
       /** Lavoro a orario: da quando c'è quello dopo. */
       validUntil?: unknown;
     };
@@ -73,7 +75,9 @@ export function createRunnerHandler(
         ? payload.draftId
         : job.source === 'event' && payload.event === 'draft.approved'
           ? payload.eventPayload?.draftId
-          : null;
+          : job.source === 'manual'
+            ? payload.sourceDraftId
+            : undefined;
     const chainRunId = typeof payload.chain?.chainRunId === 'string' ? payload.chain.chainRunId : null;
     let attached: Promise<void> = Promise.resolve();
     try {
@@ -90,7 +94,9 @@ export function createRunnerHandler(
         jobId: job.id,
         chainRunId,
         previousSteps: parsePreviousSteps(payload.chain?.steps),
-        sourceDraftId: typeof sourceDraftId === 'string' ? sourceDraftId : null,
+        // senza, la cerca il Runner
+        sourceDraftId:
+          typeof sourceDraftId === 'string' || sourceDraftId === null ? sourceDraftId : undefined,
         approvedDraftId: typeof payload.approvedDraftId === 'string' ? payload.approvedDraftId : null,
         // la conferma di spesa vale solo se il Capo che la dà è chi ha messo il job in coda (il Runner ne verifica il ruolo)
         spendConfirmedBy:

@@ -257,7 +257,7 @@ describe('lavoro a orario rimasto in coda', () => {
     expect(launches).toHaveLength(2);
   });
 
-  it('la bozza di partenza arriva al runner solo dai lavori che seguono un ok', async () => {
+  it('la bozza di partenza arriva al runner da chi segue un ok, o da chi la sceglie lanciando', async () => {
     launches.length = 0;
     const handler = createRunnerHandler(runner);
     await handler(job({ source: 'after_approval', payload: { draftId: 'b1' } }), ctx);
@@ -270,11 +270,17 @@ describe('lavoro a orario rimasto in coda', () => {
       ctx,
     );
     await handler(job({ source: 'manual', payload: { draftId: 'b4' } }), ctx);
-    expect(launches.map((r) => (r as { sourceDraftId: string | null }).sourceDraftId)).toEqual([
+    await handler(job({ source: 'manual', payload: { sourceDraftId: 'b5' } }), ctx);
+    await handler(job({ source: 'manual', payload: { sourceDraftId: null } }), ctx);
+    await handler(job({ source: 'schedule', payload: { sourceDraftId: 'b6' } }), ctx);
+    expect(launches.map((r) => (r as { sourceDraftId?: string | null }).sourceDraftId)).toEqual([
       'b1',
       'b2',
+      undefined,
+      undefined,
+      'b5',
       null,
-      null,
+      undefined,
     ]);
   });
 });

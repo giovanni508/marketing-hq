@@ -605,6 +605,7 @@ export class BackendDataSource implements DataSource {
       automationId?: string;
       instructions?: string;
       month?: string;
+      sourceDraftId?: Id | null;
     },
   ): Promise<AgentLaunchResult> {
     return this.rpc('launchAgent', ws, input);

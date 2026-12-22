@@ -89,6 +89,7 @@ export class AgentLauncher {
     if (req.options) payload.options = req.options;
     if (req.instructions) payload.instructions = req.instructions;
     if (req.approvedDraftId) payload.approvedDraftId = req.approvedDraftId;
+    if (req.sourceDraftId !== undefined) payload.sourceDraftId = req.sourceDraftId;
     const job = await this.d.store.jobs.enqueue({
       workspaceId: req.workspaceId,
       kind: automation ? 'automation' : 'agent_run',

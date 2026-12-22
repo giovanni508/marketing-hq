@@ -103,6 +103,11 @@ export const AgentLaunchRequest = z.object({
   instructions: z.string().max(4000).optional(),
   /** Esecuzione di una bozza approvata (azione reale via MCP). */
   approvedDraftId: Id.nullable().optional(),
+  /**
+   * Bozza approvata da cui parte il lavoro (contratti 1.13, decisione 552). Senza: l'ultima approvata per quel cliente.
+   * Null: nessuna, chi lancia spiega tutto nelle istruzioni.
+   */
+  sourceDraftId: Id.nullable().optional(),
   /** Computer che deve eseguirlo (default: il primo con i connettori richiesti; la UI di solito indica il proprio). */
   targetDeviceId: Id.nullable().optional(),
   /**

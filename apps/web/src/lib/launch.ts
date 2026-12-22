@@ -1,6 +1,8 @@
 /** Il foglio «Lancia» della pagina dell'agente (decisione 541): quale lavoro, per quale mese. Senza React. */
-import { defaultSocialPeriod, nextMonth, romeMonth } from '@hq/core/browser';
-import type { AutomationRow } from '../data/types.ts';
+import { defaultSocialPeriod, draftSources, nextMonth, romeMonth } from '@hq/core/browser';
+import { automationsOf } from '../data/agent-manifests.ts';
+import type { AutomationRow, StartingDraft } from '../data/types.ts';
+import { heroOf } from './lavori-automatici.ts';
 
 /** Come `AgentLaunchRequest.instructions`. */
 export const MAX_INSTRUCTIONS = 4000;
@@ -24,6 +26,34 @@ export function defaultJob(rows: readonly Job[]): string | null {
     autos[0]?.id ??
     null
   );
+}
+
+/** La scelta «Nessuna» tra le bozze di partenza: chi lancia spiega tutto da sé. */
+export const NO_DRAFT = 'nessuna';
+
+type Starts = AutomationRow['automation'];
+
+/** Ciò che segue un ok non ha senso senza la sua bozza; gli altri possono partire anche da due righe di chi lancia. */
+export const canStartEmpty = (a: Pick<Starts, 'trigger'>): boolean => a.trigger.type !== 'after_approval';
+
+const dayFmt = new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'long', timeZone: 'Europe/Rome' });
+
+/** «Pacchetto Trimestrale (Kai, 21 dicembre)». */
+export function startingDraftText(d: StartingDraft): string {
+  const who = heroOf(d.agentSlug);
+  return `${d.title} (${d.decidedAt ? `${who}, ${dayFmt.format(new Date(d.decidedAt))}` : who})`;
+}
+
+/** Per questo cliente non c'è ancora niente di approvato da cui partire: si dice che cosa serve e di chi. */
+export function nothingToStartText(a: Starts): string {
+  const names = draftSources(a).flatMap((s) => {
+    const name = s.agentSlug
+      ? automationsOf(s.agentSlug).find((x) => x.id === `${s.agentSlug}.${s.actionId}`)?.name
+      : null;
+    return name ? [`«${name}» di ${heroOf(s.agentSlug as string)}`] : [];
+  });
+  const from = names.length ? ` Di solito parte da ${names.join(' o ')}.` : '';
+  return `Per questo cliente non c’è ancora una consegna approvata da cui partire.${from}`;
 }
 
 const monthFmt = new Intl.DateTimeFormat('it-IT', { month: 'long', year: 'numeric', timeZone: 'UTC' });

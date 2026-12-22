@@ -269,13 +269,17 @@ export interface DataSource {
    */
   launchAgent(
     workspaceId: Id,
-    /** `month` (AAAA-MM): mese del piano editoriale, se non va bene quello scelto da solo (decisione 530). */
+    /**
+     * `month` (AAAA-MM): mese del piano editoriale, se non va bene quello scelto da solo (decisione 530).
+     * `sourceDraftId`: la bozza approvata da cui parte (decisione 552); null = nessuna, senza = l'ultima approvata.
+     */
     input: {
       agentSlug: string;
       clientId: Id | null;
       automationId?: string;
       instructions?: string;
       month?: string;
+      sourceDraftId?: Id | null;
     },
   ): Promise<AgentLaunchResult>;
 

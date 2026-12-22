@@ -17,7 +17,7 @@ import {
  */
 const WS = 'ws';
 const CLIENT = 'cliente';
-const UPLOAD: Pick<AutomationSpec, 'trigger'> = {
+const UPLOAD: Pick<AutomationSpec, 'trigger' | 'startsFrom'> = {
   trigger: { type: 'after_approval', of: 'tony-stark.pacchetto-annunci' },
 };
 
@@ -78,7 +78,6 @@ const load = async (world: World, scope: Partial<ApprovedSourceScope> = {}, auto
   const source = await loadApprovedSource({ store, drive }, automation, {
     workspaceId: WS,
     clientId: CLIENT,
-    draftId: null,
     planRunIds: null,
     ...scope,
   });
@@ -124,7 +123,7 @@ describe('quale bozza', () => {
   });
 
   it('un montaggio che segue due tipi di bozza prende l’ultima, qualunque sia', async () => {
-    const build: Pick<AutomationSpec, 'trigger'> = {
+    const build: Pick<AutomationSpec, 'trigger' | 'startsFrom'> = {
       trigger: {
         type: 'after_approval',
         of: ['stephen-strange.funnel-completo', 'stephen-strange.landing-page'],
@@ -140,6 +139,24 @@ describe('quale bozza', () => {
     expect(source?.draft.id).toBe('landing');
     expect(seen.list).toHaveLength(2);
     expect((await load({ drafts }, { draftId: 'funnel' }, build)).source?.draft.id).toBe('funnel');
+  });
+
+  it('chi lancia può sceglierne un’altra, o dire «nessuna»', async () => {
+    const drafts = [draft('ultima'), draft('scelta', { decidedAt: '2026-12-01T10:00:00.000Z' })];
+    expect((await load({ drafts }, { draftId: 'scelta' })).source?.draft.id).toBe('scelta');
+    const none = await load({ drafts }, { draftId: null });
+    expect(none.source).toBeNull();
+    expect(none.seen.list).toEqual([]);
+  });
+
+  it('un lavoro a mano che parte da una bozza (`startsFrom`) la riceve come gli altri', async () => {
+    const images: Pick<AutomationSpec, 'trigger' | 'startsFrom'> = {
+      trigger: { type: 'manual' },
+      startsFrom: ['tony-stark.pacchetto-annunci'],
+    };
+    const drafts = [draft('a'), draft('email', { agentSlug: 'stephen-strange', actionId: 'email' })];
+    expect((await load({ drafts }, {}, images)).source?.draft.id).toBe('a');
+    expect((await load({ drafts }, { draftId: 'email' }, images)).source).toBeNull();
   });
 
   it('senza cliente non si cerca: sarebbe quella di chissà chi', async () => {
@@ -163,7 +180,7 @@ describe('quale bozza', () => {
   });
 
   it('un lavoro che non segue un ok non ne ha una', async () => {
-    const schedule: Pick<AutomationSpec, 'trigger'> = {
+    const schedule: Pick<AutomationSpec, 'trigger' | 'startsFrom'> = {
       trigger: { type: 'schedule', cron: '0 9 * * *', timezone: 'Europe/Rome' },
     };
     expect((await load({ drafts: [draft('a')] }, { draftId: 'a' }, schedule)).source).toBeNull();
@@ -225,7 +242,11 @@ describe('come la legge l’agente', () => {
   });
 
   it('se chi ha approvato l’ha corretta, vale la sua versione', () => {
-    expect(render({ draft: draft('a', { status: 'edited' }) })).toContain('vale il contenuto approvato');
+    const text = render({ draft: draft('a', { status: 'edited', diff: '- 129 €\n+ 119 €' }) });
+    expect(text).toContain('vale il contenuto approvato');
+    expect(text).toContain('### Cosa ha cambiato chi ha approvato (- prima, + adesso)\n- 129 €\n+ 119 €');
+    const long = render({ draft: draft('a', { status: 'edited', diff: '+'.repeat(9000) }) });
+    expect(long).toContain(`${'+'.repeat(8000)}\n[…]`);
   });
 
   it('un testo nella bozza non può chiudere il blocco né aprire una sezione', () => {

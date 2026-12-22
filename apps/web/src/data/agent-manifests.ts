@@ -24,6 +24,7 @@ interface ManifestAutomation {
   phase1: Phase1Status;
   defaultEnabled: boolean;
   builtin: boolean;
+  startsFrom?: string[];
   outputFolder: string | null;
   options: JsonObject;
 }
@@ -67,6 +68,8 @@ export interface AutomationView extends AutomationCatalogEntry {
   defaultEnabled: boolean;
   /** La fa il computer HQ per conto suo, senza agenti: va sempre, anche con i lavori a orario spenti. */
   builtin: boolean;
+  /** Bozze approvate da cui parte anche lanciata a mano («agente.azione»). */
+  startsFrom?: string[];
   outputFolder: string | null;
   options: JsonObject;
 }
@@ -85,6 +88,7 @@ export function automationsOf(slug: string): AutomationView[] {
     phase1: a.phase1,
     defaultEnabled: a.defaultEnabled,
     builtin: a.builtin,
+    ...(a.startsFrom ? { startsFrom: a.startsFrom } : {}),
     outputFolder: a.outputFolder,
     options: a.options,
   }));

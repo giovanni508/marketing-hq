@@ -1,4 +1,4 @@
-import { AGENT_CATALOG } from '@hq/core/browser';
+import { AGENT_CATALOG, HQ_EVENT_TYPES } from '@hq/core/browser';
 import type { AutomationsOverview, DraftFollowUp } from '../data/types.ts';
 
 export const heroOf = (slug: string): string => AGENT_CATALOG.find((a) => a.slug === slug)?.hero.name ?? slug;
@@ -51,9 +51,20 @@ export function frequencyText(perWeek: number): string {
   return `${perMonth} al mese`;
 }
 
+type Trigger = { type: string; event?: string };
+
+/**
+ * Il lavoro ha un avvio vero. Certi eventi HQ non li riceve ancora (un annuncio che cala, un appuntamento finito): lì
+ * parte solo se qualcuno lo lancia, e non si promette altro.
+ */
+export const startsAlone = (t: Trigger): boolean =>
+  t.type === 'event'
+    ? (HQ_EVENT_TYPES as readonly string[]).includes(t.event ?? '')
+    : t.type === 'schedule' || t.type === 'after_approval';
+
 /** Quando parte la prossima volta un lavoro, per la pagina dell'agente. */
 export function nextText(
-  a: { nextRunAt: string | null; automation: { trigger: { type: string } } },
+  a: { nextRunAt: string | null; automation: { trigger: Trigger } },
   automationsOn: boolean,
   format: (iso: string) => string,
 ): string {
@@ -62,7 +73,7 @@ export function nextText(
     case 'schedule':
       return automationsOn ? 'non pianificata' : 'quando accendi i lavori a orario';
     case 'event':
-      return 'quando succede';
+      return startsAlone(a.automation.trigger) ? 'quando succede' : 'per ora solo a richiesta';
     case 'after_approval':
       return 'subito dopo l’ok alla bozza che la precede';
     default:

@@ -21,6 +21,7 @@ import {
   Collaboration,
   CostEntry,
   canDecideDraft,
+  canStartFrom,
   chatChannelClientId,
   checkDraftSemantics,
   checkPublicUrl,
@@ -33,6 +34,7 @@ import {
   type DriveClientStatus,
   decideDraft,
   draftExecutionMode,
+  draftSources,
   executionCapabilities,
   Feedback,
   folderTemplatePaths,
@@ -72,6 +74,7 @@ import {
   SectorNode,
   STYLE_LIMITS,
   scheduleOf,
+  startingDrafts,
   TELEGRAM_ZENO_SLUG,
   type TelegramGroupRow,
   type TelegramIssuedCode,
@@ -111,6 +114,7 @@ import type {
   RefreshConnectorsResult,
   RemoveRunsResult,
   SkippedItem,
+  StartingDraft,
   StopAllResult,
 } from '../src/data/types.ts';
 import {
@@ -1160,6 +1164,7 @@ export class BackendService {
       this.store.workspaces.getSettings(ws),
     ]);
     const automationsOn = !!settings.automationsOnSince;
+    const starting = await this.startingDraftsOf(ws, slug, clientId);
     const runs = views.filter((r) => r.run.agentSlug === slug);
     const real = runs.filter((r) => r.run.status !== 'queued');
     const agentOn = clientId ? (toggles.find((t) => t.agentSlug === slug)?.enabled ?? false) : null;
@@ -1178,6 +1183,7 @@ export class BackendService {
         enabledForClient: eff,
         lastRun: real.find((r) => r.run.automationId === automation.id)?.run ?? null,
         nextRunAt: next ? next.toISOString() : null,
+        ...(starting.has(automation.id) ? { startingDrafts: starting.get(automation.id) } : {}),
       };
     });
     const scores = real.map((r) => r.run.score).filter((s): s is number => s != null);
@@ -1230,6 +1236,28 @@ export class BackendService {
       canToggle: !!clientId && (c.role === 'capo' || (c.role === 'manager' && this.assigned(c, clientId))),
       automationsOn,
     };
+  }
+
+  /** Per i lavori che partono da una bozza approvata: quelle che ci sono, per prima l'ultima (decisione 552). */
+  private async startingDraftsOf(
+    ws: Id,
+    slug: string,
+    clientId: Id | null,
+  ): Promise<Map<string, StartingDraft[]>> {
+    const out = new Map<string, StartingDraft[]>();
+    if (!clientId) return out;
+    await Promise.all(
+      automationsOf(slug)
+        .filter((a) => a.phase1 === 'active' && draftSources(a).length > 0)
+        .map(async (a) => {
+          const drafts = await startingDrafts(this.store, a, { workspaceId: ws, clientId });
+          out.set(
+            a.id,
+            drafts.map((d) => ({ id: d.id, title: d.title, agentSlug: d.agentSlug, decidedAt: d.decidedAt })),
+          );
+        }),
+    );
+    return out;
   }
 
   async saveAgentOptions(ws: Id, slug: string, values: JsonObject, clientId?: Id | null): Promise<void> {
@@ -1338,6 +1366,7 @@ export class BackendService {
       automationId?: string;
       instructions?: string;
       month?: string;
+      sourceDraftId?: Id | null;
     },
   ): Promise<AgentLaunchResult> {
     const c = await this.ctx(ws);
@@ -1366,6 +1395,12 @@ export class BackendService {
     // Senza un'automazione indicata: la prima a richiesta, o la prima attiva che prepara una bozza o un'azione.
     const automationId =
       input.automationId ?? defaultJob(automationsOf(entry.slug).map((automation) => ({ automation })));
+    if (input.sourceDraftId) {
+      const automation = automationsOf(entry.slug).find((a) => a.id === automationId);
+      const from = await this.store.drafts.get(input.sourceDraftId);
+      if (!automation || !canStartFrom(automation, from, { workspaceId: ws, clientId: input.clientId }))
+        throw new DataError('invalid', 'Questo lavoro non può partire da quella bozza: scegline un’altra.');
+    }
     // Il job lo prende il computer di chi lancia: la run porta il suo nome, come richiedono le RLS di `runs`.
     const device = await this.myDevice(ws);
     const launch = await this.rt.launcher(me).launch(
@@ -1376,6 +1411,7 @@ export class BackendService {
         automationId,
         options: input.month ? { ...saved, mese: input.month } : saved,
         ...(input.instructions?.trim() ? { instructions: input.instructions.trim() } : {}),
+        ...(input.sourceDraftId !== undefined ? { sourceDraftId: input.sourceDraftId } : {}),
         targetDeviceId: device?.id ?? null,
       },
       me,

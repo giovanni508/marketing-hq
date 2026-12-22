@@ -177,6 +177,7 @@ export const RPC_ARGS = {
         .string()
         .regex(/^\d{4}-(0[1-9]|1[0-2])$/)
         .optional(),
+      sourceDraftId: Id.nullable().optional(),
     }),
   ]),
   listDrafts: z.tuple([Id]),

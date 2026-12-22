@@ -9,6 +9,7 @@ import { useDataSource, useQuery } from '@/data/provider';
 import { DataError, type Id, liveIdOf } from '@/data/types';
 import { agentOf } from '@/lib/chat';
 import { inkOf } from '@/lib/ink';
+import { startingDraftText } from '@/lib/launch';
 
 export interface LaunchTarget {
   /** Automazione da lanciare (passo di un piano); senza, parte l'azione manuale predefinita della postazione. */
@@ -98,6 +99,8 @@ function ProposalBody({
     [workspaceId, proposal.agentSlug, proposal.clientId],
   );
   const blockers = detail.data?.launchBlockers ?? [];
+  const from = detail.data?.automations.find((a) => a.automation.id === automation?.automationId)
+    ?.startingDrafts?.[0];
 
   const launch = async () => {
     setBusy(true);
@@ -108,6 +111,7 @@ function ProposalBody({
         clientId: proposal.clientId,
         ...(automation ? { automationId: automation.automationId } : {}),
         ...(proposal.text.trim() ? { instructions: proposal.text.trim() } : {}),
+        ...(from ? { sourceDraftId: from.id } : {}),
       });
       toast(`${entry?.hero.name ?? 'L’agente'} è partito: lo segui in Live.`, 'ok');
       onLaunched();
@@ -144,6 +148,12 @@ function ProposalBody({
             ) : null}
             <dt className="text-text-faint">Cliente</dt>
             <dd>{clientName ?? 'Nessuno (workspace)'}</dd>
+            {from ? (
+              <>
+                <dt className="text-text-faint">Parte da</dt>
+                <dd>{startingDraftText(from)}</dd>
+              </>
+            ) : null}
             <dt className="text-text-faint">Istruzioni</dt>
             <dd className="whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
               {proposal.text.trim() || 'Nessuna: parte con le opzioni salvate della postazione.'}

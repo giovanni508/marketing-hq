@@ -72,7 +72,14 @@
       "actionId": "traduzione",
       "options": {},
       "phase1": "active",
-      "defaultEnabled": true
+      "defaultEnabled": true,
+      "startsFrom": [
+        "tony-stark.pacchetto-annunci",
+        "stephen-strange.landing-page",
+        "stephen-strange.funnel-completo",
+        "stephen-strange.email-e-sequenze",
+        "wanda-maximoff.piano-editoriale"
+      ]
     },
     {
       "id": "diana-prince.localizzazione-sito",

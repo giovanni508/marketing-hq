@@ -25,10 +25,12 @@ import {
   type ClientOffer,
   ClientProfilePatch,
   type ClientProfileView,
+  type ClientScope,
   type ClientSector,
   type ConnectorStatus,
   type CostEntry,
   canDecideDraft,
+  canStartFrom,
   chatChannelClientId,
   chatChannelKey,
   chatReplyKey,
@@ -51,6 +53,7 @@ import {
   type DriveFileEntry,
   type DriveFolder,
   diffPayloads,
+  draftSources,
   type Feedback,
   factsFor,
   finalizeServiceResult,
@@ -88,6 +91,7 @@ import {
   STYLE_GUIDE_TAG,
   STYLE_LIMITS,
   STYLE_ORIGIN_TAG,
+  type StartsFrom,
   type StyleExampleKind,
   type StyleExampleOrigin,
   type StyleGhlStatus,
@@ -196,6 +200,7 @@ import {
   type SkillComputerView,
   type SkillsSnapshot,
   type SkippedItem,
+  type StartingDraft,
   type StopAllResult,
   type StyleExampleView,
   type StyleRunView,
@@ -495,6 +500,17 @@ interface WsState {
   runtime: Map<string, Runtime>;
   sims: RunSim[];
   plans: Map<Id, FixturePlan>;
+}
+
+function startingDraftsIn(
+  drafts: readonly Draft[],
+  automation: StartsFrom,
+  scope: ClientScope,
+): StartingDraft[] {
+  return drafts
+    .filter((d) => canStartFrom(automation, d, scope))
+    .sort((a, b) => (b.decidedAt ?? '').localeCompare(a.decidedAt ?? ''))
+    .map((d) => ({ id: d.id, title: d.title, agentSlug: d.agentSlug, decidedAt: d.decidedAt }));
 }
 
 function buildSectors(ws: Id): SectorNode[] {
@@ -2982,6 +2998,9 @@ export class FixtureDataSource implements DataSource {
         enabledForClient: eff,
         lastRun: runs.find((r) => r.run.automationId === automation.id)?.run ?? null,
         nextRunAt: next ? next.toISOString() : null,
+        ...(clientId && automation.phase1 === 'active' && draftSources(automation).length > 0
+          ? { startingDrafts: startingDraftsIn(ws.drafts, automation, { workspaceId: wsId, clientId }) }
+          : {}),
       };
     });
     const scores = runs.map((r) => r.run.score).filter((s): s is number => s != null);
@@ -3162,6 +3181,7 @@ export class FixtureDataSource implements DataSource {
       automationId?: string;
       instructions?: string;
       month?: string;
+      sourceDraftId?: Id | null;
     },
   ): Promise<AgentLaunchResult> {
     await sleep(300);

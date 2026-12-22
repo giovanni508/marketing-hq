@@ -223,12 +223,25 @@ export interface ClientDetail {
 
 // ---- Postazione agente ----
 
+/** Una bozza approvata da cui un lavoro può partire (decisione 552). */
+export interface StartingDraft {
+  id: Id;
+  title: string;
+  agentSlug: string;
+  decidedAt: string | null;
+}
+
 export interface AutomationRow {
-  automation: AutomationCatalogEntry;
+  automation: AutomationCatalogEntry & { startsFrom?: string[] };
   /** Con un cliente selezionato: stato effettivo per quel cliente. */
   enabledForClient: boolean | null;
   lastRun: Run | null;
   nextRunAt: string | null;
+  /**
+   * Con un cliente: le bozze approvate da cui può partire, per prima l'ultima. Assente se il lavoro non parte da una
+   * bozza.
+   */
+  startingDrafts?: StartingDraft[];
 }
 
 export interface UsageRow {

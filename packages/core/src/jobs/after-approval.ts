@@ -1,4 +1,4 @@
-import type { AutomationSpec } from '../contracts/index.ts';
+import type { AutomationSpec, Draft, Id } from '../contracts/index.ts';
 
 /** Quale bozza approvata serve a un lavoro: di quale agente e di quale azione (null = qualunque). */
 export interface ApprovalSource {
@@ -7,6 +7,13 @@ export interface ApprovalSource {
 }
 
 const text = (v: unknown): string | null => (typeof v === 'string' ? v : null);
+
+function parseSource(of: string): ApprovalSource {
+  const dot = of.indexOf('.');
+  return dot < 0
+    ? { agentSlug: null, actionId: of }
+    : { agentSlug: of.slice(0, dot), actionId: of.slice(dot + 1) };
+}
 
 /**
  * Da quali bozze approvate parte un'automazione: `after_approval` ("<agente>.<azione>", o la sola azione; anche più d'una)
@@ -18,13 +25,39 @@ export function approvalSources(
   const t = automation?.trigger;
   if (t?.type === 'event' && t.event === 'draft.approved')
     return [{ agentSlug: text(t.filter?.agentSlug), actionId: text(t.filter?.actionId) }];
-  if (t?.type !== 'after_approval') return [];
-  return [t.of].flat().map((of) => {
-    const dot = of.indexOf('.');
-    return dot < 0
-      ? { agentSlug: null, actionId: of }
-      : { agentSlug: of.slice(0, dot), actionId: of.slice(dot + 1) };
-  });
+  return t?.type === 'after_approval' ? [t.of].flat().map(parseSource) : [];
+}
+
+export type StartsFrom = Pick<AutomationSpec, 'trigger' | 'startsFrom'>;
+
+/** Le bozze approvate da cui il lavoro parte, comunque lo si lanci: quelle che lo fanno partire e `startsFrom`. */
+export function draftSources(automation: StartsFrom | null | undefined): ApprovalSource[] {
+  return [...approvalSources(automation), ...(automation?.startsFrom ?? []).map(parseSource)];
+}
+
+/** Una bozza approvata resta tale anche dopo l'esecuzione, comunque sia andata. */
+export const APPROVED_STATUSES = ['approved', 'edited', 'executed', 'failed'] as const;
+
+export interface ClientScope {
+  workspaceId: Id;
+  clientId: Id | null;
+}
+
+type StartingFields = Pick<Draft, 'workspaceId' | 'clientId' | 'status' | 'agentSlug' | 'actionId'>;
+
+/** Il lavoro può partire da questa bozza: approvata, del suo cliente, e di quelle che gli servono. */
+export function canStartFrom<D extends StartingFields>(
+  automation: StartsFrom,
+  draft: D | null,
+  scope: ClientScope,
+): draft is D {
+  return (
+    draft !== null &&
+    draft.workspaceId === scope.workspaceId &&
+    draft.clientId === scope.clientId &&
+    (APPROVED_STATUSES as readonly string[]).includes(draft.status) &&
+    matchesSource(draftSources(automation), draft)
+  );
 }
 
 export function matchesSource(

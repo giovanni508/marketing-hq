@@ -1,6 +1,12 @@
-import type { AutomationSpec, Draft, DriveFileEntry, Id } from '../contracts/index.ts';
+import type { Draft, DriveFileEntry, Id } from '../contracts/index.ts';
 import type { DriveClient } from '../contracts/ports.ts';
-import { type ApprovalSource, approvalSources, matchesSource } from '../jobs/after-approval.ts';
+import {
+  APPROVED_STATUSES,
+  type ClientScope,
+  canStartFrom,
+  draftSources,
+  type StartsFrom,
+} from '../jobs/after-approval.ts';
 import type { HqStore } from '../store/extensions.ts';
 import { draftContentText, READABLE_FILE, REPEATED_FILE } from './previous-steps.ts';
 import { wrapUntrusted } from './untrusted.ts';
@@ -17,15 +23,15 @@ export const APPROVED_SOURCE_LIMITS = {
   total: 100_000,
 };
 
-const APPROVED = ['approved', 'edited', 'executed', 'failed'] as const;
-const isApproved = (d: Pick<Draft, 'status'>): boolean => (APPROVED as readonly string[]).includes(d.status);
 /** Quante bozze approvate recenti si guardano per trovare l'ultima decisa. */
 const RECENT = 10;
 const MAX_FILES = 20;
+/** Quanto del confronto tra il testo dell'agente e quello approvato si mostra. */
+const MAX_DIFF = 8_000;
 const CLOCK_MARGIN_MS = 24 * 60 * 60 * 1000;
 
 export interface ApprovedSource {
-  draft: Pick<Draft, 'id' | 'runId' | 'agentSlug' | 'actionId' | 'title' | 'status' | 'decidedAt'>;
+  draft: Pick<Draft, 'id' | 'runId' | 'agentSlug' | 'actionId' | 'title' | 'status' | 'decidedAt' | 'diff'>;
   content: string;
   files: Array<{ name: string; text: string }>;
   /** File della stessa consegna su Drive: nome e link. */
@@ -35,23 +41,50 @@ export interface ApprovedSource {
 export interface ApprovedSourceScope {
   workspaceId: Id;
   clientId: Id | null;
-  /** La bozza che ha fatto partire il lavoro (null: lancio a mano o passo di un piano). */
-  draftId: Id | null;
+  /**
+   * La bozza che ha fatto partire il lavoro, o quella scelta da chi lo lancia; null = «nessuna». Senza si cerca: nel piano,
+   * o l'ultima approvata per quel cliente.
+   */
+  draftId?: Id | null | undefined;
   /** Run dei passi già fatti del piano: in un piano conta solo ciò che è nato lì. */
   planRunIds: readonly Id[] | null;
 }
 
+/** Le bozze approvate da cui il lavoro può partire per quel cliente: per prima l'ultima decisa. */
+export async function startingDrafts(
+  store: Pick<HqStore, 'drafts'>,
+  automation: StartsFrom,
+  scope: ClientScope,
+): Promise<Draft[]> {
+  const { clientId } = scope;
+  if (!clientId) return [];
+  const recent = await Promise.all(
+    draftSources(automation)
+      .filter((s) => s.agentSlug || s.actionId)
+      .map((s) =>
+        store.drafts.list(scope.workspaceId, {
+          clientId,
+          status: [...APPROVED_STATUSES],
+          ...(s.agentSlug ? { agentSlug: s.agentSlug } : {}),
+          ...(s.actionId ? { actionId: s.actionId } : {}),
+          limit: RECENT,
+        }),
+      ),
+  );
+  return recent
+    .flat()
+    .filter((d) => canStartFrom(automation, d, scope))
+    .sort((a, b) => (b.decidedAt ?? '').localeCompare(a.decidedAt ?? ''))
+    .slice(0, RECENT);
+}
+
 async function findDraft(
   store: Pick<HqStore, 'drafts' | 'runs'>,
-  sources: readonly ApprovalSource[],
+  automation: StartsFrom,
   scope: ApprovedSourceScope,
 ): Promise<Draft | null> {
-  const fits = (d: Draft | null): d is Draft =>
-    d !== null &&
-    d.workspaceId === scope.workspaceId &&
-    d.clientId === scope.clientId &&
-    isApproved(d) &&
-    matchesSource(sources, d);
+  const fits = (d: Draft | null): d is Draft => canStartFrom(automation, d, scope);
+  if (scope.draftId === null) return null;
   if (scope.draftId) {
     const d = await store.drafts.get(scope.draftId);
     return fits(d) ? d : null;
@@ -68,39 +101,18 @@ async function findDraft(
     return null;
   }
   // a mano: l'ultima approvata per quel cliente
-  const { clientId } = scope;
-  if (!clientId) return null;
-  const recent = await Promise.all(
-    sources
-      .filter((s) => s.agentSlug || s.actionId)
-      .map((s) =>
-        store.drafts.list(scope.workspaceId, {
-          clientId,
-          status: [...APPROVED],
-          ...(s.agentSlug ? { agentSlug: s.agentSlug } : {}),
-          ...(s.actionId ? { actionId: s.actionId } : {}),
-          limit: RECENT,
-        }),
-      ),
-  );
-  return (
-    recent
-      .flat()
-      .filter(fits)
-      .sort((a, b) => (b.decidedAt ?? '').localeCompare(a.decidedAt ?? ''))[0] ?? null
-  );
+  return (await startingDrafts(store, automation, scope))[0] ?? null;
 }
 
 /** Null se l'automazione non parte da una bozza approvata, o se una bozza così non c'è. */
 export async function loadApprovedSource(
   deps: { store: HqStore; drive: Pick<DriveClient, 'readText'> },
-  automation: Pick<AutomationSpec, 'trigger'> | null,
+  automation: StartsFrom | null,
   scope: ApprovedSourceScope,
 ): Promise<ApprovedSource | null> {
-  const sources = approvalSources(automation);
-  if (sources.length === 0) return null;
+  if (!automation || draftSources(automation).length === 0) return null;
   const { store, drive } = deps;
-  const draft = await findDraft(store, sources, scope);
+  const draft = await findDraft(store, automation, scope);
   if (!draft) return null;
   const saved = (await store.draftFiles?.list(scope.workspaceId, draft.id).catch(() => [])) ?? [];
   const files = saved.map((f) => ({ name: f.name, text: f.content }));
@@ -153,6 +165,9 @@ export function renderApprovedSource(s: ApprovedSource): string {
         ? `${s.content.slice(0, L.content)}\n[…il resto non ci sta: ${s.content.length} caratteri in tutto. Non completarlo a memoria: dillo nella consegna…]`
         : s.content
     }`,
+    draft.status === 'edited' && draft.diff
+      ? `### Cosa ha cambiato chi ha approvato (- prima, + adesso)\n${draft.diff.length > MAX_DIFF ? `${draft.diff.slice(0, MAX_DIFF)}\n[…]` : draft.diff}`
+      : '',
   ].filter(Boolean);
   let used = blocks.reduce((n, b) => n + b.length + 2, 1200);
   for (const f of s.files) {

@@ -266,8 +266,9 @@ export interface LaunchRequest {
   /** Passi già fatti del piano (`payload.chain.steps`): il Runner ne carica i contenuti (decisione 531). */
   previousSteps?: PreviousStepRef[];
   /**
-   * Bozza approvata che ha fatto partire il lavoro (automazioni dopo l'ok, decisione 552): il Runner ne carica il
-   * contenuto. Senza, per quelle automazioni cerca la bozza giusta nel piano o l'ultima approvata per il cliente.
+   * Bozza approvata che ha fatto partire il lavoro, o scelta da chi lo lancia (decisione 552): il Runner ne carica il
+   * contenuto. Senza, per le automazioni che partono da una bozza cerca quella giusta nel piano, o l'ultima approvata
+   * per il cliente. Null = nessuna.
    */
   sourceDraftId?: Id | null;
   /**
@@ -1219,7 +1220,7 @@ export class Runner {
         const source = await loadApprovedSource({ store, drive: this.d.drive }, automation, {
           workspaceId: req.workspaceId,
           clientId: req.clientId,
-          draftId: req.sourceDraftId ?? null,
+          draftId: req.sourceDraftId,
           planRunIds: req.chainRunId ? (req.previousSteps ?? []).map((s) => s.runId) : null,
         });
         if (source) {

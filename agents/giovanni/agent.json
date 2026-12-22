@@ -1783,7 +1783,8 @@
         "clientDomains": false,
         "readClicks": true,
         "reason": "Funnel, form, survey, smart list, notifiche dei calendari e workflow senza la beta non hanno API: leggere nel pannello GHL le etichette esatte per il piano del browser"
-      }
+      },
+      "startsFrom": ["stephen-strange.email-e-sequenze", "stephen-strange.funnel-completo"]
     },
     {
       "id": "giovanni.pipeline-tag-campi",
@@ -1803,7 +1804,12 @@
         "clientDomains": false,
         "readClicks": true,
         "reason": "Funnel, form, survey, smart list, notifiche dei calendari e workflow senza la beta non hanno API: leggere nel pannello GHL le etichette esatte per il piano del browser"
-      }
+      },
+      "startsFrom": [
+        "stephen-strange.funnel-completo",
+        "stephen-strange.landing-page",
+        "stephen-strange.email-e-sequenze"
+      ]
     },
     {
       "id": "giovanni.montaggio-funnel",
@@ -1844,7 +1850,8 @@
         "clientDomains": false,
         "readClicks": true,
         "reason": "Funnel, form, survey, smart list, notifiche dei calendari e workflow senza la beta non hanno API: leggere nel pannello GHL le etichette esatte per il piano del browser"
-      }
+      },
+      "startsFrom": ["stephen-strange.landing-page", "stephen-strange.funnel-completo"]
     },
     {
       "id": "giovanni.test-end-to-end",

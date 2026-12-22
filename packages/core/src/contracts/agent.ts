@@ -195,6 +195,11 @@ export const AutomationSpec = z.object({
    * mano si lancia comunque.
    */
   builtin: z.boolean().optional(),
+  /**
+   * Bozze approvate da cui il lavoro parte anche quando lo si lancia a mano, "<agente>.<azione>" (contratti 1.13,
+   * decisione 552): le immagini partono dal pacchetto annunci. Un `after_approval` ha già le sue nel trigger.
+   */
+  startsFrom: z.array(z.string().min(1)).min(1).max(5).optional(),
 });
 export type AutomationSpec = z.infer<typeof AutomationSpec>;
 
