@@ -86,6 +86,7 @@ import {
   sourceLines,
   withSourcesSection,
 } from './drive-records.ts';
+import { FINISH_WORK_RULES } from './finish-work.ts';
 import { checkAgentOutput, isFormatIssue, parseHqOutput, replaceSources } from './output.ts';
 import {
   buildApprovedDraftSection,
@@ -926,6 +927,8 @@ export class Runner {
         !browserRule && browserWanted.wanted && !approved && 'unavailable' in browserWanted
           ? `## Browser non disponibile\nQuesta automazione userebbe il browser, ma qui non c'è: ${browserWanted.unavailable}. Se senza non puoi fare il lavoro consegna status "needs_input" e dì alla persona cosa installare o agganciare; non cercare altre strade.`
           : null,
+        // sempre per ultima: è ciò che il modello legge subito prima del compito (decisione 496)
+        approved ? null : FINISH_WORK_RULES,
       ]
         .filter(Boolean)
         .join('\n\n');
@@ -1112,10 +1115,15 @@ export class Runner {
       }
       const contextMarkdown = approved ? renderExecutionContext(ctx) : renderContext(ctx, materials, summary);
       const rules = effectiveQualityRules(manifest.eval);
+      // anche chi lancia solo l'azione (senza automazione) riceve le istruzioni dell'automazione che la usa
+      const automationInstructions = (
+        automation ?? manifest.automations.find((a) => a.actionId && a.actionId === action?.id)
+      )?.instructions;
       const task: TaskSpec = {
         title: approved
           ? `Esecuzione della bozza approvata: ${approved.title}`
           : (automation?.name ?? action?.name ?? `Lancio manuale di ${manifest.name}`),
+        ...(!approved && automationInstructions ? { automationInstructions } : {}),
         instructions: [
           approved ? null : req.instructions,
           approved ? buildApprovedDraftSection(approved, tools.writeTool, expected) : null,

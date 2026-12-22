@@ -6373,9 +6373,9 @@
     }
   },
   "stephen-strange": {
-    "contractsVersion": "1.2.0",
+    "contractsVersion": "1.12.0",
     "id": "stephen-strange",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "name": "Stephen Strange",
     "role": "Landing, funnel ed email",
     "color": "#CF86EA",
@@ -6470,6 +6470,7 @@
         "outputFolder": "05_Sito e SEO",
         "actionId": "landing-page",
         "options": {},
+        "instructions": "Consegna una pagina curata, non il minimo corretto: chi la apre deve vedere subito che è stata disegnata per questo cliente.\n- Gerarchia tipografica netta: pochi livelli ben distinti per dimensione e peso (titolo principale, titoli di sezione, testo, note), righe non troppo larghe e interlinea comoda.\n- Ritmo tra le sezioni: alterna sfondi, densità e disposizione (testo e immagine affiancati, elenco, fascia a tutta larghezza per l'offerta), con spazi regolari. Due sezioni di fila non devono sembrare la stessa.\n- Palette del cliente usata con un criterio: un colore per le azioni, uno per gli accenti, i neutri per il resto. Se la palette manca, non inventarla: dai personalità alla pagina con tipografia, spazi e contrasti tra neutri.\n- Immagini: le foto vere del cliente. Dove mancano, disegna illustrazioni, forme o trame in CSS o in SVG dentro il file, con i suoi colori. Mai immagini finte di persone, mai riquadri vuoti in attesa di una foto.\n- Dettagli rifiniti: stati di pulsanti e campi (passaggio del mouse, selezione da tastiera, errore, invio riuscito), bordi, ombre e icone di un solo stile, nessun testo tagliato su un telefono largo 360 px. Un movimento leggero va bene se è solo CSS e si spegne con `prefers-reduced-motion`.\nRestano tutti i vincoli del tuo prompt: un solo file HTML con il CSS dentro, nessuno script esterno, una sola azione principale, contrasto leggibile. La cura serve a far leggere e a far agire, non a decorare. Se chi ha lanciato chiede uno stile diverso, segui la sua richiesta.",
         "phase1": "active",
         "defaultEnabled": true
       },
@@ -6485,6 +6486,7 @@
         "outputFolder": "05_Sito e SEO",
         "actionId": "funnel-completo",
         "options": {},
+        "instructions": "Consegna pagine ed email curate, non il minimo corretto, che si riconoscano come un unico lavoro: stessi caratteri, colori, pulsanti e spazi dalla prima pagina all'ultima email.\n- Gerarchia tipografica netta: pochi livelli ben distinti per dimensione e peso, righe non troppo larghe e interlinea comoda.\n- Ritmo tra le sezioni: alterna sfondi, densità e disposizione, con spazi regolari. Due sezioni di fila non devono sembrare la stessa.\n- Palette del cliente usata con un criterio: un colore per le azioni, uno per gli accenti, i neutri per il resto. Se la palette manca, non inventarla: lavora con tipografia, spazi e contrasti tra neutri.\n- Immagini: le foto vere del cliente. Dove mancano, disegna illustrazioni, forme o trame in CSS o in SVG dentro il file (nelle email, con celle colorate e bordi). Mai immagini finte di persone, mai riquadri vuoti in attesa di una foto.\n- Dettagli rifiniti: stati di pulsanti e campi (passaggio del mouse, selezione da tastiera, errore, invio riuscito), bordi e icone di un solo stile, nessun testo tagliato su un telefono largo 360 px.\n- La pagina di ringraziamento merita la stessa cura: conferma chiara, cosa succede adesso, un solo passo successivo.\nRestano tutti i vincoli del tuo prompt: pagine in un solo file HTML con il CSS dentro, email a tabelle con CSS inline, nessuno script esterno, una sola azione principale per pagina, contrasto leggibile. Se chi ha lanciato chiede uno stile diverso, segui la sua richiesta.",
         "phase1": "active",
         "defaultEnabled": true
       },
@@ -6500,6 +6502,7 @@
         "outputFolder": "03_Marketing/Strategie",
         "actionId": "email-e-sequenze",
         "options": {},
+        "instructions": "Consegna email curate, non il minimo corretto, che si riconoscano come un'unica serie.\n- Gerarchia tipografica netta: un titolo che si legge per primo, testo da 16 px con interlinea comoda, note più piccole, un solo pulsante ben visibile.\n- Ritmo: blocchi distinti, separati da spazio e da sfondi leggeri (testata con nome o logo del cliente, messaggio, riquadro dell'offerta, pulsante, piede). Mai un muro di testo.\n- Palette del cliente usata con un criterio: un colore per il pulsante, uno per gli accenti, i neutri per il resto, leggibili anche con il tema scuro. Se la palette manca, non inventarla: lavora con tipografia, spazi e contrasti tra neutri.\n- Immagini: le foto vere del cliente. Dove mancano, usa fasce di colore, bordi e numeri grandi costruiti con celle di tabella e CSS inline. Mai immagini finte di persone, mai riquadri vuoti in attesa di una foto. L'email deve reggersi anche con le immagini bloccate.\n- Dettagli rifiniti: margini uguali da un'email all'altra, pulsante comodo da toccare con il pollice, oggetto e anteprima che si completano invece di ripetersi.\nRestano tutti i vincoli del tuo prompt: layout a tabelle largo 600 px, CSS inline, nessun JavaScript, versione in solo testo, piede con mittente e disiscrizione. Se chi ha lanciato chiede uno stile diverso, segui la sua richiesta.",
         "phase1": "active",
         "defaultEnabled": true
       },

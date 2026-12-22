@@ -138,6 +138,12 @@ export const AutomationSpec = z.object({
   /** Azione che esegue, se di livello action/spend. */
   actionId: Slug.optional(),
   options: JsonObject.default({}),
+  /**
+   * Istruzioni di questa automazione (contratti 1.12, decisione 497): il Runner le mette nel messaggio che assegna il
+   * lavoro, sotto il nome del compito e prima di quelle di chi lancia. Per ciò che rende meglio chiesto lì che nel
+   * prompt di sistema (es. la cura visiva di una pagina). Chi legge contratti più vecchi le ignora.
+   */
+  instructions: z.string().min(1).max(4000).optional(),
   phase1: Phase1Status.default('coming_soon'),
   /** Interruttore di default quando l'agente è acceso per un cliente. */
   defaultEnabled: z.boolean().default(false),

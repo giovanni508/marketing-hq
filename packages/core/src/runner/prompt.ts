@@ -163,6 +163,8 @@ export function renderExecutionContext(ctx: RunContext): string {
 export interface TaskSpec {
   /** Nome dell'automazione o dell'azione che si sta svolgendo. */
   title: string;
+  /** Istruzioni dell'automazione, dal manifest (`AutomationSpec.instructions`). */
+  automationInstructions?: string;
   /** Istruzioni libere di chi ha premuto Lancia. */
   instructions?: string;
   /** Il livello dell'esito (read, draft, action, spend). */
@@ -184,6 +186,14 @@ export interface TaskSpec {
    * per votare. Senza, valgono le descrizioni brevi del manifest.
    */
   rubricLevels?: AgentRubricFile | null;
+}
+
+/** Il compito: nome, istruzioni dell'automazione (dal manifest), poi quelle di chi ha lanciato, che hanno l'ultima parola. */
+function taskSection(task: TaskSpec): string {
+  const asked = task.instructions
+    ? `${task.automationInstructions ? 'Istruzioni di chi ha lanciato:\n' : ''}${task.instructions}`
+    : '';
+  return `## Compito\n${[task.title, task.automationInstructions ?? '', asked].filter(Boolean).join('\n\n')}`;
 }
 
 /**
@@ -426,7 +436,7 @@ function renderScores(r: RevisionNotes): string {
 export function buildDraftPrompt(contextMarkdown: string, task: TaskSpec, revision?: RevisionNotes): string {
   const parts = [
     contextMarkdown,
-    `## Compito\n${task.title}${task.instructions ? `\n\n${task.instructions}` : ''}`,
+    taskSection(task),
     `Livello dell'esito: ${task.level}. ${task.level === 'read' ? 'Solo analisi e report: nessuna azione.' : 'Produci una bozza da far approvare: non eseguire nulla.'}`,
   ];
   parts.push(
