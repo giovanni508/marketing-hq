@@ -14,6 +14,8 @@ import {
 } from '@hq/core';
 import { IsolatedExecutor, NO_AUTO_MEMORY_ENV } from '@hq/runtime/computer';
 import { createFakeResponder } from '../fake-claude.ts';
+import { type Crm, ghl } from './connettori-dati.mjs';
+import { consegnaConPersone } from './consegne-finte.ts';
 import { sitoDi } from './controlli.ts';
 
 /** Ciò che si registra di ogni richiesta al modello: serve a P0 (isolamento) e al rapporto. */
@@ -66,12 +68,15 @@ export const scrittureViste = (dir: string): Vista[] =>
 
 const FINTI = fileURLToPath(new URL('./connettori-finti.mjs', import.meta.url));
 
-/** Il file `--mcp-config` con i due server finti, l'unico che l'involucro accetta. */
-export function scriviConfigFinti(file: string, dir: string): void {
+/**
+ * Il file `--mcp-config` con i due server finti, l'unico che l'involucro accetta. `adesso` è uguale per tutto il giro:
+ * ogni sessione avvia server nuovi, che devono avere gli stessi dati.
+ */
+export function scriviConfigFinti(file: string, dir: string, adesso = Date.now()): void {
   const server = (quale: string) => ({
     command: process.execPath,
     args: [FINTI, quale],
-    env: { HQ_SCENARIO_CONNETTORI_DIR: dir },
+    env: { HQ_SCENARIO_CONNETTORI_DIR: dir, HQ_SCENARIO_OGGI: new Date(adesso).toISOString() },
   });
   writeFileSync(file, JSON.stringify({ mcpServers: { ghl: server('ghl'), 'meta-ads': server('meta') } }));
 }
@@ -246,18 +251,36 @@ class Ibrido implements ClaudeExecutor {
 /** Cambia la risposta del modello finto: serve ai test per provare che un errore vero fa cadere il suo controllo. */
 export type Altera = (testo: string, agente: string) => string;
 
-/** Il Claude finto della simulazione, con in più la ricerca sul web di Teo (per il controllo delle fonti). */
+/**
+ * Il Claude finto della simulazione, con in più i lavori che leggono persone dal server finto e la ricerca sul web di
+ * Teo (per il controllo delle fonti).
+ */
 function modelloFinto(
   deps: {
     store: Pick<HqStore, 'runs' | 'clients'>;
     agents: { get(slug: string): { manifest: AgentManifest } | undefined };
   },
+  dati: { crm: Crm; adesso: number },
   altera: Altera = (testo) => testo,
 ): FakeExecutor {
   const risponde = createFakeResponder(deps);
+  const conPersone = async (req: ClaudeRunRequest) => {
+    const manifest = deps.agents.get(req.meta.agentSlug)?.manifest;
+    if (!manifest || req.meta.phase !== 'draft' || req.meta.purpose) return null;
+    const run = await deps.store.runs.get(req.meta.runId);
+    const input = (run?.input ?? {}) as { options?: Record<string, unknown>; instructions?: string | null };
+    return consegnaConPersone({
+      manifest,
+      automationId: run?.automationId ?? null,
+      opzioni: input.options ?? {},
+      istruzioni: input.instructions ?? '',
+      regola: policyOf(req)?.ghlReads,
+      ...dati,
+    });
+  };
   return new FakeExecutor({
     responder: async (req, i) => {
-      const r = await risponde(req, i);
+      const r = (await conPersone(req)) ?? (await risponde(req, i));
       const base = typeof r === 'string' ? { text: r } : { ...r };
       if (req.meta.phase === 'draft') base.text = altera(base.text, req.meta.agentSlug);
       if (req.meta.agentSlug !== 'bruce-wayne' || req.meta.phase !== 'draft') return base;
@@ -277,6 +300,10 @@ export interface Esecutori {
   richieste: Richiesta[];
   scritture: Scrittura[];
   ambigue: Set<string>;
+  /** Le persone e i conti dell'account finto all'inizio del giro, con cui si confrontano le consegne. */
+  crm: Crm;
+  /** L'inizio del giro: le date dei dati finti partono da qui. */
+  adesso: number;
   /** Tutto ciò che il servizio ha ricevuto in scrittura, anche fuori dalle esecuzioni. */
   arrivate(): Arrivata[];
 }
@@ -302,15 +329,17 @@ export function creaEsecutori(
   const scritture: Scrittura[] = [];
   const imitate: Arrivata[] = [];
   const ambigue = new Set<string>();
+  const adesso = Date.now();
+  const crm = ghl(adesso);
   const imitazione = ripetitore((s) => {
     scritture.push(s);
     imitate.push({ at: new Date().toISOString(), strumento: s.name, input: s.input });
   }, ambigue);
   let modello: ClaudeExecutor;
   let esecuzioni: ClaudeExecutor = imitazione;
-  if (opzioni.modo === 'finto') modello = modelloFinto(opzioni, opzioni.altera);
+  if (opzioni.modo === 'finto') modello = modelloFinto(opzioni, { crm, adesso }, opzioni.altera);
   else {
-    scriviConfigFinti(opzioni.connettori.config, opzioni.connettori.dir);
+    scriviConfigFinti(opzioni.connettori.config, opzioni.connettori.dir, adesso);
     modello = new LocalCliExecutor({
       command: process.execPath,
       commandArgs: [fileURLToPath(new URL('./claude-sandbox.mjs', import.meta.url))],
@@ -337,7 +366,15 @@ export function creaEsecutori(
           input: v.input,
         }))
       : [];
-  return { executor: isolato, richieste, scritture, ambigue, arrivate: () => [...veri(), ...imitate] };
+  return {
+    executor: isolato,
+    richieste,
+    scritture,
+    ambigue,
+    crm,
+    adesso,
+    arrivate: () => [...veri(), ...imitate],
+  };
 }
 
 /** Righe bloccate dall'involucro: se ce n'è una, un server MCP vero era visibile. */
