@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import {
   existsSync,
   mkdirSync,
@@ -22,13 +23,12 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const LIGHT = join(ROOT, 'hq-light');
 const generati = generaHqLight(ROOT);
 const carica = (p: string) => import(pathToFileURL(join(LIGHT, p)).href);
+const impostazioni = (tipo: string) => JSON.parse(generati.get(`.claude/sessioni/${tipo}.json`) ?? '{}');
 
 // biome-ignore lint/suspicious/noExplicitAny: i file generati sono JavaScript senza tipi
 let script: any;
 // biome-ignore lint/suspicious/noExplicitAny: come sopra
 let ponte: any;
-// biome-ignore lint/suspicious/noExplicitAny: come sopra
-let guardia: any;
 const temporanee: string[] = [];
 const temp = () => {
   const d = mkdtempSync(join(tmpdir(), 'hq-sessioni-'));
@@ -39,7 +39,6 @@ const temp = () => {
 beforeAll(async () => {
   script = await carica('avvia-squadra.mjs');
   ponte = await carica('.claude/hooks/ponte.mjs');
-  guardia = await carica('.claude/hooks/guardia.mjs');
 });
 afterAll(() => {
   for (const d of temporanee) rmSync(d, { recursive: true, force: true });
@@ -146,7 +145,6 @@ describe('avvia-squadra.mjs', () => {
   it('ogni sessione parte con le sue impostazioni: niente programmi MCP della persona, browser solo a chi lo usa', async () => {
     const { avvia, avvii } = finto();
     await avvia();
-    const impostazioni = (tipo: string) => JSON.parse(generati.get(`.claude/sessioni/${tipo}.json`) ?? '{}');
     for (const c of avvii()) {
       const tipo = c.args[c.args.indexOf('--agent') + 1] as string;
       expect(c.args[c.args.indexOf('--settings') + 1]).toBe(`.claude/sessioni/${tipo}.json`);
@@ -636,22 +634,37 @@ describe('hq-light: sessioni separate', () => {
     }
   });
 
-  it('approva solo il Capo da Zeno: la sua sessione sì, gli altri agenti e i sottoagenti no', () => {
-    const scrivi = (extra: Record<string, unknown>) =>
-      guardia.decidi({
-        tool_name: 'Write',
-        tool_input: {
-          file_path: join(LIGHT, 'bozze', 'x.md'),
-          content: 'stato: approvata\napprovata_da: Capo\n',
-        },
-        cwd: LIGHT,
-        ...extra,
+  it('approva solo il Capo da Zeno: la sessione aperta dallo script sì, ogni altro agente no', () => {
+    // la guardia vera, come processo, con le variabili che le dà il file di impostazioni della sessione
+    const scrivi = (tipo: string | null, sessione: string | null, extra: Record<string, unknown> = {}) => {
+      const env = { ...process.env, CLAUDE_PROJECT_DIR: LIGHT };
+      delete env.HQ_LIGHT_SESSIONE;
+      const r = spawnSync(process.execPath, [join(LIGHT, '.claude', 'hooks', 'guardia.mjs')], {
+        input: JSON.stringify({
+          hook_event_name: 'PreToolUse',
+          tool_name: 'Write',
+          tool_input: {
+            file_path: join(LIGHT, 'bozze', 'x.md'),
+            content: 'stato: approvata\napprovata_da: Capo\n',
+          },
+          cwd: LIGHT,
+          ...(tipo ? { agent_type: tipo } : {}),
+          ...extra,
+        }),
+        env: { ...env, ...(sessione ? impostazioni(sessione).env : {}) },
+        encoding: 'utf8',
       });
-    expect(scrivi({})).toBeNull();
-    expect(scrivi({ agent_type: 'zeno' })).toBeNull();
-    expect(scrivi({ agent_type: 'kai' })?.hookSpecificOutput.permissionDecision).toBe('deny');
-    expect(scrivi({ agent_type: 'zeno', agent_id: 'sub-1' })?.hookSpecificOutput.permissionDecision).toBe(
-      'deny',
-    );
+      return r.stdout.trim() ? JSON.parse(r.stdout).hookSpecificOutput.permissionDecision : null;
+    };
+    // a squadra: la Regia non ha un tipo
+    expect(scrivi(null, null)).toBeNull();
+    expect(scrivi('zeno', 'zeno')).toBeNull();
+    expect(scrivi('zeno', 'zeno', { agent_id: 'sub-1' })).toBe('deny');
+    // a squadra, con i compagni in riquadri separati, Zeno non ha `agent_id`: senza il segno resta un compagno
+    expect(scrivi('zeno', null)).toBe('deny');
+    expect(scrivi('kai', 'kai')).toBe('deny');
+    expect(script.SQUADRA.filter((m: { tipo: string }) => impostazioni(m.tipo).env)).toEqual([
+      expect.objectContaining({ tipo: 'zeno' }),
+    ]);
   });
 });

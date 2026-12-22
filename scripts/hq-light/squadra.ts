@@ -31,10 +31,17 @@ export function renderSessione(o: {
   /** Il server del browser della light in `.mcp.json`. */
   server: string;
   usaBrowser: boolean;
+  /**
+   * Il coordinatore: in una sessione sua registra le approvazioni del Capo. La guardia lo riconosce da questo segno,
+   * che esiste solo qui: a squadra, un compagno Zeno in un riquadro separato (tmux, iTerm2) è identico a lui per tutto
+   * il resto.
+   */
+  coordinatore: boolean;
 }): string {
   const nomi = o.connettori.filter((n) => NOME_SERVER.test(n));
   if (o.usaBrowser) nomi.push(o.server);
   const impostazioni = {
+    ...(o.coordinatore ? { env: { HQ_LIGHT_SESSIONE: 'separata' } } : {}),
     allowedMcpServers: [
       { serverUrl: '*://*' },
       ...[...new Set(nomi)].sort().map((serverName) => ({ serverName })),

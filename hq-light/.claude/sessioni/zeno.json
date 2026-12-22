@@ -1,4 +1,7 @@
 {
+  "env": {
+    "HQ_LIGHT_SESSIONE": "separata"
+  },
   "allowedMcpServers": [
     {
       "serverUrl": "*://*"

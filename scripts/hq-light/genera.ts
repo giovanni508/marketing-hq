@@ -1252,6 +1252,7 @@ export function generaHqLight(repoRoot: string): Map<string, string> {
         connettori: nomiServer(connettoriSessione(a), registro),
         server: BROWSER_SERVER_NAME,
         usaBrowser: dominiBrowser(a.manifest).length > 0,
+        coordinatore: a.entry.slug === PERSON_REPLY_COORDINATOR,
       }),
     );
   out.set('avvia-squadra.mjs', renderAvviaSquadra(squadraDaAvviare(agenti), AVVISO_GENERATO));

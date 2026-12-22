@@ -132,7 +132,7 @@ export interface DatiGuardia {
   browser: DatiBrowser;
   /** Chiave: nome del tipo di agente (es. "kai"). */
   agenti: Record<string, DatiAgente>;
-  /** Tipo del coordinatore: in una sessione tutta sua è la Regia (decisione 516). */
+  /** Tipo del coordinatore: in una sessione separata, aperta da `avvia-squadra.mjs`, è la Regia (decisione 516). */
   regia: string;
   /** Operazioni GHL di sola lettura ammesse con `execute_operation`. */
   letturaGhl: string[];
@@ -229,6 +229,10 @@ export const AMBIENTE = {
   },
   clone(evento) {
     return existsSync(join(cartella(evento), '.git'));
+  },
+  /** Sessione aperta da avvia-squadra.mjs: il segno sta nelle impostazioni del solo coordinatore (.claude/sessioni/). */
+  separata() {
+    return process.env.HQ_LIGHT_SESSIONE === 'separata';
   },
   /** La scheda del cliente (clienti/<cliente>/scheda.md), o null. */
   scheda(evento, cliente) {
@@ -488,12 +492,13 @@ function terminale(evento, dati, ambiente) {
 }
 
 /**
- * Chi non può approvare una bozza: ogni agente, tranne il coordinatore quando è una sessione tutta sua (decisione 516).
- * Un sottoagente o un compagno con 'agent_id' non è mai la Regia.
+ * Chi non può approvare una bozza: ogni agente, tranne il coordinatore in una sessione separata (decisione 516). Un
+ * sottoagente ha 'agent_id'; un compagno di squadra può non averlo (riquadri tmux o iTerm2), ma non ha il segno.
  */
-function compagno(evento, dati) {
+function compagno(evento, dati, ambiente) {
   if (typeof evento.agent_type !== 'string' || !evento.agent_type) return false;
-  return !(dati.regia && norm(evento.agent_type) === dati.regia && !evento.agent_id);
+  if (!dati.regia || norm(evento.agent_type) !== dati.regia || evento.agent_id) return true;
+  return ambiente.separata?.() !== true;
 }
 
 /** Decide una chiamata (null: nessuna decisione). */
@@ -501,7 +506,7 @@ export function decidi(evento, dati = DATI, ambiente = AMBIENTE) {
   const tool = typeof evento?.tool_name === 'string' ? evento.tool_name : '';
   if (tool === 'Bash' || tool === 'PowerShell') return terminale(evento, dati, ambiente);
   if (tool === 'Write' || tool === 'Edit' || tool === 'MultiEdit')
-    return compagno(evento, dati) ? scritturaBozza(evento, ambiente) : null;
+    return compagno(evento, dati, ambiente) ? scritturaBozza(evento, ambiente) : null;
   if (!tool.startsWith('mcp__')) return null;
   const parti = tool.split('__');
   const server = parti[1] ?? '';
