@@ -203,6 +203,19 @@ describe('passa a Claude Code: la sessione e il suo job', () => {
     });
   });
 
+  it('in un’agenzia sospesa il computer non prende la richiesta, come per gli altri lavori', async () => {
+    const pc = await device(U.socio, NUOVO);
+    const s = await as(U.socio).start(SP, null);
+    await admin(`update public.workspaces set status = 'suspended' where id = $1`, [SP]);
+    try {
+      expect(await as(U.socio).claim(pc)).toBeNull();
+      expect(await claim(U.socio, pc, NUOVO)).toEqual([]);
+    } finally {
+      await admin(`update public.workspaces set status = 'active' where id = $1`, [SP]);
+    }
+    expect((await as(U.socio).claim(pc))?.id).toBe(s.jobId);
+  });
+
   it('il job non si scrive a mano in coda', async () => {
     expect(
       await errorOf(

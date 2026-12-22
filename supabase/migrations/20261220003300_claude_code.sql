@@ -261,6 +261,8 @@ begin
       and q.run_at <= now()
       and q.target_device_id = p_device_id
       and q.target_user_id = v_device.user_id
+      -- come in `claim_job`: in un'agenzia sospesa non si prende niente
+      and private.can_operate_as(q.workspace_id, q.client_id, v_device.user_id)
     order by q.created_at
     limit 1
     for update skip locked
