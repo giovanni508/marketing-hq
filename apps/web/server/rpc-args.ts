@@ -134,6 +134,15 @@ export const RPC_ARGS = {
   getAccountDiscovery: z.tuple([Id, Id]),
   cancelAccountDiscovery: z.tuple([Id, Id]),
   linkClientAccount: z.tuple([Id, Id, NewClientAccount]),
+  // «Passa a Claude Code» (decisioni 510-514)
+  startClaudeCode: z.tuple([Id, z.object({ clientId: Id.nullable() })]),
+  getClaudeCode: z.tuple([Id]),
+  listClaudeCodeEvents: z.tuple([
+    Id,
+    Id,
+    z.object({ afterSeq: z.number().int().min(-1).optional() }).optional(),
+  ]),
+  closeClaudeCode: z.tuple([Id, Id]),
   // account Claude del computer e indirizzi "Autorizza" (decisioni 401-408); il codice è breve e senza spazi (ricontrollato dal DB)
   startClaudeAccountSwitch: z.tuple([Id]),
   getClaudeAccountSwitch: z.tuple([Id]),

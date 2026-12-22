@@ -3,6 +3,7 @@ import type {
   AgentLaunchResult,
   ChatChannelKey,
   ChatMessage,
+  ClaudeCodeEvent,
   ClientAccount,
   ClientImport,
   ClientImportSource,
@@ -37,6 +38,8 @@ import {
   type ChatChannelView,
   type ChatPage,
   type ChatReplyStateView,
+  type ClaudeCodeOverview,
+  type ClaudeCodeSessionView,
   type ClaudeLoginView,
   type ClientDetail,
   type ClientHistoryPanel,
@@ -743,6 +746,18 @@ export class BackendDataSource implements DataSource {
   }
   cancelAccountDiscovery(ws: Id, discoveryId: Id): Promise<AccountDiscovery> {
     return this.rpc('cancelAccountDiscovery', ws, discoveryId);
+  }
+  startClaudeCode(ws: Id, input: { clientId: Id | null }): Promise<ClaudeCodeSessionView> {
+    return this.rpc('startClaudeCode', ws, input);
+  }
+  getClaudeCode(ws: Id): Promise<ClaudeCodeOverview> {
+    return this.rpc('getClaudeCode', ws);
+  }
+  listClaudeCodeEvents(ws: Id, sessionId: Id, options?: { afterSeq?: number }): Promise<ClaudeCodeEvent[]> {
+    return this.rpc('listClaudeCodeEvents', ws, sessionId, options ?? {});
+  }
+  closeClaudeCode(ws: Id, sessionId: Id): Promise<ClaudeCodeSessionView> {
+    return this.rpc('closeClaudeCode', ws, sessionId);
   }
   linkClientAccount(ws: Id, clientId: Id, account: NewClientAccount): Promise<ClientAccount> {
     return this.rpc('linkClientAccount', ws, clientId, account);

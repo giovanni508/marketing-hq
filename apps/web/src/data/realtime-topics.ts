@@ -43,6 +43,9 @@ export const TABLE_TOPICS: Readonly<Record<string, readonly Topic[]>> = {
   // piano di Zeno in sequenza (migrazione 002900): la scheda del piano (che ascolta anche le bozze) e il Live
   chain_runs: ['runs'],
   chain_run_steps: ['runs'],
+  // «Passa a Claude Code» (migrazione 003300): stato della sessione e conversazione
+  claude_code_sessions: ['claudeCode'],
+  claude_code_events: ['claudeCode'],
 };
 
 /** Le tabelle da ascoltare perché una schermata riceva l'argomento. */

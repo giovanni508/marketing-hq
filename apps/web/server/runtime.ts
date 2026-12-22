@@ -11,6 +11,7 @@ import {
   ChatNarrator,
   ChatReplier,
   ChatService,
+  CLAUDE_CODE_CAPABILITY,
   createDefaultHandlers,
   createTranscriptionHandler,
   DEMO_USER_IDS,
@@ -43,6 +44,7 @@ import {
 } from '@hq/core';
 import { CostLedger, costsSpendPolicy, listinoSpendPricer } from '@hq/costs';
 import {
+  createClaudeCodeRepository,
   createClaudeLoginRepository,
   createDictationRepository,
   createPersonRepliesRepository,
@@ -86,6 +88,7 @@ import { JOB_EXPIRY_SECONDS_DEFAULT, sweepExpiredJobs } from './job-expiry.ts';
 import { WebPushSender } from './push/sender.ts';
 import { loadVapid, type VapidKeys } from './push/vapid.ts';
 import type { DriveRoot, DriveStructureResult, ServiceRuntime } from './service-runtime.ts';
+import { createSimClaudeCode } from './sim-claude-code.ts';
 import { SIM_ACCOUNT, SIM_ACCOUNT_LABEL, SimLoginProcess } from './sim-claude-login.ts';
 import { openSimDb, repoRoot } from './sim-db.ts';
 import { demoInventory } from './sim-inventory.ts';
@@ -694,6 +697,11 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
       ) => notify(repo.reportGhl(id, status, ex)),
     };
   };
+  // «Passa a Claude Code» (decisioni 510-514): lanciatore finto, nessuna finestra e nessun Claude
+  const simClaudeCode = createSimClaudeCode({
+    tickMs: Math.min(llmDelayMs, 1500),
+    onChange: (ws) => hub.topics(ws, 'claudeCode'),
+  });
   const fakeDropbox = new FakeDropboxReader()
     .add(
       '/clienti/palestra demo/note/listino 2025.txt',
@@ -718,7 +726,7 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
         capabilities: async () => [
           ...new Set([
             // un Viewer non lancia agenti: il suo computer non prende i job di run (le RLS sulle run lo rifiuterebbero)
-            ...(roles.get(d.user_id) === 'viewer' ? [] : ['claude']),
+            ...(roles.get(d.user_id) === 'viewer' ? [] : ['claude', CLAUDE_CODE_CAPABILITY]),
             ...(await caps(d.id)).filter(
               (c) => c !== TRANSCRIBER_CAPABILITY && !(c === 'claude' && roles.get(d.user_id) === 'viewer'),
             ),
@@ -790,6 +798,10 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
             });
             return { esito: r.outcome };
           },
+          claude_code_session: simClaudeCode.handler(
+            d.user_id,
+            createClaudeCodeRepository(new PgGateway(sim.db, d.user_id)),
+          ),
           account_discovery: createAccountDiscoveryHandler({
             store: s,
             searcher: new FakeAccountSearcher({ delayMs: Math.min(llmDelayMs, 1200) }),
@@ -958,6 +970,7 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
       clearInterval(dictationSweep);
       if (jobSweep) clearInterval(jobSweep);
       for (const w of workers) w.stop();
+      await simClaudeCode.stop();
       notifier?.close();
       await notifier?.idle();
       await telegram?.stop();

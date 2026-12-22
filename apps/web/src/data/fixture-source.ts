@@ -9,6 +9,8 @@ import {
   agentPhrase,
   type ChatChannelKey,
   type ChatMessage,
+  CLAUDE_CODE_EVENTS_PAGE,
+  type ClaudeCodeEvent,
   Client,
   type ClientAccount,
   ClientAgentToggle,
@@ -49,6 +51,7 @@ import {
   HISTORY_MEMORY_TAG,
   historyImportTag,
   htmlToStyleText,
+  isClaudeCodeOpen,
   isDiscoveryActive,
   isStyleRunOpen,
   type Job,
@@ -94,6 +97,8 @@ import {
 import * as F from '@hq/core/fixtures';
 import { isLoginOpen, loginCodeProblem, normalizeLoginCode } from '../lib/account-claude.ts';
 import { COMPUTER_OFF_MESSAGE, NO_COMPUTER_MESSAGE, VIEWER_MESSAGE } from '../lib/aggiorna-connettori.ts';
+import { CLAUDE_CODE_ERRORS, isClaudeCodeOfToday, isStartExpired } from '../lib/claude-code.ts';
+import { DEMO_CLAUDE_CODE_FOLDER, DEMO_CLAUDE_CODE_SCRIPT, withAgentState } from '../lib/claude-code-demo.ts';
 import { slugifyName } from '../lib/client-form.ts';
 import { styleExampleProblem } from '../lib/client-style.ts';
 import { buildConnectionsMatrix } from '../lib/connections-matrix.ts';
@@ -124,6 +129,8 @@ import {
   type ChatChannelView,
   type ChatPage,
   type ChatReplyStateView,
+  type ClaudeCodeOverview,
+  type ClaudeCodeSessionView,
   type ClaudeLoginView,
   type ClientAgentRow,
   type ClientDetail,
@@ -795,6 +802,14 @@ const GENERIC_SCRIPT = (name: string): RunSim['script'] => [
   { kind: 'text', message: 'Consegna pronta.' },
 ];
 
+interface FixtureClaudeCode {
+  wsId: Id;
+  userId: Id;
+  v: Omit<ClaudeCodeSessionView, 'requestedByName' | 'mine'>;
+  events: ClaudeCodeEvent[];
+  timer?: ReturnType<typeof setTimeout>;
+}
+
 export class FixtureDataSource implements DataSource {
   private readonly started = Date.now();
   private readonly states = new Map<Id, WsState>();
@@ -831,6 +846,10 @@ export class FixtureDataSource implements DataSource {
   private readonly claudeLabels = new Map<Id, string>();
   /** Durata simulata di ogni passo del cambio account (ms); le prove la accorciano. */
   claudeStepMs = 900;
+  /** «Passa a Claude Code» (simulato): le sessioni con i loro eventi; il "computer" avanza a tempo. */
+  private readonly claudeCodes: FixtureClaudeCode[] = [];
+  /** Durata simulata di ogni passo di Claude Code (ms); le prove la accorciano. */
+  claudeCodeStepMs = 900;
   /** Run tolte dalla lista ("Ferma ed elimina", decisione 472): restano nei dati (costi), la lista non le mostra. */
   private readonly hiddenRuns = new Set<Id>();
   /** Prova: i servizi che nella simulazione non sono collegati o chiedono di nuovo l'accesso. */
@@ -3684,6 +3703,163 @@ export class FixtureDataSource implements DataSource {
       },
       { serverName: 'claude.ai Asana', connectorId: 'asana', url: null },
     ];
+  }
+
+  // ------------------------------------------------------------ «Passa a Claude Code» (decisioni 510-514)
+  private claudeCodeView(ws: WsState, r: FixtureClaudeCode): ClaudeCodeSessionView {
+    return {
+      ...r.v,
+      agents: [...r.v.agents],
+      requestedByName: this.nameOf(ws, r.userId),
+      mine: r.userId === this.me().userId,
+    };
+  }
+  /** Chi la legge: chi l'ha aperta e il Capo, come le RLS. */
+  private claudeCodeRec(ws: WsState, sessionId: Id): FixtureClaudeCode {
+    const role = this.roleIn(ws);
+    const r = this.claudeCodes.find((x) => x.wsId === ws.id && x.v.id === sessionId);
+    if (!r || (r.userId !== this.me().userId && role !== 'capo'))
+      throw new DataError('not_found', 'Sessione di Claude Code non trovata.');
+    return r;
+  }
+
+  /** Il "computer" finto: apre, poi scrive la conversazione di esempio un passo alla volta. */
+  private runClaudeCode(r: FixtureClaudeCode, wsId: Id, step: number) {
+    const next = () => {
+      if (!isClaudeCodeOpen(r.v.phase)) return;
+      const at = this.now().toISOString();
+      if (r.v.phase === 'in_coda') r.v = { ...r.v, phase: 'apertura' };
+      else if (r.v.phase === 'apertura')
+        r.v = {
+          ...r.v,
+          phase: 'aperta',
+          openedAt: at,
+          folder: DEMO_CLAUDE_CODE_FOLDER,
+          message: `${r.v.agents.length} agenti pronti.`,
+          agents: r.v.agents.map((a) => ({ slug: a.slug, state: 'pronto' as const })),
+        };
+      else {
+        const s = DEMO_CLAUDE_CODE_SCRIPT[step];
+        if (!s) return;
+        r.events.push({
+          id: uuid(),
+          sessionId: r.v.id,
+          seq: step,
+          agentSlug: s.agentSlug,
+          kind: s.kind,
+          text: s.text,
+          at,
+        });
+        r.v = {
+          ...r.v,
+          lastEventAt: at,
+          agents: s.state ? withAgentState(r.v.agents, s.agentSlug, s.state) : r.v.agents,
+        };
+        step += 1;
+      }
+      this.emit(wsId, 'claudeCode');
+      this.runClaudeCode(r, wsId, step);
+    };
+    r.timer = setTimeout(next, this.claudeCodeStepMs);
+  }
+
+  /** Stesse regole della RPC: non Viewer, serve un computer acceso; una sola sessione aperta per persona. */
+  async startClaudeCode(wsId: Id, input: { clientId: Id | null }): Promise<ClaudeCodeSessionView> {
+    await sleep(120);
+    const ws = this.ws(wsId);
+    const me = this.me().userId;
+    if (this.roleIn(ws) === 'viewer') throw new DataError('forbidden', CLAUDE_CODE_ERRORS.viewer);
+    if (input.clientId && this.roleIn(ws) !== 'capo' && !this.assigned(ws, input.clientId))
+      throw new DataError('forbidden', CLAUDE_CODE_ERRORS.client);
+    const dev = ws.devices.find((d) => d.userId === me);
+    if (!dev) throw new DataError('invalid', CLAUDE_CODE_ERRORS.noComputer);
+    if (
+      this.now().getTime() - new Date(dev.lastSeenAt).getTime() > DEVICE_ONLINE_SECONDS * 1000 &&
+      dev.lastSeenAt !== F.T.now
+    )
+      throw new DataError('invalid', CLAUDE_CODE_ERRORS.off);
+    const nowIso = this.now().toISOString();
+    const open = this.claudeCodes.find(
+      (x) => x.wsId === wsId && x.userId === me && isClaudeCodeOpen(x.v.phase),
+    );
+    if (open && !isStartExpired(open.v, this.now())) {
+      // riapre la finestra: nella demo cambia solo il momento della richiesta
+      if (open.v.phase === 'aperta')
+        open.v = { ...open.v, clientId: input.clientId, requestedAt: nowIso, message: null };
+      this.emit(wsId, 'claudeCode');
+      return this.claudeCodeView(ws, open);
+    }
+    if (open) {
+      clearTimeout(open.timer);
+      open.v = { ...open.v, phase: 'annullata', closedAt: nowIso };
+    }
+    const rec: FixtureClaudeCode = {
+      wsId,
+      userId: me,
+      events: [],
+      v: {
+        id: uuid(),
+        phase: 'in_coda',
+        message: null,
+        folder: null,
+        clientId: input.clientId,
+        deviceName: dev.name,
+        agents: AGENT_CATALOG.map((a) => ({ slug: a.slug, state: 'da_aprire' as const })),
+        createdAt: nowIso,
+        requestedAt: nowIso,
+        openedAt: null,
+        lastEventAt: null,
+        closedAt: null,
+      },
+    };
+    this.claudeCodes.push(rec);
+    this.runClaudeCode(rec, wsId, 0);
+    this.emit(wsId, 'claudeCode');
+    return this.claudeCodeView(ws, rec);
+  }
+
+  async getClaudeCode(wsId: Id): Promise<ClaudeCodeOverview> {
+    await sleep(40);
+    const ws = this.ws(wsId);
+    const role = this.roleIn(ws);
+    const me = this.me().userId;
+    const all = this.claudeCodes.filter((x) => x.wsId === wsId).reverse();
+    const mine = all.find((x) => x.userId === me);
+    const others =
+      role === 'capo'
+        ? all.filter((x) => x.userId !== me && isClaudeCodeOfToday(x.v, this.now(), 'Europe/Rome'))
+        : [];
+    return {
+      mine: mine ? this.claudeCodeView(ws, mine) : null,
+      others: others.map((x) => this.claudeCodeView(ws, x)),
+    };
+  }
+
+  async listClaudeCodeEvents(
+    wsId: Id,
+    sessionId: Id,
+    options: { afterSeq?: number } = {},
+  ): Promise<ClaudeCodeEvent[]> {
+    await sleep(40);
+    const r = this.claudeCodeRec(this.ws(wsId), sessionId);
+    return r.events.filter((e) => e.seq > (options.afterSeq ?? -1)).slice(-CLAUDE_CODE_EVENTS_PAGE);
+  }
+
+  async closeClaudeCode(wsId: Id, sessionId: Id): Promise<ClaudeCodeSessionView> {
+    await sleep(60);
+    const ws = this.ws(wsId);
+    this.roleIn(ws);
+    const r = this.claudeCodes.find((x) => x.wsId === wsId && x.v.id === sessionId);
+    if (!r || r.userId !== this.me().userId) throw new DataError('forbidden', CLAUDE_CODE_ERRORS.notYours);
+    clearTimeout(r.timer);
+    if (isClaudeCodeOpen(r.v.phase))
+      r.v = {
+        ...r.v,
+        phase: r.v.phase === 'aperta' ? 'chiusa' : 'annullata',
+        closedAt: this.now().toISOString(),
+      };
+    this.emit(wsId, 'claudeCode');
+    return this.claudeCodeView(ws, r);
   }
 
   async getConnectionsMatrix(wsId: Id, clientId: Id | null): Promise<ConnectionsMatrix> {

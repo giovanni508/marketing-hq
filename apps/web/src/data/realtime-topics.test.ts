@@ -43,6 +43,7 @@ const ALL_TOPICS: Topic[] = [
   'chatRead',
   'telegram',
   'style',
+  'claudeCode',
 ];
 
 describe('tabelle → argomenti del tempo reale', () => {

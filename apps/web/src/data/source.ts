@@ -4,6 +4,7 @@ import type {
   AgentLaunchResult,
   ChatChannelKey,
   ChatMessage,
+  ClaudeCodeEvent,
   Client,
   ClientAccount,
   ClientImport,
@@ -27,6 +28,8 @@ import type {
   ChatChannelView,
   ChatPage,
   ChatReplyStateView,
+  ClaudeCodeOverview,
+  ClaudeCodeSessionView,
   ClaudeLoginView,
   ClientDetail,
   ClientHistoryPanel,
@@ -102,7 +105,9 @@ export type Topic =
   /** Inventario di Claude Code dei computer (`device_inventory`). */
   | 'skills'
   /** «Stile e lavori già fatti» dei clienti (`client_style_examples`, `client_style_runs`). */
-  | 'style';
+  | 'style'
+  /** «Passa a Claude Code»: le sessioni e la loro conversazione (`claude_code_sessions`, `claude_code_events`). */
+  | 'claudeCode';
 
 /**
  * Unico punto di accesso ai dati per la UI.
@@ -185,6 +190,22 @@ export interface DataSource {
    * simulazione e in produzione. Dopo: toggle di default degli agenti, canale chat, cartelle Drive (subito o in coda).
    */
   createClient(workspaceId: Id, input: NewClientForm): Promise<CreateClientResult>;
+  /**
+   * «Passa a Claude Code» (decisioni 510-514): apre Claude Code sul MIO computer, con una sessione per agente. Se ho
+   * già una sessione aperta riapre la finestra. Errore leggibile se il computer è spento, vecchio o senza Claude, o se
+   * sono in sola lettura: niente parte ore dopo.
+   */
+  startClaudeCode(workspaceId: Id, input: { clientId: Id | null }): Promise<ClaudeCodeSessionView>;
+  /** La mia ultima sessione e, per il Capo, quelle degli altri di oggi. */
+  getClaudeCode(workspaceId: Id): Promise<ClaudeCodeOverview>;
+  /** Gli ultimi 300 eventi (dopo `afterSeq`), in ordine: solo chi ha aperto la sessione e il Capo. */
+  listClaudeCodeEvents(
+    workspaceId: Id,
+    sessionId: Id,
+    options?: { afterSeq?: number },
+  ): Promise<ClaudeCodeEvent[]>;
+  /** Chiude la mia sessione (o ritira la richiesta non ancora partita). */
+  closeClaudeCode(workspaceId: Id, sessionId: Id): Promise<ClaudeCodeSessionView>;
   /**
    * Rileva gli account GHL e Meta di un cliente (decisioni 390-397): Capo o Manager. La ricerca la fa il computer di chi
    * chiede, con il suo Claude e in sola lettura; una nuova richiesta ritira la precedente. `clientId` null = cliente
