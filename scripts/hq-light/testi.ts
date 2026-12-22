@@ -220,7 +220,8 @@ export const ONBOARDING_MATERIALI: readonly DomandaOnboarding[] = [
     campi: ['Altri lavori già fatti (in `stile/`)'],
   },
   {
-    domanda: 'Altro da sapere: stagionalità, offerte in corso (e fino a quando valgono), cose da non fare mai?',
+    domanda:
+      'Altro da sapere: stagionalità, offerte in corso (e fino a quando valgono), cose da non fare mai?',
     campi: ['Stagionalità', 'Offerte in corso (prezzo, condizioni, data di fine)', 'Da non fare mai'],
   },
 ];
