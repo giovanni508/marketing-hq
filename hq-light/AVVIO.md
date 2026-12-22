@@ -57,3 +57,16 @@ esegue da solo, esattamente come l'hai approvata, e ti fa sapere com'è andata.
 
 Un compagno fermo non consuma. All'avvio ognuno consuma solo per leggere le sue istruzioni e presentarsi.
 Se un giorno vuoi meno compagni, aggiungi al messaggio una riga come: «Crea solo Kai, Dario e Teo».
+
+## L'altro modo: una sessione per agente
+
+Invece della squadra puoi aprire una sessione di Claude Code per ognuno dei 19 agenti e scrivere direttamente a chi
+vuoi. Non serve incollare nessun messaggio. Nel terminale, nella cartella `hq-Light`:
+
+```
+node avvia-squadra.mjs
+```
+
+La prima volta Claude Code ti chiede se ti fidi della cartella: rispondi tu. Alla fine si apre il pannello
+`claude agents`: scegli un agente con le frecce e premi Invio. Da HQ Lab lo stesso si fa con il bottone
+«Passa a Claude Code». Come funziona è spiegato in `LEGGIMI.md`, "Sessioni separate".
