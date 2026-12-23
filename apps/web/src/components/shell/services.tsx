@@ -71,6 +71,7 @@ export function ServicesMenu({ services, phone }: { services: Services; phone?: 
       trigger={
         <button
           type="button"
+          data-guida={phone ? 'claude' : undefined}
           className="flex h-10 shrink-0 items-center gap-2 rounded-ctl px-3 text-xs font-medium text-text-dim transition-colors hover:bg-surface-3/60 hover:text-text max-md:h-11 max-md:min-w-11 max-md:justify-center"
         >
           <StatusLight light={light} size={phone ? 11 : 9} />

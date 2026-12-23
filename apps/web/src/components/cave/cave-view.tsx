@@ -98,7 +98,7 @@ function Room() {
       </div>
 
       {/* il vuoto in mezzo è lo spazio della scena: la camera si centra qui */}
-      <div ref={freeArea} className="relative my-2 min-h-0 flex-1">
+      <div ref={freeArea} data-guida="stanza" className="relative my-2 min-h-0 flex-1">
         {mode === '2d' ? (
           <Cave2D
             stations={stations}
@@ -186,6 +186,7 @@ function ViewMenu() {
   const { mode, reason, chooseMode, quality, qualityPref, chooseQuality } = useStage();
   const [strolls, setStrolls] = usePlayPref('passeggiate');
   const [sounds, setSounds] = usePlayPref('suoni');
+  const [doors, setDoors] = usePlayPref('porte');
   const reduced = useReducedMotion();
   if (!mode) return null;
   const why = reason
@@ -254,6 +255,16 @@ function ViewMenu() {
           checked={sounds}
           color="var(--color-violet)"
           onCheckedChange={setSounds}
+        />
+      </div>
+      <div className="mt-3 flex items-center justify-between gap-3 text-sm">
+        <span>Porte all’ingresso</span>
+        <Toggle
+          label="Porte all’ingresso"
+          checked={doors && !reduced}
+          disabled={reduced}
+          color="var(--color-violet)"
+          onCheckedChange={setDoors}
         />
       </div>
       <Button size="sm" className="mt-3.5 w-full" onClick={() => chooseMode(mode === '3d' ? '2d' : '3d')}>

@@ -5,6 +5,7 @@ export { Button, buttonClass, Spinner } from './components/button.tsx';
 export {
   Details,
   Field,
+  FreeDialog,
   Input,
   Modal,
   Select,

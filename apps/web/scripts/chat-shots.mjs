@@ -101,6 +101,7 @@ async function open(w, h, { mobile = false, path, client = PILOT } = {}) {
       localStorage.setItem('hq.ws', ws);
       localStorage.setItem(`hq.client.${ws}`, c);
       localStorage.setItem(`hq.onboarded.${uid}`, '1');
+      localStorage.setItem(`hq.tutorial.${uid}`, '1');
     },
     [SP, client, CAPO.uid],
   );

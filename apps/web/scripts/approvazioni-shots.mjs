@@ -29,6 +29,7 @@ const open = async (w, h) => {
       localStorage.setItem('hq.session', JSON.stringify(s));
       localStorage.setItem('hq.ws', ws);
       localStorage.setItem(`hq.onboarded.${s.userId}`, '1');
+      localStorage.setItem(`hq.tutorial.${s.userId}`, '1');
     },
     [session, SP],
   );

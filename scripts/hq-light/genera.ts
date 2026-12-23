@@ -108,6 +108,7 @@ import {
   type DomandaOnboarding,
   doveSalvi,
   eseguireBozza,
+  FATTO_TUTORIAL,
   GITIGNORE_LIGHT,
   LEGGIMI_BOZZE,
   LEGGIMI_CLIENTI,
@@ -127,6 +128,7 @@ import {
   type SezioneOnboarding,
   schedaEsempio,
   TRADUZIONE_WEB_LIGHT,
+  tutorialRegia,
 } from './testi.ts';
 
 /** File scritti a mano dentro `hq-light/`: il generatore non li tocca, il test controlla solo che ci siano. */
@@ -762,7 +764,7 @@ ${squadraTabella(agenti, registro)}
 
 Cosa fa ognuno, automazione per automazione: \`squadra/chi-fa-cosa.md\`. Connettori: \`squadra/connettori.md\`. Skill: \`squadra/skill.md\`.
 Guida di stile di un cliente: \`squadra/guida-di-stile.md\`. Materiali di un cliente: \`squadra/materiali.md\`.
-Modelli per immagini e video, con i prezzi: \`squadra/modelli.md\`.
+Modelli per immagini e video, con i prezzi: \`squadra/modelli.md\`. Il tutorial per il Capo: \`squadra/tutorial.md\`.
 
 ## Avvio (quando il Capo incolla il prompt di avvio)
 
@@ -788,6 +790,12 @@ Modelli per immagini e video, con i prezzi: \`squadra/modelli.md\`.
    piani aspettano la risposta di un cliente.
 7. Chiudi con una domanda: "Facciamo l'onboarding di un cliente? Dimmi quale: uno nuovo oppure uno di questi: <le
    cartelle di \`clienti/\` tranne \`_esempio\`>." Se il Capo dice sì, segui "Onboarding di un cliente".
+   Se in \`memoria/squadra.md\` non c'è la riga «${FATTO_TUTORIAL}», prima della domanda aggiungi: «È la prima volta? Scrivi
+   "tutorial": in due minuti ti mostro come si lavora.»
+
+## Tutorial (quando il Capo scrive «tutorial», «come funziona?» o «fammi vedere come si usa»)
+
+Leggi \`squadra/tutorial.md\` e portalo in giro tu, un passo per messaggio. Vale anche nella sessione separata di ${zeno}.
 
 ## Onboarding di un cliente
 
@@ -1531,6 +1539,13 @@ Se un agente deve usare una skill che non trova, si ferma e lo dice al Capo: non
 `;
 }
 
+/** Come si chiama nella light l'agente con questo slug. */
+function nomeEroe(agenti: readonly AgenteLight[], slug: string): string {
+  const a = agenti.find((x) => x.entry.slug === slug);
+  if (!a) throw new Error(`agente ${slug} assente dal catalogo`);
+  return a.entry.hero.name;
+}
+
 // ---- Materiali del cliente (decisione 575) ----
 
 /** Chi legge da Drive i materiali per tutti: chi nella web tiene in ordine i file. Deve avere Google Drive. */
@@ -1695,6 +1710,15 @@ export function generaHqLight(repoRoot: string): Map<string, string> {
         listinoSpendPricer,
       ) ?? '',
     )}`,
+  );
+  out.set(
+    'squadra/tutorial.md',
+    `<!-- ${AVVISO_GENERATO} -->\n\n${tutorialRegia({
+      regia: nomeEroe(agenti, PERSON_REPLY_COORDINATOR),
+      quanti: agenti.length - 1,
+      esempi: [nomeEroe(agenti, 'tony-stark'), nomeEroe(agenti, 'wanda-maximoff')],
+      location: CAMPO_LOCATION,
+    })}`,
   );
   out.set('memoria/LEGGIMI.md', LEGGIMI_MEMORIA);
   out.set('memoria/settori/.gitkeep', '');

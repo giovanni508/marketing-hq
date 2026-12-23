@@ -7,6 +7,7 @@ import { useState } from 'react';
 import { useQuery } from '@/data/provider';
 import { useApp } from '@/lib/app-context';
 import { ROLE_LABEL } from '@/lib/fmt';
+import { useTutorial } from '../tutorial/provider';
 
 /** In quale agenzia si sta lavorando, e le altre a cui si può passare. */
 export function AgencyMenu({ phone }: { phone?: boolean }) {
@@ -109,10 +110,14 @@ export function ClientPicker({ className }: { className?: string }) {
 export function PersonMenu() {
   const { session, role, signOut } = useApp();
   const router = useRouter();
+  const tutorial = useTutorial();
+  const [open, setOpen] = useState(false);
   return (
     <Details
       align="end"
       label="Menu persona"
+      open={open}
+      onOpenChange={setOpen}
       trigger={
         <button
           type="button"
@@ -126,6 +131,18 @@ export function PersonMenu() {
       <p className="text-xs text-text-dim [overflow-wrap:anywhere]">{session?.email}</p>
       {role ? <p className="text-xs text-text-dim">{ROLE_LABEL[role]}</p> : null}
       <div className="mt-3.5 flex flex-col gap-2">
+        {tutorial ? (
+          <Button
+            size="sm"
+            className="max-md:h-11"
+            onClick={() => {
+              setOpen(false);
+              tutorial.start();
+            }}
+          >
+            Rivedi il tutorial
+          </Button>
+        ) : null}
         <Button size="sm" className="max-md:h-11" onClick={() => router.push('/workspace')}>
           Scegli un altro workspace
         </Button>

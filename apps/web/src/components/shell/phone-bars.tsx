@@ -66,7 +66,13 @@ export function PhoneNav() {
           const on = pathname.startsWith(n.href);
           const Icon = n.icon;
           return (
-            <NavLink key={n.href} href={n.href} aria-current={on ? 'page' : undefined} className={cell}>
+            <NavLink
+              key={n.href}
+              href={n.href}
+              data-guida={n.href.slice(1)}
+              aria-current={on ? 'page' : undefined}
+              className={cell}
+            >
               <NavPending />
               <Icon size={23} weight={on ? 'fill' : 'regular'} aria-hidden />
               <span className="max-w-full truncate">{n.short ?? n.label}</span>

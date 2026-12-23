@@ -1,0 +1,44 @@
+/* Il tutorial: un faro sull'elemento di cui si parla, e il resto in penombra. */
+.faro {
+  position: absolute;
+  border-radius: 18px;
+  box-shadow: 0 0 0 200vmax rgb(6 8 18 / 0.74);
+  transition:
+    left 460ms var(--ease-lastra),
+    top 460ms var(--ease-lastra),
+    width 460ms var(--ease-lastra),
+    height 460ms var(--ease-lastra),
+    box-shadow 460ms ease-out;
+}
+/* niente da illuminare: penombra leggera, la Caverna dietro si vede */
+.faro[data-spento] {
+  box-shadow: 0 0 0 200vmax rgb(6 8 18 / 0.46);
+}
+/* quattro angoli da mirino, ambra come tutto ciò che chiede la tua attenzione */
+.faro::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--color-signal);
+  border-radius: inherit;
+  mask:
+    linear-gradient(#000 0 0) 0 0 / 26px 26px,
+    linear-gradient(#000 0 0) 100% 0 / 26px 26px,
+    linear-gradient(#000 0 0) 0 100% / 26px 26px,
+    linear-gradient(#000 0 0) 100% 100% / 26px 26px;
+  mask-repeat: no-repeat;
+  transition: opacity 200ms ease-out;
+}
+.faro[data-spento]::after {
+  opacity: 0;
+}
+.tutorial-scheda[data-posata] {
+  transition: translate 460ms var(--ease-lastra);
+}
+@media (prefers-reduced-motion: reduce) {
+  .faro,
+  .faro::after,
+  .tutorial-scheda[data-posata] {
+    transition: none;
+  }
+}

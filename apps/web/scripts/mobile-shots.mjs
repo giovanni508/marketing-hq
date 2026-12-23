@@ -59,10 +59,10 @@ async function demoLogin(page) {
   await page.getByRole('button', { name: /Entra in Sales Process/ }).click();
   await page.waitForURL(/caverna|onboarding/, { timeout: 15000 });
   if (page.url().includes('onboarding'))
-    await page.evaluate(
-      (id) => localStorage.setItem(`hq.onboarded.${id}`, '1'),
-      '00000000-0000-4000-8000-0000000000a1',
-    );
+    await page.evaluate((id) => {
+      localStorage.setItem(`hq.onboarded.${id}`, '1');
+      localStorage.setItem(`hq.tutorial.${id}`, '1');
+    }, '00000000-0000-4000-8000-0000000000a1');
 }
 
 const browser = await chromium.launch({ channel: process.env.PW_CHANNEL ?? 'msedge' });

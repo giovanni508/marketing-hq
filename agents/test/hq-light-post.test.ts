@@ -520,13 +520,16 @@ describe('la Regia', () => {
     const lancia = (command: string, agente?: string, tool_name = 'Bash') =>
       guardia.decidi({ tool_name, tool_input: { command }, agent_type: agente, cwd: cartella })
         ?.hookSpecificOutput.permissionDecision;
-    for (const c of ['date', `node scarica.mjs "bozze/${POST}"`]) {
+    for (const c of ['date', 'date "+%Y-%m-%d %H:%M"', `node scarica.mjs "bozze/${POST}"`]) {
       expect(lancia(c), c).toBe('allow');
       expect(lancia(c, undefined, 'PowerShell'), c).toBe('allow');
       expect(lancia(c, 'sole'), c).toBe('deny');
     }
     for (const c of [
       'date; rm x',
+      'date "+%Y"; rm x',
+      'date "+$(rm x)"',
+      'date -s "2020-01-01"',
       `node scarica.mjs "bozze/${POST}" && dir`,
       'node scarica.mjs "bozze/../CLAUDE.md"',
       'node scarica.mjs bozze/x.md',

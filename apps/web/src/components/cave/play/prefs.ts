@@ -2,8 +2,12 @@
 
 import { useCallback, useSyncExternalStore } from 'react';
 
-/** Preferenze del gioco, ricordate in questo browser: accese finché non le si spegne. */
-const KEYS = { passeggiate: 'hq.cave.passeggiate', suoni: 'hq.cave.suoni' } as const;
+/** Preferenze del gioco e dell'ingresso, ricordate in questo browser: accese finché non le si spegne. */
+const KEYS = {
+  passeggiate: 'hq.cave.passeggiate',
+  suoni: 'hq.cave.suoni',
+  porte: 'hq.cave.porte',
+} as const;
 export type PlayPref = keyof typeof KEYS;
 
 const listeners = new Set<() => void>();

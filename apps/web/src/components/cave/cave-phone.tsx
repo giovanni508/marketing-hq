@@ -61,7 +61,11 @@ export function CavePhone({ snap }: { snap: CaveSnapshot }) {
     <div className="flex flex-col gap-4 px-4 sm:px-6">
       <h1 className="sr-only">La Caverna</h1>
       <ClaudeNotice />
-      <section aria-label="Da fare" className="panel flex flex-col gap-2.5 p-2.5">
+      <section
+        aria-label="Da fare"
+        data-guida="ordine"
+        className="panel flex scroll-mt-20 flex-col gap-2.5 p-2.5"
+      >
         <ApprovalsLink mine={snap.approvalsForMe} total={snap.approvalsTotal} />
         <OrderBox order={order} />
         <OrderAnswer order={order} />
@@ -70,7 +74,7 @@ export function CavePhone({ snap }: { snap: CaveSnapshot }) {
         </p>
       </section>
       <WallStrip wall={snap.wall} />
-      <section aria-label="Agenti" className="flex flex-col gap-2.5">
+      <section aria-label="Agenti" data-guida="agenti" className="flex scroll-mt-20 flex-col gap-2.5">
         {GROUPS.map((g) => {
           const list = buckets.get(g.key) ?? [];
           if (list.length === 0) return null;

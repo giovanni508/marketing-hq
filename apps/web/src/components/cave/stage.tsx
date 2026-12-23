@@ -19,6 +19,7 @@ import type { Topic } from '@/data/source';
 import type { AgentStation, CaveSnapshot, WallMetrics } from '@/data/types';
 import { useApp } from '@/lib/app-context';
 import { useMediaQuery } from '@/lib/hooks';
+import { useEntrance } from '../ingresso/ingresso';
 import { useToast } from '../toast';
 import { CaveStill } from './cave-still';
 import { NO_INSETS, type StageInsets, sceneOf } from './stage-geometry';
@@ -282,6 +283,15 @@ export function CaveStage() {
     toast('Il 3D andava a scatti: sono passato alla vista ferma.', 'info');
   }, [fallback, toast]);
   const show3d = wants3d && mounted && s.stations.length > 0;
+
+  // le porte dell'ingresso aspettano la squadra e la scena; se si vede altro (o la scena non serve) si apre subito
+  const { passed } = useEntrance();
+  const teamHere = covered || s.snap != null || s.error != null;
+  const roomLit = covered || (s.mode != null && (!wants3d || ready || (teamHere && s.stations.length === 0)));
+  useEffect(() => {
+    if (teamHere) passed('squadra');
+    if (roomLit) passed('caverna');
+  }, [teamHere, roomLit, passed]);
 
   return (
     <div

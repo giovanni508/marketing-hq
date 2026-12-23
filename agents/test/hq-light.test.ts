@@ -20,6 +20,7 @@ import {
   VARIABILE_AGENT_TEAMS,
 } from '../../scripts/hq-light/genera.ts';
 import type { DatiGuardia } from '../../scripts/hq-light/guardia.ts';
+import { FATTO_TUTORIAL } from '../../scripts/hq-light/testi.ts';
 
 /**
  * HQ Light (decisioni 421-428): la cartella `hq-light/` deve essere esattamente l'output del generatore sulle fonti
@@ -345,6 +346,27 @@ describe('hq-light: modelli per immagini e video (decisione 576)', () => {
     for (const m of Object.keys(MEDIA_MODELS)) expect(elenco, m).toContain(`\`${m}\`: `);
     for (const eroe of ['kai', 'sole', 'pia'])
       expect(generati.get(`.claude/agents/${eroe}.md`), eroe).toContain('squadra/modelli.md');
+  });
+});
+
+describe('hq-light: tutorial (decisione 580)', () => {
+  it('la Regia lo propone all’avvio finché non è stato fatto, e lo trova quando il Capo lo chiede', () => {
+    const claude = generati.get('CLAUDE.md') ?? '';
+    const avvio = claude.split('## Avvio')[1]?.split('\n## ')[0] ?? '';
+    expect(avvio).toContain(`«${FATTO_TUTORIAL}»`);
+    expect(claude).toMatch(/\n## Tutorial [^\n]*«tutorial»[\s\S]{0,200}`squadra\/tutorial\.md`/);
+    expect(leggi('AVVIO.md')).toContain('«tutorial»');
+    expect(leggi('LEGGIMI.md')).toContain('«tutorial»');
+  });
+
+  it('sei passi, un messaggio alla volta, con le stesse cose del tutorial della web', () => {
+    const t = generati.get('squadra/tutorial.md') ?? '';
+    expect(t.match(/^\d\. \*\*/gm)).toHaveLength(6);
+    expect(t).toContain(`Gli altri ${AGENT_CATALOG.length - 1} agenti`);
+    for (const detto of ['«stato»', '«approvo»', '«riprendi»', '«Ferma tutto»', 'onboarding', FATTO_TUTORIAL])
+      expect(t, detto).toContain(detto);
+    // durante il giro non parte niente
+    expect(t).toMatch(/non far partire lavori e non\s+creare bozze/);
   });
 });
 

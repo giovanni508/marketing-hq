@@ -15,6 +15,7 @@ import { DockProvider, useDock } from './shell/dock-context';
 import { PhoneNav, PhoneTop } from './shell/phone-bars';
 import { Rail } from './shell/rail';
 import { TopBar } from './shell/top-bar';
+import { TutorialProvider } from './tutorial/provider';
 
 /**
  * Il guscio dell'app. Dietro a tutto c'è la Caverna, che non si smonta mai; davanti galleggiano la barra a sinistra,
@@ -26,9 +27,11 @@ export function Shell({ children }: { children: ReactNode }) {
     <CaveStageProvider>
       <DockProvider>
         <ClaudeCodeProvider>
-          <CommandProvider>
-            <Frame>{children}</Frame>
-          </CommandProvider>
+          <TutorialProvider>
+            <CommandProvider>
+              <Frame>{children}</Frame>
+            </CommandProvider>
+          </TutorialProvider>
         </ClaudeCodeProvider>
       </DockProvider>
     </CaveStageProvider>
@@ -57,14 +60,14 @@ function Frame({ children }: { children: ReactNode }) {
       </a>
       <CaveStage />
       {phone ? (
-        <div className="relative z-10">
+        <div className="guscio relative z-10">
           <PhoneTop />
           <Deck>{children}</Deck>
           <PhoneNav />
         </div>
       ) : (
         // i vuoti tra un pezzo e l'altro lasciano passare i clic alla scena
-        <div className="pointer-events-none relative z-10 grid h-dvh grid-cols-[86px_minmax(0,1fr)_auto] grid-rows-[52px_minmax(0,1fr)] gap-2.5 overflow-hidden p-2.5">
+        <div className="guscio pointer-events-none relative z-10 grid h-dvh grid-cols-[86px_minmax(0,1fr)_auto] grid-rows-[52px_minmax(0,1fr)] gap-2.5 overflow-hidden p-2.5">
           <Rail />
           <TopBar />
           <Deck>{children}</Deck>

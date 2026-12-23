@@ -1,0 +1,427 @@
+/*
+ * Le porte di ferro dell'ingresso (porte.tsx, regia.ts). La porta è alta 10 unità e copre sempre tutto lo schermo:
+ * su uno schermo larghissimo cresce, su uno alto e stretto si vede solo la parte vicino alla fessura.
+ * Si muovono solo trasformazioni e opacità: dietro, intanto, l'app si sta costruendo.
+ */
+.porte {
+  --h: max(100dvh, 50vw);
+  --u: calc(var(--h) / 10);
+  --ferro: cubic-bezier(0.62, 0.02, 0.18, 1);
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  overflow: hidden;
+  contain: strict;
+  background: #0b0d17;
+  user-select: none;
+}
+/* sbloccate: dalla fessura filtra già la luce della Caverna */
+.porte[data-fase="sblocca"],
+.porte[data-fase="apre"] {
+  background: transparent;
+}
+.porte[data-fase="apre"] {
+  pointer-events: none;
+}
+.porte-camera,
+.porte-luce,
+.porte-ombra,
+.porte-vapore {
+  position: absolute;
+  inset: 0;
+}
+.porte-camera {
+  will-change: transform;
+}
+
+/* ---- le ante ---- */
+.anta {
+  position: absolute;
+  top: calc(50% - var(--h) / 2);
+  width: calc(var(--u) * 12);
+  height: var(--h);
+  will-change: transform;
+}
+/* ognuna è larga 10 unità, più 2 che passano oltre la fessura */
+.anta-sx {
+  right: calc(50% - var(--u) * 2);
+}
+.anta-dx {
+  left: calc(50% - var(--u) * 2);
+}
+.anta .ferro {
+  position: absolute;
+  top: 0;
+  width: auto;
+  max-width: none;
+  height: 100%;
+}
+.anta-sx .ferro {
+  right: 0;
+}
+.anta-dx .ferro {
+  left: 0;
+}
+/* i bordi dello schermo restano in penombra: l'occhio va al volano */
+.porte-ombra {
+  background: radial-gradient(
+    75% 80% at 50% 48%,
+    transparent 38%,
+    rgb(6 8 18 / 0.55) 78%,
+    rgb(6 8 18 / 0.82)
+  );
+  transition: opacity 500ms ease-out;
+}
+.porte[data-fase="apre"] .porte-ombra {
+  opacity: 0;
+}
+
+/* ---- i catenacci ---- */
+.catenaccio {
+  position: absolute;
+  top: calc(50% - var(--u) * (var(--z) + 0.35));
+  left: calc(50% - var(--u) * 1.25);
+  width: calc(var(--u) * 2.5);
+  height: calc(var(--u) * 0.7);
+  /* chi rientra sparisce dentro alla sua cassa */
+  overflow: hidden;
+}
+.catenaccio::before {
+  content: "";
+  position: absolute;
+  inset: 45% 0 0;
+  background: linear-gradient(180deg, rgb(4 5 12 / 0.75), transparent 92%);
+  transition: opacity 260ms ease-out;
+}
+.sbarra {
+  position: absolute;
+  top: 0;
+  left: calc(var(--u) * -0.5);
+  width: calc(var(--u) * 3.5);
+  max-width: none;
+  height: 100%;
+  transition: transform 380ms var(--ferro);
+}
+.catenaccio[data-via]::before {
+  opacity: 0;
+}
+.catenaccio-sx[data-via] .sbarra {
+  transform: translateX(calc(var(--u) * -3.1));
+}
+.catenaccio-dx[data-via] .sbarra {
+  transform: translateX(calc(var(--u) * 3.1));
+}
+.porte[data-passo="svelta"] .sbarra {
+  transition-duration: 220ms;
+}
+
+/* la spia sulla cassa: spenta, poi pulsa mentre si aspetta quel passo, poi resta accesa */
+.spia {
+  position: absolute;
+  top: calc(var(--u) * (5 - var(--z)) - var(--u) * 0.045);
+  width: calc(var(--u) * 0.42);
+  height: calc(var(--u) * 0.09);
+  border-radius: 99px;
+  background: rgb(157 188 255 / 0.16);
+  transition:
+    background-color 200ms ease-out,
+    box-shadow 200ms ease-out;
+}
+.anta-sx .spia {
+  right: calc(var(--u) * 3.57);
+}
+.anta-dx .spia {
+  left: calc(var(--u) * 3.57);
+}
+.spia[data-ora] {
+  background: var(--color-info);
+  animation: spia 900ms ease-in-out infinite alternate;
+}
+.spia[data-via] {
+  background: var(--color-live);
+  box-shadow:
+    0 0 calc(var(--u) * 0.12) var(--color-live),
+    0 0 calc(var(--u) * 0.5) rgb(92 232 213 / 0.55);
+}
+@keyframes spia {
+  from {
+    opacity: 0.25;
+  }
+}
+
+/* ---- il volano ---- */
+.volano {
+  position: absolute;
+  top: calc(var(--u) * 3.5);
+  right: calc(var(--u) * 0.5);
+  width: calc(var(--u) * 3);
+  height: calc(var(--u) * 3);
+}
+.ruota {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: rotate(var(--volano));
+  transition: transform 300ms var(--ferro);
+}
+.porte[data-fase="sblocca"] .ruota {
+  transition: transform calc(var(--giro) - 40ms) cubic-bezier(0.5, 0, 0.16, 1);
+}
+.volano svg {
+  position: absolute;
+  inset: calc(var(--u) * -0.05);
+  width: calc(100% + var(--u) * 0.1);
+  height: calc(100% + var(--u) * 0.1);
+  overflow: visible;
+  fill: none;
+  stroke: rgb(157 188 255 / 0.14);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+.volano path[data-via] {
+  stroke: var(--color-live);
+  filter: drop-shadow(0 0 1.6px var(--color-live));
+}
+.occhio {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: calc(var(--u) * 0.68);
+  height: calc(var(--u) * 0.68);
+  margin: calc(var(--u) * -0.34) 0 0 calc(var(--u) * -0.34);
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at 50% 46%,
+    #eafffb,
+    var(--color-live) 26%,
+    rgb(24 110 116 / 0.9) 58%,
+    transparent 74%
+  );
+  opacity: calc(0.16 + var(--luce) * 0.62);
+  transition: opacity 260ms ease-out;
+}
+.volano[data-pronto] .occhio {
+  opacity: 1;
+  box-shadow: 0 0 calc(var(--u) * 0.9) rgb(92 232 213 / 0.65);
+}
+
+/* ---- la scritta ---- */
+.porte-stato {
+  position: absolute;
+  inset: auto 0 max(var(--u) * 0.28, env(safe-area-inset-bottom) + 8px);
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  gap: 0.75rem;
+  transition: opacity 220ms ease-out;
+}
+.porte[data-fase="apre"] .porte-stato {
+  opacity: 0;
+}
+.porte-voce {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 14.5rem;
+  padding: 0.7rem 1.1rem;
+  border-radius: 1rem;
+  color: var(--color-text);
+  font-size: 0.875rem;
+  font-weight: 550;
+}
+.porte-tacche {
+  display: flex;
+  gap: 4px;
+}
+.porte-tacche span {
+  width: 5px;
+  height: 14px;
+  border-radius: 2px;
+  background: rgb(157 188 255 / 0.22);
+  transition: background-color 200ms ease-out;
+}
+.porte-tacche span[data-via] {
+  background: var(--color-live);
+}
+.porte-entra {
+  min-height: 44px;
+  padding: 0 1.1rem;
+  border-radius: 1rem;
+  color: var(--color-text);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-shadow: 0 1px 6px rgb(4 5 12 / 0.9);
+  animation: compare 240ms ease-out backwards;
+}
+
+/* ---- telefono: la scena 3D lì non c'è, quindi la Caverna è il suo fermo immagine, che poi sfuma nella schermata ---- */
+.porte-stanza {
+  display: none;
+}
+@media (max-width: 767px) {
+  .porte[data-fase="sblocca"] .porte-stanza,
+  .porte[data-fase="apre"] .porte-stanza {
+    display: block;
+    position: absolute;
+    inset: 0;
+    background: #0b0d17 url("/images/cave_fallback_mobile.webp") center / cover;
+    background-image: image-set(
+      url("/images/cave_fallback_mobile.avif") type("image/avif"),
+      url("/images/cave_fallback_mobile.webp") type("image/webp")
+    );
+  }
+  .porte[data-fase="apre"] .porte-stanza {
+    animation: porte-stanza var(--apre) cubic-bezier(0.3, 0, 0.2, 1) both;
+  }
+}
+@keyframes porte-stanza {
+  from {
+    transform: scale(1);
+  }
+  68% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.16);
+  }
+}
+
+/* ---- la luce della Caverna, dietro alle ante, e il vapore che esce dalla fessura ---- */
+.porte-luce {
+  opacity: 0;
+  background: radial-gradient(
+    46% 72% at 50% 50%,
+    rgb(214 228 255 / 0.95),
+    rgb(120 160 255 / 0.45) 42%,
+    transparent 72%
+  );
+}
+.porte[data-fase="sblocca"] .porte-luce {
+  opacity: 0.9;
+  transition: opacity var(--giro) ease-in;
+}
+.porte[data-fase="apre"] .porte-luce {
+  animation: porte-luce var(--apre) ease-out both;
+}
+@keyframes porte-luce {
+  from {
+    opacity: 0.9;
+  }
+  45% {
+    opacity: 0.5;
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.5);
+  }
+}
+.porte-vapore {
+  opacity: 0;
+  background:
+    radial-gradient(24% 20% at 50% 96%, rgb(214 226 255 / 0.5), transparent 72%),
+    radial-gradient(18% 15% at 47% 6%, rgb(214 226 255 / 0.38), transparent 72%),
+    radial-gradient(15% 24% at 53% 52%, rgb(214 226 255 / 0.26), transparent 72%);
+}
+.porte[data-fase="apre"][data-passo="piena"] .porte-vapore {
+  animation: porte-vapore 1300ms ease-out both;
+}
+@keyframes porte-vapore {
+  from {
+    opacity: 0;
+    transform: scale(0.35, 0.96);
+  }
+  18% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: scale(2.3, 1.06);
+  }
+}
+
+/* ---- si apre e si entra ----
+ * Le ante cedono di un dito, si fermano, poi scorrono; intanto si cammina in avanti: ciò che è vicino cresce di più.
+ */
+.porte[data-fase="apre"] .porte-camera {
+  animation: porte-avanti var(--apre) cubic-bezier(0.6, 0, 0.35, 1) both;
+}
+.porte[data-fase="apre"] .anta-sx {
+  --via: calc(-50vw - var(--u) * 2.3);
+  --cede: calc(var(--u) * -0.11);
+}
+.porte[data-fase="apre"] .anta-dx {
+  --via: calc(50vw + var(--u) * 2.3);
+  --cede: calc(var(--u) * 0.11);
+}
+.porte[data-fase="apre"] .anta {
+  animation: porte-scorre var(--apre) linear both;
+}
+.porte[data-fase="apre"][data-passo="svelta"] .anta {
+  animation: porte-scorre-svelta var(--apre) var(--ferro) both;
+}
+@keyframes porte-avanti {
+  30% {
+    transform: scale(1.02);
+  }
+  to {
+    transform: scale(1.45);
+  }
+}
+@keyframes porte-scorre {
+  0% {
+    transform: none;
+    animation-timing-function: cubic-bezier(0.2, 0.9, 0.3, 1);
+  }
+  13% {
+    transform: translateX(var(--cede));
+  }
+  24% {
+    transform: translateX(var(--cede));
+    animation-timing-function: cubic-bezier(0.55, 0.02, 0.36, 1);
+  }
+  100% {
+    transform: translateX(var(--via));
+  }
+}
+@keyframes porte-scorre-svelta {
+  to {
+    transform: translateX(var(--via));
+  }
+}
+
+/* dietro: la stanza viene incontro, e le barre dell'app compaiono quando si è dentro */
+[data-ingresso="apre"][data-passo="piena"] [data-scene] {
+  animation: stanza-incontro 1900ms cubic-bezier(0.3, 0, 0.2, 1) backwards;
+}
+[data-ingresso="apre"][data-passo="svelta"] [data-scene] {
+  animation: stanza-incontro 780ms var(--ease-out-quart) backwards;
+}
+[data-ingresso="chiusa"] .guscio,
+[data-ingresso="sblocca"] .guscio {
+  opacity: 0;
+}
+[data-ingresso="apre"] .guscio {
+  animation: compare 420ms 220ms ease-out backwards;
+}
+[data-ingresso="apre"][data-passo="piena"] .guscio {
+  animation: compare 640ms 1200ms ease-out backwards;
+}
+@keyframes stanza-incontro {
+  from {
+    transform: scale(0.9);
+  }
+}
+
+/* movimento ridotto, o porte spente: sfumano e basta */
+.porte[data-passo="ferma"] * {
+  animation: none !important;
+  transition: none !important;
+}
+.porte[data-passo="ferma"][data-fase="apre"] {
+  opacity: 0;
+  transition: opacity 240ms ease-out;
+}

@@ -37,7 +37,12 @@ export function Rail() {
           const Icon = n.icon;
           return (
             <li key={n.href}>
-              <NavLink href={n.href} aria-current={on ? 'page' : undefined} className={railItem}>
+              <NavLink
+                href={n.href}
+                data-guida={n.href.slice(1)}
+                aria-current={on ? 'page' : undefined}
+                className={railItem}
+              >
                 <NavPending />
                 <span className="relative">
                   <Icon size={23} weight={on ? 'fill' : 'regular'} aria-hidden />

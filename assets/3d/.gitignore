@@ -3,3 +3,5 @@ __pycache__/
 out/*/_tmp/
 # texture PBR generate da scripts/shared/pbr.py a ogni build (deterministiche)
 blender/tex/
+# render delle porte: si rifanno con scripts/render_porte.py; la pagina usa apps/web/public/images/porte
+out/porte/*.png

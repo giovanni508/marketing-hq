@@ -77,6 +77,7 @@ for (const [w, h, tag] of [
           localStorage.setItem('hq.session', JSON.stringify(s));
           localStorage.setItem('hq.ws', ws);
           localStorage.setItem(`hq.onboarded.${uid}`, '1');
+          localStorage.setItem(`hq.tutorial.${uid}`, '1');
         },
         [
           sessions[user],

@@ -174,6 +174,7 @@ async function person(key, { w = 1440, h = 900, mobile = false, onboarded = true
       localStorage.setItem('hq.ws', ws);
       localStorage.setItem(`hq.client.${ws}`, client);
       if (ob) localStorage.setItem(`hq.onboarded.${uid}`, '1');
+      if (ob) localStorage.setItem(`hq.tutorial.${uid}`, '1');
     },
     [SP, PILOT, p.uid, onboarded],
   );

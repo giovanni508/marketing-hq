@@ -57,7 +57,8 @@ solo sul tuo computer.
 4. **Cosa aspettarti.** La Regia legge le istruzioni e crea sempre tutta la squadra: un compagno di squadra per
    ognuno dei 18 agenti. Li vedi nel pannello sotto la casella dove scrivi. Con le frecce su e giù ne scegli uno,
    con Invio vedi cosa fa e puoi scrivergli, con Esc torni alla Regia. Alla fine la Regia ti dice chi è pronto,
-   cosa aspetta te e ti chiede se facciamo l'onboarding di un cliente.
+   cosa aspetta te e ti chiede se facciamo l'onboarding di un cliente. Se è la prima volta scrivi «tutorial»: Zeno ti
+   mostra in due minuti come si lavora, un passo alla volta. Lo puoi rifare quando vuoi.
 5. **Onboarding di un cliente.** Se dici sì (cliente nuovo o già in `clienti/`), la Regia ti manda **un solo
    messaggio** con tutte le domande, numerate: chi è il cliente, cosa vende, prezzi, zona, obiettivi, budget, tono,
    concorrenti, sito, account Meta, pagina Facebook, Instagram, sotto-account GoHighLevel, Google Business Profile,
@@ -274,6 +275,7 @@ Regola: **ogni modifica al funzionamento della web va riportata nella light.**
 | Limiti dei messaggi in chat (caratteri, menzioni) | `CLAUDE.md` "Chat della squadra" | Generato da `packages/core/src/contracts/chat.ts` |
 | Segni di vita: "sta scrivendo", attesa, processi attivi per cliente (decisioni 411-415) | `CLAUDE.md` "Segni di vita": la Regia risponde subito, dice chi lavora e da quanto, avvisa se un agente non risponde | **A mano**: `renderClaudeMd` in `scripts/hq-light/genera.ts` |
 | Ruolo della Regia, avvio (sempre tutta la squadra), smistamento, consumo | `CLAUDE.md` | **A mano**: `renderClaudeMd` in `scripts/hq-light/genera.ts` |
+| Tutorial (decisioni 579 e 580) | Il Capo scrive «tutorial» e la Regia lo racconta un passo alla volta, con le regole di `squadra/tutorial.md`; all'avvio lo propone finché non è stato fatto. **Diverso dalla web:** niente schermate da illuminare, e lo stato delle prime cose da fare lo legge dai file | **A mano**: `tutorialRegia` in `scripts/hq-light/testi.ts` |
 | Nuovo cliente e onboarding: campi del modulo, account agganciati | `CLAUDE.md` "Onboarding di un cliente" (le domande), `clienti/_esempio/scheda.md` (gli stessi campi) | Generato: gli account da `CLIENT_ACCOUNT_KINDS` (`packages/core/src/contracts/client.ts`); se la web ne aggiunge uno, `pnpm hq-light` si ferma finché non scrivi la domanda. Domande in `scripts/hq-light/testi.ts` |
 | Output su Drive: sottocartelle, nome dei file, scheda della bozza ed esito (decisioni 447-452) | `CLAUDE.md` "Dove vanno gli output", sezione "Dove salvi le consegne" di ogni agente, guardia | Generato: sottocartelle da `DEFAULT_FOLDER_TEMPLATE`, cartella di ogni agente da `outputFolder` del catalogo, cartelle mensili da `MONTHLY_FOLDERS` (`packages/drive`). **A mano**: regole in `scripts/hq-light/testi.ts`, strumenti Drive ammessi in `SALVATAGGIO_DRIVE` (`scripts/hq-light/genera.ts`) |
 | Traduzione dei concetti (runner, `hq-output`, `approvedDraft`, Drive, Approvazioni) | Sezione "Come lavori in HQ Light" di ogni agente | **A mano**: `scripts/hq-light/testi.ts` |
@@ -291,7 +293,7 @@ Regola: **ogni modifica al funzionamento della web va riportata nella light.**
 | Account Claude scelto da ogni persona, email sempre visibile (decisioni 401-409) | L'account del Claude Code in cui apri la cartella: `claude auth status` per vederlo, `/login` per cambiarlo ("Cosa serve prima", punto 6) | **A mano**: questo file |
 | Browser degli agenti (Playwright, piano del browser nella bozza) | `.mcp.json` (`hq-browser`), guardia, sezione "Eseguire una bozza approvata" | Generato: domini da `browser.domains` dei manifest, strumenti da `browser-rules.ts`. **A mano**: `renderMcp` in `genera.ts` (versione di Playwright), regole in `guardia.ts` |
 | Regole Meta e GoHighLevel della guardia (solo PAUSED, niente budget né attivazione, `test-email-template` mai, calendari senza inviti) | Guardia e sezione "Eseguire una bozza approvata" | Generato da `meta-scope.ts`, `expected-call.ts` e dal registro (strumenti di spesa); testi in `testi.ts` |
-| Caverna 3D, notifiche, Telegram, scheduler (cron ed eventi), tetti di spesa | Non ci sono: le automazioni le chiedi alla Regia; la spesa è sempre a 0 € senza bozza approvata | **A mano**: se la web aggiunge una funzione così, decidi se e come portarla qui |
+| Caverna 3D, porte all'ingresso, notifiche, Telegram, scheduler (cron ed eventi), tetti di spesa | Non ci sono: le automazioni le chiedi alla Regia; la spesa è sempre a 0 € senza bozza approvata | **A mano**: se la web aggiunge una funzione così, decidi se e come portarla qui |
 
 ## Cosa provare dal vivo
 
@@ -325,3 +327,5 @@ Queste cose non si possono provare senza aprire sessioni vere:
 14. Le immagini: dopo una generazione approvata, `scarica.mjs` le salva in `consegne/AAAA-MM/` e si aprono?
 15. I materiali: chiedi un post per un cliente con la cartella Drive. La Regia li fa leggere a Nina, `materiali.md` ha i
     file giusti e i prezzi del listino, e Sole usa quelli?
+16. Il tutorial: scrivi «tutorial» alla Regia. Va avanti un passo per messaggio, senza far partire lavori, e alla fine dice
+    quello che manca davvero? Al prossimo avvio non lo propone più?

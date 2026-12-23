@@ -3,6 +3,7 @@
 import { ErrorState } from '@hq/ui';
 import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
+import { Porte } from '@/components/ingresso/porte';
 import { useApp } from '@/lib/app-context';
 
 export default function Home() {
@@ -18,5 +19,10 @@ export default function Home() {
         <ErrorState title="Non riesco a caricare il tuo account" description={loadError} onRetry={retry} />
       </main>
     );
-  return <main className="grid min-h-dvh place-items-center text-sm text-text-dim">Apro la Caverna…</main>;
+  // le stesse porte chiuse della schermata che si apre subito dopo: non si vede nessun salto
+  return (
+    <main className="min-h-dvh">
+      <Porte />
+    </main>
+  );
 }

@@ -18,6 +18,7 @@ export function ClaudeChip({ claude, className }: { claude: MyClaudeChip; classN
           : 'Apri Collega Claude'
       }
       data-testid="barra-account-claude"
+      data-guida="claude"
       className={cn(
         'flex h-10 min-w-0 items-center gap-2 rounded-ctl px-3 text-xs font-medium text-text-dim transition-colors hover:bg-surface-3/60 hover:text-text',
         className,

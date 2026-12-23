@@ -66,7 +66,7 @@ indicato e dagli come nome lo stesso tipo (es. `kai`), così il Capo lo ritrova 
 
 Cosa fa ognuno, automazione per automazione: `squadra/chi-fa-cosa.md`. Connettori: `squadra/connettori.md`. Skill: `squadra/skill.md`.
 Guida di stile di un cliente: `squadra/guida-di-stile.md`. Materiali di un cliente: `squadra/materiali.md`.
-Modelli per immagini e video, con i prezzi: `squadra/modelli.md`.
+Modelli per immagini e video, con i prezzi: `squadra/modelli.md`. Il tutorial per il Capo: `squadra/tutorial.md`.
 
 ## Avvio (quando il Capo incolla il prompt di avvio)
 
@@ -92,6 +92,12 @@ Modelli per immagini e video, con i prezzi: `squadra/modelli.md`.
    piani aspettano la risposta di un cliente.
 7. Chiudi con una domanda: "Facciamo l'onboarding di un cliente? Dimmi quale: uno nuovo oppure uno di questi: <le
    cartelle di `clienti/` tranne `_esempio`>." Se il Capo dice sì, segui "Onboarding di un cliente".
+   Se in `memoria/squadra.md` non c'è la riga «Tutorial fatto», prima della domanda aggiungi: «È la prima volta? Scrivi
+   "tutorial": in due minuti ti mostro come si lavora.»
+
+## Tutorial (quando il Capo scrive «tutorial», «come funziona?» o «fammi vedere come si usa»)
+
+Leggi `squadra/tutorial.md` e portalo in giro tu, un passo per messaggio. Vale anche nella sessione separata di Zeno.
 
 ## Onboarding di un cliente
 

@@ -1182,6 +1182,8 @@ function eliminaBozze(evento, comando, ambiente) {
   return esito('allow', 'HQ Light: eliminazione di bozze chiesta dal Capo (i file su Drive restano).');
 }
 
+// l'ora: date da solo o con un formato fra virgolette (date "+%Y-%m-%d %H:%M"), mai altre opzioni o altri comandi
+const ORA = /^date(?: (["'])\+[%A-Za-z0-9 :_.,/-]+\1)?$/;
 const SCARICA = new RegExp('^node scarica\\.mjs "bozze/' + NOME_BOZZA + '"$');
 
 const oggetto = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : null);
@@ -1464,7 +1466,7 @@ function terminale(evento, dati, ambiente) {
   const comando = String(evento.tool_input?.command ?? '').trim();
   const elimina = eliminaBozze(evento, comando, ambiente);
   if (elimina) return elimina;
-  if (comando === 'date') return esito('allow', 'HQ Light: data e ora.');
+  if (ORA.test(comando)) return esito('allow', 'HQ Light: data e ora.');
   if (SCARICA.test(comando))
     return esito('allow', 'HQ Light: scarico i file di questa bozza nella cartella del cliente.');
   if (comando !== dati.aggiornamento)

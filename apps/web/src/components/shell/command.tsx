@@ -5,6 +5,7 @@ import { AgentAvatar, cn, Modal } from '@hq/ui';
 import {
   Buildings,
   ChatsCircle,
+  Compass,
   type Icon,
   MagnifyingGlass,
   Megaphone,
@@ -30,6 +31,7 @@ import { useApp } from '@/lib/app-context';
 import { CLAUDE_CODE_BUTTON } from '@/lib/claude-code';
 import { useClaudeCode } from '../claude-code/provider';
 import { navFor } from '../nav';
+import { useTutorial } from '../tutorial/provider';
 import { COMMAND_GROUP_LABEL, type Command, findCommands, groupCommands } from './command-search';
 import { useDock } from './dock-context';
 import { warmRoute } from './warm-routes';
@@ -72,6 +74,7 @@ function useRows(): Row[] {
   const { session, role, workspaceId } = useApp();
   const dock = useDock();
   const claude = useClaudeCode();
+  const tutorial = useTutorial();
   const clients = useQuery(workspaceId, ['clients'], (d) => d.listClients(workspaceId as string), [
     workspaceId,
   ]);
@@ -126,6 +129,16 @@ function useRows(): Row[] {
         icon: PlusCircle,
         href: '/clienti/nuovo',
       });
+    if (tutorial)
+      rows.push({
+        id: 'tutorial',
+        group: 'azioni',
+        label: 'Rivedi il tutorial',
+        hint: 'Zeno ti mostra dove sta tutto',
+        words: 'guida aiuto come funziona inizio',
+        icon: Compass,
+        run: tutorial.start,
+      });
     for (const n of navFor(session, role))
       rows.push({ id: n.href, group: 'schermate', label: n.label, hint: n.hint, icon: n.icon, href: n.href });
     for (const c of clients.data ?? [])
@@ -149,7 +162,7 @@ function useRows(): Row[] {
         href: `/agenti/${a.slug}`,
       });
     return rows;
-  }, [session, role, clients.data, dock.order, dock.mention, claude.can, claude.enter]);
+  }, [session, role, clients.data, dock.order, dock.mention, claude.can, claude.enter, tutorial]);
 }
 
 function Search({ close }: { close: () => void }) {

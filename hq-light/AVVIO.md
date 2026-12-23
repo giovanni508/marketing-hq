@@ -45,7 +45,7 @@ Poi dimmi in poche righe chi è pronto e cosa aspetta me, e chiedimi se facciamo
 3. Ti dice chi è pronto e quante bozze aspettano te.
 4. Ti chiede se vuoi fare l'onboarding di un cliente, nuovo o già in `clienti/`. Se dici sì, ti manda **un solo
    messaggio** con tutte le domande, numerate: rispondi con un unico vocale, seguendo i numeri. Quello che non sai
-   lo salti.
+   lo salti. Se è la prima volta puoi scrivere «tutorial»: ti mostra in due minuti come si lavora.
 5. Scrive la scheda del cliente, ti riassume le risposte e ti dice cosa manca.
 6. Ti chiede se vuoi gli output del cliente **su Drive** (nella sua cartella, con le sottocartelle come nella web)
    oppure **in locale** (in `clienti/<cliente>/`).

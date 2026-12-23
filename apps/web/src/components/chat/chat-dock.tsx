@@ -63,6 +63,7 @@ export function ChatDock() {
     return (
       <aside
         aria-label="Chat della squadra"
+        data-guida="chat"
         className="glass flex h-full w-[58px] flex-col items-center gap-3 rounded-lastra py-2.5"
       >
         <button
@@ -93,6 +94,7 @@ export function ChatDock() {
   return (
     <aside
       aria-label="Chat della squadra"
+      data-guida="chat"
       className={cn(
         'glass flex h-full w-[344px] flex-col overflow-hidden rounded-lastra min-[1536px]:w-[384px]',
         !wide && 'shadow-float',

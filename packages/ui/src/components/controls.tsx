@@ -4,6 +4,7 @@ import { Dialog, Popover, Switch as RxSwitch, Tabs as RxTabs, Tooltip as RxToolt
 import {
   type ComponentProps,
   type ReactNode,
+  type RefObject,
   useEffect,
   useId,
   useLayoutEffect,
@@ -369,6 +370,50 @@ export function Modal({
             'fixed inset-x-3 top-[max(0.75rem,min(12dvh,7rem))] z-50 mx-auto flex max-h-[min(76dvh,640px)] max-w-xl flex-col overflow-hidden rounded-lastra border border-line-strong bg-surface-1 shadow-float outline-none data-[state=closed]:animate-[velo-via_140ms_ease-in_both] data-[state=open]:animate-[finestra_300ms_var(--ease-lastra)_both]',
             className,
           )}
+        >
+          <Dialog.Title className="sr-only">{title}</Dialog.Title>
+          {children}
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}
+
+/**
+ * Finestra senza un posto fisso: chi la usa la mette dove serve (il tutorial, accanto a ciò che spiega) e disegna da sé
+ * cosa c'è dietro. Fuoco, Esc e lettori di schermo funzionano come in ogni finestra; un clic fuori non la chiude.
+ */
+export function FreeDialog({
+  open,
+  onClose,
+  title,
+  behind,
+  focusOn,
+  children,
+  ...box
+}: {
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  behind: ReactNode;
+  /** Dove va il fuoco quando si apre. */
+  focusOn: RefObject<HTMLElement | null>;
+} & Pick<ComponentProps<'div'>, 'children' | 'className' | 'style' | 'ref' | 'onKeyDown'>) {
+  return (
+    <Dialog.Root open={open} onOpenChange={(v) => (v ? undefined : onClose())}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fixed inset-0 z-[70] overflow-hidden data-[state=closed]:animate-[velo-via_160ms_ease-in_both] data-[state=open]:animate-[velo_320ms_ease-out_both]">
+          {behind}
+        </Dialog.Overlay>
+        <Dialog.Content
+          aria-describedby={undefined}
+          onInteractOutside={(e) => e.preventDefault()}
+          onOpenAutoFocus={(e) => {
+            e.preventDefault();
+            focusOn.current?.focus({ preventScroll: true });
+          }}
+          {...box}
+          className={cn('fixed z-[70] outline-none', box.className)}
         >
           <Dialog.Title className="sr-only">{title}</Dialog.Title>
           {children}

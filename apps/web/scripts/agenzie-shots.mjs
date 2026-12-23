@@ -27,6 +27,7 @@ async function person(key, size = { width: 1280, height: 800 }) {
       localStorage.setItem('hq.data', 'backend');
       localStorage.setItem('hq.ws', ws);
       localStorage.setItem(`hq.onboarded.${uid}`, '1');
+      localStorage.setItem(`hq.tutorial.${uid}`, '1');
     },
     [SP, p.uid],
   );

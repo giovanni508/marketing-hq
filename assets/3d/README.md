@@ -21,6 +21,12 @@ Fasi singole (tutte con `-b --factory-startup -P script.py -- <id>`): `build_cha
 `check_clips`, `export_glb`, `render_sheet`, `render_avatar`; Caverna: `build_cave`, `bake_cave`, `render_cave`
 (`-- --preview` = metà risoluzione, pochi campioni), `export_cave`, `preview_realtime_cave`.
 
+**Porte dell'ingresso** (decisione 578), circa 1 minuto, solo immagini e niente GLB:
+`... -b --factory-startup -P assets/3d/scripts/render_porte.py` scrive ante, catenaccio e volano in `out/porte/` (i PNG non
+sono versionati), poi `node apps/web/scripts/porte.mjs` li porta in `apps/web/public/images/porte/`. Le misure stanno in
+`out/porte/misure.json`: se si spostano i catenacci va cambiato anche `BOLTS` in
+`apps/web/src/components/ingresso/porte.tsx`.
+
 ## Struttura
 ```
 assets/3d/
