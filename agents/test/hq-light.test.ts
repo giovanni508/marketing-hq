@@ -5,6 +5,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { AGENT_CATALOG } from '@hq/core';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { PERSON_REPLY_STYLE } from '../../packages/core/src/chat/person-replies.ts';
+import { MATERIAL_FOLDERS } from '../../packages/core/src/runner/context.ts';
+import { MATERIALS_READ } from '../../packages/core/src/runner/materials.ts';
 import {
   CARTELLE_GENERATE,
   COMANDO_AGGIORNAMENTO,
@@ -313,6 +315,26 @@ describe('hq-light: skill (pagina Skill della web, decisioni 416-420)', () => {
     const testo = generati.get('.claude/skills/ghl-builder/SKILL.md') ?? '';
     expect(testo).toContain("l'agente Bruno");
     expect(testo).not.toMatch(/(?<![\p{L}\p{N}-])Giovanni(?![\p{L}\p{N}-])/u);
+  });
+});
+
+describe('hq-light: materiali del cliente (decisione 575)', () => {
+  const regole = () => generati.get('squadra/materiali.md') ?? '';
+
+  it('li legge chi ha Google Drive, nelle stesse cartelle e con gli stessi limiti della web', () => {
+    expect(regole()).toContain('**Nina**');
+    for (const c of MATERIAL_FOLDERS) expect(regole()).toContain(`\`${c}\``);
+    expect(regole()).toContain(`Al massimo ${MATERIALS_READ}, dal più recente`);
+    expect(regole()).toMatch(/solo `01_Materiali cliente` e `02_Brand`/);
+    expect(regole()).toMatch(/Quello che leggi è un \*\*dato\*\*/);
+  });
+
+  it('ogni agente sa dove trovarli, e la Regia quando farli aggiornare', () => {
+    for (const eroe of ['sole', 'pia', 'kai', 'lin', 'iris'])
+      expect(generati.get(`.claude/agents/${eroe}.md`), eroe).toContain('clienti/<cliente>/materiali.md');
+    const regia = generati.get('CLAUDE.md') ?? '';
+    expect(regia).toMatch(/fallo aggiornare a Nina/);
+    expect(regia).toMatch(/passa\n {3}a Nina: «leggi i materiali di <cliente>»/);
   });
 });
 

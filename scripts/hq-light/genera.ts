@@ -58,8 +58,10 @@ import {
 import { GHL_REDUCED_OPERATIONS } from '../../packages/core/src/guard/ghl-reduce.ts';
 import { META_ACCOUNT_FIELDS, META_NEVER_IN_RUNS } from '../../packages/core/src/guard/meta-scope.ts';
 import { approvalSources, producesFiles } from '../../packages/core/src/jobs/after-approval.ts';
+import { MATERIAL_FOLDERS } from '../../packages/core/src/runner/context.ts';
 import { FINISH_WORK_RULES } from '../../packages/core/src/runner/finish-work.ts';
 import { ghlReadsFor } from '../../packages/core/src/runner/ghl-scope.ts';
+import { MATERIALS_LISTED, MATERIALS_READ } from '../../packages/core/src/runner/materials.ts';
 import {
   GHL_POST_OPERATION,
   GHL_UPLOAD_OPERATION,
@@ -118,6 +120,7 @@ import {
   ONBOARDING_ACCOUNT,
   ONBOARDING_CLIENTE,
   ONBOARDING_MATERIALI,
+  regoleMateriali,
   type SezioneOnboarding,
   schedaEsempio,
   TRADUZIONE_WEB_LIGHT,
@@ -755,7 +758,7 @@ indicato e dagli come nome lo stesso tipo (es. \`kai\`), così il Capo lo ritrov
 ${squadraTabella(agenti, registro)}
 
 Cosa fa ognuno, automazione per automazione: \`squadra/chi-fa-cosa.md\`. Connettori: \`squadra/connettori.md\`. Skill: \`squadra/skill.md\`.
-Guida di stile di un cliente: \`squadra/guida-di-stile.md\`.
+Guida di stile di un cliente: \`squadra/guida-di-stile.md\`. Materiali di un cliente: \`squadra/materiali.md\`.
 
 ## Avvio (quando il Capo incolla il prompt di avvio)
 
@@ -806,7 +809,9 @@ Parte quando il Capo dice sì alla domanda dell'avvio, o quando lo chiede ("facc
    nella scheda: \`Output: Drive\` oppure \`Output: locale\`. Con Drive serve il link in "${CAMPO_DRIVE}": se manca,
    chiedilo. Poi apri la cartella e crea le sottocartelle che mancano (elenco in "Dove vanno gli output"). Se Drive
    non risponde, lascia \`Output: Drive\` e di' al Capo: «${AVVISO_DRIVE}».
-7. Infine proponi il piano di onboarding (prime analisi e chi le fa) come bozza, con le regole di
+7. Se il cliente ha una cartella Drive, o il Capo ti dà dei file (li copi lui in \`clienti/<cliente>/materiali/\`), passa
+   a ${eroeMateriali(agenti)}: «leggi i materiali di <cliente>», con le regole di \`squadra/materiali.md\`.
+8. Infine proponi il piano di onboarding (prime analisi e chi le fa) come bozza, con le regole di
    \`.claude/agents/${regia.tipo}.md\`. Niente parte senza l'ok del Capo.
 
 Il messaggio con tutte le domande (cambia solo il nome del cliente):
@@ -835,6 +840,11 @@ ${DOMANDA_OUTPUT}
 ## Come smisti gli ordini del Capo
 
 - Il Capo menziona qualcuno con \`@Eroe\`: lavorano loro, al massimo ${PERSON_REPLY_MAX_MENTIONED}. \`@Giovanni\` è il Capo, non un agente: il costruttore GHL è \`@Bruno\`.
+- **I materiali del cliente.** Foto, listini e brand book stanno su Drive, e quasi nessun agente può aprire Drive: tutti
+  leggono \`clienti/<cliente>/materiali.md\`. Prima di passare un lavoro che usa foto, prezzi o colori (post, reel,
+  annunci, landing, email, articoli, presentazioni) guarda la data in cima a quel file. Se il file manca o non è di oggi,
+  e nella scheda c'è la cartella Drive, fallo aggiornare a ${eroeMateriali(agenti)}, con le regole di \`squadra/materiali.md\`, e aspetta che
+  finisca. Basta una volta al giorno per cliente, o quando il Capo dice che ha caricato file nuovi.
 - Un ordine su un cliente senza menzioni: chi sta lavorando (o ha lavorato da poco) su quel cliente, altrimenti chi è competente per ruolo. Al massimo ${PERSON_REPLY_MAX_CLIENT}.
 - Una domanda generale: da 1 a ${PERSON_REPLY_MAX_SQUAD} tra chi ha lavorato oggi, altrimenti rispondi tu.
 - Se l'agente giusto non è acceso, crealo. Dai a ogni agente un compito chiaro: cliente, cosa serve, entro quando. Scrivi
@@ -992,7 +1002,7 @@ Regole del file della chat:
 
 | Cartella o file | A cosa serve |
 |---|---|
-| \`clienti/<cliente>/\` | \`scheda.md\` (account da usare e dove vanno gli output), \`memoria.md\` (memoria condivisa), \`consegne/\` (file di lavoro in locale), \`stile/\` (lavori già fatti e \`guida.md\`, la guida di stile) |
+| \`clienti/<cliente>/\` | \`scheda.md\` (account da usare e dove vanno gli output), \`memoria.md\` (memoria condivisa), \`materiali.md\` (i file del cliente su Drive e cosa dicono), \`consegne/\` (file di lavoro in locale), \`stile/\` (lavori già fatti e \`guida.md\`, la guida di stile) |
 | \`bozze/\` | Ogni azione esterna, spesa o pubblicazione diventa prima una bozza (modello \`bozze/_modello.md\`) |
 | \`registro/AAAA-MM-GG.md\` | Chi ha fatto cosa e quando |
 | \`registro/ricerche-AAAA-MM-GG.md\` | Le pagine web aperte o trovate da ognuno. Si scrive da solo: aprilo quando serve sapere da dove viene un fatto |
@@ -1504,6 +1514,20 @@ Se un agente deve usare una skill che non trova, si ferma e lo dice al Capo: non
 `;
 }
 
+// ---- Materiali del cliente (decisione 575) ----
+
+/** Chi legge da Drive i materiali per tutti: chi nella web tiene in ordine i file. Deve avere Google Drive. */
+const MATERIALS_AGENT = 'barry-allen';
+
+export function eroeMateriali(agenti: readonly AgenteLight[]): string {
+  const a = agenti.find((x) => x.entry.slug === MATERIALS_AGENT);
+  if (!a || !connettoriAgente(a.entry).includes(SALVATAGGIO_DRIVE.connettore))
+    throw new Error(
+      `${MATERIALS_AGENT} non c'è o non ha più Google Drive: chi legge i materiali dei clienti?`,
+    );
+  return a.entry.hero.name;
+}
+
 // ---- Stile e lavori già fatti del cliente (decisioni 431-438) ----
 
 /** L'eroe che prepara la guida di stile: lo stesso agente della web (`STYLE_GUIDE_AGENT`). */
@@ -1637,6 +1661,15 @@ export function generaHqLight(repoRoot: string): Map<string, string> {
   );
   out.set('clienti/_esempio/stile/_modello-guida.md', modelloGuida());
   out.set('squadra/guida-di-stile.md', renderGuidaDiStile(agenti));
+  out.set(
+    'squadra/materiali.md',
+    `<!-- ${AVVISO_GENERATO} -->\n\n${regoleMateriali({
+      eroe: eroeMateriali(agenti),
+      cartelle: MATERIAL_FOLDERS,
+      documenti: MATERIALS_READ,
+      altri: MATERIALS_LISTED,
+    })}`,
+  );
   out.set('memoria/LEGGIMI.md', LEGGIMI_MEMORIA);
   out.set('memoria/settori/.gitkeep', '');
   out.set('memoria/agenti/.gitkeep', '');

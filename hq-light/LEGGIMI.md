@@ -282,6 +282,7 @@ Regola: **ogni modifica al funzionamento della web va riportata nella light.**
 | Accensione degli agent teams e permessi | `.claude/settings.json` | **A mano**: `renderSettings` in `scripts/hq-light/genera.ts` |
 | Repository a sé, aggiornamenti e dati locali | `AVVIO.md`, passo "Aggiornamento" dell'avvio in `CLAUDE.md`, `.gitignore`, `chat-squadra.modello.md` | **A mano**: `REPO_LIGHT`, `COMANDO_AGGIORNAMENTO` e `datoLocale` in `scripts/hq-light/genera.ts`, `GITIGNORE_LIGHT` in `testi.ts`, questo file e `AVVIO.md` |
 | Modalità senza autorizzazioni | `AVVIO.md` (`claude --dangerously-skip-permissions`), Regola fissa 7 in `CLAUDE.md`, guardia che blocca invece di chiedere | **A mano**: `renderSettings` e `renderClaudeMd` in `scripts/hq-light/genera.ts`, `scripts/hq-light/guardia.ts` |
+| Materiali del cliente su Drive dati a ogni agente (decisioni 556 e 575) | `clienti/<cliente>/materiali.md`: lo scrive Nina quando la Regia glielo chiede, con le regole di `squadra/materiali.md`. **Diverso dalla web:** non si aggiorna da solo ogni ora | Generato: cartelle e limiti da `packages/core/src/runner/{context,materials}.ts`. **A mano**: `regoleMateriali` in `scripts/hq-light/testi.ts` |
 | Stile e lavori già fatti del cliente, guida di stile, lettura da GHL (decisioni 431-438) | `clienti/<cliente>/stile/` (esempi, `link.txt`, `guida.md`), `squadra/guida-di-stile.md`, riga nella traduzione di ogni agente | Generato: eroe, limiti e letture GHL da `packages/core/src/style/` e `ghl-reads.ts`; modello della guida da `renderStyleGuide`; testi in `scripts/hq-light/testi.ts` |
 | Account Claude scelto da ogni persona, email sempre visibile (decisioni 401-409) | L'account del Claude Code in cui apri la cartella: `claude auth status` per vederlo, `/login` per cambiarlo ("Cosa serve prima", punto 6) | **A mano**: questo file |
 | Browser degli agenti (Playwright, piano del browser nella bozza) | `.mcp.json` (`hq-browser`), guardia, sezione "Eseguire una bozza approvata" | Generato: domini da `browser.domains` dei manifest, strumenti da `browser-rules.ts`. **A mano**: `renderMcp` in `genera.ts` (versione di Playwright), regole in `guardia.ts` |
@@ -318,3 +319,5 @@ Queste cose non si possono provare senza aprire sessioni vere:
     carica l'immagine e programma il post, e nel pianificatore di GoHighLevel testo, foto, data e ora italiana sono
     giusti? In `registro/post-social.md` c'è la riga con l'id? Passata l'ora, il controllo dice «uscito» con il link?
 14. Le immagini: dopo una generazione approvata, `scarica.mjs` le salva in `consegne/AAAA-MM/` e si aprono?
+15. I materiali: chiedi un post per un cliente con la cartella Drive. La Regia li fa leggere a Nina, `materiali.md` ha i
+    file giusti e i prezzi del listino, e Sole usa quelli?

@@ -98,7 +98,8 @@ export interface ComposeDeps {
   maxMaterials?: number;
 }
 
-const MATERIAL_FOLDERS = ['01_Materiali cliente', '02_Brand'];
+/** Le cartelle Drive con quello che il cliente ha dato: gli agenti ne ricevono l'elenco e i testi. */
+export const MATERIAL_FOLDERS = ['01_Materiali cliente', '02_Brand'];
 
 /** Valori `default` dello schema delle opzioni del manifest. */
 export function schemaDefaults(manifest: AgentManifest): JsonObject {

@@ -1531,7 +1531,7 @@ export function decidi(evento, dati = DATI, ambiente = AMBIENTE) {
           server +
           ').' +
           (isDrive(connettori, dati)
-            ? ' Su Drive puoi solo salvare nella cartella del cliente: create_file con parentId, oppure search_files con excludeContentSnippets: true per trovare la sottocartella.'
+            ? ' Su Drive puoi solo salvare nella cartella del cliente: create_file con parentId, oppure search_files con excludeContentSnippets: true per trovare la sottocartella. I materiali del cliente li leggi in clienti/<cliente>/materiali.md: se manca qualcosa, dillo alla Regia.'
             : ' Chiedi alla Regia di passare il compito a chi ce l\'ha.'),
       );
   }

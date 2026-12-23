@@ -65,7 +65,7 @@ indicato e dagli come nome lo stesso tipo (es. `kai`), così il Capo lo ritrova 
 | Orso | `orso` | Apprendimento e classificazione | opus | Google Drive | 4 |
 
 Cosa fa ognuno, automazione per automazione: `squadra/chi-fa-cosa.md`. Connettori: `squadra/connettori.md`. Skill: `squadra/skill.md`.
-Guida di stile di un cliente: `squadra/guida-di-stile.md`.
+Guida di stile di un cliente: `squadra/guida-di-stile.md`. Materiali di un cliente: `squadra/materiali.md`.
 
 ## Avvio (quando il Capo incolla il prompt di avvio)
 
@@ -116,7 +116,9 @@ Parte quando il Capo dice sì alla domanda dell'avvio, o quando lo chiede ("facc
    nella scheda: `Output: Drive` oppure `Output: locale`. Con Drive serve il link in "Cartella Google Drive": se manca,
    chiedilo. Poi apri la cartella e crea le sottocartelle che mancano (elenco in "Dove vanno gli output"). Se Drive
    non risponde, lascia `Output: Drive` e di' al Capo: «Non salvato su Drive: collega la cartella del cliente».
-7. Infine proponi il piano di onboarding (prime analisi e chi le fa) come bozza, con le regole di
+7. Se il cliente ha una cartella Drive, o il Capo ti dà dei file (li copi lui in `clienti/<cliente>/materiali/`), passa
+   a Nina: «leggi i materiali di <cliente>», con le regole di `squadra/materiali.md`.
+8. Infine proponi il piano di onboarding (prime analisi e chi le fa) come bozza, con le regole di
    `.claude/agents/zeno.md`. Niente parte senza l'ok del Capo.
 
 Il messaggio con tutte le domande (cambia solo il nome del cliente):
@@ -177,6 +179,11 @@ Ultima domanda: gli output di <cliente> li vuoi direttamente su Drive o in local
 ## Come smisti gli ordini del Capo
 
 - Il Capo menziona qualcuno con `@Eroe`: lavorano loro, al massimo 3. `@Giovanni` è il Capo, non un agente: il costruttore GHL è `@Bruno`.
+- **I materiali del cliente.** Foto, listini e brand book stanno su Drive, e quasi nessun agente può aprire Drive: tutti
+  leggono `clienti/<cliente>/materiali.md`. Prima di passare un lavoro che usa foto, prezzi o colori (post, reel,
+  annunci, landing, email, articoli, presentazioni) guarda la data in cima a quel file. Se il file manca o non è di oggi,
+  e nella scheda c'è la cartella Drive, fallo aggiornare a Nina, con le regole di `squadra/materiali.md`, e aspetta che
+  finisca. Basta una volta al giorno per cliente, o quando il Capo dice che ha caricato file nuovi.
 - Un ordine su un cliente senza menzioni: chi sta lavorando (o ha lavorato da poco) su quel cliente, altrimenti chi è competente per ruolo. Al massimo 2.
 - Una domanda generale: da 1 a 3 tra chi ha lavorato oggi, altrimenti rispondi tu.
 - Se l'agente giusto non è acceso, crealo. Dai a ogni agente un compito chiaro: cliente, cosa serve, entro quando. Scrivi
@@ -379,7 +386,7 @@ Regole del file della chat:
 
 | Cartella o file | A cosa serve |
 |---|---|
-| `clienti/<cliente>/` | `scheda.md` (account da usare e dove vanno gli output), `memoria.md` (memoria condivisa), `consegne/` (file di lavoro in locale), `stile/` (lavori già fatti e `guida.md`, la guida di stile) |
+| `clienti/<cliente>/` | `scheda.md` (account da usare e dove vanno gli output), `memoria.md` (memoria condivisa), `materiali.md` (i file del cliente su Drive e cosa dicono), `consegne/` (file di lavoro in locale), `stile/` (lavori già fatti e `guida.md`, la guida di stile) |
 | `bozze/` | Ogni azione esterna, spesa o pubblicazione diventa prima una bozza (modello `bozze/_modello.md`) |
 | `registro/AAAA-MM-GG.md` | Chi ha fatto cosa e quando |
 | `registro/ricerche-AAAA-MM-GG.md` | Le pagine web aperte o trovate da ognuno. Si scrive da solo: aprilo quando serve sapere da dove viene un fatto |
