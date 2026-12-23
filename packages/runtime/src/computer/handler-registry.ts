@@ -1,4 +1,5 @@
 import { accountDiscoveryFactory } from '../account-discovery/factory.ts';
+import { clientResearchFactory } from '../client-research/factory.ts';
 import { historyImportFactory } from '../history-import/factory.ts';
 import { createDriveSyncHandler } from './drive-sync.ts';
 import type { ComputerHandlerFactory } from './handler-context.ts';
@@ -17,4 +18,6 @@ export const COMPUTER_HANDLER_FACTORIES: ComputerHandlerFactory[] = [
   historyImportFactory(),
   // rilevamento degli account GHL e Meta (decisioni 390-397): Claude Code in sola lettura, solo per chi l'ha chiesto
   accountDiscoveryFactory(),
+  // ricerca attiva di un cliente (decisione 582): web e GoHighLevel in sola lettura, solo per chi l'ha chiesta
+  clientResearchFactory(),
 ];

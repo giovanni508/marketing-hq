@@ -12,6 +12,7 @@ import { dateTime, eur, num, TIER_LABEL } from '@/lib/fmt';
 import { useNow } from '@/lib/hooks';
 import { Bars } from './bars';
 import { type CostBy, leftEur, monthEntries, ranking } from './logic';
+import { Savings } from './risparmio';
 
 const UNIT: Record<string, string> = {
   image: 'immagini',
@@ -45,6 +46,7 @@ export default function CostiPage() {
           <div className="flex flex-col gap-8">
             <Month c={c} capo={capo} />
             {c.pending.length > 0 ? <Pending pending={c.pending} capo={capo} /> : null}
+            {capo ? <Savings /> : null}
             {c.entries.length === 0 && c.aiByModel.length === 0 ? (
               <EmptyState
                 title="Ancora nessun consumo"

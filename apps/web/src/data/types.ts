@@ -14,6 +14,7 @@ import type {
   Client,
   ClientAccount,
   ClientProfilePatch,
+  ClientResearch,
   CostEntry,
   Device,
   Draft,
@@ -26,6 +27,7 @@ import type {
   MemberRole,
   MemoryEntry,
   ModelTier,
+  MonthWork,
   NewClientInput,
   Run,
   RunEvent,
@@ -168,6 +170,14 @@ export interface ClientSummary {
   enabledAgents: number;
   driveLinked: boolean;
   accountsOk: boolean;
+  /** La ricerca sul cliente: in corso, o con dati che aspettano una conferma. Null per chi non può confermarli. */
+  research: 'in_corso' | 'da_confermare' | null;
+}
+
+/** Cosa resta dopo «È tutto giusto»: quanti dati salvati e la ricerca, ora chiusa. */
+export interface ConfirmResearchResult {
+  saved: number;
+  research: ClientResearch;
 }
 
 export interface AgentConnectorNeed {
@@ -524,6 +534,17 @@ export interface CostsSnapshot {
   byService: { service: string; name: string; eur: number }[];
   aiByModel: { tier: ModelTier; inputTokens: number; outputTokens: number; eur: number }[];
   pending: { draftId: Id; title: string; eur: number; agentName: string }[];
+}
+
+/** Per il risparmio del mese (decisione 583): i conti li fa `monthSavings` del core, uguale per la pagina e le prove. */
+export interface SavingsSnapshot {
+  /** Il mese in corso e quelli prima con qualcosa dentro, dal più recente. */
+  months: MonthWork[];
+  /** Stipendi cambiati dal Capo, per slug. */
+  salaries: Record<string, number>;
+  claudeMonthlyEur: number | null;
+  /** Oggi, `AAAA-MM-GG` nel fuso dell'agenzia. */
+  today: string;
 }
 
 export interface LearningSnapshot {

@@ -332,6 +332,7 @@ describe('tipi', () => {
       'clientExtras',
       // in più rispetto ai contratti: le offerte del cliente per il Runner (decisione 532)
       'clientOffers',
+      'clientResearches',
       'clients',
       'collaboration',
       'costs',

@@ -5,6 +5,7 @@ export * from './browser.ts';
 export * from './chat.ts';
 export * from './claude-code.ts';
 export * from './client.ts';
+export * from './client-research.ts';
 export * from './common.ts';
 export * from './connector.ts';
 export * from './draft.ts';

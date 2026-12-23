@@ -4,7 +4,8 @@ Un file al giorno: `AAAA-MM-GG.md`. Ogni riga dice chi ha fatto cosa e quando:
 
 `- 10:32 · Kai · palestra-roma · pacchetto annunci pronto · bozza bozze/2026-12-21-kai-palestra-roma-annunci.md`
 
-Si aggiunge in fondo, non si cancella niente.
+Si aggiunge in fondo, non si cancella niente. L'ordine è sempre questo: ora, nome dell'agente, cliente, cosa. Da qui
+escono la «cronologia» e il «risparmio» del mese: se manca il nome, quel lavoro non si conta.
 
 ## Post di Facebook e Instagram
 

@@ -281,6 +281,7 @@ export function handleGuardEvent(
         ? reduceGhlResponse(operationOf(event.tool_input), event.tool_response, {
             names: reads.names === true,
             locationIds: reads.locationIds,
+            brief: reads.brief === true,
           })
         : null;
     if (reduced !== null && reads?.companyIds && operationOf(event.tool_input) === 'get-location') {

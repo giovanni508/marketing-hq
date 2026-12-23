@@ -117,6 +117,26 @@ export const GHL_SOCIAL_SEARCH_OPERATIONS: readonly string[] = [
   USERS_OPERATION,
 ];
 
+/**
+ * Lavoro già fatto nella Location di un cliente (ricerca attiva, decisione 582): si concede SOLO a quel job, con risposte
+ * `brief` (nomi, stato e totali). Contatti e trattative si contano soltanto: nessuna persona arriva a Claude. Id e
+ * parametri dal catalogo (`describe_operation`, 23/12/2026).
+ */
+export const GHL_RESEARCH_OPERATIONS: readonly string[] = [
+  'get-location',
+  'getFunnels',
+  'get-workflow',
+  'get-forms',
+  'get-surveys',
+  'get-calendars',
+  'get-pipelines',
+  'list-email-templates',
+  'get-custom-fields',
+  'get-location-tags',
+  'count-contacts',
+  'search-opportunity',
+];
+
 const isAllowedReadOperation = (op: string): boolean =>
   GHL_READ_OPERATIONS.includes(op) ||
   GROUPED.includes(op) ||
@@ -138,6 +158,8 @@ export interface GhlReadRule {
    * l'hook con l'azienda che `get-location` dà per la Location del cliente. Assente: `companyId` è sempre negato.
    */
   companyIds?: string[];
+  /** Solo nella ricerca attiva: anche le letture di configurazione arrivano ridotte a nomi, stato e totali. */
+  brief?: boolean;
 }
 
 /** Chiavi ammesse nell'input di una lettura: niente `idempotencyKey`, `dryRun` o altro che riguardi le scritture. */
@@ -392,6 +414,7 @@ export function isGhlReadRule(v: unknown): v is GhlReadRule {
     strings(v.operationIds) &&
     strings(v.locationIds) &&
     (v.names === undefined || typeof v.names === 'boolean') &&
+    (v.brief === undefined || typeof v.brief === 'boolean') &&
     (v.companyIds === undefined || strings(v.companyIds))
   );
 }

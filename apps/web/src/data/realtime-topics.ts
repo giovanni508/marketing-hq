@@ -31,6 +31,7 @@ export const TABLE_TOPICS: Readonly<Record<string, readonly Topic[]>> = {
   client_assignments: ['settings', 'clients'],
   client_sectors: ['clients'],
   client_accounts: ['clients', 'connectors'],
+  client_researches: ['clients'],
   drive_folders: ['clients'],
   workspace_settings: ['settings'],
   workspace_invites: ['settings'],

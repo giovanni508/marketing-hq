@@ -2,6 +2,7 @@
 
 import { MagnifyingGlass } from '@phosphor-icons/react';
 import { ClaudeCodeButton } from '../claude-code/entry';
+import { HistoryMenu } from '../cronologia';
 import { AgencyMenu, ClientPicker, PersonMenu } from './bar-parts';
 import { ClaudeChip } from './claude-chip';
 import { useCommand } from './command';
@@ -9,7 +10,7 @@ import { ServicesMenu, useServices } from './services';
 
 const island = 'glass pointer-events-auto flex h-[52px] items-center rounded-[20px] px-1.5';
 
-/** Barra in alto (computer): con chi si lavora, la ricerca, lo stato dei servizi e l'account Claude. */
+/** Barra in alto (computer): con chi si lavora, la ricerca, la cronologia, lo stato dei servizi e l'account Claude. */
 export function TopBar() {
   const { openSearch } = useCommand();
   const services = useServices();
@@ -35,6 +36,7 @@ export function TopBar() {
         </button>
         <ClaudeCodeButton className="ml-auto" />
         <div className={`${island} min-w-0 gap-0.5 only:ml-auto`}>
+          <HistoryMenu />
           <ServicesMenu services={services} />
           <span aria-hidden className="h-5 w-px shrink-0 bg-line-strong" />
           <ClaudeChip claude={services.claude} className="max-w-[clamp(130px,17cqw,300px)]" />

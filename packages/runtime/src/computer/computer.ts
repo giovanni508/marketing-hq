@@ -206,6 +206,7 @@ const CLAUDE_BUSY_KINDS: readonly JobKind[] = [
   'publish',
   'history_import',
   'account_discovery',
+  'client_research',
 ];
 
 function joinNames(names: string[]): string {

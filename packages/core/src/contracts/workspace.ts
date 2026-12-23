@@ -78,6 +78,13 @@ export const WorkspaceSettings = z.object({
    * dell'accensione non si recuperano. Il seguito di una bozza approvata parte sempre. Lo cambia il Capo.
    */
   automationsOnSince: IsoDateTime.nullable().optional(),
+  /**
+   * Stipendi finti degli agenti in euro al mese (contratti 1.16, decisione 583), per slug: solo quelli cambiati dal
+   * Capo, gli altri restano quelli di partenza (`SENIOR_SALARIES`). Servono a calcolare il risparmio del mese.
+   */
+  agentSalaries: z.record(z.string(), z.number().min(0).max(50_000)).default({}),
+  /** Quanto paga l'agenzia al mese per gli abbonamenti Claude (contratti 1.16). Null = non indicato. */
+  claudeMonthlyEur: Eur.nullable().default(null),
   updatedAt: IsoDateTime,
 });
 export type WorkspaceSettings = z.infer<typeof WorkspaceSettings>;

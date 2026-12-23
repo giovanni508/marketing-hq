@@ -5,6 +5,7 @@ import type {
   ClientAccount,
   ClientImportRepository,
   ClientRepository,
+  ClientResearchRepository,
   CollaborationRepository,
   CostRepository,
   DeviceInventoryRepository,
@@ -27,6 +28,7 @@ import type {
 import {
   AccountDiscoveryReport,
   ChatReplyClaimStatus,
+  ClientResearchReport,
   canTransitionLesson,
   DiscoveryHints,
   DriveClientInput,
@@ -74,6 +76,7 @@ import {
   mapPost,
   mapPresence,
   mapPromptVersion,
+  mapResearch,
   mapRun,
   mapRunEvent,
   mapSettings,
@@ -874,9 +877,14 @@ function collaboration(g: Gateway): CollaborationRepository {
     async listActivity(workspaceId, options = {}) {
       const where: Filter[] = [f.eq('workspace_id', workspaceId)];
       if (options.clientId) where.push(f.eq('client_id', options.clientId));
+      if (options.until) where.push(f.lte('created_at', options.until));
       const rows = await g.select('activity_feed', {
         where,
-        order: [{ column: 'created_at', desc: true }],
+        // l'id decide fra righe nate nello stesso istante: sfogliando non si saltano e non si ripetono
+        order: [
+          { column: 'created_at', desc: true },
+          { column: 'id', desc: true },
+        ],
         limit: options.limit ?? 50,
       });
       return rows.map(mapActivity);
@@ -1476,6 +1484,51 @@ function accountDiscoveries(g: Gateway): AccountDiscoveryRepository {
   };
 }
 
+function clientResearches(g: Gateway): ClientResearchRepository {
+  return {
+    async enqueue({ clientId, scope = 'tutto', hint = null }) {
+      const args = { p_client_id: clientId, p_scope: scope, p_hint: hint };
+      return mapResearch((await g.rpc('enqueue_client_research', args, 'row')) as Row);
+    },
+    async get(clientId) {
+      const row = await getOne(g, 'client_researches', [f.eq('client_id', clientId)]);
+      return row ? mapResearch(row) : null;
+    },
+    async list(workspaceId) {
+      const rows = await g.select('client_researches', {
+        where: [f.eq('workspace_id', workspaceId)],
+        order: [{ column: 'created_at', desc: true }],
+        limit: 500,
+      });
+      return rows.map(mapResearch);
+    },
+    async cancel(clientId) {
+      return mapResearch((await g.rpc('cancel_client_research', { p_client_id: clientId }, 'row')) as Row);
+    },
+    async report(clientId, requestId, update) {
+      const u = ClientResearchReport.parse(update);
+      const row = await g.rpc(
+        'report_client_research',
+        {
+          p_client_id: clientId,
+          p_request_id: requestId,
+          p_phase: u.phase,
+          p_web: u.web ?? null,
+          p_ghl: u.ghl ?? null,
+          p_error: u.error ?? null,
+        },
+        'row',
+        { json: ['p_web', 'p_ghl'] },
+      );
+      return mapResearch(row as Row);
+    },
+    async review(clientId, requestId) {
+      const args = { p_client_id: clientId, p_request_id: requestId };
+      return mapResearch((await g.rpc('review_client_research', args, 'row')) as Row);
+    },
+  };
+}
+
 function inventory(g: Gateway): DeviceInventoryRepository {
   return {
     async report(input) {
@@ -1550,5 +1603,6 @@ export function createStore(g: Gateway): HqStore & { clientOffers: ClientProfile
     inventory: inventory(g),
     driveClients: driveClients(g),
     accountDiscoveries: accountDiscoveries(g),
+    clientResearches: clientResearches(g),
   };
 }

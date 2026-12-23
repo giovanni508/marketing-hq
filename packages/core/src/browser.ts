@@ -23,6 +23,8 @@ export * from './media/index.ts';
 export * from './push/endpoint.ts';
 export * from './push/paths.ts';
 export * from './push/types.ts';
+// ricerca attiva del cliente: cosa si è trovato e cosa diventa ciò che si conferma (decisione 582)
+export * from './research/index.ts';
 export * from './runner/drive-records.ts';
 // testo dal vivo e della consegna: funzioni pure (Officina, decisione 507)
 export * from './runner/live-delivery.ts';
@@ -41,4 +43,6 @@ export * from './social/month-view.ts';
 export * from './social/outcome.ts';
 export * from './social/planner-post.ts';
 export * from './style/index.ts';
+// stipendi finti e risparmio del mese (decisione 583)
+export * from './team/index.ts';
 export * from './text.ts';

@@ -3,6 +3,7 @@ import {
   ClientDetailsPatch,
   ClientImportSource,
   ClientProfilePatch,
+  ClientResearchReview,
   DiscoveryHints,
   DriveClientId,
   DriveClientSecret,
@@ -19,6 +20,9 @@ import {
   NewClientAccount,
   NewClientInput,
   NewWorkspaceInput,
+  RESEARCH_HINT_MAX,
+  ResearchScope,
+  SALARY_MAX_EUR,
   STYLE_EXAMPLE_KINDS,
   STYLE_LIMITS,
   TelegramGroupNotify,
@@ -69,6 +73,11 @@ const SettingsPatch = z
     chatAgentReplies: z.boolean(),
     /** Di chi è la casella Gmail che leggono gli agenti di posta (Nina): lo indica solo il Capo. */
     mailboxOwnerUserId: Id.nullable(),
+    /** Stipendi finti degli agenti e costo di Claude, per il risparmio del mese (decisione 583): solo il Capo. */
+    agentSalaries: z
+      .record(Slug, z.number().min(0).max(SALARY_MAX_EUR))
+      .refine((r) => Object.keys(r).length <= 100, 'Troppi stipendi.'),
+    claudeMonthlyEur: Eur.nullable(),
   })
   // niente default: una patch contiene solo i campi che cambia
   .partial();
@@ -151,6 +160,15 @@ export const RPC_ARGS = {
   startSocialAccountSearch: z.tuple([Id, Id]),
   getSocialAccountSearch: z.tuple([Id, Id]),
   linkClientAccount: z.tuple([Id, Id, NewClientAccount]),
+  // ricerca attiva del cliente sul web e in GoHighLevel (decisione 582)
+  startClientResearch: z.tuple([
+    Id,
+    Id,
+    z.object({ scope: ResearchScope.optional(), hint: Text(RESEARCH_HINT_MAX).nullish() }).optional(),
+  ]),
+  getClientResearch: z.tuple([Id, Id]),
+  cancelClientResearch: z.tuple([Id, Id]),
+  confirmClientResearch: z.tuple([Id, Id, ClientResearchReview]),
   // il social del mese (decisioni 564 e 566)
   getSocialMonths: z.tuple([Id, Id]),
   recordClientDecision: z.tuple([
@@ -248,6 +266,11 @@ export const RPC_ARGS = {
   resumeMyComputers: z.tuple([Id]),
   getConnectionsMatrix: z.tuple([Id, Id.nullable()]),
   getCosts: z.tuple([Id]),
+  getSavings: z.tuple([Id]),
+  listHistory: z.tuple([
+    Id,
+    z.object({ clientId: Id.nullish(), before: z.object({ at: IsoDateTime, id: Id }).nullish() }).nullish(),
+  ]),
   listMemory: z.tuple([Id, z.object({ text: Text(500).nullish(), scope: MemoryScope.nullish() }).nullish()]),
   getLearning: z.tuple([Id]),
   decideLesson: z.tuple([Id, Id, LessonStatus]),

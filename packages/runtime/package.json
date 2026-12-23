@@ -10,6 +10,7 @@
     "./materials": "./src/materials.ts",
     "./history-import": "./src/history-import/index.ts",
     "./account-discovery": "./src/account-discovery/index.ts",
+    "./client-research": "./src/client-research/index.ts",
     "./style-guide": "./src/style-guide/index.ts",
     "./social-check": "./src/social-check/index.ts",
     "./claude-account": "./src/computer/claude-account.ts",

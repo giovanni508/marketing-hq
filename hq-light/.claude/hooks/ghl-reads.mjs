@@ -119,6 +119,26 @@ export const GHL_SOCIAL_SEARCH_OPERATIONS                    = [
   USERS_OPERATION,
 ];
 
+/**
+ * Lavoro già fatto nella Location di un cliente (ricerca attiva, decisione 582): si concede SOLO a quel job, con risposte
+ * `brief` (nomi, stato e totali). Contatti e trattative si contano soltanto: nessuna persona arriva a Claude. Id e
+ * parametri dal catalogo (`describe_operation`, 23/12/2026).
+ */
+export const GHL_RESEARCH_OPERATIONS                    = [
+  'get-location',
+  'getFunnels',
+  'get-workflow',
+  'get-forms',
+  'get-surveys',
+  'get-calendars',
+  'get-pipelines',
+  'list-email-templates',
+  'get-custom-fields',
+  'get-location-tags',
+  'count-contacts',
+  'search-opportunity',
+];
+
 const isAllowedReadOperation = (op        )          =>
   GHL_READ_OPERATIONS.includes(op) ||
   GROUPED.includes(op) ||
@@ -378,6 +398,7 @@ export function isGhlReadRule(v         )                   {
     strings(v.operationIds) &&
     strings(v.locationIds) &&
     (v.names === undefined || typeof v.names === 'boolean') &&
+    (v.brief === undefined || typeof v.brief === 'boolean') &&
     (v.companyIds === undefined || strings(v.companyIds))
   );
 }

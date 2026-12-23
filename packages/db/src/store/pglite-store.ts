@@ -29,6 +29,7 @@ export class PgliteDataStore implements HqStore {
   declare inventory: HqStore['inventory'];
   declare driveClients: HqStore['driveClients'];
   declare accountDiscoveries: HqStore['accountDiscoveries'];
+  declare clientResearches: HqStore['clientResearches'];
 
   /** Harness sottostante (superuser per preparare i dati nei test). */
   readonly db: TestDb;

@@ -14,6 +14,7 @@ import Link from 'next/link';
 import { type ReactNode, useState } from 'react';
 import { AccountDiscoveryPanel } from '@/components/account-discovery';
 import { Boundary, SkeletonRows } from '@/components/common';
+import { ClientResearchPanel, useClientResearch } from '@/components/ricerca-cliente';
 import { SocialAccounts } from '@/components/social-accounts';
 import { connectorName } from '@/data/connectors-meta';
 import { useQuery } from '@/data/provider';
@@ -22,6 +23,7 @@ import { canDetectAccounts } from '@/lib/account-discovery';
 import { useApp } from '@/lib/app-context';
 import { relTime } from '@/lib/fmt';
 import { useNow } from '@/lib/hooks';
+import { isResearchUrgent } from '@/lib/ricerca-cliente';
 import { isPostponed, runStatusOf } from '@/lib/run-status';
 import { linkedSocial, socialSummary } from '@/lib/social-accounts';
 import { Disclosure } from '../_ui';
@@ -48,10 +50,22 @@ export function Panoramica({
   onTab: (t: string) => void;
   refresh: () => Promise<boolean>;
 }) {
+  const { workspaceId, role } = useApp();
+  // la chiede e la conferma chi gestisce il cliente; gli altri ne vedono il frutto in scheda e memoria
+  const canResearch = canDetectAccounts(role) && d.canToggle;
+  const research = useClientResearch(workspaceId, d.client, canResearch, refresh);
+  // chi l'ha vista in cima la ritrova lì anche dopo aver confermato: spostandola sparirebbe la risposta
+  const [onTop, setOnTop] = useState(false);
+  const urgent = isResearchUrgent(research.research);
+  if (urgent && !onTop) setOnTop(true);
+  const panel =
+    canResearch && research.ready ? <ClientResearchPanel name={d.client.name} state={research} /> : null;
   return (
     <div className="grid grid-cols-1 items-start gap-4 @3xl:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+      {onTop && panel ? <div className="min-w-0 @3xl:col-span-2">{panel}</div> : null}
       <div className="flex min-w-0 flex-col gap-4">
         <Lavori d={d} />
+        {onTop ? null : panel}
         {d.drive.root || d.drive.recentFiles.length ? <Materiali d={d} /> : null}
       </div>
       <div className="flex min-w-0 flex-col gap-4">

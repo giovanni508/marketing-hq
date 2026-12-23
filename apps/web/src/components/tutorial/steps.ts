@@ -72,7 +72,7 @@ export function guideSteps(i: { role: GuideRole; phone: boolean }): GuideStep[] 
       mark: 'clienti',
       title: 'Più ne sanno, meglio lavorano',
       text: decides
-        ? 'Per ogni cliente ci sono la scheda, lo stile, la cartella Drive e gli account. Gli agenti la leggono prima di iniziare.'
+        ? 'Aggiungi un cliente e HQ cerca da solo sito, dati e lavoro già fatto in GoHighLevel. Ti chiede se è giusto, poi gli agenti partono da lì.'
         : 'Per ogni cliente ci sono la scheda, lo stile e i lavori fatti. Gli agenti la leggono prima di iniziare.',
     },
   ];

@@ -12,6 +12,7 @@ import {
   Panel,
   Select,
   Textarea,
+  Toggle,
 } from '@hq/ui';
 import { CaretRight } from '@phosphor-icons/react';
 import Link from 'next/link';
@@ -116,6 +117,7 @@ export function ClientForm() {
   const [v, setV] = useState<ClientFormValues>(EMPTY_CLIENT_FORM);
   const [errors, setErrors] = useState<ClientFormErrors>({});
   const [busy, setBusy] = useState(false);
+  const [research, setResearch] = useState(true);
   const alertRef = useRef<HTMLParagraphElement>(null);
 
   const clients = useQuery(workspaceId, ['clients'], (d) => d.listClients(workspaceId as string), [
@@ -172,6 +174,8 @@ export function ClientForm() {
     try {
       const res: CreateClientResult = await ds.createClient(workspaceId, r.input);
       toast(`Cliente creato: ${res.client.name}.`, 'ok');
+      // se non parte il cliente c'è lo stesso: la ricerca si chiede dalla scheda
+      if (research) await ds.startClientResearch(workspaceId, res.client.id).catch(() => null);
       router.push(`/clienti/${res.client.slug}?creato=${res.drive}`);
     } catch (e) {
       const x = explainCreateError(e instanceof Error ? e.message : '');
@@ -292,6 +296,16 @@ export function ClientForm() {
                     />
                   )}
                 </Field>
+              </div>
+              <div className="flex items-start justify-between gap-4 border-t border-line pt-4 @xl:col-span-2">
+                <div className="min-w-0 text-sm">
+                  <p className="font-medium">Cerca subito i suoi dati</p>
+                  <p id="cf-ricerca" className="mt-0.5 max-w-[60ch] text-[13px] text-text-dim">
+                    Guardo sul web sito, servizi, contatti e social, e in GoHighLevel il lavoro già fatto. Poi
+                    ti chiedo se è giusto.
+                  </p>
+                </div>
+                <Toggle checked={research} onCheckedChange={setResearch} label="Cerca subito i suoi dati" />
               </div>
             </div>
           </Panel>
@@ -589,6 +603,12 @@ export function ClientForm() {
                   : 'Se hai indicato la cartella Drive, le sottocartelle le crea un computer con Drive collegato, appena ce n\u2019è uno acceso.'}
               </li>
               <li>Il cliente parte «in onboarding», lo stato di chi è appena arrivato.</li>
+              {research ? (
+                <li>
+                  Il tuo computer cerca i suoi dati: li trovi nella scheda, da confermare. Se è spento
+                  comincia appena lo accendi.
+                </li>
+              ) : null}
             </ul>
           </details>
 

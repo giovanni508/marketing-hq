@@ -7,6 +7,7 @@ import {
   afterSocialDecision,
   afterSocialExecution,
   announcePosts,
+  applyResearch,
   buildWorkspaceCatalog,
   type ChatChannelKey,
   type ChatMessage,
@@ -21,6 +22,8 @@ import {
   type ClientImportSource,
   type ClientProfilePatch,
   type ClientProfileView,
+  type ClientResearch,
+  type ClientResearchReview,
   Collaboration,
   CostEntry,
   canDecideDraft,
@@ -53,6 +56,7 @@ import {
   type Id,
   InventoryMcpServer,
   InventorySkill,
+  isResearchActive,
   isSocialAccount,
   isStyleRunOpen,
   type Job,
@@ -63,6 +67,7 @@ import {
   type Member,
   type MemberRole,
   MemoryEntry,
+  type MonthWork,
   makeEvent,
   mediaPlanOf,
   mediaResultsOf,
@@ -77,6 +82,7 @@ import {
   PLAN_AUTOMATION,
   PRESENCE_ONLINE_SECONDS,
   REEL_AUTOMATION,
+  type ResearchScope,
   Run,
   type RunEvent,
   RunnerRefusal,
@@ -101,6 +107,7 @@ import {
   type SocialPostMedia,
   type SocialStep,
   STYLE_LIMITS,
+  saveResearchMemory,
   scheduleOf,
   smsSendAt,
   socialAccountsOf,
@@ -116,6 +123,7 @@ import {
   type Workspace,
   type WorkspaceSettings,
   whenInWords,
+  zonedDay,
 } from '@hq/core';
 import { costsSpendPolicy, estimateCost, listinoSpendPricer } from '@hq/costs';
 import {
@@ -141,6 +149,7 @@ import type {
   ChatReplyStateView,
   ClaudeCodeOverview,
   ClaudeCodeSessionView,
+  ConfirmResearchResult,
   ConnectionsMatrix,
   CreateClientResult,
   DeleteDraftsResult,
@@ -201,6 +210,7 @@ import {
   type PlatformAuditEntry,
   queuedRunId,
   type RunView,
+  type SavingsSnapshot,
   type Session,
   type SkillComputerView,
   type SkillsSnapshot,
@@ -226,6 +236,7 @@ import {
 } from '../src/lib/aggiorna-connettori.ts';
 import { isClaudeCodeOfToday } from '../src/lib/claude-code.ts';
 import { DEVICE_ONLINE_MS } from '../src/lib/connections-matrix.ts';
+import { type HistoryCursor, type HistoryPage, readHistory } from '../src/lib/cronologia.ts';
 import { draftDeleteCheck, isRunActive, runControl } from '../src/lib/elimina.ts';
 import { canRetryExecution, type ExecutionJob, executionOf, runsByItself } from '../src/lib/esecuzione.ts';
 import { defaultJob } from '../src/lib/launch.ts';
@@ -234,6 +245,7 @@ import { slimRunEvent } from '../src/lib/officina.ts';
 import { validateOptions } from '../src/lib/options.ts';
 import { resumeText, teamPause } from '../src/lib/pausa.ts';
 import { alignEdit, editProblem } from '../src/lib/payload-edit.ts';
+import { researchMark } from '../src/lib/ricerca-cliente.ts';
 import { isPostponed } from '../src/lib/run-status.ts';
 import { draftSms, smsCostCovered, smsCostText } from '../src/lib/sms.ts';
 import { isZenoPlan, planSteps, planStepTitle, stepInstructions } from '../src/lib/zeno-plan.ts';
@@ -915,7 +927,13 @@ export class BackendService {
 
   async listClients(ws: Id): Promise<ClientSummary[]> {
     const c = await this.ctx(ws);
-    const [clients, sectors] = await Promise.all([this.store.clients.list(ws), this.sectorNodes(ws)]);
+    const [clients, sectors, researches] = await Promise.all([
+      this.store.clients.list(ws),
+      this.sectorNodes(ws),
+      // un segno in più nell'elenco: se non si legge, i clienti si vedono lo stesso
+      this.store.clientResearches.list(ws).catch((): ClientResearch[] => []),
+    ]);
+    const researchOf = new Map(researches.map((r) => [r.clientId, r]));
     return Promise.all(
       clients.map(async (client) => {
         const [cs, toggles, folders, accounts] = await Promise.all([
@@ -937,6 +955,7 @@ export class BackendService {
           enabledAgents: toggles.filter((t) => t.enabled).length,
           driveLinked: folders.some((x) => x.isRoot),
           accountsOk: accounts.filter((a) => !isSocialAccount(a)).length >= 2,
+          research: researchMark(researchOf.get(client.id)),
         };
       }),
     );
@@ -3680,6 +3699,50 @@ export class BackendService {
     };
   }
 
+  async listHistory(
+    ws: Id,
+    q?: { clientId?: Id | null; before?: HistoryCursor | null } | null,
+  ): Promise<HistoryPage> {
+    await this.ctx(ws);
+    const clients = await this.store.clients.list(ws);
+    return readHistory({
+      before: q?.before,
+      client: (id) => clients.find((c) => c.id === id) ?? null,
+      read: (upTo, limit) =>
+        this.store.collaboration.listActivity(ws, {
+          limit,
+          ...(q?.clientId ? { clientId: q.clientId } : {}),
+          ...(upTo ? { until: upTo } : {}),
+        }),
+    });
+  }
+
+  async getSavings(ws: Id): Promise<SavingsSnapshot> {
+    await this.requireCapo(ws);
+    const [settings, rows] = await Promise.all([
+      this.store.workspaces.getSettings(ws),
+      this.gw.rpc('savings_by_month', { p_workspace_id: ws, p_months: 6 }, 'rows') as Promise<
+        { month: string; agent_slug: string | null; runs: number | string; eur: number | string }[]
+      >,
+    ]);
+    const today = zonedDay(new Date(), settings.timezone);
+    const months = new Map<string, MonthWork>([
+      [today.slice(0, 7), { month: today.slice(0, 7), runs: {}, spentEur: 0 }],
+    ]);
+    for (const r of rows) {
+      const m = months.get(r.month) ?? { month: r.month, runs: {}, spentEur: 0 };
+      months.set(r.month, m);
+      if (r.agent_slug) m.runs[r.agent_slug] = Number(r.runs);
+      else m.spentEur += Number(r.eur);
+    }
+    return {
+      months: [...months.values()].sort((a, b) => b.month.localeCompare(a.month)),
+      salaries: settings.agentSalaries,
+      claudeMonthlyEur: settings.claudeMonthlyEur,
+      today,
+    };
+  }
+
   // ------------------------------------------------------------ Memoria e apprendimento
   async listMemory(ws: Id, q?: { text?: string; scope?: MemoryEntry['scope'] }): Promise<MemoryEntry[]> {
     await this.ctx(ws);
@@ -3941,8 +4004,87 @@ export class BackendService {
     await this.clientOf(ws, clientId);
     const row = await this.store.clientExtras.linkAccount(clientId, account);
     if (isSocialAccount(row)) await this.relinkPosts(ws, clientId);
+    // collegata la Location si legge subito cosa c'è già (decisione 582): se non parte, il collegamento resta buono
+    if (row.service === 'ghl' && row.kind === 'location')
+      await this.store.clientResearches.enqueue({ clientId, scope: 'ghl' }).catch(() => null);
     this.emit(ws, 'clients', 'agents', 'connectors', 'activity');
     return row;
+  }
+
+  // ------------------------------------------------------------ Ricerca attiva del cliente (decisione 582)
+  // La fa il computer di chi chiede (job `client_research`, in sola lettura). Il lavoro letto in GoHighLevel va da solo
+  // nella memoria del cliente; i dati del web si salvano solo quando una persona dice che sono giusti.
+  async startClientResearch(
+    ws: Id,
+    clientId: Id,
+    input: { scope?: ResearchScope; hint?: string | null } = {},
+  ): Promise<ClientResearch> {
+    await this.ctx(ws);
+    await this.clientOf(ws, clientId);
+    const row = await this.store.clientResearches.enqueue({ clientId, ...input });
+    this.emit(ws, 'clients');
+    return row;
+  }
+
+  async getClientResearch(ws: Id, clientId: Id): Promise<ClientResearch | null> {
+    await this.ctx(ws);
+    await this.clientOf(ws, clientId);
+    return this.store.clientResearches.get(clientId);
+  }
+
+  async cancelClientResearch(ws: Id, clientId: Id): Promise<ClientResearch> {
+    await this.ctx(ws);
+    await this.clientOf(ws, clientId);
+    const row = await this.store.clientResearches.cancel(clientId);
+    this.emit(ws, 'clients');
+    return row;
+  }
+
+  async confirmClientResearch(
+    ws: Id,
+    clientId: Id,
+    review: ClientResearchReview,
+  ): Promise<ConfirmResearchResult> {
+    const c = await this.ctx(ws);
+    const client = await this.clientOf(ws, clientId);
+    if (!this.canLead(c, clientId))
+      throw new DataError('forbidden', 'I dati del cliente li conferma il Capo o il Manager del cliente.');
+    const row = await this.store.clientResearches.get(clientId);
+    if (!row) throw new DataError('not_found', 'Ricerca non trovata.');
+    if (row.requestId !== review.requestId || isResearchActive(row.phase))
+      throw new DataError('conflict', 'Nel frattempo è partita una nuova ricerca: guarda quella.');
+    if (row.webReviewedAt) throw new DataError('conflict', 'Questi dati li ha già controllati qualcuno.');
+    const { timezone } = await this.store.workspaces.getSettings(ws);
+    let out: ReturnType<typeof applyResearch>;
+    try {
+      out = applyResearch(client, row.web?.findings ?? [], review, zonedDay(new Date(), timezone));
+    } catch (e) {
+      throw new DataError('invalid', `Controlla i dati: ${(e as Error).message}.`);
+    }
+    if (Object.keys(out.details).length > 0)
+      await writeClientDetails({ gw: this.gw, store: this.store }, clientId, out.details);
+    if (Object.keys(out.profile).length > 0) await writeClientProfile({ gw: this.gw }, clientId, out.profile);
+    if (out.memory)
+      await saveResearchMemory(
+        this.store.memory,
+        'web',
+        { workspaceId: ws, clientId, author: { type: 'person', userId: this.me() } },
+        out.memory,
+      );
+    // per ultimo: se qualcosa non si è salvato, i dati restano lì da confermare
+    const research = await this.store.clientResearches.review(clientId, review.requestId);
+    const me = await this.myName(ws);
+    await this.log(
+      ws,
+      clientId,
+      'client.research_confirmed',
+      out.accepted === 0
+        ? `${me} ha scartato i dati trovati sul web per ${client.name}`
+        : `${me} ha confermato ${out.accepted === 1 ? '1 dato trovato' : `${out.accepted} dati trovati`} sul web per ${client.name}`,
+      { type: 'client', id: clientId },
+    );
+    this.emit(ws, 'clients', 'activity', 'memory');
+    return { saved: out.accepted, research };
   }
 
   async getConnectionsMatrix(ws: Id, clientId: Id | null): Promise<ConnectionsMatrix> {

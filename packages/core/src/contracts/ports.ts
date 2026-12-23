@@ -24,6 +24,7 @@ import type {
   NewClientAccount,
   NewClientInput,
 } from './client.ts';
+import type { ClientResearch, ClientResearchReport, ResearchScope } from './client-research.ts';
 import type { ConnectorLight, Id, JsonObject, JsonValue, MemberRole, ModelTier } from './common.ts';
 import type { ConnectorStatus } from './connector.ts';
 import type { Draft, DraftStatus, Feedback } from './draft.ts';
@@ -638,7 +639,11 @@ export interface CollaborationRepository {
   upsertPresence(input: Omit<Presence, 'lastSeenAt'>): Promise<Presence>;
   listPresence(workspaceId: Id, options?: { clientId?: Id }): Promise<Presence[]>;
   logActivity(input: Omit<ActivityEvent, 'id' | 'createdAt'>): Promise<ActivityEvent>;
-  listActivity(workspaceId: Id, options?: { clientId?: Id; limit?: number }): Promise<ActivityEvent[]>;
+  /** Dalla più recente. `until`: solo fino a quell'istante compreso (per sfogliare all'indietro). */
+  listActivity(
+    workspaceId: Id,
+    options?: { clientId?: Id; limit?: number; until?: string },
+  ): Promise<ActivityEvent[]>;
   registerDevice(input: Omit<Device, 'id' | 'createdAt' | 'lastSeenAt' | 'pausedUntil'>): Promise<Device>;
   /** `pause_device`: il computer non prende lavori di Claude fino a quell'ora; `null` toglie la pausa. */
   pauseDevice(deviceId: Id, until: string | null): Promise<Device>;
@@ -846,6 +851,8 @@ export interface DataStore {
   driveClients: DriveClientRepository;
   /** Rilevamento degli account GHL e Meta di un cliente (contratti 1.10). */
   accountDiscoveries: AccountDiscoveryRepository;
+  /** Ricerca attiva di un cliente: web e lavoro già fatto in GoHighLevel (contratti 1.16). */
+  clientResearches: ClientResearchRepository;
 }
 
 /**
@@ -915,6 +922,23 @@ export interface AccountDiscoveryRepository {
   cancel(discoveryId: Id): Promise<AccountDiscovery>;
   /** Il computer di chi ha chiesto: fase e risultati (ogni risultato è validato anche dal DB). */
   report(discoveryId: Id, update: AccountDiscoveryReport): Promise<AccountDiscovery>;
+}
+
+/**
+ * Ricerca attiva di un cliente (contratti 1.16, migrazione 20261220004300, decisione 582). La leggono il Capo e i Manager
+ * del cliente. Lato computer di chi ha chiesto (stessa sessione): `report`.
+ */
+export interface ClientResearchRepository {
+  /** Una ricerca già partita torna com'è; una ancora in coda si rifà con l'indizio nuovo. */
+  enqueue(input: { clientId: Id; scope?: ResearchScope; hint?: string | null }): Promise<ClientResearch>;
+  get(clientId: Id): Promise<ClientResearch | null>;
+  /** Tutte quelle che si possono leggere, per segnare i clienti nell'elenco. */
+  list(workspaceId: Id): Promise<ClientResearch[]>;
+  cancel(clientId: Id): Promise<ClientResearch>;
+  /** Fallisce se nel frattempo è stata annullata o ne è partita un'altra. */
+  report(clientId: Id, requestId: Id, update: ClientResearchReport): Promise<ClientResearch>;
+  /** Segna che una persona ha detto cosa è giusto: i dati li salva chi chiama. */
+  review(clientId: Id, requestId: Id): Promise<ClientResearch>;
 }
 
 /**

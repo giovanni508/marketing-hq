@@ -21,6 +21,7 @@ const FILE_WEB = [
   'packages/core/src/guard/call-files.ts',
   'packages/core/src/social/ghl-post.ts',
   'packages/core/src/social/planner-post.ts',
+  'packages/core/src/team/salaries.ts',
 ];
 
 /** Un file TypeScript senza dipendenze in JavaScript. I file vicini, dovunque stiano nella web, qui sono accanto. */
@@ -57,6 +58,8 @@ try {
   testo = reduceGhlResponse(evento.tool_input.operationId, evento.tool_response, {
     names: CON_NOMI.includes(agente),
     locationIds: [evento.tool_input.locationId],
+    // la Regia guarda solo quanto lavoro c'è già (decisione 582): nomi, stato e totali
+    brief: !evento.agent_type && BREVI.includes(evento.tool_input.operationId),
   });
 } catch {
   /* resta l'avviso */
@@ -70,9 +73,16 @@ if (testo !== null)
   );
 `;
 
-/** Testo di `letture-ghl.mjs`. `conNomi`: i tipi di agente che nel manifest chiedono i nomi delle persone. */
-export function renderLettureGhl(avviso: string, conNomi: readonly string[]): string {
-  return `// ${avviso}\n// Riduce le risposte di GoHighLevel con dati di persone prima che arrivino a Claude (decisione 548).\n\nconst CON_NOMI = ${JSON.stringify(conNomi)};\n${CODICE}`;
+/**
+ * Testo di `letture-ghl.mjs`. `conNomi`: i tipi di agente che nel manifest chiedono i nomi delle persone. `brevi`: le
+ * operazioni che alla Regia arrivano ridotte a nomi, stato e totali.
+ */
+export function renderLettureGhl(
+  avviso: string,
+  conNomi: readonly string[],
+  brevi: readonly string[],
+): string {
+  return `// ${avviso}\n// Riduce le risposte di GoHighLevel con dati di persone prima che arrivino a Claude (decisione 548).\n\nconst CON_NOMI = ${JSON.stringify(conNomi)};\nconst BREVI = ${JSON.stringify(brevi)};\n${CODICE}`;
 }
 
 /** `execute_operation` di ogni server: su quelli che non sono GoHighLevel la blocca già la guardia. */

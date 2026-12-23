@@ -28,6 +28,7 @@ import { DataSourcePanel } from '@/components/data-source-panel';
 import { DriveClientPanel } from '@/components/drive-client-panel';
 import { AutomationsPanel } from '@/components/lavori-automatici';
 import { PushSettings } from '@/components/push-settings';
+import { SalariesPanel } from '@/components/stipendi';
 import { ConfirmButton } from '@/components/telegram/confirm-button';
 import { TeamTelegram } from '@/components/telegram/team-telegram';
 import { useToast } from '@/components/toast';
@@ -50,11 +51,11 @@ const SECTIONS = [
 export default function TeamPage() {
   const { workspaceId, workspace } = useApp();
   const [tab, setTab] = useState('persone');
-  // `/team#avvisi` e `/team#agenzia` aprono direttamente quella scheda; `#google-drive` e `#lavori-a-orario` i loro
-  // riquadri in Agenzia
+  // `/team#avvisi` e `/team#agenzia` aprono direttamente quella scheda; `#google-drive`, `#lavori-a-orario` e
+  // `#stipendi` i loro riquadri in Agenzia
   useEffect(() => {
     const asked = window.location.hash.slice(1);
-    if (asked === 'google-drive' || asked === 'lavori-a-orario') setTab('agenzia');
+    if (['google-drive', 'lavori-a-orario', 'stipendi'].includes(asked)) setTab('agenzia');
     else if (SECTIONS.some((x) => x.value === asked)) setTab(asked);
   }, []);
   const q = useQuery(
@@ -87,7 +88,14 @@ export default function TeamPage() {
             <TabPanel value="agenzia" forceMount className={panel}>
               <AutomationsPanel />
               <div className="grid grid-cols-1 items-start gap-4 @4xl:grid-cols-2">
-                {t.canManage ? <Settings t={t} onChanged={q.refresh} /> : <SettingsFacts t={t} />}
+                {t.canManage ? (
+                  <div className="flex min-w-0 flex-col gap-4">
+                    <Settings t={t} onChanged={q.refresh} />
+                    <SalariesPanel settings={t.settings} onChanged={q.refresh} />
+                  </div>
+                ) : (
+                  <SettingsFacts t={t} />
+                )}
                 <FolderTemplatePanel t={t} onChanged={q.refresh} />
               </div>
               <DriveClientPanel />

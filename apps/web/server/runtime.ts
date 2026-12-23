@@ -68,6 +68,7 @@ import {
 } from '@hq/drive';
 import { createAccountDiscoveryHandler, FakeAccountSearcher } from '@hq/runtime/account-discovery';
 import { runClaudeAccountSwitch, SWITCH_ACTION } from '@hq/runtime/claude-account';
+import { createClientResearchHandler, FakeClientResearcher } from '@hq/runtime/client-research';
 import {
   createHistoryImportHandler,
   FakeDropboxReader,
@@ -770,6 +771,14 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
             })(job, jobCtx);
             // la ricerca social aggancia da sola: in produzione lo dice Realtime, qui il computer finto
             hub.topics(job.workspaceId, 'clients', 'connectors', 'activity', 'drafts');
+            return out;
+          },
+          client_research: async (job, jobCtx) => {
+            const out = await createClientResearchHandler({
+              store: s,
+              researcher: new FakeClientResearcher({ delayMs: Math.min(llmDelayMs, 1200) }),
+            })(job, jobCtx);
+            hub.topics(job.workspaceId, 'clients', 'activity', 'memory');
             return out;
           },
           ...(transcriber

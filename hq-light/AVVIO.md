@@ -43,12 +43,16 @@ Poi dimmi in poche righe chi è pronto e cosa aspetta me, e chiedimi se facciamo
 1. La Regia controlla gli aggiornamenti e ti dice in una riga «HQ Light già aggiornata» oppure «HQ Light aggiornata».
 2. Crea i 18 compagni di squadra, uno per agente. Li vedi nel pannello sotto la casella dove scrivi.
 3. Ti dice chi è pronto e quante bozze aspettano te.
-4. Ti chiede se vuoi fare l'onboarding di un cliente, nuovo o già in `clienti/`. Se dici sì, ti manda **un solo
-   messaggio** con tutte le domande, numerate: rispondi con un unico vocale, seguendo i numeri. Quello che non sai
-   lo salti. Se è la prima volta puoi scrivere «tutorial»: ti mostra in due minuti come si lavora.
+4. Ti chiede se vuoi fare l'onboarding di un cliente, nuovo o già in `clienti/`. Se dici sì, cerca sul web il sito e i
+   dati del cliente e in GoHighLevel il lavoro già fatto. Poi ti manda **un solo messaggio**: quello che ha trovato, con
+   la domanda se è giusto, e sotto le domande che restano. Rispondi con un unico vocale; quello che non sai lo salti.
+   Se è la prima volta puoi scrivere «tutorial»: ti mostra in due minuti come si lavora.
 5. Scrive la scheda del cliente, ti riassume le risposte e ti dice cosa manca.
 6. Ti chiede se vuoi gli output del cliente **su Drive** (nella sua cartella, con le sottocartelle come nella web)
    oppure **in locale** (in `clienti/<cliente>/`).
+
+Quando vuoi, scrivi «cronologia» per rivedere le cose fatte e «risparmio» per sapere quanto sarebbe costata, questo mese,
+una squadra di persone senior per lo stesso lavoro.
 
 Da lì in poi: ogni azione verso l'esterno arriva prima come bozza. Quando scrivi «approvo la bozza …», l'agente la
 esegue da solo, esattamente come l'hai approvata, e ti fa sapere com'è andata.

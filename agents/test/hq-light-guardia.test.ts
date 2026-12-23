@@ -485,7 +485,13 @@ describe('dati di persone in GoHighLevel: chi li legge e su quale cliente', () =
     };
     const tutti = [REGIA, 'general-purpose', ...AGENT_CATALOG.map((a) => a.hero.name.toLowerCase())];
     for (const [op, agenti] of Object.entries(chi))
-      expect(tutti.filter((a) => legge(chiamata(op), a) === 'allow').sort(), op).toEqual(agenti);
+      expect(tutti.filter((a) => a !== REGIA && legge(chiamata(op), a) === 'allow').sort(), op).toEqual(
+        agenti,
+      );
+    // la Regia può contare le trattative (decisione 582: le arriva solo il totale), e nient'altro
+    expect(Object.keys(chi).filter((op) => legge(chiamata(op), REGIA) === 'allow')).toEqual([
+      'search-opportunity',
+    ]);
     expect(legge(chiamata('get-contact'), 'bruno')).toMatch(
       /Bruno non può farlo\. Chi può: Nilo, Rio\. Chiedi alla Regia/,
     );

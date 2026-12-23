@@ -6,10 +6,12 @@ import {
   CONTRACTS_VERSION,
   type DriveFileEntry,
   type Id,
+  isResearchMemory,
   type JsonObject,
   type Lesson,
   type MemoryEntry,
   type MemoryScope,
+  RESEARCH_MEMORY_QUERY,
   RunContext,
 } from '../contracts/index.ts';
 import { DEFAULT_TIME_ZONE, romeMonth } from '../defaults/time.ts';
@@ -191,6 +193,20 @@ export async function composeRunContext(deps: ComposeDeps, params: ComposeParams
   const text = memoryQueryText(params, clientRow?.name ?? null, clientRow?.services ?? []);
   const order: MemoryScope[] = ['client', 'sector', 'team', 'agent'];
   const memory: MemoryEntry[] = [];
+  // ciò che HQ sa già del cliente (dati confermati e lavoro fatto in GoHighLevel, decisione 582) c'è sempre, non solo se
+  // somiglia al lavoro di oggi: serve a non rifare da capo ciò che esiste
+  if (!params.execution && params.clientId && manifest.memory.scopes.includes('client')) {
+    const known = await store.memory.search({
+      workspaceId: params.workspaceId,
+      text: RESEARCH_MEMORY_QUERY,
+      scopes: ['client'],
+      clientId: params.clientId,
+      includeArchived: false,
+      limit: 100,
+    });
+    for (const { rank: _rank, ...entry } of known)
+      if (isResearchMemory(entry)) memory.push(entry as MemoryEntry);
+  }
   for (const scope of params.execution ? [] : order) {
     if (!manifest.memory.scopes.includes(scope)) continue;
     if (scope === 'client' && !params.clientId) continue;

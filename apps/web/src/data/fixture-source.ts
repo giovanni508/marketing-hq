@@ -8,6 +8,7 @@ import {
   AUTOMATION_CATALOG,
   activitiesFromRuns,
   agentPhrase,
+  applyResearch,
   type ChatChannelKey,
   type ChatMessage,
   CLAUDE_CODE_ACTIVITY_PAGE,
@@ -25,6 +26,8 @@ import {
   type ClientOffer,
   ClientProfilePatch,
   type ClientProfileView,
+  type ClientResearch,
+  ClientResearchReview,
   type ClientScope,
   type ClientSector,
   type ConnectorStatus,
@@ -56,13 +59,18 @@ import {
   draftSources,
   type Feedback,
   factsFor,
+  finalizeGhlLocations,
+  finalizeGhlWork,
   finalizeServiceResult,
+  finalizeWebResearch,
   folderTemplatePaths,
+  ghlWorkMemory,
   HISTORY_MEMORY_TAG,
   historyImportTag,
   htmlToStyleText,
   isClaudeCodeOpen,
   isDiscoveryActive,
+  isResearchActive,
   isSocialAccount,
   isStyleRunOpen,
   type Job,
@@ -74,6 +82,7 @@ import {
   type Member,
   type MemberRole,
   type MemoryEntry,
+  type MonthWork,
   maskDriveClientId,
   mergeClientOptions,
   monthName,
@@ -85,6 +94,8 @@ import {
   parseDriveFolderUrl,
   pickSocialAccounts,
   type RawSocialResult,
+  RESEARCH_MEMORY_TAG,
+  type ResearchScope,
   type Run,
   type RunEvent,
   renderStyleGuide,
@@ -104,8 +115,10 @@ import {
   type StyleGhlStatus,
   StyleGuideReply,
   type StyleRunPhase,
+  sampleGhlCalls,
   samplePersonReply,
   sampleSocialResult,
+  sampleWebResearch,
   scheduleOf,
   sectorId,
   selectPersonReplyAgents,
@@ -115,6 +128,7 @@ import {
   WORKSPACE_IDS,
   type Workspace,
   type WorkspaceSettings,
+  zonedDay,
 } from '@hq/core/browser';
 import * as F from '@hq/core/fixtures';
 import { isLoginOpen, loginCodeProblem, normalizeLoginCode } from '../lib/account-claude.ts';
@@ -124,6 +138,7 @@ import { DEMO_CLAUDE_CODE_FOLDER, DEMO_CLAUDE_CODE_SCRIPT, withAgentState } from
 import { slugifyName } from '../lib/client-form.ts';
 import { styleExampleProblem } from '../lib/client-style.ts';
 import { buildConnectionsMatrix } from '../lib/connections-matrix.ts';
+import { type HistoryCursor, type HistoryPage, readHistory } from '../lib/cronologia.ts';
 import {
   DRAFT_DELETE_MAX,
   draftDeleteCheck,
@@ -135,6 +150,7 @@ import { checkImportFiles } from '../lib/import-upload.ts';
 import { defaultJob } from '../lib/launch.ts';
 import { slimRunEvent } from '../lib/officina.ts';
 import { validateOptions } from '../lib/options.ts';
+import { researchMark } from '../lib/ricerca-cliente.ts';
 import { isZenoPlan, planSteps, planStepTitle } from '../lib/zeno-plan.ts';
 import { automationDefault, automationsOf, optionsFor, pruneOptions } from './agent-manifests.ts';
 import { CONNECTOR_META, connectorName, DEMO_REACH } from './connectors-meta.ts';
@@ -171,6 +187,7 @@ import {
   type ClientImportView,
   type ClientStylePanel,
   type ClientSummary,
+  type ConfirmResearchResult,
   type ConnectionsMatrix,
   type ConnectorAuthLink,
   type ConnectorView,
@@ -204,6 +221,7 @@ import {
   type RefreshConnectorsResult,
   type RemoveRunsResult,
   type RunView,
+  type SavingsSnapshot,
   type Session,
   type SignInResult,
   type SkillComputerView,
@@ -994,6 +1012,8 @@ export class FixtureDataSource implements DataSource {
     Id,
     { d: AccountDiscovery; by: Id; timers: ReturnType<typeof setTimeout>[] }
   >();
+  /** Ricerche attive sui clienti (decisione 582): una per cliente, avanza da sola. */
+  private readonly researches = new Map<Id, { r: ClientResearch; timers: ReturnType<typeof setTimeout>[] }>();
   /** Durata simulata di ogni passo della ricerca (ms); le prove la accorciano. */
   discoveryStepMs = 900;
   /** Cosa trova la ricerca degli account social (id e nomi dichiarati finti); le prove lo cambiano. */
@@ -2424,6 +2444,7 @@ export class FixtureDataSource implements DataSource {
         enabledAgents: ws.toggles.filter((t) => t.clientId === client.id && t.enabled).length,
         driveLinked: ws.driveFolders.some((f) => f.clientId === client.id && f.isRoot),
         accountsOk: ws.accounts.filter((a) => a.clientId === client.id && !isSocialAccount(a)).length >= 2,
+        research: this.canManage(ws, client.id) ? researchMark(this.researches.get(client.id)?.r) : null,
       };
     });
   }
@@ -3061,7 +3082,193 @@ export class FixtureDataSource implements DataSource {
     const a = NewClientAccount.safeParse(account);
     if (!a.success || (a.data.service !== 'ghl' && a.data.service !== 'meta-ads'))
       throw new DataError('invalid', 'Account non ammesso o ID non valido.');
-    return this.linkAccount(ws, client, a.data);
+    const row = this.linkAccount(ws, client, a.data);
+    if (row.service === 'ghl' && row.kind === 'location')
+      await this.startClientResearch(wsId, clientId, { scope: 'ghl' });
+    return row;
+  }
+
+  // ------------------------------------------------------------ Ricerca attiva del cliente (decisione 582)
+  /** Come le RPC `enqueue_client_research` e il lavoro del computer: dati inventati, nessuna rete. */
+  private researchable(wsId: Id, clientId: Id, what: string) {
+    const ws = this.ws(wsId);
+    const client = ws.clients.find((c) => c.id === clientId);
+    if (!client) throw new DataError('not_found', 'Cliente non trovato.');
+    if (!this.canManage(ws, clientId))
+      throw new DataError('forbidden', `${what} solo il Capo o il Manager del cliente.`);
+    return { ws, client };
+  }
+
+  async startClientResearch(
+    wsId: Id,
+    clientId: Id,
+    input: { scope?: ResearchScope; hint?: string | null } = {},
+  ): Promise<ClientResearch> {
+    await sleep(150);
+    const { ws, client } = this.researchable(wsId, clientId, 'La ricerca la chiede');
+    const scope = input.scope ?? 'tutto';
+    const hint = input.hint?.trim() || null;
+    const old = this.researches.get(clientId);
+    if (old && isResearchActive(old.r.phase) && (scope === 'ghl' || (!hint && old.r.phase !== 'in_coda')))
+      return old.r;
+    for (const t of old?.timers ?? []) clearTimeout(t);
+    const nowIso = this.now().toISOString();
+    const only = scope === 'ghl';
+    const rec = {
+      timers: [] as ReturnType<typeof setTimeout>[],
+      r: {
+        clientId,
+        workspaceId: wsId,
+        requestId: uuid(),
+        requestedBy: this.me().userId,
+        scope,
+        hint: only ? (old?.r.hint ?? null) : hint,
+        phase: 'in_coda',
+        web: only ? (old?.r.web ?? null) : null,
+        ghl: old?.r.ghl ?? null,
+        webReviewedAt: only ? (old?.r.webReviewedAt ?? null) : null,
+        webReviewedBy: only ? (old?.r.webReviewedBy ?? null) : null,
+        error: null,
+        jobId: uuid(),
+        createdAt: nowIso,
+        updatedAt: nowIso,
+        finishedAt: null,
+      } as ClientResearch,
+    };
+    this.researches.set(clientId, rec);
+    const move = (over: Partial<ClientResearch>) => {
+      if (!isResearchActive(rec.r.phase)) return;
+      const at = this.now().toISOString();
+      rec.r = { ...rec.r, ...over, updatedAt: at, finishedAt: over.phase === 'fatto' ? at : null };
+      this.emit(wsId, 'clients', 'activity', 'memory');
+    };
+    const step = this.discoveryStepMs;
+    const at = (ms: number, fn: () => void) => rec.timers.push(setTimeout(fn, ms));
+    at(step / 2, () => move({ phase: 'leggo_ghl' }));
+    at(step * 1.5, () => {
+      const location = ws.accounts.find(
+        (a) => a.clientId === clientId && a.service === 'ghl' && a.kind === 'location',
+      );
+      const ghl = location
+        ? finalizeGhlWork(
+            location.externalId,
+            { status: 'ok', calls: sampleGhlCalls(client.name) },
+            this.now().toISOString(),
+          )
+        : finalizeGhlLocations(
+            finalizeServiceResult(
+              'ghl',
+              { name: client.name, website: client.website, keywords: [] },
+              { status: 'ok', candidates: [...SAMPLE_GHL_LOCATIONS] },
+            ),
+          );
+      if (ghl.work)
+        this.keepResearchMemory(ws, clientId, 'ghl', ghlWorkMemory(client.name, ghl.work), {
+          type: 'agent',
+          agentSlug: 'alfred',
+        });
+      move({ ghl, phase: only ? 'fatto' : 'cerco_web' });
+    });
+    if (!only)
+      at(step * 3, () =>
+        move({ web: finalizeWebResearch(sampleWebResearch(client, hint), client), phase: 'fatto' }),
+      );
+    this.emit(wsId, 'clients');
+    return rec.r;
+  }
+
+  /** La voce nuova prende il posto di quella della ricerca di prima. */
+  private keepResearchMemory(
+    ws: WsState,
+    clientId: Id,
+    kind: keyof typeof RESEARCH_MEMORY_TAG,
+    entry: { title: string; body: string },
+    author: MemoryEntry['author'],
+  ) {
+    const tag = RESEARCH_MEMORY_TAG[kind];
+    const now = this.now().toISOString();
+    ws.memory = ws.memory.map((m) =>
+      m.clientId === clientId && m.status === 'active' && m.tags.includes(tag)
+        ? { ...m, status: 'archived', updatedAt: now }
+        : m,
+    );
+    ws.memory.push({
+      id: uuid(),
+      workspaceId: ws.id,
+      scope: 'client',
+      clientId,
+      sectorId: null,
+      agentSlug: null,
+      ...entry,
+      author,
+      runId: null,
+      confidence: 0.9,
+      expiresAt: null,
+      status: 'active',
+      tags: [tag],
+      createdAt: now,
+      updatedAt: now,
+    });
+  }
+
+  async getClientResearch(wsId: Id, clientId: Id): Promise<ClientResearch | null> {
+    await sleep(60);
+    const ws = this.ws(wsId);
+    return this.canManage(ws, clientId) ? (this.researches.get(clientId)?.r ?? null) : null;
+  }
+
+  async cancelClientResearch(wsId: Id, clientId: Id): Promise<ClientResearch> {
+    this.researchable(wsId, clientId, 'La ricerca la ferma');
+    const rec = this.researches.get(clientId);
+    if (!rec) throw new DataError('not_found', 'Ricerca non trovata.');
+    if (isResearchActive(rec.r.phase)) {
+      for (const t of rec.timers) clearTimeout(t);
+      const nowIso = this.now().toISOString();
+      rec.r = { ...rec.r, phase: 'annullato', finishedAt: nowIso, updatedAt: nowIso };
+      this.emit(wsId, 'clients');
+    }
+    return rec.r;
+  }
+
+  async confirmClientResearch(
+    wsId: Id,
+    clientId: Id,
+    review: ClientResearchReview,
+  ): Promise<ConfirmResearchResult> {
+    await sleep(200);
+    const { ws, client } = this.researchable(wsId, clientId, 'I dati li conferma');
+    const rec = this.researches.get(clientId);
+    if (!rec) throw new DataError('not_found', 'Ricerca non trovata.');
+    const v = ClientResearchReview.parse(review);
+    if (rec.r.requestId !== v.requestId || isResearchActive(rec.r.phase))
+      throw new DataError('conflict', 'Nel frattempo è partita una nuova ricerca: guarda quella.');
+    if (rec.r.webReviewedAt) throw new DataError('conflict', 'Questi dati li ha già controllati qualcuno.');
+    const nowIso = this.now().toISOString();
+    let out: ReturnType<typeof applyResearch>;
+    try {
+      out = applyResearch(client, rec.r.web?.findings ?? [], v, nowIso.slice(0, 10));
+    } catch (e) {
+      throw new DataError('invalid', `Controlla i dati: ${(e as Error).message}.`);
+    }
+    const { notes, website } = out.details;
+    const { offers: _offers, ...profile } = this.parseProfile(out.profile);
+    Object.assign(client, profile, {
+      ...(website === undefined ? {} : { website }),
+      ...(notes === undefined ? {} : { description: notes }),
+      updatedAt: nowIso,
+    });
+    if (out.memory)
+      this.keepResearchMemory(ws, clientId, 'web', out.memory, { type: 'person', userId: this.me().userId });
+    rec.r = { ...rec.r, webReviewedAt: nowIso, webReviewedBy: this.me().userId, updatedAt: nowIso };
+    this.pushActivity(ws, {
+      clientId,
+      actor: this.personActor(),
+      type: 'client.research_confirmed',
+      summary: `${this.me().displayName} ha confermato ${out.accepted} dati trovati sul web per ${client.name}`,
+      subject: { type: 'client', id: clientId },
+    });
+    this.emit(wsId, 'clients', 'activity', 'memory');
+    return { saved: out.accepted, research: rec.r };
   }
 
   private linkAccount(ws: WsState, client: Client, v: NewClientAccount): ClientAccount {
@@ -4615,6 +4822,50 @@ export class FixtureDataSource implements DataSource {
           eur: d.estimatedCostEur as number,
           agentName: AGENT_CATALOG.find((a) => a.slug === d.agentSlug)?.name ?? d.agentSlug,
         })),
+    };
+  }
+
+  async listHistory(
+    wsId: Id,
+    q?: { clientId?: Id | null; before?: HistoryCursor | null },
+  ): Promise<HistoryPage> {
+    await this.io('activity');
+    const ws = this.ws(wsId);
+    const rows = ws.activity
+      .filter((a) => !q?.clientId || a.clientId === q.clientId)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id));
+    return readHistory({
+      before: q?.before,
+      client: (id) => ws.clients.find((c) => c.id === id) ?? null,
+      read: async (upTo, limit) => rows.filter((a) => !upTo || a.createdAt <= upTo).slice(0, limit),
+    });
+  }
+
+  async getSavings(wsId: Id): Promise<SavingsSnapshot> {
+    await this.io('costs');
+    const ws = this.ws(wsId);
+    this.requireCapo(ws);
+    const { timezone, agentSalaries, claudeMonthlyEur } = ws.settings;
+    const today = zonedDay(this.now(), timezone);
+    const months = new Map<string, MonthWork>();
+    const at = (iso: string): MonthWork => {
+      const month = zonedDay(new Date(iso), timezone).slice(0, 7);
+      const m = months.get(month) ?? { month, runs: {}, spentEur: 0 };
+      months.set(month, m);
+      return m;
+    };
+    at(this.now().toISOString());
+    for (const r of ws.runs) {
+      if (r.status !== 'succeeded' && r.status !== 'awaiting_approval') continue;
+      const m = at(r.finishedAt ?? r.startedAt ?? r.createdAt);
+      m.runs[r.agentSlug] = (m.runs[r.agentSlug] ?? 0) + 1;
+    }
+    for (const c of ws.costs) at(c.createdAt).spentEur += c.costActualEur ?? c.costEstimatedEur;
+    return {
+      months: [...months.values()].sort((a, b) => b.month.localeCompare(a.month)).slice(0, 6),
+      salaries: agentSalaries,
+      claudeMonthlyEur,
+      today,
     };
   }
 

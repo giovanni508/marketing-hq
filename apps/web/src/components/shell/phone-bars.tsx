@@ -7,6 +7,7 @@ import { type ReactNode, useState } from 'react';
 import { useApp } from '@/lib/app-context';
 import { useUnreadTotal } from '../chat/use-chat';
 import { ClaudeCodeSheetRow } from '../claude-code/entry';
+import { HistorySheet, HistorySheetRow } from '../cronologia';
 import { navFor } from '../nav';
 import { AgencyMenu, ClientPicker, PersonMenu } from './bar-parts';
 import { useCommand } from './command';
@@ -51,6 +52,7 @@ export function PhoneNav() {
   const chat = useUnreadTotal(app.workspaceId);
   const { openSearch } = useCommand();
   const [more, setMore] = useState(false);
+  const [history, setHistory] = useState(false);
   const items = navFor(app.session, app.role);
   const primary = items.filter((n) => n.primary);
   const rest = items.filter((n) => !n.primary);
@@ -108,8 +110,15 @@ export function PhoneNav() {
           <span className="min-w-0 truncate">Cerca clienti, agenti, schermate</span>
         </button>
         <ClaudeCodeSheetRow onGo={() => setMore(false)} />
+        <HistorySheetRow
+          onOpen={() => {
+            setMore(false);
+            setHistory(true);
+          }}
+        />
         <OtherPages items={rest} pathname={pathname} onGo={() => setMore(false)} />
       </Sheet>
+      <HistorySheet open={history} onOpenChange={setHistory} />
     </>
   );
 }

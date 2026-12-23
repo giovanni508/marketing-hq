@@ -31,6 +31,11 @@ export const JobKind = z.enum([
    * la finestra è aperta: la sessione resta aperta.
    */
   'claude_code_session',
+  /**
+   * Ricerca attiva di un cliente (contratti 1.16, decisione 582): dati pubblici dal web e lavoro già fatto in
+   * GoHighLevel, in sola lettura, sul computer di chi l'ha chiesta (`targetUserId`). Payload `{ requestId }`.
+   */
+  'client_research',
 ]);
 export type JobKind = z.infer<typeof JobKind>;
 

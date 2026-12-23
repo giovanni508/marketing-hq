@@ -10,6 +10,8 @@ import type {
   ClientImportSource,
   ClientProfilePatch,
   ClientProfileView,
+  ClientResearch,
+  ClientResearchReview,
   DiscoveryHintsInput,
   DriveClientStatus,
   JsonObject,
@@ -19,6 +21,7 @@ import type {
   MemoryEntry,
   NewClientAccount,
   NewWorkspaceInput,
+  ResearchScope,
   RunEvent,
   SectorNode,
   SocialPostMedia,
@@ -26,6 +29,7 @@ import type {
   WorkspaceSettings,
 } from '@hq/core/browser';
 import { RunLive } from '@hq/core/browser';
+import type { HistoryCursor, HistoryPage } from '../lib/cronologia.ts';
 import {
   checkImportFiles,
   type StorageTarget,
@@ -52,6 +56,7 @@ import {
   type ClientHistoryPanel,
   type ClientStylePanel,
   type ClientSummary,
+  type ConfirmResearchResult,
   type ConnectionsMatrix,
   type ConnectorAuthLink,
   type ConnectorView,
@@ -83,6 +88,7 @@ import {
   type RefreshConnectorsResult,
   type RemoveRunsResult,
   type RunView,
+  type SavingsSnapshot,
   type Session,
   type SignInResult,
   type SkillsSnapshot,
@@ -114,12 +120,14 @@ const FAULT_TOPIC: Record<string, string> = {
   listClients: 'clients',
   getClientDetail: 'client',
   getClientProfile: 'client',
+  getClientResearch: 'client',
   getAgentDetail: 'agent',
   listDrafts: 'drafts',
   listRuns: 'runs',
   getRun: 'run',
   listConnectors: 'connectors',
   getCosts: 'costs',
+  getSavings: 'costs',
   listMemory: 'memory',
   getLearning: 'learning',
   getTeam: 'team',
@@ -733,6 +741,12 @@ export class BackendDataSource implements DataSource {
   getCosts(ws: Id): Promise<CostsSnapshot> {
     return this.rpc('getCosts', ws);
   }
+  listHistory(ws: Id, query?: { clientId?: Id | null; before?: HistoryCursor | null }): Promise<HistoryPage> {
+    return this.rpc('listHistory', ws, query ?? null);
+  }
+  getSavings(ws: Id): Promise<SavingsSnapshot> {
+    return this.rpc('getSavings', ws);
+  }
   // ------------------------------------------------------------ storico dei clienti e Skill
   getClientHistory(ws: Id, clientId: Id): Promise<ClientHistoryPanel> {
     return this.rpc('getClientHistory', ws, clientId);
@@ -890,6 +904,22 @@ export class BackendDataSource implements DataSource {
   }
   getSocialAccountSearch(ws: Id, clientId: Id): Promise<AccountDiscovery | null> {
     return this.rpc('getSocialAccountSearch', ws, clientId);
+  }
+  startClientResearch(
+    ws: Id,
+    clientId: Id,
+    input: { scope?: ResearchScope; hint?: string | null } = {},
+  ): Promise<ClientResearch> {
+    return this.rpc('startClientResearch', ws, clientId, input);
+  }
+  getClientResearch(ws: Id, clientId: Id): Promise<ClientResearch | null> {
+    return this.rpc('getClientResearch', ws, clientId);
+  }
+  cancelClientResearch(ws: Id, clientId: Id): Promise<ClientResearch> {
+    return this.rpc('cancelClientResearch', ws, clientId);
+  }
+  confirmClientResearch(ws: Id, clientId: Id, review: ClientResearchReview): Promise<ConfirmResearchResult> {
+    return this.rpc('confirmClientResearch', ws, clientId, review);
   }
   getSocialMonths(ws: Id, clientId: Id): Promise<SocialMonthsView> {
     return this.rpc('getSocialMonths', ws, clientId);

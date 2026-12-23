@@ -14,6 +14,7 @@ import {
   ClientAutomationOverride,
   ClientImport,
   ClientImportItem,
+  ClientResearch,
   ConnectorStatus,
   CostEntry,
   Device,
@@ -113,7 +114,7 @@ function actorOf(type: unknown, userId: unknown, agentSlug: unknown): Actor {
 export const mapWorkspace = (r: Row) => parse(Workspace, r);
 
 export const mapSettings = (r: Row) =>
-  parse(WorkspaceSettings, r, ['monthlySpendCapEur'], (x) => {
+  parse(WorkspaceSettings, r, ['monthlySpendCapEur', 'claudeMonthlyEur'], (x) => {
     if (typeof x.briefingTime === 'string') x.briefingTime = x.briefingTime.slice(0, 5);
   });
 
@@ -170,6 +171,7 @@ export const mapImport = (r: Row) =>
   ]);
 export const mapImportItem = (r: Row) => parse(ClientImportItem, r, ['bytes', 'chunks', 'memoryWritten']);
 export const mapDiscovery = (r: Row) => parse(AccountDiscovery, r);
+export const mapResearch = (r: Row) => parse(ClientResearch, r);
 export const mapInventory = (r: Row) => parse(DeviceInventory, r);
 
 export const mapChatMessage = (r: Row) =>

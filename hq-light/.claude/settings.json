@@ -32,6 +32,7 @@
       "Edit(./AVVIO.md)",
       "Edit(./avvia-squadra.mjs)",
       "Edit(./scarica.mjs)",
+      "Edit(./risparmio.mjs)",
       "Edit(./avvia.cmd)",
       "Edit(./squadra/**)",
       "Bash(rm -rf *)",

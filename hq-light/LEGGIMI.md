@@ -59,17 +59,21 @@ solo sul tuo computer.
    con Invio vedi cosa fa e puoi scrivergli, con Esc torni alla Regia. Alla fine la Regia ti dice chi è pronto,
    cosa aspetta te e ti chiede se facciamo l'onboarding di un cliente. Se è la prima volta scrivi «tutorial»: Zeno ti
    mostra in due minuti come si lavora, un passo alla volta. Lo puoi rifare quando vuoi.
-5. **Onboarding di un cliente.** Se dici sì (cliente nuovo o già in `clienti/`), la Regia ti manda **un solo
-   messaggio** con tutte le domande, numerate: chi è il cliente, cosa vende, prezzi, zona, obiettivi, budget, tono,
-   concorrenti, sito, account Meta, pagina Facebook, Instagram, sotto-account GoHighLevel, Google Business Profile,
-   cartella Drive, materiali pronti, e se hai già fatto lavori sul CRM. Rispondi con un unico vocale, seguendo i
-   numeri; quello che non sai lo salti. La Regia scrive la scheda del cliente, ti riassume e ti dice cosa manca.
+5. **Onboarding di un cliente.** Se dici sì (cliente nuovo o già in `clienti/`), la Regia prima cerca da sola: sul web il
+   sito, i servizi, i recapiti, i social e i concorrenti; in GoHighLevel il suo account e il lavoro già fatto. Poi ti
+   manda **un solo messaggio**: in alto quello che ha trovato, con la domanda «È tutto giusto?», sotto le domande che
+   restano, numerate (prezzi, obiettivi, budget, tono, account Meta, cartella Drive, materiali pronti, lavori sul CRM).
+   Rispondi con un unico vocale; quello che non sai lo salti. Nella scheda va solo ciò che hai confermato. Se due aziende
+   hanno lo stesso nome ti chiede quale. La Regia scrive la scheda del cliente, ti riassume e ti dice cosa manca.
    Se hai detto che sul CRM ci sono già lavori, Iris li guarda in sola lettura per capirne lo stile. Poi la Regia
    ti chiede se vuoi gli output **su Drive** o **in locale** (vedi "Dove vanno gli output").
 6. **Dai gli ordini alla Regia**, in italiano normale. Esempi:
    - "@Kai prepara un pacchetto annunci per palestra-roma per gennaio."
    - "Per palestra-roma: come vanno le campagne questa settimana?"
    - "Stato?" (chi lavora, su cosa, da quanto, quali bozze aspettano te)
+   - "Cronologia" (le cose fatte negli ultimi giorni; anche "cronologia di palestra-roma")
+   - "Cerca i dati di palestra-roma" (rifà la ricerca sul web e in GoHighLevel e ti chiede se è giusta)
+   - "Risparmio" (quanto sarebbe costata questo mese una squadra di persone senior; anche "risparmio di novembre")
 7. **Approva o rifiuta le bozze.** Ogni azione verso l'esterno (invio, pubblicazione, budget, fatture, spese) prima
    diventa una bozza in `bozze/`. Leggila e scrivi alla Regia, per esempio "approvo la bozza
    2026-12-21-kai-palestra-roma-annunci" oppure "rifiuto, motivo: …". Nella bozza, il campo `strumenti:` dice
@@ -216,7 +220,8 @@ Limiti da sapere (dalla documentazione):
   agenti a cui servono (Gus, Vera, Rio, Mira, Nilo e Pia, ognuno i suoi: `squadra/connettori.md`), e solo sulla Location
   scritta nella scheda del cliente, con il suo id. Telefoni, email, indirizzi e dati delle carte non arrivano a Claude: li
   toglie `.claude/hooks/letture-ghl.mjs` prima che l'agente legga la risposta. A Gus non arrivano nemmeno i nomi. Sole
-  legge solo com'è andato un post programmato.
+  legge solo com'è andato un post programmato. La Regia può solo contare contatti e trattative di un cliente: le arriva il
+  totale, nessun nome.
 - **Post di Facebook e Instagram:** li programma solo Sole, sul pianificatore social di GoHighLevel, con una bozza approvata
   da te. La chiamata non la scrive l'agente: la guardia prende testo, file, data e canali dalla sezione "## Post" della
   bozza, gli account dalla scheda del cliente, e programma sempre per una data futura. Se manca qualcosa non parte e dice
@@ -225,9 +230,10 @@ Limiti da sapere (dalla documentazione):
 - **Meta:** attivare o promuovere annunci non passa mai (lo fai tu). Mettere in pausa passa solo con lo stato
   `PAUSED` sull'ad account scritto nella scheda del cliente. Il budget via connettore è bloccato: si cambia nel
   browser, con la bozza.
-- **Terminale:** solo la Regia, e solo tre comandi: `git pull --ff-only` per gli aggiornamenti, `date` per l'ora e
-  `node scarica.mjs "bozze/<nome>.md"`, che salva nella cartella del cliente le immagini e i video di una bozza. Prende
-  solo indirizzi `https` pubblici e solo file che sono davvero immagini o video. Mai `reset`, `stash` o `push`.
+- **Terminale:** solo la Regia, e solo quattro comandi: `git pull --ff-only` per gli aggiornamenti, `date` per l'ora,
+  `node risparmio.mjs`, che legge il registro e fa il conto del mese, e `node scarica.mjs "bozze/<nome>.md"`, che salva
+  nella cartella del cliente le immagini e i video di una bozza. Quest'ultimo prende solo indirizzi `https` pubblici e solo
+  file che sono davvero immagini o video. Mai `reset`, `stash` o `push`.
 - **Permessi** (`.claude/settings.json`): niente lettura dei file di credenziali di Claude o dei file `.env`, niente
   modifiche ai file di HQ Light (`.claude/`, `CLAUDE.md`, `squadra/`, gli script di avvio), niente `rm -rf`, `git push` o
   `git reset`. Questi divieti valgono anche senza autorizzazioni.
@@ -276,6 +282,9 @@ Regola: **ogni modifica al funzionamento della web va riportata nella light.**
 | Segni di vita: "sta scrivendo", attesa, processi attivi per cliente (decisioni 411-415) | `CLAUDE.md` "Segni di vita": la Regia risponde subito, dice chi lavora e da quanto, avvisa se un agente non risponde | **A mano**: `renderClaudeMd` in `scripts/hq-light/genera.ts` |
 | Ruolo della Regia, avvio (sempre tutta la squadra), smistamento, consumo | `CLAUDE.md` | **A mano**: `renderClaudeMd` in `scripts/hq-light/genera.ts` |
 | Tutorial (decisioni 579 e 580) | Il Capo scrive «tutorial» e la Regia lo racconta un passo alla volta, con le regole di `squadra/tutorial.md`; all'avvio lo propone finché non è stato fatto. **Diverso dalla web:** niente schermate da illuminare, e lo stato delle prime cose da fare lo legge dai file | **A mano**: `tutorialRegia` in `scripts/hq-light/testi.ts` |
+| Cronologia delle cose fatte (decisione 581) | Il Capo scrive «cronologia» e la Regia la racconta dai file `registro/AAAA-MM-GG.md` | **A mano**: `renderClaudeMd` in `scripts/hq-light/genera.ts` |
+| Ricerca attiva di un cliente sul web e in GoHighLevel, da confermare (decisione 582) | La fa la Regia all'inizio dell'onboarding, o quando il Capo scrive «cerca i dati di <cliente>», con le regole di `squadra/ricerca-cliente.md`. **Diverso dalla web:** la conferma è un messaggio, e nella sessione separata di Zeno la parte GoHighLevel la fa Bruno | Generato: voci e limiti da `packages/core/src/contracts/client-research.ts`, chiamate ed esempio da `packages/core/src/research/`, risposte ridotte da `ghl-reduce.ts`. **A mano**: `regoleRicerca` in `scripts/hq-light/testi.ts`, `conteggio` in `guardia.ts` |
+| Stipendi finti da senior e risparmio del mese (decisione 583) | `squadra/stipendi.md`, comando `node risparmio.mjs`. **Diverso dalla web:** chi ha lavorato si legge dal registro e dalle bozze; stipendi diversi e abbonamenti Claude si scrivono in `memoria/squadra.md` | Generato: cifre e conto da `packages/core/src/team/salaries.ts`. **A mano**: `scripts/hq-light/risparmio.ts`, `regoleStipendi` in `testi.ts` |
 | Nuovo cliente e onboarding: campi del modulo, account agganciati | `CLAUDE.md` "Onboarding di un cliente" (le domande), `clienti/_esempio/scheda.md` (gli stessi campi) | Generato: gli account da `CLIENT_ACCOUNT_KINDS` (`packages/core/src/contracts/client.ts`); se la web ne aggiunge uno, `pnpm hq-light` si ferma finché non scrivi la domanda. Domande in `scripts/hq-light/testi.ts` |
 | Output su Drive: sottocartelle, nome dei file, scheda della bozza ed esito (decisioni 447-452) | `CLAUDE.md` "Dove vanno gli output", sezione "Dove salvi le consegne" di ogni agente, guardia | Generato: sottocartelle da `DEFAULT_FOLDER_TEMPLATE`, cartella di ogni agente da `outputFolder` del catalogo, cartelle mensili da `MONTHLY_FOLDERS` (`packages/drive`). **A mano**: regole in `scripts/hq-light/testi.ts`, strumenti Drive ammessi in `SALVATAGGIO_DRIVE` (`scripts/hq-light/genera.ts`) |
 | Traduzione dei concetti (runner, `hq-output`, `approvedDraft`, Drive, Approvazioni) | Sezione "Come lavori in HQ Light" di ogni agente | **A mano**: `scripts/hq-light/testi.ts` |
@@ -329,3 +338,6 @@ Queste cose non si possono provare senza aprire sessioni vere:
     file giusti e i prezzi del listino, e Sole usa quelli?
 16. Il tutorial: scrivi «tutorial» alla Regia. Va avanti un passo per messaggio, senza far partire lavori, e alla fine dice
     quello che manca davvero? Al prossimo avvio non lo propone più?
+17. La ricerca di un cliente: con un'azienda vera Zeno trova il sito giusto, chiede «È tutto giusto?» prima di scrivere la
+    scheda e, con la Location collegata, racconta quanti funnel, workflow e contatti ci sono già?
+18. «Cronologia» e «risparmio»: dopo qualche giorno di lavoro le righe sono quelle giuste e il totale torna?

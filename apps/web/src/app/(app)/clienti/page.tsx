@@ -17,6 +17,7 @@ import Link from 'next/link';
 import { useMemo, useState } from 'react';
 import { ClientActivityChip, ClientStopControl, useClientProcesses } from '@/components/client-activity';
 import { Boundary } from '@/components/common';
+import { WorkOrb } from '@/components/work-orb';
 import { useQuery } from '@/data/provider';
 import type { ClientSummary, DraftView, Id } from '@/data/types';
 import { useApp } from '@/lib/app-context';
@@ -356,10 +357,24 @@ function ClientRow({
             <ClientStopControl workspaceId={workspaceId} clientId={c.client.id} list={processes} />
           </div>
         ) : null}
-        {!first && !busy && now === 'noto' ? (
+        {c.research === 'da_confermare' ? (
+          <Link
+            href={`/clienti/${c.client.slug}`}
+            className="relative inline-flex min-h-9 items-center rounded-ctl border border-signal/45 bg-warn-surface px-3 py-1 font-semibold text-signal transition-colors hover:border-signal max-md:min-h-11"
+          >
+            Dati trovati da confermare
+          </Link>
+        ) : null}
+        {c.research === 'in_corso' ? (
+          <p className="flex items-center gap-2 text-[13px] text-live">
+            <WorkOrb size={20} state="searching" />
+            Cerco i suoi dati
+          </p>
+        ) : null}
+        {!first && !busy && !c.research && now === 'noto' ? (
           <p className="text-[13px] text-text-faint">Niente in corso</p>
         ) : null}
-        {!first && !busy && now === 'in arrivo' ? <Skeleton className="h-5 w-32" /> : null}
+        {!first && !busy && !c.research && now === 'in arrivo' ? <Skeleton className="h-5 w-32" /> : null}
         {missing.length ? (
           <p className="text-[13px] text-text-dim">
             <span className="font-semibold text-text">Manca:</span> {missing.join(', ')}

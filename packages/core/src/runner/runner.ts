@@ -116,7 +116,6 @@ import {
 import { recentOutcomes, SOCIAL_REPORT_AUTOMATION } from '../social/outcome.ts';
 import { draftFilesOf } from '../store/draft-files.ts';
 import type { HqStore } from '../store/extensions.ts';
-import { STYLE_GUIDE_TAG } from '../style/limits.ts';
 import { cutText, wellFormed } from '../text.ts';
 import { loadApprovedSource, renderApprovedSource } from './approved-source.ts';
 import { type BrowserRunSupport, browserRuleFor } from './browser-payload.ts';
@@ -162,6 +161,7 @@ import {
   buildSourcesPrompt,
   buildSystemPrompt,
   CRITIQUE_SYSTEM,
+  isExternalMemory,
   MATERIALS_SUMMARY_SYSTEM,
   type MaterialText,
   REVIEW_DATA_LIMITS,
@@ -1173,10 +1173,8 @@ export class Runner {
         `Contesto composto: ${ctx.memory.length} voci di memoria, ${ctx.lessons.length} lezioni, ${ctx.driveMaterials.length} materiali, ${ctx.playbooks.length} playbook`,
       );
 
-      // memoria nata dallo storico importato: testo di terzi, come i materiali (un messaggio di chat che la copia si scarta)
-      for (const m of ctx.memory)
-        if (m.tags.includes(HISTORY_MEMORY_TAG) || m.tags.includes(STYLE_GUIDE_TAG))
-          rememberExternal(`${m.title}\n${m.body}`);
+      // memoria nata da testi di terzi, come i materiali (un messaggio di chat che la copia si scarta)
+      for (const m of ctx.memory) if (isExternalMemory(m)) rememberExternal(`${m.title}\n${m.body}`);
 
       const skills = await renderSkillsSection(manifest.skills, this.d.skills);
       if (meta.note) await emit('log', meta.note);

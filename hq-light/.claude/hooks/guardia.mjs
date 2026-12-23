@@ -391,6 +391,10 @@ export const DATI = {
       "get-account",
       "search-users"
     ],
+    "conteggi": [
+      "count-contacts",
+      "search-opportunity"
+    ],
     "pianificatore": {
       "agente": "sole",
       "operazioni": [
@@ -1185,6 +1189,7 @@ function eliminaBozze(evento, comando, ambiente) {
 // l'ora: date da solo o con un formato fra virgolette (date "+%Y-%m-%d %H:%M"), mai altre opzioni o altri comandi
 const ORA = /^date(?: (["'])\+[%A-Za-z0-9 :_.,/-]+\1)?$/;
 const SCARICA = new RegExp('^node scarica\\.mjs "bozze/' + NOME_BOZZA + '"$');
+const RISPARMIO = /^node risparmio\.mjs(?: 20\d{2}-(?:0[1-9]|1[0-2]))?$/;
 
 const oggetto = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : null);
 
@@ -1347,6 +1352,22 @@ function ricercaAccount(evento, agente, dati, ambiente) {
 }
 
 /**
+ * Quanti contatti e quante trattative ha un cliente (ricerca attiva della web, decisione 582): la Regia può contarli. Le
+ * arriva solo il totale, nessuna persona.
+ */
+function conteggio(evento, dati, ambiente) {
+  const no = (motivo) => esito('deny', 'HQ Light: ' + motivo);
+  if (!regoleGhl || !ambiente.riduce?.()) return no(MANCA_RIDUCE);
+  const motivo = regoleGhl.ghlReadMismatch(
+    { operationIds: dati.ghl.conteggi, locationIds: locationClienti(evento, dati, ambiente) },
+    evento.tool_input,
+  );
+  return motivo
+    ? no('lettura non ammessa, ' + motivo + '.')
+    : esito('allow', 'HQ Light: quanti sono, e basta. Nomi, telefoni ed email non arrivano.');
+}
+
+/**
  * Una lettura di GoHighLevel con dati di persone (decisione 548): solo chi la dichiara nel manifest, solo sulla Location di
  * un cliente della light, con le regole della web sui parametri.
  */
@@ -1469,12 +1490,13 @@ function terminale(evento, dati, ambiente) {
   if (ORA.test(comando)) return esito('allow', 'HQ Light: data e ora.');
   if (SCARICA.test(comando))
     return esito('allow', 'HQ Light: scarico i file di questa bozza nella cartella del cliente.');
+  if (RISPARMIO.test(comando)) return esito('allow', 'HQ Light: il risparmio del mese, letto dal registro.');
   if (comando !== dati.aggiornamento)
     return esito(
       'deny',
       "HQ Light: il terminale serve solo per l'aggiornamento (" +
         dati.aggiornamento +
-        '), per l\'ora (date), per scaricare i file di una bozza (node scarica.mjs "bozze/<nome>.md") e per eliminare bozze.',
+        '), per l\'ora (date), per scaricare i file di una bozza (node scarica.mjs "bozze/<nome>.md"), per il risparmio del mese (node risparmio.mjs AAAA-MM) e per eliminare bozze.',
     );
   if (!ambiente.clone(evento))
     return esito(
@@ -1567,6 +1589,8 @@ export function decidi(evento, dati = DATI, ambiente = AMBIENTE) {
   const ghl = suGhl && strumento === 'execute_operation';
   if (ghl && dati.ghl && dati.ghl.mai.includes(evento.tool_input?.operationId))
     return esito('deny', 'HQ Light: ' + evento.tool_input.operationId + ' non si usa mai (manda email vere).');
+  if (ghl && !evento.agent_type && dati.ghl.conteggi?.includes(evento.tool_input?.operationId))
+    return conteggio(evento, dati, ambiente);
   if (ghl && dati.ghl.letturePersone.includes(evento.tool_input?.operationId))
     return letturaPersone(evento, agente, dati, ambiente);
   if (ghl && dati.ghl.ricercaAccount?.includes(evento.tool_input?.operationId))

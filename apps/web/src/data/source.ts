@@ -12,6 +12,8 @@ import type {
   ClientImportSource,
   ClientProfilePatch,
   ClientProfileView,
+  ClientResearch,
+  ClientResearchReview,
   DiscoveryHintsInput,
   DriveClientStatus,
   JsonObject,
@@ -21,11 +23,13 @@ import type {
   MemoryEntry,
   NewClientAccount,
   NewWorkspaceInput,
+  ResearchScope,
   RunLive,
   SocialPostMedia,
   Workspace,
   WorkspaceSettings,
 } from '@hq/core/browser';
+import type { HistoryCursor, HistoryPage } from '../lib/cronologia.ts';
 import type {
   AgencySummary,
   AgentDetail,
@@ -41,6 +45,7 @@ import type {
   ClientHistoryPanel,
   ClientStylePanel,
   ClientSummary,
+  ConfirmResearchResult,
   ConnectionsMatrix,
   ConnectorAuthLink,
   ConnectorView,
@@ -70,6 +75,7 @@ import type {
   RemoveRunsResult,
   RunEvent,
   RunView,
+  SavingsSnapshot,
   SeenMessageCost,
   Session,
   SignInResult,
@@ -260,6 +266,27 @@ export interface DataSource {
    */
   linkClientAccount(workspaceId: Id, clientId: Id, account: NewClientAccount): Promise<ClientAccount>;
 
+  // La ricerca attiva del cliente (decisione 582)
+  /**
+   * Il computer di chi chiede cerca sul web i dati pubblici del cliente e legge in GoHighLevel il lavoro già fatto, in
+   * sola lettura: Capo o Manager che lo segue. `scope: 'ghl'` rilegge solo GoHighLevel. Una ricerca già partita torna
+   * quella; con un indizio nuovo ricomincia.
+   */
+  startClientResearch(
+    workspaceId: Id,
+    clientId: Id,
+    input?: { scope?: ResearchScope; hint?: string | null },
+  ): Promise<ClientResearch>;
+  /** L'ultima ricerca del cliente, o null: la leggono il Capo e i Manager che lo seguono. */
+  getClientResearch(workspaceId: Id, clientId: Id): Promise<ClientResearch | null>;
+  cancelClientResearch(workspaceId: Id, clientId: Id): Promise<ClientResearch>;
+  /** Salva le voci accettate in scheda, profilo e memoria. Un elenco vuoto le scarta tutte. */
+  confirmClientResearch(
+    workspaceId: Id,
+    clientId: Id,
+    review: ClientResearchReview,
+  ): Promise<ConfirmResearchResult>;
+
   // Il social del mese (decisioni 564 e 566)
   /** Un mese per piano, dal più vecchio ancora utile: a che punto è ogni uscita e cosa tocca fare. */
   getSocialMonths(workspaceId: Id, clientId: Id): Promise<SocialMonthsView>;
@@ -449,6 +476,13 @@ export interface DataSource {
    */
   getConnectionsMatrix(workspaceId: Id, clientId: Id | null): Promise<ConnectionsMatrix>;
   getCosts(workspaceId: Id): Promise<CostsSnapshot>;
+  /** Le cose fatte, dalla più recente (decisione 581; tempo reale: argomento `activity`). */
+  listHistory(
+    workspaceId: Id,
+    query?: { clientId?: Id | null; before?: HistoryCursor | null },
+  ): Promise<HistoryPage>;
+  /** Quanto sarebbe costata una squadra di persone (decisione 583). Solo il Capo. */
+  getSavings(workspaceId: Id): Promise<SavingsSnapshot>;
 
   // Memoria e apprendimento
   listMemory(

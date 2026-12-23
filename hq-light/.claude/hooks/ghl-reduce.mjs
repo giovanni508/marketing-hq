@@ -269,6 +269,33 @@ const SOCIAL_RESPONSES                                                          
   },
 };
 
+const NAMED       = { name: 't' };
+/**
+ * Risposte brevi della ricerca attiva (decisione 582): solo ciò che dice quanto lavoro c'è. Di contatti e trattative
+ * passa il totale e nient'altro.
+ */
+const BRIEF_RESPONSES                                                             = {
+  'get-location': {
+    location: {
+      name: 't',
+      website: 'v',
+      city: 't',
+      business: { name: 't', website: 'v', city: 't' },
+    },
+  },
+  getFunnels: { funnels: { name: 't', type: 'v', deleted: 'v' }, count: 'v' },
+  'get-workflow': { workflows: { name: 't', status: 'v' } },
+  'get-forms': { forms: NAMED, total: 'v' },
+  'get-surveys': { surveys: NAMED, total: 'v' },
+  'get-calendars': { calendars: { name: 't', isActive: 'v' } },
+  'get-pipelines': { pipelines: { name: 't', stages: NAMED } },
+  'list-email-templates': { items: { name: 't', type: 'v' }, total: 'v' },
+  'get-custom-fields': { customFields: NAMED },
+  'get-location-tags': { tags: NAMED },
+  'count-contacts': { count: 'v' },
+  'search-opportunity': { meta: { total: 'v' } },
+};
+
 /** Operazioni la cui risposta contiene dati di persone: si leggono solo ridotte. */
 export const GHL_REDUCED_OPERATIONS                    = Object.keys(RESPONSES);
 
@@ -488,14 +515,17 @@ function locationUsers(data         , locationIds                   )           
 export function reduceGhlResponse(
   operationId         ,
   response         ,
-  /** `locationIds`: le Location della run, per tenere solo gli utenti che ci lavorano. */
-  options                                                     ,
+  /**
+   * `locationIds`: le Location della run, per tenere solo gli utenti che ci lavorano. `brief`: la ricerca attiva, dove ogni
+   * risposta arriva ridotta e una fuori elenco non arriva.
+   */
+  options                                                                      ,
 )                {
-  const keep =
-    typeof operationId === 'string' &&
-    ((Object.hasOwn(RESPONSES, operationId) && RESPONSES[operationId]) ||
-      (Object.hasOwn(SOCIAL_RESPONSES, operationId) && SOCIAL_RESPONSES[operationId]));
-  if (!keep) return null;
+  const tables = options.brief ? [BRIEF_RESPONSES] : [RESPONSES, SOCIAL_RESPONSES];
+  const table =
+    typeof operationId === 'string' ? tables.find((t) => Object.hasOwn(t, operationId)) : undefined;
+  const keep = table?.[operationId          ];
+  if (!keep) return options.brief ? UNREADABLE_NOTICE : null;
   try {
     const text = responseText(response);
     let value         ;
