@@ -147,6 +147,9 @@ export const RPC_ARGS = {
   startAccountDiscovery: z.tuple([Id, z.object({ clientId: Id.nullable(), hints: DiscoveryHints })]),
   getAccountDiscovery: z.tuple([Id, Id]),
   cancelAccountDiscovery: z.tuple([Id, Id]),
+  // account del pianificatore social e utente dei post (decisione 563)
+  startSocialAccountSearch: z.tuple([Id, Id]),
+  getSocialAccountSearch: z.tuple([Id, Id]),
   linkClientAccount: z.tuple([Id, Id, NewClientAccount]),
   // «Passa a Claude Code» (decisioni 510-514)
   startClaudeCode: z.tuple([Id, z.object({ clientId: Id.nullable() })]),

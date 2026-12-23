@@ -9,6 +9,7 @@ import {
   DISCOVERY_QUEUE_HINT_SECONDS,
   type DiscoveryCandidate,
   type DiscoveryHintsInput,
+  type DiscoveryKind,
   type DiscoveryPhase,
   type DiscoveryService,
   isDiscoveryActive,
@@ -33,12 +34,21 @@ export const SERVICE_NONE_LABEL: Record<DiscoveryService, string> = {
 export const canDetectAccounts = (role: MemberRole | null | undefined): boolean =>
   role === 'capo' || role === 'manager';
 
-/** I tre passi dell'indicatore, nell'ordine. */
-export const DISCOVERY_STEPS: ReadonlyArray<{ phase: DiscoveryPhase; label: string }> = [
-  { phase: 'in_coda', label: 'In coda sul tuo computer' },
-  { phase: 'cerco_ghl', label: 'Cerco in GoHighLevel' },
-  { phase: 'cerco_meta', label: 'Cerco in Meta Ads' },
-];
+/** I passi dell'indicatore, nell'ordine, per ogni tipo di ricerca. */
+export const DISCOVERY_STEPS: Record<
+  DiscoveryKind,
+  ReadonlyArray<{ phase: DiscoveryPhase; label: string }>
+> = {
+  account: [
+    { phase: 'in_coda', label: 'In coda sul tuo computer' },
+    { phase: 'cerco_ghl', label: 'Cerco in GoHighLevel' },
+    { phase: 'cerco_meta', label: 'Cerco in Meta Ads' },
+  ],
+  social: [
+    { phase: 'in_coda', label: 'In coda sul tuo computer' },
+    { phase: 'cerco_social', label: 'Cerco in GoHighLevel' },
+  ],
+};
 
 /** Frase dell'indicatore per la fase corrente. */
 export function phaseText(phase: DiscoveryPhase): string {
@@ -49,6 +59,8 @@ export function phaseText(phase: DiscoveryPhase): string {
       return 'Cerco le Location in GoHighLevel…';
     case 'cerco_meta':
       return 'Cerco gli account pubblicitari in Meta Ads…';
+    case 'cerco_social':
+      return 'Cerco la pagina Facebook, Instagram e l’utente dei post…';
     case 'fatto':
       return 'Ricerca finita.';
     case 'errore':
@@ -58,12 +70,13 @@ export function phaseText(phase: DiscoveryPhase): string {
   }
 }
 
-/** Posizione nei tre passi (0 coda, 1 GHL, 2 Meta); 3 = finita. */
+/** Posizione nei passi (0 coda, 1 GHL, 2 Meta); 3 = finita. */
 export function stepIndex(phase: DiscoveryPhase): number {
   switch (phase) {
     case 'in_coda':
       return 0;
     case 'cerco_ghl':
+    case 'cerco_social':
       return 1;
     case 'cerco_meta':
       return 2;
@@ -151,11 +164,14 @@ export function isLinked(
 export const hasGhlLocation = (linked: ReadonlyArray<{ service: string; kind: string }>): boolean =>
   linked.some((a) => a.service === 'ghl' && a.kind === 'location');
 
+const LOCATION_FIRST = 'Prima collega la Location GoHighLevel di questo cliente.';
+
 /** Errore di un "Collega": il messaggio leggibile del server, senza dire di chi è la risorsa. */
 export function explainLinkError(message: string): string {
   if (/già collegat/i.test(message)) return message.replace(/\.?$/, '.');
   if (/ha già una Location/i.test(message))
     return 'Questo cliente ha già una Location GoHighLevel collegata.';
+  if (/prima collega la Location/i.test(message)) return LOCATION_FIRST;
   if (/solo il Capo o il Manager|permesso negato|row-level/i.test(message))
     return 'Il tuo ruolo non permette di collegare account a questo cliente.';
   return message || 'Non sono riuscito a collegare l’account. Riprova.';
@@ -168,5 +184,6 @@ export function explainStartError(message: string): string {
     return 'Puoi rilevare gli account solo dei clienti che segui.';
   if (/nome del cliente|almeno il nome/i.test(message)) return 'Scrivi prima il nome del cliente.';
   if (/sito non valido/i.test(message)) return 'Il sito deve iniziare con https://';
+  if (/prima collega la Location/i.test(message)) return LOCATION_FIRST;
   return message || 'Non sono riuscito ad avviare la ricerca. Riprova.';
 }

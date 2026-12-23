@@ -63,11 +63,13 @@ import {
   htmlToStyleText,
   isClaudeCodeOpen,
   isDiscoveryActive,
+  isSocialAccount,
   isStyleRunOpen,
   type Job,
   type JsonObject,
   type JsonValue,
   type Lesson,
+  linkedSocial,
   looksLikeHtml,
   type Member,
   type MemberRole,
@@ -80,12 +82,16 @@ import {
   PILOT_CLIENT_ID,
   PRESENCE_ONLINE_SECONDS,
   parseDriveFolderUrl,
+  pickSocialAccounts,
+  type RawSocialResult,
   type Run,
   type RunEvent,
   renderStyleGuide,
   SAMPLE_GHL_LOCATIONS,
   SAMPLE_META_ACCOUNTS,
   type SectorNode,
+  SOCIAL_ACCOUNT_KINDS,
+  type SocialAccountKind,
   STYLE_GUIDE_AGENT,
   STYLE_GUIDE_SCHEMA,
   STYLE_GUIDE_TAG,
@@ -98,10 +104,12 @@ import {
   StyleGuideReply,
   type StyleRunPhase,
   samplePersonReply,
+  sampleSocialResult,
   scheduleOf,
   sectorId,
   selectPersonReplyAgents,
   snippet,
+  socialDiscoveryOf,
   systemPhrase,
   WORKSPACE_IDS,
   type Workspace,
@@ -219,6 +227,19 @@ import {
 
 const U = DEMO_USER_IDS;
 const SP = WORKSPACE_IDS.salesProcess;
+
+/** Come si dice che un account è già di un altro cliente, e cosa ha collegato la persona (testi del database). */
+const TAKEN: Record<string, string> = {
+  'ghl/location': 'Questa Location è già collegata',
+  'ghl/facebook': 'Questa pagina Facebook è già collegata',
+  'ghl/instagram': 'Questo account Instagram è già collegato',
+};
+const LINKED_THING: Record<string, string> = {
+  'ghl/location': 'la Location GoHighLevel',
+  'ghl/facebook': 'la pagina Facebook',
+  'ghl/instagram': "l'account Instagram",
+  'ghl/user': "l'utente GoHighLevel dei post",
+};
 
 /**
  * Il piano di Zeno (Nick Fury) in bozza per il cliente pilota, come lo consegna `nick-fury.catena-da-obiettivo`
@@ -971,6 +992,8 @@ export class FixtureDataSource implements DataSource {
   >();
   /** Durata simulata di ogni passo della ricerca (ms); le prove la accorciano. */
   discoveryStepMs = 900;
+  /** Cosa trova la ricerca degli account social (id e nomi dichiarati finti); le prove lo cambiano. */
+  socialFound: (locationId: string) => RawSocialResult = sampleSocialResult;
   /** Cambio account Claude (simulato): una sessione per persona; il "computer" avanza da solo e il browser "completa" dopo ~9 passi. */
   private readonly claudeLogins = new Map<
     Id,
@@ -2396,7 +2419,7 @@ export class FixtureDataSource implements DataSource {
         assignees,
         enabledAgents: ws.toggles.filter((t) => t.clientId === client.id && t.enabled).length,
         driveLinked: ws.driveFolders.some((f) => f.clientId === client.id && f.isRoot),
-        accountsOk: ws.accounts.filter((a) => a.clientId === client.id).length >= 2,
+        accountsOk: ws.accounts.filter((a) => a.clientId === client.id && !isSocialAccount(a)).length >= 2,
       };
     });
   }
@@ -2818,29 +2841,9 @@ export class FixtureDataSource implements DataSource {
     const me = this.me().userId;
     // una sola ricerca aperta per persona: la nuova ritira la precedente
     for (const rec of this.discoveries.values())
-      if (rec.by === me && isDiscoveryActive(rec.d.phase)) this.closeDiscovery(rec, 'annullato');
-    const nowIso = this.now().toISOString();
-    const rec = {
-      by: me,
-      timers: [] as ReturnType<typeof setTimeout>[],
-      d: {
-        id: uuid(),
-        workspaceId: wsId,
-        clientId: input.clientId,
-        requestedBy: me,
-        hints: hints.data,
-        phase: 'in_coda',
-        ghl: null,
-        meta: null,
-        error: null,
-        jobId: uuid(),
-        cancelRequestedAt: null,
-        createdAt: nowIso,
-        updatedAt: nowIso,
-        finishedAt: null,
-      } as AccountDiscovery,
-    };
-    this.discoveries.set(rec.d.id, rec);
+      if (rec.by === me && rec.d.kind === 'account' && isDiscoveryActive(rec.d.phase))
+        this.closeDiscovery(rec, 'annullato');
+    const rec = this.openDiscovery(wsId, { clientId: input.clientId, hints: hints.data });
     const step = this.discoveryStepMs;
     const at = (ms: number, fn: () => void) => rec.timers.push(setTimeout(fn, ms));
     const results: Record<DiscoveryService, DiscoveryServiceResult | null> = { ghl: null, meta: null };
@@ -2875,6 +2878,106 @@ export class FixtureDataSource implements DataSource {
     return rec.d;
   }
 
+  private openDiscovery(
+    wsId: Id,
+    over: Pick<AccountDiscovery, 'clientId' | 'hints'> & Partial<AccountDiscovery>,
+  ) {
+    const by = this.me().userId;
+    const nowIso = this.now().toISOString();
+    const d: AccountDiscovery = {
+      id: uuid(),
+      workspaceId: wsId,
+      requestedBy: by,
+      kind: 'account',
+      phase: 'in_coda',
+      ghl: null,
+      meta: null,
+      locationId: null,
+      social: null,
+      error: null,
+      jobId: uuid(),
+      cancelRequestedAt: null,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+      finishedAt: null,
+      ...over,
+    };
+    const rec = { by, timers: [] as ReturnType<typeof setTimeout>[], d };
+    this.discoveries.set(d.id, rec);
+    return rec;
+  }
+
+  /** Come la RPC `enqueue_social_discovery` e il lavoro del computer (decisione 563). */
+  async startSocialAccountSearch(wsId: Id, clientId: Id): Promise<AccountDiscovery> {
+    await sleep(150);
+    const ws = this.ws(wsId);
+    const client = ws.clients.find((c) => c.id === clientId);
+    if (!client) throw new DataError('not_found', 'Cliente non trovato.');
+    if (!this.canManage(ws, clientId))
+      throw new DataError('forbidden', 'Cercano gli account social solo il Capo o il Manager del cliente.');
+    const locationId = ws.accounts.find(
+      (a) => a.clientId === clientId && a.service === 'ghl' && a.kind === 'location',
+    )?.externalId;
+    if (!locationId)
+      throw new DataError('invalid', 'Prima collega la Location GoHighLevel di questo cliente.');
+    const me = this.me().userId;
+    for (const rec of this.discoveries.values())
+      if (rec.by === me && rec.d.kind === 'social' && rec.d.clientId === clientId)
+        if (isDiscoveryActive(rec.d.phase)) return rec.d;
+    const rec = this.openDiscovery(wsId, {
+      kind: 'social',
+      clientId,
+      locationId,
+      hints: { name: client.name.slice(0, 120), website: null, keywords: [] },
+    });
+    const move = (over: Partial<AccountDiscovery>) => {
+      if (isDiscoveryActive(rec.d.phase)) rec.d = { ...rec.d, ...over, updatedAt: this.now().toISOString() };
+    };
+    const step = this.discoveryStepMs;
+    rec.timers.push(
+      setTimeout(() => move({ phase: 'cerco_social' }), step / 2),
+      setTimeout(() => {
+        if (!isDiscoveryActive(rec.d.phase)) return;
+        const mine = ws.accounts.filter((a) => a.clientId === clientId);
+        const picks = pickSocialAccounts(this.socialFound(locationId), linkedSocial(mine));
+        const failed: Partial<Record<SocialAccountKind, string>> = {};
+        for (const kind of SOCIAL_ACCOUNT_KINDS) {
+          const link = picks[kind].link;
+          if (!link) continue;
+          try {
+            this.linkAccount(ws, client, {
+              service: 'ghl',
+              kind,
+              externalId: link.externalId,
+              label: link.name,
+            });
+          } catch (e) {
+            failed[kind] = `${(e as Error).message}.`;
+          }
+        }
+        move({
+          phase: 'fatto',
+          social: socialDiscoveryOf(picks, failed),
+          finishedAt: this.now().toISOString(),
+        });
+      }, step * 1.5),
+    );
+    return rec.d;
+  }
+
+  async getSocialAccountSearch(wsId: Id, clientId: Id): Promise<AccountDiscovery | null> {
+    await sleep(60);
+    const ws = this.ws(wsId);
+    const readable = [...this.discoveries.values()].filter(
+      (rec) =>
+        rec.d.kind === 'social' &&
+        rec.d.workspaceId === wsId &&
+        rec.d.clientId === clientId &&
+        (rec.by === this.me().userId || this.roleIn(ws) === 'capo'),
+    );
+    return readable.at(-1)?.d ?? null;
+  }
+
   private closeDiscovery(
     rec: { d: AccountDiscovery; timers: ReturnType<typeof setTimeout>[] },
     phase: 'annullato',
@@ -2902,7 +3005,10 @@ export class FixtureDataSource implements DataSource {
     return rec.d;
   }
 
-  /** Come la RPC `link_client_account`: solo GHL e Meta, una Location per cliente, risorse uniche in tutto il database. */
+  /**
+   * Come la RPC `link_client_account`: solo GHL e Meta, una Location per cliente, risorse uniche in tutto il database.
+   * Degli account social uno per tipo: il nuovo sostituisce, e lo stesso utente vale per più clienti.
+   */
   async linkClientAccount(wsId: Id, clientId: Id, account: NewClientAccount): Promise<ClientAccount> {
     await sleep(250);
     const ws = this.ws(wsId);
@@ -2913,7 +3019,17 @@ export class FixtureDataSource implements DataSource {
     const a = NewClientAccount.safeParse(account);
     if (!a.success || (a.data.service !== 'ghl' && a.data.service !== 'meta-ads'))
       throw new DataError('invalid', 'Account non ammesso o ID non valido.');
-    const v = a.data;
+    return this.linkAccount(ws, client, a.data);
+  }
+
+  private linkAccount(ws: WsState, client: Client, v: NewClientAccount): ClientAccount {
+    const clientId = client.id;
+    const social = isSocialAccount(v);
+    if (
+      social &&
+      !ws.accounts.some((x) => x.clientId === clientId && x.service === 'ghl' && x.kind === 'location')
+    )
+      throw new DataError('invalid', 'Prima collega la Location GoHighLevel di questo cliente.');
     const same = (x: ClientAccount) =>
       x.service === v.service &&
       x.kind === v.kind &&
@@ -2922,10 +3038,11 @@ export class FixtureDataSource implements DataSource {
     if (mine) return mine;
     // l'errore leggibile di sempre: non dice di chi è la risorsa
     for (const id of [SP, GV]) {
+      if (isSocialAccount(v) && v.kind === 'user') break;
       if (this.ws(id).accounts.some((x) => x.clientId !== clientId && same(x)))
         throw new DataError(
           'conflict',
-          `${v.service === 'ghl' ? 'Questa Location' : 'Questo account Meta'} è già collegata a un'altra agenzia o a un altro cliente`,
+          `${TAKEN[`${v.service}/${v.kind}`] ?? 'Questo account Meta è già collegato'} a un'altra agenzia o a un altro cliente`,
         );
     }
     if (
@@ -2934,25 +3051,30 @@ export class FixtureDataSource implements DataSource {
       ws.accounts.some((x) => x.clientId === clientId && x.service === 'ghl' && x.kind === 'location')
     )
       throw new DataError('invalid', 'Questo cliente ha già una Location GoHighLevel collegata.');
+    const old = social
+      ? ws.accounts.find((x) => x.clientId === clientId && x.service === 'ghl' && x.kind === v.kind)
+      : undefined;
     const row: ClientAccount = {
-      id: uuid(),
-      workspaceId: wsId,
+      id: old?.id ?? uuid(),
+      workspaceId: ws.id,
       clientId,
       service: v.service,
       kind: v.kind,
       externalId: v.externalId,
       label: v.label ?? null,
-      createdAt: this.now().toISOString(),
+      createdAt: old?.createdAt ?? this.now().toISOString(),
     };
-    ws.accounts.push(row);
+    if (old) ws.accounts[ws.accounts.indexOf(old)] = row;
+    else ws.accounts.push(row);
+    const thing = LINKED_THING[`${v.service}/${v.kind}`] ?? "l'account Meta";
     this.pushActivity(ws, {
       clientId,
       actor: this.personActor(),
       type: 'client.account_linked',
-      summary: `${this.me().displayName} ha collegato ${v.service === 'ghl' ? 'la Location GoHighLevel' : "l'account Meta"} a ${client.name}`,
+      summary: `${this.me().displayName} ${old ? `ha cambiato ${thing} di` : `ha collegato ${thing} a`} ${client.name}`,
       subject: { type: 'client', id: clientId },
     });
-    this.emit(wsId, 'clients', 'agents', 'connectors', 'activity');
+    this.emit(ws.id, 'clients', 'agents', 'connectors', 'activity');
     return row;
   }
 

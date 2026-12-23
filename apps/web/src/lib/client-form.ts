@@ -250,7 +250,7 @@ export function explainCreateError(message: string): { field: ClientFormField; m
       field: 'ghlLocation',
       message: 'Questa Location è già collegata a un altro cliente: scegline un\u2019altra.',
     };
-  if (/Questo account Meta è già collegata/i.test(m))
+  if (/Questo account Meta è già collegat/i.test(m))
     return {
       field: 'metaAdAccount',
       message: 'Questo account Meta è già collegato a un altro cliente: scegline un altro.',
