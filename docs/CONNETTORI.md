@@ -177,7 +177,7 @@ _Verifica del 19/12/2026, fatta dall'architetto (`review/integrazione`). Nomi le
 - **ElevenLabs**:
   - spendono crediti: `creative_generate_image`, `creative_generate_video`, `creative_generate_speech`, `creative_edit_image`, `creative_transcribe_audio`, `creative_generate_in_flow`, `creative_design_voice`, `creative_run_app`, `creative_run_flow_nodes`, `agents_outbound_call` (telefonata), `agents_submit_batch_call`;
   - scrivono: `creative_save_designed_voice`, `agents_create`, `agents_update`, `agents_delete`, `agents_publish_draft`, `agents_create_phone_number`, `agents_create_webhook`, `voices_clone_in_browser`.
-- **MuAPI**: si usa con `muapi-cli` (skill `muapi-generazione-controllata`), non con un server MCP con catalogo verificato: nel registro nessuno strumento, quindi nessuno concesso.
+- **MuAPI**: lo usa il computer HQ, non Claude (decisione 554). Dopo l'ok a una spesa il computer lancia il programma `muapi` della persona, con il suo accesso; nel registro nessuno strumento MCP, quindi una run non può generare niente. Modelli e formati ammessi stanno in `packages/core/src/media/models.ts`, i prezzi in `packages/costs`. Un computer senza `muapi` (o senza accesso) non prende questi lavori. Codici d'uscita verificati sulla versione 0.2.7: 0 riuscita, 3 accesso, 4 troppe richieste, 6 credito finito, 7 tempo scaduto, 8 dati sbagliati.
 - Gli elenchi sono parziali per scelta (i cataloghi hanno centinaia di strumenti): la sicurezza non dipende da loro ma dalla guardia, che nega tutto ciò che non è una lettura concessa o la scrittura approvata.
 
 ## 6. Operazioni delle bozze eseguibili da una run

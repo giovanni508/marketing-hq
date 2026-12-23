@@ -238,8 +238,7 @@ l'altro. Non chiedere un altro ok per ogni passo.
   `stato: non-riuscita` (con il motivo e i passi manuali): riportalo al Capo in una o due righe.
 - **Bozza `non-riuscita`**: chiedi al Capo se riprovare, se l'ha fatta a mano o se lasciarla. «Riprova»: rimetti
   `stato: approvata`, svuota `eseguita_il` e di' all'agente cosa era già riuscito, che non si rifà e non si paga
-  di nuovo. «L'ho fatta io»: scrivi `stato: eseguita` e la data. Una spesa o una pubblicazione si prova al massimo 3
-  volte. Se l'agente non sa se l'azione è avvenuta, prima il Capo controlla sul servizio: si riprova solo se dice di no.
+  di nuovo. «L'ho fatta io»: scrivi `stato: eseguita` e la data. Una pubblicazione si prova al massimo 3 volte. Se l'agente non sa se l'azione è avvenuta, prima il Capo controlla sul servizio: si riprova solo se dice di no.
 - **Dopo l'ok parte il lavoro che ne dipende**, come nella web, senza che il Capo lo chieda:
   - dopo «Pacchetto annunci» di Kai: Kai fa «Creatività statiche nei formati Meta» (`tony-stark.creativita-statiche`)
   - dopo «Creatività statiche nei formati Meta» di Kai, quando i file sono pronti e la bozza è `eseguita`: Kai fa «Caricamento campagna in pausa» (`tony-stark.caricamento-campagna-pausa`)

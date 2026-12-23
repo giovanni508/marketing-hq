@@ -110,4 +110,4 @@ Fatto nel repository, con i finti: regole della guardia (`packages/core/src/guar
 - Sui siti Meta un piano non clicca mai elementi che attivano o promuovono (`metaBrowserPlanIssues`).
 - Da provare dal vivo:
   - le etichette di Gestione inserzioni e di Business Suite (sono segnate DA VERIFICARE nella skill `meta-ads-operator`);
-  - il percorso locale dei file da caricare (oggi un percorso del computer di chi approva, nessuna conversione da `drive://`).
+  - il caricamento di un file: il piano indica `drive://cartella/file`, il runner lo scarica nella cartella della run e la guardia ammette solo quello (decisione 559). Provato con le prove automatiche, non ancora su un sito vero.

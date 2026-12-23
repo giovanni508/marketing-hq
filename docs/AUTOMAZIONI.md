@@ -16,10 +16,10 @@
 | # | Automazione | Quando | Strumenti | Livello |
 | --- | --- | --- | --- | --- |
 | 5 | Pacchetto annunci: angoli, hook, copy, CTA ★ | Su richiesta | Memoria, playbook | Bozza |
-| 6 | Creatività statiche nei formati Meta ★ | Su richiesta | Higgsfield, MuAPI | Spesa |
-| 7 | Script e video ads ★ | Su richiesta | Higgsfield, MuAPI | Spesa |
+| 6 | Creatività statiche nei formati Meta ★ | Dopo l'ok al pacchetto annunci: prepara i prompt e il costo. Le immagini si generano dopo l'ok alla spesa | MuAPI | Spesa |
+| 7 | Script e video ads ★ | Su richiesta. Le clip si generano dopo l'ok alla spesa | MuAPI | Spesa |
 | 8 | Refresh delle creatività in calo ★ | Quando CTR o frequenza peggiorano | Meta Ads | Bozza |
-| 9 | Caricamento campagna in pausa ★ | Dopo approvazione | Meta Ads | Azione reale |
+| 9 | Caricamento campagna in pausa ★ | Quando le immagini approvate sono pronte | Meta Ads | Azione reale |
 
 ## Oliver Queen · Budget annunci
 
