@@ -142,7 +142,15 @@ export type ClaudeStreamEvent =
   | { type: 'tool_use'; id: string; name: string; input: JsonValue }
   | { type: 'tool_result'; toolUseId: string; isError: boolean; content: string }
   | { type: 'usage'; model: string; inputTokens: number; outputTokens: number }
-  | { type: 'result'; text: string; isError: boolean; durationMs: number; costUsd: number | null };
+  | {
+      type: 'result';
+      text: string;
+      isError: boolean;
+      durationMs: number;
+      costUsd: number | null;
+      /** La chiamata è fallita perché è finito il limite di Claude: fino a quando, e se vale per tutti i modelli. */
+      limit?: { until: string; allModels: boolean };
+    };
 
 /** Esegue Claude Code. Implementazioni: `LocalCliExecutor` (CLI locale), `FakeExecutor` (test). */
 export interface ClaudeExecutor {
@@ -582,6 +590,15 @@ export interface JobQueueRepository {
   start(jobId: Id, deviceId: Id, runId?: Id | null): Promise<Job>;
   complete(jobId: Id, deviceId: Id, result?: JsonValue): Promise<Job>;
   fail(jobId: Id, deviceId: Id, error: string, retryInSeconds?: number): Promise<Job>;
+  /**
+   * `postpone_job`: è finito il limite di Claude, il job torna in coda e il tentativo non conta. Con `pauseDevice` il
+   * computer non prende altri lavori di Claude fino a quell'ora, e intanto il job lo può fare il computer di un altro.
+   */
+  postpone(
+    jobId: Id,
+    deviceId: Id,
+    input: { reason: string; until: string; pauseDevice: boolean },
+  ): Promise<Job>;
   cancel(jobId: Id): Promise<Job>;
   releaseExpiredLeases(): Promise<number>;
   /**
@@ -621,7 +638,9 @@ export interface CollaborationRepository {
   listPresence(workspaceId: Id, options?: { clientId?: Id }): Promise<Presence[]>;
   logActivity(input: Omit<ActivityEvent, 'id' | 'createdAt'>): Promise<ActivityEvent>;
   listActivity(workspaceId: Id, options?: { clientId?: Id; limit?: number }): Promise<ActivityEvent[]>;
-  registerDevice(input: Omit<Device, 'id' | 'createdAt' | 'lastSeenAt'>): Promise<Device>;
+  registerDevice(input: Omit<Device, 'id' | 'createdAt' | 'lastSeenAt' | 'pausedUntil'>): Promise<Device>;
+  /** `pause_device`: il computer non prende lavori di Claude fino a quell'ora; `null` toglie la pausa. */
+  pauseDevice(deviceId: Id, until: string | null): Promise<Device>;
   upsertConnectorStatus(
     input: Omit<ConnectorStatus, 'lastCheckedAt'> & { light: ConnectorLight },
   ): Promise<ConnectorStatus>;

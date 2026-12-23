@@ -254,6 +254,21 @@ describe('coda, consegne e conversazione', () => {
     expect(v.finished.map((f) => [f.runId, f.summary, f.files.length])).toEqual([['r3', 'Fatto.', 1]]);
   });
 
+  it('fermato dal limite di Claude: è di nuovo in coda, non tra i finiti', () => {
+    const error = 'È finito il limite di Claude: riprende alle 15:00. Il lavoro riparte da solo.';
+    const v = officinaView(
+      input({
+        runs: [
+          view({ status: 'failed', finishedAt: at(5), error }, 'r1'),
+          view({ status: 'failed', finishedAt: at(6), error: 'Consegna non valida' }, 'r2'),
+          view({ status: 'queued' }, 'job_1'),
+        ],
+      }),
+    );
+    expect(v.finished.map((f) => f.runId)).toEqual(['r2']);
+    expect(v.waiting.map((w) => w.kind)).toEqual(['coda']);
+  });
+
   it('un passo che ha fatto una domanda sta davanti a tutti, con la domanda e il passo da cui riprendere', () => {
     const plan = {
       id: 'p1',

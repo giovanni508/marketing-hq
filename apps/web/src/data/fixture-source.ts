@@ -4144,6 +4144,15 @@ export class FixtureDataSource implements DataSource {
     return { state: 'queued', startedAt };
   }
 
+  async resumeMyComputers(wsId: Id): Promise<void> {
+    await this.io('connectors');
+    const ws = this.ws(wsId);
+    if (this.roleIn(ws) === 'viewer') throw new DataError('forbidden', VIEWER_MESSAGE);
+    const me = this.me().userId;
+    ws.devices = ws.devices.map((d) => (d.userId === me ? { ...d, pausedUntil: null } : d));
+    this.emit(wsId, 'connectors', 'agents');
+  }
+
   /** Spie della demo: quelle del seed, più l'account Claude dei colleghi (il Capo li vede tutti) e un cambio appena fatto. */
   private demoStatuses(ws: WsState): ConnectorStatus[] {
     const base = F.connectorStatuses.map((s) =>

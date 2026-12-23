@@ -61,6 +61,7 @@ export async function runReadOnly(o: ReadOnlyRun, signal: AbortSignal): Promise<
     let finalText = '';
     const texts: string[] = [];
     let isError = false;
+    let limitText: string | null = null;
     try {
       for await (const ev of o.executor.run(request, controller.signal)) {
         o.onEvent?.(ev);
@@ -68,6 +69,7 @@ export async function runReadOnly(o: ReadOnlyRun, signal: AbortSignal): Promise<
         else if (ev.type === 'result') {
           finalText = ev.text;
           isError = ev.isError;
+          if (ev.limit) limitText = ev.text;
         }
       }
     } catch (e) {
@@ -89,7 +91,7 @@ export async function runReadOnly(o: ReadOnlyRun, signal: AbortSignal): Promise<
     )
       return { error: 'La ricerca ha tentato una scrittura: scartata.' };
     const blocked = log.filter((e) => e.event === 'pre_tool_use' && e.decision === 'deny').length;
-    if (isError) return { error: 'Claude Code ha chiuso con un errore.', blocked };
+    if (isError) return { error: limitText ?? 'Claude Code ha chiuso con un errore.', blocked };
     return { text: finalText || texts.join('\n'), blocked };
   } finally {
     clearTimeout(timer);

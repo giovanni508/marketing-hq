@@ -9,7 +9,7 @@ import { OrderAnswer, OrderBox } from '../chat/order-box';
 import { useOrder } from '../chat/use-order';
 import { ClaudeNotice } from '../claude-notice';
 import { useDock } from '../shell/dock-context';
-import { ApprovalsLink, STATE_LABEL, StationCard, WallStrip } from './hud';
+import { ApprovalsLink, onlyQueued, StationCard, stateLabel, WallStrip } from './hud';
 import { buildSlots } from './layout';
 import { useStage } from './stage';
 
@@ -30,8 +30,9 @@ const GROUPS: { key: GroupKey; label: string; open: boolean }[] = [
 function groupOf(s: AgentStation, off: boolean, soon: boolean): GroupKey {
   if (!s.available || soon) return 'arrivo';
   if (off) return 'spenti';
-  if (s.state === 'error' || s.state === 'waiting' || s.pendingApprovals > 0) return 'attesa';
+  if (s.state === 'error' || s.pendingApprovals > 0) return 'attesa';
   if (s.state === 'working' || s.queued) return 'lavoro';
+  if (s.state === 'waiting') return 'attesa';
   return 'pronti';
 }
 
@@ -178,10 +179,16 @@ function AgentRow({
         : bubble
           ? `«${bubble.text}»`
           : s.queued
-            ? 'Lancio in coda: aspetta un computer libero'
-            : (s.message ?? STATE_LABEL[s.state]);
+            ? (s.message ?? 'Lancio in coda: aspetta un computer libero')
+            : (s.message ?? stateLabel(s));
   const light =
-    s.state === 'error' ? 'red' : s.state === 'waiting' ? 'yellow' : s.state === 'idle' ? 'grey' : 'green';
+    s.state === 'error'
+      ? 'red'
+      : s.state === 'idle' || onlyQueued(s)
+        ? 'grey'
+        : s.state === 'waiting'
+          ? 'yellow'
+          : 'green';
   return (
     <li>
       <button

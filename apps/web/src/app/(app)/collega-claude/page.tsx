@@ -23,6 +23,7 @@ import { CollegaCommand } from '@/components/collega-comando';
 import { Boundary, SkeletonRows } from '@/components/common';
 import { DriveSection } from '@/components/drive-section';
 import { passFocus } from '@/components/pass-focus';
+import { ResumeNow } from '@/components/riprova-adesso';
 import { RefreshScope, useDataSource, useQuery, useRefreshBus } from '@/data/provider';
 import { computerDownloadUrl } from '@/data/public-config';
 import type { ConnectionsMatrix, ConnectionsPerson, SkillComputerView, WhoState } from '@/data/types';
@@ -35,13 +36,14 @@ import {
   type ClaudeLink,
   claudeConnectors,
   claudeLinkOf,
+  computerLight,
+  computerState,
   installerLink,
   type MyAgentRow,
   myAgents,
   toConnect,
 } from '@/lib/collega-claude';
 import { parseAgenziaSlug } from '@/lib/collega-comando';
-import { offFor } from '@/lib/connections-matrix';
 import { DRIVE_LOGIN_FOLDER, type DriveAgencyRow, driveAgencyRow } from '@/lib/drive-agenzia';
 import { useNow } from '@/lib/hooks';
 import { useConnectionsMatrix } from '@/lib/use-matrix';
@@ -49,7 +51,7 @@ import { useConnectionsMatrix } from '@/lib/use-matrix';
 const PLATFORM = { windows: 'Windows', macos: 'Mac', linux: 'Linux' } as const;
 
 /** Come si raccontano le spie, a chi le legge: la parola va sempre con il colore. */
-const HEADLINE: Record<ClaudeLink['kind'], string> = {
+const HEADLINE: Record<Exclude<ClaudeLink['kind'], 'paused'>, string> = {
   linked: 'Il tuo Claude è collegato. Gli agenti possono lavorare per te.',
   claude_issue: 'Il tuo computer è acceso, ma Claude Code non risponde.',
   off: 'Il tuo computer è spento: gli agenti partono appena lo accendi.',
@@ -58,6 +60,8 @@ const HEADLINE: Record<ClaudeLink['kind'], string> = {
 };
 /** Cosa fare, quando la prima frase non basta. */
 const NEXT: Partial<Record<ClaudeLink['kind'], string>> = {
+  paused:
+    'Non devi fare niente: i lavori in coda ripartono da soli. «Riprova adesso» serve se hai cambiato piano o se il limite è già tornato.',
   claude_issue:
     'Premi «Cambia account Claude»: sul PC si apre claude.ai, entri e gli agenti ripartono. Oppure riapri Claude Code sul PC ed entra da lì.',
 };
@@ -154,6 +158,11 @@ function Body({ m, userId, reload }: { m: ConnectionsMatrix; userId: string; rel
       <AutoRefreshOnOpen me={me} reload={reload} />
       {link ? (
         <StatusPanel link={link}>
+          {link.kind === 'paused' ? (
+            <div className="border-t border-line px-4 py-3 @xl:px-5">
+              <ResumeNow reload={reload} />
+            </div>
+          ) : null}
           {me && me.devices.length > 0 ? (
             <div className="border-t border-line px-4 py-3 @xl:px-5">
               <ChangeClaudeAccount me={me} reload={reload} primary={link.kind === 'claude_issue'} />
@@ -203,7 +212,7 @@ function StatusPanel({ link, children }: { link: ClaudeLink; children: React.Rea
         <div className="min-w-0">
           <h2 className="font-display text-2xl leading-tight">{link.label}</h2>
           <p role="status" className="mt-1 text-sm">
-            {HEADLINE[link.kind]}
+            {link.kind === 'paused' ? link.detail : HEADLINE[link.kind]}
           </p>
           {link.kind === 'linked' || NEXT[link.kind] ? (
             <p className="mt-0.5 max-w-[65ch] text-[13px] text-text-dim">{NEXT[link.kind] ?? link.detail}</p>
@@ -544,9 +553,9 @@ function Computers({
         return (
           <li key={d.id} className="flex flex-col gap-0.5 px-4 py-3 @xl:px-5">
             <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
-              <StatusLight light={d.online ? 'green' : 'grey'} size={10} />
+              <StatusLight light={computerLight(d, nowMs)} size={10} />
               <span className="min-w-0 font-semibold [overflow-wrap:anywhere]">{d.name}</span>
-              <span>{d.online ? 'Acceso' : `Spento da ${offFor(d.lastSeenAt, nowMs)}`}</span>
+              <span>{computerState(d, nowMs)}</span>
               <span className="text-xs text-text-faint">{PLATFORM[d.platform]}</span>
             </p>
             <p className="text-xs text-text-dim [overflow-wrap:anywhere]">
@@ -638,6 +647,7 @@ function Connectors({
 
 const WAITING_LIGHT: Record<Exclude<WhoState, 'ready'>, Light> = {
   device_off: 'yellow',
+  paused: 'yellow',
   missing_connectors: 'red',
   no_device: 'grey',
   not_assigned: 'grey',

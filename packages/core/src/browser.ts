@@ -12,6 +12,7 @@ export * from './clients/index.ts';
 export * from './contracts/index.ts';
 export * from './defaults/index.ts';
 export * from './diff/index.ts';
+export { claudeLimitWhen, isClaudeLimitText } from './executor/limit.ts';
 export * from './guard/browser-rules.ts';
 // da quale bozza approvata parte un lavoro (decisione 552)
 export * from './jobs/after-approval.ts';

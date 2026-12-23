@@ -136,6 +136,7 @@ export class ClaudeStyleWriter implements StyleGuideWriter {
       const texts: string[] = [];
       let finalText = '';
       let isError = false;
+      let limitText: string | null = null;
       try {
         for await (const ev of executor.run(request, controller.signal)) {
           if (ev.type === 'tool_use') {
@@ -148,6 +149,7 @@ export class ClaudeStyleWriter implements StyleGuideWriter {
           else if (ev.type === 'result') {
             finalText = ev.text;
             isError = ev.isError;
+            if (ev.limit) limitText = ev.text;
           }
         }
       } catch (e) {
@@ -159,7 +161,7 @@ export class ClaudeStyleWriter implements StyleGuideWriter {
       }
       if (!guardStarted(readGuardLog(guard.logFile)))
         throw new StyleWriteError('La guardia non risulta partita (hook disattivati?): guida scartata.');
-      if (isError) throw new StyleWriteError('Claude Code ha chiuso con un errore.');
+      if (isError) throw new StyleWriteError(limitText ?? 'Claude Code ha chiuso con un errore.');
       const reply = parseStyleGuideReply(finalText || texts.join('\n'));
       if (!reply) throw new StyleWriteError('La risposta di Claude non era una guida valida.');
       return reply;

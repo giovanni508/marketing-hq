@@ -33,6 +33,7 @@ import {
   type SocialPlan,
 } from '../contracts/index.ts';
 import { DEFAULT_TIME_ZONE, zonedDay } from '../defaults/time.ts';
+import { type ClaudeLimit, ClaudeLimitError } from '../executor/limit.ts';
 import { CLAUDE_REFUSAL_TEXT, type ClaudeLiveRequest } from '../executor/live.ts';
 import { ActionGate } from '../gate/gate.ts';
 import { isBrowserTool, isSensitiveFileName, renderBrowserNote } from '../guard/browser-rules.ts';
@@ -369,6 +370,8 @@ export interface LaunchResult {
   quality: QualityResult | null;
   /** File salvati su Drive. */
   files: DriveLink[];
+  /** La run si è fermata perché è finito il limite di Claude, senza toccare nessun servizio: si rifà più tardi. */
+  limit?: ClaudeLimit;
 }
 
 /** Tag `origine:storico` e `storico:<id>` delle voci di memoria nate da un import dello storico. */
@@ -1371,6 +1374,7 @@ export class Runner {
                   throw new Error(
                     `${CLAUDE_REFUSAL_TEXT} durante la fase «${input.label}». La run si chiude qui: lo stesso testo non si ritenta.`,
                   );
+                if (ev.limit) throw new ClaudeLimitError(ev.limit, ev.text);
                 throw new Error(ev.text || 'Claude Code ha restituito un errore');
               }
               break;
@@ -1830,7 +1834,11 @@ export class Runner {
       };
     } catch (e) {
       const cancelled = signal.aborted;
-      const message = cancelled ? 'Run interrotta con Stop' : (e as Error).message;
+      // finito il limite di Claude: il lavoro si rifà da capo più tardi. Un'esecuzione no, se ha già toccato il servizio
+      const limit = !cancelled && e instanceof ClaudeLimitError && !writeProof().authorized ? e.limit : null;
+      const message = cancelled
+        ? 'Run interrotta con Stop'
+        : `${(e as Error).message}${limit && req.jobId ? ' Il lavoro riparte da solo.' : ''}`;
       await emit('error', message);
       await reportGuard().catch(() => {
         /* solo osservabilità */
@@ -1856,6 +1864,7 @@ export class Runner {
         drafts: [],
         quality,
         files: [],
+        ...(limit ? { limit } : {}),
       };
     } finally {
       feed?.close();

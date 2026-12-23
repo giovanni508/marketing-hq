@@ -122,6 +122,26 @@ describe('job health_check: payload', () => {
     }
   });
 
+  it('riacceso a mano: la pausa per il limite di Claude si toglie in tutte le agenzie', async () => {
+    const paused = async () =>
+      (
+        await root.db.pg.query<{ n: number }>(
+          `select count(*)::int as n from public.devices where machine_id = 'm-aggiorna-1' and paused_until is not null`,
+        )
+      ).rows[0]?.n;
+    const first = makeComputer().computer;
+    await first.start({ startWorkers: false });
+    first.stop();
+    await root.db.pg.query(
+      `update public.devices set paused_until = now() + interval '3 hours' where machine_id = 'm-aggiorna-1'`,
+    );
+    expect(await paused()).toBe(2);
+    const again = makeComputer().computer;
+    await again.start({ startWorkers: false });
+    again.stop();
+    expect(await paused()).toBe(0);
+  });
+
   it('connectorIdOf: solo id validi; il resto vale "tutti"', () => {
     expect(connectorIdOf({ connectorId: 'meta-ads' })).toBe('meta-ads');
     for (const p of [

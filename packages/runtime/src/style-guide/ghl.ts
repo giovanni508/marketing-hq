@@ -246,12 +246,14 @@ export class ClaudeStyleGhlReader implements StyleGhlReader {
       let finalText = '';
       const texts: string[] = [];
       let isError = false;
+      let limitText: string | null = null;
       try {
         for await (const ev of executor.run(request, controller.signal)) {
           if (ev.type === 'text') texts.push(ev.text);
           else if (ev.type === 'result') {
             finalText = ev.text;
             isError = ev.isError;
+            if (ev.limit) limitText = ev.text;
           }
         }
       } catch (e) {
@@ -277,7 +279,12 @@ export class ClaudeStyleGhlReader implements StyleGhlReader {
         return { status: 'error', detail: 'La lettura ha tentato una scrittura: scartata.', examples: [] };
       const blocked = log.filter((e) => e.event === 'pre_tool_use' && e.decision === 'deny').length;
       if (isError)
-        return { status: 'error', detail: 'Claude Code ha chiuso con un errore.', examples: [], blocked };
+        return {
+          status: 'error',
+          detail: limitText ?? 'Claude Code ha chiuso con un errore.',
+          examples: [],
+          blocked,
+        };
       const parsed = parseStyleGhlReply(finalText || texts.join('\n'));
       if (!parsed)
         return { status: 'error', detail: 'La risposta non era leggibile.', examples: [], blocked };

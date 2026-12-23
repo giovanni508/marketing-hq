@@ -215,6 +215,7 @@ export class ClaudeHistoryReader implements HistoryChunkReader {
       const texts: string[] = [];
       let finalText = '';
       let isError = false;
+      let limitText: string | null = null;
       const usage = { inputTokens: 0, outputTokens: 0, costUsd: null as number | null };
       try {
         for await (const ev of executor.run(request, controller.signal)) {
@@ -232,6 +233,7 @@ export class ClaudeHistoryReader implements HistoryChunkReader {
           } else if (ev.type === 'result') {
             finalText = ev.text;
             isError = ev.isError;
+            if (ev.limit) limitText = ev.text;
             usage.costUsd = ev.costUsd;
           }
         }
@@ -250,7 +252,13 @@ export class ClaudeHistoryReader implements HistoryChunkReader {
           'la guardia non risulta partita (hook disattivati?): lettura scartata',
           true,
         );
-      if (isError) throw new HistoryReadError('executor', 'Claude Code ha chiuso con un errore');
+      // col limite finito ogni altra lettura fallirebbe allo stesso modo: l'import si ferma e dice perché
+      if (isError)
+        throw new HistoryReadError(
+          'executor',
+          limitText ?? 'Claude Code ha chiuso con un errore',
+          limitText !== null,
+        );
       const reading = parseReading(finalText || texts.join('\n'));
       if (!reading)
         throw new HistoryReadError(

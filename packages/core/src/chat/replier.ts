@@ -10,6 +10,7 @@ import {
   type Id,
   type ModelTier,
 } from '../contracts/index.ts';
+import { type ClaudeLimit, claudeLimitText } from '../executor/limit.ts';
 import { DEFAULT_DISALLOWED_TOOLS } from '../executor/local-cli.ts';
 import { type ActionGuardFiles, createActionGuard, guardStarted, readGuardLog } from '../guard/files.ts';
 import type { ActionGuardPolicy, GuardLogEntry } from '../guard/policy.ts';
@@ -65,10 +66,13 @@ export const CHAT_REPLY_GUARD_POLICY: ActionGuardPolicy = {
 /** Una risposta non generata: il motivo finisce nel log, mai in chat. */
 export class ChatReplyError extends Error {
   readonly reason: 'no_guard' | 'guard_inactive' | 'tool_use' | 'invalid_output' | 'executor' | 'timeout';
-  constructor(reason: ChatReplyError['reason'], message: string) {
+  /** È finito il limite di Claude: chi ha scritto lo deve sapere, altrimenti aspetta una risposta che non arriva. */
+  readonly limit: ClaudeLimit | null;
+  constructor(reason: ChatReplyError['reason'], message: string, limit: ClaudeLimit | null = null) {
     super(message);
     this.name = 'ChatReplyError';
     this.reason = reason;
+    this.limit = limit;
   }
 }
 
@@ -167,6 +171,7 @@ export async function generateChatReply(input: GenerateChatReplyInput): Promise<
       durationMs: 0,
     };
     let isError = false;
+    let limit: ClaudeLimit | null = null;
     try {
       for await (const ev of input.executor.run(request, controller.signal)) {
         if (ev.type === 'tool_use') {
@@ -181,6 +186,7 @@ export async function generateChatReply(input: GenerateChatReplyInput): Promise<
         } else if (ev.type === 'result') {
           finalText = ev.text;
           isError = ev.isError;
+          limit = ev.limit ?? null;
           usage.durationMs = ev.durationMs;
           usage.costUsd = ev.costUsd;
         }
@@ -196,7 +202,12 @@ export async function generateChatReply(input: GenerateChatReplyInput): Promise<
         'guard_inactive',
         "la guardia non risulta partita (hook disattivati?): risposta scartata, non si può garantire l'assenza di strumenti",
       );
-    if (isError) throw new ChatReplyError('executor', 'la chiamata è terminata con un errore');
+    if (isError)
+      throw new ChatReplyError(
+        'executor',
+        limit ? finalText : 'la chiamata è terminata con un errore',
+        limit,
+      );
     const reply = parseChatReply(finalText || texts.join('\n'));
     if (!reply)
       throw new ChatReplyError('invalid_output', 'la risposta non è un JSON {kind, text} valido: scartata');
@@ -452,6 +463,7 @@ export class ChatReplier {
       });
     } catch (e) {
       this.log(`Chat: risposta di ${who} non generata: ${(e as Error).message}`, e);
+      if (personReply && e instanceof ChatReplyError && e.limit) await this.limitNotice(message, e.limit);
       return { agentSlug, status: 'failed', reason: (e as Error).message };
     }
     await this.recordUsage(message, agentSlug, generated.usage);
@@ -502,6 +514,23 @@ export class ChatReplier {
       });
     } catch (e) {
       this.log(`Chat: consumo della risposta non registrato: ${(e as Error).message}`, e);
+    }
+  }
+
+  /** Finito il limite di Claude: lo si dice a chi ha scritto, una volta sola per canale e per ripresa. */
+  private async limitNotice(message: ChatMessage, limit: ClaudeLimit): Promise<void> {
+    const key = `claude-limit:${message.clientId ?? 'squadra'}:${limit.until.slice(0, 13)}`;
+    if (!this.remember(key)) return;
+    try {
+      await this.d.chat.postSystem({
+        workspaceId: message.workspaceId,
+        clientId: message.clientId,
+        kind: 'status',
+        text: `${claudeLimitText(limit, this.now())} Fino ad allora la squadra non può rispondere.`,
+        dedupeKey: key,
+      });
+    } catch (e) {
+      this.log(`Chat: avviso del limite non pubblicato: ${(e as Error).message}`, e);
     }
   }
 

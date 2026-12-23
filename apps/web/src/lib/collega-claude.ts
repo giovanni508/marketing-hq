@@ -7,6 +7,7 @@ import type { DeviceInventory, MemberRole } from '@hq/core/browser';
 import { connectorName } from '../data/connectors-meta.ts';
 import type { ConnectionsMatrix, ConnectionsPerson, Id, Light, WhoCanRun } from '../data/types.ts';
 import { offFor } from './connections-matrix.ts';
+import { isPaused, resumeText } from './pausa.ts';
 
 /** Pagina ufficiale per installare Claude Code e collegarlo al proprio piano. */
 export const CLAUDE_CODE_DOCS_URL = 'https://docs.claude.com/en/docs/claude-code/setup';
@@ -32,6 +33,8 @@ export function installerLink(raw: string | undefined | null): { href: string } 
 export type ClaudeLinkKind =
   /** Computer acceso e Claude Code risponde. */
   | 'linked'
+  /** Computer acceso, ma è finito il limite di Claude: riprende da solo (decisione 553). */
+  | 'paused'
   /** Computer acceso ma Claude Code non risponde (non ha fatto l'accesso, o è scaduto). */
   | 'claude_issue'
   /** Ha un computer, ma è spento. */
@@ -51,10 +54,13 @@ export interface ClaudeLink {
   deviceName: string | null;
 }
 
-/** Il computer da giudicare: prima uno acceso, poi quello visto più di recente. */
-function bestDevice(p: ConnectionsPerson) {
+/** Il computer da giudicare: prima uno acceso (meglio se non in pausa), poi quello visto più di recente. */
+function bestDevice(p: ConnectionsPerson, nowMs: number) {
   return [...p.devices].sort(
-    (a, b) => Number(b.online) - Number(a.online) || b.lastSeenAt.localeCompare(a.lastSeenAt),
+    (a, b) =>
+      Number(b.online) - Number(a.online) ||
+      Number(isPaused(a, nowMs)) - Number(isPaused(b, nowMs)) ||
+      b.lastSeenAt.localeCompare(a.lastSeenAt),
   )[0];
 }
 
@@ -67,7 +73,7 @@ export function claudeLinkOf(p: ConnectionsPerson, nowMs: number): ClaudeLink {
       detail: 'Sola lettura: non fa girare agenti.',
       deviceName: null,
     };
-  const dev = bestDevice(p);
+  const dev = bestDevice(p, nowMs);
   if (!dev)
     return {
       kind: 'none',
@@ -93,6 +99,15 @@ export function claudeLinkOf(p: ConnectionsPerson, nowMs: number): ClaudeLink {
       detail: `Il computer «${dev.name}» è acceso, ma Claude Code non risponde: va riaperto e collegato al piano.`,
       deviceName: dev.name,
     };
+  const resumes = resumeText(dev, nowMs);
+  if (resumes)
+    return {
+      kind: 'paused',
+      light: 'yellow',
+      label: 'In pausa',
+      detail: `È finito il limite di Claude sul computer «${dev.name}»: il lavoro ${resumes}.`,
+      deviceName: dev.name,
+    };
   return {
     kind: 'linked',
     light: claude.light,
@@ -101,6 +116,18 @@ export function claudeLinkOf(p: ConnectionsPerson, nowMs: number): ClaudeLink {
     deviceName: dev.name,
   };
 }
+
+type ComputerRow = ConnectionsPerson['devices'][number];
+
+/** «Acceso», «In pausa, riprende alle 15:00», «Spento da 2 ore»: lo stato di un computer, a parole. */
+export function computerState(d: ComputerRow, nowMs: number): string {
+  if (!d.online) return `Spento da ${offFor(d.lastSeenAt, nowMs)}`;
+  const resumes = resumeText(d, nowMs);
+  return resumes ? `In pausa, ${resumes}` : 'Acceso';
+}
+
+export const computerLight = (d: ComputerRow, nowMs: number): Light =>
+  !d.online ? 'grey' : isPaused(d, nowMs) ? 'yellow' : 'green';
 
 /** Riepilogo per il Capo: chi, tra chi può operare, ha Claude collegato. */
 export interface ClaudeTeamSummary {
@@ -115,7 +142,7 @@ export interface ClaudeTeamSummary {
 export function claudeTeamSummary(people: ConnectionsPerson[], nowMs: number): ClaudeTeamSummary {
   const ops = people.filter((p) => p.role !== 'viewer');
   const states = ops.map((p) => ({ p, s: claudeLinkOf(p, nowMs) }));
-  const linked = states.filter((x) => x.s.kind === 'linked' || x.s.kind === 'off').length;
+  const linked = states.filter((x) => ['linked', 'paused', 'off'].includes(x.s.kind)).length;
   const toDo = states.filter((x) => x.s.kind === 'none' || x.s.kind === 'claude_issue').map((x) => x.p.name);
   const text =
     ops.length === 0

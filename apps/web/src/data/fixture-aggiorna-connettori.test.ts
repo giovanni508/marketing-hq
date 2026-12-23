@@ -13,6 +13,18 @@ async function as(email: string) {
 }
 
 /** "Aggiorna i connettori" nella demo (decisione 377): stessa forma del server vero. */
+describe('demo: «Riprova adesso» (decisione 553)', () => {
+  it('toglie la pausa ai miei computer; non a chi guarda soltanto', async () => {
+    const ds = await as('giovanni@example.com');
+    await ds.resumeMyComputers(SP);
+    const me = (await ds.getConnectionsMatrix(SP, null)).people.find((p) => p.userId === U.giovanni);
+    expect(me?.devices.every((d) => d.pausedUntil === null)).toBe(true);
+    const viewer = await as('ospite.demo@example.com');
+    const e = await viewer.resumeMyComputers(SP).catch((x) => x);
+    expect((e as DataError).code).toBe('forbidden');
+  });
+});
+
 describe('demo: refreshMyConnectors', { timeout: 60_000 }, () => {
   it('accoda un controllo; una seconda richiesta lo riconosce; poi l\u2019ora dell\u2019ultimo controllo si aggiorna', async () => {
     const ds = await as('giovanni@example.com');

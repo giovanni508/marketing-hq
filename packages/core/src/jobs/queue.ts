@@ -105,6 +105,15 @@ export class JobQueue {
     return job;
   }
 
+  /** È finito il limite di Claude: il job torna in coda per quell'ora, senza consumare un tentativo. */
+  postpone(
+    jobId: Id,
+    deviceId: Id,
+    input: { reason: string; until: string; pauseDevice: boolean },
+  ): Promise<Job> {
+    return this.jobs.postpone(jobId, deviceId, input);
+  }
+
   cancel(jobId: Id): Promise<Job> {
     return this.jobs.cancel(jobId);
   }

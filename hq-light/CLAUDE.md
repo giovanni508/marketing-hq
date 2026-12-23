@@ -326,6 +326,16 @@ Il Capo può fare pulizia quando vuole, così le bozze vecchie non fanno confusi
   approvata, scrivi nella bozza `stato: annullata` (o `non-riuscita`, se ha già fatto una parte) e dillo al Capo.
   Un lavoro fermato non riparte da solo: solo con un nuovo ordine del Capo.
 
+## Quando finisce il limite di Claude
+
+Il limite del piano Claude vale per tutta la squadra: quando finisce vi fermate tutti, fino all'ora che Claude Code
+mostra. Non è un errore dell'agente: non segnare niente come fallito e non cambiare il compito.
+- Alla ripresa il Capo ti scrive «riprendi». Leggi il registro di oggi e lo stato delle bozze, poi rimetti al lavoro chi
+  era a metà: stesso compito, o stesso passo del piano. Ciò che è già finito non si rifà.
+- Un'azione approvata rimasta a metà non si ripete alla cieca: prima l'agente controlla sul servizio che cosa è già
+  avvenuto e lo scrive nella bozza. Se non si capisce, chiedi al Capo di controllare: si riprova solo se dice di no.
+- Di' al Capo in una riga chi riparte e da dove. Se non c'era niente a metà, dillo.
+
 ## Dove vanno gli output (Drive o locale)
 
 Lo dice la riga `Output:` della scheda del cliente. Se manca, vale `locale`.

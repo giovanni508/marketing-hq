@@ -22,6 +22,7 @@ import { canDetectAccounts } from '@/lib/account-discovery';
 import { useApp } from '@/lib/app-context';
 import { relTime } from '@/lib/fmt';
 import { useNow } from '@/lib/hooks';
+import { isPostponed, runStatusOf } from '@/lib/run-status';
 import { linkedSocial, socialSummary } from '@/lib/social-accounts';
 import { Disclosure } from '../_ui';
 
@@ -165,7 +166,9 @@ function Lavori({ d }: { d: ClientDetail }) {
               {runs.length ? (
                 <ul className="flex flex-col divide-y divide-line">
                   {runs.map((r) => {
-                    const st = RUN_STATUS[r.run.status] ?? { label: r.run.status };
+                    const st = isPostponed(r.run)
+                      ? runStatusOf(r.run)
+                      : (RUN_STATUS[r.run.status] ?? { label: r.run.status });
                     const notMine = r.run.status === 'awaiting_approval' && !myRuns.has(r.run.id);
                     const what = automationsOf(r.agent.slug).find((a) => a.id === r.run.automationId)?.name;
                     return (

@@ -788,6 +788,52 @@ describe('BackendDataSource (livello server, modalità simulata)', () => {
     expect(after).not.toBe(before);
     expect((await rejects(call(viewer, 'refreshMyConnectors', WS))).code).toBe('forbidden');
   });
+  it('limite di Claude finito (decisione 553): postazione e matrice dicono quando riparte; «Riprova adesso» solo ai miei', async () => {
+    const pg = rt.root.db.pg;
+    const until = new Date(Date.now() + 2 * 3_600_000).toISOString();
+    await pg.query(`update devices set paused_until = $1, last_seen_at = now() where workspace_id = $2`, [
+      until,
+      WS,
+    ]);
+    const job = await rt.root.jobs.enqueue({
+      workspaceId: WS,
+      kind: 'agent_run',
+      source: 'system',
+      clientId: PILOT_CLIENT_ID,
+      agentSlug: 'barry-allen',
+      requiredCapabilities: ['claude', 'connettore-che-non-c-e'],
+    });
+    const station = async () =>
+      (
+        await call<{ stations: { entry: { slug: string }; message: string }[] }>(capo, 'getCave', WS, null)
+      ).stations.find((s) => s.entry.slug === 'barry-allen')?.message;
+    const paused = async () =>
+      (
+        await call<{ people: { userId: string; devices: { pausedUntil: string | null }[] }[] }>(
+          capo,
+          'getConnectionsMatrix',
+          WS,
+          null,
+        )
+      ).people
+        .filter((p) => p.devices.some((d) => d.pausedUntil))
+        .map((p) => p.userId);
+    try {
+      expect(await station()).toMatch(
+        /^In coda: è finito il limite di Claude, il lavoro riprende .*alle \d\d:\d\d\.$/,
+      );
+      expect(await paused()).toEqual(expect.arrayContaining([U.giovanni, U.socio]));
+      expect((await rejects(call(viewer, 'resumeMyComputers', WS))).code).toBe('forbidden');
+      await call(capo, 'resumeMyComputers', WS);
+      const left = await paused();
+      expect(left).not.toContain(U.giovanni);
+      expect(left).toContain(U.socio);
+      expect(await station()).toBe('In coda: aspetto un computer con i connettori giusti.');
+    } finally {
+      await pg.query(`update devices set paused_until = null`);
+      await pg.query(`update job_queue set status = 'cancelled' where id = $1`, [job?.id]);
+    }
+  });
   it('Elimina bozze (decisioni 470-471): come chi decide, mai in esecuzione, feed con chi e cosa', async () => {
     const mk = (title: string, level: 'action' | 'spend' = 'action') =>
       rt.service.drafts.create({

@@ -1,5 +1,6 @@
 import type { ActivityEvent, Id, JobKind } from '../contracts/index.ts';
 import { dbSizeLevel, SUPABASE_FREE_DB_LIMIT_BYTES } from '../defaults/index.ts';
+import { ClaudeLimitError } from '../executor/limit.ts';
 import { parsePreviousSteps } from '../runner/previous-steps.ts';
 import { type Runner, RunnerRefusal } from '../runner/runner.ts';
 import { SocialFlowError } from '../social/flow.ts';
@@ -117,7 +118,10 @@ export function createRunnerHandler(
       });
       await attached;
       // Una run bocciata dal controllo qualità si segnala, ma non si ritenta (brucerebbe quota inutilmente).
-      if (result.outcome === 'failed') throw new Error(result.run.error ?? 'run fallita');
+      if (result.outcome === 'failed') {
+        const message = result.run.error ?? 'run fallita';
+        throw result.limit ? new ClaudeLimitError(result.limit, message) : new Error(message);
+      }
       return { runId: result.run.id, outcome: result.outcome, draftId: result.draft?.id ?? null };
     } catch (e) {
       // Agente spento o non attivo nel frattempo: il job si chiude senza errore. Se era l'esecuzione di una bozza

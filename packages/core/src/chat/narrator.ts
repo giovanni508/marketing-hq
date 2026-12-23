@@ -1,6 +1,7 @@
 import { getAgent, type HeroTone, heroNameOf } from '../catalog/agents.ts';
 import { AUTOMATION_CATALOG } from '../catalog/automations.ts';
 import type { Draft, EventBus, HqEvent, HqEventOf, Id, Job, Run, Unsubscribe } from '../contracts/index.ts';
+import { isClaudeLimitText } from '../executor/limit.ts';
 import type { HqStore } from '../store/extensions.ts';
 import { agentPhrase, connectorLabel, snippet, systemPhrase } from './phrases.ts';
 import { CHAT_QUOTE_MAX } from './sanitize.ts';
@@ -188,13 +189,18 @@ export class ChatNarrator {
           // l'errore dal DB, non dal payload dell'evento
           // prima frase, senza il punto finale (lo mette la frase pronta)
           const first = ((run.error ?? '').split(/(?<=[.!?])\s/)[0] ?? '').replace(/[.!?…]+$/, '');
+          const limit = isClaudeLimitText(run.error);
           return this.d.chat.postSystem({
             workspaceId: e.workspaceId,
             clientId: run.clientId,
-            kind: 'alert',
-            text: systemPhrase('failed', {
+            kind: limit ? 'status' : 'alert',
+            text: systemPhrase(limit ? 'limit' : 'failed', {
               hero: hero(run.agentSlug),
-              error: first ? `: ${snippet(first, 120)}` : '',
+              error: limit
+                ? `${first.charAt(0).toLowerCase()}${first.slice(1)}`.replace(': ', ', ')
+                : first
+                  ? `: ${snippet(first, 120)}`
+                  : '',
             }),
             runId: run.id,
             dedupeKey,

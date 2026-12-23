@@ -17,6 +17,7 @@ import { ArrowLeft, CaretRight, Globe, SealCheck } from '@phosphor-icons/react';
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { DRAFT_STATUS } from '@/components/approvals/row';
+import { ClaudeNotice } from '@/components/claude-notice';
 import { RunDriveBox } from '@/components/drive-trace';
 import { RemoveRunsControl, StopOneControl } from '@/components/elimina';
 import { Markdown } from '@/components/markdown';
@@ -30,7 +31,7 @@ import { duration, relTime } from '@/lib/fmt';
 import { useNow } from '@/lib/hooks';
 import { isBrowserToolName, runProgress } from '@/lib/run-event-text';
 import { runSources, sourcesOfEvents } from '@/lib/run-sources';
-import { RUN_STATUS } from '@/lib/run-status';
+import { isPostponed, runStatusOf } from '@/lib/run-status';
 import { type Delivery, deliveryOf, runTitle, storyOf } from './logic';
 import { Story } from './story';
 
@@ -140,7 +141,7 @@ function Loaded({
     [live, events],
   );
   const onBrowser = live && events.some((e) => e.kind === 'tool_use' && isBrowserToolName(e.message));
-  const st = RUN_STATUS[run.status];
+  const st = runStatusOf(run);
 
   // chi guarda in fondo resta sull'ultima riga; chi è tornato su a rileggere non viene spostato
   const body = useRef<HTMLDivElement>(null);
@@ -185,7 +186,13 @@ function Loaded({
           </Badge>
         </div>
         {run.error ? (
-          <p role="alert" className="mt-3 rounded-ctl bg-bad-surface px-3.5 py-2.5 text-sm text-bad-text">
+          <p
+            role={isPostponed(run) ? 'status' : 'alert'}
+            className={cn(
+              'mt-3 rounded-ctl px-3.5 py-2.5 text-sm',
+              isPostponed(run) ? 'bg-surface-3 text-text' : 'bg-bad-surface text-bad-text',
+            )}
+          >
             {run.error}
           </p>
         ) : null}
@@ -272,6 +279,11 @@ function Loaded({
             <Result v={v} delivery={delivery} />
           ) : (
             <>
+              {run.status === 'queued' ? (
+                <div className="mb-4 empty:hidden">
+                  <ClaudeNotice />
+                </div>
+              ) : null}
               <ol aria-label="Eventi della run" aria-live="polite" className="flex flex-col gap-2.5">
                 {events.length === 0 ? (
                   <li className="mx-auto max-w-sm py-10 text-center text-sm text-text-dim">

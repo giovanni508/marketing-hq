@@ -20,6 +20,7 @@ import {
   shiftDay,
   zonedDay,
 } from '../defaults/time.ts';
+import { isClaudeLimitText } from '../executor/limit.ts';
 import { normMetaAccount } from '../guard/meta-scope.ts';
 import { scheduleOf } from '../jobs/schedule-spec.ts';
 import { fireBefore, fireGapMs } from '../jobs/schedule-window.ts';
@@ -365,7 +366,8 @@ export function renderSituation(
   const failures = new Map<string, { last: SituationRun; times: number }>();
   let fixed = 0;
   for (const r of runs) {
-    if (r.status !== 'failed') continue;
+    // fermato dal limite di Claude: non è un guasto, il lavoro è tornato in coda da solo (553)
+    if (r.status !== 'failed' || isClaudeLimitText(r.error)) continue;
     if ((okAt.get(key(r)) ?? '') > r.at) {
       fixed += 1;
       continue;

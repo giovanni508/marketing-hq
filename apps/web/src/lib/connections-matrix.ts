@@ -17,11 +17,17 @@ import type {
   WhoCanRun,
   WhoState,
 } from '../data/types.ts';
+import { isPaused, resumeText } from './pausa.ts';
 
 /** Un computer è acceso se ha dato segni di vita negli ultimi 120 s (`DEVICE_ONLINE_SECONDS` del core). */
 export const DEVICE_ONLINE_MS = 120_000;
 /** Servizi per cui il cliente deve avere un account agganciato (come `needs` del server). */
 const ACCOUNT_SERVICES = ['ghl', 'meta-ads', 'elevenlabs'] as const;
+
+export type MatrixDevice = Pick<
+  Device,
+  'id' | 'userId' | 'name' | 'platform' | 'capabilities' | 'lastSeenAt' | 'pausedUntil'
+>;
 
 export interface MatrixInput {
   nowMs: number;
@@ -29,7 +35,7 @@ export interface MatrixInput {
   members: { userId: Id; displayName: string; role: MemberRole; avatarColor: string | null }[];
   /** Persone assegnate al cliente. */
   assignedUserIds: Id[];
-  devices: Pick<Device, 'id' | 'userId' | 'name' | 'platform' | 'capabilities' | 'lastSeenAt'>[];
+  devices: MatrixDevice[];
   statuses: {
     userId: Id;
     connectorId: string;
@@ -85,6 +91,7 @@ export function buildConnectionsMatrix(input: MatrixInput): ConnectionsMatrix {
         platform: d.platform,
         online: online(d),
         lastSeenAt: d.lastSeenAt,
+        pausedUntil: isPaused(d, nowMs) ? d.pausedUntil : null,
       })),
       connectors: personalConnectors().map((c) => {
         const st = input.statuses.find((s) => s.userId === m.userId && s.connectorId === c.id);
@@ -123,7 +130,7 @@ export function buildConnectionsMatrix(input: MatrixInput): ConnectionsMatrix {
         if (devs.length === 0)
           return mk('no_device', 'Non ha ancora collegato un computer: si fa dalla pagina Collega Claude.');
 
-        // il computer più adatto: prima quelli con tutte le capacità, poi quelli accesi, poi il più recente
+        // il computer più adatto: prima quelli con tutte le capacità, poi quelli accesi, poi quelli non in pausa, poi il più recente
         const scored = devs
           .map((d) => ({
             d,
@@ -134,6 +141,7 @@ export function buildConnectionsMatrix(input: MatrixInput): ConnectionsMatrix {
             (a, b) =>
               a.missing.length - b.missing.length ||
               Number(b.on) - Number(a.on) ||
+              Number(isPaused(a.d, nowMs)) - Number(isPaused(b.d, nowMs)) ||
               b.d.lastSeenAt.localeCompare(a.d.lastSeenAt),
           );
         const best = scored[0] as (typeof scored)[number];
@@ -151,10 +159,18 @@ export function buildConnectionsMatrix(input: MatrixInput): ConnectionsMatrix {
             `Il computer «${best.d.name}» è spento da ${offFor(best.d.lastSeenAt, nowMs)}: appena lo accende, l'agente parte.`,
             { deviceName: best.d.name },
           );
+        const resumes = resumeText(best.d, nowMs);
+        if (resumes)
+          return mk(
+            'paused',
+            `Sul computer «${best.d.name}» è finito il limite di Claude: ${resumes}, da solo.`,
+            { deviceName: best.d.name },
+          );
         return mk('ready', `Può partire adesso dal computer «${best.d.name}».`, { deviceName: best.d.name });
       });
 
       const ready = who.filter((w) => w.state === 'ready');
+      const paused = who.filter((w) => w.state === 'paused');
       const off = who.filter((w) => w.state === 'device_off');
       const on = client ? `su ${client.name}` : '';
       const hero = entry.hero.name;
@@ -165,6 +181,8 @@ export function buildConnectionsMatrix(input: MatrixInput): ConnectionsMatrix {
       if (!enabled && client)
         summary = `${hero} è spento per ${client.name}: si accende dalla scheda del cliente.`;
       else if (ready.length) summary = `Può partire adesso: ${joinNames(ready.map((w) => w.name))}.`;
+      else if (paused.length)
+        summary = `In pausa per ${joinNames(paused.map((w) => w.name))}: è finito il limite di Claude, riprende da solo.`;
       else if (off.length)
         summary = `Per lanciare ${hero} (${entry.name}) ${on} serve ${need}: ${joinNames(
           off.map((w) => {

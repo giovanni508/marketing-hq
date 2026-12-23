@@ -55,6 +55,7 @@ describe('Connessioni: cosa manca a chi guarda', () => {
     platform: 'windows' as const,
     online: agoMs < 120_000,
     lastSeenAt: new Date(NOW - agoMs).toISOString(),
+    pausedUntil: null,
   });
   const person = (p: Partial<ConnectionsPerson>): ConnectionsPerson => ({
     userId: 'u1',
@@ -109,6 +110,16 @@ describe('Connessioni: cosa manca a chi guarda', () => {
     const m = mineOf(matrix(p, [who('missing_connectors', ['claude'])]), 'u1', NOW);
     const r = splitServices(withMyClaude(servers, m.claude), m.needed);
     expect(r.toFix.map((x) => [x.id, x.light])).toEqual([['claude', 'red']]);
+  });
+  it('limite di Claude finito: niente da sistemare', () => {
+    const p = person({
+      devices: [{ ...pc(5_000), pausedUntil: new Date(NOW + 3_600_000).toISOString() }],
+      connectors: [{ id: 'claude', name: 'Claude', light: 'green', accountLabel: null }],
+    });
+    const m = mineOf(matrix(p, [who('paused')]), 'u1', NOW);
+    expect(m.claude?.kind).toBe('paused');
+    expect(withMyClaude(servers, m.claude)).toBe(servers);
+    expect(m.needed.size).toBe(0);
   });
   it('conta quanti agenti aspettano ogni servizio; con il computer spento non inventa un guasto', () => {
     const p = person({

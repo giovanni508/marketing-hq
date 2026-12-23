@@ -28,6 +28,7 @@ const base = (over: Partial<MatrixInput> = {}): MatrixInput => ({
       platform: 'windows',
       capabilities: ['claude', 'meta-ads', 'ghl', 'google-drive', 'hq-memory'],
       lastSeenAt: ago(10_000),
+      pausedUntil: null,
     },
     {
       id: 'd2',
@@ -36,6 +37,7 @@ const base = (over: Partial<MatrixInput> = {}): MatrixInput => ({
       platform: 'macos',
       capabilities: ['claude', 'meta-ads', 'hq-memory'],
       lastSeenAt: ago(2 * 3600_000),
+      pausedUntil: null,
     },
     {
       id: 'd3',
@@ -44,6 +46,7 @@ const base = (over: Partial<MatrixInput> = {}): MatrixInput => ({
       platform: 'windows',
       capabilities: ['claude'],
       lastSeenAt: ago(5_000),
+      pausedUntil: null,
     },
   ],
   statuses: [],
@@ -65,6 +68,20 @@ describe('chi può eseguire cosa', () => {
     expect(who(m, 'tony-stark', 'socio').state).toBe('device_off'); // assegnato, ha Meta, ma spento da 2 ore
     expect(who(m, 'tony-stark', 'oper').state).toBe('not_assigned'); // l'assegnazione viene prima dei connettori
     expect(who(m, 'tony-stark', 'view').state).toBe('cannot_operate');
+  });
+
+  it('computer in pausa per il limite di Claude: non parte adesso, e lo dice', () => {
+    const [d1, ...rest] = base().devices as [MatrixInput['devices'][number]];
+    const pausedUntil = new Date(NOW + 3 * 3600_000).toISOString();
+    const m = buildConnectionsMatrix(base({ devices: [{ ...d1, pausedUntil }, ...rest] }));
+    expect(who(m, 'tony-stark', 'giovanni')).toMatchObject({
+      state: 'paused',
+      message: 'Sul computer «PC Ufficio» è finito il limite di Claude: riprende alle 16:00, da solo.',
+    });
+    expect(m.agents[0]).toMatchObject({
+      readyCount: 0,
+      summary: 'In pausa per Giovanni: è finito il limite di Claude, riprende da solo.',
+    });
   });
 
   it('nomina il connettore mancante e il computer', () => {
@@ -93,6 +110,7 @@ describe('chi può eseguire cosa', () => {
               platform: 'windows',
               capabilities: ['claude', 'meta-ads'],
               lastSeenAt: ago(age),
+              pausedUntil: null,
             },
           ],
         }),
@@ -112,6 +130,7 @@ describe('chi può eseguire cosa', () => {
             platform: 'windows',
             capabilities: ['claude'],
             lastSeenAt: ago(1000),
+            pausedUntil: null,
           },
           {
             id: 'b',
@@ -120,6 +139,7 @@ describe('chi può eseguire cosa', () => {
             platform: 'windows',
             capabilities: ['claude', 'meta-ads'],
             lastSeenAt: ago(60_000),
+            pausedUntil: null,
           },
         ],
       }),

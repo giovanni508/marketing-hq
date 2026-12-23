@@ -26,14 +26,21 @@ import { PlayAvatar } from './play/flat';
 import { Gioca } from './play/gioca';
 import { usePlay } from './play/play-store';
 
-export const STATE_LABEL: Record<AgentAnimState, string> = {
-  idle: 'In pausa',
+const STATE_LABEL: Record<AgentAnimState, string> = {
+  idle: 'Pronto',
   working: 'Al lavoro',
   talking: 'Sta parlando',
   waiting: 'Attende te',
   celebrate: 'Consegna fatta',
   error: 'Errore',
 };
+
+/** Chi ha un lavoro in coda non aspetta la persona: aspetta un computer, o che torni il limite di Claude. */
+export const onlyQueued = (s: AgentStation): boolean =>
+  s.state === 'waiting' && !!s.queued && s.pendingApprovals === 0;
+
+export const stateLabel = (s: Pick<AgentStation, 'state' | 'queued'>): string =>
+  s.queued && s.state === 'waiting' ? 'In coda' : STATE_LABEL[s.state];
 
 const signed = (n: number) => `${n >= 0 ? '+' : ''}${num(n)}`;
 
@@ -156,7 +163,7 @@ export function StationCard({
         ) : off ? (
           <Badge>Spento per questo cliente</Badge>
         ) : (
-          <Badge color={e.color}>{STATE_LABEL[s.state]}</Badge>
+          <Badge color={e.color}>{stateLabel(s)}</Badge>
         )}
         {s.pendingApprovals > 0 ? (
           <Badge color="var(--color-signal)">{s.pendingApprovals} da approvare</Badge>

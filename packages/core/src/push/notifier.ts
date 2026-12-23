@@ -2,6 +2,7 @@ import type { Id } from '../contracts/common.ts';
 import type { HqEvent } from '../contracts/events.ts';
 import type { EventBus, Unsubscribe } from '../contracts/ports.ts';
 import { DEFAULT_TIME_ZONE } from '../defaults/time.ts';
+import { isClaudeLimitText } from '../executor/limit.ts';
 import { FURY_SLUG } from '../jobs/launch.ts';
 import {
   alertAudience,
@@ -242,6 +243,8 @@ export class PushNotifier {
       case 'run.failed': {
         const p = event.payload;
         if (p.agentSlug !== FURY_SLUG) return;
+        // finito il limite di Claude: l'ordine riparte da solo, non è andato male
+        if (event.type === 'run.failed' && isClaudeLimitText(event.payload.error)) return;
         // finita con stato `cancelled` = l'ha fermata una persona: nessun avviso; `failed` = non riuscito
         const status = event.type === 'run.finished' ? event.payload.status : 'failed';
         if (status === 'cancelled') return;

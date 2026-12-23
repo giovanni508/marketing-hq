@@ -95,6 +95,8 @@ export const Device = z.object({
   /** Connettori funzionanti su questo computer (servono al claim dei job). */
   capabilities: z.array(z.string()),
   lastSeenAt: IsoDateTime,
+  /** È finito il limite di Claude: fino a quest'ora il computer non prende lavori di Claude (null = nessuna pausa). */
+  pausedUntil: IsoDateTime.nullable().default(null),
   createdAt: IsoDateTime,
 });
 export type Device = z.infer<typeof Device>;

@@ -3,7 +3,7 @@
 import { AgentAvatar, Balloon, cn, Meter, StatusLight } from '@hq/ui';
 import type { Bubble } from '@/components/chat/use-chat';
 import type { AgentStation } from '@/data/types';
-import { STATE_LABEL } from './hud';
+import { onlyQueued, stateLabel } from './hud';
 import { buildSlots, project2d, type Slot } from './layout';
 import { PlayAvatar } from './play/flat';
 import { usePlay } from './play/play-store';
@@ -73,7 +73,7 @@ function Hero({
     ? 'in arrivo'
     : offClient
       ? 'spento per il cliente'
-      : STATE_LABEL[s.state].toLowerCase();
+      : stateLabel(s).toLowerCase();
   const says = bubble && !off ? bubble : null;
   const play = usePlay(e.slug);
   // in alto l'eroe sta vicino al bordo: il fumetto si apre sotto per non uscire dalla scena
@@ -109,7 +109,15 @@ function Hero({
       <span className="flex max-w-full items-center gap-1.5 text-[12.5px] font-semibold leading-none text-text [text-shadow:0_1px_8px_var(--color-cave)]">
         {!off && s.state !== 'idle' ? (
           <StatusLight
-            light={s.state === 'error' ? 'red' : s.state === 'waiting' ? 'yellow' : 'green'}
+            light={
+              s.state === 'error'
+                ? 'red'
+                : onlyQueued(s)
+                  ? 'grey'
+                  : s.state === 'waiting'
+                    ? 'yellow'
+                    : 'green'
+            }
             size={7}
           />
         ) : null}

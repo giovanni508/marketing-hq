@@ -393,6 +393,8 @@ export class Computer {
       appVersion: machine.appVersion,
       capabilities: [],
     });
+    // riacceso a mano: la pausa si toglie, magari c'è un altro account. Se il limite è ancora finito, torna al primo lavoro
+    if (device.pausedUntil) await this.resume(device.id, w.name);
     const bridge = this.o.realtimeFor?.(w.id);
     const bus = new InMemoryEventBus(bridge ? { bridge } : {});
     const drive = (await this.o.driveFor?.(w.id).catch(() => null)) ?? null;
@@ -602,6 +604,13 @@ export class Computer {
     every(tick, this.o.scheduleEveryMs ?? 60_000);
   }
 
+  /** Toglie la pausa messa quando è finito il limite di Claude. */
+  private async resume(deviceId: Id, agencyName: string): Promise<void> {
+    await this.o.store.collaboration.pauseDevice(deviceId, null).catch((e: unknown) => {
+      this.log(`agenzia ${agencyName}: pausa non tolta: ${(e as Error).message}`);
+    });
+  }
+
   /** Contesto del cambio di account per un'agenzia (porta DB di quell'agenzia, guardia e controllo dei connettori del computer). */
   private claudeAccountFor(agency: AgencyContext): ClaudeAccountContext {
     const o = this.o.claudeAccount as NonNullable<ComputerOptions['claudeAccount']>;
@@ -612,6 +621,8 @@ export class Computer {
       readAccount: o.readAccount,
       gate: this.accountGate,
       refresh: () => this.refreshConnectors(),
+      onSwitched: () =>
+        Promise.all([...this.units.values()].map((u) => this.resume(u.device.id, u.agency.workspaceName))),
       ...(o.timeoutMs ? { timeoutMs: o.timeoutMs } : {}),
       ...(o.pollEveryMs ? { pollEveryMs: o.pollEveryMs } : {}),
       onLog: (l) => this.log(`agenzia ${agency.workspaceName}: ${l}`),

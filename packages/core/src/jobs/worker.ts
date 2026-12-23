@@ -1,5 +1,6 @@
 import type { Id, Job, JobKind, JsonValue } from '../contracts/index.ts';
 import { DEFAULT_LEASE_SECONDS } from '../contracts/index.ts';
+import { ClaudeLimitError } from '../executor/limit.ts';
 import type { JobQueue } from './queue.ts';
 
 export interface JobHandlerContext {
@@ -164,6 +165,12 @@ export class Worker {
       }
       const message = (e as Error).message;
       try {
+        if (e instanceof ClaudeLimitError)
+          return await queue.postpone(job.id, deviceId, {
+            reason: message,
+            until: e.limit.until,
+            pauseDevice: e.limit.allModels,
+          });
         return await queue.fail(job.id, deviceId, message, this.o.retryInSeconds ?? 60);
       } catch (e2) {
         this.o.onError?.(e2, job);

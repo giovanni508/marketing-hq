@@ -165,6 +165,9 @@ Limiti da sapere (dalla documentazione):
 
 - Ogni compagno è un'istanza di Claude: [consuma come una sessione a sé](https://code.claude.com/docs/en/costs#agent-team-token-costs)
   mentre lavora. Da fermo non consuma.
+- **Se finisce il limite di Claude** si fermano tutti, fino all'ora che Claude Code mostra. Alla ripresa scrivi
+  «riprendi» alla Regia (con le sessioni separate, a Zeno): rilegge il registro e rimette al lavoro chi era a metà,
+  senza rifare ciò che è già fatto.
 - All'avvio la Regia crea sempre tutta la squadra: ogni agente consuma solo per leggere le sue istruzioni e
   presentarsi. Se un giorno vuoi meno compagni, aggiungi al prompt «Crea solo Kai, Dario e Teo».
 - Kai, Iris e Orso usano Opus (come nella web): costano di più. Gli altri Sonnet, Nina e Bit Haiku.

@@ -712,6 +712,9 @@ export class BackendDataSource implements DataSource {
   refreshMyConnectors(ws: Id): Promise<RefreshConnectorsResult> {
     return this.rpc('refreshMyConnectors', ws);
   }
+  resumeMyComputers(ws: Id): Promise<void> {
+    return this.rpc('resumeMyComputers', ws);
+  }
   startClaudeAccountSwitch(ws: Id): Promise<ClaudeLoginView> {
     return this.rpc('startClaudeAccountSwitch', ws);
   }

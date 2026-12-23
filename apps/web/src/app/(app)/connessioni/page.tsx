@@ -37,8 +37,13 @@ import type {
   WhoState,
 } from '@/data/types';
 import { useApp } from '@/lib/app-context';
-import { CLAUDE_CONNECTORS_URL, claudeLinkOf, claudeTeamSummary } from '@/lib/collega-claude';
-import { offFor } from '@/lib/connections-matrix';
+import {
+  CLAUDE_CONNECTORS_URL,
+  claudeLinkOf,
+  claudeTeamSummary,
+  computerLight,
+  computerState,
+} from '@/lib/collega-claude';
 import { ROLE_LABEL, relTime } from '@/lib/fmt';
 import { useNow } from '@/lib/hooks';
 import { useConnectionsMatrix } from '@/lib/use-matrix';
@@ -165,6 +170,10 @@ function ServicesView({ mx, mine }: { mx: Query<ConnectionsMatrix>; mine: Mine |
               <TopLine light="yellow" title="Il tuo computer è spento">
                 Gli agenti partono appena lo accendi. Qui sotto vedi com&apos;erano i servizi all&apos;ultimo
                 controllo.
+              </TopLine>
+            ) : claude?.kind === 'paused' ? (
+              <TopLine light="yellow" title="Gli agenti sono in pausa">
+                {claude.detail}
               </TopLine>
             ) : mine && toFix.length === 0 ? (
               <TopLine light="green" title="Niente da sistemare" />
@@ -316,7 +325,7 @@ function PersonRow({
             <span className="text-text-dim">Claude:</span>
             <span className="font-semibold">{claude.label}</span>
           </p>
-          {claude.kind === 'claude_issue' ? (
+          {claude.kind === 'claude_issue' || claude.kind === 'paused' ? (
             <p className="mt-1 text-xs leading-relaxed text-text-dim">{claude.detail}</p>
           ) : null}
           {p.role !== 'viewer' && p.devices.length ? (
@@ -333,12 +342,10 @@ function PersonRow({
             <ul className="flex flex-col gap-1">
               {p.devices.map((d) => (
                 <li key={d.id} className="flex flex-wrap items-center gap-x-2 text-sm">
-                  <StatusLight light={d.online ? 'green' : 'grey'} size={10} />
+                  <StatusLight light={computerLight(d, nowMs)} size={10} />
                   <span className="min-w-0 [overflow-wrap:anywhere]">{d.name}</span>
                   <span className="text-xs text-text-faint">{PLATFORM[d.platform]}</span>
-                  <span className="text-xs text-text-dim">
-                    {d.online ? 'Acceso' : `Spento da ${offFor(d.lastSeenAt, nowMs)}`}
-                  </span>
+                  <span className="text-xs text-text-dim">{computerState(d, nowMs)}</span>
                 </li>
               ))}
             </ul>
@@ -398,6 +405,7 @@ function PersonRow({
 const WHO_UI: Record<WhoState, { light: Light; label: string }> = {
   ready: { light: 'green', label: 'Può partire adesso' },
   device_off: { light: 'yellow', label: 'Computer spento' },
+  paused: { light: 'yellow', label: 'In pausa' },
   missing_connectors: { light: 'red', label: 'Manca un connettore' },
   no_device: { light: 'grey', label: 'Nessun computer' },
   not_assigned: { light: 'grey', label: 'Non assegnato' },

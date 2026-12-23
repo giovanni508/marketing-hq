@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   alertAudience,
   buildPushPayload,
+  claudeLimitText,
   DEFAULT_PUSH_PREFERENCES,
   DEMO_USER_IDS,
   draftDeciders,
@@ -495,6 +496,18 @@ describe('PushNotifier', () => {
       ),
     );
     expect(t.sender.sent.at(-1)?.payload.body).toBe('Ordine a Zeno non riuscito · Squadra');
+    // fermato dal limite di Claude: riparte da solo, nessun avviso
+    const sent = t.sender.sent.length;
+    const limit = claudeLimitText({ until: new Date().toISOString(), allModels: true }, new Date());
+    await t.bus.publish(
+      makeEvent(
+        'run.failed',
+        WS,
+        { type: 'system' },
+        { runId: RUN, agentSlug: 'nick-fury', clientId: null, error: limit },
+      ),
+    );
+    expect(t.sender.sent).toHaveLength(sent);
     const t2 = setup();
     await t2.bus.publish(fin('nick-fury')); // nessun lanciatore (run programmata)
     expect(t2.sender.sent).toHaveLength(0);

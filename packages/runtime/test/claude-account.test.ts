@@ -172,6 +172,26 @@ describe('cambio account Claude: il computer', () => {
     expect(s.proc.killed).toBe(true); // ripulito comunque a fine lavoro
   });
 
+  it('nuovo account: la pausa per il limite di quello di prima si toglie; se il login non riesce, no', async () => {
+    for (const [code, resumed] of [
+      [0, 1],
+      [1, 0],
+    ] as const) {
+      const s = setup({ script: (tick, w) => void (tick === 1 && w.proc.exit(code)) });
+      let n = 0;
+      await runClaudeAccountSwitch(job(), U, { ...s.c, onSwitched: async () => void n++ });
+      expect(n).toBe(resumed);
+    }
+    // se la pausa non si toglie, il cambio di account è riuscito lo stesso
+    const s = setup({ script: (tick, w) => void (tick === 1 && w.proc.exit(0)) });
+    const r = await runClaudeAccountSwitch(job(), U, {
+      ...s.c,
+      onSwitched: () => Promise.reject(new Error('rete giù')),
+    });
+    expect(r.outcome).toBe('done');
+    expect(s.logs.join()).toContain('pausa non tolta');
+  });
+
   it('run in corso: rifiuta con un messaggio chiaro, senza logout e senza avviare il login', async () => {
     const s = setup({ gate: SWITCH_REFUSAL_RUNS });
     const r = await runClaudeAccountSwitch(job(), U, s.c);

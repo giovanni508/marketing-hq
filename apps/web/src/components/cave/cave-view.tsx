@@ -235,7 +235,7 @@ function ViewMenu() {
             <span className="block text-xs text-text-dim">
               {reduced
                 ? 'Con il movimento ridotto tutti restano al loro posto.'
-                : 'Chi è in pausa ogni tanto fa due passi.'}
+                : 'Chi non ha niente da fare ogni tanto fa due passi.'}
             </span>
           </span>
           <Toggle

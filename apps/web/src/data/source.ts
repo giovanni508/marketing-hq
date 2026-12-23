@@ -428,6 +428,8 @@ export interface DataSource {
    * altro. Errore leggibile se non ho un computer collegato (o è spento) o se sono in sola lettura.
    */
   refreshMyConnectors(workspaceId: Id): Promise<RefreshConnectorsResult>;
+  /** «Riprova adesso» (decisione 553): toglie ai MIEI computer la pausa messa quando finisce il limite di Claude. */
+  resumeMyComputers(workspaceId: Id): Promise<void>;
   /**
    * "Cambia account Claude" (decisioni 401-408): accoda, per il MIO computer, il cambio dell'account di Claude Code.
    * Il computer esce dall'account attuale e riporta l'indirizzo di accesso di claude.ai. Errore chiaro se il computer è

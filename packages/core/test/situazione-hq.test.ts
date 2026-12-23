@@ -302,6 +302,13 @@ describe('testo per l’agente', () => {
           run(1),
           run(2),
           run(3, { agentSlug: 'tony-stark', automationId: null, error: null }),
+          // fermato dal limite di Claude: riparte da solo, non è un guasto (553)
+          run(3, {
+            id: id(210),
+            agentSlug: 'barry-allen',
+            automationId: null,
+            error: 'È finito il limite di Claude: riprende alle 15:00.',
+          }),
           run(4, { agentSlug: 'tony-stark', automationId: null, status: 'awaiting_approval', error: null }),
           run(5, { id: RUN, agentSlug: 'charles-xavier', status: 'running', error: null }),
         ],

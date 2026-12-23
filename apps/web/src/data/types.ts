@@ -1013,6 +1013,8 @@ export type WhoState =
   | 'ready'
   /** Ha tutto, ma il suo computer è spento: parte appena lo accende. */
   | 'device_off'
+  /** Computer acceso, ma il limite di Claude è finito: riprende da solo a un'ora precisa (decisione 553). */
+  | 'paused'
   /** Mancano connettori sul suo computer. */
   | 'missing_connectors'
   /** Non ha nessun computer collegato a HQ. */
@@ -1027,7 +1029,15 @@ export interface ConnectionsPerson {
   name: string;
   role: MemberRole;
   avatarColor: string | null;
-  devices: { id: Id; name: string; platform: Device['platform']; online: boolean; lastSeenAt: string }[];
+  devices: {
+    id: Id;
+    name: string;
+    platform: Device['platform'];
+    online: boolean;
+    lastSeenAt: string;
+    /** È finito il limite di Claude: fino a quest'ora non prende lavori (decisione 553); null = nessuna pausa. */
+    pausedUntil: string | null;
+  }[];
   /** Cosa è collegato: solo etichetta e spia, mai token né account completi. */
   connectors: { id: string; name: string; light: Light; accountLabel: string | null }[];
   /** Ora dell'ultimo controllo dei connettori di questa persona (la più recente delle sue spie); null = mai. */

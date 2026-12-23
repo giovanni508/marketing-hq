@@ -245,6 +245,7 @@ export const RPC_ARGS = {
   listConnectors: z.tuple([Id]),
   testConnector: z.tuple([Id, Slug]),
   refreshMyConnectors: z.tuple([Id]),
+  resumeMyComputers: z.tuple([Id]),
   getConnectionsMatrix: z.tuple([Id, Id.nullable()]),
   getCosts: z.tuple([Id]),
   listMemory: z.tuple([Id, z.object({ text: Text(500).nullish(), scope: MemoryScope.nullish() }).nullish()]),

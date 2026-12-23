@@ -662,6 +662,20 @@ function jobs(g: Gateway): JobQueueRepository {
       );
       return mapJob(row as Row);
     },
+    async postpone(jobId, deviceId, { reason, until, pauseDevice }) {
+      const row = await g.rpc(
+        'postpone_job',
+        {
+          p_job_id: jobId,
+          p_device_id: deviceId,
+          p_reason: reason,
+          p_until: until,
+          p_pause_device: pauseDevice,
+        },
+        'row',
+      );
+      return mapJob(row as Row);
+    },
     async cancel(jobId) {
       return mapJob((await g.rpc('cancel_job', { p_job_id: jobId }, 'row')) as Row);
     },
@@ -874,6 +888,11 @@ function collaboration(g: Gateway): CollaborationRepository {
         { onConflict: ['workspace_id', 'user_id', 'machine_id'] },
       );
       return mapDevice(first(rows, 'computer'));
+    },
+    async pauseDevice(deviceId, until) {
+      return mapDevice(
+        (await g.rpc('pause_device', { p_device_id: deviceId, p_until: until }, 'row')) as Row,
+      );
     },
     async upsertConnectorStatus(input) {
       const rows = await g.insert(

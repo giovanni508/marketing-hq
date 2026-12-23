@@ -26,6 +26,7 @@ import { automationsOf } from '../data/agent-manifests.ts';
 import type { PlanRunView, RunView } from '../data/types.ts';
 import { humanizeBrowserStep, humanizeLog, isBrowserToolName } from './run-event-text.ts';
 import { runSources } from './run-sources.ts';
+import { isPostponed } from './run-status.ts';
 
 export type BenchStep = 'capisce' | 'cerca' | 'costruisce' | 'rivede' | 'consegna';
 
@@ -789,6 +790,8 @@ export function officinaView(input: OfficinaInput): OfficinaView {
       });
       continue;
     }
+    // fermato dal limite di Claude: è di nuovo in coda, non è finito
+    if (!running && isPostponed(run)) continue;
     if (!running) {
       finished.push({
         runId: run.id,

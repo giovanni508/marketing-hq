@@ -1,5 +1,6 @@
 import type { JsonValue } from '../contracts/common.ts';
 import type { ClaudeStreamEvent } from '../contracts/ports.ts';
+import { type ClaudeLimit, claudeLimitText, claudeLimitUntil } from './limit.ts';
 import { CLAUDE_REFUSAL_TEXT, type ClaudeLiveSignal } from './live.ts';
 
 type Obj = Record<string, unknown>;
@@ -15,10 +16,25 @@ export interface StreamParseState {
   assistantUsage: Map<string, { inputTokens: number; outputTokens: number }>;
   /** `stop_reason` dell'ultima risposta del filo principale (serve a riconoscere un rifiuto). */
   stopReason: string | null;
+  /** L'ultimo avviso di Claude Code: il limite è finito. Da solo non basta: con il credito extra la risposta arriva. */
+  limit: { resetsAt: number | null; allModels: boolean } | null;
 }
 
 export function newParseState(): StreamParseState {
-  return { sawResult: false, text: [], assistantUsage: new Map(), stopReason: null };
+  return { sawResult: false, text: [], assistantUsage: new Map(), stopReason: null, limit: null };
+}
+
+/** Il limite di un modello solo (es. `seven_day_opus`): gli altri modelli rispondono ancora. */
+const ONE_MODEL = /^seven_day_\w+$/;
+/** La frase con cui Claude Code chiude quando il limite è finito («You've hit your session limit · resets 3:45pm»). */
+const LIMIT_TEXT = /\bhit your [\w ]{0,30}limit\b|\busage limit reached\b/i;
+
+function limitOf(state: StreamParseState, text: string, now: Date): ClaudeLimit | null {
+  if (!state.limit && !LIMIT_TEXT.test(text)) return null;
+  return {
+    until: claudeLimitUntil(state.limit?.resetsAt ?? null, now).toISOString(),
+    allModels: state.limit?.allModels ?? true,
+  };
 }
 
 function toolResultText(content: unknown): string {
@@ -56,12 +72,13 @@ function liveSignal(event: Obj): ClaudeLiveSignal | null {
 
 /**
  * Converte una riga di `claude -p --output-format stream-json --verbose` in zero o più eventi normalizzati.
- * Le righe non JSON (log del CLI) e i tipi sconosciuti (hook, rate limit, summary) si ignorano.
+ * Le righe non JSON (log del CLI) e i tipi sconosciuti (hook, summary) si ignorano.
  */
 export function parseStreamLine(
   line: string,
   state: StreamParseState,
   onLive?: (signal: ClaudeLiveSignal) => void,
+  now: Date = new Date(),
 ): ClaudeStreamEvent[] {
   const trimmed = line.trim();
   if (!trimmed.startsWith('{')) return [];
@@ -82,6 +99,17 @@ export function parseStreamLine(
       state.stopReason = e.delta.stop_reason;
     const signal = liveSignal(e);
     if (signal) onLive?.(signal);
+    return out;
+  }
+  if (json.type === 'rate_limit_event' && isObj(json.rate_limit_info)) {
+    const info = json.rate_limit_info;
+    state.limit =
+      info.status === 'rejected'
+        ? {
+            resetsAt: num(info.resetsAt) || null,
+            allModels: !(typeof info.rateLimitType === 'string' && ONE_MODEL.test(info.rateLimitType)),
+          }
+        : null;
     return out;
   }
   // `scope: "local"` riguarda un sotto-agente: la risposta principale non cambia
@@ -175,12 +203,14 @@ export function parseStreamLine(
     const refused =
       json.stop_reason === 'refusal' ||
       (state.stopReason === 'refusal' && (failed || typeof json.stop_reason !== 'string'));
+    const limit = failed && !refused ? limitOf(state, resultText, now) : null;
     out.push({
       type: 'result',
-      text: refused ? CLAUDE_REFUSAL_TEXT : resultText,
+      text: refused ? CLAUDE_REFUSAL_TEXT : limit ? claudeLimitText(limit, now) : resultText,
       isError: refused || failed,
       durationMs: num(json.duration_ms) || num(json.duration_api_ms),
       costUsd: typeof json.total_cost_usd === 'number' ? json.total_cost_usd : null,
+      ...(limit ? { limit } : {}),
     });
     return out;
   }

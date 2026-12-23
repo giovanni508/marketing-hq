@@ -5,6 +5,8 @@ import {
   claudeConnectors,
   claudeLinkOf,
   claudeTeamSummary,
+  computerLight,
+  computerState,
   installerLink,
   myAgents,
   needsClaudeNotice,
@@ -38,6 +40,7 @@ const input = (over: Partial<MatrixInput> = {}): MatrixInput => ({
       platform: 'windows',
       capabilities: ['claude', 'ghl', 'meta-ads', 'hq-memory'],
       lastSeenAt: ago(10_000),
+      pausedUntil: null,
     },
     {
       id: 'd2',
@@ -46,6 +49,7 @@ const input = (over: Partial<MatrixInput> = {}): MatrixInput => ({
       platform: 'macos',
       capabilities: ['claude'],
       lastSeenAt: ago(3 * 3600_000),
+      pausedUntil: null,
     },
   ],
   statuses: [],
@@ -67,6 +71,37 @@ describe('stato della connessione di una persona', () => {
     expect(s.kind).toBe('linked');
     expect(s.light).toBe('green');
     expect(s.deviceName).toBe('PC Ufficio');
+  });
+  it('limite di Claude finito: in pausa, con l\u2019ora della ripresa; il Capo lo conta tra i collegati', () => {
+    const [d1, d2] = input().devices as [MatrixInput['devices'][number], MatrixInput['devices'][number]];
+    const pausedUntil = new Date(NOW + 3 * 3600_000).toISOString();
+    const p = matrix({ devices: [{ ...d1, pausedUntil }, d2] });
+    const s = claudeLinkOf(person(p, 'capo'), NOW);
+    expect(s).toMatchObject({ kind: 'paused', light: 'yellow', label: 'In pausa' });
+    expect(s.detail).toBe(
+      'È finito il limite di Claude sul computer «PC Ufficio»: il lavoro riprende alle 16:00.',
+    );
+    expect(claudeTeamSummary(p.people, NOW).linked).toBe(2);
+    const [row] = person(p, 'capo').devices as [ReturnType<typeof person>['devices'][number]];
+    expect([computerState(row, NOW), computerLight(row, NOW)]).toEqual([
+      'In pausa, riprende alle 16:00',
+      'yellow',
+    ]);
+    // passata l'ora è come prima, anche se la pagina è rimasta aperta
+    const later = NOW + 3 * 3600_000 + 1;
+    expect(claudeLinkOf(person(p, 'capo'), later).kind).toBe('linked');
+    expect(computerState(row, later)).toBe('Acceso');
+    // con un secondo computer libero gli agenti lavorano da quello
+    const two = matrix({
+      devices: [
+        { ...d1, pausedUntil },
+        { ...d1, id: 'd9', name: 'Mac' },
+      ],
+    });
+    expect(claudeLinkOf(person(two, 'capo'), NOW)).toMatchObject({ kind: 'linked', deviceName: 'Mac' });
+    // spento mentre era in pausa: conta che è spento
+    const off = matrix({ devices: [{ ...d1, pausedUntil, lastSeenAt: ago(3600_000) }] });
+    expect(claudeLinkOf(person(off, 'capo'), NOW).kind).toBe('off');
   });
   it('computer spento: lo dice e da quanto', () => {
     const s = claudeLinkOf(person(m, 'socio'), NOW);
@@ -95,6 +130,7 @@ describe('stato della connessione di una persona', () => {
           platform: 'windows',
           capabilities: ['ghl'],
           lastSeenAt: ago(5_000),
+          pausedUntil: null,
         },
       ],
     });
@@ -110,6 +146,7 @@ describe('stato della connessione di una persona', () => {
           platform: 'linux',
           capabilities: ['claude'],
           lastSeenAt: ago(86400_000),
+          pausedUntil: null,
         },
         {
           id: 'b',
@@ -118,6 +155,7 @@ describe('stato della connessione di una persona', () => {
           platform: 'windows',
           capabilities: ['claude'],
           lastSeenAt: ago(1000),
+          pausedUntil: null,
         },
       ],
     });

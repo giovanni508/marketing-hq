@@ -17,7 +17,7 @@ import {
   type InviteView,
   type NewClientForm,
 } from '../src/data/types.ts';
-import { buildConnectionsMatrix } from '../src/lib/connections-matrix.ts';
+import { buildConnectionsMatrix, type MatrixDevice } from '../src/lib/connections-matrix.ts';
 
 /**
  * Gestione di clienti, inviti e connessioni (pezzi F3, F4, F5 di docs/PRODUZIONE.md): la logica sta qui, in un file
@@ -271,15 +271,15 @@ export async function connectionsFlow(
   ]);
   if (clientId && (!client || client.workspaceId !== ws))
     throw new DataError('not_found', 'Cliente non trovato.');
-  const devs: Pick<Device, 'id' | 'userId' | 'name' | 'platform' | 'capabilities' | 'lastSeenAt'>[] =
-    devices.map((d) => ({
-      id: d.id as string,
-      userId: d.user_id as string,
-      name: d.name as string,
-      platform: d.platform as Device['platform'],
-      capabilities: (d.capabilities as string[] | null) ?? [],
-      lastSeenAt: new Date(d.last_seen_at as string).toISOString(),
-    }));
+  const devs: MatrixDevice[] = devices.map((d) => ({
+    id: d.id as string,
+    userId: d.user_id as string,
+    name: d.name as string,
+    platform: d.platform as Device['platform'],
+    capabilities: (d.capabilities as string[] | null) ?? [],
+    lastSeenAt: new Date(d.last_seen_at as string).toISOString(),
+    pausedUntil: d.paused_until ? new Date(d.paused_until as string).toISOString() : null,
+  }));
   return buildConnectionsMatrix({
     nowMs,
     client: client

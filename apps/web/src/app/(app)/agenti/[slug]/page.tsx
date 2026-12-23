@@ -17,7 +17,7 @@ import { ChatCircleDots, Lock, Play } from '@phosphor-icons/react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
-import { STATE_LABEL } from '@/components/cave/hud';
+import { stateLabel } from '@/components/cave/hud';
 import { Boundary, LevelBadge, SkeletonRows } from '@/components/common';
 import { LaunchSheet } from '@/components/launch-sheet';
 import { AutomationsOff } from '@/components/lavori-automatici';
@@ -35,7 +35,7 @@ import { inkOf } from '@/lib/ink';
 import { saveSwitch, switchFailedText } from '@/lib/interruttori';
 import { nextText, waitsForSwitch } from '@/lib/lavori-automatici';
 import { ghlReadsText } from '@/lib/letture-ghl';
-import { RUN_STATUS } from '@/lib/run-status';
+import { runStatusOf } from '@/lib/run-status';
 
 export default function PostazionePage() {
   const { slug } = useParams<{ slug: string }>();
@@ -73,7 +73,7 @@ function Postazione({ d, refresh }: { d: AgentDetail; refresh: () => Promise<boo
   const changing = d.clientId !== clientId;
   const s = d.station;
 
-  const state = !s.available ? 'In arrivo' : s.queued ? 'In coda' : STATE_LABEL[s.state];
+  const state = !s.available ? 'In arrivo' : s.queued ? 'In coda' : stateLabel(s);
 
   return (
     <>
@@ -267,7 +267,7 @@ function RunsPanel({ d }: { d: AgentDetail }) {
       ) : (
         <ul className="flex flex-col divide-y divide-line px-4">
           {d.runs.map((r) => {
-            const st = RUN_STATUS[r.run.status];
+            const st = runStatusOf(r.run);
             return (
               <li key={r.run.id}>
                 <Link
@@ -421,7 +421,7 @@ function AutomationsPanel({
               <p className="mt-1 text-xs text-text-dim">
                 Ultima volta:{' '}
                 {a.lastRun
-                  ? `${relTime(a.lastRun.createdAt, now)} (${RUN_STATUS[a.lastRun.status].label.toLowerCase()})`
+                  ? `${relTime(a.lastRun.createdAt, now)} (${runStatusOf(a.lastRun).label.toLowerCase()})`
                   : 'mai'}
                 . Prossima: {nextText(a, d.automationsOn, dateTime)}
               </p>

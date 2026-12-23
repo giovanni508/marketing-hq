@@ -230,7 +230,9 @@ import { defaultJob } from '../src/lib/launch.ts';
 import { missingAccountText } from '../src/lib/lavori-automatici.ts';
 import { slimRunEvent } from '../src/lib/officina.ts';
 import { validateOptions } from '../src/lib/options.ts';
+import { resumeText, teamPause } from '../src/lib/pausa.ts';
 import { alignEdit, editProblem } from '../src/lib/payload-edit.ts';
+import { isPostponed } from '../src/lib/run-status.ts';
 import { draftSms, smsCostCovered, smsCostText } from '../src/lib/sms.ts';
 import { isZenoPlan, planSteps, planStepTitle, stepInstructions } from '../src/lib/zeno-plan.ts';
 import * as agencies from './agencies.ts';
@@ -608,6 +610,8 @@ export class BackendService {
     drafts: Draft[],
     now: number,
     progressOf: ReadonlyMap<Id, RunStationStatus> = new Map(),
+    /** Quando riparte la squadra, se il limite di Claude è finito su tutti i computer (decisione 553). */
+    resumes: string | null = null,
   ): Map<string, Omit<AgentStation, 'entry' | 'available'>> {
     const out = new Map<string, Omit<AgentStation, 'entry' | 'available'>>();
     for (const e of AGENT_CATALOG) {
@@ -643,9 +647,14 @@ export class BackendService {
         runId = live.id;
       } else if (queued) {
         state = 'waiting';
-        message = 'In coda: aspetto un computer con i connettori giusti.';
+        message = resumes
+          ? `In coda: è finito il limite di Claude, il lavoro ${resumes}.`
+          : 'In coda: aspetto un computer con i connettori giusti.';
       } else if (last?.finishedAt && now - new Date(last.finishedAt).getTime() < 25_000) {
-        if (last.status === 'failed') {
+        if (isPostponed(last)) {
+          state = 'waiting';
+          message = clip(last.error ?? '', 120);
+        } else if (last.status === 'failed') {
           state = 'error';
           message = clip(last.error ?? 'La run è fallita.', 90);
         } else if (last.status !== 'cancelled') {
@@ -670,6 +679,13 @@ export class BackendService {
     return out;
   }
 
+  /** «riprende alle 15:00» se nessun computer acceso può lavorare perché è finito il limite di Claude. */
+  private async teamResumes(ws: Id, now: number): Promise<string | null> {
+    const online = (d: Device) => now - new Date(d.lastSeenAt).getTime() < DEVICE_ONLINE_SECONDS * 1000;
+    const paused = teamPause(await this.devices(ws), online, now);
+    return paused && resumeText(paused, now);
+  }
+
   /** Fase e ultima frase delle run in corso, dai loro eventi (una lettura per run accesa, di solito una o due). */
   private async liveProgress(ws: Id, runs: Run[]): Promise<Map<Id, RunStationStatus>> {
     const running = runs.filter((r) => r.status === 'running');
@@ -683,12 +699,14 @@ export class BackendService {
   }
 
   private async stationOf(ws: Id, entry: AgentCatalogEntry): Promise<AgentStation> {
-    const [runs, jobs, drafts] = await Promise.all([
+    const now = Date.now();
+    const [runs, jobs, drafts, resumes] = await Promise.all([
       this.store.runs.list(ws, { limit: 80 }),
       this.queuedJobs(ws),
       this.store.drafts.list(ws),
+      this.teamResumes(ws, now),
     ]);
-    const s = this.stations(runs, jobs, drafts, Date.now(), await this.liveProgress(ws, runs)).get(
+    const s = this.stations(runs, jobs, drafts, now, await this.liveProgress(ws, runs), resumes).get(
       entry.slug,
     );
     return { entry, available: entry.phase1 === 'active', ...(s as NonNullable<typeof s>) };
@@ -698,7 +716,7 @@ export class BackendService {
   async getCave(ws: Id, clientId: Id | null): Promise<CaveSnapshot> {
     const c = await this.ctx(ws);
     const now = Date.now();
-    const [runs, jobs, drafts, presence, clients, feed, statuses] = await Promise.all([
+    const [runs, jobs, drafts, presence, clients, feed, statuses, resumes] = await Promise.all([
       this.store.runs.list(ws, { limit: 80 }),
       this.queuedJobs(ws),
       this.store.drafts.list(ws),
@@ -706,8 +724,9 @@ export class BackendService {
       this.store.clients.list(ws),
       this.store.collaboration.listActivity(ws, { limit: 14 }),
       this.store.collaboration.listConnectorStatus(ws, { userId: this.me() }),
+      this.teamResumes(ws, now),
     ]);
-    const st = this.stations(runs, jobs, drafts, now, await this.liveProgress(ws, runs));
+    const st = this.stations(runs, jobs, drafts, now, await this.liveProgress(ws, runs), resumes);
     const team = c.members.map((member) => {
       const mine = presence
         .filter((p) => p.userId === member.userId)
@@ -3487,6 +3506,15 @@ export class BackendService {
     });
     this.emit(ws, 'runs');
     return { state: 'queued', startedAt: job?.createdAt ?? new Date(nowMs).toISOString() };
+  }
+
+  /** «Riprova adesso» (decisione 553): se il limite di Claude è ancora finito, il primo lavoro rimette la pausa. */
+  async resumeMyComputers(ws: Id): Promise<void> {
+    const c = await this.ctx(ws);
+    if (c.role === 'viewer') throw new DataError('forbidden', VIEWER_MESSAGE);
+    const mine = (await this.devices(ws)).filter((d) => d.userId === this.userId && d.pausedUntil);
+    for (const d of mine) await this.store.collaboration.pauseDevice(d.id, null);
+    this.emit(ws, 'connectors', 'agents');
   }
 
   // ------------------------------------------------------------ Account Claude del computer (decisioni 401-408)

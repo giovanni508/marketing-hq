@@ -117,6 +117,8 @@ export interface ClaudeAccountContext {
   gate: AccountSwitchGate;
   /** Rifà il controllo dei connettori (tutte le agenzie di questo computer). */
   refresh: () => Promise<unknown>;
+  /** Nuovo account collegato: il limite di quello di prima non vale più. */
+  onSwitched?: () => Promise<unknown>;
   timeoutMs?: number;
   pollEveryMs?: number;
   sleep?: (ms: number) => Promise<void>;
@@ -306,6 +308,7 @@ export async function runClaudeAccountSwitch(
     await safeReport({ phase: 'verifica', message: 'Controllo il nuovo account…' });
     const after = await c.readAccount();
     if (code === 0 && after.account?.loggedIn) {
+      await c.onSwitched?.().catch((e: unknown) => log(`pausa non tolta: ${(e as Error).message}`));
       const label = claudeAccountLabel(after.account);
       await safeReport({
         phase: 'fatto',
