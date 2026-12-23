@@ -9,22 +9,26 @@ import {
   type ActionGuardPolicy,
   CHAT_REPLY_DENIED_TOOLS,
   type ClaudeExecutor,
-  type ClaudeRunRequest,
-  createActionGuard,
   type DiscoveryHints,
   type DiscoveryService,
-  type GuardLogEntry,
-  guardStarted,
   mcpServerVariants,
   mcpToolName,
   neutralizeDelimiters,
   type RawCandidate,
-  readGuardLog,
+  type RawSocialResult,
   redactAccountText,
   wrapUntrusted,
 } from '@hq/core';
 import { z } from 'zod';
 import { extractJsonObject } from '../history-import/reader.ts';
+import { namesFor, runReadOnly } from './read-only.ts';
+import {
+  buildSocialPrompt,
+  SOCIAL_SEARCH_SYSTEM,
+  SocialCollector,
+  socialExecuteTools,
+  socialGuardPolicy,
+} from './social-search.ts';
 import {
   type AccountSearcher,
   type ConnectorAvailability,
@@ -117,17 +121,6 @@ export interface DiscoveryTools {
   read: string[];
   /** Strumenti negati in modo esplicito (scritture, spese, `execute_operation`). */
   denied: string[];
-}
-
-/** Nomi completi degli strumenti di elenco per il server reale e le sue varianti. */
-function namesFor(serverName: string, tools: readonly string[]): string[] {
-  const out = new Set<string>();
-  for (const server of mcpServerVariants(serverName))
-    for (const t of tools) {
-      const n = mcpToolName(server, t);
-      if (n) out.add(n);
-    }
-  return [...out];
 }
 
 export function discoveryTools(service: DiscoveryService, avail: ConnectorAvailability): DiscoveryTools {
@@ -285,7 +278,7 @@ export interface ClaudeAccountSearcherOptions {
   tmpDir?: string;
 }
 
-/** Ricerca con Claude Code della persona: una chiamata per servizio, sola lettura, guardia delle azioni. */
+/** Ricerca con Claude Code della persona: sola lettura, guardia delle azioni, una chiamata per servizio. */
 export class ClaudeAccountSearcher implements AccountSearcher {
   private readonly o: ClaudeAccountSearcherOptions;
   private last: DiscoveryAvailability | null = null;
@@ -328,85 +321,67 @@ export class ClaudeAccountSearcher implements AccountSearcher {
     const avail = (this.last ?? (await this.availability()))[service];
     if (avail.state !== 'connected' || !avail.serverName)
       return { status: avail.state === 'connected' ? 'not_connected' : avail.state, candidates: [] };
-    const { executor } = this.o;
     const tools = discoveryTools(service, avail);
     if (tools.read.length === 0) return { status: 'not_connected', candidates: [] };
-    const controller = new AbortController();
-    let timedOut = false;
-    const timer = setTimeout(() => {
-      timedOut = true;
-      controller.abort();
-    }, this.o.timeoutMs ?? 180_000);
-    const onAbort = () => controller.abort();
-    signal.addEventListener('abort', onAbort, { once: true });
-    let guard: Awaited<ReturnType<typeof createActionGuard>> | null = null;
-    try {
-      guard = await createActionGuard(discoveryGuardPolicy(tools), this.o.tmpDir);
-      const request: ClaudeRunRequest = {
-        prompt: buildSearchPrompt(service, hints, tools),
-        systemPrompt: ACCOUNT_SEARCH_SYSTEM,
-        systemPromptMode: 'replace',
-        model: this.o.model ?? 'sonnet',
-        allowedTools: [...tools.read, 'ToolSearch'],
-        disallowedTools: [...CHAT_REPLY_DENIED_TOOLS.filter((t) => t !== 'ToolSearch'), ...tools.denied],
-        maxTurns: 10,
-        actionGuard: { policyFile: guard.policyFile, logFile: guard.logFile },
-        cwd: guard.dir,
-        meta: { runId: crypto.randomUUID(), agentSlug: 'alfred', phase: 'light' },
+    const out = await runReadOnly(
+      {
+        executor: this.o.executor,
+        policy: discoveryGuardPolicy(tools),
+        request: {
+          prompt: buildSearchPrompt(service, hints, tools),
+          systemPrompt: ACCOUNT_SEARCH_SYSTEM,
+          systemPromptMode: 'replace',
+          model: this.o.model ?? 'sonnet',
+          allowedTools: [...tools.read, 'ToolSearch'],
+          disallowedTools: [...CHAT_REPLY_DENIED_TOOLS.filter((t) => t !== 'ToolSearch'), ...tools.denied],
+          maxTurns: 10,
+        },
+        timeoutMs: this.o.timeoutMs ?? 180_000,
+        tmpDir: this.o.tmpDir,
+      },
+      signal,
+    );
+    const { blocked } = out;
+    if (out.error !== undefined) return { status: 'error', detail: out.error, candidates: [], blocked };
+    const parsed = parseSearchReply(out.text, service);
+    if (!parsed)
+      return { status: 'error', detail: 'La risposta di Claude non era leggibile.', candidates: [], blocked };
+    return { ...parsed, blocked };
+  }
+
+  async searchSocial(input: { locationId: string }, signal: AbortSignal): Promise<RawSocialResult> {
+    const avail = (this.last ?? (await this.availability())).ghl;
+    if (avail.state !== 'connected' || !avail.serverName)
+      return {
+        status: avail.state === 'connected' ? 'not_connected' : avail.state,
+        accounts: null,
+        users: null,
       };
-      let finalText = '';
-      const texts: string[] = [];
-      let isError = false;
-      try {
-        for await (const ev of executor.run(request, controller.signal)) {
-          if (ev.type === 'text') texts.push(ev.text);
-          else if (ev.type === 'result') {
-            finalText = ev.text;
-            isError = ev.isError;
-          }
-        }
-      } catch (e) {
-        if (signal.aborted) throw e;
-        if (timedOut)
-          return { status: 'error', detail: 'La ricerca ha impiegato troppo tempo.', candidates: [] };
-        return {
-          status: 'error',
-          detail: redactAccountText(`Claude Code non ha risposto: ${(e as Error).message}`).slice(0, 160),
-          candidates: [],
-        };
-      }
-      const log = readGuardLog(guard.logFile);
-      if (!guardStarted(log))
-        return {
-          status: 'error',
-          detail: 'La guardia di sola lettura non risulta attiva: ricerca scartata.',
-          candidates: [],
-        };
-      // fail closed: una scrittura autorizzata non può esistere (la regola non ne ha), ma se il log la mostra si scarta tutto
-      if (
-        log.some(
-          (e: GuardLogEntry) => e.event === 'pre_tool_use' && e.decision === 'allow' && e.kind === 'write',
-        )
-      )
-        return { status: 'error', detail: 'La ricerca ha tentato una scrittura: scartata.', candidates: [] };
-      const blocked = log.filter((e) => e.event === 'pre_tool_use' && e.decision === 'deny').length;
-      if (isError)
-        return { status: 'error', detail: 'Claude Code ha chiuso con un errore.', candidates: [], blocked };
-      const parsed = parseSearchReply(finalText || texts.join('\n'), service);
-      if (!parsed)
-        return {
-          status: 'error',
-          detail: 'La risposta di Claude non era leggibile.',
-          candidates: [],
-          blocked,
-        };
-      return { ...parsed, blocked };
-    } finally {
-      clearTimeout(timer);
-      signal.removeEventListener('abort', onAbort);
-      await guard?.cleanup().catch(() => {
-        /* cartella temporanea: pulizia best effort */
-      });
-    }
+    const execute = socialExecuteTools(avail.serverName);
+    const collector = new SocialCollector(execute);
+    const denied = discoveryTools('ghl', avail).denied.filter((t) => !execute.includes(t));
+    const out = await runReadOnly(
+      {
+        executor: this.o.executor,
+        policy: socialGuardPolicy(execute, input.locationId),
+        request: {
+          prompt: buildSocialPrompt(input.locationId, execute),
+          systemPrompt: SOCIAL_SEARCH_SYSTEM,
+          systemPromptMode: 'replace',
+          model: this.o.model ?? 'sonnet',
+          // `execute_operation` NON è tra i permessi: lo concede solo la guardia, chiamata per chiamata
+          allowedTools: ['ToolSearch'],
+          disallowedTools: [...CHAT_REPLY_DENIED_TOOLS.filter((t) => t !== 'ToolSearch'), ...denied],
+          maxTurns: 20,
+        },
+        timeoutMs: this.o.timeoutMs ?? 180_000,
+        tmpDir: this.o.tmpDir,
+        onEvent: (ev) => collector.onEvent(ev),
+      },
+      signal,
+    );
+    if (out.error !== undefined)
+      return { status: 'error', detail: out.error, accounts: null, users: null, blocked: out.blocked };
+    return collector.result(out.text, out.blocked);
   }
 }

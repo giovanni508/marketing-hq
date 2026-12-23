@@ -76,13 +76,14 @@ export function plannerAccounts(data: unknown): PlannerAccount[] | null {
 
 export function locationUsers(data: unknown): LocationUser[] | null {
   return listOf(data, 'users', (u) =>
-    !validId(u.id)
+    // senza `access` la risposta non è passata dalla guardia: potrebbe essere un utente di un altro cliente
+    !validId(u.id) || (u.access !== 'location' && u.access !== 'agency')
       ? null
       : {
           id: u.id,
           name: text(u.name).slice(0, 200) || 'Utente senza nome',
           role: u.role === 'admin' ? 'admin' : 'user',
-          access: u.access === 'agency' ? 'agency' : 'location',
+          access: u.access,
         },
   );
 }

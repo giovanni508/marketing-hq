@@ -16,4 +16,12 @@ export {
   META_OFFICIAL_LIST_TOOLS,
   parseSearchReply,
 } from './search.ts';
+export {
+  buildSocialPrompt,
+  SOCIAL_SEARCH_SCHEMA,
+  SOCIAL_SEARCH_SYSTEM,
+  SocialCollector,
+  socialExecuteTools,
+  socialGuardPolicy,
+} from './social-search.ts';
 export * from './types.ts';
