@@ -548,3 +548,49 @@ describe('generare: ciò che è pagato non si ripaga', () => {
     expect(mediaResendAllowed({ nonPartita: true, esitoPrecedente: no })).toBe(true);
   });
 });
+
+describe('scene di un reel', () => {
+  const reel = (scene: object[], generazioni: object[] = []) =>
+    readMediaPlan('produzione-reel', {
+      servizio: 'muapi',
+      itemRef: 'item_03',
+      data_pubblicazione: '2027-02-19T18:30:00+01:00',
+      formato: '1080x1920',
+      scene: scene.map((s, i) => ({ numero: i + 1, durata_secondi: 3, ...s })),
+      generazioni,
+    });
+
+  it('solo testo: niente file, niente clip, niente spesa (decisione 573)', () => {
+    const r = reel([
+      { fonte: 'testo', testo_a_schermo: 'Quanti siamo in sala?', colore_sfondo: '#1F3A5F' },
+      { fonte: 'materiale-cliente', materiale_drive: 'drive://01_Materiali cliente/sala.jpg' },
+    ]);
+    expect(r?.issues).toEqual([]);
+    expect(r?.plan.items).toEqual([]);
+    expect(r?.plan.montage?.scenes.map((s) => [s.text, s.source])).toEqual([
+      ['Quanti siamo in sala?', { background: '#1F3A5F' }],
+      [null, { file: 'drive://01_Materiali cliente/sala.jpg' }],
+    ]);
+  });
+
+  it('una scena di testo incompleta o con due fonti si corregge prima di approvarla', () => {
+    const r = reel(
+      [
+        { fonte: 'testo', testo_a_schermo: 'Ciao' },
+        {
+          fonte: 'testo',
+          testo_a_schermo: 'Ciao',
+          colore_sfondo: '#1F3A5F',
+          materiale_drive: 'drive://01_x/a.mp4',
+        },
+        { fonte: 'testo', testo_a_schermo: 'Ciao', colore_sfondo: '#1F3A5F' },
+      ],
+      [{ scena: 3, modello: 'wan2.2-text-to-video', prompt: 'Una borraccia', durata_secondi: 5 }],
+    );
+    expect(r?.issues).toEqual([
+      'la scena 1 è di solo testo: servono testo_a_schermo e colore_sfondo',
+      'la scena 2 è di solo testo ma indica anche un file',
+      'la scena 3 è di solo testo ma ha anche una generazione',
+    ]);
+  });
+});

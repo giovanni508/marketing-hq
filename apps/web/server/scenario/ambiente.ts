@@ -335,6 +335,8 @@ export async function apriAmbiente(o: Opzioni): Promise<Ambiente> {
           sources?: Array<{ label: string; url: string | null }>;
           files?: Array<{ name: string }>;
           draftIds?: string[];
+          questions?: string[];
+          warnings?: Array<{ detail: string }>;
         };
         const usage = run?.modelUsage ?? [];
         const drafts = run ? (await rt.service.drafts.list(WS)).filter((d) => d.runId === run.id) : [];
@@ -356,6 +358,8 @@ export async function apriAmbiente(o: Opzioni): Promise<Ambiente> {
           bozze: drafts.map((d) => d.title),
           file: (output.files ?? []).map((f) => f.name),
           errore: run?.error ?? r.skipped ?? r.last_error,
+          domande: output.questions ?? [],
+          avvisi: (output.warnings ?? []).map((w) => w.detail),
         });
       }
     },

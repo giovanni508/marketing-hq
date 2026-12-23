@@ -70,7 +70,7 @@ export type BrowserPlan = z.infer<typeof BrowserPlan>;
 
 /** Campi che né l'agente né un piano possono riempire: password, codici, pagamenti, documenti d'identità. */
 export const BROWSER_SENSITIVE_FIELD =
-  /(password|passwort|parola ?chiave|pass ?code|\bpin\b|otp|codice (di )?(verifica|sicurezza|conferma)|2fa|mfa|totp|cvv|cvc|carta|card ?number|numero (della )?carta|iban|bic|swift|scadenza carta|codice fiscale|passaporto|passport|carta d'identit|documento|patente|ssn|captcha)/i;
+  /(password|passwort|parola ?chiave|pass ?code|\bpin\b|otp|codice (di )?(verifica|sicurezza|conferma)|2fa|mfa|totp|cvv|cvc|carta|card ?number|numero (della )?carta|iban|(?<![a-z])bic(?![a-z])|swift|scadenza carta|codice fiscale|passaporto|passport|carta d'identit|documento|patente|ssn|captcha)/i;
 
 /** Pulsanti e collegamenti che non si cliccano mai in una run che prepara bozze (`readClicks`). */
 export const BROWSER_EFFECT_WORDS =

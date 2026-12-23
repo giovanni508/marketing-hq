@@ -296,6 +296,19 @@ const reel = (planId: string, generata = true) => ({
         ? { fonte: 'generata' }
         : { fonte: 'materiale-cliente', materiale_drive: 'drive://02_Materiali/sala.jpg' }),
     },
+    ...(generata
+      ? []
+      : [
+          {
+            numero: 3,
+            durata_secondi: 3,
+            inquadratura: 'solo testo',
+            azione: 'invito',
+            testo_a_schermo: 'Ti aspettiamo',
+            fonte: 'testo',
+            colore_sfondo: '#1F3A5F',
+          },
+        ]),
   ],
   audio: 'musica con licenza',
   sottotitoli: true,
@@ -562,7 +575,9 @@ describe('dai file ai post', () => {
     expect(r2.outcome).toBe('delivered');
     expect(good.asked).toEqual([]);
     // nell'ordine delle scene, non in quello in cui sono scritte
-    expect(good.montages[0]?.scenes.map((x) => [x.seconds, x.text, x.media.name.slice(-4)])).toEqual([
+    expect(
+      good.montages[0]?.scenes.map((x) => [x.seconds, x.text, 'name' in x.media && x.media.name.slice(-4)]),
+    ).toEqual([
       [5, 'Entra con noi', '.mp4'],
       [3, null, '.mp4'],
     ]);
@@ -595,6 +610,12 @@ describe('dai file ai post', () => {
     const r = await execute(PIA, d.id, s.media, false);
     expect(r.outcome).toBe('delivered');
     expect(s.asked).toEqual([]);
+    // il solo testo non cerca nessun file: arriva a chi monta con il suo colore
+    expect(s.montages[0]?.scenes.at(-1)).toEqual({
+      seconds: 3,
+      text: 'Ti aspettiamo',
+      media: { background: '#1F3A5F' },
+    });
     const { rows } = await w.root.db.pg.query('select 1 from cost_ledger where draft_id = $1', [d.id]);
     expect(rows).toEqual([]);
   });

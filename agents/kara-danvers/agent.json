@@ -429,7 +429,14 @@
                 },
                 "fonte": {
                   "type": "string",
-                  "enum": ["materiale-cliente", "generata"]
+                  "enum": ["materiale-cliente", "generata", "testo"]
+                },
+                "colore_sfondo": {
+                  "type": "string",
+                  "minLength": 7,
+                  "maxLength": 7,
+                  "description": "Solo per una scena di testo: il colore pieno dello sfondo, dal brand",
+                  "pattern": "^#[0-9A-Fa-f]{6}$"
                 },
                 "materiale_drive": {
                   "type": "string",
@@ -454,6 +461,23 @@
                   "materiale_drive": true
                 },
                 "required": ["materiale_drive"]
+              },
+              "else": {
+                "if": {
+                  "properties": {
+                    "fonte": {
+                      "const": "testo"
+                    }
+                  },
+                  "required": ["fonte"]
+                },
+                "then": {
+                  "properties": {
+                    "testo_a_schermo": true,
+                    "colore_sfondo": true
+                  },
+                  "required": ["testo_a_schermo", "colore_sfondo"]
+                }
               }
             },
             "minItems": 1,

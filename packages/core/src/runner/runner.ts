@@ -35,7 +35,7 @@ import {
 import { DEFAULT_TIME_ZONE, zonedDay } from '../defaults/time.ts';
 import { CLAUDE_REFUSAL_TEXT, type ClaudeLiveRequest } from '../executor/live.ts';
 import { ActionGate } from '../gate/gate.ts';
-import { isBrowserTool, renderBrowserNote, SENSITIVE_FIELD } from '../guard/browser-rules.ts';
+import { isBrowserTool, isSensitiveFileName, renderBrowserNote } from '../guard/browser-rules.ts';
 import {
   type DropboxReadRule,
   isDropboxToolName,
@@ -72,6 +72,7 @@ import {
   MEDIA_START_IMAGE_MAX_BYTES,
   type MediaGenerator,
   MONTAGE_SOURCE_MAX_BYTES,
+  type MontageSource,
 } from '../media/generator.ts';
 import {
   type MediaItemResult,
@@ -747,7 +748,7 @@ export class Runner {
         `il piano carica file che non trovo nella cartella Drive del cliente: ${missing.join(', ')}`,
       );
     // un file citato con il suo indirizzo mostra il nome solo adesso: i documenti personali non si caricano
-    const personal = uploads.find((u) => SENSITIVE_FIELD.test(u.file.name));
+    const personal = uploads.find((u) => isSensitiveFileName(u.file.name));
     if (personal)
       throw new RunnerRefusal(
         'no_write_tool',
@@ -801,7 +802,7 @@ export class Runner {
           ? 'un file del post non è più nella cartella Drive del cliente'
           : `${callFiles.missing} file del post non sono più nella cartella Drive del cliente`,
       );
-    const sensitive = callFiles.files.find((f) => SENSITIVE_FIELD.test(f.file.name));
+    const sensitive = callFiles.files.find((f) => isSensitiveFileName(f.file.name));
     if (sensitive)
       throw new RunnerRefusal(
         'no_write_tool',
@@ -2370,11 +2371,12 @@ export class Runner {
     if (!io.media.montage) return failed('questo computer non sa montare i video');
     await io.emit('log', `Monto il reel: ${plan.scenes.length} scene`);
     try {
-      const scenes = [];
+      const scenes: MontageSource[] = [];
       for (const s of plan.scenes) {
-        let media: { name: string; bytes: Uint8Array };
+        let media: MontageSource['media'];
         try {
-          media = await ('clip' in s.source ? io.clip(s.source.clip) : io.file(s.source.file));
+          if ('background' in s.source) media = s.source;
+          else media = await ('clip' in s.source ? io.clip(s.source.clip) : io.file(s.source.file));
         } catch (e) {
           throw new Error(`scena ${s.number} non leggibile: ${(e as Error).message}`);
         }

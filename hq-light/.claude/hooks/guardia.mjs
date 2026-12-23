@@ -445,7 +445,7 @@ export const DATI = {
       "browser_handle_dialog",
       "browser_press_key"
     ],
-    "sensibili": "(password|passwort|parola ?chiave|pass ?code|\\bpin\\b|otp|codice (di )?(verifica|sicurezza|conferma)|2fa|mfa|totp|cvv|cvc|carta|card ?number|numero (della )?carta|iban|bic|swift|scadenza carta|codice fiscale|passaporto|passport|carta d'identit|documento|patente|ssn|captcha)"
+    "sensibili": "(password|passwort|parola ?chiave|pass ?code|\\bpin\\b|otp|codice (di )?(verifica|sicurezza|conferma)|2fa|mfa|totp|cvv|cvc|carta|card ?number|numero (della )?carta|iban|(?<![a-z])bic(?![a-z])|swift|scadenza carta|codice fiscale|passaporto|passport|carta d'identit|documento|patente|ssn|captcha)"
   },
   "agenti": {
     "teo": {

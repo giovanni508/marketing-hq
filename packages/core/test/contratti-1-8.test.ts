@@ -95,7 +95,9 @@ describe('contratti 1.8', () => {
       "Carta d'identità",
     ])
       expect(BROWSER_SENSITIVE_FIELD.test(f), f).toBe(true);
-    expect(BROWSER_SENSITIVE_FIELD.test('Titolo del post')).toBe(false);
+    for (const f of ['Titolo del post', 'Corso di aerobica'])
+      expect(BROWSER_SENSITIVE_FIELD.test(f), f).toBe(false);
+    expect(BROWSER_SENSITIVE_FIELD.test('BIC/SWIFT')).toBe(true);
     for (const b of ['Pubblica', 'Invia', 'Conferma acquisto', 'Elimina campagna', 'Accetto i termini'])
       expect(BROWSER_EFFECT_WORDS.test(b), b).toBe(true);
     expect(BROWSER_EFFECT_WORDS.test('Statistiche')).toBe(false);

@@ -22,6 +22,7 @@ import {
   type GuardPlanStep,
   handleGuardEvent,
   hostAllowed,
+  isSensitiveFileName,
   parseSnapshotElements,
   readBrowserState,
   readGuardLog,
@@ -96,6 +97,33 @@ describe('domini ammessi (decisione 259)', () => {
     expect(browserHostAllowed('a.example.com', ['*.example.com'])).toBe(true);
     expect(browserHostAllowed('example.com', ['*.example.com'])).toBe(false);
     expect(browserHostAllowed('xexample.com', ['*.example.com'])).toBe(false);
+  });
+
+  it('documenti personali e dati di pagamento dal nome del file, senza scambiare un reel per un codice (574)', () => {
+    for (const n of [
+      'carta d’identità titolare.pdf',
+      'cartaIdentita.jpg',
+      'CARTA_DI_CREDITO.png',
+      'carta-fronte.jpg',
+      'Passaporto2.jpg',
+      'patente retro.png',
+      'IBAN cliente.txt',
+      'codice_fiscale.pdf',
+      'documento.pdf',
+      'codici 2FA.txt',
+      'drive://01_Materiali cliente/passaporto.pdf',
+    ])
+      expect(isSensitiveFileName(n), n).toBe(true);
+    for (const n of [
+      '2026-12-23_kara-danvers_Reel 10-02 18.00 3e2fa7.mp4',
+      '2026-12-23_kara-danvers_Reel 10-02 18.00 2fa7b1.mp4',
+      'corso di aerobica.mp4',
+      'carta dei vini.pdf',
+      'Carta regalo.png',
+      'Suzuki Swift.jpg',
+      'spinning.jpg',
+    ])
+      expect(isSensitiveFileName(n), n).toBe(false);
   });
 
   it("le copie dell'hook coincidono con i contratti", () => {

@@ -7,7 +7,8 @@ import { type AdaptedMedia, type MontageRequest, mediaType, SOCIAL_MEDIA_MAX_BYT
 /**
  * Montaggio dei reel (decisione 565): unisce clip, video e foto del cliente in un solo MP4 verticale con ffmpeg, sul
  * computer di chi approva. Nessun servizio, nessuna spesa. I file arrivano da Drive: ffmpeg li apre solo come video MP4 o
- * MOV e legge solo file locali, le foto passano prima da sharp.
+ * MOV e legge solo file locali, le foto passano prima da sharp. Una scena può anche essere solo testo su un colore del
+ * cliente (decisione 573): così un reel si fa anche quando non c'è ancora nessuna ripresa.
  */
 
 export type FfmpegExec = (
@@ -114,6 +115,58 @@ async function caption(
     .toBuffer();
 }
 
+const HEX = /^#[0-9a-f]{6}$/i;
+
+/** Bianco o quasi nero: quello che si legge meglio su questo colore (contrasto WCAG). */
+export function inkOn(background: string): '#ffffff' | '#0a0d12' {
+  const [r = 0, g = 0, b = 0] = [1, 3, 5].map((i) => {
+    const c = Number.parseInt(background.slice(i, i + 2), 16) / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  const light = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  // il quasi nero ha luminanza 0,004
+  return 1.05 / (light + 0.05) >= (light + 0.05) / 0.054 ? '#ffffff' : '#0a0d12';
+}
+
+/** Una scena di solo testo: grande, al centro, sul colore pieno. */
+async function card(
+  sharp: NonNullable<Awaited<ReturnType<typeof loadSharp>>>,
+  text: string,
+  background: string,
+  size: MontageRequest['size'],
+): Promise<Buffer> {
+  const clean = text.replace(/\s+/g, ' ').trim();
+  const width = Math.round(size.width * 0.8);
+  // più è breve più è grande; la parola più lunga deve stare in una riga, senza spezzarsi
+  const wanted = (clean.length <= 24 ? 0.125 : clean.length <= 60 ? 0.095 : 0.075) * size.width;
+  const longest = Math.max(1, ...clean.split(' ').map((w) => w.length));
+  const px = Math.round(Math.min(wanted, width / (longest * 0.64)));
+  const words = await sharp({
+    text: {
+      text: `<span foreground="${inkOn(background)}">${markup(clean)}</span>`,
+      font: `Segoe UI, Arial, sans-serif Bold ${px}px`,
+      width,
+      align: 'centre',
+      wrap: 'word-char',
+      spacing: Math.round(px * 0.06),
+      rgba: true,
+    },
+  })
+    .png()
+    .toBuffer({ resolveWithObject: true });
+  return sharp({ create: { width: size.width, height: size.height, channels: 3, background } })
+    .composite([
+      {
+        input: words.data,
+        left: Math.round((size.width - words.info.width) / 2),
+        // poco sopra il centro: in basso l'app mette la descrizione e i suoi comandi
+        top: Math.max(0, Math.round(size.height * 0.46 - words.info.height / 2)),
+      },
+    ])
+    .png({ compressionLevel: 1 })
+    .toBuffer();
+}
+
 export async function buildMontage(input: MontageRequest, o: MontageOptions = {}): Promise<AdaptedMedia> {
   const { bin, exec, timeout } = settings(o);
   const { size, scenes, signal } = input;
@@ -144,14 +197,30 @@ export async function buildMontage(input: MontageRequest, o: MontageOptions = {}
       signal.throwIfAborted();
       const n = i + 1;
       const frames = Math.max(1, Math.round(scene.seconds * FPS));
-      const type = mediaType(scene.media.bytes);
-      if (type === null) throw new Error(`"${scene.media.name}" non è una foto né un video MP4 o MOV`);
-      const source = join(dir, `scena-${n}.${type}`);
       const inputs: string[] = [];
       let picture: string;
       let hdr = false;
-      if (type === 'mp4') {
-        await writeFile(source, scene.media.bytes);
+      const { media } = scene;
+      const background = 'background' in media ? media.background : null;
+      const type = 'bytes' in media ? mediaType(media.bytes) : null;
+      if ('background' in media) {
+        if (!HEX.test(media.background) || !scene.text?.trim())
+          throw new Error(`la scena ${n} è di solo testo: servono il testo e un colore`);
+        const path = join(dir, `scena-${n}-scritta.png`);
+        await writeFile(
+          path,
+          await card(sharp, scene.text, media.background, { width: W * 2, height: H * 2 }),
+        );
+        inputs.push(...local('png_pipe', path));
+        // le parole escono dal colore pieno e si avvicinano appena: resta un video, non una diapositiva
+        picture = [
+          `zoompan=z='1+0.04*on/${frames}':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d=${frames}:s=${W}x${H}:fps=${FPS}`,
+          `fade=t=in:st=0:d=0.35:color=0x${media.background.slice(1)}`,
+        ].join(',');
+      } else if (type === null) throw new Error(`"${media.name}" non è una foto né un video MP4 o MOV`);
+      else if (type === 'mp4') {
+        const source = join(dir, `scena-${n}.mp4`);
+        await writeFile(source, media.bytes);
         // senza un'uscita ffmpeg descrive il file e chiude con un errore: qui serve solo la descrizione
         const about = probed(
           await ffmpeg(local('mov', source)).then(
@@ -162,7 +231,7 @@ export async function buildMontage(input: MontageRequest, o: MontageOptions = {}
             },
           ),
         );
-        if (!about.video) throw new Error(`"${scene.media.name}" non è un video leggibile`);
+        if (!about.video) throw new Error(`"${media.name}" non è un video leggibile`);
         if (about.seconds !== null && scene.seconds - about.seconds > 0.3)
           notes.push(`scena ${n}: il video finisce prima, l’ultima immagine resta ferma`);
         hdr = about.hdr;
@@ -178,7 +247,7 @@ export async function buildMontage(input: MontageRequest, o: MontageOptions = {}
       } else {
         const photo = join(dir, `scena-${n}-foto.png`);
         // il doppio della misura: lo zoom lento si muove di mezzo pixel alla volta e non trema
-        await sharp(scene.media.bytes, { limitInputPixels: 64_000_000 })
+        await sharp(media.bytes, { limitInputPixels: 64_000_000 })
           .autoOrient()
           .resize(W * 2, H * 2, { fit: 'cover', position: sharp.strategy.attention })
           .flatten({ background: '#ffffff' })
@@ -190,7 +259,7 @@ export async function buildMontage(input: MontageRequest, o: MontageOptions = {}
         picture = `zoompan=z='${zoom}':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d=${frames}:s=${W}x${H}:fps=${FPS}`;
       }
       let graph = `[0:v:0]${picture},setsar=1,format=yuv420p[scena]`;
-      if (scene.text?.trim()) {
+      if (background === null && scene.text?.trim()) {
         const path = join(dir, `scena-${n}-testo.png`);
         await writeFile(path, await caption(sharp, scene.text, size));
         inputs.push(...local('png_pipe', path));
@@ -215,7 +284,11 @@ export async function buildMontage(input: MontageRequest, o: MontageOptions = {}
         });
       } catch (e) {
         if (stopped(e)) throw e;
-        throw new Error(`scena ${n} non montata: "${scene.media.name}" non si lascia leggere`);
+        throw new Error(
+          'bytes' in media
+            ? `scena ${n} non montata: "${media.name}" non si lascia leggere`
+            : `scena ${n} non montata`,
+        );
       }
       parts.push(part);
     }

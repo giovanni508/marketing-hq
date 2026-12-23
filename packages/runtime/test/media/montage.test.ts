@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import sharp from 'sharp';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { fitPhoto } from '../../src/media/fit.ts';
-import { buildMontage, canBuildMontage, type FfmpegExec } from '../../src/media/montage.ts';
+import { buildMontage, canBuildMontage, type FfmpegExec, inkOn } from '../../src/media/montage.ts';
 import { MuapiGenerator } from '../../src/media/muapi.ts';
 
 const size = { width: 1080, height: 1920 };
@@ -89,6 +89,38 @@ describe('montaggio dei reel (565)', () => {
     expect(calls[0]?.slice(-3)).toEqual(['mov', '-i', expect.stringContaining('scena-1.mp4')]);
   });
 
+  it('una scena di solo testo vuole il testo e un colore vero, che finisce nei comandi (573)', async () => {
+    const calls: string[][] = [];
+    const run = (text: string | null, background: string) =>
+      buildMontage(
+        { size, signal: signal(), scenes: [{ seconds: 3, text, media: { background } }] },
+        {
+          tmpDir: tmp,
+          exec: async (_f, args) => {
+            calls.push(args);
+            return { stdout: '', stderr: '' };
+          },
+        },
+      );
+    for (const [text, colour] of [
+      [null, '#112233'],
+      ['  ', '#112233'],
+      ['Ciao', 'red'],
+      ['Ciao', '#112233,movie=x'],
+    ] as const)
+      await expect(run(text, colour)).rejects.toThrow(
+        'la scena 1 è di solo testo: servono il testo e un colore',
+      );
+    expect(calls).toEqual([]);
+    await run('Ciao', '#1F3A5F').catch(() => {});
+    expect(calls[0]?.join(' ')).toContain('fade=t=in:st=0:d=0.35:color=0x1F3A5F');
+  });
+
+  it('la scritta si legge su ogni colore del cliente', () => {
+    expect(['#000000', '#1F3A5F', '#B00020', '#0a7d4f'].map(inkOn)).toEqual(Array(4).fill('#ffffff'));
+    expect(['#FFFFFF', '#F2C14E', '#7FD1AE', '#ff8a5c'].map(inkOn)).toEqual(Array(4).fill('#0a0d12'));
+  });
+
   it('dice se questo computer sa montare, e non lo richiede a ogni giro', async () => {
     let asked = 0;
     let now = 0;
@@ -127,6 +159,7 @@ describe.skipIf(!real)('montaggio con ffmpeg vero', () => {
           text: 'Prova <gratis> & subito',
           media: { name: 'f.jpg', bytes: new Uint8Array(photo) },
         },
+        { seconds: 1, text: 'Ti aspettiamo', media: { background: '#00aa44' } },
       ],
     });
     expect(out.extension).toBe('mp4');
@@ -149,6 +182,8 @@ describe.skipIf(!real)('montaggio con ffmpeg vero', () => {
     const [r2, , b2] = await colour('2.2', 135, 40);
     expect(b2).toBeGreaterThan(200);
     expect(r2).toBeLessThan(60);
+    const [r3 = 0, g3 = 0] = await colour('3.2', 20, 40);
+    expect(g3 - r3).toBeGreaterThan(120);
   });
 });
 

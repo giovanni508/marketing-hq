@@ -27,13 +27,13 @@ export interface MediaItem {
   name?: string;
 }
 
-/** Una scena del reel: la clip appena generata, o un video o una foto del cliente. */
+/** Una scena del reel: la clip appena generata, un video o una foto del cliente, o il solo testo su un colore (573). */
 export interface MontageScene {
   number: number;
   seconds: number;
   /** Testo che si legge sopra la scena. */
   text: string | null;
-  source: { clip: string } | { file: string };
+  source: { clip: string } | { file: string } | { background: string };
 }
 
 /** Le scene da unire in un solo video quando le clip sono pronte (decisione 565). */
@@ -201,7 +201,7 @@ const socialVisuals: Reader = (p) => {
   return { items, issues };
 };
 
-/** Le clip di un reel e il montaggio: ogni scena è una clip generata o un file del cliente. */
+/** Le clip di un reel e il montaggio: ogni scena è una clip generata, un file del cliente o solo testo. */
 const reel: Reader = (p) => {
   const issues: string[] = [];
   const size = sizeOf(str(p.formato)) ?? { width: 1080, height: 1920 };
@@ -238,13 +238,25 @@ const reel: Reader = (p) => {
     numbers.add(number);
     const clip = clipOf.get(number);
     const file = str(s.materiale_drive);
+    const text = str(s.testo_a_schermo);
+    const background = str(s.colore_sfondo);
     const generated = s.fonte === 'generata';
+    const words = s.fonte === 'testo';
     if (generated && !clip) issues.push(`la scena ${number} è da generare ma manca in "generazioni"`);
     if (!generated && clip)
-      issues.push(`la scena ${number} usa un file del cliente ma ha anche una generazione`);
-    if (!generated && !file) issues.push(`la scena ${number} non dice quale file del cliente usa`);
-    const source = generated ? (clip ? { clip } : null) : file ? { file } : null;
-    if (source) scenes.push({ number, seconds, text: str(s.testo_a_schermo), source });
+      issues.push(
+        `la scena ${number} ${words ? 'è di solo testo' : 'usa un file del cliente'} ma ha anche una generazione`,
+      );
+    if (words && file) issues.push(`la scena ${number} è di solo testo ma indica anche un file`);
+    if (words && !(text && background))
+      issues.push(`la scena ${number} è di solo testo: servono testo_a_schermo e colore_sfondo`);
+    if (!generated && !words && !file) issues.push(`la scena ${number} non dice quale file del cliente usa`);
+    const from = generated
+      ? clip && { clip }
+      : words
+        ? text && background && { background }
+        : file && { file };
+    if (from) scenes.push({ number, seconds, text, source: from });
   }
   for (const n of clipOf.keys())
     if (!numbers.has(n)) issues.push(`c'è una generazione per la scena ${n}, che non esiste`);

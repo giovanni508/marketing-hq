@@ -12,7 +12,25 @@ export const BROWSER_TOOL_PREFIX = `mcp__${BROWSER_SERVER_NAME}__`;
 
 /** Copia dei contratti (`contracts/browser.ts`), ripetuta qui perché l'hook non carica zod: un test le confronta. */
 export const SENSITIVE_FIELD =
-  /(password|passwort|parola ?chiave|pass ?code|\bpin\b|otp|codice (di )?(verifica|sicurezza|conferma)|2fa|mfa|totp|cvv|cvc|carta|card ?number|numero (della )?carta|iban|bic|swift|scadenza carta|codice fiscale|passaporto|passport|carta d'identit|documento|patente|ssn|captcha)/i;
+  /(password|passwort|parola ?chiave|pass ?code|\bpin\b|otp|codice (di )?(verifica|sicurezza|conferma)|2fa|mfa|totp|cvv|cvc|carta|card ?number|numero (della )?carta|iban|(?<![a-z])bic(?![a-z])|swift|scadenza carta|codice fiscale|passaporto|passport|carta d'identit|documento|patente|ssn|captcha)/i;
+
+/** Documenti personali e dati di pagamento, dal nome del file: solo parole intere («passaporto 2» sì, «aerobica» no). */
+const SENSITIVE_FILE =
+  /(?<!\p{L})(password|parola ?chiave|pin|otp|(?<!\p{N})2fa(?!\p{N})|mfa|totp|cvv|cvc|iban|bic|ssn|captcha|coordinate bancarie|carta (d ?)?identit\p{L}*|carta di (credito|debito)|carta (fronte|retro)|(credit|debit) ?card|numero (della )?carta|codice fiscale|tessera sanitaria|passaport[oi]|passport|patent[ei]|document[oi])(?!\p{L})/iu;
+
+/**
+ * Il file sembra un documento personale o un dato di pagamento: non si carica da nessuna parte (decisione 574). Le regole
+ * dei campi cercano pezzi di parola e qui sbagliano: «2fa» sta anche nel codice finale di un nome («3e2fa7»), «bic» in
+ * «aerobica», «carta» in «carta dei vini».
+ */
+export const isSensitiveFileName = (name: string): boolean =>
+  SENSITIVE_FILE.test(
+    name
+      .normalize('NFC')
+      .replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2')
+      .replace(/[\s_.\-'’]+/g, ' '),
+  );
+
 export const EFFECT_WORDS =
   /(pubblic|invia|send|submit|conferm|confirm|acquist|compra|buy|purchase|pag[ah]|pay|ordina|order|elimin|cancell|delete|remove|rimuov|archivi|accett|accept|agree|consent|salva|save|aggiorn|update|attiv|activate|disattiv|deactivat|boost|promuov|sponsor|budget|abbonat|subscribe|disiscri|unsubscribe|condivid|share|carica|upload|importa)/i;
 
@@ -288,7 +306,7 @@ export function browserPlanIssues(plan: {
       issues.push(
         `${at(i)}: il file da caricare si indica con il percorso su Drive (drive://cartella/file), non «${s.value.slice(0, 80)}»`,
       );
-    if (s.kind === 'upload' && s.value && SENSITIVE_FIELD.test(s.value))
+    if (s.kind === 'upload' && s.value && isSensitiveFileName(s.value))
       issues.push(`${at(i)}: il file sembra un documento personale o un dato di pagamento`);
     if (s.expect?.urlPrefix) {
       const host = httpsHost(s.expect.urlPrefix);

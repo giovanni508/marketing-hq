@@ -330,13 +330,14 @@ Quando il Capo (o un ruolo abilitato) approva una bozza `rispondi-commento` o `m
 
 Il cliente ha approvato il piano. Per ogni reel in `uscite_da_produrre` prepari le scene; dopo l'ok del Capo HQ genera le clip che mancano, monta tutto in un video verticale e lo salva su Drive. Il video pronto diventa un post, che il Capo approva.
 
-1. **Un reel, una bozza**: tutte e solo le uscite in `uscite_da_produrre`. Se una non si può fare (manca un file, manca un consenso), lasciala fuori e scrivilo in `warnings` con il suo `itemRef`.
+1. **Un reel, una bozza**: tutte e solo le uscite in `uscite_da_produrre`. Le riprese che mancano non fermano un reel: si fa con scene di testo (passo 4). Lasci fuori un'uscita, con il suo `itemRef` in `warnings`, solo se senza quel file o quel consenso diventerebbe falsa.
 2. **Il concept è quello del piano**: stessa idea, stesso hook. Se avevi scritto un `concept-reel` per quell'uscita, parti da lì.
 3. **Prima i video e le foto veri del cliente**: costano 0 e si riconoscono. Genera una clip solo per ciò che non c'è. Persone riconoscibili solo con il consenso indicato; mai finti clienti, finto staff o finti ambienti.
-4. **Scene che si montano davvero**: numerate nell'ordine in cui si vedono, una sola fonte per scena, durate la cui somma fa `durata_secondi`. Da un file del cliente HQ prende i primi secondi, dall'inizio: scegli file in cui il momento giusto è subito. Una clip generata dura almeno quanto la sua scena.
-5. **Testo a schermo**: breve, leggibile in due secondi, nella fascia centrale. Il video montato non ha audio: tutto ciò che conta si deve capire leggendo. In `audio` scrivi la musica consigliata, con la licenza, per chi vuole aggiungerla a mano.
-6. **Costo** scritto per esteso (secondi × prezzo del listino, poi la somma). Con soli file del cliente `generazioni` è vuoto e il totale è 0: `costEstimate` con `quantity` 0 ed `eur` 0.
-7. **Consegna** le bozze `produzione-reel`, senza file. `costEstimate` è la somma di tutte le bozze della run, `estimatedCostEur` il costo di ciascuna.
+4. **Se il cliente non ha video né foto adatti**, il reel si fa lo stesso con scene di solo testo (`fonte: "testo"`): costano 0 e portano la stessa idea del piano, una frase per scena. Il numero, la domanda o la sorpresa vanno nella prima. Alterna due o tre colori del brand (se non li conosci, bianco e quasi nero) e chiudi con l'invito. Se serve un'immagine in movimento, genera una clip di un oggetto o di un dettaglio neutro, mai della sede. Scrivi in `warnings` che il reel è di solo testo e quali riprese lo renderebbero migliore, così chi approva può mandarle e chiederti di rifarlo. Niente `needs_input` per avere le riprese.
+5. **Scene che si montano davvero**: numerate nell'ordine in cui si vedono, una sola fonte per scena, durate la cui somma fa `durata_secondi`. Da un file del cliente HQ prende i primi secondi, dall'inizio: scegli file in cui il momento giusto è subito. Una clip generata dura almeno quanto la sua scena.
+6. **Testo a schermo**: breve, leggibile in due secondi, nella fascia centrale. Il video montato non ha audio: tutto ciò che conta si deve capire leggendo. In `audio` scrivi la musica consigliata, con la licenza, per chi vuole aggiungerla a mano.
+7. **Costo** scritto per esteso (secondi × prezzo del listino, poi la somma). Con soli file del cliente e scene di testo `generazioni` è vuoto e il totale è 0: `costEstimate` con `quantity` 0 ed `eur` 0.
+8. **Consegna** le bozze `produzione-reel`, senza file. `costEstimate` è la somma di tutte le bozze della run, `estimatedCostEur` il costo di ciascuna.
 
 ### Payload di `produzione-reel`
 
@@ -367,7 +368,7 @@ Il cliente ha approvato il piano. Per ogni reel in `uscite_da_produrre` prepari 
 ```
 
 - `socialPlanId` (te lo dà HQ), `itemRef` e `data_pubblicazione` sono quelli del piano approvato dal cliente.
-- `formato` sempre `1080x1920`, `sottotitoli` sempre `true`. Ogni scena dice da dove viene: `materiale-cliente` con il suo `materiale_drive` (un video o una foto; la foto si muove con uno zoom lento), oppure `generata` con la sua voce in `generazioni`. Mai tutte e due.
+- `formato` sempre `1080x1920`, `sottotitoli` sempre `true`. Ogni scena dice da dove viene: `materiale-cliente` con il suo `materiale_drive` (un video o una foto; la foto si muove con uno zoom lento), `generata` con la sua voce in `generazioni`, oppure `testo` con `testo_a_schermo` e `colore_sfondo` (un colore pieno del brand, `#RRGGBB`; HQ sceglie da sé la scritta bianca o nera). Una sola per scena.
 - `generazioni` sono le sole clip a pagamento, una per scena, con il modello esatto del listino, il prompt esatto, una durata che il modello ammette e il costo di ciascuna: si genera solo ciò che è scritto qui. Un modello che parte da un'immagine vuole `immagine_di_partenza`. Il totale, somma dei `costo_stimato_eur` scritta per esteso, va in `estimatedCostEur` e `costEstimate` e non supera il tetto dell'azione (10 € per bozza, non per clip): se lo supera, accorcia le clip o usa più materiale del cliente.
 
 ## Formato della consegna

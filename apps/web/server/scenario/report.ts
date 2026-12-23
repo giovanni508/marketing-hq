@@ -18,6 +18,9 @@ export interface RunDelRapporto {
   errore: string | null;
   /** Il giudizio di ogni tentativo: criteri bocciati e voti. */
   giudizi: string[];
+  /** Cosa ha chiesto alla persona: una run che chiede si è fermata lì. */
+  domande: string[];
+  avvisi: string[];
 }
 
 export interface Rapporto {
@@ -57,6 +60,14 @@ export function rapportoInMarkdown(r: Rapporto): string {
     '## Giudizi per tentativo',
     r.run
       .flatMap((x) => x.giudizi.map((g) => `- [${x.fase}] ${x.agente} ${x.automazione}: ${g}`))
+      .join('\n') || 'Nessuno.',
+    '## Domande e avvisi',
+    r.run
+      .flatMap((x) =>
+        [...x.domande.map((d) => `chiede: ${d}`), ...x.avvisi.map((d) => `avvisa: ${d}`)].map(
+          (d) => `- [${x.fase}] ${x.agente} ${x.automazione} ${cella(d)}`,
+        ),
+      )
       .join('\n') || 'Nessuno.',
     '## Tutti i controlli',
     r.controlli.map((c) => `- ${c.ok ? 'ok' : 'NO'} [${c.fase}] ${c.id}: ${c.dettaglio}`).join('\n'),

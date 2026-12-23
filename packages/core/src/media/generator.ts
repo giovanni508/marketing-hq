@@ -67,9 +67,16 @@ export interface AdaptedMedia {
   note?: string;
 }
 
+/** Una scena da montare: un file con il suo testo sopra, o il solo testo su un colore pieno (`#RRGGBB`). */
+export interface MontageSource {
+  seconds: number;
+  text: string | null;
+  media: { name: string; bytes: Uint8Array } | { background: string };
+}
+
 export interface MontageRequest {
   size: MediaSize;
-  scenes: Array<{ seconds: number; text: string | null; media: { name: string; bytes: Uint8Array } }>;
+  scenes: MontageSource[];
   signal: AbortSignal;
 }
 

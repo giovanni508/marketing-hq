@@ -743,6 +743,37 @@
         ],
         "fonte_prezzi": "@hq/costs pricelist.json del 19/12/2026 (da verificare), margine 1,25"
       },
+      "validi_extra": [
+        {
+          "motivo": "reel di solo testo, quando il cliente non ha riprese",
+          "payload": {
+            "socialPlanId": "plan_demo_2027_01",
+            "itemRef": "item_07",
+            "data_pubblicazione": "2027-01-14T18:30:00+01:00",
+            "concept": "La domanda sul numero di persone in sala, con il solo testo a schermo.",
+            "durata_secondi": 5,
+            "formato": "1080x1920",
+            "hook": "La domanda «Quanti siamo in sala?»",
+            "scene": [
+              {
+                "numero": 1,
+                "durata_secondi": 3,
+                "inquadratura": "Solo testo",
+                "azione": "La domanda appare sul blu del brand",
+                "testo_a_schermo": "Quanti siamo in sala?",
+                "fonte": "testo",
+                "colore_sfondo": "#1F3A5F"
+              }
+            ],
+            "audio": "Traccia della libreria audio di Instagram \"Morning Light\", uso commerciale consentito",
+            "sottotitoli": true,
+            "montaggio": ["Un taglio netto per frase"],
+            "servizio": "muapi",
+            "generazioni": [],
+            "fonte_prezzi": "@hq/costs pricelist.json del 19/12/2026 (da verificare), margine 1,25"
+          }
+        }
+      ],
       "non_validi": [
         {
           "motivo": "reel senza sottotitoli",
@@ -851,6 +882,35 @@
             ],
             "fonte_prezzi": "pricelist.json 19/12/2026",
             "pubblica_subito": true
+          }
+        },
+        {
+          "motivo": "scena di solo testo senza il colore dello sfondo",
+          "errore": "colore_sfondo",
+          "payload": {
+            "socialPlanId": "plan_demo_2027_01",
+            "itemRef": "item_07",
+            "data_pubblicazione": "2027-01-14T18:30:00+01:00",
+            "concept": "La domanda sul numero di persone in sala, con il solo testo a schermo.",
+            "durata_secondi": 5,
+            "formato": "1080x1920",
+            "hook": "La domanda «Quanti siamo in sala?»",
+            "scene": [
+              {
+                "numero": 1,
+                "durata_secondi": 3,
+                "inquadratura": "Solo testo",
+                "azione": "La domanda appare sul blu del brand",
+                "testo_a_schermo": "Quanti siamo in sala?",
+                "fonte": "testo"
+              }
+            ],
+            "audio": "Traccia della libreria audio di Instagram \"Morning Light\", uso commerciale consentito",
+            "sottotitoli": true,
+            "montaggio": ["Un taglio netto per frase"],
+            "servizio": "muapi",
+            "generazioni": [],
+            "fonte_prezzi": "@hq/costs pricelist.json del 19/12/2026 (da verificare), margine 1,25"
           }
         }
       ]
