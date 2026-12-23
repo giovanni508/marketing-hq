@@ -138,6 +138,9 @@ const CONNECTOR_LABELS: Record<string, string> = {
   higgsfield: 'Higgsfield',
   elevenlabs: 'ElevenLabs',
   claude: 'Claude Code',
+  // capacità del computer: come le conosce una persona
+  media: 'MuAPI',
+  browser: 'il browser degli agenti',
 };
 
 export function connectorLabel(id: string): string {

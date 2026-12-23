@@ -160,4 +160,15 @@ describe('GoogleDriveClient (con API simulata)', () => {
     await expect(broken.listChildren('x')).rejects.toMatchObject({ code: 'forbidden' });
     expect(client).toBeDefined();
   });
+
+  it('readBytes dà il file com’è, ma non un documento Google e non un file troppo grande (decisione 559)', async () => {
+    const { fake, root, client } = setup();
+    const photo = fake.addFile('sala.jpg', root.id as string, 'image/jpeg', 'byte della foto');
+    const read = await client.readBytes(photo.id as string, { maxBytes: 100 });
+    expect(read).toMatchObject({ name: 'sala.jpg', mimeType: 'image/jpeg' });
+    expect(Buffer.from(read.bytes).toString()).toBe('byte della foto');
+    await expect(client.readBytes(photo.id as string, { maxBytes: 5 })).rejects.toThrow(/sala\.jpg/);
+    const doc = fake.addFile('Listino', root.id as string, 'application/vnd.google-apps.document', 'x');
+    await expect(client.readBytes(doc.id as string, { maxBytes: 100 })).rejects.toThrow(/documento Google/);
+  });
 });

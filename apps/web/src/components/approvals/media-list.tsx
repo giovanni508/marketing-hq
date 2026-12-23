@@ -5,11 +5,13 @@ import { groupMedia } from './media-groups';
  * Cosa si paga e cosa ne esce, voce per voce: chi approva una spesa legge il prompt di ogni immagine o clip. Le voci con
  * lo stesso prompt stanno insieme.
  */
-export function MediaList({ items }: { items: readonly MediaItem[] }) {
+export function MediaList({ items, done }: { items: readonly MediaItem[]; done: boolean }) {
   const groups = groupMedia(items);
   return (
     <section aria-label="Cosa si genera">
-      <h3 className="text-sm font-semibold text-text-dim">Cosa si genera: {mediaCount(items)}</h3>
+      <h3 className="text-sm font-semibold text-text-dim">
+        {done ? 'I prompt usati' : `Cosa si genera: ${mediaCount(items)}`}
+      </h3>
       <ul className="mt-1 flex flex-col divide-y divide-line">
         {groups.map((g) => (
           <li key={g.key} className="py-3 last:pb-0">

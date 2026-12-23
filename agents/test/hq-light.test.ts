@@ -862,3 +862,27 @@ describe('hq-light: piano approvato, i passi in sequenza (decisione 467)', () =>
     expect(kai).toMatch(/Approvato il piano, i passi partono da soli/);
   });
 });
+
+describe('immagini e video dopo l’ok (decisioni 554 e 560)', () => {
+  const claude = generati.get('CLAUDE.md') ?? '';
+  const kai = generati.get('.claude/agents/kai.md') ?? '';
+
+  it('nella light le genera l’agente, voce per voce, e nel dubbio non le ripaga', () => {
+    const riga = kai.split('\n').find((r) => r.startsWith('| "Dopo l\'ok HQ genera')) ?? '';
+    expect(riga).toMatch(/le generi tu/);
+    expect(riga).toMatch(/per ogni voce di `generazioni`/);
+    expect(riga).toMatch(/non rifarla, per non pagarla due volte/);
+  });
+
+  it('la campagna si prepara quando i file ci sono, non all’ok della spesa', () => {
+    expect(claude).toMatch(
+      /dopo «Creatività statiche nei formati Meta» di Kai, quando i file sono pronti e la bozza è `eseguita`: Kai fa «Caricamento campagna in pausa»/,
+    );
+    expect(claude).toMatch(/dopo «Pacchetto annunci» di Kai: Kai fa/);
+  });
+
+  it('una bozza non riuscita si può riprovare, ma nel dubbio prima controlla il Capo', () => {
+    expect(claude).toMatch(/\*\*Bozza `non-riuscita`\*\*: chiedi al Capo se riprovare/);
+    expect(claude).toMatch(/si riprova solo se dice di no/);
+  });
+});

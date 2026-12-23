@@ -55,7 +55,7 @@ import {
 } from '../../packages/core/src/guard/ghl-reads.ts';
 import { GHL_REDUCED_OPERATIONS } from '../../packages/core/src/guard/ghl-reduce.ts';
 import { META_ACCOUNT_FIELDS, META_NEVER_IN_RUNS } from '../../packages/core/src/guard/meta-scope.ts';
-import { approvalSources } from '../../packages/core/src/jobs/after-approval.ts';
+import { approvalSources, producesFiles } from '../../packages/core/src/jobs/after-approval.ts';
 import { FINISH_WORK_RULES } from '../../packages/core/src/runner/finish-work.ts';
 import { ghlReadsFor } from '../../packages/core/src/runner/ghl-scope.ts';
 import {
@@ -350,9 +350,12 @@ function quando(a: ManifestAutomation): string {
 export function dopoApprovazione(agenti: readonly AgenteLight[]): string[] {
   const bozza = (slug: string | null, azione: string | null): string => {
     const di = agenti.find((a) => a.entry.slug === slug);
-    const nome = di?.manifest.actions.find((x) => x.id === azione)?.name;
+    const action = di?.manifest.actions.find((x) => x.id === azione);
     if (!di) throw new Error(`bozza di partenza sconosciuta: ${slug}.${azione}`);
-    return nome ? `«${nome}» di ${di.entry.hero.name}` : `una bozza di ${di.entry.hero.name}`;
+    if (!action) return `una bozza di ${di.entry.hero.name}`;
+    // ciò che segue usa i file generati: l'ok da solo non basta (decisione 554)
+    const pronta = producesFiles(action) ? ', quando i file sono pronti e la bozza è `eseguita`' : '';
+    return `«${action.name}» di ${di.entry.hero.name}${pronta}`;
   };
   return agenti.flatMap((a) =>
     a.manifest.automations
@@ -773,6 +776,10 @@ l'altro. Non chiedere un altro ok per ogni passo.
   permesso al Capo, serve una bozza (nuova o corretta) da approvare. Quando finisce, l'agente scrive nella bozza
   \`stato: eseguita\` (con il risultato) oppure
   \`stato: non-riuscita\` (con il motivo e i passi manuali): riportalo al Capo in una o due righe.
+- **Bozza \`non-riuscita\`**: chiedi al Capo se riprovare, se l'ha fatta a mano o se lasciarla. «Riprova»: rimetti
+  \`stato: approvata\`, svuota \`eseguita_il\` e di' all'agente cosa era già riuscito, che non si rifà e non si paga
+  di nuovo. «L'ho fatta io»: scrivi \`stato: eseguita\` e la data. Una spesa o una pubblicazione si prova al massimo 3
+  volte. Se l'agente non sa se l'azione è avvenuta, prima il Capo controlla sul servizio: si riprova solo se dice di no.
 - **Dopo l'ok parte il lavoro che ne dipende**, come nella web, senza che il Capo lo chieda:
 ${dopoApprovazione(agenti)
   .map((r) => `  - ${r}`)

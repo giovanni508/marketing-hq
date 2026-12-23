@@ -189,7 +189,7 @@ export function Preview({ draft, color, below = false }: { draft: Draft; color: 
   if (media)
     return (
       <div className="flex flex-col gap-5">
-        <MediaList items={media.items} />
+        <MediaList items={media.items} done={draft.status === 'executed'} />
         <PayloadView payload={p} skip={[...ELSEWHERE, ...IN_MEDIA]} open={false} />
       </div>
     );

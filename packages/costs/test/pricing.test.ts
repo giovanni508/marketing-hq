@@ -1,3 +1,4 @@
+import { mediaModelNames } from '@hq/core';
 import { describe, expect, it } from 'vitest';
 import { decideSpend, estimateCost, findPrice, listinoSpendPricer, PRICE_LIST } from '../src/index.ts';
 
@@ -29,6 +30,19 @@ describe('listino', () => {
     expect(findPrice('muapi', 'FLUX-Kontext-Pro-T2I')?.priceUsd).toBe(0.03);
     expect(findPrice('higgsfield', 'qualunque-modello')?.unit).toBe('credit');
     expect(findPrice('muapi', 'inesistente')).toBeUndefined();
+  });
+
+  it('ogni modello che HQ sa generare ha un prezzo suo: senza, la spesa non si potrebbe confermare (decisione 554)', () => {
+    const units = {
+      image: ['image', 'generation'],
+      video: ['video_second', 'second', 'minute', 'generation'],
+    };
+    for (const kind of ['image', 'video'] as const)
+      for (const model of mediaModelNames(kind)) {
+        const price = findPrice('muapi', model);
+        expect(price?.model.toLowerCase(), model).toBe(model.toLowerCase());
+        expect(units[kind], `${model}: ${price?.unit}`).toContain(price?.unit);
+      }
   });
 });
 

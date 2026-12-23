@@ -1,6 +1,6 @@
 'use client';
 
-import { mediaResultsOf } from '@hq/core/browser';
+import { type MediaItemResult, mediaResultsOf } from '@hq/core/browser';
 import { Button, cn } from '@hq/ui';
 import { CheckCircle, Clock, Question, Warning } from '@phosphor-icons/react';
 import { WorkOrb } from '@/components/work-orb';
@@ -13,6 +13,22 @@ import { doneText, executionText, waitsForMe } from './logic';
 export type ExecutionAct = 'retry' | 'done' | 'happened' | 'not-happened';
 
 const ICON = { queued: Clock, not_started: Warning, failed: Warning, unverified: Question } as const;
+
+/** Il file generato, su Drive: si apre in un'altra scheda. */
+function FileLink({ r }: { r: MediaItemResult }) {
+  if (!r.file || !/^https:\/\//.test(r.file.url)) return <span className="font-medium">{r.etichetta}</span>;
+  return (
+    <a
+      href={r.file.url}
+      target="_blank"
+      rel="noreferrer noopener"
+      title={r.file.nome}
+      className="inline-flex items-center font-medium text-text underline decoration-line-strong underline-offset-4 hover:decoration-text max-md:min-h-11"
+    >
+      {r.etichetta}
+    </a>
+  );
+}
 
 /**
  * A che punto è una bozza approvata che HQ fa da solo (decisione 560): in coda, al lavoro, non riuscita, o senza un esito
@@ -30,16 +46,32 @@ export function ExecutionPanel({
   onAct: (a: ExecutionAct) => void;
 }) {
   if (!runsByItself(v.executionMode)) return null;
-  if (v.draft.status === 'executed')
+  if (v.draft.status === 'executed') {
+    const made = mediaResultsOf(v.draft.executionResult).filter((r) => r.file);
     return (
-      <p className="flex items-start gap-2 text-sm text-text-dim">
+      <div className="flex items-start gap-2 text-sm text-text-dim">
         <CheckCircle size={17} weight="fill" aria-hidden className="mt-0.5 shrink-0 text-ok" />
-        <span>
-          {doneText(v)}
-          {v.draft.executedAt ? <span className="num"> {dateTime(v.draft.executedAt)}.</span> : null}
-        </span>
-      </p>
+        <div className="min-w-0">
+          <p>
+            {doneText(v)}
+            {v.draft.executedAt ? <span className="num"> {dateTime(v.draft.executedAt)}.</span> : null}
+          </p>
+          {made.length > 0 ? (
+            <>
+              <p className="mt-0.5">Guarda i file prima che vadano in un annuncio.</p>
+              <ul className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1">
+                {made.map((r) => (
+                  <li key={r.id}>
+                    <FileLink r={r} />
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : null}
+        </div>
+      </div>
     );
+  }
   const e = v.execution;
   if (!e) return null;
   const mine = waitsForMe(v);
@@ -79,7 +111,7 @@ export function ExecutionPanel({
         <ul className="mt-3 flex flex-col gap-1 text-[13px]">
           {left.map((r) => (
             <li key={r.id} className="flex flex-wrap gap-x-2">
-              <span className="font-medium">{r.etichetta}</span>
+              {r.file ? <FileLink r={r} /> : <span className="font-medium">{r.etichetta}</span>}
               <span className={r.stato === 'salvata' ? 'text-ok' : 'text-text-dim'}>
                 {r.stato === 'salvata'
                   ? 'pronta, su Drive'

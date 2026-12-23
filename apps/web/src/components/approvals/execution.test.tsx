@@ -32,12 +32,23 @@ const html = (v: DraftView, over: { busy?: 'retry'; error?: string } = {}) =>
 const buttons = (h: string) =>
   [...h.matchAll(/<button[^>]*>(.*?)<\/button>/g)].map((m) => (m[1] ?? '').replace(/<[^>]+>/g, '').trim());
 
-const result = (id: string, stato: MediaItemResult['stato'], motivo: string | null = null) => ({
+const file = (id: string, url = `https://drive.google.com/file/d/${id}/view`) => ({
+  id,
+  nome: `${id}.png`,
+  url,
+  percorso: `03_Marketing/Ads Meta/${id}.png`,
+});
+const result = (
+  id: string,
+  stato: MediaItemResult['stato'],
+  motivo: string | null = null,
+  url?: string,
+): MediaItemResult => ({
   id,
   etichetta: id,
   stato,
   richiesta: null,
-  file: null,
+  file: stato === 'salvata' ? file(id, url) : null,
   pagata: stato === 'salvata',
   motivo,
 });
@@ -77,6 +88,15 @@ describe('a che punto è una bozza approvata', () => {
     expect(buttons(h)[0]).toContain('Riprovo…');
     expect(h.match(/<button[^>]*disabled/g)).toHaveLength(2);
     expect(h).toContain('role="alert"');
+  });
+
+  it('fatta: i file si aprono da qui, e un indirizzo strano non diventa un collegamento', () => {
+    const generazioni = [result('V1', 'salvata'), result('V2', 'salvata', null, 'javascript:alert(1)')];
+    const h = html(view({}, { status: 'executed', executionResult: { generazioni } }));
+    expect(h).toContain('href="https://drive.google.com/file/d/V1/view"');
+    expect(h).toContain('Guarda i file prima');
+    expect(h).not.toContain('javascript:');
+    expect(html(view({ executionMode: 'mcp' }, { status: 'executed' }))).not.toContain('Guarda i file');
   });
 
   it('niente riquadro per ciò che si fa a mano o non parte', () => {

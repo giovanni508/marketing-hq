@@ -155,4 +155,22 @@ describe('LocalFsDrive', () => {
       d.upload({ parentId: root.id, name: 'a/b.txt', mimeType: 'text/plain', content: '', logicalPath: 'x' }),
     ).rejects.toMatchObject({ code: 'invalid_input' });
   });
+
+  it('readBytes dà il file com’è, entro il limite, e solo dentro la cartella (decisione 559)', async () => {
+    const d = makeDrive();
+    const root = await d.createSharedRoot('Cliente');
+    const photo = await d.upload({
+      parentId: root.id,
+      name: 'sala.jpg',
+      mimeType: 'image/jpeg',
+      content: new Uint8Array([1, 2, 3, 4]),
+      logicalPath: 'sala.jpg',
+    });
+    const read = await d.readBytes(photo.fileId, { maxBytes: 4 });
+    expect([...read.bytes]).toEqual([1, 2, 3, 4]);
+    expect(read).toMatchObject({ name: 'sala.jpg', mimeType: 'image/jpeg' });
+    await expect(d.readBytes(photo.fileId, { maxBytes: 3 })).rejects.toThrow(/sala\.jpg/);
+    const outside = `simdrive_${Buffer.from('p:../fuori').toString('base64url')}`;
+    await expect(d.readBytes(outside, { maxBytes: 4 })).rejects.toThrow(DriveError);
+  });
 });
