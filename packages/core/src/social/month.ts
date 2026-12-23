@@ -441,7 +441,7 @@ const isoOf = (v: unknown): string | null => {
 };
 
 /** Istante UTC di un'uscita del piano (data e ora locali). Senza ora: mezzogiorno. */
-export function itemInstant(item: SocialPlanItem, timeZone: string): string {
+export function itemInstant(item: Pick<SocialPlanItem, 'date' | 'time'>, timeZone: string): string {
   const guess = Date.parse(`${item.date}T${item.time ?? '12:00'}:00Z`);
   const local = Date.parse(
     `${zonedDay(new Date(guess), timeZone)}T${zonedTime(new Date(guess), timeZone)}:00Z`,

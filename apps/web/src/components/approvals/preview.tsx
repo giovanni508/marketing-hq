@@ -1,10 +1,21 @@
 'use client';
 
-import { type Draft, mediaPlanOf, readMediaPlan } from '@hq/core/browser';
+import {
+  type Draft,
+  EDITORIAL_PLAN_ACTION,
+  editorialItems,
+  isSocialPostPayload,
+  mediaPlanOf,
+  readMediaPlan,
+  socialChannelNames,
+  socialDateText,
+} from '@hq/core/browser';
 import { Balloon, Button, cn } from '@hq/ui';
 import type { DraftView } from '@/data/types';
 import { callsOf } from '@/lib/calls';
 import { alignEdit, editProblem } from '@/lib/payload-edit';
+import { PlanPreview } from '../social/plan-preview';
+import { SocialPostPreview } from '../social/post-preview';
 import { manualSteps, waitsForMe } from './logic';
 import { MediaList } from './media-list';
 import { Part, PayloadView } from './payload';
@@ -180,13 +191,46 @@ export function ManualSteps({
 /** Mostrati altrove nella scheda: la richiesta che parte, i passi nel browser, le istruzioni a mano. */
 const ELSEWHERE = ['mcp', 'browser', 'istruzioni_operatore', 'rischi'];
 /** Già dentro l'elenco delle generazioni. */
+const IN_POST = ['formato', 'canali', 'scheduledAt', 'caption', 'media', 'account'];
 const IN_MEDIA = ['generazioni', 'idVarianti', 'formati', 'immagini', 'servizio', 'modello', 'fonte_prezzi'];
+
+/** Le uscite di un piano dei social, se si leggono tutte: una che non torna resta nei dati completi. */
+function planItems(d: Pick<Draft, 'actionId' | 'payload'>) {
+  if (d.actionId !== EDITORIAL_PLAN_ACTION) return null;
+  const plan = editorialItems(d.payload);
+  return plan.items.length > 0 && plan.issues.length === 0 ? plan.items : null;
+}
+
+/** Piano e post dei social: l'anteprima dice già tutto ciò che dice il loro documento. */
+export const isReadable = (d: Pick<Draft, 'actionId' | 'payload'>): boolean =>
+  isSocialPostPayload(d.payload) || planItems(d) !== null;
 
 /** Il contenuto della bozza, nella forma in cui verrà visto. `below`: sopra ci sono già i file consegnati. */
 export function Preview({ draft, color, below = false }: { draft: Draft; color: string; below?: boolean }) {
   const p = draft.payload as Record<string, unknown> | null;
+  if (isSocialPostPayload(p))
+    return (
+      <div className="flex flex-col gap-5">
+        <SocialPostPreview
+          kind={`${p.formato.charAt(0).toUpperCase()}${p.formato.slice(1)} su ${socialChannelNames(p.canali)}`}
+          when={socialDateText(p.scheduledAt)}
+          caption={p.caption ?? ''}
+          files={p.media}
+          accounts={p.account?.map((a) => a.nome) ?? []}
+        />
+        <PayloadView payload={p} skip={[...ELSEWHERE, ...IN_POST]} open={false} />
+      </div>
+    );
+  const plan = planItems(draft);
+  if (plan)
+    return (
+      <div className="flex flex-col gap-5">
+        <PlanPreview items={plan} />
+        <PayloadView payload={p} skip={[...ELSEWHERE, 'uscite', 'mese']} open={false} />
+      </div>
+    );
   const media = mediaPlanOf(draft.actionId, draft.payload);
-  if (media)
+  if (media && media.items.length > 0)
     return (
       <div className="flex flex-col gap-5">
         <MediaList items={media.items} done={draft.status === 'executed'} />

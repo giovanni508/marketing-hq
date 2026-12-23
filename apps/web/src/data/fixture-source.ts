@@ -76,6 +76,7 @@ import {
   type MemoryEntry,
   maskDriveClientId,
   mergeClientOptions,
+  monthName,
   NewClientAccount,
   NewClientInput,
   type NewWorkspaceInput,
@@ -209,6 +210,7 @@ import {
   type SkillsSnapshot,
   type SkippedItem,
   type SocialMonthsView,
+  type SocialReply,
   type SocialStepResult,
   type StartingDraft,
   type StopAllResult,
@@ -2994,6 +2996,16 @@ export class FixtureDataSource implements DataSource {
   }
   async recordClientDecision(): Promise<SocialStepResult> {
     throw new DataError('not_found', 'Piano non trovato.');
+  }
+  async startSocialPlan(_wsId: Id, _clientId: Id, month: string): Promise<SocialStepResult> {
+    await sleep(300);
+    return {
+      ok: false,
+      message: `Con i dati di esempio Sole non lavora: il piano di ${monthName(month)} non parte.`,
+    };
+  }
+  async listSocialReplies(): Promise<SocialReply[]> {
+    return [];
   }
   async prepareSocialMonth(): Promise<SocialStepResult> {
     throw new DataError('not_found', 'Piano non trovato.');

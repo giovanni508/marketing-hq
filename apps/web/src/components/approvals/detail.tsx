@@ -12,6 +12,7 @@ import {
   ThumbsDown,
   ThumbsUp,
 } from '@phosphor-icons/react';
+import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BrowserPlanSection } from '@/components/browser-plan';
 import { LevelBadge } from '@/components/common';
@@ -33,8 +34,9 @@ import { isZenoPlan } from '@/lib/zeno-plan';
 import { DraftEditor } from './editor';
 import { type ExecutionAct, ExecutionPanel } from './execution';
 import { DraftFiles } from './files';
-import { decidedText, whatHappens } from './logic';
-import { editableOf, editedPayload, ManualSteps, McpCall, Preview } from './preview';
+import { decidedText, socialMonthHref, whatHappens } from './logic';
+import { Part } from './payload';
+import { editableOf, editedPayload, isReadable, ManualSteps, McpCall, Preview } from './preview';
 import { statusOf } from './row';
 
 /** Telefono: Modifica e Rifiuta diventano quadrati con icona sopra e parola sotto, così "Approva" ha lo spazio che serve. */
@@ -103,6 +105,9 @@ export function DraftDetail({
       [workspaceId, d.id],
     ).data ?? [];
   const sources = useRunSources(workspaceId, d.runId);
+  // il piano e i post si leggono già dal contenuto: il documento dice le stesse cose, e sta sotto
+  const readable = isReadable(d);
+  const monthHref = socialMonthHref(v);
   const dirty = text !== current;
   const changed = text !== original;
   // ciò che si salverebbe adesso, con la parte che parte già riallineata ai testi cambiati
@@ -305,6 +310,14 @@ export function DraftDetail({
               <LevelBadge level={d.level} />
               {d.isPublication ? <Badge>Pubblica all&rsquo;esterno</Badge> : null}
               {d.requiresCapo ? <Badge>La decide il Capo</Badge> : null}
+              {monthHref ? (
+                <Link
+                  href={monthHref}
+                  className="ml-1 inline-flex items-center text-[13px] text-text-dim underline decoration-line-strong underline-offset-4 hover:text-text max-md:min-h-11"
+                >
+                  Vedi tutto il mese
+                </Link>
+              ) : null}
             </p>
           </div>
           {wide ? <Mover position={position} onMove={onMove} /> : null}
@@ -413,8 +426,13 @@ export function DraftDetail({
                 />
               ) : (
                 <div className="flex flex-col gap-5">
-                  <DraftFiles files={files} />
+                  {readable ? null : <DraftFiles files={files} />}
                   <Preview draft={d} color={v.agent.color} below={files.length > 0} />
+                  {readable && files.length > 0 ? (
+                    <Part label="Il documento completo">
+                      <DraftFiles files={files} />
+                    </Part>
+                  ) : null}
                 </div>
               )}
               <McpCall draft={d} />

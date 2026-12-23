@@ -40,6 +40,20 @@ describe('cosa parte da solo dopo l’ok', () => {
     );
   });
 
+  it('ciò che aspetta i file o il sì del cliente non si promette subito', () => {
+    expect(followUpText([follow({ afterFiles: true })])).toMatch(/^Quando i file sono pronti parte Kai/);
+    expect(followUpText([follow({ afterClient: true }), mail])).toMatch(/^Quando il cliente dice sì partono/);
+    const sole = follow({ agentSlug: 'wanda-maximoff', automationId: 'x.visual', afterClient: true });
+    const pia = follow({
+      agentSlug: 'kara-danvers',
+      automationId: 'kara-danvers.produzione-reel',
+      afterClient: true,
+    });
+    expect(followUpText([sole, pia])).toBe(
+      'Quando il cliente dice sì, Sole prepara immagini e testi e Pia prepara i reel.',
+    );
+  });
+
   it('se al cliente manca un account lo dice, e non promette che parte', () => {
     const text = followUpText([follow({ missing: 'meta-ads' })]);
     expect(text).toBe(

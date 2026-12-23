@@ -768,26 +768,50 @@ export class Scheduler {
    */
   async restartSocial(input: { workspaceId: Id; planId: Id; automationId: string }): Promise<ScheduleReport> {
     const plan = await this.d.store.socialReader.getPlan(input.planId);
+    if (!plan || plan.workspaceId !== input.workspaceId) return empty();
+    return this.personStarts(plan.workspaceId, plan.clientId, input.automationId, plan.id, {
+      socialPlanId: plan.id,
+    });
+  }
+
+  /** Lo stesso per un mese che non ha ancora un piano: lo scrive chi ha `automationId`. */
+  startSocialMonth(input: {
+    workspaceId: Id;
+    clientId: Id;
+    month: string;
+    automationId: string;
+  }): Promise<ScheduleReport> {
+    const { workspaceId, clientId, month, automationId } = input;
+    return this.personStarts(workspaceId, clientId, automationId, `${clientId}:${month}`, { mese: month });
+  }
+
+  private async personStarts(
+    workspaceId: Id,
+    clientId: Id,
+    automationId: string,
+    what: string,
+    options: JsonObject,
+  ): Promise<ScheduleReport> {
     const found = this.activeAutomations().find(
-      ({ automation: a }) => a.id === input.automationId && !a.builtin && a.socialStage,
+      ({ automation: a }) => a.id === automationId && !a.builtin && a.socialStage,
     );
-    if (!plan || plan.workspaceId !== input.workspaceId || !found) return empty();
+    if (!found) return empty();
     const { manifest, automation } = found;
     const { on, skipped } = await this.eligibleClients(
-      plan.workspaceId,
+      workspaceId,
       manifest,
       automation,
       new Map(),
-      plan.clientId,
+      clientId,
     );
     const off = skipped.some((s) => s.reason === 'automation_off');
     const report = await this.enqueueFor(
-      plan.workspaceId,
+      workspaceId,
       manifest,
       automation,
-      off ? [plan.clientId] : on,
-      `social:${plan.id}:${Math.floor(this.now().getTime() / 60_000)}`,
-      { options: { socialPlanId: plan.id }, trigger: 'person' },
+      off ? [clientId] : on,
+      `social:${what}:${Math.floor(this.now().getTime() / 60_000)}`,
+      { options, trigger: 'person' },
       'after_approval',
       5,
     );

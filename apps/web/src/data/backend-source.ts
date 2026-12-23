@@ -89,6 +89,7 @@ import {
   type SocialClientAnswer,
   type SocialMonthsView,
   type SocialPostChange,
+  type SocialReply,
   type SocialStepResult,
   type StopAllResult,
   type StyleExampleView,
@@ -892,6 +893,12 @@ export class BackendDataSource implements DataSource {
   }
   recordClientDecision(ws: Id, planId: Id, answer: SocialClientAnswer): Promise<SocialStepResult> {
     return this.rpc('recordClientDecision', ws, planId, answer);
+  }
+  startSocialPlan(ws: Id, clientId: Id, month: string): Promise<SocialStepResult> {
+    return this.rpc('startSocialPlan', ws, clientId, month);
+  }
+  listSocialReplies(ws: Id): Promise<SocialReply[]> {
+    return this.rpc('listSocialReplies', ws);
   }
   prepareSocialMonth(ws: Id, planId: Id): Promise<SocialStepResult> {
     return this.rpc('prepareSocialMonth', ws, planId);

@@ -6,6 +6,7 @@ import { useSearchParams } from 'next/navigation';
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { Boundary, SkeletonRows } from '@/components/common';
 import { BulkDeleteBar, DeleteAllPanel, useDeleteDrafts } from '@/components/elimina';
+import { SocialReplies } from '@/components/social/replies';
 import { useToast } from '@/components/toast';
 import { useDataSource, useQuery } from '@/data/provider';
 import type { DraftView, Id } from '@/data/types';
@@ -55,6 +56,13 @@ export function ApprovalsView() {
   const q = useQuery(workspaceId, ['drafts', 'presence'], (d) => d.listDrafts(workspaceId as string), [
     workspaceId,
   ]);
+  // i piani dei social mostrati al cliente: non sono bozze, ma aspettano una persona (decisione 568)
+  const replies = useQuery(
+    workspaceId,
+    ['agents', 'clients'],
+    (d) => d.listSocialReplies(workspaceId as string),
+    [workspaceId],
+  );
   const sel = useSearchParams().get('bozza');
   const [tab, setTab] = useState<DraftTab>('attesa');
   // con un cliente scelto in alto si vedono le sue; le altre si aprono con un tocco
@@ -81,7 +89,8 @@ export function ApprovalsView() {
   const current = wide ? (asked ?? list[0] ?? null) : selecting ? null : asked;
   const at = current ? list.findIndex((v) => v.draft.id === current.draft.id) : -1;
   const pendingCount = all.filter((v) => v.draft.status === 'pending').length;
-  const handCount = all.filter(waitsForMe).length;
+  const toAnswer = (replies.data ?? []).filter((r) => everyone || !clientId || r.client.id === clientId);
+  const handCount = all.filter(waitsForMe).length + (replies.data?.length ?? 0);
 
   // una bozza decisa (da me o da altri) non ha più bisogno della copia locale della modifica
   const userId = session?.userId ?? null;
@@ -314,6 +323,7 @@ export function ApprovalsView() {
             >
               {alone ? null : (
                 <section aria-label="Bozze" className={cn('flex min-w-0 flex-col', wide && 'min-h-0')}>
+                  {tab === 'fare' ? <SocialReplies list={toAnswer} /> : null}
                   {tools ? <div className="mb-2 shrink-0">{tools}</div> : null}
                   {showAll && canDeleteSome && list.length > 0 ? (
                     <DeleteAllPanel
@@ -350,7 +360,9 @@ export function ApprovalsView() {
                     />
                   ) : null}
                   {list.length === 0 ? (
-                    <EmptyState title={EMPTY[tab][0]} description={EMPTY[tab][1]} />
+                    tab === 'fare' && toAnswer.length > 0 ? null : (
+                      <EmptyState title={EMPTY[tab][0]} description={EMPTY[tab][1]} />
+                    )
                   ) : (
                     <ul
                       ref={rows}

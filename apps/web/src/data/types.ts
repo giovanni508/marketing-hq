@@ -348,6 +348,13 @@ export interface SocialMonthsView {
   canPrepare: boolean;
 }
 
+/** Un piano mostrato al cliente: qualcuno deve dire a HQ cosa ha risposto. */
+export interface SocialReply {
+  planId: Id;
+  period: string;
+  client: { id: Id; slug: string; name: string };
+}
+
 export type SocialClientAnswer = { answer: 'yes' } | { answer: 'changes'; notes: string };
 
 export interface SocialPostChange {
@@ -369,6 +376,8 @@ export interface DraftFollowUp {
   missing: string | null;
   /** Aspetta i file della bozza (immagini, video): parte quando sono pronti, non subito dopo l'ok. */
   afterFiles?: true;
+  /** Aspetta il sì del cliente al piano del mese (decisione 564). */
+  afterClient?: true;
 }
 
 /**

@@ -1,4 +1,5 @@
 import type { JsonValue } from '../contracts/index.ts';
+import { DEFAULT_TIME_ZONE } from '../defaults/time.ts';
 import { type MediaKind, type MediaSize, mediaModel, mediaModelNames } from './models.ts';
 
 /**
@@ -38,6 +39,8 @@ export interface MontageScene {
 /** Le scene da unire in un solo video quando le clip sono pronte (decisione 565). */
 export interface MontagePlan {
   itemRef: string;
+  /** Come si chiama il file: «Reel 10-01 18.00». */
+  name: string;
   size: MediaSize;
   scenes: MontageScene[];
 }
@@ -124,17 +127,32 @@ const clips: Reader = (p) => {
   return { items, issues: [] };
 };
 
-/** "05/01 18:00": giorno e ora come li ha scritti il piano, nel fuso del piano. */
+/** "05/01 18:00": giorno e ora come li ha scritti il piano; un'ora universale («Z») si legge in Italia. */
 function whenOf(iso: string | null): string | null {
-  const m = /^\d{4}-(\d{2})-(\d{2})T(\d{2}:\d{2})/.exec(iso ?? '');
+  const at = iso?.endsWith('Z') ? new Date(iso) : null;
+  const local =
+    at && !Number.isNaN(at.getTime())
+      ? new Intl.DateTimeFormat('sv-SE', {
+          timeZone: DEFAULT_TIME_ZONE,
+          dateStyle: 'short',
+          timeStyle: 'short',
+        })
+          .format(at)
+          .replace(' ', 'T')
+      : (iso ?? '');
+  const m = /^\d{4}-(\d{2})-(\d{2})T(\d{2}:\d{2})/.exec(local);
   return m ? `${m[2]}/${m[1]} ${m[3]}` : null;
 }
+
+/** Lo stesso giorno e ora in un nome di file: "05-01 18.00". */
+const fileWhen = (when: string): string => when.replace('/', '-').replace(':', '.');
 
 /** Le immagini dei post del mese: quelle da generare e le foto del cliente da portare al formato. */
 const socialVisuals: Reader = (p) => {
   const issues: string[] = [];
   const items: MediaItem[] = [];
   const seen = new Set<string>();
+  const names = new Set<string>();
   for (const [i, raw] of arr(p.contenuti).entries()) {
     const c = isObj(raw) ? raw : {};
     const v = isObj(c.visual) ? c.visual : {};
@@ -148,6 +166,10 @@ const socialVisuals: Reader = (p) => {
     }
     if (seen.has(ref)) issues.push(`contenuto ${i + 1}: l'uscita ${ref} compare due volte`);
     seen.add(ref);
+    // su Drive si riconosce dal giorno in cui esce; due uscite alla stessa ora si distinguono dal riferimento
+    const day = `Post ${fileWhen(when ?? ref)}`;
+    const name = names.has(day) ? `${day} ${ref}` : day;
+    names.add(day);
     const photos = arr(v.materiali_drive).map(str);
     const prompts = arr(v.prompt).map(str);
     const own = v.fonte === 'foto-cliente';
@@ -171,7 +193,7 @@ const socialVisuals: Reader = (p) => {
         size,
         seconds: null,
         startImage: own ? (photos[k] ?? null) : retouch ? (photos[k] ?? photos[0] ?? null) : null,
-        name: `Post ${ref} ${k + 1}`,
+        name: count === 1 ? name : `${name} immagine ${k + 1}`,
         ...(own ? { adapt: true as const } : {}),
       });
     }
@@ -184,6 +206,7 @@ const reel: Reader = (p) => {
   const issues: string[] = [];
   const size = sizeOf(str(p.formato)) ?? { width: 1080, height: 1920 };
   const itemRef = str(p.itemRef) ?? 'reel';
+  const name = `Reel ${fileWhen(whenOf(str(p.data_pubblicazione)) ?? itemRef)}`;
   const items = arr(p.generazioni).map((raw, i): MediaItem => {
     const g = isObj(raw) ? raw : {};
     return {
@@ -195,7 +218,7 @@ const reel: Reader = (p) => {
       size,
       seconds: typeof g.durata_secondi === 'number' ? g.durata_secondi : null,
       startImage: str(g.immagine_di_partenza),
-      name: `Reel ${itemRef} clip ${i + 1}`,
+      name: `${name} clip ${i + 1}`,
     };
   });
   const clipOf = new Map<number, string>();
@@ -226,7 +249,7 @@ const reel: Reader = (p) => {
   for (const n of clipOf.keys())
     if (!numbers.has(n)) issues.push(`c'è una generazione per la scena ${n}, che non esiste`);
   scenes.sort((a, b) => a.number - b.number);
-  return { items, issues, ...(scenes.length > 0 ? { montage: { itemRef, size, scenes } } : {}) };
+  return { items, issues, ...(scenes.length > 0 ? { montage: { itemRef, name, size, scenes } } : {}) };
 };
 
 const READERS: Record<string, Reader> = {

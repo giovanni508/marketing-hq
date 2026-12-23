@@ -1,4 +1,4 @@
-import { AGENT_CATALOG, HQ_EVENT_TYPES } from '@hq/core/browser';
+import { AGENT_CATALOG, HQ_EVENT_TYPES, REEL_AUTOMATION } from '@hq/core/browser';
 import type { AutomationsOverview, DraftFollowUp } from '../data/types.ts';
 
 export const heroOf = (slug: string): string => AGENT_CATALOG.find((a) => a.slug === slug)?.hero.name ?? slug;
@@ -16,8 +16,21 @@ export function followUpText(list: readonly DraftFollowUp[] | undefined): string
   const go = (list ?? []).filter((f) => !f.missing);
   const stuck = (list ?? []).filter((f) => f.missing);
   const out: string[] = [];
+  // dopo il sì del cliente i lavori sono sempre quelli del mese di social: si dicono con parole di tutti i giorni
+  if (go.length > 0 && go.every((f) => f.afterClient)) {
+    const jobs = go.map(
+      (f) =>
+        `${heroOf(f.agentSlug)} prepara ${f.automationId === REEL_AUTOMATION ? 'i reel' : 'immagini e testi'}`,
+    );
+    out.push(`Quando il cliente dice sì, ${jobs.join(' e ')}.`);
+    go.length = 0;
+  }
   const [one] = go;
-  const when = go.some((f) => f.afterFiles) ? 'Quando i file sono pronti' : 'Subito dopo';
+  const when = go.some((f) => f.afterClient)
+    ? 'Quando il cliente dice sì'
+    : go.some((f) => f.afterFiles)
+      ? 'Quando i file sono pronti'
+      : 'Subito dopo';
   if (go.length === 1 && one) out.push(`${when} parte ${heroOf(one.agentSlug)}: ${lower(one.name)}.`);
   else if (go.length > 1)
     out.push(`${when} partono ${go.map((f) => `${heroOf(f.agentSlug)} (${lower(f.name)})`).join(' e ')}.`);

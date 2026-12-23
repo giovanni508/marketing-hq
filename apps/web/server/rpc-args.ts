@@ -161,6 +161,8 @@ export const RPC_ARGS = {
       z.object({ answer: z.literal('changes'), notes: Text(4000) }),
     ]),
   ]),
+  startSocialPlan: z.tuple([Id, Id, z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/)]),
+  listSocialReplies: z.tuple([Id]),
   prepareSocialMonth: z.tuple([Id, Id]),
   changeSocialPost: z.tuple([
     Id,

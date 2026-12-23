@@ -37,6 +37,7 @@ import {
   type Draft,
   type DriveClientStatus,
   decideDraft,
+  defaultSocialPeriod,
   draftExecutionMode,
   draftNeedsMedia,
   draftSources,
@@ -145,6 +146,7 @@ import type {
   SocialClientAnswer,
   SocialMonthsView,
   SocialPostChange,
+  SocialReply,
   SocialStepResult,
   StartingDraft,
   StopAllResult,
@@ -2016,7 +2018,7 @@ export class BackendService {
       this.store.clientExtras.listAccounts(clientId),
       socialAccountsOf(this.store, clientId),
       this.gw.select('job_queue', {
-        columns: ['payload'],
+        columns: ['automation_id', 'payload'],
         where: [
           f.eq('workspace_id', ws),
           f.eq('client_id', clientId),
@@ -2025,13 +2027,24 @@ export class BackendService {
       }),
       this.store.workspaces.getSettings(ws),
     ]);
-    const working = new Set(
-      jobs.flatMap((j) => {
-        const id = (j.payload as { automationId?: unknown } | null)?.automationId;
-        return typeof id === 'string' ? [id] : [];
-      }),
-    );
     const now = new Date();
+    // il piano si scrive per un mese preciso: gli altri mesi non sono «al lavoro»
+    const writing = new Set<string>();
+    const working = new Set<string>();
+    for (const j of jobs) {
+      if (typeof j.automation_id !== 'string') continue;
+      if (j.automation_id !== PLAN_AUTOMATION) working.add(j.automation_id);
+      else {
+        const { mese, socialPlanId } =
+          (j.payload as { options?: Record<string, unknown> } | null)?.options ?? {};
+        writing.add(
+          typeof mese === 'string'
+            ? mese
+            : (plans.find((x) => x.id === socialPlanId)?.period ??
+                defaultSocialPeriod(now, settings.timezone)),
+        );
+      }
+    }
     // un mese può avere una proposta da approvare e nessun piano ancora salvato
     const proposed = drafts.flatMap((d) => {
       const month = (d.payload as { mese?: unknown } | null)?.mese;
@@ -2040,7 +2053,7 @@ export class BackendService {
         : [];
     });
     const last = romeMonth(new Date(now.getTime() - 45 * 86_400_000));
-    const periods = [...new Set([...plans.map((p) => p.period), ...proposed])]
+    const periods = [...new Set([...plans.map((p) => p.period), ...proposed, ...writing])]
       .filter((p) => /^\d{4}-\d{2}$/.test(p) && p >= last)
       .sort();
     const months: SocialMonth[] = [];
@@ -2061,7 +2074,7 @@ export class BackendService {
           posts,
           accounts: linked,
           progress: (d) => this.draftView(d, c, extra).execution ?? null,
-          working,
+          working: writing.has(period) ? new Set([...working, PLAN_AUTOMATION]) : working,
           now,
           timeZone: settings.timezone,
         }),
@@ -2133,8 +2146,7 @@ export class BackendService {
           off.length > 0 || report.errors.length > 0
             ? {
                 ok: false,
-                message:
-                  'Il sì è salvato, ma non tutto è partito: guarda le uscite segnate «Da far preparare» e premi «Riprendi».',
+                message: 'Il sì è salvato, ma non tutto è partito: qui sotto leggi cosa serve.',
               }
             : {
                 ok: true,
@@ -2159,7 +2171,13 @@ export class BackendService {
 
   /** Sole o Pia riprendono questo piano, sul primo computer che può; se non si può, dice perché. */
   private async restartSocial(ws: Id, plan: SocialPlan, automationId: string): Promise<string | null> {
-    const r = await this.scheduler().restartSocial({ workspaceId: ws, planId: plan.id, automationId });
+    return this.notStarted(
+      await this.scheduler().restartSocial({ workspaceId: ws, planId: plan.id, automationId }),
+    );
+  }
+
+  /** Perché un lavoro del social non è in coda, in parole semplici; `null` = c'è. */
+  private notStarted(r: ScheduleReport): string | null {
     if (r.errors[0]) return r.errors[0].message;
     const off = r.skipped.find((s) => s.reason !== 'duplicate');
     if (off?.reason === 'agent_off')
@@ -2168,6 +2186,62 @@ export class BackendService {
     if (off || (r.enqueued.length === 0 && r.skipped.length === 0))
       return 'adesso questo lavoro non è attivo per il cliente.';
     return null;
+  }
+
+  /** I piani che il cliente sta guardando: chi li segue deve dire a HQ cosa ha risposto. */
+  async listSocialReplies(ws: Id): Promise<SocialReply[]> {
+    const c = await this.ctx(ws);
+    if (c.role !== 'capo' && c.role !== 'manager') return [];
+    const [rows, clients] = await Promise.all([
+      this.gw.select('social_plans', {
+        columns: ['id', 'client_id', 'period'],
+        where: [f.eq('workspace_id', ws), f.eq('status', 'client_review')],
+        order: [{ column: 'period' }],
+      }),
+      this.store.clients.list(ws),
+    ]);
+    return rows.flatMap((r) => {
+      const client = clients.find((x) => x.id === r.client_id && x.status !== 'archived');
+      return client && this.canLead(c, client.id)
+        ? [
+            {
+              planId: String(r.id),
+              period: String(r.period),
+              client: { id: client.id, slug: client.slug, name: client.name },
+            },
+          ]
+        : [];
+    });
+  }
+
+  /** Sole scrive il piano di un mese che non ce l'ha ancora, sul primo computer che può. */
+  startSocialPlan(ws: Id, clientId: Id, month: string): Promise<SocialStepResult> {
+    return this.rt.serial(`social:${clientId}:${month}`, async () => {
+      const c = await this.ctx(ws);
+      await this.clientOf(ws, clientId);
+      if (c.role === 'viewer' || !(c.role === 'capo' || this.assigned(c, clientId)))
+        throw new DataError('forbidden', 'Ci lavora chi segue questo cliente.');
+      if (month < romeMonth(new Date())) throw new DataError('invalid', 'Quel mese è già passato.');
+      const name = monthName(month);
+      const now = (await this.socialMonths(ws, c, clientId)).months.find((m) => m.period === month);
+      if (now && now.step !== 'write') throw new DataError('conflict', `Il piano di ${name} c’è già.`);
+      if (now?.writing) return { ok: true, message: `Sole sta già scrivendo il piano di ${name}.` };
+      const problem = this.notStarted(
+        await this.scheduler().startSocialMonth({
+          workspaceId: ws,
+          clientId,
+          month,
+          automationId: PLAN_AUTOMATION,
+        }),
+      );
+      this.emit(ws, 'agents', 'runs', 'activity');
+      return problem
+        ? { ok: false, message: `Sole non è partita: ${problem}` }
+        : {
+            ok: true,
+            message: `Sole scrive il piano di ${name}: appena è pronto lo trovi qui da approvare.`,
+          };
+    });
   }
 
   /**

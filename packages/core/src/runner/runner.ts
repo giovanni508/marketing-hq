@@ -2375,7 +2375,7 @@ export class Runner {
         scenes.push({ seconds: s.seconds, text: s.text, media });
       }
       const out = await io.media.montage({ size: plan.size, scenes, signal: io.signal });
-      const link = await io.save(`Reel ${plan.itemRef}`, out);
+      const link = await io.save(plan.name, out);
       await io.emit('log', `Reel salvato su Drive: ${link.name}`, {
         driveFile: { name: link.name, url: link.url },
       });

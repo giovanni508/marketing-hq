@@ -133,6 +133,56 @@ describe('piano delle generazioni', () => {
   });
 });
 
+describe('immagini del mese di social', () => {
+  it('giorno e ora sono quelli italiani, anche se il piano li ha scritti in ora universale', () => {
+    const label = (data_ora: string) =>
+      mediaPlanOf('visual-e-caption', {
+        socialPlanId: 'p1',
+        servizio: 'muapi',
+        contenuti: [
+          {
+            itemRef: 'u1',
+            data_ora,
+            visual: {
+              fonte: 'generata',
+              formato: '1080x1350',
+              immagini: 1,
+              modello: 'nano-banana-2',
+              prompt: ['Una sala pesi la sera, persone viste di spalle, luce calda'],
+            },
+          },
+        ],
+      })?.items[0]?.label;
+    expect(label('2027-01-03T17:00:00Z')).toContain('03/01 18:00');
+    expect(label('2027-01-31T23:30:00Z')).toContain('01/02 00:30');
+    expect(label('2027-01-03T18:00:00+01:00')).toContain('03/01 18:00');
+  });
+
+  it('su Drive il file ha il nome del giorno in cui esce, e due uscite alla stessa ora non si confondono', () => {
+    const post = (itemRef: string, immagini: number) => ({
+      itemRef,
+      data_ora: '2027-01-03T18:00:00+01:00',
+      visual: {
+        fonte: 'generata',
+        formato: '1080x1350',
+        immagini,
+        modello: 'nano-banana-2',
+        prompt: Array.from({ length: immagini }, () => 'Una sala pesi la sera, luce calda'),
+      },
+    });
+    const plan = mediaPlanOf('visual-e-caption', {
+      socialPlanId: 'p1',
+      servizio: 'muapi',
+      contenuti: [post('u1', 1), post('u2', 2)],
+    });
+    expect(plan?.items.map((i) => i.name)).toEqual([
+      'Post 03-01 18.00',
+      'Post 03-01 18.00 u2 immagine 1',
+      'Post 03-01 18.00 u2 immagine 2',
+    ]);
+  });
+});
+
 describe('file su Drive citati in una bozza', () => {
   const file = (id: string, logicalPath: string, name: string, over: Partial<DriveFileEntry> = {}) =>
     ({

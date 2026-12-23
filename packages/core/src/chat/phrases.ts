@@ -90,7 +90,7 @@ export type SystemPhraseKey =
 
 const SYSTEM: Record<SystemPhraseKey, string> = {
   queued: '{hero} è in coda{client}: parte appena un computer con i collegamenti giusti è libero.',
-  claimed: '{hero} è stato preso in carico da un computer del team: parte subito.',
+  claimed: 'Un computer del team ha preso il lavoro di {hero}: parte subito.',
   failed: '{hero} si è fermato per un errore{error}. Dettagli nel Live della run.',
   cancelled: '{who} ha fermato {hero} con Stop.',
   approved: '{who} ha approvato «{title}» di {hero}.',

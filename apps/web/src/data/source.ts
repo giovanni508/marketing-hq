@@ -77,6 +77,7 @@ import type {
   SocialClientAnswer,
   SocialMonthsView,
   SocialPostChange,
+  SocialReply,
   SocialStepResult,
   StopAllResult,
   StyleExampleView,
@@ -264,6 +265,10 @@ export interface DataSource {
   getSocialMonths(workspaceId: Id, clientId: Id): Promise<SocialMonthsView>;
   /** Il cliente ha detto sì al piano, o vuole modifiche: Capo o Manager che lo segue. */
   recordClientDecision(workspaceId: Id, planId: Id, answer: SocialClientAnswer): Promise<SocialStepResult>;
+  /** Sole scrive il piano di un mese (`AAAA-MM`) che non ce l'ha ancora. */
+  startSocialPlan(workspaceId: Id, clientId: Id, month: string): Promise<SocialStepResult>;
+  /** I piani già approvati che aspettano la risposta del cliente, solo per chi può registrarla. */
+  listSocialReplies(workspaceId: Id): Promise<SocialReply[]>;
   /** «Riprendi»: prepara i post con i file già pronti e rilancia chi si è fermato. */
   prepareSocialMonth(workspaceId: Id, planId: Id): Promise<SocialStepResult>;
   /** Data nuova o file scelti a mano per un'uscita non ancora programmata: il post torna da approvare. */

@@ -1,7 +1,16 @@
-import { type Draft, type MediaItem, mediaCount, mediaPlanOf } from '@hq/core/browser';
+import {
+  type Draft,
+  EDITORIAL_PLAN_ACTION,
+  isSocialPostPayload,
+  mediaPlanOf,
+  mediaPlanText,
+  socialDateText,
+  socialPostIsLate,
+} from '@hq/core/browser';
 import type { DraftExecution, DraftView, Id } from '@/data/types';
 import { runsByItself } from '@/lib/esecuzione';
 import { followUpText } from '@/lib/lavori-automatici';
+import { localParts } from '@/lib/social-mese';
 import { isZenoPlan } from '@/lib/zeno-plan';
 
 export type DraftTab = 'attesa' | 'fare' | 'decise' | 'tutte';
@@ -80,11 +89,32 @@ export function manualSteps(d: Pick<Draft, 'payload'>): string[] {
 
 const ONLY_SAVED = 'Con il tuo ok resta salvata: non parte niente verso l’esterno.';
 
-const itemsOf = (v: Pick<DraftView, 'draft'>): MediaItem[] =>
-  mediaPlanOf(v.draft.actionId, v.draft.payload)?.items ?? [];
-/** «le immagini», «i video»: di cosa si parla quando il computer genera. */
-const madeOf = (v: Pick<DraftView, 'draft'>): string =>
-  itemsOf(v).some((i) => i.kind === 'video') ? 'i video' : 'le immagini';
+const planOf = (v: Pick<DraftView, 'draft'>) => mediaPlanOf(v.draft.actionId, v.draft.payload);
+/** «le immagini», «i video», «il reel»: di cosa si parla quando il computer prepara i file. */
+const madeOf = (v: Pick<DraftView, 'draft'>): string => {
+  const plan = planOf(v);
+  if (plan?.montage) return 'il reel';
+  return plan?.items.some((i) => i.kind === 'video') ? 'i video' : 'le immagini';
+};
+/** Fa parte del mese di social di un cliente: piano, immagini, reel o post. */
+export const isSocialDraft = (d: Pick<Draft, 'actionId' | 'payload'>): boolean =>
+  d.actionId === EDITORIAL_PLAN_ACTION ||
+  typeof (d.payload as { socialPlanId?: unknown } | null)?.socialPlanId === 'string';
+
+/** Il mese intero, nella scheda del cliente: da lì si vede cosa manca e qual è il passo dopo. */
+export function socialMonthHref(v: Pick<DraftView, 'draft' | 'client'>): string | null {
+  if (!v.client || !isSocialDraft(v.draft)) return null;
+  const p = v.draft.payload as { mese?: unknown; data_pubblicazione?: unknown; contenuti?: unknown } | null;
+  const first = Array.isArray(p?.contenuti) ? (p.contenuti[0] as { data_ora?: unknown } | null) : null;
+  const at = [isSocialPostPayload(p) ? p.scheduledAt : null, p?.data_pubblicazione, first?.data_ora].find(
+    (x): x is string => typeof x === 'string' && !Number.isNaN(Date.parse(x)),
+  );
+  const month = typeof p?.mese === 'string' ? p.mese : at ? localParts(at).day.slice(0, 7) : null;
+  return `/clienti/${v.client.slug}?scheda=social${month ? `&mese=${month}` : ''}`;
+}
+
+/** Solo foto e video del cliente: niente da generare, niente da pagare. */
+const fromClient = (v: Pick<DraftView, 'draft'>): boolean => planOf(v)?.items.length === 0;
 
 /** A che punto è l'esecuzione e cosa può fare chi guarda; `yes` e `no` sono le risposte quando l'esito è incerto. */
 export function executionText(
@@ -92,8 +122,14 @@ export function executionText(
   e: DraftExecution,
 ): { title: string; body: string; yes: string; no: string } {
   const gen = v.executionMode === 'generate';
-  const how = gen ? 'con MuAPI' : v.executionMode === 'browser' ? 'con il browser' : 'con il connettore';
-  const video = madeOf(v) === 'i video';
+  const how = gen
+    ? fromClient(v)
+      ? 'con i file del cliente'
+      : 'con MuAPI'
+    : v.executionMode === 'browser'
+      ? 'con il browser'
+      : 'con il connettore';
+  const video = planOf(v)?.items.some((i) => i.kind === 'video') ?? false;
   const yes = gen ? (video ? 'Sono stati generati' : 'Sono state generate') : 'È andata a buon fine';
   const no = gen ? (video ? 'Non sono stati generati' : 'Non sono state generate') : 'Non è avvenuta';
   const say = (title: string, body: string) => ({ title, body, yes, no });
@@ -138,23 +174,40 @@ export function doneText(v: Pick<DraftView, 'draft' | 'executionMode'>): string 
   const r = (v.draft.executionResult ?? {}) as { manuale?: unknown; conferma?: unknown };
   if (r.manuale) return 'Segnata come fatta a mano.';
   if (r.conferma) return 'Il Capo ha controllato: è andata a buon fine.';
-  const items = v.executionMode === 'generate' ? itemsOf(v) : [];
-  if (items.length > 0) return `Su Drive: ${mediaCount(items)}.`;
+  const plan = v.executionMode === 'generate' ? planOf(v) : null;
+  if (plan)
+    return fromClient(v) && !plan.montage ? 'I file sono su Drive.' : `Su Drive: ${mediaPlanText(plan)}.`;
+  if (isSocialPostPayload(v.draft.payload))
+    return `Programmato: esce ${socialDateText(v.draft.payload.scheduledAt)}.`;
   return 'Fatta, una volta sola.';
 }
 
 function ownEffect(v: DraftView): string {
   if (isZenoPlan(v.draft))
     return 'I passi partono da soli, uno dopo l’altro. Pubblicazioni e spese tornano qui.';
+  if (v.draft.actionId === EDITORIAL_PLAN_ACTION)
+    return 'Con il tuo ok il piano è pronto da mostrare al cliente: il messaggio è nella sua scheda «Social».';
+  const post = isSocialPostPayload(v.draft.payload) ? v.draft.payload : null;
+  if (post && socialPostIsLate(post, new Date()))
+    return 'La data è già passata: scegline una nuova dalla scheda «Social» del cliente.';
+  if (post && v.executionMode !== 'manual')
+    return `Con il tuo ok si programma da solo ed esce ${socialDateText(post.scheduledAt)}.`;
   switch (v.executionMode) {
     case 'mcp':
       return 'Con il tuo ok parte da sola dal tuo computer, una volta sola.';
     case 'browser':
       return 'Con il tuo ok l’agente lo fa nel browser del tuo computer, una volta sola.';
-    case 'generate':
-      return v.needsMuapi
-        ? `Con il tuo ok ${madeOf(v)} restano in coda: su nessun tuo computer MuAPI è collegato.`
-        : `Con il tuo ok il tuo computer genera ${mediaCount(itemsOf(v))} con MuAPI, una volta sola. I file vanno su Drive.`;
+    case 'generate': {
+      const made = madeOf(v);
+      const plan = planOf(v);
+      // immagini e reel del mese: con i file pronti HQ compone i post da sé
+      const posts = isSocialDraft(v.draft) ? ' Poi trovi i post da approvare.' : '';
+      if (v.needsMuapi)
+        return `Con il tuo ok ${made} ${made === 'il reel' ? 'resta' : 'restano'} in coda: su nessun tuo computer MuAPI è collegato.`;
+      if (!plan || fromClient(v))
+        return `Con il tuo ok il tuo computer prepara ${made} con i file del cliente, senza spendere niente.${posts}`;
+      return `Con il tuo ok il tuo computer genera ${mediaPlanText(plan)} con MuAPI, una volta sola. I file vanno su Drive.${posts}`;
+    }
     case 'manual':
       return manualSteps(v.draft).length > 0
         ? 'Dopo l’ok va fatto a mano: i passi sono scritti qui sopra.'
@@ -180,7 +233,7 @@ export function decidedText(
     v.executionMode === 'manual'
       ? DO_IT
       : v.executionMode === 'generate'
-        ? `Ora il tuo computer genera ${madeOf(v)}.`
+        ? `Ora il tuo computer ${fromClient(v) ? 'prepara' : 'genera'} ${madeOf(v)}.`
         : '';
   const next = [own, followUpText(v.followUps)].filter(Boolean);
   if (kind === 'edit') return ['Modifica salvata e approvata.', ...next].join(' ');

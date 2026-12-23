@@ -27,7 +27,7 @@ const toneOf = (slug: string): HeroTone => getAgent(slug)?.hero.tone ?? 'concret
 const hero = (slug: string): string => heroNameOf(slug);
 /** Testo tra « » nelle frasi: entro il limite delle citazioni, altrimenti la ripulitura lo sostituirebbe con «…». */
 const quoted = (text: string): string => snippet(text, CHAT_QUOTE_MAX);
-/** Bozze nate insieme a quella nominata. */
+/** Bozze nate insieme a quella nominata: si contano fuori dalle virgolette, che hanno poco spazio. */
 const more = (n: number | undefined): string =>
   !n ? '' : n === 1 ? ' e un’altra bozza' : ` e altre ${n} bozze`;
 
@@ -226,9 +226,9 @@ export class ChatNarrator {
             agentSlug: draft.agentSlug,
             kind: 'result',
             text: agentPhrase(toneOf(draft.agentSlug), 'draftReady', {
-              title: `${quoted(draft.title)}${more(e.payload.more)}`,
+              title: quoted(draft.title),
               approver: draft.requiresCapo ? 'del Capo' : 'di chi approva',
-            }),
+            }).replace('»', () => `»${more(e.payload.more)}`),
             runId: draft.runId,
             draftId: draft.id,
             dedupeKey,

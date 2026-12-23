@@ -1,6 +1,11 @@
 import { DEMO_USER_IDS, type Draft, PILOT_CLIENT_ID, type SocialMonth, WORKSPACE_IDS } from '@hq/core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { DataError, type SocialMonthsView, type SocialStepResult } from '../src/data/types.ts';
+import {
+  DataError,
+  type SocialMonthsView,
+  type SocialReply,
+  type SocialStepResult,
+} from '../src/data/types.ts';
 import { createRuntime, type Runtime } from './runtime.ts';
 import { BackendService } from './service.ts';
 
@@ -65,18 +70,31 @@ afterAll(async () => {
 });
 
 describe('il mese di social dalla scheda del cliente', () => {
+  it('il piano di un mese lo fa scrivere chi segue il cliente, e si vede che Sole ci lavora', async () => {
+    const start = (s: BackendService, month = MESE) =>
+      call<SocialStepResult>(s, 'startSocialPlan', WS, PILOT_CLIENT_ID, month);
+    expect(await code(start(viewer))).toBe('forbidden');
+    expect(await code(start(manager, '2020-01'))).toBe('invalid');
+    await rt.userStore(U.giovanni).clients.setAgentEnabled(PILOT_CLIENT_ID, 'wanda-maximoff', false);
+    expect(await start(manager)).toMatchObject({ ok: false, message: expect.stringContaining('spento') });
+    await rt.userStore(U.giovanni).clients.setAgentEnabled(PILOT_CLIENT_ID, 'wanda-maximoff', true);
+    expect(await start(manager)).toMatchObject({ ok: true });
+    // il mese c'è da subito, anche prima che il piano esista: niente secondo lancio per sbaglio
+    const m = await month();
+    expect(m).toMatchObject({ period: MESE });
+    if (m.step === 'write') {
+      expect(m.writing).toBe(true);
+      expect((await start(manager)).message).toContain('sta già scrivendo');
+    }
+  }, 60_000);
+
   it('il piano da approvare si vede prima ancora di essere salvato', async () => {
-    await call(capo, 'launchAgent', WS, {
-      agentSlug: 'wanda-maximoff',
-      clientId: PILOT_CLIENT_ID,
-      automationId: 'wanda-maximoff.piano-editoriale',
-      month: MESE,
-    });
     const m = await until((x) => x.step === 'approve_plan', 'piano da approvare');
     expect(m.items.map((i) => i.format)).toEqual(['post', 'reel', 'carousel', 'story']);
     expect(Object.values(states(m))).toEqual(['planned', 'planned', 'planned', 'planned']);
     expect(await look(viewer)).toMatchObject({ canLead: false, canPublish: false, canPrepare: false });
     expect(await look(manager)).toMatchObject({ canLead: true, canPublish: false, canPrepare: true });
+    expect(await code(call(capo, 'startSocialPlan', WS, PILOT_CLIENT_ID, MESE))).toBe('conflict');
   }, 60_000);
 
   it('un piano che non regge non si approva, e si legge perché', async () => {
@@ -92,6 +110,13 @@ describe('il mese di social dalla scheda del cliente', () => {
     await call(manager, 'decideDraft', WS, (await month()).planDraftId, { action: 'approve' });
     const m = await until((x) => x.step === 'client', 'risposta del cliente');
     expect(await feed('social.plan_to_client')).toHaveLength(1);
+    // aspetta una persona: chi segue il cliente lo trova in «Da fare»
+    const replies = (s: BackendService) => call<SocialReply[]>(s, 'listSocialReplies', WS);
+    for (const s of [capo, manager])
+      expect(await replies(s)).toMatchObject([
+        { planId: m.planId, period: MESE, client: { id: PILOT_CLIENT_ID } },
+      ]);
+    for (const s of [operatore, viewer]) expect(await replies(s)).toEqual([]);
     for (const s of [operatore, viewer])
       expect(await code(call(s, 'recordClientDecision', WS, planOf(m), { answer: 'yes' }))).toBe('forbidden');
     expect(
@@ -119,6 +144,9 @@ describe('il mese di social dalla scheda del cliente', () => {
     const id = planOf(await month());
     const r = await call<SocialStepResult>(manager, 'recordClientDecision', WS, id, { answer: 'yes' });
     expect(r).toMatchObject({ ok: true });
+    // chi è al lavoro si vede: «Riprendi» non lo fa partire due volte
+    const now = states(await month());
+    expect(Object.values(now)).not.toContain('missing');
     const asked = await until(
       (x) => x.items.every((i) => i.state === 'media_ok'),
       'immagini e reel da approvare',

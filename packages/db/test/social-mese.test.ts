@@ -482,7 +482,7 @@ describe('dai file ai post', () => {
     expect(new Set(done?.driveLinks.map((l) => l.logicalPath))).toEqual(
       new Set(['04_Social/Contenuti/2027-01']),
     );
-    expect(done?.driveLinks.map((l) => l.name).join(' ')).toContain('Post item_02 2');
+    expect(done?.driveLinks.map((l) => l.name).join(' ')).toMatch(/Post \d\d-\d\d \d\d\.\d\d immagine 2/);
 
     const list = await posts();
     expect(list.map((x) => payloadOf(x).itemRef).sort()).toEqual(['item_01', 'item_02', 'item_04']);

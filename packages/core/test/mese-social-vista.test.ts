@@ -134,6 +134,8 @@ describe('il mese di social', () => {
       state: 'media_failed',
       note: expect.stringContaining('Il computer è spento'),
     });
+    // non si sa se sono state generate: prima si controlla, o si pagano due volte
+    expect(at({ state: 'unverified', note: null })?.state).toBe('media_check');
     // rifiutate: si possono rifare, e si legge perché
     expect(
       month({ drafts: [{ ...d, status: 'rejected', decisionReason: 'Troppo scure' } as Draft] }).items[0],

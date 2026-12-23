@@ -1,6 +1,6 @@
 'use client';
 
-import { type MediaItemResult, mediaResultsOf } from '@hq/core/browser';
+import { type MediaItemResult, mediaResultsOf, montageResultOf } from '@hq/core/browser';
 import { Button, cn } from '@hq/ui';
 import { CheckCircle, Clock, Question, Warning } from '@phosphor-icons/react';
 import { WorkOrb } from '@/components/work-orb';
@@ -8,14 +8,14 @@ import type { DraftExecution, DraftView } from '@/data/types';
 import { runsByItself } from '@/lib/esecuzione';
 import { dateTime } from '@/lib/fmt';
 import { smsCostText } from '@/lib/sms';
-import { doneText, executionText, waitsForMe } from './logic';
+import { doneText, executionText, isSocialDraft, waitsForMe } from './logic';
 
 export type ExecutionAct = 'retry' | 'done' | 'happened' | 'not-happened';
 
 const ICON = { queued: Clock, not_started: Warning, failed: Warning, unverified: Question } as const;
 
 /** Il file generato, su Drive: si apre in un'altra scheda. */
-function FileLink({ r }: { r: MediaItemResult }) {
+function FileLink({ r }: { r: Pick<MediaItemResult, 'etichetta' | 'file'> }) {
   if (!r.file || !/^https:\/\//.test(r.file.url)) return <span className="font-medium">{r.etichetta}</span>;
   return (
     <a
@@ -55,7 +55,12 @@ export function ExecutionPanel({
 }) {
   if (!runsByItself(v.executionMode)) return null;
   if (v.draft.status === 'executed') {
-    const made = mediaResultsOf(v.draft.executionResult).filter((r) => r.file);
+    const reel = montageResultOf(v.draft.executionResult)?.file ?? null;
+    const made: Pick<MediaItemResult, 'id' | 'etichetta' | 'file'>[] = [
+      // il reel montato è ciò che esce: viene prima delle clip da cui nasce
+      ...(reel ? [{ id: 'reel', etichetta: 'Il reel montato', file: reel }] : []),
+      ...mediaResultsOf(v.draft.executionResult).filter((r) => r.file),
+    ];
     return (
       <div className="flex items-start gap-2 text-sm text-text-dim">
         <CheckCircle size={17} weight="fill" aria-hidden className="mt-0.5 shrink-0 text-ok" />
@@ -66,7 +71,11 @@ export function ExecutionPanel({
           </p>
           {made.length > 0 ? (
             <>
-              <p className="mt-0.5">Guarda i file prima che vadano in un annuncio.</p>
+              <p className="mt-0.5">
+                {isSocialDraft(v.draft)
+                  ? 'Guarda i file prima di approvare i post.'
+                  : 'Guarda i file prima che vadano in un annuncio.'}
+              </p>
               <ul className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1">
                 {made.map((r) => (
                   <li key={r.id}>

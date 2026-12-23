@@ -44,6 +44,8 @@ export type SocialItemState =
   /** Approvati: i file li prepara il computer. */
   | 'rendering'
   | 'media_failed'
+  /** Non si sa se MuAPI li ha generati: si guarda lì, prima di rifarli. */
+  | 'media_check'
   /** File pronti, post non ancora composto. */
   | 'files_ready'
   | 'post_ok'
@@ -236,6 +238,8 @@ function itemOf(item: SocialPlanItem, input: SocialMonthInput, mine: readonly Dr
   if (d && d.status !== 'rejected') {
     if (d.status === 'pending') return { ...base, state: 'media_ok', note: null };
     const progress = input.progress(d);
+    if (progress?.state === 'unverified')
+      return { ...base, state: 'media_check', note: mediaNote(d, item, progress) };
     if (d.status === 'approved' || d.status === 'edited') {
       if (progress?.state !== 'not_started' && progress?.state !== 'failed')
         return { ...base, state: 'rendering', note: null };

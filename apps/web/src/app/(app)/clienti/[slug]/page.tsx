@@ -4,8 +4,8 @@ import { CLASSIFICATION_AUTO_APPLY_THRESHOLD } from '@hq/core/browser';
 import { AgentAvatar, Badge, Button, buttonClass, PageTitle, Sheet, TabPanel, Tabs } from '@hq/ui';
 import { ArrowSquareOut, ChatCircleDots, GearSix, PencilSimple, Play } from '@phosphor-icons/react';
 import Link from 'next/link';
-import { useParams, useRouter } from 'next/navigation';
-import { useRef, useState } from 'react';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
+import { useEffect, useRef, useState } from 'react';
 import { ClientActivityPanel } from '@/components/client-activity';
 import { CreatedNotice } from '@/components/client-form';
 import { Boundary } from '@/components/common';
@@ -23,12 +23,18 @@ import { AgentsSection } from './agenti';
 import { Impostazioni } from './impostazioni';
 import { Panoramica } from './panoramica';
 import { Profilo } from './profilo';
+import { Social } from './social';
+
+const SECTIONS = ['panoramica', 'profilo', 'social', 'agenti', 'memoria', 'storico', 'impostazioni'];
 
 export default function ClienteDetail() {
   const { slug } = useParams<{ slug: string }>();
   const { workspaceId } = useApp();
-  // sta qui e non nella scheda: dopo un errore di rete e «Riprova» si torna dov'era
-  const [tab, setTab] = useState('panoramica');
+  // la sezione aperta è nell'indirizzo: un collegamento apre quella giusta, e «indietro» ci torna
+  const asked = useSearchParams().get('scheda');
+  const tab = asked && SECTIONS.includes(asked) ? asked : 'panoramica';
+  const setTab = (t: string) =>
+    window.history.replaceState(null, '', `/clienti/${slug}${t === 'panoramica' ? '' : `?scheda=${t}`}`);
   const q = useQuery(
     workspaceId,
     ['clients', 'agents', 'connectors', 'presence'],
@@ -86,6 +92,15 @@ function Scheda({
       tabs.current?.scrollIntoView({ block: 'start' });
     });
   };
+  // da un collegamento a una sezione si arriva lì: sul telefono l'intestazione del cliente riempie lo schermo
+  const [linked] = useState(tab !== 'panoramica');
+  useEffect(() => {
+    if (!linked || !window.matchMedia('(max-width: 767px)').matches) return;
+    tabs.current
+      ?.querySelector('[role="tab"][data-state="active"]')
+      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    tabs.current?.scrollIntoView({ block: 'start' });
+  }, [linked]);
   return (
     <>
       <Header d={d} onTab={jump} />
@@ -99,6 +114,7 @@ function Scheda({
           tabs={[
             { value: 'panoramica', label: 'Panoramica' },
             { value: 'profilo', label: 'Profilo' },
+            { value: 'social', label: 'Social' },
             { value: 'agenti', label: 'Agenti', count: d.agents.filter((a) => a.enabled).length },
             { value: 'memoria', label: 'Memoria', count: d.memory.length },
             { value: 'storico', label: 'Storico' },
@@ -110,6 +126,10 @@ function Scheda({
           </TabPanel>
           <TabPanel value="profilo" className="rounded-card">
             <Profilo d={d} />
+          </TabPanel>
+          <TabPanel value="social" className="rounded-card">
+            <h2 className="sr-only">Social di {d.client.name}</h2>
+            <Social d={d} refresh={refresh} />
           </TabPanel>
           <TabPanel value="agenti" className="rounded-card">
             <h2 className="sr-only">Agenti di {d.client.name}</h2>

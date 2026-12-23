@@ -11,6 +11,7 @@ import {
   isInTab,
   manualSteps,
   nextAfter,
+  socialMonthHref,
   tabOf,
   waitingLabel,
   waitsForMe,
@@ -254,6 +255,31 @@ const clip = (over: Over = {}) =>
       ...over.draft,
     },
   });
+
+describe('una bozza del mese di social', () => {
+  const client = { id: 'c1', slug: 'palestra' } as unknown as DraftView['client'];
+  const href = (draft: Record<string, unknown>) => socialMonthHref(view('x', { client, draft }));
+
+  it('porta al mese giusto nella scheda del cliente', () => {
+    expect(href({ actionId: 'piano-editoriale', payload: { mese: '2027-01' } })).toBe(
+      '/clienti/palestra?scheda=social&mese=2027-01',
+    );
+    // il 31 gennaio alle 23:30 in UTC in Italia è già febbraio
+    expect(
+      href({
+        actionId: 'visual-e-caption',
+        payload: { socialPlanId: 'p1', contenuti: [{ data_ora: '2027-01-31T23:30:00Z' }] },
+      }),
+    ).toBe('/clienti/palestra?scheda=social&mese=2027-02');
+    expect(href({ actionId: 'produzione-reel', payload: { socialPlanId: 'p1' } })).toBe(
+      '/clienti/palestra?scheda=social',
+    );
+  });
+
+  it('le altre bozze non ci portano', () => {
+    expect(href({ actionId: 'creativita-statiche', payload: { servizio: 'muapi' } })).toBeNull();
+  });
+});
 
 describe('approvata, e poi serve ancora qualcuno', () => {
   const exec = (state: 'queued' | 'running' | 'not_started' | 'failed' | 'unverified', over: Over = {}) =>
