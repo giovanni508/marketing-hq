@@ -43,7 +43,7 @@
 7. **Server web e simulazione**: `getSocialMonths`, `recordClientDecision`, `reschedulePost`, finti, scenario.
 8. **Interfaccia**: scheda «Social» del cliente, voce in «Da fare», anteprima del post, «Approva tutti».
 9. **Reel**: montaggio con ffmpeg (scene, testi a schermo, formato), se c'è sul computer; altrimenti la persona sceglie il file finito da Drive.
-10. **Controllo dopo la data**: `get-post` nel report settimanale di Sole; il piano passa a `published`.
+10. **Controllo dopo la data** (fatto, decisione 569): `get-post` ogni quarto d'ora dal computer HQ, non nel report settimanale; il piano passa a `published`.
 11. **Light**, prompt di Sole e Pia, DECISIONI, HANDOFF.
 12. **Prove**: unità, database, scenario simulato, giro con Claude vero sul GoHighLevel finto, interfaccia da computer e telefono.
 

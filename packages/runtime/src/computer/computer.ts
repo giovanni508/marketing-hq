@@ -2,6 +2,7 @@ import type { HealthDeps } from '@hq/connectors/node';
 import { HealthChecker } from '@hq/connectors/node';
 import {
   type AgentRegistry,
+  type ChatService,
   CLAUDE_CODE_CAPABILITY,
   type ClaudeExecutor,
   type Device,
@@ -41,6 +42,8 @@ export interface ComputerRuntime {
   executor: ClaudeExecutor;
   /** Elenco dei materiali dei clienti aggiornato da Drive (lo stesso che usa ogni run). */
   materials?: MaterialsRefresher;
+  /** La chat della squadra: un post non uscito si dice lì. */
+  chat?: Pick<ChatService, 'postAgent'>;
 }
 
 export interface ComputerMachine {
@@ -101,6 +104,11 @@ export interface ComputerOptions {
    * arrivano agli agenti e all'avviso di Mira anche quando non parte nessuna run.
    */
   materials?: (
+    agency: AgencyContext,
+    runtime: ComputerRuntime,
+  ) => { start(): void; stop(): void } | undefined;
+  /** I post social programmati sono usciti davvero? (decisione 569) Un giro ogni quarto d'ora, solo se ce n'è da guardare. */
+  socialCheck?: (
     agency: AgencyContext,
     runtime: ComputerRuntime,
   ) => { start(): void; stop(): void } | undefined;
@@ -166,6 +174,7 @@ interface Unit {
   personReplies?: { start(): void; stop(): void };
   draftOutcomes?: { start(): void; stop(): void };
   materials?: { start(): void; stop(): void };
+  socialCheck?: { start(): void; stop(): void };
   claudeCode?: { start(): void; stop(): void };
   /** Stacca lo scheduler dal bus. */
   offSchedule?: () => void;
@@ -554,6 +563,11 @@ export class Computer {
         unit.materials = materials;
         materials.start();
       }
+      const socialCheck = this.o.socialCheck?.(agency, runtime);
+      if (socialCheck) {
+        unit.socialCheck = socialCheck;
+        socialCheck.start();
+      }
     }
     this.log(`agenzia ${w.name}: computer pronto (${w.role})`);
     return unit;
@@ -628,6 +642,7 @@ export class Computer {
     unit.personReplies?.stop();
     unit.draftOutcomes?.stop();
     unit.materials?.stop();
+    unit.socialCheck?.stop();
     unit.claudeCode?.stop();
     unit.offSchedule?.();
     for (const t of unit.timers) clearInterval(t);

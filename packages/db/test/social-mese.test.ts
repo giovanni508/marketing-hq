@@ -16,8 +16,10 @@ import {
   montageResultOf,
   Runner,
   RunnerRefusal,
+  recentOutcomes,
   recordClientDecision,
   Scheduler,
+  type SocialPost,
   type SocialPostPayload,
   settlePlan,
   socialPostTitle,
@@ -645,6 +647,68 @@ describe('i post si approvano e si programmano', () => {
       { channel: 'facebook', status: 'scheduled', external_id: 'post_ghl_1', item_ref: 'item_02' },
       { channel: 'instagram', status: 'scheduled', external_id: 'post_ghl_1', item_ref: 'item_02' },
     ]);
+  });
+
+  it('il report della settimana riceve i post con il loro esito, non quelli programmati (decisione 569)', async () => {
+    const plan = await planOf();
+    const ago = (days: number) => new Date(Date.now() - days * 24 * 3_600_000).toISOString();
+    const add = (
+      itemRef: string,
+      scheduledAt: string,
+      status: SocialPost['status'],
+      lastError: string | null,
+    ) =>
+      w.capo.social.upsertPost({
+        workspaceId: WS,
+        planId: plan.id,
+        clientId: CLIENT,
+        itemRef,
+        channel: 'facebook',
+        scheduledAt,
+        caption: `Testo di ${itemRef}`,
+        assets: [],
+        status,
+        approvedBy: U.giovanni,
+        externalId: `rep_${itemRef}`,
+        publishedUrl: status === 'published' ? 'https://www.facebook.com/p/1' : null,
+        publishedAt: null,
+        attempts: 1,
+        lastError,
+      });
+    await add('r_uscito', ago(3), 'published', null);
+    await add('r_perso', ago(2), 'failed', 'Token scaduto');
+    await add('r_dubbio', ago(1), 'scheduled', null);
+    await add('r_vecchio', ago(20), 'published', null);
+    expect(await recentOutcomes(w.capo, CLIENT)).toMatchObject([
+      { uscita: 'r_uscito', esito: 'uscito', dettaglio: 'https://www.facebook.com/p/1' },
+      { uscita: 'r_perso', esito: 'non uscito', dettaglio: 'Token scaduto' },
+      { uscita: 'r_dubbio', esito: 'da verificare', dettaglio: null },
+    ]);
+    let prompt = '';
+    const claude = new FakeExecutor((req) => {
+      prompt = `${req.systemPrompt ?? ''}\n${req.prompt}`;
+      return 'niente';
+    });
+    await new Runner({
+      store: w.capo,
+      executor: claude,
+      drive: w.drive,
+      bus: w.bus,
+      agents: real,
+      outputWriter: driveOutputWriter({ drive: w.drive, store: w.capo.clients }),
+    } as never)
+      .launch({
+        workspaceId: WS,
+        agentSlug: SOLE,
+        clientId: CLIENT,
+        launchedBy: U.giovanni,
+        deviceId: DEVICE.pcUfficio,
+        automationId: 'wanda-maximoff.report-social',
+      })
+      .catch(() => null);
+    expect(prompt).toContain('uscite_recenti');
+    expect(prompt).toContain('Token scaduto');
+    expect(prompt).not.toContain('r_vecchio');
   });
 
   it('un operatore non può dire il sì del cliente', async () => {

@@ -13,6 +13,7 @@ import { type FormEvent, useEffect, useState } from 'react';
 import { useToast } from '@/components/toast';
 import type { SocialPostChange } from '@/data/types';
 import {
+  askableOut,
   canChange,
   fileName,
   filesOf,
@@ -101,7 +102,8 @@ function ChangeForm({
   loadFiles: () => Promise<SocialPostMedia[]>;
 }) {
   const start = localParts(item.at);
-  const late = item.state === 'late';
+  // passata, o non uscito quel giorno
+  const late = item.state === 'late' || item.state === 'not_published';
   const needsFile = item.files.length === 0;
   // una data già passata non si propone: la sceglie la persona
   const [day, setDay] = useState(late ? '' : start.day);
@@ -215,19 +217,24 @@ export function ItemDetail({
   busy,
   onApprove,
   onChange,
+  onConfirm,
   loadFiles,
 }: {
   item: SocialMonthItem;
   month: SocialMonth;
   can: Can;
-  busy: 'approve' | 'change' | null;
+  busy: 'approve' | 'change' | 'confirm' | null;
   onApprove: (draftIds: string[]) => void;
   onChange: (c: SocialPostChange) => void;
+  /** Con la data già passata: `out` = è uscito. */
+  onConfirm: (draftIds: string[], out: boolean) => void;
   loadFiles: () => Promise<SocialPostMedia[]>;
 }) {
   const toast = useToast();
   const s = stateText(item.state);
   const pending = item.posts.filter((p) => p.state === 'post_ok');
+  const ask = askableOut(item, can);
+  const missing = item.state === 'not_published';
   const hand = item.posts.some((p) => p.state === 'by_hand');
   const open = item.posts.find((p) => p.state === item.state)?.draftId ?? item.mediaDraftId;
   const link = item.posts.find((p) => p.url)?.url ?? null;
@@ -239,6 +246,53 @@ export function ItemDetail({
       toast('Non riesco a copiare: seleziona il testo e copialo.', 'error');
     }
   };
+  const confirm =
+    ask.length > 0 ? (
+      <div className="flex flex-col gap-3 border-t border-line pt-4">
+        <div>
+          <h3 className="text-sm font-semibold">
+            {missing ? 'Lo hai sistemato tu?' : item.state === 'due' ? 'Lo hai già visto?' : 'È uscito?'}
+          </h3>
+          <p className="mt-1 max-w-[62ch] text-[13px] text-text-dim">
+            {missing
+              ? 'Se nel frattempo lo hai pubblicato a mano o da GoHighLevel, segnalo: non serve una data nuova.'
+              : item.state === 'due'
+                ? 'HQ lo controlla da solo entro qualche ora. Se lo sai già, segnalo tu.'
+                : 'HQ non ha potuto controllare: guarda sulla pagina del cliente e segnalo qui.'}
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant={item.state === 'unchecked' ? 'primary' : 'secondary'}
+            className="max-md:h-11 max-md:flex-1"
+            busy={busy === 'confirm'}
+            disabled={busy !== null}
+            onClick={() =>
+              onConfirm(
+                ask.map((p) => p.draftId),
+                true,
+              )
+            }
+          >
+            {missing ? 'Sì, ora è uscito' : 'È uscito'}
+          </Button>
+          {missing ? null : (
+            <Button
+              className="max-md:h-11 max-md:flex-1"
+              disabled={busy !== null}
+              onClick={() =>
+                onConfirm(
+                  ask.map((p) => p.draftId),
+                  false,
+                )
+              }
+            >
+              Non è uscito
+            </Button>
+          )}
+        </div>
+      </div>
+    ) : null;
   return (
     <div className="flex flex-col gap-4">
       <div>
@@ -308,9 +362,12 @@ export function ItemDetail({
           </a>
         ) : null}
       </div>
+      {missing ? null : confirm}
       {canChange(item, month, can) ? (
         <ChangeForm item={item} busy={busy === 'change'} onSave={onChange} loadFiles={loadFiles} />
       ) : null}
+      {/* non uscito: prima la data nuova, poi il caso in cui ci ha già pensato una persona */}
+      {missing ? confirm : null}
     </div>
   );
 }

@@ -3013,6 +3013,9 @@ export class FixtureDataSource implements DataSource {
   async changeSocialPost(): Promise<SocialStepResult> {
     throw new DataError('not_found', 'Piano non trovato.');
   }
+  async confirmSocialPosts(): Promise<SocialStepResult> {
+    throw new DataError('not_found', 'Piano non trovato.');
+  }
   async listSocialFiles(): Promise<SocialPostMedia[]> {
     return [];
   }

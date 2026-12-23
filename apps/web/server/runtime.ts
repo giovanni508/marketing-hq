@@ -76,6 +76,12 @@ import {
 } from '@hq/runtime/history-import';
 import { createMaterialsRefresher, materialsReport } from '@hq/runtime/materials';
 import {
+  createSocialCheck,
+  FakePostReader,
+  type PostReader,
+  type SocialCheck,
+} from '@hq/runtime/social-check';
+import {
   createStyleGuideHandler,
   FakePageFetcher,
   FakeStyleGhlReader,
@@ -122,6 +128,8 @@ export interface RuntimeOptions {
   vivo?: boolean;
   /** Ogni quanto i worker guardano la coda. */
   pollMs?: number;
+  /** Chi rilegge i post programmati passata la data (default: li trova tutti usciti). */
+  postReader?: PostReader;
   /** Avvia i worker in-process (default sì). */
   workers?: boolean;
   /**
@@ -576,6 +584,7 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
   const media = new FakeMediaGenerator({ delayMs: Math.min(llmDelayMs, 1500) });
   const runners = new Map<string, Runner>();
   const workers: Worker[] = [];
+  const socialChecks: SocialCheck[] = [];
   const runnerFor = (userId: string): Runner => {
     let r = runners.get(userId);
     if (!r) {
@@ -785,6 +794,26 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
       });
       worker.start();
       workers.push(worker);
+      // i post programmati sono usciti? (decisione 569) Stesso giro del computer vero, con un GoHighLevel finto
+      const role = roles.get(d.user_id);
+      if (
+        role === 'capo' &&
+        deviceRows.find((x) => x.user_id === d.user_id && x.workspace_id === d.workspace_id) === d
+      ) {
+        const check = createSocialCheck({
+          store: s,
+          reader: options.postReader ?? new FakePostReader(),
+          chat: chatFor(d.user_id),
+          agency: { workspaceId: d.workspace_id, workspaceName: 'simulata', role },
+          userId: d.user_id,
+          afterMs: 0,
+          firstAfterMs: 1000,
+          everyMs: Math.max(1000, pollMs * 5),
+          onChange: () => hub.topics(d.workspace_id, 'agents', 'drafts', 'activity', 'chat'),
+        });
+        check.start();
+        socialChecks.push(check);
+      }
     }
 
   const launchers = new Map<string, AgentLauncher>();
@@ -926,6 +955,7 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
       clearInterval(dictationSweep);
       if (jobSweep) clearInterval(jobSweep);
       for (const w of workers) w.stop();
+      for (const c of socialChecks) c.stop();
       await simClaudeCode.stop();
       notifier?.close();
       await notifier?.idle();

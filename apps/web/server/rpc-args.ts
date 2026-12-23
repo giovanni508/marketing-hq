@@ -173,6 +173,7 @@ export const RPC_ARGS = {
       fileIds: z.array(z.string().min(1).max(200)).min(1).max(10).optional(),
     }),
   ]),
+  confirmSocialPosts: z.tuple([Id, Id, z.array(Id).min(1).max(100), z.boolean()]),
   listSocialFiles: z.tuple([Id, Id]),
   // «Passa a Claude Code» (decisioni 510-514)
   startClaudeCode: z.tuple([Id, z.object({ clientId: Id.nullable() })]),

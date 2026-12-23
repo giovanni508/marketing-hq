@@ -110,6 +110,7 @@ import {
   itemsToProduce,
   planInProduction,
 } from '../social/month.ts';
+import { recentOutcomes, SOCIAL_REPORT_AUTOMATION } from '../social/outcome.ts';
 import { draftFilesOf } from '../store/draft-files.ts';
 import type { HqStore } from '../store/extensions.ts';
 import { STYLE_GUIDE_TAG } from '../style/limits.ts';
@@ -623,6 +624,11 @@ export class Runner {
           }
         : null;
     if (socialWork?.todo.length) opts = { ...opts, uscite_da_produrre: socialWork.todo.map((x) => x.ref) };
+    // il report della settimana conta i post usciti davvero, non quelli programmati (decisione 569)
+    if (automation?.id === SOCIAL_REPORT_AUTOMATION && req.clientId && !approved) {
+      const recent = await recentOutcomes(store, req.clientId, this.now());
+      if (recent.length > 0) opts = { ...opts, uscite_recenti: recent };
+    }
 
     if (mediaPlan && approved && approvedAction)
       return this.launchMedia(req, { manifest, draft: approved, action: approvedAction, plan: mediaPlan });

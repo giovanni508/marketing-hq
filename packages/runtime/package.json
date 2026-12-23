@@ -11,6 +11,7 @@
     "./history-import": "./src/history-import/index.ts",
     "./account-discovery": "./src/account-discovery/index.ts",
     "./style-guide": "./src/style-guide/index.ts",
+    "./social-check": "./src/social-check/index.ts",
     "./claude-account": "./src/computer/claude-account.ts",
     "./computer": "./src/computer/index.ts",
     "./inventory": "./src/inventory/index.ts"

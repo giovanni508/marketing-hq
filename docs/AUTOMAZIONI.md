@@ -66,6 +66,8 @@
 | 28 | Pubblicazione diretta su Facebook e Instagram | Quando i file sono pronti; esce alle date del piano (i post li prepara HQ) | GoHighLevel (pianificatore social) | Azione reale |
 | 29 | Report social | Lunedì | Meta | Bozza |
 
+Passata la data, il computer HQ controlla da solo che ogni post programmato sia uscito davvero (decisione 569): sola lettura in GoHighLevel, nessun lavoro in coda. Un post non uscito diventa un avviso in chat e si riprogramma dalla scheda «Social» del cliente.
+
 ## Kara Danvers · Community e reel
 
 | # | Automazione | Quando | Strumenti | Livello |

@@ -642,6 +642,8 @@ export interface SocialRepository {
   /** Il DB rifiuta i passaggi saltati e i ruoli non abilitati. */
   transition(planId: Id, to: SocialPlanStatus, notes?: string): Promise<SocialPlan>;
   listPosts(planId: Id): Promise<SocialPost[]>;
+  /** Post programmati nel pianificatore con la data in quell'intervallo: da ricontrollare (contratti 1.14). */
+  duePosts?(workspaceId: Id, between: { from: string; to: string }): Promise<SocialPost[]>;
   upsertPost(input: Omit<SocialPost, 'id' | 'createdAt' | 'updatedAt'>): Promise<SocialPost>;
 }
 

@@ -278,6 +278,8 @@ export interface DataSource {
     itemRef: string,
     change: SocialPostChange,
   ): Promise<SocialStepResult>;
+  /** Con la data già passata: è uscito o no, dove HQ non ha potuto guardare da sé (decisione 569). */
+  confirmSocialPosts(workspaceId: Id, planId: Id, draftIds: Id[], out: boolean): Promise<SocialStepResult>;
   /** Foto e video della cartella Drive del cliente che un post può usare. */
   listSocialFiles(workspaceId: Id, clientId: Id): Promise<SocialPostMedia[]>;
 

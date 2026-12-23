@@ -36,5 +36,7 @@ export * from './social/ghl-post.ts';
 // il mese di social di un cliente (decisioni 564 e 566)
 export * from './social/month.ts';
 export * from './social/month-view.ts';
+// il post è uscito davvero? (decisione 569)
+export * from './social/outcome.ts';
 export * from './style/index.ts';
 export * from './text.ts';

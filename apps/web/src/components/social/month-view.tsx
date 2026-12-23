@@ -32,6 +32,7 @@ export interface MonthActs {
   answer: (a: SocialClientAnswer) => void;
   resume: (turnOn: readonly Mate[]) => void;
   approvePosts: (draftIds: string[]) => void;
+  confirmOut: (draftIds: string[]) => void;
   openItem: (ref: string) => void;
 }
 
@@ -264,6 +265,16 @@ function TodoRow({ t, month, acts, main }: { t: Todo; month: SocialMonth; acts: 
       </Button>
     ) : a.type === 'approve_posts' ? (
       <ApprovePosts month={month} ids={a.draftIds} acts={acts} main={main} />
+    ) : a.type === 'confirm_out' ? (
+      <Button
+        variant={variant}
+        className={wide}
+        busy={busy}
+        disabled={off}
+        onClick={() => acts.confirmOut(a.draftIds)}
+      >
+        {a.draftIds.length === 1 ? 'Sì, è uscito' : 'Sì, sono usciti tutti'}
+      </Button>
     ) : a.type === 'drafts' ? (
       a.draftIds.map((id, i) => (
         <Link key={id} href={draftHref(id)} className={buttonClass(variant, 'md', wide)}>

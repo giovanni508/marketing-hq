@@ -41,7 +41,8 @@ const STATE: Record<SocialItemState, { label: string; tone: Tone }> = {
   check: { label: 'Da controllare', tone: 'signal' },
   refused: { label: 'Rifiutato', tone: 'quiet' },
   scheduled: { label: 'Programmato', tone: 'ok' },
-  due: { label: 'Data arrivata', tone: 'ok' },
+  due: { label: 'In uscita', tone: 'info' },
+  unchecked: { label: 'Da verificare', tone: 'signal' },
   published: { label: 'Pubblicato', tone: 'ok' },
   not_published: { label: 'Non uscito', tone: 'bad' },
 };
@@ -79,6 +80,8 @@ export type TodoAct =
   | { type: 'client' }
   | { type: 'resume'; turnOn: readonly Mate[] }
   | { type: 'approve_posts'; draftIds: string[] }
+  /** Un tocco solo: sono usciti tutti. Se uno manca si apre l'uscita. */
+  | { type: 'confirm_out'; draftIds: string[] }
   /** Si apre in Approvazioni: lì ci sono prezzo, prompt e «Riprova». */
   | { type: 'drafts'; label: string; draftIds: string[] }
   /** Si apre l'uscita. */
@@ -248,9 +251,24 @@ function workTodos(m: SocialMonth, can: Can): Todo[] {
     add(can.canPublish, {
       key: 'not_published',
       text: some(out.length, 'Un post non è uscito.', '# post non sono usciti.'),
+      detail: 'Dentro leggi perché, e puoi scegliere una data nuova.',
       tone: 'bad',
       act: { type: 'item', label: 'Vedi perché', ref: out[0].ref },
     });
+  const unseen = posts('unchecked');
+  if (unseen.length)
+    add(
+      can.canLead,
+      {
+        key: 'unchecked',
+        text: some(unseen.length, 'Un post è uscito?', '# post sono usciti?'),
+        detail:
+          'HQ non ha potuto controllare. Guarda sulla pagina del cliente; se uno manca, aprilo qui sotto e segnalo.',
+        tone: 'signal',
+        act: { type: 'confirm_out', draftIds: unseen.map((p) => p.draftId) },
+      },
+      'Lo segna chi segue questo cliente.',
+    );
   const failed = posts('post_failed');
   if (failed.length)
     add(can.canPublish, {
@@ -385,12 +403,18 @@ function workTodos(m: SocialMonth, can: Can): Todo[] {
   const all = [...mine, ...others, ...auto];
   if (all.length > 0) return all;
   const next = items('scheduled')[0];
+  const last = items('due')[0];
+  const outside = items('published');
   return [
     {
       key: 'done',
       text: next
         ? 'È tutto programmato: i post escono da soli.'
-        : 'Per questo mese non resta niente da fare.',
+        : last
+          ? 'Gli ultimi post stanno uscendo: HQ controlla da solo che ci siano.'
+          : outside.length > 0
+            ? 'I post di questo mese sono usciti.'
+            : 'Per questo mese non resta niente da fare.',
       tone: 'ok',
       act: null,
     },
@@ -404,13 +428,14 @@ export function monthLine(m: SocialMonth): string {
   const count = (...s: SocialItemState[]) => m.items.filter((i) => s.includes(i.state)).length;
   const parts = [
     some(count('published'), 'una pubblicata', '# pubblicate'),
-    some(count('scheduled', 'due'), 'una programmata', '# programmate'),
+    some(count('scheduled', 'due', 'unchecked'), 'una programmata', '# programmate'),
+    some(count('not_published'), 'una non uscita', '# non uscite'),
   ].filter((t) => !t.startsWith('0 '));
   return [some(n, 'Un’uscita', '# uscite'), ...parts].join(', ');
 }
 
 // ------------------------------------------------------------ cambiare un'uscita
-const CLOSED: readonly SocialItemState[] = ['scheduled', 'due', 'published', 'not_published'];
+const CLOSED: readonly SocialItemState[] = ['scheduled', 'due', 'unchecked', 'published'];
 
 /** Data e file di un'uscita si possono cambiare adesso, da chi guarda. */
 export function canChange(i: SocialMonthItem, m: SocialMonth, can: Can): boolean {
@@ -424,6 +449,10 @@ export function canChange(i: SocialMonthItem, m: SocialMonth, can: Can): boolean
     live.some((p) => !CLOSED.includes(p.state))
   );
 }
+
+/** I post di cui chi guarda può dire se sono usciti. */
+export const askableOut = (i: SocialMonthItem, can: Pick<Can, 'canLead'>) =>
+  can.canLead ? i.posts.filter((p) => ['due', 'unchecked', 'not_published'].includes(p.state)) : [];
 
 /** Quanti file accetta un'uscita: un carosello da 2 a 10, il resto uno. */
 export const filesOf = (i: Pick<SocialMonthItem, 'format'>): { min: number; max: number } =>

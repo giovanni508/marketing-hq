@@ -178,6 +178,9 @@ function Months({
       });
     },
     approvePosts: (ids) => void approve('post_ok', ids),
+    confirmOut: (ids) => {
+      if (planId) void run('unchecked', () => ds.confirmSocialPosts(workspaceId, planId, ids, true));
+    },
     openItem: setRef,
   };
   return (
@@ -193,11 +196,14 @@ function Months({
         item={month.items.find((i) => i.ref === ref) ?? null}
         month={month}
         can={v}
-        busy={busy === 'item' ? 'approve' : busy === 'change' ? 'change' : null}
+        busy={busy === 'item' ? 'approve' : busy === 'change' || busy === 'confirm' ? busy : null}
         onClose={() => setRef(null)}
         onApprove={(ids) => void approve('item', ids).then((ok) => ok && setRef(null))}
         onChange={(c) => {
           if (planId && ref) void run('change', () => ds.changeSocialPost(workspaceId, planId, ref, c));
+        }}
+        onConfirm={(ids, out) => {
+          if (planId) void run('confirm', () => ds.confirmSocialPosts(workspaceId, planId, ids, out));
         }}
         loadFiles={() => ds.listSocialFiles(workspaceId, d.client.id)}
       />

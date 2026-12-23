@@ -13,6 +13,7 @@ import {
   SOCIAL_POST_ACTION,
   type SocialPostChannel,
   type SocialPostMedia,
+  type SocialPostPayload,
   socialPostIsAutomatic,
   socialPostIsLate,
 } from './ghl-post.ts';
@@ -58,8 +59,10 @@ export type SocialItemState =
   | 'check'
   | 'refused'
   | 'scheduled'
-  /** Il giorno è passato, ma nessuno ha ancora controllato che sia uscito. */
+  /** La data è appena arrivata: HQ controlla da sé se è uscito. */
   | 'due'
+  /** HQ non può controllare, o non c'è riuscito per più di un giorno: lo dice una persona. */
+  | 'unchecked'
   | 'published'
   | 'not_published';
 
@@ -71,6 +74,7 @@ const URGENCY: readonly SocialItemState[] = [
   'late',
   'by_hand',
   'post_ok',
+  'unchecked',
   'scheduling',
   'due',
   'scheduled',
@@ -91,6 +95,8 @@ export interface SocialMonthPost {
   state: SocialItemState;
   note: string | null;
   url: string | null;
+  /** I canali su cui non è uscito: si possono riprogrammare con una data nuova. */
+  missed: SocialPostChannel[];
 }
 
 export interface SocialMonthItem {
@@ -156,27 +162,57 @@ export const PLAN_AUTOMATION = 'wanda-maximoff.piano-editoriale';
 export const VISUALS_AUTOMATION = 'wanda-maximoff.visual-e-caption';
 export const REEL_AUTOMATION = 'kara-danvers.produzione-reel';
 
-function postOf(d: Draft, input: SocialMonthInput): SocialMonthPost | null {
-  if (!isSocialPostPayload(d.payload)) return null;
-  const p = d.payload;
+/** Un giorno per controllare, più le ore in cui il computer HQ può essere spento la notte. */
+const UNCHECKED_AFTER_MS = 36 * 60 * 60_000;
+
+/** I post di un'uscita, dal più nuovo. */
+function postsOf(drafts: readonly Draft[], input: SocialMonthInput): SocialMonthPost[] {
+  const taken = new Set<SocialPostChannel>();
+  return drafts.flatMap((d) => {
+    if (!isSocialPostPayload(d.payload)) return [];
+    const { canali } = d.payload;
+    // un canale su cui non era uscito e che si è riprogrammato è della bozza nuova: a quella vecchia restano gli altri
+    const channels = d.status === 'executed' ? canali.filter((c) => !taken.has(c)) : canali;
+    if (d.status !== 'rejected') for (const c of canali) taken.add(c);
+    return channels.length > 0 ? [postOf(d, d.payload, channels, input)] : [];
+  });
+}
+
+function postOf(
+  d: Draft,
+  p: SocialPostPayload,
+  channels: SocialPostChannel[],
+  input: SocialMonthInput,
+): SocialMonthPost {
   const automatic = socialPostIsAutomatic(p);
-  const rows = input.posts.filter((x) => x.itemRef === p.itemRef && p.canali.includes(x.channel));
+  const rows = input.posts.filter((x) => x.itemRef === p.itemRef && channels.includes(x.channel));
   const progress = input.progress(d);
   const past = Date.parse(p.scheduledAt) <= input.now.getTime();
   const base = {
     draftId: d.id,
-    channels: p.canali,
+    channels,
     automatic,
     note: null,
     url: rows.find((x) => x.publishedUrl)?.publishedUrl ?? null,
+    missed: [],
   };
   if (d.status === 'rejected') return { ...base, state: 'refused', note: d.decisionReason };
   if (d.status === 'executed') {
-    const failed = rows.find((x) => x.status === 'failed');
-    if (failed) return { ...base, state: 'not_published', note: failed.lastError };
+    const failed = rows.filter((x) => x.status === 'failed');
+    if (failed[0])
+      return {
+        ...base,
+        state: 'not_published',
+        note: failed[0].lastError,
+        missed: failed.map((x) => x.channel),
+      };
     if (rows.length > 0 && rows.every((x) => x.status === 'published'))
       return { ...base, state: 'published' };
-    return { ...base, state: past ? 'due' : 'scheduled' };
+    if (!past) return { ...base, state: 'scheduled' };
+    // senza l'id di GoHighLevel (fatto a mano) HQ non può guardare: lo si chiede subito
+    const readable = rows.some((x) => x.status === 'scheduled' && x.externalId);
+    const waited = input.now.getTime() - Date.parse(p.scheduledAt);
+    return { ...base, state: readable && waited < UNCHECKED_AFTER_MS ? 'due' : 'unchecked' };
   }
   if (progress?.state === 'unverified') return { ...base, state: 'check', note: progress.note };
   if (progress?.state === 'running') return { ...base, state: 'scheduling' };
@@ -213,7 +249,7 @@ function itemOf(item: SocialPlanItem, input: SocialMonthInput, mine: readonly Dr
   // un post rifiutato conta solo se non ce n'è uno nuovo
   const live = all.filter((d) => d.status !== 'rejected');
   const postDrafts = live.length > 0 ? live : all.slice(0, 1);
-  const posts = postDrafts.flatMap((d) => postOf(d, input) ?? []);
+  const posts = postsOf(postDrafts, input);
   const shown = postDrafts.find((d) => isSocialPostPayload(d.payload))?.payload;
   const post = isSocialPostPayload(shown) ? shown : null;
   const base = {

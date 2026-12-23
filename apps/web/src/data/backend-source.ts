@@ -906,6 +906,9 @@ export class BackendDataSource implements DataSource {
   changeSocialPost(ws: Id, planId: Id, ref: string, change: SocialPostChange): Promise<SocialStepResult> {
     return this.rpc('changeSocialPost', ws, planId, ref, change);
   }
+  confirmSocialPosts(ws: Id, planId: Id, draftIds: Id[], out: boolean): Promise<SocialStepResult> {
+    return this.rpc('confirmSocialPosts', ws, planId, draftIds, out);
+  }
   listSocialFiles(ws: Id, clientId: Id): Promise<SocialPostMedia[]> {
     return this.rpc('listSocialFiles', ws, clientId);
   }

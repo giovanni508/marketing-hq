@@ -934,6 +934,20 @@ function social(g: Gateway): SocialRepository {
       });
       return rows.map(mapPost);
     },
+    async duePosts(workspaceId, { from, to }) {
+      const rows = await g.select('social_posts', {
+        where: [
+          f.eq('workspace_id', workspaceId),
+          f.eq('status', 'scheduled'),
+          f.gte('scheduled_at', from),
+          f.lte('scheduled_at', to),
+          f.notNull('external_id'),
+        ],
+        order: [{ column: 'scheduled_at' }],
+        limit: 200,
+      });
+      return rows.map(mapPost);
+    },
     async upsertPost(input) {
       const rows = await g.insert('social_posts', toRow(input), {
         onConflict: ['plan_id', 'item_ref', 'channel'],

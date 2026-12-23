@@ -1,4 +1,13 @@
-import { DEMO_USER_IDS, type Draft, PILOT_CLIENT_ID, type SocialMonth, WORKSPACE_IDS } from '@hq/core';
+import {
+  DEMO_USER_IDS,
+  type Draft,
+  PILOT_CLIENT_ID,
+  type PlannerPost,
+  type SocialMonth,
+  type SocialMonthItem,
+  WORKSPACE_IDS,
+} from '@hq/core';
+import { FakePostReader } from '@hq/runtime/social-check';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   DataError,
@@ -20,6 +29,8 @@ next.setUTCDate(1);
 next.setUTCMonth(next.getUTCMonth() + 2);
 const MESE = next.toISOString().slice(0, 7);
 
+/** Cosa risponde GoHighLevel su ogni post, per id; di quelli che mancano non dice niente. */
+const outcomes = new Map<string, Partial<PlannerPost>>();
 let rt: Runtime;
 let capo: BackendService;
 let manager: BackendService;
@@ -57,7 +68,19 @@ const feed = async (type: string) =>
   ).rows.map((r) => r.summary);
 
 beforeAll(async () => {
-  rt = await createRuntime({ dataDir: null, driveDir: null, stateFile: null, llmDelayMs: 0, pollMs: 20 });
+  rt = await createRuntime({
+    dataDir: null,
+    driveDir: null,
+    stateFile: null,
+    llmDelayMs: 0,
+    pollMs: 20,
+    postReader: new FakePostReader((id) => {
+      const o = outcomes.get(id);
+      return o
+        ? { status: 'published', platform: null, publishedAt: null, url: null, error: null, ...o }
+        : null;
+    }),
+  });
   capo = new BackendService(rt, U.giovanni);
   manager = new BackendService(rt, U.socio);
   operatore = new BackendService(rt, U.operatore);
@@ -218,5 +241,100 @@ describe('il mese di social dalla scheda del cliente', () => {
         call(capo, 'changeSocialPost', WS, planOf(m), 'item_01', { at: `${MESE}-06T10:00:00.000Z` }),
       ),
     ).toBe('conflict');
+  }, 60_000);
+});
+
+describe('passata la data: sono usciti davvero?', () => {
+  const itemOf = async (ref: string) => (await month()).items.find((i) => i.ref === ref) as SocialMonthItem;
+  const draftOf = async (ref: string) => (await itemOf(ref)).posts[0]?.draftId as string;
+  /** Il tempo passa: la data di quell'uscita diventa `hours` ore fa. */
+  const pass = async (ref: string, hours: number, answer?: Partial<PlannerPost>) => {
+    const id = await draftOf(ref);
+    const at = new Date(Date.now() - hours * 3_600_000).toISOString();
+    const [row] = (await rt.service.social.listPosts(planOf(await month()))).filter((p) => p.itemRef === ref);
+    if (answer) outcomes.set(row?.externalId as string, answer);
+    // il contenuto di una bozza decisa non si cambia: qui si finge soltanto che sia passato del tempo
+    await rt.root.db.pg.exec(`
+      set session_replication_role = replica;
+      update public.drafts set payload = jsonb_set(payload, '{scheduledAt}', to_jsonb('${at}'::text)) where id = '${id}';
+      set session_replication_role = default;
+      update public.social_posts set scheduled_at = '${at}' where item_ref = '${ref}' and status = 'scheduled';`);
+    return id;
+  };
+  const confirm = (s: BackendService, ids: string[], out: boolean) =>
+    call<SocialStepResult>(s, 'confirmSocialPosts', WS, planId, ids, out);
+  let planId = '';
+
+  it('HQ lo legge da solo: uscito con il collegamento, non uscito con il motivo e un avviso in chat', async () => {
+    planId = planOf(await month());
+    await pass('item_01', 1, { url: 'https://www.facebook.com/esempio/posts/1', platform: 'facebook' });
+    await pass('item_02', 1, { status: 'failed', error: 'Token scaduto' });
+    const m = await until(
+      (x) => ['item_01', 'item_02'].every((r) => !['due', 'scheduled'].includes(states(x)[r] as string)),
+      'esito dei post',
+    );
+    expect(states(m)).toMatchObject({ item_01: 'published', item_02: 'not_published' });
+    expect(m.step).toBe('publish');
+    expect(m.items.find((i) => i.ref === 'item_01')?.posts[0]?.url).toContain('facebook.com');
+    expect(m.items.find((i) => i.ref === 'item_02')?.posts[0]).toMatchObject({
+      note: expect.stringContaining('Token scaduto'),
+      missed: ['facebook', 'instagram'],
+    });
+    for (let i = 0; i < 100 && (await feed('agent.alert')).length === 0; i++)
+      await new Promise((r) => setTimeout(r, 20));
+    expect((await feed('agent.alert')).filter((s) => s.includes('non è uscito'))).toHaveLength(1);
+    const { rows } = await rt.root.db.pg.query<{ body: string }>(
+      `select * from public.chat_messages where dedupe_key like 'social:%:non-uscito'`,
+    );
+    expect(rows).toHaveLength(1);
+  }, 60_000);
+
+  it('quello non uscito si riprogramma con una data nuova, e quello di prima resta nella storia', async () => {
+    const before = await draftOf('item_02');
+    const change = (s: BackendService, over: object) =>
+      call<SocialStepResult>(s, 'changeSocialPost', WS, planId, 'item_02', over);
+    expect(await code(change(manager, { at: `${MESE}-20T10:00:00.000Z` }))).toBe('forbidden');
+    expect(await change(capo, { at: `${MESE}-20T10:00:00.000Z` })).toMatchObject({ ok: true });
+    const again = await itemOf('item_02');
+    expect(again).toMatchObject({ state: 'post_ok', at: `${MESE}-20T10:00:00.000Z` });
+    expect(again.posts).toHaveLength(1);
+    expect(again.posts[0]?.draftId).not.toBe(before);
+    expect((await rt.service.drafts.get(before))?.status).toBe('executed');
+    // torna da approvare: è una pubblicazione
+    await approve(again.posts[0]?.draftId as string);
+    await until((x) => states(x).item_02 === 'scheduled', 'post riprogrammato');
+    const rows = (await rt.service.social.listPosts(planId)).filter((p) => p.itemRef === 'item_02');
+    expect(rows.map((p) => p.status)).toEqual(['scheduled', 'scheduled']);
+    expect(rows.every((p) => p.lastError === null)).toBe(true);
+    // uscito il primo, non si tocca più
+    expect(
+      await code(call(capo, 'changeSocialPost', WS, planId, 'item_01', { at: `${MESE}-21T10:00:00.000Z` })),
+    ).toBe('conflict');
+  }, 60_000);
+
+  it('dove HQ non può guardare lo dice chi segue il cliente, e può correggersi', async () => {
+    const reel = await draftOf('item_03');
+    // la data non è ancora arrivata: non c'è niente da segnare
+    expect(await code(confirm(capo, [reel], true))).toBe('conflict');
+    await pass('item_03', 40);
+    expect((await itemOf('item_03')).state).toBe('unchecked');
+    for (const s of [operatore, viewer]) expect(await code(confirm(s, [reel], true))).toBe('forbidden');
+    expect(await code(confirm(capo, ['00000000-0000-4000-8000-00000000dead'], true))).toBe('not_found');
+    expect((await confirm(manager, [reel], false)).message).toContain('data nuova');
+    expect(await itemOf('item_03')).toMatchObject({
+      state: 'not_published',
+      posts: [{ note: expect.stringMatching(/^Lo ha segnato /) }],
+    });
+    // lo ha pubblicato a mano in GoHighLevel: adesso c'è
+    expect((await confirm(manager, [reel], true)).message).toBe('Segnato: è uscito.');
+    expect((await itemOf('item_03')).state).toBe('published');
+    expect(await code(confirm(manager, [reel], true))).toBe('conflict');
+  }, 60_000);
+
+  it('usciti tutti, il mese è pubblicato', async () => {
+    const ids = [await pass('item_02', 40), await pass('item_04', 40)];
+    expect((await month()).step).toBe('publish');
+    expect((await confirm(manager, ids, true)).message).toBe('Segnati: sono usciti 2 post.');
+    expect(await month()).toMatchObject({ step: 'done', status: 'published' });
   }, 60_000);
 });

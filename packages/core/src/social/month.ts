@@ -584,6 +584,12 @@ export async function composeSocialPosts(
     socialAccountsOf(store, plan.clientId),
     timeZoneOf(store, plan.workspaceId),
   ]);
+  // un post non uscito si rifà solo se lo chiede una persona, e solo per i canali su cui manca
+  const lost = options.onlyRef
+    ? (await store.social.listPosts(plan.id)).filter(
+        (p) => p.itemRef === options.onlyRef && p.status === 'failed',
+      )
+    : [];
   const created: Draft[] = [];
   for (const item of version.items) {
     if (options.onlyRef && item.ref !== options.onlyRef) continue;
@@ -592,7 +598,11 @@ export async function composeSocialPosts(
     const covering = options.onlyRef
       ? mine.filter((d) => d.status !== 'rejected' && !options.replace?.includes(d.id))
       : mine;
-    const covered = new Set(covering.flatMap(channelsOf));
+    const covered = new Set(
+      covering.flatMap((d) =>
+        channelsOf(d).filter((c) => d.status !== 'executed' || !lost.some((p) => p.channel === c)),
+      ),
+    );
     const at = itemInstant(item, timeZone);
     const found = readyFromDrafts(item, at, drafts);
     const ready: ReadyItem | null = options.files
@@ -823,10 +833,12 @@ export async function afterSocialExecution(deps: SocialMonthDeps, draftId: Id): 
 }
 
 /** Il post programmato, uno per canale, nel calendario: con l'id di GoHighLevel si può controllare se è uscito. */
-async function recordScheduledPost(store: Store, draft: Draft): Promise<void> {
+async function recordScheduledPost(store: Store, draft: Draft, now = new Date()): Promise<void> {
   const p = draft.payload as unknown as SocialPostPayload;
   const result = isObj(draft.executionResult) ? draft.executionResult : {};
   const externalId = str(result.idEsterno);
+  // fatto a mano quando la data era già passata: è già fuori, non c'è niente da ricontrollare
+  const out = result.manuale === true && Date.parse(p.scheduledAt) <= now.getTime();
   for (const channel of p.canali)
     await store.social.upsertPost({
       workspaceId: draft.workspaceId,
@@ -837,11 +849,11 @@ async function recordScheduledPost(store: Store, draft: Draft): Promise<void> {
       scheduledAt: p.scheduledAt,
       caption: p.caption ?? '',
       assets: draft.driveLinks,
-      status: 'scheduled',
+      status: out ? 'published' : 'scheduled',
       approvedBy: draft.decidedBy,
       externalId,
       publishedUrl: null,
-      publishedAt: null,
+      publishedAt: out ? now.toISOString() : null,
       attempts: draft.executionAttempts ?? 1,
       lastError: null,
     });

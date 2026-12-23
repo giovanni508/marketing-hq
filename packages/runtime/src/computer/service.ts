@@ -7,6 +7,7 @@ import {
   type ProbeResult,
   probeMemoryServer,
   readClaudeAccount,
+  runClaudeMcpList,
 } from '@hq/connectors/node';
 import {
   AgentRegistry,
@@ -41,6 +42,7 @@ import { listClaudeSessions, openClaudeCodeWindow, stopClaudeSession } from '../
 import { createSupabaseImportBucket, historyImportFactory } from '../history-import/index.ts';
 import { collectInventory, RunObservation } from '../inventory/index.ts';
 import { createLocalRuntime, type LocalRuntimeOptions } from '../local-runtime.ts';
+import { ClaudePostReader, createSocialCheck } from '../social-check/index.ts';
 import { styleGuideFactory } from '../style-guide/factory.ts';
 import { defaultAccountStatePath } from './account-state.ts';
 import { browserMcpProvider, createBrowserSupport } from './browser.ts';
@@ -348,6 +350,20 @@ export async function createComputerService(o: ComputerServiceOptions): Promise<
       createMaterialsSync({
         refresher: runtime.materials,
         store: o.store,
+        agency,
+        userId: o.userId as Id,
+        onLog: log,
+      }),
+    // post social programmati (decisione 569): passata la data si rilegge il post in GoHighLevel, solo lettura
+    socialCheck: (agency, runtime) =>
+      runtime.chat &&
+      createSocialCheck({
+        store: o.store,
+        reader: new ClaudePostReader({
+          executor: runtime.executor,
+          mcpList: () => runClaudeMcpList(cliExec),
+        }),
+        chat: runtime.chat,
         agency,
         userId: o.userId as Id,
         onLog: log,

@@ -153,6 +153,82 @@ describe('il mese di social', () => {
     expect(state({ drafts: [post('a', { status: 'rejected' })] })).toBe('refused');
   });
 
+  /** Le righe del calendario, una per canale, come le lascia il controllo dopo la data (decisione 569). */
+  const row = (channel: 'facebook' | 'instagram', status: string, over: object = {}) =>
+    ({
+      itemRef: 'a',
+      channel,
+      status,
+      externalId: 'ghl_1',
+      publishedUrl: null,
+      lastError: status === 'failed' ? 'Token scaduto' : null,
+      ...over,
+    }) as never;
+  const sent = (hoursAgo: number) =>
+    post(
+      'a',
+      { status: 'executed' },
+      { scheduledAt: new Date(NOW.getTime() - hoursAgo * 3_600_000).toISOString() },
+    );
+
+  it('passata la data: in uscita, poi da verificare se nessuno ha potuto guardare', () => {
+    const posts = [row('facebook', 'scheduled'), row('instagram', 'scheduled')];
+    expect(month({ drafts: [sent(2)], posts })).toMatchObject({ step: 'done', items: [{ state: 'due' }] });
+    expect(state({ drafts: [sent(35)], posts })).toBe('due');
+    // non è finita: lo deve dire una persona
+    expect(month({ drafts: [sent(37)], posts })).toMatchObject({
+      step: 'publish',
+      items: [{ state: 'unchecked' }],
+    });
+    // fatto a mano: HQ non ha niente da rileggere, lo chiede subito
+    const hand = [row('facebook', 'scheduled', { externalId: null })];
+    expect(state({ drafts: [sent(1)], posts: hand })).toBe('unchecked');
+    expect(state({ drafts: [sent(-1)], posts: hand })).toBe('scheduled');
+  });
+
+  it('uscito su tutti i canali, o solo su alcuni: si legge dove manca e perché', () => {
+    const url = 'https://www.facebook.com/p/1';
+    const out = month({
+      drafts: [sent(2)],
+      posts: [row('facebook', 'published', { publishedUrl: url }), row('instagram', 'published')],
+    });
+    expect(out).toMatchObject({
+      step: 'done',
+      items: [{ state: 'published', posts: [{ url, missed: [] }] }],
+    });
+    const half = month({
+      drafts: [sent(2)],
+      posts: [row('facebook', 'published'), row('instagram', 'failed')],
+    });
+    expect(half).toMatchObject({
+      step: 'publish',
+      items: [{ state: 'not_published', posts: [{ missed: ['instagram'], note: 'Token scaduto' }] }],
+    });
+  });
+
+  it('riprogrammato dove mancava: il canale è del post nuovo, a quello di prima resta ciò che è uscito', () => {
+    const posts = [row('facebook', 'published'), row('instagram', 'failed')];
+    const old = sent(2);
+    const again = post('a', {}, { canali: ['instagram'] });
+    const m = month({ drafts: [again, old], posts });
+    expect(m.items[0]).toMatchObject({
+      state: 'post_ok',
+      posts: [
+        { draftId: again.id, channels: ['instagram'], state: 'post_ok' },
+        { channels: ['facebook'], state: 'published', missed: [] },
+      ],
+    });
+    // rifiutato quello nuovo, torna «non uscito» quello vecchio
+    const no = { ...again, status: 'rejected' } as Draft;
+    expect(state({ drafts: [no, old], posts })).toBe('not_published');
+    // rifatto su tutti e due i canali: di quello vecchio non resta niente da mostrare
+    const all = month({
+      drafts: [post('a'), old],
+      posts: [row('facebook', 'failed'), row('instagram', 'failed')],
+    });
+    expect(all.items[0]?.posts).toHaveLength(1);
+  });
+
   it('un post a mano si può programmare da solo quando arrivano gli account', () => {
     const accounts = {
       location: 'l',

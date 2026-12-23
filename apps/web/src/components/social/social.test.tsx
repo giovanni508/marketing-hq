@@ -38,7 +38,10 @@ const POST_STATES: SocialItemState[] = [
   'post_failed',
   'check',
   'scheduled',
+  'due',
+  'unchecked',
   'published',
+  'not_published',
   'refused',
 ];
 let n = 0;
@@ -57,7 +60,17 @@ function item(state: SocialItemState, over: Partial<SocialMonthItem> = {}): Soci
     note: null,
     files: [],
     posts: POST_STATES.includes(state)
-      ? [{ draftId: `d${n}`, channels: ['facebook'], automatic: true, state, note: null, url: null }]
+      ? [
+          {
+            draftId: `d${n}`,
+            channels: ['facebook'],
+            missed: [],
+            automatic: true,
+            state,
+            note: null,
+            url: null,
+          },
+        ]
       : [],
     mediaDraftId: null,
     ...over,
@@ -83,6 +96,7 @@ const acts: MonthActs = {
   answer() {},
   resume() {},
   approvePosts() {},
+  confirmOut() {},
   openItem() {},
 };
 const html = (m: SocialMonth, can = CAPO, a = acts) =>
@@ -229,10 +243,38 @@ describe('cosa tocca fare', () => {
     expect(keys(m, MANAGER)).toEqual([['done', null]]);
   });
 
+  it('passata la data HQ controlla da sé; dove non può lo chiede, con un tocco per tutti', () => {
+    expect(todosOf(month('done', [item('published'), item('due')]), CAPO)).toMatchObject([
+      { key: 'done', act: null, text: expect.stringContaining('HQ controlla da solo') },
+    ]);
+    const m = month('publish', [item('unchecked'), item('unchecked'), item('scheduled')]);
+    const ids = m.items.slice(0, 2).map((i) => i.posts[0]?.draftId);
+    expect(todosOf(m, MANAGER)[0]).toMatchObject({
+      key: 'unchecked',
+      text: '2 post sono usciti?',
+      act: { type: 'confirm_out', draftIds: ids },
+    });
+    expect(html(m, MANAGER)).toContain('Sì, sono usciti tutti');
+    expect(keys(m, OPERATORE)[0]).toEqual(['unchecked', null]);
+    expect(html(m, OPERATORE)).toContain('Lo segna chi segue questo cliente');
+    expect(html(month('publish', [item('unchecked')]))).toContain('Sì, è uscito');
+  });
+
+  it('un post non uscito si apre: dentro c’è il motivo e la data nuova', () => {
+    const m = month('publish', [item('not_published')]);
+    expect(todosOf(m, CAPO)[0]).toMatchObject({ key: 'not_published', act: { type: 'item' } });
+  });
+
   it('a mese finito lo dice e basta', () => {
+    expect(todosOf(month('done', [item('published')]), CAPO)[0]?.text).toBe(
+      'I post di questo mese sono usciti.',
+    );
     const m = month('done', [item('scheduled'), item('published')]);
     expect(todosOf(m, CAPO)).toMatchObject([{ key: 'done', tone: 'ok', act: null }]);
     expect(monthLine(m)).toBe('2 uscite, una pubblicata, una programmata');
+    expect(monthLine(month('publish', [item('published'), item('not_published')]))).toBe(
+      '2 uscite, una pubblicata, una non uscita',
+    );
   });
 });
 
@@ -246,7 +288,11 @@ describe('cambiare un’uscita', () => {
     expect(can('post_ok', MANAGER)).toBe(false);
     expect(can('post_ok')).toBe(true);
     expect(can('late')).toBe(true);
-    for (const s of ['scheduled', 'check', 'scheduling', 'published'] as const) expect(can(s)).toBe(false);
+    for (const s of ['scheduled', 'check', 'scheduling', 'due', 'unchecked', 'published'] as const)
+      expect(can(s)).toBe(false);
+    // non è uscito: con una data nuova si riprogramma
+    expect(can('not_published')).toBe(true);
+    expect(can('not_published', MANAGER)).toBe(false);
     expect(can('refused')).toBe(true);
   });
 
@@ -288,6 +334,7 @@ describe('cambiare un’uscita', () => {
         busy={null}
         onApprove={() => {}}
         onChange={() => {}}
+        onConfirm={() => {}}
         loadFiles={async () => []}
       />,
     );
@@ -295,6 +342,24 @@ describe('cambiare un’uscita', () => {
     const page = detail(item('late', { files: [{ driveFileId: 'a', nome: 'a.jpg', tipo: 'image/jpeg' }] }));
     expect(page).toContain('Scegli una data nuova');
     expect(page).not.toContain('value="2027-01-05"');
+  });
+  it('è uscito? lo dice chi segue il cliente; se non è uscito si sceglie una data nuova', () => {
+    const ask = detail(item('unchecked'), MANAGER);
+    for (const t of ['È uscito?', 'Non è uscito', 'guarda sulla pagina del cliente'])
+      expect(ask).toContain(t);
+    expect(ask).not.toContain('Scegli una data nuova');
+    expect(detail(item('unchecked'), OPERATORE)).not.toContain('Non è uscito');
+    expect(detail(item('scheduled'))).not.toContain('Non è uscito');
+    const missed = detail(item('not_published', { note: 'Token scaduto' }));
+    // nell'ordine: perché, la data nuova, il caso già sistemato
+    const order = ['Token scaduto', 'Scegli una data nuova', 'Sì, ora è uscito'].map((t) =>
+      missed.indexOf(t),
+    );
+    expect(order.every((at, i) => at > (order[i - 1] ?? 0))).toBe(true);
+    // chi non può pubblicare può comunque dire che adesso c'è
+    const manager = detail(item('not_published'), MANAGER);
+    expect(manager).toContain('Sì, ora è uscito');
+    expect(manager).not.toContain('Scegli una data nuova');
   });
   it('un post a mano dà testo e passi; il motivo di un blocco si legge', () => {
     const page = detail(item('by_hand', { note: 'Manca l’account Instagram' }));

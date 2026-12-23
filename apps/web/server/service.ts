@@ -83,6 +83,7 @@ import {
   type RunStationStatus,
   reconcileEditedPayload,
   recordClientDecision,
+  recordSocialOutcome,
   requiredCapabilitiesFor,
   romeMonth,
   runStationStatus,
@@ -90,6 +91,7 @@ import {
   Scheduler,
   SectorNode,
   SOCIAL_POST_ACTION,
+  type SocialItemState,
   type SocialMonth,
   type SocialMonthDeps,
   type SocialPlan,
@@ -275,6 +277,8 @@ const catalogOf = (slug: string): AgentCatalogEntry | undefined => AGENT_CATALOG
 /** Metodi che il browser può chiamare e i loro argomenti: `./rpc-args.ts`. */
 export { RPC_METHODS, type RpcMethod } from './rpc-args.ts';
 
+/** Già consegnati al pianificatore: HQ non li sposta più. */
+const SENT: readonly SocialItemState[] = ['scheduled', 'due', 'unchecked', 'published', 'not_published'];
 const CHECK_FIRST = 'Non si sa se è già avvenuta: prima il Capo controlla sul servizio e dice com’è andata.';
 
 interface Ctx {
@@ -2348,8 +2352,9 @@ export class BackendService {
       if (old.some((p) => p.state === 'check')) throw new DataError('conflict', CHECK_FIRST);
       if (old.some((p) => p.state === 'scheduling'))
         throw new DataError('conflict', 'Il computer lo sta programmando: aspetta com’è andata.');
-      const open = old.filter((p) => !['scheduled', 'due', 'published', 'not_published'].includes(p.state));
-      if (old.length > 0 && open.length === 0)
+      const open = old.filter((p) => !SENT.includes(p.state));
+      // quelli non usciti si riprogrammano: la bozza di prima resta com'è andata
+      if (old.length > 0 && open.length === 0 && !old.some((p) => p.state === 'not_published'))
         throw new DataError('conflict', 'È già programmato: per spostarlo aprilo in GoHighLevel.');
       if (change.at !== undefined && Date.parse(change.at) < Date.now() + 15 * 60_000)
         throw new DataError('invalid', 'Scegli un orario almeno 15 minuti da adesso.');
@@ -2380,6 +2385,51 @@ export class BackendService {
       await this.announce(made);
       this.emit(ws, 'drafts', 'agents', 'activity');
       return { ok: true, message: 'Post aggiornato: controllalo e approvalo.' };
+    });
+  }
+
+  /** I post usciti o no li segna una persona dove HQ non può guardare, o quando li ha sistemati lei (decisione 569). */
+  confirmSocialPosts(ws: Id, planId: Id, draftIds: Id[], out: boolean): Promise<SocialStepResult> {
+    return this.rt.serial(`social:${planId}`, async () => {
+      const c = await this.ctx(ws);
+      const plan = await this.socialPlan(ws, planId);
+      if (!this.canLead(c, plan.clientId))
+        throw new DataError('forbidden', 'Lo segna il Capo o il Manager che segue il cliente.');
+      const items =
+        (await this.socialMonths(ws, c, plan.clientId)).months.find((m) => m.planId === planId)?.items ?? [];
+      const all = items.flatMap((i) => i.posts.map((p) => ({ ...p, itemRef: i.ref })));
+      const chosen = draftIds.map((id) => all.find((p) => p.draftId === id));
+      if (!chosen.every((p) => p !== undefined))
+        throw new DataError('not_found', 'Post non trovato nel piano.');
+      if (!chosen.every((p) => ['due', 'unchecked', 'not_published'].includes(p.state)))
+        throw new DataError('conflict', 'Si segna solo un post con la data già passata.');
+      let done = 0;
+      for (const p of chosen) {
+        const saved = await recordSocialOutcome(
+          { store: this.store, actor: { type: 'person', userId: this.me() } },
+          { planId, itemRef: p.itemRef, channels: p.channels },
+          out
+            ? { outcome: 'published', at: null, url: null, platform: null }
+            : { outcome: 'failed', reason: `Lo ha segnato ${await this.myName(ws)}` },
+          out ? ['scheduled', 'failed'] : ['scheduled'],
+        );
+        if (saved) done++;
+      }
+      this.emit(ws, 'drafts', 'agents', 'activity');
+      const one = done === 1;
+      return {
+        ok: true,
+        message:
+          done === 0
+            ? 'Era già segnato.'
+            : out
+              ? one
+                ? 'Segnato: è uscito.'
+                : `Segnati: sono usciti ${done} post.`
+              : one
+                ? 'Segnato: non è uscito. Puoi riprogrammarlo scegliendo una data nuova.'
+                : `Segnati: ${done} post non sono usciti.`,
+      };
     });
   }
 
