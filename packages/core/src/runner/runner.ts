@@ -604,6 +604,15 @@ export class Runner {
         approved !== null,
       );
       if (!approved) opts = { ...opts, mese: socialPlan.period };
+      // il cliente vuole cambiare qualcosa: si parte dal piano che ha visto e dalle sue parole
+      if (!approved && socialPlan.status === 'client_changes_requested') {
+        const seen = await store.socialReader.latestVersion(socialPlan.id);
+        opts = {
+          ...opts,
+          modifiche_del_cliente: socialPlan.clientNotes ?? '',
+          piano_precedente: JSON.parse(JSON.stringify(seen?.items ?? [])) as JsonValue,
+        };
+      }
     }
     // immagini e reel si confrontano con ciò che il cliente ha approvato: niente in più, niente in meno
     const socialWork =

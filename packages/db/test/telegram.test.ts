@@ -426,6 +426,16 @@ describe('bozze nel gruppo', () => {
     expect(await tokensOf('draft_id = $1', [publication])).toEqual([]);
   });
 
+  it('i post di un mese, creati insieme, danno un avviso solo', async () => {
+    const post = () =>
+      db.asUser(U.operatore, (tx) =>
+        insertDraft(tx, { level: 'action', isPublication: true, actionId: 'pubblica-post' }),
+      );
+    const made = [await post(), await post(), await post()];
+    const ready = (await outbox('draft_ready')).map((o) => (o.intent as J).draftId as string);
+    expect(made.filter((id) => ready.includes(id))).toEqual([made[0]]);
+  });
+
   it('Approva: chi non decide in app non può; seconda conferma monouso per chi ha premuto', async () => {
     const draft = await db.asUser(U.operatore, (tx) => insertDraft(tx, { level: 'draft' }));
     const approve = (await tokensOf(`draft_id = $1 and kind = 'draft_approve'`, [draft]))[0]!.token;

@@ -21,6 +21,7 @@ import type {
   NewWorkspaceInput,
   RunEvent,
   SectorNode,
+  SocialPostMedia,
   Workspace,
   WorkspaceSettings,
 } from '@hq/core/browser';
@@ -85,6 +86,10 @@ import {
   type Session,
   type SignInResult,
   type SkillsSnapshot,
+  type SocialClientAnswer,
+  type SocialMonthsView,
+  type SocialPostChange,
+  type SocialStepResult,
   type StopAllResult,
   type StyleExampleView,
   type StyleRunView,
@@ -881,6 +886,21 @@ export class BackendDataSource implements DataSource {
   }
   getSocialAccountSearch(ws: Id, clientId: Id): Promise<AccountDiscovery | null> {
     return this.rpc('getSocialAccountSearch', ws, clientId);
+  }
+  getSocialMonths(ws: Id, clientId: Id): Promise<SocialMonthsView> {
+    return this.rpc('getSocialMonths', ws, clientId);
+  }
+  recordClientDecision(ws: Id, planId: Id, answer: SocialClientAnswer): Promise<SocialStepResult> {
+    return this.rpc('recordClientDecision', ws, planId, answer);
+  }
+  prepareSocialMonth(ws: Id, planId: Id): Promise<SocialStepResult> {
+    return this.rpc('prepareSocialMonth', ws, planId);
+  }
+  changeSocialPost(ws: Id, planId: Id, ref: string, change: SocialPostChange): Promise<SocialStepResult> {
+    return this.rpc('changeSocialPost', ws, planId, ref, change);
+  }
+  listSocialFiles(ws: Id, clientId: Id): Promise<SocialPostMedia[]> {
+    return this.rpc('listSocialFiles', ws, clientId);
   }
   startClaudeCode(ws: Id, input: { clientId: Id | null }): Promise<ClaudeCodeSessionView> {
     return this.rpc('startClaudeCode', ws, input);

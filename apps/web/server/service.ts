@@ -4,6 +4,9 @@ import {
   AGENT_CATALOG,
   type AgentCatalogEntry,
   type AgentLaunchResult,
+  afterSocialDecision,
+  afterSocialExecution,
+  announcePosts,
   buildWorkspaceCatalog,
   type ChatChannelKey,
   type ChatMessage,
@@ -26,6 +29,7 @@ import {
   checkDraftSemantics,
   checkPublicUrl,
   clientOptionsToSave,
+  composeSocialPosts,
   DEVICE_ONLINE_SECONDS,
   Device,
   DICTATION_MAX_SECONDS,
@@ -36,6 +40,8 @@ import {
   draftExecutionMode,
   draftNeedsMedia,
   draftSources,
+  EDITORIAL_PLAN_ACTION,
+  editorialPlanProblem,
   executionCapabilities,
   Feedback,
   folderTemplatePaths,
@@ -61,30 +67,45 @@ import {
   mediaResultsOf,
   mediaStillToDo,
   mergeClientOptions,
+  monthName,
   type NewClientAccount,
   type NewWorkspaceInput,
   needsMailboxOwner,
   nextFireOf,
   PERSON_REPLY_TYPING_MAX_SECONDS,
+  PLAN_AUTOMATION,
   PRESENCE_ONLINE_SECONDS,
+  REEL_AUTOMATION,
   Run,
   type RunEvent,
   RunnerRefusal,
   type RunStationStatus,
   reconcileEditedPayload,
+  recordClientDecision,
   requiredCapabilitiesFor,
   romeMonth,
   runStationStatus,
   type ScheduleReport,
   Scheduler,
   SectorNode,
+  SOCIAL_POST_ACTION,
+  type SocialMonth,
+  type SocialMonthDeps,
+  type SocialPlan,
+  type SocialPostMedia,
+  type SocialStep,
   STYLE_LIMITS,
   scheduleOf,
+  socialAccountsOf,
+  socialMediaFromFile,
+  socialMonth,
+  socialPostTitle,
   startingDrafts,
   TELEGRAM_ZENO_SLUG,
   type TelegramGroupRow,
   type TelegramIssuedCode,
   updateDraftPayload as updateDraftPayloadCore,
+  VISUALS_AUTOMATION,
   type Workspace,
   type WorkspaceSettings,
 } from '@hq/core';
@@ -121,6 +142,10 @@ import type {
   RemoveRunsResult,
   SeenMessageCost,
   SkippedItem,
+  SocialClientAnswer,
+  SocialMonthsView,
+  SocialPostChange,
+  SocialStepResult,
   StartingDraft,
   StopAllResult,
 } from '../src/data/types.ts';
@@ -390,10 +415,19 @@ export class BackendService {
    * Fa partire ciò che segue un evento, subito e anche a computer spenti: resta in coda per il primo che si accende. Il
    * feed dice cosa è partito o cosa manca al cliente; un errore qui non annulla ciò che la persona ha appena fatto.
    */
-  private async startAfter(ws: Id, e: HqEvent, after: string, subject: ActivityEvent['subject']) {
+  private startAfter(ws: Id, e: HqEvent, after: string, subject: ActivityEvent['subject']) {
+    return this.reportStarts(ws, () => this.scheduler().onEvent(e), after, subject);
+  }
+
+  private async reportStarts(
+    ws: Id,
+    start: () => Promise<ScheduleReport>,
+    after: string,
+    subject: ActivityEvent['subject'],
+  ): Promise<ScheduleReport> {
     let report: ScheduleReport;
     try {
-      report = await this.scheduler().onEvent(e);
+      report = await start();
     } catch (err) {
       report = {
         enqueued: [],
@@ -425,6 +459,7 @@ export class BackendService {
         `${after} ${x.automationId ? `doveva partire ${job(x.automationId)}, ma` : 'un lavoro'} non è andato in coda: ${x.message}`,
         subject,
       );
+    return report;
   }
 
   // ------------------------------------------------------------ sessione
@@ -1528,7 +1563,7 @@ export class BackendService {
     }
     return {
       messageCost,
-      draft: d,
+      draft: { ...d, title: socialPostTitle(d) },
       agent,
       client: extra.clients.find((x) => x.id === d.clientId) ?? null,
       producedBy: d.createdBy ? this.nameOf(c, d.createdBy) : agent.name,
@@ -1649,6 +1684,10 @@ export class BackendService {
       this.confirmedSms(c, next, decision.confirmCost, decision.action === 'edit');
     if (decision.action === 'reject' && !decision.reason.trim())
       throw new DataError('invalid', 'Il rifiuto richiede un motivo: serve ad Alfred per imparare.');
+    if (decision.action !== 'reject' && d0.actionId === EDITORIAL_PLAN_ACTION) {
+      const problem = await editorialPlanProblem(this.store, next.draft);
+      if (problem) throw new DataError('invalid', `Questo piano non si può approvare: ${problem}.`);
+    }
 
     let d: Draft;
     let verb = 'approvato';
@@ -1712,6 +1751,7 @@ export class BackendService {
       `${await this.myName(ws)} ha ${verb} la bozza di ${agent?.name}: ${d.title}`,
       { type: 'draft', id: d.id },
     );
+    await this.socialStep(ws, d, () => afterSocialDecision(this.socialDeps(), d));
     if (d.status !== 'rejected')
       await this.startAfter(ws, decided, `Dopo l’ok a «${d.title}»`, { type: 'draft', id: d.id });
     // Piano di Zeno approvato: i passi partono da soli, uno dopo l'altro (decisione 463). Se non parte, la decisione resta
@@ -1799,7 +1839,11 @@ export class BackendService {
     confirmSpend: boolean,
   ): Promise<void> {
     if (!runsByItself(mode) || (this.rt.simulated && mode !== 'generate')) {
-      if (this.rt.hasHandler(d.agentSlug, d.actionId)) await this.rt.executeDraft(d.id, this.me());
+      // un post senza account collegati lo pubblica una persona, anche nella demo
+      if (mode === 'manual' && d.actionId === SOCIAL_POST_ACTION) return;
+      if (!this.rt.hasHandler(d.agentSlug, d.actionId)) return;
+      await this.rt.executeDraft(d.id, this.me());
+      await this.socialStep(ws, d, () => afterSocialExecution(this.socialDeps(), d.id));
       return;
     }
     if (!this.store.drafts.enqueueExecution) throw new Error('esecuzione non disponibile su questo server');
@@ -1870,6 +1914,7 @@ export class BackendService {
         );
         const doubt = results.filter((r) => r.stato === 'da-verificare' && !r.pagata);
         await this.recordSpend(ws, done, new Set(doubt.map((r) => r.id)));
+        await this.socialStep(ws, d, () => afterSocialExecution(this.socialDeps(), d.id));
         this.emit(ws, 'drafts', 'agents', 'wall', 'activity');
         return this.freshView(ws, c, draftId);
       }
@@ -1906,6 +1951,373 @@ export class BackendService {
       `Con «${d.title}» fatta`,
       { type: 'draft', id: d.id },
     );
+    await this.socialStep(ws, d, () => afterSocialExecution(this.socialDeps(), d.id));
+  }
+
+  // ------------------------------------------------------------ Il social del mese (decisioni 564 e 566)
+  private socialDeps(): SocialMonthDeps {
+    return { store: this.store, userId: this.me() };
+  }
+
+  /** Il social va avanti da sé dopo una decisione o un esito. Un errore qui non annulla ciò che la persona ha fatto. */
+  private async socialStep(ws: Id, d: Draft, step: () => Promise<SocialStep>): Promise<void> {
+    const subject = { type: 'draft', id: d.id } as const;
+    try {
+      const r = await step();
+      if (r?.kind === 'posts') await this.announce(r.created);
+      else if (r?.kind === 'plan')
+        await this.log(
+          ws,
+          d.clientId,
+          'social.plan_to_client',
+          `Il piano di ${monthName(r.plan.period)} è pronto per il cliente: il messaggio da mandargli è nella sua scheda, sezione Social.`,
+          subject,
+        );
+      else if (r?.kind === 'plan_refused')
+        await this.log(ws, d.clientId, 'social.blocked', `«${d.title}» non va avanti: ${r.reason}.`, subject);
+    } catch (e) {
+      await this.log(
+        ws,
+        d.clientId,
+        'social.blocked',
+        `Il social si è fermato dopo «${d.title}»: ${e instanceof Error ? e.message : String(e)}. Si riprende dalla scheda del cliente, sezione Social.`,
+        subject,
+      );
+    }
+  }
+
+  private announce(created: readonly Draft[]): Promise<void> {
+    return announcePosts({ store: this.store, bus: { publish: (e) => this.rt.publish(e) } }, created);
+  }
+
+  private canLead(c: Ctx, clientId: Id): boolean {
+    return c.role === 'capo' || (c.role === 'manager' && this.assigned(c, clientId));
+  }
+
+  /** Il calendario del cliente, un mese per volta: dal più lontano a quello passato da poco. */
+  async getSocialMonths(ws: Id, clientId: Id): Promise<SocialMonthsView> {
+    const c = await this.ctx(ws);
+    await this.clientOf(ws, clientId);
+    const { months, accounts } = await this.socialMonths(ws, c, clientId);
+    return {
+      months,
+      accounts,
+      canLead: this.canLead(c, clientId),
+      canPublish: c.role === 'capo',
+      canPrepare: this.canLead(c, clientId) || (c.role === 'operatore' && this.assigned(c, clientId)),
+    };
+  }
+
+  private async socialMonths(ws: Id, c: Ctx, clientId: Id) {
+    const [plans, drafts, extra, accounts, linked, jobs, settings] = await Promise.all([
+      this.store.socialReader.listPlans(clientId),
+      this.store.drafts.list(ws, { clientId }),
+      this.draftExtra(ws),
+      this.store.clientExtras.listAccounts(clientId),
+      socialAccountsOf(this.store, clientId),
+      this.gw.select('job_queue', {
+        columns: ['payload'],
+        where: [
+          f.eq('workspace_id', ws),
+          f.eq('client_id', clientId),
+          f.in('status', ['queued', 'claimed', 'running']),
+        ],
+      }),
+      this.store.workspaces.getSettings(ws),
+    ]);
+    const working = new Set(
+      jobs.flatMap((j) => {
+        const id = (j.payload as { automationId?: unknown } | null)?.automationId;
+        return typeof id === 'string' ? [id] : [];
+      }),
+    );
+    const now = new Date();
+    // un mese può avere una proposta da approvare e nessun piano ancora salvato
+    const proposed = drafts.flatMap((d) => {
+      const month = (d.payload as { mese?: unknown } | null)?.mese;
+      return d.actionId === EDITORIAL_PLAN_ACTION && d.status === 'pending' && typeof month === 'string'
+        ? [month]
+        : [];
+    });
+    const last = romeMonth(new Date(now.getTime() - 45 * 86_400_000));
+    const periods = [...new Set([...plans.map((p) => p.period), ...proposed])]
+      .filter((p) => /^\d{4}-\d{2}$/.test(p) && p >= last)
+      .sort();
+    const months: SocialMonth[] = [];
+    for (const period of periods) {
+      const plan = plans.find((p) => p.period === period) ?? null;
+      const [version, posts] = plan
+        ? await Promise.all([
+            this.store.socialReader.latestVersion(plan.id),
+            this.store.social.listPosts(plan.id),
+          ])
+        : [null, []];
+      months.push(
+        socialMonth({
+          plan,
+          period,
+          items: version?.items ?? [],
+          drafts,
+          posts,
+          accounts: linked,
+          progress: (d) => this.draftView(d, c, extra).execution ?? null,
+          working,
+          now,
+          timeZone: settings.timezone,
+        }),
+      );
+    }
+    return { months, accounts: accounts.filter(isSocialAccount), hasLocation: linked.location !== null };
+  }
+
+  /** Il piano su cui si lavora dalla scheda «Social», del workspace giusto. */
+  private async socialPlan(ws: Id, planId: Id): Promise<SocialPlan> {
+    const plan = await this.store.socialReader.getPlan(planId);
+    if (!plan || plan.workspaceId !== ws) throw new DataError('not_found', 'Piano non trovato.');
+    return plan;
+  }
+
+  /**
+   * Cosa ha risposto il cliente al piano del mese. Con il sì partono immagini e reel (e la ricerca degli account, se
+   * mancano); con le modifiche Sole riscrive il piano con le sue parole.
+   */
+  recordClientDecision(ws: Id, planId: Id, answer: SocialClientAnswer): Promise<SocialStepResult> {
+    return this.rt.serial(`social:${planId}`, async () => {
+      const c = await this.ctx(ws);
+      const plan = await this.socialPlan(ws, planId);
+      if (!this.canLead(c, plan.clientId))
+        throw new DataError(
+          'forbidden',
+          'La risposta del cliente la registra il Capo o il Manager che lo segue.',
+        );
+      if (answer.answer === 'changes' && !answer.notes.trim())
+        throw new DataError('invalid', 'Scrivi cosa vuole cambiare il cliente.');
+      const already = plan.status === 'production' && answer.answer === 'yes';
+      if (plan.status !== 'client_review' && plan.status !== 'client_approved' && !already)
+        throw new DataError('conflict', 'Questo piano non sta aspettando la risposta del cliente.');
+      await recordClientDecision(this.store, planId, answer);
+      const subject = { type: 'client', id: plan.clientId } as const;
+      const month = monthName(plan.period);
+      const me = await this.myName(ws);
+      let result: SocialStepResult;
+      if (answer.answer === 'changes') {
+        await this.log(
+          ws,
+          plan.clientId,
+          'social.client_changes',
+          `${me} ha segnato le modifiche del cliente al piano di ${month}.`,
+          subject,
+        );
+        const problem = await this.restartSocial(ws, plan, PLAN_AUTOMATION);
+        result = problem
+          ? { ok: false, message: `Modifiche salvate, ma Sole non è partita: ${problem}` }
+          : { ok: true, message: 'Modifiche salvate. Sole riscrive il piano e te lo rimanda da approvare.' };
+      } else {
+        if (!already)
+          await this.log(
+            ws,
+            plan.clientId,
+            'social.client_approved',
+            `${me} ha segnato il sì del cliente al piano di ${month}.`,
+            subject,
+          );
+        const report = await this.reportStarts(
+          ws,
+          () => this.scheduler().handlePlanApproved({ workspaceId: ws, planId }),
+          `Con il sì del cliente al piano di ${month}`,
+          subject,
+        );
+        await this.findSocialAccounts(plan.clientId);
+        const off = report.skipped.filter((s) => s.reason !== 'nothing_to_do');
+        result =
+          off.length > 0 || report.errors.length > 0
+            ? {
+                ok: false,
+                message:
+                  'Il sì è salvato, ma non tutto è partito: guarda le uscite segnate «Da far preparare» e premi «Riprendi».',
+              }
+            : {
+                ok: true,
+                message: 'Fatto. Immagini e reel sono in preparazione: li trovi da approvare appena pronti.',
+              };
+      }
+      this.emit(ws, 'agents', 'runs', 'activity', 'clients');
+      return result;
+    });
+  }
+
+  /** Gli account con cui programmare servono tra poco: se mancano si cercano adesso, senza che nessuno lo chieda. */
+  private async findSocialAccounts(clientId: Id): Promise<void> {
+    try {
+      const a = await socialAccountsOf(this.store, clientId);
+      if (a.location && !(a.user && a.channels.facebook && a.channels.instagram))
+        await this.store.accountDiscoveries.enqueueSocial(clientId);
+    } catch {
+      // si cercano dalla scheda del cliente: il sì è già salvato
+    }
+  }
+
+  /** Sole o Pia riprendono questo piano, sul primo computer che può; se non si può, dice perché. */
+  private async restartSocial(ws: Id, plan: SocialPlan, automationId: string): Promise<string | null> {
+    const r = await this.scheduler().restartSocial({ workspaceId: ws, planId: plan.id, automationId });
+    if (r.errors[0]) return r.errors[0].message;
+    const off = r.skipped.find((s) => s.reason !== 'duplicate');
+    if (off?.reason === 'agent_off')
+      return 'è un agente spento per questo cliente: accendilo dalla sua scheda.';
+    if (off?.reason === 'no_account') return `al cliente manca ${missingAccountText(off.service ?? '')}.`;
+    if (off || (r.enqueued.length === 0 && r.skipped.length === 0))
+      return 'adesso questo lavoro non è attivo per il cliente.';
+    return null;
+  }
+
+  /**
+   * «Riprendi»: fa ripartire ciò che si è fermato. Compone i post con i file già pronti, rifà quelli a mano se intanto gli
+   * account sono stati collegati, e rilancia chi deve ancora preparare immagini o reel.
+   */
+  prepareSocialMonth(ws: Id, planId: Id): Promise<SocialStepResult> {
+    return this.rt.serial(`social:${planId}`, async () => {
+      const c = await this.ctx(ws);
+      const plan = await this.socialPlan(ws, planId);
+      if (c.role === 'viewer' || !(c.role === 'capo' || this.assigned(c, plan.clientId)))
+        throw new DataError('forbidden', 'Ci lavora chi segue questo cliente.');
+      if (plan.status === 'client_approved' && this.canLead(c, plan.clientId))
+        await recordClientDecision(this.store, planId, { answer: 'yes' });
+      const created = await composeSocialPosts(this.socialDeps(), planId);
+      const month = async () =>
+        (await this.socialMonths(ws, c, plan.clientId)).months.find((m) => m.planId === planId);
+      let now = await month();
+      if (c.role === 'capo' && now?.canRelink) {
+        for (const item of now.items) {
+          const old = item.posts.filter((p) => !p.automatic && (p.state === 'post_ok' || p.state === 'late'));
+          if (old.length > 0)
+            created.push(
+              ...(await this.remake(
+                ws,
+                planId,
+                item.ref,
+                old.map((p) => p.draftId),
+                {},
+              )),
+            );
+        }
+        now = await month();
+      }
+      await this.announce(created);
+      const wants = (reel: boolean) =>
+        now?.items.some((i) => i.state === 'missing' && (i.format === 'reel') === reel) ?? false;
+      const started: string[] = [];
+      const problems: string[] = [];
+      for (const [id, name, needed] of [
+        [VISUALS_AUTOMATION, 'Sole', wants(false)],
+        [REEL_AUTOMATION, 'Pia', wants(true)],
+      ] as const) {
+        if (!needed) continue;
+        const problem = await this.restartSocial(ws, plan, id);
+        if (problem) problems.push(`${name}: ${problem}`);
+        else started.push(name);
+      }
+      this.emit(ws, 'drafts', 'agents', 'runs', 'activity');
+      const said = [
+        ...(created.length > 0
+          ? [
+              created.length === 1
+                ? 'Un post è pronto da approvare.'
+                : `${created.length} post sono pronti da approvare.`,
+            ]
+          : []),
+        ...(started.length > 0
+          ? [`${started.join(' e ')} ${started.length > 1 ? 'sono partite' : 'è partita'}.`]
+          : []),
+        ...problems,
+      ];
+      return {
+        ok: problems.length === 0,
+        message: said.length > 0 ? said.join(' ') : 'Non c’è niente da riprendere: è già tutto avviato.',
+      };
+    });
+  }
+
+  /** Il post nuovo prende il posto di quelli vecchi: prima nasce lui, poi si tolgono loro. */
+  private async remake(
+    ws: Id,
+    planId: Id,
+    ref: string,
+    replace: Id[],
+    o: { at?: string; files?: SocialPostMedia[] },
+  ): Promise<Draft[]> {
+    const made = await composeSocialPosts(this.socialDeps(), planId, { onlyRef: ref, replace, ...o });
+    if (made.length > 0 && replace.length > 0) {
+      const r = await this.deleteDrafts(ws, replace);
+      if (r.skipped.length > 0)
+        throw new DataError(
+          'conflict',
+          `Il post nuovo c’è, ma quello di prima non si è tolto (${r.skipped[0]?.reason}): eliminalo da Approvazioni, o uscirebbero tutti e due.`,
+        );
+    }
+    return made;
+  }
+
+  /** Una data nuova o un file scelto da una persona per un'uscita non ancora programmata. Il post torna da approvare. */
+  changeSocialPost(ws: Id, planId: Id, itemRef: string, change: SocialPostChange): Promise<SocialStepResult> {
+    return this.rt.serial(`social:${planId}`, async () => {
+      const c = await this.ctx(ws);
+      const plan = await this.socialPlan(ws, planId);
+      const item = (await this.socialMonths(ws, c, plan.clientId)).months
+        .find((m) => m.planId === planId)
+        ?.items.find((i) => i.ref === itemRef);
+      if (!item) throw new DataError('not_found', 'Uscita non trovata nel piano.');
+      if (!this.canLead(c, plan.clientId))
+        throw new DataError('forbidden', 'Lo cambia il Capo o il Manager che segue il cliente.');
+      const old = item.posts.filter((p) => p.state !== 'refused');
+      if (old.length > 0 && c.role !== 'capo')
+        throw new DataError('forbidden', 'Un post già preparato lo cambia solo il Capo.');
+      if (old.some((p) => p.state === 'check')) throw new DataError('conflict', CHECK_FIRST);
+      if (old.some((p) => p.state === 'scheduling'))
+        throw new DataError('conflict', 'Il computer lo sta programmando: aspetta com’è andata.');
+      const open = old.filter((p) => !['scheduled', 'due', 'published', 'not_published'].includes(p.state));
+      if (old.length > 0 && open.length === 0)
+        throw new DataError('conflict', 'È già programmato: per spostarlo aprilo in GoHighLevel.');
+      if (change.at !== undefined && Date.parse(change.at) < Date.now() + 15 * 60_000)
+        throw new DataError('invalid', 'Scegli un orario almeno 15 minuti da adesso.');
+      const at = change.at ?? item.at;
+      let files: SocialPostMedia[] | undefined;
+      if (change.fileIds?.length) {
+        const known = await this.store.clients.listDriveFiles(plan.clientId);
+        files = change.fileIds.map((id) => {
+          const file = known.find((x) => x.driveFileId === id);
+          const media = file && socialMediaFromFile(file);
+          if (!media)
+            throw new DataError('invalid', 'Scegli foto JPG o PNG, o video MP4, dalla cartella del cliente.');
+          return media;
+        });
+      } else if (item.files.length > 0) files = item.files;
+      const made = await this.remake(
+        ws,
+        planId,
+        itemRef,
+        open.map((p) => p.draftId),
+        { at, ...(files ? { files } : {}) },
+      );
+      if (made.length === 0)
+        throw new DataError(
+          'conflict',
+          'Mancano ancora i file di questa uscita: scegline uno dalla cartella del cliente.',
+        );
+      await this.announce(made);
+      this.emit(ws, 'drafts', 'agents', 'activity');
+      return { ok: true, message: 'Post aggiornato: controllalo e approvalo.' };
+    });
+  }
+
+  /** Foto e video nella cartella Drive del cliente che un post può usare, dai più recenti. */
+  async listSocialFiles(ws: Id, clientId: Id): Promise<SocialPostMedia[]> {
+    await this.ctx(ws);
+    await this.clientOf(ws, clientId);
+    const files = await this.store.clients.listDriveFiles(clientId);
+    return files
+      .sort((a, b) => (b.modifiedAt ?? '').localeCompare(a.modifiedAt ?? ''))
+      .flatMap((x) => socialMediaFromFile(x) ?? [])
+      .slice(0, 200);
   }
 
   /** La spesa che il computer non ha registrato: di alcune generazioni (`only`), o della bozza intera (`null`). */

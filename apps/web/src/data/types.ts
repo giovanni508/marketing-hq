@@ -30,6 +30,7 @@ import type {
   Run,
   RunEvent,
   SectorNode,
+  SocialMonth,
   TelegramCodeKind,
   TelegramGroupNotify,
   Workspace,
@@ -332,6 +333,32 @@ export interface DraftExecution {
   state: 'queued' | 'running' | 'not_started' | 'failed' | 'unverified';
   /** Perché non è partita o non è riuscita, o cosa controllare. */
   note: string | null;
+}
+
+/** Il social di un cliente come lo mostra la sua scheda (decisione 566). */
+export interface SocialMonthsView {
+  months: SocialMonth[];
+  /** Account del pianificatore social già collegati. */
+  accounts: ClientAccount[];
+  /** Può segnare la risposta del cliente (Capo, o Manager che lo segue). */
+  canLead: boolean;
+  /** Può approvare e cambiare i post (Capo). */
+  canPublish: boolean;
+  /** Può far preparare ciò che manca. */
+  canPrepare: boolean;
+}
+
+export type SocialClientAnswer = { answer: 'yes' } | { answer: 'changes'; notes: string };
+
+export interface SocialPostChange {
+  at?: string;
+  fileIds?: string[];
+}
+
+/** Com'è andata, già scritta per chi legge. `ok: false` = salvato, ma qualcosa non è partito. */
+export interface SocialStepResult {
+  ok: boolean;
+  message: string;
 }
 
 export interface DraftFollowUp {

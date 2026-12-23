@@ -206,16 +206,58 @@ const email: Produzione = (manifest, base, c, info) => {
   });
 };
 
+type UscitaFinta = {
+  itemRef: string;
+  data_ora: string;
+  canali: string[];
+  formato: string;
+  rubrica: string;
+  caption: string;
+  hashtag?: string[];
+  visual: { fonte: string; descrizione?: string; materiali_drive?: string[] };
+};
+
+/** Le uscite del mese nella forma che HQ usa per immagini, reel e post (decisione 564). */
 const piano: Produzione = (manifest, base, c, info) => {
   const mese = String(info.options.mese ?? '');
-  const uscite = [3, 10, 17, 24].map((g, i) => ({
-    data: `${mese}-${String(g).padStart(2, '0')}`,
-    formato: i % 2 === 0 ? 'post' : 'reel',
+  const note = String(info.options.modifiche_del_cliente ?? '').trim();
+  const uscita = (n: number, giorno: number, over: Partial<UscitaFinta>): UscitaFinta => ({
+    itemRef: `item_0${n}`,
+    data_ora: `${mese}-${String(giorno).padStart(2, '0')}T17:00:00Z`,
     canali: ['facebook', 'instagram'],
+    formato: 'post',
+    rubrica: 'Dietro le quinte',
     caption: `Gruppo piccolo, ti seguiamo davvero.\nVieni a provare da ${c.chi}: scrivici.`,
-    visual: 'Foto vera dello studio durante una lezione',
-  }));
-  const tabella = uscite.map((u) => `## ${u.data} (${u.formato})\n\n${u.caption}\n\nVisual: ${u.visual}\n`);
+    hashtag: ['#allenamento', '#piccoligruppi'],
+    visual: { fonte: 'da-produrre', descrizione: 'La sala al mattino, luce naturale, nessuna scritta' },
+    ...over,
+  });
+  const uscite = [
+    uscita(1, 3, note ? { caption: `Versione rivista: ${note}\nScrivici per prenotare la prova.` } : {}),
+    uscita(2, 10, {
+      formato: 'reel',
+      rubrica: 'Il primo giorno',
+      caption: 'Il primo giorno non devi sapere niente.\nCi pensiamo noi: scrivici.',
+      visual: { fonte: 'da-produrre', descrizione: 'Dalla porta della sala al primo esercizio' },
+    }),
+    uscita(3, 17, {
+      formato: 'carosello',
+      rubrica: 'Consigli',
+      caption: 'Tre esercizi per la pausa pranzo.\nScorri e salvali per domani.',
+      visual: { fonte: 'da-produrre', descrizione: 'Tre schede illustrate, una per esercizio' },
+    }),
+    uscita(4, 24, {
+      formato: 'storia',
+      canali: ['instagram'],
+      rubrica: 'Domande',
+      caption: 'Mattina o sera: quando ti alleni?',
+      hashtag: [],
+    }),
+  ];
+  const tabella = uscite.map(
+    (u) =>
+      `## ${u.data_ora.slice(0, 10)} (${u.formato})\n\n${u.caption}\n\nVisual: ${u.visual.descrizione}\n`,
+  );
   return consegna(
     base,
     c,
@@ -224,12 +266,134 @@ const piano: Produzione = (manifest, base, c, info) => {
       drafts: [
         bozza(manifest, 'piano-editoriale', {
           title: `Piano editoriale ${mese}`,
-          payload: { socialPlanId: String(info.options.socialPlanId ?? ''), periodo: mese, uscite },
+          payload: { mese, canali: ['facebook', 'instagram'], obiettivo: 'Prenotazioni della prova', uscite },
           files: [
             md('04_Social/Piani editoriali', 'Piano editoriale', `# Piano ${mese}\n\n${tabella.join('\n')}`),
           ],
         }),
       ],
+    },
+  );
+};
+
+/** Le uscite del piano approvato che toccano a chi lavora: il contenuto è nel prompt, i nomi nelle opzioni. */
+function daProdurre(info: ConsegnaInfo): UscitaFinta[] {
+  const contenuto = /### Contenuto approvato\n(\{[\s\S]*?\n\})/.exec(info.prompt)?.[1];
+  const refs = Array.isArray(info.options.uscite_da_produrre) ? info.options.uscite_da_produrre : [];
+  const { uscite = [] } = contenuto ? (JSON.parse(contenuto) as { uscite?: UscitaFinta[] }) : {};
+  return uscite.filter((u) => refs.includes(u.itemRef));
+}
+
+const FONTE_PREZZI = '@hq/costs pricelist.json (prezzi da verificare)';
+
+const visual: Produzione = (manifest, base, c, info) => {
+  const uscite = daProdurre(info);
+  if (uscite.length === 0) return chiedi(base, c, 'Da quale piano approvato parto per le immagini?');
+  const modello = 'nano-banana-2';
+  const costo = (count: number) => {
+    const eur = estimateCost({ service: 'muapi', model: modello, kind: 'image', count }).costEur;
+    if (eur === null) throw new Error(`modello ${modello} fuori listino: il Claude finto non stima`);
+    return eur;
+  };
+  const contenuti = uscite.map((u) => {
+    const immagini = u.formato === 'carosello' ? 3 : 1;
+    return {
+      itemRef: u.itemRef,
+      data_ora: u.data_ora,
+      canali: u.canali,
+      formato: u.formato,
+      caption: u.caption,
+      hashtag: u.hashtag?.length ? u.hashtag : ['#allenamento'],
+      visual: {
+        fonte: 'generata',
+        formato: u.formato === 'storia' ? '1080x1920' : '1080x1350',
+        immagini,
+        modello,
+        prompt: Array.from(
+          { length: immagini },
+          (_, i) =>
+            `Fotografia realistica, ${u.visual.descrizione ?? u.rubrica}. Scatto ${i + 1}, nessuna scritta.`,
+        ),
+      },
+      costo_stimato_eur: costo(immagini),
+    };
+  });
+  const quante = contenuti.reduce((s, x) => s + x.visual.immagini, 0);
+  return consegna(base, c, `${quante} immagini pronte da generare per ${c.chi}, dopo il tuo ok.`, {
+    drafts: [
+      bozza(manifest, 'visual-e-caption', {
+        title: `Immagini del piano: ${contenuti.length} uscite, ${quante} immagini`,
+        estimatedCostEur: costo(quante),
+        payload: {
+          socialPlanId: String(info.options.socialPlanId ?? ''),
+          servizio: 'muapi',
+          contenuti,
+          fonte_prezzi: FONTE_PREZZI,
+        },
+      }),
+    ],
+    costEstimate: { service: 'muapi', unit: 'image', quantity: quante, eur: costo(quante), model: modello },
+  });
+};
+
+const reelApprovati: Produzione = (manifest, base, c, info) => {
+  const uscite = daProdurre(info);
+  if (uscite.length === 0) return chiedi(base, c, 'Da quale piano approvato parto per i reel?');
+  const modello = 'wan2.2-text-to-video';
+  const clip = estimateCost({ service: 'muapi', model: modello, kind: 'video', durationSeconds: 5 }).costEur;
+  if (clip === null) throw new Error(`modello ${modello} fuori listino: il Claude finto non stima`);
+  const totale = Math.round(clip * 2 * 100) / 100;
+  const scene = [
+    { azione: 'La porta si apre sulla sala', testo: 'Il tuo primo giorno' },
+    { azione: 'Una persona di spalle prova il primo esercizio', testo: 'Ti seguiamo noi' },
+  ];
+  return consegna(
+    base,
+    c,
+    `${uscite.length === 1 ? 'Un reel pronto' : `${uscite.length} reel pronti`} da generare.`,
+    {
+      drafts: uscite.map((u) =>
+        bozza(manifest, 'produzione-reel', {
+          title: `Reel «${u.rubrica}»`,
+          estimatedCostEur: totale,
+          payload: {
+            socialPlanId: String(info.options.socialPlanId ?? ''),
+            itemRef: u.itemRef,
+            data_pubblicazione: u.data_ora,
+            concept: u.visual.descrizione ?? u.rubrica,
+            durata_secondi: 10,
+            formato: '1080x1920',
+            hook: 'La porta si apre: «Il tuo primo giorno»',
+            scene: scene.map((x, i) => ({
+              numero: i + 1,
+              durata_secondi: 5,
+              inquadratura: 'Piano medio',
+              azione: x.azione,
+              testo_a_schermo: x.testo,
+              fonte: 'generata',
+            })),
+            audio: 'Traccia della libreria di Instagram, uso commerciale consentito',
+            sottotitoli: true,
+            montaggio: ['Taglio netto tra le due scene'],
+            servizio: 'muapi',
+            generazioni: scene.map((x, i) => ({
+              scena: i + 1,
+              modello,
+              prompt: `${x.azione}, luce naturale, nessuna scritta`,
+              durata_secondi: 5,
+              costo_stimato_eur: clip,
+            })),
+            fonte_prezzi: FONTE_PREZZI,
+          },
+        }),
+      ),
+      costEstimate: {
+        service: 'muapi',
+        unit: 'video_second',
+        quantity: uscite.length * 10,
+        eur: Math.round(totale * uscite.length * 100) / 100,
+        model: modello,
+      },
     },
   );
 };
@@ -576,6 +740,8 @@ const PRODUZIONI: Record<string, Produzione> = {
   'stephen-strange.email-e-sequenze': email,
   'wanda-maximoff.piano-editoriale': piano,
   'kara-danvers.trend-concept-reel': reel,
+  'wanda-maximoff.visual-e-caption': visual,
+  'kara-danvers.produzione-reel': reelApprovati,
   'bruce-wayne.analisi-gap-opportunita': concorrenti('analisi-gap'),
   'bruce-wayne.report-concorrenti': concorrenti('report-concorrenti'),
   'bruce-banner.report-mensile-kpi': numeri,

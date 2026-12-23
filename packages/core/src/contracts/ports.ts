@@ -688,6 +688,8 @@ export interface AgentRepository {
   }): Promise<PromptVersionRow>;
   /** Opzioni dell'agente salvate dalla UI per il workspace (tabella `agent_options`, contratti 1.8); null = mai salvate. */
   getWorkspaceOptions(workspaceId: Id, slug: string): Promise<JsonObject | null>;
+  /** Opzioni dell'agente proprie di un cliente, che vincono su quelle dell'agenzia (decisione 533); null = nessuna. */
+  getClientOptions?(clientId: Id, slug: string): Promise<JsonObject | null>;
   /** Salva le opzioni (Capo, Manager, Operatore). Valori già validati contro lo schema del manifest. */
   setWorkspaceOptions(workspaceId: Id, slug: string, options: JsonObject): Promise<void>;
 }

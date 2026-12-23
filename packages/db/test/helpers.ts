@@ -12,17 +12,19 @@ export async function insertDraft(
     isPublication?: boolean;
     clientId?: string | null;
     workspaceId?: string;
+    actionId?: string;
   },
 ): Promise<string> {
   const r = await tx.query<{ id: string }>(
     `insert into public.drafts (workspace_id, client_id, agent_slug, action_id, level, is_publication, title, payload)
-     values ($1, $2, 'tony-stark', 'pacchetto-annunci', $3, $4, 'Bozza di prova', '{"testo":"ciao"}')
+     values ($1, $2, 'tony-stark', $5, $3, $4, 'Bozza di prova', '{"testo":"ciao"}')
      returning id`,
     [
       input.workspaceId ?? WS.salesProcess,
       input.clientId === undefined ? CLIENT : input.clientId,
       input.level,
       input.isPublication ?? false,
+      input.actionId ?? 'pacchetto-annunci',
     ],
   );
   return r.rows[0]!.id;

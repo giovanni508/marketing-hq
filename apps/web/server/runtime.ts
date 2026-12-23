@@ -550,6 +550,18 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
       });
       return { result: { inviata: true, simulata: true, contactId: p.contactId } };
     },
+    // il pianificatore social finto: il post risulta programmato e non esce da nessuna parte (decisione 566)
+    'wanda-maximoff.pubblica-post': async ({ draft, payload }) => {
+      const p = payload as { account?: unknown[]; mcp?: unknown };
+      if (!p.mcp || !p.account?.length) throw new Error('nessun account social collegato al cliente');
+      return {
+        result: {
+          esito: 'Programmato (simulazione)',
+          prova: 'Simulazione',
+          idEsterno: `finto_${draft.id.slice(0, 8)}`,
+        },
+      };
+    },
   };
   const actionExecutor = new ApprovedActionExecutor({
     store: service,

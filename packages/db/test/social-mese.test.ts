@@ -20,9 +20,12 @@ import {
   Scheduler,
   type SocialPostPayload,
   settlePlan,
+  socialPostTitle,
 } from '@hq/core';
 import { driveOutputWriter } from '@hq/drive';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { PgGateway } from '../src/pglite.ts';
+import { createClientProfileRepository } from '../src/store/client-profile.ts';
 import { CLIENT, createWorld, DEVICE, errorOf, U, type World, WS } from './world.ts';
 
 /**
@@ -42,6 +45,16 @@ beforeAll(async () => {
   real = new AgentRegistry({ store: w.capo, agentsDir: REAL_AGENTS });
   await real.sync(WS);
   for (const a of [SOLE, PIA]) await w.capo.clients.setAgentEnabled(CLIENT, a, true);
+  // le scelte dell'agenzia e quelle del cliente, che vincono
+  await w.capo.agents.setWorkspaceOptions(WS, SOLE, { post_a_settimana: 3, reel_al_mese: 2 });
+  await createClientProfileRepository(new PgGateway(w.root.db, U.giovanni)).setAgentOptions(
+    WS,
+    CLIENT,
+    SOLE,
+    {
+      post_a_settimana: 5,
+    },
+  );
   // le foto e i video del cliente, già nell'indice
   const folder = await w.drive.ensureFolder('1DemoPilotRootFolderId000', '02_Materiali');
   for (const [name, content, mimeType] of [
@@ -186,6 +199,18 @@ const execute = (agentSlug: string, draftId: string, media?: MediaGenerator, con
     approvedDraftId: draftId,
     ...(confirm ? { spendConfirmedBy: U.giovanni } : {}),
   });
+/** Il lavoro che il database mette in coda dopo l'ok, con le capacità che chiede al computer. */
+const queued = async (draftId: string) => {
+  const gw = new PgGateway(w.root.db, U.giovanni);
+  const id = await gw.rpc('enqueue_draft_execution', { p_draft_id: draftId }, 'scalar', {
+    casts: { p_draft_id: 'uuid' },
+  });
+  const { rows } = await w.root.db.pg.query<{ required_capabilities: string[] }>(
+    `update job_queue set status = 'cancelled' where id = $1 returning required_capabilities`,
+    [id],
+  );
+  return rows[0]?.required_capabilities;
+};
 const scheduler = () => new Scheduler({ store: w.capo, manifests: () => real.list().map((a) => a.manifest) });
 
 const visuals = (planId: string) => ({
@@ -350,6 +375,32 @@ describe('dal piano al cliente', () => {
       status: 'client_changes_requested',
       clientNotes: 'Aggiungete un reel e una storia',
     });
+    // Sole riparte dalla coda comune, con le opzioni scelte per il cliente; due clic fanno un lavoro solo
+    const at = new Date('2026-12-23T09:00:10Z');
+    const sched = new Scheduler({
+      store: w.capo,
+      manifests: () => real.list().map((a) => a.manifest),
+      now: () => at,
+    });
+    const again = { workspaceId: WS, planId: plan.id, automationId: 'wanda-maximoff.piano-editoriale' };
+    const first = await sched.restartSocial(again);
+    expect(first).toMatchObject({ errors: [], enqueued: [{ agentSlug: SOLE, clientId: CLIENT }] });
+    expect((await sched.restartSocial(again)).skipped).toMatchObject([{ reason: 'duplicate' }]);
+    const { rows } = await w.root.db.pg.query<{ payload: { options: object }; source: string }>(
+      'select payload, source from job_queue where id = $1',
+      [first.enqueued[0]?.jobId],
+    );
+    expect(rows[0]).toMatchObject({
+      source: 'after_approval',
+      payload: { options: { socialPlanId: plan.id, post_a_settimana: 5, reel_al_mese: 2 } },
+    });
+    // un lavoro di un altro agente o già di HQ non si lancia da qui
+    for (const automationId of ['tony-stark.creativita-statiche', 'wanda-maximoff.pubblicazione-fb-ig'])
+      expect(await sched.restartSocial({ ...again, automationId })).toEqual({
+        enqueued: [],
+        skipped: [],
+        errors: [],
+      });
     const d = await newDraft(SOLE, 'piano-editoriale', { mese: '2027-01', uscite: USCITE });
     const step = await afterSocialDecision(capo(), await approve(d.id));
     expect(step).toMatchObject({ kind: 'plan', plan: { id: plan.id, status: 'client_review' } });
@@ -398,7 +449,7 @@ describe('il cliente dice sì', () => {
     ]);
     const draft = await approvedPlanDraft(w.capo, plan);
     const { rows } = await w.root.db.pg.query<{ source: string; payload: Record<string, unknown> }>(
-      `select source, payload from job_queue where agent_slug = any($1) and source = 'after_approval'`,
+      `select source, payload from job_queue where agent_slug = any($1) and dedupe_key like 'after_approval:%'`,
       [[SOLE, PIA]],
     );
     expect(rows).toHaveLength(2);
@@ -418,6 +469,7 @@ describe('dai file ai post', () => {
       title: 'Immagini di gennaio',
     });
     await approve(d.id);
+    expect(await queued(d.id)).toEqual(['media']);
     const s = studio();
     const before = w.events.length;
     const r = await execute(SOLE, d.id, s.media);
@@ -450,7 +502,16 @@ describe('dai file ai post', () => {
     });
     // senza account collegati si pubblica a mano, con i passi scritti
     expect(payloadOf(carousel).mcp).toBeUndefined();
-    expect(payloadOf(carousel).istruzioni_operatore?.join(' ')).toMatch(/venerdì 8 gennaio alle 18:00/);
+    expect(payloadOf(carousel).istruzioni_operatore?.join(' ')).toMatch(
+      /Programma per il giorno e l’ora scritti qui/,
+    );
+    // spostato di un'ora in Approvazioni: il titolo dice la data vera
+    expect(
+      socialPostTitle({
+        ...carousel,
+        payload: { ...payloadOf(carousel), scheduledAt: '2027-01-09T18:00:00.000Z' } as never,
+      }),
+    ).toMatch(/^Carosello di sabato 9 gennaio alle 19:00 su Facebook e Instagram: /);
     expect(carousel.rationale).toMatch(/non sono collegati al pianificatore social/);
     // la storia non ha testo: è dentro l'immagine
     expect(payloadOf(list.find((x) => payloadOf(x).itemRef === 'item_04')!).caption).toBeUndefined();
@@ -524,6 +585,8 @@ describe('dai file ai post', () => {
       estimatedCostEur: 0,
     });
     await approve(d.id);
+    // niente da pagare: basta un computer acceso, anche senza MuAPI
+    expect(await queued(d.id)).toEqual([]);
     const s = studio();
     const r = await execute(PIA, d.id, s.media, false);
     expect(r.outcome).toBe('delivered');

@@ -151,6 +151,27 @@ export const RPC_ARGS = {
   startSocialAccountSearch: z.tuple([Id, Id]),
   getSocialAccountSearch: z.tuple([Id, Id]),
   linkClientAccount: z.tuple([Id, Id, NewClientAccount]),
+  // il social del mese (decisioni 564 e 566)
+  getSocialMonths: z.tuple([Id, Id]),
+  recordClientDecision: z.tuple([
+    Id,
+    Id,
+    z.discriminatedUnion('answer', [
+      z.object({ answer: z.literal('yes') }),
+      z.object({ answer: z.literal('changes'), notes: Text(4000) }),
+    ]),
+  ]),
+  prepareSocialMonth: z.tuple([Id, Id]),
+  changeSocialPost: z.tuple([
+    Id,
+    Id,
+    z.string().min(1).max(200),
+    z.object({
+      at: IsoDateTime.optional(),
+      fileIds: z.array(z.string().min(1).max(200)).min(1).max(10).optional(),
+    }),
+  ]),
+  listSocialFiles: z.tuple([Id, Id]),
   // «Passa a Claude Code» (decisioni 510-514)
   startClaudeCode: z.tuple([Id, z.object({ clientId: Id.nullable() })]),
   getClaudeCode: z.tuple([Id]),

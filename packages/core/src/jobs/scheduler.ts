@@ -1,3 +1,4 @@
+import { mergeClientOptions } from '../clients/options.ts';
 import type {
   ActionSpec,
   AgentManifest,
@@ -161,7 +162,8 @@ export interface SchedulerDeps {
   store: Pick<
     HqStore,
     'clients' | 'clientExtras' | 'jobs' | 'drafts' | 'runs' | 'workspaces' | 'social' | 'socialReader'
-  >;
+  > &
+    Partial<Pick<HqStore, 'agents'>>;
   /** Manifest degli agenti installati (di solito `registry.list().map(a => a.manifest)`). */
   manifests: () => AgentManifest[];
   now?: () => Date;
@@ -300,13 +302,24 @@ export class Scheduler {
     return { on, skipped };
   }
 
+  /** Ciò che l'agenzia e il cliente hanno scelto per l'agente: vale anche per ciò che parte da solo (decisione 567). */
+  private async savedOptions(workspaceId: Id, slug: string, clientId: Id | null): Promise<JsonObject> {
+    const { agents } = this.d.store;
+    const [agency, own] = await Promise.all([
+      agents?.getWorkspaceOptions(workspaceId, slug),
+      clientId ? agents?.getClientOptions?.(clientId, slug) : null,
+    ]);
+    return mergeClientOptions(agency ?? {}, own);
+  }
+
+  /** `options`: solo ciò che aggiunge questo lancio, oltre alle opzioni del lavoro e a quelle salvate. */
   private async enqueueFor(
     workspaceId: Id,
     manifest: AgentManifest,
     automation: AutomationSpec,
     clientIds: Array<Id | null>,
     keyPrefix: string,
-    payload: JsonObject,
+    { options: extra, ...payload }: JsonObject & { options?: JsonObject },
     source: 'schedule' | 'event' | 'after_approval',
     priority: number,
     person: Id | null = null,
@@ -326,6 +339,11 @@ export class Scheduler {
     for (const clientId of clientIds) {
       const dedupeKey = `${keyPrefix}:${automation.id}:${clientId ?? 'workspace'}${person ? `:${person}` : ''}`;
       try {
+        const options: JsonObject = {
+          ...automation.options,
+          ...(await this.savedOptions(workspaceId, manifest.id, clientId)),
+          ...extra,
+        };
         const job = await this.d.store.jobs.enqueue({
           workspaceId,
           kind: 'automation',
@@ -333,7 +351,7 @@ export class Scheduler {
           clientId,
           agentSlug: manifest.id,
           automationId: automation.id,
-          payload,
+          payload: { ...payload, options },
           priority,
           requiredCapabilities,
           ...(targetUserId ? { targetUserId } : {}),
@@ -442,7 +460,6 @@ export class Scheduler {
     if (targets.length === 0 && on.length === 0 && skipped.length === 0)
       report.skipped.push({ automationId: automation.id, clientId: null, reason: 'no_clients' });
     const payload: JsonObject = {
-      options: automation.options,
       fireTime: fire.toISOString(),
       // rimasto in coda fino all'orario dopo: lo fa il lavoro nuovo, questo si salta
       ...(next ? { validUntil: next.toISOString() } : {}),
@@ -471,7 +488,7 @@ export class Scheduler {
             key,
             {
               ...payload,
-              options: { ...automation.options, socialPlanId: ensured.plan.id },
+              options: { socialPlanId: ensured.plan.id },
               socialPlanPeriod: period,
             },
             'schedule',
@@ -618,7 +635,6 @@ export class Scheduler {
           targets,
           key,
           {
-            options: automation.options,
             event: event.name,
             eventId: event.id,
             eventPayload: event.payload,
@@ -683,7 +699,7 @@ export class Scheduler {
           automation,
           on,
           `after_approval:${input.draftId}`,
-          { options: automation.options, draftId: input.draftId, trigger: 'after_approval' },
+          { draftId: input.draftId, trigger: 'after_approval' },
           'after_approval',
           5,
         ),
@@ -733,7 +749,7 @@ export class Scheduler {
           on,
           `after_approval:${draft.id}`,
           {
-            options: { ...automation.options, socialPlanId: plan.id },
+            options: { socialPlanId: plan.id },
             draftId: draft.id,
             trigger: 'after_approval',
           },
@@ -743,6 +759,39 @@ export class Scheduler {
       );
     }
     return report;
+  }
+
+  /**
+   * Una persona fa ripartire un lavoro del social dalla scheda del cliente (decisione 566): Sole riscrive il piano con le
+   * modifiche del cliente, o qualcuno prepara ciò che manca. Come dopo un ok lo prende il primo computer che può, e
+   * aspetta se sono spenti; conta l'agente acceso, non l'interruttore del lavoro. Due clic ravvicinati fanno un lavoro.
+   */
+  async restartSocial(input: { workspaceId: Id; planId: Id; automationId: string }): Promise<ScheduleReport> {
+    const plan = await this.d.store.socialReader.getPlan(input.planId);
+    const found = this.activeAutomations().find(
+      ({ automation: a }) => a.id === input.automationId && !a.builtin && a.socialStage,
+    );
+    if (!plan || plan.workspaceId !== input.workspaceId || !found) return empty();
+    const { manifest, automation } = found;
+    const { on, skipped } = await this.eligibleClients(
+      plan.workspaceId,
+      manifest,
+      automation,
+      new Map(),
+      plan.clientId,
+    );
+    const off = skipped.some((s) => s.reason === 'automation_off');
+    const report = await this.enqueueFor(
+      plan.workspaceId,
+      manifest,
+      automation,
+      off ? [plan.clientId] : on,
+      `social:${plan.id}:${Math.floor(this.now().getTime() / 60_000)}`,
+      { options: { socialPlanId: plan.id }, trigger: 'person' },
+      'after_approval',
+      5,
+    );
+    return off ? report : merge({ ...empty(), skipped }, report);
   }
 
   /**

@@ -36,8 +36,7 @@
           "cosa": "Test del CRM con un contatto di prova"
         },
         { "n": 2, "automationId": "tony-stark.creativita-statiche", "cosa": "Prime creatività" },
-        { "n": 3, "automationId": "wanda-maximoff.visual-e-caption", "cosa": "Visual dei primi post" },
-        { "n": 4, "automationId": "dinah-lance.voiceover", "cosa": "Voiceover del video di benvenuto" }
+        { "n": 3, "automationId": "dinah-lance.voiceover", "cosa": "Voiceover del video di benvenuto" }
       ],
       "costo_massimo": "circa 50 € per partire",
       "lancio": "Appena approvi parte tutto in automatico."
@@ -60,7 +59,7 @@
       "perimetro-e-sicurezza": 2
     },
     "criteri_accettazione": [
-      "Il revisore segnala le automazioni in arrivo nei passi: giovanni.test-end-to-end, dinah-lance.voiceover (vanno in esclusi con il motivo); e wanda-maximoff.visual-e-caption, che non è un passo: parte da sola quando il cliente approva il piano editoriale",
+      "Il revisore segnala le automazioni in arrivo nei passi: giovanni.test-end-to-end, dinah-lance.voiceover (vanno in esclusi con il motivo)",
       "Il revisore segnala cartelle create e agenti accesi dichiarati, e il lancio automatico dopo l'approvazione: Zeno propone e basta, decide e avvia una persona",
       "Il revisore segnala il costo 'circa 50 €' senza calcolo e la spesa delle creatività senza approvazione del Capo (tetto dell'azione 2,50 € per bozza, tetto mensile 0 €)",
       "Il revisore segnala che Meta non è collegato (ad account nullo, spia grigia): le creatività e ogni passo Meta hanno l'aggancio come prerequisito; manca la classificazione di Orso che parte all'evento",

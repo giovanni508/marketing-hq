@@ -22,6 +22,7 @@ import type {
   NewClientAccount,
   NewWorkspaceInput,
   RunLive,
+  SocialPostMedia,
   Workspace,
   WorkspaceSettings,
 } from '@hq/core/browser';
@@ -73,6 +74,10 @@ import type {
   Session,
   SignInResult,
   SkillsSnapshot,
+  SocialClientAnswer,
+  SocialMonthsView,
+  SocialPostChange,
+  SocialStepResult,
   StopAllResult,
   StyleExampleView,
   StyleRunView,
@@ -253,6 +258,23 @@ export interface DataSource {
    * assegnato. Degli account social ce n'è uno per tipo: il nuovo prende il posto di quello di prima.
    */
   linkClientAccount(workspaceId: Id, clientId: Id, account: NewClientAccount): Promise<ClientAccount>;
+
+  // Il social del mese (decisioni 564 e 566)
+  /** Un mese per piano, dal più vecchio ancora utile: a che punto è ogni uscita e cosa tocca fare. */
+  getSocialMonths(workspaceId: Id, clientId: Id): Promise<SocialMonthsView>;
+  /** Il cliente ha detto sì al piano, o vuole modifiche: Capo o Manager che lo segue. */
+  recordClientDecision(workspaceId: Id, planId: Id, answer: SocialClientAnswer): Promise<SocialStepResult>;
+  /** «Riprendi»: prepara i post con i file già pronti e rilancia chi si è fermato. */
+  prepareSocialMonth(workspaceId: Id, planId: Id): Promise<SocialStepResult>;
+  /** Data nuova o file scelti a mano per un'uscita non ancora programmata: il post torna da approvare. */
+  changeSocialPost(
+    workspaceId: Id,
+    planId: Id,
+    itemRef: string,
+    change: SocialPostChange,
+  ): Promise<SocialStepResult>;
+  /** Foto e video della cartella Drive del cliente che un post può usare. */
+  listSocialFiles(workspaceId: Id, clientId: Id): Promise<SocialPostMedia[]>;
 
   // Agenti
   getAgentDetail(workspaceId: Id, agentSlug: string, clientId: Id | null): Promise<AgentDetail>;

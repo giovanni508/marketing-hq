@@ -1009,6 +1009,13 @@ function agents(g: Gateway): HqStore['agents'] {
       ]);
       return row ? (row.options as Record<string, JsonValue>) : null;
     },
+    async getClientOptions(clientId, slug) {
+      const row = await getOne(g, 'client_agent_options', [
+        f.eq('client_id', clientId),
+        f.eq('agent_slug', slug),
+      ]);
+      return row ? (row.options as Record<string, JsonValue>) : null;
+    },
     async setWorkspaceOptions(workspaceId, slug, options) {
       await g.insert(
         'agent_options',

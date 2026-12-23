@@ -33,5 +33,8 @@ export * from './runner/web-research.ts';
 export * from './social/flow.ts';
 // un post con il pianificatore social di GoHighLevel (decisione 562)
 export * from './social/ghl-post.ts';
+// il mese di social di un cliente (decisioni 564 e 566)
+export * from './social/month.ts';
+export * from './social/month-view.ts';
 export * from './style/index.ts';
 export * from './text.ts';

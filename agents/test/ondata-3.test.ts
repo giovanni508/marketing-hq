@@ -752,10 +752,9 @@ describe('Terza ondata: regole specifiche del ruolo', () => {
     const inArrivo = passi.filter((s) => comingSoon.has(s.automationId)).map((s) => s.automationId);
     expect(inArrivo.sort()).toEqual(['dinah-lance.voiceover', 'giovanni.test-end-to-end']);
     // visual e post del mese non sono passi di un piano: partono dopo il sì del cliente (decisione 564)
-    expect(clientGatedSteps(candidato.payload)).toEqual(['wanda-maximoff.visual-e-caption']);
-    expect(
-      clientGatedSteps({ passi: [{ automationId: 'wanda-maximoff.pubblicazione-fb-ig' }] }),
-    ).toHaveLength(1);
+    expect(clientGatedSteps(candidato.payload)).toEqual([]);
+    for (const automationId of ['wanda-maximoff.visual-e-caption', 'wanda-maximoff.pubblicazione-fb-ig'])
+      expect(clientGatedSteps({ passi: [{ automationId }] })).toEqual([automationId]);
     // il ribilanciamento ora è attivo, ma è una spesa: nella catena solo con l'approvazione del Capo
     expect(activeAutomations.get('oliver-queen.ribilanciamento-budget')).toBe('spend');
   });

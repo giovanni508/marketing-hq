@@ -15,6 +15,7 @@ import { mediaResultsOf, montageResultOf } from '../media/plan.ts';
 import type { HqStore } from '../store/extensions.ts';
 import { ensureMonthlySocialPlan, SocialFlow } from './flow.ts';
 import {
+  isSocialPostPayload,
   SOCIAL_POST_ACTION,
   type SocialPostAccount,
   type SocialPostChannel,
@@ -136,22 +137,35 @@ const timeZoneOf = (store: Store, workspaceId: Id): Promise<string> =>
 export type AcceptPlanResult = { ok: true; plan: SocialPlan } | { ok: false; reason: string };
 
 /**
- * L'ok interno al piano (Capo o Manager): le uscite diventano una versione del piano del mese e il piano va al cliente. Se
- * il cliente l'ha già approvato non si tocca: le immagini sono già partite da quella versione.
+ * Perché questo piano non si può approvare, o `null`: si dice prima dell'ok, non dopo. Se il cliente ha già approvato il
+ * piano di quel mese non si tocca: le immagini sono già partite da quella versione.
  */
+export async function editorialPlanProblem(
+  store: Store,
+  draft: Pick<Draft, 'workspaceId' | 'clientId' | 'payload'>,
+): Promise<string | null> {
+  if (!draft.clientId) return 'il piano non è di un cliente';
+  const { period, issues } = editorialItems(draft.payload, await timeZoneOf(store, draft.workspaceId));
+  if (issues.length > 0) return issues.slice(0, 3).join('; ');
+  const plan = (await store.socialReader.listPlans(draft.clientId)).find(
+    (p) => p.period === period && p.workspaceId === draft.workspaceId,
+  );
+  return plan && !TO_CLIENT[plan.status]
+    ? `il piano di ${monthName(period)} è già stato ${plan.status === 'cancelled' ? 'annullato' : 'approvato dal cliente'}`
+    : null;
+}
+
+/** L'ok interno al piano (Capo o Manager): le uscite diventano una versione del piano del mese e il piano va al cliente. */
 export async function acceptEditorialPlan(store: Store, draft: Draft): Promise<AcceptPlanResult> {
-  if (!draft.clientId) return { ok: false, reason: 'il piano non è di un cliente' };
-  const timeZone = await timeZoneOf(store, draft.workspaceId);
-  const { period, items, issues } = editorialItems(draft.payload, timeZone);
-  if (issues.length > 0) return { ok: false, reason: issues.slice(0, 3).join('; ') };
+  const reason = await editorialPlanProblem(store, draft);
+  if (reason !== null || !draft.clientId) return { ok: false, reason: reason ?? '' };
+  const { period, items } = editorialItems(draft.payload, await timeZoneOf(store, draft.workspaceId));
   const { plan } = await ensureMonthlySocialPlan(store, {
     workspaceId: draft.workspaceId,
     clientId: draft.clientId,
     period,
   });
-  const steps = TO_CLIENT[plan.status];
-  if (!steps)
-    return { ok: false, reason: `il piano di ${monthName(period)} è già stato approvato dal cliente` };
+  const steps = TO_CLIENT[plan.status] ?? [];
   const last = await store.socialReader.latestVersion(plan.id);
   if (JSON.stringify(last?.items) !== JSON.stringify(items))
     await store.social.addVersion({
@@ -216,12 +230,14 @@ export async function approvedPlanDraft(
     clientId: plan.clientId,
     actionId: EDITORIAL_PLAN_ACTION,
   });
-  return (
-    list
-      .filter((d) => APPROVED.includes(d.status) && isObj(d.payload) && d.payload.mese === plan.period)
-      .sort((a, b) => (b.decidedAt ?? '').localeCompare(a.decidedAt ?? ''))[0] ?? null
-  );
+  return approvedDraft(list, plan.period);
 }
+
+/** Tra le bozze del piano di un mese, l'ultima approvata. */
+export const approvedDraft = (list: readonly Draft[], period: string): Draft | null =>
+  list
+    .filter((d) => APPROVED.includes(d.status) && isObj(d.payload) && d.payload.mese === period)
+    .sort((a, b) => (b.decidedAt ?? '').localeCompare(a.decidedAt ?? ''))[0] ?? null;
 
 /** Il piano su cui si sta producendo, se chi lancia Sole o Pia a mano non lo dice: il più vicino tra quelli approvati. */
 export async function planInProduction(
@@ -254,8 +270,8 @@ export async function itemsToProduce(
   return (version?.items ?? []).filter((i) => (i.format === 'reel') === reel && !done.has(i.ref));
 }
 
-/** Le uscite di cui parla una bozza di immagini o di reel. */
-function refsOf(d: Pick<Draft, 'payload' | 'actionId'>): string[] {
+/** Le uscite di cui parla una bozza di immagini, di reel o di un post. */
+export function refsOf(d: Pick<Draft, 'payload' | 'actionId'>): string[] {
   if (!isObj(d.payload)) return [];
   const list = d.actionId === SOCIAL_VISUALS_ACTION ? arr(d.payload.contenuti) : [d.payload];
   return list.flatMap((c) => (isObj(c) ? (str(c.itemRef) ?? []) : []));
@@ -319,7 +335,7 @@ export interface SocialMonthDeps {
 }
 
 /** Tutto ciò che serve a un'uscita per diventare un post. */
-interface ReadyItem {
+export interface ReadyItem {
   ref: string;
   theme: string;
   format: SocialPostFormat;
@@ -345,7 +361,7 @@ const mediaOf = (f: { id: string; nome: string; url: string }): SocialPostMedia 
   url: f.url,
 });
 
-function withHashtags(caption: string, hashtags: readonly unknown[]): string {
+export function withHashtags(caption: string, hashtags: readonly unknown[]): string {
   const tags = hashtags.filter((h): h is string => typeof h === 'string' && !caption.includes(h));
   return tags.length > 0 ? `${caption.trimEnd()}\n\n${tags.join(' ')}` : caption;
 }
@@ -375,7 +391,7 @@ export async function planDrafts(
 }
 
 /** I file già su Drive di un'uscita, dal lavoro approvato più recente. */
-function readyFromDrafts(
+export function readyFromDrafts(
   item: SocialPlanItem,
   at: string,
   drafts: { visuals: Draft[]; reels: Draft[] },
@@ -425,7 +441,7 @@ const isoOf = (v: unknown): string | null => {
 };
 
 /** Istante UTC di un'uscita del piano (data e ora locali). Senza ora: mezzogiorno. */
-function itemInstant(item: SocialPlanItem, timeZone: string): string {
+export function itemInstant(item: SocialPlanItem, timeZone: string): string {
   const guess = Date.parse(`${item.date}T${item.time ?? '12:00'}:00Z`);
   const local = Date.parse(
     `${zonedDay(new Date(guess), timeZone)}T${zonedTime(new Date(guess), timeZone)}:00Z`,
@@ -488,7 +504,6 @@ export function socialPostPayload(input: {
   item: Omit<ReadyItem, 'theme'>;
   channels: SocialPostChannel[];
   accounts: SocialAccounts;
-  timeZone?: string;
 }): { payload: SocialPostPayload; automatic: boolean; why: string | null } {
   const { item, channels, accounts, planId } = input;
   const base: SocialPostPayload = {
@@ -530,7 +545,7 @@ export function socialPostPayload(input: {
         `Scarica ${item.media.length === 1 ? 'il file' : `i ${item.media.length} file, in ordine`}: ${item.media.map((m) => m.nome).join(', ')}.`,
         `Apri Meta Business Suite e crea ${item.format === 'storia' ? 'una storia' : `un ${noun}`} per ${joinIt(names)}.`,
         ...(item.format === 'storia' ? [] : ['Copia il testo da qui e incollalo com’è.']),
-        `Programma per ${socialDateText(item.at, input.timeZone)}.`,
+        'Programma per il giorno e l’ora scritti qui.',
         'Torna qui e premi «L’ho fatta a mano».',
       ],
     },
@@ -546,6 +561,8 @@ export interface ComposeOptions {
   files?: SocialPostMedia[];
   /** Nuova data per quell'uscita. */
   at?: string;
+  /** Bozze di prima che non contano più: chi chiama le elimina appena c'è quella nuova. */
+  replace?: readonly Id[];
 }
 
 /**
@@ -572,7 +589,9 @@ export async function composeSocialPosts(
     if (options.onlyRef && item.ref !== options.onlyRef) continue;
     const mine = drafts.posts.filter((d) => refOf(d) === item.ref);
     // rifiutato = la persona non lo vuole: si rifà solo se lo chiede
-    const covering = options.onlyRef ? mine.filter((d) => d.status !== 'rejected') : mine;
+    const covering = options.onlyRef
+      ? mine.filter((d) => d.status !== 'rejected' && !options.replace?.includes(d.id))
+      : mine;
     const covered = new Set(covering.flatMap(channelsOf));
     const at = itemInstant(item, timeZone);
     const found = readyFromDrafts(item, at, drafts);
@@ -653,6 +672,24 @@ const PRODUCING: readonly SocialPlanStatus[] = [
   'publishing',
 ];
 
+const postTitle = (
+  p: Pick<SocialPostPayload, 'formato' | 'scheduledAt' | 'canali'>,
+  theme: string,
+  timeZone?: string,
+): string =>
+  oneLine(
+    `${NOUN[p.formato]} di ${socialDateText(p.scheduledAt, timeZone)} su ${joinIt(p.canali.map((c) => CHANNEL_NAME[c]))}: ${theme}`,
+    200,
+  );
+
+/** Il titolo di un post con la data che ha adesso: chi la cambia prima dell'ok deve leggere quella nuova. */
+export function socialPostTitle(d: Pick<Draft, 'actionId' | 'title' | 'payload'>, timeZone?: string): string {
+  const theme = /^(?:Post|Carosello|Reel|Storia) di .+? su [^:]+: ([\s\S]+)$/.exec(d.title)?.[1];
+  return d.actionId === SOCIAL_POST_ACTION && theme && isSocialPostPayload(d.payload)
+    ? postTitle(d.payload, theme, timeZone)
+    : d.title;
+}
+
 async function createPost(
   deps: SocialMonthDeps,
   plan: SocialPlan,
@@ -666,9 +703,7 @@ async function createPost(
     item,
     channels,
     accounts,
-    timeZone,
   });
-  const when = socialDateText(item.at, timeZone);
   const where = joinIt(channels.map((c) => CHANNEL_NAME[c]));
   const files = await driveLinksOf(deps.store, plan.clientId, item.media);
   return deps.store.drafts.create({
@@ -679,10 +714,10 @@ async function createPost(
     actionId: SOCIAL_POST_ACTION,
     level: 'action',
     isPublication: true,
-    title: oneLine(`${NOUN[item.format]} di ${when} su ${where}: ${item.theme}`, 200),
+    title: postTitle(payload, item.theme, timeZone),
     rationale: automatic
-      ? `Esce ${when} su ${where}. Testo e ${item.format === 'reel' ? 'video' : 'immagini'} sono quelli del piano. Con il tuo ok si programma da solo: non devi aprire altro.`
-      : `Da pubblicare a mano ${when} su ${where}: ${why}. Qui trovi file, testo e passi.`,
+      ? `Testo e ${item.format === 'reel' ? 'video' : 'immagini'} sono quelli del piano approvato dal cliente. Con il tuo ok si programma da solo su ${where}: non devi aprire altro.`
+      : `Da pubblicare a mano su ${where}: ${why}. Qui trovi file, testo e passi.`,
     estimatedImpact: null,
     estimatedCostEur: null,
     payload: payload as unknown as JsonValue,

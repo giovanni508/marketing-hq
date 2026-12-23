@@ -1,4 +1,4 @@
-import type { RunLive } from '@hq/core/browser';
+import type { RunLive, SocialPostMedia } from '@hq/core/browser';
 import {
   type AccountDiscovery,
   type ActivityEvent,
@@ -208,6 +208,8 @@ import {
   type SkillComputerView,
   type SkillsSnapshot,
   type SkippedItem,
+  type SocialMonthsView,
+  type SocialStepResult,
   type StartingDraft,
   type StopAllResult,
   type StyleExampleView,
@@ -2976,6 +2978,31 @@ export class FixtureDataSource implements DataSource {
         (rec.by === this.me().userId || this.roleIn(ws) === 'capo'),
     );
     return readable.at(-1)?.d ?? null;
+  }
+
+  // I dati di esempio non hanno piani editoriali: la scheda «Social» mostra come si comincia.
+  async getSocialMonths(wsId: Id, clientId: Id): Promise<SocialMonthsView> {
+    await sleep(80);
+    const ws = this.ws(wsId);
+    return {
+      months: [],
+      accounts: ws.accounts.filter((a) => a.clientId === clientId && isSocialAccount(a)),
+      canLead: this.canManage(ws, clientId),
+      canPublish: this.roleIn(ws) === 'capo',
+      canPrepare: this.canManage(ws, clientId),
+    };
+  }
+  async recordClientDecision(): Promise<SocialStepResult> {
+    throw new DataError('not_found', 'Piano non trovato.');
+  }
+  async prepareSocialMonth(): Promise<SocialStepResult> {
+    throw new DataError('not_found', 'Piano non trovato.');
+  }
+  async changeSocialPost(): Promise<SocialStepResult> {
+    throw new DataError('not_found', 'Piano non trovato.');
+  }
+  async listSocialFiles(): Promise<SocialPostMedia[]> {
+    return [];
   }
 
   private closeDiscovery(

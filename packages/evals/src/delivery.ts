@@ -100,6 +100,28 @@ function alfredClassification(c: LoadedCase): Obj {
   };
 }
 
+/** Il piano del mese ha uno schema (decisione 564): senza un candidato basta un'uscita ben formata. */
+function planPayload(c: LoadedCase): Obj {
+  const cand = c.kase.output_candidato?.payload;
+  if (isObj(cand)) return cand;
+  const opz = isObj(c.input.opzioni) ? c.input.opzioni : {};
+  const mese = /^\d{4}-(0[1-9]|1[0-2])$/.exec(str(opz.mese))?.[0] ?? '2027-02';
+  return {
+    mese,
+    uscite: [
+      {
+        itemRef: 'item_01',
+        data_ora: `${mese}-03T18:00:00+01:00`,
+        canali: ['facebook', 'instagram'],
+        formato: 'post',
+        rubrica: 'Dietro le quinte',
+        caption: `Testo di verifica del cablaggio (caso ${c.kase.id}).`,
+        visual: { fonte: 'da-produrre', descrizione: 'La sala al mattino' },
+      },
+    ],
+  };
+}
+
 /**
  * Bozza di livello `draft` senza schema del payload (seconda ondata: report, piani, landing, traduzioni, preventivi):
  * il payload è quello del candidato se il caso lo fornisce, altrimenti un segnaposto con il riferimento al caso.
@@ -201,6 +223,8 @@ export function buildDelivery(a: AgentEvalSuite, c: LoadedCase): AgentRunOutputI
       payload: alfredClassification(c) as never,
       files: [],
     });
+  } else if (action.id === 'piano-editoriale') {
+    drafts.push({ ...genericDraft(a, c, action.id, folder), payload: planPayload(c) as never });
   } else if (!action.inputSchema && action.level === 'draft') {
     drafts.push(genericDraft(a, c, action.id, folder));
   } else {
