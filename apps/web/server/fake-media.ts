@@ -1,4 +1,11 @@
-import type { MediaGenerator, MediaItem, MediaOutcome, MediaRequest } from '@hq/core';
+import type {
+  AdaptedMedia,
+  MediaGenerator,
+  MediaItem,
+  MediaOutcome,
+  MediaRequest,
+  MontageRequest,
+} from '@hq/core';
 
 /**
  * Generatore finto della demo e dello scenario (decisione 554): al posto di MuAPI disegna un'immagine con variante,
@@ -28,6 +35,31 @@ export class FakeMediaGenerator implements MediaGenerator {
     return r.item.kind === 'video'
       ? { state: 'ready', requestId, content: SAMPLE_CLIP, extension: 'mp4', note: 'Video di esempio.' }
       : { state: 'ready', requestId, content: await drawing(r.item), extension: 'png' };
+  }
+
+  /** Una foto vera si ritaglia, un segnaposto della demo diventa un disegno con il suo nome. */
+  async adapt(photo: { name: string; bytes: Uint8Array }, item: MediaItem): Promise<AdaptedMedia> {
+    const { default: sharp } = await import('sharp');
+    const content = await sharp(photo.bytes)
+      .autoOrient()
+      .resize(item.size.width, item.size.height, { fit: 'cover' })
+      .png()
+      .toBuffer()
+      .catch(() => drawing({ ...item, prompt: `Foto del cliente: ${photo.name}` }));
+    return { content: new Uint8Array(content), extension: 'png' };
+  }
+
+  async canMontage(): Promise<boolean> {
+    return true;
+  }
+
+  async montage(input: MontageRequest): Promise<AdaptedMedia> {
+    const n = input.scenes.length;
+    return {
+      content: SAMPLE_CLIP,
+      extension: 'mp4',
+      note: `Video di esempio al posto di ${n} ${n === 1 ? 'scena' : 'scene'}. Senza audio.`,
+    };
   }
 }
 

@@ -3,17 +3,20 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+  type AdaptedMedia,
   type MediaGenerator,
   type MediaItem,
   type MediaKind,
   type MediaOutcome,
   type MediaRequest,
+  type MontageRequest,
   mediaModel,
   nearestRatio,
 } from '@hq/core';
 import { downloadMedia, type Fetch } from './download.ts';
-import { fitImage } from './fit.ts';
+import { fitImage, fitPhoto } from './fit.ts';
 import { MediaJournal, mediaDataDir } from './journal.ts';
+import { buildMontage, canBuildMontage, type MontageOptions } from './montage.ts';
 
 /**
  * Immagini e video con MuAPI, dopo l'ok a una spesa (decisione 554). Usa il programma `muapi` e l'account di chi approva:
@@ -42,6 +45,8 @@ export interface MuapiOptions {
   fetch?: Fetch;
   /** Registro locale delle richieste (default nella cartella dati di HQ Lab). */
   dataDir?: string;
+  /** Il programma che monta i reel. */
+  montage?: MontageOptions;
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
 }
@@ -172,7 +177,9 @@ export class MuapiGenerator implements MediaGenerator {
   private readonly journal: MediaJournal;
   private readonly now: () => number;
   private readonly sleep: (ms: number) => Promise<void>;
+  private readonly montageOptions: MontageOptions;
   private ready: { at: number; value: boolean } | null = null;
+  private montageReady: { at: number; value: boolean } | null = null;
 
   constructor(o: MuapiOptions = {}) {
     this.exec = o.exec ?? cliExec(o.bin ?? process.env.HQ_MUAPI_BIN ?? 'muapi');
@@ -180,6 +187,7 @@ export class MuapiGenerator implements MediaGenerator {
     this.now = o.now ?? Date.now;
     this.sleep = o.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
     this.journal = new MediaJournal(o.dataDir ?? mediaDataDir(), this.now);
+    this.montageOptions = o.montage ?? {};
   }
 
   /**
@@ -187,11 +195,30 @@ export class MuapiGenerator implements MediaGenerator {
    * si legge né si registra. Un sì vale 10 minuti, un no 2.
    */
   async available(): Promise<boolean> {
-    const ttl = this.ready?.value ? 10 * minute : 2 * minute;
-    if (this.ready && this.now() - this.ready.at < ttl) return this.ready.value;
+    if (this.fresh(this.ready)) return this.ready.value;
     const r = await this.exec(['account', 'balance', '--output-json'], { timeoutMs: 45_000 });
     this.ready = { at: this.now(), value: r.code === 0 };
     return this.ready.value;
+  }
+
+  private fresh(seen: { at: number; value: boolean } | null): seen is { at: number; value: boolean } {
+    return seen !== null && this.now() - seen.at < (seen.value ? 10 : 2) * minute;
+  }
+
+  /** ffmpeg c'è e sa fare H.264: si chiede prima di pagare le clip. Non serve MuAPI. */
+  async canMontage(): Promise<boolean> {
+    if (this.fresh(this.montageReady)) return this.montageReady.value;
+    const value = await canBuildMontage(this.montageOptions);
+    this.montageReady = { at: this.now(), value };
+    return value;
+  }
+
+  montage(input: MontageRequest): Promise<AdaptedMedia> {
+    return buildMontage(input, this.montageOptions);
+  }
+
+  adapt(photo: { name: string; bytes: Uint8Array }, item: MediaItem): Promise<AdaptedMedia> {
+    return fitPhoto(photo, item.size);
   }
 
   async generate(r: MediaRequest): Promise<MediaOutcome> {

@@ -1,4 +1,4 @@
-import type { MediaSize, MediaType } from '@hq/core';
+import { type AdaptedMedia, type MediaSize, type MediaType, mediaType } from '@hq/core';
 import type { MediaFile } from './journal.ts';
 
 /** Sotto questa misura rispetto al formato chiesto, ingrandire si vede. */
@@ -35,5 +35,38 @@ export async function fitImage(
     content: new Uint8Array(out),
     extension,
     ...(small ? { note: `ingrandita: generata a ${width}×${height}` } : {}),
+  };
+}
+
+/**
+ * Una foto del cliente al formato del post (decisione 565). Il ritaglio segue il soggetto, non il centro: spesso è una
+ * foto orizzontale che diventa verticale. I dati del file si tolgono: una foto di telefono dice anche dove è stata fatta.
+ */
+export async function fitPhoto(
+  photo: { name: string; bytes: Uint8Array },
+  size: MediaSize,
+): Promise<AdaptedMedia> {
+  const type = mediaType(photo.bytes);
+  if (type === null || type === 'mp4') throw new Error(`"${photo.name}" non è un'immagine PNG, JPG o WebP`);
+  const sharp = await import('sharp').then(
+    (m) => m.default,
+    () => null,
+  );
+  if (!sharp) throw new Error('questo computer non sa ritagliare le foto');
+  const image = sharp(photo.bytes, { limitInputPixels: 64_000_000 });
+  const { width, height } = (await image.metadata()).autoOrient;
+  const fitted = image
+    .autoOrient()
+    .resize(size.width, size.height, { fit: 'cover', position: sharp.strategy.attention });
+  const extension = type === 'png' ? 'png' : 'jpg';
+  const out = await (extension === 'png'
+    ? fitted.png()
+    : fitted.flatten({ background: '#ffffff' }).jpeg({ quality: 92 })
+  ).toBuffer();
+  const small = Math.min(width / size.width, height / size.height) < SOFT;
+  return {
+    content: new Uint8Array(out),
+    extension,
+    ...(small ? { note: `ingrandita: la foto è ${width}×${height}` } : {}),
   };
 }
