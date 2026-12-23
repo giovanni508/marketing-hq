@@ -1,6 +1,7 @@
 /**
  * Il poco markdown che scrivono gli agenti (titoli, elenchi, tabelle, citazioni, codice), letto in blocchi. Chi disegna
- * crea elementi React: il testo non diventa mai HTML, e un collegamento vale solo se è `https://` o `http://`.
+ * crea elementi React: il testo non diventa mai HTML, e un collegamento vale solo se è `https://` o `http://`, oppure
+ * `hq://` verso una pagina di HQ che conosciamo (allora `href` comincia con `/`).
  */
 export type Inline =
   | { t: 'testo'; text: string }
@@ -30,7 +31,28 @@ export type Block =
   | { t: 'codice'; text: string }
   | { t: 'linea' };
 
+const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+/** Le pagine di HQ che gli agenti citano (decisione 550). Un indirizzo che non conosciamo resta testo. */
+export function hqLink(raw: string): { href: string; label: string } | null {
+  const [, page, id] = /^hq:\/\/([a-z-]+)(?:\/([^/?#\s]+))?\/?$/i.exec(raw.trim()) ?? [];
+  switch (page?.toLowerCase()) {
+    case 'approvazioni':
+      if (!id) return { href: '/approvazioni', label: 'Approvazioni' };
+      return UUID.test(id) ? { href: `/approvazioni?bozza=${id}`, label: 'Apri la bozza' } : null;
+    case 'live':
+      return id && UUID.test(id) ? { href: `/live/${id}`, label: 'Vedi il lavoro' } : null;
+    case 'clienti':
+      return id && /^[a-z0-9-]+$/.test(id) ? { href: `/clienti/${id}`, label: 'Scheda cliente' } : null;
+    case 'connessioni':
+      return id ? null : { href: '/connessioni', label: 'Connessioni' };
+    default:
+      return null;
+  }
+}
+
 const safeHref = (raw: string): string | null => {
+  if (/^hq:/i.test(raw)) return hqLink(raw)?.href ?? null;
   try {
     const u = new URL(raw);
     return (u.protocol === 'https:' || u.protocol === 'http:') && !u.username && !u.password ? u.href : null;
@@ -40,7 +62,7 @@ const safeHref = (raw: string): string | null => {
 };
 
 const INLINE =
-  /`([^`\n]+)`|\*\*(.+?)\*\*|__(.+?)__|\[([^\]\n]+)\]\((\S+?)(?:\s+"[^"]*")?\)|(?<![\w*])\*([^*\s][^*\n]*?)\*(?![\w*])|(?<![\w_])_([^_\s][^_\n]*?)_(?![\w_])|(https?:\/\/[^\s<>)\]»"”]+[^\s<>)\]»"”.,;:!?])/g;
+  /`([^`\n]+)`|\*\*(.+?)\*\*|__(.+?)__|\[([^\]\n]+)\]\((\S+?)(?:\s+"[^"]*")?\)|(?<![\w*])\*([^*\s][^*\n]*?)\*(?![\w*])|(?<![\w_])_([^_\s][^_\n]*?)_(?![\w_])|((?:https?|hq):\/\/[^\s<>)\]»"”]+[^\s<>)\]»"”.,;:!?])/g;
 
 /** I pezzi di una riga. I segni si tolgono anche quando non li sappiamo disegnare. */
 export function inline(text: string): Inline[] {
@@ -65,7 +87,7 @@ export function inline(text: string): Inline[] {
       const ok = safeHref(bare);
       push(
         ok
-          ? { t: 'link', text: bare.replace(/^https?:\/\/(www\.)?/, ''), href: ok }
+          ? { t: 'link', text: hqLink(bare)?.label ?? bare.replace(/^https?:\/\/(www\.)?/, ''), href: ok }
           : { t: 'testo', text: whole },
       );
     }

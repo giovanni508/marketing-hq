@@ -32,7 +32,7 @@ In più alcuni agenti leggono dati di persone, solo sulla Location scritta nella
 | elenco dei contatti | `count-contacts`, `search-contacts-advanced` | Gus (senza nomi), Mira |
 | trattative | `search-opportunity`, `get-opportunity` | Gus (senza nomi), Mira |
 | appuntamenti | `get-calendar-events` | Nilo, Gus (senza nomi), Mira |
-| incassi e fatture | `list-transactions`, `invoices.list-invoices`, `get-invoice` | Gus (senza nomi), Vera |
+| incassi e fatture | `list-transactions`, `invoices.list-invoices`, `get-invoice` | Gus (senza nomi), Vera, Mira |
 | conversazioni | `search-conversation`, `get-conversation`, `get-messages`, `get-message`, `get-email-by-id` | Nilo, Pia, Rio, Mira |
 | scheda di un contatto | `get-contact`, `get-appointments-for-contact` | Nilo, Rio |
 

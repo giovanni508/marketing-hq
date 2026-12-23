@@ -103,7 +103,9 @@ export function renderMetaScopeNote(rule: MetaScopeRule): string {
   const accounts = rule.adAccountIds.map((a) => `\`act_${a}\``).join(', ');
   return [
     '## Letture Meta in questa run',
-    `Leggi Meta con gli strumenti \`ads_*\` del connettore ufficiale, solo sull'ad account del cliente: ${accounts}.`,
+    rule.adAccountIds.length > 1
+      ? `Leggi Meta con gli strumenti \`ads_*\` del connettore ufficiale, solo su questi ad account: ${accounts}. Con più clienti, di chi è ognuno lo dice la tabella «Clienti» della situazione di HQ: una chiamata per account, senza mescolare i numeri.`
+      : `Leggi Meta con gli strumenti \`ads_*\` del connettore ufficiale, solo sull'ad account del cliente: ${accounts}.`,
     "- Ogni chiamata porta l'account in modo esplicito (`ad_account_id`, valore `act_…`); una chiamata senza account o con un altro account è negata.",
     `- Senza account passano solo: ${rule.accountFree.map((t) => `\`${t}\``).join(', ') || 'nessuno'}.`,
     '- `ads_get_ad_accounts` non è concesso; `ads_activate_entity` e ogni altra scrittura sono negati: le modifiche passano da una bozza approvata.',

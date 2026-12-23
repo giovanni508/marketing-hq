@@ -387,7 +387,7 @@ export function renderGhlReadsNote(rule             )         {
       ? `- configurazione: \`operationId\` tra ${list(config)};`
       : `- \`operationId\` tra: ${list(config)} (operazioni GET; leggi prima lo schema con \`describe_operation\`);`,
     ...groups.map((g) => `- ${GHL_GROUP_USE[g]}`),
-    `- \`locationId\` obbligatorio: ${locations} (la Location agganciata al cliente, nessun'altra);`,
+    `- \`locationId\` obbligatorio: ${locations} (${rule.locationIds.length > 1 ? 'nessun’altra; con più clienti, di chi è ognuna lo dice la tabella «Clienti» della situazione di HQ: usa quella del cliente di cui stai scrivendo' : "la Location agganciata al cliente, nessun'altra"});`,
     `- \`params\` solo con \`path\` e \`query\` (valori semplici: id e testi brevi senza \`/\`, \`?\`, \`&\`, \`#\`, \`%\`, \`..\`), ${groups.includes('leads') ? 'e `body` solo per le due ricerche dei contatti' : 'mai `body`'}; niente \`idempotencyKey\`, \`dryRun\`, \`companyId\` né altre Location.`,
     ...(groups.length > 0
       ? [

@@ -561,10 +561,10 @@ export const DATI = {
       "slug": "charles-xavier",
       "eroe": "Mira",
       "connettori": [
-        "google-drive",
         "ghl",
         "meta-ads",
         "google-calendar",
+        "google-drive",
         "gmail"
       ],
       "letturePersone": [
@@ -573,6 +573,9 @@ export const DATI = {
         "search-opportunity",
         "get-opportunity",
         "get-calendar-events",
+        "list-transactions",
+        "invoices.list-invoices",
+        "get-invoice",
         "search-conversation",
         "get-conversation",
         "get-messages",

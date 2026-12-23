@@ -528,6 +528,8 @@ export interface AutomationsOverview {
     when: string;
     /** Per quanti clienti (1 per un lavoro di tutta l'agenzia). */
     clients: number;
+    /** Uno per ogni persona con il computer acceso: `perWeek` ne conta una. */
+    perPerson?: boolean;
     perWeek: number;
   }>;
   /** Solo il Capo accende e spegne. */

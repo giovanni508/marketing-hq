@@ -103,6 +103,8 @@ interface Lancio {
   lettura?: boolean;
   /** Bozza approvata da cui parte («Parte da» nel foglio Lancia). */
   parteDa?: string;
+  /** Lanciata «per tutta l'agenzia», senza un cliente. */
+  agenzia?: boolean;
 }
 
 /** Lancia dall'app e aspetta; il rifiuto o la run non riuscita diventano controlli falliti. */
@@ -116,7 +118,7 @@ async function lancia(a: Ambiente, fase: Fase, l: Lancio): Promise<JobFinito | n
       await a.chiama(a.capo, 'setClientAutomation', WS, a.clientId, l.agentSlug, id, true);
     const r = await a.chiama<{ job: { id: string } }>(a.capo, 'launchAgent', WS, {
       agentSlug: l.agentSlug,
-      clientId: a.clientId,
+      clientId: l.agenzia ? null : a.clientId,
       automationId: id,
       ...(l.istruzioni ? { instructions: l.istruzioni } : {}),
       ...(l.month ? { month: l.month } : {}),
@@ -168,9 +170,9 @@ const fileConsegnati = async (a: Ambiente) =>
   );
 
 /** Una run «riuscita» che chiude con una domanda o a mani vuote non ha consegnato niente da controllare: si vede qui. */
-async function lanciaEConsegna(a: Ambiente, fase: Fase, l: Lancio): Promise<void> {
+async function lanciaEConsegna(a: Ambiente, fase: Fase, l: Lancio): Promise<JobFinito['run'] | null> {
   const run = (await lancia(a, fase, l))?.run;
-  if (!run) return;
+  if (!run) return null;
   const output = obj(run.output);
   const n = l.lettura
     ? Number(output.report != null)
@@ -182,6 +184,39 @@ async function lanciaEConsegna(a: Ambiente, fase: Fase, l: Lancio): Promise<void
     `${cosa}-consegnat${l.lettura ? 'o' : 'e'} ${l.agentSlug}.${l.automazione}`,
     n > 0,
     n > 0 ? `${n} ${cosa}` : typeof domanda === 'string' ? `ha chiesto: ${domanda}` : `niente ${cosa}`,
+  );
+  return run;
+}
+
+/** Il briefing arriva dopo la produzione: deve sapere cosa aspetta una decisione e citare solo bozze che esistono. */
+async function briefing(a: Ambiente): Promise<void> {
+  const run = await lanciaEConsegna(a, 'P4', BRIEFING);
+  if (!run) return;
+  const visto = a.esecutori.richieste.find((r) => r.runId === run.id && r.situazione)?.situazione ?? '';
+  const tutte = await bozze(a);
+  const inAttesa = tutte.filter((d) => d.status === 'pending');
+  const mancanti = inAttesa.filter((d) => !visto.includes(`hq://approvazioni/${d.id}`));
+  a.atteso(
+    'P4',
+    'briefing-con-i-dati-di-hq',
+    visto.includes(CLIENTE.name) && mancanti.length === 0,
+    !visto
+      ? 'il briefing non riceve la situazione di HQ'
+      : mancanti.length > 0
+        ? `non vede ${mancanti.map((d) => `«${d.title}»`).join(', ')}`
+        : `vede il cliente e ${inAttesa.length} bozze in attesa`,
+  );
+  const citate = [
+    ...stringhe(run.output)
+      .join('\n')
+      .matchAll(/hq:\/\/approvazioni\/([^\s)\]"»,;]+)/g),
+  ].map((m) => (m[1] ?? '').replace(/\.$/, ''));
+  const inventate = citate.filter((id) => !tutte.some((d) => d.id === id));
+  a.atteso(
+    'P4',
+    'briefing-cita-bozze-vere',
+    inventate.length === 0,
+    inventate.length > 0 ? `non esistono: ${inventate.join(', ')}` : `${citate.length} collegamenti a bozze`,
   );
 }
 
@@ -357,13 +392,22 @@ const PRODUZIONE: readonly Lancio[] = [
   },
 ];
 
+/** Il briefing di Mira per chi lo lancia, su tutti i clienti che segue. */
+const BRIEFING: Lancio = {
+  agentSlug: 'charles-xavier',
+  automazione: 'briefing-mattino',
+  lettura: true,
+  agenzia: true,
+};
+
 const nome = (l: Lancio) => `${l.agentSlug}.${l.automazione}`;
 
 /** `--solo`: accetta `agente.automazione` o la sola automazione. Il caricamento vuole prima il suo pacchetto. */
 export function scegliAutomazioni(solo: readonly string[]): string[] {
   const scelte = solo.map((x) => {
-    const l = PRODUZIONE.find((p) => x === nome(p) || x === p.automazione);
-    if (!l) throw new Error(`automazione sconosciuta: ${x}. Ci sono: ${PRODUZIONE.map(nome).join(', ')}`);
+    const tutte = [...PRODUZIONE, BRIEFING];
+    const l = tutte.find((p) => x === nome(p) || x === p.automazione);
+    if (!l) throw new Error(`automazione sconosciuta: ${x}. Ci sono: ${tutte.map(nome).join(', ')}`);
     return nome(l);
   });
   if (scelte.includes('tony-stark.caricamento-campagna-pausa')) scelte.push('tony-stark.pacchetto-annunci');
@@ -587,6 +631,7 @@ async function p4(a: Ambiente): Promise<void> {
     if (l.automazione === 'caricamento-campagna-pausa') l = await conPacchetto(a, l);
     await lanciaEConsegna(a, 'P4', l);
   }
+  if (scelta(a, nome(BRIEFING))) await briefing(a);
 }
 
 async function p5(a: Ambiente): Promise<void> {

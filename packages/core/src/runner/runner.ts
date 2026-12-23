@@ -101,6 +101,15 @@ import {
 import { executionFailure, RECOVERED_NOTE, recoverExecutionOutput } from './execution-output.ts';
 import { FINISH_WORK_RULES } from './finish-work.ts';
 import { ghlReadsFor } from './ghl-scope.ts';
+import {
+  hasSituation,
+  openSituation,
+  readSituation,
+  renderSituation,
+  type SituationScope,
+  situationAutomation,
+  situationSummary,
+} from './hq-situation.ts';
 import { LiveFeed, type RunLivePublisher } from './live-feed.ts';
 import { isReadableMaterial, MATERIALS_FULL_CHARS } from './materials.ts';
 import { checkAgentOutput, isFormatIssue, parseHqOutput, replaceSources } from './output.ts';
@@ -527,7 +536,23 @@ export class Runner {
 
     // Strumenti: solo letture (e, per una bozza approvata, il suo solo strumento di scrittura). Meta solo se il
     // collegamento attuale corrisponde all'ad account del cliente.
-    const meta = await this.checkMeta(manifest, req.clientId);
+    // Situazione di HQ (decisione 550): dice su quali clienti si lavora, quindi viene prima degli account da leggere.
+    const situationJob = approved ? null : situationAutomation(manifest, automation, actionId);
+    const opened =
+      situationJob && hasSituation(store)
+        ? {
+            store,
+            ...(await openSituation(store, {
+              workspaceId: req.workspaceId,
+              agentSlug: manifest.id,
+              automation: situationJob,
+              clientId: req.clientId,
+              runBy: req.deviceUserId ?? req.launchedBy,
+              now: this.now(),
+            })),
+          }
+        : null;
+    const meta = await this.checkMeta(manifest, req.clientId, opened?.scope ?? null);
     const mailbox = await this.checkMailbox(manifest, automation, req);
     const excludeConnectors = [...meta.exclude, ...mailbox.exclude, ...(this.d.excludeConnectors ?? [])];
     let realServerNames: readonly string[] = [];
@@ -564,13 +589,18 @@ export class Runner {
         throw new RunnerRefusal('spend_confirmation_required', `spesa non autorizzata: ${decision.reason}`);
     }
     // Letture GHL (execute_operation solo con operazioni GET, sulla Location del cliente): solo nelle run che
-    // producono bozze, con la guardia attiva e un cliente con almeno una Location agganciata.
-    const ghlLocations =
-      !req.approvedDraftId && guarded && req.clientId && !excludeConnectors.includes('ghl')
-        ? (await store.clientExtras.listAccounts(req.clientId))
-            .filter((a) => a.service === 'ghl' && a.kind === 'location')
-            .map((a) => a.externalId)
-        : [];
+    // producono bozze, con la guardia attiva e un cliente con almeno una Location agganciata. Con la situazione di HQ,
+    // le Location di tutti i suoi clienti.
+    const ghlOpen = !req.approvedDraftId && guarded && !excludeConnectors.includes('ghl');
+    const ghlLocations = !ghlOpen
+      ? []
+      : opened
+        ? [...new Set(opened.scope.clients.flatMap((c) => c.locations.map((l) => l.id)))]
+        : req.clientId
+          ? (await store.clientExtras.listAccounts(req.clientId))
+              .filter((a) => a.service === 'ghl' && a.kind === 'location')
+              .map((a) => a.externalId)
+          : [];
     const tools = toolsForRun(manifest, policies, {
       approvedAction,
       excludeConnectors,
@@ -754,6 +784,8 @@ export class Runner {
           instructions: req.instructions ?? null,
           actionId,
           approvedDraftId: approved?.id ?? null,
+          // il briefing di un'altra persona non sposta l'inizio della mia finestra (decisione 550)
+          ...(opened && situationJob?.perPerson ? { forUserId: opened.scope.recipient?.userId ?? null } : {}),
         },
         launchedBy: req.launchedBy,
         deviceId: req.deviceId,
@@ -1269,7 +1301,16 @@ export class Runner {
             `Ricevuto il lavoro di ${previous.length === 1 ? 'un passo precedente' : `${previous.length} passi precedenti`} del piano.${unread > 0 ? ` Di altri ${unread} non si leggono i contenuti.` : ''}`,
           );
         }
-        reviewContext = [renderContext(ctx, materials, summary, offers), previousText]
+        // se HQ non si legge la run si ferma: un briefing senza dati sembrerebbe una giornata tranquilla
+        let situationText = '';
+        if (opened) {
+          const situation = await readSituation(opened.store, req.workspaceId, opened);
+          const told = renderSituation(situation, { agentSlug: manifest.id, runId: run.id });
+          situationText = told.text;
+          rememberExternal(told.external);
+          await emit('log', situationSummary(situation));
+        }
+        reviewContext = [renderContext(ctx, materials, summary, offers), situationText, previousText]
           .filter(Boolean)
           .join('\n\n');
       }
@@ -1702,15 +1743,26 @@ export class Runner {
    * Meta con il connettore UFFICIALE (decisione 481): la persona vede tutti gli ad account a cui ha accesso, quindi non
    * c'è un collegamento da confrontare prima della run. Servono gli ad account agganciati al cliente: la guardia
    * (`metaScope`) ammette solo le chiamate che li contengono. Senza nessun ad account, Meta obbligatorio = run rifiutata
-   * (`meta_account_missing`), facoltativo = escluso.
+   * (`meta_account_missing`), facoltativo = escluso. Senza cliente ma con la situazione di HQ (decisione 550) valgono gli
+   * ad account di tutti i clienti che ci sono dentro.
    */
   private async checkMeta(
     manifest: LoadedAgent['manifest'],
     clientId: Id | null,
+    scope: SituationScope | null,
   ): Promise<{ exclude: string[]; note: string | null; adAccounts: string[] }> {
     const required = manifest.requires.mcp.includes('meta-ads');
     if (!required && !manifest.requires.optionalMcp.includes('meta-ads'))
       return { exclude: [], note: null, adAccounts: [] };
+    if (!clientId && scope) {
+      const all = [...new Set(scope.clients.flatMap((c) => c.adAccounts.map((a) => a.id)))];
+      if (all.length > 0) return { exclude: [], note: null, adAccounts: all };
+      return {
+        exclude: ['meta-ads'],
+        note: 'Nessuno dei clienti di questa run ha un ad account agganciato: strumenti Meta esclusi.',
+        adAccounts: [],
+      };
+    }
     if (!clientId)
       return {
         exclude: ['meta-ads'],

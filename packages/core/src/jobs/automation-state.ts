@@ -8,7 +8,8 @@ export interface AutomationClientState {
   agents: ReadonlyMap<string, boolean>;
   /** Automazioni accese o spente a mano; le altre seguono `defaultEnabled`. */
   overrides: ReadonlyMap<string, boolean>;
-  accounts: ReadonlyArray<{ service: string; kind: string }>;
+  /** Id e nome dell'account servono a chi legge più clienti insieme (decisione 550), non ai lavori automatici. */
+  accounts: ReadonlyArray<{ service: string; kind: string; externalId?: string; label?: string | null }>;
 }
 
 /**
@@ -46,7 +47,7 @@ export function storeStateReader(store: Pick<HqStore, 'clients' | 'clientExtras'
 }
 
 /** Strumenti interni: non sono una fonte di dati del cliente. */
-const INTERNAL_TOOLS = new Set(['google-drive', 'hq-memory', 'playbook', 'agents', 'evals', '*']);
+const INTERNAL_TOOLS = new Set(['google-drive', 'hq-memory', 'hq', 'playbook', 'agents', 'evals', '*']);
 /** Account che un cliente deve avere per ciascun servizio: il primo è quello che serve agli agenti che lo richiedono. */
 const ACCOUNT_KINDS: Record<string, readonly string[]> = {
   ghl: ['location'],

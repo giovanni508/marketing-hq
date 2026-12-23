@@ -184,6 +184,11 @@ export const AutomationSpec = z.object({
    * per workspace (health-check di Victor Stone, lezioni notturne di Alfred, briefing su più clienti).
    */
   scope: AutomationScope.optional(),
+  /**
+   * Un lavoro per ogni persona con il computer acceso, ciascuno per i clienti che segue (contratti 1.13, decisione 550): il
+   * briefing del mattino. Solo con `scope: "workspace"`.
+   */
+  perPerson: z.boolean().optional(),
   /** Fase social (vedi `SocialStageEnum`): la dichiara il manifest, non chi lancia. */
   socialStage: SocialStageEnum.optional(),
   /** Browser per ciò che nessun connettore fa (contratti 1.8, docs/BROWSER.md). Senza: nessuno strumento browser. */
@@ -309,6 +314,12 @@ export const AgentManifest = z
           code: 'custom',
           path: ['automations', i, 'ghlReads'],
           message: 'letture di GoHighLevel senza "ghl" tra gli strumenti',
+        });
+      if (a.perPerson && a.scope !== 'workspace')
+        ctx.addIssue({
+          code: 'custom',
+          path: ['automations', i, 'perPerson'],
+          message: 'un lavoro per persona riguarda più clienti: serve "scope": "workspace"',
         });
       if (a.phase1 === 'active' && m.phase1 !== 'active')
         ctx.addIssue({

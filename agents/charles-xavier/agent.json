@@ -15,8 +15,8 @@
     "light": "haiku"
   },
   "requires": {
-    "mcp": ["google-drive"],
-    "optionalMcp": ["ghl", "meta-ads", "google-calendar", "gmail"]
+    "mcp": [],
+    "optionalMcp": ["ghl", "meta-ads", "google-calendar", "google-drive", "gmail"]
   },
   "memory": {
     "scopes": ["client", "sector", "team", "agent"],
@@ -28,11 +28,6 @@
   "options": {
     "type": "object",
     "properties": {
-      "ora_invio": {
-        "type": "string",
-        "title": "Ora del briefing",
-        "default": "08:00"
-      },
       "max_priorita": {
         "type": "integer",
         "title": "Numero massimo di priorità",
@@ -83,7 +78,7 @@
         "timezone": "Europe/Rome",
         "at": "briefing"
       },
-      "tools": ["ghl", "meta-ads", "google-calendar", "google-drive"],
+      "tools": ["hq", "ghl", "meta-ads", "google-calendar", "google-drive"],
       "ghlReads": {
         "groups": ["leads", "deals", "appointments", "conversations"],
         "names": true
@@ -97,7 +92,8 @@
       },
       "phase1": "active",
       "defaultEnabled": true,
-      "scope": "workspace"
+      "scope": "workspace",
+      "perPerson": true
     },
     {
       "id": "charles-xavier.riepilogo-settimanale",
@@ -108,7 +104,11 @@
         "cron": "0 17 * * 5",
         "timezone": "Europe/Rome"
       },
-      "tools": ["*"],
+      "tools": ["hq", "ghl", "meta-ads", "google-drive"],
+      "ghlReads": {
+        "groups": ["leads", "deals", "appointments", "payments"],
+        "names": false
+      },
       "level": "draft",
       "outputFolder": "06_Report",
       "actionId": "riepilogo-settimanale",
@@ -126,7 +126,7 @@
         "cron": "0 12,17 * * 1-5",
         "timezone": "Europe/Rome"
       },
-      "tools": ["google-drive"],
+      "tools": ["hq", "google-drive"],
       "level": "read",
       "actionId": "avviso-nuovi-materiali",
       "options": {

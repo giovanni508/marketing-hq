@@ -194,7 +194,10 @@ const ENTRIES: ReadonlyArray<Omit<AgentCatalogEntry, 'phase1'>> = [
     prop: 'Tablet con agenda del giorno',
     models: m('sonnet', 'sonnet'),
     outputFolder: '06_Report/Briefing',
-    connectors: { required: ['google-drive'], optional: ['ghl', 'meta-ads', 'google-calendar', 'gmail'] },
+    connectors: {
+      required: [],
+      optional: ['ghl', 'meta-ads', 'google-calendar', 'google-drive', 'gmail'],
+    },
     system: false,
   },
   {

@@ -224,6 +224,8 @@ for (const slug of readdirSync(agentsDir).sort()) {
       defaultEnabled: a.defaultEnabled ?? false,
       builtin: a.builtin ?? false,
       ...(a.startsFrom ? { startsFrom: a.startsFrom } : {}),
+      ...(a.scope === 'workspace' ? { scope: a.scope } : {}),
+      ...(a.perPerson ? { perPerson: true } : {}),
       outputFolder: a.outputFolder ?? m.output?.folder ?? null,
       options: a.options ?? {},
     })),

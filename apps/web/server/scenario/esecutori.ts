@@ -36,6 +36,8 @@ export interface Richiesta {
   conPassiPrecedenti: boolean;
   /** Il prompt conteneva la bozza approvata da cui parte il lavoro. */
   conBozzaApprovata: boolean;
+  /** La situazione di HQ nel prompt (clienti, bozze in attesa, problemi); vuota se il lavoro non la riceve. */
+  situazione: string;
 }
 
 export interface Scrittura {
@@ -119,6 +121,7 @@ class Registratore implements ClaudeExecutor {
       esecuzione: Boolean(policyOf(request)?.draftId),
       conPassiPrecedenti: request.prompt.includes('Lavoro già fatto nei passi precedenti'),
       conBozzaApprovata: request.prompt.includes('## Bozza approvata di partenza'),
+      situazione: request.prompt.split('## Situazione di HQ')[1]?.split('\n## ')[0] ?? '',
     };
     this.richieste.push(voce);
     const web = new Map<string, string>();

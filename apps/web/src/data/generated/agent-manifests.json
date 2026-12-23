@@ -65,6 +65,7 @@
         "phase1": "coming_soon",
         "defaultEnabled": false,
         "builtin": false,
+        "scope": "workspace",
         "outputFolder": null,
         "options": {}
       },
@@ -108,6 +109,7 @@
         "phase1": "coming_soon",
         "defaultEnabled": false,
         "builtin": false,
+        "scope": "workspace",
         "outputFolder": null,
         "options": {
           "quota_test_ab": 0.5
@@ -160,6 +162,7 @@
         "phase1": "active",
         "defaultEnabled": true,
         "builtin": false,
+        "scope": "workspace",
         "outputFolder": null,
         "options": {}
       },
@@ -455,11 +458,6 @@
     "options": {
       "type": "object",
       "properties": {
-        "ora_invio": {
-          "type": "string",
-          "title": "Ora del briefing",
-          "default": "08:00"
-        },
         "max_priorita": {
           "type": "integer",
           "title": "Numero massimo di priorità",
@@ -496,7 +494,6 @@
       "additionalProperties": false
     },
     "optionDefaults": {
-      "ora_invio": "08:00",
       "max_priorita": 5,
       "sezioni": [
         "agenda",
@@ -520,6 +517,7 @@
           "at": "briefing"
         },
         "tools": [
+          "hq",
           "ghl",
           "meta-ads",
           "google-calendar",
@@ -529,6 +527,8 @@
         "phase1": "active",
         "defaultEnabled": true,
         "builtin": false,
+        "scope": "workspace",
+        "perPerson": true,
         "outputFolder": "06_Report/Briefing",
         "options": {
           "max_priorita": 5,
@@ -545,12 +545,16 @@
           "timezone": "Europe/Rome"
         },
         "tools": [
-          "*"
+          "hq",
+          "ghl",
+          "meta-ads",
+          "google-drive"
         ],
         "level": "draft",
         "phase1": "active",
         "defaultEnabled": true,
         "builtin": false,
+        "scope": "workspace",
         "outputFolder": "06_Report",
         "options": {}
       },
@@ -564,6 +568,7 @@
           "timezone": "Europe/Rome"
         },
         "tools": [
+          "hq",
           "google-drive"
         ],
         "level": "read",
@@ -2104,6 +2109,7 @@
         "phase1": "active",
         "defaultEnabled": true,
         "builtin": true,
+        "scope": "workspace",
         "outputFolder": "06_Report",
         "options": {
           "anche_all_avvio": true,
@@ -2129,6 +2135,7 @@
         "phase1": "coming_soon",
         "defaultEnabled": false,
         "builtin": false,
+        "scope": "workspace",
         "outputFolder": "06_Report",
         "options": {
           "soglia_db_percentuale": 80

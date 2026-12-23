@@ -1,4 +1,5 @@
 import { cn } from '@hq/ui';
+import Link from 'next/link';
 import { type Block, blocks, type Inline } from '@/lib/markdown';
 
 /** Testo scritto da un agente (rapporti, piani), da leggere: titoli, elenchi e tabelle, mai HTML. */
@@ -126,6 +127,9 @@ function One({ b }: { b: Block }) {
   }
 }
 
+const LINK =
+  'underline decoration-text-faint underline-offset-[3px] transition-colors [overflow-wrap:anywhere] hover:decoration-text';
+
 function Line({ of }: { of: Inline[] }) {
   return of.map((x, i) => {
     // pezzi di una riga: non hanno un id e l'ordine è fisso
@@ -146,14 +150,12 @@ function Line({ of }: { of: Inline[] }) {
           </code>
         );
       case 'link':
-        return (
-          <a
-            key={key}
-            href={x.href}
-            target="_blank"
-            rel="noreferrer noopener nofollow"
-            className="underline decoration-text-faint underline-offset-[3px] transition-colors [overflow-wrap:anywhere] hover:decoration-text"
-          >
+        return x.href.startsWith('/') ? (
+          <Link key={key} href={x.href} className={LINK}>
+            {x.text}
+          </Link>
+        ) : (
+          <a key={key} href={x.href} target="_blank" rel="noreferrer noopener nofollow" className={LINK}>
             {x.text}
           </a>
         );

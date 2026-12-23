@@ -9,6 +9,7 @@ export * from './gateway.ts';
 export * from './plan-runs.ts';
 export * from './push.ts';
 export * from './repositories.ts';
+export * from './situation.ts';
 export * from './style.ts';
 export * from './supabase-client.ts';
 export * from './supabase-gateway.ts';

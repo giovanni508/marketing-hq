@@ -25,6 +25,8 @@ interface ManifestAutomation {
   defaultEnabled: boolean;
   builtin: boolean;
   startsFrom?: string[];
+  scope?: 'workspace';
+  perPerson?: boolean;
   outputFolder: string | null;
   options: JsonObject;
 }
@@ -70,6 +72,10 @@ export interface AutomationView extends AutomationCatalogEntry {
   builtin: boolean;
   /** Bozze approvate da cui parte anche lanciata a mano («agente.azione»). */
   startsFrom?: string[];
+  /** Un solo lavoro per tutta l'agenzia; senza, uno per cliente. */
+  scope?: 'workspace';
+  /** Uno per ogni persona con il computer acceso. */
+  perPerson?: boolean;
   outputFolder: string | null;
   options: JsonObject;
 }
@@ -89,6 +95,8 @@ export function automationsOf(slug: string): AutomationView[] {
     defaultEnabled: a.defaultEnabled,
     builtin: a.builtin,
     ...(a.startsFrom ? { startsFrom: a.startsFrom } : {}),
+    ...(a.scope ? { scope: a.scope } : {}),
+    ...(a.perPerson ? { perPerson: true } : {}),
     outputFolder: a.outputFolder,
     options: a.options,
   }));

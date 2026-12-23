@@ -81,6 +81,7 @@ import {
   mapWorkspace,
   toRow,
 } from './mappers.ts';
+import { createSituationReader } from './situation.ts';
 
 const nowIso = (): string => new Date().toISOString();
 
@@ -1458,6 +1459,7 @@ export function createStore(g: Gateway): HqStore & { clientOffers: ClientProfile
     // in più rispetto ai contratti: il Runner la usa per le offerte del cliente
     clientOffers: createClientProfileRepository(g),
     draftFiles: draftFiles(g),
+    situation: createSituationReader(g),
     workspaces: workspaces(g),
     clients: clients(g),
     runs: runs(g),

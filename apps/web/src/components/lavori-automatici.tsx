@@ -136,7 +136,10 @@ function ItemList({ items }: { items: AutomationsOverview['items'] }) {
               {i.clients > 1 ? `, per ${i.clients} clienti` : ''}
             </span>
           </span>
-          <span className="num shrink-0 text-xs text-text-dim">{frequencyText(i.perWeek)}</span>
+          <span className="num shrink-0 text-xs text-text-dim">
+            {frequencyText(i.perWeek)}
+            {i.perPerson ? ' a persona' : ''}
+          </span>
         </li>
       ))}
     </ul>

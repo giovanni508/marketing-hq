@@ -344,6 +344,8 @@ describe('tipi', () => {
       'learning',
       'memory',
       'runs',
+      // le letture del briefing (decisione 550)
+      'situation',
       'social',
       'socialReader',
       'workspaces',

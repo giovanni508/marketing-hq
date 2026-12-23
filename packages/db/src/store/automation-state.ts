@@ -16,7 +16,10 @@ export function createAutomationStateReader(g: Gateway): AutomationStateReader {
       }),
       g.select('client_agents', { columns: ['client_id', 'agent_slug', 'enabled'], where: ofClient }),
       g.select('client_automations', { columns: ['client_id', 'automation_id', 'enabled'], where: ofClient }),
-      g.select('client_accounts', { columns: ['client_id', 'service', 'kind'], where: ofClient }),
+      g.select('client_accounts', {
+        columns: ['client_id', 'service', 'kind', 'external_id', 'label'],
+        where: ofClient,
+      }),
     ]);
     return clients.map((c): AutomationClientState => {
       const mine = (r: { client_id?: unknown }) => r.client_id === c.id;
@@ -26,9 +29,12 @@ export function createAutomationStateReader(g: Gateway): AutomationStateReader {
         overrides: new Map(
           overrides.filter(mine).map((o) => [o.automation_id as string, o.enabled === true]),
         ),
-        accounts: accounts
-          .filter(mine)
-          .map((a) => ({ service: a.service as string, kind: a.kind as string })),
+        accounts: accounts.filter(mine).map((a) => ({
+          service: a.service as string,
+          kind: a.kind as string,
+          externalId: a.external_id as string,
+          label: typeof a.label === 'string' ? a.label : null,
+        })),
       };
     });
   };

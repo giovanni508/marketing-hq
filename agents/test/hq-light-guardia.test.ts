@@ -449,7 +449,7 @@ describe('dati di persone in GoHighLevel: chi li legge e su quale cliente', () =
       'search-contacts-advanced': ['gus', 'mira'],
       'search-opportunity': ['gus', 'mira'],
       'get-calendar-events': ['gus', 'mira', 'nilo'],
-      'list-transactions': ['gus', 'vera'],
+      'list-transactions': ['gus', 'mira', 'vera'],
       'get-messages': ['mira', 'nilo', 'pia', 'rio'],
       'get-contact': ['nilo', 'rio'],
     };
@@ -745,7 +745,7 @@ describe('dati di persone in GoHighLevel: una sola fonte con la web', () => {
     expect(claude).toMatch(/Telefoni, email e indirizzi non arrivano mai a Claude/);
     expect(voce).toMatch(/Telefoni, email, indirizzi e dati delle carte non arrivano a Claude/);
     expect(generati.get('squadra/connettori.md')).toMatch(
-      /\| incassi e fatture \| `list-transactions`.*\| Gus \(senza nomi\), Vera \|/,
+      /\| incassi e fatture \| `list-transactions`.*\| Gus \(senza nomi\), Vera, Mira \|/,
     );
   });
 });

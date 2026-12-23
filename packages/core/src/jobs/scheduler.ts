@@ -132,6 +132,8 @@ export interface AutomationLoad {
   name: string;
   /** Per quanti clienti parte (1 per un lavoro di tutta l'agenzia). */
   clients: number;
+  /** Uno per ogni persona con il computer acceso, ciascuno con il suo Claude: `perWeek` ne conta una. */
+  perPerson?: boolean;
   perWeek: number;
 }
 
@@ -156,6 +158,8 @@ export interface SchedulerDeps {
   catchUpMs?: number;
   /** Stato dei clienti in poche letture (`createAutomationStateReader` di @hq/db); senza, un cliente alla volta. */
   states?: AutomationStateReader;
+  /** Di chi è il computer su cui gira: i lavori `perPerson` li mette in coda per sé (decisione 550). */
+  userId?: Id;
   /** Passi del piano di Zeno da cui nasce una bozza: ciò che il piano fa già non riparte dopo l'ok. */
   planSteps?: (chainRunId: Id) => Promise<readonly PlanStepRef[]>;
   /** Sostituisce `AutomationSpec.scope` del manifest (solo per i test). */
@@ -287,11 +291,12 @@ export class Scheduler {
     payload: JsonObject,
     source: 'schedule' | 'event' | 'after_approval',
     priority: number,
+    person: Id | null = null,
   ): Promise<ScheduleReport> {
     const report = empty();
     const requiredCapabilities = requiredCapabilitiesFor(automation.tools, manifest.requires.mcp);
     // casella personale: solo i computer della proprietaria; senza proprietaria nessun job (si fallisce chiusi)
-    let targetUserId: Id | null = null;
+    let targetUserId: Id | null = person;
     if (clientIds.length > 0 && needsMailboxOwner(requiredCapabilities)) {
       targetUserId = (await this.settingsOf(workspaceId, 60_000)).mailboxOwnerUserId ?? null;
       if (!targetUserId) {
@@ -301,7 +306,7 @@ export class Scheduler {
       }
     }
     for (const clientId of clientIds) {
-      const dedupeKey = `${keyPrefix}:${automation.id}:${clientId ?? 'workspace'}`;
+      const dedupeKey = `${keyPrefix}:${automation.id}:${clientId ?? 'workspace'}${person ? `:${person}` : ''}`;
       try {
         const job = await this.d.store.jobs.enqueue({
           workspaceId,
@@ -458,10 +463,26 @@ export class Scheduler {
       }
       return report;
     }
+    // uno a testa: ogni computer mette in coda quello della sua persona, che lo esegue con il proprio Claude
+    const person = automation.perPerson && targets.length > 0 ? (this.d.userId ?? null) : null;
+    if (person && !(await this.worksOn(workspaceId, person, on))) {
+      report.skipped.push({ automationId: automation.id, clientId: null, reason: 'no_clients' });
+      return report;
+    }
     return merge(
       report,
-      await this.enqueueFor(workspaceId, manifest, automation, targets, key, payload, 'schedule', 0),
+      await this.enqueueFor(workspaceId, manifest, automation, targets, key, payload, 'schedule', 0, person),
     );
+  }
+
+  /** La persona lavora su almeno uno di questi clienti: il Capo su tutti, gli altri su quelli assegnati. */
+  private async worksOn(workspaceId: Id, userId: Id, clientIds: readonly Id[]): Promise<boolean> {
+    const { workspaces, clients } = this.d.store;
+    const me = (await workspaces.listMembers(workspaceId)).find((m) => m.userId === userId);
+    if (!me || me.role === 'viewer') return false;
+    if (me.role === 'capo') return clientIds.length > 0;
+    const theirs = await clients.list(workspaceId, { assignedTo: userId });
+    return theirs.some((c) => clientIds.includes(c.id));
   }
 
   /**
@@ -762,6 +783,7 @@ export class Scheduler {
         automationId: automation.id,
         name: automation.name,
         clients,
+        ...(automation.perPerson ? { perPerson: true } : {}),
         perWeek: firesPerWeek(scheduleOf(automation.trigger, settings), now) * clients,
       });
     }

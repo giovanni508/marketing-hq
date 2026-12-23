@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blocks, inline } from './markdown.ts';
+import { blocks, hqLink, inline } from './markdown.ts';
 
 describe('markdown degli agenti', () => {
   it('titoli, testo, elenchi con sotto-voci, tabella, citazione, codice, linea', () => {
@@ -99,5 +99,35 @@ describe('markdown degli agenti', () => {
     const t0 = performance.now();
     blocks(`${'*'.repeat(5000)}\n${'| '.repeat(3000)}\n${'_a'.repeat(4000)}\n${'['.repeat(4000)}`);
     expect(performance.now() - t0).toBeLessThan(1500);
+  });
+
+  it('i collegamenti alle pagine di HQ si aprono dentro l’app, con un nome che si capisce', () => {
+    const id = '00000000-0000-4000-8000-0000000000e1';
+    expect(inline(`Decidi: hq://approvazioni/${id}.`)).toEqual([
+      { t: 'testo', text: 'Decidi: ' },
+      { t: 'link', text: 'Apri la bozza', href: `/approvazioni?bozza=${id}` },
+      { t: 'testo', text: '.' },
+    ]);
+    expect(inline(`[il lavoro di Kai](hq://live/${id})`)).toEqual([
+      { t: 'link', text: 'il lavoro di Kai', href: `/live/${id}` },
+    ]);
+    expect(hqLink('hq://clienti/palestra-prova')?.href).toBe('/clienti/palestra-prova');
+    expect(hqLink('hq://connessioni')?.href).toBe('/connessioni');
+  });
+
+  it('un indirizzo di HQ che non conosciamo resta testo', () => {
+    for (const bad of [
+      'hq://approvazioni/draft_1',
+      'hq://live/../../api',
+      'hq://clienti/a/b',
+      'hq://team',
+      'hq://approvazioni/1?x=//evil.example',
+    ]) {
+      expect(hqLink(bad), bad).toBeNull();
+      expect(
+        inline(bad).every((x) => x.t === 'testo'),
+        bad,
+      ).toBe(true);
+    }
   });
 });

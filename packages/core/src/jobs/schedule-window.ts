@@ -38,6 +38,18 @@ export function nextFireOf(spec: ScheduleSpec, now: Date): Date | null {
   return new Cron(spec.cron, { timezone: spec.timezone, paused: true }).nextRun(now);
 }
 
+/** L'ultimo orario scattato prima di quel momento, o null se non ce n'è uno. */
+export function fireBefore(spec: ScheduleSpec, limit: Date): Date | null {
+  return new Cron(spec.cron, { timezone: spec.timezone, paused: true }).previousRuns(1, limit)[0] ?? null;
+}
+
+/** Il tratto più corto tra un orario e il successivo: per «nei feriali alle 8» è un giorno, non il fine settimana. */
+export function fireGapMs(spec: ScheduleSpec, from: Date): number | null {
+  const fires = new Cron(spec.cron, { timezone: spec.timezone, paused: true }).nextRuns(10, from);
+  const gaps = fires.slice(1).map((at, i) => at.getTime() - (fires[i] as Date).getTime());
+  return gaps.length > 0 ? Math.min(...gaps) : null;
+}
+
 const LOAD_WEEKS = 4;
 
 /** Quante volte parte in una settimana, in media sulle prossime quattro (un lavoro mensile vale un quarto). */

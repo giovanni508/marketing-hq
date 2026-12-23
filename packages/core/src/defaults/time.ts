@@ -35,14 +35,33 @@ function offsetMs(instant: number, timeZone: string): number {
   return Date.UTC(n('year'), n('month') - 1, n('day'), n('hour'), n('minute'), n('second')) - instant;
 }
 
-/** Data e ora in parole, con lo scarto da UTC calcolato: "martedì 22 dicembre 2026, ore 20:40 (fuso Europe/Rome, UTC+1)". */
-export function nowInWords(date: Date, timeZone: string = DEFAULT_TIME_ZONE): string {
+/** Data e ora in parole: "martedì 22 dicembre 2026, ore 20:40". */
+export function dateInWords(date: Date, timeZone: string = DEFAULT_TIME_ZONE): string {
   const day = new Intl.DateTimeFormat('it-IT', { timeZone, dateStyle: 'full' }).format(date);
   const time = new Intl.DateTimeFormat('it-IT', { timeZone, timeStyle: 'short' }).format(date);
+  return `${day}, ore ${time}`;
+}
+
+/** Data e ora in parole, con lo scarto da UTC calcolato: "martedì 22 dicembre 2026, ore 20:40 (fuso Europe/Rome, UTC+1)". */
+export function nowInWords(date: Date, timeZone: string = DEFAULT_TIME_ZONE): string {
   const minutes = Math.round(offsetMs(date.getTime(), timeZone) / 60_000);
   const rest = Math.abs(minutes) % 60;
   const utc = `UTC${minutes < 0 ? '-' : '+'}${Math.trunc(Math.abs(minutes) / 60)}${rest ? `:${String(rest).padStart(2, '0')}` : ''}`;
-  return `${day}, ore ${time} (fuso ${timeZone}, ${utc})`;
+  return `${dateInWords(date, timeZone)} (fuso ${timeZone}, ${utc})`;
+}
+
+/** Il giorno `AAAA-MM-GG` di `n` giorni dopo (o prima, con `n` negativo). */
+export function shiftDay(day: string, n: number): string {
+  const d = new Date(`${day}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+/** Istante UTC della mezzanotte locale del giorno `AAAA-MM-GG`. */
+export function dayStartUtc(day: string, timeZone: string = DEFAULT_TIME_ZONE): Date {
+  const guess = new Date(`${day}T00:00:00Z`).getTime();
+  const first = guess - offsetMs(guess, timeZone);
+  return new Date(guess - offsetMs(first, timeZone));
 }
 
 /** Istante UTC della mezzanotte locale del primo giorno del mese `AAAA-MM`. */

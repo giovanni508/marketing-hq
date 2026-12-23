@@ -5,6 +5,7 @@
  */
 import type { DataStore } from '../contracts/index.ts';
 import type { DraftFileRepository } from './draft-files.ts';
+import type { SituationReader } from './situation.ts';
 
 export type {
   AgentRepository,
@@ -16,5 +17,8 @@ export type {
   SocialReader,
 } from '../contracts/index.ts';
 
-/** Il DataStore completo: quello dei contratti più i file delle bozze (facoltativi per gli store di prova). */
-export type HqStore = DataStore & { draftFiles?: DraftFileRepository };
+/**
+ * Il DataStore completo: quello dei contratti più i file delle bozze e le letture per la situazione di HQ (facoltativi per
+ * gli store di prova).
+ */
+export type HqStore = DataStore & { draftFiles?: DraftFileRepository; situation?: SituationReader };

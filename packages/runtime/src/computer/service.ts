@@ -325,6 +325,7 @@ export async function createComputerService(o: ComputerServiceOptions): Promise<
         store: o.store,
         manifests: () => registry.list().map((a) => a.manifest),
         states: createAutomationStateReader(gateway),
+        userId: o.userId as Id,
         planSteps: createPlanStepsReader(gateway),
       });
     },

@@ -555,7 +555,7 @@ const ROWS: Row[] = [
     'Briefing del mattino per ogni persona',
     'Giorni feriali, all’orario del briefing scelto in Team',
     { type: 'schedule', cron: '0 8 * * 1-5', timezone: 'Europe/Rome', at: 'briefing' },
-    ['ghl', 'meta-ads', 'google-calendar', 'google-drive'],
+    ['hq', 'ghl', 'meta-ads', 'google-calendar', 'google-drive'],
     'read',
   ],
   [
@@ -565,7 +565,7 @@ const ROWS: Row[] = [
     'Riepilogo settimanale per il capo',
     'Venerdì 17:00',
     S('0 17 * * 5'),
-    ['*'],
+    ['hq', 'ghl', 'meta-ads', 'google-drive'],
     'draft',
   ],
   [
@@ -575,7 +575,7 @@ const ROWS: Row[] = [
     'Avviso nuovi materiali su Drive',
     'Giorni feriali alle 12 e alle 17',
     S('0 12,17 * * 1-5'),
-    ['google-drive'],
+    ['hq', 'google-drive'],
     'read',
   ],
   // Barry Allen

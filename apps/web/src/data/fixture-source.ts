@@ -5336,9 +5336,18 @@ export class FixtureDataSource implements DataSource {
               automationDefault(a)),
         ).length;
         if (on === 0) return [];
-        const perWeek = cronRunsPerWeek(scheduleOf(a.trigger, ws.settings).cron, now) * on;
+        const times = a.scope === 'workspace' ? 1 : on;
+        const perWeek = cronRunsPerWeek(scheduleOf(a.trigger, ws.settings).cron, now) * times;
         return [
-          { agentSlug: entry.slug, automationId: a.id, name: a.name, when: a.when, clients: on, perWeek },
+          {
+            agentSlug: entry.slug,
+            automationId: a.id,
+            name: a.name,
+            when: a.when,
+            clients: times,
+            ...(a.perPerson ? { perPerson: true } : {}),
+            perWeek,
+          },
         ];
       }),
     ).sort((a, b) => b.perWeek - a.perWeek);
