@@ -636,7 +636,7 @@ describe('i post si approvano e si programmano', () => {
     expect(auto(before)).toHaveLength(1);
     // manca ancora un account, o non è il Capo (solo lui toglie una pubblicazione): non cambia niente
     expect(await as(w.capo, U.giovanni, ['location', 'facebook', 'user'])).toEqual([]);
-    expect(await as(w.manager, U.manager)).toEqual([]);
+    expect(await as(w.manager, U.socio)).toEqual([]);
     // una che qualcun altro sta modificando resta com'è
     const busy = before.find((d) => payloadOf(d).itemRef === 'item_04')!;
     await w.manager.drafts.lock(busy.id, 60);
