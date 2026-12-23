@@ -19,9 +19,9 @@ import { MediaJournal, mediaDataDir } from './journal.ts';
  * Immagini e video con MuAPI, dopo l'ok a una spesa (decisione 554). Usa il programma `muapi` e l'account di chi approva:
  * la chiave la legge solo lui, dal portachiavi, e HQ non la vede mai.
  *
- * Mai pagare due volte la stessa voce: prima di ogni invio si scrive nel registro locale che si sta inviando, appena il
- * servizio risponde l'id della richiesta. Un invio senza risposta certa non si rifà: lo controlla il Capo. Una richiesta
- * già accettata si riprende con il suo id.
+ * Mai pagare due volte la stessa voce: prima di ogni invio si scrive sulla bozza e nel registro locale che si sta
+ * inviando, appena il servizio risponde l'id della richiesta. Un invio senza risposta certa non si rifà: lo controlla il
+ * Capo. Una richiesta già accettata si riprende con il suo id, anche da un altro computer.
  */
 
 export interface MuapiResult {
@@ -197,8 +197,10 @@ export class MuapiGenerator implements MediaGenerator {
   async generate(r: MediaRequest): Promise<MediaOutcome> {
     const { draftId, item, signal } = r;
     const saved = await this.journal.read(draftId, item.id);
-    // l'id scritto sulla bozza viene dall'ultimo tentativo, forse su un altro computer; quello locale copre un'interruzione
-    let requestId = r.requestId ?? saved?.requestId ?? null;
+    // l'id scritto sulla bozza viene dall'ultimo tentativo, forse su un altro computer; quello locale copre un'interruzione.
+    // Se il Capo ha detto che la richiesta della bozza non è avvenuta, quell'id non vale più
+    const local = saved?.requestId && !(r.resend && saved.requestId === r.requestId) ? saved.requestId : null;
+    let requestId = (r.resend ? null : r.requestId) ?? local;
     if (requestId !== null && !REQUEST_ID.test(requestId))
       return { state: 'uncertain', reason: 'la richiesta salvata sulla bozza non è leggibile' };
     if (saved?.file && saved.requestId === requestId) {
@@ -250,6 +252,12 @@ export class MuapiGenerator implements MediaGenerator {
       const args = ['run', item.model, '--input-file', 'richiesta.json', '--no-wait', '--output-json'];
       for (let attempt = 0; ; attempt++) {
         if (signal.aborted) return no('fermata con Stop prima dell’invio');
+        if (attempt === 0)
+          try {
+            await r.sending();
+          } catch {
+            return no('HQ non riesce a segnare l’invio sulla bozza: controlla la rete', true);
+          }
         try {
           await this.journal.write(draftId, item.id, { state: 'sending', requestId: null });
         } catch {
@@ -262,6 +270,7 @@ export class MuapiGenerator implements MediaGenerator {
         if (id && REQUEST_ID.test(id)) {
           // se il registro non si scrive si va avanti: l'id finisce comunque sulla bozza
           await this.journal.write(draftId, item.id, { state: 'sent', requestId: id }).catch(() => {});
+          await r.accepted(id);
           return { requestId: id };
         }
         const refusal = refusalOf(out, item.model);
@@ -308,7 +317,7 @@ export class MuapiGenerator implements MediaGenerator {
     id: string,
     item: MediaItem,
     signal: AbortSignal,
-  ): Promise<{ url: string } | Extract<MediaOutcome, { state: 'failed' }>> {
+  ): Promise<{ url: string } | Exclude<MediaOutcome, { state: 'ready' }>> {
     const failed = (reason: string, requestId: string | null, stop = false) => ({
       state: 'failed' as const,
       reason,
@@ -337,7 +346,9 @@ export class MuapiGenerator implements MediaGenerator {
       if (r.code === 'aborted') return stopped();
       if (r.code === 'missing') return failed(MISSING, id, true);
       if (r.code === 3) return failed(NO_KEY, id, true);
-      if (r.code === 5) return failed('MuAPI non trova più la richiesta', null);
+      // era stata accettata, quindi pagata: se non si trova più (altro account? scaduta?) lo guarda il Capo
+      if (r.code === 5)
+        return { state: 'uncertain', reason: 'MuAPI non trova più la richiesta', requestId: id };
       const state = r.code === 0 ? json(r.stdout) : null;
       if (!state) {
         if (++silent >= 5) return failed('MuAPI non risponde: «Riprova» riprende questa richiesta', id);
@@ -347,7 +358,11 @@ export class MuapiGenerator implements MediaGenerator {
       silent = 0;
       if (state.status === 'failed') {
         const why = said(`Error: ${text(state.error) ?? ''}`);
-        return failed(`MuAPI non è riuscito a generarla${why ? `: ${why}` : ''}`, null);
+        return {
+          ...failed(`MuAPI non è riuscito a generarla${why ? `: ${why}` : ''}`, null),
+          // il credito si scala all'invio: conta come speso, se non dice di averlo restituito
+          charged: state.refunded !== true,
+        };
       }
       if (state.status === 'completed') {
         const url = outputUrl(state);

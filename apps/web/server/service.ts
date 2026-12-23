@@ -57,6 +57,7 @@ import {
   makeEvent,
   mediaPlanOf,
   mediaResultsOf,
+  mediaStillToDo,
   mergeClientOptions,
   type NewClientAccount,
   type NewWorkspaceInput,
@@ -1847,8 +1848,24 @@ export class BackendService {
       const { c, d, v } = await this.decidable(ws, draftId);
       if (c.role !== 'capo') throw new DataError('forbidden', 'Com’è andata lo può dire solo il Capo.');
       if (!v.canConfirmOutcome) throw new DataError('conflict', 'L’esito di questa bozza è già noto.');
-      const done = await this.store.drafts.confirmExecutionOutcome(draftId, outcome);
       const yes = outcome === 'executed';
+      // le immagini incerte ci sono, ma altre non sono mai partite: si chiudono solo quelle, il resto torna a «Riprova»
+      const results = mediaResultsOf(d.executionResult);
+      const partial = yes && mediaStillToDo(results).length > 0;
+      const done = await this.store.drafts.confirmExecutionOutcome(draftId, partial ? 'partial' : outcome);
+      if (partial) {
+        await this.log(
+          ws,
+          d.clientId,
+          'draft.execution_failed',
+          `${await this.myName(ws)} ha controllato: per "${d.title}" i file incerti ci sono, gli altri si possono rifare.`,
+          { type: 'draft', id: d.id },
+        );
+        const doubt = results.filter((r) => r.stato === 'da-verificare' && !r.pagata);
+        await this.recordSpend(ws, done, new Set(doubt.map((r) => r.id)));
+        this.emit(ws, 'drafts', 'agents', 'wall', 'activity');
+        return this.freshView(ws, c, draftId);
+      }
       await this.log(
         ws,
         d.clientId,
@@ -1867,10 +1884,28 @@ export class BackendService {
    * lavori che la aspettavano partono come dopo un'esecuzione riuscita (decisione 554).
    */
   private async afterDoneByPerson(ws: Id, d: Draft, before: unknown): Promise<void> {
+    const paid = new Set(mediaResultsOf(before).flatMap((r) => (r.pagata ? [r.id] : [])));
+    const plan = mediaPlanOf(d.actionId, d.payload);
+    await this.recordSpend(ws, d, plan && new Set(plan.items.flatMap((i) => (paid.has(i.id) ? [] : [i.id]))));
+    const ref = { draftId: d.id, runId: d.runId, agentSlug: d.agentSlug, clientId: d.clientId };
+    await this.startAfter(
+      ws,
+      makeEvent(
+        'draft.executed',
+        ws,
+        { type: 'person', userId: this.me() },
+        { ...ref, ok: true, driveLinks: [] },
+      ),
+      `Con «${d.title}» fatta`,
+      { type: 'draft', id: d.id },
+    );
+  }
+
+  /** La spesa che il computer non ha registrato: di alcune generazioni (`only`), o della bozza intera (`null`). */
+  private async recordSpend(ws: Id, d: Draft, only: ReadonlySet<string> | null): Promise<void> {
     const me = this.me();
     const action = this.rt.manifests.get(d.agentSlug)?.manifest.actions.find((a) => a.id === d.actionId);
-    const paid = new Set(mediaResultsOf(before).flatMap((r) => (r.pagata ? [r.id] : [])));
-    const items = mediaPlanOf(d.actionId, d.payload)?.items.filter((i) => !paid.has(i.id)) ?? null;
+    const items = only && (mediaPlanOf(d.actionId, d.payload)?.items.filter((i) => only.has(i.id)) ?? []);
     if (d.level === 'spend' && action?.cost && items?.length !== 0) {
       const prices = items?.map(
         (i) =>
@@ -1917,13 +1952,6 @@ export class BackendService {
         );
       }
     }
-    const ref = { draftId: d.id, runId: d.runId, agentSlug: d.agentSlug, clientId: d.clientId };
-    await this.startAfter(
-      ws,
-      makeEvent('draft.executed', ws, { type: 'person', userId: me }, { ...ref, ok: true, driveLinks: [] }),
-      `Con «${d.title}» fatta`,
-      { type: 'draft', id: d.id },
-    );
   }
 
   /** La modifica arriva anche in ciò che parte, o non si salva: la stessa regola dell'editor (decisione 544). */

@@ -11,7 +11,7 @@ export interface GenerateMediaInput {
   items: readonly MediaItem[];
   /** Esito dei tentativi precedenti: ciò che è già salvato non si rifà e non si ripaga. */
   previous: readonly MediaItemResult[];
-  /** Il Capo ha controllato che le generazioni incerte non sono avvenute. */
+  /** Il Capo ha controllato che le generazioni incerte non sono avvenute. Vale solo per quelle. */
   resend: boolean;
   signal: AbortSignal;
   generator: MediaGenerator;
@@ -21,6 +21,11 @@ export interface GenerateMediaInput {
   save(item: MediaItem, out: Extract<MediaOutcome, { state: 'ready' }>): Promise<DriveLink>;
   /** Una spesa certa, una volta sola per voce. */
   paid(item: MediaItem): Promise<void>;
+  /**
+   * Scrive sulla bozza a che punto è ogni voce, prima di ogni invio e dopo ogni risposta: se questo computer si ferma, un
+   * altro riparte da lì. Se lancia un errore prima di un invio, nessun altro invio parte.
+   */
+  checkpoint(results: MediaItemResult[]): Promise<void>;
   onStart?(item: MediaItem): Promise<void>;
   onDone?(item: MediaItem, result: MediaItemResult): Promise<void>;
   concurrency?: number;
@@ -34,18 +39,35 @@ const reasonOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
  */
 export async function generateMedia(i: GenerateMediaInput): Promise<MediaItemResult[]> {
   const before = new Map(i.previous.map((r) => [r.id, r]));
+  const doubt = (item: MediaItem) => before.get(item.id)?.stato === 'da-verificare';
+  /** Si rimanda solo ciò che era incerto: chi ha già il numero della richiesta si riprende con quello. */
+  const again = (item: MediaItem) => i.resend && (doubt(item) || !before.has(item.id));
+  const baseOf = (item: MediaItem) => {
+    const prev = before.get(item.id);
+    const known = !again(item);
+    return {
+      id: item.id,
+      etichetta: item.label,
+      richiesta: (known && prev?.richiesta) || null,
+      file: null,
+      pagata: (known && prev?.pagata) || false,
+    };
+  };
   const results = new Map<string, MediaItemResult>();
   let stopped: string | null = null;
 
+  // le scritture partono in ordine: l'ultima è sempre la fotografia più recente
+  let writes: Promise<void> = Promise.resolve();
+  const mark = (r: MediaItemResult): Promise<void> => {
+    results.set(r.id, r);
+    const now = i.items.map((item) => results.get(item.id) as MediaItemResult);
+    const write = writes.then(() => i.checkpoint(now));
+    writes = write.catch(() => {});
+    return write;
+  };
+
   const one = async (item: MediaItem): Promise<MediaItemResult> => {
-    const prev = before.get(item.id);
-    const base = {
-      id: item.id,
-      etichetta: item.label,
-      richiesta: prev?.richiesta ?? null,
-      file: null,
-      pagata: prev?.pagata ?? false,
-    };
+    const base = baseOf(item);
     const failed = (motivo: string, over: Partial<MediaItemResult> = {}): MediaItemResult => ({
       ...base,
       stato: 'non-riuscita',
@@ -68,24 +90,36 @@ export async function generateMedia(i: GenerateMediaInput): Promise<MediaItemRes
         draftId: i.draftId,
         item,
         startImage,
-        requestId: base.richiesta,
-        resend: i.resend,
+        requestId: before.get(item.id)?.richiesta ?? null,
+        resend: again(item),
         signal: i.signal,
+        sending: () => mark({ ...base, stato: 'da-verificare', motivo: 'invio interrotto a metà' }),
+        accepted: async (requestId) => {
+          base.richiesta = requestId;
+          await mark({ ...base, stato: 'non-riuscita', motivo: 'già inviata: si riprende' }).catch(() => {});
+        },
       });
     } catch (e) {
       // chi genera traduce i suoi errori: uno che arriva fin qui non dice se l'invio è partito
       out = { state: 'uncertain', reason: reasonOf(e) };
     }
-    if (out.state === 'uncertain') return { ...base, stato: 'da-verificare', motivo: out.reason };
+    if (out.state === 'uncertain')
+      return {
+        ...base,
+        richiesta: out.requestId ?? base.richiesta,
+        stato: 'da-verificare',
+        motivo: out.reason,
+      };
     const { requestId } = out;
     // pronta, o accettata dal servizio e ancora in corso: in tutti e due i casi è addebitata
-    if (!base.pagata && (out.state === 'ready' || requestId !== null)) {
+    if (!base.pagata && (out.state === 'ready' || requestId !== null || out.charged)) {
       await i.paid(item);
       base.pagata = true;
     }
     if (out.state === 'failed') {
       if (out.stop) stopped = out.reason;
-      return failed(out.reason, { richiesta: requestId });
+      // richiesta chiusa: la prossima sarà un'altra, con la sua spesa
+      return failed(out.reason, { richiesta: requestId, pagata: requestId !== null && base.pagata });
     }
     for (let attempt = 1; ; attempt++)
       try {
@@ -105,18 +139,28 @@ export async function generateMedia(i: GenerateMediaInput): Promise<MediaItemRes
 
   const queue = i.items.filter((item) => {
     const prev = before.get(item.id);
-    if (prev?.stato !== 'salvata') return true;
-    results.set(item.id, prev);
-    return false;
+    // salvata, o incerta senza la parola del Capo: in tutti e due i casi non si manda niente
+    if (prev && (prev.stato === 'salvata' || (prev.stato === 'da-verificare' && !i.resend))) {
+      results.set(item.id, prev);
+      return false;
+    }
+    const base = baseOf(item);
+    results.set(item.id, {
+      ...base,
+      stato: 'non-riuscita',
+      motivo: base.richiesta ? 'già inviata: si riprende' : 'non ancora inviata',
+    });
+    return true;
   });
   const worker = async () => {
     for (let item = queue.shift(); item; item = queue.shift()) {
       const r = await one(item);
-      results.set(item.id, r);
+      await mark(r).catch(() => {});
       await i.onDone?.(item, r);
     }
   };
   await Promise.all(Array.from({ length: Math.max(1, i.concurrency ?? MEDIA_CONCURRENCY) }, worker));
+  await writes;
   return i.items.map((item) => results.get(item.id) as MediaItemResult);
 }
 
@@ -147,7 +191,9 @@ export function mediaVerdict(items: readonly MediaItem[], results: readonly Medi
   const failed = by('non-riuscita');
   const uncertain = by('da-verificare');
   const all = mediaCount(items);
-  const some = saved === 0 ? 'Nessun file salvato' : `${saved} di ${all} su Drive`;
+  // viste dal Capo su MuAPI: ci sono, ma il file non è su Drive
+  const away = by('salvata').filter((r) => !r.file).length;
+  const some = saved - away === 0 ? 'Nessun file salvato' : `${saved - away} di ${all} su Drive`;
   if (uncertain.length > 0) {
     const note = `non si sa se il servizio ha ricevuto: ${list(uncertain)}. Controlla nella cronologia di MuAPI se ${uncertain.length === 1 ? 'è stata generata' : 'sono state generate'}`;
     return { ok: false, unverified: note, summary: `${some}. Da verificare: ${note}` };
@@ -157,6 +203,6 @@ export function mediaVerdict(items: readonly MediaItem[], results: readonly Medi
   return {
     ok: true,
     unverified: null,
-    summary: `${all} ${readyWord(items)} su Drive`,
+    summary: away > 0 ? `${some}, il resto è su MuAPI` : `${all} ${readyWord(items)} su Drive`,
   };
 }

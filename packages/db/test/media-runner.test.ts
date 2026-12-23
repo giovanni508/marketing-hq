@@ -246,6 +246,91 @@ describe('immagini generate dopo l’ok', () => {
     expect(await costs(id)).toHaveLength(2);
   });
 
+  /** Il computer si è spento a metà: sulla bozza resta l'ultima fotografia, e la presa in carico scade. */
+  const crashed = async (generazioni: Array<Record<string, unknown>>) => {
+    const id = await approved();
+    const c = await w.capo.drafts.claimExecution(id, 3600, { idempotent: false });
+    const attempt = c?.executionAttempts ?? 0;
+    await w.capo.drafts.beginExecution(id, attempt);
+    await w.capo.drafts.saveExecutionProgress(id, attempt, { generazioni, inCorso: true } as never);
+    await w.root.db.pg.exec(
+      `begin; set local hq.draft_execution = 'on'; update drafts set execution_lease_until = now() - interval '1 minute' where id = '${id}'; commit;`,
+    );
+    return { id, attempt };
+  };
+  const V1 = { id: 'V1_1080x1350', etichetta: 'V1', file: null, pagata: false, motivo: null };
+  const V2 = { ...V1, id: 'V2_1080x1350', etichetta: 'V2' };
+
+  it('computer spento a metà, tutto noto: un altro riprende da lì senza chiedere niente', async () => {
+    const { id, attempt } = await crashed([
+      { ...V1, stato: 'non-riuscita', richiesta: 'r-1' },
+      { ...V2, stato: 'non-riuscita', richiesta: null },
+    ]);
+    const { asked, media } = service((r) => ready(r.requestId ?? 'r-2'));
+    const r = await launch(runner({ media }), id);
+    expect(r.outcome).toBe('delivered');
+    expect(asked.map((a) => [a.item.id, a.requestId, a.resend]).sort()).toEqual([
+      ['V1_1080x1350', 'r-1', false],
+      ['V2_1080x1350', null, false],
+    ]);
+    expect(await w.capo.drafts.get(id)).toMatchObject({ status: 'executed', executionAttempts: attempt + 1 });
+    expect(await costs(id)).toHaveLength(2);
+    // il computer di prima, se si risveglia, non scrive più: quindi non invia più
+    const late = await w.capo.drafts.saveExecutionProgress(id, attempt, {}).catch((e) => e as Error);
+    expect(String(late)).toMatch(/non è più questa/);
+  });
+
+  it('spento durante un invio: si ferma e chiede al Capo, che chiude solo quella', async () => {
+    const { id } = await crashed([
+      { ...V1, stato: 'da-verificare', richiesta: null },
+      { ...V2, stato: 'non-riuscita', richiesta: null },
+    ]);
+    const { asked, media } = service(() => ready('r-2'));
+    expect(await launch(runner({ media }), id).catch((e) => e)).toBeInstanceOf(RunnerRefusal);
+    expect((await w.capo.drafts.get(id))?.executionUnverifiedAt).toBeTruthy();
+    const half = await w.capo.drafts.confirmExecutionOutcome(id, 'partial');
+    expect(half).toMatchObject({ status: 'failed', executionUnverifiedAt: null });
+    const r = await launch(runner({ media }), id);
+    expect(r.outcome).toBe('delivered');
+    expect(asked.map((a) => a.item.id)).toEqual(['V2_1080x1350']);
+  });
+
+  it('l’avanzamento lo scrive solo chi ha preso in carico la bozza, e la tiene viva', async () => {
+    const id = await approved();
+    const save = (who: typeof w.capo, attempt: number, result: unknown = { generazioni: [] }) =>
+      who.drafts.saveExecutionProgress(id, attempt, result as never).then(
+        () => 'ok',
+        (e) => String(e),
+      );
+    expect(await save(w.capo, 0)).toMatch(/non è più questa/);
+    const c = await w.capo.drafts.claimExecution(id, 60, { idempotent: false });
+    const attempt = c?.executionAttempts ?? 0;
+    expect(await save(w.operatore, attempt)).toMatch(/altra persona/);
+    expect(await save(w.capo, attempt + 1)).toMatch(/non è più questa/);
+    expect(await save(w.capo, attempt, 'testo')).toMatch(/avanzamento non valido/);
+    expect(await save(w.capo, attempt)).toBe('ok');
+    const lease = new Date((await w.capo.drafts.get(id))?.executionLeaseUntil ?? 0).getTime();
+    expect(lease - Date.now()).toBeGreaterThan(20 * 60_000);
+    // chiusa la bozza, niente la riapre
+    await w.capo.drafts.markExecuted(id, { ok: true, attempt, executionResult: {} });
+    expect(await save(w.capo, attempt)).toMatch(/non è più questa/);
+  });
+
+  it('un lavoro inserito a mano con lo stesso id non prende il posto di quello vero', async () => {
+    const id = await approved();
+    await w.root.db.pg.query(
+      `insert into job_queue (workspace_id, client_id, kind, agent_slug, source, payload, dedupe_key, created_by)
+       values ($1, $2, 'agent_run', 'tony-stark', 'manual', $3::jsonb, $4, $5)`,
+      [WS, CLIENT, JSON.stringify({ approvedDraftId: id }), `finto:${id}`, U.operatore],
+    );
+    const job = await w.capo.drafts.enqueueExecution?.(id, []);
+    const row = await w.root.db.pg.query<{ payload: Record<string, unknown> }>(
+      'select payload from job_queue where id = $1',
+      [job],
+    );
+    expect(row.rows[0]?.payload).toMatchObject({ approvedDraftId: id, spendConfirmedBy: U.giovanni });
+  });
+
   it('senza conferma del Capo, senza MuAPI o senza cartella: non parte e non consuma tentativi', async () => {
     const id = await approved();
     const { asked, media } = service(() => ready('r'));
@@ -378,6 +463,38 @@ describe('file del cliente caricati dal browser', () => {
     expect(cleared).toEqual([r.run.id]);
     // il percorso del computer non resta sulla bozza
     expect(JSON.stringify((await w.capo.drafts.get(id))?.payload)).not.toContain('C:/hq');
+  });
+
+  it('un documento personale citato con il suo indirizzo non si carica', async () => {
+    const doc = await w.drive.upload({
+      parentId: '1DemoPilotRootFolderId000',
+      name: 'carta d’identità titolare.pdf',
+      mimeType: 'application/pdf',
+      content: PNG,
+      logicalPath: '01_Materiali cliente',
+    });
+    await w.capo.clients.upsertDriveFiles([
+      {
+        workspaceId: WS,
+        clientId: CLIENT,
+        driveFileId: doc.fileId,
+        name: 'carta d’identità titolare.pdf',
+        mimeType: 'application/pdf',
+        logicalPath: '01_Materiali cliente',
+        url: doc.url,
+        sizeBytes: 4,
+        modifiedAt: '2026-12-20T10:00:00.000Z',
+        uploadedByName: null,
+        runId: null,
+        draftId: null,
+      },
+    ]);
+    const id = await upload(`https://drive.google.com/file/d/${doc.fileId}/view`);
+    const e = await launch(runner({ browser: { available: true } }), id, { spendConfirmedBy: null }).catch(
+      (x) => x,
+    );
+    expect(e).toBeInstanceOf(RunnerRefusal);
+    expect((e as Error).message).toMatch(/sembra un documento personale/);
   });
 
   it('un file che non è del cliente ferma tutto prima di iniziare', async () => {

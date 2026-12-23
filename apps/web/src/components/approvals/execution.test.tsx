@@ -71,8 +71,8 @@ describe('a che punto è una bozza approvata', () => {
     );
     const h = html(v);
     expect(h).toContain('Credito finito su MuAPI.');
-    expect(h).toContain('pronta, su Drive');
-    expect(h).toContain('non riuscita: credito');
+    expect(h).toContain('su Drive');
+    expect(h).toContain('>credito');
     expect(buttons(h)).toEqual(['Riprova', 'L’ho fatta a mano']);
   });
 

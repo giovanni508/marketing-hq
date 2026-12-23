@@ -116,6 +116,18 @@ describe('listinoSpendPricer: stima per il controllo delle bozze di spesa', () =
     expect(voce.eur).toBeCloseTo(2 * 0.08 * 0.95, 4);
   });
 
+  it('un video più lungo di 5 secondi costa in proporzione, uno più corto non costa meno', () => {
+    const eur = (durationSeconds?: number) =>
+      listinoSpendPricer({
+        service: 'muapi',
+        model: 'wan2.2-text-to-video',
+        kind: 'video',
+        count: 2,
+        ...(durationSeconds ? { durationSeconds } : {}),
+      }).eur;
+    expect([eur(), eur(3), eur(5), eur(8), eur(10)]).toEqual([0.57, 0.57, 0.57, 0.912, 1.14]);
+  });
+
   it('modello fuori listino o servizio a crediti (Higgsfield): stima sconosciuta (null)', () => {
     expect(
       listinoSpendPricer({ service: 'muapi', model: 'modello-nuovo', kind: 'image', count: 1 }).eur,

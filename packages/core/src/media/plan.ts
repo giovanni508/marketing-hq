@@ -169,16 +169,33 @@ export interface MediaItemResult {
 const STATES: readonly string[] = ['salvata', 'non-riuscita', 'da-verificare'];
 
 /** Il Capo ha controllato sul servizio che le generazioni incerte non sono avvenute: si possono rifare. */
-export const mediaResendAllowed = (executionResult: JsonValue | unknown): boolean =>
-  isObj(executionResult) &&
-  isObj(executionResult.conferma) &&
-  executionResult.conferma.esito === 'not_executed';
+export function mediaResendAllowed(executionResult: JsonValue | unknown): boolean {
+  if (!isObj(executionResult)) return false;
+  // un tentativo rifiutato prima di partire non cancella ciò che il Capo ha detto
+  if (executionResult.nonPartita === true) return mediaResendAllowed(executionResult.esitoPrecedente);
+  return isObj(executionResult.conferma) && executionResult.conferma.esito === 'not_executed';
+}
+
+/** Il Capo ha visto le generazioni incerte sul servizio: ci sono, sono pagate, ma il file HQ non ce l'ha. */
+const SEEN_BY_CAPO = 'c’è su MuAPI, ma non su Drive: scaricala da lì';
+
+/** Restano da fare anche se le incerte ci sono: per queste la bozza torna a «Riprova» invece di chiudersi. */
+export const mediaStillToDo = (results: readonly MediaItemResult[]): MediaItemResult[] =>
+  results.filter((r) => r.stato === 'non-riuscita');
 
 /** Le voci già fatte (o no) dai tentativi precedenti; vuoto se la bozza non ha ancora un esito di questo tipo. */
 export function mediaResultsOf(executionResult: JsonValue | unknown): MediaItemResult[] {
   if (!isObj(executionResult)) return [];
   // dopo la verifica del Capo l'esito precedente sta dentro la conferma
-  if (!Array.isArray(executionResult.generazioni)) return mediaResultsOf(executionResult.esitoPrecedente);
+  if (!Array.isArray(executionResult.generazioni)) {
+    const before = mediaResultsOf(executionResult.esitoPrecedente);
+    const said = isObj(executionResult.conferma) ? executionResult.conferma.esito : null;
+    return said === 'executed' || said === 'partial'
+      ? before.map((r) =>
+          r.stato === 'da-verificare' ? { ...r, stato: 'salvata', pagata: true, motivo: SEEN_BY_CAPO } : r,
+        )
+      : before;
+  }
   return executionResult.generazioni.filter(isObj).flatMap((r): MediaItemResult[] => {
     const id = str(r.id);
     if (!id || typeof r.stato !== 'string' || !STATES.includes(r.stato)) return [];

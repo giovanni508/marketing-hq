@@ -126,7 +126,9 @@ export function executionText(
     case 'unverified':
       return say(
         'Non si sa se è andata',
-        `${v.canConfirmOutcome ? 'Controlla' : 'Il Capo controlla'} sul servizio prima di rifarla, per non ${gen ? 'pagarla' : 'farla'} due volte.`,
+        gen
+          ? `${v.canConfirmOutcome ? 'Guarda' : 'Il Capo guarda'} nella cronologia di MuAPI se ci sono quelli da controllare, per non pagarli due volte. Il resto riparte da dove era.`
+          : `${v.canConfirmOutcome ? 'Controlla' : 'Il Capo controlla'} sul servizio prima di rifarla, per non farla due volte.`,
       );
   }
 }

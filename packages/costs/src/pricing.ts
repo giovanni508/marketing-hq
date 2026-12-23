@@ -12,6 +12,8 @@ export interface PriceEntry {
   unit: PriceUnit;
   priceUsd: number;
   minimumUnits?: number;
+  /** Secondi compresi nel prezzo di una generazione video: oltre, il costo si stima in proporzione. */
+  includedSeconds?: number;
   source: string;
   /** false = copiato da una pagina pubblica, non confermato: la stima si marca "da verificare". */
   verified: boolean;
@@ -101,7 +103,11 @@ export function estimateCost(req: GenerationRequest, list: PriceList = PRICE_LIS
   switch (entry.unit) {
     case 'generation':
     case 'message':
-      units = count;
+      units =
+        count *
+        (entry.includedSeconds && req.durationSeconds
+          ? Math.max(1, req.durationSeconds / entry.includedSeconds)
+          : 1);
       break;
     case 'second':
       if (req.durationSeconds == null) return unknown('manca la durata');

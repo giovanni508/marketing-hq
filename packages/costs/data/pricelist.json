@@ -1,7 +1,7 @@
 {
   "version": 1,
   "retrievedAt": "2026-12-19",
-  "note": "Listini pubblici copiati dalle pagine ufficiali il 2026-12-19. Nessun importo e' stato confermato su una fattura o su un account reale: tutte le voci sono 'da verificare' (verified: false). Le pagine non riportano la data di validita'. Aggiunte il 2026-12-23: nano-banana-2 e nano-banana-2-edit (2K), gpt-image-2-text-to-image (alta, 2K), ideogram-v3-t2i, bytedance-seedream-v4.5; corretto il nome di seedream-5.0.",
+  "note": "Listini pubblici copiati dalle pagine ufficiali il 2026-12-19. Nessun importo e' stato confermato su una fattura o su un account reale: tutte le voci sono 'da verificare' (verified: false). Le pagine non riportano la data di validita'. Aggiunte il 2026-12-23: nano-banana-2 e nano-banana-2-edit (2K), gpt-image-2-text-to-image (alta, 2K), ideogram-v3-t2i, bytedance-seedream-v4.5; corretto il nome di seedream-5.0. I video con durata a scelta hanno il prezzo di 5 secondi (includedSeconds): la guida di MuAPI dice che il costo cresce con la durata, senza le cifre, quindi oltre si stima in proporzione.",
   "usdToEur": {
     "value": 0.95,
     "verified": false,
@@ -148,6 +148,7 @@
       "model": "wan2.2-text-to-video",
       "kind": "video",
       "unit": "generation",
+      "includedSeconds": 5,
       "priceUsd": 0.3,
       "source": "https://muapi.ai/pricing",
       "verified": false
@@ -157,6 +158,7 @@
       "model": "kling-v2.1-standard-i2v",
       "kind": "video",
       "unit": "generation",
+      "includedSeconds": 5,
       "priceUsd": 0.225,
       "source": "https://muapi.ai/pricing",
       "verified": false
@@ -166,6 +168,7 @@
       "model": "kling-v2.1-pro-i2v",
       "kind": "video",
       "unit": "generation",
+      "includedSeconds": 5,
       "priceUsd": 0.4,
       "source": "https://muapi.ai/pricing",
       "verified": false
@@ -175,6 +178,7 @@
       "model": "kling-v2.1-master-t2v",
       "kind": "video",
       "unit": "generation",
+      "includedSeconds": 5,
       "priceUsd": 1.2,
       "source": "https://muapi.ai/pricing",
       "verified": false

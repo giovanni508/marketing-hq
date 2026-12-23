@@ -402,12 +402,12 @@ describe('BackendDataSource (livello server, modalità simulata)', () => {
   });
 
   it('video ads: dopo l’ok il computer genera le clip dello schema, una spesa per clip', async () => {
-    const clip = (scene: number[], modello: string, durata_secondi: number) => ({
+    const clip = (scene: number[], modello: string, durata_secondi: number, costo_stimato_eur: number) => ({
       scene,
       modello,
       prompt: 'Evening gym, people training seen from behind',
       durata_secondi,
-      costo_stimato_eur: 0.285,
+      costo_stimato_eur,
     });
     const payload = {
       durata_secondi: 15,
@@ -421,7 +421,7 @@ describe('BackendDataSource (livello server, modalità simulata)', () => {
       cta: { testo: 'Prenota la prova', cta_meta: 'BOOK_NOW' },
       controllo_policy: { esito: 'conforme', note: 'Nessun attributo personale' },
       servizio: 'muapi',
-      generazioni: [clip([1], 'wan2.2-text-to-video', 5), clip([2], 'wan2.2-text-to-video', 8)],
+      generazioni: [clip([1], 'wan2.2-text-to-video', 5, 0.285), clip([2], 'wan2.2-text-to-video', 8, 0.456)],
       fonte_prezzi: '@hq/costs pricelist.json (da verificare)',
     };
     const op = rt.userStore(U.operatore);
@@ -436,7 +436,7 @@ describe('BackendDataSource (livello server, modalità simulata)', () => {
       title: 'Video 15 s "Tre mesi a 129 €"',
       rationale: '',
       estimatedImpact: null,
-      estimatedCostEur: 0.57,
+      estimatedCostEur: 0.741,
       payload,
       originalPayload: null,
       diff: null,
@@ -459,9 +459,9 @@ describe('BackendDataSource (livello server, modalità simulata)', () => {
     const costs = await call<{
       entries: { entry: { draftId: string | null; units: number; costEstimatedEur: number } }[];
     }>(capo, 'getCosts', WS);
-    // listino: 0,30 USD a clip, cambio 0,95
+    // listino: 0,30 USD per 5 secondi, cambio 0,95; 8 secondi costano in proporzione
     expect(costs.entries.filter((e) => e.entry.draftId === d.id).map((e) => e.entry)).toMatchObject([
-      { units: 1, costEstimatedEur: 0.285 },
+      { units: 1, costEstimatedEur: 0.456 },
       { units: 1, costEstimatedEur: 0.285 },
     ]);
   }, 30_000);

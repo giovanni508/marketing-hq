@@ -16,6 +16,7 @@ import {
   mediaPlanOf,
   mediaResendAllowed,
   mediaResultsOf,
+  mediaStillToDo,
   mediaVerdict,
   nearestRatio,
   readMediaPlan,
@@ -188,6 +189,7 @@ describe('generare: ciò che è pagato non si ripaga', () => {
     over: Partial<GenerateMediaInput> = {},
   ) => {
     const seen = { sent: [] as string[], paid: [] as string[], saved: [] as string[] };
+    const written: MediaItemResult[][] = [];
     const results = await generateMedia({
       draftId: 'bozza',
       items,
@@ -204,6 +206,7 @@ describe('generare: ciò che è pagato non si ripaga', () => {
         },
       },
       startImage: async () => ({ name: 'x.png', bytes: png }),
+      checkpoint: async (now) => void written.push(now),
       save: async (item) => {
         seen.saved.push(item.id);
         return {
@@ -217,7 +220,7 @@ describe('generare: ciò che è pagato non si ripaga', () => {
       paid: async (item) => void seen.paid.push(item.id),
       ...over,
     });
-    return { results, seen, verdict: mediaVerdict(items, results) };
+    return { results, seen, written, verdict: mediaVerdict(items, results) };
   };
   const all = items.map((i) => i.id);
 
@@ -354,6 +357,129 @@ describe('generare: ciò che è pagato non si ripaga', () => {
     expect(results[0]?.motivo).toBe('immagine di partenza non leggibile: non è tra i file di questo cliente');
   });
 
+  /** Un servizio vero: segna l'invio, prende il numero, e a un certo punto il computer si spegne. */
+  const real = (
+    dieAt: string | null,
+    step: 'prima' | 'dopo',
+    sent: string[],
+  ): GenerateMediaInput['generator'] => ({
+    generate: async (r) => {
+      if (r.requestId && !r.resend) return ready(r.requestId);
+      await r.sending();
+      sent.push(r.item.id);
+      if (r.item.id === dieAt && step === 'prima') throw new Error('spento');
+      await r.accepted(`r-${r.item.id}`);
+      if (r.item.id === dieAt) throw new Error('spento');
+      return ready(`r-${r.item.id}`);
+    },
+  });
+  /** Ciò che resta sulla bozza se il computer si spegne al passo `at`. */
+  const left = async (dieAt: string, step: 'prima' | 'dopo') => {
+    const sent: string[] = [];
+    const { written } = await run(() => ready('mai'), { generator: real(dieAt, step, sent) });
+    const at = written.findIndex((w) =>
+      w.some(
+        (r) => r.id === dieAt && (step === 'prima' ? r.stato === 'da-verificare' : r.richiesta !== null),
+      ),
+    );
+    return JSON.parse(JSON.stringify({ generazioni: written[at], inCorso: true }));
+  };
+
+  it('spento dopo l’invio: sulla bozza ci sono i numeri, un altro computer riprende e paga solo il resto', async () => {
+    const bozza = await left('V1_1080x1920', 'dopo');
+    const previous = mediaResultsOf(bozza);
+    expect(previous.map((r) => [r.stato, r.richiesta, r.pagata])).toEqual([
+      ['salvata', 'r-V1_1080x1350', true],
+      ['non-riuscita', 'r-V1_1080x1920', false],
+      ['non-riuscita', null, false],
+      ['non-riuscita', null, false],
+    ]);
+    const sent: string[] = [];
+    const again = await run(() => ready('mai'), { previous, generator: real(null, 'dopo', sent) });
+    expect(sent).toEqual(['V2_1080x1350', 'V2_1080x1920']);
+    // quella già inviata non si rimanda, ma la sua spesa non era ancora nei costi
+    expect(again.seen.paid).toEqual(['V1_1080x1920', 'V2_1080x1350', 'V2_1080x1920']);
+    expect(again.verdict.ok).toBe(true);
+  });
+
+  it('spento durante l’invio: solo quella è incerta, e il Capo decide solo su quella', async () => {
+    const bozza = await left('V1_1080x1920', 'prima');
+    const previous = mediaResultsOf(bozza);
+    expect(previous.map((r) => r.stato)).toEqual([
+      'salvata',
+      'da-verificare',
+      'non-riuscita',
+      'non-riuscita',
+    ]);
+    // senza la sua parola non si rimanda
+    const sent: string[] = [];
+    const alone = await run(() => ready('mai'), { previous, generator: real(null, 'dopo', sent) });
+    expect(sent).toEqual(['V2_1080x1350', 'V2_1080x1920']);
+    expect(alone.verdict.unverified).toMatch(/V1, 1080×1920/);
+
+    // «non c'è»: si rifà quella e il resto
+    const no = { conferma: { esito: 'not_executed' }, esitoPrecedente: bozza };
+    sent.length = 0;
+    await run(() => ready('mai'), {
+      previous: mediaResultsOf(no),
+      resend: mediaResendAllowed(no),
+      generator: real(null, 'dopo', sent),
+    });
+    expect(sent).toEqual(['V1_1080x1920', 'V2_1080x1350', 'V2_1080x1920']);
+
+    // «c'è»: si fa solo il resto
+    const yes = { conferma: { esito: 'partial' }, esitoPrecedente: bozza };
+    const seen = mediaResultsOf(yes);
+    expect(seen[1]).toMatchObject({ stato: 'salvata', pagata: true, file: null });
+    expect(mediaStillToDo(seen).map((r) => r.id)).toEqual(['V2_1080x1350', 'V2_1080x1920']);
+    sent.length = 0;
+    const done = await run(() => ready('mai'), {
+      previous: seen,
+      resend: mediaResendAllowed(yes),
+      generator: real(null, 'dopo', sent),
+    });
+    expect(sent).toEqual(['V2_1080x1350', 'V2_1080x1920']);
+    expect(done.verdict).toMatchObject({
+      ok: true,
+      summary: '3 di 4 immagini su Drive, il resto è su MuAPI',
+    });
+  });
+
+  it('la bozza non si può scrivere: nessun invio parte', async () => {
+    const sent: string[] = [];
+    const { results, seen } = await run(() => ready('mai'), {
+      checkpoint: async () => {
+        throw new Error('presa in carico persa');
+      },
+      generator: {
+        generate: async (r) => {
+          try {
+            await r.sending();
+          } catch {
+            return { state: 'failed', reason: 'HQ non risponde', requestId: null, stop: true };
+          }
+          sent.push(r.item.id);
+          return ready('r');
+        },
+      },
+    });
+    expect(sent).toEqual([]);
+    expect(seen.paid).toEqual([]);
+    expect(results.every((r) => r.stato === 'non-riuscita')).toBe(true);
+  });
+
+  it('non riuscita ma addebitata: entra nei costi, e la prossima è una spesa nuova', async () => {
+    const first = await run((i) =>
+      i.id === 'V1_1080x1350'
+        ? { state: 'failed', reason: 'contenuto rifiutato', requestId: null, charged: true }
+        : ready('r'),
+    );
+    expect(first.seen.paid).toEqual(all);
+    expect(first.results[0]).toMatchObject({ richiesta: null, pagata: false });
+    const second = await run(() => ready('r-2'), { previous: first.results });
+    expect(second.seen.paid).toEqual(['V1_1080x1350']);
+  });
+
   it('l’esito precedente si ritrova anche dentro la conferma del Capo o un rifiuto', () => {
     const generazioni = [{ id: 'V1', stato: 'salvata', richiesta: 'r', pagata: true }];
     expect(mediaResultsOf({ esitoPrecedente: { generazioni } })).toHaveLength(1);
@@ -367,5 +493,8 @@ describe('generare: ciò che è pagato non si ripaga', () => {
     expect(mediaResendAllowed({ conferma: { esito: 'not_executed' } })).toBe(true);
     expect(mediaResendAllowed({ conferma: { esito: 'executed' } })).toBe(false);
     expect(mediaResendAllowed({ generazioni })).toBe(false);
+    // un tentativo che non è nemmeno partito non cancella la parola del Capo
+    const no = { conferma: { esito: 'not_executed' }, esitoPrecedente: { generazioni } };
+    expect(mediaResendAllowed({ nonPartita: true, esitoPrecedente: no })).toBe(true);
   });
 });

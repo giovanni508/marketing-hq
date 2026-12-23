@@ -503,11 +503,21 @@ export interface DraftRepository {
     },
   ): Promise<Draft>;
   /**
+   * A che punto è l'esecuzione del tentativo `attempt` (RPC `save_draft_execution_progress`, decisione 554): sostituisce
+   * `executionResult` e allunga la presa in carico, senza chiuderla. Errore se la presa in carico non è più quella.
+   */
+  saveExecutionProgress(draftId: Id, attempt: number, executionResult: JsonValue): Promise<void>;
+  /**
    * Il Capo conferma com'è andata un'azione "da verificare" (RPC `confirm_draft_execution_outcome`, ruolo Capo
    * verificato dal DB): `executed` = è avvenuta (la bozza diventa `executed`), `not_executed` = non è avvenuta
-   * (cade il blocco, si può ritentare). Registra chi, quando e la nota in `executionResult`.
+   * (cade il blocco, si può ritentare), `partial` = le parti incerte sono avvenute ma ne restano altre da fare (la bozza
+   * torna a «Riprova» solo per quelle). Registra chi, quando e la nota in `executionResult`.
    */
-  confirmExecutionOutcome(draftId: Id, outcome: 'executed' | 'not_executed', note?: string): Promise<Draft>;
+  confirmExecutionOutcome(
+    draftId: Id,
+    outcome: 'executed' | 'not_executed' | 'partial',
+    note?: string,
+  ): Promise<Draft>;
   /**
    * Segna che la run del tentativo `attempt` sta per partire (RPC `begin_draft_execution`): da qui la guardia
    * può autorizzare la scrittura e la presa in carico non si rilascia più (`releaseExecution` risponde false).

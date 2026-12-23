@@ -34,7 +34,7 @@ import {
 import { DEFAULT_TIME_ZONE, zonedDay } from '../defaults/time.ts';
 import { CLAUDE_REFUSAL_TEXT, type ClaudeLiveRequest } from '../executor/live.ts';
 import { ActionGate } from '../gate/gate.ts';
-import { isBrowserTool, renderBrowserNote } from '../guard/browser-rules.ts';
+import { isBrowserTool, renderBrowserNote, SENSITIVE_FIELD } from '../guard/browser-rules.ts';
 import {
   type DropboxReadRule,
   isDropboxToolName,
@@ -65,6 +65,7 @@ import {
 import { type ActionGuardPolicy, EXECUTION_NON_MCP_TOOLS, type ExpectedWriteCall } from '../guard/policy.ts';
 import { MAILBOX_CONNECTORS } from '../jobs/scheduler.ts';
 import { driveLinkOf, findClientFile } from '../media/drive-path.ts';
+import { mediaType } from '../media/file-type.ts';
 import { MEDIA_START_IMAGE_MAX_BYTES, type MediaGenerator } from '../media/generator.ts';
 import {
   type MediaItemResult,
@@ -673,6 +674,13 @@ export class Runner {
       throw new RunnerRefusal(
         'no_write_tool',
         `il piano carica file che non trovo nella cartella Drive del cliente: ${missing.join(', ')}`,
+      );
+    // un file citato con il suo indirizzo mostra il nome solo adesso: i documenti personali non si caricano
+    const personal = uploads.find((u) => SENSITIVE_FIELD.test(u.file.name));
+    if (personal)
+      throw new RunnerRefusal(
+        'no_write_tool',
+        `«${personal.file.name}» sembra un documento personale o un dato di pagamento: non si carica`,
       );
     const uploadRunId = uploads.length > 0 ? randomUUID() : null;
 
@@ -1956,7 +1964,8 @@ export class Runner {
     const saved: DriveLink[] = [];
     const previous = mediaResultsOf(claimed.executionResult);
     let spentEur = 0;
-    let results: MediaItemResult[] = [];
+    // l'ultima fotografia scritta sulla bozza: se il giro si interrompe, l'esito parte da qui
+    let results: MediaItemResult[] = previous;
     let verdict: MediaVerdict;
     try {
       await this.publish('run.started', req.workspaceId, actor, {
@@ -1981,12 +1990,28 @@ export class Runner {
         resend: mediaResendAllowed(claimed.executionResult),
         signal,
         generator: media,
+        checkpoint: async (now) => {
+          results = now;
+          const write = () =>
+            store.drafts.saveExecutionProgress(
+              claimed.id,
+              attempt,
+              JSON.parse(JSON.stringify({ generazioni: now, inCorso: true })) as JsonValue,
+            );
+          // un colpo di rete non deve fermare un pacchetto intero
+          await write().catch(() => new Promise((r) => setTimeout(r, 1000)).then(write));
+        },
         startImage: async (item) => {
           const ref = item.startImage ?? '';
           const file = await findClientFile(store, clientId, ref);
           if (!file) throw new Error(`"${ref}" non è tra i file di questo cliente su Drive`);
           if (!drive.readBytes) throw new Error('questo Drive non fa scaricare i file');
-          return drive.readBytes(file.driveFileId, { maxBytes: MEDIA_START_IMAGE_MAX_BYTES });
+          const photo = await drive.readBytes(file.driveFileId, { maxBytes: MEDIA_START_IMAGE_MAX_BYTES });
+          // la foto esce verso il servizio: un documento non deve passare per foto
+          const type = mediaType(photo.bytes);
+          if (type === null || type === 'mp4')
+            throw new Error(`"${file.name}" non è un'immagine PNG, JPG o WebP`);
+          return photo;
         },
         save: async (item, out) => {
           const link = await outputWriter.write({
@@ -2048,7 +2073,8 @@ export class Runner {
     } catch (e) {
       // il ciclo registra ogni voce da sé: qui arriva solo un errore di HQ, e una spesa potrebbe essere partita
       const why = (e as Error).message;
-      verdict = { ok: false, unverified: why, summary: `Generazione interrotta: ${why}` };
+      const doubt = results.some((r) => r.stato === 'da-verificare');
+      verdict = { ok: false, unverified: doubt ? why : null, summary: `Generazione interrotta: ${why}` };
       await emit('error', verdict.summary);
     } finally {
       this.active.delete(run.id);

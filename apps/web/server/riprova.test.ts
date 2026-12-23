@@ -88,7 +88,14 @@ const item = (formato: string, stato: MediaItemResult['stato']): MediaItemResult
   motivo: stato === 'salvata' ? null : 'Il servizio era occupato',
 });
 /** Un tentativo del computer finito male: una immagine sì e una no, oppure senza un esito certo. */
-async function attempt(id: string, unverified = false): Promise<void> {
+async function attempt(
+  id: string,
+  unverified = false,
+  generazioni = [
+    item('1080x1350', 'salvata'),
+    item('1080x1920', unverified ? 'da-verificare' : 'non-riuscita'),
+  ],
+): Promise<void> {
   const store = rt.userStore(U.giovanni).drafts;
   const d = (await store.claimExecution(id, 300, { idempotent: false })) as Draft;
   await store.beginExecution(id, d.executionAttempts ?? 1);
@@ -97,10 +104,7 @@ async function attempt(id: string, unverified = false): Promise<void> {
     ok: false,
     executionResult: {
       esito: { summary: '1 immagine su 2' },
-      generazioni: [
-        item('1080x1350', 'salvata'),
-        item('1080x1920', unverified ? 'da-verificare' : 'non-riuscita'),
-      ],
+      generazioni,
     } as never,
     ...(unverified ? { unverified: { note: 'La connessione è caduta mentre partiva' } } : {}),
   });
@@ -201,6 +205,29 @@ describe('non si sa se è andata', () => {
     expect(await followers(id)).toEqual([]);
     expect(await code(call(capo, 'confirmDraftOutcome', WS, id, 'executed'))).toBe('conflict');
     expect((await call<DraftView>(capo, 'retryDraft', WS, id)).execution?.state).toBe('queued');
+  }, 30_000);
+
+  it('«è andata» vale solo per i file incerti: quelli mai partiti restano da fare', async () => {
+    const id = (await approved('Incerta a metà')).draft.id;
+    await attempt(id, true, [
+      item('1080x1350', 'da-verificare'),
+      { ...item('1080x1920', 'non-riuscita'), richiesta: null },
+    ]);
+    const half = await call<DraftView>(capo, 'confirmDraftOutcome', WS, id, 'executed');
+    expect(half.draft.status).toBe('failed');
+    expect(half).toMatchObject({ canRetry: true, canConfirmOutcome: false, execution: { state: 'failed' } });
+    // quella incerta è pagata, l'altra no; la campagna aspetta che ci siano tutte
+    expect((await costs(id)).map((r) => Number(r.units))).toEqual([1]);
+    expect(await followers(id)).toEqual([]);
+    expect((await call<DraftView>(capo, 'retryDraft', WS, id)).execution?.state).toBe('queued');
+
+    // finita a mano: nei costi entra solo l'altra
+    await query(`update public.job_queue set status = 'failed' where payload ->> 'approvedDraftId' = $1`, [
+      id,
+    ]);
+    expect((await call<DraftView>(capo, 'markDraftDone', WS, id)).draft.status).toBe('executed');
+    expect((await costs(id)).map((r) => Number(r.units))).toEqual([1, 1]);
+    expect(await followers(id)).toEqual(['tony-stark.caricamento-campagna-pausa']);
   }, 30_000);
 
   it('«è andata»: si chiude, la spesa entra nei costi e parte ciò che la aspettava', async () => {

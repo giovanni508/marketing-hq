@@ -1,5 +1,4 @@
-import type { MediaSize } from '@hq/core';
-import type { MediaType } from './download.ts';
+import type { MediaSize, MediaType } from '@hq/core';
 import type { MediaFile } from './journal.ts';
 
 /** Sotto questa misura rispetto al formato chiesto, ingrandire si vede. */

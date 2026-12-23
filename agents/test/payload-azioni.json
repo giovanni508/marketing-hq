@@ -1460,10 +1460,10 @@
             "prompt": "Evening gym, people training seen from behind, slow pan to the entrance",
             "durata_secondi": 10,
             "immagine_di_partenza": "drive://01_Materiali cliente/foto/sala-pesi-sera.jpg",
-            "costo_stimato_eur": 0.27
+            "costo_stimato_eur": 0.53
           }
         ],
-        "fonte_prezzi": "@hq/costs pricelist.json del 19/12/2026 (da verificare): wan2.2-text-to-video 0,30 USD e kling-v2.1-standard-i2v 0,225 USD a generazione"
+        "fonte_prezzi": "@hq/costs pricelist.json del 19/12/2026 (da verificare): wan2.2-text-to-video 0,30 USD e kling-v2.1-standard-i2v 0,225 USD per 5 secondi"
       },
       "non_validi": [
         {

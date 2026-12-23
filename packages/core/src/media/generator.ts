@@ -9,11 +9,18 @@ export interface MediaRequest {
   /** Richiesta già inviata da un tentativo precedente (anche su un altro computer): si riprende, non si ripaga. */
   requestId: string | null;
   /**
-   * Il Capo ha controllato sul servizio che la generazione incerta non è avvenuta: solo allora si può rifare un invio di
-   * cui non si conosce l'esito.
+   * Il Capo ha controllato sul servizio che questa generazione incerta non è avvenuta: solo allora si può rifare un invio
+   * di cui non si conosce l'esito. Con `requestId` presente, quella richiesta non vale più.
    */
   resend: boolean;
   signal: AbortSignal;
+  /**
+   * Da chiamare subito prima dell'invio: scrive sulla bozza che sta partendo, così un altro computer non rimanda ciò che
+   * questo aveva già pagato. Se lancia un errore, l'invio non parte.
+   */
+  sending(): Promise<void>;
+  /** Da chiamare appena il servizio dà il numero della richiesta. Non lancia errori. */
+  accepted(requestId: string): Promise<void>;
 }
 
 export type MediaOutcome =
@@ -30,11 +37,13 @@ export type MediaOutcome =
       state: 'failed';
       reason: string;
       requestId: string | null;
+      /** Non è riuscita ma il servizio l'ha addebitata, e non risulta un rimborso. */
+      charged?: boolean;
       /** Le altre voci fallirebbero uguali (credito finito, chiave mancante): inutile inviarle. */
       stop?: boolean;
     }
   /** L'invio potrebbe essere arrivato e quindi essere stato pagato: non si rifà da solo. */
-  | { state: 'uncertain'; reason: string };
+  | { state: 'uncertain'; reason: string; requestId?: string | null };
 
 /**
  * Chi genera le immagini e i video (decisione 554). Implementazione vera: `MuapiGenerator` di `@hq/runtime`, sul computer

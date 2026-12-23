@@ -10,6 +10,9 @@
 --    (e senza tentativi non si poteva più nemmeno segnare come fatta).
 -- 4. Chi approva dal telefono spesso ha il computer spento. L'esecuzione, e i lavori che partono dopo l'ok, aspettavano 15
 --    minuti e poi si chiudevano: ora aspettano 3 giorni. Il resto non cambia.
+-- 5. Le generazioni scrivono sulla bozza a che punto è ogni file (`save_draft_execution_progress`), prima di ogni invio e
+--    dopo ogni risposta. Se il computer si ferma, un altro riparte da lì: ciò che è già pagato non si rimanda. Il Capo
+--    decide solo sui file di cui non si sa niente (`partial`: ci sono, ma ne restano altri da fare).
 -- =============================================================================
 
 create function private.max_execution_attempts(p_is_publication boolean) returns integer
@@ -92,6 +95,8 @@ begin
   select j.id into v_job from public.job_queue j
   where j.workspace_id = v_draft.workspace_id
     and j.payload ->> 'approvedDraftId' = v_draft.id::text
+    -- solo quelli nati da qui: un lavoro inserito a mano con lo stesso id non ha la conferma della spesa
+    and starts_with(j.dedupe_key, 'execute:' || v_draft.id::text)
     and j.status in ('queued', 'claimed', 'running')
   order by j.created_at desc
   limit 1;
@@ -128,6 +133,21 @@ $$;
 comment on function public.enqueue_draft_execution(uuid, text[], boolean) is
   'Esecuzione dopo l''ok (decisioni 477, 554, 560): un job agent_run con approvedDraftId. Uno solo aperto per bozza; dopo un errore una persona lo può chiedere di nuovo.';
 
+-- Le generazioni di un tentativo interrotto si riprendono senza chiedere niente, se di ogni file si sa cosa è successo.
+create function private.generations_known(p_level public.action_level, p_result jsonb) returns boolean
+language sql immutable
+set search_path = ''
+as $$
+  select coalesce(
+    p_level = 'spend'
+      and p_result -> 'inCorso' = 'true'::jsonb
+      and jsonb_typeof(p_result -> 'generazioni') = 'array'
+      and not p_result -> 'generazioni' @> '[{"stato": "da-verificare"}]'::jsonb,
+    false)
+$$;
+
+revoke all on function private.generations_known(public.action_level, jsonb) from public, anon;
+
 create or replace function public.claim_draft_execution(
   p_draft_id uuid,
   p_lease_seconds integer default 300,
@@ -160,7 +180,8 @@ begin
   -- per pubblicazioni e spese
   if not (coalesce(v.execution_idempotent, v_idem) and not (v.is_publication or v.level = 'spend')) and v.execution_lease_until is not null
      and v.execution_lease_until < now()
-     and v.status in ('approved', 'edited', 'failed') then
+     and v.status in ('approved', 'edited', 'failed')
+     and not private.generations_known(v.level, v.execution_result) then
     perform set_config('hq.draft_execution', 'on', true);
     update public.drafts
     set execution_lease_until = null,
@@ -189,6 +210,107 @@ begin
     and (d.execution_lease_until is null or d.execution_lease_until < now())
   returning d.*;
   perform set_config('hq.draft_execution', 'off', true);
+end;
+$$;
+
+create function public.save_draft_execution_progress(p_draft_id uuid, p_attempt integer, p_result jsonb)
+returns void
+language plpgsql security definer
+set search_path = ''
+as $$
+declare
+  v public.drafts;
+begin
+  select * into v from public.drafts where id = p_draft_id for update;
+  if not found then
+    raise exception 'bozza % inesistente', p_draft_id using errcode = 'P0002';
+  end if;
+  if auth.uid() is not null and not private.can_operate(v.workspace_id, v.client_id) then
+    raise exception 'permesso negato: non operi su questo cliente' using errcode = '42501';
+  end if;
+  -- le stesse regole di chi registra l'esito: solo la propria presa in carico, ancora aperta
+  if v.execution_lease_until is null or v.status not in ('approved', 'edited', 'failed')
+     or p_attempt is null or v.execution_attempts <> p_attempt then
+    raise exception 'la presa in carico della bozza non è più questa: niente altri invii' using errcode = '55000';
+  end if;
+  if auth.uid() is not null and v.execution_claimed_by is distinct from auth.uid() then
+    raise exception 'esecuzione presa in carico da un''altra persona' using errcode = '42501';
+  end if;
+  if p_result is null or jsonb_typeof(p_result) <> 'object' or pg_column_size(p_result) > 262144 then
+    raise exception 'avanzamento non valido' using errcode = '22023';
+  end if;
+  perform set_config('hq.draft_execution', 'on', true);
+  update public.drafts
+  set execution_result = p_result,
+      -- chi scrive è vivo: un pacchetto di video dura più di un'ora
+      execution_lease_until = greatest(execution_lease_until, now() + interval '30 minutes')
+  where id = p_draft_id;
+  perform set_config('hq.draft_execution', 'off', true);
+end;
+$$;
+
+revoke all on function public.save_draft_execution_progress(uuid, integer, jsonb) from public, anon;
+grant execute on function public.save_draft_execution_progress(uuid, integer, jsonb) to authenticated, service_role;
+
+comment on function public.save_draft_execution_progress(uuid, integer, jsonb) is
+  'Generazioni in corso (decisione 554): a che punto è ogni file, scritto da chi ha preso in carico la bozza.';
+
+create or replace function public.confirm_draft_execution_outcome(
+  p_draft_id uuid,
+  p_outcome text,
+  p_note text default null
+) returns public.drafts
+language plpgsql security definer
+set search_path = ''
+as $$
+declare
+  v public.drafts;
+  v_uid uuid := auth.uid();
+  v_proof jsonb;
+begin
+  if p_outcome is null or p_outcome not in ('executed', 'not_executed', 'partial') then
+    raise exception 'esito non valido: "executed", "not_executed" oppure "partial"' using errcode = '22023';
+  end if;
+  select * into v from public.drafts where id = p_draft_id for update;
+  if not found then
+    raise exception 'bozza % inesistente', p_draft_id using errcode = 'P0002';
+  end if;
+  -- una persona, e solo il Capo: la conferma di un esito ignoto non è un'azione di sistema
+  if v_uid is null or private.role_in(v.workspace_id) is distinct from 'capo' then
+    raise exception 'permesso negato: l''esito di un''azione da verificare lo conferma solo il Capo' using errcode = '42501';
+  end if;
+  if v.execution_unverified_at is null then
+    raise exception 'la bozza non ha un esito da verificare' using errcode = '55000';
+  end if;
+  v_proof := jsonb_build_object(
+    'conferma', jsonb_build_object('esito', p_outcome, 'da', v_uid, 'il', now(), 'nota', p_note),
+    'esitoPrecedente', v.execution_result,
+    'nota', v.execution_unverified_note
+  );
+  perform set_config('hq.draft_execution', 'on', true);
+  if p_outcome = 'executed' then
+    update public.drafts
+    set status = 'executed',
+        execution_result = v_proof,
+        executed_at = coalesce(executed_at, now()),
+        execution_lease_until = null,
+        execution_unverified_at = null,
+        execution_unverified_note = null
+    where id = p_draft_id
+    returning * into v;
+  else
+    -- non avvenuta, o avvenuta solo in parte: la bozza torna a «Riprova»
+    update public.drafts
+    set status = case when status = 'executed' then status else 'failed' end,
+        execution_result = v_proof,
+        execution_lease_until = null,
+        execution_unverified_at = null,
+        execution_unverified_note = null
+    where id = p_draft_id
+    returning * into v;
+  end if;
+  perform set_config('hq.draft_execution', 'off', true);
+  return v;
 end;
 $$;
 

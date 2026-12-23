@@ -443,6 +443,14 @@ function drafts(g: Gateway): DraftRepository {
       if (typeof id !== 'string') throw new HqStoreError('esecuzione non messa in coda', 'P0001');
       return id;
     },
+    async saveExecutionProgress(draftId, attempt, executionResult) {
+      await g.rpc(
+        'save_draft_execution_progress',
+        { p_draft_id: draftId, p_attempt: attempt, p_result: executionResult },
+        'scalar',
+        { json: ['p_result'] },
+      );
+    },
     async confirmExecutionOutcome(draftId, outcome, note) {
       const row = await g.rpc(
         'confirm_draft_execution_outcome',

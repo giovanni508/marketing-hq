@@ -95,9 +95,22 @@ function world(script: Script = {}, download: () => Response = () => new Respons
       requestId: null,
       resend: false,
       signal: new AbortController().signal,
+      sending: async () => void calls.push('segna'),
+      accepted: async (id) => void calls.push(`presa ${id}`),
       ...over,
     });
-  return { calls, bodies, urls, generate, make, tick };
+  return {
+    /** Le chiamate al programma, senza le scritture sulla bozza. */
+    get calls() {
+      return calls.filter((c) => c !== 'segna' && !c.startsWith('presa '));
+    },
+    all: calls,
+    bodies,
+    urls,
+    generate,
+    make,
+    tick,
+  };
 }
 const count = (calls: string[], verb: string) => calls.filter((c) => c === verb).length;
 
@@ -195,8 +208,45 @@ describe('mai pagare due volte', () => {
       state: 'failed',
       reason: 'MuAPI non è riuscito a generarla: unsafe content',
       requestId: null,
+      charged: true,
     });
     expect((await w.generate()).state).toBe('ready');
+    expect(count(w.calls, 'run')).toBe(2);
+  });
+
+  it('non riuscita e rimborsata: non è una spesa', async () => {
+    const w = world({
+      wait: [err(1, 'Error: Generation failed')],
+      result: [ok({ status: 'failed', error: 'x', refunded: true })],
+    });
+    expect(await w.generate()).toMatchObject({ state: 'failed', charged: false });
+  });
+
+  it('l’invio si segna sulla bozza prima di partire, e il numero appena arriva', async () => {
+    const w = world();
+    await w.generate();
+    expect(w.all).toEqual(['segna', 'run', 'presa richiesta-1', 'wait']);
+    // la bozza non si può scrivere: non parte niente
+    const cut = world();
+    const out = await cut.generate({
+      draftId: 'bozza-2',
+      sending: async () => {
+        throw new Error('rete');
+      },
+    });
+    expect(out).toMatchObject({ state: 'failed', requestId: null, stop: true });
+    expect(cut.calls).toEqual([]);
+  });
+
+  it('una richiesta accettata che il servizio non trova più: decide il Capo, non si ripaga da sola', async () => {
+    const w = world({ wait: [err(5)], result: [err(5)] });
+    expect(await w.generate()).toEqual({
+      state: 'uncertain',
+      reason: 'MuAPI non trova più la richiesta',
+      requestId: 'richiesta-1',
+    });
+    // il Capo dice che non c'è: il vecchio numero, sulla bozza e nel registro, non vale più
+    expect((await w.generate({ requestId: 'richiesta-1', resend: true })).state).toBe('ready');
     expect(count(w.calls, 'run')).toBe(2);
   });
 

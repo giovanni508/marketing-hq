@@ -19,10 +19,12 @@ export class FakeMediaGenerator implements MediaGenerator {
 
   async generate(r: MediaRequest): Promise<MediaOutcome> {
     this.requests.push({ draftId: r.draftId, itemId: r.item.id, requestId: r.requestId, resend: r.resend });
-    if (this.o.delayMs) await new Promise((done) => setTimeout(done, this.o.delayMs));
+    const requestId = r.requestId ?? `finta_${this.requests.length}`;
+    await r.sending();
     const forced = this.o.outcome?.(r);
     if (forced) return forced;
-    const requestId = r.requestId ?? `finta_${this.requests.length}`;
+    await r.accepted(requestId);
+    if (this.o.delayMs) await new Promise((done) => setTimeout(done, this.o.delayMs));
     return r.item.kind === 'video'
       ? { state: 'ready', requestId, content: SAMPLE_CLIP, extension: 'mp4', note: 'Video di esempio.' }
       : { state: 'ready', requestId, content: await drawing(r.item), extension: 'png' };

@@ -4,7 +4,7 @@ import { type MediaItemResult, mediaResultsOf } from '@hq/core/browser';
 import { Button, cn } from '@hq/ui';
 import { CheckCircle, Clock, Question, Warning } from '@phosphor-icons/react';
 import { WorkOrb } from '@/components/work-orb';
-import type { DraftView } from '@/data/types';
+import type { DraftExecution, DraftView } from '@/data/types';
 import { runsByItself } from '@/lib/esecuzione';
 import { dateTime } from '@/lib/fmt';
 import { smsCostText } from '@/lib/sms';
@@ -28,6 +28,14 @@ function FileLink({ r }: { r: MediaItemResult }) {
       {r.etichetta}
     </a>
   );
+}
+
+/** A che punto è un file: mentre il computer lavora ciò che non è pronto è in arrivo, non un guasto. */
+function itemText(r: MediaItemResult, state: DraftExecution['state']): string {
+  if (r.stato === 'salvata') return r.file ? 'su Drive' : (r.motivo ?? 'su MuAPI');
+  if (state === 'running') return r.motivo === 'non ancora inviata' ? 'in attesa' : 'in lavorazione';
+  if (r.stato === 'da-verificare') return 'da controllare';
+  return r.motivo ?? 'non riuscita';
 }
 
 /**
@@ -112,12 +120,16 @@ export function ExecutionPanel({
           {left.map((r) => (
             <li key={r.id} className="flex flex-wrap gap-x-2">
               {r.file ? <FileLink r={r} /> : <span className="font-medium">{r.etichetta}</span>}
-              <span className={r.stato === 'salvata' ? 'text-ok' : 'text-text-dim'}>
-                {r.stato === 'salvata'
-                  ? 'pronta, su Drive'
-                  : r.stato === 'da-verificare'
-                    ? 'da controllare'
-                    : `non riuscita${r.motivo ? `: ${r.motivo}` : ''}`}
+              <span
+                className={
+                  r.stato === 'salvata'
+                    ? 'text-ok'
+                    : r.stato === 'da-verificare' && e.state === 'unverified'
+                      ? 'font-medium text-signal'
+                      : 'text-text-dim'
+                }
+              >
+                {itemText(r, e.state)}
               </span>
             </li>
           ))}

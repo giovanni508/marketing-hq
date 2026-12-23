@@ -151,14 +151,14 @@ Se nel contesto c'è una "Bozza approvata di partenza", lo script nasce da quel 
   "servizio": "muapi",
   "generazioni": [
     { "scene": [1], "modello": "wan2.2-text-to-video", "prompt": "Vertical close-up of a paper receipt slowly coming out of a card terminal on a gym front desk, shallow depth of field, warm evening light, static camera, no text", "durata_secondi": 5, "costo_stimato_eur": 0.36 },
-    { "scene": [2, 3], "modello": "kling-v2.1-standard-i2v", "prompt": "The camera slowly pans right across the gym floor towards the entrance, people keep training seen from behind, warm evening light, no text", "durata_secondi": 10, "immagine_di_partenza": "drive://01_Materiali cliente/foto/sala-pesi-sera.jpg", "costo_stimato_eur": 0.27 }
+    { "scene": [2, 3], "modello": "kling-v2.1-standard-i2v", "prompt": "The camera slowly pans right across the gym floor towards the entrance, people keep training seen from behind, warm evening light, no text", "durata_secondi": 10, "immagine_di_partenza": "drive://01_Materiali cliente/foto/sala-pesi-sera.jpg", "costo_stimato_eur": 0.53 }
   ],
-  "fonte_prezzi": "@hq/costs pricelist.json del 19/12/2026 (da verificare): wan2.2-text-to-video 0,30 USD e kling-v2.1-standard-i2v 0,225 USD a generazione, margine 1,25, cambio 0,95"
+  "fonte_prezzi": "@hq/costs pricelist.json del 19/12/2026 (da verificare): wan2.2-text-to-video 0,30 USD e kling-v2.1-standard-i2v 0,225 USD per 5 secondi (10 secondi: il doppio), margine 1,25, cambio 0,95"
 }
 ```
 
 - `formato` sempre `1080x1920`, `sottotitoli` sempre `true`, `controllo_policy.esito` sempre `"conforme"` (uno script a rischio si riscrive). `pacchetto` e `variante` quando lo script nasce da un pacchetto.
-- `generazioni` sono le sole clip a pagamento (al massimo 6; la somma dei `costo_stimato_eur`, scritta per esteso nel `rationale`, è `estimatedCostEur` e non supera il tetto dell'azione: 10 € per bozza, non per clip), con le scene che coprono, il modello esatto e il prompt esatto. Modelli che HQ sa usare: dal solo testo `wan2.2-text-to-video` (5 o 8 s), `kling-v2.1-master-t2v` (5 o 10 s), `wan2.2-5b-fast-t2v`, `hunyuan-text-to-video`; da una foto del cliente `kling-v2.1-standard-i2v` e `kling-v2.1-pro-i2v` (5 o 10 s), che vogliono sempre `immagine_di_partenza` con il percorso `drive://` letto nell'elenco dei materiali. La voce fuori campo la genera Dinah Lance con una sua bozza.
+- `generazioni` sono le sole clip a pagamento (al massimo 6; la somma dei `costo_stimato_eur`, scritta per esteso nel `rationale`, è `estimatedCostEur` e non supera il tetto dell'azione: 10 € per bozza, non per clip), con le scene che coprono, il modello esatto e il prompt esatto. Modelli che HQ sa usare: dal solo testo `wan2.2-text-to-video` (5 o 8 s), `kling-v2.1-master-t2v` (5 o 10 s), `wan2.2-5b-fast-t2v`, `hunyuan-text-to-video`; da una foto del cliente `kling-v2.1-standard-i2v` e `kling-v2.1-pro-i2v` (5 o 10 s), che vogliono sempre `immagine_di_partenza` con il percorso `drive://` letto nell'elenco dei materiali. Il prezzo del listino vale per 5 secondi: 8 secondi costano 1,6 volte, 10 secondi il doppio. La voce fuori campo la genera Dinah Lance con una sua bozza.
 
 ## Refresh delle creatività in calo (`tony-stark.refresh-creativita`)
 

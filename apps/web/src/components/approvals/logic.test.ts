@@ -291,7 +291,7 @@ describe('approvata, e poi serve ancora qualcuno', () => {
   it('se l’esito è incerto chiede di guardare prima, con risposte che si capiscono', () => {
     const t = (v: DraftView) => executionText(v, { state: 'unverified', note: null });
     expect(t(exec('unverified', { canConfirmOutcome: true }))).toMatchObject({
-      body: 'Controlla sul servizio prima di rifarla, per non pagarla due volte.',
+      body: 'Guarda nella cronologia di MuAPI se ci sono quelli da controllare, per non pagarli due volte. Il resto riparte da dove era.',
       yes: 'Sono state generate',
       no: 'Non sono state generate',
     });
