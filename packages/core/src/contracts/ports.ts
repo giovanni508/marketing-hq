@@ -484,6 +484,11 @@ export interface DraftRepository {
    */
   enqueueExecution?(draftId: Id, capabilities: readonly string[]): Promise<Id>;
   /**
+   * Elimina delle bozze come la persona collegata (RPC `delete_drafts`): le pubblicazioni e le spese solo il Capo, mai
+   * mentre un computer le usa. Restituisce quelle rimaste, con il motivo. Assente negli store senza database.
+   */
+  remove?(workspaceId: Id, draftIds: readonly Id[]): Promise<Array<{ id: Id; reason: string }>>;
+  /**
    * Esito dell'esecuzione presa in carico (RPC `complete_draft_execution`). `attempt` è `executionAttempts`
    * della bozza restituita da `claimExecution`: si chiude solo la propria presa in carico (un tentativo in
    * ritardo, dopo che un altro ha ripreso la bozza, è rifiutato).

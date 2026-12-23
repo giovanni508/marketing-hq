@@ -765,10 +765,11 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
           account_discovery: async (job, jobCtx) => {
             const out = await createAccountDiscoveryHandler({
               store: s,
+              bus,
               searcher: new FakeAccountSearcher({ delayMs: Math.min(llmDelayMs, 1200) }),
             })(job, jobCtx);
             // la ricerca social aggancia da sola: in produzione lo dice Realtime, qui il computer finto
-            hub.topics(job.workspaceId, 'clients', 'connectors', 'activity');
+            hub.topics(job.workspaceId, 'clients', 'connectors', 'activity', 'drafts');
             return out;
           },
           ...(transcriber

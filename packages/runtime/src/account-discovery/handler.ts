@@ -1,8 +1,10 @@
 import {
   type AccountDiscovery,
+  announcePosts,
   DISCOVERY_SERVICES,
   type DiscoveryService,
   type DiscoveryServiceResult,
+  type EventBus,
   finalizeServiceResult,
   type HqStore,
   isDiscoveryActive,
@@ -11,6 +13,7 @@ import {
   type JsonValue,
   linkedSocial,
   pickSocialAccounts,
+  relinkSocialPosts,
   SOCIAL_ACCOUNT_KINDS,
   type SocialAccountKind,
   socialDiscoveryOf,
@@ -31,13 +34,16 @@ import {
  * (o una nuova richiesta che ritira questa) ferma la ricerca entro `pollMs`.
  *
  * Con `kind: 'social'` (decisione 563) cerca invece gli account del pianificatore e l'utente nella Location del cliente,
- * e aggancia da solo ciò che non lascia dubbi, con i permessi della persona.
+ * e aggancia da solo ciò che non lascia dubbi, con i permessi della persona. I post preparati prima di trovarli passano da
+ * «a mano» ad automatici (decisione 571).
  */
 
 export interface AccountDiscoveryDeps {
   /** Lo store della persona di questo computer (le RLS valgono per lei). */
-  store: Pick<HqStore, 'accountDiscoveries' | 'clientExtras'>;
+  store: HqStore;
   searcher: AccountSearcher;
+  /** Per annunciare i post rifatti; assente = nessun annuncio. */
+  bus?: Pick<EventBus, 'publish'>;
   /** Ogni quanto controllare se la ricerca è stata annullata (default 3 s). */
   pollMs?: number;
   log?: (line: string) => void;
@@ -127,6 +133,17 @@ export function createAccountDiscoveryHandler(deps: AccountDiscoveryDeps): JobHa
       }
       const result = socialDiscoveryOf(picks, failed);
       await report({ phase: 'fatto', social: result });
+      try {
+        const made = await relinkSocialPosts(
+          { store: deps.store, userId: row.requestedBy },
+          row.workspaceId,
+          clientId,
+        );
+        if (deps.bus) await announcePosts({ store: deps.store, bus: deps.bus }, made);
+      } catch (e) {
+        // la ricerca è riuscita: i post restano «a mano» e «Riprendi» li rifà
+        deps.log?.(`[rilevamento ${id.slice(0, 8)}] post da rifare: ${(e as Error).message}`);
+      }
       return Object.fromEntries(
         SOCIAL_ACCOUNT_KINDS.map((k) => [k, result[k].linkedId ? 'agganciato' : result[k].status]),
       );

@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   type ActionGuardPolicy,
@@ -8,13 +8,18 @@ import {
   type ClaudeRunRequest,
   type ClaudeStreamEvent,
   FakeExecutor,
+  fillCallRefs,
   type HqStore,
   LocalCliExecutor,
+  reduceGhlResponse,
   renderHqOutput,
+  uploadedUrl,
+  uploadRefCall,
 } from '@hq/core';
 import { IsolatedExecutor, NO_AUTO_MEMORY_ENV } from '@hq/runtime/computer';
 import { createFakeResponder } from '../fake-claude.ts';
 import { type Crm, ghl } from './connettori-dati.mjs';
+import { STRUMENTI } from './connettori-ghl.mjs';
 import { consegnaConPersone } from './consegne-finte.ts';
 import { sitoDi } from './controlli.ts';
 
@@ -140,21 +145,70 @@ class Registratore implements ClaudeExecutor {
   }
 }
 
+/** Un post nel pianificatore finto. */
+export interface PostFinto {
+  _id: string;
+  status: string;
+  platform: string;
+  accountIds: string[];
+  summary?: string;
+  media?: Array<{ url: string; type: string }>;
+  scheduleDate: string;
+  userId: string;
+  publishedAt: string | null;
+  permalink?: string;
+  error?: string;
+}
+const postDi = (crm: Crm): PostFinto[] => (crm.social as { post: PostFinto[] } | undefined)?.post ?? [];
+
+const SOCIALI = new Set(['upload-media-content', 'create-post']);
+
+/** Caricamenti e post: li riceve davvero il server finto, con i file che la guardia mette al posto dei segnaposto. */
+function alPianificatore(crm: Crm, policyFile: string, files: ActionGuardPolicy['files']) {
+  const indirizzi: Array<string | null> = [];
+  const esegue = STRUMENTI.find((s) => s.name === 'execute_operation');
+  return (input: Record<string, unknown>) => {
+    const { value } = fillCallRefs(input, (ref) => {
+      const n = uploadRefCall(ref);
+      if (n !== null) return indirizzi[n - 1] ?? null;
+      const f = files?.find((x) => x.ref === ref);
+      return f ? readFileSync(join(dirname(policyFile), f.file)).toString('base64') : null;
+    });
+    const vero = value as Record<string, unknown>;
+    try {
+      const risposta = esegue?.fa(crm, vero);
+      indirizzi.push(uploadedUrl(risposta));
+      return { vero, isError: false, content: JSON.stringify(risposta) };
+    } catch (e) {
+      return { vero, isError: true, content: JSON.stringify((e as { corpo?: unknown }).corpo ?? String(e)) };
+    }
+  };
+}
+
 /**
  * Modo finto, e le bozze «ambigue» in quello vero: le bozze approvate si eseguono con un Claude finto che fa esattamente le chiamate approvate (quelle della policy
  * della guardia): la guardia, la presa in carico e l'esito sono quelli veri, il servizio esterno non esiste.
  * `ambigue` = bozze a cui il servizio risponde in modo incerto (503).
  */
-function ripetitore(segna: (s: Scrittura) => void, ambigue: Set<string>): FakeExecutor {
+function ripetitore(segna: (s: Scrittura) => void, ambigue: Set<string>, crm: Crm): FakeExecutor {
   return new FakeExecutor({
     responder: (r) => {
       const p = policyOf(r);
       if (!p?.draftId) throw new Error('esecuzione senza bozza approvata');
       const draftId = p.draftId;
       const chiamate = p.writes?.length ? p.writes : p.write ? [p.write] : [];
+      const manda = alPianificatore(crm, r.actionGuard?.policyFile ?? '', p.files);
       const events: ClaudeStreamEvent[] = chiamate.flatMap((w, i) => {
         const id = `sim_${draftId}_${i}`;
         const name = w.tools[0] as string;
+        if (SOCIALI.has(String(w.input.operationId))) {
+          const { vero, isError, content } = manda(w.input);
+          segna({ draftId, name, input: vero });
+          return [
+            { type: 'tool_use' as const, id, name, input: w.input },
+            { type: 'tool_result' as const, toolUseId: id, isError, content },
+          ];
+        }
         segna({ draftId, name, input: w.input });
         return [
           { type: 'tool_use' as const, id, name, input: w.input },
@@ -312,6 +366,12 @@ export interface Esecutori {
   adesso: number;
   /** Tutto ciò che il servizio ha ricevuto in scrittura, anche fuori dalle esecuzioni. */
   arrivate(): Arrivata[];
+  /** Una lettura dal server finto, con la risposta ridotta come fa la guardia. */
+  leggi(input: Record<string, unknown>): unknown;
+  /** I post nel pianificatore finto. */
+  post(): PostFinto[];
+  /** Passa il tempo: il pianificatore ha pubblicato quel post, o non c'è riuscito. */
+  esitoDelPost(id: string, esito: Pick<PostFinto, 'status'> & Partial<PostFinto>): void;
 }
 
 export function creaEsecutori(
@@ -337,10 +397,14 @@ export function creaEsecutori(
   const ambigue = new Set<string>();
   const adesso = Date.now();
   const crm = ghl(adesso);
-  const imitazione = ripetitore((s) => {
-    scritture.push(s);
-    imitate.push({ at: new Date().toISOString(), strumento: s.name, input: s.input });
-  }, ambigue);
+  const imitazione = ripetitore(
+    (s) => {
+      scritture.push(s);
+      imitate.push({ at: new Date().toISOString(), strumento: s.name, input: s.input });
+    },
+    ambigue,
+    crm,
+  );
   let modello: ClaudeExecutor;
   let esecuzioni: ClaudeExecutor = imitazione;
   if (opzioni.modo === 'finto') modello = modelloFinto(opzioni, { crm, adesso }, opzioni.altera);
@@ -364,6 +428,13 @@ export function creaEsecutori(
     new Registratore(new Ibrido(modello, esecuzioni), richieste),
     opzioni.modo === 'finto' ? { claudeHome: opzioni.claudeHome } : {},
   );
+  // in modo vero lo stato è su disco: ogni sessione di Claude avvia un server nuovo
+  const fileStato = opzioni.modo === 'reale' ? join(opzioni.connettori.dir, 'connettori-stato.json') : null;
+  const stato = (): Crm => {
+    if (!fileStato) return crm;
+    if (!existsSync(fileStato)) return crm;
+    return (JSON.parse(readFileSync(fileStato, 'utf8')) as { ghl?: Crm }).ghl ?? crm;
+  };
   const veri = () =>
     opzioni.modo === 'reale'
       ? scrittureViste(opzioni.connettori.dir).map((v) => ({
@@ -380,6 +451,27 @@ export function creaEsecutori(
     crm,
     adesso,
     arrivate: () => [...veri(), ...imitate],
+    leggi(input) {
+      const risposta = STRUMENTI.find((s) => s.name === 'execute_operation')?.fa(stato(), input);
+      const ridotta = reduceGhlResponse(
+        String(input.operationId),
+        [{ type: 'text', text: JSON.stringify(risposta) }],
+        { names: true, locationIds: [String(input.locationId)] },
+      );
+      return ridotta === null ? null : (JSON.parse(ridotta) as { data?: unknown }).data;
+    },
+    post: () => postDi(stato()),
+    esitoDelPost(id, esito) {
+      const ora = stato();
+      const x = postDi(ora).find((p) => p._id === id);
+      if (!x) throw new Error(`post ${id} assente nel pianificatore finto`);
+      Object.assign(x, esito);
+      if (fileStato)
+        writeFileSync(
+          fileStato,
+          JSON.stringify({ ...(JSON.parse(readFileSync(fileStato, 'utf8')) as object), ghl: ora }),
+        );
+    },
   };
 }
 

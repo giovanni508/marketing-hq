@@ -2,6 +2,7 @@
 import { Errore, enumera, LISTA, manca, NUMERO, SI_NO, TIPO, uno } from './connettori-comuni.mjs';
 import { LOCATION, ghl as semina } from './connettori-dati.mjs';
 import { CAMPI_PERSONE, controllaParametri, LETTURE_PERSONE } from './connettori-ghl-persone.mjs';
+import { CAMPI_SOCIAL, LETTURE_SOCIAL, SCRITTURE_SOCIAL } from './connettori-ghl-social.mjs';
 
 /** I dati partono da `HQ_SCENARIO_OGGI`, uguale per tutta la prova: ogni sessione di Claude avvia un server nuovo. */
 export const stato = () => semina(Date.parse(process.env.HQ_SCENARIO_OGGI ?? '') || Date.now());
@@ -188,6 +189,7 @@ const LETTURE = {
   ],
   'get-calendars': ['calendars', 'Calendars of the location.', [], (d) => ({ calendars: d.calendars })],
   ...LETTURE_PERSONE,
+  ...LETTURE_SOCIAL,
 };
 
 const template = (_d, p, x) => {
@@ -202,6 +204,7 @@ function calendario(x, body) {
 }
 
 const SCRITTURE = {
+  ...SCRITTURE_SOCIAL,
   'create-email-template': [
     'emails',
     'Create an email template. It sends nothing.',
@@ -392,6 +395,7 @@ function cerca(_d, { query = '', kind, domains, limit = 20 }) {
 /** Campi facoltativi e valori ammessi: servono a chi prepara la bozza, oltre agli obbligatori. */
 const FACOLTATIVI = {
   ...CAMPI_PERSONE,
+  ...CAMPI_SOCIAL,
   'create-email-template': {
     'body.editorType': enumera('html', 'builder', 'text'),
     'body.editorContent': TIPO,
@@ -460,7 +464,7 @@ function esegui(d, input) {
     const [parte, nome] = campo.split('.');
     if (oggetto(p[parte])[nome] === undefined || p[parte][nome] === '') throw manca(campo);
   }
-  controllaParametri(operationId, p);
+  controllaParametri(operationId, p, CAMPI_SOCIAL[operationId]);
   if (o.kind === 'read') return o.v[3](d, p);
   if (dryRun === true) return { dryRun: true, operationId };
   if (!idempotencyKey) throw manca('idempotencyKey');

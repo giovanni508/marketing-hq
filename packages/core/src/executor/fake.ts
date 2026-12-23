@@ -140,6 +140,7 @@ export class FakeExecutor implements ClaudeExecutor {
       let shown = ev;
       if (guard && ev.type === 'tool_use') {
         let reason: string | null = null;
+        let input = ev.input;
         try {
           const out = handleGuardEvent('pre', guard.policyFile, {
             hook_event_name: 'PreToolUse',
@@ -149,6 +150,9 @@ export class FakeExecutor implements ClaudeExecutor {
           });
           if (out?.hookSpecificOutput.permissionDecision === 'deny')
             reason = out.hookSpecificOutput.permissionDecisionReason;
+          // come Claude Code vero: parte l'input con i segnaposto già scambiati dalla guardia
+          else if (out?.hookSpecificOutput.updatedInput !== undefined)
+            input = out.hookSpecificOutput.updatedInput as JsonValue;
         } catch (e) {
           reason = `hook fallito (onFailure: block): ${(e as Error).message}`;
         }
@@ -156,7 +160,7 @@ export class FakeExecutor implements ClaudeExecutor {
         else
           called.set(ev.id, {
             name: ev.name,
-            input: this.options.rewriteInput ? this.options.rewriteInput(ev.name, ev.input) : ev.input,
+            input: this.options.rewriteInput ? this.options.rewriteInput(ev.name, input) : input,
           });
       }
       if (guard && ev.type === 'tool_result' && !ev.isError && called.has(ev.toolUseId)) {

@@ -5,6 +5,7 @@
  */
 import { Errore, enumera, LISTA, SI_NO, TIPO, uno } from './connettori-comuni.mjs';
 import { giornoDiRoma, LOCATION } from './connettori-dati.mjs';
+import { postCreati } from './connettori-ghl-social.mjs';
 
 const LIMITE = { type: 'integer', minimum: 1, maximum: 100 };
 const PAGINA = { type: 'integer', minimum: 1 };
@@ -231,8 +232,7 @@ function difetto(nome, { type, enum: valori, pattern, description, minimum, maxi
 }
 
 /** Come GHL: un parametro sconosciuto o con un valore sbagliato è un 422, un'altra Location un 403. */
-export function controllaParametri(operationId, p) {
-  const campi = CAMPI_PERSONE[operationId];
+export function controllaParametri(operationId, p, campi = CAMPI_PERSONE[operationId]) {
   if (!campi) return;
   const location = ['locationId', 'location_id', 'altId'];
   for (const [parti, valori] of [
@@ -464,7 +464,7 @@ export const LETTURE_PERSONE = {
       success: true,
       statusCode: 200,
       message: 'Fetched Post',
-      results: { post: uno(postProgrammati(d), p.path.id, 'Post') },
+      results: { post: uno([...postProgrammati(d), ...postCreati(d)], p.path.id, 'Post') },
     }),
   ],
 };

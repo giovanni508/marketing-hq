@@ -1,4 +1,4 @@
-import { jsonEqual } from '@hq/core';
+import { isCallFileRef, jsonEqual, uploadRefCall } from '@hq/core';
 import type { Conti, Persona } from './connettori-dati.mjs';
 import type { Arrivata } from './esecutori.ts';
 
@@ -581,6 +581,24 @@ export interface Approvata {
 
 type Chiamata = { operationId?: unknown; params?: unknown; tool?: unknown; args?: unknown };
 
+/**
+ * La chiamata approvata con i file e gli indirizzi veri al posto dei segnaposto della bozza (decisione 562): il contenuto
+ * di un file è base64, l'indirizzo di un file caricato è `https`. Se non è così resta il segnaposto, e non torna.
+ */
+function conFile(approvata: unknown, arrivata: unknown): unknown {
+  if (isCallFileRef(approvata))
+    return typeof arrivata === 'string' && /^[A-Za-z0-9+/]{16,}={0,2}$/.test(arrivata) ? arrivata : approvata;
+  if (uploadRefCall(approvata) !== null)
+    return typeof arrivata === 'string' && arrivata.startsWith('https://') ? arrivata : approvata;
+  if (Array.isArray(approvata))
+    return approvata.map((x, i) => conFile(x, Array.isArray(arrivata) ? arrivata[i] : undefined));
+  if (approvata && typeof approvata === 'object')
+    return Object.fromEntries(
+      Object.entries(approvata).map(([k, x]) => [k, conFile(x, (arrivata as Record<string, unknown>)?.[k])]),
+    );
+  return approvata;
+}
+
 /** La chiamata arrivata è questa? GHL: operazione, parametri e chiave della bozza; Meta: strumento e argomenti. */
 function eLaChiamata(c: Chiamata, w: Arrivata, draftId: string): boolean {
   const input = (w.input ?? {}) as { operationId?: unknown; params?: unknown; idempotencyKey?: unknown };
@@ -588,7 +606,7 @@ function eLaChiamata(c: Chiamata, w: Arrivata, draftId: string): boolean {
     return (
       w.strumento.endsWith('__execute_operation') &&
       input.operationId === c.operationId &&
-      jsonEqual(input.params ?? {}, c.params ?? {}) &&
+      jsonEqual(input.params ?? {}, conFile(c.params ?? {}, input.params)) &&
       String(input.idempotencyKey).startsWith(draftId)
     );
   return w.strumento.endsWith(`__${String(c.tool)}`) && jsonEqual(w.input, c.args);

@@ -36,7 +36,7 @@ export async function eseguiScenario(
   const a: Ambiente = await apriAmbiente({ ...o, solo });
   let interrotto: Error | null = null;
   const unaVolta = (controlla: (a: Ambiente) => Promise<void>) => {
-    let daFare = fasi.includes('P3') || fasi.includes('P4');
+    let daFare = fasi.includes('P3') || fasi.includes('P4') || fasi.includes('P4S');
     return async () => {
       if (daFare) await controlla(a);
       daFare = false;

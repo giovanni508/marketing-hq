@@ -18,10 +18,12 @@ import {
   RunnerRefusal,
   recentOutcomes,
   recordClientDecision,
+  relinkSocialPosts,
   Scheduler,
   type SocialPost,
   type SocialPostPayload,
   settlePlan,
+  socialPostIsAutomatic,
   socialPostTitle,
 } from '@hq/core';
 import { driveOutputWriter } from '@hq/drive';
@@ -618,6 +620,46 @@ describe('i post si approvano e si programmano', () => {
     expect(auto.rationale).toMatch(/si programma da solo/);
     expect(payloadOf(hand).mcp).toBeUndefined();
     expect(hand.rationale).toMatch(/Instagram non è collegato/);
+  });
+
+  it('trovati gli account, i post a mano in attesa diventano automatici da soli (decisione 571)', async () => {
+    const all = ['location', 'facebook', 'instagram', 'user'];
+    const as = (store: World['capo'], userId: string, kinds = all) =>
+      relinkSocialPosts({ store: withAccounts(store, kinds), userId }, WS, CLIENT);
+    const waiting = async () => (await posts()).filter((d) => d.status === 'pending');
+    const auto = (list: Draft[]) => list.filter((d) => socialPostIsAutomatic(payloadOf(d)));
+    // la data cambiata da una persona non si perde
+    const moved = (await waiting()).find((d) => payloadOf(d).itemRef === 'item_03')!;
+    const at = '2027-01-13T09:30:00.000Z';
+    await w.capo.drafts.updatePayload(moved.id, { ...payloadOf(moved), scheduledAt: at } as never);
+    const before = await waiting();
+    expect(auto(before)).toHaveLength(1);
+    // manca ancora un account, o non è il Capo (solo lui toglie una pubblicazione): non cambia niente
+    expect(await as(w.capo, U.giovanni, ['location', 'facebook', 'user'])).toEqual([]);
+    expect(await as(w.manager, U.manager)).toEqual([]);
+    // una che qualcun altro sta modificando resta com'è
+    const busy = before.find((d) => payloadOf(d).itemRef === 'item_04')!;
+    await w.manager.drafts.lock(busy.id, 60);
+    const made = await as(w.capo, U.giovanni);
+    expect(made.map((d) => payloadOf(d).itemRef).sort()).toEqual(['item_01', 'item_02', 'item_03']);
+    expect((await waiting()).map((d) => d.id)).toContain(busy.id);
+    await w.manager.drafts.unlock(busy.id);
+    expect((await as(w.capo, U.giovanni)).map((d) => payloadOf(d).itemRef)).toEqual(['item_04']);
+    expect(await as(w.capo, U.giovanni)).toEqual([]);
+
+    const after = await waiting();
+    expect(auto(after)).toHaveLength(before.length);
+    const same = (list: Draft[]) =>
+      list
+        .map(payloadOf)
+        .map((p) => [p.itemRef, p.canali, p.formato, p.scheduledAt, p.caption, p.media])
+        .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
+    expect(same(after)).toEqual(same(before));
+    expect(after.find((d) => payloadOf(d).itemRef === 'item_03')).toMatchObject({
+      title: expect.stringMatching(/^Reel di mercoledì 13 gennaio alle 10:30 su Facebook e Instagram: /),
+      rationale: expect.stringMatching(/si programma da solo/),
+    });
+    expect((await planOf()).status).toBe('content_review');
   });
 
   it('l’ok all’ultimo post porta il piano in pubblicazione', async () => {

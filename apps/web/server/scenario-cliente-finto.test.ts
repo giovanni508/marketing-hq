@@ -27,7 +27,7 @@ describe('scenario del cliente immaginario (modo finto)', () => {
   it('tutte le fasi P0-P9 passano i controlli meccanici', () => {
     expect(r.controlli.filter((c) => !c.ok)).toEqual([]);
     expect(new Set(r.controlli.map((c) => c.fase))).toEqual(
-      new Set(['P0', 'P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P8']),
+      new Set(['P0', 'P1', 'P2', 'P3', 'P4', 'P4S', 'P5', 'P6', 'P7', 'P8']),
     );
   });
 
@@ -83,6 +83,17 @@ describe('scenario del cliente immaginario (modo finto)', () => {
       'esito-incerto-da-verificare',
       'la-chat-non-lancia-niente',
       'il-cliente-pilota-non-è-toccato',
+      'piano-con-uscite',
+      'il-piano-segue-il-cliente',
+      'account-social-trovati-da-soli',
+      'post-composti-da-hq',
+      ...['post', 'reel', 'carousel'].flatMap((f) => [
+        `post-programmato ${f}`,
+        `post-ritrovabile ${f}`,
+        `post-non-ripetuto ${f}`,
+      ]),
+      'uscito-si-segna-da-solo',
+      'non-uscito-avvisa',
     ];
     expect(attesi.filter((id) => !fatti.has(id))).toEqual([]);
     expect([...fatti].filter((id) => id.startsWith('html-leggibile')).length).toBeGreaterThanOrEqual(5);

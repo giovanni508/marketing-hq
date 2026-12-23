@@ -32,6 +32,7 @@ const MESE = next.toISOString().slice(0, 7);
 /** Cosa risponde GoHighLevel su ogni post, per id; di quelli che mancano non dice niente. */
 const outcomes = new Map<string, Partial<PlannerPost>>();
 let rt: Runtime;
+let location = '';
 let capo: BackendService;
 let manager: BackendService;
 let operatore: BackendService;
@@ -179,11 +180,13 @@ describe('il mese di social dalla scheda del cliente', () => {
     for (let i = 0; i < 200 && (await look()).accounts.length < 3; i++)
       await new Promise((r) => setTimeout(r, 40));
     expect((await look()).accounts).toHaveLength(3);
-    // come se la ricerca non li avesse trovati: i post nascono lo stesso, da pubblicare a mano
-    await rt.root.db.pg.query(
-      `delete from public.client_accounts where client_id = $1 and kind in ('facebook', 'instagram', 'user')`,
-      [PILOT_CLIENT_ID],
-    );
+    // senza la Location non c'è dove cercarli: i post nascono lo stesso, da pubblicare a mano
+    location = (
+      await rt.root.db.pg.query<{ kind: string; external_id: string }>(
+        `delete from public.client_accounts where client_id = $1 and service = 'ghl' returning kind, external_id`,
+        [PILOT_CLIENT_ID],
+      )
+    ).rows.find((x) => x.kind === 'location')?.external_id as string;
     for (const a of ['visual-e-caption', 'produzione-reel'])
       for (const d of await pendingOf(a)) await approve(d.id);
     const m = await until((x) => x.items.every((i) => i.state === 'post_ok'), 'post da approvare');
@@ -192,20 +195,33 @@ describe('il mese di social dalla scheda del cliente', () => {
     expect(m.items.flatMap((i) => i.posts).some((p) => p.automatic)).toBe(false);
   }, 90_000);
 
-  it('gli account collegati dopo si usano con «Riprendi», senza doppioni', async () => {
-    const before = await month();
+  it('gli account collegati dopo si usano da soli; se resta un post a mano c’è «Riprendi»', async () => {
+    const automatic = (m: SocialMonth) => m.items.flatMap((i) => i.posts).filter((p) => p.automatic).length;
     for (const [kind, externalId] of [
+      ['location', location],
       ['facebook', 'finto_fb'],
       ['instagram', 'finto_ig'],
       ['user', 'finto_utente'],
     ])
       await call(capo, 'linkClientAccount', WS, PILOT_CLIENT_ID, { service: 'ghl', kind, externalId });
+    const linked = await month();
+    expect(linked).toMatchObject({ canRelink: 0, step: 'publish' });
+    expect(automatic(linked)).toBe(4);
+    expect(await pendingOf('pubblica-post')).toHaveLength(4);
+
+    // come se li avesse agganciati un Manager, che le pubblicazioni non le può toccare
+    await rt.root.db.pg.exec(
+      `set session_replication_role = replica;
+       update public.drafts set payload = payload - 'account' - 'utente' - 'mcp'
+       where action_id = 'pubblica-post' and status = 'pending';
+       set session_replication_role = default;`,
+    );
     expect((await month()).canRelink).toBe(4);
-    const r = await call<SocialStepResult>(capo, 'prepareSocialMonth', WS, planOf(before));
-    expect(r.ok).toBe(true);
+    const r = await call<SocialStepResult>(capo, 'prepareSocialMonth', WS, planOf(linked));
+    expect(r).toMatchObject({ ok: true, message: '4 post sono pronti da approvare.' });
     const m = await month();
     expect(m.canRelink).toBe(0);
-    expect(m.items.flatMap((i) => i.posts).every((p) => p.automatic)).toBe(true);
+    expect(automatic(m)).toBe(4);
     expect(await pendingOf('pubblica-post')).toHaveLength(4);
   }, 60_000);
 

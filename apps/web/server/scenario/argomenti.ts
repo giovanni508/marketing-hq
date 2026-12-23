@@ -1,5 +1,5 @@
 /** Argomenti di `cli.ts`: il modo vero consuma l'abbonamento, quindi parte solo con la conferma scritta. */
-export const FASI = ['P0', 'P1', 'P2', 'P3', 'P4', 'P5', 'P6', 'P7', 'P8', 'P9'] as const;
+export const FASI = ['P0', 'P1', 'P2', 'P3', 'P4', 'P4S', 'P5', 'P6', 'P7', 'P8', 'P9'] as const;
 export type Fase = (typeof FASI)[number];
 
 export interface Argomenti {

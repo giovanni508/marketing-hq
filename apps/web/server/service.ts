@@ -84,6 +84,7 @@ import {
   reconcileEditedPayload,
   recordClientDecision,
   recordSocialOutcome,
+  relinkSocialPosts,
   requiredCapabilitiesFor,
   romeMonth,
   runStationStatus,
@@ -91,6 +92,8 @@ import {
   Scheduler,
   SectorNode,
   SOCIAL_POST_ACTION,
+  SOCIAL_REEL_ACTION,
+  SOCIAL_VISUALS_ACTION,
   type SocialItemState,
   type SocialMonth,
   type SocialMonthDeps,
@@ -1758,6 +1761,13 @@ export class BackendService {
       { type: 'draft', id: d.id },
     );
     await this.socialStep(ws, d, () => afterSocialDecision(this.socialDeps(), d));
+    // chi ha segnato il sì del cliente può non avere un computer HQ: chi approva la spesa cerca gli account che mancano
+    if (
+      d.status !== 'rejected' &&
+      d.clientId &&
+      (d.actionId === SOCIAL_VISUALS_ACTION || d.actionId === SOCIAL_REEL_ACTION)
+    )
+      await this.findSocialAccounts(d.clientId);
     if (d.status !== 'rejected')
       await this.startAfter(ws, decided, `Dopo l’ok a «${d.title}»`, { type: 'draft', id: d.id });
     // Piano di Zeno approvato: i passi partono da soli, uno dopo l'altro (decisione 463). Se non parte, la decisione resta
@@ -2173,6 +2183,17 @@ export class BackendService {
     }
   }
 
+  /** Con un account appena agganciato, i post in attesa «a mano» si possono programmare da soli. */
+  private async relinkPosts(ws: Id, clientId: Id): Promise<void> {
+    try {
+      const made = await relinkSocialPosts(this.socialDeps(), ws, clientId);
+      await this.announce(made);
+      if (made.length > 0) this.emit(ws, 'drafts');
+    } catch {
+      // l'account è agganciato: i post restano a mano e «Riprendi» li rifà
+    }
+  }
+
   /** Sole o Pia riprendono questo piano, sul primo computer che può; se non si può, dice perché. */
   private async restartSocial(ws: Id, plan: SocialPlan, automationId: string): Promise<string | null> {
     return this.notStarted(
@@ -2263,23 +2284,8 @@ export class BackendService {
       const created = await composeSocialPosts(this.socialDeps(), planId);
       const month = async () =>
         (await this.socialMonths(ws, c, plan.clientId)).months.find((m) => m.planId === planId);
-      let now = await month();
-      if (c.role === 'capo' && now?.canRelink) {
-        for (const item of now.items) {
-          const old = item.posts.filter((p) => !p.automatic && (p.state === 'post_ok' || p.state === 'late'));
-          if (old.length > 0)
-            created.push(
-              ...(await this.remake(
-                ws,
-                planId,
-                item.ref,
-                old.map((p) => p.draftId),
-                {},
-              )),
-            );
-        }
-        now = await month();
-      }
+      created.push(...(await relinkSocialPosts(this.socialDeps(), ws, plan.clientId)));
+      const now = await month();
       await this.announce(created);
       const wants = (reel: boolean) =>
         now?.items.some((i) => i.state === 'missing' && (i.format === 'reel') === reel) ?? false;
@@ -3880,6 +3886,7 @@ export class BackendService {
     await this.ctx(ws);
     await this.clientOf(ws, clientId);
     const row = await this.store.clientExtras.linkAccount(clientId, account);
+    if (isSocialAccount(row)) await this.relinkPosts(ws, clientId);
     this.emit(ws, 'clients', 'agents', 'connectors', 'activity');
     return row;
   }

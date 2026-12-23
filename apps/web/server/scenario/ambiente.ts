@@ -7,18 +7,33 @@ import {
   DEMO_USER_IDS,
   FsPlaybookProvider,
   JobQueue,
+  locationUsers,
   MEDIA_CAPABILITY,
+  plannerAccounts,
+  plannerPost,
   type Run,
   type RunEvent,
   WORKSPACE_IDS,
   Worker,
 } from '@hq/core';
 import { createLocalRuntime } from '@hq/runtime';
+import {
+  ClaudeAccountSearcher,
+  createAccountDiscoveryHandler,
+  FakeAccountSearcher,
+} from '@hq/runtime/account-discovery';
+import {
+  ClaudePostReader,
+  createSocialCheck,
+  FakePostReader,
+  type SocialCheckSweep,
+} from '@hq/runtime/social-check';
 import { FakeMediaGenerator } from '../fake-media.ts';
 import { createRuntime, type Runtime } from '../runtime.ts';
 import { BackendService } from '../service.ts';
 import { repoRoot } from '../sim-db.ts';
 import type { Fase } from './argomenti.ts';
+import { LOCATION } from './connettori-dati.mjs';
 import type { Controllo } from './controlli.ts';
 import { type Altera, blocchiMcp, creaEsecutori, type Esecutori } from './esecutori.ts';
 import type { DaAprire, RunDelRapporto } from './report.ts';
@@ -71,6 +86,8 @@ export interface Ambiente {
     pronto: (v: T) => boolean,
     scadenzaMs?: number,
   ): Promise<T>;
+  /** Il giro del computer che guarda se i post programmati sono usciti, come se adesso fosse quell'ora. */
+  controllaPost(adesso: Date): Promise<SocialCheckSweep>;
   /** Aggiunge al rapporto le run non ancora registrate, con la fase indicata. */
   raccogli(fase: Fase): Promise<void>;
   chiudi(): Promise<void>;
@@ -165,13 +182,39 @@ export async function apriAmbiente(o: Opzioni): Promise<Ambiente> {
       stderr: '',
     }),
   });
+  // in modo vero la ricerca degli account e la lettura dei post le fa Claude, sul server finto
+  const conClaude = {
+    executor: esecutori.executor,
+    mcpList: async () => 'ghl: node connettori-finti.mjs ghl - ✓ Connected\n',
+  };
+  const cercaAccount = createAccountDiscoveryHandler({
+    store,
+    bus: rt.bus,
+    log,
+    searcher:
+      o.modo === 'reale'
+        ? new ClaudeAccountSearcher(conClaude)
+        : new FakeAccountSearcher({
+            social: (locationId) => ({
+              status: 'ok',
+              accounts: plannerAccounts(esecutori.leggi({ operationId: 'get-account', locationId })),
+              users: locationUsers(
+                esecutori.leggi({
+                  operationId: 'search-users',
+                  locationId,
+                  params: { query: { companyId: 'cmp_agenzia_demo' } },
+                }),
+              ),
+            }),
+          }),
+  });
   const worker = new Worker({
     queue: new JobQueue({ jobs: store.jobs, bus: rt.bus }),
     workspaceId: WS,
     deviceId: device.id,
     userId: U.giovanni,
     capabilities: () => [...new Set(['claude', MEDIA_CAPABILITY, ...device.capabilities])],
-    handlers: local.handlers(),
+    handlers: { ...local.handlers(), account_discovery: cercaAccount },
     pollEveryMs: 100,
     retryInSeconds: 1,
     onError: (e) => log(`worker: ${(e as Error).message}`),
@@ -261,6 +304,27 @@ export async function apriAmbiente(o: Opzioni): Promise<Ambiente> {
       const [r] = await righe(`payload ->> 'draftId' = $1 and automation_id = $2`, [draftId, automationId]);
       return r ? amb.attendiJob(r.id) : null;
     },
+    controllaPost: (adesso) =>
+      createSocialCheck({
+        store,
+        chat: local.chat,
+        agency: { workspaceId: WS, workspaceName: 'prova', role: 'capo' },
+        userId: U.giovanni,
+        now: () => adesso,
+        onLog: log,
+        reader:
+          o.modo === 'reale'
+            ? new ClaudePostReader(conClaude)
+            : new FakePostReader((id) =>
+                plannerPost(
+                  esecutori.leggi({
+                    operationId: 'get-post',
+                    locationId: LOCATION,
+                    params: { path: { id } },
+                  }),
+                ),
+              ),
+      }).sweep(),
     async raccogli(fase) {
       for (const r of await righe(`kind in ('agent_run', 'automation')`, [])) {
         if (viste.has(r.id) || IN_CORSO.has(r.status)) continue;

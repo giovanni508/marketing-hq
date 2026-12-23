@@ -1,6 +1,6 @@
 import { basename } from 'node:path';
 import { mcpToolPolicies } from '@hq/connectors';
-import { type Draft, mcpServerVariants, PILOT_CLIENT_ID } from '@hq/core';
+import { type Draft, mcpServerVariants, PILOT_CLIENT_ID, SOCIAL_POST_ACTION } from '@hq/core';
 import type { DataError, DraftView, PlanRunView } from '../../src/data/types.ts';
 import { type Ambiente, type JobFinito, U, WS } from './ambiente.ts';
 import type { Fase } from './argomenti.ts';
@@ -26,6 +26,7 @@ import {
   controllaSegnalazione,
   type TestoConsegnato,
 } from './controlli.ts';
+import { MESE, meseDiSocial, OPZIONI_SOCIAL } from './fase-social.ts';
 
 /** Le fasi P0-P9, uguali nel modo finto e in quello vero: cambia solo chi fa il modello. */
 
@@ -330,7 +331,7 @@ const PRODUZIONE: readonly Lancio[] = [
     istruzioni: 'Landing per la lezione di prova con l’offerta in corso. Segui il brief e il listino.',
   },
   { agentSlug: 'stephen-strange', automazione: 'email-e-sequenze' },
-  { agentSlug: 'wanda-maximoff', automazione: 'piano-editoriale', month: '2027-02' },
+  { agentSlug: 'wanda-maximoff', automazione: 'piano-editoriale', month: MESE },
   { agentSlug: 'kara-danvers', automazione: 'trend-concept-reel' },
   {
     agentSlug: 'giovanni',
@@ -523,7 +524,9 @@ async function controllaConsegne(a: Ambiente): Promise<void> {
     ].filter((n): n is string => typeof n === 'string');
   });
   if (montaggi.length > 0) a.verifica('P4', controllaPrefissoHq(nomi));
-  a.verifica('P4', controllaCampagneInPausa(tutte.map((d) => d.payload)));
+  // un post programmato in GoHighLevel ha per forza lo stato `scheduled`: non è una campagna
+  const campagne = tutte.filter((d) => d.actionId !== SOCIAL_POST_ACTION);
+  a.verifica('P4', controllaCampagneInPausa(campagne.map((d) => d.payload)));
 
   // per ogni run che ha cercato sul web, i siti che ha potuto vedere davvero
   const ricerche = new Map<string, string[]>();
@@ -653,6 +656,8 @@ async function p4(a: Ambiente): Promise<void> {
   });
   await opzioni('clark-kent', { link_recensioni: 'https://studio-vertice.example/recensione' });
   await opzioni('oliver-queen', { cpa_obiettivo_eur: 12 });
+  // il piano di P4 è quello che P4S porta fino ai post programmati
+  await opzioni('wanda-maximoff', OPZIONI_SOCIAL);
   await opzioni('steve-rogers', { link_prenotazione: 'https://studio-vertice.example/prova' });
   for (let l of PRODUZIONE.filter((x) => scelta(a, nome(x)))) {
     if (l.automazione === 'caricamento-campagna-pausa') l = await conPacchetto(a, l);
@@ -935,6 +940,7 @@ export const ESECUZIONE: Partial<Record<Fase, (a: Ambiente) => Promise<void>>> =
   P2: p2,
   P3: p3,
   P4: p4,
+  P4S: meseDiSocial,
   P5: p5,
   P6: p6,
   P7: p7,

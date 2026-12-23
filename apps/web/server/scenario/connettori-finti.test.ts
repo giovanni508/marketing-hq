@@ -104,7 +104,7 @@ describe('GHL finto', () => {
 
   it('ha ogni lettura ammessa dalla guardia e ogni scrittura che i manifest possono approvare', async () => {
     const agenti = fileURLToPath(new URL('../../../../agents', import.meta.url));
-    const scritture = ['giovanni', 'clark-kent'].flatMap((a) =>
+    const scritture = ['giovanni', 'clark-kent', 'wanda-maximoff'].flatMap((a) =>
       (
         JSON.parse(readFileSync(join(agenti, a, 'agent.json'), 'utf8')) as {
           actions: Array<{ mcpOperations?: string[] }>;
@@ -156,6 +156,45 @@ describe('GHL finto', () => {
     expect(prova.dati.dryRun).toBe(true);
   });
 
+  it('pianificatore social: vuole file veri caricati qui, account e utente che esistono, una data futura', async () => {
+    let n = 0;
+    const scrivi = (operationId: string, body: Record<string, unknown>) =>
+      c.chiama('execute_operation', esegui(operationId, { body }, { idempotencyKey: `social-${++n}` }));
+    const carica = (base64: string) =>
+      scrivi('upload-media-content', { file: { fileName: 'sala.jpg', mimeType: 'image/jpeg', base64 } });
+    const b64 = (...b: number[]) => Buffer.from(b).toString('base64');
+    expect((await carica('hq:file:1AbC')).errore).toBe(true);
+    expect((await carica(b64(0x89, 0x50, 0x4e, 0x47))).errore).toBe(true);
+    const file = await carica(b64(0xff, 0xd8, 0xff, 0xe0, 1));
+    expect(file.dati.url).toMatch(/^https:\/\/storage\.finto\.example\//);
+
+    const conti = await c.chiama('execute_operation', esegui('get-account'));
+    const pagina = conti.dati.results.accounts[0].id as string;
+    const pubblica = (over: Record<string, unknown> = {}) =>
+      scrivi('create-post', {
+        type: 'post',
+        accountIds: [pagina],
+        summary: 'La sala al mattino',
+        media: [{ url: file.dati.url, type: 'image/jpeg' }],
+        status: 'scheduled',
+        scheduleDate: new Date(Date.now() + 3 * GIORNO).toISOString(),
+        userId: 'usr_vertice_staff',
+        ...over,
+      });
+    for (const sbagliato of [
+      { accountIds: ['inventato'] },
+      { userId: 'inventato' },
+      { scheduleDate: '2020-01-01T10:00:00Z' },
+      { media: [{ url: 'https://altrove.example/foto.jpg', type: 'image/jpeg' }] },
+    ])
+      expect((await pubblica(sbagliato)).errore, JSON.stringify(sbagliato)).toBe(true);
+    const post = await pubblica();
+    const id = post.dati.results.post._id as string;
+    expect(id).toMatch(/^[0-9a-f]{24}$/);
+    const letto = await c.chiama('execute_operation', esegui('get-post', { path: { id } }));
+    expect(JSON.stringify(letto.dati)).toContain('"status":"scheduled"');
+  });
+
   it('un altro processo vede ciò che è stato creato, e il registro dice cosa è arrivato', async () => {
     const dopo = client('ghl', dir);
     const tags = await dopo.chiama('execute_operation', esegui('get-location-tags'));
@@ -163,7 +202,7 @@ describe('GHL finto', () => {
     expect(tags.dati.tags.map((t: { name: string }) => t.name)).toContain('[hq] lead');
     const scritte = scrittureViste(dir);
     expect(
-      scritte.every((v) => (v.input as { operationId: string }).operationId.match(/^(create|update)/)),
+      scritte.every((v) => (v.input as { operationId: string }).operationId.match(/^(create|update|upload)/)),
     ).toBe(true);
     expect(scritte.length).toBeGreaterThanOrEqual(5);
   });

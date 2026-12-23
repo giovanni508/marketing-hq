@@ -22,6 +22,7 @@ import {
   type SocialPostFormat,
   type SocialPostMedia,
   type SocialPostPayload,
+  socialPostIsAutomatic,
   socialPostIssues,
   withSocialPostCalls,
 } from './ghl-post.ts';
@@ -631,6 +632,65 @@ export async function composeSocialPosts(
   return created;
 }
 
+/**
+ * I post «a mano» che con gli account di adesso si programmano da soli (decisione 571). Le immagini possono essere pronte
+ * prima che la ricerca degli account finisca: il post nuovo ha gli stessi testo, file e data, e prende il posto di quello
+ * vecchio. Solo il Capo può togliere una pubblicazione; se il vecchio non si toglie si toglie il nuovo, o uscirebbero in due.
+ */
+export async function relinkSocialPosts(
+  deps: SocialMonthDeps,
+  workspaceId: Id,
+  clientId: Id,
+): Promise<Draft[]> {
+  const { store } = deps;
+  const remove = store.drafts.remove?.bind(store.drafts);
+  if (!remove) return [];
+  const accounts = await socialAccountsOf(store, clientId);
+  if (!accounts.location || !accounts.user) return [];
+  const role = (await store.workspaces.listMine()).find((w) => w.id === workspaceId)?.role;
+  if (role !== 'capo') return [];
+  const old = (
+    await store.drafts.list(workspaceId, { clientId, actionId: SOCIAL_POST_ACTION, status: ['pending'] })
+  ).filter(
+    (d) =>
+      isSocialPostPayload(d.payload) &&
+      !socialPostIsAutomatic(d.payload) &&
+      // qualcuno la sta modificando: la ritrova com'era, e «Riprendi» resta
+      !(d.lockedBy && d.lockedBy !== deps.userId && Date.parse(d.lockedUntil ?? '') > Date.now()),
+  );
+  const timeZone = old.length > 0 ? await timeZoneOf(store, workspaceId) : DEFAULT_TIME_ZONE;
+  const made: Array<{ from: Id; draft: Draft }> = [];
+  for (const d of old) {
+    const p = d.payload as unknown as SocialPostPayload;
+    const plan = await store.socialReader.getPlan(p.socialPlanId);
+    if (!plan || !PRODUCING.includes(plan.status)) continue;
+    const item: ReadyItem = {
+      ref: p.itemRef,
+      theme: postTheme(d.title) ?? d.title,
+      format: p.formato,
+      channels: p.canali,
+      at: p.scheduledAt,
+      caption: p.caption ?? '',
+      media: p.media,
+    };
+    // manca ancora un account, o i file non vanno bene per GoHighLevel: resta a mano
+    if (!socialPostPayload({ planId: plan.id, item, channels: p.canali, accounts }).automatic) continue;
+    made.push({ from: d.id, draft: await createPost(deps, plan, item, p.canali, accounts, timeZone) });
+  }
+  if (made.length === 0) return [];
+  const kept = new Set(
+    (
+      await remove(
+        workspaceId,
+        made.map((m) => m.from),
+      )
+    ).map((k) => k.id),
+  );
+  const extra = made.filter((m) => kept.has(m.from)).map((m) => m.draft.id);
+  if (extra.length > 0) await remove(workspaceId, extra);
+  return made.filter((m) => !kept.has(m.from)).map((m) => m.draft);
+}
+
 /** Una notizia sola per tutti i post appena preparati: sedici avvisi insieme non li legge nessuno. */
 export async function announcePosts(
   d: { store: Pick<HqStore, 'collaboration'>; bus: Pick<EventBus, 'publish'> },
@@ -692,9 +752,13 @@ const postTitle = (
     200,
   );
 
+/** Il tema dentro il titolo di un post («Reel di … su …: tema»). */
+const postTheme = (title: string): string | null =>
+  /^(?:Post|Carosello|Reel|Storia) di .+? su [^:]+: ([\s\S]+)$/.exec(title)?.[1] ?? null;
+
 /** Il titolo di un post con la data che ha adesso: chi la cambia prima dell'ok deve leggere quella nuova. */
 export function socialPostTitle(d: Pick<Draft, 'actionId' | 'title' | 'payload'>, timeZone?: string): string {
-  const theme = /^(?:Post|Carosello|Reel|Storia) di .+? su [^:]+: ([\s\S]+)$/.exec(d.title)?.[1];
+  const theme = postTheme(d.title);
   return d.actionId === SOCIAL_POST_ACTION && theme && isSocialPostPayload(d.payload)
     ? postTitle(d.payload, theme, timeZone)
     : d.title;

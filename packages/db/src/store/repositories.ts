@@ -443,6 +443,17 @@ function drafts(g: Gateway): DraftRepository {
       if (typeof id !== 'string') throw new HqStoreError('esecuzione non messa in coda', 'P0001');
       return id;
     },
+    async remove(workspaceId, draftIds) {
+      const rows = (await g.rpc(
+        'delete_drafts',
+        { p_workspace_id: workspaceId, p_ids: [...new Set(draftIds)] },
+        'rows',
+        { casts: { p_ids: 'uuid[]' } },
+      )) as Array<{ draft_id: string; deleted: boolean; reason: string | null }>;
+      return rows
+        .filter((r) => !r.deleted)
+        .map((r) => ({ id: r.draft_id, reason: r.reason ?? 'Non si può eliminare.' }));
+    },
     async saveExecutionProgress(draftId, attempt, executionResult) {
       await g.rpc(
         'save_draft_execution_progress',
