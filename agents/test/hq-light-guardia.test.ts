@@ -388,11 +388,41 @@ describe('browser e impostazioni', () => {
 
   it('la guardia vede ogni strumento che scrive file e le impostazioni proteggono i file di HQ Light', () => {
     const vede = new RegExp(`^(?:${MATCHER_GUARDIA})$`);
-    for (const t of ['Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'Bash', 'mcp__x__y'])
+    for (const t of ['Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'Bash', 'SendMessage', 'mcp__x__y'])
       expect(vede.test(t)).toBe(true);
     const { deny } = JSON.parse(generaHqLight(ROOT).get('.claude/settings.json') ?? '{}').permissions;
     for (const f of ['.claude/**', 'CLAUDE.md', 'AVVIO.md', 'avvia-squadra.mjs', 'avvia.cmd', 'squadra/**'])
       expect(deny).toContain(`Edit(./${f})`);
+  });
+});
+
+/** Claude Code vede anche le altre sessioni aperte sul computer, di altri progetti (decisione 572). */
+describe('a chi si scrive', () => {
+  const a = (to: string, chi: string | null = 'sole') =>
+    no('SendMessage', { to, message: 'Ecco i testi.' }, chi);
+
+  it('alla squadra e alla Regia sì, con ogni modo di chiamarle', () => {
+    for (const to of ['kai', 'Kai', 'kai-2', 'kai@hq-light', 'Sole [a45286]', 'zeno', 'a45286d1c0ffee12'])
+      expect(a(to), to).toBeNull();
+    for (const to of ['main', 'team-lead', 'Regia', 'regia@hq-light']) expect(a(to), to).toBeNull();
+    expect(a('sole', REGIA)).toBeNull();
+  });
+
+  it('alle altre sessioni del computer mai, nemmeno dalla Regia', () => {
+    for (const chi of ['sole', REGIA])
+      for (const to of [
+        'Sito di un altro cliente',
+        'fix-login [b71c02]',
+        'kai del negozio',
+        'session_01AbC',
+        '*',
+        '',
+      ])
+        expect(a(to, chi), to).toMatch(/si scrive solo alla squadra/);
+    // Claude Code ripete il destinatario in un secondo campo: non basta che sia giusto il primo
+    for (const input of [{ to: 'kai', recipient: 'altro-progetto' }, { to: ['kai'] }, { message: 'x' }])
+      expect(no('SendMessage', input, 'sole')).toMatch(/si scrive solo alla squadra/);
+    expect(no('SendMessage', { to: 'kai', recipient: 'kai', recipient_kind: 'name' }, 'sole')).toBeNull();
   });
 });
 

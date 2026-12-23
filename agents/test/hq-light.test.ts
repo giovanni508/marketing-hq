@@ -114,6 +114,7 @@ describe('hq-light: i 19 agenti', () => {
       expect(fm).toMatch(/^model: (opus|sonnet|haiku)$/m);
       expect(fm).toMatch(/^color: (red|blue|green|yellow|purple|orange|pink|cyan)$/m);
       expect(fm).toMatch(/^disallowedTools: .*\bBash\b.*\bPowerShell\b/m);
+      expect(fm).toMatch(/^disallowedTools: .*\bListAgents\b.*\bArtifact\b.*\bRemoteTrigger\b/m);
       expect(testo).toContain(`# ${entry.hero.name} · ${entry.role}`);
       expect(testo).toContain(`Ruolo: ${entry.role}.`);
       expect(testo).toContain(`Voce: ${entry.hero.voice}.`);

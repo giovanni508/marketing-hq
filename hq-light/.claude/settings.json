@@ -45,7 +45,7 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "mcp__.*|Bash|PowerShell|Write|Edit|MultiEdit|NotebookEdit",
+        "matcher": "mcp__.*|Bash|PowerShell|Write|Edit|MultiEdit|NotebookEdit|SendMessage",
         "hooks": [
           {
             "type": "command",

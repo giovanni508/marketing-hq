@@ -440,6 +440,21 @@ export function strumentiNegatiAgente(): string[] {
   return [...shell, 'Agent'];
 }
 
+/**
+ * Strumenti di Claude Code che escono dalla squadra (decisione 572): l'elenco delle altre sessioni del computer, pagine e
+ * plugin pubblicati, lavori programmati altrove. Li perdono i compagni; la Regia è la sessione della persona e li tiene.
+ */
+const FUORI_DALLA_SQUADRA = [
+  'ListAgents',
+  'Artifact',
+  'PublishPlugin',
+  'SavePlugin',
+  'ShareOnboardingGuide',
+  'RemoteTrigger',
+  'CronCreate',
+  'Workflow',
+];
+
 function connettoriAgente(e: AgentCatalogEntry): string[] {
   return [...e.connectors.required, ...e.connectors.optional];
 }
@@ -569,7 +584,7 @@ export function renderAgente(
     entry.slug === PERSON_REPLY_COORDINATOR
       ? `${entry.hero.name}, ${entry.role} (${entry.station.label}). È la Regia di HQ Light, cioè la sessione madre: non si crea come compagno di squadra. La madre legge questo file per i piani a più passi.`
       : `${entry.hero.name}, ${entry.role} (${entry.station.label}). Compagno di squadra di HQ Light: la Regia lo crea con il tipo di agente "${agente.tipo}".`;
-  const negati = strumentiNegatiAgente();
+  const negati = [...strumentiNegatiAgente(), ...FUORI_DALLA_SQUADRA];
   const req = entry.connectors.required.map((c) => `${nomeConnettore(c, registro)} (\`${c}\`)`);
   const opt = entry.connectors.optional.map((c) => `${nomeConnettore(c, registro)} (\`${c}\`)`);
   const notaGiovanni =
@@ -1297,7 +1312,7 @@ export function renderMcp(agenti: readonly AgenteLight[]): string {
 const TERMINALE = ['Bash', 'PowerShell'];
 
 /** Strumenti su cui gira la guardia: MCP, terminale, scrittura dei file. */
-export const MATCHER_GUARDIA = 'mcp__.*|Bash|PowerShell|Write|Edit|MultiEdit|NotebookEdit';
+export const MATCHER_GUARDIA = 'mcp__.*|Bash|PowerShell|Write|Edit|MultiEdit|NotebookEdit|SendMessage';
 
 /** Comandi distruttivi negati anche se la guardia non ci fosse: la guardia nega già tutto il terminale tranne il pull. */
 export const TERMINALE_NEGATO = [

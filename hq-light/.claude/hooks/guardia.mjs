@@ -1474,11 +1474,39 @@ function compagno(evento, dati, ambiente) {
   return ambiente.separata?.() !== true;
 }
 
+/** Come si chiama la sessione madre per chi le scrive. */
+const REGIA = ['main', 'teamlead', 'lead', 'leader', 'regia'];
+
+/**
+ * A chi si può scrivere: la squadra e la Regia (decisione 572). Claude Code fa vedere anche le altre sessioni aperte sul
+ * computer, di altri progetti: un messaggio sbagliato porterebbe lì i dati di un cliente, o un lavoro da fare.
+ */
+function messaggio(evento, dati) {
+  const squadra = Object.entries(dati.agenti).flatMap(([tipo, x]) => [norm(tipo), norm(x.eroe)]);
+  const dentro = (a) => {
+    if (typeof a !== 'string') return false;
+    // un compagno può avere un numero («kai-2»), la squadra dopo la chiocciola o il riferimento tra parentesi quadre
+    const nome = norm(a.replace(/\s*\[[^\]]*\]\s*$/, '').replace(/@[\w-]+$/, '').replace(/-\d+$/, ''));
+    // l'ultimo caso è il codice di un proprio aiutante: vive in questa sessione
+    return REGIA.includes(nome) || nome === dati.regia || squadra.includes(nome) || /^a[0-9a-f]{12,}$/.test(a);
+  };
+  // Claude Code scrive il destinatario in due campi: devono andare bene tutti e due
+  const a = [evento.tool_input?.to, evento.tool_input?.recipient].filter((x) => x !== undefined && x !== null);
+  if (a.length > 0 && a.every(dentro)) return null;
+  return esito(
+    'deny',
+    'HQ Light: si scrive solo alla squadra (' +
+      Object.keys(dati.agenti).join(', ') +
+      ') e alla Regia. Le altre sessioni aperte su questo computer sono di altri progetti. Se la Regia non risponde, finisci qui con la sintesi.',
+  );
+}
+
 /** Decide una chiamata (null: nessuna decisione). */
 export function decidi(evento, dati = DATI, ambiente = AMBIENTE) {
   const tool = typeof evento?.tool_name === 'string' ? evento.tool_name : '';
   if (tool === 'Bash' || tool === 'PowerShell') return terminale(evento, dati, ambiente);
   if (['Write', 'Edit', 'MultiEdit', 'NotebookEdit'].includes(tool)) return scritturaFile(evento, dati, ambiente);
+  if (tool === 'SendMessage') return messaggio(evento, dati);
   if (!tool.startsWith('mcp__')) return null;
   const parti = tool.split('__');
   const server = parti[1] ?? '';

@@ -160,6 +160,27 @@ export const DEFAULT_DISALLOWED_TOOLS: readonly string[] = [
   'Read(**/.env.*)',
 ];
 
+/**
+ * Strumenti integrati che una run può avere (`--tools`, elenco chiuso; decisione 572). Claude Code ne aggiunge altri a
+ * ogni versione, e parecchi escono dalla run: `ListAgents` e `SendMessage` vedono e scrivono alle altre sessioni aperte
+ * sul computer, `CronCreate`, `RemoteTrigger`, `Artifact`, `PublishPlugin` programmano lavori o pubblicano. Un elenco di
+ * divieti resterebbe indietro; con questo ciò che non è scritto qui non esiste. Gli strumenti MCP non ne dipendono.
+ */
+const BUILTIN_TOOLS: readonly string[] = ['Read', 'Glob', 'Grep', 'ToolSearch'];
+/** Solo per chi li ha concessi. Elencato qui, `WebFetch` lo usa l'agente stesso: le pagine lette restano tra le fonti. */
+const BUILTIN_TOOLS_ON_GRANT: readonly string[] = ['WebSearch', 'WebFetch'];
+
+/** Strumenti integrati della run: quelli di base e quelli concessi, meno i negati. */
+export function builtinToolsFor(request: ClaudeRunRequest, options: LocalCliExecutorOptions = {}): string[] {
+  const denied = new Set(deniedTools(request, options));
+  return [
+    ...BUILTIN_TOOLS,
+    ...BUILTIN_TOOLS_ON_GRANT.filter((t) => request.allowedTools.includes(t)),
+    // le skill servono solo se non sono spente
+    ...(options.disableSlashCommands === false ? ['Skill'] : []),
+  ].filter((t) => !denied.has(t));
+}
+
 /** Oltre questa lunghezza un elenco di strumenti si divide in più argomenti (il flag accetta più valori). */
 const MAX_ARG_CHARS = 800;
 
@@ -278,8 +299,11 @@ export function buildClaudeArgs(
   if (request.noTools) {
     // nessuno strumento integrato e nessun server MCP (nessuna `--mcp-config`): restano i divieti e la guardia
     args.push('--tools', '', '--strict-mcp-config');
-  } else if (!fromFile && request.allowedTools.length > 0)
-    args.push(...listArgs('--allowedTools', request.allowedTools));
+  } else {
+    args.push('--tools', builtinToolsFor(request, options).join(','));
+    if (!fromFile && request.allowedTools.length > 0)
+      args.push(...listArgs('--allowedTools', request.allowedTools));
+  }
   // da file: sulla riga solo i divieti di base (corti), il resto è in `permissions.deny` del file
   const denied = fromFile
     ? [...(options.disallowedTools ?? DEFAULT_DISALLOWED_TOOLS)]

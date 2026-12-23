@@ -95,6 +95,28 @@ describe('buildClaudeArgs', () => {
     expect(args).not.toContain('--dangerously-skip-permissions');
   });
 
+  it('gli strumenti integrati sono un elenco chiuso: niente altre sessioni, lavori programmati o pubblicazioni', () => {
+    const tools = (r: Partial<ClaudeRunRequest>, o = {}) => {
+      const args = buildClaudeArgs({ ...request, ...r }, o);
+      return args[args.indexOf('--tools') + 1]?.split(',');
+    };
+    // i connettori non dipendono da questo elenco
+    expect(tools({ allowedTools: ['Read', 'mcp__ghl'] })).toEqual(['Read', 'Glob', 'Grep', 'ToolSearch']);
+    expect(tools({ allowedTools: ['Read', 'WebSearch', 'WebFetch', 'SendMessage', 'ListAgents'] })).toEqual([
+      'Read',
+      'Glob',
+      'Grep',
+      'ToolSearch',
+      'WebSearch',
+      'WebFetch',
+    ]);
+    // una lettura mirata nega anche i file: resta solo la ricerca degli strumenti MCP
+    expect(tools({ allowedTools: ['ToolSearch'], disallowedTools: ['Read', 'Glob', 'Grep'] })).toEqual([
+      'ToolSearch',
+    ]);
+    expect(tools({}, { disableSlashCommands: false })).toContain('Skill');
+  });
+
   it('non eredita una modalità permissiva dalle impostazioni personali e nega la lettura di credenziali', () => {
     const args = buildClaudeArgs(request);
     expect(args[args.indexOf('--permission-mode') + 1]).toBe('default');

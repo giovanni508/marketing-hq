@@ -192,6 +192,9 @@ Limiti da sapere (dalla documentazione):
 - **File:** gli agenti scrivono solo in `clienti/`, `bozze/`, `memoria/`, `registro/` e nella chat della squadra. La
   Regia, se glielo chiedi, salva anche fuori (per esempio sul Desktop), ma solo documenti: testi, tabelle `csv`, pagine
   `html`. Mai programmi, né file del computer.
+- **Messaggi:** gli agenti scrivono solo alla squadra e alla Regia. Claude Code fa vedere anche le altre sessioni aperte sul
+  tuo computer, di altri progetti: la guardia blocca ogni messaggio verso di loro. I compagni non hanno nemmeno gli
+  strumenti che pubblicano pagine o programmano lavori fuori da HQ Light.
 - **Chi approva:** tu. Se la squadra si apre da HQ Lab con «Passa a Claude Code», valgono i ruoli dell'agenzia: il Capo
   approva tutto, un Manager le bozze che non sono spese o pubblicazioni, un Operatore nessuna.
 - **Fonti delle ricerche:** ogni pagina web che un agente apre o trova finisce da sola in
