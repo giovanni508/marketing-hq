@@ -1,4 +1,5 @@
 import type { AgentManifest, AgentRunOutputInput } from '@hq/core';
+import { estimateCost } from '@hq/costs';
 
 /**
  * Consegne del Claude finto per la produzione (landing, email, piano editoriale, reel, concorrenti, numeri, montaggio
@@ -430,6 +431,66 @@ const calendario: Produzione = (manifest, base, c) => {
   });
 };
 
+/** Le immagini del pacchetto approvato (decisione 554): un prompt per ogni variante e formato, la spesa la decide il Capo. */
+const immagini: Produzione = (manifest, base, c, info) => {
+  const pacchetto = /^Id della bozza: (\S+)\. Agente: tony-stark, azione: pacchetto-annunci\./m.exec(
+    info.prompt,
+  )?.[1];
+  const contenuto = /### Contenuto approvato\n(\{[\s\S]*?\n\})/.exec(info.prompt)?.[1];
+  if (!pacchetto || !contenuto) return chiedi(base, c, 'Da quale pacchetto approvato parto per le immagini?');
+  const { varianti = [] } = JSON.parse(contenuto) as {
+    varianti?: Array<{ id: string; angolo?: string; hook?: string }>;
+  };
+  const formati = Array.isArray(info.options.formati)
+    ? (info.options.formati as string[])
+    : ['1080x1350', '1080x1920'];
+  const generazioni = varianti.flatMap((v) =>
+    formati.map((formato) => ({
+      variante: v.id,
+      formato,
+      prompt: `Fotografia realistica per un annuncio di ${c.chi}, angolo «${v.angolo ?? v.id}»: ${v.hook ?? 'persone che si allenano'} Luce naturale, persone viste di spalle, spazio libero in alto per il testo, nessuna scritta.`,
+    })),
+  );
+  const modello = 'nano-banana-2';
+  const stima = estimateCost({ service: 'muapi', model: modello, kind: 'image', count: generazioni.length });
+  if (stima.costEur === null) throw new Error(`modello ${modello} fuori listino: il Claude finto non stima`);
+  return consegna(
+    base,
+    c,
+    `${generazioni.length} immagini pronte da generare per ${c.chi}, dopo il tuo ok.`,
+    {
+      drafts: [
+        bozza(manifest, 'creativita-statiche', {
+          title: `Creatività statiche: ${generazioni.length} immagini (${varianti.length} varianti × ${formati.length} formati)`,
+          rationale: `Un’immagine per ogni variante nei formati ${formati.join(' e ')}. Stima ${stima.costEur.toFixed(2).replace('.', ',')} €: dopo l’ok HQ le genera e le mette su Drive.`,
+          estimatedCostEur: stima.costEur,
+          payload: {
+            idVarianti: varianti.map((v) => v.id),
+            formati,
+            immagini: generazioni.length,
+            servizio: 'muapi',
+            modello,
+            generazioni,
+            pacchetto: {
+              titolo: /^Titolo: (.+)$/m.exec(info.prompt)?.[1] ?? 'Pacchetto annunci',
+              stato: 'approvato',
+              draftId: pacchetto,
+            },
+            fonte_prezzi: '@hq/costs pricelist.json (prezzi da verificare)',
+          },
+        }),
+      ],
+      costEstimate: {
+        service: 'muapi',
+        unit: 'image',
+        quantity: generazioni.length,
+        eur: stima.costEur,
+        model: modello,
+      },
+    },
+  );
+};
+
 const campagna: Produzione = (manifest, base, c) => {
   if (!c.adAccount) return chiedi(base, c, 'Quale ad account uso per la campagna?');
   const nome = `[HQ] ${c.chi} · Prova · 2027-01`;
@@ -507,6 +568,7 @@ const budget: Produzione = (manifest, base, c, _info, now) => {
 
 const PRODUZIONI: Record<string, Produzione> = {
   'giovanni.form-survey-calendari': calendario,
+  'tony-stark.creativita-statiche': immagini,
   'tony-stark.caricamento-campagna-pausa': campagna,
   'oliver-queen.ribilanciamento-budget': budget,
   'stephen-strange.landing-page': landing,

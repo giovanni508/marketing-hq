@@ -1,5 +1,5 @@
 -- =============================================================================
--- HQ Lab · Immagini e video dopo l'ok, e «Riprova» (decisioni 554 e 560)
+-- HQ Lab · Immagini e video dopo l'ok, e «Riprova» (decisioni 554, 560 e 561)
 --
 -- 1. `enqueue_draft_execution` ammette anche le generazioni: una spesa con `servizio = 'muapi'` e l'elenco
 --    `generazioni`. Le fa un computer che dichiara la capacità `media`; Claude non serve.
@@ -8,6 +8,8 @@
 --    avvenuta: prima il Capo dice com'è andata. Finché un lavoro è aperto, chiederlo di nuovo restituisce quello.
 -- 3. Tentativi: 3 per le pubblicazioni, che HQ ritenta da sé; 10 per il resto, dove ogni tentativo lo chiede una persona
 --    (e senza tentativi non si poteva più nemmeno segnare come fatta).
+-- 4. Chi approva dal telefono spesso ha il computer spento. L'esecuzione, e i lavori che partono dopo l'ok, aspettavano 15
+--    minuti e poi si chiudevano: ora aspettano 3 giorni. Il resto non cambia.
 -- =============================================================================
 
 create function private.max_execution_attempts(p_is_publication boolean) returns integer
@@ -187,5 +189,106 @@ begin
     and (d.execution_lease_until is null or d.execution_lease_until < now())
   returning d.*;
   perform set_config('hq.draft_execution', 'off', true);
+end;
+$$;
+
+create or replace function public.expire_unclaimed_jobs(p_workspace_id uuid, p_max_age_seconds integer default 900)
+returns setof public.job_queue
+language plpgsql security definer
+set search_path = ''
+as $$
+declare
+  j public.job_queue;
+  v_uid uuid := auth.uid();
+  v_age interval;
+  v_nobody boolean;
+  v_hint text;
+  v_why text;
+  v_approved boolean;
+  v_wait text;
+  v_again text;
+begin
+  if p_max_age_seconds is null or p_max_age_seconds < 60 then
+    raise exception 'scadenza minima 60 secondi' using errcode = '22023';
+  end if;
+  if v_uid is not null and private.role_in(p_workspace_id) is distinct from 'capo'
+     and private.role_in(p_workspace_id) is distinct from 'manager'
+     and private.role_in(p_workspace_id) is distinct from 'operatore' then
+    raise exception 'permesso negato: solo chi opera nel workspace chiude i job senza computer' using errcode = '42501';
+  end if;
+  v_age := make_interval(secs => p_max_age_seconds);
+  -- di solito lo fa il primo computer che chiede lavoro: con tutti i computer spenti non lo farebbe nessuno
+  perform public.release_expired_leases();
+  for j in
+    select q.* from public.job_queue q
+    where q.workspace_id = p_workspace_id
+      and q.status = 'queued'
+      and q.kind in ('agent_run', 'automation', 'publish')
+      -- nato dall'ok di una persona: aspetta il computer, un fine settimana compreso
+      and q.run_at < now() - case
+        when q.attempts = 0 and (q.payload ? 'approvedDraftId' or q.source = 'after_approval')
+          then greatest(v_age, interval '3 days')
+        else v_age
+      end
+      and (
+        q.attempts = 0
+        -- iniziato e poi tornato in coda: il limite conta da quando è tornato (updated_at)
+        or (q.updated_at < now() - v_age and exists (
+          select 1 from public.chain_run_steps s where s.job_id = q.id and s.status in ('queued', 'running')))
+      )
+      and (v_uid is null or private.can_operate(q.workspace_id, q.client_id))
+    for update
+  loop
+    -- un computer pienamente idoneo e acceso: il job è solo in attesa del suo turno, non si chiude
+    if private.job_eligible_device_online(j, true) then
+      continue;
+    end if;
+    -- nessun computer acceso di una persona idonea (senza guardare i connettori)?
+    v_nobody := not private.job_eligible_device_online(j, false);
+    v_approved := j.payload ? 'approvedDraftId';
+    v_wait := case when j.attempts = 0 and (v_approved or j.source = 'after_approval') and v_age < interval '3 days'
+      then '3 giorni' else (p_max_age_seconds / 60) || ' minuti' end;
+    v_again := case when v_approved then 'premi «Riprova» sulla bozza' else 'rilancia' end;
+    v_hint := case
+      when j.target_user_id is not null
+        then 'accendi il computer della persona indicata per questo lavoro, che deve poter lavorare su questo cliente, e rilancia'
+      when v_approved
+        then 'accendi il computer di chi ha approvato e ' || v_again
+      when j.source = 'manual' and j.created_by is not null
+        then 'accendi il computer di chi ha lanciato il lavoro e rilancia'
+      else 'accendi il computer di chi è assegnato al cliente (o del Capo) e rilancia' end;
+    v_why := case when j.attempts > 0
+        then 'il computer si è spento a metà lavoro e nessuno lo ha ripreso: '
+        when v_nobody then 'nessun computer di una persona che può lavorare su questo cliente è acceso'
+        else 'nessun computer con i connettori richiesti' end;
+    update public.job_queue q
+    set status = 'failed',
+        last_error = 'needs_device: ' || case when j.attempts > 0 then v_why || v_hint
+          else v_why || ' (' || coalesce(nullif(array_to_string(q.required_capabilities, ', '), ''), 'nessuno indicato')
+            || ') ha preso il job entro ' || v_wait || ': '
+            || case when v_nobody then v_hint else 'accendi il computer giusto o collega i connettori e ' || v_again end end,
+        completed_at = now()
+    where q.id = j.id
+    returning q.* into j;
+    -- la run iniziata su quel computer non la sta portando avanti nessuno: non resta «al lavoro» nel Live
+    if j.attempts > 0 then
+      update public.runs r
+      set status = 'failed', finished_at = now(), error = 'Il computer si è spento o ha perso la rete a metà lavoro.'
+      where r.job_id = j.id and r.status in ('queued', 'running');
+    end if;
+    insert into public.activity_feed (workspace_id, client_id, actor_type, type, summary, subject_type, subject_id, payload)
+    values (
+      j.workspace_id, j.client_id, 'system', 'job.needs_device',
+      case when j.attempts > 0
+        then 'Il lavoro ' || coalesce(j.agent_slug, j.kind::text) || ' si è interrotto: il computer si è spento a metà e nessuno lo ha ripreso. ' || upper(left(v_hint, 1)) || substr(v_hint, 2) || '.'
+        when v_nobody
+        then 'Il lavoro ' || coalesce(j.agent_slug, j.kind::text) || ' non è partito: nessun computer di una persona che può lavorare su questo cliente è acceso. ' || upper(left(v_hint, 1)) || substr(v_hint, 2) || '.'
+        else 'Il lavoro ' || coalesce(j.agent_slug, j.kind::text) || ' non è partito: nessun computer con i connettori giusti lo ha preso. Accendi un computer con i connettori richiesti (di chi ha lanciato il lavoro, se è stato lanciato a mano), poi ' || v_again || '.' end,
+      'job', j.id::text,
+      jsonb_build_object('kind', j.kind, 'requiredCapabilities', to_jsonb(j.required_capabilities),
+        'targetDeviceId', j.target_device_id, 'noEligibleDevice', v_nobody)
+    );
+    return next j;
+  end loop;
 end;
 $$;

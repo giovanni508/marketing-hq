@@ -183,6 +183,9 @@ export const RPC_ARGS = {
   listDrafts: z.tuple([Id]),
   decideDraft: z.tuple([Id, Id, DraftDecision]),
   markDraftDone: z.tuple([Id, Id]),
+  // SMS: riprovando si conferma di nuovo il costo visto, come all'approvazione
+  retryDraft: z.tuple([Id, Id, SeenMessageCost.nullish()]),
+  confirmDraftOutcome: z.tuple([Id, Id, z.enum(['executed', 'not_executed'])]),
   getPlanRun: z.tuple([Id, Id]),
   getDraftFiles: z.tuple([Id, Id]),
   listPlanRuns: z.tuple([Id]),

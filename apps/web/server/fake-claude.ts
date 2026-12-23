@@ -11,69 +11,8 @@ import {
   sampleFromPersonPrompt,
   sampleReviews,
 } from '@hq/core';
-import { estimateCost } from '@hq/costs';
 import { consegnaFinta, offertaInCorso } from './fake-consegne.ts';
 import { fakePlanDraft } from './fake-plan.ts';
-
-/**
- * Stima della spesa di `tony-stark.creativita-statiche` dal payload: servizio e modello indicati dalla bozza
- * (`servizio`, `modello`) e numero di immagini (`immagini`). Modello fuori listino o servizio a crediti (Higgsfield):
- * stima `null`, la spesa resta da confermare. Senza servizio o modello non si esegue (fallisce chiuso).
- */
-export function imageEstimate(payload: unknown): {
-  eur: number | null;
-  unverified: boolean;
-  images: number;
-  model: string;
-  service: string;
-} {
-  const p = (payload ?? {}) as { servizio?: unknown; modello?: unknown; immagini?: unknown };
-  const service = typeof p.servizio === 'string' ? p.servizio : '';
-  const model = typeof p.modello === 'string' ? p.modello : '';
-  if (!service || !model)
-    throw new Error('payload di creativita-statiche senza servizio o modello: nessuna spesa');
-  const images = typeof p.immagini === 'number' && p.immagini > 0 ? p.immagini : 1;
-  const est = estimateCost({ service, model, kind: 'image', count: images });
-  return { eur: est.costEur, unverified: est.needsVerification, images, model, service };
-}
-
-/**
- * Stima della spesa di `tony-stark.script-video-ads` dallo schema del payload: una voce di listino per ogni clip
- * in `generazioni` (servizio del payload, modello e durata della clip), sommate. Se una clip non è stimabile
- * (modello fuori listino, Higgsfield a crediti) la stima è `null`: la spesa resta da confermare e il registro la
- * segna "costo non noto". Un payload senza `generazioni` non si esegue (fallisce chiuso).
- */
-export function videoEstimate(payload: unknown): {
-  eur: number | null;
-  unverified: boolean;
-  clips: number;
-  model: string | null;
-  service: string;
-} {
-  const p = (payload ?? {}) as { servizio?: unknown; generazioni?: unknown };
-  const service = typeof p.servizio === 'string' ? p.servizio : '';
-  const clips = Array.isArray(p.generazioni) ? (p.generazioni as Array<Record<string, unknown>>) : [];
-  if (!service || clips.length === 0)
-    throw new Error('payload di script-video-ads senza servizio o generazioni: nessuna spesa');
-  let eur: number | null = 0;
-  let unverified = false;
-  const models = new Set<string>();
-  for (const c of clips) {
-    const model = typeof c.modello === 'string' ? c.modello : '';
-    const seconds = typeof c.durata_secondi === 'number' ? c.durata_secondi : undefined;
-    models.add(model);
-    const est = estimateCost({ service, model, kind: 'video', count: 1, durationSeconds: seconds });
-    unverified ||= est.needsVerification;
-    eur = eur == null || est.costEur == null ? null : eur + est.costEur;
-  }
-  return {
-    eur: eur == null ? null : Math.round(eur * 10_000) / 10_000,
-    unverified,
-    clips: clips.length,
-    model: models.size === 1 ? ([...models][0] ?? null) : null,
-    service,
-  };
-}
 
 const stars = (n: number) => '★'.repeat(n) + '☆'.repeat(5 - n);
 
@@ -118,7 +57,7 @@ interface RunInfo {
 /**
  * Risposte deterministiche del Claude finto, conformi a `hq-output/1` e alla rubrica dei manifest veri.
  * Clark Kent: una bozza di risposta per ogni recensione senza risposta (la recensione con istruzioni nascoste è
- * segnalata e non riceve bozza). Tony Stark: pacchetto annunci e, se richiesto, la bozza di spesa per le creatività.
+ * segnalata e non riceve bozza). Tony Stark: pacchetto annunci; le immagini sono in `fake-consegne.ts`.
  * Gli altri agenti consegnano un report breve.
  */
 export function createFakeResponder(deps: {
@@ -327,8 +266,7 @@ function deliverBody(manifest: AgentManifest, info: RunInfo, now: Date): AgentRu
 
   if (manifest.id === 'tony-stark' && info.automationId === 'tony-stark.pacchetto-annunci') {
     const pack = manifest.actions.find((a) => a.id === 'pacchetto-annunci');
-    const spend = manifest.actions.find((a) => a.id === 'creativita-statiche');
-    if (!pack || !spend) throw new Error('azioni di Tony Stark assenti nel manifest');
+    if (!pack) throw new Error('azione pacchetto-annunci assente nel manifest di Tony Stark');
     const obiettivo = String(info.options.obiettivo ?? 'lead');
     const offerta = String(
       info.options.offerta || offertaInCorso(info.prompt) || 'Prova gratuita di 7 giorni',
@@ -395,49 +333,11 @@ function deliverBody(manifest: AgentManifest, info: RunInfo, now: Date): AgentRu
         ],
       },
     ];
-    let costEstimate: AgentRunOutputInput['costEstimate'] = null;
-    if (info.options.includi_creativita === true) {
-      const formati = ['1080x1350', '1080x1920'];
-      const images = varianti.length * formati.length;
-      // payload conforme allo schema completo di `creativita-statiche`: la bozza nasce insieme al pacchetto
-      // (`in-approvazione`, collegato per titolo) e si approva solo dopo di lui (decisione 94)
-      const payload = {
-        idVarianti: varianti.map((v) => v.id),
-        formati,
-        immagini: images,
-        servizio: 'muapi',
-        modello: 'flux-kontext-pro-t2i',
-        pacchetto: { titolo: packTitle, stato: 'in-approvazione' },
-        fonte_prezzi: '@hq/costs pricelist.json (prezzi da verificare)',
-      };
-      // stima dallo stesso listino e dallo stesso calcolo del gate di spesa e del controllo della bozza
-      const est = imageEstimate(payload);
-      if (est.eur == null) throw new Error(`modello ${est.model} fuori listino: il Claude finto non stima`);
-      drafts.push({
-        actionId: spend.id,
-        level: spend.level,
-        isPublication: false,
-        title: `Creatività statiche: ${images} immagini (${varianti.length} varianti × ${formati.length} formati)`,
-        rationale: `Immagini per le tre varianti nei formati ${formati.join(' e ')} con ${est.service}/${est.model}. Stima ${est.eur.toFixed(2).replace('.', ',')} €${est.unverified ? ' (prezzi del listino da verificare)' : ''}: si approva dopo il pacchetto annunci e la spesa parte solo dopo la conferma del Capo.`,
-        estimatedImpact: null,
-        estimatedCostEur: est.eur,
-        payload,
-        files: [],
-      });
-      costEstimate = {
-        service: est.service,
-        unit: 'image',
-        quantity: images,
-        eur: est.eur,
-        model: est.model,
-      };
-    }
     return {
       ...base,
       status: 'ok',
-      summary: `Pacchetto annunci pronto per ${who}${drafts.length > 1 ? ' con la bozza di spesa per le creatività (stima da confermare)' : ''}.`,
+      summary: `Pacchetto annunci pronto per ${who}.`,
       drafts,
-      costEstimate,
       sources: [
         { label: 'Listino e brief del cliente (simulati)', tool: 'playbook', url: null, retrievedAt: null },
       ],

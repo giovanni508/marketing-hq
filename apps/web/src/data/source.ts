@@ -69,6 +69,7 @@ import type {
   RemoveRunsResult,
   RunEvent,
   RunView,
+  SeenMessageCost,
   Session,
   SignInResult,
   SkillsSnapshot,
@@ -299,8 +300,12 @@ export interface DataSource {
   stopPlan(workspaceId: Id, draftId: Id): Promise<PlanRunView>;
   /** Riprende un piano fermo o fallito dal passo `n` (numero del piano). */
   resumePlan(workspaceId: Id, draftId: Id, n: number, answer?: string): Promise<PlanRunView>;
-  /** Azione manuale (`mcpOperations: []`) fatta a mano: chiude la bozza approvata come eseguita. */
+  /** Azione fatta a mano: chiude come eseguita la bozza approvata, manuale o non riuscita da sola. */
   markDraftDone(workspaceId: Id, draftId: Id): Promise<DraftView>;
+  /** "Riprova" (decisione 560): rimette in coda l'esecuzione di una bozza non partita o non riuscita. */
+  retryDraft(workspaceId: Id, draftId: Id, confirmCost?: SeenMessageCost): Promise<DraftView>;
+  /** Il Capo ha controllato sul servizio se un'esecuzione dall'esito ignoto è avvenuta. */
+  confirmDraftOutcome(workspaceId: Id, draftId: Id, outcome: 'executed' | 'not_executed'): Promise<DraftView>;
   voteDraft(workspaceId: Id, draftId: Id, vote: number): Promise<void>;
   /**
    * "Salva" senza approvare: aggiorna il contenuto di una bozza in attesa (stessi controlli di una decisione: chi non

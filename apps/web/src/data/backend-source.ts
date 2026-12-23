@@ -35,6 +35,7 @@ import {
 import { type PublicSupabase, publicSupabase } from './public-config.ts';
 import { type RealtimeOptions, SupabaseRealtime } from './realtime-supabase.ts';
 import type { DataSource, OfficinaListener, Topic, Unsubscribe } from './source.ts';
+import type { SeenMessageCost } from './types.ts';
 import {
   type AgencySummary,
   type AgentDetail,
@@ -633,6 +634,12 @@ export class BackendDataSource implements DataSource {
   }
   markDraftDone(ws: Id, draftId: Id): Promise<DraftView> {
     return this.rpc('markDraftDone', ws, draftId);
+  }
+  retryDraft(ws: Id, draftId: Id, confirmCost?: SeenMessageCost): Promise<DraftView> {
+    return this.rpc('retryDraft', ws, draftId, ...(confirmCost ? [confirmCost] : []));
+  }
+  confirmDraftOutcome(ws: Id, draftId: Id, outcome: 'executed' | 'not_executed'): Promise<DraftView> {
+    return this.rpc('confirmDraftOutcome', ws, draftId, outcome);
   }
   voteDraft(ws: Id, draftId: Id, vote: number): Promise<void> {
     return this.rpc('voteDraft', ws, draftId, vote);

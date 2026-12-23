@@ -290,12 +290,24 @@ export interface DraftView {
   cannotDecideReason: string | null;
   vote: number | null;
   /**
-   * Come si esegue l'azione dopo l'approvazione: `mcp` = la run esegue la chiamata approvata, `manual` = da fare a
-   * mano (`mcpOperations: []` nel manifest), `simulated` = azione simulata dell'app (spese, porte finte), `none` = nessuna azione.
+   * Come si esegue l'azione dopo l'approvazione: `mcp` = la run esegue la chiamata approvata, `generate` = il computer
+   * genera immagini e video (decisione 554), `manual` = da fare a mano (`mcpOperations: []` nel manifest), `simulated` =
+   * azione simulata dell'app (porte finte), `none` = nessuna azione.
    */
-  executionMode?: 'mcp' | 'browser' | 'manual' | 'simulated' | 'none';
-  /** "Segna come fatto": solo per le azioni manuali approvate e solo per chi può approvarle. */
+  executionMode?: 'mcp' | 'browser' | 'generate' | 'manual' | 'simulated' | 'none';
+  /**
+   * "Segna come fatto", solo per chi può approvarla: un'azione manuale approvata, o una che doveva partire da sola e non
+   * è andata, se poi l'ha fatta una persona.
+   */
   canMarkDone?: boolean;
+  /** A che punto è l'esecuzione di una bozza approvata che parte da sola (decisione 560). */
+  execution?: DraftExecution | null;
+  /** "Riprova": non è partita o non è riuscita, e chi guarda può approvarla. */
+  canRetry?: boolean;
+  /** Non si sa se è avvenuta: il Capo controlla sul servizio e dice com'è andata. */
+  canConfirmOutcome?: boolean;
+  /** Si genera con MuAPI, che non risulta collegato su nessun computer di chi guarda. */
+  needsMuapi?: boolean;
   /**
    * "Elimina" (decisione 470): chi può decidere la bozza (Capo; Manager sui clienti assegnati, non spese e
    * pubblicazioni), mai mentre è in esecuzione. `cannotDeleteReason` dice perché no.
@@ -313,6 +325,13 @@ export interface DraftView {
     mode: 'autonomous' | 'confirm';
     reasons: string[];
   } | null;
+}
+
+export interface DraftExecution {
+  /** `not_started` = nessun computer l'ha presa; `unverified` = potrebbe essere avvenuta, non si rifà da sola. */
+  state: 'queued' | 'running' | 'not_started' | 'failed' | 'unverified';
+  /** Perché non è partita o non è riuscita, o cosa controllare. */
+  note: string | null;
 }
 
 export interface DraftFollowUp {

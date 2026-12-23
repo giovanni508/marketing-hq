@@ -3453,6 +3453,32 @@ export class FixtureDataSource implements DataSource {
     return this.draftView(ws, d);
   }
 
+  async retryDraft(wsId: Id, draftId: Id): Promise<DraftView> {
+    await sleep(200);
+    const ws = this.ws(wsId);
+    const d = ws.drafts.find((x) => x.id === draftId);
+    if (!d) throw new DataError('not_found', 'Bozza non trovata.');
+    if (d.status !== 'failed') throw new DataError('conflict', 'Questa bozza non è da riprovare.');
+    d.status = 'executed';
+    d.executedAt = this.now().toISOString();
+    this.emit(wsId, 'drafts');
+    return this.draftView(ws, d);
+  }
+
+  async confirmDraftOutcome(wsId: Id, draftId: Id, outcome: 'executed' | 'not_executed'): Promise<DraftView> {
+    await sleep(200);
+    const ws = this.ws(wsId);
+    const d = ws.drafts.find((x) => x.id === draftId);
+    if (!d) throw new DataError('not_found', 'Bozza non trovata.');
+    if (this.roleIn(ws) !== 'capo')
+      throw new DataError('forbidden', 'Com’è andata lo può dire solo il Capo.');
+    if (!d.executionUnverifiedAt) throw new DataError('conflict', 'L’esito di questa bozza è già noto.');
+    d.executionUnverifiedAt = null;
+    d.status = outcome === 'executed' ? 'executed' : 'failed';
+    this.emit(wsId, 'drafts');
+    return this.draftView(ws, d);
+  }
+
   async voteDraft(wsId: Id, draftId: Id, vote: number): Promise<void> {
     await sleep(150);
     const ws = this.ws(wsId);

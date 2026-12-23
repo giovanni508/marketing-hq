@@ -7,12 +7,14 @@ import {
   DEMO_USER_IDS,
   FsPlaybookProvider,
   JobQueue,
+  MEDIA_CAPABILITY,
   type Run,
   type RunEvent,
   WORKSPACE_IDS,
   Worker,
 } from '@hq/core';
 import { createLocalRuntime } from '@hq/runtime';
+import { FakeMediaGenerator } from '../fake-media.ts';
 import { createRuntime, type Runtime } from '../runtime.ts';
 import { BackendService } from '../service.ts';
 import { repoRoot } from '../sim-db.ts';
@@ -155,6 +157,8 @@ export async function apriAmbiente(o: Opzioni): Promise<Ambiente> {
     chatReplies: false,
     cleanupTempDirs: false,
     skipCliCheck: true,
+    // immagini e video sempre finti, anche con Claude vero: qui non si spende
+    media: new FakeMediaGenerator(),
     // mai `claude mcp list`: contatterebbe i server veri della persona
     exec: async (_file, args) => ({
       stdout: args[0] === '--version' ? `${versioneCli ?? '2.1.332'} (Claude Code)\n` : '',
@@ -166,7 +170,7 @@ export async function apriAmbiente(o: Opzioni): Promise<Ambiente> {
     workspaceId: WS,
     deviceId: device.id,
     userId: U.giovanni,
-    capabilities: () => [...new Set(['claude', ...device.capabilities])],
+    capabilities: () => [...new Set(['claude', MEDIA_CAPABILITY, ...device.capabilities])],
     handlers: local.handlers(),
     pollEveryMs: 100,
     retryInSeconds: 1,

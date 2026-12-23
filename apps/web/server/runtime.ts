@@ -22,12 +22,12 @@ import {
   FakeMetaAdsPort,
   FakeVoiceTranscriber,
   FsPlaybookProvider,
-  GateError,
   type HqEvent,
   type HqStore,
   type Id,
   InMemoryEventBus,
   JobQueue,
+  MEDIA_CAPABILITY,
   PersonReplier,
   PILOT_CLIENT_ID,
   type PushClock,
@@ -38,17 +38,20 @@ import {
   type Run,
   type RunLivePublisher,
   Runner,
+  Scheduler,
   TRANSCRIBER_CAPABILITY,
   type VoiceTranscriber,
   WORKSPACE_IDS,
   Worker,
 } from '@hq/core';
-import { CostLedger, costsSpendPolicy, listinoSpendPricer } from '@hq/costs';
+import { costsSpendPolicy, listinoSpendPricer } from '@hq/costs';
 import {
+  createAutomationStateReader,
   createClaudeCodeRepository,
   createClaudeLoginRepository,
   createDictationRepository,
   createPersonRepliesRepository,
+  createPlanStepsReader,
   createPushDirectory,
   createPushRepository,
   createStyleRepository,
@@ -61,7 +64,6 @@ import {
   ensureClientFolderStructure,
   LocalFsDrive,
   resolveClientRootFolder,
-  writeAgentOutput,
 } from '@hq/drive';
 import { createAccountDiscoveryHandler, FakeAccountSearcher } from '@hq/runtime/account-discovery';
 import { runClaudeAccountSwitch, SWITCH_ACTION } from '@hq/runtime/claude-account';
@@ -84,7 +86,8 @@ import type { Topic } from '../src/data/source.ts';
 import { DataError } from '../src/data/types.ts';
 import { appUrlFromEnv } from './app-url.ts';
 import { type DictationRuntime, sweepDictations } from './dictation.ts';
-import { createFakeResponder, imageEstimate, videoEstimate } from './fake-claude.ts';
+import { createFakeResponder } from './fake-claude.ts';
+import { FakeMediaGenerator } from './fake-media.ts';
 import { officinaResponder } from './fake-officina.ts';
 import { Hub } from './hub.ts';
 import { JOB_EXPIRY_SECONDS_DEFAULT, sweepExpiredJobs } from './job-expiry.ts';
@@ -335,6 +338,19 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
   const bus = new InMemoryEventBus();
   bus.subscribeAll((e) => hub.topics(e.workspaceId, ...topicsOfEvent(e)));
 
+  // come il computer vero: finita un'azione, parte ciò che la aspettava (le immagini pronte, poi la campagna), con i
+  // permessi di chi l'ha lanciata. La chiave del lavoro è una sola: se è già in coda non si ripete (decisione 554).
+  bus.subscribe('draft.executed', async (e) => {
+    if (e.actor.type !== 'person' || !e.payload.ok) return;
+    const gw = new PgGateway(sim.db, e.actor.userId);
+    await new Scheduler({
+      store: userStore(e.actor.userId),
+      manifests: () => registry.list().map((a) => a.manifest),
+      states: createAutomationStateReader(gw),
+      planSteps: createPlanStepsReader(gw),
+    }).onEvent(e);
+  });
+
   mkdirSync(driveDir, { recursive: true });
   const drive = new LocalFsDrive({ rootDir: driveDir, userName: 'HQ Lab (simulato)' });
   const agentsDir = options.agentsDir ?? join(root, 'agents');
@@ -502,135 +518,14 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
   const playbooks = new FsPlaybookProvider(join(root, 'playbooks'));
   const spendGate = new ActionGate(service, { spendPolicy: costsSpendPolicy });
 
-  // --- esecuzione delle azioni approvate (simulata, una volta sola)
-  const rootFolderOf = async (clientId: Id): Promise<string> => {
-    const folders = await service.clients.listDriveFolders(clientId);
-    const r = folders.find((f) => f.isRoot);
-    if (!r) throw new Error('il cliente non ha una cartella Drive collegata');
-    return r.driveFolderId;
-  };
+  // --- esecuzione delle azioni approvate (simulata, una volta sola). Immagini e video no: li fa il computer finto con il
+  // Runner vero, come in produzione (decisione 554)
   const locationOf = async (clientId: Id | null, svc: string): Promise<string> => {
     const acc = clientId
       ? (await service.clientExtras.listAccounts(clientId)).find((a) => a.service === svc)
       : null;
     if (!acc) throw new Error(`nessun account ${svc} agganciato al cliente`);
     return acc.externalId;
-  };
-  const imageSpendHandler: ActionHandler = async ({ draft, payload }) => {
-    const est = imageEstimate(payload);
-    const images = est.images;
-    const manifest = registry.get(draft.agentSlug)?.manifest;
-    const decision = await spendGate.authorizeSpend({
-      workspaceId: draft.workspaceId,
-      clientId: draft.clientId,
-      kind: 'image',
-      estimatedEur: est.eur,
-      unverified: est.unverified,
-      maxPerRunEur: manifest?.cost.maxPerRunEur ?? null,
-      confirmedBy: draft.decidedBy,
-    });
-    if (!decision.allowed) throw new GateError(decision);
-    const driveLinks = [];
-    const rootId = draft.clientId ? await rootFolderOf(draft.clientId) : null;
-    if (rootId && draft.clientId)
-      for (let i = 1; i <= images; i++) {
-        const w = await writeAgentOutput(
-          { drive, store: service.clients },
-          {
-            workspaceId: draft.workspaceId,
-            clientId: draft.clientId,
-            rootFolderId: rootId,
-            agentSlug: draft.agentSlug,
-            title: `Creatività ${i} di ${images}`,
-            extension: 'svg',
-            mimeType: 'image/svg+xml',
-            folder: '03_Marketing/Ads Meta',
-            runId: draft.runId,
-            draftId: draft.id,
-            content: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1350"><rect width="1080" height="1350" fill="#E63946"/><text x="540" y="675" font-size="64" fill="#fff" text-anchor="middle" font-family="sans-serif">Creativa simulata ${i}/${images}</text></svg>`,
-          },
-        );
-        driveLinks.push(w.link);
-      }
-    await new CostLedger(service.costs).record({
-      workspaceId: draft.workspaceId,
-      service: est.service,
-      model: est.model,
-      units: images,
-      unit: 'generation',
-      estimatedEur: est.eur,
-      actualEur: est.eur,
-      runId: draft.runId,
-      draftId: draft.id,
-      clientId: draft.clientId,
-      userId: draft.decidedBy,
-      accountLabel: 'Account personale (simulato)',
-      confirmedBy: draft.decidedBy,
-      mode: 'confirm',
-    });
-    return {
-      result: { simulata: true, immagini: images, spesaEur: est.eur, nota: decision.note ?? null },
-      driveLinks,
-    };
-  };
-  // Video ads: la stima viene dalle clip dello schema (`generazioni`: modello e durata di ognuna), non da `immagini`,
-  // che il payload di script-video-ads non ha. I video chiedono sempre conferma: qui la conferma è il Capo che ha
-  // approvato la bozza di spesa.
-  const videoSpendHandler: ActionHandler = async ({ draft, payload }) => {
-    const est = videoEstimate(payload);
-    const manifest = registry.get(draft.agentSlug)?.manifest;
-    const decision = await spendGate.authorizeSpend({
-      workspaceId: draft.workspaceId,
-      clientId: draft.clientId,
-      kind: 'video',
-      estimatedEur: est.eur,
-      unverified: est.unverified,
-      maxPerRunEur: manifest?.cost.maxPerRunEur ?? null,
-      confirmedBy: draft.decidedBy,
-    });
-    if (!decision.allowed) throw new GateError(decision);
-    const driveLinks = [];
-    const rootId = draft.clientId ? await rootFolderOf(draft.clientId) : null;
-    if (rootId && draft.clientId)
-      for (let i = 1; i <= est.clips; i++) {
-        const w = await writeAgentOutput(
-          { drive, store: service.clients },
-          {
-            workspaceId: draft.workspaceId,
-            clientId: draft.clientId,
-            rootFolderId: rootId,
-            agentSlug: draft.agentSlug,
-            title: `Clip video ${i} di ${est.clips}`,
-            extension: 'svg',
-            mimeType: 'image/svg+xml',
-            folder: '03_Marketing/Ads Meta',
-            runId: draft.runId,
-            draftId: draft.id,
-            content: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1920"><rect width="1080" height="1920" fill="#E63946"/><text x="540" y="960" font-size="64" fill="#fff" text-anchor="middle" font-family="sans-serif">Clip simulata ${i}/${est.clips}</text></svg>`,
-          },
-        );
-        driveLinks.push(w.link);
-      }
-    await new CostLedger(service.costs).record({
-      workspaceId: draft.workspaceId,
-      service: est.service,
-      model: est.model,
-      units: est.clips,
-      unit: 'generation',
-      estimatedEur: est.eur,
-      actualEur: est.eur,
-      runId: draft.runId,
-      draftId: draft.id,
-      clientId: draft.clientId,
-      userId: draft.decidedBy,
-      accountLabel: 'Account personale (simulato)',
-      confirmedBy: draft.decidedBy,
-      mode: 'confirm',
-    });
-    return {
-      result: { simulata: true, clip: est.clips, spesaEur: est.eur, nota: decision.note ?? null },
-      driveLinks,
-    };
   };
   const handlers: Record<string, ActionHandler> = {
     'clark-kent.richiesta-recensione': async ({ draft, payload }) => {
@@ -652,8 +547,6 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
       });
       return { result: { inviata: true, simulata: true, contactId: p.contactId } };
     },
-    'tony-stark.creativita-statiche': imageSpendHandler,
-    'tony-stark.script-video-ads': videoSpendHandler,
   };
   const actionExecutor = new ApprovedActionExecutor({
     store: service,
@@ -665,6 +558,7 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
   });
 
   // --- worker in-process: uno per ogni computer del seed (come l'app desktop di ciascuno)
+  const media = new FakeMediaGenerator({ delayMs: Math.min(llmDelayMs, 1500) });
   const runners = new Map<string, Runner>();
   const workers: Worker[] = [];
   const runnerFor = (userId: string): Runner => {
@@ -685,6 +579,7 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
         mcpTools: mcpToolPolicies(),
         spendPricer: listinoSpendPricer,
         chat: chatFor(userId),
+        media,
         live,
         // nella simulazione il testo si aggiorna più spesso: non c'è una quota di messaggi da rispettare
         ...(vivo ? { liveEveryMs: 600 } : {}),
@@ -765,7 +660,9 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
         capabilities: async () => [
           ...new Set([
             // un Viewer non lancia agenti: il suo computer non prende i job di run (le RLS sulle run lo rifiuterebbero)
-            ...(roles.get(d.user_id) === 'viewer' ? [] : ['claude', CLAUDE_CODE_CAPABILITY]),
+            ...(roles.get(d.user_id) === 'viewer'
+              ? []
+              : ['claude', CLAUDE_CODE_CAPABILITY, MEDIA_CAPABILITY]),
             ...(await caps(d.id)).filter(
               (c) => c !== TRANSCRIBER_CAPABILITY && !(c === 'claude' && roles.get(d.user_id) === 'viewer'),
             ),

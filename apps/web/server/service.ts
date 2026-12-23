@@ -50,10 +50,13 @@ import {
   type JsonObject,
   type Lesson,
   looksLikeHtml,
+  MEDIA_CAPABILITY,
   type Member,
   type MemberRole,
   MemoryEntry,
   makeEvent,
+  mediaPlanOf,
+  mediaResultsOf,
   mergeClientOptions,
   type NewClientAccount,
   type NewWorkspaceInput,
@@ -113,6 +116,7 @@ import type {
   NewClientForm,
   RefreshConnectorsResult,
   RemoveRunsResult,
+  SeenMessageCost,
   SkippedItem,
   StartingDraft,
   StopAllResult,
@@ -186,6 +190,7 @@ import {
 import { isClaudeCodeOfToday } from '../src/lib/claude-code.ts';
 import { DEVICE_ONLINE_MS } from '../src/lib/connections-matrix.ts';
 import { draftDeleteCheck, isRunActive, runControl } from '../src/lib/elimina.ts';
+import { canRetryExecution, type ExecutionJob, executionOf, runsByItself } from '../src/lib/esecuzione.ts';
 import { defaultJob } from '../src/lib/launch.ts';
 import { missingAccountText } from '../src/lib/lavori-automatici.ts';
 import { slimRunEvent } from '../src/lib/officina.ts';
@@ -239,6 +244,8 @@ const catalogOf = (slug: string): AgentCatalogEntry | undefined => AGENT_CATALOG
 
 /** Metodi che il browser può chiamare e i loro argomenti: `./rpc-args.ts`. */
 export { RPC_METHODS, type RpcMethod } from './rpc-args.ts';
+
+const CHECK_FIRST = 'Non si sa se è già avvenuta: prima il Capo controlla sul servizio e dice com’è andata.';
 
 interface Ctx {
   role: MemberRole;
@@ -1436,6 +1443,8 @@ export class BackendService {
       clients: Client[];
       votes: Feedback[];
       spend: { capEur: number; spentMonthEur: number } | null;
+      executionJobs: ReadonlyMap<Id, ExecutionJob>;
+      canGenerate: boolean;
     },
   ): DraftView {
     const agent = catalogOf(d.agentSlug) as AgentCatalogEntry;
@@ -1457,11 +1466,18 @@ export class BackendService {
       else reason = 'Il cliente non è assegnato a te.';
     }
     const action = this.rt.manifests.get(d.agentSlug)?.manifest.actions.find((a) => a.id === d.actionId);
-    // chiamata del connettore o piano del browser: la esegue una run dopo l'ok; altrimenti passi a mano (decisione 477)
+    // connettore, browser o generazione dei file: ci pensa il computer dopo l'ok; altrimenti passi a mano (decisioni
+    // 477 e 554). Un'azione senza vie dichiarate la fa da sola soltanto la demo, se ha un gestore finto.
     const declared = draftExecutionMode(action, d);
-    // fuori dalla demo nessuno esegue da solo un'azione senza vie dichiarate (immagini, video): va fatta a mano
     const executionMode: NonNullable<DraftView['executionMode']> =
-      declared === 'simulated' && !this.rt.simulated ? 'manual' : declared;
+      declared === 'simulated' && !this.rt.hasHandler(d.agentSlug, d.actionId) ? 'manual' : declared;
+    const job = extra.executionJobs.get(d.id) ?? null;
+    // nella demo connettori e browser rispondono subito, senza un lavoro in coda: conta solo un esito andato male
+    const execution =
+      this.rt.simulated && executionMode !== 'generate' && !job && d.status !== 'failed'
+        ? null
+        : executionOf(d, executionMode, job, Date.now());
+    const stuck = execution?.state === 'failed' || execution?.state === 'not_started';
     let spend: DraftView['spend'] = null;
     if (d.level === 'spend' && extra.spend) {
       // anteprima coerente con il gate che deciderà all'esecuzione: tipo di spesa dall'unità dell'azione (i video
@@ -1520,25 +1536,54 @@ export class BackendService {
       spend,
       executionMode,
       canMarkDone:
-        executionMode === 'manual' &&
-        (d.status === 'approved' || d.status === 'edited' || d.status === 'failed') &&
-        canDecide,
+        canDecide &&
+        (stuck ||
+          (executionMode === 'manual' &&
+            (d.status === 'approved' || d.status === 'edited' || d.status === 'failed'))),
+      execution,
+      canRetry: canDecide && canRetryExecution(d, execution),
+      canConfirmOutcome: c.role === 'capo' && execution?.state === 'unverified',
+      ...(executionMode === 'generate' && !extra.canGenerate ? { needsMuapi: true } : {}),
       ...draftDeleteCheck(c.role, d, this.assigned(c, d.clientId), new Date()),
     };
   }
 
   private async draftExtra(ws: Id) {
-    const [clients, feedback, settings] = await Promise.all([
+    const [clients, feedback, settings, executionJobs, devices] = await Promise.all([
       this.store.clients.list(ws),
       this.feedbackRows(ws),
       this.store.workspaces.getSettings(ws),
+      this.executionJobs(ws),
+      this.devices(ws),
     ]);
     const spentMonthEur = await this.store.costs.monthTotalEur(ws, romeMonth(new Date()));
     return {
       clients,
       votes: feedback.filter((x) => x.type === 'vote'),
       spend: { capEur: settings.monthlySpendCapEur, spentMonthEur },
+      executionJobs,
+      // il lavoro lo prende un computer di chi approva: nella demo quello finto sa sempre generare
+      canGenerate:
+        this.rt.simulated ||
+        devices.some((x) => x.userId === this.userId && x.capabilities.includes(MEDIA_CAPABILITY)),
     };
+  }
+
+  /** L'ultimo lavoro di esecuzione di ogni bozza approvata (chiave `execute:<id>`, poi `execute:<id>:<n>`). */
+  private async executionJobs(ws: Id): Promise<Map<Id, ExecutionJob>> {
+    const rows = await this.gw.select('job_queue', {
+      columns: ['dedupe_key', 'status', 'last_error'],
+      where: [f.eq('workspace_id', ws), f.prefix('dedupe_key', 'execute:')],
+      order: [{ column: 'created_at', desc: true }],
+      limit: 500,
+    });
+    const last = new Map<Id, ExecutionJob>();
+    for (const r of rows) {
+      const id = String(r.dedupe_key).split(':')[1] as Id;
+      if (!last.has(id))
+        last.set(id, { status: String(r.status), error: (r.last_error as string | null) ?? null });
+    }
+    return last;
   }
 
   async listDrafts(ws: Id): Promise<DraftView[]> {
@@ -1594,28 +1639,9 @@ export class BackendService {
             extra,
           )
         : v;
-    // SMS che partirà davvero: senza la conferma del Capo la run verrebbe rifiutata, quindi si chiede prima. Il Capo
-    // conferma un costo preciso: se quello di adesso è più alto lo deve rivedere (decisione 539)
-    let confirmSpend = false;
-    const cost = next.executionMode === 'mcp' ? next.messageCost : null;
-    if (decision.action !== 'reject' && !this.rt.simulated && cost) {
-      const covered = smsCostCovered(cost, decision.confirmCost);
-      confirmSpend = covered && c.role === 'capo';
-      if (c.role === 'capo' && !covered && (decision.confirmCost || next.spend?.mode === 'confirm'))
-        throw new DataError(
-          'conflict',
-          decision.action === 'edit'
-            ? `Con questa modifica l’invio costa ${smsCostText(cost)}: non è il costo che hai visto. Salva la modifica senza approvare, controlla il costo e poi approva.`
-            : decision.confirmCost
-              ? `Il costo è cambiato da quando hai aperto la bozza: ora ${smsCostText(cost)}. Controllala e approva di nuovo.`
-              : `Questa bozza invia SMS a pagamento (${smsCostText(cost)}). Approvala dall’app, dove confermi il costo.`,
-        );
-      if (!confirmSpend && next.spend?.mode === 'confirm')
-        throw new DataError(
-          'forbidden',
-          'Questa bozza invia SMS a pagamento: la approva il Capo, che conferma il costo.',
-        );
-    }
+    const confirmSpend =
+      decision.action !== 'reject' &&
+      this.confirmedSms(c, next, decision.confirmCost, decision.action === 'edit');
     if (decision.action === 'reject' && !decision.reason.trim())
       throw new DataError('invalid', 'Il rifiuto richiede un motivo: serve ad Alfred per imparare.');
 
@@ -1698,69 +1724,206 @@ export class BackendService {
         );
       }
     }
-    // Esecuzione dopo l'ok (decisione 477): una bozza con la chiamata o il piano mette in coda una run, una volta
-    // sola; la prende un computer di chi approva (job manuale) e il runner la esegue con la guardia.
-    if (
-      d.status !== 'rejected' &&
-      !this.rt.simulated &&
-      (next.executionMode === 'mcp' || next.executionMode === 'browser')
-    )
-      await this.enqueueExecution(ws, d, next.executionMode, confirmSpend);
-    // Azione simulata: parte una sola volta (presa in carico atomica nel DataStore, chiave = id della bozza).
-    else if (d.status !== 'rejected' && this.rt.hasHandler(d.agentSlug, d.actionId)) {
+    // Esecuzione dopo l'ok: la decisione è già salvata, un errore qui va nel feed e la bozza offre «Riprova»
+    if (d.status !== 'rejected')
       try {
-        await this.rt.executeDraft(d.id, me);
+        await this.execute(ws, d, next.executionMode, confirmSpend);
       } catch (e) {
         await this.log(
           ws,
           d.clientId,
           'draft.execution_failed',
-          `Esecuzione non riuscita per "${d.title}": ${e instanceof Error ? e.message : String(e)}`,
+          `Esecuzione non partita per "${d.title}": ${e instanceof Error ? e.message : String(e)}`,
+          { type: 'draft', id: d.id },
+        );
+      }
+    this.emit(ws, 'drafts', 'agents', 'wall', 'activity', 'memory', 'clients');
+    return this.freshView(ws, c, draftId);
+  }
+
+  private async freshView(ws: Id, c: Ctx, draftId: Id): Promise<DraftView> {
+    return this.draftView((await this.store.drafts.get(draftId)) as Draft, c, await this.draftExtra(ws));
+  }
+
+  /** La bozza su cui agire dopo la decisione, solo per chi può deciderla. */
+  private async decidable(ws: Id, draftId: Id): Promise<{ c: Ctx; d: Draft; v: DraftView }> {
+    const c = await this.ctx(ws);
+    const d = await this.store.drafts.get(draftId);
+    if (!d || d.workspaceId !== ws) throw new DataError('not_found', 'Bozza non trovata.');
+    const v = this.draftView(d, c, await this.draftExtra(ws));
+    if (!v.canDecide)
+      throw new DataError('forbidden', v.cannotDecideReason ?? 'Non puoi decidere questa bozza.');
+    return { c, d, v };
+  }
+
+  /**
+   * SMS che partirà davvero: senza la conferma del Capo la run verrebbe rifiutata, quindi si chiede prima. Il Capo
+   * conferma un costo preciso: se quello di adesso è più alto lo deve rivedere (decisione 539). `true` = confermato.
+   */
+  private confirmedSms(c: Ctx, v: DraftView, seen: SeenMessageCost | undefined, edited = false): boolean {
+    const cost = v.executionMode === 'mcp' ? v.messageCost : null;
+    if (this.rt.simulated || !cost) return false;
+    const covered = smsCostCovered(cost, seen);
+    if (c.role === 'capo' && !covered && (seen || v.spend?.mode === 'confirm'))
+      throw new DataError(
+        'conflict',
+        edited
+          ? `Con questa modifica l’invio costa ${smsCostText(cost)}: non è il costo che hai visto. Salva la modifica senza approvare, controlla il costo e poi approva.`
+          : seen
+            ? `Il costo è cambiato da quando hai aperto la bozza: ora ${smsCostText(cost)}. Controllala e approva di nuovo.`
+            : `Questa bozza invia SMS a pagamento (${smsCostText(cost)}). Approvala dall’app, dove confermi il costo.`,
+      );
+    const confirmed = covered && c.role === 'capo';
+    if (!confirmed && v.spend?.mode === 'confirm')
+      throw new DataError(
+        'forbidden',
+        'Questa bozza invia SMS a pagamento: la approva il Capo, che conferma il costo.',
+      );
+    return confirmed;
+  }
+
+  /**
+   * Fa partire l'azione approvata: in coda per un computer di chi ha dato l'ok (decisione 477), dove il runner la esegue
+   * con la guardia, una volta sola. Nella demo connettori e browser hanno un gestore finto che risponde subito; i file
+   * da generare passano dalla coda anche lì.
+   */
+  private async execute(
+    ws: Id,
+    d: Draft,
+    mode: DraftView['executionMode'],
+    confirmSpend: boolean,
+  ): Promise<void> {
+    if (!runsByItself(mode) || (this.rt.simulated && mode !== 'generate')) {
+      if (this.rt.hasHandler(d.agentSlug, d.actionId)) await this.rt.executeDraft(d.id, this.me());
+      return;
+    }
+    if (!this.store.drafts.enqueueExecution) throw new Error('esecuzione non disponibile su questo server');
+    const action = this.rt.manifests.get(d.agentSlug)?.manifest.actions.find((a) => a.id === d.actionId);
+    const caps = executionCapabilities(action, mode);
+    // la conferma di spesa non sta nei contratti del repository: si chiama la RPC direttamente
+    if (confirmSpend)
+      await this.gw.rpc(
+        'enqueue_draft_execution',
+        { p_draft_id: d.id, p_capabilities: caps, p_confirm_spend: true },
+        'scalar',
+        { casts: { p_draft_id: 'uuid', p_capabilities: 'text[]', p_confirm_spend: 'boolean' } },
+      );
+    else await this.store.drafts.enqueueExecution(d.id, caps);
+    const how = {
+      mcp: 'La fa il tuo computer appena è acceso, con il connettore.',
+      browser: 'La fa il tuo computer appena è acceso, con il browser.',
+      generate: 'I file li genera il tuo computer con MuAPI appena è acceso, poi vanno su Drive.',
+    }[mode];
+    await this.log(ws, d.clientId, 'draft.execution_queued', `Esecuzione in coda: "${d.title}". ${how}`, {
+      type: 'draft',
+      id: d.id,
+    });
+  }
+
+  /** «Riprova» (decisione 560): non è partita o non è riuscita, e chi può approvarla la fa ripartire. */
+  retryDraft(ws: Id, draftId: Id, confirmCost?: SeenMessageCost | null): Promise<DraftView> {
+    return this.rt.serial(`draft:${draftId}`, async () => {
+      const { c, d, v } = await this.decidable(ws, draftId);
+      if (v.execution?.state === 'unverified') throw new DataError('conflict', CHECK_FIRST);
+      if (!v.canRetry)
+        throw new DataError(
+          'conflict',
+          v.execution?.state === 'failed'
+            ? 'I tentativi per questa bozza sono finiti: serve una bozza nuova.'
+            : 'Questa bozza non è da riprovare.',
+        );
+      await this.execute(ws, d, v.executionMode, this.confirmedSms(c, v, confirmCost ?? undefined));
+      this.emit(ws, 'drafts', 'agents', 'wall', 'activity');
+      return this.freshView(ws, c, draftId);
+    });
+  }
+
+  /**
+   * Non si sapeva se era avvenuta e il Capo ha controllato sul servizio (decisione 560): «avvenuta» chiude la bozza e fa
+   * partire ciò che la aspettava, «non avvenuta» la riapre a «Riprova».
+   */
+  confirmDraftOutcome(ws: Id, draftId: Id, outcome: 'executed' | 'not_executed'): Promise<DraftView> {
+    return this.rt.serial(`draft:${draftId}`, async () => {
+      const { c, d, v } = await this.decidable(ws, draftId);
+      if (c.role !== 'capo') throw new DataError('forbidden', 'Com’è andata lo può dire solo il Capo.');
+      if (!v.canConfirmOutcome) throw new DataError('conflict', 'L’esito di questa bozza è già noto.');
+      const done = await this.store.drafts.confirmExecutionOutcome(draftId, outcome);
+      const yes = outcome === 'executed';
+      await this.log(
+        ws,
+        d.clientId,
+        yes ? 'draft.executed' : 'draft.execution_failed',
+        `${await this.myName(ws)} ha controllato: "${d.title}" ${yes ? 'è andata a buon fine' : 'non è avvenuta, si può riprovare'}.`,
+        { type: 'draft', id: d.id },
+      );
+      if (yes) await this.afterDoneByPerson(ws, done, d.executionResult);
+      this.emit(ws, 'drafts', 'agents', 'wall', 'activity');
+      return this.freshView(ws, c, draftId);
+    });
+  }
+
+  /**
+   * Una persona ha detto che l'azione è fatta: la spesa che il computer non aveva ancora registrato entra nei costi, e i
+   * lavori che la aspettavano partono come dopo un'esecuzione riuscita (decisione 554).
+   */
+  private async afterDoneByPerson(ws: Id, d: Draft, before: unknown): Promise<void> {
+    const me = this.me();
+    const action = this.rt.manifests.get(d.agentSlug)?.manifest.actions.find((a) => a.id === d.actionId);
+    const paid = new Set(mediaResultsOf(before).flatMap((r) => (r.pagata ? [r.id] : [])));
+    const items = mediaPlanOf(d.actionId, d.payload)?.items.filter((i) => !paid.has(i.id)) ?? null;
+    if (d.level === 'spend' && action?.cost && items?.length !== 0) {
+      const prices = items?.map(
+        (i) =>
+          listinoSpendPricer({
+            service: 'muapi',
+            model: i.model,
+            kind: i.kind,
+            count: 1,
+            ...(i.seconds !== null ? { durationSeconds: i.seconds } : {}),
+          }).eur,
+      );
+      const eur = prices
+        ? prices.some((x) => x === null)
+          ? null
+          : prices.reduce<number>((sum, x) => sum + (x ?? 0), 0)
+        : d.estimatedCostEur;
+      const p = (d.payload ?? {}) as { servizio?: unknown; modello?: unknown };
+      const models = new Set(items?.map((i) => i.model));
+      const model = items ? (models.size === 1 ? [...models][0] : null) : p.modello;
+      try {
+        await this.store.costs.record({
+          workspaceId: ws,
+          runId: null,
+          draftId: d.id,
+          clientId: d.clientId,
+          service: typeof p.servizio === 'string' ? p.servizio : action.cost.service,
+          model: typeof model === 'string' ? model : null,
+          units: items?.length ?? 1,
+          unit: 'generation',
+          costEstimatedEur: eur === null ? 0 : Math.round(eur * 10_000) / 10_000,
+          costActualEur: null,
+          userId: me,
+          accountLabel: null,
+          confirmedBy: d.decidedBy ?? me,
+          ...(eur === null ? { costUnknown: true } : {}),
+        });
+      } catch (e) {
+        await this.log(
+          ws,
+          d.clientId,
+          'draft.execution_failed',
+          `Spesa non registrata per "${d.title}": ${e instanceof Error ? e.message : String(e)}`,
           { type: 'draft', id: d.id },
         );
       }
     }
-    this.emit(ws, 'drafts', 'agents', 'wall', 'activity', 'memory', 'clients');
-    const fresh = (await this.store.drafts.get(draftId)) as Draft;
-    return this.draftView(fresh, c, await this.draftExtra(ws));
-  }
-
-  /** Mette in coda la run che esegue la bozza approvata (RPC `enqueue_draft_execution`); un errore va nel feed. */
-  private async enqueueExecution(
-    ws: Id,
-    d: Draft,
-    mode: 'mcp' | 'browser',
-    confirmSpend = false,
-  ): Promise<void> {
-    const action = this.rt.manifests.get(d.agentSlug)?.manifest.actions.find((a) => a.id === d.actionId);
-    try {
-      if (!this.store.drafts.enqueueExecution) throw new Error('esecuzione non disponibile su questo server');
-      const caps = executionCapabilities(action, mode);
-      // la conferma di spesa non sta nei contratti del repository: si chiama la RPC direttamente
-      if (confirmSpend)
-        await this.gw.rpc(
-          'enqueue_draft_execution',
-          { p_draft_id: d.id, p_capabilities: caps, p_confirm_spend: true },
-          'scalar',
-          { casts: { p_draft_id: 'uuid', p_capabilities: 'text[]', p_confirm_spend: 'boolean' } },
-        );
-      else await this.store.drafts.enqueueExecution(d.id, caps);
-      await this.log(
-        ws,
-        d.clientId,
-        'draft.execution_queued',
-        `Esecuzione in coda: "${d.title}". La fa il tuo computer appena è acceso, ${mode === 'browser' ? 'con il browser' : 'con il connettore'}.`,
-        { type: 'draft', id: d.id },
-      );
-    } catch (e) {
-      await this.log(
-        ws,
-        d.clientId,
-        'draft.execution_failed',
-        `Esecuzione non messa in coda per "${d.title}": ${e instanceof Error ? e.message : String(e)}`,
-        { type: 'draft', id: d.id },
-      );
-    }
+    const ref = { draftId: d.id, runId: d.runId, agentSlug: d.agentSlug, clientId: d.clientId };
+    await this.startAfter(
+      ws,
+      makeEvent('draft.executed', ws, { type: 'person', userId: me }, { ...ref, ok: true, driveLinks: [] }),
+      `Con «${d.title}» fatta`,
+      { type: 'draft', id: d.id },
+    );
   }
 
   /** La modifica arriva anche in ciò che parte, o non si salva: la stessa regola dell'editor (decisione 544). */
@@ -1795,17 +1958,15 @@ export class BackendService {
   }
 
   private async markDraftDoneNow(ws: Id, draftId: Id): Promise<DraftView> {
-    const c = await this.ctx(ws);
-    const d = await this.store.drafts.get(draftId);
-    if (!d || d.workspaceId !== ws) throw new DataError('not_found', 'Bozza non trovata.');
-    const extra = await this.draftExtra(ws);
-    const v = this.draftView(d, c, extra);
-    if (v.executionMode !== 'manual') throw new DataError('invalid', 'Questa azione non è manuale.');
-    if (!v.canDecide)
-      throw new DataError('forbidden', v.cannotDecideReason ?? 'Non puoi segnarla come fatta.');
+    const { c, d, v } = await this.decidable(ws, draftId);
+    if (v.executionMode !== 'manual' && !runsByItself(v.executionMode))
+      throw new DataError('invalid', 'Questa azione non è manuale.');
     if (d.status === 'executed') throw new DataError('conflict', 'È già stata segnata come fatta.');
     if (d.status !== 'approved' && d.status !== 'edited' && d.status !== 'failed')
       throw new DataError('conflict', 'Prima la bozza va approvata.');
+    if (v.execution?.state === 'unverified') throw new DataError('conflict', CHECK_FIRST);
+    if (!v.canMarkDone)
+      throw new DataError('conflict', 'Ci sta pensando il tuo computer: aspetta com’è andata.');
     const me = this.me();
     const claimed = await this.store.drafts.claimExecution(draftId);
     if (!claimed) throw new DataError('conflict', 'È già stata segnata come fatta o è in corso.');
@@ -1814,7 +1975,13 @@ export class BackendService {
       await this.store.drafts.markExecuted(draftId, {
         attempt,
         ok: true,
-        executionResult: { manuale: true, confermataDa: me, confermataIl: new Date().toISOString() },
+        executionResult: {
+          manuale: true,
+          confermataDa: me,
+          confermataIl: new Date().toISOString(),
+          // ciò che il computer aveva già generato o provato resta leggibile
+          ...(d.executionResult ? { esitoPrecedente: d.executionResult } : {}),
+        },
       });
     } catch (e) {
       // la presa in carico non resta appesa per 5 minuti se l'esito non si registra
@@ -1828,9 +1995,9 @@ export class BackendService {
       `${await this.myName(ws)} ha segnato come fatta a mano: ${d.title}`,
       { type: 'draft', id: d.id },
     );
+    await this.afterDoneByPerson(ws, d, d.executionResult);
     this.emit(ws, 'drafts', 'agents', 'wall', 'activity');
-    const fresh = (await this.store.drafts.get(draftId)) as Draft;
-    return this.draftView(fresh, c, await this.draftExtra(ws));
+    return this.freshView(ws, c, draftId);
   }
 
   // ------------------------------------------------------------ Piano di Zeno in sequenza (decisioni 463-469)
