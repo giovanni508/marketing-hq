@@ -103,7 +103,7 @@ Il dettaglio operazione per operazione, con le alternative, è in `.claude/skill
 | **Leggere le recensioni Google e Facebook** (Clark Kent) | ❌ nel connettore | HighLevel ha annunciato il 16/12/2026 un'API pubblica **v3 di sola lettura** per le recensioni (scope `reputation/reviews.readonly`: List Reviews, Get Review Details, List Review Sources; fonte: annuncio "Reputation Public API" e pagina "Reviews" del marketplace), non ancora nel catalogo del connettore (`search_operations` "reputation reviews" del 19/12 restituisce solo le recensioni dei prodotti). Alternative: API Google Business Profile (`accounts.locations.reviews.list`, richiede l'accesso approvato da Google, circa 14 giorni) oppure importazione manuale delle recensioni nel contesto della run |
 | **Rispondere alle recensioni** (Clark Kent) | ❌ | Nello stesso annuncio del 16/12/2026, sezione "What's Coming Next": risposte alle recensioni Google e Facebook via API, senza data. Alternative: **manuale** (default nel manifest: il testo approvato si incolla in GHL → Reputation → Recensioni) oppure API Google Business Profile `updateReply` (connettore `google-business` da creare). La risposta generata dall'AI di GHL non si usa: non passa dalle nostre approvazioni |
 | **Richiedere recensioni** (Clark Kent) | ⚠️ parziale | L'invio della richiesta di recensione della Reputation via API non c'è: l'annuncio del 16/12/2026 lo elenca tra le novità in arrivo ("What's Coming Next": invio e tracciamento delle richieste via SMS, Email e WhatsApp), senza data. **Da una run**: SMS con `send-a-new-message` e il link alla recensione, solo a contatti con consenso (§6). Alternativa: workflow `[HQ]` con l'azione "Review Request" (nome predefinito "Send Review Request", email o SMS; variante WhatsApp), montato da Giovanni (fonte: help HighLevel 155000003291 e 155000004326) |
-| Leggere lead, appuntamenti, conversazioni (Charles Xavier, Steve Rogers) | ✅ | Contatti, `get-calendar-events`, conversazioni |
+| Leggere lead, trattative, appuntamenti, incassi, conversazioni (Mira, Rio, Gus, Vera, Nilo, Pia) | ✅ | Solo i gruppi dichiarati nel manifest e con i dati ridotti (sotto) |
 | Inviare messaggi (Steve Rogers, Natasha Romanoff) | ✅ `send-a-new-message` | Azione reale: solo dopo approvazione |
 | Workflow (Giovanni) | ✅ crea (sempre in `draft`), aggiorna (solo in bozza), valida, pubblica (`workflows.publish`), log | Disponibile solo sulle sub-account abilitate (private beta). Niente duplicazione nativa: si legge la definizione e la si ricrea come `[HQ] … (copia)` |
 | Template email (Giovanni) | ✅ `create-email-template` (HTML, builder, testo), prova d'invio | Merge field in Handlebars (`{{contact.first_name}}`, valore di riserva `{{default contact.first_name "ciao"}}`): lo dice il catalogo del connettore (`describe_operation` di `create-email-template`), che aggiunge che i filtri Liquid (`| default:`) non sono supportati e bloccano l'invio; il valore di riserva è documentato anche nell'help HighLevel 155000007825 (un articolo più vecchio, 155000004390, dice il contrario e sembra superato) |
@@ -114,6 +114,19 @@ Il dettaglio operazione per operazione, con le alternative, è in `.claude/skill
 | Funnel e pagine (Giovanni) | ❌ in creazione (lettura e redirect sì) | Istruzioni manuali con la specifica di Stephen Strange; HTML approvato in un elemento di codice personalizzato |
 | Pubblicazione social (Wanda Maximoff, alternativa a Meta) | ✅ Social Planner `create-post` (verificato con `search_operations` il 19/12) | Requisiti dalla documentazione del marketplace: `accountIds` presi dalla Get Accounts API, "All account IDs must be valid connected accounts for the location"; per Instagram il media è obbligatorio; un post va su tutti gli account e la didascalia si taglia al limite più restrittivo. Instagram solo con account Business o Creator (help HighLevel 48001213003) |
 | Fatture e pagamenti (Natasha Romanoff) | Da verificare | Cercare le operazioni `invoices` / `payments` con `search_operations` prima dell'attivazione |
+
+**Dati di persone (decisione 548).** Un agente legge contatti, trattative, appuntamenti, incassi e conversazioni solo se la sua automazione lo dichiara (`ghlReads`), e solo sulla Location del cliente. Telefoni, email, indirizzi, note e dati delle carte non gli arrivano mai.
+
+| Agente | Cosa legge | Nomi |
+|---|---|---|
+| Gus | contatti, trattative, appuntamenti, incassi (l'avviso sui cali: senza incassi) | no |
+| Vera | incassi e fatture | sì |
+| Rio | conversazioni e scheda di chi scrive (la classificazione: solo conversazioni) | sì |
+| Mira | briefing: contatti, trattative, appuntamenti, conversazioni; riepilogo: anche incassi, senza conversazioni | briefing sì, riepilogo no |
+| Nilo | richiesta di recensioni: appuntamenti, conversazioni, scheda | sì |
+| Pia | conversazioni | messaggi sì, report no |
+
+Operazioni di ogni gruppo: `GHL_READ_GROUPS` in `packages/core/src/guard/ghl-reads.ts`.
 
 ### 2.2 Permessi (scope OAuth)
 

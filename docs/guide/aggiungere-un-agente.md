@@ -148,14 +148,19 @@ Ogni automazione viene dal catalogo `docs/AUTOMAZIONI.md` (numero, nome, quando 
 1. scegli un `id` nel formato `<slug>.<nome-kebab>` (es. `nome-agente.report-mensile`), che inizia con lo slug dell'agente;
 2. indica il suo numero del catalogo in `number` (da 1 a 76). Un'automazione nuova va prima concordata con Giovanni e inserita nel catalogo: senza una voce nel catalogo il test non passa;
 3. scegli il `trigger`:
-   - `{ "type": "schedule", "cron": "0 8 1 * *", "timezone": "Europe/Rome" }` per un orario;
+   - `{ "type": "schedule", "cron": "0 8 1 * *", "timezone": "Europe/Rome" }` per un orario; con `"at": "briefing"` l'ora è quella del briefing scelta in Team;
    - `{ "type": "event", "event": "ghl.appointment_completed" }` per un evento;
    - `{ "type": "manual" }` per il lancio a mano;
-   - `{ "type": "after_approval", "of": "<id dell'azione>" }` per partire dopo un'approvazione;
+   - `{ "type": "after_approval", "of": "<id dell'azione>" }` per partire dopo un'approvazione. `of` può essere una lista: il lavoro segue più tipi di bozza e ne riceve il testo approvato;
 4. indica `tools` (connettori usati) e `level` (`read`, `draft`, `action` o `spend`);
 5. se l'automazione esegue un'azione, metti `actionId` con l'id di un'azione presente in `actions`;
 6. imposta `phase1`: `coming_soon` finché non è approvata per la Fase 1. In Fase 1 si attivano solo quelle indicate nel prompt di progetto;
-7. imposta `defaultEnabled`: `true` solo per le automazioni che devono partire da sole quando l'agente è acceso per un cliente.
+7. imposta `defaultEnabled`: `true` solo per le automazioni che devono partire da sole quando l'agente è acceso per un cliente. I lavori a orario partono comunque solo se il Capo ha acceso «Lavori a orario» in Team (decisione 551);
+8. aggiungi solo se serve (contratti 1.13):
+   - `ghlReads: { "groups": ["deals", "payments"], "names": false }` se legge da GoHighLevel dati di persone. Gruppi: `leads`, `deals`, `appointments`, `payments`, `conversations`, `contact`. Senza, vede solo la configurazione dell'account. Chiedi `names: true` solo se deve chiamare qualcuno per nome;
+   - `startsFrom: ["tony-stark.pacchetto-annunci"]` se, lanciato a mano, parte da una bozza approvata: compare la scelta «Parte da»;
+   - `"hq"` tra i `tools`, con `"scope": "workspace"`, se deve ricevere la situazione di HQ Lab (bozze in attesa, lavori non riusciti, file nuovi). Con `perPerson: true` ne parte uno per ogni persona con il computer acceso;
+   - `builtin: true` se il lavoro lo fa già il programma da solo e non deve consumare Claude.
 
 Regola del test: ogni automazione deve esistere anche nel catalogo del codice (`packages/core/src/catalog/automations.ts`). Il test di `agents/test/manifests.test.ts` controlla che manifest e catalogo coincidano.
 

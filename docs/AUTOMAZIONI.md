@@ -124,9 +124,9 @@
 
 | # | Automazione | Quando | Strumenti | Livello |
 | --- | --- | --- | --- | --- |
-| 54 | Briefing del mattino per ogni persona ★ | Giorni feriali, all’orario del briefing scelto in Team | GHL, Meta, Calendar, Drive | Lettura |
-| 55 | Riepilogo settimanale per il capo ★ | Venerdì 17:00 | Tutti | Bozza |
-| 56 | Avviso nuovi materiali su Drive ★ | Giorni feriali alle 12 e alle 17 | Drive | Lettura |
+| 54 | Briefing del mattino per ogni persona ★ | Giorni feriali, all’orario del briefing scelto in Team | HQ, GHL, Meta, Calendar, Drive | Lettura |
+| 55 | Riepilogo settimanale per il capo ★ | Venerdì 17:00 | HQ, GHL, Meta, Drive | Bozza |
+| 56 | Avviso nuovi materiali su Drive ★ | Giorni feriali alle 12 e alle 17 (spento di base) | HQ, Drive | Lettura |
 
 ## Barry Allen · Lavori d'ufficio
 

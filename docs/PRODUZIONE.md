@@ -51,7 +51,7 @@ Cosa **non** può girare su Vercel e dove va:
 
 Dopo una scrittura il server di Vercel non deve avvisare nessuno: lo fa Postgres. Dove serve un evento del bus nato su Vercel (es. `client.created`, `draft.approved` per le automazioni `after_approval`), il server lo trasmette sul canale privato con l'endpoint REST di Realtime (`/realtime/v1/api/broadcast`, `private: true`) **con il JWT della persona** (la policy della 137 lascia trasmettere Capo, Manager, Operatore). Scartato: SSE come ponte (una funzione Vercel tenuta aperta costa tempo di esecuzione e si chiude comunque; con più istanze ogni istanza vedrebbe solo le sue scritture).
 
-**Drive.** Su Vercel non ci sono token Google: il link della cartella si salva (id ricavato dal link, migrazione 000300), ma le sottocartelle e l'indice dei materiali li fa un **job `drive_sync`** sul computer di chi ha Drive collegato (decisione 227). I file non passano mai da Supabase né da Vercel. In locale resta tutto com'è (Drive simulato su disco).
+**Drive.** Su Vercel non ci sono token Google: il link della cartella si salva (id ricavato dal link, migrazione 000300), ma le sottocartelle e l'indice dei materiali li fa un **job `drive_sync`** sul computer di chi ha Drive collegato (decisione 227). L'elenco dei materiali si rilegge anche ogni ora e prima di ogni run (decisione 556). I file non passano mai da Supabase né da Vercel. In locale resta tutto com'è (Drive simulato su disco).
 
 **Decisione 231 — Vercel Hobby è "per uso personale e non commerciale".** HQ Lab è uno strumento interno di un'agenzia: secondo le condizioni di Vercel il piano gratuito potrebbe non coprirlo. Non si cambia il disegno (Next su Node gira anche su Netlify, Cloudflare o su un computer), ma **la scelta è di Giovanni**: restare su Hobby finché è un uso interno e leggero, passare a Pro (20 $/mese) o spostare l'hosting. Annotato in `docs/DOMANDE.md` come domanda aperta.
 
@@ -97,7 +97,7 @@ Dopo una scrittura il server di Vercel non deve avvisare nessuno: lo fa Postgres
 - **Agenti**: i toggle li crea il trigger `client_default_agents` (decisione 18): accesi Charles Xavier, Victor Stone, Alfred; Zeno e gli altri spenti, si accendono dalla scheda (Capo o Manager assegnato). Funziona perché `create_workspace` crea le righe `agents` (senza, nessun toggle).
 - **Chat**: il canale `cliente:<id>` esiste da sé (decisione 99), nessuna riga da creare.
 - **Drive**: si salva la cartella radice (`drive_folders`, `is_root`). Le sottocartelle del template: in simulazione subito (`ensureClientFolderStructure` sul Drive simulato, come "Crea struttura" oggi); in produzione un job `drive_sync` `{ action: 'ensure_structure', clientId }` con capacità `google-drive`, che prende un computer di chi può operare sul cliente (pezzo B4). Se nessuno lo prende entro 15 minuti la scheda lo dice ("Collega Drive sul tuo computer e riprova").
-- **Classificazione e onboarding**: l'evento `client.created` (già nei contratti) va sul canale privato; le automazioni che lo ascoltano (Alfred #75, Zeno #70) partono quando lo scheduler sarà collegato al runner del computer (§11). Con un settore scelto da chi crea, la classificazione di Alfred deve proporre solo i secondari (nota per il prompt-engineer).
+- **Classificazione e onboarding**: l'evento `client.created` (già nei contratti) va sul canale privato; le automazioni che lo ascoltano (Alfred #75, Zeno #70) partono dal computer HQ, con «Lavori a orario» acceso in Team (decisione 551). Con un settore scelto da chi crea, la classificazione di Alfred deve proporre solo i secondari (nota per il prompt-engineer).
 - **Telegram**: il gruppo si lega dopo, dalla scheda (come oggi).
 
 ---
@@ -359,7 +359,7 @@ Ordine consigliato: B1 e B2 per primi (F1, F2 dipendono dalle risposte del serve
 - **Telegram in produzione**: deploy delle Edge Function, webhook, `pg_cron` + `pg_net` con il segreto in Vault, agire come la persona in Deno (`docs/TELEGRAM.md` §12.2). Fino ad allora il bot resta sul computer (long polling) puntato a Supabase, oppure spento.
 - **Notifiche push in produzione**: Edge Function con service-role richiamata da un trigger del DB (o dal runner del computer), chiavi VAPID nei segreti; la UI di iscrizione funziona già come la persona.
 - **Drive vero dall'app**: oggi solo il link e i job sul computer; un selettore di cartelle nel browser richiederebbe un token Google nel browser (scartato).
-- **Scheduler** sul computer preferito (automazioni programmate ed eventi come `client.created`), con l'elezione di un solo computer.
+- ~~Scheduler sul computer preferito~~: fatto (decisione 551). Gira in ogni computer HQ acceso; la chiave unica in coda evita i doppioni.
 - **Inviti via email automatici** (`platform-invite`, decisione 240) e un SMTP proprio.
 - **Backup**: il piano gratuito non ha backup scaricabili: `supabase db dump` periodico sul computer di Giovanni.
 - **Pausa del progetto gratuito** dopo 7 giorni senza richieste: il battito dei computer lo tiene sveglio; se tutti restano spenti una settimana, si riattiva dalla dashboard.

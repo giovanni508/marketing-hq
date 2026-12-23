@@ -111,7 +111,7 @@ _Chiuse nel blocco di integrazione (`feat/integrazione`, decisioni 36–55)._
 ### Correzioni della revisione di backend 2 (`feat/backend-3`, decisioni 81–88)
 
 - ✅ Conferma di spesa degli SMS nel lancio diretto: la dà chi lancia (81).
-- ✅ Pubblicazioni ferme dopo "da verificare" o `needs_device`: ripresa con chiave per tentativo, mai duplicati (82). **Resta**: chiamare `resumeExpiredPublications` dopo `expireUnclaimed` nel ciclo dello scheduler (non c'è ancora un ciclo che lo faccia); l'app deve usare `confirmPublicationOutcome` al posto di `drafts.confirmExecutionOutcome` per le pubblicazioni.
+- ✅ Pubblicazioni ferme dopo "da verificare" o `needs_device`: ripresa con chiave per tentativo, mai duplicati (82). Lo scheduler ora gira nel computer HQ (decisione 551). **Resta**: chiamare `resumeExpiredPublications` dopo `expireUnclaimed`; l'app deve usare `confirmPublicationOutcome` al posto di `drafts.confirmExecutionOutcome` per le pubblicazioni.
 - ✅ "Da verificare" non dipende da chi chiama dopo: flag di idempotenza salvato alla presa in carico, migrazione `20261219001100` (83).
 - ✅ Segmenti SMS con caratteri estesi GSM e UCS-2 (84).
 - ✅ Orario o didascalia cambiati nel piano approvato: bozza e job ricreati senza doppioni (85). **Proposta**: RPC `supersede_draft` solo Capo.

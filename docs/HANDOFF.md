@@ -15,7 +15,7 @@ Documenti di riferimento, tutti in `docs/`:
 |---|---|
 | `ARCHITETTURA.md`, `AUTOMAZIONI.md` | Il disegno di partenza |
 | `PRODUZIONE.md` | Come gira in produzione: Vercel + Supabase + il "computer" di ogni persona |
-| `DECISIONI.md` | Il registro di tutte le decisioni, **1-547** senza buchi (la 410 e la 430 stanno in fondo, prima della 441). La prima libera è la **548** |
+| `DECISIONI.md` | Il registro di tutte le decisioni, **1-558** senza buchi (la 410 e la 430 stanno in fondo, prima della 441; 553, 555 e la seconda parte della 554 sono progetti da fare). La prima libera è la **559** |
 | `guide/passa-a-claude-code.md` | Guida per chi usa HQ Lab: il bottone «Passa a Claude Code» |
 | `superpowers/plans/2026-12-22-caverna-viva.md` | Il piano della richiesta grande del 22/12 (grafica, Officina, fonti, Claude Code, cliente finto) |
 | `STATO.md` | Il cruscotto (aggiornato fino alla produzione; gli ultimi giorni sono in questo file) |
@@ -194,7 +194,7 @@ In alternativa, Giovanni rifà il comando Collega Claude.
 - **Piani e contenuti (530-539).** Il piano editoriale del mese parte da solo; ogni passo riceve il lavoro dei passi prima; un passo non riuscito ferma il piano e si dice; profilo e opzioni per cliente; il Capo conferma il costo degli SMS.
 - **Dall'interfaccia (540-544, 547).** Profilo e dati del cliente si correggono dalla scheda; «Lancia» chiede quale lavoro; modificando una bozza cambia anche ciò che parte; scheda «Da fare» per i passi a mano; le schermate si aggiornano anche con la rete lenta.
 - **Prompt per Opus 5.6 (495-498).** Corretti solo i difetti confermati da Giovanni. **Non toccare** «cerca troppo» e «citazioni fuori posto»: non li ha confermati. Le approvazioni su pubblicazioni, spese e invii restano.
-- **Prova con un cliente immaginario** («Studio Vertice Demo», decisione 537): `apps/web/server/scenario/`, con Claude vero e nessun connettore vero. Fatti il giro «produzione» (17 lavori, nessun difetto grave degli agenti) e il giro «piani» (il piano in sequenza funziona). **In corso, ramo `feat/cv-connettori-finti`** (worktree `cliente-finto`): account GoHighLevel e Meta finti, per provare anche le letture e l'esecuzione dopo l'ok.
+- **Prova con un cliente immaginario** («Studio Vertice Demo», decisione 537): `apps/web/server/scenario/`, con Claude vero e nessun connettore vero. Fatti il giro «produzione» (17 lavori, nessun difetto grave degli agenti), il giro «piani» (il piano in sequenza funziona) e i giri con account GoHighLevel e Meta finti: A 37 controlli su 37, B 50 su 54 (i 4 erano 2 errori dello script e 2 conseguenze).
 
 **Ramo `feat/account-claude`: UNITO in `review/produzione` (`5afa564`) e portato online il 2026-12-21.** Decisioni **401-408**. Migrazione `20261220002500` applicata (48 in totale). Controlli §3 verdi. Resta: aggiornare il PC di Giovanni (§5) e provare dal vivo (decisione 408: `claude auth login` da collegato, `claude mcp get` con l'id `mcpsrv_…`, Autorizza, spia di Memoria HQ verde, riga nell'icona).
 
@@ -216,6 +216,15 @@ In alternativa, Giovanni rifà il comando Collega Claude.
 
 **Scoperta (report su Dario e Bruno, 2026-12-21):** nella web il computer non passa nessuna sonda Meta (`createLocalRuntime` in `packages/runtime/src/computer/service.ts` senza `metaConnection`), quindi `checkMeta` del runner **toglie gli strumenti Meta da ogni run con cliente** («Collegamento Meta non verificato»). Riguarda Dario (`oliver-queen`), Kai, Teo, Sole, Pia, Gus, Mira. Da scrivere la sonda (decisione 47 la dà «da scrivere»).
 
+**Agenti con dati veri e lavori a orario (23/12, ramo `feat/cv-letture-ghl`, decisioni 548-552, 554 prima parte, 556, 557).** Nati dai giri con Claude vero su account GoHighLevel e Meta finti (`apps/web/server/scenario/`).
+- **Cosa leggono gli agenti (548).** Gus, Vera, Rio, Mira, Nilo e Pia leggono da GoHighLevel solo i gruppi dichiarati nel manifest, senza telefoni, email, indirizzi e dati delle carte. La pagina dell'agente lo dice in una frase.
+- **Mira (550).** Riceve la situazione di HQ dal database; un briefing a testa, per i clienti che ognuno segue.
+- **Lavori a orario (551).** Prima non partivano mai. Ora li mette in coda il computer HQ, ma solo dopo che il Capo accende «Lavori a orario» in Team → Agenzia. Spenti di base: circa 81 lavori a settimana per un cliente con tutta la squadra accesa.
+- **Dopo l'ok (552).** Il lavoro che segue parte da solo e riceve la bozza approvata; a mano c'è la scelta «Parte da».
+- **Materiali su Drive (556).** L'elenco si rilegge da solo; si leggono anche Excel e PowerPoint.
+- **Immagini (554).** In produzione vanno fatte a mano, e ora l'app lo dice. La generazione con MuAPI è il prossimo lavoro; poi il social da cima a fondo (555) e la pausa quando finisce il limite di Claude (553).
+- **Gioco nella Caverna (558), ramo `feat/cv-gioco`** (worktree `gioco`): emote, frusta, passeggiate, zoom. Solo web.
+
 ## 8. Da fare e da provare dal vivo (in ordine di utilità)
 
 **Prima di tutto, sul PC:** il computer HQ è spento (§5). Finché è spento nessun agente lavora dalla web. Si riaccende rifacendo il comando di «Collega Claude», che porta anche il codice nuovo.
@@ -229,7 +238,7 @@ In alternativa, Giovanni rifà il comando Collega Claude.
 6. icona → Riavvia: la finestra resta aperta;
 7. «Chiudi la sessione»: le altre sessioni di Claude Code di Giovanni restano aperte.
 
-**Altre prove dal vivo nate oggi:** Officina con una run vera; fonti in una consegna vera; la guardia nuova della light dentro Claude Code vero; il piano editoriale del mese.
+**Altre prove dal vivo nate in questi giorni:** Officina con una run vera; fonti in una consegna vera; la guardia nuova e l'hook `letture-ghl.mjs` della light dentro Claude Code vero; il piano editoriale del mese; lavori a orario e briefing a testa con il computer acceso; elenco dei materiali riletto da Drive vero, con un foglio Google di più schede.
 
 **Scelte che restano a Giovanni:** ripulire le vecchie righe di `run_events` in produzione, che hanno ancora gli input grezzi degli strumenti (non si torna indietro); aggiungere `C:\Users\UTENTE\.local\bin` al PATH di Windows.
 
