@@ -400,9 +400,11 @@
 [data-ingresso="apre"][data-passo="svelta"] [data-scene] {
   animation: stanza-incontro 780ms var(--ease-out-quart) backwards;
 }
+/* quasi zero e non zero: così le barre si disegnano a porte chiuse, e non nel momento in cui le ante partono */
 [data-ingresso="chiusa"] .guscio,
 [data-ingresso="sblocca"] .guscio {
-  opacity: 0;
+  opacity: 0.004;
+  will-change: opacity;
 }
 [data-ingresso="apre"] .guscio {
   animation: compare 420ms 220ms ease-out backwards;
