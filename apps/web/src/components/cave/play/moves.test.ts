@@ -84,11 +84,12 @@ describe('mosse di gioco', () => {
   });
 
   it('camminando il piede appoggiato resta fermo a terra: il passo è lungo quanto la strada', () => {
-    const rig = rigOf('tony-stark');
-    for (const [id, gait] of [
+    const gaits = [
       ['cammina', WALK],
       ['corre', RUN],
-    ] as const) {
+    ] as const;
+    for (const [slug, id, gait] of sample.flatMap((who) => gaits.map(([id, g]) => [who, id, g] as const))) {
+      const rig = rigOf(slug);
       const speed = gait.meters / gait.seconds;
       const dt = 1 / 120;
       const pose = restPose();
@@ -124,9 +125,9 @@ describe('mosse di gioco', () => {
         }
       }
       expect(grounded, id).toBeGreaterThan(10);
-      expect(slip / speed, `${id}: ${slip.toFixed(3)} m/s`).toBeLessThan(0.05);
+      expect(slip / speed, `${slug} ${id}: ${slip.toFixed(3)} m/s`).toBeLessThan(0.05);
       // e chi porta il peso tocca davvero il pavimento
-      expect(gap, `${id}: ${gap.toFixed(3)} m`).toBeLessThan(0.012);
+      expect(gap, `${slug} ${id}: ${gap.toFixed(3)} m`).toBeLessThan(0.012);
     }
   });
 

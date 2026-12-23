@@ -53,7 +53,7 @@ export const LINES: Record<string, AgentLines> = {
   // Lin, sito e SEO
   'peter-parker': {
     frusta: [
-      'Ahia, che spavento! Mi è saltato un link!',
+      'Ehi, che spavento! Mi è saltato un link!',
       'Vado, vado! Carico in meno di un secondo!',
       'Errore 403: accesso alla mia simpatia negato.',
       'Ok, ormai lo schiocco è indicizzato.',
@@ -176,7 +176,7 @@ export const LINES: Record<string, AgentLines> = {
   // Ada, traduzioni
   'diana-prince': {
     frusta: [
-      'Ahi! In inglese si dice «ouch», più o meno.',
+      'Uh! In inglese si dice «whoops», più o meno.',
       'Presto, presto! Quick, quick! Schnell!',
       'So dire «uffa» in nove lingue. Comincio?',
       'Tradotto: che ne dici di un caffè?',

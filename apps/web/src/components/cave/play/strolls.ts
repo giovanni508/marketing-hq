@@ -27,7 +27,7 @@ type Phase = 'home' | 'out' | 'walk' | 'stand' | 'dock' | 'in' | 'back' | 'settl
 export interface Walker extends Pt {
   slug: string;
   home: Home;
-  gate: Pt;
+  gate: Pt & { y: number };
   phase: Phase;
   /** Secondi nella fase. */
   t: number;
@@ -99,7 +99,7 @@ export function createStrolls(homes: Home[], motion: (slug: string) => Motion): 
     return {
       slug: h.slug,
       home: h,
-      gate: { x: h.x + h.fx * GATE, z: h.z + h.fz * GATE },
+      gate: { x: h.x + h.fx * GATE, y: 0, z: h.z + h.fz * GATE },
       phase: 'home',
       t: 0,
       x: h.x,
@@ -478,7 +478,7 @@ export function stepStrolls(world: StrollWorld, dt: number, input: StrollInput):
 
     switch (w.phase) {
       case 'out':
-        if (vault(w, w.t, w.home, { ...w.gate, y: 0 }, false)) {
+        if (vault(w, w.t, w.home, w.gate, false)) {
           w.speed = 0;
           if (w.stage) {
             w.acted = true;
@@ -576,10 +576,10 @@ export function stepStrolls(world: StrollWorld, dt: number, input: StrollInput):
         else stepping(w);
         break;
       case 'in':
-        if (vault(w, w.t, { ...w.gate, y: 0 }, w.home, false)) go(w, 'settle');
+        if (vault(w, w.t, w.gate, w.home, false)) go(w, 'settle');
         break;
       case 'back':
-        if (vault(w, w.t, { ...w.gate, y: 0 }, w.home, true)) go(w, 'settle');
+        if (vault(w, w.t, w.gate, w.home, true)) go(w, 'settle');
         break;
       case 'settle':
         if (turnTo(w, homeHeading(w), dt)) {
