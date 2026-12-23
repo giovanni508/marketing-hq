@@ -2,7 +2,7 @@
 
 import { AgentAvatar, Button, Details, ErrorState, Skeleton, Toggle } from '@hq/ui';
 import { CaretUp, SlidersHorizontal } from '@phosphor-icons/react';
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useApp } from '@/lib/app-context';
 import { agentOf } from '@/lib/chat';
 import { useMediaQuery, useReducedMotion } from '@/lib/hooks';
@@ -68,6 +68,19 @@ function Room() {
   const { clientId } = useApp();
   const slots = useMemo(() => buildSlots(stations), [stations]);
   const sel = stations.find((s) => s.entry.slug === selected) ?? null;
+  const open = sel !== null;
+  useEffect(() => {
+    if (!open) return;
+    // Esc chiude la scheda; un menu o una finestra aperti si sono già presi il tasto, e nei campi di testo non si tocca
+    const esc = (e: KeyboardEvent) => {
+      const at = e.target instanceof HTMLElement ? e.target : null;
+      if (e.key !== 'Escape' || e.defaultPrevented || at?.closest('input, textarea, [contenteditable]'))
+        return;
+      select(null);
+    };
+    window.addEventListener('keydown', esc);
+    return () => window.removeEventListener('keydown', esc);
+  }, [open, select]);
   if (!snap) return null;
   const off = snap.offForClient;
   return (
