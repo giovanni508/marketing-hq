@@ -22,6 +22,7 @@ import {
   PERSON_REPLY_MAX_SQUAD,
   PERSON_REPLY_STYLE,
 } from '../../packages/core/src/chat/person-replies.ts';
+import { isSocialAccount } from '../../packages/core/src/contracts/account-discovery.ts';
 import {
   AgentManifest,
   type AutomationSpec,
@@ -428,6 +429,7 @@ const GRUPPO_GHL: Record<GhlReadGroup, string> = {
   payments: 'incassi e fatture',
   conversations: 'conversazioni',
   contact: 'scheda di un contatto',
+  posts: 'post programmati',
 };
 
 /** Chi legge dati di persone, e quali: "Vera (incassi e fatture)". */
@@ -498,7 +500,10 @@ export function sezioniOnboarding(): SezioneOnboarding[] {
       voci: risolvi(ONBOARDING_MATERIALI),
     },
   ];
-  const mancanti = CLIENT_ACCOUNT_KINDS.map((k) => `${k.service}/${k.kind}`).filter((k) => !usati.has(k));
+  // gli account del pianificatore social non si chiedono: nella web li trova HQ nella Location (decisione 563)
+  const mancanti = CLIENT_ACCOUNT_KINDS.filter((k) => !isSocialAccount(k))
+    .map((k) => `${k.service}/${k.kind}`)
+    .filter((k) => !usati.has(k));
   if (mancanti.length > 0)
     throw new Error(
       `onboarding: la web chiede anche ${mancanti.join(', ')}: aggiungi la domanda in ONBOARDING_ACCOUNT (testi.ts)`,

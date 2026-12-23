@@ -8,6 +8,7 @@ const NAMES: Record<string, string> = {
   payments: 'gli incassi',
   conversations: 'le conversazioni',
   contact: 'la scheda di chi scrive',
+  posts: 'i post programmati',
 };
 const ORDER = Object.keys(NAMES);
 

@@ -188,6 +188,7 @@ const LETTURE: Readonly<Record<string, unknown>> = {
   'get-messages': { path: { conversationId: 'conv_vertice_1' } },
   'get-message': { path: { id: 'msg_vertice_1_1' } },
   'get-email-by-id': { path: { id: 'email_vertice_2' } },
+  'get-post': { path: { id: 'aaaaaaaaaaaaaaaaaaaaaaa1' } },
 };
 
 describe('GHL finto: le letture con dati di persone', () => {
@@ -234,7 +235,8 @@ describe('GHL finto: le letture con dati di persone', () => {
       expect(puliti(intera, controllaRecapiti), op).toBe(false);
       // chi scrive può firmarsi: un nome dentro il testo di un messaggio la guardia non lo riconosce
       if (op !== 'get-email-by-id') expect(puliti(ridotta(false), controllaNomi), op).toBe(true);
-      if (!/message|email/.test(op)) expect(puliti(ridotta(true), controllaNomi), op).toBe(false);
+      // di un post non serve sapere chi lo ha creato
+      if (!/message|email|post/.test(op)) expect(puliti(ridotta(true), controllaNomi), op).toBe(false);
     }
   });
 
