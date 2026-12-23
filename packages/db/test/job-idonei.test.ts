@@ -317,6 +317,18 @@ describe('scadenza: nessun computer idoneo acceso', () => {
     expect(closed.get(late)).toMatch(/entro 3 giorni: .*chi ha approvato e premi «Riprova» sulla bozza$/);
   });
 
+  it('un post programmato non aspetta 3 giorni: uscirebbe fuori orario (decisione 561)', async () => {
+    const id = await enqueue({ client: altro, caps: ['meta-ads'] });
+    await db.pg.query(
+      `update public.job_queue set kind = 'publish', source = 'after_approval', run_at = now() - interval '30 minutes' where id = $1`,
+      [id],
+    );
+    await off();
+    const r = await expire();
+    expect(r.rows.map((x) => x.id)).toEqual([id]);
+    expect(r.rows[0]?.last_error).toMatch(/entro 15 minuti/);
+  });
+
   it('job per una persona non idonea: il messaggio non suggerisce il Capo', async () => {
     const id = await enqueue({ client: altro, targetUser: U.operatore });
     await ago(id);

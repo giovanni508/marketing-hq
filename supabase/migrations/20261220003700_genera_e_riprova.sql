@@ -224,9 +224,11 @@ begin
     where q.workspace_id = p_workspace_id
       and q.status = 'queued'
       and q.kind in ('agent_run', 'automation', 'publish')
-      -- nato dall'ok di una persona: aspetta il computer, un fine settimana compreso
+      -- nato dall'ok di una persona: aspetta il computer, un fine settimana compreso. I post programmati no: hanno un
+      -- loro orario e una loro ripresa, non devono uscire giorni dopo
       and q.run_at < now() - case
-        when q.attempts = 0 and (q.payload ? 'approvedDraftId' or q.source = 'after_approval')
+        when q.attempts = 0 and q.kind <> 'publish'
+          and (q.payload ? 'approvedDraftId' or q.source = 'after_approval')
           then greatest(v_age, interval '3 days')
         else v_age
       end
@@ -246,7 +248,8 @@ begin
     -- nessun computer acceso di una persona idonea (senza guardare i connettori)?
     v_nobody := not private.job_eligible_device_online(j, false);
     v_approved := j.payload ? 'approvedDraftId';
-    v_wait := case when j.attempts = 0 and (v_approved or j.source = 'after_approval') and v_age < interval '3 days'
+    v_wait := case when j.attempts = 0 and j.kind <> 'publish'
+        and (v_approved or j.source = 'after_approval') and v_age < interval '3 days'
       then '3 giorni' else (p_max_age_seconds / 60) || ' minuti' end;
     v_again := case when v_approved then 'premi «Riprova» sulla bozza' else 'rilancia' end;
     v_hint := case

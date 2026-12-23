@@ -302,7 +302,7 @@ describe('modo di esecuzione di una bozza (decisione 477)', () => {
       generazioni: [{ variante: 'V1', formato: '1080x1350', prompt: 'Sala pesi al mattino, luce naturale' }],
     };
     expect(draftExecutionMode(statiche, { level: 'spend', payload })).toBe('generate');
-    expect(executionCapabilities({ connector: 'muapi' }, 'generate')).toEqual(['muapi']);
+    expect(executionCapabilities({ connector: 'muapi' }, 'generate')).toEqual(['media']);
     // una bozza di prima, senza i prompt, si fa a mano
     expect(draftExecutionMode(statiche, { level: 'spend', payload: { ...payload, generazioni: [] } })).toBe(
       'manual',

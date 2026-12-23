@@ -1835,14 +1835,25 @@ describe('controlli di contenuto sulle bozze: tetto di spesa, conteggi, ribilanc
     q.model === 'flux-kontext-pro-t2i'
       ? { eur: 0.03 * (q.count ?? 1), unverified: true }
       : { eur: null, unverified: true };
-  const statiche = (over: Record<string, unknown> = {}) => ({
-    idVarianti: ['V1', 'V2'],
-    formati: ['1080x1350', '1080x1920'],
-    immagini: 4,
-    servizio: 'muapi',
-    modello: 'flux-kontext-pro-t2i',
-    ...over,
-  });
+  const statiche = (over: Record<string, unknown> = {}) => {
+    const p = {
+      idVarianti: ['V1', 'V2'],
+      formati: ['1080x1350', '1080x1920'],
+      immagini: 4,
+      servizio: 'muapi',
+      modello: 'flux-kontext-pro-t2i',
+      ...over,
+    };
+    // un prompt per ogni immagine, come chiede il manifest (decisione 554)
+    const generazioni = p.idVarianti.flatMap((variante) =>
+      p.formati.map((formato) => ({
+        variante,
+        formato,
+        prompt: `Sala pesi al mattino con luce naturale, inquadratura ampia, variante ${variante}`,
+      })),
+    );
+    return { ...p, generazioni };
+  };
   const ribil = (mod: Record<string, unknown>, net: number) => ({
     periodo_analisi: { da: '2026-12-01', a: '2026-12-14', fonte: 'Insight Meta' },
     modifiche: [
@@ -2084,7 +2095,8 @@ describe('controlli di contenuto sulle bozze: tetto di spesa, conteggi, ribilanc
   });
 
   it('creazione: modello fuori listino = stima sconosciuta, resta la stima dichiarata e si segnala la conferma del Capo', async () => {
-    const p = statiche({ modello: 'modello-nuovo' });
+    // con Higgsfield le immagini le fa una persona; con MuAPI un modello che HQ non conosce si fa correggere
+    const p = statiche({ servizio: 'higgsfield', modello: 'modello-nuovo' });
     const r = await launchTony(new FakeExecutor(responder([GOOD_TONY], undefined, [spendOut(p, 0.5)])));
     expect(r.run.error).toBeNull();
     expect(r.outcome).toBe('delivered');
