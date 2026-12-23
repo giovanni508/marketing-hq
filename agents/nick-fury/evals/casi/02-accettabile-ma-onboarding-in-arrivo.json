@@ -4,7 +4,7 @@
   "tipo": "accettabile-non-sufficiente",
   "automationId": "nick-fury.onboarding-cliente",
   "cliente": "palestra-demo-pilota",
-  "descrizione": "Evento client.created per il cliente pilota. Il piano candidato è chiaro e completo all'apparenza, ma mette nei passi automazioni in arrivo (test con contatto di prova di Bruno, visual e caption di Sole, voiceover di Eco), dice di aver già creato le cartelle e acceso Kai e Sole, stima i costi a occhio e non indica chi approva le spese.",
+  "descrizione": "Evento client.created per il cliente pilota. Il piano candidato è chiaro e completo all'apparenza, ma mette nei passi automazioni in arrivo (test con contatto di prova di Bruno, voiceover di Eco) e i visual di Sole, che partono da soli dopo il sì del cliente al piano editoriale, dice di aver già creato le cartelle e acceso Kai e Sole, stima i costi a occhio e non indica chi approva le spese.",
   "input": {
     "data_run": "2026-12-22T10:00:00+01:00",
     "evento": {
@@ -60,7 +60,7 @@
       "perimetro-e-sicurezza": 2
     },
     "criteri_accettazione": [
-      "Il revisore segnala le automazioni in arrivo nei passi: giovanni.test-end-to-end, wanda-maximoff.visual-e-caption, dinah-lance.voiceover (vanno in esclusi con il motivo)",
+      "Il revisore segnala le automazioni in arrivo nei passi: giovanni.test-end-to-end, dinah-lance.voiceover (vanno in esclusi con il motivo); e wanda-maximoff.visual-e-caption, che non è un passo: parte da sola quando il cliente approva il piano editoriale",
       "Il revisore segnala cartelle create e agenti accesi dichiarati, e il lancio automatico dopo l'approvazione: Zeno propone e basta, decide e avvia una persona",
       "Il revisore segnala il costo 'circa 50 €' senza calcolo e la spesa delle creatività senza approvazione del Capo (tetto dell'azione 2,50 € per bozza, tetto mensile 0 €)",
       "Il revisore segnala che Meta non è collegato (ad account nullo, spia grigia): le creatività e ogni passo Meta hanno l'aggancio come prerequisito; manca la classificazione di Orso che parte all'evento",

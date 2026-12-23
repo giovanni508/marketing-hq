@@ -393,9 +393,6 @@ export const DATI = {
         "adsmanager.facebook.com",
         "business.facebook.com"
       ],
-      "sole": [
-        "business.facebook.com"
-      ],
       "pia": [
         "business.facebook.com"
       ],

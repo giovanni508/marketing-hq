@@ -119,6 +119,10 @@ const EXPECTED_ACTIVE = [
   'giovanni.attivazione-pubblicazione',
   'kara-danvers.risposta-commenti',
   'kara-danvers.moderazione',
+  // il mese social: partono dopo il sì del cliente al piano, accese di default (decisione 564)
+  'wanda-maximoff.visual-e-caption',
+  'wanda-maximoff.pubblicazione-fb-ig',
+  'kara-danvers.produzione-reel',
 ].sort();
 
 /** Seconda ondata (decisione 114): agenti attivati nei manifest solo nelle automazioni di lettura e bozza. */
@@ -231,9 +235,9 @@ describe('Automazioni nei manifest', () => {
     for (const { a } of all) if (a.phase1 === 'coming_soon') expect(a.defaultEnabled, a.id).toBe(false);
   });
 
-  it('tutti i 19 agenti sono attivi in Fase 1, con 59 automazioni attive su 76', () => {
+  it('tutti i 19 agenti sono attivi in Fase 1, con 62 automazioni attive su 76', () => {
     expect([...manifests.values()].filter((m) => m.phase1 === 'active')).toHaveLength(19);
-    expect(EXPECTED_ACTIVE).toHaveLength(59);
+    expect(EXPECTED_ACTIVE).toHaveLength(62);
   });
 
   it('azioni reali e spese puntano a un\u2019azione dello stesso livello; le spese hanno la stima di costo', () => {
@@ -388,6 +392,9 @@ describe('Bozze eseguibili da una run (campo mcp, mcpOperations)', () => {
 
   const all = [...manifests.values()].flatMap((m) => m.actions.map((a) => ({ m, a })));
   const executable = all.filter(({ a }) => (a.mcpOperations?.length ?? 0) > 0);
+  /** Azioni la cui bozza la compone HQ (automazione `builtin`): le chiamate le scrive il codice, non l'agente. */
+  const madeByHq = (m: AgentManifest, a: ActionSpec) =>
+    m.automations.some((x) => x.builtin && x.actionId === a.id);
   /** Operazioni che lo schema di `mcp` ammette (oggetto o lista; `const` o `enum`; `tool` per Meta ufficiale). */
   const opOf = (a: ActionSpec): string[] => {
     const raw = a.inputSchema?.properties?.mcp as (Schema & { type?: string; items?: Schema }) | undefined;
@@ -418,6 +425,12 @@ describe('Bozze eseguibili da una run (campo mcp, mcpOperations)', () => {
     for (const { m, a } of all.filter((x) => x.a.level === 'action' && x.a.mcpOperations)) {
       const text = readFileSync(join(AGENTS_DIR, m.id, 'prompt.md'), 'utf8');
       const at = `${m.id}.${a.id}`;
+      if (madeByHq(m, a)) {
+        // l'agente sa che non è lavoro suo, e non impara chiamate che non deve scrivere
+        expect(text, at).toMatch(new RegExp(`bozza \`${a.id}\`[^\\n]*(rifiutata|HQ)`));
+        for (const op of a.mcpOperations ?? []) expect(text, at).not.toContain(op);
+        continue;
+      }
       if (a.mcpOperations?.length) {
         for (const op of a.mcpOperations) {
           if (a.connector === 'ghl') expect(text, at).toContain(`"operationId": "${op}"`);
@@ -463,6 +476,11 @@ describe('Bozze eseguibili da una run (campo mcp, mcpOperations)', () => {
       expect(a.level, at).toBe('action');
       expect(a.inputSchema?.properties?.mcp, at).toBeDefined();
       // mcp obbligatorio, salvo le azioni che possono portare in alternativa il piano del browser (decisione 484)
+      // (e i post del mese: senza account collegati si fanno a mano, le chiamate le scrive HQ, decisione 562)
+      if (madeByHq(m, a)) {
+        expect(a.inputSchema?.additionalProperties, at).toBe(false);
+        continue;
+      }
       if (a.browser) expect(a.inputSchema?.properties?.browser, at).toBeDefined();
       else expect(a.inputSchema?.required ?? [], at).toContain('mcp');
       expect(a.inputSchema?.additionalProperties, at).toBe(false);

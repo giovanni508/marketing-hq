@@ -30,6 +30,7 @@ import {
   type Run,
   type RunContext,
   type RunEvent,
+  type SocialPlan,
 } from '../contracts/index.ts';
 import { DEFAULT_TIME_ZONE, zonedDay } from '../defaults/time.ts';
 import { CLAUDE_REFUSAL_TEXT, type ClaudeLiveRequest } from '../executor/live.ts';
@@ -64,16 +65,25 @@ import {
 } from '../guard/meta-scope.ts';
 import { type ActionGuardPolicy, EXECUTION_NON_MCP_TOOLS, type ExpectedWriteCall } from '../guard/policy.ts';
 import { MAILBOX_CONNECTORS } from '../jobs/scheduler.ts';
-import { driveLinkOf, findClientFile } from '../media/drive-path.ts';
+import { driveLinkOf, drivePath, findClientFile } from '../media/drive-path.ts';
 import { mediaType } from '../media/file-type.ts';
-import { MEDIA_START_IMAGE_MAX_BYTES, type MediaGenerator } from '../media/generator.ts';
+import {
+  type AdaptedMedia,
+  MEDIA_START_IMAGE_MAX_BYTES,
+  type MediaGenerator,
+  MONTAGE_SOURCE_MAX_BYTES,
+} from '../media/generator.ts';
 import {
   type MediaItemResult,
   type MediaPlan,
-  mediaCount,
+  type MontagePlan,
+  type MontageResult,
   mediaPlanOf,
+  mediaPlanText,
   mediaResendAllowed,
   mediaResultsOf,
+  montageResultOf,
+  needsMediaService,
 } from '../media/plan.ts';
 import {
   type McpReadTools,
@@ -93,6 +103,13 @@ import {
   type SocialStage,
 } from '../social/flow.ts';
 import { hasSocialPostCalls, isSocialPostPayload, socialPostIsLate } from '../social/ghl-post.ts';
+import {
+  afterSocialExecution,
+  announcePosts,
+  approvedPlanDraft,
+  itemsToProduce,
+  planInProduction,
+} from '../social/month.ts';
 import { draftFilesOf } from '../store/draft-files.ts';
 import type { HqStore } from '../store/extensions.ts';
 import { STYLE_GUIDE_TAG } from '../style/limits.ts';
@@ -128,7 +145,7 @@ import {
 } from './hq-situation.ts';
 import { LiveFeed, type RunLivePublisher } from './live-feed.ts';
 import { isReadableMaterial, MATERIALS_FULL_CHARS } from './materials.ts';
-import { generateMedia, type MediaVerdict, mediaVerdict } from './media-run.ts';
+import { generateMedia, type MediaVerdict, mediaVerdict, reelVerdict } from './media-run.ts';
 import { checkAgentOutput, isFormatIssue, parseHqOutput, replaceSources } from './output.ts';
 import { loadPreviousSteps, type PreviousStepRef, renderPreviousSteps } from './previous-steps.ts';
 import {
@@ -396,6 +413,12 @@ export class RunnerRefusal extends Error {
  * lanciabile a mano").
  */
 export function assertAutomationLaunchable(manifest: AgentManifest, automation: AutomationSpec): void {
+  // la fa HQ senza Claude quando è il momento: lanciata a mano non saprebbe cosa preparare (decisione 564)
+  if (automation.builtin && automation.actionId)
+    throw new RunnerRefusal(
+      'automation_not_active',
+      `"${automation.name}" la fa HQ da solo quando i contenuti sono pronti: non si lancia a mano`,
+    );
   if (isAutomationActive(manifest, automation)) return;
   throw new RunnerRefusal(
     'automation_not_active',
@@ -552,20 +575,45 @@ export class Runner {
     // una bozza approvata dice da sé a quale piano appartiene
     const approvedPlanId = (approved?.payload as { socialPlanId?: unknown } | null | undefined)?.socialPlanId;
     if (approved && typeof approvedPlanId === 'string') opts = { ...opts, socialPlanId: approvedPlanId };
+    // immagini e reel chiesti a mano: il piano che il cliente ha già approvato, con la sua bozza
+    let sourceDraftId = req.sourceDraftId;
+    if (stage === 'production' && !approved && req.clientId) {
+      const plan =
+        typeof opts.socialPlanId === 'string'
+          ? await store.socialReader.getPlan(opts.socialPlanId)
+          : await planInProduction(store, { workspaceId: req.workspaceId, clientId: req.clientId });
+      if (plan) {
+        opts = { ...opts, socialPlanId: plan.id };
+        sourceDraftId ??= (await approvedPlanDraft(store, plan))?.id;
+      }
+    }
+    let socialPlan: SocialPlan | null = null;
     if (stage) {
       if (typeof opts.socialPlanId !== 'string')
         throw new SocialFlowError(
           'plan_required',
-          `fase social "${stage}": indica il piano editoriale (opzione socialPlanId) su cui lavorare`,
+          stage === 'production'
+            ? 'nessun piano editoriale approvato dal cliente: prima il piano, poi il suo sì'
+            : `fase social "${stage}": indica il piano editoriale (opzione socialPlanId) su cui lavorare`,
         );
-      await assertSocialStage(
+      socialPlan = await assertSocialStage(
         store,
         opts.socialPlanId,
         stage,
         { workspaceId: req.workspaceId, clientId: req.clientId },
         approved !== null,
       );
+      if (!approved) opts = { ...opts, mese: socialPlan.period };
     }
+    // immagini e reel si confrontano con ciò che il cliente ha approvato: niente in più, niente in meno
+    const socialWork =
+      stage === 'production' && socialPlan && !approved
+        ? {
+            items: (await store.socialReader.latestVersion(socialPlan.id))?.items ?? [],
+            todo: automation?.actionId ? await itemsToProduce(store, socialPlan, automation.actionId) : [],
+          }
+        : null;
+    if (socialWork?.todo.length) opts = { ...opts, uscite_da_produrre: socialWork.todo.map((x) => x.ref) };
 
     if (mediaPlan && approved && approvedAction)
       return this.launchMedia(req, { manifest, draft: approved, action: approvedAction, plan: mediaPlan });
@@ -1029,6 +1077,7 @@ export class Runner {
           actor,
           'draft',
         );
+        if (ok) await this.continueSocial(req, approved.id, emit);
       } catch (e) {
         await emit('error', `Esito della bozza non registrato: ${(e as Error).message}`);
       }
@@ -1355,7 +1404,7 @@ export class Runner {
         const source = await loadApprovedSource({ store, drive: this.d.drive }, automation, {
           workspaceId: req.workspaceId,
           clientId: req.clientId,
-          draftId: req.sourceDraftId,
+          draftId: sourceDraftId,
           planRunIds: req.chainRunId ? (req.previousSteps ?? []).map((s) => s.runId) : null,
         });
         if (source) {
@@ -1462,6 +1511,8 @@ export class Runner {
           browserUsed: browserCalls.size > 0,
           ...(browserRule ? { browserDomains: browserRule.domains } : {}),
           ...(approved || sourcesAsked ? {} : { webPages: web.research() }),
+          ...(socialWork ? { socialWork } : {}),
+          ...(stage === 'plan' && socialPlan ? { socialPeriod: socialPlan.period } : {}),
         });
         if (approved && issues.length > 0) return recovered();
         // fonti già chieste e non avute: le aggiunge il codice prima del revisore, che altrimenti boccerebbe la
@@ -1698,6 +1749,11 @@ export class Runner {
             `Fonti aggiunte dal sistema: ${completed.added} pagine web viste nella run che la consegna non citava.`,
           );
       }
+      // di quale piano sono immagini e reel lo sa HQ: un id sbagliato li staccherebbe dal loro mese
+      if (stage === 'production' && !approved)
+        for (const d of output.drafts)
+          if (typeof d.payload === 'object' && d.payload !== null && !Array.isArray(d.payload))
+            d.payload = { ...d.payload, socialPlanId: socialPlan?.id ?? null };
       const delivered = await this.deliver({ req, ctx, manifest, automation, run, output, emit, actor });
       await this.postChat(req, manifest.id, run.id, output, emit, externalTexts);
       await completeApproved(
@@ -1919,7 +1975,8 @@ export class Runner {
   ): Promise<LaunchResult> {
     const { store, media, outputWriter, drive } = this.d;
     const { manifest, action, plan } = p;
-    const what = mediaCount(plan.items);
+    const what = mediaPlanText(plan);
+    const paid = needsMediaService(plan);
     if (!media)
       throw new RunnerRefusal(
         'no_write_tool',
@@ -1932,8 +1989,15 @@ export class Runner {
         'no_write_tool',
         `manca la cartella Drive del cliente: ${what} non si generano finché non c'è dove salvarli`,
       );
+    // prima di pagare le clip: un computer che non sa montare le lascerebbe a metà
+    if (plan.montage && !(media.montage && (await media.canMontage?.())))
+      throw new RunnerRefusal(
+        'no_write_tool',
+        'questo computer non sa montare i video: manca il programma ffmpeg',
+      );
     const clientId = req.clientId;
-    const confirmedBy = await this.authorizeApprovedSpend(req, p.draft);
+    // solo foto e video del cliente: niente da pagare, basta l'ok già dato
+    const confirmedBy = paid ? await this.authorizeApprovedSpend(req, p.draft) : req.launchedBy;
     const claimed = await store.drafts.claimExecution(
       p.draft.id,
       this.d.executionLeaseSeconds ?? APPROVED_RUN_LEASE_SECONDS,
@@ -2004,6 +2068,8 @@ export class Runner {
     };
     const saved: DriveLink[] = [];
     const previous = mediaResultsOf(claimed.executionResult);
+    const previousMontage = montageResultOf(claimed.executionResult);
+    let montage: MontageResult | null = previousMontage;
     let spentEur = 0;
     // l'ultima fotografia scritta sulla bozza: se il giro si interrompe, l'esito parte da qui
     let results: MediaItemResult[] = previous;
@@ -2014,16 +2080,55 @@ export class Runner {
         automationId: null,
         deviceId: req.deviceId,
       });
-      await this.activity(req, run.id, 'run.started', `${manifest.name} genera ${what}`, actor);
-      await emit('phase', `Genero ${what} con MuAPI`, { phase: 'draft' });
+      await this.activity(
+        req,
+        run.id,
+        'run.started',
+        `${manifest.name} ${paid ? 'genera' : 'prepara'} ${what}`,
+        actor,
+      );
+      await emit('phase', paid ? `Genero ${what} con MuAPI` : `Preparo ${what} con i file del cliente`, {
+        phase: 'draft',
+      });
       const timeZone = await store.workspaces.getSettings(req.workspaceId).then(
         (s) => s.timezone,
         () => DEFAULT_TIME_ZONE,
       );
-      const folder = outputFolderFor(
+      const base = outputFolderFor(
         manifest,
         manifest.automations.find((a) => a.actionId === action.id),
       );
+      // i file di un mese di social stanno insieme, nella cartella del mese in cui escono
+      const planId = (claimed.payload as { socialPlanId?: unknown } | null)?.socialPlanId;
+      const month =
+        typeof planId === 'string'
+          ? ((await store.socialReader.getPlan(planId).catch(() => null))?.period ?? null)
+          : null;
+      const folder = month ? `${base}/${month}` : base;
+      const write = (title: string, content: Uint8Array, extension: 'png' | 'jpg' | 'mp4') =>
+        outputWriter.write({
+          workspaceId: req.workspaceId,
+          clientId,
+          rootFolderId,
+          agentSlug: manifest.id,
+          // l'inizio dell'id della bozza distingue due generazioni dello stesso giorno
+          title: `${title} ${claimed.id.slice(0, 6)}`,
+          content,
+          folder,
+          extension,
+          runId: run.id,
+          draftId: claimed.id,
+          date: this.now(),
+          timeZone,
+        });
+      const clientFile = async (ref: string, maxBytes: number) => {
+        const file = await findClientFile(store, clientId, ref);
+        if (!file) throw new Error(`"${ref}" non è tra i file di questo cliente su Drive`);
+        if (!drive.readBytes) throw new Error('questo Drive non fa scaricare i file');
+        return drive.readBytes(file.driveFileId, { maxBytes });
+      };
+      /** Le clip appena scaricate, per non rileggerle da Drive al momento di montarle. */
+      const fresh = new Map<string, Uint8Array>();
       results = await generateMedia({
         draftId: claimed.id,
         items: plan.items,
@@ -2033,43 +2138,28 @@ export class Runner {
         generator: media,
         checkpoint: async (now) => {
           results = now;
-          const write = () =>
+          const mark = () =>
             store.drafts.saveExecutionProgress(
               claimed.id,
               attempt,
               JSON.parse(JSON.stringify({ generazioni: now, inCorso: true })) as JsonValue,
             );
           // un colpo di rete non deve fermare un pacchetto intero
-          await write().catch(() => new Promise((r) => setTimeout(r, 1000)).then(write));
+          await mark().catch(() => new Promise((r) => setTimeout(r, 1000)).then(mark));
         },
         startImage: async (item) => {
-          const ref = item.startImage ?? '';
-          const file = await findClientFile(store, clientId, ref);
-          if (!file) throw new Error(`"${ref}" non è tra i file di questo cliente su Drive`);
-          if (!drive.readBytes) throw new Error('questo Drive non fa scaricare i file');
-          const photo = await drive.readBytes(file.driveFileId, { maxBytes: MEDIA_START_IMAGE_MAX_BYTES });
+          const photo = await clientFile(item.startImage ?? '', MEDIA_START_IMAGE_MAX_BYTES);
           // la foto esce verso il servizio: un documento non deve passare per foto
           const type = mediaType(photo.bytes);
           if (type === null || type === 'mp4')
-            throw new Error(`"${file.name}" non è un'immagine PNG, JPG o WebP`);
+            throw new Error(`"${photo.name}" non è un'immagine PNG, JPG o WebP`);
           return photo;
         },
         save: async (item, out) => {
-          const link = await outputWriter.write({
-            workspaceId: req.workspaceId,
-            clientId,
-            rootFolderId,
-            agentSlug: manifest.id,
-            // l'inizio dell'id della bozza distingue due generazioni dello stesso giorno
-            title: `${item.kind === 'image' ? 'Creatività' : 'Video'} ${item.id.replaceAll('_', ' ')} ${claimed.id.slice(0, 6)}`,
-            content: out.content,
-            folder,
-            extension: out.extension,
-            runId: run.id,
-            draftId: claimed.id,
-            date: this.now(),
-            timeZone,
-          });
+          const name =
+            item.name ?? `${item.kind === 'image' ? 'Creatività' : 'Video'} ${item.id.replaceAll('_', ' ')}`;
+          const link = await write(name, out.content, out.extension);
+          if (plan.montage) fresh.set(item.id, out.content);
           saved.push(link);
           return link;
         },
@@ -2102,7 +2192,11 @@ export class Runner {
             })
             .catch((e: unknown) => emit('error', `Spesa non registrata: ${(e as Error).message}`));
         },
-        onStart: (item) => emit('log', `Genero ${item.label} con ${item.model}`),
+        onStart: (item) =>
+          emit(
+            'log',
+            item.adapt ? `Preparo la foto di ${item.label}` : `Genero ${item.label} con ${item.model}`,
+          ),
         onDone: (item, r) =>
           r.file
             ? emit('log', `File salvato su Drive: ${r.file.nome}`, {
@@ -2111,6 +2205,29 @@ export class Runner {
             : emit('error', `${item.label}: ${r.motivo ?? r.stato}`),
       });
       verdict = mediaVerdict(plan.items, results);
+      if (plan.montage) {
+        if (verdict.ok && montage?.stato !== 'salvata')
+          montage = await this.buildReel(plan.montage, {
+            media,
+            signal,
+            emit,
+            clip: async (id) => {
+              const name = `${id}.mp4`;
+              const content = fresh.get(id);
+              if (content) return { name, bytes: content };
+              const file = results.find((r) => r.id === id)?.file;
+              if (!file?.id || !drive.readBytes) throw new Error(`la ${id.replace('-', ' ')} non è su Drive`);
+              return drive.readBytes(file.id, { maxBytes: MONTAGE_SOURCE_MAX_BYTES });
+            },
+            file: (ref) => clientFile(ref, MONTAGE_SOURCE_MAX_BYTES),
+            save: async (name, out) => {
+              const link = await write(name, out.content, out.extension);
+              saved.push(link);
+              return link;
+            },
+          });
+        verdict = reelVerdict(verdict, montage);
+      }
     } catch (e) {
       // il ciclo registra ogni voce da sé: qui arriva solo un errore di HQ, e una spesa potrebbe essere partita
       const why = (e as Error).message;
@@ -2128,7 +2245,9 @@ export class Runner {
     const links = new Map<string, DriveLink>();
     for (const l of [
       ...claimed.driveLinks,
-      ...previous.flatMap((r) => (r.file ? [driveLinkOf(r.file)] : [])),
+      ...[...previous, ...(previousMontage ? [previousMontage] : [])].flatMap((r) =>
+        r.file ? [driveLinkOf(r.file)] : [],
+      ),
       ...saved,
     ])
       if (!links.has(l.fileId)) links.set(l.fileId, l);
@@ -2137,7 +2256,12 @@ export class Runner {
         ok,
         attempt,
         executionResult: JSON.parse(
-          JSON.stringify({ esito: { summary, runId: run.id }, generazioni: results, spesaEur }),
+          JSON.stringify({
+            esito: { summary, runId: run.id },
+            generazioni: results,
+            ...(montage ? { montaggio: montage } : {}),
+            spesaEur,
+          }),
         ) as JsonValue,
         driveLinks: [...links.values()],
         ...(unverified ? { unverified: { note: unverified } } : {}),
@@ -2168,6 +2292,7 @@ export class Runner {
         actor,
         'draft',
       );
+      await this.continueSocial(req, done.id, emit);
     } catch (e) {
       await emit('error', `Esito della bozza non registrato: ${(e as Error).message}`);
     }
@@ -2209,6 +2334,79 @@ export class Runner {
       quality: null,
       files: saved,
     };
+  }
+
+  /**
+   * Il montaggio di un reel (decisione 565): legge le scene nell'ordine approvato, le unisce sul computer e salva il video
+   * finito accanto alle clip. Un errore non butta via le clip: si riprova solo questo.
+   */
+  private async buildReel(
+    plan: MontagePlan,
+    io: {
+      media: MediaGenerator;
+      signal: AbortSignal;
+      emit: (kind: RunEvent['kind'], message: string, data?: JsonValue | null) => Promise<void>;
+      clip(id: string): Promise<{ name: string; bytes: Uint8Array }>;
+      file(ref: string): Promise<{ name: string; bytes: Uint8Array }>;
+      save(name: string, out: AdaptedMedia): Promise<DriveLink>;
+    },
+  ): Promise<MontageResult> {
+    const failed = (motivo: string): MontageResult => ({ stato: 'non-riuscita', file: null, motivo });
+    if (!io.media.montage) return failed('questo computer non sa montare i video');
+    await io.emit('log', `Monto il reel: ${plan.scenes.length} scene`);
+    try {
+      const scenes = [];
+      for (const s of plan.scenes) {
+        let media: { name: string; bytes: Uint8Array };
+        try {
+          media = await ('clip' in s.source ? io.clip(s.source.clip) : io.file(s.source.file));
+        } catch (e) {
+          throw new Error(`scena ${s.number} non leggibile: ${(e as Error).message}`);
+        }
+        scenes.push({ seconds: s.seconds, text: s.text, media });
+      }
+      const out = await io.media.montage({ size: plan.size, scenes, signal: io.signal });
+      const link = await io.save(`Reel ${plan.itemRef}`, out);
+      await io.emit('log', `Reel salvato su Drive: ${link.name}`, {
+        driveFile: { name: link.name, url: link.url },
+      });
+      return {
+        stato: 'salvata',
+        file: { id: link.fileId, nome: link.name, url: link.url, percorso: drivePath(link) },
+        motivo: out.note ?? null,
+      };
+    } catch (e) {
+      const why = io.signal.aborted ? 'fermato con Stop' : (e as Error).message;
+      await io.emit('error', `Reel non montato: ${why}`);
+      return failed(why);
+    }
+  }
+
+  /**
+   * Il social va avanti da sé (decisione 564): file pronti → post da approvare, post programmato → calendario. Mai
+   * bloccante: ciò che non riesce qui si rifà dalla scheda Social del cliente.
+   */
+  private async continueSocial(
+    req: LaunchRequest,
+    draftId: Id,
+    emit: (kind: RunEvent['kind'], message: string, data?: JsonValue | null) => Promise<void>,
+  ): Promise<void> {
+    const { store, bus } = this.d;
+    try {
+      const step = await afterSocialExecution(
+        { store, userId: req.launchedBy ?? req.deviceUserId ?? null },
+        draftId,
+      );
+      if (step?.kind !== 'posts' || step.created.length === 0) return;
+      const n = step.created.length;
+      await emit('log', n === 1 ? '1 post pronto in Approvazioni.' : `${n} post pronti in Approvazioni.`);
+      await announcePosts({ store, bus }, step.created, this.now());
+    } catch (e) {
+      await emit(
+        'error',
+        `Post non preparati: ${(e as Error).message}. Si preparano dalla scheda Social del cliente.`,
+      );
+    }
   }
 
   /**

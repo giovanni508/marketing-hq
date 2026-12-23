@@ -47,13 +47,21 @@ const chatExampleOf = (slug: string) => {
   return (JSON.parse(m?.[1] ?? '{}') as { chat?: unknown }).chat;
 };
 
+/** Il mese social di Sole (decisione 564): spesa e pubblicazione attive, ma solo dopo il sì del cliente e l'ok del Capo. */
+const MESE_SOCIAL = ['wanda-maximoff.visual-e-caption', 'wanda-maximoff.pubblicazione-fb-ig'];
+
 describe('Seconda ondata: perimetro di Fase 1', () => {
-  it('agenti attivi solo in automazioni di lettura e bozza; azioni reali e spese in arrivo e spente', () => {
+  it('agenti attivi solo in automazioni di lettura e bozza; azioni reali e spese in arrivo e spente, tranne il mese social', () => {
     for (const slug of ONDATA_2) {
       const m = manifestOf(slug);
       expect(m.phase1, slug).toBe('active');
       expect(m.cost.maxPerRunEur === 0 || slug === 'wanda-maximoff', slug).toBe(true);
       for (const a of m.automations) {
+        if (MESE_SOCIAL.includes(a.id)) {
+          expect(a.phase1, a.id).toBe('active');
+          expect(['production', 'publish'], a.id).toContain(a.socialStage);
+          continue;
+        }
         if (a.phase1 === 'active') expect(['read', 'draft'], a.id).toContain(a.level);
         if (a.level === 'action' || a.level === 'spend') {
           expect(a.phase1, a.id).toBe('coming_soon');
@@ -66,7 +74,8 @@ describe('Seconda ondata: perimetro di Fase 1', () => {
   it('ogni prompt dice cosa fare se il runner lo lancia su un’automazione in arrivo', () => {
     for (const slug of ONDATA_2) {
       const text = promptOf(slug);
-      expect(text, slug).toContain('automazione in arrivo, non attiva in Fase 1');
+      if (manifestOf(slug).automations.some((x) => x.phase1 === 'coming_soon'))
+        expect(text, slug).toContain('automazione in arrivo, non attiva in Fase 1');
       expect(text, slug).not.toMatch(/Stato in Fase 1: \*\*in arrivo\*\*/);
       for (const a of manifestOf(slug).automations.filter((x) => x.phase1 === 'coming_soon'))
         expect(text, `${slug}: ${a.id}`).toMatch(
@@ -113,7 +122,9 @@ describe('Seconda ondata: le automazioni in arrivo restano chiuse anche nel runn
             return e;
           }
         })();
-        if (a.phase1 === 'active') expect(err, a.id).toBeNull();
+        // i post li prepara HQ: nessuno li lancia
+        if (a.builtin && a.actionId) expect(err, a.id).toBeInstanceOf(RunnerRefusal);
+        else if (a.phase1 === 'active') expect(err, a.id).toBeNull();
         else if (a.level === 'action' || a.level === 'spend') {
           expect(err, a.id).toBeInstanceOf(RunnerRefusal);
           expect((err as RunnerRefusal).code, a.id).toBe('automation_not_active');
@@ -121,18 +132,16 @@ describe('Seconda ondata: le automazioni in arrivo restano chiuse anche nel runn
         }
       }
     }
-    // 24, 27, 28, 48, 51, 52 di docs/AUTOMAZIONI.md
-    expect(refused).toBe(6);
+    // 24, 48, 51, 52 di docs/AUTOMAZIONI.md
+    expect(refused).toBe(4);
   });
 
-  it('un lancio libero non può proporre bozze di azioni reali o di spesa in arrivo (solleciti, follow-up, produzione social)', () => {
+  it('un lancio libero non può proporre bozze di azioni reali o di spesa in arrivo (solleciti, follow-up)', () => {
     const closed = [
       ['natasha-romanoff', 'sollecito'],
       ['natasha-romanoff', 'bozza-fattura'],
       ['steve-rogers', 'follow-up-lead'],
       ['peter-parker', 'pubblica-post-google'],
-      ['wanda-maximoff', 'visual-e-caption'],
-      ['wanda-maximoff', 'pubblica-post'],
     ] as const;
     for (const [slug, actionId] of closed) {
       const m = manifestOf(slug);
@@ -236,11 +245,12 @@ describe('Seconda ondata: regole specifiche del ruolo', () => {
     expect(t).toMatch(/rivolta a chi traduce/);
   });
 
-  it('Sole (wanda-maximoff): solo piano testuale, nessuna generazione, costEstimate mai in Fase 1', () => {
+  it('Sole (wanda-maximoff): nel piano niente spese, i visual solo dopo il sì del cliente, i post li prepara HQ', () => {
     const t = promptOf('wanda-maximoff');
-    expect(t).toMatch(/solo il passaggio 1/);
-    expect(t).toMatch(/Nessuna generazione/);
-    expect(t).toMatch(/Mai `costEstimate`/);
+    expect(t).toMatch(/nel \*\*report\*\* non generi nulla/);
+    expect(t).toMatch(/`costEstimate` e bozze di livello `spend` solo in `wanda-maximoff\.visual-e-caption`/);
+    expect(t).toMatch(/prima il piano del mese, poi il sì del cliente/);
+    expect(t).toMatch(/Mai una bozza `pubblica-post`/);
   });
 
   it('Teo (bruce-wayne): fatti e ipotesi, annunci non verificati, nessun contatto con i competitor', () => {

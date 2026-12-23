@@ -15,6 +15,21 @@
       "service": "meta-ads",
       "kind": "page",
       "externalId": "page_demo_001"
+    },
+    {
+      "service": "ghl",
+      "kind": "facebook",
+      "externalId": "fb_demo_001"
+    },
+    {
+      "service": "ghl",
+      "kind": "instagram",
+      "externalId": "ig_demo_001"
+    },
+    {
+      "service": "ghl",
+      "kind": "user",
+      "externalId": "user_demo_001"
     }
   ],
   "esempi": {
@@ -377,6 +392,72 @@
               "slotDurationUnit": "mins",
               "isActive": false,
               "googleInvitationEmails": false
+            }
+          }
+        }
+      ]
+    },
+    "wanda-maximoff.pubblica-post": {
+      "socialPlanId": "plan_demo_2027_01",
+      "itemRef": "item_01",
+      "canali": ["facebook", "instagram"],
+      "formato": "post",
+      "scheduledAt": "2027-01-05T17:00:00.000Z",
+      "caption": "La sala pesi alle 21:30 è tutta tua.\nAperti fino alle 22, anche il venerdì.\n\n#palestra #allenamentoserale",
+      "media": [
+        {
+          "driveFileId": "drv_item_01_1",
+          "nome": "Post item_01 1.jpg",
+          "tipo": "image/jpeg",
+          "url": "https://drive.google.com/file/d/drv_item_01_1/view"
+        }
+      ],
+      "account": [
+        {
+          "id": "fb_demo_001",
+          "canale": "facebook",
+          "nome": "Palestra Demo Pilota"
+        },
+        {
+          "id": "ig_demo_001",
+          "canale": "instagram",
+          "nome": "@palestrademo"
+        }
+      ],
+      "utente": {
+        "id": "user_demo_001",
+        "nome": "Agenzia Demo"
+      },
+      "locationId": "loc_demo_001",
+      "mcp": [
+        {
+          "operationId": "upload-media-content",
+          "params": {
+            "body": {
+              "file": {
+                "fileName": "Post item_01 1.jpg",
+                "mimeType": "image/jpeg",
+                "base64": "hq:file:drv_item_01_1"
+              }
+            }
+          }
+        },
+        {
+          "operationId": "create-post",
+          "params": {
+            "body": {
+              "type": "post",
+              "accountIds": ["fb_demo_001", "ig_demo_001"],
+              "summary": "La sala pesi alle 21:30 è tutta tua.\nAperti fino alle 22, anche il venerdì.\n\n#palestra #allenamentoserale",
+              "media": [
+                {
+                  "url": "hq:upload:1",
+                  "type": "image/jpeg"
+                }
+              ],
+              "status": "scheduled",
+              "scheduleDate": "2027-01-05T17:00:00.000Z",
+              "userId": "user_demo_001"
             }
           }
         }

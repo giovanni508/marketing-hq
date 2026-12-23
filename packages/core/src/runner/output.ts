@@ -7,8 +7,15 @@ import {
   hostAllowed,
   isActionActive,
   type JsonValue,
+  type SocialPlanItem,
 } from '../contracts/index.ts';
 import { readMediaPlan } from '../media/plan.ts';
+import {
+  clientGatedSteps,
+  EDITORIAL_PLAN_ACTION,
+  editorialItems,
+  productionIssues,
+} from '../social/month.ts';
 import { browserPayloadIssues } from './browser-payload.ts';
 import { validateAgainstSchema } from './payload-schema.ts';
 import { checkDraftSemantics, type SpendPricer, spendQuantity } from './spend-check.ts';
@@ -788,6 +795,14 @@ export const isActionOpenInPhase1: (
   actionId: string,
 ) => boolean = isActionActive;
 
+/** Un piano che HQ non sa trasformare in uscite si corregge adesso, non dopo l'ok. */
+function editorialIssues(payload: JsonValue, expected: string | undefined): string[] {
+  const { period, issues } = editorialItems(payload);
+  return expected && period && period !== expected
+    ? [`"mese" è ${period}, ma questa run prepara il piano di ${expected}`, ...issues]
+    : issues;
+}
+
 export interface OutputCheckContext {
   manifest: AgentManifest;
   /** Automazione della run (null per un lancio manuale senza automazione). */
@@ -805,6 +820,10 @@ export interface OutputCheckContext {
    * fonti. Il runner non le passa nelle esecuzioni e dopo aver già chiesto.
    */
   webPages?: readonly WebPage[] | undefined;
+  /** Immagini e reel del mese: le uscite approvate dal cliente e quelle ancora da preparare (decisione 564). */
+  socialWork?: { items: readonly SocialPlanItem[]; todo: readonly SocialPlanItem[] } | undefined;
+  /** Mese del piano editoriale su cui lavora la run (AAAA-MM). */
+  socialPeriod?: string | undefined;
 }
 
 /**
@@ -861,6 +880,10 @@ export function checkAgentOutput(output: AgentRunOutput, ctx: OutputCheckContext
       );
       continue;
     }
+    if (manifest.automations.some((a) => a.builtin && a.actionId === action.id)) {
+      issues.push(`${at}: "${action.id}" la prepara HQ da solo dai contenuti approvati, non un agente`);
+      continue;
+    }
     if (d.level !== action.level)
       issues.push(
         `${at}: livello "${d.level}" diverso da quello dell'azione nel manifest ("${action.level}")`,
@@ -878,6 +901,8 @@ export function checkAgentOutput(output: AgentRunOutput, ctx: OutputCheckContext
     const browserIssues = browserPayloadIssues(action, d.payload);
     issues.push(...browserIssues.map((x) => `${at}: ${x}`));
     // dopo l'ok HQ genera da solo (decisione 554): una bozza che non si può generare si corregge adesso
+    if (schemaIssues.length === 0 && action.id === EDITORIAL_PLAN_ACTION)
+      issues.push(...editorialIssues(d.payload, ctx.socialPeriod).map((x) => `${at}: ${x}`));
     if (schemaIssues.length === 0)
       issues.push(...(readMediaPlan(action.id, d.payload)?.issues ?? []).map((x) => `${at}: ${x}`));
     if (schemaIssues.length === 0 && browserIssues.length === 0)
@@ -889,6 +914,21 @@ export function checkAgentOutput(output: AgentRunOutput, ctx: OutputCheckContext
         }).issues.map((x) => `${at}: ${x}`),
       );
   }
+  for (const [i, d] of output.drafts.entries()) {
+    const wrong = clientGatedSteps(d.payload);
+    if (wrong.length > 0)
+      issues.push(
+        `bozza ${i + 1}: ${wrong.join(', ')} non ${wrong.length === 1 ? 'è un passo' : 'sono passi'} di un piano, parte da sé dopo il sì del cliente al piano editoriale: togli${wrong.length === 1 ? 'lo' : 'li'} e nomina${wrong.length === 1 ? 'lo' : 'li'} nel risultato atteso di wanda-maximoff.piano-editoriale`,
+      );
+  }
+  if (ctx.socialWork && output.status === 'ok' && issues.length === 0)
+    issues.push(
+      ...productionIssues(
+        output.drafts,
+        ctx.socialWork,
+        JSON.stringify([output.alerts, output.questions, output.warnings]),
+      ),
+    );
   if (spend && !output.costEstimate)
     issues.push('le bozze di spesa richiedono costEstimate (servizio, unità, quantità, euro, modello)');
 

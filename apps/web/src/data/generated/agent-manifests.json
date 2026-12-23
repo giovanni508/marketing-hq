@@ -1289,10 +1289,10 @@
           "muapi"
         ],
         "level": "spend",
-        "phase1": "coming_soon",
-        "defaultEnabled": false,
+        "phase1": "active",
+        "defaultEnabled": true,
         "builtin": false,
-        "outputFolder": "04_Social",
+        "outputFolder": "04_Social/Reel",
         "options": {}
       },
       {
@@ -2333,10 +2333,10 @@
           "muapi"
         ],
         "level": "spend",
-        "phase1": "coming_soon",
-        "defaultEnabled": false,
+        "phase1": "active",
+        "defaultEnabled": true,
         "builtin": false,
-        "outputFolder": "04_Social",
+        "outputFolder": "04_Social/Contenuti",
         "options": {}
       },
       {
@@ -2348,17 +2348,14 @@
           "of": "wanda-maximoff.visual-e-caption"
         },
         "tools": [
-          "meta-ads"
+          "ghl"
         ],
         "level": "action",
-        "phase1": "coming_soon",
-        "defaultEnabled": false,
-        "builtin": false,
+        "phase1": "active",
+        "defaultEnabled": true,
+        "builtin": true,
         "outputFolder": "04_Social",
-        "options": {
-          "tentativi_max": 3,
-          "controllo_duplicati": true
-        }
+        "options": {}
       },
       {
         "id": "wanda-maximoff.report-social",

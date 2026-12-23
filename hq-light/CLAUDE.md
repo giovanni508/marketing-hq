@@ -139,16 +139,17 @@ Account e canali (gli agenti useranno solo questi)
 12. Pagina Facebook?
 13. Account Instagram?
 14. GoHighLevel: c'è un sotto-account (location)? Nome o id?
-15. Google Business Profile: nome della scheda su Google?
-16. Cartella Drive del cliente: link?
-17. Cartella Dropbox, se c'è?
-18. Altri account o canali: voce ElevenLabs, TikTok, YouTube, LinkedIn, newsletter, WhatsApp?
+15. Post su Facebook e Instagram: gli account sono collegati al pianificatore social di GoHighLevel? A nome di quale utente si programmano?
+16. Google Business Profile: nome della scheda su Google?
+17. Cartella Drive del cliente: link?
+18. Cartella Dropbox, se c'è?
+19. Altri account o canali: voce ElevenLabs, TikTok, YouTube, LinkedIn, newsletter, WhatsApp?
 
 Materiali e lavori già fatti
-19. Materiali pronti: logo, foto, video, brand book? Dove sono?
-20. Hai già fatto lavori sul CRM (GHL) di questo cliente? Se sì, la squadra li guarda in sola lettura per capirne lo stile.
-21. Landing, email o pagine fatte fuori da GHL da far vedere alla squadra? Link o file.
-22. Altro da sapere: stagionalità, offerte in corso (e fino a quando valgono), cose da non fare mai?
+20. Materiali pronti: logo, foto, video, brand book? Dove sono?
+21. Hai già fatto lavori sul CRM (GHL) di questo cliente? Se sì, la squadra li guarda in sola lettura per capirne lo stile.
+22. Landing, email o pagine fatte fuori da GHL da far vedere alla squadra? Link o file.
+23. Altro da sapere: stagionalità, offerte in corso (e fino a quando valgono), cose da non fare mai?
 ```
 
 La domanda su dove vanno gli output (in fondo al riassunto, da sola):
@@ -242,6 +243,9 @@ l'altro. Non chiedere un altro ok per ogni passo.
 - **Dopo l'ok parte il lavoro che ne dipende**, come nella web, senza che il Capo lo chieda:
   - dopo «Pacchetto annunci» di Kai: Kai fa «Creatività statiche nei formati Meta» (`tony-stark.creativita-statiche`)
   - dopo «Creatività statiche nei formati Meta» di Kai, quando i file sono pronti e la bozza è `eseguita`: Kai fa «Caricamento campagna in pausa» (`tony-stark.caricamento-campagna-pausa`)
+  - dopo «Piano editoriale testuale» di Sole: Sole fa «Visual e caption definitivi, solo a piano approvato» (`wanda-maximoff.visual-e-caption`)
+  - dopo «Visual e caption definitivi» di Sole, quando i file sono pronti e la bozza è `eseguita`: Sole fa «Pubblicazione diretta su Facebook e Instagram» (`wanda-maximoff.pubblicazione-fb-ig`)
+  - dopo «Piano editoriale testuale» di Sole: Pia fa «Script, shot list e montaggio dei reel approvati» (`kara-danvers.produzione-reel`)
   - dopo una bozza di Ada: Ada fa «Aggiornamento del glossario del cliente» (`diana-prince.aggiornamento-glossario`)
   - dopo «Email e sequenze» di Iris: Bruno fa «Montaggio di email e template nel builder GHL» (`giovanni.montaggio-email`)
   - dopo «Funnel completo» di Iris o «Landing page» di Iris: Bruno fa «Montaggio di funnel e pagine dai design approvati» (`giovanni.montaggio-funnel`)
@@ -278,7 +282,7 @@ Lo dice la riga `Output:` della scheda del cliente. Se manca, vale `locale`.
 
 **`Output: Drive`**: le consegne vanno nella cartella Drive del cliente (campo "Cartella Google Drive" della scheda), con il
 connettore Google Drive.
-- Sottocartelle, le stesse della web: `01_Materiali cliente`, `02_Brand`, `03_Marketing`, `03_Marketing/Strategie`, `03_Marketing/Ads Meta`, `03_Marketing/Analisi concorrenza`, `04_Social`, `04_Social/Piani editoriali`, `05_Sito e SEO`, `06_Report`, `06_Report/Briefing`, `07_Preventivi e fatture`, `08_Audio e voce`, `99_Archivio`.
+- Sottocartelle, le stesse della web: `01_Materiali cliente`, `02_Brand`, `03_Marketing`, `03_Marketing/Strategie`, `03_Marketing/Ads Meta`, `03_Marketing/Analisi concorrenza`, `04_Social`, `04_Social/Piani editoriali`, `04_Social/Contenuti`, `04_Social/Reel`, `05_Sito e SEO`, `06_Report`, `06_Report/Briefing`, `07_Preventivi e fatture`, `08_Audio e voce`, `99_Archivio`.
 - Ogni agente salva nella sua: Teo `03_Marketing/Analisi concorrenza`, Kai `03_Marketing/Ads Meta`, Nilo `06_Report`, Lin `05_Sito e SEO`, Sole `04_Social/Piani editoriali`, Pia `04_Social`, Gus `06_Report`, Rio `06_Report`, Vera `07_Preventivi e fatture`, Eco `08_Audio e voce`, Mira `06_Report/Briefing`, Dario `03_Marketing/Ads Meta`, Nina `06_Report`, Ada `03_Marketing`, Bit `06_Report`, Iris `05_Sito e SEO`, Bruno `06_Report`, Zeno `06_Report`, Orso `06_Report`.
   Chi nella web non ha una cartella usa `06_Report`: lì va anche ogni report senza cartella.
 - In `06_Report`, `06_Report/Briefing`, `04_Social/Piani editoriali` si salva in una sottocartella del mese, `AAAA-MM`.

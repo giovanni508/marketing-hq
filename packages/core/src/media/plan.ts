@@ -17,12 +17,40 @@ export interface MediaItem {
   seconds: number | null;
   /** File su Drive da cui partire (percorso logico o link), se il modello ne vuole uno. */
   startImage: string | null;
+  /**
+   * Foto del cliente da portare al formato (decisione 565): si ritaglia sul computer, senza modello, senza MuAPI e senza
+   * spesa.
+   */
+  adapt?: true;
+  /** Come si chiama il file, se «Creatività V1» non dice cosa è. */
+  name?: string;
+}
+
+/** Una scena del reel: la clip appena generata, o un video o una foto del cliente. */
+export interface MontageScene {
+  number: number;
+  seconds: number;
+  /** Testo che si legge sopra la scena. */
+  text: string | null;
+  source: { clip: string } | { file: string };
+}
+
+/** Le scene da unire in un solo video quando le clip sono pronte (decisione 565). */
+export interface MontagePlan {
+  itemRef: string;
+  size: MediaSize;
+  scenes: MontageScene[];
 }
 
 export interface MediaPlan {
   service: 'muapi';
   items: MediaItem[];
+  montage?: MontagePlan;
 }
+
+/** Il piano manda qualcosa a MuAPI: se sono solo foto e video del cliente, MuAPI non serve e non si spende. */
+export const needsMediaService = (plan: Pick<MediaPlan, 'items'>): boolean =>
+  plan.items.some((i) => !i.adapt);
 
 const isObj = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -35,7 +63,11 @@ function sizeOf(format: string | null): MediaSize | null {
 }
 const times = (format: string) => format.replace('x', '×');
 
-type Reader = (p: Record<string, unknown>) => { items: MediaItem[]; issues: string[] };
+type Reader = (p: Record<string, unknown>) => {
+  items: MediaItem[];
+  issues: string[];
+  montage?: MontagePlan;
+};
 
 /** Un'immagine per variante e formato: tutte, una volta sola. */
 const statics: Reader = (p) => {
@@ -92,14 +124,122 @@ const clips: Reader = (p) => {
   return { items, issues: [] };
 };
 
+/** "05/01 18:00": giorno e ora come li ha scritti il piano, nel fuso del piano. */
+function whenOf(iso: string | null): string | null {
+  const m = /^\d{4}-(\d{2})-(\d{2})T(\d{2}:\d{2})/.exec(iso ?? '');
+  return m ? `${m[2]}/${m[1]} ${m[3]}` : null;
+}
+
+/** Le immagini dei post del mese: quelle da generare e le foto del cliente da portare al formato. */
+const socialVisuals: Reader = (p) => {
+  const issues: string[] = [];
+  const items: MediaItem[] = [];
+  const seen = new Set<string>();
+  for (const [i, raw] of arr(p.contenuti).entries()) {
+    const c = isObj(raw) ? raw : {};
+    const v = isObj(c.visual) ? c.visual : {};
+    const ref = str(c.itemRef);
+    const size = sizeOf(str(v.formato));
+    const when = whenOf(str(c.data_ora)) ?? ref;
+    const count = typeof v.immagini === 'number' ? v.immagini : 0;
+    if (!ref || !size || count < 1) {
+      issues.push(`contenuto ${i + 1}: servono itemRef, formato e numero di immagini`);
+      continue;
+    }
+    if (seen.has(ref)) issues.push(`contenuto ${i + 1}: l'uscita ${ref} compare due volte`);
+    seen.add(ref);
+    const photos = arr(v.materiali_drive).map(str);
+    const prompts = arr(v.prompt).map(str);
+    const own = v.fonte === 'foto-cliente';
+    const retouch = v.fonte === 'foto-cliente-ritoccata';
+    if (own && photos.length !== count)
+      issues.push(
+        `${when}: ${count} immagini ma ${photos.length} foto in materiali_drive, ne serve una per immagine`,
+      );
+    if (retouch && photos.length !== count && photos.length !== 1)
+      issues.push(`${when}: servono ${count} foto da ritoccare in materiali_drive, o una sola per tutte`);
+    if (!own && prompts.length !== count)
+      issues.push(`${when}: ${count} immagini ma ${prompts.length} prompt, ne serve uno per immagine`);
+    for (let k = 0; k < count; k++) {
+      const label = count === 1 ? `${when}` : `${when}, immagine ${k + 1} di ${count}`;
+      items.push({
+        id: `${ref}_${k + 1}`,
+        label,
+        kind: 'image',
+        model: own ? '' : (str(v.modello) ?? ''),
+        prompt: own ? '' : (prompts[k] ?? ''),
+        size,
+        seconds: null,
+        startImage: own ? (photos[k] ?? null) : retouch ? (photos[k] ?? photos[0] ?? null) : null,
+        name: `Post ${ref} ${k + 1}`,
+        ...(own ? { adapt: true as const } : {}),
+      });
+    }
+  }
+  return { items, issues };
+};
+
+/** Le clip di un reel e il montaggio: ogni scena è una clip generata o un file del cliente. */
+const reel: Reader = (p) => {
+  const issues: string[] = [];
+  const size = sizeOf(str(p.formato)) ?? { width: 1080, height: 1920 };
+  const itemRef = str(p.itemRef) ?? 'reel';
+  const items = arr(p.generazioni).map((raw, i): MediaItem => {
+    const g = isObj(raw) ? raw : {};
+    return {
+      id: `clip-${i + 1}`,
+      label: `clip ${i + 1}${typeof g.scena === 'number' ? ` (scena ${g.scena})` : ''}`,
+      kind: 'video',
+      model: str(g.modello) ?? '',
+      prompt: str(g.prompt) ?? '',
+      size,
+      seconds: typeof g.durata_secondi === 'number' ? g.durata_secondi : null,
+      startImage: str(g.immagine_di_partenza),
+      name: `Reel ${itemRef} clip ${i + 1}`,
+    };
+  });
+  const clipOf = new Map<number, string>();
+  for (const [i, raw] of arr(p.generazioni).entries()) {
+    const n = isObj(raw) && typeof raw.scena === 'number' ? raw.scena : null;
+    if (n === null) continue;
+    if (clipOf.has(n)) issues.push(`clip ${i + 1}: la scena ${n} ha già una clip`);
+    clipOf.set(n, `clip-${i + 1}`);
+  }
+  const scenes: MontageScene[] = [];
+  const numbers = new Set<number>();
+  for (const [i, raw] of arr(p.scene).entries()) {
+    const s = isObj(raw) ? raw : {};
+    const number = typeof s.numero === 'number' ? s.numero : i + 1;
+    const seconds = typeof s.durata_secondi === 'number' ? s.durata_secondi : 0;
+    if (numbers.has(number)) issues.push(`la scena ${number} compare due volte`);
+    numbers.add(number);
+    const clip = clipOf.get(number);
+    const file = str(s.materiale_drive);
+    const generated = s.fonte === 'generata';
+    if (generated && !clip) issues.push(`la scena ${number} è da generare ma manca in "generazioni"`);
+    if (!generated && clip)
+      issues.push(`la scena ${number} usa un file del cliente ma ha anche una generazione`);
+    if (!generated && !file) issues.push(`la scena ${number} non dice quale file del cliente usa`);
+    const source = generated ? (clip ? { clip } : null) : file ? { file } : null;
+    if (source) scenes.push({ number, seconds, text: str(s.testo_a_schermo), source });
+  }
+  for (const n of clipOf.keys())
+    if (!numbers.has(n)) issues.push(`c'è una generazione per la scena ${n}, che non esiste`);
+  scenes.sort((a, b) => a.number - b.number);
+  return { items, issues, ...(scenes.length > 0 ? { montage: { itemRef, size, scenes } } : {}) };
+};
+
 const READERS: Record<string, Reader> = {
   'creativita-statiche': statics,
   'script-video-ads': clips,
+  'visual-e-caption': socialVisuals,
+  'produzione-reel': reel,
 };
 
 function modelIssues(items: readonly MediaItem[]): string[] {
   const issues: string[] = [];
   for (const it of items) {
+    if (it.adapt) continue;
     const m = mediaModel(it.model);
     if (!m || m.kind !== it.kind) {
       issues.push(
@@ -130,9 +270,12 @@ export function readMediaPlan(
 ): { plan: MediaPlan; issues: string[] } | null {
   const read = Object.hasOwn(READERS, actionId) ? READERS[actionId] : undefined;
   if (!read || !isObj(payload) || payload.servizio !== 'muapi') return null;
-  const { items, issues } = read(payload);
-  if (items.length === 0 && issues.length === 0) issues.push('nessuna generazione da fare');
-  return { plan: { service: 'muapi', items }, issues: [...issues, ...modelIssues(items)] };
+  const { items, issues, montage } = read(payload);
+  if (items.length === 0 && !montage && issues.length === 0) issues.push('nessuna generazione da fare');
+  return {
+    plan: { service: 'muapi', items, ...(montage ? { montage } : {}) },
+    issues: [...issues, ...modelIssues(items)],
+  };
 }
 
 /** Il piano, solo se si può eseguire così com'è. */
@@ -146,6 +289,13 @@ export function mediaCount(items: ReadonlyArray<Pick<MediaItem, 'kind'>>): strin
   const n = items.length;
   if (items.every((i) => i.kind === 'video')) return `${n} video`;
   return n === 1 ? '1 immagine' : `${n} immagini`;
+}
+
+/** Cosa si prepara dopo l'ok, per chi lo approva: "6 immagini", "1 reel con 2 clip nuove". */
+export function mediaPlanText(plan: Pick<MediaPlan, 'items' | 'montage'>): string {
+  if (!plan.montage) return mediaCount(plan.items);
+  const n = plan.items.length;
+  return n === 0 ? '1 reel' : `1 reel con ${n === 1 ? '1 clip nuova' : `${n} clip nuove`}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -166,7 +316,35 @@ export interface MediaItemResult {
   motivo: string | null;
 }
 
+/** Il reel montato, come resta in `executionResult.montaggio`. */
+export interface MontageResult {
+  stato: 'salvata' | 'non-riuscita';
+  file: MediaItemResult['file'];
+  motivo: string | null;
+}
+
 const STATES: readonly string[] = ['salvata', 'non-riuscita', 'da-verificare'];
+
+const fileOf = (v: unknown): MediaItemResult['file'] => {
+  const f = isObj(v) ? v : null;
+  return f && str(f.nome) && str(f.url)
+    ? {
+        id: str(f.id) ?? '',
+        nome: str(f.nome) as string,
+        url: str(f.url) as string,
+        percorso: str(f.percorso) ?? '',
+      }
+    : null;
+};
+
+/** Il montaggio già fatto (o non riuscito) da un tentativo precedente. */
+export function montageResultOf(executionResult: JsonValue | unknown): MontageResult | null {
+  if (!isObj(executionResult)) return null;
+  const m = executionResult.montaggio;
+  if (!isObj(m)) return montageResultOf(executionResult.esitoPrecedente);
+  const file = fileOf(m.file);
+  return { stato: file ? 'salvata' : 'non-riuscita', file, motivo: str(m.motivo) };
+}
 
 /** Il Capo ha controllato sul servizio che le generazioni incerte non sono avvenute: si possono rifare. */
 export function mediaResendAllowed(executionResult: JsonValue | unknown): boolean {
@@ -199,22 +377,13 @@ export function mediaResultsOf(executionResult: JsonValue | unknown): MediaItemR
   return executionResult.generazioni.filter(isObj).flatMap((r): MediaItemResult[] => {
     const id = str(r.id);
     if (!id || typeof r.stato !== 'string' || !STATES.includes(r.stato)) return [];
-    const f = isObj(r.file) ? r.file : null;
     return [
       {
         id,
         etichetta: str(r.etichetta) ?? id,
         stato: r.stato as MediaItemState,
         richiesta: str(r.richiesta),
-        file:
-          f && str(f.nome) && str(f.url)
-            ? {
-                id: str(f.id) ?? '',
-                nome: str(f.nome) as string,
-                url: str(f.url) as string,
-                percorso: str(f.percorso) ?? '',
-              }
-            : null,
+        file: fileOf(r.file),
         pagata: r.pagata === true,
         motivo: str(r.motivo),
       },

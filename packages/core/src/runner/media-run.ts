@@ -1,7 +1,7 @@
 import type { DriveLink } from '../contracts/index.ts';
 import { drivePath } from '../media/drive-path.ts';
 import type { MediaGenerator, MediaOutcome } from '../media/generator.ts';
-import { type MediaItem, type MediaItemResult, mediaCount } from '../media/plan.ts';
+import { type MediaItem, type MediaItemResult, type MontageResult, mediaCount } from '../media/plan.ts';
 
 /** Generazioni insieme: di più il servizio le rifiuta, di meno un pacchetto da 18 immagini dura troppo. */
 export const MEDIA_CONCURRENCY = 3;
@@ -15,7 +15,7 @@ export interface GenerateMediaInput {
   resend: boolean;
   signal: AbortSignal;
   generator: MediaGenerator;
-  /** Immagine di partenza da Drive. Se lancia un errore, la voce non parte: niente spesa. */
+  /** Immagine di partenza, o foto da portare al formato, da Drive. Se lancia un errore, la voce non parte: niente spesa. */
   startImage(item: MediaItem): Promise<{ name: string; bytes: Uint8Array }>;
   /** Salva il file nella cartella del cliente. */
   save(item: MediaItem, out: Extract<MediaOutcome, { state: 'ready' }>): Promise<DriveLink>;
@@ -81,28 +81,39 @@ export async function generateMedia(i: GenerateMediaInput): Promise<MediaItemRes
       try {
         startImage = await i.startImage(item);
       } catch (e) {
-        return failed(`immagine di partenza non leggibile: ${reasonOf(e)}`);
+        return failed(`${item.adapt ? 'foto' : 'immagine di partenza'} non leggibile: ${reasonOf(e)}`);
       }
     await i.onStart?.(item);
     let out: MediaOutcome;
-    try {
-      out = await i.generator.generate({
-        draftId: i.draftId,
-        item,
-        startImage,
-        requestId: before.get(item.id)?.richiesta ?? null,
-        resend: again(item),
-        signal: i.signal,
-        sending: () => mark({ ...base, stato: 'da-verificare', motivo: 'invio interrotto a metà' }),
-        accepted: async (requestId) => {
-          base.richiesta = requestId;
-          await mark({ ...base, stato: 'non-riuscita', motivo: 'già inviata: si riprende' }).catch(() => {});
-        },
-      });
-    } catch (e) {
-      // chi genera traduce i suoi errori: uno che arriva fin qui non dice se l'invio è partito
-      out = { state: 'uncertain', reason: reasonOf(e) };
-    }
+    if (item.adapt)
+      try {
+        // una foto del cliente si ritaglia qui: nessun invio, nessuna spesa
+        if (!startImage || !i.generator.adapt) throw new Error('questo computer non sa preparare le foto');
+        out = { state: 'ready', requestId: null, ...(await i.generator.adapt(startImage, item)) };
+      } catch (e) {
+        return failed(reasonOf(e));
+      }
+    else
+      try {
+        out = await i.generator.generate({
+          draftId: i.draftId,
+          item,
+          startImage,
+          requestId: before.get(item.id)?.richiesta ?? null,
+          resend: again(item),
+          signal: i.signal,
+          sending: () => mark({ ...base, stato: 'da-verificare', motivo: 'invio interrotto a metà' }),
+          accepted: async (requestId) => {
+            base.richiesta = requestId;
+            await mark({ ...base, stato: 'non-riuscita', motivo: 'già inviata: si riprende' }).catch(
+              () => {},
+            );
+          },
+        });
+      } catch (e) {
+        // chi genera traduce i suoi errori: uno che arriva fin qui non dice se l'invio è partito
+        out = { state: 'uncertain', reason: reasonOf(e) };
+      }
     if (out.state === 'uncertain')
       return {
         ...base,
@@ -112,7 +123,7 @@ export async function generateMedia(i: GenerateMediaInput): Promise<MediaItemRes
       };
     const { requestId } = out;
     // pronta, o accettata dal servizio e ancora in corso: in tutti e due i casi è addebitata
-    if (!base.pagata && (out.state === 'ready' || requestId !== null || out.charged)) {
+    if (!item.adapt && !base.pagata && (out.state === 'ready' || requestId !== null || out.charged)) {
       await i.paid(item);
       base.pagata = true;
     }
@@ -133,7 +144,9 @@ export async function generateMedia(i: GenerateMediaInput): Promise<MediaItemRes
         };
       } catch (e) {
         if (attempt === 2)
-          return failed(`generata, ma non salvata su Drive: ${reasonOf(e)}`, { richiesta: requestId });
+          return failed(`${item.adapt ? 'pronta' : 'generata'}, ma non salvata su Drive: ${reasonOf(e)}`, {
+            richiesta: requestId,
+          });
       }
   };
 
@@ -184,6 +197,22 @@ const readyWord = (items: readonly MediaItem[]) => {
   if (items.length === 1) return video ? 'pronto' : 'pronta';
   return video ? 'pronti' : 'pronte';
 };
+
+/** Un reel è pronto solo quando c'è il video finito: con le clip a posto manca ancora il montaggio. */
+export function reelVerdict(clips: MediaVerdict, montage: MontageResult | null): MediaVerdict {
+  if (!clips.ok) return clips;
+  if (montage?.stato === 'salvata')
+    return {
+      ok: true,
+      unverified: null,
+      summary: `Reel pronto su Drive${montage.motivo ? ` (${montage.motivo})` : ''}`,
+    };
+  return {
+    ok: false,
+    unverified: null,
+    summary: `Reel non montato${montage?.motivo ? `: ${montage.motivo}` : ''}. Con «Riprova» si rifà solo il montaggio`,
+  };
+}
 
 export function mediaVerdict(items: readonly MediaItem[], results: readonly MediaItemResult[]): MediaVerdict {
   const by = (s: MediaItemResult['stato']) => results.filter((r) => r.stato === s);

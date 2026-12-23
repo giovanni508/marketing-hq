@@ -186,6 +186,7 @@ Generata dai manifest (`agents/*/agent.json`) e verificata da un test: se il con
 | `kara-danvers.trend-concept-reel` | Bozza | Pia | programmata | bozza da approvare, 0 € |
 | `kara-danvers.report-community` | Bozza | Pia | programmata | bozza da approvare, 0 € · spenta di default |
 | `kara-danvers.moderazione` | Azione reale | Pia | programmata | ruolo abilitato, 0 € · spenta di default |
+| `kara-danvers.produzione-reel` | Spesa | Pia | quando il cliente approva `wanda-maximoff.piano-editoriale` | solo il Capo, al massimo 10 € per bozza (una per reel); parte da sola, non è un passo |
 | `natasha-romanoff.preventivo` | Bozza | Vera | su richiesta | bozza da approvare, 0 € |
 | `natasha-romanoff.riepilogo-incassi` | Lettura | Vera | programmata | nessuna, 0 € |
 | `nick-fury.catena-da-obiettivo` | Bozza | Zeno | su richiesta | bozza da approvare, 0 € |
@@ -211,9 +212,13 @@ Generata dai manifest (`agents/*/agent.json`) e verificata da un test: se il con
 | `tony-stark.caricamento-campagna-pausa` | Azione reale | Kai | quando sono pronte le immagini di `tony-stark.creativita-statiche` | ruolo abilitato; la campagna nasce in pausa: nessuna spesa Meta finché il Capo non la attiva |
 | `victor-stone.health-check` | Lettura | Bit | programmata (workspace) | nessuna, 0 € |
 | `wanda-maximoff.piano-editoriale` | Bozza | Sole | programmata | bozza da approvare, 0 € |
+| `wanda-maximoff.visual-e-caption` | Spesa | Sole | quando il cliente approva `wanda-maximoff.piano-editoriale` | solo il Capo, al massimo 5 € per bozza; parte da sola, non è un passo |
+| `wanda-maximoff.pubblicazione-fb-ig` | Azione reale | Sole | quando sono pronti i file di `wanda-maximoff.visual-e-caption` e dei reel | solo il Capo (pubblicazione), 0 €; i post li prepara HQ, non è un passo |
 | `wanda-maximoff.report-social` | Bozza | Sole | programmata | bozza da approvare, 0 € |
 
-Tutto il resto è **in arrivo** (per esempio: risposta ai commenti, moderazione e produzione dei reel di Pia, visual e pubblicazione dei post di Sole, test end-to-end di Bruno, voiceover e vocali di Eco, fatture e solleciti di Vera, follow-up di Rio, post su Google di Lin, ordinamento Drive e pipeline di Nina): non entra in una catena.
+**Il mese social si pianifica con un passo solo**: `wanda-maximoff.piano-editoriale`. Dopo il sì del cliente immagini, reel e post partono da soli, ognuno con la sua approvazione: `wanda-maximoff.visual-e-caption`, `kara-danvers.produzione-reel` e `wanda-maximoff.pubblicazione-fb-ig` non vanno mai tra i passi, si nominano nell'`output_atteso` del piano editoriale ("dopo il sì del cliente partono immagini, reel e post"). Il loro costo non è nella catena: scrivilo tra i rischi, con il tetto per bozza.
+
+Tutto il resto è **in arrivo** (per esempio: test end-to-end di Bruno, voiceover e vocali di Eco, fatture e solleciti di Vera, follow-up di Rio, post su Google di Lin, ordinamento Drive e pipeline di Nina): non entra in una catena.
 
 ## Procedura: catena da un obiettivo (`nick-fury.catena-da-obiettivo`)
 

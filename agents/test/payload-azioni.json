@@ -1608,7 +1608,11 @@
               "formato": "1080x1350",
               "immagini": 3,
               "modello": "flux-kontext-pro-t2i",
-              "prompt": "Clean illustrated cards, brand palette orange and graphite, one exercise per card, no text"
+              "prompt": [
+                "Clean illustrated card, orange and graphite palette, a person doing a bodyweight squat, side view, no text",
+                "Clean illustrated card, orange and graphite palette, a person holding a plank, side view, no text",
+                "Clean illustrated card, orange and graphite palette, a person doing a standing lunge, side view, no text"
+              ]
             },
             "costo_stimato_eur": 0.11
           }
@@ -1634,7 +1638,7 @@
                   "formato": "1080x1920",
                   "immagini": 1,
                   "modello": "flux-kontext-pro-t2i",
-                  "prompt": "Gym"
+                  "prompt": ["Gym"]
                 },
                 "costo_stimato_eur": 0.04
               }
@@ -2021,34 +2025,61 @@
       ]
     },
     "wanda-maximoff.pubblica-post": {
-      "valido": {
-        "channel": "instagram",
-        "pageOrIgId": "ig_demo_001",
-        "caption": "La sala pesi alle 21:30 è tutta tua.\nAperti fino alle 22, anche il venerdì.",
-        "mediaUrls": ["drive://04_Social/2027-01/item_01.jpg"],
-        "scheduledAt": "2027-01-05T18:00:00+01:00",
-        "socialPlanId": "plan_demo_2027_01",
-        "postId": "post_demo_01",
-        "itemRef": "item_01"
-      },
+      "valido_da": "bozze-eseguibili",
+      "validi_extra": [
+        {
+          "motivo": "senza account collegati: si fa a mano, senza chiamate",
+          "payload": {
+            "socialPlanId": "plan_demo_2027_01",
+            "itemRef": "item_01",
+            "canali": ["facebook", "instagram"],
+            "formato": "post",
+            "scheduledAt": "2027-01-05T17:00:00.000Z",
+            "caption": "La sala pesi alle 21:30 è tutta tua.\nAperti fino alle 22, anche il venerdì.\n\n#palestra #allenamentoserale",
+            "media": [
+              {
+                "driveFileId": "drv_item_01_1",
+                "nome": "Post item_01 1.jpg",
+                "tipo": "image/jpeg",
+                "url": "https://drive.google.com/file/d/drv_item_01_1/view"
+              }
+            ],
+            "istruzioni_operatore": [
+              "Apri Meta Business Suite sulla Pagina del cliente → Crea post",
+              "Incolla il testo e carica l'immagine dal link di Drive",
+              "Programma per martedì 5 gennaio alle 18:00, poi segna qui che è fatto"
+            ]
+          }
+        }
+      ],
       "non_validi": [
         {
           "motivo": "canale non previsto",
-          "errore": "channel",
+          "errore": "canali",
           "modifica": [
             {
-              "percorso": "channel",
-              "valore": "tiktok"
+              "percorso": "canali",
+              "valore": ["tiktok"]
             }
           ]
         },
         {
-          "motivo": "didascalia vuota",
-          "errore": "caption",
+          "motivo": "senza i file del post",
+          "errore": "media",
           "modifica": [
             {
-              "percorso": "caption",
-              "valore": ""
+              "percorso": "media",
+              "rimuovi": true
+            }
+          ]
+        },
+        {
+          "motivo": "campo fuori dal contenuto mostrato",
+          "errore": "status",
+          "modifica": [
+            {
+              "percorso": "status",
+              "valore": "published"
             }
           ]
         }

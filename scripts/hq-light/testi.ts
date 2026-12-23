@@ -213,6 +213,11 @@ export const ONBOARDING_ACCOUNT: readonly DomandaOnboarding[] = [
   { domanda: 'Pagina Facebook?', campi: [{ web: 'meta-ads/page' }] },
   { domanda: 'Account Instagram?', campi: [{ web: 'meta-ads/instagram' }] },
   { domanda: "GoHighLevel: c'è un sotto-account (location)? Nome o id?", campi: [{ web: 'ghl/location' }] },
+  {
+    domanda:
+      'Post su Facebook e Instagram: gli account sono collegati al pianificatore social di GoHighLevel? A nome di quale utente si programmano?',
+    campi: [{ web: 'ghl/facebook' }, { web: 'ghl/instagram' }, { web: 'ghl/user' }],
+  },
   { domanda: 'Google Business Profile: nome della scheda su Google?', campi: ['Google Business Profile'] },
   { domanda: 'Cartella Drive del cliente: link?', campi: [CAMPO_DRIVE] },
   { domanda: "Cartella Dropbox, se c'è?", campi: [{ web: 'dropbox/folder' }] },

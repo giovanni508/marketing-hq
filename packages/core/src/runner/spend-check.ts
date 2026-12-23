@@ -1,4 +1,10 @@
 import type { ActionSpec, JsonValue } from '../contracts/index.ts';
+import {
+  isSocialPostPayload,
+  SOCIAL_POST_ACTION,
+  socialPostCallIssue,
+  socialPostIssues,
+} from '../social/ghl-post.ts';
 
 /**
  * Controlli sul contenuto della bozza che uno schema JSON non sa fare (calcoli e confronti tra campi):
@@ -317,8 +323,13 @@ export function spendQuantity(
   const extract = EXTRACTORS[action.id];
   const unit = action.cost?.unit;
   if (!extract || !unit || !isObj(payload)) return null;
-  const voices = extract(payload, action as ActionSpec).voices.filter((v) => v.model !== null);
-  if (voices.length === 0) return null;
+  const found = extract(payload, action as ActionSpec);
+  const voices = found.voices.filter((v) => v.model !== null);
+  // solo foto e video del cliente: niente da generare, la quantità è zero
+  if (voices.length === 0) {
+    const service = str(payload.servizio);
+    return found.voiceCosts && service ? { service, model: null, quantity: 0 } : null;
+  }
   const services = new Set(voices.map((v) => v.service).filter(Boolean));
   const models = new Set(voices.map((v) => v.model).filter(Boolean));
   const per = (v: Voice): number | null => {
@@ -365,13 +376,6 @@ export function metaBrowserPlanIssues(actionId: string, payload: JsonValue): str
       );
   }
   const fills = steps.filter((s) => s.kind === 'fill').map((s) => s.value);
-  if (actionId === 'pubblica-post') {
-    // Facebook passa dal job di pubblicazione (decisione 73): il piano del browser è solo per Instagram
-    if (payload.channel !== 'instagram')
-      issues.push('piano del browser: solo per Instagram; Facebook si pubblica dal job di pubblicazione');
-    if (!fills.includes(payload.caption))
-      issues.push('piano del browser: la caption scritta deve essere identica a quella approvata');
-  }
   if (actionId === 'rispondi-commento' && !fills.includes(payload.risposta))
     issues.push('piano del browser: la risposta scritta deve essere identica a quella approvata');
   if (actionId === 'modera-commento' && payload.azione !== 'elimina')
@@ -388,8 +392,22 @@ export function metaBrowserPlanIssues(actionId: string, payload: JsonValue): str
   return issues;
 }
 
+/** Un post si approva solo se le chiamate che partiranno sono quelle del contenuto mostrato (decisione 562). */
+function socialPostSemantics(payload: JsonValue): string[] {
+  // la forma la impone lo schema dell'azione: qui si guarda solo se contenuto e chiamate dicono la stessa cosa
+  if (!isObj(payload) || !('canali' in payload)) return [];
+  if (!isSocialPostPayload(payload)) return ['il post non ha la forma attesa'];
+  if (payload.mcp === undefined) return socialPostIssues(payload);
+  const issue = socialPostCallIssue(payload);
+  return issue ? [issue] : [];
+}
+
 /** Azioni con controlli sul contenuto (per i test e la documentazione). */
-export const SEMANTIC_ACTIONS = ['ribilanciamento-budget', ...Object.keys(EXTRACTORS)] as const;
+export const SEMANTIC_ACTIONS = [
+  'ribilanciamento-budget',
+  SOCIAL_POST_ACTION,
+  ...Object.keys(EXTRACTORS),
+] as const;
 
 /**
  * Controlli sul contenuto della bozza. Da chiamare dopo la validazione dello schema (con un payload di forma
@@ -405,6 +423,7 @@ export function checkDraftSemantics(
     issues.push(...budgetRebalanceIssues(payload));
     return { issues, costEur: null, costUnknown: false };
   }
+  if (action.id === SOCIAL_POST_ACTION) issues.push(...socialPostSemantics(payload));
   if (action.level !== 'spend') return { issues, costEur: null, costUnknown: false };
 
   const p = isObj(payload) ? payload : {};

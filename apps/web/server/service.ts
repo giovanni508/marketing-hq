@@ -34,6 +34,7 @@ import {
   type DriveClientStatus,
   decideDraft,
   draftExecutionMode,
+  draftNeedsMedia,
   draftSources,
   executionCapabilities,
   Feedback,
@@ -1479,8 +1480,10 @@ export class BackendService {
         ? null
         : executionOf(d, executionMode, job, Date.now());
     const stuck = execution?.state === 'failed' || execution?.state === 'not_started';
+    // foto e video del cliente li prepara il computer: niente MuAPI, niente da pagare (decisione 565)
+    const generatesPaid = executionMode === 'generate' && draftNeedsMedia(action, d);
     let spend: DraftView['spend'] = null;
-    if (d.level === 'spend' && extra.spend) {
+    if (d.level === 'spend' && extra.spend && (executionMode !== 'generate' || generatesPaid)) {
       // anteprima coerente con il gate che deciderà all'esecuzione: tipo di spesa dall'unità dell'azione (i video
       // chiedono sempre conferma) e stima "non stimabile" se il listino non conosce il modello del payload
       const unit = action?.cost?.unit;
@@ -1544,7 +1547,7 @@ export class BackendService {
       execution,
       canRetry: canDecide && canRetryExecution(d, execution),
       canConfirmOutcome: c.role === 'capo' && execution?.state === 'unverified',
-      ...(executionMode === 'generate' && !extra.canGenerate ? { needsMuapi: true } : {}),
+      ...(generatesPaid && !extra.canGenerate ? { needsMuapi: true } : {}),
       ...draftDeleteCheck(c.role, d, this.assigned(c, d.clientId), new Date()),
     };
   }
@@ -1800,7 +1803,8 @@ export class BackendService {
     }
     if (!this.store.drafts.enqueueExecution) throw new Error('esecuzione non disponibile su questo server');
     const action = this.rt.manifests.get(d.agentSlug)?.manifest.actions.find((a) => a.id === d.actionId);
-    const caps = executionCapabilities(action, mode);
+    const caps = executionCapabilities(action, mode, d);
+    const paid = mode !== 'generate' || draftNeedsMedia(action, d);
     // la conferma di spesa non sta nei contratti del repository: si chiama la RPC direttamente
     if (confirmSpend)
       await this.gw.rpc(
@@ -1813,7 +1817,9 @@ export class BackendService {
     const how = {
       mcp: 'La fa il tuo computer appena è acceso, con il connettore.',
       browser: 'La fa il tuo computer appena è acceso, con il browser.',
-      generate: 'I file li genera il tuo computer con MuAPI appena è acceso, poi vanno su Drive.',
+      generate: paid
+        ? 'I file li genera il tuo computer con MuAPI appena è acceso, poi vanno su Drive.'
+        : 'I file li prepara il tuo computer appena è acceso, con le foto e i video del cliente: nessuna spesa.',
     }[mode];
     await this.log(ws, d.clientId, 'draft.execution_queued', `Esecuzione in coda: "${d.title}". ${how}`, {
       type: 'draft',

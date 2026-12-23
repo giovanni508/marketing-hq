@@ -62,8 +62,8 @@
 | # | Automazione | Quando | Strumenti | Livello |
 | --- | --- | --- | --- | --- |
 | 26 | Piano editoriale testuale: date, formati, temi, testi | Ultima settimana del mese | Memoria, playbook | Bozza |
-| 27 | Visual e caption definitivi, solo a piano approvato | Dopo approvazione del piano | Higgsfield, MuAPI | Spesa |
-| 28 | Pubblicazione diretta su Facebook e Instagram | Alle date del piano, contenuti approvati | Meta (MCP) | Azione reale |
+| 27 | Visual e caption definitivi, solo a piano approvato | Quando il cliente approva il piano | Higgsfield, MuAPI | Spesa |
+| 28 | Pubblicazione diretta su Facebook e Instagram | Quando i file sono pronti; esce alle date del piano (i post li prepara HQ) | GoHighLevel (pianificatore social) | Azione reale |
 | 29 | Report social | Lunedì | Meta | Bozza |
 
 ## Kara Danvers · Community e reel
@@ -74,7 +74,7 @@
 | 31 | Gestione dei messaggi diretti | Ogni due ore, dalle 9 alle 19 | Meta (MCP) | Bozza |
 | 32 | Moderazione di spam e commenti offensivi | Ogni due ore, dalle 9 alle 19 | Meta (MCP) | Azione reale |
 | 33 | Trend e concept dei reel per il piano | Settimanale | Web, Meta | Bozza |
-| 34 | Script, shot list e montaggio dei reel approvati | Dopo approvazione del piano | Higgsfield, MuAPI | Spesa |
+| 34 | Script, shot list e montaggio dei reel approvati | Quando il cliente approva il piano | Higgsfield, MuAPI | Spesa |
 | 35 | Report community: sentiment e domande ricorrenti | Settimanale | Meta, memoria | Bozza |
 
 ## Dinah Lance · Voce

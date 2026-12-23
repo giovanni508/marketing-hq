@@ -43,7 +43,13 @@ export const RunCancelledEvent = event('run.cancelled', z.object({ ...runRef, ca
 
 export const DraftCreatedEvent = event(
   'draft.created',
-  z.object({ ...draftRef, title: z.string(), requiresCapo: z.boolean() }),
+  z.object({
+    ...draftRef,
+    title: z.string(),
+    requiresCapo: z.boolean(),
+    /** Altre bozze nate insieme a questa: i post di un mese danno una notizia sola (decisione 564). */
+    more: z.number().int().positive().optional(),
+  }),
 );
 export const DraftUpdatedEvent = event('draft.updated', z.object({ ...draftRef, status: DraftStatus }));
 export const DraftApprovedEvent = event(

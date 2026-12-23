@@ -8,6 +8,7 @@ import {
   type Draft,
   payloadCoherenceIssue,
   reconcileEditedPayload,
+  withSocialPostCalls,
 } from '../src/index.ts';
 
 /**
@@ -232,19 +233,26 @@ describe('crea-workflow-bozza: source e settings sono oggetti chiusi', () => {
 describe('wanda-maximoff.pubblica-post ha uno schema del payload', () => {
   const KEY = 'wanda-maximoff.pubblica-post';
   const good = {
-    channel: 'facebook',
-    pageOrIgId: 'page_1',
-    caption: 'Ciao',
-    mediaUrls: [],
     socialPlanId: 'p',
-    postId: 'q',
     itemRef: 'p1',
+    canali: ['facebook'],
+    formato: 'post',
+    scheduledAt: '2027-01-05T17:00:00.000Z',
+    caption: 'Ciao',
+    media: [{ driveFileId: 'f1', nome: 'a.png', tipo: 'image/png' }],
   };
-  it('esiste ed è chiuso', () => {
+  it('esiste ed è chiuso; con gli account porta le sue chiamate', () => {
     expect(action(KEY).inputSchema).toBeTruthy();
     expect(issues(KEY, good)).toEqual([]);
     expect(issues(KEY, { ...good, extra: 1 }).join('\n')).toMatch(/extra/);
-    expect(issues(KEY, { ...good, caption: undefined }).length).toBeGreaterThan(0);
+    expect(issues(KEY, { ...good, media: undefined }).length).toBeGreaterThan(0);
+    const auto = {
+      ...good,
+      account: [{ id: 'fb_1', canale: 'facebook', nome: 'Palestra Demo' }],
+      utente: { id: 'u_1', nome: 'Agenzia' },
+      locationId: 'loc_1',
+    };
+    expect(issues(KEY, withSocialPostCalls(auto))).toEqual([]);
   });
 });
 

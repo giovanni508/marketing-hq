@@ -305,7 +305,7 @@ const ROWS: Row[] = [
     'Pubblicazione diretta su Facebook e Instagram',
     'Alle date del piano, contenuti approvati',
     A('wanda-maximoff.visual-e-caption'),
-    ['meta-ads'],
+    ['ghl'],
     'action',
   ],
   [29, 'wanda-maximoff', 'report-social', 'Report social', 'Lunedì', S('0 9 * * 1'), ['meta-ads'], 'draft'],

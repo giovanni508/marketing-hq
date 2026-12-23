@@ -1,7 +1,7 @@
 {
-  "contractsVersion": "1.13.0",
+  "contractsVersion": "1.14.0",
   "id": "kara-danvers",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "name": "Kara Danvers",
   "role": "Community e reel",
   "color": "#EA86C5",
@@ -536,9 +536,9 @@
               "required": ["scena", "modello", "prompt", "durata_secondi", "costo_stimato_eur"],
               "additionalProperties": false
             },
-            "minItems": 1,
+            "minItems": 0,
             "maxItems": 10,
-            "description": "Le sole generazioni a pagamento: una per clip"
+            "description": "Le sole generazioni a pagamento, una per scena da generare. Vuoto se il reel usa solo video e foto del cliente"
           },
           "fonte_prezzi": {
             "type": "string",
@@ -671,11 +671,11 @@
       },
       "tools": ["higgsfield", "muapi"],
       "level": "spend",
-      "outputFolder": "04_Social",
+      "outputFolder": "04_Social/Reel",
       "actionId": "produzione-reel",
       "options": {},
-      "phase1": "coming_soon",
-      "defaultEnabled": false,
+      "phase1": "active",
+      "defaultEnabled": true,
       "socialStage": "production"
     },
     {
@@ -722,7 +722,7 @@
       {
         "id": "qualita-contenuti",
         "label": "Qualità dei contenuti",
-        "description": "Concept producibili con i materiali del cliente (hook, struttura, durata, audio, testo a schermo); report con conteggi scritti per esteso, domande ricorrenti e FAQ proposte.",
+        "description": "Concept e reel producibili con i materiali del cliente (hook, struttura, durata, audio, testo a schermo); report con conteggi scritti per esteso, domande ricorrenti e FAQ proposte.",
         "weight": 1
       }
     ],

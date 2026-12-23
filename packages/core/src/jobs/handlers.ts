@@ -2,6 +2,7 @@ import type { ActivityEvent, Id, JobKind } from '../contracts/index.ts';
 import { dbSizeLevel, SUPABASE_FREE_DB_LIMIT_BYTES } from '../defaults/index.ts';
 import { parsePreviousSteps } from '../runner/previous-steps.ts';
 import { type Runner, RunnerRefusal } from '../runner/runner.ts';
+import { SocialFlowError } from '../social/flow.ts';
 import { createPublishHandler, type PublisherDeps } from '../social/publisher.ts';
 import type { HqStore } from '../store/extensions.ts';
 import { type JobHandler, JobSkipped } from './worker.ts';
@@ -16,7 +17,7 @@ export async function recordExecutionRefusal(
   store: Pick<HqStore, 'drafts' | 'collaboration'>,
   job: { workspaceId: Id; clientId: Id | null; agentSlug: string | null },
   draftId: Id,
-  refusal: RunnerRefusal,
+  refusal: Pick<RunnerRefusal, 'code' | 'message'> | SocialFlowError,
 ): Promise<void> {
   try {
     const claimed = await store.drafts.claimExecution(draftId, 60, { idempotent: true });
@@ -121,7 +122,7 @@ export function createRunnerHandler(
     } catch (e) {
       // Agente spento o non attivo nel frattempo: il job si chiude senza errore. Se era l'esecuzione di una bozza
       // approvata, l'esito (non partita, con il motivo) va sulla bozza e nel feed; una bozza già presa resta com'è.
-      if (e instanceof RunnerRefusal) {
+      if (e instanceof RunnerRefusal || e instanceof SocialFlowError) {
         const draftId = typeof payload.approvedDraftId === 'string' ? payload.approvedDraftId : null;
         if (store && draftId) await recordExecutionRefusal(store, job, draftId, e);
         throw new JobSkipped(e.message);

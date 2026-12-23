@@ -237,34 +237,13 @@ describe('piani del browser su Meta (decisioni 484 e 486)', () => {
       }),
     ).toHaveLength(2);
   });
-  it('Wanda solo Instagram con la caption identica; Kara risposta identica, "nascondi" non elimina', () => {
+  it('Kara risposta identica, "nascondi" non elimina', () => {
     const bs = (steps: Array<Record<string, unknown>>) => ({
       domain: 'business.facebook.com',
       steps,
       effect: 'x',
     });
     const fill = (v: string) => [{ kind: 'fill', target: 'Testo', value: v }];
-    expect(
-      mbp('pubblica-post', {
-        channel: 'instagram',
-        caption: 'Ciao',
-        browser: bs(fill('Ciao')),
-      }),
-    ).toEqual([]);
-    expect(
-      mbp('pubblica-post', {
-        channel: 'facebook',
-        caption: 'Ciao',
-        browser: bs(fill('Ciao')),
-      }),
-    ).toHaveLength(1);
-    expect(
-      mbp('pubblica-post', {
-        channel: 'instagram',
-        caption: 'Ciao',
-        browser: bs(fill('Altro')),
-      }),
-    ).toHaveLength(1);
     expect(mbp('rispondi-commento', { risposta: 'Grazie', browser: bs(fill('Grazie!')) })).toHaveLength(1);
     expect(
       mbp('modera-commento', {
@@ -287,8 +266,9 @@ describe('modo di esecuzione di una bozza (decisione 477)', () => {
     ).toBe('manual');
     expect(draftExecutionMode(undefined, { level: 'action', payload: {} })).toBe('simulated');
     expect(draftExecutionMode(a, { level: 'draft', payload: { mcp: {} } })).toBe('none');
-    expect(executionCapabilities({ connector: 'ghl' }, 'mcp')).toEqual(['ghl']);
-    expect(executionCapabilities({ connector: 'ghl' }, 'browser')).toEqual(['browser']);
+    const reply = { id: 'rispondi', connector: 'ghl' };
+    expect(executionCapabilities(reply, 'mcp', { payload: {} })).toEqual(['ghl']);
+    expect(executionCapabilities(reply, 'browser', { payload: {} })).toEqual(['browser']);
   });
 
   it('immagini con i prompt nella bozza: le genera HQ, senza Claude (decisione 554)', () => {
@@ -302,7 +282,9 @@ describe('modo di esecuzione di una bozza (decisione 477)', () => {
       generazioni: [{ variante: 'V1', formato: '1080x1350', prompt: 'Sala pesi al mattino, luce naturale' }],
     };
     expect(draftExecutionMode(statiche, { level: 'spend', payload })).toBe('generate');
-    expect(executionCapabilities({ connector: 'muapi' }, 'generate')).toEqual(['media']);
+    expect(executionCapabilities({ ...statiche, connector: 'muapi' }, 'generate', { payload })).toEqual([
+      'media',
+    ]);
     // una bozza di prima, senza i prompt, si fa a mano
     expect(draftExecutionMode(statiche, { level: 'spend', payload: { ...payload, generazioni: [] } })).toBe(
       'manual',

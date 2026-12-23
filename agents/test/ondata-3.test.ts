@@ -6,6 +6,7 @@ import {
   AgentRunOutput,
   assertAutomationLaunchable,
   checkAgentOutput,
+  clientGatedSteps,
   GHL_READ_OPERATIONS,
   isActionOpenInPhase1,
   RunnerRefusal,
@@ -44,9 +45,14 @@ const AZIONI_AUTONOME = [
   // Kara: risposte e moderazione dei commenti con il piano del browser su Meta Business Suite, dopo l'ok (decisione 486)
   'kara-danvers.risposta-commenti',
   'kara-danvers.moderazione',
+  // i reel del mese: solo dopo il sì del cliente al piano (decisione 564)
+  'kara-danvers.produzione-reel',
 ];
-/** Il lavoro che viene dopo l'ok ai testi e ai design di Iris parte da solo: prepara un'altra bozza (decisione 551). */
-const DOPO_L_OK = ['giovanni.montaggio-email', 'giovanni.montaggio-funnel'];
+/**
+ * Il lavoro che viene dopo un ok parte da solo: dopo i testi e i design di Iris, e dopo il sì del cliente al piano
+ * editoriale. Prepara un'altra bozza (decisioni 551 e 564).
+ */
+const DOPO_L_OK = ['giovanni.montaggio-email', 'giovanni.montaggio-funnel', 'kara-danvers.produzione-reel'];
 
 /** Le automazioni accese dalla richiesta di Giovanni (decisione 121) più le azioni autonome di Dario e Bruno. */
 const ATTIVE_ONDATA_3 = [
@@ -211,7 +217,8 @@ describe('Terza ondata: perimetro di Fase 1', () => {
   it('ogni prompt dice cosa fare se il runner lo lancia su un’automazione in arrivo e segna in arrivo le altre', () => {
     for (const slug of ONDATA_3) {
       const text = promptOf(slug);
-      expect(text, slug).toContain('automazione in arrivo, non attiva in Fase 1');
+      if (manifestOf(slug).automations.some((x) => x.phase1 === 'coming_soon'))
+        expect(text, slug).toContain('automazione in arrivo, non attiva in Fase 1');
       expect(text, slug).toMatch(/Stato in Fase 1: \*\*attivo\*\*/);
       for (const a of manifestOf(slug).automations.filter((x) => x.phase1 === 'coming_soon'))
         expect(text, `${slug}: ${a.id}`).toMatch(
@@ -266,13 +273,12 @@ describe('Terza ondata: le automazioni in arrivo restano chiuse nel runner (deci
         }
       }
     }
-    // 34 · 36, 37 · 58, 59 · 66 di docs/AUTOMAZIONI.md (11, 13, 30, 32, 61–65 e 67 attive: Dario, Bruno e Kara dopo l'ok)
-    expect(refused).toBe(6);
+    // 36, 37 · 58, 59 · 66 di docs/AUTOMAZIONI.md (11, 13, 30, 32, 34, 61–65 e 67 attive: Dario, Bruno e Kara dopo l'ok)
+    expect(refused).toBe(5);
   });
 
   it('un lancio libero non può proporre bozze delle azioni in arrivo (pubblicazioni, spese, montaggi, test con contatto)', () => {
     const closed = [
-      ['kara-danvers', 'produzione-reel'],
       ['dinah-lance', 'voiceover'],
       ['dinah-lance', 'vocali-lead'],
       ['barry-allen', 'ordina-file-drive'],
@@ -332,7 +338,8 @@ describe('Terza ondata: regole specifiche del ruolo', () => {
     expect(t).toMatch(/Non prometti mai/);
     expect(t).toMatch(/\*\*Mai promettere\*\* sconti/);
     expect(t).toMatch(/Casi da persona/);
-    expect(t).toMatch(/Mai `costEstimate` in Fase 1/);
+    expect(t).toMatch(/fuori da lì `costEstimate` è sempre `null`/);
+    expect(t).toMatch(/prima il piano del mese, poi il sì del cliente/);
     for (const d of deliveryOf('kara-danvers').drafts) {
       const p = d.payload as { invio: string; finestra_24h: { calcolo: string; aperta: boolean } };
       expect(p.invio).toBe('manuale');
@@ -743,12 +750,12 @@ describe('Terza ondata: regole specifiche del ruolo', () => {
     };
     const passi = candidato.payload?.prime_analisi ?? [];
     const inArrivo = passi.filter((s) => comingSoon.has(s.automationId)).map((s) => s.automationId);
-    expect(inArrivo.sort()).toEqual([
-      'dinah-lance.voiceover',
-      'giovanni.test-end-to-end',
-      'wanda-maximoff.visual-e-caption',
-    ]);
-    expect(comingSoon.has('wanda-maximoff.pubblicazione-fb-ig')).toBe(true);
+    expect(inArrivo.sort()).toEqual(['dinah-lance.voiceover', 'giovanni.test-end-to-end']);
+    // visual e post del mese non sono passi di un piano: partono dopo il sì del cliente (decisione 564)
+    expect(clientGatedSteps(candidato.payload)).toEqual(['wanda-maximoff.visual-e-caption']);
+    expect(
+      clientGatedSteps({ passi: [{ automationId: 'wanda-maximoff.pubblicazione-fb-ig' }] }),
+    ).toHaveLength(1);
     // il ribilanciamento ora è attivo, ma è una spesa: nella catena solo con l'approvazione del Capo
     expect(activeAutomations.get('oliver-queen.ribilanciamento-budget')).toBe('spend');
   });

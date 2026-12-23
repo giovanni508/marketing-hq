@@ -1,4 +1,5 @@
 import type { Id } from '../contracts/index.ts';
+import type { MediaSize } from './models.ts';
 import type { MediaItem } from './plan.ts';
 
 export interface MediaRequest {
@@ -52,7 +53,28 @@ export type MediaOutcome =
  */
 export interface MediaGenerator {
   generate(request: MediaRequest): Promise<MediaOutcome>;
+  /** Porta una foto del cliente al formato del post, sul computer: niente servizio, niente spesa (decisione 565). */
+  adapt?(photo: { name: string; bytes: Uint8Array }, item: MediaItem): Promise<AdaptedMedia>;
+  /** Unisce le scene di un reel in un solo video MP4, sul computer (decisione 565). */
+  montage?(input: MontageRequest): Promise<AdaptedMedia>;
+  /** Questo computer sa montare: si chiede prima di pagare le clip. */
+  canMontage?(): Promise<boolean>;
 }
+
+export interface AdaptedMedia {
+  content: Uint8Array;
+  extension: 'png' | 'jpg' | 'mp4';
+  note?: string;
+}
+
+export interface MontageRequest {
+  size: MediaSize;
+  scenes: Array<{ seconds: number; text: string | null; media: { name: string; bytes: Uint8Array } }>;
+  signal: AbortSignal;
+}
+
+/** Peso massimo di una clip o di un video del cliente da montare. */
+export const MONTAGE_SOURCE_MAX_BYTES = 300 * 1024 * 1024;
 
 /** Peso massimo di una foto del cliente da cui partire. */
 export const MEDIA_START_IMAGE_MAX_BYTES = 20 * 1024 * 1024;

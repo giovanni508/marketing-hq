@@ -1,6 +1,6 @@
 import { type ActionSpec, BROWSER_CAPABILITY } from '../contracts/index.ts';
 import { MEDIA_CAPABILITY } from '../media/generator.ts';
-import { mediaPlanOf } from '../media/plan.ts';
+import { mediaPlanOf, needsMediaService } from '../media/plan.ts';
 
 /**
  * Come si esegue una bozza dopo l'ok (decisione 477):
@@ -30,13 +30,23 @@ export function draftExecutionMode(
   return 'simulated';
 }
 
+/** La spesa approvata manda davvero qualcosa a MuAPI: con le sole foto del cliente non serve l'account e non si paga. */
+export const draftNeedsMedia = (
+  action: Pick<ActionSpec, 'id'> | null | undefined,
+  draft: { payload: unknown },
+): boolean => {
+  const plan = action ? mediaPlanOf(action.id, draft.payload) : null;
+  return !plan || needsMediaService(plan);
+};
+
 /** Capacità del computer che esegue la bozza: il connettore, il browser o chi genera immagini (Claude lo aggiunge il DB). */
 export function executionCapabilities(
-  action: Pick<ActionSpec, 'connector'> | null | undefined,
+  action: Pick<ActionSpec, 'id' | 'connector'> | null | undefined,
   mode: DraftExecutionMode,
+  draft: { payload: unknown },
 ): string[] {
   if (mode === 'browser') return [BROWSER_CAPABILITY];
-  if (mode === 'generate') return [MEDIA_CAPABILITY];
+  if (mode === 'generate') return draftNeedsMedia(action, draft) ? [MEDIA_CAPABILITY] : [];
   if (mode === 'mcp' && action?.connector) return [action.connector];
   return [];
 }

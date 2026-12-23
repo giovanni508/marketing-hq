@@ -7,7 +7,7 @@ export const SQUADRA = [
   { eroe: "Kai", tipo: "kai", browser: true },
   { eroe: "Nilo", tipo: "nilo" },
   { eroe: "Lin", tipo: "lin" },
-  { eroe: "Sole", tipo: "sole", browser: true },
+  { eroe: "Sole", tipo: "sole" },
   { eroe: "Pia", tipo: "pia", browser: true },
   { eroe: "Gus", tipo: "gus" },
   { eroe: "Rio", tipo: "rio" },

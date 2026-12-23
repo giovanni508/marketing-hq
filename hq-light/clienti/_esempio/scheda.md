@@ -23,6 +23,9 @@ La compila la Regia con l'onboarding (o tu, a mano). Un campo vuoto è un dato c
 - Pagina Facebook:
 - Account Instagram:
 - Location GoHighLevel:
+- Pagina Facebook nel pianificatore GoHighLevel:
+- Account Instagram nel pianificatore GoHighLevel:
+- Utente GoHighLevel che programma i post:
 - Google Business Profile:
 - Cartella Google Drive:
 - Cartella Dropbox:

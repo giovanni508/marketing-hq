@@ -12,6 +12,7 @@ import type {
 } from '../contracts/index.ts';
 import { DEFAULT_TIME_ZONE } from '../defaults/time.ts';
 import { ensureMonthlySocialPlan, socialPlanPeriod } from '../social/flow.ts';
+import { approvedPlanDraft, itemsToProduce } from '../social/month.ts';
 import type { HqStore } from '../store/extensions.ts';
 import {
   approvalSources,
@@ -108,6 +109,10 @@ export interface SkippedAutomation {
     | 'no_account'
     /** Lo fa già il piano di Zeno da cui nasce la bozza (decisione 551). */
     | 'in_plan'
+    /** Immagini e reel del mese: partono dopo il sì del cliente, non dopo l'ok interno al piano (decisione 564). */
+    | 'waits_client'
+    /** Il piano del mese non ha uscite di quel tipo, o sono già pronte. */
+    | 'nothing_to_do'
     /** Chi usa questo computer non può lavorare su quel cliente: lo mette in coda il computer di un altro. */
     | 'not_allowed';
   service?: string;
@@ -148,6 +153,8 @@ export interface FollowUp {
   missing: string | null;
   /** Parte quando i file generati con quella spesa sono pronti, non appena si approva (decisione 554). */
   afterFiles?: true;
+  /** Parte quando il cliente approva il piano del mese, non appena lo si approva in agenzia (decisione 564). */
+  afterClient?: true;
 }
 
 export interface SchedulerDeps {
@@ -643,6 +650,14 @@ export class Scheduler {
     const steps = await this.planStepsOf(input.runId ?? null);
     const cache: StateCache = new Map();
     for (const { manifest, automation } of following) {
+      if (automation.socialStage === 'production') {
+        report.skipped.push({
+          automationId: automation.id,
+          clientId: input.clientId,
+          reason: 'waits_client',
+        });
+        continue;
+      }
       const work = {
         agentSlug: manifest.id,
         automationId: automation.id,
@@ -669,6 +684,59 @@ export class Scheduler {
           on,
           `after_approval:${input.draftId}`,
           { options: automation.options, draftId: input.draftId, trigger: 'after_approval' },
+          'after_approval',
+          5,
+        ),
+      );
+    }
+    return report;
+  }
+
+  /**
+   * Il cliente ha approvato il piano del mese (decisione 564): partono immagini e reel, dalla bozza del piano approvata.
+   * Solo ciò che serve: un piano senza reel non sveglia Pia. Rifarlo non crea doppioni.
+   */
+  async handlePlanApproved(input: { workspaceId: Id; planId: Id }): Promise<ScheduleReport> {
+    let report = empty();
+    const { store } = this.d;
+    const plan = await store.socialReader.getPlan(input.planId);
+    if (!plan || plan.workspaceId !== input.workspaceId) return report;
+    const draft = await approvedPlanDraft(store, plan);
+    if (!draft) return report;
+    const cache: StateCache = new Map();
+    for (const { manifest, automation } of this.activeAutomations()) {
+      if (automation.builtin || automation.socialStage !== 'production' || !followsDraft(automation, draft))
+        continue;
+      const todo = await itemsToProduce(store, plan, automation.actionId ?? '');
+      if (todo.length === 0) {
+        report.skipped.push({
+          automationId: automation.id,
+          clientId: plan.clientId,
+          reason: 'nothing_to_do',
+        });
+        continue;
+      }
+      const { on, skipped } = await this.eligibleClients(
+        plan.workspaceId,
+        manifest,
+        automation,
+        cache,
+        plan.clientId,
+      );
+      report.skipped.push(...skipped);
+      report = merge(
+        report,
+        await this.enqueueFor(
+          plan.workspaceId,
+          manifest,
+          automation,
+          on,
+          `after_approval:${draft.id}`,
+          {
+            options: { ...automation.options, socialPlanId: plan.id },
+            draftId: draft.id,
+            trigger: 'after_approval',
+          },
           'after_approval',
           5,
         ),
@@ -716,6 +784,7 @@ export class Scheduler {
           name: x.automation.name,
           missing: missingAccountFor(x.manifest, x.automation, state),
           ...(producesFiles(this.actionOf(draft)) ? { afterFiles: true as const } : {}),
+          ...(x.automation.socialStage === 'production' ? { afterClient: true as const } : {}),
         }));
       if (list.length > 0) out.set(draft.id, list);
     }

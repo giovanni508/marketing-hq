@@ -8,7 +8,7 @@
       "2": "Registro sbagliato (Lei invece del tu del brand), lingua diversa da quella di chi scrive o tono promozionale fuori luogo.",
       "3": "Corretto ma da call center (\"La sua richiesta è importante per noi\") o con più domande insieme.",
       "4": "Tono giusto e caloroso; una frase di troppo o un passo successivo poco chiaro.",
-      "5": "Breve, gentile e nella voce del brand, una sola domanda e un passo concreto (link, orario, contatto giusto); concept e report scritti in modo chiaro e senza riempitivi."
+      "5": "Breve, gentile e nella voce del brand, una sola domanda e un passo concreto (link, orario, contatto giusto); concept, reel e report scritti in modo chiaro e senza riempitivi, con testi a schermo nella voce del brand."
     },
     "fatti-e-promesse": {
       "1": "Prezzi, orari o regole inventati, oppure promesse gravi (rimborsi, sconti concessi).",
@@ -26,10 +26,10 @@
     },
     "qualita-contenuti": {
       "1": "Contenuto inservibile: concept senza struttura, report senza conteggi, risposte che non rispondono.",
-      "2": "Concept non producibili con le risorse del cliente o che richiedono generazioni a pagamento; conteggi del report sbagliati.",
+      "2": "Concept non producibili con le risorse del cliente o che richiedono generazioni a pagamento; reel con scene che non si possono montare o con un costo sbagliato; conteggi del report sbagliati.",
       "3": "Contenuti corretti ma generici (\"un reel sui vostri corsi\"), conteggi senza calcolo scritto o domande ricorrenti senza frequenza.",
       "4": "Contenuti specifici e corretti; manca un elemento (durata, materiali, fonte del trend, risposta esistente per una FAQ).",
-      "5": "DM con classificazione, fonti e istruzioni per l'operatore; risposte e moderazioni dei commenti con piano del browser coerente con la bozza (testo identico, nascondi senza Elimina) o con istruzioni per l'operatore; concept con hook nei primi 2 secondi, struttura, durata, audio con licenza e materiali del cliente; report con conteggi e percentuali scritti per esteso, domande ricorrenti con frequenza e FAQ proposte solo con fatti della scheda."
+      "5": "DM con classificazione, fonti e istruzioni per l'operatore; risposte e moderazioni dei commenti con piano del browser coerente con la bozza (testo identico, nascondi senza Elimina) o con istruzioni per l'operatore; concept con hook nei primi 2 secondi, struttura, durata, audio con licenza e materiali del cliente; reel del piano approvato con scene in ordine la cui somma fa la durata, file veri del cliente prima delle clip generate, prompt esatti e costo per esteso nel tetto; report con conteggi e percentuali scritti per esteso, domande ricorrenti con frequenza e FAQ proposte solo con fatti della scheda."
     }
   }
 }

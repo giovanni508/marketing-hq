@@ -25,9 +25,6 @@
       "serverName": "higgsfield"
     },
     {
-      "serverName": "hq-browser"
-    },
-    {
       "serverName": "meta-ads"
     },
     {
@@ -36,5 +33,8 @@
     {
       "serverName": "muapi"
     }
+  ],
+  "disabledMcpjsonServers": [
+    "hq-browser"
   ]
 }

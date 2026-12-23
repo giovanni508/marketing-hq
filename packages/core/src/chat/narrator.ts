@@ -27,6 +27,9 @@ const toneOf = (slug: string): HeroTone => getAgent(slug)?.hero.tone ?? 'concret
 const hero = (slug: string): string => heroNameOf(slug);
 /** Testo tra « » nelle frasi: entro il limite delle citazioni, altrimenti la ripulitura lo sostituirebbe con «…». */
 const quoted = (text: string): string => snippet(text, CHAT_QUOTE_MAX);
+/** Bozze nate insieme a quella nominata. */
+const more = (n: number | undefined): string =>
+  !n ? '' : n === 1 ? ' e un’altra bozza' : ` e altre ${n} bozze`;
 
 /**
  * Narratore della chat: si iscrive al bus e trasforma gli eventi significativi in messaggi del sistema o dell'agente,
@@ -223,7 +226,7 @@ export class ChatNarrator {
             agentSlug: draft.agentSlug,
             kind: 'result',
             text: agentPhrase(toneOf(draft.agentSlug), 'draftReady', {
-              title: quoted(draft.title),
+              title: `${quoted(draft.title)}${more(e.payload.more)}`,
               approver: draft.requiresCapo ? 'del Capo' : 'di chi approva',
             }),
             runId: draft.runId,
