@@ -103,7 +103,7 @@ export function StationCard({
 }: {
   s: AgentStation;
   off: boolean;
-  /** Telefono: la stanza non si vede, quindi mosse e battute del gioco stanno qui dentro. */
+  /** Telefono e vista 2D: la stanza 3D non c'è, quindi mosse e battute del gioco stanno qui dentro. */
   flat?: boolean;
   onClose?: () => void;
   /** Apre la chat con il nome dell'eroe già scritto. */
@@ -112,6 +112,11 @@ export function StationCard({
   const now = useNow();
   const e = s.entry;
   const play = usePlay(e.slug);
+  // la battuta sta dalla parte da cui il riquadro cresce: i pulsanti non si spostano sotto al dito
+  const line =
+    flat && play?.line ? (
+      <PlayLine key={play.id} line={play.line} color={e.color} name={e.hero.name} className="mt-3.5" />
+    ) : null;
   const body = (
     <>
       <div className="flex items-start gap-3">
@@ -190,10 +195,9 @@ export function StationCard({
           </button>
         ) : null}
       </div>
-      {flat && play?.line ? (
-        <PlayLine key={play.id} line={play.line} color={e.color} name={e.hero.name} className="mt-3.5" />
-      ) : null}
+      {onClose ? null : line}
       {s.available && !off ? <Gioca slug={e.slug} hero={e.hero.name} color={e.color} /> : null}
+      {onClose ? line : null}
     </>
   );
   if (!onClose) return <div>{body}</div>;

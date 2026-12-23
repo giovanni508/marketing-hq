@@ -5,7 +5,6 @@ import type { Bubble } from '@/components/chat/use-chat';
 import type { AgentStation } from '@/data/types';
 import { STATE_LABEL } from './hud';
 import { buildSlots, project2d, type Slot } from './layout';
-import { PlayLine } from './play/bubble';
 import { PlayAvatar } from './play/flat';
 import { usePlay } from './play/play-store';
 
@@ -142,15 +141,6 @@ function Hero({
               <span className="line-clamp-3 block break-words [overflow-wrap:anywhere]">{says.text}</span>
             </span>
           </Balloon>
-        </span>
-      ) : play?.line && !off ? (
-        <span
-          className={cn(
-            'pointer-events-none absolute left-1/2 z-30 w-52 -translate-x-1/2 text-left',
-            below ? 'top-full mt-1.5' : 'bottom-full mb-1.5',
-          )}
-        >
-          <PlayLine key={play.id} line={play.line} color={e.color} name={e.hero.name} />
         </span>
       ) : null}
     </button>

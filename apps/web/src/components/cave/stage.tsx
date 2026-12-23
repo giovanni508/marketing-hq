@@ -320,9 +320,10 @@ export function CaveStage() {
           </StageBoundary>
         </div>
       ) : null}
-      {/* La nebbia: un'immagine piccola già sfocata. Una sfocatura vera sulla scena viva si ricalcolerebbe di continuo */}
+      {/* La nebbia: un'immagine piccola già sfocata. Una sfocatura vera sulla scena viva si ricalcolerebbe di continuo.
+          Non prende clic: anche trasparente sta sopra alla scena, e gli eroi non si potrebbero scegliere */}
       <div
-        className="cave-fog absolute inset-0 transition-opacity duration-500 ease-out-quart"
+        className="cave-fog pointer-events-none absolute inset-0 transition-opacity duration-500 ease-out-quart"
         style={{ opacity: covered || phone ? 1 : 0 }}
       />
     </div>

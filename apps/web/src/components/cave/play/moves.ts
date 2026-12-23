@@ -1211,9 +1211,11 @@ export interface Gait {
   /** Durata di un ciclo (due passi) e metri percorsi in un ciclo. */
   seconds: number;
   meters: number;
+  /** Frazione del ciclo in cui ogni piede sta a terra e porta il peso. */
+  stance: number;
 }
-export const WALK: Gait = { seconds: 0.66, meters: 0.44 };
-export const RUN: Gait = { seconds: 0.46, meters: 0.92 };
+export const WALK: Gait = { seconds: 0.66, meters: 0.44, stance: 0.58 };
+export const RUN: Gait = { seconds: 0.46, meters: 0.92, stance: 0.34 };
 
 /** Il piede nel ciclo: fase 0 = appoggio davanti. `stance` = frazione del ciclo a terra. */
 function footPath(u: number, stance: number, meters: number, lift: number) {
@@ -1238,11 +1240,11 @@ function footPath(u: number, stance: number, meters: number, lift: number) {
   };
 }
 
-function gaitPose(p: Pose, t: number, g: Gait, o: { stance: number; lift: number; run: number }) {
+function gaitPose(p: Pose, t: number, g: Gait, o: { lift: number; run: number }) {
   const c = (t / g.seconds) % 1;
   for (const f of ['L', 'R'] as const) {
     const u = (c + (f === 'L' ? 0 : 0.5)) % 1;
-    const s = footPath(u, o.stance, g.meters, o.lift);
+    const s = footPath(u, g.stance, g.meters, o.lift);
     const l = p.leg[f];
     l.front = s.front - 0.012;
     l.up = s.up;
@@ -1289,14 +1291,14 @@ const walk: Move = {
   seconds: WALK.seconds,
   loop: true,
   face: [[0, { happy: 0.3 }]],
-  pose: (p, t) => gaitPose(p, t, WALK, { stance: 0.58, lift: 0.045, run: 0 }),
+  pose: (p, t) => gaitPose(p, t, WALK, { lift: 0.045, run: 0 }),
 };
 const run: Move = {
   seconds: RUN.seconds,
   loop: true,
   face: [[0, { focused: 0.5 }]],
   pose: (p, t) => {
-    gaitPose(p, t, RUN, { stance: 0.34, lift: 0.1, run: 1 });
+    gaitPose(p, t, RUN, { lift: 0.1, run: 1 });
     const c = ((t / RUN.seconds) * 2) % 1;
     // due voli per ciclo, tra uno stacco e l'appoggio dopo
     p.y = c > 0.68 ? 0.03 * Math.sin(((c - 0.68) / 0.32) * Math.PI) : 0;

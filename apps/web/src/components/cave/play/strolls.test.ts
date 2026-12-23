@@ -105,7 +105,7 @@ describe('passeggiate', () => {
     const pairs = acts.filter((a) => a.mate);
     expect(pairs.length).toBeGreaterThan(2);
     for (const a of pairs)
-      expect(pairs.some((b) => b.slug === a.mate && b.mate === a.slug && b.at === a.at)).toBe(true);
+      expect(acts.some((b) => b.slug === a.mate && b.move === a.move && b.at === a.at)).toBe(true);
   });
 
   it('i piedi non pattinano: il passo avanza quanto la strada', () => {

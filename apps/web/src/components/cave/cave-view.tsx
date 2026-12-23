@@ -101,6 +101,7 @@ function Room() {
             <StationCard
               key={sel.entry.slug}
               s={sel}
+              flat={mode === '2d'}
               off={!sel.available || off.includes(sel.entry.slug)}
               onClose={() => select(null)}
               onWrite={() => dock.mention(`@${sel.entry.hero.name} `)}

@@ -96,9 +96,8 @@ export function panBy(
 export function blocked(x: number, y: number, z: number): boolean {
   const r = Math.hypot(x, z);
   if (y < ROOM.minY || y > ROOM.maxY || r > ROOM.r) return true;
-  // postazioni e, dietro, i corridoi con scale e gallerie: dall'altra parte non si va
-  if (r > 7.55 && z < 3.4 && (y < 3.3 || r > 9.6)) return true;
-  if (r > 7.0 && r <= 7.55 && z < 3.1 && y < 0.85) return true;
+  // postazioni (con un metro d'aria davanti a chi ci sta) e, dietro, corridoi e scale: dall'altra parte non si va
+  if (r > 7.15 && z < 3.4 && (y < 3.3 || r > 9.6)) return true;
   if (r < 3.05 && y < 2.55) return true;
   // ai lati, dietro alle pedane e ai serbatoi
   if (Math.abs(x) > 11.6 && z < 10.6) return true;

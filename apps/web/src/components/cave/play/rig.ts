@@ -182,6 +182,8 @@ interface Bone extends BoneSource {
   dangle: Dangle | null;
   /** Oggetti appesi a `root` che a riposo stanno in una mano: la seguono. */
   follow: number;
+  /** Oggetto che gli fluttua accanto (non sta in mano): lo accompagna senza girare con lui. */
+  floats: boolean;
   len: number;
 }
 interface Dangle {
@@ -223,7 +225,7 @@ export function buildRig(sources: BoneSource[]): Rig {
       qb.premultiply(up.qb);
     }
     const d = DANGLES.find(([re]) => re.test(s.name))?.[1] ?? null;
-    bones.push({ ...s, q0, p0, qb, dangle: d, follow: -1, len: 0.1 });
+    bones.push({ ...s, q0, p0, qb, dangle: d, follow: -1, floats: false, len: 0.1 });
     if ((COMMON_BONES as readonly string[]).includes(s.name)) at[s.name as Common] = i;
   });
   for (const name of COMMON_BONES) if (at[name] === undefined) throw new Error(`manca l'osso ${name}`);
@@ -242,8 +244,9 @@ export function buildRig(sources: BoneSource[]): Rig {
       holds.R = true;
     if (b.parent !== at.root || b.name === 'hips' || !shown) continue;
     const side: Side = b.p0.distanceTo(hands.L.p0) <= b.p0.distanceTo(hands.R.p0) ? 'L' : 'R';
-    b.follow = at[`${side}_hand`];
-    holds[side] = true;
+    b.floats = b.p0.distanceTo(hands[side].p0) > 0.17;
+    b.follow = b.floats ? at.hips : at[`${side}_hand`];
+    if (!b.floats) holds[side] = true;
   }
   return { bones, at, holds };
 }
@@ -436,6 +439,16 @@ export function solvePose(rig: Rig, p: Pose, out: Solved): void {
     setWorld(iu, upperQ);
     setWorld(il, lowerQ);
     setWorld(jf, footQ);
+    // una gamba in aria che, passando, bucherebbe il pavimento: la caviglia sale quanto serve e il ginocchio si piega
+    const low = g.air > 0 ? soleHeight(rig, out, side) : 0;
+    if (low < 0) {
+      const up = (out.wp[jf] as THREE.Vector3).clone();
+      up.y -= low;
+      const lifted = bendPoint(joint, up, l.l1, l.l2, pole);
+      setWorld(iu, legQuat(lifted.mid.clone().sub(joint).normalize(), pole));
+      setWorld(il, legQuat(lifted.end.clone().sub(lifted.mid).normalize(), pole));
+      setWorld(jf, footQ);
+    }
   }
 
   // busto e testa: gli assi delle ossa del tronco sono quelli del personaggio
@@ -500,6 +513,13 @@ export function solvePose(rig: Rig, p: Pose, out: Solved): void {
       const hq = out.wq[b.follow] as THREE.Quaternion;
       const hp = out.wp[b.follow] as THREE.Vector3;
       const inv = h.q0.clone().invert();
+      if (b.floats) {
+        // resta al suo fianco: sale e si sposta un po' con lui, ma non gli gira attorno
+        const wp = b.p0.clone().addScaledVector(hp.clone().sub(h.p0), 0.7);
+        (out.t[i] as THREE.Vector3).copy(wp.sub(rootP).applyQuaternion(rootQ.clone().invert()));
+        setWorld(i, b.q0.clone());
+        continue;
+      }
       const wq = hq.clone().multiply(inv.clone().multiply(b.q0));
       const wp = b.p0.clone().sub(h.p0).applyQuaternion(inv).applyQuaternion(hq).add(hp);
       (out.t[i] as THREE.Vector3).copy(wp.sub(rootP).applyQuaternion(rootQ.clone().invert()));
@@ -508,18 +528,28 @@ export function solvePose(rig: Rig, p: Pose, out: Solved): void {
   }
 }
 
-/** Il punto più basso delle suole in una posa risolta (0 = pavimento). */
-export function lowestSole(rig: Rig, s: Solved): number {
-  let low = Number.POSITIVE_INFINITY;
-  for (const side of ['L', 'R'] as const) {
-    const i = rig.at[`${side}_foot`];
-    const b = rig.bones[i] as Bone;
-    const q = (s.wq[i] as THREE.Quaternion).clone().multiply(b.q0.clone().invert());
-    for (const v of [SOLE.heel, SOLE.toe])
-      low = Math.min(low, v.clone().applyQuaternion(q).y + (s.wp[i] as THREE.Vector3).y);
-  }
-  return low;
+/** Punto della suola nello spazio del personaggio, a posa risolta. */
+export function solePoint(
+  rig: Rig,
+  s: Solved,
+  side: Side,
+  v: THREE.Vector3,
+  out: THREE.Vector3,
+): THREE.Vector3 {
+  const i = rig.at[`${side}_foot`];
+  const b = rig.bones[i] as Bone;
+  const q = (s.wq[i] as THREE.Quaternion).clone().multiply(b.q0.clone().invert());
+  return out
+    .copy(v)
+    .applyQuaternion(q)
+    .add(s.wp[i] as THREE.Vector3);
 }
+const solePos = new THREE.Vector3();
+const soleHeight = (rig: Rig, s: Solved, side: Side): number =>
+  Math.min(solePoint(rig, s, side, SOLE.heel, solePos).y, solePoint(rig, s, side, SOLE.toe, solePos).y);
+/** Il punto più basso delle suole in una posa risolta (0 = pavimento). */
+export const lowestSole = (rig: Rig, s: Solved): number =>
+  Math.min(soleHeight(rig, s, 'L'), soleHeight(rig, s, 'R'));
 
 // ------------------------------------------------------------ specchio
 /** Scambia destra e sinistra: chi ha la destra occupata saluta con la sinistra. */

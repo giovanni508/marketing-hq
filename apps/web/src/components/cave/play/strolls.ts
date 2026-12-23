@@ -61,7 +61,7 @@ export interface StrollInput {
   held: string | null;
   /** Quanti in giro insieme (0 = passeggiate spente: chi è fuori rientra). */
   max: number;
-  /** Fa partire una mossa (saluti, inchini) di chi passeggia. */
+  /** Fa partire una mossa (saluti, inchini) di chi passeggia; `mate` = a chi lo dice a voce. */
   act: (slug: string, move: MoveId, mate: string | null) => void;
   random: () => number;
 }
@@ -309,7 +309,8 @@ function turnTo(w: Walker, heading: number, dt: number): boolean {
     w.heading = heading;
     return true;
   }
-  const step = Math.sign(d) * Math.min(Math.abs(d), Math.min(TURN, 0.5 + Math.abs(d) * 5) * dt);
+  const quick = w.hurry ? 2.2 : 1;
+  const step = Math.sign(d) * Math.min(Math.abs(d), Math.min(TURN, 0.5 + Math.abs(d) * 5) * quick * dt);
   w.heading = wrap(w.heading + step);
   // girandosi muove i piedi
   w.gait = (w.gait + (Math.abs(step) * 0.2) / WALK.meters) % 1;
@@ -552,7 +553,8 @@ export function stepStrolls(world: StrollWorld, dt: number, input: StrollInput):
           if (mate && !mate.acted) {
             mate.acted = true;
             mate.t = 0;
-            input.act(mate.slug, s.act, w.slug);
+            // uno dei due saluta a voce, l'altro risponde con il gesto: due fumetti così vicini si coprirebbero
+            input.act(mate.slug, s.act, null);
           }
           break;
         }

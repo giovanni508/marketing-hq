@@ -199,11 +199,13 @@ function CaveScene(props: SceneProps) {
           __hqScene?: THREE.Scene;
           __hqCam?: THREE.Camera;
           __hqAnchors?: Map<string, Pose>;
+          __hqLive?: Map<string, Pose>;
         };
         w.__hqGl = gl;
         w.__hqScene = scene;
         w.__hqCam = camera;
         w.__hqAnchors = anchorPoses;
+        w.__hqLive = livePoses;
         // Contesto perso: three lo ripristina da solo se il browser lo restituisce. Si passa al 2D solo se non torna
         // entro qualche secondo (prima il 2D scattava al primo evento, anche transitorio).
         let timer: ReturnType<typeof setTimeout> | undefined;
@@ -845,7 +847,7 @@ function Spot({
           zIndexRange={[24, 21]}
           style={{ pointerEvents: 'none' }}
         >
-          <PlayBubble key={play.id} play={play} color={e.color} name={e.hero.name} />
+          <PlayBubble key={play.id} play={play} color={e.color} name={e.hero.name} left={selected} />
         </Html>
       ) : labelReady && interactive && !anySelected && (lit || hover) ? (
         <Html
