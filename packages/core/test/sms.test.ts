@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { smsSegments, smsSendsOf } from '../src/index.ts';
+import { smsSegments, smsSendAt, smsSendsOf } from '../src/index.ts';
 
 describe('segmenti SMS', () => {
   it('GSM: 160 caratteri in un segmento, 161 in due (153 a segmento)', () => {
@@ -48,5 +48,46 @@ describe('SMS di una bozza con più chiamate', () => {
     ).toEqual({ segments: 3 });
     expect(smsSendsOf([call('create-tag', '', '')])).toBeNull();
     expect(smsSendsOf([])).toBeNull();
+  });
+});
+
+describe('un SMS approvato parte all’ora giusta (decisione 577)', () => {
+  const sms = (over: object = {}) => ({
+    mcp: { operationId: 'send-a-new-message', params: { body: { type: 'SMS', message: 'Ciao' } } },
+    ...over,
+  });
+  const at = (now: string, payload: object = sms(), tz?: string) =>
+    smsSendAt(payload, new Date(now), tz)?.toISOString() ?? null;
+
+  it('di giorno subito, la sera alle 9 del giorno dopo, all’alba alle 9', () => {
+    expect(at('2026-12-23T09:17:00Z')).toBeNull();
+    expect(at('2026-12-23T18:59:00Z')).toBeNull();
+    expect(at('2026-12-23T19:00:00Z')).toBe('2026-12-24T08:00:00.000Z');
+    expect(at('2026-12-23T23:30:00Z')).toBe('2026-12-24T08:00:00.000Z');
+    expect(at('2026-12-23T05:00:00Z')).toBe('2026-12-23T08:00:00.000Z');
+  });
+  it('mai prima dell’ora scritta nella bozza, che è quella dell’agenzia', () => {
+    const from = (invio_dalle: string) => sms({ invio_dalle });
+    expect(at('2026-12-23T09:17:00Z', from('2026-12-23 11:00'))).toBe('2026-12-23T10:00:00.000Z');
+    expect(at('2026-12-23T10:00:00Z', from('2026-12-23 11:00'))).toBeNull();
+    // scritta di sera: la mattina dopo
+    expect(at('2026-12-23T09:17:00Z', from('2026-12-23 21:00'))).toBe('2026-12-24T08:00:00.000Z');
+    // scritta a parole: vale solo la fascia
+    expect(at('2026-12-23T09:17:00Z', from('dalle 11'))).toBeNull();
+    // una data impossibile non ferma niente
+    expect(at('2026-12-23T09:17:00Z', from('2026-13-40 27:00'))).toBeNull();
+    expect(at('2026-12-23T15:00:00Z', from('2026-12-23 11:00'), 'America/New_York')).toBe(
+      '2026-12-23T16:00:00.000Z',
+    );
+  });
+  it('il giorno del cambio dell’ora le 9 restano le 9', () => {
+    expect(at('2027-03-27T21:00:00Z')).toBe('2027-03-28T07:00:00.000Z');
+    expect(at('2026-10-24T20:00:00Z')).toBe('2026-10-25T08:00:00.000Z');
+  });
+  it('una bozza che non manda SMS non aspetta mai', () => {
+    expect(at('2026-12-23T23:30:00Z', { invio_dalle: '2026-12-24 11:00', testo: 'x' })).toBeNull();
+    expect(at('2026-12-23T23:30:00Z', { mcp: { operationId: 'create-post' } })).toBeNull();
+    // più chiamate: basta un SMS
+    expect(at('2026-12-23T23:30:00Z', { mcp: [{ operationId: 'create-tag' }, sms().mcp] })).not.toBeNull();
   });
 });

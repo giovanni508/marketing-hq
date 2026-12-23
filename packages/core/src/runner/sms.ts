@@ -1,3 +1,4 @@
+import { DEFAULT_TIME_ZONE, shiftDay, zonedDay, zonedTimeToUtc } from '../defaults/time.ts';
 import type { ExpectedWriteCall } from '../guard/policy.ts';
 
 const isObj = (v: unknown): v is Record<string, unknown> =>
@@ -61,4 +62,29 @@ export function smsSendsOf(calls: ReadonlyArray<Pick<ExpectedWriteCall, 'input'>
 } | null {
   const segments = calls.reduce((n, c) => n + (smsSendOf(c)?.segments ?? 0), 0);
   return segments > 0 ? { segments } : null;
+}
+
+/** Gli SMS si mandano solo di giorno, nell'ora dell'agenzia (decisione 577). */
+export const SMS_OPEN = '09:00';
+export const SMS_CLOSE = '20:00';
+
+/**
+ * Quando parte un SMS approvato (decisione 577): mai prima di `invio_dalle` («2026-12-23 11:00», ora dell'agenzia) e
+ * solo tra le 9 e le 20. Null se può partire adesso, o se la bozza non manda SMS.
+ */
+export function smsSendAt(payload: unknown, now: Date, timeZone: string = DEFAULT_TIME_ZONE): Date | null {
+  if (!isObj(payload)) return null;
+  const calls = (Array.isArray(payload.mcp) ? payload.mcp : [payload.mcp]).filter(isObj);
+  if (!smsSendsOf(calls.map((input) => ({ input: input as ExpectedWriteCall['input'] })))) return null;
+  const written = /^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})$/.exec(String(payload.invio_dalle ?? '').trim());
+  // una data impossibile (2026-13-40) vale come non scritta
+  const from = written && !Number.isNaN(Date.parse(`${written[1]}T${written[2]}:00Z`)) ? written : null;
+  const wanted = from ? zonedTimeToUtc(from[1] as string, from[2] as string, timeZone).getTime() : 0;
+  const at = new Date(Math.max(wanted, now.getTime()));
+  const day = zonedDay(at, timeZone);
+  const open = zonedTimeToUtc(day, SMS_OPEN, timeZone);
+  if (at < open) return open;
+  if (at >= zonedTimeToUtc(day, SMS_CLOSE, timeZone))
+    return zonedTimeToUtc(shiftDay(day, 1), SMS_OPEN, timeZone);
+  return at > now ? at : null;
 }

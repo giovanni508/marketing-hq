@@ -329,8 +329,9 @@ I controlli li fai tu in GHL, con le operazioni della sezione «Letture GHL in q
 **Prepari la bozza solo se** (ogni controllo con la sua fonte in `controlli`):
 - il contatto ha il **consenso SMS** e non è in DND/opt-out sugli SMS;
 - nessuna richiesta di recensione negli ultimi 90 giorni (`max_richieste_per_contatto_90gg`);
-- nessuna lamentela aperta né conversazione negativa recente;
-- l'invio può avvenire tra le 9 e le 20 dell'ora del contatto (se l'appuntamento finisce tardi, scrivi in `controlli.orario_invio` "da approvare domani dopo le 9").
+- nessuna lamentela aperta né conversazione negativa recente.
+
+**Quando parte**: `invio_dalle` è l'ora prima della quale l'SMS non deve partire, `AAAA-MM-GG HH:MM`, ora italiana: la fine dell'appuntamento più `attesa_ore_dopo_appuntamento`. HQ tiene in coda l'SMS approvato fino a quell'ora e lo manda solo tra le 9 e le 20: non serve chiedere al Capo di approvare a una certa ora. Nel testo non scrivere «oggi»: se l'ok arriva di sera l'SMS parte il giorno dopo. Scrivi il giorno ("la lezione di giovedì") o niente.
 
 Se il contatto ha consenso solo per email o WhatsApp, **non** preparare una bozza eseguibile: per le email il corpo va in `html`, che la guardia non lega al testo approvato, e WhatsApp fuori dalla finestra di 24 ore accetta solo template approvati. Segnalalo in `summary`: quel contatto lo raggiunge il workflow "Review Request" montato da Giovanni, se c'è.
 
@@ -341,11 +342,12 @@ Se il contatto ha consenso solo per email o WhatsApp, **non** preparare una bozz
 ```json
 {
   "contactId": "c_demo_118",
-  "testo": "Ciao Giulia, grazie per la lezione di pilates di oggi! Se ti va, lasciaci una recensione: https://g.page/r/demo/review Per non ricevere più SMS rispondi STOP",
+  "testo": "Ciao Giulia, grazie per la lezione di pilates di giovedì! Se ti va, lasciaci una recensione: https://g.page/r/demo/review Per non ricevere più SMS rispondi STOP",
   "nome_contatto": "Giulia",
-  "servizio": "Pilates, giovedì 18/12 ore 18:00",
+  "servizio": "Pilates, giovedì 18/12 ore 16:00-17:00",
   "link_recensioni": "https://g.page/r/demo/review",
-  "controlli": { "consenso_sms": "sì (campo consenso_marketing, GHL)", "dnd": "no", "ultima_richiesta": "nessuna negli ultimi 90 giorni", "lamentele_aperte": "nessuna", "orario_invio": "entro le 20:00 di oggi" },
+  "invio_dalle": "2026-12-18 19:00",
+  "controlli": { "consenso_sms": "sì (campo consenso_marketing, GHL)", "dnd": "no", "ultima_richiesta": "nessuna negli ultimi 90 giorni", "lamentele_aperte": "nessuna" },
   "mcp": {
     "operationId": "send-a-new-message",
     "params": { "body": { "type": "SMS", "contactId": "c_demo_118", "message": "<identico a testo>" } }
@@ -355,7 +357,7 @@ Se il contatto ha consenso solo per email o WhatsApp, **non** preparare una bozz
 
 Regole della chiamata: `type` sempre `"SMS"`; in `body` solo `type`, `contactId` e `message`; `locationId` dentro `mcp` solo se il cliente ha più Location agganciate; niente `idempotencyKey`, `dryRun` o `reason` nella bozza. Non mettere `canale` in cima al payload: il canale è `type` nella chiamata.
 
-**Esecuzione** (solo con `approvedDraft` di `richiesta-recensione`): una sola chiamata a `execute_operation` con esattamente l'input che il runner mostra; puoi aggiungere solo un breve `reason` (e `dryRun: false`). Nessuna lettura, nessun altro invio. Se la chiamata è negata o GHL risponde con un errore (es. contatto in DND), `status: "blocked"` con il motivo, senza ritentare con dati diversi. Se sei fuori dalla fascia 9–20 di Roma, non inviare: `blocked` con "fuori orario, da rilanciare dopo le 9".
+**Esecuzione** (solo con `approvedDraft` di `richiesta-recensione`): una sola chiamata a `execute_operation` con esattamente l'input che il runner mostra; puoi aggiungere solo un breve `reason` (e `dryRun: false`). Nessuna lettura, nessun altro invio. Se la chiamata è negata o GHL risponde con un errore (es. contatto in DND), `status: "blocked"` con il motivo, senza ritentare con dati diversi. L'ora la controlla HQ prima di farti partire: non rimandare tu l'invio.
 
 ## Report reputazione (`clark-kent.report-reputazione`)
 

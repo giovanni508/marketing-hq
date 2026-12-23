@@ -300,7 +300,16 @@ describe('approvata, e poi serve ancora qualcuno', () => {
     expect(label(exec('failed', { canMarkDone: true }))).toBe('Da fare a mano');
     expect(label(exec('running'))).toBe('Al lavoro');
     expect(label(exec('queued'))).toBe('In coda');
+    expect(label(exec('queued', { startsWhen: 'alle 11:00' }))).toBe('Parte alle 11:00');
     expect(label(view('x'))).toBeNull();
+  });
+
+  it('un SMS che aspetta la sua ora dice quando parte', () => {
+    const v = exec('queued', { executionMode: 'mcp', startsWhen: 'domani alle 09:00' });
+    expect(executionText(v, v.execution as never)).toMatchObject({
+      title: 'Parte domani alle 09:00',
+      body: expect.stringMatching(/tra le 9 e le 20/),
+    });
   });
 
   it('dopo un errore dice cosa succede riprovando, o chi può farlo', () => {

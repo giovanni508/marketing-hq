@@ -5,7 +5,6 @@ import {
   type ClaudeStreamEvent,
   claudeLimitText,
   claudeLimitUntil,
-  claudeLimitWhen,
   isClaudeLimitText,
   type Job,
   JobQueue,
@@ -13,6 +12,7 @@ import {
   parseStreamLine,
   type StreamParseState,
   Worker,
+  whenInWords,
 } from '../src/index.ts';
 
 /** Il limite di Claude (decisione 553): dalla riga di Claude Code al lavoro rimandato. */
@@ -37,9 +37,9 @@ describe('fino a quando si aspetta', () => {
   });
 
   it("si legge con l'ora di Roma: oggi, domani, un altro giorno", () => {
-    expect(claudeLimitWhen(at('2026-12-23T14:00:30Z'), NOW)).toBe('alle 15:00');
-    expect(claudeLimitWhen(at('2026-12-23T23:30:00Z'), NOW)).toBe('domani alle 00:30');
-    expect(claudeLimitWhen(at('2026-12-28T08:00:00Z'), NOW)).toBe('il 28/12 alle 09:00');
+    expect(whenInWords(at('2026-12-23T14:00:30Z'), NOW)).toBe('alle 15:00');
+    expect(whenInWords(at('2026-12-23T23:30:00Z'), NOW)).toBe('domani alle 00:30');
+    expect(whenInWords(at('2026-12-28T08:00:00Z'), NOW)).toBe('il 28/12 alle 09:00');
   });
 
   it('la frase si riconosce, un errore qualunque no', () => {

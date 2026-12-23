@@ -249,6 +249,9 @@ l'altro. Non chiedere un altro ok per ogni passo.
   permesso al Capo, serve una bozza (nuova o corretta) da approvare. Quando finisce, l'agente scrive nella bozza
   `stato: eseguita` (con il risultato) oppure
   `stato: non-riuscita` (con il motivo e i passi manuali): riportalo al Capo in una o due righe.
+- **SMS**: partono tra le 9 e le 20, ora italiana, e mai prima di `invio_dalle` se la bozza lo scrive. Se il Capo approva
+  fuori da quell'ora digli quando partirà, lascia la bozza `approvata` e falla eseguire a quell'ora: prima la guardia ferma
+  l'invio. Se allora HQ Light è chiusa, si manda alla prima apertura utile.
 - **Bozza `non-riuscita`**: chiedi al Capo se riprovare, se l'ha fatta a mano o se lasciarla. «Riprova»: rimetti
   `stato: approvata`, svuota `eseguita_il` e di' all'agente cosa era già riuscito, che non si rifà e non si paga
   di nuovo. «L'ho fatta io»: scrivi `stato: eseguita` e la data. Una pubblicazione si prova al massimo 3 volte. Se l'agente non sa se l'azione è avvenuta, prima il Capo controlla sul servizio: si riprova solo se dice di no.

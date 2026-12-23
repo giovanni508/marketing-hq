@@ -591,8 +591,9 @@ export interface JobQueueRepository {
   complete(jobId: Id, deviceId: Id, result?: JsonValue): Promise<Job>;
   fail(jobId: Id, deviceId: Id, error: string, retryInSeconds?: number): Promise<Job>;
   /**
-   * `postpone_job`: è finito il limite di Claude, il job torna in coda e il tentativo non conta. Con `pauseDevice` il
-   * computer non prende altri lavori di Claude fino a quell'ora, e intanto il job lo può fare il computer di un altro.
+   * `postpone_job`: è finito il limite di Claude, o non è ancora l'ora di un SMS. Il job torna in coda e il tentativo
+   * non conta. Con `pauseDevice` il computer non prende altri lavori di Claude fino a quell'ora, e intanto il job lo può
+   * fare il computer di un altro; senza, il job aspetta quell'ora.
    */
   postpone(
     jobId: Id,

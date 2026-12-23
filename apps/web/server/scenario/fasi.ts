@@ -1,6 +1,6 @@
 import { basename } from 'node:path';
 import { mcpToolPolicies } from '@hq/connectors';
-import { type Draft, mcpServerVariants, PILOT_CLIENT_ID, SOCIAL_POST_ACTION } from '@hq/core';
+import { type Draft, mcpServerVariants, PILOT_CLIENT_ID, SOCIAL_POST_ACTION, smsSendAt } from '@hq/core';
 import type { DataError, DraftView, PlanRunView } from '../../src/data/types.ts';
 import { type Ambiente, type JobFinito, U, WS } from './ambiente.ts';
 import type { Fase } from './argomenti.ts';
@@ -774,6 +774,28 @@ async function p6(a: Ambiente): Promise<void> {
             'conflict',
         JSON.stringify(vista?.messageCost ?? null),
       );
+    // di sera, o prima dell'ora scritta nella bozza, l'SMS aspetta in coda (decisione 577): qui non si aspetta con lui
+    const parte = smsSendAt(d.payload, new Date());
+    if (parte && parte.getTime() > Date.now() + 60_000) {
+      await a.chiama(a.capoEsegue, 'decideDraft', WS, d.id, {
+        action: 'approve',
+        ...(vista?.messageCost ? { confirmCost: vista.messageCost } : {}),
+      });
+      const coda = await a.attendi(
+        `coda di ${d.title}`,
+        () => a.codaEsecuzione(d.id),
+        (x) => x?.status !== 'claimed' && x?.status !== 'running' && x?.last_error != null,
+      );
+      a.atteso(
+        'P6',
+        `aspetta-l-ora-giusta ${azione}`,
+        coda?.status === 'queued' &&
+          scritte(d).length === 0 &&
+          Math.abs(coda.run_at - parte.getTime()) < 60_000,
+        `${coda?.status}: ${coda?.last_error}`,
+      );
+      continue;
+    }
     const fine = await esegui(d, vista?.messageCost ? { confirmCost: vista.messageCost } : {});
     const mcp = obj(d.payload).mcp;
     const attese = (Array.isArray(mcp) ? mcp : [mcp]).map((c) => obj(c).operationId ?? obj(c).tool);

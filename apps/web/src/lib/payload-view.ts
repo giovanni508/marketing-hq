@@ -68,6 +68,7 @@ const WHOLE: Readonly<Record<string, string>> = {
   channel: 'Canale',
   itemRef: 'Contenuto del piano',
   data_ora: 'Quando esce',
+  invio_dalle: 'Non parte prima di',
   // campi dei servizi, così come partono
   name: 'Nome',
   message: 'Testo',
@@ -110,6 +111,8 @@ export function labelOf(key: string): string {
 
 const HTML = /^\s*(<!doctype html|<html[\s>])/i;
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
+/** Giorno e ora già locali, come li scrivono gli agenti: «2026-12-23 11:00». */
+const LOCAL = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}:\d{2})$/;
 
 /** Un valore solo, scritto per una persona; null = non dice niente (vuoto). */
 function scalar(key: string, v: unknown): string | null {
@@ -118,7 +121,7 @@ function scalar(key: string, v: unknown): string | null {
   if (typeof v === 'number') return UNITS.find(([re]) => re.test(key))?.[1](v) ?? it(v);
   if (typeof v !== 'string') return null;
   if (ISO.test(v) && !Number.isNaN(Date.parse(v))) return dateTime(v);
-  return v.trim() || null;
+  return v.trim().replace(LOCAL, '$3/$2/$1, $4') || null;
 }
 
 const TITLES = [

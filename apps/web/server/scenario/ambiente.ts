@@ -77,6 +77,10 @@ export interface Ambiente {
   atteso(fase: Fase, id: string, ok: boolean, dettaglio: string): void;
   /** Aspetta che il lavoro finisca (tentativi compresi). */
   attendiJob(jobId: string): Promise<JobFinito>;
+  /** L'ultimo lavoro che esegue una bozza approvata, così com'è adesso in coda. */
+  codaEsecuzione(
+    draftId: string,
+  ): Promise<{ status: string; run_at: number; last_error: string | null } | null>;
   /** Il lavoro che l'app ha messo in coda da sola dopo l'ok a una bozza; null se non è partito. */
   dopoOk(draftId: string, automationId: string): Promise<JobFinito | null>;
   /** `scadenzaMs`: per le attese più lunghe di un lavoro singolo. */
@@ -286,6 +290,13 @@ export async function apriAmbiente(o: Opzioni): Promise<Ambiente> {
       amb.verifica(fase, { id, ok, dettaglio });
     },
     attendi,
+    async codaEsecuzione(draftId) {
+      const { rows } = await rt.root.db.pg.query<{ status: string; run_at: Date; last_error: string | null }>(
+        `select status, run_at, last_error from public.job_queue where starts_with(dedupe_key, $1) order by created_at desc limit 1`,
+        [`execute:${draftId}`],
+      );
+      return rows[0] ? { ...rows[0], run_at: new Date(rows[0].run_at).getTime() } : null;
+    },
     async attendiJob(jobId) {
       const [r] = await attendi(
         `lavoro ${jobId}`,

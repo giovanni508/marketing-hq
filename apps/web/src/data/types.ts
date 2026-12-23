@@ -319,6 +319,8 @@ export interface DraftView {
   followUps?: DraftFollowUp[];
   /** SMS che la bozza invierà: segmenti e stima dal listino (null = prezzo non a listino). */
   messageCost?: { segments: number; eur: number | null; unverified: boolean } | null;
+  /** SMS che non può partire subito: quando parte, a parole («alle 11:00», «domani alle 09:00»). Decisione 577. */
+  startsWhen?: string | null;
   /** Per le bozze di spesa e per gli SMS: cosa dice la regola di spesa (tetto del workspace, speso, conferma richiesta). */
   spend?: {
     capEur: number;

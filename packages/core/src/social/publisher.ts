@@ -10,7 +10,7 @@ import type {
   SocialPlanItem,
   SocialPost,
 } from '../contracts/index.ts';
-import { DEFAULT_TIME_ZONE } from '../defaults/time.ts';
+import { zonedTimeToUtc } from '../defaults/time.ts';
 import { ActionGate, GateError } from '../gate/gate.ts';
 import type { JobHandler } from '../jobs/worker.ts';
 import { JobSkipped } from '../jobs/worker.ts';
@@ -58,31 +58,6 @@ export interface PublisherDeps {
   agentSlug?: string;
   actionId?: string;
   now?: () => Date;
-}
-
-/** Istante UTC di una data e ora locali nel fuso indicato (es. 2027-01-12 10:00 a Roma). */
-export function zonedTimeToUtc(date: string, time: string, timeZone: string = DEFAULT_TIME_ZONE): Date {
-  const [y, mo, d] = date.split('-').map(Number) as [number, number, number];
-  const [h, mi] = time.split(':').map(Number) as [number, number];
-  const guess = Date.UTC(y, mo - 1, d, h, mi);
-  const fmt = new Intl.DateTimeFormat('en-US', {
-    timeZone,
-    hourCycle: 'h23',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-  const offsetAt = (ms: number): number => {
-    const p = Object.fromEntries(fmt.formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
-    const n = (k: string): number => Number(p[k] ?? 0);
-    const asUtc = Date.UTC(n('year'), n('month') - 1, n('day'), n('hour'), n('minute'));
-    return asUtc - ms;
-  };
-  let ms = guess - offsetAt(guess);
-  ms = guess - offsetAt(ms); // seconda passata: attorno ai cambi d'ora
-  return new Date(ms);
 }
 
 const isFacebook = (it: SocialPlanItem) => it.channels.includes('facebook');

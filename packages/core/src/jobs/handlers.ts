@@ -1,12 +1,13 @@
 import type { ActivityEvent, Id, JobKind } from '../contracts/index.ts';
-import { dbSizeLevel, SUPABASE_FREE_DB_LIMIT_BYTES } from '../defaults/index.ts';
+import { dbSizeLevel, SUPABASE_FREE_DB_LIMIT_BYTES, whenInWords } from '../defaults/index.ts';
 import { ClaudeLimitError } from '../executor/limit.ts';
 import { parsePreviousSteps } from '../runner/previous-steps.ts';
 import { type Runner, RunnerRefusal } from '../runner/runner.ts';
+import { smsSendAt } from '../runner/sms.ts';
 import { SocialFlowError } from '../social/flow.ts';
 import { createPublishHandler, type PublisherDeps } from '../social/publisher.ts';
 import type { HqStore } from '../store/extensions.ts';
-import { type JobHandler, JobSkipped } from './worker.ts';
+import { type JobHandler, JobPostponed, JobSkipped } from './worker.ts';
 
 /**
  * Esecuzione di una bozza approvata rifiutata prima di partire (azione non attiva, nessuno strumento verificabile,
@@ -48,10 +49,27 @@ export async function recordExecutionRefusal(
   }
 }
 
+/**
+ * Un SMS approvato troppo presto o di sera non parte e non fallisce: il lavoro torna in coda per l'ora giusta (decisione
+ * 577). Si guarda qui, prima di accendere Claude e di prendere in carico la bozza.
+ */
+async function waitForSmsHours(
+  store: Pick<HqStore, 'drafts' | 'workspaces'>,
+  draftId: Id,
+  now: Date,
+): Promise<void> {
+  const draft = await store.drafts.get(draftId);
+  if (!draft) return;
+  const { timezone } = await store.workspaces.getSettings(draft.workspaceId);
+  const at = smsSendAt(draft.payload, now, timezone);
+  if (at) throw new JobPostponed(`L’SMS parte ${whenInWords(at, now, timezone)}.`, at.toISOString());
+}
+
 /** `agent_run` e `automation`: lanciano il runner sul computer che ha preso il job. */
 export function createRunnerHandler(
   runner: Runner,
-  store?: Pick<HqStore, 'drafts' | 'collaboration'>,
+  store?: Pick<HqStore, 'drafts' | 'collaboration' | 'workspaces'>,
+  now: () => Date = () => new Date(),
 ): JobHandler {
   return async (job, ctx) => {
     if (!job.agentSlug) throw new Error('job senza agente');
@@ -87,6 +105,8 @@ export function createRunnerHandler(
             ? payload.sourceDraftId
             : undefined;
     const chainRunId = typeof payload.chain?.chainRunId === 'string' ? payload.chain.chainRunId : null;
+    if (store && typeof payload.approvedDraftId === 'string')
+      await waitForSmsHours(store, payload.approvedDraftId, now());
     let attached: Promise<void> = Promise.resolve();
     try {
       const result = await runner.launch({
@@ -190,7 +210,7 @@ export function createDefaultHandlers(deps: {
   /** Pubblicazione dei post programmati (job `publish`): porta Meta, agenti, bus. Senza, il job non è gestito qui. */
   publish?: PublisherDeps;
 }): Partial<Record<JobKind, JobHandler>> {
-  const run = createRunnerHandler(deps.runner, deps.store);
+  const run = createRunnerHandler(deps.runner, deps.store, deps.now);
   return {
     agent_run: run,
     automation: run,

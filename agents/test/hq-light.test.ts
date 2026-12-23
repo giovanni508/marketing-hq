@@ -504,6 +504,45 @@ describe('hq-light: gli agenti eseguono dopo l’ok del Capo (decisioni 460-461)
     ).toBe('deny');
   });
 
+  it('un SMS approvato non parte di sera né prima dell’ora scritta nella bozza (decisione 577)', () => {
+    const sms = (contactId: string) => ({
+      tool_name: 'mcp__claude_ai_GHL__execute_operation',
+      tool_input: {
+        operationId: 'send-a-new-message',
+        params: { body: { type: 'SMS', contactId, message: 'Ciao' } },
+      },
+      agent_type: 'nilo',
+    });
+    const testo = (contatto: string, dalle = '') =>
+      `${bozza({ agente: 'Nilo', strumenti: 'ghl/execute_operation:send-a-new-message' })}\n- contactId: ${contatto}\n${dalle}`;
+    const alle = (adesso: string) => ({
+      ...ambiente({
+        'a.md': testo('c_tardi', '- **invio_dalle**: 2026-12-23 11:00\n'),
+        'b.md': testo('c_subito'),
+      }),
+      adesso: () => adesso,
+    });
+    expect(d(sms('c_tardi'), alle('2026-12-23 10:17'))).toBe('deny');
+    expect(d(sms('c_tardi'), alle('2026-12-23 11:00'))).toBe('allow');
+    // con più bozze approvate conta quella della persona
+    expect(d(sms('c_subito'), alle('2026-12-23 10:17'))).toBe('allow');
+    expect(d(sms('c_subito'), alle('2026-12-23 20:00'))).toBe('deny');
+    expect(d(sms('c_subito'), alle('2026-12-24 08:59'))).toBe('deny');
+    // una data impossibile non ferma l'invio per sempre
+    const sbagliata = {
+      ...ambiente({ 'a.md': testo('c_1', '- **invio_dalle**: 2026-13-40 27:00\n') }),
+      adesso: () => '2026-12-23 10:17',
+    };
+    expect(d(sms('c_1'), sbagliata)).toBe('allow');
+    const motivo = (
+      decidi(sms('c_tardi'), undefined, alle('2026-12-23 10:17'))?.hookSpecificOutput as
+        | { permissionDecisionReason?: string }
+        | undefined
+    )?.permissionDecisionReason;
+    expect(motivo).toContain('questo SMS parte dal 2026-12-23 alle 11:00');
+    expect(motivo).toContain('la bozza resta approvata');
+  });
+
   it('un connettore non suo resta bloccato anche con una bozza approvata', () => {
     const amb = ambiente({ 'b.md': bozza({ strumenti: 'gmail/send_message' }) });
     expect(

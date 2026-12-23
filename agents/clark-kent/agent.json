@@ -1,7 +1,7 @@
 {
   "contractsVersion": "1.13.0",
   "id": "clark-kent",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "name": "Clark Kent",
   "role": "Recensioni",
   "color": "#5577F1",
@@ -150,9 +150,15 @@
           "link_recensioni": {
             "type": "string"
           },
+          "invio_dalle": {
+            "type": "string",
+            "description": "Prima di quest’ora l’SMS non parte: AAAA-MM-GG HH:MM, ora dell’agenzia. HQ lo tiene in coda, e comunque lo manda solo tra le 9 e le 20",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}$",
+            "maxLength": 16
+          },
           "controlli": {
             "type": "object",
-            "description": "Esito dei controlli con la fonte: consenso SMS, DND, ultima richiesta (90 giorni), lamentele aperte, orario"
+            "description": "Esito dei controlli con la fonte: consenso SMS, DND, ultima richiesta (90 giorni), lamentele aperte"
           },
           "mcp": {
             "type": "object",

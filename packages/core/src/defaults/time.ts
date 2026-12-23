@@ -64,6 +64,24 @@ export function dayStartUtc(day: string, timeZone: string = DEFAULT_TIME_ZONE): 
   return new Date(guess - offsetMs(first, timeZone));
 }
 
+/** Istante UTC di una data e ora locali nel fuso indicato (es. 2027-01-12 10:00 a Roma). */
+export function zonedTimeToUtc(date: string, time: string, timeZone: string = DEFAULT_TIME_ZONE): Date {
+  const guess = new Date(`${date}T${time}:00Z`).getTime();
+  const first = guess - offsetMs(guess, timeZone);
+  // seconda passata: attorno ai cambi d'ora
+  return new Date(guess - offsetMs(first, timeZone));
+}
+
+/** Un momento dei prossimi giorni in due parole: «alle 15:00», «domani alle 09:00», «il 28/12 alle 09:00». */
+export function whenInWords(at: Date, now: Date, timeZone: string = DEFAULT_TIME_ZONE): string {
+  const time = new Intl.DateTimeFormat('it-IT', { timeZone, hour: '2-digit', minute: '2-digit' }).format(at);
+  const day = zonedDay(at, timeZone);
+  const today = zonedDay(now, timeZone);
+  if (day === today) return `alle ${time}`;
+  if (day === shiftDay(today, 1)) return `domani alle ${time}`;
+  return `il ${day.slice(8)}/${day.slice(5, 7)} alle ${time}`;
+}
+
 /** Istante UTC della mezzanotte locale del primo giorno del mese `AAAA-MM`. */
 function monthStartUtc(year: number, monthIndex: number, timeZone: string): Date {
   const guess = Date.UTC(year, monthIndex, 1);

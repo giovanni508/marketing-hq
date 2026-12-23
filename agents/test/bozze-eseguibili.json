@@ -83,16 +83,16 @@
     },
     "clark-kent.richiesta-recensione": {
       "contactId": "c_demo_118",
-      "testo": "Ciao Giulia, grazie per la lezione di pilates di oggi! Se ti va, lasciaci una recensione: https://g.page/r/demo/review Per non ricevere più SMS rispondi STOP",
+      "testo": "Ciao Giulia, grazie per la lezione di pilates di giovedì! Se ti va, lasciaci una recensione: https://g.page/r/demo/review Per non ricevere più SMS rispondi STOP",
       "nome_contatto": "Giulia",
-      "servizio": "Pilates, giovedì 18/12 ore 18:00",
+      "servizio": "Pilates, giovedì 18/12 ore 16:00-17:00",
       "link_recensioni": "https://g.page/r/demo/review",
+      "invio_dalle": "2026-12-18 19:00",
       "controlli": {
         "consenso_sms": "sì (campo consenso_marketing, GHL)",
         "dnd": "no",
         "ultima_richiesta": "nessuna negli ultimi 90 giorni",
-        "lamentele_aperte": "nessuna conversazione negativa negli ultimi 30 giorni",
-        "orario_invio": "entro le 20:00 di oggi"
+        "lamentele_aperte": "nessuna conversazione negativa negli ultimi 30 giorni"
       },
       "mcp": {
         "operationId": "send-a-new-message",
@@ -100,7 +100,7 @@
           "body": {
             "type": "SMS",
             "contactId": "c_demo_118",
-            "message": "Ciao Giulia, grazie per la lezione di pilates di oggi! Se ti va, lasciaci una recensione: https://g.page/r/demo/review Per non ricevere più SMS rispondi STOP"
+            "message": "Ciao Giulia, grazie per la lezione di pilates di giovedì! Se ti va, lasciaci una recensione: https://g.page/r/demo/review Per non ricevere più SMS rispondi STOP"
           }
         }
       }

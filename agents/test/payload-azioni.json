@@ -1821,6 +1821,16 @@
           ]
         },
         {
+          "motivo": "ora di invio scritta a parole",
+          "errore": "invio_dalle",
+          "modifica": [
+            {
+              "percorso": "invio_dalle",
+              "valore": "dalle 19 di oggi"
+            }
+          ]
+        },
+        {
           "motivo": "senza i controlli di consenso e DND",
           "errore": "controlli",
           "modifica": [

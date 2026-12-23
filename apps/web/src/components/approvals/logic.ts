@@ -25,7 +25,8 @@ export function waitingLabel(v: DraftView): { text: string; tone: 'signal' | 'in
   if (v.canRetry) return { text: 'Da riprovare', tone: 'signal' };
   if (v.canMarkDone) return { text: 'Da fare a mano', tone: 'signal' };
   if (v.execution?.state === 'running') return { text: 'Al lavoro', tone: 'info' };
-  if (v.execution?.state === 'queued') return { text: 'In coda', tone: 'info' };
+  if (v.execution?.state === 'queued')
+    return { text: v.startsWhen ? `Parte ${v.startsWhen}` : 'In coda', tone: 'info' };
   return null;
 }
 
@@ -135,6 +136,11 @@ export function executionText(
   const say = (title: string, body: string) => ({ title, body, yes, no });
   switch (e.state) {
     case 'queued':
+      if (v.startsWhen)
+        return say(
+          `Parte ${v.startsWhen}`,
+          'L’SMS è approvato: lo manda il computer di chi l’ha approvata, se è acceso. Gli SMS partono tra le 9 e le 20, mai prima dell’ora scritta nella bozza.',
+        );
       return say(
         'In coda',
         `La fa il computer di chi l’ha approvata, ${how}, appena è acceso. Se resta spento per 3 giorni la trovi qui, da far ripartire.`,

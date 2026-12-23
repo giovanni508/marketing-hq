@@ -1,4 +1,4 @@
-import { claudeLimitWhen } from '@hq/core/browser';
+import { whenInWords } from '@hq/core/browser';
 
 /**
  * La pausa di un computer quando finisce il limite di Claude (decisione 553): resta acceso, ma non prende lavori di
@@ -13,9 +13,7 @@ export const isPaused = (d: Pausable, nowMs: number): boolean =>
 
 /** «riprende alle 15:00», «riprende domani alle 09:00»; null se non è in pausa. */
 export const resumeText = (d: Pausable, nowMs: number): string | null =>
-  isPaused(d, nowMs)
-    ? `riprende ${claudeLimitWhen(new Date(d.pausedUntil as string), new Date(nowMs))}`
-    : null;
+  isPaused(d, nowMs) ? `riprende ${whenInWords(new Date(d.pausedUntil as string), new Date(nowMs))}` : null;
 
 /**
  * La pausa di tutta la squadra: solo se nessun computer acceso può lavorare. Torna il primo che riprende. Un computer

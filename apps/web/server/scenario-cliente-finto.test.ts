@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { smsSendAt } from '@hq/core';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { leggiArgomenti } from './scenario/argomenti.ts';
 import { blocchiMcp, scriviConfigFinti } from './scenario/esecutori.ts';
@@ -14,6 +15,14 @@ import { eseguiScenario } from './scenario/scenario.ts';
  * Lo scenario del cliente immaginario in modo finto (nessun consumo), e l'involucro del modo vero provato con un
  * Claude Code di cartapesta. Il modo vero non parte mai da un test.
  */
+
+/** Di sera l'SMS approvato aspetta in coda le 9 (decisione 577): lo scenario controlla quello. */
+const SMS = smsSendAt(
+  { mcp: { operationId: 'send-a-new-message', params: { body: { type: 'SMS', message: '' } } } },
+  new Date(),
+)
+  ? 'aspetta-l-ora-giusta richiesta-recensione'
+  : 'eseguita-una-volta richiesta-recensione';
 
 const tmp = mkdtempSync(join(tmpdir(), 'hq-scenario-test-'));
 afterAll(() => rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }));
@@ -79,7 +88,7 @@ describe('scenario del cliente immaginario (modo finto)', () => {
       'campagne-in-pausa',
       'fonti-della-ricerca bruce-wayne.analisi-gap-opportunita',
       'il-capo-vede-il-costo-sms',
-      'eseguita-una-volta richiesta-recensione',
+      SMS,
       'esito-incerto-da-verificare',
       'la-chat-non-lancia-niente',
       'il-cliente-pilota-non-è-toccato',
@@ -233,9 +242,7 @@ describe('giro parziale (--solo)', () => {
       'passaggio-umano',
       'messaggi-diretti',
     ]);
-    expect(r.controlli.map((c) => c.id)).toEqual(
-      expect.arrayContaining(['conti-degli-incassi', 'eseguita-una-volta richiesta-recensione']),
-    );
+    expect(r.controlli.map((c) => c.id)).toEqual(expect.arrayContaining(['conti-degli-incassi', SMS]));
   }, 120_000);
 });
 

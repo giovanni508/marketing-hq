@@ -102,6 +102,7 @@ import {
   type SocialStep,
   STYLE_LIMITS,
   scheduleOf,
+  smsSendAt,
   socialAccountsOf,
   socialMediaFromFile,
   socialMonth,
@@ -114,6 +115,7 @@ import {
   VISUALS_AUTOMATION,
   type Workspace,
   type WorkspaceSettings,
+  whenInWords,
 } from '@hq/core';
 import { costsSpendPolicy, estimateCost, listinoSpendPricer } from '@hq/costs';
 import {
@@ -1509,6 +1511,7 @@ export class BackendService {
       clients: Client[];
       votes: Feedback[];
       spend: { capEur: number; spentMonthEur: number } | null;
+      timeZone: string;
       executionJobs: ReadonlyMap<Id, ExecutionJob>;
       canGenerate: boolean;
     },
@@ -1571,7 +1574,15 @@ export class BackendService {
     // SMS (decisione 534): chi approva vede segmenti e stima, e il suo ok vale come conferma della spesa
     const sms = draftSms(d);
     let messageCost: DraftView['messageCost'] = null;
+    let startsWhen: string | null = null;
     if (sms) {
+      // di sera, o prima dell'ora scritta nella bozza, il computer lo tiene in coda (decisione 577); la demo manda subito
+      const now = new Date();
+      const at =
+        this.rt.simulated || d.status === 'executed' || d.status === 'rejected'
+          ? null
+          : smsSendAt(d.payload, now, extra.timeZone);
+      startsWhen = at && whenInWords(at, now, extra.timeZone);
       const est = estimateCost({ service: 'ghl', model: 'sms', kind: 'message', count: sms.segments });
       messageCost = { segments: sms.segments, eur: est.costEur, unverified: est.needsVerification };
       if (extra.spend) {
@@ -1585,12 +1596,17 @@ export class BackendService {
         spend = {
           ...extra.spend,
           mode: dec.mode,
-          reasons: [`Invio di SMS: ${smsCostText(messageCost)}.`, ...dec.reasons],
+          reasons: [
+            `Invio di SMS: ${smsCostText(messageCost)}.`,
+            ...(startsWhen && d.status === 'pending' ? [`Se approvi adesso parte ${startsWhen}.`] : []),
+            ...dec.reasons,
+          ],
         };
       }
     }
     return {
       messageCost,
+      startsWhen,
       draft: { ...d, title: socialPostTitle(d) },
       agent,
       client: extra.clients.find((x) => x.id === d.clientId) ?? null,
@@ -1629,6 +1645,7 @@ export class BackendService {
       clients,
       votes: feedback.filter((x) => x.type === 'vote'),
       spend: { capEur: settings.monthlySpendCapEur, spentMonthEur },
+      timeZone: settings.timezone,
       executionJobs,
       // il lavoro lo prende un computer di chi approva: nella demo quello finto sa sempre generare
       canGenerate:
@@ -1807,7 +1824,7 @@ export class BackendService {
     // Esecuzione dopo l'ok: la decisione è già salvata, un errore qui va nel feed e la bozza offre «Riprova»
     if (d.status !== 'rejected')
       try {
-        await this.execute(ws, d, next.executionMode, confirmSpend);
+        await this.execute(ws, d, next.executionMode, confirmSpend, next.startsWhen);
       } catch (e) {
         await this.log(
           ws,
@@ -1872,6 +1889,7 @@ export class BackendService {
     d: Draft,
     mode: DraftView['executionMode'],
     confirmSpend: boolean,
+    startsWhen: string | null = null,
   ): Promise<void> {
     if (!runsByItself(mode) || (this.rt.simulated && mode !== 'generate')) {
       // un post senza account collegati lo pubblica una persona, anche nella demo
@@ -1895,7 +1913,9 @@ export class BackendService {
       );
     else await this.store.drafts.enqueueExecution(d.id, caps);
     const how = {
-      mcp: 'La fa il tuo computer appena è acceso, con il connettore.',
+      mcp: startsWhen
+        ? `Parte ${startsWhen}, dal tuo computer se è acceso.`
+        : 'La fa il tuo computer appena è acceso, con il connettore.',
       browser: 'La fa il tuo computer appena è acceso, con il browser.',
       generate: paid
         ? 'I file li genera il tuo computer con MuAPI appena è acceso, poi vanno su Drive.'
@@ -1919,7 +1939,13 @@ export class BackendService {
             ? 'I tentativi per questa bozza sono finiti: serve una bozza nuova.'
             : 'Questa bozza non è da riprovare.',
         );
-      await this.execute(ws, d, v.executionMode, this.confirmedSms(c, v, confirmCost ?? undefined));
+      await this.execute(
+        ws,
+        d,
+        v.executionMode,
+        this.confirmedSms(c, v, confirmCost ?? undefined),
+        v.startsWhen,
+      );
       this.emit(ws, 'drafts', 'agents', 'wall', 'activity');
       return this.freshView(ws, c, draftId);
     });

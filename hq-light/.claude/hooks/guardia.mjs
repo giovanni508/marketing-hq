@@ -883,6 +883,10 @@ export const AMBIENTE = {
       return [];
     }
   },
+  /** Data e ora italiane di adesso: «2026-12-23 10:17». */
+  adesso() {
+    return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Rome', dateStyle: 'short', timeStyle: 'short' }).format(new Date());
+  },
   /** L'hook che riduce le risposte di GoHighLevel c'è, anche nelle impostazioni con cui è partita la sessione. */
   riduce() {
     return process.argv.includes('--riduce-ghl') && existsSync(new URL('./letture-ghl.mjs', import.meta.url));
@@ -1240,9 +1244,23 @@ function controlloMeta(strumento, input, bozza, evento, dati, ambiente) {
   return null;
 }
 
+/** Un SMS parte tra le 9 e le 20, ora italiana, e mai prima dell'ora scritta nella bozza (decisione 577). */
+function troppoPresto(testo, adesso) {
+  const dalle = /invio[_ ]dalle\W+(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2})/i.exec(String(testo ?? '').split(/^##[ \t]+Esecuzione\b/im)[0]);
+  const ora = adesso.slice(11);
+  const riprova = '. Non è un errore: la bozza resta approvata e si esegue a quell\'ora';
+  if (dalle && !Number.isNaN(Date.parse(dalle[1] + 'T' + dalle[2] + ':00Z')) && adesso < dalle[1] + ' ' + dalle[2])
+    return 'questo SMS parte dal ' + dalle[1] + ' alle ' + dalle[2] + ', adesso sono le ' + ora + riprova;
+  if (ora < '09:00' || ora >= '20:00')
+    return 'gli SMS si mandano tra le 9 e le 20, adesso sono le ' + ora + riprova;
+  return null;
+}
+
 /** Scrittura GoHighLevel con bozza approvata: il motivo del rifiuto, o null. */
-function controlloGhl(input, dati) {
+function controlloGhl(input, dati, bozza, ambiente) {
   const i = oggetto(input) ?? {};
+  if (i.operationId === 'send-a-new-message' && norm(oggetto(oggetto(i.params)?.body)?.type) === 'sms')
+    return troppoPresto(bozza.testo, ambiente.adesso());
   if (dati.ghl.calendari.includes(i.operationId)) {
     const body = oggetto(oggetto(i.params)?.body);
     if (!body || body.googleInvitationEmails !== false)
@@ -1573,12 +1591,16 @@ export function decidi(evento, dati = DATI, ambiente = AMBIENTE) {
     ? !letturaGhl(evento.tool_input, dati)
     : validi.some((c) => c.scritture.includes(strumento)) || SCRIVE.test(strumento) || SCRIVE.test(strumento.toLowerCase());
   if (scrittura && agente) {
-    const bozza = bozzaApprovata(agente, validi, strumento, evento.tool_input, evento, ambiente);
+    const tutte = bozzeApprovate(agente, validi, strumento, evento.tool_input, evento, ambiente);
+    // con più messaggi approvati conta la bozza di quella persona
+    const contatto = oggetto(oggetto(evento.tool_input?.params)?.body)?.contactId;
+    const bozza =
+      (typeof contatto === 'string' && contatto && tutte.find((b) => b.testo.includes(contatto))) || tutte[0] || null;
     if (bozza) {
       const motivo = meta
         ? controlloMeta(strumento, evento.tool_input, bozza, evento, dati, ambiente)
         : ghl
-          ? controlloGhl(evento.tool_input, dati)
+          ? controlloGhl(evento.tool_input, dati, bozza, ambiente)
           : null;
       if (motivo) return esito('deny', 'HQ Light: bloccata. ' + motivo + '. La bozza resta da eseguire: dillo alla Regia.');
       return esito(

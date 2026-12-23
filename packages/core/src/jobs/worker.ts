@@ -23,6 +23,16 @@ export class JobSkipped extends Error {
   }
 }
 
+/** Non è ancora ora (es. un SMS approvato di sera): il job torna in coda per quel momento, senza consumare un tentativo. */
+export class JobPostponed extends Error {
+  readonly until: string;
+  constructor(message: string, until: string) {
+    super(message);
+    this.name = 'JobPostponed';
+    this.until = until;
+  }
+}
+
 /**
  * L'handler ha già chiuso il job per conto suo (es. `submit_telegram_transcript` consegna il testo e chiude la
  * trascrizione nello stesso passo): il worker non lo completa né lo fallisce una seconda volta.
@@ -170,6 +180,12 @@ export class Worker {
             reason: message,
             until: e.limit.until,
             pauseDevice: e.limit.allModels,
+          });
+        if (e instanceof JobPostponed)
+          return await queue.postpone(job.id, deviceId, {
+            reason: message,
+            until: e.until,
+            pauseDevice: false,
           });
         return await queue.fail(job.id, deviceId, message, this.o.retryInSeconds ?? 60);
       } catch (e2) {

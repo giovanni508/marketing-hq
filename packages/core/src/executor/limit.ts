@@ -1,4 +1,4 @@
-import { DEFAULT_TIME_ZONE, shiftDay, zonedDay } from '../defaults/time.ts';
+import { whenInWords } from '../defaults/time.ts';
 
 /**
  * Il limite di Claude (decisione 553). Il piano della persona dà un tanto ogni cinque ore e ogni settimana: quando
@@ -28,22 +28,10 @@ export function claudeLimitUntil(resetsAt: number | null, now: Date): Date {
   );
 }
 
-/** «alle 15:00», «domani alle 09:00», «il 28/12 alle 09:00». */
-export function claudeLimitWhen(until: Date, now: Date, timeZone: string = DEFAULT_TIME_ZONE): string {
-  const time = new Intl.DateTimeFormat('it-IT', { timeZone, hour: '2-digit', minute: '2-digit' }).format(
-    until,
-  );
-  const day = zonedDay(until, timeZone);
-  const today = zonedDay(now, timeZone);
-  if (day === today) return `alle ${time}`;
-  if (day === shiftDay(today, 1)) return `domani alle ${time}`;
-  return `il ${day.slice(8)}/${day.slice(5, 7)} alle ${time}`;
-}
-
 const TEXT_START = 'È finito il limite di Claude';
 
 export function claudeLimitText(limit: ClaudeLimit, now: Date): string {
-  return `${TEXT_START}${limit.allModels ? '' : ' per il modello di questo agente'}: riprende ${claudeLimitWhen(new Date(limit.until), now)}.`;
+  return `${TEXT_START}${limit.allModels ? '' : ' per il modello di questo agente'}: riprende ${whenInWords(new Date(limit.until), now)}.`;
 }
 
 /** Una run chiusa per il limite, riconosciuta dal suo errore: non è un guasto, e il lavoro riparte da solo. */

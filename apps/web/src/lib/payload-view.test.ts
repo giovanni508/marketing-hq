@@ -7,7 +7,15 @@ describe('contenuto di una bozza, da leggere', () => {
     expect(labelOf('prezzo_eur')).toBe('Prezzo');
     expect(labelOf('disponibilita')).toBe('Disponibilità');
     expect(labelOf('cta_meta')).toBe('Pulsante su Meta');
+    expect(labelOf('invio_dalle')).toBe('Non parte prima di');
     expect(labelOf('smartList')).toBe('Smart list');
+  });
+
+  it('un giorno con l’ora già locale si legge all’italiana', () => {
+    expect(payloadView({ invio_dalle: '2026-12-23 11:00' }).brief[0]?.node).toEqual({
+      t: 'testo',
+      text: '23/12/2026, 11:00',
+    });
   });
 
   it('separa ciò che si dice in due parole, ciò che si apre e i codici', () => {
