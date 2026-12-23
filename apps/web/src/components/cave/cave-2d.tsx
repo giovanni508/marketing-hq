@@ -5,6 +5,8 @@ import type { Bubble } from '@/components/chat/use-chat';
 import type { AgentStation } from '@/data/types';
 import { STATE_LABEL } from './hud';
 import { buildSlots, project2d, type Slot } from './layout';
+import { PlayAvatar } from './play/flat';
+import { usePlay } from './play/play-store';
 
 interface Props {
   stations: AgentStation[];
@@ -73,6 +75,7 @@ function Hero({
       ? 'spento per il cliente'
       : STATE_LABEL[s.state].toLowerCase();
   const says = bubble && !off ? bubble : null;
+  const play = usePlay(e.slug);
   // in alto l'eroe sta vicino al bordo: il fumetto si apre sotto per non uscire dalla scena
   const below = Number.parseFloat(project2d(slot.angle).top) < 40;
   return (
@@ -88,7 +91,15 @@ function Hero({
       )}
     >
       <span className="relative">
-        <AgentAvatar name={e.name} color={e.color} size={54} dim={off} live={s.state === 'working' && !off} />
+        <PlayAvatar play={off ? null : play}>
+          <AgentAvatar
+            name={e.name}
+            color={e.color}
+            size={54}
+            dim={off}
+            live={s.state === 'working' && !off}
+          />
+        </PlayAvatar>
         {s.pendingApprovals > 0 ? (
           <span className="num absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-signal px-1 text-[11px] font-bold text-signal-ink">
             {s.pendingApprovals}

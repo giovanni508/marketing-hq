@@ -101,6 +101,7 @@ export function CavePhone({ snap }: { snap: CaveSnapshot }) {
       >
         {sel ? (
           <StationCard
+            flat
             s={sel}
             off={isOff(sel)}
             onWrite={() => {

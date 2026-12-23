@@ -338,3 +338,274 @@
     width: 384px;
   }
 }
+
+/* ---- «Gioca» senza la stanza 3D ----
+ * Le mosse degli agenti raccontate con il loro avatar (telefono e vista 2D). La durata è quella della mossa vera e arriva
+ * da components/cave/play/flat.tsx. Con il movimento ridotto non partono proprio.
+ */
+.gioco-mossa {
+  animation: gioco-saluto 2s ease-in-out both;
+  transform-origin: 50% 90%;
+}
+.gioco-saluto {
+  animation-name: gioco-saluto;
+}
+.gioco-inchino {
+  animation-name: gioco-inchino;
+}
+.gioco-capriola {
+  animation-name: gioco-capriola;
+  transform-origin: 50% 50%;
+}
+.gioco-giravolta {
+  animation-name: gioco-giravolta;
+}
+.gioco-dondolo {
+  animation-name: gioco-dondolo;
+}
+.gioco-saltelli {
+  animation-name: gioco-saltelli;
+}
+.gioco-robot {
+  animation-name: gioco-robot;
+  animation-timing-function: steps(2, jump-end);
+}
+.gioco-flessioni {
+  animation-name: gioco-flessioni;
+}
+.gioco-cinque {
+  animation-name: gioco-cinque;
+}
+.gioco-solletico {
+  animation-name: gioco-solletico;
+}
+.gioco-complimento {
+  animation-name: gioco-complimento;
+}
+.gioco-sobbalzo {
+  animation-name: gioco-sobbalzo;
+}
+.gioco-corsetta {
+  animation-name: gioco-corsetta;
+}
+.gioco-broncio {
+  animation-name: gioco-broncio;
+}
+.gioco-spallucce {
+  animation-name: gioco-spallucce;
+}
+.gioco-schiocco {
+  animation: gioco-schiocco 760ms var(--ease-out-expo) both;
+}
+@keyframes gioco-schiocco {
+  from {
+    opacity: 0;
+    transform: scale(0.2) rotate(-14deg);
+  }
+  25% {
+    opacity: 1;
+    transform: scale(1.12) rotate(7deg);
+  }
+  75% {
+    opacity: 1;
+    transform: scale(1) rotate(5deg);
+  }
+  to {
+    opacity: 0;
+    transform: scale(0.9) rotate(5deg);
+  }
+}
+@keyframes gioco-saluto {
+  15%,
+  45%,
+  75% {
+    transform: rotate(-13deg);
+  }
+  30%,
+  60% {
+    transform: rotate(9deg);
+  }
+}
+@keyframes gioco-inchino {
+  30%,
+  60% {
+    transform: perspective(160px) rotateX(-48deg) translateY(6px);
+  }
+}
+@keyframes gioco-capriola {
+  16% {
+    transform: translateY(5px) scale(1.12, 0.84);
+    animation-timing-function: cubic-bezier(0.2, 0.7, 0.4, 1);
+  }
+  36% {
+    transform: translateY(-24px) rotate(-180deg) scale(0.92);
+    animation-timing-function: cubic-bezier(0.6, 0, 0.8, 0.4);
+  }
+  56% {
+    transform: translateY(0) rotate(-360deg);
+  }
+  64% {
+    transform: translateY(5px) rotate(-360deg) scale(1.14, 0.82);
+  }
+  78%,
+  to {
+    transform: rotate(-360deg);
+  }
+}
+@keyframes gioco-giravolta {
+  12% {
+    transform: perspective(200px) rotateY(24deg);
+  }
+  62% {
+    transform: perspective(200px) translateY(-4px) rotateY(-740deg);
+  }
+  75%,
+  to {
+    transform: perspective(200px) rotateY(-720deg);
+  }
+}
+@keyframes gioco-dondolo {
+  12%,
+  37%,
+  62%,
+  87% {
+    transform: translateX(-6px) rotate(-10deg);
+  }
+  25%,
+  50%,
+  75% {
+    transform: translateX(6px) rotate(10deg);
+  }
+}
+@keyframes gioco-saltelli {
+  10%,
+  30%,
+  50%,
+  70%,
+  90% {
+    transform: translateY(-11px) rotate(6deg);
+  }
+  20%,
+  60% {
+    transform: translate(-6px, 2px) scale(1.07, 0.92);
+  }
+  40%,
+  80% {
+    transform: translate(6px, 2px) scale(1.07, 0.92);
+  }
+}
+@keyframes gioco-robot {
+  15% {
+    transform: rotate(-14deg);
+  }
+  30% {
+    transform: rotate(-14deg) translateY(4px);
+  }
+  45% {
+    transform: rotate(14deg);
+  }
+  60% {
+    transform: rotate(14deg) translateY(4px);
+  }
+  75% {
+    transform: translateX(-6px);
+  }
+  90% {
+    transform: translateX(6px);
+  }
+}
+@keyframes gioco-flessioni {
+  12%,
+  28%,
+  44%,
+  60%,
+  76% {
+    transform: rotate(78deg) translateX(6px);
+  }
+  20%,
+  36%,
+  52%,
+  68% {
+    transform: rotate(78deg) translateX(-3px);
+  }
+}
+@keyframes gioco-cinque {
+  20% {
+    transform: rotate(-12deg) scale(0.95);
+    animation-timing-function: cubic-bezier(0.5, 0, 0.9, 0.4);
+  }
+  30% {
+    transform: translate(7px, -8px) rotate(10deg) scale(1.12);
+  }
+  55% {
+    transform: rotate(-3deg);
+  }
+}
+@keyframes gioco-solletico {
+  8%,
+  24%,
+  40%,
+  56%,
+  72% {
+    transform: translateX(-4px) rotate(-9deg) scale(1.03, 0.97);
+  }
+  16%,
+  32%,
+  48%,
+  64%,
+  80% {
+    transform: translateX(4px) rotate(9deg) scale(0.97, 1.03);
+  }
+}
+@keyframes gioco-complimento {
+  25%,
+  65% {
+    transform: rotate(9deg) scale(1.06);
+  }
+  45% {
+    transform: rotate(4deg) scale(1.02);
+  }
+}
+@keyframes gioco-sobbalzo {
+  6% {
+    transform: scale(1.1, 0.86);
+    animation-timing-function: cubic-bezier(0.2, 0.7, 0.4, 1);
+  }
+  18% {
+    transform: translateY(-20px) scale(0.9, 1.14) rotate(6deg);
+    animation-timing-function: cubic-bezier(0.6, 0, 0.8, 0.4);
+  }
+  31% {
+    transform: translateY(0) scale(1.14, 0.84);
+  }
+  44% {
+    transform: none;
+  }
+}
+@keyframes gioco-corsetta {
+  10%,
+  30%,
+  50%,
+  70%,
+  90% {
+    transform: translate(-3px, -6px) rotate(-8deg);
+  }
+  20%,
+  40%,
+  60%,
+  80% {
+    transform: translate(3px, 0) rotate(5deg);
+  }
+}
+@keyframes gioco-broncio {
+  14%,
+  78% {
+    transform: perspective(200px) rotateY(62deg) rotate(-4deg);
+  }
+}
+@keyframes gioco-spallucce {
+  30%,
+  60% {
+    transform: translateY(-5px) rotate(6deg) scale(1.03, 0.98);
+  }
+}
