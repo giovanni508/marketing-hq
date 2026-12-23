@@ -31,5 +31,7 @@ export * from './runner/station.ts';
 export * from './runner/web-research.ts';
 // mese del piano editoriale: la stessa regola di chi lancia (decisione 541)
 export * from './social/flow.ts';
+// un post con il pianificatore social di GoHighLevel (decisione 562)
+export * from './social/ghl-post.ts';
 export * from './style/index.ts';
 export * from './text.ts';

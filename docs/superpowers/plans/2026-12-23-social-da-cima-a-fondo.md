@@ -12,7 +12,7 @@
 - `visual-e-caption`, `produzione-reel`, `pubblicazione-fb-ig` sono `coming_soon`.
 
 ## Come si pubblica: pianificatore social di GoHighLevel
-- Operazioni del connettore (catalogo letto il 23/12): `get-account` (lettura), `get-user-by-location` (lettura), `upload-media-content` (`params.body.file = {fileName, mimeType, base64}`, massimo 25 MB, risposta `{fileId, url}`), `create-post` (`params.body = {accountIds[], summary, media[{url, type}], status: "scheduled", scheduleDate, type: "post"|"story"|"reel", userId}`, risposta 201 `{success, results}`), `get-post` (lettura).
+- Operazioni del connettore (catalogo letto il 23/12): `get-account` (lettura), `search-users` (lettura, vuole `companyId`; `get-user-by-location` non esiste nel catalogo), `upload-media-content` (`params.body.file = {fileName, mimeType, base64}`, massimo 25 MB, risposta `{fileId, url}`), `create-post` (`params.body = {accountIds[], summary, media[{url, type}], status: "scheduled", scheduleDate, type: "post"|"story"|"reel", userId}`, risposta 201 `{success, results}`), `get-post` (lettura).
 - Un solo `create-post` va su Facebook e Instagram insieme. Instagram vuole sempre un file; le storie non hanno testo; un reel ha un solo video.
 - **I file.** Claude scrive un segnaposto, l'hook `PreToolUse` lo scambia (`updatedInput`): `base64: "hq:file:<id Drive>"` diventa il contenuto del file, `url: "hq:upload:<n>"` diventa l'indirizzo restituito dal caricamento n. Provato con Claude vero e un connettore finto: 0,6 e 6 MB arrivano interi, il `tool_input` del `PostToolUse` è quello scambiato, il contesto di Claude non cresce, 6 secondi in tutto.
 

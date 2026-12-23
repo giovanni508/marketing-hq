@@ -1,5 +1,7 @@
 import type { ActionSpec, ClientAccount, Draft } from '../contracts/index.ts';
 import { checkPayload } from '../runner/output.ts';
+import { hasSocialPostCalls, socialPostCallIssue, withSocialPostCalls } from '../social/ghl-post.ts';
+import { callRefs } from './call-files.ts';
 import { META_ACCOUNT_FIELDS, normMetaAccount } from './meta-scope.ts';
 import { type ExpectedWriteCall, type GuardJsonObject, jsonEqual } from './policy.ts';
 
@@ -463,8 +465,11 @@ export function buildExpectedWriteCall(p: {
   }
   const { mcp: _call, ...shown } = payload;
   const inputs = built.map((b) => b.input);
+  // un post social si confronta per intero: le chiamate si rifanno da ciò che la bozza mostra. Solo lì ci sono file.
+  const social = hasSocialPostCalls(payload);
+  if (!social && callRefs(inputs).length > 0) return no('questa azione non carica file');
   const why =
-    checkBound(shown, multi ? inputs : inputs[0]) ??
+    (social ? socialPostCallIssue(payload, p.accounts) : checkBound(shown, multi ? inputs : inputs[0])) ??
     inputs.map((input) => checkDestinations(p.writeTool, input, p.accounts)).find((x) => x !== null) ??
     null;
   if (why) return no(why);
@@ -484,6 +489,7 @@ export function buildExpectedWriteCall(p: {
  */
 export function payloadCoherenceIssue(payload: unknown): string | null {
   if (!isObj(payload) || !(isObj(payload.mcp) || Array.isArray(payload.mcp))) return null;
+  if (hasSocialPostCalls(payload)) return socialPostCallIssue(payload);
   const { mcp, ...shown } = payload;
   return checkBound(shown, mcp);
 }
@@ -512,6 +518,10 @@ export function reconcileEditedPayload(
 ): { payload: unknown; issue: string | null } {
   if (!isObj(previous) || !isObj(edited) || !(isObj(edited.mcp) || Array.isArray(edited.mcp)))
     return { payload: edited, issue: null };
+  if (hasSocialPostCalls(previous)) {
+    const payload = withSocialPostCalls(edited);
+    return { payload, issue: payloadCoherenceIssue(payload) };
+  }
   let mcp: unknown = edited.mcp;
   for (const f of BOUND_FIELDS) {
     const name = f.names.find((n) => Object.hasOwn(edited, n));

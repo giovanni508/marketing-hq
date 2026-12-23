@@ -2,7 +2,7 @@
  * Guardia delle azioni (hook `PreToolUse` di Claude Code, script `hq-action-guard`): regole e decisione.
  *
  * Questo file è caricato anche dallo script dell'hook, eseguito da Claude Code a ogni chiamata di strumento:
- * niente dipendenze (solo tipi e `ghl-reads.ts`, anch'esso senza dipendenze), così l'hook parte in fretta e non
+ * niente dipendenze (solo tipi e file vicini, anch'essi senza dipendenze), così l'hook parte in fretta e non
  * dipende da altro codice del monorepo.
  */
 
@@ -13,6 +13,7 @@ import {
   EMPTY_BROWSER_STATE,
   isBrowserTool,
 } from './browser-rules.ts';
+import { type GuardCallFile, isGuardCallFiles } from './call-files.ts';
 import { type DropboxReadRule, dropboxReadMismatch, isDropboxToolName } from './dropbox-scope.ts';
 import { type GhlReadRule, ghlReadMismatch, isGhlPersonalRead, isGhlReadRule } from './ghl-reads.ts';
 import { isMetaScopeRule, type MetaScopeRule, metaScopeMismatch } from './meta-scope.ts';
@@ -46,6 +47,11 @@ export interface ActionGuardPolicy {
    * precedente. Assente o vuota: vale `write` da sola.
    */
   writes?: ExpectedWriteCall[] | null;
+  /**
+   * File del cliente dentro le chiamate approvate (decisione 562): Claude scrive il segnaposto, l'hook mette il file.
+   * Il confronto con la bozza si fa sui segnaposto; dopo la chiamata, sull'input con i file veri.
+   */
+  files?: GuardCallFile[] | null;
   /**
    * Letture Meta con il connettore ufficiale (decisione 481): ogni chiamata `ads_*` concessa deve contenere un ad
    * account del cliente. Assente o null: nessuna regola (gli strumenti `ads_*` non si concedono).
@@ -106,6 +112,8 @@ export interface GuardLogEntry {
    * identico alla chiamata approvata. Per gli strumenti che non sono la scrittura approvata è sempre true.
    */
   matches?: boolean;
+  /** Solo `post_tool_use` del post programmato: l'id con cui il servizio lo ha creato (decisione 562). */
+  createdId?: string;
   /** Solo chiamate del browser ammesse da un piano: indice (da 0) del passo del piano. */
   browserStep?: number;
 }
@@ -352,6 +360,8 @@ export function parsePolicy(raw: string): ActionGuardPolicy {
     (!Array.isArray(p.writes) || !p.writes.every(validWrite))
   )
     throw new Error('scritture approvate non valide');
+  if (p.files !== undefined && p.files !== null && !isGuardCallFiles(p.files))
+    throw new Error('file delle chiamate non validi');
   if (p.metaScope !== undefined && p.metaScope !== null && !isMetaScopeRule(p.metaScope))
     throw new Error('regola Meta non valida');
   return p as unknown as ActionGuardPolicy;

@@ -94,3 +94,39 @@ describe('esito della chiamata di scrittura', () => {
     expect(connectorIsIdempotent(undefined)).toBe(false);
   });
 });
+
+describe('chiamate che preparano e basta (i file prima del post, decisione 562)', () => {
+  const step = (id: string): GuardLogEntry[] => [
+    { ...allow, toolUseId: id },
+    { ...post(), toolUseId: id },
+  ];
+  const run = (log: GuardLogEntry[], verdicts: Record<string, ToolResultVerdict>) =>
+    assessWrite({
+      log,
+      verdicts: new Map(Object.entries(verdicts)),
+      idempotent: false,
+      expected: 3,
+      preparatory: 2,
+    });
+
+  it('caricati i file, il post non è mai partito: non è avvenuto niente, si può ritentare', () => {
+    expect(run([...step('a'), ...step('b')], { a: OK, b: OK })).toMatchObject({
+      proven: false,
+      authorized: true,
+      unverified: false,
+    });
+  });
+
+  it('il post rifiutato in modo certo si può ritentare; senza risposta lo controlla una persona', () => {
+    const files = [...step('a'), ...step('b')];
+    const refused = run([...files, ...step('c')], {
+      a: OK,
+      b: OK,
+      c: { kind: 'error', definite: true, reason: '422 la data è passata' },
+    });
+    expect(refused).toMatchObject({ proven: false, unverified: false });
+    expect(refused.note).toContain('422');
+    expect(run([...files, { ...allow, toolUseId: 'c' }], { a: OK, b: OK }).unverified).toBe(true);
+    expect(run([...files, ...step('c')], { a: OK, b: OK, c: OK }).proven).toBe(true);
+  });
+});

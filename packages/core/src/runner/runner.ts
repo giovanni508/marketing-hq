@@ -92,6 +92,7 @@ import {
   SocialFlowError,
   type SocialStage,
 } from '../social/flow.ts';
+import { hasSocialPostCalls, isSocialPostPayload, socialPostIsLate } from '../social/ghl-post.ts';
 import { draftFilesOf } from '../store/draft-files.ts';
 import type { HqStore } from '../store/extensions.ts';
 import { STYLE_GUIDE_TAG } from '../style/limits.ts';
@@ -99,6 +100,7 @@ import { cutText, wellFormed } from '../text.ts';
 import { loadApprovedSource, renderApprovedSource } from './approved-source.ts';
 import { type BrowserRunSupport, browserRuleFor } from './browser-payload.ts';
 import { bringUploads, findUploads } from './browser-uploads.ts';
+import { bringCallFiles, findCallFiles } from './call-files.ts';
 import { composeRunContext, type PlaybookProvider } from './context.ts';
 import { assertDraftPayload } from './draft-payload.ts';
 import {
@@ -547,16 +549,22 @@ export class Runner {
     const stage: SocialStage | undefined = automation?.socialStage ?? action?.socialStage;
     if (stage === 'plan' && typeof opts.socialPlanId !== 'string' && req.clientId)
       opts = { ...opts, ...(await this.monthlyPlanOptions(req.workspaceId, req.clientId, opts)) };
+    // una bozza approvata dice da sé a quale piano appartiene
+    const approvedPlanId = (approved?.payload as { socialPlanId?: unknown } | null | undefined)?.socialPlanId;
+    if (approved && typeof approvedPlanId === 'string') opts = { ...opts, socialPlanId: approvedPlanId };
     if (stage) {
       if (typeof opts.socialPlanId !== 'string')
         throw new SocialFlowError(
           'plan_required',
           `fase social "${stage}": indica il piano editoriale (opzione socialPlanId) su cui lavorare`,
         );
-      await assertSocialStage(store, opts.socialPlanId, stage, {
-        workspaceId: req.workspaceId,
-        clientId: req.clientId,
-      });
+      await assertSocialStage(
+        store,
+        opts.socialPlanId,
+        stage,
+        { workspaceId: req.workspaceId, clientId: req.clientId },
+        approved !== null,
+      );
     }
 
     if (mediaPlan && approved && approvedAction)
@@ -714,6 +722,28 @@ export class Runner {
       expected = built.call;
       expectedCalls = built.calls;
     }
+    // Un post social (decisione 562): la data dev'essere ancora davanti e i file tra quelli del cliente. Prima della presa
+    // in carico: qui un rifiuto non consuma tentativi.
+    const social = approved && hasSocialPostCalls(approved.payload) ? approved.payload : null;
+    if (isSocialPostPayload(social) && socialPostIsLate(social, this.now()))
+      throw new RunnerRefusal(
+        'no_write_tool',
+        'la data del post è già passata: scegli una nuova data e approvalo di nuovo',
+      );
+    const callFiles = await findCallFiles(store, req.clientId, expectedCalls);
+    if (callFiles.missing > 0)
+      throw new RunnerRefusal(
+        'no_write_tool',
+        callFiles.missing === 1
+          ? 'un file del post non è più nella cartella Drive del cliente'
+          : `${callFiles.missing} file del post non sono più nella cartella Drive del cliente`,
+      );
+    const sensitive = callFiles.files.find((f) => SENSITIVE_FIELD.test(f.file.name));
+    if (sensitive)
+      throw new RunnerRefusal(
+        'no_write_tool',
+        `«${sensitive.file.name}» sembra un documento personale o un dato di pagamento: non si carica`,
+      );
     // SMS: si pagano a messaggio. Stima dal listino ("da verificare") e gate di spesa: con tetto 0 € serve la
     // conferma del Capo, prima della presa in carico (nessun tentativo consumato).
     const sms = approved ? smsSendsOf(expectedCalls) : null;
@@ -807,7 +837,11 @@ export class Runner {
           dropboxReads,
           browser: browserRule && browserPlan ? { ...browserRule, plan: browserPlan } : browserRule,
         };
-        guard = await createActionGuard(policy);
+        guard = await createActionGuard(
+          policy,
+          undefined,
+          await bringCallFiles(callFiles.files, this.d.drive),
+        );
       }
       // Prompt attivo (può essere una versione promossa da Alfred) o prompt di base del file.
       active = await store.agents.getActivePrompt(req.workspaceId, manifest.id);
@@ -907,6 +941,8 @@ export class Runner {
               verdicts: writeVerdicts,
               idempotent: idempotentWrite,
               expected: Math.max(1, expectedCalls.length),
+              // un post programmato due volte lo vede il pubblico: se non si sa com'è andato, controlla una persona
+              ...(social ? { idempotent: false, preparatory: expectedCalls.length - 1 } : {}),
             })
         : { proven: false, authorized: false, unverified: false, toolUseId: null, note: null };
     const completeApproved = async (okFromRun: boolean, runResult: JsonValue): Promise<void> => {
@@ -925,10 +961,15 @@ export class Runner {
             : okFromRun
               ? "l'agente dichiara l'azione eseguita, ma non c'è nessuna prova (chiamata autorizzata dalla guardia e riuscita): la bozza resta ritentabile"
               : null;
+      // l'id del post nel pianificatore: serve a ritrovarlo il giorno dopo la data
+      const createdOnService = guard
+        ? (readGuardLog(guard.logFile).find((e) => e.createdId !== undefined)?.createdId ?? null)
+        : null;
       const result = JSON.parse(
         JSON.stringify({
           esito: runResult,
           prova: ok ? { toolUseId: proof.toolUseId, guardia: 'hq-action-guard' } : null,
+          ...(createdOnService ? { idEsterno: createdOnService } : {}),
           ...(avviso ? { avviso } : {}),
         }),
       ) as JsonValue;
@@ -1369,7 +1410,7 @@ export class Runner {
         ...(!approved && automationInstructions ? { automationInstructions } : {}),
         instructions: [
           approved ? null : req.instructions,
-          approved ? buildApprovedDraftSection(approved, tools.writeTool, expected, browserPlan) : null,
+          approved ? buildApprovedDraftSection(approved, tools.writeTool, expectedCalls, browserPlan) : null,
         ]
           .filter(Boolean)
           .join('\n\n'),

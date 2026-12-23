@@ -1,5 +1,6 @@
 export * from './browser-rules.ts';
 export * from './browser-state.ts';
+export * from './call-files.ts';
 export * from './dropbox-scope.ts';
 export * from './expected-call.ts';
 export * from './files.ts';

@@ -1,10 +1,20 @@
-import { appendFileSync, closeSync, existsSync, openSync, readFileSync } from 'node:fs';
+import { appendFileSync, closeSync, existsSync, openSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { browserHostAllowed, httpsHost, isBrowserTool, stateAfterResult } from './browser-rules.ts';
 import { updateBrowserState } from './browser-state.ts';
+import {
+  callRefs,
+  callUploadRef,
+  createdId,
+  fillCallRefs,
+  uploadedUrl,
+  uploadRefCall,
+} from './call-files.ts';
 import { reduceGhlResponse } from './ghl-reduce.ts';
 import {
+  type ActionGuardPolicy,
   decideToolUse,
+  type ExpectedWriteCall,
   expectedWrites,
   type GuardDecision,
   type GuardLogEntry,
@@ -27,6 +37,50 @@ export const GUARD_FILES = {
 /** File di blocco del posto `index` (da 0) delle scritture approvate. */
 export function writeLockFile(index: number): string {
   return index === 0 ? GUARD_FILES.writeLock : `write.${index + 1}.lock`;
+}
+
+/** File con l'indirizzo restituito dal caricamento della chiamata `call` (da 1): lo usa `hq:upload:<n>`. */
+const uploadUrlFile = (call: number): string => `upload.${call}.url`;
+
+/**
+ * Una chiamata approvata con i segnaposto scambiati (decisione 562): i file della run in base64 e gli indirizzi dei
+ * caricamenti già riusciti. `missing`: il primo segnaposto senza un valore.
+ */
+function withFiles(
+  dir: string,
+  policy: ActionGuardPolicy,
+  input: unknown,
+): { value: unknown; missing: string | null } {
+  return fillCallRefs(input, (ref) => {
+    const call = uploadRefCall(ref);
+    if (call !== null) {
+      const f = join(/* turbopackIgnore: true */ dir, uploadUrlFile(call));
+      return existsSync(f) ? readFileSync(f, 'utf8') : null;
+    }
+    const file = policy.files?.find((x) => x.ref === ref)?.file;
+    return file ? readFileSync(join(/* turbopackIgnore: true */ dir, file)).toString('base64') : null;
+  });
+}
+
+/**
+ * Claude legge nella risposta del caricamento l'indirizzo vero e a volte scrive quello al posto del segnaposto: è lo
+ * stesso file, quindi si riporta al segnaposto prima del confronto con la bozza.
+ */
+function withUploadRefs(dir: string, input: unknown, calls: number): unknown {
+  const refs = new Map<string, string>();
+  for (let call = 1; call <= calls; call++) {
+    const f = join(/* turbopackIgnore: true */ dir, uploadUrlFile(call));
+    if (existsSync(f)) refs.set(readFileSync(f, 'utf8'), callUploadRef(call));
+  }
+  if (refs.size === 0) return input;
+  const back = (v: unknown): unknown => {
+    if (typeof v === 'string') return refs.get(v) ?? v;
+    if (Array.isArray(v)) return v.map(back);
+    if (typeof v === 'object' && v !== null)
+      return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, back(x)]));
+    return v;
+  };
+  return back(input);
 }
 
 /** Scritture approvate già prese in questa run (posti consecutivi dal primo). */
@@ -54,6 +108,8 @@ export interface PreToolUseOutput {
     hookEventName: 'PreToolUse';
     permissionDecision: 'allow' | 'deny';
     permissionDecisionReason: string;
+    /** L'input con cui lo strumento parte davvero: la chiamata approvata con i file al posto dei segnaposto. */
+    updatedInput?: Record<string, unknown>;
   };
 }
 
@@ -161,13 +217,26 @@ export function handleGuardEvent(
     const isWrite = isApprovedWriteTool(policy, tool);
     const writes = expectedWrites(policy);
     let why: string | null = null;
+    let created: string | null = null;
     if (isWrite) {
       // l'input eseguito si confronta con la chiamata approvata del posto che questa chiamata ha preso
       const slot = slotOf(dir, toolUseId, writes.length);
       const expected = slot >= 0 ? writes[slot] : writes.length === 1 ? writes[0] : undefined;
       why = expected
-        ? writeMismatch(expected, event.tool_input)
+        ? writeMismatch(
+            // con i file: si confronta ciò che è partito davvero, non il segnaposto
+            {
+              ...expected,
+              input: withFiles(dir, policy, expected.input).value as ExpectedWriteCall['input'],
+            },
+            event.tool_input,
+          )
         : 'chiamata di scrittura senza un posto autorizzato';
+      // l'indirizzo del file caricato serve alla chiamata del post: si tiene solo se è partita quella approvata
+      const url = expected && !why && slot >= 0 ? uploadedUrl(event.tool_response) : null;
+      if (url && writes.some((w) => callRefs(w.input).some((r) => uploadRefCall(r) === slot + 1)))
+        writeFileSync(join(/* turbopackIgnore: true */ dir, uploadUrlFile(slot + 1)), url, { mode: 0o600 });
+      if (!why && operationOf(event.tool_input) === 'create-post') created = createdId(event.tool_response);
     }
     // browser: l'indirizzo della pagina dopo la chiamata (un redirect fuori dominio nega le chiamate successive)
     let offsite: string | null = null;
@@ -200,6 +269,7 @@ export function handleGuardEvent(
       tool,
       kind: isWrite ? 'write' : 'other',
       matches: why === null,
+      ...(created ? { createdId: created } : {}),
       ...(why ? { reason: `input eseguito diverso da quello autorizzato: ${why}` } : {}),
       ...(reduced !== null ? { reason: 'risposta ridotta ai campi che servono, senza recapiti' } : {}),
       ...(offsite
@@ -228,6 +298,7 @@ export function handleGuardEvent(
   }
   const tool = typeof event.tool_name === 'string' ? event.tool_name : '';
   let d: GuardDecision;
+  let updatedInput: Record<string, unknown> | null = null;
   if (policy.browser && isBrowserTool(tool))
     // lettura dello stato e ammissione del passo in un solo blocco: due chiamate insieme non prendono lo stesso passo
     d = updateBrowserState(dir, (st) => {
@@ -237,7 +308,22 @@ export function handleGuardEvent(
   else {
     const total = expectedWrites(policy).length;
     const done = total > 0 ? writesTaken(dir, total) : 0;
-    d = decideToolUse(policy, event, undefined, done);
+    const input = done > 0 ? withUploadRefs(dir, event.tool_input, done) : event.tool_input;
+    d = decideToolUse(policy, { ...event, tool_input: input }, undefined, done);
+    if (d.decision === 'allow' && d.kind === 'write' && callRefs(input).length > 0) {
+      const filled = withFiles(dir, policy, input);
+      if (filled.missing) {
+        const call = uploadRefCall(filled.missing);
+        d = {
+          decision: 'deny',
+          kind: 'write',
+          reason:
+            call !== null
+              ? `il caricamento della chiamata ${call} non ha dato un indirizzo: la chiamata non può partire`
+              : 'un file della bozza approvata non è disponibile: la chiamata non può partire',
+        };
+      } else updatedInput = filled.value as Record<string, unknown>;
+    }
     if (d.decision === 'allow' && d.kind === 'write' && !takeWriteLock(dir, toolUseId, done))
       d = {
         decision: 'deny',
@@ -264,6 +350,7 @@ export function handleGuardEvent(
       hookEventName: 'PreToolUse',
       permissionDecision: d.decision,
       permissionDecisionReason: `HQ Lab: ${d.reason}`,
+      ...(updatedInput && d.decision === 'allow' ? { updatedInput } : {}),
     },
   };
 }

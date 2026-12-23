@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { markRunDirActive, markRunDirDone } from '../executor/temp-cleanup.ts';
+import { callFileName } from './call-files.ts';
 import { GUARD_FILES } from './hook.ts';
 import type { ActionGuardPolicy, GuardLogEntry } from './policy.ts';
 
@@ -21,18 +22,26 @@ export interface ActionGuardFiles {
 /**
  * Crea la cartella della guardia (`mkdtemp`, 0700) con le regole della run in `policy.json` (0600): la bozza
  * approvata non passa da variabili d'ambiente né dalla riga di comando. Se qualcosa non riesce, l'errore si
- * propaga e la run non riceve strumenti di scrittura.
+ * propaga e la run non riceve strumenti di scrittura. `callFiles`: i file del cliente che l'hook mette al posto dei
+ * segnaposto della chiamata approvata (decisione 562).
  */
 export async function createActionGuard(
   policy: ActionGuardPolicy,
   baseDir = tmpdir(),
+  callFiles: ReadonlyArray<{ ref: string; bytes: Uint8Array }> = [],
 ): Promise<ActionGuardFiles> {
   const dir = await mkdtemp(join(baseDir, 'hq-guard-'));
   markRunDirActive(dir);
   try {
     await chmod(dir, 0o700);
     const policyFile = join(dir, GUARD_FILES.policy);
-    await writeFile(policyFile, JSON.stringify(policy), { mode: 0o600, flag: 'wx' });
+    const files = callFiles.map((f, i) => ({ ref: f.ref, file: callFileName(i) }));
+    for (const [i, f] of callFiles.entries())
+      await writeFile(join(dir, callFileName(i)), f.bytes, { mode: 0o600, flag: 'wx' });
+    await writeFile(policyFile, JSON.stringify(files.length > 0 ? { ...policy, files } : policy), {
+      mode: 0o600,
+      flag: 'wx',
+    });
     await chmod(policyFile, 0o600);
     return {
       dir,

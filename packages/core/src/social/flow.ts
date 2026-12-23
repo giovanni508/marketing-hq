@@ -39,6 +39,18 @@ export const SOCIAL_STAGE_STATUSES: Readonly<Record<SocialStage, readonly Social
   publish: ['content_approved', 'publishing'],
 };
 
+/**
+ * Stati in cui si esegue una bozza già approvata dal Capo (decisione 555): i post si approvano uno per uno mentre gli
+ * altri sono ancora in lavorazione, e un «Riprova» delle immagini può arrivare quando il piano è già più avanti.
+ */
+const APPROVED_DRAFT_STATUSES: readonly SocialPlanStatus[] = [
+  'client_approved',
+  'production',
+  'content_review',
+  'content_approved',
+  'publishing',
+];
+
 export function assertSocialTransition(from: SocialPlanStatus, to: SocialPlanStatus): void {
   if (!canTransitionSocialPlan(from, to)) {
     const next = SOCIAL_PLAN_TRANSITIONS[from];
@@ -59,6 +71,8 @@ export async function assertSocialStage(
   planId: Id,
   stage: SocialStage,
   expected?: { workspaceId: Id; clientId: Id | null },
+  /** Si esegue una bozza già approvata: vale l'ok del Capo su quella bozza. */
+  approvedDraft = false,
 ): Promise<SocialPlan> {
   const plan = await store.socialReader.getPlan(planId);
   if (!plan) throw new SocialFlowError('plan_not_found', `piano social ${planId} non trovato`);
@@ -67,7 +81,8 @@ export async function assertSocialStage(
       'plan_mismatch',
       `il piano social ${planId} è di un altro cliente o workspace: non vale per questa run`,
     );
-  if (!SOCIAL_STAGE_STATUSES[stage].includes(plan.status)) {
+  const allowed = approvedDraft && stage !== 'plan' ? APPROVED_DRAFT_STATUSES : SOCIAL_STAGE_STATUSES[stage];
+  if (!allowed.includes(plan.status)) {
     const needs = {
       plan: 'in bozza o con modifiche richieste dal cliente',
       production: 'approvato dal cliente (stato client_approved)',

@@ -39,6 +39,8 @@ export function assessWrite(input: {
   idempotent: boolean;
   /** Chiamate approvate della bozza (decisione 478): con più di una vale `assessWrites`. Default 1. */
   expected?: number;
+  /** Quante delle prime chiamate preparano e basta (decisione 562): vedi `assessWrites`. */
+  preparatory?: number;
 }): WriteAssessment {
   if ((input.expected ?? 1) > 1) return assessWrites({ ...input, expected: input.expected ?? 1 });
   const authorized = input.log.filter(
@@ -139,12 +141,16 @@ export function assessBrowserPlan(input: {
  * autorizzate, sono riuscite e sono state eseguite identiche. Se una parte è avvenuta (o ha un esito ignoto) e il
  * resto no, la bozza è "da verificare": un nuovo tentativo ripeterebbe le prime. Se la prima è stata rifiutata in modo
  * certo e nessun'altra è partita, non è stata eseguita e si può ritentare.
+ *
+ * `preparatory`: le prime chiamate che preparano e basta (un file caricato nella libreria prima del post, decisione 562).
+ * Se si ferma tutto lì non è avvenuto niente che qualcuno veda: si può ritentare.
  */
 export function assessWrites(input: {
   log: readonly GuardLogEntry[];
   verdicts: ReadonlyMap<string, ToolResultVerdict>;
   idempotent: boolean;
   expected: number;
+  preparatory?: number;
 }): WriteAssessment {
   const authorized = input.log.filter(
     (e) => e.event === 'pre_tool_use' && e.decision === 'allow' && e.kind === 'write' && e.toolUseId,
@@ -165,7 +171,7 @@ export function assessWrites(input: {
   if (ok === input.expected && states.length === input.expected)
     return { ...base, proven: true, unverified: false, note: null };
   const progress = `${ok} chiamate su ${input.expected} riuscite`;
-  const happened = states.some((x) => x.one.proven || x.one.unverified);
+  const happened = states.slice(input.preparatory ?? 0).some((x) => x.one.proven || x.one.unverified);
   if (!happened) {
     // niente è avvenuto (rifiuti certi o, con idempotenza, esiti da ritentare con le stesse chiavi)
     const why = states.find((x) => x.one.note)?.one.note ?? 'esito negativo';
