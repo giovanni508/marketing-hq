@@ -98,6 +98,11 @@ export const DEFAULT_ENABLED_AGENTS = ['charles-xavier', 'victor-stone', 'alfred
  */
 export const CLIENT_ACCOUNT_KINDS = [
   { service: 'ghl', kind: 'location', label: 'Location GoHighLevel' },
+  /** Account collegati al pianificatore social di quella Location (decisione 562): da qui escono i post approvati. */
+  { service: 'ghl', kind: 'facebook', label: 'Pagina Facebook nel pianificatore GoHighLevel' },
+  { service: 'ghl', kind: 'instagram', label: 'Account Instagram nel pianificatore GoHighLevel' },
+  /** A nome di chi si programmano i post: può essere lo stesso per più clienti. */
+  { service: 'ghl', kind: 'user', label: 'Utente GoHighLevel che programma i post' },
   { service: 'meta-ads', kind: 'ad_account', label: 'Ad account Meta' },
   { service: 'meta-ads', kind: 'page', label: 'Pagina Facebook' },
   { service: 'meta-ads', kind: 'instagram', label: 'Account Instagram' },

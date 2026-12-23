@@ -70,6 +70,12 @@ export const SocialPlanItem = z.object({
   visualBrief: z.string().default(''),
   /** Concept del reel (Kara Danvers). */
   reelConcept: z.string().optional(),
+  /** Hashtag della caption, con il cancelletto (contratti 1.14). */
+  hashtags: z.array(z.string()).optional(),
+  /** Foto e video del cliente indicati nel piano: percorsi `drive://…` o link (contratti 1.14). */
+  materials: z.array(z.string()).optional(),
+  /** `client` = si usa un file del cliente, `new` = va prodotto (contratti 1.14). */
+  visualSource: z.enum(['client', 'new']).optional(),
 });
 export type SocialPlanItem = z.infer<typeof SocialPlanItem>;
 
