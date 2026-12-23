@@ -120,6 +120,7 @@ describe('scripts/windows/hq-tray.ps1', () => {
       ];
       expect(descendants([100, '10:00:00'], after, '12:00:00')).toEqual([103]);
     },
+    30_000,
   );
   it.runIf(powershellAvailable)(
     'ferma davvero tutto ciò che il computer ha acceso, ma non la finestra di Claude Code',

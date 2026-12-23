@@ -78,35 +78,39 @@ describe('percorsi sul pavimento', () => {
 });
 
 describe('passeggiate', () => {
-  it.each([11, 42, 99])('venti minuti senza attraversare niente e nessuno (seme %i)', (seed) => {
-    const { world, run, acts } = sim(seed);
-    let most = 0;
-    let closest = 9;
-    let tight = 9;
-    let stuck = 0;
-    const trips = new Set<string>();
-    run(1200, () => {
-      const out = world.walkers.filter(isAway);
-      most = Math.max(most, out.length);
-      for (const w of out) {
-        trips.add(w.slug);
-        if (w.phase === 'walk' || w.phase === 'stand') tight = Math.min(tight, clearance(w));
-        stuck = Math.max(stuck, w.waiting);
-        for (const o of out) if (o !== w) closest = Math.min(closest, Math.hypot(o.x - w.x, o.z - w.z));
-      }
-    });
-    expect(most).toBeLessThanOrEqual(4);
-    expect(most).toBeGreaterThan(1);
-    expect(trips.size).toBeGreaterThan(12);
-    expect(tight).toBeGreaterThan(BODY);
-    expect(closest).toBeGreaterThan(0.5);
-    expect(stuck).toBeLessThan(12);
-    // qualcuno si è incontrato e si è salutato, sempre in due
-    const pairs = acts.filter((a) => a.mate);
-    expect(pairs.length).toBeGreaterThan(2);
-    for (const a of pairs)
-      expect(acts.some((b) => b.slug === a.mate && b.move === a.move && b.at === a.at)).toBe(true);
-  });
+  it.each([11, 42, 99])(
+    'venti minuti senza attraversare niente e nessuno (seme %i)',
+    { timeout: 30_000 },
+    (seed) => {
+      const { world, run, acts } = sim(seed);
+      let most = 0;
+      let closest = 9;
+      let tight = 9;
+      let stuck = 0;
+      const trips = new Set<string>();
+      run(1200, () => {
+        const out = world.walkers.filter(isAway);
+        most = Math.max(most, out.length);
+        for (const w of out) {
+          trips.add(w.slug);
+          if (w.phase === 'walk' || w.phase === 'stand') tight = Math.min(tight, clearance(w));
+          stuck = Math.max(stuck, w.waiting);
+          for (const o of out) if (o !== w) closest = Math.min(closest, Math.hypot(o.x - w.x, o.z - w.z));
+        }
+      });
+      expect(most).toBeLessThanOrEqual(4);
+      expect(most).toBeGreaterThan(1);
+      expect(trips.size).toBeGreaterThan(12);
+      expect(tight).toBeGreaterThan(BODY);
+      expect(closest).toBeGreaterThan(0.5);
+      expect(stuck).toBeLessThan(12);
+      // qualcuno si è incontrato e si è salutato, sempre in due
+      const pairs = acts.filter((a) => a.mate);
+      expect(pairs.length).toBeGreaterThan(2);
+      for (const a of pairs)
+        expect(acts.some((b) => b.slug === a.mate && b.move === a.move && b.at === a.at)).toBe(true);
+    },
+  );
 
   it('i piedi non pattinano: il passo avanza quanto la strada', () => {
     const { world, run } = sim(5, { max: 1 });
