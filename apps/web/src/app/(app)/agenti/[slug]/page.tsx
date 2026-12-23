@@ -25,6 +25,7 @@ import { SchemaForm, validateOptions } from '@/components/schema-form';
 import { useDock } from '@/components/shell/dock-context';
 import { useToast } from '@/components/toast';
 import { WorkOrb } from '@/components/work-orb';
+import { automationsOf } from '@/data/agent-manifests';
 import { useDataSource, useQuery } from '@/data/provider';
 import type { AgentDetail } from '@/data/types';
 import { useApp } from '@/lib/app-context';
@@ -33,6 +34,7 @@ import { useNow } from '@/lib/hooks';
 import { inkOf } from '@/lib/ink';
 import { saveSwitch, switchFailedText } from '@/lib/interruttori';
 import { nextText, waitsForSwitch } from '@/lib/lavori-automatici';
+import { ghlReadsText } from '@/lib/letture-ghl';
 import { RUN_STATUS } from '@/lib/run-status';
 
 export default function PostazionePage() {
@@ -57,6 +59,7 @@ export default function PostazionePage() {
 
 function Postazione({ d, refresh }: { d: AgentDetail; refresh: () => Promise<boolean> }) {
   const e = d.station.entry;
+  const ghlReads = ghlReadsText(automationsOf(e.slug));
   const now = useNow();
   const dock = useDock();
   const { workspaceId, clientId } = useApp();
@@ -205,6 +208,9 @@ function Postazione({ d, refresh }: { d: AgentDetail; refresh: () => Promise<boo
                       {c.required ? 'obbligatorio' : 'facoltativo'}
                     </span>
                     {c.reason ? <span className="block text-xs text-text-dim">{c.reason}</span> : null}
+                    {c.id === 'ghl' && ghlReads ? (
+                      <span className="block text-xs text-text-dim">{ghlReads}</span>
+                    ) : null}
                   </span>
                 </li>
               ))}

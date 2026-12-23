@@ -272,6 +272,15 @@
         "phase1": "active",
         "defaultEnabled": true,
         "builtin": false,
+        "ghlReads": {
+          "groups": [
+            "leads",
+            "deals",
+            "appointments",
+            "payments"
+          ],
+          "names": false
+        },
         "outputFolder": "06_Report",
         "options": {}
       },
@@ -292,6 +301,15 @@
         "phase1": "active",
         "defaultEnabled": true,
         "builtin": false,
+        "ghlReads": {
+          "groups": [
+            "leads",
+            "deals",
+            "appointments",
+            "payments"
+          ],
+          "names": false
+        },
         "outputFolder": "06_Report",
         "options": {}
       },
@@ -312,6 +330,15 @@
         "phase1": "coming_soon",
         "defaultEnabled": false,
         "builtin": false,
+        "ghlReads": {
+          "groups": [
+            "leads",
+            "deals",
+            "appointments",
+            "payments"
+          ],
+          "names": false
+        },
         "outputFolder": "06_Report",
         "options": {}
       },
@@ -332,6 +359,14 @@
         "phase1": "active",
         "defaultEnabled": true,
         "builtin": false,
+        "ghlReads": {
+          "groups": [
+            "leads",
+            "deals",
+            "appointments"
+          ],
+          "names": false
+        },
         "outputFolder": "06_Report",
         "options": {
           "calo_percentuale_alert": 20
@@ -529,6 +564,15 @@
         "builtin": false,
         "scope": "workspace",
         "perPerson": true,
+        "ghlReads": {
+          "groups": [
+            "leads",
+            "deals",
+            "appointments",
+            "conversations"
+          ],
+          "names": true
+        },
         "outputFolder": "06_Report/Briefing",
         "options": {
           "max_priorita": 5,
@@ -555,6 +599,15 @@
         "defaultEnabled": true,
         "builtin": false,
         "scope": "workspace",
+        "ghlReads": {
+          "groups": [
+            "leads",
+            "deals",
+            "appointments",
+            "payments"
+          ],
+          "names": false
+        },
         "outputFolder": "06_Report",
         "options": {}
       },
@@ -696,6 +749,14 @@
         "phase1": "active",
         "defaultEnabled": false,
         "builtin": false,
+        "ghlReads": {
+          "groups": [
+            "appointments",
+            "conversations",
+            "contact"
+          ],
+          "names": true
+        },
         "outputFolder": "06_Report",
         "options": {
           "attesa_ore_dopo_appuntamento": 2,
@@ -1163,6 +1224,12 @@
         "phase1": "active",
         "defaultEnabled": false,
         "builtin": false,
+        "ghlReads": {
+          "groups": [
+            "conversations"
+          ],
+          "names": true
+        },
         "outputFolder": "04_Social",
         "options": {
           "finestra_ore": 24
@@ -1246,6 +1313,12 @@
         "phase1": "active",
         "defaultEnabled": false,
         "builtin": false,
+        "ghlReads": {
+          "groups": [
+            "conversations"
+          ],
+          "names": false
+        },
         "outputFolder": "06_Report",
         "options": {}
       }
@@ -1349,6 +1422,12 @@
         "phase1": "active",
         "defaultEnabled": true,
         "builtin": false,
+        "ghlReads": {
+          "groups": [
+            "payments"
+          ],
+          "names": true
+        },
         "outputFolder": "07_Preventivi e fatture",
         "options": {}
       }
@@ -1808,6 +1887,13 @@
         "phase1": "active",
         "defaultEnabled": true,
         "builtin": false,
+        "ghlReads": {
+          "groups": [
+            "conversations",
+            "contact"
+          ],
+          "names": true
+        },
         "outputFolder": null,
         "options": {}
       },
@@ -1827,6 +1913,12 @@
         "phase1": "active",
         "defaultEnabled": true,
         "builtin": false,
+        "ghlReads": {
+          "groups": [
+            "conversations"
+          ],
+          "names": true
+        },
         "outputFolder": null,
         "options": {
           "etichette": [
@@ -1853,6 +1945,14 @@
         "phase1": "coming_soon",
         "defaultEnabled": false,
         "builtin": false,
+        "ghlReads": {
+          "groups": [
+            "leads",
+            "conversations",
+            "contact"
+          ],
+          "names": true
+        },
         "outputFolder": null,
         "options": {
           "giorni_senza_risposta": 2,
@@ -1874,6 +1974,13 @@
         "phase1": "active",
         "defaultEnabled": true,
         "builtin": false,
+        "ghlReads": {
+          "groups": [
+            "conversations",
+            "contact"
+          ],
+          "names": true
+        },
         "outputFolder": null,
         "options": {}
       }

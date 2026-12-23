@@ -14,6 +14,11 @@ import manifests from './generated/agent-manifests.json' with { type: 'json' };
  * `generated/agent-manifests.json` si rigenera con `pnpm --filter @hq/web sync-assets` (il pacchetto
  * `@hq/agents` non ha `exports`, quindi il browser non può importare i manifest direttamente).
  */
+/** Dati di GoHighLevel che un lavoro legge oltre alla configurazione, per gruppi (decisione 548). */
+export interface GhlReadsView {
+  groups: string[];
+  names: boolean;
+}
 interface ManifestAutomation {
   id: string;
   number: number;
@@ -27,6 +32,7 @@ interface ManifestAutomation {
   startsFrom?: string[];
   scope?: 'workspace';
   perPerson?: boolean;
+  ghlReads?: GhlReadsView;
   outputFolder: string | null;
   options: JsonObject;
 }
@@ -76,6 +82,7 @@ export interface AutomationView extends AutomationCatalogEntry {
   scope?: 'workspace';
   /** Uno per ogni persona con il computer acceso. */
   perPerson?: boolean;
+  ghlReads?: GhlReadsView;
   outputFolder: string | null;
   options: JsonObject;
 }
@@ -97,6 +104,7 @@ export function automationsOf(slug: string): AutomationView[] {
     ...(a.startsFrom ? { startsFrom: a.startsFrom } : {}),
     ...(a.scope ? { scope: a.scope } : {}),
     ...(a.perPerson ? { perPerson: true } : {}),
+    ...(a.ghlReads ? { ghlReads: a.ghlReads } : {}),
     outputFolder: a.outputFolder,
     options: a.options,
   }));

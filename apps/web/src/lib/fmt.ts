@@ -19,7 +19,8 @@ export function relTime(iso: string, now: Date): string {
   const abs = Math.abs(s);
   const sign = s < 0 ? 'tra ' : '';
   const suffix = s < 0 ? '' : ' fa';
-  if (abs < 45) return s < 0 ? 'tra un attimo' : 'adesso';
+  // un lavoro appena partito può avere l'ora un soffio avanti rispetto all'orologio della pagina: è adesso, non dopo
+  if (abs < 45) return 'adesso';
   const m = Math.round(abs / 60);
   if (m < 60) return `${sign}${m} min${suffix}`;
   const h = Math.round(abs / 3600);

@@ -304,6 +304,8 @@ export class ChatNarrator {
     if (job.source !== 'after_approval' || !fromDraftId) return;
     const prev = await this.d.store.drafts.get(fromDraftId).catch(() => null);
     if (!prev || prev.workspaceId !== workspaceId || prev.clientId !== run.clientId) return;
+    // continua lo stesso agente: lo dice già il suo «mi metto su…», e una menzione a sé stesso gli farebbe rispondere
+    if (prev.agentSlug === run.agentSlug) return;
     await this.once(`run:${run.id}:handoff`, (dedupeKey) =>
       this.d.chat.postAgent({
         workspaceId,
