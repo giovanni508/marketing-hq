@@ -208,11 +208,19 @@ Limiti da sapere (dalla documentazione):
 - **Dati di persone in GoHighLevel:** contatti, trattative, appuntamenti, incassi e conversazioni li leggono solo gli
   agenti a cui servono (Gus, Vera, Rio, Mira, Nilo e Pia, ognuno i suoi: `squadra/connettori.md`), e solo sulla Location
   scritta nella scheda del cliente, con il suo id. Telefoni, email, indirizzi e dati delle carte non arrivano a Claude: li
-  toglie `.claude/hooks/letture-ghl.mjs` prima che l'agente legga la risposta. A Gus non arrivano nemmeno i nomi.
+  toglie `.claude/hooks/letture-ghl.mjs` prima che l'agente legga la risposta. A Gus non arrivano nemmeno i nomi. Sole
+  legge solo com'è andato un post programmato.
+- **Post di Facebook e Instagram:** li programma solo Sole, sul pianificatore social di GoHighLevel, con una bozza approvata
+  da te. La chiamata non la scrive l'agente: la guardia prende testo, file, data e canali dalla sezione "## Post" della
+  bozza, gli account dalla scheda del cliente, e programma sempre per una data futura. Se manca qualcosa non parte e dice
+  cosa. `registro/post-social.md` tiene il conto, così lo stesso post non esce due volte: se non si sa com'è andata, si
+  ferma finché non guardi tu. Gli account e la Location nella scheda li cambia solo la Regia.
 - **Meta:** attivare o promuovere annunci non passa mai (lo fai tu). Mettere in pausa passa solo con lo stato
   `PAUSED` sull'ad account scritto nella scheda del cliente. Il budget via connettore è bloccato: si cambia nel
   browser, con la bozza.
-- **Terminale:** solo la Regia, e solo `git pull --ff-only` per gli aggiornamenti. Mai `reset`, `stash` o `push`.
+- **Terminale:** solo la Regia, e solo tre comandi: `git pull --ff-only` per gli aggiornamenti, `date` per l'ora e
+  `node scarica.mjs "bozze/<nome>.md"`, che salva nella cartella del cliente le immagini e i video di una bozza. Prende
+  solo indirizzi `https` pubblici e solo file che sono davvero immagini o video. Mai `reset`, `stash` o `push`.
 - **Permessi** (`.claude/settings.json`): niente lettura dei file di credenziali di Claude o dei file `.env`, niente
   modifiche ai file di HQ Light (`.claude/`, `CLAUDE.md`, `squadra/`, gli script di avvio), niente `rm -rf`, `git push` o
   `git reset`. Questi divieti valgono anche senza autorizzazioni.
@@ -252,6 +260,9 @@ Regola: **ogni modifica al funzionamento della web va riportata nella light.**
 | Skill di progetto e chi le usa (pagina Skill) | `.claude/skills/` e `squadra/skill.md` | Copiate da `.claude/skills/` della web; chi le usa dai manifest (`skills`) e dai prompt |
 | Letture GoHighLevel ammesse | Guardia | Generato da `GHL_READ_OPERATIONS` (`packages/core/src/guard/ghl-reads.ts`) |
 | Letture GoHighLevel con dati di persone: chi le fa, e risposta senza recapiti (decisione 548) | Guardia, hook `.claude/hooks/letture-ghl.mjs`, sezione "Letture GHL in questa run" degli agenti, `squadra/connettori.md` | Generato: chi e cosa da `ghlReads` dei manifest; regole e riduzione sono copie di `ghl-reads.ts`, `ghl-reduce.ts` e `personal-data.ts` (`packages/core/src/guard/`). **A mano**: `scripts/hq-light/letture-ghl.ts` e `guardia.ts`, i nomi degli agenti in "Sicurezza" qui sopra |
+| Il mese di social: piano, sì del cliente, immagini e reel, post programmati (decisioni 555 e 562-568) | `CLAUDE.md` "Un mese di social", sezione "Il mese di social in HQ Light" di Sole e Pia, righe degli account nella scheda del cliente, guardia, hook `.claude/hooks/post-social.mjs`. **Diverso dalla web:** le bozze dei post le prepara Sole; il montaggio dei reel e il ritaglio delle foto si fanno a mano; i file scaricati restano sul computer anche con `Output: Drive` | Generato: composizione della chiamata e limiti da `packages/core/src/social/ghl-post.ts` e `packages/core/src/guard/call-files.ts`. **A mano**: `scripts/hq-light/hook/post-social.ts`, `guardia.ts`, testi in `testi.ts` (`meseSocial`) e `genera.ts` (`meseRegia`) |
+| Controllo dei post usciti (decisione 569) | `registro/post-social.md`, hook `.claude/hooks/post-social.mjs`. **Diverso dalla web:** non parte da solo ogni quarto d'ora, lo chiede la Regia a Sole all'avvio, a ogni «stato» e prima di chiudere | Generato: come si legge l'esito da `packages/core/src/social/planner-post.ts`. **A mano**: `scripts/hq-light/hook/post-social.ts` |
+| Immagini e video generati dopo l'ok (decisione 554) | Li genera l'agente con MuAPI, poi la Regia li salva con `scarica.mjs` in `clienti/<cliente>/consegne/AAAA-MM/` | **A mano**: `scripts/hq-light/scarica.ts`, testi in `testi.ts` e `genera.ts` |
 | Strumenti sempre negati, file di credenziali | `.claude/settings.json`, `disallowedTools` degli agenti | Generato da `DEFAULT_DISALLOWED_TOOLS` (`packages/core/src/executor/local-cli.ts`) |
 | Chi risponde in chat (menzioni, quanti per cliente e in squadra, coordinatore) | `CLAUDE.md` "Come smisti gli ordini" | Numeri e coordinatore generati da `packages/core/src/chat/person-replies.ts`; frasi a mano in `scripts/hq-light/genera.ts` |
 | Limiti dei messaggi in chat (caratteri, menzioni) | `CLAUDE.md` "Chat della squadra" | Generato da `packages/core/src/contracts/chat.ts` |
@@ -300,3 +311,7 @@ Queste cose non si possono provare senza aprire sessioni vere:
     Un agente apre i suoi connettori?
 12. I dati di persone: chiedi a Rio i messaggi senza risposta di un cliente. Li legge, e nella sua sintesi non ci sono
     telefoni né email? Se lo chiedi a Kai o alla Regia, la guardia li ferma?
+13. Un post, **su un account di prova**: la Regia trova da sola gli id di pagina, account e utente? Dopo il tuo ok Sole
+    carica l'immagine e programma il post, e nel pianificatore di GoHighLevel testo, foto, data e ora italiana sono
+    giusti? In `registro/post-social.md` c'è la riga con l'id? Passata l'ora, il controllo dice «uscito» con il link?
+14. Le immagini: dopo una generazione approvata, `scarica.mjs` le salva in `consegne/AAAA-MM/` e si aprono?

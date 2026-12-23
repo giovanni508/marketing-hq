@@ -652,8 +652,12 @@ describe('dati di persone in GoHighLevel: cosa arriva a Claude', () => {
   });
 
   it('l’hook ascolta GoHighLevel con ogni nome che la guardia riconosce, dopo gli hook che c’erano già', () => {
-    const voce = impostazioni.PostToolUse.at(-1);
-    expect(voce.hooks[0].args[0]).toMatch(/letture-ghl\.mjs$/);
+    const nomi = impostazioni.PostToolUse.map((v: { hooks: Array<{ args: string[] }> }) =>
+      v.hooks[0]?.args[0]?.split('/').at(-1),
+    );
+    // il registro dei post viene dopo: legge la risposta intera e non cambia ciò che arriva all'agente
+    expect(nomi.slice(-2)).toEqual(['letture-ghl.mjs', 'post-social.mjs']);
+    const voce = impostazioni.PostToolUse.at(-2);
     const matcher = new RegExp(`^(?:${voce.matcher})$`);
     for (const server of [
       'ghl',
@@ -740,7 +744,7 @@ describe('dati di persone in GoHighLevel: una sola fonte con la web', () => {
     const voce = /- \*\*Dati di persone in GoHighLevel:\*\*[\s\S]*?(?=\n- )/.exec(sicurezza)?.[0] ?? '';
     const elenco = /^- .*di GoHighLevel li leggono solo: (.*)$/m.exec(claude)?.[1] ?? '';
     const chi = [...elenco.matchAll(/(\w+) \(/g)].map((m) => m[1] ?? '');
-    expect(chi.sort()).toEqual(['Gus', 'Mira', 'Nilo', 'Pia', 'Rio', 'Vera']);
+    expect(chi.sort()).toEqual(['Gus', 'Mira', 'Nilo', 'Pia', 'Rio', 'Sole', 'Vera']);
     for (const eroe of chi) expect(voce, eroe).toContain(eroe);
     expect(claude).toMatch(/Telefoni, email e indirizzi non arrivano mai a Claude/);
     expect(voce).toMatch(/Telefoni, email, indirizzi e dati delle carte non arrivano a Claude/);

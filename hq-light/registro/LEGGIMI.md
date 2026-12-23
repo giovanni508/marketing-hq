@@ -6,6 +6,12 @@ Un file al giorno: `AAAA-MM-GG.md`. Ogni riga dice chi ha fatto cosa e quando:
 
 Si aggiunge in fondo, non si cancella niente.
 
+## Post di Facebook e Instagram
+
+`post-social.md` si scrive da solo (`.claude/hooks/post-social.mjs`): una riga per ogni post programmato, con la data,
+l'id in GoHighLevel e com'è andata. `post-social.jsonl` è la stessa storia, passo per passo: la guardia la legge per non
+programmare un post due volte. Non si modificano e non si cancellano.
+
 ## Ricerche sul web
 
 `ricerche-AAAA-MM-GG.md` si scrive da solo (`.claude/hooks/ricerche.mjs`): una riga per ogni pagina che un agente apre

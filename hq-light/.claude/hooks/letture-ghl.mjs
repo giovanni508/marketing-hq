@@ -12,7 +12,10 @@ try {
   const { reduceGhlResponse } = await import('./ghl-reduce.mjs');
   const evento = JSON.parse(readFileSync(0, 'utf8'));
   const agente = String(evento.agent_type ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
-  testo = reduceGhlResponse(evento.tool_input.operationId, evento.tool_response, { names: CON_NOMI.includes(agente) });
+  testo = reduceGhlResponse(evento.tool_input.operationId, evento.tool_response, {
+    names: CON_NOMI.includes(agente),
+    locationIds: [evento.tool_input.locationId],
+  });
 } catch {
   /* resta l'avviso */
 }

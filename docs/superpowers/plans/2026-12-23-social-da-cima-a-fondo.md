@@ -44,7 +44,7 @@
 8. **Interfaccia**: scheda «Social» del cliente, voce in «Da fare», anteprima del post, «Approva tutti».
 9. **Reel**: montaggio con ffmpeg (scene, testi a schermo, formato), se c'è sul computer; altrimenti la persona sceglie il file finito da Drive.
 10. **Controllo dopo la data** (fatto, decisione 569): `get-post` ogni quarto d'ora dal computer HQ, non nel report settimanale; il piano passa a `published`.
-11. **Light**, prompt di Sole e Pia, DECISIONI, HANDOFF.
+11. **Light** (fatto, decisione 570): la guardia compone la chiamata dalla bozza approvata, registro contro i doppioni, `scarica.mjs` per i file, quattro sì tenuti dalla Regia.
 12. **Prove**: unità, database, scenario simulato, giro con Claude vero sul GoHighLevel finto, interfaccia da computer e telefono.
 
 Prima pubblicazione vera: solo con l'ok di Giovanni, su un account di prova.

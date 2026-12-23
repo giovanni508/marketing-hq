@@ -38,5 +38,6 @@ export * from './social/month.ts';
 export * from './social/month-view.ts';
 // il post è uscito davvero? (decisione 569)
 export * from './social/outcome.ts';
+export * from './social/planner-post.ts';
 export * from './style/index.ts';
 export * from './text.ts';

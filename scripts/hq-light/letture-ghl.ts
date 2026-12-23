@@ -4,27 +4,43 @@
  * la risposta prima che arrivi a Claude: via telefoni, email, indirizzi e dati delle carte, e i nomi per chi nel manifest
  * non li chiede.
  *
- * Una sola fonte: regole e riduzione sono i file di `packages/core/src/guard`, copiati in `.claude/hooks/` senza i tipi.
+ * Una sola fonte: regole, riduzione e composizione dei post sono i file di `packages/core`, copiati in `.claude/hooks/`
+ * senza i tipi.
  * Restano file separati perché hanno nomi interni uguali.
  */
 import { readFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 
-const FILE_WEB = ['personal-data', 'ghl-reduce', 'ghl-reads'];
+/** File della web che gli hook della light usano così come sono. */
+const FILE_WEB = [
+  'packages/core/src/guard/personal-data.ts',
+  'packages/core/src/guard/ghl-reduce.ts',
+  'packages/core/src/guard/ghl-reads.ts',
+  'packages/core/src/guard/json-equal.ts',
+  'packages/core/src/guard/call-files.ts',
+  'packages/core/src/social/ghl-post.ts',
+  'packages/core/src/social/planner-post.ts',
+];
+
+/** Un file TypeScript senza dipendenze in JavaScript. I file vicini, dovunque stiano nella web, qui sono accanto. */
+export function senzaTipi(repoRoot: string, fonte: string): string {
+  return (
+    stripTypeScriptTypes(readFileSync(join(repoRoot, fonte), 'utf8').replace(/\r\n/g, '\n'))
+      .replace(/from '\.{1,2}\/(?:[\w.-]+\/)*([\w-]+)\.ts'/g, "from './$1.mjs'")
+      // al posto dei tipi restano spazi e righe vuote
+      .replace(/[^\S\n]+$/gm, '')
+      .replace(/\n{3,}/g, '\n\n')
+  );
+}
 
 /** I file della web in JavaScript: percorso nella light → testo. */
 export function copieDellaWeb(repoRoot: string, avviso: string): Map<string, string> {
   return new Map(
-    FILE_WEB.map((nome) => {
-      const fonte = `packages/core/src/guard/${nome}.ts`;
-      const js = stripTypeScriptTypes(readFileSync(join(repoRoot, fonte), 'utf8').replace(/\r\n/g, '\n'))
-        .replace(/(from '\.\/[\w-]+)\.ts'/g, "$1.mjs'")
-        // al posto dei tipi restano spazi e righe vuote
-        .replace(/[^\S\n]+$/gm, '')
-        .replace(/\n{3,}/g, '\n\n');
-      return [`.claude/hooks/${nome}.mjs`, `// ${avviso}\n// È ${fonte} della web, senza i tipi.\n\n${js}`];
-    }),
+    FILE_WEB.map((fonte) => [
+      `.claude/hooks/${basename(fonte, '.ts')}.mjs`,
+      `// ${avviso}\n// È ${fonte} della web, senza i tipi.\n\n${senzaTipi(repoRoot, fonte)}`,
+    ]),
   );
 }
 
@@ -38,7 +54,10 @@ try {
   const { reduceGhlResponse } = await import('./ghl-reduce.mjs');
   const evento = JSON.parse(readFileSync(0, 'utf8'));
   const agente = String(evento.agent_type ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
-  testo = reduceGhlResponse(evento.tool_input.operationId, evento.tool_response, { names: CON_NOMI.includes(agente) });
+  testo = reduceGhlResponse(evento.tool_input.operationId, evento.tool_response, {
+    names: CON_NOMI.includes(agente),
+    locationIds: [evento.tool_input.locationId],
+  });
 } catch {
   /* resta l'avviso */
 }

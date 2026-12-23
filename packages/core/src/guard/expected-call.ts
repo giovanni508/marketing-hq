@@ -2,8 +2,9 @@ import type { ActionSpec, ClientAccount, Draft } from '../contracts/index.ts';
 import { checkPayload } from '../runner/output.ts';
 import { hasSocialPostCalls, socialPostCallIssue, withSocialPostCalls } from '../social/ghl-post.ts';
 import { callRefs } from './call-files.ts';
+import { jsonEqual } from './json-equal.ts';
 import { META_ACCOUNT_FIELDS, normMetaAccount } from './meta-scope.ts';
-import { type ExpectedWriteCall, type GuardJsonObject, jsonEqual } from './policy.ts';
+import type { ExpectedWriteCall, GuardJsonObject } from './policy.ts';
 
 /**
  * Dalla bozza approvata alla chiamata MCP che la guardia lascerà passare, identica.

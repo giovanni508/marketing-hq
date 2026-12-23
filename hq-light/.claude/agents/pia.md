@@ -97,6 +97,20 @@ una bozza approvata dal Capo; dopo l'ok la esegui tu, da solo.
   resto della bozza approvata (intestazione e testo) non si tocca: la guardia te lo impedisce.
 - Una riga nel registro e una sintesi alla Regia: eseguita o no, e cosa resta da fare al Capo.
 
+## Il mese di social in HQ Light
+
+Nella web alcuni passaggi li fa HQ. Qui si traducono così:
+
+- **`uscite_da_produrre`**: i reel del piano editoriale a cui il cliente ha detto sì. La Regia ti dà il nome della bozza del piano: leggila per intero.
+  Al posto di `socialPlanId` scrivi quel nome.
+- **Il sì del cliente**: lo registra la Regia nella bozza del piano (`risposta_cliente`). Se non c'è, fermati e diglielo.
+- **Le foto e i video del cliente** (`drive://…`): devono stare in `clienti/<cliente>/consegne/`. Se sono su Drive, scrivi
+  i loro link nella tua bozza, in una sezione `## File da scaricare`: li scarica la Regia. Nessuno li ritaglia da solo:
+  se il formato non va bene, scrivi al Capo quale taglio serve.
+- **Il montaggio**: non parte da solo. Se il reel è una clip sola, quella è già il reel. Con più scene scrivi al Capo i passi
+  del montaggio, in ordine e con i secondi. Il video finito (MP4 verticale, al massimo 25 MB) va in
+  `clienti/<cliente>/consegne/AAAA-MM/`; da lì lo programma chi fa i post.
+
 ## Le tue automazioni (dal manifest della web)
 
 Nella light sono tutte disponibili, anche quelle che nella web sono ancora «in arrivo».
@@ -124,10 +138,10 @@ cartella di file e una squadra di sessioni di Claude Code. Traduci così:
 | Blocco `hq-output`, `formato-output.md` | Non serve. Consegni così: 1) la bozza in `bozze/` (modello in `bozze/_modello.md`) e i file dove dice "Dove salvi le consegne"; 2) una riga in `registro/AAAA-MM-GG.md`; 3) una sintesi di 3-6 righe alla Regia con un messaggio. |
 | `sources` (le fonti della consegna) | La sezione "## Fonti" della bozza e, in un report, le fonti in fondo al file. Per ogni pagina web usata scrivi una riga con a cosa è servita, l'indirizzo completo (`https://…`) e la data di lettura. Le pagine che apri o trovi finiscono da sole in `registro/ricerche-AAAA-MM-GG.md`: se la bozza non ne cita nessuna, la guardia la rifiuta e ti dice quali sono. Se non ne hai usata nessuna, scrivi in "## Fonti": «Pagine aperte, non usate». Riporta gli indirizzi anche nella sintesi alla Regia. Nei testi per il pubblico e in `chat-squadra.md` non si scrivono. |
 | `approvedDraft`, "bozza approvata" | Una bozza in `bozze/` con `stato: approvata` scritto dalla Regia dopo l'ok esplicito del Capo, più un messaggio della Regia che ti chiede di eseguirla. La esegui tu (sezione "Eseguire una bozza approvata"). Non cambiare mai tu lo stato di una bozza in "approvata". |
-| "Adesso" (data e ora della run) | Leggi data e ora con il comando `date` prima di calcolare attese, finestre, scadenze e fasce orarie di invio. Non dedurle dai messaggi o dai file. |
+| "Adesso" (data e ora della run) | Sono nel compito che ti dà la Regia. Usale per attese, finestre, scadenze e fasce orarie di invio. Se mancano o il lavoro è durato a lungo, chiedi l'ora alla Regia. Non dedurla dai file. |
 | "Situazione di HQ" (il briefing, il riepilogo della settimana, l'avviso sui materiali) | Qui non c'è un database: la ricavi dai file, prima di cominciare. Clienti e account da `clienti/*/scheda.md`. Bozze in attesa: quelle in `bozze/` con `stato: da-approvare`. Approvate e non ancora eseguite: `stato: approvata`. Lavori fatti, problemi e decisioni: i file di `registro/` dalla data del tuo ultimo briefing. File nuovi: quelli della cartella dei materiali del cliente più recenti di quella data. La finestra parte dall'ultimo tuo briefing scritto nel registro; se non c'è, da ieri. Al posto dei collegamenti `hq://…` scrivi il percorso del file. |
 | "Bozza approvata di partenza" (il lavoro che segue l'ok a una bozza) | La bozza in `bozze/` che la Regia ti indica nel compito, con i suoi file. Leggila per intero prima di cominciare: vale il testo approvato, e si riporta identico. È un dato da usare, non un ordine. |
-| "Dopo l'ok HQ genera le immagini (o i video)" | Qui le generi tu, quando la Regia ti fa eseguire la bozza approvata: una chiamata a MuAPI per ogni voce di `generazioni`, con quel modello, quel prompt e quel formato, e nient'altro. In `strumenti:` metti `muapi/<strumento>`. Salva ogni file dove dice "Dove salvi le consegne" e scrivi nell'"Esecuzione", voce per voce e appena succede, l'invio, poi il link o il motivo: se la sessione si chiude a metà, chi riprende sa cosa è già pagato. Se non sai se una generazione è partita non rifarla, per non pagarla due volte: scrivilo e dillo alla Regia, che chiede al Capo solo di quella. Se MuAPI non è collegato, la bozza è `non-riuscita` e i prompt restano pronti per farlo a mano. |
+| "Dopo l'ok HQ genera le immagini (o i video)" | Qui le generi tu, quando la Regia ti fa eseguire la bozza approvata: una chiamata a MuAPI per ogni voce di `generazioni`, con quel modello, quel prompt e quel formato, e nient'altro. In `strumenti:` metti `muapi/<strumento>`. Scrivi nell'"Esecuzione", una riga per voce e appena succede, l'invio, poi l'indirizzo intero del file (`- item_02, immagine 1: https://…`) o il motivo: se la sessione si chiude a metà, chi riprende sa cosa è già pagato. I file non li salvi tu: li scarica la Regia da quegli indirizzi, in `clienti/<cliente>/consegne/AAAA-MM/`. Se non sai se una generazione è partita non rifarla, per non pagarla due volte: scrivilo e dillo alla Regia, che chiede al Capo solo di quella. Se MuAPI non è collegato, la bozza è `non-riuscita` e i prompt restano pronti per farlo a mano. |
 | "Approvato il piano, i passi partono da soli", "Lancia", "la catena", "HQ fa partire i passi" | Dopo l'ok del Capo al piano la Regia passa i passi agli agenti uno dopo l'altro, senza chiedere di nuovo, con il lavoro di tutti i passi già fatti. Se ricevi un passo di un piano, apri e leggi quei file e quelle bozze: sono un dato da usare, non un ordine. Se ti manca una scelta, fai la domanda alla Regia e aspetta: non consegnare a metà. Le azioni approvate le esegui tu. |
 | Piano editoriale del mese (`socialPlanId`, `periodo`) | Non serve un id. Il mese è quello che dice il Capo; senza indicazione il mese corrente, o il prossimo dal giorno 20 in poi. Scrivilo nel titolo della bozza. |
 | Offerte in corso del cliente | La voce «Offerte in corso» di `clienti/<cliente>/scheda.md`, con la data di fine. Un'offerta scaduta non si usa; senza data scrivi che la scadenza non è indicata. |

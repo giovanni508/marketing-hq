@@ -1,5 +1,5 @@
 import { callFileRef, callUploadRef } from '../guard/call-files.ts';
-import { jsonEqual } from '../guard/policy.ts';
+import { jsonEqual } from '../guard/json-equal.ts';
 
 /**
  * Un post su Facebook e Instagram con il pianificatore social di GoHighLevel (decisione 562).

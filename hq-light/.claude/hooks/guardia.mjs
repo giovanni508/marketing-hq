@@ -385,7 +385,26 @@ export const DATI = {
       "get-email-by-id",
       "get-post"
     ],
-    "campoScheda": "Location GoHighLevel"
+    "campoScheda": "Location GoHighLevel",
+    "ricercaAccount": [
+      "get-location",
+      "get-account",
+      "search-users"
+    ],
+    "pianificatore": {
+      "agente": "sole",
+      "operazioni": [
+        "upload-media-content",
+        "create-post"
+      ],
+      "post": "create-post",
+      "campi": {
+        "location": "Location GoHighLevel",
+        "facebook": "Pagina Facebook nel pianificatore GoHighLevel",
+        "instagram": "Account Instagram nel pianificatore GoHighLevel",
+        "utente": "Utente GoHighLevel che programma i post"
+      }
+    }
   },
   "browser": {
     "server": "hqbrowser",
@@ -476,10 +495,13 @@ export const DATI = {
       "eroe": "Sole",
       "connettori": [
         "meta-ads",
+        "ghl",
         "muapi",
         "higgsfield"
       ],
-      "letturePersone": []
+      "letturePersone": [
+        "get-post"
+      ]
     },
     "pia": {
       "slug": "kara-danvers",
@@ -726,6 +748,14 @@ try {
   /* si salta solo il controllo delle fonti */
 }
 
+// i post di Facebook e Instagram: senza questo pezzo non se ne programma nessuno
+let postSocial = null;
+try {
+  postSocial = await import('./post-social.mjs');
+} catch {
+  /* lo dice postProgrammato */
+}
+
 // le regole della web sulle letture GoHighLevel: se mancano, quelle con dati di persone restano ferme
 let regoleGhl = null;
 try {
@@ -872,23 +902,24 @@ export function campiBozza(testo) {
 }
 
 /**
- * La bozza approvata e non ancora eseguita di questo agente che elenca questo strumento (null se non c'è):
- * { nome, campi }.
+ * Le bozze approvate e non ancora eseguite di questo agente che elencano questo strumento: { nome, testo, campi }.
  */
-export function bozzaApprovata(agente, validi, strumento, input, evento, ambiente) {
-  for (const b of ambiente.bozze(evento)) {
+export function bozzeApprovate(agente, validi, strumento, input, evento, ambiente) {
+  return ambiente.bozze(evento).flatMap((b) => {
     const f = campiBozza(b.testo);
-    if (norm(f.stato ?? '') !== 'approvata' || (f.eseguita_il ?? '') !== '' || !(f.approvata_da ?? '')) continue;
-    if (norm(f.agente ?? '') !== norm(agente.eroe)) continue;
-    for (const voce of (f.strumenti ?? '').split(',')) {
+    if (norm(f.stato ?? '') !== 'approvata' || (f.eseguita_il ?? '') !== '' || !(f.approvata_da ?? '')) return [];
+    if (norm(f.agente ?? '') !== norm(agente.eroe)) return [];
+    const elencato = (f.strumenti ?? '').split(',').some((voce) => {
       const m = /^([a-z0-9-]+)\/([^:\s]+)(?::(\S+))?$/i.exec(voce.trim());
-      if (!m || m[2] !== strumento || !validi.some((c) => c.id === m[1])) continue;
-      if (m[1] === 'ghl' && strumento === 'execute_operation' && (!m[3] || input?.operationId !== m[3])) continue;
-      return { nome: b.nome, campi: f };
-    }
-  }
-  return null;
+      if (!m || m[2] !== strumento || !validi.some((c) => c.id === m[1])) return false;
+      return !(m[1] === 'ghl' && strumento === 'execute_operation' && (!m[3] || input?.operationId !== m[3]));
+    });
+    return elencato ? [{ nome: b.nome, testo: b.testo, campi: f }] : [];
+  });
 }
+
+/** La prima di quelle bozze, o null. */
+export const bozzaApprovata = (...chiamata) => bozzeApprovate(...chiamata)[0] ?? null;
 
 const WINDOWS = process.platform === 'win32';
 /** Windows e macOS non distinguono maiuscole e minuscole nei nomi dei file. */
@@ -1014,6 +1045,8 @@ function cambioVietato(prima, dopo) {
   const rifatta = statoDi(b) === 'daapprovare';
   if (['approvata_da', 'approvata_il'].some((campo) => cambia(campo) && !(rifatta && !b[campo])))
     return 'solo la Regia scrive chi ha approvato e quando';
+  if (['riprova_il', 'risposta_cliente'].some((campo) => cambia(campo) && b[campo]))
+    return 'riprova_il e risposta_cliente li scrive solo la Regia, con le parole del Capo';
   if (a.eseguita_il && cambia('eseguita_il')) return 'la data di esecuzione già scritta non si cambia';
   if (statoDi(a) !== 'approvata' || rifatta) return null;
   if (['agente', 'cliente', 'strumenti'].some(cambia))
@@ -1048,14 +1081,16 @@ function scritturaBozza(evento, file, ambiente) {
 }
 
 /** La Regia che scrive in bozze/: con «Passa a Claude Code» approva solo ciò che la persona può approvare nella web. */
-function approvazione(evento, file, ambiente) {
+function approvazione(evento, file, dati, ambiente) {
   const ruolo = ambiente.ruolo?.(evento) ?? null;
   if (ruolo === null || ruolo === 'capo') return null;
   const testi = testiDopo(evento, ambiente.file(file.percorso));
   if (!testi) return nonTrovato('nella bozza');
+  const pubblica = (f) => (f.strumenti ?? '').includes(dati.ghl?.pianificatore?.post ?? 'create-post');
   const sua = (f) =>
     ruolo === 'manager' &&
     norm(f.serve_capo ?? '') === 'no' &&
+    !pubblica(f) &&
     Number(String(f.costo_stimato_eur ?? '').replace(',', '.')) === 0;
   if (!testi.map(campiBozza).some((f) => statoDi(f) === 'approvata' && !sua(f))) return null;
   return esito(
@@ -1068,18 +1103,24 @@ function approvazione(evento, file, ambiente) {
   );
 }
 
-/** Un compagno che scrive nella scheda di un cliente: la Location resta quella scritta dalla Regia. */
+/** Un compagno che scrive nella scheda di un cliente: Location e account dei post restano quelli scritti dalla Regia. */
 function scritturaScheda(evento, file, dati, ambiente) {
   const prima = ambiente.file(file.percorso) ?? '';
   const testi = testiDopo(evento, prima);
   if (!testi) return nonTrovato('nella scheda');
-  const location = (testo) => valoriScheda(testo, dati.ghl.campoScheda).join('\n');
-  if (testi.every((dopo) => location(dopo) === location(prima))) return null;
+  const riga = (testo, campo) => valoriScheda(testo, campo).join('\n');
+  const { facebook, instagram, utente } = dati.ghl.pianificatore?.campi ?? {};
+  const cambiata = [dati.ghl.campoScheda, facebook, instagram, utente].find(
+    (campo) => campo && testi.some((dopo) => riga(dopo, campo) !== riga(prima, campo)),
+  );
+  if (!cambiata) return null;
   return esito(
     'deny',
     'HQ Light: la riga «' +
-      dati.ghl.campoScheda +
-      '» della scheda la cambia solo la Regia, perché dice di quale cliente si leggono i dati. Chiedi a lei.',
+      cambiata +
+      '» della scheda la cambia solo la Regia, perché dice ' +
+      (cambiata === dati.ghl.campoScheda ? 'di quale cliente si leggono i dati' : 'dove escono i post') +
+      '. Chiedi a lei.',
   );
 }
 
@@ -1102,11 +1143,11 @@ function scritturaFile(evento, dati, ambiente) {
       'deny',
       'HQ Light: qui si scrive solo in ' + [...cartelle.map((c) => c + '/'), ...singoli].join(', ') + '. Il resto è di HQ Light.',
     );
-  if (fissi.some((f) => nomeFile(f) === file.dentro) || file.dentro.startsWith('registro/ricerche-'))
+  if (fissi.some((f) => nomeFile(f) === file.dentro) || /^registro\/(ricerche-|post-social\.)/.test(file.dentro))
     return esito('deny', 'HQ Light: ' + file.dentro + ' lo scrive HQ Light da solo: non si modifica.');
   if (cima === 'clienti' && resto[1] === 'scheda.md' && !regia) return scritturaScheda(evento, file, dati, ambiente);
   if (cima !== 'bozze') return null;
-  return regia ? approvazione(evento, file, ambiente) : scritturaBozza(evento, file, ambiente);
+  return regia ? approvazione(evento, file, dati, ambiente) : scritturaBozza(evento, file, ambiente);
 }
 
 const NOME_BOZZA = '[A-Za-z0-9][A-Za-z0-9._-]{0,150}\\.md';
@@ -1136,6 +1177,8 @@ function eliminaBozze(evento, comando, ambiente) {
   }
   return esito('allow', 'HQ Light: eliminazione di bozze chiesta dal Capo (i file su Drive restano).');
 }
+
+const SCARICA = new RegExp('^node scarica\\.mjs "bozze/' + NOME_BOZZA + '"$');
 
 const oggetto = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : null);
 
@@ -1209,6 +1252,81 @@ function controlloGhl(input, dati) {
 }
 
 /**
+ * Un post da programmare (decisione 570): la guardia lo legge dalla bozza approvata e scrive lei la chiamata. L'agente dice
+ * solo quale bozza e quale file.
+ */
+function postProgrammato(evento, agente, validi, dati, ambiente) {
+  const input = oggetto(evento.tool_input) ?? {};
+  const params = oggetto(input.params) ?? {};
+  const no = (motivo) => esito('deny', 'HQ Light: bloccata. ' + motivo + '.');
+  if (!postSocial)
+    return no('Per ora i post non si programmano, perché manca post-social.mjs. Il Capo deve aggiornare HQ Light: dillo alla Regia');
+  const pronte = bozzeApprovate(agente, validi, 'execute_operation', input, evento, ambiente);
+  const nomi = pronte.map((b) => b.nome).join(', ');
+  if (pronte.length === 0)
+    return no(
+      input.operationId +
+        " è un'azione esterna e nessuna tua bozza approvata dal Capo, non ancora eseguita, la elenca nel campo strumenti",
+    );
+  const nome = String(params.bozza ?? '').trim().replace(/^bozze[\\/]/, '');
+  const bozza = nome ? pronte.find((b) => b.nome === nome) : pronte.length === 1 ? pronte[0] : null;
+  if (!bozza)
+    return no(
+      (nome ? '«' + nome + '» non è una tua bozza approvata e da eseguire' : 'Di\' quale post, in params.bozza') +
+        '. Pronte: ' +
+        nomi,
+    );
+  const cliente = String(bozza.campi.cliente ?? '').trim();
+  const scheda = ambiente.scheda(evento, cliente);
+  if (scheda === null) return no('Non trovo la scheda del cliente della bozza (clienti/' + cliente + '/scheda.md)');
+  const p = postSocial.preparaChiamata({
+    operationId: input.operationId,
+    params,
+    bozza: { ...bozza, campi: { ...bozza.campi, cliente } },
+    scheda,
+    campi: dati.ghl.pianificatore.campi,
+    cartella: ambiente.cartella(evento),
+    chiamata: evento.tool_use_id,
+  });
+  if (p.motivo !== null) return no('bozze/' + bozza.nome + ': ' + p.motivo);
+  const ok = esito('allow', 'HQ Light: ' + p.detto + ' della bozza approvata dal Capo (bozze/' + bozza.nome + ').');
+  ok.hookSpecificOutput.updatedInput = p.input;
+  return ok;
+}
+
+/** Gli id della scheda di una chiamata su GoHighLevel: nella riga c'è l'id, da solo o accanto al nome. */
+const locationClienti = (evento, dati, ambiente) =>
+  (ambiente.schede?.(evento) ?? []).flatMap((testo) =>
+    valoriScheda(testo, dati.ghl.campoScheda).flatMap((v) => v.match(/[\w-]+/g) ?? []),
+  );
+
+const MANCA_RIDUCE =
+  'per ora i dati di persone di GoHighLevel non si leggono, perché manca il pezzo che toglie telefoni ed email dalle risposte. Il Capo deve chiudere e riaprire Claude Code: dillo alla Regia.';
+
+/**
+ * Account social e utenti di una Location (nella web li cerca HQ, decisione 563): solo la Regia, per scrivere gli id nella
+ * scheda. La risposta arriva senza recapiti e con i soli utenti di quella Location.
+ */
+function ricercaAccount(evento, agente, dati, ambiente) {
+  const no = (motivo) => esito('deny', 'HQ Light: ' + motivo);
+  if (agente) return no("gli id degli account social li cerca la Regia e li scrive nella scheda del cliente. Chiedi a lei.");
+  if (!regoleGhl || !ambiente.riduce?.()) return no(MANCA_RIDUCE);
+  const input = evento.tool_input;
+  const azienda = input.params?.query?.companyId;
+  const motivo = regoleGhl.ghlReadMismatch(
+    {
+      operationIds: dati.ghl.ricercaAccount,
+      locationIds: locationClienti(evento, dati, ambiente),
+      companyIds: typeof azienda === 'string' && azienda ? [azienda] : [],
+    },
+    input,
+  );
+  return motivo
+    ? no('lettura non ammessa, ' + motivo + '.')
+    : esito('allow', 'HQ Light: ricerca degli account social di questo cliente. Email e telefoni non arrivano.');
+}
+
+/**
  * Una lettura di GoHighLevel con dati di persone (decisione 548): solo chi la dichiara nel manifest, solo sulla Location di
  * un cliente della light, con le regole della web sui parametri.
  */
@@ -1227,15 +1345,9 @@ function letturaPersone(evento, agente, dati, ambiente) {
         (agente ? '. Chiedi alla Regia di passare a loro il compito.' : '. Passa a loro il compito.'),
     );
   }
-  if (!regoleGhl || !ambiente.riduce?.())
-    return no(
-      'per ora i dati di persone di GoHighLevel non si leggono, perché manca il pezzo che toglie telefoni ed email dalle risposte. Il Capo deve chiudere e riaprire Claude Code: dillo alla Regia.',
-    );
+  if (!regoleGhl || !ambiente.riduce?.()) return no(MANCA_RIDUCE);
   const campo = dati.ghl.campoScheda;
-  // nella riga c'è l'id, da solo o accanto al nome
-  const location = (ambiente.schede?.(evento) ?? []).flatMap((testo) =>
-    valoriScheda(testo, campo).flatMap((v) => v.match(/[\w-]+/g) ?? []),
-  );
+  const location = locationClienti(evento, dati, ambiente);
   if (input.locationId && !location.includes(input.locationId))
     return no(
       'questa Location non è nella scheda di nessun cliente. Usa l\'id scritto nella riga «' +
@@ -1327,15 +1439,23 @@ function browser(evento, strumento, dati, ambiente) {
   );
 }
 
-/** Terminale: l'aggiornamento (in un clone) e l'eliminazione di bozze, solo per la madre. */
+/** Terminale, solo per la madre: aggiornamento (in un clone), eliminazione di bozze, file da scaricare, data e ora. */
 function terminale(evento, dati, ambiente) {
   if (typeof evento.agent_type === 'string' && evento.agent_type)
     return esito('deny', 'HQ Light: i compagni di squadra non usano il terminale.');
   const comando = String(evento.tool_input?.command ?? '').trim();
   const elimina = eliminaBozze(evento, comando, ambiente);
   if (elimina) return elimina;
+  if (comando === 'date') return esito('allow', 'HQ Light: data e ora.');
+  if (SCARICA.test(comando))
+    return esito('allow', 'HQ Light: scarico i file di questa bozza nella cartella del cliente.');
   if (comando !== dati.aggiornamento)
-    return esito('deny', "HQ Light: il terminale serve solo per l'aggiornamento (" + dati.aggiornamento + ').');
+    return esito(
+      'deny',
+      "HQ Light: il terminale serve solo per l'aggiornamento (" +
+        dati.aggiornamento +
+        '), per l\'ora (date), per scaricare i file di una bozza (node scarica.mjs "bozze/<nome>.md") e per eliminare bozze.',
+    );
   if (!ambiente.clone(evento))
     return esito(
       'deny',
@@ -1401,6 +1521,26 @@ export function decidi(evento, dati = DATI, ambiente = AMBIENTE) {
     return esito('deny', 'HQ Light: ' + evento.tool_input.operationId + ' non si usa mai (manda email vere).');
   if (ghl && dati.ghl.letturePersone.includes(evento.tool_input?.operationId))
     return letturaPersone(evento, agente, dati, ambiente);
+  if (ghl && dati.ghl.ricercaAccount?.includes(evento.tool_input?.operationId))
+    return ricercaAccount(evento, agente, dati, ambiente);
+  const pianificatore = ghl && agente ? dati.ghl.pianificatore : null;
+  if (pianificatore) {
+    const op = evento.tool_input?.operationId;
+    const suo = norm(evento.agent_type) === pianificatore.agente;
+    if (suo && pianificatore.operazioni.includes(op)) return postProgrammato(evento, agente, validi, dati, ambiente);
+    if (suo && !letturaGhl(evento.tool_input, dati))
+      return esito(
+        'deny',
+        'HQ Light: in GoHighLevel ' + agente.eroe + ' programma solo i post (' + pianificatore.operazioni.join(', ') + ').',
+      );
+    if (!suo && op === pianificatore.post)
+      return esito(
+        'deny',
+        'HQ Light: i post li programma solo ' +
+          (dati.agenti[pianificatore.agente]?.eroe ?? pianificatore.agente) +
+          '. Chiedi alla Regia di passare a chi li fa.',
+      );
+  }
   const scrittura = ghl
     ? !letturaGhl(evento.tool_input, dati)
     : validi.some((c) => c.scritture.includes(strumento)) || SCRIVE.test(strumento) || SCRIVE.test(strumento.toLowerCase());

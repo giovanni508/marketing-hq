@@ -31,6 +31,7 @@
       "Edit(./CLAUDE.md)",
       "Edit(./AVVIO.md)",
       "Edit(./avvia-squadra.mjs)",
+      "Edit(./scarica.mjs)",
       "Edit(./avvia.cmd)",
       "Edit(./squadra/**)",
       "Bash(rm -rf *)",
@@ -53,7 +54,7 @@
               "${CLAUDE_PROJECT_DIR}/.claude/hooks/guardia.mjs",
               "--riduce-ghl"
             ],
-            "timeout": 15,
+            "timeout": 30,
             "onFailure": "block"
           }
         ]
@@ -199,6 +200,34 @@
             "command": "node",
             "args": [
               "${CLAUDE_PROJECT_DIR}/.claude/hooks/letture-ghl.mjs"
+            ],
+            "timeout": 60
+          }
+        ]
+      },
+      {
+        "matcher": "mcp__.*__execute_operation",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/.claude/hooks/post-social.mjs"
+            ],
+            "timeout": 60
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "mcp__.*__execute_operation",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [
+              "${CLAUDE_PROJECT_DIR}/.claude/hooks/post-social.mjs"
             ],
             "timeout": 60
           }

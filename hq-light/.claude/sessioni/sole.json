@@ -4,6 +4,9 @@
       "serverUrl": "*://*"
     },
     {
+      "serverName": "CRM"
+    },
+    {
       "serverName": "Higgsfield"
     },
     {
@@ -14,6 +17,12 @@
     },
     {
       "serverName": "gdrive"
+    },
+    {
+      "serverName": "ghl"
+    },
+    {
+      "serverName": "gohighlevel"
     },
     {
       "serverName": "google-drive"

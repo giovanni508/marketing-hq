@@ -7,6 +7,7 @@ export * from './files.ts';
 export * from './ghl-reads.ts';
 export * from './ghl-reduce.ts';
 export * from './hook.ts';
+export * from './json-equal.ts';
 export * from './meta-scope.ts';
 export * from './personal-data.ts';
 export * from './policy.ts';

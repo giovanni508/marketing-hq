@@ -12,7 +12,7 @@ bloccata, anche per la Regia. Uno strumento che il registro non elenca è tratta
 | Connettore | Strumenti di lettura | Strumenti di scrittura | Chi lo usa |
 |---|---|---|---|
 | Google Drive (`google-drive`) | 0 | 0 | Gus, Vera, Mira, Nina, Zeno, Orso |
-| GoHighLevel (`ghl`) | 3 | 1 | Nilo, Pia, Gus, Rio, Vera, Eco, Mira, Nina, Iris, Bruno |
+| GoHighLevel (`ghl`) | 3 | 1 | Nilo, Sole, Pia, Gus, Rio, Vera, Eco, Mira, Nina, Iris, Bruno |
 | Meta Ads (`meta-ads`) | 64 | 50 | Teo, Kai, Sole, Pia, Gus, Mira, Dario |
 | ElevenLabs (`elevenlabs`) | 0 | 8 | Eco |
 | MuAPI (`muapi`) | 0 | 0 | Kai, Sole, Pia |
@@ -22,6 +22,10 @@ bloccata, anche per la Regia. Uno strumento che il registro non elenca è tratta
 | Google Business Profile (`google-business`) | 0 | 0 | Nilo |
 | Asana (`asana`) | 0 | 0 | nessuno |
 | Dropbox (`dropbox`) | 4 | 18 | nessuno |
+
+Post di Facebook e Instagram: li programma solo Sole, con `upload-media-content` e `create-post`. La guardia legge testo, file, data e canali dalla
+bozza approvata, gli account dalla scheda del cliente, e scrive lei la chiamata. Gli id degli account li cerca solo la Regia
+(`get-location`, `get-account`, `search-users`), senza email né telefoni.
 
 Letture GoHighLevel ammesse con `execute_operation`: `get-workflow-definition`, `get-workflow-log-statistics`, `get-workflow-step-types`, `getFunnels`, `getPagesByFunnelId`, `getPagesCountByFunnelId`, `get-custom-fields`, `get-pipelines`, `get-forms`, `get-surveys`, `get-workflow`, `get-location-tags`, `list-email-templates`, `get-email-template`, `get-calendars`.
 In più alcuni agenti leggono dati di persone, solo sulla Location scritta nella scheda di un cliente (riga
@@ -35,7 +39,7 @@ In più alcuni agenti leggono dati di persone, solo sulla Location scritta nella
 | incassi e fatture | `list-transactions`, `invoices.list-invoices`, `get-invoice` | Gus (senza nomi), Vera, Mira |
 | conversazioni | `search-conversation`, `get-conversation`, `get-messages`, `get-message`, `get-email-by-id` | Nilo, Pia, Rio, Mira |
 | scheda di un contatto | `get-contact`, `get-appointments-for-contact` | Nilo, Rio |
-| post programmati | `get-post` | nessuno |
+| esito dei post programmati | `get-post` | Sole (senza nomi) |
 
 Prima che arrivi a Claude, `.claude/hooks/letture-ghl.mjs` toglie da queste risposte telefoni, email, indirizzi e dati
 delle carte. Ogni altra operazione GHL è una scrittura.

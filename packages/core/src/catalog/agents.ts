@@ -115,7 +115,7 @@ const ENTRIES: ReadonlyArray<Omit<AgentCatalogEntry, 'phase1'>> = [
     prop: 'Megafono e calendario editoriale',
     models: m('sonnet', 'opus'),
     outputFolder: '04_Social/Piani editoriali',
-    connectors: { required: ['meta-ads'], optional: ['muapi', 'higgsfield'] },
+    connectors: { required: ['meta-ads'], optional: ['ghl', 'muapi', 'higgsfield'] },
     system: false,
   },
   {
