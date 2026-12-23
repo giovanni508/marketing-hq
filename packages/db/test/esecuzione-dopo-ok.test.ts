@@ -158,6 +158,69 @@ describe('esecuzione dopo l’ok: un job per bozza approvata', () => {
   });
 });
 
+describe('riprova e generazioni (decisioni 554 e 560)', () => {
+  const IMAGES = {
+    servizio: 'muapi',
+    modello: 'nano-banana-2',
+    generazioni: [{ variante: 'V1', formato: '1080x1350', prompt: 'Sala pesi' }],
+  };
+  const images = (over: Parameters<typeof draft>[0] = {}) =>
+    draft({ agent: 'tony-stark', action: 'creativita-statiche', level: 'spend', payload: IMAGES, ...over });
+  const jobRow = async (id: string) =>
+    (await admin<Record<string, unknown>>(`select * from public.job_queue where id = $1`, [id]))[0];
+  const close = (job: string, status = 'failed') =>
+    admin(`update public.job_queue set status = $2::public.job_status where id = $1`, [job, status]);
+  const patch = (id: string, set: string) => admin(`update public.drafts set ${set} where id = $1`, [id]);
+
+  it('le immagini le prende un computer che sa generare, senza Claude, con la conferma del Capo', async () => {
+    const job = await jobRow(await enqueue(U.giovanni, await images(), []));
+    expect(job?.required_capabilities).toEqual(['media']);
+    expect(job?.payload).toMatchObject({ spendConfirmedBy: U.giovanni });
+    expect(await errorOf(enqueue(U.socio, await images(), []))).toMatch(/solo il Capo/);
+  });
+
+  it.each([
+    ['un altro servizio', { ...IMAGES, servizio: 'higgsfield' }],
+    ['nessuna generazione', { ...IMAGES, generazioni: [] }],
+    ['generazioni non leggibili', { ...IMAGES, generazioni: 'V1' }],
+    ['una bozza vecchia, senza prompt', { servizio: 'muapi', immagini: 3 }],
+  ])('%s: si fa a mano', async (_name, payload) => {
+    expect(await errorOf(enqueue(U.giovanni, await images({ payload }), []))).toMatch(/si esegue a mano/);
+  });
+
+  it('le generazioni valgono solo per una spesa', async () => {
+    expect(await errorOf(enqueue(U.giovanni, await images({ level: 'action' }), []))).toMatch(/a mano/);
+  });
+
+  it('dopo un errore, o un computer che non c’era, si rimette in coda: un lavoro nuovo, uno solo aperto', async () => {
+    const id = await images();
+    const first = await enqueue(U.giovanni, id, []);
+    await close(first);
+    await patch(id, `status = 'failed', execution_attempts = 1`);
+    const second = await enqueue(U.giovanni, id, []);
+    expect(second).not.toBe(first);
+    expect(await enqueue(U.giovanni, id, [])).toBe(second);
+    expect((await jobRow(second))?.dedupe_key).toBe(`execute:${id}:2`);
+    await close(second, 'succeeded');
+    const [a, b] = await Promise.all([enqueue(U.giovanni, id, []), enqueue(U.giovanni, id, [])]);
+    expect(a).toBe(b);
+  });
+
+  it('mai se non si sa com’è andata, e mai oltre i tentativi', async () => {
+    const doubt = await images();
+    await patch(doubt, `status = 'failed', execution_attempts = 1, execution_unverified_at = now()`);
+    expect(await errorOf(enqueue(U.giovanni, doubt, []))).toMatch(/prima il Capo controlla/);
+    const post = await draft({ publication: true });
+    await patch(post, `status = 'failed', execution_attempts = 3`);
+    expect(await errorOf(enqueue(U.giovanni, post))).toMatch(/tentativi .* finiti/);
+    const action = await draft({});
+    await patch(action, `status = 'failed', execution_attempts = 3`);
+    expect(await enqueue(U.giovanni, action)).toMatch(/^[0-9a-f-]{36}$/);
+    // e una persona la può ancora segnare come fatta
+    expect((await root.asUser(U.giovanni).drafts.claimExecution(action))?.executionAttempts).toBe(4);
+  });
+});
+
 describe('esecuzione dopo l’ok: chi può', () => {
   it('il Manager sì sulle azioni del cliente che segue, no su un cliente che non segue', async () => {
     expect(await enqueue(U.socio, await draft({}))).toMatch(/^[0-9a-f-]{36}$/);

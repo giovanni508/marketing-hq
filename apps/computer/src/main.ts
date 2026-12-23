@@ -13,6 +13,7 @@ import {
   createComputerSupabaseClient,
   DRIVE_CLIENT_MISSING_MESSAGE,
   KeyringSecretStore,
+  MuapiGenerator,
   openSystemUrl,
   resolveDriveClient,
 } from '@hq/runtime/computer';
@@ -143,6 +144,7 @@ async function main(): Promise<void> {
               }
             : {}),
           driveHint: 'collega Drive dal menu di HQ Lab',
+          media: new MuapiGenerator(),
           onLog: hooks.onLog,
           onHeartbeat: (b) => hooks.onHeartbeat(b.workspaceId, b.at),
         });

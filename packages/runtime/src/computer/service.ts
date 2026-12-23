@@ -40,7 +40,7 @@ import { claudeCodeFactory } from '../claude-code/handler.ts';
 import { listClaudeSessions, openClaudeCodeWindow, stopClaudeSession } from '../claude-code/launcher.ts';
 import { createSupabaseImportBucket, historyImportFactory } from '../history-import/index.ts';
 import { collectInventory, RunObservation } from '../inventory/index.ts';
-import { createLocalRuntime } from '../local-runtime.ts';
+import { createLocalRuntime, type LocalRuntimeOptions } from '../local-runtime.ts';
 import { styleGuideFactory } from '../style-guide/factory.ts';
 import { defaultAccountStatePath } from './account-state.ts';
 import { browserMcpProvider, createBrowserSupport } from './browser.ts';
@@ -127,6 +127,8 @@ export interface ComputerServiceOptions {
   accountStateFile?: string | null;
   /** Claude Code della persona (solo per le prove: comando di stato/uscita e processo di accesso finti). */
   claudeCli?: { exec?: ExecFn; spawnLogin?: SpawnLogin };
+  /** Immagini e video dopo l'ok alla spesa (decisione 554), con l'account MuAPI della persona. Senza, si fanno a mano. */
+  media?: LocalRuntimeOptions['media'];
   /** «Passa a Claude Code» (solo per le prove: piattaforma, cartelle e finestra finte). */
   claudeCode?: {
     platform?: NodeJS.Platform;
@@ -296,6 +298,7 @@ export async function createComputerService(o: ComputerServiceOptions): Promise<
       createLocalRuntime({
         // browser degli agenti per agenzia: profilo, capacità e screenshot sono di quell'agenzia
         browser: createBrowserSupport({ workspaceId: agency.workspaceId, drive: agency.drive }),
+        ...(o.media ? { media: o.media } : {}),
         store: o.store,
         drive: agency.drive ?? noDrive,
         agents: registry,

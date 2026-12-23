@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import type { Id } from '@hq/core';
 import { assertNotServiceRoleKey, SupabaseDataStore, supabaseConfigFromEnv } from '@hq/db';
 import { connectGoogleAccount, KeyringTokenStore } from '@hq/drive';
+import { MuapiGenerator } from '../media/muapi.ts';
 import { type AuthClientLike, ComputerAuth } from './auth.ts';
 import { browserGuide, detectBrowser, openBrowserProfile } from './browser.ts';
 import { ComputerConfigStore, findAgency } from './config.ts';
@@ -261,6 +262,7 @@ async function main(argv: string[]): Promise<number> {
     driveHint: 'pnpm hq:computer drive login --agenzia <slug>',
     healthEveryMs,
     refreshSignal: createRefreshSignal(defaultRefreshSignalPath()),
+    media: new MuapiGenerator(),
     onLog: (l) => out(`[hq] ${l}`),
   });
   if (healthEveryMs !== 15 * 60_000)

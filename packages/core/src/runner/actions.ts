@@ -7,7 +7,7 @@ import {
   type Id,
   isActionActive,
   type JsonValue,
-  MAX_EXECUTION_ATTEMPTS,
+  maxExecutionAttempts,
 } from '../contracts/index.ts';
 import { ActionGate, GateError } from '../gate/gate.ts';
 import type { LoadedAgent } from '../registry/manifests.ts';
@@ -123,8 +123,8 @@ export class ApprovedActionExecutor {
         code: 'draft_not_claimed',
         reason: now?.executionUnverifiedAt
           ? `esito dell'esecuzione da verificare (${now.executionUnverifiedNote ?? 'esito ignoto'}): nessun nuovo tentativo finché il Capo non conferma com'è andata`
-          : (now?.executionAttempts ?? 0) >= MAX_EXECUTION_ATTEMPTS
-            ? `tentativi di esecuzione esauriti (${MAX_EXECUTION_ATTEMPTS}): serve una nuova bozza`
+          : (now?.executionAttempts ?? 0) >= maxExecutionAttempts(draft)
+            ? `tentativi di esecuzione esauriti (${maxExecutionAttempts(draft)}): serve una nuova bozza`
             : "un'altra esecuzione di questa bozza è in corso: non si duplica",
       });
     }

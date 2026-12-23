@@ -6,7 +6,8 @@ import { build } from 'esbuild';
 /**
  * Compila il processo principale dell'app (e la guardia delle azioni) in `dist/`. Il codice del runtime gira in Node con
  * il type stripping dei `.ts`; Electron no, quindi si impacchetta tutto con esbuild. Resta fuori solo il modulo nativo
- * del portachiavi (`@napi-rs/keyring`), che `stage.ts` copia a parte.
+ * del portachiavi (`@napi-rs/keyring`), che `stage.ts` copia a parte, e `sharp`, che nell'app installata non c'è: le
+ * immagini generate arrivano senza ritaglio, e lo si dice (decisione 554).
  */
 const here = dirname(fileURLToPath(import.meta.url));
 const app = join(here, '..');
@@ -33,7 +34,7 @@ await build({
   entryPoints: [join(app, 'src', 'main.ts')],
   outfile: join(dist, 'main.mjs'),
   format: 'esm',
-  external: ['electron', '@napi-rs/keyring'],
+  external: ['electron', '@napi-rs/keyring', 'sharp'],
   banner: { js: esmBanner },
 });
 

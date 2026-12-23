@@ -6,7 +6,7 @@ import { DriveLink } from './drive.ts';
  * Stati di una bozza:
  * pending → approved | edited (approvata con modifiche) | rejected;
  * approved | edited → executed | failed (esecuzione dell'azione reale);
- * failed → executed | failed (nuovo tentativo, al massimo `MAX_EXECUTION_ATTEMPTS` in tutto).
+ * failed → executed | failed (nuovo tentativo, al massimo `maxExecutionAttempts` in tutto).
  * Una bozza `failed` con `executionUnverifiedAt` è "da verificare": non si ritenta finché il Capo non conferma.
  * Ogni esecuzione passa prima dalla presa in carico atomica (`claimExecution`, RPC `claim_draft_execution`):
  * mentre è in corso la bozza ha `executionLeaseUntil` nel futuro e nessun altro può eseguirla.
@@ -29,8 +29,13 @@ export const DRAFT_TRANSITIONS: Readonly<Record<DraftStatus, readonly DraftStatu
  */
 export const DRAFT_LOCK_SECONDS = 90;
 
-/** Tentativi massimi di esecuzione di una bozza approvata (la chiave di idempotenza resta l'id della bozza). */
-export const MAX_EXECUTION_ATTEMPTS = 3;
+/**
+ * Tentativi massimi di esecuzione di una bozza approvata (la chiave di idempotenza resta l'id della bozza): 3 per una
+ * pubblicazione, che HQ ritenta da sé; 10 per le altre, dove ogni tentativo lo chiede una persona (decisione 560). Lo
+ * stesso numero sta nel database, in `private.max_execution_attempts`.
+ */
+export const maxExecutionAttempts = (draft: { isPublication: boolean }): number =>
+  draft.isPublication ? 3 : 10;
 
 /** Stati da cui una bozza può essere presa in carico per l'esecuzione. */
 export const EXECUTABLE_DRAFT_STATUSES: readonly DraftStatus[] = ['approved', 'edited', 'failed'];

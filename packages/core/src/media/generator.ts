@@ -48,5 +48,8 @@ export interface MediaGenerator {
 /** Peso massimo di una foto del cliente da cui partire. */
 export const MEDIA_START_IMAGE_MAX_BYTES = 20 * 1024 * 1024;
 
-/** Capacità del computer che sa generare con MuAPI (il programma c'è e l'account è collegato). */
-export const MEDIA_CAPABILITY = 'muapi';
+/**
+ * Capacità del computer che sa generare: il programma `muapi` c'è e l'account è collegato. Non è la spia del connettore
+ * «MuAPI», che riguarda gli strumenti degli agenti dentro Claude Code.
+ */
+export const MEDIA_CAPABILITY = 'media';

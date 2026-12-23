@@ -25,6 +25,8 @@ import {
   type LoadedAgent,
   LocalCliExecutor,
   type LocalCliExecutorOptions,
+  MEDIA_CAPABILITY,
+  type MediaGenerator,
   type MetaAdsPort,
   type MetaConnectionProbe,
   type PlaybookProvider,
@@ -107,6 +109,8 @@ export interface LocalRuntimeOptions {
    * di default è Claude Code (`executor`, senza strumenti).
    */
   historyImport?: Partial<Omit<HistoryImportDeps, 'store'>>;
+  /** Chi genera immagini e video dopo l'ok alla spesa (decisione 554). Senza, si fanno a mano. */
+  media?: MediaGenerator & { available(): Promise<boolean> };
   transcription?: {
     transcriber: VoiceTranscriber;
     audio: Pick<VoiceAudioStore, 'get'> & Partial<Pick<VoiceAudioStore, 'remove'>>;
@@ -218,6 +222,7 @@ export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
       await checkClaude();
     },
     ...(options.browser ? { browser: options.browser } : {}),
+    ...(options.media ? { media: options.media } : {}),
     ...(options.metaConnection ? { metaConnection: options.metaConnection } : {}),
     ...(options.excludeConnectors ? { excludeConnectors: options.excludeConnectors } : {}),
     ...(options.cwd ? { cwd: options.cwd } : {}),
@@ -250,6 +255,7 @@ export function createLocalRuntime(options: LocalRuntimeOptions): LocalRuntime {
       return [
         ...(t && (await t.available().catch(() => false)) ? [TRANSCRIBER_CAPABILITY] : []),
         ...(options.browser?.available ? [BROWSER_CAPABILITY] : []),
+        ...(options.media && (await options.media.available().catch(() => false)) ? [MEDIA_CAPABILITY] : []),
       ];
     },
     handlers: (o = {}) => ({

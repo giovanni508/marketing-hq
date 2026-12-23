@@ -1,3 +1,4 @@
+export { MuapiGenerator } from '../media/muapi.ts';
 export {
   ACCOUNT_STATE_NAME,
   type AccountStateFs,

@@ -13,6 +13,7 @@ export {
   type MaterialsRefresherOptions,
   materialsReport,
 } from './materials.ts';
+export { MuapiGenerator, type MuapiOptions } from './media/muapi.ts';
 export {
   type ExecFileFn,
   transcriberFromEnv,

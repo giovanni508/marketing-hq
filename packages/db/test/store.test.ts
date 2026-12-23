@@ -212,8 +212,8 @@ describe('PgliteDataStore: le RLS valgono attraverso il DataStore', () => {
     ).toBe('tono sbagliato');
   });
 
-  it('esecuzione: presa in carico atomica, mai due volte; un fallimento si ritenta, al massimo 3 volte', async () => {
-    const d = await newDraft();
+  it('esecuzione: presa in carico atomica, mai due volte; un fallimento si ritenta, una pubblicazione al massimo 3 volte', async () => {
+    const d = await newDraft({ isPublication: true });
     await capo.drafts.decide(d.id, { status: 'approved' });
     // due computer insieme: uno solo prende l'esecuzione
     const [a, b] = await Promise.all([capo.drafts.claimExecution(d.id), capo.drafts.claimExecution(d.id)]);
