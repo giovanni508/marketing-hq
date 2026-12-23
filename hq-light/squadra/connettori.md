@@ -35,6 +35,7 @@ In più alcuni agenti leggono dati di persone, solo sulla Location scritta nella
 | incassi e fatture | `list-transactions`, `invoices.list-invoices`, `get-invoice` | Gus (senza nomi), Vera, Mira |
 | conversazioni | `search-conversation`, `get-conversation`, `get-messages`, `get-message`, `get-email-by-id` | Nilo, Pia, Rio, Mira |
 | scheda di un contatto | `get-contact`, `get-appointments-for-contact` | Nilo, Rio |
+| post programmati | `get-post` | nessuno |
 
 Prima che arrivi a Claude, `.claude/hooks/letture-ghl.mjs` toglie da queste risposte telefoni, email, indirizzi e dati
 delle carte. Ogni altra operazione GHL è una scrittura.

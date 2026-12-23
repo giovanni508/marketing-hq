@@ -713,7 +713,8 @@ export interface ClientExtrasRepository {
   listAccounts(clientId: Id): Promise<ClientAccount[]>;
   /**
    * Aggancia un account esterno a un cliente esistente (RPC `link_client_account`, Capo o Manager assegnato; contratti
-   * 1.10). Una risorsa già collegata a un altro cliente dà l'errore leggibile di sempre, senza dire di chi è.
+   * 1.10). Una risorsa già collegata a un altro cliente dà l'errore leggibile di sempre, senza dire di chi è. Per gli
+   * account del pianificatore social ce n'è uno per tipo: il nuovo prende il posto di quello di prima (decisione 563).
    */
   linkAccount(clientId: Id, account: NewClientAccount): Promise<ClientAccount>;
   listSectors(clientId: Id): Promise<ClientSectorRef[]>;
@@ -874,6 +875,13 @@ export interface AccountDiscoveryRepository {
     clientId: Id | null;
     hints: DiscoveryHintsInput;
   }): Promise<AccountDiscovery>;
+  /**
+   * Cerca gli account del pianificatore social nella Location del cliente (RPC `enqueue_social_discovery`, decisione 563):
+   * Capo o Manager del cliente. Senza Location l'errore lo dice. Se una ricerca è già aperta torna quella.
+   */
+  enqueueSocial(clientId: Id): Promise<AccountDiscovery>;
+  /** L'ultima ricerca degli account social di un cliente, tra quelle che si possono leggere. */
+  latestSocial(clientId: Id): Promise<AccountDiscovery | null>;
   get(discoveryId: Id): Promise<AccountDiscovery | null>;
   cancel(discoveryId: Id): Promise<AccountDiscovery>;
   /** Il computer di chi ha chiesto: fase e risultati (ogni risultato è validato anche dal DB). */

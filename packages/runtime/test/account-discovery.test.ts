@@ -71,6 +71,7 @@ function spyStore(s: PgliteDataStore) {
   return {
     phases,
     store: {
+      clientExtras: s.clientExtras,
       accountDiscoveries: {
         ...real,
         get: real.get.bind(real),
@@ -461,6 +462,7 @@ describe('handler del job', () => {
         throw new DiscoveryUnavailableError('Claude Code non ha fatto l’accesso su questo computer.');
       },
       search: async () => ({ status: 'ok' as const, candidates: [] }),
+      searchSocial: async () => ({ status: 'ok' as const, accounts: [], users: [] }),
     };
     await createAccountDiscoveryHandler({ store: manager(), searcher })(jobFor(d), ctx());
     const done = await manager().accountDiscoveries.get(d.id);

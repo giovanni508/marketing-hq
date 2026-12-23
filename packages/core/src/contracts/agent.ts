@@ -138,6 +138,7 @@ export const GhlReadGroupEnum = z.enum([
   'payments',
   'conversations',
   'contact',
+  'posts',
 ]);
 
 /**

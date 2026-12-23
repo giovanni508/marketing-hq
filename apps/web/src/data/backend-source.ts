@@ -876,6 +876,12 @@ export class BackendDataSource implements DataSource {
   cancelAccountDiscovery(ws: Id, discoveryId: Id): Promise<AccountDiscovery> {
     return this.rpc('cancelAccountDiscovery', ws, discoveryId);
   }
+  startSocialAccountSearch(ws: Id, clientId: Id): Promise<AccountDiscovery> {
+    return this.rpc('startSocialAccountSearch', ws, clientId);
+  }
+  getSocialAccountSearch(ws: Id, clientId: Id): Promise<AccountDiscovery | null> {
+    return this.rpc('getSocialAccountSearch', ws, clientId);
+  }
   startClaudeCode(ws: Id, input: { clientId: Id | null }): Promise<ClaudeCodeSessionView> {
     return this.rpc('startClaudeCode', ws, input);
   }

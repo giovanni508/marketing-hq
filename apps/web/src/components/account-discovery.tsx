@@ -13,18 +13,16 @@ import {
 import { Button, Meter } from '@hq/ui';
 import { CheckCircle, MagnifyingGlass, Warning } from '@phosphor-icons/react';
 import Link from 'next/link';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useDiscovery } from '@/components/use-discovery';
 import { WorkOrb } from '@/components/work-orb';
 import { useDataSource } from '@/data/provider';
 import {
   candidateOf,
-  DISCOVERY_MAX_POLL_ERRORS,
-  DISCOVERY_POLL_MS,
   DISCOVERY_STEPS,
   type DiscoveryView,
   elapsedText,
   explainLinkError,
-  explainStartError,
   hasGhlLocation,
   hintsFor,
   isLinked,
@@ -42,15 +40,15 @@ import {
 const BUTTON_LABEL = 'Rileva account da GHL e Meta';
 const CONNECTORS_URL = 'https://claude.ai/settings/connectors';
 
-/** I tre passi dell'indicatore con quello corrente evidenziato. */
-function Steps({ phase }: { phase: AccountDiscovery['phase'] }) {
+/** I passi dell'indicatore con quello corrente evidenziato. */
+function Steps({ kind, phase }: Pick<AccountDiscovery, 'kind' | 'phase'>) {
   const at = stepIndex(phase);
   return (
     <ol
       className="flex flex-col gap-1 text-xs @md:flex-row @md:flex-wrap @md:gap-x-4"
       aria-label="Passi della ricerca"
     >
-      {DISCOVERY_STEPS.map((s, i) => (
+      {DISCOVERY_STEPS[kind].map((s, i) => (
         <li
           key={s.phase}
           aria-current={i === at ? 'step' : undefined}
@@ -99,7 +97,7 @@ export function DiscoveryProgress({
           </p>
         </div>
       </div>
-      <Steps phase={discovery.phase} />
+      <Steps kind={discovery.kind} phase={discovery.phase} />
       {warn ? (
         <p
           className="flex items-start gap-2 rounded-ctl border border-warn/50 bg-warn-surface p-2.5 text-xs"
@@ -434,102 +432,26 @@ export function AccountDiscoveryPanel({
   onLinked?: () => void;
 }) {
   const ds = useDataSource();
-  const [discovery, setDiscovery] = useState<AccountDiscovery | null>(null);
-  const [busy, setBusy] = useState<'starting' | 'cancelling' | null>(null);
-  const [startError, setStartError] = useState<string | null>(null);
   const [picks, setPicks] = useState<Picks>({});
   const [linking, setLinking] = useState<DiscoveryService | null>(null);
   const [linkErrors, setLinkErrors] = useState<Partial<Record<DiscoveryService, string>>>({});
   const [linkedNow, setLinkedNow] = useState<Partial<Record<DiscoveryService, string>>>({});
-  const [startedAt, setStartedAt] = useState(0);
-  const [tick, setTick] = useState(0);
+  const { discovery, elapsedMs, busy, startError, run, cancel } = useDiscovery(workspaceId);
   const alive = useRef(true);
-  const runId = useRef(0);
-
   useEffect(() => {
     alive.current = true;
     return () => {
       alive.current = false;
-      runId.current++;
     };
   }, []);
-
-  // il tempo che passa, per "da 12 secondi" e per l'avviso del computer spento
-  const active =
-    discovery?.phase === 'in_coda' || discovery?.phase === 'cerco_ghl' || discovery?.phase === 'cerco_meta';
-  useEffect(() => {
-    if (!active) return;
-    const t = setInterval(() => setTick((n) => n + 1), 1000);
-    return () => clearInterval(t);
-  }, [active]);
-  void tick;
-
-  const follow = useCallback(
-    async (id: string, my: number) => {
-      let errors = 0;
-      for (;;) {
-        await new Promise((r) => setTimeout(r, DISCOVERY_POLL_MS));
-        if (!alive.current || runId.current !== my) return;
-        try {
-          const d = await ds.getAccountDiscovery(workspaceId, id);
-          if (!alive.current || runId.current !== my) return;
-          errors = 0;
-          setDiscovery(d);
-          if (d.phase === 'fatto' || d.phase === 'errore' || d.phase === 'annullato') return;
-        } catch {
-          if (++errors >= DISCOVERY_MAX_POLL_ERRORS) {
-            if (alive.current && runId.current === my)
-              setDiscovery((cur) =>
-                cur
-                  ? {
-                      ...cur,
-                      phase: 'errore',
-                      error: 'Non riesco più a controllare la ricerca: controlla la connessione e riprova.',
-                    }
-                  : cur,
-              );
-            return;
-          }
-        }
-      }
-    },
-    [ds, workspaceId],
-  );
 
   async function start() {
     const hints = hintsFor({ name, website: website ?? null });
     if (!hints || busy) return;
-    setBusy('starting');
-    setStartError(null);
     setPicks({});
     setLinkErrors({});
     setLinkedNow({});
-    const my = ++runId.current;
-    try {
-      const d = await ds.startAccountDiscovery(workspaceId, { clientId, hints });
-      if (!alive.current || runId.current !== my) return;
-      setDiscovery(d);
-      setStartedAt(Date.now());
-      void follow(d.id, my);
-    } catch (e) {
-      if (alive.current) setStartError(explainStartError(e instanceof Error ? e.message : ''));
-    } finally {
-      if (alive.current) setBusy(null);
-    }
-  }
-
-  async function cancel() {
-    if (!discovery || busy) return;
-    setBusy('cancelling');
-    runId.current++;
-    try {
-      const d = await ds.cancelAccountDiscovery(workspaceId, discovery.id);
-      if (alive.current) setDiscovery(d);
-    } catch {
-      if (alive.current) setDiscovery({ ...discovery, phase: 'annullato' });
-    } finally {
-      if (alive.current) setBusy(null);
-    }
+    await run(() => ds.startAccountDiscovery(workspaceId, { clientId, hints }));
   }
 
   function pick(service: DiscoveryService, id: string | null) {
@@ -566,7 +488,7 @@ export function AccountDiscoveryPanel({
     <AccountDiscoveryView
       view={viewOf(discovery)}
       mode={mode}
-      elapsedMs={active ? Date.now() - startedAt : 0}
+      elapsedMs={elapsedMs}
       busy={busy}
       startError={startError}
       missingName={!hintsFor({ name })}

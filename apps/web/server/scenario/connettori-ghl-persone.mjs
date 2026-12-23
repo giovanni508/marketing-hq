@@ -114,6 +114,26 @@ const scheda = (d, c) => ({
     })),
 });
 
+/** Un post uscito, con i recapiti di chi lo ha creato: come il server vero. */
+const postProgrammati = (d) => {
+  const { firstName, lastName, email, phone, dateAdded } = d.contacts[0];
+  return [
+    {
+      _id: 'aaaaaaaaaaaaaaaaaaaaaaa1',
+      id: 'aaaaaaaaaaaaaaaaaaaaaaa1',
+      platform: 'facebook',
+      status: 'published',
+      type: 'post',
+      displayDate: dateAdded,
+      publishedAt: dateAdded,
+      permalink: 'https://www.facebook.example/vertice/posts/1',
+      error: '',
+      summary: 'Un post di prova',
+      user: { firstName, lastName, email, phone },
+    },
+  ];
+};
+
 const FILTRI = { type: 'array', description: '[{ field, operator, value }] or [{ group: AND|OR, filters }]' };
 
 /** I parametri di ogni operazione, obbligatori compresi: servono a `describe_operation` e a respingere gli altri. */
@@ -193,6 +213,7 @@ export const CAMPI_PERSONE = {
   },
   'get-message': { 'path.id': TIPO },
   'get-email-by-id': { 'path.id': TIPO },
+  'get-post': { 'path.id': TIPO },
 };
 
 /** Il motivo per cui un valore non va, con le parole di GHL, o null. */
@@ -434,5 +455,16 @@ export const LETTURE_PERSONE = {
     'One email with its full body. The id is in meta.email.messageIds of the message.',
     ['path.id'],
     (d, p) => ({ emailMessage: uno(d.emails, p.path.id, 'Email message') }),
+  ],
+  'get-post': [
+    'social-media-posting',
+    'One post of the social planner: status, dates, link and error.',
+    ['path.id'],
+    (d, p) => ({
+      success: true,
+      statusCode: 200,
+      message: 'Fetched Post',
+      results: { post: uno(postProgrammati(d), p.path.id, 'Post') },
+    }),
   ],
 };

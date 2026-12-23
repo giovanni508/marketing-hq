@@ -24,9 +24,12 @@ const base: AccountDiscovery = {
   clientId: null,
   requestedBy: '00000000-0000-4000-8000-0000000000a1',
   hints: { name: 'Pizzeria Ancora', website: null, keywords: [] },
+  kind: 'account',
   phase: 'in_coda',
   ghl: null,
   meta: null,
+  locationId: null,
+  social: null,
   error: null,
   jobId: null,
   cancelRequestedAt: null,
@@ -51,7 +54,10 @@ describe("rilevamento account: logica dell'app", () => {
   });
 
   it('fasi: testo e passo per ognuna, tre passi in ordine', () => {
-    expect(DISCOVERY_STEPS.map((s) => s.phase)).toEqual(['in_coda', 'cerco_ghl', 'cerco_meta']);
+    expect(DISCOVERY_STEPS.account.map((s) => s.phase)).toEqual(['in_coda', 'cerco_ghl', 'cerco_meta']);
+    expect(DISCOVERY_STEPS.social.map((s) => s.phase)).toEqual(['in_coda', 'cerco_social']);
+    expect(phaseText('cerco_social')).toMatch(/Facebook, Instagram e l’utente/);
+    expect(stepIndex('cerco_social')).toBe(1);
     expect(phaseText('cerco_ghl')).toMatch(/GoHighLevel/);
     expect(phaseText('cerco_meta')).toMatch(/Meta Ads/);
     expect(phaseText('in_coda')).toMatch(/computer/);

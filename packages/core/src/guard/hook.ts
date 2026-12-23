@@ -39,6 +39,26 @@ export function writeLockFile(index: number): string {
   return index === 0 ? GUARD_FILES.writeLock : `write.${index + 1}.lock`;
 }
 
+/** File con l'azienda della Location del cliente: la sola con cui si possono cercare gli utenti (decisione 563). */
+const COMPANY_FILE = 'ghl-company';
+
+/** L'azienda in una risposta di `get-location` già ridotta, se parla della Location chiesta. */
+function companyOf(reduced: string, input: unknown): string | null {
+  const data = (JSON.parse(reduced.startsWith('{') ? reduced : '{}') as { data?: unknown }).data;
+  const location = (data as { location?: { id?: unknown; companyId?: unknown } } | undefined)?.location;
+  const asked = (input as { locationId?: unknown } | null)?.locationId;
+  if (!location || (location.id !== undefined && location.id !== asked)) return null;
+  const id = location.companyId;
+  return typeof id === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(id) ? id : null;
+}
+
+/** Le regole con l'azienda già letta in questa run: la ricerca degli utenti parte solo dopo `get-location`. */
+function withCompany(dir: string, policy: ActionGuardPolicy): ActionGuardPolicy {
+  const f = join(/* turbopackIgnore: true */ dir, COMPANY_FILE);
+  if (!policy.ghlReads?.companyIds || !existsSync(f)) return policy;
+  return { ...policy, ghlReads: { ...policy.ghlReads, companyIds: [readFileSync(f, 'utf8')] } };
+}
+
 /** File con l'indirizzo restituito dal caricamento della chiamata `call` (da 1): lo usa `hq:upload:<n>`. */
 const uploadUrlFile = (call: number): string => `upload.${call}.url`;
 
@@ -260,8 +280,14 @@ export function handleGuardEvent(
       reads?.tools.includes(tool) && !isWrite
         ? reduceGhlResponse(operationOf(event.tool_input), event.tool_response, {
             names: reads.names === true,
+            locationIds: reads.locationIds,
           })
         : null;
+    if (reduced !== null && reads?.companyIds && operationOf(event.tool_input) === 'get-location') {
+      const company = companyOf(reduced, event.tool_input);
+      if (company)
+        writeFileSync(join(/* turbopackIgnore: true */ dir, COMPANY_FILE), company, { mode: 0o600 });
+    }
     log(dir, {
       at: now.toISOString(),
       event: 'post_tool_use',
@@ -309,7 +335,7 @@ export function handleGuardEvent(
     const total = expectedWrites(policy).length;
     const done = total > 0 ? writesTaken(dir, total) : 0;
     const input = done > 0 ? withUploadRefs(dir, event.tool_input, done) : event.tool_input;
-    d = decideToolUse(policy, { ...event, tool_input: input }, undefined, done);
+    d = decideToolUse(withCompany(dir, policy), { ...event, tool_input: input }, undefined, done);
     if (d.decision === 'allow' && d.kind === 'write' && callRefs(input).length > 0) {
       const filled = withFiles(dir, policy, input);
       if (filled.missing) {

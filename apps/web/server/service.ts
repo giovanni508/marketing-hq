@@ -46,6 +46,7 @@ import {
   type Id,
   InventoryMcpServer,
   InventorySkill,
+  isSocialAccount,
   isStyleRunOpen,
   type Job,
   type JsonObject,
@@ -870,7 +871,7 @@ export class BackendService {
             .filter((m): m is Member => !!m),
           enabledAgents: toggles.filter((t) => t.enabled).length,
           driveLinked: folders.some((x) => x.isRoot),
-          accountsOk: accounts.length >= 2,
+          accountsOk: accounts.filter((a) => !isSocialAccount(a)).length >= 2,
         };
       }),
     );
@@ -3326,10 +3327,22 @@ export class BackendService {
     return this.claudeCodeView(c, row, await this.devices(ws));
   }
 
+  /** Pagina Facebook, Instagram e utente dei post, dentro la Location del cliente (decisione 563). */
+  async startSocialAccountSearch(ws: Id, clientId: Id): Promise<AccountDiscovery> {
+    await this.ctx(ws);
+    await this.clientOf(ws, clientId);
+    return this.store.accountDiscoveries.enqueueSocial(clientId);
+  }
+
+  async getSocialAccountSearch(ws: Id, clientId: Id): Promise<AccountDiscovery | null> {
+    await this.ctx(ws);
+    await this.clientOf(ws, clientId);
+    return this.store.accountDiscoveries.latestSocial(clientId);
+  }
+
   async linkClientAccount(ws: Id, clientId: Id, account: NewClientAccount): Promise<ClientAccount> {
     await this.ctx(ws);
-    const client = await this.store.clients.get(clientId);
-    if (!client || client.workspaceId !== ws) throw new DataError('not_found', 'Cliente non trovato.');
+    await this.clientOf(ws, clientId);
     const row = await this.store.clientExtras.linkAccount(clientId, account);
     this.emit(ws, 'clients', 'agents', 'connectors', 'activity');
     return row;

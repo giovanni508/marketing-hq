@@ -382,7 +382,8 @@ export const DATI = {
       "get-conversation",
       "get-messages",
       "get-message",
-      "get-email-by-id"
+      "get-email-by-id",
+      "get-post"
     ],
     "campoScheda": "Location GoHighLevel"
   },

@@ -1,6 +1,6 @@
 'use client';
 
-import { automationsOf } from '@hq/core/browser';
+import { automationsOf, isSocialAccount } from '@hq/core/browser';
 import { AgentAvatar, Badge, Button, buttonClass, Panel, PanelHeader, Skeleton, StatusLight } from '@hq/ui';
 import {
   ArrowSquareOut,
@@ -14,6 +14,7 @@ import Link from 'next/link';
 import { type ReactNode, useState } from 'react';
 import { AccountDiscoveryPanel } from '@/components/account-discovery';
 import { Boundary, SkeletonRows } from '@/components/common';
+import { SocialAccounts } from '@/components/social-accounts';
 import { connectorName } from '@/data/connectors-meta';
 import { useQuery } from '@/data/provider';
 import type { ClientDetail, DraftView, RunView } from '@/data/types';
@@ -21,6 +22,7 @@ import { canDetectAccounts } from '@/lib/account-discovery';
 import { useApp } from '@/lib/app-context';
 import { relTime } from '@/lib/fmt';
 import { useNow } from '@/lib/hooks';
+import { linkedSocial, socialSummary } from '@/lib/social-accounts';
 import { Disclosure } from '../_ui';
 
 const RUN_STATUS: Record<string, { label: string; color?: string }> = {
@@ -287,7 +289,8 @@ function Collegamenti({
 }) {
   const { workspaceId, role } = useApp();
   const canDetect = canDetectAccounts(role) && d.canToggle && workspaceId != null;
-  const has = (service: string) => d.accounts.some((a) => a.service === service);
+  const accounts = d.accounts.filter((a) => !isSocialAccount(a));
+  const has = (service: string) => accounts.some((a) => a.service === service);
   const missing = [
     has('ghl') ? null : { name: 'GoHighLevel', effect: 'Email, CRM e funnel restano fermi.' },
     has('meta-ads') ? null : { name: 'Meta Ads', effect: 'Annunci e risultati restano fermi.' },
@@ -339,7 +342,7 @@ function Collegamenti({
               ) : null
             }
           />
-          {d.accounts.map((a) => {
+          {accounts.map((a) => {
             const title = SERVICE[a.service] ?? connectorName(a.service);
             const mine = MINE[a.light];
             const fix = mine !== null && d.canEdit;
@@ -377,8 +380,22 @@ function Collegamenti({
           {missing.map((m) => (
             <Line key={m.name} light="grey" title={m.name} note={`Non collegato. ${m.effect}`} />
           ))}
+          {workspaceId ? (
+            <li className="py-2.5">
+              <SocialAccounts
+                workspaceId={workspaceId}
+                clientId={d.client.id}
+                accounts={d.accounts}
+                canManage={canDetect}
+                onChange={() => void refresh()}
+              />
+            </li>
+          ) : null}
         </ul>
-        {!panel && missing.length ? (
+        {/* se mancano solo gli account social lo dice già la loro riga */}
+        {!panel &&
+        missing.length &&
+        (!has('ghl') || socialSummary(linkedSocial(d.accounts)).light === 'green') ? (
           <p className="mt-1 text-[13px] text-text-dim">
             Gli account li collega il Capo, o il Manager che segue questo cliente.
           </p>

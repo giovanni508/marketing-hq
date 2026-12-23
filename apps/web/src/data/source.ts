@@ -239,7 +239,19 @@ export interface DataSource {
   /** Fase e candidati di una ricerca: solo chi l'ha chiesta e il Capo. */
   getAccountDiscovery(workspaceId: Id, discoveryId: Id): Promise<AccountDiscovery>;
   cancelAccountDiscovery(workspaceId: Id, discoveryId: Id): Promise<AccountDiscovery>;
-  /** Aggancia un account (Location GHL o ad account Meta) a un cliente già creato: Capo o Manager assegnato. */
+  /**
+   * Cerca la pagina Facebook, l'account Instagram e l'utente dei post nella Location GoHighLevel del cliente (decisione
+   * 563): Capo o Manager che lo segue. Se ce n'è uno solo per tipo si aggancia da solo; se sono di più, il risultato li
+   * elenca e la persona sceglie con `linkClientAccount`. Una ricerca già aperta torna quella. Senza Location: errore
+   * leggibile. Si segue con `getAccountDiscovery` e si annulla con `cancelAccountDiscovery`.
+   */
+  startSocialAccountSearch(workspaceId: Id, clientId: Id): Promise<AccountDiscovery>;
+  /** L'ultima ricerca degli account social del cliente, o null: la leggono chi l'ha chiesta e il Capo. */
+  getSocialAccountSearch(workspaceId: Id, clientId: Id): Promise<AccountDiscovery | null>;
+  /**
+   * Aggancia un account (Location GHL, ad account Meta, account social) a un cliente già creato: Capo o Manager
+   * assegnato. Degli account social ce n'è uno per tipo: il nuovo prende il posto di quello di prima.
+   */
   linkClientAccount(workspaceId: Id, clientId: Id, account: NewClientAccount): Promise<ClientAccount>;
 
   // Agenti

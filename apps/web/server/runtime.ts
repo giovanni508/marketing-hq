@@ -26,6 +26,7 @@ import {
   type HqStore,
   type Id,
   InMemoryEventBus,
+  isSocialAccount,
   JobQueue,
   MEDIA_CAPABILITY,
   PersonReplier,
@@ -522,7 +523,9 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
   // Runner vero, come in produzione (decisione 554)
   const locationOf = async (clientId: Id | null, svc: string): Promise<string> => {
     const acc = clientId
-      ? (await service.clientExtras.listAccounts(clientId)).find((a) => a.service === svc)
+      ? (await service.clientExtras.listAccounts(clientId)).find(
+          (a) => a.service === svc && !isSocialAccount(a),
+        )
       : null;
     if (!acc) throw new Error(`nessun account ${svc} agganciato al cliente`);
     return acc.externalId;
@@ -738,10 +741,15 @@ export async function createRuntime(options: RuntimeOptions = {}): Promise<Runti
             d.user_id,
             createClaudeCodeRepository(new PgGateway(sim.db, d.user_id)),
           ),
-          account_discovery: createAccountDiscoveryHandler({
-            store: s,
-            searcher: new FakeAccountSearcher({ delayMs: Math.min(llmDelayMs, 1200) }),
-          }),
+          account_discovery: async (job, jobCtx) => {
+            const out = await createAccountDiscoveryHandler({
+              store: s,
+              searcher: new FakeAccountSearcher({ delayMs: Math.min(llmDelayMs, 1200) }),
+            })(job, jobCtx);
+            // la ricerca social aggancia da sola: in produzione lo dice Realtime, qui il computer finto
+            hub.topics(job.workspaceId, 'clients', 'connectors', 'activity');
+            return out;
+          },
           ...(transcriber
             ? {
                 transcription: createTranscriptionHandler({

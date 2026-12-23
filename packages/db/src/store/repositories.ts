@@ -1373,7 +1373,7 @@ function driveClients(g: Gateway): DriveClientRepository {
   };
 }
 
-/** Rilevamento degli account GHL e Meta: solo RPC e lettura con RLS (migrazione 20261220002400). */
+/** Ricerca degli account di un cliente: solo RPC e lettura con RLS (migrazioni 20261220002400 e 20261220003800). */
 function accountDiscoveries(g: Gateway): AccountDiscoveryRepository {
   return {
     async enqueue(input) {
@@ -1385,6 +1385,17 @@ function accountDiscoveries(g: Gateway): AccountDiscoveryRepository {
         { json: ['p_hints'] },
       );
       return mapDiscovery(row as Row);
+    },
+    async enqueueSocial(clientId) {
+      return mapDiscovery((await g.rpc('enqueue_social_discovery', { p_client_id: clientId }, 'row')) as Row);
+    },
+    async latestSocial(clientId) {
+      const [row] = await g.select('account_discoveries', {
+        where: [f.eq('client_id', clientId), f.eq('kind', 'social')],
+        order: [{ column: 'created_at', desc: true }],
+        limit: 1,
+      });
+      return row ? mapDiscovery(row) : null;
     },
     async get(discoveryId) {
       const row = await getOne(g, 'account_discoveries', [f.eq('id', discoveryId)]);
@@ -1403,9 +1414,11 @@ function accountDiscoveries(g: Gateway): AccountDiscoveryRepository {
           p_ghl: u.ghl ?? null,
           p_meta: u.meta ?? null,
           p_error: u.error ?? null,
+          // solo quando c'è: un database non ancora aggiornato non conosce il parametro
+          ...(u.social ? { p_social: u.social } : {}),
         },
         'row',
-        { json: ['p_ghl', 'p_meta'] },
+        { json: ['p_ghl', 'p_meta', 'p_social'] },
       );
       return mapDiscovery(row as Row);
     },

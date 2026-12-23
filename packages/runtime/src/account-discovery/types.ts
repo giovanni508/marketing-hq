@@ -1,6 +1,6 @@
-import type { DiscoveryHints, DiscoveryService, RawServiceResult } from '@hq/core';
+import type { DiscoveryHints, DiscoveryService, RawServiceResult, RawSocialResult } from '@hq/core';
 
-export type { RawServiceResult };
+export type { RawServiceResult, RawSocialResult };
 
 /** Stato di un connettore su questo computer, da `claude mcp list`. */
 export interface ConnectorAvailability {
@@ -26,4 +26,6 @@ export interface AccountSearcher {
   /** Quali connettori ci sono su questo computer. Solleva `DiscoveryUnavailableError` se manca Claude Code. */
   availability(): Promise<DiscoveryAvailability>;
   search(service: DiscoveryService, hints: DiscoveryHints, signal: AbortSignal): Promise<RawServiceResult>;
+  /** Account del pianificatore social e utenti, solo nella Location già agganciata al cliente (decisione 563). */
+  searchSocial(input: { locationId: string }, signal: AbortSignal): Promise<RawSocialResult>;
 }

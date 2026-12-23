@@ -195,6 +195,25 @@ const MESSAGE = {
   meta: { email: { messageIds: 'v', subject: 's', direction: 'v' } },
 }                        ;
 
+/** Un post del pianificatore social. Fuori: chi lo ha creato (nome, telefono, email), testo e file. */
+const POST = {
+  _id: 'v',
+  status: 'v',
+  type: 'v',
+  platform: 'v',
+  displayDate: 'v',
+  scheduleDate: 'v',
+  publishedAt: 'v',
+  accountId: 'v',
+  accountIds: 'v',
+  postId: 'v',
+  permalink: 'v',
+  postUrl: 'v',
+  postLink: 'v',
+  link: 'v',
+  error: 't',
+}                        ;
+
 /** Campi tenuti nella risposta di ogni operazione con dati di persone. */
 const RESPONSES                                                             = {
   'count-contacts': { count: 'v' },
@@ -224,6 +243,30 @@ const RESPONSES                                                             = {
   'get-messages': { messages: { ...MESSAGE, lastMessageId: 'v', nextPage: 'v', messages: MESSAGE } },
   'get-message': { message: MESSAGE },
   'get-email-by-id': { emailMessage: { ...MESSAGE, threadId: 'v' } },
+  // il post sta in `results.post` (o direttamente in `results`)
+  'get-post': { ...POST, post: POST },
+};
+
+/**
+ * Risposte della ricerca degli account social (decisione 563). Fuori: recapiti, permessi e chiavi degli utenti, dati
+ * dell'azienda, foto e token degli account.
+ */
+const SOCIAL_RESPONSES                                                             = {
+  'get-location': { location: { id: 'v', companyId: 'v', name: 't' } },
+  'get-account': {
+    accounts: { id: 'v', name: 't', platform: 'v', type: 'v', isExpired: 'v', deleted: 'v' },
+  },
+  'search-users': {
+    users: {
+      id: 'v',
+      name: 't',
+      firstName: 't',
+      lastName: 't',
+      deleted: 'v',
+      roles: { type: 'v', role: 'v', locationIds: 'v', restrictSubAccount: 'v' },
+    },
+    count: 'v',
+  },
 };
 
 /** Operazioni la cui risposta contiene dati di persone: si leggono solo ridotte. */
@@ -354,7 +397,8 @@ function payloadOf(value         , keep                                  )      
   for (let seen = 0; queue.length > 0 && seen < 40; seen++) {
     const v = queue.shift();
     if (!isObj(v)) continue;
-    if (Object.keys(v).some((k) => Object.hasOwn(keep, k) && k !== 'status' && k !== 'total')) return v;
+    if (Object.keys(v).some((k) => Object.hasOwn(keep, k) && !['status', 'total', 'error'].includes(k)))
+      return v;
     queue.push(...Object.values(v).filter(isObj));
   }
   return null;
@@ -403,16 +447,54 @@ function errorOf(v         )             {
 }
 
 /**
+ * Gli utenti che possono lavorare nella Location, con il solo ruolo: la ricerca li dà di tutta l'azienda, anche di altri
+ * clienti. `letti` dice quanti erano nella pagina, per sapere se ce n'è un'altra.
+ */
+function locationUsers(data         , locationIds                   )                  {
+  if (!isObj(data) || !Array.isArray(data.users)) return undefined;
+  const users = data.users.flatMap((u)        => {
+    if (!isObj(u) || typeof u.id !== 'string' || u.deleted === true) return [];
+    const roles = isObj(u.roles) ? u.roles : {};
+    const direct =
+      Array.isArray(roles.locationIds) && roles.locationIds.some((l) => locationIds.includes(String(l)));
+    const everywhere = roles.type === 'agency' && roles.role === 'admin' && roles.restrictSubAccount !== true;
+    if (!direct && !everywhere) return [];
+    const full = typeof u.name === 'string' && u.name.trim() ? u.name : [u.firstName, u.lastName];
+    const name = [full]
+      .flat()
+      .filter((x) => typeof x === 'string')
+      .join(' ')
+      .trim();
+    return [
+      {
+        id: u.id,
+        name: name || 'Utente senza nome',
+        role: roles.role === 'admin' ? 'admin' : 'user',
+        access: direct ? 'location' : 'agency',
+      },
+    ];
+  });
+  return {
+    users,
+    letti: data.users.length,
+    ...(typeof data.count === 'number' ? { count: data.count } : {}),
+  };
+}
+
+/**
  * Il testo da dare all'agente al posto della risposta del server, o null se l'operazione non ha dati di persone (resta
  * com'è). Non fallisce mai: se qualcosa non torna, la risposta si toglie e l'agente legge perché.
  */
 export function reduceGhlResponse(
   operationId         ,
   response         ,
-  options                    ,
+  /** `locationIds`: le Location della run, per tenere solo gli utenti che ci lavorano. */
+  options                                                     ,
 )                {
   const keep =
-    typeof operationId === 'string' && Object.hasOwn(RESPONSES, operationId) && RESPONSES[operationId];
+    typeof operationId === 'string' &&
+    ((Object.hasOwn(RESPONSES, operationId) && RESPONSES[operationId]) ||
+      (Object.hasOwn(SOCIAL_RESPONSES, operationId) && SOCIAL_RESPONSES[operationId]));
   if (!keep) return null;
   try {
     const text = responseText(response);
@@ -427,7 +509,8 @@ export function reduceGhlResponse(
       return JSON.stringify(errorOf(value) ?? { success: false, error: 'errore senza motivo' });
     const payload = payloadOf(value, keep);
     const names = { keep: options.names, hide: null };
-    const data = payload ? reduce(payload, keep, hiding(names, payload, keep)) : undefined;
+    const kept = payload ? reduce(payload, keep, hiding(names, payload, keep)) : undefined;
+    const data = operationId === 'search-users' ? locationUsers(kept, options.locationIds ?? []) : kept;
     if (data !== undefined) return JSON.stringify({ operationId, data });
     const error = errorOf(value);
     return error ? JSON.stringify(error) : UNREADABLE_NOTICE;

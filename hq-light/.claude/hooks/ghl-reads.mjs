@@ -92,6 +92,8 @@ export const GHL_READ_GROUPS = {
   ],
   /** La scheda di UNA persona: consensi, «non disturbare», provenienza, appuntamenti. */
   contact: ['get-contact', 'get-appointments-for-contact'],
+  /** Un post del pianificatore social: è uscito? La risposta porta anche i recapiti di chi lo ha creato. */
+  posts: ['get-post'],
 }                                                     ;
 
 const GROUPED                    = Object.values(GHL_READ_GROUPS).flat();
@@ -104,9 +106,23 @@ export function ghlReadOperations(groups                          = [])         
   return [...GHL_READ_OPERATIONS, ...new Set(groups.flatMap((g) => GHL_READ_GROUPS[g] ?? []))];
 }
 
+/** Gli utenti si cercano nell'azienda, non in una Location: è l'unica lettura con `companyId`. */
+const USERS_OPERATION = 'search-users';
+/**
+ * Ricerca degli account social di un cliente (decisione 563): si concede SOLO a quel job, mai alle run degli agenti. Le
+ * risposte contengono recapiti e permessi e arrivano ridotte. Id e parametri dal catalogo (`describe_operation`,
+ * 23/12/2026).
+ */
+export const GHL_SOCIAL_SEARCH_OPERATIONS                    = [
+  'get-location',
+  'get-account',
+  USERS_OPERATION,
+];
+
 const isAllowedReadOperation = (op        )          =>
   GHL_READ_OPERATIONS.includes(op) ||
   GROUPED.includes(op) ||
+  GHL_SOCIAL_SEARCH_OPERATIONS.includes(op) ||
   (GHL_STYLE_READ_OPERATIONS.includes(op) && GHL_STYLE_READ_NAME.test(op));
 
 /** Regola delle letture GHL di una run (campo `ghlReads` di `policy.json`). */
@@ -274,6 +290,23 @@ function accountKeyIssue(value         )                {
 }
 
 /**
+ * La ricerca degli utenti senza il suo `params.query.companyId`, se è quello della Location del cliente: ogni altra chiave
+ * di azienda, dovunque stia, resta negata da `accountKeyIssue`. Una stringa è il motivo del rifiuto.
+ */
+function withoutCompany(rule             , input     )               {
+  if (input.operationId !== USERS_OPERATION || !rule.companyIds) return input;
+  const params = isObj(input.params) ? input.params : {};
+  const query = isObj(params.query) ? params.query : {};
+  const { companyId, ...rest } = query;
+  if (typeof companyId !== 'string' || !companyId) return 'manca companyId in params.query';
+  if (!rule.companyIds.includes(companyId))
+    return rule.companyIds.length === 0
+      ? 'prima serve get-location: la ricerca degli utenti vale solo per il companyId che restituisce'
+      : 'companyId diverso da quello della Location del cliente';
+  return { ...input, params: { ...params, query: rest } };
+}
+
+/**
  * Motivo per cui la chiamata a `execute_operation` NON è una lettura ammessa, o null se lo è.
  * Si fallisce chiusi: operazione fuori elenco, Location mancante o diversa, `body` o chiavi sconosciute.
  */
@@ -298,7 +331,9 @@ export function ghlReadMismatch(rule             , input         )              
   if (!rule.locationIds.includes(location)) return 'la Location non è quella agganciata al cliente della run';
   if (locations(input).some((v) => v !== location))
     return 'la chiamata contiene una Location diversa da quella agganciata al cliente';
-  const why = accountKeyIssue(input);
+  const scoped = withoutCompany(rule, input);
+  if (typeof scoped === 'string') return scoped;
+  const why = accountKeyIssue(scoped);
   if (why) return why;
   if (
     input.reason !== undefined &&
@@ -308,7 +343,7 @@ export function ghlReadMismatch(rule             , input         )              
   const params = input.params;
   if (params === undefined) return null;
   if (!isObj(params)) return 'params non è un oggetto';
-  if (GROUPED.includes(op)) {
+  if (GROUPED.includes(op) || op === USERS_OPERATION) {
     const page = pageIssue(params);
     if (page) return page;
   }
@@ -342,7 +377,8 @@ export function isGhlReadRule(v         )                   {
     strings(v.tools) &&
     strings(v.operationIds) &&
     strings(v.locationIds) &&
-    (v.names === undefined || typeof v.names === 'boolean')
+    (v.names === undefined || typeof v.names === 'boolean') &&
+    (v.companyIds === undefined || strings(v.companyIds))
   );
 }
 
@@ -363,6 +399,8 @@ export const GHL_GROUP_USE                                         = {
     'Conversazioni: `search-conversation` con `query` `status` (es. unread), `lastMessageType`, `lastMessageDirection`, `contactId`, `limit`; poi `get-messages` (`path` `conversationId`) per i messaggi, `get-message` e `get-email-by-id` (`path` `id`) per il testo intero.',
   contact:
     'Una persona: `get-contact` (`path` `contactId`) dà consensi, «non disturbare» (`dnd`, `dndSettings`), tag e provenienza; `get-appointments-for-contact` (`path` `contactId`) i suoi appuntamenti.',
+  posts:
+    'Post programmati: `get-post` (`path` `id`, quello del post in GoHighLevel) dice se è uscito (`status`, `publishedAt`), dove (`permalink`) o perché no (`error`).',
 };
 
 /** I gruppi concessi da una regola (quelli con tutte le operazioni in elenco). */
