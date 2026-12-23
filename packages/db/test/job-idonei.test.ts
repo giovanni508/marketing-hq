@@ -293,6 +293,30 @@ describe('scadenza: nessun computer idoneo acceso', () => {
     ).toBe('queued');
   });
 
+  it('nato da un ok: aspetta il computer 3 giorni, non 15 minuti (decisione 561)', async () => {
+    const mk = async (source: string, payload: object, age: string) => {
+      const id = await enqueue({ client: altro, caps: ['media'] });
+      await db.pg.query(
+        `update public.job_queue set source = $2, payload = $3::jsonb, created_by = $4, run_at = now() - $5::interval where id = $1`,
+        [id, source, JSON.stringify(payload), U.giovanni, age],
+      );
+      return id;
+    };
+    await off();
+    const approved = { approvedDraftId: '00000000-0000-4000-8000-0000000000aa' };
+    const waiting = [
+      await mk('manual', approved, '2 days'),
+      await mk('after_approval', { draftId: approved.approvedDraftId }, '2 days'),
+    ];
+    const launched = await mk('manual', {}, '30 minutes');
+    const late = await mk('manual', approved, '4 days');
+    const closed = new Map((await expire()).rows.map((r) => [r.id, r.last_error]));
+    expect([...closed.keys()].sort()).toEqual([launched, late].sort());
+    for (const id of waiting) expect(closed.has(id)).toBe(false);
+    expect(closed.get(launched)).toMatch(/entro 15 minuti: .*rilancia$/);
+    expect(closed.get(late)).toMatch(/entro 3 giorni: .*chi ha approvato e premi «Riprova» sulla bozza$/);
+  });
+
   it('job per una persona non idonea: il messaggio non suggerisce il Capo', async () => {
     const id = await enqueue({ client: altro, targetUser: U.operatore });
     await ago(id);

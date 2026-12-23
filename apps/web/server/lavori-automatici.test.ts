@@ -257,8 +257,8 @@ describe('«Parte da» nel foglio Lancia', () => {
   }, 30_000);
 });
 
-describe('immagini e video, dove nessuno li genera da solo', () => {
-  it('nella demo la spesa è simulata; in produzione l’app dice che va fatta a mano', async () => {
+describe('una spesa vecchia, senza i prompt delle immagini', () => {
+  it('nessuno può generarla da solo: l’app dice che va fatta a mano, nella demo come in produzione', async () => {
     const d = await mkDraft({
       agentSlug: 'tony-stark',
       actionId: 'creativita-statiche',
@@ -272,7 +272,7 @@ describe('immagini e video, dove nessuno li genera da solo', () => {
     );
     const mode = async (s: BackendService) =>
       (await call<DraftView[]>(s, 'listDrafts', WS)).find((v) => v.draft.id === d.id)?.executionMode;
-    expect(await mode(capo)).toBe('simulated');
+    expect(await mode(capo)).toBe('manual');
     expect(await mode(real)).toBe('manual');
   }, 30_000);
 });

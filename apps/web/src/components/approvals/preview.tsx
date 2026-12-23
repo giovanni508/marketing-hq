@@ -1,11 +1,11 @@
 'use client';
 
-import type { Draft } from '@hq/core/browser';
+import { type Draft, readMediaPlan } from '@hq/core/browser';
 import { Balloon, Button, cn } from '@hq/ui';
 import type { DraftView } from '@/data/types';
 import { callsOf } from '@/lib/calls';
 import { alignEdit, editProblem } from '@/lib/payload-edit';
-import { manualSteps, toDoByHand } from './logic';
+import { manualSteps, waitsForMe } from './logic';
 import { Part, PayloadView } from './payload';
 import { Variants } from './variants';
 
@@ -49,17 +49,9 @@ export function McpCall({ draft }: { draft: Draft }) {
   const contact = (mcp as { params?: { body?: { contactId?: unknown } } }).params?.body?.contactId;
   const to = str(contact) ? (str(p?.nome_contatto) ?? str(contact)) : null;
   if (to) rows.push(['A chi', to]);
-  const state =
-    draft.status === 'executed'
-      ? 'Eseguita'
-      : draft.status === 'failed'
-        ? 'Non riuscita: si può ritentare'
-        : draft.status === 'approved' || draft.status === 'edited'
-          ? 'Approvata, parte appena il computer è libero'
-          : draft.status === 'rejected'
-            ? 'Non parte: bozza rifiutata'
-            : 'Dopo il tuo ok, una volta sola';
-  rows.push(['Quando', state]);
+  // dopo l'ok il punto in cui è lo dice il riquadro sotto
+  if (draft.status === 'pending') rows.push(['Quando', 'Dopo il tuo ok, una volta sola']);
+  if (draft.status === 'rejected') rows.push(['Quando', 'Non parte: bozza rifiutata']);
   return (
     <section aria-label="Chiamata che partirà" className="mt-5">
       <h3 className="mb-2 text-sm font-semibold text-text-dim">Cosa parte con il tuo ok</h3>
@@ -98,13 +90,23 @@ export function McpCall({ draft }: { draft: Draft }) {
   );
 }
 
+/** Perché HQ non genera da solo questi file, e cosa fare al suo posto. */
+function spendByHand(d: Draft): string {
+  const issue = readMediaPlan(d.actionId, d.payload)?.issues[0];
+  const how =
+    'Genera i file con il servizio e il modello scritti nella bozza, poi caricali nella cartella Drive del cliente.';
+  return issue
+    ? `HQ non può generarla da solo (${issue}). ${how}`
+    : `HQ non usa ancora questo servizio da solo. ${how}`;
+}
+
 /** Azione manuale (`mcpOperations: []`): istruzioni dal payload e, a bozza approvata, "Segna come fatto". */
 export function ManualSteps({ v, onDone, busy }: { v: DraftView; onDone: () => void; busy: boolean }) {
   const p = v.draft.payload as Record<string, unknown> | null;
   const steps = manualSteps(v.draft);
   const risks = Array.isArray(p?.rischi) ? ((p?.rischi ?? []) as unknown[]).map(String) : [];
   const decided = v.draft.status === 'approved' || v.draft.status === 'edited';
-  const mine = toDoByHand(v);
+  const mine = waitsForMe(v);
   return (
     <section
       aria-label="Da eseguire a mano"
@@ -134,9 +136,7 @@ export function ManualSteps({ v, onDone, busy }: { v: DraftView; onDone: () => v
         </ol>
       ) : (
         <p className="mt-1 text-sm text-text-dim">
-          {v.draft.level === 'spend'
-            ? 'HQ oggi non crea immagini e video da solo. Generali con il servizio e il modello scritti nella bozza, poi caricali nella cartella Drive del cliente.'
-            : 'L’agente non ha scritto i passi.'}
+          {v.draft.level === 'spend' ? spendByHand(v.draft) : 'L’agente non ha scritto i passi.'}
         </p>
       )}
       {risks.length ? (

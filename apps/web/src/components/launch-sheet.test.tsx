@@ -44,7 +44,7 @@ const form = (...automations: AutomationRow[]) =>
 
 describe('foglio «Lancia»: da cosa parte il lavoro', () => {
   it('propone le consegne approvate, con la più recente già scelta, o nessuna', () => {
-    const html = form(row('tony-stark.creativita-statiche', [pack, older]));
+    const html = form(row('tony-stark.script-video-ads', [pack, older]));
     expect(html).toContain('Parte da');
     expect(html).toMatch(new RegExp(`<option value="${pack.id}" selected="">Pacchetto Trimestrale \\(Kai`));
     expect(html).toContain(`<option value="${older.id}">`);

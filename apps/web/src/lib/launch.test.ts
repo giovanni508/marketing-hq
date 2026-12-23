@@ -60,7 +60,8 @@ describe('da quale consegna parte il lavoro', () => {
   it('ciò che segue un ok non parte senza la sua bozza, gli altri sì', () => {
     expect(canStartEmpty(job('tony-stark.caricamento-campagna-pausa'))).toBe(false);
     expect(canStartEmpty(job('giovanni.montaggio-funnel'))).toBe(false);
-    expect(canStartEmpty(job('tony-stark.creativita-statiche'))).toBe(true);
+    expect(canStartEmpty(job('tony-stark.creativita-statiche'))).toBe(false);
+    expect(canStartEmpty(job('tony-stark.script-video-ads'))).toBe(true);
   });
 
   it('se non c’è ancora niente di approvato dice che cosa serve e di chi', () => {

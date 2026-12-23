@@ -10,7 +10,7 @@ import {
   manualSteps,
   nextAfter,
   tabOf,
-  toDoByHand,
+  waitsForMe,
   whatHappens,
 } from './logic';
 
@@ -67,7 +67,7 @@ describe('approvate ma da fare a mano', () => {
     view('c', { executionMode: 'manual', canMarkDone: false, draft: { status: 'executed' } }),
   ];
   it('stanno in «Da fare» finché qualcuno non le segna come fatte, e restano anche tra le decise', () => {
-    expect(others.some(toDoByHand)).toBe(false);
+    expect(others.some(waitsForMe)).toBe(false);
     expect(draftsOf([hand, ...others], 'fare', null).list.map((v) => v.draft.id)).toEqual(['m']);
     expect(draftsOf([hand, ...others], 'decise', null).list.map((v) => v.draft.id)).toEqual(['m', 'b', 'c']);
   });
@@ -80,7 +80,9 @@ describe('approvate ma da fare a mano', () => {
   it('dopo l’ok il messaggio dice che manca un passo e dove trovarlo', () => {
     expect(decidedText('approve', hand)).toBe('Approvata. Ora va fatta a mano: la trovi in «Da fare».');
     expect(decidedText('edit', hand)).toMatch(/^Modifica salvata e approvata\. .*«Da fare»/);
-    expect(decidedText('approve', { executionMode: 'mcp' })).toBe('Approvata. Alfred ne prende nota.');
+    expect(decidedText('approve', view('x', { executionMode: 'mcp' }))).toBe(
+      'Approvata. Alfred ne prende nota.',
+    );
     expect(decidedText('reject', hand)).toBe('Rifiutata, con il tuo motivo.');
     expect(approveOutcomeText(3, [], 2)).toBe('3 consegne approvate. A mano: 2, in «Da fare».');
     expect(approveOutcomeText(1, [], 1)).toBe(

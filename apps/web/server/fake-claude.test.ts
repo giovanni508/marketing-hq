@@ -50,7 +50,7 @@ describe('Claude finto del runtime simulato: bozze conformi agli schemi completi
   const cases: Array<[string, string | null, Record<string, unknown>]> = [
     ['clark-kent', 'clark-kent.risposta-recensioni', {}],
     ['clark-kent', 'clark-kent.richiesta-recensioni', {}],
-    ['tony-stark', 'tony-stark.pacchetto-annunci', { includi_creativita: true }],
+    ['tony-stark', 'tony-stark.pacchetto-annunci', {}],
   ];
 
   it.each(cases)(
@@ -75,13 +75,10 @@ describe('Claude finto del runtime simulato: bozze conformi agli schemi completi
     },
   );
 
-  it('la bozza di spesa delle creatività dichiara il costo del listino e lo stesso costEstimate', async () => {
-    const { output } = await deliver('tony-stark', 'tony-stark.pacchetto-annunci', {
-      includi_creativita: true,
-    });
-    const spend = output.drafts.find((d) => d.actionId === 'creativita-statiche');
-    expect(spend?.estimatedCostEur).toBe(output.costEstimate?.eur);
-    expect(output.costEstimate?.quantity).toBe(6);
+  it('il pacchetto non chiede ancora una spesa: le immagini nascono dopo il suo ok (decisione 554)', async () => {
+    const { output } = await deliver('tony-stark', 'tony-stark.pacchetto-annunci', {});
+    expect(output.drafts.map((d) => d.actionId)).toEqual(['pacchetto-annunci']);
+    expect(output.costEstimate).toBeFalsy();
   });
 });
 

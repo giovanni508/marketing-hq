@@ -1,16 +1,28 @@
-import type { Draft } from '@hq/core/browser';
-import type { DraftView, Id } from '@/data/types';
+import { type Draft, type MediaItem, mediaCount, mediaPlanOf } from '@hq/core/browser';
+import type { DraftExecution, DraftView, Id } from '@/data/types';
+import { runsByItself } from '@/lib/esecuzione';
 import { followUpText } from '@/lib/lavori-automatici';
 import { isZenoPlan } from '@/lib/zeno-plan';
 
 export type DraftTab = 'attesa' | 'fare' | 'decise' | 'tutte';
 
-/** Approvata, ma nessuno strumento può farla: manca ancora il passo a mano di chi guarda. */
-export const toDoByHand = (v: Pick<DraftView, 'canMarkDone'>): boolean => v.canMarkDone === true;
+/** Approvata, ma serve ancora chi guarda: va fatta a mano, non è riuscita, o non si sa com'è andata. */
+export const waitsForMe = (v: Pick<DraftView, 'canMarkDone' | 'canRetry' | 'canConfirmOutcome'>): boolean =>
+  v.canMarkDone === true || v.canRetry === true || v.canConfirmOutcome === true;
+
+/** Cosa si sta aspettando, in due o tre parole per la riga dell'elenco. */
+export function waitingLabel(v: DraftView): { text: string; tone: 'signal' | 'info' } | null {
+  if (v.canConfirmOutcome) return { text: 'Da controllare', tone: 'signal' };
+  if (v.canRetry) return { text: 'Da riprovare', tone: 'signal' };
+  if (v.canMarkDone) return { text: 'Da fare a mano', tone: 'signal' };
+  if (v.execution?.state === 'running') return { text: 'Al lavoro', tone: 'info' };
+  if (v.execution?.state === 'queued') return { text: 'In coda', tone: 'info' };
+  return null;
+}
 
 const IN_TAB: Record<DraftTab, (v: DraftView) => boolean> = {
   attesa: (v) => v.draft.status === 'pending',
-  fare: toDoByHand,
+  fare: waitsForMe,
   decise: (v) => v.draft.status !== 'pending',
   tutte: () => true,
 };
@@ -19,7 +31,7 @@ export const isInTab = (v: DraftView, tab: DraftTab): boolean => IN_TAB[tab](v);
 
 /** In quale scheda si apre una bozza a cui si arriva da un collegamento. */
 export const tabOf = (v: DraftView): DraftTab =>
-  v.draft.status === 'pending' ? 'attesa' : toDoByHand(v) ? 'fare' : 'decise';
+  v.draft.status === 'pending' ? 'attesa' : waitsForMe(v) ? 'fare' : 'decise';
 
 /** Le bozze di una scheda e, se in alto è scelto un cliente, quante ne restano fuori perché sono di altri. */
 export function draftsOf(
@@ -68,6 +80,67 @@ export function manualSteps(d: Pick<Draft, 'payload'>): string[] {
 
 const ONLY_SAVED = 'Con il tuo ok resta salvata: non parte niente verso l’esterno.';
 
+const itemsOf = (v: Pick<DraftView, 'draft'>): MediaItem[] =>
+  mediaPlanOf(v.draft.actionId, v.draft.payload)?.items ?? [];
+/** «le immagini», «i video»: di cosa si parla quando il computer genera. */
+const madeOf = (v: Pick<DraftView, 'draft'>): string =>
+  itemsOf(v).some((i) => i.kind === 'video') ? 'i video' : 'le immagini';
+
+/** A che punto è l'esecuzione e cosa può fare chi guarda; `yes` e `no` sono le risposte quando l'esito è incerto. */
+export function executionText(
+  v: DraftView,
+  e: DraftExecution,
+): { title: string; body: string; yes: string; no: string } {
+  const gen = v.executionMode === 'generate';
+  const how = gen ? 'con MuAPI' : v.executionMode === 'browser' ? 'con il browser' : 'con il connettore';
+  const video = madeOf(v) === 'i video';
+  const yes = gen ? (video ? 'Sono stati generati' : 'Sono state generate') : 'È andata a buon fine';
+  const no = gen ? (video ? 'Non sono stati generati' : 'Non sono state generate') : 'Non è avvenuta';
+  const say = (title: string, body: string) => ({ title, body, yes, no });
+  switch (e.state) {
+    case 'queued':
+      return say(
+        'In coda',
+        `La fa il computer di chi l’ha approvata, ${how}, appena è acceso. Se resta spento per 3 giorni la trovi qui, da far ripartire.`,
+      );
+    case 'running':
+      return say('Al lavoro', `Il computer la sta facendo ${how}. L’esito arriva qui.`);
+    case 'not_started':
+      return say(
+        'Non è partita',
+        v.canRetry
+          ? 'Non è successo niente: con «Riprova» torna in coda.'
+          : 'Non è successo niente. La fa ripartire chi può approvarla.',
+      );
+    case 'failed':
+      return say(
+        'Non è riuscita',
+        !v.canRetry
+          ? v.canMarkDone
+            ? 'I tentativi sono finiti: si può fare a mano, o chiedere una bozza nuova.'
+            : 'La fa ripartire chi può approvarla.'
+          : gen
+            ? 'Con «Riprova» si generano solo i file che mancano: quelli già pronti non si pagano di nuovo.'
+            : 'Con «Riprova» torna in coda.',
+      );
+    case 'unverified':
+      return say(
+        'Non si sa se è andata',
+        `${v.canConfirmOutcome ? 'Controlla' : 'Il Capo controlla'} sul servizio prima di rifarla, per non ${gen ? 'pagarla' : 'farla'} due volte.`,
+      );
+  }
+}
+
+/** Com'è finita una bozza eseguita. */
+export function doneText(v: Pick<DraftView, 'draft' | 'executionMode'>): string {
+  const r = (v.draft.executionResult ?? {}) as { manuale?: unknown; conferma?: unknown };
+  if (r.manuale) return 'Segnata come fatta a mano.';
+  if (r.conferma) return 'Il Capo ha controllato: è andata a buon fine.';
+  const items = v.executionMode === 'generate' ? itemsOf(v) : [];
+  if (items.length > 0) return `Su Drive: ${mediaCount(items)}.`;
+  return 'Fatta, una volta sola.';
+}
+
 function ownEffect(v: DraftView): string {
   if (isZenoPlan(v.draft))
     return 'I passi partono da soli, uno dopo l’altro. Pubblicazioni e spese tornano qui.';
@@ -76,6 +149,10 @@ function ownEffect(v: DraftView): string {
       return 'Con il tuo ok parte da sola dal tuo computer, una volta sola.';
     case 'browser':
       return 'Con il tuo ok l’agente lo fa nel browser del tuo computer, una volta sola.';
+    case 'generate':
+      return v.needsMuapi
+        ? `Con il tuo ok ${madeOf(v)} restano in coda: su nessun tuo computer MuAPI è collegato.`
+        : `Con il tuo ok il tuo computer genera ${mediaCount(itemsOf(v))} con MuAPI, una volta sola. I file vanno su Drive.`;
     case 'manual':
       return manualSteps(v.draft).length > 0
         ? 'Dopo l’ok va fatto a mano: i passi sono scritti qui sopra.'
@@ -94,10 +171,16 @@ const DO_IT = 'Ora va fatta a mano: la trovi in «Da fare».';
 /** Il messaggio dopo la decisione: se resta un passo a mano lo dice, e dice dove trovarlo. */
 export function decidedText(
   kind: 'approve' | 'edit' | 'reject',
-  v: Pick<DraftView, 'executionMode' | 'followUps'>,
+  v: Pick<DraftView, 'draft' | 'executionMode' | 'followUps'>,
 ): string {
   if (kind === 'reject') return 'Rifiutata, con il tuo motivo.';
-  const next = [v.executionMode === 'manual' ? DO_IT : '', followUpText(v.followUps)].filter(Boolean);
+  const own =
+    v.executionMode === 'manual'
+      ? DO_IT
+      : v.executionMode === 'generate'
+        ? `Ora il tuo computer genera ${madeOf(v)}.`
+        : '';
+  const next = [own, followUpText(v.followUps)].filter(Boolean);
   if (kind === 'edit') return ['Modifica salvata e approvata.', ...next].join(' ');
   return ['Approvata.', ...(next.length > 0 ? next : ['Alfred ne prende nota.'])].join(' ');
 }
@@ -106,7 +189,7 @@ const consegne = (n: number) => (n === 1 ? '1 consegna' : `${n} consegne`);
 
 /** La domanda prima di approvarne più di una: dice quante e che cosa si muove davvero. */
 export function confirmApproveText(views: readonly DraftView[]): string {
-  const real = views.filter((v) => v.executionMode === 'mcp' || v.executionMode === 'browser').length;
+  const real = views.filter((v) => runsByItself(v.executionMode)).length;
   const hand = views.filter((v) => v.executionMode === 'manual').length;
   const parts = [
     real ? (real === 1 ? '1 parte da sola' : `${real} partono da sole`) : null,

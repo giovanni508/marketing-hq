@@ -24,7 +24,7 @@ import {
   isInTab,
   nextAfter,
   tabOf,
-  toDoByHand,
+  waitsForMe,
 } from './logic';
 import { DraftRow } from './row';
 
@@ -34,7 +34,10 @@ const EMPTY: Record<DraftTab, [title: string, description: string]> = {
     'Niente in attesa',
     'Gli agenti non hanno consegne che aspettano te. Quando ne arriva una la trovi qui e nella Caverna: niente parte senza il tuo ok.',
   ],
-  fare: ['Niente da fare a mano', 'Hai chiuso tutto quello che nessuno strumento poteva fare per te.'],
+  fare: [
+    'Niente da fare',
+    'Qui arrivano le consegne approvate che aspettano ancora te: da fare a mano, da riprovare o da controllare.',
+  ],
   decise: ['Niente da mostrare', 'Non ci sono ancora decisioni in questa vista.'],
   tutte: ['Niente da mostrare', 'Non ci sono ancora consegne in questa vista.'],
 };
@@ -78,7 +81,7 @@ export function ApprovalsView() {
   const current = wide ? (asked ?? list[0] ?? null) : selecting ? null : asked;
   const at = current ? list.findIndex((v) => v.draft.id === current.draft.id) : -1;
   const pendingCount = all.filter((v) => v.draft.status === 'pending').length;
-  const handCount = all.filter(toDoByHand).length;
+  const handCount = all.filter(waitsForMe).length;
 
   // una bozza decisa (da me o da altri) non ha più bisogno della copia locale della modifica
   const userId = session?.userId ?? null;

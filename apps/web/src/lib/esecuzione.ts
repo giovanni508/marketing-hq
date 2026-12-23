@@ -1,4 +1,5 @@
 import { type Draft, maxExecutionAttempts } from '@hq/core/browser';
+import { connectorName } from '../data/connectors-meta.ts';
 import type { DraftExecution, DraftView } from '../data/types.ts';
 
 /** Il lavoro che esegue una bozza approvata, come sta in coda. */
@@ -24,11 +25,19 @@ export function failureNote(executionResult: unknown): string | null {
   return text(r.errore) ?? text(done.errore) ?? text(done.summary) ?? text(r.esito);
 }
 
+const NEEDS: Record<string, string> = { media: 'MuAPI', browser: 'il browser degli agenti' };
+
 function jobNote(job: ExecutionJob): string | null {
   if (job.status === 'cancelled') return 'È stata tolta dalla coda prima di partire.';
-  if (job.error?.startsWith('needs_device'))
-    return 'Per tre giorni non si è acceso nessun computer che potesse farla.';
-  return job.error;
+  if (!job.error?.startsWith('needs_device')) return job.error;
+  // il motivo del database cita le capacità richieste tra parentesi
+  const needs = (/connettori richiesti \(([^)]*)\)/.exec(job.error)?.[1] ?? '')
+    .split(', ')
+    .filter((id) => id && id !== 'claude')
+    .map((id) => NEEDS[id] ?? connectorName(id));
+  return needs.length > 0
+    ? `Per 3 giorni nessun computer acceso aveva ciò che serve: ${needs.join(', ')}.`
+    : 'Per 3 giorni il computer di chi l’ha approvata è rimasto spento.';
 }
 
 const OPEN = new Set(['queued', 'claimed', 'running']);

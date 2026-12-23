@@ -340,6 +340,8 @@ export interface DraftFollowUp {
   name: string;
   /** Servizio che manca al cliente (`ghl`, `meta-ads`): finché non c'è, il lavoro non parte. */
   missing: string | null;
+  /** Aspetta i file della bozza (immagini, video): parte quando sono pronti, non subito dopo l'ok. */
+  afterFiles?: true;
 }
 
 /**

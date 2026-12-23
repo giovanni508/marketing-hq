@@ -5,7 +5,6 @@ import { DEMO_USER_IDS, type Draft, PILOT_CLIENT_ID, WORKSPACE_IDS } from '@hq/c
 import { f } from '@hq/db';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DataError, type DraftView } from '../src/data/types.ts';
-import { imageEstimate, videoEstimate } from './fake-claude.ts';
 import { createRuntime, type Runtime } from './runtime.ts';
 import { BackendService } from './service.ts';
 import { openSimDb } from './sim-db.ts';
@@ -260,32 +259,21 @@ describe('BackendDataSource (livello server, modalità simulata)', () => {
     expect(after?.lockedByOther).toBe(false);
   });
 
-  it('Tony Stark: pacchetto e bozza di spesa con costo stimato; con tetto 0 € conferma del Capo, una sola esecuzione', async () => {
-    await call(capo, 'saveAgentOptions', WS, 'tony-stark', { includi_creativita: true, numero_varianti: 3 });
+  it('Kai: dall’ok al pacchetto nasce la spesa, dall’ok alla spesa le immagini, una volta sola, e poi la campagna', async () => {
+    await call(capo, 'saveAgentOptions', WS, 'tony-stark', { numero_varianti: 3 });
     const launch = await call<{ job: { id: string } }>(capo, 'launchAgent', WS, {
       agentSlug: 'tony-stark',
       clientId: PILOT_CLIENT_ID,
     });
-    await rt.idle();
-    const all = await call<DraftView[]>(capo, 'listDrafts', WS);
-    const tony = all.filter((d) => d.draft.agentSlug === 'tony-stark');
-    expect(tony).toHaveLength(2);
-    const spend = tony.find((d) => d.draft.level === 'spend') as DraftView;
-    expect(spend.draft.estimatedCostEur).toBeGreaterThan(0);
-    expect(spend.spend?.capEur).toBe(0);
-    expect(spend.spend?.mode).toBe('confirm');
     expect(launch.job.id).toBeTruthy();
-
-    expect(
-      (await rejects(call(manager, 'decideDraft', WS, spend.draft.id, { action: 'approve' }))).code,
-    ).toBe('forbidden');
-    // la spesa nasce con il pacchetto ("in-approvazione"): prima del pacchetto non si approva (decisione 94)
-    const early = await rejects(call(capo, 'decideDraft', WS, spend.draft.id, { action: 'approve' }));
-    expect(early.code).toBe('invalid');
-    expect(early.message).toMatch(/pacchetto annunci collegato non è approvato/);
+    await rt.idle();
+    const kai = async () =>
+      (await call<DraftView[]>(capo, 'listDrafts', WS)).filter((d) => d.draft.agentSlug === 'tony-stark');
+    const first = await kai();
+    expect(first.map((d) => d.draft.actionId)).toEqual(['pacchetto-annunci']);
 
     // il Manager modifica e approva il pacchetto (non di spesa, non di pubblicazione)
-    const pack = tony.find((d) => d.draft.level === 'draft') as DraftView;
+    const pack = first[0] as DraftView;
     const payload = pack.draft.payload as { varianti: { cta: string }[] };
     const edited = await call<DraftView>(manager, 'decideDraft', WS, pack.draft.id, {
       action: 'edit',
@@ -293,13 +281,40 @@ describe('BackendDataSource (livello server, modalità simulata)', () => {
     });
     expect(edited.draft.status).toBe('edited');
     expect(edited.draft.diff).toContain('@@'); // diff unificato calcolato dal DataStore
+    await rt.idle();
+
+    const spend = (await kai()).find((d) => d.draft.level === 'spend') as DraftView;
+    expect(spend.draft.estimatedCostEur).toBeGreaterThan(0);
+    expect(spend).toMatchObject({ executionMode: 'generate', spend: { capEur: 0, mode: 'confirm' } });
+    expect(spend.needsMuapi).toBeUndefined();
+    expect(spend.followUps).toMatchObject([
+      { automationId: 'tony-stark.caricamento-campagna-pausa', afterFiles: true },
+    ]);
+    expect(
+      (await rejects(call(manager, 'decideDraft', WS, spend.draft.id, { action: 'approve' }))).code,
+    ).toBe('forbidden');
 
     const ok = await call<DraftView>(capo, 'decideDraft', WS, spend.draft.id, { action: 'approve' });
-    expect(ok.draft.status).toBe('executed');
-    expect(ok.draft.driveLinks.length).toBe(6);
-    expect(files(rt.driveDir).filter((f) => /03_Marketing[\\/]Ads Meta[\\/].*\.svg$/.test(f))).toHaveLength(
+    expect(ok.draft.status).toBe('approved');
+    expect(['queued', 'running']).toContain(ok.execution?.state);
+    expect([ok.canRetry, ok.canMarkDone]).toEqual([false, false]);
+    await rt.idle();
+    const done = (await kai()).find((d) => d.draft.id === spend.draft.id) as DraftView;
+    expect(done.draft.status).toBe('executed');
+    expect(done.execution).toBeNull();
+    // accanto alla scheda della bozza ci sono i sei file
+    expect(done.draft.driveLinks.filter((l) => l.name.endsWith('.png'))).toHaveLength(6);
+    expect(files(rt.driveDir).filter((f) => /03_Marketing[\\/]Ads Meta[\\/].*\.png$/.test(f))).toHaveLength(
       6,
     );
+    // solo adesso, con i file pronti, parte la campagna
+    const next = await rt.root.db.pg.query<{ n: number }>(
+      `select count(*)::int as n from public.job_queue
+       where automation_id = 'tony-stark.caricamento-campagna-pausa' and payload ->> 'draftId' = $1`,
+      [spend.draft.id],
+    );
+    expect(next.rows[0]?.n).toBe(1);
+
     type Costs = {
       entries: {
         entry: {
@@ -314,8 +329,8 @@ describe('BackendDataSource (livello server, modalità simulata)', () => {
     // le risposte tra agenti in chat (Kai a Nilo, run di Clark) sono nel registro a 0 € con i token, a parte
     const spendOf = (c: Costs) => c.entries.filter((e) => e.entry.service !== 'claude');
     const costs = await call<Costs>(capo, 'getCosts', WS);
-    expect(spendOf(costs)).toHaveLength(1);
-    expect(spendOf(costs)[0]?.entry.confirmedBy).toBe(U.giovanni);
+    expect(spendOf(costs)).toHaveLength(6); // una voce per ogni generazione
+    expect(new Set(spendOf(costs).map((e) => e.entry.confirmedBy))).toEqual(new Set([U.giovanni]));
     const replies = costs.entries.filter((e) => e.entry.service === 'claude');
     expect(replies.length).toBeGreaterThan(0);
     for (const r of replies) {
@@ -323,12 +338,15 @@ describe('BackendDataSource (livello server, modalità simulata)', () => {
       expect(r.entry.inputTokens).toBeGreaterThan(0);
     }
     expect(costs.aiByModel.find((a) => a.tier === 'haiku')?.inputTokens).toBeGreaterThan(0);
-    expect((await rejects(call(capo, 'decideDraft', WS, spend.draft.id, { action: 'approve' }))).code).toBe(
-      'conflict',
-    );
-    // l'esecuzione diretta ripetuta non rifà la spesa
+    // né un secondo ok, né «Riprova», né un'esecuzione diretta rifanno la spesa
+    for (const [m, ...a] of [
+      ['decideDraft', { action: 'approve' }],
+      ['retryDraft'],
+      ['markDraftDone'],
+    ] as const)
+      expect((await rejects(call(capo, m, WS, spend.draft.id, ...a))).code, m).toBe('conflict');
     await expect(rt.executeDraft(spend.draft.id, U.giovanni)).rejects.toThrow();
-    expect(spendOf(await call<Costs>(capo, 'getCosts', WS))).toHaveLength(1);
+    expect(spendOf(await call<Costs>(capo, 'getCosts', WS))).toHaveLength(6);
   }, 60_000);
 
   it('SMS: la modifica deve restare coerente con la chiamata mcp', async () => {
@@ -383,13 +401,13 @@ describe('BackendDataSource (livello server, modalità simulata)', () => {
     expect(ok.draft.payload).toEqual(mk('Ciao Giulia, grazie!', 'Ciao Giulia, grazie!'));
   });
 
-  it('video ads: la spesa approvata si stima dalle clip dello schema (generazioni), non da "immagini"', async () => {
+  it('video ads: dopo l’ok il computer genera le clip dello schema, una spesa per clip', async () => {
     const clip = (scene: number[], modello: string, durata_secondi: number) => ({
       scene,
       modello,
       prompt: 'Evening gym, people training seen from behind',
       durata_secondi,
-      costo_stimato_eur: 1.2,
+      costo_stimato_eur: 0.285,
     });
     const payload = {
       durata_secondi: 15,
@@ -403,28 +421,9 @@ describe('BackendDataSource (livello server, modalità simulata)', () => {
       cta: { testo: 'Prenota la prova', cta_meta: 'BOOK_NOW' },
       controllo_policy: { esito: 'conforme', note: 'Nessun attributo personale' },
       servizio: 'muapi',
-      generazioni: [clip([1], 'kling-v2.1-standard-i2v', 5), clip([2], 'kling-v2.1-master-t2v', 10)],
+      generazioni: [clip([1], 'wan2.2-text-to-video', 5), clip([2], 'wan2.2-text-to-video', 8)],
       fonte_prezzi: '@hq/costs pricelist.json (da verificare)',
     };
-    // listino: 0,225 USD + 1,20 USD a generazione, cambio 0,95
-    expect(videoEstimate(payload)).toMatchObject({ eur: 1.3538, clips: 2, model: null, service: 'muapi' });
-    // a crediti (Higgsfield) la stima non è nota: resta la conferma, mai un importo inventato
-    expect(videoEstimate({ ...payload, servizio: 'higgsfield' }).eur).toBeNull();
-    expect(() => videoEstimate({ immagini: 3 })).toThrow(/generazioni/);
-
-    // creatività statiche: servizio e modello vengono dal payload, non da un modello fisso
-    const base = { immagini: 4, servizio: 'muapi', modello: 'flux-kontext-pro-t2i' };
-    expect(imageEstimate(base)).toMatchObject({
-      eur: 0.114,
-      images: 4,
-      service: 'muapi',
-      model: 'flux-kontext-pro-t2i',
-    });
-    expect(imageEstimate({ ...base, modello: 'flux-kontext-max-t2i' }).eur).toBe(0.228);
-    expect(imageEstimate({ ...base, modello: 'modello-nuovo' }).eur).toBeNull();
-    expect(imageEstimate({ ...base, servizio: 'higgsfield' }).eur).toBeNull();
-    expect(() => imageEstimate({ immagini: 4 })).toThrow(/servizio/);
-
     const op = rt.userStore(U.operatore);
     const d = await op.drafts.create({
       workspaceId: WS,
@@ -437,7 +436,7 @@ describe('BackendDataSource (livello server, modalità simulata)', () => {
       title: 'Video 15 s "Tre mesi a 129 €"',
       rationale: '',
       estimatedImpact: null,
-      estimatedCostEur: 1.35,
+      estimatedCostEur: 0.57,
       payload,
       originalPayload: null,
       diff: null,
@@ -451,15 +450,21 @@ describe('BackendDataSource (livello server, modalità simulata)', () => {
       lockedUntil: null,
     });
     const ok = await call<DraftView>(capo, 'decideDraft', WS, d.id, { action: 'approve' });
-    expect(ok.draft.status).toBe('executed');
-    expect(ok.draft.driveLinks).toHaveLength(2);
-    expect(ok.draft.executionResult).toMatchObject({ clip: 2, spesaEur: 1.3538 });
+    expect(ok.executionMode).toBe('generate');
+    await rt.idle();
+    const done = (await rt.service.drafts.get(d.id)) as Draft;
+    expect(done.status).toBe('executed');
+    expect(done.driveLinks).toHaveLength(2);
+    expect(done.driveLinks.every((x) => x.name.endsWith('.mp4'))).toBe(true);
     const costs = await call<{
       entries: { entry: { draftId: string | null; units: number; costEstimatedEur: number } }[];
     }>(capo, 'getCosts', WS);
-    const entry = costs.entries.find((e) => e.entry.draftId === d.id)?.entry;
-    expect(entry).toMatchObject({ units: 2, costEstimatedEur: 1.3538 });
-  });
+    // listino: 0,30 USD a clip, cambio 0,95
+    expect(costs.entries.filter((e) => e.entry.draftId === d.id).map((e) => e.entry)).toMatchObject([
+      { units: 1, costEstimatedEur: 0.285 },
+      { units: 1, costEstimatedEur: 0.285 },
+    ]);
+  }, 30_000);
 
   it("approvazione dall'app con decideDraft: fuori tetto o sopra la stima salvata la spesa non si approva", async () => {
     const op = rt.userStore(U.operatore);

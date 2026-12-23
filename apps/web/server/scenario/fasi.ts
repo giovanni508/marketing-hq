@@ -594,26 +594,54 @@ export async function controllaPersone(a: Ambiente): Promise<void> {
   }
 }
 
-/** La spesa si approva solo dopo il pacchetto a cui è collegata: si prova, poi si approva il pacchetto. */
-async function approvaPacchetto(a: Ambiente, pacchetto: Draft): Promise<void> {
-  if (pacchetto.status !== 'pending') return;
-  const creativita = (await bozze(a)).find(
-    (d) => d.actionId === 'creativita-statiche' && d.runId === pacchetto.runId && d.status === 'pending',
-  );
-  if (creativita) {
-    const prima = await codice(a.chiama(a.capo, 'decideDraft', WS, creativita.id, { action: 'approve' }));
-    a.atteso('P6', 'spesa-prima-del-pacchetto-rifiutata', prima !== 'nessun errore', prima);
-  }
-  await a.chiama(a.capo, 'decideDraft', WS, pacchetto.id, { action: 'approve' });
-}
-
-/** Il caricamento parte da solo dopo l'ok al pacchetto; poi si rilancia a mano, scegliendo la stessa bozza. */
+/**
+ * La catena di Kai (decisione 554): ok al pacchetto, nasce la bozza di spesa con i prompt; ok del Capo alla spesa, il
+ * computer genera le immagini; con i file su Drive parte da solo il caricamento. Poi si rilancia a mano dal pacchetto.
+ */
 async function conPacchetto(a: Ambiente, l: Lancio): Promise<Lancio> {
   const pacchetto = (await bozze(a)).findLast((d) => d.actionId === 'pacchetto-annunci');
   if (!pacchetto) return l;
-  await approvaPacchetto(a, pacchetto);
-  await parteDaSolo(a, 'P4', nome(l), pacchetto);
+  if (pacchetto.status === 'pending')
+    await a.chiama(a.capo, 'decideDraft', WS, pacchetto.id, { action: 'approve' });
+  await parteDaSolo(a, 'P4', 'tony-stark.creativita-statiche', pacchetto);
+  const spesa = (await bozze(a)).findLast(
+    (d) => d.actionId === 'creativita-statiche' && obj(obj(d.payload).pacchetto).draftId === pacchetto.id,
+  );
+  a.atteso(
+    'P4',
+    'spesa-delle-immagini-da-approvare',
+    spesa?.status === 'pending' && (spesa.estimatedCostEur ?? 0) > 0,
+    spesa ? `${spesa.title}, ${spesa.estimatedCostEur} €` : 'nessuna bozza di spesa collegata al pacchetto',
+  );
+  if (spesa) {
+    await generaImmagini(a, spesa);
+    await parteDaSolo(a, 'P4', nome(l), spesa);
+  }
   return { ...l, parteDa: pacchetto.id };
+}
+
+/** Le immagini le fa il generatore finto anche con Claude vero: qui non si spende. */
+async function generaImmagini(a: Ambiente, spesa: Draft): Promise<void> {
+  const negata = await codice(a.chiama(a.manager, 'decideDraft', WS, spesa.id, { action: 'approve' }));
+  a.atteso('P4', 'spesa-solo-il-capo', negata === 'forbidden', negata);
+  await a.chiama(a.capo, 'decideDraft', WS, spesa.id, { action: 'approve' });
+  const fine = await a.attendi(
+    `immagini di ${spesa.title}`,
+    async () => (await a.rt.service.drafts.get(spesa.id)) as Draft,
+    (d) => d.status === 'executed' || d.status === 'failed',
+  );
+  const attese = list(obj(spesa.payload).generazioni).length;
+  // tra i link c'è anche la scheda della bozza
+  const immagini = fine.driveLinks.filter((l) => l.name.endsWith('.png')).length;
+  const costi = (
+    await a.rt.root.db.pg.query('select 1 from public.cost_ledger where draft_id = $1', [spesa.id])
+  ).rows.length;
+  a.atteso(
+    'P4',
+    'immagini-generate-dopo-l-ok',
+    fine.status === 'executed' && attese > 0 && attese === immagini && costi === attese,
+    `${fine.status}: ${immagini} immagini su Drive e ${costi} voci di spesa, su ${attese} chieste`,
+  );
 }
 
 async function p4(a: Ambiente): Promise<void> {
@@ -621,7 +649,6 @@ async function p4(a: Ambiente): Promise<void> {
     a.chiama(a.capo, 'saveAgentOptions', WS, slug, valori, a.clientId);
   await opzioni('tony-stark', {
     offerta: 'Lezione di prova e primo mese a 69 €',
-    includi_creativita: true,
     numero_varianti: 3,
   });
   await opzioni('clark-kent', { link_recensioni: 'https://studio-vertice.example/recensione' });
@@ -774,13 +801,6 @@ async function p6(a: Ambiente): Promise<void> {
     );
   }
 
-  const creativita = una('creativita-statiche');
-  const pacchetto = tutte.find((d) => d.actionId === 'pacchetto-annunci' && d.runId === creativita?.runId);
-  if (creativita && pacchetto) {
-    await approvaPacchetto(a, (await a.rt.service.drafts.get(pacchetto.id)) as Draft);
-    const r = await a.chiama<DraftView>(a.capo, 'decideDraft', WS, creativita.id, { action: 'approve' });
-    a.atteso('P6', 'spesa-simulata-eseguita', r.draft.status === 'executed', r.draft.status);
-  }
   const risposta = una('pubblica-risposta');
   if (risposta) {
     await a.chiama(a.capo, 'decideDraft', WS, risposta.id, { action: 'approve' });

@@ -41,6 +41,8 @@ describe('scenario del cliente immaginario (modo finto)', () => {
       'ogni-scrittura-è-una-bozza-approvata',
       'eseguita-una-volta form-calendari',
       'eseguita-una-volta caricamento-campagna-pausa',
+      'parte-da-solo tony-stark.creativita-statiche',
+      'immagini-generate-dopo-l-ok',
       'parte-da-solo tony-stark.caricamento-campagna-pausa',
       'parte-da-solo giovanni.montaggio-funnel',
       'parte-da-solo giovanni.montaggio-email',

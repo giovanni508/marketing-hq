@@ -31,6 +31,7 @@ import { fileTitle } from '@/lib/officina';
 import { useRunSources } from '@/lib/use-run-sources';
 import { isZenoPlan } from '@/lib/zeno-plan';
 import { DraftEditor } from './editor';
+import { type ExecutionAct, ExecutionPanel } from './execution';
 import { DraftFiles } from './files';
 import { decidedText, whatHappens } from './logic';
 import { editableOf, editedPayload, ManualSteps, McpCall, Preview } from './preview';
@@ -69,7 +70,7 @@ export function DraftDetail({
   onDecided: () => void;
   /** La bozza è stata eliminata. */
   onDeleted: () => void;
-  /** Il passo a mano è stato segnato come fatto. */
+  /** Non aspetta più chi guarda: fatta a mano, rimessa in coda o chiusa. */
   onDone: () => void;
   /** Apre una bozza prodotta da un passo del piano. */
   onOpenDraft: (draftId: string) => void;
@@ -86,7 +87,7 @@ export function DraftDetail({
   // copia solo locale: esiste se il server non rispondeva al "Salva"
   const [hasLocal, setHasLocal] = useState(false);
   const [reason, setReason] = useState('');
-  const [busy, setBusy] = useState<null | 'approve' | 'edit' | 'reject' | 'done' | 'save'>(null);
+  const [busy, setBusy] = useState<null | 'approve' | 'edit' | 'reject' | 'save' | ExecutionAct>(null);
   const [err, setErr] = useState<string | null>(null);
   const pending = d.status === 'pending';
   const del = useDeleteDrafts(workspaceId);
@@ -198,16 +199,26 @@ export function DraftDetail({
       setBusy(null);
     }
   }
-  async function markDone() {
+  /** Dopo l'ok: segnarla come fatta, farla ripartire, o dire com'è andata quando non si sa. */
+  async function act(a: ExecutionAct) {
     if (!workspaceId) return;
-    setBusy('done');
+    setBusy(a);
     setErr(null);
     try {
-      await ds.markDraftDone(workspaceId, d.id);
-      toast('Segnata come fatta.', 'ok');
-      onDone();
+      if (a === 'retry') {
+        await ds.retryDraft(workspaceId, d.id, v.messageCost ?? undefined);
+        toast('Rimessa in coda.', 'ok');
+      } else if (a === 'done') {
+        await ds.markDraftDone(workspaceId, d.id);
+        toast('Segnata come fatta.', 'ok');
+      } else {
+        await ds.confirmDraftOutcome(workspaceId, d.id, a === 'happened' ? 'executed' : 'not_executed');
+        toast(a === 'happened' ? 'Chiusa: è andata a buon fine.' : 'Segnato: ora si può riprovare.', 'ok');
+      }
+      // «non è avvenuta» resta aperta: adesso ha «Riprova»
+      if (a !== 'not-happened') onDone();
     } catch (e) {
-      setErr(e instanceof Error ? e.message : 'Non riesco a segnarla come fatta.');
+      setErr(e instanceof Error ? e.message : 'Non è riuscito: riprova tra poco.');
     } finally {
       setBusy(null);
     }
@@ -234,6 +245,8 @@ export function DraftDetail({
     }
   }
 
+  const actBusy =
+    busy === 'retry' || busy === 'done' || busy === 'happened' || busy === 'not-happened' ? busy : null;
   const locked = v.lockedByOther;
   const disabledAll = !v.canDecide || locked || busy != null;
 
@@ -406,8 +419,9 @@ export function DraftDetail({
               <McpCall draft={d} />
               <BrowserPlanSection draft={d} />
               {v.executionMode === 'manual' ? (
-                <ManualSteps v={v} busy={busy === 'done'} onDone={() => void markDone()} />
+                <ManualSteps v={v} busy={busy === 'done'} onDone={() => void act('done')} />
               ) : null}
+              <ExecutionPanel v={v} busy={actBusy} error={pending ? null : err} onAct={(a) => void act(a)} />
             </>
           )}
           <Outcome v={v} />
@@ -694,28 +708,17 @@ function SpendRule({ v, pending }: { v: DraftView; pending: boolean }) {
   );
 }
 
-/** Dopo la decisione: chi la esegue, com'è andata, se è stata cambiata. */
+/** Dopo la decisione: l'esito delle azioni simulate, e se la bozza è stata cambiata. */
 function Outcome({ v }: { v: DraftView }) {
   const d = v.draft;
-  const auto = v.executionMode === 'mcp' || v.executionMode === 'browser';
+  const ended = d.status === 'executed' || d.status === 'failed';
   return (
     <>
-      {(d.status === 'approved' || d.status === 'edited') && auto ? (
+      {ended && (v.executionMode === 'simulated' || v.executionMode === 'none') ? (
         <p className={NOTE}>
-          Approvata. La esegue da sola il computer di chi l&rsquo;ha approvata, appena è acceso,{' '}
-          {v.executionMode === 'browser' ? 'con il browser' : 'con il connettore'}. L&rsquo;esito arriva qui e
-          nel feed.
-        </p>
-      ) : null}
-      {(d.status === 'executed' || d.status === 'failed') && v.executionMode !== 'manual' ? (
-        <p className={NOTE}>
-          {auto
-            ? d.status === 'executed'
-              ? `Azione eseguita${d.executedAt ? ` il ${dateTime(d.executedAt)}` : ''}, una volta sola.`
-              : 'L’esecuzione non è riuscita. Il motivo è nel feed.'
-            : d.status === 'executed'
-              ? `Azione eseguita (simulata)${d.executedAt ? ` il ${dateTime(d.executedAt)}` : ''}, una volta sola.`
-              : 'L’esecuzione simulata non è riuscita: si può ritentare (al massimo 3 tentativi in tutto).'}
+          {d.status === 'executed'
+            ? `Azione eseguita (simulata)${d.executedAt ? ` il ${dateTime(d.executedAt)}` : ''}, una volta sola.`
+            : 'L’esecuzione simulata non è riuscita.'}
         </p>
       ) : null}
       {d.diff && d.status === 'edited' ? (

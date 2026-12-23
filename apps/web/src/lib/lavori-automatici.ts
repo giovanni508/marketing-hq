@@ -17,11 +17,10 @@ export function followUpText(list: readonly DraftFollowUp[] | undefined): string
   const stuck = (list ?? []).filter((f) => f.missing);
   const out: string[] = [];
   const [one] = go;
-  if (go.length === 1 && one) out.push(`Subito dopo parte ${heroOf(one.agentSlug)}: ${lower(one.name)}.`);
+  const when = go.some((f) => f.afterFiles) ? 'Quando i file sono pronti' : 'Subito dopo';
+  if (go.length === 1 && one) out.push(`${when} parte ${heroOf(one.agentSlug)}: ${lower(one.name)}.`);
   else if (go.length > 1)
-    out.push(
-      `Subito dopo partono ${go.map((f) => `${heroOf(f.agentSlug)} (${lower(f.name)})`).join(' e ')}.`,
-    );
+    out.push(`${when} partono ${go.map((f) => `${heroOf(f.agentSlug)} (${lower(f.name)})`).join(' e ')}.`);
   for (const f of stuck)
     out.push(
       `Dopo toccherebbe a ${heroOf(f.agentSlug)} (${lower(f.name)}), ma al cliente manca ${missingAccountText(f.missing as string)}.`,

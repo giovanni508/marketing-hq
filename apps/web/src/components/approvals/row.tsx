@@ -6,7 +6,7 @@ import { Lock } from '@phosphor-icons/react';
 import type { DraftView } from '@/data/types';
 import { eur, relTime } from '@/lib/fmt';
 import { useNow } from '@/lib/hooks';
-import { toDoByHand } from './logic';
+import { waitingLabel } from './logic';
 
 export const DRAFT_STATUS: Record<Draft['status'], { label: string; color: string }> = {
   pending: { label: 'In attesa', color: 'var(--color-signal)' },
@@ -14,13 +14,14 @@ export const DRAFT_STATUS: Record<Draft['status'], { label: string; color: strin
   edited: { label: 'Modificata e approvata', color: 'var(--color-info)' },
   rejected: { label: 'Rifiutata', color: 'var(--color-bad)' },
   executed: { label: 'Eseguita', color: 'var(--color-ok)' },
-  failed: { label: 'Esecuzione fallita', color: 'var(--color-bad)' },
+  failed: { label: 'Non riuscita', color: 'var(--color-bad)' },
 };
 
 /** Riga dell'elenco: titolo, agente e cliente. Le etichette ci sono solo quando dicono qualcosa di diverso dal solito. */
 export function DraftRow({ v, showStatus }: { v: DraftView; showStatus: boolean }) {
   const now = useNow();
   const d = v.draft;
+  const waiting = waitingLabel(v);
   return (
     <>
       <AgentAvatar name={v.agent.name} color={v.agent.color} size={38} />
@@ -37,7 +38,7 @@ export function DraftRow({ v, showStatus }: { v: DraftView; showStatus: boolean 
           {showStatus ? (
             <Badge color={DRAFT_STATUS[d.status].color}>{DRAFT_STATUS[d.status].label}</Badge>
           ) : null}
-          {toDoByHand(v) ? <Badge color="var(--color-signal)">Da fare a mano</Badge> : null}
+          {waiting ? <Badge color={`var(--color-${waiting.tone})`}>{waiting.text}</Badge> : null}
           {d.estimatedCostEur ? <Badge color="var(--color-bad)">{eur(d.estimatedCostEur)}</Badge> : null}
           {v.lockedByName ? <Badge color="var(--color-info)">{v.lockedByName} la modifica</Badge> : null}
           {d.status === 'pending' && !v.canDecide ? (
