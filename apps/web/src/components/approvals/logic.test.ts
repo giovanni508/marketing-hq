@@ -5,11 +5,14 @@ import {
   bulkBlock,
   confirmApproveText,
   decidedText,
+  doneText,
   draftsOf,
+  executionText,
   isInTab,
   manualSteps,
   nextAfter,
   tabOf,
+  waitingLabel,
   waitsForMe,
   whatHappens,
 } from './logic';
@@ -207,6 +210,132 @@ describe('dopo l’ok può partire un altro agente', () => {
   it('se al cliente manca l’account dice che resta fermo e perché', () => {
     expect(whatHappens(pack({ followUps: [{ ...kai, missing: 'meta-ads' }] }))).toBe(
       'Dopo toccherebbe a Kai (caricamento campagna in pausa), ma al cliente manca l’account Meta.',
+    );
+  });
+});
+
+const spend = (over: Over = {}) =>
+  view('s', {
+    executionMode: 'generate',
+    ...over,
+    draft: {
+      agentSlug: 'tony-stark',
+      actionId: 'creativita-statiche',
+      level: 'spend',
+      payload: {
+        servizio: 'muapi',
+        modello: 'nano-banana-2',
+        idVarianti: ['V1'],
+        formati: ['1080x1350', '1080x1920'],
+        generazioni: ['1080x1350', '1080x1920'].map((formato) => ({
+          variante: 'V1',
+          formato,
+          prompt: 'Una sala pesi la sera, persone viste di spalle, luce calda',
+        })),
+      },
+      ...over.draft,
+    },
+  });
+const clip = (over: Over = {}) =>
+  view('c', {
+    executionMode: 'generate',
+    ...over,
+    draft: {
+      agentSlug: 'tony-stark',
+      actionId: 'script-video-ads',
+      level: 'spend',
+      payload: {
+        servizio: 'muapi',
+        formato: '1080x1920',
+        generazioni: [
+          { modello: 'wan2.2-text-to-video', durata_secondi: 5, prompt: 'Una sala pesi la sera, luce calda' },
+        ],
+      },
+      ...over.draft,
+    },
+  });
+
+describe('approvata, e poi serve ancora qualcuno', () => {
+  const exec = (state: 'queued' | 'running' | 'not_started' | 'failed' | 'unverified', over: Over = {}) =>
+    spend({ execution: { state, note: null }, ...over, draft: { status: 'approved', ...over.draft } });
+
+  it('«Da fare» raccoglie anche ciò che non è riuscito o è incerto; ciò che è in coda no', () => {
+    expect(tabOf(exec('failed', { canRetry: true }))).toBe('fare');
+    expect(tabOf(exec('unverified', { canConfirmOutcome: true }))).toBe('fare');
+    expect(tabOf(exec('queued'))).toBe('decise');
+    // chi non può farla ripartire non se la trova tra le cose da fare
+    expect(tabOf(exec('failed'))).toBe('decise');
+  });
+
+  it('la riga dell’elenco dice cosa si aspetta, e il dubbio viene prima di tutto', () => {
+    const label = (v: DraftView) => waitingLabel(v)?.text ?? null;
+    expect(label(exec('unverified', { canConfirmOutcome: true, canMarkDone: true }))).toBe('Da controllare');
+    expect(label(exec('failed', { canRetry: true, canMarkDone: true }))).toBe('Da riprovare');
+    expect(label(exec('failed', { canMarkDone: true }))).toBe('Da fare a mano');
+    expect(label(exec('running'))).toBe('Al lavoro');
+    expect(label(exec('queued'))).toBe('In coda');
+    expect(label(view('x'))).toBeNull();
+  });
+
+  it('dopo un errore dice cosa succede riprovando, o chi può farlo', () => {
+    const body = (v: DraftView) => executionText(v, v.execution as never).body;
+    expect(body(exec('failed', { canRetry: true }))).toMatch(/solo i file che mancano/);
+    expect(body(exec('failed', { canRetry: true, executionMode: 'mcp' }))).toBe(
+      'Con «Riprova» torna in coda.',
+    );
+    expect(body(exec('failed', { canMarkDone: true }))).toMatch(/tentativi sono finiti/);
+    expect(body(exec('failed'))).toBe('La fa ripartire chi può approvarla.');
+    expect(body(exec('not_started', { canRetry: true }))).toMatch(/Non è successo niente/);
+  });
+
+  it('se l’esito è incerto chiede di guardare prima, con risposte che si capiscono', () => {
+    const t = (v: DraftView) => executionText(v, { state: 'unverified', note: null });
+    expect(t(exec('unverified', { canConfirmOutcome: true }))).toMatchObject({
+      body: 'Controlla sul servizio prima di rifarla, per non pagarla due volte.',
+      yes: 'Sono state generate',
+      no: 'Non sono state generate',
+    });
+    expect(t(clip())).toMatchObject({ yes: 'Sono stati generati', no: 'Non sono stati generati' });
+    expect(t(view('m', { executionMode: 'browser' }))).toMatchObject({
+      body: 'Il Capo controlla sul servizio prima di rifarla, per non farla due volte.',
+      yes: 'È andata a buon fine',
+      no: 'Non è avvenuta',
+    });
+  });
+
+  it('una volta fatta dice com’è finita', () => {
+    const done = (executionResult: unknown, v = spend) =>
+      doneText(v({ draft: { status: 'executed', executionResult } }));
+    expect(done(null)).toBe('Su Drive: 2 immagini.');
+    expect(done(null, clip)).toBe('Su Drive: 1 video.');
+    expect(done({ manuale: true })).toBe('Segnata come fatta a mano.');
+    expect(done({ conferma: { esito: 'executed' } })).toMatch(/Capo ha controllato/);
+    expect(doneText(view('m', { executionMode: 'mcp' }))).toBe('Fatta, una volta sola.');
+  });
+});
+
+describe('una spesa che genera file', () => {
+  it('prima dell’ok dice quanti file, con cosa e dove finiscono', () => {
+    expect(whatHappens(spend())).toBe(
+      'Con il tuo ok il tuo computer genera 2 immagini con MuAPI, una volta sola. I file vanno su Drive.',
+    );
+    expect(whatHappens(spend({ needsMuapi: true }))).toBe(
+      'Con il tuo ok le immagini restano in coda: su nessun tuo computer MuAPI è collegato.',
+    );
+    expect(decidedText('approve', spend())).toBe('Approvata. Ora il tuo computer genera le immagini.');
+    expect(decidedText('approve', clip())).toBe('Approvata. Ora il tuo computer genera i video.');
+  });
+
+  it('chi viene dopo aspetta i file, e il testo non promette che parte subito', () => {
+    const next = {
+      agentSlug: 'tony-stark',
+      automationId: 'tony-stark.caricamento-campagna-pausa',
+      name: 'Caricamento campagna in pausa',
+      missing: null,
+      afterFiles: true as const,
+    };
+    expect(whatHappens(spend({ followUps: [next] }))).toMatch(
+      /Quando i file sono pronti parte Kai: caricamento campagna in pausa\.$/,
     );
   });
 });

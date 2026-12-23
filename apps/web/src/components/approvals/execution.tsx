@@ -32,7 +32,7 @@ export function ExecutionPanel({
   if (!runsByItself(v.executionMode)) return null;
   if (v.draft.status === 'executed')
     return (
-      <p className="mt-5 flex items-start gap-2 text-sm text-text-dim">
+      <p className="flex items-start gap-2 text-sm text-text-dim">
         <CheckCircle size={17} weight="fill" aria-hidden className="mt-0.5 shrink-0 text-ok" />
         <span>
           {doneText(v)}
@@ -61,7 +61,7 @@ export function ExecutionPanel({
     <section
       aria-label="A che punto è"
       className={cn(
-        'mt-5 rounded-card border p-4',
+        'rounded-card border p-4',
         mine ? 'border-signal/60 bg-signal/5' : 'border-line bg-surface-3/25',
       )}
     >

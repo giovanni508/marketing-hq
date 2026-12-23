@@ -17,6 +17,12 @@ export const DRAFT_STATUS: Record<Draft['status'], { label: string; color: strin
   failed: { label: 'Non riuscita', color: 'var(--color-bad)' },
 };
 
+/** Lo stato da mostrare: se non si sa com'è andata non è «Non riuscita» (decisione 560). */
+export const statusOf = (v: DraftView): { label: string; color: string } =>
+  v.execution?.state === 'unverified'
+    ? { label: 'Esito incerto', color: 'var(--color-signal)' }
+    : DRAFT_STATUS[v.draft.status];
+
 /** Riga dell'elenco: titolo, agente e cliente. Le etichette ci sono solo quando dicono qualcosa di diverso dal solito. */
 export function DraftRow({ v, showStatus }: { v: DraftView; showStatus: boolean }) {
   const now = useNow();
@@ -35,8 +41,8 @@ export function DraftRow({ v, showStatus }: { v: DraftView; showStatus: boolean 
           <span className="shrink-0 text-xs text-text-faint">{relTime(d.createdAt, now)}</span>
         </span>
         <span className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs text-text-faint empty:hidden">
-          {showStatus ? (
-            <Badge color={DRAFT_STATUS[d.status].color}>{DRAFT_STATUS[d.status].label}</Badge>
+          {showStatus && !v.canConfirmOutcome ? (
+            <Badge color={statusOf(v).color}>{statusOf(v).label}</Badge>
           ) : null}
           {waiting ? <Badge color={`var(--color-${waiting.tone})`}>{waiting.text}</Badge> : null}
           {d.estimatedCostEur ? <Badge color="var(--color-bad)">{eur(d.estimatedCostEur)}</Badge> : null}

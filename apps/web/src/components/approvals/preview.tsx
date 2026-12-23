@@ -1,11 +1,12 @@
 'use client';
 
-import { type Draft, readMediaPlan } from '@hq/core/browser';
+import { type Draft, mediaPlanOf, readMediaPlan } from '@hq/core/browser';
 import { Balloon, Button, cn } from '@hq/ui';
 import type { DraftView } from '@/data/types';
 import { callsOf } from '@/lib/calls';
 import { alignEdit, editProblem } from '@/lib/payload-edit';
 import { manualSteps, waitsForMe } from './logic';
+import { MediaList } from './media-list';
 import { Part, PayloadView } from './payload';
 import { Variants } from './variants';
 
@@ -101,7 +102,17 @@ function spendByHand(d: Draft): string {
 }
 
 /** Azione manuale (`mcpOperations: []`): istruzioni dal payload e, a bozza approvata, "Segna come fatto". */
-export function ManualSteps({ v, onDone, busy }: { v: DraftView; onDone: () => void; busy: boolean }) {
+export function ManualSteps({
+  v,
+  onDone,
+  busy,
+  error,
+}: {
+  v: DraftView;
+  onDone: () => void;
+  busy: boolean;
+  error: string | null;
+}) {
   const p = v.draft.payload as Record<string, unknown> | null;
   const steps = manualSteps(v.draft);
   const risks = Array.isArray(p?.rischi) ? ((p?.rischi ?? []) as unknown[]).map(String) : [];
@@ -157,16 +168,31 @@ export function ManualSteps({ v, onDone, busy }: { v: DraftView; onDone: () => v
           Solo chi può approvare questa bozza la segna come fatta.
         </p>
       ) : null}
+      {error ? (
+        <p role="alert" className="mt-2 text-sm text-bad">
+          {error}
+        </p>
+      ) : null}
     </section>
   );
 }
 
 /** Mostrati altrove nella scheda: la richiesta che parte, i passi nel browser, le istruzioni a mano. */
 const ELSEWHERE = ['mcp', 'browser', 'istruzioni_operatore', 'rischi'];
+/** Già dentro l'elenco delle generazioni. */
+const IN_MEDIA = ['generazioni', 'idVarianti', 'formati', 'immagini', 'servizio', 'modello', 'fonte_prezzi'];
 
 /** Il contenuto della bozza, nella forma in cui verrà visto. `below`: sopra ci sono già i file consegnati. */
 export function Preview({ draft, color, below = false }: { draft: Draft; color: string; below?: boolean }) {
   const p = draft.payload as Record<string, unknown> | null;
+  const media = mediaPlanOf(draft.actionId, draft.payload);
+  if (media)
+    return (
+      <div className="flex flex-col gap-5">
+        <MediaList items={media.items} />
+        <PayloadView payload={p} skip={[...ELSEWHERE, ...IN_MEDIA]} open={false} />
+      </div>
+    );
   if (p && Array.isArray(p.varianti) && p.varianti.length > 0)
     return (
       <div className="flex flex-col gap-5">

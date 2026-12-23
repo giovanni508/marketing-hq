@@ -35,7 +35,7 @@ import { type ExecutionAct, ExecutionPanel } from './execution';
 import { DraftFiles } from './files';
 import { decidedText, whatHappens } from './logic';
 import { editableOf, editedPayload, ManualSteps, McpCall, Preview } from './preview';
-import { DRAFT_STATUS } from './row';
+import { statusOf } from './row';
 
 /** Telefono: Modifica e Rifiuta diventano quadrati con icona sopra e parola sotto, così "Approva" ha lo spazio che serve. */
 const SIDE_BTN =
@@ -301,9 +301,7 @@ export function DraftDetail({
               {v.client ? ` per ${v.client.name}` : ''}, {relTime(d.createdAt, now)}
             </p>
             <p className="mt-2 flex flex-wrap items-center gap-1.5">
-              {pending ? null : (
-                <Badge color={DRAFT_STATUS[d.status].color}>{DRAFT_STATUS[d.status].label}</Badge>
-              )}
+              {pending ? null : <Badge color={statusOf(v).color}>{statusOf(v).label}</Badge>}
               <LevelBadge level={d.level} />
               {d.isPublication ? <Badge>Pubblica all&rsquo;esterno</Badge> : null}
               {d.requiresCapo ? <Badge>La decide il Capo</Badge> : null}
@@ -332,7 +330,10 @@ export function DraftDetail({
           </p>
         ) : null}
 
-        {v.spend ? <SpendRule v={v} pending={pending} /> : null}
+        {/* dopo l'ok è la prima cosa che si vuole sapere: sta sopra al contenuto */}
+        <ExecutionPanel v={v} busy={actBusy} error={pending ? null : err} onAct={(a) => void act(a)} />
+
+        {pending && v.spend ? <SpendRule v={v} /> : null}
 
         <section aria-label="Anteprima">
           {mode === 'edit' ? (
@@ -419,9 +420,13 @@ export function DraftDetail({
               <McpCall draft={d} />
               <BrowserPlanSection draft={d} />
               {v.executionMode === 'manual' ? (
-                <ManualSteps v={v} busy={busy === 'done'} onDone={() => void act('done')} />
+                <ManualSteps
+                  v={v}
+                  busy={busy === 'done'}
+                  error={pending ? null : err}
+                  onDone={() => void act('done')}
+                />
               ) : null}
-              <ExecutionPanel v={v} busy={actBusy} error={pending ? null : err} onAct={(a) => void act(a)} />
             </>
           )}
           <Outcome v={v} />
@@ -568,14 +573,25 @@ export function DraftDetail({
                   aria-keyshortcuts="Control+Enter"
                   onClick={() => void run('approve')}
                 >
-                  {busy === 'approve' ? <WorkOrb /> : <ThumbsUp size={18} weight="fill" aria-hidden />}
+                  {busy === 'approve' ? (
+                    <WorkOrb />
+                  ) : (
+                    // sul telefono il posto serve al prezzo, che si deve leggere per intero
+                    <ThumbsUp
+                      size={18}
+                      weight="fill"
+                      aria-hidden
+                      className={d.estimatedCostEur ? 'max-md:hidden' : undefined}
+                    />
+                  )}
                   {busy === 'approve' ? (
                     'Approvo…'
                   ) : d.estimatedCostEur ? (
-                    <>
-                      <span className="max-md:hidden">Approva la spesa di {eur(d.estimatedCostEur)}</span>
-                      <span className="truncate md:hidden">Approva {eur(d.estimatedCostEur)}</span>
-                    </>
+                    // stretto: «la spesa di» resta per chi ascolta, così i tre pulsanti stanno in fila
+                    <span className="truncate">
+                      Approva <span className="@max-2xl:sr-only">la spesa di </span>
+                      {eur(d.estimatedCostEur)}
+                    </span>
                   ) : (
                     'Approva'
                   )}
@@ -667,7 +683,7 @@ function Mover({
   );
 }
 
-function SpendRule({ v, pending }: { v: DraftView; pending: boolean }) {
+function SpendRule({ v }: { v: DraftView }) {
   const s = v.spend;
   if (!s) return null;
   return (
@@ -701,7 +717,7 @@ function SpendRule({ v, pending }: { v: DraftView; pending: boolean }) {
           ))}
         </ul>
       ) : null}
-      {pending && s.mode === 'confirm' ? (
+      {s.mode === 'confirm' ? (
         <p className="mt-2 text-[13px] text-text-dim">Approvando confermi la spesa.</p>
       ) : null}
     </section>
