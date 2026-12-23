@@ -457,8 +457,7 @@ function locationUsers(data         , locationIds                   )           
     const roles = isObj(u.roles) ? u.roles : {};
     const direct =
       Array.isArray(roles.locationIds) && roles.locationIds.some((l) => locationIds.includes(String(l)));
-    const everywhere =
-      roles.type === 'agency' && roles.role === 'admin' && roles.restrictSubAccount !== true;
+    const everywhere = roles.type === 'agency' && roles.role === 'admin' && roles.restrictSubAccount !== true;
     if (!direct && !everywhere) return [];
     const full = typeof u.name === 'string' && u.name.trim() ? u.name : [u.firstName, u.lastName];
     const name = [full]
@@ -475,7 +474,11 @@ function locationUsers(data         , locationIds                   )           
       },
     ];
   });
-  return { users, letti: data.users.length, ...(typeof data.count === 'number' ? { count: data.count } : {}) };
+  return {
+    users,
+    letti: data.users.length,
+    ...(typeof data.count === 'number' ? { count: data.count } : {}),
+  };
 }
 
 /**
