@@ -253,6 +253,8 @@ export interface TaskSpec {
   selfAssessment: boolean;
   /** Run che esegue una bozza già approvata. */
   execution?: boolean;
+  /** Modelli per immagini e video che HQ sa usare, con il prezzo (`mediaPriceList`, decisione 576). */
+  mediaPrices?: string | null;
   /** Soglia e criteri che la consegna deve superare. */
   rubric: RubricCriterion[];
   minScore: number;
@@ -556,6 +558,10 @@ export function buildDraftPrompt(contextMarkdown: string, task: TaskSpec, revisi
         : renderRubric(task.rubric, task.minScore)
     }`,
   );
+  if (task.mediaPrices)
+    parts.push(
+      `## Modelli per immagini e video, con il prezzo\nHQ genera da solo solo con questi. I prezzi sono in euro, arrotondati per eccesso: moltiplicali per ciò che generi, senza margini. HQ rifà il conto. In \`fonte_prezzi\` scrivi «listino di HQ».\n\n${task.mediaPrices}`,
+    );
   parts.push(buildDeliveryProtocol(task, revision?.attempt ?? 1));
   if (!task.execution) parts.push(NARRATION_NOTE);
   if (revision) {

@@ -475,6 +475,42 @@ describe('il cliente dice sì', () => {
     const again = await scheduler().handlePlanApproved({ workspaceId: WS, planId: plan.id });
     expect(again.enqueued).toEqual([]);
   });
+
+  it('chi prepara la spesa riceve i modelli con i prezzi, chi scrive un report no', async () => {
+    const plan = await planOf();
+    const promptOf = async (automationId: string, options: Record<string, string>) => {
+      let prompt = '';
+      await new Runner({
+        store: w.capo,
+        executor: new FakeExecutor((req) => {
+          prompt = req.prompt;
+          return 'niente';
+        }),
+        drive: w.drive,
+        bus: w.bus,
+        agents: real,
+        outputWriter: driveOutputWriter({ drive: w.drive, store: w.capo.clients }),
+        spendPricer: () => ({ eur: 0.0855, unverified: true }),
+      } as never)
+        .launch({
+          workspaceId: WS,
+          agentSlug: SOLE,
+          clientId: CLIENT,
+          launchedBy: U.giovanni,
+          deviceId: DEVICE.pcUfficio,
+          automationId,
+          options,
+        } as never)
+        .catch(() => null);
+      return prompt;
+    };
+    const spend = await promptOf('wanda-maximoff.visual-e-caption', { socialPlanId: plan.id });
+    expect(spend).toContain('## Modelli per immagini e video, con il prezzo');
+    expect(spend).toContain("- `nano-banana-2`: 0,09 € l'una");
+    const report = await promptOf('wanda-maximoff.report-social', {});
+    expect(report).toContain('## Formato della consegna');
+    expect(report).not.toContain('## Modelli per immagini e video');
+  });
 });
 
 describe('dai file ai post', () => {

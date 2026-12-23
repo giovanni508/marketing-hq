@@ -4,7 +4,7 @@
  * Fonti: `agents/<slug>/agent.json` e `prompt.md` (manifest e prompt), `packages/core` (catalogo con eroi, voci,
  * colori e connettori; automazioni; livelli di approvazione; regole di chi risponde in chat; letture GHL ammesse;
  * strumenti sempre negati; account del modulo «Nuovo cliente» e template delle cartelle Drive),
- * `packages/drive` (cartelle mensili degli output), `packages/connectors/registry.json` (connettori, strumenti di
+ * `packages/drive` (cartelle mensili degli output), `packages/costs` (prezzi dei modelli), `packages/connectors/registry.json` (connettori, strumenti di
  * lettura e scrittura).
  * Testi scritti a mano: `testi.ts` (traduzione web → light e modelli dei file) e `guardia.ts` (logica della guardia).
  *
@@ -58,6 +58,7 @@ import {
 import { GHL_REDUCED_OPERATIONS } from '../../packages/core/src/guard/ghl-reduce.ts';
 import { META_ACCOUNT_FIELDS, META_NEVER_IN_RUNS } from '../../packages/core/src/guard/meta-scope.ts';
 import { approvalSources, producesFiles } from '../../packages/core/src/jobs/after-approval.ts';
+import { mediaPriceList } from '../../packages/core/src/media/prices.ts';
 import { MATERIAL_FOLDERS } from '../../packages/core/src/runner/context.ts';
 import { FINISH_WORK_RULES } from '../../packages/core/src/runner/finish-work.ts';
 import { ghlReadsFor } from '../../packages/core/src/runner/ghl-scope.ts';
@@ -74,6 +75,7 @@ import {
   STYLE_LIMITS,
   StyleGuideReply,
 } from '../../packages/core/src/style/index.ts';
+import { listinoSpendPricer } from '../../packages/costs/src/pricing.ts';
 import { MONTHLY_FOLDERS } from '../../packages/drive/src/output.ts';
 import {
   ARGOMENTO_RIDUCE,
@@ -121,6 +123,7 @@ import {
   ONBOARDING_CLIENTE,
   ONBOARDING_MATERIALI,
   regoleMateriali,
+  regoleModelli,
   type SezioneOnboarding,
   schedaEsempio,
   TRADUZIONE_WEB_LIGHT,
@@ -759,6 +762,7 @@ ${squadraTabella(agenti, registro)}
 
 Cosa fa ognuno, automazione per automazione: \`squadra/chi-fa-cosa.md\`. Connettori: \`squadra/connettori.md\`. Skill: \`squadra/skill.md\`.
 Guida di stile di un cliente: \`squadra/guida-di-stile.md\`. Materiali di un cliente: \`squadra/materiali.md\`.
+Modelli per immagini e video, con i prezzi: \`squadra/modelli.md\`.
 
 ## Avvio (quando il Capo incolla il prompt di avvio)
 
@@ -1669,6 +1673,15 @@ export function generaHqLight(repoRoot: string): Map<string, string> {
       documenti: MATERIALS_READ,
       altri: MATERIALS_LISTED,
     })}`,
+  );
+  out.set(
+    'squadra/modelli.md',
+    `<!-- ${AVVISO_GENERATO} -->\n\n${regoleModelli(
+      mediaPriceList(
+        agenti.flatMap((a) => a.manifest.actions.map((x) => x.id)),
+        listinoSpendPricer,
+      ) ?? '',
+    )}`,
   );
   out.set('memoria/LEGGIMI.md', LEGGIMI_MEMORIA);
   out.set('memoria/settori/.gitkeep', '');

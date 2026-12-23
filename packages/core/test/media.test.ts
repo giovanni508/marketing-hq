@@ -14,6 +14,7 @@ import {
   type MediaOutcome,
   mediaCount,
   mediaPlanOf,
+  mediaPriceList,
   mediaResendAllowed,
   mediaResultsOf,
   mediaStillToDo,
@@ -41,6 +42,36 @@ const statiche = (over: Record<string, unknown> = {}) => ({
 });
 const issues = (over: Record<string, unknown>) =>
   readMediaPlan('creativita-statiche', statiche(over))?.issues ?? [];
+
+describe('modelli e prezzi per chi prepara una spesa (decisione 576)', () => {
+  const pricer = (q: { model: string; durationSeconds?: number }) => ({
+    eur: q.model === 'seedream-5.0' ? null : 0.0855 * ((q.durationSeconds ?? 5) / 5),
+    unverified: true,
+  });
+
+  it('immagini: prezzo arrotondato per eccesso, da dove parte il modello, formati', () => {
+    const list = mediaPriceList(['visual-e-caption', 'piano-editoriale'], pricer) ?? '';
+    expect(list).toContain("- `nano-banana-2`: 0,09 € l'una; dal solo testo; formati 1:1, 2:3");
+    expect(list).toContain("- `nano-banana-2-edit`: 0,09 € l'una; parte da una foto del cliente");
+    expect(list).not.toContain('Video:');
+  });
+
+  it('un modello senza prezzo non si propone', () => {
+    expect(mediaPriceList(['visual-e-caption'], pricer)).not.toContain('seedream-5.0');
+  });
+
+  it('video: un prezzo per ogni durata ammessa', () => {
+    const list = mediaPriceList(['produzione-reel'], pricer) ?? '';
+    expect(list).toContain(
+      '- `wan2.2-text-to-video`: 0,09 € per 5 secondi, 0,14 € per 8 secondi; dal solo testo',
+    );
+    expect(list).not.toContain('Immagini:');
+  });
+
+  it('niente elenco per chi non genera', () => {
+    expect(mediaPriceList(['bozza-risposta-dm'], pricer)).toBeNull();
+  });
+});
 
 describe('piano delle generazioni', () => {
   it('una voce per variante e formato, con il modello della bozza', () => {

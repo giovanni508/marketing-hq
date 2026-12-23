@@ -5,6 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { AGENT_CATALOG } from '@hq/core';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { PERSON_REPLY_STYLE } from '../../packages/core/src/chat/person-replies.ts';
+import { MEDIA_MODELS } from '../../packages/core/src/media/models.ts';
 import { MATERIAL_FOLDERS } from '../../packages/core/src/runner/context.ts';
 import { MATERIALS_READ } from '../../packages/core/src/runner/materials.ts';
 import {
@@ -335,6 +336,15 @@ describe('hq-light: materiali del cliente (decisione 575)', () => {
     const regia = generati.get('CLAUDE.md') ?? '';
     expect(regia).toMatch(/fallo aggiornare a Nina/);
     expect(regia).toMatch(/passa\n {3}a Nina: «leggi i materiali di <cliente>»/);
+  });
+});
+
+describe('hq-light: modelli per immagini e video (decisione 576)', () => {
+  it('elenca i modelli della web con il prezzo, e chi prepara una spesa sa dove trovarli', () => {
+    const elenco = generati.get('squadra/modelli.md') ?? '';
+    for (const m of Object.keys(MEDIA_MODELS)) expect(elenco, m).toContain(`\`${m}\`: `);
+    for (const eroe of ['kai', 'sole', 'pia'])
+      expect(generati.get(`.claude/agents/${eroe}.md`), eroe).toContain('squadra/modelli.md');
   });
 });
 

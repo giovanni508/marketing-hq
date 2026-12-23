@@ -15,7 +15,7 @@ Documenti di riferimento, tutti in `docs/`:
 |---|---|
 | `ARCHITETTURA.md`, `AUTOMAZIONI.md` | Il disegno di partenza |
 | `PRODUZIONE.md` | Come gira in produzione: Vercel + Supabase + il "computer" di ogni persona |
-| `DECISIONI.md` | Il registro di tutte le decisioni, **1-561** senza buchi (la 410 e la 430 stanno in fondo, prima della 441; 553 e 555 sono progetti da fare). La prima libera è la **562** |
+| `DECISIONI.md` | Il registro di tutte le decisioni, **1-576** senza buchi (la 410 e la 430 stanno in fondo, prima della 441; la 553 è un progetto da fare). La prima libera è la **577** |
 | `guide/passa-a-claude-code.md` | Guida per chi usa HQ Lab: il bottone «Passa a Claude Code» |
 | `superpowers/plans/2026-12-22-caverna-viva.md` | Il piano della richiesta grande del 22/12 (grafica, Officina, fonti, Claude Code, cliente finto) |
 | `STATO.md` | Il cruscotto (aggiornato fino alla produzione; gli ultimi giorni sono in questo file) |
@@ -89,7 +89,7 @@ pnpm install --frozen-lockfile --lockfile-only   # se è cambiato un package.jso
 
 **Supabase**
 - Progetto "HQ Lab", ref **`ddupjwtqjybrwoytrfcv`**, eu-north-1, piano Free.
-- **60 migrazioni** applicate, fino a `20261220003700_genera_e_riprova.sql`; la prossima è `20261220003800_…`. Le ultime due le ha applicate Claude con la CLI il 2026-12-23: la 003700 alle 05:45 («Riprova», esito confermato dal Capo, attesa di 3 giorni dopo l'ok; solo funzioni e controlli, nessun dato cambiato) e la 003600 verso le 04:15 (solo la colonna `workspace_settings.automations_on_since`, vuota per tutte le agenzie: i lavori a orario restano spenti). Le quattro prima, il 2026-12-22 alle 18:26:
+- **62 migrazioni** applicate, fino a `20261220003900_social_del_mese.sql`; la prossima è `20261220004000_…`. Tutte le ultime le ha applicate Claude con la CLI il 2026-12-23. La 003800 e la 003900 alle 09:15, insieme (account social del cliente, ricerca dentro la sua Location, esecuzione di `visual-e-caption`; funzioni, un tipo in più, due indici: nessun dato cambiato, anonimo rifiutato con 401). Prima: la 003700 alle 05:45 («Riprova», esito confermato dal Capo, attesa di 3 giorni dopo l'ok; solo funzioni e controlli, nessun dato cambiato) e la 003600 verso le 04:15 (solo la colonna `workspace_settings.automations_on_since`, vuota per tutte le agenzie: i lavori a orario restano spenti). Le quattro prima, il 2026-12-22 alle 18:26:
   - `003200_claude_code_tipo_job`: il tipo di lavoro che apre le sessioni di Claude Code;
   - `003300_claude_code`: tabelle `claude_code_sessions` e `claude_code_events`, le loro RPC, cron `hq-prune-claude-code`;
   - `003400_file_bozze`: tabella `draft_files`; un rifiuto di Claude non si ritenta;
@@ -214,7 +214,7 @@ In alternativa, Giovanni rifà il comando Collega Claude.
 
 **HQ Light, seconda tornata (2026-12-21, fatta: decisioni 453-462, pubblicata anche su https://github.com/giovanni508/hq-Light).** Avvio con `claude --dangerously-skip-permissions` (richiesta di Giovanni), guardia che blocca e non chiede mai. Testo storico: Fatto: all'avvio sempre i 18 compagni; onboarding in un messaggio (22 domande, un vocale), poi domanda Drive o locale (decisioni 453-457). In corso (subagente): repo a sé https://github.com/giovanni508/hq-Light (`pnpm hq-light:pubblica` = `git subtree split --prefix hq-light` + push su main; la copia resta qui), clone e `git pull --ff-only` all'avvio, `.gitignore` per i dati locali, esecuzione dell'agente dopo l'ok del Capo con la guardia che ammette la scrittura solo con una bozza approvata (decisioni 458+). **Decisione di Giovanni:** gli agenti eseguono da soli dopo l'ok, **anche nella web** (oggi su 26 azioni reali o di spesa: 9 eseguite dall'agente, 10 a mano, 7 spese simulate; circa 22 automazioni «in arrivo»): da fare a passi, prima ciò che il connettore sa già fare, le spese vere per ultime.
 
-**Scoperta (report su Dario e Bruno, 2026-12-21):** nella web il computer non passa nessuna sonda Meta (`createLocalRuntime` in `packages/runtime/src/computer/service.ts` senza `metaConnection`), quindi `checkMeta` del runner **toglie gli strumenti Meta da ogni run con cliente** («Collegamento Meta non verificato»). Riguarda Dario (`oliver-queen`), Kai, Teo, Sole, Pia, Gus, Mira. Da scrivere la sonda (decisione 47 la dà «da scrivere»).
+**Meta nelle run della web: risolto.** La vecchia nota diceva che senza una sonda gli strumenti Meta sparivano da ogni run. Oggi `checkMeta` (`packages/core/src/runner/runner.ts`) li dà all'agente se il cliente ha un ad account agganciato, e la guardia (`guard/meta-scope.ts`) tiene ogni chiamata su quell'account. Senza ad account un agente di Meta non si lancia (536).
 
 **Agenti con dati veri e lavori a orario (pubblicato il 23/12 dal ramo `feat/cv-letture-ghl`, decisioni 548-552, 554 prima parte, 556, 557).** Nati dai giri con Claude vero su account GoHighLevel e Meta finti (`apps/web/server/scenario/`).
 - **Cosa leggono gli agenti (548).** Gus, Vera, Rio, Mira, Nilo e Pia leggono da GoHighLevel solo i gruppi dichiarati nel manifest, senza telefoni, email, indirizzi e dati delle carte. La pagina dell'agente lo dice in una frase.
@@ -226,9 +226,23 @@ In alternativa, Giovanni rifà il comando Collega Claude.
 - **File del cliente nel browser degli agenti (559).** Un piano può caricare un file di Drive del cliente; il piano approvato arriva intero a chi lo esegue.
 - **«Riprova» e «com'è andata?» (560).** Le bozze approvate dicono a che punto sono. Se una non riesce si riprova; se l'esito è incerto lo chiude solo il Capo. Stanno in «Da fare».
 - **Attesa di 3 giorni (561).** Chi approva dal telefono con il computer spento non perde più il lavoro. I post programmati restano a 15 minuti.
-- **Da fare dopo:** il social da cima a fondo nella web (555, priorità di Giovanni), poi la pausa quando finisce il limite di Claude (553).
+- **Da fare dopo:** la pausa quando finisce il limite di Claude (553).
 - **Cliente immaginario, esito.** Tre giri con Claude vero su account finti: A 8 run e 37 controlli su 37; B 11 run e 50 su 54 (i 4 mancati: 2 errori dello script e 2 conseguenze); C 11 run e 46 su 46. In più lo scenario simulato completo: 48 run, 132 controlli su 132. Restano da provare di giorno la richiesta di recensioni di Nilo (SMS solo tra le 9 e le 20) e il report community di Pia.
 - **Gioco nella Caverna (558), dal 23/12.** Clic su un agente, poi «Gioca»: frusta, cinque, solletico, complimento e otto mosse; passeggiate con interruttore; zoom con rotella, pulsanti o dita. Codice in `apps/web/src/components/cave/play/`, tutto nel browser: niente server, niente light.
+
+**Il social da cima a fondo (555, 562-576; quinta uscita, 23/12).** Priorità di Giovanni. Un mese di Facebook e Instagram con quattro sì di una persona, dalla scheda «Social» della pagina del cliente (`/clienti/<cliente>?scheda=social`). Piano di lavoro: `docs/superpowers/plans/2026-12-23-social-da-cima-a-fondo.md`.
+1. **Il piano.** Sole scrive le uscite del mese; lo approva il Capo o il Manager del cliente.
+2. **Il cliente.** Una persona segna «Il cliente ha detto sì» o «Vuole modifiche» con le sue parole; con le modifiche Sole riscrive solo ciò che serve.
+3. **La spesa.** Al sì partono Sole (immagini) e Pia (reel), e HQ cerca da sé pagina, Instagram e utente nella Location del cliente. Il Capo approva il costo; HQ genera, ritaglia le foto e monta i reel sul computer con ffmpeg.
+4. **I post.** Li compone HQ, senza Claude, con testo e data del piano. Il Capo li approva, uno per uno o tutti insieme; ognuno si programma nel pianificatore social di GoHighLevel, mai pubblicato subito.
+- **Dopo la data** HQ controlla se il post è uscito davvero (569): se no, avviso in chat e notifica, e si riprogramma dalla scheda.
+- **Senza account** i post restano «a mano»; appena si trovano diventano automatici (571).
+- **Senza riprese del cliente** il reel si fa con scene di solo testo (573). I reel sono senza audio.
+- **Light (570):** stessi quattro sì, tenuti dalla Regia; la chiamata la compone la guardia. A mano: montaggio dei reel e ritaglio delle foto.
+- **Gli agenti scrivono solo alla squadra (572)**, web e light.
+- **Materiali nella light (575):** li legge Nina per tutti e scrive `clienti/<cliente>/materiali.md`.
+- **Modelli e prezzi (576):** chi prepara immagini o video riceve l'elenco dei modelli con il prezzo; nella light è `squadra/modelli.md`.
+- **Provato** con Claude vero su un GoHighLevel finto, web (secondo giro: 11 run, 47 controlli su 47) e light, e nel browser. **Mai su un account vero:** la prima pubblicazione vuole l'ok di Giovanni e un account di prova.
 
 ## 8. Da fare e da provare dal vivo (in ordine di utilità)
 
@@ -243,12 +257,14 @@ In alternativa, Giovanni rifà il comando Collega Claude.
 6. icona → Riavvia: la finestra resta aperta;
 7. «Chiudi la sessione»: le altre sessioni di Claude Code di Giovanni restano aperte.
 
+**Il mese di social su un cliente vero:** serve il computer HQ acceso, Facebook e Instagram collegati nel pianificatore social di GoHighLevel, la Location agganciata al cliente. Da guardare: se la ricerca trova pagina, Instagram e utente; la forma vera delle risposte di `get-account` e `get-post`; il primo post programmato, su un account di prova.
+
 **Altre prove dal vivo nate in questi giorni:** Officina con una run vera; fonti in una consegna vera; la guardia nuova e l'hook `letture-ghl.mjs` della light dentro Claude Code vero; il piano editoriale del mese; lavori a orario e briefing a testa con il computer acceso; elenco dei materiali riletto da Drive vero, con un foglio Google di più schede; una generazione vera con MuAPI; «Riprova» e la conferma dell'esito; un file di Drive caricato dal browser degli agenti; i suoni del gioco.
 
 **Scelte che restano a Giovanni:** ripulire le vecchie righe di `run_events` in produzione, che hanno ancora gli input grezzi degli strumenti (non si torna indietro); aggiungere `C:\Users\UTENTE\.local\bin` al PATH di Windows.
 
 0. **Drive (decisioni 447-452):** dopo la migrazione 51, il pull sul PC e «Riavvia»: lanciare un agente su un cliente con la cartella Drive collegata e vedere scheda della bozza e resoconto su Drive; approvare o rifiutare e, entro un minuto, il file «Esito» accanto alla scheda; su un cliente senza cartella, l'avviso rosso in Live e in Approvazioni.
-0b. **Sonda Meta** per la web (vedi §7, scoperta): senza, nessun agente legge Meta nelle run della web.
+0b. **Ad account Meta:** agganciarlo a ogni cliente con «Rileva account». Senza, gli agenti di Meta non partono.
 
 1. Provare **la chat**: Giovanni scrive "ciao come state" nella chat della squadra e devono rispondere 1-3 agenti con "sta scrivendo…" (decisioni 382-389). Non è ancora provato dal vivo.
 2. Provare **"Rileva account da GHL e Meta"** nel nuovo cliente (decisioni 390-397). Non è ancora provato dal vivo.
@@ -331,3 +347,6 @@ Una sessione di Claude Code (in VS Code) ha sostituito per qualche ora quella or
 | 2026-12-23 08:54 | Social, lavoro 12 (prove), prima parte: **lo scenario del cliente immaginario ha la fase P4S, un mese di social intero** su un pianificatore GoHighLevel finto (`apps/web/server/scenario/{fase-social.ts,connettori-ghl-social.mjs}`): piano, modifiche del cliente, sì, spesa, account trovati, post composti, tre post programmati e ricontrollati (uno uscito, uno no). Difetto vero trovato e corretto (571): i post restavano «a mano» se il sì lo segnava un Manager senza computer, o se le immagini erano pronte prima degli account; ora si rifanno da soli. L'esecutore finto (`FakeExecutor`) usa l'input scambiato dalla guardia, come Claude Code vero. Prove: scenario finto completo 20/20 (P4S 46 controlli, 0 falliti), database social 15/15, server finti 28/28, runtime account 59/59, web social e account verdi. **In corso** il giro P4S con Claude vero sui server finti. Migrazioni 003800 e 003900 ancora da applicare. |
 | 2026-12-23 09:05 | **Gli agenti scrivono solo alla squadra** (572). Provando la light con Claude vero si è visto che un agente vede le altre sessioni di Claude aperte sul computer e potrebbe scrivere loro. Web: le run hanno un elenco chiuso di strumenti integrati (`--tools`, `packages/core/src/executor/local-cli.ts`); in più `WebFetch` torna all'agente, prima non lo aveva nemmeno se concesso. Light: la guardia controlla il destinatario di `SendMessage`, i compagni perdono gli strumenti che pubblicano o programmano altrove. Provato dal vivo con Claude Code 2.1.355: messaggio fuori squadra fermato. Finito anche il mese di social con Claude vero su GoHighLevel finto: 31 controlli su 32; il reel non è stato prodotto, in esame. Prove: agents light 198/198, core esecutore 39/39, tipi 14/14, lint ok. Nessuna migrazione. |
 | 2026-12-23 09:11 | Dal mese di social con Claude vero due correzioni. **Reel di solo testo** (573): se il cliente non ha riprese, Pia non si ferma più a chiederle, fa scene con una frase grande sui colori del brand, a costo zero (`packages/runtime/src/media/montage.ts`, provato con ffmpeg vero). **Nomi dei file** (574): un reel poteva essere scambiato per un documento personale per le cifre messe a caso nel nome, e il post non partiva; ora si guardano le parole intere. Il rapporto dello scenario riporta anche domande e avvisi degli agenti. Mese di social finto: 46 controlli su 46. Prove: agents 331/331, db social e media 27/27, core browser e contratti 56/56. Il giro con Claude vero si rifà adesso. Nessuna migrazione. |
+| 2026-12-23 09:15 | **Migrazioni `20261220003800` e `20261220003900` applicate in produzione** con la CLI, insieme (62 in totale). Verificato: 3 RPC presenti, nessuna tabella senza RLS, anonimo rifiutato con 401, dati intatti. Compatibili con la web ancora online. |
+| 2026-12-23 09:24 | **Nella light i materiali del cliente li legge Nina per tutti** (575, commit `e687546`): undici agenti su diciannove non avevano Google Drive e non potevano aprire listini, foto e brand book. Provato con Claude vero e un Drive finto: Nina ha letto solo le due cartelle giuste, non ha aperto una carta d'identità e ha segnalato una frase trappola; Sole ha usato prezzo, colori e foto dal file. |
+| 2026-12-23 09:38 | **Secondo mese di social con Claude vero su account finti: 11 run, 47 controlli su 47** (il primo si era fermato sul reel). Da lì la decisione 576: elenco dei modelli con i prezzi per chi prepara immagini e video, e la didascalia di un reel che resta vera anche senza riprese. Prove complete verdi su tutti i pacchetti (core 1062, db 865, agents 334, runtime 401, web 1356). La pausa quando finisce il limite di Claude (553) è cominciata sul ramo locale `feat/pausa-claude`, a metà: non è in questa uscita. |

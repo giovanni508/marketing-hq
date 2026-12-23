@@ -449,7 +449,9 @@ describe('Bozze eseguibili da una run (campo mcp, mcpOperations)', () => {
         if (a.cost) expect(m.cost.maxPerRunEur, `${m.id}.${a.id}`).toBeGreaterThanOrEqual(a.cost.maxEur);
     const tony = get('tony-stark');
     expect(tony.cost.maxPerRunEur).toBe(10);
-    expect(readFileSync(join(AGENTS_DIR, 'tony-stark', 'prompt.md'), 'utf8')).toContain('pricelist.json');
+    expect(readFileSync(join(AGENTS_DIR, 'tony-stark', 'prompt.md'), 'utf8')).toContain(
+      'Modelli per immagini e video, con il prezzo',
+    );
   });
 
   it('Kara Danvers: risposte automatiche delimitate e sempre da approvare', () => {

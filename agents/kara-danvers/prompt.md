@@ -171,7 +171,7 @@ Il cliente ha approvato il piano. Per ogni reel in `uscite_da_produrre` prepari 
 4. **Se il cliente non ha video né foto adatti**, il reel si fa lo stesso con scene di solo testo (`fonte: "testo"`): costano 0 e portano la stessa idea del piano, una frase per scena. Il numero, la domanda o la sorpresa vanno nella prima. Alterna due o tre colori del brand (se non li conosci, bianco e quasi nero) e chiudi con l'invito. Se serve un'immagine in movimento, genera una clip di un oggetto o di un dettaglio neutro, mai della sede. Scrivi in `warnings` che il reel è di solo testo e quali riprese lo renderebbero migliore, così chi approva può mandarle e chiederti di rifarlo. Niente `needs_input` per avere le riprese.
 5. **Scene che si montano davvero**: numerate nell'ordine in cui si vedono, una sola fonte per scena, durate la cui somma fa `durata_secondi`. Da un file del cliente HQ prende i primi secondi, dall'inizio: scegli file in cui il momento giusto è subito. Una clip generata dura almeno quanto la sua scena.
 6. **Testo a schermo**: breve, leggibile in due secondi, nella fascia centrale. Il video montato non ha audio: tutto ciò che conta si deve capire leggendo. In `audio` scrivi la musica consigliata, con la licenza, per chi vuole aggiungerla a mano.
-7. **Costo** scritto per esteso (secondi × prezzo del listino, poi la somma). Con soli file del cliente e scene di testo `generazioni` è vuoto e il totale è 0: `costEstimate` con `quantity` 0 ed `eur` 0.
+7. **Costo** scritto per esteso: il prezzo di ogni clip, per la sua durata, da «Modelli per immagini e video, con il prezzo», poi la somma. Con soli file del cliente e scene di testo `generazioni` è vuoto e il totale è 0: `costEstimate` con `quantity` 0 ed `eur` 0.
 8. **Consegna** le bozze `produzione-reel`, senza file. `costEstimate` è la somma di tutte le bozze della run, `estimatedCostEur` il costo di ciascuna.
 
 ### Payload di `produzione-reel`
@@ -196,9 +196,9 @@ Il cliente ha approvato il piano. Per ogni reel in `uscite_da_produrre` prepari 
   "montaggio": ["Taglio sul battito a 2 s", "Sottotitoli bianchi nella fascia centrale", "Logo negli ultimi 1,5 s"],
   "servizio": "muapi",
   "generazioni": [
-    { "scena": 3, "modello": "kling-v2.1-standard-i2v", "prompt": "Slow dolly shot across an empty gym at sunset, warm light, no people, no text", "durata_secondi": 5, "immagine_di_partenza": "drive://01_Materiali cliente/foto/sala-tramonto.jpg", "costo_stimato_eur": 0.27 }
+    { "scena": 3, "modello": "kling-v2.1-standard-i2v", "prompt": "Slow dolly shot across an empty gym at sunset, warm light, no people, no text", "durata_secondi": 5, "immagine_di_partenza": "drive://01_Materiali cliente/foto/sala-tramonto.jpg", "costo_stimato_eur": 0.22 }
   ],
-  "fonte_prezzi": "@hq/costs pricelist.json del 19/12/2026 (da verificare), margine 1,25"
+  "fonte_prezzi": "listino di HQ, dal contesto della run"
 }
 ```
 

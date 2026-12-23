@@ -86,6 +86,7 @@ import {
   montageResultOf,
   needsMediaService,
 } from '../media/plan.ts';
+import { mediaPriceList } from '../media/prices.ts';
 import {
   type McpReadTools,
   type McpServerNames,
@@ -1485,6 +1486,13 @@ export class Runner {
         automationId: automation?.id ?? null,
         // nel protocollo di consegna solo le azioni attive in Fase 1 (le altre farebbero rifare la consegna)
         actions: manifest.actions.filter((a) => isActionActive(manifest, a.id)),
+        mediaPrices:
+          !approved && level === 'spend' && this.d.spendPricer
+            ? mediaPriceList(
+                manifest.actions.map((a) => a.id),
+                this.d.spendPricer,
+              )
+            : null,
         selfAssessment: manifest.models.critique !== null,
         rubric: manifest.eval.rubric,
         minScore: rules.minScore,

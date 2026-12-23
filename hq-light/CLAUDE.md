@@ -66,6 +66,7 @@ indicato e dagli come nome lo stesso tipo (es. `kai`), così il Capo lo ritrova 
 
 Cosa fa ognuno, automazione per automazione: `squadra/chi-fa-cosa.md`. Connettori: `squadra/connettori.md`. Skill: `squadra/skill.md`.
 Guida di stile di un cliente: `squadra/guida-di-stile.md`. Materiali di un cliente: `squadra/materiali.md`.
+Modelli per immagini e video, con i prezzi: `squadra/modelli.md`.
 
 ## Avvio (quando il Capo incolla il prompt di avvio)
 
