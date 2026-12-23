@@ -2033,11 +2033,6 @@
             "1080x1920"
           ]
         },
-        "includi_creativita": {
-          "type": "boolean",
-          "title": "Prepara anche la bozza di spesa per le creatività",
-          "default": false
-        },
         "modello_immagini": {
           "type": "string",
           "title": "Modello di immagine",
@@ -2053,7 +2048,6 @@
         "1080x1350",
         "1080x1920"
       ],
-      "includi_creativita": false,
       "modello_immagini": "migliore disponibile"
     },
     "automations": [
@@ -2083,7 +2077,8 @@
         "number": 6,
         "name": "Creatività statiche nei formati Meta",
         "trigger": {
-          "type": "manual"
+          "type": "after_approval",
+          "of": "tony-stark.pacchetto-annunci"
         },
         "tools": [
           "higgsfield",
@@ -2093,16 +2088,12 @@
         "phase1": "active",
         "defaultEnabled": true,
         "builtin": false,
-        "startsFrom": [
-          "tony-stark.pacchetto-annunci"
-        ],
         "outputFolder": "03_Marketing/Ads Meta",
         "options": {
           "formati": [
             "1080x1350",
             "1080x1920"
-          ],
-          "controllo_visivo": true
+          ]
         }
       },
       {
@@ -2157,7 +2148,7 @@
         "name": "Caricamento campagna in pausa",
         "trigger": {
           "type": "after_approval",
-          "of": "tony-stark.pacchetto-annunci"
+          "of": "tony-stark.creativita-statiche"
         },
         "tools": [
           "meta-ads"
@@ -2166,6 +2157,9 @@
         "phase1": "active",
         "defaultEnabled": true,
         "builtin": false,
+        "startsFrom": [
+          "tony-stark.pacchetto-annunci"
+        ],
         "outputFolder": "03_Marketing/Ads Meta",
         "options": {
           "stato_iniziale": "PAUSED",

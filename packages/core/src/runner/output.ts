@@ -8,6 +8,7 @@ import {
   isActionActive,
   type JsonValue,
 } from '../contracts/index.ts';
+import { readMediaPlan } from '../media/plan.ts';
 import { browserPayloadIssues } from './browser-payload.ts';
 import { validateAgainstSchema } from './payload-schema.ts';
 import { checkDraftSemantics, type SpendPricer, spendQuantity } from './spend-check.ts';
@@ -876,6 +877,9 @@ export function checkAgentOutput(output: AgentRunOutput, ctx: OutputCheckContext
     issues.push(...schemaIssues.map((x) => `${at}: ${x}`));
     const browserIssues = browserPayloadIssues(action, d.payload);
     issues.push(...browserIssues.map((x) => `${at}: ${x}`));
+    // dopo l'ok HQ genera da solo (decisione 554): una bozza che non si può generare si corregge adesso
+    if (schemaIssues.length === 0)
+      issues.push(...(readMediaPlan(action.id, d.payload)?.issues ?? []).map((x) => `${at}: ${x}`));
     if (schemaIssues.length === 0 && browserIssues.length === 0)
       issues.push(
         ...checkDraftSemantics(action, d.payload, {

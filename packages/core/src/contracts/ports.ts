@@ -197,6 +197,11 @@ export interface DriveClient {
   ensureTemplate(rootFolderId: string, template: FolderTemplate): Promise<EnsureTemplateResult>;
   /** Testo estratto (documenti, PDF); null se il tipo non è leggibile. */
   readText(fileId: string): Promise<string | null>;
+  /** Il file com'è (una foto da cui generare, un'immagine da caricare); oltre `maxBytes` rifiuta. */
+  readBytes?(
+    fileId: string,
+    options: { maxBytes: number },
+  ): Promise<{ name: string; mimeType: string; bytes: Uint8Array }>;
   upload(input: {
     parentId: string;
     name: string;
@@ -217,10 +222,10 @@ export interface AgentOutputWriteInput {
   rootFolderId: string;
   agentSlug: string;
   title: string;
-  content: string;
+  content: string | Uint8Array;
   /** Cartella logica dichiarata, es. "06_Report/Briefing" (le cartelle mensili ricevono la sottocartella AAAA-MM). */
   folder: string;
-  extension: 'md' | 'html' | 'json' | 'csv';
+  extension: 'md' | 'html' | 'json' | 'csv' | 'png' | 'jpg' | 'mp4';
   runId: Id | null;
   draftId?: Id | null;
   date?: Date;
@@ -431,7 +436,8 @@ export interface ClientRepository {
 }
 
 export interface RunRepository {
-  create(input: Omit<Run, 'id' | 'createdAt'>): Promise<Run>;
+  /** `id` solo quando serve saperlo prima (la cartella dei file da dare al browser). */
+  create(input: Omit<Run, 'id' | 'createdAt'> & { id?: Id }): Promise<Run>;
   update(runId: Id, patch: Partial<Omit<Run, 'id' | 'workspaceId' | 'createdAt'>>): Promise<Run>;
   get(runId: Id): Promise<Run | null>;
   list(workspaceId: Id, filter?: { clientId?: Id; agentSlug?: string; limit?: number }): Promise<Run[]>;

@@ -223,6 +223,73 @@ describe('file della consegna', () => {
   });
 });
 
+describe('immagini generate e pacchetto da cui nascono (decisione 554)', () => {
+  const UPLOAD_IMAGES: Pick<AutomationSpec, 'trigger' | 'startsFrom'> = {
+    trigger: { type: 'after_approval', of: 'tony-stark.creativita-statiche' },
+  };
+  const images = (draftId: string, over: Partial<Draft> = {}) =>
+    draft('img', {
+      actionId: 'creativita-statiche',
+      status: 'executed',
+      payload: { pacchetto: { draftId } },
+      executionResult: {
+        generazioni: [
+          {
+            id: 'V1_1080x1350',
+            etichetta: 'V1, 1080×1350',
+            stato: 'salvata',
+            file: {
+              id: 'f1',
+              nome: 'v1.png',
+              url: 'https://drive.example/f1',
+              percorso: 'drive://03_Marketing/Ads Meta/v1.png',
+            },
+          },
+          { id: 'V2_1080x1350', etichetta: 'V2, 1080×1350', stato: 'non-riuscita', file: null },
+        ],
+      },
+      ...over,
+    });
+
+  it('chi carica gli annunci ha i file delle immagini e i testi del pacchetto', async () => {
+    const { source } = await load(
+      { drafts: [images('pac'), draft('pac')] },
+      { draftId: 'img' },
+      UPLOAD_IMAGES,
+    );
+    expect(source?.generated?.map((g) => g.etichetta)).toEqual(['V1, 1080×1350']);
+    expect(source?.parent?.draft.id).toBe('pac');
+    const text = renderApprovedSource(source!);
+    expect(text).toContain(
+      '- V1, 1080×1350: drive://03_Marketing/Ads Meta/v1.png (https://drive.example/f1)',
+    );
+    expect(text).toContain('## Bozza approvata da cui è nata: tony-stark.pacchetto-annunci (id pac)');
+    expect(text).toContain('TESTO-pac');
+    expect(text.match(/<\/dati_esterni>/g)).toHaveLength(1);
+  });
+
+  it.each([
+    ['di un altro cliente', { clientId: 'altro' }],
+    ['di un’altra agenzia', { workspaceId: 'altra' }],
+    ['non approvato', { status: 'pending' as const }],
+  ])('un pacchetto %s non entra', async (_name, over) => {
+    const { source } = await load(
+      { drafts: [images('pac'), draft('pac', over)] },
+      { draftId: 'img' },
+      UPLOAD_IMAGES,
+    );
+    expect(source?.draft.id).toBe('img');
+    expect(source?.parent).toBeNull();
+  });
+
+  it('un id inventato o di sé stessa non ferma il lavoro', async () => {
+    for (const id of ['mai-vista', 'img'])
+      expect(
+        (await load({ drafts: [images(id)] }, { draftId: 'img' }, UPLOAD_IMAGES)).source?.parent,
+      ).toBeNull();
+  });
+});
+
 describe('come la legge l’agente', () => {
   const render = (over: Partial<Parameters<typeof renderApprovedSource>[0]> = {}) =>
     renderApprovedSource({ draft: draft('a'), content: 'CONTENUTO', files: [], links: [], ...over });
@@ -273,6 +340,15 @@ describe('come la legge l’agente', () => {
     expect(text).not.toContain('INIZIO');
     expect(text).toMatch(/enorme\.html»\n\(non ci sta: 100\d{3} caratteri\./);
     expect(text.length).toBeLessThanOrEqual(APPROVED_SOURCE_LIMITS.total);
+  });
+
+  it('anche con il pacchetto si resta nel limite, e i file di troppo si dicono', () => {
+    const big = { name: 'grande.md', text: 'g'.repeat(APPROVED_SOURCE_LIMITS.total / 2) };
+    const parent = { draft: draft('pac'), content: 'c'.repeat(20_000), files: [big], links: [] };
+    const text = render({ files: [big], parent });
+    expect(text.match(/### File «grande\.md»/g)).toHaveLength(2);
+    expect(text).toMatch(/grande\.md»\n\(non ci sta/);
+    expect(text.length).toBeLessThanOrEqual(APPROVED_SOURCE_LIMITS.total + 2000);
   });
 
   it('un contenuto oltre il limite si ferma e dice quanto manca', () => {

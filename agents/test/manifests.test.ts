@@ -266,8 +266,13 @@ describe('Automazioni nei manifest', () => {
         ).toContain(s.actionId);
       }
     expect(trovate).toBeGreaterThan(15);
-    // chi parte da solo dopo l'ok non ha bisogno di dirlo due volte
-    for (const { a } of all) if (a.startsFrom) expect(a.trigger.type, a.id).toBe('manual');
+    // chi parte da solo dopo l'ok non lo dice due volte: in `startsFrom` solo le altre bozze da cui può partire a mano
+    for (const { a } of all) {
+      if (!a.startsFrom) continue;
+      expect(['manual', 'after_approval'], a.id).toContain(a.trigger.type);
+      if (a.trigger.type === 'after_approval')
+        for (const of of [a.trigger.of].flat()) expect(a.startsFrom, a.id).not.toContain(of);
+    }
   });
 
   it('i lavori a orario non bruciano il limite di Claude (decisione 551)', () => {

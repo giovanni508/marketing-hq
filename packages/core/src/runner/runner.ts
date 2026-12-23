@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { makeEvent } from '../bus/event-bus.ts';
 import type { ChatService } from '../chat/service.ts';
 import { currentOffers, type WithClientOffers } from '../clients/profile.ts';
@@ -63,6 +64,16 @@ import {
 } from '../guard/meta-scope.ts';
 import { type ActionGuardPolicy, EXECUTION_NON_MCP_TOOLS, type ExpectedWriteCall } from '../guard/policy.ts';
 import { MAILBOX_CONNECTORS } from '../jobs/scheduler.ts';
+import { driveLinkOf, findClientFile } from '../media/drive-path.ts';
+import { MEDIA_START_IMAGE_MAX_BYTES, type MediaGenerator } from '../media/generator.ts';
+import {
+  type MediaItemResult,
+  type MediaPlan,
+  mediaCount,
+  mediaPlanOf,
+  mediaResendAllowed,
+  mediaResultsOf,
+} from '../media/plan.ts';
 import {
   type McpReadTools,
   type McpServerNames,
@@ -86,6 +97,7 @@ import { STYLE_GUIDE_TAG } from '../style/limits.ts';
 import { cutText, wellFormed } from '../text.ts';
 import { loadApprovedSource, renderApprovedSource } from './approved-source.ts';
 import { type BrowserRunSupport, browserRuleFor } from './browser-payload.ts';
+import { bringUploads, findUploads } from './browser-uploads.ts';
 import { composeRunContext, type PlaybookProvider } from './context.ts';
 import { assertDraftPayload } from './draft-payload.ts';
 import {
@@ -98,6 +110,7 @@ import {
   sourceLines,
   withSourcesSection,
 } from './drive-records.ts';
+import { draftExecutionMode } from './execution-mode.ts';
 import { executionFailure, RECOVERED_NOTE, recoverExecutionOutput } from './execution-output.ts';
 import { FINISH_WORK_RULES } from './finish-work.ts';
 import { ghlReadsFor } from './ghl-scope.ts';
@@ -112,6 +125,7 @@ import {
 } from './hq-situation.ts';
 import { LiveFeed, type RunLivePublisher } from './live-feed.ts';
 import { isReadableMaterial, MATERIALS_FULL_CHARS } from './materials.ts';
+import { generateMedia, type MediaVerdict, mediaVerdict } from './media-run.ts';
 import { checkAgentOutput, isFormatIssue, parseHqOutput, replaceSources } from './output.ts';
 import { loadPreviousSteps, type PreviousStepRef, renderPreviousSteps } from './previous-steps.ts';
 import {
@@ -251,6 +265,11 @@ export interface RunnerDeps {
    * ripuliti (niente HTML, link esterni o testi dei clienti copiati) e al massimo 4. Senza, si ignorano.
    */
   chat?: Pick<ChatService, 'postAgent'>;
+  /**
+   * Chi genera immagini e video dopo l'ok a una spesa (`MuapiGenerator` di @hq/runtime, decisione 554). Senza, una bozza
+   * da generare non parte e lo dice.
+   */
+  media?: MediaGenerator;
   /** Racconto dal vivo della run (Officina, decisione 502). Senza, il CLI parte senza il testo parziale. */
   live?: RunLivePublisher;
   /** Ogni quanto al massimo si pubblica dal vivo (default 2,5 s); la simulazione lo accorcia. */
@@ -436,7 +455,6 @@ export class Runner {
 
   async launch(req: LaunchRequest): Promise<LaunchResult> {
     const { store } = this.d;
-    await this.d.preflight?.();
     const loaded = this.d.agents.get(req.agentSlug);
     if (!loaded) throw new RunnerRefusal('agent_unknown', `agente "${req.agentSlug}" non installato`);
     const manifest = loaded.manifest;
@@ -510,6 +528,12 @@ export class Runner {
         draftId: approved.id,
       });
     }
+    // immagini e video li genera HQ, senza Claude: la versione di Claude Code non conta
+    const mediaPlan =
+      approved && approvedAction && draftExecutionMode(approvedAction, approved) === 'generate'
+        ? mediaPlanOf(approvedAction.id, approved.payload)
+        : null;
+    if (!mediaPlan) await this.d.preflight?.();
     const actionId = approved?.actionId ?? req.actionId ?? automation?.actionId ?? null;
     const action: ActionSpec | null = actionId
       ? (manifest.actions.find((a) => a.id === actionId) ?? null)
@@ -533,6 +557,9 @@ export class Runner {
         clientId: req.clientId,
       });
     }
+
+    if (mediaPlan && approved && approvedAction)
+      return this.launchMedia(req, { manifest, draft: approved, action: approvedAction, plan: mediaPlan });
 
     // Strumenti: solo letture (e, per una bozza approvata, il suo solo strumento di scrittura). Meta solo se il
     // collegamento attuale corrisponde all'ad account del cliente.
@@ -569,25 +596,8 @@ export class Runner {
       excludeConnectors.push('meta-ads');
     // Spesa approvata (decisione 480): prima di tutto, conferma del Capo e gate di spesa. Solo allora la run può avere
     // lo strumento di scrittura o il piano del browser di una bozza di livello `spend`.
-    let spendConfirmedBy: Id | null = null;
-    if (approved && approvedAction?.level === 'spend') {
-      spendConfirmedBy = await this.confirmSpendBy(req, 'la spesa');
-      if (!spendConfirmedBy)
-        throw new RunnerRefusal(
-          'spend_confirmation_required',
-          'una spesa approvata si esegue solo con la conferma del Capo che l’ha approvata',
-        );
-      const decision = await this.gate.authorizeSpend({
-        workspaceId: req.workspaceId,
-        clientId: req.clientId,
-        kind: 'other',
-        estimatedEur: approved.estimatedCostEur ?? null,
-        unverified: true,
-        confirmedBy: spendConfirmedBy,
-      });
-      if (!decision.allowed)
-        throw new RunnerRefusal('spend_confirmation_required', `spesa non autorizzata: ${decision.reason}`);
-    }
+    const spendConfirmedBy =
+      approved && approvedAction?.level === 'spend' ? await this.authorizeApprovedSpend(req, approved) : null;
     // Letture GHL (execute_operation solo con operazioni GET, sulla Location del cliente): solo nelle run che
     // producono bozze, con la guardia attiva e un cliente con almeno una Location agganciata. Con la situazione di HQ,
     // le Location di tutti i suoi clienti.
@@ -654,6 +664,17 @@ export class Runner {
         'no_write_tool',
         `l'azione "${approvedAction?.id}" si esegue nel browser: ${'unavailable' in browserWanted ? browserWanted.unavailable : 'non disponibile'}`,
       );
+    // File da caricare (decisione 559): si trovano prima della presa in carico, così un file mancante non consuma tentativi.
+    let browserPlan = approved ? (browserRule?.plan ?? null) : null;
+    const { uploads, missing } = browserPlan
+      ? await findUploads(store, req.clientId, browserPlan)
+      : { uploads: [], missing: [] };
+    if (missing.length > 0)
+      throw new RunnerRefusal(
+        'no_write_tool',
+        `il piano carica file che non trovo nella cartella Drive del cliente: ${missing.join(', ')}`,
+      );
+    const uploadRunId = uploads.length > 0 ? randomUUID() : null;
 
     // Esecuzione: la scrittura si concede solo se la guardia può verificarla, identica alla bozza approvata.
     let expected: ExpectedWriteCall | null = null;
@@ -753,6 +774,17 @@ export class Runner {
     let run: Run;
     const startedAt = this.now();
     try {
+      if (uploadRunId && browserPlan) {
+        const files = this.d.browser?.files;
+        if (!files) throw new Error('questo computer non sa dare file al browser degli agenti');
+        browserPlan = await bringUploads({
+          runId: uploadRunId,
+          uploads,
+          steps: browserPlan,
+          drive: this.d.drive,
+          files,
+        });
+      }
       if (guarded) {
         const policy: ActionGuardPolicy = {
           version: 1,
@@ -765,13 +797,14 @@ export class Runner {
           nonMcpTools: approved ? [...EXECUTION_NON_MCP_TOOLS] : null,
           ghlReads: approved ? null : ghlReads,
           dropboxReads,
-          browser: browserRule,
+          browser: browserRule && browserPlan ? { ...browserRule, plan: browserPlan } : browserRule,
         };
         guard = await createActionGuard(policy);
       }
       // Prompt attivo (può essere una versione promossa da Alfred) o prompt di base del file.
       active = await store.agents.getActivePrompt(req.workspaceId, manifest.id);
       run = await store.runs.create({
+        ...(uploadRunId ? { id: uploadRunId } : {}),
         workspaceId: req.workspaceId,
         agentSlug: manifest.id,
         clientId: req.clientId,
@@ -809,6 +842,7 @@ export class Runner {
           /* il lease scade da solo */
         });
       await guard?.cleanup().catch(() => {});
+      if (uploadRunId) await this.d.browser?.files?.clear(uploadRunId).catch(() => {});
       throw e;
     }
     const prompt = active?.body ?? loaded.prompt;
@@ -1327,7 +1361,7 @@ export class Runner {
         ...(!approved && automationInstructions ? { automationInstructions } : {}),
         instructions: [
           approved ? null : req.instructions,
-          approved ? buildApprovedDraftSection(approved, tools.writeTool, expected) : null,
+          approved ? buildApprovedDraftSection(approved, tools.writeTool, expected, browserPlan) : null,
         ]
           .filter(Boolean)
           .join('\n\n'),
@@ -1700,6 +1734,7 @@ export class Runner {
       await guard?.cleanup().catch(() => {
         /* cartella temporanea: la ripulisce il sistema */
       });
+      if (uploadRunId) await this.d.browser?.files?.clear(uploadRunId).catch(() => {});
     }
   }
 
@@ -1801,6 +1836,312 @@ export class Runner {
     if (who?.role !== 'capo')
       throw new RunnerRefusal('spend_confirmation_required', `${what} la conferma solo il Capo`);
     return req.spendConfirmedBy;
+  }
+
+  /** Spesa approvata (decisione 480): conferma del Capo e tetto, prima di qualunque presa in carico. */
+  private async authorizeApprovedSpend(req: LaunchRequest, draft: Draft): Promise<Id> {
+    const confirmedBy = await this.confirmSpendBy(req, 'la spesa');
+    if (!confirmedBy)
+      throw new RunnerRefusal(
+        'spend_confirmation_required',
+        'una spesa approvata si esegue solo con la conferma del Capo che l’ha approvata',
+      );
+    const decision = await this.gate.authorizeSpend({
+      workspaceId: req.workspaceId,
+      clientId: req.clientId,
+      kind: 'other',
+      estimatedEur: draft.estimatedCostEur ?? null,
+      unverified: true,
+      confirmedBy,
+    });
+    if (!decision.allowed)
+      throw new RunnerRefusal('spend_confirmation_required', `spesa non autorizzata: ${decision.reason}`);
+    return confirmedBy;
+  }
+
+  /**
+   * Genera le immagini o i video di una spesa approvata (decisione 554): le voci esatte della bozza, senza Claude, con
+   * l'account di chi ha approvato. Ogni file va subito nella cartella del cliente; la bozza è eseguita solo se ci sono
+   * tutti, altrimenti si può riprovare e riparte da ciò che manca.
+   */
+  private async launchMedia(
+    req: LaunchRequest,
+    p: { manifest: AgentManifest; draft: Draft; action: ActionSpec; plan: MediaPlan },
+  ): Promise<LaunchResult> {
+    const { store, media, outputWriter, drive } = this.d;
+    const { manifest, action, plan } = p;
+    const what = mediaCount(plan.items);
+    if (!media)
+      throw new RunnerRefusal(
+        'no_write_tool',
+        `questo computer non sa generare ${what}: serve MuAPI installato e collegato (Collega Claude)`,
+      );
+    const folders = req.clientId ? await store.clients.listDriveFolders(req.clientId) : [];
+    const rootFolderId = folders.find((f) => f.isRoot)?.driveFolderId ?? null;
+    if (!outputWriter || !rootFolderId || !req.clientId)
+      throw new RunnerRefusal(
+        'no_write_tool',
+        `manca la cartella Drive del cliente: ${what} non si generano finché non c'è dove salvarli`,
+      );
+    const clientId = req.clientId;
+    const confirmedBy = await this.authorizeApprovedSpend(req, p.draft);
+    const claimed = await store.drafts.claimExecution(
+      p.draft.id,
+      this.d.executionLeaseSeconds ?? APPROVED_RUN_LEASE_SECONDS,
+      { idempotent: false },
+    );
+    if (!claimed)
+      throw new RunnerRefusal(
+        'draft_not_executable',
+        "un'altra esecuzione di questa bozza è in corso o i tentativi sono finiti: non si duplica",
+      );
+    const attempt = claimed.executionAttempts ?? 0;
+    const startedAt = this.now();
+    let run: Run;
+    try {
+      run = await store.runs.create({
+        workspaceId: req.workspaceId,
+        agentSlug: manifest.id,
+        clientId,
+        automationId: null,
+        chainRunId: req.chainRunId ?? null,
+        jobId: req.jobId ?? null,
+        status: 'running',
+        input: { options: {}, instructions: null, actionId: action.id, approvedDraftId: claimed.id },
+        launchedBy: req.launchedBy,
+        deviceId: req.deviceId,
+        promptVersionId: null,
+        modelUsage: [],
+        costEstimatedEur: 0,
+        costActualEur: null,
+        score: null,
+        attempts: 1,
+        error: null,
+        startedAt: startedAt.toISOString(),
+        finishedAt: null,
+        durationMs: null,
+      });
+      if (!(await store.drafts.beginExecution(claimed.id, attempt)))
+        throw new Error("la presa in carico della bozza non è più valida: l'esecuzione non parte");
+    } catch (e) {
+      await store.drafts.releaseExecution(claimed.id, attempt).catch(() => {
+        /* il lease scade da solo */
+      });
+      throw e;
+    }
+
+    const controller = new AbortController();
+    this.active.set(run.id, controller);
+    const signal = req.signal ? AbortSignal.any([req.signal, controller.signal]) : controller.signal;
+    req.onStart?.(run);
+    const actor = req.launchedBy
+      ? ({ type: 'person', userId: req.launchedBy } as const)
+      : ({ type: 'agent', agentSlug: manifest.id } as const);
+    const baseRef = { runId: run.id, agentSlug: manifest.id, clientId };
+    let seq = 0;
+    const emit = async (kind: RunEvent['kind'], message: string, data: JsonValue | null = null) => {
+      await store.runs
+        .appendEvent({
+          workspaceId: req.workspaceId,
+          runId: run.id,
+          seq: seq++,
+          kind,
+          message: wellFormed(clip(message, 4000)),
+          data,
+        })
+        .catch(() => {
+          /* il Live è solo osservabilità */
+        });
+    };
+    const saved: DriveLink[] = [];
+    const previous = mediaResultsOf(claimed.executionResult);
+    let spentEur = 0;
+    let results: MediaItemResult[] = [];
+    let verdict: MediaVerdict;
+    try {
+      await this.publish('run.started', req.workspaceId, actor, {
+        ...baseRef,
+        automationId: null,
+        deviceId: req.deviceId,
+      });
+      await this.activity(req, run.id, 'run.started', `${manifest.name} genera ${what}`, actor);
+      await emit('phase', `Genero ${what} con MuAPI`, { phase: 'draft' });
+      const timeZone = await store.workspaces.getSettings(req.workspaceId).then(
+        (s) => s.timezone,
+        () => DEFAULT_TIME_ZONE,
+      );
+      const folder = outputFolderFor(
+        manifest,
+        manifest.automations.find((a) => a.actionId === action.id),
+      );
+      results = await generateMedia({
+        draftId: claimed.id,
+        items: plan.items,
+        previous,
+        resend: mediaResendAllowed(claimed.executionResult),
+        signal,
+        generator: media,
+        startImage: async (item) => {
+          const ref = item.startImage ?? '';
+          const file = await findClientFile(store, clientId, ref);
+          if (!file) throw new Error(`"${ref}" non è tra i file di questo cliente su Drive`);
+          if (!drive.readBytes) throw new Error('questo Drive non fa scaricare i file');
+          return drive.readBytes(file.driveFileId, { maxBytes: MEDIA_START_IMAGE_MAX_BYTES });
+        },
+        save: async (item, out) => {
+          const link = await outputWriter.write({
+            workspaceId: req.workspaceId,
+            clientId,
+            rootFolderId,
+            agentSlug: manifest.id,
+            // l'inizio dell'id della bozza distingue due generazioni dello stesso giorno
+            title: `${item.kind === 'image' ? 'Creatività' : 'Video'} ${item.id.replaceAll('_', ' ')} ${claimed.id.slice(0, 6)}`,
+            content: out.content,
+            folder,
+            extension: out.extension,
+            runId: run.id,
+            draftId: claimed.id,
+            date: this.now(),
+            timeZone,
+          });
+          saved.push(link);
+          return link;
+        },
+        paid: async (item) => {
+          const eur =
+            this.d.spendPricer?.({
+              service: plan.service,
+              model: item.model,
+              kind: item.kind,
+              count: 1,
+              ...(item.seconds !== null ? { durationSeconds: item.seconds } : {}),
+            }).eur ?? null;
+          spentEur += eur ?? 0;
+          await store.costs
+            .record({
+              workspaceId: req.workspaceId,
+              runId: run.id,
+              draftId: claimed.id,
+              clientId,
+              service: plan.service,
+              model: item.model,
+              units: 1,
+              unit: 'generation',
+              costEstimatedEur: eur ?? 0,
+              costActualEur: null,
+              userId: req.launchedBy ?? confirmedBy,
+              accountLabel: null,
+              confirmedBy,
+              ...(eur == null ? { costUnknown: true } : {}),
+            })
+            .catch((e: unknown) => emit('error', `Spesa non registrata: ${(e as Error).message}`));
+        },
+        onStart: (item) => emit('log', `Genero ${item.label} con ${item.model}`),
+        onDone: (item, r) =>
+          r.file
+            ? emit('log', `File salvato su Drive: ${r.file.nome}`, {
+                driveFile: { name: r.file.nome, url: r.file.url },
+              })
+            : emit('error', `${item.label}: ${r.motivo ?? r.stato}`),
+      });
+      verdict = mediaVerdict(plan.items, results);
+    } catch (e) {
+      // il ciclo registra ogni voce da sé: qui arriva solo un errore di HQ, e una spesa potrebbe essere partita
+      const why = (e as Error).message;
+      verdict = { ok: false, unverified: why, summary: `Generazione interrotta: ${why}` };
+      await emit('error', verdict.summary);
+    } finally {
+      this.active.delete(run.id);
+    }
+
+    const { ok, unverified, summary } = verdict;
+    const cancelled = !ok && signal.aborted;
+    const spesaEur = Math.round(spentEur * 10_000) / 10_000;
+    // un esito da verificare non registra i link dei file già salvati: li riporta il tentativo dopo
+    const links = new Map<string, DriveLink>();
+    for (const l of [
+      ...claimed.driveLinks,
+      ...previous.flatMap((r) => (r.file ? [driveLinkOf(r.file)] : [])),
+      ...saved,
+    ])
+      if (!links.has(l.fileId)) links.set(l.fileId, l);
+    try {
+      const done = await store.drafts.markExecuted(claimed.id, {
+        ok,
+        attempt,
+        executionResult: JSON.parse(
+          JSON.stringify({ esito: { summary, runId: run.id }, generazioni: results, spesaEur }),
+        ) as JsonValue,
+        driveLinks: [...links.values()],
+        ...(unverified ? { unverified: { note: unverified } } : {}),
+      });
+      if (unverified)
+        await this.activity(
+          req,
+          done.id,
+          'draft.execution_unverified',
+          `Esito da verificare: ${done.title}. ${unverified}`,
+          actor,
+          'draft',
+          { attempt },
+        );
+      await this.publish('draft.executed', req.workspaceId, actor, {
+        draftId: done.id,
+        runId: done.runId,
+        agentSlug: manifest.id,
+        clientId,
+        ok,
+        driveLinks: saved,
+      });
+      await this.activity(
+        req,
+        done.id,
+        'draft.executed',
+        ok ? `${summary}: ${done.title}` : `Generazione non completata: ${done.title}. ${clip(summary, 300)}`,
+        actor,
+        'draft',
+      );
+    } catch (e) {
+      await emit('error', `Esito della bozza non registrato: ${(e as Error).message}`);
+    }
+    const finalRun = await this.finish(run, startedAt, {
+      status: ok ? 'succeeded' : cancelled ? 'cancelled' : 'failed',
+      error: ok ? null : summary,
+      attempts: 1,
+      usage: [],
+      costEur: spesaEur,
+      output: JSON.parse(
+        JSON.stringify({
+          status: ok ? 'ok' : 'blocked',
+          summary,
+          draftIds: [],
+          files: saved.map((f) => ({ name: f.name, url: f.url, logicalPath: f.logicalPath })),
+          drive: { saved: saved.length, notSaved: [], reason: null, error: null, skipped: null },
+        }),
+      ) as JsonObject,
+    });
+    await emit('log', `${summary}.`);
+    if (cancelled)
+      await this.publish('run.cancelled', req.workspaceId, actor, {
+        ...baseRef,
+        cancelledBy: req.launchedBy,
+      });
+    else if (!ok) await this.publish('run.failed', req.workspaceId, actor, { ...baseRef, error: summary });
+    else
+      await this.publish('run.finished', req.workspaceId, actor, {
+        ...baseRef,
+        status: finalRun.status,
+        durationMs: finalRun.durationMs ?? 0,
+        costEur: spesaEur,
+      });
+    return {
+      outcome: ok ? 'delivered' : cancelled ? 'cancelled' : 'blocked',
+      run: finalRun,
+      draft: null,
+      drafts: [],
+      quality: null,
+      files: saved,
+    };
   }
 
   /**

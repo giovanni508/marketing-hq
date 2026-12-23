@@ -26,7 +26,11 @@ export const DEFAULT_TEXT_LIMITS: TextLimits = {
   maxChars: 300_000,
 };
 
-export function assertSourceSize(name: string, size: number | null | undefined, limits: TextLimits): void {
+export function assertSourceSize(
+  name: string,
+  size: number | null | undefined,
+  limits: Pick<TextLimits, 'maxSourceBytes'>,
+): void {
   if (size != null && size > limits.maxSourceBytes)
     throw new DriveError(
       'unsupported',

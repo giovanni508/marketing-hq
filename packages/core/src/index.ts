@@ -14,6 +14,7 @@ export * from './executor/index.ts';
 export * from './gate/index.ts';
 export * from './guard/index.ts';
 export * from './jobs/index.ts';
+export * from './media/index.ts';
 export * from './ports/index.ts';
 export * from './push/index.ts';
 export * from './registry/index.ts';

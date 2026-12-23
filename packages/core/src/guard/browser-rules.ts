@@ -259,6 +259,9 @@ export function parseSnapshotElements(snapshot: string): SnapshotElement[] {
   return out;
 }
 
+/** File del cliente su Drive: HQ lo scarica e lo dà al browser (decisione 559). Mai un percorso del disco. */
+const DRIVE_FILE = /^(drive:\/\/\S|https:\/\/(drive|docs)\.google\.com\/)/i;
+
 /** Motivi per cui un piano non si può approvare né eseguire (vuoto = conforme). Usato alla creazione e all'approvazione. */
 export function browserPlanIssues(plan: {
   domain: string;
@@ -280,6 +283,10 @@ export function browserPlanIssues(plan: {
     if (s.target && SENSITIVE_FIELD.test(s.target))
       issues.push(
         `${at(i)}: «${s.target}» è un campo di password, codici, pagamento o documenti: non si compila`,
+      );
+    if (s.kind === 'upload' && s.value && !DRIVE_FILE.test(s.value))
+      issues.push(
+        `${at(i)}: il file da caricare si indica con il percorso su Drive (drive://cartella/file), non «${s.value.slice(0, 80)}»`,
       );
     if (s.kind === 'upload' && s.value && SENSITIVE_FIELD.test(s.value))
       issues.push(`${at(i)}: il file sembra un documento personale o un dato di pagamento`);

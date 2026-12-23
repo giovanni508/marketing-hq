@@ -208,6 +208,22 @@ export class LocalFsDrive implements ShareableDriveClient {
     return extractText({ name, mimeType: guessMimeType(name), bytes }, this.extractors, this.limits);
   }
 
+  async readBytes(
+    fileId: string,
+    options: { maxBytes: number },
+  ): Promise<{ name: string; mimeType: string; bytes: Uint8Array }> {
+    const rel = this.relForId(fileId);
+    if (rel === null) throw new DriveError('not_found', `file ${fileId} non trovato`);
+    const name = rel.split('/').pop() ?? rel;
+    try {
+      assertSourceSize(name, (await stat(this.abs(rel))).size, { maxSourceBytes: options.maxBytes });
+      return { name, mimeType: guessMimeType(name), bytes: await readFile(this.abs(rel)) };
+    } catch (cause) {
+      if (cause instanceof DriveError) throw cause;
+      throw new DriveError('not_found', `file ${fileId} non trovato`, { cause });
+    }
+  }
+
   async upload(input: {
     parentId: string;
     name: string;

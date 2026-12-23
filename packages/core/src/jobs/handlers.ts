@@ -24,7 +24,13 @@ export async function recordExecutionRefusal(
     await store.drafts.markExecuted(draftId, {
       ok: false,
       attempt: claimed.executionAttempts ?? 0,
-      executionResult: { nonPartita: true, codice: refusal.code, errore: refusal.message },
+      executionResult: {
+        nonPartita: true,
+        codice: refusal.code,
+        errore: refusal.message,
+        // ciò che un tentativo prima aveva già fatto (immagini pagate e salvate) non si perde
+        ...(claimed.executionResult ? { esitoPrecedente: claimed.executionResult } : {}),
+      },
     });
     await store.collaboration.logActivity({
       workspaceId: job.workspaceId,

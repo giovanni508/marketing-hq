@@ -58,11 +58,6 @@
         },
         "default": ["1080x1350", "1080x1920"]
       },
-      "includi_creativita": {
-        "type": "boolean",
-        "title": "Prepara anche la bozza di spesa per le creatività",
-        "default": false
-      },
       "modello_immagini": {
         "type": "string",
         "title": "Modello di immagine",
@@ -214,7 +209,7 @@
       },
       "inputSchema": {
         "type": "object",
-        "description": "Generazione approvata: quante immagini, per quali varianti e formati, con quale servizio e modello (quelli della stima). I prompt sono i brief visivi delle varianti nel pacchetto approvato: si genera solo idVarianti × formati, nient’altro.",
+        "description": "Generazione approvata: quali immagini, con quale modello e con quale prompt esatto. Dopo l’ok HQ genera le voci di “generazioni” (una per ogni coppia idVarianti × formati) e nient’altro.",
         "properties": {
           "idVarianti": {
             "type": "array",
@@ -249,14 +244,56 @@
           "servizio": {
             "type": "string",
             "enum": ["muapi", "higgsfield"],
-            "description": "Connettore che genera e addebita"
+            "description": "Chi genera e addebita. Con \"muapi\" HQ genera da solo dopo l’ok; con \"higgsfield\" lo fa una persona a mano"
           },
           "modello": {
             "type": "string",
             "minLength": 1,
             "maxLength": 100,
             "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
-            "description": "Modello esatto del listino (es. \"flux-kontext-pro-t2i\"): mai \"migliore disponibile\""
+            "description": "Modello esatto del listino (es. \"nano-banana-2\"): mai \"migliore disponibile\""
+          },
+          "generazioni": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 18,
+            "description": "Una voce per ogni variante e formato, con il prompt esatto. Obbligatorio con servizio \"muapi\"",
+            "items": {
+              "type": "object",
+              "properties": {
+                "variante": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 3,
+                  "pattern": "^[Vv][0-9]{1,2}$"
+                },
+                "formato": {
+                  "type": "string",
+                  "enum": ["1080x1350", "1080x1920", "1080x1080"]
+                },
+                "prompt": {
+                  "type": "string",
+                  "minLength": 40,
+                  "maxLength": 3000,
+                  "description": "Prompt completo: il modello non vede il pacchetto né le altre immagini"
+                },
+                "modello": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 100,
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+                  "description": "Solo se diverso da quello della bozza (es. \"nano-banana-2-edit\" per partire da una foto)"
+                },
+                "immagine_di_partenza": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 500,
+                  "description": "Foto vera del cliente su Drive (drive://cartella/file), per i modelli che partono da un’immagine"
+                }
+              },
+              "required": ["variante", "formato", "prompt"],
+              "additionalProperties": false
+            }
           },
           "pacchetto": {
             "type": "object",
@@ -271,7 +308,7 @@
               "stato": {
                 "type": "string",
                 "enum": ["approvato", "in-approvazione"],
-                "description": "\"in-approvazione\" solo se la bozza nasce insieme al pacchetto (includi_creativita): si approva dopo di lui"
+                "description": "\"approvato\" con il draftId. \"in-approvazione\" solo se il pacchetto non è ancora approvato: la spesa si approva dopo di lui"
               },
               "draftId": {
                 "type": "string",
@@ -337,7 +374,7 @@
               "stato": {
                 "type": "string",
                 "enum": ["approvato", "in-approvazione"],
-                "description": "\"in-approvazione\" solo se la bozza nasce insieme al pacchetto (includi_creativita): si approva dopo di lui"
+                "description": "\"approvato\" con il draftId. \"in-approvazione\" solo se il pacchetto non è ancora approvato: la spesa si approva dopo di lui"
               },
               "draftId": {
                 "type": "string",
@@ -768,19 +805,18 @@
       "number": 6,
       "name": "Creatività statiche nei formati Meta",
       "trigger": {
-        "type": "manual"
+        "type": "after_approval",
+        "of": "tony-stark.pacchetto-annunci"
       },
       "tools": ["higgsfield", "muapi"],
       "level": "spend",
       "outputFolder": "03_Marketing/Ads Meta",
       "actionId": "creativita-statiche",
       "options": {
-        "formati": ["1080x1350", "1080x1920"],
-        "controllo_visivo": true
+        "formati": ["1080x1350", "1080x1920"]
       },
       "phase1": "active",
-      "defaultEnabled": true,
-      "startsFrom": ["tony-stark.pacchetto-annunci"]
+      "defaultEnabled": true
     },
     {
       "id": "tony-stark.script-video-ads",
@@ -827,8 +863,9 @@
       "name": "Caricamento campagna in pausa",
       "trigger": {
         "type": "after_approval",
-        "of": "tony-stark.pacchetto-annunci"
+        "of": "tony-stark.creativita-statiche"
       },
+      "startsFrom": ["tony-stark.pacchetto-annunci"],
       "tools": ["meta-ads"],
       "level": "action",
       "outputFolder": "03_Marketing/Ads Meta",

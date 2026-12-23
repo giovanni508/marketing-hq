@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -148,6 +148,9 @@ export function browserGuide(d: BrowserDetection): string {
   ].join('\n');
 }
 
+/** Dentro la cartella degli screenshot, l'unica che Playwright MCP fa leggere al browser: i file da caricare. */
+const UPLOADS = 'da-caricare';
+
 /** Cartella degli screenshot di una run (fuori dalla cartella della run, che si cancella alla fine). */
 export function browserShotsDir(runId: string, root = join(tmpdir(), 'hq-browser-shots')): string {
   return join(root, runId.replace(/[^A-Za-z0-9_-]/g, '_'));
@@ -199,6 +202,21 @@ export function createBrowserSupport(options: {
     missing: browserGuide(d),
   };
   const drive = options.drive;
+  const uploads = (runId: string) => join(browserShotsDir(runId, options.shotsRoot), UPLOADS);
+  if (d.available)
+    support.files = {
+      async put(runId, name, data) {
+        const dir = uploads(runId);
+        mkdirSync(dir, { recursive: true });
+        const path = join(dir, name.replace(/[<>:"/\\|?*]/g, '_'));
+        writeFileSync(path, data);
+        // barre in avanti: il percorso passa da un JSON scritto dall'agente e la guardia lo vuole identico
+        return path.replaceAll('\\', '/');
+      },
+      async clear(runId) {
+        rmSync(uploads(runId), { force: true, recursive: true, maxRetries: 5, retryDelay: 100 });
+      },
+    };
   if (d.available)
     support.shots = {
       async collect(runId) {
@@ -206,6 +224,7 @@ export function createBrowserSupport(options: {
         if (!existsSync(dir)) return [];
         const out: Array<{ name: string; data: Uint8Array }> = [];
         for (const name of readdirSync(dir).sort()) {
+          if (name === UPLOADS) continue; // servono fino alla fine della run
           const file = join(dir, name);
           // senza Drive gli screenshot non si consegnano a nessuno: si cancellano comunque dal computer
           if (drive && IMAGE.test(name)) {

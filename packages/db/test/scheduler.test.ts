@@ -823,6 +823,74 @@ describe('scheduler: cosa segue un ok (decisione 551)', () => {
     ]);
   });
 
+  it('dopo una spesa che genera file si parte quando i file ci sono, non all’ok (decisione 554)', async () => {
+    await emptyQueue();
+    const withImages = (): AgentManifest[] =>
+      team().map((m) =>
+        m.id === 'tony-stark'
+          ? ({
+              ...m,
+              actions: [
+                ...m.actions,
+                {
+                  id: 'creativita-statiche',
+                  name: 'Creatività statiche',
+                  level: 'spend',
+                  connector: 'muapi',
+                  cost: { service: 'muapi', unit: 'image', maxEur: 2 },
+                  inputSchema: { type: 'object' },
+                },
+              ],
+              automations: m.automations.map((a) =>
+                a.id === 'tony-stark.crea-campagna'
+                  ? { ...a, trigger: { ...a.trigger, of: 'tony-stark.creativita-statiche' } }
+                  : a,
+              ),
+            } as never)
+          : m,
+      );
+    const s = new Scheduler({
+      store: w.capo,
+      manifests: withImages,
+      states: createAutomationStateReader(new PgGateway(w.root.db, U.giovanni)),
+      planSteps: createPlanStepsReader(new PgGateway(w.root.db, U.giovanni)),
+    });
+    const draft = await newDraft({ action_id: 'creativita-statiche' });
+    expect((await s.followUps(WS, [draft])).get(draft.id)).toMatchObject([
+      { automationId: 'tony-stark.crea-campagna', afterFiles: true },
+    ]);
+    const person = { type: 'person' as const, userId: U.giovanni };
+    const base = { draftId: draft.id, runId: null, agentSlug: 'tony-stark', clientId: CLIENT };
+    const executed = (ok: boolean) =>
+      s.onEvent(makeEvent('draft.executed', WS, person, { ...base, ok, driveLinks: [] }));
+    await w.capo.drafts.decide(draft.id, { status: 'approved' });
+    const ok = makeEvent('draft.approved', WS, person, { ...base, decidedBy: U.giovanni, edited: false });
+    expect((await s.onEvent(ok)).enqueued).toEqual([]);
+    // l'avviso da solo non basta: conta lo stato vero della bozza
+    expect((await executed(true)).enqueued).toEqual([]);
+    await w.root.db.pg.query(`update public.drafts set status = 'failed' where id = $1`, [draft.id]);
+    expect((await executed(false)).enqueued).toEqual([]);
+    await w.root.db.pg.query(`update public.drafts set status = 'executed' where id = $1`, [draft.id]);
+    expect((await executed(true)).enqueued.map((e) => e.automationId)).toEqual(['tony-stark.crea-campagna']);
+    // il computer e il sito lo dicono tutti e due: un lavoro solo
+    expect((await executed(true)).enqueued).toEqual([]);
+    expect(await jobsOf()).toHaveLength(1);
+  });
+
+  it('un’azione qualunque eseguita non fa ripartire ciò che è già partito all’ok', async () => {
+    await emptyQueue();
+    const draft = await newDraft();
+    await w.capo.drafts.decide(draft.id, { status: 'approved' });
+    await w.root.db.pg.query(`update public.drafts set status = 'executed' where id = $1`, [draft.id]);
+    const e = makeEvent(
+      'draft.executed',
+      WS,
+      { type: 'person', userId: U.giovanni },
+      { draftId: draft.id, runId: null, agentSlug: 'tony-stark', clientId: CLIENT, ok: true, driveLinks: [] },
+    );
+    expect((await scheduler().onEvent(e)).enqueued).toEqual([]);
+  });
+
   it('con l’agente spento, senza cliente o per un’altra azione non segue niente', async () => {
     const other = await newDraft({ action_id: 'campagna-creata' });
     const nobody = await newDraft({ client_id: null });

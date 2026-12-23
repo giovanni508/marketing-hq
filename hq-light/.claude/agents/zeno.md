@@ -204,10 +204,10 @@ Generata dai manifest (`agents/*/agent.json`) e verificata da un test: se il con
 | `steve-rogers.classificazione-conversazioni` | Lettura | Rio | programmata | nessuna, 0 € |
 | `steve-rogers.passaggio-umano` | Lettura | Rio | evento `ghl.handoff_needed` | nessuna, 0 € |
 | `tony-stark.pacchetto-annunci` | Bozza | Kai | su richiesta | bozza da approvare, 0 € |
-| `tony-stark.creativita-statiche` | Spesa | Kai | su richiesta | solo il Capo, al massimo 2,50 € per bozza |
+| `tony-stark.creativita-statiche` | Spesa | Kai | dopo l'approvazione di `tony-stark.pacchetto-annunci` | solo il Capo, al massimo 2,50 € per bozza; dopo l'ok HQ genera le immagini |
 | `tony-stark.script-video-ads` | Spesa | Kai | su richiesta | solo il Capo, al massimo 10 € per bozza |
 | `tony-stark.refresh-creativita` | Bozza | Kai | evento `meta.ctr_drop` | bozza da approvare, 0 € |
-| `tony-stark.caricamento-campagna-pausa` | Azione reale | Kai | dopo l'approvazione di `tony-stark.pacchetto-annunci` | ruolo abilitato; la campagna nasce in pausa: nessuna spesa Meta finché il Capo non la attiva |
+| `tony-stark.caricamento-campagna-pausa` | Azione reale | Kai | quando sono pronte le immagini di `tony-stark.creativita-statiche` | ruolo abilitato; la campagna nasce in pausa: nessuna spesa Meta finché il Capo non la attiva |
 | `victor-stone.health-check` | Lettura | Bit | programmata (workspace) | nessuna, 0 € |
 | `wanda-maximoff.piano-editoriale` | Bozza | Sole | programmata | bozza da approvare, 0 € |
 | `wanda-maximoff.report-social` | Bozza | Sole | programmata | bozza da approvare, 0 € |

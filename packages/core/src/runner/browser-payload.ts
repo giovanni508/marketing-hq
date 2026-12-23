@@ -71,6 +71,14 @@ export interface BrowserRunSupport {
       date: Date;
     }): Promise<{ name: string; url: string }>;
   };
+  /**
+   * File del cliente da caricare in una pagina (passo `upload`, decisione 559): il browser legge solo da una cartella della
+   * run. `put` li mette lì e restituisce il percorso; `clear` li toglie alla fine.
+   */
+  files?: {
+    put(runId: string, name: string, data: Uint8Array): Promise<string>;
+    clear(runId: string): Promise<void>;
+  };
 }
 
 export interface BrowserRuleInput {

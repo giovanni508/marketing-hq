@@ -1266,17 +1266,53 @@
         "formati": ["1080x1350", "1080x1920"],
         "immagini": 6,
         "servizio": "muapi",
-        "modello": "flux-kontext-pro-t2i",
+        "modello": "nano-banana-2",
+        "generazioni": [
+          {
+            "variante": "V1",
+            "formato": "1080x1350",
+            "prompt": "Close view of a gym receipt lying on a wooden bench, dumbbells softly out of focus behind it, warm morning light, empty space at the top, no text, no logos"
+          },
+          {
+            "variante": "V1",
+            "formato": "1080x1920",
+            "prompt": "Close view of a gym receipt lying on a wooden bench, dumbbells softly out of focus behind it, warm morning light, empty space at the top, no text, no logos"
+          },
+          {
+            "variante": "V2",
+            "formato": "1080x1350",
+            "prompt": "Adult training on a rowing machine seen from behind in an uncrowded gym, evening light from the windows, empty space at the top, no text, no logos",
+            "modello": "nano-banana-2-edit",
+            "immagine_di_partenza": "drive://01_Materiali cliente/foto/sala-pesi-sera.jpg"
+          },
+          {
+            "variante": "V2",
+            "formato": "1080x1920",
+            "prompt": "Adult training on a rowing machine seen from behind in an uncrowded gym, evening light from the windows, empty space at the top, no text, no logos",
+            "modello": "nano-banana-2-edit",
+            "immagine_di_partenza": "drive://01_Materiali cliente/foto/sala-pesi-sera.jpg"
+          },
+          {
+            "variante": "V3",
+            "formato": "1080x1350",
+            "prompt": "Two people warming up with a trainer in a bright studio, candid documentary photo, natural skin and clothes, empty space at the top, no text, no logos"
+          },
+          {
+            "variante": "V3",
+            "formato": "1080x1920",
+            "prompt": "Two people warming up with a trainer in a bright studio, candid documentary photo, natural skin and clothes, empty space at the top, no text, no logos"
+          }
+        ],
         "pacchetto": {
           "titolo": "Pacchetto annunci Trimestrale gennaio",
           "stato": "approvato",
           "draftId": "drf_demo_301"
         },
-        "fonte_prezzi": "@hq/costs pricelist.json del 19/12/2026 (da verificare): flux-kontext-pro-t2i 0,03 USD"
+        "fonte_prezzi": "@hq/costs pricelist.json del 23/12/2026 (da verificare): nano-banana-2 e nano-banana-2-edit 0,09 USD"
       },
       "validi_extra": [
         {
-          "motivo": "la bozza che produce il frontend simulato di main (fake-claude) con includi_creativita",
+          "motivo": "una bozza di prima della decisione 554, senza i prompt: si approva ancora e si genera a mano",
           "payload": {
             "idVarianti": ["v1", "v2", "v3"],
             "formati": ["1080x1350", "1080x1920"],
@@ -1320,6 +1356,24 @@
             "immagini": 6,
             "servizio": "muapi",
             "modello": "flux-kontext-pro-t2i"
+          }
+        },
+        {
+          "motivo": "prompt di una riga: chi genera non vede il pacchetto",
+          "errore": "prompt",
+          "payload": {
+            "idVarianti": ["V1"],
+            "formati": ["1080x1350"],
+            "immagini": 1,
+            "servizio": "muapi",
+            "modello": "nano-banana-2",
+            "generazioni": [
+              {
+                "variante": "V1",
+                "formato": "1080x1350",
+                "prompt": "come da pacchetto"
+              }
+            ]
           }
         },
         {
@@ -1395,10 +1449,10 @@
         "generazioni": [
           {
             "scene": [1],
-            "modello": "kling-v2.1-standard-i2v",
+            "modello": "wan2.2-text-to-video",
             "prompt": "Close-up of a receipt printing, shallow depth of field, warm light",
             "durata_secondi": 5,
-            "costo_stimato_eur": 0.27
+            "costo_stimato_eur": 0.36
           },
           {
             "scene": [2, 3],
@@ -1409,7 +1463,7 @@
             "costo_stimato_eur": 0.27
           }
         ],
-        "fonte_prezzi": "@hq/costs pricelist.json del 19/12/2026 (da verificare): kling-v2.1-standard-i2v 0,225 USD a generazione"
+        "fonte_prezzi": "@hq/costs pricelist.json del 19/12/2026 (da verificare): wan2.2-text-to-video 0,30 USD e kling-v2.1-standard-i2v 0,225 USD a generazione"
       },
       "non_validi": [
         {

@@ -15,6 +15,7 @@ interface Node {
   isFolder: boolean;
   mimeType: string;
   content: string | null;
+  bytes?: Uint8Array;
   modifiedAt: string;
 }
 
@@ -140,6 +141,14 @@ export class MemoryDriveClient implements DriveClient {
     return n && !n.isFolder && n.mimeType.startsWith('text/') ? n.content : null;
   }
 
+  async readBytes(fileId: string, { maxBytes }: { maxBytes: number }) {
+    const n = this.nodes.get(fileId);
+    if (!n || n.isFolder) throw new Error(`file ${fileId} non trovato`);
+    const bytes = n.bytes ?? new Uint8Array(Buffer.from(n.content ?? '', 'utf8'));
+    if (bytes.byteLength > maxBytes) throw new Error(`"${n.name}" è troppo grande`);
+    return { name: n.name, mimeType: n.mimeType, bytes };
+  }
+
   async upload(input: {
     parentId: string;
     name: string;
@@ -157,6 +166,7 @@ export class MemoryDriveClient implements DriveClient {
       isFolder: false,
       mimeType: input.mimeType,
       content,
+      ...(typeof input.content === 'string' ? {} : { bytes: input.content }),
       modifiedAt: new Date().toISOString(),
     };
     this.nodes.set(id, node);

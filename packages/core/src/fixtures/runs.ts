@@ -269,13 +269,22 @@ export const drafts = [
     title: '3 creatività statiche 1080×1350 per il pacchetto "Gennaio in forma"',
     rationale: 'Una creatività per variante, formato feed verticale.',
     estimatedCostEur: 0.36,
-    // stesso formato dello schema di `tony-stark.creativita-statiche` (decisione 86): varianti × formati, modello esatto
+    // stesso formato dello schema di `tony-stark.creativita-statiche` (decisioni 86 e 554): una voce per immagine
     payload: {
       idVarianti: ['V1', 'V2', 'V3'],
       formati: ['1080x1350'],
       immagini: 3,
       servizio: 'muapi',
-      modello: 'hunyuan-image-3.0',
+      modello: 'nano-banana-2',
+      generazioni: [
+        'Empty gym at dawn seen from the entrance, one barbell ready on the rack, first sunlight on the floor',
+        'Adult seen from behind walking into a small neighbourhood gym after work, winter coat, warm lights inside',
+        'Trainer writing a workout plan on a clipboard next to a client, candid photo, focus on the hands',
+      ].map((prompt, i) => ({
+        variante: `V${i + 1}`,
+        formato: '1080x1350',
+        prompt: `${prompt}, empty space at the top, no text, no logos`,
+      })),
       pacchetto: { titolo: 'Pacchetto annunci "Gennaio in forma" (3 varianti)', stato: 'in-approvazione' },
     },
     status: 'pending',

@@ -237,7 +237,8 @@ l'altro. Non chiedere un altro ok per ogni passo.
   `stato: eseguita` (con il risultato) oppure
   `stato: non-riuscita` (con il motivo e i passi manuali): riportalo al Capo in una o due righe.
 - **Dopo l'ok parte il lavoro che ne dipende**, come nella web, senza che il Capo lo chieda:
-  - dopo «Pacchetto annunci» di Kai: Kai fa «Caricamento campagna in pausa» (`tony-stark.caricamento-campagna-pausa`)
+  - dopo «Pacchetto annunci» di Kai: Kai fa «Creatività statiche nei formati Meta» (`tony-stark.creativita-statiche`)
+  - dopo «Creatività statiche nei formati Meta» di Kai: Kai fa «Caricamento campagna in pausa» (`tony-stark.caricamento-campagna-pausa`)
   - dopo una bozza di Ada: Ada fa «Aggiornamento del glossario del cliente» (`diana-prince.aggiornamento-glossario`)
   - dopo «Email e sequenze» di Iris: Bruno fa «Montaggio di email e template nel builder GHL» (`giovanni.montaggio-email`)
   - dopo «Funnel completo» di Iris o «Landing page» di Iris: Bruno fa «Montaggio di funnel e pagine dai design approvati» (`giovanni.montaggio-funnel`)

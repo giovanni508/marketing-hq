@@ -1,4 +1,4 @@
-import type { AutomationSpec, Draft, Id } from '../contracts/index.ts';
+import type { ActionSpec, AutomationSpec, Draft, Id } from '../contracts/index.ts';
 
 /** Quale bozza approvata serve a un lavoro: di quale agente e di quale azione (null = qualunque). */
 export interface ApprovalSource {
@@ -70,6 +70,13 @@ export function matchesSource(
       (s.actionId === null || s.actionId === draft.actionId),
   );
 }
+
+/**
+ * Una spesa che produce file (immagini, video): ciò che la segue parte quando i file ci sono, non all'ok (decisione 554).
+ * Il budget di una campagna è una spesa senza `cost`: non produce niente.
+ */
+export const producesFiles = (action: Pick<ActionSpec, 'level' | 'cost'> | null | undefined): boolean =>
+  action?.level === 'spend' && action.cost !== undefined;
 
 /** True se l'automazione `after_approval` parte dopo l'ok a quella bozza. */
 export function followsDraft(

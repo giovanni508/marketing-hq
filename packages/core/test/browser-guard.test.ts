@@ -329,6 +329,7 @@ describe('azioni con effetti: solo il piano approvato, passo per passo (decision
       plan: [
         step({ kind: 'open', url: `https://${HOST}/post` }),
         step({ kind: 'select', target: 'Lingua', value: 'it' }),
+        // il percorso vero lo scrive il runner, dopo aver scaricato il file (decisione 559)
         step({ kind: 'upload', target: 'Immagine', value: 'C:/run/img.png' }),
         step({ kind: 'confirm_dialog' }),
       ],

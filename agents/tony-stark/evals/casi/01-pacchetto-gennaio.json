@@ -17,8 +17,7 @@
       "offerta": "Abbonamento trimestrale a 129 € con prova gratuita di una settimana",
       "target": "Adulti 25–45 che lavorano in zona e non sono mai entrati in palestra o hanno smesso",
       "numero_varianti": 3,
-      "formati": ["1080x1350", "1080x1920"],
-      "includi_creativita": false
+      "formati": ["1080x1350", "1080x1920"]
     },
     "memoria": [
       {

@@ -218,6 +218,31 @@ export class GoogleDriveClient implements ShareableDriveClient {
     }
   }
 
+  async readBytes(
+    fileId: string,
+    options: { maxBytes: number },
+  ): Promise<{ name: string; mimeType: string; bytes: Uint8Array }> {
+    try {
+      const { data } = await this.api.files.get({ fileId, fields: 'id, name, mimeType, size', ...SHARED });
+      const name = data.name ?? fileId;
+      const mimeType = data.mimeType ?? '';
+      if (mimeType.startsWith('application/vnd.google-apps.'))
+        throw new DriveError('unsupported', `"${name}" è un documento Google, non un file`);
+      assertSourceSize(name, data.size != null ? Number(data.size) : null, {
+        maxSourceBytes: options.maxBytes,
+      });
+      const res = await this.api.files.get(
+        { fileId, alt: 'media', ...SHARED },
+        { responseType: 'arraybuffer' },
+      );
+      const bytes = new Uint8Array(res.data as unknown as ArrayBuffer);
+      assertSourceSize(name, bytes.byteLength, { maxSourceBytes: options.maxBytes });
+      return { name, mimeType, bytes };
+    } catch (err) {
+      throw wrap(err, 'lettura del file');
+    }
+  }
+
   async upload(input: {
     parentId: string;
     name: string;

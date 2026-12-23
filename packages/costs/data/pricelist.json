@@ -1,13 +1,58 @@
 {
   "version": 1,
   "retrievedAt": "2026-12-19",
-  "note": "Listini pubblici copiati dalle pagine ufficiali il 2026-12-19. Nessun importo e' stato confermato su una fattura o su un account reale: tutte le voci sono 'da verificare' (verified: false). Le pagine non riportano la data di validita'.",
+  "note": "Listini pubblici copiati dalle pagine ufficiali il 2026-12-19. Nessun importo e' stato confermato su una fattura o su un account reale: tutte le voci sono 'da verificare' (verified: false). Le pagine non riportano la data di validita'. Aggiunte il 2026-12-23: nano-banana-2 e nano-banana-2-edit (2K), gpt-image-2-text-to-image (alta, 2K), ideogram-v3-t2i, bytedance-seedream-v4.5; corretto il nome di seedream-5.0.",
   "usdToEur": {
     "value": 0.95,
     "verified": false,
     "note": "Tasso prudenziale scelto a mano (sopra quello di mercato) per non sottostimare: da sostituire con un tasso aggiornato."
   },
   "entries": [
+    {
+      "service": "muapi",
+      "model": "nano-banana-2",
+      "kind": "image",
+      "unit": "generation",
+      "priceUsd": 0.09,
+      "source": "https://muapi.ai",
+      "verified": false
+    },
+    {
+      "service": "muapi",
+      "model": "nano-banana-2-edit",
+      "kind": "image",
+      "unit": "generation",
+      "priceUsd": 0.09,
+      "source": "https://muapi.ai",
+      "verified": false
+    },
+    {
+      "service": "muapi",
+      "model": "gpt-image-2-text-to-image",
+      "kind": "image",
+      "unit": "generation",
+      "priceUsd": 0.09,
+      "source": "https://muapi.ai",
+      "verified": false
+    },
+    {
+      "service": "muapi",
+      "model": "ideogram-v3-t2i",
+      "kind": "image",
+      "unit": "generation",
+      "priceUsd": 0.02,
+      "source": "https://muapi.ai",
+      "verified": false
+    },
+    {
+      "service": "muapi",
+      "model": "bytedance-seedream-v4.5",
+      "kind": "image",
+      "unit": "generation",
+      "priceUsd": 0.05,
+      "source": "https://muapi.ai",
+      "verified": false
+    },
     {
       "service": "muapi",
       "model": "flux-kontext-dev-t2i",
@@ -55,7 +100,7 @@
     },
     {
       "service": "muapi",
-      "model": "bytedance-seedream-v5.0",
+      "model": "seedream-5.0",
       "kind": "image",
       "unit": "generation",
       "priceUsd": 0.0325,

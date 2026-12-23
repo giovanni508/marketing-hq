@@ -1,4 +1,5 @@
 import type {
+  ActionSpec,
   AgentManifest,
   AutomationSpec,
   Draft,
@@ -18,6 +19,7 @@ import {
   matchesSource,
   type PlanStepRef,
   planCovers,
+  producesFiles,
 } from './after-approval.ts';
 import {
   type AutomationClientState,
@@ -144,6 +146,8 @@ export interface FollowUp {
   name: string;
   /** Servizio che manca al cliente: finché non c'è, il lavoro non parte. */
   missing: string | null;
+  /** Parte quando i file generati con quella spesa sono pronti, non appena si approva (decisione 554). */
+  afterFiles?: true;
 }
 
 export interface SchedulerDeps {
@@ -230,6 +234,13 @@ export class Scheduler {
       .flatMap((m) =>
         m.automations.filter((a) => a.phase1 === 'active').map((a) => ({ manifest: m, automation: a })),
       );
+  }
+
+  private actionOf(draft: Pick<Draft, 'agentSlug' | 'actionId'>): ActionSpec | undefined {
+    return this.d
+      .manifests()
+      .find((m) => m.id === draft.agentSlug)
+      ?.actions.find((a) => a.id === draft.actionId);
   }
 
   private isWorkspaceScoped(a: AutomationSpec): boolean {
@@ -704,6 +715,7 @@ export class Scheduler {
           automationId: x.automation.id,
           name: x.automation.name,
           missing: missingAccountFor(x.manifest, x.automation, state),
+          ...(producesFiles(this.actionOf(draft)) ? { afterFiles: true as const } : {}),
         }));
       if (list.length > 0) out.set(draft.id, list);
     }
@@ -718,8 +730,8 @@ export class Scheduler {
 
   /**
    * Tutto ciò che parte da un evento del bus: le automazioni `event` e, per una bozza approvata, quelle
-   * `after_approval`. Lo chiamano il computer (dal bus) e il servizio web (subito dopo la decisione, così il lavoro è in
-   * coda anche a computer spenti).
+   * `after_approval`; se la bozza genera file, quando sono pronti. Lo chiamano il computer (dal bus) e il servizio web
+   * (subito dopo la decisione, così il lavoro è in coda anche a computer spenti).
    */
   async onEvent(e: HqEvent): Promise<ScheduleReport> {
     const payload = e.payload as Record<string, unknown>;
@@ -730,9 +742,12 @@ export class Scheduler {
       clientId: typeof payload.clientId === 'string' ? payload.clientId : null,
       payload: payload as JsonObject,
     });
-    if (e.type === 'draft.approved') {
+    if (e.type === 'draft.approved' || (e.type === 'draft.executed' && e.payload.ok)) {
       const draft = await this.d.store.drafts.get(e.payload.draftId);
-      if (draft && draft.workspaceId === e.workspaceId && APPROVED.has(draft.status))
+      const ready = producesFiles(draft ? this.actionOf(draft) : null)
+        ? draft?.status === 'executed'
+        : e.type === 'draft.approved' && APPROVED.has(draft?.status ?? '');
+      if (draft && draft.workspaceId === e.workspaceId && ready)
         report = merge(
           report,
           await this.handleDraftApproved({

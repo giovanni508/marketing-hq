@@ -214,19 +214,21 @@ const EXTRACTORS: Record<string, (p: Record<string, unknown>, action: ActionSpec
       issues.push(
         `immagini dichiarate ${declared} ma varianti × formati = ${variants} × ${formats} = ${variants * formats} (ricalcolato in codice)`,
       );
-    return {
-      voices: [
-        {
-          label: 'immagini',
-          service: str(p.servizio) ?? '',
-          model: str(p.modello) ?? '',
-          kind: 'image',
-          count: variants * formats,
-        },
-      ],
-      issues,
-      voiceCosts: false,
-    };
+    const service = str(p.servizio) ?? '';
+    const model = str(p.modello) ?? '';
+    // con le generazioni esatte (decisione 554) una voce per immagine: la foto vera del cliente può usare un altro modello
+    const generations = arr(p.generazioni);
+    const voices: Voice[] =
+      generations.length > 0
+        ? generations.map((g, i) => ({
+            label: `immagine ${i + 1}`,
+            service,
+            model: (isObj(g) ? str(g.modello) : null) ?? model,
+            kind: 'image',
+            count: 1,
+          }))
+        : [{ label: 'immagini', service, model, kind: 'image', count: variants * formats }];
+    return { voices, issues, voiceCosts: false };
   },
   'script-video-ads': (p) => videoClips(p, 'clip'),
   'produzione-reel': (p) => videoClips(p, 'clip'),

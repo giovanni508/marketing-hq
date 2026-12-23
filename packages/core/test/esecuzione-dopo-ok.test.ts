@@ -276,19 +276,40 @@ describe('piani del browser su Meta (decisioni 484 e 486)', () => {
 });
 
 describe('modo di esecuzione di una bozza (decisione 477)', () => {
-  const a = { mcpOperations: ['create-tag'], browser: { domains: ['app.gohighlevel.com'] } };
+  const a = { id: 'crea-tag', mcpOperations: ['create-tag'], browser: { domains: ['app.gohighlevel.com'] } };
   it('mcp, browser, manuale, simulata, nessuna', () => {
     expect(draftExecutionMode(a, { level: 'action', payload: { mcp: {} } })).toBe('mcp');
     expect(draftExecutionMode(a, { level: 'action', payload: { browser: {} } })).toBe('browser');
     expect(draftExecutionMode(a, { level: 'action', payload: { mcp: {}, browser: {} } })).toBe('manual');
     expect(draftExecutionMode(a, { level: 'spend', payload: {} })).toBe('manual');
-    expect(draftExecutionMode({ mcpOperations: [] }, { level: 'action', payload: { mcp: {} } })).toBe(
-      'manual',
-    );
+    expect(
+      draftExecutionMode({ id: 'crea-tag', mcpOperations: [] }, { level: 'action', payload: { mcp: {} } }),
+    ).toBe('manual');
     expect(draftExecutionMode(undefined, { level: 'action', payload: {} })).toBe('simulated');
     expect(draftExecutionMode(a, { level: 'draft', payload: { mcp: {} } })).toBe('none');
     expect(executionCapabilities({ connector: 'ghl' }, 'mcp')).toEqual(['ghl']);
     expect(executionCapabilities({ connector: 'ghl' }, 'browser')).toEqual(['browser']);
+  });
+
+  it('immagini con i prompt nella bozza: le genera HQ, senza Claude (decisione 554)', () => {
+    const statiche = { id: 'creativita-statiche', mcpOperations: [] };
+    const payload = {
+      idVarianti: ['V1'],
+      formati: ['1080x1350'],
+      immagini: 1,
+      servizio: 'muapi',
+      modello: 'nano-banana-2',
+      generazioni: [{ variante: 'V1', formato: '1080x1350', prompt: 'Sala pesi al mattino, luce naturale' }],
+    };
+    expect(draftExecutionMode(statiche, { level: 'spend', payload })).toBe('generate');
+    expect(executionCapabilities({ connector: 'muapi' }, 'generate')).toEqual(['muapi']);
+    // una bozza di prima, senza i prompt, si fa a mano
+    expect(draftExecutionMode(statiche, { level: 'spend', payload: { ...payload, generazioni: [] } })).toBe(
+      'manual',
+    );
+    expect(
+      draftExecutionMode(statiche, { level: 'spend', payload: { ...payload, servizio: 'higgsfield' } }),
+    ).toBe('manual');
   });
 });
 

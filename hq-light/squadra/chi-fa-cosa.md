@@ -20,7 +20,7 @@ Le automazioni programmate o su evento in HQ Light non partono da sole: le chied
 | Id | Automazione | Quando (nella web) | Livello | Prima di eseguire |
 |---|---|---|---|---|
 | `tony-stark.pacchetto-annunci` | Pacchetto annunci: angoli, hook, copy, CTA | Su richiesta | Bozza | Bozza da far leggere al Capo |
-| `tony-stark.creativita-statiche` | Creatività statiche nei formati Meta | Su richiesta | Spesa | Bozza + ok esplicito del Capo (spesa o pubblicazione) |
+| `tony-stark.creativita-statiche` | Creatività statiche nei formati Meta | Dopo approvazione | Spesa | Bozza + ok esplicito del Capo (spesa o pubblicazione) |
 | `tony-stark.script-video-ads` | Script e video ads | Su richiesta | Spesa | Bozza + ok esplicito del Capo (spesa o pubblicazione) |
 | `tony-stark.refresh-creativita` | Refresh delle creatività in calo | Quando CTR o frequenza peggiorano | Bozza | Bozza da far leggere al Capo |
 | `tony-stark.caricamento-campagna-pausa` | Caricamento campagna in pausa | Dopo approvazione | Azione reale | Bozza + ok esplicito del Capo |

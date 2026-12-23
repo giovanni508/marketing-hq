@@ -17,6 +17,8 @@ export * from './guard/browser-rules.ts';
 export * from './jobs/after-approval.ts';
 // orario di un lavoro automatico, con l'ora del briefing scelta dall'agenzia (decisione 551)
 export * from './jobs/schedule-spec.ts';
+// immagini e video generati dopo l'ok: piano ed esito della bozza (decisione 554)
+export * from './media/index.ts';
 export * from './push/endpoint.ts';
 export * from './push/paths.ts';
 export * from './push/types.ts';

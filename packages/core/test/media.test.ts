@@ -1,0 +1,371 @@
+import { describe, expect, it } from 'vitest';
+import {
+  type DriveFileEntry,
+  driveIdFromUrl,
+  driveLinkOf,
+  drivePath,
+  findClientFile,
+  type GenerateMediaInput,
+  generateMedia,
+  type HqStore,
+  MEDIA_MODELS,
+  type MediaItem,
+  type MediaItemResult,
+  type MediaOutcome,
+  mediaCount,
+  mediaPlanOf,
+  mediaResendAllowed,
+  mediaResultsOf,
+  mediaVerdict,
+  nearestRatio,
+  readMediaPlan,
+} from '../src/index.ts';
+
+/** Immagini e video generati dopo l'ok a una spesa (decisione 554): cosa si genera, cosa non si paga due volte. */
+
+const statiche = (over: Record<string, unknown> = {}) => ({
+  idVarianti: ['V1', 'V2'],
+  formati: ['1080x1350', '1080x1920'],
+  immagini: 4,
+  servizio: 'muapi',
+  modello: 'nano-banana-2',
+  generazioni: ['V1', 'V2'].flatMap((variante) =>
+    ['1080x1350', '1080x1920'].map((formato) => ({
+      variante,
+      formato,
+      prompt: `Sala pesi al mattino, ${variante}`,
+    })),
+  ),
+  ...over,
+});
+const issues = (over: Record<string, unknown>) =>
+  readMediaPlan('creativita-statiche', statiche(over))?.issues ?? [];
+
+describe('piano delle generazioni', () => {
+  it('una voce per variante e formato, con il modello della bozza', () => {
+    const plan = mediaPlanOf('creativita-statiche', statiche());
+    expect(plan?.items.map((i) => i.id)).toEqual([
+      'V1_1080x1350',
+      'V1_1080x1920',
+      'V2_1080x1350',
+      'V2_1080x1920',
+    ]);
+    expect(plan?.items[0]).toMatchObject({
+      label: 'V1, 1080×1350',
+      kind: 'image',
+      model: 'nano-banana-2',
+      size: { width: 1080, height: 1350 },
+      startImage: null,
+    });
+    expect(mediaCount(plan?.items ?? [])).toBe('4 immagini');
+  });
+
+  it('manca un’immagine, una è doppia o fuori elenco: lo dice, e non si genera', () => {
+    const g = statiche().generazioni;
+    expect(issues({ generazioni: g.slice(1) })).toEqual([
+      'in "generazioni" manca il prompt di: V1 1080x1350',
+    ]);
+    expect(issues({ generazioni: [...g, g[0]] })).toEqual(['generazione 5: V1 1080x1350 è ripetuta']);
+    expect(issues({ generazioni: [...g, { ...g[0], variante: 'V9' }] })).toEqual([
+      'generazione 5: V9 1080x1350 non è tra idVarianti × formati',
+    ]);
+    expect(issues({ generazioni: undefined })[0]).toMatch(/manca il prompt di: V1 1080x1350, V1 1080x1920/);
+    expect(mediaPlanOf('creativita-statiche', statiche({ generazioni: g.slice(1) }))).toBeNull();
+  });
+
+  it('modelli: solo quelli che HQ sa usare, con o senza foto di partenza', () => {
+    const g = statiche().generazioni;
+    expect(issues({ modello: 'migliore disponibile' })[0]).toMatch(
+      /V1, 1080×1350: HQ non sa generare immagini con il modello "migliore disponibile". Usa uno di questi: nano-banana-2, /,
+    );
+    expect(issues({ modello: 'wan2.2-text-to-video' })).toHaveLength(4);
+    const foto = { ...g[0], modello: 'nano-banana-2-edit' };
+    expect(issues({ generazioni: [foto, ...g.slice(1)] })[0]).toMatch(/serve immagine_di_partenza/);
+    const conFoto = { ...foto, immagine_di_partenza: 'drive://01_Materiali cliente/foto/sala.jpg' };
+    expect(issues({ generazioni: [conFoto, ...g.slice(1)] })).toEqual([]);
+    expect(issues({ generazioni: [{ ...conFoto, modello: 'nano-banana-2' }, ...g.slice(1)] })[0]).toMatch(
+      /non accetta un'immagine di partenza/,
+    );
+  });
+
+  it('video: una voce per clip, con durata ammessa dal modello', () => {
+    const clip = (over: Record<string, unknown> = {}) => ({
+      scene: [2, 3],
+      modello: 'kling-v2.1-master-t2v',
+      prompt: 'Evening gym',
+      durata_secondi: 10,
+      ...over,
+    });
+    const read = (...generazioni: unknown[]) =>
+      readMediaPlan('script-video-ads', { servizio: 'muapi', formato: '1080x1920', generazioni });
+    expect(read(clip())).toMatchObject({
+      issues: [],
+      plan: { items: [{ id: 'clip-1', label: 'clip 1 (scene 2, 3)', kind: 'video', seconds: 10 }] },
+    });
+    expect(read(clip({ durata_secondi: 7 }))?.issues[0]).toMatch(/dura 5 o 10 secondi, non 7/);
+    expect(read(clip({ modello: 'kling-v2.1-pro-i2v' }))?.issues[0]).toMatch(/parte da un'immagine/);
+    expect(read()?.issues).toEqual(['nessuna generazione da fare']);
+  });
+
+  it('altre azioni o un altro servizio non sono affar suo', () => {
+    expect(readMediaPlan('pacchetto-annunci', statiche())).toBeNull();
+    expect(readMediaPlan('creativita-statiche', statiche({ servizio: 'higgsfield' }))).toBeNull();
+    expect(readMediaPlan('toString', statiche())).toBeNull();
+  });
+
+  it('ogni modello produce una richiesta valida con il rapporto più vicino al formato', () => {
+    for (const [name, m] of Object.entries(MEDIA_MODELS)) {
+      const size = { width: 1080, height: 1350 };
+      const ratio = nearestRatio(m, size);
+      if (m.ratios) expect(m.ratios, name).toContain(ratio);
+      const body = m.body({ prompt: 'p', ratio, size, seconds: null, imageUrl: 'https://x.example/a.png' });
+      expect(body.prompt, name).toBe('p');
+      expect(JSON.stringify(body).includes('https://x.example/a.png'), name).toBe(
+        m.startImage === 'required',
+      );
+    }
+    const nano = MEDIA_MODELS['nano-banana-2'];
+    if (!nano) throw new Error('modello assente');
+    expect(nearestRatio(nano, { width: 1080, height: 1350 })).toBe('4:5');
+    expect(nearestRatio(nano, { width: 1080, height: 1920 })).toBe('9:16');
+    expect(nearestRatio(nano, { width: 1200, height: 628 })).toBe('16:9');
+  });
+});
+
+describe('file su Drive citati in una bozza', () => {
+  const file = (id: string, logicalPath: string, name: string, over: Partial<DriveFileEntry> = {}) =>
+    ({
+      driveFileId: id,
+      logicalPath,
+      name,
+      url: `https://drive.google.com/file/d/${id}/view`,
+      modifiedAt: '2026-12-22T10:00:00.000Z',
+      deletedAt: null,
+      ...over,
+    }) as unknown as DriveFileEntry;
+  const store = (files: DriveFileEntry[]) =>
+    ({ clients: { listDriveFiles: async () => files } }) as unknown as Pick<HqStore, 'clients'>;
+  const find = async (ref: string, files: DriveFileEntry[]) =>
+    (await findClientFile(store(files), 'c', ref))?.driveFileId ?? null;
+  const sala = file('idSalaPesi01', '01_Materiali cliente/foto', 'Sala.jpg');
+
+  it('per percorso, per link o per nome se è unico', async () => {
+    expect(drivePath(sala)).toBe('drive://01_Materiali cliente/foto/Sala.jpg');
+    expect(await find(drivePath(sala), [sala])).toBe('idSalaPesi01');
+    expect(await find('drive://01_Materiali cliente/FOTO/sala.jpg', [sala])).toBe('idSalaPesi01');
+    expect(await find(sala.url, [sala])).toBe('idSalaPesi01');
+    expect(await find('https://drive.google.com/open?id=idSalaPesi01', [sala])).toBe('idSalaPesi01');
+    // cartella sbagliata, nome giusto
+    expect(await find('drive://foto/Sala.jpg', [sala])).toBe('idSalaPesi01');
+    expect(driveIdFromUrl('https://evil.example/d/idSalaPesi01/view')).toBeNull();
+  });
+
+  it('mai un file che non è nell’indice del cliente, cancellato o ambiguo', async () => {
+    expect(await find('https://drive.google.com/file/d/idDiUnAltro99/view', [sala])).toBeNull();
+    expect(await find('drive://01_Materiali cliente/foto/Altra.jpg', [sala])).toBeNull();
+    expect(await find('C:/Users/x/Sala.jpg', [sala])).toBeNull();
+    expect(await find(drivePath(sala), [{ ...sala, deletedAt: '2026-12-22T11:00:00.000Z' }])).toBeNull();
+    const twin = file('idGemella002', '02_Brand', 'Sala.jpg');
+    expect(await find('drive://altrove/Sala.jpg', [sala, twin])).toBeNull();
+    const newer = file('idNuova00003', '01_Materiali cliente/foto', 'Sala.jpg', {
+      modifiedAt: '2026-12-23T10:00:00.000Z',
+    });
+    expect(await find(drivePath(sala), [sala, newer])).toBe('idNuova00003');
+  });
+});
+
+describe('generare: ciò che è pagato non si ripaga', () => {
+  const items = (mediaPlanOf('creativita-statiche', statiche())?.items ?? []) as MediaItem[];
+  const png = new Uint8Array([1, 2, 3]);
+  const ready = (requestId: string): MediaOutcome => ({
+    state: 'ready',
+    requestId,
+    content: png,
+    extension: 'png',
+  });
+  const run = async (
+    answer: (item: MediaItem, requestId: string | null) => MediaOutcome | Error,
+    over: Partial<GenerateMediaInput> = {},
+  ) => {
+    const seen = { sent: [] as string[], paid: [] as string[], saved: [] as string[] };
+    const results = await generateMedia({
+      draftId: 'bozza',
+      items,
+      previous: [],
+      resend: false,
+      signal: new AbortController().signal,
+      concurrency: 1,
+      generator: {
+        generate: async ({ item, requestId }) => {
+          seen.sent.push(item.id);
+          const a = answer(item, requestId);
+          if (a instanceof Error) throw a;
+          return a;
+        },
+      },
+      startImage: async () => ({ name: 'x.png', bytes: png }),
+      save: async (item) => {
+        seen.saved.push(item.id);
+        return {
+          fileId: `f-${item.id}`,
+          name: `${item.id}.png`,
+          url: `https://drive.example/${item.id}`,
+          mimeType: 'image/png',
+          logicalPath: '03_Marketing/Ads Meta',
+        };
+      },
+      paid: async (item) => void seen.paid.push(item.id),
+      ...over,
+    });
+    return { results, seen, verdict: mediaVerdict(items, results) };
+  };
+  const all = items.map((i) => i.id);
+
+  it('tutte pronte: salvate, pagate una volta, con il percorso da usare dopo', async () => {
+    const { results, seen, verdict } = await run((i) => ready(`r-${i.id}`));
+    expect(seen).toEqual({ sent: all, paid: all, saved: all });
+    expect(verdict).toEqual({ ok: true, unverified: null, summary: '4 immagini pronte su Drive' });
+    expect(results[0]).toEqual({
+      id: 'V1_1080x1350',
+      etichetta: 'V1, 1080×1350',
+      stato: 'salvata',
+      richiesta: 'r-V1_1080x1350',
+      file: {
+        id: 'f-V1_1080x1350',
+        nome: 'V1_1080x1350.png',
+        url: 'https://drive.example/V1_1080x1350',
+        percorso: 'drive://03_Marketing/Ads Meta/V1_1080x1350.png',
+      },
+      pagata: true,
+      motivo: null,
+    });
+    expect(driveLinkOf(results[0]?.file as NonNullable<MediaItemResult['file']>)).toEqual({
+      fileId: 'f-V1_1080x1350',
+      name: 'V1_1080x1350.png',
+      url: 'https://drive.example/V1_1080x1350',
+      mimeType: 'image/png',
+      logicalPath: '03_Marketing/Ads Meta',
+    });
+  });
+
+  it('il secondo tentativo riprende solo ciò che manca, senza ripagare una richiesta già accettata', async () => {
+    const first = await run((i) =>
+      i.id === 'V1_1080x1920'
+        ? { state: 'failed', reason: 'tempo scaduto', requestId: 'r-lenta' }
+        : i.id === 'V2_1080x1920'
+          ? { state: 'failed', reason: 'prompt rifiutato', requestId: null }
+          : ready(`r-${i.id}`),
+    );
+    expect(first.seen.paid).toEqual(['V1_1080x1350', 'V1_1080x1920', 'V2_1080x1350']);
+    expect(first.verdict).toEqual({
+      ok: false,
+      unverified: null,
+      summary:
+        '2 di 4 immagini su Drive. Non riuscite: V1, 1080×1920 (tempo scaduto); V2, 1080×1920 (prompt rifiutato)',
+    });
+    const asked: Array<[string, string | null]> = [];
+    const previous = mediaResultsOf(JSON.parse(JSON.stringify({ generazioni: first.results })));
+    const second = await run(
+      (i, requestId) => {
+        asked.push([i.id, requestId]);
+        return ready(requestId ?? 'r-nuova');
+      },
+      { previous },
+    );
+    expect(asked).toEqual([
+      ['V1_1080x1920', 'r-lenta'],
+      ['V2_1080x1920', null],
+    ]);
+    expect(second.seen.paid).toEqual(['V2_1080x1920']);
+    expect(second.verdict.ok).toBe(true);
+    expect(second.results.map((r) => r.id)).toEqual(all);
+  });
+
+  it('un invio di cui non si sa l’esito non si dà per fallito: da verificare', async () => {
+    const { results, seen, verdict } = await run((i) =>
+      i.id === 'V1_1080x1350'
+        ? { state: 'uncertain', reason: 'la rete è caduta durante l’invio' }
+        : i.id === 'V1_1080x1920'
+          ? new Error('errore imprevisto')
+          : ready('r'),
+    );
+    expect(results.slice(0, 2).map((r) => r.stato)).toEqual(['da-verificare', 'da-verificare']);
+    expect(seen.paid).toEqual(['V2_1080x1350', 'V2_1080x1920']);
+    expect(verdict.ok).toBe(false);
+    expect(verdict.unverified).toMatch(/Controlla nella cronologia di MuAPI se sono state generate$/);
+    expect(verdict.summary).toMatch(/^2 di 4 immagini su Drive\. Da verificare: /);
+  });
+
+  it('credito finito: le altre non si inviano', async () => {
+    const { results, seen } = await run(() => ({
+      state: 'failed',
+      reason: 'credito MuAPI finito',
+      requestId: null,
+      stop: true,
+    }));
+    expect(seen.sent).toEqual(['V1_1080x1350']);
+    expect(seen.paid).toEqual([]);
+    expect(results.map((r) => r.motivo)).toEqual([
+      'credito MuAPI finito',
+      ...Array(3).fill('non inviata: credito MuAPI finito'),
+    ]);
+  });
+
+  it('Stop: ciò che non è partito resta da fare e non si paga', async () => {
+    const stop = new AbortController();
+    const { results, seen } = await run(
+      (i) => {
+        stop.abort();
+        return ready(`r-${i.id}`);
+      },
+      { signal: stop.signal },
+    );
+    expect(seen.sent).toEqual(['V1_1080x1350']);
+    expect(results.map((r) => r.stato)).toEqual(['salvata', ...Array(3).fill('non-riuscita')]);
+  });
+
+  it('Drive non risponde: due prove, poi resta pagata e riprendibile', async () => {
+    let tries = 0;
+    const { results, seen } = await run((i) => ready(`r-${i.id}`), {
+      save: async () => {
+        tries++;
+        throw new Error('Drive non risponde');
+      },
+    });
+    expect(tries).toBe(8);
+    expect(seen.paid).toEqual(all);
+    expect(results[0]).toMatchObject({
+      stato: 'non-riuscita',
+      pagata: true,
+      richiesta: 'r-V1_1080x1350',
+      motivo: 'generata, ma non salvata su Drive: Drive non risponde',
+    });
+  });
+
+  it('foto di partenza che non si legge: la voce non parte', async () => {
+    const [one] = items;
+    const { results, seen } = await run(() => ready('r'), {
+      items: [{ ...(one as MediaItem), startImage: 'drive://foto/x.jpg' }],
+      startImage: async () => {
+        throw new Error('non è tra i file di questo cliente');
+      },
+    });
+    expect(seen.sent).toEqual([]);
+    expect(results[0]?.motivo).toBe('immagine di partenza non leggibile: non è tra i file di questo cliente');
+  });
+
+  it('l’esito precedente si ritrova anche dentro la conferma del Capo o un rifiuto', () => {
+    const generazioni = [{ id: 'V1', stato: 'salvata', richiesta: 'r', pagata: true }];
+    expect(mediaResultsOf({ esitoPrecedente: { generazioni } })).toHaveLength(1);
+    expect(
+      mediaResultsOf({ nonPartita: true, esitoPrecedente: { esitoPrecedente: { generazioni } } }),
+    ).toEqual([
+      { id: 'V1', etichetta: 'V1', stato: 'salvata', richiesta: 'r', file: null, pagata: true, motivo: null },
+    ]);
+    expect(mediaResultsOf({ generazioni: [{ id: 'V1', stato: 'inventato' }, 'x', null] })).toEqual([]);
+    expect(mediaResultsOf(null)).toEqual([]);
+    expect(mediaResendAllowed({ conferma: { esito: 'not_executed' } })).toBe(true);
+    expect(mediaResendAllowed({ conferma: { esito: 'executed' } })).toBe(false);
+    expect(mediaResendAllowed({ generazioni })).toBe(false);
+  });
+});
