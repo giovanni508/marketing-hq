@@ -200,7 +200,7 @@ const bow: Move = {
   },
 };
 
-const FLIP = { load: 0.42, off: 0.56, land: 1.2, height: 0.62 };
+export const FLIP = { load: 0.42, off: 0.56, land: 1.2, height: 0.62 };
 const backflip: Move = {
   seconds: 2.35,
   face: [
@@ -231,7 +231,7 @@ const backflip: Move = {
     if (air) p.y = 4 * height * u * (1 - u);
     // il corpo ruota intorno al bacino: piano allo stacco, veloce da raccolto, piano all'arrivo
     const spin = u + Math.sin(u * Math.PI * 2) * -0.055;
-    p.hips.pitch += -360 * spin + (air ? 0 : 0);
+    p.hips.pitch += -360 * spin;
     p.z = 0.2 * Math.sin(u * Math.PI);
     p.chest.pitch = curve(t, [
       [0, 0],
@@ -833,16 +833,16 @@ const highfive: Move = {
       curveDir(t, [
         [0, [0.4, -0.9, 0.2]],
         [0.32, [0.95, 0.25, -0.45]],
-        [0.5, [0.45, 0.5, 0.95], 'in'],
-        [0.62, [0.6, 0.55, 0.6], 'out'],
+        [0.5, [0.85, 0.62, 0.72], 'in'],
+        [0.62, [0.85, 0.6, 0.4], 'out'],
         [1.0, [0.8, 0.35, 0.4]],
         [1.7, [0.5, -0.8, 0.3]],
       ]),
       curveDir(t, [
         [0, [0.3, -0.7, 0.5]],
         [0.32, [0.55, 0.9, -0.3]],
-        [0.5, [0.05, 0.85, 0.75], 'in'],
-        [0.62, [0.4, 0.95, 0.2], 'out'],
+        [0.5, [0.32, 0.9, 0.62], 'in'],
+        [0.62, [0.45, 0.95, 0.05], 'out'],
         [1.0, [0.2, 1, 0.1]],
         [1.7, [0.3, -0.8, 0.4]],
       ]),

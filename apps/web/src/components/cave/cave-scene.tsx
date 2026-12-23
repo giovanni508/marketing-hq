@@ -4,18 +4,37 @@ import { Html, PerformanceMonitor, Sparkles, useGLTF, useTexture } from '@react-
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Bloom, EffectComposer, ToneMapping } from '@react-three/postprocessing';
 import { ToneMappingMode } from 'postprocessing';
-import { Component, memo, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Component,
+  memo,
+  type ReactNode,
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import type { Bubble } from '@/components/chat/use-chat';
 import caveParams from '@/data/generated/cave-params.json' with { type: 'json' };
 import stationMap from '@/data/generated/stations.json' with { type: 'json' };
 import type { AgentAnimState, AgentStation, WallMetrics } from '@/data/types';
-import { useAssetExists } from '@/lib/hooks';
+import { useAssetExists, useReducedMotion } from '@/lib/hooks';
 import { inkOf } from '@/lib/ink';
 import { GlbAgent } from './agent-glb';
 import type { CharacterLod } from './character-lod';
 import { createCaveEnvironment } from './environment';
+import { PlayBubble } from './play/bubble';
+import { PlayEffects } from './play/effects';
+import { motionOf } from './play/motion';
+import { keepFree, pitchRange, placeCamera, START_VIEW, type ViewControl } from './play/orbit';
+import { endPlay, usePlay } from './play/play-store';
+import type { Home } from './play/strolls';
+import { livePoses, type Pose, Strolls, spotGroups } from './play/strolls-stage';
+import { DRAG_PX, useViewInput } from './play/view-input';
+import { resetView, view } from './play/view-store';
 import {
   createLiveScreen,
   type LiveScreen,
@@ -277,7 +296,6 @@ function CaveEnvironment({ intensity }: { intensity: number }) {
 /** Vista d'insieme: tutta la Caverna, la parete dei numeri in fondo e i 19 posti ad arco. */
 const OVERVIEW = { pos: new THREE.Vector3(0, 7.6, 15.5), look: new THREE.Vector3(0, 2.2, -4) };
 const BASE_FOV = 49;
-type Pose = { pos: THREE.Vector3; fwd: THREE.Vector3 };
 /** Posizioni delle ancore nel mondo, condivise tra scena e camera. */
 const anchorPoses = new Map<string, Pose>();
 
@@ -286,6 +304,8 @@ const anchorPoses = new Map<string, Pose>();
  * `side` è verso il centro della stanza, così dietro all'eroe si vede l'arco delle altre postazioni e non il muro.
  */
 const CLOSE = { front: 2.75, side: 1.25, eye: 1.52, look: 0.74 };
+
+const VIEW_KEYS = ['yaw', 'pitch', 'zoom', 'panX', 'panZ'] as const;
 
 function CameraRig({ selected, insets, interactive }: SceneProps) {
   const { camera, pointer, size } = useThree();
@@ -296,6 +316,13 @@ function CameraRig({ selected, insets, interactive }: SceneProps) {
   const desiredPos = useMemo(() => new THREE.Vector3(), []);
   const desiredLook = useMemo(() => new THREE.Vector3(), []);
   const right = useMemo(() => new THREE.Vector3(), []);
+  // l'inquadratura di partenza (insieme o primo piano) si muove come sempre; sopra ci va quello che sceglie chi guarda
+  const base = useMemo(() => ({ pos: OVERVIEW.pos.clone(), look: OVERVIEW.look.clone() }), []);
+  const shown = useMemo<ViewControl>(() => ({ ...START_VIEW }), []);
+  const who = useRef<string | null | undefined>(undefined);
+  const wantPos = useMemo(() => new THREE.Vector3(), []);
+  const wantLook = useMemo(() => new THREE.Vector3(), []);
+  useViewInput(interactive, look);
   useFrame((_, elapsed) => {
     // dopo una pausa il primo intervallo è lunghissimo: la camera non deve saltare
     const dt = Math.min(elapsed, 0.1);
@@ -323,11 +350,23 @@ function CameraRig({ selected, insets, interactive }: SceneProps) {
       cam.setViewOffset(size.width, size.height, x, y, size.width, size.height);
       shift.current = { x, y, w: size.width, h: size.height };
     }
-    const pose = selected ? anchorPoses.get(selected) : undefined;
+    if (who.current !== selected) {
+      // si riparte da dove la camera si trova adesso: niente salti, qualunque giro si fosse fatto
+      if (who.current !== undefined) {
+        base.pos.copy(camera.position);
+        base.look.copy(look.current);
+      }
+      who.current = selected;
+      resetView(selected ? 'agente' : 'insieme');
+      Object.assign(shown, START_VIEW);
+    }
+    const home = selected ? anchorPoses.get(selected) : undefined;
+    const live = selected ? livePoses.get(selected) : undefined;
+    const pose = live ?? home;
     if (pose) {
       right.set(pose.fwd.z, 0, -pose.fwd.x).normalize();
       // il lato che guarda verso il centro della stanza
-      const inward = pose.pos.x > 0.1 ? -1 : 1;
+      const inward = (home ?? pose).pos.x > 0.1 ? -1 : 1;
       desiredPos
         .copy(pose.pos)
         .addScaledVector(pose.fwd, CLOSE.front)
@@ -335,19 +374,38 @@ function CameraRig({ selected, insets, interactive }: SceneProps) {
       desiredPos.y = CLOSE.eye;
       desiredLook.copy(pose.pos);
       desiredLook.y = CLOSE.look;
+      // in giro per la stanza la consolle o una parete possono stare proprio dove andrebbe la camera
+      if (live) keepFree(desiredPos, desiredLook);
     } else {
       desiredPos.copy(OVERVIEW.pos);
       desiredLook.copy(OVERVIEW.look);
     }
-    const par = !interactive && !pose ? 0 : pose ? 0.16 : 0.6;
+    // da vicino e mentre si trascina la camera non segue il puntatore: lo sta già guidando la mano
+    const par = view.dragging
+      ? 0
+      : (!interactive && !pose ? 0 : pose ? 0.16 : 0.6) * Math.min(1, shown.zoom ** 2);
     desiredPos.x += pointer.x * par;
     desiredPos.y += pointer.y * par * 0.4;
-    camera.position.x = THREE.MathUtils.damp(camera.position.x, desiredPos.x, k, dt);
-    camera.position.y = THREE.MathUtils.damp(camera.position.y, desiredPos.y, k, dt);
-    camera.position.z = THREE.MathUtils.damp(camera.position.z, desiredPos.z, k, dt);
-    look.current.x = THREE.MathUtils.damp(look.current.x, desiredLook.x, k, dt);
-    look.current.y = THREE.MathUtils.damp(look.current.y, desiredLook.y, k, dt);
-    look.current.z = THREE.MathUtils.damp(look.current.z, desiredLook.z, k, dt);
+    const damp = THREE.MathUtils.damp;
+    base.pos.x = damp(base.pos.x, desiredPos.x, k, dt);
+    base.pos.y = damp(base.pos.y, desiredPos.y, k, dt);
+    base.pos.z = damp(base.pos.z, desiredPos.z, k, dt);
+    base.look.x = damp(base.look.x, desiredLook.x, k, dt);
+    base.look.y = damp(base.look.y, desiredLook.y, k, dt);
+    base.look.z = damp(base.look.z, desiredLook.z, k, dt);
+    pitchRange(desiredPos, desiredLook, view.kind, view.pitch);
+    for (const key of VIEW_KEYS) {
+      const v = damp(shown[key], view.goal[key], view.ease, dt);
+      shown[key] = Math.abs(v - view.goal[key]) < 1e-4 ? view.goal[key] : v;
+    }
+    wantPos.copy(base.pos);
+    wantLook.copy(base.look);
+    // tornando all'insieme da vicino si passa sopra alla consolle, non dentro
+    const r = Math.hypot(wantPos.x, wantPos.z);
+    if (r < 4.6) wantPos.y = Math.max(wantPos.y, 2.7 * THREE.MathUtils.smoothstep(4.6 - r, 0, 1.4));
+    placeCamera(wantPos, wantLook, shown, view.kind);
+    camera.position.lerp(wantPos, 1 - Math.exp(-18 * dt));
+    look.current.lerp(wantLook, 1 - Math.exp(-18 * dt));
     camera.lookAt(look.current);
   });
   return null;
@@ -424,6 +482,18 @@ function CaveWorld(props: SceneProps) {
     return { scene, mats: conv.byName, created: conv.created, meshByMat, anchors, fxLight, fxHolo };
   }, [gltf.scene, lightmap]);
   useEffect(() => () => disposeAll(cave.created), [cave]);
+
+  // le postazioni come le conosce chi va a spasso: contano quali sono, non lo stato di chi ci sta
+  const slugs = stations.map((st) => st.entry.slug).join();
+  const homes = useMemo<Home[]>(
+    () =>
+      slugs.split(',').flatMap((slug) => {
+        const p = cave.anchors.has(slug) ? anchorPoses.get(slug) : undefined;
+        return p ? [{ slug, x: p.pos.x, y: p.pos.y, z: p.pos.z, fx: p.fwd.x, fz: p.fwd.z }] : [];
+      }),
+    [cave, slugs],
+  );
+  const reduced = useReducedMotion();
 
   // schermi dinamici
   const screens = useRef<ScreenSet | null>(null);
@@ -598,6 +668,16 @@ function CaveWorld(props: SceneProps) {
           />
         );
       })}
+      <Strolls
+        homes={homes}
+        stations={stations}
+        offForClient={offForClient}
+        selected={selected}
+        interactive={interactive}
+        quality={quality}
+        reduced={reduced}
+      />
+      {reduced ? null : <PlayEffects />}
       {prof.sparkles > 0 ? (
         <Sparkles
           count={prof.sparkles}
@@ -667,6 +747,22 @@ function Spot({
     };
   }, [hover, interactive]);
   const ring = useRef<THREE.Mesh>(null);
+  // chi va a spasso sposta tutto il gruppo: nome, fumetto, anello e area cliccabile vanno con lui
+  const group = useRef<THREE.Group>(null);
+  useLayoutEffect(() => {
+    const g = group.current;
+    if (!g) return;
+    spotGroups.set(e.slug, g);
+    return () => void spotGroups.delete(e.slug);
+  }, [e.slug]);
+  const play = usePlay(e.slug);
+  // uno stato nuovo (lavoro, messaggio, errore) vince sul gioco
+  const before = useRef(station.state);
+  useEffect(() => {
+    if (before.current === station.state) return;
+    before.current = station.state;
+    endPlay(e.slug);
+  }, [station.state, e.slug]);
   useFrame(({ clock }) => {
     const r = ring.current;
     if (!r) return;
@@ -677,7 +773,7 @@ function Spot({
       : 0.55;
   });
   return (
-    <group position={pos} quaternion={quat}>
+    <group ref={group} position={pos} quaternion={quat}>
       <mesh ref={ring} visible={false} rotation-x={-Math.PI / 2} position={[0, 0.07, 0.15]}>
         <ringGeometry args={[0.85, 1.0, 40]} />
         <meshBasicMaterial
@@ -691,7 +787,7 @@ function Spot({
       </mesh>
       {hasGlb && lit ? (
         <Suspense fallback={<PlaceholderAgent color={e.color} state={station.state} lit />}>
-          <GlbAgent url={glbUrl} state={station.state} lod={lod} />
+          <GlbAgent url={glbUrl} state={station.state} lod={lod} play={play} motion={motionOf(e.slug)} />
         </Suspense>
       ) : (
         <PlaceholderAgent color={e.color} state={station.state} lit={lit} />
@@ -705,11 +801,13 @@ function Spot({
           position={[0, 0.95, 0.3]}
           onClick={(ev) => {
             ev.stopPropagation();
+            // fine di un trascinamento: si stava girando la stanza, non scegliendo un eroe
+            if (ev.delta > DRAG_PX) return;
             onSelect(selected ? null : e.slug);
           }}
           onPointerOver={(ev) => {
             ev.stopPropagation();
-            setHover(true);
+            if (!view.dragging) setHover(true);
           }}
           onPointerOut={() => setHover(false)}
         >
@@ -739,6 +837,15 @@ function Spot({
               <span className="line-clamp-4 [overflow-wrap:anywhere]">{bubble.text}</span>
             </div>
           </div>
+        </Html>
+      ) : labelReady && lit && interactive && play?.line ? (
+        // la battuta del gioco: solo se non c'è un messaggio vero, che viene prima
+        <Html
+          position={[0, selected ? 1.44 : 1.62, 0.1]}
+          zIndexRange={[24, 21]}
+          style={{ pointerEvents: 'none' }}
+        >
+          <PlayBubble key={play.id} play={play} color={e.color} name={e.hero.name} />
         </Html>
       ) : labelReady && interactive && !anySelected && (lit || hover) ? (
         <Html

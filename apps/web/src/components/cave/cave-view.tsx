@@ -1,11 +1,11 @@
 'use client';
 
-import { AgentAvatar, Button, Details, ErrorState, Skeleton } from '@hq/ui';
+import { AgentAvatar, Button, Details, ErrorState, Skeleton, Toggle } from '@hq/ui';
 import { CaretUp, SlidersHorizontal } from '@phosphor-icons/react';
 import { useMemo } from 'react';
 import { useApp } from '@/lib/app-context';
 import { agentOf } from '@/lib/chat';
-import { useMediaQuery } from '@/lib/hooks';
+import { useMediaQuery, useReducedMotion } from '@/lib/hooks';
 import { useWorkingAgents } from '../chat/use-chat';
 import { ClaudeNotice } from '../claude-notice';
 import { useDock } from '../shell/dock-context';
@@ -14,6 +14,8 @@ import { Cave2D } from './cave-2d';
 import { CavePhone } from './cave-phone';
 import { ApprovalsLink, StationCard, TeamStack, WallNumbers } from './hud';
 import { buildSlots } from './layout';
+import { usePlayPref } from './play/prefs';
+import { ZoomButtons } from './play/zoom-buttons';
 import { useStage } from './stage';
 import { QUALITY_LABEL, type QualityPref, REASON_TEXT } from './use-cave-mode';
 
@@ -93,6 +95,7 @@ function Room() {
             bubbles={bubbles}
           />
         ) : null}
+        {mode === '3d' ? <ZoomButtons selected={sel !== null} onOverview={() => select(null)} /> : null}
         {sel ? (
           <div className="pointer-events-auto absolute right-2 top-1 z-10 w-[326px]">
             <StationCard
@@ -167,8 +170,13 @@ function Working() {
 /** 3D o 2D, e quanto deve essere ricca la scena. Dice anche perché si è passati alla vista ferma. */
 function ViewMenu() {
   const { mode, reason, chooseMode, quality, qualityPref, chooseQuality } = useStage();
+  const [strolls, setStrolls] = usePlayPref('passeggiate');
+  const [sounds, setSounds] = usePlayPref('suoni');
+  const reduced = useReducedMotion();
   if (!mode) return null;
-  const why = reason ? `${REASON_TEXT[reason]}.` : 'Vista 3D: clicca un eroe per avvicinarti.';
+  const why = reason
+    ? `${REASON_TEXT[reason]}.`
+    : 'Vista 3D: clicca un eroe, trascina per girare, usa la rotella per avvicinarti.';
   return (
     <Details
       align="end"
@@ -206,6 +214,34 @@ function ViewMenu() {
           </select>
         </label>
       ) : null}
+      {mode === '3d' ? (
+        <div className="mt-3 flex items-start justify-between gap-3 text-sm">
+          <span>
+            Passeggiate
+            <span className="block text-xs text-text-dim">
+              {reduced
+                ? 'Con il movimento ridotto tutti restano al loro posto.'
+                : 'Chi è in pausa ogni tanto fa due passi.'}
+            </span>
+          </span>
+          <Toggle
+            label="Passeggiate"
+            checked={strolls && !reduced}
+            disabled={reduced}
+            color="var(--color-violet)"
+            onCheckedChange={setStrolls}
+          />
+        </div>
+      ) : null}
+      <div className="mt-3 flex items-center justify-between gap-3 text-sm">
+        <span>Suoni del gioco</span>
+        <Toggle
+          label="Suoni del gioco"
+          checked={sounds}
+          color="var(--color-violet)"
+          onCheckedChange={setSounds}
+        />
+      </div>
       <Button size="sm" className="mt-3.5 w-full" onClick={() => chooseMode(mode === '3d' ? '2d' : '3d')}>
         {mode === '3d' ? 'Passa alla vista 2D' : 'Prova la vista 3D'}
       </Button>

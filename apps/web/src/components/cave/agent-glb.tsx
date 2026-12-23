@@ -243,19 +243,31 @@ export function GlbAgent({
   const stateNow = useRef(state);
   stateNow.current = state;
   useEffect(() => {
-    if (!play || !root.current) return;
-    const clip = moveClip(
-      gltf.scene,
-      clips.find((c) => c.name === 'idle'),
-      play.move,
-    );
-    if (!clip) return;
-    const before = current.current;
-    const action = mixer.clipAction(clip, root.current);
-    // la stessa mossa due volte di fila: si riparte da capo
-    if (before === action) current.current = null;
-    goTo(action, before === action ? 0 : PLAY_IN, true);
-    game.current = { id: play.id, move: play.move, action };
+    const move = play?.move;
+    if (!move) return;
+    const run = () => {
+      if (!root.current) return;
+      const clip = moveClip(
+        gltf.scene,
+        clips.find((c) => c.name === 'idle'),
+        move,
+      );
+      if (!clip) return;
+      const before = current.current;
+      const action = mixer.clipAction(clip, root.current);
+      // la stessa mossa due volte di fila: si riparte da capo
+      if (before === action) current.current = null;
+      goTo(action, before === action ? 0 : PLAY_IN, true);
+      game.current = { id: play.id, move, action };
+    };
+    // la frusta schiocca un attimo dopo il clic: chi salta aspetta lo schiocco
+    const wait = play.from - performance.now();
+    if (wait <= 8) {
+      run();
+      return;
+    }
+    const t = setTimeout(run, wait);
+    return () => clearTimeout(t);
   }, [play, clips, gltf.scene, mixer, goTo]);
 
   // a fine "celebrate" (LoopOnce) si torna dolcemente alla posa di riposo; a fine mossa, a quello che si stava facendo

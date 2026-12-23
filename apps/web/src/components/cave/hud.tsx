@@ -21,6 +21,10 @@ import { eur, num, relTime } from '@/lib/fmt';
 import { useNow } from '@/lib/hooks';
 import { NavLink } from '../shell/nav-link';
 import { WorkOrb } from '../work-orb';
+import { PlayLine } from './play/bubble';
+import { PlayAvatar } from './play/flat';
+import { Gioca } from './play/gioca';
+import { usePlay } from './play/play-store';
 
 export const STATE_LABEL: Record<AgentAnimState, string> = {
   idle: 'In pausa',
@@ -93,27 +97,33 @@ export function WallStrip({ wall }: { wall: WallMetrics }) {
 export function StationCard({
   s,
   off,
+  flat = false,
   onClose,
   onWrite,
 }: {
   s: AgentStation;
   off: boolean;
+  /** Telefono: la stanza non si vede, quindi mosse e battute del gioco stanno qui dentro. */
+  flat?: boolean;
   onClose?: () => void;
   /** Apre la chat con il nome dell'eroe già scritto. */
   onWrite?: () => void;
 }) {
   const now = useNow();
   const e = s.entry;
+  const play = usePlay(e.slug);
   const body = (
     <>
       <div className="flex items-start gap-3">
-        <AgentAvatar
-          name={e.name}
-          color={e.color}
-          size={52}
-          dim={!s.available || off}
-          live={s.state === 'working'}
-        />
+        <PlayAvatar play={flat ? play : null}>
+          <AgentAvatar
+            name={e.name}
+            color={e.color}
+            size={52}
+            dim={!s.available || off}
+            live={s.state === 'working'}
+          />
+        </PlayAvatar>
         <div className="min-w-0 flex-1 pt-0.5">
           <p className="font-display text-lg leading-tight text-text">{e.name}</p>
           <p className="text-[13px] leading-snug text-text-dim">{e.role}</p>
@@ -180,6 +190,10 @@ export function StationCard({
           </button>
         ) : null}
       </div>
+      {flat && play?.line ? (
+        <PlayLine key={play.id} line={play.line} color={e.color} name={e.hero.name} className="mt-3.5" />
+      ) : null}
+      {s.available && !off ? <Gioca slug={e.slug} hero={e.hero.name} color={e.color} /> : null}
     </>
   );
   if (!onClose) return <div>{body}</div>;
