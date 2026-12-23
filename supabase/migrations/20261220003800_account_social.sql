@@ -235,8 +235,9 @@ begin
   return true;
 end;
 $$;
-revoke all on function private.discovery_social_valid(jsonb) from public, anon;
-grant execute on function private.discovery_social_valid(jsonb) to authenticated, service_role;
+-- la usano solo le RPC, che girano con i permessi del proprietario
+revoke all on function private.discovery_social_valid(jsonb) from public, anon, authenticated;
+grant execute on function private.discovery_social_valid(jsonb) to service_role;
 
 alter table public.account_discoveries drop constraint account_discoveries_phase_check;
 alter table public.account_discoveries
