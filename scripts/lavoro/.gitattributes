@@ -1,0 +1,2 @@
+# Git Bash non legge gli script con le righe di Windows
+*.sh text eol=lf

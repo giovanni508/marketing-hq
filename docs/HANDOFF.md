@@ -2,6 +2,14 @@
 
 _Scritto il 2026-12-21 per il prossimo Claude che lavora su questo progetto. Leggilo tutto prima di toccare qualcosa._
 
+## 0. Da dove si riparte (29 dicembre 2026)
+
+- **Online:** tutto fino alla decisione 583 (nona uscita). `main` e `review/produzione` allo stesso commit, 66 migrazioni in produzione, light pubblicata su hq-Light.
+- **In lavorazione:** il **piano editoriale a sinistra nella pagina di ogni cliente**. Ramo `feat/piano-cliente`, pubblicato su GitHub anche se a metà. Richiesta, disegno e avanzamento in §7, primo punto.
+- **Una sessione per volta:** prima di toccare il codice guarda l'ultima riga del diario (§9) e l'ultimo commit del ramo. Se sono di pochi minuti fa, un'altra sessione sta ancora lavorando: chiedi a Giovanni.
+- **Dove si lavora:** la cartella `.claude/worktrees/integra` dentro il progetto. L'albero principale si aggiorna solo con `git merge --ff-only`.
+- **Come si fa:** i comandi di ogni giorno (controlli, uscita, migrazioni, prove nel browser) sono in §10.
+
 ## 1. Che cos'è
 
 HQ Lab è il software di Giovanni per gestire due agenzie di marketing con "agenti" Claude.
@@ -185,6 +193,12 @@ In alternativa, Giovanni rifà il comando Collega Claude.
 6. **Registro dell'icona.** Il computer acceso tiene `computer.log` aperto, quindi l'icona scrive anche in `icona.log`.
 
 ## 7. Lavoro in corso (aggiornato dalla sessione temporanea, vedi §9)
+
+**IN CORSO: il piano editoriale a sinistra, per ogni cliente (584, ramo `feat/piano-cliente`, dal 29/12).** Parole di Giovanni: «adesso aggiungiamo per ogni cliente sezione di sx con piano editoriale già in anteprima con date ecc perchè sarà fulcro del software».
+- **Disegno scelto.** Nella pagina del cliente la colonna di sinistra è il piano editoriale, sempre aperta: mese con le frecce, calendario con un segno per ogni uscita, elenco delle uscite con giorno, ora, canali, testo e stato, e in cima la prossima cosa da fare. A destra restano le altre sezioni. Sul telefono il piano viene prima delle altre sezioni. Aprendo un'uscita si vede il post intero (scheda che c'è già, `ItemSheet`). La gestione completa del mese resta nella scheda che oggi si chiama «Social».
+- **Da dove vengono i dati.** C'è già tutto: `getSocialMonths(ws, clientId)` dà i mesi con `items` (`at`, `channels`, `format`, `theme`, `caption`, `visualBrief`, `state`, `files`). Logica in `apps/web/src/lib/social-mese.ts`, viste in `apps/web/src/components/social/`, stati in `packages/core/src/social/month-view.ts`.
+- **Cosa manca nei dati.** I file di un'uscita hanno solo il link a Drive: per vedere l'immagine vera nel calendario serve una miniatura salvata dal computer HQ.
+- **Avanzamento:** vedi le ultime righe del diario (§9).
 
 **«Caverna viva» (2026-12-22, richiesta grande di Giovanni; piano in `docs/superpowers/plans/2026-12-22-caverna-viva.md`). Tutto unito e pubblicato** (ramo `feat/cv-integra`; prima uscita con la sola grafica alle 16:16, seconda con tutto il resto la sera del 22/12, vedi §9).
 - **Grafica (489, 520-529; solo web).** La Caverna è sempre accesa dietro; ogni pagina è una lastra a tutto schermo che si sovrappone alla precedente; chat fissa a destra da 1280 px (sotto, si apre dal bottone); ambra = tocca a te, acqua = stanno lavorando.
@@ -382,3 +396,43 @@ Una sessione di Claude Code (in VS Code) ha sostituito per qualche ora quella or
 | 2026-12-23 15:19 | Prove: core 1105, db 893, agents 347, runtime 414, web 1427, connectors 99, drive 62, computer 56, evals 52, memory 48, learning 36, costs 35, taxonomy 24, ui 15. Tutorial web: il passo «clienti» racconta la ricerca attiva; ripercorso da computer e da telefono senza errori. |
 | 2026-12-23 15:26 | **Nona uscita online**: `main` e `review/produzione` a `6c6c69b`, Vercel «web» riuscito alle 15:25; pagine senza accesso controllate da computer e da telefono senza errori. Light pubblicata su hq-Light (`560f7f7`), uguale nel clone nuovo preso da GitHub, guardia 10 casi su 10. Codice del PC di Giovanni a `6c6c69b` (computer HQ ancora spento). Ruoli controllati in locale: la ricerca la vede solo chi decide, il risparmio solo il Capo, la cronologia tutti. **Non provate** online con un accesso vero. |
 | 2026-12-23 15:26 | **Light, «risparmio» e «cronologia» con Claude vero** su un registro inventato e connettori finti: conto giusto con la fonte e domanda sugli abbonamenti Claude, elenco per giorno giusto. La guardia ha fermato un `git log` di troppo. |
+| 2026-12-29 09:12 | **Ripresa del lavoro** dopo sei giorni: nessuno ha toccato il progetto. Giovanni chiede l'handoff per un altro account e il piano editoriale a sinistra per ogni cliente (584). |
+| 2026-12-29 09:15 | **Handoff per un altro account**: §0, §10 e `PROMPT-RIPARTIRE.md`; gli script di lavoro sono ora nel progetto, in `scripts/lavoro/`. Aperto il ramo `feat/piano-cliente`. |
+
+## 10. Ricette di ogni giorno
+
+I comandi partono dalla cartella di lavoro (`.claude/worktrees/integra`), in Git Bash.
+
+**Provare a mano, senza account veri**
+- `sh scripts/lavoro/server-prova.sh` accende http://127.0.0.1:3400 con dati e Claude finti; con `ferma` lo spegne. Persone di prova: `giovanni@example.com` (Capo), `socio.demo@…` (Manager), `operatore.demo@…`, `ospite.demo@…`. Cliente pronto: `/clienti/palestra-demo-pilota`.
+- Foto delle pagine, con errori e scorrimento di lato segnalati: `MSYS_NO_PATHCONV=1 node scripts/lavoro/foto.mjs <cartella> 1440x900 "cliente=/clienti/palestra-demo-pilota"`. Sempre anche a `390x844`: Giovanni usa il telefono. Al massimo due browser insieme.
+- **Non lanciare** `apps/web/scripts/giro-step9.mjs` e `sim-reset.mjs` negli alberi veri: cancellano i dati di prova.
+- Giro con Claude vero su account finti (consuma il piano): `HQ_CLAUDE_BIN=… node server/scenario/cli.ts --modo reale --confermo-consumo --out <cartella> --solo <automazioni>` da `apps/web`.
+
+**Controlli**
+- Durante il lavoro: `(cd apps/web && npx --no-install tsc --noEmit)`, `npx --no-install tsc --noEmit -p tsconfig.server.json`, `npx --no-install vitest run <file>`, `npx --no-install biome check --write <file>`.
+- Prima di un'uscita: `sh scripts/lavoro/tutto.sh > tutto.log 2>&1` (circa 4 minuti, meglio in background). Guarda l'esito dei tipi **prima** del commit: devono essere 14 su 14, lint «Found 2 infos» e nessun warning.
+
+**Toccare i dati**
+- Un metodo nuovo dell'app passa da sei file: `apps/web/src/data/{types,source,backend-source,fixture-source}.ts` e `apps/web/server/{service,rpc-args}.ts`.
+- Il client importa solo da `@hq/core/browser`. `useQuery` con `ws=null` esegue lo stesso la richiesta: per non chiedere niente si dà `Promise.resolve(…)`.
+- Se cambiano prompt o manifest: `node apps/web/scripts/sync-assets.mjs`, poi `biome format --write apps/web/server/generated apps/web/src/data/generated`, `git checkout -- apps/web/public/images/cave_fog.webp`, `pnpm --filter @hq/core catalog:phase1`, `node scripts/genera-hq-light.ts`.
+
+**Migrazioni (le applica Claude, senza chiedere)**
+1. File nuovo in `supabase/migrations/`, con le prove in `packages/db/test/`. Ogni funzione nuova: niente permessi ad `anon`, quelle `private.` solo a `service_role`.
+2. `pnpm db:bundle --da <versione>`, poi `npx --no-install supabase db query --remote=ddupjwtqjybrwoytrfcv -f supabase/dist/schema.sql --yes`.
+3. Verifica con `db query --read-only`. Prima la migrazione, poi il push. Mai `supabase db push`.
+4. Un valore nuovo di un enum va applicato da solo, prima della migrazione che lo usa.
+
+**Uscita**
+1. Controlli verdi, HANDOFF aggiornato, nessun segreto nelle righe nuove (§2).
+2. Costruzione come Vercel in una copia pulita del progetto: `CI=1 pnpm install --frozen-lockfile`, poi `pnpm run build` in `apps/web` con `HQ_MODE=supabase` e valori finti per le altre variabili (§4).
+3. `git push origin HEAD:refs/heads/main HEAD:refs/heads/review/produzione`, poi albero principale e PC con `--ff-only`.
+4. Vercel: 2-6 minuti; stato del commit, voce «Vercel – web» (§3).
+5. Se è cambiata la light: `node scripts/pubblica-hq-light.ts`, poi si prova da un clone nuovo.
+6. `node scripts/lavoro/online.mjs <cartella>`; riga nel diario; messaggio breve a Giovanni con cosa è provato e cosa no.
+
+**Attenzioni del PC**
+- Giovanni ha altre sessioni di Claude Code aperte: non toccarle. Ferma solo i programmi che hai avviato tu.
+- Comandi lunghi divisi in parti e in background; non più di due gruppi di prove web insieme.
+- Git Bash cambia i percorsi che iniziano con `/`: `MSYS_NO_PATHCONV=1`. In Python: `io.open(…, encoding='utf-8', newline='')`.
