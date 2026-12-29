@@ -11,7 +11,8 @@ PRIMA DI TUTTO
 3. Controlla che nessun'altra sessione stia lavorando: ultima riga del diario e ultimo commit su GitHub. Se sono di pochi minuti fa, chiedi a Giovanni.
 
 COSA FARE ADESSO
-Non c'è niente lasciato a metà. L'ultima richiesta, il piano editoriale a sinistra nella pagina di ogni cliente, è online: per Giovanni sarà il fulcro del software. Aspetta la sua prossima richiesta. Se ti chiede come andare avanti sul piano, proponi i passi scritti in HANDOFF §7, primo punto: miniature vere delle immagini, un calendario con tutti i clienti, spostare un'uscita trascinandola.
+Non c'è niente lasciato a metà. Le ultime due richieste sono online: il piano editoriale a sinistra nella pagina di ogni cliente (584) e un piano per ogni cliente che parte da solo (585). Per Giovanni il piano sarà il fulcro del software. Aspetta la sua prossima richiesta. Se ti chiede come andare avanti sul piano, proponi i passi scritti in HANDOFF §7, secondo punto: miniature vere delle immagini, un calendario con tutti i clienti, spostare un'uscita trascinandola.
+Appena il computer HQ torna acceso, guarda per prima cosa se il primo piano automatico va a buon fine (HANDOFF §8).
 
 COME LAVORARE CON GIOVANNI
 - Rispondi in italiano semplice: frasi brevi, passi numerati, niente gergo. Spesso legge dal telefono.
@@ -32,6 +33,7 @@ REGOLE CHE VALGONO SEMPRE
 
 COSA ASPETTA GIOVANNI (ricordaglielo quando serve, senza insistere)
 - Riaccendere il computer HQ con il comando della pagina «Collega Claude»: finché è spento gli agenti non lavorano dalla web. Se è cambiato l'account Claude del PC, va rifatto lì.
+- Completare i dati del suo cliente: basta il sito, il settore o due righe su cosa fa. Finché c'è solo il nome, il suo piano editoriale non parte.
 - Dire quale cliente usare per la prima lettura vera di GoHighLevel, e se vuole anche la chiave API oltre a MCP.
 - Collegare Meta e gli account social, e dare l'ok al primo post su un account di prova.
 - Scrivere in Team, Agenzia quanto paga di abbonamenti Claude.
