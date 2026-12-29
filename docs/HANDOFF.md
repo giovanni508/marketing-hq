@@ -4,8 +4,8 @@ _Scritto il 2026-12-21 per il prossimo Claude che lavora su questo progetto. Leg
 
 ## 0. Da dove si riparte (29 dicembre 2026)
 
-- **Online:** tutto fino alla decisione 583 (nona uscita). `main` e `review/produzione` allo stesso commit, 66 migrazioni in produzione, light pubblicata su hq-Light.
-- **In lavorazione:** il **piano editoriale a sinistra nella pagina di ogni cliente**. Ramo `feat/piano-cliente`, pubblicato su GitHub anche se a metà. Richiesta, disegno e avanzamento in §7, primo punto.
+- **Online:** tutto fino alla decisione 584 (decima uscita). `main` e `review/produzione` allo stesso commit, 66 migrazioni in produzione, light pubblicata su hq-Light.
+- **In lavorazione:** niente a metà. L'ultima richiesta di Giovanni, il **piano editoriale a sinistra nella pagina di ogni cliente** (584), è finita. I passi che si possono proporre dopo sono in §7, primo punto; quello che aspetta Giovanni è in §8.
 - **Una sessione per volta:** prima di toccare il codice guarda l'ultima riga del diario (§9) e l'ultimo commit del ramo. Se sono di pochi minuti fa, un'altra sessione sta ancora lavorando: chiedi a Giovanni.
 - **Dove si lavora:** la cartella `.claude/worktrees/integra` dentro il progetto. L'albero principale si aggiorna solo con `git merge --ff-only`.
 - **Come si fa:** i comandi di ogni giorno (controlli, uscita, migrazioni, prove nel browser) sono in §10.
@@ -401,6 +401,7 @@ Una sessione di Claude Code (in VS Code) ha sostituito per qualche ora quella or
 | 2026-12-29 09:15 | **Handoff per un altro account**: §0, §10 e `PROMPT-RIPARTIRE.md`; gli script di lavoro sono ora nel progetto, in `scripts/lavoro/`. Aperto il ramo `feat/piano-cliente`. |
 | 2026-12-29 09:21 | **Piano a sinistra (584), prima versione** sul ramo `feat/piano-cliente`: colonna, calendario, uscite, lettura unica con la scheda «Social». |
 | 2026-12-29 09:30 | **Piano a sinistra, rifinito**: mese di esempio pieno, via l'elenco doppio nella scheda «Social», un solo pulsante ambra in pagina, linguette che sfumano quando ce n'è ancora, scheletro a due colonne, passo «clienti» del tutorial. 16 prove nuove. Light: «piano di <cliente>». Visto a 1920, 1440, 1280 e 390 px senza errori. |
+| 2026-12-29 09:34 | Prove: core 1105, db 893, agents 348, runtime 414, web 1442, connectors 99, drive 62, computer 56, evals 52, memory 48, learning 36, costs 35, taxonomy 24, ui 15. Light, «piano di <cliente>» con Claude vero su un cliente inventato e senza connettori: date e stati giusti, e la prossima cosa da fare. |
 
 ## 10. Ricette di ogni giorno
 

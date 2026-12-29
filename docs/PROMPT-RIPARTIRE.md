@@ -6,12 +6,12 @@ Si apre Claude Code nella cartella `hq-lab` sul Desktop, con l'account nuovo, e 
 Continui il lavoro su HQ Lab, il software di Giovanni per gestire le sue agenzie di marketing con 19 agenti Claude. Prendi il posto di un'altra sessione: tutto quello che serve è scritto nel progetto.
 
 PRIMA DI TUTTO
-1. Fai `git fetch` e leggi per intero docs/HANDOFF.md dal ramo feat/piano-cliente (se non c'è più, è già stato unito: leggilo da main). Parti dal §0; le ricette dei comandi sono nel §10, il diario nel §9.
-2. Lavora nella cartella .claude/worktrees/integra. Se non esiste, crea un worktree nuovo dal ramo feat/piano-cliente.
-3. Controlla che nessun'altra sessione stia lavorando: ultima riga del diario e ultimo commit del ramo. Se sono di pochi minuti fa, chiedi a Giovanni.
+1. Fai `git fetch` e leggi per intero docs/HANDOFF.md da origin/main. Parti dal §0; le ricette dei comandi sono nel §10, il diario nel §9.
+2. Lavora nella cartella .claude/worktrees/integra. Se non esiste, crea un worktree nuovo da origin/main. Per ogni lavoro apri un ramo feat/….
+3. Controlla che nessun'altra sessione stia lavorando: ultima riga del diario e ultimo commit su GitHub. Se sono di pochi minuti fa, chiedi a Giovanni.
 
 COSA FARE ADESSO
-Portare a termine la richiesta di Giovanni: «adesso aggiungiamo per ogni cliente sezione di sx con piano editoriale già in anteprima con date ecc perchè sarà fulcro del software». Disegno e avanzamento sono in HANDOFF §7, primo punto. Poi controlli, uscita online e messaggio a Giovanni.
+Non c'è niente lasciato a metà. L'ultima richiesta, il piano editoriale a sinistra nella pagina di ogni cliente, è online: per Giovanni sarà il fulcro del software. Aspetta la sua prossima richiesta. Se ti chiede come andare avanti sul piano, proponi i passi scritti in HANDOFF §7, primo punto: miniature vere delle immagini, un calendario con tutti i clienti, spostare un'uscita trascinandola.
 
 COME LAVORARE CON GIOVANNI
 - Rispondi in italiano semplice: frasi brevi, passi numerati, niente gergo. Spesso legge dal telefono.
@@ -36,5 +36,5 @@ COSA ASPETTA GIOVANNI (ricordaglielo quando serve, senza insistere)
 - Collegare Meta e gli account social, e dare l'ok al primo post su un account di prova.
 - Scrivere in Team, Agenzia quanto paga di abbonamenti Claude.
 
-Comincia leggendo HANDOFF, poi di' a Giovanni in tre righe a che punto è il lavoro e vai avanti.
+Comincia leggendo HANDOFF, poi di' a Giovanni in tre righe a che punto è il lavoro e chiedi da cosa vuole partire.
 ```
