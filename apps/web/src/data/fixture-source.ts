@@ -156,6 +156,7 @@ import { automationDefault, automationsOf, optionsFor, pruneOptions } from './ag
 import { CONNECTOR_META, connectorName, DEMO_REACH } from './connectors-meta.ts';
 import { cronRunsPerWeek, nextCronRun } from './cron.ts';
 import { agentEntry, chatChannelsOf, FixtureChat } from './fixture-chat.ts';
+import { DEMO_SOCIAL_STOP, demoSocialMonths, isDemoSocialPost } from './fixture-social.ts';
 import { FixtureTelegram } from './fixture-telegram.ts';
 import { demoLanding, demoSearch } from './officina-demo.ts';
 import {
@@ -3003,12 +3004,12 @@ export class FixtureDataSource implements DataSource {
     return readable.at(-1)?.d ?? null;
   }
 
-  // I dati di esempio non hanno piani editoriali: la scheda «Social» mostra come si comincia.
+  // il cliente pilota ha un mese pieno; gli altri non hanno piani, e la pagina mostra come si comincia
   async getSocialMonths(wsId: Id, clientId: Id): Promise<SocialMonthsView> {
     await sleep(80);
     const ws = this.ws(wsId);
     return {
-      months: [],
+      months: wsId === SP ? demoSocialMonths(clientId) : [],
       accounts: ws.accounts.filter((a) => a.clientId === clientId && isSocialAccount(a)),
       canLead: this.canManage(ws, clientId),
       canPublish: this.roleIn(ws) === 'capo',
@@ -3016,7 +3017,7 @@ export class FixtureDataSource implements DataSource {
     };
   }
   async recordClientDecision(): Promise<SocialStepResult> {
-    throw new DataError('not_found', 'Piano non trovato.');
+    throw new DataError('blocked', DEMO_SOCIAL_STOP);
   }
   async startSocialPlan(_wsId: Id, _clientId: Id, month: string): Promise<SocialStepResult> {
     await sleep(300);
@@ -3029,13 +3030,13 @@ export class FixtureDataSource implements DataSource {
     return [];
   }
   async prepareSocialMonth(): Promise<SocialStepResult> {
-    throw new DataError('not_found', 'Piano non trovato.');
+    throw new DataError('blocked', DEMO_SOCIAL_STOP);
   }
   async changeSocialPost(): Promise<SocialStepResult> {
-    throw new DataError('not_found', 'Piano non trovato.');
+    throw new DataError('blocked', DEMO_SOCIAL_STOP);
   }
   async confirmSocialPosts(): Promise<SocialStepResult> {
-    throw new DataError('not_found', 'Piano non trovato.');
+    throw new DataError('blocked', DEMO_SOCIAL_STOP);
   }
   async listSocialFiles(): Promise<SocialPostMedia[]> {
     return [];
@@ -3701,6 +3702,7 @@ export class FixtureDataSource implements DataSource {
     await sleep(350);
     const ws = this.ws(wsId);
     const d = ws.drafts.find((x) => x.id === draftId);
+    if (isDemoSocialPost(draftId)) throw new DataError('blocked', DEMO_SOCIAL_STOP);
     if (!d) throw new DataError('not_found', 'Bozza non trovata.');
     const v = this.draftView(ws, d);
     if (!v.canDecide)

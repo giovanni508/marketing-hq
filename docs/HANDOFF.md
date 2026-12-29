@@ -23,7 +23,7 @@ Documenti di riferimento, tutti in `docs/`:
 |---|---|
 | `ARCHITETTURA.md`, `AUTOMAZIONI.md` | Il disegno di partenza |
 | `PRODUZIONE.md` | Come gira in produzione: Vercel + Supabase + il "computer" di ogni persona |
-| `DECISIONI.md` | Il registro di tutte le decisioni, **1-583** senza buchi (la 410 e la 430 stanno in fondo, prima della 441). La prima libera è la **584** |
+| `DECISIONI.md` | Il registro di tutte le decisioni, **1-584** senza buchi (la 410 e la 430 stanno in fondo, prima della 441). La prima libera è la **585** |
 | `guide/passa-a-claude-code.md` | Guida per chi usa HQ Lab: il bottone «Passa a Claude Code» |
 | `superpowers/plans/2026-12-22-caverna-viva.md` | Il piano della richiesta grande del 22/12 (grafica, Officina, fonti, Claude Code, cliente finto) |
 | `STATO.md` | Il cruscotto (aggiornato fino alla produzione; gli ultimi giorni sono in questo file) |
@@ -194,11 +194,12 @@ In alternativa, Giovanni rifà il comando Collega Claude.
 
 ## 7. Lavoro in corso (aggiornato dalla sessione temporanea, vedi §9)
 
-**IN CORSO: il piano editoriale a sinistra, per ogni cliente (584, ramo `feat/piano-cliente`, dal 29/12).** Parole di Giovanni: «adesso aggiungiamo per ogni cliente sezione di sx con piano editoriale già in anteprima con date ecc perchè sarà fulcro del software».
-- **Disegno scelto.** Nella pagina del cliente la colonna di sinistra è il piano editoriale, sempre aperta: mese con le frecce, calendario con un segno per ogni uscita, elenco delle uscite con giorno, ora, canali, testo e stato, e in cima la prossima cosa da fare. A destra restano le altre sezioni. Sul telefono il piano viene prima delle altre sezioni. Aprendo un'uscita si vede il post intero (scheda che c'è già, `ItemSheet`). La gestione completa del mese resta nella scheda che oggi si chiama «Social».
-- **Da dove vengono i dati.** C'è già tutto: `getSocialMonths(ws, clientId)` dà i mesi con `items` (`at`, `channels`, `format`, `theme`, `caption`, `visualBrief`, `state`, `files`). Logica in `apps/web/src/lib/social-mese.ts`, viste in `apps/web/src/components/social/`, stati in `packages/core/src/social/month-view.ts`.
-- **Cosa manca nei dati.** I file di un'uscita hanno solo il link a Drive: per vedere l'immagine vera nel calendario serve una miniatura salvata dal computer HQ.
-- **Avanzamento:** vedi le ultime righe del diario (§9).
+**Il piano editoriale a sinistra, per ogni cliente (584, ramo `feat/piano-cliente`, 29/12).** Parole di Giovanni: «adesso aggiungiamo per ogni cliente sezione di sx con piano editoriale già in anteprima con date ecc perchè sarà fulcro del software».
+- **Com'è.** Nella pagina del cliente la colonna di sinistra è il piano, sempre aperta: mese con le frecce, calendario, prossima cosa da fare, uscite con giorno, ora, canali, testo e stato. A destra le altre sezioni. Sul telefono viene subito dopo il nome. Clic su un'uscita = post intero (`ItemSheet`).
+- **Dove sta il codice.** Logica pura `apps/web/src/lib/piano-cliente.ts`; colonna `apps/web/src/components/social/plan-column.tsx`; `use-social.tsx` legge una volta sola per colonna e scheda «Social». Due colonne da 45rem di larghezza interna (`@container/cliente`).
+- **Dati di esempio.** `apps/web/src/data/fixture-social.ts`: dicembre 2026 pieno e gennaio 2027 dal cliente. Per vederli: `DATI=fixture` con `scripts/lavoro/foto.mjs`.
+- **Tailwind.** Per nascondere in un contenitore con nome serve `@min-[45rem]/cliente:hidden`: la forma `@[45rem]/cliente:hidden` non genera la regola.
+- **Passi possibili dopo, da proporre a Giovanni.** (1) Miniature vere di immagini e reel: il computer HQ salva una copia piccola quando genera il file (serve una migrazione, la prossima è `20261220004400`); ha senso dopo la prima generazione vera. (2) Una voce «Piano» nella barra a sinistra con il calendario di tutti i clienti. (3) Spostare un'uscita trascinandola nel calendario.
 
 **«Caverna viva» (2026-12-22, richiesta grande di Giovanni; piano in `docs/superpowers/plans/2026-12-22-caverna-viva.md`). Tutto unito e pubblicato** (ramo `feat/cv-integra`; prima uscita con la sola grafica alle 16:16, seconda con tutto il resto la sera del 22/12, vedi §9).
 - **Grafica (489, 520-529; solo web).** La Caverna è sempre accesa dietro; ogni pagina è una lastra a tutto schermo che si sovrappone alla precedente; chat fissa a destra da 1280 px (sotto, si apre dal bottone); ambra = tocca a te, acqua = stanno lavorando.
@@ -398,6 +399,8 @@ Una sessione di Claude Code (in VS Code) ha sostituito per qualche ora quella or
 | 2026-12-23 15:26 | **Light, «risparmio» e «cronologia» con Claude vero** su un registro inventato e connettori finti: conto giusto con la fonte e domanda sugli abbonamenti Claude, elenco per giorno giusto. La guardia ha fermato un `git log` di troppo. |
 | 2026-12-29 09:12 | **Ripresa del lavoro** dopo sei giorni: nessuno ha toccato il progetto. Giovanni chiede l'handoff per un altro account e il piano editoriale a sinistra per ogni cliente (584). |
 | 2026-12-29 09:15 | **Handoff per un altro account**: §0, §10 e `PROMPT-RIPARTIRE.md`; gli script di lavoro sono ora nel progetto, in `scripts/lavoro/`. Aperto il ramo `feat/piano-cliente`. |
+| 2026-12-29 09:21 | **Piano a sinistra (584), prima versione** sul ramo `feat/piano-cliente`: colonna, calendario, uscite, lettura unica con la scheda «Social». |
+| 2026-12-29 09:30 | **Piano a sinistra, rifinito**: mese di esempio pieno, via l'elenco doppio nella scheda «Social», un solo pulsante ambra in pagina, linguette che sfumano quando ce n'è ancora, scheletro a due colonne, passo «clienti» del tutorial. 16 prove nuove. Light: «piano di <cliente>». Visto a 1920, 1440, 1280 e 390 px senza errori. |
 
 ## 10. Ricette di ogni giorno
 

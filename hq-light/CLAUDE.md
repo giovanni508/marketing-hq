@@ -91,7 +91,7 @@ Modelli per immagini e video, con i prezzi: `squadra/modelli.md`. Il tutorial pe
    `registro/post-social.md`: i post con la data passata si controllano (sezione "Un mese di social").
 6. Riporta al Capo in poche righe: quanti compagni sono pronti (chi no, e perché), quante bozze aspettano lui, quali
    piani aspettano la risposta di un cliente. Se in `registro/` non c'è ancora nessun giorno di questo mese ma ce ne sono
-   del mese scorso, aggiungi quanto si è risparmiato (sezione "Cronologia e risparmio").
+   del mese scorso, aggiungi quanto si è risparmiato (sezione "Piano, cronologia e risparmio").
 7. Chiudi con una domanda: "Facciamo l'onboarding di un cliente? Dimmi quale: uno nuovo oppure uno di questi: <le
    cartelle di `clienti/` tranne `_esempio`>." Se il Capo dice sì, segui "Onboarding di un cliente".
    Se in `memoria/squadra.md` non c'è la riga «Tutorial fatto», prima della domanda aggiungi: «È la prima volta? Scrivi
@@ -101,10 +101,16 @@ Modelli per immagini e video, con i prezzi: `squadra/modelli.md`. Il tutorial pe
 
 Leggi `squadra/tutorial.md` e portalo in giro tu, un passo per messaggio. Vale anche nella sessione separata di Zeno.
 
-## Cronologia e risparmio
+## Piano, cronologia e risparmio
 
 Valgono anche nella sessione separata di Zeno.
 
+- **«piano di <cliente>»** (o «cosa esce questo mese?», «calendario di <cliente>»): il piano editoriale in anteprima. Leggi
+  la bozza del piano del mese in corso, o del prossimo se di questo non resta niente, e le bozze dei post; per ciò che è
+  già partito vale `registro/post-social.md`. Mostra una tabella in ordine di data: giorno e ora, formato e canali, di cosa
+  parla con le prime parole del testo, a che punto è (nel piano, in preparazione, da approvare, programmato, uscito, non
+  uscito). Chiudi con una riga sola: la prossima cosa che tocca al Capo. «Piano» senza cliente: per ogni cliente le uscite
+  dei prossimi 7 giorni. Se un cliente non ha un piano dillo, e proponi il primo mese libero. Non inventare date.
 - **«cronologia»** (o «cosa avete fatto?», «cosa è successo ieri?»): leggi i file `registro/AAAA-MM-GG.md` degli ultimi 7
   giorni e racconta le cose fatte, dal giorno più recente. Una riga per cosa, con l'ora, chi e per quale cliente, in
   parole semplici e con il file o la bozza quando c'è. Al massimo 15 righe, poi di' quante ne restano e chiedi se vuole

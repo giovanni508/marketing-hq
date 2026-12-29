@@ -210,6 +210,27 @@ function useSlidingPill(value: string) {
   return ref;
 }
 
+/** Se le schede non ci stanno, il bordo destro sfuma finché ce n'è ancora: si capisce che si scorre. */
+function useMoreToScroll() {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = ref.current;
+    if (!box) return;
+    const look = () =>
+      box.toggleAttribute('data-more', box.scrollWidth - box.clientWidth - box.scrollLeft > 4);
+    look();
+    const ro = new ResizeObserver(look);
+    ro.observe(box);
+    if (box.firstElementChild) ro.observe(box.firstElementChild);
+    box.addEventListener('scroll', look, { passive: true });
+    return () => {
+      ro.disconnect();
+      box.removeEventListener('scroll', look);
+    };
+  }, []);
+  return ref;
+}
+
 /** Sottosezioni di una schermata: pastiglia che scorre sulla voce attiva. */
 export function Tabs({
   tabs,
@@ -233,6 +254,7 @@ export function Tabs({
   className?: string;
 }) {
   const list = useSlidingPill(value);
+  const strip = useMoreToScroll();
   return (
     <RxTabs.Root value={value} onValueChange={onValueChange} className={className}>
       <div
@@ -243,7 +265,10 @@ export function Tabs({
         )}
       >
         {head}
-        <div className="max-w-full overflow-x-auto [scrollbar-width:none]">
+        <div
+          ref={strip}
+          className="max-w-full overflow-x-auto [scrollbar-width:none] data-[more]:[mask-image:linear-gradient(to_right,#000_calc(100%-3.5rem),transparent)]"
+        >
           <RxTabs.List
             ref={list}
             aria-label={label}

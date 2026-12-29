@@ -97,7 +97,15 @@ function Day({ d, on, onPick }: { d: PlanDay; on: boolean; onPick: () => void })
       <span className="flex items-center gap-0.5" style={{ color: color ?? 'var(--color-text-dim)' }}>
         {d.entries.slice(0, more === 1 ? 3 : 2).map((e) => {
           const Glyph = FORMAT_ICON[e.item.format];
-          return <Glyph key={e.item.ref + e.month.period} size={13} weight="fill" aria-hidden />;
+          return (
+            <Glyph
+              key={e.item.ref + e.month.period}
+              size={13}
+              // il cerchio tratteggiato di una storia, pieno, diventa una macchia
+              weight={e.item.format === 'story' ? 'bold' : 'fill'}
+              aria-hidden
+            />
+          );
         })}
         {more > 1 ? <span className="num text-[10px] leading-none">+{more}</span> : null}
       </span>
@@ -311,8 +319,10 @@ export function PlanColumn({
   const mine = entries.filter((e) => e.day.startsWith(period));
   // un giorno scelto in un altro mese, o rimasto senza uscite, non vale più
   const day = picked && mine.some((e) => e.day === picked) ? picked : null;
-  const todo = month && can && !manage ? firstTodo(month, can) : null;
-  const others = can && !manage ? waitingElsewhere(months, period, can) : [];
+  // con un giorno scelto le sue uscite stanno subito sotto il calendario: il resto torna con «Tutto il mese»
+  const act = can && !manage && !day ? can : null;
+  const todo = month && act ? firstTodo(month, act) : null;
+  const others = act ? waitingElsewhere(months, period, act) : [];
   const go = (p: string) => {
     setPicked(null);
     s.setPeriod(p);
@@ -388,7 +398,7 @@ export function PlanColumn({
           <>
             {todo && month ? (
               <ul className="border-t border-line p-4">
-                <TodoRow t={todo} month={month} acts={s.actsFor(month)} main />
+                <TodoRow t={todo} month={month} acts={s.actsFor(month)} main compact />
               </ul>
             ) : null}
             {others.length > 0 ? (

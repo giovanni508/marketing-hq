@@ -13,7 +13,7 @@ import { HistoryPanel } from '@/components/history-import/history-panel';
 import { MemoryList } from '@/components/memory-list';
 import { useDock } from '@/components/shell/dock-context';
 import { PlanColumn } from '@/components/social/plan-column';
-import { useSocial } from '@/components/social/use-social';
+import { planNeedsYou, useSocial } from '@/components/social/use-social';
 import { useQuery } from '@/data/provider';
 import { type ClientDetail, DataError } from '@/data/types';
 import { useApp } from '@/lib/app-context';
@@ -110,7 +110,7 @@ function Scheda({
     <div className="@container/cliente">
       <div className="grid grid-cols-1 gap-x-5 @[45rem]:grid-cols-[clamp(18.5rem,40cqw,28rem)_minmax(0,1fr)] @[45rem]:grid-rows-[auto_1fr]">
         <div className="@container min-w-0 @[45rem]:col-start-2">
-          <Header d={d} onTab={jump} />
+          <Header d={d} onTab={jump} quiet={planNeedsYou(social)} />
           <CreatedNotice d={d} />
           <ClientActivityPanel workspaceId={workspaceId} clientId={d.client.id} />
         </div>
@@ -171,7 +171,16 @@ function Scheda({
 }
 
 /** Chi è il cliente e le tre cose che si fanno da qui. Chi non ci può lavorare lo legge subito, prima di provarci. */
-function Header({ d, onTab }: { d: ClientDetail; onTab: (t: string) => void }) {
+function Header({
+  d,
+  onTab,
+  quiet,
+}: {
+  d: ClientDetail;
+  onTab: (t: string) => void;
+  /** Nel piano c'è già il pulsante di ciò che tocca fare: qui non ce n'è un secondo dello stesso colore. */
+  quiet: boolean;
+}) {
   const { role, setClientId } = useApp();
   const router = useRouter();
   const dock = useDock();
@@ -232,13 +241,13 @@ function Header({ d, onTab }: { d: ClientDetail; onTab: (t: string) => void }) {
         </div>
       </div>
       <div className="flex shrink-0 flex-col gap-2">
-        <div className="grid grid-cols-2 gap-2 @xl:flex">
+        <div className="grid grid-cols-2 gap-2 @md:flex">
           {d.canEdit ? (
             <Button
               ref={launchButton}
-              variant="primary"
+              variant={quiet ? 'secondary' : 'primary'}
               size="lg"
-              className="col-span-2"
+              className="col-span-2 @max-xl:px-3 @max-xl:text-sm"
               onClick={() => setLaunch(true)}
             >
               <Play size={17} weight="fill" aria-hidden />

@@ -2,7 +2,8 @@
 // Fotografa le pagine del server di prova (scripts/lavoro/server-prova.sh) e segnala errori, scorrimento di lato e
 // caricamenti che non finiscono.
 //   node scripts/lavoro/foto.mjs <cartella> <LxA> "nome=/percorso;clic=testo;attesa=500" …
-// Passi: clic, bottone, sel, tasto, scrivi, scorri, dentro, attesa. Variabili: BASE, PAR (1 o 2), WAIT, MODE=2d, FULL=1.
+// Passi: clic, bottone, sel, tasto, scrivi, scorri, dentro, attesa. Variabili: BASE, PAR (1 o 2), WAIT, MODE=2d, FULL=1,
+// DATI=fixture (i dati di esempio nel browser, senza server).
 // Da Git Bash serve MSYS_NO_PATHCONV=1, altrimenti i percorsi diventano cartelle di Windows.
 import { mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -34,15 +35,26 @@ const ctx = await b.newContext({
   isMobile: w < 768,
 });
 await ctx.addInitScript(
-  ([uid, ws, mode, client]) => {
+  ([uid, ws, mode, client, data]) => {
     if (client) localStorage.setItem(`hq.client.${ws}`, client);
-    localStorage.setItem('hq.data', 'backend');
+    localStorage.setItem('hq.data', data);
+    if (data === 'fixture')
+      localStorage.setItem(
+        'hq.session',
+        JSON.stringify({ userId: uid, displayName: 'Giovanni', email: 'giovanni@example.com' }),
+      );
     localStorage.setItem('hq.ws', ws);
     localStorage.setItem(`hq.onboarded.${uid}`, '1');
     localStorage.setItem(`hq.tutorial.${uid}`, '1');
     if (mode) localStorage.setItem('hq.cave.mode', mode);
   },
-  [uid, '00000000-0000-4000-8000-000000000002', process.env.MODE ?? '', process.env.CLIENT ?? ''],
+  [
+    uid,
+    '00000000-0000-4000-8000-000000000002',
+    process.env.MODE ?? '',
+    process.env.CLIENT ?? '',
+    process.env.DATI ?? 'backend',
+  ],
 );
 const r = await ctx.request
   .post(`${base}/api/hq/rpc`, {

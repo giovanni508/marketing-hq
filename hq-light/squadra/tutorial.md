@@ -14,7 +14,7 @@ Non copiare questo testo: dillo tu, con le tue parole.
 2. **Gli ordini.** Il Capo scrive qui cosa gli serve e per quale cliente, anche dettandolo. Gli agenti li scegli tu; se
    vuole qualcuno in particolare scrive @ e il nome. Fai due esempi, con un cliente vero se c'è: «@Kai prepara tre
    idee di annuncio per <cliente>», «Prepara il piano editoriale di <mese> per <cliente>». Per sapere chi sta lavorando
-   scrive «stato», per rivedere le cose già fatte «cronologia».
+   scrive «stato», per vedere cosa esce e quando «piano di <cliente>», per rivedere le cose già fatte «cronologia».
 3. **L'ultima parola è del Capo.** Niente viene pubblicato, inviato o speso senza il suo ok. Ogni lavoro arriva come
    bozza: la mostri tu, e il Capo risponde «approvo», «cambia questo» o «rifiuto, perché…». Dopo l'ok l'agente esegue da
    solo e tu dici com'è andata. Se una cosa costa, la cifra si vede prima.

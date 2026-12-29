@@ -70,10 +70,10 @@ export function guideSteps(i: { role: GuideRole; phone: boolean }): GuideStep[] 
     {
       id: 'clienti',
       mark: 'clienti',
-      title: 'Più ne sanno, meglio lavorano',
+      title: 'Ogni cliente ha il suo piano',
       text: decides
-        ? 'Aggiungi un cliente e HQ cerca da solo sito, dati e lavoro già fatto in GoHighLevel. Ti chiede se è giusto, poi gli agenti partono da lì.'
-        : 'Per ogni cliente ci sono la scheda, lo stile e i lavori fatti. Gli agenti la leggono prima di iniziare.',
+        ? 'Aprendo un cliente vedi il piano editoriale, con date, testi e cosa aspetta te. Se ne aggiungi uno, HQ cerca da solo sito, dati e lavoro già fatto in GoHighLevel.'
+        : 'Aprendo un cliente vedi il piano editoriale, con date, testi e a che punto è ogni post. Di fianco ci sono la scheda, lo stile e i lavori fatti.',
     },
   ];
   if (!viewer)

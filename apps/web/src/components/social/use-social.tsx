@@ -8,7 +8,7 @@ import { type Query, useDataSource, useQuery } from '@/data/provider';
 import type { ClientDetail, SocialMonthsView, SocialStepResult } from '@/data/types';
 import { useApp } from '@/lib/app-context';
 import { useNow } from '@/lib/hooks';
-import { entriesOf, type PlanEntry, periodOf, startPeriod } from '@/lib/piano-cliente';
+import { entriesOf, firstTodo, type PlanEntry, periodOf, startPeriod } from '@/lib/piano-cliente';
 import { approvedPostsText, freeMonths, type Mate, matesOff } from '@/lib/social-mese';
 import { ItemSheet } from './item-sheet';
 import type { MonthActs } from './month-view';
@@ -33,6 +33,14 @@ export interface ClientSocial {
   openItem: (month: SocialMonth, item: SocialMonthItem) => void;
   /** Il foglio dell'uscita aperta: si mette una volta sola nella pagina. */
   sheet: ReactNode;
+}
+
+/** Nella colonna del piano c'è un pulsante per chi guarda: qualcosa da decidere, o un mese da far scrivere. */
+export function planNeedsYou({ can, period, free }: Pick<ClientSocial, 'can' | 'period' | 'free'>): boolean {
+  if (!can) return false;
+  const month = can.months.find((m) => m.period === period);
+  if (month) return firstTodo(month, can)?.act != null;
+  return can.canPrepare && (can.months.length === 0 || free.months.includes(period));
 }
 
 const PERIOD = /^\d{4}-(0[1-9]|1[0-2])$/;

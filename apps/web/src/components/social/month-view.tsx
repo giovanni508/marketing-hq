@@ -84,30 +84,35 @@ export function Steps({ step, tone }: { step: SocialMonth['step']; tone: Tone })
   );
 }
 
-function ClientAnswer({ month, acts }: { month: SocialMonth; acts: MonthActs }) {
+function ClientAnswer({ month, acts, compact }: { month: SocialMonth; acts: MonthActs; compact: boolean }) {
   const toast = useToast();
   const [changes, setChanges] = useState(false);
   const [notes, setNotes] = useState('');
+  // nella colonna stretta il messaggio si legge solo se non si riesce a copiarlo: le uscite sono già lì sotto
+  const [read, setRead] = useState(!compact);
   const message = clientPlanMessage(month);
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(message);
       toast('Messaggio copiato: incollalo dove scrivi al cliente.', 'ok');
     } catch {
+      setRead(true);
       toast('Non riesco a copiare: apri «Leggi il messaggio» e selezionalo.', 'error');
     }
   };
   const busy = acts.busy === 'client';
+  const size = compact ? 'sm' : 'md';
   return (
     <div className="mt-3 flex flex-col gap-3">
       <div className="flex flex-wrap gap-2">
-        <Button className="max-md:h-11 max-md:w-full" onClick={() => void copy()}>
+        <Button size={size} className="max-md:h-11 max-md:w-full max-md:text-sm" onClick={() => void copy()}>
           <Copy size={16} aria-hidden />
           Copia il messaggio
         </Button>
         <Button
           variant="primary"
-          className="max-md:h-11 max-md:w-full"
+          size={size}
+          className="max-md:h-11 max-md:w-full max-md:text-sm"
           busy={busy && !changes}
           disabled={acts.busy !== null}
           onClick={() => acts.answer({ answer: 'yes' })}
@@ -115,7 +120,8 @@ function ClientAnswer({ month, acts }: { month: SocialMonth; acts: MonthActs }) 
           Il cliente ha detto sì
         </Button>
         <Button
-          className="max-md:h-11 max-md:w-full"
+          size={size}
+          className="max-md:h-11 max-md:w-full max-md:text-sm"
           aria-expanded={changes}
           disabled={acts.busy !== null}
           onClick={() => setChanges((v) => !v)}
@@ -157,11 +163,13 @@ function ClientAnswer({ month, acts }: { month: SocialMonth; acts: MonthActs }) 
           </Button>
         </form>
       ) : null}
-      <Disclosure summary="Leggi il messaggio per il cliente">
-        <p className="max-h-80 overflow-y-auto whitespace-pre-wrap rounded-ctl border border-line bg-cave-deep/45 p-3 text-sm leading-relaxed [overflow-wrap:anywhere]">
-          {message}
-        </p>
-      </Disclosure>
+      {read ? (
+        <Disclosure summary="Leggi il messaggio per il cliente">
+          <p className="max-h-80 overflow-y-auto whitespace-pre-wrap rounded-ctl border border-line bg-cave-deep/45 p-3 text-sm leading-relaxed [overflow-wrap:anywhere]">
+            {message}
+          </p>
+        </Disclosure>
+      ) : null}
     </div>
   );
 }
@@ -226,11 +234,14 @@ export function TodoRow({
   month,
   acts,
   main,
+  compact = false,
 }: {
   t: Todo;
   month: SocialMonth;
   acts: MonthActs;
   main: boolean;
+  /** Nella colonna del piano: pulsanti più piccoli, per lasciare posto alle uscite. */
+  compact?: boolean;
 }) {
   const variant = main ? 'primary' : 'secondary';
   const wide = 'max-md:h-11 max-md:w-full';
@@ -308,7 +319,7 @@ export function TodoRow({
           <p className="text-[15px] font-semibold leading-snug">{t.text}</p>
           {t.detail ? <p className="mt-0.5 max-w-[62ch] text-sm text-text-dim">{t.detail}</p> : null}
           {action ? <div className="mt-3 flex flex-wrap gap-2">{action}</div> : null}
-          {a?.type === 'client' ? <ClientAnswer month={month} acts={acts} /> : null}
+          {a?.type === 'client' ? <ClientAnswer month={month} acts={acts} compact={compact} /> : null}
         </div>
       </div>
     </li>
@@ -389,7 +400,7 @@ export function MonthView({
       </Panel>
       {month.items.length > 0 ? (
         // sul computer le uscite sono già nella colonna del piano, di fianco (decisione 584)
-        <Panel className="@[45rem]/cliente:hidden">
+        <Panel className="@min-[45rem]/cliente:hidden">
           <PanelHeader title={`Le uscite di ${name}`} aside={monthLine(month)} />
           <ul className="flex flex-col divide-y divide-line">
             {month.items.map((i) => (

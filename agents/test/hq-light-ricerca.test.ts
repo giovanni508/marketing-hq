@@ -133,6 +133,16 @@ describe('ricerca di un cliente', () => {
   });
 });
 
+describe('piano editoriale', () => {
+  it('la Regia lo mostra con date e stato, dai file veri', () => {
+    const claude = leggi('CLAUDE.md');
+    expect(claude).toMatch(/\*\*«piano di <cliente>»\*\*/);
+    expect(claude).toMatch(/`registro\/post-social\.md`\. Mostra una tabella/);
+    expect(claude).toMatch(/Non inventare date\./);
+    expect(leggi('squadra/tutorial.md')).toMatch(/«piano di <cliente>»/);
+  });
+});
+
 describe('cronologia', () => {
   it('la Regia la racconta dal registro, senza inventare', () => {
     const claude = leggi('CLAUDE.md');
