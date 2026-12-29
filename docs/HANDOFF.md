@@ -402,6 +402,7 @@ Una sessione di Claude Code (in VS Code) ha sostituito per qualche ora quella or
 | 2026-12-29 09:21 | **Piano a sinistra (584), prima versione** sul ramo `feat/piano-cliente`: colonna, calendario, uscite, lettura unica con la scheda «Social». |
 | 2026-12-29 09:30 | **Piano a sinistra, rifinito**: mese di esempio pieno, via l'elenco doppio nella scheda «Social», un solo pulsante ambra in pagina, linguette che sfumano quando ce n'è ancora, scheletro a due colonne, passo «clienti» del tutorial. 16 prove nuove. Light: «piano di <cliente>». Visto a 1920, 1440, 1280 e 390 px senza errori. |
 | 2026-12-29 09:34 | Prove: core 1105, db 893, agents 348, runtime 414, web 1442, connectors 99, drive 62, computer 56, evals 52, memory 48, learning 36, costs 35, taxonomy 24, ui 15. Light, «piano di <cliente>» con Claude vero su un cliente inventato e senza connettori: date e stati giusti, e la prossima cosa da fare. |
+| 2026-12-29 09:37 | **Decima uscita online**: `main` e `review/produzione` a `1bd5afa`, Vercel «web» riuscito alle 09:35; pagine senza accesso controllate da computer e da telefono senza errori. Light pubblicata su hq-Light (`f998a47`), uguale nel clone nuovo. Codice del PC di Giovanni aggiornato (computer HQ ancora spento). Nessuna migrazione. **Non provato** online con un accesso vero né con un piano vero di un cliente. |
 
 ## 10. Ricette di ogni giorno
 
